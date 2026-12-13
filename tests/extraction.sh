@@ -1108,6 +1108,32 @@ with open(sys.argv[3]) as f:
     du = json.load(f)
 assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
 PY
+# Issue #12 (PR #277 review): after `apply foo`, `--goals` reports the goal the next tactic meets.
+# `foo (n : Nat) (h : P n)` against `P zero` leaves `n` to a deferred same-head guess; the goal
+# reported is `h : P zero`, and `exact h` closes it (FeijoaTests/V2/Hygiene.lean §47n, ShN6).
+cat > "$scratch/V2GoalOrder.fj" <<'FJ'
+module V2GoalOrder
+def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end
+def P (n : Nat) : U 0 := Path Nat (pred n) zero
+def foo (n : Nat) (h : P n) : P n := h
+theorem t (h : P zero) : P zero := by { apply foo }
+FJ
+set +e
+"$feijoa_bin" check --goals --json "$scratch/V2GoalOrder.fj" > "$scratch/v2_goal_order.json" 2> /dev/null
+rc_order=$?
+set -e
+if [[ "$rc_order" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for --goals after 'apply foo', got $rc_order" >&2
+  exit 1
+fi
+python3 - "$scratch/v2_goal_order.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    goals = json.load(f)["goals"]
+targets = [g["target"] for g in goals]
+if targets != ["El (V2GoalOrder.P zero)"]:
+    sys.exit(f"ERROR: --goals after 'apply foo' should report one goal 'El (V2GoalOrder.P zero)', got {targets}")
+PY
 
 echo "  -> Testing flagship examples/v2/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
 for v2ex in lib/Foundations/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj lib/Foundations/Equiv.fj examples/v2/Hedberg.fj examples/v2/Hopf.fj examples/v2/Quotient.fj examples/v2/Pushout.fj; do

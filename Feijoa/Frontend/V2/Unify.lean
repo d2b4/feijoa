@@ -1285,6 +1285,29 @@ def transparentHead? (globals : List GlobalInfo) (curMod : ModName) (impMods : L
       | none => none
   | _ => none
 
+/-- The precondition of the same-head rule, in one place. When `a` and `b`, looking through a
+    shared `El`, apply the same transparent global to the same number of arguments, with at least
+    one level or term argument, returns that global and both sides' level and term arguments. -/
+def sameHeadSpines? (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (a b : ETm) : Option (GlobalInfo × (List ELvl × List ETm) × (List ELvl × List ETm)) :=
+  let (a0, b0) := match a, b with
+    | .unOp .el x, .unOp .el y => (x, y)
+    | _, _ => (a, b)
+  let (h1, as1) := eAppSpine a0 []
+  let (h2, as2) := eAppSpine b0 []
+  match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
+  | some (g1, ls1), some (g2, ls2) =>
+      if modNameEq g1.mod g2.mod && nameEq g1.name g2.name && ls1.length == ls2.length
+          && as1.length == as2.length && (!as1.isEmpty || !ls1.isEmpty) then
+        some (g1, (ls1, as1), (ls2, as2))
+      else none
+  | _, _ => none
+
+/-- Whether the same-head rule applies to `a` and `b` (`sameHeadSpines?`). -/
+def isSameHeadPair (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (a b : ETm) : Bool :=
+  (sameHeadSpines? globals curMod impMods a b).isSome
+
 /-- **Same-head rule.** When `a` and `b`, looking through a shared `El`, apply the same
     transparent global to the same non-zero number of arguments, unify the level arguments and
     then the arguments pairwise with `go`. The resulting state is returned only when it postpones
@@ -1294,58 +1317,27 @@ def unifySameHeadArgs? (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName)
     (impMods : List ModName) (go : ElabState → ETm → ETm → Except V2ElabErr ElabState)
     (st : ElabState) (a b : ETm) : Except V2ElabErr (Option ElabState) :=
-  let (a0, b0) := match a, b with
-    | .unOp .el x, .unOp .el y => (x, y)
-    | _, _ => (a, b)
-  let (h1, as1) := eAppSpine a0 []
-  let (h2, as2) := eAppSpine b0 []
-  match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
-  | some (g1, ls1), some (g2, ls2) =>
-      if modNameEq g1.mod g2.mod && nameEq g1.name g2.name && ls1.length == ls2.length
-          && as1.length == as2.length && (!as1.isEmpty || !ls1.isEmpty) then do
-        let st0 ← (ls1.zip ls2).foldlM
-          (fun acc (x, y) => (unifyLvl fuel lparams acc x y).toExcept mod decl sp) st
-        -- Stops at the first pair that fails; always propagates `.outOfFuel`.
-        match (as1.zip as2).foldlM (fun s (xy : ETm × ETm) => go s xy.1 xy.2) st0 with
-        | .ok s =>
-            if s.postponed.length == st.postponed.length
-                && s.postponedLvls.length == st.postponedLvls.length then .ok (some s)
-            else .ok none
-        | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
-        | .error _ => .ok none
-      else .ok none
-  | _, _ => .ok none
+  match sameHeadSpines? globals curMod impMods a b with
+  | some (_, (ls1, as1), (ls2, as2)) => do
+      let st0 ← (ls1.zip ls2).foldlM
+        (fun acc (x, y) => (unifyLvl fuel lparams acc x y).toExcept mod decl sp) st
+      -- Stops at the first pair that fails; always propagates `.outOfFuel`.
+      match (as1.zip as2).foldlM (fun s (xy : ETm × ETm) => go s xy.1 xy.2) st0 with
+      | .ok s =>
+          if s.postponed.length == st.postponed.length
+              && s.postponedLvls.length == st.postponedLvls.length then .ok (some s)
+          else .ok none
+      | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
+      | .error _ => .ok none
+  | none => .ok none
 
 /-- True iff `a` and `b` (peeling outer `El`) apply the exact same resolved declared `structure`
     head (`structMeta?.isSome`) with matching level and term arities (`M10.3` Criterion 1). -/
 def hasSameStructHead (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (a b : ETm) : Bool :=
-  let (a0, b0) := match a, b with
-    | .unOp .el x, .unOp .el y => (x, y)
-    | _, _ => (a, b)
-  let (h1, as1) := eAppSpine a0 []
-  let (h2, as2) := eAppSpine b0 []
-  match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
-  | some (g1, ls1), some (g2, ls2) =>
-      g1.structMeta?.isSome && modNameEq g1.mod g2.mod && nameEq g1.name g2.name &&
-        ls1.length == ls2.length && as1.length == as2.length && (!as1.isEmpty || !ls1.isEmpty)
-  | _, _ => false
-
-/-- Whether `a` and `b`, looking through a shared `El`, apply the same transparent global to the
-    same number of arguments, with at least one level or term argument: the precondition of
-    `unifySameHeadArgs?`. -/
-def isSameHeadPair (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
-    (a b : ETm) : Bool :=
-  let (a0, b0) := match a, b with
-    | .unOp .el x, .unOp .el y => (x, y)
-    | _, _ => (a, b)
-  let (h1, as1) := eAppSpine a0 []
-  let (h2, as2) := eAppSpine b0 []
-  match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
-  | some (g1, ls1), some (g2, ls2) =>
-      modNameEq g1.mod g2.mod && nameEq g1.name g2.name && ls1.length == ls2.length
-        && as1.length == as2.length && (!as1.isEmpty || !ls1.isEmpty)
-  | _, _ => false
+  match sameHeadSpines? globals curMod impMods a b with
+  | some (g, _, _) => g.structMeta?.isSome
+  | none => false
 
 /-! ## 4. Face-Monotonic Miller Pattern Unifier & Constraint Draining -/
 
@@ -1391,8 +1383,12 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
       -- Two spellings of one global, `M.f` and `f`, are the same term: stored bodies are qualified
       -- (Issue #50) and source terms are not. Without this, a meta-free pair that differs only in
       -- spelling inside a stuck term stays postponed, and a deferred same-head guess is refused
-      -- (Issue #12, `wlrnat_V` in `lib/Foundations/Syllepsis.fj`).
-      else if qualifyGlobalRefs globals curMod impMods a == qualifyGlobalRefs globals curMod impMods b then .ok st
+      -- (Issue #12, `wlrnat_V` in `lib/Foundations/Syllepsis.fj`). Only an argument attempt
+      -- (`checkMetaFree`) needs it: elsewhere the next branch leaves a meta-free pair to the kernel,
+      -- which resolves both spellings. Qualifying both sides costs a copy of each, so it is tried
+      -- only there (PR #277 review: 11 % of the corpus time when tried on every mismatch).
+      else if checkMetaFree && !a.hasAnyMeta && !b.hasAnyMeta
+          && qualifyGlobalRefs globals curMod impMods a == qualifyGlobalRefs globals curMod impMods b then .ok st
       else if !checkMetaFree && !a.hasAnyMeta && !b.hasAnyMeta && !a.hasAnyLvlMeta && !b.hasAnyLvlMeta
           && !lctxHasMeta lctx then
         -- No metavariables to solve on either side; verified `V1` kernel decides conversion.
@@ -1670,36 +1666,82 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
   unifyWith fuel sameHeadRetries false mod decl sp lparams globals curMod impMods d Φ lctx st lhs rhs
 
-/-- Try the deferred same-head pairs (`ElabState.sameHeadCands`), oldest first. The first whose
-    argument unification succeeds and postpones nothing new is kept and removed from the list; a
-    pair with no metavariable left is dropped. `none` when no pair applies. `.outOfFuel`
-    propagates. -/
+/-- Which deferred same-head pairs a drain may guess at its fixed point (Issue #12). -/
+inductive GuessMode where
+  /-- None: the caller may still supply the deciding argument (a tactic step with goals open). -/
+  | none
+  /-- Every pair: the end of a declaration or tactic block, or a step that needs every solution. -/
+  | all
+  /-- Only pairs that mention one of these metavariables: elaboration needs a type that is stuck
+      on them, and an unrelated pair may still be decided by a later argument. -/
+  | touching (ids : List Nat)
+
+/-- Whether solving metavariables cannot change the shape of `w`, a type in weak head normal
+    form: it shows its former, or it is headed by a local variable or a global that does not
+    unfold. Otherwise it is stuck, for instance on a `match` over a metavariable. -/
+def isRigidTypeHead (w : ETm) : Bool :=
+  match w with
+  | .pi .. | .sigma .. | .pathP .. | .id .. | .quot .. | .pushout .. | .glue .. | .leaf _ => true
+  | .binOp .sum _ _ | .unOp .list _ | .unOp .susp _ | .unOp .trunc _ => true
+  | _ =>
+      let w0 := match w with | .unOp .el x => x | _ => w
+      match (eAppSpine w0 []).1 with
+      | .lvar _ | .leaf (.gvar ..) => true
+      | _ => false
+
+/-- Whether a step that needs the shape of `w` (a type in weak head normal form) should drain on
+    demand first: same-head pairs are deferred and `w` is stuck on a metavariable. An unsolved type
+    metavariable (`?T`, `El ?T`) is not stuck in this sense: the shape checks unify it with the
+    shape they need. -/
+def needsOnDemand (st : ElabState) (w : ETm) : Bool :=
+  !st.sameHeadCands.isEmpty && w.hasAnyMeta && !isRigidTypeHead w &&
+    match w with
+    | .emeta .. | .unOp .el (.emeta ..) => false
+    | _ => true
+
+/-- The unsolved term metavariables that occur in `t`, for `GuessMode.touching`. -/
+def unsolvedMetasIn (st : ElabState) (t : ETm) : List Nat :=
+  if t.hasAnyMeta then
+    st.metas.filterMap fun m => if m.sol.isNone && t.occursMeta m.id then some m.id else none
+  else []
+
+/-- Try the deferred same-head pairs (`ElabState.sameHeadCands`) that `mode` allows, oldest first.
+    The first whose argument unification succeeds and postpones nothing new is removed from the
+    list, and `(true, state)` is returned. Pairs with no metavariable left are dropped from the
+    list either way. `.outOfFuel` propagates. -/
 def trySameHeadCands (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
-    (st : ElabState) : Except V2ElabErr (Option ElabState) :=
-  let rec go : List PostponedConstraint → List PostponedConstraint → Except V2ElabErr (Option ElabState)
-    | _, [] => .ok none
+    (mode : GuessMode) (st : ElabState) : Except V2ElabErr (Bool × ElabState) :=
+  let allowed (a b : ETm) : Bool :=
+    match mode with
+    | .none => false
+    | .all => true
+    | .touching ids => ids.any fun i => a.occursMeta i || b.occursMeta i
+  -- `kept` holds the pairs already passed over, newest first, like `sameHeadCands`.
+  let rec go : List PostponedConstraint → List PostponedConstraint →
+      Except V2ElabErr (Bool × ElabState)
+    | kept, [] => .ok (false, { st with sameHeadCands := kept })
     | kept, c :: rest => do
         let a ← (zonk fuel st c.lhs).toExcept mod decl sp
         let b ← (zonk fuel st c.rhs).toExcept mod decl sp
         if !(a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta) then go kept rest
+        else if !allowed a b then go (c :: kept) rest
         else
           let st0 := { st with sameHeadCands := (kept.reverse ++ rest).reverse }
           let retry := unifyWith fuel (sameHeadRetries - 1) true mod decl sp lparams globals curMod
             impMods c.d c.Φ c.lctx
           match ← unifySameHeadArgs? fuel mod decl sp lparams globals curMod impMods retry st0 a b with
-          | some s => .ok (some s)
+          | some s => .ok (true, s)
           | none => go (c :: kept) rest
   go [] st.sameHeadCands.reverse
 
 /-- Retry postponed term and universe-level unification constraints until a fixed point.
     Reports `.error (.outOfFuel ...)` if constraints remain and `fuel` runs out while still
-    making progress (`Issue #21`). With `guess`, a fixed point tries the deferred same-head pairs
-    (`trySameHeadCands`) and continues if one applies; without it, the pairs stay deferred, for a
-    drain whose caller may still supply the deciding argument (a tactic with goals open). -/
+    making progress (`Issue #21`). At a fixed point it tries the deferred same-head pairs that
+    `mode` allows (`trySameHeadCands`) and continues if one applies. -/
 def drainPostponed (fuel unifyFuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
-    (st : ElabState) (guess : Bool := true) : Except V2ElabErr ElabState :=
+    (st : ElabState) (mode : GuessMode := .all) : Except V2ElabErr ElabState :=
   match fuel with
   | 0 =>
       if st.postponed.isEmpty && st.postponedLvls.isEmpty then .ok st
@@ -1733,13 +1775,12 @@ def drainPostponed (fuel unifyFuel : Nat) (mod : ModName) (decl : Name) (sp : Sp
           st1.postponed.length < queue.length ||
           st1.postponedLvls.length < lvlQueue.length
         if madeProgress then
-          drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st1 guess
-        else if !guess then .ok st1
+          drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st1 mode
         else
           -- At the fixed point, try a deferred same-head pair (Issue #12).
-          match ← trySameHeadCands unifyFuel mod decl sp lparams globals curMod impMods st1 with
-          | some st2 => drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st2 guess
-          | none => .ok st1
+          match ← trySameHeadCands unifyFuel mod decl sp lparams globals curMod impMods mode st1 with
+          | (true, st2) => drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st2 mode
+          | (false, st2) => .ok st2
 
 
 end Feijoa.Frontend.V2

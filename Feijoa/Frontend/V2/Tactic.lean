@@ -298,23 +298,34 @@ def TacticCtx.unify (ctx : TacticCtx) (d : Nat) (Φ : List ECof) (lctx : List Lo
     `apply useP h0`. -/
 def TacticCtx.drain (ctx : TacticCtx) (st : ElabState) : Except V2ElabErr ElabState :=
   drainPostponed ctx.fuel ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st
-    (guess := false)
+    .none
 
 /-- Drain and try the deferred same-head pairs: at the end of a tactic block, and where a step
     needs the solutions now (`ap` builds its subgoal from them). -/
 def TacticCtx.drainGuess (ctx : TacticCtx) (st : ElabState) : Except V2ElabErr ElabState :=
   drainPostponed ctx.fuel ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st
 
-/-- Drain on demand before a tactic that inspects the goal's shape (`intro`, `rfl`, `cases`, …)
-    while the goal mentions a metavariable and same-head pairs are deferred, as `onDemandDrain`
-    does in elaboration. A drain error other than `.outOfFuel` is left for the final drain. -/
-def TacticCtx.onDemandDrain (ctx : TacticCtx) (st : ElabState) (target : ETm) :
+/-- Drain on demand for the metavariables `ids`, guessing only the deferred pairs that mention
+    one of them (`GuessMode.touching`). A drain error other than `.outOfFuel` is left for the
+    final drain. -/
+def TacticCtx.drainFor (ctx : TacticCtx) (st : ElabState) (ids : List Nat) :
     Except V2ElabErr ElabState :=
-  if st.sameHeadCands.isEmpty || !target.hasAnyMeta then .ok st
-  else match ctx.drainGuess st with
+  if st.sameHeadCands.isEmpty || ids.isEmpty then .ok st
+  else match drainPostponed ctx.fuel ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals
+      ctx.mod ctx.impMods st (.touching ids) with
     | .ok s => .ok s
     | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
     | .error _ => .ok st
+
+/-- `whnf` for a step that needs the shape of `t`: if it is stuck on metavariables while same-head
+    pairs are deferred, drain on demand for them and normalize again (`needsOnDemand`). -/
+def TacticCtx.whnfNeed (ctx : TacticCtx) (st : ElabState) (lctx : List LocalEntry) (t : ETm) :
+    Except V2ElabErr (ElabState × ETm) := do
+  let w ← ctx.whnf st lctx t
+  if !needsOnDemand st w then .ok (st, w)
+  else
+    let st1 ← ctx.drainFor st (unsolvedMetasIn st w)
+    .ok (st1, ← ctx.whnf st1 lctx t)
 
 def tacFail (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (tacName : Name) : V2ElabErr :=
   .tacticFailed ctx.mod ctx.decl ctx.span tacName
@@ -470,8 +481,10 @@ def runIntroList (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) :
 def applyPeel (fuel : Nat) (ctx : TacticCtx) (g : OpenGoal)
     (st : ElabState) (f fTy : ETm) (accGoals : List OpenGoal) :
     Except V2ElabErr (ElabState × ETm × List OpenGoal) := do
-  let targW ← ctx.whnf st g.lctx g.target
-  let fTyW ← ctx.whnf st g.lctx fTy
+  -- How many parameters to peel depends on the shapes of `fTy` and the goal, so a shape stuck on
+  -- a deferred pair is resolved first (Issue #12).
+  let (st, targW) ← ctx.whnfNeed st g.lctx g.target
+  let (st, fTyW) ← ctx.whnfNeed st g.lctx fTy
   let directMatch :=
     match fTyW, targW with
     | .pi _ _ _ _, .pi _ _ _ _ => true
@@ -506,7 +519,7 @@ def runOneTactic
   let g := { g with target := ← ctx.zonk st g.target }
   let st ← match tac with
     | .exact _ | .refine _ | .apply _ => pure st
-    | _ => ctx.onDemandDrain st g.target
+    | _ => do let (st1, _) ← ctx.whnfNeed st g.lctx g.target; pure st1
   let g := { g with target := ← ctx.zonk st g.target }
   match tac with
   | .intro xs =>
@@ -817,6 +830,21 @@ def runOneTactic
               .ok (solveMetaEntry st2 g.metaId pf, [g1])
       | _ => .error (tacFail ctx st1 g ['r', 'e', 'w', 'r', 'i', 't', 'e'])
 
+/-- Before a tactic is aimed at the first goal: if a deferred same-head pair mentions the goal's
+    own metavariable, try those pairs (Issue #12). A goal they close is dropped, so the tactic
+    meets the goal that `--goals` reports once the block's final drain has guessed: after
+    `apply foo` with `foo (n : Nat) (h : P n) : P n` against `P zero`, the next goal is `h`. -/
+def settleGoals (ctx : TacticCtx) (st : ElabState) :
+    List OpenGoal → Except V2ElabErr (ElabState × List OpenGoal)
+  | [] => .ok (st, [])
+  | g :: more =>
+      if st.sameHeadCands.isEmpty then .ok (st, g :: more)
+      else do
+        let st1 ← ctx.drainFor st [g.metaId]
+        match lookupMeta st1 g.metaId with
+        | some m => if m.sol.isSome then settleGoals ctx st1 more else .ok (st1, g :: more)
+        | none => .ok (st1, g :: more)
+
 /-- Execute a list of tactics sequentially over the active goal stack. -/
 def runTactics
     (elabTermFn : List Name → List ECof → List LocalEntry → ElabState → V2Expr → Option ETm →
@@ -824,7 +852,8 @@ def runTactics
     (ctx : TacticCtx) (st : ElabState) (goals : List OpenGoal) :
     List V2Tactic → Except V2ElabErr (ElabState × List OpenGoal)
   | [] => .ok (st, goals)
-  | tac :: rest =>
+  | tac :: rest => do
+      let (st, goals) ← settleGoals ctx st goals
       match goals with
       | [] => .error (.tacticFailed ctx.mod ctx.decl ctx.span ['e', 'x', 't', 'r', 'a'] none)
       | g :: more => do

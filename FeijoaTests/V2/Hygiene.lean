@@ -833,7 +833,10 @@ private def shResidue (m call : String) : String :=
 --      alone, since a later tactic may supply the deciding argument; guessing there commits
 --      `?m := zero` before `exact q` (ShN1–ShN3 fail with `TYPE_MISMATCH`, as under the eager
 --      rule). A tactic that needs the goal's shape drains on demand: `intro x` on `Ret ?b` (ShN4).
---      The `D12` guess is still made, at the end of the block (ShN5).
+--      The `D12` guess is still made, at the end of the block (ShN5). `apply` resolves a function
+--      type stuck on a deferred pair before it decides how many arguments to peel (ShN6), and a
+--      goal that a deferred pair decides is closed before the next tactic is aimed at it, so
+--      `exact h` meets the goal `--goals` reports (ShN7; `tests/extraction.sh` checks the report).
 private def shTac (m tacs : String) : String :=
   shNonInjective m "zero" ++
     "theorem s (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := by { " ++ tacs ++ " }\n"
@@ -847,6 +850,46 @@ private def shTac (m tacs : String) : String :=
     "def natU : IsU add := fun x => <i> x\n\
      def useU {op : Nat -> Nat -> Nat} (h : IsU op) : IsU op := h\n\
      theorem s : IsU add := by { apply useU natU }\n")] "ShN5"
+#guard shAccepted [("ShN6", shNeededEarly "ShN6" ++
+    "def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => fun x => x | false => zero end\n\
+     theorem s : Nat := by { apply mk hT; exact zero }\n")] "ShN6"
+#guard shAccepted [("ShN7", "module ShN7\n\
+    def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
+    def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
+    def foo (n : Nat) (h : P n) : P n := h\n\
+    theorem s (h : P zero) : P zero := by { apply foo; exact h }\n")] "ShN7"
+
+-- 47o. Every shape check drains on demand, not only the function type (PR #277 review). `Ret ?b`
+--      must show a path type, a `Sigma`, a sum or a list before the argument can be checked, or a
+--      `Sigma` before `fst` applies. Without the drain each fails with `NOT_PATH`, `NOT_SIGMA`,
+--      `NOT_SUM` or `NOT_LIST`; the unifier before this change guessed at once and accepted them.
+private def shShape (m retTrue rest : String) : String :=
+  "module " ++ m ++ "\n\
+   def notB (b : Bool) : Bool := match b with | true => false | false => true end\n\
+   def IsB (b : Bool) : U 0 := Path Bool (notB b) false\n\
+   def Ret (b : Bool) : U 0 := match b with | true => " ++ retTrue ++ " | false => Nat end\n\
+   def hT : IsB true := <i> false\n\
+   def mk2 {b : Bool} (h : IsB b) (f : Ret b) : Nat := zero\n" ++ rest
+#guard shAccepted [("ShO1", shShape "ShO1" "Path Nat zero zero" "def t : Nat := mk2 hT (<i> zero)\n")] "ShO1"
+#guard shAccepted [("ShO2", shShape "ShO2" "Sigma (x : Nat) * Nat" "def t : Nat := mk2 hT (zero, zero)\n")] "ShO2"
+#guard shAccepted [("ShO3", shShape "ShO3" "Sum Nat Nat" "def t : Nat := mk2 hT (inl zero)\n")] "ShO3"
+#guard shAccepted [("ShO4", shShape "ShO4" "List Nat" "def t : Nat := mk2 hT nil\n")] "ShO4"
+#guard shAccepted [("ShO5", shShape "ShO5" "Sigma (x : Nat) * Nat"
+    "def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => (succ zero, zero) | false => zero end\n\
+     def t : Nat := fst (mk hT)\n\
+     theorem w : t = succ zero := <i> succ zero\n")] "ShO5"
+
+-- 47p. An on-demand drain guesses only the pairs that touch the stuck type (PR #277 review).
+--      `mk hT zero` needs `Ret ?b` to be a function type, which decides `?b`; the pair for `?m`
+--      (47g) stays deferred until `q` decides `?m := succ zero`. Draining every pair there commits
+--      `?m := zero`, and the kernel rejects `t`.
+#guard shAccepted [("ShP", shNeededEarly "ShP" ++
+    "def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => fun x => x | false => zero end\n\
+     def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
+     def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
+     def pass {m : Nat} (h : P m) (x : Nat) (p : Path Nat m (succ zero)) : Nat := m\n\
+     def t (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := pass h0 (mk hT zero) q\n\
+     theorem w (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : t h0 q = succ zero := <i> succ zero\n")] "ShP"
 
 /-! ## 48. Numeric literals (`M10.0n`, issue #9) -/
 

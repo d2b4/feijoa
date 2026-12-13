@@ -176,6 +176,18 @@ Universe polymorphism with level expressions built from level variables by succe
 
 ## Checking, normalization and elaboration
 
+### Huet 1973
+
+Gérard P. Huet. *The undecidability of unification in third order logic.* Information and Control 22(3), pp. 257–267, 1973. [doi:10.1016/S0019-9958(73)90301-X](https://doi.org/10.1016/S0019-9958(73)90301-X)
+
+Shows that unification in third-order logic is undecidable, so an elaborator's unifier solves a decidable fragment and postpones or guesses outside it ([same-head unification](design/same-head-unification.md) §2).
+
+### Goldfarb 1981
+
+Warren D. Goldfarb. *The undecidability of the second-order unification problem.* Theoretical Computer Science 13(2), pp. 225–230, 1981. [doi:10.1016/0304-3975(81)90040-2](https://doi.org/10.1016/0304-3975(81)90040-2)
+
+Extends the undecidability of [Huet](#huet-1973) to second-order unification ([same-head unification](design/same-head-unification.md) §2).
+
 ### Miller 1991
 
 Dale Miller. *A Logic Programming Language with Lambda-Abstraction, Function Variables, and Simple Unification.* Journal of Logic and Computation 1(4), pp. 497–536, 1991. [doi:10.1093/logcom/1.4.497](https://doi.org/10.1093/logcom/1.4.497)
@@ -194,11 +206,41 @@ Ulf Norell. *Towards a practical programming language based on dependent type th
 
 Gives type checking for definitions by pattern matching, and for a theory in which omitted terms become metavariables solved by unification, the mechanism behind `V2`'s implicit arguments.
 
+### Abel and Pientka 2011
+
+Andreas Abel and Brigitte Pientka. *Higher-Order Dynamic Pattern Unification for Dependent Types and Records.* TLCA 2011, LNCS 6690, pp. 10–26, 2011. [doi:10.1007/978-3-642-21691-6_5](https://doi.org/10.1007/978-3-642-21691-6_5) · [author's errata](https://www.cse.chalmers.se/~abela/errata-tlca11.txt)
+
+Dynamic pattern unification for dependent types: constraints outside Miller's fragment are postponed until other solutions bring them into it. The author's errata record that "pruning as described in the paper is overzealous and loses solutions". It is the model for the solution-preserving core in [same-head unification](design/same-head-unification.md) §2 and §4.
+
+### Gundry and McBride 2012
+
+Adam Gundry and Conor McBride. *A tutorial implementation of dynamic pattern unification.* Unpublished manuscript, July 2012. [Authors' page](https://adam.gundry.co.uk/pub/pattern-unify/)
+
+An implementation of dynamic pattern unification with postponement, cited in [same-head unification](design/same-head-unification.md) §2. The authors' page notes an error in its description of pruning, shared with [Gundry 2013](#gundry-2013).
+
+### Gundry 2013
+
+Adam Michael Gundry. *Type inference, Haskell and dependent types.* PhD thesis, University of Strathclyde, 2013. [doi:10.48730/jt3g-ws74](https://doi.org/10.48730/jt3g-ws74) · [author's errata](https://adam.gundry.co.uk/pub/thesis/thesis-errata.txt)
+
+Develops dynamic pattern unification for type inference with dependent types; its errata list "pruning is not most general". Cited in [same-head unification](design/same-head-unification.md) §2.
+
 ### Abel 2013
 
 Andreas Abel. *Normalization by Evaluation: Dependent Types and Impredicativity.* Habilitation thesis, Ludwig-Maximilians-Universität München, 2013. [PDF](https://www.cse.chalmers.se/~abela/habil.pdf)
 
 Normalization by evaluation for dependent types, the technique behind cubical normalizers such as [cooltt](#cooltt).
+
+### Ziliani and Sozeau 2015
+
+Beta Ziliani and Matthieu Sozeau. *A unification algorithm for Coq featuring universe polymorphism and overloading.* ICFP 2015, pp. 179–191, 2015. [doi:10.1145/2784731.2784751](https://doi.org/10.1145/2784731.2784751)
+
+A unification algorithm for [Rocq](#rocq) (then Coq) with universe polymorphism and overloading, cited in [same-head unification](design/same-head-unification.md) §2 for Coq's first-order approximation.
+
+### Ziliani and Sozeau 2017
+
+Beta Ziliani and Matthieu Sozeau. *A comprehensible guide to a new unifier for CIC including universe polymorphism and overloading.* Journal of Functional Programming 27, e10, 2017. [doi:10.1017/S0956796817000028](https://doi.org/10.1017/S0956796817000028)
+
+The journal version of [Ziliani and Sozeau 2015](#ziliani-and-sozeau-2015), cited with it in [same-head unification](design/same-head-unification.md) §2.
 
 ### Abel, Öhman and Vezzosi 2018
 
@@ -217,6 +259,18 @@ A survey of bidirectional type checking, which Feijoa's kernel uses ([kernel des
 András Kovács. *elaboration-zoo.* Source repository. [GitHub](https://github.com/AndrasKovacs/elaboration-zoo)
 
 A series of Haskell implementations of elaboration for dependently typed languages, focused on unification, inference and implicit arguments.
+
+### Agda injectivity analysis
+
+The Agda team. *Agda.TypeChecking.Injectivity*, API documentation for Agda 2.9.0. [Hackage](https://hackage.haskell.org/package/Agda-2.9.0/docs/Agda-TypeChecking-Injectivity.html)
+
+Describes "constructor headedness", "a property of functions defined by pattern matching" whose right-hand sides are all headed by distinct constructors; Agda's type checker records it in its injectivity module. [same-head unification](design/same-head-unification.md) §2 contrasts it with Feijoa's same-head rule.
+
+### Type Checking in Lean 4
+
+Christopher A. Bailey, with contributions from the Lean community. *Type Checking in Lean 4.* Online book, undated, accessed 2026-12-12. [Book](https://ammkrn.github.io/type_checking_in_lean4/)
+
+Its chapter on definitional equality describes the [Lean 4](#lean-4) kernel's "lazy delta reduction" and the congruence check it makes when both sides apply the same constant, the step [same-head unification](design/same-head-unification.md) §2 compares with the same-head rule.
 
 ## Type classes, structures and modules
 

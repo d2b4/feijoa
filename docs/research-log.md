@@ -30,6 +30,14 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-12 — Issue #12: PR #277 Review — Every Shape Check Drains on Demand
+
+- **Regressions found by the review, each fixed:** shape checks other than the function type (`NOT_PATH`, `NOT_SIGMA`, `NOT_SUM`, `NOT_LIST`) failed on types stuck on a deferred pair; `apply` peeled no argument from a stuck function type; and after `apply foo` the next tactic met a goal that `--goals` did not report. Now 40 shape checks normalize through `whnfNeed`, `applyPeel` resolves stuck shapes first, and `settleGoals` closes goals that a deferred pair decides. Tests: §47n (`ShN6`, `ShN7`), §47o, and a `--goals` check in `tests/extraction.sh`.
+- **Focused guesses:** an on-demand drain guesses only the pairs that mention a metavariable of the stuck type. `pass h0 (mk hT zero) q`, which `main` rejects too, is accepted (§47p).
+- **Cost:** the spelling check took 1.05 s of the corpus's 3.2 s increase; it now runs only in argument attempts, and the corpus takes 11.22 s instead of 12.22 s with the same verdicts and `V1`. On-demand drains cost nothing measurable on the corpus; the rest is the guesses at the drains' fixed points, in the Eckmann-Hilton files. Method and numbers: [design/same-head-unification.md](design/same-head-unification.md) §6.
+- **Drain skip:** a build with the skip disabled gives the same verdicts and byte-identical `V1` on all probes and corpus files, and takes 14.06 s against 11.79 s. The skip rests on reading `unifyWith`, as §6 of the note sets out.
+- **Citations:** the note's works were added to the [bibliography](bibliography.md), with their details checked against the publishers' records (#278).
+
 ### 2026-12-12 — Issue #12: The Same-Head Guess Is Deferred on `main`
 
 - **Change:** the same-head rule (`M10.0u`) no longer guesses as soon as the unfoldings postpone. `unify` records the pair, `drainPostponed` tries the recorded pairs once nothing else makes progress, and elaboration drains when it needs a function type and the type is stuck (`onDemandDrain`). `unify` treats `M.f` and `f` as one term, and the drain keeps a postponed pair without unifying it again while its sides zonk to the stored terms, unless `El ?m …` is on top. Rule 6 of [design/v2-elaborator.md](design/v2-elaborator.md) states the rule; [design/same-head-unification.md](design/same-head-unification.md) §6 has the evidence.
