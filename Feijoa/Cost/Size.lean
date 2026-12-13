@@ -454,6 +454,7 @@ def FastTSub.sizeBound {d m n : Nat} : FastTSub d m n → Nat
   | .suspMerid => 2
   | .inTruncSub => 2
   | .quotInSub => 2
+  | .head _ u => u.size
   | .spine args _ => Tm.listSizeMax args.toList
 
 theorem FastTSub.one_le_sizeBound {d m n : Nat} (s : FastTSub d m n) : 1 ≤ s.sizeBound := by
@@ -464,6 +465,7 @@ theorem FastTSub.one_le_sizeBound {d m n : Nat} (s : FastTSub d m n) : 1 ≤ s.s
       exact Nat.le_trans (Tm.one_le_size u0)
         (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
   | replace0 u => exact Tm.one_le_size u
+  | head _ u => exact Tm.one_le_size u
   | spine args _ => exact Tm.one_le_listSizeMax args.toList
   | _ => simp only [FastTSub.sizeBound]; omega
 
@@ -529,6 +531,12 @@ theorem FastTSub.toTSub_sizeLe {d m n : Nat} (s : FastTSub d m n) :
       cases x using Fin.cases with
       | zero => simp only [FastTSub.toTSub, FastTSub.sizeBound, Tm.size, Fin.cases_zero, TSub.quotInSub]; omega
       | succ _ => simp only [FastTSub.toTSub, FastTSub.sizeBound, Tm.size, Fin.cases_succ, TSub.quotInSub]; omega
+  | head _ u =>
+      cases x using Fin.cases with
+      | zero => simp only [FastTSub.toTSub, FastTSub.sizeBound, Fin.cases_zero, TSub.head]; omega
+      | succ _ =>
+          simp only [FastTSub.toTSub, FastTSub.sizeBound, Tm.size, Fin.cases_succ, TSub.head]
+          exact Tm.one_le_size u
   | spine args hlen =>
       simp only [FastTSub.toTSub, TSub.spine, FastTSub.sizeBound]
       split

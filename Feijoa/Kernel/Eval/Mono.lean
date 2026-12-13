@@ -254,7 +254,7 @@ theorem whnf_mono (S : Sig) :
         | .com A r r' φ t1 b =>
             simp only [whnfTm]
             refine .ite (ihTm u Φ Γ b) (.ite (ihTm u Φ Γ (t1.dsubst1Fast r')) ?_)
-            refine (ihTy Φ.dshift Γ.dshiftFast A).bind fun A' => ?_
+            refine (ihTy Φ.dshiftFast Γ.dshiftFast A).bind fun A' => ?_
             match A' with
             | .unit | .el _ => exact .refl _
             | .empty | .bool | .nat | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _
@@ -272,10 +272,10 @@ theorem whnf_mono (S : Sig) :
                 refine (ihTm true Φ Γ b).bind fun b' => ?_
                 split
                 · refine .ite (ihTm u Φ Γ _) ?_
-                  refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
+                  refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
                   split <;> first | exact ihTm u Φ Γ _ | exact hfb
                 · refine .ite (ihTm u Φ Γ _) ?_
-                  refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
+                  refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
                   split <;> first | exact ihTm u Φ Γ _ | exact hfb
                 · exact hfb
             | .list A0 =>
@@ -290,10 +290,10 @@ theorem whnf_mono (S : Sig) :
                 refine (ihTm true Φ Γ b).bind fun b' => ?_
                 split
                 · refine .ite (.refl _) ?_
-                  refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
+                  refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
                   split <;> first | exact .refl _ | exact hfb
                 · refine .ite (ihTm u Φ Γ _) ?_
-                  refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
+                  refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
                   split <;> first | exact ihTm u Φ Γ _ | exact hfb
                 · exact hfb
         | .fhcom A r r' φ t1 b =>
@@ -303,34 +303,34 @@ theorem whnf_mono (S : Sig) :
             · refine (ihTm true Φ Γ b).bind fun b' => ?_
               split
               · refine .ite (.refl _) ?_
-                exact (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun _ => .refl _
+                exact (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun _ => .refl _
               · refine .ite (.refl _) ?_
-                exact (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun _ => .refl _
+                exact (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun _ => .refl _
               · exact .refl _
             · refine (ihTm true Φ Γ b).bind fun b' => ?_
               refine .ite (.refl _) ?_
               split
               · refine .ite (.refl _) ?_
-                exact (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun _ => .refl _
+                exact (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun _ => .refl _
               · refine .ite (ihTm u Φ Γ _) ?_
-                refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
+                refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
                 split <;> first | exact ihTm u Φ Γ _ | exact .refl _
               · exact .refl _
             · refine (ihTm true Φ Γ b).bind fun b' => ?_
               split
               · refine .ite (ihTm u Φ Γ _) ?_
-                refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
+                refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
                 split <;> first | exact ihTm u Φ Γ _ | exact .refl _
               · refine .ite (ihTm u Φ Γ _) ?_
-                refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
+                refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
                 split <;> first | exact ihTm u Φ Γ _ | exact .refl _
               · exact .refl _
             · refine (ihTm true Φ Γ b).bind fun b' => ?_
               split
               · refine .ite (.refl _) ?_
-                exact (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun _ => .refl _
+                exact (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun _ => .refl _
               · refine .ite (ihTm u Φ Γ _) ?_
-                refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
+                refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
                 split <;> first | exact ihTm u Φ Γ _ | exact .refl _
               · exact .refl _
             · exact .refl _

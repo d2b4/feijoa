@@ -140,8 +140,9 @@ structure CostRatchet where
   allow : List (String × List String)
 
 /-- The forbidden-constant uses known on `main` when the audit was added (issue #100):
-    - the `Fin.cases` entries are substitution helpers that the HIT and cubical reducts still call
-      from `Whnf`/`Conv` instead of `FastSubst`;
+    - the `Fin.cases` entries were substitution helpers that the HIT and cubical reducts called
+      from `Whnf`/`Conv` instead of `FastSubst`; the reducts now go through
+      `Feijoa.Syntax.FastSubst.Reducts` (issue #125), and none is left;
     - the `decide` entries are boxed comparisons;
     - `cofDownAt` and `tyDownAt` in `Kernel/Eval/Base.lean` recurse well-foundedly.
     Each entry lists the forbidden constants that constant references. Removing a use means
@@ -154,49 +155,26 @@ def costRatchets : List CostRatchet := [
       ("Feijoa.Kernel.convNeutStep", ["Decidable.decide"]),
       ("Feijoa.Kernel.sameFastHead._f", ["Decidable.decide"]),
       ("Feijoa.Syntax.Lvl.leDec", ["Decidable.decide"]),
-      ("Feijoa.Syntax.DSub.lift", ["Fin.cases"]),
-      ("Feijoa.Syntax.DSub.single", ["Fin.cases"]),
-      ("Feijoa.Syntax.DSub.swap01", ["Fin.cases"]),
-      ("Feijoa.Syntax.DSub.wk1", ["Fin.cases"]),
-      ("Feijoa.Syntax.Dim.down0", ["Fin.cases"]),
-      ("Feijoa.Syntax.TRen.lift", ["Fin.cases"]),
-      ("Feijoa.Syntax.TRen.quotEqL", ["Fin.cases"]),
-      ("Feijoa.Syntax.TRen.quotEqR", ["Fin.cases"]),
-      ("Feijoa.Syntax.TRen.quotSetX", ["Fin.cases"]),
-      ("Feijoa.Syntax.TRen.quotSetY", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.lift", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.pair2", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.quotEqSub", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.quotSetP", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.quotSetQ", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.quotTruncSub", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.replace0", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.single", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.truncSquash", ["Fin.cases"]),
-      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.dimDownAt._f", ["Fin.cases"]),
       ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary", ["WellFounded.Nat.fix"]),
       ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual", ["WellFounded.Nat.fix"])
     ] },
   { label := "Whnf"
     roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
     allow := [
-      ("Feijoa.Syntax.DSub.lift", ["Fin.cases"]),
-      ("Feijoa.Syntax.DSub.single", ["Fin.cases"]),
-      ("Feijoa.Syntax.DSub.swap01", ["Fin.cases"]),
-      ("Feijoa.Syntax.DSub.wk1", ["Fin.cases"]),
-      ("Feijoa.Syntax.Dim.down0", ["Fin.cases"]),
-      ("Feijoa.Syntax.TRen.lift", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.lift", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.pair2", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.replace0", ["Fin.cases"]),
-      ("Feijoa.Syntax.TSub.single", ["Fin.cases"]),
-      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.dimDownAt._f", ["Fin.cases"]),
       ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary", ["WellFounded.Nat.fix"]),
       ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual", ["WellFounded.Nat.fix"])
     ] },
   { label := "ValidateApp"
     roots := [`Feijoa.Frontend.V2.checkV2AppSpine]
-    allow := [] }
+    allow := [] },
+  -- The extraction reducer (issue #124): `Dim` equality through `decide` in the `split`/`com`
+  -- face checks and the cofibration evaluator; no `Fin.cases` (issue #125).
+  { label := "ExtractReduce"
+    roots := [`Feijoa.Extract.extWhnfTm, `Feijoa.Extract.extNormTy]
+    allow := [
+      ("Feijoa.Extract.extCofSatIdBool._f", ["Decidable.decide"]),
+      ("Feijoa.Extract.extWhnfTm._f", ["Decidable.decide"])
+    ] }
 ]
 
 /-- The partial applications (`pap`, each allocating a closure) and the applications of unknown

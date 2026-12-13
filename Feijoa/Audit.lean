@@ -440,6 +440,333 @@ example :
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff
 #print axioms Feijoa.Syntax.Lvl.exists_ne_of_not_eqv
 
+/-! ### Issue #125: the HIT & cubical reducts off `Fin.cases`
+
+The kernel (`Whnf`, `Conv`) and the extraction reducer build every `com`/`coe`/`quot`/HIT reduct
+and eliminator premise type through `Feijoa.Syntax.FastSubst.Reducts`. Each zero-closure twin equals
+the declarative reduct of `Feijoa.Syntax.Subst`, which stays the specification. -/
+
+section
+open Feijoa.Syntax
+
+example :
+    ∀ {d : Nat} (r : Dim d), r.dshiftFast = r.dshift :=
+  @Feijoa.Syntax.Dim.dshiftFast_eq
+
+example :
+    ∀ {d : Nat} (a : Cof d), a.dshiftFast = a.dshift :=
+  @Feijoa.Syntax.Cof.dshiftFast_eq
+
+example :
+    ∀ {d : Nat} (a : Cof (d + 1)) (r : Dim d), a.dsubst1Fast r = Cof.dsubst1 r a :=
+  @Feijoa.Syntax.Cof.dsubst1Fast_eq
+
+example :
+    ∀ {d : Nat} (Φ : FaceCtx d), Φ.dshiftFast = Φ.dshift :=
+  @Feijoa.Syntax.FaceCtx.dshiftFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n), A.dwk1Fast = A.dsubst DSub.wk1 :=
+  @Feijoa.Syntax.Ty.dwk1Fast_eq
+
+example :
+    ∀ {d n : Nat} (t : Tm (d + 1) n), t.dwk1Fast = t.dsubst DSub.wk1 :=
+  @Feijoa.Syntax.Tm.dwk1Fast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 2) n), A.dswap01Fast = A.dsubst DSub.swap01 :=
+  @Feijoa.Syntax.Ty.dswap01Fast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+      Tm.hcomFast A r r' φ t b = Tm.hcom A r r' φ t b :=
+  @Feijoa.Syntax.Tm.hcomFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+      comPiReductFast A B r r' φ t b = comPiReduct A B r r' φ t b :=
+  @Feijoa.Syntax.comPiReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+      comSigmaReductFast A B r r' φ t b = comSigmaReduct A B r r' φ t b :=
+  @Feijoa.Syntax.comSigmaReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 2) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+      comPathPReductFast A a0 a1 r r' φ t b = comPathPReduct A a0 a1 r r' φ t b :=
+  @Feijoa.Syntax.comPathPReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (r : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+      fhcomFillFast A r φ t b = fhcomFill A r φ t b :=
+  @Feijoa.Syntax.fhcomFillFast_eq
+
+example :
+    ∀ {d n : Nat} (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+      s1RecFhcomReductFast C b l r r' φ t a = s1RecFhcomReduct C b l r r' φ t a :=
+  @Feijoa.Syntax.s1RecFhcomReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+      suspRecFhcomReductFast A C nTerm sTerm m r r' φ t a = suspRecFhcomReduct A C nTerm sTerm m r r' φ t a :=
+  @Feijoa.Syntax.suspRecFhcomReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+      comSuspReductFast A r r' φ u b = comSuspReduct A r r' φ u b :=
+  @Feijoa.Syntax.comSuspReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+      coeSuspFhcomReductFast A r r' s s' ψ v c = coeSuspFhcomReduct A r r' s s' ψ v c :=
+  @Feijoa.Syntax.coeSuspFhcomReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)),
+      truncSqTyFast A C = truncSqTy A C :=
+  @Feijoa.Syntax.truncSqTyFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) (f : Tm d (n + 1)) (sq : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+      truncRecFhcomReductFast A C f sq r r' φ t a = truncRecFhcomReduct A C f sq r r' φ t a :=
+  @Feijoa.Syntax.truncRecFhcomReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+      comTruncReductFast A r r' φ u b = comTruncReduct A r r' φ u b :=
+  @Feijoa.Syntax.comTruncReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+      coeTruncFhcomReductFast A r r' s s' ψ v c = coeTruncFhcomReduct A r r' s s' ψ v c :=
+  @Feijoa.Syntax.coeTruncFhcomReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+      comIdReductFast A a0 a1 r r' φ u b = comIdReduct A a0 a1 r r' φ u b :=
+  @Feijoa.Syntax.comIdReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (p : Tm d n),
+      coeIdIdInReductFast A a0 a1 r r' φ p = coeIdIdInReduct A a0 a1 r r' φ p :=
+  @Feijoa.Syntax.coeIdIdInReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+      coeIdFhcomReductFast A a0 a1 r r' s s' ψ v c = coeIdFhcomReduct A a0 a1 r r' s s' ψ v c :=
+  @Feijoa.Syntax.coeIdFhcomReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (a0 : Tm d n) (C : Ty d (n + 2)) (dTerm : Tm d n) (φ : Cof d) (p : Tm d n),
+      idRecIdInReductFast A a0 C dTerm φ p = idRecIdInReduct A a0 C dTerm φ p :=
+  @Feijoa.Syntax.idRecIdInReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (a0 a1 : Tm d n) (C : Ty d (n + 2)) (dTerm : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+      idRecFhcomReductFast A a0 a1 C dTerm r r' φ t a = idRecFhcomReduct A a0 a1 C dTerm r r' φ t a :=
+  @Feijoa.Syntax.idRecFhcomReductFast_eq
+
+example :
+    ∀ {d n : Nat} (a : Tm d n),
+      Tm.reflIdFast a = Tm.reflId a :=
+  @Feijoa.Syntax.Tm.reflIdFast_eq
+
+example :
+    ∀ {d n : Nat} (A B : Ty d n) (fn b : Tm d n),
+      hfiberFast A B fn b = hfiber A B fn b :=
+  @Feijoa.Syntax.hfiberFast_eq
+
+example :
+    ∀ {d n : Nat} (C : Ty d n),
+      isContrFast C = isContr C :=
+  @Feijoa.Syntax.isContrFast_eq
+
+example :
+    ∀ {d n : Nat} (A B : Ty d n) (fn : Tm d n),
+      isEquivTyFast A B fn = isEquivTy A B fn :=
+  @Feijoa.Syntax.isEquivTyFast_eq
+
+example :
+    ∀ {d n : Nat} (A B : Ty d n),
+      equivTyFast A B = equivTy A B :=
+  @Feijoa.Syntax.equivTyFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n),
+      idEquivFast A = idEquiv A :=
+  @Feijoa.Syntax.idEquivFast_eq
+
+example :
+    ∀ {d n : Nat} (α : Cof d) (f : Tm d n) (B : Ty d n) (g : Tm d n),
+      glueToFiberFast α f B g = glueToFiber α f B g :=
+  @Feijoa.Syntax.glueToFiberFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (contr : Tm d n) (β : Cof d) (x : Tm d n),
+      contrExtendFast A contr β x = contrExtend A contr β x :=
+  @Feijoa.Syntax.contrExtendFast_eq
+
+example :
+    ∀ {d n : Nat} (α : Cof d) (T : Ty d n) (f : Tm d n) (B : Ty d n) (h b : Tm d n) (β : Cof d) (g : Tm d n),
+      wglueFast α T f B h b β g = wglue α T f B h b β g :=
+  @Feijoa.Syntax.wglueFast_eq
+
+example :
+    ∀ {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n) (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+      icomGlueFast α T f B r r' c t b = icomGlue α T f B r r' c t b :=
+  @Feijoa.Syntax.icomGlueFast_eq
+
+example :
+    ∀ {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n) (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+      comGlueReductFast α T f B r r' c t b = comGlueReduct α T f B r r' c t b :=
+  @Feijoa.Syntax.comGlueReductFast_eq
+
+example :
+    ∀ {d n : Nat} (r r' : Dim d) (α : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+      comUReductFast r r' α t b = comUReduct r r' α t b :=
+  @Feijoa.Syntax.comUReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1)) (f : Tm d (n + 1)),
+      quotEqTyFast A R C f = quotEqTy A R C f :=
+  @Feijoa.Syntax.quotEqTyFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1)),
+      quotSetTyFast A R C = quotSetTy A R C :=
+  @Feijoa.Syntax.quotSetTyFast_eq
+
+example :
+    ∀ {d n : Nat} (C : Ty d (n + 1)) (f : Tm d (n + 1)) (eq tr x y p q : Tm d n) (r s : Dim d),
+      quotRecTruncReductFast C f eq tr x y p q r s = quotRecTruncReduct C f eq tr x y p q r s :=
+  @Feijoa.Syntax.quotRecTruncReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1)) (f : Tm d (n + 1)) (eq tr : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+      quotRecFhcomReductFast A R C f eq tr r r' φ t a = quotRecFhcomReduct A R C f eq tr r r' φ t a :=
+  @Feijoa.Syntax.quotRecFhcomReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r : Dim d) (a0 a1 : Tm d n),
+      coeQuotEqRLineFast A R r a0 a1 = coeQuotEqRLine A R r a0 a1 :=
+  @Feijoa.Syntax.coeQuotEqRLineFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' : Dim d) (a0 a1 rel : Tm d n) (s : Dim d),
+      coeQuotEqReductFast A R r r' a0 a1 rel s = coeQuotEqReduct A R r r' a0 a1 rel s :=
+  @Feijoa.Syntax.coeQuotEqReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (t0 t1 : Dim d) (x y p q : Tm d n) (r s : Dim d),
+      coeQuotTruncReductFast A R t0 t1 x y p q r s = coeQuotTruncReduct A R t0 t1 x y p q r s :=
+  @Feijoa.Syntax.coeQuotTruncReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+      comQuotReductFast A R r r' φ u b = comQuotReduct A R r r' φ u b :=
+  @Feijoa.Syntax.comQuotReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+      coeQuotFhcomReductFast A R r r' s s' ψ v c = coeQuotFhcomReduct A R r r' s s' ψ v c :=
+  @Feijoa.Syntax.coeQuotFhcomReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A B C : Ty d n) (f g : Tm d n) (M : Ty d (n + 1)) (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+      pushoutRecFhcomReductFast A B C f g M fl fr fg r r' φ t a = pushoutRecFhcomReduct A B C f g M fl fr fg r r' φ t a :=
+  @Feijoa.Syntax.pushoutRecFhcomReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (c : Tm d n) (s : Dim d),
+      coePushoutGlueReductFast A B C f g r r' c s = coePushoutGlueReduct A B C f g r r' c s :=
+  @Feijoa.Syntax.coePushoutGlueReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+      comPushoutReductFast A B C f g r r' φ u b = comPushoutReduct A B C f g r r' φ u b :=
+  @Feijoa.Syntax.comPushoutReductFast_eq
+
+example :
+    ∀ {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+      coePushoutFhcomReductFast A B C f g r r' s s' ψ v c = coePushoutFhcomReduct A B C f g r r' s s' ψ v c :=
+  @Feijoa.Syntax.coePushoutFhcomReductFast_eq
+
+example :
+    ∀ (φ : Cof 0), Feijoa.Extract.extCofEval0 φ = Feijoa.Extract.extCofSatBool DSub.id φ :=
+  @Feijoa.Extract.extCofEval0_eq
+
+example :
+    ∀ {d : Nat} (a : Cof d), Feijoa.Extract.extCofSatIdBool a = Feijoa.Extract.extCofSatBool DSub.id a :=
+  @Feijoa.Extract.extCofSatIdBool_eq
+
+example :
+    ∀ {d : Nat} (k : Nat) (r : Feijoa.Syntax.Dim (d + k)),
+      Feijoa.Kernel.dimDownAt k (r.subst (Feijoa.Kernel.shiftAt k)) = some r :=
+  @Feijoa.Kernel.dimDownAt_shiftAt
+
+example :
+    ∀ {d : Nat} (k : Nat) (r : Feijoa.Syntax.Dim (d + k + 1)) (r' : Feijoa.Syntax.Dim (d + k)),
+      Feijoa.Kernel.dimDownAt k r = some r' ↔ r'.subst (Feijoa.Kernel.shiftAt k) = r :=
+  @Feijoa.Kernel.dimDownAt_eq_some_iff
+
+end
+
+#print axioms Feijoa.Syntax.Dim.dshiftFast_eq
+#print axioms Feijoa.Syntax.Cof.dshiftFast_eq
+#print axioms Feijoa.Syntax.Cof.dsubst1Fast_eq
+#print axioms Feijoa.Syntax.FaceCtx.dshiftFast_eq
+#print axioms Feijoa.Syntax.Ty.dwk1Fast_eq
+#print axioms Feijoa.Syntax.Tm.dwk1Fast_eq
+#print axioms Feijoa.Syntax.Ty.dswap01Fast_eq
+#print axioms Feijoa.Syntax.Tm.hcomFast_eq
+#print axioms Feijoa.Syntax.comPiReductFast_eq
+#print axioms Feijoa.Syntax.comSigmaReductFast_eq
+#print axioms Feijoa.Syntax.comPathPReductFast_eq
+#print axioms Feijoa.Syntax.fhcomFillFast_eq
+#print axioms Feijoa.Syntax.s1RecFhcomReductFast_eq
+#print axioms Feijoa.Syntax.suspRecFhcomReductFast_eq
+#print axioms Feijoa.Syntax.comSuspReductFast_eq
+#print axioms Feijoa.Syntax.coeSuspFhcomReductFast_eq
+#print axioms Feijoa.Syntax.truncSqTyFast_eq
+#print axioms Feijoa.Syntax.truncRecFhcomReductFast_eq
+#print axioms Feijoa.Syntax.comTruncReductFast_eq
+#print axioms Feijoa.Syntax.coeTruncFhcomReductFast_eq
+#print axioms Feijoa.Syntax.comIdReductFast_eq
+#print axioms Feijoa.Syntax.coeIdIdInReductFast_eq
+#print axioms Feijoa.Syntax.coeIdFhcomReductFast_eq
+#print axioms Feijoa.Syntax.idRecIdInReductFast_eq
+#print axioms Feijoa.Syntax.idRecFhcomReductFast_eq
+#print axioms Feijoa.Syntax.Tm.reflIdFast_eq
+#print axioms Feijoa.Syntax.hfiberFast_eq
+#print axioms Feijoa.Syntax.isContrFast_eq
+#print axioms Feijoa.Syntax.isEquivTyFast_eq
+#print axioms Feijoa.Syntax.equivTyFast_eq
+#print axioms Feijoa.Syntax.idEquivFast_eq
+#print axioms Feijoa.Syntax.glueToFiberFast_eq
+#print axioms Feijoa.Syntax.contrExtendFast_eq
+#print axioms Feijoa.Syntax.wglueFast_eq
+#print axioms Feijoa.Syntax.icomGlueFast_eq
+#print axioms Feijoa.Syntax.comGlueReductFast_eq
+#print axioms Feijoa.Syntax.comUReductFast_eq
+#print axioms Feijoa.Syntax.quotEqTyFast_eq
+#print axioms Feijoa.Syntax.quotSetTyFast_eq
+#print axioms Feijoa.Syntax.quotRecTruncReductFast_eq
+#print axioms Feijoa.Syntax.quotRecFhcomReductFast_eq
+#print axioms Feijoa.Syntax.coeQuotEqRLineFast_eq
+#print axioms Feijoa.Syntax.coeQuotEqReductFast_eq
+#print axioms Feijoa.Syntax.coeQuotTruncReductFast_eq
+#print axioms Feijoa.Syntax.comQuotReductFast_eq
+#print axioms Feijoa.Syntax.coeQuotFhcomReductFast_eq
+#print axioms Feijoa.Syntax.pushoutRecFhcomReductFast_eq
+#print axioms Feijoa.Syntax.coePushoutGlueReductFast_eq
+#print axioms Feijoa.Syntax.comPushoutReductFast_eq
+#print axioms Feijoa.Syntax.coePushoutFhcomReductFast_eq
+#print axioms Feijoa.Kernel.dimDownAt_shiftAt
+#print axioms Feijoa.Kernel.dimDownAt_eq_some_iff
+#print axioms Feijoa.Extract.extCofEval0_eq
+#print axioms Feijoa.Extract.extCofSatIdBool_eq
+
 /-! ## Fragment `F1`/`F2` — Layer 2: Declarative Rules & Structural Stability -/
 
 example :

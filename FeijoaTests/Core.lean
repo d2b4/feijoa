@@ -145,6 +145,7 @@ example : nestedTy.tsubstFast .inlSub = nestedTy.tsubst TSub.inlSub := rfl
 example : nestedTy.tsubstFast .inrSub = nestedTy.tsubst TSub.inrSub := rfl
 example : nestedTy.tsubstFast .suspMerid = nestedTy.tsubst TSub.suspMerid := rfl
 example : nestedTy.tsubstFast .inTruncSub = nestedTy.tsubst TSub.inTruncSub := rfl
+example : nestedTy.tsubstFast .quotInSub = nestedTy.tsubst TSub.quotInSub := rfl
 
 -- `FastDSub` (`.single` and `.fn`) on `Ty`, `Tm`, and `Ctx` under nested binders.
 example : nestedTm.dsubst1Fast (.var 0) = nestedTm.dsubst1 (.var 0) := rfl
@@ -152,6 +153,29 @@ example : nestedTy.dsubst1Fast .one = nestedTy.dsubst1 .one := rfl
 example : nestedTm.dsubstFast (.fn DSub.diag0) = nestedTm.dsubst DSub.diag0 := rfl
 example : nestedTy.dsubstFast (.fn DSub.diag0) = nestedTy.dsubst DSub.diag0 := rfl
 example : sampleCtx.dsubstFast (.single .zero) = sampleCtx.dsubst (DSub.single .zero) := rfl
+
+-- Issue #125: the `FastDSub` constructors `wk1`/`swap01` and `FastTSub.head` under nested
+-- binders (dimension and term cuts above `0`), against the declarative maps they replace.
+example : nestedTm.dsubstFast .wk1 = nestedTm.dsubst DSub.wk1 := rfl
+example : nestedTy.dsubstFast .wk1 = nestedTy.dsubst DSub.wk1 := rfl
+example : nestedTm.dsubstFast .swap01 = nestedTm.dsubst DSub.swap01 := rfl
+example : nestedTy.dsubstFast .swap01 = nestedTy.dsubst DSub.swap01 := rfl
+example : nestedTy.tsubstFast (.head 3 (.squash (.var 3) (.var 2) (.var 0))) =
+    nestedTy.tsubst TSub.truncSquash := rfl
+example : nestedTy.tsubstFast (.head 2 (.quotEq (.var 2) (.var 1) (.var 0) (.var 0))) =
+    nestedTy.tsubst TSub.quotEqSub := rfl
+example : nestedTy.tsubstFast (.head 7
+      (.quotTrunc (.var 7) (.var 6) (.var 5) (.var 4) (.var 1) (.var 0))) =
+    nestedTy.tsubst TSub.quotTruncSub := rfl
+example : nestedTm.tsubstFast (.head 2 (.var 2)) = nestedTm.tren TRen.quotEqL := rfl
+example : nestedTy.tsubstFast (.head 4 (.var 3)) = nestedTy.tren TRen.quotSetY := rfl
+-- Negative control: `swap01` is not the identity on a term that mentions both dimensions.
+example : nestedTm.dsubstFast .swap01 ≠ nestedTm := by decide
+-- Negative control: a declarative map whose tail is off by one (`x + 1 ↦ x + 3`, not `x + 4`)
+-- differs from `.head 3`, so the `truncSquash` `rfl` test above would catch a wrong offset.
+example : nestedTy.tsubstFast (.head 3 (.squash (.var 3) (.var 2) (.var 0))) ≠
+    nestedTy.tsubst (Fin.cases (.squash (.var 3) (.var 2) (.var 0))
+      (fun x => .var x.succ.succ.succ.castSucc)) := by decide
 
 end Feijoa.Syntax.Tests
 
@@ -496,5 +520,14 @@ private def nestedCheckedLamBeta : Nat → ∀ {n : Nat}, Tm 0 (n + 1)
 #guard inferType 16 .nil (d := 0) [] .nil (.lam .nat (nestedCheckedLamBeta 24)) == .ok (.pi .nat .nat)
 -- Negative control: wrong expected type on the 24-deep checked `.lam` chain fails with `.typeMismatch`
 #guard checkType 16 .nil (d := 0) [] (.snoc .nil .nat) (nestedCheckedLamBeta 24) .bool == .error .typeMismatch
+
+-- Issue #125: `tyDown0` (`dimDownAt` by index arithmetic) under a dimension binder. Inside
+-- `pathP`, `var 1` is the dimension being removed and `var 2` the one above it.
+private def downNone : Ty 2 1 := .pathP (.el (.papp (.var 0) (.var 1))) (.var 0) (.var 0)
+private def downSome : Ty 2 1 := .pathP (.el (.papp (.var 0) (.var 2))) (.var 0) (.var 0)
+#guard tyDown0 downNone == none
+#guard tyDown0 downSome == some (.pathP (.el (.papp (.var 0) (.var 1))) (.var 0) (.var 0))
+#guard tyDown0 (Ty.el (.papp (.var 0) (.var 0)) : Ty 2 1) == none
+#guard tyDown0 (Ty.el (.papp (.var 0) (.var 1)) : Ty 2 1) == some (.el (.papp (.var 0) (.var 0)))
 
 end Feijoa.Kernel.Tests

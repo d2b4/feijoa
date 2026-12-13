@@ -1775,7 +1775,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       cases hφ : extCofEval0 φ with
       | true =>
           rw [hφ] at hB; simp only [↓reduceIte] at hB
-          have hred : TmRed S (.split φ t1 ψ u1) t1 := .split_l hφ
+          have hred : TmRed S (.split φ t1 ψ u1) t1 := .split_l (extCofEval0_eq φ ▸ hφ)
           exact lowerSound_of_tmRed hSig ht_b hred
             (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
       | false =>
@@ -1783,7 +1783,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           cases hψ : extCofEval0 ψ with
           | true =>
               rw [hψ] at hB; simp only [↓reduceIte] at hB
-              have hred : TmRed S (.split φ t1 ψ u1) u1 := .split_r hψ
+              have hred : TmRed S (.split φ t1 ψ u1) u1 := .split_r (extCofEval0_eq ψ ▸ hψ)
               exact lowerSound_of_tmRed hSig ht_b hred
                 (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
           | false => rw [hψ] at hB; simp at hB
@@ -1798,7 +1798,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
         cases hφ : extCofEval0 φ with
         | true =>
             rw [hφ] at hB; simp only [↓reduceIte] at hB
-            have hred : TmRed S (.com A r r' φ t1 b1) (t1.dsubst1 r') := .com_face hφ
+            have hred : TmRed S (.com A r r' φ t1 b1) (t1.dsubst1 r') := .com_face (extCofEval0_eq φ ▸ hφ)
             exact lowerSound_of_tmRed hSig ht_b hred
               (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
         | false =>
@@ -2058,7 +2058,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       cases hφ : extCofEval0 φ with
       | true =>
           rw [hφ] at hB; simp only [↓reduceIte] at hB
-          have hred : TmRed S (.glueTm φ T e B u a) u := .glueTm_face hφ
+          have hred : TmRed S (.glueTm φ T e B u a) u := .glueTm_face (extCofEval0_eq φ ▸ hφ)
           exact lowerSound_of_tmRed hSig ht_b hred
             (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
       | false => rw [hφ] at hB; simp at hB
@@ -2067,7 +2067,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       cases hφ : extCofEval0 φ with
       | true =>
           rw [hφ] at hB; simp only [↓reduceIte] at hB
-          have hred : TmRed S (.unglue φ e B g) (.app (.fst e) g) := .unglue_face hφ
+          have hred : TmRed S (.unglue φ e B g) (.app (.fst e) g) := .unglue_face (extCofEval0_eq φ ▸ hφ)
           exact lowerSound_of_tmRed hSig ht_b hred
             (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
       | false =>
