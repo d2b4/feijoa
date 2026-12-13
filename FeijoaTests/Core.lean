@@ -171,6 +171,11 @@ example : nestedTm.tsubstFast (.head 2 (.var 2)) = nestedTm.tren TRen.quotEqL :=
 example : nestedTy.tsubstFast (.head 4 (.var 3)) = nestedTy.tren TRen.quotSetY := rfl
 -- Negative control: `swap01` is not the identity on a term that mentions both dimensions.
 example : nestedTm.dsubstFast .swap01 ≠ nestedTm := by decide
+-- Negative control: a declarative map whose tail is off by one (`x + 1 ↦ x + 3`, not `x + 4`)
+-- differs from `.head 3`, so the `truncSquash` `rfl` test above would catch a wrong offset.
+example : nestedTy.tsubstFast (.head 3 (.squash (.var 3) (.var 2) (.var 0))) ≠
+    nestedTy.tsubst (Fin.cases (.squash (.var 3) (.var 2) (.var 0))
+      (fun x => .var x.succ.succ.succ.castSucc)) := by decide
 
 end Feijoa.Syntax.Tests
 

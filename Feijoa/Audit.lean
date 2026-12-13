@@ -705,6 +705,11 @@ example :
       Feijoa.Kernel.dimDownAt k (r.subst (Feijoa.Kernel.shiftAt k)) = some r :=
   @Feijoa.Kernel.dimDownAt_shiftAt
 
+example :
+    ∀ {d : Nat} (k : Nat) (r : Feijoa.Syntax.Dim (d + k + 1)) (r' : Feijoa.Syntax.Dim (d + k)),
+      Feijoa.Kernel.dimDownAt k r = some r' ↔ r'.subst (Feijoa.Kernel.shiftAt k) = r :=
+  @Feijoa.Kernel.dimDownAt_eq_some_iff
+
 end
 
 #print axioms Feijoa.Syntax.Dim.dshiftFast_eq
@@ -758,6 +763,7 @@ end
 #print axioms Feijoa.Syntax.comPushoutReductFast_eq
 #print axioms Feijoa.Syntax.coePushoutFhcomReductFast_eq
 #print axioms Feijoa.Kernel.dimDownAt_shiftAt
+#print axioms Feijoa.Kernel.dimDownAt_eq_some_iff
 #print axioms Feijoa.Extract.extCofEval0_eq
 #print axioms Feijoa.Extract.extCofSatIdBool_eq
 

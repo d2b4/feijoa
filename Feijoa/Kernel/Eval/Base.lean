@@ -257,8 +257,8 @@ private theorem dimDownAt_sound {d : Nat} :
           simp only [Dim.subst, shiftAt_apply, h', ↓reduceDIte]
           congr 1; apply Fin.ext; dsimp only; omega
 
-/-- `dimDownAt k` inverts `shiftAt k` exactly: it lowers every shifted dimension (with
-    `dimDownAt_sound`, `dimDownAt k r = some r'` iff `r = r'.subst (shiftAt k)`). -/
+/-- Completeness of `dimDownAt k`: it lowers every shifted dimension. With `dimDownAt_sound`
+    this gives `dimDownAt_eq_some_iff`. -/
 theorem dimDownAt_shiftAt {d : Nat} (k : Nat) :
     ∀ (r : Dim (d + k)), dimDownAt k (r.subst (shiftAt k)) = some r
   | .zero => rfl
@@ -271,6 +271,11 @@ theorem dimDownAt_shiftAt {d : Nat} (k : Nat) :
         have h2 : ¬ (i.val + 1 = k) := by omega
         simp only [hlt, ↓reduceDIte, dimDownAt, h1, h2]
         congr 2
+
+/-- `dimDownAt k` inverts `shiftAt k` exactly: it returns `some r'` iff `r` is `r'` shifted. -/
+theorem dimDownAt_eq_some_iff {d : Nat} (k : Nat) (r : Dim (d + k + 1)) (r' : Dim (d + k)) :
+    dimDownAt k r = some r' ↔ r'.subst (shiftAt k) = r :=
+  ⟨dimDownAt_sound k r r', fun h => h ▸ dimDownAt_shiftAt k r'⟩
 
 private theorem cofDownAt_sound {d : Nat} :
     ∀ (k : Nat) (a : Cof (d + k + 1)) (a' : Cof (d + k)),
