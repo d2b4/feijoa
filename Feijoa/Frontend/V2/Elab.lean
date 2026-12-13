@@ -784,6 +784,36 @@ def ElabEnv.whnfNeed (env : ElabEnv) (st : ElabState) (lctx : List LocalEntry) (
     let st1 ← onDemandDrain env st w
     .ok (st1, ← env.whnf st1 lctx t)
 
+/-- A shape error: the expected type is not the former the term needs. -/
+def isShapeErr : V2ElabErr → Bool
+  | .expectedPi .. | .expectedSigma .. | .expectedPath .. | .expectedSum .. | .expectedList ..
+  | .expectedSusp .. | .expectedTrunc .. | .expectedId .. | .expectedQuot .. | .expectedPushout ..
+  | .expectedStruct .. => true
+  | _ => false
+
+/-- Retry a term whose check failed on shape while its expected type is an unsolved type
+    metavariable (Issue #12, PR #277 review). Where elaboration can solve `?A` itself, a bare
+    metavariable is left to it (`whnfNeed`); an unannotated `fun x => x` against `El ?A` cannot.
+    On such a failure the deferred pairs that mention `?A` are tried, and if they solve it the
+    term is elaborated again from the drained state. -/
+def ElabEnv.shapeRetry (env : ElabEnv) (lctx : List LocalEntry) (st : ElabState)
+    (expected? : Option ETm) (retry : ElabState → Except V2ElabErr (ElabState × ETm × ETm))
+    (r : Except V2ElabErr (ElabState × ETm × ETm)) : Except V2ElabErr (ElabState × ETm × ETm) :=
+  match r, expected? with
+  | .error err, some exp =>
+      if !isShapeErr err || st.sameHeadCands.isEmpty then r
+      else match env.whnf st lctx exp with
+        | .ok w =>
+            if !isBareTypeMeta w then r
+            else match onDemandDrain env st w with
+              | .ok st1 =>
+                  match env.whnf st1 lctx exp with
+                  | .ok w1 => if isBareTypeMeta w1 then r else retry st1
+                  | .error _ => r
+              | .error e => .error e
+        | .error _ => r
+  | _, _ => r
+
 /-! ## 2. Bidirectional Type & Term Elaboration (`elabV2Type` / `elabV2Term`) -/
 
 private def projChainBaseVar? : V2Expr → List Name → Option (Name × List Name)
@@ -1003,6 +1033,7 @@ mutual
         let whnf (st0 : ElabState) (t : ETm) := env.whnf st0 lctx t
         let whnfNeed (st0 : ElabState) (t : ETm) := env.whnfNeed st0 lctx t
         let fin (st0 : ElabState) (tm ty : ETm) := finishElab env dctx.length Φ lctx st0 tm ty expected?
+        env.shapeRetry lctx st expected? (fun st1 => elabV2Term fuel env0 dctx Φ lctx st1 e expected?) <|
         match e with
         -- Holes (`?h` rejected strictly in batch mode; recorded in `refine` / `--goals` mode)
         | .hole (some h) =>

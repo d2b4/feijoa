@@ -37,6 +37,8 @@ Entries are listed in reverse chronological order (newest first), linking to det
 - **Cost:** the spelling check took 1.05 s of the corpus's 3.2 s increase; it now runs only in argument attempts, and the corpus takes 11.22 s instead of 12.22 s with the same verdicts and `V1`. On-demand drains cost nothing measurable on the corpus; the rest is the guesses at the drains' fixed points, in the Eckmann-Hilton files. Method and numbers: [design/same-head-unification.md](design/same-head-unification.md) §6.
 - **Drain skip:** a build with the skip disabled gives the same verdicts and byte-identical `V1` on all probes and corpus files, and takes 14.06 s against 11.79 s. The skip rests on reading `unifyWith`, as §6 of the note sets out.
 - **Citations:** the note's works were added to the [bibliography](bibliography.md), with their details checked against the publishers' records (#278).
+- **Second round:** five more regressions, each passing on `main`: tactics that tested a shape with plain `whnf` (`intro x y`, `ap`, `cases`, `induction`, `rewrite`); one pair solving two goals; and an unannotated lambda against `El ?A`. Fixed with `TacticCtx.whnfShape`, a fix to `settleGoals` and `ElabEnv.shapeRetry`; pinned in §47q and §47r. The corpus gives the same verdicts and `V1`, in 11.34 s against 11.57 s.
+- **Follow-up:** making `compare.py` a standing check is #281.
 
 ### 2026-12-12 — Issue #12: The Same-Head Guess Is Deferred on `main`
 

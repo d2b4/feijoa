@@ -891,6 +891,58 @@ private def shShape (m retTrue rest : String) : String :=
      def t (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := pass h0 (mk hT zero) q\n\
      theorem w (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : t h0 q = succ zero := <i> succ zero\n")] "ShP"
 
+-- 47q. Every tactic that inspects a shape resolves it first (PR #277, second review round). Each
+--      case passes on the eager rule and failed with `TACTIC_FAILED` before the fix: `intro x y`
+--      resolves each binder's target (ShQ1); `ap` resolves the function's type, for a path and an
+--      identity goal (ShQ2, ShQ3); `cases` and `induction` resolve the scrutinee's type (ShQ4,
+--      ShQ5); `rewrite` resolves the proof's type (ShQ6). One pair can solve two goals at once:
+--      `exact h` then meets `h`, with `apply` and with `refine` (ShQ7, ShQ8).
+#guard shAccepted [("ShQ1", shNeededEarly "ShQ1" ++
+    "def use {b : Bool} (h : IsB b) (f : Nat -> Ret b) : Nat := zero\n\
+     theorem t : Nat := by { apply use hT; intro x y; exact y }\n")] "ShQ1"
+private def shQAp (m goal : String) : String :=
+  shNeededEarly m ++
+    "def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => fun x => x | false => zero end\n\
+     theorem t : " ++ goal ++ " := by { ap (mk hT); rfl }\n"
+#guard shAccepted [("ShQ2", shQAp "ShQ2" "Path Nat zero zero")] "ShQ2"
+#guard shAccepted [("ShQ3", shQAp "ShQ3" "Id Nat zero zero")] "ShQ3"
+private def shQCases (m tac : String) : String :=
+  "module " ++ m ++ "\n\
+   def notB (b : Bool) : Bool := match b with | true => false | false => true end\n\
+   def IsB (b : Bool) : U 0 := Path Bool (notB b) false\n\
+   def Ret (b : Bool) : U 0 := match b with | true => Bool | false => Nat end\n\
+   def hT : IsB true := <i> false\n\
+   def mk2 {b : Bool} (h : IsB b) (f : Ret b -> Nat) : Nat := zero\n\
+   theorem t : Nat := by { apply mk2 hT; intro x; " ++ tac ++ " x; exact zero; exact zero }\n"
+#guard shAccepted [("ShQ4", shQCases "ShQ4" "cases")] "ShQ4"
+#guard shAccepted [("ShQ5", shQCases "ShQ5" "induction")] "ShQ5"
+#guard shAccepted [("ShQ6", "module ShQ6\n\
+    def notB (b : Bool) : Bool := match b with | true => false | false => true end\n\
+    def IsB (b : Bool) : U 0 := Path Bool (notB b) false\n\
+    def Ret (b : Bool) : U 0 := match b with | true => Path Nat zero zero | false => Nat end\n\
+    def hT : IsB true := <i> false\n\
+    def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => <i> zero | false => zero end\n\
+    theorem t : Path Nat zero zero := by { rewrite (mk hT); rfl }\n")] "ShQ6"
+private def shQTwo (m tac : String) : String :=
+  "module " ++ m ++ "\n\
+   def P (n m : Nat) : U 0 := Path Nat (match n with | zero => zero | succ k => k end) (match m with | zero => zero | succ k => k end)\n\
+   def foo (n m : Nat) (h : P n m) : P n m := h\n\
+   theorem s (h : P zero zero) : P zero zero := by { " ++ tac ++ "; exact h }\n"
+#guard shAccepted [("ShQ7", shQTwo "ShQ7" "apply foo")] "ShQ7"
+#guard shAccepted [("ShQ8", shQTwo "ShQ8" "refine foo _ _ _")] "ShQ8"
+
+-- 47r. A term whose check fails on shape against an unsolved type metavariable is retried after
+--      the deferred pairs that mention it (`ElabEnv.shapeRetry`). `fun x => x` against `El ?A`
+--      cannot solve `?A`; the pair `Ret ?b ?A` against `Ret true (Nat -> Nat)` does. Before the
+--      fix this failed with `NOT_PI` (ShR1) and, as tactics, `TACTIC_FAILED` (ShR2).
+private def shRShape (m : String) : String :=
+  "module " ++ m ++ "\n\
+   def Ret (b : Bool) (A : U 0) : U 0 := match b with | true => A | false => Nat end\n\
+   def hT : Ret true (Nat -> Nat) := fun x => x\n\
+   def mk {b : Bool} {A : U 0} (h : Ret b A) (f : A) : Nat := zero\n"
+#guard shAccepted [("ShR1", shRShape "ShR1" ++ "def t : Nat := mk hT (fun x => x)\n")] "ShR1"
+#guard shAccepted [("ShR2", shRShape "ShR2" ++ "theorem t : Nat := by { apply mk hT; intro x; exact x }\n")] "ShR2"
+
 /-! ## 48. Numeric literals (`M10.0n`, issue #9) -/
 
 -- A decimal numeral in term position is a `Nat` literal (`docs/design/numerals.md`). The kernel

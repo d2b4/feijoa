@@ -1691,15 +1691,17 @@ def isRigidTypeHead (w : ETm) : Bool :=
       | .lvar _ | .leaf (.gvar ..) => true
       | _ => false
 
+/-- A type that is itself an unsolved metavariable, `?A` or `El ?A`. -/
+def isBareTypeMeta : ETm → Bool
+  | .emeta .. | .unOp .el (.emeta ..) => true
+  | _ => false
+
 /-- Whether a step that needs the shape of `w` (a type in weak head normal form) should drain on
     demand first: same-head pairs are deferred and `w` is stuck on a metavariable. An unsolved type
     metavariable (`?T`, `El ?T`) is not stuck in this sense: the shape checks unify it with the
-    shape they need. -/
+    shape they need, and retry on failure (`ElabEnv.shapeRetry`, `TacticCtx.whnfShape`). -/
 def needsOnDemand (st : ElabState) (w : ETm) : Bool :=
-  !st.sameHeadCands.isEmpty && w.hasAnyMeta && !isRigidTypeHead w &&
-    match w with
-    | .emeta .. | .unOp .el (.emeta ..) => false
-    | _ => true
+  !st.sameHeadCands.isEmpty && w.hasAnyMeta && !isRigidTypeHead w && !isBareTypeMeta w
 
 /-- The unsolved term metavariables that occur in `t`, for `GuessMode.touching`. -/
 def unsolvedMetasIn (st : ElabState) (t : ETm) : List Nat :=

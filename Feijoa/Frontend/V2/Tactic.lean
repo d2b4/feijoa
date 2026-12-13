@@ -327,6 +327,18 @@ def TacticCtx.whnfNeed (ctx : TacticCtx) (st : ElabState) (lctx : List LocalEntr
     let st1 ← ctx.drainFor st (unsolvedMetasIn st w)
     .ok (st1, ← ctx.whnf st1 lctx t)
 
+/-- `whnfNeed` for a tactic that inspects a shape it cannot create (`intro`, `cases`, `ap`,
+    `rewrite`, …). Such a tactic fails on a bare type metavariable `?A` or `El ?A` where
+    elaboration could solve it by unification, so a bare metavariable drains on demand as well
+    (PR #277 review). `apply` solves the goal by unification and keeps `whnfNeed`. -/
+def TacticCtx.whnfShape (ctx : TacticCtx) (st : ElabState) (lctx : List LocalEntry) (t : ETm) :
+    Except V2ElabErr (ElabState × ETm) := do
+  let w ← ctx.whnf st lctx t
+  if needsOnDemand st w || (!st.sameHeadCands.isEmpty && isBareTypeMeta w) then
+    let st1 ← ctx.drainFor st (unsolvedMetasIn st w)
+    .ok (st1, ← ctx.whnf st1 lctx t)
+  else .ok (st, w)
+
 def tacFail (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (tacName : Name) : V2ElabErr :=
   .tacticFailed ctx.mod ctx.decl ctx.span tacName
     (some (etmToSExprDisplay st g.dctx (g.lctx.map (·.name)) g.target))
@@ -459,7 +471,10 @@ def dshiftGoalLctx (lctx : List LocalEntry) : List LocalEntry :=
 /-- Run a single `intro` binder (`x`) on goal `g`. -/
 def runIntroOne (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (x : Name) :
     Except V2ElabErr (ElabState × OpenGoal) := do
-  match ← ctx.whnf st g.lctx g.target with
+  -- Each binder of `intro x y` resolves its own target: after `x`, the codomain can be stuck on a
+  -- deferred pair (PR #277 review).
+  let (st, targW) ← ctx.whnfShape st g.lctx g.target
+  match targW with
   | .pi _ _ A B =>
       let x' := if nameEq x ['_'] then pickFreshWildName g.lctx ctx.globals (ctx.decl :: g.dctx) else x
       let (st1, m, g1) := mkChildGoal ctx st g.dctx g.Φ ({ name := x', ty := A } :: g.lctx) B
@@ -519,7 +534,7 @@ def runOneTactic
   let g := { g with target := ← ctx.zonk st g.target }
   let st ← match tac with
     | .exact _ | .refine _ | .apply _ => pure st
-    | _ => do let (st1, _) ← ctx.whnfNeed st g.lctx g.target; pure st1
+    | _ => do let (st1, _) ← ctx.whnfShape st g.lctx g.target; pure st1
   let g := { g with target := ← ctx.zonk st g.target }
   match tac with
   | .intro xs =>
@@ -629,7 +644,8 @@ def runOneTactic
       match ← ctx.whnf st g.lctx g.target with
       | .pathP _ _ lhs rhs =>
           let (st1, f', fTy) ← elabTermFn g.dctx g.Φ g.lctx st fnExpr none
-          match ← ctx.whnf st1 g.lctx fTy with
+          let (st1, fTyW) ← ctx.whnfShape st1 g.lctx fTy
+          match fTyW with
           | .pi _ _ A _ =>
               let (st2, xMeta) := freshMeta st1 g.dctx.length g.Φ g.lctx.length (some A)
               let (st3, yMeta) := freshMeta st2 g.dctx.length g.Φ g.lctx.length (some A)
@@ -648,7 +664,8 @@ def runOneTactic
           | _ => .error (tacFail ctx st1 g ['a', 'p'])
       | .id B lhs rhs =>
           let (st1, f', fTy) ← elabTermFn g.dctx g.Φ g.lctx st fnExpr none
-          match ← ctx.whnf st1 g.lctx fTy with
+          let (st1, fTyW) ← ctx.whnfShape st1 g.lctx fTy
+          match fTyW with
           | .pi _ _ A _ =>
               let (st2, xMeta) := freshMeta st1 g.dctx.length g.Φ g.lctx.length (some A)
               let (st3, yMeta) := freshMeta st2 g.dctx.length g.Φ g.lctx.length (some A)
@@ -682,7 +699,8 @@ def runOneTactic
       match lookupLocalInGoal x g.lctx with
       | none => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])
       | some (idx, le) =>
-          let scTyW ← ctx.whnf st g.lctx (le.ty.tshift 0 (idx + 1))
+          let (st, scTyW) ← ctx.whnfShape st g.lctx (le.ty.tshift 0 (idx + 1))
+          let g := { g with target := ← ctx.zonk st g.target }
           let C := g.target.abstractVar 0 idx
           let mVar := pickFreshGenName freshMotiveName g.lctx ctx.globals (ctx.decl :: g.dctx ++ etmBinderNames C)
           match scTyW with
@@ -770,10 +788,11 @@ def runOneTactic
           | _ => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])
   | .rewrite rev pExpr =>
       let (st1, p', pTy) ← elabTermFn g.dctx g.Φ g.lctx st pExpr none
+      let (st1, pTyW) ← ctx.whnfShape st1 g.lctx pTy
       let qual := qualifyGlobalRefs ctx.globals ctx.mod ctx.impMods
       let pZ := qual (← ctx.zonk st1 p')
       let targZ := qual (← ctx.zonk st1 g.target)
-      match ← ctx.whnf st1 g.lctx pTy with
+      match pTyW with
       | .pathP _ _ a b =>
           let aZ := qual (← ctx.zonk st1 a)
           let bZ := qual (← ctx.zonk st1 b)
@@ -838,12 +857,17 @@ def settleGoals (ctx : TacticCtx) (st : ElabState) :
     List OpenGoal → Except V2ElabErr (ElabState × List OpenGoal)
   | [] => .ok (st, [])
   | g :: more =>
-      if st.sameHeadCands.isEmpty then .ok (st, g :: more)
+      let solved (s : ElabState) : Bool :=
+        match lookupMeta s g.metaId with
+        | some m => m.sol.isSome
+        | none => false
+      -- One pair can solve several goals: a goal already solved is dropped even once the
+      -- candidate list is empty (PR #277 review, `foo (n m : Nat) (h : P n m)`).
+      if solved st then settleGoals ctx st more
+      else if st.sameHeadCands.isEmpty then .ok (st, g :: more)
       else do
         let st1 ← ctx.drainFor st [g.metaId]
-        match lookupMeta st1 g.metaId with
-        | some m => if m.sol.isSome then settleGoals ctx st1 more else .ok (st1, g :: more)
-        | none => .ok (st1, g :: more)
+        if solved st1 then settleGoals ctx st1 more else .ok (st1, g :: more)
 
 /-- Execute a list of tactics sequentially over the active goal stack. -/
 def runTactics
