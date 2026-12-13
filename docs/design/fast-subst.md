@@ -255,12 +255,15 @@ Since `D18`, the step functions take a `tryFast` flag and a second, non-fast rec
   `Tm.dsubstFast_eq`, `Ctx.dsubstFast_eq`), they transitively audit both their statements and
   their `[propext, Quot.sound]` axiom footprint without adding eight extra rows to `Audit.lean`.
 - **Remaining closure-based paths (documented scope):** the declarative Kan reduct helpers in
-  `Feijoa/Syntax/Subst.lean` (`idRecIdInReduct`, `comPiReduct`, `comSigmaReduct`, `comPathPReduct`,
-  `comGlueReduct`, `comUReduct`, `fhcomFill`, `s1RecFhcomReduct`, `truncSqTy`) and `FaceCtx.dshift`
-  (`Φ.dshift`) keep the declarative closure-based substitutions so `Rules/` and `Model/` remain
-  untouched; a `J` computation over 24 context variables checks in ~24 ms, and routing those
-  reducts through `FastSubst` is a straightforward follow-up if a future Kan-heavy deep-context
-  workload hits them.
+  `Feijoa/Syntax/Subst.lean` stay the specification, so `Rules/` and `Model/` remain untouched.
+  Since issue #125 (#279), the audited roots `whnfTm`/`whnfTy` (`Whnf`), `convTy`/`convTm`/`convNeut`
+  (`Conv`) and `extWhnfTm`/`extNormTy` (`ExtractReduce`) build the reducts, the premise types and
+  `Φ.dshift` through `Feijoa/Syntax/FastSubst/Reducts.lean`, each proved equal to its declarative
+  counterpart. The bidirectional checker in `Feijoa/Kernel/Check/Defs.lean` has not moved: it still
+  calls `Φ.dshift`, `equivTy`, `truncSqTy`, `quotEqTy` and `quotSetTy` directly, outside every
+  ratchet. A synthetic deep `truncRec` premise (`k = 18` nested binders) takes ~765 ms through
+  `truncSqTy` and ~8.5 µs through `truncSqTyFast` (review of #279, `leanc -O2`, median of three).
+  Migrating those calls is follow-up work.
 
 ## 5. Verification and test plan
 

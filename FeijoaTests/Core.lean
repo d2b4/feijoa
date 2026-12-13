@@ -145,6 +145,7 @@ example : nestedTy.tsubstFast .inlSub = nestedTy.tsubst TSub.inlSub := rfl
 example : nestedTy.tsubstFast .inrSub = nestedTy.tsubst TSub.inrSub := rfl
 example : nestedTy.tsubstFast .suspMerid = nestedTy.tsubst TSub.suspMerid := rfl
 example : nestedTy.tsubstFast .inTruncSub = nestedTy.tsubst TSub.inTruncSub := rfl
+example : nestedTy.tsubstFast .quotInSub = nestedTy.tsubst TSub.quotInSub := rfl
 
 -- `FastDSub` (`.single` and `.fn`) on `Ty`, `Tm`, and `Ctx` under nested binders.
 example : nestedTm.dsubst1Fast (.var 0) = nestedTm.dsubst1 (.var 0) := rfl
