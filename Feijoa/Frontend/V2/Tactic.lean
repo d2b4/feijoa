@@ -293,8 +293,51 @@ def TacticCtx.unify (ctx : TacticCtx) (d : Nat) (Φ : List ECof) (lctx : List Lo
     (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
   Feijoa.Frontend.V2.unify ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods d Φ lctx st lhs rhs
 
+/-- Drain inside a tactic step. Deferred same-head pairs stay deferred (Issue #12): a later tactic
+    may still supply the argument that decides the implicit, as `exact q` does after
+    `apply useP h0`. -/
 def TacticCtx.drain (ctx : TacticCtx) (st : ElabState) : Except V2ElabErr ElabState :=
   drainPostponed ctx.fuel ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st
+    .none
+
+/-- Drain and try the deferred same-head pairs: at the end of a tactic block, and where a step
+    needs the solutions now (`ap` builds its subgoal from them). -/
+def TacticCtx.drainGuess (ctx : TacticCtx) (st : ElabState) : Except V2ElabErr ElabState :=
+  drainPostponed ctx.fuel ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st
+
+/-- Drain on demand for the metavariables `ids`, guessing only the deferred pairs that mention
+    one of them (`GuessMode.touching`). A drain error other than `.outOfFuel` is left for the
+    final drain. -/
+def TacticCtx.drainFor (ctx : TacticCtx) (st : ElabState) (ids : List Nat) :
+    Except V2ElabErr ElabState :=
+  if st.sameHeadCands.isEmpty || ids.isEmpty then .ok st
+  else match drainPostponed ctx.fuel ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals
+      ctx.mod ctx.impMods st (.touching ids) with
+    | .ok s => .ok s
+    | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
+    | .error _ => .ok st
+
+/-- `whnf` for a step that needs the shape of `t`: if it is stuck on metavariables while same-head
+    pairs are deferred, drain on demand for them and normalize again (`needsOnDemand`). -/
+def TacticCtx.whnfNeed (ctx : TacticCtx) (st : ElabState) (lctx : List LocalEntry) (t : ETm) :
+    Except V2ElabErr (ElabState × ETm) := do
+  let w ← ctx.whnf st lctx t
+  if !needsOnDemand st w then .ok (st, w)
+  else
+    let st1 ← ctx.drainFor st (unsolvedMetasIn st w)
+    .ok (st1, ← ctx.whnf st1 lctx t)
+
+/-- `whnfNeed` for a tactic that inspects a shape it cannot create (`intro`, `cases`, `ap`,
+    `rewrite`, …). Such a tactic fails on a bare type metavariable `?A` or `El ?A` where
+    elaboration could solve it by unification, so a bare metavariable drains on demand as well
+    (PR #277 review). `apply` solves the goal by unification and keeps `whnfNeed`. -/
+def TacticCtx.whnfShape (ctx : TacticCtx) (st : ElabState) (lctx : List LocalEntry) (t : ETm) :
+    Except V2ElabErr (ElabState × ETm) := do
+  let w ← ctx.whnf st lctx t
+  if needsOnDemand st w || (!st.sameHeadCands.isEmpty && isBareTypeMeta w) then
+    let st1 ← ctx.drainFor st (unsolvedMetasIn st w)
+    .ok (st1, ← ctx.whnf st1 lctx t)
+  else .ok (st, w)
 
 def tacFail (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (tacName : Name) : V2ElabErr :=
   .tacticFailed ctx.mod ctx.decl ctx.span tacName
@@ -428,7 +471,10 @@ def dshiftGoalLctx (lctx : List LocalEntry) : List LocalEntry :=
 /-- Run a single `intro` binder (`x`) on goal `g`. -/
 def runIntroOne (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (x : Name) :
     Except V2ElabErr (ElabState × OpenGoal) := do
-  match ← ctx.whnf st g.lctx g.target with
+  -- Each binder of `intro x y` resolves its own target: after `x`, the codomain can be stuck on a
+  -- deferred pair (PR #277 review).
+  let (st, targW) ← ctx.whnfShape st g.lctx g.target
+  match targW with
   | .pi _ _ A B =>
       let x' := if nameEq x ['_'] then pickFreshWildName g.lctx ctx.globals (ctx.decl :: g.dctx) else x
       let (st1, m, g1) := mkChildGoal ctx st g.dctx g.Φ ({ name := x', ty := A } :: g.lctx) B
@@ -450,8 +496,10 @@ def runIntroList (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) :
 def applyPeel (fuel : Nat) (ctx : TacticCtx) (g : OpenGoal)
     (st : ElabState) (f fTy : ETm) (accGoals : List OpenGoal) :
     Except V2ElabErr (ElabState × ETm × List OpenGoal) := do
-  let targW ← ctx.whnf st g.lctx g.target
-  let fTyW ← ctx.whnf st g.lctx fTy
+  -- How many parameters to peel depends on the shapes of `fTy` and the goal, so a shape stuck on
+  -- a deferred pair is resolved first (Issue #12).
+  let (st, targW) ← ctx.whnfNeed st g.lctx g.target
+  let (st, fTyW) ← ctx.whnfNeed st g.lctx fTy
   let directMatch :=
     match fTyW, targW with
     | .pi _ _ _ _, .pi _ _ _ _ => true
@@ -483,6 +531,10 @@ def runOneTactic
       Except V2ElabErr (ElabState × ETm × ETm))
     (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (tac : V2Tactic) :
     Except V2ElabErr (ElabState × List OpenGoal) := do
+  let g := { g with target := ← ctx.zonk st g.target }
+  let st ← match tac with
+    | .exact _ | .refine _ | .apply _ => pure st
+    | _ => do let (st1, _) ← ctx.whnfShape st g.lctx g.target; pure st1
   let g := { g with target := ← ctx.zonk st g.target }
   match tac with
   | .intro xs =>
@@ -592,13 +644,14 @@ def runOneTactic
       match ← ctx.whnf st g.lctx g.target with
       | .pathP _ _ lhs rhs =>
           let (st1, f', fTy) ← elabTermFn g.dctx g.Φ g.lctx st fnExpr none
-          match ← ctx.whnf st1 g.lctx fTy with
+          let (st1, fTyW) ← ctx.whnfShape st1 g.lctx fTy
+          match fTyW with
           | .pi _ _ A _ =>
               let (st2, xMeta) := freshMeta st1 g.dctx.length g.Φ g.lctx.length (some A)
               let (st3, yMeta) := freshMeta st2 g.dctx.length g.Φ g.lctx.length (some A)
               let st4 ← ctx.unify g.dctx.length g.Φ g.lctx st3 (.binOp .app f' xMeta) lhs
               let st5 ← ctx.unify g.dctx.length g.Φ g.lctx st4 (.binOp .app f' yMeta) rhs
-              let st6 ← ctx.drain st5
+              let st6 ← ctx.drainGuess st5
               let AZ ← ctx.zonk st6 A
               let xZ ← ctx.zonk st6 xMeta
               let yZ ← ctx.zonk st6 yMeta
@@ -611,13 +664,14 @@ def runOneTactic
           | _ => .error (tacFail ctx st1 g ['a', 'p'])
       | .id B lhs rhs =>
           let (st1, f', fTy) ← elabTermFn g.dctx g.Φ g.lctx st fnExpr none
-          match ← ctx.whnf st1 g.lctx fTy with
+          let (st1, fTyW) ← ctx.whnfShape st1 g.lctx fTy
+          match fTyW with
           | .pi _ _ A _ =>
               let (st2, xMeta) := freshMeta st1 g.dctx.length g.Φ g.lctx.length (some A)
               let (st3, yMeta) := freshMeta st2 g.dctx.length g.Φ g.lctx.length (some A)
               let st4 ← ctx.unify g.dctx.length g.Φ g.lctx st3 (.binOp .app f' xMeta) lhs
               let st5 ← ctx.unify g.dctx.length g.Φ g.lctx st4 (.binOp .app f' yMeta) rhs
-              let st6 ← ctx.drain st5
+              let st6 ← ctx.drainGuess st5
               let AZ ← ctx.zonk st6 A
               let BZ ← ctx.zonk st6 B
               let fZ ← ctx.zonk st6 f'
@@ -645,7 +699,8 @@ def runOneTactic
       match lookupLocalInGoal x g.lctx with
       | none => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])
       | some (idx, le) =>
-          let scTyW ← ctx.whnf st g.lctx (le.ty.tshift 0 (idx + 1))
+          let (st, scTyW) ← ctx.whnfShape st g.lctx (le.ty.tshift 0 (idx + 1))
+          let g := { g with target := ← ctx.zonk st g.target }
           let C := g.target.abstractVar 0 idx
           let mVar := pickFreshGenName freshMotiveName g.lctx ctx.globals (ctx.decl :: g.dctx ++ etmBinderNames C)
           match scTyW with
@@ -733,10 +788,11 @@ def runOneTactic
           | _ => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])
   | .rewrite rev pExpr =>
       let (st1, p', pTy) ← elabTermFn g.dctx g.Φ g.lctx st pExpr none
+      let (st1, pTyW) ← ctx.whnfShape st1 g.lctx pTy
       let qual := qualifyGlobalRefs ctx.globals ctx.mod ctx.impMods
       let pZ := qual (← ctx.zonk st1 p')
       let targZ := qual (← ctx.zonk st1 g.target)
-      match ← ctx.whnf st1 g.lctx pTy with
+      match pTyW with
       | .pathP _ _ a b =>
           let aZ := qual (← ctx.zonk st1 a)
           let bZ := qual (← ctx.zonk st1 b)
@@ -793,6 +849,26 @@ def runOneTactic
               .ok (solveMetaEntry st2 g.metaId pf, [g1])
       | _ => .error (tacFail ctx st1 g ['r', 'e', 'w', 'r', 'i', 't', 'e'])
 
+/-- Before a tactic is aimed at the first goal: if a deferred same-head pair mentions the goal's
+    own metavariable, try those pairs (Issue #12). A goal they close is dropped, so the tactic
+    meets the goal that `--goals` reports once the block's final drain has guessed: after
+    `apply foo` with `foo (n : Nat) (h : P n) : P n` against `P zero`, the next goal is `h`. -/
+def settleGoals (ctx : TacticCtx) (st : ElabState) :
+    List OpenGoal → Except V2ElabErr (ElabState × List OpenGoal)
+  | [] => .ok (st, [])
+  | g :: more =>
+      let solved (s : ElabState) : Bool :=
+        match lookupMeta s g.metaId with
+        | some m => m.sol.isSome
+        | none => false
+      -- One pair can solve several goals: a goal already solved is dropped even once the
+      -- candidate list is empty (PR #277 review, `foo (n m : Nat) (h : P n m)`).
+      if solved st then settleGoals ctx st more
+      else if st.sameHeadCands.isEmpty then .ok (st, g :: more)
+      else do
+        let st1 ← ctx.drainFor st [g.metaId]
+        if solved st1 then settleGoals ctx st1 more else .ok (st1, g :: more)
+
 /-- Execute a list of tactics sequentially over the active goal stack. -/
 def runTactics
     (elabTermFn : List Name → List ECof → List LocalEntry → ElabState → V2Expr → Option ETm →
@@ -800,7 +876,8 @@ def runTactics
     (ctx : TacticCtx) (st : ElabState) (goals : List OpenGoal) :
     List V2Tactic → Except V2ElabErr (ElabState × List OpenGoal)
   | [] => .ok (st, goals)
-  | tac :: rest =>
+  | tac :: rest => do
+      let (st, goals) ← settleGoals ctx st goals
       match goals with
       | [] => .error (.tacticFailed ctx.mod ctx.decl ctx.span ['e', 'x', 't', 'r', 'a'] none)
       | g :: more => do
@@ -819,7 +896,7 @@ def runTacticBlock
     Except V2ElabErr (ElabState × ETm) := do
   let (st1, rootMeta, rootGoal) := mkChildGoal ctx st dctx Φ lctx target
   let (st2, remGoals) ← runTactics elabTermFn ctx st1 [rootGoal] tacs
-  let st3 ← ctx.drain st2
+  let st3 ← ctx.drainGuess st2
   let openRem := remGoals.filter fun rg =>
     match lookupMeta st3 rg.metaId with
     | some m => m.sol.isNone

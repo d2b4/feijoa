@@ -1,0 +1,5 @@
+module ShF
+def KL.{u} (x : Nat) : U 0 := Path Nat (match x with | zero => zero | succ k => k end) zero
+def useKL {m : Nat} (h : KL.{0} m) (p : Path Nat m (succ zero)) : Nat := m
+def t (n : KL.{1} zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useKL n q
+theorem w (n : KL.{1} zero) (q : Path Nat (succ zero) (succ zero)) : t n q = succ zero := <i> succ zero

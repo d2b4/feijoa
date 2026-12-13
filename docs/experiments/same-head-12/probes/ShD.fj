@@ -1,0 +1,6 @@
+module ShD
+def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end
+def Q2 (x y : Nat) : U 0 := Path Nat (match x with | zero => zero | succ k => k end) (pred y)
+def useQ2 {m : Nat} (h : Q2 m zero) (p : Path Nat m (succ zero)) : Nat := m
+def t (h0 : Q2 zero (succ zero)) (q : Path Nat (succ zero) (succ zero)) : Nat := useQ2 h0 q
+theorem w (h0 : Q2 zero (succ zero)) (q : Path Nat (succ zero) (succ zero)) : t h0 q = succ zero := <i> succ zero

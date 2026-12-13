@@ -1,0 +1,7 @@
+module N1
+def notB (b : Bool) : Bool := match b with | true => false | false => true end
+def IsB (b : Bool) : U 0 := Path Bool (notB b) false
+def Ret (b : Bool) : U 0 := match b with | true => Nat -> Nat | false => Nat end
+def hT : IsB true := <i> false
+axiom mk {b : Bool} (h : IsB b) : Ret b
+def t : Nat := mk hT zero

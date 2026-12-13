@@ -1,0 +1,4 @@
+module ShCLib
+def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end
+def IsU (op : Nat -> Nat -> Nat) : U 0 := Pi (x : Nat) -> Path Nat (op zero x) x
+def opOf {op : Nat -> Nat -> Nat} (h : IsU op) : Nat -> Nat -> Nat := op

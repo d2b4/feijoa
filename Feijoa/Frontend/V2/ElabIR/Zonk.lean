@@ -79,6 +79,12 @@ structure ElabState where
   sawScopeEscape : Bool := false
   allowHoles : Bool := false
   recordedGoals : List OpenGoal := []
+  /-- Same-head pairs whose unfoldings only postponed (Issue #12). `drainPostponed` tries the
+      argument rule on them once draining makes no more progress (`trySameHeadCands`). -/
+  sameHeadCands : List PostponedConstraint := []
+  /-- Guess at once, as before Issue #12: the fallback when a declaration fails with the guess
+      deferred (`elabV2Decl`). Nothing is recorded in `sameHeadCands` then. -/
+  eagerSameHead : Bool := false
 
 def lookupMeta (st : ElabState) (id : Nat) : Option MetaEntry :=
   st.metas.find? (·.id == id)

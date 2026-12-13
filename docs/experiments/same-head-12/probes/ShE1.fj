@@ -1,0 +1,5 @@
+module ShE1
+def K (x : Nat) : U 0 := Nat
+def useK {m : Nat} (h : K m) (p : Path Nat m (succ zero)) : Nat := m
+def t (n : K zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useK n q
+theorem w (n : K zero) (q : Path Nat (succ zero) (succ zero)) : t n q = succ zero := <i> succ zero

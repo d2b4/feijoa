@@ -1,0 +1,5 @@
+module ShC
+import ShCLib
+def natU : ShCLib.IsU ShCLib.add := fun x => <i> x
+def two : Nat := opOf natU (succ zero) (succ zero)
+theorem w : two = succ (succ zero) := <i> succ (succ zero)
