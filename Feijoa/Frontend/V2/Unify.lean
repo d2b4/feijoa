@@ -1385,10 +1385,9 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
       -- spelling inside a stuck term stays postponed, and a deferred same-head guess is refused
       -- (Issue #12, `wlrnat_V` in `lib/Foundations/Syllepsis.fj`). Only an argument attempt
       -- (`checkMetaFree`) needs it: elsewhere the next branch leaves a pair with no term or level
-      -- metavariable, in a context without one, to the kernel, which resolves both spellings (a
-      -- pair that fails only the level or context test is postponed, as on `main`). Qualifying
-      -- both sides costs a copy of each, so it is tried only there (PR #277 review: 11 % of the
-      -- corpus time when tried on every mismatch).
+      -- metavariable, and no metavariable in a local definition's value, to the kernel, which
+      -- resolves both spellings. Qualifying both sides costs a copy of each, so it is tried only
+      -- there (PR #277 review: 11 % of the corpus time when tried on every mismatch).
       else if checkMetaFree && !a.hasAnyMeta && !b.hasAnyMeta
           && qualifyGlobalRefs globals curMod impMods a == qualifyGlobalRefs globals curMod impMods b then .ok st
       else if !checkMetaFree && !a.hasAnyMeta && !b.hasAnyMeta && !a.hasAnyLvlMeta && !b.hasAnyLvlMeta
