@@ -47,10 +47,9 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 # trusted modules. Never report such a result as checked; run without --trust-cache for that.
 .lake/build/bin/feijoa check --root lib --cache-dir /tmp/fj-cache --trust-cache lib/Numbers/RationalsOrderedField.fj
 
-# Extract a checked definition to self-certifying (--verify) or standalone native Lean/C
-.lake/build/bin/feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/Verify.lean
-lake env lean /tmp/Verify.lean
 ```
+
+To extract a checked definition as a self-certifying `--verify` file and check it in Lean, or to compile it to a standalone native program, follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe).
 
 **Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error or a tampered cache (`CACHE_TAMPERED`), `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED` or `TIMEOUT`).
 
@@ -276,21 +275,7 @@ All zero-assumption (`assumptions: []`) `V2` libraries form an acyclic graph roo
 
 ### Compiling and running a standalone native binary
 
-Always invoke `lean -c` inside the directory containing the emitted `.lean` file so Lean derives a clean module name from the relative path:
-
-```sh
-scratch=$(mktemp -d)
-.lake/build/bin/feijoa extract --root lib examples/v2/NatList.fj \
-  --entry V2.NatList.certAddComm --output "$scratch/CertAddComm.lean"
-(
-  cd "$scratch"
-  unset LEAN_PATH LEAN_SRC_PATH
-  lean -c CertAddComm.c CertAddComm.lean
-  leanc -o cert_add_comm CertAddComm.c
-  ./cert_add_comm '[500000, 1]'   # -> 500001
-)
-rm -rf "$scratch"
-```
+Follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe), which extracts `V2.LoopSpace.windDecodePos3` and prints `{"inl":3}`. For the addition example, use `examples/v2/NatList.fj` with `--entry V2.NatList.certAddComm` in the native extraction step, then run the binary on `'[500000, 1]'` to get `500001`.
 
 **JSON wire format:** Arguments are passed as a JSON array in `argv[1]` or on stdin (`[]` for 0-arg entries): `Unit` ↔ `null`, `Bool` ↔ `true`/`false`, `Nat` ↔ strict RFC 8259 unsigned integer (no leading zeros like `03`), `Pair` ↔ `[a, b]`, `Sum` ↔ `{"inl": a}` / `{"inr": b}`, `List` ↔ `[x1, x2, ...]`.
 

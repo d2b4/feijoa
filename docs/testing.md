@@ -34,15 +34,18 @@ Use this guide to route any change in Feijoa to the **narrowest discriminating c
 
 ## 3. Standalone Compilation & Native Verification Recipe
 
-Always run `lean -c` from inside the directory containing the emitted `.lean` file (Lean derives the module name from the relative file path, so passing an absolute path outside the current directory fails):
+`lake lean` checks a `--verify` certificate after building the modules it imports. `lake env lean` assumes those modules are already built, and a CLI-only build (`lake exe feijoa`) leaves some of them missing. To check a certificate you have already extracted, run `lake lean` on its path. A certificate whose printed function differs from its IR fails at `exported_matches_ir`.
+
+The native steps leave the checkout, where a bare `lean` resolves to Elan's default toolchain, which may be unset or a different version. The recipe therefore records the pinned toolchain first, as `tests/extraction.sh` does. Always run `lean -c` from inside the directory containing the emitted `.lean` file (Lean derives the module name from the relative file path, so passing an absolute path outside the current directory fails):
 
 ```sh
+toolchain=$(lean --print-prefix)   # the toolchain pinned by lean-toolchain
 scratch=$(mktemp -d)
 lake exe feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/VerifyCertAppend.lean"
-lake env lean "$scratch/VerifyCertAppend.lean"
+lake lean "$scratch/VerifyCertAppend.lean"
 
 lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/WindPos3.lean"
-(cd "$scratch" && unset LEAN_PATH LEAN_SRC_PATH && lean -c WindPos3.c WindPos3.lean && leanc -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
+(cd "$scratch" && unset LEAN_PATH LEAN_SRC_PATH && "$toolchain/bin/lean" -c WindPos3.c WindPos3.lean && "$toolchain/bin/leanc" -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
 rm -rf "$scratch"
 ```
 

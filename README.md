@@ -19,12 +19,14 @@ lake exe feijoa check --v1-strict --root /tmp /tmp/LoopSpace.fj
 
 # 3. Extract a certified V2 program and verify printed Lean = CoreIR in Lean's kernel (rfl)
 lake exe feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/VerifyCertAppend.lean
-lake env lean /tmp/VerifyCertAppend.lean
+lake lean /tmp/VerifyCertAppend.lean
 
 # 4. Extract a standalone zero-import native C program from V2.LoopSpace and run it on JSON input
-#    (run `lean -c` inside the output directory so Lean derives the module name cleanly from the relative path)
+#    (run `lean -c` inside the output directory so Lean derives the module name cleanly from the relative path;
+#    use the pinned toolchain, since outside the checkout a bare `lean` is Elan's default)
+toolchain=$(lean --print-prefix)
 lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output /tmp/WindPos3.lean
-(cd /tmp && unset LEAN_PATH LEAN_SRC_PATH && lean -c WindPos3.c WindPos3.lean && leanc -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
+(cd /tmp && unset LEAN_PATH LEAN_SRC_PATH && "$toolchain/bin/lean" -c WindPos3.c WindPos3.lean && "$toolchain/bin/leanc" -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
 # -> {"inl":3}
 
 # 5. Check with the content-addressed `.fjc` disk cache: the check still runs on the sources, and the cache only stores objects
