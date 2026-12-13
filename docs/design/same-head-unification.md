@@ -154,7 +154,11 @@ The third round found three more, of the same kind. In each, deferral took away 
 
 So the PR stops repairing these one at a time and adds a fallback. **A declaration that fails with the guess deferred is elaborated again with the guess made at once** (`elabV2Decl`, `ElabState.eagerSameHead`); when both fail, the first error is reported. In eager mode nothing is recorded, so on-demand drains, `settleGoals` and `shapeRetry` do nothing, and unification follows the `M10.0u` rule.
 
-A build that always takes the eager path matches `main` on every probe and on all 69 files, with byte-identical `V1` (`compare.py`). So the deferral can no longer cost a declaration that `main` accepts. It still gains the declarations that only the deferred guess accepts, such as `ShG1`. The fallback never triggers on the corpus: `V1` is identical to the previous head's.
+A build that always takes the eager path matches `main` on every probe and on all 69 files, with byte-identical `V1` (`compare.py`). So the deferral never fails to elaborate a declaration that `main` elaborates. It still gains the declarations that only the deferred guess accepts, such as `ShG1`.
+
+The fallback sees only elaboration errors, because the kernel checks the emitted `V1` after the whole module graph is elaborated. A deferred guess that elaborates but that the kernel rejects is not retried. `ShG1f` and the pre-`touching` form of `Mix` show this can happen. No corpus file does it, and no reviewer example does where the eager rule would pass. The fallback never triggers on the corpus: a build without it accepts all 69 files with the same `V1`.
+
+With the fallback, a case that `main` also accepts no longer tests the deferred machinery, because the fallback rescues it. So every §47 case from 47a to `ShS1` is also checked with the fallback off (`shAcceptedBoth`, through `elabV2DeclCore` with `eager := false`), and the kernel checks the result. Turning off `needsOnDemand` and `settleGoals`'s solved-goal check makes 18 of those guards fail.
 
 Inside a guess (`checkMetaFree`), a nested same-head pair is now tried at once, as the reviewer suggested, so `neg (neg ?b)` against `neg (neg true)` is solved by the deferred guess itself. §47s pins all eight examples. The corpus takes 11.45 s against 12.10 s on the previous head (`compare.py`, median of three).
 

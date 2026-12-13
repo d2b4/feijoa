@@ -625,6 +625,43 @@ private def shAccepted (files : List (String × String)) (root : String) : Bool 
   | .ok rep => rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
   | .error _ => false
 
+/-- `elabV2Decls` without the eager fallback (`elabV2Decl`): every declaration is elaborated with
+    the same-head guess deferred only. The fallback rescues any declaration the eager rule accepts,
+    so a case that `main` also accepts tests the deferred machinery only in this mode. -/
+private def shElabDeclsDeferred (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) :
+    List GlobalInfo → List V2Decl → Except V2ElabErr (List SDecl × List GlobalInfo)
+  | globals, [] => .ok ([], globals)
+  | globals, d :: ds => do
+      let (sd, gi) ← elabV2DeclCore fuel mod impSpecs globals d false
+      let (more, globals') ← shElabDeclsDeferred fuel mod impSpecs (gi :: globals) ds
+      .ok (sd :: more, globals')
+
+private def shElabModsDeferred (fuel : Nat) :
+    List GlobalInfo → List V2Module → Except V2ElabErr (List SModule)
+  | _, [] => .ok []
+  | globals, m :: ms => do
+      let impSpecs := m.effectiveImportSpecs
+      checkImportSpecNames m.name globals impSpecs
+      let (sdecls, globals') ← shElabDeclsDeferred fuel m.name impSpecs globals m.decls
+      let rest ← shElabModsDeferred fuel globals' ms
+      .ok ({ name := m.name, imports := m.imports, decls := sdecls } :: rest)
+
+/-- `shCheck` with deferred-only elaboration; the kernel still checks the result. -/
+private def shCheckDeferred (files : List (String × String)) (root : String) :
+    Except V2FrontErr CheckV2Report := do
+  let fm := filesToCharMap (shFiles files)
+  let v2Mods ← (loadV2ModuleGraph (128 + 64) fm (pathToModName root)).mapError V2FrontErr.parseOrGraph
+  let v1Mods ← (shElabModsDeferred 128 [] v2Mods).mapError V2FrontErr.elabErr
+  let (env, rep) ← (checkV2ValidatedModules 128 v2Mods v1Mods).mapError V2FrontErr.certErr
+  .ok { v2Modules := v2Mods, metaEnv := env, v1Report := rep }
+
+/-- Accepted by the checker, and by the deferred machinery alone (`shCheckDeferred`). -/
+private def shAcceptedBoth (files : List (String × String)) (root : String) : Bool :=
+  shAccepted files root &&
+    match shCheckDeferred files root with
+    | .ok rep => rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+    | .error _ => false
+
 /-- The elaborator succeeded and the kernel rejected declaration `decl` with error `e`. A false
     witness fails at its left path boundary; a wrong implicit solution fails as a type mismatch. -/
 private def shKernelRejects (files : List (String × String)) (root decl : String)
@@ -642,7 +679,7 @@ private def shAddIsU (m : String) : String :=
 -- 47a. The defect itself: an implicit operation inferred from a hypothesis at a concrete
 --      instance. `IsU ?op` against `IsU add` unfolds to `?op zero x` against `x`, which loses
 --      `?op`. `fun a b => b` also satisfies `IsU`, so the witness pins the written `add`.
-#guard shAccepted [("ShA", shAddIsU "ShA" ++
+#guard shAcceptedBoth [("ShA", shAddIsU "ShA" ++
     "def natU : IsU add := fun x => <i> x\n\
      def useU {op : Nat -> Nat -> Nat} (h : IsU op) : IsU op := h\n\
      def t : IsU add := useU natU\n\
@@ -656,7 +693,7 @@ private def shAddIsU (m : String) : String :=
 
 -- 47b. Heads are resolved before they are compared: `ShB.IsU ShB.add` (qualified, in the hypothesis)
 --      against `IsU ?op` (unqualified, in `opOf`). Comparing the heads as written fails here.
-#guard shAccepted [("ShB", shAddIsU "ShB" ++
+#guard shAcceptedBoth [("ShB", shAddIsU "ShB" ++
     "def natU : ShB.IsU ShB.add := fun x => <i> x\n\
      def two : Nat := opOf natU (succ zero) (succ zero)\n\
      theorem w : two = succ (succ zero) := <i> succ (succ zero)\n")] "ShB"
@@ -682,18 +719,18 @@ private def shFallback (m witness : String) : String :=
    def t (h0 : Q2 zero (succ zero)) (q : Path Nat (succ zero) (succ zero)) : Nat := useQ2 h0 q\n\
    theorem w (h0 : Q2 zero (succ zero)) (q : Path Nat (succ zero) (succ zero)) : t h0 q = " ++
     witness ++ " := <i> " ++ witness ++ "\n"
-#guard shAccepted [("ShD", shFallback "ShD" "succ zero")] "ShD"
+#guard shAcceptedBoth [("ShD", shFallback "ShD" "succ zero")] "ShD"
 #guard shKernelRejects [("ShDf", shFallback "ShDf" "zero")] "ShDf" "w" .leftBoundaryMismatch
 
 -- 47e. Unfolding first: when the unfoldings agree, the arguments are never compared. `K` ignores
 --      its argument and `mulZ zero x` computes it away, so `?m := zero` from the arguments would
 --      be wrong; `q` fixes `?m := succ zero`. Trying the arguments first rejects both files.
-#guard shAccepted [("ShE1", "module ShE1\n\
+#guard shAcceptedBoth [("ShE1", "module ShE1\n\
     def K (x : Nat) : U 0 := Nat\n\
     def useK {m : Nat} (h : K m) (p : Path Nat m (succ zero)) : Nat := m\n\
     def t (n : K zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useK n q\n\
     theorem w (n : K zero) (q : Path Nat (succ zero) (succ zero)) : t n q = succ zero := <i> succ zero\n")] "ShE1"
-#guard shAccepted [("ShE2", "module ShE2\n\
+#guard shAcceptedBoth [("ShE2", "module ShE2\n\
     def mulZ (a b : Nat) : Nat := match a with | zero => zero | succ k => b end\n\
     def Q (x : Nat) : U 0 := Path Nat (mulZ zero x) zero\n\
     def useQ {m : Nat} (h : Q m) (p : Path Nat m (succ zero)) : Nat := m\n\
@@ -706,7 +743,7 @@ private def shFallback (m witness : String) : String :=
 --      attempt is discarded and `q` solves `?m := succ zero`. Keeping the attempt (dropping the
 --      `postponedLvls` check in `unifySameHeadArgs?`) makes `q` fail. (Until the PR #1 review
 --      `KL` ignored `x`, the unfoldings agreed and the rule was never reached.)
-#guard shAccepted [("ShF", "module ShF\n\
+#guard shAcceptedBoth [("ShF", "module ShF\n\
     def KL.{u} (x : Nat) : U 0 := Path Nat (match x with | zero => zero | succ k => k end) zero\n\
     def useKL {m : Nat} (h : KL.{0} m) (p : Path Nat m (succ zero)) : Nat := m\n\
     def t (n : KL.{1} zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useKL n q\n\
@@ -727,10 +764,10 @@ private def shNonInjective (m call : String) : String :=
 private def shNonInjWitness (w : String) : String :=
   "theorem w (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : t h0 q = " ++ w ++ " := <i> " ++
     w ++ "\n"
-#guard shAccepted [("ShG1", shNonInjective "ShG1" "useP h0 q" ++ shNonInjWitness "succ zero")] "ShG1"
+#guard shAcceptedBoth [("ShG1", shNonInjective "ShG1" "useP h0 q" ++ shNonInjWitness "succ zero")] "ShG1"
 #guard shKernelRejects [("ShG1f", shNonInjective "ShG1f" "useP h0 q" ++ shNonInjWitness "zero")]
     "ShG1f" "w" .leftBoundaryMismatch
-#guard shAccepted [("ShG2", shNonInjective "ShG2" "@useP (succ zero) h0 q")] "ShG2"
+#guard shAcceptedBoth [("ShG2", shNonInjective "ShG2" "@useP (succ zero) h0 q")] "ShG2"
 #guard match shCheck [("ShG3", "module ShG3\n\
     def K (x : Nat) : U 0 := Nat\n\
     def useK {m : Nat} (h : K m) : Nat := m\n\
@@ -741,7 +778,7 @@ private def shNonInjWitness (w : String) : String :=
 -- 47h. The rule unifies level arguments: `opOfL natU` must solve both `?op := add` and the level
 --      `?u := 0` of `IsUL.{?u} ?op` against `IsUL.{0} add`. Nothing else mentions `u`, so without the
 --      level fold the file fails with `UNSOLVED_LEVEL_META`; the witness pins `?op := add`.
-#guard shAccepted [("ShH", "module ShH\n\
+#guard shAcceptedBoth [("ShH", "module ShH\n\
     def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end\n\
     def IsUL.{u} (op : Nat -> Nat -> Nat) : U 0 := Pi (x : Nat) -> Path Nat (op zero x) x\n\
     def natU : IsUL.{0} add := fun x => <i> x\n\
@@ -765,17 +802,17 @@ private def shNestBox (k : Nat) (x : String) : String :=
     def t (q0 : Path Nat " ++ shNest 30 "succ zero" ++ " " ++ shNest 30 "zero" ++ ") : Nat := useK q0\n")] "ShI1" with
   | .error (.elabErr (.unsolvedMeta _ d _ _)) => d == "t".toList
   | _ => false
-#guard shAccepted [("ShI2", "module ShI2\n\
+#guard shAcceptedBoth [("ShI2", "module ShI2\n\
     def wrap (x : Nat) : Nat := succ x\n\
     theorem t : Path Nat " ++ shNest 30 "zero" ++ " " ++ shNest 30 "zero" ++ " := <i> " ++ shNest 30 "zero" ++ "\n")] "ShI2"
-#guard shAccepted [("ShI3", "module ShI3\n\
+#guard shAcceptedBoth [("ShI3", "module ShI3\n\
     def Box (A : U 0) : U 0 := cSigma (_ : A) * cNat 0\n\
     theorem t : Path (U 0) " ++ shNestBox 30 "cNat 0" ++ " " ++ shNestBox 30 "cNat 0" ++ " := <i> " ++ shNestBox 30 "cNat 0" ++ "\n")] "ShI3"
 
 
 -- 47j. 47g and 47a in one module: a fallback to the unifier without the rule for the whole file
 --      does not accept it, since `opOf natU` needs the rule and `useP h0 q` needs the late guess.
-#guard shAccepted [("ShJ", shAddIsU "ShJ" ++
+#guard shAcceptedBoth [("ShJ", shAddIsU "ShJ" ++
     "def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
      def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
      def useP {m : Nat} (h : P m) (p : Path Nat m (succ zero)) : Nat := m\n\
@@ -795,11 +832,11 @@ private def shNeededEarly (m : String) : String :=
    def IsB (b : Bool) : U 0 := Path Bool (notB b) false\n\
    def Ret (b : Bool) : U 0 := match b with | true => Nat -> Nat | false => Nat end\n\
    def hT : IsB true := <i> false\n"
-#guard shAccepted [("ShK1", shNeededEarly "ShK1" ++
+#guard shAcceptedBoth [("ShK1", shNeededEarly "ShK1" ++
     "def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => fun x => x | false => zero end\n\
      def t : Nat := mk hT zero\n\
      theorem w : t = zero := <i> zero\n")] "ShK1"
-#guard shAccepted [("ShK2", shNeededEarly "ShK2" ++
+#guard shAcceptedBoth [("ShK2", shNeededEarly "ShK2" ++
     "def mk2 {b : Bool} (h : IsB b) (f : Ret b) : Bool := b\n\
      def t : Bool := mk2 hT (fun x => x)\n\
      theorem w : t = true := <i> true\n")] "ShK2"
@@ -825,7 +862,7 @@ private def shResidue (m call : String) : String :=
 -- 47m. The drain unifies `El ?A` against a type again although it zonks to itself. `?A : U (succ ?u)`:
 --      `El ?A` against `U 1` needs `1 < succ ?u`, unknown until `k` solves `?u := 1`, so the pair
 --      is postponed with nothing in it to change. Skipping it as unchanged leaves `?A` unsolved.
-#guard shAccepted [("ShM", "module ShM\n\
+#guard shAcceptedBoth [("ShM", "module ShM\n\
     def g.{u} {A : U (succ u)} (x : A) (B : U u) : Nat := zero\n\
     def t (h : U 1) (k : U 1) : Nat := g h k\n")] "ShM"
 
@@ -840,20 +877,20 @@ private def shResidue (m call : String) : String :=
 private def shTac (m tacs : String) : String :=
   shNonInjective m "zero" ++
     "theorem s (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := by { " ++ tacs ++ " }\n"
-#guard shAccepted [("ShN1", shTac "ShN1" "apply useP h0; exact q")] "ShN1"
-#guard shAccepted [("ShN2", shTac "ShN2" "refine useP h0 _; exact q")] "ShN2"
-#guard shAccepted [("ShN3", shTac "ShN3" "apply useP; exact h0; exact q")] "ShN3"
-#guard shAccepted [("ShN4", shNeededEarly "ShN4" ++
+#guard shAcceptedBoth [("ShN1", shTac "ShN1" "apply useP h0; exact q")] "ShN1"
+#guard shAcceptedBoth [("ShN2", shTac "ShN2" "refine useP h0 _; exact q")] "ShN2"
+#guard shAcceptedBoth [("ShN3", shTac "ShN3" "apply useP; exact h0; exact q")] "ShN3"
+#guard shAcceptedBoth [("ShN4", shNeededEarly "ShN4" ++
     "def mk2 {b : Bool} (h : IsB b) (f : Ret b) : Nat := zero\n\
      theorem s : Nat := by { apply mk2 hT; intro x; exact x }\n")] "ShN4"
-#guard shAccepted [("ShN5", shAddIsU "ShN5" ++
+#guard shAcceptedBoth [("ShN5", shAddIsU "ShN5" ++
     "def natU : IsU add := fun x => <i> x\n\
      def useU {op : Nat -> Nat -> Nat} (h : IsU op) : IsU op := h\n\
      theorem s : IsU add := by { apply useU natU }\n")] "ShN5"
-#guard shAccepted [("ShN6", shNeededEarly "ShN6" ++
+#guard shAcceptedBoth [("ShN6", shNeededEarly "ShN6" ++
     "def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => fun x => x | false => zero end\n\
      theorem s : Nat := by { apply mk hT; exact zero }\n")] "ShN6"
-#guard shAccepted [("ShN7", "module ShN7\n\
+#guard shAcceptedBoth [("ShN7", "module ShN7\n\
     def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
     def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
     def foo (n : Nat) (h : P n) : P n := h\n\
@@ -870,11 +907,11 @@ private def shShape (m retTrue rest : String) : String :=
    def Ret (b : Bool) : U 0 := match b with | true => " ++ retTrue ++ " | false => Nat end\n\
    def hT : IsB true := <i> false\n\
    def mk2 {b : Bool} (h : IsB b) (f : Ret b) : Nat := zero\n" ++ rest
-#guard shAccepted [("ShO1", shShape "ShO1" "Path Nat zero zero" "def t : Nat := mk2 hT (<i> zero)\n")] "ShO1"
-#guard shAccepted [("ShO2", shShape "ShO2" "Sigma (x : Nat) * Nat" "def t : Nat := mk2 hT (zero, zero)\n")] "ShO2"
-#guard shAccepted [("ShO3", shShape "ShO3" "Sum Nat Nat" "def t : Nat := mk2 hT (inl zero)\n")] "ShO3"
-#guard shAccepted [("ShO4", shShape "ShO4" "List Nat" "def t : Nat := mk2 hT nil\n")] "ShO4"
-#guard shAccepted [("ShO5", shShape "ShO5" "Sigma (x : Nat) * Nat"
+#guard shAcceptedBoth [("ShO1", shShape "ShO1" "Path Nat zero zero" "def t : Nat := mk2 hT (<i> zero)\n")] "ShO1"
+#guard shAcceptedBoth [("ShO2", shShape "ShO2" "Sigma (x : Nat) * Nat" "def t : Nat := mk2 hT (zero, zero)\n")] "ShO2"
+#guard shAcceptedBoth [("ShO3", shShape "ShO3" "Sum Nat Nat" "def t : Nat := mk2 hT (inl zero)\n")] "ShO3"
+#guard shAcceptedBoth [("ShO4", shShape "ShO4" "List Nat" "def t : Nat := mk2 hT nil\n")] "ShO4"
+#guard shAcceptedBoth [("ShO5", shShape "ShO5" "Sigma (x : Nat) * Nat"
     "def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => (succ zero, zero) | false => zero end\n\
      def t : Nat := fst (mk hT)\n\
      theorem w : t = succ zero := <i> succ zero\n")] "ShO5"
@@ -883,7 +920,7 @@ private def shShape (m retTrue rest : String) : String :=
 --      `mk hT zero` needs `Ret ?b` to be a function type, which decides `?b`; the pair for `?m`
 --      (47g) stays deferred until `q` decides `?m := succ zero`. Draining every pair there commits
 --      `?m := zero`, and the kernel rejects `t`.
-#guard shAccepted [("ShP", shNeededEarly "ShP" ++
+#guard shAcceptedBoth [("ShP", shNeededEarly "ShP" ++
     "def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => fun x => x | false => zero end\n\
      def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
      def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
@@ -897,15 +934,15 @@ private def shShape (m retTrue rest : String) : String :=
 --      identity goal (ShQ2, ShQ3); `cases` and `induction` resolve the scrutinee's type (ShQ4,
 --      ShQ5); `rewrite` resolves the proof's type (ShQ6). One pair can solve two goals at once:
 --      `exact h` then meets `h`, with `apply` and with `refine` (ShQ7, ShQ8).
-#guard shAccepted [("ShQ1", shNeededEarly "ShQ1" ++
+#guard shAcceptedBoth [("ShQ1", shNeededEarly "ShQ1" ++
     "def use {b : Bool} (h : IsB b) (f : Nat -> Ret b) : Nat := zero\n\
      theorem t : Nat := by { apply use hT; intro x y; exact y }\n")] "ShQ1"
 private def shQAp (m goal : String) : String :=
   shNeededEarly m ++
     "def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => fun x => x | false => zero end\n\
      theorem t : " ++ goal ++ " := by { ap (mk hT); rfl }\n"
-#guard shAccepted [("ShQ2", shQAp "ShQ2" "Path Nat zero zero")] "ShQ2"
-#guard shAccepted [("ShQ3", shQAp "ShQ3" "Id Nat zero zero")] "ShQ3"
+#guard shAcceptedBoth [("ShQ2", shQAp "ShQ2" "Path Nat zero zero")] "ShQ2"
+#guard shAcceptedBoth [("ShQ3", shQAp "ShQ3" "Id Nat zero zero")] "ShQ3"
 private def shQCases (m tac : String) : String :=
   "module " ++ m ++ "\n\
    def notB (b : Bool) : Bool := match b with | true => false | false => true end\n\
@@ -914,9 +951,9 @@ private def shQCases (m tac : String) : String :=
    def hT : IsB true := <i> false\n\
    def mk2 {b : Bool} (h : IsB b) (f : Ret b -> Nat) : Nat := zero\n\
    theorem t : Nat := by { apply mk2 hT; intro x; " ++ tac ++ " x; exact zero; exact zero }\n"
-#guard shAccepted [("ShQ4", shQCases "ShQ4" "cases")] "ShQ4"
-#guard shAccepted [("ShQ5", shQCases "ShQ5" "induction")] "ShQ5"
-#guard shAccepted [("ShQ6", "module ShQ6\n\
+#guard shAcceptedBoth [("ShQ4", shQCases "ShQ4" "cases")] "ShQ4"
+#guard shAcceptedBoth [("ShQ5", shQCases "ShQ5" "induction")] "ShQ5"
+#guard shAcceptedBoth [("ShQ6", "module ShQ6\n\
     def notB (b : Bool) : Bool := match b with | true => false | false => true end\n\
     def IsB (b : Bool) : U 0 := Path Bool (notB b) false\n\
     def Ret (b : Bool) : U 0 := match b with | true => Path Nat zero zero | false => Nat end\n\
@@ -928,8 +965,8 @@ private def shQTwo (m tac : String) : String :=
    def P (n m : Nat) : U 0 := Path Nat (match n with | zero => zero | succ k => k end) (match m with | zero => zero | succ k => k end)\n\
    def foo (n m : Nat) (h : P n m) : P n m := h\n\
    theorem s (h : P zero zero) : P zero zero := by { " ++ tac ++ "; exact h }\n"
-#guard shAccepted [("ShQ7", shQTwo "ShQ7" "apply foo")] "ShQ7"
-#guard shAccepted [("ShQ8", shQTwo "ShQ8" "refine foo _ _ _")] "ShQ8"
+#guard shAcceptedBoth [("ShQ7", shQTwo "ShQ7" "apply foo")] "ShQ7"
+#guard shAcceptedBoth [("ShQ8", shQTwo "ShQ8" "refine foo _ _ _")] "ShQ8"
 
 -- 47r. A term whose check fails on shape against an unsolved type metavariable is retried after
 --      the deferred pairs that mention it (`ElabEnv.shapeRetry`). `fun x => x` against `El ?A`
@@ -940,8 +977,8 @@ private def shRShape (m : String) : String :=
    def Ret (b : Bool) (A : U 0) : U 0 := match b with | true => A | false => Nat end\n\
    def hT : Ret true (Nat -> Nat) := fun x => x\n\
    def mk {b : Bool} {A : U 0} (h : Ret b A) (f : A) : Nat := zero\n"
-#guard shAccepted [("ShR1", shRShape "ShR1" ++ "def t : Nat := mk hT (fun x => x)\n")] "ShR1"
-#guard shAccepted [("ShR2", shRShape "ShR2" ++ "theorem t : Nat := by { apply mk hT; intro x; exact x }\n")] "ShR2"
+#guard shAcceptedBoth [("ShR1", shRShape "ShR1" ++ "def t : Nat := mk hT (fun x => x)\n")] "ShR1"
+#guard shAcceptedBoth [("ShR2", shRShape "ShR2" ++ "theorem t : Nat := by { apply mk hT; intro x; exact x }\n")] "ShR2"
 
 -- 47s. A declaration that fails with the guess deferred is elaborated again with the guess made at
 --      once, as before #12 (`elabV2Decl`, `ElabState.eagerSameHead`), so the deferral never costs a
@@ -949,8 +986,10 @@ private def shRShape (m : String) : String :=
 --      eager rule and failed on the previous head: the shape of an operand's type (ShS2-ShS5, as
 --      a term and with tactics), a lambda inside a list or a pair (ShS6, ShS7), and a universe
 --      (ShS8). Inside a guess a nested same-head pair is tried at once, so `neg (neg ?b)` against
---      `neg (neg true)` is solved by the deferred guess itself (ShS1).
-#guard shAccepted [("ShS1", "module ShS1\n\
+--      `neg (neg true)` is solved by the deferred guess itself (ShS1). Every §47 case from 47a to
+--      ShS1 also passes with the fallback off (`shAcceptedBoth`), so each tests the deferred
+--      machinery and not the fallback; ShS2-ShS8 pin the fallback.
+#guard shAcceptedBoth [("ShS1", "module ShS1\n\
     def neg (b : Bool) : Bool := match b with | true => false | false => true end\n\
     def read {b : Bool} (h : Path Bool (neg (neg b)) true) : Bool := b\n\
     def t (h : Path Bool (neg (neg true)) true) : Bool := read h\n")] "ShS1"

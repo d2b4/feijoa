@@ -2701,8 +2701,10 @@ def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (
 
 /-- Elaborate with the same-head guess deferred (Issue #12); if that fails, elaborate again with
     the guess made at once, as before #12 (`ElabState.eagerSameHead`). A declaration that the eager
-    rule accepts is therefore never rejected for the deferral; the first error is reported when
-    both fail. `.outOfFuel` is reported as it is. -/
+    rule elaborates therefore never fails to elaborate for the deferral; the first error is reported
+    when both fail, and `.outOfFuel` is reported as it is. Only elaboration errors are seen: the
+    kernel checks the emitted `V1` later, so a deferred guess that the kernel rejects is not
+    retried. -/
 def elabWithSameHeadFallback {α : Type} (run : Bool → Except V2ElabErr α) : Except V2ElabErr α :=
   match run false with
   | .ok r => .ok r
