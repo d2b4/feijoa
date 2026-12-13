@@ -19,7 +19,7 @@ lake exe feijoa check --v1-strict --root /tmp /tmp/LoopSpace.fj
 
 # 3. Extract a certified V2 program and verify printed Lean = CoreIR in Lean's kernel (rfl)
 lake exe feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/VerifyCertAppend.lean
-lake env lean /tmp/VerifyCertAppend.lean
+lake lean /tmp/VerifyCertAppend.lean
 
 # 4. Extract a standalone zero-import native C program from V2.LoopSpace and run it on JSON input
 #    (run `lean -c` inside the output directory so Lean derives the module name cleanly from the relative path)

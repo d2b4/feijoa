@@ -49,8 +49,9 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 
 # Extract a checked definition to self-certifying (--verify) or standalone native Lean/C
 .lake/build/bin/feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/Verify.lean
-lake env lean /tmp/Verify.lean
 ```
+
+To check a `--verify` certificate in Lean, or compile a standalone program, follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe).
 
 **Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error or a tampered cache (`CACHE_TAMPERED`), `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED` or `TIMEOUT`).
 

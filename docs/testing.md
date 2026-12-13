@@ -34,12 +34,14 @@ Use this guide to route any change in Feijoa to the **narrowest discriminating c
 
 ## 3. Standalone Compilation & Native Verification Recipe
 
+`lake lean` checks a `--verify` certificate after building the modules it imports (`Feijoa.Extract.CoreIR` and `Feijoa.Extract.Codec`), which `lake exe feijoa` does not build; `lake env lean` fails on their missing `.olean` files unless a full `lake build` ran first. A certificate whose printed function differs from its IR fails at `exported_matches_ir`.
+
 Always run `lean -c` from inside the directory containing the emitted `.lean` file (Lean derives the module name from the relative file path, so passing an absolute path outside the current directory fails):
 
 ```sh
 scratch=$(mktemp -d)
 lake exe feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/VerifyCertAppend.lean"
-lake env lean "$scratch/VerifyCertAppend.lean"
+lake lean "$scratch/VerifyCertAppend.lean"
 
 lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/WindPos3.lean"
 (cd "$scratch" && unset LEAN_PATH LEAN_SRC_PATH && lean -c WindPos3.c WindPos3.lean && leanc -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
