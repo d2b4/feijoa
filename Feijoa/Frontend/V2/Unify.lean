@@ -1633,7 +1633,10 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
             -- Same-head rule (`M10.0u`, defect `D12`): never mask an `.outOfFuel` error. When the
             -- unfoldings only postpone, the guess is deferred (Issue #12): the pair is recorded and
             -- `drainPostponed` tries it once nothing else makes progress, so a later argument can
-            -- decide the implicit first. When the unfoldings fail, the arguments are tried at once.
+            -- decide the implicit first. The arguments are tried at once, as before #12, when the
+            -- unfoldings fail; inside a guess (`checkMetaFree`), so the nested pair `neg ?b` against
+            -- `neg true` within `neg (neg ?b)` is not dropped with the outer guess; and in the eager
+            -- fallback (`eagerSameHead`, `elabV2Decl`).
             let gotStuck : Bool :=
               match unfolded with
               | .ok s => s.postponed.length != st.postponed.length
@@ -1643,15 +1646,18 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
             if retries > 0 && gotStuck
                 && (a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta) then
               let retry := unifyWith fuel (retries - 1) true mod decl sp lparams globals curMod impMods d Φ lctx
+              -- A function, so the guess is computed only where it is used: a strict `let` made
+              -- it on every deferred pair and doubled the corpus time.
+              let guessNow (_ : Unit) : Except V2ElabErr ElabState := do
+                match ← unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b with
+                | some s => .ok s
+                | none => unfolded
               match unfolded with
               | .ok s =>
-                  if isSameHeadPair globals curMod impMods a b then
+                  if !checkMetaFree && !st.eagerSameHead && isSameHeadPair globals curMod impMods a b then
                     .ok { s with sameHeadCands := ⟨d, Φ, lctx, a, b⟩ :: s.sameHeadCands }
-                  else unfolded
-              | .error _ =>
-                  match ← unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b with
-                  | some s => .ok s
-                  | none => unfolded
+                  else guessNow ()
+              | .error _ => guessNow ()
             else unfolded
 
 /-- How deeply a same-head retry may itself retry. A retry re-unifies arguments that comparing the

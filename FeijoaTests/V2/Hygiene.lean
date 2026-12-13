@@ -943,6 +943,36 @@ private def shRShape (m : String) : String :=
 #guard shAccepted [("ShR1", shRShape "ShR1" ++ "def t : Nat := mk hT (fun x => x)\n")] "ShR1"
 #guard shAccepted [("ShR2", shRShape "ShR2" ++ "theorem t : Nat := by { apply mk hT; intro x; exact x }\n")] "ShR2"
 
+-- 47s. A declaration that fails with the guess deferred is elaborated again with the guess made at
+--      once, as before #12 (`elabV2Decl`, `ElabState.eagerSameHead`), so the deferral never costs a
+--      declaration the eager rule accepts (PR #277, third review round). Each case passes on the
+--      eager rule and failed on the previous head: the shape of an operand's type (ShS2-ShS5, as
+--      a term and with tactics), a lambda inside a list or a pair (ShS6, ShS7), and a universe
+--      (ShS8). Inside a guess a nested same-head pair is tried at once, so `neg (neg ?b)` against
+--      `neg (neg true)` is solved by the deferred guess itself (ShS1).
+#guard shAccepted [("ShS1", "module ShS1\n\
+    def neg (b : Bool) : Bool := match b with | true => false | false => true end\n\
+    def read {b : Bool} (h : Path Bool (neg (neg b)) true) : Bool := b\n\
+    def t (h : Path Bool (neg (neg true)) true) : Bool := read h\n")] "ShS1"
+private def shSUse (m hTy hVal rest : String) : String :=
+  "module " ++ m ++ "\n\
+   def Ret (b : Bool) (A : U 0) : U 0 := match b with | true => A | false => Nat end\n\
+   def hT : Ret true (" ++ hTy ++ ") := " ++ hVal ++ "\n\
+   def use {b : Bool} {A : U 0} (h : Ret b A) (k : A -> Nat) : Nat := zero\n\
+   def mk {b : Bool} {A : U 0} (h : Ret b A) (f : A) : Nat := zero\n" ++ rest
+#guard shAccepted [("ShS2", shSUse "ShS2" "Nat -> Nat" "fun x => x" "def t : Nat := use hT (fun f => f zero)\n")] "ShS2"
+#guard shAccepted [("ShS3", shSUse "ShS3" "Nat -> Nat" "fun x => x"
+    "theorem t : Nat := by { apply use hT; intro f; apply f; exact zero }\n")] "ShS3"
+#guard shAccepted [("ShS4", shSUse "ShS4" "Sigma (x : Nat) * Nat" "(zero, zero)" "def t : Nat := use hT (fun p => fst p)\n")] "ShS4"
+#guard shAccepted [("ShS5", shSUse "ShS5" "Sigma (x : Nat) * Nat" "(zero, zero)" "def t : Nat := use hT (fun p => snd p)\n")] "ShS5"
+#guard shAccepted [("ShS6", shSUse "ShS6" "List (Nat -> Nat)" "nil" "def t : Nat := mk hT (cons (fun x => x) nil)\n")] "ShS6"
+#guard shAccepted [("ShS7", shSUse "ShS7" "Sigma (x : Nat) * (Nat -> Nat)" "(zero, fun x => x)" "def t : Nat := mk hT (zero, fun x => x)\n")] "ShS7"
+#guard shAccepted [("ShS8", "module ShS8\n\
+    def Ret (b : Bool) (A : U 1) : U 1 := match b with | true => A | false => U 0 end\n\
+    def hT : Ret true (U 0) := Nat\n\
+    def mk {b : Bool} {A : U 1} (h : Ret b A) (f : A) : Nat := zero\n\
+    def t : Nat := mk hT Nat\n")] "ShS8"
+
 /-! ## 48. Numeric literals (`M10.0n`, issue #9) -/
 
 -- A decimal numeral in term position is a `Nat` literal (`docs/design/numerals.md`). The kernel

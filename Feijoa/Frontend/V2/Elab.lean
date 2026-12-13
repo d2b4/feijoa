@@ -2633,7 +2633,7 @@ def hintOwnNameImport (mod : ModName) (impSpecs : List V2ImportSpec) (globals : 
 /-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry
     (`elabV2Decl` adds the import hint). -/
 def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
-    (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) := do
+    (d : V2Decl) (eager : Bool := false) : Except V2ElabErr (SDecl × GlobalInfo) := do
   if fuel == 0 then
     .error (.outOfFuel mod d.name d.span)
   else do
@@ -2648,7 +2648,7 @@ def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (
         explicitParams := [], allParams := [], atBodyRoot := false, activeRec? := none }
     let env : ElabEnv :=
       { envTy with explicitParams := expParams, allParams := allParams, atBodyRoot := true }
-    let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] {}
+    let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] { eagerSameHead := eager }
     let (st2, retTy') ← elabV2Type astFuel envTy [] [] lctx st1 d.retTy
     let (st3, bodyETm?, bodyLamTys) ←
       match d.body with
@@ -2699,10 +2699,24 @@ def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (
         structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs) }
     .ok (sdecl, ginfo)
 
+/-- Elaborate with the same-head guess deferred (Issue #12); if that fails, elaborate again with
+    the guess made at once, as before #12 (`ElabState.eagerSameHead`). A declaration that the eager
+    rule accepts is therefore never rejected for the deferral; the first error is reported when
+    both fail. `.outOfFuel` is reported as it is. -/
+def elabWithSameHeadFallback {α : Type} (run : Bool → Except V2ElabErr α) : Except V2ElabErr α :=
+  match run false with
+  | .ok r => .ok r
+  | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
+  | .error e =>
+      match run true with
+      | .ok r => .ok r
+      | .error _ => .error e
+
 /-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry. -/
 def elabV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
     (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) :=
-  (elabV2DeclCore fuel mod impSpecs globals d).mapError (hintOwnNameImport mod impSpecs globals d)
+  (elabWithSameHeadFallback (fun eager => elabV2DeclCore fuel mod impSpecs globals d eager)).mapError
+    (hintOwnNameImport mod impSpecs globals d)
 
 def elabV2Decls (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → List V2Decl → Except V2ElabErr (List SDecl × List GlobalInfo)
@@ -2800,8 +2814,8 @@ def elabV2ModulesWithHintsStrict (fuel : Nat) (hints : ModName → Option SModul
 
 /-- Elaborate one declaration with `allowHoles := true` to collect all open `?h` holes and
     remaining tactic subgoals with their full `(Ψ, Φ, Γ)` context and zonked target type. -/
-def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec)
-    (globals : List GlobalInfo) (d : V2Decl) :
+def inspectV2DeclGoalsCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec)
+    (globals : List GlobalInfo) (d : V2Decl) (eager : Bool) :
     Except V2ElabErr (List DisplayGoal × GlobalInfo) := do
   if fuel == 0 then
     .error (.outOfFuel mod d.name d.span)
@@ -2817,7 +2831,7 @@ def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpe
         explicitParams := [], allParams := [], atBodyRoot := false, activeRec? := none }
     let env : ElabEnv :=
       { envTy with explicitParams := expParams, allParams := allParams, atBodyRoot := true }
-    let initSt : ElabState := { allowHoles := true }
+    let initSt : ElabState := { allowHoles := true, eagerSameHead := eager }
     let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] initSt
     let (st2, retTy') ← elabV2Type astFuel envTy [] [] lctx st1 d.retTy
     let (st3, bodyETm?) ←
@@ -2851,6 +2865,12 @@ def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpe
         body? := if d.kind == .defDecl then bodyZ?.map (qualifyGlobalRefs globals mod impMods) else none,
         structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs) }
     .ok (dispGoals, ginfo)
+
+/-- `inspectV2DeclGoalsCore` with the same eager fallback as `elabV2Decl`. -/
+def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec)
+    (globals : List GlobalInfo) (d : V2Decl) :
+    Except V2ElabErr (List DisplayGoal × GlobalInfo) :=
+  elabWithSameHeadFallback (inspectV2DeclGoalsCore fuel mod impSpecs globals d)
 
 def inspectV2DeclsGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → List V2Decl → Except V2ElabErr (List DisplayGoal × List GlobalInfo)

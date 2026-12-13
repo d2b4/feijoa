@@ -147,6 +147,17 @@ The second round found five more, each fixed and pinned:
 
 The probes, every test case and all 69 files give the same verdicts and byte-identical `V1` as before this round, in 11.34 s against 11.57 s (`compare.py`, median of three).
 
+The third round found three more, of the same kind. In each, deferral took away a solution that some later step needed and could not make itself:
+- a lambda's parameter type that an operand has to show (`f zero` with `f : El ?A`, `fst p`);
+- a lambda inside a list or a pair;
+- a universe.
+
+So the PR stops repairing these one at a time and adds a fallback. **A declaration that fails with the guess deferred is elaborated again with the guess made at once** (`elabV2Decl`, `ElabState.eagerSameHead`); when both fail, the first error is reported. In eager mode nothing is recorded, so on-demand drains, `settleGoals` and `shapeRetry` do nothing, and unification follows the `M10.0u` rule.
+
+A build that always takes the eager path matches `main` on every probe and on all 69 files, with byte-identical `V1` (`compare.py`). So the deferral can no longer cost a declaration that `main` accepts. It still gains the declarations that only the deferred guess accepts, such as `ShG1`. The fallback never triggers on the corpus: `V1` is identical to the previous head's.
+
+Inside a guess (`checkMetaFree`), a nested same-head pair is now tried at once, as the reviewer suggested, so `neg (neg ?b)` against `neg (neg true)` is solved by the deferred guess itself. §47s pins all eight examples. The corpus takes 11.45 s against 12.10 s on the previous head (`compare.py`, median of three).
+
 The review also found that an on-demand drain guessed every deferred pair, including one a later argument would decide: `pass h0 (mk hT zero) q` committed `?m := zero` while exposing `Ret ?b`. `main` rejects this file too. On-demand drains now guess only the pairs that mention a metavariable of the stuck type (`GuessMode.touching`), and the file is accepted (§47p).
 
 *Where the time goes* (`time_files.py`, median of five runs per file, summed): the `M10.0u` rule 9.68 s; with the spelling check 10.73 s; with the drain skip as well 10.75 s; with the deferred guess 12.92 s, almost all of the last step in `Syllepsis.fj`, `EckmannHiltonNatural.fj` and `Lib.fj`, which imports them. The spelling check qualified both sides on every mismatch. It now runs only in an argument attempt (`checkMetaFree`), the one place a pair with no term or level metavariable, and no metavariable in a local definition's value, is not left to the kernel. Verdicts and `V1` stay the same, and the corpus takes 11.22 s against 12.22 s (`compare.py`, median of three). A build without on-demand drains takes the same time on the corpus (11.68 s against 11.79 s) and fails only the needed-early probes. So the remaining cost is the guesses at the drains' fixed points.
