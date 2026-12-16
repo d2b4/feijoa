@@ -8,7 +8,9 @@ cubical reducts and the extraction reducer, issue #124 row 2) can call the count
 the same names production uses:
 - `{Ty,Tm}.tshiftFastM`, `{Ty,Tm}.dshiftFastM`: `shiftDTM` at the cuts of `tshiftFast`/`dshiftFast`;
 - `{Ty,Tm}.dsubstFastM`: `dsubstFastAtM` under no binder;
-- `{Ty,Tm}.tsubstFastM`: `tsubstFastAtM` under no binder.
+- `{Ty,Tm}.tsubstFastM`: `tsubstFastAtM` under no binder;
+- `Cof.dshiftFastM`, `Cof.dsubst1FastM`: `Cof.dshiftAtM` and `Cof.dsubstFastAtM` at the cuts of
+  `Cof.dshiftFast` and `Cof.dsubst1Fast`.
 
 Each is the counted source of its production shorthand: run in `Id` it is that shorthand by
 definition, and `Feijoa/Cost/Subst.lean` proves the counted run's value and count.
@@ -60,6 +62,16 @@ namespace Feijoa.Syntax
     (s : FastTSub d k n) (t : Tm d n) : m (Tm d k) :=
   t.tsubstFastAtM s 0 0 rfl rfl
 
+/-- `Cof.dshiftFast`'s counted source: `Cof.dshiftAtM` with dimension cut `0` and offset `1`. -/
+@[specialize] def Cof.dshiftFastM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat}
+    (a : Cof d) : m (Cof (d + 1)) :=
+  a.dshiftAtM 0 1 (Nat.le_refl _)
+
+/-- `Cof.dsubst1Fast`'s counted source: `Cof.dsubstFastAtM` with `.single r` under no binder. -/
+@[specialize] def Cof.dsubst1FastM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat}
+    (a : Cof (d + 1)) (r : Dim d) : m (Cof d) :=
+  a.dsubstFastAtM (.single r) 0 rfl
+
 theorem Ty.tshiftFastM_id {d n : Nat} (A : Ty d n) : Id.run A.tshiftFastM = A.tshiftFast := rfl
 theorem Tm.tshiftFastM_id {d n : Nat} (t : Tm d n) : Id.run t.tshiftFastM = t.tshiftFast := rfl
 theorem Ty.dshiftFastM_id {d n : Nat} (A : Ty d n) : Id.run A.dshiftFastM = A.dshiftFast := rfl
@@ -72,6 +84,10 @@ theorem Ty.tsubstFastM_id {d k n : Nat} (s : FastTSub d k n) (A : Ty d n) :
     Id.run (A.tsubstFastM s) = A.tsubstFast s := rfl
 theorem Tm.tsubstFastM_id {d k n : Nat} (s : FastTSub d k n) (t : Tm d n) :
     Id.run (t.tsubstFastM s) = t.tsubstFast s := rfl
+
+theorem Cof.dshiftFastM_id {d : Nat} (a : Cof d) : Id.run a.dshiftFastM = a.dshiftFast := rfl
+theorem Cof.dsubst1FastM_id {d : Nat} (a : Cof (d + 1)) (r : Dim d) :
+    Id.run (a.dsubst1FastM r) = a.dsubst1Fast r := rfl
 
 /-- Constant-time `Bool` equality on dimensions: endpoints by constructor, variables by index. -/
 def Dim.beq {d : Nat} : Dim d → Dim d → Bool

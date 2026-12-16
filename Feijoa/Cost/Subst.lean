@@ -17,7 +17,8 @@ import Feijoa.Syntax.FastSubst.Counted
   `size * (weight + 1)` steps (one per node, plus a variable's shift);
 - the `_val` theorems: each counted run computes the production result;
 - §3, the shorthands of `Feijoa.Syntax.FastSubst.Counted` (`{Ty,Tm}.{tshiftFastM,dshiftFastM,
-  dsubstFastM,tsubstFastM}`): the same counts and values with no binder.
+  dsubstFastM,tsubstFastM}`, `Cof.{dshiftFastM,dsubst1FastM}`): the same counts and values with no
+  binder.
 
 The calls the counts leave out are `Dim.dsubstFastAt` (through `FastDSub.applyDim`, including the
 one call through the closure `σ` of `FastDSub.fn`, whose own cost the count does not see) and
@@ -1792,5 +1793,19 @@ theorem Ty.tsubstFastM_val {d k n : Nat} (s : FastTSub d k n) (A : Ty d n) :
 
 theorem Tm.tsubstFastM_val {d k n : Nat} (s : FastTSub d k n) (t : Tm d n) :
     (t.tsubstFastM (m := Cost) s).val = t.tsubstFast s := Tm.tsubstFastAtM_val s 0 0 rfl rfl t
+
+theorem Cof.dshiftFastM_cost {d : Nat} (a : Cof d) : (a.dshiftFastM (m := Cost)).cost = a.size :=
+  Cof.dshiftAtM_cost _ _ _ a
+
+theorem Cof.dshiftFastM_val {d : Nat} (a : Cof d) : (a.dshiftFastM (m := Cost)).val = a.dshiftFast :=
+  Cof.dshiftAtM_val _ _ _ a
+
+theorem Cof.dsubst1FastM_cost {d : Nat} (a : Cof (d + 1)) (r : Dim d) :
+    (a.dsubst1FastM (m := Cost) r).cost = a.size :=
+  Cof.dsubstFastAtM_cost _ _ _ a
+
+theorem Cof.dsubst1FastM_val {d : Nat} (a : Cof (d + 1)) (r : Dim d) :
+    (a.dsubst1FastM (m := Cost) r).val = a.dsubst1Fast r :=
+  Cof.dsubstFastAtM_val _ _ _ a
 
 end Feijoa.Syntax
