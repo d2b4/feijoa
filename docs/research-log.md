@@ -30,6 +30,14 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-16 — Issue #282: The Two Eager Same-Head Guesses
+
+- **Question:** can the two same-head guesses that #277 left outside `trySameHeadCands` (design note [§6](design/same-head-unification.md#6-evidence-so-far-prototypes-on-investigatesame-head-12), "Guesses that remain") be deferred too?
+- **Measured (`main` at `e7034b4`, 4 cores, `compare.py`, median of three):** three builds against `main`. Deferring the structure-head path (`hasSameStructHead`) accepts all 69 files and gives the 21 probes' verdicts, but `V1` differs in 6 library files (`Hierarchy.Field`, `Hierarchy.Ring`, and four `OrderTheory` modules): implicits are solved from the unfoldings, so the statement of `dcpo_partial_order_rel` says `fst X` where it said `DCPO_dcpo_carrier X`. The corpus took 28.0 s against 17.8 s (`Lib.fj` 3.9 s to 5.5 s). Deferring only the failure path changes no verdict and no byte of `V1`, in 18.2 s against 17.9 s; `lake test` passes.
+- **Why the failure path is nearly idle:** outside `outOfFuel`, `unifyWith` fails only on an occurs check (`metaScopeEscape`) or a missing metavariable; `unifyLvl` postpones instead of failing. For the argument attempt to succeed where the unfoldings failed an occurs check, a computation in the unfolding must place a metavariable against a term that contains it while the arguments do not, and no probe written for this reached it.
+- **Change:** the failure path records the pair for `trySameHeadCands` and postpones it, so it is checked again; the structure-head path stays eager, and its comment in `Unify.lean` gives the measurement. §47t pins that the occurs-check diagnostic survives the deferral.
+- **What would change this:** a way to keep structure solutions folded when they come from the unfoldings, or a uniqueness criterion that makes the structure-head attempt a solving step (design note §5) rather than a guess.
+
 ### 2026-12-16 — Issue #261: The `--verify` Cost Was the Elaborator's `isDefEq`
 
 - **Question:** why `lean` stopped at `maxHeartbeats` on the `--verify` certificates of `q_plus_cmp_e` (462 KB) and `q_mult_cmp_e` (311 KB) in `examples/v2/ExtractNumbers.fj`, while the native programs agreed with the checker.

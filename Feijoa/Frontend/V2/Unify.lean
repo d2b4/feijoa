@@ -1367,7 +1367,9 @@ private def isElMeta : ETm → Bool
       or failed (other than `outOfFuel`), at least one side contains a term or level metavariable,
       and both apply the same transparent global (resolved, so `M.f` and `f` agree), the arguments
       are unified pairwise (with `checkMetaFree = true` so mismatched meta-free sibling arguments
-      reject the guess) and that result is kept when it postpones nothing new. -/
+      reject the guess) and that result is kept when it postpones nothing new. Outside a guess
+      and the eager fallback this happens only later, in `trySameHeadCands` (Issue #12, #282);
+      the structure-head path of `M10.3` still tries the arguments first. -/
 def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
@@ -1435,6 +1437,12 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
         | _, _ =>
             -- M10.3 Criterion 1: keep declared structures folded during inference by trying
             -- same-head level/argument unification first (falling back to unfolding if needed).
+            -- This is the one same-head guess made outside `trySameHeadCands`, a guess, and the
+            -- eager fallback. Deferring it like the others (Issue #282, measured 2026-12-16)
+            -- accepts the same 69 corpus files and 21 probes, but solves implicits from the
+            -- unfoldings, so `V1` changes in 6 library files (`fst X` where the statement of
+            -- `dcpo_partial_order_rel` says `DCPO_dcpo_carrier X`), and the corpus takes 28.0 s
+            -- against 17.8 s (`docs/design/same-head-unification.md` §6).
             let foldedStruct? : Except V2ElabErr (Option ElabState) :=
               if retries > 0
                   && (a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta)
@@ -1630,13 +1638,17 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                 | _, _ =>
                     -- Postpone deep cubical mismatches (if meta-free, verified V1 kernel checks conversion)
                     .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-            -- Same-head rule (`M10.0u`, defect `D12`): never mask an `.outOfFuel` error. When the
-            -- unfoldings only postpone, the guess is deferred (Issue #12): the pair is recorded and
-            -- `drainPostponed` tries it once nothing else makes progress, so a later argument can
-            -- decide the implicit first. The arguments are tried at once, as before #12, when the
-            -- unfoldings fail; inside a guess (`checkMetaFree`), so the nested pair `neg ?b` against
-            -- `neg true` within `neg (neg ?b)` is not dropped with the outer guess; and in the eager
-            -- fallback (`eagerSameHead`, `elabV2Decl`).
+            -- Same-head rule (`M10.0u`, defect `D12`): never mask an `.outOfFuel` error. The guess
+            -- is deferred (Issue #12): the pair is recorded and `drainPostponed` tries it once nothing
+            -- else makes progress (`trySameHeadCands`), so a later argument can decide the implicit
+            -- first. When the unfoldings fail outright (only an occurs check, `metaScopeEscape`, or
+            -- a missing metavariable fails here), the pair is also postponed, so it is checked
+            -- again once the guess or another constraint has solved its metavariables, and the
+            -- guess is still made only in `trySameHeadCands` (Issue #282). The arguments are
+            -- tried at once only inside a guess (`checkMetaFree`), so the nested pair `neg ?b`
+            -- against `neg true` within `neg (neg ?b)` is not dropped with the outer guess, and in
+            -- the eager fallback (`eagerSameHead`, `elabV2Decl`). The structure-head path above is
+            -- the one guess outside these that stays eager (see there).
             let gotStuck : Bool :=
               match unfolded with
               | .ok s => s.postponed.length != st.postponed.length
@@ -1652,12 +1664,17 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                 match ← unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b with
                 | some s => .ok s
                 | none => unfolded
+              let deferrable := !checkMetaFree && !st.eagerSameHead && isSameHeadPair globals curMod impMods a b
               match unfolded with
               | .ok s =>
-                  if !checkMetaFree && !st.eagerSameHead && isSameHeadPair globals curMod impMods a b then
+                  if deferrable then
                     .ok { s with sameHeadCands := ⟨d, Φ, lctx, a, b⟩ :: s.sameHeadCands }
                   else guessNow ()
-              | .error _ => guessNow ()
+              | .error _ =>
+                  if deferrable then
+                    .ok { st with postponed := ⟨d, Φ, lctx, a, b⟩ :: st.postponed,
+                                  sameHeadCands := ⟨d, Φ, lctx, a, b⟩ :: st.sameHeadCands }
+                  else guessNow ()
             else unfolded
 
 /-- How deeply a same-head retry may itself retry. A retry re-unifies arguments that comparing the
