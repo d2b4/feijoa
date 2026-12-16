@@ -12,10 +12,17 @@ proof (`V2Expr`) that the elaborator and then the kernel check, so nothing here 
 
 Normal forms carry no padding (design point 4): a product of no atoms is `one`, of one atom is
 that atom, and of `a :: as` is `mult a (product as)`; a sum of no monomials is `zero`, of one is
-that monomial, and of `m :: ms` is `plus m (sum ms)`. A monomial is a sign and a list of atom
-indices sorted ascending; a sum is sorted by `monoLe` and never holds a monomial next to its
-negation (insertion cancels them), so two ring-equal expressions have the same normal form.
-Coefficients stay repeated monomials (`x + x` has two terms, design point 6).
+that monomial, and of `m :: ms` is `plus m (sum ms)`. A monomial is a sign, a coefficient and a
+list of atom indices sorted ascending; a sum is sorted by `monoLe` and holds each list of atoms at
+most once (insertion merges two monomials with the same atoms and drops a zero result), so two
+ring-equal expressions have the same normal form.
+
+Coefficients (issue #316, design point 6 of the ring note): a monomial with coefficient `c + 1`
+and atoms `P` is `prodT P` when `c = 0`, `ringtac_coef plus one c` when `P` is empty, and
+`mult (ringtac_coef plus one c) (prodT P)` otherwise (`unT`), so `x + x` is the one monomial
+`2 * x`. Arithmetic on coefficients goes through the `ringtac_scale_*` lemmas, whose statements
+name `ringtac_cadd a b` or `ringtac_cmul a b` where the emitted proof names a literal; the
+elaborator and the kernel evaluate those on the literals.
 
 Fields (design point 3): an atom `inv t` whose argument `t` has a non-zero hypothesis is the
 *partner* of `t`'s atom. Products are sorted by `REnv.key`, which places a partner right after
@@ -38,10 +45,14 @@ inductive RTm where
   | add (a b : RTm)
   | mul (a b : RTm)
   | neg (a : RTm)
+  /-- The numeral `k + 1`, `ringtac_coef plus one k`; only the emitted proofs contain it. -/
+  | num (k : Nat)
 
-/-- A signed monomial: `pos = false` negates the product of `atoms` (sorted ascending). -/
+/-- A signed monomial: `pos = false` negates it; `coef + 1` copies of the product of `atoms`
+    (sorted ascending). -/
 structure Mono where
   pos : Bool
+  coef : Nat := 0
   atoms : List Nat
   deriving DecidableEq
 
@@ -50,8 +61,17 @@ def prodT : List Nat → RTm
   | [a] => .atom a
   | a :: as => .mul (.atom a) (prodT as)
 
+/-- The unsigned monomial with coefficient `c + 1` and atoms `as`. -/
+def unT : Nat → List Nat → RTm
+  | 0, as => prodT as
+  | k + 1, [] => .num (k + 1)
+  | k + 1, as@(_ :: _) => .mul (.num (k + 1)) (prodT as)
+
+/-- The same monomial in the form the coefficient lemmas take, `mult (num c) (prodT as)`. -/
+def scT (c : Nat) (as : List Nat) : RTm := .mul (.num c) (prodT as)
+
 def monoT (m : Mono) : RTm :=
-  if m.pos then prodT m.atoms else .neg (prodT m.atoms)
+  if m.pos then unT m.coef m.atoms else .neg (unT m.coef m.atoms)
 
 def sumT : List Mono → RTm
   | [] => .zero
@@ -64,12 +84,11 @@ def lexCmp : List Nat → List Nat → Ordering
   | _ :: _, [] => .gt
   | a :: as, b :: bs => if a < b then .lt else if b < a then .gt else lexCmp as bs
 
-/-- The order of monomials in a normal form: by atoms, then a negative before a positive. -/
+/-- The order of monomials in a normal form: by atoms (equal atoms merge, `REnv.sumInsert`). -/
 def monoLe (m c : Mono) : Bool :=
   match lexCmp m.atoms c.atoms with
-  | .lt => true
   | .gt => false
-  | .eq => !m.pos || c.pos
+  | _ => true
 
 /-- The lemmas of `lib/Hierarchy/RingTactic.fj` that the proofs apply (each takes `C` first). -/
 inductive RLem where
@@ -78,6 +97,7 @@ inductive RLem where
   | multAssoc | multComm | mult1l | mult1r | distrL | distrR
   | negNeg | negZero | negPlus | mult0l | mult0r | negMultL | negMultR | negMultNeg
   | plusCongl | plusCongr | plusCong | multCongl | multCongr | multCong | negCong
+  | scale1 | scaleAdd | scaleAddNeg | scaleSub | scaleSubNeg | scaleMul
 
 def RLem.suffix : RLem → Name
   | .refl => ['r', 'e', 'f', 'l']
@@ -110,11 +130,20 @@ def RLem.suffix : RLem → Name
   | .multCongr => ['m', 'u', 'l', 't', '_', 'c', 'o', 'n', 'g', 'r']
   | .multCong => ['m', 'u', 'l', 't', '_', 'c', 'o', 'n', 'g']
   | .negCong => ['n', 'e', 'g', '_', 'c', 'o', 'n', 'g']
+  | .scale1 => ['s', 'c', 'a', 'l', 'e', '_', '1']
+  | .scaleAdd => ['s', 'c', 'a', 'l', 'e', '_', 'a', 'd', 'd']
+  | .scaleAddNeg => ['s', 'c', 'a', 'l', 'e', '_', 'a', 'd', 'd', '_', 'n', 'e', 'g']
+  | .scaleSub => ['s', 'c', 'a', 'l', 'e', '_', 's', 'u', 'b']
+  | .scaleSubNeg => ['s', 'c', 'a', 'l', 'e', '_', 's', 'u', 'b', '_', 'n', 'e', 'g']
+  | .scaleMul => ['s', 'c', 'a', 'l', 'e', '_', 'm', 'u', 'l']
 
 /-- The module that holds the lemma basis; a module using `ring` imports it. -/
 def lemmaModule : ModName := [['H', 'i', 'e', 'r', 'a', 'r', 'c', 'h', 'y'], ['R', 'i', 'n', 'g', 'T', 'a', 'c', 't', 'i', 'c']]
 
 def RLem.name (l : RLem) : Name := ['r', 'i', 'n', 'g', 't', 'a', 'c', '_'] ++ l.suffix
+
+/-- `ringtac_coef plus o k`, the numeral `k + 1` (`Hierarchy.RingTactic`). -/
+def coefName : Name := ['r', 'i', 'n', 'g', 't', 'a', 'c', '_', 'c', 'o', 'e', 'f']
 
 /-- The module that holds the two inverse lemmas over an `IsDecField` (`Hierarchy.FieldTactic`). -/
 def fieldModule : ModName :=
@@ -152,12 +181,17 @@ def tm : RTm → V2Expr
   | .add a b => .app (.app E.plusE (tm a)) (tm b)
   | .mul a b => .app (.app E.multE (tm a)) (tm b)
   | .neg a => .app E.negE (tm a)
+  | .num k => .app (.app (.app (.qvar lemmaModule coefName) E.plusE) E.oneE) (.leaf (.natLit k))
 
 def lem (l : RLem) (args : List V2Expr) : V2Expr :=
   args.foldl V2Expr.app (.app (.qvar lemmaModule l.name) E.cRef)
 
 def lemT (l : RLem) (args : List RTm) : Pf :=
   some (E.lem l (args.map E.tm))
+
+/-- A coefficient lemma: its `Nat` arguments, then its ring arguments. -/
+def lemN (l : RLem) (ns : List Nat) (args : List RTm) : Pf :=
+  some (E.lem l (ns.map (fun n => .leaf (.natLit n)) ++ args.map E.tm))
 
 def trans : Pf → Pf → Pf
   | none, q => q
@@ -243,32 +277,98 @@ def prodMul : List Nat → List Nat → List Nat × Pf
           let (out, s) := E.prodInsert a (c :: cs)
           (out, E.trans p0 s)
 
+/-- A proof of `unT c as = scT c as`. -/
+def liftU (c : Nat) (as : List Nat) : Pf :=
+  match c, as with
+  | 0, as => E.sym (E.lemT .scale1 [prodT as])
+  | k + 1, [] => E.sym (E.lemT .mult1r [.num (k + 1)])
+  | _ + 1, _ :: _ => none
+
+/-- A proof of `signed (unT c as) = signed (scT c as)`, where `signed` negates when `pos` is false. -/
+def liftM (pos : Bool) (c : Nat) (as : List Nat) : Pf :=
+  if pos then E.liftU c as else E.congNeg (E.liftU c as)
+
+/-- `plus (monoT m) (monoT c)` for two monomials with the same atoms `as`, `m` positive and `c`
+    negative: the merged monomial (`none` for zero) and a proof that the sum equals it. -/
+def mergePN (a b : Nat) (as : List Nat) : Option Mono × Pf :=
+  let M := unT a as
+  let Cn := unT b as
+  if a = b then (none, E.lemT .plusNegr [M])
+  else
+    let pre := E.congPlus (E.liftU a as) M (E.congNeg (E.liftU b as)) (.neg Cn)
+    if b < a then
+      let d := a - b - 1
+      (some ⟨true, d, as⟩,
+        E.trans pre (E.trans (E.lemN .scaleSub [b, d] [prodT as]) (E.sym (E.liftU d as))))
+    else
+      let d := b - a - 1
+      (some ⟨false, d, as⟩,
+        E.trans pre (E.trans (E.lemN .scaleSubNeg [a, d] [prodT as]) (E.sym (E.liftM false d as))))
+
+/-- A proof of `plus (monoT m) (monoT c) = monoT r` (or `zero` for `none`) when `m` and `c` have
+    the same atoms. -/
+def merge (m c : Mono) : Option Mono × Pf :=
+  let as := m.atoms
+  let M := monoT m
+  let Cc := monoT c
+  match m.pos, c.pos with
+  | true, false => E.mergePN m.coef c.coef as
+  | false, true =>
+      let (r, p) := E.mergePN c.coef m.coef as
+      (r, E.trans (E.lemT .plusComm [M, Cc]) p)
+  | true, true =>
+      let k := m.coef + c.coef + 1
+      (some ⟨true, k, as⟩,
+        E.trans (E.congPlus (E.liftU m.coef as) M (E.liftU c.coef as) Cc)
+          (E.trans (E.lemN .scaleAdd [m.coef, c.coef] [prodT as]) (E.sym (E.liftU k as))))
+  | false, false =>
+      let k := m.coef + c.coef + 1
+      (some ⟨false, k, as⟩,
+        E.trans (E.congPlus (E.liftM false m.coef as) M (E.liftM false c.coef as) Cc)
+          (E.trans (E.lemN .scaleAddNeg [m.coef, c.coef] [prodT as]) (E.sym (E.liftM false k as))))
+
+/-- A proof of `mult (unT a P) (unT b Q) = unT c C` with `C` the sorted product of `P` and `Q`. -/
+def unMul (a : Nat) (P : List Nat) (b : Nat) (Q : List Nat) : Nat × List Nat × Pf :=
+  let (C, q) := E.prodMul P Q
+  match a, b with
+  | 0, 0 => (0, C, q)
+  | _, _ =>
+      let c := (a + 1) * (b + 1) - 1
+      let pre := E.congMult (E.liftU a P) (unT a P) (E.liftU b Q) (unT b Q)
+      let step := E.lemN .scaleMul [a, b] [prodT P, prodT Q]
+      (c, C, E.trans pre (E.trans step
+        (E.trans (E.congMult none (.num c) q (.mul (prodT P) (prodT Q))) (E.sym (E.liftU c C)))))
+
 /-- A proof of `mult (monoT m) (monoT n) = monoT r`. -/
 def monoMul (m n : Mono) : Mono × Pf :=
-  let (C, q) := E.prodMul m.atoms n.atoms
-  let PM := prodT m.atoms
-  let PN := prodT n.atoms
+  let (k, C, q) := E.unMul m.coef m.atoms n.coef n.atoms
+  let PM := unT m.coef m.atoms
+  let PN := unT n.coef n.atoms
   match m.pos, n.pos with
-  | true, true => (⟨true, C⟩, q)
-  | false, true => (⟨false, C⟩, E.trans (E.lemT .negMultL [PM, PN]) (E.congNeg q))
-  | true, false => (⟨false, C⟩, E.trans (E.lemT .negMultR [PM, PN]) (E.congNeg q))
-  | false, false => (⟨true, C⟩, E.trans (E.lemT .negMultNeg [PM, PN]) q)
+  | true, true => (⟨true, k, C⟩, q)
+  | false, true => (⟨false, k, C⟩, E.trans (E.lemT .negMultL [PM, PN]) (E.congNeg q))
+  | true, false => (⟨false, k, C⟩, E.trans (E.lemT .negMultR [PM, PN]) (E.congNeg q))
+  | false, false => (⟨true, k, C⟩, E.trans (E.lemT .negMultNeg [PM, PN]) q)
 
-/-- Insert monomial `m` into the normal form `cs`, cancelling it against its negation:
-    a proof of `sumT (m :: cs) = sumT out`. -/
+/-- Insert monomial `m` into the normal form `cs`, merging it with the monomial of the same
+    atoms: a proof of `sumT (m :: cs) = sumT out`. -/
 def sumInsert (m : Mono) : List Mono → List Mono × Pf
   | [] => ([m], none)
   | c :: rest =>
       let M := monoT m
       let Cc := monoT c
-      if m.atoms = c.atoms ∧ m.pos ≠ c.pos then
-        let z := if m.pos then E.lemT .plusNegr [prodT m.atoms] else E.lemT .plusNegl [prodT c.atoms]
-        match rest with
-        | [] => ([], z)
-        | rest@(_ :: _) =>
+      if m.atoms = c.atoms then
+        let (r, z) := E.merge m c
+        match r, rest with
+        | none, [] => ([], z)
+        | none, rest@(_ :: _) =>
             let X := sumT rest
             (rest, E.trans (E.lemT .plusAssoc [M, Cc, X])
               (E.trans (E.congPlus z (.add M Cc) none X) (E.lemT .plus0l [X])))
+        | some r, [] => ([r], z)
+        | some r, rest@(_ :: _) =>
+            let X := sumT rest
+            (r :: rest, E.trans (E.lemT .plusAssoc [M, Cc, X]) (E.congPlus z (.add M Cc) none X))
       else if monoLe m c then (m :: c :: rest, none)
       else
         match rest with
@@ -302,11 +402,10 @@ def addNf : List Mono → List Mono → List Mono × Pf
 
 /-- A proof of `neg (monoT m) = monoT m'`. -/
 def negMono (m : Mono) : Mono × Pf :=
-  if m.pos then (⟨false, m.atoms⟩, none)
-  else (⟨true, m.atoms⟩, E.lemT .negNeg [prodT m.atoms])
+  if m.pos then ({ m with pos := false }, none)
+  else ({ m with pos := true }, E.lemT .negNeg [unT m.coef m.atoms])
 
-/-- A proof of `neg (sumT A) = sumT out`. Negation keeps the order: monomials with equal atoms
-    share one sign in a normal form. -/
+/-- A proof of `neg (sumT A) = sumT out`. Negation keeps the order, which is by atoms alone. -/
 def negNf : List Mono → List Mono × Pf
   | [] => ([], E.lemT .negZero [])
   | [m] => let (m', p) := E.negMono m; ([m'], p)
@@ -351,8 +450,10 @@ def mulNf : List Mono → List Mono → List Mono × Pf
     already `sumT out`. -/
 def norm : RTm → List Mono × Pf
   | .zero => ([], none)
-  | .one => ([⟨true, []⟩], none)
-  | .atom i => ([⟨true, [i]⟩], none)
+  | .one => ([⟨true, 0, []⟩], none)
+  | .atom i => ([⟨true, 0, [i]⟩], none)
+  -- `readRTm` produces `num k` only for `k ≥ 1`, where `unT k [] = num k`.
+  | .num k => ([⟨true, k, []⟩], none)
   | .neg t =>
       let (A, p) := norm t
       let (B, q) := E.negNf A
@@ -399,8 +500,20 @@ def atomIndex (atoms : List ETm) (t : ETm) : Nat × List ETm :=
   | some i => (i, atoms)
   | none => (atoms.length, atoms ++ [t])
 
+/-- `some k` when `t` is the numeral `k + 1` written `plus one (plus one (... one))`, which is
+    `ringtac_coef plus one k` unfolded. -/
+def numeralOf (ops : ROps) (t : ETm) : Option Nat :=
+  if t == ops.one then some 0
+  else
+    match t with
+    | .binOp .app (.binOp .app f a) b =>
+        if f == ops.plus && a == ops.one then (numeralOf ops b).map (· + 1) else none
+    | _ => none
+termination_by structural t
+
 /-- Read `t` as a ring expression over atoms; any subterm that is not an operation of `ops`
-    applied to the right number of arguments is an atom. -/
+    applied to the right number of arguments is an atom. A numeral `plus one (... one)` with
+    more than one `one` is read as one coefficient (`RTm.num`), not as a sum of copies of `one`. -/
 def readRTm (ops : ROps) (atoms : List ETm) (t : ETm) : RTm × List ETm :=
   match t with
   | .binOp .app (.binOp .app f a) b =>
@@ -410,6 +523,9 @@ def readRTm (ops : ROps) (atoms : List ETm) (t : ETm) : RTm × List ETm :=
       else if t == ops.zero then (.zero, atoms)
       else if t == ops.one then (.one, atoms)
       else if f == ops.plus then
+        match (if a == ops.one then numeralOf ops b else none) with
+        | some k => (.num (k + 1), atoms)
+        | none =>
         let (ra, atoms) := readRTm ops atoms a
         let (rb, atoms) := readRTm ops atoms b
         (.add ra rb, atoms)
@@ -452,5 +568,11 @@ def rtmToETm (ops : ROps) (atomT : Nat → ETm) (shift : Nat) : RTm → ETm
   | .add a b => .binOp .app (.binOp .app (ops.plus.tshift 0 shift) (rtmToETm ops atomT shift a)) (rtmToETm ops atomT shift b)
   | .mul a b => .binOp .app (.binOp .app (ops.mult.tshift 0 shift) (rtmToETm ops atomT shift a)) (rtmToETm ops atomT shift b)
   | .neg a => .binOp .app (ops.neg.tshift 0 shift) (rtmToETm ops atomT shift a)
+  | .num k => numETm k
+where
+  /-- `plus one (... one)`, `k + 1` copies: `ringtac_coef plus one k` unfolded. -/
+  numETm : Nat → ETm
+    | 0 => ops.one.tshift 0 shift
+    | k + 1 => .binOp .app (.binOp .app (ops.plus.tshift 0 shift) (ops.one.tshift 0 shift)) (numETm k)
 
 end Feijoa.Frontend.V2.Ring
