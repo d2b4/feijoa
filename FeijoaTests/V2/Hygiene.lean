@@ -1049,6 +1049,21 @@ private def shSUse (m hTy hVal rest : String) : String :=
     def mk {b : Bool} {A : U 1} (h : Ret b A) (f : A) : Nat := zero\n\
     def t : Nat := mk hT Nat\n")] "ShS8"
 
+-- 47t. A same-head pair whose unfoldings fail outright is deferred too (Issue #282): `W ?m`
+--      against `W (succ ?m)` fails its unfoldings on the occurs check, so it is recorded for
+--      `trySameHeadCands` and postponed instead of guessed at once. The occurs-check diagnostic
+--      survives, with the fallback (`shCheck`) and without it (`shCheckDeferred`).
+private def shOccurs : List (String × String) := [("ShT", "module ShT\n\
+    def W (n : Nat) : U 0 := Path Nat n n\n\
+    def refW {n : Nat} : W n := <i> n\n\
+    def bad : Nat := let m : Nat := _ in let r : W (succ m) := (refW : W m) in zero\n")]
+#guard match shCheck shOccurs "ShT" with
+  | .error (.elabErr (.metaScopeEscape _ _ _ _)) => true
+  | _ => false
+#guard match shCheckDeferred shOccurs "ShT" with
+  | .error (.elabErr (.metaScopeEscape _ _ _ _)) => true
+  | _ => false
+
 /-! ## 48. Numeric literals (`M10.0n`, issue #9) -/
 
 -- A decimal numeral in term position is a `Nat` literal (`docs/design/numerals.md`). The kernel
