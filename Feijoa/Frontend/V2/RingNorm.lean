@@ -98,6 +98,7 @@ inductive RLem where
   | negNeg | negZero | negPlus | mult0l | mult0r | negMultL | negMultR | negMultNeg
   | plusCongl | plusCongr | plusCong | multCongl | multCongr | multCong | negCong
   | scale1 | scaleAdd | scaleAddNeg | scaleSub | scaleSubNeg | scaleMul
+  | scaleDbl | scaleAdd1k | scaleAddk1
 
 def RLem.suffix : RLem → Name
   | .refl => ['r', 'e', 'f', 'l']
@@ -136,6 +137,9 @@ def RLem.suffix : RLem → Name
   | .scaleSub => ['s', 'c', 'a', 'l', 'e', '_', 's', 'u', 'b']
   | .scaleSubNeg => ['s', 'c', 'a', 'l', 'e', '_', 's', 'u', 'b', '_', 'n', 'e', 'g']
   | .scaleMul => ['s', 'c', 'a', 'l', 'e', '_', 'm', 'u', 'l']
+  | .scaleDbl => ['s', 'c', 'a', 'l', 'e', '_', 'd', 'b', 'l']
+  | .scaleAdd1k => ['s', 'c', 'a', 'l', 'e', '_', 'a', 'd', 'd', '_', '1', 'k']
+  | .scaleAddk1 => ['s', 'c', 'a', 'l', 'e', '_', 'a', 'd', 'd', '_', 'k', '1']
 
 /-- The module that holds the lemma basis; a module using `ring` imports it. -/
 def lemmaModule : ModName := [['H', 'i', 'e', 'r', 'a', 'r', 'c', 'h', 'y'], ['R', 'i', 'n', 'g', 'T', 'a', 'c', 't', 'i', 'c']]
@@ -314,13 +318,22 @@ def merge (m c : Mono) : Option Mono × Pf :=
   match m.pos, c.pos with
   | true, false => E.mergePN m.coef c.coef as
   | false, true =>
-      let (r, p) := E.mergePN c.coef m.coef as
-      (r, E.trans (E.lemT .plusComm [M, Cc]) p)
+      if m.coef = c.coef then (none, E.lemT .plusNegl [Cc])
+      else
+        let (r, p) := E.mergePN c.coef m.coef as
+        (r, E.trans (E.lemT .plusComm [M, Cc]) p)
   | true, true =>
       let k := m.coef + c.coef + 1
-      (some ⟨true, k, as⟩,
-        E.trans (E.congPlus (E.liftU m.coef as) M (E.liftU c.coef as) Cc)
-          (E.trans (E.lemN .scaleAdd [m.coef, c.coef] [prodT as]) (E.sym (E.liftU k as))))
+      let P := prodT as
+      -- A side at coefficient one is merged without first scaling it (`ringtac_scale_dbl`,
+      -- `ringtac_scale_add_1k`, `ringtac_scale_add_k1`).
+      let step : Pf := match m.coef, c.coef with
+        | 0, 0 => E.lemT .scaleDbl [P]
+        | 0, b + 1 => E.trans (E.congPlus none M (E.liftU (b + 1) as) Cc) (E.lemN .scaleAdd1k [b + 1] [P])
+        | a + 1, 0 => E.trans (E.congPlus (E.liftU (a + 1) as) M none Cc) (E.lemN .scaleAddk1 [a + 1] [P])
+        | a, b =>
+            E.trans (E.congPlus (E.liftU a as) M (E.liftU b as) Cc) (E.lemN .scaleAdd [a, b] [P])
+      (some ⟨true, k, as⟩, E.trans step (E.sym (E.liftU k as)))
   | false, false =>
       let k := m.coef + c.coef + 1
       (some ⟨false, k, as⟩,

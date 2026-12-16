@@ -2,6 +2,7 @@
 
 Design note (2026-12-16, issue #313) for [PLAN.md](../../PLAN.md) "Immediate next step" item 3. It prices a `V2` `linarith` tactic the way [ring-automation.md](ring-automation.md) priced `ring`. `linarith` accounts for 122 of the 169 automation calls in the 28 Quince files the [stage-3 review](../experiments/stage-3-review.md) scopes. This note does not build the tactic, and it leaves the review's hold on widening `lib/` into the Dedekind reals in place.
 
+- **Status (2026-12-16, issue #316):** step 1 is built. With the generator unchanged, the four goals that took minutes now check in 1.31 to 1.75 s per file, against a 1.00 s baseline. That is below the 2 s threshold under [What would change this](#what-would-change-this), so the two-step recommendation holds ([measurements](../research-log.md#2026-12-16--issue-316-integer-coefficients-in-ring)).
 - **Replay:** the spike is in `Feijoa/Experiments/Linarith/` as of the commit that adds this note. From the repository root, after `lake build`, run `python3 Feijoa/Experiments/Linarith/linarith_spike.py Feijoa/Experiments/Linarith/corpus.txt DIR` for any scratch directory `DIR`. It writes `DIR/G001.fj` to `DIR/G138.fj`, checks each with `.lake/build/bin/feijoa check --root lib --root Feijoa/Experiments/Linarith` under a 60 s limit (`--timeout=S` changes the limit), and prints one line per goal. It then checks `DIR/LinAll.fj` (every closed goal) and `DIR/LinBase.fj` (the imports alone), taking the best of three runs of each. A full run takes about 5 minutes on 4 cores. `.lake/build/bin/feijoa check --root lib --root Feijoa/Experiments/Linarith Feijoa/Experiments/Linarith/CutsApprox37.fj` checks the denominator example below.
 
 ## Recommendation
@@ -77,7 +78,7 @@ Each time is the best of three wall-clock runs of `.lake/build/bin/feijoa check 
 - `:140` and `:149` have 44 copies and take 3.6 s.
 - The four goals that run out of time have 126 to 198 copies and 4 to 6 distinct monomials. The certificate for `:174` scales the goal by 8 and adds the field facts for `8` and `4` with multipliers 5 and 3. `ring` expands each of these products into that many copies of a monomial such as `e.1 * inv_Q 8`, and each copy is a separate monomial for its normalizer.
 
-Checked alone, the main identity of `:174` takes 271 s and its two field facts take 0.05 s. With integer coefficients each of these four identities has at most 6 monomials, the size of the goals that take 1.0 to 1.6 s now. That figure is an estimate from the monomial counts; step 1 has not been measured.
+Checked alone, the main identity of `:174` takes 271 s and its two field facts take 0.05 s. With integer coefficients each of these four identities has at most 6 monomials. The estimate was that they would then check like the goals that take 1.0 to 1.6 s. Measured after #316, the files take 1.31 to 1.75 s.
 
 ## Clearing a denominator
 

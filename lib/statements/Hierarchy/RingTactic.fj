@@ -117,6 +117,15 @@ def ringtac_coef_mul_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) 
 def ringtac_scale_1_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (C : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> PathP (_. El A) ((mult ((((ringtac_coef.{u} A) plus) o) 0)) x) x :=
   Hierarchy.RingTactic.ringtac_scale_1.{u}
 
+def ringtac_scale_add_1k_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (C : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (b : Nat) -> Pi (x : El A) -> PathP (_. El A) ((plus x) ((mult ((((ringtac_coef.{u} A) plus) o) b)) x)) ((mult ((((ringtac_coef.{u} A) plus) o) (succ b))) x) :=
+  Hierarchy.RingTactic.ringtac_scale_add_1k.{u}
+
+def ringtac_scale_add_k1_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (C : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (a : Nat) -> Pi (x : El A) -> PathP (_. El A) ((plus ((mult ((((ringtac_coef.{u} A) plus) o) a)) x)) x) ((mult ((((ringtac_coef.{u} A) plus) o) (succ a))) x) :=
+  Hierarchy.RingTactic.ringtac_scale_add_k1.{u}
+
+def ringtac_scale_dbl_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (C : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> PathP (_. El A) ((plus x) x) ((mult ((((ringtac_coef.{u} A) plus) o) 1)) x) :=
+  Hierarchy.RingTactic.ringtac_scale_dbl.{u}
+
 def ringtac_scale_add_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (C : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (a : Nat) -> Pi (b : Nat) -> Pi (x : El A) -> PathP (_. El A) ((plus ((mult ((((ringtac_coef.{u} A) plus) o) a)) x)) ((mult ((((ringtac_coef.{u} A) plus) o) b)) x)) ((mult ((((ringtac_coef.{u} A) plus) o) ((ringtac_cadd a) b))) x) :=
   Hierarchy.RingTactic.ringtac_scale_add.{u}
 

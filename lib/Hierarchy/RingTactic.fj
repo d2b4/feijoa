@@ -137,6 +137,17 @@ section RingTactic
     end
   theorem ringtac_scale_1 (x : A) : mult (ringtac_coef.{u} plus o 0) x = x :=
     C.ring_mult_monoid.monoid_unit_l x
+  -- Merging copies at coefficient one directly: `x + x = 2 x`, `x + (b + 1) x = (b + 2) x` and
+  -- `(a + 1) x + x = (a + 2) x`; `ringtac_coef plus o (succ b)` is `plus o (ringtac_coef plus o b)`.
+  theorem ringtac_scale_add_1k (b : Nat) (x : A) :
+      plus x (mult (ringtac_coef.{u} plus o b) x) = mult (ringtac_coef.{u} plus o (succ b)) x :=
+    sym.{u} (trans.{u} (C.ring_distr_r o (ringtac_coef.{u} plus o b) x)
+      (ap.{u, u} (fun v => plus v (mult (ringtac_coef.{u} plus o b) x)) (C.ring_mult_monoid.monoid_unit_l x)))
+  theorem ringtac_scale_add_k1 (a : Nat) (x : A) :
+      plus (mult (ringtac_coef.{u} plus o a) x) x = mult (ringtac_coef.{u} plus o (succ a)) x :=
+    trans.{u} (C.ring_plus_group.abgroup_comm (mult (ringtac_coef.{u} plus o a) x) x) (ringtac_scale_add_1k.{u} C a x)
+  theorem ringtac_scale_dbl (x : A) : plus x x = mult (ringtac_coef.{u} plus o 1) x :=
+    trans.{u} (ap.{u, u} (plus x) (sym.{u} (C.ring_mult_monoid.monoid_unit_l x))) (ringtac_scale_add_1k.{u} C 0 x)
   theorem ringtac_scale_add (a b : Nat) (x : A) :
       plus (mult (ringtac_coef.{u} plus o a) x) (mult (ringtac_coef.{u} plus o b) x)
         = mult (ringtac_coef.{u} plus o (ringtac_cadd a b)) x :=
