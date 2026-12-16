@@ -802,6 +802,12 @@ expect_audit_fail "List.instGetElemNatLtLength in counted function $F.countedLis
     "List indexing in a counted function" --counted-root "$F.countedListIndex"
 expect_audit_fail "GetElem?.getElem? in counted function $F.countedArrayGetOpt is not on the counted constant-time list" \
     "arr[i]? in a counted function" --counted-root "$F.countedArrayGetOpt"
+# `Array.push` and `Nat.add` are on countedConstantTime for `betaSpineStepM`'s accumulator; the
+# neighbouring `Array.pop` and `++` stay off it. Sharing is not checked (see tools/EnvAudit.lean).
+expect_audit_fail "Array.pop in counted function $F.countedArrayPop is not on the counted constant-time list" \
+    "Array.pop in a counted function" --counted-root "$F.countedArrayPop"
+expect_audit_fail "HAppend.hAppend in counted function $F.countedArrayAppend is not on the counted constant-time list" \
+    "array ++ in a counted function" --counted-root "$F.countedArrayAppend"
 expect_audit_fail "$F.linearHelper in counted function $F.countedSparseCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
     "a recursive helper inside a sparse-match catch-all arm" --counted-root "$F.countedSparseCallsLinear"
 expect_audit_fail "$F.linearHelper in counted function $F.countedMutualCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
@@ -852,7 +858,7 @@ queue_audit_case "ok" "" "the clean configuration" "${fix_args[@]}" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit=Fin.cases" \
     --ratchet-root "$F.viaTwoHit" --ratchet-allow "$F.twoHit=Decidable.decide,Fin.cases" \
     --counted-root "$F.countedClean" --counted-root "$F.countedCallsFlat" \
-    --counted-root "$F.countedArrayIndex" \
+    --counted-root "$F.countedArrayIndex" --counted-root "$F.countedArrayPush" \
     --counted-root "$F.countedSparseClean" --counted-root "$F.countedMutualClean"
 python3 - "$audit_queue" "$audit_checks" <<'PY'
 import concurrent.futures, os, pathlib, subprocess, sys

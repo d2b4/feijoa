@@ -287,7 +287,10 @@ constants are on `countedConstantTime`.
 
 The audit does not see a function or a class instance passed as an argument (a method call through
 an instance binder is checked only as the projection), and it does not check where ticks are
-placed. `implemented_by` is left to the hygiene audit, which rejects it. -/
+placed. It does not check that an array passed to `Array.push` is unshared: a push onto an array
+that something else still references copies it, so each use of `Array.push` in a counted function
+needs a review that the array is used linearly. `implemented_by` is left to the hygiene audit,
+which rejects it. -/
 
 /-- The counted functions on `main`, pinned: the default run fails when the counted functions it
     finds differ from this list, so a source that stops being detected is noticed. -/
