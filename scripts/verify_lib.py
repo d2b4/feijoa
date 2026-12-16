@@ -800,6 +800,25 @@ def _add_deferred_fixture(d: pathlib.Path, dnn: str) -> None:
     )
 
 
+def _add_extra_modules(d: pathlib.Path, k: int) -> None:
+    """Add `k` one-declaration modules `Pilot.ExtraN`, each with a ledger row, a statement
+    snapshot and an import in `Lib.fj`, so invocation counts can be compared across library sizes."""
+    for i in range(k):
+        (d / "Pilot" / f"Extra{i}.fj").write_text(
+            f"-- Origin: written for Feijoa (fixture)\n\nmodule Pilot.Extra{i}\n\ndef e{i} : Nat := zero\n",
+            encoding="utf-8",
+        )
+        (d / "statements" / "Pilot" / f"Extra{i}.fj").write_text(
+            f"module Statements.Pilot.Extra{i}\n\nimport Pilot.Extra{i}\n\n"
+            f"def e{i}_reviewed : Nat :=\n  Pilot.Extra{i}.e{i}\n",
+            encoding="utf-8",
+        )
+        with (d / "LEDGER.md").open("a", encoding="utf-8") as fh:
+            fh.write(f"| `Pilot.Extra{i}` | written for Feijoa | none | none | 0 | 1 | 1 | 1 | none | fixture |\n")
+        with (d / "Lib.fj").open("a", encoding="utf-8") as fh:
+            fh.write(f"import Pilot.Extra{i}\n")
+
+
 def self_test(feijoa_bin: pathlib.Path) -> int:
     """Reason-checked positive & negative controls for every gate rule (docs/testing.md §5)."""
     script_path = pathlib.Path(__file__).resolve()
@@ -1048,13 +1067,75 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
             expect_fail(d, "DEFERRAL", f"an import of a deferred module {desc}", capmap=d / "capmap.md",
                         needle="Pilot.Own imports deferred module Pilot.Slow")
 
-        d = mk(); inv_log.unlink(missing_ok=True)
-        expect_pass(d, "baseline, logging invocations", bin_override=logging_bin)
-        not_launched("Stub.fj", "the default gate (timing runs belong to --bench)")
-        inv_lines = [ln for ln in inv_log.read_text(encoding="utf-8").splitlines() if ln.strip()]
-        assert len(inv_lines) == 2, (
-            f"verify-lib self-test: expected 2 graph-level feijoa runs (default+emit, combined v1-strict+statements), got {len(inv_lines)}: {inv_lines}"
+        # Checker-invocation counts (issue #125). A check pass that succeeds launches feijoa
+        # BATCH_RUNS times whatever the library's size M: one default+`--emit-v1-dir` graph run and
+        # one combined `--v1-strict` run over the emitted modules and snapshots. When a batch run
+        # fails, the per-module fallback launches at most per_module_bound(M): per module a default
+        # check and an `--emit-v1` (2M), then a `--v1-strict` recheck and a snapshot recheck
+        # (2M), plus the two batch attempts. Each bound is checked at two library sizes, and each
+        # has a negative control: a real run that launches more must trip it.
+        BATCH_RUNS = 2
+
+        def per_module_bound(m: int) -> int:
+            return 4 * m + BATCH_RUNS
+
+        def logged_runs(d: pathlib.Path, desc: str, **kw: Any) -> List[str]:
+            inv_log.unlink(missing_ok=True)
+            expect_pass(d, desc, **kw)
+            return [ln for ln in inv_log.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+        def assert_runs_at_most(lines: List[str], bound: int, desc: str) -> None:
+            if len(lines) > bound:
+                raise AssertionError(
+                    f"verify-lib self-test: {desc}: {len(lines)} feijoa runs, over the bound of {bound}: {lines}")
+
+        def assert_trips(lines: List[str], bound: int, desc: str) -> None:
+            try:
+                assert_runs_at_most(lines, bound, desc)
+            except AssertionError as exc:
+                if f"{len(lines)} feijoa runs, over the bound of {bound}" not in str(exc):
+                    raise
+                return
+            raise AssertionError(
+                f"verify-lib self-test: negative control '{desc}' did not trip its bound ({len(lines)} runs, bound {bound})")
+
+        def lib_size(d: pathlib.Path) -> int:
+            return sum(1 for p in d.rglob("*.fj") if p.relative_to(d).parts[0] != "statements")
+
+        # Fails the two batch runs (by their umbrella file's name), so the gate takes its per-module fallback.
+        nobatch_bin = _write_exec(
+            tmp / "nobatch-feijoa",
+            f'#!/usr/bin/env bash\necho "$*" >> "{inv_log}"\n'
+            f'case "${{@: -1}}" in */VerifyLibAll*.fj|*/VerifyV1AndStatementsAll*.fj) '
+            f'echo "nobatch fixture: batch run refused" >&2; exit 1;; esac\n'
+            f'exec "{feijoa_bin}" "$@"\n',
         )
+
+        d = mk(); small_m = lib_size(d)
+        inv_lines = logged_runs(d, "baseline, logging invocations", bin_override=logging_bin)
+        not_launched("Stub.fj", "the default gate (timing runs belong to --bench)")
+        assert_runs_at_most(inv_lines, BATCH_RUNS, f"batch check pass over {small_m} modules")
+        assert len(inv_lines) == BATCH_RUNS, (
+            f"verify-lib self-test: expected {BATCH_RUNS} graph-level feijoa runs (default+emit, combined v1-strict+statements), got {len(inv_lines)}: {inv_lines}"
+        )
+
+        d = mk(); _add_extra_modules(d, 8); big_m = lib_size(d)
+        assert big_m == small_m + 8, (small_m, big_m)
+        big_lines = logged_runs(d, f"{big_m} modules, logging invocations", bin_override=logging_bin)
+        assert_runs_at_most(big_lines, BATCH_RUNS, f"batch check pass over {big_m} modules")
+
+        for m, extra in [(small_m, 0), (big_m, 8)]:
+            d = mk(); _add_extra_modules(d, extra)
+            fb_lines = logged_runs(d, f"per-module fallback over {m} modules", bin_override=nobatch_bin)
+            assert_runs_at_most(fb_lines, per_module_bound(m), f"per-module fallback over {m} modules")
+            # Negative control: the fallback launches more than BATCH_RUNS, so the O(1) bound trips.
+            assert_trips(fb_lines, BATCH_RUNS, f"per-module fallback over {m} modules against the batch bound")
+
+        # Negative control for the O(M) bound: `--bench` launches six timing runs per module on top
+        # of the batch runs, more than a check pass may, so the per-module bound trips.
+        d = mk(); _add_extra_modules(d, 8)
+        bench_lines = logged_runs(d, f"--bench over {big_m} modules, logging invocations", bench=True, bin_override=logging_bin)
+        assert_trips(bench_lines, per_module_bound(big_m), f"--bench over {big_m} modules against the per-module bound")
 
         d = mk(); _add_deferred_fixture(d, "D90")
         with (d / "Pilot" / "Slow.fj").open("a", encoding="utf-8") as fh:

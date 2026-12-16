@@ -30,6 +30,12 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-16 — Issue #125 (Item 3): Checker-Invocation Counts in the Library Gate's Self-Test
+
+- **Change:** `scripts/verify_lib.py --self-test` counts the `feijoa` runs of a passing check pass with a logging wrapper at two library sizes, `M = 3` and `M = 11` (eight extra one-declaration modules). The batch path must take at most `2` runs at both sizes. A wrapper that refuses the two batch runs forces the per-module fallback, which must take at most `4M + 2` runs. Before, one check required exactly `2` runs at `M = 3`.
+- **Measured:** batch `2` and `2`; fallback `13` and `45`; `--bench` at `M = 11` takes `62` runs.
+- **Negative controls:** the fallback's runs must exceed the batch bound, and `--bench`'s runs must exceed `4M + 2`. Two mutants of the gate were run in a scratch copy: an extra default run before the batch run fails with "3 feijoa runs, over the bound of 2", and running each per-module default check three times fails with "19 feijoa runs, over the bound of 14". The self-test now makes 58 runs and takes about 15 s.
+
 ### 2026-12-12 — Issue #12: PR #277 Review — Every Shape Check Drains on Demand
 
 - **Regressions found by the review, each fixed:** shape checks other than the function type (`NOT_PATH`, `NOT_SIGMA`, `NOT_SUM`, `NOT_LIST`) failed on types stuck on a deferred pair; `apply` peeled no argument from a stuck function type; and after `apply foo` the next tactic met a goal that `--goals` did not report. Now 40 shape checks normalize through `whnfNeed`, `applyPeel` resolves stuck shapes first, and `settleGoals` closes goals that a deferred pair decides. Tests: §47n (`ShN6`, `ShN7`), §47o, and a `--goals` check in `tests/extraction.sh`.
