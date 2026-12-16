@@ -729,7 +729,12 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
   | .liveCubicalOp chain =>
       { severity := .error, stage := .extract, code := "LIVE_CUBICAL_OP",
         declaration := some entryLabel,
-        message := s!"cannot extract '{entryLabel}': live unreduced cubical operation via {renderChain report.decls chain}" }
+        message :=
+          -- Only the type-level rejection in `eraseCoreShape` raises an empty chain.
+          if chain.isEmpty then
+            s!"cannot extract '{entryLabel}': live unreduced cubical type: a type it must erase is not an F2 type"
+          else
+            s!"cannot extract '{entryLabel}': live unreduced cubical operation via {renderChain report.decls chain}" }
   | .unsupportedEmptyType =>
       { severity := .error, stage := .extract, code := "UNSUPPORTED_EMPTY_TYPE",
         declaration := some entryLabel,
