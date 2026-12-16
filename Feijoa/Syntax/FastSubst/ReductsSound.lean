@@ -13,6 +13,9 @@ namespace Feijoa.Syntax
 /-- Rewrite every zero-closure shorthand the reducts use to its declarative form. -/
 macro "fast_reduct_simp" : tactic =>
   `(tactic| simp only [
+      Id.run_bind, Id.run_pure, Ty.tshiftFastM_id, Tm.tshiftFastM_id, Ty.dshiftFastM_id,
+      Tm.dshiftFastM_id, Ty.dsubstFastM_id, Tm.dsubstFastM_id, Ty.tsubstFastM_id, Tm.tsubstFastM_id,
+      Cof.dshiftFastM_id, Cof.dsubst1FastM_id, fhcomFillFastM_id, coeQuotEqRLineFastM_id,
       Ty.tshiftFast_eq, Tm.tshiftFast_eq, Ty.dshiftFast_eq, Tm.dshiftFast_eq,
       Dim.dshiftFast_eq, Cof.dshiftFast_eq, Cof.dsubst1Fast_eq,
       Ty.dwk1Fast_eq, Tm.dwk1Fast_eq, Ty.dswap01Fast_eq,
@@ -32,12 +35,12 @@ theorem Tm.hcomFast_eq {d n : Nat} (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t :
 theorem comPiReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1)) (r r' : Dim d)
     (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
     comPiReductFast A B r r' φ t b = comPiReduct A B r r' φ t b := by
-  simp only [comPiReductFast, comPiReduct] <;> fast_reduct_simp
+  simp only [comPiReductFast, comPiReductFastM, comPiReduct] <;> fast_reduct_simp
 
 theorem comSigmaReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1)) (r r' : Dim d)
     (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
     comSigmaReductFast A B r r' φ t b = comSigmaReduct A B r r' φ t b := by
-  simp only [comSigmaReductFast, comSigmaReduct] <;> fast_reduct_simp
+  simp only [comSigmaReductFast, comSigmaReductFastM, comSigmaReduct] <;> fast_reduct_simp
 
 theorem comPathPReductFast_eq {d n : Nat} (A : Ty (d + 2) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d)
     (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
@@ -47,28 +50,28 @@ theorem comPathPReductFast_eq {d n : Nat} (A : Ty (d + 2) n) (a0 a1 : Tm (d + 1)
 theorem fhcomFillFast_eq {d n : Nat} (A : Ty d n) (r : Dim d) (φ : Cof d) (t : Tm (d + 1) n)
     (b : Tm d n) :
     fhcomFillFast A r φ t b = fhcomFill A r φ t b := by
-  simp only [fhcomFillFast, fhcomFill] <;> fast_reduct_simp
+  simp only [fhcomFillFast, fhcomFillFastM, fhcomFill] <;> fast_reduct_simp
 
 theorem s1RecFhcomReductFast_eq {d n : Nat} (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n)
     (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
     s1RecFhcomReductFast C b l r r' φ t a = s1RecFhcomReduct C b l r r' φ t a := by
-  simp only [s1RecFhcomReductFast, s1RecFhcomReduct, fhcomFillFast_eq] <;> fast_reduct_simp
+  simp only [s1RecFhcomReductFast, s1RecFhcomReductFastM, s1RecFhcomReduct, Id.run_bind, fhcomFillFastM_id, fhcomFillFast_eq] <;> fast_reduct_simp
 
 theorem suspRecFhcomReductFast_eq {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) (nTerm sTerm : Tm d n)
     (m : Tm (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
     suspRecFhcomReductFast A C nTerm sTerm m r r' φ t a =
       suspRecFhcomReduct A C nTerm sTerm m r r' φ t a := by
-  simp only [suspRecFhcomReductFast, suspRecFhcomReduct, fhcomFillFast_eq] <;> fast_reduct_simp
+  simp only [suspRecFhcomReductFast, suspRecFhcomReductFastM, suspRecFhcomReduct, Id.run_bind, fhcomFillFastM_id, fhcomFillFast_eq] <;> fast_reduct_simp
 
 theorem comSuspReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d)
     (u : Tm (d + 1) n) (b : Tm d n) :
     comSuspReductFast A r r' φ u b = comSuspReduct A r r' φ u b := by
-  simp only [comSuspReductFast, comSuspReduct] <;> fast_reduct_simp
+  simp only [comSuspReductFast, comSuspReductFastM, comSuspReduct] <;> fast_reduct_simp
 
 theorem coeSuspFhcomReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d)
     (v : Tm (d + 1) n) (c : Tm d n) :
     coeSuspFhcomReductFast A r r' s s' ψ v c = coeSuspFhcomReduct A r r' s s' ψ v c := by
-  simp only [coeSuspFhcomReductFast, coeSuspFhcomReduct] <;> fast_reduct_simp
+  simp only [coeSuspFhcomReductFast, coeSuspFhcomReductFastM, coeSuspFhcomReduct] <;> fast_reduct_simp
 
 theorem truncSqTyFast_eq {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) :
     truncSqTyFast A C = truncSqTy A C := by
@@ -77,43 +80,43 @@ theorem truncSqTyFast_eq {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) :
 theorem truncRecFhcomReductFast_eq {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) (f : Tm d (n + 1))
     (sq : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
     truncRecFhcomReductFast A C f sq r r' φ t a = truncRecFhcomReduct A C f sq r r' φ t a := by
-  simp only [truncRecFhcomReductFast, truncRecFhcomReduct, fhcomFillFast_eq] <;> fast_reduct_simp
+  simp only [truncRecFhcomReductFast, truncRecFhcomReductFastM, truncRecFhcomReduct, Id.run_bind, fhcomFillFastM_id, fhcomFillFast_eq] <;> fast_reduct_simp
 
 theorem comTruncReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d)
     (u : Tm (d + 1) n) (b : Tm d n) :
     comTruncReductFast A r r' φ u b = comTruncReduct A r r' φ u b := by
-  simp only [comTruncReductFast, comTruncReduct] <;> fast_reduct_simp
+  simp only [comTruncReductFast, comTruncReductFastM, comTruncReduct] <;> fast_reduct_simp
 
 theorem coeTruncFhcomReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d)
     (v : Tm (d + 1) n) (c : Tm d n) :
     coeTruncFhcomReductFast A r r' s s' ψ v c = coeTruncFhcomReduct A r r' s s' ψ v c := by
-  simp only [coeTruncFhcomReductFast, coeTruncFhcomReduct] <;> fast_reduct_simp
+  simp only [coeTruncFhcomReductFast, coeTruncFhcomReductFastM, coeTruncFhcomReduct] <;> fast_reduct_simp
 
 theorem comIdReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d)
     (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n) :
     comIdReductFast A a0 a1 r r' φ u b = comIdReduct A a0 a1 r r' φ u b := by
-  simp only [comIdReductFast, comIdReduct] <;> fast_reduct_simp
+  simp only [comIdReductFast, comIdReductFastM, comIdReduct] <;> fast_reduct_simp
 
 theorem coeIdIdInReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d)
     (φ : Cof d) (p : Tm d n) :
     coeIdIdInReductFast A a0 a1 r r' φ p = coeIdIdInReduct A a0 a1 r r' φ p := by
-  simp only [coeIdIdInReductFast, coeIdIdInReduct] <;> fast_reduct_simp
+  simp only [coeIdIdInReductFast, coeIdIdInReductFastM, coeIdIdInReduct] <;> fast_reduct_simp
 
 theorem coeIdFhcomReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n)
     (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n) :
     coeIdFhcomReductFast A a0 a1 r r' s s' ψ v c = coeIdFhcomReduct A a0 a1 r r' s s' ψ v c := by
-  simp only [coeIdFhcomReductFast, coeIdFhcomReduct] <;> fast_reduct_simp
+  simp only [coeIdFhcomReductFast, coeIdFhcomReductFastM, coeIdFhcomReduct] <;> fast_reduct_simp
 
 theorem idRecIdInReductFast_eq {d n : Nat} (A : Ty d n) (a0 : Tm d n) (C : Ty d (n + 2))
     (dTerm : Tm d n) (φ : Cof d) (p : Tm d n) :
     idRecIdInReductFast A a0 C dTerm φ p = idRecIdInReduct A a0 C dTerm φ p := by
-  simp only [idRecIdInReductFast, idRecIdInReduct] <;> fast_reduct_simp
+  simp only [idRecIdInReductFast, idRecIdInReductFastM, idRecIdInReduct] <;> fast_reduct_simp
 
 theorem idRecFhcomReductFast_eq {d n : Nat} (A : Ty d n) (a0 a1 : Tm d n) (C : Ty d (n + 2))
     (dTerm : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
     idRecFhcomReductFast A a0 a1 C dTerm r r' φ t a =
       idRecFhcomReduct A a0 a1 C dTerm r r' φ t a := by
-  simp only [idRecFhcomReductFast, idRecFhcomReduct, fhcomFillFast_eq] <;> fast_reduct_simp
+  simp only [idRecFhcomReductFast, idRecFhcomReductFastM, idRecFhcomReduct, Id.run_bind, fhcomFillFastM_id, fhcomFillFast_eq] <;> fast_reduct_simp
 
 theorem Tm.reflIdFast_eq {d n : Nat} (a : Tm d n) : Tm.reflIdFast a = Tm.reflId a := by
   simp only [Tm.reflIdFast, Tm.dshiftFast_eq]
@@ -178,63 +181,63 @@ theorem quotSetTyFast_eq {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (
 theorem quotRecTruncReductFast_eq {d n : Nat} (C : Ty d (n + 1)) (f : Tm d (n + 1))
     (eq tr x y p q : Tm d n) (r s : Dim d) :
     quotRecTruncReductFast C f eq tr x y p q r s = quotRecTruncReduct C f eq tr x y p q r s := by
-  simp only [quotRecTruncReductFast, quotRecTruncReduct] <;> fast_reduct_simp
+  simp only [quotRecTruncReductFast, quotRecTruncReductFastM, quotRecTruncReduct] <;> fast_reduct_simp
 
 theorem quotRecFhcomReductFast_eq {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1))
     (f : Tm d (n + 1)) (eq tr : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n)
     (a : Tm d n) :
     quotRecFhcomReductFast A R C f eq tr r r' φ t a =
       quotRecFhcomReduct A R C f eq tr r r' φ t a := by
-  simp only [quotRecFhcomReductFast, quotRecFhcomReduct, fhcomFillFast_eq] <;> fast_reduct_simp
+  simp only [quotRecFhcomReductFast, quotRecFhcomReductFastM, quotRecFhcomReduct, Id.run_bind, fhcomFillFastM_id, fhcomFillFast_eq] <;> fast_reduct_simp
 
 theorem coeQuotEqRLineFast_eq {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r : Dim d)
     (a0 a1 : Tm d n) :
     coeQuotEqRLineFast A R r a0 a1 = coeQuotEqRLine A R r a0 a1 := by
-  simp only [coeQuotEqRLineFast, coeQuotEqRLine] <;> fast_reduct_simp
+  simp only [coeQuotEqRLineFast, coeQuotEqRLineFastM, coeQuotEqRLine] <;> fast_reduct_simp
 
 theorem coeQuotEqReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2))
     (r r' : Dim d) (a0 a1 rel : Tm d n) (s : Dim d) :
     coeQuotEqReductFast A R r r' a0 a1 rel s = coeQuotEqReduct A R r r' a0 a1 rel s := by
-  simp only [coeQuotEqReductFast, coeQuotEqReduct, coeQuotEqRLineFast_eq] <;> fast_reduct_simp
+  simp only [coeQuotEqReductFast, coeQuotEqReductFastM, coeQuotEqReduct, Id.run_bind, coeQuotEqRLineFastM_id, coeQuotEqRLineFast_eq] <;> fast_reduct_simp
 
 theorem coeQuotTruncReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2))
     (t0 t1 : Dim d) (x y p q : Tm d n) (r s : Dim d) :
     coeQuotTruncReductFast A R t0 t1 x y p q r s = coeQuotTruncReduct A R t0 t1 x y p q r s := by
-  simp only [coeQuotTruncReductFast, coeQuotTruncReduct] <;> fast_reduct_simp
+  simp only [coeQuotTruncReductFast, coeQuotTruncReductFastM, coeQuotTruncReduct] <;> fast_reduct_simp
 
 theorem comQuotReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' : Dim d)
     (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n) :
     comQuotReductFast A R r r' φ u b = comQuotReduct A R r r' φ u b := by
-  simp only [comQuotReductFast, comQuotReduct] <;> fast_reduct_simp
+  simp only [comQuotReductFast, comQuotReductFastM, comQuotReduct] <;> fast_reduct_simp
 
 theorem coeQuotFhcomReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2))
     (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n) :
     coeQuotFhcomReductFast A R r r' s s' ψ v c = coeQuotFhcomReduct A R r r' s s' ψ v c := by
-  simp only [coeQuotFhcomReductFast, coeQuotFhcomReduct] <;> fast_reduct_simp
+  simp only [coeQuotFhcomReductFast, coeQuotFhcomReductFastM, coeQuotFhcomReduct] <;> fast_reduct_simp
 
 theorem pushoutRecFhcomReductFast_eq {d n : Nat} (A B C : Ty d n) (f g : Tm d n) (M : Ty d (n + 1))
     (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n)
     (a : Tm d n) :
     pushoutRecFhcomReductFast A B C f g M fl fr fg r r' φ t a =
       pushoutRecFhcomReduct A B C f g M fl fr fg r r' φ t a := by
-  simp only [pushoutRecFhcomReductFast, pushoutRecFhcomReduct,
-    fhcomFillFast_eq] <;> fast_reduct_simp
+  simp only [pushoutRecFhcomReductFast, pushoutRecFhcomReductFastM, pushoutRecFhcomReduct,
+    Id.run_bind, fhcomFillFastM_id, fhcomFillFast_eq] <;> fast_reduct_simp
 
 theorem coePushoutGlueReductFast_eq {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n)
     (r r' : Dim d) (c : Tm d n) (s : Dim d) :
     coePushoutGlueReductFast A B C f g r r' c s = coePushoutGlueReduct A B C f g r r' c s := by
-  simp only [coePushoutGlueReductFast, coePushoutGlueReduct] <;> fast_reduct_simp
+  simp only [coePushoutGlueReductFast, coePushoutGlueReductFastM, coePushoutGlueReduct] <;> fast_reduct_simp
 
 theorem comPushoutReductFast_eq {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n)
     (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n) :
     comPushoutReductFast A B C f g r r' φ u b = comPushoutReduct A B C f g r r' φ u b := by
-  simp only [comPushoutReductFast, comPushoutReduct] <;> fast_reduct_simp
+  simp only [comPushoutReductFast, comPushoutReductFastM, comPushoutReduct] <;> fast_reduct_simp
 
 theorem coePushoutFhcomReductFast_eq {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n)
     (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n) :
     coePushoutFhcomReductFast A B C f g r r' s s' ψ v c =
       coePushoutFhcomReduct A B C f g r r' s s' ψ v c := by
-  simp only [coePushoutFhcomReductFast, coePushoutFhcomReduct] <;> fast_reduct_simp
+  simp only [coePushoutFhcomReductFast, coePushoutFhcomReductFastM, coePushoutFhcomReduct] <;> fast_reduct_simp
 
 end Feijoa.Syntax
 

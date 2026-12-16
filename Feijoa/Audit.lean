@@ -6,6 +6,7 @@ import Feijoa.Cost.Subst
 import Feijoa.Cost.Span
 import Feijoa.Cost.ValidateApp
 import Feijoa.Cost.ExtractReduce
+import Feijoa.Cost.Reducts
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -295,6 +296,322 @@ example :
     ∀ {d : Nat} (φ : Feijoa.Syntax.Cof d),
       (Feijoa.Extract.extCofSatIdBoolM (m := Feijoa.Cost) φ).val = Feijoa.Extract.extCofSatIdBool φ :=
   @Feijoa.Extract.extCofSatIdBoolM_val
+
+-- Issue #124 (row 2): the HIT and cubical reducts' counted sources (`Feijoa.Cost.Reducts`) and the
+-- `Cof` shorthands they call. A reduct that only shifts and substitutes dimensions takes exactly one
+-- step plus `size + cofSize` per pass; one that substitutes a term into a motive takes at most a
+-- linear part plus `size` of the motive times a linear bound on the substituted terms. Each
+-- computes production's reduct.
+section ReductCounts
+open Feijoa.Syntax
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (r : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (fhcomFillFastM (m := Cost) A r φ t b).cost =
+      1 + (A.size + A.cofSize) + φ.size + (t.size + t.cofSize) + (b.size + b.cofSize) :=
+  @Feijoa.Syntax.fhcomFillFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (r : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (fhcomFillFastM (m := Cost) A r φ t b).val = fhcomFillFast A r φ t b :=
+  @Feijoa.Syntax.fhcomFillFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (r : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (fhcomFillFast A r φ t b).size + (fhcomFillFast A r φ t b).cofSize =
+      1 + (A.size + A.cofSize) + φ.size + (t.size + t.cofSize) + (b.size + b.cofSize) :=
+  @Feijoa.Syntax.fhcomFillFast_weight
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r : Dim d) (a0 a1 : Tm d n),
+    (coeQuotEqRLineFastM (m := Cost) A R r a0 a1).val = coeQuotEqRLineFast A R r a0 a1 :=
+  @Feijoa.Syntax.coeQuotEqRLineFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r : Dim d) (a0 a1 : Tm d n),
+    (coeQuotEqRLineFastM (m := Cost) A R r a0 a1).cost ≤
+      1 + (A.size + A.cofSize) + (a0.size + a0.cofSize) + (a1.size + a1.cofSize) +
+        R.size * (2 * (A.size + A.cofSize) + (a0.size + a0.cofSize) + (a1.size + a1.cofSize) + 7) :=
+  @Feijoa.Syntax.coeQuotEqRLineFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (comPiReductFastM (m := Cost) A B r r' φ t b).val = comPiReductFast A B r r' φ t b :=
+  @Feijoa.Syntax.comPiReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (comPiReductFastM (m := Cost) A B r r' φ t b).cost ≤
+      1 + 3 * (A.size + A.cofSize) + (t.size + t.cofSize) + (b.size + b.cofSize) +
+        B.size * (A.size + A.cofSize + 5) :=
+  @Feijoa.Syntax.comPiReductFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (comSigmaReductFastM (m := Cost) A B r r' φ t b).val = comSigmaReductFast A B r r' φ t b :=
+  @Feijoa.Syntax.comSigmaReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (comSigmaReductFastM (m := Cost) A B r r' φ t b).cost ≤
+      1 + (A.size + A.cofSize) + φ.size + (t.size + t.cofSize) + (b.size + b.cofSize) +
+        B.size * ((A.size + A.cofSize) + φ.size + (t.size + t.cofSize) + (b.size + b.cofSize) + 4) :=
+  @Feijoa.Syntax.comSigmaReductFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (s1RecFhcomReductFastM (m := Cost) C b l r r' φ t a).val = s1RecFhcomReductFast C b l r r' φ t a :=
+  @Feijoa.Syntax.s1RecFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (s1RecFhcomReductFastM (m := Cost) C b l r r' φ t a).cost ≤
+      3 + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + (C.size + C.cofSize) + (b.size + b.cofSize) + (l.size + l.cofSize) +
+        C.size * (φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + 3) :=
+  @Feijoa.Syntax.s1RecFhcomReductFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (suspRecFhcomReductFastM (m := Cost) A C nTerm sTerm m r r' φ t a).val = suspRecFhcomReductFast A C nTerm sTerm m r r' φ t a :=
+  @Feijoa.Syntax.suspRecFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (suspRecFhcomReductFastM (m := Cost) A C nTerm sTerm m r r' φ t a).cost ≤
+      3 + (A.size + A.cofSize) + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + (C.size + C.cofSize) + (nTerm.size + nTerm.cofSize) + (sTerm.size + sTerm.cofSize) + (m.size + m.cofSize) +
+        C.size * ((A.size + A.cofSize) + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + 3) :=
+  @Feijoa.Syntax.suspRecFhcomReductFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+    (comSuspReductFastM (m := Cost) A r r' φ u b).val = comSuspReductFast A r r' φ u b :=
+  @Feijoa.Syntax.comSuspReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+    (comSuspReductFastM (m := Cost) A r r' φ u b).cost = 1 + 2 * (A.size + A.cofSize) :=
+  @Feijoa.Syntax.comSuspReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+    (coeSuspFhcomReductFastM (m := Cost) A r r' s s' ψ v c).val = coeSuspFhcomReductFast A r r' s s' ψ v c :=
+  @Feijoa.Syntax.coeSuspFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+    (coeSuspFhcomReductFastM (m := Cost) A r r' s s' ψ v c).cost = 1 + 2 * (A.size + A.cofSize) :=
+  @Feijoa.Syntax.coeSuspFhcomReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) (f : Tm d (n + 1)) (sq : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (truncRecFhcomReductFastM (m := Cost) A C f sq r r' φ t a).val = truncRecFhcomReductFast A C f sq r r' φ t a :=
+  @Feijoa.Syntax.truncRecFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) (f : Tm d (n + 1)) (sq : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (truncRecFhcomReductFastM (m := Cost) A C f sq r r' φ t a).cost ≤
+      3 + (A.size + A.cofSize) + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + (C.size + C.cofSize) + (f.size + f.cofSize) + (sq.size + sq.cofSize) +
+        C.size * ((A.size + A.cofSize) + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + 3) :=
+  @Feijoa.Syntax.truncRecFhcomReductFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+    (comTruncReductFastM (m := Cost) A r r' φ u b).val = comTruncReductFast A r r' φ u b :=
+  @Feijoa.Syntax.comTruncReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+    (comTruncReductFastM (m := Cost) A r r' φ u b).cost = 1 + 2 * (A.size + A.cofSize) :=
+  @Feijoa.Syntax.comTruncReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+    (coeTruncFhcomReductFastM (m := Cost) A r r' s s' ψ v c).val = coeTruncFhcomReductFast A r r' s s' ψ v c :=
+  @Feijoa.Syntax.coeTruncFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+    (coeTruncFhcomReductFastM (m := Cost) A r r' s s' ψ v c).cost = 1 + 2 * (A.size + A.cofSize) :=
+  @Feijoa.Syntax.coeTruncFhcomReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+    (comIdReductFastM (m := Cost) A a0 a1 r r' φ u b).val = comIdReductFast A a0 a1 r r' φ u b :=
+  @Feijoa.Syntax.comIdReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+    (comIdReductFastM (m := Cost) A a0 a1 r r' φ u b).cost = 1 + 2 * ((A.size + A.cofSize) + (a0.size + a0.cofSize) + (a1.size + a1.cofSize)) :=
+  @Feijoa.Syntax.comIdReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (p : Tm d n),
+    (coeIdIdInReductFastM (m := Cost) A a0 a1 r r' φ p).val = coeIdIdInReductFast A a0 a1 r r' φ p :=
+  @Feijoa.Syntax.coeIdIdInReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (p : Tm d n),
+    (coeIdIdInReductFastM (m := Cost) A a0 a1 r r' φ p).cost = 1 + (A.size + A.cofSize) + (a0.size + a0.cofSize) + (a1.size + a1.cofSize) + (p.size + p.cofSize) :=
+  @Feijoa.Syntax.coeIdIdInReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+    (coeIdFhcomReductFastM (m := Cost) A a0 a1 r r' s s' ψ v c).val = coeIdFhcomReductFast A a0 a1 r r' s s' ψ v c :=
+  @Feijoa.Syntax.coeIdFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+    (coeIdFhcomReductFastM (m := Cost) A a0 a1 r r' s s' ψ v c).cost = 1 + 2 * ((A.size + A.cofSize) + (a0.size + a0.cofSize) + (a1.size + a1.cofSize)) :=
+  @Feijoa.Syntax.coeIdFhcomReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (a0 : Tm d n) (C : Ty d (n + 2)) (dTerm : Tm d n) (φ : Cof d) (p : Tm d n),
+    (idRecIdInReductFastM (m := Cost) A a0 C dTerm φ p).val = idRecIdInReductFast A a0 C dTerm φ p :=
+  @Feijoa.Syntax.idRecIdInReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (a0 : Tm d n) (C : Ty d (n + 2)) (dTerm : Tm d n) (φ : Cof d) (p : Tm d n),
+    (idRecIdInReductFastM (m := Cost) A a0 C dTerm φ p).cost ≤
+      16 + 5 * φ.size + 4 * (A.size + A.cofSize) + 5 * (a0.size + a0.cofSize) + 4 * (p.size + p.cofSize) + (C.size + C.cofSize) + (dTerm.size + dTerm.cofSize) +
+        C.size * (2 * (A.size + A.cofSize) + 4 * (a0.size + a0.cofSize) + 2 * (p.size + p.cofSize) + 5 * φ.size + 25) :=
+  @Feijoa.Syntax.idRecIdInReductFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (a0 a1 : Tm d n) (C : Ty d (n + 2)) (dTerm : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (idRecFhcomReductFastM (m := Cost) A a0 a1 C dTerm r r' φ t a).val = idRecFhcomReductFast A a0 a1 C dTerm r r' φ t a :=
+  @Feijoa.Syntax.idRecFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (a0 a1 : Tm d n) (C : Ty d (n + 2)) (dTerm : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (idRecFhcomReductFastM (m := Cost) A a0 a1 C dTerm r r' φ t a).cost ≤
+      3 + 2 * (A.size + A.cofSize) + 2 * (a0.size + a0.cofSize) + 2 * (a1.size + a1.cofSize) + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + (C.size + C.cofSize) + (dTerm.size + dTerm.cofSize) +
+        C.size * ((A.size + A.cofSize) + (a0.size + a0.cofSize) + 2 * (a1.size + a1.cofSize) + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + 3) :=
+  @Feijoa.Syntax.idRecFhcomReductFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (C : Ty d (n + 1)) (f : Tm d (n + 1)) (eq tr x y p q : Tm d n) (r s : Dim d),
+    (quotRecTruncReductFastM (m := Cost) C f eq tr x y p q r s).val = quotRecTruncReductFast C f eq tr x y p q r s :=
+  @Feijoa.Syntax.quotRecTruncReductFastM_val
+
+example :
+    ∀ {d n : Nat} (C : Ty d (n + 1)) (f : Tm d (n + 1)) (eq tr x y p q : Tm d n) (r s : Dim d),
+    (quotRecTruncReductFastM (m := Cost) C f eq tr x y p q r s).cost = 1 + (C.size + C.cofSize) + (f.size + f.cofSize) + (eq.size + eq.cofSize) + (tr.size + tr.cofSize) + (p.size + p.cofSize) + (q.size + q.cofSize) :=
+  @Feijoa.Syntax.quotRecTruncReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1)) (f : Tm d (n + 1)) (eq tr : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (quotRecFhcomReductFastM (m := Cost) A R C f eq tr r r' φ t a).val = quotRecFhcomReductFast A R C f eq tr r r' φ t a :=
+  @Feijoa.Syntax.quotRecFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1)) (f : Tm d (n + 1)) (eq tr : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (quotRecFhcomReductFastM (m := Cost) A R C f eq tr r r' φ t a).cost ≤
+      3 + (A.size + A.cofSize) + (R.size + R.cofSize) + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + (C.size + C.cofSize) + (f.size + f.cofSize) + (eq.size + eq.cofSize) + (tr.size + tr.cofSize) +
+        C.size * ((A.size + A.cofSize) + (R.size + R.cofSize) + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + 3) :=
+  @Feijoa.Syntax.quotRecFhcomReductFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' : Dim d) (a0 a1 rel : Tm d n) (s : Dim d),
+    (coeQuotEqReductFastM (m := Cost) A R r r' a0 a1 rel s).val = coeQuotEqReductFast A R r r' a0 a1 rel s :=
+  @Feijoa.Syntax.coeQuotEqReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' : Dim d) (a0 a1 rel : Tm d n) (s : Dim d),
+    (coeQuotEqReductFastM (m := Cost) A R r r' a0 a1 rel s).cost ≤
+      2 + (A.size + A.cofSize) + (a0.size + a0.cofSize) + (a1.size + a1.cofSize) +
+        R.size * (2 * (A.size + A.cofSize) + (a0.size + a0.cofSize) + (a1.size + a1.cofSize) + 7) :=
+  @Feijoa.Syntax.coeQuotEqReductFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (t0 t1 : Dim d) (x y p q : Tm d n) (r s : Dim d),
+    (coeQuotTruncReductFastM (m := Cost) A R t0 t1 x y p q r s).val = coeQuotTruncReductFast A R t0 t1 x y p q r s :=
+  @Feijoa.Syntax.coeQuotTruncReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (t0 t1 : Dim d) (x y p q : Tm d n) (r s : Dim d),
+    (coeQuotTruncReductFastM (m := Cost) A R t0 t1 x y p q r s).cost = 1 + (A.size + A.cofSize) + (R.size + R.cofSize) + (p.size + p.cofSize) + (q.size + q.cofSize) :=
+  @Feijoa.Syntax.coeQuotTruncReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+    (comQuotReductFastM (m := Cost) A R r r' φ u b).val = comQuotReductFast A R r r' φ u b :=
+  @Feijoa.Syntax.comQuotReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+    (comQuotReductFastM (m := Cost) A R r r' φ u b).cost = 1 + 2 * ((A.size + A.cofSize) + (R.size + R.cofSize)) :=
+  @Feijoa.Syntax.comQuotReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+    (coeQuotFhcomReductFastM (m := Cost) A R r r' s s' ψ v c).val = coeQuotFhcomReductFast A R r r' s s' ψ v c :=
+  @Feijoa.Syntax.coeQuotFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+    (coeQuotFhcomReductFastM (m := Cost) A R r r' s s' ψ v c).cost = 1 + 2 * ((A.size + A.cofSize) + (R.size + R.cofSize)) :=
+  @Feijoa.Syntax.coeQuotFhcomReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A B C : Ty d n) (f g : Tm d n) (M : Ty d (n + 1)) (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (pushoutRecFhcomReductFastM (m := Cost) A B C f g M fl fr fg r r' φ t a).val = pushoutRecFhcomReductFast A B C f g M fl fr fg r r' φ t a :=
+  @Feijoa.Syntax.pushoutRecFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A B C : Ty d n) (f g : Tm d n) (M : Ty d (n + 1)) (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
+    (pushoutRecFhcomReductFastM (m := Cost) A B C f g M fl fr fg r r' φ t a).cost ≤
+      3 + (A.size + A.cofSize) + (B.size + B.cofSize) + (C.size + C.cofSize) + (f.size + f.cofSize) + (g.size + g.cofSize) + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + (M.size + M.cofSize) + (fl.size + fl.cofSize) + (fr.size + fr.cofSize) + (fg.size + fg.cofSize) +
+        M.size * ((A.size + A.cofSize) + (B.size + B.cofSize) + (C.size + C.cofSize) + (f.size + f.cofSize) + (g.size + g.cofSize) + φ.size + (t.size + t.cofSize) + (a.size + a.cofSize) + 3) :=
+  @Feijoa.Syntax.pushoutRecFhcomReductFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (c : Tm d n) (s : Dim d),
+    (coePushoutGlueReductFastM (m := Cost) A B C f g r r' c s).val = coePushoutGlueReductFast A B C f g r r' c s :=
+  @Feijoa.Syntax.coePushoutGlueReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (c : Tm d n) (s : Dim d),
+    (coePushoutGlueReductFastM (m := Cost) A B C f g r r' c s).cost = 1 + 2 * ((A.size + A.cofSize) + (B.size + B.cofSize) + (C.size + C.cofSize)) + (f.size + f.cofSize) + (g.size + g.cofSize) + (c.size + c.cofSize) :=
+  @Feijoa.Syntax.coePushoutGlueReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+    (comPushoutReductFastM (m := Cost) A B C f g r r' φ u b).val = comPushoutReductFast A B C f g r r' φ u b :=
+  @Feijoa.Syntax.comPushoutReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
+    (comPushoutReductFastM (m := Cost) A B C f g r r' φ u b).cost = 1 + 2 * ((A.size + A.cofSize) + (B.size + B.cofSize) + (C.size + C.cofSize) + (f.size + f.cofSize) + (g.size + g.cofSize)) :=
+  @Feijoa.Syntax.comPushoutReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+    (coePushoutFhcomReductFastM (m := Cost) A B C f g r r' s s' ψ v c).val = coePushoutFhcomReductFast A B C f g r r' s s' ψ v c :=
+  @Feijoa.Syntax.coePushoutFhcomReductFastM_val
+
+example :
+    ∀ {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
+    (coePushoutFhcomReductFastM (m := Cost) A B C f g r r' s s' ψ v c).cost = 1 + 2 * ((A.size + A.cofSize) + (B.size + B.cofSize) + (C.size + C.cofSize) + (f.size + f.cofSize) + (g.size + g.cofSize)) :=
+  @Feijoa.Syntax.coePushoutFhcomReductFastM_cost
+
+example :
+    ∀ {d : Nat} (a : Cof d), (a.dshiftFastM (m := Cost)).cost = a.size :=
+  @Feijoa.Syntax.Cof.dshiftFastM_cost
+
+example :
+    ∀ {d : Nat} (a : Cof d), (a.dshiftFastM (m := Cost)).val = a.dshiftFast :=
+  @Feijoa.Syntax.Cof.dshiftFastM_val
+
+example :
+    ∀ {d : Nat} (a : Cof (d + 1)) (r : Dim d), (a.dsubst1FastM (m := Cost) r).cost = a.size :=
+  @Feijoa.Syntax.Cof.dsubst1FastM_cost
+
+example :
+    ∀ {d : Nat} (a : Cof (d + 1)) (r : Dim d),
+      (a.dsubst1FastM (m := Cost) r).val = a.dsubst1Fast r :=
+  @Feijoa.Syntax.Cof.dsubst1FastM_val
+
+end ReductCounts
 
 -- Issue #124: `Span.nameEq` and `Span.modNameEq` monadic step bounds and value agreement.
 example :
@@ -619,6 +936,63 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubstFastM_val
 #print axioms Feijoa.Extract.extCofSatIdBoolM_cost_le
 #print axioms Feijoa.Extract.extCofSatIdBoolM_val
+#print axioms Feijoa.Syntax.fhcomFillFastM_cost
+#print axioms Feijoa.Syntax.fhcomFillFastM_val
+#print axioms Feijoa.Syntax.fhcomFillFast_weight
+#print axioms Feijoa.Syntax.coeQuotEqRLineFastM_val
+#print axioms Feijoa.Syntax.coeQuotEqRLineFastM_cost_le
+#print axioms Feijoa.Syntax.comPiReductFastM_val
+#print axioms Feijoa.Syntax.comPiReductFastM_cost_le
+#print axioms Feijoa.Syntax.comSigmaReductFastM_val
+#print axioms Feijoa.Syntax.comSigmaReductFastM_cost_le
+#print axioms Feijoa.Syntax.s1RecFhcomReductFastM_val
+#print axioms Feijoa.Syntax.s1RecFhcomReductFastM_cost_le
+#print axioms Feijoa.Syntax.suspRecFhcomReductFastM_val
+#print axioms Feijoa.Syntax.suspRecFhcomReductFastM_cost_le
+#print axioms Feijoa.Syntax.comSuspReductFastM_val
+#print axioms Feijoa.Syntax.comSuspReductFastM_cost
+#print axioms Feijoa.Syntax.coeSuspFhcomReductFastM_val
+#print axioms Feijoa.Syntax.coeSuspFhcomReductFastM_cost
+#print axioms Feijoa.Syntax.truncRecFhcomReductFastM_val
+#print axioms Feijoa.Syntax.truncRecFhcomReductFastM_cost_le
+#print axioms Feijoa.Syntax.comTruncReductFastM_val
+#print axioms Feijoa.Syntax.comTruncReductFastM_cost
+#print axioms Feijoa.Syntax.coeTruncFhcomReductFastM_val
+#print axioms Feijoa.Syntax.coeTruncFhcomReductFastM_cost
+#print axioms Feijoa.Syntax.comIdReductFastM_val
+#print axioms Feijoa.Syntax.comIdReductFastM_cost
+#print axioms Feijoa.Syntax.coeIdIdInReductFastM_val
+#print axioms Feijoa.Syntax.coeIdIdInReductFastM_cost
+#print axioms Feijoa.Syntax.coeIdFhcomReductFastM_val
+#print axioms Feijoa.Syntax.coeIdFhcomReductFastM_cost
+#print axioms Feijoa.Syntax.idRecIdInReductFastM_val
+#print axioms Feijoa.Syntax.idRecIdInReductFastM_cost_le
+#print axioms Feijoa.Syntax.idRecFhcomReductFastM_val
+#print axioms Feijoa.Syntax.idRecFhcomReductFastM_cost_le
+#print axioms Feijoa.Syntax.quotRecTruncReductFastM_val
+#print axioms Feijoa.Syntax.quotRecTruncReductFastM_cost
+#print axioms Feijoa.Syntax.quotRecFhcomReductFastM_val
+#print axioms Feijoa.Syntax.quotRecFhcomReductFastM_cost_le
+#print axioms Feijoa.Syntax.coeQuotEqReductFastM_val
+#print axioms Feijoa.Syntax.coeQuotEqReductFastM_cost_le
+#print axioms Feijoa.Syntax.coeQuotTruncReductFastM_val
+#print axioms Feijoa.Syntax.coeQuotTruncReductFastM_cost
+#print axioms Feijoa.Syntax.comQuotReductFastM_val
+#print axioms Feijoa.Syntax.comQuotReductFastM_cost
+#print axioms Feijoa.Syntax.coeQuotFhcomReductFastM_val
+#print axioms Feijoa.Syntax.coeQuotFhcomReductFastM_cost
+#print axioms Feijoa.Syntax.pushoutRecFhcomReductFastM_val
+#print axioms Feijoa.Syntax.pushoutRecFhcomReductFastM_cost_le
+#print axioms Feijoa.Syntax.coePushoutGlueReductFastM_val
+#print axioms Feijoa.Syntax.coePushoutGlueReductFastM_cost
+#print axioms Feijoa.Syntax.comPushoutReductFastM_val
+#print axioms Feijoa.Syntax.comPushoutReductFastM_cost
+#print axioms Feijoa.Syntax.coePushoutFhcomReductFastM_val
+#print axioms Feijoa.Syntax.coePushoutFhcomReductFastM_cost
+#print axioms Feijoa.Syntax.Cof.dshiftFastM_cost
+#print axioms Feijoa.Syntax.Cof.dshiftFastM_val
+#print axioms Feijoa.Syntax.Cof.dsubst1FastM_cost
+#print axioms Feijoa.Syntax.Cof.dsubst1FastM_val
 #print axioms Feijoa.Frontend.nameEqM_cost
 #print axioms Feijoa.Frontend.nameEqM_val
 #print axioms Feijoa.Frontend.modNameEqM_cost

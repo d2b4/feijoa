@@ -300,6 +300,20 @@ def countedFunctions : List Name := [
   `Feijoa.Syntax.Ty.dshiftFastM, `Feijoa.Syntax.Tm.dshiftFastM,
   `Feijoa.Syntax.Ty.dsubstFastM, `Feijoa.Syntax.Tm.dsubstFastM,
   `Feijoa.Syntax.Ty.tsubstFastM, `Feijoa.Syntax.Tm.tsubstFastM,
+  `Feijoa.Syntax.Cof.dshiftFastM, `Feijoa.Syntax.Cof.dsubst1FastM, `Feijoa.Syntax.comPiReductFastM,
+  `Feijoa.Syntax.comSigmaReductFastM, `Feijoa.Syntax.fhcomFillFastM,
+  `Feijoa.Syntax.s1RecFhcomReductFastM, `Feijoa.Syntax.suspRecFhcomReductFastM,
+  `Feijoa.Syntax.comSuspReductFastM, `Feijoa.Syntax.coeSuspFhcomReductFastM,
+  `Feijoa.Syntax.truncRecFhcomReductFastM, `Feijoa.Syntax.comTruncReductFastM,
+  `Feijoa.Syntax.coeTruncFhcomReductFastM, `Feijoa.Syntax.comIdReductFastM,
+  `Feijoa.Syntax.coeIdIdInReductFastM, `Feijoa.Syntax.coeIdFhcomReductFastM,
+  `Feijoa.Syntax.idRecIdInReductFastM, `Feijoa.Syntax.idRecFhcomReductFastM,
+  `Feijoa.Syntax.quotRecTruncReductFastM, `Feijoa.Syntax.quotRecFhcomReductFastM,
+  `Feijoa.Syntax.coeQuotEqRLineFastM, `Feijoa.Syntax.coeQuotEqReductFastM,
+  `Feijoa.Syntax.coeQuotTruncReductFastM, `Feijoa.Syntax.comQuotReductFastM,
+  `Feijoa.Syntax.coeQuotFhcomReductFastM, `Feijoa.Syntax.pushoutRecFhcomReductFastM,
+  `Feijoa.Syntax.coePushoutGlueReductFastM, `Feijoa.Syntax.comPushoutReductFastM,
+  `Feijoa.Syntax.coePushoutFhcomReductFastM,
   `Feijoa.Extract.extCofSatIdBoolM,
   `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM,
   `Feijoa.Frontend.V2.memNameM, `Feijoa.Frontend.V2.V2ImportFilter.allowsM,
@@ -323,12 +337,14 @@ def countedFunctions : List Name := [
     `instDecidableEqChar` → `UInt32.decEq`), the `Monad` plumbing that `do` notation produces,
     `Fin.val`, `ite`, and `dite`; and, for `FastTSub.applyVarM`'s `.spine` case, `Array.size` (a
     field read) and bounds-proved `Array` indexing `args[i]'h` (`GetElem.getElem` through
-    `Array.instGetElemNatLtSize`, one load with no bounds check or panic). Pinned: in the default
+    `Array.instGetElemNatLtSize`, one load with no bounds check or panic); and, for the reducts'
+    variable literals such as `.var 0 : Dim (d + 1)`, `Fin.instOfNat` (a `Fin` literal, one `Nat`
+    `%`, issue #124 row 2). Pinned: in the default
     run an entry that no counted function or flat helper uses fails. A new entry needs a review
     that it takes constant time. -/
 def countedConstantTime : List Name := [
   ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``Array.size, ``Bind.bind, ``Char.ofNat,
-  ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HSub.hSub, ``LE.le, ``LT.lt,
+  ``Fin.instOfNat, ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HSub.hSub, ``LE.le, ``LT.lt,
   ``Monad.toApplicative, ``Monad.toBind, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
   ``Pure.pure, ``Unit, ``Unit.unit, ``dite, ``instAddNat, ``instDecidableEqChar,
   ``instDecidableEqNat, ``instHAdd, ``instHSub, ``instLENat, ``instLTNat, ``instOfNatNat,

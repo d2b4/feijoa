@@ -8,6 +8,8 @@ These are proved about the production functions themselves, not about a cost mod
   count of any type or term;
 - `Ty.shiftDT_size_eq`, `Tm.shiftDT_size_eq`: so does the fused `FastSubst` shift, for every cut
   and offset, through `shiftDT_eq`;
+- `Cof.size_dsubst`, `cofSize_dsubst`, `cofSize_tren`, `shiftDT_cofSize_eq`: the same for the
+  cofibration node count, and the `FastSubst` shorthands keep both counts (`tshiftFast_size`, …);
 - `size_tsubst_le`: a term substitution whose every image has at most `K ≥ 1` nodes yields at most
   `K` times the node count;
 - `Ty.tsubstFast_size_le`, `Tm.tsubstFast_size_le`: so `FastSubst` substitution yields at most
@@ -133,6 +135,161 @@ theorem Tm.shiftDT_size_eq {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelt
     (tcut tdelta : Nat) (hn : n + tdelta ≤ n') (t : Tm d n) :
     (t.shiftDT dcut ddelta hd tcut tdelta hn).size = t.size := by
   rw [Tm.shiftDT_eq, Tm.size_tren, Tm.size_dsubst]
+
+/-! ## Dimension substitution and shifting also preserve the cofibration node count (issue #124) -/
+
+theorem Cof.size_dsubst {k d : Nat} : ∀ (σ : DSub k d) (φ : Cof d), (φ.dsubst σ).size = φ.size
+  | _, .ceq _ _ => rfl
+  | σ, .cor a b => by simp only [Cof.dsubst, Cof.size, Cof.size_dsubst σ a, Cof.size_dsubst σ b]
+  | σ, .cand a b => by simp only [Cof.dsubst, Cof.size, Cof.size_dsubst σ a, Cof.size_dsubst σ b]
+  | σ, .call a => by simp only [Cof.dsubst, Cof.size, Cof.size_dsubst (DSub.lift σ) a]
+
+mutual
+  theorem Ty.cofSize_dsubst {k d n : Nat} : ∀ (σ : DSub k d) (A : Ty d n), (A.dsubst σ).cofSize = A.cofSize
+    | _, .leaf _ => rfl
+    | _, .unOp _ _ => by simp only [Ty.dsubst, Ty.cofSize, Ty.cofSize_dsubst]
+    | _, .sum _ _ => by simp only [Ty.dsubst, Ty.cofSize, Ty.cofSize_dsubst]
+    | _, .binder _ _ _ => by simp only [Ty.dsubst, Ty.cofSize, Ty.cofSize_dsubst]
+    | _, .pathP _ _ _ => by simp only [Ty.dsubst, Ty.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .el _ => by simp only [Ty.dsubst, Ty.cofSize, Tm.cofSize_dsubst]
+    | _, .glue _ _ _ _ => by simp only [Ty.dsubst, Ty.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst, Cof.size_dsubst]
+    | _, .id _ _ _ => by simp only [Ty.dsubst, Ty.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .quot _ _ => by simp only [Ty.dsubst, Ty.cofSize, Ty.cofSize_dsubst]
+    | _, .pushout _ _ _ _ _ => by simp only [Ty.dsubst, Ty.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+
+  theorem Tm.cofSize_dsubst {k d n : Nat} : ∀ (σ : DSub k d) (t : Tm d n), (t.dsubst σ).cofSize = t.cofSize
+    | _, .var _ => rfl
+    | _, .const _ _ => rfl
+    | _, .leaf _ => rfl
+    | _, .unOp _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .binOp _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .cBinder _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .dim1 _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .triDim1 _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .coeHit _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .emptyRec _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .boolRec _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .natRec _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .sumRec _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .lam _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .plam _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .split _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst, Cof.size_dsubst]
+    | _, .com _ _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst, Cof.size_dsubst]
+    | _, .fhcom _ _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst, Cof.size_dsubst]
+    | _, .ann _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .cPathP _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .cGlue _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst, Cof.size_dsubst]
+    | _, .glueTm _ _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst, Cof.size_dsubst]
+    | _, .unglue _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst, Cof.size_dsubst]
+    | _, .listRec _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .loop _ => rfl
+    | _, .s1Rec _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .suspRec _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .squash _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .truncRec _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .idIn _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst, Cof.size_dsubst]
+    | _, .idRec _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .cId _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .quotTrunc _ _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .quotRec _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .cQuot _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+    | _, .pushoutRec _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
+    | _, .cPushout _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
+end
+
+mutual
+  theorem Ty.cofSize_tren {d m n : Nat} : ∀ (ρ : TRen m n) (A : Ty d n), (A.tren ρ).cofSize = A.cofSize
+    | _, .leaf _ => rfl
+    | _, .unOp _ _ => by simp only [Ty.tren, Ty.cofSize, Ty.cofSize_tren]
+    | _, .sum _ _ => by simp only [Ty.tren, Ty.cofSize, Ty.cofSize_tren]
+    | _, .binder _ _ _ => by simp only [Ty.tren, Ty.cofSize, Ty.cofSize_tren]
+    | _, .pathP _ _ _ => by simp only [Ty.tren, Ty.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .el _ => by simp only [Ty.tren, Ty.cofSize, Tm.cofSize_tren]
+    | _, .glue _ _ _ _ => by simp only [Ty.tren, Ty.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .id _ _ _ => by simp only [Ty.tren, Ty.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .quot _ _ => by simp only [Ty.tren, Ty.cofSize, Ty.cofSize_tren]
+    | _, .pushout _ _ _ _ _ => by simp only [Ty.tren, Ty.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+
+  theorem Tm.cofSize_tren {d m n : Nat} : ∀ (ρ : TRen m n) (t : Tm d n), (t.tren ρ).cofSize = t.cofSize
+    | _, .var _ => rfl
+    | _, .const _ _ => rfl
+    | _, .leaf _ => rfl
+    | _, .unOp _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .binOp _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .cBinder _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .dim1 _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .triDim1 _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .coeHit _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .emptyRec _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .boolRec _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .natRec _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .sumRec _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .lam _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .plam _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .split _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .com _ _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .fhcom _ _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .ann _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .cPathP _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .cGlue _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .glueTm _ _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .unglue _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .listRec _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .loop _ => rfl
+    | _, .s1Rec _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .suspRec _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .squash _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .truncRec _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .idIn _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .idRec _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .cId _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .quotTrunc _ _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .quotRec _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .cQuot _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+    | _, .pushoutRec _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
+    | _, .cPushout _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
+end
+
+theorem Ty.shiftDT_cofSize_eq {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') (A : Ty d n) :
+    (A.shiftDT dcut ddelta hd tcut tdelta hn).cofSize = A.cofSize := by
+  rw [Ty.shiftDT_eq, Ty.cofSize_tren, Ty.cofSize_dsubst]
+
+theorem Tm.shiftDT_cofSize_eq {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') (t : Tm d n) :
+    (t.shiftDT dcut ddelta hd tcut tdelta hn).cofSize = t.cofSize := by
+  rw [Tm.shiftDT_eq, Tm.cofSize_tren, Tm.cofSize_dsubst]
+
+/-- The `FastSubst` shorthands keep `size` and `cofSize`: `simp` lemmas for the reducts' counts. -/
+@[simp] theorem Ty.tshiftFast_size {d n : Nat} (A : Ty d n) : A.tshiftFast.size = A.size :=
+  Ty.shiftDT_size_eq _ _ _ _ _ _ A
+@[simp] theorem Ty.tshiftFast_cofSize {d n : Nat} (A : Ty d n) : A.tshiftFast.cofSize = A.cofSize :=
+  Ty.shiftDT_cofSize_eq _ _ _ _ _ _ A
+@[simp] theorem Tm.tshiftFast_size {d n : Nat} (t : Tm d n) : t.tshiftFast.size = t.size :=
+  Tm.shiftDT_size_eq _ _ _ _ _ _ t
+@[simp] theorem Tm.tshiftFast_cofSize {d n : Nat} (t : Tm d n) : t.tshiftFast.cofSize = t.cofSize :=
+  Tm.shiftDT_cofSize_eq _ _ _ _ _ _ t
+@[simp] theorem Ty.dshiftFast_size {d n : Nat} (A : Ty d n) : A.dshiftFast.size = A.size :=
+  Ty.shiftDT_size_eq _ _ _ _ _ _ A
+@[simp] theorem Ty.dshiftFast_cofSize {d n : Nat} (A : Ty d n) : A.dshiftFast.cofSize = A.cofSize :=
+  Ty.shiftDT_cofSize_eq _ _ _ _ _ _ A
+@[simp] theorem Tm.dshiftFast_size {d n : Nat} (t : Tm d n) : t.dshiftFast.size = t.size :=
+  Tm.shiftDT_size_eq _ _ _ _ _ _ t
+@[simp] theorem Tm.dshiftFast_cofSize {d n : Nat} (t : Tm d n) : t.dshiftFast.cofSize = t.cofSize :=
+  Tm.shiftDT_cofSize_eq _ _ _ _ _ _ t
+@[simp] theorem Ty.dsubstFast_size {k d n : Nat} (s : FastDSub k d) (A : Ty d n) :
+    (A.dsubstFast s).size = A.size := by rw [Ty.dsubstFast_eq, Ty.size_dsubst]
+@[simp] theorem Ty.dsubstFast_cofSize {k d n : Nat} (s : FastDSub k d) (A : Ty d n) :
+    (A.dsubstFast s).cofSize = A.cofSize := by rw [Ty.dsubstFast_eq, Ty.cofSize_dsubst]
+@[simp] theorem Tm.dsubstFast_size {k d n : Nat} (s : FastDSub k d) (t : Tm d n) :
+    (t.dsubstFast s).size = t.size := by rw [Tm.dsubstFast_eq, Tm.size_dsubst]
+@[simp] theorem Tm.dsubstFast_cofSize {k d n : Nat} (s : FastDSub k d) (t : Tm d n) :
+    (t.dsubstFast s).cofSize = t.cofSize := by rw [Tm.dsubstFast_eq, Tm.cofSize_dsubst]
+@[simp] theorem Cof.dshiftFast_size {d : Nat} (a : Cof d) : a.dshiftFast.size = a.size := by
+  rw [Cof.dshiftFast_eq, Cof.size_dsubst]
+@[simp] theorem Cof.dsubst1Fast_size {d : Nat} (a : Cof (d + 1)) (r : Dim d) :
+    (a.dsubst1Fast r).size = a.size := by
+  rw [Cof.dsubst1Fast_eq, Cof.dsubst1, Cof.size_dsubst]
 
 /-! ## Term substitution grows a term at most linearly -/
 
