@@ -19,6 +19,12 @@ theorem entailsFast_eq {d : Nat} (Φ : FaceCtx d) (a : Cof d) :
     entailsFast d Φ a = entailsSpec d Φ a :=
   Feijoa.Rules.entailsFast_eq Φ a
 
+/-- Conversion under a face context lists only the `choices` branches `cofSolve` solves, in order
+    (`convTyStep`/`convTmStep`, issue #301). -/
+theorem consistentChoices_eq {d : Nat} (Ds : List (List (List (DimEqn d)))) :
+    consistentChoices Ds = (choices Ds).filter fun C => (cofSolve DSub.id C).isSome :=
+  Feijoa.Rules.consistentChoices_eq Ds
+
 theorem entailsDec_sound {d : Nat} (Φ : FaceCtx d) (a : Cof d)
     (h : entailsDec d Φ a = true) : CofEntails Φ a :=
   Feijoa.Rules.entailsDec_sound Φ a h

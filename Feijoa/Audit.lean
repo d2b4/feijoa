@@ -2208,6 +2208,13 @@ example :
   @Feijoa.Kernel.entailsFast_eq
 
 example :
+    ∀ {d : Nat} (Ds : List (List (List (Feijoa.Rules.DimEqn d)))),
+      Feijoa.Kernel.consistentChoices Ds =
+        (Feijoa.Kernel.choices Ds).filter fun C =>
+          (Feijoa.Kernel.cofSolve Feijoa.Syntax.DSub.id C).isSome :=
+  @Feijoa.Kernel.consistentChoices_eq
+
+example :
     ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
       Feijoa.Kernel.entailsDec d Φ a = true → Feijoa.Rules.CofEntails Φ a :=
   @Feijoa.Kernel.entailsDec_sound
@@ -2234,6 +2241,7 @@ example :
 
 #print axioms Feijoa.Rules.cofSolveFast_map_toDSub
 #print axioms Feijoa.Kernel.entailsFast_eq
+#print axioms Feijoa.Kernel.consistentChoices_eq
 #print axioms Feijoa.Kernel.entailsDec_sound
 #print axioms Feijoa.Kernel.entailsDec_complete
 #print axioms Feijoa.Kernel.models_iff_entails

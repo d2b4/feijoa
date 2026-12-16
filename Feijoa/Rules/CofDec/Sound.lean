@@ -908,6 +908,63 @@ theorem cofSolve_append {d : Nat} (θ : DSub d d) (C C' : List (DimEqn d)) :
             | zero => rfl
             | one => exact ih θ
 
+private theorem filter_flatMap_eq {α β : Type} (p : β → Bool) (g : α → List β) :
+    ∀ l : List α, (l.flatMap g).filter p = l.flatMap fun x => (g x).filter p
+  | [] => rfl
+  | x :: xs => by
+      simp only [List.flatMap_cons, List.filter_append, filter_flatMap_eq p g xs]
+
+private theorem filter_map_eq_nil {α β : Type} (p : β → Bool) (f : α → β)
+    (h : ∀ x, p (f x) = false) : ∀ l : List α, (l.map f).filter p = []
+  | [] => rfl
+  | x :: xs => by
+      simp only [List.map_cons, List.filter_cons, h x, Bool.false_eq_true, ↓reduceIte]
+      exact filter_map_eq_nil p f h xs
+
+private theorem map_map_append {α : Type} (pre C : List α) :
+    ∀ l : List (List α), ((l.map (C ++ ·)).map (pre ++ ·)) = l.map (pre ++ C ++ ·)
+  | [] => rfl
+  | x :: xs => by
+      simp only [List.map_cons, List.append_assoc, map_map_append pre C xs]
+
+theorem consistentChoicesFrom_eq {d : Nat} (Ds : List (List (List (DimEqn d)))) :
+    ∀ (θ : DSub d d) (pre : List (DimEqn d)), cofSolve DSub.id pre = some θ →
+      consistentChoicesFrom θ pre Ds =
+        ((choices Ds).map (pre ++ ·)).filter fun C => (cofSolve DSub.id C).isSome := by
+  induction Ds with
+  | nil =>
+      intro θ pre h
+      simp only [consistentChoicesFrom, choices, List.map_cons, List.map_nil, List.append_nil,
+        List.filter_cons, List.filter_nil, h, Option.isSome_some, ↓reduceIte]
+  | cons D Ds ih =>
+      intro θ pre h
+      simp only [consistentChoicesFrom, choices, List.map_flatMap]
+      rw [filter_flatMap_eq]
+      congr 1
+      funext C
+      rw [map_map_append]
+      have hpre : ∀ C', cofSolve DSub.id (pre ++ C ++ C') =
+          (cofSolve θ C).bind (fun θ' => cofSolve θ' C') := by
+        intro C'
+        rw [List.append_assoc, cofSolve_append, h, Option.bind_some, cofSolve_append]
+      cases hC : cofSolve θ C with
+      | none =>
+          refine (filter_map_eq_nil _ _ (fun C' => ?_) _).symm
+          simp only [hpre, hC, Option.bind_none, Option.isSome_none]
+      | some θ' =>
+          have h' : cofSolve DSub.id (pre ++ C) = some θ' := by
+            rw [cofSolve_append, h, Option.bind_some, hC]
+          exact ih θ' (pre ++ C) h'
+
+theorem consistentChoices_eq {d : Nat} (Ds : List (List (List (DimEqn d)))) :
+    consistentChoices Ds = (choices Ds).filter fun C => (cofSolve DSub.id C).isSome := by
+  have hid : ∀ l : List (List (DimEqn d)), l.map (([] : List (DimEqn d)) ++ ·) = l := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons x xs ih => exact congrArg (x :: ·) ih
+  rw [consistentChoices, consistentChoicesFrom_eq Ds DSub.id [] rfl, hid]
+
 private def branchOkFrom {d : Nat} (aNf : List (List (DimEqn d))) (θ0 : DSub d d)
     (C : List (DimEqn d)) : Bool :=
   match cofSolve θ0 C with

@@ -204,6 +204,7 @@ REQUIRED_THEOREMS = {
     "Feijoa.Kernel.checkSig_sound",
     "Feijoa.Rules.cofSolveFast_map_toDSub",
     "Feijoa.Kernel.entailsFast_eq",
+    "Feijoa.Kernel.consistentChoices_eq",
     "Feijoa.Kernel.entailsDec_sound",
     "Feijoa.Kernel.entailsDec_complete",
     "Feijoa.Kernel.models_iff_entails",

@@ -3365,7 +3365,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, and N-vs-2N ratios for #97, #98, #249, D17, D18"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, and N-vs-2N ratios for #97, #98, #249, #301, D17, D18"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
 
@@ -3469,6 +3469,20 @@ theorem t : blow ({num}) = true := <i> true
 def wBlow(n):  # negative control: D10's blow n does 2^n work at any fuel
     return (BLOW.replace("{n}", str(n)).replace("{num}", "succ (" * n + "zero" + ")" * n), [], 0)
 
+def w301h(n):  # n nested hcom systems on the disjunctive face i = 0 \/ i = 1 (#301: 2^n DNF branches)
+    body = "x"
+    for k in range(n):
+        body = f"hcom Nat 0 1 [i = 0 \\/ i = 1 -> j{k}. {body}] x"
+    return (f"module R301h{n}\ntheorem t (x : Nat) : x = x :=\n  <i> hcom Nat 0 1 [i = 0 \\/ i = 1 -> j. {body}] x\n",
+            [], 0)
+
+def w301s(n):  # n nested splits on i = 0 \/ i = 1 inside one such hcom (#301)
+    body = "x"
+    for _ in range(n):
+        body = f"split [i = 0 \\/ i = 1 -> {body} | 0 = 1 -> x]"
+    return (f"module R301s{n}\ntheorem t (x : Nat) : x = x :=\n  <i> hcom Nat 0 1 [i = 0 \\/ i = 1 -> j. {body}] x\n",
+            [], 0)
+
 # 1. Usage: --stats needs --json and refuses runs whose work a cache hit or goal listing changes.
 good = write("StatsGood", f"module StatsGood\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x := trans p p\n")
 bad = write("StatsBad", "module StatsBad\ntheorem t (x : Nat) (p : x = succ x) : x = x := p\n")
@@ -3499,8 +3513,8 @@ assert stats_of(missing, expect=1)["code"] == "MISSING_MODULE"
 # 3. Ratios. Each workload runs at N and 2N; the allocation count may grow by at most 1.25 * 2^p.
 # The bounds are empirical ceilings at the pinned N, not the workloads' degrees: #97 and #98 grow at
 # least cubically and #249 superlinearly over larger N (docs/design/compatibility.md §4.9, research
-# log). They still catch the exponential growth each issue's defect caused. #258 joins when its fix merges; #152 has no
-# workload here because nested disjunctive faces are exponential on main for another reason (#125).
+# log). They still catch the exponential growth each issue's defect caused. #258 joins when its fix merges. #301's
+# nested disjunctive faces grow about quadratically now that conversion lists only consistent face branches.
 def allocations(name, wl, n):
     src, args, expect = wl(n)
     out = stats_of(write(f"{name.strip('#')}_{n}", src), *args, expect=expect)
@@ -3509,7 +3523,7 @@ def allocations(name, wl, n):
     return out["stats"]["allocations"]
 
 CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#249", w249, 20, 1), ("D17", wD17, 4096, 0),
-         ("D18", wD18, 15, 2)]
+         ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s", w301s, 16, 2)]
 for name, wl, n, p in CASES:
     a1, a2 = allocations(name, wl, n), allocations(name, wl, 2 * n)
     bound = 1.25 * 2 ** p

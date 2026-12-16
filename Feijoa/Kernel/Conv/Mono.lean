@@ -65,13 +65,8 @@ theorem convTm_cbot (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ct
   simp only [convTm, convTmWith, convTmStep]
   split
   · rfl
-  · simp only [List.isEmpty, List.map_cons, cofNf, choices, List.flatMap_cons,
-      List.flatMap_nil, List.append_nil]
-    induction choices (List.map cofNf Φ) with
-    | nil => rfl
-    | cons _ _ ih =>
-        simp only [List.map_cons, convBranches]
-        exact ih
+  · simp only [List.isEmpty, Bool.false_eq_true, ↓reduceIte]
+    rfl
 
 private theorem dsubst_const_path_app {d' d n : Nat} (a0 : Tm d n) (θ : DSub d' (d + 1)) :
     ((a0.dshift.dsubst (DSub.lift DSub.shift)).dsubst (DSub.lift θ)).dsubst1 (θ 0) =
