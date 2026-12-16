@@ -80,8 +80,10 @@ mutual
     | cases (x : Name)
     | induction (x : Name)
     | rewrite (rev : Bool) (p : V2Expr)
-    /-- `ring C`: prove a commutative-ring identity, `C : IsCommutativeRing plus mult z o neg`. -/
-    | ring (C : V2Expr)
+    /-- `ring C`: prove a commutative-ring identity, `C : IsCommutativeRing plus mult z o neg`;
+        `ring F, h1, ..., hk`: a field identity, `F : IsDecField plus mult z o neg inv`, where
+        each `hj : Path A t z -> Empty` lets `inv t` cancel against `t`. -/
+    | ring (C : V2Expr) (hyps : List V2Expr)
 
   /-- Factored `V2` surface expression (`~33` constructors vs. `66` unfactored). -/
   inductive V2Expr where
@@ -1088,9 +1090,15 @@ structure V2AnySpec (σ : Type) where
 
 mutual
   def V2Tactic.anyScoped {σ : Type} (spec : V2AnySpec σ) : V2Tactic → σ → Bool
-    | .exact e, s | .refine e, s | .apply e, s | .trans e, s | .ap e, s | .rewrite _ e, s | .ring e, s =>
+    | .exact e, s | .refine e, s | .apply e, s | .trans e, s | .ap e, s | .rewrite _ e, s =>
         V2Expr.anyScoped spec e (spec.enterChild s)
+    | .ring e hs, s =>
+        V2Expr.anyScoped spec e (spec.enterChild s) || V2ExprList.anyScoped spec hs s
     | _, _ => false
+
+  def V2ExprList.anyScoped {σ : Type} (spec : V2AnySpec σ) : List V2Expr → σ → Bool
+    | [], _ => false
+    | e :: es, s => V2Expr.anyScoped spec e (spec.enterChild s) || V2ExprList.anyScoped spec es s
 
   def V2Tactics.anyScoped {σ : Type} (spec : V2AnySpec σ) : List V2Tactic → σ → Bool
     | [], _ => false
@@ -1443,8 +1451,12 @@ mutual
     | .trans e, s => .trans (V2Expr.mapScoped spec e s)
     | .ap e, s => .ap (V2Expr.mapScoped spec e s)
     | .rewrite rev e, s => .rewrite rev (V2Expr.mapScoped spec e s)
-    | .ring e, s => .ring (V2Expr.mapScoped spec e s)
+    | .ring e hs, s => .ring (V2Expr.mapScoped spec e s) (V2ExprList.mapScoped spec hs s)
     | t, _ => t
+
+  def V2ExprList.mapScoped {σ : Type} (spec : V2MapSpec σ) : List V2Expr → σ → List V2Expr
+    | [], _ => []
+    | e :: es, s => V2Expr.mapScoped spec e s :: V2ExprList.mapScoped spec es s
 
   def V2Tactics.mapScoped {σ : Type} (spec : V2MapSpec σ) : List V2Tactic → σ → List V2Tactic
     | [], _ => []
@@ -1677,7 +1689,11 @@ mutual
     | .cases x1 => fun | .cases x2 => nameEq x1 x2 | _ => false
     | .induction x1 => fun | .induction x2 => nameEq x1 x2 | _ => false
     | .rewrite r1 p1 => fun | .rewrite r2 p2 => r1 == r2 && V2Expr.beq p1 p2 | _ => false
-    | .ring c1 => fun | .ring c2 => V2Expr.beq c1 c2 | _ => false
+    | .ring c1 hs1 => fun | .ring c2 hs2 => V2Expr.beq c1 c2 && V2ExprList.beq hs1 hs2 | _ => false
+
+  def V2ExprList.beq : List V2Expr → List V2Expr → Bool
+    | [] => fun | [] => true | _ => false
+    | e1 :: es1 => fun | e2 :: es2 => V2Expr.beq e1 e2 && V2ExprList.beq es1 es2 | _ => false
 
   def V2Tactics.beq : List V2Tactic → List V2Tactic → Bool
     | [] => fun | [] => true | _ => false

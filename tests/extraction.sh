@@ -965,6 +965,65 @@ assert sys.argv[2] in d["message"], (sys.argv[2], d["message"])
 PY
 done
 
+echo "  -> Testing the V2 ring tactic on fields (#302): 12 corpus identities, seven refusals for their stated reasons, and a named hole in a hypothesis"
+mkdir -p "$scratch/ring"
+"$feijoa_bin" check --root lib examples/v2/FieldCorpus.fj > "$scratch/ring/field.out"
+field_ok=$(grep -c '^  theorem V2.FieldCorpus\..* (assumptions: \[\])$' "$scratch/ring/field.out" || true)
+if [[ "$field_ok" -ne 12 ]]; then
+  echo "ERROR: expected 12 theorems of examples/v2/FieldCorpus.fj accepted with no assumptions, got $field_ok" >&2
+  cat "$scratch/ring/field.out" >&2
+  exit 1
+fi
+field_hdr='module FieldBad
+import Foundations.Prelude
+import Numbers.Rationals
+import Hierarchy.Field
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Hierarchy.RingTactic'
+# Generated locals are `_r<k>` for the structures, atoms and hypotheses alike: parameters of
+# those names must not be captured, and an unused hypothesis on another carrier is still refused.
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem names (_r0 _r1 _r2 : Q) (_r3 : Path Q _r1 zero_Q -> Empty) :\n    mult_Q (mult_Q _r0 (inv_Q _r1)) (mult_Q _r1 _r2) = mult_Q _r2 _r0 :=\n  by { ring isdecfield_Q, _r3 }\n' "$field_hdr" > "$scratch/ring/FieldNames.fj"
+"$feijoa_bin" check --root lib "$scratch/ring/FieldNames.fj" > /dev/null
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (b : Q) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q }\n' "$field_hdr" > "$scratch/ring/FieldMissing.fj"
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (d b : Q) (hb : Path Q b zero_Q -> Empty) : mult_Q (mult_Q d (inv_Q d)) b = b :=\n  by { ring isdecfield_Q, hb }\n' "$field_hdr" > "$scratch/ring/FieldWrongAtom.fj"
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (b : Q) (hb : Path Q b one_Q -> Empty) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q, hb }\n' "$field_hdr" > "$scratch/ring/FieldWrongZero.fj"
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (c : Bool) (hc : Path Bool c true -> Empty) (b : Q) (hb : Path Q b zero_Q -> Empty) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q, hb, hc }\n' "$field_hdr" > "$scratch/ring/FieldWrongCarrier.fj"
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (b : Q) (hb : Path Q b zero_Q -> Empty) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring iscommutativering_Q, hb }\n' "$field_hdr" > "$scratch/ring/FieldOnRing.fj"
+printf '%s\ntheorem bad (b : Q) (hb : Path Q b zero_Q -> Empty) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q, hb }\n' "$field_hdr" > "$scratch/ring/FieldNoImport.fj"
+# A named hole inside a hypothesis must be seen by the validator's named-hole check, which walks
+# the hypothesis list of the tactic.
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (b : Q) (hb : Path Q b zero_Q -> Empty) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q, (fun (p : Path Q b zero_Q) => hb ?q) }\n' "$field_hdr" > "$scratch/ring/FieldHole.fj"
+set +e
+"$feijoa_bin" check --root lib --json "$scratch/ring/FieldHole.fj" 2> "$scratch/ring/FieldHole.json" > /dev/null
+rc=$?
+set -e
+if [[ "$rc" -ne 1 ]] || ! grep -q '"code":"UNSOLVED_HOLE".*?q' "$scratch/ring/FieldHole.json"; then
+  echo "ERROR: a named hole in a ring hypothesis was not refused as UNSOLVED_HOLE (exit $rc)" >&2
+  cat "$scratch/ring/FieldHole.json" >&2
+  exit 1
+fi
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (e : Q) (h : Path Q (plus_Q one_Q one_Q) zero_Q -> Empty) :\n    plus_Q (mult_Q e (inv_Q (plus_Q one_Q one_Q))) (mult_Q e (inv_Q (plus_Q one_Q one_Q))) = e :=\n  by { ring isdecfield_Q, h }\n' "$field_hdr" > "$scratch/ring/FieldSumDenominator.fj"
+for case in FieldMissing:"the inverse of 'b' can cancel only under a hypothesis" FieldWrongAtom:"the inverse of 'd' can cancel only under a hypothesis" FieldWrongZero:"hypothesis 1 has type" FieldWrongCarrier:"hypothesis 2 has type" FieldOnRing:"non-zero hypotheses need a structure 'IsDecField" FieldNoImport:"needs 'import Hierarchy.FieldTactic'" FieldSumDenominator:"does not clear denominators"; do
+  f="${case%%:*}"
+  want="${case#*:}"
+  set +e
+  "$feijoa_bin" check --root lib --json "$scratch/ring/$f.fj" 2> "$scratch/ring/$f.json" > /dev/null
+  rc=$?
+  set -e
+  if [[ "$rc" -ne 1 ]]; then
+    echo "ERROR: field negative control $f: expected exit 1, got $rc" >&2
+    exit 1
+  fi
+  python3 - "$scratch/ring/$f.json" "$want" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == "RING_FAILED", d
+assert sys.argv[2] in d["message"], (sys.argv[2], d["message"])
+PY
+done
+
 echo "  -> Testing M5.2 V2 implicits, @f, El/code/lift, dual let & scope/face/meta CLI diagnostics"
 mkdir -p "$scratch/v2m52"
 cat > "$scratch/v2m52/Lib.fj" <<'FJ'

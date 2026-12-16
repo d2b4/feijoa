@@ -17,6 +17,12 @@ indices sorted ascending; a sum is sorted by `monoLe` and never holds a monomial
 negation (insertion cancels them), so two ring-equal expressions have the same normal form.
 Coefficients stay repeated monomials (`x + x` has two terms, design point 6).
 
+Fields (design point 3): an atom `inv t` whose argument `t` has a non-zero hypothesis is the
+*partner* of `t`'s atom. Products are sorted by `REnv.key`, which places a partner right after
+its base, and `prodInsert` cancels a base against its partner (`REnv.cancel`), so a normal
+product never holds both. Without partners (`ring C` on a commutative ring) `key` is the identity
+and nothing cancels.
+
 Every function is structurally recursive and uses no `String` (ADR-05).
 -/
 
@@ -110,6 +116,15 @@ def lemmaModule : ModName := [['H', 'i', 'e', 'r', 'a', 'r', 'c', 'h', 'y'], ['R
 
 def RLem.name (l : RLem) : Name := ['r', 'i', 'n', 'g', 't', 'a', 'c', '_'] ++ l.suffix
 
+/-- The module that holds the two inverse lemmas over an `IsDecField` (`Hierarchy.FieldTactic`). -/
+def fieldModule : ModName :=
+  [['H', 'i', 'e', 'r', 'a', 'r', 'c', 'h', 'y'], ['F', 'i', 'e', 'l', 'd', 'T', 'a', 'c', 't', 'i', 'c']]
+
+/-- `fieldtac_mult_inv_r F x h : mult x (inv x) = o`. -/
+def fieldInvR : Name := ['f', 'i', 'e', 'l', 'd', 't', 'a', 'c', '_', 'm', 'u', 'l', 't', '_', 'i', 'n', 'v', '_', 'r']
+/-- `fieldtac_mult_inv_l F x h : mult (inv x) x = o`. -/
+def fieldInvL : Name := ['f', 'i', 'e', 'l', 'd', 't', 'a', 'c', '_', 'm', 'u', 'l', 't', '_', 'i', 'n', 'v', '_', 'l']
+
 /-- How the emitted proof names the structure, the operations and the atoms. -/
 structure REnv where
   cRef : V2Expr
@@ -119,6 +134,10 @@ structure REnv where
   zeroE : V2Expr
   oneE : V2Expr
   atomE : Nat → V2Expr
+  /-- The sort key of an atom in a product; injective. -/
+  key : Nat → Nat := id
+  /-- A proof of `mult (atom a) (atom c) = one` when `a` and `c` are partners. -/
+  cancel : Nat → Nat → Option V2Expr := fun _ _ => none
 
 /-- `none` stands for a reflexivity proof, which the emitted term leaves out. -/
 abbrev Pf := Option V2Expr
@@ -168,21 +187,46 @@ def congNeg : Pf → Pf
   | none => none
   | some p => some (E.lem .negCong [p])
 
-/-- Insert atom `a` into the sorted product `cs`: a proof of `prodT (a :: cs) = prodT out`. -/
+/-- From `p : mult (atom c) X = mult (atom c) (prodT out)`, a proof that it equals
+    `prodT (c :: out)`; the two differ only when `out` is empty (`prodT [] = one`). -/
+def consProd (c : Nat) (out : List Nat) (p : Pf) : List Nat × Pf :=
+  match out with
+  | [] => ([c], E.trans p (E.lemT .mult1r [.atom c]))
+  | o :: os => (c :: o :: os, p)
+
+/-- Insert atom `a` into the sorted product `cs`: a proof of `prodT (a :: cs) = prodT out`.
+    A partner of `a` met on the way cancels with it; an atom equal to `a` is stepped past, so
+    that a partner after a run of equal atoms is still reached. -/
 def prodInsert (a : Nat) : List Nat → List Nat × Pf
   | [] => ([a], none)
   | c :: rest =>
-      if a ≤ c then (a :: c :: rest, none)
-      else
-        match rest with
-        | [] => ([c, a], E.lemT .multComm [.atom a, .atom c])
-        | rest'@(_ :: _) =>
-            let X := prodT rest'
-            let swap := E.trans (E.lemT .multAssoc [.atom a, .atom c, X])
-              (E.trans (E.congMult (E.lemT .multComm [.atom a, .atom c]) (.mul (.atom a) (.atom c)) none X)
-                (E.sym (E.lemT .multAssoc [.atom c, .atom a, X])))
-            let (out, q) := prodInsert a rest'
-            (c :: out, E.trans swap (E.congMult none (.atom c) q (prodT (a :: rest'))))
+      match E.cancel a c with
+      | some h =>
+          match rest with
+          | [] => ([], some h)
+          | rest'@(_ :: _) =>
+              let X := prodT rest'
+              (rest', E.trans (E.lemT .multAssoc [.atom a, .atom c, X])
+                (E.trans (E.congMult (some h) (.mul (.atom a) (.atom c)) none X) (E.lemT .mult1l [X])))
+      | none =>
+          if a = c then
+            match rest with
+            | [] => ([a, c], none)
+            | rest'@(_ :: _) =>
+                -- `mult a (mult c X)` is `mult c (mult a X)` itself, since `a = c`.
+                let (out, q) := prodInsert a rest'
+                E.consProd c out (E.congMult none (.atom c) q (prodT (a :: rest')))
+          else if E.key a ≤ E.key c then (a :: c :: rest, none)
+          else
+            match rest with
+            | [] => ([c, a], E.lemT .multComm [.atom a, .atom c])
+            | rest'@(_ :: _) =>
+                let X := prodT rest'
+                let swap := E.trans (E.lemT .multAssoc [.atom a, .atom c, X])
+                  (E.trans (E.congMult (E.lemT .multComm [.atom a, .atom c]) (.mul (.atom a) (.atom c)) none X)
+                    (E.sym (E.lemT .multAssoc [.atom c, .atom a, X])))
+                let (out, q) := prodInsert a rest'
+                E.consProd c out (E.trans swap (E.congMult none (.atom c) q (prodT (a :: rest'))))
 
 /-- A proof of `mult (prodT A) (prodT B) = prodT out`, `out` sorted. -/
 def prodMul : List Nat → List Nat → List Nat × Pf
@@ -191,10 +235,13 @@ def prodMul : List Nat → List Nat → List Nat × Pf
   | [a], b :: bs => E.prodInsert a (b :: bs)
   | a :: rest@(_ :: _), b :: bs =>
       let (C, q) := prodMul rest (b :: bs)
-      let (out, s) := E.prodInsert a C
       let p0 := E.trans (E.sym (E.lemT .multAssoc [.atom a, prodT rest, prodT (b :: bs)]))
         (E.congMult none (.atom a) q (.mul (prodT rest) (prodT (b :: bs))))
-      (out, E.trans p0 s)
+      match C with
+      | [] => ([a], E.trans p0 (E.lemT .mult1r [.atom a]))
+      | c :: cs =>
+          let (out, s) := E.prodInsert a (c :: cs)
+          (out, E.trans p0 s)
 
 /-- A proof of `mult (monoT m) (monoT n) = monoT r`. -/
 def monoMul (m n : Mono) : Mono × Pf :=
@@ -342,6 +389,9 @@ structure ROps where
   zero : ETm
   one : ETm
   neg : ETm
+  /-- Terms read as atoms even when they are sums or products: the compound arguments of
+      non-zero hypotheses, so that `inv (y - x)` can cancel against `y - x`. -/
+  opaques : List ETm := []
 
 /-- Index of `t` in the atom table, adding it when new. -/
 def atomIndex (atoms : List ETm) (t : ETm) : Nat × List ETm :=
@@ -354,7 +404,10 @@ def atomIndex (atoms : List ETm) (t : ETm) : Nat × List ETm :=
 def readRTm (ops : ROps) (atoms : List ETm) (t : ETm) : RTm × List ETm :=
   match t with
   | .binOp .app (.binOp .app f a) b =>
-      if t == ops.zero then (.zero, atoms)
+      if ops.opaques.any (· == t) then
+        let (i, atoms) := atomIndex atoms t
+        (.atom i, atoms)
+      else if t == ops.zero then (.zero, atoms)
       else if t == ops.one then (.one, atoms)
       else if f == ops.plus then
         let (ra, atoms) := readRTm ops atoms a
@@ -371,7 +424,10 @@ def readRTm (ops : ROps) (atoms : List ETm) (t : ETm) : RTm × List ETm :=
         let (i, atoms) := atomIndex atoms t
         (.atom i, atoms)
   | .binOp .app f a =>
-      if t == ops.zero then (.zero, atoms)
+      if ops.opaques.any (· == t) then
+        let (i, atoms) := atomIndex atoms t
+        (.atom i, atoms)
+      else if t == ops.zero then (.zero, atoms)
       else if t == ops.one then (.one, atoms)
       else if f == ops.neg then
         let (ra, atoms) := readRTm ops atoms a
@@ -388,13 +444,13 @@ def readRTm (ops : ROps) (atoms : List ETm) (t : ETm) : RTm × List ETm :=
 termination_by structural t
 
 /-- Render a ring expression as an `ETm` in a context `shift` binders below the goal's, where
-    atom `i` of `n` is the local `lvar (n - 1 - i)`. -/
-def rtmToETm (ops : ROps) (n shift : Nat) : RTm → ETm
-  | .atom i => .lvar (n - 1 - i)
+    atom `i` is `atomT i`. -/
+def rtmToETm (ops : ROps) (atomT : Nat → ETm) (shift : Nat) : RTm → ETm
+  | .atom i => atomT i
   | .zero => ops.zero.tshift 0 shift
   | .one => ops.one.tshift 0 shift
-  | .add a b => .binOp .app (.binOp .app (ops.plus.tshift 0 shift) (rtmToETm ops n shift a)) (rtmToETm ops n shift b)
-  | .mul a b => .binOp .app (.binOp .app (ops.mult.tshift 0 shift) (rtmToETm ops n shift a)) (rtmToETm ops n shift b)
-  | .neg a => .binOp .app (ops.neg.tshift 0 shift) (rtmToETm ops n shift a)
+  | .add a b => .binOp .app (.binOp .app (ops.plus.tshift 0 shift) (rtmToETm ops atomT shift a)) (rtmToETm ops atomT shift b)
+  | .mul a b => .binOp .app (.binOp .app (ops.mult.tshift 0 shift) (rtmToETm ops atomT shift a)) (rtmToETm ops atomT shift b)
+  | .neg a => .binOp .app (ops.neg.tshift 0 shift) (rtmToETm ops atomT shift a)
 
 end Feijoa.Frontend.V2.Ring

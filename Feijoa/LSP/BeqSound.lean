@@ -77,10 +77,25 @@ mutual
         have h' : (r1 == r2 && V2Expr.beq p1 p2) = true := h
         obtain ⟨hr, hp⟩ := Bool.and_eq_true _ _ |>.mp h'
         rw [eq_of_beq hr, V2Expr.beq_eq p1 p2 hp]
-    | .ring c1, t2, h => by
+    | .ring c1 hs1, t2, h => by
         cases t2 <;> try exact Bool.noConfusion h
-        rename_i c2
-        exact congrArg V2Tactic.ring (V2Expr.beq_eq c1 c2 h)
+        rename_i c2 hs2
+        have h' : (V2Expr.beq c1 c2 && V2ExprList.beq hs1 hs2) = true := h
+        obtain ⟨hc, hh⟩ := Bool.and_eq_true _ _ |>.mp h'
+        rw [V2Expr.beq_eq c1 c2 hc, V2ExprList.beq_eq hs1 hs2 hh]
+
+  theorem V2ExprList.beq_eq : ∀ (es1 es2 : List V2Expr), V2ExprList.beq es1 es2 = true → es1 = es2
+    | [], es2, h => by
+        cases es2 with
+        | nil => rfl
+        | cons _ _ => exact Bool.noConfusion h
+    | e1 :: es1, es2, h => by
+        cases es2 with
+        | nil => exact Bool.noConfusion h
+        | cons e2 es2 =>
+            have h' : (V2Expr.beq e1 e2 && V2ExprList.beq es1 es2) = true := h
+            obtain ⟨he, hes⟩ := Bool.and_eq_true _ _ |>.mp h'
+            rw [V2Expr.beq_eq e1 e2 he, V2ExprList.beq_eq es1 es2 hes]
 
   theorem V2Tactics.beq_eq : ∀ (ts1 ts2 : List V2Tactic), V2Tactics.beq ts1 ts2 = true → ts1 = ts2
     | [], ts2, h => by

@@ -38,6 +38,7 @@ import Hierarchy.Ring
 import Hierarchy.RingTactic
 import Hierarchy.ApartRing
 import Hierarchy.Field
+import Hierarchy.FieldTactic
 import Hierarchy.OrderedRing
 import Hierarchy.OrderedField
 import Foundations.Quotient
