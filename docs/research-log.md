@@ -30,6 +30,13 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-16 — Issue #313: Pricing `linarith` With a Certificate-Search Spike
+
+- **Question:** how many of the 138 goals at Quince's 122 `linarith` calls ([corpus](../Feijoa/Experiments/Linarith/corpus.txt)) does an untrusted certificate search close with `feijoa check --root lib` as the only judge, and at what proof size and check time?
+- **Result:** the search finds a certificate for all 138 goals with atoms kept opaque, and no goal needs an atom unfolded. 134 proofs check within 60 s each: 121 by certificate and 13 closed goals by evaluation. The four `CutsConstructiveReals.v:173–177` goals check only after minutes. Their final `ring` identity expands to 126–198 monomial copies, because coefficients are unary, and has only 4–6 distinct monomials. Numeral denominators are cleared by a field fact, which also proves `CutsApprox.v:37`. Details and the recommendation, to give `ring` integer coefficients first and then build `linarith`, are in the [design note](design/linarith.md).
+- **Measured (4 cores, best of three, against a 0.97–1.00 s baseline):** the 93 goals with no inverse take 3.4 s in all, about 37 ms each; the 28 closed goals with an inverse take 25.8 s; the 13 closed by evaluation are within noise. Certificate proofs are 314–4,650 characters, median 775.
+- **What would change this:** a goal outside this corpus that needs an atom unfolded or a case split on `Q_max`/`Q_min`, or integer coefficients in `ring` that leave the four slow goals far above the others.
+
 ### 2026-12-16 — Issue #302: Field Identities Under Non-Zero Hypotheses
 
 - **Question:** does `ring` with inverse atoms that cancel under hypotheses passed to it ([design point 3](design/ring-automation.md#design)) close the 13 `cfield_paths` identities of the [corpus](../Feijoa/Experiments/RingPaths/corpus.txt), and is either compound-denominator step small?

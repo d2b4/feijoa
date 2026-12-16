@@ -24,6 +24,7 @@ This document defines the overall system architecture, compares the candidate ch
 | [Validator determinacy](validator-determinacy.md) | Design note (#154, #225): the free positions of `V2Matches`, a characterization theorem through an oracle-parameterized lowering, and nominal projections |
 | [Deterministic kernel step budget](step-budget.md) | Design note (`D10` follow-up) comparing depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |
 | [Ring and field automation](ring-automation.md) | Design note (PLAN item 3): a `V2` `ring` tactic that emits kernel-checked rewrite chains, with a spike measured on the identities Quince's Dedekind reals need |
+| [Linear arithmetic automation](linarith.md) | Design note (PLAN item 3, #313): a `V2` `linarith` priced by a certificate-search spike over the 138 goals Quince's Dedekind reals pass to `linarith` |
 
 ## Checking architecture comparison
 
