@@ -144,7 +144,8 @@ structure CostRatchet where
     - the `Fin.cases` entries were substitution helpers that the HIT and cubical reducts called
       from `Whnf`/`Conv` instead of `FastSubst`; the reducts now go through
       `Feijoa.Syntax.FastSubst.Reducts` (issue #125), and none is left;
-    - the `decide` entries are boxed comparisons;
+    - the `decide` entries are boxed comparisons; `Conv`'s four (`convNatLit`, `convNeutStep`,
+      `sameFastHead`, `Lvl.leDec`) now compare with `Nat.beq`/`Nat.ble` (issue #124, row 3);
     - `cofDownAt` and `tyDownAt` in `Kernel/Eval/Base.lean` recurse well-foundedly.
     Each entry lists the forbidden constants that constant references. Removing a use means
     removing it there, and the entry once its list is empty. -/
@@ -152,10 +153,6 @@ def costRatchets : List CostRatchet := [
   { label := "Conv"
     roots := [`Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut]
     allow := [
-      ("Feijoa.Kernel.convNatLit", ["Decidable.decide"]),
-      ("Feijoa.Kernel.convNeutStep", ["Decidable.decide"]),
-      ("Feijoa.Kernel.sameFastHead._f", ["Decidable.decide"]),
-      ("Feijoa.Syntax.Lvl.leDec", ["Decidable.decide"]),
       ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary", ["WellFounded.Nat.fix"]),
       ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual", ["WellFounded.Nat.fix"])
     ] },

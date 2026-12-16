@@ -438,8 +438,8 @@ def leDec (a b : Lvl) : Bool :=
   let pa := a.nf
   let pb := b.nf
   let floorB := max pb.1 (floorVars pb.2)
-  decide (pa.1 ≤ floorB) &&
-    pa.2.all (fun ik => pb.2.any (fun jm => decide (ik.1 = jm.1) && decide (ik.2 ≤ jm.2)))
+  Nat.ble pa.1 floorB &&
+    pa.2.all (fun ik => pb.2.any (fun jm => Nat.beq ik.1 jm.1 && Nat.ble ik.2 jm.2))
 
 /-- Exact decidable semantic level equality `a = b`. -/
 def eqDec (a b : Lvl) : Bool := leDec a b && leDec b a
@@ -456,7 +456,7 @@ def listEqDec : List Lvl → List Lvl → Bool
 theorem leDec_sound {a b : Lvl} (h : leDec a b = true) : Le a b := by
   intro ρ
   rw [← evalNf_nf ρ a, ← evalNf_nf ρ b]
-  simp only [leDec, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.any_eq_true] at h
+  simp only [leDec, Bool.and_eq_true, Nat.ble_eq, Nat.beq_eq, List.all_eq_true, List.any_eq_true] at h
   obtain ⟨hc, hvs⟩ := h
   simp only [evalNf]
   refine Nat.max_le.mpr ⟨?_, ?_⟩
@@ -473,7 +473,7 @@ theorem leDec_sound {a b : Lvl} (h : leDec a b = true) : Le a b := by
       (Nat.le_trans (evalVars_ge_mem hjm) (Nat.le_max_right _ _))
 
 theorem leDec_complete {a b : Lvl} (h : Le a b) : leDec a b = true := by
-  simp only [leDec, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.any_eq_true]
+  simp only [leDec, Bool.and_eq_true, Nat.ble_eq, Nat.beq_eq, List.all_eq_true, List.any_eq_true]
   constructor
   · have h0 := h (fun _ => 0)
     rw [← evalNf_nf _ a, ← evalNf_nf _ b] at h0
@@ -540,7 +540,7 @@ theorem listEqDec_iff : ∀ ls₁ ls₂ : List Lvl, listEqDec ls₁ ls₂ = true
 private def findFailingVar (b : Lvl) : List (Nat × Nat) → Option (Nat × Nat)
   | [] => none
   | ik :: rest =>
-      if b.nf.2.any (fun jm => decide (ik.1 = jm.1) && decide (ik.2 ≤ jm.2)) then
+      if b.nf.2.any (fun jm => Nat.beq ik.1 jm.1 && Nat.ble ik.2 jm.2) then
         findFailingVar b rest
       else some ik
 
@@ -564,7 +564,7 @@ private theorem findFailingVar_some {b : Lvl} :
 private theorem findFailingVar_none {b : Lvl} :
     ∀ {vs : List (Nat × Nat)},
       findFailingVar b vs = none →
-      vs.all (fun ik => b.nf.2.any (fun jm => decide (ik.1 = jm.1) && decide (ik.2 ≤ jm.2))) = true
+      vs.all (fun ik => b.nf.2.any (fun jm => Nat.beq ik.1 jm.1 && Nat.ble ik.2 jm.2)) = true
   | [], _ => rfl
   | x :: rest, h => by
       simp only [findFailingVar] at h
@@ -582,17 +582,18 @@ theorem exists_gt_of_not_le {a b : Lvl} (h : ¬ Le a b) : ∃ ρ : Nat → Nat, 
   unfold leDec at hf
   dsimp only at hf
   let floorB := max b.nf.1 (floorVars b.nf.2)
-  cases hc : decide (a.nf.1 ≤ floorB) with
+  cases hc : Nat.ble a.nf.1 floorB with
   | false =>
       refine ⟨fun _ => 0, ?_⟩
       rw [← evalNf_nf _ a, ← evalNf_nf _ b]
       simp only [evalNf, ← floorVars_eq_evalVars0]
       have hlt : floorB < a.nf.1 := by
-        simp only [decide_eq_false_iff_not] at hc; omega
+        have : ¬ a.nf.1 ≤ floorB := fun hle => by rw [Nat.ble_eq_true_of_le hle] at hc; cases hc
+        omega
       have ha : a.nf.1 ≤ max a.nf.1 (floorVars a.nf.2) := Nat.le_max_left _ _
       exact Nat.lt_of_lt_of_le hlt ha
   | true =>
-      change (decide (a.nf.1 ≤ floorB) && _) = false at hf
+      change (Nat.ble a.nf.1 floorB && _) = false at hf
       rw [hc, Bool.true_and] at hf
       cases hfind : findFailingVar b a.nf.2 with
       | none =>

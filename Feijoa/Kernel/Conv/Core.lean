@@ -133,7 +133,7 @@ def unfoldConstHeadOnce (S : Sig) {d n : Nat} : Tm d n → Option (DeclId × Tm 
     or share a `com`/`fhcom`/`natRec`/`listRec`/`s1Rec` head with syntactically
     identical motive/tube parameters. -/
 def sameFastHead {d n : Nat} : Tm d n → Tm d n → Bool
-  | .const c1 ls1, .const c2 ls2 => if c1 = c2 && Lvl.listEqDec ls1 ls2 then true else false
+  | .const c1 ls1, .const c2 ls2 => Nat.beq c1 c2 && Lvl.listEqDec ls1 ls2
   | .var x1, .var x2 => if x1 = x2 then true else false
   | .app f1 _, .app f2 _ => sameFastHead f1 f2
   | .fst p1, .fst p2 => sameFastHead p1 p2
@@ -303,7 +303,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
           if c1 = c2 then
             match S.lookup c1 with
             | some decl =>
-                if ls1.length = decl.levelParams && Lvl.listEqDec ls1 ls2 then
+                if Nat.beq ls1.length decl.levelParams && Lvl.listEqDec ls1 ls2 then
                   .ok (some (decl.ty.lsubst ls1).closedShiftFast)
                 else .ok none
             | none => .ok none
@@ -993,7 +993,7 @@ def convNatLit (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n
     (evalNatLit fuel S Φ Γ t).bind fun
       | some a =>
           (evalNatLit fuel S Φ Γ u).bind fun
-            | some b => .ok (decide (a = b))
+            | some b => .ok (Nat.beq a b)
             | none => k ()
       | none => k ()
   else k ()

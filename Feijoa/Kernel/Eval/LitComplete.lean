@@ -573,6 +573,7 @@ theorem convNatLit_complete {S : Sig} {t u : Tm 0 0} {a b dt it du iu : Nat}
   have het := evalNatLit_complete ht hdt hit
   have heu := evalNatLit_complete hu hdu hiu
   simp only [convNatLit, hg, ↓reduceIte, het, heu, CheckOutcome.bind]
+  exact congrArg CheckOutcome.ok (Bool.eq_iff_iff.mpr (by simp [Nat.beq_eq]))
 
 /-- **Direct-Core `Nat` Lifting (`[propext, Quot.sound]`, Issue #14):**
     Once conversion enters `convTmDirectCore` at type `Nat` (i.e. whenever `convTmDirect`
