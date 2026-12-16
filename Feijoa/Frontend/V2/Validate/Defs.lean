@@ -1091,7 +1091,13 @@ def checkV2LetZeta (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e
 
 /-- The single monadic source of `checkV2AppSpine` (issue #124, ADR-22): peels `collectV2AppM e` once
     across global spine, structural self-call, and ordinary application checks while short-circuiting
-    lazily across the three branches. -/
+    lazily across the three branches.
+
+    Branch 3 (`noImpApp`) is skipped when Branch 1 failed after its head, levels and argument
+    shape all matched (`checkV2GlobalSpineM` with an always-`true` argument check, `globalSpineAligned`):
+    Branch 1 then failed on an aligned argument pair, and Branch 3 would only re-check the same pairs
+    through the spine prefix, doubling the work at every nesting level (issue #258). Skipping a
+    branch only turns `true` into `false`, so soundness is unaffected. -/
 @[specialize] def checkV2AppSpineM {m : Type → Type} [Monad m] [MonadTick m]
     (go : ValCtx → V2Expr → SExpr → m Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : m Bool := do
   MonadTick.tick
@@ -1107,10 +1113,19 @@ def checkV2LetZeta (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e
               match ← implicitGlobalHeadFromM ctx v2Head with
               | true => pure false
               | false =>
-                  match ← go ctx f f' with
-                  | true => go ctx u u'
-                  | false => pure false
+                  match ← checkV2GlobalSpineM (fun _ _ _ => pure true) ctx v2Head v2Args v1 with
+                  | true => pure false
+                  | false =>
+                      match ← go ctx f f' with
+                      | true => go ctx u u'
+                      | false => pure false
           | _, _ => pure false
+
+/-- Whether Branch 1 of `checkV2AppSpine` reaches its argument checks with aligned argument lists:
+    the `V2` head is a global that the `V1` head names with matching levels, and the argument lists
+    have the lengths the binder modes require (issue #258). -/
+def globalSpineAligned (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
+  Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx (collectV2App e).1 (collectV2App e).2 v1)
 
 @[inline] def checkV2AppSpine (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
   Id.run (checkV2AppSpineM (fun c a b => pure (go c a b)) ctx e v1)

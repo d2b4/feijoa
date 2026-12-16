@@ -134,7 +134,7 @@ theorem implicitGlobalHead_eq (ctx : ValCtx) (e : V2Expr) :
   rw [h1]
   cases chk ctx a2 a1 <;> rfl
 
-private theorem checkV2GlobalSpine_eq (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
+theorem checkV2GlobalSpine_eq (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
     (v2Head : V2Expr) (v2Args : List V2Expr) (v1 : SExpr) :
     Id.run (checkV2GlobalSpineM (fun c a b => pure (go c a b)) ctx v2Head v2Args v1) =
       match v2Head with
@@ -363,7 +363,9 @@ theorem checkV2AppSpine_eq (go : ValCtx → V2Expr → SExpr → Bool) (ctx : Va
             matchRecArgs rc.scrutName rc.recVar rc.allParams (collectV2App e).2
         | _, _, _ => false) ||
        (match e, v1 with
-        | .app f u, .app f' u' => !implicitGlobalHead ctx (.app f u) && go ctx f f' && go ctx u u'
+        | .app f u, .app f' u' =>
+            !implicitGlobalHead ctx (.app f u) && !globalSpineAligned ctx (.app f u) (.app f' u') &&
+              go ctx f f' && go ctx u u'
         | _, _ => false)) := by
   have h1 : checkV2AppSpine go ctx e v1 =
       (match collectV2App e with
@@ -378,7 +380,10 @@ theorem checkV2AppSpine_eq (go : ValCtx → V2Expr → SExpr → Bool) (ctx : Va
                    | .app f u, .app f' u' =>
                        match Id.run (implicitGlobalHeadFromM ctx v2Head) with
                        | true => false
-                       | false => match go ctx f f' with | true => go ctx u u' | false => false
+                       | false =>
+                           match Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx v2Head v2Args v1) with
+                           | true => false
+                           | false => match go ctx f f' with | true => go ctx u u' | false => false
                    | _, _ => false) := rfl
   rw [h1]
   cases hC2 : collectV2App e with
@@ -427,8 +432,16 @@ theorem checkV2AppSpine_eq (go : ValCtx → V2Expr → SExpr → Bool) (ctx : Va
             have h0 : implicitGlobalHead ctx (.app f u) =
                 (match collectV2App (.app f u) with | (hd, _) => Id.run (implicitGlobalHeadFromM ctx hd)) := rfl
             rw [h0, hC2]
-          rw [hImp]
-          cases Id.run (implicitGlobalHeadFromM ctx v2Head) <;> cases go ctx f f' <;> rfl
+          have hAl : globalSpineAligned ctx (.app f u) (.app f' u') =
+              Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx v2Head v2Args (.app f' u')) := by
+            have h0 : globalSpineAligned ctx (.app f u) (.app f' u') =
+                Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx (collectV2App (.app f u)).1
+                  (collectV2App (.app f u)).2 (.app f' u')) := rfl
+            rw [h0, hC2]
+          rw [hImp, hAl]
+          cases Id.run (implicitGlobalHeadFromM ctx v2Head) <;>
+            cases Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx v2Head v2Args (.app f' u')) <;>
+            cases go ctx f f' <;> rfl
 
 
 /-- Declarative single-step structure projection matching: `v1` is a visible qualified call
@@ -1585,7 +1598,7 @@ theorem checkV2AppSpine_sound {go : ValCtx → V2Expr → SExpr → Bool}
         cases v1 with
         | app f' u' =>
             simp only [Bool.and_eq_true, Bool.not_eq_true'] at hApp
-            exact .noImpApp hApp.1.1 (ih _ _ _ hApp.1.2) (ih _ _ _ hApp.2)
+            exact .noImpApp hApp.1.1.1 (ih _ _ _ hApp.1.2) (ih _ _ _ hApp.2)
         | _ => cases hApp
     | _ => cases hApp
 

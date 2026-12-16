@@ -810,6 +810,43 @@ private def shNestBox (k : Nat) (x : String) : String :=
     theorem t : Path (U 0) " ++ shNestBox 30 "cNat 0" ++ " " ++ shNestBox 30 "cNat 0" ++ " := <i> " ++ shNestBox 30 "cNat 0" ++ "\n")] "ShI3"
 
 
+-- 47i'. Issue #258: a rejected nested application of an explicit-only global costs linear time.
+--       Branch 1 of `checkV2AppSpine` fails on the argument, and the `noImpApp` fallback used to
+--       re-check the same argument through the spine prefix, so the rejection below took `2^40`
+--       steps (`~4x` per two levels before the fix). The accepted twin at the
+--       same depth shows that the fuel suffices, so the rejection is for the planted `succ zero`.
+private def shNestV2 : Nat → V2Expr → V2Expr
+  | 0, x => x
+  | k + 1, x => .app (.var (mkName "w")) (shNestV2 k x)
+private def shNestV1 : Nat → SExpr → SExpr
+  | 0, x => x
+  | k + 1, x => .app (.var (mkName "w") []) (shNestV1 k x)
+private def shDeepV2 (k : Nat) : V2Module :=
+  { name := mkMod "Deep258", imports := [], decls :=
+    [{ span := ⟨1, 1⟩, kind := .defDecl, name := mkName "w",
+       params := [{ mode := .explicit, name := mkName "x", ty := .leaf .nat }],
+       retTy := .leaf .nat, body := some (.var (mkName "x")) },
+     { span := ⟨2, 1⟩, kind := .defDecl, name := mkName "t", params := [], retTy := .leaf .nat,
+       body := some (shNestV2 k (.leaf .zero)) }] }
+private def shDeepV1 (k : Nat) (bottom : SExpr) : SModule :=
+  { name := mkMod "Deep258", imports := [], decls :=
+    [{ span := ⟨1, 1⟩, kind := .defDecl, name := mkName "w", ty := .pi (mkName "x") .nat .nat,
+       body := some (.lam (mkName "x") .nat (.var (mkName "x") [])) },
+     { span := ⟨2, 1⟩, kind := .defDecl, name := mkName "t", ty := .nat,
+       body := some (shNestV1 k bottom) }] }
+#guard match checkV2ModMatches 128 [] (shDeepV2 40) (shDeepV1 40 (.succ .zero)) with
+  | .error (.bodyMismatch _ d _) => d == mkName "t"
+  | _ => false
+#guard match checkV2ModMatches 128 [] (shDeepV2 40) (shDeepV1 40 .zero) with
+  | .ok _ => true
+  | _ => false
+-- A `V1` head wrapped in `.ann` is not peeled by Branch 1, so the guard leaves the `noImpApp`
+-- fallback (with `annR`) in place and this hand-written spine is still accepted.
+#guard match checkV2ModMatches 128 [] (shDeepV2 1)
+    (shDeepV1 0 (.app (.ann (.var (mkName "w") []) (.pi (mkName "x") .nat .nat)) .zero)) with
+  | .ok _ => true
+  | _ => false
+
 -- 47j. 47g and 47a in one module: a fallback to the unifier without the rule for the whole file
 --      does not accept it, since `opOf natU` needs the rule and `useP h0 q` needs the late guess.
 #guard shAcceptedBoth [("ShJ", shAddIsU "ShJ" ++
