@@ -20,8 +20,9 @@ import Feijoa.Frontend.V2.Validate.Defs
 - `checkV2AppSpineM_val`, `checkV2AppSpineM_cost`: `checkV2AppSpineM` agrees with `checkV2AppSpine`
   and spends at most `appSpineOverhead ctx e v1` linear header/lookup ticks plus
   `globalSpineCallCost goM ctx e v1 + fallbackAppCallCost goM ctx e v1`, where
-  `fallbackAppCallCost` is `0` whenever the global spine or self-call succeeds or
-  `implicitGlobalHead ctx e = true`.
+  `fallbackAppCallCost` is `0` whenever the global spine or self-call succeeds,
+  `implicitGlobalHead ctx e = true`, or the global spine's head, levels and argument shape match
+  (`globalSpineAligned`, issue #258), so a failing nested global application is not re-checked.
 
 This module belongs to the `FeijoaCost` library (`Feijoa/Audit.lean` imports it; `feijoa` does not).
 -/
@@ -421,7 +422,8 @@ def globalSpineCallCost (goM : ValCtx → V2Expr → SExpr → Cost Bool)
   | none => 0
 
 /-- Callback cost spent by Branch 3 (`noImpApp` fallback): `0` whenever Branch 1 (`checkV2GlobalSpine`)
-    or Branch 2 (`checkV2RecSelfSpine`) succeeds, whenever `implicitGlobalHead ctx e = true`, or
+    or Branch 2 (`checkV2RecSelfSpine`) succeeds, whenever `implicitGlobalHead ctx e = true`, whenever
+    Branch 1's head, levels and argument shape matched (`globalSpineAligned`, issue #258), or
     whenever `e` or `v1` is not `.app`. -/
 def fallbackAppCallCost (goM : ValCtx → V2Expr → SExpr → Cost Bool)
     (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Nat :=
@@ -430,7 +432,8 @@ def fallbackAppCallCost (goM : ValCtx → V2Expr → SExpr → Cost Bool)
       let (v2Head, v2Args) := collectV2App e
       if Id.run (checkV2GlobalSpineM (fun c a b => pure ((goM c a b).val)) ctx v2Head v2Args v1) ||
          Id.run (checkV2RecSelfSpineM ctx v2Head v2Args v1) ||
-         Id.run (implicitGlobalHeadFromM ctx v2Head) then
+         Id.run (implicitGlobalHeadFromM ctx v2Head) ||
+         Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx v2Head v2Args v1) then
         0
       else
         (goM ctx f f').cost + (goM ctx u u').cost
@@ -481,13 +484,15 @@ def recSelfSpineBound (ctx : ValCtx) (v2Head : V2Expr) : Nat :=
   | _, _ => 1
 
 /-- Closed-form linear spine-peeling, lookup, level-matching, and self-call tick bound for one
-    `checkV2AppSpineM` invocation (excluding recursive `goM` subterm calls). -/
+    `checkV2AppSpineM` invocation (excluding recursive `goM` subterm calls). The global-spine
+    overhead appears twice: once for Branch 1 and once for the Branch 3 shape guard (issue #258). -/
 def appSpineOverhead (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Nat :=
   let (v2Head, _) := collectV2App e
   1 + (v2AppDepth e + 1) +
     globalSpineOverhead ctx v2Head v1 +
     recSelfSpineBound ctx v2Head +
-    implicitGlobalHeadFromBound ctx v2Head
+    implicitGlobalHeadFromBound ctx v2Head +
+    globalSpineOverhead ctx v2Head v1
 
 private theorem checkV2GlobalSpineM_val
     (goM : ValCtx → V2Expr → SExpr → Cost Bool)
@@ -952,6 +957,40 @@ private theorem checkV2RecSelfSpineM_cost (ctx : ValCtx)
               omega
       | _ => simp [checkV2RecSelfSpineM, recSelfSpineBound, hRc]
 
+/-- The always-`true` argument check that `checkV2AppSpineM` uses as its Branch 3 shape guard
+    (issue #258) makes no costed callback calls. -/
+private theorem v2ArgsCallCost_pureTrue (ctx : ValCtx) :
+    ∀ (ms : List BinderMode) (v2s : List V2Expr) (v1s : List SExpr),
+      v2ArgsCallCost (fun _ _ _ => (pure true : Cost Bool)) ctx ms v2s v1s = 0
+  | .implicit :: ms, v2s, _ :: v1s => by
+      simp only [v2ArgsCallCost]; exact v2ArgsCallCost_pureTrue ctx ms v2s v1s
+  | .explicit :: ms, _ :: v2s, _ :: v1s => by
+      simp only [v2ArgsCallCost, Cost.pure_cost, Nat.zero_add]
+      exact v2ArgsCallCost_pureTrue ctx ms v2s v1s
+  | [], _ :: v2s, _ :: v1s => by
+      simp only [v2ArgsCallCost, Cost.pure_cost, Nat.zero_add]
+      exact v2ArgsCallCost_pureTrue ctx [] v2s v1s
+  | [], [], _ | [], _ :: _, [] => by simp [v2ArgsCallCost]
+  | .implicit :: _, _, [] => by simp [v2ArgsCallCost]
+  | .explicit :: _, [], _ | .explicit :: _, _ :: _, [] => by simp [v2ArgsCallCost]
+
+/-- The Branch 3 shape guard spends at most the Branch 1 header/lookup overhead. -/
+private theorem globalSpineGuardM_cost (ctx : ValCtx) (v2Head : V2Expr) (v2Args : List V2Expr)
+    (v1 : SExpr) :
+    (checkV2GlobalSpineM (m := Cost) (fun _ _ _ => pure true) ctx v2Head v2Args v1).cost ≤
+      globalSpineOverhead ctx v2Head v1 := by
+  have h := checkV2GlobalSpineM_cost (fun _ _ _ => pure true) ctx v2Head v2Args v1
+  split at h
+  · rw [v2ArgsCallCost_pureTrue] at h; omega
+  · omega
+
+private theorem globalSpineGuardM_val (ctx : ValCtx) (v2Head : V2Expr) (v2Args : List V2Expr)
+    (v1 : SExpr) :
+    (checkV2GlobalSpineM (m := Cost) (fun _ _ _ => pure true) ctx v2Head v2Args v1).val =
+      Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx v2Head v2Args v1) :=
+  checkV2GlobalSpineM_val (fun _ _ _ => pure true) (fun _ _ _ => true) (fun _ _ _ => rfl)
+    ctx v2Head v2Args v1
+
 theorem checkV2AppSpineM_val
     (goM : ValCtx → V2Expr → SExpr → Cost Bool)
     (go : ValCtx → V2Expr → SExpr → Bool)
@@ -970,9 +1009,13 @@ theorem checkV2AppSpineM_val
                    match Id.run (implicitGlobalHeadFromM ctx (collectV2App e).1) with
                    | true => false
                    | false =>
-                       match go ctx f f' with
-                       | true => go ctx u u'
-                       | false => false
+                       match Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx
+                           (collectV2App e).1 (collectV2App e).2 v1) with
+                       | true => false
+                       | false =>
+                           match go ctx f f' with
+                           | true => go ctx u u'
+                           | false => false
                | _, _ => false) := rfl
   rw [h1]
   have hPeel := collectV2AppM_val e
@@ -999,10 +1042,16 @@ theorem checkV2AppSpineM_val
                   | true => rfl
                   | false =>
                       dsimp only
-                      simp only [Cost.bind_val, hGo ctx f f']
-                      cases go ctx f f' with
-                      | true => dsimp only; exact hGo ctx u u'
-                      | false => rfl
+                      simp only [Cost.bind_val, globalSpineGuardM_val]
+                      cases Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx
+                          (collectV2App (.app f u)).1 (collectV2App (.app f u)).2 (.app f' u')) with
+                      | true => rfl
+                      | false =>
+                          dsimp only
+                          simp only [Cost.bind_val, hGo ctx f f']
+                          cases go ctx f f' with
+                          | true => dsimp only; exact hGo ctx u u'
+                          | false => rfl
               | _ => rfl
           | _ => rfl
 
@@ -1021,6 +1070,8 @@ theorem checkV2AppSpineM_cost
   have hRecVal := checkV2RecSelfSpineM_val ctx (collectV2App e).1 (collectV2App e).2 v1
   have hImpCost := implicitGlobalHeadFromM_cost ctx (collectV2App e).1
   have hImpVal := implicitGlobalHeadFromM_val ctx (collectV2App e).1
+  have hAlCost := globalSpineGuardM_cost ctx (collectV2App e).1 (collectV2App e).2 v1
+  have hAlVal := globalSpineGuardM_val ctx (collectV2App e).1 (collectV2App e).2 v1
   simp only [checkV2AppSpineM, appSpineOverhead, globalSpineCallCost,
     Cost.bind_cost, Cost.tick_cost, hPeelVal, hPeelCost, hGlobVal]
   cases hG : Id.run (checkV2GlobalSpineM (fun c a b => pure (goM c a b).val) ctx
@@ -1037,14 +1088,20 @@ theorem checkV2AppSpineM_cost
           | app f u =>
               cases v1 with
               | app f' u' =>
-                  dsimp only at hG hR hImpVal hImpCost hGlobCost hRecCost ⊢
+                  dsimp only at hG hR hImpVal hImpCost hGlobCost hRecCost hAlVal hAlCost ⊢
                   simp only [fallbackAppCallCost, hG, hR, Bool.false_or, Cost.bind_cost, hImpVal]
                   cases Id.run (implicitGlobalHeadFromM ctx (collectV2App (.app f u)).1) with
                   | true => cost_omega
                   | false =>
                       dsimp only
-                      simp only [Bool.false_eq_true, ↓reduceIte, Cost.bind_cost]
-                      cases (goM ctx f f').val <;> cost_omega
+                      simp only [Bool.false_or, Cost.bind_cost, hAlVal]
+                      cases Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx
+                          (collectV2App (.app f u)).1 (collectV2App (.app f u)).2 (.app f' u')) with
+                      | true => cost_omega
+                      | false =>
+                          dsimp only
+                          simp only [Bool.false_eq_true, ↓reduceIte, Cost.bind_cost]
+                          cases (goM ctx f f').val <;> cost_omega
               | _ => cost_omega
           | _ => cost_omega
 
