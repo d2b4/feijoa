@@ -1553,6 +1553,26 @@ for p in sys.argv[1:]:
     assert d["status"] == "error" and d["stage"] == "extract" and d["code"] == "LIVE_CUBICAL_OP", (p, d)
 PY
 
+# #290: a type-level LIVE_CUBICAL_OP (empty chain) says the type is not F2, not an empty "via "; a term-level one keeps its chain
+set +e
+"$feijoa_bin" extract --root lib --json examples/v2/Quotient.fj --entry V2.Quotient.boolToParityQuot --output "$scratch/unused7.lean" 2> "$scratch/v2_live_quot_ty.json" > /dev/null
+rc_live_quot_ty=$?
+set -e
+if [[ "$rc_live_quot_ty" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for type-level LIVE_CUBICAL_OP, got $rc_live_quot_ty" >&2
+  exit 1
+fi
+python3 - "$scratch/v2_live_quot_ty.json" "$scratch/v2_live_quot.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["code"] == "LIVE_CUBICAL_OP", d
+assert d["message"] == "cannot extract 'V2.Quotient.boolToParityQuot': live unreduced cubical type: a type it must erase is not an F2 type", d
+with open(sys.argv[2]) as f:
+    d = json.load(f)
+assert d["message"] == "cannot extract 'V2.Quotient.openQuotParity': live unreduced cubical operation via V2.Quotient.openQuotParity", d
+PY
+
 # Negative `M6.2` `Susp`, `M6.4` `Trunc`, `M10.2` `Quot` & `M10.4b` `Pushout` CLI diagnostics (`NOT_SUSP`, `NOT_TRUNC`, `NOT_QUOT`, `NOT_PUSHOUT` & `PATH_BOUNDARY_MISMATCH`)
 cat > "$scratch/BadNotPushout.fj" <<'FJ'
 module BadNotPushout
