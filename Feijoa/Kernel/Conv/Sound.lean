@@ -321,7 +321,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
         obtain ⟨decl', hc', _, hT2⟩ := hu.inv_const hSig
         rw [hc] at h hc'
         cases hc'
-        cases hcond : (decide (ls1.length = decl.levelParams) && Lvl.listEqDec ls1 ls2) with
+        cases hcond : (Nat.beq ls1.length decl.levelParams && Lvl.listEqDec ls1 ls2) with
         | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
         | true =>
             simp only [hcond, ↓reduceIte, CheckOutcome.ok.injEq, Option.some.injEq] at h

@@ -1979,7 +1979,7 @@ private theorem convNatLit_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : 
         | none => exact hk h
         | some b =>
             dsimp only at h
-            simp only [CheckOutcome.ok.injEq, decide_eq_true_eq] at h
+            simp only [CheckOutcome.ok.injEq, Nat.beq_eq] at h
             subst h
             exact (evalNatLit_sound hSig ht ha).trans (evalNatLit_sound hSig hu hb).sym
   · exact hk h

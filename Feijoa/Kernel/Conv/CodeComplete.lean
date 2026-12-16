@@ -346,8 +346,8 @@ private theorem codeBetaProjRed_sameFastHead_false {S : Sig} {d n : Nat} {l : Lv
       | @const_def n2 _ _ _ _ _ =>
           by_cases hn : n1 = n2
           · subst hn; exact absurd rfl hne
-          · change (if (decide (n1 = n2) && Lvl.listEqDec [] []) = true then true else false) = false
-            simp [hn]
+          · change (Nat.beq n1 n2 && Lvl.listEqDec [] []) = false
+            simp [Nat.beq_eq, hn]
 
 private theorem codeBetaProjRed_convTmDirectCore {S : Sig} {d n : Nat} {Γ : Ctx d n}
     {l : Lvl} {a1 a2 c : Tm d n}
