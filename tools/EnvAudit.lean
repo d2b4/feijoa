@@ -319,6 +319,9 @@ def countedFunctions : List Name := [
   `Feijoa.Syntax.glueToFiberFastM, `Feijoa.Syntax.contrExtendFastM, `Feijoa.Syntax.wglueFastM,
   `Feijoa.Syntax.icomGlueFastM, `Feijoa.Syntax.comGlueReductFastM, `Feijoa.Syntax.comUReductFastM,
   `Feijoa.Extract.extCofSatIdBoolM,
+  `Feijoa.Syntax.Tm.closedShiftFastM, `Feijoa.Syntax.Sig.lookupM, `Feijoa.Syntax.peelAppsM,
+  `Feijoa.Syntax.mkAppsM, `Feijoa.Syntax.betaSpineStepM, `Feijoa.Syntax.Tm.tsubst1FastM,
+  `Feijoa.Syntax.Tm.tsubst2FastM, `Feijoa.Syntax.Tm.tsubst3FastM, `Feijoa.Syntax.Tm.dsubst1FastM,
   `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM,
   `Feijoa.Frontend.V2.memNameM, `Feijoa.Frontend.V2.V2ImportFilter.allowsM,
   `Feijoa.Frontend.V2.allowsImportNameM, `Feijoa.Frontend.V2.collectV2AppAuxM,
@@ -343,13 +346,15 @@ def countedFunctions : List Name := [
     field read) and bounds-proved `Array` indexing `args[i]'h` (`GetElem.getElem` through
     `Array.instGetElemNatLtSize`, one load with no bounds check or panic); and, for the reducts'
     variable literals such as `.var 0 : Dim (d + 1)`, `Fin.instOfNat` (a `Fin` literal, one `Nat`
-    `%`, issue #124 row 2). Pinned: in the default
+    `%`, issue #124 row 2); and, for `betaSpineStepM`, `Nat.add` (the index `k + 1` of its
+    recursive call) and `Array.push` on the argument accumulator, which writes in place in
+    amortized constant time because each call passes on its only reference to the array. Pinned: in the default
     run an entry that no counted function or flat helper uses fails. A new entry needs a review
     that it takes constant time. -/
 def countedConstantTime : List Name := [
-  ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``Array.size, ``Bind.bind, ``Char.ofNat,
+  ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``Array.push, ``Array.size, ``Bind.bind, ``Char.ofNat,
   ``Fin.instOfNat, ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HSub.hSub, ``LE.le, ``LT.lt,
-  ``Monad.toApplicative, ``Monad.toBind, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
+  ``Monad.toApplicative, ``Monad.toBind, ``Nat.add, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
   ``Pure.pure, ``Unit, ``Unit.unit, ``dite, ``instAddNat, ``instDecidableEqChar,
   ``instDecidableEqNat, ``instHAdd, ``instHSub, ``instLENat, ``instLTNat, ``instOfNatNat,
   ``instSubNat, ``ite]
