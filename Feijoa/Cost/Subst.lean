@@ -1,4 +1,5 @@
 import Feijoa.Cost.Steps
+import Feijoa.Syntax.FastSubst.Counted
 
 /-!
 # Step counts proved on the substitution sources (`Feijoa.Cost.Subst`, issue #124)
@@ -14,7 +15,9 @@ import Feijoa.Cost.Steps
   most `FastTSub.weight`, the sum of `size + cofSize` over the terms the substitution carries;
 - `Ty.tsubstFastAtM_cost_le`, `Tm.tsubstFastAtM_cost_le`: a term substitution takes at most
   `size * (weight + 1)` steps (one per node, plus a variable's shift);
-- the `_val` theorems: each counted run computes the production result.
+- the `_val` theorems: each counted run computes the production result;
+- §3, the shorthands of `Feijoa.Syntax.FastSubst.Counted` (`{Ty,Tm}.{tshiftFastM,dshiftFastM,
+  dsubstFastM,tsubstFastM}`): the same counts and values with no binder.
 
 The calls the counts leave out are `Dim.dsubstFastAt` (through `FastDSub.applyDim`, including the
 one call through the closure `σ` of `FastDSub.fn`, whose own cost the count does not see) and
@@ -1734,5 +1737,60 @@ mutual
             .cPushout (a.tsubstFastAtM (m := Cost) s dd td hd hn).val (b.tsubstFastAtM (m := Cost) s dd td hd hn).val (c.tsubstFastAtM (m := Cost) s dd td hd hn).val (f.tsubstFastAtM (m := Cost) s dd td hd hn).val (g.tsubstFastAtM (m := Cost) s dd td hd hn).val := rfl
         rw [hunf, Tm.tsubstFastAt_cPushout, a.tsubstFastAtM_val s dd td hd hn, b.tsubstFastAtM_val s dd td hd hn, c.tsubstFastAtM_val s dd td hd hn, f.tsubstFastAtM_val s dd td hd hn, g.tsubstFastAtM_val s dd td hd hn]
 end
+
+/-! ## 3. The no-binder shorthands (`Feijoa.Syntax.FastSubst.Counted`)
+
+A shift takes exactly `size + cofSize` steps, a dimension substitution the same, and a term
+substitution at most `size * (weight + 1)`; each returns production's shorthand. -/
+
+theorem Ty.tshiftFastM_cost {d n : Nat} (A : Ty d n) :
+    (A.tshiftFastM (m := Cost)).cost = A.size + A.cofSize := Ty.shiftDTM_cost _ _ _ _ _ _ A
+
+theorem Tm.tshiftFastM_cost {d n : Nat} (t : Tm d n) :
+    (t.tshiftFastM (m := Cost)).cost = t.size + t.cofSize := Tm.shiftDTM_cost _ _ _ _ _ _ t
+
+theorem Ty.tshiftFastM_val {d n : Nat} (A : Ty d n) :
+    (A.tshiftFastM (m := Cost)).val = A.tshiftFast := Ty.shiftDTM_val _ _ _ _ _ _ A
+
+theorem Tm.tshiftFastM_val {d n : Nat} (t : Tm d n) :
+    (t.tshiftFastM (m := Cost)).val = t.tshiftFast := Tm.shiftDTM_val _ _ _ _ _ _ t
+
+theorem Ty.dshiftFastM_cost {d n : Nat} (A : Ty d n) :
+    (A.dshiftFastM (m := Cost)).cost = A.size + A.cofSize := Ty.shiftDTM_cost _ _ _ _ _ _ A
+
+theorem Tm.dshiftFastM_cost {d n : Nat} (t : Tm d n) :
+    (t.dshiftFastM (m := Cost)).cost = t.size + t.cofSize := Tm.shiftDTM_cost _ _ _ _ _ _ t
+
+theorem Ty.dshiftFastM_val {d n : Nat} (A : Ty d n) :
+    (A.dshiftFastM (m := Cost)).val = A.dshiftFast := Ty.shiftDTM_val _ _ _ _ _ _ A
+
+theorem Tm.dshiftFastM_val {d n : Nat} (t : Tm d n) :
+    (t.dshiftFastM (m := Cost)).val = t.dshiftFast := Tm.shiftDTM_val _ _ _ _ _ _ t
+
+theorem Ty.dsubstFastM_cost {k d n : Nat} (s : FastDSub k d) (A : Ty d n) :
+    (A.dsubstFastM (m := Cost) s).cost = A.size + A.cofSize := Ty.dsubstFastAtM_cost s 0 rfl A
+
+theorem Tm.dsubstFastM_cost {k d n : Nat} (s : FastDSub k d) (t : Tm d n) :
+    (t.dsubstFastM (m := Cost) s).cost = t.size + t.cofSize := Tm.dsubstFastAtM_cost s 0 rfl t
+
+theorem Ty.dsubstFastM_val {k d n : Nat} (s : FastDSub k d) (A : Ty d n) :
+    (A.dsubstFastM (m := Cost) s).val = A.dsubstFast s := Ty.dsubstFastAtM_val s 0 rfl A
+
+theorem Tm.dsubstFastM_val {k d n : Nat} (s : FastDSub k d) (t : Tm d n) :
+    (t.dsubstFastM (m := Cost) s).val = t.dsubstFast s := Tm.dsubstFastAtM_val s 0 rfl t
+
+theorem Ty.tsubstFastM_cost_le {d k n : Nat} (s : FastTSub d k n) (A : Ty d n) :
+    (A.tsubstFastM (m := Cost) s).cost ≤ A.size * (s.weight + 1) :=
+  Ty.tsubstFastAtM_cost_le s 0 0 rfl rfl A
+
+theorem Tm.tsubstFastM_cost_le {d k n : Nat} (s : FastTSub d k n) (t : Tm d n) :
+    (t.tsubstFastM (m := Cost) s).cost ≤ t.size * (s.weight + 1) :=
+  Tm.tsubstFastAtM_cost_le s 0 0 rfl rfl t
+
+theorem Ty.tsubstFastM_val {d k n : Nat} (s : FastTSub d k n) (A : Ty d n) :
+    (A.tsubstFastM (m := Cost) s).val = A.tsubstFast s := Ty.tsubstFastAtM_val s 0 0 rfl rfl A
+
+theorem Tm.tsubstFastM_val {d k n : Nat} (s : FastTSub d k n) (t : Tm d n) :
+    (t.tsubstFastM (m := Cost) s).val = t.tsubstFast s := Tm.tsubstFastAtM_val s 0 0 rfl rfl t
 
 end Feijoa.Syntax

@@ -1,5 +1,6 @@
 import Feijoa.Rules.CofDec.Defs
 import Feijoa.Syntax.FastSubst.Reducts
+import Feijoa.Syntax.FastSubst.Counted
 import Feijoa.Syntax.LvlSubst.Defs
 
 namespace Feijoa.Extract
@@ -16,14 +17,44 @@ def extCofSatBool {k d : Nat} (ρ : DSub k d) : Cof d → Bool
   | .cand a b => extCofSatBool ρ a && extCofSatBool ρ b
   | .call a => extCofSatBool (DSub.lift ρ) a
 
+/-- The counted source of `extCofSatIdBool` (issue #124): one `MonadTick.tick` per `Cof` node it
+    visits. `∨` and `∧` short-circuit as `||` and `&&` do, and `Dim.beq` compares endpoints in
+    constant time without the derived `DecidableEq` instance's `decide`. -/
+@[specialize] def extCofSatIdBoolM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat} :
+    Cof d → m Bool
+  | .ceq r s => do MonadTick.tick; pure (r.beq s)
+  | .cor a b => do
+      MonadTick.tick
+      match ← extCofSatIdBoolM a with
+      | true => pure true
+      | false => extCofSatIdBoolM b
+  | .cand a b => do
+      MonadTick.tick
+      match ← extCofSatIdBoolM a with
+      | true => extCofSatIdBoolM b
+      | false => pure false
+  | .call a => do MonadTick.tick; extCofSatIdBoolM a
+
 /-- `extCofSatBool DSub.id` without the `DSub.lift` closure under `∀` (issue #125):
     `DSub.lift DSub.id = DSub.id`, so the assignment stays the identity
-    (`extCofSatIdBool_eq`). -/
-def extCofSatIdBool {d : Nat} : Cof d → Bool
-  | .ceq r s => decide (r = s)
-  | .cor a b => extCofSatIdBool a || extCofSatIdBool b
-  | .cand a b => extCofSatIdBool a && extCofSatIdBool b
-  | .call a => extCofSatIdBool a
+    (`extCofSatIdBool_eq`). `extCofSatIdBoolM` run in `Id`. -/
+def extCofSatIdBool {d : Nat} (φ : Cof d) : Bool := Id.run (extCofSatIdBoolM φ)
+
+theorem extCofSatIdBool_ceq {d : Nat} (r s : Dim d) :
+    extCofSatIdBool (.ceq r s) = decide (r = s) := Dim.beq_eq_decide r s
+
+theorem extCofSatIdBool_cor {d : Nat} (a b : Cof d) :
+    extCofSatIdBool (.cor a b) = (extCofSatIdBool a || extCofSatIdBool b) := by
+  show (match extCofSatIdBool a with | true => true | false => extCofSatIdBool b) = _
+  cases extCofSatIdBool a <;> rfl
+
+theorem extCofSatIdBool_cand {d : Nat} (a b : Cof d) :
+    extCofSatIdBool (.cand a b) = (extCofSatIdBool a && extCofSatIdBool b) := by
+  show (match extCofSatIdBool a with | true => extCofSatIdBool b | false => false) = _
+  cases extCofSatIdBool a <;> rfl
+
+theorem extCofSatIdBool_call {d : Nat} (a : Cof (d + 1)) :
+    extCofSatIdBool (.call a) = extCofSatIdBool a := rfl
 
 /-- Constructive boolean truth value of a 0-dimensional cofibration `φ : Cof 0` (`[] ⊢ φ`). -/
 def extCofEval0 (φ : Cof 0) : Bool :=

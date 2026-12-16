@@ -131,6 +131,24 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.Tm.tsubstFastAtM_cost_le",
     "Feijoa.Syntax.Ty.tsubstFastAtM_val",
     "Feijoa.Syntax.Tm.tsubstFastAtM_val",
+    "Feijoa.Syntax.Ty.tshiftFastM_cost",
+    "Feijoa.Syntax.Ty.tshiftFastM_val",
+    "Feijoa.Syntax.Ty.dshiftFastM_cost",
+    "Feijoa.Syntax.Ty.dshiftFastM_val",
+    "Feijoa.Syntax.Ty.dsubstFastM_cost",
+    "Feijoa.Syntax.Ty.dsubstFastM_val",
+    "Feijoa.Syntax.Ty.tsubstFastM_cost_le",
+    "Feijoa.Syntax.Ty.tsubstFastM_val",
+    "Feijoa.Syntax.Tm.tshiftFastM_cost",
+    "Feijoa.Syntax.Tm.tshiftFastM_val",
+    "Feijoa.Syntax.Tm.dshiftFastM_cost",
+    "Feijoa.Syntax.Tm.dshiftFastM_val",
+    "Feijoa.Syntax.Tm.dsubstFastM_cost",
+    "Feijoa.Syntax.Tm.dsubstFastM_val",
+    "Feijoa.Syntax.Tm.tsubstFastM_cost_le",
+    "Feijoa.Syntax.Tm.tsubstFastM_val",
+    "Feijoa.Extract.extCofSatIdBoolM_cost_le",
+    "Feijoa.Extract.extCofSatIdBoolM_val",
     "Feijoa.Frontend.nameEqM_cost",
     "Feijoa.Frontend.nameEqM_val",
     "Feijoa.Frontend.modNameEqM_cost",
@@ -707,8 +725,9 @@ ALLOWED_LAYER_IMPORTS = {
     "CLI":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI"},
     "LSP":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI", "LSP"},
     "Bridge":   {"Syntax", "Rules", "Kernel", "Model", "Frontend", "Extract", "CLI", "Bridge"},
-    # Cost measures and proofs (issue #100): only Feijoa/Audit.lean imports them.
-    "Cost":     {"Syntax", "Rules", "Kernel", "Frontend", "Cost"},
+    # Cost measures and proofs (issue #100): only Feijoa/Audit.lean imports them. `Extract` since
+    # issue #124 (row 2), for the extraction reducer's counted sources.
+    "Cost":     {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "Cost"},
 }
 # Roots that build the `feijoa` binary must never pull in the cost proofs.
 NO_COST_ROOTS = {pathlib.Path("Feijoa.lean"), pathlib.Path("Main.lean")}

@@ -316,6 +316,16 @@ example :
 example : Feijoa.Extract.isRefutable0 (.ceq .zero .zero) = false := rfl
 example : Feijoa.Extract.isRefutable0 (.call (.ceq (.var 0) (.var 0))) = false := rfl
 
+-- Issue #124: `extCofSatIdBool` (the `Id` run of the counted `extCofSatIdBoolM`) compares dimensions
+-- with the flat `Dim.beq`, which agrees with `decide` on every pair, and short-circuits `∨`/`∧`.
+#guard (let ds : List (Dim 2) := [.zero, .one, .var 0, .var 1]
+  ds.all fun r => ds.all fun s => Dim.beq r s == decide (r = s))
+example : Feijoa.Extract.extCofSatIdBool (d := 2) (.ceq (.var 1) (.var 1)) = true := rfl
+example : Feijoa.Extract.extCofSatIdBool (d := 2) (.ceq (.var 0) (.var 1)) = false := rfl
+example : Feijoa.Extract.extCofSatIdBool (d := 1) (.ceq (.var 0) .zero) = false := rfl
+example : Feijoa.Extract.extCofSatIdBool (d := 0) (.cor .cbot (.call (.ceq (.var 0) (.var 0)))) = true := rfl
+example : Feijoa.Extract.extCofSatIdBool (d := 0) (.cand .ctop (.ceq .one .zero)) = false := rfl
+
 -- Compound-boundary `uaNegCompound`: `.cGlue ((i = 0 ∧ ⊤) ∨ (i = 1 ∧ ⊤)) ...`
 -- Previously failed in `extractToIR` with `.liveCubicalOp` because `stripFresh0Aux` stopped at `.cand`.
 private def uaNegCompound : Tm 0 0 :=
