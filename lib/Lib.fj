@@ -35,6 +35,7 @@ import Hierarchy.Apartness
 import Hierarchy.Monoid
 import Hierarchy.Group
 import Hierarchy.Ring
+import Hierarchy.RingTactic
 import Hierarchy.ApartRing
 import Hierarchy.Field
 import Hierarchy.OrderedRing

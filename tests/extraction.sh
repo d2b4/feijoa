@@ -911,6 +911,60 @@ with open(sys.argv[3]) as f:
 assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "UNSOLVED_HOLE", d3
 PY
 
+echo "  -> Testing the V2 ring tactic (#302): the 33 corpus identities, a generic ring, and five refusals for their stated reasons"
+mkdir -p "$scratch/ring"
+"$feijoa_bin" check --root lib examples/v2/RingCorpus.fj > "$scratch/ring/corpus.out"
+ring_ok=$(grep -c '^  theorem V2.RingCorpus\..* (assumptions: \[\])$' "$scratch/ring/corpus.out" || true)
+if [[ "$ring_ok" -ne 35 ]]; then
+  echo "ERROR: expected 35 theorems of examples/v2/RingCorpus.fj accepted with no assumptions, got $ring_ok" >&2
+  cat "$scratch/ring/corpus.out" >&2
+  exit 1
+fi
+# Generated locals are `_r<k>`: a parameter of that name must not be captured, and the false
+# twin of a true identity must stay refused (renaming invariance for the new binders).
+cat > "$scratch/ring/RingNames.fj" <<'FJ'
+module RingNames
+import Foundations.Prelude
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Hierarchy.RingTactic
+theorem names (_r0 _r1 r : Q) :
+    mult_Q (plus_Q _r0 _r1) r = plus_Q (mult_Q r _r1) (mult_Q _r0 r) :=
+  by { ring iscommutativering_Q }
+theorem keyword_only_as_tactic (ring : Q) : plus_Q ring zero_Q = ring :=
+  by { ring iscommutativering_Q }
+theorem ring_still_a_name (ring : Q) : ring = ring := by { exact <i> ring }
+FJ
+"$feijoa_bin" check --root lib "$scratch/ring/RingNames.fj" > /dev/null
+ring_hdr='module RingBad
+import Foundations.Prelude
+import Numbers.Rationals
+import Numbers.RationalsRing'
+printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (_r0 _r1 r : Q) :\n    mult_Q (plus_Q _r0 _r1) r = plus_Q (mult_Q r _r1) (mult_Q _r1 r) :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NotIdentity.fj"
+printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (b : Bool) : b = b :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NotEquation.fj"
+printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x : Q) : Pi (y : Q) -> plus_Q x y = plus_Q y x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NotEquationPi.fj"
+printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x y : Q) : plus_Q x y = plus_Q y x :=\n  by { ring Q_plus_comm }\n' "$ring_hdr" > "$scratch/ring/NotCommRing.fj"
+printf '%s\ntheorem bad (x y : Q) : plus_Q x y = plus_Q y x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NoImport.fj"
+for case in NotIdentity:"different normal forms" NotEquation:"not an equation in the carrier" NotEquationPi:"not an equation in the carrier" NotCommRing:"not a structure 'IsCommutativeRing" NoImport:"needs 'import Hierarchy.RingTactic'"; do
+  f="${case%%:*}"
+  want="${case#*:}"
+  set +e
+  "$feijoa_bin" check --root lib --json "$scratch/ring/$f.fj" 2> "$scratch/ring/$f.json" > /dev/null
+  rc=$?
+  set -e
+  if [[ "$rc" -ne 1 ]]; then
+    echo "ERROR: ring negative control $f: expected exit 1, got $rc" >&2
+    exit 1
+  fi
+  python3 - "$scratch/ring/$f.json" "$want" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == "RING_FAILED", d
+assert sys.argv[2] in d["message"], (sys.argv[2], d["message"])
+PY
+done
+
 echo "  -> Testing M5.2 V2 implicits, @f, El/code/lift, dual let & scope/face/meta CLI diagnostics"
 mkdir -p "$scratch/v2m52"
 cat > "$scratch/v2m52/Lib.fj" <<'FJ'

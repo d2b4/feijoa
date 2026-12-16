@@ -10,7 +10,7 @@ token cleanly via `.v1 TokKind`.
 Backwards compatibility empirically verified against all 10 `examples/*.fj` files:
 - `rec` remains an ordinary identifier (used in `NatAdd`, `NatBase`, `NatPaths`, `BinNat`).
 - `Path`, `sym`, `trans`, `cong`, `intro`, `exact`, `refine`, `apply`, `rfl`, `ap`,
-  `cases`, `induction`, `rewrite` remain ordinary identifiers (parsed contextually).
+  `cases`, `induction`, `rewrite`, `ring` remain ordinary identifiers (parsed contextually).
 
 Total fuel-bounded over `List Char`; strictly within `[propext]`.
 -/

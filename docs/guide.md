@@ -224,6 +224,7 @@ Inside any `theorem` or `opaque` body, `by { t1; t2; ... }` runs a semicolon-sep
 | `cases x` | Case-splits `x` on `Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Quot`, or `Pushout` |
 | `induction x` | Like `cases x`, binding inductive hypothesis `ih` on recursive branches (`Nat`, `List`) |
 | `rewrite p` / `rewrite <- p` | Rewrites occurrences of the LHS (or RHS with `<-`) of `p : a = b` (via cubical `coe`) or `p : Id A a b` (via `idRec`) |
+| `ring C` | Closes `x = y` when it is an identity of commutative rings, for `C : IsCommutativeRing plus mult z o neg` and the carrier of `=` the ring's. Any subterm that is not one of the five operations applied to its arguments is an atom. The module imports `Hierarchy.RingTactic`, whose lemmas the emitted proof applies; the kernel checks that proof ([design](design/ring-automation.md)) |
 
 ### Example: proving commutativity of addition
 
@@ -302,6 +303,7 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 | `UNSOLVED_LEVEL_META` | Polymorphic `.{u}` level argument not fixed by context (e.g. `ap` into a raw `Ty` path) | Supply explicit level arguments such as `ap.{0, 0}` or `ua.{1}` |
 | `META_SCOPE_ESCAPE` / `META_FACE_ESCAPE` | Metavariable would depend on a later local variable or face hypothesis | Move the placeholder inside the binder/face or annotate the outer type explicitly |
 | `REWRITE_MOTIVE_ILL_TYPED` | `rewrite p` attempted a UIP-dependent substitution | Reformulate using `PathP`/dependent transport or `J` (`V2.Identity`) |
+| `RING_FAILED` | `ring C` met a goal that is not an equation in `C`'s carrier, a `C` that is not an `IsCommutativeRing`, a missing `import Hierarchy.RingTactic`, or two sides with different normal forms (not a ring identity); the message says which | Fix the named cause; a field identity (division) is not a ring identity yet |
 | `TACTIC_IN_TRANSPARENT_DEF` | `by { ... }` used inside a transparent `def` | Change `def` to `theorem`/`opaque`, or write an explicit term/`match` body |
 | `NAME_CAPTURE` | A zeta-expanded `let`, scrutinee constructor form, or recursive `match` pattern/inner binder would capture or shadow a live variable/parameter | Rename the shadowing binder (pattern variable, `let` binding, or inner `fun` variable) |
 | `SCRUTINEE_NEEDS_NAMED_BINDERS` | A recursive branch uses the matched variable, which there stands for `succ k` / `cons h t`, but a pattern binder is `_` or repeated | Name the pattern binders distinctly (`cons h t`) |

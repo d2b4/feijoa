@@ -1,0 +1,93 @@
+-- Origin: written for Feijoa: the lemma basis of the `V2` `ring` tactic (docs/design/ring-automation.md, issue #302)
+--
+-- Every lemma takes the commutative ring `C` explicitly (ADR-19) and states one rewrite step of
+-- the tactic's normalizer. `ring C` emits a proof term that applies only these lemmas, `trans`
+-- and `sym`, so a module that uses the tactic imports this one. The kernel checks every proof
+-- the tactic emits; nothing here is trusted beyond the ordinary checking of this module.
+
+module Hierarchy.RingTactic
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+
+section RingTactic
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} (C : IsCommutativeRing.{u} plus mult z o neg)
+  include C
+
+  -- Paths: the tactic chains its steps with these, so its proofs name nothing outside this module.
+  theorem ringtac_refl (x : A) : x = x :=
+    <i> x
+  theorem ringtac_trans {x y w : A} (p : x = y) (q : y = w) : x = w :=
+    trans.{u} p q
+  theorem ringtac_sym {x y : A} (p : x = y) : y = x :=
+    sym.{u} p
+
+  -- Addition: the abelian group laws.
+  theorem ringtac_plus_assoc (x y w : A) : plus x (plus y w) = plus (plus x y) w :=
+    C.ring_plus_group.sg_assoc x y w
+  theorem ringtac_plus_comm (x y : A) : plus x y = plus y x :=
+    C.ring_plus_group.abgroup_comm x y
+  theorem ringtac_plus_0_l (x : A) : plus z x = x :=
+    C.ring_plus_group.monoid_unit_l x
+  theorem ringtac_plus_0_r (x : A) : plus x z = x :=
+    C.ring_plus_group.monoid_unit_r x
+  theorem ringtac_plus_neg_l (x : A) : plus (neg x) x = z :=
+    C.ring_plus_group.group_inv_l x
+  theorem ringtac_plus_neg_r (x : A) : plus x (neg x) = z :=
+    C.ring_plus_group.group_inv_r x
+
+  -- Multiplication: the commutative monoid laws and distributivity.
+  theorem ringtac_mult_assoc (x y w : A) : mult x (mult y w) = mult (mult x y) w :=
+    C.ring_mult_monoid.sg_assoc x y w
+  theorem ringtac_mult_comm (x y : A) : mult x y = mult y x :=
+    C.cring_mult_comm x y
+  theorem ringtac_mult_1_l (x : A) : mult o x = x :=
+    C.ring_mult_monoid.monoid_unit_l x
+  theorem ringtac_mult_1_r (x : A) : mult x o = x :=
+    C.ring_mult_monoid.monoid_unit_r x
+  theorem ringtac_distr_l (x y w : A) : mult x (plus y w) = plus (mult x y) (mult x w) :=
+    C.ring_distr_l x y w
+  theorem ringtac_distr_r (x y w : A) : mult (plus x y) w = plus (mult x w) (mult y w) :=
+    C.ring_distr_r x y w
+
+  -- The five helper lemmas of the spike, generic over `C`, and the two sign rules.
+  theorem ringtac_neg_neg (x : A) : neg (neg x) = x :=
+    group_inv_inv.{u} C.ring_plus_group.toIsGroup x
+  theorem ringtac_neg_zero : neg z = z :=
+    group_inv_unit.{u} C.ring_plus_group.toIsGroup
+  theorem ringtac_neg_plus (x y : A) : neg (plus x y) = plus (neg x) (neg y) :=
+    abgroup_inv_op.{u} C.ring_plus_group x y
+  theorem ringtac_mult_0_l (x : A) : mult z x = z :=
+    ring_mult_0_l.{u} C.toIsRing x
+  theorem ringtac_mult_0_r (x : A) : mult x z = z :=
+    ring_mult_0_r.{u} C.toIsRing x
+  theorem ringtac_neg_mult_l (x y : A) : mult (neg x) y = neg (mult x y) :=
+    ring_neg_mult_l.{u} C.toIsRing x y
+  theorem ringtac_neg_mult_r (x y : A) : mult x (neg y) = neg (mult x y) :=
+    ring_neg_mult_r.{u} C.toIsRing x y
+  theorem ringtac_neg_mult_neg (x y : A) : mult (neg x) (neg y) = mult x y :=
+    trans.{u} (ring_neg_mult_l.{u} C.toIsRing x (neg y))
+      (trans.{u} (ap.{u, u} neg (ring_neg_mult_r.{u} C.toIsRing x y))
+        (group_inv_inv.{u} C.ring_plus_group.toIsGroup (mult x y)))
+
+  -- Congruence: rewriting one argument of an operation.
+  theorem ringtac_plus_congl {x y : A} (p : x = y) (w : A) : plus x w = plus y w :=
+    ap.{u, u} (fun v => plus v w) p
+  theorem ringtac_plus_congr (w : A) {x y : A} (p : x = y) : plus w x = plus w y :=
+    ap.{u, u} (plus w) p
+  theorem ringtac_plus_cong {x y v w : A} (p : x = y) (q : v = w) : plus x v = plus y w :=
+    ap011.{u, u, u} plus p q
+  theorem ringtac_mult_congl {x y : A} (p : x = y) (w : A) : mult x w = mult y w :=
+    ap.{u, u} (fun v => mult v w) p
+  theorem ringtac_mult_congr (w : A) {x y : A} (p : x = y) : mult w x = mult w y :=
+    ap.{u, u} (mult w) p
+  theorem ringtac_mult_cong {x y v w : A} (p : x = y) (q : v = w) : mult x v = mult y w :=
+    ap011.{u, u, u} mult p q
+  theorem ringtac_neg_cong {x y : A} (p : x = y) : neg x = neg y :=
+    ap.{u, u} neg p
+end RingTactic

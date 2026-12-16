@@ -80,6 +80,8 @@ mutual
     | cases (x : Name)
     | induction (x : Name)
     | rewrite (rev : Bool) (p : V2Expr)
+    /-- `ring C`: prove a commutative-ring identity, `C : IsCommutativeRing plus mult z o neg`. -/
+    | ring (C : V2Expr)
 
   /-- Factored `V2` surface expression (`~33` constructors vs. `66` unfactored). -/
   inductive V2Expr where
@@ -1086,7 +1088,7 @@ structure V2AnySpec (σ : Type) where
 
 mutual
   def V2Tactic.anyScoped {σ : Type} (spec : V2AnySpec σ) : V2Tactic → σ → Bool
-    | .exact e, s | .refine e, s | .apply e, s | .trans e, s | .ap e, s | .rewrite _ e, s =>
+    | .exact e, s | .refine e, s | .apply e, s | .trans e, s | .ap e, s | .rewrite _ e, s | .ring e, s =>
         V2Expr.anyScoped spec e (spec.enterChild s)
     | _, _ => false
 
@@ -1441,6 +1443,7 @@ mutual
     | .trans e, s => .trans (V2Expr.mapScoped spec e s)
     | .ap e, s => .ap (V2Expr.mapScoped spec e s)
     | .rewrite rev e, s => .rewrite rev (V2Expr.mapScoped spec e s)
+    | .ring e, s => .ring (V2Expr.mapScoped spec e s)
     | t, _ => t
 
   def V2Tactics.mapScoped {σ : Type} (spec : V2MapSpec σ) : List V2Tactic → σ → List V2Tactic
@@ -1674,6 +1677,7 @@ mutual
     | .cases x1 => fun | .cases x2 => nameEq x1 x2 | _ => false
     | .induction x1 => fun | .induction x2 => nameEq x1 x2 | _ => false
     | .rewrite r1 p1 => fun | .rewrite r2 p2 => r1 == r2 && V2Expr.beq p1 p2 | _ => false
+    | .ring c1 => fun | .ring c2 => V2Expr.beq c1 c2 | _ => false
 
   def V2Tactics.beq : List V2Tactic → List V2Tactic → Bool
     | [] => fun | [] => true | _ => false
