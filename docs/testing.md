@@ -60,7 +60,7 @@ bash scripts/bench.sh              # reproducible V1/V2 CLI check, native C, and
 
 ### On GitHub Actions
 
-[`verify.yml`](../.github/workflows/verify.yml) runs the same `verify.sh` on a GitHub machine. It starts only when asked, because each run spends the account's Actions minutes:
+[`verify.yml`](../.github/workflows/verify.yml) runs the same `verify.sh` on a GitHub machine, then the library gate `scripts/verify-lib.sh`, which `verify.sh` runs only as `--self-test`. It starts only when asked, because each run spends the account's Actions minutes:
 
 ```sh
 gh workflow run verify.yml --ref <branch>

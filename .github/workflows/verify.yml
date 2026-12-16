@@ -1,4 +1,5 @@
-# Runs Feijoa's verification gates on a GitHub machine (issue #6).
+# Runs Feijoa's verification gates, then the library gate for lib/, on a
+# GitHub machine (issue #6).
 #
 # It starts only when asked, once per pull request just before its merge,
 # because each run spends the account's Actions minutes. It starts from the
@@ -26,3 +27,5 @@ jobs:
       - uses: ./.github/actions/build-setup
       - name: verify.sh
         run: /usr/bin/time -v bash scripts/verify.sh
+      - name: verify-lib.sh
+        run: bash scripts/verify-lib.sh
