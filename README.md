@@ -96,7 +96,7 @@ Fragments `F1`–`F6b`, `V1`/`V2`/`V3`, and Phase 8 hardening (set quotients and
 
 *Untrusted input:* `--fuel` bounds recursion depth, not time. Use `--timeout-ms N` when checking files you did not write.
 
-*Distribution note:* Feijoa is currently a source-built research repository verified locally via `bash scripts/verify.sh`; hosted CI workflows, binary release packaging, and a repository license file are not yet configured.
+*Distribution note:* Feijoa is currently a source-built research repository, verified by `bash scripts/verify.sh` locally or on GitHub Actions ([docs/testing.md §4](docs/testing.md#4-full-integration-gate--benchmarks)); binary release packaging and a repository license file are not yet configured.
 
 ## Documentation map
 

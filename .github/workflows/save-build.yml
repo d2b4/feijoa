@@ -1,0 +1,51 @@
+# Saves main's build, so that a check of a pull request rebuilds only what the
+# pull request changes (issue #6).
+#
+# It runs when main changes a file the build depends on, and only builds:
+# verify.yml already ran the gates on the same tree before the merge. GitHub
+# lets a branch read main's saved builds but not write them, so a pull request
+# cannot change what another one starts from. GitHub deletes the oldest saved
+# builds past 10 GB.
+name: save-build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**.lean"
+      - lakefile.toml
+      - lake-manifest.json
+      - lean-toolchain
+      - .github/**
+
+permissions:
+  contents: read
+
+# A newer merge waits for the running save instead of cancelling it.
+concurrency:
+  group: save-build
+  cancel-in-progress: false
+
+jobs:
+  save:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-setup
+      - name: Build everything verify.sh builds
+        run: |
+          lake build
+          lake build FeijoaCost FeijoaAudit feijoa-audit
+          # One at a time, as verify.sh does: each can need about 6 GB.
+          for f in FeijoaTests/Frontend/*.lean; do
+            lake build "FeijoaTests.Frontend.$(basename "$f" .lean)"
+          done
+          lake build FeijoaTests
+      - name: Save the build
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}-${{ github.sha }}

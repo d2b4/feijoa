@@ -85,6 +85,7 @@ feijoa/
 ├── lib/                       # Library (Phase 12): Foundations/ (Prelude, Equiv), ports from Quince, Lib.fj root module, LEDGER.md, README.md; never imported by Feijoa/
 ├── scripts/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
+│   ├── prune-build.py         # Drops build outputs of deleted modules from a restored build (GitHub Actions)
 │   ├── verify_lib.py          # Library gate implementation (verify-lib.sh is a thin shim)
 │   ├── verify-lib.sh          # Library gate for lib/ (provenance, ledger review, default + --v1-strict recheck, pilot numbers); self-test runs in Gate [7/7]
 │   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7], [5/7], and [7/7]

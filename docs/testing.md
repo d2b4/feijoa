@@ -58,6 +58,18 @@ bash scripts/verify.sh             # all 7 gates (incl. scripts/test-verify-gate
 bash scripts/bench.sh              # reproducible V1/V2 CLI check, native C, and hot-loop univalence timings
 ```
 
+### On GitHub Actions
+
+[`verify.yml`](../.github/workflows/verify.yml) runs the same `verify.sh` on a GitHub machine. It starts only when asked, because each run spends the account's Actions minutes:
+
+```sh
+gh workflow run verify.yml --ref <branch>
+```
+
+It starts from the build that [`save-build.yml`](../.github/workflows/save-build.yml) keeps for `main`, so it rebuilds only what the branch changes. `save-build.yml` runs after a merge that changes Lean or build files, and only builds. A branch can read `main`'s saved build but not write it. Saved builds are trusted as a local `.lake` is: Lake rebuilds whatever differs in content, and `scripts/prune-build.py` drops the outputs of deleted modules.
+
+Measured on 2026-12-16 at `e7034b4` (2 cores, 7.6 GB, GitHub's job times): 41 min from scratch, and 4 min 42 s from a saved build with nothing to rebuild. A change to a low-level module rebuilds much of the tree and falls in between.
+
 ## 5. Test design lessons from the 2026-11-26 review
 
 The review found eight defects in code that passed all seven gates, 635 Lean-checked assertions and a 2,100-line CLI suite. Each one traces to a kind of test the suite did not have. The table records the gap and the test that now covers it, so that the next feature starts from the property and not only from examples.

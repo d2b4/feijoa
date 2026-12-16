@@ -112,4 +112,4 @@ These are boundaries of the current design, not defects. Each is owned by the li
 | Polymorphic entries and live runtime cubical operations are rejected at extraction. | [guide.md](guide.md) |
 | An unannotated β-redex is derivable but uncheckable; completeness is stated for annotated signatures. | [design/kernel.md](design/kernel.md) |
 | `Main.lean`, the LSP server loop and `tools/` are unverified drivers around verified functions. | [design/README.md](design/README.md#trust-boundary-accounting) |
-| No license file (#10) or hosted CI (#6) yet; [design/compatibility.md](design/compatibility.md) states the compatibility policy. | [README.md](../README.md), [PLAN.md](../PLAN.md) |
+| No license file yet (#10); [design/compatibility.md](design/compatibility.md) states the compatibility policy. | [README.md](../README.md), [PLAN.md](../PLAN.md) |

@@ -1,0 +1,28 @@
+# Runs Feijoa's verification gates on a GitHub machine (issue #6).
+#
+# It starts only when asked, once per pull request just before its merge,
+# because each run spends the account's Actions minutes. It starts from the
+# build that save-build.yml keeps for main, and saves nothing itself.
+name: verify
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-setup
+      - name: verify.sh
+        run: /usr/bin/time -v bash scripts/verify.sh
