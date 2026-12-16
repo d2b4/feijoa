@@ -15,7 +15,7 @@
 #   D17    higher-path substitution checks cleanly in both V2 and --v1-strict within 1 s, does not
 #          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
 #   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
-#          by a bounded ratio from N to 2N on the workloads of #97, #98, #249, D17 and D18
+#          by a bounded ratio from N to 2N on the workloads of #97, #98, #152, #249, #258, #301, D17 and D18
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -3365,7 +3365,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, and N-vs-2N ratios for #97, #98, #249, #301, D17, D18"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, and N-vs-2N ratios for #97, #98, #152, #249, #258, #301, D17, D18"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
 
@@ -3453,6 +3453,13 @@ def wD18(n):  # wrap^n transparent mismatch, rejected (D18: exponential unfoldin
             f"    PathP (_. Nat) {nest('zero')} {nest('zero')} :=\n"
             f"  fun (q : PathP (_. Nat) {nest('zero')} {nest('(succ zero)')}) => q\n", [], 1)
 
+def w258(n):  # a self-call under n applications of an explicit-only global, accepted (#258: noImpApp retry, 2^n)
+    body = "f k"
+    for _ in range(n):
+        body = f"w ({body})"
+    return (f"module R258x{n}\ndef w (x : Nat) : Nat := x\ndef f (n : Nat) : Nat :=\n"
+            f"  match n with\n  | zero => zero\n  | succ k => {body}\n  end\n", [], 0)
+
 BLOW = """module RBlow{n}
 def andb (a b : Bool) : Bool :=
   match a with
@@ -3476,7 +3483,7 @@ def w301h(n):  # n nested hcom systems on the disjunctive face i = 0 \/ i = 1 (#
     return (f"module R301h{n}\ntheorem t (x : Nat) : x = x :=\n  <i> hcom Nat 0 1 [i = 0 \\/ i = 1 -> j. {body}] x\n",
             [], 0)
 
-def w301s(n):  # n nested splits on i = 0 \/ i = 1 inside one such hcom (#301)
+def w301s(n):  # n nested splits on i = 0 \/ i = 1 inside one such hcom (#301; #152: each split's cover check)
     body = "x"
     for _ in range(n):
         body = f"split [i = 0 \\/ i = 1 -> {body} | 0 = 1 -> x]"
@@ -3513,17 +3520,20 @@ assert stats_of(missing, expect=1)["code"] == "MISSING_MODULE"
 # 3. Ratios. Each workload runs at N and 2N; the allocation count may grow by at most 1.25 * 2^p.
 # The bounds are empirical ceilings at the pinned N, not the workloads' degrees: #97 and #98 grow at
 # least cubically and #249 superlinearly over larger N (docs/design/compatibility.md §4.9, research
-# log). They still catch the exponential growth each issue's defect caused. #258 joins when its fix merges. #301's
-# nested disjunctive faces grow about quadratically now that conversion lists only consistent face branches.
+# log). They still catch the exponential growth each issue's defect caused. #301's nested disjunctive faces grow
+# about quadratically now that conversion lists only consistent face branches. The nested splits also guard #152:
+# each split's cover check decides entailment under n copies of i = 0 \/ i = 1, and with the full DNF enumeration
+# (entailsSpec) in place of entailsFast the count went from 13,144 at n = 8 to 4,464,355 at n = 16 (research log).
 def allocations(name, wl, n):
     src, args, expect = wl(n)
-    out = stats_of(write(f"{name.strip('#')}_{n}", src), *args, expect=expect)
+    out = stats_of(write(f"{name.strip('#').replace('/#', '_')}_{n}", src), *args, expect=expect)
     if expect == 1:
         assert out["code"] == "TYPE_MISMATCH", out
     return out["stats"]["allocations"]
 
 CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#249", w249, 20, 1), ("D17", wD17, 4096, 0),
-         ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s", w301s, 16, 2)]
+         ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s/#152", w301s, 16, 2),
+         ("#258", w258, 10, 1)]
 for name, wl, n, p in CASES:
     a1, a2 = allocations(name, wl, n), allocations(name, wl, 2 * n)
     bound = 1.25 * 2 ** p
