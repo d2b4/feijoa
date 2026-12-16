@@ -5,6 +5,7 @@ import Feijoa.Cost.Steps
 import Feijoa.Cost.Subst
 import Feijoa.Cost.Span
 import Feijoa.Cost.ValidateApp
+import Feijoa.Cost.ExtractReduce
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -204,6 +205,96 @@ example :
       (hd : d0 + dd = d) (hn : n0 + td = n) (t : Feijoa.Syntax.Tm d n),
       (t.tsubstFastAtM (m := Feijoa.Cost) s dd td hd hn).val = t.tsubstFastAt s dd td hd hn :=
   @Feijoa.Syntax.Tm.tsubstFastAtM_val
+
+-- Issue #124: the no-binder shorthands' counted sources (`Feijoa.Syntax.FastSubst.Counted`) and the
+-- extraction reducer's cofibration evaluator. Shifts and dimension substitutions take exactly
+-- `size + cofSize` steps, term substitutions at most `size * (weight + 1)`, and the evaluator at
+-- most one step per `Cof` node; each computes production's value.
+example :
+    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n),
+      (A.tshiftFastM (m := Feijoa.Cost)).cost = A.size + A.cofSize :=
+  @Feijoa.Syntax.Ty.tshiftFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n), (A.tshiftFastM (m := Feijoa.Cost)).val = A.tshiftFast :=
+  @Feijoa.Syntax.Ty.tshiftFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n),
+      (A.dshiftFastM (m := Feijoa.Cost)).cost = A.size + A.cofSize :=
+  @Feijoa.Syntax.Ty.dshiftFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n), (A.dshiftFastM (m := Feijoa.Cost)).val = A.dshiftFast :=
+  @Feijoa.Syntax.Ty.dshiftFastM_val
+
+example :
+    ∀ {k d n : Nat} (s : Feijoa.Syntax.FastDSub k d) (A : Feijoa.Syntax.Ty d n),
+      (A.dsubstFastM (m := Feijoa.Cost) s).cost = A.size + A.cofSize :=
+  @Feijoa.Syntax.Ty.dsubstFastM_cost
+
+example :
+    ∀ {k d n : Nat} (s : Feijoa.Syntax.FastDSub k d) (A : Feijoa.Syntax.Ty d n),
+      (A.dsubstFastM (m := Feijoa.Cost) s).val = A.dsubstFast s :=
+  @Feijoa.Syntax.Ty.dsubstFastM_val
+
+example :
+    ∀ {d k n : Nat} (s : Feijoa.Syntax.FastTSub d k n) (A : Feijoa.Syntax.Ty d n),
+      (A.tsubstFastM (m := Feijoa.Cost) s).cost ≤ A.size * (s.weight + 1) :=
+  @Feijoa.Syntax.Ty.tsubstFastM_cost_le
+
+example :
+    ∀ {d k n : Nat} (s : Feijoa.Syntax.FastTSub d k n) (A : Feijoa.Syntax.Ty d n),
+      (A.tsubstFastM (m := Feijoa.Cost) s).val = A.tsubstFast s :=
+  @Feijoa.Syntax.Ty.tsubstFastM_val
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d n),
+      (t.tshiftFastM (m := Feijoa.Cost)).cost = t.size + t.cofSize :=
+  @Feijoa.Syntax.Tm.tshiftFastM_cost
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d n), (t.tshiftFastM (m := Feijoa.Cost)).val = t.tshiftFast :=
+  @Feijoa.Syntax.Tm.tshiftFastM_val
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d n),
+      (t.dshiftFastM (m := Feijoa.Cost)).cost = t.size + t.cofSize :=
+  @Feijoa.Syntax.Tm.dshiftFastM_cost
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d n), (t.dshiftFastM (m := Feijoa.Cost)).val = t.dshiftFast :=
+  @Feijoa.Syntax.Tm.dshiftFastM_val
+
+example :
+    ∀ {k d n : Nat} (s : Feijoa.Syntax.FastDSub k d) (t : Feijoa.Syntax.Tm d n),
+      (t.dsubstFastM (m := Feijoa.Cost) s).cost = t.size + t.cofSize :=
+  @Feijoa.Syntax.Tm.dsubstFastM_cost
+
+example :
+    ∀ {k d n : Nat} (s : Feijoa.Syntax.FastDSub k d) (t : Feijoa.Syntax.Tm d n),
+      (t.dsubstFastM (m := Feijoa.Cost) s).val = t.dsubstFast s :=
+  @Feijoa.Syntax.Tm.dsubstFastM_val
+
+example :
+    ∀ {d k n : Nat} (s : Feijoa.Syntax.FastTSub d k n) (t : Feijoa.Syntax.Tm d n),
+      (t.tsubstFastM (m := Feijoa.Cost) s).cost ≤ t.size * (s.weight + 1) :=
+  @Feijoa.Syntax.Tm.tsubstFastM_cost_le
+
+example :
+    ∀ {d k n : Nat} (s : Feijoa.Syntax.FastTSub d k n) (t : Feijoa.Syntax.Tm d n),
+      (t.tsubstFastM (m := Feijoa.Cost) s).val = t.tsubstFast s :=
+  @Feijoa.Syntax.Tm.tsubstFastM_val
+
+example :
+    ∀ {d : Nat} (φ : Feijoa.Syntax.Cof d),
+      (Feijoa.Extract.extCofSatIdBoolM (m := Feijoa.Cost) φ).cost ≤ φ.size :=
+  @Feijoa.Extract.extCofSatIdBoolM_cost_le
+
+example :
+    ∀ {d : Nat} (φ : Feijoa.Syntax.Cof d),
+      (Feijoa.Extract.extCofSatIdBoolM (m := Feijoa.Cost) φ).val = Feijoa.Extract.extCofSatIdBool φ :=
+  @Feijoa.Extract.extCofSatIdBoolM_val
 
 -- Issue #124: `Span.nameEq` and `Span.modNameEq` monadic step bounds and value agreement.
 example :
@@ -510,6 +601,24 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubstFastAtM_cost_le
 #print axioms Feijoa.Syntax.Ty.tsubstFastAtM_val
 #print axioms Feijoa.Syntax.Tm.tsubstFastAtM_val
+#print axioms Feijoa.Syntax.Ty.tshiftFastM_cost
+#print axioms Feijoa.Syntax.Ty.tshiftFastM_val
+#print axioms Feijoa.Syntax.Ty.dshiftFastM_cost
+#print axioms Feijoa.Syntax.Ty.dshiftFastM_val
+#print axioms Feijoa.Syntax.Ty.dsubstFastM_cost
+#print axioms Feijoa.Syntax.Ty.dsubstFastM_val
+#print axioms Feijoa.Syntax.Ty.tsubstFastM_cost_le
+#print axioms Feijoa.Syntax.Ty.tsubstFastM_val
+#print axioms Feijoa.Syntax.Tm.tshiftFastM_cost
+#print axioms Feijoa.Syntax.Tm.tshiftFastM_val
+#print axioms Feijoa.Syntax.Tm.dshiftFastM_cost
+#print axioms Feijoa.Syntax.Tm.dshiftFastM_val
+#print axioms Feijoa.Syntax.Tm.dsubstFastM_cost
+#print axioms Feijoa.Syntax.Tm.dsubstFastM_val
+#print axioms Feijoa.Syntax.Tm.tsubstFastM_cost_le
+#print axioms Feijoa.Syntax.Tm.tsubstFastM_val
+#print axioms Feijoa.Extract.extCofSatIdBoolM_cost_le
+#print axioms Feijoa.Extract.extCofSatIdBoolM_val
 #print axioms Feijoa.Frontend.nameEqM_cost
 #print axioms Feijoa.Frontend.nameEqM_val
 #print axioms Feijoa.Frontend.modNameEqM_cost

@@ -95,6 +95,7 @@ def strictCostRoots : List Name := [
   `Feijoa.Syntax.FastTSub.applyVar, `Feijoa.Syntax.Ctx.lookupFast,
   `Feijoa.Syntax.Tm.dsubstFastAt, `Feijoa.Syntax.Ty.dsubstFastAt, `Feijoa.Syntax.Ctx.dsubstFast,
   `Feijoa.Rules.cofSolveFast, `Feijoa.Rules.entailsFast, `Feijoa.Rules.entailsDec, `Feijoa.Rules.cofEqDec,
+  `Feijoa.Extract.extCofSatIdBool,
   `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq,
   `Feijoa.Frontend.V2.memName, `Feijoa.Frontend.V2.allowsImportName,
   `Feijoa.Frontend.V2.collectV2App, `Feijoa.Frontend.V2.recLvlsMatch,
@@ -167,12 +168,12 @@ def costRatchets : List CostRatchet := [
   { label := "ValidateApp"
     roots := [`Feijoa.Frontend.V2.checkV2AppSpine]
     allow := [] },
-  -- The extraction reducer (issue #124): `Dim` equality through `decide` in the `split`/`com`
-  -- face checks and the cofibration evaluator; no `Fin.cases` (issue #125).
+  -- The extraction reducer (issue #124): `decide` on `Dim` equality in the `coe*`/`com`/`fhcom`
+  -- endpoint checks and on `Cof`/`Tm`/`Ty` equality in the `unglue` check; no `Fin.cases`
+  -- (issue #125). The cofibration evaluator compares with the flat `Dim.beq` instead.
   { label := "ExtractReduce"
     roots := [`Feijoa.Extract.extWhnfTm, `Feijoa.Extract.extNormTy]
     allow := [
-      ("Feijoa.Extract.extCofSatIdBool._f", ["Decidable.decide"]),
       ("Feijoa.Extract.extWhnfTm._f", ["Decidable.decide"])
     ] }
 ]
@@ -298,6 +299,11 @@ def countedFunctions : List Name := [
   `Feijoa.Syntax.Cof.dsubstFastAtM, `Feijoa.Syntax.Ty.dsubstFastAtM, `Feijoa.Syntax.Tm.dsubstFastAtM,
   `Feijoa.Syntax.shiftTermM, `Feijoa.Syntax.FastTSub.applyVarM,
   `Feijoa.Syntax.Ty.tsubstFastAtM, `Feijoa.Syntax.Tm.tsubstFastAtM,
+  `Feijoa.Syntax.Ty.tshiftFastM, `Feijoa.Syntax.Tm.tshiftFastM,
+  `Feijoa.Syntax.Ty.dshiftFastM, `Feijoa.Syntax.Tm.dshiftFastM,
+  `Feijoa.Syntax.Ty.dsubstFastM, `Feijoa.Syntax.Tm.dsubstFastM,
+  `Feijoa.Syntax.Ty.tsubstFastM, `Feijoa.Syntax.Tm.tsubstFastM,
+  `Feijoa.Extract.extCofSatIdBoolM,
   `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM,
   `Feijoa.Frontend.V2.memNameM, `Feijoa.Frontend.V2.V2ImportFilter.allowsM,
   `Feijoa.Frontend.V2.allowsImportNameM, `Feijoa.Frontend.V2.collectV2AppAuxM,

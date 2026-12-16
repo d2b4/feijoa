@@ -21,12 +21,13 @@ theorem extCofSatBool_iff {k d : Nat} (ρ : DSub k d) :
 
 theorem extCofSatIdBool_eq {d : Nat} :
     ∀ (a : Cof d), extCofSatIdBool a = extCofSatBool DSub.id a
-  | .ceq r s => by simp only [extCofSatIdBool, extCofSatBool, Dim.subst_id]
+  | .ceq r s => by simp only [extCofSatIdBool_ceq, extCofSatBool, Dim.subst_id]
   | .cor a b => by
-      simp only [extCofSatIdBool, extCofSatBool, extCofSatIdBool_eq a, extCofSatIdBool_eq b]
+      simp only [extCofSatIdBool_cor, extCofSatBool, extCofSatIdBool_eq a, extCofSatIdBool_eq b]
   | .cand a b => by
-      simp only [extCofSatIdBool, extCofSatBool, extCofSatIdBool_eq a, extCofSatIdBool_eq b]
-  | .call a => by simp only [extCofSatIdBool, extCofSatBool, DSub.lift_id, extCofSatIdBool_eq a]
+      simp only [extCofSatIdBool_cand, extCofSatBool, extCofSatIdBool_eq a, extCofSatIdBool_eq b]
+  | .call a => by
+      simp only [extCofSatIdBool_call, extCofSatBool, DSub.lift_id, extCofSatIdBool_eq a]
 
 theorem extCofSatBool_id_sound :
     ∀ {d : Nat} {a : Cof d}, extCofSatBool (DSub.id (d := d)) a = true → CofEntails (d := d) [] a
