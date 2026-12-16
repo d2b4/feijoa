@@ -9,8 +9,8 @@ extraction reducer. Each twin builds the same term as its declarative counterpar
 the defunctionalized `shiftDT`/`tsubstFast`/`dsubstFast` passes instead of the `Fin.cases`-based
 `DSub`/`TRen`/`TSub` helpers (`D17`, issue #100).
 
-The reducts that the extraction reducer `extWhnfTm` calls, apart from the `Glue` and `U` reducts
-and the equivalence terms they build, are `MonadTick` sources (issue #124): `fooFast` is
+The reducts that the extraction reducer `extWhnfTm` calls, the `Glue` and `U` reducts and the
+equivalence terms they build included, are `MonadTick` sources (issue #124): `fooFast` is
 `Id.run (fooFastM …)`, and `fooFastM` ticks once for its own constructors and then calls the
 counted passes of `Feijoa.Syntax.FastSubst.Counted`. A pass whose result is used twice runs once.
 `Feijoa/Cost/Reducts.lean` proves each counted run's value and count. `Feijoa.Syntax.FastSubst.ReductsSound` proves
@@ -22,9 +22,19 @@ namespace Feijoa.Syntax
 
 /-! ## 1. Derived Cubical Operations -/
 
+/-- `Tm.hcomFast`'s counted source. -/
+@[specialize] def Tm.hcomFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat} (A : Ty d n)
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : m (Tm d n) := do
+  MonadTick.tick
+  let A1 ← A.dshiftFastM
+  pure (.com A1 r r' φ t b)
+
 def Tm.hcomFast {d n : Nat} (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n)
     (b : Tm d n) : Tm d n :=
-  .com A.dshiftFast r r' φ t b
+  Id.run (Tm.hcomFastM A r r' φ t b)
+
+theorem Tm.hcomFastM_id {d n : Nat} (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n)
+    (b : Tm d n) : Id.run (Tm.hcomFastM A r r' φ t b) = Tm.hcomFast A r r' φ t b := rfl
 
 /-! ## 2. Kan `com` Reducts for `Π`, `Σ`, `PathP` -/
 
@@ -321,89 +331,226 @@ def Tm.reflIdFast {d n : Nat} (a : Tm d n) : Tm d n :=
 
 /-! ## 4. Equivalences and the `Glue`/`U l` Reducts -/
 
+/-- `hfiberFast`'s counted source. -/
+@[specialize] def hfiberFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (A B : Ty d n) (fn b : Tm d n) : m (Ty d n) := do
+  MonadTick.tick
+  let B1 ← B.dshiftFastM
+  let B2 ← B1.tshiftFastM
+  let fn1 ← fn.tshiftFastM
+  let b1 ← b.tshiftFastM
+  pure (.sigma A (.pathP B2 (.app fn1 (.var 0)) b1))
+
 def hfiberFast {d n : Nat} (A B : Ty d n) (fn b : Tm d n) : Ty d n :=
-  .sigma A (.pathP B.dshiftFast.tshiftFast (.app fn.tshiftFast (.var 0)) b.tshiftFast)
+  Id.run (hfiberFastM A B fn b)
+
+theorem hfiberFastM_id {d n : Nat} (A B : Ty d n) (fn b : Tm d n) :
+    Id.run (hfiberFastM A B fn b) = hfiberFast A B fn b := rfl
+
+/-- `isContrFast`'s counted source. -/
+@[specialize] def isContrFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (C : Ty d n) : m (Ty d n) := do
+  MonadTick.tick
+  let C1 ← C.tshiftFastM
+  let Cd ← C.dshiftFastM
+  let Cd1 ← Cd.tshiftFastM
+  let Cd2 ← Cd1.tshiftFastM
+  pure (.sigma C (.pi C1 (.pathP Cd2 (.var 1) (.var 0))))
 
 def isContrFast {d n : Nat} (C : Ty d n) : Ty d n :=
-  .sigma C (.pi C.tshiftFast (.pathP C.dshiftFast.tshiftFast.tshiftFast (.var 1) (.var 0)))
+  Id.run (isContrFastM C)
+
+theorem isContrFastM_id {d n : Nat} (C : Ty d n) : Id.run (isContrFastM C) = isContrFast C := rfl
+
+/-- `isEquivTyFast`'s counted source. -/
+@[specialize] def isEquivTyFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (A B : Ty d n) (fn : Tm d n) : m (Ty d n) := do
+  MonadTick.tick
+  let A1 ← A.tshiftFastM
+  let B1 ← B.tshiftFastM
+  let fn1 ← fn.tshiftFastM
+  let fib ← hfiberFastM A1 B1 fn1 (.var 0)
+  let c ← isContrFastM fib
+  pure (.pi B c)
 
 def isEquivTyFast {d n : Nat} (A B : Ty d n) (fn : Tm d n) : Ty d n :=
-  .pi B (isContrFast (hfiberFast A.tshiftFast B.tshiftFast fn.tshiftFast (.var 0)))
+  Id.run (isEquivTyFastM A B fn)
+
+theorem isEquivTyFastM_id {d n : Nat} (A B : Ty d n) (fn : Tm d n) :
+    Id.run (isEquivTyFastM A B fn) = isEquivTyFast A B fn := rfl
+
+/-- `equivTyFast`'s counted source. `B.tshiftFast` is computed once and used twice. -/
+@[specialize] def equivTyFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (A B : Ty d n) : m (Ty d n) := do
+  MonadTick.tick
+  let B1 ← B.tshiftFastM
+  let A1 ← A.tshiftFastM
+  let e ← isEquivTyFastM A1 B1 (.var 0)
+  pure (.sigma (.pi A B1) e)
 
 def equivTyFast {d n : Nat} (A B : Ty d n) : Ty d n :=
-  .sigma (.pi A B.tshiftFast) (isEquivTyFast A.tshiftFast B.tshiftFast (.var 0))
+  Id.run (equivTyFastM A B)
+
+/-- `idEquivFast`'s counted source. Each shift is computed once: `A.tshiftFast` feeds both the
+fiber and `A2`, and each `dshiftFast` of a variable term feeds the next. -/
+@[specialize] def idEquivFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (A : Ty d n) : m (Tm d n) := do
+  MonadTick.tick
+  let idFn : Tm d n := .lam A (.var 0)
+  let A1 ← A.tshiftFastM
+  let idFn1 ← idFn.tshiftFastM
+  let fib ← hfiberFastM A1 A1 idFn1 (.var 0)
+  let A2 ← A1.tshiftFastM
+  let φi : Cof (d + 1) := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+  let v1d ← (Tm.var 1 : Tm d (n + 2)).dshiftFastM
+  let v1dd ← v1d.dshiftFastM
+  let sv1 ← (Tm.snd (.var 0) : Tm d (n + 2)).dshiftFastM
+  let sv2 ← sv1.dshiftFastM
+  let tubeX : Tm (d + 2) (n + 2) :=
+    .split (.ceq (.var 1) .zero) v1dd (.ceq (.var 1) .one) (.papp sv2 (.var 0))
+  let A2d ← A2.dshiftFastM
+  let xLine ← Tm.hcomFastM A2d .one .zero φi tubeX v1d
+  let v1ddd ← v1dd.dshiftFastM
+  let sv3 ← sv2.dshiftFastM
+  let tubeQ : Tm (d + 3) (n + 2) :=
+    .split (.ceq (.var 2) .zero) v1ddd (.ceq (.var 2) .one) (.papp sv3 (.var 0))
+  let A2dd ← A2d.dshiftFastM
+  let φid ← φi.dshiftFastM
+  let qSq ← Tm.hcomFastM A2dd .one (.var 0) φid tubeQ v1dd
+  let v0d ← (Tm.var 0 : Tm d (n + 1)).dshiftFastM
+  pure (.pair idFn
+    (.lam A
+      (.pair (.pair (.var 0) (.plam v0d))
+        (.lam fib (.plam (.pair xLine (.plam qSq)))))))
 
 def idEquivFast {d n : Nat} (A : Ty d n) : Tm d n :=
-  let idFn : Tm d n := .lam A (.var 0)
-  let fib : Ty d (n + 1) := hfiberFast A.tshiftFast A.tshiftFast idFn.tshiftFast (.var 0)
-  let A2 : Ty d (n + 2) := A.tshiftFast.tshiftFast
-  let φi : Cof (d + 1) := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
-  let tubeX : Tm (d + 2) (n + 2) :=
-    .split (.ceq (.var 1) .zero) (Tm.var 1).dshiftFast.dshiftFast
-           (.ceq (.var 1) .one) (.papp (Tm.snd (.var 0)).dshiftFast.dshiftFast (.var 0))
-  let xLine : Tm (d + 1) (n + 2) :=
-    Tm.hcomFast A2.dshiftFast .one .zero φi tubeX (Tm.var 1).dshiftFast
-  let tubeQ : Tm (d + 3) (n + 2) :=
-    .split (.ceq (.var 2) .zero) (Tm.var 1).dshiftFast.dshiftFast.dshiftFast
-           (.ceq (.var 2) .one) (.papp (Tm.snd (.var 0)).dshiftFast.dshiftFast.dshiftFast (.var 0))
-  let qSq : Tm (d + 2) (n + 2) :=
-    Tm.hcomFast A2.dshiftFast.dshiftFast .one (.var 0) φi.dshiftFast tubeQ
-      (Tm.var 1).dshiftFast.dshiftFast
-  .pair idFn
-    (.lam A
-      (.pair (.pair (.var 0) (.plam (Tm.var 0).dshiftFast))
-        (.lam fib (.plam (.pair xLine (.plam qSq))))))
+  Id.run (idEquivFastM A)
+
+theorem idEquivFastM_id {d n : Nat} (A : Ty d n) : Id.run (idEquivFastM A) = idEquivFast A := rfl
+
+/-- `glueToFiberFast`'s counted source. -/
+@[specialize] def glueToFiberFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (α : Cof d) (f : Tm d n) (B : Ty d n) (g : Tm d n) : m (Tm d n) := do
+  MonadTick.tick
+  let u ← (Tm.unglue α f B g).dshiftFastM
+  pure (.pair g (.plam u))
 
 def glueToFiberFast {d n : Nat} (α : Cof d) (f : Tm d n) (B : Ty d n) (g : Tm d n) : Tm d n :=
-  .pair g (.plam (Tm.unglue α f B g).dshiftFast)
+  Id.run (glueToFiberFastM α f B g)
+
+theorem glueToFiberFastM_id {d n : Nat} (α : Cof d) (f : Tm d n) (B : Ty d n) (g : Tm d n) :
+    Id.run (glueToFiberFastM α f B g) = glueToFiberFast α f B g := rfl
+
+/-- `contrExtendFast`'s counted source. -/
+@[specialize] def contrExtendFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (A : Ty d n) (contr : Tm d n) (β : Cof d) (x : Tm d n) : m (Tm d n) := do
+  MonadTick.tick
+  let A1 ← A.dshiftFastM
+  let s1 ← (Tm.snd contr).dshiftFastM
+  let x1 ← x.dshiftFastM
+  pure (.com A1 .zero .one β (.papp (.app s1 x1) (.var 0)) (.fst contr))
 
 def contrExtendFast {d n : Nat} (A : Ty d n) (contr : Tm d n) (β : Cof d) (x : Tm d n) :
     Tm d n :=
-  .com A.dshiftFast .zero .one β (.papp (.app (Tm.snd contr).dshiftFast x.dshiftFast) (.var 0))
-    (.fst contr)
+  Id.run (contrExtendFastM A contr β x)
+
+theorem contrExtendFastM_id {d n : Nat} (A : Ty d n) (contr : Tm d n) (β : Cof d) (x : Tm d n) :
+    Id.run (contrExtendFastM A contr β x) = contrExtendFast A contr β x := rfl
+
+/-- `wglueFast`'s counted source. -/
+@[specialize] def wglueFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (α : Cof d) (T : Ty d n) (f : Tm d n) (B : Ty d n)
+    (h b : Tm d n) (β : Cof d) (g : Tm d n) : m (Tm d n) := do
+  MonadTick.tick
+  let B1 ← B.dshiftFastM
+  let α1 ← α.dshiftFastM
+  let sh ← (Tm.snd h).dshiftFastM
+  let β1 ← β.dshiftFastM
+  let u ← (Tm.unglue α f B g).dshiftFastM
+  pure (.glueTm α T f B (.fst h)
+    (.com B1 .one .zero (.cor α β) (.split α1 (.papp sh (.var 0)) β1 u) b))
 
 def wglueFast {d n : Nat} (α : Cof d) (T : Ty d n) (f : Tm d n) (B : Ty d n)
     (h b : Tm d n) (β : Cof d) (g : Tm d n) : Tm d n :=
-  .glueTm α T f B (.fst h)
-    (.com B.dshiftFast .one .zero (.cor α β)
-      (.split α.dshiftFast (.papp (Tm.snd h).dshiftFast (.var 0)) β.dshiftFast
-        (Tm.unglue α f B g).dshiftFast)
-      b)
+  Id.run (wglueFastM α T f B h b β g)
+
+theorem wglueFastM_id {d n : Nat} (α : Cof d) (T : Ty d n) (f : Tm d n) (B : Ty d n)
+    (h b : Tm d n) (β : Cof d) (g : Tm d n) :
+    Id.run (wglueFastM α T f B h b β g) = wglueFast α T f B h b β g := rfl
+
+/-- `icomGlueFast`'s counted source. `t.dsubst1Fast r'` and each substitution of `α`, `f`, `B` at
+`r` and `r'` are computed once. -/
+@[specialize] def icomGlueFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n)
+    (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
+    m (Tm d n) := do
+  MonadTick.tick
+  let α' ← α.dsubst1FastM r'
+  let T' ← T.dsubstFastM (.single r')
+  let f' ← f.dsubstFastM (.single r')
+  let B' ← B.dsubstFastM (.single r')
+  let αr ← α.dsubst1FastM r
+  let fr ← f.dsubstFastM (.single r)
+  let Br ← B.dsubstFastM (.single r)
+  let b' : Tm d n := .com B r r' c (.unglue α f B t) (.unglue αr fr Br b)
+  let δ : Cof d := .cor c (.ceq r r')
+  let t' ← t.dsubstFastM (.single r')
+  let g : Tm d n := .split c t' (.ceq r r') b
+  let Afib ← hfiberFastM T' B' (.fst f') b'
+  let gf ← glueToFiberFastM α' f' B' g
+  let ce ← contrExtendFastM Afib (.app (.snd f') b') δ gf
+  wglueFastM α' T' f' B' ce b' δ g
 
 def icomGlueFast {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n)
     (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
-  let α' := α.dsubst1Fast r'
-  let T' := T.dsubst1Fast r'
-  let f' := f.dsubst1Fast r'
-  let B' := B.dsubst1Fast r'
-  let b' := .com B r r' c (.unglue α f B t)
-    (.unglue (α.dsubst1Fast r) (f.dsubst1Fast r) (B.dsubst1Fast r) b)
-  let δ := .cor c (.ceq r r')
-  let g := .split c (t.dsubst1Fast r') (.ceq r r') b
-  let Afib := hfiberFast T' B' (.fst f') b'
-  wglueFast α' T' f' B' (contrExtendFast Afib (.app (.snd f') b') δ (glueToFiberFast α' f' B' g))
-    b' δ g
+  Id.run (icomGlueFastM α T f B r r' c t b)
+
+theorem icomGlueFastM_id {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n)
+    (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
+    Id.run (icomGlueFastM α T f B r r' c t b) = icomGlueFast α T f B r r' c t b := rfl
+
+/-- `comGlueReductFast`'s counted source. `c.dshiftFast` is computed once and used twice. -/
+@[specialize] def comGlueReductFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n)
+    (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
+    m (Tm d n) := do
+  MonadTick.tick
+  let Tw ← T.dsubstFastM .wk1
+  let c1 ← c.dshiftFastM
+  let tw ← t.dsubstFastM .wk1
+  let b1 ← b.dshiftFastM
+  let fillT : Tm (d + 1) n := .com Tw r.dshiftFast (.var 0) c1 tw b1
+  let ca ← (Cof.call α).dshiftFastM
+  icomGlueFastM α T f B r r' (.cor c (.call α)) (.split c1 t ca fillT) b
 
 def comGlueReductFast {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n)
     (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
-  let fillT := .com T.dwk1Fast r.dshiftFast (.var 0) c.dshiftFast t.dwk1Fast b.dshiftFast
-  icomGlueFast α T f B r r' (.cor c (.call α))
-    (.split c.dshiftFast t (Cof.call α).dshiftFast fillT) b
+  Id.run (comGlueReductFastM α T f B r r' c t b)
+
+/-- `comUReductFast`'s counted source. `t.dsubst1Fast r'` is computed once and used twice. -/
+@[specialize] def comUReductFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
+    (r r' : Dim d) (α : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : m (Tm d n) := do
+  MonadTick.tick
+  let A_line : Ty (d + 1) n := .el t
+  let tr' ← t.dsubstFastM (.single r')
+  let A_r' : Ty d n := .el tr'
+  let Ar'1 ← A_r'.dshiftFastM
+  let Al1 ← A_line.tshiftFastM
+  let Al1w ← Al1.dsubstFastM .wk1
+  let f_j : Tm (d + 1) n := .lam Ar'1 (Tm.coe Al1w r'.dshiftFast (.var 0) (.var 0))
+  let f_r : Tm d n := .lam A_r' (Tm.coe Al1 r' r (.var 0))
+  let E_line ← isEquivTyFastM Ar'1 A_line f_j
+  let ie ← idEquivFastM A_r'
+  let e_α : Tm d n := .pair f_r (Tm.coe E_line r' r (.snd ie))
+  let ieb ← idEquivFastM (.el b)
+  pure (.cGlue (.cor α (.ceq r r'))
+    (.split α tr' (.ceq r r') b)
+    (.split α e_α (.ceq r r') ieb)
+    b)
 
 def comUReductFast {d n : Nat} (r r' : Dim d) (α : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
     Tm d n :=
-  let A_line : Ty (d + 1) n := .el t
-  let A_r' : Ty d n := .el (t.dsubst1Fast r')
-  let f_j : Tm (d + 1) n :=
-    .lam A_r'.dshiftFast (Tm.coe A_line.tshiftFast.dwk1Fast r'.dshiftFast (.var 0) (.var 0))
-  let f_r : Tm d n :=
-    .lam A_r' (Tm.coe A_line.tshiftFast r' r (.var 0))
-  let E_line : Ty (d + 1) n := isEquivTyFast A_r'.dshiftFast A_line f_j
-  let e_α : Tm d n := .pair f_r (Tm.coe E_line r' r (.snd (idEquivFast A_r')))
-  .cGlue (.cor α (.ceq r r'))
-    (.split α (t.dsubst1Fast r') (.ceq r r') b)
-    (.split α e_α (.ceq r r') (idEquivFast (.el b)))
-    b
+  Id.run (comUReductFastM r r' α t b)
 
 /-! ## 5. Set Quotient (`Quot A R`) Premise Types and Reducts -/
 
