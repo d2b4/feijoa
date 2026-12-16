@@ -840,6 +840,12 @@ private def shDeepV1 (k : Nat) (bottom : SExpr) : SModule :=
 #guard match checkV2ModMatches 128 [] (shDeepV2 40) (shDeepV1 40 .zero) with
   | .ok _ => true
   | _ => false
+-- A `V1` head wrapped in `.ann` is not peeled by Branch 1, so the guard leaves the `noImpApp`
+-- fallback (with `annR`) in place and this hand-written spine is still accepted.
+#guard match checkV2ModMatches 128 [] (shDeepV2 1)
+    (shDeepV1 0 (.app (.ann (.var (mkName "w") []) (.pi (mkName "x") .nat .nat)) .zero)) with
+  | .ok _ => true
+  | _ => false
 
 -- 47j. 47g and 47a in one module: a fallback to the unifier without the rule for the whole file
 --      does not accept it, since `opOf natU` needs the rule and `useP h0 q` needs the late guess.

@@ -185,9 +185,6 @@ private theorem checkV2ProjLoop_erase {go : ValCtx → V2Expr → SExpr → Bool
 private theorem globalSpineAligned_erase (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) :
     globalSpineAligned (eraseCtxImpSpans ctx) e v1 = globalSpineAligned ctx e v1 := by
   have hEq := fun c => checkV2GlobalSpine_eq (fun _ _ _ => true) c (collectV2App e).1 (collectV2App e).2 v1
-  have ihT : ∀ (c : ValCtx) (a : V2Expr) (b : SExpr),
-      (fun _ _ _ => true : ValCtx → V2Expr → SExpr → Bool) (eraseCtxImpSpans c) a b =
-        (fun _ _ _ => true : ValCtx → V2Expr → SExpr → Bool) c a b := fun _ _ _ => rfl
   unfold globalSpineAligned
   rw [hEq (eraseCtxImpSpans ctx), hEq ctx]
   cases (collectV2App e).1 <;> try rfl
@@ -198,7 +195,7 @@ private theorem globalSpineAligned_erase (ctx : ValCtx) (e : V2Expr) (v1 : SExpr
         cases hd1 <;> try rfl
         all_goals
           simp only [varVisibleUnqual_erase, varResolvesToImport_erase,
-            checkV2Args_erase ihT, eraseCtx_metaEnv, eraseCtx_curMod,
+            checkV2Args_erase (go := fun _ _ _ => true) (fun _ _ _ => rfl), eraseCtx_metaEnv, eraseCtx_curMod,
             eraseCtx_impSpecs, eraseCtx_tctx,
             nameMatchable_erase, lookupMetaLvlAritySpecs_erase, lookupMetaModesSpecs_erase]
   case qvar m g lvls? =>
@@ -206,7 +203,7 @@ private theorem globalSpineAligned_erase (ctx : ValCtx) (e : V2Expr) (v1 : SExpr
     cases collectSApp v1 with
     | mk hd1 v1Args =>
         cases hd1 <;> try rfl
-        simp only [checkV2Args_erase ihT, eraseCtx_metaEnv]
+        simp only [checkV2Args_erase (go := fun _ _ _ => true) (fun _ _ _ => rfl), eraseCtx_metaEnv]
 
 private theorem checkV2Matches_eraseImpSpans :
     ∀ (fuel : Nat) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr),
