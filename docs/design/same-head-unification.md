@@ -175,7 +175,7 @@ The review also found that an on-demand drain guessed every deferred pair, inclu
 - its commit "drain on demand when elaboration is blocked" for *on demand*;
 - its head for *on demand with both fixes*, and the head with `sameHeadLastResort := false` for *current with both fixes*.
 
-Then run `python3 docs/experiments/same-head-12/run_probes.py <dir>` and, from the repository root, `python3 docs/experiments/same-head-12/run_corpus.py <dir>`. `compare.py` and `time_files.py` take any list of variants, the first as the baseline, and gave the table above.
+Then run `python3 docs/experiments/same-head-12/run_probes.py <dir>` and, from the repository root, `python3 docs/experiments/same-head-12/run_corpus.py <dir>`. `compare.py` and `time_files.py` take any list of variants, the first as the baseline, and gave the table above. They are kept as the record of this measurement; for a new comparison use [`scripts/compare-builds.py`](../../scripts/compare-builds.py), which merges them (`--probes docs/experiments/same-head-12/probes` checks the probes too).
 
 **Not measured yet:** whether giving each global one spelling when terms are built would let the spelling check go entirely.
 
