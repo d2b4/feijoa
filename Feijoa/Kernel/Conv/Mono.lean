@@ -10,11 +10,11 @@ open Feijoa.Rules
 
 theorem convTy_refl (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (A : Ty d n) : convTy (fuel + 1) S Φ Γ A A = .ok true := by
-  rw [convTy_eq]; simp [convTyWith, convTyStep]
+  simp [convTy, convTyWith, convTyStep]
 
 theorem convTm_refl (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (t : Tm d n) (A : Ty d n) : convTm (fuel + 1) S Φ Γ t t A = .ok true := by
-  rw [convTm_eq]; simp [convTmWith, convTmStep]
+  simp [convTm, convTmWith, convTmStep]
 
 /-- Predicate characterizing terms whose head is unaffected by `stripLazyHead`. -/
 def noLazyHead {d n : Nat} : Tm d n → Bool
@@ -62,7 +62,7 @@ private theorem convBranches_ok_true {α : Type} {f : α → CheckOutcome Bool}
 
 theorem convTm_cbot (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (t u : Tm d n) (A : Ty d n) : convTm (fuel + 1) S (.cbot :: Φ) Γ t u A = .ok true := by
-  rw [convTm_eq]; simp only [convTmWith, convTmStep]
+  simp only [convTm, convTmWith, convTmStep]
   split
   · rfl
   · simp only [List.isEmpty, Bool.false_eq_true, ↓reduceIte]
@@ -92,7 +92,7 @@ theorem convTm_papp_plam_const (S : Sig) {d n : Nat} (Φ : FaceCtx (d + 1)) (Γ 
     have h2 : stripLazyHead [] (a0.dshift.dsubst θ) = a0.dshift.dsubst θ :=
       stripLazyHead_eq_self [] (noLazyHead_dsubst θ (noLazyHead_dsubst DSub.shift hn))
     simp only [convTmDirect, h1, h2, ite_true]
-  rw [convTm_eq]; simp only [convTmWith, convTmStep]
+  simp only [convTm, convTmWith, convTmStep]
   split
   · rfl
   · split
@@ -921,17 +921,17 @@ private theorem convAll_mono (S : Sig) :
 theorem convTy_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty d n) :
     OutcomeLe (convTy f₁ S Φ Γ A B) (convTy f₂ S Φ Γ A B) :=
-  convTy_eq f₁ S Φ Γ A B ▸ convTy_eq f₂ S Φ Γ A B ▸ (convAll_mono S f₁ hle).1 true Φ Γ A B
+  (convAll_mono S f₁ hle).1 true Φ Γ A B
 
 theorem convTm_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) :
     OutcomeLe (convTm f₁ S Φ Γ t u A) (convTm f₂ S Φ Γ t u A) :=
-  convTm_eq f₁ S Φ Γ t u A ▸ convTm_eq f₂ S Φ Γ t u A ▸ (convAll_mono S f₁ hle).2.1 true Φ Γ t u A
+  (convAll_mono S f₁ hle).2.1 true Φ Γ t u A
 
 theorem convNeut_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) :
     OutcomeLe (convNeut f₁ S Φ Γ t u) (convNeut f₂ S Φ Γ t u) :=
-  convNeut_eq f₁ S Φ Γ t u ▸ convNeut_eq f₂ S Φ Γ t u ▸ (convAll_mono S f₁ hle).2.2 true Φ Γ t u
+  (convAll_mono S f₁ hle).2.2 true Φ Γ t u
 
 theorem convTy_mono_ok {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {S : Sig} {d n : Nat}
     {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {b : Bool}

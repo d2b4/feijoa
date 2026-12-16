@@ -30,6 +30,28 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-16 — Conversion as the `Id` Run of a Counted Source: Spike on the Real `Conv/Core.lean` (Issue #319, #124 Row 3, ADR-22)
+
+- **Question:** can production conversion be the `Id` instance of a `MonadTick` source without slowing `lib/` or changing pinned statements, and how much of the ~5,000 lines of `Sound`, `SoundTm`, `Mono` and `CodeComplete` carries over?
+- **Spike (on the real file):** every callback-taking function of `Conv/Core.lean` (`convAnd` … `convTmStep`, 15 functions, and the mutual `convTyWith`/`convTmWith`/`convNeutWith`) got an `@[specialize]` source over `[Monad m] [MonadTick m]`, with one tick per mutual call. A script generated it from the existing bodies, and it elaborates first time. `convTy`/`convTm`/`convNeut` became `Id.run` of those sources. The existing step functions stayed as the definitions the proofs reason about. A bridge `convWithM_id` states that the `Id` run equals `convTyWith`/`convTmWith`/`convNeutWith` at every fuel. Its proof is per-step `rfl` (`convBranches` needs a two-line list induction) and fuel induction, and it prints `[propext, Quot.sound]`.
+- **Proof carry-over:** all of it. `lake build Feijoa` passes, and no pinned statement changes. Twenty-two proof lines change (`Sound` 2, `Mono` 7, `CodeComplete` 13), each a rewrite by `convTy_eq`/`convTm_eq`/`convNeut_eq` where a proof had unfolded the `convTy` abbreviation. `SoundTm` is untouched.
+- **Closures:** in the IR of the specialized `Id` instance (651 declarations), no callback closure is built per fuel level, and there are `0` `ap`. The two `pap`s are a closed constant built once (`convBranchesM…_closed_0`) and the `lmap` closure of `Ty.lsubst` in the `const` case, which production also has. Before, production built 4 closures per `convTmWith` level, 6 per `convTyWith` level and 3 per `convNeutWith` level.
+- **Check time (`feijoa check --root lib lib/Lib.fj`, alternating runs, one machine):** with `convTy` as the `Id` run, the median was 4.06 s on `main` (`d29ef1e`, the spike's parent before rebasing onto #317, which does not touch conversion) and 4.03 s on the spike over 11 runs. A variant that redirected `convTyWith` to the `Id` run gave medians of 4.10 s and 4.10 s over 15 runs. The two are not distinguishable.
+- **Compile cost:** `lean -c Conv/Core.lean` goes from 1.6 s to 4.2 s, and its C output from 21,378 to 77,705 lines.
+- **What blocks landing:** the counted-function audit (`tools/EnvAudit.lean`, ADR-22 "Cost accepted") fails with 110 violations. The sources reach 46 constants that are neither counted, flat nor on `countedConstantTime`:
+  - `whnfTy`/`whnfTm`;
+  - `entailsDec`, `cofEqDec`, `cofNf`, `cofSolve`, `consistentChoices`;
+  - the derived `DecidableEq` of `Ty`, `Tm` and `Cof` (the `if A = B` short circuits);
+  - `inferCodeLvl`, `evalNatLit`, `hasLitArg`;
+  - `stripLazyHead`, `sameFastHead`, `unfoldConstHeadOnce`;
+  - `Ctx.dshiftFast`/`dsubstFast`/`lookupFast`, `Sig.lookup`, `Lvl.eqDec`/`listEqDec`, `Ty.lsubst`;
+  - the substitution wrappers, whose counted `…M` forms exist but are not called here;
+  - `Bool.and`/`Bool.or` and `List.map`/`length`/`isEmpty`.
+
+  Adding exceptions would weaken the gate, so the code does not land. Without ticks the generic source has no use, and its run time is the same as today's.
+- **Decision (working hypothesis):** conversion converts last, after its callees. The order is `whnfTy`/`whnfTm` (Kernel `Eval`), the cofibration solver, and the counted structural equality that row 2 builds for `unglue`. Then the spike above lands as it stands. What would change this: a cost model in which a counted function may call a pinned uncounted callee whose cost the theorem takes as a parameter. That would be a change to the audit's rule, and it needs its own review.
+- **Replay:** spike commit `3d091b9` (`lake build Feijoa`; `lake exe feijoa-audit` for the 110 violations; the IR count uses `set_option trace.compiler.ir.result true` on an `Id.run (convTyWithM …)` definition), reverted in the next commit.
+
 ### 2026-12-16 — Issue #316: Integer Coefficients in `ring`
 
 - **Question:** with integer coefficients in `ring`'s normal form ([ring note point 6](design/ring-automation.md#design), [linarith note](design/linarith.md#recommendation) step 1), do the four `linarith` goals that took minutes drop below the note's 2 s threshold, and what do the `ring` corpora cost now?

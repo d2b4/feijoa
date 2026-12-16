@@ -403,7 +403,7 @@ private theorem codeRedN_convTm {S : Sig} {d n : Nat} {Γ : Ctx d n} {l : Lvl} {
         obtain ⟨k2', hk2', h2'⟩ := codeRedN_stripLazyHead h2
         by_cases heq0 : stripLazyHead [] a1 = stripLazyHead [] a2
         · refine ⟨1, ?_⟩
-          rw [convTm_eq]; simp only [convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
+          simp only [convTm, convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
             convTmDirect, heq0]
         · have hsf : sameFastHead (stripLazyHead [] a1) (stripLazyHead [] a2) = false :=
             codeBetaProjRed_sameFastHead_false (codeRedN_ofN h1') (codeRedN_ofN h2') heq0
@@ -414,7 +414,7 @@ private theorem codeRedN_convTm {S : Sig} {d n : Nat} {Γ : Ctx d n} {l : Lvl} {
               ∃ fuel, convTm fuel S [] Γ a1 a2 (.u l) = .ok true := by
             intro hnone
             refine ⟨fCore + 1, ?_⟩
-            rw [convTm_eq]; simp only [convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
+            simp only [convTm, convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
               convTmDirect, heq0, hsf, Bool.and_false, Bool.false_eq_true]
             rcases hnone with hu1 | hu2
             · rw [hu1]; exact hCore _ _
@@ -430,22 +430,22 @@ private theorem codeRedN_convTm {S : Sig} {d n : Nat} {Γ : Ctx d n} {l : Lvl} {
                   by_cases hgt1 : name1 > name2
                   · obtain ⟨fsub, hfsub⟩ := ih (by omega) hbody1 (.const_def hlook2 hl2 hbody2)
                     refine ⟨fsub + 1, ?_⟩
-                    rw [convTm_eq]; simp only [convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
+                    simp only [convTm, convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
                       convTmDirect, ht0, hu0, heq0, hsf, Bool.and_false, Bool.false_eq_true]
                     simp only [unfoldConstHeadOnce, hlook1, hlook2, List.length_nil, ↓reduceIte,
                       Tm.closedShiftFast_eq, hgt1]
-                    rw [← convTm_eq]; exact hfsub
+                    exact hfsub
                   · have hgt2 : name2 > name1 := by
                       rcases Nat.lt_or_gt_of_ne hne_names with hlt | hgt
                       · exact hlt
                       · exact absurd hgt hgt1
                     obtain ⟨fsub, hfsub⟩ := ih (by omega) (.const_def hlook1 hl1 hbody1) hbody2
                     refine ⟨fsub + 1, ?_⟩
-                    rw [convTm_eq]; simp only [convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
+                    simp only [convTm, convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
                       convTmDirect, ht0, hu0, heq0, hsf, Bool.and_false, Bool.false_eq_true]
                     simp only [unfoldConstHeadOnce, hlook1, hlook2, List.length_nil, ↓reduceIte,
                       Tm.closedShiftFast_eq, hgt1, hgt2]
-                    rw [← convTm_eq]; exact hfsub
+                    exact hfsub
               | ground hc2 =>
                   exact hStepCore (.inr (by cases hc2 <;> rfl))
               | beta_id _ | beta_const _ | fst_pair _ | snd_pair _ =>
@@ -493,7 +493,7 @@ private theorem convTm_cPi_step (k : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n)
     convTm (k + 2) S [] Γ (.cPi a1 b1) (.cPi a2 b2) (.u l) =
       convTmCanonCore (k + 1) S (convTmWith true (k + 1) S) (convNeutWith true (k + 1) S)
         [] Γ (.cPi a1 b1) (.cPi a2 b2) (.u l) := by
-  rw [convTm_eq, convTmWith, convTmStep]
+  rw [convTm, convTmWith, convTmStep]
   simp only [hEq, ↓reduceIte, List.isEmpty_nil, convTmDirect, stripLazyHead_cPi,
     sameFastHead_cPi, Bool.and_false, Bool.false_eq_true, CheckOutcome.bind,
     unfoldConstHeadOnce_cPi, convTmDirectCore, whnfTy_u, convTmLazy, whnfTm_cPi, convTmCanon]
@@ -527,8 +527,8 @@ theorem convTm_cPi_codeRed_complete {S : Sig} {d n : Nat} {Γ : Ctx d n}
     rw [convTm_cPi_step k S Γ a1 a2 b1 b2 (.lmax l1 l2) hEq]
     simp only [convTmCanonCore, hla1', hla2', hlb1', hlb2', CheckOutcome.bind,
       lvl_eqDec_refl, Bool.and_true, ↓reduceIte, convAnd]
-    rw [show convTmWith true (k + 1) S [] Γ a1 a2 (.u l1) = .ok true from by rw [← convTm_eq]; exact hfa']
-    rw [show convTmWith true (k + 1) S [] (.snoc Γ (.el a1)) b1 b2 (.u l2) = .ok true from by rw [← convTm_eq]; exact hfb']
+    rw [show convTmWith true (k + 1) S [] Γ a1 a2 (.u l1) = .ok true from hfa']
+    rw [show convTmWith true (k + 1) S [] (.snoc Γ (.el a1)) b1 b2 (.u l2) = .ok true from hfb']
     rfl
 
 private theorem groundCode_el_whnfTy {S : Sig} {d n : Nat} {Γ : Ctx d n}
@@ -583,7 +583,7 @@ private theorem codeBetaProjRed_convTy_el {S : Sig} {d n : Nat} {Γ : Ctx d n}
     subst hT
     let f := max f1 f2
     refine ⟨f + 1, ?_⟩
-    rw [convTy_eq, convTyWith, convTyStep]
+    rw [convTy, convTyWith, convTyStep]
     simp only [hEq, ↓reduceIte, List.isEmpty_nil, convTyDirect]
     by_cases hEq0 : stripLazyHead [] a1 = stripLazyHead [] a2
     · simp only [hEq0, ↓reduceIte]
@@ -601,7 +601,7 @@ private theorem convTy_el_cPi_step (k : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n
       if Ty.pi (.el a1) (.el b1) = Ty.pi (.el a2) (.el b2) then .ok true
       else convAnd (convTyWith true (k + 2) S [] Γ (.el a1) (.el a2))
                    (fun _ => convTyWith true (k + 2) S [] (.snoc Γ (.el a1)) (.el b1) (.el b2)) := by
-  rw [convTy_eq, convTyWith, convTyStep]
+  rw [convTy, convTyWith, convTyStep]
   simp only [hEq, ↓reduceIte, List.isEmpty_nil, convTyDirect,
     stripLazyHead_cPi, hEqTm, sameFastHead_cPi, Bool.and_false, Bool.false_eq_true,
     convTyDirectCore, whnfTy_el_cPi, CheckOutcome.bind]
@@ -627,9 +627,9 @@ theorem convTy_el_cPi_codeRed_complete {S : Sig} {d n : Nat} {Γ : Ctx d n}
     · simp [hPi]
     · simp only [hPi, ↓reduceIte, convAnd]
       have hfa' : convTyWith true (k + 2) S [] Γ (.el a1) (.el a2) = .ok true :=
-        by rw [← convTy_eq]; exact convTy_mono_ok (by omega : fa ≤ k + 2) hfa
+        convTy_mono_ok (by omega : fa ≤ k + 2) hfa
       have hfb' : convTyWith true (k + 2) S [] (.snoc Γ (.el a1)) (.el b1) (.el b2) = .ok true :=
-        by rw [← convTy_eq]; exact convTy_mono_ok (by omega : fb ≤ k + 2) hfb
+        convTy_mono_ok (by omega : fb ≤ k + 2) hfb
       rw [hfa', hfb']
       rfl
 
