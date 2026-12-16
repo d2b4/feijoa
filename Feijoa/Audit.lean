@@ -611,6 +611,162 @@ example :
       (a.dsubst1FastM (m := Cost) r).val = a.dsubst1Fast r :=
   @Feijoa.Syntax.Cof.dsubst1FastM_val
 
+-- Issue #124 (row 2): the `Glue`/`U` reducts and the equivalence terms they build, as counted
+-- sources. They substitute no term, so each count is exact and linear in the inputs'
+-- `size + cofSize`; the `_weight` theorems give the size of a helper's result that a later pass walks.
+example :
+    ∀ {d n : Nat} (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (Tm.hcomFastM (m := Cost) A r r' φ t b).val = Tm.hcomFast A r r' φ t b :=
+  @Feijoa.Syntax.Tm.hcomFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (Tm.hcomFastM (m := Cost) A r r' φ t b).cost = 1 + (A.size + A.cofSize) :=
+  @Feijoa.Syntax.Tm.hcomFastM_cost
+
+example :
+    ∀ {d n : Nat} (A B : Ty d n) (fn b : Tm d n),
+    (hfiberFastM (m := Cost) A B fn b).val = hfiberFast A B fn b :=
+  @Feijoa.Syntax.hfiberFastM_val
+
+example :
+    ∀ {d n : Nat} (A B : Ty d n) (fn b : Tm d n),
+    (hfiberFastM (m := Cost) A B fn b).cost =
+      1 + 2 * (B.size + B.cofSize) + (fn.size + fn.cofSize) + (b.size + b.cofSize) :=
+  @Feijoa.Syntax.hfiberFastM_cost
+
+example :
+    ∀ {d n : Nat} (A B : Ty d n) (fn b : Tm d n),
+    (hfiberFast A B fn b).size + (hfiberFast A B fn b).cofSize =
+      4 + (A.size + A.cofSize) + (B.size + B.cofSize) + (fn.size + fn.cofSize) +
+      (b.size + b.cofSize) :=
+  @Feijoa.Syntax.hfiberFast_weight
+
+example :
+    ∀ {d n : Nat} (C : Ty d n),
+    (isContrFastM (m := Cost) C).val = isContrFast C :=
+  @Feijoa.Syntax.isContrFastM_val
+
+example :
+    ∀ {d n : Nat} (C : Ty d n),
+    (isContrFastM (m := Cost) C).cost = 1 + 4 * (C.size + C.cofSize) :=
+  @Feijoa.Syntax.isContrFastM_cost
+
+example :
+    ∀ {d n : Nat} (α : Cof d) (f : Tm d n) (B : Ty d n) (g : Tm d n),
+    (glueToFiberFastM (m := Cost) α f B g).val = glueToFiberFast α f B g :=
+  @Feijoa.Syntax.glueToFiberFastM_val
+
+example :
+    ∀ {d n : Nat} (α : Cof d) (f : Tm d n) (B : Ty d n) (g : Tm d n),
+    (glueToFiberFastM (m := Cost) α f B g).cost =
+      2 + α.size + (f.size + f.cofSize) + (B.size + B.cofSize) + (g.size + g.cofSize) :=
+  @Feijoa.Syntax.glueToFiberFastM_cost
+
+example :
+    ∀ {d n : Nat} (α : Cof d) (f : Tm d n) (B : Ty d n) (g : Tm d n),
+    (glueToFiberFast α f B g).size + (glueToFiberFast α f B g).cofSize =
+      3 + α.size + (f.size + f.cofSize) + (B.size + B.cofSize) + 2 * (g.size + g.cofSize) :=
+  @Feijoa.Syntax.glueToFiberFast_weight
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (contr : Tm d n) (β : Cof d) (x : Tm d n),
+    (contrExtendFastM (m := Cost) A contr β x).val = contrExtendFast A contr β x :=
+  @Feijoa.Syntax.contrExtendFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (contr : Tm d n) (β : Cof d) (x : Tm d n),
+    (contrExtendFastM (m := Cost) A contr β x).cost =
+      2 + (A.size + A.cofSize) + (contr.size + contr.cofSize) + (x.size + x.cofSize) :=
+  @Feijoa.Syntax.contrExtendFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty d n) (contr : Tm d n) (β : Cof d) (x : Tm d n),
+    (contrExtendFast A contr β x).size + (contrExtendFast A contr β x).cofSize =
+      5 + (A.size + A.cofSize) + 2 * (contr.size + contr.cofSize) + β.size +
+      (x.size + x.cofSize) :=
+  @Feijoa.Syntax.contrExtendFast_weight
+
+example :
+    ∀ {d n : Nat} (α : Cof d) (T : Ty d n) (f : Tm d n) (B : Ty d n) (h b : Tm d n) (β : Cof d) (g : Tm d n),
+    (wglueFastM (m := Cost) α T f B h b β g).val = wglueFast α T f B h b β g :=
+  @Feijoa.Syntax.wglueFastM_val
+
+example :
+    ∀ {d n : Nat} (α : Cof d) (T : Ty d n) (f : Tm d n) (B : Ty d n) (h b : Tm d n) (β : Cof d) (g : Tm d n),
+    (wglueFastM (m := Cost) α T f B h b β g).cost =
+      3 + 2 * α.size + β.size + 2 * (B.size + B.cofSize) + (f.size + f.cofSize) +
+      (h.size + h.cofSize) + (g.size + g.cofSize) :=
+  @Feijoa.Syntax.wglueFastM_cost
+
+example :
+    ∀ {d n : Nat} (A B : Ty d n) (fn : Tm d n),
+    (isEquivTyFastM (m := Cost) A B fn).val = isEquivTyFast A B fn :=
+  @Feijoa.Syntax.isEquivTyFastM_val
+
+example :
+    ∀ {d n : Nat} (A B : Ty d n) (fn : Tm d n),
+    (isEquivTyFastM (m := Cost) A B fn).cost =
+      24 + 5 * (A.size + A.cofSize) + 7 * (B.size + B.cofSize) + 6 * (fn.size + fn.cofSize) :=
+  @Feijoa.Syntax.isEquivTyFastM_cost
+
+example :
+    ∀ {d n : Nat} (A : Ty d n),
+    (idEquivFastM (m := Cost) A).val = idEquivFast A :=
+  @Feijoa.Syntax.idEquivFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Ty d n),
+    (idEquivFastM (m := Cost) A).cost = 22 + 10 * (A.size + A.cofSize) :=
+  @Feijoa.Syntax.idEquivFastM_cost
+
+example :
+    ∀ {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n) (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (icomGlueFastM (m := Cost) α T f B r r' c t b).val = icomGlueFast α T f B r r' c t b :=
+  @Feijoa.Syntax.icomGlueFastM_val
+
+example :
+    ∀ {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n) (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (icomGlueFastM (m := Cost) α T f B r r' c t b).cost =
+      71 + 19 * α.size + 14 * c.size + 3 * (T.size + T.cofSize) + 24 * (f.size + f.cofSize) +
+      29 * (B.size + B.cofSize) + 13 * (t.size + t.cofSize) + 12 * (b.size + b.cofSize) :=
+  @Feijoa.Syntax.icomGlueFastM_cost
+
+example :
+    ∀ {d n : Nat} (A B : Ty d n),
+    (equivTyFastM (m := Cost) A B).val = equivTyFast A B :=
+  @Feijoa.Syntax.equivTyFastM_val
+
+example :
+    ∀ {d n : Nat} (A B : Ty d n),
+    (equivTyFastM (m := Cost) A B).cost =
+      31 + 6 * (A.size + A.cofSize) + 8 * (B.size + B.cofSize) :=
+  @Feijoa.Syntax.equivTyFastM_cost
+
+example :
+    ∀ {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n) (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (comGlueReductFastM (m := Cost) α T f B r r' c t b).val =
+      comGlueReductFast α T f B r r' c t b :=
+  @Feijoa.Syntax.comGlueReductFastM_val
+
+example :
+    ∀ {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n) (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (comGlueReductFastM (m := Cost) α T f B r r' c t b).cost =
+      140 + 47 * α.size + 41 * c.size + 17 * (T.size + T.cofSize) + 24 * (f.size + f.cofSize) +
+      29 * (B.size + B.cofSize) + 27 * (t.size + t.cofSize) + 26 * (b.size + b.cofSize) :=
+  @Feijoa.Syntax.comGlueReductFastM_cost
+
+example :
+    ∀ {d n : Nat} (r r' : Dim d) (α : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (comUReductFastM (m := Cost) r r' α t b).val = comUReductFast r r' α t b :=
+  @Feijoa.Syntax.comUReductFastM_val
+
+example :
+    ∀ {d n : Nat} (r r' : Dim d) (α : Cof d) (t : Tm (d + 1) n) (b : Tm d n),
+    (comUReductFastM (m := Cost) r r' α t b).cost =
+      146 + 38 * (t.size + t.cofSize) + 10 * (b.size + b.cofSize) :=
+  @Feijoa.Syntax.comUReductFastM_cost
+
 end ReductCounts
 
 -- Issue #124: `Span.nameEq` and `Span.modNameEq` monadic step bounds and value agreement.
@@ -989,6 +1145,33 @@ example :
 #print axioms Feijoa.Syntax.comPushoutReductFastM_cost
 #print axioms Feijoa.Syntax.coePushoutFhcomReductFastM_val
 #print axioms Feijoa.Syntax.coePushoutFhcomReductFastM_cost
+#print axioms Feijoa.Syntax.Tm.hcomFastM_val
+#print axioms Feijoa.Syntax.Tm.hcomFastM_cost
+#print axioms Feijoa.Syntax.hfiberFastM_val
+#print axioms Feijoa.Syntax.hfiberFastM_cost
+#print axioms Feijoa.Syntax.hfiberFast_weight
+#print axioms Feijoa.Syntax.isContrFastM_val
+#print axioms Feijoa.Syntax.isContrFastM_cost
+#print axioms Feijoa.Syntax.glueToFiberFastM_val
+#print axioms Feijoa.Syntax.glueToFiberFastM_cost
+#print axioms Feijoa.Syntax.glueToFiberFast_weight
+#print axioms Feijoa.Syntax.contrExtendFastM_val
+#print axioms Feijoa.Syntax.contrExtendFastM_cost
+#print axioms Feijoa.Syntax.contrExtendFast_weight
+#print axioms Feijoa.Syntax.wglueFastM_val
+#print axioms Feijoa.Syntax.wglueFastM_cost
+#print axioms Feijoa.Syntax.isEquivTyFastM_val
+#print axioms Feijoa.Syntax.isEquivTyFastM_cost
+#print axioms Feijoa.Syntax.idEquivFastM_val
+#print axioms Feijoa.Syntax.idEquivFastM_cost
+#print axioms Feijoa.Syntax.icomGlueFastM_val
+#print axioms Feijoa.Syntax.icomGlueFastM_cost
+#print axioms Feijoa.Syntax.equivTyFastM_val
+#print axioms Feijoa.Syntax.equivTyFastM_cost
+#print axioms Feijoa.Syntax.comGlueReductFastM_val
+#print axioms Feijoa.Syntax.comGlueReductFastM_cost
+#print axioms Feijoa.Syntax.comUReductFastM_val
+#print axioms Feijoa.Syntax.comUReductFastM_cost
 #print axioms Feijoa.Syntax.Cof.dshiftFastM_cost
 #print axioms Feijoa.Syntax.Cof.dshiftFastM_val
 #print axioms Feijoa.Syntax.Cof.dsubst1FastM_cost

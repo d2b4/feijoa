@@ -192,6 +192,33 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.comPushoutReductFastM_cost",
     "Feijoa.Syntax.coePushoutFhcomReductFastM_val",
     "Feijoa.Syntax.coePushoutFhcomReductFastM_cost",
+    "Feijoa.Syntax.Tm.hcomFastM_val",
+    "Feijoa.Syntax.Tm.hcomFastM_cost",
+    "Feijoa.Syntax.hfiberFastM_val",
+    "Feijoa.Syntax.hfiberFastM_cost",
+    "Feijoa.Syntax.hfiberFast_weight",
+    "Feijoa.Syntax.isContrFastM_val",
+    "Feijoa.Syntax.isContrFastM_cost",
+    "Feijoa.Syntax.glueToFiberFastM_val",
+    "Feijoa.Syntax.glueToFiberFastM_cost",
+    "Feijoa.Syntax.glueToFiberFast_weight",
+    "Feijoa.Syntax.contrExtendFastM_val",
+    "Feijoa.Syntax.contrExtendFastM_cost",
+    "Feijoa.Syntax.contrExtendFast_weight",
+    "Feijoa.Syntax.wglueFastM_val",
+    "Feijoa.Syntax.wglueFastM_cost",
+    "Feijoa.Syntax.isEquivTyFastM_val",
+    "Feijoa.Syntax.isEquivTyFastM_cost",
+    "Feijoa.Syntax.idEquivFastM_val",
+    "Feijoa.Syntax.idEquivFastM_cost",
+    "Feijoa.Syntax.icomGlueFastM_val",
+    "Feijoa.Syntax.icomGlueFastM_cost",
+    "Feijoa.Syntax.equivTyFastM_val",
+    "Feijoa.Syntax.equivTyFastM_cost",
+    "Feijoa.Syntax.comGlueReductFastM_val",
+    "Feijoa.Syntax.comGlueReductFastM_cost",
+    "Feijoa.Syntax.comUReductFastM_val",
+    "Feijoa.Syntax.comUReductFastM_cost",
     "Feijoa.Syntax.Cof.dshiftFastM_cost",
     "Feijoa.Syntax.Cof.dshiftFastM_val",
     "Feijoa.Syntax.Cof.dsubst1FastM_cost",
@@ -585,7 +612,10 @@ if errors:
         print(f"  - {e}", file=sys.stderr)
     sys.exit(1)
 
-print(f"    OK: Audited {len(entries)} headline theorems ({len(pinned_set & printed_set)}/{len(printed_set)} signature-pinned, 0 forbidden axioms)")
+# "Headline theorems" are the REQUIRED_THEOREMS, the count docs/capability-map.md states; the
+# printed theorems are every `#print axioms` line, required or not (issue #310).
+print(f"    OK: Audited {len(entries)} printed theorems ({len(REQUIRED_THEOREMS)} required headline theorems, "
+      f"{len(pinned_set & printed_set)}/{len(printed_set)} signature-pinned, 0 forbidden axioms)")
 PY
 
 echo "==> [5/7] Scanning verified mainline modules for hygiene and full layer DAG"

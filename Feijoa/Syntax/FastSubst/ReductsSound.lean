@@ -16,6 +16,8 @@ macro "fast_reduct_simp" : tactic =>
       Id.run_bind, Id.run_pure, Ty.tshiftFastM_id, Tm.tshiftFastM_id, Ty.dshiftFastM_id,
       Tm.dshiftFastM_id, Ty.dsubstFastM_id, Tm.dsubstFastM_id, Ty.tsubstFastM_id, Tm.tsubstFastM_id,
       Cof.dshiftFastM_id, Cof.dsubst1FastM_id, fhcomFillFastM_id, coeQuotEqRLineFastM_id,
+      Tm.hcomFastM_id, hfiberFastM_id, isContrFastM_id, isEquivTyFastM_id, idEquivFastM_id,
+      glueToFiberFastM_id, contrExtendFastM_id, wglueFastM_id, icomGlueFastM_id,
       Ty.tshiftFast_eq, Tm.tshiftFast_eq, Ty.dshiftFast_eq, Tm.dshiftFast_eq,
       Dim.dshiftFast_eq, Cof.dshiftFast_eq, Cof.dsubst1Fast_eq,
       Ty.dwk1Fast_eq, Tm.dwk1Fast_eq, Ty.dswap01Fast_eq,
@@ -30,7 +32,7 @@ macro "fast_reduct_simp" : tactic =>
 theorem Tm.hcomFast_eq {d n : Nat} (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n)
     (b : Tm d n) :
     Tm.hcomFast A r r' φ t b = Tm.hcom A r r' φ t b := by
-  simp only [Tm.hcomFast, Tm.hcom] <;> fast_reduct_simp
+  simp only [Tm.hcomFast, Tm.hcomFastM, Tm.hcom] <;> fast_reduct_simp
 
 theorem comPiReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1)) (r r' : Dim d)
     (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
@@ -123,51 +125,58 @@ theorem Tm.reflIdFast_eq {d n : Nat} (a : Tm d n) : Tm.reflIdFast a = Tm.reflId 
 
 theorem hfiberFast_eq {d n : Nat} (A B : Ty d n) (fn b : Tm d n) :
     hfiberFast A B fn b = hfiber A B fn b := by
-  simp only [hfiberFast, hfiber] <;> fast_reduct_simp
+  simp only [hfiberFast, hfiberFastM, hfiber] <;> fast_reduct_simp
 
 theorem isContrFast_eq {d n : Nat} (C : Ty d n) :
     isContrFast C = isContr C := by
-  simp only [isContrFast, isContr] <;> fast_reduct_simp
+  simp only [isContrFast, isContrFastM, isContr] <;> fast_reduct_simp
 
 theorem isEquivTyFast_eq {d n : Nat} (A B : Ty d n) (fn : Tm d n) :
     isEquivTyFast A B fn = isEquivTy A B fn := by
-  simp only [isEquivTyFast, isEquivTy, hfiberFast_eq, isContrFast_eq] <;> fast_reduct_simp
+  simp only [isEquivTyFast, isEquivTyFastM, Id.run_bind, Id.run_pure, hfiberFastM_id, isContrFastM_id,
+    isEquivTy, hfiberFast_eq, isContrFast_eq] <;> fast_reduct_simp
 
 theorem equivTyFast_eq {d n : Nat} (A B : Ty d n) :
     equivTyFast A B = equivTy A B := by
-  simp only [equivTyFast, equivTy, isEquivTyFast_eq] <;> fast_reduct_simp
+  simp only [equivTyFast, equivTyFastM, Id.run_bind, Id.run_pure, isEquivTyFastM_id,
+    equivTy, isEquivTyFast_eq] <;> fast_reduct_simp
 
 theorem idEquivFast_eq {d n : Nat} (A : Ty d n) :
     idEquivFast A = idEquiv A := by
-  simp only [idEquivFast, idEquiv, Tm.hcomFast_eq, hfiberFast_eq] <;> fast_reduct_simp
+  simp only [idEquivFast, idEquivFastM, Id.run_bind, Id.run_pure, Tm.hcomFastM_id, hfiberFastM_id,
+    idEquiv, Tm.hcomFast_eq, hfiberFast_eq] <;> fast_reduct_simp
 
 theorem glueToFiberFast_eq {d n : Nat} (α : Cof d) (f : Tm d n) (B : Ty d n) (g : Tm d n) :
     glueToFiberFast α f B g = glueToFiber α f B g := by
-  simp only [glueToFiberFast, glueToFiber] <;> fast_reduct_simp
+  simp only [glueToFiberFast, glueToFiberFastM, glueToFiber] <;> fast_reduct_simp
 
 theorem contrExtendFast_eq {d n : Nat} (A : Ty d n) (contr : Tm d n) (β : Cof d) (x : Tm d n) :
     contrExtendFast A contr β x = contrExtend A contr β x := by
-  simp only [contrExtendFast, contrExtend] <;> fast_reduct_simp
+  simp only [contrExtendFast, contrExtendFastM, contrExtend] <;> fast_reduct_simp
 
 theorem wglueFast_eq {d n : Nat} (α : Cof d) (T : Ty d n) (f : Tm d n) (B : Ty d n) (h b : Tm d n)
     (β : Cof d) (g : Tm d n) :
     wglueFast α T f B h b β g = wglue α T f B h b β g := by
-  simp only [wglueFast, wglue] <;> fast_reduct_simp
+  simp only [wglueFast, wglueFastM, wglue] <;> fast_reduct_simp
 
 theorem icomGlueFast_eq {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n)
     (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
     icomGlueFast α T f B r r' c t b = icomGlue α T f B r r' c t b := by
-  simp only [icomGlueFast, icomGlue, hfiberFast_eq, glueToFiberFast_eq, contrExtendFast_eq,
+  simp only [icomGlueFast, icomGlueFastM, Id.run_bind, hfiberFastM_id,
+    glueToFiberFastM_id, contrExtendFastM_id, wglueFastM_id,
+    icomGlue, hfiberFast_eq, glueToFiberFast_eq, contrExtendFast_eq,
     wglueFast_eq] <;> fast_reduct_simp
 
 theorem comGlueReductFast_eq {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n)
     (B : Ty (d + 1) n) (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
     comGlueReductFast α T f B r r' c t b = comGlueReduct α T f B r r' c t b := by
-  simp only [comGlueReductFast, comGlueReduct, icomGlueFast_eq] <;> fast_reduct_simp
+  simp only [comGlueReductFast, comGlueReductFastM, Id.run_bind, icomGlueFastM_id,
+    comGlueReduct, icomGlueFast_eq] <;> fast_reduct_simp
 
 theorem comUReductFast_eq {d n : Nat} (r r' : Dim d) (α : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
     comUReductFast r r' α t b = comUReduct r r' α t b := by
-  simp only [comUReductFast, comUReduct, isEquivTyFast_eq, idEquivFast_eq] <;> fast_reduct_simp
+  simp only [comUReductFast, comUReductFastM, Id.run_bind, Id.run_pure, isEquivTyFastM_id, idEquivFastM_id,
+    comUReduct, isEquivTyFast_eq, idEquivFast_eq] <;> fast_reduct_simp
 
 theorem quotEqTyFast_eq {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1))
     (f : Tm d (n + 1)) :
