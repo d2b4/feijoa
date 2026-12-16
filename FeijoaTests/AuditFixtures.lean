@@ -230,6 +230,29 @@ def countedCallsLengthHelper {m : Type → Type} [Monad m] [MonadTick m] (xs : L
   MonadTick.tick
   pure (lengthHelper xs)
 
+open Feijoa in
+/-- Counted, and indexes an `Array` with a bounds proof (`GetElem.getElem` through
+    `Array.instGetElemNatLtSize`, both constant-time): passes. -/
+def countedArrayIndex {m : Type → Type} [Monad m] [MonadTick m] (xs : Array Nat) (i : Nat)
+    (h : i < xs.size) : m Nat := do
+  MonadTick.tick
+  pure (xs[i]'h + xs.size)
+
+open Feijoa in
+/-- Counted, and indexes a `List`: `GetElem.getElem` is allowed, but the `List` instance walks
+    the list, so it is not. -/
+def countedListIndex {m : Type → Type} [Monad m] [MonadTick m] (xs : List Nat) (i : Nat)
+    (h : i < xs.length) : m Nat := do
+  MonadTick.tick
+  pure (xs[i]'h)
+
+open Feijoa in
+/-- Counted, and uses `arr[i]?`, which is not on the constant-time list. -/
+def countedArrayGetOpt {m : Type → Type} [Monad m] [MonadTick m] (xs : Array Nat) (i : Nat) :
+    m (Option Nat) := do
+  MonadTick.tick
+  pure xs[i]?
+
 /-- Five constructors so a two-arm match (`| .c0 => … | _ => …`) compiles through a
     compiler-generated `_sparseCasesOn` helper. -/
 inductive SparseTag where
