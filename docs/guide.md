@@ -29,7 +29,8 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 # Check a module and all transitive imports (default V2 certifying pipeline)
 .lake/build/bin/feijoa check --root lib examples/v2/LoopSpace.fj
 
-# Inspect open ?holes and unfinished `by { ... }` tactic goals (human or --json)
+# Inspect open ?holes and unfinished `by { ... }` tactic goals (human or --json). NatList has none, so this
+# reports a successful check; §2 shows an unfinished proof and its completion
 .lake/build/bin/feijoa check --root lib --goals examples/v2/NatList.fj
 
 # Emit canonical V1 source and re-verify under the standalone V1 kernel
@@ -71,7 +72,15 @@ python3 tools/feijoa-lsp-ctl.py check examples/v2/Identity.fj
 python3 tools/feijoa-lsp-ctl.py try examples/v2/Identity.fj \
   --append 'theorem demo (b : Bool) : Id Bool (notBool (notBool b)) b := by { cases b }'
 
-# Inspect live cubical goals (?holes and unfinished tactic states)
+# -> try[goals] ... with two open goals, one per branch:
+#      |- Id Bool (notBool (notBool true)) true
+#      |- Id Bool (notBool (notBool false)) false
+
+# Close both branches; the probe now reports try[ok]
+python3 tools/feijoa-lsp-ctl.py try examples/v2/Identity.fj \
+  --append 'theorem demo (b : Bool) : Id Bool (notBool (notBool b)) b := by { cases b; rfl; rfl }'
+
+# Inspect live cubical goals (?holes and unfinished tactic states) of the file as saved
 python3 tools/feijoa-lsp-ctl.py goals examples/v2/Identity.fj
 
 # Query hover signature/assumptions, cross-module go-to-definition, symbols, completions
@@ -83,6 +92,8 @@ python3 tools/feijoa-lsp-ctl.py complete examples/v2/LoopSpace.fj 312 6
 # Stop the workspace daemon cleanly (or `--all` for every running daemon)
 python3 tools/feijoa-lsp-ctl.py stop
 ```
+
+`try` checks the file with the appended text in memory only and leaves the file on disk unchanged, so `goals` run after the first probe reports `no open goals`: it inspects the saved file, which has none. To keep a lemma, write it into the file and run `check` or `goals` on it.
 
 ### Zero-dependency MCP stdio server (`tools/feijoa-mcp.py`)
 
@@ -239,7 +250,7 @@ For `p : a = b`, `rewrite p` abstracts the rewritten subterm into a line `i. C[p
 
 ## 6. Tour of the Unified `examples/v2/` Standard Library
 
-All zero-assumption (`assumptions: []`) `V2` libraries form an acyclic graph rooted at one unified, universe-polymorphic **`Foundations.Prelude`** (zero duplicated definitions across the tree). `Foundations.Prelude` and `Foundations.Equiv` live in [`lib/Foundations/`](../lib/Foundations/), the library's foundations (moved from `examples/v2/` in milestone `M12.1`), so a file in `examples/v2/` is checked with `--root lib`:
+All zero-assumption (`assumptions: []`) `V2` libraries form an acyclic graph rooted at one unified, universe-polymorphic **`Foundations.Prelude`**, which every file imports instead of redefining its contents (the examples may still repeat a small helper: `V2.NatList.add` and `V2.Quotient.add` have the same body). This section tours the examples; the ported library under `lib/` has its own guide, [lib/README.md](../lib/README.md), with its layout, naming conventions and gate. `Foundations.Prelude` and `Foundations.Equiv` live in [`lib/Foundations/`](../lib/Foundations/), the library's foundations (moved from `examples/v2/` in milestone `M12.1`), so a file in `examples/v2/` is checked with `--root lib`:
 
 - **[`lib/Foundations/Prelude.fj`](../lib/Foundations/Prelude.fj) (`Foundations.Prelude`):**
   - Polymorphic path algebra & connections: `refl.{u}`, `sym.{u}`, `trans.{u}`, `ap.{u, v}`, `transport.{u, v}`, `funext.{u, v}`, `coeCancel.{u}`, `conn0.{u}`, `conn1.{u}`.

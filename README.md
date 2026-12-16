@@ -1,8 +1,41 @@
 # Feijoa
 
-Feijoa is a standalone theorem prover, verified program extractor, and LSP 3.17 language server for Homotopy Type Theory (HoTT), hosted and proved correct in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` text files, check them with `feijoa check` (optionally with a `--cache-dir` `.fjc` cache), edit them interactively via `feijoa lsp`, and compile runnable native executables from checked definitions with `feijoa extract`.
+Feijoa is a standalone theorem prover, verified program extractor, and LSP 3.17 language server for Homotopy Type Theory (HoTT), hosted and proved correct in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` text files, check them with `feijoa check` (optionally with a `--cache-dir` `.fjc` cache), edit them interactively via `feijoa lsp`, and compile runnable native executables from checked definitions with `feijoa extract`. What "proved correct" covers, and what stays trusted, is stated under [What an acceptance means](#what-an-acceptance-means) and in the capability map's [standing limits](docs/capability-map.md#standing-limits).
 
 Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalence compute. Its verified core (`F1`–`F6b`) pairs a standalone syntactic kernel (`feijoa check --v1-strict`) with a Mathlib-free Lean cubical PER model (`Feijoa/Model`, establishing consistency, open-level universe separation, adequacy, `S¹` failure of UIP for both `PathP` and Martin-Löf `Id`, constructive `π₂(S²) ≠ 0`, and `Trunc` non-splitting) and a verified extraction pipeline that lowers static cubical operations (including monomorphized polymorphic helpers and strict-`J` `Id` eliminations) into typed `CoreIR` and standalone Lean/C executables. Its default ergonomic front end (`V2`, used by `feijoa check` and `feijoa extract`) adds declaration-level universe polymorphism (`.{u, v}` with automatic level inference), Swan's identity type `Id` with strict judgmental `J`, implicit arguments, face-monotonic cubical Miller unification, automatic `El`/`lift` coercion, `let`, `match` with structural recursion, batch cubical tactics (`by { ... }`) with HoTT-respecting `rewrite`, `--goals`, and `--emit-v1`—backed by a verified skeleton validator (`Feijoa/Frontend/V2/Validate.lean`) and the verified `V1` kernel ([Vision](docs/vision.md) · [Architecture](docs/design/README.md) · [`V2` Elaborator](docs/design/v2-elaborator.md) · [Extraction trust boundary](docs/design/extraction.md)).
+
+## A first proof
+
+Save this as `MyProject/Demo.fj` (the file you check may sit anywhere; the modules it imports are looked up by name, as [guide §1](docs/guide.md#1-building--core-cli-commands) describes):
+
+```text
+module MyProject.Demo
+
+import Foundations.Prelude
+
+def double (n : Nat) : Nat :=
+  match n with
+  | zero => zero
+  | succ k => succ (succ (double k))
+  end
+
+theorem double_zero : double zero = zero := by { rfl }
+```
+
+and check it from the repository root (after the prerequisites below):
+
+```sh
+lake exe feijoa check --root lib MyProject/Demo.fj
+```
+
+The output starts with an `ok: checked 2 module(s), …` line, lists the prelude's declarations, and ends with
+
+```text
+  def MyProject.Demo.double (assumptions: [])
+  theorem MyProject.Demo.double_zero (assumptions: [])
+```
+
+`assumptions: []` means the declaration depends on no `axiom`, directly or through anything it uses; a file with an unsolved hole or tactic goal is rejected rather than listed. What the check itself covers is stated under [What an acceptance means](#what-an-acceptance-means). The [guide](docs/guide.md) tours the rest of the language.
 
 ## Quick start
 
@@ -34,19 +67,18 @@ lake exe feijoa check --root lib --cache-dir /tmp/feijoa-cache --strict-cache ex
 # Opt-in edit-loop speedup: matching cached modules count as checked WITHOUT re-checking (no soundness theorem)
 lake exe feijoa check --root lib --cache-dir /tmp/feijoa-cache --trust-cache examples/v2/LoopSpace.fj
 
-# 6. Start the total LSP 3.17 stdio server (or use the agent-friendly warm CLI / MCP server under tools/)
-lake exe feijoa lsp --root examples/v2 --root lib
+# 6. Check through the warm background daemon (starts on first use; `python3 tools/feijoa-lsp-ctl.py stop` ends it)
 python3 tools/feijoa-lsp-ctl.py check examples/v2/LoopSpace.fj
-python3 tools/feijoa-mcp.py   # default: lib/ as the root, examples/v2 searched for modules lib/ does not offer
-
-# 7. Run the full 7-gate verification suite (build, tests, axiom/signature audit, hygiene/DAG, CLI/LSP & native C tests)
-bash scripts/verify.sh
-
-# 8. Replay reproducible V1/V2/V3 checking, cache, incremental LSP, native C, and hot-loop univalence benchmarks
-bash scripts/bench.sh
 ```
 
-Ready-to-check zero-assumption libraries form a unified `V2` standard library rooted at universe-polymorphic [`lib/Foundations/Prelude.fj`](lib/Foundations/Prelude.fj) (`refl.{u}`..`ua.{u}`/`uaBeta.{u}`, `haEquiv.{u, v}`, `Lift.{u, v}`, `isProp*`/`isSetOfIsProp`/`propEquiv`/`sigmaPath`/`isPropSigma`/`isContrSingleton`, `negEquiv`/`uaNeg`, `true_ne_false`, `isSetBool`, `isSetNat`), shared with zero duplication (no duplicate names) by [`examples/v2/NatList.fj`](examples/v2/NatList.fj) (universe-polymorphic `List` + `Nat`), [`examples/v2/LoopSpace.fj`](examples/v2/LoopSpace.fj) (`Ω¹(S¹) ≃ ℤ`), [`examples/v2/Suspension.fj`](examples/v2/Suspension.fj) (`Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, `S² := Susp S¹`), [`examples/v2/Truncation.fj`](examples/v2/Truncation.fj) (`isProp (Trunc A)`, `truncInd`, `Trunc (Trunc A) ≃ Trunc A`, `Exists`, `surjComp`, certified Singleton extraction), [`examples/v2/UniversePoly.fj`](examples/v2/UniversePoly.fj) (higher-universe `ua.{1}` on `U 0` & `U 0 * U 0`, cross-level h-levels, certified `certPolyUA`/`certPolyLiftNat`), [`examples/v2/Identity.fj`](examples/v2/Identity.fj) (polymorphic Swan `reflId.{u}`/`J.{u, v}`, strict judgmental `J_beta` on non-regular motives `S1`/`Susp`/`Trunc`/`U u`, `qinvToEquiv.{u, v}`, `Id A a b ≃ PathP (_. A) a b`, `funextId`, `uaId`, object-language `¬ UIP` `loop_ne_refl_id`, certified `certIdAdd`/`certIdNotByUA`), [`lib/Foundations/Equiv.fj`](lib/Foundations/Equiv.fj) (equivalence algebra `compEquiv`/`invEquiv`/`uaIdEquiv`, retract h-level closure, `isPropIs{Contr,Prop,Set,Equiv}`, propositional univalence `propUnivalence`/`HProp`/`HSet`, certified `certCompNeg`), [`examples/v2/Hedberg.fj`](examples/v2/Hedberg.fj) (polymorphic Hedberg's Theorem `hedberg.{u}`, decidable equality combinators `dec{Bool,Nat,Sum,Prod,List}`, `isSetList`, certified `certDecEq{Nat,ListNat}`), and [`examples/v2/Hopf.fj`](examples/v2/Hopf.fj) (circle rotation `rotEquiv`, cubical Hopf fibration `Hopf : Susp S1 -> U 0`, internal constructive `π₂(S²) ≠ 0` `surfMerid_ne_refl`, bundle non-triviality `hopf_not_const`, certified `certHopfWinding`), plus all 10 `V1` examples ([`examples/NatAdd.fj`](examples/NatAdd.fj), [`examples/Funext.fj`](examples/Funext.fj), [`examples/Path.fj`](examples/Path.fj), [`examples/NatPaths.fj`](examples/NatPaths.fj), [`examples/Univalence.fj`](examples/Univalence.fj), [`examples/BinNat.fj`](examples/BinNat.fj), [`examples/List.fj`](examples/List.fj), [`examples/Circle.fj`](examples/Circle.fj)), all accepted identically under both default `V2` and `--v1-strict`.
+For an editor or an MCP-capable agent, register one of the stdio servers instead of running it in a shell; each waits for a client on stdin ([guide §2](docs/guide.md#2-interactive-proof-authoring-lsp-warm-cli-daemon--mcp)):
+
+- LSP 3.17: `lake exe feijoa lsp --root examples/v2 --root lib`
+- MCP: `python3 tools/feijoa-mcp.py` (default: `lib/` as the root, `examples/v2` searched for modules `lib/` does not offer)
+
+**Contributors** run the full 7-gate verification suite (`bash scripts/verify.sh`: build, tests, axiom/signature audit, hygiene/DAG, CLI/LSP and native C tests) before committing, and `bash scripts/bench.sh` to replay the checking, cache, LSP, native C and univalence benchmarks; see [AGENTS.md](AGENTS.md) and [docs/testing.md](docs/testing.md).
+
+Ready-to-check zero-assumption libraries form a unified `V2` standard library rooted at universe-polymorphic [`lib/Foundations/Prelude.fj`](lib/Foundations/Prelude.fj) (`refl.{u}`..`ua.{u}`/`uaBeta.{u}`, `haEquiv.{u, v}`, `Lift.{u, v}`, `isProp*`/`isSetOfIsProp`/`propEquiv`/`sigmaPath`/`isPropSigma`/`isContrSingleton`, `negEquiv`/`uaNeg`, `true_ne_false`, `isSetBool`, `isSetNat`), shared without duplicating its definitions by [`examples/v2/NatList.fj`](examples/v2/NatList.fj) (universe-polymorphic `List` + `Nat`), [`examples/v2/LoopSpace.fj`](examples/v2/LoopSpace.fj) (`Ω¹(S¹) ≃ ℤ`), [`examples/v2/Suspension.fj`](examples/v2/Suspension.fj) (`Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, `S² := Susp S¹`), [`examples/v2/Truncation.fj`](examples/v2/Truncation.fj) (`isProp (Trunc A)`, `truncInd`, `Trunc (Trunc A) ≃ Trunc A`, `Exists`, `surjComp`, certified Singleton extraction), [`examples/v2/UniversePoly.fj`](examples/v2/UniversePoly.fj) (higher-universe `ua.{1}` on `U 0` & `U 0 * U 0`, cross-level h-levels, certified `certPolyUA`/`certPolyLiftNat`), [`examples/v2/Identity.fj`](examples/v2/Identity.fj) (polymorphic Swan `reflId.{u}`/`J.{u, v}`, strict judgmental `J_beta` on non-regular motives `S1`/`Susp`/`Trunc`/`U u`, `qinvToEquiv.{u, v}`, `Id A a b ≃ PathP (_. A) a b`, `funextId`, `uaId`, object-language `¬ UIP` `loop_ne_refl_id`, certified `certIdAdd`/`certIdNotByUA`), [`lib/Foundations/Equiv.fj`](lib/Foundations/Equiv.fj) (equivalence algebra `compEquiv`/`invEquiv`/`uaIdEquiv`, retract h-level closure, `isPropIs{Contr,Prop,Set,Equiv}`, propositional univalence `propUnivalence`/`HProp`/`HSet`, certified `certCompNeg`), [`examples/v2/Hedberg.fj`](examples/v2/Hedberg.fj) (polymorphic Hedberg's Theorem `hedberg.{u}`, decidable equality combinators `dec{Bool,Nat,Sum,Prod,List}`, `isSetList`, certified `certDecEq{Nat,ListNat}`), and [`examples/v2/Hopf.fj`](examples/v2/Hopf.fj) (circle rotation `rotEquiv`, cubical Hopf fibration `Hopf : Susp S1 -> U 0`, internal constructive `π₂(S²) ≠ 0` `surfMerid_ne_refl`, bundle non-triviality `hopf_not_const`, certified `certHopfWinding`), plus all 10 `V1` examples ([`examples/NatAdd.fj`](examples/NatAdd.fj), [`examples/Funext.fj`](examples/Funext.fj), [`examples/Path.fj`](examples/Path.fj), [`examples/NatPaths.fj`](examples/NatPaths.fj), [`examples/Univalence.fj`](examples/Univalence.fj), [`examples/BinNat.fj`](examples/BinNat.fj), [`examples/List.fj`](examples/List.fj), [`examples/Circle.fj`](examples/Circle.fj)), all accepted identically under both default `V2` and `--v1-strict`. The examples are self-contained demonstrations and may repeat a small helper (`V2.NatList.add` and `V2.Quotient.add` have the same body); the library proper is [`lib/`](lib/README.md), whose guide gives its layout, naming conventions and gate.
 
 ## Where the project stands (Single-source ownership)
 
@@ -58,7 +90,9 @@ Fragments `F1`–`F6b`, `V1`/`V2`/`V3`, and Phase 8 hardening (set quotients and
 - **Exact extraction guarantees & native TCB boundary:** [docs/design/extraction.md](docs/design/extraction.md) (source-to-`CoreIR` lowering and `hasErasedInputPreconds = false` are proved in Lean; the pretty-printer, standalone runtime prelude, `lean -c`/`leanc`, and OS runtime remain in the native TCB)
 - **Dated measurements, test profiling & benchmark methodology:** [docs/research-log.md](docs/research-log.md) and [scripts/bench.sh](scripts/bench.sh)
 
-*What an acceptance means:* `feijoa check --v1-strict` checks the declarations as written. The default `V2` front end checks a `V1` module that matches the written text on names, binders and explicit arguments; `feijoa check --emit-v1` prints that module, which is the statement of record. A full-repository review on 2026-11-26 found and this repository has since closed two ways in which that module could differ from the text through variable capture; they and the remaining limits are listed in [docs/capability-map.md §4](docs/capability-map.md#4-open-defects).
+### What an acceptance means
+
+`feijoa check --v1-strict` checks the declarations as written. The default `V2` front end checks a `V1` module that matches the written text on names, binders and explicit arguments; terms you leave out, such as implicit arguments, are chosen by the elaborator. `feijoa check --emit-v1` prints that module, which is the statement of record. A full-repository review on 2026-11-26 found and this repository has since closed two ways in which that module could differ from the text through variable capture; they and the remaining limits are listed in [docs/capability-map.md §4](docs/capability-map.md#4-open-defects).
 
 *Untrusted input:* `--fuel` bounds recursion depth, not time. Use `--timeout-ms N` when checking files you did not write.
 
@@ -70,13 +104,13 @@ Fragments `F1`–`F6b`, `V1`/`V2`/`V3`, and Phase 8 hardening (set quotients and
 | --- | --- |
 | [User & Agent Guide](docs/guide.md) | Practical handbook for writing `.fj` proofs & programs: `V2` syntax, cubical primitives, tactics, LSP/MCP agent tools, unified `Foundations.Prelude`, and native extraction |
 | [Vision](docs/vision.md) | Product goal, v1 working scope, rationale, and revisable assumptions |
-| [Project plan](PLAN.md) | Active scope (Phase 11), open questions with the hypothesis being tested, and the risk register; concluded phases are in [docs/plan-history.md](docs/plan-history.md) |
-| [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F5c`, subsystems (`V1`/`V2`/`V3`), PoCs, and defects |
-| [Research log](docs/research-log.md) | Living log of open questions (`Q1`–`Q11`), empirical trials, reproducible benchmarks, and revised hypotheses |
+| [Project plan](PLAN.md) | Active scope, open questions with the hypothesis being tested, and the risk register; concluded phases are in [docs/plan-history.md](docs/plan-history.md) |
+| [Capability map](docs/capability-map.md) | Current verification state of fragments, subsystems (`V1`/`V2`/`V3`), PoCs, and defects |
+| [Research log](docs/research-log.md) | Living log of open questions, empirical trials, reproducible benchmarks, and revised hypotheses |
 | [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |
 | [Testing guide](docs/testing.md) | Layer-to-fast-test routing, CLI exit codes, standalone compile recipe, and gate self-tests |
-| [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-22), each a working hypothesis with what would change it |
-| [PoC program](docs/pocs.md) | All eleven concluded architectural PoCs, each stating whether its spike can be replayed (PoCs 1–6 for v1, PoC 7 for `V2`, [PoC 8](docs/experiments/poc8-higher-hits.md) for `F5` higher HITs, [PoC 9](docs/experiments/poc9-universe-poly.md) for `F5b` universe polymorphism, [PoC 10](docs/experiments/poc10-swan-id.md) for `F5c` Swan's `Id`) |
+| [Decisions](docs/decisions.md) | Architectural decision records (ADRs), each a working hypothesis with what would change it |
+| [PoC program](docs/pocs.md) | The concluded architectural PoCs, each stating whether its spike can be replayed |
 | [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to every technical spec ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [`V2` elaborator](docs/design/v2-elaborator.md), [`V3` tooling/LSP](docs/design/v3-tooling.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
 | [Prototype notes](docs/prototype.md) | Record of the retained `F0` Boolean path prototype (`Feijoa/Cubical.lean`) |
 | [Bibliography](docs/bibliography.md) | Papers, theses, systems and standards behind Feijoa's design, each with what it informs |
