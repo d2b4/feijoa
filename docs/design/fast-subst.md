@@ -187,6 +187,10 @@ specification in `Feijoa/Syntax/Subst.lean`:
      shifts the substituted term once via `shiftTerm` ($O(1)$ identity when `ddepth = 0 ∧ tdepth = 0`,
      single `shiftDT` pass otherwise); otherwise shifts the outer variable by an integer offset in
      $O(1)$.
+   - **Counted (issue #124):** `tsubstFastAt`, `applyVar` and `shiftTerm` are the `Id` runs of
+     `Ty.tsubstFastAtM`/`Tm.tsubstFastAtM`, `FastTSub.applyVarM` and `shiftTermM`, with one tick per
+     node plus the substituted term's `shiftDTM` ticks at a variable. `Feijoa/Cost/Subst.lean` bounds
+     the count by `size * (FastTSub.weight s + 1)` (`tsubstFastAtM_cost_le`).
    - **Equivalence (`Ty.tsubstFast_eq`, `Tm.tsubstFast_eq`):**
      `A.tsubstFast s = A.tsubst s.toTSub` and `t.tsubstFast s = t.tsubst s.toTSub`, with direct
      corollaries for `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, and each eliminator substitution.
@@ -198,6 +202,9 @@ specification in `Feijoa/Syntax/Subst.lean`:
      thread an integer `ddepth : Nat` with zero `DSub.lift` closures and zero `Fin.cases` under
      binders, proved equal (`Ty.dsubstFast_eq`, `Tm.dsubstFast_eq`, `Ctx.dsubstFast_eq`) to
      `dsubst` / `dsubst1`.
+   - **Counted (issue #124):** `{Cof,Ty,Tm}.dsubstFastAt` are the `Id` runs of
+     `{Cof,Ty,Tm}.dsubstFastAtM`, one tick per node; the count is exactly `size + cofSize`
+     (`dsubstFastAtM_cost`, `Feijoa/Cost/Subst.lean`). `Dim.dsubstFastAt` stays a flat helper.
    - `Ty.listMotiveFast` specializes `shiftDT` (`tcut = 1, tdelta = 1`) with zero closures, proved
      equal (`Ty.listMotiveFast_eq`) to `Ty.tren TRen.listMotive`.
 
