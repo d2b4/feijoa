@@ -347,6 +347,8 @@ mutual
                 let (p, rem2) ← parseV2Expr fuel rem1; .ok (.rewrite true p, rem2)
             | _ => do
                 let (p, rem2) ← parseV2Expr fuel rest; .ok (.rewrite false p, rem2)
+        | ['r', 'i', 'n', 'g'] => do
+            let (e, rem) ← parseV2Expr fuel rest; .ok (.ring e, rem)
         | _ => .error (.expectedToken sp)
     | _ + 1, { kind := .v1 .kwSplit, .. } :: rest => .ok (.splitGoal, rest)
     | _, ts => .error (.expectedToken (v2TokSpan ts))

@@ -672,6 +672,23 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "REWRITE_MOTIVE_ILL_TYPED",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"HoTT-safe 'rewrite' could not construct a well-typed cubical family in '{dStr}' (pattern not found or requires UIP/K)" }
+  | .ringFailed mod decl sp reason goalTy? =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      let goalSuffix :=
+        match goalTy? with
+        | some gTy => s!" (goal: {V2.prettySExpr gTy})"
+        | none => ""
+      let why :=
+        match reason with
+        | .notEquation => "the goal is not an equation in the carrier of the given ring"
+        | .notCommRing => "its argument is not a structure 'IsCommutativeRing plus mult z o neg'"
+        | .lemmasNotImported => "it needs 'import Hierarchy.RingTactic', which holds the lemmas its proof applies"
+        | .opsUnsupported => "each operation of the ring must be a global or a local name"
+        | .notIdentity => "the two sides have different normal forms, so the equation is not a commutative-ring identity"
+      { severity := .error, stage := .elab, code := "RING_FAILED",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"tactic 'ring' failed in '{dStr}': {why}{goalSuffix}" }
 
 def diagnosticOfV2CertErr : V2.V2CertErr → Diagnostic
   | .valErr e => diagnosticOfV2ValErr e

@@ -76,6 +76,20 @@ inductive NonStructuralReason where
   | ownNameIsImported (imp : ModName)
   deriving DecidableEq, Repr
 
+/-- Why the `ring` tactic refused a goal (rendered as `RING_FAILED` in `CLI/Diagnostics.lean`). -/
+inductive RingFailure where
+  /-- The goal is not an equation `x = y` in the carrier of the given ring. -/
+  | notEquation
+  /-- The argument's type is not `IsCommutativeRing plus mult z o neg`. -/
+  | notCommRing
+  /-- `Hierarchy.RingTactic`, which holds the lemmas the proof applies, is not imported. -/
+  | lemmasNotImported
+  /-- An operation of the ring is neither a global nor a local name. -/
+  | opsUnsupported
+  /-- The two sides have different normal forms: the equation is not a ring identity. -/
+  | notIdentity
+  deriving DecidableEq, Repr
+
 /-- Structured error kinds for type-directed `V2` elaboration (rendered in `CLI/Diagnostics.lean`). -/
 inductive V2ElabErr where
   | outOfFuel (mod : ModName) (decl : Name) (span : Span)
@@ -119,6 +133,8 @@ inductive V2ElabErr where
   | scrutNeedsNamedBinders (mod : ModName) (decl : Name) (span : Span) (scrut : Name)
   | tacticFailed (mod : ModName) (decl : Name) (span : Span) (tactic : Name) (goalTy? : Option SExpr := none)
   | rewriteMotiveIllTyped (mod : ModName) (decl : Name) (span : Span)
+  | ringFailed (mod : ModName) (decl : Name) (span : Span) (reason : RingFailure)
+      (goalTy? : Option SExpr := none)
   deriving Repr
 
 /-! ## 2. Dimensions, Cofibrations & `faceMonotonic` (`Feijoa.Kernel.entailsDec`) -/

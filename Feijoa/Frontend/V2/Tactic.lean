@@ -1,4 +1,5 @@
 import Feijoa.Frontend.V2.Unify
+import Feijoa.Frontend.V2.RingNorm
 
 /-!
 # `V2` Batch Cubical Tactic Engine (`Feijoa.Frontend.V2.Tactic`)
@@ -10,7 +11,8 @@ Untrusted total goal-stack tactic interpreter for `by { ... }` blocks (`M5.4`, A
   `intro x ...`, `intro <i>`, `exact e`, `refine e`, `apply f`, `rfl`, `sym`,
   `trans m`, `ap f` / `cong f`, `split`, `cases x` / `induction x`, and
   **HoTT-respecting `rewrite p` / `rewrite <- p`** emitting explicit cubical `coe`
-  (never assuming UIP/K).
+  (never assuming UIP/K), and `ring C` (§5), which proves a commutative-ring identity by an
+  ordinary proof term over the lemmas of `lib/Hierarchy/RingTactic.fj`.
 - Strictly total (`fuel : Nat`), zero `partial`, zero `String` (ADR-05).
 - Uses callback factoring (`elabTermFn`) so `Tactic.lean` stays independent of `Elab.lean`.
 -/
@@ -525,6 +527,66 @@ def applyPeel (fuel : Nat) (ctx : TacticCtx) (g : OpenGoal)
             applyPeel fuel ctx g st1 (.binOp .app f m) (B.tsubst1 0 m) (subG :: accGoals)
         | _ => .error (tacFail ctx st g ['a', 'p', 'p', 'l', 'y'])
 
+
+/-! ## 5. `ring C` -/
+
+/-- `Hierarchy.Ring.IsCommutativeRing`, the type `ring C` requires of `C`. -/
+def ringStructMod : ModName := [['H', 'i', 'e', 'r', 'a', 'r', 'c', 'h', 'y'], ['R', 'i', 'n', 'g']]
+def ringStructName : Name :=
+  ['I', 's', 'C', 'o', 'm', 'm', 'u', 't', 'a', 't', 'i', 'v', 'e', 'R', 'i', 'n', 'g']
+
+/-- The type former at the head of a type in weak head normal form, when it is rigid. -/
+def ringTypeShape : ETm → Option Nat
+  | .leaf .empty => some 0
+  | .leaf .unit => some 1
+  | .leaf .bool => some 2
+  | .leaf .nat => some 3
+  | .leaf .s1 => some 4
+  | .leaf (.u _) => some 5
+  | .pi .. => some 6
+  | .sigma .. => some 7
+  | .pathP .. => some 8
+  | .id .. => some 9
+  | .quot .. => some 10
+  | .pushout .. => some 11
+  | .binOp .sum _ _ => some 12
+  | .unOp .list _ => some 13
+  | .unOp .susp _ => some 14
+  | .unOp .trunc _ => some 15
+  | _ => none
+
+/-- The surface name of a ring operation in the goal's context: a global, or a local that its
+    name still reaches. Other operations (a lambda, a partial application) are refused. -/
+def ringOpExpr (lctx : List LocalEntry) : ETm → Option V2Expr
+  | .leaf (.gvar (some m) nm _) => some (.qvar m nm)
+  | .lvar k =>
+      match lctx[k]? with
+      | some le =>
+          match lookupLocalInGoal le.name lctx with
+          | some (k', _) => if k' == k then some (.var le.name) else none
+          | none => none
+      | none => none
+  | _ => none
+
+/-- `n` fresh local names `_r<k>` for the atoms, avoiding `avoid`. -/
+def ringAtomNames (ctx : TacticCtx) (g : OpenGoal) : Nat → List Name → List Name
+  | 0, _ => []
+  | n + 1, avoid =>
+      let x := pickFreshTacTerm 'r' ctx g avoid
+      x :: ringAtomNames ctx g n (x :: avoid)
+
+/-- Push atom `i`'s local (`x_i : carrier`) for `i = 0, 1, ...` onto `acc`, which already
+    holds `i` entries above the goal's context plus the structure's. -/
+def ringAtomLctx (carrier : ETm) : Nat → List Name → List LocalEntry → List LocalEntry
+  | _, [], acc => acc
+  | i, x :: xs, acc => ringAtomLctx carrier (i + 1) xs ({ name := x, ty := carrier.tshift 0 (i + 1) } :: acc)
+
+/-- Substitute the atoms back for their locals: `x_{n-1}` is `lvar 0` and becomes atom `n - 1`
+    shifted past the `n` locals still below it, and so on down to `x_0`. -/
+def ringSubstAtoms (pf : ETm) : Nat → List ETm → ETm
+  | _, [] => pf
+  | i, a :: as => (ringSubstAtoms pf (i + 1) as).tsubst1 0 (a.tshift 0 (i + 1))
+
 /-- Execute one tactic on the top goal `g`, returning `(st', newSubgoals)`. -/
 def runOneTactic
     (elabTermFn : List Name → List ECof → List LocalEntry → ElabState → V2Expr → Option ETm →
@@ -848,6 +910,75 @@ def runOneTactic
                   .idRec yNm pNm motiveC AZ bZ g1Meta symP
               .ok (solveMetaEntry st2 g.metaId pf, [g1])
       | _ => .error (tacFail ctx st1 g ['r', 'e', 'w', 'r', 'i', 't', 'e'])
+  | .ring cExpr =>
+      let ringFail (st' : ElabState) (r : RingFailure) : V2ElabErr :=
+        .ringFailed ctx.mod ctx.decl ctx.span r
+          (some (etmToSExprDisplay st' g.dctx (g.lctx.map (·.name)) g.target))
+      let qual := qualifyGlobalRefs ctx.globals ctx.mod ctx.impMods
+      if (lookupGlobalQual ctx.globals ctx.mod ctx.impMods Ring.lemmaModule Ring.RLem.refl.name).isNone then
+        throw (ringFail st .lemmasNotImported)
+      let (st, targW) ← ctx.whnfShape st g.lctx g.target
+      match targW with
+      | .pathP _ A lhs rhs =>
+          let A0 := A.dsubst1 0 .zero
+          if !(A == A0.dshift 0 1) then throw (ringFail st .notEquation)
+          let (st1, cTm, cTy) ← elabTermFn g.dctx g.Φ g.lctx st cExpr none
+          let cTyZ := qual (← ctx.zonk st1 cTy)
+          -- The structure's type is `IsCommutativeRing {A} plus mult z o neg`, or its `El` when
+          -- the carrier argument is a code; the carrier type of the equation is then `El A`.
+          let (spine, isEl) := match cTyZ with
+            | .unOp .el sp => (sp, true)
+            | sp => (sp, false)
+          match spine with
+          | .binOp .app (.binOp .app (.binOp .app (.binOp .app (.binOp .app (.binOp .app
+              (.leaf (.gvar (some m) nm _)) carrierArg) pl) mu) ze) on) ng =>
+              let carrier := if isEl then .unOp .el carrierArg else carrierArg
+              if !(modNameEq m ringStructMod && nameEq nm ringStructName) then
+                throw (ringFail st1 .notCommRing)
+              -- The unifier leaves a pair without metavariables to the kernel, so `Bool` against
+              -- `El Q` unifies here; two carriers of different shapes are refused first, so that
+              -- the diagnostic names the cause. Any other mismatch is still the kernel's to find.
+              let shapeA ← ctx.whnf st1 g.lctx A0
+              let shapeC ← ctx.whnf st1 g.lctx carrier
+              match ringTypeShape shapeA, ringTypeShape shapeC with
+              | some k1, some k2 => if k1 != k2 then throw (ringFail st1 .notEquation)
+              | _, _ => pure ()
+              match ctx.unify g.dctx.length g.Φ g.lctx st1 A0 carrier with
+              | .error _ => .error (ringFail st1 .notEquation)
+              | .ok st2 => do
+                  let z (t : ETm) : Except V2ElabErr ETm := do return qual (← ctx.zonk st2 t)
+                  let ops : Ring.ROps :=
+                    { plus := ← z pl, mult := ← z mu, zero := ← z ze, one := ← z on, neg := ← z ng }
+                  let carrierZ ← z carrier
+                  let (rl, atoms) := Ring.readRTm ops [] (← z lhs)
+                  let (rr, atoms) := Ring.readRTm ops atoms (← z rhs)
+                  let n := atoms.length
+                  match ringOpExpr g.lctx ops.plus, ringOpExpr g.lctx ops.mult, ringOpExpr g.lctx ops.neg,
+                      ringOpExpr g.lctx ops.zero, ringOpExpr g.lctx ops.one with
+                  | some plusE, some multE, some negE, some zeroE, some oneE =>
+                      let cNm := pickFreshTacTerm 'r' ctx g
+                      let xs := ringAtomNames ctx g n [cNm]
+                      let env : Ring.REnv :=
+                        { cRef := .var cNm, plusE, multE, negE, zeroE, oneE,
+                          atomE := fun i => .var (xs.getD i []) }
+                      match env.proveEq rl rr with
+                      | none => .error (ringFail st2 .notIdentity)
+                      | some pfExpr =>
+                          let lctx' := ringAtomLctx carrierZ 0 xs ({ name := cNm, ty := cTyZ } :: g.lctx)
+                          let expected : ETm :=
+                            .pathP ['_'] ((carrierZ.tshift 0 (n + 1)).dshift 0 1)
+                              (Ring.rtmToETm ops n (n + 1) rl) (Ring.rtmToETm ops n (n + 1) rr)
+                          let (st3, pf, _) ← elabTermFn g.dctx g.Φ lctx' st2 pfExpr (some expected)
+                          let st4 ← ctx.drainGuess st3
+                          let pfZ ← ctx.zonk st4 pf
+                          if !(unsolvedMetasIn st4 pfZ).isEmpty then
+                            throw (tacFail ctx st4 g ['r', 'i', 'n', 'g'])
+                          let cZ ← ctx.zonk st4 cTm
+                          let out := (ringSubstAtoms pfZ 0 atoms).tsubst1 0 cZ
+                          .ok (solveMetaEntry st4 g.metaId out, [])
+                  | _, _, _, _, _ => .error (ringFail st2 .opsUnsupported)
+          | _ => .error (ringFail st1 .notCommRing)
+      | _ => .error (ringFail st .notEquation)
 
 /-- Before a tactic is aimed at the first goal: if a deferred same-head pair mentions the goal's
     own metavariable, try those pairs (Issue #12). A goal they close is dropped, so the tactic

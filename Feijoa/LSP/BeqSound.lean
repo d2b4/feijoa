@@ -77,6 +77,10 @@ mutual
         have h' : (r1 == r2 && V2Expr.beq p1 p2) = true := h
         obtain ⟨hr, hp⟩ := Bool.and_eq_true _ _ |>.mp h'
         rw [eq_of_beq hr, V2Expr.beq_eq p1 p2 hp]
+    | .ring c1, t2, h => by
+        cases t2 <;> try exact Bool.noConfusion h
+        rename_i c2
+        exact congrArg V2Tactic.ring (V2Expr.beq_eq c1 c2 h)
 
   theorem V2Tactics.beq_eq : ∀ (ts1 ts2 : List V2Tactic), V2Tactics.beq ts1 ts2 = true → ts1 = ts2
     | [], ts2, h => by

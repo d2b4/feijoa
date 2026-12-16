@@ -1,0 +1,190 @@
+module V2.RingCorpus
+
+-- The 33 commutative-ring identities of the ring-automation corpus
+-- (Feijoa/Experiments/RingPaths/corpus.txt, the lines from Quince's `cring_paths` calls), each
+-- proved by the `ring` tactic at lib's `Q` (issue #302). The comment above each theorem is the
+-- corpus line; `a - b` there is `plus_Q a (neg_Q b)`.
+
+import Foundations.Prelude
+import Numbers.Rationals
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Numbers.RationalsRing
+import Hierarchy.RingTactic
+
+-- q + e + e = q + (e + e)
+theorem add80a (q e : Q) :
+    plus_Q (plus_Q q e) e = plus_Q q (plus_Q e e) :=
+  by { ring iscommutativering_Q }
+
+-- q - d + d = q
+theorem add87 (q d : Q) :
+    plus_Q (plus_Q q (neg_Q d)) d = q :=
+  by { ring iscommutativering_Q }
+
+-- r - (d + e) + (d + e) = r
+theorem add94 (r d e : Q) :
+    plus_Q (plus_Q r (neg_Q (plus_Q d e))) (plus_Q d e) = r :=
+  by { ring iscommutativering_Q }
+
+-- b = - - b
+theorem add106 (b : Q) :
+    b = neg_Q (neg_Q b) :=
+  by { ring iscommutativering_Q }
+
+-- a = - - a
+theorem add108 (a : Q) :
+    a = neg_Q (neg_Q a) :=
+  by { ring iscommutativering_Q }
+
+-- r + (q - r) = q
+theorem laws85 (r q : Q) :
+    plus_Q r (plus_Q q (neg_Q r)) = q :=
+  by { ring iscommutativering_Q }
+
+-- a + (q - a) = q
+theorem laws93 (a q : Q) :
+    plus_Q a (plus_Q q (neg_Q a)) = q :=
+  by { ring iscommutativering_Q }
+
+-- c + - q = - - (c + - q)
+theorem laws109a (c q : Q) :
+    plus_Q c (neg_Q q) = neg_Q (neg_Q (plus_Q c (neg_Q q))) :=
+  by { ring iscommutativering_Q }
+
+-- c + - (c + - q) = q
+theorem laws109b (c q : Q) :
+    plus_Q c (neg_Q (plus_Q c (neg_Q q))) = q :=
+  by { ring iscommutativering_Q }
+
+-- c = - - c
+theorem laws117a (c : Q) :
+    c = neg_Q (neg_Q c) :=
+  by { ring iscommutativering_Q }
+
+-- c + q + - c = q
+theorem laws117b (c q : Q) :
+    plus_Q (plus_Q c q) (neg_Q c) = q :=
+  by { ring iscommutativering_Q }
+
+-- a + 0 * d = a
+theorem approx47 (a d : Q) :
+    plus_Q a (mult_Q zero_Q d) = a :=
+  by { ring iscommutativering_Q }
+
+-- a + (1 + n) * d = a + d + n * d
+theorem approx52 (a n d : Q) :
+    plus_Q a (mult_Q (plus_Q one_Q n) d) = plus_Q (plus_Q a d) (mult_Q n d) :=
+  by { ring iscommutativering_Q }
+
+-- e * My + Mx * e = e * (Mx + My)
+theorem box67 (e Mx My : Q) :
+    plus_Q (mult_Q e My) (mult_Q Mx e) = mult_Q e (plus_Q Mx My) :=
+  by { ring iscommutativering_Q }
+
+-- a + (c + (b - a)) = b + c
+theorem oalg52 (a b c : Q) :
+    plus_Q a (plus_Q c (plus_Q b (neg_Q a))) = plus_Q b c :=
+  by { ring iscommutativering_Q }
+
+-- r + (q - r) = q
+theorem rat58 (r q : Q) :
+    plus_Q r (plus_Q q (neg_Q r)) = q :=
+  by { ring iscommutativering_Q }
+
+-- r + (q - r) = q
+theorem rat71 (r q : Q) :
+    plus_Q r (plus_Q q (neg_Q r)) = q :=
+  by { ring iscommutativering_Q }
+
+-- 1 + j = (1 + 0) * (1 + j) - 0
+theorem ra57 (j : Q) :
+    plus_Q one_Q j = plus_Q (mult_Q (plus_Q one_Q zero_Q) (plus_Q one_Q j)) (neg_Q zero_Q) :=
+  by { ring iscommutativering_Q }
+
+-- q + (r - q) = r
+theorem box98 (q r : Q) :
+    plus_Q q (plus_Q r (neg_Q q)) = r :=
+  by { ring iscommutativering_Q }
+
+-- r - ((r + s) - q) + s = q
+theorem add60 (r s q : Q) :
+    plus_Q (plus_Q r (neg_Q (plus_Q (plus_Q r s) (neg_Q q)))) s = q :=
+  by { ring iscommutativering_Q }
+
+-- a + (r - (a + b)) + b = r
+theorem add71 (a b r : Q) :
+    plus_Q (plus_Q a (plus_Q r (neg_Q (plus_Q a b)))) b = r :=
+  by { ring iscommutativering_Q }
+
+-- q + (r - q) = r
+theorem add80b (q r : Q) :
+    plus_Q q (plus_Q r (neg_Q q)) = r :=
+  by { ring iscommutativering_Q }
+
+-- c + e + (d + e) = c + d + e + e
+theorem add90 (c d e : Q) :
+    plus_Q (plus_Q c e) (plus_Q d e) = plus_Q (plus_Q (plus_Q c d) e) e :=
+  by { ring iscommutativering_Q }
+
+-- a = - - a
+theorem add112 (a : Q) :
+    a = neg_Q (neg_Q a) :=
+  by { ring iscommutativering_Q }
+
+-- a = - - a
+theorem add118 (a : Q) :
+    a = neg_Q (neg_Q a) :=
+  by { ring iscommutativering_Q }
+
+-- s + r = r + s
+theorem laws35 (r s : Q) :
+    plus_Q s r = plus_Q r s :=
+  by { ring iscommutativering_Q }
+
+-- r + s + u = r + (s + u)
+theorem laws45 (r s u : Q) :
+    plus_Q (plus_Q r s) u = plus_Q r (plus_Q s u) :=
+  by { ring iscommutativering_Q }
+
+-- r + (s + u) = r + s + u
+theorem laws55 (r s u : Q) :
+    plus_Q r (plus_Q s u) = plus_Q (plus_Q r s) u :=
+  by { ring iscommutativering_Q }
+
+-- q = - - q
+theorem apart45 (q : Q) :
+    q = neg_Q (neg_Q q) :=
+  by { ring iscommutativering_Q }
+
+-- 0 * c = 0
+theorem apring95 (c : Q) :
+    mult_Q zero_Q c = zero_Q :=
+  by { ring iscommutativering_Q }
+
+-- 0 * c = 0
+theorem apring103 (c : Q) :
+    mult_Q zero_Q c = zero_Q :=
+  by { ring iscommutativering_Q }
+
+-- c + (h + h) = c + h + h
+theorem approx66 (c h : Q) :
+    plus_Q c (plus_Q h h) = plus_Q (plus_Q c h) h :=
+  by { ring iscommutativering_Q }
+
+-- m * d - n = m * d - n * 1
+theorem ra84 (m d n : Q) :
+    plus_Q (mult_Q m d) (neg_Q n) = plus_Q (mult_Q m d) (neg_Q (mult_Q n one_Q)) :=
+  by { ring iscommutativering_Q }
+
+-- Beyond the corpus: a ring given by a local structure, whose operations are locals.
+theorem generic_diff_squares.{u} {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A}
+    {o : One.{u} A} {neg : Neg.{u} A} (C : IsCommutativeRing.{u} plus mult z o neg) (a b : A) :
+    mult (plus a b) (plus a (neg b)) = plus (mult a a) (neg (mult b b)) :=
+  by { ring C }
+
+-- and the Boolean ring `iscommutativering_bool` of lib/Hierarchy/Ring.fj.
+theorem bool_distr (a b c : Bool) :
+    mult_bool_and_prime (plus_bool_xor a b) c =
+      plus_bool_xor (mult_bool_and_prime c b) (mult_bool_and_prime a c) :=
+  by { ring iscommutativering_bool }
