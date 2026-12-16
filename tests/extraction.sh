@@ -2851,22 +2851,37 @@ PY
 )
 num_rows=()
 while IFS= read -r row; do num_rows+=("$row"); done <<< "$num_rows_txt"
-# `--verify` certificates for entries that compute through the `Q` quotient exceed Lean's default
-# heartbeats (#261); their native programs are still compared below.
-num_verify_skip=" q_plus_cmp_e q_mult_cmp_e "
 num_cmds=()
 num_bins=()
 num_certs=()
 for entry in $(printf '%s\n' "${num_rows[@]}" | cut -d'|' -f1 | sort -u); do
   num_cmds+=("'$feijoa_bin' extract --root lib '$num_fj' --entry V2.ExtractNumbers.$entry --output '$scratch/Num_$entry.lean'")
   num_bins+=("num_$entry:Num_$entry.lean")
-  if [[ "$num_verify_skip" != *" $entry "* ]]; then
-    num_cmds+=("'$feijoa_bin' extract --root lib --verify '$num_fj' --entry V2.ExtractNumbers.$entry --output '$scratch/VerifyNum_$entry.lean'")
-    num_certs+=("$scratch/VerifyNum_$entry.lean")
-  fi
+  num_cmds+=("'$feijoa_bin' extract --root lib --verify '$num_fj' --entry V2.ExtractNumbers.$entry --output '$scratch/VerifyNum_$entry.lean'")
+  num_certs+=("$scratch/VerifyNum_$entry.lean")
 done
 run_cmds_parallel "${num_cmds[@]}"
+# Every certificate checks under Lean's default heartbeats, including `q_plus_cmp_e` and
+# `q_mult_cmp_e`, whose term-mode `rfl` timed out in the elaborator before `kernel_rfl` (#261).
 verify_lean_parallel "${num_certs[@]}"
+# Negative control for `kernel_rfl`: flipping one boolean literal in the printed `exported` of a
+# `Q` certificate must fail in the kernel at `exported_matches_ir`, not pass and not time out.
+python3 - "$scratch/VerifyNum_q_mult_cmp_e.lean" "$scratch/VerifyNumMutated.lean" <<'PY'
+import sys
+src = open(sys.argv[1]).read()
+i, j = src.index("def exported :"), src.index("def exportedIR")
+k = src.rindex("true", i, j)
+open(sys.argv[2], "w").write(src[:k] + "false" + src[k + 4:])
+PY
+if LEAN_PATH="$lean_path" "$toolchain/bin/lean" "$scratch/VerifyNumMutated.lean" > "$scratch/VerifyNumMutated.out" 2>&1; then
+  echo "ERROR: a certificate whose exported differs from its IR passed the Lean check" >&2
+  exit 1
+fi
+if ! grep -q "(kernel) declaration type mismatch, 'exported_matches_ir" "$scratch/VerifyNumMutated.out"; then
+  echo "ERROR: the mutated certificate did not fail in the kernel at exported_matches_ir:" >&2
+  cat "$scratch/VerifyNumMutated.out" >&2
+  exit 1
+fi
 compile_native_parallel "$scratch" "${num_bins[@]}"
 (
   cd "$scratch"

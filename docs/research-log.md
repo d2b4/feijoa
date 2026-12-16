@@ -30,6 +30,14 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-16 — Issue #261: The `--verify` Cost Was the Elaborator's `isDefEq`
+
+- **Question:** why `lean` stopped at `maxHeartbeats` on the `--verify` certificates of `q_plus_cmp_e` (462 KB) and `q_mult_cmp_e` (311 KB) in `examples/v2/ExtractNumbers.fj`, while the native programs agreed with the checker.
+- **Measured (`main` at `0a3153a`, 4 cores):** both fail with `(deterministic) timeout at whnf/isDefEq` on `theorem exported_matches_ir … := rfl` (`16.4 s`, `10.7 s` wall). Under `set_option maxHeartbeats 0` the `q_plus_cmp_e` certificate passes in `19.7 s`; `-Dprofiler=true` puts `15.3 s` in attribute application and elaboration of the `rfl` theorem and `1.2 s` in the kernel's type check. `by rfl`, `by exact rfl` and `Eq.refl _` all still time out, in the elaborator. So the cost is the elaborator's `isDefEq` unfolding both sides, not the size of the file and not the kernel.
+- **Change:** certificates import [`Feijoa/Extract/KernelRfl.lean`](../Feijoa/Extract/KernelRfl.lean) and close the theorem `by kernel_rfl`, which adds `Eq.refl exported` as an auxiliary lemma through the kernel (`mkAuxLemma`, as `decide +kernel` does) and skips the elaborator's check. The tactic is outside the trusted base: the kernel checks the lemma and the theorem's stated type.
+- **Result:** `q_plus_cmp_e` `3.1 s`, `q_mult_cmp_e` `2.3 s`, `frac_plus_e` `0.9 s`, `int_plus_e` `0.7 s`, each `'exported_matches_ir' does not depend on any axioms`. A certificate with one boolean literal flipped in `exported` fails with `(kernel) declaration type mismatch` at `exported_matches_ir`; `tests/extraction.sh` now checks `--verify` for all `ExtractNumbers.fj` entries and that negative control.
+- **What would change this:** a certificate whose kernel check itself grows past practical time; then the printed term's size, not the elaborator, would be the next thing to measure.
+
 ### 2026-12-16 — Conversion Under `@[specialize]`: Mutual-Recursion Probe and the `Conv` Ratchet (Issue #124, Row 3, ADR-22)
 
 - **Question:** ADR-22's open doubt, also the reason the [certified efficiency design](https://github.com/d2b4/danblick/blob/main/y2026/m08/d14/theorem_prover/feijoa-certified-efficiency-design.md#alternatives-considered) gave for rejecting a monadic source: does Lean `4.36.0` specialize a `MonadTick` source through mutual structural recursion? `Kernel/Conv` is the hard case. `convTyWith`/`convTmWith`/`convNeutWith` recurse on `fuel` and pass six recursive callbacks (`tryFast` and `NoFast`, D18) to step functions.

@@ -4,6 +4,7 @@ import Feijoa.Extract.Reduce
 import Feijoa.Extract.Residualize
 import Feijoa.Extract.Codec
 import Feijoa.Extract.EmitLean
+import Feijoa.Extract.KernelRfl
 
 /-!
 # Feijoa Program Extraction (`Feijoa/Extract.lean`)
@@ -18,4 +19,6 @@ Re-exports the three-stage verified extraction pipeline:
 3. `Feijoa.Extract.Codec`: unbounded JSON boundary round-trip proofs
    `decodeJsonChars_encodeJsonChars` and `decodeArgsChars_encodeArgsChars`.
 4. `Feijoa.Extract.EmitLean`: Stage 3 self-certifying Lean 4 emitter.
+5. `Feijoa.Extract.KernelRfl`: the kernel-only `kernel_rfl` tactic that `--verify` certificates
+   import to close `exported_matches_ir` (issue #261).
 -/
