@@ -20,9 +20,9 @@ open Feijoa.Cubical
 
 /-! ## Scope & Syntax Rejection (`F0` baseline) -/
 
-example : (Term.var 0).isScoped 0 = false := rfl
-example : (Term.lam (.app (.var 1) (.var 0))).isScoped 0 = false := rfl
-example : (Term.lam (.app (.var 0) (.var 1))).isScoped 0 = false := rfl
+#guard (Term.var 0).isScoped 0 = false
+#guard (Term.lam (.app (.var 1) (.var 0))).isScoped 0 = false
+#guard (Term.lam (.app (.var 0) (.var 1))).isScoped 0 = false
 
 /-! ## Path Boundary & Extensionality Rejection (`F0` baseline) -/
 
@@ -51,62 +51,62 @@ open Feijoa.Kernel
 private def nil0 : Ctx 0 0 := .nil
 
 -- Left path boundary mismatch (`zero` vs `succ zero`).
-example :
+#guard
     checkType 32 .nil [] nil0 (.plam .zero) (.pathP .nat (.succ .zero) .zero) =
-      .error .leftBoundaryMismatch := rfl
+      .error .leftBoundaryMismatch
 
 -- Right path boundary mismatch (`zero` vs `succ zero`).
-example :
+#guard
     checkType 32 .nil [] nil0 (.plam .zero) (.pathP .nat .zero (.succ .zero)) =
-      .error .rightBoundaryMismatch := rfl
+      .error .rightBoundaryMismatch
 
 -- Extensional-only Boolean equality (`λ b => boolRec Bool b true false` vs `λ b => b`)
 -- is NOT judgmentally equal in `F1`.
 private def boolIdFun : Tm 0 0 := .lam .bool (.var 0)
 private def boolEtaFun : Tm 0 0 := .lam .bool (.boolRec .bool (.var 0) .true .false)
 
-example :
+#guard
     checkType 32 .nil [] nil0 (.plam boolIdFun.dshift) (.pathP (.pi .bool .bool) boolIdFun boolEtaFun) =
-      .error .rightBoundaryMismatch := rfl
+      .error .rightBoundaryMismatch
 
 -- Ill-typed application: non-function head and argument type mismatch.
-example :
-    inferType 32 .nil [] nil0 (.app .zero .zero) = .error .notPi := rfl
+#guard
+    inferType 32 .nil [] nil0 (.app .zero .zero) = .error .notPi
 
-example :
-    inferType 32 .nil [] nil0 (.app (.lam .nat (.var 0)) .true) = .error .typeMismatch := rfl
+#guard
+    inferType 32 .nil [] nil0 (.app (.lam .nat (.var 0)) .true) = .error .typeMismatch
 
 -- Unannotated checking-only forms cannot synthesize a type.
-example :
-    inferType 32 .nil [] nil0 (.inl .zero) = .error .cannotInfer := rfl
+#guard
+    inferType 32 .nil [] nil0 (.inl .zero) = .error .cannotInfer
 
-example :
-    inferType 32 .nil [] nil0 (.plam .zero) = .error .cannotInfer := rfl
+#guard
+    inferType 32 .nil [] nil0 (.plam .zero) = .error .cannotInfer
 
 -- Unknown global declaration index is rejected.
-example :
-    inferType 32 .nil [] nil0 (.const 0) = .error (.unknownConst 0) := rfl
+#guard
+    inferType 32 .nil [] nil0 (.const 0) = .error (.unknownConst 0)
 
 -- Opaque declaration must NOT unfold during conversion.
 private def opaqueSig : Sig :=
   Sig.nil.snoc { ty := .nat, kind := .opaqueDecl .zero }
 
-example :
+#guard
     checkType 32 opaqueSig [] nil0 (.plam (.const 0)) (.pathP .nat (.const 0) .zero) =
-      .error .rightBoundaryMismatch := rfl
+      .error .rightBoundaryMismatch
 
 -- Axiom declaration must NOT unfold during conversion.
 private def axiomSig : Sig :=
   Sig.nil.snoc { ty := .nat, kind := .axiomDecl }
 
-example :
+#guard
     checkType 32 axiomSig [] nil0 (.plam (.const 0)) (.pathP .nat (.const 0) .zero) =
-      .error .rightBoundaryMismatch := rfl
+      .error .rightBoundaryMismatch
 
 -- Fuel exhaustion reports `.outOfFuel`, distinct from `.error`.
-example :
+#guard
     checkType 0 .nil [] nil0 (.plam .zero) (.pathP .nat .zero (.succ .zero)) =
-      .outOfFuel .whnf := rfl
+      .outOfFuel .whnf
 
 end KernelF1
 
@@ -123,6 +123,7 @@ private def singleFile (m : ModName) (src : String) : ModName → Option (List C
   fun k => if k = m then some src.toList else none
 
 -- Unexpected character fails lexing.
+-- Kernel-checked witness (#54): `checkCharModules` rejects at the lexer.
 example :
     (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := $") (modN ["Bad"]) 32 with
      | .error (.inModule m (.unexpectedChar _ '$')) => m == modN ["Bad"]
@@ -130,25 +131,22 @@ example :
   decide
 
 -- Syntax error (missing `:=` before EOF) fails parsing.
-example :
+#guard
     (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat zero") (modN ["Bad"]) 32 with
      | .error (.inModule m (.unexpectedEof _)) => m == modN ["Bad"]
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Syntax error (unexpected token `)` in expression position) fails parsing.
-example :
+#guard
     (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := )") (modN ["Bad"]) 32 with
      | .error (.inModule m (.expectedToken _)) => m == modN ["Bad"]
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Trailing garbage token after a valid declaration fails parsing.
-example :
+#guard
     (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := zero\n)") (modN ["Bad"]) 32 with
      | .error (.inModule m (.expectedToken _)) => m == modN ["Bad"]
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- `M10.0n`: in `V1` a numeral after an application spine is a literal argument (a parse error
 -- before), a literal equals `succ` of its predecessor, and `0`/`1` after `@` stay dimensions.
@@ -174,18 +172,16 @@ example :
   | _ => true)
 
 -- Missing imported module is rejected.
-example :
+#guard
     (match checkCharModules (singleFile (modN ["A"]) "module A\nimport Missing\ndef x : Nat := zero") (modN ["A"]) 32 with
      | .error (.missingModule m) => m = modN ["Missing"]
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Module header name mismatch is rejected.
-example :
+#guard
     (match checkCharModules (singleFile (modN ["A"]) "module B\ndef x : Nat := zero") (modN ["A"]) 32 with
      | .error (.moduleNameMismatch e f) => e = modN ["A"] ∧ f = modN ["B"]
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Import cycle (`A` -> `B` -> `A`) is rejected deterministically.
 private def cycleFiles : ModName → Option (List Char) := fun m =>
@@ -193,18 +189,16 @@ private def cycleFiles : ModName → Option (List Char) := fun m =>
   else if m = modN ["B"] then some "module B\nimport A\ndef b : Nat := zero\n".toList
   else none
 
-example :
+#guard
     (match checkCharModules cycleFiles (modN ["A"]) 32 with
      | .error (.importCycle m) => m = modN ["A"]
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Duplicate declaration in the same module is rejected.
-example :
+#guard
     (match checkCharModules (singleFile (modN ["Dup"]) "module Dup\ndef x : Nat := zero\ndef x : Nat := zero") (modN ["Dup"]) 32 with
      | .error (.duplicateDecl _ _ _) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Ambiguous unqualified import from two modules exporting `foo` is rejected.
 private def ambigFiles : ModName → Option (List Char) := fun m =>
@@ -213,13 +207,13 @@ private def ambigFiles : ModName → Option (List Char) := fun m =>
   else if m = modN ["C"] then some "module C\nimport A\nimport B\ndef bad : Nat := foo\n".toList
   else none
 
-example :
+#guard
     (match checkCharModules ambigFiles (modN ["C"]) 32 with
      | .error (.inModule m (.ambiguousName _ _)) => m == modN ["C"]
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Last declaration ill-typed MUST be rejected (guards against dropping trailing decls).
+-- Kernel-checked witness (#54): `checkCharModules` rejects a kernel type error.
 example :
     (match checkCharModules
         (singleFile (modN ["LastBad"]) "module LastBad\ndef ok : Nat := zero\ndef bad : Nat := true")
@@ -229,6 +223,7 @@ example :
   decide
 
 -- False path boundary in `.fj` source is rejected by the kernel.
+-- Kernel-checked witness (#54): `checkCharModules` rejects a false path boundary.
 example :
     (match checkCharModules
         (singleFile (modN ["PathBad"]) "module PathBad\ntheorem bad : PathP (_. Nat) zero (succ zero) := <i> zero")
@@ -238,67 +233,61 @@ example :
   decide
 
 -- Fuel exhaustion in the kernel surfaces distinctly as `.kernelOutOfFuel`.
-example :
+#guard
     (match checkCharModules
         (singleFile (modN ["FuelBad"]) "module FuelBad\ntheorem t : PathP (_. Nat) zero (succ zero) := <i> zero")
         (modN ["FuelBad"]) 0 with
      | .error (.kernelOutOfFuel _ _ _ .conv) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- F2 front-end negative: uncovered `split` (`i = 0 \/ i = 1` in unrestricted `i`).
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match checkCharModules
         (singleFile (modN ["BadCover"])
           "module BadCover\ndef bad : PathP (_. Nat) zero zero := <i> split [i = 0 -> zero | i = 1 -> zero]")
         (modN ["BadCover"]) 32 with
      | .error (.kernelError _ _ _ .coverNotEntailed) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- F2 front-end negative: incompatible overlapping `split` branches (`i = 0 /\ j = 0`).
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match checkCharModules
         (singleFile (modN ["BadOverlap"])
           "module BadOverlap\ndef bad : PathP (_. PathP (_. Nat) zero zero) (<i> zero) (<i> zero) :=\n\
            <i> <j> hcom Nat 0 1 [i = 0 \\/ j = 0 -> _. split [i = 0 -> zero | j = 0 -> succ zero]] zero")
         (modN ["BadOverlap"]) 32 with
      | .error (.kernelError _ _ _ .badOverlap) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- F2 front-end negative: mismatched `com` cap (`zero` vs `succ zero` under `i = 0`).
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match checkCharModules
         (singleFile (modN ["BadCap"])
           "module BadCap\ndef bad : PathP (_. Nat) zero zero :=\n\
            <i> hcom Nat 0 1 [i = 0 -> _. zero] (succ zero)")
         (modN ["BadCap"]) 32 with
      | .error (.kernelError _ _ _ .badCap) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- F2 front-end negative: `abort` in satisfiable (empty) face context.
-example :
+#guard
     (match checkCharModules
         (singleFile (modN ["BadAbort"]) "module BadAbort\ndef bad : Nat := abort")
         (modN ["BadAbort"]) 32 with
      | .error (.kernelError _ _ _ .notInconsistent) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- F2 front-end negative: `fhcom` on non-discrete type (`Unit`).
-example :
+#guard
     (match checkCharModules
         (singleFile (modN ["BadFhcom"])
           "module BadFhcom\ndef bad : Unit := fhcom Unit 0 1 [0 = 1 -> _. abort] tt")
         (modN ["BadFhcom"]) 32 with
      | .error (.kernelError _ _ _ .notDiscreteType) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 end FrontendF1
 
@@ -323,72 +312,65 @@ private def checkAndExtract (m : ModName) (src : String) (declId : DeclId) (fuel
       | .error e => .error e
 
 -- Reject export depending directly on an `axiom`.
-example :
+#guard
     (match checkAndExtract (modN ["AxDirect"])
         "module AxDirect\naxiom a : Nat\ndef bad : Nat := a" 1 with
      | .error (.dependsOnAxiom _ 0) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Reject export depending transitively on an `axiom` through another `def`.
-example :
+#guard
     (match checkAndExtract (modN ["AxTrans"])
         "module AxTrans\naxiom a : Nat\ndef mid : Nat := succ a\ndef bad : Nat := succ mid" 2 with
      | .error (.dependsOnAxiom _ 0) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Reject export depending on an `opaque` declaration (even when the opaque body is clean).
-example :
+#guard
     (match checkAndExtract (modN ["OpaqueDep"])
         "module OpaqueDep\nopaque secret : Nat := zero\ndef bad : Nat := succ secret" 1 with
      | .error (.dependsOnOpaque _ 0) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Reject export whose type is a pure `PathP` proposition (erases completely).
-example :
+#guard
     (match checkAndExtract (modN ["PurePath"])
         "module PurePath\ndef p : PathP (_. Nat) zero zero := <i> zero" 0 with
      | .error .erasedExportType => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Reject export whose type is higher-order `(Nat -> Nat) -> Nat`.
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match checkAndExtract (modN ["HigherOrder"])
         "module HigherOrder\ndef apply0 : Pi (f : Pi (x : Nat) -> Nat) -> Nat := fun (f : Pi (x : Nat) -> Nat) => f zero" 0 with
      | .error .nonDataExportType => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Reject export whose type contains `Empty`.
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match checkAndExtract (modN ["EmptyOut"])
         "module EmptyOut\ndef exfalso : Pi (e : Empty) -> Nat := fun (e : Empty) => emptyRec (_. Nat) e" 0 with
      | .error .unsupportedEmptyType => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Reject extraction out of fuel cleanly with `.fuelExhausted`.
-example :
+#guard
     (match checkAndExtract (modN ["FuelExt"])
         "module FuelExt\ndef x : Nat := zero" 0 0 with
      | .error (.fuelExhausted _) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Reject malformed JSON inputs in the verified codec.
-example : decodeJsonChars .unit ("nil".toList) = .error .expectedNull := rfl
-example : decodeJsonChars .bool ("yes".toList) = .error .expectedBool := rfl
-example : decodeJsonChars .nat ("abc".toList) = .error .expectedNat := rfl
-example : decodeJsonChars (.sum .nat .bool) ("{\"foo\":1}".toList) = .error .expectedSumTag := rfl
-example : decodeJsonChars .nat ("42 extra".toList) = .error .trailingInput := rfl
-example : decodeArgsChars [.nat, .nat] ("[1]".toList) = .error .expectedComma := rfl
-example : decodeArgsChars [.nat, .nat] ("[1,2,3]".toList) = .error .expectedRBracket := rfl
-example : decodeArgsChars [.nat] ("[1] junk".toList) = .error .trailingInput := rfl
+example :decodeJsonChars .unit ("nil".toList) = .error .expectedNull := rfl
+example :decodeJsonChars .bool ("yes".toList) = .error .expectedBool := rfl
+example :decodeJsonChars .nat ("abc".toList) = .error .expectedNat := rfl
+example :decodeJsonChars (.sum .nat .bool) ("{\"foo\":1}".toList) = .error .expectedSumTag := rfl
+example :decodeJsonChars .nat ("42 extra".toList) = .error .trailingInput := rfl
+example :decodeArgsChars [.nat, .nat] ("[1]".toList) = .error .expectedComma := rfl
+example :decodeArgsChars [.nat, .nat] ("[1,2,3]".toList) = .error .expectedRBracket := rfl
+example :decodeArgsChars [.nat] ("[1] junk".toList) = .error .trailingInput := rfl
 
 end ExtractF1
 
@@ -398,43 +380,43 @@ open Feijoa.Syntax
 open Feijoa.Kernel
 
 -- Mandatory negative test: rejects Boolean excluded middle `i = 0 ∨ i = 1` on a generic dimension.
-example :
-    entailsDec 1 [] (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) = false := rfl
+#guard
+    entailsDec 1 [] (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) = false
 
 -- Rejects `∀ i. (i = 0 ∨ i = 1)` in empty context.
-example :
-    entailsDec 0 [] (.call (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))) = false := rfl
+#guard
+    entailsDec 0 [] (.call (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))) = false
 
 -- Rejects `i = 0 ⊢ i = 1`.
-example :
-    entailsDec 1 [.ceq (.var 0) .zero] (.ceq (.var 0) .one) = false := rfl
+#guard
+    entailsDec 1 [.ceq (.var 0) .zero] (.ceq (.var 0) .one) = false
 
 -- Rejects `i = j ⊢ i = 0` (diagonal does not collapse to endpoint).
-example :
-    entailsDec 2 [.ceq (.var 0) (.var 1)] (.ceq (.var 0) .zero) = false := rfl
+#guard
+    entailsDec 2 [.ceq (.var 0) (.var 1)] (.ceq (.var 0) .zero) = false
 
 -- Rejects `i = 0 ∨ j = 0 ⊢ i = 0 ∧ j = 0`.
-example :
+#guard
     entailsDec 2 [.cor (.ceq (.var 0) .zero) (.ceq (.var 1) .zero)]
-      (.cand (.ceq (.var 0) .zero) (.ceq (.var 1) .zero)) = false := rfl
+      (.cand (.ceq (.var 0) .zero) (.ceq (.var 1) .zero)) = false
 
 -- Issue #152 negative control: in a 4-variable binary disjunction (`16` leaves), `15` leaves satisfy
 -- `i₀ = 0 ∨ i₁ = 0 ∨ i₂ = 0 ∨ i₃ = 0` and ONLY the very last DFS leaf `(1, 1, 1, 1)` falsifies it.
-example :
+#guard
     entailsDec 4
       [ .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
       , .cor (.ceq (.var 1) .zero) (.ceq (.var 1) .one)
       , .cor (.ceq (.var 2) .zero) (.ceq (.var 2) .one)
       , .cor (.ceq (.var 3) .zero) (.ceq (.var 3) .one) ]
       (.cor (.cor (.ceq (.var 0) .zero) (.ceq (.var 1) .zero))
-            (.cor (.ceq (.var 2) .zero) (.ceq (.var 3) .zero))) = false := rfl
+            (.cor (.ceq (.var 2) .zero) (.ceq (.var 3) .zero))) = false
 
 -- Issue #152 negative control: a transitive variable chain `i₀ = i₁, i₁ = i₂, i₂ = i₃` is consistent
 -- and must NOT collapse to `i₀ = 0` or `⊥`.
-example :
+#guard
     entailsDec 4
       [.ceq (.var 0) (.var 1), .ceq (.var 1) (.var 2), .ceq (.var 2) (.var 3)]
-      (.ceq (.var 0) .zero) = false := rfl
+      (.ceq (.var 0) .zero) = false
 
 end CofF2
 
@@ -446,84 +428,84 @@ open Feijoa.Syntax
 open Feijoa.Kernel
 
 -- Uncovered `split`: `i = 0 ∨ i = 1` is NOT entailed in unrestricted dimension `i`.
-example :
+#guard
     checkType 32 .nil (d := 1) [] .nil
       (.split (.ceq (.var 0) .zero) .zero (.ceq (.var 0) .one) .zero) .nat =
-      .error .coverNotEntailed := rfl
+      .error .coverNotEntailed
 
 -- Incompatible overlapping system: `split` branches disagree on overlap `i = 0 ∧ j = 0`.
-example :
+#guard
     let φ : Cof 2 := .ceq (.var 0) .zero
     let ψ : Cof 2 := .ceq (.var 1) .zero
     checkType 32 .nil (d := 2) [.cor φ ψ] .nil
       (.split φ .zero ψ (.succ .zero)) .nat =
-      .error .badOverlap := rfl
+      .error .badOverlap
 
 -- Mismatched `com` cap: tube `zero` disagrees with cap `succ zero` at `r = 0` under `i = 0`.
-example :
+#guard
     checkType 32 .nil (d := 1) [] .nil
       (.com .nat .zero .one (.ceq (.var 0) .zero) .zero (.succ .zero)) .nat =
-      .error .badCap := rfl
+      .error .badCap
 
 -- Wrong `com` endpoint boundary inside `plam` (left/right boundary mismatch).
-example :
+#guard
     let φ : Cof 1 := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
     let tube : Tm 2 0 :=
       .split (.ceq (.var 1) .zero) .zero (.ceq (.var 1) .one) .zero
     checkType 32 .nil (d := 0) [] .nil
       (.plam (.com .nat .zero .one φ tube .zero)) (.pathP .nat .zero (.succ .zero)) =
-      .error .rightBoundaryMismatch := rfl
+      .error .rightBoundaryMismatch
 
 -- Diagonal specialization mismatch: under `i = j`, `i = 0 ∨ j = 1` is NOT a valid cover.
-example :
+#guard
     checkType 32 .nil (d := 2) [.ceq (.var 0) (.var 1)] .nil
       (.split (.ceq (.var 0) .zero) .zero (.ceq (.var 1) .one) .zero) .nat =
-      .error .coverNotEntailed := rfl
+      .error .coverNotEntailed
 
 -- Diagonal overlap mismatch: under `i = j ∧ (i = 0 ∨ j = 0)` — branches `zero` vs `succ zero` disagree!
-example :
+#guard
     let φ : Cof 2 := .ceq (.var 0) .zero
     let ψ : Cof 2 := .ceq (.var 1) .zero
     checkType 32 .nil (d := 2) [.ceq (.var 0) (.var 1), .cor φ ψ] .nil
       (.split φ .zero ψ (.succ .zero)) .nat =
-      .error .badOverlap := rfl
+      .error .badOverlap
 
 -- `abort` rejected under empty (satisfiable) face context.
-example :
+#guard
     checkType 32 .nil (d := 0) [] .nil .abort .nat =
-      .error .notInconsistent := rfl
+      .error .notInconsistent
 
 -- `abort` rejected under satisfiable face context `[i = 0]`.
-example :
+#guard
     checkType 32 .nil (d := 1) [.ceq (.var 0) .zero] .nil .abort .nat =
-      .error .notInconsistent := rfl
+      .error .notInconsistent
 
 -- Non-discrete `fhcom` head types (`Pi` and `Unit`) are rejected.
-example :
+#guard
     checkType 32 .nil (d := 0) [] .nil
       (.fhcom (.pi .nat .nat) .zero .one .cbot .abort (.lam .nat (.var 0))) (.pi .nat .nat) =
-      .error .notDiscreteType := rfl
+      .error .notDiscreteType
 
-example :
+#guard
     checkType 32 .nil (d := 0) [] .nil
       (.fhcom .unit .zero .one .cbot .abort .tt) .unit =
-      .error .notDiscreteType := rfl
+      .error .notDiscreteType
 
 -- Checking-only `abort` and `split` cannot synthesize a type in `inferType`.
-example :
+#guard
     inferType 32 .nil (d := 0) [.cbot] .nil .abort =
-      .error .cannotInfer := rfl
+      .error .cannotInfer
 
-example :
+#guard
     inferType 32 .nil (d := 1) [.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)] .nil
       (.split (.ceq (.var 0) .zero) .zero (.ceq (.var 0) .one) .zero) =
-      .error .cannotInfer := rfl
+      .error .cannotInfer
 
 -- Fuel exhaustion inside `com` cap-conversion checking reports `.outOfFuel .conv` cleanly.
-example :
+#guard
     checkType 0 .nil (d := 1) [] .nil
       (.com .nat .zero .one (.ceq (.var 0) .zero) .zero (.succ .zero)) .nat =
-      .outOfFuel .conv := rfl
+      .outOfFuel .conv
 
 end KernelF2
 
@@ -545,27 +527,26 @@ private def checkAndExtract (m : ModName) (src : String) (entry : DeclId)
 
 -- Reject live `papp` on a runtime path variable `p : PathP (_. Nat) x x`.
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match checkAndExtract (modN ["LivePapp"])
         "module LivePapp\ndef bad : Pi (x : Nat) -> Pi (p : PathP (_. Nat) x x) -> Nat := fun (x : Nat) => fun (p : PathP (_. Nat) x x) => p @ 0" 0 with
      | .error (.liveCubicalOp _) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Reject live `coe` along an abstract runtime universe path `p : PathP (_. U 0) (cNat 0) (cNat 0)`
 -- (rejected in both strict mode and `--lift-bool` mode).
+-- Kernel-checked witness (#54): extraction rejects a live cubical operation.
 set_option maxRecDepth 8192 in
 example :
     (match checkAndExtract (modN ["LiveCom"])
         "module LiveCom\ndef bad : Pi (p : PathP (_. U 0) (cNat 0) (cNat 0)) -> Pi (n : Nat) -> Nat := fun (p : PathP (_. U 0) (cNat 0) (cNat 0)) => fun (n : Nat) => coe (i. El (p @ i)) 0 1 n" 0 with
      | .error (.liveCubicalOp _) => true
-     | _ => false) = true := by
-  decide
+     | _ => false) = true := rfl
 
 -- Reject live `coe` over a runtime `Bool`-branched universe path in strict mode (`liftBool = false`),
 -- and reject live `coe` over a runtime `Nat`-branched universe path even with `liftBool = true`.
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match checkCharModules
         (fun k => if k = modN ["DynBoolStrict"] then
           some "module DynBoolStrict\ndef bad : Pi (flag : Bool) -> Pi (n : Nat) -> Nat := fun (flag : Bool) => fun (n : Nat) => coe (i. El ((boolRec (_. PathP (_. U 0) (cNat 0) (cNat 0)) flag (<i> cNat 0) (<i> cNat 0)) @ i)) 0 1 n\n".toList
@@ -574,11 +555,10 @@ example :
          match extractToIR 64 r.sig 0 with
          | .error (.liveCubicalOp _) => true
          | _ => false
-     | .error _ => false) = true := by
-  decide
+     | .error _ => false) = true
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match checkCharModules
         (fun k => if k = modN ["DynNatLift"] then
           some "module DynNatLift\ndef bad : Pi (k : Nat) -> Pi (n : Nat) -> Nat := fun (k : Nat) => fun (n : Nat) => coe (i. El ((natRec (_. PathP (_. U 0) (cNat 0) (cNat 0)) (<i> cNat 0) (_ _. <i> cNat 0) k) @ i)) 0 1 n\n".toList
@@ -587,8 +567,7 @@ example :
          match extractToIRWith 64 r.sig 0 true with
          | .error (.liveCubicalOp _) => true
          | _ => false
-     | .error _ => false) = true := by
-  decide
+     | .error _ => false) = true
 
 end ExtractF2
 
@@ -626,31 +605,30 @@ private def condCharFiles : Feijoa.Frontend.ModName → Option (List Char) := fu
   if k = ["Conditional".toList] then some condCharSrc else none
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match Feijoa.Frontend.checkCharModules condCharFiles ["Conditional".toList] 64 with
      | .ok r => r.decls.map (fun d => (d.source.name, d.assumptions))
      | .error _ => []) =
-      [("premise".toList, [0]), ("witness".toList, [0]), ("clean".toList, [])] := by
-  decide
+      [("premise".toList, [0]), ("witness".toList, [0]), ("clean".toList, [])]
 
 -- Decoded erased-input-precondition classifier (`EShape.hasErasedInput` / `ExtractedProg.hasErasedInputPreconds`)
 -- distinguishes total/postcondition-only signatures (`false`) from signatures carrying erased
 -- proof obligations (`true`), even across `El`/universe-code spellings or nested return `Sigma`s.
-example :
+#guard
     (Feijoa.Extract.eraseShape (d := 0) (n := 0)
-      (.pi .nat (.pi .nat (.sigma .nat (.pathP .nat .zero .zero))))).hasErasedInput = false := rfl
+      (.pi .nat (.pi .nat (.sigma .nat (.pathP .nat .zero .zero))))).hasErasedInput = false
 
-example :
+#guard
     (Feijoa.Extract.eraseShape (d := 0) (n := 0)
-      (.pi .nat (.pi (.pathP .nat .zero .zero) .nat))).hasErasedInput = true := rfl
+      (.pi .nat (.pi (.pathP .nat .zero .zero) .nat))).hasErasedInput = true
 
-example :
+#guard
     (Feijoa.Extract.eraseShape (d := 0) (n := 0)
-      (.pi (.sigma .nat (.pathP .nat .zero .zero)) .nat)).hasErasedInput = true := rfl
+      (.pi (.sigma .nat (.pathP .nat .zero .zero)) .nat)).hasErasedInput = true
 
-example :
+#guard
     (Feijoa.Extract.eraseShape (d := 0) (n := 0)
-      (.pi .nat (.sigma (.pi (.pathP .nat .zero .zero) .nat) (.pathP .nat .zero .zero)))).hasErasedInput = true := rfl
+      (.pi .nat (.sigma (.pi (.pathP .nat .zero .zero) .nat) (.pathP .nat .zero .zero)))).hasErasedInput = true
 
 private def reviewPrecondSig : Feijoa.Syntax.Sig :=
   let directTy : Feijoa.Syntax.Ty 0 0 :=
@@ -672,11 +650,11 @@ private def reviewPrecondSig : Feijoa.Syntax.Sig :=
     |>.snoc ⟨.pi (.el (.cBool 0)) .bool, .defDecl boolIdBody, 0⟩)
     |>.snoc ⟨.el (.cPi (.cBool 0) (.cBool 0)), .defDecl boolIdBody, 0⟩)
 
-example :
+#guard
     ([0, 1, 2, 3, 4, 5].map fun id =>
       (Feijoa.Extract.extractToIR 32 reviewPrecondSig id).toOption.map
         Feijoa.Extract.ExtractedProg.hasErasedInputPreconds) =
-    [some true, some true, some true, some false, some false, some false] := rfl
+    [some true, some true, some true, some false, some false, some false]
 
 end HardeningM26
 
@@ -690,77 +668,77 @@ open Feijoa.Kernel
 private abbrev nil0 : Ctx 0 0 := .nil
 
 -- 1. Universe-in-itself (`U 0 : U 0`, `U l : U l`, `U (l+1) : U l`) rejected.
-example : inferType 16 .nil [] nil0 (.cU 0 0) = .error .invalidUniverseLevel := rfl
-example : inferType 16 .nil [] nil0 (.cU 1 1) = .error .invalidUniverseLevel := rfl
-example : inferType 16 .nil [] nil0 (.cU 1 2) = .error .invalidUniverseLevel := rfl
+#guard inferType 16 .nil [] nil0 (.cU 0 0) = .error .invalidUniverseLevel
+#guard inferType 16 .nil [] nil0 (.cU 1 1) = .error .invalidUniverseLevel
+#guard inferType 16 .nil [] nil0 (.cU 1 2) = .error .invalidUniverseLevel
 
 -- 2. Girard / Russell-style self-membership & impredicativity encodings rejected.
 -- `cU 2 0 : U 2` cannot inhabit `U 1` (level confusion).
-example : checkType 16 .nil [] nil0 (.cU 2 0) (.u 1) = .error .typeMismatch := rfl
+#guard checkType 16 .nil [] nil0 (.cU 2 0) (.u 1) = .error .typeMismatch
 -- Self-referential `Π (X : U 0). U 1` at level `1` fails `j < l`.
-example : inferType 16 .nil [] nil0 (.cPi (.cU 1 0) (.cU 1 1)) = .error .invalidUniverseLevel := rfl
+#guard inferType 16 .nil [] nil0 (.cPi (.cU 1 0) (.cU 1 1)) = .error .invalidUniverseLevel
 -- Under `F5b` heterogeneous `cPi`/`cSum`/`cSigma`, `cPi (cU 1 0) (cU 2 1)` lives in `U (lmax 1 2) ≡ U 2`, NOT `U 1`!
-example : checkType 16 .nil [] nil0 (.cPi (.cU 1 0) (.cU 2 1)) (.u 1) = .error .typeMismatch := rfl
+#guard checkType 16 .nil [] nil0 (.cPi (.cU 1 0) (.cU 2 1)) (.u 1) = .error .typeMismatch
 -- Impredicative `Π (X : U 0). X` lives in `U (lmax 1 0) ≡ U 1`, NOT `U 0`!
-example :
-    checkType 16 .nil [] nil0 (.cPi (.cU 1 0) (.lift (.var 0))) (.u 0) = .error .typeMismatch := rfl
-example :
-    checkType 16 .nil [] nil0 (.cPi (.cU 1 0) (.var 0)) (.u 0) = .error .typeMismatch := rfl
+#guard
+    checkType 16 .nil [] nil0 (.cPi (.cU 1 0) (.lift (.var 0))) (.u 0) = .error .typeMismatch
+#guard
+    checkType 16 .nil [] nil0 (.cPi (.cU 1 0) (.var 0)) (.u 0) = .error .typeMismatch
 
 -- 3. Level mismatch in `cGlue`, `cPathP`, and heterogeneous `cSum`/`cPi`/`cSigma` lower-level rejection.
-example : checkType 16 .nil [] nil0 (.cSum (.cBool 0) (.cNat 1)) (.u 0) = .error .typeMismatch := rfl
-example : checkType 16 .nil [] nil0 (.cPi (.cBool 0) (.cNat 1)) (.u 0) = .error .typeMismatch := rfl
-example : checkType 16 .nil [] nil0 (.cSigma (.cBool 0) (.cNat 1)) (.u 0) = .error .typeMismatch := rfl
-example : checkType 16 .nil [] nil0 (.cPathP (.cBool 0) .true .true) (.u 1) = .error .typeMismatch := rfl
-example :
-    inferType 32 .nil [] nil0 (.cGlue .ctop (.cBool 1) (idEquiv .bool) (.cBool 0)) = .error .levelMismatch := rfl
+#guard checkType 16 .nil [] nil0 (.cSum (.cBool 0) (.cNat 1)) (.u 0) = .error .typeMismatch
+#guard checkType 16 .nil [] nil0 (.cPi (.cBool 0) (.cNat 1)) (.u 0) = .error .typeMismatch
+#guard checkType 16 .nil [] nil0 (.cSigma (.cBool 0) (.cNat 1)) (.u 0) = .error .typeMismatch
+#guard checkType 16 .nil [] nil0 (.cPathP (.cBool 0) .true .true) (.u 1) = .error .typeMismatch
+#guard
+    inferType 32 .nil [] nil0 (.cGlue .ctop (.cBool 1) (idEquiv .bool) (.cBool 0)) = .error .levelMismatch
 
 -- 3b. `F5b` Universe Polymorphism negative checks (predicativity on `lvar`, arity mismatch, unbound level var).
-example : inferType 16 .nil [] nil0 (.cU (.lvar 0) (.lvar 0)) = .error .invalidUniverseLevel := rfl
-example : inferType 16 .nil [] nil0 (.cU (.succ (.lvar 0)) (.succ (.lvar 0))) = .error .invalidUniverseLevel := rfl
-example : inferType 16 .nil [] nil0 (.cU (.lvar 1) (.lvar 0)) = .error .invalidUniverseLevel := rfl
-example : checkDecl 16 .nil ⟨.u (.lvar 0), .axiomDecl, 0⟩ = .error .unboundLevelVar := rfl
-example : checkDecl 16 .nil ⟨.u (.lvar 1), .axiomDecl, 1⟩ = .error .unboundLevelVar := rfl
+#guard inferType 16 .nil [] nil0 (.cU (.lvar 0) (.lvar 0)) = .error .invalidUniverseLevel
+#guard inferType 16 .nil [] nil0 (.cU (.succ (.lvar 0)) (.succ (.lvar 0))) = .error .invalidUniverseLevel
+#guard inferType 16 .nil [] nil0 (.cU (.lvar 1) (.lvar 0)) = .error .invalidUniverseLevel
+#guard checkDecl 16 .nil ⟨.u (.lvar 0), .axiomDecl, 0⟩ = .error .unboundLevelVar
+#guard checkDecl 16 .nil ⟨.u (.lvar 1), .axiomDecl, 1⟩ = .error .unboundLevelVar
 example :
     let polySig := Sig.nil.snoc ⟨.pi (.u (.lvar 0)) (.pi (.el (.var 0)) (.el (.var 1))),
       .defDecl (.lam (.u (.lvar 0)) (.lam (.el (.var 0)) (.var 0))), 1⟩
     inferType 16 polySig [] nil0 (.const 0 []) = .error .levelArityMismatch ∧
     inferType 16 polySig [] nil0 (.const 0 [0, 1]) = .error .levelArityMismatch := ⟨rfl, rfl⟩
-example :
+#guard
     let monoSig := Sig.nil.snoc ⟨.nat, .defDecl .zero, 0⟩
-    inferType 16 monoSig [] nil0 (.const 0 [0]) = .error .levelArityMismatch := rfl
+    inferType 16 monoSig [] nil0 (.const 0 [0]) = .error .levelArityMismatch
 
 -- 4. Non-universe terms rejected by `El`, `lift`, and universe code formers.
-example : checkTyWf 16 .nil [] nil0 (.el .true) = .error .notUniverse := rfl
-example : inferType 16 .nil [] nil0 (.lift .true) = .error .notUniverse := rfl
-example : inferType 16 .nil [] nil0 (.cSum .true (.cBool 0)) = .error .notUniverse := rfl
-example : inferType 16 .nil [] nil0 (.cPi .zero (.cBool 0)) = .error .notUniverse := rfl
-example : inferType 16 .nil [] nil0 (.cSigma .tt (.cBool 0)) = .error .notUniverse := rfl
-example : inferType 16 .nil [] nil0 (.cPathP .true .true .true) = .error .notUniverse := rfl
-example : inferType 16 .nil [] nil0 (.cGlue .ctop (.cBool 0) (idEquiv .bool) .true) = .error .notUniverse := rfl
+#guard checkTyWf 16 .nil [] nil0 (.el .true) = .error .notUniverse
+#guard inferType 16 .nil [] nil0 (.lift .true) = .error .notUniverse
+#guard inferType 16 .nil [] nil0 (.cSum .true (.cBool 0)) = .error .notUniverse
+#guard inferType 16 .nil [] nil0 (.cPi .zero (.cBool 0)) = .error .notUniverse
+#guard inferType 16 .nil [] nil0 (.cSigma .tt (.cBool 0)) = .error .notUniverse
+#guard inferType 16 .nil [] nil0 (.cPathP .true .true .true) = .error .notUniverse
+#guard inferType 16 .nil [] nil0 (.cGlue .ctop (.cBool 0) (idEquiv .bool) .true) = .error .notUniverse
 
 -- 5. `Glue` with non-equivalence `e` rejected (both wrong type and bogus contraction witness).
-example : checkTyWf 16 .nil [] nil0 (.glue .ctop .bool .true .bool) = .error .typeMismatch := rfl
-example :
+#guard checkTyWf 16 .nil [] nil0 (.glue .ctop .bool .true .bool) = .error .typeMismatch
+#guard
     checkTyWf 32 .nil [] nil0
-      (.glue .ctop .bool (.pair (.lam .bool .true) .zero) .bool) = .error .typeMismatch := rfl
+      (.glue .ctop .bool (.pair (.lam .bool .true) .zero) .bool) = .error .typeMismatch
 
 -- 6. `glueTm` boundary mismatch (`app (fst e) t ≠ a` under `φ`) rejected.
-example :
+#guard
     inferType 32 .nil [] nil0
-      (.glueTm .ctop .bool (idEquiv .bool) .bool .true .false) = .error .badGlueBoundary := rfl
+      (.glueTm .ctop .bool (idEquiv .bool) .bool .true .false) = .error .badGlueBoundary
 
 -- 7. `unglue` on non-`Glue` term and mismatched `Glue` annotations rejected.
-example :
+#guard
     inferType 16 .nil [] nil0
-      (.unglue .cbot (idEquiv .bool) .bool .true) = .error .notGlue := rfl
-example :
+      (.unglue .cbot (idEquiv .bool) .bool .true) = .error .notGlue
+#guard
     inferType 32 .nil [] nil0
       (.unglue .cbot (idEquiv .bool) .nat
-        (.glueTm .cbot .bool (idEquiv .bool) .bool .abort .true)) = .error .glueEquivMismatch := rfl
+        (.glueTm .cbot .bool (idEquiv .bool) .bool .abort .true)) = .error .glueEquivMismatch
 
 -- 8. Fuel exhaustion inside `com` in `Glue` returns `.outOfFuel`.
-example :
+#guard
     let uaId : Tm 0 0 :=
       .plam (.cGlue (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))
         (.cBool 0)
@@ -770,7 +748,7 @@ example :
     let t : Tm 0 0 := Tm.coe (.el (.papp uaId.dshift (.var 0))) .zero .one .true
     (match convTm 1 .nil [] nil0 t .true .bool with
      | .outOfFuel _ => true
-     | _ => false) = true := rfl
+     | _ => false) = true
 
 -- 9. `F3` `V1` Frontend + Kernel end-to-end negative checks (`checkCharModules`).
 private def f3FrontCheck (mod : String) (src : String) :
@@ -780,52 +758,52 @@ private def f3FrontCheck (mod : String) (src : String) :
     [mod.toList] 32
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match f3FrontCheck "BadU" "module BadU\ndef bad : U 0 := cU 0 0\n" with
      | .error (.kernelError ⟨2, 1⟩ _ _ .invalidUniverseLevel) => true
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match f3FrontCheck "BadLevel" "module BadLevel\ndef bad : U 0 := cSum (cBool 0) (cNat 1)\n" with
      | .error (.kernelError ⟨2, 1⟩ _ _ .typeMismatch) => true
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match f3FrontCheck "BadGlueLevel" "module BadGlueLevel\ndef bad : U 0 := cGlue [0 = 0 -> (cBool 1, true)] (cBool 0)\n" with
      | .error (.kernelError ⟨2, 1⟩ _ _ .levelMismatch) => true
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match f3FrontCheck "BadGlueEq" "module BadGlueEq\ndef bad : U 0 := cGlue [0 = 0 -> (cBool 0, true)] (cBool 0)\n" with
      | .error (.kernelError ⟨2, 1⟩ _ _ .typeMismatch) => true
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match f3FrontCheck "BadUNat" "module BadUNat\ndef bad : U x := cBool 0\n" with
      | .error (.inModule m (.unknownLevelVar ⟨2, 1⟩ ['x'])) => m == modN ["BadUNat"]
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match f3FrontCheck "BadULvl" "module BadULvl\ndef bad : U -> := cBool 0\n" with
      | .error (.inModule m (.expectedLevel ⟨2, 13⟩)) => m == modN ["BadULvl"]
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match f3FrontCheck "BadDupLvl" "module BadDupLvl\ndef bad.{u, u} : U u := cBool u\n" with
      | .error (.inModule m (.duplicateLevelParam ⟨2, 1⟩ ['u'])) => m == modN ["BadDupLvl"]
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match f3FrontCheck "BadLvlArity" "module BadLvlArity\ndef id.{u} : U u := cBool u\ndef bad : U 0 := id.{0, 1}\n" with
      | .error (.kernelError ⟨3, 1⟩ _ _ .levelArityMismatch) => true
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 end KernelF3
 
@@ -839,36 +817,36 @@ open Feijoa.Kernel
 private abbrev nil0L : Ctx 0 0 := .nil
 
 -- 1. `nil` and `cons` are checking-only and fail synthesis with `.cannotInfer`.
-example : inferType 16 .nil [] nil0L .nil = .error .cannotInfer := rfl
-example : inferType 16 .nil [] nil0L (.cons .zero .nil) = .error .cannotInfer := rfl
+#guard inferType 16 .nil [] nil0L .nil = .error .cannotInfer
+#guard inferType 16 .nil [] nil0L (.cons .zero .nil) = .error .cannotInfer
 
 -- 2. `nil` and `cons` checked against a non-list type fail with `.notList`.
-example : checkType 16 .nil [] nil0L .nil .nat = .error .notList := rfl
-example : checkType 16 .nil [] nil0L (.cons .zero .nil) .bool = .error .notList := rfl
+#guard checkType 16 .nil [] nil0L .nil .nat = .error .notList
+#guard checkType 16 .nil [] nil0L (.cons .zero .nil) .bool = .error .notList
 
 -- 3. `cons` head or tail element-type mismatch fails with `.typeMismatch`.
-example : checkType 16 .nil [] nil0L (.cons .true .nil) (.list .nat) = .error .typeMismatch := rfl
-example : checkType 16 .nil [] nil0L (.cons .zero .true) (.list .nat) = .error .typeMismatch := rfl
+#guard checkType 16 .nil [] nil0L (.cons .true .nil) (.list .nat) = .error .typeMismatch
+#guard checkType 16 .nil [] nil0L (.cons .zero .true) (.list .nat) = .error .typeMismatch
 
 -- 4. `listRec` rejects non-list scrutinees with `.notList` and ill-typed branches with `.typeMismatch`.
-example :
-    inferType 16 .nil [] nil0L (.listRec .nat .zero (.var 0) .zero) = .error .notList := rfl
-example :
+#guard
+    inferType 16 .nil [] nil0L (.listRec .nat .zero (.var 0) .zero) = .error .notList
+#guard
     inferType 16 .nil [] nil0L
-      (.listRec .nat .true (.var 0) (.ann .nil (.list .nat))) = .error .typeMismatch := rfl
-example :
+      (.listRec .nat .true (.var 0) (.ann .nil (.list .nat))) = .error .typeMismatch
+#guard
     inferType 16 .nil [] nil0L
-      (.listRec .nat .zero .true (.ann .nil (.list .nat))) = .error .typeMismatch := rfl
+      (.listRec .nat .zero .true (.ann .nil (.list .nat))) = .error .typeMismatch
 
 -- 5. `cList` rejects non-universe code arguments with `.notUniverse`.
-example : inferType 16 .nil [] nil0L (.cList .zero) = .error .notUniverse := rfl
+#guard inferType 16 .nil [] nil0L (.cList .zero) = .error .notUniverse
 
 -- 6. `M4.2` Malformed JSON list inputs rejected cleanly by verified `Codec`.
-example : Feijoa.Extract.decodeJsonChars (.list .nat) "[1, 2".toList = .error .expectedRBracket := rfl
-example : Feijoa.Extract.decodeJsonChars (.list .nat) "[1,,2]".toList = .error .expectedNat := rfl
-example : Feijoa.Extract.decodeJsonChars (.list .nat) "1,2]".toList = .error .expectedLBracket := rfl
-example : Feijoa.Extract.decodeJsonChars (.list .nat) "[true]".toList = .error .expectedNat := rfl
-example : Feijoa.Extract.decodeJsonChars (.list .nat) "[] extra".toList = .error .trailingInput := rfl
+example :Feijoa.Extract.decodeJsonChars (.list .nat) "[1, 2".toList = .error .expectedRBracket := rfl
+example :Feijoa.Extract.decodeJsonChars (.list .nat) "[1,,2]".toList = .error .expectedNat := rfl
+example :Feijoa.Extract.decodeJsonChars (.list .nat) "1,2]".toList = .error .expectedLBracket := rfl
+example :Feijoa.Extract.decodeJsonChars (.list .nat) "[true]".toList = .error .expectedNat := rfl
+example :Feijoa.Extract.decodeJsonChars (.list .nat) "[] extra".toList = .error .trailingInput := rfl
 
 -- 7. `M4.2` `V1` Frontend + Kernel negative checks for `List` / `listRec` / `cList`.
 private def listFrontCheck (mod : String) (src : String) :
@@ -878,25 +856,25 @@ private def listFrontCheck (mod : String) (src : String) :
     [mod.toList] 32
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match listFrontCheck "BadListRec"
         "module BadListRec\ndef bad : Nat := listRec (_. Nat) zero (h t r. succ r) zero\n" with
      | .error (.kernelError ⟨2, 1⟩ _ _ .notList) => true
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match listFrontCheck "BadNil"
         "module BadNil\ndef bad : Nat := nil\n" with
      | .error (.kernelError ⟨2, 1⟩ _ _ .notList) => true
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match listFrontCheck "BadConsElem"
         "module BadConsElem\ndef bad : List Nat := cons true nil\n" with
      | .error (.kernelError ⟨2, 1⟩ _ _ .typeMismatch) => true
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 end KernelList
 
@@ -910,34 +888,34 @@ open Feijoa.Kernel
 private abbrev nil0S1 : Ctx 0 0 := .nil
 
 -- 1. `s1Rec` rejects left boundary mismatch `l⟨0/i⟩ ≢ b`.
-example :
+#guard
     inferType 32 .nil [] nil0S1
-      (.s1Rec .nat .zero (.succ .zero) .base) = .error .leftBoundaryMismatch := rfl
+      (.s1Rec .nat .zero (.succ .zero) .base) = .error .leftBoundaryMismatch
 
 -- 2. `s1Rec` rejects right boundary mismatch `l⟨1/i⟩ ≢ b`.
-example :
+#guard
     inferType 32 .nil [] (.snoc nil0S1 (.pathP .nat .zero (.succ .zero)))
       (.s1Rec .nat .zero (.papp (.var 0) (.var 0)) .base) =
-      .error .rightBoundaryMismatch := rfl
+      .error .rightBoundaryMismatch
 
 -- 3. `s1Rec` rejects non-`S1` scrutinee.
-example :
-    inferType 32 .nil [] nil0S1 (.s1Rec .nat .zero .zero .zero) = .error .typeMismatch := rfl
+#guard
+    inferType 32 .nil [] nil0S1 (.s1Rec .nat .zero .zero .zero) = .error .typeMismatch
 
 -- 4. Conversion rejects `<i> loop i ≡ <i> base` at `PathP (_. S1) base base`.
-example :
+#guard
     convTm 32 .nil [] nil0S1
       (.plam (.loop (.var 0))) (.plam .base) (.pathP .s1 .base .base) =
-      .ok false := rfl
+      .ok false
 
 -- 5. Extraction rejects a function taking `S1` as a runtime argument (`liveCubicalOp`).
 private def badS1FnSig : Sig :=
   Sig.nil.snoc ⟨.pi .s1 .nat, .defDecl (.lam .s1 (.s1Rec .nat .zero .zero (.var 0))), 0⟩
 
-example :
+#guard
     (match Feijoa.Extract.extractToIR 32 badS1FnSig 0 with
      | .error (.liveCubicalOp _) => true
-     | _ => false) = true := rfl
+     | _ => false) = true
 
 -- 6. V1 surface front-end rejects `s1Rec` with unbound dimension variable in `loop`.
 private def badS1DimSrc : String :=
@@ -945,12 +923,12 @@ private def badS1DimSrc : String :=
   "def bad : S1 := loop i\n"
 
 set_option maxRecDepth 4096 in
-example :
+#guard
     (match Feijoa.Frontend.checkCharModules
         (fun m => if m = ["BadS1Dim".toList] then some badS1DimSrc.toList else none)
         ["BadS1Dim".toList] 32 with
      | .error (.inModule m (.unknownDimVar _ _)) => m == ["BadS1Dim".toList]
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 -- 7. V1 surface front-end rejects `S1` in term position and `base` in type position.
 private def badS1PosSrc : String :=
@@ -958,12 +936,12 @@ private def badS1PosSrc : String :=
   "def bad : base := S1\n"
 
 set_option maxRecDepth 4096 in
-example :
+#guard
     (match Feijoa.Frontend.checkCharModules
         (fun m => if m = ["BadS1Pos".toList] then some badS1PosSrc.toList else none)
         ["BadS1Pos".toList] 32 with
      | .error (.inModule m (.expectedType _)) => m == ["BadS1Pos".toList]
-     | _ => false) = true := by decide
+     | _ => false) = true
 
 end KernelS1
 
@@ -972,27 +950,26 @@ end KernelS1
 section JsonHardening
 
 -- 1. `jsonEscape` escapes every ASCII control character `0x00`–`0x1F`, `"`, and `\` per RFC 8259 §7.
-example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 0)) = "\\u0000" := rfl
-example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 1)) = "\\u0001" := rfl
-example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 8)) = "\\b" := rfl
-example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 9)) = "\\t" := rfl
-example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 10)) = "\\n" := rfl
-example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 12)) = "\\f" := rfl
-example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 13)) = "\\r" := rfl
-example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 31)) = "\\u001f" := rfl
-example :
+#guard Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 0)) = "\\u0000"
+#guard Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 1)) = "\\u0001"
+#guard Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 8)) = "\\b"
+#guard Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 9)) = "\\t"
+#guard Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 10)) = "\\n"
+#guard Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 12)) = "\\f"
+#guard Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 13)) = "\\r"
+#guard Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 31)) = "\\u001f"
+#guard
     ((List.range 32).all fun code =>
-      (Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat code))).toList.all fun c => c.toNat >= 32) = true := by
-  decide
+      (Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat code))).toList.all fun c => c.toNat >= 32) = true
 
 -- 2. Strict RFC 8259 §6 JSON natural number codec rejects leading zeros (`00`, `03`, `[03,09]`)
 --    while accepting canonical `0` and multi-digit non-zero numerals (`[0,0]`, `[0,42]`).
-example : Feijoa.Extract.decodeJsonChars .nat "00".toList = .error .expectedNat := rfl
-example : Feijoa.Extract.decodeJsonChars .nat "03".toList = .error .expectedNat := rfl
-example : Feijoa.Extract.decodeArgsChars [.nat, .nat] "[03,09]".toList = .error .expectedNat := rfl
-example : Feijoa.Extract.decodeArgsChars [.nat, .nat] "[00,1]".toList = .error .expectedNat := rfl
-example : Feijoa.Extract.decodeJsonChars .nat "0".toList = .ok 0 := rfl
-example : Feijoa.Extract.decodeArgsChars [.nat, .nat] "[0, 42]".toList = .ok (0, (42, ())) := rfl
+example :Feijoa.Extract.decodeJsonChars .nat "00".toList = .error .expectedNat := rfl
+example :Feijoa.Extract.decodeJsonChars .nat "03".toList = .error .expectedNat := rfl
+example :Feijoa.Extract.decodeArgsChars [.nat, .nat] "[03,09]".toList = .error .expectedNat := rfl
+example :Feijoa.Extract.decodeArgsChars [.nat, .nat] "[00,1]".toList = .error .expectedNat := rfl
+example :Feijoa.Extract.decodeJsonChars .nat "0".toList = .ok 0 := rfl
+example :Feijoa.Extract.decodeArgsChars [.nat, .nat] "[0, 42]".toList = .ok (0, (42, ())) := rfl
 
 end JsonHardening
 

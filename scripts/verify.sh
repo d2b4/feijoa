@@ -26,16 +26,6 @@ if grep -E '(^| )warning:' "$build_log" >/dev/null; then
 fi
 
 echo "==> [3/7] Running unit and negative test suite (lake test)"
-# Each V1 `checkCharModules ... := by decide` shard allocates ~5–6.5 GiB in Lean's uncompiled
-# kernel WHNF cache (issue #54). On Linux hosts with < 24 GiB RAM, build those four shards one at
-# a time so concurrent workers stay in physical RAM without swap-thrashing; >= 24 GiB hosts build
-# all five shards in parallel inside `lake test`.
-mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
-if [[ "${mem_kb:-0}" -gt 0 && "$mem_kb" -lt 25165824 ]]; then
-  for shard in Basic Multi F2 F5b; do
-    lake build "FeijoaTests.Frontend.${shard}"
-  done
-fi
 lake test
 
 echo "==> [4/7] Building and auditing Feijoa/Audit.lean (#print axioms)"

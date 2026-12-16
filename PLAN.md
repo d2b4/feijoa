@@ -142,6 +142,6 @@ Questions for the owner, each with the rule that reserves it:
 - route D (#216), which the issue leaves to the owner;
 - a repository license (#10), a commitment outside the repository.
 
-Decided rather than asked (2026-12-11): the library gate thresholds and the `OrderTheory` pilot's disposition (#10), the same-head rule (#12) and the kernel-evaluated checks (#54) name no reserving rule, so the session that takes each up decides it.
+Decided rather than asked (2026-12-11): the library gate thresholds and the `OrderTheory` pilot's disposition (#10), and the same-head rule (#12) name no reserving rule, so the session that takes each up decides it. The owner decided the kernel-evaluated checks (#54) on 2026-12-16: one kernel-checked witness per pipeline, the rest `#guard` ([testing.md §6](docs/testing.md#6-kernel-checked-tests-and-guard)).
 
 Lower priority: #125.

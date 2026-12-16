@@ -13,17 +13,17 @@ open Feijoa.Kernel
 private abbrev nil0 : Ctx 0 0 := .nil
 
 -- 1. Type formation, universe code `cList`, `El` decoding, and `lift` commutation
-example : checkTyWf 16 .nil [] nil0 (.list .nat) = .ok () := rfl
-example : checkTyWf 16 .nil [] nil0 (.list (.list .bool)) = .ok () := rfl
-example : checkType 16 .nil [] nil0 (.cList (.cNat 0)) (.u 0) = .ok () := rfl
-example : convTy 16 .nil [] nil0 (.el (.cList (.cNat 0))) (.list .nat) = .ok true := rfl
-example :
-    convTm 16 .nil [] nil0 (.lift (.cList (.cNat 0))) (.cList (.cNat 1)) (.u 1) = .ok true := rfl
+#guard checkTyWf 16 .nil [] nil0 (.list .nat) = .ok ()
+#guard checkTyWf 16 .nil [] nil0 (.list (.list .bool)) = .ok ()
+#guard checkType 16 .nil [] nil0 (.cList (.cNat 0)) (.u 0) = .ok ()
+#guard convTy 16 .nil [] nil0 (.el (.cList (.cNat 0))) (.list .nat) = .ok true
+#guard
+    convTm 16 .nil [] nil0 (.lift (.cList (.cNat 0))) (.cList (.cNat 1)) (.u 1) = .ok true
 
 -- 2. Checking-mode `nil` / `cons` and `listRec` beta reductions
-example : checkType 16 .nil [] nil0 .nil (.list .nat) = .ok () := rfl
-example :
-    checkType 16 .nil [] nil0 (.cons .zero (.cons (.succ .zero) .nil)) (.list .nat) = .ok () := rfl
+#guard checkType 16 .nil [] nil0 .nil (.list .nat) = .ok ()
+#guard
+    checkType 16 .nil [] nil0 (.cons .zero (.cons (.succ .zero) .nil)) (.list .nat) = .ok ()
 
 private def lengthDecl : Decl :=
   { ty := .pi (.list .nat) .nat
@@ -51,46 +51,48 @@ private def listSig : Sig :=
     |> (·.snoc appendDecl)
     |> (·.snoc appendNilRightDecl)
 
-example : checkSig 64 listSig = .ok () := rfl
+#guard checkSig 64 listSig = .ok ()
 
+-- Kernel-checked witness (#54): `checkSig` accepts a signature, and `checkSig_sound` turns that
+-- verdict into `Rules.SigWf`.
 private theorem listSig_wf : Rules.SigWf listSig :=
   checkSig_sound 64 (by rfl)
 
-example :
-    convTm 32 listSig [] nil0 (.app (.const 0) .nil) .zero .nat = .ok true := rfl
+#guard
+    convTm 32 listSig [] nil0 (.app (.const 0) .nil) .zero .nat = .ok true
 
-example :
+#guard
     let xs : Tm 0 0 := .cons .zero (.cons (.succ .zero) .nil)
-    convTm 32 listSig [] nil0 (.app (.const 0) xs) (.succ (.succ .zero)) .nat = .ok true := rfl
+    convTm 32 listSig [] nil0 (.app (.const 0) xs) (.succ (.succ .zero)) .nat = .ok true
 
-example :
+#guard
     let xs : Tm 0 0 := .cons .zero .nil
     let ys : Tm 0 0 := .cons (.succ .zero) (.cons (.succ (.succ .zero)) .nil)
     let expected : Tm 0 0 := .cons .zero (.cons (.succ .zero) (.cons (.succ (.succ .zero)) .nil))
-    convTm 32 listSig [] nil0 (.app (.app (.const 1) xs) ys) expected (.list .nat) = .ok true := rfl
+    convTm 32 listSig [] nil0 (.app (.app (.const 1) xs) ys) expected (.list .nat) = .ok true
 
 -- 3. Open `com` and `fhcom` constructor computation on `List`
-example :
+#guard
     let φ : Cof 1 := .ceq (.var 0) .zero
     convTm 32 .nil [] (.nil : Ctx 1 0)
-      (.com (.list .nat) .zero .one φ .nil .nil) .nil (.list .nat) = .ok true := rfl
+      (.com (.list .nat) .zero .one φ .nil .nil) .nil (.list .nat) = .ok true
 
-example :
+#guard
     let φ : Cof 1 := .ceq (.var 0) .zero
     convTm 32 .nil [] (.nil : Ctx 1 0)
       (.com (.list .nat) .zero .one φ (.cons .zero .nil) (.cons .zero .nil))
-      (.cons .zero .nil) (.list .nat) = .ok true := rfl
+      (.cons .zero .nil) (.list .nat) = .ok true
 
-example :
+#guard
     let φ : Cof 1 := .ceq (.var 0) .zero
     convTm 32 .nil [] (.nil : Ctx 1 0)
-      (.fhcom (.list .nat) .zero .one φ .nil .nil) .nil (.list .nat) = .ok true := rfl
+      (.fhcom (.list .nat) .zero .one φ .nil .nil) .nil (.list .nat) = .ok true
 
-example :
+#guard
     let φ : Cof 1 := .ceq (.var 0) .zero
     convTm 32 .nil [] (.nil : Ctx 1 0)
       (.fhcom (.list .nat) .zero .one φ (.cons .zero .nil) (.cons .zero .nil))
-      (.cons .zero .nil) (.list .nat) = .ok true := rfl
+      (.cons .zero .nil) (.list .nat) = .ok true
 
 -- 4. Semantic model corollaries: adequacy and constructor disjointness for `List`
 example :
@@ -104,6 +106,19 @@ example :
     (by simp [listSig, lengthDecl, appendDecl, appendNilRightDecl])
     listSig_wf
     (checkType_sound listSig_wf 32 .nil (.list (.nat .nil)) (by rfl))
+
+private theorem listSig_af : Feijoa.Rules.AssumptionFree listSig := by
+  simp [listSig, lengthDecl, appendDecl, appendNilRightDecl]
+
+-- The model's consistency corollaries, applied to the kernel-checked `listSig_wf` (#54).
+example (t : Tm 0 0) : ¬ Feijoa.Rules.HasType listSig [] nil0 t .empty :=
+  Feijoa.Model.consistency listSig_af listSig_wf t
+
+example : ¬ Feijoa.Rules.TyEq listSig (d := 0) [] nil0 (.u 0) (.u 1) :=
+  Feijoa.Model.universe_level_disjoint listSig_af listSig_wf (fun h => by cases h (fun _ => 0))
+
+example (p : Tm 0 0) : ¬ Feijoa.Rules.HasType listSig [] nil0 p (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) :=
+  Feijoa.Model.path_empty_bool_disjoint listSig_af listSig_wf p
 
 -- 5. `M4.2` Stage 1 `List` extraction, `CoreIR.listFold`, verified JSON list codec & `V1` frontend
 example :
@@ -119,7 +134,7 @@ example :
       (Feijoa.Extract.encodeJsonChars (.list (.pair .bool .nat)) [(true, 7), (false, 0)]) =
       .ok [(true, 7), (false, 0)] := rfl
 
-example :
+#guard
     (match Feijoa.Extract.extractToIR 64 listSig 1 with
      | .ok prog =>
          match h : prog.sig with
@@ -127,7 +142,7 @@ example :
              let f : List Nat → List Nat → List Nat := (h ▸ prog.ir).eval ()
              f [1, 2] [3, 4, 5] == [1, 2, 3, 4, 5] && f [] [9] == [9]
          | _ => false
-     | .error _ => false) = true := rfl
+     | .error _ => false) = true
 
 private def listFrontSrc : String :=
   "module ListSmoke\n" ++
@@ -138,12 +153,12 @@ private def listFrontSrc : String :=
   "def codeTy : U 0 := cList (cNat 0)\n"
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match Feijoa.Frontend.checkCharModules
         (fun m => if m = ["ListSmoke".toList] then some listFrontSrc.toList else none)
         ["ListSmoke".toList] 64 with
      | .ok rep => rep.decls.length == 3
-     | .error _ => false) = true := by decide
+     | .error _ => false) = true
 
 end Feijoa.List.Tests
 
@@ -157,16 +172,16 @@ open Feijoa.Kernel
 private abbrev nil0 : Ctx 0 0 := .nil
 
 -- 1. Type formation, universe code `cS1`, `El (cS1 0) ≡ S1`, `lift (cS1 0) ≡ cS1 1`.
-example : checkTyWf 16 .nil [] nil0 .s1 = .ok () := rfl
-example : inferType 16 .nil [] nil0 (.cS1 0) = .ok (.u 0) := rfl
-example : convTy 16 .nil [] nil0 (.el (.cS1 0)) .s1 = .ok true := rfl
-example : convTm 16 .nil [] nil0 (.lift (.cS1 0)) (.cS1 1) (.u 1) = .ok true := rfl
+#guard checkTyWf 16 .nil [] nil0 .s1 = .ok ()
+#guard inferType 16 .nil [] nil0 (.cS1 0) = .ok (.u 0)
+#guard convTy 16 .nil [] nil0 (.el (.cS1 0)) .s1 = .ok true
+#guard convTm 16 .nil [] nil0 (.lift (.cS1 0)) (.cS1 1) (.u 1) = .ok true
 
 -- 2. Constructors `base`, `loop`, endpoint reductions `loop 0 ≡ base` and `loop 1 ≡ base`.
-example : inferType 16 .nil [] nil0 .base = .ok .s1 := rfl
-example : checkType 16 .nil [] nil0 (.plam (.loop (.var 0))) (.pathP .s1 .base .base) = .ok () := rfl
-example : convTm 16 .nil [] nil0 (.loop .zero) .base .s1 = .ok true := rfl
-example : convTm 16 .nil [] nil0 (.loop .one) .base .s1 = .ok true := rfl
+#guard inferType 16 .nil [] nil0 .base = .ok .s1
+#guard checkType 16 .nil [] nil0 (.plam (.loop (.var 0))) (.pathP .s1 .base .base) = .ok ()
+#guard convTm 16 .nil [] nil0 (.loop .zero) .base .s1 = .ok true
+#guard convTm 16 .nil [] nil0 (.loop .one) .base .s1 = .ok true
 
 -- 3. `s1Rec` typing and β-reductions on `base`, `loop`, and `fhcom S1`.
 private def constS1ToNat : Tm 0 0 :=
@@ -177,23 +192,23 @@ private def invLoopTm : Tm 0 0 :=
     (.split (.ceq (.var 1) .zero) (.loop (.var 0)) (.ceq (.var 1) .one) .base)
     .base)
 
-example : checkType 32 .nil [] nil0 constS1ToNat (.pi .s1 .nat) = .ok () := rfl
-example :
-    convTm 32 .nil [] nil0 (.app constS1ToNat .base) (.succ .zero) .nat = .ok true := rfl
-example :
+#guard checkType 32 .nil [] nil0 constS1ToNat (.pi .s1 .nat) = .ok ()
+#guard
+    convTm 32 .nil [] nil0 (.app constS1ToNat .base) (.succ .zero) .nat = .ok true
+#guard
     convTm 32 .nil [] nil0
       (.plam (.app constS1ToNat.dshift (.loop (.var 0))))
       (.plam (.succ .zero))
-      (.pathP .nat (.succ .zero) (.succ .zero)) = .ok true := rfl
-example : checkType 32 .nil [] nil0 invLoopTm (.pathP .s1 .base .base) = .ok () := rfl
-example : convTm 32 .nil [] nil0 (.papp invLoopTm .zero) .base .s1 = .ok true := rfl
-example : convTm 32 .nil [] nil0 (.papp invLoopTm .one) .base .s1 = .ok true := rfl
-example :
+      (.pathP .nat (.succ .zero) (.succ .zero)) = .ok true
+#guard checkType 32 .nil [] nil0 invLoopTm (.pathP .s1 .base .base) = .ok ()
+#guard convTm 32 .nil [] nil0 (.papp invLoopTm .zero) .base .s1 = .ok true
+#guard convTm 32 .nil [] nil0 (.papp invLoopTm .one) .base .s1 = .ok true
+#guard
     convTm 64 .nil [] nil0
       (.plam (.app constS1ToNat.dshift
         (.fhcom .s1 .zero .one (.ceq (.var 0) .zero) (.loop (.var 0)) .base)))
       (.plam (.succ .zero))
-      (.pathP .nat (.succ .zero) (.succ .zero)) = .ok true := rfl
+      (.pathP .nat (.succ .zero) (.succ .zero)) = .ok true
 
 -- 4. Semantic non-triviality `loop ≠ refl` (`Feijoa.Model.circle_loop_ne_refl`) and
 --    higher-path separation / failure of UIP (`Feijoa.Model.circle_loop_refl_path_empty`).
@@ -211,14 +226,14 @@ example (p : Tm 0 0) :
 private def s1ExtractSig : Sig :=
   Sig.nil.snoc ⟨.nat, .defDecl (.s1Rec .nat (.succ .zero) (.succ .zero) .base), 0⟩
 
-example : checkSig 32 s1ExtractSig = .ok () := rfl
-example :
+#guard checkSig 32 s1ExtractSig = .ok ()
+#guard
     (match Feijoa.Extract.extractToIR 32 s1ExtractSig 0 with
      | .ok prog =>
          match h : prog.sig with
          | ⟨[], .nat⟩ => (h ▸ prog.ir).eval () == 1
          | _ => false
-     | .error _ => false) = true := rfl
+     | .error _ => false) = true
 
 -- 6. V1 surface front-end parsing, resolution, and checking for `S1`, `cS1`, `base`, `loop`, `s1Rec`.
 private def s1FrontSrc : String :=
@@ -229,12 +244,12 @@ private def s1FrontSrc : String :=
   "theorem constOne_loop : PathP (_. Nat) (constOne (loop 0)) (succ zero) := <i> succ zero\n"
 
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match Feijoa.Frontend.checkCharModules
         (fun m => if m = ["S1Smoke".toList] then some s1FrontSrc.toList else none)
         ["S1Smoke".toList] 64 with
      | .ok rep => rep.decls.length == 4
-     | .error _ => false) = true := by decide
+     | .error _ => false) = true
 
 end Feijoa.S1.Tests
 
