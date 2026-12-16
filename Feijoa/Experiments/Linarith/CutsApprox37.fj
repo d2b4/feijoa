@@ -1,0 +1,35 @@
+-- Spike (issue #313): `CutsApprox.v:37`, `e / (1 + 1) + e / (1 + 1) = e`, the identity `ring`
+-- leaves open (docs/design/ring-automation.md point 3), by the step the `linarith` spike uses for
+-- every numeral denominator: a `ring` identity in which `inv_Q (1 + 1)` is a variable `w`, then
+-- the field fact `(1 + 1) * (e * inv_Q (1 + 1)) = e` by `ring isdecfield_Q, lin_ne_2`.
+-- Check: .lake/build/bin/feijoa check --root lib --root Feijoa/Experiments/Linarith Feijoa/Experiments/Linarith/CutsApprox37.fj
+
+module CutsApprox37
+
+import Foundations.Prelude
+import Numbers.Rationals
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+
+theorem lin_ne_2 : Path Q (plus_Q one_Q one_Q) zero_Q -> Empty :=
+  fun p => ne_of_lt.{0, 0, 0} isstrictorderedring_Q zero_Q (plus_Q one_Q one_Q) (<i> true) (sym.{0} p)
+
+theorem ca37_id (e w : Q) :
+    plus_Q (mult_Q e w) (mult_Q e w) = mult_Q (plus_Q one_Q one_Q) (mult_Q e w) :=
+  by { ring iscommutativering_Q }
+
+theorem ca37_rel (e : Q) :
+    mult_Q (plus_Q one_Q one_Q) (mult_Q e (inv_Q (plus_Q one_Q one_Q))) = e :=
+  by { ring isdecfield_Q, lin_ne_2 }
+
+theorem cuts_approx_37 (e : Q) :
+    plus_Q (mult_Q e (inv_Q (plus_Q one_Q one_Q))) (mult_Q e (inv_Q (plus_Q one_Q one_Q))) = e :=
+  trans.{0} (ca37_id e (inv_Q (plus_Q one_Q one_Q))) (ca37_rel e)
