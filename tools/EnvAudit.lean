@@ -295,6 +295,9 @@ placed. `implemented_by` is left to the hygiene audit, which rejects it. -/
     finds differ from this list, so a source that stops being detected is noticed. -/
 def countedFunctions : List Name := [
   `Feijoa.Syntax.Ty.shiftDTM, `Feijoa.Syntax.Tm.shiftDTM, `Feijoa.Syntax.Cof.dshiftAtM,
+  `Feijoa.Syntax.Cof.dsubstFastAtM, `Feijoa.Syntax.Ty.dsubstFastAtM, `Feijoa.Syntax.Tm.dsubstFastAtM,
+  `Feijoa.Syntax.shiftTermM, `Feijoa.Syntax.FastTSub.applyVarM,
+  `Feijoa.Syntax.Ty.tsubstFastAtM, `Feijoa.Syntax.Tm.tsubstFastAtM,
   `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM,
   `Feijoa.Frontend.V2.memNameM, `Feijoa.Frontend.V2.V2ImportFilter.allowsM,
   `Feijoa.Frontend.V2.allowsImportNameM, `Feijoa.Frontend.V2.collectV2AppAuxM,
@@ -315,13 +318,18 @@ def countedFunctions : List Name := [
     inspection: `Nat` arithmetic, equality, and comparison (constant in the cost model, as in
     issue #100), 32-bit `Char` scalar construction and equality (`Char.ofNat`,
     `instDecidableEqChar` → `UInt32.decEq`), the `Monad` plumbing that `do` notation produces,
-    `Fin.val`, `ite`, and `dite`. Pinned: in the default run an entry that no counted function or
-    flat helper uses fails. A new entry needs a review that it takes constant time. -/
+    `Fin.val`, `ite`, and `dite`; and, for `FastTSub.applyVarM`'s `.spine` case, `Array.size` (a
+    field read) and bounds-proved `Array` indexing `args[i]'h` (`GetElem.getElem` through
+    `Array.instGetElemNatLtSize`, one load with no bounds check or panic). Pinned: in the default
+    run an entry that no counted function or flat helper uses fails. A new entry needs a review
+    that it takes constant time. -/
 def countedConstantTime : List Name := [
-  ``Applicative.toPure, ``Bind.bind, ``Char.ofNat, ``Fin.val, ``HAdd.hAdd, ``LE.le, ``LT.lt,
+  ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``Array.size, ``Bind.bind, ``Char.ofNat,
+  ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HSub.hSub, ``LE.le, ``LT.lt,
   ``Monad.toApplicative, ``Monad.toBind, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
   ``Pure.pure, ``Unit, ``Unit.unit, ``dite, ``instAddNat, ``instDecidableEqChar,
-  ``instDecidableEqNat, ``instHAdd, ``instLENat, ``instLTNat, ``instOfNatNat, ``ite]
+  ``instDecidableEqNat, ``instHAdd, ``instHSub, ``instLENat, ``instLTNat, ``instOfNatNat,
+  ``instSubNat, ``ite]
 
 private def monadTickClass : Name := `Feijoa.MonadTick
 private def monadTickTick : Name := `Feijoa.MonadTick.tick
