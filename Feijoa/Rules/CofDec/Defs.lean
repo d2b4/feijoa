@@ -84,6 +84,23 @@ def choices {α : Type} : List (List (List α)) → List (List α)
   | [] => [[]]
   | D :: Ds => D.flatMap fun C => (choices Ds).map (C ++ ·)
 
+/-- The branches of `choices Ds` that `cofSolve` solves, in the same order, given the solved prefix
+    `pre` and its unifier `θ`. A partial branch whose equations are already unsolvable is dropped
+    before its extensions are listed, so a face context holding `k` copies of `i = 0 ∨ i = 1` lists
+    `2` branches instead of `2 ^ k` (issue #301). Invariant: `cofSolve DSub.id pre = some θ`; under
+    it the result is `((choices Ds).map (pre ++ ·)).filter` solvable (`consistentChoicesFrom_eq`). -/
+def consistentChoicesFrom {d : Nat} (θ : DSub d d) (pre : List (DimEqn d)) :
+    List (List (List (DimEqn d))) → List (List (DimEqn d))
+  | [] => [pre]
+  | D :: Ds => D.flatMap fun C =>
+      match cofSolve θ C with
+      | none => []
+      | some θ' => consistentChoicesFrom θ' (pre ++ C) Ds
+
+/-- `choices Ds` without the branches `cofSolve DSub.id` rejects (`consistentChoices_eq`). -/
+def consistentChoices {d : Nat} (Ds : List (List (List (DimEqn d)))) : List (List (DimEqn d)) :=
+  consistentChoicesFrom DSub.id [] Ds
+
 def branchOk {d : Nat} (a : Cof d) (C : List (DimEqn d)) : Bool :=
   match cofSolve DSub.id C with
   | none => true

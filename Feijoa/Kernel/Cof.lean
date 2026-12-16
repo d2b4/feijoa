@@ -12,6 +12,7 @@ export Feijoa.Rules (
   SatConj cofSat_nf
   EntailsUnifier entailsUnifier_dim entailsUnifier_assign
   cofSolve_entails branchOk_entails entails_split choices_pick
+  consistentChoicesFrom_eq consistentChoices_eq
   entailsSpec_sound models_entailsSpec cofSolveFast_map_toDSub models_entailsDec
 )
 

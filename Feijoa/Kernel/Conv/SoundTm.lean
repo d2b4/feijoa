@@ -760,13 +760,15 @@ theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (fuel : Nat
           have hC_self : ∀ e ∈ C, CofEntails (C.map eqc) (eqc e) :=
             fun e he => .hyp (List.mem_map_of_mem he)
           have hsolEnt := cofSolve_entails (C.map eqc) C DSub.id hC_self (fun k => .refl (.var k))
-          have hbr := hAll C hC
+          have hbr := fun hs : (cofSolve DSub.id C).isSome = true =>
+            hAll C (by rw [consistentChoices_eq]; exact List.mem_filter.mpr ⟨hC, hs⟩)
           cases hsol : cofSolve DSub.id C with
           | none =>
               rw [hsol] at hsolEnt
               exact (TyEq.absurd hsolEnt hAC hBC).faceWeaken (fun _ hm => List.mem_append_left _ hm)
           | some θ =>
               rw [hsol] at hsolEnt hbr
+              replace hbr := hbr rfl
               unfold_fast at hbr
               obtain ⟨_, _, hun⟩ := cofSolve_unifies C DSub.id θ (fun _ => rfl) hsol
               have hEmpty := faceEntails_empty_unifier hun
@@ -2138,13 +2140,15 @@ theorem convTmStep_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (fuel : Nat
           have hC_self : ∀ e ∈ C, CofEntails (C.map eqc) (eqc e) :=
             fun e he => .hyp (List.mem_map_of_mem he)
           have hsolEnt := cofSolve_entails (C.map eqc) C DSub.id hC_self (fun k => .refl (.var k))
-          have hbr := hAll C hC
+          have hbr := fun hs : (cofSolve DSub.id C).isSome = true =>
+            hAll C (by rw [consistentChoices_eq]; exact List.mem_filter.mpr ⟨hC, hs⟩)
           cases hsol : cofSolve DSub.id C with
           | none =>
               rw [hsol] at hsolEnt
               exact (TmEq.absurd hsolEnt htC huC).faceWeaken (fun _ hm => List.mem_append_left _ hm)
           | some θ =>
               rw [hsol] at hsolEnt hbr
+              replace hbr := hbr rfl
               unfold_fast at hbr
               obtain ⟨_, _, hun⟩ := cofSolve_unifies C DSub.id θ (fun _ => rfl) hsol
               have hEmpty := faceEntails_empty_unifier hun

@@ -908,6 +908,43 @@ theorem cofSolve_append {d : Nat} (θ : DSub d d) (C C' : List (DimEqn d)) :
             | zero => rfl
             | one => exact ih θ
 
+theorem consistentChoicesFrom_eq {d : Nat} (Ds : List (List (List (DimEqn d)))) :
+    ∀ (θ : DSub d d) (pre : List (DimEqn d)), cofSolve DSub.id pre = some θ →
+      consistentChoicesFrom θ pre Ds =
+        ((choices Ds).map (pre ++ ·)).filter fun C => (cofSolve DSub.id C).isSome := by
+  induction Ds with
+  | nil =>
+      intro θ pre h
+      simp [consistentChoicesFrom, choices, h]
+  | cons D Ds ih =>
+      intro θ pre h
+      simp only [consistentChoicesFrom, choices, List.map_flatMap, List.filter_flatMap]
+      congr 1
+      funext C
+      have hpre : ∀ C', cofSolve DSub.id (pre ++ C ++ C') = (cofSolve θ C).bind (fun θ' => cofSolve θ' C') := by
+        intro C'
+        rw [List.append_assoc, cofSolve_append, h, Option.bind_some, cofSolve_append]
+      rw [List.map_map]
+      cases hC : cofSolve θ C with
+      | none =>
+          symm
+          rw [List.filter_eq_nil_iff]
+          intro x hx
+          rcases List.mem_map.mp hx with ⟨C', _, rfl⟩
+          simp only [Function.comp_def, ← List.append_assoc, hpre, hC, Option.bind_none,
+            Option.isSome_none, Bool.false_eq_true, not_false_eq_true]
+      | some θ' =>
+          have h' : cofSolve DSub.id (pre ++ C) = some θ' := by
+            rw [cofSolve_append, h, Option.bind_some, hC]
+          dsimp only
+          rw [ih θ' (pre ++ C) h']
+          simp only [Function.comp_def, List.append_assoc]
+
+theorem consistentChoices_eq {d : Nat} (Ds : List (List (List (DimEqn d)))) :
+    consistentChoices Ds = (choices Ds).filter fun C => (cofSolve DSub.id C).isSome := by
+  rw [consistentChoices, consistentChoicesFrom_eq Ds DSub.id [] rfl]
+  simp
+
 private def branchOkFrom {d : Nat} (aNf : List (List (DimEqn d))) (θ0 : DSub d d)
     (C : List (DimEqn d)) : Bool :=
   match cofSolve θ0 C with
