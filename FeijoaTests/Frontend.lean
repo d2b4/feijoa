@@ -7,10 +7,7 @@ import FeijoaTests.Frontend.F6
 /-!
 # `V1` Annotated Front-End Unit & Negative Test Barrel (`FeijoaTests.Frontend`)
 
-Re-exports the modular `FeijoaTests.Frontend.{Basic,Multi,F2,F5b,F6}` shards so
-`lake build FeijoaTests.Frontend` elaborates all `V1` kernel-checked (`by decide`)
-and `#guard` suites in parallel across CPU cores (`~2×` faster full rebuilds and
-`< 135 s` max single-module time, while preserving all kernel checks per issue #54)
-and allows targeted `lake build FeijoaTests.Frontend.<Shard>` iteration (`~1.5 s`
-for `F6`).
+Re-exports the `FeijoaTests.Frontend.{Basic,Multi,F2,F5b,F6}` shards. Their end-to-end
+checks run as `#guard`s; `Basic` keeps one kernel-checked (`by decide`) witness
+(docs/testing.md §6, issue #54).
 -/

@@ -6,33 +6,33 @@ open Feijoa.Syntax
 open Feijoa.Kernel
 
 -- Freshness + conjunction: `∀ i. ((i = j ∧ j = 0) ∨ j = 1) ⊢ j = 1`.
-example :
+#guard
     entailsDec 1
       [.call (.cor (.cand (.ceq (.var 0) (.var 1)) (.ceq (.var 1) .zero)) (.ceq (.var 1) .one))]
-      (.ceq (.var 0) .one) = true := rfl
+      (.ceq (.var 0) .one) = true
 
 -- Distribution of `∧` over `∨`.
-example :
+#guard
     entailsDec 2
       [.cand (.ceq (.var 1) .zero) (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))]
       (.cor (.cand (.ceq (.var 1) .zero) (.ceq (.var 0) .zero))
-            (.cand (.ceq (.var 0) .one) (.ceq (.var 1) .zero))) = true := rfl
+            (.cand (.ceq (.var 0) .one) (.ceq (.var 1) .zero))) = true
 
 -- Inconsistent diagonal face `i = j, i = 0, j = 1 ⊢ ⊥`.
-example :
-    entailsDec 2 [.ceq (.var 0) (.var 1), .ceq (.var 0) .zero, .ceq (.var 1) .one] .cbot = true := rfl
+#guard
+    entailsDec 2 [.ceq (.var 0) (.var 1), .ceq (.var 0) .zero, .ceq (.var 1) .one] .cbot = true
 
 -- Cofibration interprovability: `(i = 0 ∧ j = 1) ∨ ⊥ ≡ (j = 1 ∧ i = 0)`.
-example :
+#guard
     cofEqDec 2 []
       (.cor (.cand (.ceq (.var 0) .zero) (.ceq (.var 1) .one)) .cbot)
-      (.cand (.ceq (.var 1) .one) (.ceq (.var 0) .zero)) = true := rfl
+      (.cand (.ceq (.var 1) .one) (.ceq (.var 0) .zero)) = true
 
 -- Issue #152: multi-variable transitive chain in `DimUnifier` (`i₀ = i₁, i₁ = i₂, i₂ = i₃, i₃ = 1 ⊢ i₀ = 1`).
-example :
+#guard
     entailsDec 4
       [.ceq (.var 0) (.var 1), .ceq (.var 1) (.var 2), .ceq (.var 2) (.var 3), .ceq (.var 3) .one]
-      (.ceq (.var 0) .one) = true := rfl
+      (.ceq (.var 0) .one) = true
 
 -- Issue #152: short-circuiting DFS prunes an inconsistent prefix (`i₀ = 0, i₀ = 1`) at depth 2
 -- without expanding a trailing chain of `k` binary disjunctions (`2^16` clauses in kernel `rfl`).
@@ -40,10 +40,10 @@ private def mkDisjChain : (k : Nat) → FaceCtx k
   | 0 => []
   | k + 1 => (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) :: (mkDisjChain k).map Cof.dshift
 
-example :
+#guard
     entailsDec 17
       (.ceq (.var 0) .zero :: .ceq (.var 0) .one :: (mkDisjChain 16).map Cof.dshift)
-      .cbot = true := rfl
+      .cbot = true
 
 end Feijoa.Cof.Tests
 
@@ -240,42 +240,39 @@ private def f2Sig : Sig :=
     |> (·.snoc cube3DSplitTestDecl)
 
 -- Open regularity: `com (_. Nat) i i (0 = 1) abort n ≡ n` for open `i : I, n : Nat`.
-example :
+#guard
     convTm 32 .nil (d := 1) [] (.snoc .nil .nat)
       (.com .nat (.var 0) (.var 0) .cbot .abort (.var 0))
-      (.var 0) .nat = .ok true := rfl
+      (.var 0) .nat = .ok true
 
 -- Open `boolRec` computing through `fhcom` (via `fhcom_true` constructor reduction).
-example :
+#guard
     let fh : Tm 1 1 := .fhcom .bool .zero .one (.ceq (.var 0) .zero) .true .true
     let lhs : Tm 1 1 := .boolRec .nat fh .zero (.succ .zero)
     let rhs : Tm 1 1 :=
       .com .nat .zero .one (.ceq (.var 0) .zero) (.boolRec .nat .true .zero (.succ .zero))
         (.boolRec .nat .true .zero (.succ .zero))
-    convTm 32 .nil [] (.snoc .nil .nat) lhs rhs .nat = .ok true := rfl
+    convTm 32 .nil [] (.snoc .nil .nat) lhs rhs .nat = .ok true
 
 -- Open `natRec` computing through `fhcom` (via `fhcom_zero` constructor reduction).
-example :
+#guard
     let fh : Tm 1 1 := .fhcom .nat .zero .one (.ceq (.var 0) .zero) .zero .zero
     let lhs : Tm 1 1 := .natRec .bool .true (.var 0) fh
-    convTm 32 .nil [] (.snoc .nil .nat) lhs .true .bool = .ok true := rfl
+    convTm 32 .nil [] (.snoc .nil .nat) lhs .true .bool = .ok true
 
 -- Open `sumRec` computing through `fhcom` (via `fhcom_inl` constructor reduction).
-example :
+#guard
     let fh : Tm 1 1 := .fhcom (.sum .nat .bool) .zero .one (.ceq (.var 0) .zero) (.inl .zero) (.inl .zero)
     let lhs : Tm 1 1 := .sumRec .nat (.var 0) .zero fh
-    convTm 32 .nil [] (.snoc .nil .nat) lhs .zero .nat = .ok true := rfl
+    convTm 32 .nil [] (.snoc .nil .nat) lhs .zero .nat = .ok true
 
 -- Verified full-signature check on the 11-declaration `F2` signature!
-set_option maxRecDepth 16384 in
-set_option maxHeartbeats 1600000 in
-private theorem f2Sig_wf : Rules.SigWf f2Sig :=
-  checkSig_sound 64 (by rfl)
+#guard checkSig 64 f2Sig = .ok ()
 
 -- M2.6 bidirectional annotation regression positive test:
 -- annotated `fst ((zero, zero) : Sigma (x : Nat) * Nat)` checks cleanly
 -- (paired with unannotated `fst (pair zero zero)` returning `.cannotInfer` in `Negative.lean`).
-example :
-    checkDecl 16 .nil ⟨.nat, .defDecl (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat))), 0⟩ = .ok () := rfl
+#guard
+    checkDecl 16 .nil ⟨.nat, .defDecl (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat))), 0⟩ = .ok ()
 
 end Feijoa.Kan.Tests

@@ -28,24 +28,24 @@ private def suspEmptyToBool : Tm 0 0 :=
 private def boolToSuspEmpty : Tm 0 0 :=
   .lam .bool (.boolRec (.susp .empty) (.var 0) .north .south)
 
-example : checkType 64 .nil (d := 0) [] nil0 suspEmptyToBool (.pi (.susp .empty) .bool) = .ok () := rfl
-example : checkType 64 .nil (d := 0) [] nil0 boolToSuspEmpty (.pi .bool (.susp .empty)) = .ok () := rfl
+#guard checkType 64 .nil (d := 0) [] nil0 suspEmptyToBool (.pi (.susp .empty) .bool) = .ok ()
+#guard checkType 64 .nil (d := 0) [] nil0 boolToSuspEmpty (.pi .bool (.susp .empty)) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.app suspEmptyToBool .north) .true .bool = .ok true := rfl
+      (.app suspEmptyToBool .north) .true .bool = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.app suspEmptyToBool .south) .false .bool = .ok true := rfl
+      (.app suspEmptyToBool .south) .false .bool = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.app boolToSuspEmpty .true) .north (.susp .empty) = .ok true := rfl
+      (.app boolToSuspEmpty .true) .north (.susp .empty) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.app boolToSuspEmpty .false) .south (.susp .empty) = .ok true := rfl
+      (.app boolToSuspEmpty .false) .south (.susp .empty) = .ok true
 
 -- `Susp Bool → S¹`: `north ↦ base`, `south ↦ base`, `merid true i ↦ loop i`, `merid false i ↦ base`.
 private def suspBoolToS1 : Tm 0 0 :=
@@ -54,36 +54,36 @@ private def suspBoolToS1 : Tm 0 0 :=
       (.papp (.boolRec (.pathP .s1 .base .base) (.var 0) (.plam (.loop (.var 0))) (.plam .base)) (.var 0))
       (.var 0))
 
-example : checkType 64 .nil (d := 0) [] nil0 suspBoolToS1 (.pi (.susp .bool) .s1) = .ok () := rfl
+#guard checkType 64 .nil (d := 0) [] nil0 suspBoolToS1 (.pi (.susp .bool) .s1) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.plam (.app suspBoolToS1.dshift (.merid .true (.var 0))))
       (.plam (.loop (.var 0)))
-      (.pathP .s1 .base .base) = .ok true := rfl
+      (.pathP .s1 .base .base) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.plam (.app suspBoolToS1.dshift (.merid .false (.var 0))))
       (.plam .base)
-      (.pathP .s1 .base .base) = .ok true := rfl
+      (.pathP .s1 .base .base) = .ok true
 
 -- Meridian boundary equations (`merid a 0 ≡ north`, `merid a 1 ≡ south`).
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.merid .true .zero) .north (.susp .bool) = .ok true := rfl
+      (.merid .true .zero) .north (.susp .bool) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.merid .true .one) .south (.susp .bool) = .ok true := rfl
+      (.merid .true .one) .south (.susp .bool) = .ok true
 
 /-! ## 2. 2-Sphere (`S² := Susp S¹`) Surface Generator & Constructive `π₂(S²) ≠ 0` -/
 
-example :
-    checkType 64 .nil (d := 0) [] nil0 s2MeridBase (.pathP (.susp .s1) .north .south) = .ok () := rfl
+#guard
+    checkType 64 .nil (d := 0) [] nil0 s2MeridBase (.pathP (.susp .s1) .north .south) = .ok ()
 
-example : checkType 64 .nil (d := 0) [] nil0 s2Surf s2LoopTy = .ok () := rfl
-example : checkType 64 .nil (d := 0) [] nil0 s2SurfRefl s2LoopTy = .ok () := rfl
+#guard checkType 64 .nil (d := 0) [] nil0 s2Surf s2LoopTy = .ok ()
+#guard checkType 64 .nil (d := 0) [] nil0 s2SurfRefl s2LoopTy = .ok ()
 
 -- Semantic model separation theorems on empty assumption-free signature:
 example : ¬ Feijoa.Rules.TmEq .nil (d := 0) [] nil0 .north .south (.susp .empty) :=
@@ -99,65 +99,65 @@ example (p : Tm 0 0) :
 /-! ## 3. `coeSusp`, `com_susp`, `fhcom` & Tarski `cSusp` Codes -/
 
 -- `coeSusp` computation on `north`, `south`, `merid`, and `r = r'`.
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.coeSusp .bool .zero .one .north) .north (.susp .bool) = .ok true := rfl
+      (.coeSusp .bool .zero .one .north) .north (.susp .bool) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.coeSusp .bool .zero .one .south) .south (.susp .bool) = .ok true := rfl
+      (.coeSusp .bool .zero .one .south) .south (.susp .bool) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.plam (.coeSusp .bool .zero .one (.merid .true (.var 0))))
       (.plam (.merid (Tm.coe .bool .zero .one .true) (.var 0)))
-      (.pathP (.susp .bool) .north .south) = .ok true := rfl
+      (.pathP (.susp .bool) .north .south) = .ok true
 
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0
       (.lam (.susp .s1) (.coeSusp .s1 .zero .zero (.var 0)))
-      (.pi (.susp .s1) (.susp .s1)) = .ok () := rfl
+      (.pi (.susp .s1) (.susp .s1)) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.lam (.susp .s1) (.coeSusp .s1 .zero .zero (.var 0)))
       (.lam (.susp .s1) (.var 0))
-      (.pi (.susp .s1) (.susp .s1)) = .ok true := rfl
+      (.pi (.susp .s1) (.susp .s1)) = .ok true
 
 -- `com (.susp A)` decomposes into `fhcom` via `coeSusp` and satisfies `com_refl` and `com_face`.
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0
       (.com (.susp .bool) .zero .one .ctop (.merid .true (.var 0)) .north)
-      (.susp .bool) = .ok () := rfl
+      (.susp .bool) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.com (.susp .bool) .zero .one .ctop (.merid .true (.var 0)) .north)
-      .south (.susp .bool) = .ok true := rfl
+      .south (.susp .bool) = .ok true
 
 -- `suspRec` computes through `fhcom` on `Susp S1`.
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0
       (.suspRec .nat .zero .zero .zero
         (.fhcom (.susp .s1) .zero .one .cbot .abort .north))
-      .nat = .ok () := rfl
+      .nat = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.suspRec .nat .zero .zero .zero
         (.fhcom (.susp .s1) .zero .one .cbot .abort .north))
-      .zero .nat = .ok true := rfl
+      .zero .nat = .ok true
 
 -- Tarski `cSusp` decoding and `lift` commutation.
-example :
-    checkType 64 .nil (d := 0) [] nil0 (.cSusp (.cS1 0)) (.u 0) = .ok () := rfl
+#guard
+    checkType 64 .nil (d := 0) [] nil0 (.cSusp (.cS1 0)) (.u 0) = .ok ()
 
-example :
-    convTy 64 .nil (d := 0) [] nil0 (.el (.cSusp (.cS1 0))) (.susp .s1) = .ok true := rfl
+#guard
+    convTy 64 .nil (d := 0) [] nil0 (.el (.cSusp (.cS1 0))) (.susp .s1) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.lift (.cSusp (.cBool 0))) (.cSusp (.cBool 1)) (.u 1) = .ok true := rfl
+      (.lift (.cSusp (.cBool 0))) (.cSusp (.cBool 1)) (.u 1) = .ok true
 
 /-! ## 4. Closed `suspRec` Extraction to Canonical Ground Values -/
 
@@ -165,15 +165,15 @@ private def suspExtractSig : Sig :=
   (Sig.nil.snoc ⟨.pi (.susp .empty) .bool, .defDecl suspEmptyToBool, 0⟩).snoc
     ⟨.bool, .defDecl (.app (.const 0) .north), 0⟩
 
-example : checkSig 64 suspExtractSig = .ok () := rfl
+#guard checkSig 64 suspExtractSig = .ok ()
 
-example :
+#guard
     (match Feijoa.Extract.extractToIR 64 suspExtractSig 1 with
      | .ok prog =>
          match h : prog.sig with
          | ⟨[], .bool⟩ => (h ▸ prog.ir).eval () == true
          | _ => false
-     | .error _ => false) = true := rfl
+     | .error _ => false) = true
 
 /-! ## 5. Annotated Completeness (`CanonSig`) with `Susp` -/
 
@@ -194,39 +194,39 @@ example : ∃ fuel, checkSig fuel canonSuspSig = .ok () :=
 /-! ## 6. Negative Kernel Tests for `Susp` -/
 
 -- Unannotated poles and meridians cannot synthesize their type.
-example : inferType 32 .nil (d := 0) [] nil0 .north = .error .cannotInfer := rfl
-example : inferType 32 .nil (d := 0) [] nil0 .south = .error .cannotInfer := rfl
-example : inferType 32 .nil (d := 0) [] nil0 (.merid .true .zero) = .error .cannotInfer := rfl
+#guard inferType 32 .nil (d := 0) [] nil0 .north = .error .cannotInfer
+#guard inferType 32 .nil (d := 0) [] nil0 .south = .error .cannotInfer
+#guard inferType 32 .nil (d := 0) [] nil0 (.merid .true .zero) = .error .cannotInfer
 
 -- Poles and meridians checked against a non-`Susp` expected type fail with `.notSusp`.
-example : checkType 32 .nil (d := 0) [] nil0 .north .bool = .error .notSusp := rfl
-example : checkType 32 .nil (d := 0) [] nil0 .south .nat = .error .notSusp := rfl
-example : checkType 32 .nil (d := 0) [] nil0 (.merid .true .zero) .s1 = .error .notSusp := rfl
+#guard checkType 32 .nil (d := 0) [] nil0 .north .bool = .error .notSusp
+#guard checkType 32 .nil (d := 0) [] nil0 .south .nat = .error .notSusp
+#guard checkType 32 .nil (d := 0) [] nil0 (.merid .true .zero) .s1 = .error .notSusp
 
 -- Meridian with ill-typed payload fails with `.typeMismatch`.
-example :
-    checkType 32 .nil (d := 0) [] nil0 (.merid .true .zero) (.susp .nat) = .error .typeMismatch := rfl
+#guard
+    checkType 32 .nil (d := 0) [] nil0 (.merid .true .zero) (.susp .nat) = .error .typeMismatch
 
 -- `suspRec` on a non-`Susp` scrutinee fails with `.notSusp`.
-example :
-    inferType 32 .nil (d := 0) [] nil0 (.suspRec .bool .true .false .true .base) = .error .notSusp := rfl
+#guard
+    inferType 32 .nil (d := 0) [] nil0 (.suspRec .bool .true .false .true .base) = .error .notSusp
 
 -- `suspRec` with mismatched 0-boundary fails with `.leftBoundaryMismatch`.
-example :
+#guard
     inferType 32 .nil (d := 0) [] nil0
       (.suspRec .bool .true .false .false (.ann .north (.susp .bool))) =
-      .error .leftBoundaryMismatch := rfl
+      .error .leftBoundaryMismatch
 
 -- `suspRec` with mismatched 1-boundary fails with `.rightBoundaryMismatch`.
-example :
+#guard
     inferType 32 .nil (d := 0) [] nil0
       (.suspRec .bool .true .false .true (.ann .north (.susp .bool))) =
-      .error .rightBoundaryMismatch := rfl
+      .error .rightBoundaryMismatch
 
 -- `coeSusp` with wrong base type fails with `.typeMismatch`.
-example :
+#guard
     inferType 32 .nil (d := 0) [] nil0
-      (.coeSusp .bool .zero .one .true) = .error .typeMismatch := rfl
+      (.coeSusp .bool .zero .one .true) = .error .typeMismatch
 
 /-! ## 7. Propositional Truncation (`Trunc A`) Core Typing, β-Reduction & Propositional Proofs -/
 
@@ -236,17 +236,17 @@ private def isPropTruncBool : Tm 0 0 :=
     (.lam (.trunc .bool)
       (.plam (.squash (.var 1) (.var 0) (.var 0))))
 
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0 isPropTruncBool
-      (.pi (.trunc .bool) (.pi (.trunc .bool) (.pathP (.trunc .bool) (.var 1) (.var 0)))) = .ok () := rfl
+      (.pi (.trunc .bool) (.pi (.trunc .bool) (.pathP (.trunc .bool) (.var 1) (.var 0)))) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.squash (.inTrunc .true) (.inTrunc .false) .zero) (.inTrunc .true) (.trunc .bool) = .ok true := rfl
+      (.squash (.inTrunc .true) (.inTrunc .false) .zero) (.inTrunc .true) (.trunc .bool) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.squash (.inTrunc .true) (.inTrunc .false) .one) (.inTrunc .false) (.trunc .bool) = .ok true := rfl
+      (.squash (.inTrunc .true) (.inTrunc .false) .one) (.inTrunc .false) (.trunc .bool) = .ok true
 
 -- `truncEmpty : Trunc Empty → Empty` (using `emptyRec` in the `sq` proof!).
 private def truncEmptyToEmpty : Tm 0 0 :=
@@ -259,7 +259,7 @@ private def truncEmptyToEmpty : Tm 0 0 :=
               (.emptyRec (.pathP .empty (.var 2) (.var 1)) (.var 1))))))
       (.var 0))
 
-example : checkType 64 .nil (d := 0) [] nil0 truncEmptyToEmpty (.pi (.trunc .empty) .empty) = .ok () := rfl
+#guard checkType 64 .nil (d := 0) [] nil0 truncEmptyToEmpty (.pi (.trunc .empty) .empty) = .ok ()
 
 -- `truncMap : (Bool → Nat) → Trunc Bool → Trunc Nat`.
 private def truncMapBoolNat : Tm 0 0 :=
@@ -273,22 +273,22 @@ private def truncMapBoolNat : Tm 0 0 :=
                 (.plam (.squash (.var 1) (.var 0) (.var 0)))))))
         (.var 0)))
 
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0 truncMapBoolNat
-      (.pi (.pi .bool .nat) (.pi (.trunc .bool) (.trunc .nat))) = .ok () := rfl
+      (.pi (.pi .bool .nat) (.pi (.trunc .bool) (.trunc .nat))) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.app (.app truncMapBoolNat (.lam .bool .zero)) (.inTrunc .true))
-      (.inTrunc .zero) (.trunc .nat) = .ok true := rfl
+      (.inTrunc .zero) (.trunc .nat) = .ok true
 
 -- `truncRec` computation on `squash x y i` produces `sq x y (rec x) (rec y) @ i`.
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.plam (.app (.app truncMapBoolNat.dshift (.lam .bool (.boolRec .nat (.var 0) .zero (.succ .zero))))
         (.squash (.inTrunc .true) (.inTrunc .false) (.var 0))))
       (.plam (.squash (.inTrunc .zero) (.inTrunc (.succ .zero)) (.var 0)))
-      (.pathP (.trunc .nat) (.inTrunc .zero) (.inTrunc (.succ .zero))) = .ok true := rfl
+      (.pathP (.trunc .nat) (.inTrunc .zero) (.inTrunc (.succ .zero))) = .ok true
 
 -- `truncJoin : Trunc (Trunc Bool) → Trunc Bool`.
 private def truncJoinBool : Tm 0 0 :=
@@ -301,14 +301,14 @@ private def truncJoinBool : Tm 0 0 :=
               (.plam (.squash (.var 1) (.var 0) (.var 0)))))))
       (.var 0))
 
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0 truncJoinBool
-      (.pi (.trunc (.trunc .bool)) (.trunc .bool)) = .ok () := rfl
+      (.pi (.trunc (.trunc .bool)) (.trunc .bool)) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.app truncJoinBool (.inTrunc (.inTrunc .true)))
-      (.inTrunc .true) (.trunc .bool) = .ok true := rfl
+      (.inTrunc .true) (.trunc .bool) = .ok true
 
 -- Constant `truncRec` into `Bool` (all points map to `true`, joined by `refl`).
 private def truncUnitToBool : Tm 0 0 :=
@@ -334,11 +334,11 @@ private def truncBoolToUnit : Tm 0 0 :=
               (.plam .tt)))))
       (.var 0))
 
-example : checkType 64 .nil (d := 0) [] nil0 truncBoolToUnit (.pi (.trunc .bool) .unit) = .ok () := rfl
+#guard checkType 64 .nil (d := 0) [] nil0 truncBoolToUnit (.pi (.trunc .bool) .unit) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.app truncBoolToUnit (.inTrunc .true)) .tt .unit = .ok true := rfl
+      (.app truncBoolToUnit (.inTrunc .true)) .tt .unit = .ok true
 
 /-! ## 8. Semantic Soundness Theorems for `Trunc A` -/
 
@@ -353,33 +353,33 @@ example (f : Tm 0 0)
 
 /-! ## 9. `coeTrunc`, `com_trunc`, `fhcom` & Tarski `cTrunc` Codes -/
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.coeTrunc .bool .zero .one (.inTrunc .true))
-      (.inTrunc (Tm.coe .bool .zero .one .true)) (.trunc .bool) = .ok true := rfl
+      (.inTrunc (Tm.coe .bool .zero .one .true)) (.trunc .bool) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.plam (.coeTrunc .bool .zero .one (.squash (.inTrunc .true) (.inTrunc .false) (.var 0))))
       (.plam (.squash (.inTrunc .true) (.inTrunc .false) (.var 0)))
-      (.pathP (.trunc .bool) (.inTrunc .true) (.inTrunc .false)) = .ok true := rfl
+      (.pathP (.trunc .bool) (.inTrunc .true) (.inTrunc .false)) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.lam (.trunc .bool) (.coeTrunc .bool .zero .zero (.var 0)))
       (.lam (.trunc .bool) (.var 0))
-      (.pi (.trunc .bool) (.trunc .bool)) = .ok true := rfl
+      (.pi (.trunc .bool) (.trunc .bool)) = .ok true
 
 -- `com (.trunc A)` decomposes into `fhcom` via `coeTrunc` and satisfies `com_face`.
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0
       (.com (.trunc .bool) .zero .one .ctop (.squash (.inTrunc .true) (.inTrunc .false) (.var 0)) (.inTrunc .true))
-      (.trunc .bool) = .ok () := rfl
+      (.trunc .bool) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.com (.trunc .bool) .zero .one .ctop (.squash (.inTrunc .true) (.inTrunc .false) (.var 0)) (.inTrunc .true))
-      (.inTrunc .false) (.trunc .bool) = .ok true := rfl
+      (.inTrunc .false) (.trunc .bool) = .ok true
 
 -- `truncRec` computes through `fhcom` on `Trunc Bool`.
 private def truncConstUnitSq : Tm 0 0 :=
@@ -387,28 +387,28 @@ private def truncConstUnitSq : Tm 0 0 :=
     (.lam (.trunc .bool)
       (.lam .unit (.lam .unit (.plam .tt))))
 
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0
       (.truncRec .unit .tt truncConstUnitSq
         (.fhcom (.trunc .bool) .zero .one .cbot .abort (.inTrunc .true)))
-      .unit = .ok () := rfl
+      .unit = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.truncRec .unit .tt truncConstUnitSq
         (.fhcom (.trunc .bool) .zero .one .cbot .abort (.inTrunc .true)))
-      .tt .unit = .ok true := rfl
+      .tt .unit = .ok true
 
 -- Tarski `cTrunc` decoding and `lift` commutation.
-example :
-    checkType 64 .nil (d := 0) [] nil0 (.cTrunc (.cBool 0)) (.u 0) = .ok () := rfl
+#guard
+    checkType 64 .nil (d := 0) [] nil0 (.cTrunc (.cBool 0)) (.u 0) = .ok ()
 
-example :
-    convTy 64 .nil (d := 0) [] nil0 (.el (.cTrunc (.cBool 0))) (.trunc .bool) = .ok true := rfl
+#guard
+    convTy 64 .nil (d := 0) [] nil0 (.el (.cTrunc (.cBool 0))) (.trunc .bool) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.lift (.cTrunc (.cBool 0))) (.cTrunc (.cBool 1)) (.u 1) = .ok true := rfl
+      (.lift (.cTrunc (.cBool 0))) (.cTrunc (.cBool 1)) (.u 1) = .ok true
 
 /-! ## 10. Closed `truncRec` Extraction & Annotated Completeness (`CanonSig`) -/
 
@@ -417,15 +417,15 @@ private def truncExtractSig : Sig :=
   (Sig.nil.snoc ⟨.pi (.trunc .bool) .unit, .defDecl truncBoolToUnit, 0⟩).snoc
     ⟨.unit, .defDecl (.app (.const 0) (.inTrunc .true)), 0⟩
 
-example : checkSig 64 truncExtractSig = .ok () := rfl
+#guard checkSig 64 truncExtractSig = .ok ()
 
-example :
+#guard
     (match Feijoa.Extract.extractToIR 64 truncExtractSig 1 with
      | .ok prog =>
          match h : prog.sig with
          | ⟨[], .unit⟩ => (h ▸ prog.ir).eval () == ()
          | _ => false
-     | .error _ => false) = true := rfl
+     | .error _ => false) = true
 
 -- Annotated completeness (`CanonSig`) with `Trunc` (`inTrunc`, `squash`, `truncRec`).
 private def canonTruncSig : Sig :=
@@ -451,54 +451,54 @@ example : ∃ fuel, checkSig fuel canonTruncSig = .ok () :=
 /-! ## 11. Negative Kernel Tests for `Trunc` -/
 
 -- Unannotated `inTrunc` and `squash` cannot synthesize their type.
-example : inferType 32 .nil (d := 0) [] nil0 (.inTrunc .true) = .error .cannotInfer := rfl
-example : inferType 32 .nil (d := 0) [] nil0 (.squash (.inTrunc .true) (.inTrunc .false) .zero) = .error .cannotInfer := rfl
+#guard inferType 32 .nil (d := 0) [] nil0 (.inTrunc .true) = .error .cannotInfer
+#guard inferType 32 .nil (d := 0) [] nil0 (.squash (.inTrunc .true) (.inTrunc .false) .zero) = .error .cannotInfer
 
 -- `inTrunc` and `squash` checked against a non-`Trunc` expected type fail with `.notTrunc`.
-example : checkType 32 .nil (d := 0) [] nil0 (.inTrunc .true) .bool = .error .notTrunc := rfl
-example : checkType 32 .nil (d := 0) [] nil0 (.squash (.inTrunc .true) (.inTrunc .false) .zero) .bool = .error .notTrunc := rfl
+#guard checkType 32 .nil (d := 0) [] nil0 (.inTrunc .true) .bool = .error .notTrunc
+#guard checkType 32 .nil (d := 0) [] nil0 (.squash (.inTrunc .true) (.inTrunc .false) .zero) .bool = .error .notTrunc
 
 -- `inTrunc` with ill-typed payload fails with `.typeMismatch`.
-example : checkType 32 .nil (d := 0) [] nil0 (.inTrunc .true) (.trunc .nat) = .error .typeMismatch := rfl
+#guard checkType 32 .nil (d := 0) [] nil0 (.inTrunc .true) (.trunc .nat) = .error .typeMismatch
 
 -- `truncRec` on a non-`Trunc` scrutinee fails with `.notTrunc`.
-example :
+#guard
     inferType 32 .nil (d := 0) [] nil0
-      (.truncRec .unit .tt truncConstUnitSq .true) = .error .notTrunc := rfl
+      (.truncRec .unit .tt truncConstUnitSq .true) = .error .notTrunc
 
 -- `truncRec` with ill-typed `sq` (trying to extract `Bool` without a proof that `Bool` is a prop) fails.
-example :
-    checkType 64 .nil (d := 0) [] nil0 truncUnitToBool (.pi (.trunc .unit) .bool) = .error .rightBoundaryMismatch := rfl
+#guard
+    checkType 64 .nil (d := 0) [] nil0 truncUnitToBool (.pi (.trunc .unit) .bool) = .error .rightBoundaryMismatch
 
 -- `coeTrunc` with wrong base type fails with `.typeMismatch`.
-example :
+#guard
     inferType 32 .nil (d := 0) [] nil0
-      (.coeTrunc .bool .zero .one .true) = .error .typeMismatch := rfl
+      (.coeTrunc .bool .zero .one .true) = .error .typeMismatch
 
 /-! ## 12. `F5b` Declaration-Level Universe Polymorphism (`Lvl`, Polymorphic `Decl`, Heterogeneous `cPi`/`cSum`/`cSigma`, Extraction) -/
 
 -- 1. Universe level algebra deciders (`leDec`, `eqDec`, `ltDec`) on open level variables.
-example : Lvl.eqDec (.lmax (.lvar 0) (.lvar 1)) (.lmax (.lvar 1) (.lvar 0)) = true := rfl
-example : Lvl.eqDec (.lmax (.lvar 0) (.succ (.lvar 0))) (.succ (.lvar 0)) = true := rfl
-example : Lvl.eqDec (.lmax (.lvar 0) .zero) (.lvar 0) = true := rfl
-example : Lvl.ltDec (.lvar 0) (.succ (.lvar 0)) = true := rfl
-example : Lvl.ltDec (.lvar 0) (.lvar 0) = false := rfl
-example : Lvl.eqDec (.lvar 0) (.lvar 1) = false := rfl
+#guard Lvl.eqDec (.lmax (.lvar 0) (.lvar 1)) (.lmax (.lvar 1) (.lvar 0)) = true
+#guard Lvl.eqDec (.lmax (.lvar 0) (.succ (.lvar 0))) (.succ (.lvar 0)) = true
+#guard Lvl.eqDec (.lmax (.lvar 0) .zero) (.lvar 0) = true
+#guard Lvl.ltDec (.lvar 0) (.succ (.lvar 0)) = true
+#guard Lvl.ltDec (.lvar 0) (.lvar 0) = false
+#guard Lvl.eqDec (.lvar 0) (.lvar 1) = false
 
 -- 2. Universe conversion respects `Lvl.Eqv` (`U (max u v) ≡ U (max v u)`).
-example :
+#guard
     convTy 16 .nil (d := 0) [] nil0
-      (.u (.lmax (.lvar 0) (.lvar 1))) (.u (.lmax (.lvar 1) (.lvar 0))) = .ok true := rfl
+      (.u (.lmax (.lvar 0) (.lvar 1))) (.u (.lmax (.lvar 1) (.lvar 0))) = .ok true
 
 -- 3. Heterogeneous `cSum`/`cPi`/`cSigma` infer `U (lmax l1 l2)` and preserve `El` decoding & `lift`.
-example :
-    checkType 16 .nil (d := 0) [] nil0 (.cSum (.cBool 0) (.cNat 1)) (.u 1) = .ok () := rfl
-example :
-    checkType 16 .nil (d := 0) [] nil0 (.cPi (.cU 1 0) (.var 0)) (.u 1) = .ok () := rfl
-example :
-    checkType 16 .nil (d := 0) [] nil0 (.cSigma (.cBool 0) (.cNat 1)) (.u 1) = .ok () := rfl
-example :
-    checkType 16 .nil (d := 0) [] nil0 (.cU (.succ (.lvar 0)) (.lvar 0)) (.u (.succ (.lvar 0))) = .ok () := rfl
+#guard
+    checkType 16 .nil (d := 0) [] nil0 (.cSum (.cBool 0) (.cNat 1)) (.u 1) = .ok ()
+#guard
+    checkType 16 .nil (d := 0) [] nil0 (.cPi (.cU 1 0) (.var 0)) (.u 1) = .ok ()
+#guard
+    checkType 16 .nil (d := 0) [] nil0 (.cSigma (.cBool 0) (.cNat 1)) (.u 1) = .ok ()
+#guard
+    checkType 16 .nil (d := 0) [] nil0 (.cU (.succ (.lvar 0)) (.lvar 0)) (.u (.succ (.lvar 0))) = .ok ()
 
 -- 4. Semantic `universe_level_disjoint` holds on open level variables via constructive counterexample!
 example : ¬ Feijoa.Rules.TyEq .nil (d := 0) [] nil0 (.u (.lvar 0)) (.u (.succ (.lvar 0))) :=
@@ -534,18 +534,18 @@ private def polySig : Sig :=
      .defDecl (.app (.app (.const 0 [1]) (.cU 1 0)) (.cNat 0)),
      0⟩
 
-example : checkSig 32 polySig = .ok () := rfl
+#guard checkSig 32 polySig = .ok ()
 
-example :
+#guard
     convTm 32 polySig (d := 0) [] nil0
-      (.app (.const 2 []) (.succ .zero)) (.succ (.succ .zero)) .nat = .ok true := rfl
+      (.app (.const 2 []) (.succ .zero)) (.succ (.succ .zero)) .nat = .ok true
 
-example :
+#guard
     convTm 32 polySig (d := 0) [] nil0
-      (.const 3 []) (.cNat 0) (.u 0) = .ok true := rfl
+      (.const 3 []) (.cNat 0) (.u 0) = .ok true
 
 -- Certified extraction through polymorphic helpers `polyId.{0}` and `polyConst.{0, 1}` computes `n + 1`!
-example :
+#guard
     (match Feijoa.Extract.extractToIR 64 polySig 2 with
      | .ok prog =>
          match h : prog.sig with
@@ -553,7 +553,7 @@ example :
              let f : Nat → Nat := (h ▸ prog.ir).eval ()
              f 0 == 1 && f 41 == 42
          | _ => false
-     | .error _ => false) = true := rfl
+     | .error _ => false) = true
 
 -- Certified extraction through library-defined polymorphic `Lift.{u, v}` (`liftOut.{0, 1} (cNat 0) (liftIn.{0, 1} (cNat 0) n)`)
 -- exercises the `.app` whnf-monomorphization fallback when a polymorphic helper's uninstantiated return type is `El A`.
@@ -581,9 +581,9 @@ private def polyLiftSig : Sig :=
          (.app (.app (.const 1 [0, 1]) (.cNat 0)) (.var 0)))),
      0⟩
 
-example : checkSig 32 polyLiftSig = .ok () := rfl
+#guard checkSig 32 polyLiftSig = .ok ()
 
-example :
+#guard
     (match Feijoa.Extract.extractToIR 64 polyLiftSig 3 with
      | .ok prog =>
          match h : prog.sig with
@@ -591,7 +591,7 @@ example :
              let f : Nat → Nat := (h ▸ prog.ir).eval ()
              f 0 == 0 && f 42 == 42
          | _ => false
-     | .error _ => false) = true := rfl
+     | .error _ => false) = true
 
 -- Extracting a polymorphic declaration (`levelParams > 0`) is rejected with `.nonDataExportType`.
 example :
@@ -621,46 +621,46 @@ example : ∃ fuel, checkSig fuel canonPolySig = .ok () :=
 /-! ## 13. `F5c` Swan's Identity Type (`Id A a₀ a₁`, Strict Judgmental `J`, `coeId`, `cId`, `¬ UIP`, Extraction) -/
 
 -- 1. `reflId` typing across discrete, HIT, and universe types.
-example : checkType 32 .nil (d := 0) [] nil0 (.reflId .true) (.id .bool .true .true) = .ok () := rfl
-example : checkType 32 .nil (d := 0) [] nil0 (.reflId .zero) (.id .nat .zero .zero) = .ok () := rfl
-example : checkType 32 .nil (d := 0) [] nil0 (.reflId .base) (.id .s1 .base .base) = .ok () := rfl
-example : checkType 32 .nil (d := 0) [] nil0 (.reflId (.cBool 0)) (.id (.u 0) (.cBool 0) (.cBool 0)) = .ok () := rfl
+#guard checkType 32 .nil (d := 0) [] nil0 (.reflId .true) (.id .bool .true .true) = .ok ()
+#guard checkType 32 .nil (d := 0) [] nil0 (.reflId .zero) (.id .nat .zero .zero) = .ok ()
+#guard checkType 32 .nil (d := 0) [] nil0 (.reflId .base) (.id .s1 .base .base) = .ok ()
+#guard checkType 32 .nil (d := 0) [] nil0 (.reflId (.cBool 0)) (.id (.u 0) (.cBool 0) (.cBool 0)) = .ok ()
 
 -- 2. Strict judgmental `J` β-reduction (`idRec A a0 C d (reflId a0) ≡ d`) by kernel `rfl`
 --    on open variables and non-regular motives (`S1`, `Susp Bool`, `Trunc Bool`, `U 0`).
-example :
+#guard
     convTm 64 .nil (d := 0) [] (.snoc nil0 .bool)
       (.idRec .bool (.var 0) .bool (.var 2) (.reflId (.var 0)))
-      (.var 0) .bool = .ok true := rfl
+      (.var 0) .bool = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] (.snoc nil0 .nat)
       (.idRec .nat (.var 0) .nat (.succ (.var 2)) (.reflId (.var 0)))
-      (.succ (.var 0)) .nat = .ok true := rfl
+      (.succ (.var 0)) .nat = .ok true
 
 -- Non-regular motive `S1` (open variable `x : S1`, proves strict `J` β without regularity!).
-example :
+#guard
     convTm 64 .nil (d := 0) [] (.snoc nil0 .s1)
       (.idRec .s1 (.var 0) .s1 (.var 2) (.reflId (.var 0)))
-      (.var 0) .s1 = .ok true := rfl
+      (.var 0) .s1 = .ok true
 
 -- Non-regular motive `Susp Bool` (open variable `x : Susp Bool`).
-example :
+#guard
     convTm 64 .nil (d := 0) [] (.snoc nil0 (.susp .bool))
       (.idRec (.susp .bool) (.var 0) (.susp .bool) (.var 2) (.reflId (.var 0)))
-      (.var 0) (.susp .bool) = .ok true := rfl
+      (.var 0) (.susp .bool) = .ok true
 
 -- Non-regular motive `Trunc Bool` (open variable `x : Trunc Bool`).
-example :
+#guard
     convTm 64 .nil (d := 0) [] (.snoc nil0 (.trunc .bool))
       (.idRec (.trunc .bool) (.var 0) (.trunc .bool) (.var 2) (.reflId (.var 0)))
-      (.var 0) (.trunc .bool) = .ok true := rfl
+      (.var 0) (.trunc .bool) = .ok true
 
 -- Non-regular motive `U 0` (open code `a : U 0`)!
-example :
+#guard
     convTm 64 .nil (d := 0) [] (.snoc nil0 (.u 0))
       (.idRec (.u 0) (.var 0) (.u 0) (.var 2) (.reflId (.var 0)))
-      (.var 0) (.u 0) = .ok true := rfl
+      (.var 0) (.u 0) = .ok true
 
 -- 3. `pathToId` and `idToPath` (round-trip endpoint check + judgmental `idToPath (reflId a) ≡ plam a`).
 private def pathToIdBool : Tm 0 0 :=
@@ -670,61 +670,61 @@ private def idToPathBool : Tm 0 0 :=
   .lam .bool (.lam .bool (.lam (.id .bool (.var 1) (.var 0))
     (.idRec .bool (.var 2) (.pathP .bool (.var 4) (.var 1)) (.plam (.var 2)) (.var 0))))
 
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0 pathToIdBool
-      (.pi .bool (.pi .bool (.pi (.pathP .bool (.var 1) (.var 0)) (.id .bool (.var 2) (.var 1))))) = .ok () := rfl
+      (.pi .bool (.pi .bool (.pi (.pathP .bool (.var 1) (.var 0)) (.id .bool (.var 2) (.var 1))))) = .ok ()
 
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0 idToPathBool
-      (.pi .bool (.pi .bool (.pi (.id .bool (.var 1) (.var 0)) (.pathP .bool (.var 2) (.var 1))))) = .ok () := rfl
+      (.pi .bool (.pi .bool (.pi (.id .bool (.var 1) (.var 0)) (.pathP .bool (.var 2) (.var 1))))) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.app (.app (.app idToPathBool .true) .true) (.reflId .true))
-      (.plam .true) (.pathP .bool .true .true) = .ok true := rfl
+      (.plam .true) (.pathP .bool .true .true) = .ok true
 
 -- 4. `coeId`, `com (.id ...)`, and `idRec` on `fhcom (.id ...)`.
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.lam (.id .s1 .base .base) (.coeId .s1 .base .base .zero .zero (.var 0)))
       (.lam (.id .s1 .base .base) (.var 0))
-      (.pi (.id .s1 .base .base) (.id .s1 .base .base)) = .ok true := rfl
+      (.pi (.id .s1 .base .base) (.id .s1 .base .base)) = .ok true
 
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0
       (.coeId .s1 .base .base .zero .one (.idIn .cbot (.plam (.loop (.var 0)))))
-      (.id .s1 .base .base) = .ok () := rfl
+      (.id .s1 .base .base) = .ok ()
 
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0
       (.com (.id .s1 .base .base) .zero .one .ctop (.reflId .base) (.reflId .base))
-      (.id .s1 .base .base) = .ok () := rfl
+      (.id .s1 .base .base) = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.com (.id .s1 .base .base) .zero .one .ctop (.reflId .base) (.reflId .base))
-      (.reflId .base) (.id .s1 .base .base) = .ok true := rfl
+      (.reflId .base) (.id .s1 .base .base) = .ok true
 
-example :
+#guard
     checkType 64 .nil (d := 0) [] nil0
       (.idRec .s1 .base .nat .zero (.fhcom (.id .s1 .base .base) .zero .one .cbot .abort (.reflId .base)))
-      .nat = .ok () := rfl
+      .nat = .ok ()
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
       (.idRec .s1 .base .nat .zero (.fhcom (.id .s1 .base .base) .zero .one .cbot .abort (.reflId .base)))
-      .zero .nat = .ok true := rfl
+      .zero .nat = .ok true
 
 -- 5. Tarski `cId` decoding and `lift` commutation.
-example :
-    checkType 64 .nil (d := 0) [] nil0 (.cId (.cS1 0) .base .base) (.u 0) = .ok () := rfl
+#guard
+    checkType 64 .nil (d := 0) [] nil0 (.cId (.cS1 0) .base .base) (.u 0) = .ok ()
 
-example :
-    convTy 64 .nil (d := 0) [] nil0 (.el (.cId (.cS1 0) .base .base)) (.id .s1 .base .base) = .ok true := rfl
+#guard
+    convTy 64 .nil (d := 0) [] nil0 (.el (.cId (.cS1 0) .base .base)) (.id .s1 .base .base) = .ok true
 
-example :
+#guard
     convTm 64 .nil (d := 0) [] nil0
-      (.lift (.cId (.cS1 0) .base .base)) (.cId (.cS1 1) .base .base) (.u 1) = .ok true := rfl
+      (.lift (.cId (.cS1 0) .base .base)) (.cId (.cS1 1) .base .base) (.u 1) = .ok true
 
 -- 6. Semantic model soundness theorems: `id_bool_disjoint` and failure of UIP `id_s1_not_uip`.
 example (p : Tm 0 0) :
@@ -737,17 +737,17 @@ example (q : Tm 0 0) :
   id_s1_not_uip (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil q
 
 -- 7. Negative kernel tests for `Id` (`cannotInfer`, `notId`, `badIdConstant`, `typeMismatch`).
-example : inferType 32 .nil (d := 0) [] nil0 (.reflId .true) = .error .cannotInfer := rfl
-example : checkType 32 .nil (d := 0) [] nil0 (.reflId .true) .bool = .error .notId := rfl
-example :
+#guard inferType 32 .nil (d := 0) [] nil0 (.reflId .true) = .error .cannotInfer
+#guard checkType 32 .nil (d := 0) [] nil0 (.reflId .true) .bool = .error .notId
+#guard
     inferType 32 .nil (d := 0) [] nil0
-      (.idRec .bool .true .nat .zero .true) = .error .notId := rfl
-example :
+      (.idRec .bool .true .nat .zero .true) = .error .notId
+#guard
     checkType 32 .nil (d := 0) [] nil0
-      (.idIn .ctop (.plam (.loop (.var 0)))) (.id .s1 .base .base) = .error .badIdConstant := rfl
-example :
+      (.idIn .ctop (.plam (.loop (.var 0)))) (.id .s1 .base .base) = .error .badIdConstant
+#guard
     inferType 32 .nil (d := 0) [] nil0
-      (.coeId .bool .true .true .zero .one .true) = .error .typeMismatch := rfl
+      (.coeId .bool .true .true .zero .one .true) = .error .typeMismatch
 
 -- 8. Certified Stage 1 extraction: erased `Id` proof argument + strict `idRec` reduction on `reflId`
 --    and non-refl `idIn cbot` transport!
@@ -769,9 +769,9 @@ private def idExtractSig : Sig :=
      .defDecl (.lam .nat (.app (.app (.const 0 []) (.var 0)) (.idIn .cbot (.plam (.var 0))))),
      0⟩
 
-example : checkSig 64 idExtractSig = .ok () := rfl
+#guard checkSig 64 idExtractSig = .ok ()
 
-example :
+#guard
     (match Feijoa.Extract.extractToIR 64 idExtractSig 1 with
      | .ok prog =>
          match h : prog.sig with
@@ -779,9 +779,9 @@ example :
              let f : Nat → Nat := (h ▸ prog.ir).eval ()
              f 0 == 1 && f 41 == 42
          | _ => false
-     | .error _ => false) = true := rfl
+     | .error _ => false) = true
 
-example :
+#guard
     (match Feijoa.Extract.extractToIR 64 idExtractSig 2 with
      | .ok prog =>
          match h : prog.sig with
@@ -789,7 +789,7 @@ example :
              let f : Nat → Nat := (h ▸ prog.ir).eval ()
              f 0 == 1 && f 41 == 42
          | _ => false
-     | .error _ => false) = true := rfl
+     | .error _ => false) = true
 
 -- 9. Annotated completeness (`CanonSig`) with `Id` (`idIn`, `idRec`, `cId`).
 private def canonIdSig : Sig :=

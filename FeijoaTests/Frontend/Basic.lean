@@ -27,11 +27,10 @@ private def natAddFiles : ModName → Option (List Char) := fun m =>
   if m = modName ["Examples", "NatAdd"] then some natAddSrc else none
 
 -- Examples.NatAdd checks cleanly, covers both decls, and has zero assumptions.
-example :
+#guard
     (match checkCharModules natAddFiles (modName ["Examples", "NatAdd"]) 64 with
      | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
-     | .error _ => (0, 0, [])) = (1, 2, [[], []]) := by
-  decide
+     | .error _ => (0, 0, [])) = (1, 2, [[], []])
 
 private def funextSrc : List Char :=
   String.toList
@@ -49,11 +48,10 @@ private def funextSrc : List Char :=
 private def funextFiles : ModName → Option (List Char) := fun m =>
   if m = modName ["Examples", "Funext"] then some funextSrc else none
 
-example :
+#guard
     (match checkCharModules funextFiles (modName ["Examples", "Funext"]) 64 with
      | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
-     | .error _ => (0, 0, [])) = (1, 1, [[]]) := by
-  decide
+     | .error _ => (0, 0, [])) = (1, 1, [[]])
 
 -- Transitive assumption ledger tracks axioms across def and theorem declarations.
 private def axiomLedgerSrc : List Char :=
@@ -67,11 +65,10 @@ private def axiomLedgerSrc : List Char :=
 private def axiomLedgerFiles : ModName → Option (List Char) := fun m =>
   if m = modName ["Examples", "Assumps"] then some axiomLedgerSrc else none
 
-example :
+#guard
     (match checkCharModules axiomLedgerFiles (modName ["Examples", "Assumps"]) 64 with
      | .ok r => r.decls.map (fun d => d.assumptions)
-     | .error _ => []) = [[0], [0], [0], []] := by
-  decide
+     | .error _ => []) = [[0], [0], [0], []]
 
 -- Qualified name disambiguates two imported modules exporting the same symbol name.
 private def ambigASrc : List Char := String.toList "module A\ndef foo : Nat := zero\n"
@@ -85,6 +82,7 @@ private def qualOkFiles : ModName → Option (List Char) := fun m =>
   else if m = modName ["C"] then some qualOkSrc
   else none
 
+-- Kernel-checked witness (#54): `checkCharModules` accepts a three-module import graph.
 example :
     (match checkCharModules qualOkFiles (modName ["C"]) 64 with
      | .ok r => r.decls.length

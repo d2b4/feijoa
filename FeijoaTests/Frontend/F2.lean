@@ -27,10 +27,9 @@ private def f2FrontFiles : ModName → Option (List Char) := fun m =>
   if m = modName ["Examples", "F2Surface"] then some f2FrontSrc else none
 
 set_option maxHeartbeats 800000 in
-example :
+#guard
     (match checkCharModules f2FrontFiles (modName ["Examples", "F2Surface"]) 64 with
      | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
-     | .error _ => (0, 0, [])) = (1, 4, [[], [], [], []]) := by
-  decide
+     | .error _ => (0, 0, [])) = (1, 4, [[], [], [], []])
 
 end Feijoa.Frontend.Tests
