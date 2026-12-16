@@ -14,6 +14,8 @@
 #          by flag order, and a same-named file that declares another module is not an offer
 #   D17    higher-path substitution checks cleanly in both V2 and --v1-strict within 1 s, does not
 #          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
+#   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
+#          by a bounded ratio from N to 2N on the workloads of #97, #98, #249, D17 and D18
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -3361,6 +3363,169 @@ dep_bad.write_text(
 )
 r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_output=True, text=True, timeout=10)
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
+PY
+
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, and N-vs-2N ratios for #97, #98, #249, D17, D18"
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, pathlib, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2]) / "u125"
+scratch.mkdir(parents=True, exist_ok=True)
+
+def check(path, *args):
+    return subprocess.run([feijoa, "check", *args, str(path)], capture_output=True, text=True, timeout=60)
+
+def stats_of(path, *args, expect=0):
+    r = check(path, "--json", "--stats", *args)
+    assert r.returncode == expect, (path, args, r.returncode, r.stderr[-500:])
+    out = json.loads(r.stdout if expect == 0 else r.stderr)
+    st = out["stats"]
+    assert set(st) == {"allocations", "loadedModules", "sourceBytes"}, st
+    assert all(isinstance(v, int) and v >= 0 for v in st.values()), st
+    return out
+
+def write(name, src):
+    p = scratch / f"{name}.fj"
+    p.write_text(src)
+    return p
+
+TRANS = ("def trans.{u} {A : U u} {x y z : A} (p : x = y) (q : y = z) : x = z :=\n"
+         "  <i> hcom A 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)\n")
+
+def run(path, *args, expect=0):
+    r = subprocess.run([feijoa, "check", "--json", "--stats", *args, str(path)],
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == expect, (path, args, r.returncode, r.stderr[-500:])
+    out = json.loads(r.stdout if expect == 0 else r.stderr)
+    return out
+
+def write(name, src):
+    p = scratch / f"{name}.fj"
+    p.write_text(src)
+    return p
+
+# --- workloads: name -> (n -> (source, extra args, expected exit)) ---
+def w97(n):   # once-used let chain with implicits (#97: exponential zeta substitution)
+    body = "".join(f"  let a{i} := trans {'p' if i == 1 else f'a{i-1}'} p in\n" for i in range(1, n + 1))
+    return (f"module R97x{n}\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x :=\n{body}  a{n}\n", [], 0)
+
+def w98(n):   # twice-used let chain (#98: a zeta-expanded let copied per use)
+    body = "".join(f"  let a{i} := trans {'p' if i == 1 else f'a{i-1}'} {'p' if i == 1 else f'a{i-1}'} in\n"
+                   for i in range(1, n + 1))
+    return (f"module R98x{n}\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x :=\n{body}  a{n}\n", [], 0)
+
+def w249(n):  # n nested checked lambdas, --v1-strict (#249: kNone evaluated eagerly, 2^n)
+    hdr = ("module R249x%d\n"
+           "def trans.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> "
+           "Pi (p : PathP (_. El A) x y) -> Pi (q : PathP (_. El A) y z) -> PathP (_. El A) x z :=\n"
+           "  fun (A : U u) => fun (x : El A) => fun (y : El A) => fun (z : El A) => "
+           "fun (p : PathP (_. El A) x y) => fun (q : PathP (_. El A) y z) => "
+           "<i> hcom (El A) 0 1 [(i = 0 \\/ i = 1) -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)\n"
+           "theorem t : Pi (x : Nat) -> Pi (p : PathP (_. Nat) x x) -> PathP (_. Nat) x x :=\n"
+           "  fun (x : Nat) => fun (p : PathP (_. Nat) x x) => ") % n
+    def go(i, prev):
+        if i == 0:
+            return f"(((((trans.{{0}} (cNat 0)) x) x) x) {prev}) {prev}"
+        nm = f"a{n - i}"
+        return (f"(fun ({nm} : PathP (_. El (cNat 0)) x x) => {go(i - 1, nm)} "
+                f": Pi (_m{n - i} : PathP (_. El (cNat 0)) x x) -> PathP (_. Nat) x x) "
+                f"((((((trans.{{0}} (cNat 0)) x) x) x) {prev}) {prev})")
+    return (hdr + go(n - 1, "p") + "\n", ["--v1-strict"], 0)
+
+D17_SRC = """module R17
+def idpath.{u} {A : U u} {x : A} : Id A x x := idIn [0 = 0] (<i> x)
+def concat.{u} {A : U u} {x y z : A} (p : Id A x y) (q : Id A y z) : Id A x z :=
+  (idRec (w _. Pi (z0 : A) -> Id A w z0 -> Id A x z0) _ _
+     (fun z0 q0 => idRec (v _. Id A x v) _ _ (@idpath.{u} A x) q0) p) z q
+def concat_pp_p.{u} {A : U u} {x y z w : A} (p : Id A x y) (q : Id A y z) (r : Id A z w) :
+    Id (Id A x w) (concat (concat p q) r) (concat p (concat q r)) :=
+  (idRec (y0 p0. Pi (z0 : A) (q0 : Id A y0 z0) (w0 : A) (r0 : Id A z0 w0) ->
+           Id (Id A x w0) (concat (concat p0 q0) r0) (concat p0 (concat q0 r0))) _ _
+     (fun z0 q0 =>
+        idRec (z1 q1. Pi (w0 : A) (r0 : Id A z1 w0) ->
+                Id (Id A x w0) (concat (concat idpath q1) r0) (concat idpath (concat q1 r0))) _ _
+          (fun w0 r0 =>
+             idRec (w1 r1. Id (Id A x w1) (concat (concat idpath idpath) r1) (concat idpath (concat idpath r1))) _ _
+               idpath r0)
+          q0)
+     p) z q w r
+"""
+def wD17(n):  # the D17 higher-path probe at --fuel n (D17: work grew with fuel)
+    return (D17_SRC, ["--fuel", str(n)], 0)
+
+def wD18(n):  # wrap^n transparent mismatch, rejected (D18: exponential unfolding on mismatch)
+    def nest(base):
+        s = base
+        for _ in range(n):
+            s = f"(wrap {s})"
+        return s
+    return (f"module R18x{n}\n"
+            "def wrap : Pi (x : Nat) -> Nat := fun (x : Nat) => succ x\n"
+            f"theorem bad : Pi (q : PathP (_. Nat) {nest('zero')} {nest('(succ zero)')}) ->\n"
+            f"    PathP (_. Nat) {nest('zero')} {nest('zero')} :=\n"
+            f"  fun (q : PathP (_. Nat) {nest('zero')} {nest('(succ zero)')}) => q\n", [], 1)
+
+BLOW = """module RBlow{n}
+def andb (a b : Bool) : Bool :=
+  match a with
+  | true => b
+  | false => false
+  end
+def blow (n : Nat) : Bool :=
+  match n with
+  | zero => true
+  | succ k => andb (blow k) (blow k)
+  end
+theorem t : blow ({num}) = true := <i> true
+"""
+def wBlow(n):  # negative control: D10's blow n does 2^n work at any fuel
+    return (BLOW.replace("{n}", str(n)).replace("{num}", "succ (" * n + "zero" + ")" * n), [], 0)
+
+# 1. Usage: --stats needs --json and refuses runs whose work a cache hit or goal listing changes.
+good = write("StatsGood", f"module StatsGood\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x := trans p p\n")
+bad = write("StatsBad", "module StatsBad\ntheorem t (x : Nat) (p : x = succ x) : x = x := p\n")
+for extra in ([], ["--json", "--goals"], ["--json", "--cache-dir", str(scratch / "c")],
+              ["--json", "--emit-v1-dir", str(scratch / "e")], ["--emit-v1"]):
+    r = check(good, "--stats", *extra)
+    assert r.returncode == 2 and "USAGE_ERROR" in r.stderr, (extra, r.returncode, r.stderr)
+assert not (scratch / "c").exists() and not (scratch / "e").exists()
+
+# 2. Verdicts: the report or diagnostic with --stats is the one without it plus a "stats" field, in
+# V2 and --v1-strict, on acceptance and rejection; the counts repeat exactly, also under --timeout-ms.
+v1_good = write("StatsGoodV1", check(good, "--emit-v1").stdout.replace("module StatsGood", "module StatsGoodV1", 1))
+for path, mode, expect in ((good, [], 0), (bad, [], 1), (v1_good, ["--v1-strict"], 0)):
+    plain = check(path, "--json", *mode)
+    assert plain.returncode == expect, (path, plain.returncode, plain.stderr)
+    with_stats = stats_of(path, *mode, expect=expect)
+    st = with_stats.pop("stats")
+    assert with_stats == json.loads(plain.stdout if expect == 0 else plain.stderr), (path, with_stats)
+    assert st["loadedModules"] == 1 and st["sourceBytes"] == len(path.read_bytes()) and st["allocations"] > 0, st
+    again = stats_of(path, *mode, expect=expect)["stats"]
+    timed = stats_of(path, *mode, "--timeout-ms", "20000", expect=expect)["stats"]
+    assert again == st == timed, (path, st, again, timed)
+assert stats_of(bad, expect=1)["code"] == "TYPE_MISMATCH"
+
+# 3. Ratios. Each workload runs at N and 2N; the allocation count may grow by at most 1.25 * 2^p,
+# where p is the polynomial degree the workload shows on main (docs/design/compatibility.md §4.9).
+# Each issue's defect made its workload exponential. #258 joins when its fix merges; #152 has no
+# workload here because nested disjunctive faces are exponential on main for another reason (#125).
+def allocations(name, wl, n):
+    src, args, expect = wl(n)
+    out = stats_of(write(f"{name.strip('#')}_{n}", src), *args, expect=expect)
+    if expect == 1:
+        assert out["code"] == "TYPE_MISMATCH", out
+    return out["stats"]["allocations"]
+
+CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#249", w249, 20, 1), ("D17", wD17, 4096, 0),
+         ("D18", wD18, 15, 2)]
+for name, wl, n, p in CASES:
+    a1, a2 = allocations(name, wl, n), allocations(name, wl, 2 * n)
+    bound = 1.25 * 2 ** p
+    assert a2 <= bound * a1, f"{name}: allocations grew {a2 / a1:.2f}x from N={n} to 2N (bound {bound}): {a1} -> {a2}"
+
+# 4. Negative control: D10's blow n does 2^n work, and the same assertion must catch it.
+b1, b2 = allocations("Blow", wBlow, 8), allocations("Blow", wBlow, 16)
+assert b2 > 50 * b1, f"blow control: the counter missed 2^n work ({b1} -> {b2})"
 PY
 
 echo "  -> Boundary and parity tests PASSED."

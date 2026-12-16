@@ -8,7 +8,7 @@ open Feijoa.LSP
 # Feijoa CLI Entry Point (`Main.lean`)
 
 Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
-- `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>`
+- `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>`
 - `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]`
 - `feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]`
@@ -35,7 +35,7 @@ Exit codes:
 private def usageText : String :=
   "Feijoa — Verified Cartesian Cubical Theorem Prover, Extractor & LSP Server (Fragments F1–F5c, V1/V2/V3)\n\n" ++
   "Usage:\n" ++
-  "  feijoa check [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>\n" ++
+  "  feijoa check [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>\n" ++
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
@@ -47,7 +47,8 @@ private def usageText : String :=
   "files for one module is an error (AMBIGUOUS_MODULE). The checked file's directory is asked only\n" ++
   "when no root offers the module; the working directory is never searched.\n" ++
   "--trust-cache counts modules whose cached objects match as checked without checking them; no\n" ++
-  "verified guarantee covers such a run, and its output names the modules it trusted.\n\n" ++
+  "verified guarantee covers such a run, and its output names the modules it trusted.\n" ++
+  "--stats (with --json) adds deterministic coarse counters to the check report or diagnostic.\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
   "  1  check, cache-tampering, or extraction error (or LSP exit before shutdown)\n" ++
@@ -99,12 +100,14 @@ private structure CheckArgs where
   cacheDir : Option System.FilePath := none
   strictCache : Bool := false
   trustCache : Bool := false
+  stats : Bool := false
   rootDirs : List System.FilePath := []
   file : Option System.FilePath := none
 
 private def parseCheckArgs (acc : CheckArgs) : List String → Except String CheckArgs
   | [] => .ok acc
   | "--json" :: rest => parseCheckArgs { acc with json := true } rest
+  | "--stats" :: rest => parseCheckArgs { acc with stats := true } rest
   | "--v1-strict" :: rest => parseCheckArgs { acc with v1Strict := true } rest
   | "--emit-v1" :: rest => parseCheckArgs { acc with emitV1 := true } rest
   | "--emit-v1-dir" :: dir :: rest =>
@@ -314,7 +317,7 @@ private def writeEmittedV1DirIO (dir : System.FilePath) (texts : List (SModule �
 
 private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
     (sources : List (ModulePath × String)) (report : CheckCharReport)
-    (trusted : List ModulePath := []) : IO CheckOutcome := do
+    (trusted : List ModulePath := []) (stats : String := "") : IO CheckOutcome := do
   if let some outDir := cfg.emitV1Dir then
     match report.modules.mapM (fun m => (V2.prettySModuleChecked m).map (m, ·)) with
     | .error msg => return ← failCheck cfg.json (emitV1Diag msg)
@@ -333,10 +336,38 @@ private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
         | .error msg => return ← failCheck cfg.json (emitV1Diag msg)
     | none => pure ()
   else if cfg.json then
-    IO.println (renderCheckReportJson report sources (if cfg.trustCache then some trusted else none))
+    IO.println (renderCheckReportJson report sources (if cfg.trustCache then some trusted else none) stats)
   else
     IO.println (renderCheckReportHuman report trusted)
   return .accepted
+
+/-- Run the pure check `f ()` and count the Lean runtime's small-object allocations in this thread
+    while it runs (`IO.getNumHeartbeats`, issue #125). The count is a coarse step counter: it is
+    the same on every run of one binary on the same sources, whatever the host's load, and grows
+    with the work done. It is read beside the check, never passed to it, so it cannot change a
+    verdict. Allocations of more than a small object's size go to `malloc` and are not counted. -/
+private def countAllocations {α : Type} (f : Unit → α) : IO (α × Nat) := do
+  let h0 ← IO.getNumHeartbeats
+  let r ← IO.lazyPure f
+  let h1 ← IO.getNumHeartbeats
+  return (r, h1 - h0)
+
+/-- The `,"stats":{...}` field that `--stats` appends to the check report or diagnostic
+    (`docs/design/compatibility.md` §4.9), or `""` without `--stats`. -/
+private def statsField (cfg : CheckArgs) (allocations : Nat) (filesMap : ModulePath → Option String)
+    (sources : List (ModulePath × String)) : String :=
+  if !cfg.stats then "" else
+  let bytes := sources.foldl (fun acc p => acc + ((filesMap p.1).map String.utf8ByteSize).getD 0) 0
+  s!",\"stats\":\{\"allocations\":{allocations},\"loadedModules\":{sources.length},\"sourceBytes\":{bytes}}"
+
+/-- `failCheckRoot` carrying the `--stats` field. -/
+private def failCheckRootStats (cfg : CheckArgs) (headerKnown : Bool) (rootPath : ModulePath)
+    (stats : String) (d : Diagnostic) : IO CheckOutcome := do
+  if stats.isEmpty then failCheckRoot cfg.json headerKnown rootPath d
+  else
+    let d' := rootDiag headerKnown rootPath d
+    IO.eprintln (d'.renderJson stats)
+    return .ofDiag d'
 
 private def hasJsonFlag (args : List String) : Bool :=
   args.any (· == "--json")
@@ -474,6 +505,11 @@ private def runCheck (args : List String) : IO CheckOutcome := do
       else if cfg.trustCache && (cfg.emitV1 || cfg.emitV1Dir.isSome) then
         -- Emitted `V1` is meant to be re-checked as evidence; a trusted module's would not be.
         failCheck cfg.json (usageDiag "--trust-cache cannot be combined with --emit-v1 or --emit-v1-dir")
+      else if cfg.stats && !cfg.json then
+        failCheck cfg.json (usageDiag "--stats requires --json")
+      else if cfg.stats && (cfg.goals || cfg.cacheDir.isSome || cfg.emitV1Dir.isSome) then
+        -- A cache hit or a goals listing skips work, so its counts would not be comparable.
+        failCheck cfg.json (usageDiag "--stats cannot be combined with --goals, --cache-dir or --emit-v1-dir")
       else
       match cfg.file with
       | none => failCheck cfg.json (usageDiag "missing <file.fj> argument for 'feijoa check'")
@@ -482,9 +518,11 @@ private def runCheck (args : List String) : IO CheckOutcome := do
           | .error d => failCheck cfg.json d
           | .ok (rootPath, headerKnown, filesMap, sources) =>
               if cfg.v1Strict then
-                match checkFiles filesMap rootPath cfg.fuel with
-                | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfFrontErr ferr)
-                | .ok report => emitCheckSuccess cfg rootPath sources report
+                let (res, allocs) ← countAllocations fun _ => checkFiles filesMap rootPath cfg.fuel
+                let stats := statsField cfg allocs filesMap sources
+                match res with
+                | .error ferr => failCheckRootStats cfg headerKnown rootPath stats (diagnosticOfFrontErr ferr)
+                | .ok report => emitCheckSuccess cfg rootPath sources report (stats := stats)
               else if cfg.goals then
                 match inspectV2FileGoals filesMap rootPath cfg.fuel with
                 | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
@@ -503,9 +541,11 @@ private def runCheck (args : List String) : IO CheckOutcome := do
                 match cfg.cacheDir with
                 | some cdir => runCheckWithCache cfg cdir rootPath headerKnown filesMap sources
                 | none =>
-                    match checkV2Files filesMap rootPath cfg.fuel with
-                    | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
-                    | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report
+                    let (res, allocs) ← countAllocations fun _ => checkV2Files filesMap rootPath cfg.fuel
+                    let stats := statsField cfg allocs filesMap sources
+                    match res with
+                    | .error ferr => failCheckRootStats cfg headerKnown rootPath stats (diagnosticOfV2FrontErr ferr)
+                    | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report (stats := stats)
 
 private def emitExtractSuccess (cfg : ExtractArgs) (entry : String)
     (leanSource : String) (assumptions : List String) (hasErasedInputPreconds : Bool) : IO UInt32 := do

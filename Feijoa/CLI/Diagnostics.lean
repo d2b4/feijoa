@@ -765,7 +765,9 @@ def Diagnostic.renderHuman (d : Diagnostic) : String :=
     | none => ""
   s!"{loc}{d.severity.render}[{d.stage.render}/{d.code}]{declPart}: {d.message}"
 
-def Diagnostic.renderJson (d : Diagnostic) : String :=
+/-- JSON diagnostic. `extra` is appended verbatim after the last field; it is empty or starts
+    with `,` (`--stats`, #125). -/
+def Diagnostic.renderJson (d : Diagnostic) (extra : String := "") : String :=
   let modField :=
     match d.moduleName with
     | some m => jsonStr m
@@ -787,6 +789,7 @@ def Diagnostic.renderJson (d : Diagnostic) : String :=
     s!"\"span\":{spanField}," ++
     s!"\"declaration\":{declField}," ++
     s!"\"message\":{jsonStr d.message}" ++
+    extra ++
   "}"
 
 /-- Human success report. `trusted` names the modules `--trust-cache` counted as checked without
@@ -811,9 +814,11 @@ def renderCheckReportHuman (report : CheckCharReport) (trusted : List String := 
   String.intercalate "\n" (header :: lines)
 
 /-- JSON success report. With `trusted = some ms` (any run under `--trust-cache`) it carries
-    `"trustedModules": ms`, the modules counted as checked without checking them. -/
+    `"trustedModules": ms`, the modules counted as checked without checking them. `extra` is
+    appended verbatim after the last field; it is empty or starts with `,` (`--stats`, #125). -/
 def renderCheckReportJson (report : CheckCharReport)
-    (sources : List (String × String) := []) (trusted : Option (List String) := none) : String :=
+    (sources : List (String × String) := []) (trusted : Option (List String) := none)
+    (extra : String := "") : String :=
   let modsJson := "[" ++ String.intercalate "," (report.modules.map (fun m => jsonStr (modNameToString m.name))) ++ "]"
   let sourcePairs := report.modules.filterMap fun m =>
     let mp := modNameToString m.name
@@ -837,6 +842,7 @@ def renderCheckReportJson (report : CheckCharReport)
     (match trusted with
      | some ms => ",\"trustedModules\":[" ++ String.intercalate "," (ms.map jsonStr) ++ "]"
      | none => "") ++
+    extra ++
   "}"
 
 /-- Render open `--goals` entries in human-readable format with full `(Ψ, Φ, Γ)` context. -/

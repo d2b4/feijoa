@@ -177,6 +177,23 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 
 - Missing `--cache-dir` paths report all zero counts (exit `0`); an existing non-directory path returns exit `2` (`IO_ERROR`).
 
+### 4.9 `feijoa check --json --stats` (issue #125)
+
+`--stats` adds a `"stats"` object to the §4.2 report on acceptance and to the §4.4 diagnostic on a check failure. Without `--stats` the output is unchanged. On `main` at `6ab9338`, `feijoa check --json --stats --root lib` reports
+
+```json
+"stats": { "allocations": 1241787, "loadedModules": 2, "sourceBytes": 27837 }
+"stats": { "allocations": 868013, "loadedModules": 2, "sourceBytes": 25716 }
+```
+
+for `examples/v2/Identity.fj` and `examples/v2/LoopSpace.fj` respectively.
+
+- `allocations`: the Lean runtime's small-object allocations in the checking thread while the pure check function runs (`countAllocations` in `Main.lean`). It covers parsing, elaboration, validation and the kernel, but not loading files or printing. A run of one binary on the same sources gives the same count, with or without `--timeout-ms`, whatever the host's load. A different binary or toolchain may give a different count, so compare counts only within one build. It is a coarse step count: it grows with the work done, but allocations larger than a small object are not counted, and a loop that does not allocate costs nothing.
+- `loadedModules`, `sourceBytes`: the modules loaded for the check and the UTF-8 bytes of their sources.
+- The counter is read beside the check and never passed to it, so it cannot change a verdict. `tests/boundaries.sh` (`[#125]`) checks that the report or diagnostic with `--stats` equals the one without it plus the `"stats"` field, and that counts repeat exactly.
+- `--stats` requires `--json` and cannot be combined with `--goals`, `--cache-dir` or `--emit-v1-dir` (exit `2`, `USAGE_ERROR`), because a cache hit or a goal listing changes the work counted. Import, usage and I/O errors, which stop before the check, carry no `"stats"`; neither does `TIMEOUT`.
+- Ratio tests: `tests/boundaries.sh` (`[#125]`) runs the workloads of #97, #98, #249, D17 and D18 at a size `N` and at `2N`, and fails when the count grows by more than `1.25 · 2^p`, where `p` is the polynomial degree the workload shows on `main` (`2` for #97, #98 and D18, `1` for #249, `0` for D17, whose size is `--fuel`). Each defect made its workload exponential. A negative control, D10's `blow n`, must grow more than fiftyfold from `n = 8` to `16`.
+
 ### 4.8 `.fjc` Cache Artifacts & LSP 3.17
 
 - `.fjc` objects are stored content-addressed under `<cache-dir>/objects/<key[0:2]>/<key>.fjc` with an explicit `"schemaVersion"` string (currently `"feijoa-cache-v2"`). Any incompatible format change bumps `"schemaVersion"` (changing every Merkle key so older objects coexist without colliding; `feijoa cache gc` removes legacy version-1 `<cache-dir>/<Mod.Name>.fjc` files). Corrupted, unreadable, or tampered objects at a content-addressed key fail with `CACHE_TAMPERED` under `--strict-cache` and self-heal under default `--cache-dir`. Without `--trust-cache`, the check runs on the sources and reads no object as a hint (since 2026-12-04, #154, #225), so cache format changes never widen the TCB ([`v3-tooling.md`](v3-tooling.md)); a run under `--trust-cache` additionally trusts the objects it names in `trustedModules`.
