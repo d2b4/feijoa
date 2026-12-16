@@ -1,0 +1,26 @@
+-- Origin: written for Feijoa: the inverse lemmas of the `V2` `ring` tactic over a decidable field (docs/design/ring-automation.md design point 3, issue #302)
+--
+-- `ring F, h1, ..., hk` with `F : IsDecField plus mult z o neg inv` cancels `inv t` against `t`
+-- when some `hj : Path A t z -> Empty` is passed. It applies the two lemmas below for each
+-- cancellation and the lemmas of `Hierarchy.RingTactic` (at `F.toIsCommutativeRing`) for every
+-- other step, so a module that uses the tactic on a field imports both modules. The kernel checks
+-- every proof the tactic emits; nothing here is trusted beyond the ordinary checking of this module.
+
+module Hierarchy.FieldTactic
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+
+section FieldTactic
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} (F : IsDecField.{u} plus mult z o neg inv)
+  include F
+
+  theorem fieldtac_mult_inv_r (x : A) (h : Path A x z -> Empty) : mult x (inv x) = o :=
+    F.decfield_mult_inv x h
+  theorem fieldtac_mult_inv_l (x : A) (h : Path A x z -> Empty) : mult (inv x) x = o :=
+    trans.{u} (F.toIsCommutativeRing.cring_mult_comm (inv x) x) (F.decfield_mult_inv x h)
+end FieldTactic

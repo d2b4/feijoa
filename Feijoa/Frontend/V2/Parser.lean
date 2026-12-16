@@ -313,6 +313,15 @@ mutual
         .ok ((pat, body) :: more, rem4)
     | _ + 1, ts => .ok ([], ts)
 
+  /-- Parse zero or more `, Expr` (the non-zero hypotheses of `ring F, h1, ..., hk`). -/
+  def parseV2CommaExprs : Nat → List V2Tok → Except FrontErr (List V2Expr × List V2Tok)
+    | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
+    | fuel + 1, { kind := .v1 .comma, .. } :: rest => do
+        let (e, rem1) ← parseV2Expr fuel rest
+        let (more, rem2) ← parseV2CommaExprs fuel rem1
+        .ok (e :: more, rem2)
+    | _ + 1, ts => .ok ([], ts)
+
   /-- Parse one tactic inside `by { ... }` (tactic verbs are contextual identifiers!). -/
   def parseV2Tactic : Nat → List V2Tok → Except FrontErr (V2Tactic × List V2Tok)
     | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
@@ -348,7 +357,9 @@ mutual
             | _ => do
                 let (p, rem2) ← parseV2Expr fuel rest; .ok (.rewrite false p, rem2)
         | ['r', 'i', 'n', 'g'] => do
-            let (e, rem) ← parseV2Expr fuel rest; .ok (.ring e, rem)
+            let (e, rem) ← parseV2Expr fuel rest
+            let (hs, rem2) ← parseV2CommaExprs fuel rem
+            .ok (.ring e hs, rem2)
         | _ => .error (.expectedToken sp)
     | _ + 1, { kind := .v1 .kwSplit, .. } :: rest => .ok (.splitGoal, rest)
     | _, ts => .error (.expectedToken (v2TokSpan ts))

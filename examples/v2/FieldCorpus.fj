@@ -1,0 +1,79 @@
+module V2.FieldCorpus
+
+-- The field identities of the ring-automation corpus (Feijoa/Experiments/RingPaths/corpus.txt,
+-- the lines from Quince's `cfield_paths` calls), each proved by `ring F, h1, ..., hk` at lib's `Q`
+-- with `F := isdecfield_Q` and one hypothesis `t = zero_Q -> Empty` for each `inv_Q t` that must
+-- cancel (issue #302, design point 3). The comment above each theorem is the corpus line; `a / t`
+-- there is `mult_Q a (inv_Q t)`, `/ t` is `inv_Q t` and `a - b` is `plus_Q a (neg_Q b)`.
+-- `CutsApprox.v:37` (`e / (1 + 1) + e / (1 + 1) = e`) is the one corpus identity not here: it
+-- needs the denominator cleared, which the tactic does not do.
+
+import Foundations.Prelude
+import Numbers.Rationals
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+
+-- CutsBoxDecide.v:66 -- d / K * K = d
+theorem box66 (d K : Q) (hK : Path Q K zero_Q -> Empty) :
+    mult_Q (mult_Q d (inv_Q K)) K = d :=
+  by { ring isdecfield_Q, hK }
+
+-- CutsInv.v:38 -- / b * b = 1
+theorem inv38 (b : Q) (hb : Path Q b zero_Q -> Empty) :
+    mult_Q (inv_Q b) b = one_Q :=
+  by { ring isdecfield_Q, hb }
+
+-- RationalsArchimedean.v:92 -- d / e * e = d
+theorem ra92 (d e : Q) (he : Path Q e zero_Q -> Empty) :
+    mult_Q (mult_Q d (inv_Q e)) e = d :=
+  by { ring isdecfield_Q, he }
+
+-- ArchimedeanRationals.v:119 -- / (y - x) * (y - x) = 1 (a sum as denominator, kept as an atom)
+theorem ar119 (y x : Q) (h : Path Q (plus_Q y (neg_Q x)) zero_Q -> Empty) :
+    mult_Q (inv_Q (plus_Q y (neg_Q x))) (plus_Q y (neg_Q x)) = one_Q :=
+  by { ring isdecfield_Q, h }
+
+-- ArchimedeanRationals.v:129 -- K / N - x = (K - N * x) * / N
+theorem ar129 (K N x : Q) (hN : Path Q N zero_Q -> Empty) :
+    plus_Q (mult_Q K (inv_Q N)) (neg_Q x) = mult_Q (plus_Q K (neg_Q (mult_Q N x))) (inv_Q N) :=
+  by { ring isdecfield_Q, hN }
+
+-- ArchimedeanRationals.v:132 -- y - K / N = (N * y - K) * / N
+theorem ar132 (y K N : Q) (hN : Path Q N zero_Q -> Empty) :
+    plus_Q y (neg_Q (mult_Q K (inv_Q N))) = mult_Q (plus_Q (mult_Q N y) (neg_Q K)) (inv_Q N) :=
+  by { ring isdecfield_Q, hN }
+
+-- ArchimedeanRationals.v:133 -- N * (y - x) = N * y - N * x (no inverse: the field as a ring)
+theorem ar133 (N y x : Q) :
+    mult_Q N (plus_Q y (neg_Q x)) = plus_Q (mult_Q N y) (neg_Q (mult_Q N x)) :=
+  by { ring isdecfield_Q }
+
+-- CutsInv.v:47 -- q * b * / b = q
+theorem inv47 (q b : Q) (hb : Path Q b zero_Q -> Empty) :
+    mult_Q (mult_Q q b) (inv_Q b) = q :=
+  by { ring isdecfield_Q, hb }
+
+-- CutsInv.v:57 -- r * a * / a = r
+theorem inv57 (r a : Q) (ha : Path Q a zero_Q -> Empty) :
+    mult_Q (mult_Q r a) (inv_Q a) = r :=
+  by { ring isdecfield_Q, ha }
+
+-- CutsInv.v:65 (first goal) -- q * (/ q * / r) = / r
+theorem inv65a (q r : Q) (hq : Path Q q zero_Q -> Empty) (hr : Path Q r zero_Q -> Empty) :
+    mult_Q q (mult_Q (inv_Q q) (inv_Q r)) = inv_Q r :=
+  by { ring isdecfield_Q, hq, hr }
+
+-- CutsInv.v:65 (second goal) -- r * (/ q * / r) = / q
+theorem inv65b (q r : Q) (hq : Path Q q zero_Q -> Empty) (hr : Path Q r zero_Q -> Empty) :
+    mult_Q r (mult_Q (inv_Q q) (inv_Q r)) = inv_Q q :=
+  by { ring isdecfield_Q, hq, hr }
+
+-- CutsInv.v:142 -- q * / q = 1
+theorem inv142 (q : Q) (hq : Path Q q zero_Q -> Empty) :
+    mult_Q q (inv_Q q) = one_Q :=
+  by { ring isdecfield_Q, hq }

@@ -80,7 +80,8 @@ inductive NonStructuralReason where
 inductive RingFailure where
   /-- The goal is not an equation `x = y` in the carrier of the given ring. -/
   | notEquation
-  /-- The argument's type is not `IsCommutativeRing plus mult z o neg`. -/
+  /-- The argument's type is neither `IsCommutativeRing plus mult z o neg` nor
+      `IsDecField plus mult z o neg inv`. -/
   | notCommRing
   /-- `Hierarchy.RingTactic`, which holds the lemmas the proof applies, is not imported. -/
   | lemmasNotImported
@@ -88,6 +89,19 @@ inductive RingFailure where
   | opsUnsupported
   /-- The two sides have different normal forms: the equation is not a ring identity. -/
   | notIdentity
+  /-- `Hierarchy.FieldTactic`, which holds the inverse lemmas, is not imported (field case). -/
+  | fieldLemmasNotImported
+  /-- Non-zero hypotheses were passed, but the structure is a commutative ring, not a field. -/
+  | hypsNeedField
+  /-- Hypothesis `k` (1-based) has type `ty`, not `Path A t z -> Empty` for the field's carrier
+      `A` and zero `z`. -/
+  | badHypothesis (k : Nat) (ty : SExpr)
+  /-- The normal forms differ and the goal holds `inv t` with no hypothesis that `t` is
+      non-zero, so `inv t` could not cancel. -/
+  | missingNonzero (t : SExpr)
+  /-- The normal forms differ and the goal divides by a compound `t` with a hypothesis: `inv t`
+      cancels only against `t` itself, since the tactic does not clear denominators. -/
+  | compoundDenominator (t : SExpr)
   deriving DecidableEq, Repr
 
 /-- Structured error kinds for type-directed `V2` elaboration (rendered in `CLI/Diagnostics.lean`). -/

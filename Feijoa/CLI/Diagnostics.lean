@@ -682,10 +682,15 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let why :=
         match reason with
         | .notEquation => "the goal is not an equation in the carrier of the given ring"
-        | .notCommRing => "its argument is not a structure 'IsCommutativeRing plus mult z o neg'"
+        | .notCommRing => "its argument is not a structure 'IsCommutativeRing plus mult z o neg' or 'IsDecField plus mult z o neg inv'"
         | .lemmasNotImported => "it needs 'import Hierarchy.RingTactic', which holds the lemmas its proof applies"
         | .opsUnsupported => "each operation of the ring must be a global or a local name"
-        | .notIdentity => "the two sides have different normal forms, so the equation is not a commutative-ring identity"
+        | .notIdentity => "the two sides have different normal forms, so the equation is not an identity of the given ring or field"
+        | .fieldLemmasNotImported => "on a field it needs 'import Hierarchy.FieldTactic', which holds the inverse lemmas its proof applies"
+        | .hypsNeedField => "non-zero hypotheses need a structure 'IsDecField plus mult z o neg inv', and its argument is a commutative ring"
+        | .badHypothesis k ty => s!"hypothesis {k} has type '{V2.prettySExpr ty}', which is not 'Path A t z -> Empty' for the field's carrier 'A' and zero 'z'"
+        | .compoundDenominator t => s!"the two sides have different normal forms; the inverse of the compound term '{V2.prettySExpr t}' cancels only against that term itself, because the tactic does not clear denominators"
+        | .missingNonzero t => s!"the two sides have different normal forms, and the inverse of '{V2.prettySExpr t}' can cancel only under a hypothesis that it is non-zero ('Path A t z -> Empty', passed as 'ring F, h'), which was not passed"
       { severity := .error, stage := .elab, code := "RING_FAILED",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"tactic 'ring' failed in '{dStr}': {why}{goalSuffix}" }

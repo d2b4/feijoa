@@ -12,7 +12,9 @@ Untrusted total goal-stack tactic interpreter for `by { ... }` blocks (`M5.4`, A
   `trans m`, `ap f` / `cong f`, `split`, `cases x` / `induction x`, and
   **HoTT-respecting `rewrite p` / `rewrite <- p`** emitting explicit cubical `coe`
   (never assuming UIP/K), and `ring C` (§5), which proves a commutative-ring identity by an
-  ordinary proof term over the lemmas of `lib/Hierarchy/RingTactic.fj`.
+  ordinary proof term over the lemmas of `lib/Hierarchy/RingTactic.fj`, and `ring F, h1, ..., hk`,
+  a field identity where `inv t` cancels under `hj : Path A t z -> Empty`
+  (`lib/Hierarchy/FieldTactic.fj`).
 - Strictly total (`fuel : Nat`), zero `partial`, zero `String` (ADR-05).
 - Uses callback factoring (`elabTermFn`) so `Tactic.lean` stays independent of `Elab.lean`.
 -/
@@ -576,7 +578,8 @@ def ringAtomNames (ctx : TacticCtx) (g : OpenGoal) : Nat → List Name → List 
       x :: ringAtomNames ctx g n (x :: avoid)
 
 /-- Push atom `i`'s local (`x_i : carrier`) for `i = 0, 1, ...` onto `acc`, which already
-    holds `i` entries above the goal's context plus the structure's. -/
+    holds `i` entries above the goal's context plus the structure locals (the first call passes
+    their number less one: `0` for `ring C`, `1` for `ring F, ...`, which also binds `F`). -/
 def ringAtomLctx (carrier : ETm) : Nat → List Name → List LocalEntry → List LocalEntry
   | _, [], acc => acc
   | i, x :: xs, acc => ringAtomLctx carrier (i + 1) xs ({ name := x, ty := carrier.tshift 0 (i + 1) } :: acc)
@@ -586,6 +589,135 @@ def ringAtomLctx (carrier : ETm) : Nat → List Name → List LocalEntry → Lis
 def ringSubstAtoms (pf : ETm) : Nat → List ETm → ETm
   | _, [] => pf
   | i, a :: as => (ringSubstAtoms pf (i + 1) as).tsubst1 0 (a.tshift 0 (i + 1))
+
+/-- `Hierarchy.Field.IsDecField`, the type `ring F, h1, ..., hk` requires of `F`. -/
+def fieldStructMod : ModName := [['H', 'i', 'e', 'r', 'a', 'r', 'c', 'h', 'y'], ['F', 'i', 'e', 'l', 'd']]
+def fieldStructName : Name := ['I', 's', 'D', 'e', 'c', 'F', 'i', 'e', 'l', 'd']
+/-- The projection of an `IsDecField` to its commutative ring. -/
+def ringToCRing : Name :=
+  ['t', 'o', 'I', 's', 'C', 'o', 'm', 'm', 'u', 't', 'a', 't', 'i', 'v', 'e', 'R', 'i', 'n', 'g']
+
+/-- The head and arguments of an application spine. -/
+def ringSpine : ETm → List ETm → ETm × List ETm
+  | .binOp .app f a, acc => ringSpine f (a :: acc)
+  | t, acc => (t, acc)
+
+/-- Read `IsCommutativeRing {A} plus mult z o neg` or `IsDecField {A} plus mult z o neg inv`:
+    the carrier argument, the five ring operations, and the inverse on a field. -/
+def ringStructOf (t : ETm) : Option (ETm × ETm × ETm × ETm × ETm × ETm × Option ETm) :=
+  match ringSpine t [] with
+  | (.leaf (.gvar (some m) nm _), [a, pl, mu, ze, on, ng]) =>
+      if modNameEq m ringStructMod && nameEq nm ringStructName then some (a, pl, mu, ze, on, ng, none)
+      else none
+  | (.leaf (.gvar (some m) nm _), [a, pl, mu, ze, on, ng, iv]) =>
+      if modNameEq m fieldStructMod && nameEq nm fieldStructName then some (a, pl, mu, ze, on, ng, some iv)
+      else none
+  | _ => none
+
+/-- The goal read as ring expressions, with its atoms and the partners that may cancel. -/
+structure RingSetup where
+  lhs : Ring.RTm
+  rhs : Ring.RTm
+  atoms : List ETm
+  /-- `(b, p)`: atom `p` is `inv` of atom `b`, which has a non-zero hypothesis; the `q`-th pair
+      gets the `q`-th hypothesis local. -/
+  pairs : List (Nat × Nat)
+  /-- For each pair, the index of its hypothesis among those passed. -/
+  pairHyp : List Nat
+  opaques : List ETm
+
+/-- Pair each hypothesis base `t` that is an atom with the atom `inv t`, once per base. -/
+def ringPairs (iv : ETm) (atoms : List ETm) :
+    List ETm → Nat → List (Nat × Nat) → List Nat → List (Nat × Nat) × List Nat
+  | [], _, ps, hs => (ps, hs)
+  | t :: ts, j, ps, hs =>
+      match atoms.findIdx? (· == t), atoms.findIdx? (· == .binOp .app iv t) with
+      | some b, some p =>
+          if ps.any (·.1 == b) then ringPairs iv atoms ts (j + 1) ps hs
+          else ringPairs iv atoms ts (j + 1) (ps ++ [(b, p)]) (hs ++ [j])
+      | _, _ => ringPairs iv atoms ts (j + 1) ps hs
+
+/-- Read both sides, keeping the terms `opq` as atoms, and pair the inverses. -/
+def ringAttempt (ops0 : Ring.ROps) (inv? : Option ETm) (lhs rhs : ETm) (bases opq : List ETm) :
+    RingSetup :=
+  let ops := { ops0 with opaques := opq }
+  let (rl, atoms) := Ring.readRTm ops [] lhs
+  let (rr, atoms) := Ring.readRTm ops atoms rhs
+  let (pairs, pairHyp) := match inv? with
+    | some iv => ringPairs iv atoms bases 0 [] []
+    | none => ([], [])
+  { lhs := rl, rhs := rr, atoms, pairs, pairHyp, opaques := opq }
+
+/-- The pair satisfying `f`, with its position. -/
+def ringFindPair : List (Nat × Nat) → Nat → (Nat × Nat → Bool) → Option (Nat × Nat × Nat)
+  | [], _, _ => none
+  | (b, p) :: ps, q, f => if f (b, p) then some (b, p, q) else ringFindPair ps (q + 1) f
+
+/-- The emitted proof's view of a setup: atom `i` is the local `xs[i]`, except that a partner
+    is `inv` of its base's local; a base and its partner cancel by the `q`-th hypothesis local
+    `hNms[q]` and one of the two lemmas of `Hierarchy.FieldTactic` at the field local `fNm`. -/
+def ringEnv (s : RingSetup) (cNm fNm : Name) (xs hNms : List Name)
+    (plusE multE negE zeroE oneE : V2Expr) (invE? : Option V2Expr) : Ring.REnv :=
+  let xE (i : Nat) : V2Expr := .var (xs.getD i [])
+  let fieldLem (nm : Name) (b q : Nat) : V2Expr :=
+    .app (.app (.app (.qvar Ring.fieldModule nm) (.var fNm)) (xE b)) (.var (hNms.getD q []))
+  { cRef := .var cNm, plusE, multE, negE, zeroE, oneE,
+    atomE := fun i =>
+      match ringFindPair s.pairs 0 (·.2 == i), invE? with
+      | some (b, _, _), some invE => .app invE (xE b)
+      | _, _ => xE i
+    key := fun i =>
+      match ringFindPair s.pairs 0 (·.2 == i) with
+      | some (b, _, _) => 2 * b + 1
+      | none => 2 * i
+    cancel := fun a c =>
+      match ringFindPair s.pairs 0 (fun bp => bp.1 == a && bp.2 == c) with
+      | some (b, _, q) => some (fieldLem Ring.fieldInvR b q)
+      | none =>
+          match ringFindPair s.pairs 0 (fun bp => bp.1 == c && bp.2 == a) with
+          | some (b, _, q) => some (fieldLem Ring.fieldInvL b q)
+          | none => none }
+
+/-- An atom `inv u` whose `u` has no hypothesis, where `u` is an atom too or a compound term:
+    the likely reason a field identity did not close. -/
+def ringMissingNonzero (ops : Ring.ROps) (iv : ETm) (bases atoms : List ETm) : List ETm → Option ETm
+  | [] => none
+  | t :: ts =>
+      match t with
+      | .binOp .app f u =>
+          let compound := match (Ring.readRTm ops [] u).1 with
+            | .atom _ => false
+            | _ => true
+          if f == iv && !(bases.any (· == u)) && (compound || atoms.any (· == u)) then some u
+          else ringMissingNonzero ops iv bases atoms ts
+      | _ => ringMissingNonzero ops iv bases atoms ts
+
+/-- An atom `inv u` with a hypothesis on a compound `u` (a sum or a product): such an inverse
+    cancels only against `u` itself, since the tactic does not clear denominators. -/
+def ringCompoundDenominator (ops : Ring.ROps) (iv : ETm) (bases : List ETm) : List ETm → Option ETm
+  | [] => none
+  | t :: ts =>
+      match t with
+      | .binOp .app f u =>
+          let compound := match (Ring.readRTm ops [] u).1 with
+            | .atom _ => false
+            | _ => true
+          if f == iv && compound && bases.any (· == u) then some u
+          else ringCompoundDenominator ops iv bases ts
+      | _ => ringCompoundDenominator ops iv bases ts
+
+/-- Push the hypothesis locals `h_q : Path A x_b z -> Empty` for `(h_q, b)` in order onto `acc`,
+    which holds `off` structure locals and `n` atom locals above the goal's context, plus `q`
+    hypothesis locals. -/
+def ringHypLctx (carrier zero : ETm) (off n : Nat) : Nat → List (Name × Nat) → List LocalEntry →
+    List LocalEntry
+  | _, [], acc => acc
+  | q, (h, b) :: rest, acc =>
+      let S := off + n + q
+      let ty : ETm := .pi .explicit ['_']
+        (.pathP ['_'] ((carrier.tshift 0 S).dshift 0 1) (.lvar (q + n - 1 - b)) (zero.tshift 0 S))
+        (.leaf .empty)
+      ringHypLctx carrier zero off n (q + 1) rest ({ name := h, ty } :: acc)
 
 /-- Execute one tactic on the top goal `g`, returning `(st', newSubgoals)`. -/
 def runOneTactic
@@ -910,7 +1042,7 @@ def runOneTactic
                   .idRec yNm pNm motiveC AZ bZ g1Meta symP
               .ok (solveMetaEntry st2 g.metaId pf, [g1])
       | _ => .error (tacFail ctx st1 g ['r', 'e', 'w', 'r', 'i', 't', 'e'])
-  | .ring cExpr =>
+  | .ring cExpr hypExprs =>
       let ringFail (st' : ElabState) (r : RingFailure) : V2ElabErr :=
         .ringFailed ctx.mod ctx.decl ctx.span r
           (some (etmToSExprDisplay st' g.dctx (g.lctx.map (·.name)) g.target))
@@ -924,17 +1056,20 @@ def runOneTactic
           if !(A == A0.dshift 0 1) then throw (ringFail st .notEquation)
           let (st1, cTm, cTy) ← elabTermFn g.dctx g.Φ g.lctx st cExpr none
           let cTyZ := qual (← ctx.zonk st1 cTy)
-          -- The structure's type is `IsCommutativeRing {A} plus mult z o neg`, or its `El` when
-          -- the carrier argument is a code; the carrier type of the equation is then `El A`.
+          -- The structure's type is `IsCommutativeRing {A} plus mult z o neg` (or
+          -- `IsDecField {A} plus mult z o neg inv`), or its `El` when the carrier argument is a
+          -- code; the carrier type of the equation is then `El A`.
           let (spine, isEl) := match cTyZ with
             | .unOp .el sp => (sp, true)
             | sp => (sp, false)
-          match spine with
-          | .binOp .app (.binOp .app (.binOp .app (.binOp .app (.binOp .app (.binOp .app
-              (.leaf (.gvar (some m) nm _)) carrierArg) pl) mu) ze) on) ng =>
+          match ringStructOf spine with
+          | none => .error (ringFail st1 .notCommRing)
+          | some (carrierArg, pl, mu, ze, on, ng, inv?) =>
+              if inv?.isNone && !hypExprs.isEmpty then throw (ringFail st1 .hypsNeedField)
+              if inv?.isSome && (lookupGlobalQual ctx.globals ctx.mod ctx.impMods Ring.fieldModule
+                  Ring.fieldInvR).isNone then
+                throw (ringFail st1 .fieldLemmasNotImported)
               let carrier := if isEl then .unOp .el carrierArg else carrierArg
-              if !(modNameEq m ringStructMod && nameEq nm ringStructName) then
-                throw (ringFail st1 .notCommRing)
               -- The unifier leaves a pair without metavariables to the kernel, so `Bool` against
               -- `El Q` unifies here; two carriers of different shapes are refused first, so that
               -- the diagnostic names the cause. Any other mismatch is still the kernel's to find.
@@ -946,38 +1081,109 @@ def runOneTactic
               match ctx.unify g.dctx.length g.Φ g.lctx st1 A0 carrier with
               | .error _ => .error (ringFail st1 .notEquation)
               | .ok st2 => do
-                  let z (t : ETm) : Except V2ElabErr ETm := do return qual (← ctx.zonk st2 t)
-                  let ops : Ring.ROps :=
-                    { plus := ← z pl, mult := ← z mu, zero := ← z ze, one := ← z on, neg := ← z ng }
-                  let carrierZ ← z carrier
-                  let (rl, atoms) := Ring.readRTm ops [] (← z lhs)
-                  let (rr, atoms) := Ring.readRTm ops atoms (← z rhs)
-                  let n := atoms.length
-                  match ringOpExpr g.lctx ops.plus, ringOpExpr g.lctx ops.mult, ringOpExpr g.lctx ops.neg,
-                      ringOpExpr g.lctx ops.zero, ringOpExpr g.lctx ops.one with
-                  | some plusE, some multE, some negE, some zeroE, some oneE =>
+                  let z (st' : ElabState) (t : ETm) : Except V2ElabErr ETm := do
+                    return qual (← ctx.zonk st' t)
+                  let ops0 : Ring.ROps :=
+                    { plus := ← z st2 pl, mult := ← z st2 mu, zero := ← z st2 ze, one := ← z st2 on,
+                      neg := ← z st2 ng }
+                  let carrierZ ← z st2 carrier
+                  let invZ? ← match inv? with
+                    | some iv => do pure (some (← z st2 iv))
+                    | none => pure none
+                  -- On a field the ring lemmas take `F.toIsCommutativeRing`.
+                  let (st2, ringTm, ringTy) ← match inv? with
+                    | none => pure (st2, cTm, cTyZ)
+                    | some _ => do
+                        let (s, t, ty) ← elabTermFn g.dctx g.Φ g.lctx st2 (.proj cExpr ringToCRing) none
+                        pure (s, t, qual (← ctx.zonk s ty))
+                  -- Each hypothesis must have type `Path A t z -> Empty`; keep `(proof, t)`.
+                  let (st2, hyps) ← hypExprs.foldlM (init := (st2, ([] : List (ETm × ETm))))
+                    fun (acc : ElabState × List (ETm × ETm)) (hExpr : V2Expr) => do
+                      let (s, hs) := acc
+                      let (s, hTm, hTy) ← elabTermFn g.dctx g.Φ g.lctx s hExpr none
+                      let hTyZ ← z s hTy
+                      let bad := ringFail s (.badHypothesis (hs.length + 1)
+                        (etmToSExprDisplay s g.dctx (g.lctx.map (·.name)) hTyZ))
+                      match ← ctx.whnf s g.lctx hTyZ with
+                      | .pi _ x dom cod =>
+                          match ← ctx.whnf s ({ name := x, ty := dom } :: g.lctx) cod, ← ctx.whnf s g.lctx dom with
+                          | .leaf .empty, .pathP _ Ah t zz =>
+                              -- Compared up to weak head normal form, not unified: the unifier
+                              -- leaves a pair without metavariables to the kernel, which would
+                              -- accept `one` for `z` or `Bool` for `A` here.
+                              let same (a b : ETm) : Except V2ElabErr Bool := do
+                                if a == b then return true
+                                return (← ctx.whnf s g.lctx a) == (← ctx.whnf s g.lctx b)
+                              let Ah0 := Ah.dsubst1 0 .zero
+                              if !(Ah == Ah0.dshift 0 1) then throw bad
+                              if !(← same (← z s Ah0) carrierZ) then throw bad
+                              if !(← same (← z s zz) ops0.zero) then throw bad
+                              pure (s, hs ++ [(← z s hTm, ← z s t)])
+                          | _, _ => throw bad
+                      | _ => throw bad
+                  let lhsZ ← z st2 lhs
+                  let rhsZ ← z st2 rhs
+                  let bases := hyps.map (·.2)
+                  match ringOpExpr g.lctx ops0.plus, ringOpExpr g.lctx ops0.mult, ringOpExpr g.lctx ops0.neg,
+                      ringOpExpr g.lctx ops0.zero, ringOpExpr g.lctx ops0.one,
+                      (match invZ? with | some iv => (ringOpExpr g.lctx iv).map some | none => some none) with
+                  | some plusE, some multE, some negE, some zeroE, some oneE, some invE? =>
                       let cNm := pickFreshTacTerm 'r' ctx g
-                      let xs := ringAtomNames ctx g n [cNm]
-                      let env : Ring.REnv :=
-                        { cRef := .var cNm, plusE, multE, negE, zeroE, oneE,
-                          atomE := fun i => .var (xs.getD i []) }
-                      match env.proveEq rl rr with
-                      | none => .error (ringFail st2 .notIdentity)
+                      let fNm := pickFreshTacTerm 'r' ctx g [cNm]
+                      let run (opq : List ETm) :=
+                        let s := ringAttempt ops0 invZ? lhsZ rhsZ bases opq
+                        let xs := ringAtomNames ctx g s.atoms.length [cNm, fNm]
+                        let hNms := ringAtomNames ctx g s.pairs.length ([cNm, fNm] ++ xs)
+                        let env := ringEnv s cNm fNm xs hNms plusE multE negE zeroE oneE invE?
+                        (s, xs, hNms, env.proveEq s.lhs s.rhs)
+                      -- A compound hypothesis base `t` stays an atom only on a second try, so that
+                      -- an identity that needs `t` expanded elsewhere still closes on the first.
+                      let first := run []
+                      let (s, xs, hNms, pf?) :=
+                        match first.2.2.2 with
+                        | some _ => first
+                        | none => if bases.isEmpty then first else run bases
+                      match pf? with
+                      | none =>
+                          match invZ? with
+                          | some iv =>
+                              let disp (u : ETm) := etmToSExprDisplay st2 g.dctx (g.lctx.map (·.name)) u
+                              match ringMissingNonzero ops0 iv bases s.atoms s.atoms,
+                                  ringCompoundDenominator ops0 iv bases s.atoms with
+                              | some u, _ => .error (ringFail st2 (.missingNonzero (disp u)))
+                              | none, some u => .error (ringFail st2 (.compoundDenominator (disp u)))
+                              | none, none => .error (ringFail st2 .notIdentity)
+                          | none => .error (ringFail st2 .notIdentity)
                       | some pfExpr =>
-                          let lctx' := ringAtomLctx carrierZ 0 xs ({ name := cNm, ty := cTyZ } :: g.lctx)
+                          let n := s.atoms.length
+                          let k := s.pairs.length
+                          let nb := if invZ?.isSome then 1 else 0
+                          let T := 1 + nb + n + k
+                          let ops := { ops0 with opaques := s.opaques }
+                          let atomT (i : Nat) : ETm :=
+                            match ringFindPair s.pairs 0 (·.2 == i), invZ? with
+                            | some (b, _, _), some iv => .binOp .app (iv.tshift 0 T) (.lvar (k + n - 1 - b))
+                            | _, _ => .lvar (k + n - 1 - i)
+                          let lctxC : List LocalEntry := { name := cNm, ty := ringTy } :: g.lctx
+                          let lctxF : List LocalEntry :=
+                            if invZ?.isSome then { name := fNm, ty := cTyZ.tshift 0 1 } :: lctxC else lctxC
+                          let lctxX := ringAtomLctx carrierZ nb xs lctxF
+                          let lctx' := ringHypLctx carrierZ ops.zero (1 + nb) n 0
+                            (hNms.zip (s.pairs.map (·.1))) lctxX
                           let expected : ETm :=
-                            .pathP ['_'] ((carrierZ.tshift 0 (n + 1)).dshift 0 1)
-                              (Ring.rtmToETm ops n (n + 1) rl) (Ring.rtmToETm ops n (n + 1) rr)
+                            .pathP ['_'] ((carrierZ.tshift 0 T).dshift 0 1)
+                              (Ring.rtmToETm ops atomT T s.lhs) (Ring.rtmToETm ops atomT T s.rhs)
                           let (st3, pf, _) ← elabTermFn g.dctx g.Φ lctx' st2 pfExpr (some expected)
                           let st4 ← ctx.drainGuess st3
                           let pfZ ← ctx.zonk st4 pf
                           if !(unsolvedMetasIn st4 pfZ).isEmpty then
                             throw (tacFail ctx st4 g ['r', 'i', 'n', 'g'])
-                          let cZ ← ctx.zonk st4 cTm
-                          let out := (ringSubstAtoms pfZ 0 atoms).tsubst1 0 cZ
+                          let fVals ← if invZ?.isSome then do pure [← ctx.zonk st4 cTm] else pure []
+                          let hVals := s.pairHyp.map fun j => (hyps.getD j (.leaf .unit, .leaf .unit)).1
+                          let ringZ ← ctx.zonk st4 ringTm
+                          let out := (ringSubstAtoms pfZ 0 (fVals ++ s.atoms ++ hVals)).tsubst1 0 ringZ
                           .ok (solveMetaEntry st4 g.metaId out, [])
-                  | _, _, _, _, _ => .error (ringFail st2 .opsUnsupported)
-          | _ => .error (ringFail st1 .notCommRing)
+                  | _, _, _, _, _, _ => .error (ringFail st2 .opsUnsupported)
       | _ => .error (ringFail st .notEquation)
 
 /-- Before a tactic is aimed at the first goal: if a deferred same-head pair mentions the goal's
