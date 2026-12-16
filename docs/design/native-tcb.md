@@ -28,7 +28,7 @@ The `feijoa` binary itself is outside this list but is already trusted by every 
 
 ### What `--verify` covers and what it does not
 
-`--verify` adds `exportedIR`, printed by `emitIRExprAST`, and the theorem `exported_matches_ir : exported = IRExpr.eval exportedIR ()`, which the Lean kernel checks by `rfl` (`EmitLean.lean:240–249`). It leaves four gaps:
+`--verify` adds `exportedIR`, printed by `emitIRExprAST`, and the theorem `exported_matches_ir : exported = IRExpr.eval exportedIR ()`, which the Lean kernel checks as an `Eq.refl` (`kernel_rfl`, `Feijoa/Extract/KernelRfl.lean`; emitted by `emitLeanModuleWith`). It leaves four gaps:
 
 | Gap | What is unchecked |
 | --- | --- |

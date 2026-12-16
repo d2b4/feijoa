@@ -387,7 +387,8 @@ structure EmitMeta where
   deriving Repr
 
 /-- Emit a complete Lean 4 module with provenance metadata, `exported`, optional
-    `--verify` printed-form check (`exportedIR` + `theorem exported_matches_ir := rfl`),
+    `--verify` printed-form check (`exportedIR` + `theorem exported_matches_ir`, closed by
+    `kernel_rfl` so only the kernel checks the `Eq.refl`, issue #261),
     and a JSON CLI `main` entry point. -/
 def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) : String :=
   let irTyStr := emitIRTy prog.sig.toIRTy
@@ -395,7 +396,8 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
   let preamble :=
     if verify then
       "import Feijoa.Extract.CoreIR\n" ++
-      "import Feijoa.Extract.Codec\n\n"
+      "import Feijoa.Extract.Codec\n" ++
+      "import Feijoa.Extract.KernelRfl\n\n"
     else
       standaloneRuntimePrelude
   let assumpsStr :=
@@ -408,7 +410,7 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
       "none"
   let modeStr :=
     if verify then
-      "verify (Lean kernel checks printed `exported = IRExpr.eval exportedIR ()` by rfl)"
+      "verify (Lean kernel checks printed `exported = IRExpr.eval exportedIR ()` by Eq.refl, via kernel_rfl)"
     else
       "standalone (zero-import; embeds verified Feijoa/Extract/Runtime.lean verbatim; printer, lean -c/leanc, and OS runtime in TCB)"
   let header :=
@@ -427,8 +429,8 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
       s!"def exportedIR : Feijoa.Extract.IRExpr [] {emitIRTyAST prog.sig.toIRTy} :=\n" ++
       s!"  {emitIRExprAST prog.ir}\n\n" ++
       "theorem exported_matches_ir :\n" ++
-      "    exported = Feijoa.Extract.IRExpr.eval exportedIR () :=\n" ++
-      "  rfl\n"
+      "    exported = Feijoa.Extract.IRExpr.eval exportedIR () := by\n" ++
+      "  kernel_rfl\n"
     else
       ""
   let sigBlock :=
