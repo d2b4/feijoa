@@ -911,12 +911,12 @@ with open(sys.argv[3]) as f:
 assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "UNSOLVED_HOLE", d3
 PY
 
-echo "  -> Testing the V2 ring tactic (#302): the 33 corpus identities, a generic ring, and five refusals for their stated reasons"
+echo "  -> Testing the V2 ring tactic (#302, #316): the 33 corpus identities, a generic ring, integer coefficients, and seven refusals for their stated reasons"
 mkdir -p "$scratch/ring"
 "$feijoa_bin" check --root lib examples/v2/RingCorpus.fj > "$scratch/ring/corpus.out"
 ring_ok=$(grep -c '^  theorem V2.RingCorpus\..* (assumptions: \[\])$' "$scratch/ring/corpus.out" || true)
-if [[ "$ring_ok" -ne 35 ]]; then
-  echo "ERROR: expected 35 theorems of examples/v2/RingCorpus.fj accepted with no assumptions, got $ring_ok" >&2
+if [[ "$ring_ok" -ne 40 ]]; then
+  echo "ERROR: expected 40 theorems of examples/v2/RingCorpus.fj accepted with no assumptions, got $ring_ok" >&2
   cat "$scratch/ring/corpus.out" >&2
   exit 1
 fi
@@ -941,11 +941,15 @@ import Foundations.Prelude
 import Numbers.Rationals
 import Numbers.RationalsRing'
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (_r0 _r1 r : Q) :\n    mult_Q (plus_Q _r0 _r1) r = plus_Q (mult_Q r _r1) (mult_Q _r1 r) :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NotIdentity.fj"
+# Identities false only in a coefficient (#316): `x + x + x = x + x`, and `2 * x = 3 * x` with
+# numerals, which the normal form reads as one coefficient.
+printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x : Q) : plus_Q (plus_Q x x) x = plus_Q x x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/CoefCopies.fj"
+printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x : Q) : mult_Q (plus_Q one_Q one_Q) x = mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/CoefNumeral.fj"
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (b : Bool) : b = b :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NotEquation.fj"
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x : Q) : Pi (y : Q) -> plus_Q x y = plus_Q y x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NotEquationPi.fj"
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x y : Q) : plus_Q x y = plus_Q y x :=\n  by { ring Q_plus_comm }\n' "$ring_hdr" > "$scratch/ring/NotCommRing.fj"
 printf '%s\ntheorem bad (x y : Q) : plus_Q x y = plus_Q y x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NoImport.fj"
-for case in NotIdentity:"different normal forms" NotEquation:"not an equation in the carrier" NotEquationPi:"not an equation in the carrier" NotCommRing:"not a structure 'IsCommutativeRing" NoImport:"needs 'import Hierarchy.RingTactic'"; do
+for case in NotIdentity:"different normal forms" CoefCopies:"different normal forms" CoefNumeral:"different normal forms" NotEquation:"not an equation in the carrier" NotEquationPi:"not an equation in the carrier" NotCommRing:"not a structure 'IsCommutativeRing" NoImport:"needs 'import Hierarchy.RingTactic'"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e

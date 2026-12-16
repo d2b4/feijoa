@@ -188,3 +188,27 @@ theorem bool_distr (a b c : Bool) :
     mult_bool_and_prime (plus_bool_xor a b) c =
       plus_bool_xor (mult_bool_and_prime c b) (mult_bool_and_prime a c) :=
   by { ring iscommutativering_bool }
+
+-- Integer coefficients (issue #316): `x + x` is the one monomial `2 * x`, so numerals multiply
+-- and add as coefficients. `2` is `plus_Q one_Q one_Q`, the form the linarith spike writes.
+theorem coef_sum (x : Q) :
+    plus_Q (plus_Q x x) x = mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) x :=
+  by { ring iscommutativering_Q }
+
+theorem coef_sub (x : Q) :
+    plus_Q (plus_Q x x) (neg_Q (plus_Q (plus_Q x x) x)) = neg_Q x :=
+  by { ring iscommutativering_Q }
+
+theorem coef_mul (x y : Q) :
+    mult_Q (plus_Q x x) (plus_Q (plus_Q y y) y) =
+      mult_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))) (mult_Q y x) :=
+  by { ring iscommutativering_Q }
+
+theorem coef_cancel (x y : Q) :
+    plus_Q (mult_Q (plus_Q x x) (plus_Q y (neg_Q (plus_Q y y)))) (plus_Q (mult_Q x y) (mult_Q y x)) = zero_Q :=
+  by { ring iscommutativering_Q }
+
+theorem coef_generic.{u} {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A}
+    {o : One.{u} A} {neg : Neg.{u} A} (C : IsCommutativeRing.{u} plus mult z o neg) (a b : A) :
+    mult (plus a b) (plus a b) = plus (plus (mult a a) (mult (plus o o) (mult a b))) (mult b b) :=
+  by { ring C }

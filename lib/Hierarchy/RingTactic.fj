@@ -13,6 +13,31 @@ import Hierarchy.Monoid
 import Hierarchy.Group
 import Hierarchy.Ring
 
+-- Integer coefficients (issue #316): `ringtac_coef plus o n` is the numeral `n + 1`, written
+-- `plus o (plus o ... o)` with `n + 1` copies of `o`, so a normal form holds `8 * x` as one
+-- monomial `mult (ringtac_coef plus o 7) x`. `ringtac_cadd` and `ringtac_cmul` compute the index
+-- of a sum and of a product of two numerals; the kernel evaluates them on the literals the
+-- tactic emits.
+def ringtac_coef.{u} {A : U u} (plus : Plus.{u} A) (o : One.{u} A) (n : Nat) : A :=
+  match n with
+  | zero => o
+  | succ k => plus o (ringtac_coef.{u} plus o k)
+  end
+
+-- `ringtac_cadd a b = a + b + 1`: the numeral `(a + 1) + (b + 1)` is `ringtac_coef (ringtac_cadd a b)`.
+def ringtac_cadd (a b : Nat) : Nat :=
+  match a with
+  | zero => succ b
+  | succ k => succ (ringtac_cadd k b)
+  end
+
+-- `ringtac_cmul a b = (a + 1) * (b + 1) - 1`.
+def ringtac_cmul (a b : Nat) : Nat :=
+  match a with
+  | zero => b
+  | succ k => ringtac_cadd b (ringtac_cmul k b)
+  end
+
 section RingTactic
   universe u
   variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
@@ -90,4 +115,82 @@ section RingTactic
     ap011.{u, u, u} mult p q
   theorem ringtac_neg_cong {x y : A} (p : x = y) : neg x = neg y :=
     ap.{u, u} neg p
+
+  -- Coefficients: a monomial with coefficient `a + 1` is `mult (ringtac_coef plus o a) x`.
+  theorem ringtac_coef_add (a : Nat) : Pi (b : Nat) ->
+      plus (ringtac_coef.{u} plus o a) (ringtac_coef.{u} plus o b) = ringtac_coef.{u} plus o (ringtac_cadd a b) :=
+    match a with
+    | zero => fun b => <i> plus o (ringtac_coef.{u} plus o b)
+    | succ k => fun b =>
+        trans.{u} (sym.{u} (C.ring_plus_group.sg_assoc o (ringtac_coef.{u} plus o k) (ringtac_coef.{u} plus o b)))
+          (ap.{u, u} (plus o) (ringtac_coef_add.{u} C k b))
+    end
+  theorem ringtac_coef_mul (a : Nat) : Pi (b : Nat) ->
+      mult (ringtac_coef.{u} plus o a) (ringtac_coef.{u} plus o b) = ringtac_coef.{u} plus o (ringtac_cmul a b) :=
+    match a with
+    | zero => fun b => C.ring_mult_monoid.monoid_unit_l (ringtac_coef.{u} plus o b)
+    | succ k => fun b =>
+        trans.{u} (C.ring_distr_r o (ringtac_coef.{u} plus o k) (ringtac_coef.{u} plus o b))
+          (trans.{u} (ap011.{u, u, u} plus (C.ring_mult_monoid.monoid_unit_l (ringtac_coef.{u} plus o b))
+              (ringtac_coef_mul.{u} C k b))
+            (ringtac_coef_add.{u} C b (ringtac_cmul k b)))
+    end
+  theorem ringtac_scale_1 (x : A) : mult (ringtac_coef.{u} plus o 0) x = x :=
+    C.ring_mult_monoid.monoid_unit_l x
+  -- Merging copies at coefficient one directly: `x + x = 2 x`, `x + (b + 1) x = (b + 2) x` and
+  -- `(a + 1) x + x = (a + 2) x`; `ringtac_coef plus o (succ b)` is `plus o (ringtac_coef plus o b)`.
+  theorem ringtac_scale_add_1k (b : Nat) (x : A) :
+      plus x (mult (ringtac_coef.{u} plus o b) x) = mult (ringtac_coef.{u} plus o (succ b)) x :=
+    sym.{u} (trans.{u} (C.ring_distr_r o (ringtac_coef.{u} plus o b) x)
+      (ap.{u, u} (fun v => plus v (mult (ringtac_coef.{u} plus o b) x)) (C.ring_mult_monoid.monoid_unit_l x)))
+  theorem ringtac_scale_add_k1 (a : Nat) (x : A) :
+      plus (mult (ringtac_coef.{u} plus o a) x) x = mult (ringtac_coef.{u} plus o (succ a)) x :=
+    trans.{u} (C.ring_plus_group.abgroup_comm (mult (ringtac_coef.{u} plus o a) x) x) (ringtac_scale_add_1k.{u} C a x)
+  theorem ringtac_scale_dbl (x : A) : plus x x = mult (ringtac_coef.{u} plus o 1) x :=
+    trans.{u} (ap.{u, u} (plus x) (sym.{u} (C.ring_mult_monoid.monoid_unit_l x))) (ringtac_scale_add_1k.{u} C 0 x)
+  theorem ringtac_scale_add (a b : Nat) (x : A) :
+      plus (mult (ringtac_coef.{u} plus o a) x) (mult (ringtac_coef.{u} plus o b) x)
+        = mult (ringtac_coef.{u} plus o (ringtac_cadd a b)) x :=
+    trans.{u} (sym.{u} (C.ring_distr_r (ringtac_coef.{u} plus o a) (ringtac_coef.{u} plus o b) x))
+      (ap.{u, u} (fun v => mult v x) (ringtac_coef_add.{u} C a b))
+  theorem ringtac_scale_add_neg (a b : Nat) (x : A) :
+      plus (neg (mult (ringtac_coef.{u} plus o a) x)) (neg (mult (ringtac_coef.{u} plus o b) x))
+        = neg (mult (ringtac_coef.{u} plus o (ringtac_cadd a b)) x) :=
+    trans.{u} (sym.{u} (abgroup_inv_op.{u} C.ring_plus_group (mult (ringtac_coef.{u} plus o a) x)
+        (mult (ringtac_coef.{u} plus o b) x)))
+      (ap.{u, u} neg (ringtac_scale_add.{u} C a b x))
+  -- `(b + 1) + (d + 1)` copies less `b + 1` copies, and the reverse.
+  theorem ringtac_scale_sub (b d : Nat) (x : A) :
+      plus (mult (ringtac_coef.{u} plus o (ringtac_cadd b d)) x) (neg (mult (ringtac_coef.{u} plus o b) x))
+        = mult (ringtac_coef.{u} plus o d) x :=
+    trans.{u} (ap.{u, u} (fun v => plus v (neg (mult (ringtac_coef.{u} plus o b) x))) (sym.{u} (ringtac_scale_add.{u} C b d x)))
+      (trans.{u} (ap.{u, u} (fun v => plus v (neg (mult (ringtac_coef.{u} plus o b) x)))
+          (C.ring_plus_group.abgroup_comm (mult (ringtac_coef.{u} plus o b) x) (mult (ringtac_coef.{u} plus o d) x)))
+        (trans.{u} (sym.{u} (C.ring_plus_group.sg_assoc (mult (ringtac_coef.{u} plus o d) x)
+            (mult (ringtac_coef.{u} plus o b) x) (neg (mult (ringtac_coef.{u} plus o b) x))))
+          (trans.{u} (ap.{u, u} (plus (mult (ringtac_coef.{u} plus o d) x))
+              (C.ring_plus_group.group_inv_r (mult (ringtac_coef.{u} plus o b) x)))
+            (C.ring_plus_group.monoid_unit_r (mult (ringtac_coef.{u} plus o d) x)))))
+  theorem ringtac_scale_sub_neg (b d : Nat) (x : A) :
+      plus (mult (ringtac_coef.{u} plus o b) x) (neg (mult (ringtac_coef.{u} plus o (ringtac_cadd b d)) x))
+        = neg (mult (ringtac_coef.{u} plus o d) x) :=
+    trans.{u} (ap.{u, u} (fun v => plus (mult (ringtac_coef.{u} plus o b) x) (neg v)) (sym.{u} (ringtac_scale_add.{u} C b d x)))
+      (trans.{u} (ap.{u, u} (plus (mult (ringtac_coef.{u} plus o b) x))
+          (abgroup_inv_op.{u} C.ring_plus_group (mult (ringtac_coef.{u} plus o b) x) (mult (ringtac_coef.{u} plus o d) x)))
+        (trans.{u} (C.ring_plus_group.sg_assoc (mult (ringtac_coef.{u} plus o b) x)
+            (neg (mult (ringtac_coef.{u} plus o b) x)) (neg (mult (ringtac_coef.{u} plus o d) x)))
+          (trans.{u} (ap.{u, u} (fun v => plus v (neg (mult (ringtac_coef.{u} plus o d) x)))
+              (C.ring_plus_group.group_inv_r (mult (ringtac_coef.{u} plus o b) x)))
+            (C.ring_plus_group.monoid_unit_l (neg (mult (ringtac_coef.{u} plus o d) x))))))
+  -- `(a x) (b y) = (a b) (x y)`, with the product of the coefficients computed.
+  theorem ringtac_scale_mul (a b : Nat) (x y : A) :
+      mult (mult (ringtac_coef.{u} plus o a) x) (mult (ringtac_coef.{u} plus o b) y)
+        = mult (ringtac_coef.{u} plus o (ringtac_cmul a b)) (mult x y) :=
+    trans.{u} (sym.{u} (C.ring_mult_monoid.sg_assoc (ringtac_coef.{u} plus o a) x (mult (ringtac_coef.{u} plus o b) y)))
+      (trans.{u} (ap.{u, u} (mult (ringtac_coef.{u} plus o a))
+          (trans.{u} (C.ring_mult_monoid.sg_assoc x (ringtac_coef.{u} plus o b) y)
+            (trans.{u} (ap.{u, u} (fun v => mult v y) (C.cring_mult_comm x (ringtac_coef.{u} plus o b)))
+              (sym.{u} (C.ring_mult_monoid.sg_assoc (ringtac_coef.{u} plus o b) x y)))))
+        (trans.{u} (C.ring_mult_monoid.sg_assoc (ringtac_coef.{u} plus o a) (ringtac_coef.{u} plus o b) (mult x y))
+          (ap.{u, u} (fun v => mult v (mult x y)) (ringtac_coef_mul.{u} C a b))))
 end RingTactic
