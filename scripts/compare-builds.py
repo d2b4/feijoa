@@ -77,11 +77,16 @@ def main():
         if label in (l for l, _ in builds):
             ap.error(f"label {label} is used twice; name builds as LABEL=BIN")
         builds.append((label, os.path.abspath(path)))
+    if a.probes is not None:
+        if not os.path.isdir(a.probes):
+            ap.error(f"--probes {a.probes} is not a directory")
+        if not any(f.endswith(".fj") for f in os.listdir(a.probes)):
+            ap.error(f"--probes {a.probes} holds no .fj file")
     labels = [l for l, _ in builds]
     base = labels[0]
     differs = False
 
-    if a.probes:
+    if a.probes is not None:
         probes = sorted(f for f in os.listdir(a.probes) if f.endswith(".fj"))
         print("## Probes")
         print("probe | " + " | ".join(labels))
