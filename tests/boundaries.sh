@@ -3392,18 +3392,6 @@ def write(name, src):
 TRANS = ("def trans.{u} {A : U u} {x y z : A} (p : x = y) (q : y = z) : x = z :=\n"
          "  <i> hcom A 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)\n")
 
-def run(path, *args, expect=0):
-    r = subprocess.run([feijoa, "check", "--json", "--stats", *args, str(path)],
-                       capture_output=True, text=True, timeout=60)
-    assert r.returncode == expect, (path, args, r.returncode, r.stderr[-500:])
-    out = json.loads(r.stdout if expect == 0 else r.stderr)
-    return out
-
-def write(name, src):
-    p = scratch / f"{name}.fj"
-    p.write_text(src)
-    return p
-
 # --- workloads: name -> (n -> (source, extra args, expected exit)) ---
 def w97(n):   # once-used let chain with implicits (#97: exponential zeta substitution)
     body = "".join(f"  let a{i} := trans {'p' if i == 1 else f'a{i-1}'} p in\n" for i in range(1, n + 1))
@@ -3484,6 +3472,7 @@ def wBlow(n):  # negative control: D10's blow n does 2^n work at any fuel
 # 1. Usage: --stats needs --json and refuses runs whose work a cache hit or goal listing changes.
 good = write("StatsGood", f"module StatsGood\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x := trans p p\n")
 bad = write("StatsBad", "module StatsBad\ntheorem t (x : Nat) (p : x = succ x) : x = x := p\n")
+missing = write("StatsImp", "module StatsImp\nimport Nope\ntheorem t (x : Nat) (p : x = x) : x = x := p\n")
 for extra in ([], ["--json", "--goals"], ["--json", "--cache-dir", str(scratch / "c")],
               ["--json", "--emit-v1-dir", str(scratch / "e")], ["--emit-v1"]):
     r = check(good, "--stats", *extra)
@@ -3491,9 +3480,10 @@ for extra in ([], ["--json", "--goals"], ["--json", "--cache-dir", str(scratch /
 assert not (scratch / "c").exists() and not (scratch / "e").exists()
 
 # 2. Verdicts: the report or diagnostic with --stats is the one without it plus a "stats" field, in
-# V2 and --v1-strict, on acceptance and rejection; the counts repeat exactly, also under --timeout-ms.
+# V2 and --v1-strict, on acceptance and rejection, and on a missing import (MISSING_MODULE comes from
+# the check function, so it carries "stats" too); the counts repeat exactly, also under --timeout-ms.
 v1_good = write("StatsGoodV1", check(good, "--emit-v1").stdout.replace("module StatsGood", "module StatsGoodV1", 1))
-for path, mode, expect in ((good, [], 0), (bad, [], 1), (v1_good, ["--v1-strict"], 0)):
+for path, mode, expect in ((good, [], 0), (bad, [], 1), (missing, [], 1), (v1_good, ["--v1-strict"], 0)):
     plain = check(path, "--json", *mode)
     assert plain.returncode == expect, (path, plain.returncode, plain.stderr)
     with_stats = stats_of(path, *mode, expect=expect)
@@ -3504,10 +3494,12 @@ for path, mode, expect in ((good, [], 0), (bad, [], 1), (v1_good, ["--v1-strict"
     timed = stats_of(path, *mode, "--timeout-ms", "20000", expect=expect)["stats"]
     assert again == st == timed, (path, st, again, timed)
 assert stats_of(bad, expect=1)["code"] == "TYPE_MISMATCH"
+assert stats_of(missing, expect=1)["code"] == "MISSING_MODULE"
 
-# 3. Ratios. Each workload runs at N and 2N; the allocation count may grow by at most 1.25 * 2^p,
-# where p is the polynomial degree the workload shows on main (docs/design/compatibility.md §4.9).
-# Each issue's defect made its workload exponential. #258 joins when its fix merges; #152 has no
+# 3. Ratios. Each workload runs at N and 2N; the allocation count may grow by at most 1.25 * 2^p.
+# The bounds are empirical ceilings at the pinned N, not the workloads' degrees: #97 and #98 grow at
+# least cubically and #249 superlinearly over larger N (docs/design/compatibility.md §4.9, research
+# log). They still catch the exponential growth each issue's defect caused. #258 joins when its fix merges; #152 has no
 # workload here because nested disjunctive faces are exponential on main for another reason (#125).
 def allocations(name, wl, n):
     src, args, expect = wl(n)
