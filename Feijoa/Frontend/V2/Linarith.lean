@@ -34,6 +34,12 @@ open Feijoa.Frontend.V2.Ring
 
 /-! ## Exact rationals -/
 
+/-- `x = 0` for an integer, by matching: `BEq Int` pulls `Classical.choice` into every theorem
+    about the checker (ADR-05). -/
+def intIsZero : Int → Bool
+  | .ofNat 0 => true
+  | _ => false
+
 /-- A rational `num / den` with `den > 0`, kept in lowest terms. -/
 structure LRat where
   num : Int
@@ -55,10 +61,10 @@ def neg (a : LRat) : LRat := ⟨-a.num, a.den⟩
 def sub (a b : LRat) : LRat := add a (neg b)
 def mul (a b : LRat) : LRat := mk' (a.num * b.num) (a.den * b.den)
 def div (a b : LRat) : LRat :=
-  if b.num == 0 then zero
+  if intIsZero b.num then zero
   else if b.num > 0 then mk' (a.num * b.den) (a.den * b.num.natAbs)
   else mk' (-(a.num * b.den)) (a.den * b.num.natAbs)
-def isZero (a : LRat) : Bool := a.num == 0
+def isZero (a : LRat) : Bool := intIsZero a.num
 def isNeg (a : LRat) : Bool := decide (a.num < 0)
 def isPos (a : LRat) : Bool := decide (a.num > 0)
 def lt (a b : LRat) : Bool := (sub a b).isNeg
@@ -80,17 +86,17 @@ def monoInsert (a : Nat) : List Nat → List Nat
 def monoMul (m n : Monomial) : Monomial := m.foldr monoInsert n
 
 def polyAddTerm (m : Monomial) (c : Int) : Poly → Poly
-  | [] => if c == 0 then [] else [(m, c)]
+  | [] => if intIsZero c then [] else [(m, c)]
   | (m', c') :: rest =>
       match lexCmp m m' with
-      | .lt => if c == 0 then (m', c') :: rest else (m, c) :: (m', c') :: rest
-      | .eq => if c + c' == 0 then rest else (m', c + c') :: rest
+      | .lt => if intIsZero c then (m', c') :: rest else (m, c) :: (m', c') :: rest
+      | .eq => if intIsZero (c + c') then rest else (m', c + c') :: rest
       | .gt => (m', c') :: polyAddTerm m c rest
 
 def polyAdd (p q : Poly) : Poly := q.foldl (fun acc t => polyAddTerm t.1 t.2 acc) p
 
 def polyScale (k : Int) (p : Poly) : Poly :=
-  if k == 0 then [] else p.map (fun t => (t.1, k * t.2))
+  if intIsZero k then [] else p.map (fun t => (t.1, k * t.2))
 
 def polyMul (p q : Poly) : Poly :=
   p.foldl (fun acc t => q.foldl (fun acc2 u => polyAddTerm (monoMul t.1 u.1) (t.2 * u.2) acc2) acc) []
