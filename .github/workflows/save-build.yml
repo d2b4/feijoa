@@ -10,9 +10,10 @@
 # It starts from the .lake of that verify.yml run when it can find one (issue
 # #333): a successful run started by hand whose commit has main's exact tree,
 # from a branch that owns no `lake-*` cache of its own, so that the run began
-# from main's saved build as feijoa-runner requires. Otherwise it starts from
-# main's newest saved build, as before. Either way it runs the same builds, so
-# Lake rebuilds whatever is missing or out of date.
+# from main's saved build, as the owner's local supervisor (feijoa-runner,
+# outside this repository) requires. Otherwise it starts from main's newest
+# saved build, as before. Either way it runs the same builds, so Lake rebuilds
+# whatever is missing or out of date.
 #
 # A second job then publishes the same build in the prerelease `saved-build`,
 # where cloud workers can download it, and deletes the artifact it came from.
@@ -24,6 +25,8 @@ name: save-build
 on:
   push:
     branches: [main]
+    # Keep in step with WATCHED in verify.yml, which hands its build over
+    # only when a merge would start this workflow.
     paths:
       - "**.lean"
       - lakefile.toml
