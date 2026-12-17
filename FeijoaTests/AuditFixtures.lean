@@ -253,6 +253,28 @@ def countedArrayGetOpt {m : Type → Type} [Monad m] [MonadTick m] (xs : Array N
   MonadTick.tick
   pure xs[i]?
 
+open Feijoa in
+/-- Counted, and pushes onto an accumulator it passes on unshared (`Array.push`, `Nat.add`), as
+    `betaSpineStepM` does: passes. -/
+def countedArrayPush {m : Type → Type} [Monad m] [MonadTick m] :
+    List Nat → Nat → Array Nat → m (Array Nat)
+  | [], _, acc => do MonadTick.tick; pure acc
+  | u :: us, k, acc => do MonadTick.tick; countedArrayPush us (Nat.add k 1) (acc.push (u + k))
+
+open Feijoa in
+/-- Counted, and uses `Array.pop`, which is not on the constant-time list beside `Array.push`. -/
+def countedArrayPop {m : Type → Type} [Monad m] [MonadTick m] (xs : Array Nat) :
+    m (Array Nat) := do
+  MonadTick.tick
+  pure xs.pop
+
+open Feijoa in
+/-- Counted, and appends two arrays (`++`), which copies and is not on the constant-time list. -/
+def countedArrayAppend {m : Type → Type} [Monad m] [MonadTick m] (xs ys : Array Nat) :
+    m (Array Nat) := do
+  MonadTick.tick
+  pure (xs ++ ys)
+
 /-- Five constructors so a two-arm match (`| .c0 => … | _ => …`) compiles through a
     compiler-generated `_sparseCasesOn` helper. -/
 inductive SparseTag where

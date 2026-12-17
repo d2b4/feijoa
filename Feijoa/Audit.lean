@@ -297,6 +297,104 @@ example :
       (Feijoa.Extract.extCofSatIdBoolM (m := Feijoa.Cost) φ).val = Feijoa.Extract.extCofSatIdBool φ :=
   @Feijoa.Extract.extCofSatIdBoolM_val
 
+-- Issue #124 (row 2): counted sources of the reducer's other helpers (`Feijoa.Cost.ExtractReduce`).
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm 0 0),
+      (t.closedShiftFastM (m := Feijoa.Cost) (d := d) (n := n)).cost ≤ t.size + t.cofSize :=
+  @Feijoa.Syntax.Tm.closedShiftFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm 0 0),
+      (t.closedShiftFastM (m := Feijoa.Cost) (d := d) (n := n)).val = t.closedShiftFast :=
+  @Feijoa.Syntax.Tm.closedShiftFastM_val
+
+example :
+    ∀ (S : Feijoa.Syntax.Sig) (c : Feijoa.Syntax.DeclId), (S.lookupM (m := Feijoa.Cost) c).cost = 1 :=
+  @Feijoa.Syntax.Sig.lookupM_cost
+
+example :
+    ∀ (S : Feijoa.Syntax.Sig) (c : Feijoa.Syntax.DeclId), (S.lookupM (m := Feijoa.Cost) c).val = S.lookup c :=
+  @Feijoa.Syntax.Sig.lookupM_val
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d n) (acc : List (Feijoa.Syntax.Tm d n)),
+      (Feijoa.Syntax.peelAppsM (m := Feijoa.Cost) t acc).cost + acc.length =
+        (Feijoa.Syntax.peelApps t acc).2.length + 1 :=
+  @Feijoa.Syntax.peelAppsM_cost
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d n) (acc : List (Feijoa.Syntax.Tm d n)),
+      (Feijoa.Syntax.peelAppsM (m := Feijoa.Cost) t acc).val = Feijoa.Syntax.peelApps t acc :=
+  @Feijoa.Syntax.peelAppsM_val
+
+example :
+    ∀ {d n : Nat} (head : Feijoa.Syntax.Tm d n) (us : List (Feijoa.Syntax.Tm d n)),
+      (Feijoa.Syntax.mkAppsM (m := Feijoa.Cost) head us).cost = us.length + 1 :=
+  @Feijoa.Syntax.mkAppsM_cost
+
+example :
+    ∀ {d n : Nat} (head : Feijoa.Syntax.Tm d n) (us : List (Feijoa.Syntax.Tm d n)),
+      (Feijoa.Syntax.mkAppsM (m := Feijoa.Cost) head us).val = Feijoa.Syntax.mkApps head us :=
+  @Feijoa.Syntax.mkAppsM_val
+
+example :
+    ∀ {d n k : Nat} (body : Feijoa.Syntax.Tm d (n + k)) (acc : Array (Feijoa.Syntax.Tm d n))
+      (hlen : acc.size = k) (us : List (Feijoa.Syntax.Tm d n)),
+      (Feijoa.Syntax.betaSpineStepM (m := Feijoa.Cost) body acc hlen us).cost ≤
+        us.length + 1 + body.size * ((acc.toList.map fun u => u.size + u.cofSize).sum +
+          (us.map fun u => u.size + u.cofSize).sum + 1) :=
+  @Feijoa.Syntax.betaSpineStepM_cost_le
+
+example :
+    ∀ {d n k : Nat} (body : Feijoa.Syntax.Tm d (n + k)) (acc : Array (Feijoa.Syntax.Tm d n))
+      (hlen : acc.size = k) (us : List (Feijoa.Syntax.Tm d n)),
+      (Feijoa.Syntax.betaSpineStepM (m := Feijoa.Cost) body acc hlen us).val =
+        Feijoa.Syntax.betaSpineStep body acc hlen us :=
+  @Feijoa.Syntax.betaSpineStepM_val
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d (n + 1)) (u : Feijoa.Syntax.Tm d n),
+      (t.tsubst1FastM (m := Feijoa.Cost) u).cost ≤ t.size * (u.size + u.cofSize + 1) :=
+  @Feijoa.Syntax.Tm.tsubst1FastM_cost_le
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d (n + 1)) (u : Feijoa.Syntax.Tm d n),
+      (t.tsubst1FastM (m := Feijoa.Cost) u).val = t.tsubst1Fast u :=
+  @Feijoa.Syntax.Tm.tsubst1FastM_val
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d (n + 2)) (u1 u0 : Feijoa.Syntax.Tm d n),
+      (t.tsubst2FastM (m := Feijoa.Cost) u1 u0).cost ≤
+        t.size * ((u1.size + u1.cofSize) + (u0.size + u0.cofSize) + 1) :=
+  @Feijoa.Syntax.Tm.tsubst2FastM_cost_le
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d (n + 2)) (u1 u0 : Feijoa.Syntax.Tm d n),
+      (t.tsubst2FastM (m := Feijoa.Cost) u1 u0).val = t.tsubst2Fast u1 u0 :=
+  @Feijoa.Syntax.Tm.tsubst2FastM_val
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d (n + 3)) (u2 u1 u0 : Feijoa.Syntax.Tm d n),
+      (t.tsubst3FastM (m := Feijoa.Cost) u2 u1 u0).cost ≤
+        t.size * ((u2.size + u2.cofSize) + (u1.size + u1.cofSize) + (u0.size + u0.cofSize) + 1) :=
+  @Feijoa.Syntax.Tm.tsubst3FastM_cost_le
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d (n + 3)) (u2 u1 u0 : Feijoa.Syntax.Tm d n),
+      (t.tsubst3FastM (m := Feijoa.Cost) u2 u1 u0).val = t.tsubst3Fast u2 u1 u0 :=
+  @Feijoa.Syntax.Tm.tsubst3FastM_val
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm (d + 1) n) (r : Feijoa.Syntax.Dim d),
+      (t.dsubst1FastM (m := Feijoa.Cost) r).cost = t.size + t.cofSize :=
+  @Feijoa.Syntax.Tm.dsubst1FastM_cost
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm (d + 1) n) (r : Feijoa.Syntax.Dim d),
+      (t.dsubst1FastM (m := Feijoa.Cost) r).val = t.dsubst1Fast r :=
+  @Feijoa.Syntax.Tm.dsubst1FastM_val
+
 -- Issue #124 (row 2): the HIT and cubical reducts' counted sources (`Feijoa.Cost.Reducts`) and the
 -- `Cof` shorthands they call. A reduct that only shifts and substitutes dimensions takes exactly one
 -- step plus `size + cofSize` per pass; one that substitutes a term into a motive takes at most a
@@ -1092,6 +1190,24 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubstFastM_val
 #print axioms Feijoa.Extract.extCofSatIdBoolM_cost_le
 #print axioms Feijoa.Extract.extCofSatIdBoolM_val
+#print axioms Feijoa.Syntax.Tm.closedShiftFastM_cost_le
+#print axioms Feijoa.Syntax.Tm.closedShiftFastM_val
+#print axioms Feijoa.Syntax.Sig.lookupM_cost
+#print axioms Feijoa.Syntax.Sig.lookupM_val
+#print axioms Feijoa.Syntax.peelAppsM_cost
+#print axioms Feijoa.Syntax.peelAppsM_val
+#print axioms Feijoa.Syntax.mkAppsM_cost
+#print axioms Feijoa.Syntax.mkAppsM_val
+#print axioms Feijoa.Syntax.betaSpineStepM_cost_le
+#print axioms Feijoa.Syntax.betaSpineStepM_val
+#print axioms Feijoa.Syntax.Tm.tsubst1FastM_cost_le
+#print axioms Feijoa.Syntax.Tm.tsubst1FastM_val
+#print axioms Feijoa.Syntax.Tm.tsubst2FastM_cost_le
+#print axioms Feijoa.Syntax.Tm.tsubst2FastM_val
+#print axioms Feijoa.Syntax.Tm.tsubst3FastM_cost_le
+#print axioms Feijoa.Syntax.Tm.tsubst3FastM_val
+#print axioms Feijoa.Syntax.Tm.dsubst1FastM_cost
+#print axioms Feijoa.Syntax.Tm.dsubst1FastM_val
 #print axioms Feijoa.Syntax.fhcomFillFastM_cost
 #print axioms Feijoa.Syntax.fhcomFillFastM_val
 #print axioms Feijoa.Syntax.fhcomFillFast_weight
