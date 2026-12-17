@@ -9,7 +9,6 @@ import Feijoa.Cost.ExtractReduce
 import Feijoa.Cost.TermEq
 import Feijoa.Cost.Reducts
 import Feijoa.Cost.CofDec
-import Feijoa.Cost.ExtractWhnf
 import Feijoa.Cost.KernelWhnf
 
 /-!
@@ -919,57 +918,6 @@ example :
     ∀ {d n : Nat} (a b : Feijoa.Syntax.Tm d n), (a.beqM (m := Feijoa.Cost) b).val = decide (a = b) :=
   @Feijoa.Syntax.Tm.beqM_val
 
--- Issue #124 (row 2): the reducer itself. Production runs `extWhnfTmM`/`extNormTyM` in `Id`
--- (`extWhnfTmFast`, `extNormTyFast`), which equal the definitions the soundness proofs use; the
--- `Cost` run returns the same value (`Feijoa.Extract.Reduce.Run`, `Feijoa.Cost.ExtractWhnf`).
-
-example :
-    ∀ (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (t : Feijoa.Syntax.Tm d n),
-      Feijoa.Extract.extWhnfTmFast fuel S t = Feijoa.Extract.extWhnfTm fuel S t :=
-  @Feijoa.Extract.extWhnfTmFast_eq
-
-example :
-    ∀ (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (A : Feijoa.Syntax.Ty d n),
-      Feijoa.Extract.extNormTyFast fuel S A = Feijoa.Extract.extNormTy fuel S A :=
-  @Feijoa.Extract.extNormTyFast_eq
-
-example :
-    ∀ (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (A : Feijoa.Syntax.Ty d n),
-      (Feijoa.Extract.extWhnfTyM (m := Feijoa.Cost) fuel S A).val =
-        Feijoa.Extract.extWhnfTy fuel S A :=
-  @Feijoa.Extract.extWhnfTyM_val
-
-example :
-    ∀ (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (t : Feijoa.Syntax.Tm d n),
-      (Feijoa.Extract.extWhnfTmM (m := Feijoa.Cost) fuel S t).val =
-        Feijoa.Extract.extWhnfTm fuel S t :=
-  @Feijoa.Extract.extWhnfTmM_val
-
-example :
-    ∀ (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (A : Feijoa.Syntax.Ty d n),
-      (Feijoa.Extract.extNormTyM (m := Feijoa.Cost) fuel S A).val =
-        Feijoa.Extract.extNormTy fuel S A :=
-  @Feijoa.Extract.extNormTyM_val
-
-example :
-    ∀ (ls : List Feijoa.Syntax.Lvl) (k : Nat),
-      (Feijoa.Syntax.Lvl.listLenEqM (m := Feijoa.Cost) ls k).val = decide (ls.length = k) :=
-  @Feijoa.Syntax.Lvl.listLenEqM_val
-
-example :
-    ∀ (ls : List Feijoa.Syntax.Lvl) (k : Nat),
-      (Feijoa.Syntax.Lvl.listLenEqM (m := Feijoa.Cost) ls k).cost = min ls.length k + 1 :=
-  @Feijoa.Syntax.Lvl.listLenEqM_cost
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n),
-      (A.isF2SkeletonM (m := Feijoa.Cost)).val = A.isF2Skeleton :=
-  @Feijoa.Syntax.Ty.isF2SkeletonM_val
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n), (A.isF2SkeletonM (m := Feijoa.Cost)).cost ≤ A.size :=
-  @Feijoa.Syntax.Ty.isF2SkeletonM_cost_le
-
 -- Issue #124 (row 2): the HIT and cubical reducts' counted sources (`Feijoa.Cost.Reducts`) and the
 -- `Cof` shorthands they call. A reduct that only shifts and substitutes dimensions takes exactly one
 -- step plus `size + cofSize` per pass; one that substitutes a term into a motive takes at most a
@@ -1877,15 +1825,6 @@ example :
 #print axioms Feijoa.Syntax.Cof.beqM_val
 #print axioms Feijoa.Syntax.Ty.beqM_val
 #print axioms Feijoa.Syntax.Tm.beqM_val
-#print axioms Feijoa.Extract.extWhnfTmFast_eq
-#print axioms Feijoa.Extract.extNormTyFast_eq
-#print axioms Feijoa.Extract.extWhnfTyM_val
-#print axioms Feijoa.Extract.extWhnfTmM_val
-#print axioms Feijoa.Extract.extNormTyM_val
-#print axioms Feijoa.Syntax.Lvl.listLenEqM_val
-#print axioms Feijoa.Syntax.Lvl.listLenEqM_cost
-#print axioms Feijoa.Syntax.Ty.isF2SkeletonM_val
-#print axioms Feijoa.Syntax.Ty.isF2SkeletonM_cost_le
 #print axioms Feijoa.Syntax.fhcomFillFastM_cost
 #print axioms Feijoa.Syntax.fhcomFillFastM_val
 #print axioms Feijoa.Syntax.fhcomFillFast_weight

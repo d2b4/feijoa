@@ -91,11 +91,11 @@ theorem Cof.dsubst1FastM_id {d : Nat} (a : Cof (d + 1)) (r : Dim d) :
 
 /-! ### The extraction reducer's other helpers (issue #124, row 2)
 
-Counted sources for the remaining helpers that `Extract.extWhnfTm` calls. The extraction reducer's
-production run (`extWhnfTmFast`/`extNormTyFast`, `Feijoa/Extract/Reduce/Defs.lean`) runs these
-sources in `Id`; the helpers' own definitions stay for the kernel, the proofs and other callers.
-Each `_id` theorem below shows the `Id` run of a source is that definition, and
-`Feijoa/Cost/ExtractReduce.lean` proves each `Cost` run's value and count. -/
+Counted sources for the remaining helpers that `Extract.extWhnfTm` calls. The extraction reducer
+calls the helpers' own definitions; the kernel reducer's production run (`whnfTyFast`/`whnfTmFast`,
+`Feijoa/Kernel/Eval/Source.lean`) runs these sources in `Id`. Each `_id` theorem below shows the
+`Id` run of a source is that definition, and `Feijoa/Cost/ExtractReduce.lean` proves each `Cost`
+run's value and count. -/
 
 /-- `Tm.closedShiftFast`'s counted source. The three cases do not overlap, so no `Eq.ndrec_symm`
     cast appears (the catch-all `| d, n =>` after `| 0, 0 =>` in production compiles to one, which

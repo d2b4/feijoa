@@ -249,9 +249,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
         dsimp only at h
         have hTE := hExp E rfl; subst T_true
         cases hNormE : extNormTy normFuel S E with
-        | none => rw [extNormTyFast_eq, hNormE] at h; cases h
+        | none => rw [hNormE] at h; cases h
         | some E' =>
-            rw [extNormTyFast_eq, hNormE] at h; dsimp only at h
+            rw [hNormE] at h; dsimp only at h
             obtain ⟨hEE', _⟩ := (extNormTy_red normFuel S hNormE).sound hSig (ht.tyWf hSig)
             have htE' : HasType S [] Γ t E' := .conv ht hEE'
             cases hErE : eraseCoreTy E' with
@@ -317,9 +317,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                   dsimp only at hlen hTyEq
                   simp only [hlen, ↓reduceIte] at hB
                   cases hNormA : extNormTy normFuel S (A.lsubst ls) with
-                  | none => rw [extNormTyFast_eq, hNormA] at hB; cases hB
+                  | none => rw [hNormA] at hB; cases hB
                   | some A' =>
-                      rw [extNormTyFast_eq, hNormA] at hB; dsimp only at hB
+                      rw [hNormA] at hB; dsimp only at hB
                       have hBodyTy : HasType S [] .nil (body.lsubst ls) (A.lsubst ls) :=
                         (sigWf_lookup_def hSig hc).2.2.lsubst ls
                       obtain ⟨hAA', _⟩ := (extNormTy_red normFuel S hNormA).sound hSig (hBodyTy.tyWf hSig)
@@ -418,9 +418,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       simp only [lowerTmWith.lowerBody, Ty.tsubst1Fast_eq] at hB
       obtain ⟨hCwf, hScrTy, h0Ty, h1Ty, hTyEq⟩ := ht_b.inv_boolRec hSig
       cases hNormC : extNormTy normFuel S C with
-      | none => rw [extNormTyFast_eq, hNormC] at hB; cases hB
+      | none => rw [hNormC] at hB; cases hB
       | some C' =>
-          rw [extNormTyFast_eq, hNormC] at hB; dsimp only at hB
+          rw [hNormC] at hB; dsimp only at hB
           obtain ⟨hCC', hC'wf⟩ := (extNormTy_red normFuel S hNormC).sound hSig hCwf
           have h0Ty' : HasType S [] Γ u0 (C'.tsubst1 .true) :=
             .conv h0Ty (hCC'.tsubst1 ht_b.ctxWf (.true ht_b.ctxWf))
@@ -516,9 +516,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       simp only [lowerTmWith.lowerBody, Ty.tsubstFast_eq, FastTSub.toTSub] at hB
       obtain ⟨hCwf, hZTy, hSTy, hScrTy, hTyEq⟩ := ht_b.inv_natRec hSig
       cases hNormC : extNormTy normFuel S C with
-      | none => rw [extNormTyFast_eq, hNormC] at hB; cases hB
+      | none => rw [hNormC] at hB; cases hB
       | some C' =>
-          rw [extNormTyFast_eq, hNormC] at hB; dsimp only at hB
+          rw [hNormC] at hB; dsimp only at hB
           obtain ⟨hCC', hC'wf⟩ := (extNormTy_red normFuel S hNormC).sound hSig hCwf
           have hZTy' : HasType S [] Γ z (C'.tsubst1 .zero) :=
             .conv hZTy (hCC'.tsubst1 ht_b.ctxWf (.zero ht_b.ctxWf))
@@ -745,9 +745,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       simp only [lowerTmWith.lowerBody, Ty.tsubstFast_eq, FastTSub.toTSub] at hB
       obtain ⟨A0, B0, hA0wf, hB0wf, hCwf, huTy, hvTy, hScrTy, hTyEq⟩ := ht_b.inv_sumRec hSig
       cases hNormC : extNormTy normFuel S C with
-      | none => rw [extNormTyFast_eq, hNormC] at hB; cases hB
+      | none => rw [hNormC] at hB; cases hB
       | some C' =>
-          rw [extNormTyFast_eq, hNormC] at hB; dsimp only at hB
+          rw [hNormC] at hB; dsimp only at hB
           obtain ⟨hCC', hC'wf⟩ := (extNormTy_red normFuel S hNormC).sound hSig hCwf
           have hTyEq' : TyEq S [] Γ (C'.tsubst1 scr) T_b :=
             (hCC'.sym.tsubst1 ht_b.ctxWf hScrTy).trans hTyEq
@@ -942,9 +942,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       simp only [lowerTmWith.lowerBody] at hB
       obtain ⟨B0, hAwf, hBodyTy0, hPiEq⟩ := ht_b.inv_lam hSig
       cases hNormA : extNormTy normFuel S A with
-      | none => rw [extNormTyFast_eq, hNormA] at hB; cases hB
+      | none => rw [hNormA] at hB; cases hB
       | some A' =>
-          rw [extNormTyFast_eq, hNormA] at hB; dsimp only at hB
+          rw [hNormA] at hB; dsimp only at hB
           obtain ⟨hAA', hA'wf⟩ := (extNormTy_red normFuel S hNormA).sound hSig hAwf
           have hBodyTyA' : HasType S [] (.snoc Γ A') body B0 := hBodyTy0.ctxConv1 hA'wf hAA'.sym
           have hPiEq' : TyEq S [] Γ (.pi A' B0) T_b :=
@@ -1203,7 +1203,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
            match appDirect with
            | .ok res => Except.ok res
            | .error (.liveCubicalOp _) | .error .cannotInfer | .error .irTypeMismatch | .error .expectedPi =>
-               match extWhnfTmFast normFuel S f with
+               match extWhnfTm normFuel S f with
                | none => Except.error (ExtractErr.fuelExhausted chain)
                | some f' =>
                    if f' = f then appDirect
@@ -1324,9 +1324,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
             cases err with
             | liveCubicalOp _ | cannotInfer | irTypeMismatch | expectedPi =>
                 cases hwh : extWhnfTm normFuel S f with
-                | none => rw [extWhnfTmFast_eq, hwh] at hG; cases hG
+                | none => rw [hwh] at hG; cases hG
                 | some f' =>
-                    rw [extWhnfTmFast_eq, hwh] at hG
+                    rw [hwh] at hG
                     by_cases hsame : f' = f
                     · simp [hsame] at hG
                     · simp only [hsame, ↓reduceIte] at hG
@@ -1342,9 +1342,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           obtain ⟨B1, hAwf, hBodyTy, hPiEq⟩ := hfTy.inv_lam hSig
           obtain ⟨hAA0, hB1B0⟩ := hPiEq.pi_inj hSig
           cases hNormA : extNormTy normFuel S A with
-          | none => rw [extNormTyFast_eq, hNormA] at hB; cases hB
+          | none => rw [hNormA] at hB; cases hB
           | some A' =>
-              rw [extNormTyFast_eq, hNormA] at hB; dsimp only at hB
+              rw [hNormA] at hB; dsimp only at hB
               obtain ⟨hAA', hA'wf⟩ := (extNormTy_red normFuel S hNormA).sound hSig hAwf
               split at hB
               · next tA hA =>
@@ -1523,9 +1523,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       simp only [lowerTmWith.lowerBody] at hB
       obtain ⟨A0, B0, hpTy, hTyEq⟩ := ht_b.inv_fst hSig
       cases hwh : extWhnfTm normFuel S p with
-      | none => rw [extWhnfTmFast_eq, hwh] at hB; cases hB
+      | none => rw [hwh] at hB; cases hB
       | some p' =>
-          rw [extWhnfTmFast_eq, hwh] at hB
+          rw [hwh] at hB
           have hredP : TmRed S p p' := extWhnfTm_red normFuel S hwh
           have hFstGeneral :
               (match lowerNext chain ec p none with
@@ -1626,9 +1626,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       simp only [lowerTmWith.lowerBody, Ty.tsubst1Fast_eq] at hB
       obtain ⟨A0, B0, hpTy, hTyEq⟩ := ht_b.inv_snd hSig
       cases hwh : extWhnfTm normFuel S p with
-      | none => rw [extWhnfTmFast_eq, hwh] at hB; cases hB
+      | none => rw [hwh] at hB; cases hB
       | some p' =>
-          rw [extWhnfTmFast_eq, hwh] at hB
+          rw [hwh] at hB
           have hredP : TmRed S p p' := extWhnfTm_red normFuel S hwh
           have hSndGeneral :
               (match lowerNext chain ec p none with
@@ -1747,16 +1747,16 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
   | .papp p r =>
       simp only [lowerTmWith.lowerBody, Tm.dsubst1Fast_eq] at hB
       have hPappWhnf :
-          (match extWhnfTmFast normFuel S p with
+          (match extWhnfTm normFuel S p with
            | none => Except.error (ExtractErr.fuelExhausted chain)
            | some (.plam body) => lowerNext chain ec (body.dsubst1 r) exp_b
            | some _ => Except.error (ExtractErr.liveCubicalOp chain)) = .ok res →
           LowerSound S ec (.papp p r) T_b exp_b res := by
         intro hW
         cases hwh : extWhnfTm normFuel S p with
-        | none => rw [extWhnfTmFast_eq, hwh] at hW; cases hW
+        | none => rw [hwh] at hW; cases hW
         | some p' =>
-            rw [extWhnfTmFast_eq, hwh] at hW
+            rw [hwh] at hW
             cases p' with
             | plam body =>
                 have hred : TmRed S (.papp p r) (body.dsubst1 r) :=
@@ -1804,9 +1804,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
         | false =>
             rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
             cases hNormA : extNormTy normFuel S A with
-            | none => rw [extNormTyFast_eq, hNormA] at hB; cases hB
+            | none => rw [hNormA] at hB; cases hB
             | some A' =>
-                rw [extNormTyFast_eq, hNormA] at hB; dsimp only at hB
+                rw [hNormA] at hB; dsimp only at hB
                 have hStepA : TmRed S (.com A r r' φ t1 b1) (.com A' r r' φ t1 b1) :=
                   .com_ty_step (extNormTy_red normFuel S hNormA)
                 have htA' : HasType S [] Γ (.com A' r r' φ t1 b1) T_b :=
@@ -2035,9 +2035,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       simp only [lowerTmWith.lowerBody] at hB
       obtain ⟨hAwf, huA, hTyEq⟩ := ht_b.inv_ann hSig
       cases hNormA : extNormTy normFuel S A with
-      | none => rw [extNormTyFast_eq, hNormA] at hB; cases hB
+      | none => rw [hNormA] at hB; cases hB
       | some A' =>
-          rw [extNormTyFast_eq, hNormA] at hB; dsimp only at hB
+          rw [hNormA] at hB; dsimp only at hB
           obtain ⟨hAA', _⟩ := (extNormTy_red normFuel S hNormA).sound hSig hAwf
           have huA' : HasType S [] Γ u A' := .conv huA hAA'
           obtain ⟨rU, hrU, hFin⟩ := except_ok_bind hB
@@ -2073,9 +2073,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       | false =>
           rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
           cases hwh : extWhnfTm normFuel S g with
-          | none => rw [extWhnfTmFast_eq, hwh] at hB; cases hB
+          | none => rw [hwh] at hB; cases hB
           | some g' =>
-              rw [extWhnfTmFast_eq, hwh] at hB
+              rw [hwh] at hB
               have hredG := extWhnfTm_red normFuel S hwh
               cases g' with
               | glueTm φ' T' e' B' u' a' =>
@@ -2283,9 +2283,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       simp only [lowerTmWith.lowerBody, Ty.tsubstFast_eq, FastTSub.toTSub] at hB
       obtain ⟨A0, hA0wf, hCwf, hZTy, hCTy, hScrTy, hTyEq⟩ := ht_b.inv_listRec hSig
       cases hNormC : extNormTy normFuel S C with
-      | none => rw [extNormTyFast_eq, hNormC] at hB; cases hB
+      | none => rw [hNormC] at hB; cases hB
       | some C' =>
-          rw [extNormTyFast_eq, hNormC] at hB; dsimp only at hB
+          rw [hNormC] at hB; dsimp only at hB
           obtain ⟨hCC', hC'wf⟩ := (extNormTy_red normFuel S hNormC).sound hSig hCwf
           have hTyEq' : TyEq S [] Γ (C'.tsubst1 scr) T_b :=
             (hCC'.sym.tsubst1 ht_b.ctxWf hScrTy).trans hTyEq
@@ -2545,9 +2545,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
   | .s1Rec C b l x =>
       simp only [lowerTmWith.lowerBody] at hB
       cases hwh : extWhnfTm normFuel S (.s1Rec C b l x) with
-      | none => rw [extWhnfTmFast_eq, hwh] at hB; cases hB
+      | none => rw [hwh] at hB; cases hB
       | some t' =>
-          rw [extWhnfTmFast_eq, hwh] at hB
+          rw [hwh] at hB
           by_cases heq : t' = .s1Rec C b l x
           · simp [heq] at hB
           · simp only [heq, ↓reduceIte] at hB
@@ -2557,9 +2557,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
   | .suspRec C nTerm sTerm m x =>
       simp only [lowerTmWith.lowerBody] at hB
       cases hwh : extWhnfTm normFuel S (.suspRec C nTerm sTerm m x) with
-      | none => rw [extWhnfTmFast_eq, hwh] at hB; cases hB
+      | none => rw [hwh] at hB; cases hB
       | some t' =>
-          rw [extWhnfTmFast_eq, hwh] at hB
+          rw [hwh] at hB
           by_cases heq : t' = .suspRec C nTerm sTerm m x
           · simp [heq] at hB
           · simp only [heq, ↓reduceIte] at hB
@@ -2569,9 +2569,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
   | .truncRec C f sq x =>
       simp only [lowerTmWith.lowerBody] at hB
       cases hwh : extWhnfTm normFuel S (.truncRec C f sq x) with
-      | none => rw [extWhnfTmFast_eq, hwh] at hB; cases hB
+      | none => rw [hwh] at hB; cases hB
       | some t' =>
-          rw [extWhnfTmFast_eq, hwh] at hB
+          rw [hwh] at hB
           by_cases heq : t' = .truncRec C f sq x
           · simp [heq] at hB
           · simp only [heq, ↓reduceIte] at hB
@@ -2581,9 +2581,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
   | .idRec A a0 C dTerm e =>
       simp only [lowerTmWith.lowerBody] at hB
       cases hwh : extWhnfTm normFuel S (.idRec A a0 C dTerm e) with
-      | none => rw [extWhnfTmFast_eq, hwh] at hB; cases hB
+      | none => rw [hwh] at hB; cases hB
       | some t' =>
-          rw [extWhnfTmFast_eq, hwh] at hB
+          rw [hwh] at hB
           by_cases heq : t' = .idRec A a0 C dTerm e
           · simp [heq] at hB
           · simp only [heq, ↓reduceIte] at hB
@@ -2593,9 +2593,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
   | .quotRec C f eq tr x =>
       simp only [lowerTmWith.lowerBody] at hB
       cases hwh : extWhnfTm normFuel S (.quotRec C f eq tr x) with
-      | none => rw [extWhnfTmFast_eq, hwh] at hB; cases hB
+      | none => rw [hwh] at hB; cases hB
       | some t' =>
-          rw [extWhnfTmFast_eq, hwh] at hB
+          rw [hwh] at hB
           by_cases heq : t' = .quotRec C f eq tr x
           · simp [heq] at hB
           · simp only [heq, ↓reduceIte] at hB
@@ -2605,9 +2605,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
   | .pushoutRec M fl fr fg x =>
       simp only [lowerTmWith.lowerBody] at hB
       cases hwh : extWhnfTm normFuel S (.pushoutRec M fl fr fg x) with
-      | none => rw [extWhnfTmFast_eq, hwh] at hB; cases hB
+      | none => rw [hwh] at hB; cases hB
       | some t' =>
-          rw [extWhnfTmFast_eq, hwh] at hB
+          rw [hwh] at hB
           by_cases heq : t' = .pushoutRec M fl fr fg x
           · simp [heq] at hB
           · simp only [heq, ↓reduceIte] at hB
@@ -2617,9 +2617,9 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
   | .coeHit A r r' b =>
       simp only [lowerTmWith.lowerBody] at hB
       cases hwh : extWhnfTm normFuel S (.coeHit A r r' b) with
-      | none => rw [extWhnfTmFast_eq, hwh] at hB; cases hB
+      | none => rw [hwh] at hB; cases hB
       | some t' =>
-          rw [extWhnfTmFast_eq, hwh] at hB
+          rw [hwh] at hB
           by_cases heq : t' = .coeHit A r r' b
           · simp [heq] at hB
           · simp only [heq, ↓reduceIte] at hB

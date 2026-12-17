@@ -57,7 +57,7 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool := 
   | some ⟨_, .opaqueDecl _, _⟩ => .error (.dependsOnOpaque [entry] entry)
   | some ⟨_, .defDecl _, _ + 1⟩ => .error .nonDataExportType
   | some ⟨A, .defDecl body, 0⟩ =>
-      match extNormTyFast fuel S A with
+      match extNormTy fuel S A with
       | none => .error (.fuelExhausted [entry])
       | some A' => do
           let sh ← eraseCoreShape A'

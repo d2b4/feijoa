@@ -448,29 +448,4 @@ private def lvlSig : Sig :=
   [[], [.zero], [.succ .zero, .lvar 4], [.lvar 0, .lvar 1, .lvar 2]].all fun ls =>
     Tm.lsubstFast ls t == Tm.lsubst ls t
 
-/-! ### Production runs the counted reducer (issue #124, row 2)
-
-`extWhnfTmFast`/`extNormTyFast` are `extWhnfTmM`/`extNormTyM` run in `Id`; `extWhnfTmFast_eq` and
-`extNormTyFast_eq` prove them equal to `extWhnfTm`/`extNormTy`. These guards compare the two on the
-inputs above and at the boundaries of the counted `ls.length = u` check (one level short, exact,
-one level long), at fuel `0`, and on an `F2` skeleton and a type that needs `El` decoding. -/
-
-#guard (List.range 10).all fun fuel =>
-  [unglueOf .cbot .cbot .tt .tt .nat .nat, unglueOf .cbot (.cor .cbot .cbot) .tt .tt .nat .nat,
-   unglueOf .cbot .cbot .tt .zero .nat .nat, unglueOf .cbot .cbot .tt .tt .nat .bool].all fun t =>
-    extWhnfTmFast fuel Sig.nil t == extWhnfTm fuel Sig.nil t
-#guard [[], [.zero], [.zero, .lvar 5], [.zero, .lvar 5, .lvar 6]].all fun ls =>
-  (List.range 4).all fun fuel =>
-    extWhnfTmFast fuel lvlSig (Tm.const (d := 0) (n := 0) 0 ls) ==
-      extWhnfTm fuel lvlSig (Tm.const (d := 0) (n := 0) 0 ls)
-#guard extWhnfTmFast 8 lvlSig (Tm.const (d := 0) (n := 0) 0 [.zero, .lvar 5, .lvar 6]) ==
-  some (.const 0 [.zero, .lvar 5, .lvar 6])
-#guard extWhnfTmFast 0 Sig.nil (Tm.true : Tm 0 0) == none
-#guard extWhnfTmFast 8 Sig.nil
-    (Tm.app (.lam .bool (.boolRec .bool (.var 0) .false .true)) .true : Tm 0 0) == some .false
-#guard (List.range 4).all fun fuel =>
-  [(Ty.pi .bool .nat : Ty 0 0), .el (.cPi (.cBool .zero) (.cNat .zero)), .el (.lift (.cNat .zero)),
-   .sum (.el (.cBool .zero)) .unit, .el (.const 0 [])].all fun A =>
-    extNormTyFast fuel Sig.nil A == extNormTy fuel Sig.nil A
-
 end Feijoa.Extract.Tests

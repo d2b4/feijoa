@@ -264,8 +264,7 @@ Since `D18`, the step functions take a `tryFast` flag and a second, non-fast rec
 - **Remaining closure-based paths (documented scope):** the declarative Kan reduct helpers in
   `Feijoa/Syntax/Subst.lean` stay the specification, so `Rules/` and `Model/` remain untouched.
   Since issue #125 (#279), the audited roots `whnfTm`/`whnfTy` (`Whnf`), `convTy`/`convTm`/`convNeut`
-  (`Conv`) and `extWhnfTmFast`/`extNormTyFast` (`ExtractReduce`, the `Id` runs of the counted
-  reducer since #329) build the reducts, the premise types and
+  (`Conv`) and `extWhnfTm`/`extNormTy` (`ExtractReduce`) build the reducts, the premise types and
   `Φ.dshift` through `Feijoa/Syntax/FastSubst/Reducts.lean`, each proved equal to its declarative
   counterpart. The bidirectional checker in `Feijoa/Kernel/Check/Defs.lean` has not moved: it still
   calls `Φ.dshift`, `equivTy`, `truncSqTy`, `quotEqTy` and `quotSetTy` directly, outside every
