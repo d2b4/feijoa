@@ -17,6 +17,8 @@ and `N l` for `Lvl.nodes l`, the number of nodes of a level:
 - `Lvl.eqDecM`, `Lvl.listEqDecM`: the `leDecM` calls they make, plus one step each;
 - `Ctx.dsubstFastM`: one step per entry and one for the end, plus `w` of each entry
   (`Ctx.weight`); `Ty.listMotiveFastM`: exactly `w A`; `Tm.reflIdFastM`: `1 + w a`;
+- `truncSqTyFastM`, `quotEqTyFastM`, `quotSetTyFastM`: one step and their shifts and
+  substitutions, each substitution bounded by `Ty.tsubstFastM_cost_le`;
 - `hasLitArgM`, `peelSuccM`: at most one step per node, `t.size`;
 - `unfoldConstHeadOnceM`: one step per spine node, then the lookup, the level check and the
   instantiation of the body.
@@ -260,6 +262,57 @@ theorem quotSetTyFastM_val {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d
     (quotSetTyFastM (m := Cost) A R C).val = quotSetTyFast A R C := by
   simp only [quotSetTyFastM, quotSetTyFast, Cost.bind_val, Cost.pure_val, Ty.tshiftFastM_val,
     Ty.dshiftFastM_val, Ty.tsubstFastM_val, Ty.shiftDTM_val]
+
+/-- One step, four shifts of `C` and one of `A`, and the substitution of a three-node `squash`
+    into `C`, which `Ty.tsubstFastM_cost_le` bounds by `4 * C.size`. -/
+theorem truncSqTyFastM_cost_le {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) :
+    (truncSqTyFastM (m := Cost) A C).cost ≤
+      1 + (A.size + A.cofSize) + 4 * (C.size + C.cofSize) + 4 * C.size := by
+  have h := Ty.tsubstFastM_cost_le (.head 3 (.squash (.var 3) (.var 2) (.var 0)))
+    (C.dshiftFastM (m := Cost)).val
+  simp only [FastTSub.weight, Tm.size, Tm.cofSize, Ty.dshiftFastM_val, Ty.dshiftFast_size] at h
+  simp only [truncSqTyFastM, Cost.bind_cost, Cost.tick_cost, Cost.pure_cost, Ty.tshiftFastM_cost,
+    Ty.dshiftFastM_cost, Ty.shiftDTM_cost, Ty.shiftDTM_val, Ty.shiftDT_size_eq,
+    Ty.shiftDT_cofSize_eq, Ty.dshiftFastM_val]
+  omega
+
+/-- One step, a shift of `A` and of `C`, the substitution of a four-node `quotEq` into `C`, and
+    two substitutions of a variable into `f`. -/
+theorem quotEqTyFastM_cost_le {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1))
+    (f : Tm d (n + 1)) : (quotEqTyFastM (m := Cost) A R C f).cost ≤
+      1 + (A.size + A.cofSize) + (C.size + C.cofSize) + 5 * C.size + 4 * f.size := by
+  have h1 := Ty.tsubstFastM_cost_le (.head 2 (.quotEq (.var 2) (.var 1) (.var 0) (.var 0)))
+    (C.dshiftFastM (m := Cost)).val
+  have h2 := Tm.tsubstFastM_cost_le (.head 2 (.var 2)) f
+  have h3 := Tm.tsubstFastM_cost_le (.head 2 (.var 1)) f
+  simp only [FastTSub.weight, Tm.size, Tm.cofSize, Ty.dshiftFastM_val, Ty.dshiftFast_size]
+    at h1 h2 h3
+  simp only [quotEqTyFastM, Cost.bind_cost, Cost.tick_cost, Cost.pure_cost, Ty.tshiftFastM_cost,
+    Ty.dshiftFastM_cost, Ty.dshiftFastM_val]
+  omega
+
+/-- One step, four shifts of `Q = quot A R`, two shifts of `C`, and five substitutions into `C`
+    or its shifts: of a variable twice, of a two-node `papp` twice, and of a five-node
+    `quotTrunc` once. -/
+theorem quotSetTyFastM_cost_le {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1)) :
+    (quotSetTyFastM (m := Cost) A R C).cost ≤
+      1 + 4 * (A.size + A.cofSize + R.size + R.cofSize + 1) + 2 * (C.size + C.cofSize) +
+        16 * C.size := by
+  have h3 := Ty.tsubstFastM_cost_le (.head 3 (.var 3)) C
+  have h4 := Ty.tsubstFastM_cost_le (.head 4 (.var 3)) C
+  have h5 := Ty.tsubstFastM_cost_le (.head 5 (.papp (.var 3) (.var 0)))
+    (C.dshiftFastM (m := Cost)).val
+  have h6 := Ty.tsubstFastM_cost_le (.head 6 (.papp (.var 3) (.var 0)))
+    (C.dshiftFastM (m := Cost)).val
+  have h7 := Ty.tsubstFastM_cost_le
+    (.head 7 (.quotTrunc (.var 7) (.var 6) (.var 5) (.var 4) (.var 1) (.var 0)))
+    ((C.dshiftFastM (m := Cost)).val.dshiftFastM (m := Cost)).val
+  simp only [FastTSub.weight, Tm.size, Tm.cofSize, Ty.dshiftFastM_val, Ty.dshiftFast_size]
+    at h3 h4 h5 h6 h7
+  simp only [quotSetTyFastM, Cost.bind_cost, Cost.tick_cost, Cost.pure_cost, Ty.tshiftFastM_cost,
+    Ty.dshiftFastM_cost, Ty.shiftDTM_cost, Ty.dshiftFastM_val, Ty.dshiftFast_size,
+    Ty.dshiftFast_cofSize, Ty.size, Ty.cofSize]
+  omega
 
 end Feijoa.Syntax
 

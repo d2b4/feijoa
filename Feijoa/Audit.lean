@@ -785,6 +785,24 @@ example :
   @Feijoa.Kernel.convNeut_eq
 
 example :
+    ∀ (vs : List (Nat × Nat)), (Feijoa.Syntax.Lvl.varsSuccM (m := Feijoa.Cost) vs).cost = vs.length + 1 :=
+  @Feijoa.Syntax.Lvl.varsSuccM_cost
+
+example :
+    ∀ (vs : List (Nat × Nat)),
+      (Feijoa.Syntax.Lvl.varsSuccM (m := Feijoa.Cost) vs).val = vs.map fun ik => (ik.1, ik.2 + 1) :=
+  @Feijoa.Syntax.Lvl.varsSuccM_val
+
+example :
+    ∀ (vs : List (Nat × Nat)), (Feijoa.Syntax.Lvl.floorVarsM (m := Feijoa.Cost) vs).cost = vs.length + 1 :=
+  @Feijoa.Syntax.Lvl.floorVarsM_cost
+
+example :
+    ∀ (vs : List (Nat × Nat)),
+      (Feijoa.Syntax.Lvl.floorVarsM (m := Feijoa.Cost) vs).val = Feijoa.Syntax.Lvl.floorVars vs :=
+  @Feijoa.Syntax.Lvl.floorVarsM_val
+
+example :
     ∀ (l : Feijoa.Syntax.Lvl), (Feijoa.Syntax.Lvl.nfM (m := Feijoa.Cost) l).val = l.nf :=
   @Feijoa.Syntax.Lvl.nfM_val
 
@@ -865,6 +883,26 @@ example :
     ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n) (R : Feijoa.Syntax.Ty d (n + 2)) (C : Feijoa.Syntax.Ty d (n + 1)),
       (Feijoa.Syntax.quotSetTyFastM (m := Feijoa.Cost) A R C).val = Feijoa.Syntax.quotSetTyFast A R C :=
   @Feijoa.Syntax.quotSetTyFastM_val
+
+example :
+    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n) (C : Feijoa.Syntax.Ty d (n + 1)),
+      (Feijoa.Syntax.truncSqTyFastM (m := Feijoa.Cost) A C).cost ≤
+        1 + (A.size + A.cofSize) + 4 * (C.size + C.cofSize) + 4 * C.size :=
+  @Feijoa.Syntax.truncSqTyFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n) (R : Feijoa.Syntax.Ty d (n + 2)) (C : Feijoa.Syntax.Ty d (n + 1))
+      (f : Feijoa.Syntax.Tm d (n + 1)),
+      (Feijoa.Syntax.quotEqTyFastM (m := Feijoa.Cost) A R C f).cost ≤
+        1 + (A.size + A.cofSize) + (C.size + C.cofSize) + 5 * C.size + 4 * f.size :=
+  @Feijoa.Syntax.quotEqTyFastM_cost_le
+
+example :
+    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n) (R : Feijoa.Syntax.Ty d (n + 2)) (C : Feijoa.Syntax.Ty d (n + 1)),
+      (Feijoa.Syntax.quotSetTyFastM (m := Feijoa.Cost) A R C).cost ≤
+        1 + 4 * (A.size + A.cofSize + R.size + R.cofSize + 1) + 2 * (C.size + C.cofSize) +
+          16 * C.size :=
+  @Feijoa.Syntax.quotSetTyFastM_cost_le
 
 example :
     ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d n), (Feijoa.Kernel.hasLitArgM (m := Feijoa.Cost) t).val = Feijoa.Kernel.hasLitArg t :=
@@ -2019,6 +2057,10 @@ example :
 #print axioms Feijoa.Kernel.convTy_eq
 #print axioms Feijoa.Kernel.convTm_eq
 #print axioms Feijoa.Kernel.convNeut_eq
+#print axioms Feijoa.Syntax.Lvl.varsSuccM_cost
+#print axioms Feijoa.Syntax.Lvl.varsSuccM_val
+#print axioms Feijoa.Syntax.Lvl.floorVarsM_cost
+#print axioms Feijoa.Syntax.Lvl.floorVarsM_val
 #print axioms Feijoa.Syntax.Lvl.nfM_val
 #print axioms Feijoa.Syntax.Lvl.nfM_cost_le
 #print axioms Feijoa.Syntax.Lvl.leDecM_val
@@ -2036,6 +2078,9 @@ example :
 #print axioms Feijoa.Syntax.truncSqTyFastM_val
 #print axioms Feijoa.Syntax.quotEqTyFastM_val
 #print axioms Feijoa.Syntax.quotSetTyFastM_val
+#print axioms Feijoa.Syntax.truncSqTyFastM_cost_le
+#print axioms Feijoa.Syntax.quotEqTyFastM_cost_le
+#print axioms Feijoa.Syntax.quotSetTyFastM_cost_le
 #print axioms Feijoa.Kernel.hasLitArgM_val
 #print axioms Feijoa.Kernel.hasLitArgM_cost_le
 #print axioms Feijoa.Kernel.peelSuccM_val
