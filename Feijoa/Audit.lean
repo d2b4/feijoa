@@ -12,6 +12,8 @@ import Feijoa.Cost.CofDec
 import Feijoa.Cost.ExtractWhnf
 import Feijoa.Cost.KernelWhnf
 import Feijoa.Cost.KernelConv
+import Feijoa.Cost.ConvRefl
+import Feijoa.Cost.ConvD18
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -952,6 +954,54 @@ example :
     ∀ {α : Type} (f : α → Feijoa.Cost (Feijoa.Kernel.CheckOutcome Bool)) (l : List α),
       (Feijoa.Kernel.convBranchesM l f).val = Feijoa.Kernel.convBranches l (fun x => (f x).val) :=
   @Feijoa.Kernel.convBranchesM_val
+
+-- Issue #342: conversion on equal inputs stops at the counted comparison
+-- (`Feijoa.Cost.ConvRefl`), and kernel-checked counts of the D18 family at fixed sizes
+-- (`Feijoa.Cost.ConvD18`).
+
+example :
+    ∀ (tryFast : Bool) (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
+      (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
+      (Feijoa.Kernel.convTmWithM (m := Feijoa.Cost) tryFast (fuel + 1) S Φ Γ t t A).val = .ok true ∧
+        (Feijoa.Kernel.convTmWithM (m := Feijoa.Cost) tryFast (fuel + 1) S Φ Γ t t A).cost ≤
+          1 + (t.size + t.cofSize + t.lvlSize) :=
+  @Feijoa.Kernel.convTmWithM_refl_cost
+
+example :
+    ∀ (tryFast : Bool) (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
+      (Γ : Feijoa.Syntax.Ctx d n) (A : Feijoa.Syntax.Ty d n),
+      (Feijoa.Kernel.convTyWithM (m := Feijoa.Cost) tryFast (fuel + 1) S Φ Γ A A).val = .ok true ∧
+        (Feijoa.Kernel.convTyWithM (m := Feijoa.Cost) tryFast (fuel + 1) S Φ Γ A A).cost ≤
+          1 + (A.size + A.cofSize + A.lvlSize) :=
+  @Feijoa.Kernel.convTyWithM_refl_cost
+
+example :
+    (Feijoa.Kernel.convTmWithM (m := Feijoa.Cost) true 1024 Feijoa.Kernel.d18Sig [] .nil
+        (Feijoa.Kernel.d18Wrap 0 .zero) (Feijoa.Kernel.d18Wrap 0 (.succ .zero)) .nat).val = .ok false ∧
+      (Feijoa.Kernel.convTmWithM (m := Feijoa.Cost) true 1024 Feijoa.Kernel.d18Sig [] .nil
+        (Feijoa.Kernel.d18Wrap 0 .zero) (Feijoa.Kernel.d18Wrap 0 (.succ .zero)) .nat).cost = 19 :=
+  @Feijoa.Kernel.convTmWithM_d18_0
+
+example :
+    (Feijoa.Kernel.convTmWithM (m := Feijoa.Cost) true 1024 Feijoa.Kernel.d18Sig [] .nil
+        (Feijoa.Kernel.d18Wrap 3 .zero) (Feijoa.Kernel.d18Wrap 3 (.succ .zero)) .nat).val = .ok false ∧
+      (Feijoa.Kernel.convTmWithM (m := Feijoa.Cost) true 1024 Feijoa.Kernel.d18Sig [] .nil
+        (Feijoa.Kernel.d18Wrap 3 .zero) (Feijoa.Kernel.d18Wrap 3 (.succ .zero)) .nat).cost = 599 :=
+  @Feijoa.Kernel.convTmWithM_d18_3
+
+example :
+    (Feijoa.Kernel.convTmWithM (m := Feijoa.Cost) true 1024 Feijoa.Kernel.d18Sig [] .nil
+        (Feijoa.Kernel.d18Wrap 6 .zero) (Feijoa.Kernel.d18Wrap 6 (.succ .zero)) .nat).val = .ok false ∧
+      (Feijoa.Kernel.convTmWithM (m := Feijoa.Cost) true 1024 Feijoa.Kernel.d18Sig [] .nil
+        (Feijoa.Kernel.d18Wrap 6 .zero) (Feijoa.Kernel.d18Wrap 6 (.succ .zero)) .nat).cost = 2322 :=
+  @Feijoa.Kernel.convTmWithM_d18_6
+
+example :
+    (Feijoa.Kernel.convTmWithM (m := Feijoa.Cost) true 1024 Feijoa.Kernel.d18Sig [] .nil
+        (Feijoa.Kernel.d18Wrap 12 .zero) (Feijoa.Kernel.d18Wrap 12 (.succ .zero)) .nat).val = .ok false ∧
+      (Feijoa.Kernel.convTmWithM (m := Feijoa.Cost) true 1024 Feijoa.Kernel.d18Sig [] .nil
+        (Feijoa.Kernel.d18Wrap 12 .zero) (Feijoa.Kernel.d18Wrap 12 (.succ .zero)) .nat).cost = 10925 :=
+  @Feijoa.Kernel.convTmWithM_d18_12
 
 -- Issue #124 (row 2): counted sources of the reducer's other helpers (`Feijoa.Cost.ExtractReduce`).
 
@@ -2091,6 +2141,12 @@ example :
 #print axioms Feijoa.Kernel.unfoldConstHeadOnceM_val
 #print axioms Feijoa.Kernel.sameFastHeadM_val
 #print axioms Feijoa.Kernel.convBranchesM_val
+#print axioms Feijoa.Kernel.convTmWithM_refl_cost
+#print axioms Feijoa.Kernel.convTyWithM_refl_cost
+#print axioms Feijoa.Kernel.convTmWithM_d18_0
+#print axioms Feijoa.Kernel.convTmWithM_d18_3
+#print axioms Feijoa.Kernel.convTmWithM_d18_6
+#print axioms Feijoa.Kernel.convTmWithM_d18_12
 #print axioms Feijoa.Kernel.dshift_tyDown0
 #print axioms Feijoa.Syntax.Tm.lsubstFast_eq
 #print axioms Feijoa.Syntax.Ty.lsubstM_cost_le
