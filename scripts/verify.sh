@@ -14,12 +14,12 @@ if [[ "$actual_ver" != *"version ${expected_ver},"* ]]; then
 fi
 echo "    OK: $actual_ver"
 
-echo "==> [2/7] Building mainline Lake targets (Feijoa, feijoa)"
+echo "==> [2/7] Building mainline Lake targets (Feijoa, feijoa, FeijoaCost)"
 build_log=$(mktemp)
 trap 'rm -f -- "$build_log"' EXIT
-lake build 2>&1 | tee "$build_log"
-# The cost proofs (issue #100) are outside the default targets; hold them to the same standard.
-lake build FeijoaCost 2>&1 | tee -a "$build_log"
+# One Lake run for the default targets and the cost proofs (issue #100), which are outside the
+# default targets but held to the same standard; one run shares the job pool (issue #332).
+lake build Feijoa feijoa FeijoaCost 2>&1 | tee "$build_log"
 if grep -E '(^| )warning:' "$build_log" >/dev/null; then
   echo "ERROR: Mainline lake build emitted compiler warnings" >&2
   exit 1
@@ -621,7 +621,7 @@ PY
 
 echo "==> [5/7] Scanning verified mainline modules for hygiene and full layer DAG"
 python3 - <<'PY'
-import pathlib, re, sys
+import json, pathlib, re, subprocess, sys
 
 root = pathlib.Path(".")
 errors = []
@@ -834,7 +834,34 @@ set_option_re = re.compile(r'\bset_option\s+([A-Za-z0-9_.]+)')
 # even inside a comment or string, so a future stripper bug cannot hide one. Prose may still name
 # the keywords; only the `@[...]` form is matched.
 raw_escape_re = re.compile(r'@\[[^\]\n]*\b(implemented_by|extern|csimp)\b')
-import_re = re.compile(r'(?m)^\s*import\s+([A-Za-z0-9_.]+)\b')
+
+# Imports are read by Lean's own header parser (`lean --deps-json`, the one Lake uses to build the
+# import graph), not by a regex: before issue #332 a line regex saw only the first of
+# `import A import B` and none of a `module` file's `public import`, `meta import` or
+# `import all`. All files go to one `lean` call; a file Lean cannot read fails the gate.
+IMPORTS = {}
+def load_imports(paths):
+    todo = sorted({p for p in paths if p not in IMPORTS})
+    for k in range(0, len(todo), 256):
+        chunk = todo[k:k + 256]
+        r = subprocess.run(["lean", "--deps-json", *map(str, chunk)], capture_output=True, text=True)
+        try:
+            results = json.loads(r.stdout)["imports"] if r.returncode == 0 else None
+        except (ValueError, KeyError, TypeError):
+            results = None
+        if results is None or len(results) != len(chunk):
+            print(f"HYGIENE / DAG SCAN FAILED: lean --deps-json did not report the imports of {len(chunk)} "
+                  f"file(s) (exit {r.returncode}):\n{r.stdout}{r.stderr}", file=sys.stderr)
+            sys.exit(1)
+        for p, res in zip(chunk, results):
+            header = res.get("result") or {}
+            if res.get("errors") or "imports" not in header:
+                errors.append(f"{p}: lean --deps-json could not read the import header: {res.get('errors')}")
+            IMPORTS[p] = [i["module"] for i in header.get("imports", [])]
+def imports_of(p: pathlib.Path):
+    load_imports([p])
+    return IMPORTS[p]
+load_imports(mainline_files + [r for r in NO_COST_ROOTS if r.exists()])
 
 # The binary's import graph (from Feijoa.lean and Main.lean, through any module) must not reach the
 # cost proofs (issue #100), however indirectly.
@@ -850,8 +877,7 @@ for root in sorted(NO_COST_ROOTS):
         if f in seen:
             continue
         seen.add(f)
-        for m in import_re.finditer(strip_comments_and_strings(f.read_text())):
-            imp = m.group(1)
+        for imp in imports_of(f):
             if imp == "Feijoa.Cost" or imp.startswith("Feijoa.Cost."):
                 errors.append(f"{root}: imports {imp} (via {' -> '.join(path)}); the cost proofs are for Feijoa/Audit.lean only")
             elif imp.startswith("Feijoa") or imp == "Main":
@@ -863,8 +889,7 @@ for lf in mainline_files:
     raw = lf.read_text()
     cleaned = strip_comments_and_strings(raw)
     owner_layer = file_layer(lf)
-    for m in import_re.finditer(cleaned):
-        imp = m.group(1)
+    for imp in imports_of(lf):
         if imp == "Feijoa.Experiments" or imp.startswith("Feijoa.Experiments."):
             errors.append(f"{lf}: mainline module imports {imp}")
         if owner_layer is not None and imp.startswith("Feijoa."):
@@ -937,12 +962,14 @@ lf = tomllib.loads(pathlib.Path("lakefile.toml").read_text(encoding="utf-8"))
 verify_sh = pathlib.Path("scripts/verify.sh").read_text(encoding="utf-8")
 default_targets = set(lf.get("defaultTargets", []))
 test_driver = lf.get("testDriver")
-built_targets = set(default_targets)
+# A target counts as built when a `lake build` line names it. The default targets count only when
+# some `lake build` line names no target at all, which is what builds them (issue #332).
+built_targets = set()
 for bm in re.finditer(r'(?m)^\s*lake\s+build\b([^\n#|;&]*)', verify_sh):
-    cmd_rest = re.sub(r'\b\d*>[>&\d\s/\w.-]*', '', bm.group(1))
-    for tok in cmd_rest.split():
-        if not tok.startswith("-"):
-            built_targets.add(tok.split(":")[0])
+    # Drop redirections (`2>&1`, `>/dev/null`, `> log`), which name files, not targets.
+    cmd_rest = re.sub(r'(?:^|(?<=\s))\d*[<>]+\s*\S*', '', bm.group(1))
+    named = [tok.split(":")[0] for tok in cmd_rest.split() if not tok.startswith("-")]
+    built_targets.update(named if named else default_targets)
 
 def glob_modules(src_dir: pathlib.Path, pat: str) -> set[str]:
     if pat.endswith(".+"):

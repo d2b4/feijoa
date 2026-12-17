@@ -12,6 +12,8 @@ source-text scanning:
    from native evaluation, whose name has a `_native` component, is named as such), `extern`,
    `csimp`, `implemented_by`, `unsafe`, `partial`, and `opaque`; and the compiled code (`Lean.IR`)
    of every audited module for a call to a panicking function (`isPanickingCallee`, issue #202).
+   The compiled code of a Lean 4.36.0 `module` file is read from its `.ir` data (`moduleIrDecls`,
+   issue #332).
    The compiled code is checked, not the elaborated terms, because types and proofs never run.
 2. Exempts only:
    - `<ind>.ctorIdx` / `<ind>.ctorIdx._impl` generated for inductive types;
@@ -224,12 +226,30 @@ partial def irCallees : IR.FnBody → List Name
   | .ret _ | .jmp .. | .unreachable => []
   | b => irCallees b.body
 
+/-- The compiled code (`Lean.IR`) of module `i`, for a legacy file and a `module` file alike
+    (issue #332). The `.olean` of a Lean 4.36.0 `module` file keeps only `extern` stubs for its
+    non-`meta` declarations (`IR.declMapExt` exports full bodies to the separate `.ir` file), so
+    `getModuleEntries` alone would show a compiled public function that calls `List.head!` as a
+    body-less stub. `getModuleIREntries` reads the `.ir` data, which `importModules` loads at the
+    default `.private` level; for a legacy file it is the `.olean`'s own entries. A declaration the
+    `.ir` data lacks is still taken from the `.olean`, so nothing either holds is dropped. -/
+def moduleIrDecls (env : Environment) (i : ModuleIdx) : Array IR.Decl := Id.run do
+  let full := IR.declMapExt.getModuleIREntries env i
+  let mut seen : NameSet := {}
+  for d in full do
+    seen := seen.insert d.name
+  let mut out := full
+  for d in IR.declMapExt.getModuleEntries env i do
+    unless seen.contains d.name do
+      out := out.push d
+  return out
+
 /-- The IR declarations compiled in the modules `selected` accepts, by name. -/
 def auditedIrDecls (env : Environment) (selected : Name → Bool) : Std.HashMap Name IR.Decl := Id.run do
   let mut m : Std.HashMap Name IR.Decl := {}
   for h : i in [0:env.header.moduleNames.size] do
     if selected env.header.moduleNames[i] then
-      for d in IR.declMapExt.getModuleEntries env i do
+      for d in moduleIrDecls env i do
         m := m.insert d.name d
   return m
 
@@ -958,7 +978,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   for h : i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]
     unless moduleSelected cfg m do continue
-    for d in IR.declMapExt.getModuleEntries env i do
+    for d in moduleIrDecls env i do
       if let .fdecl (body := b) .. := d then
         let panics := (irCallees b).filter isPanickingCallee |>.eraseDups
         unless panics.isEmpty do
