@@ -520,9 +520,17 @@ example :
   @Feijoa.Rules.cofEqDecM_val
 
 example :
+    ∀ {α : Type} (D : List (List α)) (k : Nat),
+      (Feijoa.Rules.choices (List.replicate k D)).length = D.length ^ k :=
+  @Feijoa.Rules.choices_replicate_length
+
+example :
     let D : List (List (Feijoa.Rules.DimEqn 1)) := [[(.var 0, .zero)], [(.var 0, .one)]]
-    (Feijoa.Rules.consistentPrefixes Feijoa.Syntax.DSub.id [] [D, D, D, D, D]).length = 11 ∧
-      (Feijoa.Rules.choices [D, D, D, D, D]).length = 32 :=
+    let Ds := List.replicate 12 D
+    (Feijoa.Rules.consistentPrefixes Feijoa.Syntax.DSub.id [] Ds).length = 25 ∧
+      Feijoa.Rules.searchWork 1 [] Ds = 146 ∧ (Feijoa.Rules.choices Ds).length = 4096 ∧
+      (Feijoa.Rules.consistentPrefixes Feijoa.Syntax.DSub.id [] Ds).length *
+          Feijoa.Rules.searchWork 1 [] Ds < (Feijoa.Rules.choices Ds).length :=
   Feijoa.Rules.consistentPrefixes_copies
 
 -- Issue #124 (row 2): counted sources of the reducer's other helpers (`Feijoa.Cost.ExtractReduce`).
@@ -1519,6 +1527,7 @@ example :
 #print axioms Feijoa.Rules.entailsDecM_val
 #print axioms Feijoa.Rules.cofEqDecM_cost_le
 #print axioms Feijoa.Rules.cofEqDecM_val
+#print axioms Feijoa.Rules.choices_replicate_length
 #print axioms Feijoa.Rules.consistentPrefixes_copies
 #print axioms Feijoa.Syntax.Tm.closedShiftFastM_cost_le
 #print axioms Feijoa.Syntax.Tm.closedShiftFastM_val

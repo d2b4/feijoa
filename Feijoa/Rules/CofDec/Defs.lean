@@ -395,7 +395,9 @@ theorem mkUnifierIdLoop_step {d rem : Nat} {acc : Array (Dim d)} (h : acc.size +
 def DimUnifier.id (d : Nat) : DimUnifier d := Id.run (DimUnifier.idM d)
 
 /-- `entailsFast`'s counted source: the normal forms of the goal and of each face, computed once,
-    the identity unifier, and the search. -/
+    the identity unifier, and the search. Every face is normalised before the search starts, so a
+    context whose early face is unsolvable still pays for the later faces' normal forms; in
+    exchange the search never recomputes a normal form at a visit. -/
 @[specialize] def entailsFastM {m : Type → Type} [Monad m] [MonadTick m]
     (d : Nat) (Φ : FaceCtx d) (a : Cof d) : m Bool := do
   MonadTick.tick

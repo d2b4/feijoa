@@ -22,9 +22,11 @@ the array unifier `cofSolveFast` are the `Id` runs of their `MonadTick` sources 
   of each face, and one check of the goal's clauses.
 
 The search bound is in the consistent prefixes, not in the branches of `choices Ds`. A face context
-holding `k` copies of `i = 0 ∨ i = 1` has `2 ^ k` branches but `2 * k + 1` consistent prefixes
-(`consistentPrefixes_copies`), so the bound rules out the enumeration #152 replaced, which
-visits every branch. It does not rule out exponential time: a context whose faces are mutually
+holding `k` copies of `i = 0 ∨ i = 1` has `2 ^ k` branches (`choices_replicate_length`) but
+`2 * k + 1` consistent prefixes (checked at `k = 12`), so the bound grows as `k ^ 2` while the
+enumeration #152 replaced, which visits every branch, grows as `2 ^ k`. At `k = 12` the bound is
+`3,650` steps against `4,096` branches (`consistentPrefixes_copies`), so the bound rules that
+enumeration out. It does not rule out exponential time: a context whose faces are mutually
 consistent, such as `k` faces `iⱼ = 0 ∨ iⱼ = 1` on distinct variables, has `2 ^ k` consistent
 branches, and the search visits each of them.
 
@@ -564,8 +566,8 @@ def searchWork (d : Nat) (aNf : List (List (DimEqn d))) (Ds : List (List (List (
     ((aNf.map fun D => D.length + 2).sum + 2)
 
 /-- The search visits each consistent prefix once and spends at most `searchWork` steps there.
-    The bound does not hold for an enumeration of every branch of `choices Ds`
-    (`consistentPrefixes_copies`). It does not rule out exponential time either: when the faces'
+    The bound does not hold for an enumeration of every branch of `choices Ds`: on twelve
+    copies of `i = 0 ∨ i = 1` it is below the number of branches (`consistentPrefixes_copies`). It does not rule out exponential time either: when the faces'
     clauses are mutually consistent, as for `iⱼ = 0 ∨ iⱼ = 1` on `k` distinct variables, there are
     `2 ^ k` consistent prefixes. -/
 theorem entailsDfsM_cost_le {d : Nat} (aNf : List (List (DimEqn d))) :
@@ -698,13 +700,39 @@ theorem cofEqDecM_cost_le {d : Nat} (Φ : FaceCtx d) (a b : Cof d) :
 
 /-! ### The bound against the enumeration #152 replaced -/
 
-/-- Five copies of `i = 0 ∨ i = 1` in a face context over one variable: `choices` lists
-    `2 ^ 5 = 32` branches, and the search visits `2 * 5 + 1 = 11` consistent prefixes, since
-    below each face only the clause that agrees with the first choice is solvable. -/
+/-- `choices` lists one branch per way of picking a clause from each face. -/
+theorem choices_replicate_length {α : Type} (D : List (List α)) :
+    ∀ k : Nat, (choices (List.replicate k D)).length = D.length ^ k
+  | 0 => rfl
+  | k + 1 => by
+      simp [List.replicate_succ, choices, List.length_flatMap, choices_replicate_length D k,
+        Nat.pow_succ, Nat.mul_comm, List.map_const']
+
+private theorem copies_prefixes :
+    (consistentPrefixes DSub.id []
+      (List.replicate 12 [[((.var 0 : Dim 1), .zero)], [(.var 0, .one)]])).length = 25 := by
+  decide
+
+private theorem copies_searchWork :
+    searchWork 1 [] (List.replicate 12 [[((.var 0 : Dim 1), .zero)], [(.var 0, .one)]]) = 146 := by
+  decide
+
+/-- Twelve copies of `i = 0 ∨ i = 1` in a face context over one variable, with an empty goal:
+    the search visits `2 * 12 + 1 = 25` consistent prefixes, since below each face only the
+    clause that agrees with the first choice is solvable, and spends at most `searchWork = 146`
+    steps at each, so `entailsDfsM_cost_le` bounds it by `3,650` steps. `choices` lists
+    `2 ^ 12 = 4,096` branches (`choices_replicate_length`), so an enumeration that takes a step
+    per branch, as the one #152 replaced does, exceeds the bound. Five copies are too few to show
+    this: the bound is `11 * 62 = 682` steps against `32` branches. -/
 theorem consistentPrefixes_copies :
     let D : List (List (DimEqn 1)) := [[(.var 0, .zero)], [(.var 0, .one)]]
-    (consistentPrefixes DSub.id [] [D, D, D, D, D]).length = 11 ∧
-      (choices [D, D, D, D, D]).length = 32 := by
+    let Ds := List.replicate 12 D
+    (consistentPrefixes DSub.id [] Ds).length = 25 ∧ searchWork 1 [] Ds = 146 ∧
+      (choices Ds).length = 4096 ∧
+      (consistentPrefixes DSub.id [] Ds).length * searchWork 1 [] Ds < (choices Ds).length := by
+  intro D Ds
+  dsimp only [D, Ds]
+  rw [copies_prefixes, copies_searchWork, choices_replicate_length]
   decide
 
 end Feijoa.Rules
