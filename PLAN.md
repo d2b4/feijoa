@@ -19,6 +19,12 @@ This file owns active scope, the risk register and the next step. It does not re
 [Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/verify.sh](scripts/verify.sh) own the theorem
 inventory, and [docs/capability-map.md](docs/capability-map.md) owns current state and open defects.
 
+**When to edit this file (since 2026-12-17, #331).** A feature or bug-fix pull request does not
+restate its progress here: its own description, its issue and a
+[research-log entry](docs/research-log/README.md) record it. Edit this file only when a phase's
+scope, the active critical path or the risk register changes. Parallel pull requests that each
+updated the progress prose here collided on every merge (#322 needed two conflict-fix rounds).
+
 ## Roadmap and phase gates
 
 The project advances through staged phases (`F1`–`F6b`, `V1`–`V3`, and Phase 8–10 hardening). Every phase ends with an **observable end-to-end exit gate** and keeps `main` green. Risky bets are resolved up front by time-boxed PoCs ([docs/pocs.md](docs/pocs.md)) rather than discovered mid-rewrite.

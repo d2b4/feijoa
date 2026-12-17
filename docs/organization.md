@@ -104,13 +104,15 @@ feijoa/
 └── docs/
     ├── guide.md               # Author-facing handbook: V2 syntax, cubical primitives, tactics, LSP/MCP, Foundations.Prelude & extraction
     ├── vision.md              # Product vision, v1 boundary, principles, working assumptions
-    ├── research-log.md        # Living log of open questions, trials, dead ends, hypotheses
+    ├── research-log.md        # Open questions Q1–Q11 and the trial log up to 2026-12-17
+    ├── research-log/          # One file per dated trial since 2026-12-17 (`YYYY-MM-DD-<slug>.md`)
     ├── capability-map.md      # Living state matrix of fragments, subsystems, PoCs, defects
     ├── pocs.md                # Concluded PoC program (PoCs 1–11)
     ├── plan-history.md        # Concluded phases (history, not current scope)
     ├── testing.md             # Layer-to-fast-test routing, CLI exit codes, and standalone build recipe
     ├── organization.md        # This file: layout, workflow, verification, decision evolution
-    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-22)
+    ├── decisions.md           # Status labels and ADR-01 through ADR-23 with their summary table
+    ├── decisions/             # One file per ADR from ADR-24 on (`adr-NN-<slug>.md`)
     ├── prototype.md           # Record of the F0 Boolean path prototype
     ├── experiments/           # Write-ups of concluded PoCs 1–11; each has a `Replay` line saying whether its code is in Git history
     └── design/                # Technical specifications; design/README.md routes to every note
@@ -134,6 +136,8 @@ The effort splits into five technical workstreams that can advance in parallel o
 
 - **Freeze syntax and rules per fragment (`F1`, `F2`, `F3`, `F4`) before fanning out.** Within a fragment, WS1 defines `Syntax` and `Rules` first. Once the fragment's `Rules` compile, WS1 (Kernel), WS2 (Model), WS3 (Front End), and WS4 (Extraction) work against the same immutable `Rules` interface.
 - **Split modules by mathematical concern.** Keeping syntax, rules, kernel, model, frontend, and extraction decomposed into focused modules (e.g., `Syntax/{Dim,Cof,Term,Subst,SubstLaws}.lean`) minimizes Lean incremental rebuilds; proof-heavy core files (`Model/Interp.lean`, `Extract/Residualize.lean`) should be factored further if incremental compile times grow beyond ~15–20 s.
+- **Put new declarations in a new file until production code imports them (2026-12-17, #331).** A counted `MonadTick` source, a proof or a helper that no production module imports yet goes in a new leaf module, not at the end of a widely imported one. Appending to a module rebuilds everything that imports it: #317 edited 9 s of code and rebuilt 114 downstream modules for 1,747 s, and #314 edited 11 s for 1,745 s (measured in #331). When production code comes to need the declarations, it imports the new file, and that rebuild is then the cost of a production change.
+- **Shared Markdown: add files rather than edit a shared list (2026-12-17, #331).** Parallel pull requests collided on `docs/research-log.md`, `docs/decisions.md` and `PLAN.md`; #322 needed two conflict-fix rounds. A new dated trial is a new file in [research-log/](research-log/README.md), and a new ADR is a new file in [decisions/](decisions/README.md) with no row in the summary table. A feature or bug-fix pull request does not restate its progress in `PLAN.md`, which changes only when a phase's scope, the active critical path or the risk register changes. `.gitattributes` `merge=union` is not a substitute: GitHub's server-side rebase ignores it, and a local rebase with it can silently duplicate an edited table row.
 
 ## Development workflow (for humans and agents)
 
@@ -158,7 +162,7 @@ When starting a session without a specific user task, select the first actionabl
 3. **Implement and prove with total functions:** No `partial` in verified modules; no `sorry` in merged headline theorems.
 4. **Add negative tests alongside positive tests:** Every new typing check, boundary check, cofibration check, or export guard gets at least one test that must be *rejected*.
 5. **Audit:** Register any new headline theorem in `Feijoa/Audit.lean` and confirm its `#print axioms` output fits the axiom policy (ADR-05).
-6. **Verify and update state:** Run `bash scripts/verify.sh`, update the affected cells in [capability-map.md](capability-map.md), and record empirical findings or revised rationales in [research-log.md](research-log.md) and [decisions.md](decisions.md).
+6. **Verify and update state:** Run `bash scripts/verify.sh`, update the affected cells in [capability-map.md](capability-map.md), and record empirical findings in a new [research-log entry](research-log/README.md) and a new decision in a new [ADR file](decisions/README.md).
 
 ## Proof-of-concept (PoC) lifecycle
 
@@ -166,7 +170,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 
 - **Location:** `Feijoa/Experiments/<poc_name>/` (separate Lake library target or standalone `.lean` files, never imported by `Feijoa.lean` or `Main.lean`).
 - **Required charter:** Every PoC starts from an entry in [pocs.md](pocs.md) stating its question, measurable criteria, decision matrix, explicit omissions, and hard budget (max lines and sessions).
-- **Mandatory exit:** When a PoC finishes or hits its budget, the session writes a concise report in `docs/experiments/<poc_name>.md`, updates the gated ADR in [decisions.md](decisions.md), and either:
+- **Mandatory exit:** When a PoC finishes or hits its budget, the session writes a concise report in `docs/experiments/<poc_name>.md`, updates the gated ADR where it lives ([decisions.md](decisions.md) or its file in [decisions/](decisions/README.md)), and either:
   - **graduates** the winning design into mainline `Feijoa/` and deletes the experiment copy; or
   - **commits** the experiment code under `Feijoa/Experiments/` at least once, records that commit in the report's `Replay` line, and only then deletes it. A spike that was never committed leaves a claim nobody can replay; the 2026-11-26 review found four such reports (PoC 8–11).
 
@@ -211,5 +215,5 @@ These working practices capture recurring Lean `4.36.0` and verification lessons
 
 Feijoa treats development process notes as **documented rationale and working preferences**, not permanent hard rules. Every preference states the problem it was introduced to prevent so a later session can tell whether the problem still applies—and propose an evidence-backed alternative when a better design emerges:
 
-- **Reversible engineering choices** (internal data structures, tactics, file splitting, diagnostic formatting, PoC designs): decide locally, test with code/measurements, and record the reasoning in [decisions.md](decisions.md) and [research-log.md](research-log.md).
-- **High-leverage architectural preferences** (v1 scope, checking architecture ADR-03, Lean axiom budget ADR-05, adding Mathlib ADR-12, changing foundational type formers ADR-13, or reshaping audited headline theorem signatures): proceed under explicit **working assumptions** during trials to gather empirical data, log trade-offs and alternatives clearly in [research-log.md](research-log.md), and flag major boundary shifts for owner discussion before locking them into mainline `Feijoa/`.
+- **Reversible engineering choices** (internal data structures, tactics, file splitting, diagnostic formatting, PoC designs): decide locally, test with code/measurements, and record the reasoning in a [research-log entry](research-log/README.md) and, for a decision, an [ADR](decisions/README.md).
+- **High-leverage architectural preferences** (v1 scope, checking architecture ADR-03, Lean axiom budget ADR-05, adding Mathlib ADR-12, changing foundational type formers ADR-13, or reshaping audited headline theorem signatures): proceed under explicit **working assumptions** during trials to gather empirical data, log trade-offs and alternatives clearly in a [research-log entry](research-log/README.md), and flag major boundary shifts for owner discussion before locking them into mainline `Feijoa/`.

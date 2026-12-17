@@ -88,7 +88,7 @@ Fragments `F1`–`F6b`, `V1`/`V2`/`V3`, and Phase 8 hardening (set quotients and
 - **Live audited theorem signatures, axiom policy & scanned module inventory:** [Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/verify.sh](scripts/verify.sh)
 - **Fragment & subsystem verification matrix:** [docs/capability-map.md](docs/capability-map.md)
 - **Exact extraction guarantees & native TCB boundary:** [docs/design/extraction.md](docs/design/extraction.md) (source-to-`CoreIR` lowering and `hasErasedInputPreconds = false` are proved in Lean; the pretty-printer, standalone runtime prelude, `lean -c`/`leanc`, and OS runtime remain in the native TCB)
-- **Dated measurements, test profiling & benchmark methodology:** [docs/research-log.md](docs/research-log.md) and [scripts/bench.sh](scripts/bench.sh)
+- **Dated measurements, test profiling & benchmark methodology:** [docs/research-log.md](docs/research-log.md), the entries in [docs/research-log/](docs/research-log/README.md), and [scripts/bench.sh](scripts/bench.sh)
 
 ### What an acceptance means
 
