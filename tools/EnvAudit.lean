@@ -370,8 +370,9 @@ def countedFunctions : List Name := [
     the cofibration solver (issue #321), the field reads `Prod.fst`, `Prod.snd` and `Subtype.val`,
     `Array.mkEmpty` (one allocation of the given capacity, with no slot written), and `Array.set`
     with a bounds proof, which writes in place when the array is unshared and otherwise copies it
-    once: `assignUnifierLoopM`, its one user, takes a step per slot, so the copy stays within a
-    constant factor of its count. Pinned: in the default
+    once: `assignUnifierLoopM`, its one user, takes a step per slot it visits, and its one caller
+    `DimUnifier.assignM` starts it at `k = d`, so it visits all `d` slots and the copy stays
+    within a constant factor of its count. Pinned: in the default
     run an entry that no counted function or flat helper uses fails. A new entry needs a review
     that it takes constant time. -/
 def countedConstantTime : List Name := [

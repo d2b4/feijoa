@@ -264,8 +264,9 @@ def assignUnifierLoop {d : Nat} (n : Fin d) (t : Dim d) :
 /-- `assignUnifierLoop`'s counted source: one step per array slot, `k + 1` in all. A slot holding
     `.var n` is overwritten with `vals.set`. When the array is shared (the solver keeps the
     unifier it branches from), the first `set` copies it once, in time linear in `d`, and later
-    `set`s write to the copy in place, so the run's time stays within a constant factor of its
-    `k + 1` steps. -/
+    `set`s write to the copy in place. That copy is within a constant factor of the `k + 1` steps
+    only when the loop starts at `k = d`, as its one caller `DimUnifier.assignM` does; a run
+    started at a smaller `k` on a shared array can take `d` steps' time for fewer counted ones. -/
 @[specialize] def assignUnifierLoopM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat}
     (n : Fin d) (t : Dim d) :
     (k : Nat) → (vals : Array (Dim d)) → vals.size = d → k ≤ d →
