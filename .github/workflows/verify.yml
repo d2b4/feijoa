@@ -3,7 +3,10 @@
 #
 # It starts only when asked, once per pull request just before its merge,
 # because each run spends the account's Actions minutes. It starts from the
-# build that save-build.yml keeps for main, and saves nothing itself.
+# build that save-build.yml keeps for main. After both gates pass it hands its
+# .lake to save-build.yml as the one-day artifact `lake-verified`, so that the
+# build after the merge does not compile the same tree again (issue #333). It
+# writes no cache and needs no write permission.
 name: verify
 
 on:
@@ -29,3 +32,20 @@ jobs:
         run: /usr/bin/time -v bash scripts/verify.sh
       - name: verify-lib.sh
         run: bash scripts/verify-lib.sh
+      # These run only when both gates passed. A failure here does not fail the
+      # check: save-build.yml then builds the merged tree itself, as before.
+      # The linked programs stay in, so that the next run does not link again.
+      - name: Pack the verified build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          tar -cf - .lake | zstd -T0 -3 -o "$RUNNER_TEMP/lake-verified.tar.zst"
+      - name: Hand it to save-build.yml
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: lake-verified
+          path: ${{ runner.temp }}/lake-verified.tar.zst
+          if-no-files-found: error
+          compression-level: 0 # already compressed
+          retention-days: 1 # save-build.yml deletes it sooner once used
