@@ -165,12 +165,13 @@ def costRatchets : List CostRatchet := [
   { label := "ValidateApp"
     roots := [`Feijoa.Frontend.V2.checkV2AppSpine]
     allow := [] },
-  -- The extraction reducer (issue #124): no forbidden constant is left. The `coe*`/`com`/`fhcom`
-  -- endpoint checks and the cofibration evaluator compare dimensions with the flat `Dim.beq`, the
-  -- `unglue` check compares with the counted structural equality `{Cof,Ty,Tm}.beqFast`, and no
-  -- `Fin.cases` helper remains (issue #125).
+  -- The extraction reducer (issue #124): no forbidden constant is left. Production runs the
+  -- counted sources in `Id` (`extWhnfTmFast`, `extNormTyFast`); the `coe*`/`com`/`fhcom` endpoint
+  -- checks and the cofibration evaluator compare dimensions with the flat `Dim.beq`, the `unglue`
+  -- check compares with the counted structural equality `{Cof,Ty,Tm}.beqM`, and no `Fin.cases`
+  -- helper remains (issue #125).
   { label := "ExtractReduce"
-    roots := [`Feijoa.Extract.extWhnfTm, `Feijoa.Extract.extNormTy]
+    roots := [`Feijoa.Extract.extWhnfTmFast, `Feijoa.Extract.extNormTyFast]
     allow := [] }
 ]
 
@@ -337,6 +338,8 @@ def countedFunctions : List Name := [
   `Feijoa.Syntax.Tm.lsubstM, `Feijoa.Syntax.Lvl.beqM, `Feijoa.Syntax.Lvl.listBeqM,
   `Feijoa.Syntax.Cof.beqM, `Feijoa.Syntax.TyLeaf.beqM, `Feijoa.Syntax.TmLeaf.beqM,
   `Feijoa.Syntax.Ty.beqM, `Feijoa.Syntax.Tm.beqM,
+  `Feijoa.Syntax.Lvl.listLenEqM, `Feijoa.Syntax.Ty.isF2SkeletonM, `Feijoa.Extract.extWhnfTyM,
+  `Feijoa.Extract.extWhnfTmM, `Feijoa.Extract.extNormTyAuxM, `Feijoa.Extract.extNormTyM,
   `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM,
   `Feijoa.Frontend.V2.memNameM, `Feijoa.Frontend.V2.V2ImportFilter.allowsM,
   `Feijoa.Frontend.V2.allowsImportNameM, `Feijoa.Frontend.V2.collectV2AppAuxM,

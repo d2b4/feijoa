@@ -285,9 +285,9 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
   unfold extractToIRWith at hExt
   rw [hEntry] at hExt; dsimp only at hExt
   cases hNormA : extNormTy fuel S A with
-  | none => rw [hNormA] at hExt; cases hExt
+  | none => rw [extNormTyFast_eq, hNormA] at hExt; cases hExt
   | some A' =>
-      rw [hNormA] at hExt; dsimp only at hExt
+      rw [extNormTyFast_eq, hNormA] at hExt; dsimp only at hExt
       obtain ⟨sh, hSh, h1⟩ := except_ok_bind hExt
       obtain ⟨hShEq, hF2⟩ := eraseCoreShape_ok_eq hSh
       have hNoE := eraseCoreShape_ok_noEmpty hSh
@@ -748,7 +748,7 @@ theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclI
   have hSigEq : prog.sig = es := by
     unfold extractToIRWith at hExt
     rw [hEntry] at hExt; dsimp only at hExt
-    rw [hNormId] at hExt; dsimp only at hExt
+    rw [extNormTyFast_eq, hNormId] at hExt; dsimp only at hExt
     obtain ⟨sh, hSh, h1⟩ := except_ok_bind hExt
     have hShCore : sh = eraseShape es.toCoreTy := (eraseCoreShape_ok_eq hSh).1
     have hCoreEr : sh.toIR = some es.toIRTy := by
