@@ -31,8 +31,6 @@ useful closed form (`docs/research-log/2026-12-17-kernel-whnf-counted-sources.md
 This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it.
 -/
 
-set_option linter.unusedSimpArgs false
-
 namespace Feijoa.Syntax
 
 open Feijoa.Rules
@@ -101,7 +99,7 @@ theorem Lvl.nfM_cost_le : (l : Lvl) → (Lvl.nfM (m := Cost) l).cost ≤ l.nodes
   | .succ l => by
       have ih := Lvl.nfM_cost_le l
       have hv := Lvl.nf_length_le l
-      simp only [Lvl.nfM, Cost.bind_cost, Cost.tick_cost, Cost.pure_cost, Cost.bind_val,
+      simp only [Lvl.nfM, Cost.bind_cost, Cost.tick_cost, Cost.pure_cost,
         Lvl.nfM_val, Lvl.varsSuccM_cost, Lvl.nodes]
       simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul] at *
       omega
@@ -109,7 +107,7 @@ theorem Lvl.nfM_cost_le : (l : Lvl) → (Lvl.nfM (m := Cost) l).cost ≤ l.nodes
       have iha := Lvl.nfM_cost_le a
       have ihb := Lvl.nfM_cost_le b
       have hva := Lvl.nf_length_le a
-      simp only [Lvl.nfM, Cost.bind_cost, Cost.tick_cost, Cost.pure_cost, Cost.bind_val,
+      simp only [Lvl.nfM, Cost.bind_cost, Cost.tick_cost, Cost.pure_cost,
         Lvl.nfM_val, listAppendM_cost, Lvl.nodes]
       simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul] at *
       omega
@@ -135,7 +133,7 @@ theorem Lvl.leDecM_cost_le (a b : Lvl) :
   have hb := Lvl.nfM_cost_le b
   have hla := Lvl.nf_length_le a
   have hlb := Lvl.nf_length_le b
-  simp only [Lvl.leDecM, Cost.bind_cost, Cost.tick_cost, Cost.bind_val, Lvl.nfM_val,
+  simp only [Lvl.leDecM, Cost.bind_cost, Cost.tick_cost, Lvl.nfM_val,
     Lvl.floorVarsM_cost]
   split
   · have hall := listAllM_cost_le (fun ik => listAnyM (m := Cost)
@@ -167,10 +165,10 @@ theorem Lvl.leDecM_cost_le (a b : Lvl) :
       exact this a.nf.2
     have hm : a.nf.2.length * (b.nf.2.length + 2) ≤ a.nodes * (b.nodes + 2) :=
       Nat.mul_le_mul hla (by omega)
-    simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul] at *
+    simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul] at *
     omega
   · simp only [Cost.pure_cost]
-    simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul] at *
+    simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul] at *
     omega
 
 /-- The bound of `Lvl.leDecM_cost_le` for `a` and `b`. -/
@@ -187,7 +185,7 @@ theorem Lvl.eqDecM_cost_le (a b : Lvl) :
   have h1 := Lvl.leDecM_cost_le a b
   have h2 := Lvl.leDecM_cost_le b a
   simp only [Lvl.leDecBound] at *
-  simp only [Lvl.eqDecM, Cost.bind_cost, Cost.tick_cost, Cost.bind_val]
+  simp only [Lvl.eqDecM, Cost.bind_cost, Cost.tick_cost]
   split <;> (try simp only [Cost.pure_cost]) <;> omega
 
 /-- The bound of `Lvl.listEqDecM_cost_le`: one step per pair and one for the end, plus both
@@ -211,7 +209,7 @@ theorem Lvl.listEqDecM_cost_le : (us vs : List Lvl) →
   | a :: as, b :: bs => by
       have h1 := Lvl.eqDecM_cost_le a b
       have h2 := Lvl.listEqDecM_cost_le as bs
-      simp only [Lvl.listEqDecM, Cost.bind_cost, Cost.tick_cost, Cost.bind_val, Lvl.listEqDecBound]
+      simp only [Lvl.listEqDecM, Cost.bind_cost, Cost.tick_cost, Lvl.listEqDecBound]
       split <;> (try simp only [Cost.pure_cost]) <;> omega
   | [], _ :: _ => by simp [Lvl.listEqDecM, Lvl.listEqDecBound]
   | _ :: _, [] => by simp [Lvl.listEqDecM, Lvl.listEqDecBound]
@@ -287,7 +285,7 @@ theorem hasLitArgM_cost_le {d n : Nat} (t : Tm d n) : (hasLitArgM (m := Cost) t)
     | trivial
     | ((try cases ‹TmLeaf›) <;> (try cases ‹TmUnOp›) <;> (try cases ‹TmBinOp›) <;>
        (try cases ‹BinderKind›) <;> (try cases ‹TmDim1Op›) <;> (try cases ‹TmTriDim1Op›) <;>
-       simp only [hasLitArgM, Cost.bind_cost, Cost.tick_cost, Cost.pure_cost, Cost.bind_val,
+       simp only [hasLitArgM, Cost.bind_cost, Cost.tick_cost, Cost.pure_cost,
          Tm.size] <;>
        (try split) <;> (try simp only [Cost.pure_cost] at *) <;> omega)
 
@@ -394,8 +392,7 @@ theorem stripLazyM_val {d n : Nat} (t : Tm d n) : ∀ (Φ : FaceCtx d),
        (try cases ‹BinderKind›) <;> (try cases ‹TmDim1Op›) <;> (try cases ‹TmTriDim1Op›) <;>
        refine ⟨fun args => ?_, ?_⟩ <;>
        simp only [stripLazyAppM, stripLazyApp, stripLazyHeadM, stripLazyHead, Cost.bind_val,
-         Cost.pure_val, Cost.tick_val, entailsDecM_val, applyBetaSpineM_val, mkAppsM_val,
-         Tm.dsubst1FastM_val] <;>
+         Cost.pure_val, entailsDecM_val, applyBetaSpineM_val, mkAppsM_val] <;>
        repeat' (first | rfl | split | simp_all [applyBetaSpineM_val, Tm.dsubst1FastM_val,
          mkAppsM_val]))
 
@@ -430,7 +427,7 @@ theorem sameFastHeadM_val {d n : Nat} (t u : Tm d n) :
     | trivial
     | ((try cases ‹TmLeaf›) <;> (try cases ‹TmUnOp›) <;> (try cases ‹TmBinOp›) <;>
        (try cases ‹BinderKind›) <;> (try cases ‹TmDim1Op›) <;> (try cases ‹TmTriDim1Op›) <;>
-       simp only [sameFastHeadM, Cost.bind_val, Id.run_bind, Cost.tick_val] <;>
+       simp only [sameFastHeadM, Cost.bind_val, Id.run_bind] <;>
        repeat' (first | rfl | split | simp_all [andM_val, andM_id, Ty.beqM_val, Ty.beqM_id,
          Tm.beqM_val, Tm.beqM_id, Lvl.listEqDecM_val, Lvl.listEqDecM_id, sameCoeHitHeadM_val]))
 

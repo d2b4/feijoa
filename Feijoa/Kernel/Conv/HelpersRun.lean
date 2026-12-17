@@ -10,8 +10,6 @@ Each helper source of `Conv/Helpers.lean` run in `Id` equals the definition the 
 (the `_id` theorems below), so `Conv/Run.lean` can rewrite the step sources by them.
 -/
 
-set_option linter.unusedSimpArgs false
-
 namespace Feijoa.Syntax
 
 open Feijoa.Rules
@@ -214,8 +212,7 @@ theorem litHeadM_id (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ct
   cases_tm t
   all_goals (try cases ‹Ty _ (_ + 1)›) <;> (try cases ‹TyLeaf›)
   all_goals simp only [litHeadM, litHead, Id.run_bind, CheckOutcome.bindM_id, hev, Sig.lookupM_id,
-    Tm.tsubst1FastM_id, Id.run_pure, whnfTmM_run, litAddF_eq, litRecM_id hev, lvlListLenEqM_id,
-    Tm.lsubstM_id, Tm.closedShiftFastM_id]
+    Id.run_pure, whnfTmM_run, litAddF_eq]
   all_goals first
     | with_reducible rfl
     | (congr 1; funext a; split <;> first
@@ -224,7 +221,7 @@ theorem litHeadM_id (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ct
         | (split <;> first | rfl | simp_all))
     | (split <;> first
         | rfl
-        | (simp only [Id.run_bind, lvlListLenEqM_id, Tm.lsubstM_id, Tm.closedShiftFastM_id, hev]
+        | (simp only [Id.run_bind, lvlListLenEqM_id]
            split <;> simp_all [Tm.lsubstM_id, Tm.closedShiftFastM_id])
         | (split <;> first | rfl | simp_all))
 
@@ -266,7 +263,7 @@ theorem stripLazyM_id {d n : Nat} (t : Tm d n) : ∀ (Φ : FaceCtx d),
        (try cases ‹BinderKind›) <;> (try cases ‹TmDim1Op›) <;> (try cases ‹TmTriDim1Op›) <;>
        refine ⟨fun args => ?_, ?_⟩ <;>
        simp only [stripLazyAppM, stripLazyApp, stripLazyHeadM, stripLazyHead, Id.run_bind,
-         Id.run_pure, entailsDecM_run, applyBetaSpineM_id, mkAppsM_id, Tm.dsubst1FastM_id] <;>
+         Id.run_pure, entailsDecM_run, applyBetaSpineM_id, mkAppsM_id] <;>
        repeat' (first | rfl | split | simp_all [applyBetaSpineM_id, Tm.dsubst1FastM_id, mkAppsM_id]))
 
 theorem stripLazyHeadM_id {d n : Nat} (Φ : FaceCtx d) (t : Tm d n) :
@@ -311,7 +308,7 @@ theorem inferCodeLvlExactStepM_id (fuel : Nat) (S : Sig)
        (try cases ‹TmLeaf›) <;> (try cases ‹TmUnOp›) <;> (try cases ‹TmBinOp›) <;>
        (try cases ‹BinderKind›) <;> (try cases ‹TmDim1Op›) <;> (try cases ‹TmTriDim1Op›) <;>
        simp only [inferCodeLvlExactStepM, inferCodeLvlExactStep, Id.run_bind, Id.run_pure,
-         CheckOutcome.bindM_id, whnfTyM_run, synthNeutralTyWithM_run, hrec,
+         CheckOutcome.bindM_id, synthNeutralTyWithM_run,
          FaceCtx.dshiftFastM_id, Ctx.dshiftFastM_id, lvlSuccF_eq] <;>
        (try simp only [*]) <;>
        repeat' (first | with_reducible rfl | split | (refine CheckOutcome.bind_congr_fun _ fun _ => ?_) |
@@ -342,10 +339,10 @@ theorem inferCodeLvlM_id (fuel : Nat) (S : Sig) {d n : Nat} (t : Tm d n) :
        (try cases ‹TmLeaf›) <;> (try cases ‹TmUnOp›) <;> (try cases ‹TmBinOp›) <;>
        (try cases ‹BinderKind›) <;> (try cases ‹TmDim1Op›) <;> (try cases ‹TmTriDim1Op›) <;>
        simp only [inferCodeLvlM, inferCodeLvl, Id.run_bind, Id.run_pure,
-         CheckOutcome.bindM_id, inferCodeLvlExactM_id, Ty.tshiftFastM_id,
+         CheckOutcome.bindM_id, inferCodeLvlExactM_id,
          FaceCtx.dshiftFastM_id, Ctx.dshiftFastM_id, lvlSuccF_eq] <;>
        (try simp only [*]) <;>
        repeat' (first | with_reducible rfl | split | (refine CheckOutcome.bind_congr_fun _ fun _ => ?_) |
-         simp_all [Lvl.eqDecM_id, CheckOutcome.bindM_id, inferCodeLvlExactM_id]))
+         simp_all [Lvl.eqDecM_id, CheckOutcome.bindM_id]))
 
 end Feijoa.Kernel

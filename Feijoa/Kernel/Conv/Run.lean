@@ -13,8 +13,6 @@ induction on fuel, that the runs equal the definitions at every fuel and input (
 production runs. The helpers' `_id` theorems are in `Conv/HelpersRun.lean`.
 -/
 
-set_option linter.unusedSimpArgs false
-
 namespace Feijoa.Kernel
 
 open Feijoa.Syntax
@@ -114,17 +112,12 @@ theorem convTyDirectCoreM_id (fuel : Nat) (S : Sig)
     cases A' <;> cases B' <;> (try cases ‹TyLeaf›) <;> (try cases ‹TyLeaf›) <;>
       (try cases ‹TyUnOp›) <;> (try cases ‹TyUnOp›) <;>
       (try cases ‹BinderKind›) <;> (try cases ‹BinderKind›) <;>
-      simp only [hcty, hctm, convNeutBoolM_id hcneut, Id.run_bind, Id.run_pure, CheckOutcome.bindM_id, whnfTyM_run, whnfTmM_run,
-    Ty.beqM_id, Tm.beqM_id, Cof.beqM_id, convAndM_id, convBranchesM_id, faceSubstsM_run,
-    Ctx.dsubstFastM_id, Ty.dsubstFastM_id, Tm.dsubstFastM_id, stripLazyHeadM_id, sameFastHeadM_id,
-    unfoldConstHeadOnceM_id, entailsDecM_run, cofEqDecM_run, Lvl.eqDecM_id, Lvl.listEqDecM_id,
-    lvlListLenEqM_id, Sig.lookupM_id, Ty.lsubstM_id, Ty.closedShiftFastM_id, Ctx.lookupFastM_id,
-    Ty.tshiftFastM_id, Tm.tshiftFastM_id, Ty.dshiftFastM_id, Tm.dshiftFastM_id,
-    FaceCtx.dshiftFastM_id, Ctx.dshiftFastM_id, Cof.dshiftFastM_id, Ty.tsubst1FastM_id,
-    Ty.tsubst2FastM_id, Ty.dsubst1FastM_id, Tm.dsubst1FastM_id, Ty.tsubstFastM_id,
-    Ty.listMotiveFastM_id, Tm.reflIdFastM_id, truncSqTyFastM_id, quotEqTyFastM_id,
-    quotSetTyFastM_id, equivTyFastM_run, inferCodeLvlM_id, andM_id, boolAnd_eq,
-    convNeutResM_id, convNeutMotiveM_id, evalNatLitM_id, hasLitArgM_id] <;>
+      simp only [hcty, hctm, Id.run_bind, Id.run_pure,
+    convAndM_id,
+    cofEqDecM_run, Lvl.eqDecM_id,
+    Ty.tshiftFastM_id,
+    FaceCtx.dshiftFastM_id, Ctx.dshiftFastM_id,
+    Ty.dsubst1FastM_id] <;>
       conv_run_close [hcty, hctm, convNeutBoolM_id hcneut]
 
 theorem convTyDirectM_id (tryFast : Bool) (fuel : Nat) (S : Sig)
@@ -311,7 +304,7 @@ theorem convNatLitM_id (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ :
   simp only [convNatLitM, convNatLit, Id.run_bind, hasLitArgM_id]
   cases hasLitArg t
   · simp only [Bool.false_or, Id.run_bind, hasLitArgM_id]
-    cases hasLitArg u <;> first | rfl | (simp only [hev, Bool.false_eq_true, ↓reduceIte]; rfl)
+    cases hasLitArg u <;> first | rfl | (simp only [hev, ↓reduceIte]; rfl)
   · simp only [Bool.true_or, ↓reduceIte, hev]; rfl
 
 theorem convTmDirectCoreM_id (fuel : Nat) (S : Sig)
@@ -355,7 +348,7 @@ theorem convTmDirectM_id (tryFast : Bool) (fuel : Nat) (S : Sig)
     simp only [convTmUnfoldM, Id.run_bind, unfoldConstHeadOnceM_id]
     rcases unfoldConstHeadOnce S t0 with _ | ⟨c1, t1⟩ <;>
       rcases unfoldConstHeadOnce S u0 with _ | ⟨c2, u1⟩ <;>
-      simp only [convTmDirectCoreM_id fuel S h3 h5, h3] <;>
+      simp only [convTmDirectCoreM_id fuel S h3 h5] <;>
       (try split) <;> (try split) <;> simp_all [convTmDirectCoreM_id fuel S h3 h5]
   simp only [convTmDirectM, convTmDirect, Id.run_bind, stripLazyHeadM_id, Tm.beqM_id]
   by_cases h : stripLazyHead Φ t = stripLazyHead Φ u
