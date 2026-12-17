@@ -197,8 +197,8 @@ specification in `Feijoa/Syntax/Subst.lean`:
 
 3. **Zero-closure dimension substitution (`FastDSub`, `dsubstFast`, `dsubst1Fast`) and `listMotiveFast`:**
    - `FastDSub.single r` (`dsubst1Fast`), `FastDSub.wk1` and `FastDSub.swap01` (`dwk1Fast`,
-     `dswap01Fast`, for the Kan/HIT reducts, issue #125) and `FastDSub.fn θ` (for `cofSolve`
-     unifiers `θ : DSub`)
+     `dswap01Fast`, for the Kan/HIT reducts, issue #125) and `FastDSub.fn θ` (for the
+     unifiers `θ : DSub` that `faceSubsts` reads from its arrays)
      thread an integer `ddepth : Nat` with zero `DSub.lift` closures and zero `Fin.cases` under
      binders, proved equal (`Ty.dsubstFast_eq`, `Tm.dsubstFast_eq`, `Ctx.dsubstFast_eq`) to
      `dsubst` / `dsubst1`.

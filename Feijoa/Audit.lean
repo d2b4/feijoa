@@ -533,6 +533,54 @@ example :
           Feijoa.Rules.searchWork 1 [] Ds < (Feijoa.Rules.choices Ds).length :=
   Feijoa.Rules.consistentPrefixes_copies
 
+-- Issue #321 (#124): conversion's branches under a face context. `faceSubsts` lists the unifiers of
+-- the solvable branches with the array unifier and the pruning search, in the consistent prefixes.
+
+example :
+    ∀ {α β : Type} (f : α → β → Feijoa.Cost β) (init : β) (g : α → Nat),
+      (∀ x b, (f x b).cost ≤ g x) → ∀ (xs : List α),
+        (Feijoa.Rules.listFoldrM f init xs).cost ≤ (xs.map fun x => g x + 1).sum + 1 :=
+  @Feijoa.Rules.listFoldrM_cost_le
+
+example :
+    ∀ {α β : Type} (f : α → β → Feijoa.Cost β) (init : β) (xs : List α),
+      (Feijoa.Rules.listFoldrM f init xs).val = xs.foldr (fun x acc => (f x acc).val) init :=
+  @Feijoa.Rules.listFoldrM_val
+
+example :
+    ∀ {d : Nat} (Ds : List (List (List (Feijoa.Rules.DimEqn d)))) (θ : Feijoa.Rules.DimUnifier d)
+      (rest : List (Feijoa.Syntax.DSub d d)),
+      (Feijoa.Rules.consistentSubstsM (m := Feijoa.Cost) Ds θ rest).cost ≤
+        (Feijoa.Rules.consistentPrefixes θ.toDSub [] Ds).length * Feijoa.Rules.searchWork d [] Ds :=
+  @Feijoa.Rules.consistentSubstsM_cost_le
+
+example :
+    ∀ {d : Nat} (Ds : List (List (List (Feijoa.Rules.DimEqn d)))) (θ : Feijoa.Rules.DimUnifier d)
+      (rest : List (Feijoa.Syntax.DSub d d)),
+      (Feijoa.Rules.consistentSubstsM (m := Feijoa.Cost) Ds θ rest).val =
+        Id.run (Feijoa.Rules.consistentSubstsM Ds θ rest) :=
+  @Feijoa.Rules.consistentSubstsM_val
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d),
+      (Feijoa.Rules.faceSubstsM (m := Feijoa.Cost) d Φ).cost ≤
+        (Φ.map fun φ => φ.size * Feijoa.Rules.cofNfBound φ + 1).sum + d + 3 +
+          (Feijoa.Rules.consistentPrefixes Feijoa.Syntax.DSub.id [] (Φ.map Feijoa.Rules.cofNf)).length *
+            Feijoa.Rules.searchWork d [] (Φ.map Feijoa.Rules.cofNf) :=
+  @Feijoa.Rules.faceSubstsM_cost_le
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d),
+      (Feijoa.Rules.faceSubstsM (m := Feijoa.Cost) d Φ).val = Feijoa.Rules.faceSubsts d Φ :=
+  @Feijoa.Rules.faceSubstsM_val
+
+example :
+    let D : List (List (Feijoa.Rules.DimEqn 1)) := [[(.var 0, .zero)], [(.var 0, .one)]]
+    let Ds := List.replicate 12 D
+    (Feijoa.Rules.consistentSubstsM (m := Feijoa.Cost) Ds (Feijoa.Rules.DimUnifier.id 1) []).cost ≤ 3650 ∧
+      3650 < (Feijoa.Rules.choices Ds).length :=
+  Feijoa.Rules.consistentSubstsM_copies
+
 -- Issue #124 (row 2): counted sources of the reducer's other helpers (`Feijoa.Cost.ExtractReduce`).
 
 example :
@@ -1529,6 +1577,13 @@ example :
 #print axioms Feijoa.Rules.cofEqDecM_val
 #print axioms Feijoa.Rules.choices_replicate_length
 #print axioms Feijoa.Rules.consistentPrefixes_copies
+#print axioms Feijoa.Rules.listFoldrM_cost_le
+#print axioms Feijoa.Rules.listFoldrM_val
+#print axioms Feijoa.Rules.consistentSubstsM_cost_le
+#print axioms Feijoa.Rules.consistentSubstsM_val
+#print axioms Feijoa.Rules.faceSubstsM_cost_le
+#print axioms Feijoa.Rules.faceSubstsM_val
+#print axioms Feijoa.Rules.consistentSubstsM_copies
 #print axioms Feijoa.Syntax.Tm.closedShiftFastM_cost_le
 #print axioms Feijoa.Syntax.Tm.closedShiftFastM_val
 #print axioms Feijoa.Syntax.Sig.lookupM_cost
@@ -3241,6 +3296,13 @@ example :
   @Feijoa.Kernel.consistentChoices_eq
 
 example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d),
+      Feijoa.Kernel.faceSubsts d Φ =
+        (Feijoa.Kernel.consistentChoices (Φ.map Feijoa.Kernel.cofNf)).filterMap
+          (Feijoa.Kernel.cofSolve Feijoa.Syntax.DSub.id) :=
+  @Feijoa.Rules.faceSubsts_eq
+
+example :
     ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
       Feijoa.Kernel.entailsDec d Φ a = true → Feijoa.Rules.CofEntails Φ a :=
   @Feijoa.Kernel.entailsDec_sound
@@ -3268,6 +3330,7 @@ example :
 #print axioms Feijoa.Rules.cofSolveFast_map_toDSub
 #print axioms Feijoa.Kernel.entailsFast_eq
 #print axioms Feijoa.Kernel.consistentChoices_eq
+#print axioms Feijoa.Rules.faceSubsts_eq
 #print axioms Feijoa.Kernel.entailsDec_sound
 #print axioms Feijoa.Kernel.entailsDec_complete
 #print axioms Feijoa.Kernel.models_iff_entails

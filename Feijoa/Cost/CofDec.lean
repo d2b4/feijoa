@@ -698,6 +698,127 @@ theorem cofEqDecM_cost_le {d : Nat} (Φ : FaceCtx d) (a b : Cof d) :
   simp only [cofEqDecM, Cost.bind_cost, Cost.tick_cost]
   split <;> (try simp only [Cost.pure_cost]) <;> omega
 
+/-! ### Conversion's branches (issue #321) -/
+
+theorem listFoldrM_cost_le {α β : Type} (f : α → β → Cost β) (init : β) (g : α → Nat)
+    (hg : ∀ x b, (f x b).cost ≤ g x) :
+    ∀ (xs : List α), (listFoldrM f init xs).cost ≤ (xs.map fun x => g x + 1).sum + 1
+  | [] => by simp [listFoldrM]
+  | x :: xs => by
+      have ih := listFoldrM_cost_le f init g hg xs
+      have := hg x (listFoldrM f init xs).val
+      simp only [listFoldrM, Cost.bind_cost, Cost.tick_cost, List.map_cons, List.sum_cons]
+      omega
+
+theorem listFoldrM_val {α β : Type} (f : α → β → Cost β) (init : β) :
+    ∀ (xs : List α), (listFoldrM f init xs).val = xs.foldr (fun x acc => (f x acc).val) init
+  | [] => rfl
+  | x :: xs => by
+      simp only [listFoldrM, Cost.bind_val, List.foldr_cons]
+      rw [listFoldrM_val f init xs]
+
+theorem consistentSubstsM_val {d : Nat} :
+    ∀ (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d) (rest : List (DSub d d)),
+      (consistentSubstsM (m := Cost) Ds θ rest).val = Id.run (consistentSubstsM Ds θ rest)
+  | [], _, _ => rfl
+  | D :: Ds, θ, rest => by
+      rw [consistentSubstsM_id_cons]
+      simp only [consistentSubstsM, Cost.bind_val]
+      rw [listFoldrM_val]
+      congr 1; funext C acc
+      simp only [Cost.bind_val, cofSolveFastM_val]
+      cases cofSolveFast θ C with
+      | none => rfl
+      | some θ' => exact consistentSubstsM_val Ds θ' acc
+
+/-- The search visits each consistent prefix once and spends at most `searchWork d []` steps
+    there, as `entailsDfsM` does with an empty goal (`entailsDfsM_cost_le`). The bound does not
+    hold for an enumeration of every branch of `choices Ds` (`consistentSubstsM_copies`). It does
+    not rule out exponential time: when the faces' clauses are mutually consistent, as for
+    `iⱼ = 0 ∨ iⱼ = 1` on `k` distinct variables, there are `2 ^ k` consistent prefixes and as many
+    unifiers in the result, and conversion compares the two sides once under each. It counts an
+    array read as one step, so it says nothing about the time of the `DSub` closure chains the
+    reference `cofSolve` builds. -/
+theorem consistentSubstsM_cost_le {d : Nat} :
+    ∀ (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d) (rest : List (DSub d d)),
+      (consistentSubstsM (m := Cost) Ds θ rest).cost ≤
+        (consistentPrefixes θ.toDSub [] Ds).length * searchWork d [] Ds
+  | [], θ, rest => by
+      simp [consistentSubstsM, consistentPrefixes, searchWork]
+  | D :: Ds, θ, rest => by
+      have ih := fun θ' acc => consistentSubstsM_cost_le Ds θ' acc
+      generalize hWdef : searchWork d [] (D :: Ds) = W
+      have hW : searchWork d [] Ds ≤ W := by
+        rw [← hWdef]; simp only [searchWork, List.map_cons, List.sum_cons]; omega
+      -- the number of consistent prefixes below `C`
+      let nC : List (DimEqn d) → Nat := fun C =>
+        match cofSolveFast θ C with
+        | none => 0
+        | some θ' => (consistentPrefixes θ'.toDSub [] Ds).length
+      have hN : (consistentPrefixes θ.toDSub [] (D :: Ds)).length = 1 + (D.map nC).sum := by
+        simp only [consistentPrefixes, List.length_cons, List.length_flatMap]
+        rw [Nat.add_comm]
+        congr 1
+        refine congrArg List.sum (List.map_congr_left fun C _ => ?_)
+        have hmap := cofSolveFast_map_toDSub θ C
+        simp only [nC]
+        cases hs : cofSolveFast θ C with
+        | none => rw [hs] at hmap; rw [← hmap]; rfl
+        | some θ' =>
+            rw [hs] at hmap; rw [← hmap]
+            exact consistentPrefixes_length Ds _ _ _
+      have hclause : ∀ (C : List (DimEqn d)) (acc : List (DSub d d)),
+          (do
+            match ← cofSolveFastM (m := Cost) θ C with
+            | none => pure acc
+            | some θ' => consistentSubstsM Ds θ' acc : Cost (List (DSub d d))).cost ≤
+            (C.length * (d + 2) + 1) + W * nC C := by
+        intro C acc
+        have hs := cofSolveFastM_cost_le θ C
+        simp only [Cost.bind_cost, cofSolveFastM_val, nC]
+        cases cofSolveFast θ C with
+        | none => simp only [Cost.pure_cost, Nat.mul_zero]; omega
+        | some θ' =>
+            dsimp only
+            have := ih θ' acc
+            have := Nat.mul_le_mul_left (consistentPrefixes θ'.toDSub [] Ds).length hW
+            rw [Nat.mul_comm W]
+            omega
+      have hlevel : (D.map fun C => C.length * (d + 2) + 2).sum + 2 ≤ W := by
+        rw [← hWdef]; simp only [searchWork, List.map_cons, List.sum_cons]; omega
+      simp only [consistentSubstsM, Cost.bind_cost, Cost.tick_cost]
+      rw [hN, Nat.add_mul, Nat.one_mul]
+      refine Nat.le_trans (Nat.add_le_add_left
+        (listFoldrM_cost_le _ rest (fun C => (C.length * (d + 2) + 1) + W * nC C) hclause D) 1) ?_
+      have hsum := sum_le_sum_add_mul (fun C => (C.length * (d + 2) + 1) + W * nC C + 1)
+        (fun C => C.length * (d + 2) + 2) nC W D (fun C _ => by omega)
+      have : W * (D.map nC).sum = (D.map nC).sum * W := Nat.mul_comm _ _
+      omega
+
+theorem faceSubstsM_val {d : Nat} (Φ : FaceCtx d) :
+    (faceSubstsM (m := Cost) d Φ).val = faceSubsts d Φ := by
+  simp only [faceSubstsM, Cost.bind_val, cofNfListM_val, DimUnifier.idM_val, consistentSubstsM_val]
+  show _ = Id.run (consistentSubstsM (Id.run (cofNfListM Φ)) (DimUnifier.id d) [])
+  rw [cofNfListM_id]
+
+/-- `faceSubsts` computes the normal form of each face once (`cofNfM_cost_le`), builds the
+    identity unifier (`d + 1` steps), and searches (`consistentSubstsM_cost_le`). -/
+theorem faceSubstsM_cost_le {d : Nat} (Φ : FaceCtx d) :
+    (faceSubstsM (m := Cost) d Φ).cost ≤
+      (Φ.map fun φ => φ.size * cofNfBound φ + 1).sum + d + 3 +
+        (consistentPrefixes DSub.id [] (Φ.map cofNf)).length * searchWork d [] (Φ.map cofNf) := by
+  have hΦ : (Φ.map fun φ => (cofNfM (m := Cost) φ).cost + 1).sum ≤
+      (Φ.map fun φ => φ.size * cofNfBound φ + 1).sum := by
+    have := sum_le_sum_add_mul (fun φ => (cofNfM (m := Cost) φ).cost + 1)
+      (fun φ => φ.size * cofNfBound φ + 1) (fun _ => 0) 0 Φ
+      (fun φ _ => by have := cofNfM_cost_le φ; omega)
+    simpa using this
+  have hs := consistentSubstsM_cost_le (Φ.map cofNf) (DimUnifier.id d) []
+  rw [DimUnifier.toDSub_id] at hs
+  simp only [faceSubstsM, Cost.bind_cost, Cost.tick_cost, cofNfListM_cost, DimUnifier.idM_cost,
+    cofNfListM_val, DimUnifier.idM_val]
+  omega
+
 /-! ### The bound against the enumeration #152 replaced -/
 
 /-- `choices` lists one branch per way of picking a clause from each face. -/
@@ -734,5 +855,22 @@ theorem consistentPrefixes_copies :
   dsimp only [D, Ds]
   rw [copies_prefixes, copies_searchWork, choices_replicate_length]
   decide
+
+/-- The same twelve copies of `i = 0 ∨ i = 1`, as conversion meets them: listing the unifiers of
+    the solvable branches takes fewer steps than `choices` has branches, so a listing that takes a
+    step per branch, as one that filters `choices` does, exceeds the bound. -/
+theorem consistentSubstsM_copies :
+    let D : List (List (DimEqn 1)) := [[(.var 0, .zero)], [(.var 0, .one)]]
+    let Ds := List.replicate 12 D
+    (consistentSubstsM (m := Cost) Ds (DimUnifier.id 1) []).cost ≤ 3650 ∧
+      3650 < (choices Ds).length := by
+  intro D Ds
+  have h := consistentSubstsM_cost_le Ds (DimUnifier.id 1) []
+  rw [DimUnifier.toDSub_id] at h
+  obtain ⟨h1, h2, h3, _⟩ := consistentPrefixes_copies
+  dsimp only [D, Ds] at h h1 h2 h3 ⊢
+  rw [h1, h2] at h
+  rw [h3]
+  exact ⟨h, by decide⟩
 
 end Feijoa.Rules

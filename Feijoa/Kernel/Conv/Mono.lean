@@ -109,15 +109,12 @@ theorem convTm_papp_plam_const (S : Sig) {d n : Nat} (Φ : FaceCtx (d + 1)) (Γ 
               stripLazyHead_eq_self [] (noLazyHead_dsubst DSub.shift hn)
             simp only [convTmDirect, h1, h2, ite_true]
         | cons _ _ => cases hemp
-    · refine convBranches_ok_true (fun C => ?_) _
-      cases hsol : cofSolve DSub.id C with
-      | none => rfl
-      | some θ =>
-          unfold_fast
-          split
-          · rfl
-          · simp only [List.isEmpty_nil, ↓reduceIte]
-            exact hdirect (Γ.dsubst θ) θ (A.dsubst θ)
+    · refine convBranches_ok_true (fun θ => ?_) _
+      unfold_fast
+      split
+      · rfl
+      · simp only [List.isEmpty_nil, ↓reduceIte]
+        exact hdirect (Γ.dsubst θ) θ (A.dsubst θ)
 
 private theorem convAnd_mono {a₁ a₂ b₁ b₂ : CheckOutcome Bool}
     (ha : OutcomeLe a₁ a₂) (hb : OutcomeLe b₁ b₂) :
@@ -873,11 +870,8 @@ private theorem convAll_mono (S : Sig) :
       · intro tryFast d n Φ Γ A B
         simp only [convTyWith, convTyStep]
         refine .ite (.refl _) (.ite (convTyDirect_mono tryFast hle' S (ihTy tryFast) (ihTy false) (ihTm tryFast) (ihTm false) (ihNeut tryFast) (ihNeut false) Φ Γ A B) ?_)
-        refine convBranches_mono (fun C => ?_) _
-        cases cofSolve DSub.id C with
-        | none => exact .refl _
-        | some θ =>
-            exact ihTy tryFast [] (Γ.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ)) (B.dsubstFast (.fn θ))
+        refine convBranches_mono (fun θ => ?_) _
+        exact ihTy tryFast [] (Γ.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ)) (B.dsubstFast (.fn θ))
       · intro tryFast d n Φ Γ t u A
         simp only [convTmWith, convTmStep]
         refine .ite (.refl _) (.ite ?_ ?_)
@@ -909,11 +903,8 @@ private theorem convAll_mono (S : Sig) :
                 | none => exact hCore tryFast _ _
                 | some p2 =>
                     exact .ite (ihTm tryFast Φ Γ p1.2 _ A) (.ite (ihTm tryFast Φ Γ _ p2.2 A) (hCore tryFast _ _))
-        · refine convBranches_mono (fun C => ?_) _
-          cases cofSolve DSub.id C with
-          | none => exact .refl _
-          | some θ =>
-              exact ihTm tryFast [] (Γ.dsubstFast (.fn θ)) (t.dsubstFast (.fn θ)) (u.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ))
+        · refine convBranches_mono (fun θ => ?_) _
+          exact ihTm tryFast [] (Γ.dsubstFast (.fn θ)) (t.dsubstFast (.fn θ)) (u.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ))
       · intro tryFast d n Φ Γ t u
         simp only [convNeutWith]
         exact convNeutStep_mono hle' S (ihTy tryFast) (ihTm tryFast) (ihNeut tryFast) Φ Γ t u
