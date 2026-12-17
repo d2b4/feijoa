@@ -1028,6 +1028,117 @@ assert sys.argv[2] in d["message"], (sys.argv[2], d["message"])
 PY
 done
 
+echo "  -> Testing the V2 linarith tactic (#324): the 138 corpus goals, a generic ordered field, generated names, passed terms, and nine refusals for their stated reasons"
+mkdir -p "$scratch/linarith"
+"$feijoa_bin" check --root lib examples/v2/LinarithCorpus.fj > "$scratch/linarith/corpus.out"
+lin_ok=$(grep -c '^  theorem V2.LinarithCorpus\..* (assumptions: \[\])$' "$scratch/linarith/corpus.out" || true)
+if [[ "$lin_ok" -ne 138 ]]; then
+  echo "ERROR: expected 138 theorems of examples/v2/LinarithCorpus.fj accepted with no assumptions, got $lin_ok" >&2
+  cat "$scratch/linarith/corpus.out" >&2
+  exit 1
+fi
+cat > "$scratch/linarith/LinGen.fj" <<'FJ'
+module LinGen
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+
+section Gen
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
+  include OF
+
+  theorem gen1 (x y : A) (h : lt x y) (h2 : le y (plus x x)) :
+      lt (plus x y) (plus (plus x x) (plus x x)) :=
+    by { linarith OF }
+  theorem gen2 (e : A) (h : lt z e) : lt (mult e (inv (plus o o))) e :=
+    by { linarith OF }
+  theorem gen3 (e : A) : plus (mult e (inv (plus o o))) (mult e (inv (plus o o))) = e :=
+    by { linarith OF }
+end Gen
+
+-- Generated locals are `_l<k>`: parameters of those names must not be captured.
+theorem names (_l0 _l1 _l2 : Q) (_l3 : lt_Q _l0 _l1) (_l4 : le_Q _l1 _l2) : lt_Q _l0 _l2 :=
+  by { linarith isorderedfield_Q }
+-- A hypothesis passed as a term, and one the tactic must not need from scope.
+theorem named (x y : Q) : lt_Q x (plus_Q x one_Q) :=
+  by { linarith isorderedfield_Q, (lintac_one_pos isorderedfield_Q) }
+-- Hypotheses introduced by an earlier tactic are in scope.
+theorem introduced (x y : Q) : lt_Q x y -> lt_Q x (plus_Q y one_Q) :=
+  by { intro h; linarith isorderedfield_Q }
+-- `linarith` stays an ordinary name outside a tactic block.
+theorem linarith (x : Q) : x = x := <i> x
+FJ
+"$feijoa_bin" check --root lib "$scratch/linarith/LinGen.fj" > "$scratch/linarith/gen.out"
+lin_gen=$(grep -c '^  theorem LinGen\..* (assumptions: \[\])$' "$scratch/linarith/gen.out" || true)
+if [[ "$lin_gen" -ne 7 ]]; then
+  echo "ERROR: expected 7 theorems of LinGen.fj accepted with no assumptions, got $lin_gen" >&2
+  cat "$scratch/linarith/gen.out" >&2
+  exit 1
+fi
+lin_hdr='module LinBad
+import Foundations.Prelude
+import Numbers.Rationals
+import Hierarchy.OrderedRing
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Hierarchy.RingTactic'
+# False goals: one that does not follow, one false only in a coefficient (`e / 3 + e / 3 = e`,
+# the false twin of `CutsApprox.v:37`, and `3 x ≤ y` from `2 x ≤ y`), and one false only in
+# strictness (`≤` given, `<` asked).
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y) : lt_Q y x :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/NotFollow.fj"
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (e : Q) :\n    plus_Q (mult_Q e (inv_Q (plus_Q one_Q (plus_Q one_Q one_Q)))) (mult_Q e (inv_Q (plus_Q one_Q (plus_Q one_Q one_Q)))) = e :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CoefDenominator.fj"
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q zero_Q x) (h2 : le_Q (plus_Q x x) y) : le_Q (plus_Q x (plus_Q x x)) y :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CoefCopies.fj"
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : le_Q x y) : lt_Q x y :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/Strict.fj"
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (b : Bool) : b = b :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/NotGoal.fj"
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y) : lt_Q x y :=\n  by { linarith iscommutativering_Q }\n' "$lin_hdr" > "$scratch/linarith/NotField.fj"
+printf '%s\ntheorem bad (x y : Q) (h : lt_Q x y) : lt_Q x y :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/NoImport.fj"
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) : lt_Q x y :=\n  by { linarith isorderedfield_Q, Q_plus_comm }\n' "$lin_hdr" > "$scratch/linarith/BadTerm.fj"
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (c : Bool) (h : Path Bool c true) : lt_Q x (plus_Q x one_Q) :=\n  by { linarith isorderedfield_Q, h }\n' "$lin_hdr" > "$scratch/linarith/WrongCarrier.fj"
+for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" NotGoal:"the goal is not 'lt t s'" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type"; do
+  f="${case%%:*}"
+  want="${case#*:}"
+  set +e
+  "$feijoa_bin" check --root lib --json "$scratch/linarith/$f.fj" 2> "$scratch/linarith/$f.json" > /dev/null
+  rc=$?
+  set -e
+  if [[ "$rc" -ne 1 ]]; then
+    echo "ERROR: linarith negative control $f: expected exit 1, got $rc" >&2
+    exit 1
+  fi
+  python3 - "$scratch/linarith/$f.json" "$want" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == "LINARITH_FAILED", d
+assert sys.argv[2] in d["message"], (sys.argv[2], d["message"])
+PY
+done
+# A named hole inside a passed term must be seen by the validator's named-hole check.
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y) : lt_Q x y :=\n  by { linarith isorderedfield_Q, ?q }\n' "$lin_hdr" > "$scratch/linarith/Hole.fj"
+set +e
+"$feijoa_bin" check --root lib --json "$scratch/linarith/Hole.fj" 2> "$scratch/linarith/Hole.json" > /dev/null
+rc=$?
+set -e
+if [[ "$rc" -ne 1 ]] || ! grep -q '"code":"UNSOLVED_HOLE".*?q' "$scratch/linarith/Hole.json"; then
+  echo "ERROR: a named hole in a linarith term was not refused as UNSOLVED_HOLE (exit $rc)" >&2
+  cat "$scratch/linarith/Hole.json" >&2
+  exit 1
+fi
+
 echo "  -> Testing M5.2 V2 implicits, @f, El/code/lift, dual let & scope/face/meta CLI diagnostics"
 mkdir -p "$scratch/v2m52"
 cat > "$scratch/v2m52/Lib.fj" <<'FJ'

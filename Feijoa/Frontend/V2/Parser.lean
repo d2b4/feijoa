@@ -360,6 +360,10 @@ mutual
             let (e, rem) ← parseV2Expr fuel rest
             let (hs, rem2) ← parseV2CommaExprs fuel rem
             .ok (.ring e hs, rem2)
+        | ['l', 'i', 'n', 'a', 'r', 'i', 't', 'h'] => do
+            let (e, rem) ← parseV2Expr fuel rest
+            let (hs, rem2) ← parseV2CommaExprs fuel rem
+            .ok (.linarith e hs, rem2)
         | _ => .error (.expectedToken sp)
     | _ + 1, { kind := .v1 .kwSplit, .. } :: rest => .ok (.splitGoal, rest)
     | _, ts => .error (.expectedToken (v2TokSpan ts))

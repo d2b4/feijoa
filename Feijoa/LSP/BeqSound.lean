@@ -83,6 +83,12 @@ mutual
         have h' : (V2Expr.beq c1 c2 && V2ExprList.beq hs1 hs2) = true := h
         obtain ⟨hc, hh⟩ := Bool.and_eq_true _ _ |>.mp h'
         rw [V2Expr.beq_eq c1 c2 hc, V2ExprList.beq_eq hs1 hs2 hh]
+    | .linarith c1 hs1, t2, h => by
+        cases t2 <;> try exact Bool.noConfusion h
+        rename_i c2 hs2
+        have h' : (V2Expr.beq c1 c2 && V2ExprList.beq hs1 hs2) = true := h
+        obtain ⟨hc, hh⟩ := Bool.and_eq_true _ _ |>.mp h'
+        rw [V2Expr.beq_eq c1 c2 hc, V2ExprList.beq_eq hs1 hs2 hh]
 
   theorem V2ExprList.beq_eq : ∀ (es1 es2 : List V2Expr), V2ExprList.beq es1 es2 = true → es1 = es2
     | [], es2, h => by

@@ -694,6 +694,26 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "RING_FAILED",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"tactic 'ring' failed in '{dStr}': {why}{goalSuffix}" }
+  | .linarithFailed mod decl sp reason goalTy? =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      let goalSuffix :=
+        match goalTy? with
+        | some gTy => s!" (goal: {V2.prettySExpr gTy})"
+        | none => ""
+      let why :=
+        match reason with
+        | .notOrderGoal => "the goal is not 'lt t s', 'le t s' or 't = s' in the carrier of the given ordered field, nor 'Empty'"
+        | .notOrderedField => "its argument is not a structure 'IsOrderedField plus mult z o neg inv le lt'"
+        | .lemmasNotImported => "it needs 'import Hierarchy.LinarithTactic' and 'import Hierarchy.RingTactic', which hold the lemmas its proof applies"
+        | .opsUnsupported => "each operation of the field must be a global or a local name"
+        | .badHypothesis k ty => s!"term {k} has type '{V2.prettySExpr ty}', which is not 'lt a b', 'le a b' or 'Path A a b' in the field's carrier"
+        | .noCertificate false => "the goal does not follow from the hypotheses by linear arithmetic"
+        | .noCertificate true => "the goal does not follow from the hypotheses by linear arithmetic; only the non-strict 'le t s' does"
+        | .proofFailed => "a certificate was found but its proof did not elaborate (a defect of the tactic; please report it)"
+      { severity := .error, stage := .elab, code := "LINARITH_FAILED",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"tactic 'linarith' failed in '{dStr}': {why}{goalSuffix}" }
 
 def diagnosticOfV2CertErr : V2.V2CertErr → Diagnostic
   | .valErr e => diagnosticOfV2ValErr e

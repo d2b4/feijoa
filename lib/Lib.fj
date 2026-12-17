@@ -41,6 +41,7 @@ import Hierarchy.Field
 import Hierarchy.FieldTactic
 import Hierarchy.OrderedRing
 import Hierarchy.OrderedField
+import Hierarchy.LinarithTactic
 import Foundations.Quotient
 import Foundations.Integers
 import Numbers.Int

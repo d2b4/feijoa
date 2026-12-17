@@ -1,0 +1,1265 @@
+module V2.LinarithCorpus
+
+-- The 138 goals of the linarith corpus (Feijoa/Experiments/Linarith/corpus.txt at the commit
+-- that added docs/design/linarith.md: the hypotheses and goal at each of the 122 `linarith`
+-- calls in the Quince files the stage-3 review scopes), each proved by the `linarith` tactic at
+-- lib's `Q` (issue #324). Each theorem quantifies over the goal's atoms and takes every listed
+-- hypothesis, as the spike's statements do; the comment above it is the corpus site. `a - b` is
+-- `plus_Q a (neg_Q b)`, `a / b` is `mult_Q a (inv_Q b)`, and a numeral `n` is `1 + ... + 1`.
+
+import Foundations.Prelude
+import Numbers.Rationals
+import Hierarchy.OrderedRing
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+
+
+-- ArchimedeanRationals.v:77
+theorem g001 (v_x : Q) (v_of_nat_m : Q)
+    (h0 : lt_Q (neg_Q v_x) v_of_nat_m) :
+    lt_Q (neg_Q v_of_nat_m) v_x :=
+  by { linarith isorderedfield_Q }
+
+-- ArchimedeanRationals.v:97
+theorem g002 (v_z : Q) (v_of_nat_M : Q) (v_of_nat_N : Q)
+    (h0 : lt_Q (plus_Q v_z v_of_nat_M) zero_Q)
+    (h1 : lt_Q (plus_Q v_z v_of_nat_M) v_of_nat_N)
+    (h2 : lt_Q (neg_Q v_z) v_of_nat_M) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- ArchimedeanRationals.v:102
+theorem g003 (v_z : Q) (v_of_nat_M : Q) (v_of_nat_j_S : Q) (v_of_nat_N : Q) (v_of_nat_j : Q)
+    (h0 : lt_Q (plus_Q v_z v_of_nat_M) v_of_nat_j_S)
+    (h1 : lt_Q (plus_Q v_z v_of_nat_M) v_of_nat_N)
+    (h2 : lt_Q (neg_Q v_z) v_of_nat_M)
+    (h3 : le_Q v_of_nat_j (plus_Q v_z v_of_nat_M)) :
+    le_Q (plus_Q (plus_Q (plus_Q one_Q v_of_nat_j) (neg_Q v_of_nat_M)) (neg_Q one_Q)) v_z :=
+  by { linarith isorderedfield_Q }
+
+-- ArchimedeanRationals.v:104
+theorem g004 (v_z : Q) (v_of_nat_M : Q) (v_of_nat_j_S : Q) (v_of_nat_N : Q)
+    (h0 : lt_Q (plus_Q v_z v_of_nat_M) v_of_nat_j_S)
+    (h1 : lt_Q (plus_Q v_z v_of_nat_M) v_of_nat_N)
+    (h2 : lt_Q (neg_Q v_z) v_of_nat_M) :
+    lt_Q v_z (plus_Q v_of_nat_j_S (neg_Q v_of_nat_M)) :=
+  by { linarith isorderedfield_Q }
+
+-- ArchimedeanRationals.v:135
+theorem g005 (v_N : Q) (v_y : Q) (v_x : Q) (v_K : Q)
+    (h0 : lt_Q one_Q (plus_Q (mult_Q v_N v_y) (neg_Q (mult_Q v_N v_x))))
+    (h1 : le_Q (plus_Q v_K (neg_Q one_Q)) (mult_Q v_N v_x))
+    (h2 : Path Q (mult_Q v_N (plus_Q v_y (neg_Q v_x))) (plus_Q (mult_Q v_N v_y) (neg_Q (mult_Q v_N v_x)))) :
+    lt_Q v_K (mult_Q v_N v_y) :=
+  by { linarith isorderedfield_Q }
+
+-- ArchimedeanRationals.v:162
+theorem g006 (v_a : Q) (v_x : Q) (v_y : Q)
+    (h0 : lt_Q v_a (plus_Q v_x v_y)) :
+    lt_Q (plus_Q v_a (neg_Q v_y)) v_x :=
+  by { linarith isorderedfield_Q }
+
+-- ArchimedeanRationals.v:165
+theorem g007 (v_a : Q) (v_y : Q) (v_b : Q) (v_of_Q_r : Q) (v_x : Q) (v_of_Q_q : Q)
+    (h0 : lt_Q (plus_Q v_a (neg_Q v_y)) v_b)
+    (h1 : lt_Q v_of_Q_r v_x)
+    (h2 : lt_Q (plus_Q v_of_Q_q (neg_Q v_y)) v_x)
+    (h3 : lt_Q v_of_Q_q (plus_Q v_x v_y)) :
+    lt_Q (plus_Q v_a (neg_Q v_b)) v_y :=
+  by { linarith isorderedfield_Q }
+
+-- ArchimedeanRationals.v:168
+theorem g008 (v_a : Q) (v_b : Q) (v_y : Q) (v_x : Q)
+    (h0 : lt_Q (plus_Q v_a (neg_Q v_b)) v_y)
+    (h1 : lt_Q v_b v_x) :
+    lt_Q v_a (plus_Q v_x v_y) :=
+  by { linarith isorderedfield_Q }
+
+-- ConstructiveReals.v:151
+theorem g009 (v_q1 : Q) (v_e : Q) (v_a : Q) (v_b : Q) (v_cof_of_Q_q1 : Q) (v_q2 : Q) (v_cof_of_Q_q2 : Q) (v_cof_of_Q_e : Q)
+    (h0 : lt_Q v_q1 v_e)
+    (h1 : lt_Q (plus_Q v_a (neg_Q v_b)) v_cof_of_Q_q1)
+    (h2 : lt_Q v_q2 v_e)
+    (h3 : lt_Q (plus_Q v_b (neg_Q v_a)) v_cof_of_Q_q2)
+    (h4 : lt_Q v_b (plus_Q v_a v_cof_of_Q_e))
+    (h5 : lt_Q v_a (plus_Q v_b v_cof_of_Q_e))
+    (h6 : lt_Q zero_Q v_e) :
+    lt_Q (mult_Q v_e (inv_Q (plus_Q one_Q one_Q))) v_e :=
+  by { linarith isorderedfield_Q }
+
+-- ConstructiveReals.v:177
+theorem g010 (v_dp : Q) (v_e : Q) (v_qpos_plus_d_dp_dp : Q) (v_d_1 : Q)
+    (h0 : lt_Q zero_Q v_dp)
+    (h1 : Path Q v_e v_qpos_plus_d_dp_dp) :
+    lt_Q v_d_1 (plus_Q v_d_1 v_dp) :=
+  by { linarith isorderedfield_Q }
+
+-- ConstructiveReals.v:238
+theorem g011 (v_r : Q) (v_q : Q) (v_e_1 : Q)
+    (h0 : lt_Q v_r (plus_Q v_q v_e_1))
+    (h1 : lt_Q v_q (plus_Q v_r v_e_1)) :
+    lt_Q (neg_Q v_e_1) (plus_Q v_q (neg_Q v_r)) :=
+  by { linarith isorderedfield_Q }
+
+-- ConstructiveReals.v:238
+theorem g012 (v_r : Q) (v_q : Q) (v_e_1 : Q)
+    (h0 : lt_Q v_r (plus_Q v_q v_e_1))
+    (h1 : lt_Q v_q (plus_Q v_r v_e_1)) :
+    lt_Q (plus_Q v_q (neg_Q v_r)) v_e_1 :=
+  by { linarith isorderedfield_Q }
+
+-- ConstructiveReals.v:238
+theorem g013 (v_q : Q) (v_r : Q) (v_e_1 : Q)
+    (h0 : lt_Q (plus_Q v_q (neg_Q v_r)) v_e_1)
+    (h1 : lt_Q (neg_Q v_e_1) (plus_Q v_q (neg_Q v_r))) :
+    lt_Q v_q (plus_Q v_r v_e_1) :=
+  by { linarith isorderedfield_Q }
+
+-- ConstructiveReals.v:238
+theorem g014 (v_q : Q) (v_r : Q) (v_e_1 : Q)
+    (h0 : lt_Q (plus_Q v_q (neg_Q v_r)) v_e_1)
+    (h1 : lt_Q (neg_Q v_e_1) (plus_Q v_q (neg_Q v_r))) :
+    lt_Q v_r (plus_Q v_q v_e_1) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:54
+theorem g015 (v_r : Q) (v_rp : Q) (v_q : Q) (v_s : Q)
+    (h0 : lt_Q v_r v_rp)
+    (h1 : Path Q v_q (plus_Q v_r v_s)) :
+    lt_Q (plus_Q v_r v_s) (plus_Q v_rp v_s) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:57
+theorem g016 (v_q : Q) (v_qp : Q) (v_r : Q) (v_s : Q)
+    (h0 : lt_Q v_q v_qp)
+    (h1 : Path Q v_qp (plus_Q v_r v_s)) :
+    lt_Q (plus_Q v_r (neg_Q (plus_Q v_qp (neg_Q v_q)))) v_r :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:65
+theorem g017 (v_ap : Q) (v_a : Q) (v_r : Q) (v_b : Q)
+    (h0 : lt_Q v_ap v_a)
+    (h1 : Path Q v_r (plus_Q v_a v_b)) :
+    lt_Q (plus_Q v_ap v_b) (plus_Q v_a v_b) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:68
+theorem g018 (v_q : Q) (v_r : Q) (v_a : Q) (v_b : Q)
+    (h0 : lt_Q v_q v_r)
+    (h1 : Path Q v_q (plus_Q v_a v_b)) :
+    lt_Q v_a (plus_Q v_a (plus_Q v_r (neg_Q v_q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:75
+theorem g019 (v_s : Q) (v_b : Q) (v_r : Q) (v_a : Q)
+    (h0 : lt_Q v_s v_b)
+    (h1 : lt_Q v_r v_a)
+    (h2 : Path Q (plus_Q v_r v_s) (plus_Q v_a v_b))
+    (h3 : Path Q (plus_Q v_r v_s) (plus_Q v_r v_s)) :
+    lt_Q (plus_Q v_r v_s) (plus_Q v_a v_b) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:78
+theorem g020 (v_q : Q) (v_r : Q)
+    (h0 : lt_Q v_q v_r) :
+    lt_Q zero_Q (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q one_Q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:85
+theorem g021 (v_q : Q) (v_c : Q) (v_d : Q) (v_e : Q) (v_r : Q)
+    (h0 : lt_Q v_q (plus_Q v_c v_d))
+    (h1 : lt_Q zero_Q v_e)
+    (h2 : lt_Q v_q v_r)
+    (h3 : Path Q (plus_Q (plus_Q v_q v_e) v_e) v_r) :
+    lt_Q (plus_Q v_q (neg_Q v_d)) v_c :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:92
+theorem g022 (v_c : Q) (v_d : Q) (v_q : Q) (v_e : Q) (v_r : Q)
+    (h0 : lt_Q (plus_Q v_c v_d) v_q)
+    (h1 : lt_Q zero_Q v_e)
+    (h2 : lt_Q v_q v_r)
+    (h3 : Path Q (plus_Q (plus_Q v_q v_e) v_e) v_r) :
+    lt_Q (plus_Q v_c v_e) (plus_Q (plus_Q (plus_Q v_q v_e) v_e) (neg_Q (plus_Q v_d v_e))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:112
+theorem g023 (v_a : Q) (v_q : Q)
+    (h0 : lt_Q v_a (neg_Q v_q)) :
+    lt_Q v_q (neg_Q v_a) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:114
+theorem g024 (v_q : Q) (v_r : Q)
+    (h0 : lt_Q v_q v_r) :
+    lt_Q (neg_Q v_r) (neg_Q v_q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:118
+theorem g025 (v_r : Q) (v_a : Q)
+    (h0 : lt_Q (neg_Q v_r) v_a) :
+    lt_Q (neg_Q v_a) v_r :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:120
+theorem g026 (v_q : Q) (v_r : Q)
+    (h0 : lt_Q v_q v_r) :
+    lt_Q (neg_Q v_r) (neg_Q v_q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAdd.v:122
+theorem g027 (v_q : Q) (v_r : Q)
+    (h0 : lt_Q v_q v_r) :
+    lt_Q (neg_Q v_r) (neg_Q v_q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAddLaws.v:82
+theorem g028 (v_s : Q) (v_q : Q) (v_r : Q)
+    (h0 : lt_Q v_s zero_Q)
+    (h1 : Path Q v_q (plus_Q v_r v_s)) :
+    lt_Q (plus_Q v_r v_s) v_r :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAddLaws.v:86
+theorem g029 (v_q : Q) (v_r : Q)
+    (h0 : lt_Q v_q v_r) :
+    lt_Q (plus_Q v_q (neg_Q v_r)) zero_Q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAddLaws.v:89
+theorem g030 (v_s : Q) (v_q : Q) (v_a : Q)
+    (h0 : lt_Q zero_Q v_s)
+    (h1 : Path Q v_q (plus_Q v_a v_s)) :
+    lt_Q v_a (plus_Q v_a v_s) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAddLaws.v:91
+theorem g031 (v_a : Q) (v_q : Q)
+    (h0 : lt_Q v_a v_q) :
+    lt_Q zero_Q (plus_Q v_q (neg_Q v_a)) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAddLaws.v:103
+theorem g032 (v_r : Q) (v_s : Q) (v_q : Q)
+    (h0 : lt_Q v_r (neg_Q v_s))
+    (h1 : Path Q v_q (plus_Q v_r v_s)) :
+    lt_Q (plus_Q v_r v_s) zero_Q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAddLaws.v:105
+theorem g033 (v_q : Q)
+    (h0 : lt_Q v_q zero_Q) :
+    lt_Q zero_Q (neg_Q v_q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsAddLaws.v:112
+theorem g034 (v_b : Q) (v_a : Q) (v_q : Q)
+    (h0 : lt_Q (neg_Q v_b) v_a)
+    (h1 : Path Q v_q (plus_Q v_a v_b)) :
+    lt_Q zero_Q (plus_Q v_a v_b) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsApart.v:44
+theorem g035 (v_q : Q)
+    (h0 : lt_Q v_q zero_Q) :
+    lt_Q zero_Q (neg_Q v_q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsApartRing.v:117
+theorem g036 (v_q : Q) (v_box_b_B : Q) (v_box_d_B : Q) (v_box_c_B : Q) (v_box_a_B : Q)
+    (h0 : lt_Q v_q (mult_Q v_box_b_B v_box_d_B))
+    (h1 : lt_Q v_q (mult_Q v_box_b_B v_box_c_B))
+    (h2 : lt_Q v_q (mult_Q v_box_a_B v_box_d_B))
+    (h3 : lt_Q v_q (mult_Q v_box_a_B v_box_c_B))
+    (h4 : lt_Q zero_Q v_q)
+    (h5 : le_Q v_box_c_B zero_Q) :
+    lt_Q zero_Q (mult_Q v_box_b_B v_box_c_B) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsApartRing.v:119
+theorem g037 (v_box_c_B : Q) (v_q : Q) (v_box_b_B : Q) (v_box_d_B : Q) (v_box_a_B : Q)
+    (h0 : lt_Q zero_Q v_box_c_B)
+    (h1 : lt_Q v_q (mult_Q v_box_b_B v_box_d_B))
+    (h2 : lt_Q v_q (mult_Q v_box_b_B v_box_c_B))
+    (h3 : lt_Q v_q (mult_Q v_box_a_B v_box_d_B))
+    (h4 : lt_Q v_q (mult_Q v_box_a_B v_box_c_B))
+    (h5 : lt_Q zero_Q v_q) :
+    lt_Q zero_Q (mult_Q v_box_a_B v_box_c_B) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsApprox.v:34
+theorem g038 (v_e : Q)
+    (h0 : lt_Q zero_Q v_e) :
+    lt_Q zero_Q (mult_Q v_e (inv_Q (plus_Q one_Q one_Q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsApprox.v:48
+theorem g039 (v_d : Q) (v_a : Q)
+    (h0 : lt_Q zero_Q v_d) :
+    lt_Q (plus_Q v_a v_d) (plus_Q (plus_Q v_a v_d) v_d) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsApprox.v:67
+theorem g040 (v_b : Q) (v_a : Q) (v_of_nat_n : Q) (v_e : Q)
+    (h0 : lt_Q (plus_Q v_b (neg_Q v_a)) (mult_Q v_of_nat_n (mult_Q v_e (inv_Q (plus_Q one_Q one_Q)))))
+    (h1 : lt_Q zero_Q (mult_Q v_e (inv_Q (plus_Q one_Q one_Q))))
+    (h2 : lt_Q zero_Q v_e) :
+    lt_Q v_b (plus_Q v_a (mult_Q v_of_nat_n (mult_Q v_e (inv_Q (plus_Q one_Q one_Q))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBox.v:124
+theorem g041 (v_a : Q) (v_Q_max_neg_a_a_plus_1 : Q)
+    (h0 : le_Q zero_Q v_a)
+    (h1 : le_Q (plus_Q v_a one_Q) v_Q_max_neg_a_a_plus_1)
+    (h2 : le_Q (neg_Q v_a) v_Q_max_neg_a_a_plus_1) :
+    lt_Q zero_Q v_Q_max_neg_a_a_plus_1 :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBox.v:124
+theorem g042 (v_a : Q) (v_Q_max_neg_a_a_plus_1 : Q)
+    (h0 : lt_Q v_a zero_Q)
+    (h1 : le_Q (plus_Q v_a one_Q) v_Q_max_neg_a_a_plus_1)
+    (h2 : le_Q (neg_Q v_a) v_Q_max_neg_a_a_plus_1) :
+    lt_Q zero_Q v_Q_max_neg_a_a_plus_1 :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBox.v:133
+theorem g043 (v_a0 : Q) (v_Q_max_neg_a0_a0_plus_1 : Q) (v_s : Q)
+    (h0 : le_Q (plus_Q v_a0 one_Q) v_Q_max_neg_a0_a0_plus_1)
+    (h1 : le_Q (neg_Q v_a0) v_Q_max_neg_a0_a0_plus_1)
+    (h2 : le_Q v_s (plus_Q v_a0 one_Q))
+    (h3 : le_Q v_a0 v_s) :
+    le_Q (neg_Q v_Q_max_neg_a0_a0_plus_1) v_s :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBox.v:133
+theorem g044 (v_a0 : Q) (v_Q_max_neg_a0_a0_plus_1 : Q) (v_s : Q)
+    (h0 : le_Q (plus_Q v_a0 one_Q) v_Q_max_neg_a0_a0_plus_1)
+    (h1 : le_Q (neg_Q v_a0) v_Q_max_neg_a0_a0_plus_1)
+    (h2 : le_Q v_s (plus_Q v_a0 one_Q))
+    (h3 : le_Q v_a0 v_s) :
+    le_Q v_s v_Q_max_neg_a0_a0_plus_1 :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBoxDecide.v:45
+theorem g045 (v_e : Q) (v_My : Q) (v_Mx : Q) (v_delta : Q) (v_d : Q) (v_c : Q) (v_b : Q) (v_a : Q) (v_s : Q) (v_t : Q) (v_sp : Q) (v_tp : Q)
+    (h0 : lt_Q (plus_Q (mult_Q v_e v_My) (mult_Q v_Mx v_e)) v_delta)
+    (h1 : lt_Q zero_Q v_My)
+    (h2 : lt_Q zero_Q v_Mx)
+    (h3 : le_Q (mult_Q v_Mx (plus_Q v_d (neg_Q v_c))) (mult_Q v_Mx v_e))
+    (h4 : le_Q (mult_Q (plus_Q v_b (neg_Q v_a)) v_My) (mult_Q v_e v_My))
+    (h5 : le_Q (plus_Q (mult_Q v_s v_t) (neg_Q (mult_Q v_sp v_tp))) (plus_Q (mult_Q (plus_Q v_b (neg_Q v_a)) v_My) (mult_Q v_Mx (plus_Q v_d (neg_Q v_c)))))
+    (h6 : le_Q v_tp v_d)
+    (h7 : le_Q v_c v_tp)
+    (h8 : le_Q v_t v_d)
+    (h9 : le_Q v_c v_t)
+    (h10 : le_Q v_sp v_b)
+    (h11 : le_Q v_a v_sp)
+    (h12 : le_Q v_s v_b)
+    (h13 : le_Q v_a v_s)
+    (h14 : le_Q (plus_Q v_d (neg_Q v_c)) v_e)
+    (h15 : le_Q (plus_Q v_b (neg_Q v_a)) v_e)
+    (h16 : le_Q v_d v_My)
+    (h17 : le_Q (neg_Q v_My) v_c)
+    (h18 : le_Q v_b v_Mx)
+    (h19 : le_Q (neg_Q v_Mx) v_a)
+    (h20 : le_Q v_c v_d)
+    (h21 : le_Q v_a v_b) :
+    lt_Q (mult_Q v_s v_t) (plus_Q (mult_Q v_sp v_tp) v_delta) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBoxDecide.v:54
+theorem g046 (v_q : Q) (v_r : Q)
+    (h0 : lt_Q v_q v_r) :
+    lt_Q zero_Q (plus_Q v_r (neg_Q v_q)) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBoxDecide.v:61
+theorem g047 (v_My : Q) (v_Mx : Q) (v_delta : Q) (v_q : Q) (v_r : Q)
+    (h0 : lt_Q zero_Q v_My)
+    (h1 : lt_Q zero_Q v_Mx)
+    (h2 : lt_Q zero_Q v_delta)
+    (h3 : lt_Q v_q v_r) :
+    lt_Q zero_Q (plus_Q (plus_Q v_Mx v_My) one_Q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBoxDecide.v:68
+theorem g048 (v_delta : Q) (v_K : Q) (v_My : Q) (v_Mx : Q) (v_q : Q) (v_r : Q) (v_e : Q)
+    (h0 : lt_Q zero_Q (mult_Q v_delta (inv_Q v_K)))
+    (h1 : lt_Q zero_Q v_K)
+    (h2 : lt_Q zero_Q v_My)
+    (h3 : lt_Q zero_Q v_Mx)
+    (h4 : lt_Q zero_Q v_delta)
+    (h5 : lt_Q v_q v_r)
+    (h6 : Path Q (plus_Q (mult_Q v_e v_My) (mult_Q v_Mx v_e)) (mult_Q v_e (plus_Q v_Mx v_My)))
+    (h7 : Path Q (mult_Q v_e v_K) v_delta) :
+    lt_Q (plus_Q v_Mx v_My) (plus_Q (plus_Q v_Mx v_My) one_Q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBoxDecide.v:88
+theorem g049 (v_e : Q) (v_My : Q) (v_Mx : Q) (v_delta : Q) (v_K : Q) (v_q : Q) (v_r : Q) (v_a1 : Q) (v_a : Q) (v_b : Q) (v_d : Q) (v_Q_max_neg_c0_c0_plus_1 : Q) (v_c : Q) (v_Q_max_neg_a0_a0_plus_1 : Q)
+    (h0 : lt_Q (plus_Q (mult_Q v_e v_My) (mult_Q v_Mx v_e)) v_delta)
+    (h1 : lt_Q zero_Q (mult_Q v_delta (inv_Q v_K)))
+    (h2 : lt_Q zero_Q v_K)
+    (h3 : lt_Q zero_Q v_My)
+    (h4 : lt_Q zero_Q v_Mx)
+    (h5 : lt_Q zero_Q v_delta)
+    (h6 : lt_Q v_q v_r)
+    (h7 : le_Q v_a1 v_a)
+    (h8 : le_Q v_b (plus_Q v_a1 v_e))
+    (h9 : le_Q v_d v_Q_max_neg_c0_c0_plus_1)
+    (h10 : le_Q (neg_Q v_Q_max_neg_c0_c0_plus_1) v_c)
+    (h11 : le_Q v_b v_Q_max_neg_a0_a0_plus_1)
+    (h12 : le_Q (neg_Q v_Q_max_neg_a0_a0_plus_1) v_a)
+    (h13 : le_Q v_c v_d)
+    (h14 : le_Q v_a v_b) :
+    le_Q (plus_Q v_b (neg_Q v_a)) v_e :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBoxDecide.v:91
+theorem g050 (v_e : Q) (v_My : Q) (v_Mx : Q) (v_delta : Q) (v_K : Q) (v_q : Q) (v_r : Q) (v_c1 : Q) (v_c : Q) (v_d : Q) (v_b : Q) (v_a : Q) (v_Q_max_neg_c0_c0_plus_1 : Q) (v_Q_max_neg_a0_a0_plus_1 : Q)
+    (h0 : lt_Q (plus_Q (mult_Q v_e v_My) (mult_Q v_Mx v_e)) v_delta)
+    (h1 : lt_Q zero_Q (mult_Q v_delta (inv_Q v_K)))
+    (h2 : lt_Q zero_Q v_K)
+    (h3 : lt_Q zero_Q v_My)
+    (h4 : lt_Q zero_Q v_Mx)
+    (h5 : lt_Q zero_Q v_delta)
+    (h6 : lt_Q v_q v_r)
+    (h7 : le_Q v_c1 v_c)
+    (h8 : le_Q v_d (plus_Q v_c1 v_e))
+    (h9 : le_Q (plus_Q v_b (neg_Q v_a)) v_e)
+    (h10 : le_Q v_d v_Q_max_neg_c0_c0_plus_1)
+    (h11 : le_Q (neg_Q v_Q_max_neg_c0_c0_plus_1) v_c)
+    (h12 : le_Q v_b v_Q_max_neg_a0_a0_plus_1)
+    (h13 : le_Q (neg_Q v_Q_max_neg_a0_a0_plus_1) v_a)
+    (h14 : le_Q v_c v_d)
+    (h15 : le_Q v_a v_b) :
+    le_Q (plus_Q v_d (neg_Q v_c)) v_e :=
+  by { linarith isorderedfield_Q }
+
+-- CutsBoxDecide.v:101
+theorem g051 (v_s : Q) (v_t : Q) (v_sp : Q) (v_tp : Q) (v_delta : Q) (v_e : Q) (v_My : Q) (v_Mx : Q) (v_K : Q) (v_q : Q) (v_r : Q) (v_d : Q) (v_c : Q) (v_b : Q) (v_a : Q) (v_Q_max_neg_c0_c0_plus_1 : Q) (v_Q_max_neg_a0_a0_plus_1 : Q)
+    (h0 : lt_Q (mult_Q v_s v_t) (plus_Q (mult_Q v_sp v_tp) v_delta))
+    (h1 : lt_Q (plus_Q (mult_Q v_e v_My) (mult_Q v_Mx v_e)) v_delta)
+    (h2 : lt_Q zero_Q (mult_Q v_delta (inv_Q v_K)))
+    (h3 : lt_Q zero_Q v_K)
+    (h4 : lt_Q zero_Q v_My)
+    (h5 : lt_Q zero_Q v_Mx)
+    (h6 : lt_Q zero_Q v_delta)
+    (h7 : lt_Q v_q v_r)
+    (h8 : le_Q v_t v_d)
+    (h9 : le_Q v_c v_t)
+    (h10 : le_Q v_s v_b)
+    (h11 : le_Q v_a v_s)
+    (h12 : le_Q (mult_Q v_sp v_tp) v_q)
+    (h13 : le_Q v_tp v_d)
+    (h14 : le_Q v_c v_tp)
+    (h15 : le_Q v_sp v_b)
+    (h16 : le_Q v_a v_sp)
+    (h17 : le_Q v_d v_d)
+    (h18 : le_Q v_c v_c)
+    (h19 : le_Q v_b v_b)
+    (h20 : le_Q v_a v_a)
+    (h21 : le_Q (plus_Q v_d (neg_Q v_c)) v_e)
+    (h22 : le_Q (plus_Q v_b (neg_Q v_a)) v_e)
+    (h23 : le_Q v_d v_Q_max_neg_c0_c0_plus_1)
+    (h24 : le_Q (neg_Q v_Q_max_neg_c0_c0_plus_1) v_c)
+    (h25 : le_Q v_b v_Q_max_neg_a0_a0_plus_1)
+    (h26 : le_Q (neg_Q v_Q_max_neg_a0_a0_plus_1) v_a)
+    (h27 : le_Q v_c v_d)
+    (h28 : le_Q v_a v_b)
+    (h29 : Path Q (plus_Q v_q v_delta) v_r) :
+    lt_Q (mult_Q v_s v_t) (plus_Q v_q v_delta) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsComplete.v:81
+theorem g052 (v_s : Q) :
+    lt_Q v_s (plus_Q v_s one_Q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveField.v:101
+theorem g053 :
+    lt_Q one_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q one_Q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveField.v:102
+theorem g054 :
+    lt_Q (mult_Q (mult_Q one_Q (inv_Q (plus_Q one_Q one_Q))) (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q one_Q)))) one_Q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveField.v:109
+theorem g055 :
+    lt_Q zero_Q (plus_Q one_Q one_Q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveField.v:111
+theorem g056 :
+    lt_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))) one_Q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveField.v:112
+theorem g057 :
+    lt_Q zero_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveField.v:113
+theorem g058 :
+    lt_Q one_Q (mult_Q (plus_Q one_Q one_Q) (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:112
+theorem g059 (v_s_1 : Q) (v_t_1 : Q) (v_r : Q) (v_e_1 : Q) (v_d_1 : Q) (v_q : Q)
+    (h0 : lt_Q zero_Q v_s_1)
+    (h1 : lt_Q zero_Q v_t_1)
+    (h2 : lt_Q (plus_Q v_r (neg_Q (plus_Q v_e_1 v_d_1))) (plus_Q (plus_Q v_q (neg_Q v_d_1)) (neg_Q v_s_1)))
+    (h3 : lt_Q (plus_Q (plus_Q v_q v_e_1) v_t_1) v_r) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:118
+theorem g060 (v_q : Q) (v_r : Q)
+    (h0 : lt_Q v_q v_r) :
+    lt_Q zero_Q (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:120
+theorem g061 (v_r : Q) (v_q : Q)
+    (h0 : lt_Q zero_Q (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))))))
+    (h1 : lt_Q v_q v_r) :
+    lt_Q (plus_Q v_q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))))))) (plus_Q v_r (neg_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))))))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:122
+theorem g062 (v_q : Q) (v_e_1 : Q) (v_r : Q)
+    (h0 : lt_Q (plus_Q v_q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) v_e_1)) (plus_Q v_r (neg_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) v_e_1))))
+    (h1 : lt_Q zero_Q (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))))))
+    (h2 : lt_Q v_q v_r) :
+    lt_Q (plus_Q (plus_Q v_q (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))))))) (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))))))) (plus_Q v_q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:123
+theorem g063 (v_q : Q) (v_e_1 : Q) (v_r : Q)
+    (h0 : lt_Q (plus_Q v_q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) v_e_1)) (plus_Q v_r (neg_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) v_e_1))))
+    (h1 : lt_Q zero_Q (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))))))
+    (h2 : lt_Q v_q v_r) :
+    lt_Q (plus_Q v_r (neg_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))))))))) (plus_Q (plus_Q v_r (neg_Q (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))))))) (neg_Q (mult_Q (plus_Q v_r (neg_Q v_q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:131
+theorem g064 (v_c : Q) :
+    lt_Q (plus_Q (plus_Q (plus_Q v_c (neg_Q (plus_Q one_Q (plus_Q one_Q one_Q)))) one_Q) one_Q) v_c :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:134
+theorem g065 (v_c : Q) :
+    lt_Q v_c (plus_Q (plus_Q (plus_Q v_c (plus_Q one_Q (plus_Q one_Q one_Q))) (neg_Q one_Q)) (neg_Q one_Q)) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:137
+theorem g066 (v_t_1 : Q)
+    (h0 : lt_Q zero_Q v_t_1) :
+    lt_Q zero_Q (mult_Q v_t_1 (inv_Q (plus_Q one_Q one_Q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:139
+theorem g067 (v_t_1 : Q) (v_q : Q)
+    (h0 : lt_Q zero_Q (mult_Q v_t_1 (inv_Q (plus_Q one_Q one_Q))))
+    (h1 : lt_Q zero_Q v_t_1) :
+    lt_Q v_q (plus_Q v_q (mult_Q v_t_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:140
+theorem g068 (v_t_1 : Q) (v_q : Q) (v_e_1 : Q)
+    (h0 : lt_Q zero_Q (mult_Q v_t_1 (inv_Q (plus_Q one_Q one_Q))))
+    (h1 : lt_Q zero_Q v_t_1) :
+    lt_Q (plus_Q (plus_Q (plus_Q v_q (mult_Q v_t_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))) v_e_1) (mult_Q v_t_1 (inv_Q (plus_Q one_Q one_Q)))) (plus_Q (plus_Q v_q v_e_1) v_t_1) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:143
+theorem g069 (v_q : Q) (v_r : Q) (v_e_1 : Q) (v_t_1 : Q)
+    (h0 : lt_Q v_q v_r) :
+    lt_Q (plus_Q (plus_Q v_q v_e_1) v_t_1) (plus_Q (plus_Q v_r v_e_1) v_t_1) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:146
+theorem g070 (v_t_1 : Q)
+    (h0 : lt_Q zero_Q v_t_1) :
+    lt_Q zero_Q (mult_Q v_t_1 (inv_Q (plus_Q one_Q one_Q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:148
+theorem g071 (v_t_1 : Q) (v_r : Q)
+    (h0 : lt_Q zero_Q (mult_Q v_t_1 (inv_Q (plus_Q one_Q one_Q))))
+    (h1 : lt_Q zero_Q v_t_1) :
+    lt_Q (plus_Q v_r (neg_Q (mult_Q v_t_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))) v_r :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:149
+theorem g072 (v_t_1 : Q) (v_r : Q) (v_e_1 : Q)
+    (h0 : lt_Q zero_Q (mult_Q v_t_1 (inv_Q (plus_Q one_Q one_Q))))
+    (h1 : lt_Q zero_Q v_t_1) :
+    lt_Q (plus_Q (plus_Q v_r (neg_Q v_e_1)) (neg_Q v_t_1)) (plus_Q (plus_Q (plus_Q v_r (neg_Q (mult_Q v_t_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))) (neg_Q v_e_1)) (neg_Q (mult_Q v_t_1 (inv_Q (plus_Q one_Q one_Q))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:152
+theorem g073 (v_q : Q) (v_r : Q) (v_e_1 : Q) (v_t_1 : Q)
+    (h0 : lt_Q v_q v_r) :
+    lt_Q (plus_Q (plus_Q v_q (neg_Q v_e_1)) (neg_Q v_t_1)) (plus_Q (plus_Q v_r (neg_Q v_e_1)) (neg_Q v_t_1)) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:168
+theorem g074 (v_d_1 : Q) (v_e_1 : Q)
+    (h0 : lt_Q zero_Q v_d_1)
+    (h1 : lt_Q zero_Q v_e_1) :
+    lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q one_Q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:169
+theorem g075 (v_e_1 : Q) (v_d_1 : Q)
+    (h0 : lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q one_Q))))
+    (h1 : lt_Q zero_Q v_d_1)
+    (h2 : lt_Q zero_Q v_e_1) :
+    lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:173
+theorem g076 (v_e_1 : Q) (v_d_1 : Q) (v_c : Q)
+    (h0 : lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))
+    (h1 : lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q one_Q))))
+    (h2 : lt_Q zero_Q v_d_1)
+    (h3 : lt_Q zero_Q v_e_1) :
+    lt_Q (plus_Q v_c (mult_Q v_e_1 (inv_Q (plus_Q one_Q one_Q)))) (plus_Q v_c (mult_Q (mult_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))) v_e_1) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:174
+theorem g077 (v_e_1 : Q) (v_d_1 : Q) (v_c : Q)
+    (h0 : lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))
+    (h1 : lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q one_Q))))
+    (h2 : lt_Q zero_Q v_d_1)
+    (h3 : lt_Q zero_Q v_e_1) :
+    lt_Q (plus_Q (plus_Q (plus_Q (plus_Q v_c (mult_Q (mult_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))) v_e_1) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))))))) (neg_Q (plus_Q v_e_1 v_d_1))) v_d_1) (mult_Q v_e_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))) v_c :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:176
+theorem g078 (v_e_1 : Q) (v_d_1 : Q) (v_c : Q)
+    (h0 : lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))
+    (h1 : lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q one_Q))))
+    (h2 : lt_Q zero_Q v_d_1)
+    (h3 : lt_Q zero_Q v_e_1) :
+    lt_Q (plus_Q v_c (mult_Q v_e_1 (inv_Q (plus_Q one_Q one_Q)))) (plus_Q (plus_Q (plus_Q (plus_Q v_c (mult_Q (mult_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))) v_e_1) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))))))) v_d_1) (neg_Q v_d_1)) (neg_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:177
+theorem g079 (v_e_1 : Q) (v_d_1 : Q) (v_c : Q)
+    (h0 : lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))))
+    (h1 : lt_Q zero_Q (mult_Q v_e_1 (inv_Q (plus_Q one_Q one_Q))))
+    (h2 : lt_Q zero_Q v_d_1)
+    (h3 : lt_Q zero_Q v_e_1) :
+    lt_Q (plus_Q (plus_Q (plus_Q v_c (mult_Q (mult_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))) v_e_1) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))))))) v_d_1) (neg_Q (plus_Q v_e_1 v_d_1))) v_c :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:204
+theorem g080 :
+    lt_Q (plus_Q (plus_Q (neg_Q (plus_Q one_Q (plus_Q one_Q one_Q))) one_Q) one_Q) zero_Q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:210
+theorem g081 :
+    lt_Q zero_Q (plus_Q (plus_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (neg_Q one_Q)) (neg_Q one_Q)) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:222
+theorem g082 :
+    lt_Q zero_Q (mult_Q one_Q (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:222
+theorem g083 :
+    lt_Q (plus_Q (mult_Q one_Q (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))) (neg_Q one_Q)) (mult_Q one_Q (inv_Q (plus_Q one_Q one_Q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:223
+theorem g084 :
+    lt_Q (mult_Q one_Q (inv_Q (plus_Q one_Q one_Q))) (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsConstructiveReals.v:223
+theorem g085 :
+    lt_Q (plus_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))) (neg_Q one_Q)) zero_Q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsInv.v:97
+theorem g086 (v_a : Q)
+    (h0 : lt_Q zero_Q (inv_Q v_a))
+    (h1 : lt_Q zero_Q v_a) :
+    lt_Q (inv_Q v_a) (plus_Q (inv_Q v_a) one_Q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsInv.v:97
+theorem g087 (v_a : Q)
+    (h0 : lt_Q (inv_Q v_a) (plus_Q (inv_Q v_a) one_Q))
+    (h1 : lt_Q zero_Q (inv_Q v_a))
+    (h2 : lt_Q zero_Q v_a) :
+    lt_Q zero_Q (plus_Q (inv_Q v_a) one_Q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsInv.v:103
+theorem g088 (v_b : Q) (v_q : Q)
+    (h0 : lt_Q zero_Q v_b)
+    (h1 : le_Q v_q zero_Q) :
+    lt_Q v_b (plus_Q v_b one_Q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsInv.v:103
+theorem g089 (v_b : Q) (v_q : Q)
+    (h0 : lt_Q v_b (plus_Q v_b one_Q))
+    (h1 : lt_Q zero_Q v_b)
+    (h2 : le_Q v_q zero_Q) :
+    lt_Q zero_Q (plus_Q v_b one_Q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsInvLaw.v:49
+theorem g090 (v_q : Q) (v_s : Q) (v_box_c_B : Q) (v_Q_max_box_a_B_a0 : Q) (v_a0 : Q)
+    (h0 : lt_Q v_q (mult_Q v_s v_box_c_B))
+    (h1 : lt_Q zero_Q v_Q_max_box_a_B_a0)
+    (h2 : lt_Q zero_Q v_a0)
+    (h3 : lt_Q zero_Q v_q)
+    (h4 : lt_Q one_Q v_q)
+    (h5 : le_Q (mult_Q v_s v_box_c_B) (mult_Q v_s zero_Q))
+    (h6 : le_Q v_box_c_B zero_Q) :
+    lt_Q (mult_Q v_s v_box_c_B) v_q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsInvLaw.v:53
+theorem g091 (v_box_c_B : Q) (v_bp : Q) (v_q : Q) (v_s : Q) (v_Q_max_box_a_B_a0 : Q) (v_a0 : Q)
+    (h0 : lt_Q v_box_c_B zero_Q)
+    (h1 : lt_Q (mult_Q v_box_c_B v_bp) one_Q)
+    (h2 : lt_Q v_q (mult_Q v_s v_box_c_B))
+    (h3 : lt_Q zero_Q v_Q_max_box_a_B_a0)
+    (h4 : lt_Q zero_Q v_a0)
+    (h5 : lt_Q zero_Q v_q)
+    (h6 : lt_Q one_Q v_q)
+    (h7 : le_Q (mult_Q v_s v_box_c_B) (mult_Q v_s zero_Q)) :
+    lt_Q (mult_Q v_s v_box_c_B) v_q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:32
+theorem g092 (v_q : Q) (v_Q_min_a_b : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q v_q v_Q_min_a_b)
+    (h1 : lt_Q v_q v_b)
+    (h2 : lt_Q v_q v_a) :
+    lt_Q v_q (mult_Q (plus_Q v_q v_Q_min_a_b) (inv_Q (plus_Q one_Q one_Q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:37
+theorem g093 (v_q : Q) (v_Q_min_a_b : Q) (v_a : Q)
+    (h0 : lt_Q v_q v_Q_min_a_b)
+    (h1 : le_Q v_Q_min_a_b v_a) :
+    lt_Q (mult_Q (plus_Q v_q v_Q_min_a_b) (inv_Q (plus_Q one_Q one_Q))) v_a :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:42
+theorem g094 (v_q : Q) (v_Q_min_a_b : Q) (v_b : Q)
+    (h0 : lt_Q v_q v_Q_min_a_b)
+    (h1 : le_Q v_Q_min_a_b v_b) :
+    lt_Q (mult_Q (plus_Q v_q v_Q_min_a_b) (inv_Q (plus_Q one_Q one_Q))) v_b :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:47
+theorem g095 (v_Q_max_a_b : Q) (v_r : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q v_Q_max_a_b v_r)
+    (h1 : lt_Q v_b v_r)
+    (h2 : lt_Q v_a v_r) :
+    lt_Q (mult_Q (plus_Q v_Q_max_a_b v_r) (inv_Q (plus_Q one_Q one_Q))) v_r :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:52
+theorem g096 (v_Q_max_a_b : Q) (v_r : Q) (v_a : Q)
+    (h0 : lt_Q v_Q_max_a_b v_r)
+    (h1 : le_Q v_a v_Q_max_a_b) :
+    lt_Q v_a (mult_Q (plus_Q v_Q_max_a_b v_r) (inv_Q (plus_Q one_Q one_Q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:57
+theorem g097 (v_Q_max_a_b : Q) (v_r : Q) (v_b : Q)
+    (h0 : lt_Q v_Q_max_a_b v_r)
+    (h1 : le_Q v_b v_Q_max_a_b) :
+    lt_Q v_b (mult_Q (plus_Q v_Q_max_a_b v_r) (inv_Q (plus_Q one_Q one_Q))) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:68
+theorem g098 (v_Q_min_a_b : Q) (v_a : Q)
+    (h0 : le_Q v_Q_min_a_b v_a) :
+    lt_Q (plus_Q v_Q_min_a_b (neg_Q one_Q)) v_a :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:69
+theorem g099 (v_Q_min_a_b : Q) (v_b : Q)
+    (h0 : le_Q v_Q_min_a_b v_b) :
+    lt_Q (plus_Q v_Q_min_a_b (neg_Q one_Q)) v_b :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:114
+theorem g100 (v_a : Q) (v_Q_max_a_b : Q)
+    (h0 : le_Q v_a v_Q_max_a_b) :
+    lt_Q v_a (plus_Q v_Q_max_a_b one_Q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:115
+theorem g101 (v_b : Q) (v_Q_max_a_b : Q)
+    (h0 : le_Q v_b v_Q_max_a_b) :
+    lt_Q v_b (plus_Q v_Q_max_a_b one_Q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMinMax.v:197
+theorem g102 (v_q : Q)
+    (h0 : lt_Q v_q zero_Q) :
+    lt_Q v_q one_Q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMultLaws.v:75
+theorem g103 (v_box_a_B : Q) (v_q : Q) (v_box_d_B : Q) (v_box_c_B : Q)
+    (h0 : lt_Q v_box_a_B v_q)
+    (h1 : lt_Q v_q (mult_Q v_box_a_B one_Q))
+    (h2 : lt_Q one_Q v_box_d_B)
+    (h3 : lt_Q v_box_c_B one_Q) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMultLaws.v:82
+theorem g104 (v_q : Q) (v_box_b_B : Q) (v_box_d_B : Q) (v_box_c_B : Q)
+    (h0 : lt_Q v_q v_box_b_B)
+    (h1 : lt_Q (mult_Q v_box_b_B one_Q) v_q)
+    (h2 : lt_Q one_Q v_box_d_B)
+    (h3 : lt_Q v_box_c_B one_Q) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMultLaws.v:139
+theorem g105 (v_u : Q) (v_d2 : Q) (v_t : Q) (v_d1 : Q) (v_box_c_B2 : Q) (v_c2 : Q) (v_box_c_B1 : Q) (v_c1 : Q) (v_box_a_B2 : Q) (v_s : Q) (v_box_a_B1 : Q) (v_box_a_B0 : Q) (v_q : Q) (v_r1 : Q) (v_r2 : Q) (v_box_d_B0 : Q) (v_box_c_B0 : Q)
+    (h0 : le_Q v_u v_d2)
+    (h1 : le_Q v_t v_d1)
+    (h2 : le_Q v_box_c_B2 v_u)
+    (h3 : le_Q v_c2 v_u)
+    (h4 : le_Q v_box_c_B1 v_t)
+    (h5 : le_Q v_c1 v_t)
+    (h6 : le_Q v_box_a_B2 v_s)
+    (h7 : le_Q v_box_a_B1 v_s)
+    (h8 : le_Q v_box_a_B0 v_s)
+    (h9 : Path Q v_q (plus_Q v_r1 v_r2))
+    (h10 : Path Q v_box_d_B0 (plus_Q v_d1 v_d2))
+    (h11 : Path Q v_box_c_B0 (plus_Q v_c1 v_c2)) :
+    le_Q (plus_Q v_c1 v_c2) (plus_Q v_t v_u) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMultLaws.v:140
+theorem g106 (v_box_c_B0 : Q) (v_t : Q) (v_u : Q) (v_d2 : Q) (v_d1 : Q) (v_box_c_B2 : Q) (v_c2 : Q) (v_box_c_B1 : Q) (v_c1 : Q) (v_box_a_B2 : Q) (v_s : Q) (v_box_a_B1 : Q) (v_box_a_B0 : Q) (v_q : Q) (v_r1 : Q) (v_r2 : Q) (v_box_d_B0 : Q)
+    (h0 : le_Q v_box_c_B0 (plus_Q v_t v_u))
+    (h1 : le_Q v_u v_d2)
+    (h2 : le_Q v_t v_d1)
+    (h3 : le_Q v_box_c_B2 v_u)
+    (h4 : le_Q v_c2 v_u)
+    (h5 : le_Q v_box_c_B1 v_t)
+    (h6 : le_Q v_c1 v_t)
+    (h7 : le_Q v_box_a_B2 v_s)
+    (h8 : le_Q v_box_a_B1 v_s)
+    (h9 : le_Q v_box_a_B0 v_s)
+    (h10 : Path Q v_q (plus_Q v_r1 v_r2))
+    (h11 : Path Q v_box_d_B0 (plus_Q v_d1 v_d2))
+    (h12 : Path Q v_box_c_B0 (plus_Q v_c1 v_c2)) :
+    le_Q (plus_Q v_t v_u) (plus_Q v_d1 v_d2) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMultLaws.v:144
+theorem g107 (v_s : Q) (v_u : Q) (v_r2 : Q) (v_t : Q) (v_r1 : Q) (v_box_d_B0 : Q) (v_box_c_B0 : Q) (v_d2 : Q) (v_d1 : Q) (v_box_c_B2 : Q) (v_c2 : Q) (v_box_c_B1 : Q) (v_c1 : Q) (v_box_a_B2 : Q) (v_box_a_B1 : Q) (v_box_a_B0 : Q)
+    (h0 : lt_Q (mult_Q v_s v_u) v_r2)
+    (h1 : lt_Q (mult_Q v_s v_t) v_r1)
+    (h2 : lt_Q (plus_Q v_r1 v_r2) (plus_Q (mult_Q v_s v_t) (mult_Q v_s v_u)))
+    (h3 : le_Q (plus_Q v_t v_u) v_box_d_B0)
+    (h4 : le_Q v_box_c_B0 (plus_Q v_t v_u))
+    (h5 : le_Q v_u v_d2)
+    (h6 : le_Q v_t v_d1)
+    (h7 : le_Q v_box_c_B2 v_u)
+    (h8 : le_Q v_c2 v_u)
+    (h9 : le_Q v_box_c_B1 v_t)
+    (h10 : le_Q v_c1 v_t)
+    (h11 : le_Q v_box_a_B2 v_s)
+    (h12 : le_Q v_box_a_B1 v_s)
+    (h13 : le_Q v_box_a_B0 v_s)
+    (h14 : Path Q (plus_Q v_r1 v_r2) (plus_Q v_r1 v_r2))
+    (h15 : Path Q v_box_d_B0 (plus_Q v_d1 v_d2))
+    (h16 : Path Q v_box_c_B0 (plus_Q v_c1 v_c2)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMultLaws.v:161
+theorem g108 (v_u : Q) (v_d2 : Q) (v_t : Q) (v_d1 : Q) (v_box_c_B2 : Q) (v_c2 : Q) (v_box_c_B1 : Q) (v_c1 : Q) (v_box_a_B2 : Q) (v_s : Q) (v_box_a_B1 : Q) (v_box_a_B0 : Q) (v_q : Q) (v_r1 : Q) (v_r2 : Q) (v_box_d_B0 : Q) (v_box_c_B0 : Q)
+    (h0 : le_Q v_u v_d2)
+    (h1 : le_Q v_t v_d1)
+    (h2 : le_Q v_box_c_B2 v_u)
+    (h3 : le_Q v_c2 v_u)
+    (h4 : le_Q v_box_c_B1 v_t)
+    (h5 : le_Q v_c1 v_t)
+    (h6 : le_Q v_box_a_B2 v_s)
+    (h7 : le_Q v_box_a_B1 v_s)
+    (h8 : le_Q v_box_a_B0 v_s)
+    (h9 : Path Q v_q (plus_Q v_r1 v_r2))
+    (h10 : Path Q v_box_d_B0 (plus_Q v_d1 v_d2))
+    (h11 : Path Q v_box_c_B0 (plus_Q v_c1 v_c2)) :
+    le_Q (plus_Q v_c1 v_c2) (plus_Q v_t v_u) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMultLaws.v:162
+theorem g109 (v_box_c_B0 : Q) (v_t : Q) (v_u : Q) (v_d2 : Q) (v_d1 : Q) (v_box_c_B2 : Q) (v_c2 : Q) (v_box_c_B1 : Q) (v_c1 : Q) (v_box_a_B2 : Q) (v_s : Q) (v_box_a_B1 : Q) (v_box_a_B0 : Q) (v_q : Q) (v_r1 : Q) (v_r2 : Q) (v_box_d_B0 : Q)
+    (h0 : le_Q v_box_c_B0 (plus_Q v_t v_u))
+    (h1 : le_Q v_u v_d2)
+    (h2 : le_Q v_t v_d1)
+    (h3 : le_Q v_box_c_B2 v_u)
+    (h4 : le_Q v_c2 v_u)
+    (h5 : le_Q v_box_c_B1 v_t)
+    (h6 : le_Q v_c1 v_t)
+    (h7 : le_Q v_box_a_B2 v_s)
+    (h8 : le_Q v_box_a_B1 v_s)
+    (h9 : le_Q v_box_a_B0 v_s)
+    (h10 : Path Q v_q (plus_Q v_r1 v_r2))
+    (h11 : Path Q v_box_d_B0 (plus_Q v_d1 v_d2))
+    (h12 : Path Q v_box_c_B0 (plus_Q v_c1 v_c2)) :
+    le_Q (plus_Q v_t v_u) (plus_Q v_d1 v_d2) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsMultLaws.v:166
+theorem g110 (v_r2 : Q) (v_s : Q) (v_u : Q) (v_r1 : Q) (v_t : Q) (v_box_d_B0 : Q) (v_box_c_B0 : Q) (v_d2 : Q) (v_d1 : Q) (v_box_c_B2 : Q) (v_c2 : Q) (v_box_c_B1 : Q) (v_c1 : Q) (v_box_a_B2 : Q) (v_box_a_B1 : Q) (v_box_a_B0 : Q)
+    (h0 : lt_Q v_r2 (mult_Q v_s v_u))
+    (h1 : lt_Q v_r1 (mult_Q v_s v_t))
+    (h2 : lt_Q (plus_Q (mult_Q v_s v_t) (mult_Q v_s v_u)) (plus_Q v_r1 v_r2))
+    (h3 : le_Q (plus_Q v_t v_u) v_box_d_B0)
+    (h4 : le_Q v_box_c_B0 (plus_Q v_t v_u))
+    (h5 : le_Q v_u v_d2)
+    (h6 : le_Q v_t v_d1)
+    (h7 : le_Q v_box_c_B2 v_u)
+    (h8 : le_Q v_c2 v_u)
+    (h9 : le_Q v_box_c_B1 v_t)
+    (h10 : le_Q v_c1 v_t)
+    (h11 : le_Q v_box_a_B2 v_s)
+    (h12 : le_Q v_box_a_B1 v_s)
+    (h13 : le_Q v_box_a_B0 v_s)
+    (h14 : Path Q (plus_Q v_r1 v_r2) (plus_Q v_r1 v_r2))
+    (h15 : Path Q v_box_d_B0 (plus_Q v_d1 v_d2))
+    (h16 : Path Q v_box_c_B0 (plus_Q v_c1 v_c2)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsOrderAlg.v:48
+theorem g111 (v_a : Q) (v_b : Q)
+    (h0 : lt_Q v_a v_b) :
+    lt_Q zero_Q (plus_Q v_b (neg_Q v_a)) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:54
+theorem g112 (v_s : Q) (v_e : Q) (v_r : Q)
+    (h0 : lt_Q v_s v_e)
+    (h1 : Path Q (plus_Q v_r v_s) (plus_Q v_r v_s)) :
+    lt_Q (plus_Q (plus_Q v_r v_s) (neg_Q v_e)) v_r :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:59
+theorem g113 (v_q : Q) (v_e : Q) (v_r : Q)
+    (h0 : lt_Q (plus_Q v_q (neg_Q v_e)) v_r) :
+    lt_Q (plus_Q v_q (neg_Q v_r)) v_e :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:67
+theorem g114 (v_e : Q) (v_s : Q) (v_r : Q)
+    (h0 : lt_Q v_e v_s)
+    (h1 : Path Q (plus_Q v_r v_s) (plus_Q v_r v_s)) :
+    lt_Q v_r (plus_Q (plus_Q v_r v_s) (neg_Q v_e)) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:72
+theorem g115 (v_r : Q) (v_q : Q) (v_e : Q)
+    (h0 : lt_Q v_r (plus_Q v_q (neg_Q v_e))) :
+    lt_Q v_e (plus_Q v_q (neg_Q v_r)) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:83
+theorem g116 (v_s : Q) (v_q : Q)
+    (h0 : lt_Q v_s (neg_Q v_q)) :
+    lt_Q v_q (neg_Q v_s) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:83
+theorem g117 (v_q : Q) (v_s : Q)
+    (h0 : lt_Q v_q (neg_Q v_s)) :
+    lt_Q v_s (neg_Q v_q) :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:83
+theorem g118 (v_q : Q) (v_s : Q)
+    (h0 : lt_Q (neg_Q v_q) v_s) :
+    lt_Q (neg_Q v_s) v_q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:83
+theorem g119 (v_s : Q) (v_q : Q)
+    (h0 : lt_Q (neg_Q v_s) v_q) :
+    lt_Q (neg_Q v_q) v_s :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:96
+theorem g120 (v_b0 : Q) (v_d0 : Q) (v_q : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q (mult_Q v_b0 v_d0) v_q)
+    (h1 : lt_Q (mult_Q v_b0 v_c0) v_q)
+    (h2 : lt_Q (mult_Q v_a0 v_d0) v_q)
+    (h3 : lt_Q (mult_Q v_a0 v_c0) v_q)
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q v_q (mult_Q v_a v_b)) :
+    le_Q v_a0 v_a :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:96
+theorem g121 (v_b0 : Q) (v_d0 : Q) (v_q : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q (mult_Q v_b0 v_d0) v_q)
+    (h1 : lt_Q (mult_Q v_b0 v_c0) v_q)
+    (h2 : lt_Q (mult_Q v_a0 v_d0) v_q)
+    (h3 : lt_Q (mult_Q v_a0 v_c0) v_q)
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q v_q (mult_Q v_a v_b)) :
+    le_Q v_a v_b0 :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:97
+theorem g122 (v_b0 : Q) (v_d0 : Q) (v_q : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q (mult_Q v_b0 v_d0) v_q)
+    (h1 : lt_Q (mult_Q v_b0 v_c0) v_q)
+    (h2 : lt_Q (mult_Q v_a0 v_d0) v_q)
+    (h3 : lt_Q (mult_Q v_a0 v_c0) v_q)
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q v_q (mult_Q v_a v_b)) :
+    le_Q v_c0 v_b :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:97
+theorem g123 (v_b0 : Q) (v_d0 : Q) (v_q : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q (mult_Q v_b0 v_d0) v_q)
+    (h1 : lt_Q (mult_Q v_b0 v_c0) v_q)
+    (h2 : lt_Q (mult_Q v_a0 v_d0) v_q)
+    (h3 : lt_Q (mult_Q v_a0 v_c0) v_q)
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q v_q (mult_Q v_a v_b)) :
+    le_Q v_b v_d0 :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:97
+theorem g124 (v_b0 : Q) (v_d0 : Q) (v_q : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q (mult_Q v_b0 v_d0) v_q)
+    (h1 : lt_Q (mult_Q v_b0 v_c0) v_q)
+    (h2 : lt_Q (mult_Q v_a0 v_d0) v_q)
+    (h3 : lt_Q (mult_Q v_a0 v_c0) v_q)
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q v_q (mult_Q v_a v_b))
+    (h9 : le_Q (mult_Q v_a v_b) (mult_Q v_a0 v_c0)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:97
+theorem g125 (v_b0 : Q) (v_d0 : Q) (v_q : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q (mult_Q v_b0 v_d0) v_q)
+    (h1 : lt_Q (mult_Q v_b0 v_c0) v_q)
+    (h2 : lt_Q (mult_Q v_a0 v_d0) v_q)
+    (h3 : lt_Q (mult_Q v_a0 v_c0) v_q)
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q v_q (mult_Q v_a v_b))
+    (h9 : le_Q (mult_Q v_a v_b) (mult_Q v_a0 v_d0)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:97
+theorem g126 (v_b0 : Q) (v_d0 : Q) (v_q : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q (mult_Q v_b0 v_d0) v_q)
+    (h1 : lt_Q (mult_Q v_b0 v_c0) v_q)
+    (h2 : lt_Q (mult_Q v_a0 v_d0) v_q)
+    (h3 : lt_Q (mult_Q v_a0 v_c0) v_q)
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q v_q (mult_Q v_a v_b))
+    (h9 : le_Q (mult_Q v_a v_b) (mult_Q v_b0 v_c0)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:97
+theorem g127 (v_b0 : Q) (v_d0 : Q) (v_q : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q (mult_Q v_b0 v_d0) v_q)
+    (h1 : lt_Q (mult_Q v_b0 v_c0) v_q)
+    (h2 : lt_Q (mult_Q v_a0 v_d0) v_q)
+    (h3 : lt_Q (mult_Q v_a0 v_c0) v_q)
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q v_q (mult_Q v_a v_b))
+    (h9 : le_Q (mult_Q v_a v_b) (mult_Q v_b0 v_d0)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:103
+theorem g128 (v_q : Q) (v_b0 : Q) (v_d0 : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q v_q (mult_Q v_b0 v_d0))
+    (h1 : lt_Q v_q (mult_Q v_b0 v_c0))
+    (h2 : lt_Q v_q (mult_Q v_a0 v_d0))
+    (h3 : lt_Q v_q (mult_Q v_a0 v_c0))
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q (mult_Q v_a v_b) v_q) :
+    le_Q v_a0 v_a :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:103
+theorem g129 (v_q : Q) (v_b0 : Q) (v_d0 : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q v_q (mult_Q v_b0 v_d0))
+    (h1 : lt_Q v_q (mult_Q v_b0 v_c0))
+    (h2 : lt_Q v_q (mult_Q v_a0 v_d0))
+    (h3 : lt_Q v_q (mult_Q v_a0 v_c0))
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q (mult_Q v_a v_b) v_q) :
+    le_Q v_a v_b0 :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:104
+theorem g130 (v_q : Q) (v_b0 : Q) (v_d0 : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q v_q (mult_Q v_b0 v_d0))
+    (h1 : lt_Q v_q (mult_Q v_b0 v_c0))
+    (h2 : lt_Q v_q (mult_Q v_a0 v_d0))
+    (h3 : lt_Q v_q (mult_Q v_a0 v_c0))
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q (mult_Q v_a v_b) v_q) :
+    le_Q v_c0 v_b :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:104
+theorem g131 (v_q : Q) (v_b0 : Q) (v_d0 : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q v_q (mult_Q v_b0 v_d0))
+    (h1 : lt_Q v_q (mult_Q v_b0 v_c0))
+    (h2 : lt_Q v_q (mult_Q v_a0 v_d0))
+    (h3 : lt_Q v_q (mult_Q v_a0 v_c0))
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q (mult_Q v_a v_b) v_q) :
+    le_Q v_b v_d0 :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:104
+theorem g132 (v_q : Q) (v_b0 : Q) (v_d0 : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q v_q (mult_Q v_b0 v_d0))
+    (h1 : lt_Q v_q (mult_Q v_b0 v_c0))
+    (h2 : lt_Q v_q (mult_Q v_a0 v_d0))
+    (h3 : lt_Q v_q (mult_Q v_a0 v_c0))
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q (mult_Q v_a v_b) v_q)
+    (h9 : le_Q (mult_Q v_a0 v_c0) (mult_Q v_a v_b)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:104
+theorem g133 (v_q : Q) (v_b0 : Q) (v_d0 : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q v_q (mult_Q v_b0 v_d0))
+    (h1 : lt_Q v_q (mult_Q v_b0 v_c0))
+    (h2 : lt_Q v_q (mult_Q v_a0 v_d0))
+    (h3 : lt_Q v_q (mult_Q v_a0 v_c0))
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q (mult_Q v_a v_b) v_q)
+    (h9 : le_Q (mult_Q v_a0 v_d0) (mult_Q v_a v_b)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:104
+theorem g134 (v_q : Q) (v_b0 : Q) (v_d0 : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q v_q (mult_Q v_b0 v_d0))
+    (h1 : lt_Q v_q (mult_Q v_b0 v_c0))
+    (h2 : lt_Q v_q (mult_Q v_a0 v_d0))
+    (h3 : lt_Q v_q (mult_Q v_a0 v_c0))
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q (mult_Q v_a v_b) v_q)
+    (h9 : le_Q (mult_Q v_b0 v_c0) (mult_Q v_a v_b)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:104
+theorem g135 (v_q : Q) (v_b0 : Q) (v_d0 : Q) (v_c0 : Q) (v_a0 : Q) (v_b : Q) (v_a : Q)
+    (h0 : lt_Q v_q (mult_Q v_b0 v_d0))
+    (h1 : lt_Q v_q (mult_Q v_b0 v_c0))
+    (h2 : lt_Q v_q (mult_Q v_a0 v_d0))
+    (h3 : lt_Q v_q (mult_Q v_a0 v_c0))
+    (h4 : lt_Q v_b v_d0)
+    (h5 : lt_Q v_c0 v_b)
+    (h6 : lt_Q v_a v_b0)
+    (h7 : lt_Q v_a0 v_a)
+    (h8 : lt_Q (mult_Q v_a v_b) v_q)
+    (h9 : le_Q (mult_Q v_b0 v_d0) (mult_Q v_a v_b)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRationals.v:126
+theorem g136 :
+    lt_Q (plus_Q (mult_Q one_Q (inv_Q (plus_Q one_Q one_Q))) (neg_Q one_Q)) zero_Q :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRing.v:87
+theorem g137 (v_b : Q) (v_s : Q) (v_a : Q) (v_r : Q)
+    (h0 : lt_Q v_b v_s)
+    (h1 : lt_Q v_a v_r)
+    (h2 : lt_Q (plus_Q v_r v_s) (plus_Q v_a v_b))
+    (h3 : Path Q (plus_Q v_r v_s) (plus_Q v_r v_s)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
+
+-- CutsRing.v:90
+theorem g138 (v_s : Q) (v_b : Q) (v_r : Q) (v_a : Q)
+    (h0 : lt_Q v_s v_b)
+    (h1 : lt_Q v_r v_a)
+    (h2 : lt_Q (plus_Q v_a v_b) (plus_Q v_r v_s))
+    (h3 : Path Q (plus_Q v_r v_s) (plus_Q v_r v_s)) :
+    Empty :=
+  by { linarith isorderedfield_Q }
