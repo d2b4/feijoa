@@ -58,6 +58,24 @@ bash scripts/verify.sh             # all 7 gates (incl. scripts/test-verify-gate
 bash scripts/bench.sh              # reproducible V1/V2 CLI check, native C, and hot-loop univalence timings
 ```
 
+### Allocation ladders (issue #365)
+
+`feijoa check --json --stats` and `feijoa extract --json --stats --output <path.lean>` report `allocations`, a count of the runtime's small-object allocations that repeats exactly for one binary on the same input (the field contract is in [compatibility.md §4.9](design/compatibility.md#49-feijoa-check---json---stats-issue-125)). With most tick theorems retired, the `[#125]` block of `tests/boundaries.sh` is the main guard against complexity regressions in the checker and the extractor. It runs each workload at `N`, `2N` and `4N` and fails, with the case's name and counts, when:
+
+- either doubling ratio exceeds `1.25 · 2^p`, where `p` is the case's stated exponent; or
+- the exponent rises: `log₂(a(4N)/a(2N)) − log₂(a(2N)/a(N)) > 0.5`. A polynomial's ratio climbs towards `2^degree` from below as lower-order terms fade, by at most `0.40` on the current cases (#301h). A `2^n` term doubles the log₂ of its ratio at every doubling.
+
+The cases are the check workloads of #97, #98, #152, #249, #258, #301, D17 and D18, and two extraction workloads: #18's type family of arity `n` and an entry that compares a sum of `n` rationals. The latter's imports cost about 19.5 million allocations at any `n`, so its ladder counts the allocations above `n = 0`. Three negative controls make sure the rule fails for its stated reason: D10's `blow n` must grow more than fiftyfold from `n = 8` to `16`; a planted quadratic declared linear (`p = 1`) passes the old `N`-vs-`2N` check at `N = 32` and must fail on its `2N`-to-`4N` ratio; and `blow` at `n = 3, 6, 12` declared with `p = 5` stays under that bound and must fail for its rising exponent.
+
+To add a case, write a generator `n -> (source, flags, exit code)` beside the others, measure it at `N`, `2N` and `4N`, and pick `p` so that both ratios sit under `1.25 · 2^p` with room left. Choose `N` large enough that a fixed cost such as library imports does not hide the growth, or subtract the count at size `0` as the rational case does. Run the block alone while editing:
+
+```sh
+FEIJOA_SKIP_BUILD=1 bash tests/boundaries.sh --filter '#125'
+FEIJOA_SKIP_BUILD=1 bash tests/extraction.sh --filter 'extract --stats'   # the extract --stats schema test
+```
+
+On 2026-12-17 the block took about 3 s, up from 0.5 s with two points per case. Most of the difference is the four rational extractions, which run in parallel. Measurements: [research log](research-log/2026-12-17-allocation-ladders.md).
+
 ### On GitHub Actions
 
 [`verify.yml`](../.github/workflows/verify.yml) runs the same `verify.sh` on a GitHub machine, then the library gate `scripts/verify-lib.sh`, which `verify.sh` runs only as `--self-test`. It starts only when asked, because each run spends the account's Actions minutes:

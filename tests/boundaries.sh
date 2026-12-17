@@ -15,7 +15,8 @@
 #   D17    higher-path substitution checks cleanly in both V2 and --v1-strict within 1 s, does not
 #          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
 #   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
-#          by a bounded ratio from N to 2N on the workloads of #97, #98, #152, #249, #258, #301, D17 and D18
+#          by bounded, non-rising ratios over N, 2N and 4N on the workloads of #97, #98, #152, #249,
+#          #258, #301, D17 and D18; `extract --stats` counts do the same for #18's arity and a Q sum
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -3365,7 +3366,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, and N-vs-2N ratios for #97, #98, #152, #249, #258, #301, D17, D18"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, D17, D18, and extract --stats ladders for arity and Q"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
 
@@ -3517,13 +3518,23 @@ for path, mode, expect in ((good, [], 0), (bad, [], 1), (missing, [], 1), (v1_go
 assert stats_of(bad, expect=1)["code"] == "TYPE_MISMATCH"
 assert stats_of(missing, expect=1)["code"] == "MISSING_MODULE"
 
-# 3. Ratios. Each workload runs at N and 2N; the allocation count may grow by at most 1.25 * 2^p.
-# The bounds are empirical ceilings at the pinned N, not the workloads' degrees: #97 and #98 grow at
-# least cubically and #249 superlinearly over larger N (docs/design/compatibility.md §4.9, research
-# log). They still catch the exponential growth each issue's defect caused. #301's nested disjunctive faces grow
-# about quadratically now that conversion lists only consistent face branches. The nested splits also guard #152:
-# each split's cover check decides entailment under n copies of i = 0 \/ i = 1, and with the full DNF enumeration
-# (entailsSpec) in place of entailsFast the count went from 13,144 at n = 8 to 4,464,355 at n = 16 (research log).
+# 3. Ladders. Each workload runs at N, 2N and 4N (issue #365). It fails if either doubling ratio
+# exceeds 1.25 * 2^p, or if the exponent rises: log2 of the second ratio exceeds log2 of the first by
+# more than RISE. A polynomial's ratio climbs towards 2^degree from below as lower-order terms fade
+# (by at most 0.40 in log2 on these workloads at the pinned N), while a 2^n term doubles its log2 at
+# every doubling, so a point at 4N exposes growth that a ratio bound at N alone hides. The bounds are
+# empirical ceilings at the pinned N, not the workloads' degrees: #97 and #98 grow at least cubically
+# and #249 superlinearly over larger N (docs/design/compatibility.md §4.9, research log). They still
+# catch the exponential growth each issue's defect caused. #301's nested disjunctive faces grow about
+# quadratically now that conversion lists only consistent face branches. The nested splits also guard
+# #152: each split's cover check decides entailment under n copies of i = 0 \/ i = 1, and with the
+# full DNF enumeration (entailsSpec) in place of entailsFast the count went from 13,144 at n = 8 to
+# 4,464,355 at n = 16 (research log).
+import math
+from concurrent.futures import ThreadPoolExecutor
+
+RISE = 0.5
+
 def allocations(name, wl, n):
     src, args, expect = wl(n)
     out = stats_of(write(f"{name.strip('#').replace('/#', '_')}_{n}", src), *args, expect=expect)
@@ -3531,17 +3542,86 @@ def allocations(name, wl, n):
         assert out["code"] == "TYPE_MISMATCH", out
     return out["stats"]["allocations"]
 
+def ladder_failure(name, counts, p):
+    """Why the counts at N, 2N, 4N break the case's bound 1.25 * 2^p or rise in exponent, or None."""
+    (n, a1), (_, a2), (_, a4) = counts
+    bound = 1.25 * 2 ** p
+    for lo, hi, x, y in ((f"N={n}", "2N", a1, a2), ("2N", "4N", a2, a4)):
+        if y > bound * x:
+            return f"{name}: ratio {y / x:.2f} from {lo} to {hi} exceeds the bound {bound} ({x} -> {y})"
+    rise = math.log2(a4 / a2) - math.log2(a2 / a1)
+    if rise > RISE:
+        return (f"{name}: rising exponent, log2 of the ratio grew by {rise:.2f} > {RISE} "
+                f"({a2 / a1:.2f} then {a4 / a2:.2f}; {a1} -> {a2} -> {a4})")
+    return None
+
+def ladder(name, wl, n, p):
+    return ladder_failure(name, [(n * k, allocations(name, wl, n * k)) for k in (1, 2, 4)], p)
+
 CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#249", w249, 20, 1), ("D17", wD17, 4096, 0),
          ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s/#152", w301s, 16, 2),
          ("#258", w258, 10, 1)]
 for name, wl, n, p in CASES:
-    a1, a2 = allocations(name, wl, n), allocations(name, wl, 2 * n)
-    bound = 1.25 * 2 ** p
-    assert a2 <= bound * a1, f"{name}: allocations grew {a2 / a1:.2f}x from N={n} to 2N (bound {bound}): {a1} -> {a2}"
+    why = ladder(name, wl, n, p)
+    assert why is None, why
 
-# 4. Negative control: D10's blow n does 2^n work, and the same assertion must catch it.
+# 4. Negative controls. D10's blow n does 2^n work, and the counter must see it. A planted quadratic,
+# declared linear (p = 1), passes the N-vs-2N check this block ran before #365 at N = 32 but fails the
+# ladder on its 2N-to-4N ratio. blow declared with a loose bound (p = 5) stays under the ratio bound
+# from 3 to 12, and fails only for its rising exponent.
 b1, b2 = allocations("Blow", wBlow, 8), allocations("Blow", wBlow, 16)
 assert b2 > 50 * b1, f"blow control: the counter missed 2^n work ({b1} -> {b2})"
+
+def wQuad(n):  # planted: quad n calls lin k for every k <= n, so n^2/2 steps
+    lit = "succ (" * n + "zero" + ")" * n
+    return (f"module RQuad{n}\n"
+            "def andb (a b : Bool) : Bool :=\n  match a with\n  | true => b\n  | false => false\n  end\n"
+            "def lin (n : Nat) : Bool :=\n  match n with\n  | zero => true\n  | succ k => lin k\n  end\n"
+            "def quad (n : Nat) : Bool :=\n  match n with\n  | zero => true\n"
+            "  | succ k => andb (lin (succ k)) (quad k)\n  end\n"
+            f"theorem t : quad ({lit}) = true := <i> true\n", [], 0)
+
+q = [(n, allocations("Quad", wQuad, n)) for n in (32, 64, 128)]
+assert q[1][1] <= 2.5 * q[0][1], f"planted quadratic: the old N-vs-2N check should pass at N = 32: {q}"
+why = ladder_failure("Quad", q, 1)
+assert why is not None and why.startswith("Quad: ratio ") and "from 2N to 4N exceeds the bound 2.5" in why, (why, q)
+why = ladder("Blow", wBlow, 3, 5)
+assert why is not None and why.startswith("Blow: rising exponent"), why
+
+# 5. Extraction ladders (`extract --stats`, issue #365). The arity workload is #18's: a type family
+# T with n parameters, applied to n arguments in an entry's type, which the extractor normalizes
+# (exponential in n before #18). The Q entry compares a sum of n rationals; the library it imports
+# costs ~19.5M allocations to check whatever n is, so its ladder counts allocations above n = 0.
+def extract_allocations(name, src, entry, args):
+    path = write(name, src)
+    r = subprocess.run([feijoa, "extract", "--json", "--stats", *args, str(path), "--entry", entry,
+                        "--output", str(scratch / f"{name}.lean")], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, (name, r.returncode, r.stderr[-500:])
+    out = json.loads(r.stdout)
+    assert out["status"] == "ok" and out["assumptions"] == [], out
+    return out["stats"]["allocations"]
+
+def xArity(n):
+    ps = " ".join(f"(a{i} : U 0)" for i in range(1, n + 1))
+    args = " ".join(["(cNat 0)"] * n)
+    return (f"module XArity{n}\ndef T {ps} : U 0 := a1\ndef e (n : T {args}) : T {args} := n\n",
+            f"XArity{n}.e", [])
+
+def xQ(n):
+    body = "q_of a b"
+    for _ in range(n):
+        body = f"plus_Q (q_of a b) ({body})"
+    return (f"module XQ{n}\nimport Foundations.Integers\nimport Numbers.Int\nimport Numbers.Rationals\n"
+            "import Numbers.RationalsOrder\ndef q_of (n : Int) (d : Nat) : Q := frac n (posS d) tt\n"
+            f"def e (a : Int) (b : Nat) : Bool := Q_leb ({body}) (q_of a b)\n", f"XQ{n}.e", ["--root", "lib"])
+
+ar = [(n, extract_allocations(f"XArity{n}", *xArity(n))) for n in (16, 32, 64)]
+why = ladder_failure("extract arity (#18)", ar, 2)
+assert why is None, why
+with ThreadPoolExecutor(4) as pool:  # the counter counts per thread, so parallel runs count the same
+    qs = list(pool.map(lambda n: extract_allocations(f"XQ{n}", *xQ(n)), (0, 8, 16, 32)))
+why = ladder_failure("extract Q sum", [(n, a - qs[0]) for n, a in zip((8, 16, 32), qs[1:])], 2)
+assert why is None, why
 PY
 
 echo "  -> Boundary and parity tests PASSED."

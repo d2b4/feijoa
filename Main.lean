@@ -9,7 +9,7 @@ open Feijoa.LSP
 
 Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
 - `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>`
-- `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
+- `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]`
 - `feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]`
 
@@ -36,7 +36,7 @@ private def usageText : String :=
   "Feijoa — Verified Cartesian Cubical Theorem Prover, Extractor & LSP Server (Fragments F1–F5c, V1/V2/V3)\n\n" ++
   "Usage:\n" ++
   "  feijoa check [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>\n" ++
-  "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
+  "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
   "  feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--json]\n" ++
@@ -48,7 +48,8 @@ private def usageText : String :=
   "when no root offers the module; the working directory is never searched.\n" ++
   "--trust-cache counts modules whose cached objects match as checked without checking them; no\n" ++
   "verified guarantee covers such a run, and its output names the modules it trusted.\n" ++
-  "--stats (with --json) adds deterministic coarse counters to the check report or diagnostic.\n\n" ++
+  "--stats (with --json) adds deterministic coarse counters to the check report or diagnostic;\n" ++
+  "extract --stats also needs --output, since without it stdout carries the Lean source.\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
   "  1  check, cache-tampering, or extraction error (or LSP exit before shutdown)\n" ++
@@ -148,6 +149,7 @@ private structure ExtractArgs where
   verify : Bool := false
   allowErasedAssumptions : Bool := false
   liftBool : Bool := false
+  stats : Bool := false
   rootDirs : List System.FilePath := []
   file : Option System.FilePath := none
   entry : Option String := none
@@ -156,6 +158,7 @@ private structure ExtractArgs where
 private def parseExtractArgs (acc : ExtractArgs) : List String → Except String ExtractArgs
   | [] => .ok acc
   | "--json" :: rest => parseExtractArgs { acc with json := true } rest
+  | "--stats" :: rest => parseExtractArgs { acc with stats := true } rest
   | "--v1-strict" :: rest => parseExtractArgs { acc with v1Strict := true } rest
   | "--verify" :: rest => parseExtractArgs { acc with verify := true } rest
   | "--allow-erased-assumptions" :: rest =>
@@ -352,11 +355,11 @@ private def countAllocations {α : Type} (f : Unit → α) : IO (α × Nat) := d
   let h1 ← IO.getNumHeartbeats
   return (r, h1 - h0)
 
-/-- The `,"stats":{...}` field that `--stats` appends to the check report or diagnostic
-    (`docs/design/compatibility.md` §4.9), or `""` without `--stats`. -/
-private def statsField (cfg : CheckArgs) (allocations : Nat) (filesMap : ModulePath → Option String)
+/-- The `,"stats":{...}` field that `--stats` appends to the check or extraction report or
+    diagnostic (`docs/design/compatibility.md` §4.9), or `""` without `--stats`. -/
+private def statsField (enabled : Bool) (allocations : Nat) (filesMap : ModulePath → Option String)
     (sources : List (ModulePath × String)) : String :=
-  if !cfg.stats then "" else
+  if !enabled then "" else
   let bytes := sources.foldl (fun acc p => acc + ((filesMap p.1).map String.utf8ByteSize).getD 0) 0
   s!",\"stats\":\{\"allocations\":{allocations},\"loadedModules\":{sources.length},\"sourceBytes\":{bytes}}"
 
@@ -519,7 +522,7 @@ private def runCheck (args : List String) : IO CheckOutcome := do
           | .ok (rootPath, headerKnown, filesMap, sources) =>
               if cfg.v1Strict then
                 let (res, allocs) ← countAllocations fun _ => checkFiles filesMap rootPath cfg.fuel
-                let stats := statsField cfg allocs filesMap sources
+                let stats := statsField cfg.stats allocs filesMap sources
                 match res with
                 | .error ferr => failCheckRootStats cfg headerKnown rootPath stats (diagnosticOfFrontErr ferr)
                 | .ok report => emitCheckSuccess cfg rootPath sources report (stats := stats)
@@ -542,13 +545,14 @@ private def runCheck (args : List String) : IO CheckOutcome := do
                 | some cdir => runCheckWithCache cfg cdir rootPath headerKnown filesMap sources
                 | none =>
                     let (res, allocs) ← countAllocations fun _ => checkV2Files filesMap rootPath cfg.fuel
-                    let stats := statsField cfg allocs filesMap sources
+                    let stats := statsField cfg.stats allocs filesMap sources
                     match res with
                     | .error ferr => failCheckRootStats cfg headerKnown rootPath stats (diagnosticOfV2FrontErr ferr)
                     | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report (stats := stats)
 
 private def emitExtractSuccess (cfg : ExtractArgs) (entry : String)
-    (leanSource : String) (assumptions : List String) (hasErasedInputPreconds : Bool) : IO UInt32 := do
+    (leanSource : String) (assumptions : List String) (hasErasedInputPreconds : Bool)
+    (stats : String := "") : IO UInt32 := do
   match cfg.output with
   | none =>
       IO.print leanSource
@@ -560,30 +564,49 @@ private def emitExtractSuccess (cfg : ExtractArgs) (entry : String)
         return ← emitDiag cfg.json (ioDiag s!"failed to write '{outPath}': {e}")
       if cfg.json then
         let assumpsJson := "[" ++ String.intercalate "," (assumptions.map jsonStr) ++ "]"
-        IO.println s!"\{\"status\":\"ok\",\"entry\":{jsonStr entry},\"output\":{jsonStr outPath.toString},\"verify\":{cfg.verify},\"liftBool\":{cfg.liftBool},\"assumptions\":{assumpsJson},\"erasedInputPreconditions\":{hasErasedInputPreconds}}"
+        IO.println s!"\{\"status\":\"ok\",\"entry\":{jsonStr entry},\"output\":{jsonStr outPath.toString},\"verify\":{cfg.verify},\"liftBool\":{cfg.liftBool},\"assumptions\":{assumpsJson},\"erasedInputPreconditions\":{hasErasedInputPreconds}{stats}}"
       else
         IO.println s!"ok: extracted '{entry}' -> {outPath}"
       return 0
+
+/-- Report an extraction error, with the `--stats` field when `stats` is not empty. -/
+private def emitExtractRootDiag (cfg : ExtractArgs) (headerKnown : Bool) (rootPath : ModulePath)
+    (stats : String) (d : Diagnostic) : IO UInt32 := do
+  if stats.isEmpty then emitRootDiag cfg.json headerKnown rootPath d
+  else
+    let d' := rootDiag headerKnown rootPath d
+    IO.eprintln (d'.renderJson stats)
+    return d'.exitCode
 
 private def runExtract (args : List String) : IO UInt32 := do
   match parseExtractArgs {} args with
   | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
   | .ok cfg =>
+      if cfg.stats && (!cfg.json || cfg.output.isNone) then
+        -- Without `--output` stdout carries the Lean source, so there is no report to extend.
+        emitDiag cfg.json (usageDiag "--stats requires --json and --output")
+      else
       match cfg.file, cfg.entry with
       | none, _ => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa extract'")
       | _, none => emitDiag cfg.json (usageDiag "missing required --entry <Mod.name> option for 'feijoa extract'")
       | some file, some entry =>
           match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
           | .error d => emitDiag cfg.json d
-          | .ok (rootPath, headerKnown, filesMap, _) =>
-              if cfg.v1Strict then
-                match extractFromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions cfg.liftBool with
-                | .error eerr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfExtractFileErr eerr)
-                | .ok out => emitExtractSuccess cfg entry out.leanSource out.assumptions out.hasErasedInputPreconds
-              else
-                match extractV2FromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions cfg.liftBool with
-                | .error eerr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfExtractFileErr eerr)
-                | .ok out => emitExtractSuccess cfg entry out.leanSource out.assumptions out.hasErasedInputPreconds
+          | .ok (rootPath, headerKnown, filesMap, sources) =>
+              -- `--stats` counts the pure extraction (checking, residualizing and, with `--verify`,
+              -- the certificate) the same way `check --stats` counts the check (issue #365).
+              let (res, allocs) ← countAllocations fun _ =>
+                if cfg.v1Strict then
+                  (extractFromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions
+                    cfg.liftBool).map fun o => (o.leanSource, o.assumptions, o.hasErasedInputPreconds)
+                else
+                  (extractV2FromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions
+                    cfg.liftBool).map fun o => (o.leanSource, o.assumptions, o.hasErasedInputPreconds)
+              let stats := statsField cfg.stats allocs filesMap sources
+              match res with
+              | .error eerr => emitExtractRootDiag cfg headerKnown rootPath stats (diagnosticOfExtractFileErr eerr)
+              | .ok (leanSource, assumptions, preconds) =>
+                  emitExtractSuccess cfg entry leanSource assumptions preconds stats
 
 private def parseLspArgs (acc : LspConfig) : List String → Except String LspConfig
   | [] => .ok acc
