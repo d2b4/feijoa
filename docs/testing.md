@@ -68,6 +68,10 @@ gh workflow run verify.yml --ref <branch>
 
 It starts from the build that [`save-build.yml`](../.github/workflows/save-build.yml) keeps for `main`, so it rebuilds only what the branch changes. `save-build.yml` runs after a merge that changes Lean or build files, and only builds. A branch can read `main`'s saved build but not write it. Saved builds are trusted as a local `.lake` is: Lake rebuilds whatever differs in content, and `scripts/prune-build.py` drops the outputs of deleted modules.
 
+A second job of `save-build.yml` publishes the same build in the prerelease `saved-build`, where a cloud worker downloads it instead of building for about 25 minutes. A worker's `verify.sh` pass that began from that file does not count as the check before a merge, because any session that acts as the owner's account could replace the file.
+
+**Write access, owner's decision (2026-12-16).** That job has `contents: write`, the only job here that does. The owner approved it because the workflow runs only for `main`, the `Protect main` ruleset has no exceptions, and the job checks nothing out and runs nothing from the repository or the build. Keep it so: work that needs the repository's code belongs in the `save` job. Reconsider if its minutes or storage become a problem, or if cloud workers stop acting as the owner's account. It should add about 1.5 minutes after each saved build: on 2026-12-17 on 2 cores, reading the build back took 20 s and `xz -1` took 53 s for a 375 MB file. `zstd -3` took 5 s for 468 MB, if those minutes matter later.
+
 Measured on 2026-12-16 at `e7034b4` (2 cores, 7.6 GB, GitHub's job times): 41 min from scratch, and 4 min 42 s from a saved build with nothing to rebuild. A change to a low-level module rebuilds much of the tree and falls in between.
 
 ## 5. Test design lessons from the 2026-11-26 review
