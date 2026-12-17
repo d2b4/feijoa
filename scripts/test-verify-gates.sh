@@ -348,11 +348,28 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/Cost/BadDag.lean", "import Feijoa.Model.Interp\n"),
         (troot / "Feijoa/Cost/BadCliDag.lean", "import Feijoa.CLI.Main\n"),
     ]
+    # Issue #332: imports a line regex missed, read by Lean's header parser instead. A second import
+    # on the same line, and the `public`, `meta` and `all` forms of a Lean 4.36.0 `module` file.
+    dag_cases += [
+        (troot / "Feijoa/Kernel/BadSameLine.lean", "import Init import Feijoa.Frontend.V2.Parser\n"),
+        (troot / "Feijoa/Kernel/BadModPublic.lean", "module\npublic import Feijoa.Frontend.V2.Parser\n"),
+        (troot / "Feijoa/Kernel/BadModMeta.lean", "module\nmeta import Feijoa.Frontend.V2.Parser\n"),
+        (troot / "Feijoa/Kernel/BadModPubMeta.lean", "module\npublic meta import Feijoa.Cost.Size\n"),
+        (troot / "Feijoa/Model/BadModAll.lean", "module\nimport all Feijoa.Kernel.Check\n"),
+        (troot / "Feijoa/CLI/BadSameLineExp.lean", "import Feijoa.CLI.Main import Feijoa.Experiments.Foo\n"),
+        (troot / "Feijoa/CLI/BadModExp.lean", "module\npublic import Feijoa.Experiments.Foo\n"),
+        (troot / "Feijoa/BadTopExp.lean", "module\n/- c -/ public import /- c -/ Feijoa.Experiments.Foo\n"),
+    ]
     for path, snippet in dag_cases:
         path.write_text(snippet)
         expect_fail(run_gate5(troot), "mainline module imports" if "Experiments" in snippet else "layer DAG violation",
                     f"DAG violation in {path.name}")
         path.unlink()
+    # The same imports within the layer DAG pass, so the controls above fail for the import itself.
+    (troot / "Feijoa/Kernel/OkMod.lean").write_text(
+        "module\npublic import Feijoa.Rules.X import Feijoa.Syntax.Y\nmeta import all Feijoa.Kernel.Z\n")
+    expect_ok(run_gate5(troot), "module file importing within the layer DAG")
+    (troot / "Feijoa/Kernel/OkMod.lean").unlink()
 
     # 8a. Gate [5/7] negative: the `feijoa` binary's import graph never reaches the cost proofs (#100),
     #     directly from either root or through a module that has no layer
@@ -367,6 +384,24 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate5(troot), "via Feijoa.lean -> Feijoa.Metrics", "Feijoa.lean reaching Feijoa.Cost through Feijoa.Metrics")
     (troot / "Feijoa.lean").write_text(orig_root)
     (troot / "Feijoa/Metrics.lean").unlink()
+    # Issue #332: the same through imports a line regex missed: a second import on one line, and a
+    # `module` file's `public import` (in a root and in the module the root reaches).
+    for root_name in ["Feijoa.lean", "Main.lean"]:
+        orig_root = (troot / root_name).read_text()
+        (troot / root_name).write_text("import Init import Feijoa.Cost.Size\n" + orig_root)
+        expect_fail(run_gate5(troot), f"{root_name}: imports Feijoa.Cost.Size",
+                    f"{root_name} importing Feijoa.Cost as a second import on one line")
+        (troot / root_name).write_text("module\npublic import Feijoa.Cost.Size\n")
+        expect_fail(run_gate5(troot), f"{root_name}: imports Feijoa.Cost.Size",
+                    f"{root_name} as a module file with public import of Feijoa.Cost")
+        (troot / root_name).write_text(orig_root)
+    (troot / "Feijoa/Metrics.lean").write_text("module\npublic meta import Feijoa.Cost.Size\n")
+    (troot / "Feijoa.lean").write_text("module\nimport Init public import Feijoa.Metrics\n")
+    expect_fail(run_gate5(troot), "via Feijoa.lean -> Feijoa.Metrics",
+                "Feijoa.lean reaching Feijoa.Cost through module-file imports")
+    (troot / "Feijoa.lean").write_text(orig_root)
+    (troot / "Feijoa/Metrics.lean").unlink()
+    expect_ok(run_gate5(troot), "Gate 5 baseline after import negatives")
 
     # 8b. Gate [5/7] compiled-environment audit & kernel replay self-tests (Issue #28).
     repo_root = pathlib.Path.cwd()
@@ -487,6 +522,28 @@ with tempfile.TemporaryDirectory() as tmp:
         "csimp badCSimp",
     ]:
         expect_fail(r_bad_env, needle, f"feijoa-audit detects {needle}")
+
+    # Issue #332: the `.olean` of a Lean 4.36.0 `module` file keeps only `extern` stubs for its
+    # compiled code, which lives in the `.ir` file beside it. Both the panic scan and the strict
+    # roots' IR walk (`auditedIrDecls`) must read the real bodies, public and private.
+    r_mod = compile_and_audit(
+        "ProbeModBad",
+        "module\n"
+        "public def badHead (xs : List Nat) : Nat := xs.head!\n"
+        "def privHead (xs : List Nat) : Nat := xs.head! + 1\n",
+    )
+    expect_fail(r_mod, "panicking call [List.head!._redArg] in compiled badHead (ProbeModBad)",
+                "feijoa-audit reads a module file's compiled IR (public def)")
+    expect_fail(r_mod, "in compiled _private.ProbeModBad.0.privHead (ProbeModBad)",
+                "feijoa-audit reads a module file's compiled IR (private def)")
+    r_mod_pap = compile_and_audit(
+        "ProbeModPap",
+        "module\n"
+        "public def papHit (n : Nat) : Option (Nat → Nat) :=\n  some (Nat.add n)\n",
+        extra_args=["--cost-only", "--strict-root", "papHit"],
+    )
+    expect_fail(r_mod_pap, "1 IR closure allocation(s) (pap) in papHit (strict compiled code)",
+                "strict cost roots walk a module file's compiled IR")
 
     # Negative kernel replay probe: set_option debug.skipKernelTC true proving False is caught by --replay
     r_skip = compile_and_audit(
@@ -615,6 +672,24 @@ with tempfile.TemporaryDirectory() as tmp:
                 "Gate 5 rejects missing feijoa-audit module summary line")
     orig_lf = (cov_tree / "lakefile.toml").read_text()
     orig_vsh = (cov_tree / "scripts/verify.sh").read_text()
+    # Issue #332: the default targets count as built only through a `lake build` naming no target.
+    gate2_build = "lake build Feijoa feijoa FeijoaCost 2>&1"
+    assert gate2_build in orig_vsh, "Gate [2/7] build line not found in scripts/verify.sh"
+    for repl, needle in [
+        ("lake build FeijoaCost 2>&1", "lakefile.toml library 'Feijoa' is not built in scripts/verify.sh"),
+        ("lake build FeijoaCost 2>&1", "lakefile.toml executable 'feijoa' is not built in scripts/verify.sh"),
+        ("lake build feijoa FeijoaCost 2>&1", "lakefile.toml library 'Feijoa' is not built in scripts/verify.sh"),
+        ("lake build Feijoa FeijoaCost >/dev/null 2>&1",
+         "lakefile.toml executable 'feijoa' is not built in scripts/verify.sh"),
+        ("lake build Feijoa feijoa 2>&1", "lakefile.toml library 'FeijoaCost' is not built in scripts/verify.sh"),
+    ]:
+        (cov_tree / "scripts/verify.sh").write_text(orig_vsh.replace(gate2_build, repl))
+        expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), needle, f"Gate 2 build line '{repl}'")
+    for repl in ["lake build 2>&1 | tee log\nlake build FeijoaCost 2>&1",
+                 "lake build >/dev/null\nlake build FeijoaCost 2>&1"]:
+        (cov_tree / "scripts/verify.sh").write_text(orig_vsh.replace(gate2_build, repl))
+        expect_ok(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), f"bare lake build counts the default targets ({repl!r})")
+    (cov_tree / "scripts/verify.sh").write_text(orig_vsh)
     (cov_tree / "lakefile.toml").write_text(
         orig_lf + '\n[[lean_lib]]\nname = "FeijoaExtra"\nroots = ["Feijoa.Extra"]\n')
     expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods + ["Feijoa.Extra"])),
