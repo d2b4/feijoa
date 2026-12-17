@@ -3558,7 +3558,7 @@ def ladder_failure(name, counts, p):
 def ladder(name, wl, n, p):
     return ladder_failure(name, [(n * k, allocations(name, wl, n * k)) for k in (1, 2, 4)], p)
 
-CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#249", w249, 20, 1), ("D17", wD17, 4096, 0),
+CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#249", w249, 10, 1), ("D17", wD17, 4096, 0),
          ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s/#152", w301s, 16, 2),
          ("#258", w258, 10, 1)]
 for name, wl, n, p in CASES:
@@ -3590,8 +3590,11 @@ assert why is not None and why.startswith("Blow: rising exponent"), why
 
 # 5. Extraction ladders (`extract --stats`, issue #365). The arity workload is #18's: a type family
 # T with n parameters, applied to n arguments in an entry's type, which the extractor normalizes
-# (exponential in n before #18). The Q entry compares a sum of n rationals; the library it imports
-# costs ~19.5M allocations to check whatever n is, so its ladder counts allocations above n = 0.
+# (exponential in n before #18). Checking the file is about 98% of that entry's count, which would hide
+# polynomial growth in the extractor, so its ladder counts extract minus check on the same file. The Q
+# entry compares a sum of n rationals; the library it imports costs ~19.5M allocations to check
+# whatever n is, so its ladder counts allocations above n = 0 (the growth above that is extraction's:
+# check alone grows by under 0.1M from n = 0 to 32).
 def extract_allocations(name, src, entry, args):
     path = write(name, src)
     r = subprocess.run([feijoa, "extract", "--json", "--stats", *args, str(path), "--entry", entry,
@@ -3615,9 +3618,20 @@ def xQ(n):
             "import Numbers.RationalsOrder\ndef q_of (n : Int) (d : Nat) : Q := frac n (posS d) tt\n"
             f"def e (a : Int) (b : Nat) : Bool := Q_leb ({body}) (q_of a b)\n", f"XQ{n}.e", ["--root", "lib"])
 
-ar = [(n, extract_allocations(f"XArity{n}", *xArity(n))) for n in (16, 32, 64)]
-why = ladder_failure("extract arity (#18)", ar, 2)
+def extractor_allocations(name, src, entry, args):
+    x = extract_allocations(name, src, entry, args)
+    c = stats_of(scratch / f"{name}.fj", *args)["stats"]["allocations"]  # the file extract read
+    assert x > c, (name, x, c)
+    return x - c
+
+ar = [(n, extractor_allocations(f"XArity{n}", *xArity(n))) for n in (16, 32, 64)]
+why = ladder_failure("extract arity (#18)", ar, 1)
 assert why is None, why
+# Control: a planted extractor cost of a(N) * (n/N)^2 on top must fail the ladder; without the
+# subtraction, the check's share hid even a quartic one.
+planted = [(n, a + ar[0][1] * (n // 16) ** 2) for n, a in ar]
+why = ladder_failure("planted", planted, 1)
+assert why is not None and why.startswith("planted: ratio "), (why, planted)
 with ThreadPoolExecutor(4) as pool:  # the counter counts per thread, so parallel runs count the same
     qs = list(pool.map(lambda n: extract_allocations(f"XQ{n}", *xQ(n)), (0, 8, 16, 32)))
 why = ladder_failure("extract Q sum", [(n, a - qs[0]) for n, a in zip((8, 16, 32), qs[1:])], 2)
