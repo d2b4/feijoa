@@ -1236,12 +1236,12 @@ private theorem conv_sound_all {S : Sig} (hSig : SigWf S) :
 theorem convTy_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A B : Ty d n} (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B)
     (h : convTy fuel S Φ Γ A B = .ok true) : TyEq S Φ Γ A B :=
-  (conv_sound_all hSig fuel).1 true hA hB (by rw [convTy_eq] at h; exact h)
+  (conv_sound_all hSig fuel).1 true hA hB h
 
 theorem convTm_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t u : Tm d n} {A : Ty d n} (ht : HasType S Φ Γ t A) (hu : HasType S Φ Γ u A)
     (h : convTm fuel S Φ Γ t u A = .ok true) : TmEq S Φ Γ t u A :=
-  (conv_sound_all hSig fuel).2.1 true ht hu (by rw [convTm_eq] at h; exact h)
+  (conv_sound_all hSig fuel).2.1 true ht hu h
 
 
 end Feijoa.Kernel
