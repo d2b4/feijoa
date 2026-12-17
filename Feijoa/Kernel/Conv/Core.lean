@@ -237,10 +237,8 @@ def convTyStep (tryFast : Bool) (fuel : Nat) (S : Sig) (cty ctyNoFast : ConvTyFn
   else if Φ.isEmpty then
     convTyDirect tryFast fuel S cty ctyNoFast ctm ctmNoFast cneut cneutNoFast Φ Γ A B
   else
-    convBranches (consistentChoices (Φ.map cofNf)) fun C =>
-      match cofSolve DSub.id C with
-      | none => .ok true
-      | some θ => cty [] (Γ.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ)) (B.dsubstFast (.fn θ))
+    convBranches (faceSubsts d Φ) fun θ =>
+      cty [] (Γ.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ)) (B.dsubstFast (.fn θ))
 
 def convNeutCoeHitStep (cty : ConvTyFn) (ctm : ConvTmFn)
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (H1 H2 : Ty (d + 1) n)
@@ -1045,11 +1043,8 @@ def convTmStep (tryFast : Bool) (fuel : Nat) (S : Sig) (ctm ctmNoFast : ConvTmFn
   else if Φ.isEmpty then
     convTmDirect tryFast fuel S ctm ctmNoFast cneut cneutNoFast Φ Γ t u A
   else
-    convBranches (consistentChoices (Φ.map cofNf)) fun C =>
-      match cofSolve DSub.id C with
-      | none => .ok true
-      | some θ =>
-          ctm [] (Γ.dsubstFast (.fn θ)) (t.dsubstFast (.fn θ)) (u.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ))
+    convBranches (faceSubsts d Φ) fun θ =>
+      ctm [] (Γ.dsubstFast (.fn θ)) (t.dsubstFast (.fn θ)) (u.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ))
 
 /-! ## Top-Level Fuel Recursion (Direct Mutual `Nat` Recursion — ADR-21, D18) -/
 

@@ -12,15 +12,16 @@ export Feijoa.Rules (
   SatConj cofSat_nf
   EntailsUnifier entailsUnifier_dim entailsUnifier_assign
   cofSolve_entails branchOk_entails entails_split choices_pick
-  entailsSpec_sound models_entailsSpec cofSolveFast_map_toDSub models_entailsDec
+  entailsSpec_sound models_entailsSpec cofSolveFast_map_toDSub models_entailsDec mem_faceSubsts
 )
 
 theorem entailsFast_eq {d : Nat} (Φ : FaceCtx d) (a : Cof d) :
     entailsFast d Φ a = entailsSpec d Φ a :=
   Feijoa.Rules.entailsFast_eq Φ a
 
-/-- Conversion under a face context lists only the `choices` branches `cofSolve` solves, in order
-    (`convTyStep`/`convTmStep`, issue #301). -/
+/-- `consistentChoices` lists only the `choices` branches `cofSolve` solves, in order (issue #301).
+    Conversion (`convTyStep`/`convTmStep`) takes their unifiers from `faceSubsts`
+    (`Feijoa.Rules.faceSubsts_eq`, issue #321). -/
 theorem consistentChoices_eq {d : Nat} (Ds : List (List (List (DimEqn d)))) :
     consistentChoices Ds = (choices Ds).filter fun C => (cofSolve DSub.id C).isSome :=
   Feijoa.Rules.consistentChoices_eq Ds

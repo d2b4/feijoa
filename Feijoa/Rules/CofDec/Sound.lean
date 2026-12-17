@@ -855,10 +855,6 @@ theorem models_entailsSpec {d : Nat} (Φ : FaceCtx d) (a : Cof d)
 
 /-! ## 4. Equivalence of `DimUnifier`, `cofSolveFast`, and `entailsFast` to `entailsSpec` (#152) -/
 
-/-- Interpret an array-backed `DimUnifier d` as a function substitution `DSub d d`. -/
-def DimUnifier.toDSub {d : Nat} (θ : DimUnifier d) : DSub d d :=
-  fun i => θ.vals[i.val]'(by rw [θ.hsize]; exact i.isLt)
-
 private theorem mkUnifierIdLoop_get? (d rem : Nat) (acc : Array (Dim d))
     (h : acc.size + rem = d) (i : Nat) (hi : i < d) :
     (mkUnifierIdLoop d rem acc h).1[i]? =
@@ -1135,6 +1131,67 @@ theorem consistentChoices_eq {d : Nat} (Ds : List (List (List (DimEqn d)))) :
     | nil => rfl
     | cons x xs ih => exact congrArg (x :: ·) ih
   rw [consistentChoices, consistentChoicesFrom_eq Ds DSub.id [] rfl, hid]
+
+theorem listFoldrM_id {α β : Type} (f : α → β → Id β) (init : β) :
+    ∀ (xs : List α), Id.run (listFoldrM f init xs) = xs.foldr (fun x acc => Id.run (f x acc)) init
+  | [] => rfl
+  | x :: xs => by
+      show Id.run (f x (Id.run (listFoldrM f init xs))) = _
+      rw [listFoldrM_id f init xs]; rfl
+
+theorem consistentSubstsM_id_cons {d : Nat} (D : List (List (DimEqn d)))
+    (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d) (rest : List (DSub d d)) :
+    Id.run (consistentSubstsM (D :: Ds) θ rest) = D.foldr (fun C acc =>
+      match cofSolveFast θ C with
+      | none => acc
+      | some θ' => Id.run (consistentSubstsM Ds θ' acc)) rest :=
+  listFoldrM_id _ rest D
+
+/-- The search `consistentSubstsM` lists, before `rest`, the unifier of each branch that
+    `consistentChoicesFrom` keeps, in the same order. -/
+theorem consistentSubstsM_id {d : Nat} :
+    ∀ (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d) (pre : List (DimEqn d))
+      (rest : List (DSub d d)), cofSolve DSub.id pre = some θ.toDSub →
+      Id.run (consistentSubstsM Ds θ rest) =
+        (consistentChoicesFrom θ.toDSub pre Ds).filterMap (cofSolve DSub.id) ++ rest
+  | [], θ, pre, rest, h => by
+      show θ.toDSub :: rest = _
+      simp [consistentChoicesFrom, h]
+  | D :: Ds, θ, pre, rest, h => by
+      rw [consistentSubstsM_id_cons, consistentChoicesFrom]
+      induction D with
+      | nil => rfl
+      | cons C D ih =>
+          rw [List.foldr_cons, ih, List.flatMap_cons, List.filterMap_append, List.append_assoc]
+          have hmap := cofSolveFast_map_toDSub θ C
+          cases hs : cofSolveFast θ C with
+          | none =>
+              rw [hs] at hmap
+              rw [← hmap]; rfl
+          | some θ' =>
+              rw [hs] at hmap
+              rw [← hmap]
+              dsimp only [Option.map_some]
+              refine consistentSubstsM_id Ds θ' (pre ++ C) _ ?_
+              rw [cofSolve_append, h, Option.bind_some, ← hmap]; rfl
+
+/-- **`faceSubsts_eq`:** conversion's unifiers under a face context are those of the branches
+    `consistentChoices` keeps, in the same order. -/
+theorem faceSubsts_eq {d : Nat} (Φ : FaceCtx d) :
+    faceSubsts d Φ = (consistentChoices (Φ.map cofNf)).filterMap (cofSolve DSub.id) := by
+  show Id.run (consistentSubstsM (Id.run (cofNfListM Φ)) (DimUnifier.id d) []) = _
+  rw [cofNfListM_id, consistentSubstsM_id (Φ.map cofNf) (DimUnifier.id d) [] [] (by
+    rw [DimUnifier.toDSub_id]; rfl), DimUnifier.toDSub_id, List.append_nil]
+  rfl
+
+/-- Every unifier of a branch that `cofSolve` solves is one `faceSubsts` lists. -/
+theorem mem_faceSubsts {d : Nat} {Φ : FaceCtx d} {C : List (DimEqn d)} {θ : DSub d d}
+    (hC : C ∈ choices (Φ.map cofNf)) (hs : cofSolve DSub.id C = some θ) :
+    θ ∈ faceSubsts d Φ := by
+  rw [faceSubsts_eq, List.mem_filterMap]
+  refine ⟨C, ?_, hs⟩
+  rw [consistentChoices_eq, List.mem_filter, hs]
+  exact ⟨hC, rfl⟩
 
 private def branchOkFrom {d : Nat} (aNf : List (List (DimEqn d))) (θ0 : DSub d d)
     (C : List (DimEqn d)) : Bool :=

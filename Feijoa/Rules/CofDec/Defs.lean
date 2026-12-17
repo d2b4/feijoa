@@ -435,5 +435,57 @@ def entailsDec (d : Nat) (Φ : FaceCtx d) (a : Cof d) : Bool :=
 def cofEqDec (d : Nat) (Φ : FaceCtx d) (a b : Cof d) : Bool :=
   Id.run (cofEqDecM d Φ a b)
 
+/-! ### The branches of a face context, for conversion (issue #321)
+
+Conversion under a face context `Φ` compares the two sides once under each unifier that solves a
+branch of `choices (Φ.map cofNf)`. `faceSubsts` lists those unifiers with the array unifier and
+the same pruning search as `entailsDfs`, so a partial branch that is already unsolvable is
+dropped before its extensions are listed (issue #301), and a binding costs one `d + 1`-step array
+pass instead of a composition of `DSub` closures that makes each later lookup slower. -/
+
+/-- `xs.foldr`, counted: one step per element, and one for the end. -/
+@[specialize] def listFoldrM {m : Type → Type} [Monad m] [MonadTick m] {α β : Type}
+    (f : α → β → m β) (init : β) : List α → m β
+  | [] => do MonadTick.tick; pure init
+  | x :: xs => do
+      MonadTick.tick
+      let r ← listFoldrM f init xs
+      f x r
+
+/-- Interpret an array-backed `DimUnifier d` as a function substitution `DSub d d`: one array
+    read per variable. -/
+def DimUnifier.toDSub {d : Nat} (θ : DimUnifier d) : DSub d d :=
+  fun i => θ.vals[i.val]'(by rw [θ.hsize]; exact i.isLt)
+
+/-- `consistentSubsts`'s counted source: the unifiers of the branches of `choices Ds` that are
+    solvable under `θ`, in order, put before `rest`. One step per node of the search, plus, at an
+    inner node, one `listFoldrM` over the next face's clauses with one `cofSolveFastM` each. A
+    clause whose equations are unsolvable under `θ` ends its branch at once. The search visits
+    the same nodes as `entailsDfsM` when that search does not stop early. -/
+@[specialize] def consistentSubstsM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat} :
+    List (List (List (DimEqn d))) → DimUnifier d → List (DSub d d) → m (List (DSub d d))
+  | [], θ, rest => do MonadTick.tick; pure (θ.toDSub :: rest)
+  | D :: Ds, θ, rest => do
+      MonadTick.tick
+      listFoldrM (fun C acc => do
+        match ← cofSolveFastM θ C with
+        | none => pure acc
+        | some θ' => consistentSubstsM Ds θ' acc) rest D
+
+/-- `faceSubsts`'s counted source: the normal form of each face, computed once, the identity
+    unifier, and the search. -/
+@[specialize] def faceSubstsM {m : Type → Type} [Monad m] [MonadTick m]
+    (d : Nat) (Φ : FaceCtx d) : m (List (DSub d d)) := do
+  MonadTick.tick
+  let Ds ← cofNfListM Φ
+  let θ ← DimUnifier.idM d
+  consistentSubstsM Ds θ []
+
+/-- The unifiers of the solvable branches of a face context, in the order of `choices`:
+    `faceSubstsM` run in `Id`. It equals `(consistentChoices (Φ.map cofNf)).filterMap
+    (cofSolve DSub.id)` (`faceSubsts_eq`). -/
+def faceSubsts (d : Nat) (Φ : FaceCtx d) : List (DSub d d) :=
+  Id.run (faceSubstsM d Φ)
+
 
 end Feijoa.Rules
