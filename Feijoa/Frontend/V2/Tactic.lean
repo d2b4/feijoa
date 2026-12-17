@@ -1,5 +1,6 @@
 import Feijoa.Frontend.V2.Unify
 import Feijoa.Frontend.V2.RingNorm
+import Feijoa.Frontend.V2.Linarith
 
 /-!
 # `V2` Batch Cubical Tactic Engine (`Feijoa.Frontend.V2.Tactic`)
@@ -719,6 +720,52 @@ def ringHypLctx (carrier zero : ETm) (off n : Nat) : Nat → List (Name × Nat) 
         (.leaf .empty)
       ringHypLctx carrier zero off n (q + 1) rest ({ name := h, ty } :: acc)
 
+/-! ## 6. `linarith OF` -/
+
+/-- `Hierarchy.OrderedRing.IsOrderedField`, the type `linarith OF` requires of `OF`. -/
+def linStructMod : ModName :=
+  [['H', 'i', 'e', 'r', 'a', 'r', 'c', 'h', 'y'], ['O', 'r', 'd', 'e', 'r', 'e', 'd', 'R', 'i', 'n', 'g']]
+def linStructName : Name := ['I', 's', 'O', 'r', 'd', 'e', 'r', 'e', 'd', 'F', 'i', 'e', 'l', 'd']
+
+/-- Read `IsOrderedField {A} plus mult z o neg inv le lt`: the carrier argument, the ring
+    operations, the inverse, and the two orders. -/
+def linStructOf (t : ETm) : Option (ETm × Ring.ROps × ETm × ETm × ETm) :=
+  match ringSpine t [] with
+  | (.leaf (.gvar (some m) nm _), [a, pl, mu, ze, on, ng, iv, le, lt]) =>
+      if modNameEq m linStructMod && nameEq nm linStructName then
+        some (a, { plus := pl, mult := mu, zero := ze, one := on, neg := ng }, iv, le, lt)
+      else none
+  | _ => none
+
+/-- `(a, b)` when `t` is `f a b`. -/
+def linRel2 (f t : ETm) : Option (ETm × ETm) :=
+  match t with
+  | .binOp .app (.binOp .app f' a) b => if f' == f then some (a, b) else none
+  | _ => none
+
+/-- Push the used hypotheses' locals onto `acc`, which holds the two structure locals and the
+    `n` atom locals above the goal's context, plus `q` hypothesis locals: `lt a b`, `le a b` or
+    `Path A a b`, with the atoms read back as their locals. -/
+def linHypLctx (ops : Ring.ROps) (carrier ltZ leZ : ETm) (n : Nat) :
+    Nat → List (Name × Linarith.Hyp) → List LocalEntry → List LocalEntry
+  | _, [], acc => acc
+  | q, (h, hy) :: rest, acc =>
+      let S := 2 + n + q
+      let atomT (i : Nat) : ETm := .lvar (q + n - 1 - i)
+      let a := Ring.rtmToETm ops atomT S hy.lhs
+      let b := Ring.rtmToETm ops atomT S hy.rhs
+      let wrap (t : ETm) : ETm := if hy.el then .unOp .el t else t
+      let ty : ETm := match hy.rel with
+        | .lt => wrap (.binOp .app (.binOp .app (ltZ.tshift 0 S) a) b)
+        | .le => wrap (.binOp .app (.binOp .app (leZ.tshift 0 S) a) b)
+        | .eq => .pathP ['_'] ((carrier.tshift 0 S).dshift 0 1) a b
+      linHypLctx ops carrier ltZ leZ n (q + 1) rest ({ name := h, ty } :: acc)
+
+/-- The goal of `linarith`: one of the certificate goals, or an equation (two of them). -/
+inductive LinGoal where
+  | one (g : Linarith.Goal)
+  | eq (t s : Ring.RTm)
+
 /-- Execute one tactic on the top goal `g`, returning `(st', newSubgoals)`. -/
 def runOneTactic
     (elabTermFn : List Name → List ECof → List LocalEntry → ElabState → V2Expr → Option ETm →
@@ -1185,6 +1232,174 @@ def runOneTactic
                           .ok (solveMetaEntry st4 g.metaId out, [])
                   | _, _, _, _, _, _ => .error (ringFail st2 .opsUnsupported)
       | _ => .error (ringFail st .notEquation)
+
+  | .linarith ofExpr hypExprs =>
+      let linFail (st' : ElabState) (r : LinarithFailure) : V2ElabErr :=
+        .linarithFailed ctx.mod ctx.decl ctx.span r
+          (some (etmToSExprDisplay st' g.dctx (g.lctx.map (·.name)) g.target))
+      let qual := qualifyGlobalRefs ctx.globals ctx.mod ctx.impMods
+      if (lookupGlobalQual ctx.globals ctx.mod ctx.impMods Linarith.lemmaModule Linarith.LLem.irrefl.name).isNone
+          || (lookupGlobalQual ctx.globals ctx.mod ctx.impMods Ring.lemmaModule Ring.RLem.refl.name).isNone then
+        throw (linFail st .lemmasNotImported)
+      let z (st' : ElabState) (t : ETm) : Except V2ElabErr ETm := do
+        return qual (← ctx.zonk st' t)
+      let (st1, ofTm, ofTy) ← elabTermFn g.dctx g.Φ g.lctx st ofExpr none
+      let ofTyZ ← z st1 ofTy
+      let (spine, isEl) := match ofTyZ with
+        | .unOp .el sp => (sp, true)
+        | sp => (sp, false)
+      match linStructOf spine with
+      | none => .error (linFail st1 .notOrderedField)
+      | some (carrierArg, ops1, iv, le, lt) => do
+          let carrier := if isEl then .unOp .el carrierArg else carrierArg
+          let ops0 : Ring.ROps :=
+            { plus := ← z st1 ops1.plus, mult := ← z st1 ops1.mult, zero := ← z st1 ops1.zero,
+              one := ← z st1 ops1.one, neg := ← z st1 ops1.neg }
+          let carrierZ ← z st1 carrier
+          let invZ ← z st1 iv
+          let leZ ← z st1 le
+          let ltZ ← z st1 lt
+          -- Compared up to weak head normal form, not unified (as in `ring`).
+          let same (s : ElabState) (a b : ETm) : Except V2ElabErr Bool := do
+            if a == b then return true
+            return (← ctx.whnf s g.lctx a) == (← ctx.whnf s g.lctx b)
+          -- `lt a b`, `le a b` or `Path A a b` over the carrier.
+          -- An order into a universe of codes appears as `El (lt a b)`; the flag records it.
+          let classify (s : ElabState) (ty : ETm) : Except V2ElabErr (Option (Linarith.Rel × ETm × ETm × Bool)) := do
+            let (core, el) := match ty with
+              | .unOp .el t => (t, true)
+              | t => (t, false)
+            match linRel2 ltZ core, linRel2 leZ core, ty with
+            | some (a, b), _, _ => return some (.lt, a, b, el)
+            | none, some (a, b), _ => return some (.le, a, b, el)
+            | none, none, .pathP _ Ah a b =>
+                let Ah0 := Ah.dsubst1 0 .zero
+                if Ah == Ah0.dshift 0 1 && (← same s (← z s Ah0) carrierZ) then return some (.eq, a, b, false)
+                else return none
+            | _, _, _ => return none
+          let targZ ← z st1 g.target
+          let goalShape ← match targZ with
+            | .leaf .empty => pure (some none)
+            | _ => do
+                match ← classify st1 targZ with
+                | some r => pure (some (some r))
+                | none => pure none
+          let some goalShape := goalShape | throw (linFail st1 .notOrderGoal)
+          -- The hypotheses in scope, then the terms passed.
+          let inScope ← (List.range g.lctx.length).foldlM (init := ([] : List (ETm × Linarith.Rel × ETm × ETm × Bool)))
+            fun acc k => do
+              match g.lctx[k]? with
+              | some le => do
+                  let ty ← z st1 (le.ty.tshift 0 (k + 1))
+                  match ← classify st1 ty with
+                  | some (r, a, b, el) => pure (acc ++ [(.lvar k, r, a, b, el)])
+                  | none => pure acc
+              | none => pure acc
+          let (st2, named) ← hypExprs.foldlM (init := (st1, ([] : List (ETm × Linarith.Rel × ETm × ETm × Bool))))
+            fun (acc : ElabState × List (ETm × Linarith.Rel × ETm × ETm × Bool)) (hExpr : V2Expr) => do
+              let (s, hs) := acc
+              let (s, hTm, hTy) ← elabTermFn g.dctx g.Φ g.lctx s hExpr none
+              let hTyZ ← z s hTy
+              match ← classify s hTyZ with
+              | some (r, a, b, el) => pure (s, hs ++ [(← z s hTm, r, a, b, el)])
+              | none =>
+                  throw (linFail s (.badHypothesis (hs.length + 1)
+                    (etmToSExprDisplay s g.dctx (g.lctx.map (·.name)) hTyZ)))
+          let rawHyps := inScope ++ named
+          -- Read the goal, then the hypotheses, over one atom table.
+          let goalEl := match goalShape with
+            | some (_, _, _, el) => el
+            | none => false
+          let (lgoal, atoms) : LinGoal × List ETm := match goalShape with
+            | none => (.one .empty, [])
+            | some (r, t, s, _) =>
+                let (rt, at1) := Ring.readRTm ops0 [] t
+                let (rs, at2) := Ring.readRTm ops0 at1 s
+                match r with
+                | .lt => (.one (.rel true rt rs), at2)
+                | .le => (.one (.rel false rt rs), at2)
+                | .eq => (.eq rt rs, at2)
+          let (hyps, atoms) := rawHyps.foldl (fun (acc : List Linarith.Hyp × List ETm) (_, r, a, b, el) =>
+            let (ra, at1) := Ring.readRTm ops0 acc.2 a
+            let (rb, at2) := Ring.readRTm ops0 at1 b
+            (acc.1 ++ [{ rel := r, lhs := ra, rhs := rb, el }], at2)) ([], atoms)
+          -- Numeral inverses: atoms `inv E` with `E` closed and of value at least 2.
+          let invs : List Linarith.InvAtom := (atoms.zip (List.range atoms.length)).filterMap fun (t, i) =>
+            match t with
+            | .binOp .app f e =>
+                if f == invZ then
+                  let (re, ats) := Ring.readRTm ops0 [] e
+                  match ats, Linarith.closedVal re with
+                  | [], some v => if v ≥ 2 then some { atom := i, n := v.toNat, base := re } else none
+                  | _, _ => none
+                else none
+            | _ => none
+          let goals : List Linarith.Goal := match lgoal with
+            | .one gl => [gl]
+            | .eq t s => [.rel false t s, .rel false s t]
+          let certs := goals.map fun gl => Linarith.search hyps gl invs
+          if certs.any (·.isNone) then
+            let onlyNonStrict := match lgoal with
+              | .one (.rel true t s) => (Linarith.search hyps (.rel false t s) invs).isSome
+              | _ => false
+            throw (linFail st2 (.noCertificate onlyNonStrict))
+          let used := certs.foldl (fun acc c => match c with
+            | some (facts, _, lam, _) =>
+                (Linarith.usedHyps facts lam).foldl (fun a i => if a.contains i then a else a ++ [i]) acc
+            | none => acc) []
+          match ringOpExpr g.lctx ops0.plus, ringOpExpr g.lctx ops0.mult, ringOpExpr g.lctx ops0.neg,
+              ringOpExpr g.lctx ops0.zero, ringOpExpr g.lctx ops0.one with
+          | some plusE, some multE, some negE, some zeroE, some oneE =>
+              let cNm := pickFreshTacTerm 'l' ctx g
+              let ofNm := pickFreshTacTerm 'l' ctx g [cNm]
+              let n := atoms.length
+              let xs := ringAtomNames ctx g n [cNm, ofNm]
+              let hNms := ringAtomNames ctx g used.length ([cNm, ofNm] ++ xs)
+              let renv : Ring.REnv :=
+                { cRef := .var cNm, plusE, multE, negE, zeroE, oneE, atomE := fun i => .var (xs.getD i []) }
+              let lenv : Linarith.LEnv :=
+                { ring := renv, ofRef := .var ofNm,
+                  hypE := fun i => .var (hNms.getD (used.idxOf i) []) }
+              let pfs := (goals.zip certs).filterMap fun (gl, c) => match c with
+                | some (facts, rels, lam, cc) => lenv.buildProof hyps gl facts rels lam cc
+                | none => none
+              let pfExpr? : Option V2Expr := match lgoal, pfs with
+                | .one _, [p] => some p
+                | .eq t s, [p1, p2] => some (lenv.lin .antisym [lenv.tm t, lenv.tm s, p1, p2])
+                | _, _ => none
+              let some pfExpr := pfExpr? | throw (linFail st2 .proofFailed)
+              let m := used.length
+              let T := 2 + n + m
+              let (st2, ringTm, ringTy) ← do
+                let (s, t, ty) ← elabTermFn g.dctx g.Φ g.lctx st2
+                  (.app (.qvar Linarith.lemmaModule Linarith.LLem.cring.name) ofExpr) none
+                pure (s, t, qual (← ctx.zonk s ty))
+              let usedHyps := used.filterMap fun i => hyps[i]?
+              let lctxC : List LocalEntry := { name := cNm, ty := ringTy } :: g.lctx
+              let lctxF : List LocalEntry := { name := ofNm, ty := ofTyZ.tshift 0 1 } :: lctxC
+              let lctxX := ringAtomLctx carrierZ 1 xs lctxF
+              let lctx' := linHypLctx ops0 carrierZ ltZ leZ n 0 (hNms.zip usedHyps) lctxX
+              let atomT (i : Nat) : ETm := .lvar (m + n - 1 - i)
+              let rd (t : Ring.RTm) : ETm := Ring.rtmToETm ops0 atomT T t
+              let wrapG (t : ETm) : ETm := if goalEl then .unOp .el t else t
+              let expected : ETm := match lgoal with
+                | .one .empty => .leaf .empty
+                | .one (.rel true t s) => wrapG (.binOp .app (.binOp .app (ltZ.tshift 0 T) (rd t)) (rd s))
+                | .one (.rel false t s) => wrapG (.binOp .app (.binOp .app (leZ.tshift 0 T) (rd t)) (rd s))
+                | .eq t s => .pathP ['_'] ((carrierZ.tshift 0 T).dshift 0 1) (rd t) (rd s)
+              let (st3, pf, _) ← elabTermFn g.dctx g.Φ lctx' st2 pfExpr (some expected)
+              let st4 ← ctx.drainGuess st3
+              let pfZ ← ctx.zonk st4 pf
+              if !(unsolvedMetasIn st4 pfZ).isEmpty then
+                throw (linFail st4 .proofFailed)
+              let hVals := used.map fun i => (rawHyps.getD i (.leaf .unit, .lt, .leaf .unit, .leaf .unit, false)).1
+              let ofZ ← ctx.zonk st4 ofTm
+              let ringZ ← ctx.zonk st4 ringTm
+              -- The ring structure stays bound once, as a beta-redex: the proof names it at every
+              -- `ring` step, and substituting its value there repeats it hundreds of times.
+              let out := .binOp .app (.lam cNm ringTy (ringSubstAtoms pfZ 0 ([ofZ] ++ atoms ++ hVals))) ringZ
+              .ok (solveMetaEntry st4 g.metaId out, [])
+          | _, _, _, _, _ => .error (linFail st2 .opsUnsupported)
 
 /-- Before a tactic is aimed at the first goal: if a deferred same-head pair mentions the goal's
     own metavariable, try those pairs (Issue #12). A goal they close is dropped, so the tactic

@@ -3,7 +3,8 @@
 Design note (2026-12-16, issue #313) for [PLAN.md](../../PLAN.md) "Immediate next step" item 3. It prices a `V2` `linarith` tactic the way [ring-automation.md](ring-automation.md) priced `ring`. `linarith` accounts for 122 of the 169 automation calls in the 28 Quince files the [stage-3 review](../experiments/stage-3-review.md) scopes. This note does not build the tactic, and it leaves the review's hold on widening `lib/` into the Dedekind reals in place.
 
 - **Status (2026-12-16, issue #316):** step 1 is built. With the generator unchanged, the four goals that took minutes now check in 1.31 to 1.75 s per file, against a 1.00 s baseline. That is below the 2 s threshold under [What would change this](#what-would-change-this), so the two-step recommendation holds ([measurements](../research-log.md#2026-12-16--issue-316-integer-coefficients-in-ring)).
-- **Replay:** the spike is in `Feijoa/Experiments/Linarith/` as of the commit that adds this note. From the repository root, after `lake build`, run `python3 Feijoa/Experiments/Linarith/linarith_spike.py Feijoa/Experiments/Linarith/corpus.txt DIR` for any scratch directory `DIR`. It writes `DIR/G001.fj` to `DIR/G138.fj`, checks each with `.lake/build/bin/feijoa check --root lib --root Feijoa/Experiments/Linarith` under a 60 s limit (`--timeout=S` changes the limit), and prints one line per goal. It then checks `DIR/LinAll.fj` (every closed goal) and `DIR/LinBase.fj` (the imports alone), taking the best of three runs of each. A full run takes about 5 minutes on 4 cores. `.lake/build/bin/feijoa check --root lib --root Feijoa/Experiments/Linarith Feijoa/Experiments/Linarith/CutsApprox37.fj` checks the denominator example below.
+- **Status (2026-12-17, issue #324):** step 2 is built. `linarith OF` (`Feijoa/Frontend/V2/Linarith.lean`, the `linarith` case of `Tactic.lean`) applies the lemmas of [lib/Hierarchy/LinarithTactic.fj](../../lib/Hierarchy/LinarithTactic.fj), which include the generic forms of the lemmas [listed below](#order-lemmas-lib-lacks). It proves all 138 corpus goals ([examples/v2/LinarithCorpus.fj](../../examples/v2/LinarithCorpus.fj)) and `CutsApprox.v:37`, with no change under `Feijoa/Kernel/` or to the validator. A file with one goal takes at most 2.14 s against a 1.04 s baseline, and the corpus takes 23.0 s as one module against the spike's 14.0 s ([measurements](../research-log.md#2026-12-17--issue-324-the-linarith-tactic-against-the-spike)). **Choice:** the tactic uses every hypothesis in scope that is `lt a b`, `le a b` or `Path A a b` over the carrier, and also the terms written after the field (`linarith OF, e1, ..., ek`). The corpus supports this: a certificate uses at most 4 of up to 30 listed hypotheses, and the search over all of them is cheap. An equation goal is proved as two inequalities. A field fact is cleared by `lintac_inv_rel` rather than a `ring F` call per fact.
+- **Replay:** the spike was removed by #324. It is in `Feijoa/Experiments/Linarith/` at commit `db7a20f` (`git checkout db7a20f -- Feijoa/Experiments/Linarith` restores it). From the repository root, after `lake build`, run `python3 Feijoa/Experiments/Linarith/linarith_spike.py Feijoa/Experiments/Linarith/corpus.txt DIR` for any scratch directory `DIR`. It writes `DIR/G001.fj` to `DIR/G138.fj`, checks each with `.lake/build/bin/feijoa check --root lib --root Feijoa/Experiments/Linarith` under a 60 s limit (`--timeout=S` changes the limit), and prints one line per goal. It then checks `DIR/LinAll.fj` (every closed goal) and `DIR/LinBase.fj` (the imports alone), taking the best of three runs of each. A full run takes about 5 minutes on 4 cores. `.lake/build/bin/feijoa check --root lib --root Feijoa/Experiments/Linarith Feijoa/Experiments/Linarith/CutsApprox37.fj` checks the denominator example below.
 
 ## Recommendation
 
@@ -18,7 +19,7 @@ Like `ring`, the tactic needs no validator rule and no proof about itself. Its o
 
 ## The corpus
 
-[`corpus.txt`](../../Feijoa/Experiments/Linarith/corpus.txt) is the first comment of issue #313. It gives the hypotheses and goal at each of the 122 `linarith` calls, as Rocq printed them at Quince `b351c18`: 138 goals and 556 hypothesis lines. The spike reads the text as follows:
+`corpus.txt` is the first comment of issue #313. It gives the hypotheses and goal at each of the 122 `linarith` calls, as Rocq printed them at Quince `b351c18`: 138 goals and 556 hypothesis lines. The spike reads the text as follows:
 
 - `(e; ep).1` is `e`, as the issue says.
 - `Q_two` is `1 + 1`, and a numeral `n` is `1 + ... + 1`.
@@ -40,7 +41,7 @@ Each goal becomes one `.fj` theorem over `lib/`'s `Q`. It quantifies over the at
 
 ## The spike
 
-[`linarith_spike.py`](../../Feijoa/Experiments/Linarith/linarith_spike.py) is an untrusted generator, and `feijoa check` is the only judge.
+`linarith_spike.py` is an untrusted generator, and `feijoa check` is the only judge.
 
 1. **Polynomials.** It reads each hypothesis and the negated goal as a polynomial over the atoms. For each monomial `M` with a numeral inverse `inv_Q N`, it adds the field fact `N * M - M' = 0`, where `M'` is `M` without that factor.
 2. **Certificate search.** An exact rational simplex (Phase I, Bland's rule) finds non-negative multipliers whose combination is a non-positive constant and strict somewhere. This is the linear Positivstellensatz certificate that Fourier–Motzkin elimination would also find. For all 138 goals the search takes 0.27 s in total.
@@ -82,7 +83,7 @@ Checked alone, the main identity of `:174` takes 271 s and its two field facts t
 
 ## Clearing a denominator
 
-**This comes with this design.** A numeral denominator is cleared by the same field fact that `linarith` uses for every `e / N`. [`CutsApprox37.fj`](../../Feijoa/Experiments/Linarith/CutsApprox37.fj) proves `CutsApprox.v:37`, `e / (1 + 1) + e / (1 + 1) = e`, the identity #302 left open:
+**This comes with this design.** A numeral denominator is cleared by the same field fact that `linarith` uses for every `e / N`. `CutsApprox37.fj` proves `CutsApprox.v:37`, `e / (1 + 1) + e / (1 + 1) = e`, the identity #302 left open:
 
 1. `ring iscommutativering_Q` proves `e * w + e * w = (1 + 1) * (e * w)`, where `w` stands for `inv_Q (1 + 1)`.
 2. `ring isdecfield_Q, lin_ne_2` proves `(1 + 1) * (e * inv_Q (1 + 1)) = e`.
@@ -91,7 +92,7 @@ All four declarations check with `assumptions: []`. A compound denominator that 
 
 ## Order lemmas `lib/` lacks
 
-[`LinarithLemmas.fj`](../../Feijoa/Experiments/Linarith/LinarithLemmas.fj) proves them at `Q`. Every declaration has `assumptions: []`. `lib/` already has `sub_pos_of_lt`, `lt_of_sub_pos`, `plus_pos_nonneg`, `plus_nonneg_pos`, `ordered_ring_plus_nonneg`, `strict_ordered_ring_mult_pos`, `mult_pos_nonneg`, `le_lt_dec`, `strict_ordered_ring_lt_not_le` and `ne_of_lt` ([OrderedRing.fj](../../lib/Hierarchy/OrderedRing.fj), [OrderedField.fj](../../lib/Hierarchy/OrderedField.fj)). Missing, as generic lemmas over an ordered field:
+`LinarithLemmas.fj` proves them at `Q`. Every declaration has `assumptions: []`. `lib/` already has `sub_pos_of_lt`, `lt_of_sub_pos`, `plus_pos_nonneg`, `plus_nonneg_pos`, `ordered_ring_plus_nonneg`, `strict_ordered_ring_mult_pos`, `mult_pos_nonneg`, `le_lt_dec`, `strict_ordered_ring_lt_not_le` and `ne_of_lt` ([OrderedRing.fj](../../lib/Hierarchy/OrderedRing.fj), [OrderedField.fj](../../lib/Hierarchy/OrderedField.fj)). Missing, as generic lemmas over an ordered field:
 
 | Spike lemma | Statement |
 | --- | --- |

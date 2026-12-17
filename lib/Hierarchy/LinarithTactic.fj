@@ -1,0 +1,211 @@
+-- Origin: written for Feijoa: the lemma basis of the `V2` `linarith` tactic (docs/design/linarith.md, issue #324)
+--
+-- Every lemma takes the ordered field `OF` explicitly (ADR-19). `linarith OF` finds a linear
+-- certificate outside the trusted base and emits a proof term that applies only these lemmas and
+-- those of `Hierarchy.RingTactic` (at `OF.ordered_field_decfield.toIsCommutativeRing`), so a
+-- module that uses the tactic imports both. Section 1 holds the generic order lemmas the design
+-- note lists as missing from `lib/`; section 2 the numerals, inverses and path steps the
+-- certificate proofs take. The kernel checks every proof the tactic emits; nothing here is
+-- trusted beyond the ordinary checking of this module.
+
+module Hierarchy.LinarithTactic
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.RingTactic
+
+section LinarithTactic
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
+  include OF
+
+  -- The commutative ring the tactic's identities are proved in (`ring`'s lemmas take it).
+  def lintac_cring : IsCommutativeRing.{u} plus mult z o neg :=
+    OF.ordered_field_decfield.toIsCommutativeRing
+
+  -- ==========================================================================
+  -- 1. Order lemmas over an ordered field
+  -- ==========================================================================
+
+  -- `x < y` gives `0 < y - x`.
+  theorem lintac_sub_pos (x y : A) (p : lt x y) : lt z (plus y (neg x)) :=
+    sub_pos_of_lt.{u, v, w} OF.ordered_field_strict_ordered_ring x y p
+
+  -- `x ≤ y` gives `0 ≤ y - x`.
+  theorem lintac_sub_nonneg (x y : A) (p : le x y) : le z (plus y (neg x)) :=
+    transport.{u, v} (fun v0 => le v0 (plus y (neg x)))
+      (OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.group_inv_r x)
+      (ordered_ring_plus_le_r.{u, v}
+        OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring x y (neg x) p)
+
+  -- `x = y` gives `0 ≤ y - x` and `0 ≤ x - y`.
+  theorem lintac_sub_nonneg_eq (x y : A) (e : Path A x y) : le z (plus y (neg x)) :=
+    lintac_sub_nonneg.{u, v, w} OF x y
+      (transport.{u, v} (fun v0 => le x v0) e
+        (OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_partial_order.preorder_reflexive x))
+
+  theorem lintac_sub_nonneg_eq_r (x y : A) (e : Path A x y) : le z (plus x (neg y)) :=
+    lintac_sub_nonneg.{u, v, w} OF y x
+      (transport.{u, v} (fun v0 => le v0 x) e
+        (OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_partial_order.preorder_reflexive x))
+
+  -- `0 < y - x` gives `x < y`.
+  theorem lintac_lt_of_sub_pos (x y : A) (p : lt z (plus y (neg x))) : lt x y :=
+    lt_of_sub_pos.{u, v, w} OF.ordered_field_strict_ordered_ring x y p
+
+  -- `0 ≤ y - x` gives `x ≤ y`.
+  theorem lintac_le_of_sub_nonneg (x y : A) (p : le z (plus y (neg x))) : le x y :=
+    (fun (G : IsAbGroup.{u} plus z neg) =>
+      transport.{u, v} (fun v0 => le v0 y) (G.monoid_unit_l x)
+        (transport.{u, v} (fun v0 => le (plus z x) v0)
+          (trans.{u} (sym.{u} (G.sg_assoc y (neg x) x))
+            (trans.{u} (ap.{u, u} (plus y) (G.group_inv_l x)) (G.monoid_unit_r y)))
+          (ordered_ring_plus_le_r.{u, v}
+            OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring z (plus y (neg x)) x p)))
+      OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group
+
+  -- Sums of positive and non-negative elements.
+  theorem lintac_pos_pos (x y : A) (p : lt z x) (q : lt z y) : lt z (plus x y) :=
+    plus_pos_nonneg.{u, v, w} OF.ordered_field_strict_ordered_ring x y p
+      (strict_ordered_ring_lt_le.{u, v, w} OF.ordered_field_strict_ordered_ring z y q)
+
+  theorem lintac_pos_nonneg (x y : A) (p : lt z x) (q : le z y) : lt z (plus x y) :=
+    plus_pos_nonneg.{u, v, w} OF.ordered_field_strict_ordered_ring x y p q
+
+  theorem lintac_nonneg_pos (x y : A) (p : le z x) (q : lt z y) : lt z (plus x y) :=
+    plus_nonneg_pos.{u, v, w} OF.ordered_field_strict_ordered_ring x y p q
+
+  theorem lintac_nonneg_nonneg (x y : A) (p : le z x) (q : le z y) : le z (plus x y) :=
+    ordered_ring_plus_nonneg.{u, v} OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring x y p q
+
+  theorem lintac_lt_le (x : A) (p : lt z x) : le z x :=
+    strict_ordered_ring_lt_le.{u, v, w} OF.ordered_field_strict_ordered_ring z x p
+
+  -- `0 < k` and `x ≤ y` give `k * x ≤ k * y` (`lib/` has only the strict form).
+  theorem lintac_mul_le_l (k x y : A) (pk : lt z k) (p : le x y) : le (mult k x) (mult k y) :=
+    lintac_le_of_sub_nonneg.{u, v, w} OF (mult k x) (mult k y)
+      (transport.{u, v} (fun v0 => le z v0)
+        (by { ring OF.ordered_field_decfield.toIsCommutativeRing }
+          : Path A (mult k (plus y (neg x))) (plus (mult k y) (neg (mult k x))))
+        (mult_pos_nonneg.{u, v, w} OF.ordered_field_strict_ordered_ring k (plus y (neg x)) pk
+          (lintac_sub_nonneg.{u, v, w} OF x y p)))
+
+  -- `0 < k` and `0 < k * x` give `0 < x`; the same with `≤` in the second hypothesis and the
+  -- conclusion.
+  theorem lintac_pos_of_mul_pos_gen (k x : A) (pk : lt z k) (p : lt z (mult k x)) : lt z x :=
+    match le_lt_dec.{u, v, w} OF x z return (_. lt z x) with
+    | inl l =>
+        emptyRec _
+          (strict_ordered_ring_lt_not_le.{u, v, w} OF.ordered_field_strict_ordered_ring z (mult k x) p
+            (transport.{u, v} (fun v0 => le (mult k x) v0)
+              (ring_mult_0_r.{u} OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_ring k)
+              (lintac_mul_le_l.{u, v, w} OF k x z pk l)))
+    | inr g => g
+    end
+
+  theorem lintac_nonneg_of_mul_nonneg_gen (k x : A) (pk : lt z k) (p : le z (mult k x)) : le z x :=
+    match le_lt_dec.{u, v, w} OF z x return (_. le z x) with
+    | inl l => l
+    | inr g =>
+        emptyRec _
+          (strict_ordered_ring_lt_not_le.{u, v, w} OF.ordered_field_strict_ordered_ring (mult k x) z
+            (transport.{u, w} (fun v0 => lt (mult k x) v0)
+              (ring_mult_0_r.{u} OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_ring k)
+              (OF.ordered_field_strict_ordered_ring.strict_ordered_ring_mult_lt_l k x z pk g))
+            p)
+    end
+
+  -- ==========================================================================
+  -- 2. Steps of the certificate proofs
+  -- ==========================================================================
+
+  theorem lintac_one_pos : lt z o :=
+    OF.ordered_field_strict_ordered_ring.strict_ordered_ring_zero_lt_one
+
+  -- The numeral `ringtac_coef plus o n` (`n + 1` copies of `o`) is positive.
+  theorem lintac_coef_pos (n : Nat) : lt z (ringtac_coef.{u} plus o n) :=
+    match n with
+    | zero => OF.ordered_field_strict_ordered_ring.strict_ordered_ring_zero_lt_one
+    | succ k =>
+        lintac_pos_pos.{u, v, w} OF o (ringtac_coef.{u} plus o k)
+          OF.ordered_field_strict_ordered_ring.strict_ordered_ring_zero_lt_one
+          (lintac_coef_pos.{u, v, w} OF k)
+    end
+
+  -- A hypothesis scaled by a positive numeral.
+  theorem lintac_mul_pos (n : Nat) (x : A) (p : lt z x) : lt z (mult (ringtac_coef.{u} plus o n) x) :=
+    strict_ordered_ring_mult_pos.{u, v, w} OF.ordered_field_strict_ordered_ring
+      (ringtac_coef.{u} plus o n) x (lintac_coef_pos.{u, v, w} OF n) p
+
+  theorem lintac_mul_nonneg (n : Nat) (x : A) (p : le z x) : le z (mult (ringtac_coef.{u} plus o n) x) :=
+    mult_pos_nonneg.{u, v, w} OF.ordered_field_strict_ordered_ring
+      (ringtac_coef.{u} plus o n) x (lintac_coef_pos.{u, v, w} OF n) p
+
+  -- Cancel the goal's positive numeral factor.
+  theorem lintac_pos_of_mul_pos (n : Nat) (x : A) (p : lt z (mult (ringtac_coef.{u} plus o n) x)) : lt z x :=
+    lintac_pos_of_mul_pos_gen.{u, v, w} OF (ringtac_coef.{u} plus o n) x (lintac_coef_pos.{u, v, w} OF n) p
+
+  theorem lintac_nonneg_of_mul_nonneg (n : Nat) (x : A) (p : le z (mult (ringtac_coef.{u} plus o n) x)) : le z x :=
+    lintac_nonneg_of_mul_nonneg_gen.{u, v, w} OF (ringtac_coef.{u} plus o n) x (lintac_coef_pos.{u, v, w} OF n) p
+
+  -- Carry a sign along the certificate's identity.
+  theorem lintac_lt_eq (x y : A) (p : lt z x) (e : Path A x y) : lt z y :=
+    transport.{u, w} (fun v0 => lt z v0) e p
+
+  theorem lintac_le_eq (x y : A) (p : le z x) (e : Path A x y) : le z y :=
+    transport.{u, v} (fun v0 => le z v0) e p
+
+  theorem lintac_le_refl : le z z :=
+    OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_partial_order.preorder_reflexive z
+
+  -- `p = t + s` and `s = 0` give `p = t`.
+  theorem lintac_eq_drop (p t s : A) (e : Path A p (plus t s)) (es : Path A s z) : Path A p t :=
+    trans.{u} e
+      (trans.{u} (ap.{u, u} (plus t) es)
+        (OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.monoid_unit_r t))
+
+  -- Sums and multiples of zero are zero.
+  theorem lintac_zero_mul (c x : A) (e : Path A x z) : Path A (mult c x) z :=
+    trans.{u} (ap.{u, u} (mult c) e)
+      (ring_mult_0_r.{u} OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_ring c)
+
+  theorem lintac_zero_add (x y : A) (ex : Path A x z) (ey : Path A y z) : Path A (plus x y) z :=
+    trans.{u} (ap.{u, u} (fun v0 => plus v0 y) ex)
+      (trans.{u} (ap.{u, u} (plus z) ey)
+        (OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.monoid_unit_l z))
+
+  -- A term `x` equal to a positive numeral has `x * inv x - 1 = 0`: the field fact that clears
+  -- a numeral denominator.
+  theorem lintac_inv_rel (x : A) (n : Nat) (e : Path A (ringtac_coef.{u} plus o n) x) :
+      Path A (plus (mult x (inv x)) (neg o)) z :=
+    trans.{u}
+      (ap.{u, u} (fun v0 => plus v0 (neg o))
+        (OF.ordered_field_decfield.decfield_mult_inv x
+          (fun q => ne_of_lt.{u, v, w} OF.ordered_field_strict_ordered_ring z x
+            (transport.{u, w} (fun v0 => lt z v0) e (lintac_coef_pos.{u, v, w} OF n))
+            (sym.{u} q))))
+      (OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.group_inv_r o)
+
+  -- Contradictory hypotheses: a certificate that reaches `0 < 0`.
+  def lintac_irrefl (p : lt z z) : Empty :=
+    OF.ordered_field_strict_ordered_ring.strict_ordered_ring_strict_order.strict_order_irreflexive z p
+
+  theorem lintac_absurd_lt (x y : A) (p : lt z z) : lt x y :=
+    emptyRec _ (lintac_irrefl.{u, v, w} OF p)
+
+  theorem lintac_absurd_le (x y : A) (p : lt z z) : le x y :=
+    emptyRec _ (lintac_irrefl.{u, v, w} OF p)
+
+  -- An equation from two inequalities.
+  theorem lintac_antisym (x y : A) (p : le x y) (q : le y x) : Path A x y :=
+    OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_partial_order.partial_order_antisymmetric x y p q
+end LinarithTactic

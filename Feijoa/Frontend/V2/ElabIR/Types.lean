@@ -104,6 +104,29 @@ inductive RingFailure where
   | compoundDenominator (t : SExpr)
   deriving DecidableEq, Repr
 
+/-- Why the `linarith` tactic refused a goal (rendered as `LINARITH_FAILED` in
+    `CLI/Diagnostics.lean`). -/
+inductive LinarithFailure where
+  /-- The goal is not `lt t s`, `le t s`, `t = s` in the ordered field's carrier, or `Empty`. -/
+  | notOrderGoal
+  /-- The argument's type is not `IsOrderedField plus mult z o neg inv le lt`. -/
+  | notOrderedField
+  /-- `Hierarchy.LinarithTactic` or `Hierarchy.RingTactic`, which hold the lemmas the proof
+      applies, is not imported. -/
+  | lemmasNotImported
+  /-- An operation of the field is neither a global nor a local name. -/
+  | opsUnsupported
+  /-- Term `k` (1-based) passed after the field has type `ty`, not `lt a b`, `le a b` or
+      `Path A a b` in the field's carrier. -/
+  | badHypothesis (k : Nat) (ty : SExpr)
+  /-- No non-negative combination of the hypotheses and the negated goal is contradictory: the
+      goal does not follow by linear arithmetic. `onlyNonStrict`: the goal is `t < s`, and
+      `t ≤ s` would follow. -/
+  | noCertificate (onlyNonStrict : Bool)
+  /-- A certificate was found but its proof did not elaborate (a defect of the tactic). -/
+  | proofFailed
+  deriving DecidableEq, Repr
+
 /-- Structured error kinds for type-directed `V2` elaboration (rendered in `CLI/Diagnostics.lean`). -/
 inductive V2ElabErr where
   | outOfFuel (mod : ModName) (decl : Name) (span : Span)
@@ -148,6 +171,8 @@ inductive V2ElabErr where
   | tacticFailed (mod : ModName) (decl : Name) (span : Span) (tactic : Name) (goalTy? : Option SExpr := none)
   | rewriteMotiveIllTyped (mod : ModName) (decl : Name) (span : Span)
   | ringFailed (mod : ModName) (decl : Name) (span : Span) (reason : RingFailure)
+      (goalTy? : Option SExpr := none)
+  | linarithFailed (mod : ModName) (decl : Name) (span : Span) (reason : LinarithFailure)
       (goalTy? : Option SExpr := none)
   deriving Repr
 
