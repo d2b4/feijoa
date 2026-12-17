@@ -16,8 +16,9 @@ constant time.
 
 The second part proves the counts of the counted sources for the other helpers `extWhnfTm` calls
 (`closedShiftFast`, `Sig.lookup`, `peelApps`, `mkApps`, `betaSpineStep` and the one-substitution
-term wrappers). `Tm.lsubst`, the `unglue` equality check, and `extWhnfTm` and `extNormTy`
-themselves are not yet counted sources (issue #124, row 2).
+term wrappers). Level instantiation and the `unglue` equality check are counted in
+`Feijoa/Cost/TermEq.lean`; `extWhnfTm` and `extNormTy` themselves are not yet counted sources
+(issue #124, row 2).
 
 This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so it never
 reaches `Feijoa` or the `feijoa` binary.

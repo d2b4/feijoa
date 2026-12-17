@@ -1,6 +1,8 @@
 import Feijoa.Rules.CofDec.Defs
 import Feijoa.Syntax.FastSubst.Reducts
 import Feijoa.Syntax.FastSubst.Counted
+import Feijoa.Syntax.LvlSubst.Counted
+import Feijoa.Syntax.TermEq
 import Feijoa.Syntax.LvlSubst.Defs
 
 namespace Feijoa.Extract
@@ -121,7 +123,7 @@ mutual
     | fuel + 1, S, _, _, .const c ls =>
         match S.lookup c with
         | some ⟨_, .defDecl body, u⟩ =>
-            if ls.length = u then extWhnfTm fuel S (body.lsubst ls).closedShiftFast
+            if ls.length = u then extWhnfTm fuel S (body.lsubstFast ls).closedShiftFast
             else some (.const c ls)
         | _ => some (.const c ls)
     | fuel + 1, S, _, _, .ann e _ => extWhnfTm fuel S e
@@ -199,7 +201,7 @@ mutual
               extWhnfTm fuel S (suspRecFhcomReductFast A0 C nTerm sTerm m r r' φ u a)
           | _ => some (.suspRec C nTerm sTerm m x')
     | fuel + 1, S, _, _, .coeSusp A r r' b =>
-        if r = r' then extWhnfTm fuel S b
+        if Dim.beq r r' then extWhnfTm fuel S b
         else
           (extWhnfTm fuel S b).bind fun b' =>
             match b' with
@@ -223,7 +225,7 @@ mutual
               extWhnfTm fuel S (truncRecFhcomReductFast A0 C f sq r r' φ u a)
           | _ => some (.truncRec C f sq x')
     | fuel + 1, S, _, _, .coeTrunc A r r' b =>
-        if r = r' then extWhnfTm fuel S b
+        if Dim.beq r r' then extWhnfTm fuel S b
         else
           (extWhnfTm fuel S b).bind fun b' =>
             match b' with
@@ -241,7 +243,7 @@ mutual
               extWhnfTm fuel S (idRecFhcomReductFast A a0 a1' C dTerm r r' φ u a)
           | _ => some (.idRec A a0 C dTerm e')
     | fuel + 1, S, _, _, .coeId A a0 a1 r r' b =>
-        if r = r' then extWhnfTm fuel S b
+        if Dim.beq r r' then extWhnfTm fuel S b
         else
           (extWhnfTm fuel S b).bind fun b' =>
             match b' with
@@ -274,7 +276,7 @@ mutual
               extWhnfTm fuel S (quotRecFhcomReductFast A0 R0 C f eq tr r r' φ u a)
           | _ => some (.quotRec C f eq tr x')
     | fuel + 1, S, _, _, .coeQuot A R r r' b =>
-        if r = r' then extWhnfTm fuel S b
+        if Dim.beq r r' then extWhnfTm fuel S b
         else
           (extWhnfTm fuel S b).bind fun b' =>
             match b' with
@@ -301,7 +303,7 @@ mutual
               extWhnfTm fuel S (pushoutRecFhcomReductFast A0 B0 C0 f0 g0 M fl fr fg r r' φ u a)
           | _ => some (.pushoutRec M fl fr fg x')
     | fuel + 1, S, _, _, .coePushout A B C f g r r' b =>
-        if r = r' then extWhnfTm fuel S b
+        if Dim.beq r r' then extWhnfTm fuel S b
         else
           (extWhnfTm fuel S b).bind fun b' =>
             match b' with
@@ -358,11 +360,11 @@ mutual
           (extWhnfTm fuel S g).bind fun g' =>
             match g' with
             | .glueTm φ' _ e' B' _ a =>
-                if φ' = φ && e' = e && B' = B then extWhnfTm fuel S a
+                if φ'.beqFast φ && e'.beqFast e && B'.beqFast B then extWhnfTm fuel S a
                 else some (.unglue φ e B g')
             | _ => some (.unglue φ e B g')
     | fuel + 1, S, _, _, .com A r r' φ u b =>
-        if r = r' then extWhnfTm fuel S b
+        if Dim.beq r r' then extWhnfTm fuel S b
         else if extCofSatIdBool φ then extWhnfTm fuel S (u.dsubst1Fast r')
         else
           (extWhnfTy fuel S A).bind fun A' =>
@@ -379,7 +381,7 @@ mutual
             | .pushout A0 B0 C0 f0 g0 => extWhnfTm fuel S (comPushoutReductFast A0 B0 C0 f0 g0 r r' φ u b)
             | _ => some (.com A' r r' φ u b)
     | fuel + 1, S, _, _, .fhcom A r r' φ u b =>
-        if r = r' then extWhnfTm fuel S b
+        if Dim.beq r r' then extWhnfTm fuel S b
         else if extCofSatIdBool φ then extWhnfTm fuel S (u.dsubst1Fast r')
         else some (.fhcom A r r' φ u b)
     | _ + 1, _, _, _, .var i => some (.var i)

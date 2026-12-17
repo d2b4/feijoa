@@ -991,7 +991,7 @@ theorem whnfTm_sim_extWhnfTm :
               | defDecl body =>
                   simp only [hlu] at hw ⊢
                   by_cases hlen : ls.length = u
-                  · simp only [hlen, ↓reduceIte] at hw ⊢
+                  · simp only [hlen, ↓reduceIte, Tm.lsubstFast_eq] at hw ⊢
                     exact whnfTm_sim_extWhnfTm fuel hS
                       (noKanTm_closedShiftFast (noKanTm_lmap _ body (hS c ty body u hlu))) hw hv
                   · simp only [hlen, ↓reduceIte, CheckOutcome.ok.injEq] at hw

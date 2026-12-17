@@ -382,4 +382,70 @@ example :
     IRExpr.eval listFoldOrderIR () :=
   rfl
 
+/-! ### Counted level instantiation and structural equality (issue #124, row 2)
+
+`extWhnfTm` instantiates a `defDecl` body's levels with `Tm.lsubstFast`, compares the `coe*`/`com`/
+`fhcom` endpoints with `Dim.beq`, and compares a `glue` term's fields in its `unglue` check with
+`{Cof,Ty,Tm}.beqFast`. Each positive guard has a negative twin that differs in one field the
+comparison must look at. -/
+
+private def eqBase : Tm 1 1 :=
+  .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ .zero)))
+    (.var 0) .nat (.papp (.var 0) (.var 0)) (.const 3 [.lvar 1, .zero])
+
+/-- `eqBase` changed in one place each: a level deep in a `U`, a level in a constant's list, the
+    list's length, a cofibration, a dimension, a variable index, a `natLit`, an operator. -/
+private def eqVariants : List (Tm 1 1) := [
+  .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ (.lvar 0))))
+    (.var 0) .nat (.papp (.var 0) (.var 0)) (.const 3 [.lvar 1, .zero]),
+  .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ .zero)))
+    (.var 0) .nat (.papp (.var 0) (.var 0)) (.const 3 [.lvar 2, .zero]),
+  .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ .zero)))
+    (.var 0) .nat (.papp (.var 0) (.var 0)) (.const 3 [.lvar 1]),
+  .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .zero)) (.u (.lmax (.lvar 0) (.succ .zero)))
+    (.var 0) .nat (.papp (.var 0) (.var 0)) (.const 3 [.lvar 1, .zero]),
+  .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ .zero)))
+    (.var 0) .nat (.papp (.var 0) .one) (.const 3 [.lvar 1, .zero]),
+  .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ .zero)))
+    (.natLit 0) .nat (.papp (.var 0) (.var 0)) (.const 3 [.lvar 1, .zero]),
+  .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ .zero)))
+    (.var 0) .nat (.merid (.var 0) (.var 0)) (.const 3 [.lvar 1, .zero]),
+  .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ .zero)))
+    (.var 0) .bool (.papp (.var 0) (.var 0)) (.const 3 [.lvar 1, .zero])]
+
+#guard Tm.beqFast eqBase eqBase
+#guard eqVariants.all fun t => !Tm.beqFast eqBase t && !Tm.beqFast t eqBase && Tm.beqFast t t
+#guard (eqBase :: eqVariants).all fun a => (eqBase :: eqVariants).all fun b =>
+  Tm.beqFast a b == decide (a = b)
+
+/-- `unglue` reduces on a `glue` term with the same cofibration, equivalence and base type, and
+    stays stuck when one of the three differs. `φ = (0 = 1)` is false, so no face fires. -/
+private def unglueOf (φ φ' : Cof 0) (e e' : Tm 0 0) (B B' : Ty 0 0) : Tm 0 0 :=
+  .unglue φ e B (.glueTm φ' .unit e' B' .tt .false)
+
+#guard extWhnfTm 8 Sig.nil (unglueOf .cbot .cbot .tt .tt .nat .nat) == some .false
+#guard extWhnfTm 8 Sig.nil (unglueOf .cbot (.cor .cbot .cbot) .tt .tt .nat .nat) ==
+  some (unglueOf .cbot (.cor .cbot .cbot) .tt .tt .nat .nat)
+#guard extWhnfTm 8 Sig.nil (unglueOf .cbot .cbot .tt .zero .nat .nat) ==
+  some (unglueOf .cbot .cbot .tt .zero .nat .nat)
+#guard extWhnfTm 8 Sig.nil (unglueOf .cbot .cbot .tt .tt .nat .bool) ==
+  some (unglueOf .cbot .cbot .tt .tt .nat .bool)
+
+-- Equal endpoints reduce `coe` on a `Susp` to its argument; distinct ones leave it stuck.
+#guard extWhnfTm 8 Sig.nil (Tm.coeSusp (d := 1) (n := 0) .nat (.var 0) (.var 0) .tt) == some .tt
+#guard extWhnfTm 8 Sig.nil (Tm.coeSusp (d := 1) (n := 0) .nat (.var 0) .one .tt) ==
+  some (Tm.coeSusp .nat (.var 0) .one .tt)
+
+/-- Unfolding a constant instantiates its body's level variables from the instance list. -/
+private def lvlSig : Sig :=
+  Sig.nil.snoc { ty := .u (.succ (.lmax (.lvar 0) (.lvar 1))),
+                 kind := .defDecl (.cU (.lvar 0) (.succ (.lvar 1))), levelParams := 2 }
+
+#guard extWhnfTm 8 lvlSig (Tm.const (d := 0) (n := 0) 0 [.zero, .lvar 5]) ==
+  some (.cU .zero (.succ (.lvar 5)))
+#guard extWhnfTm 8 lvlSig (Tm.const (d := 0) (n := 0) 0 [.zero]) == some (.const 0 [.zero])
+#guard (eqBase :: eqVariants).all fun t =>
+  [[], [.zero], [.succ .zero, .lvar 4], [.lvar 0, .lvar 1, .lvar 2]].all fun ls =>
+    Tm.lsubstFast ls t == Tm.lsubst ls t
+
 end Feijoa.Extract.Tests
