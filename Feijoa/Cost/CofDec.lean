@@ -18,17 +18,18 @@ the array unifier `cofSolveFast` are the `Id` runs of their `MonadTick` sources 
 - `entailsDfsM` takes at most `N * searchWork d aNf Ds` steps, where `N` is the number of
   consistent prefixes the search visits (`consistentPrefixes`: the empty prefix, and each prefix
   `C₁ ++ … ++ Cₖ` with `Cᵢ` a clause of the `i`-th face whose equations `cofSolve` solves) and
-  `searchWork` is the work of one visit at every level summed: one `cofSolveFastM` per clause
-  of each face, and one check of the goal's clauses.
+  `searchWork` is the most work one visit takes at any level: one `cofSolveFastM` per clause
+  of a face, or one check of the goal's clauses at a leaf.
 
 The search bound is in the consistent prefixes, not in the branches of `choices Ds`. A face context
 holding `k` copies of `i = 0 ∨ i = 1` has `2 ^ k` branches (`choices_replicate_length`) but
-`2 * k + 1` consistent prefixes (checked at `k = 12`), so the bound grows as `k ^ 2` while the
-enumeration #152 replaced, which visits every branch, grows as `2 ^ k`. At `k = 12` the bound is
-`3,650` steps against `4,096` branches (`consistentPrefixes_copies`), so the bound rules that
-enumeration out. It does not rule out exponential time: a context whose faces are mutually
-consistent, such as `k` faces `iⱼ = 0 ∨ iⱼ = 1` on distinct variables, has `2 ^ k` consistent
-branches, and the search visits each of them.
+`2 * k + 1` consistent prefixes (checked at `k = 12`) and `searchWork` is `12` for every `k ≥ 1`,
+so the bound grows as `12 * (2 * k + 1)`, linearly, while the enumeration #152 replaced, which
+visits every branch, grows as `2 ^ k`. At `k = 12` the bound is `300` steps against `4,096`
+branches (`consistentPrefixes_copies`), so the bound rules that enumeration out. It does not rule
+out exponential time: a context whose faces are mutually consistent, such as `k` faces
+`iⱼ = 0 ∨ iⱼ = 1` on distinct variables, has `2 ^ k` consistent branches, and the search visits
+each of them.
 
 This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so it never
 reaches `Feijoa` or the `feijoa` binary.
@@ -558,12 +559,15 @@ theorem consistentPrefixes_length {d : Nat} :
       | none => rfl
       | some θ' => exact consistentPrefixes_length Ds θ' _ _
 
-/-- The work of one visit at each level of the search, summed: at a face, one step for the
+/-- The most work one visit takes at any level of the search: at a face, one step for the
     visit and one for the end of its clauses, and for each clause `C` one step and one
-    `cofSolveFastM` (`C.length * (d + 2) + 1`); at a leaf, one step and one `goalSatisfiedM`. -/
-def searchWork (d : Nat) (aNf : List (List (DimEqn d))) (Ds : List (List (List (DimEqn d)))) : Nat :=
-  (Ds.map fun D => (D.map fun C => C.length * (d + 2) + 2).sum + 2).sum +
-    ((aNf.map fun D => D.length + 2).sum + 2)
+    `cofSolveFastM` (`C.length * (d + 2) + 1`); at a leaf, one step and one `goalSatisfiedM`.
+    A visit to a consistent prefix runs one level only (or the leaf), so the bound takes the
+    maximum over levels, not their sum. -/
+def searchWork (d : Nat) (aNf : List (List (DimEqn d))) :
+    List (List (List (DimEqn d))) → Nat
+  | [] => (aNf.map fun D => D.length + 2).sum + 2
+  | D :: Ds => max ((D.map fun C => C.length * (d + 2) + 2).sum + 2) (searchWork d aNf Ds)
 
 /-- The search visits each consistent prefix once and spends at most `searchWork` steps there.
     The bound does not hold for an enumeration of every branch of `choices Ds`: on twelve
@@ -577,13 +581,13 @@ theorem entailsDfsM_cost_le {d : Nat} (aNf : List (List (DimEqn d))) :
   | [], θ => by
       have := goalSatisfiedM_cost_le aNf θ
       simp only [entailsDfsM, Cost.bind_cost, Cost.tick_cost, consistentPrefixes, List.length_cons,
-        List.length_nil, Nat.zero_add, Nat.one_mul, searchWork, List.map_nil, List.sum_nil]
+        List.length_nil, Nat.zero_add, Nat.one_mul, searchWork]
       omega
   | D :: Ds, θ => by
       have ih := fun θ' => entailsDfsM_cost_le aNf Ds θ'
       generalize hWdef : searchWork d aNf (D :: Ds) = W
       have hW : searchWork d aNf Ds ≤ W := by
-        rw [← hWdef]; simp only [searchWork, List.map_cons, List.sum_cons]; omega
+        rw [← hWdef, searchWork]; exact Nat.le_max_right _ _
       -- the number of consistent prefixes below `C`
       let nC : List (DimEqn d) → Nat := fun C =>
         match cofSolveFast θ C with
@@ -619,7 +623,7 @@ theorem entailsDfsM_cost_le {d : Nat} (aNf : List (List (DimEqn d))) :
             rw [Nat.mul_comm W]
             omega
       have hlevel : (D.map fun C => C.length * (d + 2) + 2).sum + 2 ≤ W := by
-        rw [← hWdef]; simp only [searchWork, List.map_cons, List.sum_cons]; omega
+        rw [← hWdef, searchWork]; exact Nat.le_max_left _ _
       simp only [entailsDfsM, Cost.bind_cost, Cost.tick_cost]
       rw [hN, Nat.add_mul, Nat.one_mul]
       refine Nat.le_trans (Nat.add_le_add_left (listAllM_cost_le _ D) 1) ?_
@@ -749,7 +753,7 @@ theorem consistentSubstsM_cost_le {d : Nat} :
       have ih := fun θ' acc => consistentSubstsM_cost_le Ds θ' acc
       generalize hWdef : searchWork d [] (D :: Ds) = W
       have hW : searchWork d [] Ds ≤ W := by
-        rw [← hWdef]; simp only [searchWork, List.map_cons, List.sum_cons]; omega
+        rw [← hWdef, searchWork]; exact Nat.le_max_right _ _
       -- the number of consistent prefixes below `C`
       let nC : List (DimEqn d) → Nat := fun C =>
         match cofSolveFast θ C with
@@ -785,7 +789,7 @@ theorem consistentSubstsM_cost_le {d : Nat} :
             rw [Nat.mul_comm W]
             omega
       have hlevel : (D.map fun C => C.length * (d + 2) + 2).sum + 2 ≤ W := by
-        rw [← hWdef]; simp only [searchWork, List.map_cons, List.sum_cons]; omega
+        rw [← hWdef, searchWork]; exact Nat.le_max_left _ _
       simp only [consistentSubstsM, Cost.bind_cost, Cost.tick_cost]
       rw [hN, Nat.add_mul, Nat.one_mul]
       refine Nat.le_trans (Nat.add_le_add_left
@@ -835,20 +839,21 @@ private theorem copies_prefixes :
   decide
 
 private theorem copies_searchWork :
-    searchWork 1 [] (List.replicate 12 [[((.var 0 : Dim 1), .zero)], [(.var 0, .one)]]) = 146 := by
+    searchWork 1 [] (List.replicate 12 [[((.var 0 : Dim 1), .zero)], [(.var 0, .one)]]) = 12 := by
   decide
 
 /-- Twelve copies of `i = 0 ∨ i = 1` in a face context over one variable, with an empty goal:
     the search visits `2 * 12 + 1 = 25` consistent prefixes, since below each face only the
-    clause that agrees with the first choice is solvable, and spends at most `searchWork = 146`
-    steps at each, so `entailsDfsM_cost_le` bounds it by `3,650` steps. `choices` lists
+    clause that agrees with the first choice is solvable, and spends at most `searchWork = 12`
+    steps at each, so `entailsDfsM_cost_le` bounds it by `300` steps. `choices` lists
     `2 ^ 12 = 4,096` branches (`choices_replicate_length`), so an enumeration that takes a step
-    per branch, as the one #152 replaced does, exceeds the bound. Five copies are too few to show
-    this: the bound is `11 * 62 = 682` steps against `32` branches. -/
+    per branch, as the one #152 replaced does, exceeds the bound. Seven copies are too few to show
+    this: the bound is `15 * 12 = 180` steps against `128` branches; from eight copies on
+    (`17 * 12 = 204` against `256`) the bound is below the branch count. -/
 theorem consistentPrefixes_copies :
     let D : List (List (DimEqn 1)) := [[(.var 0, .zero)], [(.var 0, .one)]]
     let Ds := List.replicate 12 D
-    (consistentPrefixes DSub.id [] Ds).length = 25 ∧ searchWork 1 [] Ds = 146 ∧
+    (consistentPrefixes DSub.id [] Ds).length = 25 ∧ searchWork 1 [] Ds = 12 ∧
       (choices Ds).length = 4096 ∧
       (consistentPrefixes DSub.id [] Ds).length * searchWork 1 [] Ds < (choices Ds).length := by
   intro D Ds
@@ -862,8 +867,8 @@ theorem consistentPrefixes_copies :
 theorem consistentSubstsM_copies :
     let D : List (List (DimEqn 1)) := [[(.var 0, .zero)], [(.var 0, .one)]]
     let Ds := List.replicate 12 D
-    (consistentSubstsM (m := Cost) Ds (DimUnifier.id 1) []).cost ≤ 3650 ∧
-      3650 < (choices Ds).length := by
+    (consistentSubstsM (m := Cost) Ds (DimUnifier.id 1) []).cost ≤ 300 ∧
+      300 < (choices Ds).length := by
   intro D Ds
   have h := consistentSubstsM_cost_le Ds (DimUnifier.id 1) []
   rw [DimUnifier.toDSub_id] at h

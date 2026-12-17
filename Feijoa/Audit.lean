@@ -529,7 +529,7 @@ example :
     let D : List (List (Feijoa.Rules.DimEqn 1)) := [[(.var 0, .zero)], [(.var 0, .one)]]
     let Ds := List.replicate 12 D
     (Feijoa.Rules.consistentPrefixes Feijoa.Syntax.DSub.id [] Ds).length = 25 ∧
-      Feijoa.Rules.searchWork 1 [] Ds = 146 ∧ (Feijoa.Rules.choices Ds).length = 4096 ∧
+      Feijoa.Rules.searchWork 1 [] Ds = 12 ∧ (Feijoa.Rules.choices Ds).length = 4096 ∧
       (Feijoa.Rules.consistentPrefixes Feijoa.Syntax.DSub.id [] Ds).length *
           Feijoa.Rules.searchWork 1 [] Ds < (Feijoa.Rules.choices Ds).length :=
   Feijoa.Rules.consistentPrefixes_copies
@@ -578,8 +578,8 @@ example :
 example :
     let D : List (List (Feijoa.Rules.DimEqn 1)) := [[(.var 0, .zero)], [(.var 0, .one)]]
     let Ds := List.replicate 12 D
-    (Feijoa.Rules.consistentSubstsM (m := Feijoa.Cost) Ds (Feijoa.Rules.DimUnifier.id 1) []).cost ≤ 3650 ∧
-      3650 < (Feijoa.Rules.choices Ds).length :=
+    (Feijoa.Rules.consistentSubstsM (m := Feijoa.Cost) Ds (Feijoa.Rules.DimUnifier.id 1) []).cost ≤ 300 ∧
+      300 < (Feijoa.Rules.choices Ds).length :=
   Feijoa.Rules.consistentSubstsM_copies
 
 -- Issue #124 (row 2): counted sources of the reducer's other helpers (`Feijoa.Cost.ExtractReduce`).
