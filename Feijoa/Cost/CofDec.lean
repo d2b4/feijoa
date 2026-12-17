@@ -867,8 +867,8 @@ theorem consistentPrefixes_copies :
 theorem consistentSubstsM_copies :
     let D : List (List (DimEqn 1)) := [[(.var 0, .zero)], [(.var 0, .one)]]
     let Ds := List.replicate 12 D
-    (consistentSubstsM (m := Cost) Ds (DimUnifier.id 1) []).cost ≤ 3650 ∧
-      3650 < (choices Ds).length := by
+    (consistentSubstsM (m := Cost) Ds (DimUnifier.id 1) []).cost ≤ 300 ∧
+      300 < (choices Ds).length := by
   intro D Ds
   have h := consistentSubstsM_cost_le Ds (DimUnifier.id 1) []
   rw [DimUnifier.toDSub_id] at h
