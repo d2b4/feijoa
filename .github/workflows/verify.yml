@@ -3,7 +3,10 @@
 #
 # It starts only when asked, once per pull request just before its merge,
 # because each run spends the account's Actions minutes. It starts from the
-# build that save-build.yml keeps for main, and saves nothing itself.
+# build that save-build.yml keeps for main. After both gates pass it hands its
+# .lake to save-build.yml as the one-day artifact `lake-verified`, so that the
+# build after the merge does not compile the same tree again (issue #333). It
+# writes no cache and needs no write permission.
 name: verify
 
 on:
@@ -29,3 +32,56 @@ jobs:
         run: /usr/bin/time -v bash scripts/verify.sh
       - name: verify-lib.sh
         run: bash scripts/verify-lib.sh
+      # These run only when both gates passed. A failure here does not fail the
+      # check: save-build.yml then builds the merged tree itself, as before.
+      #
+      # The artifact is worth its storage only when save-build.yml can use it,
+      # and so delete it within minutes: when the commit is up to date with
+      # main, so that its merge has this exact tree, and changes a path that
+      # save-build.yml watches, so that the merge starts it. Otherwise it would
+      # sit unused for its whole day (#339 review). If the comparison fails or
+      # lists 300 or more files, it is handed over anyway. Keep WATCHED in step
+      # with save-build.yml's `paths`: a missing path only costs a rebuild, an
+      # extra one only a day of storage.
+      - name: Will the merge start save-build.yml?
+        id: wanted
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WATCHED: '\.lean$|^lakefile\.toml$|^lake-manifest\.json$|^lean-toolchain$|^\.github/actions/build-setup/|^\.github/workflows/save-build\.yml$'
+        run: |
+          hand=true
+          if gh api "repos/$GH_REPO/compare/main...$GITHUB_SHA" > "$RUNNER_TEMP/cmp.json" &&
+              behind=$(jq -er .behind_by "$RUNNER_TEMP/cmp.json") &&
+              nfiles=$(jq -er '.files | length' "$RUNNER_TEMP/cmp.json") &&
+              jq -r '.files[] | .filename, (.previous_filename // empty)' \
+                "$RUNNER_TEMP/cmp.json" > "$RUNNER_TEMP/files"; then
+            if [ "$behind" != 0 ]; then
+              hand=false
+            elif [ "$nfiles" -lt 300 ] && ! grep -qE "$WATCHED" "$RUNNER_TEMP/files"; then
+              hand=false
+            fi
+          else
+            echo "could not compare with main; handing the build over"
+          fi
+          echo "behind main by ${behind:-?}, ${nfiles:-?} files changed: hand=$hand"
+          echo "hand=$hand" >> "$GITHUB_OUTPUT"
+      # The linked programs stay in, so that the next run does not link again.
+      - name: Pack the verified build
+        id: pack
+        if: steps.wanted.outputs.hand != 'false'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          tar -cf - .lake | zstd -T0 -3 -o "$RUNNER_TEMP/lake-verified.tar.zst"
+      - name: Hand it to save-build.yml
+        if: steps.pack.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: lake-verified
+          path: ${{ runner.temp }}/lake-verified.tar.zst
+          if-no-files-found: error
+          compression-level: 0 # already compressed
+          retention-days: 1 # save-build.yml deletes it sooner once used

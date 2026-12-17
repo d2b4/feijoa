@@ -1,5 +1,10 @@
 name: Set up Lean and the saved build
 description: Install the pinned Lean and restore the newest saved build that this run may read.
+inputs:
+  restore-cache:
+    description: "'false' installs Lean only, for a check from scratch or a run that brings its own .lake."
+    required: false
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -19,6 +24,7 @@ runs:
     # Lake decides what to rebuild from content hashes, not file times, so an
     # older build is a safe start: only what changed since is rebuilt.
     - name: Restore the newest saved build
+      if: inputs.restore-cache == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .lake
