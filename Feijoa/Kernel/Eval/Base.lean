@@ -101,9 +101,10 @@ theorem dimDownAt_eq_some_iff {d : Nat} (k : Nat) (r : Dim (d + k + 1)) (r' : Di
     and keep the result only if shifting it back gives the type again. The kernel uses it to
     lower a constant `Sum`/`List` family in `com` to `fhcom`; `dshift_tyDown0` (`Eval/Sound.lean`)
     is all the proofs need. It replaces the earlier structural `tyDownAt`, whose index arithmetic
-    forced well-founded recursion (issue #327). It compares with the counted structural equality
-    `Ty.beqFast` (`Ty.beqFast_eq`), not the derived `DecidableEq Ty`, whose `decide` the `Whnf`
-    cost ratchet forbids, and substitutes once (#355). -/
+    forced well-founded recursion (issue #327). It substitutes once and compares with the
+    structural equality `Ty.beqFast` (`Ty.beqFast_eq`), as #355 asked. The `Whnf` ratchet is `0`
+    with this or with the derived `DecidableEq Ty`: it sees `Decidable.decide` and `==`, not
+    `if a = b`. -/
 def tyDown0 {d n : Nat} (A : Ty (d + 1) n) : Option (Ty d n) :=
   let A0 := A.dsubst1Fast .zero
   if A0.dshiftFast.beqFast A then some A0 else none
