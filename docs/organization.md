@@ -77,7 +77,7 @@ feijoa/
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, Cache/{Defs,Sound}, Trust/{Defs,Sound}, Extract/{Defs,Sound}
 │   ├── LSP/                   # Protocol/{Defs,Sound}, Index/{Defs,Sound}, Server, IO (+ IO/Sound), BeqSound, Sound, Complete
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
-│   ├── Cost/                  # Size measures, counting monad and cost proofs (Measure, Steps, Tick, ETmMeasure, Zonk, ElabLet, Subst, Reducts, ExtractReduce, ExtractWhnf, TermEq; `FeijoaCost` library, issues #100, #124, #141); may import Extract (#124); only Audit.lean imports them
+│   ├── Cost/                  # Size measures, counting monad and cost proofs (Measure, Steps, Tick, ETmMeasure, Zonk, ElabLet, Subst, Reducts, ExtractReduce, TermEq; `FeijoaCost` library, issues #100, #124, #141); may import Extract (#124); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, F6, V2/{Base,Core,Cache,Hygiene,Features,Recent}, LSP, Sha256) & Negative.lean suites, and the audit fixtures (AuditFixtures)

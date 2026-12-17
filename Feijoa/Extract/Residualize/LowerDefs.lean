@@ -112,7 +112,7 @@ def lowerTmWith (liftBool : Bool) (normFuel : Nat)
   -- Short-circuit: normalize expected type (decoding `El`/static `Glue`) and erase irrelevant types directly!
   match expected with
   | some E =>
-      match extNormTyFast normFuel S E with
+      match extNormTy normFuel S E with
       | none => .error (.fuelExhausted chain)
       | some E' =>
           match eraseCoreTy E' with
@@ -137,7 +137,7 @@ where
             if ls.length = u then
               let A_inst := A.lsubst ls
               let body_inst := body.lsubst ls
-              match extNormTyFast normFuel S A_inst with
+              match extNormTy normFuel S A_inst with
               | none => .error (.fuelExhausted (chain ++ [c]))
               | some A' =>
                   match eraseCoreTy A' with
@@ -155,7 +155,7 @@ where
     | .true, exp => finishLower exp { ty := .bool, irTy := some .bool, expr := .kept (.bLit true) }
     | .false, exp => finishLower exp { ty := .bool, irTy := some .bool, expr := .kept (.bLit false) }
     | .boolRec C scr u0 u1, exp =>
-        match extNormTyFast normFuel S C with
+        match extNormTy normFuel S C with
         | none => .error (.fuelExhausted chain)
         | some C' => do
             let eC ← eraseCoreTy C'
@@ -176,7 +176,7 @@ where
         let irU ← expectIR .nat rU
         finishLower exp { ty := .nat, irTy := some .nat, expr := .kept (.succ irU) }
     | .natRec C z s scr, exp =>
-        match extNormTyFast normFuel S C with
+        match extNormTy normFuel S C with
         | none => .error (.fuelExhausted chain)
         | some C' =>
             match hC : eraseCoreTy C' with
@@ -219,7 +219,7 @@ where
     | .inr _, some _ => .error .expectedSum
     | .inr _, none => .error .cannotInfer
     | .sumRec C u v scr, exp =>
-        match extNormTyFast normFuel S C with
+        match extNormTy normFuel S C with
         | none => .error (.fuelExhausted chain)
         | some C' => do
             let eC ← eraseCoreTy C'
@@ -242,7 +242,7 @@ where
                           { ty := C'.tsubst1Fast scr, irTy := some T, expr := .kept (.sumCase irU irV irScr) }
                 | _ => .error .expectedSum
     | .lam A body, exp =>
-        match extNormTyFast normFuel S A with
+        match extNormTy normFuel S A with
         | none => .error (.fuelExhausted chain)
         | some A' =>
             match hA : eraseCoreTy A' with
@@ -281,7 +281,7 @@ where
     | .app f u, exp =>
         match f with
         | .lam A body =>
-            match extNormTyFast normFuel S A with
+            match extNormTy normFuel S A with
             | none => .error (.fuelExhausted chain)
             | some A' =>
                 match hA : eraseCoreTy A' with
@@ -326,7 +326,7 @@ where
             match appDirect with
             | .ok res => .ok res
             | .error (.liveCubicalOp _) | .error .cannotInfer | .error .irTypeMismatch | .error .expectedPi =>
-                match extWhnfTmFast normFuel S f with
+                match extWhnfTm normFuel S f with
                 | none => .error (.fuelExhausted chain)
                 | some f' =>
                     if f' = f then appDirect
@@ -354,7 +354,7 @@ where
     | .pair _ _, some _ => .error .expectedSigma
     | .pair _ _, none => .error .cannotInfer
     | .fst p, exp =>
-        match extWhnfTmFast normFuel S p with
+        match extWhnfTm normFuel S p with
         | none => .error (.fuelExhausted chain)
         | some (.pair a _) => lowerNext chain ec a exp
         | some p' =>
@@ -378,7 +378,7 @@ where
                 else lowerNext chain ec (.fst p') exp
             | .error err => .error err
     | .snd p, exp =>
-        match extWhnfTmFast normFuel S p with
+        match extWhnfTm normFuel S p with
         | none => .error (.fuelExhausted chain)
         | some (.pair _ b) => lowerNext chain ec b exp
         | some p' =>
@@ -406,7 +406,7 @@ where
         match p with
         | .plam body => lowerNext chain ec (body.dsubst1Fast r) exp
         | _ =>
-            match extWhnfTmFast normFuel S p with
+            match extWhnfTm normFuel S p with
             | none => .error (.fuelExhausted chain)
             | some (.plam body) => lowerNext chain ec (body.dsubst1Fast r) exp
             | some _ => .error (.liveCubicalOp chain)
@@ -424,7 +424,7 @@ where
         else if extCofEval0 φ then
           lowerNext chain ec (t.dsubst1Fast r') exp
         else
-          match extNormTyFast normFuel S A with
+          match extNormTy normFuel S A with
           | none => .error (.fuelExhausted chain)
           | some A' =>
               if isRefutable0 φ && A'.isF2Skeleton then do
@@ -472,7 +472,7 @@ where
         else
           .error (.liveCubicalOp chain)
     | .ann u A, exp =>
-        match extNormTyFast normFuel S A with
+        match extNormTy normFuel S A with
         | none => .error (.fuelExhausted chain)
         | some A' => do
             let rU ← lowerNext chain ec u (some A')
@@ -486,7 +486,7 @@ where
         if extCofEval0 φ then
           lowerNext chain ec (.app (.fst e) g) exp
         else
-          match extWhnfTmFast normFuel S g with
+          match extWhnfTm normFuel S g with
           | none => .error (.fuelExhausted chain)
           | some (.glueTm φ' _ e' B' _ a) =>
               if φ' = φ && e' = e && B' = B then
@@ -545,7 +545,7 @@ where
             | _ => .error .expectedList
         | .error err => .error err
     | .listRec C z c scr, exp =>
-        match extNormTyFast normFuel S C with
+        match extNormTy normFuel S C with
         | none => .error (.fuelExhausted chain)
         | some C' =>
             match hC : eraseCoreTy C' with
@@ -568,43 +568,43 @@ where
                           { ty := C'.tsubst1Fast scr, irTy := some T, expr := .kept (.listFold irZ irC irScr) }
                 | _ => .error .expectedList
     | .s1Rec C b l x, exp =>
-        match extWhnfTmFast normFuel S (.s1Rec C b l x) with
+        match extWhnfTm normFuel S (.s1Rec C b l x) with
         | none => .error (.fuelExhausted chain)
         | some t' =>
             if t' = .s1Rec C b l x then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
     | .suspRec C nTerm sTerm m x, exp =>
-        match extWhnfTmFast normFuel S (.suspRec C nTerm sTerm m x) with
+        match extWhnfTm normFuel S (.suspRec C nTerm sTerm m x) with
         | none => .error (.fuelExhausted chain)
         | some t' =>
             if t' = .suspRec C nTerm sTerm m x then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
     | .truncRec C f sq x, exp =>
-        match extWhnfTmFast normFuel S (.truncRec C f sq x) with
+        match extWhnfTm normFuel S (.truncRec C f sq x) with
         | none => .error (.fuelExhausted chain)
         | some t' =>
             if t' = .truncRec C f sq x then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
     | .idRec A a0 C dTerm e, exp =>
-        match extWhnfTmFast normFuel S (.idRec A a0 C dTerm e) with
+        match extWhnfTm normFuel S (.idRec A a0 C dTerm e) with
         | none => .error (.fuelExhausted chain)
         | some t' =>
             if t' = .idRec A a0 C dTerm e then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
     | .quotRec C f eq tr x, exp =>
-        match extWhnfTmFast normFuel S (.quotRec C f eq tr x) with
+        match extWhnfTm normFuel S (.quotRec C f eq tr x) with
         | none => .error (.fuelExhausted chain)
         | some t' =>
             if t' = .quotRec C f eq tr x then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
     | .pushoutRec M fl fr fg x, exp =>
-        match extWhnfTmFast normFuel S (.pushoutRec M fl fr fg x) with
+        match extWhnfTm normFuel S (.pushoutRec M fl fr fg x) with
         | none => .error (.fuelExhausted chain)
         | some t' =>
             if t' = .pushoutRec M fl fr fg x then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
     | .coeHit A r r' b, exp =>
-        match extWhnfTmFast normFuel S (.coeHit A r r' b) with
+        match extWhnfTm normFuel S (.coeHit A r r' b) with
         | none => .error (.fuelExhausted chain)
         | some t' =>
             if t' = .coeHit A r r' b then .error (.liveCubicalOp chain)
