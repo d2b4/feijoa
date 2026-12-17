@@ -1,8 +1,8 @@
 module V2.LinarithCorpus
 
--- The 138 goals of the linarith corpus (Feijoa/Experiments/Linarith/corpus.txt at the commit
--- that added docs/design/linarith.md: the hypotheses and goal at each of the 122 `linarith`
--- calls in the Quince files the stage-3 review scopes), each proved by the `linarith` tactic at
+-- The 138 goals of the linarith corpus (Feijoa/Experiments/Linarith/corpus.txt at commit
+-- db7a20f, removed since: the hypotheses and goal at each of the 122 `linarith` calls in the
+-- Quince files the stage-3 review scopes), each proved by the `linarith` tactic at
 -- lib's `Q` (issue #324). Each theorem quantifies over the goal's atoms and takes every listed
 -- hypothesis, as the spike's statements do; the comment above it is the corpus site. `a - b` is
 -- `plus_Q a (neg_Q b)`, `a / b` is `mult_Q a (inv_Q b)`, and a numeral `n` is `1 + ... + 1`.

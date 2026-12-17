@@ -5,7 +5,7 @@ import Feijoa.Frontend.V2.RingNorm
 
 Untrusted proof generator behind the `V2` tactic `linarith OF` (issue #324,
 [docs/design/linarith.md](../../../docs/design/linarith.md)), ported from the spike
-`Feijoa/Experiments/Linarith/linarith_spike.py`.
+`Feijoa/Experiments/Linarith/linarith_spike.py` (at commit `db7a20f`).
 
 1. **Polynomials.** Each hypothesis `a < b`, `a ≤ b`, `a = b` and the negated goal is read as a
    polynomial with integer coefficients over `ring`'s atoms (`Ring.readRTm`); a product of atoms
