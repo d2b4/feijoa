@@ -6,6 +6,11 @@
 # lets a branch read main's saved builds but not write them, so a pull request
 # cannot change what another one starts from. GitHub deletes the oldest saved
 # builds past 10 GB.
+#
+# A second job then publishes the same build in the prerelease `saved-build`,
+# where cloud workers can download it. Only that job may write to the
+# repository (owner, 2026-12-16), so it checks nothing out and runs no file of
+# the repository or of the build: it only packs and uploads.
 name: save-build
 
 on:
@@ -30,6 +35,8 @@ jobs:
   save:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    outputs:
+      key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,8 +51,45 @@ jobs:
             lake build "FeijoaTests.Frontend.$(basename "$f" .lean)"
           done
           lake build FeijoaTests
+      - name: Name the saved build
+        id: key
+        env:
+          KEY: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}-${{ github.sha }}
+        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
       - name: Save the build
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
-          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}-${{ github.sha }}
+          key: ${{ steps.key.outputs.key }}
+
+  publish:
+    needs: save
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # to upload to the release; no other job has it
+    steps:
+      # From the cache, not a workflow artifact: artifacts count against the
+      # account's artifact storage.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake
+          key: ${{ needs.save.outputs.key }}
+          fail-on-cache-miss: true
+      # Without the linked programs, which Lake links again from the rest.
+      - name: Pack the build
+        run: |
+          set -o pipefail
+          tar --exclude=.lake/build/bin -cf - .lake | xz -T0 -1 > "feijoa-build-${GITHUB_SHA::12}.tar.xz"
+      - name: Publish it and keep the newest two
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          gh release upload saved-build "feijoa-build-${GITHUB_SHA::12}.tar.xz" --clobber
+          # The one before it stays, for a download already under way.
+          gh api "repos/$GH_REPO/releases/tags/saved-build" \
+            --jq '.assets | map(select(.name | startswith("feijoa-build-"))) | sort_by(.created_at) | reverse | .[2:][].id' |
+            while read -r id; do gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"; done
