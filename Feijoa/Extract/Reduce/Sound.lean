@@ -1996,13 +1996,22 @@ private theorem betaSpineStep_red {S : Sig} {d n : Nat} :
             exact .refl
 
 set_option maxHeartbeats 400000 in
+
+/-- Turns the reducer's flat comparisons back into the propositions they decide (`extCofSatIdBool_eq`,
+    `Dim.beq_eq_decide`, `{Cof,Ty,Tm}.beqFast_eq`) and its level instantiation into `Tm.lsubst`
+    (`Tm.lsubstFast_eq`), so each case of `extWhnfTy_red`/`extWhnfTm_red` reads as the reduction
+    rule it implements. -/
+local macro "ext_flat_simp" " at " h:ident : tactic => `(tactic|
+  simp only [extCofSatIdBool_eq, Dim.beq_eq_decide, decide_eq_true_eq, Cof.beqFast_eq,
+    Ty.beqFast_eq, Tm.beqFast_eq, Tm.lsubstFast_eq] at $h:ident)
+
 mutual
   theorem extWhnfTy_red (fuel : Nat) (S : Sig) {d n : Nat} {A A' : Ty d n}
       (h : extWhnfTy fuel S A = some A') : TyRed S A A' := by
     match fuel, A with
     | 0, _ => cases h
     | fuel + 1, .el a =>
-        simp only [extWhnfTy] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTy] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨a', ha, h1⟩ := option_bind_some h
         have hra := extWhnfTm_red fuel S ha
         have hcong : TyRed S (.el a) (.el a') := .el_cong hra
@@ -2027,7 +2036,7 @@ mutual
         · exact (hcong.trans .el_lift).trans (extWhnfTy_red fuel S h1)
         · cases h1; exact hcong
     | fuel + 1, .glue φ T e B =>
-        simp only [extWhnfTy] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTy] at h; try ext_flat_simp at h; try unfold_reducts at h
         cases hφ : extCofSatBool DSub.id φ with
         | true =>
             simp only [hφ, ↓reduceIte] at h
@@ -2045,7 +2054,7 @@ mutual
     match fuel, t with
     | 0, _ => cases h
     | fuel + 1, .const c ls =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         cases hc : S.lookup c with
         | none => rw [hc] at h; cases h; exact .refl
         | some decl =>
@@ -2062,10 +2071,10 @@ mutual
                     · cases h; exact .refl
                 | opaqueDecl _ | axiomDecl => cases h; exact .refl
     | fuel + 1, .ann e A =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         exact TmRed.ann_beta.trans (extWhnfTm_red fuel S h)
     | fuel + 1, .app f u =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨head', hhd, h1⟩ := option_bind_some h
         have hEqApp : mkApps (peelApps f [u]).1 (peelApps f [u]).2 = .app f u :=
           mkApps_peelApps f [u]
@@ -2083,21 +2092,21 @@ mutual
         | none =>
             rw [hsp] at h1; cases h1; exact hrHead
     | fuel + 1, .fst p =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨p', hp, h1⟩ := option_bind_some h
         have hrp := TmRed.fst_step (extWhnfTm_red fuel S hp)
         split at h1
         · exact (hrp.trans .sigma_fst).trans (extWhnfTm_red fuel S h1)
         · cases h1; exact hrp
     | fuel + 1, .snd p =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨p', hp, h1⟩ := option_bind_some h
         have hrp := TmRed.snd_step (extWhnfTm_red fuel S hp)
         split at h1
         · exact (hrp.trans .sigma_snd).trans (extWhnfTm_red fuel S h1)
         · cases h1; exact hrp
     | fuel + 1, .papp p r =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨p', hp, h1⟩ := option_bind_some h
         have hrp := TmRed.papp_step (r := r) (extWhnfTm_red fuel S hp)
         split at h1
@@ -2105,7 +2114,7 @@ mutual
           exact (hrp.trans .papp_plam).trans (extWhnfTm_red fuel S h1)
         · cases h1; exact hrp
     | fuel + 1, .boolRec C s u0 u1 =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨s', hs, h1⟩ := option_bind_some h
         have hrs := TmRed.boolRec_step (C := C) (u0 := u0) (u1 := u1) (extWhnfTm_red fuel S hs)
         split at h1
@@ -2113,7 +2122,7 @@ mutual
         · exact (hrs.trans .boolRec_false).trans (extWhnfTm_red fuel S h1)
         · cases h1; exact hrs
     | fuel + 1, .natRec C z step s =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨s', hs, h1⟩ := option_bind_some h
         have hrs := TmRed.natRec_step (C := C) (z := z) (step := step) (extWhnfTm_red fuel S hs)
         split at h1
@@ -2125,7 +2134,7 @@ mutual
           exact (hrs.trans .natRec_natLit_succ).trans (extWhnfTm_red fuel S h1)
         · cases h1; exact hrs
     | fuel + 1, .sumRec C u v s =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨s', hs, h1⟩ := option_bind_some h
         have hrs := TmRed.sumRec_step (C := C) (u := u) (v := v) (extWhnfTm_red fuel S hs)
         split at h1
@@ -2135,7 +2144,7 @@ mutual
           exact (hrs.trans .sumRec_inr).trans (extWhnfTm_red fuel S h1)
         · cases h1; exact hrs
     | fuel + 1, .listRec C z c xs =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨xs', hxs, h1⟩ := option_bind_some h
         have hrxs := TmRed.listRec_step (C := C) (z := z) (c := c) (extWhnfTm_red fuel S hxs)
         split at h1
@@ -2149,14 +2158,14 @@ mutual
         | one => simp only [extWhnfTm, Option.some.injEq] at h; subst h; exact .loop_one
         | var _ => simp only [extWhnfTm, Option.some.injEq] at h; subst h; exact .refl
     | fuel + 1, .s1Rec C b l x =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨x', hx, h1⟩ := option_bind_some h
         have hrx := TmRed.s1Rec_step (C := C) (b := b) (l := l) (extWhnfTm_red fuel S hx)
         split at h1
         · exact (hrx.trans .s1Rec_base).trans (extWhnfTm_red fuel S h1)
         · simp only [Tm.dsubst1Fast_eq] at h1
           exact (hrx.trans .s1Rec_loop).trans (extWhnfTm_red fuel S h1)
-        · exact (hrx.trans .s1Rec_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+        · exact (hrx.trans .s1Rec_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
         · cases h1; exact hrx
     | _ + 1, .merid a r =>
         cases r with
@@ -2164,7 +2173,7 @@ mutual
         | one => simp only [extWhnfTm, Option.some.injEq] at h; subst h; exact .merid_one
         | var _ => simp only [extWhnfTm, Option.some.injEq] at h; subst h; exact .refl
     | fuel + 1, .suspRec C nTerm sTerm m x =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨x', hx, h1⟩ := option_bind_some h
         have hrx := TmRed.suspRec_step (C := C) (nTerm := nTerm) (sTerm := sTerm) (m := m) (extWhnfTm_red fuel S hx)
         split at h1
@@ -2172,10 +2181,10 @@ mutual
         · exact (hrx.trans .suspRec_south).trans (extWhnfTm_red fuel S h1)
         · simp only [Tm.tsubst1Fast_eq, Tm.dsubst1Fast_eq] at h1
           exact (hrx.trans .suspRec_merid).trans (extWhnfTm_red fuel S h1)
-        · exact (hrx.trans .suspRec_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+        · exact (hrx.trans .suspRec_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
         · cases h1; exact hrx
     | fuel + 1, .coeSusp A r r' b =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         by_cases hrr : r = r'
         · subst hrr
           simp only [↓reduceIte] at h
@@ -2187,29 +2196,29 @@ mutual
           · cases h1; exact hrb.trans .coeSusp_north
           · cases h1; exact hrb.trans .coeSusp_south
           · exact (hrb.trans .coeSusp_merid).trans (extWhnfTm_red fuel S h1)
-          · exact (hrb.trans .coeSusp_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+          · exact (hrb.trans .coeSusp_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
           · cases h1; exact hrb
     | fuel + 1, .squash x y r =>
         cases r with
         | zero =>
-            simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+            simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
             exact TmRed.squash_zero.trans (extWhnfTm_red fuel S h)
         | one =>
-            simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+            simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
             exact TmRed.squash_one.trans (extWhnfTm_red fuel S h)
         | var _ => simp only [extWhnfTm, Option.some.injEq] at h; subst h; exact .refl
     | fuel + 1, .truncRec C f sq x =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨x', hx, h1⟩ := option_bind_some h
         have hrx := TmRed.truncRec_step (C := C) (f := f) (sq := sq) (extWhnfTm_red fuel S hx)
         split at h1
         · simp only [Tm.tsubst1Fast_eq] at h1
           exact (hrx.trans .truncRec_inTrunc).trans (extWhnfTm_red fuel S h1)
         · exact (hrx.trans .truncRec_squash).trans (extWhnfTm_red fuel S h1)
-        · exact (hrx.trans .truncRec_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+        · exact (hrx.trans .truncRec_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
         · cases h1; exact hrx
     | fuel + 1, .coeTrunc A r r' b =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         by_cases hrr : r = r'
         · subst hrr
           simp only [↓reduceIte] at h
@@ -2220,18 +2229,18 @@ mutual
           split at h1
           · cases h1; exact hrb.trans .coeTrunc_inTrunc
           · exact (hrb.trans .coeTrunc_squash).trans (extWhnfTm_red fuel S h1)
-          · exact (hrb.trans .coeTrunc_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+          · exact (hrb.trans .coeTrunc_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
           · cases h1; exact hrb
     | fuel + 1, .idRec A a0 C dTerm e =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨e', he, h1⟩ := option_bind_some h
         have hre := TmRed.idRec_step (A := A) (a0 := a0) (C := C) (dTerm := dTerm) (extWhnfTm_red fuel S he)
         split at h1
-        · exact (hre.trans .idRec_idIn).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
-        · exact (hre.trans .idRec_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+        · exact (hre.trans .idRec_idIn).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
+        · exact (hre.trans .idRec_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
         · cases h1; exact hre
     | fuel + 1, .coeId A a0 a1 r r' b =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         by_cases hrr : r = r'
         · subst hrr
           simp only [↓reduceIte] at h
@@ -2240,48 +2249,48 @@ mutual
           obtain ⟨b', hb, h1⟩ := option_bind_some h
           have hrb := TmRed.coeId_step (A := A) (a0 := a0) (a1 := a1) (r := r) (r' := r') (extWhnfTm_red fuel S hb)
           split at h1
-          · exact (hrb.trans .coeId_idIn).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
-          · exact (hrb.trans .coeId_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+          · exact (hrb.trans .coeId_idIn).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
+          · exact (hrb.trans .coeId_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
           · cases h1; exact hrb
     | fuel + 1, .quotEq a0 a1 rel r =>
         cases r with
         | zero =>
-            simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+            simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
             exact TmRed.quotEq_zero.trans (extWhnfTm_red fuel S h)
         | one =>
-            simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+            simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
             exact TmRed.quotEq_one.trans (extWhnfTm_red fuel S h)
         | var _ => simp only [extWhnfTm, Option.some.injEq] at h; subst h; exact .refl
     | fuel + 1, .quotTrunc x y p q r s =>
         cases r with
         | zero =>
-            simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+            simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
             exact TmRed.quotTrunc_r0.trans (extWhnfTm_red fuel S h)
         | one =>
-            simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+            simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
             exact TmRed.quotTrunc_r1.trans (extWhnfTm_red fuel S h)
         | var _ =>
             cases s with
             | zero =>
-                simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+                simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
                 exact TmRed.quotTrunc_s0.trans (extWhnfTm_red fuel S h)
             | one =>
-                simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+                simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
                 exact TmRed.quotTrunc_s1.trans (extWhnfTm_red fuel S h)
             | var _ => simp only [extWhnfTm, Option.some.injEq] at h; subst h; exact .refl
     | fuel + 1, .quotRec C f eq tr x =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨x', hx, h1⟩ := option_bind_some h
         have hrx := TmRed.quotRec_step (C := C) (f := f) (eq := eq) (tr := tr) (extWhnfTm_red fuel S hx)
         split at h1
         · simp only [Tm.tsubst1Fast_eq] at h1
           exact (hrx.trans .quotRec_quotIn).trans (extWhnfTm_red fuel S h1)
         · exact (hrx.trans .quotRec_quotEq).trans (extWhnfTm_red fuel S h1)
-        · exact (hrx.trans .quotRec_quotTrunc).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
-        · exact (hrx.trans .quotRec_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+        · exact (hrx.trans .quotRec_quotTrunc).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
+        · exact (hrx.trans .quotRec_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
         · cases h1; exact hrx
     | fuel + 1, .coeQuot A R r r' b =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         by_cases hrr : r = r'
         · subst hrr
           simp only [↓reduceIte] at h
@@ -2291,18 +2300,18 @@ mutual
           have hrb := TmRed.coeQuot_step (A := A) (R := R) (r := r) (r' := r') (extWhnfTm_red fuel S hb)
           split at h1
           · cases h1; exact hrb.trans .coeQuot_quotIn
-          · exact (hrb.trans .coeQuot_quotEq).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
-          · exact (hrb.trans .coeQuot_quotTrunc).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
-          · exact (hrb.trans .coeQuot_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+          · exact (hrb.trans .coeQuot_quotEq).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
+          · exact (hrb.trans .coeQuot_quotTrunc).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
+          · exact (hrb.trans .coeQuot_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
           · cases h1; exact hrb
     | fuel + 1, .glueP f g c r =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         cases r with
         | zero => exact TmRed.glueP_zero.trans (extWhnfTm_red fuel S h)
         | one => exact TmRed.glueP_one.trans (extWhnfTm_red fuel S h)
         | var i => cases h; exact .refl
     | fuel + 1, .pushoutRec M fl fr fg x =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨x', hx, h1⟩ := option_bind_some h
         have hrx := TmRed.pushoutRec_step (M := M) (fl := fl) (fr := fr) (fg := fg) (extWhnfTm_red fuel S hx)
         split at h1
@@ -2312,10 +2321,10 @@ mutual
           exact (hrx.trans .pushoutRec_inrP).trans (extWhnfTm_red fuel S h1)
         · simp only [Tm.tsubst1Fast_eq, Tm.dsubst1Fast_eq] at h1
           exact (hrx.trans .pushoutRec_glueP).trans (extWhnfTm_red fuel S h1)
-        · exact (hrx.trans .pushoutRec_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+        · exact (hrx.trans .pushoutRec_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
         · cases h1; exact hrx
     | fuel + 1, .coePushout A B C f g r r' b =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         by_cases hrr : r = r'
         · subst hrr
           simp only [↓reduceIte] at h
@@ -2327,8 +2336,8 @@ mutual
           split at h1
           · cases h1; exact hrb.trans .coePushout_inlP
           · cases h1; exact hrb.trans .coePushout_inrP
-          · exact (hrb.trans .coePushout_glueP).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
-          · exact (hrb.trans .coePushout_fhcom).trans (extWhnfTm_red fuel S (by unfold_reducts at h1; exact h1))
+          · exact (hrb.trans .coePushout_glueP).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
+          · exact (hrb.trans .coePushout_fhcom).trans (extWhnfTm_red fuel S (by (try unfold_reducts at h1); exact h1))
           · cases h1; exact hrb
     | _ + 1, .coeHit (.leaf _) _ _ _ | _ + 1, .coeHit (.unOp .list _) _ _ _
     | _ + 1, .coeHit (.sum _ _) _ _ _ | _ + 1, .coeHit (.binder _ _ _) _ _ _
@@ -2336,7 +2345,7 @@ mutual
     | _ + 1, .coeHit (.glue _ _ _ _) _ _ _ =>
         cases h; exact .refl
     | fuel + 1, .split φ u1 ψ u2 =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         cases hφ : extCofSatBool DSub.id φ with
         | true =>
             simp only [hφ, ↓reduceIte] at h
@@ -2351,7 +2360,7 @@ mutual
                 simp only [hψ, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
                 subst h; exact .refl
     | fuel + 1, .lift a =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         obtain ⟨a', ha, h1⟩ := option_bind_some h
         have hra := TmRed.lift_step (extWhnfTm_red fuel S ha)
         split at h1
@@ -2374,7 +2383,7 @@ mutual
         · cases h1; exact hra.trans .lift_cPushout
         · cases h1; exact hra
     | fuel + 1, .cGlue φ u e b =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         cases hφ : extCofSatBool DSub.id φ with
         | true =>
             simp only [hφ, ↓reduceIte] at h
@@ -2383,7 +2392,7 @@ mutual
             simp only [hφ, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
             subst h; exact .refl
     | fuel + 1, .glueTm φ T e B u a =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         cases hφ : extCofSatBool DSub.id φ with
         | true =>
             simp only [hφ, ↓reduceIte] at h
@@ -2392,7 +2401,7 @@ mutual
             simp only [hφ, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
             subst h; exact .refl
     | fuel + 1, .unglue φ e B g =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         cases hφ : extCofSatBool DSub.id φ with
         | true =>
             simp only [hφ, ↓reduceIte] at h
@@ -2414,7 +2423,7 @@ mutual
                 subst h1; exact hrg
             · cases h1; exact hrg
     | fuel + 1, .com A r r' φ u b =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         by_cases hrr : r = r'
         · subst hrr
           simp only [↓reduceIte] at h
@@ -2442,7 +2451,7 @@ mutual
               · exact (hrA.trans .com_pushout).trans (extWhnfTm_red fuel S h1)
               · cases h1; exact hrA
     | fuel + 1, .fhcom A r r' φ u b =>
-        simp only [extWhnfTm] at h; try simp only [extCofSatIdBool_eq] at h; try unfold_reducts at h
+        simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h
         by_cases hrr : r = r'
         · subst hrr
           simp only [↓reduceIte] at h

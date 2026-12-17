@@ -6,6 +6,7 @@ import Feijoa.Cost.Subst
 import Feijoa.Cost.Span
 import Feijoa.Cost.ValidateApp
 import Feijoa.Cost.ExtractReduce
+import Feijoa.Cost.TermEq
 import Feijoa.Cost.Reducts
 
 /-!
@@ -394,6 +395,66 @@ example :
     ∀ {d n : Nat} (t : Feijoa.Syntax.Tm (d + 1) n) (r : Feijoa.Syntax.Dim d),
       (t.dsubst1FastM (m := Feijoa.Cost) r).val = t.dsubst1Fast r :=
   @Feijoa.Syntax.Tm.dsubst1FastM_val
+
+-- Issue #124 (row 2): level instantiation and the `unglue` check's structural equality, whose `Id`
+-- runs production's `extWhnfTm` calls (`Feijoa.Cost.TermEq`).
+
+example :
+    ∀ {d n : Nat} (ls : List Feijoa.Syntax.Lvl) (t : Feijoa.Syntax.Tm d n), t.lsubstFast ls = t.lsubst ls :=
+  @Feijoa.Syntax.Tm.lsubstFast_eq
+
+example :
+    ∀ {d n : Nat} (ls : List Feijoa.Syntax.Lvl) (A : Feijoa.Syntax.Ty d n),
+      (A.lsubstM (m := Feijoa.Cost) ls).cost ≤ (A.size + A.lvlSize) * (ls.length + 2) :=
+  @Feijoa.Syntax.Ty.lsubstM_cost_le
+
+example :
+    ∀ {d n : Nat} (ls : List Feijoa.Syntax.Lvl) (t : Feijoa.Syntax.Tm d n),
+      (t.lsubstM (m := Feijoa.Cost) ls).cost ≤ (t.size + t.lvlSize) * (ls.length + 2) :=
+  @Feijoa.Syntax.Tm.lsubstM_cost_le
+
+example :
+    ∀ {d n : Nat} (ls : List Feijoa.Syntax.Lvl) (A : Feijoa.Syntax.Ty d n),
+      (A.lsubstM (m := Feijoa.Cost) ls).val = A.lsubst ls :=
+  @Feijoa.Syntax.Ty.lsubstM_val
+
+example :
+    ∀ {d n : Nat} (ls : List Feijoa.Syntax.Lvl) (t : Feijoa.Syntax.Tm d n),
+      (t.lsubstM (m := Feijoa.Cost) ls).val = t.lsubst ls :=
+  @Feijoa.Syntax.Tm.lsubstM_val
+
+example : ∀ {d : Nat} (a b : Feijoa.Syntax.Cof d), a.beqFast b = decide (a = b) :=
+  @Feijoa.Syntax.Cof.beqFast_eq
+
+example : ∀ {d n : Nat} (A B : Feijoa.Syntax.Ty d n), A.beqFast B = decide (A = B) :=
+  @Feijoa.Syntax.Ty.beqFast_eq
+
+example : ∀ {d n : Nat} (a b : Feijoa.Syntax.Tm d n), a.beqFast b = decide (a = b) :=
+  @Feijoa.Syntax.Tm.beqFast_eq
+
+example : ∀ {d : Nat} (a b : Feijoa.Syntax.Cof d), (a.beqM (m := Feijoa.Cost) b).cost ≤ a.size :=
+  @Feijoa.Syntax.Cof.beqM_cost_le
+
+example :
+    ∀ {d n : Nat} (A B : Feijoa.Syntax.Ty d n),
+      (A.beqM (m := Feijoa.Cost) B).cost ≤ A.size + A.cofSize + A.lvlSize :=
+  @Feijoa.Syntax.Ty.beqM_cost_le
+
+example :
+    ∀ {d n : Nat} (a b : Feijoa.Syntax.Tm d n),
+      (a.beqM (m := Feijoa.Cost) b).cost ≤ a.size + a.cofSize + a.lvlSize :=
+  @Feijoa.Syntax.Tm.beqM_cost_le
+
+example : ∀ {d : Nat} (a b : Feijoa.Syntax.Cof d), (a.beqM (m := Feijoa.Cost) b).val = decide (a = b) :=
+  @Feijoa.Syntax.Cof.beqM_val
+
+example :
+    ∀ {d n : Nat} (A B : Feijoa.Syntax.Ty d n), (A.beqM (m := Feijoa.Cost) B).val = decide (A = B) :=
+  @Feijoa.Syntax.Ty.beqM_val
+
+example :
+    ∀ {d n : Nat} (a b : Feijoa.Syntax.Tm d n), (a.beqM (m := Feijoa.Cost) b).val = decide (a = b) :=
+  @Feijoa.Syntax.Tm.beqM_val
 
 -- Issue #124 (row 2): the HIT and cubical reducts' counted sources (`Feijoa.Cost.Reducts`) and the
 -- `Cof` shorthands they call. A reduct that only shifts and substitutes dimensions takes exactly one
@@ -1208,6 +1269,20 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst3FastM_val
 #print axioms Feijoa.Syntax.Tm.dsubst1FastM_cost
 #print axioms Feijoa.Syntax.Tm.dsubst1FastM_val
+#print axioms Feijoa.Syntax.Tm.lsubstFast_eq
+#print axioms Feijoa.Syntax.Ty.lsubstM_cost_le
+#print axioms Feijoa.Syntax.Tm.lsubstM_cost_le
+#print axioms Feijoa.Syntax.Ty.lsubstM_val
+#print axioms Feijoa.Syntax.Tm.lsubstM_val
+#print axioms Feijoa.Syntax.Cof.beqFast_eq
+#print axioms Feijoa.Syntax.Ty.beqFast_eq
+#print axioms Feijoa.Syntax.Tm.beqFast_eq
+#print axioms Feijoa.Syntax.Cof.beqM_cost_le
+#print axioms Feijoa.Syntax.Ty.beqM_cost_le
+#print axioms Feijoa.Syntax.Tm.beqM_cost_le
+#print axioms Feijoa.Syntax.Cof.beqM_val
+#print axioms Feijoa.Syntax.Ty.beqM_val
+#print axioms Feijoa.Syntax.Tm.beqM_val
 #print axioms Feijoa.Syntax.fhcomFillFastM_cost
 #print axioms Feijoa.Syntax.fhcomFillFastM_val
 #print axioms Feijoa.Syntax.fhcomFillFast_weight
