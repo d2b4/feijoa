@@ -1,4 +1,5 @@
 import Feijoa.Syntax.FastSubst.Reducts
+import Feijoa.Syntax.TermEq
 import Feijoa.Syntax.LvlSubst.Defs
 import Feijoa.Kernel.Outcome
 import Feijoa.Kernel.Cof.Defs
@@ -100,9 +101,12 @@ theorem dimDownAt_eq_some_iff {d : Nat} (k : Nat) (r : Dim (d + k + 1)) (r' : Di
     and keep the result only if shifting it back gives the type again. The kernel uses it to
     lower a constant `Sum`/`List` family in `com` to `fhcom`; `dshift_tyDown0` (`Eval/Sound.lean`)
     is all the proofs need. It replaces the earlier structural `tyDownAt`, whose index arithmetic
-    forced well-founded recursion (issue #327); the counted `tyDown0M` runs the same three passes. -/
+    forced well-founded recursion (issue #327). It compares with the counted structural equality
+    `Ty.beqFast` (`Ty.beqFast_eq`), not the derived `DecidableEq Ty`, whose `decide` the `Whnf`
+    cost ratchet forbids, and substitutes once (#355). -/
 def tyDown0 {d n : Nat} (A : Ty (d + 1) n) : Option (Ty d n) :=
-  if (A.dsubst1Fast .zero).dshiftFast = A then some (A.dsubst1Fast .zero) else none
+  let A0 := A.dsubst1Fast .zero
+  if A0.dshiftFast.beqFast A then some A0 else none
 
 /-! ## 1. Parameterized Neutral Type Synthesis (Decodes `El`/`Glue` via `wTy`) -/
 

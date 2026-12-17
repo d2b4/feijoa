@@ -85,31 +85,6 @@ def comPathPReductFast {d n : Nat} (A : Ty (d + 2) n) (a0 a1 : Tm (d + 1) n)
   let cap : Tm (d + 1) n := .papp b.dshiftFast (.var 0)
   .plam (.com A.dswap01Fast r.dshiftFast r'.dshiftFast φ_ext tube cap)
 
-/-- `comPathPReductFast`'s counted source (issue #327): one tick, then the passes it builds from.
-    `φ.dshiftFast` is computed once and shifted again for the tube. -/
-@[specialize] def comPathPReductFastM {m : Type → Type} [Monad m] [MonadTick m] {d n : Nat}
-    (A : Ty (d + 2) n) (a0 a1 : Tm (d + 1) n)
-    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : m (Tm d n) := do
-  MonadTick.tick
-  let φ1 ← φ.dshiftFastM
-  let φ2 ← φ1.dshiftFastM
-  let tw ← t.dsubstFastM .wk1
-  let a0w ← a0.dsubstFastM .wk1
-  let a1w ← a1.dsubstFastM .wk1
-  let b1 ← b.dshiftFastM
-  let As ← A.dsubstFastM .swap01
-  let φ_ext : Cof (d + 1) := .cor φ1 (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))
-  let tube : Tm (d + 2) n :=
-    .split φ2 (.papp tw (.var 1))
-      (.cor (.ceq (.var 1) .zero) (.ceq (.var 1) .one))
-      (.split (.ceq (.var 1) .zero) a0w (.ceq (.var 1) .one) a1w)
-  let cap : Tm (d + 1) n := .papp b1 (.var 0)
-  pure (.plam (.com As r.dshiftFast r'.dshiftFast φ_ext tube cap))
-
-theorem comPathPReductFastM_id {d n : Nat} (A : Ty (d + 2) n) (a0 a1 : Tm (d + 1) n)
-    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) :
-    Id.run (comPathPReductFastM A a0 a1 r r' φ t b) = comPathPReductFast A a0 a1 r r' φ t b := rfl
-
 /-! ## 3. Eliminators on `fhcom` and HIT `com`/`coe` Reducts (`S1`, `Susp`, `Trunc`, `Id`) -/
 
 /-- `fhcomFillFast`'s counted source. -/
