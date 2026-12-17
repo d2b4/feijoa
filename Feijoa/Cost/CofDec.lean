@@ -753,7 +753,7 @@ theorem consistentSubstsM_cost_le {d : Nat} :
       have ih := fun θ' acc => consistentSubstsM_cost_le Ds θ' acc
       generalize hWdef : searchWork d [] (D :: Ds) = W
       have hW : searchWork d [] Ds ≤ W := by
-        rw [← hWdef]; simp only [searchWork, List.map_cons, List.sum_cons]; omega
+        rw [← hWdef, searchWork]; exact Nat.le_max_right _ _
       -- the number of consistent prefixes below `C`
       let nC : List (DimEqn d) → Nat := fun C =>
         match cofSolveFast θ C with
@@ -789,7 +789,7 @@ theorem consistentSubstsM_cost_le {d : Nat} :
             rw [Nat.mul_comm W]
             omega
       have hlevel : (D.map fun C => C.length * (d + 2) + 2).sum + 2 ≤ W := by
-        rw [← hWdef]; simp only [searchWork, List.map_cons, List.sum_cons]; omega
+        rw [← hWdef, searchWork]; exact Nat.le_max_left _ _
       simp only [consistentSubstsM, Cost.bind_cost, Cost.tick_cost]
       rw [hN, Nat.add_mul, Nat.one_mul]
       refine Nat.le_trans (Nat.add_le_add_left
