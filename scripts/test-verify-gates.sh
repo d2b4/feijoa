@@ -644,7 +644,30 @@ with tempfile.TemporaryDirectory() as tmp:
     (troot / "docs/experiments").mkdir()
     (troot / "docs/experiments/poc1-good.md").write_text(
         "# PoC 1\n\n- **Artifact:** spike\n- **Replay:** `abc1234` holds `Feijoa/Experiments/Spike.lean`\n")
+    (troot / "docs/decisions.md").write_text("# Decisions\n\n### ADR-01: First\n\n```\n### ADR-02: fenced\n```\n")
+    (troot / "docs/decisions").mkdir()
+    (troot / "docs/decisions/README.md").write_text("# ADR files\n")
+    (troot / "docs/decisions/adr-02-second-one.md").write_text("# ADR-02: Second\n\n- **Status:** Provisional.\n")
+    (troot / "docs/research-log").mkdir()
+    (troot / "docs/research-log/README.md").write_text("# Entries\n")
+    (troot / "docs/research-log/2026-12-17-a-trial.md").write_text("# 2026-12-17 — A trial\n")
     expect_ok(run_gate7(troot), "Gate 7 baseline")
+
+    # 9a. Gate [7/7] negative (#331): per-entry files misnamed, or an ADR number taken twice
+    per_entry_bad = [
+        ("docs/decisions/adr-01-again.md", "# ADR-01: Again\n", "ADR-01 is defined more than once"),
+        ("docs/decisions/adr-02-twin.md", "# ADR-02: Twin\n", "ADR-02 is defined more than once"),
+        ("docs/decisions/adr-3-short.md", "# ADR-3: Short\n", "ADR file not named 'adr-NN-<slug>.md'"),
+        ("docs/decisions/ADR-03-upper.md", "# ADR-03: Upper\n", "ADR file not named 'adr-NN-<slug>.md'"),
+        ("docs/decisions/adr-03-heading.md", "# ADR-04: Wrong number\n", "first line is not the heading '# ADR-03: <title>'"),
+        ("docs/research-log/2026-12-17_underscore.md", "# x\n", "research-log entry not named 'YYYY-MM-DD-<slug>.md'"),
+        ("docs/research-log/trial.md", "# x\n", "research-log entry not named 'YYYY-MM-DD-<slug>.md'"),
+    ]
+    for rel, content, needle in per_entry_bad:
+        (troot / rel).write_text(content)
+        expect_fail(run_gate7(troot), needle, f"per-entry docs: {rel}")
+        (troot / rel).unlink()
+    expect_ok(run_gate7(troot), "Gate 7 baseline after per-entry negatives")
 
     # 9b. Gate [7/7] negative: a PoC report that does not say whether its code can be replayed
     (troot / "docs/experiments/poc2-noreplay.md").write_text("# PoC 2\n\n- **Artifact:** ephemeral spike\n")

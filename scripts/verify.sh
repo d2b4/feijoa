@@ -1100,6 +1100,37 @@ for poc in sorted(pathlib.Path("docs/experiments").glob("poc*.md")) if pathlib.P
     if not re.search(r'(?m)^- \*\*Replay:\*\*', poc.read_text(encoding='utf-8')):
         errors.append(f"{poc}: missing '- **Replay:**' line (commit holding the spike, or 'not retained')")
 
+# Since #331 a new research-log entry or ADR is its own file, with no shared list or summary table
+# for two pull requests to collide on. So nothing else stops two of them from taking one ADR number:
+# check the names and that every ADR number, in decisions.md or in decisions/, is used once.
+entry_slug = r'[a-z0-9]+(?:-[a-z0-9]+)*\.md'
+rl_dir = pathlib.Path("docs/research-log")
+for f in sorted(rl_dir.iterdir()) if rl_dir.is_dir() else []:
+    if f.name != "README.md" and not re.fullmatch(r'\d{4}-\d{2}-\d{2}-' + entry_slug, f.name):
+        errors.append(f"{f}: research-log entry not named 'YYYY-MM-DD-<slug>.md'")
+adr_defs = {}
+dec_md = pathlib.Path("docs/decisions.md")
+if dec_md.is_file():
+    for lineno, line in iter_non_fenced_lines(dec_md.read_text(encoding='utf-8')):
+        m = re.match(r'^###\s+ADR-(\d+):', line)
+        if m:
+            adr_defs.setdefault(int(m.group(1)), []).append(f"{dec_md}:{lineno}")
+dec_dir = pathlib.Path("docs/decisions")
+for f in sorted(dec_dir.iterdir()) if dec_dir.is_dir() else []:
+    if f.name == "README.md":
+        continue
+    m = re.fullmatch(r'adr-(\d{2,})-' + entry_slug, f.name)
+    if not m:
+        errors.append(f"{f}: ADR file not named 'adr-NN-<slug>.md'")
+        continue
+    first = next((l for _, l in iter_non_fenced_lines(f.read_text(encoding='utf-8')) if l.strip()), "")
+    if not re.match(r'^#\s+ADR-' + m.group(1) + r':', first):
+        errors.append(f"{f}: first line is not the heading '# ADR-{m.group(1)}: <title>'")
+    adr_defs.setdefault(int(m.group(1)), []).append(str(f))
+for n, places in sorted(adr_defs.items()):
+    if len(places) > 1:
+        errors.append(f"ADR-{n:02d} is defined more than once: {', '.join(places)}")
+
 if errors:
     print("MARKDOWN LINK / ANCHOR AUDIT FAILED:", file=sys.stderr)
     for e in errors:

@@ -1,5 +1,7 @@
 # Architectural Decisions
 
+> **New ADRs go in their own files (since 2026-12-17, #331).** Write ADR-24 and later as `docs/decisions/adr-NN-<slug>.md`, as [decisions/README.md](decisions/README.md) describes, and do not add a row to the summary table below. ADR-01 to ADR-23 stay here and are revised here.
+
 This document records Feijoa's architectural decisions, working assumptions, and the reasoning behind them. Entries are **revisable rationales and preferences**, not permanent decrees: every entry states its evidence basis and what new finding or alternative would warrant changing course. See [research-log.md](research-log.md) for the chronological record of trials that test these assumptions.
 
 An entry is a working hypothesis, not a ruling: when evidence contradicts it, revise it and record the evidence here ([AGENTS.md](../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), "Avoid arbitrary binding decisions"). Two kinds of entry change only through the owner: a rule the owner set or that reserves a decision for the owner, such as ADR-05's rule on allowlist additions, and the high-leverage boundaries that [organization.md](organization.md#how-preferences-and-decisions-evolve) lists (ADR-03, ADR-05, ADR-12, ADR-13, and audited headline theorem signatures). For those, gather the evidence under a working assumption and bring it to the owner before the change lands in `Feijoa/`. Where an entry quotes the owner, the quote records input the entry rests on.
@@ -16,6 +18,8 @@ Status labels:
 - **Owner decision:** Set by the owner. It changes only through the owner.
 
 ## Summary table
+
+ADR-01 to ADR-23. Later records are the files in [decisions/](decisions/README.md), which this table does not list.
 
 | ID | Topic | Status | Current preference / working assumption |
 | --- | --- | --- | --- |
