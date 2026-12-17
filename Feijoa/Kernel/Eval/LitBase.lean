@@ -1,4 +1,4 @@
-import Feijoa.Kernel.Eval.Base
+import Feijoa.Kernel.Eval.Source
 
 /-!
 # Literal Evaluator Definitions (`Feijoa.Kernel.Eval.LitBase`, `M10.0n`)
@@ -90,11 +90,11 @@ def litHead (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
       | _ => .ok none
   | .ann e _ => ev b e
   | .app f a =>
-      (whnfTm fuel true S Φ Γ f).bind fun
+      (whnfTmFast fuel true S Φ Γ f).bind fun
         | .lam _ body => ev b (body.tsubst1Fast a)
         | _ => .ok none
   | t =>
-      (whnfTm fuel true S Φ Γ t).bind fun
+      (whnfTmFast fuel true S Φ Γ t).bind fun
         | .natLit k => .ok (some (k, b))
         | .zero => .ok (some (0, b))
         | .succ u => litAdd 1 (ev b u)

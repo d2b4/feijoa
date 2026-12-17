@@ -65,7 +65,7 @@ def checkTyWfStep
   | .u _ => .ok ()
   | .el a =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u _ => .ok ()
         | _ => .error .notUniverse
   | .glue φ T e B =>
@@ -139,17 +139,17 @@ def bidirStep
       finish fuel S Φ Γ expected (C.tsubst1Fast t)
   | .inl t =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .sum A _ => (recTm Φ Γ t (some A)).map fun _ => E
           | _ => .error .notSum
   | .inr u =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .sum _ B => (recTm Φ Γ u (some B)).map fun _ => E
           | _ => .error .notSum
   | .sumRec C u v t =>
       (recTm Φ Γ t none).bind fun Tt =>
-      (whnfTy fuel S Φ Γ Tt).bind fun
+      (whnfTyFast fuel S Φ Γ Tt).bind fun
         | .sum A B =>
             (recTy Φ (.snoc Γ (.sum A B)) C).bind fun _ =>
             (recTm Φ (.snoc Γ A) u (some (C.tsubstFast .inlSub))).bind fun _ =>
@@ -162,7 +162,7 @@ def bidirStep
           (recTy Φ Γ A).bind fun _ =>
           (recTm Φ (.snoc Γ A) t none).map fun B => .pi A B)
         (fun E =>
-          (whnfTy fuel S Φ Γ E).bind fun
+          (whnfTyFast fuel S Φ Γ E).bind fun
             | .pi A' B' =>
                 (recTy Φ Γ A).bind fun _ =>
                 (convTy fuel S Φ Γ A A').bind fun eq =>
@@ -173,31 +173,31 @@ def bidirStep
             | _ => .error .notPi)
   | .app f u =>
       (recTm Φ Γ f none).bind fun Tf =>
-      (whnfTy fuel S Φ Γ Tf).bind fun
+      (whnfTyFast fuel S Φ Γ Tf).bind fun
         | .pi A B =>
             (recTm Φ Γ u (some A)).bind fun _ =>
             finish fuel S Φ Γ expected (B.tsubst1Fast u)
         | _ => .error .notPi
   | .pair t u =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .sigma A B =>
               (recTm Φ Γ t (some A)).bind fun _ =>
               (recTm Φ Γ u (some (B.tsubst1Fast t))).map fun _ => E
           | _ => .error .notSigma
   | .fst p =>
       (recTm Φ Γ p none).bind fun Tp =>
-      (whnfTy fuel S Φ Γ Tp).bind fun
+      (whnfTyFast fuel S Φ Γ Tp).bind fun
         | .sigma A _ => finish fuel S Φ Γ expected A
         | _ => .error .notSigma
   | .snd p =>
       (recTm Φ Γ p none).bind fun Tp =>
-      (whnfTy fuel S Φ Γ Tp).bind fun
+      (whnfTyFast fuel S Φ Γ Tp).bind fun
         | .sigma _ B => finish fuel S Φ Γ expected (B.tsubst1Fast (.fst p))
         | _ => .error .notSigma
   | .plam t =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .pathP A a0 a1 =>
               (recTm Φ.dshift Γ.dshiftFast t (some A)).bind fun _ =>
               (convTm fuel S Φ Γ (t.dsubst1Fast .zero) a0 (A.dsubst1Fast .zero)).bind fun ok0 =>
@@ -212,7 +212,7 @@ def bidirStep
           | _ => .error .notPathP
   | .papp p r =>
       (recTm Φ Γ p none).bind fun Tp =>
-      (whnfTy fuel S Φ Γ Tp).bind fun
+      (whnfTyFast fuel S Φ Γ Tp).bind fun
         | .pathP A _ _ => finish fuel S Φ Γ expected (A.dsubst1Fast r)
         | _ => .error .notPathP
   | .abort =>
@@ -267,34 +267,34 @@ def bidirStep
         .error .invalidUniverseLevel
   | .cSum a b =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u l1 =>
             (recTm Φ Γ b none).bind fun Tb =>
-            (whnfTy fuel S Φ Γ Tb).bind fun
+            (whnfTyFast fuel S Φ Γ Tb).bind fun
               | .u l2 => finish fuel S Φ Γ expected (.u (.lmax l1 l2))
               | _ => .error .notUniverse
         | _ => .error .notUniverse
   | .cPi a b =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u l1 =>
             (recTm Φ (.snoc Γ (.el a)) b none).bind fun Tb =>
-            (whnfTy fuel S Φ (.snoc Γ (.el a)) Tb).bind fun
+            (whnfTyFast fuel S Φ (.snoc Γ (.el a)) Tb).bind fun
               | .u l2 => finish fuel S Φ Γ expected (.u (.lmax l1 l2))
               | _ => .error .notUniverse
         | _ => .error .notUniverse
   | .cSigma a b =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u l1 =>
             (recTm Φ (.snoc Γ (.el a)) b none).bind fun Tb =>
-            (whnfTy fuel S Φ (.snoc Γ (.el a)) Tb).bind fun
+            (whnfTyFast fuel S Φ (.snoc Γ (.el a)) Tb).bind fun
               | .u l2 => finish fuel S Φ Γ expected (.u (.lmax l1 l2))
               | _ => .error .notUniverse
         | _ => .error .notUniverse
   | .cPathP a a0 a1 =>
       (recTm Φ.dshift Γ.dshiftFast a none).bind fun Ta =>
-      (whnfTy fuel S Φ.dshift Γ.dshiftFast Ta).bind fun
+      (whnfTyFast fuel S Φ.dshift Γ.dshiftFast Ta).bind fun
         | .u l =>
             (recTm Φ Γ a0 (some (.el (a.dsubst1Fast .zero)))).bind fun _ =>
             (recTm Φ Γ a1 (some (.el (a.dsubst1Fast .one)))).bind fun _ =>
@@ -302,7 +302,7 @@ def bidirStep
         | _ => .error .notUniverse
   | .cGlue φ t e b =>
       (recTm Φ Γ b none).bind fun Tb =>
-      (whnfTy fuel S Φ Γ Tb).bind fun
+      (whnfTyFast fuel S Φ Γ Tb).bind fun
         | .u l =>
             (mapMismatchToLevel (recTm (φ :: Φ) Γ t (some (.u l)))).bind fun _ =>
             (recTm (φ :: Φ) Γ e (some (equivTy (.el t) (.el b)))).bind fun _ =>
@@ -310,7 +310,7 @@ def bidirStep
         | _ => .error .notUniverse
   | .lift a =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u l => finish fuel S Φ Γ expected (.u (.succ l))
         | _ => .error .notUniverse
   | .glueTm φ U e B t a =>
@@ -327,7 +327,7 @@ def bidirStep
   | .unglue φ e B g =>
       (recTy Φ Γ B).bind fun _ =>
       (recTm Φ Γ g none).bind fun Tg =>
-      (whnfTy fuel S Φ Γ Tg).bind fun Tg' =>
+      (whnfTyFast fuel S Φ Γ Tg).bind fun Tg' =>
         if entailsDec d Φ φ then
           (recTm (φ :: Φ) Γ e (some (equivTy Tg' B))).bind fun _ =>
           finish fuel S Φ Γ expected B
@@ -350,19 +350,19 @@ def bidirStep
           | _ => .error .notGlue
   | .nil =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .list _ => .ok E
           | _ => .error .notList
   | .cons hd tl =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .list A =>
               (recTm Φ Γ hd (some A)).bind fun _ =>
               (recTm Φ Γ tl (some (.list A))).map fun _ => E
           | _ => .error .notList
   | .listRec C z c xs =>
       (recTm Φ Γ xs none).bind fun Txs =>
-      (whnfTy fuel S Φ Γ Txs).bind fun
+      (whnfTyFast fuel S Φ Γ Txs).bind fun
         | .list A =>
             (recTy Φ (.snoc Γ (.list A)) C).bind fun _ =>
             (recTm Φ Γ z (some (C.tsubst1Fast .nil))).bind fun _ =>
@@ -372,7 +372,7 @@ def bidirStep
         | _ => .error .notList
   | .cList a =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u l => finish fuel S Φ Γ expected (.u l)
         | _ => .error .notUniverse
   | .base => finish fuel S Φ Γ expected .s1
@@ -392,22 +392,22 @@ def bidirStep
   | .cS1 l => finish fuel S Φ Γ expected (.u l)
   | .north =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .susp _ => .ok E
           | _ => .error .notSusp
   | .south =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .susp _ => .ok E
           | _ => .error .notSusp
   | .merid a _ =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .susp A => (recTm Φ Γ a (some A)).map fun _ => E
           | _ => .error .notSusp
   | .suspRec C nTerm sTerm m x =>
       (recTm Φ Γ x none).bind fun Tx =>
-      (whnfTy fuel S Φ Γ Tx).bind fun
+      (whnfTyFast fuel S Φ Γ Tx).bind fun
         | .susp A =>
             (recTy Φ (.snoc Γ (.susp A)) C).bind fun _ =>
             (recTm Φ Γ nTerm (some (C.tsubst1Fast .north))).bind fun _ =>
@@ -428,24 +428,24 @@ def bidirStep
       finish fuel S Φ Γ expected (.susp (A.dsubst1Fast r'))
   | .cSusp a =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u l => finish fuel S Φ Γ expected (.u l)
         | _ => .error .notUniverse
   | .inTrunc a =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .trunc A => (recTm Φ Γ a (some A)).map fun _ => E
           | _ => .error .notTrunc
   | .squash x y _ =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .trunc A =>
               (recTm Φ Γ x (some (.trunc A))).bind fun _ =>
               (recTm Φ Γ y (some (.trunc A))).map fun _ => E
           | _ => .error .notTrunc
   | .truncRec C f sq x =>
       (recTm Φ Γ x none).bind fun Tx =>
-      (whnfTy fuel S Φ Γ Tx).bind fun
+      (whnfTyFast fuel S Φ Γ Tx).bind fun
         | .trunc A =>
             (recTy Φ (.snoc Γ (.trunc A)) C).bind fun _ =>
             (recTm Φ (.snoc Γ A) f (some (C.tsubstFast .inTruncSub))).bind fun _ =>
@@ -458,12 +458,12 @@ def bidirStep
       finish fuel S Φ Γ expected (.trunc (A.dsubst1Fast r'))
   | .cTrunc a =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u l => finish fuel S Φ Γ expected (.u l)
         | _ => .error .notUniverse
   | .idIn φ p =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .id A a0 a1 =>
               (recTm Φ Γ p (some (.pathP A.dshiftFast a0 a1))).bind fun _ =>
               (convTm fuel S (φ.dshift :: Φ.dshift) Γ.dshiftFast (.papp p.dshiftFast (.var 0)) a0.dshiftFast A.dshiftFast).bind fun ok =>
@@ -475,7 +475,7 @@ def bidirStep
       (recTy Φ (.snoc (.snoc Γ A) (.id A.tshiftFast a0.tshiftFast (.var 0))) C).bind fun _ =>
       (recTm Φ Γ dTerm (some (C.tsubst2Fast a0 (.reflId a0)))).bind fun _ =>
       (recTm Φ Γ e none).bind fun Te =>
-      (whnfTy fuel S Φ Γ Te).bind fun
+      (whnfTyFast fuel S Φ Γ Te).bind fun
         | .id A' a0' a1 =>
             (convTy fuel S Φ Γ A A').bind fun okA =>
               if !okA then .error .typeMismatch
@@ -492,7 +492,7 @@ def bidirStep
       finish fuel S Φ Γ expected (.id (A.dsubst1Fast r') (a0.dsubst1Fast r') (a1.dsubst1Fast r'))
   | .cId a a0 a1 =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u l =>
             (recTm Φ Γ a0 (some (.el a))).bind fun _ =>
             (recTm Φ Γ a1 (some (.el a))).bind fun _ =>
@@ -500,12 +500,12 @@ def bidirStep
         | _ => .error .notUniverse
   | .quotIn a =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .quot A _ => (recTm Φ Γ a (some A)).map fun _ => E
           | _ => .error .notQuot
   | .quotEq a0 a1 rel _ =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .quot A R =>
               (recTm Φ Γ a0 (some A)).bind fun _ =>
               (recTm Φ Γ a1 (some A)).bind fun _ =>
@@ -513,7 +513,7 @@ def bidirStep
           | _ => .error .notQuot
   | .quotTrunc x y p q _ _ =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .quot A R =>
               (recTm Φ Γ x (some (.quot A R))).bind fun _ =>
               (recTm Φ Γ y (some (.quot A R))).bind fun _ =>
@@ -522,7 +522,7 @@ def bidirStep
           | _ => .error .notQuot
   | .quotRec C f eq tr x =>
       (recTm Φ Γ x none).bind fun Tx =>
-      (whnfTy fuel S Φ Γ Tx).bind fun
+      (whnfTyFast fuel S Φ Γ Tx).bind fun
         | .quot A R =>
             (recTy Φ (.snoc Γ (.quot A R)) C).bind fun _ =>
             (recTm Φ (.snoc Γ A) f (some (C.tsubstFast .quotInSub))).bind fun _ =>
@@ -537,26 +537,26 @@ def bidirStep
       finish fuel S Φ Γ expected (.quot (A.dsubst1Fast r') (R.dsubst1Fast r'))
   | .cQuot a r =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u l1 =>
             (recTm Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshiftFast) r none).bind fun Tr =>
-            (whnfTy fuel S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshiftFast) Tr).bind fun
+            (whnfTyFast fuel S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshiftFast) Tr).bind fun
               | .u l2 => finish fuel S Φ Γ expected (.u (.lmax l1 l2))
               | _ => .error .notUniverse
         | _ => .error .notUniverse
   | .inlP a =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .pushout A _ _ _ _ => (recTm Φ Γ a (some A)).map fun _ => E
           | _ => .error .notPushout
   | .inrP b =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .pushout _ B _ _ _ => (recTm Φ Γ b (some B)).map fun _ => E
           | _ => .error .notPushout
   | .glueP f g c _ =>
       withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
+        (whnfTyFast fuel S Φ Γ E).bind fun
           | .pushout A B C fE gE =>
               (recTm Φ Γ f (some (.pi C A.tshiftFast))).bind fun _ =>
               (recTm Φ Γ g (some (.pi C B.tshiftFast))).bind fun _ =>
@@ -570,7 +570,7 @@ def bidirStep
           | _ => .error .notPushout
   | .pushoutRec M fl fr fg x =>
       (recTm Φ Γ x none).bind fun Tx =>
-      (whnfTy fuel S Φ Γ Tx).bind fun
+      (whnfTyFast fuel S Φ Γ Tx).bind fun
         | .pushout A B C f g =>
             (recTy Φ (.snoc Γ (.pushout A B C f g)) M).bind fun _ =>
             (recTm Φ (.snoc Γ A) fl (some (M.tsubstFast .inlPSub))).bind fun _ =>
@@ -603,13 +603,13 @@ def bidirStep
   | .coeHit _ _ _ _ => .error .typeMismatch
   | .cPushout a b c f g =>
       (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
+      (whnfTyFast fuel S Φ Γ Ta).bind fun
         | .u l1 =>
             (recTm Φ Γ b none).bind fun Tb =>
-            (whnfTy fuel S Φ Γ Tb).bind fun
+            (whnfTyFast fuel S Φ Γ Tb).bind fun
               | .u l2 =>
                   (recTm Φ Γ c none).bind fun Tc =>
-                  (whnfTy fuel S Φ Γ Tc).bind fun
+                  (whnfTyFast fuel S Φ Γ Tc).bind fun
                     | .u l3 =>
                         (recTm Φ Γ f (some (.pi (.el c) (Ty.el a).tshiftFast))).bind fun _ =>
                         (recTm Φ Γ g (some (.pi (.el c) (Ty.el b).tshiftFast))).bind fun _ =>

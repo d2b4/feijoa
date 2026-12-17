@@ -530,4 +530,45 @@ private def downSome : Ty 2 1 := .pathP (.el (.papp (.var 0) (.var 2))) (.var 0)
 #guard tyDown0 (Ty.el (.papp (.var 0) (.var 0)) : Ty 2 1) == none
 #guard tyDown0 (Ty.el (.papp (.var 0) (.var 1)) : Ty 2 1) == some (.el (.papp (.var 0) (.var 0)))
 
+-- Issue #327: production runs the counted reducer in `Id` (`whnfTyFast`/`whnfTmFast`); each run
+-- must agree with the definitions the proofs reason about, on every branch these terms reach.
+private def wfGamma : Ctx 0 1 := .snoc .nil (.sum .nat .bool)
+private def wfPathCtx : Ctx 0 1 := .snoc .nil (.pathP .nat .zero (.succ .zero))
+private def wfSig : Sig := .snoc .nil { ty := .nat, kind := .defDecl (.natLit 3) }
+-- `com` at a constant `Sum` line lowers to `fhcom` through `tyDown0`; a line that mentions the
+-- dimension (`Glue` on `i = 0`) does not, and stays stuck.
+private def wfComConst : Tm 0 1 := .com (.sum .nat .bool) .zero .one .cbot .abort (.var 0)
+private def wfComDep : Tm 0 1 :=
+  .com (.sum (.glue (.ceq (.var 0) .zero) .nat .zero .nat) .bool) .zero .one .cbot .abort (.var 0)
+#guard whnfTmFast 8 true .nil [] wfGamma wfComConst == whnfTm 8 true .nil [] wfGamma wfComConst
+#guard whnfTmFast 8 true .nil [] wfGamma wfComConst ==
+  .ok (.fhcom (.sum .nat .bool) .zero .one .cbot .abort (.var 0))
+#guard whnfTmFast 8 true .nil [] wfGamma wfComDep == whnfTm 8 true .nil [] wfGamma wfComDep
+#guard whnfTmFast 8 true .nil [] wfGamma wfComDep == .ok wfComDep
+-- `fhcom` at `Nat` with no face returns a literal cap whole; with a cap `succ` it peels one step.
+#guard whnfTmFast 8 true .nil (d := 0) [] .nil (.fhcom .nat .zero .one .cbot .abort (.natLit 5)) ==
+  .ok (.natLit 5)
+#guard whnfTmFast 8 true .nil (d := 0) [] .nil (.fhcom .nat .zero .one .cbot .abort (.succ .zero)) ==
+  whnfTm 8 true .nil (d := 0) [] .nil (.fhcom .nat .zero .one .cbot .abort (.succ .zero))
+-- `unglue` reduces only when all three fields match the `glueTm` (counted `beqM`).
+private def wfGlue (e : Tm 0 0) : Tm 0 0 := .glueTm .cbot .nat e .nat .zero (.succ .zero)
+#guard whnfTmFast 8 true .nil [] .nil (.unglue .cbot .zero .nat (wfGlue .zero)) == .ok (.succ .zero)
+#guard whnfTmFast 8 true .nil [] .nil (.unglue .cbot .zero .nat (wfGlue .tt)) ==
+  whnfTm 8 true .nil [] .nil (.unglue .cbot .zero .nat (wfGlue .tt))
+#guard whnfTmFast 8 true .nil [] .nil (.unglue .cbot .zero .nat (wfGlue .tt)) ==
+  .ok (.unglue .cbot .zero .nat (wfGlue .tt))
+-- A path variable at endpoint `0` reduces to its boundary through neutral type synthesis.
+#guard whnfTmFast 8 true .nil [] wfPathCtx (.papp (.var 0) .zero) == .ok .zero
+#guard whnfTmFast 8 true .nil [] wfPathCtx (.papp (.var 0) .one) ==
+  whnfTm 8 true .nil [] wfPathCtx (.papp (.var 0) .one)
+-- δ-unfolding with the counted `ls.length = u` check: right arity unfolds, wrong arity is stuck.
+#guard whnfTmFast 8 true wfSig (d := 0) [] .nil (.const 0 []) == .ok (.natLit 3)
+#guard whnfTmFast 8 true wfSig (d := 0) [] .nil (.const 0 [.zero]) == .ok (.const 0 [.zero])
+#guard whnfTmFast 8 false wfSig (d := 0) [] .nil (.const 0 []) == .ok (.const 0 [])
+-- Fuel: zero fuel is out of fuel in both, and `El` of a code decodes.
+#guard whnfTmFast 0 true .nil (d := 0) [] .nil .zero == .outOfFuel .whnf
+#guard whnfTyFast 4 .nil (d := 0) [] .nil (.el (.cNat .zero)) == .ok .nat
+#guard whnfTyFast 4 .nil (d := 0) [] .nil (.el (.lift (.cBool .zero))) ==
+  whnfTy 4 .nil (d := 0) [] .nil (.el (.lift (.cBool .zero)))
+
 end Feijoa.Kernel.Tests

@@ -120,18 +120,15 @@ def strictIrAllow : List (String × Nat) := [("Feijoa.Syntax.FastDSub.applyDim._
     `convTyWith`, `inferType` to `bidir`), so the check follows the whole closure (issue #116). -/
 def kernelCostRoots : List Name := [
   `Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut,
-  `Feijoa.Kernel.whnfTy, `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.checkTyWf,
+  `Feijoa.Kernel.whnfTyFast, `Feijoa.Kernel.whnfTmFast, `Feijoa.Kernel.checkTyWf,
   `Feijoa.Kernel.inferType, `Feijoa.Kernel.checkType
 ]
 
 /-- The constants in the closure of `kernelCostRoots` that use well-founded recursion, pinned as
-    for the ratchets below (a new one fails, a stale entry fails): the compiler-generated helpers of
-    `cofDownAt` and `tyDownAt` in `Kernel/Eval/Base.lean`, which the `Conv` and `Whnf` ratchets
-    also pin. -/
-def kernelWfAllow : List String := [
-  "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary",
-  "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual"
-]
+    for the ratchets below (a new one fails, a stale entry fails). None is left: the last two,
+    the helpers of `cofDownAt` and `tyDownAt` in `Kernel/Eval/Base.lean`, went when `tyDown0`
+    became a substitution and a comparison (issue #327). -/
+def kernelWfAllow : List String := []
 
 /-- A closure whose uses of forbidden constants are pinned and may only shrink. -/
 structure CostRatchet where
@@ -148,22 +145,18 @@ structure CostRatchet where
       `Feijoa.Syntax.FastSubst.Reducts` (issue #125), and none is left;
     - the `decide` entries are boxed comparisons; `Conv`'s four (`convNatLit`, `convNeutStep`,
       `sameFastHead`, `Lvl.leDec`) now compare with `Nat.beq`/`Nat.ble` (issue #124, row 3);
-    - `cofDownAt` and `tyDownAt` in `Kernel/Eval/Base.lean` recurse well-foundedly.
+    - `cofDownAt` and `tyDownAt` in `Kernel/Eval/Base.lean` recursed well-foundedly; `tyDown0` no
+      longer uses them, and both are gone (issue #327).
     Each entry lists the forbidden constants that constant references. Removing a use means
     removing it there, and the entry once its list is empty. -/
 def costRatchets : List CostRatchet := [
   { label := "Conv"
     roots := [`Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut]
-    allow := [
-      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary", ["WellFounded.Nat.fix"]),
-      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual", ["WellFounded.Nat.fix"])
-    ] },
+    allow := [] },
+  -- The kernel reducer production runs (issue #327): the `Id` runs of the counted sources.
   { label := "Whnf"
-    roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
-    allow := [
-      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary", ["WellFounded.Nat.fix"]),
-      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual", ["WellFounded.Nat.fix"])
-    ] },
+    roots := [`Feijoa.Kernel.whnfTmFast, `Feijoa.Kernel.whnfTyFast]
+    allow := [] },
   { label := "ValidateApp"
     roots := [`Feijoa.Frontend.V2.checkV2AppSpine]
     allow := [] },
@@ -360,6 +353,13 @@ def countedFunctions : List Name := [
   `Feijoa.Syntax.Ty.beqM, `Feijoa.Syntax.Tm.beqM,
   `Feijoa.Syntax.Lvl.listLenEqM, `Feijoa.Syntax.Ty.isF2SkeletonM, `Feijoa.Extract.extWhnfTyM,
   `Feijoa.Extract.extWhnfTmM, `Feijoa.Extract.extNormTyAuxM, `Feijoa.Extract.extNormTyM,
+  `Feijoa.Syntax.FaceCtx.dshiftFastM, `Feijoa.Syntax.Ctx.dshiftFastM,
+  `Feijoa.Syntax.Ctx.lookupFastAuxM, `Feijoa.Syntax.Ctx.lookupFastM,
+  `Feijoa.Syntax.Ty.closedShiftFastM, `Feijoa.Syntax.Ty.tsubst1FastM,
+  `Feijoa.Syntax.Ty.tsubst2FastM, `Feijoa.Syntax.Ty.dsubst1FastM,
+  `Feijoa.Syntax.comPathPReductFastM, `Feijoa.Kernel.lvlListLenEqM, `Feijoa.Kernel.tyDown0M,
+  `Feijoa.Kernel.decodeIfF3TyM, `Feijoa.Kernel.synthNeutralTyWithM, `Feijoa.Kernel.whnfTyM,
+  `Feijoa.Kernel.whnfTmM,
   `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM,
   `Feijoa.Frontend.V2.memNameM, `Feijoa.Frontend.V2.V2ImportFilter.allowsM,
   `Feijoa.Frontend.V2.allowsImportNameM, `Feijoa.Frontend.V2.collectV2AppAuxM,
@@ -392,11 +392,13 @@ def countedFunctions : List Name := [
     with a bounds proof, which writes in place when the array is unshared and otherwise copies it
     once: `assignUnifierLoopM`, its one user, takes a step per slot it visits, and its one caller
     `DimUnifier.assignM` starts it at `k = d`, so it visits all `d` slots and the copy stays
-    within a constant factor of its count. Pinned: in the default
+    within a constant factor of its count; and `False.elim`, whose argument is a proof of `False`,
+    so the branch that calls it never runs (the audit already skips `False.rec`;
+    `Ctx.lookupFastAuxM`'s empty-context case, issue #327). Pinned: in the default
     run an entry that no counted function or flat helper uses fails. A new entry needs a review
     that it takes constant time. -/
 def countedConstantTime : List Name := [
-  ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``Array.mkEmpty, ``Array.push, ``Array.set,
+  ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``False.elim, ``Array.mkEmpty, ``Array.push, ``Array.set,
   ``Array.size, ``Bind.bind, ``Char.ofNat,
   ``Fin.instOfNat, ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HSub.hSub, ``LE.le, ``LT.lt,
   ``Monad.toApplicative, ``Monad.toBind, ``Nat.add, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
