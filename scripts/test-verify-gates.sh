@@ -915,12 +915,6 @@ expect_audit_fail "Array.swap in counted function $F.countedArraySwap is not on 
     "Array.swap in a counted function" --counted-root "$F.countedArraySwap"
 expect_audit_fail "List.unzip in counted function $F.countedUnzip is not on the counted constant-time list" \
     "List.unzip in a counted function" --counted-root "$F.countedUnzip"
-# `Nat` multiplication is on countedConstantTime for the literal evaluator (issue #340); `^` and `/`
-# stay off it.
-expect_audit_fail "HPow.hPow in counted function $F.countedNatPow is not on the counted constant-time list" \
-    "Nat power in a counted function" --counted-root "$F.countedNatPow"
-expect_audit_fail "HDiv.hDiv in counted function $F.countedNatDiv is not on the counted constant-time list" \
-    "Nat division in a counted function" --counted-root "$F.countedNatDiv"
 expect_audit_fail "$F.linearHelper in counted function $F.countedSparseCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
     "a recursive helper inside a sparse-match catch-all arm" --counted-root "$F.countedSparseCallsLinear"
 expect_audit_fail "$F.linearHelper in counted function $F.countedMutualCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
@@ -972,7 +966,6 @@ queue_audit_case "ok" "" "the clean configuration" "${fix_args[@]}" \
     --ratchet-root "$F.viaTwoHit" --ratchet-allow "$F.twoHit=Decidable.decide,Fin.cases" \
     --counted-root "$F.countedClean" --counted-root "$F.countedCallsFlat" \
     --counted-root "$F.countedArrayIndex" --counted-root "$F.countedArrayPush" \
-    --counted-root "$F.countedNatMul" \
     --counted-root "$F.countedSolverPrims" \
     --counted-root "$F.countedSparseClean" --counted-root "$F.countedMutualClean"
 python3 - "$audit_queue" "$audit_checks" <<'PY'

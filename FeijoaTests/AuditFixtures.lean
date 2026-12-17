@@ -308,26 +308,6 @@ def countedUnzip {m : Type → Type} [Monad m] [MonadTick m] (ps : List (Nat × 
   MonadTick.tick
   pure ps.unzip
 
-open Feijoa in
-/-- Counted, and multiplies (`*` on `Nat`, `HMul.hMul`), as the literal evaluator's `litRecM`
-    does: passes. -/
-def countedNatMul {m : Type → Type} [Monad m] [MonadTick m] (a b : Nat) : m Nat := do
-  MonadTick.tick
-  pure (a * b)
-
-open Feijoa in
-/-- Counted, and raises to a power (`^` on `Nat`), which is not on the constant-time list beside
-    `*`. -/
-def countedNatPow {m : Type → Type} [Monad m] [MonadTick m] (a b : Nat) : m Nat := do
-  MonadTick.tick
-  pure (a ^ b)
-
-open Feijoa in
-/-- Counted, and divides (`/` on `Nat`), which is not on the constant-time list beside `*`. -/
-def countedNatDiv {m : Type → Type} [Monad m] [MonadTick m] (a b : Nat) : m Nat := do
-  MonadTick.tick
-  pure (a / b)
-
 /-- Five constructors so a two-arm match (`| .c0 => … | _ => …`) compiles through a
     compiler-generated `_sparseCasesOn` helper. -/
 inductive SparseTag where

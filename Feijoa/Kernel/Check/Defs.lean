@@ -1,4 +1,4 @@
-import Feijoa.Kernel.Conv.Source
+import Feijoa.Kernel.Conv.Core
 
 namespace Feijoa.Kernel
 
