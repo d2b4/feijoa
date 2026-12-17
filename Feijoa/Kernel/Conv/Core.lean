@@ -1,4 +1,4 @@
-import Feijoa.Kernel.Eval.LitBase
+import Feijoa.Kernel.Conv.Helpers
 
 /-!
 # Type-Directed Face-Splitting Conversion Checking & Soundness (`Feijoa.Kernel.Conv`)
@@ -131,40 +131,10 @@ def unfoldConstHeadOnce (S : Sig) {d n : Nat} : Tm d n → Option (DeclId × Tm 
     fast path in `convTyDirect` and `convTmDirect`: returns `true` iff `t` and `u`
     share an identical elimination spine headed by the same constant/variable,
     or share a `com`/`fhcom`/`natRec`/`listRec`/`s1Rec` head with syntactically
-    identical motive/tube parameters. -/
-def sameFastHead {d n : Nat} : Tm d n → Tm d n → Bool
-  | .const c1 ls1, .const c2 ls2 => Nat.beq c1 c2 && Lvl.listEqDec ls1 ls2
-  | .var x1, .var x2 => if x1 = x2 then true else false
-  | .app f1 _, .app f2 _ => sameFastHead f1 f2
-  | .fst p1, .fst p2 => sameFastHead p1 p2
-  | .snd p1, .snd p2 => sameFastHead p1 p2
-  | .papp p1 _, .papp p2 _ => sameFastHead p1 p2
-  | .com A1 _ _ _ t1 _, .com A2 _ _ _ t2 _ => if A1 = A2 ∧ t1 = t2 then true else false
-  | .fhcom A1 _ _ _ t1 _, .fhcom A2 _ _ _ t2 _ => if A1 = A2 ∧ t1 = t2 then true else false
-  | .natRec C1 z1 s1 _, .natRec C2 z2 s2 _ => if C1 = C2 ∧ z1 = z2 ∧ s1 = s2 then true else false
-  | .listRec C1 z1 c1 _, .listRec C2 z2 c2 _ => if C1 = C2 ∧ z1 = z2 ∧ c1 = c2 then true else false
-  | .s1Rec C1 b1 l1 _, .s1Rec C2 b2 l2 _ => if C1 = C2 ∧ b1 = b2 ∧ l1 = l2 then true else false
-  | .suspRec C1 n1 s1 m1 _, .suspRec C2 n2 s2 m2 _ =>
-      if C1 = C2 ∧ n1 = n2 ∧ s1 = s2 ∧ m1 = m2 then true else false
-  | .coeSusp A1 r1 r1' _, .coeSusp A2 r2 r2' _ =>
-      if A1 = A2 ∧ r1 = r2 ∧ r1' = r2' then true else false
-  | .truncRec C1 f1 sq1 _, .truncRec C2 f2 sq2 _ =>
-      if C1 = C2 ∧ f1 = f2 ∧ sq1 = sq2 then true else false
-  | .coeTrunc A1 r1 r1' _, .coeTrunc A2 r2 r2' _ =>
-      if A1 = A2 ∧ r1 = r2 ∧ r1' = r2' then true else false
-  | .idRec A1 a1 C1 d1 _, .idRec A2 a2 C2 d2 _ =>
-      if A1 = A2 ∧ a1 = a2 ∧ C1 = C2 ∧ d1 = d2 then true else false
-  | .coeId A1 a01 a11 r1 r1' _, .coeId A2 a02 a12 r2 r2' _ =>
-      if A1 = A2 ∧ a01 = a02 ∧ a11 = a12 ∧ r1 = r2 ∧ r1' = r2' then true else false
-  | .quotRec C1 f1 eq1 tr1 _, .quotRec C2 f2 eq2 tr2 _ =>
-      if C1 = C2 ∧ f1 = f2 ∧ eq1 = eq2 ∧ tr1 = tr2 then true else false
-  | .coeQuot A1 R1 r1 r1' _, .coeQuot A2 R2 r2 r2' _ =>
-      if A1 = A2 ∧ R1 = R2 ∧ r1 = r2 ∧ r1' = r2' then true else false
-  | .pushoutRec M1 fl1 fr1 fg1 _, .pushoutRec M2 fl2 fr2 fg2 _ =>
-      if M1 = M2 ∧ fl1 = fl2 ∧ fr1 = fr2 ∧ fg1 = fg2 then true else false
-  | .coePushout A1 B1 C1 f1 g1 r1 r1' _, .coePushout A2 B2 C2 f2 g2 r2 r2' _ =>
-      if A1 = A2 ∧ B1 = B2 ∧ C1 = C2 ∧ f1 = f2 ∧ g1 = g2 ∧ r1 = r2 ∧ r1' = r2' then true else false
-  | _, _ => false
+    identical motive/tube parameters. It is the `Id` run of its counted source `sameFastHeadM`
+    (`Conv/Helpers.lean`, issue #340). -/
+def sameFastHead {d n : Nat} (t u : Tm d n) : Bool :=
+  Id.run (sameFastHeadM t u)
 
 def convTyDirectCore (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut : ConvNeutFn)
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty d n) : CheckOutcome Bool :=
@@ -1086,20 +1056,5 @@ mutual
           (convNeutWith tryFast fuel S) Φ Γ t u
   termination_by structural fuel
 end
-
-/-- Fuel-bounded judgmental type conversion `S ∣ Ψ ∣ Φ ∣ Γ ⊢ A ≡ B`. -/
-abbrev convTy (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
-    (A B : Ty d n) : CheckOutcome Bool :=
-  convTyWith true fuel S Φ Γ A B
-
-/-- Fuel-bounded type-directed judgmental term conversion `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t ≡ u : A`. -/
-abbrev convTm (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
-    (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
-  convTmWith true fuel S Φ Γ t u A
-
-/-- Fuel-bounded structural neutral comparison returning the shared synthesized type. -/
-abbrev convNeut (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
-    (t u : Tm d n) : CheckOutcome (Option (Ty d n)) :=
-  convNeutWith true fuel S Φ Γ t u
 
 end Feijoa.Kernel
