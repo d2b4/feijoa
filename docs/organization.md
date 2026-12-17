@@ -70,7 +70,7 @@ feijoa/
 │   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
 │   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst/{Defs,Sound,Counted}, FastSubst/{Defs,Sound}, TermEq, Tick (`MonadTick`, #124)
 │   ├── Rules/                 # Cof, CofDec/{Defs,Sound}, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,QuotReduct,PushoutReduct,Presup}
-│   ├── Kernel/                # Cof/{Defs} (re-exports Rules.CofDec), Outcome, Eval/{Base,Sound,Mono,Lit,LitBase,LitComplete}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check/{Defs,Sound}, Complete
+│   ├── Kernel/                # Cof/{Defs} (re-exports Rules.CofDec), Outcome, Eval/{Base,Sound,Mono,Lit,LitBase,LitComplete}, Conv/{Helpers,Core,Source,HelpersRun,Run,SoundTm,Sound,Mono,CodeComplete}, Check/{Defs,Sound}, Complete
 │   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id,Quot,Pushout}, Interp/{Base,Core,F3,Susp,Trunc,Id,Quot,QuotTy,QuotRec,Pushout,PushoutRec,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve/{Graph,Elab/{Defs,Sound},Check/{Defs,Sound}}) & V2/ (AST, Lexer, Section, Struct, Parser, PrettyV1 (+ {LexSound,ParseBase,ParseSound}, PrettyV1Sound, PrettyV1Check/{Defs,Sound}), Validate/{Defs,Sound}, Binding/, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono,HintSound,EmitSound}, Unify, Tactic, Elab, Lower/{Defs,Sound})
 │   ├── Extract/               # Runtime, CoreIR/{Defs,Sound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}

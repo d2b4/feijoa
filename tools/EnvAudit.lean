@@ -360,6 +360,25 @@ def countedFunctions : List Name := [
   `Feijoa.Syntax.comPathPReductFastM, `Feijoa.Kernel.lvlListLenEqM, `Feijoa.Kernel.tyDown0M,
   `Feijoa.Kernel.decodeIfF3TyM, `Feijoa.Kernel.synthNeutralTyWithM, `Feijoa.Kernel.whnfTyM,
   `Feijoa.Kernel.whnfTmM,
+  `Feijoa.Syntax.Lvl.varsSuccM, `Feijoa.Syntax.Lvl.nfM, `Feijoa.Syntax.Lvl.floorVarsM,
+  `Feijoa.Syntax.Lvl.leDecM, `Feijoa.Syntax.Lvl.eqDecM, `Feijoa.Syntax.Lvl.listEqDecM,
+  `Feijoa.Syntax.Ctx.dsubstFastM, `Feijoa.Syntax.Ty.listMotiveFastM, `Feijoa.Syntax.Tm.reflIdFastM,
+  `Feijoa.Syntax.truncSqTyFastM, `Feijoa.Syntax.quotEqTyFastM, `Feijoa.Syntax.quotSetTyFastM,
+  `Feijoa.Kernel.hasLitArgM, `Feijoa.Kernel.peelSuccM, `Feijoa.Kernel.litIterM,
+  `Feijoa.Kernel.litRecIterM, `Feijoa.Kernel.litRecM, `Feijoa.Kernel.litHeadM,
+  `Feijoa.Kernel.litStepM, `Feijoa.Kernel.litAllM, `Feijoa.Kernel.evalNatLitM,
+  `Feijoa.Kernel.applyBetaSpineM, `Feijoa.Kernel.stripLazyAppM, `Feijoa.Kernel.stripLazyHeadM,
+  `Feijoa.Kernel.unfoldConstHeadOnceM, `Feijoa.Kernel.sameCoeHitHeadM,
+  `Feijoa.Kernel.sameFastHeadM, `Feijoa.Kernel.inferCodeLvlExactStepM,
+  `Feijoa.Kernel.inferCodeLvlExactM, `Feijoa.Kernel.inferCodeLvlM, `Feijoa.Kernel.convAndM,
+  `Feijoa.Kernel.convBranchesM, `Feijoa.Kernel.convNeutBoolM, `Feijoa.Kernel.convTyDirectCoreM,
+  `Feijoa.Kernel.convTyDirectM, `Feijoa.Kernel.convTyStepM, `Feijoa.Kernel.convNeutResM,
+  `Feijoa.Kernel.convNeutCoeHitStepM, `Feijoa.Kernel.convNeutMotiveM, `Feijoa.Kernel.convNeutStepM,
+  `Feijoa.Kernel.convCode2M, `Feijoa.Kernel.convTmCanonCoreM, `Feijoa.Kernel.convTmCanonM,
+  `Feijoa.Kernel.convTmLazyM, `Feijoa.Kernel.convNatLitEvalM, `Feijoa.Kernel.convNatLitM,
+  `Feijoa.Kernel.convTmDirectCoreM, `Feijoa.Kernel.convTmUnfoldM, `Feijoa.Kernel.convTmDirectM,
+  `Feijoa.Kernel.convTmStepM, `Feijoa.Kernel.convTyWithM, `Feijoa.Kernel.convTmWithM,
+  `Feijoa.Kernel.convNeutWithM,
   `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM,
   `Feijoa.Frontend.V2.memNameM, `Feijoa.Frontend.V2.V2ImportFilter.allowsM,
   `Feijoa.Frontend.V2.allowsImportNameM, `Feijoa.Frontend.V2.collectV2AppAuxM,
@@ -394,17 +413,22 @@ def countedFunctions : List Name := [
     `DimUnifier.assignM` starts it at `k = d`, so it visits all `d` slots and the copy stays
     within a constant factor of its count; and `False.elim`, whose argument is a proof of `False`,
     so the branch that calls it never runs (the audit already skips `False.rec`;
-    `Ctx.lookupFastAuxM`'s empty-context case, issue #327). Pinned: in the default
+    `Ctx.lookupFastAuxM`'s empty-context case, issue #327); and `Nat` multiplication (`HMul.hMul`
+    through `instHMul` and `instMulNat`), constant in the cost model like the `Nat` addition and
+    subtraction above, for the literal evaluator: `litRecM`'s closed form `c * cnt` of a step that
+    adds `c` per iteration, and `litBudget`'s `fuel * 1024` (issue #340). Pinned: in the default
     run an entry that no counted function or flat helper uses fails. A new entry needs a review
     that it takes constant time. -/
 def countedConstantTime : List Name := [
   ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``False.elim, ``Array.mkEmpty, ``Array.push, ``Array.set,
   ``Array.size, ``Bind.bind, ``Char.ofNat,
-  ``Fin.instOfNat, ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HSub.hSub, ``LE.le, ``LT.lt,
+  ``Fin.instOfNat, ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HMul.hMul, ``HSub.hSub, ``LE.le,
+  ``LT.lt,
   ``Monad.toApplicative, ``Monad.toBind, ``Nat.add, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
   ``Prod.fst, ``Prod.snd, ``Pure.pure, ``Subtype.val, ``Unit, ``Unit.unit, ``dite, ``instAddNat,
   ``instDecidableEqChar,
-  ``instDecidableEqNat, ``instHAdd, ``instHSub, ``instLENat, ``instLTNat, ``instOfNatNat,
+  ``instDecidableEqNat, ``instHAdd, ``instHMul, ``instHSub, ``instLENat, ``instLTNat,
+  ``instMulNat, ``instOfNatNat,
   ``instSubNat, ``ite]
 
 private def monadTickClass : Name := `Feijoa.MonadTick

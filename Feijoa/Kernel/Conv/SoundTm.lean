@@ -1,4 +1,4 @@
-import Feijoa.Kernel.Conv.Core
+import Feijoa.Kernel.Conv.Run
 import Feijoa.Kernel.Eval.Lit
 
 namespace Feijoa.Kernel
