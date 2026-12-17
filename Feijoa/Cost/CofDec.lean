@@ -1,5 +1,6 @@
 import Feijoa.Cost.Measure
 import Feijoa.Cost.Tick
+import Feijoa.Cost.TickValue
 import Feijoa.Rules.CofDec.Sound
 
 /-!
@@ -8,7 +9,9 @@ import Feijoa.Rules.CofDec.Sound
 The entailment decider `entailsDec`, the equivalence check `cofEqDec`, the normal form `cofNf` and
 the array unifier `cofSolveFast` are the `Id` runs of their `MonadTick` sources in
 `Feijoa/Rules/CofDec/Defs.lean`. Run in `Cost`, the same sources count their ticks:
-- `_val`: each counted run returns production's value;
+- `_val`: each counted run returns production's value. For the list helpers, `cofNfM`, the
+  unifier loops and `listFoldrM` it is the `Cost` instance of a `_value` theorem proved once for
+  every monad in `Feijoa/Rules/CofDec/Value.lean` (issue #347);
 - the list helpers take one step per element they look at, plus one;
 - `cofSolveFastM` takes at most `C.length * (d + 2) + 1` steps: one per equation, plus one
   `d + 1`-step pass over the unifier for each equation that binds a variable;
@@ -75,12 +78,9 @@ theorem listAppendM_cost {α : Type} :
         listAppendM_cost xs ys]
       omega
 
-theorem listAppendM_val {α : Type} :
-    ∀ (xs ys : List α), (listAppendM (m := Cost) xs ys).val = xs ++ ys
-  | [], _ => rfl
-  | x :: xs, ys => by
-      simp only [listAppendM, Cost.bind_val, Cost.pure_val, listAppendM_val xs ys, List.cons_append]
-
+theorem listAppendM_val {α : Type} (xs ys : List α) :
+    (listAppendM (m := Cost) xs ys).val = xs ++ ys :=
+  listAppendM_value (m := Cost) xs ys
 theorem listAllM_cost_le {α : Type} (f : α → Cost Bool) :
     ∀ (xs : List α), (listAllM f xs).cost ≤ (xs.map fun x => (f x).cost + 1).sum + 1
   | [] => by simp [listAllM]
@@ -89,15 +89,9 @@ theorem listAllM_cost_le {α : Type} (f : α → Cost Bool) :
       simp only [listAllM, Cost.bind_cost, Cost.tick_cost, List.map_cons, List.sum_cons]
       split <;> (try simp only [Cost.pure_cost]) <;> omega
 
-theorem listAllM_val {α : Type} (f : α → Cost Bool) :
-    ∀ (xs : List α), (listAllM f xs).val = xs.all fun x => (f x).val
-  | [] => rfl
-  | x :: xs => by
-      simp only [listAllM, Cost.bind_val, List.all_cons]
-      cases h : (f x).val
-      · rfl
-      · simp only [Bool.true_and]; exact listAllM_val f xs
-
+theorem listAllM_val {α : Type} (f : α → Cost Bool) (xs : List α) :
+    (listAllM f xs).val = xs.all fun x => (f x).val :=
+  listAllM_value f xs
 theorem listAnyM_cost_le {α : Type} (f : α → Cost Bool) :
     ∀ (xs : List α), (listAnyM f xs).cost ≤ (xs.map fun x => (f x).cost + 1).sum + 1
   | [] => by simp [listAnyM]
@@ -106,15 +100,9 @@ theorem listAnyM_cost_le {α : Type} (f : α → Cost Bool) :
       simp only [listAnyM, Cost.bind_cost, Cost.tick_cost, List.map_cons, List.sum_cons]
       split <;> (try simp only [Cost.pure_cost]) <;> omega
 
-theorem listAnyM_val {α : Type} (f : α → Cost Bool) :
-    ∀ (xs : List α), (listAnyM f xs).val = xs.any fun x => (f x).val
-  | [] => rfl
-  | x :: xs => by
-      simp only [listAnyM, Cost.bind_val, List.any_cons]
-      cases h : (f x).val
-      · simp only [Bool.false_or]; exact listAnyM_val f xs
-      · rfl
-
+theorem listAnyM_val {α : Type} (f : α → Cost Bool) (xs : List α) :
+    (listAnyM f xs).val = xs.any fun x => (f x).val :=
+  listAnyM_value f xs
 theorem keep0M_cost_le {d : Nat} :
     ∀ (C : List (DimEqn (d + 1))), (keep0M (m := Cost) C).cost ≤ C.length + 1
   | [] => by simp [keep0M]
@@ -123,16 +111,8 @@ theorem keep0M_cost_le {d : Nat} :
       simp only [keep0M, Cost.bind_cost, Cost.tick_cost, List.length_cons]
       split <;> (try simp only [Cost.pure_cost]) <;> omega
 
-theorem keep0M_val {d : Nat} :
-    ∀ (C : List (DimEqn (d + 1))), (keep0M (m := Cost) C).val = keep0 C
-  | [] => rfl
-  | e :: C => by
-      rw [keep0, List.all_cons, ← keepEqn0_eq]
-      simp only [keep0M, Cost.bind_val]
-      cases keepEqn0 e
-      · rfl
-      · simp only [Bool.true_and]; exact keep0M_val C
-
+theorem keep0M_val {d : Nat} (C : List (DimEqn (d + 1))) : (keep0M (m := Cost) C).val = keep0 C :=
+  keep0M_value (m := Cost) C
 theorem down0M_cost {d : Nat} :
     ∀ (C : List (DimEqn (d + 1))), (down0M (m := Cost) C).cost = C.length + 1
   | [] => rfl
@@ -140,16 +120,8 @@ theorem down0M_cost {d : Nat} :
       simp only [down0M, Cost.bind_cost, Cost.tick_cost, List.length_cons, down0M_cost C]
       split <;> (try simp only [Cost.pure_cost]) <;> omega
 
-theorem down0M_val {d : Nat} :
-    ∀ (C : List (DimEqn (d + 1))), (down0M (m := Cost) C).val = down0 C
-  | [] => rfl
-  | e :: C => by
-      rw [down0, List.filterMap_cons, ← edown0Flat_eq]
-      simp only [down0M, Cost.bind_val]
-      cases edown0Flat e
-      · exact down0M_val C
-      · exact congrArg _ (down0M_val C)
-
+theorem down0M_val {d : Nat} (C : List (DimEqn (d + 1))) : (down0M (m := Cost) C).val = down0 C :=
+  down0M_value (m := Cost) C
 theorem keepDown0M_cost_le {d : Nat} :
     ∀ (xs : List (List (DimEqn (d + 1)))),
       (keepDown0M (m := Cost) xs).cost ≤ (xs.map fun C => 2 * C.length + 3).sum + 1
@@ -162,17 +134,9 @@ theorem keepDown0M_cost_le {d : Nat} :
       · simp only [Cost.bind_cost, Cost.pure_cost, down0M_cost]; omega
       · simp only [Cost.pure_cost]; omega
 
-theorem keepDown0M_val {d : Nat} :
-    ∀ (xs : List (List (DimEqn (d + 1)))),
-      (keepDown0M (m := Cost) xs).val = (xs.filter keep0).map down0
-  | [] => rfl
-  | C :: xs => by
-      simp only [keepDown0M, Cost.bind_val, keep0M_val, List.filter_cons]
-      cases keep0 C
-      · simp only [Bool.false_eq_true, ↓reduceIte, Cost.pure_val]; exact keepDown0M_val xs
-      · simp only [↓reduceIte, Cost.bind_val, Cost.pure_val, down0M_val, keepDown0M_val xs,
-          List.map_cons]
-
+theorem keepDown0M_val {d : Nat} (xs : List (List (DimEqn (d + 1)))) :
+    (keepDown0M (m := Cost) xs).val = (xs.filter keep0).map down0 :=
+  keepDown0M_value (m := Cost) xs
 theorem prefixOntoM_cost {α : Type} (C : List α) :
     ∀ (ys rest : List (List α)),
       (prefixOntoM (m := Cost) C ys rest).cost = ys.length * (C.length + 2) + 1
@@ -182,14 +146,9 @@ theorem prefixOntoM_cost {α : Type} (C : List α) :
         prefixOntoM_cost C ys rest, List.length_cons, Nat.succ_mul]
       omega
 
-theorem prefixOntoM_val {α : Type} (C : List α) :
-    ∀ (ys rest : List (List α)),
-      (prefixOntoM (m := Cost) C ys rest).val = ys.map (C ++ ·) ++ rest
-  | [], _ => rfl
-  | C' :: ys, rest => by
-      simp only [prefixOntoM, Cost.bind_val, Cost.pure_val, listAppendM_val,
-        prefixOntoM_val C ys rest, List.map_cons, List.cons_append]
-
+theorem prefixOntoM_val {α : Type} (C : List α) (ys rest : List (List α)) :
+    (prefixOntoM (m := Cost) C ys rest).val = ys.map (C ++ ·) ++ rest :=
+  prefixOntoM_value (m := Cost) C ys rest
 theorem productM_cost {α : Type} :
     ∀ (xs ys : List (List α)),
       (productM (m := Cost) xs ys).cost = (xs.map fun C => ys.length * (C.length + 2) + 2).sum + 1
@@ -199,13 +158,9 @@ theorem productM_cost {α : Type} :
         productM_cost xs ys, List.map_cons, List.sum_cons]
       omega
 
-theorem productM_val {α : Type} :
-    ∀ (xs ys : List (List α)),
-      (productM (m := Cost) xs ys).val = xs.flatMap fun C => ys.map (C ++ ·)
-  | [], _ => rfl
-  | C :: xs, ys => by
-      simp only [productM, Cost.bind_val, prefixOntoM_val, productM_val xs ys, List.flatMap_cons]
-
+theorem productM_val {α : Type} (xs ys : List (List α)) :
+    (productM (m := Cost) xs ys).val = xs.flatMap fun C => ys.map (C ++ ·) :=
+  productM_value (m := Cost) xs ys
 /-! ### The normal form `cofNf` -/
 
 /-- A bound on the number of clauses of `cofNf a` (`cofNf_length_le`). -/
@@ -267,15 +222,8 @@ theorem cofNf_clause_le {d : Nat} : ∀ (a : Cof d), ∀ C ∈ cofNf a, C.length
       have := cofNf_clause_le a C0 (List.mem_filter.mp h0).1
       exact Nat.le_trans (List.length_filterMap_le _ _) this
 
-theorem cofNfM_val {d : Nat} : ∀ (a : Cof d), (cofNfM (m := Cost) a).val = cofNf a
-  | .ceq _ _ => rfl
-  | .cor a b => by
-      simp only [cofNfM, Cost.bind_val, listAppendM_val, cofNfM_val a, cofNfM_val b, cofNf_cor]
-  | .cand a b => by
-      simp only [cofNfM, Cost.bind_val, productM_val, cofNfM_val a, cofNfM_val b, cofNf_cand]
-  | .call a => by
-      simp only [cofNfM, Cost.bind_val, keepDown0M_val, cofNfM_val a, cofNf_call]
-
+theorem cofNfM_val {d : Nat} (a : Cof d) : (cofNfM (m := Cost) a).val = cofNf a :=
+  cofNfM_value (m := Cost) a
 private theorem cofNfBound_mono {d d' : Nat} (a : Cof d) (b : Cof d')
     (hN : a.nfCount ≤ b.nfCount) (hW : a.nfWidth ≤ b.nfWidth) : cofNfBound a ≤ cofNfBound b :=
   Nat.mul_le_mul hN (by omega)
@@ -384,13 +332,8 @@ theorem cofNfListM_cost {d : Nat} :
         List.map_cons, List.sum_cons]
       omega
 
-theorem cofNfListM_val {d : Nat} :
-    ∀ (Φ : FaceCtx d), (cofNfListM (m := Cost) Φ).val = Φ.map cofNf
-  | [] => rfl
-  | φ :: Φ => by
-      simp only [cofNfListM, Cost.bind_val, Cost.pure_val, cofNfM_val, cofNfListM_val Φ,
-        List.map_cons]
-
+theorem cofNfListM_val {d : Nat} (Φ : FaceCtx d) : (cofNfListM (m := Cost) Φ).val = Φ.map cofNf :=
+  cofNfListM_value (m := Cost) Φ
 /-! ### The array unifier -/
 
 theorem mkUnifierIdLoopM_cost (d : Nat) :
@@ -401,12 +344,9 @@ theorem mkUnifierIdLoopM_cost (d : Nat) :
       simp only [mkUnifierIdLoopM, Cost.bind_cost, Cost.tick_cost, mkUnifierIdLoopM_cost d rem]
       omega
 
-theorem mkUnifierIdLoopM_val (d : Nat) :
-    ∀ (rem : Nat) (acc : Array (Dim d)) (h : acc.size + rem = d),
-      (mkUnifierIdLoopM (m := Cost) d rem acc h).val = mkUnifierIdLoop d rem acc h
-  | 0, _, _ => rfl
-  | rem + 1, acc, _ => mkUnifierIdLoopM_val d rem (acc.push (.var ⟨acc.size, by omega⟩)) _
-
+theorem mkUnifierIdLoopM_val (d : Nat) (rem : Nat) (acc : Array (Dim d)) (h : acc.size + rem = d) :
+    (mkUnifierIdLoopM (m := Cost) d rem acc h).val = mkUnifierIdLoop d rem acc h :=
+  mkUnifierIdLoopM_value (m := Cost) d rem acc h
 theorem DimUnifier.idM_cost (d : Nat) : (DimUnifier.idM (m := Cost) d).cost = d + 1 := by
   simp only [DimUnifier.idM, Cost.bind_cost, Cost.pure_cost, mkUnifierIdLoopM_cost]
 
@@ -428,30 +368,11 @@ theorem assignUnifierLoopM_cost {d : Nat} (n : Fin d) (t : Dim d) :
         · rw [assignUnifierLoopM_cost n t k]; omega
       · rw [assignUnifierLoopM_cost n t k]; omega
 
-theorem assignUnifierLoopM_val {d : Nat} (n : Fin d) (t : Dim d) :
-    ∀ (k : Nat) (vals : Array (Dim d)) (hsize : vals.size = d) (hk : k ≤ d),
-      (assignUnifierLoopM (m := Cost) n t k vals hsize hk).val =
-        Id.run (assignUnifierLoopM n t k vals hsize hk)
-  | 0, _, _, _ => rfl
-  | k + 1, vals, hsize, hk => by
-      have hlt : k < vals.size := by omega
-      have e2 : Id.run (assignUnifierLoopM n t (k + 1) vals hsize hk) =
-          Id.run (match vals[k] with
-            | .var mv =>
-                if mv.val = n.val then
-                  assignUnifierLoopM n t k (vals.set k t) (by simp [hsize]) (by omega)
-                else assignUnifierLoopM n t k vals hsize (by omega)
-            | _ => assignUnifierLoopM n t k vals hsize (by omega)) := rfl
-      rw [e2]
-      simp only [assignUnifierLoopM, Cost.bind_val]
-      cases vals[k] with
-      | zero => exact assignUnifierLoopM_val n t k vals hsize _
-      | one => exact assignUnifierLoopM_val n t k vals hsize _
-      | var mv =>
-          by_cases h : mv.val = n.val
-          · simp only [h, ↓reduceIte]; exact assignUnifierLoopM_val n t k _ _ _
-          · simp only [h, ↓reduceIte]; exact assignUnifierLoopM_val n t k _ _ _
-
+theorem assignUnifierLoopM_val {d : Nat} (n : Fin d) (t : Dim d) (k : Nat) (vals : Array (Dim d))
+    (hsize : vals.size = d) (hk : k ≤ d) :
+    (assignUnifierLoopM (m := Cost) n t k vals hsize hk).val =
+      Id.run (assignUnifierLoopM n t k vals hsize hk) :=
+  (assignUnifierLoopM_value (m := Cost) n t k vals hsize hk).trans (assignUnifierLoopM_id n t k vals hsize hk).symm
 theorem DimUnifier.assignM_cost {d : Nat} (θ : DimUnifier d) (n : Fin d) (t : Dim d) :
     (θ.assignM (m := Cost) n t).cost = d + 1 := by
   simp only [DimUnifier.assignM, Cost.bind_cost, Cost.pure_cost, assignUnifierLoopM_cost]
@@ -714,13 +635,9 @@ theorem listFoldrM_cost_le {α β : Type} (f : α → β → Cost β) (init : β
       simp only [listFoldrM, Cost.bind_cost, Cost.tick_cost, List.map_cons, List.sum_cons]
       omega
 
-theorem listFoldrM_val {α β : Type} (f : α → β → Cost β) (init : β) :
-    ∀ (xs : List α), (listFoldrM f init xs).val = xs.foldr (fun x acc => (f x acc).val) init
-  | [] => rfl
-  | x :: xs => by
-      simp only [listFoldrM, Cost.bind_val, List.foldr_cons]
-      rw [listFoldrM_val f init xs]
-
+theorem listFoldrM_val {α β : Type} (f : α → β → Cost β) (init : β) (xs : List α) :
+    (listFoldrM f init xs).val = xs.foldr (fun x acc => (f x acc).val) init :=
+  listFoldrM_value f init xs
 theorem consistentSubstsM_val {d : Nat} :
     ∀ (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d) (rest : List (DSub d d)),
       (consistentSubstsM (m := Cost) Ds θ rest).val = Id.run (consistentSubstsM Ds θ rest)
