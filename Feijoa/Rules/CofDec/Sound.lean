@@ -160,11 +160,7 @@ theorem dshift_dnf {d : Nat} (Ds : List (List (DimEqn d))) :
       | one => rfl
       | var j =>
           simp only [dimEqb, Dim.var.injEq, Fin.ext_iff]
-          by_cases heq : i.val = j.val
-          · simp [heq]
-          · cases hb : Nat.beq i.val j.val
-            · simp [heq]
-            · exact absurd (Nat.beq_eq.mp hb) heq
+          by_cases heq : i.val = j.val <;> simp [heq]
 
 @[simp] private theorem dimIsVar0_eq {d : Nat} (r : Dim (d + 1)) :
     dimIsVar0 r = r.isVar0 := by
@@ -185,6 +181,106 @@ theorem dshift_dnf {d : Nat} (Ds : List (List (DimEqn d))) :
       rcases i with ⟨_ | k, hk⟩
       · rfl
       · rfl
+
+/-! ### `Id` runs of the counted sources (issue #124)
+
+Production runs the counted sources of `Defs.lean` in `Id`. These lemmas state what each run
+computes in the terms the proofs below use. -/
+
+theorem listAppendM_id {α : Type} : ∀ (xs ys : List α), Id.run (listAppendM xs ys) = xs ++ ys
+  | [], _ => rfl
+  | x :: xs, ys => by
+      show x :: Id.run (listAppendM xs ys) = _
+      rw [listAppendM_id xs ys]; rfl
+
+theorem listAllM_id {α : Type} (f : α → Id Bool) :
+    ∀ (xs : List α), Id.run (listAllM f xs) = xs.all fun x => Id.run (f x)
+  | [] => rfl
+  | x :: xs => by
+      show (match Id.run (f x) with | true => Id.run (listAllM f xs) | false => false) = _
+      rw [listAllM_id f xs, List.all_cons]
+      cases Id.run (f x) <;> rfl
+
+theorem listAnyM_id {α : Type} (f : α → Id Bool) :
+    ∀ (xs : List α), Id.run (listAnyM f xs) = xs.any fun x => Id.run (f x)
+  | [] => rfl
+  | x :: xs => by
+      show (match Id.run (f x) with | true => true | false => Id.run (listAnyM f xs)) = _
+      rw [listAnyM_id f xs, List.any_cons]
+      cases Id.run (f x) <;> rfl
+
+theorem keepEqn0_eq {d : Nat} (e : DimEqn (d + 1)) : keepEqn0 e = (isRefl0 e || !mentions0 e) := by
+  unfold keepEqn0 isRefl0 mentions0
+  cases dimIsVar0 e.1 <;> cases dimIsVar0 e.2 <;> rfl
+
+theorem edown0Flat_eq {d : Nat} (e : DimEqn (d + 1)) : edown0Flat e = edown0 e := by
+  unfold edown0Flat edown0 isRefl0
+  rcases e with ⟨r, s⟩
+  cases r with
+  | zero => cases s <;> simp [dimIsVar0, dimDown0]
+  | one => cases s <;> simp [dimIsVar0, dimDown0]
+  | var i =>
+      rcases i with ⟨_ | k, hk⟩ <;> cases s <;> simp [dimIsVar0, dimDown0]
+      all_goals (rename_i j; rcases j with ⟨_ | k', hk'⟩ <;> simp [dimIsVar0, dimDown0])
+
+theorem keep0M_id {d : Nat} : ∀ (C : List (DimEqn (d + 1))), Id.run (keep0M C) = keep0 C
+  | [] => rfl
+  | e :: C => by
+      show (match keepEqn0 e with | true => Id.run (keep0M C) | false => false) = _
+      rw [keep0M_id C, keepEqn0_eq]
+      simp only [keep0, List.all_cons]
+      cases (isRefl0 e || !mentions0 e) <;> rfl
+
+theorem down0M_id {d : Nat} : ∀ (C : List (DimEqn (d + 1))), Id.run (down0M C) = down0 C
+  | [] => rfl
+  | e :: C => by
+      show (match edown0Flat e with | some e' => e' :: Id.run (down0M C) | none => Id.run (down0M C)) = _
+      rw [down0M_id C, edown0Flat_eq]
+      simp only [down0, List.filterMap_cons]
+      cases edown0 e <;> rfl
+
+theorem keepDown0M_id {d : Nat} :
+    ∀ (xs : List (List (DimEqn (d + 1)))), Id.run (keepDown0M xs) = (xs.filter keep0).map down0
+  | [] => rfl
+  | C :: xs => by
+      show (match Id.run (keep0M C) with
+        | true => Id.run (down0M C) :: Id.run (keepDown0M xs)
+        | false => Id.run (keepDown0M xs)) = _
+      rw [keepDown0M_id xs, keep0M_id, down0M_id, List.filter_cons]
+      cases keep0 C <;> rfl
+
+theorem prefixOntoM_id {α : Type} (C : List α) :
+    ∀ (ys rest : List (List α)), Id.run (prefixOntoM C ys rest) = ys.map (C ++ ·) ++ rest
+  | [], _ => rfl
+  | C' :: ys, rest => by
+      show Id.run (listAppendM C C') :: Id.run (prefixOntoM C ys rest) = _
+      rw [listAppendM_id, prefixOntoM_id C ys rest]; rfl
+
+theorem productM_id {α : Type} :
+    ∀ (xs ys : List (List α)), Id.run (productM xs ys) = xs.flatMap fun C => ys.map (C ++ ·)
+  | [], _ => rfl
+  | C :: xs, ys => by
+      show Id.run (prefixOntoM C ys (Id.run (productM xs ys))) = _
+      rw [prefixOntoM_id, productM_id xs ys, List.flatMap_cons]
+
+theorem cofNf_ceq {d : Nat} (r s : Dim d) : cofNf (.ceq r s) = [[(r, s)]] := rfl
+
+theorem cofNf_cor {d : Nat} (a b : Cof d) : cofNf (.cor a b) = cofNf a ++ cofNf b :=
+  listAppendM_id (cofNf a) (cofNf b)
+
+theorem cofNf_cand {d : Nat} (a b : Cof d) :
+    cofNf (.cand a b) = (cofNf a).flatMap fun C => (cofNf b).map (C ++ ·) :=
+  productM_id (cofNf a) (cofNf b)
+
+theorem cofNf_call {d : Nat} (a : Cof (d + 1)) :
+    cofNf (.call a) = ((cofNf a).filter keep0).map down0 :=
+  keepDown0M_id (cofNf a)
+
+theorem cofNfListM_id {d : Nat} : ∀ (Φ : FaceCtx d), Id.run (cofNfListM Φ) = Φ.map cofNf
+  | [] => rfl
+  | φ :: Φ => by
+      show cofNf φ :: Id.run (cofNfListM Φ) = _
+      rw [cofNfListM_id Φ]; rfl
 
 private theorem conj_down0 {d : Nat} (Φ : FaceCtx (d + 1)) (C : List (DimEqn (d + 1)))
     (hk : keep0 C = true) :
@@ -326,13 +422,13 @@ theorem cofNf_equiv {d : Nat} (a : Cof d) :
       (CofEntails Φ (dnf (cofNf a)) → CofEntails Φ a) := by
   induction a with
   | ceq r s =>
-      intro Φ; refine ⟨?_, ?_⟩
+      rw [cofNf_ceq]; intro Φ; refine ⟨?_, ?_⟩
       · intro h; exact .or_l (.and_intro h (.refl .zero))
       · intro h; refine dnf_elim h fun C hC => ?_
-        simp only [cofNf, List.mem_singleton] at hC; subst hC
+        simp only [List.mem_singleton] at hC; subst hC
         exact CofEntails.and_l (.head _ _)
   | cor a b iha ihb =>
-      intro Φ; refine ⟨?_, ?_⟩
+      rw [cofNf_cor]; intro Φ; refine ⟨?_, ?_⟩
       · intro h
         refine .or_elim ?_ ?_ h
         · refine dnf_elim ((iha _).1 (.head _ _)) fun C hC => ?_
@@ -345,7 +441,7 @@ theorem cofNf_equiv {d : Nat} (a : Cof d) :
         · exact .or_l ((iha _).2 (in_dnf hCa (.head _ _)))
         · exact .or_r ((ihb _).2 (in_dnf hCb (.head _ _)))
   | cand a b iha ihb =>
-      intro Φ; refine ⟨?_, ?_⟩
+      rw [cofNf_cand]; intro Φ; refine ⟨?_, ?_⟩
       · intro h
         refine dnf_elim ((iha _).1 h.and_l) fun C hC => ?_
         have hb' : CofEntails (conj C :: Φ) b :=
@@ -359,7 +455,7 @@ theorem cofNf_equiv {d : Nat} (a : Cof d) :
         · exact conj_proj heD (.head _ _)
       · intro h
         refine dnf_elim h fun CD hCD => ?_
-        simp only [cofNf, List.mem_flatMap] at hCD
+        simp only [List.mem_flatMap] at hCD
         rcases hCD with ⟨C, hC, hCD⟩
         rw [List.mem_map] at hCD
         rcases hCD with ⟨D, hD, rfl⟩
@@ -367,7 +463,7 @@ theorem cofNf_equiv {d : Nat} (a : Cof d) :
         · exact in_dnf hC (conj_intro _ fun e he => conj_proj (List.mem_append_left _ he) (.head _ _))
         · exact in_dnf hD (conj_intro _ fun e he => conj_proj (List.mem_append_right _ he) (.head _ _))
   | call a iha =>
-      intro Φ; refine ⟨?_, ?_⟩
+      rw [cofNf_call]; intro Φ; refine ⟨?_, ?_⟩
       · intro h
         exact cofNf_all_fwd Φ (cofNf a) (CofEntails.all_mono h ((iha _).1 (.head _ _)))
       · intro h
@@ -377,7 +473,7 @@ theorem cofNf_equiv {d : Nat} (a : Cof d) :
         refine dnf_elim hsh fun C' hC' => ?_
         rw [List.mem_map] at hC'
         rcases hC' with ⟨C0, hC0, rfl⟩
-        simp only [cofNf, List.mem_map] at hC0
+        simp only [List.mem_map] at hC0
         rcases hC0 with ⟨C, hC, rfl⟩
         rw [List.mem_filter] at hC
         exact in_dnf hC.1 (conj_down0 _ C hC.2)
@@ -391,13 +487,14 @@ theorem cofSat_nf {k d : Nat} (σ : DSub k d) (a : Cof d) :
     CofSat σ a ↔ ∃ C ∈ cofNf a, SatConj σ C := by
   induction a generalizing k with
   | ceq r s =>
+      rw [cofNf_ceq]
       constructor
       · intro h; exact ⟨[(r, s)], List.mem_singleton_self _, fun e he => by
           rw [List.mem_singleton] at he; subst he; exact h⟩
-      · rintro ⟨C, hC, h⟩; simp only [cofNf, List.mem_singleton] at hC; subst hC
+      · rintro ⟨C, hC, h⟩; simp only [List.mem_singleton] at hC; subst hC
         exact h (r, s) (List.mem_singleton_self _)
   | cor a b iha ihb =>
-      simp only [CofSat, cofNf, iha, ihb]
+      simp only [CofSat, cofNf_cor, iha, ihb]
       constructor
       · rintro (⟨C, hC, h⟩ | ⟨C, hC, h⟩)
         · exact ⟨C, List.mem_append_left _ hC, h⟩
@@ -407,7 +504,7 @@ theorem cofSat_nf {k d : Nat} (σ : DSub k d) (a : Cof d) :
         · exact Or.inl ⟨C, h1, h⟩
         · exact Or.inr ⟨C, h2, h⟩
   | cand a b iha ihb =>
-      simp only [CofSat, cofNf, iha, ihb]
+      simp only [CofSat, cofNf_cand, iha, ihb]
       constructor
       · rintro ⟨⟨C, hC, h1⟩, ⟨D, hD, h2⟩⟩
         refine ⟨C ++ D, List.mem_flatMap.mpr ⟨C, hC, List.mem_map_of_mem hD⟩, fun e he => ?_⟩
@@ -420,7 +517,7 @@ theorem cofSat_nf {k d : Nat} (σ : DSub k d) (a : Cof d) :
         exact ⟨⟨C, hC, fun e he => h e (List.mem_append_left _ he)⟩,
                ⟨D, hD, fun e he => h e (List.mem_append_right _ he)⟩⟩
   | call a iha =>
-      simp only [CofSat, cofNf, iha]
+      simp only [CofSat, cofNf_call, iha]
       constructor
       · rintro ⟨C, hC, h⟩
         have hk : keep0 C = true := by
@@ -780,6 +877,63 @@ private theorem mkUnifierIdLoop_get? (d rem : Nat) (acc : Array (Dim d))
           simp
         · simp [hlt, show ¬ i < acc.size + 1 by omega]
 
+theorem mkUnifierIdLoopM_id (d : Nat) : ∀ (rem : Nat) (acc : Array (Dim d)) (h : acc.size + rem = d),
+    Id.run (mkUnifierIdLoopM d rem acc h) = mkUnifierIdLoop d rem acc h
+  | 0, _, _ => rfl
+  | rem + 1, acc, _ => mkUnifierIdLoopM_id d rem (acc.push (.var ⟨acc.size, by omega⟩)) _
+
+theorem assignUnifierLoopM_id {d : Nat} (n : Fin d) (t : Dim d) :
+    ∀ (k : Nat) (vals : Array (Dim d)) (hsize : vals.size = d) (hk : k ≤ d),
+      Id.run (assignUnifierLoopM n t k vals hsize hk) = assignUnifierLoop n t k vals hsize hk
+  | 0, _, _, _ => rfl
+  | k + 1, vals, hsize, hk => by
+      have hlt : k < vals.size := by omega
+      have e1 : Id.run (assignUnifierLoopM n t (k + 1) vals hsize hk) =
+          Id.run (match vals[k] with
+            | .var mv =>
+                if mv.val = n.val then
+                  assignUnifierLoopM n t k (vals.set k t) (by simp [hsize]) (by omega)
+                else assignUnifierLoopM n t k vals hsize (by omega)
+            | _ => assignUnifierLoopM n t k vals hsize (by omega)) := rfl
+      have e2 : assignUnifierLoop n t (k + 1) vals hsize hk =
+          (match vals[k] with
+            | .var mv =>
+                if Nat.beq mv.val n.val then
+                  assignUnifierLoop n t k (vals.set k t) (by simp [hsize]) (by omega)
+                else assignUnifierLoop n t k vals hsize (by omega)
+            | _ => assignUnifierLoop n t k vals hsize (by omega)) := rfl
+      rw [e1, e2]
+      cases vals[k] with
+      | zero => exact assignUnifierLoopM_id n t k vals hsize _
+      | one => exact assignUnifierLoopM_id n t k vals hsize _
+      | var mv =>
+          by_cases h : mv.val = n.val
+          · have hb : Nat.beq mv.val n.val = true := Nat.beq_eq.mpr h
+            dsimp only
+            rw [ite_eq_left_of_eq_true _ _ (eq_true h), ite_eq_left_of_eq_true _ _ (eq_true hb)]
+            exact assignUnifierLoopM_id n t k _ _ _
+          · have hb : Nat.beq mv.val n.val = false := by
+              cases hb' : Nat.beq mv.val n.val
+              · rfl
+              · exact absurd (Nat.beq_eq.mp hb') h
+            dsimp only
+            rw [ite_eq_right_of_eq_false _ _ (eq_false h), ite_eq_right_of_eq_false _ _ (by rw [hb]; decide)]
+            exact assignUnifierLoopM_id n t k vals hsize _
+
+theorem DimUnifier.toDSub_apply_of_vals {d : Nat} (θ : DimUnifier d) (v : Array (Dim d))
+    (h : θ.vals = v) (i : Fin d) (hi : i.val < v.size) : θ.toDSub i = v[i.val] := by
+  subst h; rfl
+
+theorem DimUnifier.id_vals (d : Nat) :
+    (DimUnifier.id d).vals = (mkUnifierIdLoop d d (Array.mkEmpty d) (by simp)).1 := by
+  show (Id.run (mkUnifierIdLoopM d d (Array.mkEmpty d) (by simp))).1 = _
+  rw [mkUnifierIdLoopM_id]
+
+theorem DimUnifier.assign_vals {d : Nat} (θ : DimUnifier d) (n : Fin d) (t : Dim d) :
+    (θ.assign n t).vals = (assignUnifierLoop n t d θ.vals θ.hsize (Nat.le_refl d)).1 := by
+  show (Id.run (assignUnifierLoopM n t d θ.vals θ.hsize (Nat.le_refl d))).1 = _
+  rw [assignUnifierLoopM_id]
+
 @[simp] theorem DimUnifier.toDSub_id (d : Nat) : (DimUnifier.id d).toDSub = DSub.id := by
   funext i
   have hq := mkUnifierIdLoop_get? d d (Array.mkEmpty d) (by simp) i.val i.isLt
@@ -788,6 +942,7 @@ private theorem mkUnifierIdLoop_get? (d rem : Nat) (acc : Array (Dim d))
   have hlt : i.val < (mkUnifierIdLoop d d (Array.mkEmpty d) (by simp)).1.size := by
     rw [(mkUnifierIdLoop d d (Array.mkEmpty d) (by simp)).2]; exact i.isLt
   rw [Array.getElem?_eq_getElem hlt, Option.some.injEq] at hq
+  rw [DimUnifier.toDSub_apply_of_vals _ _ (DimUnifier.id_vals d) i hlt]
   exact hq
 
 @[simp] theorem DimUnifier.substDim_eq {d : Nat} (θ : DimUnifier d) (r : Dim d) :
@@ -857,7 +1012,22 @@ private theorem assignUnifierLoop_get? {d : Nat} (n : Fin d) (t : Dim d)
   have hlt_in : i.val < θ.vals.size := by rw [θ.hsize]; exact i.isLt
   simp only [i.isLt, ↓reduceIte, Array.getElem?_eq_getElem hlt_out,
     Array.getElem?_eq_getElem hlt_in, Option.map_some, Option.some.injEq] at hq
+  rw [DimUnifier.toDSub_apply_of_vals _ _ (DimUnifier.assign_vals θ n t) i hlt_out]
   exact hq
+
+theorem cofSolveFast_cons {d : Nat} (θ : DimUnifier d) (r s : Dim d) (rest : List (DimEqn d)) :
+    cofSolveFast θ ((r, s) :: rest) =
+      match dimEqb (θ.substDim r) (θ.substDim s) with
+      | true => cofSolveFast θ rest
+      | false =>
+          match θ.substDim r, θ.substDim s with
+          | .var n, t => cofSolveFast (θ.assign n t) rest
+          | .zero, .var n => cofSolveFast (θ.assign n .zero) rest
+          | .one, .var n => cofSolveFast (θ.assign n .one) rest
+          | .zero, .one => none
+          | .one, .zero => none
+          | .zero, .zero => cofSolveFast θ rest
+          | .one, .one => cofSolveFast θ rest := rfl
 
 /-- **Unifier Equivalence (`cofSolveFast_map_toDSub`):** the zero-closure array unifier computes
     the exact same substitution (or inconsistency witness) as `cofSolve`. -/
@@ -867,10 +1037,11 @@ theorem cofSolveFast_map_toDSub {d : Nat} (θ : DimUnifier d) (C : List (DimEqn 
   | nil => rfl
   | cons e rest ih =>
       rcases e with ⟨r, s⟩
-      simp only [cofSolveFast, cofSolve, DimUnifier.substDim_eq, dimEqb_eq]
+      rw [cofSolveFast_cons]
+      simp only [cofSolve, DimUnifier.substDim_eq, dimEqb_eq]
       by_cases heq : r.subst θ.toDSub = s.subst θ.toDSub
       · simp [heq, ih θ]
-      · simp only [heq, decide_false, Bool.false_eq_true, ↓reduceIte]
+      · simp only [heq, decide_false, ↓reduceIte]
         cases hr : r.subst θ.toDSub with
         | var n =>
             simpa [DimUnifier.toDSub_assign] using ih (θ.assign n (s.subst θ.toDSub))
@@ -973,22 +1144,36 @@ private def branchOkFrom {d : Nat} (aNf : List (List (DimEqn d))) (θ0 : DSub d 
 
 private theorem goalSatisfied_eq {d : Nat} (aNf : List (List (DimEqn d))) (θ : DimUnifier d) :
     goalSatisfied aNf θ = branchOkFrom aNf θ.toDSub [] := by
-  simp [goalSatisfied, branchOkFrom, cofSolve]
+  show Id.run (listAnyM _ aNf) = _
+  rw [listAnyM_id]
+  simp only [listAllM_id]
+  simp [branchOkFrom, cofSolve]
+
+theorem entailsDfs_cons {d : Nat} (aNf : List (List (DimEqn d))) (D : List (List (DimEqn d)))
+    (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d) :
+    entailsDfs aNf (D :: Ds) θ = D.all fun C =>
+      match cofSolveFast θ C with
+      | none => true
+      | some θ' => entailsDfs aNf Ds θ' :=
+  listAllM_id _ D
 
 private theorem entailsDfs_eq {d : Nat} (aNf : List (List (DimEqn d))) :
-    ∀ (Φ : FaceCtx d) (θ : DimUnifier d),
-      entailsDfs aNf Φ θ = (choices (Φ.map cofNf)).all (branchOkFrom aNf θ.toDSub)
-  | [], θ => by simp [entailsDfs, choices, goalSatisfied_eq]
-  | φ :: Φ, θ => by
-      simp only [entailsDfs, List.map_cons, choices, List.all_flatMap, List.all_map]
-      refine congrArg (List.all (cofNf φ)) (funext fun C => ?_)
+    ∀ (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d),
+      entailsDfs aNf Ds θ = (choices Ds).all (branchOkFrom aNf θ.toDSub)
+  | [], θ => by
+      show goalSatisfied aNf θ = _
+      simp [choices, goalSatisfied_eq]
+  | D :: Ds, θ => by
+      rw [entailsDfs_cons]
+      simp only [choices, List.all_flatMap, List.all_map]
+      refine congrArg (List.all D) (funext fun C => ?_)
       have hmap := cofSolveFast_map_toDSub θ C
       cases hsol : cofSolveFast θ C with
       | none =>
           dsimp only []
           rw [hsol] at hmap
           have hsol' : cofSolve θ.toDSub C = none := hmap.symm
-          suffices (choices (Φ.map cofNf)).all (branchOkFrom aNf θ.toDSub ∘ (C ++ ·)) = true by
+          suffices (choices Ds).all (branchOkFrom aNf θ.toDSub ∘ (C ++ ·)) = true by
             exact this.symm
           rw [List.all_eq_true]
           intro C' _
@@ -997,30 +1182,45 @@ private theorem entailsDfs_eq {d : Nat} (aNf : List (List (DimEqn d))) :
           dsimp only []
           rw [hsol] at hmap
           have hsol' : cofSolve θ.toDSub C = some θ'.toDSub := hmap.symm
-          rw [entailsDfs_eq aNf Φ θ']
-          refine congrArg (List.all (choices (Φ.map cofNf))) (funext fun C' => ?_)
+          rw [entailsDfs_eq aNf Ds θ']
+          refine congrArg (List.all (choices Ds)) (funext fun C' => ?_)
           simp [Function.comp, branchOkFrom, cofSolve_append, hsol']
+
+theorem entailsFast_def {d : Nat} (Φ : FaceCtx d) (a : Cof d) :
+    entailsFast d Φ a = entailsDfs (cofNf a) (Φ.map cofNf) (DimUnifier.id d) := by
+  show entailsDfs (cofNf a) (Id.run (cofNfListM Φ)) (DimUnifier.id d) = _
+  rw [cofNfListM_id]
+
+theorem entailsDec_def {d : Nat} (Φ : FaceCtx d) (a : Cof d) :
+    entailsDec d Φ a = entailsFast d Φ a := rfl
+
+theorem cofEqDec_def {d : Nat} (Φ : FaceCtx d) (a b : Cof d) :
+    cofEqDec d Φ a b = (entailsDec d (a :: Φ) b && entailsDec d (b :: Φ) a) := by
+  show (match entailsDec d (a :: Φ) b with
+    | true => entailsDec d (b :: Φ) a | false => false) = _
+  cases entailsDec d (a :: Φ) b <;> rfl
 
 /-- **Headline Fast Entailment Equivalence (`entailsFast_eq`, `[propext, Quot.sound]`):**
     the zero-closure incremental DFS solver computes the exact same Boolean verdict as
     full DNF enumeration `entailsSpec`. -/
 theorem entailsFast_eq {d : Nat} (Φ : FaceCtx d) (a : Cof d) :
     entailsFast d Φ a = entailsSpec d Φ a := by
-  unfold entailsFast entailsSpec
-  rw [entailsDfs_eq (cofNf a) Φ (DimUnifier.id d), DimUnifier.toDSub_id]
+  rw [entailsFast_def]
+  unfold entailsSpec
+  rw [entailsDfs_eq (cofNf a) (Φ.map cofNf) (DimUnifier.id d), DimUnifier.toDSub_id]
   rfl
 
 /-- **Headline Cofibration Soundness Theorem (`entailsDec_sound`, `[propext, Quot.sound]`):** -/
 theorem entailsDec_sound {d : Nat} (Φ : FaceCtx d) (a : Cof d)
     (h : entailsDec d Φ a = true) : CofEntails Φ a := by
-  unfold entailsDec at h
+  rw [entailsDec_def] at h
   rw [entailsFast_eq] at h
   exact entailsSpec_sound Φ a h
 
 /-- **Completeness for the Cube Model (`models_entailsDec`):** -/
 theorem models_entailsDec {d : Nat} (Φ : FaceCtx d) (a : Cof d)
     (hm : CofModels Φ a) : entailsDec d Φ a = true := by
-  unfold entailsDec
+  rw [entailsDec_def]
   rw [entailsFast_eq]
   exact models_entailsSpec Φ a hm
 
@@ -1036,12 +1236,12 @@ theorem models_iff_entails {d : Nat} (Φ : FaceCtx d) (a : Cof d) :
 
 theorem cofEqDec_sound {d : Nat} (Φ : FaceCtx d) (a b : Cof d)
     (h : cofEqDec d Φ a b = true) : CofEq Φ a b := by
-  simp only [cofEqDec, Bool.and_eq_true] at h
+  simp only [cofEqDec_def, Bool.and_eq_true] at h
   exact ⟨entailsDec_sound _ _ h.1, entailsDec_sound _ _ h.2⟩
 
 theorem cofEqDec_complete {d : Nat} (Φ : FaceCtx d) (a b : Cof d)
     (h : CofEq Φ a b) : cofEqDec d Φ a b = true := by
-  simp only [cofEqDec, Bool.and_eq_true]
+  simp only [cofEqDec_def, Bool.and_eq_true]
   exact ⟨entailsDec_complete _ _ h.1, entailsDec_complete _ _ h.2⟩
 
 end Feijoa.Rules

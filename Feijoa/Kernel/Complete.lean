@@ -1856,7 +1856,7 @@ private theorem entailsDec_false_of_not_cofEntails {d : Nat} {Φ : FaceCtx d} {�
 
 private theorem cofEqDec_of_cofEq {d : Nat} {Φ : FaceCtx d} {φ ψ : Cof d}
     (h : CofEq Φ φ ψ) : cofEqDec d Φ φ ψ = true := by
-  simp only [cofEqDec, Bool.and_eq_true]
+  simp only [Feijoa.Rules.cofEqDec_def, Bool.and_eq_true]
   exact ⟨entailsDec_of_cofEntails h.1, entailsDec_of_cofEntails h.2⟩
 
 mutual

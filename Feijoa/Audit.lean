@@ -8,6 +8,7 @@ import Feijoa.Cost.ValidateApp
 import Feijoa.Cost.ExtractReduce
 import Feijoa.Cost.TermEq
 import Feijoa.Cost.Reducts
+import Feijoa.Cost.CofDec
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -297,6 +298,232 @@ example :
     ∀ {d : Nat} (φ : Feijoa.Syntax.Cof d),
       (Feijoa.Extract.extCofSatIdBoolM (m := Feijoa.Cost) φ).val = Feijoa.Extract.extCofSatIdBool φ :=
   @Feijoa.Extract.extCofSatIdBoolM_val
+
+-- Issue #321 (#124): the cofibration solver's counted sources (`Feijoa.Cost.CofDec`). The search
+-- is bounded by the consistent prefixes it visits times the work of one visit per level.
+
+example :
+    ∀ {α : Type} (xs ys : List α), (Feijoa.Rules.listAppendM (m := Feijoa.Cost) xs ys).cost = xs.length + 1 :=
+  @Feijoa.Rules.listAppendM_cost
+
+example :
+    ∀ {α : Type} (xs ys : List α), (Feijoa.Rules.listAppendM (m := Feijoa.Cost) xs ys).val = xs ++ ys :=
+  @Feijoa.Rules.listAppendM_val
+
+example :
+    ∀ {α : Type} (f : α → Feijoa.Cost Bool) (xs : List α),
+      (Feijoa.Rules.listAllM f xs).cost ≤ (xs.map fun x => (f x).cost + 1).sum + 1 :=
+  @Feijoa.Rules.listAllM_cost_le
+
+example :
+    ∀ {α : Type} (f : α → Feijoa.Cost Bool) (xs : List α),
+      (Feijoa.Rules.listAllM f xs).val = xs.all fun x => (f x).val :=
+  @Feijoa.Rules.listAllM_val
+
+example :
+    ∀ {α : Type} (f : α → Feijoa.Cost Bool) (xs : List α),
+      (Feijoa.Rules.listAnyM f xs).cost ≤ (xs.map fun x => (f x).cost + 1).sum + 1 :=
+  @Feijoa.Rules.listAnyM_cost_le
+
+example :
+    ∀ {α : Type} (f : α → Feijoa.Cost Bool) (xs : List α),
+      (Feijoa.Rules.listAnyM f xs).val = xs.any fun x => (f x).val :=
+  @Feijoa.Rules.listAnyM_val
+
+example :
+    ∀ {d : Nat} (C : List (Feijoa.Rules.DimEqn (d + 1))),
+      (Feijoa.Rules.keep0M (m := Feijoa.Cost) C).cost ≤ C.length + 1 :=
+  @Feijoa.Rules.keep0M_cost_le
+
+example :
+    ∀ {d : Nat} (C : List (Feijoa.Rules.DimEqn (d + 1))),
+      (Feijoa.Rules.keep0M (m := Feijoa.Cost) C).val = Feijoa.Rules.keep0 C :=
+  @Feijoa.Rules.keep0M_val
+
+example :
+    ∀ {d : Nat} (C : List (Feijoa.Rules.DimEqn (d + 1))),
+      (Feijoa.Rules.down0M (m := Feijoa.Cost) C).cost = C.length + 1 :=
+  @Feijoa.Rules.down0M_cost
+
+example :
+    ∀ {d : Nat} (C : List (Feijoa.Rules.DimEqn (d + 1))),
+      (Feijoa.Rules.down0M (m := Feijoa.Cost) C).val = Feijoa.Rules.down0 C :=
+  @Feijoa.Rules.down0M_val
+
+example :
+    ∀ {d : Nat} (xs : List (List (Feijoa.Rules.DimEqn (d + 1)))),
+      (Feijoa.Rules.keepDown0M (m := Feijoa.Cost) xs).cost ≤ (xs.map fun C => 2 * C.length + 3).sum + 1 :=
+  @Feijoa.Rules.keepDown0M_cost_le
+
+example :
+    ∀ {d : Nat} (xs : List (List (Feijoa.Rules.DimEqn (d + 1)))),
+      (Feijoa.Rules.keepDown0M (m := Feijoa.Cost) xs).val = (xs.filter Feijoa.Rules.keep0).map Feijoa.Rules.down0 :=
+  @Feijoa.Rules.keepDown0M_val
+
+example :
+    ∀ {α : Type} (C : List α) (ys rest : List (List α)),
+      (Feijoa.Rules.prefixOntoM (m := Feijoa.Cost) C ys rest).cost = ys.length * (C.length + 2) + 1 :=
+  @Feijoa.Rules.prefixOntoM_cost
+
+example :
+    ∀ {α : Type} (C : List α) (ys rest : List (List α)),
+      (Feijoa.Rules.prefixOntoM (m := Feijoa.Cost) C ys rest).val = ys.map (C ++ ·) ++ rest :=
+  @Feijoa.Rules.prefixOntoM_val
+
+example :
+    ∀ {α : Type} (xs ys : List (List α)),
+      (Feijoa.Rules.productM (m := Feijoa.Cost) xs ys).cost =
+        (xs.map fun C => ys.length * (C.length + 2) + 2).sum + 1 :=
+  @Feijoa.Rules.productM_cost
+
+example :
+    ∀ {α : Type} (xs ys : List (List α)),
+      (Feijoa.Rules.productM (m := Feijoa.Cost) xs ys).val = xs.flatMap fun C => ys.map (C ++ ·) :=
+  @Feijoa.Rules.productM_val
+
+example :
+    ∀ {d : Nat} (a : Feijoa.Syntax.Cof d),
+      (Feijoa.Rules.cofNfM (m := Feijoa.Cost) a).cost ≤ a.size * Feijoa.Rules.cofNfBound a :=
+  @Feijoa.Rules.cofNfM_cost_le
+
+example :
+    ∀ {d : Nat} (a : Feijoa.Syntax.Cof d), (Feijoa.Rules.cofNfM (m := Feijoa.Cost) a).val = Feijoa.Rules.cofNf a :=
+  @Feijoa.Rules.cofNfM_val
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d),
+      (Feijoa.Rules.cofNfListM (m := Feijoa.Cost) Φ).cost =
+        (Φ.map fun φ => (Feijoa.Rules.cofNfM (m := Feijoa.Cost) φ).cost + 1).sum + 1 :=
+  @Feijoa.Rules.cofNfListM_cost
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d),
+      (Feijoa.Rules.cofNfListM (m := Feijoa.Cost) Φ).val = Φ.map Feijoa.Rules.cofNf :=
+  @Feijoa.Rules.cofNfListM_val
+
+example :
+    ∀ (d rem : Nat) (acc : Array (Feijoa.Syntax.Dim d)) (h : acc.size + rem = d),
+      (Feijoa.Rules.mkUnifierIdLoopM (m := Feijoa.Cost) d rem acc h).cost = rem + 1 :=
+  @Feijoa.Rules.mkUnifierIdLoopM_cost
+
+example :
+    ∀ (d rem : Nat) (acc : Array (Feijoa.Syntax.Dim d)) (h : acc.size + rem = d),
+      (Feijoa.Rules.mkUnifierIdLoopM (m := Feijoa.Cost) d rem acc h).val = Feijoa.Rules.mkUnifierIdLoop d rem acc h :=
+  @Feijoa.Rules.mkUnifierIdLoopM_val
+
+example :
+    ∀ (d : Nat), (Feijoa.Rules.DimUnifier.idM (m := Feijoa.Cost) d).cost = d + 1 :=
+  @Feijoa.Rules.DimUnifier.idM_cost
+
+example :
+    ∀ (d : Nat), (Feijoa.Rules.DimUnifier.idM (m := Feijoa.Cost) d).val = Feijoa.Rules.DimUnifier.id d :=
+  @Feijoa.Rules.DimUnifier.idM_val
+
+example :
+    ∀ {d : Nat} (n : Fin d) (t : Feijoa.Syntax.Dim d) (k : Nat) (vals : Array (Feijoa.Syntax.Dim d))
+      (hsize : vals.size = d) (hk : k ≤ d),
+      (Feijoa.Rules.assignUnifierLoopM (m := Feijoa.Cost) n t k vals hsize hk).cost = k + 1 :=
+  @Feijoa.Rules.assignUnifierLoopM_cost
+
+example :
+    ∀ {d : Nat} (n : Fin d) (t : Feijoa.Syntax.Dim d) (k : Nat) (vals : Array (Feijoa.Syntax.Dim d))
+      (hsize : vals.size = d) (hk : k ≤ d),
+      (Feijoa.Rules.assignUnifierLoopM (m := Feijoa.Cost) n t k vals hsize hk).val =
+        Id.run (Feijoa.Rules.assignUnifierLoopM n t k vals hsize hk) :=
+  @Feijoa.Rules.assignUnifierLoopM_val
+
+example :
+    ∀ {d : Nat} (θ : Feijoa.Rules.DimUnifier d) (n : Fin d) (t : Feijoa.Syntax.Dim d),
+      (θ.assignM (m := Feijoa.Cost) n t).cost = d + 1 :=
+  @Feijoa.Rules.DimUnifier.assignM_cost
+
+example :
+    ∀ {d : Nat} (θ : Feijoa.Rules.DimUnifier d) (n : Fin d) (t : Feijoa.Syntax.Dim d),
+      (θ.assignM (m := Feijoa.Cost) n t).val = θ.assign n t :=
+  @Feijoa.Rules.DimUnifier.assignM_val
+
+example :
+    ∀ {d : Nat} (θ : Feijoa.Rules.DimUnifier d) (C : List (Feijoa.Rules.DimEqn d)),
+      (Feijoa.Rules.cofSolveFastM (m := Feijoa.Cost) θ C).cost ≤ C.length * (d + 2) + 1 :=
+  @Feijoa.Rules.cofSolveFastM_cost_le
+
+example :
+    ∀ {d : Nat} (θ : Feijoa.Rules.DimUnifier d) (C : List (Feijoa.Rules.DimEqn d)),
+      (Feijoa.Rules.cofSolveFastM (m := Feijoa.Cost) θ C).val = Feijoa.Rules.cofSolveFast θ C :=
+  @Feijoa.Rules.cofSolveFastM_val
+
+example :
+    ∀ {d : Nat} (aNf : List (List (Feijoa.Rules.DimEqn d))) (θ : Feijoa.Rules.DimUnifier d),
+      (Feijoa.Rules.goalSatisfiedM (m := Feijoa.Cost) aNf θ).cost ≤ (aNf.map fun D => D.length + 2).sum + 1 :=
+  @Feijoa.Rules.goalSatisfiedM_cost_le
+
+example :
+    ∀ {d : Nat} (aNf : List (List (Feijoa.Rules.DimEqn d))) (θ : Feijoa.Rules.DimUnifier d),
+      (Feijoa.Rules.goalSatisfiedM (m := Feijoa.Cost) aNf θ).val = Feijoa.Rules.goalSatisfied aNf θ :=
+  @Feijoa.Rules.goalSatisfiedM_val
+
+example :
+    ∀ {d : Nat} (Ds : List (List (List (Feijoa.Rules.DimEqn d)))) (θ : Feijoa.Syntax.DSub d d)
+      (pre : List (Feijoa.Rules.DimEqn d)), Feijoa.Rules.cofSolve Feijoa.Syntax.DSub.id pre = some θ →
+        ∀ C ∈ Feijoa.Rules.consistentPrefixes θ pre Ds, (Feijoa.Rules.cofSolve Feijoa.Syntax.DSub.id C).isSome :=
+  @Feijoa.Rules.consistentPrefixes_solvable
+
+example :
+    ∀ {d : Nat} (aNf : List (List (Feijoa.Rules.DimEqn d))) (Ds : List (List (List (Feijoa.Rules.DimEqn d))))
+      (θ : Feijoa.Rules.DimUnifier d),
+      (Feijoa.Rules.entailsDfsM (m := Feijoa.Cost) aNf Ds θ).cost ≤
+        (Feijoa.Rules.consistentPrefixes θ.toDSub [] Ds).length * Feijoa.Rules.searchWork d aNf Ds :=
+  @Feijoa.Rules.entailsDfsM_cost_le
+
+example :
+    ∀ {d : Nat} (aNf : List (List (Feijoa.Rules.DimEqn d))) (Ds : List (List (List (Feijoa.Rules.DimEqn d))))
+      (θ : Feijoa.Rules.DimUnifier d),
+      (Feijoa.Rules.entailsDfsM (m := Feijoa.Cost) aNf Ds θ).val = Feijoa.Rules.entailsDfs aNf Ds θ :=
+  @Feijoa.Rules.entailsDfsM_val
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
+      (Feijoa.Rules.entailsFastM (m := Feijoa.Cost) d Φ a).cost ≤
+        ((a :: Φ).map fun φ => φ.size * Feijoa.Rules.cofNfBound φ + 1).sum + d + 2 +
+          (Feijoa.Rules.consistentPrefixes Feijoa.Syntax.DSub.id [] (Φ.map Feijoa.Rules.cofNf)).length *
+            Feijoa.Rules.searchWork d (Feijoa.Rules.cofNf a) (Φ.map Feijoa.Rules.cofNf) :=
+  @Feijoa.Rules.entailsFastM_cost_le
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
+      (Feijoa.Rules.entailsFastM (m := Feijoa.Cost) d Φ a).val = Feijoa.Rules.entailsFast d Φ a :=
+  @Feijoa.Rules.entailsFastM_val
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
+      (Feijoa.Rules.entailsDecM (m := Feijoa.Cost) d Φ a).cost ≤
+        ((a :: Φ).map fun φ => φ.size * Feijoa.Rules.cofNfBound φ + 1).sum + d + 2 +
+          (Feijoa.Rules.consistentPrefixes Feijoa.Syntax.DSub.id [] (Φ.map Feijoa.Rules.cofNf)).length *
+            Feijoa.Rules.searchWork d (Feijoa.Rules.cofNf a) (Φ.map Feijoa.Rules.cofNf) :=
+  @Feijoa.Rules.entailsDecM_cost_le
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
+      (Feijoa.Rules.entailsDecM (m := Feijoa.Cost) d Φ a).val = Feijoa.Rules.entailsDec d Φ a :=
+  @Feijoa.Rules.entailsDecM_val
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a b : Feijoa.Syntax.Cof d),
+      (Feijoa.Rules.cofEqDecM (m := Feijoa.Cost) d Φ a b).cost ≤
+        1 + (Feijoa.Rules.entailsDecM (m := Feijoa.Cost) d (a :: Φ) b).cost +
+          (Feijoa.Rules.entailsDecM (m := Feijoa.Cost) d (b :: Φ) a).cost :=
+  @Feijoa.Rules.cofEqDecM_cost_le
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a b : Feijoa.Syntax.Cof d),
+      (Feijoa.Rules.cofEqDecM (m := Feijoa.Cost) d Φ a b).val = Feijoa.Rules.cofEqDec d Φ a b :=
+  @Feijoa.Rules.cofEqDecM_val
+
+example :
+    let D : List (List (Feijoa.Rules.DimEqn 1)) := [[(.var 0, .zero)], [(.var 0, .one)]]
+    (Feijoa.Rules.consistentPrefixes Feijoa.Syntax.DSub.id [] [D, D, D, D, D]).length = 11 ∧
+      (Feijoa.Rules.choices [D, D, D, D, D]).length = 32 :=
+  Feijoa.Rules.consistentPrefixes_copies
 
 -- Issue #124 (row 2): counted sources of the reducer's other helpers (`Feijoa.Cost.ExtractReduce`).
 
@@ -1251,6 +1478,48 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubstFastM_val
 #print axioms Feijoa.Extract.extCofSatIdBoolM_cost_le
 #print axioms Feijoa.Extract.extCofSatIdBoolM_val
+#print axioms Feijoa.Rules.listAppendM_cost
+#print axioms Feijoa.Rules.listAppendM_val
+#print axioms Feijoa.Rules.listAllM_cost_le
+#print axioms Feijoa.Rules.listAllM_val
+#print axioms Feijoa.Rules.listAnyM_cost_le
+#print axioms Feijoa.Rules.listAnyM_val
+#print axioms Feijoa.Rules.keep0M_cost_le
+#print axioms Feijoa.Rules.keep0M_val
+#print axioms Feijoa.Rules.down0M_cost
+#print axioms Feijoa.Rules.down0M_val
+#print axioms Feijoa.Rules.keepDown0M_cost_le
+#print axioms Feijoa.Rules.keepDown0M_val
+#print axioms Feijoa.Rules.prefixOntoM_cost
+#print axioms Feijoa.Rules.prefixOntoM_val
+#print axioms Feijoa.Rules.productM_cost
+#print axioms Feijoa.Rules.productM_val
+#print axioms Feijoa.Rules.cofNfM_cost_le
+#print axioms Feijoa.Rules.cofNfM_val
+#print axioms Feijoa.Rules.cofNfListM_cost
+#print axioms Feijoa.Rules.cofNfListM_val
+#print axioms Feijoa.Rules.mkUnifierIdLoopM_cost
+#print axioms Feijoa.Rules.mkUnifierIdLoopM_val
+#print axioms Feijoa.Rules.DimUnifier.idM_cost
+#print axioms Feijoa.Rules.DimUnifier.idM_val
+#print axioms Feijoa.Rules.assignUnifierLoopM_cost
+#print axioms Feijoa.Rules.assignUnifierLoopM_val
+#print axioms Feijoa.Rules.DimUnifier.assignM_cost
+#print axioms Feijoa.Rules.DimUnifier.assignM_val
+#print axioms Feijoa.Rules.cofSolveFastM_cost_le
+#print axioms Feijoa.Rules.cofSolveFastM_val
+#print axioms Feijoa.Rules.goalSatisfiedM_cost_le
+#print axioms Feijoa.Rules.goalSatisfiedM_val
+#print axioms Feijoa.Rules.consistentPrefixes_solvable
+#print axioms Feijoa.Rules.entailsDfsM_cost_le
+#print axioms Feijoa.Rules.entailsDfsM_val
+#print axioms Feijoa.Rules.entailsFastM_cost_le
+#print axioms Feijoa.Rules.entailsFastM_val
+#print axioms Feijoa.Rules.entailsDecM_cost_le
+#print axioms Feijoa.Rules.entailsDecM_val
+#print axioms Feijoa.Rules.cofEqDecM_cost_le
+#print axioms Feijoa.Rules.cofEqDecM_val
+#print axioms Feijoa.Rules.consistentPrefixes_copies
 #print axioms Feijoa.Syntax.Tm.closedShiftFastM_cost_le
 #print axioms Feijoa.Syntax.Tm.closedShiftFastM_val
 #print axioms Feijoa.Syntax.Sig.lookupM_cost

@@ -808,6 +808,15 @@ expect_audit_fail "Array.pop in counted function $F.countedArrayPop is not on th
     "Array.pop in a counted function" --counted-root "$F.countedArrayPop"
 expect_audit_fail "HAppend.hAppend in counted function $F.countedArrayAppend is not on the counted constant-time list" \
     "array ++ in a counted function" --counted-root "$F.countedArrayAppend"
+# `Prod.fst`, `Prod.snd`, `Subtype.val`, `Array.mkEmpty` and `Array.set` are on countedConstantTime
+# for the cofibration solver (issue #321); the neighbouring `Array.replicate`, `Array.swap` and
+# `List.unzip` stay off it.
+expect_audit_fail "Array.replicate in counted function $F.countedArrayReplicate is not on the counted constant-time list" \
+    "Array.replicate in a counted function" --counted-root "$F.countedArrayReplicate"
+expect_audit_fail "Array.swap in counted function $F.countedArraySwap is not on the counted constant-time list" \
+    "Array.swap in a counted function" --counted-root "$F.countedArraySwap"
+expect_audit_fail "List.unzip in counted function $F.countedUnzip is not on the counted constant-time list" \
+    "List.unzip in a counted function" --counted-root "$F.countedUnzip"
 expect_audit_fail "$F.linearHelper in counted function $F.countedSparseCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
     "a recursive helper inside a sparse-match catch-all arm" --counted-root "$F.countedSparseCallsLinear"
 expect_audit_fail "$F.linearHelper in counted function $F.countedMutualCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
@@ -859,6 +868,7 @@ queue_audit_case "ok" "" "the clean configuration" "${fix_args[@]}" \
     --ratchet-root "$F.viaTwoHit" --ratchet-allow "$F.twoHit=Decidable.decide,Fin.cases" \
     --counted-root "$F.countedClean" --counted-root "$F.countedCallsFlat" \
     --counted-root "$F.countedArrayIndex" --counted-root "$F.countedArrayPush" \
+    --counted-root "$F.countedSolverPrims" \
     --counted-root "$F.countedSparseClean" --counted-root "$F.countedMutualClean"
 python3 - "$audit_queue" "$audit_checks" <<'PY'
 import concurrent.futures, os, pathlib, subprocess, sys

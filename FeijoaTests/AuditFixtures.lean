@@ -275,6 +275,39 @@ def countedArrayAppend {m : Type → Type} [Monad m] [MonadTick m] (xs ys : Arra
   MonadTick.tick
   pure (xs ++ ys)
 
+open Feijoa in
+/-- Counted, and uses the constant-time entries the cofibration solver needs (`Prod.fst`,
+    `Prod.snd`, `Subtype.val`, `Array.mkEmpty`, `Array.set` with a bounds proof): passes. -/
+def countedSolverPrims {m : Type → Type} [Monad m] [MonadTick m] (p : Nat × Nat)
+    (s : { xs : Array Nat // 0 < xs.size }) : m (Array Nat) := do
+  MonadTick.tick
+  let ys := (Array.mkEmpty (α := Nat) p.fst).push p.snd
+  pure ((s.val.set 0 p.fst s.property).push ys.size)
+
+open Feijoa in
+/-- Counted, and writes through an array with all its slots filled (`Array.replicate`), which takes
+    linear time and is not on the constant-time list beside `Array.mkEmpty`. -/
+def countedArrayReplicate {m : Type → Type} [Monad m] [MonadTick m] (n : Nat) :
+    m (Array Nat) := do
+  MonadTick.tick
+  pure (Array.replicate n 0)
+
+open Feijoa in
+/-- Counted, and swaps two slots (`Array.swap`), which is not on the constant-time list beside
+    `Array.set`. -/
+def countedArraySwap {m : Type → Type} [Monad m] [MonadTick m] (xs : Array Nat)
+    (h : 1 < xs.size) : m (Array Nat) := do
+  MonadTick.tick
+  pure (xs.swap 0 1 (by omega) h)
+
+open Feijoa in
+/-- Counted, and splits a list of pairs (`List.unzip`), which is linear and not on the
+    constant-time list beside `Prod.fst`/`Prod.snd`. -/
+def countedUnzip {m : Type → Type} [Monad m] [MonadTick m] (ps : List (Nat × Nat)) :
+    m (List Nat × List Nat) := do
+  MonadTick.tick
+  pure ps.unzip
+
 /-- Five constructors so a two-arm match (`| .c0 => … | _ => …`) compiles through a
     compiler-generated `_sparseCasesOn` helper. -/
 inductive SparseTag where
