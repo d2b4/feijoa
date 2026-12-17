@@ -46,6 +46,10 @@ source-text scanning:
      the `Init` constants on `countedConstantTime`, and no `MonadTick` instance. A flat helper does
      not recurse and meets the same conditions. Both lists are pinned: a missing or stale entry
      fails. See "Counted functions" below for what the check reads and what it cannot see.
+   - **Proof-only twins** (issue #349): neither the compiled code that `productionRoots` reach nor
+     the Core values of their closure may use a definition on `proofOnlyTwins`, which the proofs
+     reason about beside the counted source production runs. Both lists, `proofOnlyTwins` and
+     `sharedTwinDefinitions`, are pinned.
 -/
 
 open Lean
@@ -168,6 +172,62 @@ def costRatchets : List CostRatchet := [
   { label := "ExtractReduce"
     roots := [`Feijoa.Extract.extWhnfTmFast, `Feijoa.Extract.extNormTyFast]
     allow := [] }
+]
+
+/-- What production runs: the entry point of the `feijoa` executable (`Main.lean`), which reaches
+    the batch checker, extraction and the LSP server. -/
+def productionRoots : List Name := [`main]
+
+/-- The proof-only twins (issue #349): definitions the proofs reason about, each kept beside the
+    counted source (ADR-22) whose `Id` run production calls instead, with a theorem that the run
+    equals the twin (`Eval/Run.lean`, `Conv/Run.lean`, `Conv/HelpersRun.lean`,
+    `Extract/Reduce/Run.lean`). The cost theorems describe the counted sources, so a production
+    call to a twin would be sound and pass every other gate while the cost theorems described code
+    that no longer runs. Nothing that `productionRoots` reaches may use one: not the compiled code
+    (`Lean.IR`, which may not call a twin or a helper the compiler derives from it, such as
+    `whnfTm._redArg`), and not the Core values of the closure, which also show a twin the compiler
+    inlined into its caller. The list covers the kernel reducer (`Eval/Base.lean`,
+    `Eval/LitBase.lean`), conversion (`Conv/Core.lean`), the extraction reducer
+    (`Extract/Reduce/Defs.lean`) and the twins of the `Conv/Helpers.lean` sources that are not in
+    `sharedTwinDefinitions`. `sameFastHead` is not a twin: it is the `Id` run of `sameFastHeadM`.
+    Pinned: in the default run an entry missing from the environment fails. -/
+def proofOnlyTwins : List Name := [
+  -- The kernel reducer and its helpers (`Eval/Base.lean`, `Eval/LitBase.lean`).
+  `Feijoa.Kernel.whnfTy, `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.synthNeutralTyWith,
+  `Feijoa.Kernel.decodeIfF3Ty, `Feijoa.Kernel.tyDown0, `Feijoa.Kernel.hasLitArg,
+  `Feijoa.Kernel.evalNatLit, `Feijoa.Kernel.litAll, `Feijoa.Kernel.litStep, `Feijoa.Kernel.litHead,
+  `Feijoa.Kernel.litRec, `Feijoa.Kernel.litRecIter, `Feijoa.Kernel.litIter, `Feijoa.Kernel.peelSucc,
+  -- Conversion (`Conv/Core.lean`).
+  `Feijoa.Kernel.convTyWith, `Feijoa.Kernel.convTmWith, `Feijoa.Kernel.convNeutWith,
+  `Feijoa.Kernel.convTyStep, `Feijoa.Kernel.convTmStep, `Feijoa.Kernel.convNeutStep,
+  `Feijoa.Kernel.convNeutCoeHitStep, `Feijoa.Kernel.convTyDirect, `Feijoa.Kernel.convTyDirectCore,
+  `Feijoa.Kernel.convTmDirect, `Feijoa.Kernel.convTmDirectCore, `Feijoa.Kernel.convTmCanon,
+  `Feijoa.Kernel.convTmCanonCore, `Feijoa.Kernel.convTmLazy, `Feijoa.Kernel.convNatLit,
+  `Feijoa.Kernel.convAnd, `Feijoa.Kernel.convBranches, `Feijoa.Kernel.convNeutBool,
+  `Feijoa.Kernel.applyBetaSpine, `Feijoa.Kernel.stripLazyApp, `Feijoa.Kernel.stripLazyHead,
+  `Feijoa.Kernel.unfoldConstHeadOnce, `Feijoa.Kernel.inferCodeLvl, `Feijoa.Kernel.inferCodeLvlExact,
+  `Feijoa.Kernel.inferCodeLvlExactStep,
+  -- The extraction reducer (`Extract/Reduce/Defs.lean`).
+  `Feijoa.Extract.extWhnfTy, `Feijoa.Extract.extWhnfTm, `Feijoa.Extract.extNormTyAux,
+  `Feijoa.Extract.extNormTy,
+  -- The remaining twins of the `Conv/Helpers.lean` sources.
+  `Feijoa.Syntax.Lvl.listEqDec, `Feijoa.Syntax.Ctx.dsubstFast, `Feijoa.Syntax.Tm.reflIdFast,
+  `Feijoa.Syntax.truncSqTyFast, `Feijoa.Syntax.quotEqTyFast, `Feijoa.Syntax.quotSetTyFast
+]
+
+/-- Definitions that a `Conv/Helpers.lean` source mirrors but that production also calls for its
+    own purpose, outside the counted reducers, each with the reason. They are not proof-only, so
+    they are not twins. Pinned: in the default run an entry that production no longer reaches
+    fails, and it then belongs on `proofOnlyTwins`; an entry also on `proofOnlyTwins` fails. -/
+def sharedTwinDefinitions : List (Name × String) := [
+  (`Feijoa.Syntax.Lvl.eqDec,
+    "level equivalence of the V2 elaborator (`elvlEqv`, `Frontend/V2/Unify.lean`)"),
+  (`Feijoa.Syntax.Lvl.leDec,
+    "called by `Lvl.eqDec` and `Lvl.ltDec`, the checker's universe check (`Kernel/Check/Defs.lean`)"),
+  (`Feijoa.Syntax.Lvl.nf, "normal form under `Lvl.leDec`"),
+  (`Feijoa.Syntax.Lvl.floorVars, "variable floors under `Lvl.leDec`"),
+  (`Feijoa.Syntax.Ty.listMotiveFast,
+    "the list eliminator's motive in the checker (`bidirStep`, `Kernel/Check/Defs.lean`)")
 ]
 
 /-- The partial applications (`pap`, each allocating a closure) and the applications of unknown
@@ -604,6 +664,9 @@ private structure AuditConfig where
   ratchetRoots : Array Name := #[]
   /-- Counted functions to check (issue #124); by default, every counted function in scope. -/
   countedRoots : Array Name := #[]
+  /-- Production roots whose compiled closure may not call a proof-only twin (issue #349); by
+      default, `productionRoots`. The twins are always `proofOnlyTwins`. -/
+  productionRoots : Array Name := #[]
   /-- `NAME=CONST[,CONST...]`, kept as written: compared with `Name.toString`, so private names
       (`….0.…`) match. -/
   ratchetAllow : Array (String × List String) := #[]
@@ -637,7 +700,7 @@ private def UsageError.code : UsageError → String
 
 private def UsageError.message : UsageError → String
   | .unknownArgument arg =>
-      s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]] [--counted-root N ...]"
+      s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]] [--counted-root N ...] [--production-root N ...]"
   | .badRatchetAllow arg => s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {arg}"
   | .badStrictIrAllow arg => s!"--strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: {arg}"
   | .ratchetAllowNeedsRoot => "--ratchet-allow needs at least one --ratchet-root"
@@ -647,7 +710,7 @@ private def UsageError.message : UsageError → String
   -- asked for, nor report OK when it has nothing to check.
   | .costOnlyWithReplay => "--cost-only skips the hygiene audit and cannot be combined with --replay"
   | .costOnlyNothingToCheck =>
-      "--cost-only with --module/--prefix needs --strict-root, --kernel-root, --ratchet-root or --counted-root"
+      "--cost-only with --module/--prefix needs --strict-root, --kernel-root, --ratchet-root, --counted-root or --production-root"
 
 /-- The line `main` prints for a usage error. -/
 private def UsageError.render (e : UsageError) : String :=
@@ -690,6 +753,8 @@ private def parseArgs : List String → AuditConfig → Except UsageError AuditC
       | _ => .error (.badStrictIrAllow n)
   | "--counted-root" :: n :: rest, cfg =>
       parseArgs rest { cfg with countedRoots := cfg.countedRoots.push (parseModuleName n) }
+  | "--production-root" :: n :: rest, cfg =>
+      parseArgs rest { cfg with productionRoots := cfg.productionRoots.push (parseModuleName n) }
   | "--kernel-wf-allow" :: n :: rest, cfg =>
       parseArgs rest { cfg with kernelWfAllow := cfg.kernelWfAllow.push n }
   | arg :: _, _ => .error (.unknownArgument arg)
@@ -707,7 +772,8 @@ private def costOnlyReplays (c : AuditConfig) : Bool :=
   c.costOnly && c.replay
 private def costOnlyHasNothing (c : AuditConfig) : Bool :=
   c.costOnly && !(c.modules.isEmpty && c.prefixes.isEmpty) &&
-    c.strictRoots.isEmpty && c.kernelRoots.isEmpty && c.ratchetRoots.isEmpty && c.countedRoots.isEmpty
+    c.strictRoots.isEmpty && c.kernelRoots.isEmpty && c.ratchetRoots.isEmpty && c.countedRoots.isEmpty &&
+    c.productionRoots.isEmpty
 
 private def validateConfig (c : AuditConfig) : Except UsageError AuditConfig :=
   if needsRatchetRoot c then .error .ratchetAllowNeedsRoot
@@ -763,7 +829,7 @@ private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
 private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name → Bool)
     (selected : Name → Bool) : Array String × String := Id.run do
   let custom := !(cfg.strictRoots.isEmpty && cfg.kernelRoots.isEmpty && cfg.ratchetRoots.isEmpty &&
-    cfg.countedRoots.isEmpty)
+    cfg.countedRoots.isEmpty && cfg.productionRoots.isEmpty)
   -- The default roots live in the mainline modules: with other modules and no roots, skip.
   if !custom && !(cfg.modules.isEmpty && cfg.prefixes.isEmpty) then
     return (#[], "skipped (custom modules, no cost roots given)")
@@ -776,7 +842,8 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
                  allow := cfg.ratchetAllow.toList }]
     else costRatchets
   let mut errs : Array String := #[]
-  for r in strict ++ kernel ++ ratchets.flatMap (·.roots) do
+  let production := if custom then cfg.productionRoots.toList else productionRoots
+  for r in strict ++ kernel ++ ratchets.flatMap (·.roots) ++ production do
     unless env.contains r do errs := errs.push s!"cost root {r} is not in the environment"
   -- Strict roots: no forbidden constant anywhere in the closure, and no closure allocation in IR.
   let strictCl := costClosure env inScope strict
@@ -887,10 +954,46 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
     for c in countedConstantTime do
       unless used.contains c do
         errs := errs.push s!"counted constant-time list: stale entry {c} (no counted function or flat helper uses it; remove it)"
+  -- Proof-only twins (issue #349): production runs the counted sources, never the definitions
+  -- the proofs reason about. The compiled code names the call; the Core closure also shows a twin
+  -- the compiler inlined into its caller. Only the entries into a twin are reported, not the calls
+  -- among twins and their helpers (`whnfTm._f`, `whnfTm._lam_5`) that follow from them.
+  let twinOf (c : Name) : Option Name := proofOnlyTwins.find? (·.isPrefixOf c)
+  for r in production do
+    if let some t := twinOf r then
+      errs := errs.push s!"proof-only twin {t} reached from production: {r} is a production root"
+  let prodIr := irReach (auditedIrDecls env selected) production
+  for d in prodIr do
+    if (twinOf d.name).isSome then continue
+    if let .fdecl (body := b) .. := d then
+      for c in (irCallees b).eraseDups do
+        if let some t := twinOf c then
+          errs := errs.push s!"proof-only twin {t} reached from production: compiled {d.name} calls {c} (call the Id run of its counted source)"
+  let prodCl := costClosure env inScope production
+  for n in prodCl do
+    if (twinOf n).isSome then continue
+    if let some ci := env.find? n then
+      let used := ci.getUsedConstantsAsSet
+      for t in proofOnlyTwins do
+        if used.contains t then
+          errs := errs.push s!"proof-only twin {t} reached from production: {n} uses it in its Core value or type"
+  if !custom then
+    for t in proofOnlyTwins do
+      unless env.contains t do
+        errs := errs.push s!"proofOnlyTwins: stale entry {t} (not in the environment; remove it)"
+    for t in proofOnlyTwins.eraseDups do
+      if (proofOnlyTwins.filter (· == t)).length > 1 then
+        errs := errs.push s!"proofOnlyTwins: {t} is pinned more than once"
+    for (t, _) in sharedTwinDefinitions do
+      if proofOnlyTwins.contains t then
+        errs := errs.push s!"sharedTwinDefinitions: {t} is also on proofOnlyTwins"
+      unless prodCl.contains t do
+        errs := errs.push s!"sharedTwinDefinitions: stale entry {t} (production no longer reaches it; move it to proofOnlyTwins)"
   let summary := s!"strict {strict.length} roots ({strictCl.length} constants, 0 forbidden; {strictIr.length} IR declarations, 0 pap, {apHits.foldl (· + ·.2) 0} pinned ap), " ++
     s!"kernel {kernel.length} roots ({kernelCl.length} constants, {kernelHits.length} pinned well-founded), " ++
     s!"ratchets [{", ".intercalate ratchetSummary.toList}] pinned, " ++
-    s!"counted {counted.length} functions ({countedLeaves} callees checked)"
+    s!"counted {counted.length} functions ({countedLeaves} callees checked), " ++
+    s!"production {production.length} roots ({prodCl.length} constants, {prodIr.length} IR declarations, 0 of {proofOnlyTwins.length} proof-only twins reached)"
   return (errs, summary)
 
 /-- The modules of the `FeijoaCost` library, which `Feijoa` and `Main` do not import: every `.lean`

@@ -786,8 +786,8 @@ PY
 
 # Cost audit (`feijoa-audit`, issue #100): each planted violation in FeijoaTests/AuditFixtures.lean
 # must fail for its stated reason, and the clean root must pass.
-if ! fixture_build=$(lake build feijoa-audit FeijoaTests.AuditFixtures 2>&1); then
-    echo "COST AUDIT SELF-TEST FAILED: feijoa-audit or FeijoaTests/AuditFixtures.lean does not build" >&2
+if ! fixture_build=$(lake build feijoa-audit FeijoaTests.AuditFixtures FeijoaTests.AuditTwinFixtures 2>&1); then
+    echo "COST AUDIT SELF-TEST FAILED: feijoa-audit or the audit fixtures in FeijoaTests/ do not build" >&2
     echo "$fixture_build" >&2
     exit 1
 fi
@@ -925,6 +925,30 @@ expect_audit_fail "$F.linearHelper in counted function $F.countedSparseCallsLine
     "a recursive helper inside a sparse-match catch-all arm" --counted-root "$F.countedSparseCallsLinear"
 expect_audit_fail "$F.linearHelper in counted function $F.countedMutualCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
     "a recursive helper inside a mutual-inductive counted function" --counted-root "$F.countedMutualCallsLinear"
+# Proof-only twins (#349): the compiled code a production root reaches may not call a definition the
+# proofs reason about in place of its counted source's Id run. One fixture per reducer, and one
+# Conv/Helpers twin, so none of these entries can leave proofOnlyTwins unnoticed.
+T=FeijoaTests.AuditTwinFixtures
+twin_args=(--module "$T" --prefix "$T" --cost-only)
+expect_twin_fail() {
+    local needle=$1 what=$2; shift 2
+    queue_audit_case "fail" "$needle" "$what" "${twin_args[@]}" "$@"
+}
+expect_twin_fail "proof-only twin Feijoa.Kernel.whnfTm reached from production: compiled $T.whnfTmHit calls Feijoa.Kernel.whnfTm" \
+    "a production root calling whnfTm" --production-root "$T.whnfTmHit"
+expect_twin_fail "proof-only twin Feijoa.Kernel.whnfTm reached from production: compiled $T.whnfTmHit calls Feijoa.Kernel.whnfTm" \
+    "whnfTm one call below a production root" --production-root "$T.viaWhnfTmHit"
+expect_twin_fail "proof-only twin Feijoa.Kernel.convTmWith reached from production: compiled $T.convTmWithHit calls Feijoa.Kernel.convTmWith" \
+    "a production root calling convTmWith" --production-root "$T.convTmWithHit"
+expect_twin_fail "proof-only twin Feijoa.Extract.extWhnfTm reached from production: compiled $T.extWhnfTmHit calls Feijoa.Extract.extWhnfTm" \
+    "a production root calling extWhnfTm" --production-root "$T.extWhnfTmHit"
+expect_twin_fail "proof-only twin Feijoa.Kernel.evalNatLit reached from production: compiled $T.evalNatLitHit calls Feijoa.Kernel.evalNatLit" \
+    "a production root calling the Conv/Helpers twin evalNatLit" --production-root "$T.evalNatLitHit"
+# The Core closure is checked too, so a twin the compiler inlined into its caller is still seen.
+expect_twin_fail "proof-only twin Feijoa.Kernel.whnfTm reached from production: $T.whnfTmHit uses it in its Core value or type" \
+    "whnfTm in the Core closure of a production root" --production-root "$T.viaWhnfTmHit"
+queue_audit_case "ok" "" "a production root calling only the Id runs" "${twin_args[@]}" \
+    --production-root "$T.runsClean"
 # Each usage error carries a stable code, `error[CODE]:`, matched here instead of its wording (#203).
 expect_usage_error() {
     local needle=$1 what=$2; shift 2
