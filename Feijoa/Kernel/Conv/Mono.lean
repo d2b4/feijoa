@@ -164,25 +164,25 @@ private theorem inferCodeLvlExactStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f�
   | _, _, Φ, Γ, .app f u => by
       have hfallback :
           OutcomeLe
-            ((synthNeutralTyWith (whnfTy f₁ S Φ Γ) S Γ (.app f u)).bind fun
-              | some T => (whnfTy f₁ S Φ Γ T).bind fun
+            ((synthNeutralTyWith (whnfTyFast f₁ S Φ Γ) S Γ (.app f u)).bind fun
+              | some T => (whnfTyFast f₁ S Φ Γ T).bind fun
                   | .u l => .ok (some l)
                   | _ => rec₁ Φ Γ (.app f u)
               | none => rec₁ Φ Γ (.app f u))
-            ((synthNeutralTyWith (whnfTy f₂ S Φ Γ) S Γ (.app f u)).bind fun
-              | some T => (whnfTy f₂ S Φ Γ T).bind fun
+            ((synthNeutralTyWith (whnfTyFast f₂ S Φ Γ) S Γ (.app f u)).bind fun
+              | some T => (whnfTyFast f₂ S Φ Γ T).bind fun
                   | .u l => .ok (some l)
                   | _ => rec₂ Φ Γ (.app f u)
               | none => rec₂ Φ Γ (.app f u)) :=
-        (synthNeutralTyWith_mono (fun A => whnfTy_mono hle S Φ Γ A) S Γ _).bind fun
+        (synthNeutralTyWith_mono (fun A => whnfTyFast_mono hle S Φ Γ A) S Γ _).bind fun
           | none => hrec Φ Γ _
-          | some T => (whnfTy_mono hle S Φ Γ T).bind fun T' => by
+          | some T => (whnfTyFast_mono hle S Φ Γ T).bind fun T' => by
               split
               · exact .refl _
               · exact hrec Φ Γ _
       simp only [inferCodeLvlExactStep]
       split
-      · exact (whnfTy_mono hle S Φ Γ _).bind fun A' => by
+      · exact (whnfTyFast_mono hle S Φ Γ _).bind fun A' => by
           split
           · exact .refl _
           · exact hrec Φ Γ _
@@ -205,9 +205,9 @@ private theorem inferCodeLvlExactStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f�
   | _, _, Φ, Γ, .quotRec _ _ _ _ _
   | _, _, Φ, Γ, .inlP _ | _, _, Φ, Γ, .inrP _ | _, _, Φ, Γ, .glueP _ _ _ _
   | _, _, Φ, Γ, .pushoutRec _ _ _ _ _ =>
-      (synthNeutralTyWith_mono (fun A => whnfTy_mono hle S Φ Γ A) S Γ _).bind fun
+      (synthNeutralTyWith_mono (fun A => whnfTyFast_mono hle S Φ Γ A) S Γ _).bind fun
         | none => hrec Φ Γ _
-        | some T => (whnfTy_mono hle S Φ Γ T).bind fun T' => by
+        | some T => (whnfTyFast_mono hle S Φ Γ T).bind fun T' => by
             split
             · exact .refl _
             · exact hrec Φ Γ _
@@ -225,7 +225,7 @@ private theorem inferCodeLvlExact_mono (S : Sig) :
   | f₁ + 1, f₂ + 1, hle, _, _, Φ, Γ, t => by
       have hle' : f₁ ≤ f₂ := Nat.le_of_succ_le_succ hle
       refine inferCodeLvlExactStep_mono hle S (fun Φ' Γ' t' => ?_) Φ Γ t
-      refine (whnfTm_mono hle true S Φ' Γ' t').bind fun t'' => ?_
+      refine (whnfTmFast_mono hle true S Φ' Γ' t').bind fun t'' => ?_
       exact .ite (.refl _) (inferCodeLvlExact_mono S f₁ hle' Φ' Γ' t'')
 
 private theorem inferCodeLvl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) :
@@ -558,8 +558,8 @@ private theorem convTyDirectCore_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S
     OutcomeLe (convTyDirectCore f₁ S cty₁ ctm₁ cneut₁ Φ Γ A B)
       (convTyDirectCore f₂ S cty₂ ctm₂ cneut₂ Φ Γ A B) := by
   simp only [convTyDirectCore]
-  refine (whnfTy_mono hle S Φ Γ A).bind fun A' => ?_
-  refine (whnfTy_mono hle S Φ Γ B).bind fun B' => ?_
+  refine (whnfTyFast_mono hle S Φ Γ A).bind fun A' => ?_
+  refine (whnfTyFast_mono hle S Φ Γ B).bind fun B' => ?_
   refine .ite (.refl _) ?_
   split
   · exact convAnd_mono (hTy Φ Γ _ _) (hTy Φ Γ _ _)
@@ -652,7 +652,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       cases o with
       | none => exact .refl _
       | some Tf =>
-          refine (whnfTy_mono hle S Φ Γ Tf).bind fun Tf' => ?_
+          refine (whnfTyFast_mono hle S Φ Γ Tf).bind fun Tf' => ?_
           split
           · exact (hTm Φ Γ _ _ _).bind fun _ => .refl _
           · exact .refl _
@@ -662,14 +662,14 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
     · refine (hNeut Φ Γ _ _).bind fun o => ?_
       cases o with
       | none => exact .refl _
-      | some Tp => exact (whnfTy_mono hle S Φ Γ Tp).bind fun _ => .refl _
+      | some Tp => exact (whnfTyFast_mono hle S Φ Γ Tp).bind fun _ => .refl _
     · exact .refl _
   · -- snd
     split
     · refine (hNeut Φ Γ _ _).bind fun o => ?_
       cases o with
       | none => exact .refl _
-      | some Tp => exact (whnfTy_mono hle S Φ Γ Tp).bind fun _ => .refl _
+      | some Tp => exact (whnfTyFast_mono hle S Φ Γ Tp).bind fun _ => .refl _
     · exact .refl _
   · -- papp
     split
@@ -677,7 +677,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       refine (hNeut Φ Γ _ _).bind fun o => ?_
       cases o with
       | none => exact .refl _
-      | some Tp => exact (whnfTy_mono hle S Φ Γ Tp).bind fun _ => .refl _
+      | some Tp => exact (whnfTyFast_mono hle S Φ Γ Tp).bind fun _ => .refl _
     · exact .refl _
   · -- emptyRec
     split
@@ -702,7 +702,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       cases o with
       | none => exact .refl _
       | some Ts =>
-          refine (whnfTy_mono hle S Φ Γ Ts).bind fun Ts' => ?_
+          refine (whnfTyFast_mono hle S Φ Γ Ts).bind fun Ts' => ?_
           split
           · exact (convAnd_mono (hTy Φ (.snoc Γ _) _ _)
               (convAnd_mono (hTm Φ (.snoc Γ _) _ _ _)
@@ -715,7 +715,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       cases o with
       | none => exact .refl _
       | some Ts =>
-          refine (whnfTy_mono hle S Φ Γ Ts).bind fun Ts' => ?_
+          refine (whnfTyFast_mono hle S Φ Γ Ts).bind fun Ts' => ?_
           split
           · exact (convAnd_mono (hTy Φ (.snoc Γ _) _ _)
               (convAnd_mono (hTm Φ Γ _ _ _)
@@ -735,7 +735,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       cases o with
       | none => exact .refl _
       | some Ts =>
-          refine (whnfTy_mono hle S Φ Γ Ts).bind fun Ts' => ?_
+          refine (whnfTyFast_mono hle S Φ Γ Ts).bind fun Ts' => ?_
           split
           · exact (convAnd_mono (hTy Φ (.snoc Γ _) _ _)
               (convAnd_mono (hTm Φ Γ _ _ _)
@@ -749,7 +749,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       cases o with
       | none => exact .refl _
       | some Ts =>
-          refine (whnfTy_mono hle S Φ Γ Ts).bind fun Ts' => ?_
+          refine (whnfTyFast_mono hle S Φ Γ Ts).bind fun Ts' => ?_
           split
           · exact (convAnd_mono (hTy Φ (.snoc Γ _) _ _)
               (convAnd_mono (hTm Φ (.snoc Γ _) _ _ _)
@@ -762,7 +762,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       cases o with
       | none => exact .refl _
       | some Te =>
-          refine (whnfTy_mono hle S Φ Γ Te).bind fun Te' => ?_
+          refine (whnfTyFast_mono hle S Φ Γ Te).bind fun Te' => ?_
           split
           · exact (convAnd_mono (hTy Φ Γ _ _)
               (convAnd_mono (hTm Φ Γ _ _ _)
@@ -776,7 +776,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       cases o with
       | none => exact .refl _
       | some Tx =>
-          refine (whnfTy_mono hle S Φ Γ Tx).bind fun Tx' => ?_
+          refine (whnfTyFast_mono hle S Φ Γ Tx).bind fun Tx' => ?_
           split
           · exact (convAnd_mono (hTy Φ (.snoc Γ _) _ _)
               (convAnd_mono (hTm Φ (.snoc Γ _) _ _ _)
@@ -790,7 +790,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       cases o with
       | none => exact .refl _
       | some Tx =>
-          refine (whnfTy_mono hle S Φ Γ Tx).bind fun Tx' => ?_
+          refine (whnfTyFast_mono hle S Φ Γ Tx).bind fun Tx' => ?_
           split
           · exact (convAnd_mono (hTy Φ (.snoc Γ _) _ _)
               (convAnd_mono (hTm Φ (.snoc Γ _) _ _ _)
@@ -828,11 +828,11 @@ private theorem convTmLazy_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) :
     OutcomeLe (convTmLazy f₁ S ctm₁ cneut₁ Φ Γ t u A) (convTmLazy f₂ S ctm₂ cneut₂ Φ Γ t u A) := by
   simp only [convTmLazy]
-  refine (whnfTm_mono hle false S Φ Γ t).bind fun t1 => ?_
-  refine (whnfTm_mono hle false S Φ Γ u).bind fun u1 => ?_
+  refine (whnfTmFast_mono hle false S Φ Γ t).bind fun t1 => ?_
+  refine (whnfTmFast_mono hle false S Φ Γ u).bind fun u1 => ?_
   refine .ite (.refl _) ?_
-  refine (whnfTm_mono hle true S Φ Γ t1).bind fun t2 => ?_
-  refine (whnfTm_mono hle true S Φ Γ u1).bind fun u2 => ?_
+  refine (whnfTmFast_mono hle true S Φ Γ t1).bind fun t2 => ?_
+  refine (whnfTmFast_mono hle true S Φ Γ u1).bind fun u2 => ?_
   exact convTmCanon_mono hle S hTm hNeut Φ Γ t2 u2 _
 
 /-- The literal hook is fuel-monotone: `evalNatLit` is (`evalNatLit_mono`), so is the lazy path,
@@ -880,7 +880,7 @@ private theorem convAll_mono (S : Sig) :
                 (convTmDirectCore f₂ S (convTmWith tf f₂ S) (convNeutWith tf f₂ S) Φ Γ t0 u0 A) := by
             intro tf t0 u0
             simp only [convTmDirectCore]
-            refine (whnfTy_mono hle' S Φ Γ A).bind fun A' => ?_
+            refine (whnfTyFast_mono hle' S Φ Γ A).bind fun A' => ?_
             split
             · exact .refl _
             · exact ihTm tf Φ (.snoc Γ _) (.app t0.tshiftFast (.var 0)) (.app u0.tshiftFast (.var 0)) _

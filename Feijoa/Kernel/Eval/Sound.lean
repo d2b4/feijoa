@@ -17,6 +17,16 @@ private theorem faceCtx_dsubst1_dshift {d : Nat} (Φ : FaceCtx d) (r : Dim d) :
       change (ψ.dshift.dsubst1 r) :: (FaceCtx.dsubst (DSub.single r) (FaceCtx.dshift Φ)) = _
       rw [Cof.dsubst1_dshift, ih]
 
+theorem dshift_tyDown0 {d n : Nat} {A : Ty (d + 1) n} {A0 : Ty d n}
+    (h : tyDown0 A = some A0) : A0.dshift = A := by
+  unfold tyDown0 at h
+  split at h
+  · rename_i hA
+    cases h
+    rw [← Ty.dshiftFast_eq]
+    exact hA
+  · cases h
+
 theorem cofEntails_bot_down {d : Nat} {Φ : FaceCtx d} {φ : Cof d}
     (h : CofEntails (φ.dshift :: Φ.dshift) .cbot) : CofEntails (φ :: Φ) .cbot := by
   have h1 := h.dsubst (DSub.single .zero)
