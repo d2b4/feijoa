@@ -3146,4 +3146,50 @@ compile_native_parallel "$scratch" "${num_bins[@]}"
   done
 )
 
+echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field, in V2 and --v1-strict; usage errors without --json or --output"
+python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
+import json, pathlib, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2])
+scratch.mkdir(parents=True, exist_ok=True)
+src = pathlib.Path("examples/NatAdd.fj")
+
+def extract(entry, *args):
+    return subprocess.run([feijoa, "extract", *args, str(src), "--entry", entry],
+                          capture_output=True, text=True, timeout=60)
+
+# Usage: without --json there is no report, and without --output stdout carries the Lean source.
+for extra in ([], ["--json"], ["--output", str(scratch / "u.lean")]):
+    r = extract("Examples.NatAdd.add", "--stats", *extra)
+    assert r.returncode == 2 and "USAGE_ERROR" in r.stderr and "--stats requires --json and --output" in r.stderr, \
+        (extra, r.returncode, r.stderr)
+assert not (scratch / "u.lean").exists()
+
+# The output with --stats is the output without it plus "stats", on success (with and without
+# --verify, in both pipelines) and on an extraction error; the counts repeat exactly, also under
+# --timeout-ms, and the extracted Lean source is the same file.
+cases = [("Examples.NatAdd.add", [], 0), ("Examples.NatAdd.add", ["--v1-strict"], 0),
+         ("Examples.NatAdd.add", ["--verify"], 0), ("Examples.NatAdd.nope", [], 1)]
+for entry, mode, expect in cases:
+    plain_out, stats_out = scratch / "plain.lean", scratch / "stats.lean"
+    plain = extract(entry, "--json", *mode, "--output", str(plain_out))
+    assert plain.returncode == expect, (entry, mode, plain.returncode, plain.stderr)
+    counts = []
+    for extra in ([], [], ["--timeout-ms", "20000"]):
+        r = extract(entry, "--json", "--stats", *mode, *extra, "--output", str(stats_out))
+        assert r.returncode == expect, (entry, mode, r.returncode, r.stderr)
+        out = json.loads(r.stdout if expect == 0 else r.stderr)
+        st = out.pop("stats")
+        assert set(st) == {"allocations", "loadedModules", "sourceBytes"}, st
+        assert all(isinstance(v, int) for v in st.values()) and st["allocations"] > 0, st
+        assert st["loadedModules"] == 1 and st["sourceBytes"] == len(src.read_bytes()), st
+        if expect == 0:
+            assert out == json.loads(plain.stdout.replace(str(plain_out), str(stats_out))), (out, plain.stdout)
+            assert stats_out.read_bytes() == plain_out.read_bytes(), (entry, mode)
+        else:
+            assert out == json.loads(plain.stderr) and out["code"] == "ENTRY_NOT_FOUND", (out, plain.stderr)
+        counts.append(st)
+    assert counts[0] == counts[1] == counts[2], (entry, mode, counts)
+PY
+
 echo "  -> Extraction & CLI integration tests PASSED."
