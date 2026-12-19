@@ -1,8 +1,6 @@
 import Feijoa
 import Feijoa.Cost.Size
 import Feijoa.Cost.ElabLet
-import Feijoa.Cost.Steps
-import Feijoa.Cost.Subst
 import Feijoa.Syntax.FastSubst.Shape
 import Lean.Meta.Basic
 
@@ -80,95 +78,12 @@ example :
       (t.shiftDT dcut ddelta hd tcut tdelta hn).size = t.size :=
   @Feijoa.Syntax.Tm.shiftDT_size_eq
 
--- Issue #124: the shift's own source, run in `Cost`, spends exactly one step per node, cofibration
--- nodes included, and computes what production computes in `Id`.
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
-      (hn : n + tdelta ≤ n') (A : Feijoa.Syntax.Ty d n),
-      (A.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = A.size + A.cofSize :=
-  @Feijoa.Syntax.Ty.shiftDTM_cost
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
-      (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
-      (t.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = t.size + t.cofSize :=
-  @Feijoa.Syntax.Tm.shiftDTM_cost
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
-      (hn : n + tdelta ≤ n') (A : Feijoa.Syntax.Ty d n),
-      (A.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).val =
-        A.shiftDT dcut ddelta hd tcut tdelta hn :=
-  @Feijoa.Syntax.Ty.shiftDTM_val
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
-      (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
-      (t.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).val =
-        t.shiftDT dcut ddelta hd tcut tdelta hn :=
-  @Feijoa.Syntax.Tm.shiftDTM_val
-
--- Issue #124: the dimension and term substitutions' own sources, run in `Cost`. A dimension
--- substitution spends exactly one step per node, cofibration nodes included; a term substitution
--- spends at most `size * (weight + 1)`, one step per node plus each variable's shift of the term it
--- receives. Each computes what production computes in `Id`.
--- Issue #348: only these roots are pinned. Their helper lemmas (`Cof.dshiftAtM_*`,
--- `Cof.dsubstFastAtM_*`, `shiftTermM_*`, `FastTSub.applyVarM_*`) are used in these proofs, so their
--- axioms appear in the roots' `#print axioms` lines.
-example :
-    ∀ {k0 d0 d n : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
-      (A : Feijoa.Syntax.Ty d n),
-      (A.dsubstFastAtM (m := Feijoa.Cost) s dd hd).cost = A.size + A.cofSize :=
-  @Feijoa.Syntax.Ty.dsubstFastAtM_cost
-
-example :
-    ∀ {k0 d0 d n : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
-      (t : Feijoa.Syntax.Tm d n),
-      (t.dsubstFastAtM (m := Feijoa.Cost) s dd hd).cost = t.size + t.cofSize :=
-  @Feijoa.Syntax.Tm.dsubstFastAtM_cost
-
-example :
-    ∀ {k0 d0 d n : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
-      (A : Feijoa.Syntax.Ty d n),
-      (A.dsubstFastAtM (m := Feijoa.Cost) s dd hd).val = A.dsubstFastAt s dd hd :=
-  @Feijoa.Syntax.Ty.dsubstFastAtM_val
-
-example :
-    ∀ {k0 d0 d n : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
-      (t : Feijoa.Syntax.Tm d n),
-      (t.dsubstFastAtM (m := Feijoa.Cost) s dd hd).val = t.dsubstFastAt s dd hd :=
-  @Feijoa.Syntax.Tm.dsubstFastAtM_val
-
-example :
-    ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
-      (hd : d0 + dd = d) (hn : n0 + td = n) (A : Feijoa.Syntax.Ty d n),
-      (A.tsubstFastAtM (m := Feijoa.Cost) s dd td hd hn).cost ≤ A.size * (s.weight + 1) :=
-  @Feijoa.Syntax.Ty.tsubstFastAtM_cost_le
-
-example :
-    ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
-      (hd : d0 + dd = d) (hn : n0 + td = n) (t : Feijoa.Syntax.Tm d n),
-      (t.tsubstFastAtM (m := Feijoa.Cost) s dd td hd hn).cost ≤ t.size * (s.weight + 1) :=
-  @Feijoa.Syntax.Tm.tsubstFastAtM_cost_le
-
-example :
-    ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
-      (hd : d0 + dd = d) (hn : n0 + td = n) (A : Feijoa.Syntax.Ty d n),
-      (A.tsubstFastAtM (m := Feijoa.Cost) s dd td hd hn).val = A.tsubstFastAt s dd td hd hn :=
-  @Feijoa.Syntax.Ty.tsubstFastAtM_val
-
-example :
-    ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
-      (hd : d0 + dd = d) (hn : n0 + td = n) (t : Feijoa.Syntax.Tm d n),
-      (t.tsubstFastAtM (m := Feijoa.Cost) s dd td hd hn).val = t.tsubstFastAt s dd td hd hn :=
-  @Feijoa.Syntax.Tm.tsubstFastAtM_val
-
 -- Issue #387: the shape of the term substitution, pinned as definitional equations. Under a binder
 -- the substitution passes on unchanged with `td + 1` (or `dd + 1`); a variable is one
 -- `FastTSub.applyVar`, whose hit is one `shiftTerm dd td`, a single `shiftDT` pass. A substitution
 -- that shifts once per binder computes the same terms, so the statements alone would still hold for
 -- it; the check after the pins requires each proof to be `rfl`, which such a change cannot keep.
--- These name only the plain functions, so they outlive the `MonadTick` sources (#389).
+-- With the `shiftDT` cases below they replace the step counts retired in #389 (ADR-25).
 section
 open Feijoa.Syntax
 
@@ -392,6 +307,561 @@ example :
         u.shiftDT 0 (dd + 1) (Nat.le_of_eq hd) 0 td (Nat.le_refl _) :=
   @Feijoa.Syntax.shiftTerm_succ
 
+-- Issue #389: the cases of `shiftDT` and of the cofibration shift it calls, one per constructor.
+-- Each field is shifted by one recursive call. They replace `shiftDTM_cost`, so a definition that
+-- traverses a node twice fails the `rfl` check below.
+example :
+    ∀ {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') {a},
+      Cof.dshiftAt (d := d) dcut ddelta hd (.call a) =
+        .call (a.dshiftAt (dcut + 1) ddelta (by omega)) :=
+  @Feijoa.Syntax.Cof.dshiftAt_call
+
+example :
+    ∀ {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') {r s},
+      Cof.dshiftAt dcut ddelta hd (.ceq r s) =
+        .ceq (r.dshiftAt dcut ddelta hd) (s.dshiftAt dcut ddelta hd) :=
+  @Feijoa.Syntax.Cof.dshiftAt_ceq
+
+example :
+    ∀ {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') {a b},
+      Cof.dshiftAt dcut ddelta hd (.cor a b) =
+        .cor (a.dshiftAt dcut ddelta hd) (b.dshiftAt dcut ddelta hd) :=
+  @Feijoa.Syntax.Cof.dshiftAt_cor
+
+example :
+    ∀ {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') {a b},
+      Cof.dshiftAt dcut ddelta hd (.cand a b) =
+        .cand (a.dshiftAt dcut ddelta hd) (b.dshiftAt dcut ddelta hd) :=
+  @Feijoa.Syntax.Cof.dshiftAt_cand
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn .empty =
+        .empty :=
+  @Feijoa.Syntax.Ty.shiftDT_empty
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn .unit =
+        .unit :=
+  @Feijoa.Syntax.Ty.shiftDT_unit
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn .bool =
+        .bool :=
+  @Feijoa.Syntax.Ty.shiftDT_bool
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn .nat =
+        .nat :=
+  @Feijoa.Syntax.Ty.shiftDT_nat
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A B},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.sum A B) =
+        .sum (A.shiftDT dcut ddelta hd tcut tdelta hn) (B.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Ty.shiftDT_sum
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A B},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.pi A B) =
+        .pi (A.shiftDT dcut ddelta hd tcut tdelta hn) (B.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) :=
+  @Feijoa.Syntax.Ty.shiftDT_pi
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A B},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.sigma A B) =
+        .sigma (A.shiftDT dcut ddelta hd tcut tdelta hn) (B.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) :=
+  @Feijoa.Syntax.Ty.shiftDT_sigma
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A a0 a1},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.pathP A a0 a1) =
+        .pathP (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) (a0.shiftDT dcut ddelta hd tcut tdelta hn) (a1.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Ty.shiftDT_pathP
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.u l) =
+        .u l :=
+  @Feijoa.Syntax.Ty.shiftDT_u
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.el a) =
+        .el (a.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Ty.shiftDT_el
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ T e B},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.glue φ T e B) =
+        .glue (φ.dshiftAt dcut ddelta hd) (T.shiftDT dcut ddelta hd tcut tdelta hn) (e.shiftDT dcut ddelta hd tcut tdelta hn) (B.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Ty.shiftDT_glue
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.list A) =
+        .list (A.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Ty.shiftDT_list
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn .s1 =
+        .s1 :=
+  @Feijoa.Syntax.Ty.shiftDT_s1
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.susp A) =
+        .susp (A.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Ty.shiftDT_susp
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.trunc A) =
+        .trunc (A.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Ty.shiftDT_trunc
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A a0 a1},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.id A a0 a1) =
+        .id (A.shiftDT dcut ddelta hd tcut tdelta hn) (a0.shiftDT dcut ddelta hd tcut tdelta hn) (a1.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Ty.shiftDT_id
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A R},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.quot A R) =
+        .quot (A.shiftDT dcut ddelta hd tcut tdelta hn) (R.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega)) :=
+  @Feijoa.Syntax.Ty.shiftDT_quot
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A B C f g},
+      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.pushout A B C f g) =
+        .pushout (A.shiftDT dcut ddelta hd tcut tdelta hn) (B.shiftDT dcut ddelta hd tcut tdelta hn) (C.shiftDT dcut ddelta hd tcut tdelta hn) (f.shiftDT dcut ddelta hd tcut tdelta hn) (g.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Ty.shiftDT_pushout
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {x},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.var x) =
+        if _h : x.val < tcut then .var ⟨x.val, by omega⟩ else .var ⟨x.val + tdelta, by omega⟩ :=
+  @Feijoa.Syntax.Tm.shiftDT_var
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {c ls},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.const c ls) =
+        .const c ls :=
+  @Feijoa.Syntax.Tm.shiftDT_const
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.emptyRec C t) =
+        .emptyRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (t.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_emptyRec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn .tt =
+        .tt :=
+  @Feijoa.Syntax.Tm.shiftDT_tt
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn .true =
+        .true :=
+  @Feijoa.Syntax.Tm.shiftDT_true
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn .false =
+        .false :=
+  @Feijoa.Syntax.Tm.shiftDT_false
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C t u0 u1},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.boolRec C t u0 u1) =
+        .boolRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (t.shiftDT dcut ddelta hd tcut tdelta hn) (u0.shiftDT dcut ddelta hd tcut tdelta hn) (u1.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_boolRec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn .zero =
+        .zero :=
+  @Feijoa.Syntax.Tm.shiftDT_zero
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {k},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.natLit k) =
+        .natLit k :=
+  @Feijoa.Syntax.Tm.shiftDT_natLit
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.succ t) =
+        .succ (t.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_succ
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C z s t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.natRec C z s t) =
+        .natRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (z.shiftDT dcut ddelta hd tcut tdelta hn) (s.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega)) (t.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_natRec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.inl t) =
+        .inl (t.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_inl
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.inr t) =
+        .inr (t.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_inr
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C u v t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.sumRec C u v t) =
+        .sumRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (u.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (v.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (t.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_sumRec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.lam A t) =
+        .lam (A.shiftDT dcut ddelta hd tcut tdelta hn) (t.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) :=
+  @Feijoa.Syntax.Tm.shiftDT_lam
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {f u},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.app f u) =
+        .app (f.shiftDT dcut ddelta hd tcut tdelta hn) (u.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_app
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t u},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.pair t u) =
+        .pair (t.shiftDT dcut ddelta hd tcut tdelta hn) (u.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_pair
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.fst t) =
+        .fst (t.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_fst
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.snd t) =
+        .snd (t.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_snd
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.plam t) =
+        .plam (t.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_plam
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {p r},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.papp p r) =
+        .papp (p.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) :=
+  @Feijoa.Syntax.Tm.shiftDT_papp
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn .abort =
+        .abort :=
+  @Feijoa.Syntax.Tm.shiftDT_abort
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ t ψ u},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.split φ t ψ u) =
+        .split (φ.dshiftAt dcut ddelta hd) (t.shiftDT dcut ddelta hd tcut tdelta hn) (ψ.dshiftAt dcut ddelta hd) (u.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_split
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A r r' φ t b},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.com A r r' φ t b) =
+        .com (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (φ.dshiftAt dcut ddelta hd) (t.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) (b.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_com
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A r r' φ t b},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.fhcom A r r' φ t b) =
+        .fhcom (A.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (φ.dshiftAt dcut ddelta hd) (t.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) (b.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_fhcom
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t A},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.ann t A) =
+        .ann (t.shiftDT dcut ddelta hd tcut tdelta hn) (A.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_ann
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cEmpty l) =
+        .cEmpty l :=
+  @Feijoa.Syntax.Tm.shiftDT_cEmpty
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cUnit l) =
+        .cUnit l :=
+  @Feijoa.Syntax.Tm.shiftDT_cUnit
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cBool l) =
+        .cBool l :=
+  @Feijoa.Syntax.Tm.shiftDT_cBool
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cNat l) =
+        .cNat l :=
+  @Feijoa.Syntax.Tm.shiftDT_cNat
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l j},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cU l j) =
+        .cU l j :=
+  @Feijoa.Syntax.Tm.shiftDT_cU
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a b},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cSum a b) =
+        .cSum (a.shiftDT dcut ddelta hd tcut tdelta hn) (b.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_cSum
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a b},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cPi a b) =
+        .cPi (a.shiftDT dcut ddelta hd tcut tdelta hn) (b.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) :=
+  @Feijoa.Syntax.Tm.shiftDT_cPi
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a b},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cSigma a b) =
+        .cSigma (a.shiftDT dcut ddelta hd tcut tdelta hn) (b.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) :=
+  @Feijoa.Syntax.Tm.shiftDT_cSigma
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a a0 a1},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cPathP a a0 a1) =
+        .cPathP (a.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) (a0.shiftDT dcut ddelta hd tcut tdelta hn) (a1.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_cPathP
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ t e b},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cGlue φ t e b) =
+        .cGlue (φ.dshiftAt dcut ddelta hd) (t.shiftDT dcut ddelta hd tcut tdelta hn) (e.shiftDT dcut ddelta hd tcut tdelta hn) (b.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_cGlue
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.lift a) =
+        .lift (a.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_lift
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ T e B t a},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.glueTm φ T e B t a) =
+        .glueTm (φ.dshiftAt dcut ddelta hd) (T.shiftDT dcut ddelta hd tcut tdelta hn) (e.shiftDT dcut ddelta hd tcut tdelta hn) (B.shiftDT dcut ddelta hd tcut tdelta hn) (t.shiftDT dcut ddelta hd tcut tdelta hn) (a.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_glueTm
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ e B g},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.unglue φ e B g) =
+        .unglue (φ.dshiftAt dcut ddelta hd) (e.shiftDT dcut ddelta hd tcut tdelta hn) (B.shiftDT dcut ddelta hd tcut tdelta hn) (g.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_unglue
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn .nil =
+        .nil :=
+  @Feijoa.Syntax.Tm.shiftDT_nil
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {h t},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cons h t) =
+        .cons (h.shiftDT dcut ddelta hd tcut tdelta hn) (t.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_cons
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C z c xs},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.listRec C z c xs) =
+        .listRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (z.shiftDT dcut ddelta hd tcut tdelta hn) (c.shiftDT dcut ddelta hd (tcut + 3) tdelta (by omega)) (xs.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_listRec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cList a) =
+        .cList (a.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_cList
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn .base =
+        .base :=
+  @Feijoa.Syntax.Tm.shiftDT_base
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {r},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.loop r) =
+        .loop (r.dshiftAt dcut ddelta hd) :=
+  @Feijoa.Syntax.Tm.shiftDT_loop
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C b l x},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.s1Rec C b l x) =
+        .s1Rec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (b.shiftDT dcut ddelta hd tcut tdelta hn) (l.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) (x.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_s1Rec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cS1 l) =
+        .cS1 l :=
+  @Feijoa.Syntax.Tm.shiftDT_cS1
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn .north =
+        .north :=
+  @Feijoa.Syntax.Tm.shiftDT_north
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn .south =
+        .south :=
+  @Feijoa.Syntax.Tm.shiftDT_south
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a r},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.merid a r) =
+        .merid (a.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) :=
+  @Feijoa.Syntax.Tm.shiftDT_merid
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C nTerm sTerm m x},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.suspRec C nTerm sTerm m x) =
+        .suspRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (nTerm.shiftDT dcut ddelta hd tcut tdelta hn) (sTerm.shiftDT dcut ddelta hd tcut tdelta hn) (m.shiftDT (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega)) (x.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_suspRec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A r r' b},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.coeHit A r r' b) =
+        .coeHit (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (b.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_coeHit
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cSusp a) =
+        .cSusp (a.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_cSusp
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.inTrunc a) =
+        .inTrunc (a.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_inTrunc
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {x y r},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.squash x y r) =
+        .squash (x.shiftDT dcut ddelta hd tcut tdelta hn) (y.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) :=
+  @Feijoa.Syntax.Tm.shiftDT_squash
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C f sq x},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.truncRec C f sq x) =
+        .truncRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (f.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (sq.shiftDT dcut ddelta hd tcut tdelta hn) (x.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_truncRec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cTrunc a) =
+        .cTrunc (a.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_cTrunc
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ p},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.idIn φ p) =
+        .idIn (φ.dshiftAt dcut ddelta hd) (p.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_idIn
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A a0 C dTerm e},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.idRec A a0 C dTerm e) =
+        .idRec (A.shiftDT dcut ddelta hd tcut tdelta hn) (a0.shiftDT dcut ddelta hd tcut tdelta hn) (C.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega)) (dTerm.shiftDT dcut ddelta hd tcut tdelta hn) (e.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_idRec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a a0 a1},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cId a a0 a1) =
+        .cId (a.shiftDT dcut ddelta hd tcut tdelta hn) (a0.shiftDT dcut ddelta hd tcut tdelta hn) (a1.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_cId
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.quotIn a) =
+        .quotIn (a.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_quotIn
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a0 a1 rel r},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.quotEq a0 a1 rel r) =
+        .quotEq (a0.shiftDT dcut ddelta hd tcut tdelta hn) (a1.shiftDT dcut ddelta hd tcut tdelta hn) (rel.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) :=
+  @Feijoa.Syntax.Tm.shiftDT_quotEq
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {x y p q r s},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.quotTrunc x y p q r s) =
+        .quotTrunc (x.shiftDT dcut ddelta hd tcut tdelta hn) (y.shiftDT dcut ddelta hd tcut tdelta hn) (p.shiftDT dcut ddelta hd tcut tdelta hn) (q.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) (s.dshiftAt dcut ddelta hd) :=
+  @Feijoa.Syntax.Tm.shiftDT_quotTrunc
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C f eq tr x},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.quotRec C f eq tr x) =
+        .quotRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (f.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (eq.shiftDT dcut ddelta hd tcut tdelta hn) (tr.shiftDT dcut ddelta hd tcut tdelta hn) (x.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_quotRec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a r},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cQuot a r) =
+        .cQuot (a.shiftDT dcut ddelta hd tcut tdelta hn) (r.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega)) :=
+  @Feijoa.Syntax.Tm.shiftDT_cQuot
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.inlP a) =
+        .inlP (a.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_inlP
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {b},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.inrP b) =
+        .inrP (b.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_inrP
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {f g c r},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.glueP f g c r) =
+        .glueP (f.shiftDT dcut ddelta hd tcut tdelta hn) (g.shiftDT dcut ddelta hd tcut tdelta hn) (c.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) :=
+  @Feijoa.Syntax.Tm.shiftDT_glueP
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {M fl fr fg x},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.pushoutRec M fl fr fg x) =
+        .pushoutRec (M.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (fl.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (fr.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (fg.shiftDT (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega)) (x.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_pushoutRec
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a b c f g},
+      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cPushout a b c f g) =
+        .cPushout (a.shiftDT dcut ddelta hd tcut tdelta hn) (b.shiftDT dcut ddelta hd tcut tdelta hn) (c.shiftDT dcut ddelta hd tcut tdelta hn) (f.shiftDT dcut ddelta hd tcut tdelta hn) (g.shiftDT dcut ddelta hd tcut tdelta hn) :=
+  @Feijoa.Syntax.Tm.shiftDT_cPushout
+
 end
 
 -- Issue #387: every substitution-shape pin above holds by `rfl`, so the kernel checked it by
@@ -433,7 +903,99 @@ run_meta do
     ``Feijoa.Syntax.FastTSub.applyVar_spine,
     ``Feijoa.Syntax.shiftTerm_zero_zero,
     ``Feijoa.Syntax.shiftTerm_zero_succ,
-    ``Feijoa.Syntax.shiftTerm_succ] do
+    ``Feijoa.Syntax.shiftTerm_succ,
+    ``Feijoa.Syntax.Cof.dshiftAt_call,
+    ``Feijoa.Syntax.Cof.dshiftAt_ceq,
+    ``Feijoa.Syntax.Cof.dshiftAt_cor,
+    ``Feijoa.Syntax.Cof.dshiftAt_cand,
+    ``Feijoa.Syntax.Ty.shiftDT_empty,
+    ``Feijoa.Syntax.Ty.shiftDT_unit,
+    ``Feijoa.Syntax.Ty.shiftDT_bool,
+    ``Feijoa.Syntax.Ty.shiftDT_nat,
+    ``Feijoa.Syntax.Ty.shiftDT_sum,
+    ``Feijoa.Syntax.Ty.shiftDT_pi,
+    ``Feijoa.Syntax.Ty.shiftDT_sigma,
+    ``Feijoa.Syntax.Ty.shiftDT_pathP,
+    ``Feijoa.Syntax.Ty.shiftDT_u,
+    ``Feijoa.Syntax.Ty.shiftDT_el,
+    ``Feijoa.Syntax.Ty.shiftDT_glue,
+    ``Feijoa.Syntax.Ty.shiftDT_list,
+    ``Feijoa.Syntax.Ty.shiftDT_s1,
+    ``Feijoa.Syntax.Ty.shiftDT_susp,
+    ``Feijoa.Syntax.Ty.shiftDT_trunc,
+    ``Feijoa.Syntax.Ty.shiftDT_id,
+    ``Feijoa.Syntax.Ty.shiftDT_quot,
+    ``Feijoa.Syntax.Ty.shiftDT_pushout,
+    ``Feijoa.Syntax.Tm.shiftDT_var,
+    ``Feijoa.Syntax.Tm.shiftDT_const,
+    ``Feijoa.Syntax.Tm.shiftDT_emptyRec,
+    ``Feijoa.Syntax.Tm.shiftDT_tt,
+    ``Feijoa.Syntax.Tm.shiftDT_true,
+    ``Feijoa.Syntax.Tm.shiftDT_false,
+    ``Feijoa.Syntax.Tm.shiftDT_boolRec,
+    ``Feijoa.Syntax.Tm.shiftDT_zero,
+    ``Feijoa.Syntax.Tm.shiftDT_natLit,
+    ``Feijoa.Syntax.Tm.shiftDT_succ,
+    ``Feijoa.Syntax.Tm.shiftDT_natRec,
+    ``Feijoa.Syntax.Tm.shiftDT_inl,
+    ``Feijoa.Syntax.Tm.shiftDT_inr,
+    ``Feijoa.Syntax.Tm.shiftDT_sumRec,
+    ``Feijoa.Syntax.Tm.shiftDT_lam,
+    ``Feijoa.Syntax.Tm.shiftDT_app,
+    ``Feijoa.Syntax.Tm.shiftDT_pair,
+    ``Feijoa.Syntax.Tm.shiftDT_fst,
+    ``Feijoa.Syntax.Tm.shiftDT_snd,
+    ``Feijoa.Syntax.Tm.shiftDT_plam,
+    ``Feijoa.Syntax.Tm.shiftDT_papp,
+    ``Feijoa.Syntax.Tm.shiftDT_abort,
+    ``Feijoa.Syntax.Tm.shiftDT_split,
+    ``Feijoa.Syntax.Tm.shiftDT_com,
+    ``Feijoa.Syntax.Tm.shiftDT_fhcom,
+    ``Feijoa.Syntax.Tm.shiftDT_ann,
+    ``Feijoa.Syntax.Tm.shiftDT_cEmpty,
+    ``Feijoa.Syntax.Tm.shiftDT_cUnit,
+    ``Feijoa.Syntax.Tm.shiftDT_cBool,
+    ``Feijoa.Syntax.Tm.shiftDT_cNat,
+    ``Feijoa.Syntax.Tm.shiftDT_cU,
+    ``Feijoa.Syntax.Tm.shiftDT_cSum,
+    ``Feijoa.Syntax.Tm.shiftDT_cPi,
+    ``Feijoa.Syntax.Tm.shiftDT_cSigma,
+    ``Feijoa.Syntax.Tm.shiftDT_cPathP,
+    ``Feijoa.Syntax.Tm.shiftDT_cGlue,
+    ``Feijoa.Syntax.Tm.shiftDT_lift,
+    ``Feijoa.Syntax.Tm.shiftDT_glueTm,
+    ``Feijoa.Syntax.Tm.shiftDT_unglue,
+    ``Feijoa.Syntax.Tm.shiftDT_nil,
+    ``Feijoa.Syntax.Tm.shiftDT_cons,
+    ``Feijoa.Syntax.Tm.shiftDT_listRec,
+    ``Feijoa.Syntax.Tm.shiftDT_cList,
+    ``Feijoa.Syntax.Tm.shiftDT_base,
+    ``Feijoa.Syntax.Tm.shiftDT_loop,
+    ``Feijoa.Syntax.Tm.shiftDT_s1Rec,
+    ``Feijoa.Syntax.Tm.shiftDT_cS1,
+    ``Feijoa.Syntax.Tm.shiftDT_north,
+    ``Feijoa.Syntax.Tm.shiftDT_south,
+    ``Feijoa.Syntax.Tm.shiftDT_merid,
+    ``Feijoa.Syntax.Tm.shiftDT_suspRec,
+    ``Feijoa.Syntax.Tm.shiftDT_coeHit,
+    ``Feijoa.Syntax.Tm.shiftDT_cSusp,
+    ``Feijoa.Syntax.Tm.shiftDT_inTrunc,
+    ``Feijoa.Syntax.Tm.shiftDT_squash,
+    ``Feijoa.Syntax.Tm.shiftDT_truncRec,
+    ``Feijoa.Syntax.Tm.shiftDT_cTrunc,
+    ``Feijoa.Syntax.Tm.shiftDT_idIn,
+    ``Feijoa.Syntax.Tm.shiftDT_idRec,
+    ``Feijoa.Syntax.Tm.shiftDT_cId,
+    ``Feijoa.Syntax.Tm.shiftDT_quotIn,
+    ``Feijoa.Syntax.Tm.shiftDT_quotEq,
+    ``Feijoa.Syntax.Tm.shiftDT_quotTrunc,
+    ``Feijoa.Syntax.Tm.shiftDT_quotRec,
+    ``Feijoa.Syntax.Tm.shiftDT_cQuot,
+    ``Feijoa.Syntax.Tm.shiftDT_inlP,
+    ``Feijoa.Syntax.Tm.shiftDT_inrP,
+    ``Feijoa.Syntax.Tm.shiftDT_glueP,
+    ``Feijoa.Syntax.Tm.shiftDT_pushoutRec,
+    ``Feijoa.Syntax.Tm.shiftDT_cPushout] do
     let some (.thmInfo i) := (← getEnv).find? n | throwError m!"{n} is not a theorem"
     let isRfl ← lambdaTelescope i.value fun _ b =>
       pure (b.isAppOfArity ``rfl 2 || b.isAppOfArity ``Eq.refl 2)
@@ -621,18 +1183,6 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst_comp
 #print axioms Feijoa.Syntax.Ty.shiftDT_size_eq
 #print axioms Feijoa.Syntax.Tm.shiftDT_size_eq
-#print axioms Feijoa.Syntax.Ty.shiftDTM_cost
-#print axioms Feijoa.Syntax.Tm.shiftDTM_cost
-#print axioms Feijoa.Syntax.Ty.shiftDTM_val
-#print axioms Feijoa.Syntax.Tm.shiftDTM_val
-#print axioms Feijoa.Syntax.Ty.dsubstFastAtM_cost
-#print axioms Feijoa.Syntax.Tm.dsubstFastAtM_cost
-#print axioms Feijoa.Syntax.Ty.dsubstFastAtM_val
-#print axioms Feijoa.Syntax.Tm.dsubstFastAtM_val
-#print axioms Feijoa.Syntax.Ty.tsubstFastAtM_cost_le
-#print axioms Feijoa.Syntax.Tm.tsubstFastAtM_cost_le
-#print axioms Feijoa.Syntax.Ty.tsubstFastAtM_val
-#print axioms Feijoa.Syntax.Tm.tsubstFastAtM_val
 #print axioms Feijoa.Syntax.Ty.tsubstFastAt_pi
 #print axioms Feijoa.Syntax.Ty.tsubstFastAt_sigma
 #print axioms Feijoa.Syntax.Ty.tsubstFastAt_pathP
@@ -667,6 +1217,98 @@ example :
 #print axioms Feijoa.Syntax.shiftTerm_zero_zero
 #print axioms Feijoa.Syntax.shiftTerm_zero_succ
 #print axioms Feijoa.Syntax.shiftTerm_succ
+#print axioms Feijoa.Syntax.Cof.dshiftAt_call
+#print axioms Feijoa.Syntax.Cof.dshiftAt_ceq
+#print axioms Feijoa.Syntax.Cof.dshiftAt_cor
+#print axioms Feijoa.Syntax.Cof.dshiftAt_cand
+#print axioms Feijoa.Syntax.Ty.shiftDT_empty
+#print axioms Feijoa.Syntax.Ty.shiftDT_unit
+#print axioms Feijoa.Syntax.Ty.shiftDT_bool
+#print axioms Feijoa.Syntax.Ty.shiftDT_nat
+#print axioms Feijoa.Syntax.Ty.shiftDT_sum
+#print axioms Feijoa.Syntax.Ty.shiftDT_pi
+#print axioms Feijoa.Syntax.Ty.shiftDT_sigma
+#print axioms Feijoa.Syntax.Ty.shiftDT_pathP
+#print axioms Feijoa.Syntax.Ty.shiftDT_u
+#print axioms Feijoa.Syntax.Ty.shiftDT_el
+#print axioms Feijoa.Syntax.Ty.shiftDT_glue
+#print axioms Feijoa.Syntax.Ty.shiftDT_list
+#print axioms Feijoa.Syntax.Ty.shiftDT_s1
+#print axioms Feijoa.Syntax.Ty.shiftDT_susp
+#print axioms Feijoa.Syntax.Ty.shiftDT_trunc
+#print axioms Feijoa.Syntax.Ty.shiftDT_id
+#print axioms Feijoa.Syntax.Ty.shiftDT_quot
+#print axioms Feijoa.Syntax.Ty.shiftDT_pushout
+#print axioms Feijoa.Syntax.Tm.shiftDT_var
+#print axioms Feijoa.Syntax.Tm.shiftDT_const
+#print axioms Feijoa.Syntax.Tm.shiftDT_emptyRec
+#print axioms Feijoa.Syntax.Tm.shiftDT_tt
+#print axioms Feijoa.Syntax.Tm.shiftDT_true
+#print axioms Feijoa.Syntax.Tm.shiftDT_false
+#print axioms Feijoa.Syntax.Tm.shiftDT_boolRec
+#print axioms Feijoa.Syntax.Tm.shiftDT_zero
+#print axioms Feijoa.Syntax.Tm.shiftDT_natLit
+#print axioms Feijoa.Syntax.Tm.shiftDT_succ
+#print axioms Feijoa.Syntax.Tm.shiftDT_natRec
+#print axioms Feijoa.Syntax.Tm.shiftDT_inl
+#print axioms Feijoa.Syntax.Tm.shiftDT_inr
+#print axioms Feijoa.Syntax.Tm.shiftDT_sumRec
+#print axioms Feijoa.Syntax.Tm.shiftDT_lam
+#print axioms Feijoa.Syntax.Tm.shiftDT_app
+#print axioms Feijoa.Syntax.Tm.shiftDT_pair
+#print axioms Feijoa.Syntax.Tm.shiftDT_fst
+#print axioms Feijoa.Syntax.Tm.shiftDT_snd
+#print axioms Feijoa.Syntax.Tm.shiftDT_plam
+#print axioms Feijoa.Syntax.Tm.shiftDT_papp
+#print axioms Feijoa.Syntax.Tm.shiftDT_abort
+#print axioms Feijoa.Syntax.Tm.shiftDT_split
+#print axioms Feijoa.Syntax.Tm.shiftDT_com
+#print axioms Feijoa.Syntax.Tm.shiftDT_fhcom
+#print axioms Feijoa.Syntax.Tm.shiftDT_ann
+#print axioms Feijoa.Syntax.Tm.shiftDT_cEmpty
+#print axioms Feijoa.Syntax.Tm.shiftDT_cUnit
+#print axioms Feijoa.Syntax.Tm.shiftDT_cBool
+#print axioms Feijoa.Syntax.Tm.shiftDT_cNat
+#print axioms Feijoa.Syntax.Tm.shiftDT_cU
+#print axioms Feijoa.Syntax.Tm.shiftDT_cSum
+#print axioms Feijoa.Syntax.Tm.shiftDT_cPi
+#print axioms Feijoa.Syntax.Tm.shiftDT_cSigma
+#print axioms Feijoa.Syntax.Tm.shiftDT_cPathP
+#print axioms Feijoa.Syntax.Tm.shiftDT_cGlue
+#print axioms Feijoa.Syntax.Tm.shiftDT_lift
+#print axioms Feijoa.Syntax.Tm.shiftDT_glueTm
+#print axioms Feijoa.Syntax.Tm.shiftDT_unglue
+#print axioms Feijoa.Syntax.Tm.shiftDT_nil
+#print axioms Feijoa.Syntax.Tm.shiftDT_cons
+#print axioms Feijoa.Syntax.Tm.shiftDT_listRec
+#print axioms Feijoa.Syntax.Tm.shiftDT_cList
+#print axioms Feijoa.Syntax.Tm.shiftDT_base
+#print axioms Feijoa.Syntax.Tm.shiftDT_loop
+#print axioms Feijoa.Syntax.Tm.shiftDT_s1Rec
+#print axioms Feijoa.Syntax.Tm.shiftDT_cS1
+#print axioms Feijoa.Syntax.Tm.shiftDT_north
+#print axioms Feijoa.Syntax.Tm.shiftDT_south
+#print axioms Feijoa.Syntax.Tm.shiftDT_merid
+#print axioms Feijoa.Syntax.Tm.shiftDT_suspRec
+#print axioms Feijoa.Syntax.Tm.shiftDT_coeHit
+#print axioms Feijoa.Syntax.Tm.shiftDT_cSusp
+#print axioms Feijoa.Syntax.Tm.shiftDT_inTrunc
+#print axioms Feijoa.Syntax.Tm.shiftDT_squash
+#print axioms Feijoa.Syntax.Tm.shiftDT_truncRec
+#print axioms Feijoa.Syntax.Tm.shiftDT_cTrunc
+#print axioms Feijoa.Syntax.Tm.shiftDT_idIn
+#print axioms Feijoa.Syntax.Tm.shiftDT_idRec
+#print axioms Feijoa.Syntax.Tm.shiftDT_cId
+#print axioms Feijoa.Syntax.Tm.shiftDT_quotIn
+#print axioms Feijoa.Syntax.Tm.shiftDT_quotEq
+#print axioms Feijoa.Syntax.Tm.shiftDT_quotTrunc
+#print axioms Feijoa.Syntax.Tm.shiftDT_quotRec
+#print axioms Feijoa.Syntax.Tm.shiftDT_cQuot
+#print axioms Feijoa.Syntax.Tm.shiftDT_inlP
+#print axioms Feijoa.Syntax.Tm.shiftDT_inrP
+#print axioms Feijoa.Syntax.Tm.shiftDT_glueP
+#print axioms Feijoa.Syntax.Tm.shiftDT_pushoutRec
+#print axioms Feijoa.Syntax.Tm.shiftDT_cPushout
 #print axioms Feijoa.Kernel.dshift_tyDown0
 #print axioms Feijoa.Syntax.Tm.lsubstFast_eq
 #print axioms Feijoa.Syntax.Cof.beqFast_eq

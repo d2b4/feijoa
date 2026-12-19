@@ -1,7 +1,7 @@
 # Design Note: Deterministic Kernel Step Budget (`D10` Follow-Up)
 
 **Status:** Design note (`PLAN.md` Phase 11 follow-up; no kernel changes landed yet).  
-**Related:** [`kernel.md`](kernel.md), [`v3-tooling.md`](v3-tooling.md), `Main.lean` (`--timeout-ms`, `--fuel`). [ADR-22](../decisions.md#adr-22-cost-proofs-on-a-single-monadic-source) (#124) rejects this note's Option 1 for cost proofs and proves per-function step counts on one monadic source instead, which starts Option 3's single-step cost bounds.
+**Related:** [`kernel.md`](kernel.md), [`v3-tooling.md`](v3-tooling.md), `Main.lean` (`--timeout-ms`, `--fuel`). [ADR-22](../decisions.md#adr-22-cost-proofs-on-a-single-monadic-source) (#124) rejected this note's Option 1 for cost proofs and proved per-function step counts on one monadic source instead; [ADR-25](../decisions/adr-25-retire-monadtick.md) (#389) retired those counts, and names a step budget built here as what would bring counting back.
 
 ---
 

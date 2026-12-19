@@ -141,15 +141,14 @@ specification in `Feijoa/Syntax/Subst.lean`:
    ```
    - Increments `dcut` under dimension binders and `tcut` under term binders with plain `Nat`
      addition—zero closures, zero `Fin.cases`, zero dependent casts on `Ty`/`Tm`.
-   - **One source, counted in proofs (issue #124, [ADR-22](../decisions.md#adr-22-cost-proofs-on-a-single-monadic-source)):**
-     the traversal is written once as `Ty.shiftDTM`/`Tm.shiftDTM`, over any monad with a
-     `MonadTick.tick` (`Feijoa/Syntax/Tick.lean`), with one tick per `Ty` or `Tm` node; cofibrations go through `Cof.dshiftAtM`, one tick per `Cof` node.
-     `shiftDT` runs it in `Id`, where `tick` is `pure ()`; `@[specialize]` compiles that instance
-     to closure-free code, which the strict cost audit checks. `Feijoa/Cost/Steps.lean` runs the
-     same source in the counting monad `Cost` and proves the count is exactly the input's
-     `size + cofSize` (`shiftDTM_cost`) and the result is production's (`shiftDTM_val`). The per-case equations of
-     the plain definition hold by `rfl` (`Ty.shiftDT_sum`, …), and the proofs below unfold through
-     them.
+   - **One pass per node (issue #389, [ADR-25](../decisions/adr-25-retire-monadtick.md)):**
+     `shiftDT` and `Cof.dshiftAt` are plain structural recursion, compiled to closure-free code
+     that the strict cost audit checks. Every case is stated as an equation in
+     [`FastSubst/Shape.lean`](../../Feijoa/Syntax/FastSubst/Shape.lean) (`Ty.shiftDT_sum`, …;
+     `Cof.dshiftAt_call` is in `FastSubst/Sound.lean`) and pinned in `Feijoa/Audit.lean`, which
+     requires each to be proved by `rfl`: each field is shifted by one recursive call, so a
+     definition that visits a node twice fails the gate. From #124 to #389 the traversal was the
+     `Id` run of a `MonadTick` source whose step count `shiftDTM_cost` proved instead.
    - At `.var x`: if `x.val < tcut` returns `.var ⟨x.val, _⟩`, else `.var ⟨x.val + tdelta, _⟩`.
    - **Equivalence (`Ty.shiftDT_eq`, `Tm.shiftDT_eq`):**
      ```lean
@@ -187,14 +186,12 @@ specification in `Feijoa/Syntax/Subst.lean`:
      shifts the substituted term once via `shiftTerm` ($O(1)$ identity when `ddepth = 0 ∧ tdepth = 0`,
      single `shiftDT` pass otherwise); otherwise shifts the outer variable by an integer offset in
      $O(1)$.
-   - **Counted (issue #124):** `tsubstFastAt`, `applyVar` and `shiftTerm` are the `Id` runs of
-     `Ty.tsubstFastAtM`/`Tm.tsubstFastAtM`, `FastTSub.applyVarM` and `shiftTermM`, with one tick per
-     node plus the substituted term's `shiftDTM` ticks at a variable. `Feijoa/Cost/Subst.lean` bounds
-     the count by `size * (FastTSub.weight s + 1)` (`tsubstFastAtM_cost_le`).
-   - **Shape (issue #387):** `Feijoa/Audit.lean` pins the binder and variable equations of
-     `tsubstFastAt`, the hits of `FastTSub.applyVar` ([`FastSubst/Shape.lean`](../../Feijoa/Syntax/FastSubst/Shape.lean))
+   - **Shape (issues #387, #389):** `Feijoa/Audit.lean` pins the binder and variable equations of
+     `tsubstFastAt` and the hits of `FastTSub.applyVar` (both in [`FastSubst/Shape.lean`](../../Feijoa/Syntax/FastSubst/Shape.lean))
      and the cases of `shiftTerm`, and requires each to be proved by `rfl`. They state the
-     once-per-term shift without counting steps, so they outlive the counted sources (#389).
+     once-per-term shift without counting steps. Until #389 the step count
+     `tsubstFastAtM_cost_le` bounded the work by `size * (FastTSub.weight s + 1)` as well. The
+     non-binder cases are not pinned, so a second pass over a field there is unguarded ([ADR-25](../decisions/adr-25-retire-monadtick.md)).
    - **Equivalence (`Ty.tsubstFast_eq`, `Tm.tsubstFast_eq`):**
      `A.tsubstFast s = A.tsubst s.toTSub` and `t.tsubstFast s = t.tsubst s.toTSub`, with direct
      corollaries for `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, and each eliminator substitution.
@@ -206,9 +203,9 @@ specification in `Feijoa/Syntax/Subst.lean`:
      thread an integer `ddepth : Nat` with zero `DSub.lift` closures and zero `Fin.cases` under
      binders, proved equal (`Ty.dsubstFast_eq`, `Tm.dsubstFast_eq`, `Ctx.dsubstFast_eq`) to
      `dsubst` / `dsubst1`.
-   - **Counted (issue #124):** `{Cof,Ty,Tm}.dsubstFastAt` are the `Id` runs of
-     `{Cof,Ty,Tm}.dsubstFastAtM`, one tick per node; the count is exactly `size + cofSize`
-     (`dsubstFastAtM_cost`, `Feijoa/Cost/Subst.lean`). `Dim.dsubstFastAt` stays a flat helper.
+   - `{Cof,Ty,Tm}.dsubstFastAt` are plain structural recursion. Until #389 a step count
+     (`dsubstFastAtM_cost`) proved one step per node; their cases are not pinned since
+     ([ADR-25](../decisions/adr-25-retire-monadtick.md)).
    - `Ty.listMotiveFast` specializes `shiftDT` (`tcut = 1, tdelta = 1`) with zero closures, proved
      equal (`Ty.listMotiveFast_eq`) to `Ty.tren TRen.listMotive`.
 
