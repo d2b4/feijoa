@@ -213,6 +213,37 @@ done
 [[ "$("$feijoa_bin" check "$scratch/parity/Good.fj" > /dev/null 2>&1; echo $?)" -eq 0 ]] || fail "Good.fj must be accepted"
 grep -q '^goals' "$scratch/parity/Hole.ctl.txt" || fail "open goal must be tagged 'goals', got: $(head -1 "$scratch/parity/Hole.ctl.txt")"
 
+echo "  -> [#375] check --goals elaborates a recursive root match with trailing parameters as batch check does"
+# Batch check generalizes the trailing parameter `m` into the recursor motive (D15), so `g k j`
+# is structural; the goal pass used to skip that path and report NON_STRUCTURAL_RECURSION (as on
+# lib/Foundations/Naturals.fj `sub`). Both now share `elabV2DeclBody` (Feijoa/Frontend/V2/Elab.lean).
+mkdir -p "$scratch/p375"
+g375='match n with | zero => zero | succ k => match m with | zero => succ k | succ j => g k j end end'
+printf 'module G\n\ndef g (n m : Nat) : Nat := %s\n' "$g375" > "$scratch/p375/G.fj"
+printf 'module GHole\n\ndef g (n m : Nat) : Nat := %s\n' "${g375/zero => zero |/zero => ?z |}" > "$scratch/p375/GHole.fj"
+printf 'module GBad\n\ndef g (n m : Nat) : Nat := %s\n' "${g375/g k j/g n j}" > "$scratch/p375/GBad.fj"
+for f in G GHole GBad; do
+  set +e
+  "$feijoa_bin" check --json "$scratch/p375/$f.fj" > /dev/null 2> "$scratch/p375/$f.batch.json"
+  rc_batch=$?
+  "$feijoa_bin" check --goals --json "$scratch/p375/$f.fj" > "$scratch/p375/$f.goals.json" 2>&1
+  rc_goals=$?
+  set -e
+  [[ "$rc_batch" -eq "$rc_goals" ]] || fail "$f.fj: check exit $rc_batch but check --goals exit $rc_goals: $(head -c 300 "$scratch/p375/$f.goals.json")"
+done
+python3 - "$scratch/p375" <<'PY' || fail "#375: check --goals verdicts differ from their stated reasons"
+import json, sys, pathlib
+d = pathlib.Path(sys.argv[1]); ld = lambda n: json.loads((d / n).read_text())
+assert ld("G.goals.json")["status"] == "ok", ld("G.goals.json")
+hole = ld("GHole.goals.json")
+assert hole["status"] == "goals" and [g["hole"] for g in hole["goals"]] == ["z"], hole
+assert hole["goals"][0]["target"] == "Nat", hole
+assert ld("GHole.batch.json")["code"] == "UNSOLVED_HOLE", ld("GHole.batch.json")
+# Negative control: `g n j` does not descend on `n`, so both paths still refuse it for that reason.
+assert ld("GBad.batch.json")["code"] == "NON_STRUCTURAL_RECURSION", ld("GBad.batch.json")
+assert ld("GBad.goals.json")["code"] == "NON_STRUCTURAL_RECURSION", ld("GBad.goals.json")
+PY
+
 echo "  -> [#93] A character outside the BMP reaches the LSP intact: the same diagnostic as batch check"
 # The agent tools send JSON with Python's default ensure_ascii, so U+1D53D travels as the
 # surrogate pair \ud835\udd3d. It used to decode to "??", two holes: EXPECTED_IDENT at 3:17
