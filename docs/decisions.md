@@ -17,6 +17,7 @@ Status labels:
 - **Trial not run:** A trial was proposed but has not been run. The entry records the default in force until it is.
 - **Owner decision:** Set by the owner. It changes only through the owner.
 - **Accepted (narrowed):** The owner accepted the decision for less than its trial covered; the entry states the scope rule and what would reopen it.
+- **Superseded:** A later ADR, named in the entry, replaced the decision. The entry stays as the record of what was tried and why.
 
 ## Summary table
 
@@ -45,7 +46,7 @@ ADR-01 to ADR-23. Later records are the files in [decisions/](decisions/README.m
 | ADR-19 | Classes and instance search | Working assumption (trial) (trial run 2026-12-19, #350) | Structures passed explicitly until the owner approves the validator rule; the trial recommends restricted instance arguments with a verified slot check ([design/instance-args.md](design/instance-args.md)) |
 | ADR-20 | Numeric literals | Implemented & verified (`M10.0n`, 2026-11-27; completeness #14) | A core literal `Tm.natLit k` with two equations and a verified kernel evaluator for recursion with motive `Nat` over literals; no kernel primitive arithmetic |
 | ADR-21 | Zero-closure substitution and direct conversion dispatch | Implemented & verified (`M10.0d`, 2026-11-27) | `FastSubst` proved equal to `Subst`, and the kernel calls it |
-| ADR-22 | Cost proofs on one monadic source | Accepted (narrowed), 2026-12-17 (#358) | A function stays a counted `MonadTick` source only if its `Id` run is its one definition, its bound is closed-form in input size, and it is not monadic only for the flat-helper rule; `feijoa-audit` rejects second definitions |
+| ADR-22 | Cost proofs on one monadic source | Superseded by ADR-25, 2026-12-19 (#367, #389) | A function stays a counted `MonadTick` source only if its `Id` run is its one definition, its bound is closed-form in input size, and it is not monadic only for the flat-helper rule; `feijoa-audit` rejects second definitions |
 | ADR-23 | Local files are trusted; security is a non-goal | Owner decision (2026-12-04) | Files on disk, the cache included, are trusted like the sources and the binary; no analysis, design or tests against forged files |
 
 ---
@@ -249,7 +250,7 @@ ADR-01 to ADR-23. Later records are the files in [decisions/](decisions/README.m
 - **What would change our mind:** Future higher-path libraries where Kan reducts in deep contexts dominate (route the Kan reducts through `FastSubst`), or where unshared β-substitution produces exponential term-size blowup even with zero-closure substitution (motivating environment-based NbE or explicit sharing).
 
 ### ADR-22: Cost proofs on a single monadic source
-- **Status:** Accepted (narrowed), 2026-12-17. Dan accepted the three-part scope rule below on #346, as amended in #358. The trial converted every function #124 names; under the rule, only sources that meet all three parts stay counted, and the leaf batches #362, #363 and #364 turn the rest back into plain pure code.
+- **Status:** Superseded, 2026-12-19, by [ADR-25](decisions/adr-25-retire-monadtick.md): Dan decided on #367 to retire `MonadTick` entirely, and #389 removed the last counted sources and the counted-function audit. The text below is the record as it stood before. It was Accepted (narrowed), 2026-12-17. Dan accepted the three-part scope rule below on #346, as amended in #358. The trial converted every function #124 names; under the rule, only sources that meet all three parts stay counted, and the leaf batches #362, #363 and #364 turn the rest back into plain pure code.
 - **Scope rule (owner, 2026-12-17, #358):**
   > A function stays a counted `MonadTick` source only if all three hold: (a) production and its proofs use its `Id` run as the one definition, with no reference twin; (b) its cost theorem is closed-form in input size, with no callback-cost or guard term; (c) it is not monadic only to satisfy the flat-helper rule. Everything else is plain pure code, guarded by the compiled-code audit and the allocation scaling tests.
 - **Why the scope was narrowed:**
