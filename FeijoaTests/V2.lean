@@ -1,11 +1,11 @@
 import FeijoaTests.V2.Core
+import FeijoaTests.V2.InstanceSlotTypes
 import FeijoaTests.V2.Cache
 import FeijoaTests.V2.Hygiene
 import FeijoaTests.V2.Features
 import FeijoaTests.V2.Recent
 import FeijoaTests.V2.InstanceArgs
 import FeijoaTests.V2.InstanceMethods
-import FeijoaTests.V2.InstanceSlotTypes
 
 /-!
 # `V2` Certifying Front-End Unit & Negative Test Barrel (`FeijoaTests.V2`)
