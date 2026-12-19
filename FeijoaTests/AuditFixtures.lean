@@ -445,4 +445,111 @@ theorem twinFlipRef_eq : (n : Nat) → twinFlipRef n = Id.run (twinFlipM n)
       show twinFlipRef n + 1 = Id.run (twinFlipM n) + 1
       rw [twinFlipRef_eq n]
 
+/-! ### Call-by-value traps (issue #366)
+
+`feijoa-audit --cbv-probe` reads these. It reports and never fails, so
+`scripts/test-verify-gates.sh` pins each fixture's finding count in both modes; the research-log
+entry of 2026-12-19 explains each row. The default `verify.sh` runs the probe on nothing else. -/
+
+/-- `withLamExpected` before #249: the synthesis result `kNone` is taken by value. -/
+def lamExpectedEager (expected : Option Nat) (kNone : Nat) (kSome : Nat → Nat) : Nat :=
+  match expected with
+  | none => kNone
+  | some e => kSome e
+
+/-- #249's shape: every level computes the `none` result and then discards it when an expected
+    value is given, so `n` levels cost `2^n`. The waste is across a call (interprocedural). -/
+def eagerParamHit : List Nat → Option Nat → Nat
+  | [], _ => 0
+  | x :: xs, expected =>
+      lamExpectedEager expected (eagerParamHit xs none + x) (fun e => eagerParamHit xs (some e) + e)
+
+/-- `withLamExpected` since #249: `kNone` is a thunk. -/
+def lamExpectedThunk (expected : Option Nat) (kNone : Unit → Nat) (kSome : Nat → Nat) : Nat :=
+  match expected with
+  | none => kNone ()
+  | some e => kSome e
+
+/-- #249's fix: no call is made before it is needed. Clean. -/
+def thunkParamClean : List Nat → Option Nat → Nat
+  | [], _ => 0
+  | x :: xs, expected =>
+      lamExpectedThunk expected (fun () => thunkParamClean xs none + x)
+        (fun e => thunkParamClean xs (some e) + e)
+
+/-- Three tags, so a `match` has a branch that ignores a value the other two use. -/
+inductive CbvTag where
+  | keep
+  | bump
+  | stop
+
+/-- A strict `let` the compiler cannot float into one branch, because two branches use it: the
+    `stop` branch still pays for the recursive call. -/
+def strictLetHit : List CbvTag → Nat
+  | [] => 0
+  | t :: ts =>
+      let r := strictLetHit ts
+      match t with
+      | .keep => r
+      | .bump => r + 1
+      | .stop => 0
+
+/-- A step function that recurses through its callback `go`, as `bidirStep` does through `recTm`,
+    with the callback's result a strict `let` that the `stop` branch ignores. `noinline` stands for
+    a step function too large to inline, as `bidirStep` is. -/
+@[noinline] def strictLetStep (go : List CbvTag → Nat) : List CbvTag → Nat
+  | [] => 0
+  | t :: ts =>
+      let r := go ts
+      match t with
+      | .keep => r
+      | .bump => r + 1
+      | .stop => 0
+
+/-- Ties the knot as `bidir` does: passes itself to the step function, so `go` is a recursive
+    callback and the strict `let` in `strictLetStep` is a recursive call. -/
+def strictLetLoopHit : Nat → List CbvTag → Nat
+  | 0, _ => 0
+  | fuel + 1, ts => strictLetStep (strictLetLoopHit fuel) ts
+
+/-- `strictLetStep` with a `Bool` parameter, so a partial application of it goes through the
+    compiler's `strictLetBoxedStep._boxed` wrapper (#380 review). -/
+@[noinline] def strictLetBoxedStep (go : List CbvTag → Nat) (flag : Bool) : List CbvTag → Nat
+  | [] => 0
+  | t :: ts =>
+      let r := go ts
+      match t with
+      | .keep => r
+      | .bump => if flag then r + 1 else r
+      | .stop => 0
+
+/-- Applies a function, so the step function below is passed partially applied. -/
+@[noinline] def applyTo (f : List CbvTag → Nat) (ts : List CbvTag) : Nat := f ts
+
+/-- Ties the knot through `pap strictLetBoxedStep._boxed`: the callback is recorded on the wrapper
+    and must count for `strictLetBoxedStep` as well. -/
+def strictLetBoxedLoopHit : Nat → Bool → List CbvTag → Nat
+  | 0, _, _ => 0
+  | fuel + 1, flag, ts => applyTo (strictLetBoxedStep (strictLetBoxedLoopHit fuel flag) flag) ts
+
+/-- The same strict `let` through a callback that no caller in scope supplies, so the probe cannot
+    tell it is recursive: reported only with `--cbv-all-closures`. -/
+def strictLetOpenCallback (go : Nat → Nat) : List CbvTag → Nat
+  | [] => 0
+  | t :: ts =>
+      let r := go ts.length
+      match t with
+      | .keep => r + strictLetOpenCallback go ts
+      | .bump => r + 1
+      | .stop => strictLetOpenCallback go ts
+
+/-- `a || b` with `b` a strict `let`: the compiler floats `b` into the branch that needs it, so the
+    compiled code is lazy. Clean. -/
+def strictLetFloated (go : Nat → Bool) : List Nat → Bool
+  | [] => false
+  | x :: xs =>
+      let a := go x
+      let b := strictLetFloated go xs
+      a || b
+
 end FeijoaTests.AuditFixtures

@@ -985,6 +985,36 @@ expect_usage_error "error[BAD_STRICT_IR_ALLOW]: " \
     --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=1_0"
 expect_usage_error "error[UNKNOWN_ARGUMENT]: " \
     "a flag without its value" "${fix_args[@]}" --strict-root "$F.cleanRoot" --module
+# The call-by-value probe runs alone (#366), so a check asked for beside it is refused, whichever
+# probe flag turns it on.
+cbv_args=(--module "$F" --prefix "$F")
+expect_usage_error "error[CBV_PROBE_WITH_OTHER]:" \
+    "--cbv-probe with --replay" "${cbv_args[@]}" --cbv-probe --replay
+expect_usage_error "error[CBV_PROBE_WITH_OTHER]:" \
+    "--cbv-all-closures with --cost-only" "${cbv_args[@]}" --cost-only --strict-root "$F.cleanRoot" \
+    --cbv-all-closures
+expect_usage_error "error[CBV_PROBE_WITH_OTHER]:" \
+    "--cbv-root with a cost root" "${cbv_args[@]}" --cbv-root "$F.strictLetHit" \
+    --counted-root "$F.countedClean"
+# The probe reports and never fails, so each fixture's finding count is pinned here, in the default
+# mode and with --cbv-all-closures, with the declaration of the first finding (#380 review). A
+# compiler bump that floats or keeps a `let` differently shows up as a changed count.
+expect_cbv() {
+    local root=$1 count=$2 where=$3; shift 3
+    local needle="declarations, $count finding(s)"
+    if [ -n "$where" ]; then needle+=$'\n'"  - $F.$where: "; fi
+    queue_audit_case "probe" "$needle" "--cbv-root $root $*" "${cbv_args[@]}" --cbv-root "$F.$root" "$@"
+}
+for mode in "" --cbv-all-closures; do
+    expect_cbv eagerParamHit 1 eagerParamHit $mode
+    expect_cbv thunkParamClean 0 "" $mode
+    expect_cbv strictLetHit 1 strictLetHit $mode
+    expect_cbv strictLetLoopHit 1 strictLetStep $mode
+    expect_cbv strictLetBoxedLoopHit 1 strictLetBoxedStep $mode
+    expect_cbv strictLetFloated 0 "" $mode
+done
+expect_cbv strictLetOpenCallback 0 ""
+expect_cbv strictLetOpenCallback 1 strictLetOpenCallback --cbv-all-closures
 queue_audit_case "ok" "" "the clean configuration" "${fix_args[@]}" \
     --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
@@ -1036,6 +1066,10 @@ for mode, needle, what, rc, out in results:
             sys.stderr.write(
                 f"COST AUDIT SELF-TEST FAILED: {what} (exit {rc}, expected 2) did not report: {needle}\n{out}"
             )
+            sys.exit(1)
+    elif mode == "probe":
+        if rc != 0 or needle not in out:
+            sys.stderr.write(f"COST AUDIT SELF-TEST FAILED: cbv probe {what} (exit {rc}) did not report: {needle}\n{out}")
             sys.exit(1)
     elif mode == "ok":
         if rc != 0:

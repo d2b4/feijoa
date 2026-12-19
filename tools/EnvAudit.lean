@@ -50,6 +50,8 @@ source-text scanning:
      than `Id.run (fM …)` may carry a counted function's production name or be bridged to its `Id`
      run by a theorem, apart from the pinned `countedTwins` (which only shrinks) and
      `countedSpecs`. See "One definition per counted function" below.
+5. With `--cbv-probe`, runs only the call-by-value trap probe (issue #366), which lists recursive
+   work computed before a branch that ignores it and never fails. See "Call-by-value trap probe".
 -/
 
 open Lean
@@ -621,6 +623,12 @@ private structure AuditConfig where
   strictIrAllow : Array (String × Nat) := #[]
   /-- Replaces `kernelWfAllow` (custom configurations only), kept as written. -/
   kernelWfAllow : Array String := #[]
+  /-- Run only the call-by-value trap probe (issue #366), which reports and never fails. -/
+  cbvProbe : Bool := false
+  /-- The probe's roots; by default, `cbvProbeRoots`. -/
+  cbvRoots : Array Name := #[]
+  /-- Count every call through a closure as expensive, not only recursive callbacks. -/
+  cbvAllClosures : Bool := false
 
 /-- A usage error of `feijoa-audit` (issue #203). `main` prints `error[<code>]: <message>` and exits
     `2`. The self-tests in `scripts/test-verify-gates.sh` match the stable code, not the wording. -/
@@ -633,6 +641,7 @@ private inductive UsageError where
   | kernelWfAllowNeedsRoot
   | costOnlyWithReplay
   | costOnlyNothingToCheck
+  | cbvProbeWithOther
   deriving DecidableEq, Repr
 
 private def UsageError.code : UsageError → String
@@ -644,10 +653,11 @@ private def UsageError.code : UsageError → String
   | .kernelWfAllowNeedsRoot => "KERNEL_WF_ALLOW_NEEDS_ROOT"
   | .costOnlyWithReplay => "COST_ONLY_WITH_REPLAY"
   | .costOnlyNothingToCheck => "COST_ONLY_NOTHING_TO_CHECK"
+  | .cbvProbeWithOther => "CBV_PROBE_WITH_OTHER"
 
 private def UsageError.message : UsageError → String
   | .unknownArgument arg =>
-      s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]] [--counted-root N ...]"
+      s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]] [--counted-root N ...] [--cbv-probe [--cbv-root N ...] [--cbv-all-closures]]"
   | .badRatchetAllow arg => s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {arg}"
   | .badStrictIrAllow arg => s!"--strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: {arg}"
   | .ratchetAllowNeedsRoot => "--ratchet-allow needs at least one --ratchet-root"
@@ -658,6 +668,8 @@ private def UsageError.message : UsageError → String
   | .costOnlyWithReplay => "--cost-only skips the hygiene audit and cannot be combined with --replay"
   | .costOnlyNothingToCheck =>
       "--cost-only with --module/--prefix needs --strict-root, --kernel-root, --ratchet-root or --counted-root"
+  | .cbvProbeWithOther =>
+      "--cbv-probe runs only the probe and cannot be combined with --replay, --cost-only or cost roots"
 
 /-- The line `main` prints for a usage error. -/
 private def UsageError.render (e : UsageError) : String :=
@@ -702,6 +714,12 @@ private def parseArgs : List String → AuditConfig → Except UsageError AuditC
       parseArgs rest { cfg with countedRoots := cfg.countedRoots.push (parseModuleName n) }
   | "--kernel-wf-allow" :: n :: rest, cfg =>
       parseArgs rest { cfg with kernelWfAllow := cfg.kernelWfAllow.push n }
+  | "--cbv-probe" :: rest, cfg =>
+      parseArgs rest { cfg with cbvProbe := true }
+  | "--cbv-all-closures" :: rest, cfg =>
+      parseArgs rest { cfg with cbvProbe := true, cbvAllClosures := true }
+  | "--cbv-root" :: n :: rest, cfg =>
+      parseArgs rest { cfg with cbvProbe := true, cbvRoots := cfg.cbvRoots.push (parseModuleName n) }
   | arg :: _, _ => .error (.unknownArgument arg)
 
 /-! The cross-flag rules, each as a named precondition, applied by `validateConfig` in this
@@ -718,6 +736,10 @@ private def costOnlyReplays (c : AuditConfig) : Bool :=
 private def costOnlyHasNothing (c : AuditConfig) : Bool :=
   c.costOnly && !(c.modules.isEmpty && c.prefixes.isEmpty) &&
     c.strictRoots.isEmpty && c.kernelRoots.isEmpty && c.ratchetRoots.isEmpty && c.countedRoots.isEmpty
+/-- The probe runs alone, so a check asked for beside it would be dropped silently. -/
+private def cbvProbeWithOther (c : AuditConfig) : Bool :=
+  c.cbvProbe && (c.replay || c.costOnly || !(c.strictRoots.isEmpty && c.kernelRoots.isEmpty &&
+    c.ratchetRoots.isEmpty && c.countedRoots.isEmpty))
 
 private def validateConfig (c : AuditConfig) : Except UsageError AuditConfig :=
   if needsRatchetRoot c then .error .ratchetAllowNeedsRoot
@@ -725,6 +747,7 @@ private def validateConfig (c : AuditConfig) : Except UsageError AuditConfig :=
   else if needsKernelRoot c then .error .kernelWfAllowNeedsRoot
   else if costOnlyReplays c then .error .costOnlyWithReplay
   else if costOnlyHasNothing c then .error .costOnlyNothingToCheck
+  else if cbvProbeWithOther c then .error .cbvProbeWithOther
   else .ok c
 
 /-! Each rule fires on every configuration that meets its precondition and none of the earlier
@@ -757,11 +780,19 @@ private theorem validateConfig_costOnlyNothingToCheck {c : AuditConfig}
     (h : costOnlyHasNothing c = true) : validateConfig c = .error .costOnlyNothingToCheck := by
   simp [validateConfig, h₁, h₂, h₃, h₄, h]
 
+private theorem validateConfig_cbvProbeWithOther {c : AuditConfig}
+    (h₁ : needsRatchetRoot c = false) (h₂ : needsStrictRoot c = false)
+    (h₃ : needsKernelRoot c = false) (h₄ : costOnlyReplays c = false)
+    (h₅ : costOnlyHasNothing c = false) (h : cbvProbeWithOther c = true) :
+    validateConfig c = .error .cbvProbeWithOther := by
+  simp [validateConfig, h₁, h₂, h₃, h₄, h₅, h]
+
 private theorem validateConfig_ok {c : AuditConfig}
     (h₁ : needsRatchetRoot c = false) (h₂ : needsStrictRoot c = false)
     (h₃ : needsKernelRoot c = false) (h₄ : costOnlyReplays c = false)
-    (h₅ : costOnlyHasNothing c = false) : validateConfig c = .ok c := by
-  simp [validateConfig, h₁, h₂, h₃, h₄, h₅]
+    (h₅ : costOnlyHasNothing c = false) (h₆ : cbvProbeWithOther c = false) :
+    validateConfig c = .ok c := by
+  simp [validateConfig, h₁, h₂, h₃, h₄, h₅, h₆]
 
 private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
   if cfg.prefixes.isEmpty then
@@ -915,6 +946,288 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
     s!"counted {counted.length} functions ({countedLeaves} callees checked; {twins.length} pinned second definitions, {specs.length} specifications)"
   return (errs, summary)
 
+/-! ## Call-by-value trap probe (issue #366)
+
+A probe, not a gate: `--cbv-probe` lists findings and exits `0`; `verify.sh` does not run it.
+Lean evaluates a `let` and a function argument before the call that may not need them. #249
+(`withLamExpected` took its synthesis result by value) was exponential this way, and no tick
+count or closure count sees it. The probe reads the compiled code (`Lean.IR`, after the compiler
+has floated what it can into branches) and flags a variable bound by an *expensive call* whose
+value matters on some path to a `ret` and not on another:
+
+- an expensive call is a call into the caller's own recursive group (its strongly connected
+  component of the IR call graph, helpers such as `_redArg` and `_lam_0` included), or a call
+  through a recursive callback (`recCallbacks`); with `--cbv-all-closures`, through any closure;
+- a value matters on a path if it, or a value computed from it, is returned, is a `case`
+  scrutinee, or is written into an object. `inc`/`dec`/`del` and `reset` handle the cell, not the
+  value, and do not count. A `jmp` carries the value into the join point's parameters;
+- one level across calls (the shape of #249): a parameter is *conditionally dead* if it matters on
+  some path of its function's body and not on another. A value passed only into conditionally
+  dead parameters is taken not to matter on the path where the callee ignores it.
+
+What it misses: a parameter ignored only two or more calls deep, and a callback that a function
+received and passes on. What it over-reports: a path the inputs never take (correlated branches),
+and work that is wasted once rather than redone on the other path. The research-log entry
+`docs/research-log/2026-12-19-ir-cbv-probe.md` measures both. -/
+
+namespace CbvProbe
+open Lean.IR
+
+/-- The variables an argument list passes. -/
+def argVars (ys : Array Arg) : List VarId :=
+  ys.toList.filterMap fun | .var x => some x | .erased => none
+
+/-- The variables whose value an expression reads. `reset` looks at the cell only, and `reuse`'s
+    first argument is the reset cell, so neither counts. `isShared x` does count: the compiler's
+    reset/reuse expansion branches on it after reading `x`'s fields, and the branch that skips the
+    fields is the one the flag rules out, which the walk cannot tell. -/
+def exprReads : IR.Expr → List VarId
+  | .ctor _ ys | .fap _ ys | .pap _ ys | .reuse _ _ _ ys => argVars ys
+  | .ap x ys => x :: argVars ys
+  | .proj _ x | .uproj _ x | .sproj _ _ x | .box _ x | .unbox x | .isShared x => [x]
+  | .reset .. | .lit _ => []
+
+/-- What the paths from a point to a `ret` do with a tracked value. -/
+structure Walk where
+  /-- Some path reaches a `ret` without the value mattering. -/
+  dead : Bool := false
+  /-- Some path uses the value. -/
+  used : Bool := false
+  /-- Some path passes the value only into a conditionally dead parameter of this callee. -/
+  condArg : Option (Name × Nat) := none
+  deriving Inhabited
+
+def Walk.join (a b : Walk) : Walk :=
+  { dead := a.dead || b.dead, used := a.used || b.used, condArg := a.condArg <|> b.condArg }
+
+/-- The join points in scope, with their parameters and bodies. -/
+abbrev Jps := Std.HashMap Nat (Array Param × FnBody)
+
+/-- Walks already made from a join point, by the join point and the tracked variables. Each
+    `jmp` would otherwise walk its join point's body again, which is exponential in the nesting
+    of join points in the elaborator's larger functions. -/
+abbrev WalkMemo := Std.HashMap (Nat × List Nat) Walk
+
+/-- The paths of `b` for the values in `S` (the tracked variable and the variables computed from
+    it). `condDead c i` says parameter `i` of `c` is conditionally dead. Join points are not
+    recursive in `Lean.IR`, so the walk ends. -/
+partial def walk (condDead : Name → Nat → Bool) (jps : Jps) (S : List VarId) :
+    FnBody → StateM WalkMemo Walk
+  | .vdecl y _ e b =>
+      if (exprReads e).any S.contains then
+        match e with
+        | .fap c ys =>
+            let pos := (List.range ys.size).filter fun i =>
+              match ys[i]? with | some (Arg.var v) => S.contains v | _ => false
+            if pos.all (condDead c) then do
+              let r ← walk condDead jps S b
+              return { r with used := true, condArg := r.condArg <|> some (c, pos.headD 0) }
+            else walk condDead jps (y :: S) b
+        | _ => walk condDead jps (y :: S) b
+      else walk condDead jps S b
+  | .jdecl j ps v b => walk condDead (jps.insert j.idx (ps, v)) S b
+  | .set x _ a b =>
+      if S.contains x || (match a with | .var v => S.contains v | _ => false) then
+        pure { used := true }
+      else walk condDead jps S b
+  | .uset x _ y b | .sset x _ _ y _ b =>
+      if S.contains x || S.contains y then pure { used := true } else walk condDead jps S b
+  | .case _ x _ alts =>
+      if S.contains x then pure { used := true }
+      else alts.foldlM (fun acc alt => return acc.join (← walk condDead jps S alt.body)) {}
+  | .ret (.var x) => pure (if S.contains x then { used := true } else { dead := true })
+  | .ret .erased => pure { dead := true }
+  | .jmp j ys =>
+      match jps.get? j.idx with
+      | some (ps, v) => do
+          let S' := (List.range (min ps.size ys.size)).foldl (fun acc i =>
+            match ys[i]?, ps[i]? with
+            | some (.var a), some p => if S.contains a then p.x :: acc else acc
+            | _, _ => acc) S
+          let key := (j.idx, (S'.map (·.idx)).mergeSort (· ≤ ·) |>.eraseDups)
+          if let some w := (← get).get? key then return w
+          let w ← walk condDead jps S' v
+          modify (·.insert key w)
+          return w
+      | none => pure { used := true }
+  | .unreachable => pure {}
+  | b => walk condDead jps S b.body
+
+/-- Tarjan's strongly connected components of the call graph `adj`, as a component number for
+    each node. -/
+structure Tarjan where
+  index : Std.HashMap Name Nat := {}
+  low : Std.HashMap Name Nat := {}
+  onStack : NameSet := {}
+  stack : List Name := []
+  counter : Nat := 0
+  comp : Std.HashMap Name Nat := {}
+  ncomp : Nat := 0
+
+partial def strongConnect (adj : Std.HashMap Name (Array Name)) (v : Name) : StateM Tarjan Unit := do
+  modify fun s =>
+    { s with
+      index := s.index.insert v s.counter
+      low := s.low.insert v s.counter
+      counter := s.counter + 1
+      stack := v :: s.stack
+      onStack := s.onStack.insert v }
+  for w in adj.getD v #[] do
+    if !(← get).index.contains w then
+      strongConnect adj w
+      modify fun s => { s with low := s.low.insert v (min (s.low.getD v 0) (s.low.getD w 0)) }
+    else if (← get).onStack.contains w then
+      modify fun s => { s with low := s.low.insert v (min (s.low.getD v 0) (s.index.getD w 0)) }
+  let s ← get
+  if s.low.getD v 0 == s.index.getD v 0 then
+    let rec pop : List Name → List Name → List Name × List Name
+      | [], acc => (acc, [])
+      | x :: rest, acc => if x == v then (x :: acc, rest) else pop rest (x :: acc)
+    let (members, rest) := pop s.stack []
+    set { s with
+      stack := rest
+      onStack := members.foldl (fun o m => o.erase m) s.onStack
+      comp := members.foldl (fun c m => c.insert m s.ncomp) s.comp
+      ncomp := s.ncomp + 1 }
+
+/-- The component number of each declaration in `decls`, over the calls among them. -/
+def components (decls : List Decl) : Std.HashMap Name Nat := Id.run do
+  let names : NameSet := decls.foldl (fun s d => s.insert d.name) {}
+  let mut adj : Std.HashMap Name (Array Name) := {}
+  for d in decls do
+    if let .fdecl (body := b) .. := d then
+      adj := adj.insert d.name ((irCallees b).filter names.contains).eraseDups.toArray
+  let act : StateM Tarjan Unit := do
+    for d in decls do
+      unless (← get).index.contains d.name do strongConnect adj d.name
+  return (act.run {}).2.comp
+
+/-- One finding: in `decl`, `var` is bound by the expensive call to `callee` and does not matter on
+    some path; `via` is the callee and parameter it is passed into, for the interprocedural case. -/
+structure Finding where
+  decl : Name
+  var : Nat
+  callee : String
+  via : Option (Name × Nat)
+
+def Finding.render (f : Finding) : String :=
+  let tail := match f.via with
+    | some (c, i) => s!"; passed into parameter {i + 1} of {c}, which ignores it on a path"
+    | none => ""
+  s!"{f.decl}: x_{f.var} := {f.callee} is unused on a path to a return{tail}"
+
+/-- The findings in `decl`'s body: every `let` bound by an expensive call, anywhere in the body,
+    whose value does not matter on some path. -/
+partial def declFindings (comp : Std.HashMap Name Nat) (condDead : Name → Nat → Bool)
+    (recClosure : VarId → Bool) (decl : Name) : Jps → FnBody → Array Finding → Array Finding
+  | jps, .vdecl x _ e b, acc =>
+      let callee? : Option String :=
+        match e with
+        | .fap c _ =>
+            match comp.get? c, comp.get? decl with
+            | some i, some j => if i == j then some s!"{c} (recursive call)" else none
+            | _, _ => none
+        | .ap f _ => if recClosure f then some s!"x_{f.idx} (call through a closure)" else none
+        | _ => none
+      let acc := match callee? with
+        | some callee =>
+            let w := (walk condDead jps [x] b).run' {}
+            if w.dead && (w.used || w.condArg.isSome) then
+              acc.push { decl, var := x.idx, callee, via := w.condArg }
+            else acc
+        | none => acc
+      declFindings comp condDead recClosure decl jps b acc
+  | jps, .jdecl j ps v b, acc =>
+      let acc := declFindings comp condDead recClosure decl jps v acc
+      declFindings comp condDead recClosure decl (jps.insert j.idx (ps, v)) b acc
+  | jps, .case _ _ _ alts, acc =>
+      alts.foldl (fun acc alt => declFindings comp condDead recClosure decl jps alt.body acc) acc
+  | _, .ret _, acc | _, .jmp .., acc | _, .unreachable, acc => acc
+  | jps, b, acc => declFindings comp condDead recClosure decl jps b.body acc
+
+/-- The variables bound in `b` to a partial application, with the function and its arguments. -/
+partial def papBindings : FnBody → List (VarId × Name × Array Arg)
+  | .vdecl x _ (.pap c ys) b => (x, c, ys) :: papBindings b
+  | .jdecl _ _ v b => papBindings v ++ papBindings b
+  | .case _ _ _ alts => alts.toList.flatMap (papBindings ·.body)
+  | .ret _ | .jmp .. | .unreachable => []
+  | b => papBindings b.body
+
+/-- The variables bound in `b` to a call, with the function called. -/
+partial def callBindings : FnBody → List (VarId × Name)
+  | .vdecl x _ (.fap c _) b => (x, c) :: callBindings b
+  | .jdecl _ _ v b => callBindings v ++ callBindings b
+  | .case _ _ _ alts => alts.toList.flatMap (callBindings ·.body)
+  | .ret _ | .jmp .. | .unreachable => []
+  | b => callBindings b.body
+
+/-- The calls and partial applications `(function, arguments)` in `b`. -/
+partial def irApplications : FnBody → List (Name × Array Arg)
+  | .vdecl _ _ (.fap c ys) b | .vdecl _ _ (.pap c ys) b => (c, ys) :: irApplications b
+  | .jdecl _ _ v b => irApplications v ++ irApplications b
+  | .case _ _ _ alts => alts.toList.flatMap (irApplications ·.body)
+  | .ret _ | .jmp .. | .unreachable => []
+  | b => irApplications b.body
+
+/-- *Recursive callbacks*: parameter `i` of `c` is one when some function `d` passes there, in a
+    call or a partial application, a closure that recurses back into `d`'s recursive group. A
+    closure is taken to recurse back when it partially applies a function of that group (as a
+    function that passes itself as `recTm` would), or captures the result of a call into it (as
+    `checkAll` builds `bidirStep`'s `recTy` and `recTm` from its own result for one size less). A
+    call through such a parameter is a recursive call. A closure that `d` received and passes on
+    is not seen. A callback given to a compiler-generated wrapper `c._boxed` (which a partial
+    application of a function with a scalar or borrowed parameter goes through) is recorded on
+    `c` as well: the wrapper only forwards its parameters, in order, to `c`. -/
+def recCallbacks (comp : Std.HashMap Name Nat) (decls : List Decl) : Std.HashMap Name (List Nat) :=
+  Id.run do
+  let mut out : Std.HashMap Name (List Nat) := {}
+  for d in decls do
+    if let .fdecl (body := b) .. := d then
+      let some k := comp.get? d.name | continue
+      let inGroup (g : Name) : Bool := comp.get? g == some k
+      let recResults := (callBindings b).filterMap fun (x, g) => if inGroup g then some x else none
+      let recClosures := (papBindings b).filterMap fun (x, g, ys) =>
+        if inGroup g || (argVars ys).any recResults.contains then some x else none
+      for (c, ys) in irApplications b do
+        for i in List.range ys.size do
+          if let some (.var v) := ys[i]? then
+            if recClosures.contains v then
+              out := out.insert c (i :: out.getD c [])
+              if let .str c' "_boxed" := c then
+                out := out.insert c' (i :: out.getD c' [])
+  return out
+
+/-- The probe over the IR declarations `decls`: the conditionally dead parameters of each, then
+    the findings. A call through a closure counts as expensive when the closure is a recursive
+    callback parameter, or always when `allClosures` is set. -/
+def run (decls : List Decl) (allClosures : Bool := false) : Array Finding := Id.run do
+  let comp := components decls
+  let callbacks := recCallbacks comp decls
+  let mut cond : Std.HashMap Name (Array Bool) := {}
+  for d in decls do
+    if let .fdecl (xs := ps) (body := b) .. := d then
+      cond := cond.insert d.name (ps.map fun p =>
+        let w := (walk (fun _ _ => false) {} [p.x] b).run' {}
+        w.dead && w.used)
+  let condDead (c : Name) (i : Nat) : Bool := ((cond.getD c #[])[i]?).getD false
+  let mut out : Array Finding := #[]
+  for d in decls do
+    if let .fdecl (xs := ps) (body := b) .. := d then
+      let cbs := callbacks.getD d.name []
+      let recClosure (f : VarId) : Bool :=
+        allClosures || (List.range ps.size).any fun i =>
+          cbs.contains i && (ps[i]?.map (·.x == f)).getD false
+      out := declFindings comp condDead recClosure d.name {} b out
+  return out.qsort (fun a b => a.decl.toString < b.decl.toString ||
+    (a.decl == b.decl && a.var < b.var))
+
+end CbvProbe
+
+/-- The default roots of `--cbv-probe`: the kernel's, the V2 validator's and the V2 elaborator's
+    entry points. -/
+def cbvProbeRoots : List Name :=
+  kernelCostRoots ++ [`Feijoa.Frontend.V2.checkV2ValidatedModules, `Feijoa.Frontend.V2.elabV2Modules]
+
 /-- The modules of the `FeijoaCost` library, which `Feijoa` and `Main` do not import: every `.lean`
     file under `Feijoa/Cost`, in subdirectories too, which is what `lakefile.toml`'s
     `globs = ["Feijoa.Cost.+"]` builds (`Feijoa/Cost.lean` itself is not built). They are read from
@@ -986,6 +1299,18 @@ unsafe def main (args : List String) : IO UInt32 := do
       if m == `Feijoa.Experiments || (`Feijoa.Experiments).isPrefixOf m then
         IO.eprintln s!"ENV AUDIT FAILED: compiled mainline graph imports forbidden module {m}"
         return 1
+  if cfg.cbvProbe then
+    let roots := if cfg.cbvRoots.isEmpty then cbvProbeRoots else cfg.cbvRoots.toList
+    let missing := roots.filter (!env.contains ·)
+    unless missing.isEmpty do
+      IO.eprintln s!"CBV PROBE: root(s) not in the environment: {missing}"
+      return 2
+    let decls := irReach (auditedIrDecls env (moduleSelected cfg)) roots
+    let found := CbvProbe.run decls cfg.cbvAllClosures
+    IO.println s!"CBV probe (issue #366; reports, never fails): {roots.length} roots, {decls.length} IR declarations, {found.size} finding(s)"
+    for f in found do
+      IO.println s!"  - {f.render}"
+    return 0
   let mut consts : Std.HashMap Name ConstantInfo := {}
   let mut flags : Array String := #[]
   for (n, ci) in env.constants.map₁.toList do
