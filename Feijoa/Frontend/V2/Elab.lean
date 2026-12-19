@@ -904,6 +904,16 @@ def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : Li
     let substVal := if annotated then .binOp .ann eValZ AZ else eValZ
     (bodyZ.tsubst1 0 substVal, retTy)
 
+/-- The tail of a `.letIn` whose source body never names `x` (issue #395): the annotated β-redex
+    `((fun (x : A') => body') : Pi (piNm : A') -> bodyTy) eVal'` and the type `finishLetIn` would
+    return. Substituting instead would drop the value, and the validator would then find no rule
+    for the `let`: its zeta rule needs a use of `x`. The kernel still checks the value at `A'`. -/
+def unusedLetRedex (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name)
+    (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) : ETm × ETm :=
+  let piNm := pickFreshGenName freshMotiveName lctx globals [decl]
+  (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal',
+    expected?.getD (bodyTy.tsubst1 0 eVal'))
+
 mutual
   /-- Elaborate a `V2Expr` in type position, automatically inserting `El` whenever a
       `U l` code expression appears where a type is expected. -/
@@ -2254,9 +2264,17 @@ mutual
               else env
             let (st2, body', bodyTy) ← elabV2Term fuel envBody dctx Φ lctx' st1 body expShift
             let zk (t : ETm) : ETm := match zonk env.fuel st2 t with | .ok z => z | .outOfFuel => t
+            -- The validator's zeta rule (`checkV2LetZeta`) needs the source body to name `x`, so a
+            -- `let` whose body never does matches only a β-redex. `finishLetIn` decides from the
+            -- zonked body, where a metavariable left open counts `x` through its spine, so it is
+            -- not asked here (issue #395).
             let (tm, retTy) :=
-              finishLetIn env.fuel st1 st2 dctx lctx env.globals env.decl x ty?.isSome
-                (zk A') (zk eVal') (zk body') (zk bodyTy) expected?
+              if v2VarFree x body then
+                finishLetIn env.fuel st1 st2 dctx lctx env.globals env.decl x ty?.isSome
+                  (zk A') (zk eVal') (zk body') (zk bodyTy) expected?
+              else
+                unusedLetRedex lctx env.globals env.decl x (zk A') (zk eVal') (zk body') (zk bodyTy)
+                  expected?
             .ok (st2, tm, retTy)
         -- Surface `match ... (return (x. C))? with ... end` across all 6 inductive/HIT types (M5.3)
         | .matchExpr sc m? brs => do

@@ -669,4 +669,41 @@ private def i236ExplicitV1 : SModule := mustParseV1
 #guard match checkV2ModsMatches 64 [] [mustParseV2 i236Lib, mustParseV2 i236ExplicitSrc] [i236LibV1, i236ExplicitV1] with
   | .error (.bodyMismatch _ _ _) => true | _ => false
 
+-- 68. Issue #395: a `let` whose body never names its variable, over a body with a metavariable still
+--     open when the `let` is finished (`nl`'s implicit, solved later from `k`'s other argument). The
+--     elaborator keeps the β-redex, so the kernel checks the value, and the validator accepts it.
+private def i395Src (body : String) : String :=
+  "module P395\ndef k {A : U 0} (x y : A) : Nat := zero\ndef nl {A : U 0} : List A := nil\n\
+  def f (n : Nat) : Nat := " ++ body ++ "\n"
+private def i395Check (body : String) : Except V2FrontErr CheckV2Report :=
+  checkV2Files (fun m => if m == "P395" then some (i395Src body) else none) "P395" 128
+private def i395Ok (body : String) : Bool :=
+  match i395Check body with | .ok _ => true | .error _ => false
+#guard i395Ok "k nl (cons zero nil)"
+#guard i395Ok "k (let Y := n in nl) (cons zero nil)"
+#guard i395Ok "k (let Y := n in nil) (cons zero nil)"
+#guard i395Ok "k (let Y : Nat := n in nl) (cons zero nil)"
+#guard i395Ok "k (let _ := n in nl) (cons zero nil)"
+#guard i395Ok "k (let Y := n in let Z := Y in nl) (cons zero nil)"
+-- An unused `let` still has its value checked: the elaborator passes `true : Nat` through, and the
+-- kernel refuses the value in the redex (on `main` the validator refused the `let` first).
+#guard match i395Check "k (let Y : Nat := true in nl) (cons zero nil)" with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .typeMismatch))) => true | _ => false
+-- Why the redex is needed: the `V1` that drops the value is kernel-valid, and the validator refuses
+-- it, since its zeta rule needs a use of `Y`. The `V1` the elaborator now emits passes both.
+private def i395V1 (fBody : String) : SModule := mustParseV1 ("module P395\n\
+  def k : Pi (A : U 0) -> Pi (x : El A) -> Pi (y : El A) -> Nat :=\n\
+  fun (A : U 0) => fun (x : El A) => fun (y : El A) => zero\n\
+  def nl : Pi (A : U 0) -> List (El A) := fun (A : U 0) => nil\n\
+  def f : Pi (n : Nat) -> Nat := fun (n : Nat) => " ++ fBody ++ "\n")
+private def i395Dropped : SModule := i395V1 "((k (cList (cNat 0))) (nl (cNat 0))) (cons zero nil)"
+private def i395Redex : SModule := i395V1
+  "((k (cList (cNat 0))) ((fun (Y : Nat) => nl (cNat 0) : Pi (_m1 : Nat) -> El (cList (cNat 0))) n)) (cons zero nil)"
+#guard match checkSModules [i395Dropped] 64 with | .ok _ => true | .error _ => false
+#guard match checkV2ModsMatches 64 [] [mustParseV2 (i395Src "k (let Y := n in nl) (cons zero nil)")] [i395Dropped] with
+  | .error (.bodyMismatch _ _ _) => true | _ => false
+#guard match checkSModules [i395Redex] 64 with | .ok _ => true | .error _ => false
+#guard match checkV2ModsMatches 64 [] [mustParseV2 (i395Src "k (let Y := n in nl) (cons zero nil)")] [i395Redex] with
+  | .ok _ => true | .error _ => false
+
 end Feijoa.V2.Tests
