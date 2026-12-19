@@ -1147,13 +1147,51 @@ def globalSpineAligned (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
 def checkV2Wrap (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
   match v1 with | .el inner => go ctx e inner | .lift inner => go ctx e inner | .ann inner _ => go ctx e inner | _ => false
 
+/-- Whether no global of the unqualified name `x` is visible, not even ambiguously: a name that
+    resolves to a global, or is ambiguous among several, is never a method. -/
+def noGlobalUnqual (ctx : ValCtx) (x : Name) : Bool :=
+  match resolveVisibleUnqual (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs x with
+  | .notFound => true
+  | _ => false
+
+/-- A method application (ADR-19 rule 3, `V2Matches.methodApp`): an unqualified `f` that no binder,
+    `let` or global claims and that one visible structure `S` declares as a field
+    (`resolveMethod`), against `S_f` applied at least through its receiver. The receiver is an
+    instance slot (`methodModes`), so it holds `{{e}}` or a fill `checkV2InstFill` admits. -/
+def checkV2MethodApp (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e : V2Expr)
+    (v1 : SExpr) : Bool :=
+  match collectV2App e with
+  | (.var f lvls?, v2Args) =>
+      match collectSApp v1 with
+      | (.qvar m p v1Lvls, v1Args) =>
+          match memName f ctx.tctx with
+          | true => false
+          | false =>
+              match nameMatchable ctx f && noGlobalUnqual ctx f with
+              | false => false
+              | true =>
+                  match resolveMethod ctx.metaEnv ctx.curMod ctx.impMods f with
+                  | none => false
+                  | some (sMod, sName) =>
+                      match modNameEq m sMod && nameEq p (structProjName sName f) with
+                      | false => false
+                      | true =>
+                          match projStepArity? ctx.metaEnv m p with
+                          | some (n + 1) =>
+                              Nat.ble (n + 1) v1Args.length &&
+                              lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m p) lvls? v1Lvls &&
+                              checkV2Args go ctx (methodModes n (lookupQualMetaModes ctx.metaEnv m p))
+                                v2Args v1Args
+                          | _ => false
+      | _ => false
+  | _ => false
 
 def checkV2Matches : Nat → ValCtx → V2Expr → SExpr → Bool
   | 0, _, _, _ => false
   | fuel + 1, ctx, e, v1 =>
       let go := checkV2Matches fuel
       checkV2Direct go ctx e v1 || checkV2LetZeta go ctx e v1 ||
-      checkV2AppSpine go ctx e v1 || checkV2Wrap go ctx e v1
+      checkV2AppSpine go ctx e v1 || checkV2Wrap go ctx e v1 || checkV2MethodApp go ctx e v1
 
 
 def checkV2ParamsTy (fuel : Nat) (ctx : ValCtx) : List V2Param → V2Expr → SExpr → Bool

@@ -578,6 +578,12 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
       (ih_hArgs
         (fun a ha y hy => hVar y (collectSApp_varFree_arg hC1 ha hy))
         (fun a ha y hy => hIH y (collectSApp_varFree_arg hC1 ha hy)))
+  case methodApp =>
+    refine fun hC2 hC1 h2 hArgs ih_hArgs => fun hVar hIH => ?_
+    exact .methodApp hC2 hC1 h2
+      (ih_hArgs
+        (fun a ha y hy => hVar y (collectSApp_varFree_arg hC1 ha hy))
+        (fun a ha y hy => hIH y (collectSApp_varFree_arg hC1 ha hy)))
   case app =>
     refine fun hF hU ih_hF ih_hU => fun hVar hIH => ?_
     exact .app
@@ -1368,6 +1374,10 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
   case qualGlobalApp =>
     refine fun hC2 hC1 hArgs ih_hArgs => fun hDim => ?_
     exact .qualGlobalApp hC2 hC1
+      (ih_hArgs (fun a ha j hj => hDim j (collectSApp_dimFree_arg hC1 ha hj)))
+  case methodApp =>
+    refine fun hC2 hC1 h2 hArgs ih_hArgs => fun hDim => ?_
+    exact .methodApp hC2 hC1 h2
       (ih_hArgs (fun a ha j hj => hDim j (collectSApp_dimFree_arg hC1 ha hj)))
   case app =>
     refine fun hF hU ih_hF ih_hU => fun hDim => ?_

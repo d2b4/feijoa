@@ -576,6 +576,35 @@ def findStructOfProj (env : V2MetaEnv) (pMod : ModName) (pDeclName : Name) :
         else go rest
   go env
 
+/-- The structures of `env` in `curMod` or an imported module that declare a direct field `f`, an
+    own field or an `extends` parent field, as `findStructOfProj` reads them: the classes whose
+    method `f` would be (ADR-19 rule 3, `docs/design/instance-args.md`). -/
+def methodStructs (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName) (f : Name) :
+    List (ModName × Name) :=
+  env.filterMap fun e =>
+    match e.structMeta? with
+    | some sm =>
+        if (modNameEq e.mod curMod || memMod e.mod impMods) &&
+            (sm.parents.any (fun p => nameEq p.fieldName f) || sm.ownFields.any (fun g => nameEq g f))
+        then some (e.mod, e.name) else none
+    | none => none
+
+/-- The one visible structure that declares the field `f` (`methodStructs`), or `none` when there
+    is no such structure or several: a method name is resolved only when it is unique, shared by
+    `Elab.lean` and `Validate.lean`. -/
+def resolveMethod (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName) (f : Name) :
+    Option (ModName × Name) :=
+  match methodStructs env curMod impMods f with
+  | [s] => some s
+  | _ => none
+
+/-- The binder modes of a method: those of its projection, with the receiver at index `n`, after
+    the `n` implicit structure parameters, turned into an instance slot. -/
+def methodModes : Nat → List BinderMode → List BinderMode
+  | 0, _ :: ms => .inst :: ms
+  | n + 1, m :: ms => m :: methodModes n ms
+  | _, [] => []
+
 /-! ## 5. Module-Aware Dot & Alias Disambiguation (`M.decl`, `Alias.decl` vs `e.field`) -/
 
 /-- Look up a module prefix or import alias `m` in `modAliases` (returning its canonical `ModName`). -/

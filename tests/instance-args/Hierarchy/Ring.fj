@@ -82,15 +82,15 @@ section RingLemmas
     group_cancel_l.{u} R.ring_plus_group.toIsGroup (mult z x) (mult z x) z
       (trans.{u}
         (trans.{u} (sym.{u} (R.ring_distr_r z z x))
-          (ap.{u, u} (fun w => mult w x) (R.ring_plus_group.monoid_unit_l z)))
-        (sym.{u} (R.ring_plus_group.monoid_unit_r (mult z x))))
+          (ap.{u, u} (fun w => mult w x) (monoid_unit_l z)))
+        (sym.{u} (monoid_unit_r (mult z x))))
 
   theorem ring_mult_0_r (x : A) : mult x z = z :=
     group_cancel_l.{u} R.ring_plus_group.toIsGroup (mult x z) (mult x z) z
       (trans.{u}
         (trans.{u} (sym.{u} (R.ring_distr_l x z z))
-          (ap.{u, u} (mult x) (R.ring_plus_group.monoid_unit_l z)))
-        (sym.{u} (R.ring_plus_group.monoid_unit_r (mult x z))))
+          (ap.{u, u} (mult x) (monoid_unit_l z)))
+        (sym.{u} (monoid_unit_r (mult x z))))
 
   def issemiring_isring : IsSemiRing.{u} plus mult z o :=
     IsSemiRing_mk
@@ -104,13 +104,13 @@ section RingLemmas
   theorem ring_neg_mult_l (x y : A) : mult (neg x) y = neg (mult x y) :=
     group_inv_unique.{u} R.ring_plus_group.toIsGroup (mult x y) (mult (neg x) y)
       (trans.{u} (sym.{u} (R.ring_distr_r x (neg x) y))
-        (trans.{u} (ap.{u, u} (fun w => mult w y) (R.ring_plus_group.group_inv_r x))
+        (trans.{u} (ap.{u, u} (fun w => mult w y) (group_inv_r x))
           (ring_mult_0_l.{u} y)))
 
   theorem ring_neg_mult_r (x y : A) : mult x (neg y) = neg (mult x y) :=
     group_inv_unique.{u} R.ring_plus_group.toIsGroup (mult x y) (mult x (neg y))
       (trans.{u} (sym.{u} (R.ring_distr_l x y (neg y)))
-        (trans.{u} (ap.{u, u} (mult x) (R.ring_plus_group.group_inv_r y))
+        (trans.{u} (ap.{u, u} (mult x) (group_inv_r y))
           (ring_mult_0_r.{u} x)))
 
   def ring_neg_neg (x : A) : neg (neg x) = x :=
@@ -177,7 +177,7 @@ section IntegralDomainLemmas
     let h : mult x (plus a (neg b)) = z :=
       trans.{u} (D.ring_distr_l x a (neg b))
         (trans.{u} (ap011.{u, u, u} plus e (ring_neg_mult_r.{u} x b))
-          (D.ring_plus_group.group_inv_r (mult x b)))
+          (group_inv_r (mult x b)))
     in
     @truncRecProp.{u, u} (Sum (Path A x z) (Path A (plus a (neg b)) z)) (Path A a b)
       (D.ring_plus_group.sg_set a b)
@@ -186,7 +186,7 @@ section IntegralDomainLemmas
         | inl ex => emptyRec _ (nx ex)
         | inr eab =>
             group_cancel_r.{u} D.ring_plus_group.toIsGroup (neg b) a b
-              (trans.{u} eab (sym.{u} (D.ring_plus_group.group_inv_r b)))
+              (trans.{u} eab (sym.{u} (group_inv_r b)))
         end)
       (D.intdom_zero_product x (plus a (neg b)) h)
 
