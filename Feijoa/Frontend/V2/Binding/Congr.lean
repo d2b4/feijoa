@@ -488,6 +488,16 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
           (fun a ha => hVar a (List.mem_cons_of_mem _ ha))
           (fun a ha => hIH a (List.mem_cons_of_mem _ ha)))
   · exact fun _ _ => .dropTrailingModes
+  · exact fun _ ihRest => fun hVar hIH =>
+      .skipInst (ihRest
+        (fun a ha => hVar a (List.mem_cons_of_mem _ ha))
+        (fun a ha => hIH a (List.mem_cons_of_mem _ ha)))
+  · exact fun _ _ ihA ihRest => fun hVar hIH =>
+      .consInst
+        (ihA (hVar _ List.mem_cons_self) (hIH _ List.mem_cons_self))
+        (ihRest
+          (fun a ha => hVar a (List.mem_cons_of_mem _ ha))
+          (fun a ha => hIH a (List.mem_cons_of_mem _ ha)))
   case elWrap =>
     refine fun h1 ih_h1 => fun hVar hIH => ?_
     exact .elWrap (ih_h1 hVar hIH)
@@ -1283,6 +1293,12 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
         (ihA (hDim _ List.mem_cons_self))
         (ihRest (fun a ha => hDim a (List.mem_cons_of_mem _ ha)))
   · exact fun _ => .dropTrailingModes
+  · exact fun _ ihRest => fun hDim =>
+      .skipInst (ihRest (fun a ha => hDim a (List.mem_cons_of_mem _ ha)))
+  · exact fun _ _ ihA ihRest => fun hDim =>
+      .consInst
+        (ihA (hDim _ List.mem_cons_self))
+        (ihRest (fun a ha => hDim a (List.mem_cons_of_mem _ ha)))
   case elWrap =>
     refine fun h1 ih_h1 => fun hDim => ?_
     exact .elWrap (ih_h1 hDim)

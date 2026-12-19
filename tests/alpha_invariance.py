@@ -39,7 +39,19 @@ SHADOWING = ["a", "n", "s", "p", "f", "plainOther"]
 ADD_SRC = "def add (m j : Nat) : Nat :=\n  match j with\n  | zero => m\n  | succ i => succ (add m i)\n  end\n\n"
 
 # (label, source template, true witness, false witness[, candidate names for X])
+# Instance arguments (#383): the renamed binder is the instance binder, which the search fills
+# by its type, never by its name.
+BOX_SRC = "structure Box (n : Nat) : U 0 where\n  box_val : Nat\nend\n\ndef get [B : Box zero] : Nat := B.box_val\n\n"
+
 TEMPLATES = [
+    ("instance-binder",
+     BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat := get\n",
+     f"theorem w : f {{{{Box_mk ({TWO})}}}} zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n"),
+    ("instance-binder-rec",
+     BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat :=\n  match n with\n  | zero => get\n  | succ k => f k\n  end\n",
+     f"theorem w : f {{{{Box_mk ({TWO})}}}} (succ zero) = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Box_mk (succ (succ zero))}} (succ zero) = zero := <i> zero\n"),
     ("nat-match-nonrec",
      "def f (X : Nat) (n : Nat) : Nat :=\n  match n with\n  | zero => zero\n  | succ k => X\n  end\n",
      f"theorem w : f ({TWO}) (succ zero) = {TWO} := <i> {TWO}\n",

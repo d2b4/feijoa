@@ -391,6 +391,14 @@ mutual
         ArgsBindingPreserved rec? d2 d1 t2 t1 [] (a2 :: v2s) (a1 :: v1s)
     | dropTrailingModes {rec? d2 d1 t2 t1 ms} :
         ArgsBindingPreserved rec? d2 d1 t2 t1 ms [] []
+    /-- An instance slot the elaborator filled: like `skipImp`, no author term is involved. -/
+    | skipInst {rec? d2 d1 t2 t1 ms v2s a1 v1s} :
+        ArgsBindingPreserved rec? d2 d1 t2 t1 ms v2s v1s →
+        ArgsBindingPreserved rec? d2 d1 t2 t1 (.inst :: ms) v2s (a1 :: v1s)
+    | consInst {rec? d2 d1 t2 t1 ms a2 v2s a1 v1s} :
+        BindingPreserved rec? d2 d1 t2 t1 a2 a1 →
+        ArgsBindingPreserved rec? d2 d1 t2 t1 ms v2s v1s →
+        ArgsBindingPreserved rec? d2 d1 t2 t1 (.inst :: ms) (.unOp .instArg a2 :: v2s) (a1 :: v1s)
 
   /-- Structural binding-structure preservation between an author `V2Expr` (in scope `d2, t2`)
       and a canonical `V1` `SExpr` (in scope `d1, t1`). Every author variable, dimension,

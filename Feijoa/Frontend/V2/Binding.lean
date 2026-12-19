@@ -845,6 +845,15 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
           (fun a ha => hDim a (List.mem_cons_of_mem _ ha))
           (fun a ha => hName a (List.mem_cons_of_mem _ ha)) hRec)
   · exact fun _ _ _ _ => .dropTrailingModes
+  · exact fun _ _ ihRest => fun hTctx hDim hName hRec => .skipInst (ihRest hTctx hDim hName hRec)
+  · exact fun _ _ ihA ihRest => fun hTctx hDim hName hRec =>
+      .consInst
+        (ihA hTctx
+          (fun i hi => hDim _ List.mem_cons_self i (by simp [v2DimOccurs, hi]))
+          (fun y hy => hName _ List.mem_cons_self y (by simp [v2VarFree, hy])) hRec)
+        (ihRest hTctx
+          (fun a ha => hDim a (List.mem_cons_of_mem _ ha))
+          (fun a ha => hName a (List.mem_cons_of_mem _ ha)) hRec)
   case elWrap =>
     refine fun h1 ih_h1 => fun hTctx hDim hName hRec => ?_
     exact .elWrap (ih_h1 hTctx hDim hName hRec)

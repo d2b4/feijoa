@@ -483,11 +483,12 @@ def isOwnDeclName (ctx : ValCtx) (x : Name) : Bool :=
 def nameMatchable (ctx : ValCtx) (x : Name) : Bool :=
   letNameMatchable ctx x && !isOwnDeclName ctx x
 
-/-- Whether a list of binder modes contains an implicit one (structural, so the application
-    checker stays free of decidable-equality instances). -/
+/-- Whether a list of binder modes contains an implicit or instance one, a slot the elaborator
+    fills (structural, so the application checker stays free of decidable-equality instances). -/
 def hasImplicitMode : List BinderMode → Bool
   | [] => false
   | .implicit :: _ => true
+  | .inst :: _ => true
   | .explicit :: ms => hasImplicitMode ms
 
 /-- Whether an already-peeled `V2Expr` spine head is an unshadowed global with an implicit
@@ -550,7 +551,9 @@ def peelProjStep (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
       if modNameEq pMod curMod || memMod pMod impMods then
         match projStepArity? env pMod pName with
         | some arity =>
-            if args.length == arity then
+            -- `Nat.beq`, not `==`: `checkV2InstFill` puts this in the application checker's
+            -- closure, which the `ValidateApp` cost ratchet keeps free of `decide`.
+            if Nat.beq args.length arity then
               match args.getLast? with
               | some recv => some (pMod, pName, recv)
               | none => none
@@ -604,13 +607,58 @@ def checkOpt (chk : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
   match a? with | none => true | some A => chk ctx A A'
 
 
+/-- Fuel for `checkV2InstFill`: the longest projection chain an instance slot may hold. The
+    elaborator's search stops at `instSearchDepth`, below it. -/
+def instFillFuel : Nat := 64
+
+/-- `checkV2InstFill` on the fields of `ValCtx` it reads. -/
+def checkV2InstFillAux (tctx : List Name) (letEnv : List (Name × LetSlot)) (env : V2MetaEnv)
+    (curMod : ModName) (impMods : List ModName) : Nat → SExpr → Bool
+  | 0, _ => false
+  | fuel + 1, a =>
+      match a with
+      | .var x [] =>
+          match memName x tctx with
+          | true =>
+              match lookupLet x letEnv with
+              | none | some (.bound, _) => true
+              | some (.zeta _ _, _) | some (.blocked, _) => false
+          | false => false
+      | _ =>
+          match peelProjStep env curMod impMods a with
+          | some (_, _, recv) => checkV2InstFillAux tctx letEnv env curMod impMods fuel recv
+          | none => false
+
+/-- Whether the `V1` term `a` may fill an instance slot (`V2InstFill`): a term variable bound in
+    scope that no zeta-`let` shadows (`letNameMatchable`), or a declared structure projection
+    (`peelProjStep`) applied to such a fill. The kernel types the fill, so a projection that fills
+    a slot whose type is a class has a class type. Fuel bounds the chain (`instFillFuel`). -/
+def checkV2InstFill (ctx : ValCtx) (fuel : Nat) (a : SExpr) : Bool :=
+  checkV2InstFillAux ctx.tctx ctx.letEnv ctx.metaEnv ctx.curMod ctx.impMods fuel a
+
+/-- The explicit instance argument `{{e}}` at the front of an argument list, and the rest. -/
+def splitInstArg : List V2Expr → Option (V2Expr × List V2Expr)
+  | .unOp .instArg a :: rest => some (a, rest)
+  | _ => none
+
 /-- Check the `V2` arguments `v2s` against the `V1` arguments `v1s` under the binder modes `ms`:
     an implicit slot consumes a `V1` argument only, an explicit slot one of each, and arguments
-    past the known modes are checked as explicit. -/
+    past the known modes are checked as explicit. An instance slot consumes `{{e}}` and a `V1`
+    argument that `e` matches, or else only a `V1` argument that `checkV2InstFill` admits. -/
 @[specialize] def checkV2Args (chk : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) :
     List BinderMode → List V2Expr → List SExpr → Bool
   | [], [], [] => true
   | .implicit :: ms, v2s, _ :: v1s => checkV2Args chk ctx ms v2s v1s
+  | .inst :: ms, v2s, a1 :: v1s =>
+      match splitInstArg v2s with
+      | some (a2, v2s') =>
+          match chk ctx a2 a1 with
+          | true => checkV2Args chk ctx ms v2s' v1s
+          | false => false
+      | none =>
+          match checkV2InstFill ctx instFillFuel a1 with
+          | true => checkV2Args chk ctx ms v2s v1s
+          | false => false
   | .explicit :: ms, a2 :: v2s, a1 :: v1s =>
       match chk ctx a2 a1 with
       | true => checkV2Args chk ctx ms v2s v1s

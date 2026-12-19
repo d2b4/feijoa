@@ -37,6 +37,7 @@ private def ppV2ParamBrief (p : V2Param) : String :=
   match p.mode with
   | .explicit => s!"({nm} : ...)"
   | .implicit => s!"\{{nm} : ...}"
+  | .inst => s!"[{nm} : ...]"
 
 def skipParentLead : List V2Tok → List V2Tok
   | { kind := .v1 .lparen, .. } :: rest | { kind := .v1 .atSign, .. } :: rest =>

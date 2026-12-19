@@ -143,6 +143,9 @@ private theorem checkOpt_erase {go : ValCtx → V2Expr → SExpr → Bool}
   | none => rfl
   | some A => exact ih ctx A A'
 
+private theorem checkV2InstFill_erase (ctx : ValCtx) (fuel : Nat) (a : SExpr) :
+    checkV2InstFill (eraseCtxImpSpans ctx) fuel a = checkV2InstFill ctx fuel a := rfl
+
 private theorem checkV2Args_erase {go : ValCtx → V2Expr → SExpr → Bool}
     (ih : ∀ ctx e v1, go (eraseCtxImpSpans ctx) e v1 = go ctx e v1)
     (ctx : ValCtx) :
@@ -154,10 +157,32 @@ private theorem checkV2Args_erase {go : ValCtx → V2Expr → SExpr → Bool}
       simp only [checkV2Args_consExp, ih ctx a2 a1, checkV2Args_erase ih ctx ms v2s v1s]
   | [], a2 :: v2s, a1 :: v1s => by
       simp only [checkV2Args_consExtra, ih ctx a2 a1, checkV2Args_erase ih ctx [] v2s v1s]
+  | .inst :: ms, v2s, a1 :: v1s => by
+      have h1 : ∀ c : ValCtx, checkV2Args go c (.inst :: ms) v2s (a1 :: v1s) =
+          (match splitInstArg v2s with
+           | some (a2, v2s') =>
+               match go c a2 a1 with
+               | true => checkV2Args go c ms v2s' v1s
+               | false => false
+           | none =>
+               match checkV2InstFill c instFillFuel a1 with
+               | true => checkV2Args go c ms v2s v1s
+               | false => false) := by intro c; cases v2s <;> rfl
+      rw [h1, h1]
+      cases splitInstArg v2s with
+      | some p =>
+          obtain ⟨a2, v2s'⟩ := p
+          dsimp only
+          rw [ih ctx a2 a1, checkV2Args_erase ih ctx ms v2s' v1s]
+      | none =>
+          dsimp only
+          rw [checkV2InstFill_erase ctx instFillFuel a1, checkV2Args_erase ih ctx ms v2s v1s]
   | .implicit :: _, [], [] => rfl
   | .explicit :: _, [], [] => rfl
+  | .inst :: _, [], [] => rfl
   | .implicit :: _, _ :: _, [] | .explicit :: _, [], _ :: _
-  | .explicit :: _, _ :: _, [] | [], [], _ :: _ | [], _ :: _, [] => rfl
+  | .explicit :: _, _ :: _, [] | [], [], _ :: _ | [], _ :: _, []
+  | .inst :: _, _ :: _, [] => rfl
 
 private theorem checkV2ProjLoop_erase {go : ValCtx → V2Expr → SExpr → Bool}
     (ih : ∀ ctx e v1, go (eraseCtxImpSpans ctx) e v1 = go ctx e v1)

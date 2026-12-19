@@ -666,6 +666,39 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "TACTIC_FAILED",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"tactic '{nameToString tac}' failed in '{dStr}'{goalSuffix}" }
+  | .instanceNotFound mod decl sp goalTy? =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      let goalSuffix :=
+        match goalTy? with
+        | some gTy => s!" '{V2.prettySExpr gTy}'"
+        | none => ""
+      { severity := .error, stage := .elab, code := "INSTANCE_NOT_FOUND",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"no hypothesis in scope, and no parent projection of one, has the instance type{goalSuffix} in '{dStr}'; add an instance binder or pass it with '\{\{e}}'" }
+  | .instanceAmbiguous mod decl sp goalTy? cands =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      let goalSuffix :=
+        match goalTy? with
+        | some gTy => s!" '{V2.prettySExpr gTy}'"
+        | none => ""
+      let candStr := ", ".intercalate (cands.map V2.prettySExpr)
+      { severity := .error, stage := .elab, code := "INSTANCE_AMBIGUOUS",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"several hypotheses or parent projections fit the instance type{goalSuffix} in '{dStr}' ({candStr}); pass one with '\{\{e}}'" }
+  | .instBinderNotClass mod decl sp x =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "INSTANCE_BINDER_NOT_CLASS",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"the instance binder '[{nameToString x} : ...]' of '{dStr}' must have a structure type" }
+  | .misplacedInstArg mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "MISPLACED_INSTANCE_ARG",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"'\{\{e}}' is passed where the function's next binder is not an instance binder in '{dStr}'" }
   | .rewriteMotiveIllTyped mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

@@ -188,9 +188,22 @@ module Unfinished
 
 theorem t (n : Nat) : n = n := by { intro }
 FJ
+# Instance arguments (#383): a slot the search fills, one it cannot fill, and one with two
+# hypotheses to choose from. The goal pass resolves slots as batch check does.
+inst_prelude='structure IsMag {A : U 0} (op : A -> A -> A) : U 0 where
+  mag_assoc : Pi (x y z : A) -> op x (op y z) = op (op x y) z
+end
+
+def useMag {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A := x'
+printf 'module InstGood\n\n%s\n\ndef viaHyp {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A := useMag x\n' \
+  "$inst_prelude" > "$scratch/parity/InstGood.fj"
+printf 'module InstMissing\n\n%s\n\ndef noHyp {A : U 0} {op : A -> A -> A} (x : A) : A := useMag x\n' \
+  "$inst_prelude" > "$scratch/parity/InstMissing.fj"
+printf 'module InstAmbiguous\n\n%s\n\ndef two {A : U 0} {op : A -> A -> A} [M : IsMag op] [N : IsMag op] (x : A) : A := useMag x\n' \
+  "$inst_prelude" > "$scratch/parity/InstAmbiguous.fj"
 parity_sock="$scratch/parity.sock"
 ctl_socks+=("$parity_sock")
-for f in Good Bad Hole Unfinished; do
+for f in Good Bad Hole Unfinished InstGood InstMissing InstAmbiguous; do
   set +e
   "$feijoa_bin" check "$scratch/parity/$f.fj" > /dev/null 2>&1
   rc_batch=$?
@@ -212,6 +225,22 @@ PY
 done
 [[ "$("$feijoa_bin" check "$scratch/parity/Good.fj" > /dev/null 2>&1; echo $?)" -eq 0 ]] || fail "Good.fj must be accepted"
 grep -q '^goals' "$scratch/parity/Hole.ctl.txt" || fail "open goal must be tagged 'goals', got: $(head -1 "$scratch/parity/Hole.ctl.txt")"
+[[ "$("$feijoa_bin" check "$scratch/parity/InstGood.fj" > /dev/null 2>&1; echo $?)" -eq 0 ]] || fail "InstGood.fj must be accepted"
+for f in InstGood InstMissing InstAmbiguous; do
+  set +e
+  "$feijoa_bin" check --json "$scratch/parity/$f.fj" > /dev/null 2> "$scratch/parity/$f.batch.json"
+  "$feijoa_bin" check --goals --json "$scratch/parity/$f.fj" > "$scratch/parity/$f.goals.json" 2>&1
+  set -e
+done
+python3 - "$scratch/parity" <<'PY' || fail "#383: instance-slot verdicts differ from their stated reasons"
+import json, sys, pathlib
+d = pathlib.Path(sys.argv[1]); ld = lambda n: json.loads((d / n).read_text())
+assert ld("InstGood.goals.json")["status"] == "ok", ld("InstGood.goals.json")
+for f, code in (("InstMissing", "INSTANCE_NOT_FOUND"), ("InstAmbiguous", "INSTANCE_AMBIGUOUS")):
+    assert ld(f + ".batch.json")["code"] == code, ld(f + ".batch.json")
+    assert ld(f + ".goals.json")["code"] == code, ld(f + ".goals.json")
+    assert ld(f + ".ctl.json")["ok"] is False, ld(f + ".ctl.json")
+PY
 
 echo "  -> [#375] check --goals elaborates a recursive root match with trailing parameters as batch check does"
 # Batch check generalizes the trailing parameter `m` into the recursor motive (D15), so `g k j`
