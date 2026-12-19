@@ -254,12 +254,12 @@ def countedArrayGetOpt {m : Type → Type} [Monad m] [MonadTick m] (xs : Array N
   pure xs[i]?
 
 open Feijoa in
-/-- Counted, and pushes onto an accumulator it passes on unshared (`Array.push`, `Nat.add`), as
-    `betaSpineStepM` does: passes. -/
+/-- Counted, and pushes onto an accumulator it passes on unshared (`Array.push`), as
+    `mkUnifierIdLoopM` does: passes. -/
 def countedArrayPush {m : Type → Type} [Monad m] [MonadTick m] :
     List Nat → Nat → Array Nat → m (Array Nat)
   | [], _, acc => do MonadTick.tick; pure acc
-  | u :: us, k, acc => do MonadTick.tick; countedArrayPush us (Nat.add k 1) (acc.push (u + k))
+  | u :: us, k, acc => do MonadTick.tick; countedArrayPush us (k + 1) (acc.push (u + k))
 
 open Feijoa in
 /-- Counted, and uses `Array.pop`, which is not on the constant-time list beside `Array.push`. -/
