@@ -1,0 +1,71 @@
+# Restricted instance arguments (ADR-19 step 2)
+
+Design note (2026-12-19, issue #350) for the trial that [ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower) and the [stage-3 review](../experiments/stage-3-review.md) name as the last prerequisite before widening `lib/` into the Dedekind reals. It specifies the restricted form, the change to `Validate.lean` that form needs and the theorem that change must carry. It also reports a spike that rewrote three `lib/Hierarchy` modules in that form. The spike changes nothing in the validator, the kernel or `lib/`.
+
+- **Measurements and replay:** [research log, 2026-12-19](../research-log/2026-12-19-adr19-instance-args-trial.md). The spike is `Feijoa/Experiments/InstanceArgs/`: `instargs.py` and the rewritten `src/Hierarchy/{Ring,OrderedRing,OrderedField}.fj`.
+
+## Recommendation
+
+**Build it.** The order is: binders and slots, then methods, then declared instances. The validator rule lands only after the owner approves it, as ADR-19 point 3 and [organization.md](../organization.md#how-preferences-and-decisions-evolve) require.
+
+- **It removes the hierarchy paths in lemma proofs.** In the three modules, outside the `ishprop_*` proofs and two constructor arguments, hand-written paths fall from 59 to 5. In `OrderedField` they fall from 23 to 0. Code lines go from 620 to 575, which is 1.42 to 1.32 per Rocq line.
+- **It needs no kernel change.** The spike's output is today's `.fj`. Every statement in its emitted `V1` is identical to the original's. All of `lib/` checks over the resolved modules, with no assumptions. Check time is unchanged.
+- **The trusted change is one binder mode in the validator.** That change is a new case of `V2ArgsMatch` with a proved Boolean check, described [below](#the-trusted-change).
+
+The owner set two results that would stop this: a slot check that needs a kernel change, or a hierarchy-path share that barely moves (#350). The spike found neither.
+
+## The restricted form
+
+This is the form ADR-19 point 2 describes, with what the spike showed it needs.
+
+1. **Instance binders.** A binder `[R : IsRing.{u} plus mult z o neg]` in a declaration or a section `variable` line. In core it is an ordinary `Pi` binder. At a call site its argument is not written; the elaborator fills it. A caller can pass it explicitly as `f {{e}}`, or with `@f` and every argument.
+2. **Classes.** A class is a `structure`. Its fields whose type is a class, and its `extends` parents, are its parent projections.
+3. **Methods.** Each field `f` of a class `S` can be used as a function `f` whose structure argument is an instance slot. The spike writes `monoid_unit_l z`, which it resolves to `IsMonoid_monoid_unit_l R.ring_plus_group.toIsGroup.toIsMonoid z`. The names must be unique across classes; the 65 field names of the 24 `lib/Hierarchy` classes are. The spike used methods only where the original crossed a parent (`R.ring_plus_group.monoid_unit_l`) and kept one-hop projections such as `R.ring_distr_l`.
+4. **Declared instances.** `instance def name [P1 : C1 …] … : C …` declares a candidate whose premises are instance binders. A coercion such as `iscommutativemonoid_isabgroup` is a declared instance with one premise.
+5. **Candidates, in tiers.** Tier 1 is the hypotheses in scope and their parent projections. Tier 2 is the declared instances without premises. Tier 3 is the declared instances with premises, applied to tier-1 candidates (one level). The search takes the first tier that has a matching candidate. Within that tier exactly one candidate may match. There are no priorities and no user notation.
+6. **Matching is unification up to conversion,** after the rest of the declaration is elaborated. A slot's goal is known only once unification has run. In the spike, 2 goals arrived with an unreduced index (`IsMonoid plus (of_nat plus z o 0)` where the candidate has `z`). Those matched only up to conversion, so a syntactic matcher is not enough. Instances are resolved in rounds: filling one slot can solve another slot's metavariables. Two rounds sufficed.
+7. **Recursive self-calls.** In a structurally recursive declaration, an instance slot of a self-call is the declaration's own instance parameter, not a search result. The `match` compilation requires fixed parameters to be passed unchanged (`recSelfCall`), and a hole there made the goal pass give up.
+8. **Overlap among equal types (proposed; the spike measured both ways).** `IsOrderedField` reaches `IsRing` twice: through `ordered_field_decfield` and through `ordered_field_strict_ordered_ring`. Two slots in `inv_pos` therefore had two candidates of the same type. Under "exactly one" they need `{{…}}`. The working proposal allows the overlap when every matching candidate has the same type and the class is declared a proposition (it has an `ishprop_*` proof): the search then takes the shortest path. Any two fills are then equal up to a path. The validator does not depend on this choice, because it checks membership, not uniqueness (below).
+9. **Operators (not trialled).** One fixed table maps tokens to operation slots, for example `x + y` to `?p x y` with `?p : Plus A` filled by the same search. The spike did not trial it. `*`, `<`, `-` and `/` already mean `Σ`, `<i>`, `--`/`->` and `/\` in the `V2` lexer, so the table needs new tokens or type-directed parsing. The operator share M12.2 measured (92.9% of statements in `OrderedField`) is still the evidence for it.
+
+What the search cannot do, from the spike:
+
+- **A field whose type does not mention the class's indices.** `sg_set : isSet A` is a field of `IsSemiGroup op`. In a ring, the additive and multiplicative semigroups both supply it, and nothing in `isSet A` says which. Three uses in `Ring` keep `D.ring_plus_group.sg_set`.
+- **Two hypotheses of one class.** The `ishprop_*` proofs take `p q : IsRing …` and project both. They keep their 35 paths: by rule 5 neither `p` nor `q` may be chosen.
+
+## The trusted change
+
+Nothing changes in `Feijoa/Kernel/`. The fills are ordinary core terms, and the kernel checks their types like any other argument. The validator gains the following.
+
+- **A binder mode.** `BinderMode.inst` (`Feijoa/Frontend/V2/AST.lean`). The parser reads `[x : T]` in a telescope, where `[` does not occur today: it is used only after cofibration keywords. The parser also reads `instance` and `{{e}}`. `V2MetaEntry` gains an `isInstance` flag for declared instances.
+- **A slot rule.** `V2ArgsMatch` (`Feijoa/Frontend/V2/Validate/Sound.lean`) gains a third binder case:
+
+  ```text
+  | fillInst {ctx ms v2s a1 v1s} :
+      V2InstFill ctx a1 → V2ArgsMatch ctx ms v2s v1s →
+      V2ArgsMatch ctx (.inst :: ms) v2s (a1 :: v1s)
+  ```
+
+  Here `V2InstFill ctx a` holds when one of the following holds:
+  - `a` is a variable bound in `ctx`, a hypothesis in scope;
+  - `a` is a structure projection applied to its implicit arguments and a term with `V2InstFill`, where the projection's field is a parent or a class-typed field (`findStructOfProj`);
+  - `a` is a global with `isInstance` applied to arguments that satisfy `V2InstFill` at its `.inst` modes, with the other arguments left to the kernel's typing, as `skipImp` does.
+
+  The nesting depth is bounded by a fuel parameter, as `checkV2ProjLoop` is. An explicit `{{e}}` matches `e` through `consExp`.
+- **A method rule.** `V2Matches` gains a case for an unqualified method name `f` that lowers to `S_f` applied to its implicits and an `.inst` fill. It reuses the projection-chain machinery behind `.proj` (`resolveStructField`).
+- **Costs.** `checkV2ArgsM` is a counted source (`Feijoa/Cost/ValidateApp.lean`). Its new case needs a tick and a bound for `checkV2InstFillM`, and `checkV2ArgsM_val`/`_cost` must be re-proved.
+
+**The theorem.** `checkV2Args_sound` keeps its statement and gains a case. It needs `checkV2InstFill_sound : checkV2InstFill ctx a = true → V2InstFill ctx a`, which must print `[propext, Quot.sound]`. Through the unchanged statement of `checkV2CharModules_sound`, every instance slot of an accepted module then holds a hypothesis, a parent projection of an admitted term, or a declared instance applied to admitted terms. The statement's text in `Feijoa/Audit.lean` does not change, but its meaning does, because `V2ArgsMatch` is part of the specification. That is why ADR-19 sends the change to the owner.
+
+**What the validator does not check.**
+
+- **Uniqueness.** It admits any permitted fill, so two elaborators may choose differently at a diamond. Rule 8 restricts overlap to propositions, where any two choices are equal up to a path, so the choice cannot change a statement's truth.
+- **Slots under a bare global.** A global that does not head an application (`let c := ring_mult_0_l in c x`) has no binder modes in its type. Like the implicits of #235 ([validator-determinacy.md](validator-determinacy.md)), its instance argument is a free position decided by typing. The elaborator inserts slots only at applied globals, so honest input does not reach that position.
+
+## What would change this
+
+- **Stop:** a class the reals need whose instances overlap with different types, that is, a genuine choice. That would mean reconsidering priorities, as ADR-19 says.
+- **Stop:** a slot check that needs the kernel. The spike found none.
+- **Revisit rule 8:** a non-propositional class with a diamond. That would fall back to `{{…}}` at each such site.
+- **Revisit the cost:** a validator rule much larger than the `checkV2ProjLoop` machinery it reuses.
+- **Revisit the benefit:** the analysis modules mostly projecting from two hypotheses of one class, as the `ishprop_*` proofs do. Then the 35 paths those proofs keep would dominate.
