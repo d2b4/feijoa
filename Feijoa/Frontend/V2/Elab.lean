@@ -2619,6 +2619,38 @@ private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : V2De
       .ok (some (st5, tm'))
   | _, _ => .ok none
 
+/-- Elaborate a declaration's body against its elaborated parameters, shared by batch elaboration
+    (`elabV2DeclCore`) and the goal pass (`inspectV2DeclGoalsCore`) so that both accept the same
+    recursion (issue #375). A root recursive `Nat`/`List` `match` that `detectSuffixRec?` selects is
+    elaborated by `elabGeneralizedRootMatch`; every other body by `elabV2Term`. Returns the state, the
+    body (`none` for a postulate), and the parameter types to wrap the body in as lambdas: only the
+    prefix parameters on the generalized path, whose body already binds the suffix parameters. -/
+def elabV2DeclBody (astFuel : Nat) (envTy env : ElabEnv) (d : V2Decl)
+    (paramTys : List (BinderMode × Name × ETm)) (lctx : List LocalEntry) (retTy' : ETm)
+    (st2 : ElabState) :
+    Except V2ElabErr (ElabState × Option ETm × List (BinderMode × Name × ETm)) :=
+  match d.body with
+  | none => .ok (st2, none, paramTys)
+  | some b =>
+      if d.kind == .defDecl && b.isByTactics then
+        .error (.tacticInTransparentDef envTy.mod d.name d.span)
+      else do
+        let genRes ←
+          match detectSuffixRec? d with
+          | some (preParams, sufParams, sn, m?, kind) =>
+              let preTys := paramTys.take preParams.length
+              let sufTys := paramTys.drop preParams.length
+              let lctxPre := lctx.drop sufParams.length
+              match ← elabGeneralizedRootMatch astFuel envTy d preParams sufParams sufTys lctxPre retTy' st2 sn m? kind with
+              | some (stG, bG) => .ok (some (stG, bG, preTys))
+              | none => .ok none
+          | none => .ok none
+        match genRes with
+        | some (stG, bG, preTys) => .ok (stG, some bG, preTys)
+        | none => do
+            let (stB, b', _) ← elabV2Term astFuel env [] [] lctx st2 b (some retTy')
+            .ok (stB, some b', paramTys)
+
 /-- When an import exports the declaration's own name, a generic non-structural-recursion error
     names the import's qualified form, since inside the declaration the unqualified name means the
     declaration itself (issue #230). -/
@@ -2650,28 +2682,7 @@ def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (
       { envTy with explicitParams := expParams, allParams := allParams, atBodyRoot := true }
     let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] { eagerSameHead := eager }
     let (st2, retTy') ← elabV2Type astFuel envTy [] [] lctx st1 d.retTy
-    let (st3, bodyETm?, bodyLamTys) ←
-      match d.body with
-      | none => .ok (st2, none, paramTys)
-      | some b =>
-          if d.kind == .defDecl && b.isByTactics then
-            .error (.tacticInTransparentDef mod d.name d.span)
-          else
-            let genRes ←
-              match detectSuffixRec? d with
-              | some (preParams, sufParams, sn, m?, kind) =>
-                  let preTys := paramTys.take preParams.length
-                  let sufTys := paramTys.drop preParams.length
-                  let lctxPre := lctx.drop sufParams.length
-                  match ← elabGeneralizedRootMatch astFuel envTy d preParams sufParams sufTys lctxPre retTy' st2 sn m? kind with
-                  | some (stG, bG) => .ok (some (stG, bG, preTys))
-                  | none => .ok none
-              | none => .ok none
-            match genRes with
-            | some (stG, bG, preTys) => .ok (stG, some bG, preTys)
-            | none => do
-                let (stB, b', _) ← elabV2Term astFuel env [] [] lctx st2 b (some retTy')
-                .ok (stB, some b', paramTys)
+    let (st3, bodyETm?, bodyLamTys) ← elabV2DeclBody astFuel envTy env d paramTys lctx retTy' st2
     let st4a ← drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods st3
     let st4b := defaultReifiedBaseLvls st4a
     let st4 ← drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods st4b
@@ -2836,15 +2847,7 @@ def inspectV2DeclGoalsCore (fuel : Nat) (mod : ModName) (impSpecs : List V2Impor
     let initSt : ElabState := { allowHoles := true, eagerSameHead := eager }
     let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] initSt
     let (st2, retTy') ← elabV2Type astFuel envTy [] [] lctx st1 d.retTy
-    let (st3, bodyETm?) ←
-      match d.body with
-      | none => .ok (st2, none)
-      | some b =>
-          if d.kind == .defDecl && b.isByTactics then
-            .error (.tacticInTransparentDef mod d.name d.span)
-          else do
-            let (stB, b', _) ← elabV2Term astFuel env [] [] lctx st2 b (some retTy')
-            .ok (stB, some b')
+    let (st3, bodyETm?, bodyLamTys) ← elabV2DeclBody astFuel envTy env d paramTys lctx retTy' st2
     let st4a ← drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods st3
     let st4b := defaultReifiedBaseLvls st4a
     let st4 ← drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods st4b
@@ -2858,7 +2861,7 @@ def inspectV2DeclGoalsCore (fuel : Nat) (mod : ModName) (impSpecs : List V2Impor
       match bodyETm? with
       | none => .ok none
       | some b' => do
-          let bz ← (zonk fuel st4 (paramTys.foldr (fun (_, x, A) acc => .lam x A acc) b')).toExcept mod d.name d.span
+          let bz ← (zonk fuel st4 (bodyLamTys.foldr (fun (_, x, A) acc => .lam x A acc) b')).toExcept mod d.name d.span
           .ok (some bz)
     let ginfo : GlobalInfo :=
       { mod := mod, name := d.name, levelParams := d.levelParams,
