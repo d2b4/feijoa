@@ -3,13 +3,16 @@ import Feijoa.CLI
 /-!
 # `feijoa extract --run` composed with the extraction theorem (issue #216)
 
-`Main.lean` calls `runExtracted id ((extractV2FromFiles …).map (·.prog)) input`. The example
-below derives, from `CLI.runExtracted_ok` and `CLI.extractV2FromFiles_sound`, the statement
-issue #216 asks for: a success prints `encodeJsonChars` of `evalArgs … (prog.ir.eval ()) vals`,
-where `vals` decodes the input and `prog` is the program `extractV2FromFiles_sound` describes
-for the same files and entry. It is an `example`, not a pinned theorem, because its statement
-names the `String` boundary function `extractV2FromFiles` and so carries `Classical.choice`
-(ADR-05); the pinned `runExtracted_ok` stays within `[propext]`.
+`Main.lean` calls `runExtracted (fun o => o.prog) (extractV2FromFiles …) input`, and
+`extractFromFiles …` in place of `extractV2FromFiles …` under `--v1-strict`. The first clause of
+`CLI.runExtracted_ok` is then `extractV2FromFiles … = .ok out`, the hypothesis of
+`CLI.extractV2FromFiles_sound`. The examples below compose the two on exactly that call into the
+statement issue #216 asks for: a success prints `encodeJsonChars` of
+`evalArgs … (out.prog.ir.eval ()) vals`, where `vals` decodes the input and `out` is the output
+the extraction theorem describes for the same files and entry. They are `example`s, not pinned
+theorems, because their statements name the `String` boundary function `extractV2FromFiles` (or
+`extractFromFiles`) and so carry `Classical.choice` (ADR-05); the pinned `runExtracted_ok` stays
+within `[propext]`.
 -/
 
 namespace Feijoa.CLI.ExtractRunTests
@@ -19,53 +22,36 @@ open Feijoa.CLI
 
 example {files : ModulePath → Option String} {root : ModulePath} {entry : String}
     {fuel : Nat} {allowErasedAssumptions liftBool : Bool} {input : List Char}
-    {prog : ExtractedProg} {s : List Char}
-    (h : runExtracted id
-      ((extractV2FromFiles files root entry fuel false allowErasedAssumptions liftBool).map
-        fun o => o.prog) input = .ok (prog, s)) :
-    ∃ out : ExtractV2FileOutput,
-      extractV2FromFiles files root entry fuel false allowErasedAssumptions liftBool = .ok out ∧
-      out.prog = prog ∧
-      ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
-        (some prog.sig.toIRTy) (prog.ir.eval ()) ∧
-      ∃ vals : HostArgs prog.sig.inputs,
-        decodeArgsChars prog.sig.inputs input = .ok vals ∧
-        s = encodeJsonChars prog.sig.output
-          (evalArgs prog.sig.inputs prog.sig.output (prog.ir.eval ()) vals) := by
+    {out : ExtractV2FileOutput} {s : List Char}
+    (h : runExtracted (fun o => o.prog)
+      (extractV2FromFiles files root entry fuel false allowErasedAssumptions liftBool) input
+        = .ok (out, s)) :
+    extractV2FromFiles files root entry fuel false allowErasedAssumptions liftBool = .ok out ∧
+    ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
+      (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
+    ∃ vals : HostArgs out.prog.sig.inputs,
+      decodeArgsChars out.prog.sig.inputs input = .ok vals ∧
+      s = encodeJsonChars out.prog.sig.output
+        (evalArgs out.prog.sig.inputs out.prog.sig.output (out.prog.ir.eval ()) vals) := by
   obtain ⟨hr, hRun⟩ := runExtracted_ok h
-  cases hExt : extractV2FromFiles files root entry fuel false allowErasedAssumptions liftBool with
-  | error e => rw [hExt] at hr; cases hr
-  | ok out =>
-      rw [hExt] at hr
-      injection hr with hProg
-      subst hProg
-      have hSound := extractV2FromFiles_sound hExt
-      exact ⟨out, rfl, rfl, hSound.2.2.2.2.2.2.2.1, hRun⟩
+  exact ⟨hr, (extractV2FromFiles_sound hr).2.2.2.2.2.2.2.1, hRun⟩
 
-/-- The same composition under `--v1-strict`, with `extractFromFiles`. -/
+/-- The same composition under `--v1-strict`, on the call `runExtracted (fun o => o.prog)
+(extractFromFiles …)`. -/
 example {files : ModulePath → Option String} {root : ModulePath} {entry : String}
     {fuel : Nat} {allowErasedAssumptions liftBool : Bool} {input : List Char}
-    {prog : ExtractedProg} {s : List Char}
-    (h : runExtracted id
-      ((extractFromFiles files root entry fuel false allowErasedAssumptions liftBool).map
-        fun o => o.prog) input = .ok (prog, s)) :
-    ∃ out : ExtractFileOutput,
-      extractFromFiles files root entry fuel false allowErasedAssumptions liftBool = .ok out ∧
-      out.prog = prog ∧
-      ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
-        (some prog.sig.toIRTy) (prog.ir.eval ()) ∧
-      ∃ vals : HostArgs prog.sig.inputs,
-        decodeArgsChars prog.sig.inputs input = .ok vals ∧
-        s = encodeJsonChars prog.sig.output
-          (evalArgs prog.sig.inputs prog.sig.output (prog.ir.eval ()) vals) := by
+    {out : ExtractFileOutput} {s : List Char}
+    (h : runExtracted (fun o => o.prog)
+      (extractFromFiles files root entry fuel false allowErasedAssumptions liftBool) input
+        = .ok (out, s)) :
+    extractFromFiles files root entry fuel false allowErasedAssumptions liftBool = .ok out ∧
+    ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
+      (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
+    ∃ vals : HostArgs out.prog.sig.inputs,
+      decodeArgsChars out.prog.sig.inputs input = .ok vals ∧
+      s = encodeJsonChars out.prog.sig.output
+        (evalArgs out.prog.sig.inputs out.prog.sig.output (out.prog.ir.eval ()) vals) := by
   obtain ⟨hr, hRun⟩ := runExtracted_ok h
-  cases hExt : extractFromFiles files root entry fuel false allowErasedAssumptions liftBool with
-  | error e => rw [hExt] at hr; cases hr
-  | ok out =>
-      rw [hExt] at hr
-      injection hr with hProg
-      subst hProg
-      have hSound := extractFromFiles_sound hExt
-      exact ⟨out, rfl, rfl, hSound.2.2.2.2.2.2.1, hRun⟩
+  exact ⟨hr, (extractFromFiles_sound hr).2.2.2.2.2.2.1, hRun⟩
 
 end Feijoa.CLI.ExtractRunTests
