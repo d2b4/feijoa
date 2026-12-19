@@ -1,4 +1,5 @@
 import Feijoa.LSP.IO
+import Feijoa.CLI.Extract.Run
 
 open Feijoa.Frontend
 open Feijoa.CLI
@@ -10,6 +11,7 @@ open Feijoa.LSP
 Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
 - `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>`
 - `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
+- `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->`
 - `feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]`
 - `feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]`
 
@@ -27,7 +29,7 @@ searched implicitly.
 
 Exit codes:
 - `0`: success
-- `1`: lex / parse / import / resolution / kernel / extraction error (or LSP `exit` before `shutdown`)
+- `1`: lex / parse / import / resolution / kernel / extraction error, `extract --run` arguments that do not decode (or LSP `exit` before `shutdown`)
 - `2`: CLI usage or OS file I/O error
 - `3`: fuel, import-loader or wall-clock budget exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED` / `TIMEOUT`)
 -/
@@ -37,6 +39,7 @@ private def usageText : String :=
   "Usage:\n" ++
   "  feijoa check [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>\n" ++
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
+  "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->\n" ++
   "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
   "  feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--json]\n" ++
@@ -49,10 +52,13 @@ private def usageText : String :=
   "--trust-cache counts modules whose cached objects match as checked without checking them; no\n" ++
   "verified guarantee covers such a run, and its output names the modules it trusted.\n" ++
   "--stats (with --json) adds deterministic coarse counters to the check report or diagnostic;\n" ++
-  "extract --stats also needs --output, since without it stdout carries the Lean source.\n\n" ++
+  "extract --stats also needs --output, since without it stdout carries the Lean source.\n" ++
+  "extract --run evaluates the entry in process with the proved CoreIR evaluator and prints the\n" ++
+  "JSON result, as the native program would; '-' reads the arguments from stdin. An argument that\n" ++
+  "does not decode as the entry's inputs exits 1 (INVALID_RUN_INPUT), as the native program does.\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
-  "  1  check, cache-tampering, or extraction error (or LSP exit before shutdown)\n" ++
+  "  1  check, cache-tampering, extraction, or extract --run argument error (or LSP exit before shutdown)\n" ++
   "  2  CLI usage or file I/O error\n" ++
   "  3  fuel, import-loader or wall-clock budget exhausted (OUT_OF_FUEL / IMPORT_LIMIT_EXCEEDED / TIMEOUT)\n"
 
@@ -154,6 +160,8 @@ private structure ExtractArgs where
   file : Option System.FilePath := none
   entry : Option String := none
   output : Option System.FilePath := none
+  /-- `--run JSON`: evaluate the entry in process on these arguments (`-` reads stdin, #216). -/
+  run : Option String := none
 
 private def parseExtractArgs (acc : ExtractArgs) : List String → Except String ExtractArgs
   | [] => .ok acc
@@ -187,6 +195,9 @@ private def parseExtractArgs (acc : ExtractArgs) : List String → Except String
   | "-o" :: out :: rest =>
       parseExtractArgs { acc with output := some (System.FilePath.mk out) } rest
   | "-o" :: [] => .error "missing argument for -o"
+  | "--run" :: j :: rest =>
+      parseExtractArgs { acc with run := some j } rest
+  | "--run" :: [] => .error "missing argument for --run (JSON arguments, or '-' for stdin)"
   | arg :: rest =>
       if arg.startsWith "-" then
         .error s!"unknown option '{arg}' for 'feijoa extract'"
@@ -578,11 +589,57 @@ private def emitExtractRootDiag (cfg : ExtractArgs) (headerKnown : Bool) (rootPa
     IO.eprintln (d'.renderJson stats)
     return d'.exitCode
 
+/-- `feijoa extract --run`: evaluate the extracted entry in process with `IRExpr.eval` through
+    `runExtracted`, whose success is described by `CLI.runExtracted_ok` (issue #216). Reading the
+    arguments and printing the result are unproved I/O, as in every command. -/
+private def runExtractEval (cfg : ExtractArgs) (file : System.FilePath) (entry input : String) :
+    IO UInt32 := do
+  let inputStr ← if input == "-" then
+      try
+        pure (some (← (← IO.getStdin).readToEnd))
+      catch e =>
+        let _ ← emitDiag cfg.json (ioDiag s!"failed to read --run arguments from stdin: {e}")
+        pure none
+    else pure (some input)
+  match inputStr with
+  | none => return 2
+  | some inputStr =>
+  match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
+  | .error d => emitDiag cfg.json d
+  | .ok (rootPath, headerKnown, filesMap, _) =>
+      let res :=
+        if cfg.v1Strict then
+          runExtracted id
+            ((extractFromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
+              cfg.liftBool).map fun o => o.prog) inputStr.toList
+        else
+          runExtracted id
+            ((extractV2FromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
+              cfg.liftBool).map fun o => o.prog) inputStr.toList
+      match res with
+      | .error (.extract eerr) => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfExtractFileErr eerr)
+      | .error (.decode err) =>
+          emitDiag cfg.json
+            { severity := .error, stage := .extract, code := "INVALID_RUN_INPUT",
+              declaration := some entry,
+              message := s!"--run arguments do not decode as the inputs of '{entry}': {err.render}" }
+      | .ok (prog, s) =>
+          if prog.hasErasedInputPreconds then
+            let _ ← emitDiag cfg.json
+              { severity := .warning, stage := .extract, code := "ERASED_INPUT_PRECONDITIONS",
+                declaration := some entry,
+                message := s!"'{entry}' has erased input preconditions; the result is proved only for arguments that satisfy them" }
+          IO.println (String.ofList s)
+          return 0
+
 private def runExtract (args : List String) : IO UInt32 := do
   match parseExtractArgs {} args with
   | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
   | .ok cfg =>
-      if cfg.stats && (!cfg.json || cfg.output.isNone) then
+      if cfg.run.isSome && (cfg.output.isSome || cfg.verify || cfg.stats) then
+        -- `--run` prints the entry's result on stdout and writes no Lean file.
+        emitDiag cfg.json (usageDiag "--run cannot be combined with --output, --verify or --stats")
+      else if cfg.stats && (!cfg.json || cfg.output.isNone) then
         -- Without `--output` stdout carries the Lean source, so there is no report to extend.
         emitDiag cfg.json (usageDiag "--stats requires --json and --output")
       else
@@ -590,6 +647,9 @@ private def runExtract (args : List String) : IO UInt32 := do
       | none, _ => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa extract'")
       | _, none => emitDiag cfg.json (usageDiag "missing required --entry <Mod.name> option for 'feijoa extract'")
       | some file, some entry =>
+          match cfg.run with
+          | some input => runExtractEval cfg file entry input
+          | none =>
           match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
           | .error d => emitDiag cfg.json d
           | .ok (rootPath, headerKnown, filesMap, sources) =>

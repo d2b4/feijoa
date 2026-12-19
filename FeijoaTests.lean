@@ -2,6 +2,7 @@ import FeijoaTests.Negative
 import FeijoaTests.Core
 import FeijoaTests.Frontend
 import FeijoaTests.Extract
+import FeijoaTests.ExtractRun
 import FeijoaTests.Kan
 import FeijoaTests.F3
 import FeijoaTests.F4

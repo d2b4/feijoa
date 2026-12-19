@@ -1,6 +1,6 @@
 # Design Note: Shrinking What Native Extraction Trusts (#208)
 
-**Status:** Design note; no code changes. **Recommendation:** run the proved `CoreIR` evaluator inside the `feijoa` binary first (route D), then move the `main` wrapper into the verified runtime and check the shipped file (route B). Adoption is the owner's decision; the first step is proposed as #216.
+**Status:** Design note; no code changes. **Recommendation:** run the proved `CoreIR` evaluator inside the `feijoa` binary first (route D), then move the `main` wrapper into the verified runtime and check the shipped file (route B). The owner adopted the first step on 2026-12-18; it is `feijoa extract --run` (#216), measured in section 5.
 **Facts checked on:** `main` at `80a210b`. **Related:** [extraction.md](extraction.md) (Stage 3 and the trust boundary), #151.
 
 ---
@@ -101,3 +101,23 @@ CakeML is a subset of Standard ML whose compiler is verified in HOL4 and produce
 2. **Then B2 and B1** for programs that need a native binary. They are cheap and close G1 and most of G2 without new dependencies.
 3. **Keep #151 (route A) as hardening.** It does not shrink the trusted base, but it turns a class of printer bug into a type error and fixes measured quadratic printing.
 4. **Do not pursue route C now.** It swaps the Lean compiler for a new unproved printer, a rewritten codec and a cross-logic gap. Reconsider it only if a user needs verified machine code and accepts that gap.
+
+## 5. Measurement of route D's first step (#216)
+
+`feijoa extract <file> --entry <E> --run <json-args>` checks and extracts the entry, then runs `CLI.runExtracted`: it decodes the arguments, evaluates `prog.ir` with `IRExpr.eval` and prints the encoded result (`CLI.runExtracted_ok`, [compatibility.md §4.10](compatibility.md#410-feijoa-extract---run-json-args--issue-216)). `tests/extraction.sh` checks that its stdout and exit code equal the native binary's on 19 calls over 14 entries, including `Examples.ListOps.reverseNat` and `Examples.Univalence.negByUA`, and on `Examples.ListOps.mapSucc` with a 20,000-element list read from stdin.
+
+Median of 5 wall-clock runs per cell, in milliseconds, measured on 2026-12-19 on a 4-vCPU cloud container (Intel Xeon @ 2.10 GHz) at branch `claude/in-process-eval` on `main` at `e7fa484`, with `feijoa` and the native binaries built as `tests/extraction.sh` builds them. Arguments go through stdin in both modes. The `extract` column runs `feijoa extract <file> --entry <E>` with the Lean text sent to a pipe: checking, extraction and printing. The `--run` column does the same work except printing, then evaluates, so their difference estimates decoding, evaluation and encoding; a value within a few milliseconds of zero is below the run-to-run noise. The native column is the compiled program alone, process start included.
+
+| Entry | Arguments | `extract` | `extract --run` | Difference (≈ evaluation) | Native binary |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `Examples.NatAdd.add` | `[500000, 1]` | 7 | 29 | 22 | 40 |
+| `Examples.NatAdd.add` | `[5000000, 1]` | 6 | 219 | 213 | 307 |
+| `Examples.BinNat.natAddViaParity` | `[500000, 1]` | 21 | 118 | 97 | 106 |
+| `Examples.Univalence.negByUA` | `[true]` | 12 | 12 | ≈ 0 | 5 |
+| `Examples.ListOps.reverseNat` | `[[10, 20, 30]]` | 9 | 7 | ≈ 0 | 5 |
+| `Examples.ListOps.reverseNat` | `[[0, …, 19999]]` | 8 | 21,961 | 21,953 | 74,090 |
+| `Examples.ListOps.mapSucc` | `[[0, …, 19999]]` | 7 | 19 | 12 | 65 |
+
+Reproduce: build each native binary with `lean -c` and `leanc` from the `feijoa extract` output, then time the three commands on the same arguments.
+
+**Findings.** The evaluation estimate is below the native binary's time on every row; on the five long-running rows the native binary takes 1.1 to 5.4 times as long. Checking and extraction add 6 to 21 ms to each `--run`, so the whole command is slower than the native program only on the short rows and on `natAddViaParity` (118 against 106 ms). `reverseNat` is quadratic in the list length in both modes. Why the compiled program is slower than the evaluator was not investigated. The result does not support the condition that would undo #216 (an evaluation "so slow on the `tests/extraction.sh` entries that nobody would use it"); it would change if a larger or more first-order workload made the evaluator's per-node dispatch dominate. Route D still makes no native program, so B2 and B1 (section 4) remain the steps for programs that need one.

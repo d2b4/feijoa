@@ -354,6 +354,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
     "Feijoa.CLI.extractFromFiles_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
+    # `feijoa extract --run` (issue #216): the in-process evaluation of an extracted entry
+    "Feijoa.CLI.runExtracted_ok",
     # Trusted-cache checker (issue #57): agreement with the verified checker, not soundness
     "Feijoa.CLI.checkV2CharModulesTrusted_agrees",
     "Feijoa.CLI.checkV2CharModulesTrusted_untrusted",

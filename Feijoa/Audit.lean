@@ -3109,6 +3109,24 @@ example :
 #print axioms Feijoa.CLI.extractFromFiles_sound
 #print axioms Feijoa.CLI.extractV2FromFiles_sound
 
+-- Issue #216: `feijoa extract --run` prints `encodeJsonChars` of `evalArgs` applied to
+-- `IRExpr.eval` of the program its extraction returned. `Main.lean` passes the result of
+-- `extractV2FromFiles` (or `extractFromFiles`), so `r = .ok out` is the hypothesis of the
+-- theorems above. Generic in `r`, it stays off the `String` boundary (no `Classical.choice`).
+example :
+    ∀ {α ε : Type} {progOf : α → Feijoa.Extract.ExtractedProg} {r : Except ε α}
+      {input : List Char} {out : α} {s : List Char},
+      Feijoa.CLI.runExtracted progOf r input = .ok (out, s) →
+      r = .ok out ∧
+      ∃ vals : Feijoa.Extract.HostArgs (progOf out).sig.inputs,
+        Feijoa.Extract.decodeArgsChars (progOf out).sig.inputs input = .ok vals ∧
+        s = Feijoa.Extract.encodeJsonChars (progOf out).sig.output
+          (Feijoa.Extract.evalArgs (progOf out).sig.inputs (progOf out).sig.output
+            ((progOf out).ir.eval ()) vals) :=
+  @Feijoa.CLI.runExtracted_ok
+
+#print axioms Feijoa.CLI.runExtracted_ok
+
 -- Issue #204: every exit of `feijoa check` goes through `CheckOutcome.exitCode`, whose codes are
 -- exactly the documented ones (`docs/testing.md` §2).
 example : ∀ (o : Feijoa.CLI.CheckOutcome), o.exitCode = 0 ↔ o = .accepted :=
