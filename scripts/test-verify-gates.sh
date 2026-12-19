@@ -39,12 +39,15 @@ ns = {"re": re}
 sets_block = gate4_code.split("CLASSICAL_BOUNDARY_ALLOWLIST =", 1)[1].split("banned_always =", 1)[0]
 exec("CLASSICAL_BOUNDARY_ALLOWLIST =" + sets_block, ns)
 req_theorems = sorted(ns["REQUIRED_THEOREMS"])
+rfl_theorems = sorted(ns["RFL_SHAPE_THEOREMS"])
 allowlist = set(ns["CLASSICAL_BOUNDARY_ALLOWLIST"])
 
-def make_audit_out(overrides=None, drop=None):
+def make_audit_out(overrides=None, drop=None, drop_rfl=None):
     overrides = overrides or {}
     drop = set(drop or [])
-    lines = []
+    drop_rfl = set(drop_rfl or [])
+    # The lines Feijoa/Audit.lean's `run_meta` rfl check logs (issue #387).
+    lines = [f"'{name}' is proved by rfl" for name in rfl_theorems if name not in drop_rfl]
     for name in req_theorems:
         if name in drop:
             continue
@@ -121,6 +124,14 @@ with tempfile.TemporaryDirectory() as tmp:
     # 2. Gate [4/7] negative: dropped required theorem from #print axioms
     r = run_gate4(troot, make_audit_out(drop=["Feijoa.Frontend.V2.loadV2ModuleGraph_sound"]))
     expect_fail(r, "required headline theorem missing from #print axioms", "dropped required theorem")
+
+    # 2a. Gate [4/7] negative: a substitution-shape theorem left out of Audit.lean's rfl check (#387)
+    r = run_gate4(troot, make_audit_out(drop_rfl=["Feijoa.Syntax.FastTSub.applyVar_single"]))
+    expect_fail(r, "substitution-shape theorem not checked to be proved by rfl in Feijoa/Audit.lean: "
+                   "Feijoa.Syntax.FastTSub.applyVar_single", "shape theorem dropped from the rfl check")
+    r = run_gate4(troot, make_audit_out(drop_rfl=rfl_theorems))
+    expect_fail(r, "substitution-shape theorem not checked to be proved by rfl in Feijoa/Audit.lean: "
+                   "Feijoa.Syntax.shiftTerm_succ", "rfl check deleted")
 
     # 2b. Gate [4/7] negative: Main.lean calls an accepting entry point with no pinned theorem
     orig_main = (troot / "Main.lean").read_text()
@@ -794,6 +805,55 @@ with tempfile.TemporaryDirectory() as tmp:
     CHECKS[0] += 1
     assert r_sh.returncode != 0 and "unexpected end of file" in r_sh.stderr, \
         f"Gate 7 bash -n failed to reject shell syntax error (rc={r_sh.returncode}): {r_sh.stderr}"
+
+# 12. Feijoa/Audit.lean's rfl check (issue #387), run as committed on fixtures in core Lean. Each
+# block below is the committed check with its name list replaced: the positive names must be logged
+# as proved by rfl, and each negative must fail with its own error. An extensional proof (unfold, simp,
+# a transitivity chain, a wrapper) satisfies the statement, so only this check tells it from rfl.
+audit_src = pathlib.Path("Feijoa/Audit.lean").read_text()
+rfl_blocks = re.findall(
+    r'open Lean Meta in\nrun_meta do\n  for n in \[\n.*?\] do\n(.*?logInfo m!"\'\{n\}\' is proved by rfl"\n)',
+    audit_src, flags=re.S)
+assert len(rfl_blocks) == 1, f"expected one rfl check in Feijoa/Audit.lean, found {len(rfl_blocks)}"
+rfl_body = rfl_blocks[0]
+assert 'is not proved by rfl' in rfl_body, "the rfl check in Feijoa/Audit.lean no longer reports a non-rfl proof"
+rfl_ok = ["rflCtlRfl", "rflCtlByRfl", "rflCtlExact"]
+rfl_bad = {
+    "rflCtlUnfold": "is not proved by rfl", "rflCtlSimp": "is not proved by rfl",
+    "rflCtlTrans": "is not proved by rfl", "rflCtlId": "is not proved by rfl",
+    "rflCtlShow": "is not proved by rfl", "rflCtlF": "is not a theorem",
+}
+fixture = """import Lean.Meta.Basic
+def rflCtlF (n : Nat) : Nat := n + 1
+theorem rflCtlRfl (n : Nat) : rflCtlF n = n + 1 := rfl
+theorem rflCtlByRfl (n : Nat) : rflCtlF n = n + 1 := by rfl
+theorem rflCtlExact (n : Nat) : rflCtlF n = n + 1 := by exact rfl
+theorem rflCtlUnfold (n : Nat) : rflCtlF n = n + 1 := by unfold rflCtlF; rfl
+theorem rflCtlSimp (n : Nat) : rflCtlF n = n + 1 := by simp only [rflCtlF]
+theorem rflCtlTrans (n : Nat) : rflCtlF n = n + 1 := Eq.trans rfl rfl
+theorem rflCtlId (n : Nat) : rflCtlF n = n + 1 := id rfl
+theorem rflCtlShow (n : Nat) : rflCtlF n = n + 1 := show _ from rfl
+"""
+def rfl_block(names):
+    listed = "".join(f"    ``{n},\n" for n in names).rstrip(",\n")
+    return f"\nopen Lean Meta in\nrun_meta do\n  for n in [\n{listed}] do\n{rfl_body}"
+fixture += rfl_block(rfl_ok) + "".join(rfl_block([n]) for n in rfl_bad)
+with tempfile.TemporaryDirectory() as tmp:
+    fpath = pathlib.Path(tmp) / "RflControl.lean"
+    fpath.write_text(fixture)
+    r = subprocess.run(["lake", "env", "lean", str(fpath)], capture_output=True, text=True)
+out = r.stdout + r.stderr
+CHECKS[0] += 1
+assert r.returncode != 0, f"rfl check fixtures: no block failed:\n{out}"
+for n in rfl_ok:
+    CHECKS[0] += 1
+    assert f"'{n}' is proved by rfl" in out, f"rfl check rejected or skipped {n}, proved by rfl:\n{out}"
+for n, reason in rfl_bad.items():
+    CHECKS[0] += 1
+    assert f"error: {n} {reason}" in out, f"rfl check did not report '{n} {reason}':\n{out}"
+    assert f"'{n}' is proved by rfl" not in out, f"rfl check logged {n} as proved by rfl:\n{out}"
+errs = re.findall(r'(?m)\berror:', out)
+assert len(errs) == len(rfl_bad), f"rfl check fixtures: expected {len(rfl_bad)} errors, got {len(errs)}:\n{out}"
 
 print(f"    OK: Gate [4/7], [5/7] & [7/7] self-tests passed ({CHECKS[0]} gate runs, each failure checked for its reason)")
 PY

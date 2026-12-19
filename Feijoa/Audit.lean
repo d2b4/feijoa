@@ -395,7 +395,8 @@ example :
 end
 
 -- Issue #387: every substitution-shape pin above holds by `rfl`, so the kernel checked it by
--- unfolding the definitions production runs, not by an extensional argument.
+-- unfolding the definitions production runs, not by an extensional argument. The negative controls
+-- for this check are in scripts/test-verify-gates.sh, which runs this block on its own fixtures.
 open Lean Meta in
 run_meta do
   for n in [
@@ -438,6 +439,8 @@ run_meta do
       pure (b.isAppOfArity ``rfl 2 || b.isAppOfArity ``Eq.refl 2)
     unless isRfl do
       throwError m!"{n} is not proved by rfl: the substitution no longer unfolds to the pinned shape"
+    -- Gate [4/7] requires this line for every name in `RFL_SHAPE_THEOREMS` (scripts/verify.sh).
+    logInfo m!"'{n}' is proved by rfl"
 
 -- Issue #327: `tyDown0` substitutes and compares; the proofs need only this.
 

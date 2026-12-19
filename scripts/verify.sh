@@ -80,8 +80,50 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.trustedModulePaths_spec",
 }
 
+# Issue #387: the shape of the term substitution as definitional equations: binder cases of
+# tsubstFastAt, its variable case, applyVar's hits and shiftTerm's cases. They name only the plain
+# functions and outlive MonadTick (#389). They are headline theorems, and the `run_meta` check in
+# Feijoa/Audit.lean must report each one as proved by rfl: a per-binder shift computes the same
+# terms, so the statements alone would admit it and only the rfl requirement rules it out.
+RFL_SHAPE_THEOREMS = {
+    "Feijoa.Syntax.Ty.tsubstFastAt_pi",
+    "Feijoa.Syntax.Ty.tsubstFastAt_sigma",
+    "Feijoa.Syntax.Ty.tsubstFastAt_pathP",
+    "Feijoa.Syntax.Ty.tsubstFastAt_quot",
+    "Feijoa.Syntax.Tm.tsubstFastAt_var",
+    "Feijoa.Syntax.Tm.tsubstFastAt_emptyRec",
+    "Feijoa.Syntax.Tm.tsubstFastAt_boolRec",
+    "Feijoa.Syntax.Tm.tsubstFastAt_natRec",
+    "Feijoa.Syntax.Tm.tsubstFastAt_sumRec",
+    "Feijoa.Syntax.Tm.tsubstFastAt_lam",
+    "Feijoa.Syntax.Tm.tsubstFastAt_plam",
+    "Feijoa.Syntax.Tm.tsubstFastAt_com",
+    "Feijoa.Syntax.Tm.tsubstFastAt_fhcom",
+    "Feijoa.Syntax.Tm.tsubstFastAt_cPi",
+    "Feijoa.Syntax.Tm.tsubstFastAt_cSigma",
+    "Feijoa.Syntax.Tm.tsubstFastAt_cPathP",
+    "Feijoa.Syntax.Tm.tsubstFastAt_listRec",
+    "Feijoa.Syntax.Tm.tsubstFastAt_s1Rec",
+    "Feijoa.Syntax.Tm.tsubstFastAt_suspRec",
+    "Feijoa.Syntax.Tm.tsubstFastAt_coeHit",
+    "Feijoa.Syntax.Tm.tsubstFastAt_truncRec",
+    "Feijoa.Syntax.Tm.tsubstFastAt_idRec",
+    "Feijoa.Syntax.Tm.tsubstFastAt_quotRec",
+    "Feijoa.Syntax.Tm.tsubstFastAt_cQuot",
+    "Feijoa.Syntax.Tm.tsubstFastAt_pushoutRec",
+    "Feijoa.Syntax.FastTSub.applyVar_single",
+    "Feijoa.Syntax.FastTSub.applyVar_pair2",
+    "Feijoa.Syntax.FastTSub.applyVar_pair3",
+    "Feijoa.Syntax.FastTSub.applyVar_replace0",
+    "Feijoa.Syntax.FastTSub.applyVar_head",
+    "Feijoa.Syntax.FastTSub.applyVar_spine",
+    "Feijoa.Syntax.shiftTerm_zero_zero",
+    "Feijoa.Syntax.shiftTerm_zero_succ",
+    "Feijoa.Syntax.shiftTerm_succ",
+}
+
 # Required headline theorem inventory (omitting any entry fails Gate [4/7]).
-REQUIRED_THEOREMS = {
+REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     # Issue #207: the pure LSP frame header scanner
     "Feijoa.LSP.decimalValue_natDecimalBytes",
     "Feijoa.LSP.scanHeader_lspFrameOf",
@@ -120,43 +162,6 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.Tm.tsubstFastAtM_cost_le",
     "Feijoa.Syntax.Ty.tsubstFastAtM_val",
     "Feijoa.Syntax.Tm.tsubstFastAtM_val",
-    # Issue #387: the shape of the term substitution as definitional equations (each proved by rfl,
-    # which Feijoa/Audit.lean checks): binder cases of tsubstFastAt, its variable case, applyVar's hits
-    # and shiftTerm's cases. They name only the plain functions and outlive MonadTick (#389).
-    "Feijoa.Syntax.Ty.tsubstFastAt_pi",
-    "Feijoa.Syntax.Ty.tsubstFastAt_sigma",
-    "Feijoa.Syntax.Ty.tsubstFastAt_pathP",
-    "Feijoa.Syntax.Ty.tsubstFastAt_quot",
-    "Feijoa.Syntax.Tm.tsubstFastAt_var",
-    "Feijoa.Syntax.Tm.tsubstFastAt_emptyRec",
-    "Feijoa.Syntax.Tm.tsubstFastAt_boolRec",
-    "Feijoa.Syntax.Tm.tsubstFastAt_natRec",
-    "Feijoa.Syntax.Tm.tsubstFastAt_sumRec",
-    "Feijoa.Syntax.Tm.tsubstFastAt_lam",
-    "Feijoa.Syntax.Tm.tsubstFastAt_plam",
-    "Feijoa.Syntax.Tm.tsubstFastAt_com",
-    "Feijoa.Syntax.Tm.tsubstFastAt_fhcom",
-    "Feijoa.Syntax.Tm.tsubstFastAt_cPi",
-    "Feijoa.Syntax.Tm.tsubstFastAt_cSigma",
-    "Feijoa.Syntax.Tm.tsubstFastAt_cPathP",
-    "Feijoa.Syntax.Tm.tsubstFastAt_listRec",
-    "Feijoa.Syntax.Tm.tsubstFastAt_s1Rec",
-    "Feijoa.Syntax.Tm.tsubstFastAt_suspRec",
-    "Feijoa.Syntax.Tm.tsubstFastAt_coeHit",
-    "Feijoa.Syntax.Tm.tsubstFastAt_truncRec",
-    "Feijoa.Syntax.Tm.tsubstFastAt_idRec",
-    "Feijoa.Syntax.Tm.tsubstFastAt_quotRec",
-    "Feijoa.Syntax.Tm.tsubstFastAt_cQuot",
-    "Feijoa.Syntax.Tm.tsubstFastAt_pushoutRec",
-    "Feijoa.Syntax.FastTSub.applyVar_single",
-    "Feijoa.Syntax.FastTSub.applyVar_pair2",
-    "Feijoa.Syntax.FastTSub.applyVar_pair3",
-    "Feijoa.Syntax.FastTSub.applyVar_replace0",
-    "Feijoa.Syntax.FastTSub.applyVar_head",
-    "Feijoa.Syntax.FastTSub.applyVar_spine",
-    "Feijoa.Syntax.shiftTerm_zero_zero",
-    "Feijoa.Syntax.shiftTerm_zero_succ",
-    "Feijoa.Syntax.shiftTerm_succ",
     # Cost (issue #100): proved about the production FastSubst shift and substitution, and zonk
     "Feijoa.Syntax.Ty.shiftDT_size_eq",
     "Feijoa.Syntax.Tm.shiftDT_size_eq",
@@ -465,6 +470,13 @@ for req in sorted(REQUIRED_THEOREMS):
         errors.append(f"required headline theorem missing from #print axioms: {req}")
     if req not in pinned_set:
         errors.append(f"required headline theorem missing explicit signature pin: {req}")
+
+# Issue #387: Feijoa/Audit.lean's `run_meta` check logs "'<name>' is proved by rfl" for each theorem
+# it accepted. A name dropped from its list, or the check deleted, would otherwise pass unnoticed.
+rfl_checked = set(re.findall(r"'([^']+)' is proved by rfl", out))
+for req in sorted(RFL_SHAPE_THEOREMS):
+    if req not in rfl_checked:
+        errors.append(f"substitution-shape theorem not checked to be proved by rfl in Feijoa/Audit.lean: {req}")
 
 for name in printed_names:
     if name not in pinned_set:
