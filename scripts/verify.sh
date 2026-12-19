@@ -472,6 +472,8 @@ PRODUCTION_ENTRY_THEOREMS = {
     "checkV2FilesTrusted": "Feijoa.CLI.checkV2FilesTrusted_agrees",
     "extractFromFiles": "Feijoa.CLI.extractFromFiles_sound",
     "extractV2FromFiles": "Feijoa.CLI.extractV2FromFiles_sound",
+    # `feijoa extract --run` (issue #216) prints this function's result with exit 0.
+    "runExtracted": "Feijoa.CLI.runExtracted_ok",
 }
 # Entry points that never report acceptance on their own (goal display re-checks via checkV2Files).
 NON_ACCEPTING_ENTRY_POINTS = {"inspectV2FileGoals"}
@@ -480,7 +482,9 @@ NON_ACCEPTING_ENTRY_POINTS = {"inspectV2FileGoals"}
 # what is checked (issues #154, #225), so the verified `--cache-dir` check reads no hints. The raw
 # source is searched, comments and strings included, so no spelling of the call escapes the rule.
 HINTED_CHECKER_RE = re.compile(r'[A-Za-z0-9_.]*WithHints[A-Za-z0-9_]*')
-ENTRY_POINT_RE = re.compile(r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*)\b')
+ENTRY_POINT_RE = re.compile(
+    r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*|(?:run|eval)Extracted[A-Za-z0-9]*)\b'
+)
 
 # Every LSP server/IO checking or dispatch entry point in `Feijoa/LSP/{Server,IO}.lean`, mapped to
 # its pinned soundness / invariant-preservation theorem (Issue #138).

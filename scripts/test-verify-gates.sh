@@ -126,6 +126,12 @@ with tempfile.TemporaryDirectory() as tmp:
     orig_main = (troot / "Main.lean").read_text()
     (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesUnpinned\n")
     expect_fail(run_gate4(troot, make_audit_out()), "checkV2FilesUnpinned", "unpinned production entry point")
+    # `extract --run` calling a sibling of `runExtracted` (or `evalExtracted` directly) must fail (#216)
+    for sibling in ("runExtractedFast", "evalExtracted"):
+        (troot / "Main.lean").write_text(orig_main + f"\n-- planted\ndef planted := {sibling}\n")
+        expect_fail(run_gate4(troot, make_audit_out()),
+                    f"Main.lean calls entry point '{sibling}' with no theorem in PRODUCTION_ENTRY_THEOREMS",
+                    f"unpinned extract --run sibling {sibling}")
     (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesWithHintsStrict\n")
     expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'checkV2FilesWithHintsStrict'",
                 "verified cached check calls a hinted checker (#154, #225)")
@@ -159,6 +165,11 @@ with tempfile.TemporaryDirectory() as tmp:
         orig_audit0.replace("Feijoa.LSP.analyzeDocument disk", "Feijoa.LSP.somethingElse disk"))
     expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.LSP.analyzeDocument",
                 "LSP entry point without its own pin")
+    assert "Feijoa.CLI.runExtracted progOf" in orig_audit0
+    (troot / "Feijoa/Audit.lean").write_text(
+        orig_audit0.replace("Feijoa.CLI.runExtracted progOf", "Feijoa.CLI.somethingElse progOf"))
+    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.runExtracted",
+                "extract --run entry point without its own pin")
     (troot / "Feijoa/Audit.lean").write_text(orig_audit0)
 
     # 2d. Gate [4/7] negative: the capability map states a stale headline count
