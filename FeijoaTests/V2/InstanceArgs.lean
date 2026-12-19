@@ -127,6 +127,100 @@ private def instArgAtExplicitV1 : SModule :=
 #guard v1ChecksOk instArgAtExplicitV1
 #guard hygVerdict instArgAtExplicitV2 instArgAtExplicitV1 == 1
 
+/-! ## The recursion hypothesis of a `match` step is not a fill
+
+The step branch of a surface `match` on `Nat` or `List` binds a recursion hypothesis the source
+never wrote. The validator binds it with `ValCtx.bindRecHyp`, `.blocked` in `letEnv`, so
+`V2InstFill` does not admit it under any name: a `V1` body can neither fill a slot with it nor
+rename it onto a hypothesis of the source. Each tampered body below computes a different function
+from the source's and is kernel-valid. -/
+
+private def instIhSrc : String :=
+  "module InstIh\n\
+   structure Box (n : Nat) : U 0 where\n\
+     box_val : Nat;\n\
+     box_two : Nat\n\
+   end\n\
+   def get [B : Box zero] : Nat := B.box_val\n\
+   def b [X : Box zero] (n : Nat) : Box zero :=\n\
+     match n with\n\
+     | zero => X\n\
+     | succ k => Box_mk (succ get) zero\n\
+     end\n\
+   def r [X : Box zero] (n : Nat) : Box zero :=\n\
+     match n with\n\
+     | zero => X\n\
+     | succ k => Box_mk (succ get) (r k).box_val\n\
+     end\n\
+   def bl [X : Box zero] (xs : List Nat) : Box zero :=\n\
+     match xs with\n\
+     | nil => X\n\
+     | cons h t => Box_mk (succ get) h\n\
+     end\n"
+
+/-- The elaborator's own output for `instIhSrc` (`feijoa check --emit-v1`). -/
+private def instIhV1 : String :=
+  "module InstIh\n\
+   def Box : Pi (n : Nat) -> U 0 :=\n\
+     fun (n : Nat) => cSigma (box_val : cNat 0) * cNat 0\n\
+   def Box_mk : Pi (n : Nat) -> Pi (box_val : Nat) -> Pi (box_two : Nat) -> El (Box n) :=\n\
+     fun (n : Nat) => fun (box_val : Nat) => fun (box_two : Nat) => (box_val, box_two)\n\
+   def Box_box_val : Pi (n : Nat) -> Pi (self : El (Box n)) -> Nat :=\n\
+     fun (n : Nat) => fun (self : El (Box n)) => fst self\n\
+   def Box_box_two : Pi (n : Nat) -> Pi (self : El (Box n)) -> Nat :=\n\
+     fun (n : Nat) => fun (self : El (Box n)) => snd self\n\
+   def get : Pi (B : El (Box zero)) -> Nat :=\n\
+     fun (B : El (Box zero)) => (InstIh.Box_box_val zero) B\n\
+   def b : Pi (X : El (Box zero)) -> Pi (n : Nat) -> El (Box zero) :=\n\
+     fun (X : El (Box zero)) => fun (n : Nat) => natRec (_m2. El (Box zero)) X (k _ih2. ((Box_mk zero) (succ (get X))) zero) n\n\
+   def r : Pi (X : El (Box zero)) -> Pi (n : Nat) -> El (Box zero) :=\n\
+     fun (X : El (Box zero)) => fun (n : Nat) => natRec (_m2. El (Box zero)) X (k _ih2. ((Box_mk zero) (succ (get X))) ((InstIh.Box_box_val zero) _ih2)) n\n\
+   def bl : Pi (X : El (Box zero)) -> Pi (xs : List Nat) -> El (Box zero) :=\n\
+     fun (X : El (Box zero)) => fun (xs : List Nat) => listRec (_m2. El (Box zero)) X (h t _ih2. ((Box_mk zero) (succ (get X))) h) xs\n"
+
+private def instIhV2 : V2Module := mustParseV2 instIhSrc
+
+#guard v1ChecksOk (mustParseV1 instIhV1)
+#guard hygVerdict instIhV2 (mustParseV1 instIhV1) == 0
+
+/-- `instIhV1` with the `V1` text `old` (which occurs once) replaced by `new`. -/
+private def tamperIh (old new : String) : SModule :=
+  mustParseV1 (instIhV1.replace old new)
+
+private def bStep : String := "(k _ih2. ((Box_mk zero) (succ (get X))) zero)"
+private def rStep : String := "(k _ih2. ((Box_mk zero) (succ (get X))) ((InstIh.Box_box_val zero) _ih2))"
+private def blStep : String := "(h t _ih2. ((Box_mk zero) (succ (get X))) h)"
+
+#guard hygVerdict instIhV2 (tamperIh bStep bStep) == 0
+#guard hygVerdict instIhV2 (tamperIh rStep rStep) == 0
+#guard hygVerdict instIhV2 (tamperIh blStep blStep) == 0
+
+-- A non-recursive `Nat` step: the slot holds the recursion hypothesis.
+private def advIhFill : SModule := tamperIh bStep "(k _ih2. ((Box_mk zero) (succ (get _ih2))) zero)"
+#guard v1ChecksOk advIhFill
+#guard hygVerdict instIhV2 advIhFill == 1
+-- ...and the recursion hypothesis renamed onto the instance parameter `X`, capturing the fill.
+private def advIhCapture : SModule := tamperIh bStep "(k X. ((Box_mk zero) (succ (get X))) zero)"
+#guard v1ChecksOk advIhCapture
+#guard hygVerdict instIhV2 advIhCapture == 1
+-- A structurally recursive step (`recBindersSafe`): the slot holds the recursion hypothesis.
+private def advIhRecFill : SModule :=
+  tamperIh rStep "(k _ih2. ((Box_mk zero) (succ (get _ih2))) ((InstIh.Box_box_val zero) _ih2))"
+#guard v1ChecksOk advIhRecFill
+#guard hygVerdict instIhV2 advIhRecFill == 1
+-- ...and the recursion hypothesis renamed to a fresh `Y` that fills the slot.
+private def advIhRecRename : SModule :=
+  tamperIh rStep "(k Y. ((Box_mk zero) (succ (get Y))) ((InstIh.Box_box_val zero) Y))"
+#guard v1ChecksOk advIhRecRename
+#guard hygVerdict instIhV2 advIhRecRename == 1
+-- A `List` step, filled and renamed.
+private def advIhListFill : SModule := tamperIh blStep "(h t _ih2. ((Box_mk zero) (succ (get _ih2))) h)"
+#guard v1ChecksOk advIhListFill
+#guard hygVerdict instIhV2 advIhListFill == 1
+private def advIhListCapture : SModule := tamperIh blStep "(h t X. ((Box_mk zero) (succ (get X))) h)"
+#guard v1ChecksOk advIhListCapture
+#guard hygVerdict instIhV2 advIhListCapture == 1
+
 /-! ## Elaborator errors -/
 
 private def instPrelude : String :=
@@ -146,6 +240,8 @@ private def instErrCode (body : String) : String :=
   | .error (.elabErr (.instanceAmbiguous ..)) => "INSTANCE_AMBIGUOUS"
   | .error (.elabErr (.instBinderNotClass ..)) => "INSTANCE_BINDER_NOT_CLASS"
   | .error (.elabErr (.misplacedInstArg ..)) => "MISPLACED_INSTANCE_ARG"
+  | .error (.elabErr (.instanceNotHypothesis ..)) => "INSTANCE_NOT_HYPOTHESIS"
+  | .error (.elabErr (.nameCapture ..)) => "NAME_CAPTURE"
   | .error (.parseOrGraph _) => "parse"
   | .error _ => "other"
 
@@ -174,6 +270,44 @@ private def diamond : String :=
 -- `{{e}}` where the next binder is explicit.
 #guard instErrCode "def bad {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A := useMag {{M}} {{x}}\n" ==
   "MISPLACED_INSTANCE_ARG"
+-- `@f` takes every argument plainly: `@f {{e}}` is misplaced, `@f e` is the form.
+#guard instErrCode "def bad {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A := @useMag A op {{M}} x\n" ==
+  "MISPLACED_INSTANCE_ARG"
+#guard instErrCode "def ok {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A := @useMag A op M x\n" ==
+  "ok"
+-- The only hypothesis of the class is shadowed by an unrelated inner binder of its name: a name
+-- capture, as for an implicit argument, so renaming `Y` to `M` changes no verdict silently.
+#guard instErrCode "def ok {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A :=\n\
+    (fun (Y : Nat) => useMag x) zero\n" == "ok"
+#guard instErrCode "def bad {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A :=\n\
+    (fun (M : Nat) => useMag x) zero\n" == "NAME_CAPTURE"
+#guard instErrCode "def bad {A : U 0} {op : A -> A -> A} [M : IsMag op] (n : Nat) (x : A) : A :=\n\
+    match n with\n  | zero => x\n  | succ M => useMag x\n  end\n" == "NAME_CAPTURE"
+-- The recursion hypothesis of a `match` step is not a candidate: with no hypothesis of the class
+-- in the source, the slot is not filled with it.
+private def ihPrelude : String :=
+  "structure Box (n : Nat) : U 0 where\n  box_val : Nat\nend\n\
+   def get [B : Box zero] : Nat := B.box_val\n"
+#guard instErrCode (ihPrelude ++ "def bad (n : Nat) : Box zero :=\n\
+    match n with\n  | zero => Box_mk zero\n  | succ k => Box_mk (succ get)\n  end\n") ==
+  "INSTANCE_NOT_FOUND"
+-- ...and a hypothesis of the source is chosen beside it.
+#guard instErrCode (ihPrelude ++ "def ok (n : Nat) : Box zero :=\n\
+    match n with\n  | zero => Box_mk zero\n\
+    | succ k => (fun (c : Box zero) => Box_mk (succ get) : Box zero -> Box zero) (ok k)\n  end\n") ==
+  "ok"
+-- A slot that unification solves with a term outside tier 1 is reported as such, in a body...
+private def solvedPrelude : String :=
+  ihPrelude ++ "def wit [B : Box zero] : get {{B}} = B.box_val := <i> B.box_val\n"
+#guard instErrCode (solvedPrelude ++ "def bad : get {{Box_mk (succ zero)}} = succ zero := wit\n") ==
+  "INSTANCE_NOT_HYPOTHESIS"
+#guard instErrCode (solvedPrelude ++ "def ok : get {{Box_mk (succ zero)}} = succ zero := wit {{Box_mk (succ zero)}}\n") ==
+  "ok"
+-- ...and in a statement.
+#guard instErrCode (solvedPrelude ++ "def Fam [B : Box zero] (p : get {{B}} = B.box_val) : U 0 := Nat\n\
+    theorem bad : Fam (wit {{Box_mk (succ zero)}}) := zero\n") == "INSTANCE_NOT_HYPOTHESIS"
+-- A slot unification solves with a hypothesis is a tier-1 fill.
+#guard instErrCode (solvedPrelude ++ "def ok [C : Box zero] : get {{C}} = C.box_val := wit\n") == "ok"
 -- Instance binders belong to declarations and section `variable` lines only.
 #guard instErrCode "def bad (f : Pi [M : Nat] -> Nat) : Nat := zero\n" == "parse"
 #guard instErrCode "structure S [n : Nat] : U 0 where\n  s_x : Nat\nend\n" == "parse"

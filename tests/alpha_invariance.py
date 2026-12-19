@@ -48,6 +48,14 @@ TEMPLATES = [
      BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat := get\n",
      f"theorem w : f {{{{Box_mk ({TWO})}}}} zero = {TWO} := <i> {TWO}\n",
      "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n"),
+    # The body never names the inner binder, so renaming it onto the instance binder's name is
+    # ordinary shadowing: the only match is then a shadowed hypothesis, refused with NAME_CAPTURE.
+    ("instance-shadowed-by-inner-binder",
+     BOX_SRC + "def f [B0 : Box zero] (n : Nat) : Nat := (fun (X : Nat) => get) n\n",
+     f"theorem w : f {{{{Box_mk ({TWO})}}}} zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n",
+     NAMES + SHADOWING + ["B0"],
+     {"B0"}),
     ("instance-binder-rec",
      BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat :=\n  match n with\n  | zero => get\n  | succ k => f k\n  end\n",
      f"theorem w : f {{{{Box_mk ({TWO})}}}} (succ zero) = {TWO} := <i> {TWO}\n",

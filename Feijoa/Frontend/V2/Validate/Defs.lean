@@ -103,7 +103,9 @@ structure RecCtx where
     - `bound`: a real `V1`+`V2` (or `V1`-only) term binder of this name shadowing outer `let`s;
     - `zeta e rc?`: an active `V2`-only zeta-expanded `let` binding carrying its definition-site
       recursion context `rc?`;
-    - `blocked`: a zeta-`let` whose expansion was invalidated by a later binder capturing its RHS.
+    - `blocked`: a zeta-`let` whose expansion was invalidated by a later binder capturing its RHS,
+      or the recursion hypothesis of a surface `match` step, a `V1`-only binder
+      (`ValCtx.bindRecHyp`).
     Keeping blocked markers in place inside the stack (rather than in a flat list) ensures a later
     `let x := ...` never unblocks an outer `let y := x` whose own `x` was already captured. -/
 inductive LetSlot where
@@ -435,6 +437,14 @@ def ValCtx.bindVar (ctx : ValCtx) (x : Name) : ValCtx :=
     letEnv := letEnvBindVar x ctx.letEnv
     recCtx := clearRecOn x ctx.recCtx }
 
+/-- Bind the recursion hypothesis `r` of a surface `match` step on `Nat` or `List`, a binder only
+    the `V1` side has: like `bindVar`, and then marked `.blocked` in `letEnv`, so `r` is matched by
+    no `V2` name and fills no instance slot (`letNameMatchable`, `V2InstFill`) until a later binder
+    of the same name shadows it. -/
+def ValCtx.bindRecHyp (ctx : ValCtx) (r : Name) : ValCtx :=
+  let c := ctx.bindVar r
+  { c with letEnv := (r, .blocked) :: c.letEnv }
+
 /-- Enter a dimension binder `i`: every zeta-`let` whose right-hand side mentions `i` is blocked. -/
 def ValCtx.bindDim (ctx : ValCtx) (i : Name) : ValCtx :=
   { ctx with letEnv := letEnvBindDim i ctx.letEnv }
@@ -630,7 +640,8 @@ def checkV2InstFillAux (tctx : List Name) (letEnv : List (Name × LetSlot)) (env
           | none => false
 
 /-- Whether the `V1` term `a` may fill an instance slot (`V2InstFill`): a term variable bound in
-    scope that no zeta-`let` shadows (`letNameMatchable`), or a declared structure projection
+    scope that no zeta-`let` shadows and that is not a `match` step's recursion hypothesis
+    (`letNameMatchable`, `ValCtx.bindRecHyp`), or a declared structure projection
     (`peelProjStep`) applied to such a fill. The kernel types the fill, so a projection that fills
     a slot whose type is a class has a class type. Fuel bounds the chain (`instFillFuel`). -/
 def checkV2InstFill (ctx : ValCtx) (fuel : Nat) (a : SExpr) : Bool :=
@@ -952,13 +963,13 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
           checkMotive go ctx m? x C' && go ctx sc sc' && go ctx u0 u0' && go ctx u1 u1'
       | [(.pZero, z), (.pSucc k, s)], .natRec x C' z' k' r s' sc' =>
           nameEq k k' && checkMotive go ctx m? x C' && go ctx z z' && go ctx sc sc' &&
-          go ((ctx.bindVar k).bindVar r) s s' && !v2VarFree r s
+          go ((ctx.bindVar k).bindRecHyp r) s s' && !v2VarFree r s
       | [(.pInl a, u), (.pInr b, v)], .sumRec x C' a' u' b' v' sc' =>
           nameEq a a' && nameEq b b' && checkMotive go ctx m? x C' &&
           go (ctx.bindVar a) u u' && go (ctx.bindVar b) v v' && go ctx sc sc'
       | [(.pNil, z), (.pCons h t, c)], .listRec x C' z' h' t' r c' sc' =>
           nameEq h h' && nameEq t t' && checkMotive go ctx m? x C' && go ctx z z' && go ctx sc sc' &&
-          go (((ctx.bindVar h).bindVar t).bindVar r) c c' && !v2VarFree r c
+          go (((ctx.bindVar h).bindVar t).bindRecHyp r) c c' && !v2VarFree r c
       | [(.pBase, b), (.pLoop i, l)], .s1Rec x C' b' i' l' sc' =>
           nameEq i i' && checkMotive go ctx m? x C' && go ctx b b' && go (ctx.bindDim i) l l' && go ctx sc sc'
       | [(.pNorth, nT), (.pSouth, sT), (.pMerid a i, m)], .suspRec x C' nT' sT' a' i' m' sc' =>
@@ -1146,7 +1157,7 @@ def checkV2BodyRecMatch (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) (body : 
           checkMotive (checkV2Matches fuel) ctx m? x C' &&
           checkV2Matches fuel (ctx.bindScrut scrutName [] (.leaf .zero)) z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
-          checkV2Matches fuel ((((ctx.bindVar k).bindVar r).bindScrut scrutName [k] (natStepScrut k)).withRec
+          checkV2Matches fuel ((((ctx.bindVar k).bindRecHyp r).bindScrut scrutName [k] (natStepScrut k)).withRec
             (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩)) s s'
       | _ => false
   | .listRec x C' z' h' t' r c' sc' =>
@@ -1159,7 +1170,7 @@ def checkV2BodyRecMatch (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) (body : 
           checkMotive (checkV2Matches fuel) ctx m? x C' &&
           checkV2Matches fuel (ctx.bindScrut scrutName [] (.leaf .nil)) z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
-          checkV2Matches fuel (((((ctx.bindVar h).bindVar t).bindVar r).bindScrut scrutName [h, t]
+          checkV2Matches fuel (((((ctx.bindVar h).bindVar t).bindRecHyp r).bindScrut scrutName [h, t]
               (listStepScrut h t)).withRec
             (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)) c c'
       | _ => false
@@ -1240,7 +1251,7 @@ def checkV2BodyRecSuf (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo)
           checkV2SuffixMotive fuel ctx suf m? x C' &&
           checkV2SuffixLam fuel (ctx.bindScrut scrutName [] (.leaf .zero)) suf z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
-          checkV2SuffixLam fuel ((((ctx.bindVar k).bindVar r).bindScrut scrutName [k] (natStepScrut k)).withRec
+          checkV2SuffixLam fuel ((((ctx.bindVar k).bindRecHyp r).bindScrut scrutName [k] (natStepScrut k)).withRec
             (some ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, k, r⟩)) suf s s'
       | _ => false
   | .listRec x C' z' h' t' r c' sc' =>
@@ -1257,7 +1268,7 @@ def checkV2BodyRecSuf (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo)
           checkV2SuffixMotive fuel ctx suf m? x C' &&
           checkV2SuffixLam fuel (ctx.bindScrut scrutName [] (.leaf .nil)) suf z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
-          checkV2SuffixLam fuel (((((ctx.bindVar h).bindVar t).bindVar r).bindScrut scrutName [h, t]
+          checkV2SuffixLam fuel (((((ctx.bindVar h).bindVar t).bindRecHyp r).bindScrut scrutName [h, t]
               (listStepScrut h t)).withRec
             (some ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, t, r⟩)) suf c c'
       | _ => false

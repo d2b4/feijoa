@@ -36,6 +36,9 @@ structure LocalEntry where
   name : Name
   ty : ETm
   val? : Option ETm := none
+  /-- The recursion hypothesis of a surface `match` step, a binder the source never wrote: no
+      instance slot is filled with it (ADR-19; the validator's `ValCtx.bindRecHyp`). -/
+  recHyp : Bool := false
 
 /-- Scoped cubical metavariable created in context `(d, Φ, n)` with optional expected type. -/
 structure MetaEntry where

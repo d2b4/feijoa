@@ -1806,6 +1806,9 @@ mutual
               let instArg? := match u with
                 | .unOp .instArg e => some e
                 | _ => none
+              -- `@f` takes every argument plainly, an instance one included.
+              if instArg?.isSome && isNoImpHead f then
+                throw (.misplacedInstArg env.mod env.decl env.span)
               let fHead := match instArg?, f with
                 | some _, .var x lvls? => V2Expr.noImpVar x lvls?
                 | some _, .qvar m x lvls? => .noImpQVar m x lvls?
@@ -2364,7 +2367,7 @@ mutual
                 let (st3, z') ← elabScrut st2 env lctx z (C.tsubst1 0 (.leaf .zero))
                   (recSn?.map fun sn => (sn, .leaf .nat, .leaf .zero))
                 let stepCtx : List LocalEntry :=
-                  { name := rName, ty := C } :: { name := k, ty := .leaf .nat } :: lctx
+                  { name := rName, ty := C, recHyp := true } :: { name := k, ty := .leaf .nat } :: lctx
                 let envRec :=
                   match recSn? with
                   | some sn => { env with activeRec? := some ⟨sn, k, rName⟩ }
@@ -2408,7 +2411,7 @@ mutual
                 let (st3, z') ← elabScrut st2 env lctx z (C.tsubst1 0 (.leaf .nil))
                   (recSn?.map fun sn => (sn, .unOp .list A, .leaf .nil))
                 let stepCtx : List LocalEntry :=
-                  { name := rName, ty := C.tshift 1 1 } ::
+                  { name := rName, ty := C.tshift 1 1, recHyp := true } ::
                   { name := t, ty := .unOp .list (A.tshift 0 1) } ::
                   { name := h, ty := A } :: lctx
                 let envRec :=
@@ -2523,18 +2526,21 @@ private def instParentCands (env : ElabEnv) (slot : InstSlot) :
           (st2, next ++ deeper)
 
 /-- Tier 1 for a slot, shortest projection path first: the hypotheses of the slot's context whose
-    type is a structure, then their parent projections. A `let` and a binder another binder of
-    the same name shadows are not hypotheses. -/
-private def instTier1 (env : ElabEnv) (slot : InstSlot) (st : ElabState) :
+    type is a structure, then their parent projections. A `let`, the recursion hypothesis of a
+    `match` step (`LocalEntry.recHyp`, a binder the source never wrote) and a binder another
+    binder of the same name shadows are not hypotheses. With `shadowed`, the roots are instead exactly the
+    shadowed binders, which a fill could not name (`NAME_CAPTURE`). -/
+private def instTier1 (env : ElabEnv) (slot : InstSlot) (st : ElabState) (shadowed : Bool := false) :
     ElabState × List InstCand :=
   let rec hyps : Nat → List LocalEntry → List InstCand
     | _, [] => []
     | idx, le :: rest =>
+        let visible :=
+          match lookupLocalIdx le.name slot.lctx with
+          | some (j, _) => j == idx
+          | none => false
         let isHyp :=
-          le.val?.isNone &&
-          (match lookupLocalIdx le.name slot.lctx with
-           | some (j, _) => j == idx
-           | none => false)
+          le.val?.isNone && !le.recHyp && (if shadowed then !visible else visible)
         let here :=
           if isHyp then
             let ty := le.ty.tshift 0 (idx + 1)
@@ -2547,29 +2553,45 @@ private def instTier1 (env : ElabEnv) (slot : InstSlot) (st : ElabState) :
   let (st1, parents) := instParentCands env slot instSearchDepth st roots
   (st1, roots ++ parents)
 
-/-- What one attempt at a slot found. -/
+/-- What one attempt at a slot found. `captured x`: nothing in scope fits, but the hypothesis `x`
+    that a later binder of the same name shadows would. -/
 inductive InstAttempt where
   | filled (st : ElabState)
   | none
   | ambiguous (cands : List InstCand)
+  | captured (x : Name)
+
+/-- The candidates among `cands` whose type the slot's goal matches, each with the state after. -/
+private def instMatches (env : ElabEnv) (slot : InstSlot) (stC : ElabState) (goal : ETm)
+    (cands : List InstCand) : List (InstCand × ElabState) :=
+  -- `checkMetaFree`: `unify` leaves a pair without metavariables to the kernel, and would match
+  -- every candidate against a goal with none; this compares it as it compares a guess.
+  cands.filterMap fun c =>
+    match unifyWith env.fuel sameHeadRetries true env.mod env.decl env.span env.levelParams
+        env.globals env.mod env.impMods slot.d slot.Φ slot.lctx stC goal c.ty with
+    | .ok st1 => if st1.postponed.length == stC.postponed.length then some (c, st1) else none
+    | .error _ => none
 
 /-- Try to fill one slot in state `st` (see the section comment). -/
 private def tryFillInstSlot (env : ElabEnv) (st : ElabState) (slot : InstSlot) (goal : ETm) :
     InstAttempt :=
   let (stC, cands) := instTier1 env slot st
-  -- `checkMetaFree`: `unify` leaves a pair without metavariables to the kernel, and would match
-  -- every candidate against a goal with none; this compares it as it compares a guess.
-  let found := cands.filterMap fun c =>
-    match unifyWith env.fuel sameHeadRetries true env.mod env.decl env.span env.levelParams
-        env.globals env.mod env.impMods slot.d slot.Φ slot.lctx stC goal c.ty with
-    | .ok st1 => if st1.postponed.length == stC.postponed.length then some (c, st1) else none
-    | .error _ => none
+  let found := instMatches env slot stC goal cands
   let commit (c : InstCand) (st1 : ElabState) : InstAttempt :=
     match zonk env.fuel st1 c.tm with
     | .ok tm => .filled (solveMetaEntry st1 slot.metaId tm)
     | .outOfFuel => .none
   match found with
-  | [] => .none
+  | [] =>
+      -- Renaming an unrelated binder onto a hypothesis's name must not turn an accepted call into
+      -- a missing instance (`tests/alpha_invariance.py`): a shadowed match is a name capture.
+      let (stS, shadowedCands) := instTier1 env slot st true
+      match instMatches env slot stS goal shadowedCands with
+      | (c, _) :: _ =>
+          match slot.lctx[c.root]? with
+          | some le => .captured le.name
+          | none => .none
+      | [] => .none
   | [(c, st1)] => commit c st1
   | (c, st1) :: more =>
       -- One type: each other candidate's type converts to the first's, solving nothing new.
@@ -2586,41 +2608,97 @@ private def tryFillInstSlot (env : ElabEnv) (st : ElabState) (slot : InstSlot) (
       if sameTy && isProp && !twoHyps then commit c st1
       else .ambiguous (c :: more.map Prod.fst)
 
+/-- The projection names and the root local of a tier-1 fill: `.lvar i`, or a global applied to
+    arguments whose last is again such a fill. The arguments before the last are the projection's
+    structure parameters, which the validator's `peelProjStep` does not compare either. -/
+private def instFillHead : Nat → ETm → Option Name
+  | 0, _ => none
+  | _ + 1, .leaf (.gvar _ p _) => some p
+  | k + 1, .binOp .app f _ => instFillHead k f
+  | _ + 1, _ => none
+
+private def instFillPath : Nat → ETm → Option (List Name × Nat)
+  | 0, _ => none
+  | _ + 1, .lvar i => some ([], i)
+  | fuel + 1, .binOp .app fn recv =>
+      match instFillHead fuel fn, instFillPath fuel recv with
+      | some p, some (ps, i) => some (p :: ps, i)
+      | _, _ => none
+  | _ + 1, _ => none
+
+private def instPathEq : List Name × Nat → List Name × Nat → Bool
+  | (ps, i), (qs, j) => i == j && ps.length == qs.length && (ps.zip qs).all fun (p, q) => nameEq p q
+
+/-- A slot that unification solved, not the search, must still hold a tier-1 fill, a candidate's
+    path, or the validator rejects the body (`V2InstFill`): report the first that does not. -/
+private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabState) :
+    Except V2ElabErr ElabState :=
+  let bad? := st.instSlots.reverse.find? fun slot =>
+    if filled.contains slot.metaId then false
+    else
+      match lookupMeta st slot.metaId with
+      | some { sol := some t, .. } =>
+          let tZ := match zonk env.fuel st t with | .ok z => z | .outOfFuel => t
+          match instFillPath env.fuel tZ with
+          | none => true
+          | some path =>
+              let (_, cands) := instTier1 env slot st
+              !cands.any fun c => (instFillPath env.fuel c.tm).any (instPathEq path ·)
+      | _ => false
+  match bad? with
+  | none => .ok st
+  | some slot =>
+      let dNames := List.replicate slot.d ['i']
+      let tNames := slot.lctx.map (·.name)
+      let zk (t : ETm) : ETm := match zonk env.fuel st t with | .ok z => z | .outOfFuel => t
+      let disp (t : ETm) : SExpr := etmToSExprDisplay st dNames tNames (zk t)
+      let goalS := match lookupMeta st slot.metaId with
+        | some { ty? := some A, .. } => some (disp A)
+        | _ => none
+      let solS := match lookupMeta st slot.metaId with
+        | some { sol := some t, .. } => some (disp t)
+        | _ => none
+      .error (.instanceNotHypothesis env.mod env.decl env.span goalS solS)
+
 /-- Fill every open instance slot of `st` (ADR-19 tier 1), in rounds until a round fills none,
-    then report the first slot left open. `drain` settles postponed constraints after a round. -/
-def resolveInstSlots (env : ElabEnv) (drain : ElabState → Except V2ElabErr ElabState) :
-    Nat → ElabState → Except V2ElabErr ElabState
-  | 0, st => .ok st
-  | rounds + 1, st => do
+    then report the first slot left open. `drain` settles postponed constraints after a round.
+    `filled` lists the slots the search filled; every other slot that ends up solved was solved by
+    unification and is checked to hold a tier-1 fill (`checkSolvedInstSlots`). -/
+def resolveInstSlotsAux (env : ElabEnv) (drain : ElabState → Except V2ElabErr ElabState) :
+    Nat → List Nat → ElabState → Except V2ElabErr ElabState
+  | 0, _, st => .ok st
+  | rounds + 1, filled, st => do
       let isOpen (slot : InstSlot) : Bool :=
         match lookupMeta st slot.metaId with
         | some m => m.sol.isNone
         | none => false
       let openSlots := st.instSlots.reverse.filter isOpen
-      if openSlots.isEmpty then .ok st
+      if openSlots.isEmpty then checkSolvedInstSlots env filled st
       else
         let goalOf (st : ElabState) (slot : InstSlot) : ETm :=
           match lookupMeta st slot.metaId with
           | some { ty? := some A, .. } =>
               match zonk env.fuel st A with | .ok z => z | .outOfFuel => A
           | _ => .leaf .unit
-        let (st1, progress, firstFail?) :=
-          openSlots.foldl (fun (st, progress, fail?) slot =>
+        let (st1, filled1, firstFail?) :=
+          openSlots.foldl (fun (st, filled, fail?) slot =>
             match lookupMeta st slot.metaId with
-            | some { sol := some _, .. } => (st, progress, fail?)
+            | some { sol := some _, .. } => (st, filled, fail?)
             | _ =>
                 match tryFillInstSlot env st slot (goalOf st slot) with
-                | .filled st' => (st', true, fail?)
-                | .none => (st, progress, fail?.orElse fun _ => some (slot, ([] : List InstCand)))
-                | .ambiguous cs => (st, progress, fail?.orElse fun _ => some (slot, cs)))
-            (st, false, none)
-        if progress then
+                | .filled st' => (st', slot.metaId :: filled, fail?)
+                | .none => (st, filled, fail?.orElse fun _ => some (slot, Sum.inl ([] : List InstCand)))
+                | .ambiguous cs => (st, filled, fail?.orElse fun _ => some (slot, Sum.inl cs))
+                | .captured x => (st, filled, fail?.orElse fun _ => some (slot, Sum.inr x)))
+            (st, filled, (none : Option (InstSlot × Sum (List InstCand) Name)))
+        if filled1.length != filled.length then
           let st2 ← drain st1
-          resolveInstSlots env drain rounds st2
+          resolveInstSlotsAux env drain rounds filled1 st2
         else
           match firstFail? with
-          | none => .ok st1
-          | some (slot, cs) =>
+          | none => checkSolvedInstSlots env filled1 st1
+          | some (_, .inr x) => .error (.nameCapture env.mod env.decl env.span x)
+          | some (slot, .inl cs) =>
               let dNames := List.replicate slot.d ['i']
               let tNames := slot.lctx.map (·.name)
               let goalS := some (etmToSExprDisplay st1 dNames tNames (goalOf st1 slot))
@@ -2630,6 +2708,11 @@ def resolveInstSlots (env : ElabEnv) (drain : ElabState → Except V2ElabErr Ela
                   let zk (t : ETm) : ETm := match zonk env.fuel st1 t with | .ok z => z | .outOfFuel => t
                   .error (.instanceAmbiguous env.mod env.decl env.span goalS
                     (cs.map fun c => etmToSExprDisplay st1 dNames tNames (zk c.tm)))
+
+/-- `resolveInstSlotsAux` with no slot filled yet. -/
+def resolveInstSlots (env : ElabEnv) (drain : ElabState → Except V2ElabErr ElabState)
+    (rounds : Nat) (st : ElabState) : Except V2ElabErr ElabState :=
+  resolveInstSlotsAux env drain rounds [] st
 
 /-- Elaborate a declaration parameter telescope into `(paramEntries, lctx, st)`. -/
 def elabParams (fuel : Nat) (env : ElabEnv) :
@@ -2809,7 +2892,7 @@ private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : V2De
       let (st3, z') ← elabSuffixLams envPre z stM lctxPre (C.tsubst1 0 (.leaf .zero))
         (some (sn, .leaf .nat, .leaf .zero))
       let stepCtx : List LocalEntry :=
-        { name := rName, ty := C } :: { name := k, ty := .leaf .nat } :: lctxPre
+        { name := rName, ty := C, recHyp := true } :: { name := k, ty := .leaf .nat } :: lctxPre
       let envRec : ElabEnv := { envPre with activeRec? := some ⟨sn, k, rName⟩ }
       let stepExp := (C.tshift 1 2).tsubst1 0 (.unOp .succ (.lvar 1))
       let scrutStep? := if nameEq k sn then none else some (sn, .leaf .nat, .unOp .succ (.lvar 1))
@@ -2828,7 +2911,7 @@ private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : V2De
       let (st3, z') ← elabSuffixLams envPre z stM lctxPre (C.tsubst1 0 (.leaf .nil))
         (some (sn, .unOp .list A, .leaf .nil))
       let stepCtx : List LocalEntry :=
-        { name := rName, ty := C.tshift 1 1 } ::
+        { name := rName, ty := C.tshift 1 1, recHyp := true } ::
         { name := t, ty := .unOp .list (A.tshift 0 1) } ::
         { name := h, ty := A } :: lctxPre
       let envRec : ElabEnv := { envPre with activeRec? := some ⟨sn, t, rName⟩ }

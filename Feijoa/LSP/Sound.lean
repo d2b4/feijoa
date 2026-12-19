@@ -106,6 +106,9 @@ private theorem implicitGlobalHead_erase (ctx : ValCtx) (e : V2Expr) :
 private theorem eraseCtx_bindVar (ctx : ValCtx) (x : Name) :
     (eraseCtxImpSpans ctx).bindVar x = eraseCtxImpSpans (ctx.bindVar x) := rfl
 
+private theorem eraseCtx_bindRecHyp (ctx : ValCtx) (x : Name) :
+    (eraseCtxImpSpans ctx).bindRecHyp x = eraseCtxImpSpans (ctx.bindRecHyp x) := rfl
+
 private theorem eraseCtx_bindDim (ctx : ValCtx) (i : Name) :
     (eraseCtxImpSpans ctx).bindDim i = eraseCtxImpSpans (ctx.bindDim i) := rfl
 
@@ -241,7 +244,7 @@ private theorem checkV2Matches_eraseImpSpans :
       have hDir : checkV2Direct (checkV2Matches fuel) (eraseCtxImpSpans ctx) e v1 =
                   checkV2Direct (checkV2Matches fuel) ctx e v1 := by
         cases e <;> unfold checkV2Direct <;>
-          simp only [eraseCtx_bindVar, eraseCtx_bindDim,
+          simp only [eraseCtx_bindVar, eraseCtx_bindRecHyp, eraseCtx_bindDim,
             varVisibleUnqual_erase, varResolvesToImport_erase,
             checkMotive_erase ih, checkOpt_erase ih, checkV2ProjLoop_erase ih, ih, checkV2AnnImplicits,
             checkV2BinOpImplicits,
@@ -362,13 +365,13 @@ private theorem checkV2BodyRecMatch_erase (fuel : Nat) (ctx : ValCtx) (sd : Self
       unfold checkV2BodyRecMatch
       split
       · simp only [checkMotive_erase (checkV2Matches_eraseImpSpans fuel),
-          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
+          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_bindRecHyp, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
       · rfl
   | listRec x C' z' h' t' r c' sc' =>
       unfold checkV2BodyRecMatch
       split
       · simp only [checkMotive_erase (checkV2Matches_eraseImpSpans fuel),
-          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
+          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_bindRecHyp, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
       · rfl
   | _ => rfl
 
@@ -423,13 +426,13 @@ private theorem checkV2BodyRecSuf_erase (fuel : Nat) (ctx : ValCtx) (sd : SelfDe
       unfold checkV2BodyRecSuf
       split
       · simp only [checkV2SuffixMotive_erase, checkV2SuffixLam_erase,
-          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
+          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_bindRecHyp, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
       · rfl
   | listRec x C' z' h' t' r c' sc' =>
       unfold checkV2BodyRecSuf
       split
       · simp only [checkV2SuffixMotive_erase, checkV2SuffixLam_erase,
-          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
+          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_bindRecHyp, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
       · rfl
   | _ => rfl
 

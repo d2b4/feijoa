@@ -179,8 +179,12 @@ inductive V2ElabErr where
       (candidates : List SExpr)
   /-- An instance binder `[x : T]` whose type `T` is not a structure (a class, ADR-19 rule 2). -/
   | instBinderNotClass (mod : ModName) (decl : Name) (span : Span) (x : Name)
-  /-- `f {{e}}` where the next binder of `f` is not an instance binder. -/
+  /-- `f {{e}}` where the next binder of `f` is not an instance binder, or `@f ... {{e}}`. -/
   | misplacedInstArg (mod : ModName) (decl : Name) (span : Span)
+  /-- An instance slot that unification solved with `fill?`, which is neither a hypothesis in
+      scope nor a parent projection of one (ADR-19 tier 1), so the validator would reject it. -/
+  | instanceNotHypothesis (mod : ModName) (decl : Name) (span : Span) (goalTy? : Option SExpr)
+      (fill? : Option SExpr)
   | ringFailed (mod : ModName) (decl : Name) (span : Span) (reason : RingFailure)
       (goalTy? : Option SExpr := none)
   | linarithFailed (mod : ModName) (decl : Name) (span : Span) (reason : LinarithFailure)

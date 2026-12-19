@@ -698,7 +698,21 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "MISPLACED_INSTANCE_ARG",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"'\{\{e}}' is passed where the function's next binder is not an instance binder in '{dStr}'" }
+        message := s!"'\{\{e}}' is passed where the function's next binder is not an instance binder, or after '@f', which takes every argument plainly, in '{dStr}'" }
+  | .instanceNotHypothesis mod decl sp goalTy? fill? =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      let goalSuffix :=
+        match goalTy? with
+        | some gTy => s!" '{V2.prettySExpr gTy}'"
+        | none => ""
+      let fillSuffix :=
+        match fill? with
+        | some f => s!" as '{V2.prettySExpr f}'"
+        | none => ""
+      { severity := .error, stage := .elab, code := "INSTANCE_NOT_HYPOTHESIS",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"an instance argument of type{goalSuffix} in '{dStr}' is fixed by unification{fillSuffix}, which is not a hypothesis in scope or a parent projection of one; pass it with '\{\{e}}'" }
   | .rewriteMotiveIllTyped mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

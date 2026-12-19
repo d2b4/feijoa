@@ -512,7 +512,8 @@ theorem peelProjStep_sound {env curMod impMods v1 pMod pName recv}
 
 /-- The fills the validator admits at an instance slot (ADR-19 tier 1,
     `docs/design/instance-args.md`): a term variable bound in scope that no zeta-`let` shadows (a
-    hypothesis), or a declared structure projection, applied to its implicit structure parameters,
+    hypothesis; a `match` step's recursion hypothesis, which the source never wrote, is `.blocked`
+    by `ValCtx.bindRecHyp`, so `letNameMatchable` excludes it), or a declared structure projection, applied to its implicit structure parameters,
     of an admitted fill. Nothing here says the fill is unique or of the slot's type: the kernel
     types every argument, so a projection that fills a slot whose type is a class is class-typed. -/
 inductive V2InstFill (ctx : ValCtx) : SExpr → Prop where
@@ -904,7 +905,7 @@ mutual
     | matchNat {ctx sc m? z k s x C' z' r s' sc'} :
         v2VarFree r s = false →
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
-        V2Matches ((ctx.bindVar k).bindVar r) s s' →
+        V2Matches ((ctx.bindVar k).bindRecHyp r) s s' →
         V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pZero, z), (.pSucc k, s)]) (.natRec x C' z' k r s' sc')
     | matchSum {ctx sc m? a u b v x C' u' v' sc'} : V2MotiveMatch ctx m? x C' →
@@ -913,7 +914,7 @@ mutual
     | matchList {ctx sc m? z h t c x C' z' r c' sc'} :
         v2VarFree r c = false →
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
-        V2Matches (((ctx.bindVar h).bindVar t).bindVar r) c c' →
+        V2Matches (((ctx.bindVar h).bindVar t).bindRecHyp r) c c' →
         V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pNil, z), (.pCons h t, c)]) (.listRec x C' z' h t r c' sc')
     | matchS1 {ctx sc m? b i l x C' b' l' sc'} : V2MotiveMatch ctx m? x C' →
@@ -1016,7 +1017,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) = true →
       V2MotiveMatch ctx m? x C' →
       V2Matches (ctx.bindScrut scrutName [] (.leaf .zero)) z z' →
-      V2Matches ((((ctx.bindVar k).bindVar r).bindScrut scrutName [k] (natStepScrut k)).withRec
+      V2Matches ((((ctx.bindVar k).bindRecHyp r).bindScrut scrutName [k] (natStepScrut k)).withRec
         (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩)) s s' →
       V2Matches ctx (.var scrutName none) sc' →
       V2ParamsBodyMatch ctx (some sd) []
@@ -1032,7 +1033,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) = true →
       V2MotiveMatch ctx m? x C' →
       V2Matches (ctx.bindScrut scrutName [] (.leaf .nil)) z z' →
-      V2Matches (((((ctx.bindVar h).bindVar t).bindVar r).bindScrut scrutName [h, t]
+      V2Matches (((((ctx.bindVar h).bindVar t).bindRecHyp r).bindScrut scrutName [h, t]
           (listStepScrut h t)).withRec
         (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)) c c' →
       V2Matches ctx (.var scrutName none) sc' →
@@ -1050,7 +1051,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) = true →
       V2SuffixMotiveMatch ctx (q :: qs) m? x C' →
       V2SuffixLamMatch (ctx.bindScrut scrutName [] (.leaf .zero)) (q :: qs) z z' →
-      V2SuffixLamMatch ((((ctx.bindVar k).bindVar r).bindScrut scrutName [k] (natStepScrut k)).withRec
+      V2SuffixLamMatch ((((ctx.bindVar k).bindRecHyp r).bindScrut scrutName [k] (natStepScrut k)).withRec
         (some ⟨sd.selfFn, sd.selfLvlParams, sufPreNames sd.expParams (q :: qs),
                sufPreNames sd.allParams (q :: qs), scrutName, k, r⟩)) (q :: qs) s s' →
       V2Matches ctx (.var scrutName none) sc' →
@@ -1068,7 +1069,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) = true →
       V2SuffixMotiveMatch ctx (q :: qs) m? x C' →
       V2SuffixLamMatch (ctx.bindScrut scrutName [] (.leaf .nil)) (q :: qs) z z' →
-      V2SuffixLamMatch (((((ctx.bindVar h).bindVar t).bindVar r).bindScrut scrutName [h, t]
+      V2SuffixLamMatch (((((ctx.bindVar h).bindVar t).bindRecHyp r).bindScrut scrutName [h, t]
           (listStepScrut h t)).withRec
         (some ⟨sd.selfFn, sd.selfLvlParams, sufPreNames sd.expParams (q :: qs),
                sufPreNames sd.allParams (q :: qs), scrutName, t, r⟩)) (q :: qs) c c' →
