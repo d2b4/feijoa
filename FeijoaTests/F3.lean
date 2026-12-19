@@ -303,7 +303,7 @@ private def f3ExtractSig : Sig :=
 #guard Feijoa.Extract.isRefutable0 (.ceq .zero .zero) = false
 #guard Feijoa.Extract.isRefutable0 (.call (.ceq (.var 0) (.var 0))) = false
 
--- Issue #124: `extCofSatIdBool` (the `Id` run of the counted `extCofSatIdBoolM`) compares dimensions
+-- Issue #124: `extCofSatIdBool` compares dimensions
 -- with the flat `Dim.beq`, which agrees with `decide` on every pair, and short-circuits `∨`/`∧`.
 #guard (let ds : List (Dim 2) := [.zero, .one, .var 0, .var 1]
   ds.all fun r => ds.all fun s => Dim.beq r s == decide (r = s))

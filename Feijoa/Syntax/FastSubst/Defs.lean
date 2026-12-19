@@ -1536,4 +1536,18 @@ abbrev Tm.dwk1Fast {d n : Nat} (t : Tm (d + 1) n) : Tm (d + 2) n := t.dsubstFast
 /-- `A.dsubst DSub.swap01` (swap the two innermost dimensions). -/
 abbrev Ty.dswap01Fast {d n : Nat} (A : Ty (d + 2) n) : Ty (d + 2) n := A.dsubstFast .swap01
 
+/-- Constant-time `Bool` equality on dimensions: endpoints by constructor, variables by index.
+    Unlike `decide (r = s)` through the derived `DecidableEq` instance, it builds no boxed
+    `Decidable` (`Dim.beq_eq_decide` relates the two). -/
+def Dim.beq {d : Nat} : Dim d → Dim d → Bool
+  | .zero, .zero => true
+  | .one, .one => true
+  | .var i, .var j => if i.val = j.val then true else false
+  | _, _ => false
+
+theorem Dim.beq_eq_decide {d : Nat} (r s : Dim d) : Dim.beq r s = decide (r = s) := by
+  cases r <;> cases s <;> simp only [Dim.beq, reduceCtorEq, decide_false, decide_true,
+    Dim.var.injEq, Fin.ext_iff]
+  split <;> simp_all
+
 end Feijoa.Syntax

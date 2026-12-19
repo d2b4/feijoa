@@ -93,8 +93,9 @@ def forbiddenCostConsts : List Name :=
     them, in the definition or its `_unary`/`_mutual` helper. -/
 def wellFoundedConsts : List Name := [``WellFounded.fix, ``WellFounded.Nat.fix]
 
-/-- Hot substitution, cofibration-entailment, name-comparison, and V2 application-spine roots that
-    must stay free of every forbidden constant and of closure allocation in compiled IR. -/
+/-- Hot substitution, cofibration-entailment, name-comparison, V2 application-spine, structural
+    equality and reduct roots that must stay free of every forbidden constant and of closure
+    allocation in compiled IR. -/
 def strictCostRoots : List Name := [
   `Feijoa.Syntax.Tm.shiftDT, `Feijoa.Syntax.Ty.shiftDT,
   `Feijoa.Syntax.Tm.tsubstFastAt, `Feijoa.Syntax.Ty.tsubstFastAt,
@@ -102,6 +103,30 @@ def strictCostRoots : List Name := [
   `Feijoa.Syntax.Tm.dsubstFastAt, `Feijoa.Syntax.Ty.dsubstFastAt, `Feijoa.Syntax.Ctx.dsubstFast,
   `Feijoa.Rules.cofSolveFast, `Feijoa.Rules.entailsFast, `Feijoa.Rules.entailsDec, `Feijoa.Rules.cofEqDec,
   `Feijoa.Extract.extCofSatIdBool,
+  -- The extraction reducer's helpers, structural equality, level instantiation and the HIT and
+  -- cubical reducts, plain code since #363 (they were counted sources before).
+  `Feijoa.Syntax.Cof.beqFast, `Feijoa.Syntax.Ty.beqFast, `Feijoa.Syntax.Tm.beqFast,
+  `Feijoa.Syntax.Tm.lsubstFast, `Feijoa.Syntax.Tm.closedShiftFast, `Feijoa.Syntax.Sig.lookup,
+  `Feijoa.Syntax.peelApps, `Feijoa.Syntax.mkApps, `Feijoa.Syntax.betaSpineStep,
+  `Feijoa.Syntax.Tm.hcomFast, `Feijoa.Syntax.comPiReductFast, `Feijoa.Syntax.comSigmaReductFast,
+  `Feijoa.Syntax.comPathPReductFast, `Feijoa.Syntax.fhcomFillFast,
+  `Feijoa.Syntax.s1RecFhcomReductFast, `Feijoa.Syntax.suspRecFhcomReductFast,
+  `Feijoa.Syntax.comSuspReductFast, `Feijoa.Syntax.coeSuspFhcomReductFast,
+  `Feijoa.Syntax.truncSqTyFast, `Feijoa.Syntax.truncRecFhcomReductFast,
+  `Feijoa.Syntax.comTruncReductFast, `Feijoa.Syntax.coeTruncFhcomReductFast,
+  `Feijoa.Syntax.comIdReductFast, `Feijoa.Syntax.coeIdIdInReductFast,
+  `Feijoa.Syntax.coeIdFhcomReductFast, `Feijoa.Syntax.idRecIdInReductFast,
+  `Feijoa.Syntax.idRecFhcomReductFast, `Feijoa.Syntax.Tm.reflIdFast, `Feijoa.Syntax.hfiberFast,
+  `Feijoa.Syntax.isContrFast, `Feijoa.Syntax.isEquivTyFast, `Feijoa.Syntax.equivTyFast,
+  `Feijoa.Syntax.idEquivFast, `Feijoa.Syntax.glueToFiberFast, `Feijoa.Syntax.contrExtendFast,
+  `Feijoa.Syntax.wglueFast, `Feijoa.Syntax.icomGlueFast, `Feijoa.Syntax.comGlueReductFast,
+  `Feijoa.Syntax.comUReductFast, `Feijoa.Syntax.quotEqTyFast, `Feijoa.Syntax.quotSetTyFast,
+  `Feijoa.Syntax.quotRecTruncReductFast, `Feijoa.Syntax.quotRecFhcomReductFast,
+  `Feijoa.Syntax.coeQuotEqRLineFast, `Feijoa.Syntax.coeQuotEqReductFast,
+  `Feijoa.Syntax.coeQuotTruncReductFast, `Feijoa.Syntax.comQuotReductFast,
+  `Feijoa.Syntax.coeQuotFhcomReductFast, `Feijoa.Syntax.pushoutRecFhcomReductFast,
+  `Feijoa.Syntax.coePushoutGlueReductFast, `Feijoa.Syntax.comPushoutReductFast,
+  `Feijoa.Syntax.coePushoutFhcomReductFast,
   `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq,
   `Feijoa.Frontend.V2.memName, `Feijoa.Frontend.V2.allowsImportName,
   `Feijoa.Frontend.V2.collectV2App, `Feijoa.Frontend.V2.recLvlsMatch,
@@ -165,7 +190,7 @@ def costRatchets : List CostRatchet := [
     allow := [] },
   -- The extraction reducer (issue #124): no forbidden constant is left. The `coe*`/`com`/`fhcom`
   -- endpoint checks and the cofibration evaluator compare dimensions with the flat `Dim.beq`, the
-  -- `unglue` check compares with the counted structural equality `{Cof,Ty,Tm}.beqFast`, and no
+  -- `unglue` check compares with the structural equality `{Cof,Ty,Tm}.beqFast`, and no
   -- `Fin.cases` helper remains (issue #125).
   { label := "ExtractReduce"
     roots := [`Feijoa.Extract.extWhnfTm, `Feijoa.Extract.extNormTy]
@@ -311,59 +336,25 @@ which rejects it. -/
     finds differ from this list, so a source that stops being detected is noticed. -/
 def countedFunctions : List Name := [
   `Feijoa.Syntax.Ty.shiftDTM, `Feijoa.Syntax.Tm.shiftDTM, `Feijoa.Syntax.Cof.dshiftAtM,
-  `Feijoa.Syntax.Cof.dsubstFastAtM, `Feijoa.Syntax.Ty.dsubstFastAtM, `Feijoa.Syntax.Tm.dsubstFastAtM,
-  `Feijoa.Syntax.shiftTermM, `Feijoa.Syntax.FastTSub.applyVarM,
-  `Feijoa.Syntax.Ty.tsubstFastAtM, `Feijoa.Syntax.Tm.tsubstFastAtM,
-  `Feijoa.Syntax.Ty.tshiftFastM, `Feijoa.Syntax.Tm.tshiftFastM,
-  `Feijoa.Syntax.Ty.dshiftFastM, `Feijoa.Syntax.Tm.dshiftFastM,
-  `Feijoa.Syntax.Ty.dsubstFastM, `Feijoa.Syntax.Tm.dsubstFastM,
-  `Feijoa.Syntax.Ty.tsubstFastM, `Feijoa.Syntax.Tm.tsubstFastM,
-  `Feijoa.Syntax.Cof.dshiftFastM, `Feijoa.Syntax.Cof.dsubst1FastM, `Feijoa.Syntax.comPiReductFastM,
-  `Feijoa.Syntax.comSigmaReductFastM, `Feijoa.Syntax.fhcomFillFastM,
-  `Feijoa.Syntax.s1RecFhcomReductFastM, `Feijoa.Syntax.suspRecFhcomReductFastM,
-  `Feijoa.Syntax.comSuspReductFastM, `Feijoa.Syntax.coeSuspFhcomReductFastM,
-  `Feijoa.Syntax.truncRecFhcomReductFastM, `Feijoa.Syntax.comTruncReductFastM,
-  `Feijoa.Syntax.coeTruncFhcomReductFastM, `Feijoa.Syntax.comIdReductFastM,
-  `Feijoa.Syntax.coeIdIdInReductFastM, `Feijoa.Syntax.coeIdFhcomReductFastM,
-  `Feijoa.Syntax.idRecIdInReductFastM, `Feijoa.Syntax.idRecFhcomReductFastM,
-  `Feijoa.Syntax.quotRecTruncReductFastM, `Feijoa.Syntax.quotRecFhcomReductFastM,
-  `Feijoa.Syntax.coeQuotEqRLineFastM, `Feijoa.Syntax.coeQuotEqReductFastM,
-  `Feijoa.Syntax.coeQuotTruncReductFastM, `Feijoa.Syntax.comQuotReductFastM,
-  `Feijoa.Syntax.coeQuotFhcomReductFastM, `Feijoa.Syntax.pushoutRecFhcomReductFastM,
-  `Feijoa.Syntax.coePushoutGlueReductFastM, `Feijoa.Syntax.comPushoutReductFastM,
-  `Feijoa.Syntax.coePushoutFhcomReductFastM,
-  `Feijoa.Syntax.Tm.hcomFastM, `Feijoa.Syntax.hfiberFastM, `Feijoa.Syntax.isContrFastM,
-  `Feijoa.Syntax.isEquivTyFastM, `Feijoa.Syntax.equivTyFastM, `Feijoa.Syntax.idEquivFastM,
-  `Feijoa.Syntax.glueToFiberFastM, `Feijoa.Syntax.contrExtendFastM, `Feijoa.Syntax.wglueFastM,
-  `Feijoa.Syntax.icomGlueFastM, `Feijoa.Syntax.comGlueReductFastM, `Feijoa.Syntax.comUReductFastM,
-  `Feijoa.Extract.extCofSatIdBoolM,
-  `Feijoa.Rules.listAppendM, `Feijoa.Rules.listAllM, `Feijoa.Rules.listAnyM,
-  `Feijoa.Rules.keep0M, `Feijoa.Rules.down0M, `Feijoa.Rules.keepDown0M,
-  `Feijoa.Rules.prefixOntoM, `Feijoa.Rules.productM, `Feijoa.Rules.cofNfM,
-  `Feijoa.Rules.assignUnifierLoopM, `Feijoa.Rules.DimUnifier.assignM, `Feijoa.Rules.cofSolveFastM,
-  `Feijoa.Rules.goalSatisfiedM, `Feijoa.Rules.entailsDfsM, `Feijoa.Rules.cofNfListM,
-  `Feijoa.Rules.mkUnifierIdLoopM, `Feijoa.Rules.DimUnifier.idM, `Feijoa.Rules.entailsFastM,
-  `Feijoa.Rules.entailsDecM, `Feijoa.Rules.cofEqDecM, `Feijoa.Rules.listFoldrM,
-  `Feijoa.Rules.consistentSubstsM, `Feijoa.Rules.faceSubstsM,
-  `Feijoa.Syntax.Tm.closedShiftFastM, `Feijoa.Syntax.Sig.lookupM, `Feijoa.Syntax.peelAppsM,
-  `Feijoa.Syntax.mkAppsM, `Feijoa.Syntax.betaSpineStepM, `Feijoa.Syntax.Tm.tsubst1FastM,
-  `Feijoa.Syntax.Tm.tsubst2FastM, `Feijoa.Syntax.Tm.tsubst3FastM, `Feijoa.Syntax.Tm.dsubst1FastM,
-  `Feijoa.Syntax.lvlGetDM, `Feijoa.Syntax.Lvl.lsubstM, `Feijoa.Syntax.Lvl.listLsubstM,
-  `Feijoa.Syntax.TyLeaf.lsubstM, `Feijoa.Syntax.TmLeaf.lsubstM, `Feijoa.Syntax.Ty.lsubstM,
-  `Feijoa.Syntax.Tm.lsubstM, `Feijoa.Syntax.Lvl.beqM, `Feijoa.Syntax.Lvl.listBeqM,
-  `Feijoa.Syntax.Cof.beqM, `Feijoa.Syntax.TyLeaf.beqM, `Feijoa.Syntax.TmLeaf.beqM,
-  `Feijoa.Syntax.Ty.beqM, `Feijoa.Syntax.Tm.beqM]
+  `Feijoa.Syntax.Cof.dsubstFastAtM, `Feijoa.Syntax.Ty.dsubstFastAtM,
+  `Feijoa.Syntax.Tm.dsubstFastAtM, `Feijoa.Syntax.shiftTermM, `Feijoa.Syntax.FastTSub.applyVarM,
+  `Feijoa.Syntax.Ty.tsubstFastAtM, `Feijoa.Syntax.Tm.tsubstFastAtM, `Feijoa.Rules.listAppendM,
+  `Feijoa.Rules.listAllM, `Feijoa.Rules.listAnyM, `Feijoa.Rules.keep0M, `Feijoa.Rules.down0M,
+  `Feijoa.Rules.keepDown0M, `Feijoa.Rules.prefixOntoM, `Feijoa.Rules.productM,
+  `Feijoa.Rules.cofNfM, `Feijoa.Rules.assignUnifierLoopM, `Feijoa.Rules.DimUnifier.assignM,
+  `Feijoa.Rules.cofSolveFastM, `Feijoa.Rules.goalSatisfiedM, `Feijoa.Rules.entailsDfsM,
+  `Feijoa.Rules.cofNfListM, `Feijoa.Rules.mkUnifierIdLoopM, `Feijoa.Rules.DimUnifier.idM,
+  `Feijoa.Rules.entailsFastM, `Feijoa.Rules.entailsDecM, `Feijoa.Rules.cofEqDecM,
+  `Feijoa.Rules.listFoldrM, `Feijoa.Rules.consistentSubstsM, `Feijoa.Rules.faceSubstsM]
 
 /-- `Init` constants that a counted function or a flat helper may use, each constant-time by
     inspection: `Nat` arithmetic, equality, and comparison (constant in the cost model, as in
     issue #100), the `Monad` plumbing that `do` notation produces,
     `Fin.val`, `ite`, and `dite`; and, for `FastTSub.applyVarM`'s `.spine` case, `Array.size` (a
     field read) and bounds-proved `Array` indexing `args[i]'h` (`GetElem.getElem` through
-    `Array.instGetElemNatLtSize`, one load with no bounds check or panic); and, for the reducts'
-    variable literals such as `.var 0 : Dim (d + 1)`, `Fin.instOfNat` (a `Fin` literal, one `Nat`
-    `%`, issue #124 row 2); and, for `betaSpineStepM`, `Nat.add` (the index `k + 1` of its
-    recursive call) and `Array.push` on the argument accumulator, which writes in place in
-    amortized constant time because each call passes on its only reference to the array; and, for
+    `Array.instGetElemNatLtSize`, one load with no bounds check or panic); and, for
+    `mkUnifierIdLoopM`, `Array.push` on its accumulator, which writes in place in amortized
+    constant time because each call passes on its only reference to the array; and, for
     the cofibration solver (issue #321), the field reads `Prod.fst`, `Prod.snd` and `Subtype.val`,
     `Array.mkEmpty` (one allocation of the given capacity, with no slot written), and `Array.set`
     with a bounds proof, which writes in place when the array is unshared and otherwise copies it
@@ -375,8 +366,8 @@ def countedFunctions : List Name := [
 def countedConstantTime : List Name := [
   ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``Array.mkEmpty, ``Array.push, ``Array.set,
   ``Array.size, ``Bind.bind,
-  ``Fin.instOfNat, ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HSub.hSub, ``LE.le, ``LT.lt,
-  ``Monad.toApplicative, ``Monad.toBind, ``Nat.add, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
+  ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HSub.hSub, ``LE.le, ``LT.lt,
+  ``Monad.toApplicative, ``Monad.toBind, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
   ``Prod.fst, ``Prod.snd, ``Pure.pure, ``Subtype.val, ``Unit, ``Unit.unit, ``dite, ``instAddNat,
   ``instDecidableEqNat, ``instHAdd, ``instHSub, ``instLENat, ``instLTNat, ``instOfNatNat,
   ``instSubNat, ``ite]
@@ -394,51 +385,28 @@ A counted function `p.fM` is the one definition of what it computes: production 
 
 A declarative specification that a production name is proved equal to, such as `Tm.tsubst`
 (`Feijoa/Syntax/Subst.lean`) or `entailsSpec`, is stated about the `Id` run's name, not about
-`Id.run` of the source, so the bridge check does not read it. The three specifications whose
-equality is stated with `Id.run` of a source are pinned in `countedSpecs`.
+`Id.run` of the source, so the bridge check does not read it. A specification whose equality is
+stated with `Id.run` of a source is pinned in `countedSpecs`.
 
 The check does not see a twin under an unrelated name that no theorem bridges, nor one bridged
 through a projection or a library function (`(Id.run (fM …)).1 = g …`, `… = List.map g …`). -/
 
 /-- Second definitions of counted functions on `main`, as `(definition, counted source)`, pinned
     so that the list only shrinks: a new one fails the audit, and so does a stale entry. Each
-    breaks rule (a) of ADR-22 and is removed by the leaf batches of #358: the cofibration solver's
-    reference loops and list helpers (#364), and the `FastSubst` shorthands and the extraction
-    reducer's helpers (#363). -/
+    breaks rule (a) of ADR-22 and is removed by the leaf batch of #358 for the cofibration
+    solver's reference loops and list helpers (#364). -/
 def countedTwins : List (Name × Name) := [
   (`Feijoa.Rules.assignUnifierLoop, `Feijoa.Rules.assignUnifierLoopM),
   (`Feijoa.Rules.mkUnifierIdLoop, `Feijoa.Rules.mkUnifierIdLoopM),
   (`Feijoa.Rules.keep0, `Feijoa.Rules.keep0M),
-  (`Feijoa.Rules.down0, `Feijoa.Rules.down0M),
-  (`Feijoa.Syntax.Cof.dshiftFast, `Feijoa.Syntax.Cof.dshiftFastM),
-  (`Feijoa.Syntax.Cof.dsubst1Fast, `Feijoa.Syntax.Cof.dsubst1FastM),
-  (`Feijoa.Syntax.Ty.tshiftFast, `Feijoa.Syntax.Ty.tshiftFastM),
-  (`Feijoa.Syntax.Tm.tshiftFast, `Feijoa.Syntax.Tm.tshiftFastM),
-  (`Feijoa.Syntax.Ty.dshiftFast, `Feijoa.Syntax.Ty.dshiftFastM),
-  (`Feijoa.Syntax.Tm.dshiftFast, `Feijoa.Syntax.Tm.dshiftFastM),
-  (`Feijoa.Syntax.Ty.dsubstFast, `Feijoa.Syntax.Ty.dsubstFastM),
-  (`Feijoa.Syntax.Tm.dsubstFast, `Feijoa.Syntax.Tm.dsubstFastM),
-  (`Feijoa.Syntax.Ty.tsubstFast, `Feijoa.Syntax.Ty.tsubstFastM),
-  (`Feijoa.Syntax.Tm.tsubstFast, `Feijoa.Syntax.Tm.tsubstFastM),
-  (`Feijoa.Syntax.Tm.dsubst1Fast, `Feijoa.Syntax.Tm.dsubst1FastM),
-  (`Feijoa.Syntax.Tm.tsubst1Fast, `Feijoa.Syntax.Tm.tsubst1FastM),
-  (`Feijoa.Syntax.Tm.tsubst2Fast, `Feijoa.Syntax.Tm.tsubst2FastM),
-  (`Feijoa.Syntax.Tm.tsubst3Fast, `Feijoa.Syntax.Tm.tsubst3FastM),
-  (`Feijoa.Syntax.Tm.closedShiftFast, `Feijoa.Syntax.Tm.closedShiftFastM),
-  (`Feijoa.Syntax.Sig.lookup, `Feijoa.Syntax.Sig.lookupM),
-  (`Feijoa.Syntax.peelApps, `Feijoa.Syntax.peelAppsM),
-  (`Feijoa.Syntax.mkApps, `Feijoa.Syntax.mkAppsM),
-  (`Feijoa.Syntax.betaSpineStep, `Feijoa.Syntax.betaSpineStepM)]
+  (`Feijoa.Rules.down0, `Feijoa.Rules.down0M)]
 
 /-- Declarative specifications that the check would read as second definitions, as
-    `(specification, counted source)`: the closure-based level substitutions that the typing rules
-    use, which `Lvl.lsubstM_id`, `Ty.lsubstM_id` and `Tm.lsubstM_id` relate to the closure-free
-    `lsubstFast` sources. They are what the counted functions are proved to compute, not other
-    implementations of them. Pinned: a stale entry fails. -/
-def countedSpecs : List (Name × Name) := [
-  (`Feijoa.Syntax.Lvl.subst, `Feijoa.Syntax.Lvl.lsubstM),
-  (`Feijoa.Syntax.Ty.lsubst, `Feijoa.Syntax.Ty.lsubstM),
-  (`Feijoa.Syntax.Tm.lsubst, `Feijoa.Syntax.Tm.lsubstM)]
+    `(specification, counted source)`: a specification whose equality is stated with `Id.run` of a
+    source is what the counted function is proved to compute, not another implementation of it.
+    None is left: the three level substitutions went when `Tm.lsubstFast` became plain code (#363).
+    Pinned: a stale entry fails. -/
+def countedSpecs : List (Name × Name) := []
 
 /-- The body of `e` under its `fun` binders. -/
 partial def stripLams : Expr → Expr
