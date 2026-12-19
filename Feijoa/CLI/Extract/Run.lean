@@ -13,7 +13,7 @@ any per-program text.
 `runExtracted_ok` says what a success means. Instantiated with `r := extractV2FromFiles files
 root entry fuel false …`, its first clause is the hypothesis of `CLI.extractV2FromFiles_sound`,
 so the printed value is `encodeJsonChars` of `evalArgs … (prog.ir.eval ()) vals` for the program
-that theorem describes (`FeijoaTests/ExtractRun.lean` derives that composed statement). The
+that theorem describes (`RunSound.lean` states and proves that composition). The
 theorem is generic in the extraction result so that it stays free of the `String`-boundary
 `Classical.choice` the file-level extraction functions carry (ADR-05).
 -/
