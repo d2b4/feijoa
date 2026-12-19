@@ -226,7 +226,7 @@ private theorem codeBetaProjRed_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n
       cases f with
       | zero => omega
       | succ f =>
-          simp only [whnfTmFast_eq, whnfTyFast_eq, inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep, whnfTy]
+          simp only [inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep, whnfTy]
           rfl
   | @beta_const A a c u hred =>
       obtain ⟨f0, hf0⟩ := codeBetaProjRed_whnfTm (Γ := Γ) (.beta_const (A := A) (u := u) hred)
@@ -251,10 +251,10 @@ private theorem codeBetaProjRed_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n
                         | var j => simp only [Tm.tshift, Tm.tren, TRen.shift] at ha; cases ha
                         | _ => simp only [Tm.tshift, Tm.tren] at ha; cases ha
                     | succ m =>
-                        simp only [whnfTmFast_eq, inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
+                        simp only [inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
                           synthNeutralTyWith, CheckOutcome.bind]
             | _ =>
-                simp only [whnfTmFast_eq, inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
+                simp only [inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
                   synthNeutralTyWith, CheckOutcome.bind]
           rw [hStep, hwh]
           simp only [CheckOutcome.bind, hne, ↓reduceIte]
@@ -268,7 +268,7 @@ private theorem codeBetaProjRed_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n
           have hne : c ≠ .fst (.pair a u) := groundCode_ne_fst hgc
           have hwh : whnfTm (f + 1) true S [] Γ (.fst (.pair a u)) = .ok c :=
             whnfTm_mono_ok (by omega) hf0
-          simp only [whnfTmFast_eq, inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
+          simp only [inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
             synthNeutralTyWith, CheckOutcome.bind, hwh, hne, ↓reduceIte]
           exact groundCode_inferCodeLvlExact hgc f
   | @snd_pair u b c hred =>
@@ -280,7 +280,7 @@ private theorem codeBetaProjRed_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n
           have hne : c ≠ .snd (.pair u b) := groundCode_ne_snd hgc
           have hwh : whnfTm (f + 1) true S [] Γ (.snd (.pair u b)) = .ok c :=
             whnfTm_mono_ok (by omega) hf0
-          simp only [whnfTmFast_eq, inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
+          simp only [inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
             synthNeutralTyWith, CheckOutcome.bind, hwh, hne, ↓reduceIte]
           exact groundCode_inferCodeLvlExact hgc f
   | @const_def name l0 body c hlook hl _ =>
@@ -288,7 +288,7 @@ private theorem codeBetaProjRed_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n
       cases f with
       | zero => omega
       | succ f =>
-          simp only [whnfTyFast_eq, inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
+          simp only [inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
             synthNeutralTyWith, hlook, Option.bind_some, List.length_nil, ↓reduceIte,
             Ty.lsubst, Ty.lmap, Ty.closedShiftFast_eq, Ty.closedShift, Ty.dsubst, Ty.tren,
             CheckOutcome.bind, whnfTy]
@@ -368,7 +368,7 @@ private theorem codeBetaProjRed_convTmDirectCore {S : Sig} {d n : Nat} {Γ : Ctx
   have hwu1 := whnfTm_mono_ok hle_u1 hfu1
   have hwt2 := whnfTm_mono_ok hle_t2 hft2
   have hwu2 := whnfTm_mono_ok hle_u2 hfu2
-  simp only [whnfTmFast_eq, whnfTyFast_eq, convTmDirectCore, whnfTy, f, CheckOutcome.bind, convTmLazy]
+  simp only [convTmDirectCore, whnfTy, f, CheckOutcome.bind, convTmLazy]
   rw [show whnfTm (max (max ft1 fu1) (max ft2 fu2) + 1) false S [] Γ a1 = .ok t1 from hwt1]
   rw [show whnfTm (max (max ft1 fu1) (max ft2 fu2) + 1) false S [] Γ a2 = .ok u1 from hwu1]
   by_cases htu : t1 = u1
@@ -496,7 +496,7 @@ private theorem convTm_cPi_step (k : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n)
   rw [convTm, convTmWith, convTmStep]
   simp only [hEq, ↓reduceIte, List.isEmpty_nil, convTmDirect, stripLazyHead_cPi,
     sameFastHead_cPi, Bool.and_false, Bool.false_eq_true, CheckOutcome.bind,
-    unfoldConstHeadOnce_cPi, convTmDirectCore, whnfTyFast_eq, whnfTmFast_eq, whnfTy_u, convTmLazy, whnfTm_cPi, convTmCanon]
+    unfoldConstHeadOnce_cPi, convTmDirectCore, whnfTy_u, convTmLazy, whnfTm_cPi, convTmCanon]
 
 /-- **Declarative `D16` Completeness (`cPi` term conversion, Issue #4):**
     Whenever two `cPi` codes have domains and codomains related by declarative
@@ -589,7 +589,7 @@ private theorem codeBetaProjRed_convTy_el {S : Sig} {d n : Nat} {Γ : Ctx d n}
     · simp only [hEq0, ↓reduceIte]
     · have hsf : sameFastHead (stripLazyHead [] a1) (stripLazyHead [] a2) = false :=
         codeBetaProjRed_sameFastHead_false (codeRedN_ofN h1') (codeRedN_ofN h2') hEq0
-      simp only [hEq0, hsf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, convTyDirectCore, whnfTyFast_eq]
+      simp only [hEq0, hsf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, convTyDirectCore]
       rw [whnfTy_mono_ok (Nat.le_max_left f1 f2) hw1, whnfTy_mono_ok (Nat.le_max_right f1 f2) hw2]
       simp only [CheckOutcome.bind, ↓reduceIte]
 
@@ -604,7 +604,7 @@ private theorem convTy_el_cPi_step (k : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n
   rw [convTy, convTyWith, convTyStep]
   simp only [hEq, ↓reduceIte, List.isEmpty_nil, convTyDirect,
     stripLazyHead_cPi, hEqTm, sameFastHead_cPi, Bool.and_false, Bool.false_eq_true,
-    convTyDirectCore, whnfTyFast_eq, whnfTy_el_cPi, CheckOutcome.bind]
+    convTyDirectCore, whnfTy_el_cPi, CheckOutcome.bind]
 
 /-- **Declarative `D16` Completeness (`El (cPi ...)` type conversion, Issue #4):**
     Whenever two `cPi` codes have domains and codomains related by `CodeBetaProjRed`

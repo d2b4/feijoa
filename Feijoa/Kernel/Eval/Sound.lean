@@ -19,10 +19,11 @@ private theorem faceCtx_dsubst1_dshift {d : Nat} (Φ : FaceCtx d) (r : Dim d) :
 
 theorem dshift_tyDown0 {d n : Nat} {A : Ty (d + 1) n} {A0 : Ty d n}
     (h : tyDown0 A = some A0) : A0.dshift = A := by
-  unfold tyDown0 at h
+  simp only [tyDown0] at h
   split at h
   · rename_i hA
     cases h
+    rw [Ty.beqFast_eq, decide_eq_true_eq] at hA
     rw [← Ty.dshiftFast_eq]
     exact hA
   · cases h

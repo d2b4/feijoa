@@ -9,7 +9,6 @@ import Feijoa.Cost.ExtractReduce
 import Feijoa.Cost.TermEq
 import Feijoa.Cost.Reducts
 import Feijoa.Cost.CofDec
-import Feijoa.Cost.KernelWhnf
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -582,183 +581,12 @@ example :
       300 < (Feijoa.Rules.choices Ds).length :=
   Feijoa.Rules.consistentSubstsM_copies
 
--- Issue #327: the kernel reducer production runs is the `Id` run of counted sources
--- (`Feijoa.Kernel.Eval.Run`), and the counts of its helper sources (`Feijoa.Cost.KernelWhnf`).
-
-example :
-    ∀ (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
-      (Γ : Feijoa.Syntax.Ctx d n) (A : Feijoa.Syntax.Ty d n),
-      Feijoa.Kernel.whnfTyFast fuel S Φ Γ A = Feijoa.Kernel.whnfTy fuel S Φ Γ A :=
-  @Feijoa.Kernel.whnfTyFast_eq
-
-example :
-    ∀ (fuel : Nat) (u : Bool) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
-      (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n),
-      Feijoa.Kernel.whnfTmFast fuel u S Φ Γ t = Feijoa.Kernel.whnfTm fuel u S Φ Γ t :=
-  @Feijoa.Kernel.whnfTmFast_eq
-
-example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
-      ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d}
-        {Γ : Feijoa.Syntax.Ctx d n} {A A' : Feijoa.Syntax.Ty d n},
-        Feijoa.Rules.TyWf S Φ Γ A →
-        Feijoa.Kernel.whnfTyFast fuel S Φ Γ A = .ok A' →
-        Feijoa.Rules.TyEq S Φ Γ A A' ∧ Feijoa.Rules.TyWf S Φ Γ A' :=
-  @Feijoa.Kernel.whnfTyFast_sound
-
-example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
-      ∀ (fuel : Nat) (unfoldConst : Bool) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
-        {t t' : Feijoa.Syntax.Tm d n} {T : Feijoa.Syntax.Ty d n},
-        Feijoa.Rules.HasType S Φ Γ t T → Feijoa.Kernel.whnfTmFast fuel unfoldConst S Φ Γ t = .ok t' →
-        Feijoa.Rules.TmEq S Φ Γ t t' T ∧ Feijoa.Rules.HasType S Φ Γ t' T :=
-  @Feijoa.Kernel.whnfTmFast_sound
-
-example :
-    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ → ∀ (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
-      (A : Feijoa.Syntax.Ty d n),
-      Feijoa.Kernel.OutcomeLe (Feijoa.Kernel.whnfTyFast f₁ S Φ Γ A) (Feijoa.Kernel.whnfTyFast f₂ S Φ Γ A) :=
-  @Feijoa.Kernel.whnfTyFast_mono
-
-example :
-    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ → ∀ (u : Bool) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
-      (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n),
-      Feijoa.Kernel.OutcomeLe (Feijoa.Kernel.whnfTmFast f₁ u S Φ Γ t) (Feijoa.Kernel.whnfTmFast f₂ u S Φ Γ t) :=
-  @Feijoa.Kernel.whnfTmFast_mono
-
-example :
-    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d),
-      (Feijoa.Syntax.FaceCtx.dshiftFastM (m := Feijoa.Cost) Φ).val = Feijoa.Syntax.FaceCtx.dshiftFast Φ :=
-  @Feijoa.Syntax.FaceCtx.dshiftFastM_val
-
-example :
-    ∀ {d n : Nat} (Γ : Feijoa.Syntax.Ctx d n), (Feijoa.Syntax.Ctx.dshiftFastM (m := Feijoa.Cost) Γ).val = Feijoa.Syntax.Ctx.dshiftFast Γ :=
-  @Feijoa.Syntax.Ctx.dshiftFastM_val
-
-example :
-    ∀ {d n : Nat} (Γ : Feijoa.Syntax.Ctx d n) (x : Fin n),
-      (Γ.lookupFastM (m := Feijoa.Cost) x).val = Γ.lookupFast x :=
-  @Feijoa.Syntax.Ctx.lookupFastM_val
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty 0 0),
-      (A.closedShiftFastM (m := Feijoa.Cost) (d := d) (n := n)).val = A.closedShiftFast :=
-  @Feijoa.Syntax.Ty.closedShiftFastM_val
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d (n + 1)) (u : Feijoa.Syntax.Tm d n),
-      (A.tsubst1FastM (m := Feijoa.Cost) u).cost ≤ A.size * (u.size + u.cofSize + 1) :=
-  @Feijoa.Syntax.Ty.tsubst1FastM_cost_le
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d (n + 1)) (u : Feijoa.Syntax.Tm d n),
-      (A.tsubst1FastM (m := Feijoa.Cost) u).val = A.tsubst1Fast u :=
-  @Feijoa.Syntax.Ty.tsubst1FastM_val
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d (n + 2)) (u1 u0 : Feijoa.Syntax.Tm d n),
-      (A.tsubst2FastM (m := Feijoa.Cost) u1 u0).cost ≤
-        A.size * ((u1.size + u1.cofSize) + (u0.size + u0.cofSize) + 1) :=
-  @Feijoa.Syntax.Ty.tsubst2FastM_cost_le
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d (n + 2)) (u1 u0 : Feijoa.Syntax.Tm d n),
-      (A.tsubst2FastM (m := Feijoa.Cost) u1 u0).val = A.tsubst2Fast u1 u0 :=
-  @Feijoa.Syntax.Ty.tsubst2FastM_val
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty (d + 1) n) (r : Feijoa.Syntax.Dim d),
-      (A.dsubst1FastM (m := Feijoa.Cost) r).cost = A.size + A.cofSize :=
-  @Feijoa.Syntax.Ty.dsubst1FastM_cost
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty (d + 1) n) (r : Feijoa.Syntax.Dim d),
-      (A.dsubst1FastM (m := Feijoa.Cost) r).val = A.dsubst1Fast r :=
-  @Feijoa.Syntax.Ty.dsubst1FastM_val
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty (d + 2) n) (a0 a1 : Feijoa.Syntax.Tm (d + 1) n) (r r' : Feijoa.Syntax.Dim d)
-      (φ : Feijoa.Syntax.Cof d) (t : Feijoa.Syntax.Tm (d + 1) n) (b : Feijoa.Syntax.Tm d n),
-      (Feijoa.Syntax.comPathPReductFastM (m := Feijoa.Cost) A a0 a1 r r' φ t b).cost =
-        1 + φ.size + φ.dshiftFast.size + (t.size + t.cofSize) + (a0.size + a0.cofSize) +
-          (a1.size + a1.cofSize) + (b.size + b.cofSize) + (A.size + A.cofSize) :=
-  @Feijoa.Syntax.comPathPReductFastM_cost
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty (d + 2) n) (a0 a1 : Feijoa.Syntax.Tm (d + 1) n) (r r' : Feijoa.Syntax.Dim d)
-      (φ : Feijoa.Syntax.Cof d) (t : Feijoa.Syntax.Tm (d + 1) n) (b : Feijoa.Syntax.Tm d n),
-      (Feijoa.Syntax.comPathPReductFastM (m := Feijoa.Cost) A a0 a1 r r' φ t b).val =
-        Feijoa.Syntax.comPathPReductFast A a0 a1 r r' φ t b :=
-  @Feijoa.Syntax.comPathPReductFastM_val
-
-example :
-    ∀ (ls : List Feijoa.Syntax.Lvl) (k : Nat),
-      (Feijoa.Kernel.lvlListLenEqM (m := Feijoa.Cost) ls k).val = decide (ls.length = k) :=
-  @Feijoa.Kernel.lvlListLenEqM_val
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty (d + 1) n),
-      (Feijoa.Kernel.tyDown0M (m := Feijoa.Cost) A).cost ≤
-        1 + (A.size + A.cofSize) + ((A.dsubst1Fast .zero).size + (A.dsubst1Fast .zero).cofSize) +
-          ((A.dsubst1Fast .zero).dshiftFast.size + (A.dsubst1Fast .zero).dshiftFast.cofSize +
-            (A.dsubst1Fast .zero).dshiftFast.lvlSize) :=
-  @Feijoa.Kernel.tyDown0M_cost_le
-
-example :
-    ∀ {d n : Nat} {wM : Feijoa.Syntax.Ty d n → Feijoa.Cost (Feijoa.Kernel.CheckOutcome (Feijoa.Syntax.Ty d n))} {W : Nat},
-      (∀ A, (wM A).cost ≤ W) → ∀ (A : Feijoa.Syntax.Ty d n), (Feijoa.Kernel.decodeIfF3TyM wM A).cost ≤ W + 1 :=
-  @Feijoa.Kernel.decodeIfF3TyM_cost_le
-
-example :
-    ∀ {d n : Nat} {wM : Feijoa.Syntax.Ty d n → Feijoa.Cost (Feijoa.Kernel.CheckOutcome (Feijoa.Syntax.Ty d n))}
-      {w : Feijoa.Syntax.Ty d n → Feijoa.Kernel.CheckOutcome (Feijoa.Syntax.Ty d n)},
-      (∀ A, (wM A).val = w A) → ∀ (A : Feijoa.Syntax.Ty d n),
-      (Feijoa.Kernel.decodeIfF3TyM wM A).val = Feijoa.Kernel.decodeIfF3Ty w A :=
-  @Feijoa.Kernel.decodeIfF3TyM_val
+-- Issue #327: `tyDown0` substitutes and compares; the proofs need only this.
 
 example :
     ∀ {d n : Nat} {A : Feijoa.Syntax.Ty (d + 1) n} {A0 : Feijoa.Syntax.Ty d n},
       Feijoa.Kernel.tyDown0 A = some A0 → A0.dshift = A :=
   @Feijoa.Kernel.dshift_tyDown0
-
-example :
-    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d),
-      (Feijoa.Syntax.FaceCtx.dshiftFastM (m := Feijoa.Cost) Φ).cost =
-        Φ.length + 1 + (Φ.map Feijoa.Syntax.Cof.size).sum :=
-  @Feijoa.Syntax.FaceCtx.dshiftFastM_cost
-
-example :
-    ∀ {d n : Nat} (Γ : Feijoa.Syntax.Ctx d n),
-      (Feijoa.Syntax.Ctx.dshiftFastM (m := Feijoa.Cost) Γ).cost = n + 1 + Γ.weight :=
-  @Feijoa.Syntax.Ctx.dshiftFastM_cost
-
-example :
-    ∀ {d n : Nat} (Γ : Feijoa.Syntax.Ctx d n) (x : Fin n),
-      (Γ.lookupFastM (m := Feijoa.Cost) x).cost ≤ x.val + 1 + Γ.weight :=
-  @Feijoa.Syntax.Ctx.lookupFastM_cost_le
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty 0 0),
-      (A.closedShiftFastM (m := Feijoa.Cost) (d := d) (n := n)).cost ≤ A.size + A.cofSize :=
-  @Feijoa.Syntax.Ty.closedShiftFastM_cost_le
-
-example :
-    ∀ (ls : List Feijoa.Syntax.Lvl) (k : Nat),
-      (Feijoa.Kernel.lvlListLenEqM (m := Feijoa.Cost) ls k).cost = min ls.length k + 1 :=
-  @Feijoa.Kernel.lvlListLenEqM_cost
-
-example :
-    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty (d + 1) n),
-      (Feijoa.Kernel.tyDown0M (m := Feijoa.Cost) A).val = Feijoa.Kernel.tyDown0 A :=
-  @Feijoa.Kernel.tyDown0M_val
-
-example :
-    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d n) {wM : Feijoa.Syntax.Ty d n →
-        Feijoa.Cost (Feijoa.Kernel.CheckOutcome (Feijoa.Syntax.Ty d n))}
-      {w : Feijoa.Syntax.Ty d n → Feijoa.Kernel.CheckOutcome (Feijoa.Syntax.Ty d n)},
-      (∀ A, (wM A).val = w A) → ∀ (S : Feijoa.Syntax.Sig) (Γ : Feijoa.Syntax.Ctx d n),
-      (Feijoa.Kernel.synthNeutralTyWithM wM S Γ t).val = Feijoa.Kernel.synthNeutralTyWith w S Γ t :=
-  @Feijoa.Kernel.synthNeutralTyWithM_val
 
 -- Issue #124 (row 2): counted sources of the reducer's other helpers (`Feijoa.Cost.ExtractReduce`).
 
@@ -1781,35 +1609,6 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst3FastM_val
 #print axioms Feijoa.Syntax.Tm.dsubst1FastM_cost
 #print axioms Feijoa.Syntax.Tm.dsubst1FastM_val
-#print axioms Feijoa.Kernel.whnfTyFast_eq
-#print axioms Feijoa.Kernel.whnfTmFast_eq
-#print axioms Feijoa.Kernel.whnfTyFast_sound
-#print axioms Feijoa.Kernel.whnfTmFast_sound
-#print axioms Feijoa.Kernel.whnfTyFast_mono
-#print axioms Feijoa.Kernel.whnfTmFast_mono
-#print axioms Feijoa.Syntax.FaceCtx.dshiftFastM_cost
-#print axioms Feijoa.Syntax.FaceCtx.dshiftFastM_val
-#print axioms Feijoa.Syntax.Ctx.dshiftFastM_cost
-#print axioms Feijoa.Syntax.Ctx.dshiftFastM_val
-#print axioms Feijoa.Syntax.Ctx.lookupFastM_cost_le
-#print axioms Feijoa.Syntax.Ctx.lookupFastM_val
-#print axioms Feijoa.Syntax.Ty.closedShiftFastM_cost_le
-#print axioms Feijoa.Syntax.Ty.closedShiftFastM_val
-#print axioms Feijoa.Syntax.Ty.tsubst1FastM_cost_le
-#print axioms Feijoa.Syntax.Ty.tsubst1FastM_val
-#print axioms Feijoa.Syntax.Ty.tsubst2FastM_cost_le
-#print axioms Feijoa.Syntax.Ty.tsubst2FastM_val
-#print axioms Feijoa.Syntax.Ty.dsubst1FastM_cost
-#print axioms Feijoa.Syntax.Ty.dsubst1FastM_val
-#print axioms Feijoa.Syntax.comPathPReductFastM_cost
-#print axioms Feijoa.Syntax.comPathPReductFastM_val
-#print axioms Feijoa.Kernel.lvlListLenEqM_cost
-#print axioms Feijoa.Kernel.lvlListLenEqM_val
-#print axioms Feijoa.Kernel.tyDown0M_cost_le
-#print axioms Feijoa.Kernel.tyDown0M_val
-#print axioms Feijoa.Kernel.decodeIfF3TyM_cost_le
-#print axioms Feijoa.Kernel.decodeIfF3TyM_val
-#print axioms Feijoa.Kernel.synthNeutralTyWithM_val
 #print axioms Feijoa.Kernel.dshift_tyDown0
 #print axioms Feijoa.Syntax.Tm.lsubstFast_eq
 #print axioms Feijoa.Syntax.Ty.lsubstM_cost_le

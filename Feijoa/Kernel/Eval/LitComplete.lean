@@ -44,7 +44,7 @@ mutual
         LitEval S e v d i →
         LitEval S (.ann e A) v (d + 1) i
     | app {f a : Tm 0 0} {A : Ty 0 0} {body : Tm 0 1} {fw v d i : Nat} :
-        whnfTmFast fw true S [] .nil f = .ok (.lam A body) →
+        whnfTm fw true S [] .nil f = .ok (.lam A body) →
         LitEval S (body.tsubst1 a) v d i →
         LitEval S (.app f a) v (max fw d + 1) i
     | natRec {z m : Tm 0 0} {s : Tm 0 2} {cnt r0 v dm im dz iz dsteps isteps : Nat} :
@@ -461,7 +461,7 @@ private theorem litStep_complete_of_ih {S : Sig} {f : Nat}
   | _, _, _, _, .app hwh hbody, budget, hfuel, hbud => by
       have hfw : _ ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_of_succ_le_succ hfuel)
       have hdf : _ ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_of_succ_le_succ hfuel)
-      have hwh' := whnfTmFast_mono_ok hfw hwh
+      have hwh' := whnfTm_mono_ok hfw hwh
       obtain ⟨b', hb', heval⟩ := ih hbody hdf hbud
       refine ⟨b', hb', ?_⟩
       simp only [litAll, litStep, peelSucc, ↓reduceIte, litHead, hwh',
@@ -589,7 +589,7 @@ theorem convTmDirectCore_nat_lit_complete {S : Sig} {ctm : ConvTmFn} {cneut : Co
     convTmDirectCore fuel S ctm cneut [] .nil t u .nat = .ok (decide (a = b)) := by
   have hpos := litEval_depth_pos ht
   obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
-  simp only [convTmDirectCore, whnfTyFast_eq, whnfTy, CheckOutcome.bind]
+  simp only [convTmDirectCore, whnfTy, CheckOutcome.bind]
   exact convNatLit_complete ht hu hguard hdt hdu hit hiu _
 
 end Feijoa.Kernel
