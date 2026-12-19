@@ -360,4 +360,89 @@ def countedMutualCallsLinear {m : Type → Type} [Monad m] [MonadTick m] : MutB 
       MonadTick.tick
       countedMutualCallsLinear b n
 
+/-! ### One definition per counted function (issue #357, ADR-22 rule (a))
+
+A counted source `fM`'s production name `f` is its `Id` run. A second definition of the same
+function, under the name `f` or bridged to the source by a theorem about `Id.run (fM …)`, fails. -/
+
+open Feijoa in
+/-- Counted, and its production name `wrapped` is its `Id` run: passes. -/
+def wrappedM {m : Type → Type} [Monad m] [MonadTick m] : Nat → m Nat
+  | 0 => pure 0
+  | n + 1 => do
+      MonadTick.tick
+      let r ← wrappedM n
+      pure (r + 1)
+
+/-- `wrappedM` run in `Id`: the one definition production and proofs use. -/
+def wrapped (n : Nat) : Nat := Id.run (wrappedM n)
+
+/-- A declarative specification of `wrapped`, as `Tm.tsubst` is of `Tm.tsubstFast`. -/
+def wrappedSpec (n : Nat) : Nat := n
+
+/-- The specification is stated about the production name, so it is not a second definition. -/
+theorem wrapped_eq_spec : (n : Nat) → wrapped n = wrappedSpec n
+  | 0 => rfl
+  | n + 1 => by
+      have ih := wrapped_eq_spec n
+      simp only [wrapped, wrappedSpec] at ih ⊢
+      show Id.run (wrappedM n) + 1 = n + 1
+      rw [ih]
+
+open Feijoa in
+/-- Counted, but its production name `twinName` is a second, pure definition: must fail. -/
+def twinNameM {m : Type → Type} [Monad m] [MonadTick m] : Nat → m Nat
+  | 0 => pure 0
+  | n + 1 => do
+      MonadTick.tick
+      let r ← twinNameM n
+      pure (r + 1)
+
+/-- The same function as `twinNameM`, written again. -/
+def twinName : Nat → Nat
+  | 0 => 0
+  | n + 1 => twinName n + 1
+
+open Feijoa in
+/-- Counted, with a reference twin under another name that a theorem bridges: must fail. -/
+def twinBridgeM {m : Type → Type} [Monad m] [MonadTick m] : Nat → m Nat
+  | 0 => pure 0
+  | n + 1 => do
+      MonadTick.tick
+      let r ← twinBridgeM n
+      pure (r + 1)
+
+/-- The same function as `twinBridgeM`, written again for the proofs. -/
+def twinBridgeRef : Nat → Nat
+  | 0 => 0
+  | n + 1 => twinBridgeRef n + 1
+
+/-- The bridge that makes `twinBridgeRef` usable in place of `twinBridgeM`'s `Id` run. -/
+theorem twinBridgeM_id : (n : Nat) → Id.run (twinBridgeM n) = twinBridgeRef n
+  | 0 => rfl
+  | n + 1 => by
+      show Id.run (twinBridgeM n) + 1 = twinBridgeRef n + 1
+      rw [twinBridgeM_id n]
+
+open Feijoa in
+/-- Counted, with a reference twin bridged the other way round: must fail. -/
+def twinFlipM {m : Type → Type} [Monad m] [MonadTick m] : Nat → m Nat
+  | 0 => pure 0
+  | n + 1 => do
+      MonadTick.tick
+      let r ← twinFlipM n
+      pure (r + 1)
+
+/-- The same function as `twinFlipM`, written again for the proofs. -/
+def twinFlipRef : Nat → Nat
+  | 0 => 0
+  | n + 1 => twinFlipRef n + 1
+
+/-- The bridge, stated with the reference on the left. -/
+theorem twinFlipRef_eq : (n : Nat) → twinFlipRef n = Id.run (twinFlipM n)
+  | 0 => rfl
+  | n + 1 => by
+      show twinFlipRef n + 1 = Id.run (twinFlipM n) + 1
+      rw [twinFlipRef_eq n]
+
 end FeijoaTests.AuditFixtures
