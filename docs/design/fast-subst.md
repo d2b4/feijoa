@@ -191,6 +191,10 @@ specification in `Feijoa/Syntax/Subst.lean`:
      `Ty.tsubstFastAtM`/`Tm.tsubstFastAtM`, `FastTSub.applyVarM` and `shiftTermM`, with one tick per
      node plus the substituted term's `shiftDTM` ticks at a variable. `Feijoa/Cost/Subst.lean` bounds
      the count by `size * (FastTSub.weight s + 1)` (`tsubstFastAtM_cost_le`).
+   - **Shape (issue #387):** `Feijoa/Audit.lean` pins the binder and variable equations of
+     `tsubstFastAt`, the hits of `FastTSub.applyVar` ([`FastSubst/Shape.lean`](../../Feijoa/Syntax/FastSubst/Shape.lean))
+     and the cases of `shiftTerm`, and requires each to be proved by `rfl`. They state the
+     once-per-term shift without counting steps, so they outlive the counted sources (#389).
    - **Equivalence (`Ty.tsubstFast_eq`, `Tm.tsubstFast_eq`):**
      `A.tsubstFast s = A.tsubst s.toTSub` and `t.tsubstFast s = t.tsubst s.toTSub`, with direct
      corollaries for `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, and each eliminator substitution.

@@ -3,6 +3,8 @@ import Feijoa.Cost.Size
 import Feijoa.Cost.ElabLet
 import Feijoa.Cost.Steps
 import Feijoa.Cost.Subst
+import Feijoa.Syntax.FastSubst.Shape
+import Lean.Meta.Basic
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -160,6 +162,282 @@ example :
       (hd : d0 + dd = d) (hn : n0 + td = n) (t : Feijoa.Syntax.Tm d n),
       (t.tsubstFastAtM (m := Feijoa.Cost) s dd td hd hn).val = t.tsubstFastAt s dd td hd hn :=
   @Feijoa.Syntax.Tm.tsubstFastAtM_val
+
+-- Issue #387: the shape of the term substitution, pinned as definitional equations. Under a binder
+-- the substitution passes on unchanged with `td + 1` (or `dd + 1`); a variable is one
+-- `FastTSub.applyVar`, whose hit is one `shiftTerm dd td`, a single `shiftDT` pass. A substitution
+-- that shifts once per binder computes the same terms, so the statements alone would still hold for
+-- it; the check after the pins requires each proof to be `rfl`, which such a change cannot keep.
+-- These name only the plain functions, so they outlive the `MonadTick` sources (#389).
+section
+open Feijoa.Syntax
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A B},
+      Ty.tsubstFastAt s dd td hd hn (.pi A B) =
+        .pi (A.tsubstFastAt s dd td hd hn) (B.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) :=
+  @Feijoa.Syntax.Ty.tsubstFastAt_pi
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A B},
+      Ty.tsubstFastAt s dd td hd hn (.sigma A B) =
+        .sigma (A.tsubstFastAt s dd td hd hn) (B.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) :=
+  @Feijoa.Syntax.Ty.tsubstFastAt_sigma
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A a0 a1},
+      Ty.tsubstFastAt s dd td hd hn (.pathP A a0 a1) =
+        .pathP (A.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) (a0.tsubstFastAt s dd td hd hn) (a1.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Ty.tsubstFastAt_pathP
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A R},
+      Ty.tsubstFastAt s dd td hd hn (.quot A R) =
+        .quot (A.tsubstFastAt s dd td hd hn) (R.tsubstFastAt s dd (td + 2) hd (eq_addk 2 hn)) :=
+  @Feijoa.Syntax.Ty.tsubstFastAt_quot
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {x},
+      Tm.tsubstFastAt s dd td hd hn (.var x) =
+        s.applyVar dd td hd hn x :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_var
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C t},
+      Tm.tsubstFastAt s dd td hd hn (.emptyRec C t) =
+        .emptyRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (t.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_emptyRec
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C t u0 u1},
+      Tm.tsubstFastAt s dd td hd hn (.boolRec C t u0 u1) =
+        .boolRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (t.tsubstFastAt s dd td hd hn) (u0.tsubstFastAt s dd td hd hn) (u1.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_boolRec
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C z sTerm t},
+      Tm.tsubstFastAt s dd td hd hn (.natRec C z sTerm t) =
+        .natRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (z.tsubstFastAt s dd td hd hn) (sTerm.tsubstFastAt s dd (td + 2) hd (eq_addk 2 hn)) (t.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_natRec
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C u v t},
+      Tm.tsubstFastAt s dd td hd hn (.sumRec C u v t) =
+        .sumRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (u.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (v.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (t.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_sumRec
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A t},
+      Tm.tsubstFastAt s dd td hd hn (.lam A t) =
+        .lam (A.tsubstFastAt s dd td hd hn) (t.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_lam
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {t},
+      Tm.tsubstFastAt s dd td hd hn (.plam t) =
+        .plam (t.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_plam
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A r r' φ t b},
+      Tm.tsubstFastAt s dd td hd hn (.com A r r' φ t b) =
+        .com (A.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) r r' φ (t.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) (b.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_com
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A r r' φ t b},
+      Tm.tsubstFastAt s dd td hd hn (.fhcom A r r' φ t b) =
+        .fhcom (A.tsubstFastAt s dd td hd hn) r r' φ (t.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) (b.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_fhcom
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {a b},
+      Tm.tsubstFastAt s dd td hd hn (.cPi a b) =
+        .cPi (a.tsubstFastAt s dd td hd hn) (b.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_cPi
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {a b},
+      Tm.tsubstFastAt s dd td hd hn (.cSigma a b) =
+        .cSigma (a.tsubstFastAt s dd td hd hn) (b.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_cSigma
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {a a0 a1},
+      Tm.tsubstFastAt s dd td hd hn (.cPathP a a0 a1) =
+        .cPathP (a.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) (a0.tsubstFastAt s dd td hd hn) (a1.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_cPathP
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C z c xs},
+      Tm.tsubstFastAt s dd td hd hn (.listRec C z c xs) =
+        .listRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (z.tsubstFastAt s dd td hd hn) (c.tsubstFastAt s dd (td + 3) hd (eq_addk 3 hn)) (xs.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_listRec
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C b l x},
+      Tm.tsubstFastAt s dd td hd hn (.s1Rec C b l x) =
+        .s1Rec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (b.tsubstFastAt s dd td hd hn) (l.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) (x.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_s1Rec
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C nTerm sTerm m x},
+      Tm.tsubstFastAt s dd td hd hn (.suspRec C nTerm sTerm m x) =
+        .suspRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (nTerm.tsubstFastAt s dd td hd hn) (sTerm.tsubstFastAt s dd td hd hn) (m.tsubstFastAt s (dd + 1) (td + 1) (eq_addk 1 hd) (eq_addk 1 hn)) (x.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_suspRec
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A r r' b},
+      Tm.tsubstFastAt s dd td hd hn (.coeHit A r r' b) =
+        .coeHit (A.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) r r' (b.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_coeHit
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C f sq x},
+      Tm.tsubstFastAt s dd td hd hn (.truncRec C f sq x) =
+        .truncRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (f.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (sq.tsubstFastAt s dd td hd hn) (x.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_truncRec
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A a0 C dTerm e},
+      Tm.tsubstFastAt s dd td hd hn (.idRec A a0 C dTerm e) =
+        .idRec (A.tsubstFastAt s dd td hd hn) (a0.tsubstFastAt s dd td hd hn) (C.tsubstFastAt s dd (td + 2) hd (eq_addk 2 hn)) (dTerm.tsubstFastAt s dd td hd hn) (e.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_idRec
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C f eq tr x},
+      Tm.tsubstFastAt s dd td hd hn (.quotRec C f eq tr x) =
+        .quotRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (f.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (eq.tsubstFastAt s dd td hd hn) (tr.tsubstFastAt s dd td hd hn) (x.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_quotRec
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {a r},
+      Tm.tsubstFastAt s dd td hd hn (.cQuot a r) =
+        .cQuot (a.tsubstFastAt s dd td hd hn) (r.tsubstFastAt s dd (td + 2) hd (eq_addk 2 hn)) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_cQuot
+
+example :
+    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {M fl fr fg x},
+      Tm.tsubstFastAt s dd td hd hn (.pushoutRec M fl fr fg x) =
+        .pushoutRec (M.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (fl.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (fr.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (fg.tsubstFastAt s (dd + 1) (td + 1) (eq_addk 1 hd) (eq_addk 1 hn)) (x.tsubstFastAt s dd td hd hn) :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_pushoutRec
+
+example :
+    ∀ {d0 m0 d n : Nat} (u : Tm d0 m0) (dd td : Nat) (hd : d0 + dd = d) (hn : m0 + 1 + td = n) (x : Fin n),
+      (FastTSub.single u).applyVar dd td hd hn x =
+        if hlt : x.val < td then .var ⟨x.val, by omega⟩
+        else if h0 : x.val = td then shiftTerm dd td hd u
+        else .var ⟨x.val - 1, by omega⟩ :=
+  @Feijoa.Syntax.FastTSub.applyVar_single
+
+example :
+    ∀ {d0 m0 d n : Nat} (u1 u0 : Tm d0 m0) (dd td : Nat) (hd : d0 + dd = d) (hn : m0 + 2 + td = n) (x : Fin n),
+      (FastTSub.pair2 u1 u0).applyVar dd td hd hn x =
+        if hlt : x.val < td then .var ⟨x.val, by omega⟩
+        else if h0 : x.val = td then shiftTerm dd td hd u0
+        else if h1 : x.val = td + 1 then shiftTerm dd td hd u1
+        else .var ⟨x.val - 2, by omega⟩ :=
+  @Feijoa.Syntax.FastTSub.applyVar_pair2
+
+example :
+    ∀ {d0 m0 d n : Nat} (u2 u1 u0 : Tm d0 m0) (dd td : Nat) (hd : d0 + dd = d) (hn : m0 + 3 + td = n) (x : Fin n),
+      (FastTSub.pair3 u2 u1 u0).applyVar dd td hd hn x =
+        if hlt : x.val < td then .var ⟨x.val, by omega⟩
+        else if h0 : x.val = td then shiftTerm dd td hd u0
+        else if h1 : x.val = td + 1 then shiftTerm dd td hd u1
+        else if h2 : x.val = td + 2 then shiftTerm dd td hd u2
+        else .var ⟨x.val - 3, by omega⟩ :=
+  @Feijoa.Syntax.FastTSub.applyVar_pair3
+
+example :
+    ∀ {d0 m0 d n : Nat} (u : Tm d0 (m0 + 1)) (dd td : Nat) (hd : d0 + dd = d) (hn : m0 + 1 + td = n) (x : Fin n),
+      (FastTSub.replace0 u).applyVar dd td hd hn x =
+        if _hlt : x.val < td then .var ⟨x.val, by omega⟩
+        else if _h0 : x.val = td then shiftTerm dd td hd u
+        else .var ⟨x.val, by omega⟩ :=
+  @Feijoa.Syntax.FastTSub.applyVar_replace0
+
+example :
+    ∀ {d0 m0 d n : Nat} (k : Nat) (u : Tm d0 (m0 + k + 1)) (dd td : Nat) (hd : d0 + dd = d) (hn : m0 + 1 + td = n) (x : Fin n),
+      (FastTSub.head k u).applyVar dd td hd hn x =
+        if hlt : x.val < td then .var ⟨x.val, by omega⟩
+        else if _h0 : x.val = td then shiftTerm dd td hd u
+        else .var ⟨x.val + k, by omega⟩ :=
+  @Feijoa.Syntax.FastTSub.applyVar_head
+
+example :
+    ∀ {d0 m0 k d n : Nat} (args : Array (Tm d0 m0)) (hlen : args.size = k) (dd td : Nat) (hd : d0 + dd = d) (hn : m0 + k + td = n) (x : Fin n),
+      (FastTSub.spine args hlen).applyVar dd td hd hn x =
+        if hlt : x.val < td then .var ⟨x.val, by omega⟩
+        else if hsp : x.val < td + args.size then
+          shiftTerm dd td hd (args[td + args.size - 1 - x.val]'(by omega))
+        else .var ⟨x.val - args.size, by omega⟩ :=
+  @Feijoa.Syntax.FastTSub.applyVar_spine
+
+example :
+    ∀ {d0 m0 : Nat} (hd : d0 + 0 = d0) (u : Tm d0 m0),
+      shiftTerm 0 0 hd u =
+        u :=
+  @Feijoa.Syntax.shiftTerm_zero_zero
+
+example :
+    ∀ {d0 m0 d : Nat} (td : Nat) (hd : d0 + 0 = d) (u : Tm d0 m0),
+      shiftTerm 0 (td + 1) hd u =
+        u.shiftDT 0 0 (Nat.le_of_eq hd) 0 (td + 1) (Nat.le_refl _) :=
+  @Feijoa.Syntax.shiftTerm_zero_succ
+
+example :
+    ∀ {d0 m0 d : Nat} (dd td : Nat) (hd : d0 + (dd + 1) = d) (u : Tm d0 m0),
+      shiftTerm (dd + 1) td hd u =
+        u.shiftDT 0 (dd + 1) (Nat.le_of_eq hd) 0 td (Nat.le_refl _) :=
+  @Feijoa.Syntax.shiftTerm_succ
+
+end
+
+-- Issue #387: every substitution-shape pin above holds by `rfl`, so the kernel checked it by
+-- unfolding the definitions production runs, not by an extensional argument.
+open Lean Meta in
+run_meta do
+  for n in [
+    ``Feijoa.Syntax.Ty.tsubstFastAt_pi,
+    ``Feijoa.Syntax.Ty.tsubstFastAt_sigma,
+    ``Feijoa.Syntax.Ty.tsubstFastAt_pathP,
+    ``Feijoa.Syntax.Ty.tsubstFastAt_quot,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_var,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_emptyRec,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_boolRec,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_natRec,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_sumRec,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_lam,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_plam,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_com,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_fhcom,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_cPi,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_cSigma,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_cPathP,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_listRec,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_s1Rec,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_suspRec,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_coeHit,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_truncRec,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_idRec,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_quotRec,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_cQuot,
+    ``Feijoa.Syntax.Tm.tsubstFastAt_pushoutRec,
+    ``Feijoa.Syntax.FastTSub.applyVar_single,
+    ``Feijoa.Syntax.FastTSub.applyVar_pair2,
+    ``Feijoa.Syntax.FastTSub.applyVar_pair3,
+    ``Feijoa.Syntax.FastTSub.applyVar_replace0,
+    ``Feijoa.Syntax.FastTSub.applyVar_head,
+    ``Feijoa.Syntax.FastTSub.applyVar_spine,
+    ``Feijoa.Syntax.shiftTerm_zero_zero,
+    ``Feijoa.Syntax.shiftTerm_zero_succ,
+    ``Feijoa.Syntax.shiftTerm_succ] do
+    let some (.thmInfo i) := (← getEnv).find? n | throwError m!"{n} is not a theorem"
+    let isRfl ← lambdaTelescope i.value fun _ b =>
+      pure (b.isAppOfArity ``rfl 2 || b.isAppOfArity ``Eq.refl 2)
+    unless isRfl do
+      throwError m!"{n} is not proved by rfl: the substitution no longer unfolds to the pinned shape"
 
 -- Issue #327: `tyDown0` substitutes and compares; the proofs need only this.
 
@@ -352,6 +630,40 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubstFastAtM_cost_le
 #print axioms Feijoa.Syntax.Ty.tsubstFastAtM_val
 #print axioms Feijoa.Syntax.Tm.tsubstFastAtM_val
+#print axioms Feijoa.Syntax.Ty.tsubstFastAt_pi
+#print axioms Feijoa.Syntax.Ty.tsubstFastAt_sigma
+#print axioms Feijoa.Syntax.Ty.tsubstFastAt_pathP
+#print axioms Feijoa.Syntax.Ty.tsubstFastAt_quot
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_var
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_emptyRec
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_boolRec
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_natRec
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_sumRec
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_lam
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_plam
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_com
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_fhcom
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_cPi
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_cSigma
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_cPathP
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_listRec
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_s1Rec
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_suspRec
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_coeHit
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_truncRec
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_idRec
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_quotRec
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_cQuot
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_pushoutRec
+#print axioms Feijoa.Syntax.FastTSub.applyVar_single
+#print axioms Feijoa.Syntax.FastTSub.applyVar_pair2
+#print axioms Feijoa.Syntax.FastTSub.applyVar_pair3
+#print axioms Feijoa.Syntax.FastTSub.applyVar_replace0
+#print axioms Feijoa.Syntax.FastTSub.applyVar_head
+#print axioms Feijoa.Syntax.FastTSub.applyVar_spine
+#print axioms Feijoa.Syntax.shiftTerm_zero_zero
+#print axioms Feijoa.Syntax.shiftTerm_zero_succ
+#print axioms Feijoa.Syntax.shiftTerm_succ
 #print axioms Feijoa.Kernel.dshift_tyDown0
 #print axioms Feijoa.Syntax.Tm.lsubstFast_eq
 #print axioms Feijoa.Syntax.Cof.beqFast_eq
