@@ -81,16 +81,6 @@ example :
 -- Issue #124: the shift's own source, run in `Cost`, spends exactly one step per node, cofibration
 -- nodes included, and computes what production computes in `Id`.
 example :
-    ∀ {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (φ : Feijoa.Syntax.Cof d),
-      (φ.dshiftAtM (m := Feijoa.Cost) dcut ddelta hd).cost = φ.size :=
-  @Feijoa.Syntax.Cof.dshiftAtM_cost
-
-example :
-    ∀ {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (φ : Feijoa.Syntax.Cof d),
-      (φ.dshiftAtM (m := Feijoa.Cost) dcut ddelta hd).val = φ.dshiftAt dcut ddelta hd :=
-  @Feijoa.Syntax.Cof.dshiftAtM_val
-
-example :
     ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
       (hn : n + tdelta ≤ n') (A : Feijoa.Syntax.Ty d n),
       (A.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = A.size + A.cofSize :=
@@ -120,18 +110,9 @@ example :
 -- substitution spends exactly one step per node, cofibration nodes included; a term substitution
 -- spends at most `size * (weight + 1)`, one step per node plus each variable's shift of the term it
 -- receives. Each computes what production computes in `Id`.
-example :
-    ∀ {k0 d0 d : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
-      (φ : Feijoa.Syntax.Cof d),
-      (φ.dsubstFastAtM (m := Feijoa.Cost) s dd hd).cost = φ.size :=
-  @Feijoa.Syntax.Cof.dsubstFastAtM_cost
-
-example :
-    ∀ {k0 d0 d : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
-      (φ : Feijoa.Syntax.Cof d),
-      (φ.dsubstFastAtM (m := Feijoa.Cost) s dd hd).val = φ.dsubstFastAt s dd hd :=
-  @Feijoa.Syntax.Cof.dsubstFastAtM_val
-
+-- Issue #348: only these roots are pinned. Their helper lemmas (`Cof.dshiftAtM_*`,
+-- `Cof.dsubstFastAtM_*`, `shiftTermM_*`, `FastTSub.applyVarM_*`) are used in these proofs, so their
+-- axioms appear in the roots' `#print axioms` lines.
 example :
     ∀ {k0 d0 d n : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
       (A : Feijoa.Syntax.Ty d n),
@@ -155,29 +136,6 @@ example :
       (t : Feijoa.Syntax.Tm d n),
       (t.dsubstFastAtM (m := Feijoa.Cost) s dd hd).val = t.dsubstFastAt s dd hd :=
   @Feijoa.Syntax.Tm.dsubstFastAtM_val
-
-example :
-    ∀ {d0 m0 d : Nat} (dd td : Nat) (hd : d0 + dd = d) (u : Feijoa.Syntax.Tm d0 m0),
-      (Feijoa.Syntax.shiftTermM (m := Feijoa.Cost) dd td hd u).cost ≤ u.size + u.cofSize :=
-  @Feijoa.Syntax.shiftTermM_cost_le
-
-example :
-    ∀ {d0 m0 d : Nat} (dd td : Nat) (hd : d0 + dd = d) (u : Feijoa.Syntax.Tm d0 m0),
-      (Feijoa.Syntax.shiftTermM (m := Feijoa.Cost) dd td hd u).val =
-        Feijoa.Syntax.shiftTerm dd td hd u :=
-  @Feijoa.Syntax.shiftTermM_val
-
-example :
-    ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
-      (hd : d0 + dd = d) (hn : n0 + td = n) (x : Fin n),
-      (s.applyVarM (m := Feijoa.Cost) dd td hd hn x).cost ≤ s.weight :=
-  @Feijoa.Syntax.FastTSub.applyVarM_cost_le
-
-example :
-    ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
-      (hd : d0 + dd = d) (hn : n0 + td = n) (x : Fin n),
-      (s.applyVarM (m := Feijoa.Cost) dd td hd hn x).val = s.applyVar dd td hd hn x :=
-  @Feijoa.Syntax.FastTSub.applyVarM_val
 
 example :
     ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
@@ -382,22 +340,14 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst_comp
 #print axioms Feijoa.Syntax.Ty.shiftDT_size_eq
 #print axioms Feijoa.Syntax.Tm.shiftDT_size_eq
-#print axioms Feijoa.Syntax.Cof.dshiftAtM_cost
-#print axioms Feijoa.Syntax.Cof.dshiftAtM_val
 #print axioms Feijoa.Syntax.Ty.shiftDTM_cost
 #print axioms Feijoa.Syntax.Tm.shiftDTM_cost
 #print axioms Feijoa.Syntax.Ty.shiftDTM_val
 #print axioms Feijoa.Syntax.Tm.shiftDTM_val
-#print axioms Feijoa.Syntax.Cof.dsubstFastAtM_cost
-#print axioms Feijoa.Syntax.Cof.dsubstFastAtM_val
 #print axioms Feijoa.Syntax.Ty.dsubstFastAtM_cost
 #print axioms Feijoa.Syntax.Tm.dsubstFastAtM_cost
 #print axioms Feijoa.Syntax.Ty.dsubstFastAtM_val
 #print axioms Feijoa.Syntax.Tm.dsubstFastAtM_val
-#print axioms Feijoa.Syntax.shiftTermM_cost_le
-#print axioms Feijoa.Syntax.shiftTermM_val
-#print axioms Feijoa.Syntax.FastTSub.applyVarM_cost_le
-#print axioms Feijoa.Syntax.FastTSub.applyVarM_val
 #print axioms Feijoa.Syntax.Ty.tsubstFastAtM_cost_le
 #print axioms Feijoa.Syntax.Tm.tsubstFastAtM_cost_le
 #print axioms Feijoa.Syntax.Ty.tsubstFastAtM_val
