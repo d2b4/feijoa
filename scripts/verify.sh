@@ -915,6 +915,9 @@ if errors:
         print(f"  - {e}", file=sys.stderr)
     sys.exit(1)
 PY
+# The call-by-value trap gate (#388): the probe's default-mode findings from the kernel, V2
+# validator and V2 elaborator roots must match the pinned `cbvProbeAllow` in tools/EnvAudit.lean.
+lake exe feijoa-audit --cbv-probe
 bash scripts/test-verify-gates.sh
 
 echo "==> [6/7] Running native extraction integration test (tests/extraction.sh) and boundary/parity tests (tests/boundaries.sh)"

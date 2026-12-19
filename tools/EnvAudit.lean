@@ -50,8 +50,10 @@ source-text scanning:
      than `Id.run (fM …)` may carry a counted function's production name or be bridged to its `Id`
      run by a theorem, apart from the pinned `countedTwins` (which only shrinks) and
      `countedSpecs`. See "One definition per counted function" below.
-5. With `--cbv-probe`, runs only the call-by-value trap probe (issue #366), which lists recursive
-   work computed before a branch that ignores it and never fails. See "Call-by-value trap probe".
+5. With `--cbv-probe`, runs only the call-by-value trap gate (issues #366, #388): recursive work
+   computed before a branch that ignores it. In the default mode the findings, counted per
+   declaration, must be exactly the pinned `cbvProbeAllow`, which only shrinks. With
+   `--cbv-all-closures` it reports and never fails. See "Call-by-value trap probe".
 -/
 
 open Lean
@@ -623,12 +625,14 @@ private structure AuditConfig where
   strictIrAllow : Array (String × Nat) := #[]
   /-- Replaces `kernelWfAllow` (custom configurations only), kept as written. -/
   kernelWfAllow : Array String := #[]
-  /-- Run only the call-by-value trap probe (issue #366), which reports and never fails. -/
+  /-- Run only the call-by-value trap probe (issue #366), gated by its pins in the default mode (#388). -/
   cbvProbe : Bool := false
   /-- The probe's roots; by default, `cbvProbeRoots`. -/
   cbvRoots : Array Name := #[]
   /-- Count every call through a closure as expensive, not only recursive callbacks. -/
   cbvAllClosures : Bool := false
+  /-- Replaces `cbvProbeAllow` (with `--cbv-root` only): `NAME=COUNT`, the name kept as written. -/
+  cbvAllow : Array (String × Nat) := #[]
 
 /-- A usage error of `feijoa-audit` (issue #203). `main` prints `error[<code>]: <message>` and exits
     `2`. The self-tests in `scripts/test-verify-gates.sh` match the stable code, not the wording. -/
@@ -642,6 +646,9 @@ private inductive UsageError where
   | costOnlyWithReplay
   | costOnlyNothingToCheck
   | cbvProbeWithOther
+  | badCbvAllow (arg : String)
+  | cbvAllowNeedsRoot
+  | cbvAllowWithAllClosures
   deriving DecidableEq, Repr
 
 private def UsageError.code : UsageError → String
@@ -654,10 +661,13 @@ private def UsageError.code : UsageError → String
   | .costOnlyWithReplay => "COST_ONLY_WITH_REPLAY"
   | .costOnlyNothingToCheck => "COST_ONLY_NOTHING_TO_CHECK"
   | .cbvProbeWithOther => "CBV_PROBE_WITH_OTHER"
+  | .badCbvAllow _ => "BAD_CBV_ALLOW"
+  | .cbvAllowNeedsRoot => "CBV_ALLOW_NEEDS_ROOT"
+  | .cbvAllowWithAllClosures => "CBV_ALLOW_WITH_ALL_CLOSURES"
 
 private def UsageError.message : UsageError → String
   | .unknownArgument arg =>
-      s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]] [--counted-root N ...] [--cbv-probe [--cbv-root N ...] [--cbv-all-closures]]"
+      s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]] [--counted-root N ...] [--cbv-probe [--cbv-root N ... [--cbv-allow N=COUNT ...]] [--cbv-all-closures]]"
   | .badRatchetAllow arg => s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {arg}"
   | .badStrictIrAllow arg => s!"--strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: {arg}"
   | .ratchetAllowNeedsRoot => "--ratchet-allow needs at least one --ratchet-root"
@@ -670,10 +680,24 @@ private def UsageError.message : UsageError → String
       "--cost-only with --module/--prefix needs --strict-root, --kernel-root, --ratchet-root or --counted-root"
   | .cbvProbeWithOther =>
       "--cbv-probe runs only the probe and cannot be combined with --replay, --cost-only or cost roots"
+  | .badCbvAllow arg => s!"--cbv-allow takes NAME=COUNT with COUNT a positive number, got: {arg}"
+  | .cbvAllowNeedsRoot => "--cbv-allow needs at least one --cbv-root (the default roots use cbvProbeAllow)"
+  -- The broad mode reports and never fails, so a pin given to it would be dropped silently.
+  | .cbvAllowWithAllClosures => "--cbv-allow pins the default mode and cannot be combined with --cbv-all-closures"
 
 /-- The line `main` prints for a usage error. -/
 private def UsageError.render (e : UsageError) : String :=
   s!"error[{e.code}]: {e.message}"
+
+/-- `NAME=COUNT` with a nonempty name and a positive decimal count, as `--strict-ir-allow` and
+    `--cbv-allow` take it. -/
+private def parseNameCount (n : String) : Option (String × Nat) :=
+  match n.splitOn "=" with
+  | [nm, k] =>
+      match (if k.all Char.isDigit then k.toNat? else none) with
+      | some count => if !nm.isEmpty && count > 0 then some (nm, count) else none
+      | none => none
+  | _ => none
 
 private def parseArgs : List String → AuditConfig → Except UsageError AuditConfig
   | [], cfg => .ok cfg
@@ -701,15 +725,9 @@ private def parseArgs : List String → AuditConfig → Except UsageError AuditC
           else .error (.badRatchetAllow n)
       | _ => .error (.badRatchetAllow n)
   | "--strict-ir-allow" :: n :: rest, cfg =>
-      match n.splitOn "=" with
-      | [nm, k] =>
-          match (if k.all Char.isDigit then k.toNat? else none) with
-          | some count =>
-              if !nm.isEmpty && count > 0 then
-                parseArgs rest { cfg with strictIrAllow := cfg.strictIrAllow.push (nm, count) }
-              else .error (.badStrictIrAllow n)
-          | none => .error (.badStrictIrAllow n)
-      | _ => .error (.badStrictIrAllow n)
+      match parseNameCount n with
+      | some p => parseArgs rest { cfg with strictIrAllow := cfg.strictIrAllow.push p }
+      | none => .error (.badStrictIrAllow n)
   | "--counted-root" :: n :: rest, cfg =>
       parseArgs rest { cfg with countedRoots := cfg.countedRoots.push (parseModuleName n) }
   | "--kernel-wf-allow" :: n :: rest, cfg =>
@@ -720,6 +738,10 @@ private def parseArgs : List String → AuditConfig → Except UsageError AuditC
       parseArgs rest { cfg with cbvProbe := true, cbvAllClosures := true }
   | "--cbv-root" :: n :: rest, cfg =>
       parseArgs rest { cfg with cbvProbe := true, cbvRoots := cfg.cbvRoots.push (parseModuleName n) }
+  | "--cbv-allow" :: n :: rest, cfg =>
+      match parseNameCount n with
+      | some p => parseArgs rest { cfg with cbvProbe := true, cbvAllow := cfg.cbvAllow.push p }
+      | none => .error (.badCbvAllow n)
   | arg :: _, _ => .error (.unknownArgument arg)
 
 /-! The cross-flag rules, each as a named precondition, applied by `validateConfig` in this
@@ -740,6 +762,11 @@ private def costOnlyHasNothing (c : AuditConfig) : Bool :=
 private def cbvProbeWithOther (c : AuditConfig) : Bool :=
   c.cbvProbe && (c.replay || c.costOnly || !(c.strictRoots.isEmpty && c.kernelRoots.isEmpty &&
     c.ratchetRoots.isEmpty && c.countedRoots.isEmpty))
+/-- The default roots are gated by `cbvProbeAllow`, so a pin is for custom roots only. -/
+private def needsCbvRoot (c : AuditConfig) : Bool :=
+  !c.cbvAllow.isEmpty && c.cbvRoots.isEmpty
+private def cbvAllowAllClosures (c : AuditConfig) : Bool :=
+  !c.cbvAllow.isEmpty && c.cbvAllClosures
 
 private def validateConfig (c : AuditConfig) : Except UsageError AuditConfig :=
   if needsRatchetRoot c then .error .ratchetAllowNeedsRoot
@@ -748,6 +775,8 @@ private def validateConfig (c : AuditConfig) : Except UsageError AuditConfig :=
   else if costOnlyReplays c then .error .costOnlyWithReplay
   else if costOnlyHasNothing c then .error .costOnlyNothingToCheck
   else if cbvProbeWithOther c then .error .cbvProbeWithOther
+  else if needsCbvRoot c then .error .cbvAllowNeedsRoot
+  else if cbvAllowAllClosures c then .error .cbvAllowWithAllClosures
   else .ok c
 
 /-! Each rule fires on every configuration that meets its precondition and none of the earlier
@@ -787,12 +816,28 @@ private theorem validateConfig_cbvProbeWithOther {c : AuditConfig}
     validateConfig c = .error .cbvProbeWithOther := by
   simp [validateConfig, h₁, h₂, h₃, h₄, h₅, h]
 
+private theorem validateConfig_cbvAllowNeedsRoot {c : AuditConfig}
+    (h₁ : needsRatchetRoot c = false) (h₂ : needsStrictRoot c = false)
+    (h₃ : needsKernelRoot c = false) (h₄ : costOnlyReplays c = false)
+    (h₅ : costOnlyHasNothing c = false) (h₆ : cbvProbeWithOther c = false)
+    (h : needsCbvRoot c = true) : validateConfig c = .error .cbvAllowNeedsRoot := by
+  simp [validateConfig, h₁, h₂, h₃, h₄, h₅, h₆, h]
+
+private theorem validateConfig_cbvAllowWithAllClosures {c : AuditConfig}
+    (h₁ : needsRatchetRoot c = false) (h₂ : needsStrictRoot c = false)
+    (h₃ : needsKernelRoot c = false) (h₄ : costOnlyReplays c = false)
+    (h₅ : costOnlyHasNothing c = false) (h₆ : cbvProbeWithOther c = false)
+    (h₇ : needsCbvRoot c = false) (h : cbvAllowAllClosures c = true) :
+    validateConfig c = .error .cbvAllowWithAllClosures := by
+  simp [validateConfig, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h]
+
 private theorem validateConfig_ok {c : AuditConfig}
     (h₁ : needsRatchetRoot c = false) (h₂ : needsStrictRoot c = false)
     (h₃ : needsKernelRoot c = false) (h₄ : costOnlyReplays c = false)
-    (h₅ : costOnlyHasNothing c = false) (h₆ : cbvProbeWithOther c = false) :
+    (h₅ : costOnlyHasNothing c = false) (h₆ : cbvProbeWithOther c = false)
+    (h₇ : needsCbvRoot c = false) (h₈ : cbvAllowAllClosures c = false) :
     validateConfig c = .ok c := by
-  simp [validateConfig, h₁, h₂, h₃, h₄, h₅, h₆]
+  simp [validateConfig, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈]
 
 private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
   if cfg.prefixes.isEmpty then
@@ -948,7 +993,8 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
 
 /-! ## Call-by-value trap probe (issue #366)
 
-A probe, not a gate: `--cbv-probe` lists findings and exits `0`; `verify.sh` does not run it.
+A gate since #388: `verify.sh` runs `--cbv-probe` in its default mode, where the findings must
+match `cbvProbeAllow` (see `cbvGateErrors`); `--cbv-all-closures` reports and exits `0`.
 Lean evaluates a `let` and a function argument before the call that may not need them. #249
 (`withLamExpected` took its synthesis result by value) was exponential this way, and no tick
 count or closure count sees it. The probe reads the compiled code (`Lean.IR`, after the compiler
@@ -1228,6 +1274,43 @@ end CbvProbe
 def cbvProbeRoots : List Name :=
   kernelCostRoots ++ [`Feijoa.Frontend.V2.checkV2ValidatedModules, `Feijoa.Frontend.V2.elabV2Modules]
 
+/-- The default mode's findings from `cbvProbeRoots` on `main`, each declaration with its exact
+    number of findings (issue #388). Pinned like the cost ratchets: a finding in another
+    declaration, a different count and a stale entry each fail, so the list only shrinks.
+    `docs/research-log/2026-12-19-ir-cbv-probe.md` examines both.
+    - `Linarith.polyOf`: `polyScale (-1) (polyOf a)`. `polyScale` ignores its polynomial only when
+      the factor is zero, and it is `-1` here: a path the inputs never take.
+    - `Rules.cofNf`: `productNf (cofNf a) (cofNf b)` normalizes `b` even when `cofNf a = []`. One
+      normal form that no other path redoes, so the waste is additive, not exponential. -/
+def cbvProbeAllow : List (String × Nat) :=
+  [("Feijoa.Frontend.V2.Linarith.polyOf", 1), ("Feijoa.Rules.cofNf", 1)]
+
+/-- What the call-by-value gate rejects in the default mode's findings `found`, given the pins
+    `allow`: a pin given twice, findings in a declaration without a pin (each listed with its
+    reason), a declaration whose number of findings differs from its pin, and a stale pin. Findings
+    are counted per declaration rather than matched by variable, because the compiler renumbers
+    variables when unrelated code changes. -/
+def cbvGateErrors (found : Array CbvProbe.Finding) (allow : List (String × Nat)) : Array String :=
+  Id.run do
+  let mut errs : Array String := #[]
+  for a in (allow.map (·.1)).eraseDups do
+    if (allow.filter (·.1 == a)).length > 1 then
+      errs := errs.push s!"cbv allowlist: {a} is pinned more than once"
+  let decls := (found.toList.map (·.decl.toString)).eraseDups
+  for d in decls do
+    let here := found.filter (·.decl.toString == d)
+    match allow.lookup d with
+    | some n =>
+        if n != here.size then
+          errs := errs.push s!"{here.size} call-by-value finding(s) in {d}, pinned at {n}"
+    | none =>
+        for f in here do
+          errs := errs.push s!"call-by-value trap (not pinned): {f.render}"
+  for (a, n) in allow do
+    unless decls.contains a do
+      errs := errs.push s!"cbv allowlist: stale entry {a}={n} (no finding left; remove it)"
+  return errs
+
 /-- The modules of the `FeijoaCost` library, which `Feijoa` and `Main` do not import: every `.lean`
     file under `Feijoa/Cost`, in subdirectories too, which is what `lakefile.toml`'s
     `globs = ["Feijoa.Cost.+"]` builds (`Feijoa/Cost.lean` itself is not built). They are read from
@@ -1307,9 +1390,19 @@ unsafe def main (args : List String) : IO UInt32 := do
       return 2
     let decls := irReach (auditedIrDecls env (moduleSelected cfg)) roots
     let found := CbvProbe.run decls cfg.cbvAllClosures
-    IO.println s!"CBV probe (issue #366; reports, never fails): {roots.length} roots, {decls.length} IR declarations, {found.size} finding(s)"
+    let mode := if cfg.cbvAllClosures then "all closures; reports, never fails" else "gated by the pinned list"
+    IO.println s!"CBV probe (issues #366, #388; {mode}): {roots.length} roots, {decls.length} IR declarations, {found.size} finding(s)"
     for f in found do
       IO.println s!"  - {f.render}"
+    if cfg.cbvAllClosures then return 0
+    let allow := if cfg.cbvRoots.isEmpty then cbvProbeAllow else cfg.cbvAllow.toList
+    let errs := cbvGateErrors found allow
+    unless errs.isEmpty do
+      IO.eprintln s!"CBV GATE FAILED ({errs.size} violation(s)):"
+      for e in errs.toList.mergeSort (· < ·) do
+        IO.eprintln s!"  - {e}"
+      return 1
+    IO.println s!"    OK: CBV gate: {found.size} finding(s), all pinned ({allow.length} pinned declaration(s))"
     return 0
   let mut consts : Std.HashMap Name ConstantInfo := {}
   let mut flags : Array String := #[]

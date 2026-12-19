@@ -999,14 +999,20 @@ expect_usage_error "error[CBV_PROBE_WITH_OTHER]:" \
 expect_usage_error "error[CBV_PROBE_WITH_OTHER]:" \
     "--cbv-root with a cost root" "${cbv_args[@]}" --cbv-root "$F.strictLetHit" \
     --counted-root "$F.countedClean"
-# The probe reports and never fails, so each fixture's finding count is pinned here, in the default
-# mode and with --cbv-all-closures, with the declaration of the first finding (#380 review). A
-# compiler bump that floats or keeps a `let` differently shows up as a changed count.
+# Each fixture's finding count is pinned here, in the default mode and with --cbv-all-closures, with
+# the declaration of the first finding (#380 review). A compiler bump that floats or keeps a `let`
+# differently shows up as a changed count. The default mode is a gate (#388): a run passes only when
+# its findings match the pins, so each hit is pinned with --cbv-allow; the broad mode never fails.
 expect_cbv() {
-    local root=$1 count=$2 where=$3; shift 3
+    local root=$1 count=$2 where=$3 mode=${4:-}
     local needle="declarations, $count finding(s)"
-    if [ -n "$where" ]; then needle+=$'\n'"  - $F.$where: "; fi
-    queue_audit_case "probe" "$needle" "--cbv-root $root $*" "${cbv_args[@]}" --cbv-root "$F.$root" "$@"
+    local pin=()
+    if [ -n "$where" ]; then
+        needle+=$'\n'"  - $F.$where: "
+        if [ -z "$mode" ]; then pin=(--cbv-allow "$F.$where=$count"); fi
+    fi
+    queue_audit_case "probe" "$needle" "--cbv-root $root $mode" "${cbv_args[@]}" --cbv-root "$F.$root" \
+        ${mode:+"$mode"} ${pin[@]+"${pin[@]}"}
 }
 for mode in "" --cbv-all-closures; do
     expect_cbv eagerParamHit 1 eagerParamHit $mode
@@ -1018,6 +1024,34 @@ for mode in "" --cbv-all-closures; do
 done
 expect_cbv strictLetOpenCallback 0 ""
 expect_cbv strictLetOpenCallback 1 strictLetOpenCallback --cbv-all-closures
+# The gate (#388) fails each unpinned trap for its stated reason. `eagerParamHit` is #249's shape:
+# a recursive result passed by value into a parameter its callee ignores on a path.
+expect_cbv_fail() {
+    local needle=$1 what=$2; shift 2
+    queue_audit_case "fail" "$needle" "cbv gate: $what" "${cbv_args[@]}" "$@"
+}
+expect_cbv_fail "call-by-value trap (not pinned): $F.eagerParamHit: x_8 := $F.eagerParamHit (recursive call) is unused on a path to a return; passed into parameter 2 of $F.lamExpectedEager, which ignores it on a path" \
+    "the planted #249 shape" --cbv-root "$F.eagerParamHit"
+expect_cbv_fail "call-by-value trap (not pinned): $F.strictLetHit: " "a strict recursive let" \
+    --cbv-root "$F.strictLetHit"
+expect_cbv_fail "call-by-value trap (not pinned): $F.strictLetStep: " "a strict let through a recursive callback" \
+    --cbv-root "$F.strictLetLoopHit"
+expect_cbv_fail "call-by-value trap (not pinned): $F.strictLetBoxedStep: " "a callback through a _boxed wrapper" \
+    --cbv-root "$F.strictLetBoxedLoopHit"
+expect_cbv_fail "1 call-by-value finding(s) in $F.eagerParamHit, pinned at 2" "a count other than the pin" \
+    --cbv-root "$F.eagerParamHit" --cbv-allow "$F.eagerParamHit=2"
+expect_cbv_fail "cbv allowlist: stale entry $F.thunkParamClean=1 (no finding left; remove it)" "a stale pin" \
+    --cbv-root "$F.thunkParamClean" --cbv-allow "$F.thunkParamClean=1"
+expect_cbv_fail "cbv allowlist: $F.eagerParamHit is pinned more than once" "a pin given twice" \
+    --cbv-root "$F.eagerParamHit" --cbv-allow "$F.eagerParamHit=1" --cbv-allow "$F.eagerParamHit=1"
+expect_usage_error "error[CBV_ALLOW_NEEDS_ROOT]:" "--cbv-allow without --cbv-root" \
+    "${cbv_args[@]}" --cbv-probe --cbv-allow "$F.eagerParamHit=1"
+expect_usage_error "error[CBV_ALLOW_WITH_ALL_CLOSURES]:" "--cbv-allow with --cbv-all-closures" \
+    "${cbv_args[@]}" --cbv-root "$F.eagerParamHit" --cbv-allow "$F.eagerParamHit=1" --cbv-all-closures
+expect_usage_error "error[BAD_CBV_ALLOW]:" "--cbv-allow with a zero count" \
+    "${cbv_args[@]}" --cbv-root "$F.eagerParamHit" --cbv-allow "$F.eagerParamHit=0"
+expect_usage_error "error[BAD_CBV_ALLOW]:" "--cbv-allow without a count" \
+    "${cbv_args[@]}" --cbv-root "$F.eagerParamHit" --cbv-allow "$F.eagerParamHit"
 queue_audit_case "ok" "" "the clean configuration" "${fix_args[@]}" \
     --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
