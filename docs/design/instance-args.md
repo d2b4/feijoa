@@ -53,7 +53,7 @@ Nothing changes in `Feijoa/Kernel/`. The fills are ordinary core terms, and the 
 
   The nesting depth is bounded by a fuel parameter, as `checkV2ProjLoop` is. An explicit `{{e}}` matches `e` through `consExp`.
 - **A method rule.** `V2Matches` gains a case for an unqualified method name `f` that lowers to `S_f` applied to its implicits and an `.inst` fill. It reuses the projection-chain machinery behind `.proj` (`resolveStructField`).
-- **Costs.** `checkV2ArgsM` is a counted source (`Feijoa/Cost/ValidateApp.lean`). Its new case needs a tick and a bound for `checkV2InstFillM`, and `checkV2ArgsM_val`/`_cost` must be re-proved.
+- **Costs.** None beyond the soundness case: `checkV2Args` is plain code since #362.
 
 **The theorem.** `checkV2Args_sound` keeps its statement and gains a case. It needs `checkV2InstFill_sound : checkV2InstFill ctx a = true → V2InstFill ctx a`, which must print `[propext, Quot.sound]`. Through the unchanged statement of `checkV2CharModules_sound`, every instance slot of an accepted module then holds a hypothesis, a parent projection of an admitted term, or a declared instance applied to admitted terms. The statement's text in `Feijoa/Audit.lean` does not change, but its meaning does, because `V2ArgsMatch` is part of the specification. That is why ADR-19 sends the change to the owner.
 
