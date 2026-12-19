@@ -165,9 +165,12 @@ with tempfile.TemporaryDirectory() as tmp:
         orig_audit0.replace("Feijoa.LSP.analyzeDocument disk", "Feijoa.LSP.somethingElse disk"))
     expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.LSP.analyzeDocument",
                 "LSP entry point without its own pin")
-    assert "Feijoa.CLI.runExtracted progOf" in orig_audit0
-    (troot / "Feijoa/Audit.lean").write_text(
-        orig_audit0.replace("Feijoa.CLI.runExtracted progOf", "Feijoa.CLI.somethingElse progOf"))
+    # Every pin stating a property of `runExtracted` goes: the generic `runExtracted_ok` pin and the
+    # two composed with the extraction theorems (issue #386). `\b` keeps `runExtracted_ok` and the
+    # composed theorems' own names, which do not state a property of the function.
+    run_re = re.compile(r"Feijoa\.CLI\.runExtracted\b")
+    assert len(run_re.findall(orig_audit0)) >= 3
+    (troot / "Feijoa/Audit.lean").write_text(run_re.sub("Feijoa.CLI.somethingElse", orig_audit0))
     expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.runExtracted",
                 "extract --run entry point without its own pin")
     (troot / "Feijoa/Audit.lean").write_text(orig_audit0)

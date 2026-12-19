@@ -202,7 +202,7 @@ for `examples/v2/Identity.fj` and `examples/v2/LoopSpace.fj` respectively.
 
 ### 4.10 `feijoa extract --run <json-args|->` (issue #216)
 
-`--run` checks and extracts the entry as `feijoa extract` does, then evaluates it in process with `IRExpr.eval` and writes no Lean file. The pure function it calls is `CLI.runExtracted` (`Feijoa/CLI/Extract/Run.lean`); `CLI.runExtracted_ok`, pinned in `Feijoa/Audit.lean`, says a success prints `encodeJsonChars` of `evalArgs … (prog.ir.eval ()) vals`, where `vals` decodes the arguments and `prog` is the extracted program.
+`--run` checks and extracts the entry as `feijoa extract` does, then evaluates it in process with `IRExpr.eval` and writes no Lean file. The pure function it calls is `CLI.runExtracted` (`Feijoa/CLI/Extract/Run.lean`); `CLI.runExtracted_ok`, pinned in `Feijoa/Audit.lean`, says a success prints `encodeJsonChars` of `evalArgs … (prog.ir.eval ()) vals`, where `vals` decodes the arguments and `prog` is the extracted program. `CLI.runExtracted_{extractV2FromFiles,extractFromFiles}_sound` (`Feijoa/CLI/Extract/RunSound.lean`, pinned, issue #386) compose it with the extraction theorems on the calls `Main.lean` makes: the extraction of the same files and entry returned that program, and it is related to the entry's source constant by `ExtRel`.
 
 - The argument is the JSON argument array the native program takes (the wire format in [guide.md §7](../guide.md#7-verified-program-extraction-feijoa-extract)); `-` reads it from stdin.
 - On success stdout carries exactly what the native program prints: the encoded result and a newline (exit `0`). `--json` changes only the format of diagnostics on stderr.

@@ -1907,6 +1907,50 @@ example :
 
 #print axioms Feijoa.CLI.runExtracted_ok
 
+-- Issue #386: `runExtracted_ok` composed with the extraction theorems on the calls `Main.lean`
+-- makes. A success prints the encoded `IRExpr.eval` result of a program that the extraction of the
+-- same files and entry returned, related to the entry's source constant by `ExtRel`. The
+-- statements name the `String` boundary functions, so they carry `Classical.choice` (allowlisted
+-- by the owner, ADR-05).
+example :
+    ∀ {files : Feijoa.CLI.ModulePath → Option String} {root : Feijoa.CLI.ModulePath}
+      {entry : String} {fuel : Nat} {allowErasedAssumptions liftBool : Bool}
+      {input : List Char} {out : Feijoa.CLI.ExtractV2FileOutput} {s : List Char},
+      Feijoa.CLI.runExtracted (fun o => o.prog)
+        (Feijoa.CLI.extractV2FromFiles files root entry fuel false allowErasedAssumptions liftBool)
+        input = .ok (out, s) →
+      Feijoa.CLI.extractV2FromFiles files root entry fuel false allowErasedAssumptions liftBool
+        = .ok out ∧
+      Feijoa.Extract.ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty
+        (.const out.entryDecl.declId []) (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
+      ∃ vals : Feijoa.Extract.HostArgs out.prog.sig.inputs,
+        Feijoa.Extract.decodeArgsChars out.prog.sig.inputs input = .ok vals ∧
+        s = Feijoa.Extract.encodeJsonChars out.prog.sig.output
+          (Feijoa.Extract.evalArgs out.prog.sig.inputs out.prog.sig.output
+            (out.prog.ir.eval ()) vals) :=
+  @Feijoa.CLI.runExtracted_extractV2FromFiles_sound
+
+example :
+    ∀ {files : Feijoa.CLI.ModulePath → Option String} {root : Feijoa.CLI.ModulePath}
+      {entry : String} {fuel : Nat} {allowErasedAssumptions liftBool : Bool}
+      {input : List Char} {out : Feijoa.CLI.ExtractFileOutput} {s : List Char},
+      Feijoa.CLI.runExtracted (fun o => o.prog)
+        (Feijoa.CLI.extractFromFiles files root entry fuel false allowErasedAssumptions liftBool)
+        input = .ok (out, s) →
+      Feijoa.CLI.extractFromFiles files root entry fuel false allowErasedAssumptions liftBool
+        = .ok out ∧
+      Feijoa.Extract.ExtRel out.report.sig out.entryDecl.core.ty
+        (.const out.entryDecl.declId []) (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
+      ∃ vals : Feijoa.Extract.HostArgs out.prog.sig.inputs,
+        Feijoa.Extract.decodeArgsChars out.prog.sig.inputs input = .ok vals ∧
+        s = Feijoa.Extract.encodeJsonChars out.prog.sig.output
+          (Feijoa.Extract.evalArgs out.prog.sig.inputs out.prog.sig.output
+            (out.prog.ir.eval ()) vals) :=
+  @Feijoa.CLI.runExtracted_extractFromFiles_sound
+
+#print axioms Feijoa.CLI.runExtracted_extractV2FromFiles_sound
+#print axioms Feijoa.CLI.runExtracted_extractFromFiles_sound
+
 -- Issue #204: every exit of `feijoa check` goes through `CheckOutcome.exitCode`, whose codes are
 -- exactly the documented ones (`docs/testing.md` §2).
 example : ∀ (o : Feijoa.CLI.CheckOutcome), o.exitCode = 0 ↔ o = .accepted :=

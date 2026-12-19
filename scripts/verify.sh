@@ -55,6 +55,9 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.checkV2FilesTrusted_untrusted",
     "Feijoa.CLI.extractFromFiles_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
+    # `feijoa extract --run` composed with the two theorems above; owner decision 2026-12-19 (issue #386)
+    "Feijoa.CLI.runExtracted_extractV2FromFiles_sound",
+    "Feijoa.CLI.runExtracted_extractFromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge (CLI String wrapper only)
     "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
     # LSP String/UTF-8 boundary theorems (Issues #24, #25, #29, #138)
@@ -248,6 +251,9 @@ REQUIRED_THEOREMS = {
     "Feijoa.CLI.extractV2FromFiles_sound",
     # `feijoa extract --run` (issue #216): the in-process evaluation of an extracted entry
     "Feijoa.CLI.runExtracted_ok",
+    # Issue #386: `runExtracted_ok` composed with the extraction theorems on the calls Main.lean makes
+    "Feijoa.CLI.runExtracted_extractV2FromFiles_sound",
+    "Feijoa.CLI.runExtracted_extractFromFiles_sound",
     # Trusted-cache checker (issue #57): agreement with the verified checker, not soundness
     "Feijoa.CLI.checkV2CharModulesTrusted_agrees",
     "Feijoa.CLI.checkV2CharModulesTrusted_untrusted",
