@@ -56,6 +56,26 @@ TEMPLATES = [
      "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n",
      NAMES + SHADOWING + ["B0"],
      {"B0"}),
+    # Shadowed hypotheses are candidates like the others (review of #393). Two hypotheses whose
+    # parents both fit, with `ishprop_box` in scope (rule 8): the search takes `B1.toBox`, and
+    # renaming the unused inner binder onto `B1` is a capture, not a silent switch to `B0`.
+    ("instance-two-hyps-shadowed",
+     BOX_SRC + "axiom ishprop_box (p q : Box zero) : p = q\n\n"
+     "structure Big : U 0 extends Box zero where\n  big_x : Nat\nend\n\n"
+     "def f [B0 : Big] [B1 : Big] (n : Nat) : Nat := (fun (X : Nat) => get) n\n",
+     f"theorem w : f {{{{Big_mk (Box_mk zero) zero}}}} {{{{Big_mk (Box_mk ({TWO})) zero}}}} zero = {TWO} := <i> {TWO}\n",
+     f"theorem w : f {{{{Big_mk (Box_mk zero) zero}}}} {{{{Big_mk (Box_mk ({TWO})) zero}}}} zero = zero := <i> zero\n",
+     NAMES + SHADOWING + ["B0", "B1"],
+     {"B1"}),
+    # A slot that unification, not the search, solves with a hypothesis a pattern binder shadows.
+    ("instance-solved-shadowed",
+     BOX_SRC + "def wit [B : Box zero] : get {{B}} = B.box_val := <i> B.box_val\n\n"
+     "def u [B0 : Box zero] (n : Nat) : get {{B0}} = B0.box_val :=\n"
+     "  match n with\n  | zero => wit\n  | succ X => wit\n  end\n",
+     f"theorem w : get {{{{Box_mk ({TWO})}}}} = {TWO} := u {{{{Box_mk ({TWO})}}}} zero\n",
+     f"theorem w : get {{{{Box_mk ({TWO})}}}} = zero := u {{{{Box_mk ({TWO})}}}} zero\n",
+     NAMES + SHADOWING + ["B0"],
+     {"B0"}),
     ("instance-binder-rec",
      BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat :=\n  match n with\n  | zero => get\n  | succ k => f k\n  end\n",
      f"theorem w : f {{{{Box_mk ({TWO})}}}} (succ zero) = {TWO} := <i> {TWO}\n",

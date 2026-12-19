@@ -122,6 +122,21 @@ def lookupLet (x : Name) :
       | true => some (s, rest)
       | false => lookupLet x rest
 
+/-- A `(y, .blocked)` entry for each term binder `(y, .bound)` in front of the nearest entry for
+    `x`: the binders that a use of the zeta-`let` `x` sits under and its right-hand side, checked at
+    the use, was not written under. Put in front of the entries outside the `let` (`checkV2LetZeta`),
+    they keep a name that is not in the right-hand side, such as an instance fill
+    (`V2InstFill`), from denoting such a binder. -/
+def boundSinceLet (x : Name) : List (Name × LetSlot) → List (Name × LetSlot)
+  | [] => []
+  | (y, s) :: rest =>
+      match nameEq x y with
+      | true => []
+      | false =>
+          match s with
+          | .bound => (y, .blocked) :: boundSinceLet x rest
+          | .zeta _ _ | .blocked => boundSinceLet x rest
+
 /-- Peel an `SExpr` application spine into its head and arguments, onto `acc`. -/
 def collectSAppAux : SExpr → List SExpr → SExpr × List SExpr
   | .app f u, acc => collectSAppAux f (u :: acc)
@@ -440,7 +455,8 @@ def ValCtx.bindVar (ctx : ValCtx) (x : Name) : ValCtx :=
 /-- Bind the recursion hypothesis `r` of a surface `match` step on `Nat` or `List`, a binder only
     the `V1` side has: like `bindVar`, and then marked `.blocked` in `letEnv`, so `r` is matched by
     no `V2` name and fills no instance slot (`letNameMatchable`, `V2InstFill`) until a later binder
-    of the same name shadows it. -/
+    of the same name shadows it. In the right-hand side of a zeta-`let` bound outside the step,
+    checked at a use inside it, `boundSinceLet` blocks `r` as well. -/
 def ValCtx.bindRecHyp (ctx : ValCtx) (r : Name) : ValCtx :=
   let c := ctx.bindVar r
   { c with letEnv := (r, .blocked) :: c.letEnv }
@@ -991,7 +1007,7 @@ def checkV2LetZeta (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e
       go (ctx.bindLet x (match ty? with | some T => .binOp .ann e' T | none => e')) body v1
   | .var x none => match lookupLet x ctx.letEnv with
       | some (.zeta e' rc?, outerEnv) =>
-          go { ctx with letEnv := outerEnv, recCtx := rc? } e' v1
+          go { ctx with letEnv := boundSinceLet x ctx.letEnv ++ outerEnv, recCtx := rc? } e' v1
       | _ => false
   | _ => false
 

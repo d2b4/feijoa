@@ -279,6 +279,27 @@ private theorem nameOk_of_lookupZeta {d1 t1 letEnv t2 x rhs rc? outerEnv}
           simp only [Bool.false_eq_true, ↓reduceIte] at hOk hL
           exact ih hOk hL
 
+/-- `boundSinceLet` adds only `.blocked` entries, which every name is `NameOk` at. -/
+private theorem nameOk_boundSinceLet_append {d1 t1 t2 z} (x : Name) :
+    ∀ (pre outerEnv : List (Name × LetSlot)),
+      NameOk d1 t1 outerEnv t2 z → NameOk d1 t1 (boundSinceLet x pre ++ outerEnv) t2 z
+  | [], _, h => h
+  | (y, s) :: rest, outerEnv, h => by
+      simp only [boundSinceLet]
+      cases nameEq x y with
+      | true => exact h
+      | false =>
+          cases s with
+          | bound =>
+              simp only [List.cons_append, NameOk]
+              cases nameEq z y with
+              | true => trivial
+              | false =>
+                  simp only [Bool.false_eq_true, ↓reduceIte]
+                  exact nameOk_boundSinceLet_append x rest outerEnv h
+          | zeta _ _ => exact nameOk_boundSinceLet_append x rest outerEnv h
+          | blocked => exact nameOk_boundSinceLet_append x rest outerEnv h
+
 private theorem markVarLetEnv_cons_bound (x z : Name) (rest : List (Name × LetSlot)) :
     markVarLetEnv x ((z, .bound) :: rest) = (z, .bound) :: markVarLetEnv x rest := rfl
 
@@ -953,7 +974,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
     have hOk := hName x (by simp [v2VarFree, nameEq_refl])
     rcases nameOk_of_lookupZeta hOk hL with ⟨d2', rec?', t2', h2, hD', hN', hR'⟩
     exact .letVarZeta h2
-      (ih_hE hTctx hD' hN' hR')
+      (ih_hE hTctx hD' (fun z hz => nameOk_boundSinceLet_append x _ _ (hN' z hz)) hR')
   case globalApp =>
     refine fun {ctx g _ _ _ _ _ _} hC2 hC1 hNotTctx hMatch _ _ hArgs ih_hArgs => fun {rec? d2 d1 t2 t1} hTctx hDim hName hRec => ?_
     have hfg : v2VarFree g _ = true :=

@@ -266,7 +266,7 @@ private theorem checkV2Matches_eraseImpSpans :
                 | some p =>
                     rcases p with ⟨slot, outerEnv⟩
                     cases slot with
-                    | zeta e' rc? => exact ih { ctx with letEnv := outerEnv, recCtx := rc? } e' v1
+                    | zeta e' rc? => exact ih { ctx with letEnv := boundSinceLet x ctx.letEnv ++ outerEnv, recCtx := rc? } e' v1
                     | _ => rfl
         | _ => rfl
       have hSpine : checkV2AppSpine (checkV2Matches fuel) (eraseCtxImpSpans ctx) e v1 =

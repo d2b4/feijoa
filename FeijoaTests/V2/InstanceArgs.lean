@@ -221,6 +221,107 @@ private def advIhListCapture : SModule := tamperIh blStep "(h t X. ((Box_mk zero
 #guard v1ChecksOk advIhListCapture
 #guard hygVerdict instIhV2 advIhListCapture == 1
 
+/-! ## Fills inside a zeta-expanded `let`
+
+The validator checks a zeta-expanded `let`'s right-hand side at each use, under the binders between
+the `let` and the use. A fill there must be a hypothesis in scope where the `let` was written:
+`boundSinceLet` blocks the binders bound since, the recursion hypothesis of a `match` step and a
+`fun` binder alike. -/
+
+private def instLetSrc : String :=
+  "module InstLet\n\
+   structure Box (n : Nat) : U 0 where\n\
+     box_val : Nat;\n\
+     box_two : Nat\n\
+   end\n\
+   def get [B : Box zero] : Nat := B.box_val\n\
+   def b [X : Box zero] (n : Nat) : Box zero :=\n\
+     let g := get in\n\
+     match n with\n\
+     | zero => X\n\
+     | succ k => Box_mk (succ g) zero\n\
+     end\n\
+   def r [X : Box zero] (n : Nat) : Box zero :=\n\
+     let g := get in\n\
+     match n with\n\
+     | zero => X\n\
+     | succ k => Box_mk (succ g) (r k).box_val\n\
+     end\n\
+   def bl [X : Box zero] (xs : List Nat) : Box zero :=\n\
+     let g := get in\n\
+     match xs with\n\
+     | nil => X\n\
+     | cons h t => Box_mk (succ g) h\n\
+     end\n\
+   def c [X : Box zero] (n : Nat) : Nat := let g := get in (fun (Y : Box zero) => g) (Box_mk n n)\n\
+   def d [X : Box zero] (n : Nat) : Nat := let g := get in (fun (X : Box zero) => g) (Box_mk n n)\n"
+
+/-- The elaborator's own output for `instLetSrc` (`feijoa check --emit-v1`). In `d` the elaborator
+    keeps the `let` as a redex, since expanding it would put `X` under the inner `X`. -/
+private def instLetV1 : String :=
+  "module InstLet\n\
+   def Box : Pi (n : Nat) -> U 0 :=\n\
+     fun (n : Nat) => cSigma (box_val : cNat 0) * cNat 0\n\
+   def Box_mk : Pi (n : Nat) -> Pi (box_val : Nat) -> Pi (box_two : Nat) -> El (Box n) :=\n\
+     fun (n : Nat) => fun (box_val : Nat) => fun (box_two : Nat) => (box_val, box_two)\n\
+   def Box_box_val : Pi (n : Nat) -> Pi (self : El (Box n)) -> Nat :=\n\
+     fun (n : Nat) => fun (self : El (Box n)) => fst self\n\
+   def Box_box_two : Pi (n : Nat) -> Pi (self : El (Box n)) -> Nat :=\n\
+     fun (n : Nat) => fun (self : El (Box n)) => snd self\n\
+   def get : Pi (B : El (Box zero)) -> Nat :=\n\
+     fun (B : El (Box zero)) => (InstLet.Box_box_val zero) B\n\
+   def b : Pi (X : El (Box zero)) -> Pi (n : Nat) -> El (Box zero) :=\n\
+     fun (X : El (Box zero)) => fun (n : Nat) => natRec (_m3. El (Box zero)) X (k _ih3. ((Box_mk zero) (succ (get X))) zero) n\n\
+   def r : Pi (X : El (Box zero)) -> Pi (n : Nat) -> El (Box zero) :=\n\
+     fun (X : El (Box zero)) => fun (n : Nat) => natRec (_m3. El (Box zero)) X (k _ih3. ((Box_mk zero) (succ (get X))) ((InstLet.Box_box_val zero) _ih3)) n\n\
+   def bl : Pi (X : El (Box zero)) -> Pi (xs : List Nat) -> El (Box zero) :=\n\
+     fun (X : El (Box zero)) => fun (xs : List Nat) => listRec (_m3. El (Box zero)) X (h t _ih3. ((Box_mk zero) (succ (get X))) h) xs\n\
+   def c : Pi (X : El (Box zero)) -> Pi (n : Nat) -> Nat :=\n\
+     fun (X : El (Box zero)) => fun (n : Nat) => (fun (Y : El (Box zero)) => get X) (((Box_mk zero) n) n)\n\
+   def d : Pi (X : El (Box zero)) -> Pi (n : Nat) -> Nat :=\n\
+     fun (X : El (Box zero)) => fun (n : Nat) => (fun (g : Nat) => (fun (X : El (Box zero)) => g) (((Box_mk zero) n) n) : Pi (_m2 : Nat) -> Nat) (get X)\n"
+
+private def instLetV2 : V2Module := mustParseV2 instLetSrc
+
+#guard v1ChecksOk (mustParseV1 instLetV1)
+#guard hygVerdict instLetV2 (mustParseV1 instLetV1) == 0
+
+/-- `instLetV1` with the `V1` text `old` (which occurs once) replaced by `new`. -/
+private def tamperLet (old new : String) : SModule :=
+  mustParseV1 (instLetV1.replace old new)
+
+private def bLetStep : String := "(k _ih3. ((Box_mk zero) (succ (get X))) zero)"
+private def rLetStep : String := "(k _ih3. ((Box_mk zero) (succ (get X))) ((InstLet.Box_box_val zero) _ih3))"
+private def blLetStep : String := "(h t _ih3. ((Box_mk zero) (succ (get X))) h)"
+private def cLetBody : String := "(fun (Y : El (Box zero)) => get X)"
+private def dLetBody : String :=
+  "(fun (g : Nat) => (fun (X : El (Box zero)) => g) (((Box_mk zero) n) n) : Pi (_m2 : Nat) -> Nat) (get X)"
+
+-- The recursion hypothesis fills the slot in the expanded `let`.
+private def advLetIhFill : SModule := tamperLet bLetStep "(k _ih3. ((Box_mk zero) (succ (get _ih3))) zero)"
+#guard v1ChecksOk advLetIhFill
+#guard hygVerdict instLetV2 advLetIhFill == 1
+-- ...renamed onto the instance binder's name.
+private def advLetIhCapture : SModule := tamperLet bLetStep "(k X. ((Box_mk zero) (succ (get X))) zero)"
+#guard v1ChecksOk advLetIhCapture
+#guard hygVerdict instLetV2 advLetIhCapture == 1
+-- The same in the recursive `r` and on `List`.
+private def advLetIhRecFill : SModule :=
+  tamperLet rLetStep "(k _ih3. ((Box_mk zero) (succ (get _ih3))) ((InstLet.Box_box_val zero) _ih3))"
+#guard v1ChecksOk advLetIhRecFill
+#guard hygVerdict instLetV2 advLetIhRecFill == 1
+private def advLetIhListFill : SModule := tamperLet blLetStep "(h t _ih3. ((Box_mk zero) (succ (get _ih3))) h)"
+#guard v1ChecksOk advLetIhListFill
+#guard hygVerdict instLetV2 advLetIhListFill == 1
+-- A `fun` binder bound after the `let` fills the slot.
+private def advLetFunFill : SModule := tamperLet cLetBody "(fun (Y : El (Box zero)) => get Y)"
+#guard v1ChecksOk advLetFunFill
+#guard hygVerdict instLetV2 advLetFunFill == 1
+-- The `let` of `d` expanded, so `X` in its right-hand side denotes the inner binder.
+private def advLetFunCapture : SModule := tamperLet dLetBody "(fun (X : El (Box zero)) => get X) (((Box_mk zero) n) n)"
+#guard v1ChecksOk advLetFunCapture
+#guard hygVerdict instLetV2 advLetFunCapture == 1
+
 /-! ## Elaborator errors -/
 
 private def instPrelude : String :=
@@ -312,6 +413,19 @@ private def solvedPrelude : String :=
 #guard instErrCode "def bad (f : Pi [M : Nat] -> Nat) : Nat := zero\n" == "parse"
 #guard instErrCode "structure S [n : Nat] : U 0 where\n  s_x : Nat\nend\n" == "parse"
 -- A section `variable` line declares an instance binder for every declaration that uses it.
+-- Shadowed hypotheses are candidates like the others, so the name of an inner binder decides no
+-- choice (review of #393): with two hypotheses of the class each file is ambiguous...
+#guard ["X", "B0", "B1"].all fun y =>
+  instErrCode (ihPrelude ++ "def f [B0 : Box zero] [B1 : Box zero] (n : Nat) : Nat := (fun (" ++ y ++
+    " : Nat) => get) n\n") == "INSTANCE_AMBIGUOUS"
+#guard ["X", "Y"].all fun y =>
+  instErrCode (ihPrelude ++ "def a [X : Box zero] (n : Nat) : Nat := (fun (" ++ y ++
+    " : Box zero) => get) (Box_mk n)\n") == "INSTANCE_AMBIGUOUS"
+-- ...and a slot that unification solves with a shadowed hypothesis is a name capture.
+#guard instErrCode (solvedPrelude ++ "def u [C : Box zero] (n : Nat) : get {{C}} = C.box_val :=\n\
+    match n with\n  | zero => wit\n  | succ k => wit\n  end\n") == "ok"
+#guard instErrCode (solvedPrelude ++ "def u [C : Box zero] (n : Nat) : get {{C}} = C.box_val :=\n\
+    match n with\n  | zero => wit\n  | succ C => wit\n  end\n") == "NAME_CAPTURE"
 #guard instErrCode "section S\n\
     variable {A : U 0} {op : A -> A -> A} [M : IsMag op]\n\
     include M\n\

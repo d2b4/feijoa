@@ -2526,23 +2526,18 @@ private def instParentCands (env : ElabEnv) (slot : InstSlot) :
           (st2, next ++ deeper)
 
 /-- Tier 1 for a slot, shortest projection path first: the hypotheses of the slot's context whose
-    type is a structure, then their parent projections. A `let`, the recursion hypothesis of a
-    `match` step (`LocalEntry.recHyp`, a binder the source never wrote) and a binder another
-    binder of the same name shadows are not hypotheses. With `shadowed`, the roots are instead exactly the
-    shadowed binders, which a fill could not name (`NAME_CAPTURE`). -/
-private def instTier1 (env : ElabEnv) (slot : InstSlot) (st : ElabState) (shadowed : Bool := false) :
+    type is a structure, then their parent projections. A `let` and the recursion hypothesis of a
+    `match` step (`LocalEntry.recHyp`, a binder the source never wrote) are not hypotheses. A
+    hypothesis that a later binder of the same name shadows is one: which candidates there are
+    does not depend on names, and a fill whose root is shadowed is a name capture
+    (`instRootShadowed`). -/
+private def instTier1 (env : ElabEnv) (slot : InstSlot) (st : ElabState) :
     ElabState × List InstCand :=
   let rec hyps : Nat → List LocalEntry → List InstCand
     | _, [] => []
     | idx, le :: rest =>
-        let visible :=
-          match lookupLocalIdx le.name slot.lctx with
-          | some (j, _) => j == idx
-          | none => false
-        let isHyp :=
-          le.val?.isNone && !le.recHyp && (if shadowed then !visible else visible)
         let here :=
-          if isHyp then
+          if le.val?.isNone && !le.recHyp then
             let ty := le.ty.tshift 0 (idx + 1)
             match findFoldedStructHead env slot.lctx st ty with
             | .ok (some (m, n, _)) => [{ tm := .lvar idx, ty := ty, sMod := m, sName := n, root := idx, depth := 0 }]
@@ -2553,8 +2548,18 @@ private def instTier1 (env : ElabEnv) (slot : InstSlot) (st : ElabState) (shadow
   let (st1, parents) := instParentCands env slot instSearchDepth st roots
   (st1, roots ++ parents)
 
-/-- What one attempt at a slot found. `captured x`: nothing in scope fits, but the hypothesis `x`
-    that a later binder of the same name shadows would. -/
+/-- The name of the slot's local `root` when a later binder of the same name shadows it, so that a
+    fill rooted there cannot be written in `V1` (`NAME_CAPTURE`). -/
+private def instRootShadowed (slot : InstSlot) (root : Nat) : Option Name :=
+  match slot.lctx[root]? with
+  | some le =>
+      match lookupLocalIdx le.name slot.lctx with
+      | some (j, _) => if j == root then none else some le.name
+      | none => some le.name
+  | none => none
+
+/-- What one attempt at a slot found. `captured x`: the fill chosen is rooted at the hypothesis
+    `x`, which a later binder of the same name shadows. -/
 inductive InstAttempt where
   | filled (st : ElabState)
   | none
@@ -2577,21 +2582,18 @@ private def tryFillInstSlot (env : ElabEnv) (st : ElabState) (slot : InstSlot) (
     InstAttempt :=
   let (stC, cands) := instTier1 env slot st
   let found := instMatches env slot stC goal cands
+  -- Renaming an unrelated binder onto a hypothesis's name must change no verdict but to a name
+  -- capture (`tests/alpha_invariance.py`): shadowed hypotheses are candidates like the others,
+  -- and choosing one is a capture.
   let commit (c : InstCand) (st1 : ElabState) : InstAttempt :=
-    match zonk env.fuel st1 c.tm with
-    | .ok tm => .filled (solveMetaEntry st1 slot.metaId tm)
-    | .outOfFuel => .none
+    match instRootShadowed slot c.root with
+    | some x => .captured x
+    | none =>
+        match zonk env.fuel st1 c.tm with
+        | .ok tm => .filled (solveMetaEntry st1 slot.metaId tm)
+        | .outOfFuel => .none
   match found with
-  | [] =>
-      -- Renaming an unrelated binder onto a hypothesis's name must not turn an accepted call into
-      -- a missing instance (`tests/alpha_invariance.py`): a shadowed match is a name capture.
-      let (stS, shadowedCands) := instTier1 env slot st true
-      match instMatches env slot stS goal shadowedCands with
-      | (c, _) :: _ =>
-          match slot.lctx[c.root]? with
-          | some le => .captured le.name
-          | none => .none
-      | [] => .none
+  | [] => .none
   | [(c, st1)] => commit c st1
   | (c, st1) :: more =>
       -- One type: each other candidate's type converts to the first's, solving nothing new.
@@ -2629,25 +2631,39 @@ private def instFillPath : Nat → ETm → Option (List Name × Nat)
 private def instPathEq : List Name × Nat → List Name × Nat → Bool
   | (ps, i), (qs, j) => i == j && ps.length == qs.length && (ps.zip qs).all fun (p, q) => nameEq p q
 
+/-- What a slot that unification solved holds: `none` when it is a tier-1 fill of a hypothesis no
+    binder shadows, `some (some x)` when it is one of the shadowed hypothesis `x`, and
+    `some none` when it is no candidate's path. -/
+private def solvedInstSlotFault (env : ElabEnv) (filled : List Nat) (st : ElabState)
+    (slot : InstSlot) : Option (Option Name) :=
+  if filled.contains slot.metaId then none
+  else
+    match lookupMeta st slot.metaId with
+    | some { sol := some t, .. } =>
+        let tZ := match zonk env.fuel st t with | .ok z => z | .outOfFuel => t
+        match instFillPath env.fuel tZ with
+        | none => some none
+        | some path =>
+            let (_, cands) := instTier1 env slot st
+            match cands.find? fun c => (instFillPath env.fuel c.tm).any (instPathEq path ·) with
+            | some c =>
+                match instRootShadowed slot c.root with
+                | some x => some (some x)
+                | none => none
+            | none => some none
+    | _ => none
+
 /-- A slot that unification solved, not the search, must still hold a tier-1 fill, a candidate's
-    path, or the validator rejects the body (`V2InstFill`): report the first that does not. -/
+    path, or the validator rejects the body (`V2InstFill`): report the first that does not, as a
+    name capture when its root is a shadowed hypothesis. -/
 private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabState) :
     Except V2ElabErr ElabState :=
-  let bad? := st.instSlots.reverse.find? fun slot =>
-    if filled.contains slot.metaId then false
-    else
-      match lookupMeta st slot.metaId with
-      | some { sol := some t, .. } =>
-          let tZ := match zonk env.fuel st t with | .ok z => z | .outOfFuel => t
-          match instFillPath env.fuel tZ with
-          | none => true
-          | some path =>
-              let (_, cands) := instTier1 env slot st
-              !cands.any fun c => (instFillPath env.fuel c.tm).any (instPathEq path ·)
-      | _ => false
+  let bad? := st.instSlots.reverse.findSome? fun slot =>
+    (solvedInstSlotFault env filled st slot).map (slot, ·)
   match bad? with
   | none => .ok st
-  | some slot =>
+  | some (_, some x) => .error (.nameCapture env.mod env.decl env.span x)
+  | some (slot, none) =>
       let dNames := List.replicate slot.d ['i']
       let tNames := slot.lctx.map (·.name)
       let zk (t : ETm) : ETm := match zonk env.fuel st t with | .ok z => z | .outOfFuel => t

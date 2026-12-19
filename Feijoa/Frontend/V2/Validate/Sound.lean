@@ -513,7 +513,9 @@ theorem peelProjStep_sound {env curMod impMods v1 pMod pName recv}
 /-- The fills the validator admits at an instance slot (ADR-19 tier 1,
     `docs/design/instance-args.md`): a term variable bound in scope that no zeta-`let` shadows (a
     hypothesis; a `match` step's recursion hypothesis, which the source never wrote, is `.blocked`
-    by `ValCtx.bindRecHyp`, so `letNameMatchable` excludes it), or a declared structure projection, applied to its implicit structure parameters,
+    by `ValCtx.bindRecHyp`, so `letNameMatchable` excludes it; in a zeta-expanded `let`'s right-hand
+    side, a binder bound since the `let` is `.blocked` by `boundSinceLet`), or a declared structure
+    projection, applied to its implicit structure parameters,
     of an admitted fill. Nothing here says the fill is unique or of the slot's type: the kernel
     types every argument, so a projection that fills a slot whose type is a class is class-typed. -/
 inductive V2InstFill (ctx : ValCtx) : SExpr → Prop where
@@ -653,7 +655,7 @@ mutual
         V2Matches ctx (.noImpQVar m x lvls?) (.qvar m x v1Lvls)
     | letVarZeta {ctx x e rc? outerEnv v1} :
         lookupLet x ctx.letEnv = some (.zeta e rc?, outerEnv) →
-        V2Matches { ctx with letEnv := outerEnv, recCtx := rc? } e v1 →
+        V2Matches { ctx with letEnv := boundSinceLet x ctx.letEnv ++ outerEnv, recCtx := rc? } e v1 →
         V2Matches ctx (.var x none) v1
     | globalApp {ctx g lvls? v1Lvls v2Expr v1Expr v2Args v1Args} :
         collectV2App v2Expr = (.var g lvls?, v2Args) →
