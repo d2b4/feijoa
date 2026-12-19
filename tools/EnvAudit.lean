@@ -327,10 +327,7 @@ constants are on `countedConstantTime`.
 
 The audit does not see a function or a class instance passed as an argument (a method call through
 an instance binder is checked only as the projection), and it does not check where ticks are
-placed. It does not check that an array passed to `Array.push` or `Array.set` is unshared: a
-write to an array that something else still references copies it, so each use of either in a
-counted function needs a review that the array is used linearly or that the copy is paid for. `implemented_by` is left to the hygiene audit,
-which rejects it. -/
+placed. `implemented_by` is left to the hygiene audit, which rejects it. -/
 
 /-- The counted functions on `main`, pinned: the default run fails when the counted functions it
     finds differ from this list, so a source that stops being detected is noticed. -/
@@ -338,39 +335,24 @@ def countedFunctions : List Name := [
   `Feijoa.Syntax.Ty.shiftDTM, `Feijoa.Syntax.Tm.shiftDTM, `Feijoa.Syntax.Cof.dshiftAtM,
   `Feijoa.Syntax.Cof.dsubstFastAtM, `Feijoa.Syntax.Ty.dsubstFastAtM,
   `Feijoa.Syntax.Tm.dsubstFastAtM, `Feijoa.Syntax.shiftTermM, `Feijoa.Syntax.FastTSub.applyVarM,
-  `Feijoa.Syntax.Ty.tsubstFastAtM, `Feijoa.Syntax.Tm.tsubstFastAtM, `Feijoa.Rules.listAppendM,
-  `Feijoa.Rules.listAllM, `Feijoa.Rules.listAnyM, `Feijoa.Rules.keep0M, `Feijoa.Rules.down0M,
-  `Feijoa.Rules.keepDown0M, `Feijoa.Rules.prefixOntoM, `Feijoa.Rules.productM,
-  `Feijoa.Rules.cofNfM, `Feijoa.Rules.assignUnifierLoopM, `Feijoa.Rules.DimUnifier.assignM,
-  `Feijoa.Rules.cofSolveFastM, `Feijoa.Rules.goalSatisfiedM, `Feijoa.Rules.entailsDfsM,
-  `Feijoa.Rules.cofNfListM, `Feijoa.Rules.mkUnifierIdLoopM, `Feijoa.Rules.DimUnifier.idM,
-  `Feijoa.Rules.entailsFastM, `Feijoa.Rules.entailsDecM, `Feijoa.Rules.cofEqDecM,
-  `Feijoa.Rules.listFoldrM, `Feijoa.Rules.consistentSubstsM, `Feijoa.Rules.faceSubstsM]
+  `Feijoa.Syntax.Ty.tsubstFastAtM, `Feijoa.Syntax.Tm.tsubstFastAtM]
 
 /-- `Init` constants that a counted function or a flat helper may use, each constant-time by
     inspection: `Nat` arithmetic, equality, and comparison (constant in the cost model, as in
-    issue #100), the `Monad` plumbing that `do` notation produces,
-    `Fin.val`, `ite`, and `dite`; and, for `FastTSub.applyVarM`'s `.spine` case, `Array.size` (a
-    field read) and bounds-proved `Array` indexing `args[i]'h` (`GetElem.getElem` through
-    `Array.instGetElemNatLtSize`, one load with no bounds check or panic); and, for
-    `mkUnifierIdLoopM`, `Array.push` on its accumulator, which writes in place in amortized
-    constant time because each call passes on its only reference to the array; and, for
-    the cofibration solver (issue #321), the field reads `Prod.fst`, `Prod.snd` and `Subtype.val`,
-    `Array.mkEmpty` (one allocation of the given capacity, with no slot written), and `Array.set`
-    with a bounds proof, which writes in place when the array is unshared and otherwise copies it
-    once: `assignUnifierLoopM`, its one user, takes a step per slot it visits, and its one caller
-    `DimUnifier.assignM` starts it at `k = d`, so it visits all `d` slots and the copy stays
-    within a constant factor of its count. Pinned: in the default
-    run an entry that no counted function or flat helper uses fails. A new entry needs a review
-    that it takes constant time. -/
+    issue #100), the `Monad` plumbing that `do` notation produces, `Fin.val` and `dite`; and, for
+    `FastTSub.applyVarM`'s `.spine` case, `Array.size` (a field read) and bounds-proved `Array`
+    indexing `args[i]'h` (`GetElem.getElem` through `Array.instGetElemNatLtSize`, one load with
+    no bounds check or panic). The cofibration solver's entries (`Array.mkEmpty`, `Array.push`,
+    `Array.set`, `Prod.fst`, `Prod.snd`, `Subtype.val`, `ite`) went when it became plain code
+    (#364). Pinned: in the default run an entry that no counted function or flat helper uses
+    fails. A new entry needs a review that it takes constant time. -/
 def countedConstantTime : List Name := [
-  ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``Array.mkEmpty, ``Array.push, ``Array.set,
-  ``Array.size, ``Bind.bind,
+  ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``Array.size, ``Bind.bind,
   ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HSub.hSub, ``LE.le, ``LT.lt,
   ``Monad.toApplicative, ``Monad.toBind, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
-  ``Prod.fst, ``Prod.snd, ``Pure.pure, ``Subtype.val, ``Unit, ``Unit.unit, ``dite, ``instAddNat,
+  ``Pure.pure, ``Unit, ``Unit.unit, ``dite, ``instAddNat,
   ``instDecidableEqNat, ``instHAdd, ``instHSub, ``instLENat, ``instLTNat, ``instOfNatNat,
-  ``instSubNat, ``ite]
+  ``instSubNat]
 
 /-! ### One definition per counted function (issue #357, ADR-22 rule (a))
 
@@ -393,13 +375,9 @@ through a projection or a library function (`(Id.run (fM …)).1 = g …`, `… 
 
 /-- Second definitions of counted functions on `main`, as `(definition, counted source)`, pinned
     so that the list only shrinks: a new one fails the audit, and so does a stale entry. Each
-    breaks rule (a) of ADR-22 and is removed by the leaf batch of #358 for the cofibration
-    solver's reference loops and list helpers (#364). -/
-def countedTwins : List (Name × Name) := [
-  (`Feijoa.Rules.assignUnifierLoop, `Feijoa.Rules.assignUnifierLoopM),
-  (`Feijoa.Rules.mkUnifierIdLoop, `Feijoa.Rules.mkUnifierIdLoopM),
-  (`Feijoa.Rules.keep0, `Feijoa.Rules.keep0M),
-  (`Feijoa.Rules.down0, `Feijoa.Rules.down0M)]
+    breaks rule (a) of ADR-22. None is left: the cofibration solver's went when it became plain
+    code (#364). -/
+def countedTwins : List (Name × Name) := []
 
 /-- Declarative specifications that the check would read as second definitions, as
     `(specification, counted source)`: a specification whose equality is stated with `Id.run` of a

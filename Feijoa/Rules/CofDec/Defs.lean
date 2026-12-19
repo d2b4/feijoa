@@ -1,5 +1,4 @@
 import Feijoa.Syntax.Subst
-import Feijoa.Syntax.Tick
 
 namespace Feijoa.Rules
 
@@ -47,135 +46,50 @@ def edown0 {d : Nat} (e : DimEqn (d + 1)) : Option (DimEqn d) :=
     | some r, some s => some (r, s)
     | _, _ => none
 
-def down0 {d : Nat} (C : List (DimEqn (d + 1))) : List (DimEqn d) := C.filterMap edown0
+/-- Each equation of a clause moved down to scope `d` by `edown0`, in order, a reflexive `0 = 0`
+    dropped. Plain recursion: `List.filterMap` compiles to `List.filterMapTR`, which collects into an array
+    first. It equals `C.filterMap edown0` (`down0_eq`). -/
+def down0 {d : Nat} : List (DimEqn (d + 1)) → List (DimEqn d)
+  | [] => []
+  | e :: C =>
+      match edown0 e with
+      | some e' => e' :: down0 C
+      | none => down0 C
 
-/-! ### Counted sources of the cofibration solver (issue #124, ADR-22)
+/-! ### The cofibration solver (issues #124, #152, #321, #364)
 
-Each function below is written once over any `MonadTick` monad, with one tick per unit of work.
-Production runs it in `Id` (`cofNf`, `cofSolveFast`, `entailsDec`, `cofEqDec` and their helpers are
-`Id.run` of these sources); `Feijoa/Cost/CofDec.lean` runs the same source in `Feijoa.Cost` and
-proves the counts. The list helpers make every list operation the solver performs a counted step. -/
+Each function below is plain, first-order code. It is the one definition of what it computes,
+with no reference twin: the proofs in `Sound.lean` relate it to the declarative forms
+(`cofNf_cand`, `cofSolveFast_map_toDSub`, `entailsFast_eq`, `faceSubsts_eq`). Its cost is
+measured by the `[#125]` allocation ladders in `tests/boundaries.sh` (`#301h`, `#301s/#152`),
+not proved (#364). A list operation that core would compile to an array-based loop
+(`List.filterMap`, `List.foldr`) or that would need a closure is written out by hand. -/
 
-/-- `xs ++ ys`, counted: one step per element of `xs`, and one for the end. -/
-@[specialize] def listAppendM {m : Type → Type} [Monad m] [MonadTick m] {α : Type} :
-    List α → List α → m (List α)
-  | [], ys => do MonadTick.tick; pure ys
-  | x :: xs, ys => do MonadTick.tick; let r ← listAppendM xs ys; pure (x :: r)
+/-- `(xs.filter keep0).map down0` in one pass (`keepDown0_eq`). -/
+def keepDown0 {d : Nat} : List (List (DimEqn (d + 1))) → List (List (DimEqn d))
+  | [] => []
+  | C :: xs =>
+      match keep0 C with
+      | true => down0 C :: keepDown0 xs
+      | false => keepDown0 xs
 
-/-- `xs.all`, counted: one step per element looked at, and one for the end. It stops at the first
-    `false`, as `List.all` does. -/
-@[specialize] def listAllM {m : Type → Type} [Monad m] [MonadTick m] {α : Type}
-    (f : α → m Bool) : List α → m Bool
-  | [] => do MonadTick.tick; pure true
-  | x :: xs => do
-      MonadTick.tick
-      match ← f x with
-      | true => listAllM f xs
-      | false => pure false
+/-- `ys.map (C ++ ·) ++ rest` (`prefixOnto_eq`). -/
+def prefixOnto {α : Type} (C : List α) : List (List α) → List (List α) → List (List α)
+  | [], rest => rest
+  | C' :: ys, rest => (C ++ C') :: prefixOnto C ys rest
 
-/-- `xs.any`, counted: one step per element looked at, and one for the end. It stops at the first
-    `true`, as `List.any` does. -/
-@[specialize] def listAnyM {m : Type → Type} [Monad m] [MonadTick m] {α : Type}
-    (f : α → m Bool) : List α → m Bool
-  | [] => do MonadTick.tick; pure false
-  | x :: xs => do
-      MonadTick.tick
-      match ← f x with
-      | true => pure true
-      | false => listAnyM f xs
+/-- `xs.flatMap fun C => ys.map (C ++ ·)` (`productNf_eq`). -/
+def productNf {α : Type} : List (List α) → List (List α) → List (List α)
+  | [], _ => []
+  | C :: xs, ys => prefixOnto C ys (productNf xs ys)
 
-/-- `isRefl0 e || !mentions0 e` as one flat case split (`keep0`'s test). -/
-def keepEqn0 {d : Nat} (e : DimEqn (d + 1)) : Bool :=
-  match dimIsVar0 e.1, dimIsVar0 e.2 with
-  | true, true => true
-  | false, false => true
-  | _, _ => false
-
-/-- `edown0` as one flat case split: a reflexive `0 = 0` has no `dimDown0` image either. -/
-def edown0Flat {d : Nat} (e : DimEqn (d + 1)) : Option (DimEqn d) :=
-  match dimDown0 e.1, dimDown0 e.2 with
-  | some r, some s => some (r, s)
-  | _, _ => none
-
-/-- `keep0`'s counted source: one step per equation looked at, and one for the end. -/
-@[specialize] def keep0M {m : Type → Type} [Monad m] [MonadTick m] {d : Nat} :
-    List (DimEqn (d + 1)) → m Bool
-  | [] => do MonadTick.tick; pure true
-  | e :: C => do
-      MonadTick.tick
-      match keepEqn0 e with
-      | true => keep0M C
-      | false => pure false
-
-/-- `down0`'s counted source: one step per equation, and one for the end. -/
-@[specialize] def down0M {m : Type → Type} [Monad m] [MonadTick m] {d : Nat} :
-    List (DimEqn (d + 1)) → m (List (DimEqn d))
-  | [] => do MonadTick.tick; pure []
-  | e :: C => do
-      MonadTick.tick
-      let r ← down0M C
-      match edown0Flat e with
-      | some e' => pure (e' :: r)
-      | none => pure r
-
-/-- `(xs.filter keep0).map down0`, counted: one step per clause, plus its `keep0M` and, for a kept
-    clause, its `down0M`. -/
-@[specialize] def keepDown0M {m : Type → Type} [Monad m] [MonadTick m] {d : Nat} :
-    List (List (DimEqn (d + 1))) → m (List (List (DimEqn d)))
-  | [] => do MonadTick.tick; pure []
-  | C :: xs => do
-      MonadTick.tick
-      let k ← keep0M C
-      let rest ← keepDown0M xs
-      match k with
-      | true => do let C' ← down0M C; pure (C' :: rest)
-      | false => pure rest
-
-/-- `ys.map (C ++ ·) ++ rest`, counted: one step per clause of `ys` plus its `listAppendM`, and one
-    for the end. -/
-@[specialize] def prefixOntoM {m : Type → Type} [Monad m] [MonadTick m] {α : Type} (C : List α) :
-    List (List α) → List (List α) → m (List (List α))
-  | [], rest => do MonadTick.tick; pure rest
-  | C' :: ys, rest => do
-      MonadTick.tick
-      let h ← listAppendM C C'
-      let t ← prefixOntoM C ys rest
-      pure (h :: t)
-
-/-- `xs.flatMap fun C => ys.map (C ++ ·)`, counted: one step per clause of `xs` plus its
-    `prefixOntoM`, and one for the end. -/
-@[specialize] def productM {m : Type → Type} [Monad m] [MonadTick m] {α : Type} :
-    List (List α) → List (List α) → m (List (List α))
-  | [], _ => do MonadTick.tick; pure []
-  | C :: xs, ys => do
-      MonadTick.tick
-      let rest ← productM xs ys
-      prefixOntoM C ys rest
-
-/-- `cofNf`'s counted source: one step per `Cof` node, plus the list operations that combine the
-    normal forms of its children. Each child's normal form is computed once. -/
-@[specialize] def cofNfM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat} :
-    Cof d → m (List (List (DimEqn d)))
-  | .ceq r s => do MonadTick.tick; pure [[(r, s)]]
-  | .cor a b => do
-      MonadTick.tick
-      let A ← cofNfM a
-      let B ← cofNfM b
-      listAppendM A B
-  | .cand a b => do
-      MonadTick.tick
-      let A ← cofNfM a
-      let B ← cofNfM b
-      productM A B
-  | .call a => do
-      MonadTick.tick
-      let A ← cofNfM a
-      keepDown0M A
-
-/-- Quantifier-eliminating disjunctive normal form of a cofibration: `cofNfM` run in `Id`. Its
-    equations are `cofNf_ceq`, `cofNf_cor`, `cofNf_cand` and `cofNf_call`. -/
-def cofNf {d : Nat} (a : Cof d) : List (List (DimEqn d)) := Id.run (cofNfM a)
-
+/-- Quantifier-eliminating disjunctive normal form of a cofibration. Each child's normal form is
+    computed once. Its equations are `cofNf_ceq`, `cofNf_cor`, `cofNf_cand` and `cofNf_call`. -/
+def cofNf {d : Nat} : Cof d → List (List (DimEqn d))
+  | .ceq r s => [[(r, s)]]
+  | .cor a b => cofNf a ++ cofNf b
+  | .cand a b => productNf (cofNf a) (cofNf b)
+  | .call a => keepDown0 (cofNf a)
 
 def dassign {d : Nat} (n : Fin d) (t : Dim d) : DSub d d :=
   fun m => if m = n then t else .var m
@@ -245,8 +159,11 @@ def DimUnifier.substDim {d : Nat} (θ : DimUnifier d) : Dim d → Dim d
   | .one => .one
   | .var i => θ.vals[i.val]'(by rw [θ.hsize]; exact i.isLt)
 
-/-- Reference loop of `DimUnifier.assign`; production runs `assignUnifierLoopM` in `Id`
-    (`assignUnifierLoopM_id`). -/
+/-- Replace every `.var n` among the first `k` slots by `t`: one step per slot, `k` in all. A
+    slot holding `.var n` is overwritten with `vals.set`. When the array is shared (the solver
+    keeps the unifier it branches from), the first `set` copies it once, in time linear in `d`,
+    and later `set`s write to the copy in place. Its one caller `DimUnifier.assign` starts it at
+    `k = d`, so the copy stays within a constant factor of the loop. -/
 def assignUnifierLoop {d : Nat} (n : Fin d) (t : Dim d) :
     (k : Nat) → (vals : Array (Dim d)) → vals.size = d → k ≤ d →
     { out : Array (Dim d) // out.size = d }
@@ -261,232 +178,119 @@ def assignUnifierLoop {d : Nat} (n : Fin d) (t : Dim d) :
             assignUnifierLoop n t k vals hsize (by omega)
       | _ => assignUnifierLoop n t k vals hsize (by omega)
 
-/-- `assignUnifierLoop`'s counted source: one step per array slot, `k + 1` in all. A slot holding
-    `.var n` is overwritten with `vals.set`. When the array is shared (the solver keeps the
-    unifier it branches from), the first `set` copies it once, in time linear in `d`, and later
-    `set`s write to the copy in place. That copy is within a constant factor of the `k + 1` steps
-    only when the loop starts at `k = d`, as its one caller `DimUnifier.assignM` does; a run
-    started at a smaller `k` on a shared array can take `d` steps' time for fewer counted ones. -/
-@[specialize] def assignUnifierLoopM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat}
-    (n : Fin d) (t : Dim d) :
-    (k : Nat) → (vals : Array (Dim d)) → vals.size = d → k ≤ d →
-    m { out : Array (Dim d) // out.size = d }
-  | 0, vals, hsize, _ => do MonadTick.tick; pure ⟨vals, hsize⟩
-  | k + 1, vals, hsize, hk => do
-      MonadTick.tick
-      have hlt : k < vals.size := by omega
-      match vals[k] with
-      | .var mv =>
-          if mv.val = n.val then
-            assignUnifierLoopM n t k (vals.set k t) (by simp [hsize]) (by omega)
-          else
-            assignUnifierLoopM n t k vals hsize (by omega)
-      | _ => assignUnifierLoopM n t k vals hsize (by omega)
-
-/-- `DimUnifier.assign`'s counted source: one `assignUnifierLoopM` pass, `d + 1` steps. -/
-@[specialize] def DimUnifier.assignM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat}
-    (θ : DimUnifier d) (n : Fin d) (t : Dim d) : m (DimUnifier d) := do
-  let r ← assignUnifierLoopM n t d θ.vals θ.hsize (Nat.le_refl d)
-  pure ⟨r.1, r.2⟩
-
-/-- Replace every `.var n` in the unifier by `t`: `DimUnifier.assignM` run in `Id`. -/
+/-- Replace every `.var n` in the unifier by `t`: one `assignUnifierLoop` pass over all `d`
+    slots. -/
 def DimUnifier.assign {d : Nat} (θ : DimUnifier d) (n : Fin d) (t : Dim d) : DimUnifier d :=
-  Id.run (θ.assignM n t)
+  let r := assignUnifierLoop n t d θ.vals θ.hsize (Nat.le_refl d)
+  ⟨r.1, r.2⟩
 
-/-- `cofSolveFast`'s counted source: one step per equation, plus one `DimUnifier.assignM` pass for
-    each equation that binds a variable, and one for the end. -/
-@[specialize] def cofSolveFastM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat} :
-    DimUnifier d → List (DimEqn d) → m (Option (DimUnifier d))
-  | θ, [] => do MonadTick.tick; pure (some θ)
-  | θ, (r, s) :: rest => do
-      MonadTick.tick
+/-- Zero-closure dimension-equation unifier over `DimUnifier d` (`none` when `0 = 1`): one
+    comparison per equation, and one `DimUnifier.assign` pass for each equation that binds a
+    variable. It agrees with `cofSolve` (`cofSolveFast_map_toDSub`). -/
+def cofSolveFast {d : Nat} : DimUnifier d → List (DimEqn d) → Option (DimUnifier d)
+  | θ, [] => some θ
+  | θ, (r, s) :: rest =>
       let r' := θ.substDim r
       let s' := θ.substDim s
       match dimEqb r' s' with
-      | true => cofSolveFastM θ rest
+      | true => cofSolveFast θ rest
       | false =>
           match r', s' with
-          | .var n, t => do let θ' ← θ.assignM n t; cofSolveFastM θ' rest
-          | .zero, .var n => do let θ' ← θ.assignM n .zero; cofSolveFastM θ' rest
-          | .one, .var n => do let θ' ← θ.assignM n .one; cofSolveFastM θ' rest
-          | .zero, .one => pure none
-          | .one, .zero => pure none
-          | .zero, .zero => cofSolveFastM θ rest
-          | .one, .one => cofSolveFastM θ rest
+          | .var n, t => cofSolveFast (θ.assign n t) rest
+          | .zero, .var n => cofSolveFast (θ.assign n .zero) rest
+          | .one, .var n => cofSolveFast (θ.assign n .one) rest
+          | .zero, .one => none
+          | .one, .zero => none
+          | .zero, .zero => cofSolveFast θ rest
+          | .one, .one => cofSolveFast θ rest
 
-/-- Zero-closure dimension-equation unifier over `DimUnifier d` (`none` when `0 = 1`):
-    `cofSolveFastM` run in `Id`. -/
-def cofSolveFast {d : Nat} (θ : DimUnifier d) (C : List (DimEqn d)) : Option (DimUnifier d) :=
-  Id.run (cofSolveFastM θ C)
-
-/-- `goalSatisfied`'s counted source: `listAnyM` over the goal's clauses of `listAllM` over each
-    clause's equations, each compared in constant time. -/
-@[specialize] def goalSatisfiedM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat}
-    (aNf : List (List (DimEqn d))) (θ : DimUnifier d) : m Bool :=
-  listAnyM (fun D => listAllM (fun e => pure (dimEqb (θ.substDim e.1) (θ.substDim e.2))) D) aNf
-
+/-- Whether the unifier `θ` satisfies some clause of the goal's normal form, each equation
+    compared in constant time. -/
 def goalSatisfied {d : Nat} (aNf : List (List (DimEqn d))) (θ : DimUnifier d) : Bool :=
-  Id.run (goalSatisfiedM aNf θ)
-
-/-- `entailsDfs`'s counted source: one step per node of the search, plus, at an inner node, one
-    `listAllM` over the next disjunct's clauses with one `cofSolveFastM` each, and at a leaf one
-    `goalSatisfiedM`. A clause whose equations are unsolvable under `θ` ends its branch at once. -/
-@[specialize] def entailsDfsM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat}
-    (aNf : List (List (DimEqn d))) : List (List (List (DimEqn d))) → DimUnifier d → m Bool
-  | [], θ => do MonadTick.tick; goalSatisfiedM aNf θ
-  | D :: Ds, θ => do
-      MonadTick.tick
-      listAllM (fun C => do
-        match ← cofSolveFastM θ C with
-        | none => pure true
-        | some θ' => entailsDfsM aNf Ds θ') D
+  aNf.any fun D => D.all fun e => dimEqb (θ.substDim e.1) (θ.substDim e.2)
 
 /-- Short-circuiting incremental DFS across the normal forms `Ds` of a face context, pruning
-    inconsistent partial conjunctions immediately without materializing `choices Ds`:
-    `entailsDfsM` run in `Id`. -/
-def entailsDfs {d : Nat} (aNf : List (List (DimEqn d))) (Ds : List (List (List (DimEqn d))))
-    (θ : DimUnifier d) : Bool :=
-  Id.run (entailsDfsM aNf Ds θ)
+    inconsistent partial conjunctions immediately without materializing `choices Ds`: at an inner
+    node, one `cofSolveFast` per clause of the next face, and at a leaf one `goalSatisfied`. A
+    clause whose equations are unsolvable under `θ` ends its branch at once. -/
+def entailsDfs {d : Nat} (aNf : List (List (DimEqn d))) :
+    List (List (List (DimEqn d))) → DimUnifier d → Bool
+  | [], θ => goalSatisfied aNf θ
+  | D :: Ds, θ => D.all fun C =>
+      match cofSolveFast θ C with
+      | none => true
+      | some θ' => entailsDfs aNf Ds θ'
 
-/-- `Φ.map cofNf`, counted: one step per cofibration plus its `cofNfM`, and one for the end. -/
-@[specialize] def cofNfListM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat} :
-    FaceCtx d → m (List (List (List (DimEqn d))))
-  | [] => do MonadTick.tick; pure []
-  | φ :: Φ => do
-      MonadTick.tick
-      let D ← cofNfM φ
-      let Ds ← cofNfListM Φ
-      pure (D :: Ds)
+/-- `Φ.map cofNf` by plain recursion (`cofNfList_eq`); `List.map` compiles to `List.mapTR`. -/
+def cofNfList {d : Nat} : FaceCtx d → List (List (List (DimEqn d)))
+  | [] => []
+  | φ :: Φ => cofNf φ :: cofNfList Φ
 
-/-- Reference loop of `DimUnifier.id`; production runs `mkUnifierIdLoopM` in `Id`. -/
+/-- The identity unifier's slots from `acc.size` on: one `push` per slot. Each call passes on its
+    only reference to `acc`, so each `push` writes in place. -/
 def mkUnifierIdLoop (d : Nat) : (rem : Nat) → (acc : Array (Dim d)) →
     acc.size + rem = d → { out : Array (Dim d) // out.size = d }
   | 0, acc, h => ⟨acc, by omega⟩
   | rem + 1, acc, h =>
       mkUnifierIdLoop d rem (acc.push (.var ⟨acc.size, by omega⟩)) (by simp; omega)
 
-theorem mkUnifierIdLoop_done {d : Nat} {acc : Array (Dim d)} (h : acc.size + 0 = d) :
-    acc.size = d := by omega
+/-- The identity unifier, in an array allocated with capacity `d`. -/
+def DimUnifier.id (d : Nat) : DimUnifier d :=
+  let r := mkUnifierIdLoop d d (Array.mkEmpty d) (by simp)
+  ⟨r.1, r.2⟩
 
-theorem mkUnifierIdLoop_lt {d rem : Nat} {acc : Array (Dim d)} (h : acc.size + (rem + 1) = d) :
-    acc.size < d := by omega
-
-theorem mkUnifierIdLoop_step {d rem : Nat} {acc : Array (Dim d)} (h : acc.size + (rem + 1) = d)
-    (x : Dim d) : (acc.push x).size + rem = d := by simp; omega
-
-/-- `mkUnifierIdLoop`'s counted source: one step per slot pushed, and one for the end. Each call
-    passes on its only reference to `acc`, so each `push` writes in place. Its proof arguments are
-    named lemmas, so the cost audit reads no proof-only definition in its value. -/
-@[specialize] def mkUnifierIdLoopM {m : Type → Type} [Monad m] [MonadTick m] (d : Nat) :
-    (rem : Nat) → (acc : Array (Dim d)) → acc.size + rem = d →
-    m { out : Array (Dim d) // out.size = d }
-  | 0, acc, h => do MonadTick.tick; pure ⟨acc, mkUnifierIdLoop_done h⟩
-  | rem + 1, acc, h => do
-      MonadTick.tick
-      mkUnifierIdLoopM d rem (acc.push (.var ⟨acc.size, mkUnifierIdLoop_lt h⟩))
-        (mkUnifierIdLoop_step h _)
-
-/-- `DimUnifier.id`'s counted source: `d + 1` steps, into an array allocated with capacity `d`. -/
-@[specialize] def DimUnifier.idM {m : Type → Type} [Monad m] [MonadTick m] (d : Nat) :
-    m (DimUnifier d) := do
-  let r ← mkUnifierIdLoopM d d (Array.mkEmpty d) (by simp)
-  pure ⟨r.1, r.2⟩
-
-/-- The identity unifier: `DimUnifier.idM` run in `Id`. -/
-def DimUnifier.id (d : Nat) : DimUnifier d := Id.run (DimUnifier.idM d)
-
-/-- `entailsFast`'s counted source: the normal forms of the goal and of each face, computed once,
-    the identity unifier, and the search. Every face is normalised before the search starts, so a
-    context whose early face is unsolvable still pays for the later faces' normal forms; in
-    exchange the search never recomputes a normal form at a visit. -/
-@[specialize] def entailsFastM {m : Type → Type} [Monad m] [MonadTick m]
-    (d : Nat) (Φ : FaceCtx d) (a : Cof d) : m Bool := do
-  MonadTick.tick
-  let aNf ← cofNfM a
-  let Ds ← cofNfListM Φ
-  let θ ← DimUnifier.idM d
-  entailsDfsM aNf Ds θ
-
-/-- Fast zero-closure decision procedure for Cartesian cofibration entailment `Φ ⊢ a`:
-    `entailsFastM` run in `Id`. -/
+/-- Fast zero-closure decision procedure for Cartesian cofibration entailment `Φ ⊢ a`: the
+    normal forms of the goal and of each face, computed once, the identity unifier, and the
+    search. Every face is normalised before the search starts, so a context whose early face is
+    unsolvable still pays for the later faces' normal forms; in exchange the search never
+    recomputes a normal form at a visit. It equals `entailsSpec` (`entailsFast_eq`). -/
 def entailsFast (d : Nat) (Φ : FaceCtx d) (a : Cof d) : Bool :=
-  Id.run (entailsFastM d Φ a)
+  entailsDfs (cofNf a) (cofNfList Φ) (DimUnifier.id d)
 
-/-- `entailsDec`'s counted source. -/
-@[specialize] def entailsDecM {m : Type → Type} [Monad m] [MonadTick m]
-    (d : Nat) (Φ : FaceCtx d) (a : Cof d) : m Bool :=
-  entailsFastM d Φ a
-
-/-- Executable decision procedure for Cartesian cofibration entailment `Φ ⊢ a`:
-    `entailsDecM` run in `Id`. -/
+/-- Executable decision procedure for Cartesian cofibration entailment `Φ ⊢ a`. -/
 def entailsDec (d : Nat) (Φ : FaceCtx d) (a : Cof d) : Bool :=
-  Id.run (entailsDecM d Φ a)
+  entailsFast d Φ a
 
-/-- `cofEqDec`'s counted source: one step, then the two entailments, the second only when the
-    first holds. -/
-@[specialize] def cofEqDecM {m : Type → Type} [Monad m] [MonadTick m]
-    (d : Nat) (Φ : FaceCtx d) (a b : Cof d) : m Bool := do
-  MonadTick.tick
-  match ← entailsDecM d (a :: Φ) b with
-  | true => entailsDecM d (b :: Φ) a
-  | false => pure false
-
-/-- Executable decision procedure for cofibration equivalence `Φ ⊢ a ↔ b`:
-    `cofEqDecM` run in `Id`. -/
+/-- Executable decision procedure for cofibration equivalence `Φ ⊢ a ↔ b`: the two entailments,
+    the second only when the first holds. -/
 def cofEqDec (d : Nat) (Φ : FaceCtx d) (a b : Cof d) : Bool :=
-  Id.run (cofEqDecM d Φ a b)
+  entailsDec d (a :: Φ) b && entailsDec d (b :: Φ) a
 
 /-! ### The branches of a face context, for conversion (issue #321)
 
 Conversion under a face context `Φ` compares the two sides once under each unifier that solves a
 branch of `choices (Φ.map cofNf)`. `faceSubsts` lists those unifiers with the array unifier and
 the same pruning search as `entailsDfs`, so a partial branch that is already unsolvable is
-dropped before its extensions are listed (issue #301), and a binding costs one `d + 1`-step array
+dropped before its extensions are listed (issue #301), and a binding costs one `d`-slot array
 pass instead of a composition of `DSub` closures that makes each later lookup slower. -/
 
-/-- `xs.foldr`, counted: one step per element, and one for the end. -/
-@[specialize] def listFoldrM {m : Type → Type} [Monad m] [MonadTick m] {α β : Type}
-    (f : α → β → m β) (init : β) : List α → m β
-  | [] => do MonadTick.tick; pure init
-  | x :: xs => do
-      MonadTick.tick
-      let r ← listFoldrM f init xs
-      f x r
+/-- `xs.foldr f init` by plain recursion (`listFoldr_eq`). Core's `List.foldr` compiles to
+    `List.foldrTR`, which copies the list into an array first. -/
+@[specialize] def listFoldr {α β : Type} (f : α → β → β) (init : β) : List α → β
+  | [] => init
+  | x :: xs => f x (listFoldr f init xs)
 
 /-- Interpret an array-backed `DimUnifier d` as a function substitution `DSub d d`: one array
     read per variable. -/
 def DimUnifier.toDSub {d : Nat} (θ : DimUnifier d) : DSub d d :=
   fun i => θ.vals[i.val]'(by rw [θ.hsize]; exact i.isLt)
 
-/-- `consistentSubsts`'s counted source: the unifiers of the branches of `choices Ds` that are
-    solvable under `θ`, in order, put before `rest`. One step per node of the search, plus, at an
-    inner node, one `listFoldrM` over the next face's clauses with one `cofSolveFastM` each. A
-    clause whose equations are unsolvable under `θ` ends its branch at once. The search visits
-    the same nodes as `entailsDfsM` when that search does not stop early. -/
-@[specialize] def consistentSubstsM {m : Type → Type} [Monad m] [MonadTick m] {d : Nat} :
-    List (List (List (DimEqn d))) → DimUnifier d → List (DSub d d) → m (List (DSub d d))
-  | [], θ, rest => do MonadTick.tick; pure (θ.toDSub :: rest)
-  | D :: Ds, θ, rest => do
-      MonadTick.tick
-      listFoldrM (fun C acc => do
-        match ← cofSolveFastM θ C with
-        | none => pure acc
-        | some θ' => consistentSubstsM Ds θ' acc) rest D
+/-- The unifiers of the branches of `choices Ds` that are solvable under `θ`, in order, put before
+    `rest`. At an inner node, one `cofSolveFast` per clause of the next face; a clause whose
+    equations are unsolvable under `θ` ends its branch at once. The search visits the same nodes
+    as `entailsDfs` when that search does not stop early. -/
+def consistentSubsts {d : Nat} :
+    List (List (List (DimEqn d))) → DimUnifier d → List (DSub d d) → List (DSub d d)
+  | [], θ, rest => θ.toDSub :: rest
+  | D :: Ds, θ, rest => listFoldr (fun C acc =>
+      match cofSolveFast θ C with
+      | none => acc
+      | some θ' => consistentSubsts Ds θ' acc) rest D
 
-/-- `faceSubsts`'s counted source: the normal form of each face, computed once, the identity
-    unifier, and the search. -/
-@[specialize] def faceSubstsM {m : Type → Type} [Monad m] [MonadTick m]
-    (d : Nat) (Φ : FaceCtx d) : m (List (DSub d d)) := do
-  MonadTick.tick
-  let Ds ← cofNfListM Φ
-  let θ ← DimUnifier.idM d
-  consistentSubstsM Ds θ []
-
-/-- The unifiers of the solvable branches of a face context, in the order of `choices`:
-    `faceSubstsM` run in `Id`. It equals `(consistentChoices (Φ.map cofNf)).filterMap
-    (cofSolve DSub.id)` (`faceSubsts_eq`). -/
+/-- The unifiers of the solvable branches of a face context, in the order of `choices`: the
+    normal form of each face, computed once, the identity unifier, and the search. It equals
+    `(consistentChoices (Φ.map cofNf)).filterMap (cofSolve DSub.id)` (`faceSubsts_eq`). -/
 def faceSubsts (d : Nat) (Φ : FaceCtx d) : List (DSub d d) :=
-  Id.run (faceSubstsM d Φ)
-
+  consistentSubsts (cofNfList Φ) (DimUnifier.id d) []
 
 end Feijoa.Rules

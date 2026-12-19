@@ -254,15 +254,15 @@ def countedArrayGetOpt {m : Type → Type} [Monad m] [MonadTick m] (xs : Array N
   pure xs[i]?
 
 open Feijoa in
-/-- Counted, and pushes onto an accumulator it passes on unshared (`Array.push`), as
-    `mkUnifierIdLoopM` does: passes. -/
+/-- Counted, and pushes onto an accumulator (`Array.push`), which left the constant-time list with
+    the cofibration solver's counted sources (#364): fails. -/
 def countedArrayPush {m : Type → Type} [Monad m] [MonadTick m] :
     List Nat → Nat → Array Nat → m (Array Nat)
   | [], _, acc => do MonadTick.tick; pure acc
   | u :: us, k, acc => do MonadTick.tick; countedArrayPush us (k + 1) (acc.push (u + k))
 
 open Feijoa in
-/-- Counted, and uses `Array.pop`, which is not on the constant-time list beside `Array.push`. -/
+/-- Counted, and uses `Array.pop`, which is not on the constant-time list. -/
 def countedArrayPop {m : Type → Type} [Monad m] [MonadTick m] (xs : Array Nat) :
     m (Array Nat) := do
   MonadTick.tick
@@ -276,8 +276,9 @@ def countedArrayAppend {m : Type → Type} [Monad m] [MonadTick m] (xs ys : Arra
   pure (xs ++ ys)
 
 open Feijoa in
-/-- Counted, and uses the constant-time entries the cofibration solver needs (`Prod.fst`,
-    `Prod.snd`, `Subtype.val`, `Array.mkEmpty`, `Array.set` with a bounds proof): passes. -/
+/-- Counted, and uses the entries the cofibration solver's counted sources needed (`Prod.fst`,
+    `Prod.snd`, `Subtype.val`, `Array.mkEmpty`, `Array.set` with a bounds proof), which left the
+    constant-time list with them (#364): fails. -/
 def countedSolverPrims {m : Type → Type} [Monad m] [MonadTick m] (p : Nat × Nat)
     (s : { xs : Array Nat // 0 < xs.size }) : m (Array Nat) := do
   MonadTick.tick
@@ -286,15 +287,14 @@ def countedSolverPrims {m : Type → Type} [Monad m] [MonadTick m] (p : Nat × N
 
 open Feijoa in
 /-- Counted, and writes through an array with all its slots filled (`Array.replicate`), which takes
-    linear time and is not on the constant-time list beside `Array.mkEmpty`. -/
+    linear time and is not on the constant-time list. -/
 def countedArrayReplicate {m : Type → Type} [Monad m] [MonadTick m] (n : Nat) :
     m (Array Nat) := do
   MonadTick.tick
   pure (Array.replicate n 0)
 
 open Feijoa in
-/-- Counted, and swaps two slots (`Array.swap`), which is not on the constant-time list beside
-    `Array.set`. -/
+/-- Counted, and swaps two slots (`Array.swap`), which is not on the constant-time list. -/
 def countedArraySwap {m : Type → Type} [Monad m] [MonadTick m] (xs : Array Nat)
     (h : 1 < xs.size) : m (Array Nat) := do
   MonadTick.tick
@@ -302,7 +302,7 @@ def countedArraySwap {m : Type → Type} [Monad m] [MonadTick m] (xs : Array Nat
 
 open Feijoa in
 /-- Counted, and splits a list of pairs (`List.unzip`), which is linear and not on the
-    constant-time list beside `Prod.fst`/`Prod.snd`. -/
+    constant-time list. -/
 def countedUnzip {m : Type → Type} [Monad m] [MonadTick m] (ps : List (Nat × Nat)) :
     m (List Nat × List Nat) := do
   MonadTick.tick
