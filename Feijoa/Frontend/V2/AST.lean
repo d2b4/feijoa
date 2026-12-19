@@ -20,10 +20,14 @@ namespace Feijoa.Frontend.V2
 
 open Feijoa.Frontend
 
-/-- Parameter binder visibility (`(x : A)` vs. `{x : A}`). -/
+/-- Parameter binder visibility (`(x : A)`, `{x : A}` or the instance binder `[x : A]`). An
+    instance argument is not written at a call site: the elaborator fills it with a hypothesis in
+    scope or a parent projection of one (ADR-19, `docs/design/instance-args.md`), and the validator
+    admits only such fills (`V2InstFill`). `f {{e}}` passes it explicitly. -/
 inductive BinderMode where
   | explicit
   | implicit
+  | inst
   deriving DecidableEq, Repr
 
 /-- Nullary `V1` leaf types, universe codes, and term constructors. -/
@@ -45,6 +49,9 @@ inductive V2UnOp where
   | papp (r : SDim)
   | merid (r : SDim)
   | idIn (φ : SCof)
+  /-- `{{e}}`: an explicit instance argument. It is not a `V1` constructor: it occurs only as an
+      argument at an instance slot, where `V2ArgsMatch.consInst` matches `e` itself. -/
+  | instArg
   deriving DecidableEq, Repr
 
 /-- Binary pass-through `V1` type/term constructors. -/

@@ -170,6 +170,21 @@ inductive V2ElabErr where
   | scrutNeedsNamedBinders (mod : ModName) (decl : Name) (span : Span) (scrut : Name)
   | tacticFailed (mod : ModName) (decl : Name) (span : Span) (tactic : Name) (goalTy? : Option SExpr := none)
   | rewriteMotiveIllTyped (mod : ModName) (decl : Name) (span : Span)
+  /-- No hypothesis in scope, and no parent projection of one, has the type of an instance slot
+      (ADR-19 tier 1, `docs/design/instance-args.md`). -/
+  | instanceNotFound (mod : ModName) (decl : Name) (span : Span) (goalTy? : Option SExpr := none)
+  /-- Several candidates fit an instance slot, and rule 8 does not choose among them: their types
+      differ, or the class has no `ishprop_*` proof. `{{e}}` passes the instance explicitly. -/
+  | instanceAmbiguous (mod : ModName) (decl : Name) (span : Span) (goalTy? : Option SExpr)
+      (candidates : List SExpr)
+  /-- An instance binder `[x : T]` whose type `T` is not a structure (a class, ADR-19 rule 2). -/
+  | instBinderNotClass (mod : ModName) (decl : Name) (span : Span) (x : Name)
+  /-- `f {{e}}` where the next binder of `f` is not an instance binder, or `@f ... {{e}}`. -/
+  | misplacedInstArg (mod : ModName) (decl : Name) (span : Span)
+  /-- An instance slot that unification solved with `fill?`, which is neither a hypothesis in
+      scope nor a parent projection of one (ADR-19 tier 1), so the validator would reject it. -/
+  | instanceNotHypothesis (mod : ModName) (decl : Name) (span : Span) (goalTy? : Option SExpr)
+      (fill? : Option SExpr)
   | ringFailed (mod : ModName) (decl : Name) (span : Span) (reason : RingFailure)
       (goalTy? : Option SExpr := none)
   | linarithFailed (mod : ModName) (decl : Name) (span : Span) (reason : LinarithFailure)

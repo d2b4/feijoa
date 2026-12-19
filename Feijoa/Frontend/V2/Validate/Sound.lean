@@ -485,7 +485,7 @@ theorem peelProjStep_sound {env curMod impMods v1 pMod pName recv}
               | none => rw [hAr] at h; cases h
               | some arity =>
                   rw [hAr] at h; dsimp only at h
-                  cases hLen : (args.length == arity) with
+                  cases hLen : (Nat.beq args.length arity) with
                   | false => rw [hLen] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h; cases h
                   | true =>
                       rw [hLen] at h; simp only [↓reduceIte] at h
@@ -510,6 +510,63 @@ theorem peelProjStep_sound {env curMod impMods v1 pMod pName recv}
                           exact ⟨hVisP, sls, args, hApp, hAr, hLast⟩
       | _ => dsimp only at h; cases h
 
+/-- The fills the validator admits at an instance slot (ADR-19 tier 1,
+    `docs/design/instance-args.md`): a term variable bound in scope that no zeta-`let` shadows (a
+    hypothesis; a `match` step's recursion hypothesis, which the source never wrote, is `.blocked`
+    by `ValCtx.bindRecHyp`, so `letNameMatchable` excludes it; in a zeta-expanded `let`'s right-hand
+    side, a binder bound since the `let` is `.blocked` by `boundSinceLet`), or a declared structure
+    projection, applied to its implicit structure parameters,
+    of an admitted fill. Nothing here says the fill is unique or of the slot's type: the kernel
+    types every argument, so a projection that fills a slot whose type is a class is class-typed. -/
+inductive V2InstFill (ctx : ValCtx) : SExpr → Prop where
+  | hyp {x} : memName x ctx.tctx = true → letNameMatchable ctx x = true →
+      V2InstFill ctx (.var x [])
+  | proj {pMod pName recv v1} :
+      ProjStepMatches ctx.metaEnv ctx.curMod ctx.impMods pMod pName recv v1 →
+      V2InstFill ctx recv → V2InstFill ctx v1
+
+/-- `checkV2InstFill` admits only `V2InstFill` terms, at every fuel. -/
+theorem checkV2InstFill_sound {ctx : ValCtx} :
+    ∀ {fuel : Nat} {a : SExpr}, checkV2InstFill ctx fuel a = true → V2InstFill ctx a
+  | 0, _, h => nomatch h
+  | fuel + 1, a, h => by
+      have hProj : ∀ (a : SExpr),
+          (match peelProjStep ctx.metaEnv ctx.curMod ctx.impMods a with
+           | some (_, _, recv) =>
+               checkV2InstFillAux ctx.tctx ctx.letEnv ctx.metaEnv ctx.curMod ctx.impMods fuel recv
+           | none => false) = true → V2InstFill ctx a := by
+        intro a h
+        cases hPeel : peelProjStep ctx.metaEnv ctx.curMod ctx.impMods a with
+        | none => rw [hPeel] at h; cases h
+        | some r =>
+            obtain ⟨pMod, pName, recv⟩ := r
+            rw [hPeel] at h
+            exact .proj (peelProjStep_sound hPeel) (checkV2InstFill_sound h)
+      cases a with
+      | var x lvls =>
+          cases lvls with
+          | nil =>
+              have h' : (match memName x ctx.tctx with
+                  | true => letNameMatchable ctx x
+                  | false => false) = true := by
+                have e : checkV2InstFill ctx (fuel + 1) (.var x []) =
+                    (match memName x ctx.tctx with
+                     | true => letNameMatchable ctx x
+                     | false => false) := by
+                  show (match memName x ctx.tctx with
+                    | true =>
+                        match lookupLet x ctx.letEnv with
+                        | none | some (.bound, _) => true
+                        | some (.zeta _ _, _) | some (.blocked, _) => false
+                    | false => false) = _
+                  cases memName x ctx.tctx <;> rfl
+                rw [← e]; exact h
+              cases hMem : memName x ctx.tctx with
+              | true => rw [hMem] at h'; exact .hyp hMem h'
+              | false => rw [hMem] at h'; cases h'
+          | cons l ls => exact hProj _ h
+      | _ => exact hProj _ h
+
 /-! ## 3. Declarative Skeleton Correspondence (`V2Matches`, `V2DeclMatches`, `V2ModsMatch`) -/
 
 mutual
@@ -521,7 +578,8 @@ mutual
     | none {ctx A'} : V2OptMatch ctx none A'
     | some {ctx A A'} : V2Matches ctx A A' → V2OptMatch ctx (some A) A'
 
-  /-- Argument-spine matching allowing elaborator-filled slots **only** at `.implicit` positions. -/
+  /-- Argument-spine matching allowing elaborator-filled slots **only** at `.implicit` positions,
+      and at `.inst` positions with a fill `V2InstFill` admits. -/
   inductive V2ArgsMatch : ValCtx → List BinderMode → List V2Expr → List SExpr → Prop where
     | nil {ctx} : V2ArgsMatch ctx [] [] []
     | skipImp {ctx ms v2s a1 v1s} :
@@ -533,6 +591,14 @@ mutual
         V2Matches ctx a2 a1 → V2ArgsMatch ctx [] v2s v1s →
         V2ArgsMatch ctx [] (a2 :: v2s) (a1 :: v1s)
     | dropTrailingModes {ctx ms} : V2ArgsMatch ctx ms [] []
+    /-- An instance slot the author left out holds a fill `V2InstFill` admits. -/
+    | fillInst {ctx ms v2s a1 v1s} :
+        V2InstFill ctx a1 → V2ArgsMatch ctx ms v2s v1s →
+        V2ArgsMatch ctx (.inst :: ms) v2s (a1 :: v1s)
+    /-- An instance slot the author filled with `{{a2}}` holds what `a2` matches. -/
+    | consInst {ctx ms a2 v2s a1 v1s} :
+        V2Matches ctx a2 a1 → V2ArgsMatch ctx ms v2s v1s →
+        V2ArgsMatch ctx (.inst :: ms) (.unOp .instArg a2 :: v2s) (a1 :: v1s)
 
   /-- Declarative structural correspondence between a `V2Expr` and canonical `V1` `SExpr`.
       Neither `.hole (some h)` nor `.byTactics _` has an introduction rule here. -/
@@ -589,7 +655,7 @@ mutual
         V2Matches ctx (.noImpQVar m x lvls?) (.qvar m x v1Lvls)
     | letVarZeta {ctx x e rc? outerEnv v1} :
         lookupLet x ctx.letEnv = some (.zeta e rc?, outerEnv) →
-        V2Matches { ctx with letEnv := outerEnv, recCtx := rc? } e v1 →
+        V2Matches { ctx with letEnv := boundSinceLet x ctx.letEnv ++ outerEnv, recCtx := rc? } e v1 →
         V2Matches ctx (.var x none) v1
     | globalApp {ctx g lvls? v1Lvls v2Expr v1Expr v2Args v1Args} :
         collectV2App v2Expr = (.var g lvls?, v2Args) →
@@ -841,7 +907,7 @@ mutual
     | matchNat {ctx sc m? z k s x C' z' r s' sc'} :
         v2VarFree r s = false →
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
-        V2Matches ((ctx.bindVar k).bindVar r) s s' →
+        V2Matches ((ctx.bindVar k).bindRecHyp r) s s' →
         V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pZero, z), (.pSucc k, s)]) (.natRec x C' z' k r s' sc')
     | matchSum {ctx sc m? a u b v x C' u' v' sc'} : V2MotiveMatch ctx m? x C' →
@@ -850,7 +916,7 @@ mutual
     | matchList {ctx sc m? z h t c x C' z' r c' sc'} :
         v2VarFree r c = false →
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
-        V2Matches (((ctx.bindVar h).bindVar t).bindVar r) c c' →
+        V2Matches (((ctx.bindVar h).bindVar t).bindRecHyp r) c c' →
         V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pNil, z), (.pCons h t, c)]) (.listRec x C' z' h t r c' sc')
     | matchS1 {ctx sc m? b i l x C' b' l' sc'} : V2MotiveMatch ctx m? x C' →
@@ -953,7 +1019,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) = true →
       V2MotiveMatch ctx m? x C' →
       V2Matches (ctx.bindScrut scrutName [] (.leaf .zero)) z z' →
-      V2Matches ((((ctx.bindVar k).bindVar r).bindScrut scrutName [k] (natStepScrut k)).withRec
+      V2Matches ((((ctx.bindVar k).bindRecHyp r).bindScrut scrutName [k] (natStepScrut k)).withRec
         (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩)) s s' →
       V2Matches ctx (.var scrutName none) sc' →
       V2ParamsBodyMatch ctx (some sd) []
@@ -969,7 +1035,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) = true →
       V2MotiveMatch ctx m? x C' →
       V2Matches (ctx.bindScrut scrutName [] (.leaf .nil)) z z' →
-      V2Matches (((((ctx.bindVar h).bindVar t).bindVar r).bindScrut scrutName [h, t]
+      V2Matches (((((ctx.bindVar h).bindVar t).bindRecHyp r).bindScrut scrutName [h, t]
           (listStepScrut h t)).withRec
         (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)) c c' →
       V2Matches ctx (.var scrutName none) sc' →
@@ -987,7 +1053,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) = true →
       V2SuffixMotiveMatch ctx (q :: qs) m? x C' →
       V2SuffixLamMatch (ctx.bindScrut scrutName [] (.leaf .zero)) (q :: qs) z z' →
-      V2SuffixLamMatch ((((ctx.bindVar k).bindVar r).bindScrut scrutName [k] (natStepScrut k)).withRec
+      V2SuffixLamMatch ((((ctx.bindVar k).bindRecHyp r).bindScrut scrutName [k] (natStepScrut k)).withRec
         (some ⟨sd.selfFn, sd.selfLvlParams, sufPreNames sd.expParams (q :: qs),
                sufPreNames sd.allParams (q :: qs), scrutName, k, r⟩)) (q :: qs) s s' →
       V2Matches ctx (.var scrutName none) sc' →
@@ -1005,7 +1071,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) = true →
       V2SuffixMotiveMatch ctx (q :: qs) m? x C' →
       V2SuffixLamMatch (ctx.bindScrut scrutName [] (.leaf .nil)) (q :: qs) z z' →
-      V2SuffixLamMatch (((((ctx.bindVar h).bindVar t).bindVar r).bindScrut scrutName [h, t]
+      V2SuffixLamMatch (((((ctx.bindVar h).bindVar t).bindRecHyp r).bindScrut scrutName [h, t]
           (listStepScrut h t)).withRec
         (some ⟨sd.selfFn, sd.selfLvlParams, sufPreNames sd.expParams (q :: qs),
                sufPreNames sd.allParams (q :: qs), scrutName, t, r⟩)) (q :: qs) c c' →
@@ -1084,6 +1150,14 @@ theorem checkOpt_sound {chk : ValCtx → V2Expr → SExpr → Bool}
   | some A => exact .some (hchk _ _ _ h)
 
 
+theorem splitInstArg_eq_some {v2s : List V2Expr} {a2 : V2Expr} {rest : List V2Expr}
+    (h : splitInstArg v2s = some (a2, rest)) : v2s = .unOp .instArg a2 :: rest := by
+  match v2s, h with
+  | .unOp .instArg a :: r, h =>
+      have h' : some (a, r) = some (a2, rest) := h
+      cases h'
+      rfl
+
 theorem checkV2Args_sound {chk : ValCtx → V2Expr → SExpr → Bool}
     (hchk : ∀ ctx e v1, chk ctx e v1 = true → V2Matches ctx e v1) {ctx : ValCtx} :
     ∀ {ms v2s v1s}, checkV2Args chk ctx ms v2s v1s = true → V2ArgsMatch ctx ms v2s v1s
@@ -1095,9 +1169,42 @@ theorem checkV2Args_sound {chk : ValCtx → V2Expr → SExpr → Bool}
   | [], a2 :: v2s, a1 :: v1s, h => by
       simp only [checkV2Args_consExtra, Bool.and_eq_true] at h
       exact .consExtra (hchk _ _ _ h.1) (checkV2Args_sound hchk h.2)
+  | .inst :: ms, v2s, a1 :: v1s, h => by
+      have h1 : checkV2Args chk ctx (.inst :: ms) v2s (a1 :: v1s) =
+          (match splitInstArg v2s with
+           | some (a2, v2s') =>
+               match chk ctx a2 a1 with
+               | true => checkV2Args chk ctx ms v2s' v1s
+               | false => false
+           | none =>
+               match checkV2InstFill ctx instFillFuel a1 with
+               | true => checkV2Args chk ctx ms v2s v1s
+               | false => false) := by cases v2s <;> rfl
+      rw [h1] at h
+      cases hSplit : splitInstArg v2s with
+      | some p =>
+          obtain ⟨a2, v2s'⟩ := p
+          rw [hSplit] at h
+          dsimp only at h
+          have hv2s : v2s = .unOp .instArg a2 :: v2s' := splitInstArg_eq_some hSplit
+          subst hv2s
+          cases hA : chk ctx a2 a1 with
+          | true =>
+              rw [hA] at h
+              exact .consInst (hchk _ _ _ hA) (checkV2Args_sound hchk h)
+          | false => rw [hA] at h; cases h
+      | none =>
+          rw [hSplit] at h
+          dsimp only at h
+          cases hF : checkV2InstFill ctx instFillFuel a1 with
+          | true =>
+              rw [hF] at h
+              exact .fillInst (checkV2InstFill_sound hF) (checkV2Args_sound hchk h)
+          | false => rw [hF] at h; cases h
   | _ :: _, [], [], _ => .dropTrailingModes
   | .implicit :: _, _ :: _, [], h | .explicit :: _, [], _ :: _, h
-  | .explicit :: _, _ :: _, [], h | [], [], _ :: _, h | [], _ :: _, [], h => by cases h
+  | .explicit :: _, _ :: _, [], h | [], [], _ :: _, h | [], _ :: _, [], h
+  | .inst :: _, _ :: _, [], h => by cases h
 
 
 private theorem checkV2ProjLoop_sound {go : ValCtx → V2Expr → SExpr → Bool}

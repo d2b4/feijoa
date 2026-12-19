@@ -28,6 +28,15 @@ def isV2AtomStart : V2TokKind → Bool
   | .question => true
   | _ => false
 
+/-- Whether a telescope has an instance binder `[x : A]`, which only declarations and section
+    `variable` lines may have (ADR-19 stage 1). -/
+def hasInstParam : List V2Param → Bool
+  | [] => false
+  | p :: ps =>
+      match p.mode with
+      | .inst => true
+      | .explicit | .implicit => hasInstParam ps
+
 def parseV2DotNames : Nat → List V2Tok → Except FrontErr (List Name × List V2Tok)
   | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
   | fuel + 1, { kind := .v1 .dot, .. } :: { kind := .v1 (.ident x), .. } :: rest => do
@@ -242,7 +251,7 @@ mutual
             .ok (.eqPath lhs rhs, rem2)
         | _ => .ok (lhs, rem1)
 
-  /-- Parse one parameter group `(x y : A)` or `{x y : A}`. -/
+  /-- Parse one parameter group `(x y : A)`, `{x y : A}` or the instance binder `[x y : A]`. -/
   def parseV2ParamGroup : Nat → List V2Tok → Except FrontErr (List V2Param × List V2Tok)
     | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
     | fuel + 1, { kind := .v1 .lparen, .. } :: rest => do
@@ -257,14 +266,21 @@ mutual
         let (ty, rem3) ← parseV2Expr fuel rem2
         let rem4 ← expectV2Tok .rbrace rem3
         .ok (xs.map (fun x => ⟨.implicit, x, ty⟩), rem4)
+    | fuel + 1, { kind := .v1 .lbracket, .. } :: rest => do
+        let (xs, rem1) ← parseIdentPlus fuel rest
+        let rem2 ← expectV1Tok .colon rem1
+        let (ty, rem3) ← parseV2Expr fuel rem2
+        let rem4 ← expectV1Tok .rbracket rem3
+        .ok (xs.map (fun x => ⟨.inst, x, ty⟩), rem4)
     | _, ts => .error (.expectedToken (v2TokSpan ts))
 
-  /-- Parse zero or more parameter groups (`(x : A)` / `{x : A}`). -/
+  /-- Parse zero or more parameter groups (`(x : A)` / `{x : A}` / `[x : A]`). -/
   def parseV2Params : Nat → List V2Tok → Except FrontErr (List V2Param × List V2Tok)
     | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
     | fuel + 1, ts =>
         match ts with
-        | { kind := .v1 .lparen, .. } :: _ | { kind := .lbrace, .. } :: _ => do
+        | { kind := .v1 .lparen, .. } :: _ | { kind := .lbrace, .. } :: _
+        | { kind := .v1 .lbracket, .. } :: _ => do
             let (ps, rem1) ← parseV2ParamGroup fuel ts
             let (rest, rem2) ← parseV2Params fuel rem1
             .ok (ps ++ rest, rem2)
@@ -391,14 +407,15 @@ mutual
             .ok (.binOp .sum A B, r2)
         | { kind := .v1 .kwPi, .. } :: rest => do
             let (ps, r1) ← parseV2Params fuel rest
-            if ps.isEmpty then .error (.expectedToken (v2TokSpan r1))
+            -- Instance binders belong to declarations and section `variable` lines only (ADR-19).
+            if ps.isEmpty || hasInstParam ps then .error (.expectedToken (v2TokSpan rest))
             else do
               let r2 ← expectV1Tok .arrow r1
               let (B, r3) ← parseV2Expr fuel r2
               .ok (ps.foldr (fun p acc => .pi p.mode p.name p.ty acc) B, r3)
         | { kind := .v1 .kwSigma, .. } :: rest => do
             let (ps, r1) ← parseV2Params fuel rest
-            if ps.isEmpty then .error (.expectedToken (v2TokSpan r1))
+            if ps.isEmpty || hasInstParam ps then .error (.expectedToken (v2TokSpan rest))
             else do
               let r2 ← expectV1Tok .star r1
               let (B, r3) ← parseV2Expr fuel r2
@@ -805,6 +822,12 @@ mutual
         | { kind := .v1 .atSign, .. } :: rest => do
             let (r, rem1) ← parseV2Dim rest
             parseV2AppTail fuel (.unOp (.papp r) acc) rem1
+        | { kind := .lbrace, .. } :: { kind := .lbrace, .. } :: rest => do
+            -- `f {{e}}`: an explicit instance argument (ADR-19)
+            let (arg, rem1) ← parseV2Expr fuel rest
+            let rem2 ← expectV2Tok .rbrace rem1
+            let rem3 ← expectV2Tok .rbrace rem2
+            parseV2AppTail fuel (.app acc (.unOp .instArg arg)) rem3
         | t :: _ =>
             if isV2AtomStart t.kind then do
               let (arg, rem1) ← parseV2Atom fuel ts
@@ -1131,6 +1154,7 @@ mutual
             let (nm, r0) ← expectV2Ident rest
             let (lps, r1) ← parseV2OptLvlParams fuel r0
             let (ps, r2) ← parseV2Params fuel r1
+            if hasInstParam ps then throw (.expectedToken (v2TokSpan r1))
             let r3 ← expectV1Tok .colon r2
             let (retTy, r4) ← parseV2Expr fuel r3
             let (parents, r5) ←

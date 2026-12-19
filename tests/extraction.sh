@@ -1134,6 +1134,17 @@ assert sys.argv[2] in d["message"], (sys.argv[2], d["message"])
 PY
 done
 
+echo "  -> Testing ADR-19 stage-1 instance arguments (#383): examples/v2/InstanceArgs.fj, and five lib/Hierarchy modules ported to instance binders with every V1 statement unchanged"
+mkdir -p "$scratch/instargs"
+"$feijoa_bin" check --root lib examples/v2/InstanceArgs.fj > "$scratch/instargs/example.out"
+inst_ok=$(grep -c '^  \(theorem\|def\) V2.InstanceArgs\..* (assumptions: \[\])$' "$scratch/instargs/example.out" || true)
+if [[ "$inst_ok" -ne 7 ]]; then
+  echo "ERROR: expected 7 declarations of examples/v2/InstanceArgs.fj accepted with no assumptions, got $inst_ok" >&2
+  cat "$scratch/instargs/example.out" >&2
+  exit 1
+fi
+python3 tests/instance-args/check.py "$feijoa_bin"
+
 echo "  -> Testing the V2 linarith tactic (#324): the 138 corpus goals, a generic ordered field, generated names, passed terms, and ten refusals for their stated reasons"
 mkdir -p "$scratch/linarith"
 "$feijoa_bin" check --root lib examples/v2/LinarithCorpus.fj > "$scratch/linarith/corpus.out"

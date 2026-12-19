@@ -36,6 +36,9 @@ structure LocalEntry where
   name : Name
   ty : ETm
   val? : Option ETm := none
+  /-- The recursion hypothesis of a surface `match` step, a binder the source never wrote: no
+      instance slot is filled with it (ADR-19; the validator's `ValCtx.bindRecHyp`). -/
+  recHyp : Bool := false
 
 /-- Scoped cubical metavariable created in context `(d, Φ, n)` with optional expected type. -/
 structure MetaEntry where
@@ -66,6 +69,15 @@ structure OpenGoal where
   lctx : List LocalEntry
   target : ETm
 
+/-- An instance slot (ADR-19): a metavariable inserted for a `.inst` binder, with the context
+    it was created in. The resolver (`resolveInstSlots`) fills it from the hypotheses of `lctx`
+    and their parent projections. -/
+structure InstSlot where
+  metaId : Nat
+  d : Nat
+  Φ : List ECof
+  lctx : List LocalEntry
+
 /-- Mutable-threaded elaboration state for one declaration. -/
 structure ElabState where
   metas : List MetaEntry := []
@@ -85,6 +97,8 @@ structure ElabState where
   /-- Guess at once, as before Issue #12: the fallback when a declaration fails with the guess
       deferred (`elabV2Decl`). Nothing is recorded in `sameHeadCands` then. -/
   eagerSameHead : Bool := false
+  /-- Instance slots inserted so far, newest first (ADR-19). -/
+  instSlots : List InstSlot := []
 
 def lookupMeta (st : ElabState) (id : Nat) : Option MetaEntry :=
   st.metas.find? (·.id == id)

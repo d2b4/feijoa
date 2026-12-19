@@ -3,6 +3,7 @@ import FeijoaTests.V2.Cache
 import FeijoaTests.V2.Hygiene
 import FeijoaTests.V2.Features
 import FeijoaTests.V2.Recent
+import FeijoaTests.V2.InstanceArgs
 
 /-!
 # `V2` Certifying Front-End Unit & Negative Test Barrel (`FeijoaTests.V2`)

@@ -1,0 +1,55 @@
+-- Instance arguments, stage 1 (ADR-19, docs/design/instance-args.md): instance binders `[G : C]`,
+-- slots the elaborator fills from the hypotheses in scope and their parent projections, and the
+-- explicit form `f {{e}}`. Checked with `feijoa check --root lib examples/v2/InstanceArgs.fj`.
+
+module V2.InstanceArgs
+
+import Foundations.Prelude
+import Hierarchy.Monoid
+
+section GroupLemmas
+  universe u
+  variable {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A} [G : IsGroup.{u} op unit inv]
+  include G
+
+  theorem cancel_l (x y z : A) (p : op x y = op x z) : y = z :=
+    trans.{u}
+      (trans.{u} (sym.{u} (G.monoid_unit_l y))
+        (trans.{u}
+          (trans.{u} (ap.{u, u} (fun w => op w y) (sym.{u} (G.group_inv_l x)))
+            (trans.{u}
+              (trans.{u} (sym.{u} (G.sg_assoc (inv x) x y)) (ap.{u, u} (op (inv x)) p))
+              (G.sg_assoc (inv x) x z)))
+          (ap.{u, u} (fun w => op w z) (G.group_inv_l x))))
+      (G.monoid_unit_l z)
+
+  -- The slot of `cancel_l` holds the hypothesis `G`.
+  theorem inv_unique (x y : A) (p : op x y = unit) : y = inv x :=
+    cancel_l x y (inv x) (trans.{u} p (sym.{u} (G.group_inv_r x)))
+
+  -- The same, passed explicitly.
+  theorem inv_unique_explicit (x y : A) (p : op x y = unit) : y = inv x :=
+    cancel_l {{G}} x y (inv x) (trans.{u} p (sym.{u} (G.group_inv_r x)))
+end
+
+-- In an abelian group the slot of type `IsGroup` holds the parent projection `H.toIsGroup`.
+theorem ab_cancel_l.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
+    [H : IsAbGroup.{u} op unit inv] (x y z : A) (p : op x y = op x z) : y = z :=
+  cancel_l x y z p
+
+-- A slot whose type is fixed only once another argument is elaborated.
+theorem ab_inv_unique.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
+    [H : IsAbGroup.{u} op unit inv] (x y : A) (p : op x y = unit) : y = inv x :=
+  inv_unique x y p
+
+-- A structurally recursive declaration: its self-call passes its own instance parameter.
+def pow.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
+    [G : IsGroup.{u} op unit inv] (x : A) (n : Nat) : A :=
+  match n with
+  | zero => unit
+  | succ k => op x (pow x k)
+  end
+
+theorem pow_zero.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
+    [G : IsGroup.{u} op unit inv] (x : A) : pow x 0 = unit :=
+  refl.{u}

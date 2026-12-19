@@ -279,6 +279,28 @@ private theorem nameOk_of_lookupZeta {d1 t1 letEnv t2 x rhs rc? outerEnv}
           simp only [Bool.false_eq_true, ↓reduceIte] at hOk hL
           exact ih hOk hL
 
+/-- `boundSinceLet` puts a `.blocked` entry in front of each `.bound` one it adds, so every name
+    is `NameOk` at the pair. -/
+private theorem nameOk_boundSinceLet_append {d1 t1 t2 z} (x : Name) :
+    ∀ (pre outerEnv : List (Name × LetSlot)),
+      NameOk d1 t1 outerEnv t2 z → NameOk d1 t1 (boundSinceLet x pre ++ outerEnv) t2 z
+  | [], _, h => h
+  | (y, s) :: rest, outerEnv, h => by
+      simp only [boundSinceLet]
+      cases nameEq x y with
+      | true => exact h
+      | false =>
+          cases s with
+          | bound =>
+              simp only [List.cons_append, NameOk]
+              cases hzy : nameEq z y with
+              | true => trivial
+              | false =>
+                  simp only [Bool.false_eq_true, ↓reduceIte]
+                  exact nameOk_boundSinceLet_append x rest outerEnv h
+          | zeta _ _ => exact nameOk_boundSinceLet_append x rest outerEnv h
+          | blocked => exact nameOk_boundSinceLet_append x rest outerEnv h
+
 private theorem markVarLetEnv_cons_bound (x z : Name) (rest : List (Name × LetSlot)) :
     markVarLetEnv x ((z, .bound) :: rest) = (z, .bound) :: markVarLetEnv x rest := rfl
 
@@ -426,6 +448,13 @@ private theorem nameOk_bindVar_v1Only {d1 t1 letEnv t2 r tag y}
     NameOk d1 ((r, tag) :: t1) (letEnvBindVar r letEnv) t2 y := by
   rw [letEnvBindVar_eq, nameOk_cons_ne (nameEq_false_iff.mpr hne)]
   exact nameOk_markVar_ne hne hOk
+
+/-- `ValCtx.bindRecHyp` puts a `.blocked` entry for the recursion hypothesis `r` over `letEnv`:
+    every other name resolves as before. -/
+private theorem nameOk_hide {d1 t1 letEnv t2 r y} (hne : y ≠ r)
+    (hOk : NameOk d1 t1 letEnv t2 y) :
+    NameOk d1 t1 ((r, .blocked) :: letEnv) t2 y := by
+  rw [nameOk_cons_ne (nameEq_false_iff.mpr hne)]; exact hOk
 
 private theorem nameOk_bindDim {d1 t1 letEnv t2 i id y}
     (hOk : NameOk d1 t1 letEnv t2 y) :
@@ -845,6 +874,15 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
           (fun a ha => hDim a (List.mem_cons_of_mem _ ha))
           (fun a ha => hName a (List.mem_cons_of_mem _ ha)) hRec)
   · exact fun _ _ _ _ => .dropTrailingModes
+  · exact fun _ _ ihRest => fun hTctx hDim hName hRec => .skipInst (ihRest hTctx hDim hName hRec)
+  · exact fun _ _ ihA ihRest => fun hTctx hDim hName hRec =>
+      .consInst
+        (ihA hTctx
+          (fun i hi => hDim _ List.mem_cons_self i (by simp [v2DimOccurs, hi]))
+          (fun y hy => hName _ List.mem_cons_self y (by simp [v2VarFree, hy])) hRec)
+        (ihRest hTctx
+          (fun a ha => hDim a (List.mem_cons_of_mem _ ha))
+          (fun a ha => hName a (List.mem_cons_of_mem _ ha)) hRec)
   case elWrap =>
     refine fun h1 ih_h1 => fun hTctx hDim hName hRec => ?_
     exact .elWrap (ih_h1 hTctx hDim hName hRec)
@@ -937,7 +975,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
     have hOk := hName x (by simp [v2VarFree, nameEq_refl])
     rcases nameOk_of_lookupZeta hOk hL with ⟨d2', rec?', t2', h2, hD', hN', hR'⟩
     exact .letVarZeta h2
-      (ih_hE hTctx hD' hN' hR')
+      (ih_hE hTctx hD' (fun z hz => nameOk_boundSinceLet_append x _ _ (hN' z hz)) hR')
   case globalApp =>
     refine fun {ctx g _ _ _ _ _ _} hC2 hC1 hNotTctx hMatch _ _ hArgs ih_hArgs => fun {rec? d2 d1 t2 t1} hTctx hDim hName hRec => ?_
     have hfg : v2VarFree g _ = true :=
@@ -1856,13 +1894,13 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (ih_hZ hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, v2PatBinds, hy])) hRec)
-      (ih_hS (by simp [ValCtx.bindVar, hTctx])
+      (ih_hS (by simp [ValCtx.bindRecHyp, ValCtx.bindVar, hTctx])
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy =>
           have hner : y ≠ _ := by intro heq; subst heq; rw [hNF] at hy; cases hy
-          nameOk_bindVar_v1Only hner
+          nameOk_hide hner (nameOk_bindVar_v1Only hner
             (nameOk_bindVar_shared (fun hnek =>
-              hName y (by simp [v2VarFree, v2PatBinds, nameEq_false_iff.mpr hnek, hy]))))
+              hName y (by simp [v2VarFree, v2PatBinds, nameEq_false_iff.mpr hnek, hy])))))
         (recOpt_bindVar_v1Only (recOpt_bindVar_shared hRec)))
       (ih_hSc hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1895,14 +1933,14 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (ih_hZ hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, v2PatBinds, hy])) hRec)
-      (ih_hC (by simp [ValCtx.bindVar, hTctx])
+      (ih_hC (by simp [ValCtx.bindRecHyp, ValCtx.bindVar, hTctx])
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy =>
           have hner : y ≠ _ := by intro heq; subst heq; rw [hNF] at hy; cases hy
-          nameOk_bindVar_v1Only hner
+          nameOk_hide hner (nameOk_bindVar_v1Only hner
             (nameOk_bindVar_shared (fun hnet =>
               nameOk_bindVar_shared (fun hneh =>
-                hName y (by simp [v2VarFree, v2PatBinds, nameEq_false_iff.mpr hneh, nameEq_false_iff.mpr hnet, hy])))))
+                hName y (by simp [v2VarFree, v2PatBinds, nameEq_false_iff.mpr hneh, nameEq_false_iff.mpr hnet, hy]))))))
         (recOpt_bindVar_v1Only (recOpt_bindVar_shared (recOpt_bindVar_shared hRec))))
       (ih_hSc hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -2393,17 +2431,18 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
           (fun y _ => hName y)
           (by rw [hRec]; trivial) hM)
         (v2Matches_preserves_binding_scrutBase hTctx hName hRec hZ)
-        (v2Matches_preserves_binding_scrutStep (ctx₁ := (ctx.bindVar k).bindVar r) (rb := rb)
+        (v2Matches_preserves_binding_scrutStep (ctx₁ := (ctx.bindVar k).bindRecHyp r) (rb := rb)
           (rc := ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩)
-          (by simp [ValCtx.bindVar, hTctx])
+          (by simp [ValCtx.bindRecHyp, ValCtx.bindVar, hTctx])
           (fun y hy =>
             have hner : y ≠ r := by intro heq; subst heq; rw [hNF] at hy; cases hy
-            nameOk_bindVar_v1Only hner (nameOk_bindVar_shared (fun _ => hName y)))
+            nameOk_hide hner (nameOk_bindVar_v1Only hner (nameOk_bindVar_shared (fun _ => hName y))))
           (fun w hw =>
             have hwk : w = k := nameEq_true_iff.mp (by simpa [natStepScrut, v2VarFree] using hw)
-            nameOk_bindVar_v1Only (by rw [hwk]; exact Ne.symm hrk)
-              (nameOk_bindVar_shared (fun _ => hName w)))
-          (by simp [ValCtx.bindVar, hRec, clearRecOn])
+            have hwr : w ≠ r := by rw [hwk]; exact Ne.symm hrk
+            nameOk_hide hwr (nameOk_bindVar_v1Only hwr
+              (nameOk_bindVar_shared (fun _ => hName w))))
+          (by simp [ValCtx.bindRecHyp, ValCtx.bindVar, hRec, clearRecOn])
           (nameEq_false_iff.mp hSelf)
           (by simp [rb, nameEq_refl])
           hRecNew hS)
@@ -2467,17 +2506,17 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
           (fun y _ => hName y)
           (by rw [hRec]; trivial) hM)
         (v2Matches_preserves_binding_scrutBase hTctx hName hRec hZ)
-        (v2Matches_preserves_binding_scrutStep (ctx₁ := ((ctx.bindVar h0).bindVar t).bindVar r) (rb := rb)
+        (v2Matches_preserves_binding_scrutStep (ctx₁ := ((ctx.bindVar h0).bindVar t).bindRecHyp r) (rb := rb)
           (rc := ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)
-          (by simp [ValCtx.bindVar, hTctx])
+          (by simp [ValCtx.bindRecHyp, ValCtx.bindVar, hTctx])
           (fun y hy =>
             have hner : y ≠ r := by intro heq; subst heq; rw [hNF] at hy; cases hy
-            nameOk_bindVar_v1Only hner
-              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName y))))
+            nameOk_hide hner (nameOk_bindVar_v1Only hner
+              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName y)))))
           (fun w hw =>
-            nameOk_bindVar_v1Only (hrPats w hw)
-              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName w))))
-          (by simp [ValCtx.bindVar, hRec, clearRecOn])
+            nameOk_hide (hrPats w hw) (nameOk_bindVar_v1Only (hrPats w hw)
+              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName w)))))
+          (by simp [ValCtx.bindRecHyp, ValCtx.bindVar, hRec, clearRecOn])
           (nameEq_false_iff.mp hSelf)
           (by simp [rb, nameEq_refl])
           hRecNew hC)
@@ -2533,17 +2572,18 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
       exact .sufNatRec hExpSuf hMem hMScr hSB hOuter
         (v2SuffixMotiveMatch_preserves_binding hTctx hName hRec hM)
         (v2SuffixLamMatch_preserves_binding_scrutBase hTctx hName hRec hZ)
-        (v2SuffixLamMatch_preserves_binding_scrutStep (ctx₁ := (ctx.bindVar k).bindVar r) (rb := rb)
+        (v2SuffixLamMatch_preserves_binding_scrutStep (ctx₁ := (ctx.bindVar k).bindRecHyp r) (rb := rb)
           (rc := ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, k, r⟩)
-          (by simp [ValCtx.bindVar, hTctx])
+          (by simp [ValCtx.bindRecHyp, ValCtx.bindVar, hTctx])
           (fun y hy =>
             have hner : y ≠ r := by intro heq; subst heq; rw [hNF] at hy; cases hy
-            nameOk_bindVar_v1Only hner (nameOk_bindVar_shared (fun _ => hName y)))
+            nameOk_hide hner (nameOk_bindVar_v1Only hner (nameOk_bindVar_shared (fun _ => hName y))))
           (fun w hw =>
             have hwk : w = k := nameEq_true_iff.mp (by simpa [natStepScrut, v2VarFree] using hw)
-            nameOk_bindVar_v1Only (by rw [hwk]; exact Ne.symm hrk)
-              (nameOk_bindVar_shared (fun _ => hName w)))
-          (by simp [ValCtx.bindVar, hRec, clearRecOn])
+            have hwr : w ≠ r := by rw [hwk]; exact Ne.symm hrk
+            nameOk_hide hwr (nameOk_bindVar_v1Only hwr
+              (nameOk_bindVar_shared (fun _ => hName w))))
+          (by simp [ValCtx.bindRecHyp, ValCtx.bindVar, hRec, clearRecOn])
           (nameEq_false_iff.mp hSelf)
           (by simp [rb, nameEq_refl])
           hRecNew hS)
@@ -2613,17 +2653,17 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
       exact .sufListRec hExpSuf hMem hMScr hSB hOuter
         (v2SuffixMotiveMatch_preserves_binding hTctx hName hRec hM)
         (v2SuffixLamMatch_preserves_binding_scrutBase hTctx hName hRec hZ)
-        (v2SuffixLamMatch_preserves_binding_scrutStep (ctx₁ := ((ctx.bindVar h0).bindVar t).bindVar r) (rb := rb)
+        (v2SuffixLamMatch_preserves_binding_scrutStep (ctx₁ := ((ctx.bindVar h0).bindVar t).bindRecHyp r) (rb := rb)
           (rc := ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, t, r⟩)
-          (by simp [ValCtx.bindVar, hTctx])
+          (by simp [ValCtx.bindRecHyp, ValCtx.bindVar, hTctx])
           (fun y hy =>
             have hner : y ≠ r := by intro heq; subst heq; rw [hNF] at hy; cases hy
-            nameOk_bindVar_v1Only hner
-              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName y))))
+            nameOk_hide hner (nameOk_bindVar_v1Only hner
+              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName y)))))
           (fun w hw =>
-            nameOk_bindVar_v1Only (hrPats w hw)
-              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName w))))
-          (by simp [ValCtx.bindVar, hRec, clearRecOn])
+            nameOk_hide (hrPats w hw) (nameOk_bindVar_v1Only (hrPats w hw)
+              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName w)))))
+          (by simp [ValCtx.bindRecHyp, ValCtx.bindVar, hRec, clearRecOn])
           (nameEq_false_iff.mp hSelf)
           (by simp [rb, nameEq_refl])
           hRecNew hC)

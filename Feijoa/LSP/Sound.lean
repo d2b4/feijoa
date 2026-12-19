@@ -106,6 +106,9 @@ private theorem implicitGlobalHead_erase (ctx : ValCtx) (e : V2Expr) :
 private theorem eraseCtx_bindVar (ctx : ValCtx) (x : Name) :
     (eraseCtxImpSpans ctx).bindVar x = eraseCtxImpSpans (ctx.bindVar x) := rfl
 
+private theorem eraseCtx_bindRecHyp (ctx : ValCtx) (x : Name) :
+    (eraseCtxImpSpans ctx).bindRecHyp x = eraseCtxImpSpans (ctx.bindRecHyp x) := rfl
+
 private theorem eraseCtx_bindDim (ctx : ValCtx) (i : Name) :
     (eraseCtxImpSpans ctx).bindDim i = eraseCtxImpSpans (ctx.bindDim i) := rfl
 
@@ -143,6 +146,9 @@ private theorem checkOpt_erase {go : ValCtx → V2Expr → SExpr → Bool}
   | none => rfl
   | some A => exact ih ctx A A'
 
+private theorem checkV2InstFill_erase (ctx : ValCtx) (fuel : Nat) (a : SExpr) :
+    checkV2InstFill (eraseCtxImpSpans ctx) fuel a = checkV2InstFill ctx fuel a := rfl
+
 private theorem checkV2Args_erase {go : ValCtx → V2Expr → SExpr → Bool}
     (ih : ∀ ctx e v1, go (eraseCtxImpSpans ctx) e v1 = go ctx e v1)
     (ctx : ValCtx) :
@@ -154,10 +160,32 @@ private theorem checkV2Args_erase {go : ValCtx → V2Expr → SExpr → Bool}
       simp only [checkV2Args_consExp, ih ctx a2 a1, checkV2Args_erase ih ctx ms v2s v1s]
   | [], a2 :: v2s, a1 :: v1s => by
       simp only [checkV2Args_consExtra, ih ctx a2 a1, checkV2Args_erase ih ctx [] v2s v1s]
+  | .inst :: ms, v2s, a1 :: v1s => by
+      have h1 : ∀ c : ValCtx, checkV2Args go c (.inst :: ms) v2s (a1 :: v1s) =
+          (match splitInstArg v2s with
+           | some (a2, v2s') =>
+               match go c a2 a1 with
+               | true => checkV2Args go c ms v2s' v1s
+               | false => false
+           | none =>
+               match checkV2InstFill c instFillFuel a1 with
+               | true => checkV2Args go c ms v2s v1s
+               | false => false) := by intro c; cases v2s <;> rfl
+      rw [h1, h1]
+      cases splitInstArg v2s with
+      | some p =>
+          obtain ⟨a2, v2s'⟩ := p
+          dsimp only
+          rw [ih ctx a2 a1, checkV2Args_erase ih ctx ms v2s' v1s]
+      | none =>
+          dsimp only
+          rw [checkV2InstFill_erase ctx instFillFuel a1, checkV2Args_erase ih ctx ms v2s v1s]
   | .implicit :: _, [], [] => rfl
   | .explicit :: _, [], [] => rfl
+  | .inst :: _, [], [] => rfl
   | .implicit :: _, _ :: _, [] | .explicit :: _, [], _ :: _
-  | .explicit :: _, _ :: _, [] | [], [], _ :: _ | [], _ :: _, [] => rfl
+  | .explicit :: _, _ :: _, [] | [], [], _ :: _ | [], _ :: _, []
+  | .inst :: _, _ :: _, [] => rfl
 
 private theorem checkV2ProjLoop_erase {go : ValCtx → V2Expr → SExpr → Bool}
     (ih : ∀ ctx e v1, go (eraseCtxImpSpans ctx) e v1 = go ctx e v1)
@@ -216,7 +244,7 @@ private theorem checkV2Matches_eraseImpSpans :
       have hDir : checkV2Direct (checkV2Matches fuel) (eraseCtxImpSpans ctx) e v1 =
                   checkV2Direct (checkV2Matches fuel) ctx e v1 := by
         cases e <;> unfold checkV2Direct <;>
-          simp only [eraseCtx_bindVar, eraseCtx_bindDim,
+          simp only [eraseCtx_bindVar, eraseCtx_bindRecHyp, eraseCtx_bindDim,
             varVisibleUnqual_erase, varResolvesToImport_erase,
             checkMotive_erase ih, checkOpt_erase ih, checkV2ProjLoop_erase ih, ih, checkV2AnnImplicits,
             checkV2BinOpImplicits,
@@ -238,7 +266,7 @@ private theorem checkV2Matches_eraseImpSpans :
                 | some p =>
                     rcases p with ⟨slot, outerEnv⟩
                     cases slot with
-                    | zeta e' rc? => exact ih { ctx with letEnv := outerEnv, recCtx := rc? } e' v1
+                    | zeta e' rc? => exact ih { ctx with letEnv := boundSinceLet x ctx.letEnv ++ outerEnv, recCtx := rc? } e' v1
                     | _ => rfl
         | _ => rfl
       have hSpine : checkV2AppSpine (checkV2Matches fuel) (eraseCtxImpSpans ctx) e v1 =
@@ -337,13 +365,13 @@ private theorem checkV2BodyRecMatch_erase (fuel : Nat) (ctx : ValCtx) (sd : Self
       unfold checkV2BodyRecMatch
       split
       · simp only [checkMotive_erase (checkV2Matches_eraseImpSpans fuel),
-          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
+          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_bindRecHyp, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
       · rfl
   | listRec x C' z' h' t' r c' sc' =>
       unfold checkV2BodyRecMatch
       split
       · simp only [checkMotive_erase (checkV2Matches_eraseImpSpans fuel),
-          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
+          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_bindRecHyp, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
       · rfl
   | _ => rfl
 
@@ -398,13 +426,13 @@ private theorem checkV2BodyRecSuf_erase (fuel : Nat) (ctx : ValCtx) (sd : SelfDe
       unfold checkV2BodyRecSuf
       split
       · simp only [checkV2SuffixMotive_erase, checkV2SuffixLam_erase,
-          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
+          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_bindRecHyp, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
       · rfl
   | listRec x C' z' h' t' r c' sc' =>
       unfold checkV2BodyRecSuf
       split
       · simp only [checkV2SuffixMotive_erase, checkV2SuffixLam_erase,
-          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
+          eraseCtx_bindScrut, eraseCtx_bindVar, eraseCtx_bindRecHyp, eraseCtx_withRec, checkV2Matches_eraseImpSpans]
       · rfl
   | _ => rfl
 

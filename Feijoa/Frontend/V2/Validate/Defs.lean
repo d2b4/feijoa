@@ -103,7 +103,9 @@ structure RecCtx where
     - `bound`: a real `V1`+`V2` (or `V1`-only) term binder of this name shadowing outer `let`s;
     - `zeta e rc?`: an active `V2`-only zeta-expanded `let` binding carrying its definition-site
       recursion context `rc?`;
-    - `blocked`: a zeta-`let` whose expansion was invalidated by a later binder capturing its RHS.
+    - `blocked`: a zeta-`let` whose expansion was invalidated by a later binder capturing its RHS,
+      or the recursion hypothesis of a surface `match` step, a `V1`-only binder
+      (`ValCtx.bindRecHyp`).
     Keeping blocked markers in place inside the stack (rather than in a flat list) ensures a later
     `let x := ...` never unblocks an outer `let y := x` whose own `x` was already captured. -/
 inductive LetSlot where
@@ -119,6 +121,26 @@ def lookupLet (x : Name) :
       match nameEq x y with
       | true => some (s, rest)
       | false => lookupLet x rest
+
+/-- A `(y, .blocked)` entry, followed by `(y, .bound)`, for each term binder `(y, .bound)` in
+    front of the nearest entry for `x`: the binders that a use of the zeta-`let` `x` sits under and
+    its right-hand side, checked at the use, was not written under. Put in front of the entries
+    outside the `let` (`checkV2LetZeta`), they keep a name that is not in the right-hand side, such
+    as an instance fill (`V2InstFill`), from denoting such a binder. The `.bound` entry behind each
+    `.blocked` one, the shape `ValCtx.bindRecHyp` leaves, keeps the binder blocked when the
+    right-hand side is itself a zeta-`let` variable and this function runs again on the
+    environment it built (`let g := get in let h := g in ...`). A `.blocked` entry on its own, a
+    zeta-`let` that a later binder captured, binds no name the right-hand side was written under,
+    so it is dropped, like a `.zeta` entry. -/
+def boundSinceLet (x : Name) : List (Name × LetSlot) → List (Name × LetSlot)
+  | [] => []
+  | (y, s) :: rest =>
+      match nameEq x y with
+      | true => []
+      | false =>
+          match s with
+          | .bound => (y, .blocked) :: (y, .bound) :: boundSinceLet x rest
+          | .zeta _ _ | .blocked => boundSinceLet x rest
 
 /-- Peel an `SExpr` application spine into its head and arguments, onto `acc`. -/
 def collectSAppAux : SExpr → List SExpr → SExpr × List SExpr
@@ -435,6 +457,15 @@ def ValCtx.bindVar (ctx : ValCtx) (x : Name) : ValCtx :=
     letEnv := letEnvBindVar x ctx.letEnv
     recCtx := clearRecOn x ctx.recCtx }
 
+/-- Bind the recursion hypothesis `r` of a surface `match` step on `Nat` or `List`, a binder only
+    the `V1` side has: like `bindVar`, and then marked `.blocked` in `letEnv`, so `r` is matched by
+    no `V2` name and fills no instance slot (`letNameMatchable`, `V2InstFill`) until a later binder
+    of the same name shadows it. In the right-hand side of a zeta-`let` bound outside the step,
+    checked at a use inside it, `boundSinceLet` blocks `r` as well. -/
+def ValCtx.bindRecHyp (ctx : ValCtx) (r : Name) : ValCtx :=
+  let c := ctx.bindVar r
+  { c with letEnv := (r, .blocked) :: c.letEnv }
+
 /-- Enter a dimension binder `i`: every zeta-`let` whose right-hand side mentions `i` is blocked. -/
 def ValCtx.bindDim (ctx : ValCtx) (i : Name) : ValCtx :=
   { ctx with letEnv := letEnvBindDim i ctx.letEnv }
@@ -483,11 +514,12 @@ def isOwnDeclName (ctx : ValCtx) (x : Name) : Bool :=
 def nameMatchable (ctx : ValCtx) (x : Name) : Bool :=
   letNameMatchable ctx x && !isOwnDeclName ctx x
 
-/-- Whether a list of binder modes contains an implicit one (structural, so the application
-    checker stays free of decidable-equality instances). -/
+/-- Whether a list of binder modes contains an implicit or instance one, a slot the elaborator
+    fills (structural, so the application checker stays free of decidable-equality instances). -/
 def hasImplicitMode : List BinderMode → Bool
   | [] => false
   | .implicit :: _ => true
+  | .inst :: _ => true
   | .explicit :: ms => hasImplicitMode ms
 
 /-- Whether an already-peeled `V2Expr` spine head is an unshadowed global with an implicit
@@ -550,7 +582,9 @@ def peelProjStep (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
       if modNameEq pMod curMod || memMod pMod impMods then
         match projStepArity? env pMod pName with
         | some arity =>
-            if args.length == arity then
+            -- `Nat.beq`, not `==`: `checkV2InstFill` puts this in the application checker's
+            -- closure, which the `ValidateApp` cost ratchet keeps free of `decide`.
+            if Nat.beq args.length arity then
               match args.getLast? with
               | some recv => some (pMod, pName, recv)
               | none => none
@@ -604,13 +638,59 @@ def checkOpt (chk : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
   match a? with | none => true | some A => chk ctx A A'
 
 
+/-- Fuel for `checkV2InstFill`: the longest projection chain an instance slot may hold. The
+    elaborator's search stops at `instSearchDepth`, below it. -/
+def instFillFuel : Nat := 64
+
+/-- `checkV2InstFill` on the fields of `ValCtx` it reads. -/
+def checkV2InstFillAux (tctx : List Name) (letEnv : List (Name × LetSlot)) (env : V2MetaEnv)
+    (curMod : ModName) (impMods : List ModName) : Nat → SExpr → Bool
+  | 0, _ => false
+  | fuel + 1, a =>
+      match a with
+      | .var x [] =>
+          match memName x tctx with
+          | true =>
+              match lookupLet x letEnv with
+              | none | some (.bound, _) => true
+              | some (.zeta _ _, _) | some (.blocked, _) => false
+          | false => false
+      | _ =>
+          match peelProjStep env curMod impMods a with
+          | some (_, _, recv) => checkV2InstFillAux tctx letEnv env curMod impMods fuel recv
+          | none => false
+
+/-- Whether the `V1` term `a` may fill an instance slot (`V2InstFill`): a term variable bound in
+    scope that no zeta-`let` shadows and that is not a `match` step's recursion hypothesis
+    (`letNameMatchable`, `ValCtx.bindRecHyp`), or a declared structure projection
+    (`peelProjStep`) applied to such a fill. The kernel types the fill, so a projection that fills
+    a slot whose type is a class has a class type. Fuel bounds the chain (`instFillFuel`). -/
+def checkV2InstFill (ctx : ValCtx) (fuel : Nat) (a : SExpr) : Bool :=
+  checkV2InstFillAux ctx.tctx ctx.letEnv ctx.metaEnv ctx.curMod ctx.impMods fuel a
+
+/-- The explicit instance argument `{{e}}` at the front of an argument list, and the rest. -/
+def splitInstArg : List V2Expr → Option (V2Expr × List V2Expr)
+  | .unOp .instArg a :: rest => some (a, rest)
+  | _ => none
+
 /-- Check the `V2` arguments `v2s` against the `V1` arguments `v1s` under the binder modes `ms`:
     an implicit slot consumes a `V1` argument only, an explicit slot one of each, and arguments
-    past the known modes are checked as explicit. -/
+    past the known modes are checked as explicit. An instance slot consumes `{{e}}` and a `V1`
+    argument that `e` matches, or else only a `V1` argument that `checkV2InstFill` admits. -/
 @[specialize] def checkV2Args (chk : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) :
     List BinderMode → List V2Expr → List SExpr → Bool
   | [], [], [] => true
   | .implicit :: ms, v2s, _ :: v1s => checkV2Args chk ctx ms v2s v1s
+  | .inst :: ms, v2s, a1 :: v1s =>
+      match splitInstArg v2s with
+      | some (a2, v2s') =>
+          match chk ctx a2 a1 with
+          | true => checkV2Args chk ctx ms v2s' v1s
+          | false => false
+      | none =>
+          match checkV2InstFill ctx instFillFuel a1 with
+          | true => checkV2Args chk ctx ms v2s v1s
+          | false => false
   | .explicit :: ms, a2 :: v2s, a1 :: v1s =>
       match chk ctx a2 a1 with
       | true => checkV2Args chk ctx ms v2s v1s
@@ -904,13 +984,13 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
           checkMotive go ctx m? x C' && go ctx sc sc' && go ctx u0 u0' && go ctx u1 u1'
       | [(.pZero, z), (.pSucc k, s)], .natRec x C' z' k' r s' sc' =>
           nameEq k k' && checkMotive go ctx m? x C' && go ctx z z' && go ctx sc sc' &&
-          go ((ctx.bindVar k).bindVar r) s s' && !v2VarFree r s
+          go ((ctx.bindVar k).bindRecHyp r) s s' && !v2VarFree r s
       | [(.pInl a, u), (.pInr b, v)], .sumRec x C' a' u' b' v' sc' =>
           nameEq a a' && nameEq b b' && checkMotive go ctx m? x C' &&
           go (ctx.bindVar a) u u' && go (ctx.bindVar b) v v' && go ctx sc sc'
       | [(.pNil, z), (.pCons h t, c)], .listRec x C' z' h' t' r c' sc' =>
           nameEq h h' && nameEq t t' && checkMotive go ctx m? x C' && go ctx z z' && go ctx sc sc' &&
-          go (((ctx.bindVar h).bindVar t).bindVar r) c c' && !v2VarFree r c
+          go (((ctx.bindVar h).bindVar t).bindRecHyp r) c c' && !v2VarFree r c
       | [(.pBase, b), (.pLoop i, l)], .s1Rec x C' b' i' l' sc' =>
           nameEq i i' && checkMotive go ctx m? x C' && go ctx b b' && go (ctx.bindDim i) l l' && go ctx sc sc'
       | [(.pNorth, nT), (.pSouth, sT), (.pMerid a i, m)], .suspRec x C' nT' sT' a' i' m' sc' =>
@@ -932,7 +1012,7 @@ def checkV2LetZeta (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e
       go (ctx.bindLet x (match ty? with | some T => .binOp .ann e' T | none => e')) body v1
   | .var x none => match lookupLet x ctx.letEnv with
       | some (.zeta e' rc?, outerEnv) =>
-          go { ctx with letEnv := outerEnv, recCtx := rc? } e' v1
+          go { ctx with letEnv := boundSinceLet x ctx.letEnv ++ outerEnv, recCtx := rc? } e' v1
       | _ => false
   | _ => false
 
@@ -1098,7 +1178,7 @@ def checkV2BodyRecMatch (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) (body : 
           checkMotive (checkV2Matches fuel) ctx m? x C' &&
           checkV2Matches fuel (ctx.bindScrut scrutName [] (.leaf .zero)) z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
-          checkV2Matches fuel ((((ctx.bindVar k).bindVar r).bindScrut scrutName [k] (natStepScrut k)).withRec
+          checkV2Matches fuel ((((ctx.bindVar k).bindRecHyp r).bindScrut scrutName [k] (natStepScrut k)).withRec
             (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩)) s s'
       | _ => false
   | .listRec x C' z' h' t' r c' sc' =>
@@ -1111,7 +1191,7 @@ def checkV2BodyRecMatch (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) (body : 
           checkMotive (checkV2Matches fuel) ctx m? x C' &&
           checkV2Matches fuel (ctx.bindScrut scrutName [] (.leaf .nil)) z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
-          checkV2Matches fuel (((((ctx.bindVar h).bindVar t).bindVar r).bindScrut scrutName [h, t]
+          checkV2Matches fuel (((((ctx.bindVar h).bindVar t).bindRecHyp r).bindScrut scrutName [h, t]
               (listStepScrut h t)).withRec
             (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)) c c'
       | _ => false
@@ -1192,7 +1272,7 @@ def checkV2BodyRecSuf (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo)
           checkV2SuffixMotive fuel ctx suf m? x C' &&
           checkV2SuffixLam fuel (ctx.bindScrut scrutName [] (.leaf .zero)) suf z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
-          checkV2SuffixLam fuel ((((ctx.bindVar k).bindVar r).bindScrut scrutName [k] (natStepScrut k)).withRec
+          checkV2SuffixLam fuel ((((ctx.bindVar k).bindRecHyp r).bindScrut scrutName [k] (natStepScrut k)).withRec
             (some ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, k, r⟩)) suf s s'
       | _ => false
   | .listRec x C' z' h' t' r c' sc' =>
@@ -1209,7 +1289,7 @@ def checkV2BodyRecSuf (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo)
           checkV2SuffixMotive fuel ctx suf m? x C' &&
           checkV2SuffixLam fuel (ctx.bindScrut scrutName [] (.leaf .nil)) suf z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
-          checkV2SuffixLam fuel (((((ctx.bindVar h).bindVar t).bindVar r).bindScrut scrutName [h, t]
+          checkV2SuffixLam fuel (((((ctx.bindVar h).bindVar t).bindRecHyp r).bindScrut scrutName [h, t]
               (listStepScrut h t)).withRec
             (some ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, t, r⟩)) suf c c'
       | _ => false

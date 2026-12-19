@@ -39,7 +39,58 @@ SHADOWING = ["a", "n", "s", "p", "f", "plainOther"]
 ADD_SRC = "def add (m j : Nat) : Nat :=\n  match j with\n  | zero => m\n  | succ i => succ (add m i)\n  end\n\n"
 
 # (label, source template, true witness, false witness[, candidate names for X])
+# Instance arguments (#383): the renamed binder is the instance binder, which the search fills
+# by its type, never by its name.
+BOX_SRC = "structure Box (n : Nat) : U 0 where\n  box_val : Nat\nend\n\ndef get [B : Box zero] : Nat := B.box_val\n\n"
+
 TEMPLATES = [
+    ("instance-binder",
+     BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat := get\n",
+     f"theorem w : f {{{{Box_mk ({TWO})}}}} zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n"),
+    # The body never names the inner binder, so renaming it onto the instance binder's name is
+    # ordinary shadowing: the only match is then a shadowed hypothesis, refused with NAME_CAPTURE.
+    ("instance-shadowed-by-inner-binder",
+     BOX_SRC + "def f [B0 : Box zero] (n : Nat) : Nat := (fun (X : Nat) => get) n\n",
+     f"theorem w : f {{{{Box_mk ({TWO})}}}} zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n",
+     NAMES + SHADOWING + ["B0"],
+     {"B0"}),
+    # Shadowed hypotheses are candidates like the others (review of #393). Two hypotheses whose
+    # parents both fit, with `ishprop_box` in scope (rule 8): the search takes `B1.toBox`, and
+    # renaming the unused inner binder onto `B1` is a capture, not a silent switch to `B0`.
+    ("instance-two-hyps-shadowed",
+     BOX_SRC + "axiom ishprop_box (p q : Box zero) : p = q\n\n"
+     "structure Big : U 0 extends Box zero where\n  big_x : Nat\nend\n\n"
+     "def f [B0 : Big] [B1 : Big] (n : Nat) : Nat := (fun (X : Nat) => get) n\n",
+     f"theorem w : f {{{{Big_mk (Box_mk zero) zero}}}} {{{{Big_mk (Box_mk ({TWO})) zero}}}} zero = {TWO} := <i> {TWO}\n",
+     f"theorem w : f {{{{Big_mk (Box_mk zero) zero}}}} {{{{Big_mk (Box_mk ({TWO})) zero}}}} zero = zero := <i> zero\n",
+     NAMES + SHADOWING + ["B0", "B1"],
+     {"B1"}),
+    # A slot that unification, not the search, solves with a hypothesis a pattern binder shadows.
+    ("instance-solved-shadowed",
+     BOX_SRC + "def wit [B : Box zero] : get {{B}} = B.box_val := <i> B.box_val\n\n"
+     "def u [B0 : Box zero] (n : Nat) : get {{B0}} = B0.box_val :=\n"
+     "  match n with\n  | zero => wit\n  | succ X => wit\n  end\n",
+     f"theorem w : get {{{{Box_mk ({TWO})}}}} = {TWO} := u {{{{Box_mk ({TWO})}}}} zero\n",
+     f"theorem w : get {{{{Box_mk ({TWO})}}}} = zero := u {{{{Box_mk ({TWO})}}}} zero\n",
+     NAMES + SHADOWING + ["B0"],
+     {"B0"}),
+    # A slot that fails only because a later slot was captured (review of #393): the capture is
+    # reported, not the earlier slot's `INSTANCE_AMBIGUOUS`.
+    ("instance-capture-reported-first",
+     "structure Box (n : Nat) : U 0 where\n  box_p : n = n\nend\n\n"
+     "structure Tag (n : Nat) : U 0 where\n  tag_n : Nat;\n  tag_p : n = n\nend\n\n"
+     "def both {n : Nat} [B : Box n] [T : Tag n] : Nat := succ (succ n)\n\n"
+     "def f [P : Box zero] [Q : Box (succ zero)] [B0 : Tag zero] (m : Nat) : Nat := (fun (X : Nat) => both) m\n",
+     f"theorem w : f {{{{Box_mk (<i> zero)}}}} {{{{Box_mk (<i> succ zero)}}}} {{{{Tag_mk zero (<i> zero)}}}} zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Box_mk (<i> zero)}} {{Box_mk (<i> succ zero)}} {{Tag_mk zero (<i> zero)}} zero = zero := <i> zero\n",
+     NAMES + SHADOWING + ["B0"],
+     {"B0"}),
+    ("instance-binder-rec",
+     BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat :=\n  match n with\n  | zero => get\n  | succ k => f k\n  end\n",
+     f"theorem w : f {{{{Box_mk ({TWO})}}}} (succ zero) = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Box_mk (succ (succ zero))}} (succ zero) = zero := <i> zero\n"),
     ("nat-match-nonrec",
      "def f (X : Nat) (n : Nat) : Nat :=\n  match n with\n  | zero => zero\n  | succ k => X\n  end\n",
      f"theorem w : f ({TWO}) (succ zero) = {TWO} := <i> {TWO}\n",

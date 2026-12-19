@@ -2456,6 +2456,14 @@ example :
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
   @Feijoa.Frontend.V2.checkV2CharModules_sound
 
+-- ADR-19 stage 1 (issue #383): an instance slot of an accepted module holds a hypothesis or a
+-- declared structure projection of an admitted fill; `checkV2Args_sound` uses it for `.inst`.
+example :
+    ∀ {ctx : Feijoa.Frontend.V2.ValCtx} {fuel : Nat} {a : Feijoa.Frontend.SExpr},
+      Feijoa.Frontend.V2.checkV2InstFill ctx fuel a = true →
+      Feijoa.Frontend.V2.V2InstFill ctx a :=
+  @Feijoa.Frontend.V2.checkV2InstFill_sound
+
 example :
     ∀ {pref suffix : List Feijoa.Frontend.SModule} {stPref : Feijoa.Frontend.CheckState}
       {fuel : Nat} {report : Feijoa.Frontend.CheckCharReport},
@@ -2560,6 +2568,7 @@ example :
 #print axioms Feijoa.Frontend.V2.checkV2Matches_letZeta_boundDim_preserves_binding
 #print axioms Feijoa.Frontend.V2.checkV2ValidatedModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModules_sound
+#print axioms Feijoa.Frontend.V2.checkV2InstFill_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict_sound
 
