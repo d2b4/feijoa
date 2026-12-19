@@ -447,9 +447,9 @@ theorem twinFlipRef_eq : (n : Nat) → twinFlipRef n = Id.run (twinFlipM n)
 
 /-! ### Call-by-value traps (issue #366)
 
-`feijoa-audit --cbv-probe` reads these. It reports and never fails, so the research-log entry of
-2026-12-19 gives the command and what each fixture must show; the default `verify.sh` does not run
-it. -/
+`feijoa-audit --cbv-probe` reads these. It reports and never fails, so
+`scripts/test-verify-gates.sh` pins each fixture's finding count in both modes; the research-log
+entry of 2026-12-19 explains each row. The default `verify.sh` runs the probe on nothing else. -/
 
 /-- `withLamExpected` before #249: the synthesis result `kNone` is taken by value. -/
 def lamExpectedEager (expected : Option Nat) (kNone : Nat) (kSome : Nat → Nat) : Nat :=
@@ -511,6 +511,26 @@ def strictLetHit : List CbvTag → Nat
 def strictLetLoopHit : Nat → List CbvTag → Nat
   | 0, _ => 0
   | fuel + 1, ts => strictLetStep (strictLetLoopHit fuel) ts
+
+/-- `strictLetStep` with a `Bool` parameter, so a partial application of it goes through the
+    compiler's `strictLetBoxedStep._boxed` wrapper (#380 review). -/
+@[noinline] def strictLetBoxedStep (go : List CbvTag → Nat) (flag : Bool) : List CbvTag → Nat
+  | [] => 0
+  | t :: ts =>
+      let r := go ts
+      match t with
+      | .keep => r
+      | .bump => if flag then r + 1 else r
+      | .stop => 0
+
+/-- Applies a function, so the step function below is passed partially applied. -/
+@[noinline] def applyTo (f : List CbvTag → Nat) (ts : List CbvTag) : Nat := f ts
+
+/-- Ties the knot through `pap strictLetBoxedStep._boxed`: the callback is recorded on the wrapper
+    and must count for `strictLetBoxedStep` as well. -/
+def strictLetBoxedLoopHit : Nat → Bool → List CbvTag → Nat
+  | 0, _, _ => 0
+  | fuel + 1, flag, ts => applyTo (strictLetBoxedStep (strictLetBoxedLoopHit fuel flag) flag) ts
 
 /-- The same strict `let` through a callback that no caller in scope supplies, so the probe cannot
     tell it is recursive: reported only with `--cbv-all-closures`. -/

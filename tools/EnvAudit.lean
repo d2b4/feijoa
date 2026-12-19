@@ -1175,7 +1175,9 @@ partial def irApplications : FnBody → List (Name × Array Arg)
     function that passes itself as `recTm` would), or captures the result of a call into it (as
     `checkAll` builds `bidirStep`'s `recTy` and `recTm` from its own result for one size less). A
     call through such a parameter is a recursive call. A closure that `d` received and passes on
-    is not seen. -/
+    is not seen. A callback given to a compiler-generated wrapper `c._boxed` (which a partial
+    application of a function with a scalar or borrowed parameter goes through) is recorded on
+    `c` as well: the wrapper only forwards its parameters, in order, to `c`. -/
 def recCallbacks (comp : Std.HashMap Name Nat) (decls : List Decl) : Std.HashMap Name (List Nat) :=
   Id.run do
   let mut out : Std.HashMap Name (List Nat) := {}
@@ -1191,6 +1193,8 @@ def recCallbacks (comp : Std.HashMap Name Nat) (decls : List Decl) : Std.HashMap
           if let some (.var v) := ys[i]? then
             if recClosures.contains v then
               out := out.insert c (i :: out.getD c [])
+              if let .str c' "_boxed" := c then
+                out := out.insert c' (i :: out.getD c' [])
   return out
 
 /-- The probe over the IR declarations `decls`: the conditionally dead parameters of each, then
