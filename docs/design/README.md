@@ -25,6 +25,7 @@ This document defines the overall system architecture, compares the candidate ch
 | [Deterministic kernel step budget](step-budget.md) | Design note (`D10` follow-up) comparing depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |
 | [Ring and field automation](ring-automation.md) | Design note (PLAN item 3): a `V2` `ring` tactic that emits kernel-checked rewrite chains, with a spike measured on the identities Quince's Dedekind reals need |
 | [Linear arithmetic automation](linarith.md) | Design note (PLAN item 3, #313): a `V2` `linarith` priced by a certificate-search spike over the 138 goals Quince's Dedekind reals pass to `linarith` |
+| [Restricted instance arguments](instance-args.md) | Design note (ADR-19 step 2, #350): instance binders, methods and declared instances, the `V2ArgsMatch` slot rule and its theorem, with a spike over three `lib/Hierarchy` modules |
 
 ## Checking architecture comparison
 

@@ -1,0 +1,147 @@
+-- Ported from Quince: theories/Hierarchy/OrderedField.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Lemmas on ordered rings, strictly ordered rings, and ordered fields: mixed strict and
+-- non-strict transitivity, positivity of `of_nat (succ n)`, sign of a difference, sums of
+-- positive and non-negative elements, decidable paths and `le`/`lt` decision from
+-- trichotomy, and positivity of the inverse of a positive element.
+
+module Hierarchy.OrderedField
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+
+-- ============================================================================
+-- 1. Strictly ordered rings
+-- ============================================================================
+
+section OrderedRingLemmas
+  universe u v
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {le : Le.{u, v} A}
+    [OR : IsOrderedRing.{u, v} plus mult z o neg le]
+  include OR
+
+  theorem of_nat_nonneg (n : Nat) : le z (of_nat.{u} plus z o n) :=
+    match n with
+    | zero => preorder_reflexive z
+    | succ k =>
+        ordered_ring_plus_nonneg.{u, v} o (of_nat.{u} plus z o k)
+          OR.ordered_ring_zero_le_one (of_nat_nonneg.{u, v} k)
+    end
+end OrderedRingLemmas
+
+section StrictOrderedRingLemmas
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    [SOR : IsStrictOrderedRing.{u, v, w} plus mult z o neg le lt]
+  include SOR
+
+  theorem lt_le_trans (x y z0 : A) (p : lt x y) (q : le y z0) : lt x z0 :=
+    snd (SOR.strict_ordered_ring_lt_iff x z0)
+      (preorder_transitive x y z0 (strict_ordered_ring_lt_le.{u, v, w} x y p) q,
+       fun r => strict_ordered_ring_lt_not_le.{u, v, w} x y p (preorder_transitive y z0 x q r))
+
+  theorem le_lt_trans (x y z0 : A) (p : le x y) (q : lt y z0) : lt x z0 :=
+    snd (SOR.strict_ordered_ring_lt_iff x z0)
+      (preorder_transitive x y z0 p (strict_ordered_ring_lt_le.{u, v, w} y z0 q),
+       fun r => strict_ordered_ring_lt_not_le.{u, v, w} y z0 q (preorder_transitive z0 x y r p))
+
+  theorem of_nat_pos (n : Nat) : lt z (of_nat.{u} plus z o (succ n)) :=
+    lt_le_trans.{u, v, w} z o (plus o (of_nat.{u} plus z o n)) SOR.strict_ordered_ring_zero_lt_one
+      (transport.{u, v} (fun v0 => le v0 (plus o (of_nat.{u} plus z o n))) (monoid_unit_r o)
+        (ordered_ring_plus_le_l o z (of_nat.{u} plus z o n) (of_nat_nonneg.{u, v} n)))
+
+  theorem lt_of_sub_pos (x y : A) (p : lt z (plus y (neg x))) : lt x y :=
+    transport.{u, w} (fun v0 => lt v0 y) (monoid_unit_l x)
+      (transport.{u, w} (fun v0 => lt (plus z x) v0)
+        (trans.{u} (sym.{u} (sg_assoc y (neg x) x))
+          (trans.{u} (ap.{u, u} (plus y) (group_inv_l x)) (monoid_unit_r y)))
+        (strict_ordered_ring_plus_lt_r.{u, v, w} z (plus y (neg x)) x p))
+
+  theorem sub_pos_of_lt (x y : A) (p : lt x y) : lt z (plus y (neg x)) :=
+    transport.{u, w} (fun v0 => lt v0 (plus y (neg x))) (group_inv_r x)
+      (strict_ordered_ring_plus_lt_r.{u, v, w} x y (neg x) p)
+
+  def ne_of_lt (x y : A) (p : lt x y) (e : x = y) : Empty :=
+    strict_order_irreflexive x (transport.{u, w} (fun v0 => lt x v0) (sym.{u} e) p)
+
+  theorem neg_pos_of_neg (x : A) (p : lt x z) : lt z (neg x) :=
+    transport.{u, w} (fun v0 => lt z v0) (monoid_unit_l (neg x))
+      (transport.{u, w} (fun v0 => lt v0 (plus z (neg x))) (group_inv_r x)
+        (strict_ordered_ring_plus_lt_r.{u, v, w} x z (neg x) p))
+
+  theorem plus_pos_nonneg (x y : A) (p : lt z x) (q : le z y) : lt z (plus x y) :=
+    lt_le_trans.{u, v, w} z (plus x z) (plus x y)
+      (transport.{u, w} (fun v0 => lt z v0) (sym.{u} (monoid_unit_r x)) p)
+      (ordered_ring_plus_le_l x z y q)
+
+  theorem plus_nonneg_pos (x y : A) (p : le z x) (q : lt z y) : lt z (plus x y) :=
+    transport.{u, w} (fun v0 => lt z v0) (abgroup_comm y x) (plus_pos_nonneg.{u, v, w} y x q p)
+
+  theorem mult_pos_nonneg (x y : A) (p : lt z x) (q : le z y) : le z (mult x y) :=
+    ordered_ring_mult_nonneg x y (strict_ordered_ring_lt_le.{u, v, w} z x p) q
+end StrictOrderedRingLemmas
+
+-- ============================================================================
+-- 2. Ordered fields
+-- ============================================================================
+
+section OrderedFieldLemmas
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    [OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt]
+  include OF
+
+  def ordered_field_decidable_paths : DecidablePaths.{u} A :=
+    fun x y =>
+      match OF.ordered_field_trichotomy x y with
+      | inl s =>
+          match s with
+          | inl l => inr (ne_of_lt.{u, v, w} x y l)
+          | inr e => inl e
+          end
+      | inr g => inr (fun e => ne_of_lt.{u, v, w} y x g (sym.{u} e))
+      end
+
+  def le_lt_dec (x y : A) : Sum (le x y) (lt y x) :=
+    match OF.ordered_field_trichotomy x y return (_. Sum (le x y) (lt y x)) with
+    | inl s =>
+        match s return (_. Sum (le x y) (lt y x)) with
+        | inl l => inl (strict_ordered_ring_lt_le.{u, v, w} x y l)
+        | inr e => inl (transport.{u, v} (fun v0 => le x v0) e (preorder_reflexive x))
+        end
+    | inr g => inr g
+    end
+
+  theorem inv_pos (x : A) (p : lt z x) : lt z (inv x) :=
+    (fun (hi : mult x (inv x) = o) =>
+      match OF.ordered_field_trichotomy z (inv x) return (_. lt z (inv x)) with
+      | inl s =>
+          match s return (_. lt z (inv x)) with
+          | inl l => l
+          | inr e =>
+              emptyRec _
+                (decfield_nontrivial
+                  (trans.{u}
+                    (trans.{u} (sym.{u} hi) (ap.{u, u} (mult x) (sym.{u} e)))
+                    (ring_mult_0_r.{u} x)))
+          end
+      | inr g =>
+          emptyRec _
+            (strict_order_irreflexive z
+              (strict_order_transitive z o z strict_ordered_ring_zero_lt_one
+                (transport.{u, w} (fun v0 => lt o v0) (ring_mult_0_r.{u} x)
+                  (transport.{u, w} (fun v0 => lt v0 (mult x z)) hi
+                    (strict_ordered_ring_mult_lt_l x (inv x) z p g)))))
+      end)
+      (decfield_mult_inv x (fun e => ne_of_lt.{u, v, w} z x p (sym.{u} e)))
+end OrderedFieldLemmas

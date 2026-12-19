@@ -1,0 +1,305 @@
+-- Ported from Quince: theories/Hierarchy/Ring.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Classes.interfaces.abstract_algebra (`IsSemiCRing`, `IsRing`, `IsCRing`, `IsIntegralDomain`), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Semirings (`IsSemiRing`), rings (`IsRing`), commutative rings (`IsCommutativeRing`), and
+-- integral domains (`IsIntegralDomain`) as `M10.3` property structures over explicit
+-- operations (`Plus`, `Mult`, `Zero`, `One`, `Neg`), together with absorption, negation,
+-- product-interchange, cancellation lemmas, and `Bool` examples.
+--
+-- `Funext` is dropped (proved in Feijoa); `merely` is `Trunc`; `mult_bool_and'` is renamed
+-- `mult_bool_and_prime`; `Defined` is `def`, `Qed` is `theorem`.
+
+module Hierarchy.Ring
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Group
+
+-- ============================================================================
+-- 1. Semirings
+-- ============================================================================
+
+structure IsSemiRing.{u} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) : U u where
+  semiring_plus_monoid : IsCommutativeMonoid.{u} plus z;
+  semiring_mult_monoid : IsMonoid.{u} mult o;
+  semiring_distr_l : Pi (x y z0 : A) -> mult x (plus y z0) = plus (mult x y) (mult x z0);
+  semiring_distr_r : Pi (x y z0 : A) -> mult (plus x y) z0 = plus (mult x z0) (mult y z0);
+  semiring_absorb_l : Pi (x : A) -> mult z x = z;
+  semiring_absorb_r : Pi (x : A) -> mult x z = z
+end
+
+theorem ishprop_issemiring.{u} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) :
+    isProp.{u} (IsSemiRing.{u} plus mult z o) :=
+  fun p q =>
+    let hA : isSet.{u} A := p.semiring_plus_monoid.sg_set in
+    <i> IsSemiRing_mk
+      ((ishprop_iscommutativemonoid.{u} plus z p.semiring_plus_monoid q.semiring_plus_monoid) @ i)
+      ((ishprop_ismonoid.{u} mult o p.semiring_mult_monoid q.semiring_mult_monoid) @ i)
+      (fun x y z0 => (hA (mult x (plus y z0)) (plus (mult x y) (mult x z0))
+        (p.semiring_distr_l x y z0) (q.semiring_distr_l x y z0)) @ i)
+      (fun x y z0 => (hA (mult (plus x y) z0) (plus (mult x z0) (mult y z0))
+        (p.semiring_distr_r x y z0) (q.semiring_distr_r x y z0)) @ i)
+      (fun x => (hA (mult z x) z (p.semiring_absorb_l x) (q.semiring_absorb_l x)) @ i)
+      (fun x => (hA (mult x z) z (p.semiring_absorb_r x) (q.semiring_absorb_r x)) @ i)
+
+-- ============================================================================
+-- 2. Rings
+-- ============================================================================
+
+structure IsRing.{u} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A) : U u where
+  ring_plus_group : IsAbGroup.{u} plus z neg;
+  ring_mult_monoid : IsMonoid.{u} mult o;
+  ring_distr_l : Pi (x y z0 : A) -> mult x (plus y z0) = plus (mult x y) (mult x z0);
+  ring_distr_r : Pi (x y z0 : A) -> mult (plus x y) z0 = plus (mult x z0) (mult y z0)
+end
+
+theorem ishprop_isring.{u} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A) :
+    isProp.{u} (IsRing.{u} plus mult z o neg) :=
+  fun p q =>
+    let hA : isSet.{u} A := p.ring_plus_group.sg_set in
+    <i> IsRing_mk
+      ((ishprop_isabgroup.{u} plus z neg p.ring_plus_group q.ring_plus_group) @ i)
+      ((ishprop_ismonoid.{u} mult o p.ring_mult_monoid q.ring_mult_monoid) @ i)
+      (fun x y z0 => (hA (mult x (plus y z0)) (plus (mult x y) (mult x z0))
+        (p.ring_distr_l x y z0) (q.ring_distr_l x y z0)) @ i)
+      (fun x y z0 => (hA (mult (plus x y) z0) (plus (mult x z0) (mult y z0))
+        (p.ring_distr_r x y z0) (q.ring_distr_r x y z0)) @ i)
+
+section RingLemmas
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} [R : IsRing.{u} plus mult z o neg]
+  include R
+
+  theorem ring_mult_0_l (x : A) : mult z x = z :=
+    group_cancel_l.{u} (mult z x) (mult z x) z
+      (trans.{u}
+        (trans.{u} (sym.{u} (R.ring_distr_r z z x))
+          (ap.{u, u} (fun w => mult w x) (monoid_unit_l z)))
+        (sym.{u} (monoid_unit_r (mult z x))))
+
+  theorem ring_mult_0_r (x : A) : mult x z = z :=
+    group_cancel_l.{u} (mult x z) (mult x z) z
+      (trans.{u}
+        (trans.{u} (sym.{u} (R.ring_distr_l x z z))
+          (ap.{u, u} (mult x) (monoid_unit_l z)))
+        (sym.{u} (monoid_unit_r (mult x z))))
+
+  instance def issemiring_isring : IsSemiRing.{u} plus mult z o :=
+    IsSemiRing_mk
+      (iscommutativemonoid_isabgroup.{u})
+      R.ring_mult_monoid
+      R.ring_distr_l
+      R.ring_distr_r
+      (ring_mult_0_l.{u})
+      (ring_mult_0_r.{u})
+
+  theorem ring_neg_mult_l (x y : A) : mult (neg x) y = neg (mult x y) :=
+    group_inv_unique.{u} (mult x y) (mult (neg x) y)
+      (trans.{u} (sym.{u} (R.ring_distr_r x (neg x) y))
+        (trans.{u} (ap.{u, u} (fun w => mult w y) (group_inv_r x))
+          (ring_mult_0_l.{u} y)))
+
+  theorem ring_neg_mult_r (x y : A) : mult x (neg y) = neg (mult x y) :=
+    group_inv_unique.{u} (mult x y) (mult x (neg y))
+      (trans.{u} (sym.{u} (R.ring_distr_l x y (neg y)))
+        (trans.{u} (ap.{u, u} (mult x) (group_inv_r y))
+          (ring_mult_0_r.{u} x)))
+
+  def ring_neg_neg (x : A) : neg (neg x) = x :=
+    group_inv_inv.{u} x
+end RingLemmas
+
+-- ============================================================================
+-- 3. Commutative rings
+-- ============================================================================
+
+structure IsCommutativeRing.{u} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A) : U u
+  extends IsRing.{u} plus mult z o neg where
+  cring_mult_comm : Pi (x y : A) -> mult x y = mult y x
+end
+
+theorem ishprop_iscommutativering.{u} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A) :
+    isProp.{u} (IsCommutativeRing.{u} plus mult z o neg) :=
+  fun p q =>
+    let hA : isSet.{u} A := p.ring_plus_group.sg_set in
+    <i> IsCommutativeRing_mk
+      ((ishprop_isring.{u} plus mult z o neg p.toIsRing q.toIsRing) @ i)
+      (fun x y => (hA (mult x y) (mult y x) (p.cring_mult_comm x y) (q.cring_mult_comm x y)) @ i)
+
+instance def iscommutativemonoid_mult_iscommutativering.{u} {A : U u}
+    {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A}
+    [C : IsCommutativeRing.{u} plus mult z o neg] : IsCommutativeMonoid.{u} mult o :=
+  IsCommutativeMonoid_mk C.ring_mult_monoid C.cring_mult_comm
+
+theorem cring_mult_interchange.{u} {A : U u}
+    {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A}
+    [C : IsCommutativeRing.{u} plus mult z o neg] (a b c d : A) :
+    mult (mult a b) (mult c d) = mult (mult a c) (mult b d) :=
+  commonoid_interchange.{u} a b c d
+
+-- ============================================================================
+-- 4. Integral domains
+-- ============================================================================
+
+structure IsIntegralDomain.{u} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A) : U u
+  extends IsCommutativeRing.{u} plus mult z o neg where
+  intdom_nontrivial : Path A o z -> Empty;
+  intdom_zero_product : Pi (x y : A) -> mult x y = z -> Trunc (Sum (Path A x z) (Path A y z))
+end
+
+theorem ishprop_isintegraldomain.{u} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A) :
+    isProp.{u} (IsIntegralDomain.{u} plus mult z o neg) :=
+  fun p q =>
+    <i> IsIntegralDomain_mk
+      ((ishprop_iscommutativering.{u} plus mult z o neg p.toIsCommutativeRing q.toIsCommutativeRing) @ i)
+      (fun e => (isPropEmpty (p.intdom_nontrivial e) (q.intdom_nontrivial e)) @ i)
+      (fun x y e => (isPropTrunc.{u} (p.intdom_zero_product x y e) (q.intdom_zero_product x y e)) @ i)
+
+section IntegralDomainLemmas
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} [D : IsIntegralDomain.{u} plus mult z o neg]
+  include D
+
+  theorem intdom_mult_cancel_l (x a b : A) (nx : x = z -> Empty) (e : mult x a = mult x b) : a = b :=
+    let h : mult x (plus a (neg b)) = z :=
+      trans.{u} (D.ring_distr_l x a (neg b))
+        (trans.{u} (ap011.{u, u, u} plus e (ring_neg_mult_r.{u} x b)) (group_inv_r (mult x b)))
+    in
+    @truncRecProp.{u, u} (Sum (Path A x z) (Path A (plus a (neg b)) z)) (Path A a b)
+      (D.ring_plus_group.sg_set a b)
+      (fun s =>
+        match s with
+        | inl ex => emptyRec _ (nx ex)
+        | inr eab => group_cancel_r.{u} (neg b) a b (trans.{u} eab (sym.{u} (group_inv_r b)))
+        end)
+      (D.intdom_zero_product x (plus a (neg b)) h)
+
+  theorem intdom_mult_cancel_r (x a b : A) (nx : x = z -> Empty) (e : mult a x = mult b x) : a = b :=
+    intdom_mult_cancel_l.{u} x a b nx
+      (trans.{u} (trans.{u} (D.cring_mult_comm x a) e) (D.cring_mult_comm b x))
+
+  theorem intdom_zero_product_l (x y : A) (nx : x = z -> Empty) (p : mult x y = z) : y = z :=
+    @truncRecProp.{u, u} (Sum (Path A x z) (Path A y z)) (Path A y z)
+      (D.ring_plus_group.sg_set y z)
+      (fun s =>
+        match s with
+        | inl ex => emptyRec _ (nx ex)
+        | inr ey => ey
+        end)
+      (D.intdom_zero_product x y p)
+
+  theorem intdom_zero_product_r (x y : A) (ny : y = z -> Empty) (p : mult x y = z) : x = z :=
+    @truncRecProp.{u, u} (Sum (Path A x z) (Path A y z)) (Path A x z)
+      (D.ring_plus_group.sg_set x z)
+      (fun s =>
+        match s with
+        | inl ex => ex
+        | inr ey => emptyRec _ (ny ey)
+        end)
+      (D.intdom_zero_product x y p)
+end IntegralDomainLemmas
+
+-- ============================================================================
+-- 5. Examples on `Bool`
+-- ============================================================================
+
+def plus_bool_or : Plus.{0} Bool := orb
+def mult_bool_and : Mult.{0} Bool := andb
+def zero_bool_false : Zero.{0} Bool := false
+def one_bool_true : One.{0} Bool := true
+
+theorem issemiring_bool_or_and :
+    IsSemiRing.{0} plus_bool_or mult_bool_and zero_bool_false one_bool_true :=
+  IsSemiRing_mk
+    iscommutativemonoid_orb
+    iscommutativemonoid_andb.toIsMonoid
+    (fun x y z0 =>
+      match x with
+      | true => <i> orb y z0
+      | false => <i> false
+      end)
+    (fun x y z0 =>
+      match x with
+      | true =>
+          match z0 with
+          | true => <i> true
+          | false =>
+              match y with
+              | true => <i> false
+              | false => <i> false
+              end
+          end
+      | false => <i> andb y z0
+      end)
+    (fun _ => <i> false)
+    (fun x =>
+      match x with
+      | true => <i> false
+      | false => <i> false
+      end)
+
+def plus_bool_xor : Plus.{0} Bool := xorb
+def mult_bool_and_prime : Mult.{0} Bool := andb
+def zero_bool : Zero.{0} Bool := false
+def one_bool : One.{0} Bool := true
+def neg_bool : Neg.{0} Bool := fun b => b
+
+def iscommutativering_bool :
+    IsCommutativeRing.{0} plus_bool_xor mult_bool_and_prime zero_bool one_bool neg_bool :=
+  IsCommutativeRing_mk
+    (IsRing_mk
+      isabgroup_xorb
+      iscommutativemonoid_andb.toIsMonoid
+      (fun x y z0 =>
+        match x with
+        | true => <i> xorb y z0
+        | false => <i> false
+        end)
+      (fun x y z0 =>
+        match x with
+        | true =>
+            match y with
+            | true =>
+                match z0 with
+                | true => <i> false
+                | false => <i> false
+                end
+            | false =>
+                match z0 with
+                | true => <i> true
+                | false => <i> false
+                end
+            end
+        | false => <i> andb y z0
+        end))
+    iscommutativemonoid_andb.commonoid_comm
+
+def isintegraldomain_bool :
+    IsIntegralDomain.{0} plus_bool_xor mult_bool_and_prime zero_bool one_bool neg_bool :=
+  IsIntegralDomain_mk
+    iscommutativering_bool
+    true_ne_false
+    (fun x y =>
+      match x return (x0. mult_bool_and_prime x0 y = zero_bool -> Trunc (Sum (Path Bool x0 zero_bool) (Path Bool y zero_bool))) with
+      | true =>
+          match y return (y0. mult_bool_and_prime true y0 = zero_bool -> Trunc (Sum (Path Bool true zero_bool) (Path Bool y0 zero_bool))) with
+          | true => fun p => emptyRec _ (true_ne_false p)
+          | false => fun _ => inTrunc (inr (<i> false))
+          end
+      | false => fun _ => inTrunc (inl (<i> false))
+      end)
+
+theorem bool_ring_neg_one : neg_bool true = true := <i> true
