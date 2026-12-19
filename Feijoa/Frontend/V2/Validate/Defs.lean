@@ -122,11 +122,16 @@ def lookupLet (x : Name) :
       | true => some (s, rest)
       | false => lookupLet x rest
 
-/-- A `(y, .blocked)` entry for each term binder `(y, .bound)` in front of the nearest entry for
-    `x`: the binders that a use of the zeta-`let` `x` sits under and its right-hand side, checked at
-    the use, was not written under. Put in front of the entries outside the `let` (`checkV2LetZeta`),
-    they keep a name that is not in the right-hand side, such as an instance fill
-    (`V2InstFill`), from denoting such a binder. -/
+/-- A `(y, .blocked)` entry, followed by `(y, .bound)`, for each term binder `(y, .bound)` in
+    front of the nearest entry for `x`: the binders that a use of the zeta-`let` `x` sits under and
+    its right-hand side, checked at the use, was not written under. Put in front of the entries
+    outside the `let` (`checkV2LetZeta`), they keep a name that is not in the right-hand side, such
+    as an instance fill (`V2InstFill`), from denoting such a binder. The `.bound` entry behind each
+    `.blocked` one, the shape `ValCtx.bindRecHyp` leaves, keeps the binder blocked when the
+    right-hand side is itself a zeta-`let` variable and this function runs again on the
+    environment it built (`let g := get in let h := g in ...`). A `.blocked` entry on its own, a
+    zeta-`let` that a later binder captured, binds no name the right-hand side was written under,
+    so it is dropped, like a `.zeta` entry. -/
 def boundSinceLet (x : Name) : List (Name × LetSlot) → List (Name × LetSlot)
   | [] => []
   | (y, s) :: rest =>
@@ -134,7 +139,7 @@ def boundSinceLet (x : Name) : List (Name × LetSlot) → List (Name × LetSlot)
       | true => []
       | false =>
           match s with
-          | .bound => (y, .blocked) :: boundSinceLet x rest
+          | .bound => (y, .blocked) :: (y, .bound) :: boundSinceLet x rest
           | .zeta _ _ | .blocked => boundSinceLet x rest
 
 /-- Peel an `SExpr` application spine into its head and arguments, onto `acc`. -/

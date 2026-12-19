@@ -76,6 +76,17 @@ TEMPLATES = [
      f"theorem w : get {{{{Box_mk ({TWO})}}}} = zero := u {{{{Box_mk ({TWO})}}}} zero\n",
      NAMES + SHADOWING + ["B0"],
      {"B0"}),
+    # A slot that fails only because a later slot was captured (review of #393): the capture is
+    # reported, not the earlier slot's `INSTANCE_AMBIGUOUS`.
+    ("instance-capture-reported-first",
+     "structure Box (n : Nat) : U 0 where\n  box_p : n = n\nend\n\n"
+     "structure Tag (n : Nat) : U 0 where\n  tag_n : Nat;\n  tag_p : n = n\nend\n\n"
+     "def both {n : Nat} [B : Box n] [T : Tag n] : Nat := succ (succ n)\n\n"
+     "def f [P : Box zero] [Q : Box (succ zero)] [B0 : Tag zero] (m : Nat) : Nat := (fun (X : Nat) => both) m\n",
+     f"theorem w : f {{{{Box_mk (<i> zero)}}}} {{{{Box_mk (<i> succ zero)}}}} {{{{Tag_mk zero (<i> zero)}}}} zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Box_mk (<i> zero)}} {{Box_mk (<i> succ zero)}} {{Tag_mk zero (<i> zero)}} zero = zero := <i> zero\n",
+     NAMES + SHADOWING + ["B0"],
+     {"B0"}),
     ("instance-binder-rec",
      BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat :=\n  match n with\n  | zero => get\n  | succ k => f k\n  end\n",
      f"theorem w : f {{{{Box_mk ({TWO})}}}} (succ zero) = {TWO} := <i> {TWO}\n",

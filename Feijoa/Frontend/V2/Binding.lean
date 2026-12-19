@@ -279,7 +279,8 @@ private theorem nameOk_of_lookupZeta {d1 t1 letEnv t2 x rhs rc? outerEnv}
           simp only [Bool.false_eq_true, ↓reduceIte] at hOk hL
           exact ih hOk hL
 
-/-- `boundSinceLet` adds only `.blocked` entries, which every name is `NameOk` at. -/
+/-- `boundSinceLet` puts a `.blocked` entry in front of each `.bound` one it adds, so every name
+    is `NameOk` at the pair. -/
 private theorem nameOk_boundSinceLet_append {d1 t1 t2 z} (x : Name) :
     ∀ (pre outerEnv : List (Name × LetSlot)),
       NameOk d1 t1 outerEnv t2 z → NameOk d1 t1 (boundSinceLet x pre ++ outerEnv) t2 z
@@ -292,7 +293,7 @@ private theorem nameOk_boundSinceLet_append {d1 t1 t2 z} (x : Name) :
           cases s with
           | bound =>
               simp only [List.cons_append, NameOk]
-              cases nameEq z y with
+              cases hzy : nameEq z y with
               | true => trivial
               | false =>
                   simp only [Bool.false_eq_true, ↓reduceIte]

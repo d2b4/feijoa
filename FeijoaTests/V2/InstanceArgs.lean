@@ -322,6 +322,108 @@ private def advLetFunCapture : SModule := tamperLet dLetBody "(fun (X : El (Box 
 #guard v1ChecksOk advLetFunCapture
 #guard hygVerdict instLetV2 advLetFunCapture == 1
 
+/-! ### Zeta-`let` chains
+
+A use that reaches a `let` through a second zeta-`let` (`let g := get in let h := g in ...`) checks
+`get`'s fill under the binders bound since `h` and since `g`. `boundSinceLet` keeps a `.bound`
+entry behind each binder it blocks, so the second lookup blocks it again (review of #393). -/
+
+private def instLet2Src : String :=
+  "module InstLet2\n\
+   structure Box (n : Nat) : U 0 where\n\
+     box_val : Nat;\n\
+     box_two : Nat\n\
+   end\n\
+   def get [B : Box zero] : Nat := B.box_val\n\
+   def c [X : Box zero] (n : Nat) : Nat :=\n\
+     let g := get in\n\
+     let h := g in\n\
+     (fun (Y : Box zero) => h) (Box_mk n n)\n\
+   def b [X : Box zero] (n : Nat) : Box zero :=\n\
+     let g := get in\n\
+     let h := succ g in\n\
+     match n with\n\
+     | zero => X\n\
+     | succ k => Box_mk h zero\n\
+     end\n\
+   def bl [X : Box zero] (xs : List Nat) : Box zero :=\n\
+     let g := get in\n\
+     let h := g in\n\
+     match xs with\n\
+     | nil => X\n\
+     | cons hd t => Box_mk (succ h) hd\n\
+     end\n\
+   def e [X : Box zero] (z : Nat) : Box zero :=\n\
+     let g := get in\n\
+     let h := g in\n\
+     let X := z in\n\
+     Box_mk X ((fun (z : Nat) => h) zero)\n"
+
+/-- The elaborator's own output for `instLet2Src` (`feijoa check --emit-v1`). -/
+private def instLet2V1 : String :=
+  "module InstLet2\n\
+   def Box : Pi (n : Nat) -> U 0 :=\n\
+     fun (n : Nat) => cSigma (box_val : cNat 0) * cNat 0\n\
+   def Box_mk : Pi (n : Nat) -> Pi (box_val : Nat) -> Pi (box_two : Nat) -> El (Box n) :=\n\
+     fun (n : Nat) => fun (box_val : Nat) => fun (box_two : Nat) => (box_val, box_two)\n\
+   def Box_box_val : Pi (n : Nat) -> Pi (self : El (Box n)) -> Nat :=\n\
+     fun (n : Nat) => fun (self : El (Box n)) => fst self\n\
+   def Box_box_two : Pi (n : Nat) -> Pi (self : El (Box n)) -> Nat :=\n\
+     fun (n : Nat) => fun (self : El (Box n)) => snd self\n\
+   def get : Pi (B : El (Box zero)) -> Nat :=\n\
+     fun (B : El (Box zero)) => (InstLet2.Box_box_val zero) B\n\
+   def c : Pi (X : El (Box zero)) -> Pi (n : Nat) -> Nat :=\n\
+     fun (X : El (Box zero)) => fun (n : Nat) => (fun (Y : El (Box zero)) => get X) (((Box_mk zero) n) n)\n\
+   def b : Pi (X : El (Box zero)) -> Pi (n : Nat) -> El (Box zero) :=\n\
+     fun (X : El (Box zero)) => fun (n : Nat) => natRec (_m4. El (Box zero)) X (k _ih4. ((Box_mk zero) (succ (get X))) zero) n\n\
+   def bl : Pi (X : El (Box zero)) -> Pi (xs : List Nat) -> El (Box zero) :=\n\
+     fun (X : El (Box zero)) => fun (xs : List Nat) => listRec (_m4. El (Box zero)) X (hd t _ih4. ((Box_mk zero) (succ (get X))) hd) xs\n\
+   def e : Pi (X : El (Box zero)) -> Pi (z : Nat) -> El (Box zero) :=\n\
+     fun (X : El (Box zero)) => fun (z : Nat) => (fun (g : Nat) => ((Box_mk zero) z) ((fun (z : Nat) => g) zero) : Pi (_m2 : Nat) -> El (Box zero)) (get X)\n"
+
+private def instLet2V2 : V2Module := mustParseV2 instLet2Src
+
+#guard v1ChecksOk (mustParseV1 instLet2V1)
+#guard hygVerdict instLet2V2 (mustParseV1 instLet2V1) == 0
+
+/-- `instLet2V1` with the `V1` text `old` (which occurs once) replaced by `new`. -/
+private def tamperLet2 (old new : String) : SModule :=
+  mustParseV1 (instLet2V1.replace old new)
+
+private def bLet2Step : String := "(k _ih4. ((Box_mk zero) (succ (get X))) zero)"
+private def blLet2Step : String := "(hd t _ih4. ((Box_mk zero) (succ (get X))) hd)"
+
+-- A `fun` binder bound after the second `let` fills the slot.
+private def advLet2FunFill : SModule :=
+  tamperLet2 "(fun (Y : El (Box zero)) => get X)" "(fun (Y : El (Box zero)) => get Y)"
+#guard v1ChecksOk advLet2FunFill
+#guard hygVerdict instLet2V2 advLet2FunFill == 1
+-- The recursion hypothesis fills the slot, as written and renamed onto the instance binder.
+private def advLet2IhFill : SModule := tamperLet2 bLet2Step "(k _ih4. ((Box_mk zero) (succ (get _ih4))) zero)"
+#guard v1ChecksOk advLet2IhFill
+#guard hygVerdict instLet2V2 advLet2IhFill == 1
+private def advLet2IhCapture : SModule := tamperLet2 bLet2Step "(k X. ((Box_mk zero) (succ (get X))) zero)"
+#guard v1ChecksOk advLet2IhCapture
+#guard hygVerdict instLet2V2 advLet2IhCapture == 1
+-- The same on `List`.
+private def advLet2IhListFill : SModule := tamperLet2 blLet2Step "(hd t _ih4. ((Box_mk zero) (succ (get _ih4))) hd)"
+#guard v1ChecksOk advLet2IhListFill
+#guard hygVerdict instLet2V2 advLet2IhListFill == 1
+private def advLet2IhListCapture : SModule := tamperLet2 blLet2Step "(hd t X. ((Box_mk zero) (succ (get X))) hd)"
+#guard v1ChecksOk advLet2IhListCapture
+#guard hygVerdict instLet2V2 advLet2IhListCapture == 1
+
+/-- Positive control: `e` with every `let` expanded. Under `fun (z : Nat)` the zeta-`let` `X := z`
+    is blocked, and the outer instance binder `X` that `get`'s fill in `g` names is still admitted:
+    `boundSinceLet` drops a blocked zeta-`let`'s own entry, which binds no name `g` was written
+    under. -/
+private def instLet2Expanded : SModule :=
+  tamperLet2
+    "(fun (g : Nat) => ((Box_mk zero) z) ((fun (z : Nat) => g) zero) : Pi (_m2 : Nat) -> El (Box zero)) (get X)"
+    "((Box_mk zero) z) ((fun (z : Nat) => get X) zero)"
+#guard v1ChecksOk instLet2Expanded
+#guard hygVerdict instLet2V2 instLet2Expanded == 0
+
 /-! ## Elaborator errors -/
 
 private def instPrelude : String :=

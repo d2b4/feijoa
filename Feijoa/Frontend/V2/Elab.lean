@@ -2677,7 +2677,7 @@ private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabS
       .error (.instanceNotHypothesis env.mod env.decl env.span goalS solS)
 
 /-- Fill every open instance slot of `st` (ADR-19 tier 1), in rounds until a round fills none,
-    then report the first slot left open. `drain` settles postponed constraints after a round.
+    then report the first slot left open by a name capture, or else the first slot left open. `drain` settles postponed constraints after a round.
     `filled` lists the slots the search filled; every other slot that ends up solved was solved by
     unification and is checked to hold a tier-1 fill (`checkSolvedInstSlots`). -/
 def resolveInstSlotsAux (env : ElabEnv) (drain : ElabState → Except V2ElabErr ElabState) :
@@ -2705,7 +2705,13 @@ def resolveInstSlotsAux (env : ElabEnv) (drain : ElabState → Except V2ElabErr 
                 | .filled st' => (st', slot.metaId :: filled, fail?)
                 | .none => (st, filled, fail?.orElse fun _ => some (slot, Sum.inl ([] : List InstCand)))
                 | .ambiguous cs => (st, filled, fail?.orElse fun _ => some (slot, Sum.inl cs))
-                | .captured x => (st, filled, fail?.orElse fun _ => some (slot, Sum.inr x)))
+                -- A captured slot is reported before an earlier missing or ambiguous one, which
+                -- may fail only because this slot was not filled: renaming an unused binder onto
+                -- a hypothesis's name must change no verdict but to a name capture.
+                | .captured x =>
+                    match fail? with
+                    | some (_, .inr _) => (st, filled, fail?)
+                    | _ => (st, filled, some (slot, Sum.inr x)))
             (st, filled, (none : Option (InstSlot × Sum (List InstCand) Name)))
         if filled1.length != filled.length then
           let st2 ← drain st1
