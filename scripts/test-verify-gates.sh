@@ -911,15 +911,21 @@ expect_audit_fail "List.instGetElemNatLtLength in counted function $F.countedLis
     "List indexing in a counted function" --counted-root "$F.countedListIndex"
 expect_audit_fail "GetElem?.getElem? in counted function $F.countedArrayGetOpt is not on the counted constant-time list" \
     "arr[i]? in a counted function" --counted-root "$F.countedArrayGetOpt"
-# `Array.push` is on countedConstantTime for `mkUnifierIdLoopM`'s accumulator; the
-# neighbouring `Array.pop` and `++` stay off it. Sharing is not checked (see tools/EnvAudit.lean).
+# `Array.push`, `Array.pop` and `++` are off countedConstantTime. `Array.push` left it with the
+# cofibration solver's counted sources (#364).
+expect_audit_fail "Array.push in counted function $F.countedArrayPush is not on the counted constant-time list" \
+    "Array.push in a counted function" --counted-root "$F.countedArrayPush"
 expect_audit_fail "Array.pop in counted function $F.countedArrayPop is not on the counted constant-time list" \
     "Array.pop in a counted function" --counted-root "$F.countedArrayPop"
 expect_audit_fail "HAppend.hAppend in counted function $F.countedArrayAppend is not on the counted constant-time list" \
     "array ++ in a counted function" --counted-root "$F.countedArrayAppend"
-# `Prod.fst`, `Prod.snd`, `Subtype.val`, `Array.mkEmpty` and `Array.set` are on countedConstantTime
-# for the cofibration solver (issue #321); the neighbouring `Array.replicate`, `Array.swap` and
-# `List.unzip` stay off it.
+# `Prod.fst`, `Prod.snd`, `Subtype.val`, `Array.mkEmpty` and `Array.set` left countedConstantTime
+# with the cofibration solver's counted sources (#364); `Array.replicate`, `Array.swap` and
+# `List.unzip` were never on it.
+for c in Prod.fst Prod.snd Subtype.val Array.mkEmpty Array.set; do
+    expect_audit_fail "$c in counted function $F.countedSolverPrims is not on the counted constant-time list" \
+        "$c in a counted function" --counted-root "$F.countedSolverPrims"
+done
 expect_audit_fail "Array.replicate in counted function $F.countedArrayReplicate is not on the counted constant-time list" \
     "Array.replicate in a counted function" --counted-root "$F.countedArrayReplicate"
 expect_audit_fail "Array.swap in counted function $F.countedArraySwap is not on the counted constant-time list" \
@@ -985,8 +991,7 @@ queue_audit_case "ok" "" "the clean configuration" "${fix_args[@]}" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit=Fin.cases" \
     --ratchet-root "$F.viaTwoHit" --ratchet-allow "$F.twoHit=Decidable.decide,Fin.cases" \
     --counted-root "$F.countedClean" --counted-root "$F.countedCallsFlat" \
-    --counted-root "$F.countedArrayIndex" --counted-root "$F.countedArrayPush" \
-    --counted-root "$F.countedSolverPrims" \
+    --counted-root "$F.countedArrayIndex" \
     --counted-root "$F.countedSparseClean" --counted-root "$F.countedMutualClean" \
     --counted-root "$F.wrappedM"
 python3 - "$audit_queue" "$audit_checks" <<'PY'

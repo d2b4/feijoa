@@ -182,105 +182,52 @@ theorem dshift_dnf {d : Nat} (Ds : List (List (DimEqn d))) :
       · rfl
       · rfl
 
-/-! ### `Id` runs of the counted sources (issue #124)
+/-! ### Equations of the plain list helpers (issue #364)
 
-Production runs the counted sources of `Defs.lean` in `Id`. These lemmas state what each run
-computes in the terms the proofs below use. -/
+`Defs.lean` writes the normal form's list operations as first-order recursion. These lemmas state
+what each computes in the terms the proofs below use. -/
 
-theorem listAppendM_id {α : Type} : ∀ (xs ys : List α), Id.run (listAppendM xs ys) = xs ++ ys
-  | [], _ => rfl
-  | x :: xs, ys => by
-      show x :: Id.run (listAppendM xs ys) = _
-      rw [listAppendM_id xs ys]; rfl
-
-theorem listAllM_id {α : Type} (f : α → Id Bool) :
-    ∀ (xs : List α), Id.run (listAllM f xs) = xs.all fun x => Id.run (f x)
-  | [] => rfl
-  | x :: xs => by
-      show (match Id.run (f x) with | true => Id.run (listAllM f xs) | false => false) = _
-      rw [listAllM_id f xs, List.all_cons]
-      cases Id.run (f x) <;> rfl
-
-theorem listAnyM_id {α : Type} (f : α → Id Bool) :
-    ∀ (xs : List α), Id.run (listAnyM f xs) = xs.any fun x => Id.run (f x)
-  | [] => rfl
-  | x :: xs => by
-      show (match Id.run (f x) with | true => true | false => Id.run (listAnyM f xs)) = _
-      rw [listAnyM_id f xs, List.any_cons]
-      cases Id.run (f x) <;> rfl
-
-theorem keepEqn0_eq {d : Nat} (e : DimEqn (d + 1)) : keepEqn0 e = (isRefl0 e || !mentions0 e) := by
-  unfold keepEqn0 isRefl0 mentions0
-  cases dimIsVar0 e.1 <;> cases dimIsVar0 e.2 <;> rfl
-
-theorem edown0Flat_eq {d : Nat} (e : DimEqn (d + 1)) : edown0Flat e = edown0 e := by
-  unfold edown0Flat edown0 isRefl0
-  rcases e with ⟨r, s⟩
-  cases r with
-  | zero => cases s <;> simp [dimIsVar0, dimDown0]
-  | one => cases s <;> simp [dimIsVar0, dimDown0]
-  | var i =>
-      rcases i with ⟨_ | k, hk⟩ <;> cases s <;> simp [dimIsVar0, dimDown0]
-      all_goals (rename_i j; rcases j with ⟨_ | k', hk'⟩ <;> simp [dimIsVar0, dimDown0])
-
-theorem keep0M_id {d : Nat} : ∀ (C : List (DimEqn (d + 1))), Id.run (keep0M C) = keep0 C
+theorem down0_eq {d : Nat} : ∀ (C : List (DimEqn (d + 1))), down0 C = C.filterMap edown0
   | [] => rfl
   | e :: C => by
-      show (match keepEqn0 e with | true => Id.run (keep0M C) | false => false) = _
-      rw [keep0M_id C, keepEqn0_eq]
-      simp only [keep0, List.all_cons]
-      cases (isRefl0 e || !mentions0 e) <;> rfl
-
-theorem down0M_id {d : Nat} : ∀ (C : List (DimEqn (d + 1))), Id.run (down0M C) = down0 C
-  | [] => rfl
-  | e :: C => by
-      show (match edown0Flat e with | some e' => e' :: Id.run (down0M C) | none => Id.run (down0M C)) = _
-      rw [down0M_id C, edown0Flat_eq]
-      simp only [down0, List.filterMap_cons]
+      simp only [down0, List.filterMap_cons, down0_eq C]
       cases edown0 e <;> rfl
 
-theorem keepDown0M_id {d : Nat} :
-    ∀ (xs : List (List (DimEqn (d + 1)))), Id.run (keepDown0M xs) = (xs.filter keep0).map down0
+theorem keepDown0_eq {d : Nat} :
+    ∀ (xs : List (List (DimEqn (d + 1)))), keepDown0 xs = (xs.filter keep0).map down0
   | [] => rfl
   | C :: xs => by
-      show (match Id.run (keep0M C) with
-        | true => Id.run (down0M C) :: Id.run (keepDown0M xs)
-        | false => Id.run (keepDown0M xs)) = _
-      rw [keepDown0M_id xs, keep0M_id, down0M_id, List.filter_cons]
+      simp only [keepDown0, keepDown0_eq xs, List.filter_cons]
       cases keep0 C <;> rfl
 
-theorem prefixOntoM_id {α : Type} (C : List α) :
-    ∀ (ys rest : List (List α)), Id.run (prefixOntoM C ys rest) = ys.map (C ++ ·) ++ rest
+theorem prefixOnto_eq {α : Type} (C : List α) :
+    ∀ (ys rest : List (List α)), prefixOnto C ys rest = ys.map (C ++ ·) ++ rest
   | [], _ => rfl
   | C' :: ys, rest => by
-      show Id.run (listAppendM C C') :: Id.run (prefixOntoM C ys rest) = _
-      rw [listAppendM_id, prefixOntoM_id C ys rest]; rfl
+      simp only [prefixOnto, prefixOnto_eq C ys rest]; rfl
 
-theorem productM_id {α : Type} :
-    ∀ (xs ys : List (List α)), Id.run (productM xs ys) = xs.flatMap fun C => ys.map (C ++ ·)
+theorem productNf_eq {α : Type} :
+    ∀ (xs ys : List (List α)), productNf xs ys = xs.flatMap fun C => ys.map (C ++ ·)
   | [], _ => rfl
   | C :: xs, ys => by
-      show Id.run (prefixOntoM C ys (Id.run (productM xs ys))) = _
-      rw [prefixOntoM_id, productM_id xs ys, List.flatMap_cons]
+      simp only [productNf, prefixOnto_eq, productNf_eq xs ys, List.flatMap_cons]
 
 theorem cofNf_ceq {d : Nat} (r s : Dim d) : cofNf (.ceq r s) = [[(r, s)]] := rfl
 
-theorem cofNf_cor {d : Nat} (a b : Cof d) : cofNf (.cor a b) = cofNf a ++ cofNf b :=
-  listAppendM_id (cofNf a) (cofNf b)
+theorem cofNf_cor {d : Nat} (a b : Cof d) : cofNf (.cor a b) = cofNf a ++ cofNf b := rfl
 
 theorem cofNf_cand {d : Nat} (a b : Cof d) :
     cofNf (.cand a b) = (cofNf a).flatMap fun C => (cofNf b).map (C ++ ·) :=
-  productM_id (cofNf a) (cofNf b)
+  productNf_eq (cofNf a) (cofNf b)
 
 theorem cofNf_call {d : Nat} (a : Cof (d + 1)) :
     cofNf (.call a) = ((cofNf a).filter keep0).map down0 :=
-  keepDown0M_id (cofNf a)
+  keepDown0_eq (cofNf a)
 
-theorem cofNfListM_id {d : Nat} : ∀ (Φ : FaceCtx d), Id.run (cofNfListM Φ) = Φ.map cofNf
+theorem cofNfList_eq {d : Nat} : ∀ (Φ : FaceCtx d), cofNfList Φ = Φ.map cofNf
   | [] => rfl
   | φ :: Φ => by
-      show cofNf φ :: Id.run (cofNfListM Φ) = _
-      rw [cofNfListM_id Φ]; rfl
+      simp only [cofNfList, cofNfList_eq Φ, List.map_cons]
 
 private theorem conj_down0 {d : Nat} (Φ : FaceCtx (d + 1)) (C : List (DimEqn (d + 1)))
     (hk : keep0 C = true) :
@@ -300,8 +247,7 @@ private theorem conj_down0 {d : Nat} (Φ : FaceCtx (d + 1)) (C : List (DimEqn (d
       obtain ⟨s', hs', hss⟩ := Dim.down0_of_not_var0 h1.2
       have hmem : eshift (r', s') ∈ (down0 C).map eshift := by
         apply List.mem_map_of_mem
-        unfold down0
-        rw [List.mem_filterMap]
+        rw [down0_eq, List.mem_filterMap]
         exact ⟨e, he, by simp [edown0, hr, hr', hs']⟩
       have heq : eshift (r', s') = e := by
         cases e; simp only [eshift] at *; exact Prod.ext hsr hss
@@ -314,8 +260,7 @@ private theorem conj_down0_rev {d : Nat} (Φ : FaceCtx (d + 1)) (C : List (DimEq
   refine conj_intro _ fun e' he' => ?_
   rw [List.mem_map] at he'
   rcases he' with ⟨e0, he0, rfl⟩
-  unfold down0 at he0
-  rw [List.mem_filterMap] at he0
+  rw [down0_eq, List.mem_filterMap] at he0
   rcases he0 with ⟨e, he, hed⟩
   unfold edown0 at hed
   rw [dimDown0_eq, dimDown0_eq] at hed
@@ -534,7 +479,7 @@ theorem cofSat_nf {k d : Nat} (σ : DSub k d) (a : Cof d) :
             exact absurd heq.symm (Dim.lift_subst_neq0 σ h2)
           · simp [isRefl0, h1, h2]
         refine ⟨down0 C, List.mem_map_of_mem (List.mem_filter.mpr ⟨hC, hk⟩), fun e' he' => ?_⟩
-        rcases List.mem_filterMap.mp he' with ⟨e, he, hed⟩
+        rcases List.mem_filterMap.mp (down0_eq C ▸ he') with ⟨e, he, hed⟩
         unfold edown0 at hed
         rw [dimDown0_eq, dimDown0_eq] at hed
         split at hed
@@ -565,8 +510,8 @@ theorem cofSat_nf {k d : Nat} (σ : DSub k d) (a : Cof d) :
             simp only [hr, Bool.false_or, Bool.not_eq_true', mentions0, dimIsVar0_eq, Bool.or_eq_false_iff] at hall
             obtain ⟨r', hr', hsr⟩ := Dim.down0_of_not_var0 hall.1
             obtain ⟨s', hs', hss⟩ := Dim.down0_of_not_var0 hall.2
-            have hmem : (r', s') ∈ down0 C :=
-              List.mem_filterMap.mpr ⟨e, he, by simp [edown0, hr, hr', hs']⟩
+            have hmem : (r', s') ∈ down0 C := by
+              rw [down0_eq]; exact List.mem_filterMap.mpr ⟨e, he, by simp [edown0, hr, hr', hs']⟩
             have hsat := h (r', s') hmem
             simp only [CofSat, eqc] at hsat ⊢
             rw [← hsr, ← hss, Dim.dshift_subst, Dim.dshift_subst, hsat]
@@ -873,62 +818,15 @@ private theorem mkUnifierIdLoop_get? (d rem : Nat) (acc : Array (Dim d))
           simp
         · simp [hlt, show ¬ i < acc.size + 1 by omega]
 
-theorem mkUnifierIdLoopM_id (d : Nat) : ∀ (rem : Nat) (acc : Array (Dim d)) (h : acc.size + rem = d),
-    Id.run (mkUnifierIdLoopM d rem acc h) = mkUnifierIdLoop d rem acc h
-  | 0, _, _ => rfl
-  | rem + 1, acc, _ => mkUnifierIdLoopM_id d rem (acc.push (.var ⟨acc.size, by omega⟩)) _
-
-theorem assignUnifierLoopM_id {d : Nat} (n : Fin d) (t : Dim d) :
-    ∀ (k : Nat) (vals : Array (Dim d)) (hsize : vals.size = d) (hk : k ≤ d),
-      Id.run (assignUnifierLoopM n t k vals hsize hk) = assignUnifierLoop n t k vals hsize hk
-  | 0, _, _, _ => rfl
-  | k + 1, vals, hsize, hk => by
-      have hlt : k < vals.size := by omega
-      have e1 : Id.run (assignUnifierLoopM n t (k + 1) vals hsize hk) =
-          Id.run (match vals[k] with
-            | .var mv =>
-                if mv.val = n.val then
-                  assignUnifierLoopM n t k (vals.set k t) (by simp [hsize]) (by omega)
-                else assignUnifierLoopM n t k vals hsize (by omega)
-            | _ => assignUnifierLoopM n t k vals hsize (by omega)) := rfl
-      have e2 : assignUnifierLoop n t (k + 1) vals hsize hk =
-          (match vals[k] with
-            | .var mv =>
-                if Nat.beq mv.val n.val then
-                  assignUnifierLoop n t k (vals.set k t) (by simp [hsize]) (by omega)
-                else assignUnifierLoop n t k vals hsize (by omega)
-            | _ => assignUnifierLoop n t k vals hsize (by omega)) := rfl
-      rw [e1, e2]
-      cases vals[k] with
-      | zero => exact assignUnifierLoopM_id n t k vals hsize _
-      | one => exact assignUnifierLoopM_id n t k vals hsize _
-      | var mv =>
-          by_cases h : mv.val = n.val
-          · have hb : Nat.beq mv.val n.val = true := Nat.beq_eq.mpr h
-            dsimp only
-            rw [ite_eq_left_of_eq_true _ _ (eq_true h), ite_eq_left_of_eq_true _ _ (eq_true hb)]
-            exact assignUnifierLoopM_id n t k _ _ _
-          · have hb : Nat.beq mv.val n.val = false := by
-              cases hb' : Nat.beq mv.val n.val
-              · rfl
-              · exact absurd (Nat.beq_eq.mp hb') h
-            dsimp only
-            rw [ite_eq_right_of_eq_false _ _ (eq_false h), ite_eq_right_of_eq_false _ _ (by rw [hb]; decide)]
-            exact assignUnifierLoopM_id n t k vals hsize _
-
 theorem DimUnifier.toDSub_apply_of_vals {d : Nat} (θ : DimUnifier d) (v : Array (Dim d))
     (h : θ.vals = v) (i : Fin d) (hi : i.val < v.size) : θ.toDSub i = v[i.val] := by
   subst h; rfl
 
 theorem DimUnifier.id_vals (d : Nat) :
-    (DimUnifier.id d).vals = (mkUnifierIdLoop d d (Array.mkEmpty d) (by simp)).1 := by
-  show (Id.run (mkUnifierIdLoopM d d (Array.mkEmpty d) (by simp))).1 = _
-  rw [mkUnifierIdLoopM_id]
+    (DimUnifier.id d).vals = (mkUnifierIdLoop d d (Array.mkEmpty d) (by simp)).1 := rfl
 
 theorem DimUnifier.assign_vals {d : Nat} (θ : DimUnifier d) (n : Fin d) (t : Dim d) :
-    (θ.assign n t).vals = (assignUnifierLoop n t d θ.vals θ.hsize (Nat.le_refl d)).1 := by
-  show (Id.run (assignUnifierLoopM n t d θ.vals θ.hsize (Nat.le_refl d))).1 = _
-  rw [assignUnifierLoopM_id]
+    (θ.assign n t).vals = (assignUnifierLoop n t d θ.vals θ.hsize (Nat.le_refl d)).1 := rfl
 
 @[simp] theorem DimUnifier.toDSub_id (d : Nat) : (DimUnifier.id d).toDSub = DSub.id := by
   funext i
@@ -1132,33 +1030,32 @@ theorem consistentChoices_eq {d : Nat} (Ds : List (List (List (DimEqn d)))) :
     | cons x xs ih => exact congrArg (x :: ·) ih
   rw [consistentChoices, consistentChoicesFrom_eq Ds DSub.id [] rfl, hid]
 
-theorem listFoldrM_id {α β : Type} (f : α → β → Id β) (init : β) :
-    ∀ (xs : List α), Id.run (listFoldrM f init xs) = xs.foldr (fun x acc => Id.run (f x acc)) init
+theorem listFoldr_eq {α β : Type} (f : α → β → β) (init : β) :
+    ∀ (xs : List α), listFoldr f init xs = xs.foldr f init
   | [] => rfl
   | x :: xs => by
-      show Id.run (f x (Id.run (listFoldrM f init xs))) = _
-      rw [listFoldrM_id f init xs]; rfl
+      simp only [listFoldr, listFoldr_eq f init xs, List.foldr_cons]
 
-theorem consistentSubstsM_id_cons {d : Nat} (D : List (List (DimEqn d)))
+theorem consistentSubsts_cons {d : Nat} (D : List (List (DimEqn d)))
     (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d) (rest : List (DSub d d)) :
-    Id.run (consistentSubstsM (D :: Ds) θ rest) = D.foldr (fun C acc =>
+    consistentSubsts (D :: Ds) θ rest = D.foldr (fun C acc =>
       match cofSolveFast θ C with
       | none => acc
-      | some θ' => Id.run (consistentSubstsM Ds θ' acc)) rest :=
-  listFoldrM_id _ rest D
+      | some θ' => consistentSubsts Ds θ' acc) rest := by
+  rw [consistentSubsts, listFoldr_eq]; rfl
 
-/-- The search `consistentSubstsM` lists, before `rest`, the unifier of each branch that
+/-- The search `consistentSubsts` lists, before `rest`, the unifier of each branch that
     `consistentChoicesFrom` keeps, in the same order. -/
-theorem consistentSubstsM_id {d : Nat} :
+theorem consistentSubsts_eq {d : Nat} :
     ∀ (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d) (pre : List (DimEqn d))
       (rest : List (DSub d d)), cofSolve DSub.id pre = some θ.toDSub →
-      Id.run (consistentSubstsM Ds θ rest) =
+      consistentSubsts Ds θ rest =
         (consistentChoicesFrom θ.toDSub pre Ds).filterMap (cofSolve DSub.id) ++ rest
   | [], θ, pre, rest, h => by
       show θ.toDSub :: rest = _
       simp [consistentChoicesFrom, h]
   | D :: Ds, θ, pre, rest, h => by
-      rw [consistentSubstsM_id_cons, consistentChoicesFrom]
+      rw [consistentSubsts_cons, consistentChoicesFrom]
       induction D with
       | nil => rfl
       | cons C D ih =>
@@ -1172,15 +1069,15 @@ theorem consistentSubstsM_id {d : Nat} :
               rw [hs] at hmap
               rw [← hmap]
               dsimp only [Option.map_some]
-              refine consistentSubstsM_id Ds θ' (pre ++ C) _ ?_
+              refine consistentSubsts_eq Ds θ' (pre ++ C) _ ?_
               rw [cofSolve_append, h, Option.bind_some, ← hmap]; rfl
 
 /-- **`faceSubsts_eq`:** conversion's unifiers under a face context are those of the branches
     `consistentChoices` keeps, in the same order. -/
 theorem faceSubsts_eq {d : Nat} (Φ : FaceCtx d) :
     faceSubsts d Φ = (consistentChoices (Φ.map cofNf)).filterMap (cofSolve DSub.id) := by
-  show Id.run (consistentSubstsM (Id.run (cofNfListM Φ)) (DimUnifier.id d) []) = _
-  rw [cofNfListM_id, consistentSubstsM_id (Φ.map cofNf) (DimUnifier.id d) [] [] (by
+  show consistentSubsts (cofNfList Φ) (DimUnifier.id d) [] = _
+  rw [cofNfList_eq, consistentSubsts_eq (Φ.map cofNf) (DimUnifier.id d) [] [] (by
     rw [DimUnifier.toDSub_id]; rfl), DimUnifier.toDSub_id, List.append_nil]
   rfl
 
@@ -1201,18 +1098,15 @@ private def branchOkFrom {d : Nat} (aNf : List (List (DimEqn d))) (θ0 : DSub d 
 
 private theorem goalSatisfied_eq {d : Nat} (aNf : List (List (DimEqn d))) (θ : DimUnifier d) :
     goalSatisfied aNf θ = branchOkFrom aNf θ.toDSub [] := by
-  show Id.run (listAnyM _ aNf) = _
-  rw [listAnyM_id]
-  simp only [listAllM_id]
-  simp [branchOkFrom, cofSolve]
+  simp [goalSatisfied, branchOkFrom, cofSolve]
 
 theorem entailsDfs_cons {d : Nat} (aNf : List (List (DimEqn d))) (D : List (List (DimEqn d)))
     (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d) :
     entailsDfs aNf (D :: Ds) θ = D.all fun C =>
       match cofSolveFast θ C with
       | none => true
-      | some θ' => entailsDfs aNf Ds θ' :=
-  listAllM_id _ D
+      | some θ' => entailsDfs aNf Ds θ' := by
+  rw [entailsDfs]; rfl
 
 private theorem entailsDfs_eq {d : Nat} (aNf : List (List (DimEqn d))) :
     ∀ (Ds : List (List (List (DimEqn d)))) (θ : DimUnifier d),
@@ -1245,17 +1139,14 @@ private theorem entailsDfs_eq {d : Nat} (aNf : List (List (DimEqn d))) :
 
 theorem entailsFast_def {d : Nat} (Φ : FaceCtx d) (a : Cof d) :
     entailsFast d Φ a = entailsDfs (cofNf a) (Φ.map cofNf) (DimUnifier.id d) := by
-  show entailsDfs (cofNf a) (Id.run (cofNfListM Φ)) (DimUnifier.id d) = _
-  rw [cofNfListM_id]
+  show entailsDfs (cofNf a) (cofNfList Φ) (DimUnifier.id d) = _
+  rw [cofNfList_eq]
 
 theorem entailsDec_def {d : Nat} (Φ : FaceCtx d) (a : Cof d) :
     entailsDec d Φ a = entailsFast d Φ a := rfl
 
 theorem cofEqDec_def {d : Nat} (Φ : FaceCtx d) (a b : Cof d) :
-    cofEqDec d Φ a b = (entailsDec d (a :: Φ) b && entailsDec d (b :: Φ) a) := by
-  show (match entailsDec d (a :: Φ) b with
-    | true => entailsDec d (b :: Φ) a | false => false) = _
-  cases entailsDec d (a :: Φ) b <;> rfl
+    cofEqDec d Φ a b = (entailsDec d (a :: Φ) b && entailsDec d (b :: Φ) a) := rfl
 
 /-- **Headline Fast Entailment Equivalence (`entailsFast_eq`, `[propext, Quot.sound]`):**
     the zero-closure incremental DFS solver computes the exact same Boolean verdict as
