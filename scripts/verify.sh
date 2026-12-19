@@ -102,23 +102,17 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.Tm.tsubst_id",
     "Feijoa.Syntax.Tm.tsubst_dsubst_comm",
     "Feijoa.Syntax.Tm.tsubst_comp",
-    # Cost (issue #124): step counts proved on the production source, run in the counting monad
-    "Feijoa.Syntax.Cof.dshiftAtM_cost",
-    "Feijoa.Syntax.Cof.dshiftAtM_val",
+    # Cost (issues #124, #348): the root step counts of the shift and both substitutions, proved on the
+    # production source run in the counting monad, and the `_val` runs equal to production. Their helper
+    # lemmas (Cof, shiftTerm, applyVar) are dependencies of these, so their axioms are in these prints.
     "Feijoa.Syntax.Ty.shiftDTM_cost",
     "Feijoa.Syntax.Tm.shiftDTM_cost",
     "Feijoa.Syntax.Ty.shiftDTM_val",
     "Feijoa.Syntax.Tm.shiftDTM_val",
-    "Feijoa.Syntax.Cof.dsubstFastAtM_cost",
-    "Feijoa.Syntax.Cof.dsubstFastAtM_val",
     "Feijoa.Syntax.Ty.dsubstFastAtM_cost",
     "Feijoa.Syntax.Tm.dsubstFastAtM_cost",
     "Feijoa.Syntax.Ty.dsubstFastAtM_val",
     "Feijoa.Syntax.Tm.dsubstFastAtM_val",
-    "Feijoa.Syntax.shiftTermM_cost_le",
-    "Feijoa.Syntax.shiftTermM_val",
-    "Feijoa.Syntax.FastTSub.applyVarM_cost_le",
-    "Feijoa.Syntax.FastTSub.applyVarM_val",
     "Feijoa.Syntax.Ty.tsubstFastAtM_cost_le",
     "Feijoa.Syntax.Tm.tsubstFastAtM_cost_le",
     "Feijoa.Syntax.Ty.tsubstFastAtM_val",
