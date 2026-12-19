@@ -15,8 +15,8 @@ whose earlier runs all failed at its first declaration:
    - `checkV2CharModules_coldPath`: when `checkV2CharModules` (what `feijoa check` runs on `V2`
      sources by default) accepts a root module, every step of the server's cold path succeeds.
 2. **Cold completeness of `analyzeDocument`:** `analyzeDocument_checkedOk_complete_cold`. It mentions
-   the `String` server state, so it depends on `Classical.choice` and is not pinned; adding it to
-   the boundary allowlist is an owner decision (ADR-05).
+   the `String` server state, so it depends on `Classical.choice`; it is pinned on the boundary
+   allowlist by the owner's decision of 2026-12-18 (ADR-05).
 -/
 
 namespace Feijoa.LSP
