@@ -607,15 +607,18 @@ private def runExtractEval (cfg : ExtractArgs) (file : System.FilePath) (entry i
   match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
   | .error d => emitDiag cfg.json d
   | .ok (rootPath, headerKnown, filesMap, _) =>
-      let res :=
+      -- `r := extractV2FromFiles …` (or `extractFromFiles …`) itself, so the first clause of
+      -- `runExtracted_ok` is the hypothesis of that function's soundness theorem; the output is
+      -- projected only after `runExtracted` returns.
+      let res : Except (RunErr ExtractFileErr) ((Feijoa.Extract.ExtractedProg × List String) × List Char) :=
         if cfg.v1Strict then
-          runExtracted id
-            ((extractFromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
-              cfg.liftBool).map fun o => o.prog) inputStr.toList
+          (runExtracted (fun o => o.prog)
+            (extractFromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
+              cfg.liftBool) inputStr.toList).map fun (o, s) => ((o.prog, o.assumptions), s)
         else
-          runExtracted id
-            ((extractV2FromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
-              cfg.liftBool).map fun o => o.prog) inputStr.toList
+          (runExtracted (fun o => o.prog)
+            (extractV2FromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
+              cfg.liftBool) inputStr.toList).map fun (o, s) => ((o.prog, o.assumptions), s)
       match res with
       | .error (.extract eerr) => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfExtractFileErr eerr)
       | .error (.decode err) =>
@@ -623,7 +626,14 @@ private def runExtractEval (cfg : ExtractArgs) (file : System.FilePath) (entry i
             { severity := .error, stage := .extract, code := "INVALID_RUN_INPUT",
               declaration := some entry,
               message := s!"--run arguments do not decode as the inputs of '{entry}': {err.render}" }
-      | .ok (prog, s) =>
+      | .ok ((prog, assumptions), s) =>
+          -- `--allow-erased-assumptions`: the Lean file header and the JSON report name the
+          -- assumptions the entry rests on; `--run` names them on stderr (stdout unchanged).
+          if !assumptions.isEmpty then
+            let _ ← emitDiag cfg.json
+              { severity := .warning, stage := .extract, code := "ERASED_ASSUMPTIONS",
+                declaration := some entry,
+                message := s!"'{entry}' was extracted under --allow-erased-assumptions; the result is proved only if these assumptions hold: {String.intercalate ", " assumptions}" }
           if prog.hasErasedInputPreconds then
             let _ ← emitDiag cfg.json
               { severity := .warning, stage := .extract, code := "ERASED_INPUT_PRECONDITIONS",

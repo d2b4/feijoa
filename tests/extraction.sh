@@ -688,11 +688,13 @@ done
   || { echo "ERROR: --run on transportCert must print 500000 and warn ERASED_INPUT_PRECONDITIONS" >&2; exit 1; }
 [[ "$(run_rc extract examples/NatAdd.fj --entry Examples.NatAdd.add --run '[1, 2]')" == 0 && ! -s "$scratch/run_rc.err" ]] \
   || { echo "ERROR: --run on add must print nothing on stderr" >&2; exit 1; }
-# Evaluation is not bounded by --fuel; --timeout-ms bounds it (TIMEOUT, exit 3). Stdin that is not
-# UTF-8 is a host read failure here (IO_ERROR, exit 2), where the native wrapper exits 1.
-[[ "$(run_rc extract --timeout-ms 1 examples/List.fj --entry Examples.ListOps.reverseNat --run - < "$scratch/big_list.json")" == 3 ]] \
-  && grep -F 'TIMEOUT' "$scratch/run_rc.err" > /dev/null \
-  || { echo "ERROR: --run under --timeout-ms 1 on a 20,000-element reverse must exit 3 with TIMEOUT" >&2; exit 1; }
+# Evaluation is not bounded by --fuel; --timeout-ms bounds it (TIMEOUT, exit 3). The budget of 3 s
+# outlasts checking and extracting List.fj (well under 0.1 s) and expires during the ~20 s reverse,
+# so it bounds the evaluation itself. Stdin that is not UTF-8 is a host read failure here (IO_ERROR,
+# exit 2), where the native wrapper exits 1.
+[[ "$(run_rc extract --timeout-ms 3000 examples/List.fj --entry Examples.ListOps.reverseNat --run - < "$scratch/big_list.json")" == 3 ]] \
+  && grep -F 'TIMEOUT' "$scratch/run_rc.err" > /dev/null && [[ ! -s "$scratch/run_rc.out" ]] \
+  || { echo "ERROR: --run under --timeout-ms 3000 on a 20,000-element reverse must exit 3 with TIMEOUT and empty stdout" >&2; exit 1; }
 printf '[\xff]' > "$scratch/bad_utf8.json"
 [[ "$(run_rc extract examples/NatAdd.fj --entry Examples.NatAdd.add --run - < "$scratch/bad_utf8.json")" == 2 ]] \
   && grep -F 'IO_ERROR' "$scratch/run_rc.err" > /dev/null \
@@ -828,6 +830,17 @@ with open(sys.argv[9]) as f:
     d_cln = json.load(f)
 assert d_cln["status"] == "ok" and d_cln["assumptions"] == [], d_cln
 PY
+# `--run` under --allow-erased-assumptions names the assumptions on stderr, as the Lean header and
+# the JSON report above do, and leaves stdout unchanged; an entry without assumptions warns nothing.
+for pipeline in "" "--v1-strict"; do
+  # shellcheck disable=SC2086
+  [[ "$(run_rc extract $pipeline --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --run '[]')" == 0 ]] \
+    && [[ "$(cat "$scratch/run_rc.out")" == 0 ]] \
+    && grep -F 'ERASED_ASSUMPTIONS' "$scratch/run_rc.err" | grep -F 'Conditional.premise' > /dev/null \
+    || { echo "ERROR: --run $pipeline --allow-erased-assumptions on Conditional.witness must print 0 and name Conditional.premise in an ERASED_ASSUMPTIONS warning" >&2; exit 1; }
+done
+[[ "$(run_rc extract --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.clean --run '[]')" == 0 && ! -s "$scratch/run_rc.err" ]] \
+  || { echo "ERROR: --run --allow-erased-assumptions on Conditional.clean must print nothing on stderr" >&2; exit 1; }
 
 echo "  -> Testing decoded erased-input-preconditions across direct & El/code spellings (M4.7b)"
 cat > "$scratch/ReviewPrecond.fj" <<'FJ'
