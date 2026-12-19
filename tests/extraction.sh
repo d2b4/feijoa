@@ -605,6 +605,101 @@ compile_native_parallel "$scratch" \
   fi
 )
 
+# `feijoa extract --run` (issue #216) evaluates the entry in process with `IRExpr.eval`. Its stdout
+# and exit code must equal the native binary's, byte for byte, on the same arguments.
+run_parity() {
+  local bin="$1" flags="$2" file="$3" entry="$4" input="$5"
+  local native_out in_out native_rc in_rc
+  set +e
+  native_out=$(cd "$scratch" && "./$bin" "$input" 2>/dev/null; echo "rc=$?")
+  # shellcheck disable=SC2086
+  in_out=$("$feijoa_bin" extract $flags "$file" --entry "$entry" --run "$input" 2>/dev/null; echo "rc=$?")
+  set -e
+  if [[ "$native_out" != "$in_out" ]]; then
+    echo "ERROR: extract --run differs from native $bin on $input:" >&2
+    echo "  native: $native_out" >&2
+    echo "  --run:  $in_out" >&2
+    exit 1
+  fi
+}
+run_parity extracted_add "" examples/NatAdd.fj Examples.NatAdd.add '[500000, 1]'
+run_parity extracted_add "" examples/NatAdd.fj Examples.NatAdd.add '[1, "bad"]'
+run_parity extracted_cert_add "" examples/NatAdd.fj Examples.NatAdd.certAdd '[17, 25]'
+run_parity extracted_sum_demo "" examples/NatClient.fj Examples.NatClient.sumDemo '[{"inr": true}]'
+run_parity extracted_transport_cert "" examples/Path.fj Examples.Path.transportCert '[10, 20, 500000]'
+run_parity extracted_neg_by_ua "" examples/Univalence.fj Examples.Univalence.negByUA '[true]'
+run_parity extracted_neg_by_ua "" examples/Univalence.fj Examples.Univalence.negByUA '[false]'
+run_parity extracted_neg_by_ua_rev "" examples/Univalence.fj Examples.Univalence.negByUARev '[true]'
+run_parity extracted_nat_add_via_parity "" examples/BinNat.fj Examples.BinNat.natAddViaParity '[500000, 1]'
+run_parity extracted_dyn_ua "--lift-bool" examples/Univalence.fj Examples.Univalence.dynUA '[true, false]'
+run_parity extracted_cert_append "" examples/List.fj Examples.ListOps.certAppend '[[1, 2], [3, 4, 5]]'
+run_parity extracted_cert_append "" examples/List.fj Examples.ListOps.certAppend '[[1, 2], [3,,4]]'
+run_parity extracted_reverse_nat "" examples/List.fj Examples.ListOps.reverseNat '[[10, 20, 30]]'
+run_parity extracted_reverse_nat "" examples/List.fj Examples.ListOps.reverseNat '[[]]'
+run_parity extracted_flatten_nat "" examples/List.fj Examples.ListOps.flattenNat '[[[1, 2], [], [3, 4, 5]]]'
+run_parity extracted_wind_loop2 "" examples/Circle.fj Examples.Circle.windLoop2 '[]'
+run_parity extracted_wind_loop2 "--v1-strict" examples/Circle.fj Examples.Circle.windLoop2 '[]'
+run_parity extracted_wind_choice "" examples/Circle.fj Examples.Circle.windChoice '[false]'
+run_parity extracted_wind_inv_loop "" examples/Circle.fj Examples.Circle.windInvLoop '[]'
+# `--run -` reads the arguments from stdin, as the native binary does without an argument; a
+# 20,000-element list checks that the in-process folds do not exhaust the stack either.
+python3 -c 'print("[[" + ",".join(str(i) for i in range(20000)) + "]]")' > "$scratch/big_list.json"
+native_big=$("$scratch/extracted_map_succ" < "$scratch/big_list.json")
+run_big=$("$feijoa_bin" extract examples/List.fj --entry Examples.ListOps.mapSucc --run - < "$scratch/big_list.json")
+if [[ "$native_big" != "$run_big" || -z "$run_big" ]]; then
+  echo "ERROR: extract --run - on a 20,000-element list differs from the native mapSucc" >&2
+  exit 1
+fi
+# A malformed argument is INVALID_RUN_INPUT, exit 1 like the native binary; --run with an option
+# that writes or certifies a Lean file is a usage error, exit 2; an extraction error keeps its code.
+run_rc() {
+  set +e
+  "$feijoa_bin" "$@" > "$scratch/run_rc.out" 2> "$scratch/run_rc.err"
+  local rc=$?
+  set -e
+  echo "$rc"
+}
+[[ "$(run_rc extract --json examples/NatAdd.fj --entry Examples.NatAdd.add --run '[1]')" == 1 ]] \
+  && grep -F '"code":"INVALID_RUN_INPUT"' "$scratch/run_rc.err" > /dev/null \
+  && [[ ! -s "$scratch/run_rc.out" ]] \
+  || { echo "ERROR: --run with too few arguments must report INVALID_RUN_INPUT, exit 1, empty stdout" >&2; exit 1; }
+[[ "$(run_rc extract examples/NatAdd.fj --entry Examples.NatAdd.add --run '[1, 2] x')" == 1 ]] \
+  && grep -F 'INVALID_RUN_INPUT' "$scratch/run_rc.err" > /dev/null \
+  || { echo "ERROR: --run with trailing input must report INVALID_RUN_INPUT, exit 1" >&2; exit 1; }
+for conflict in "--output $scratch/RunConflict.lean" "--verify" "--json --stats"; do
+  # shellcheck disable=SC2086
+  [[ "$(run_rc extract $conflict examples/NatAdd.fj --entry Examples.NatAdd.add --run '[1, 2]')" == 2 ]] \
+    && grep -F -- '--run cannot be combined' "$scratch/run_rc.err" > /dev/null \
+    || { echo "ERROR: --run with $conflict must be a usage error, exit 2" >&2; exit 1; }
+done
+[[ ! -e "$scratch/RunConflict.lean" ]] || { echo "ERROR: --run with --output wrote a file" >&2; exit 1; }
+[[ "$(run_rc extract examples/NatAdd.fj --entry Examples.NatAdd.add --run)" == 2 ]] \
+  || { echo "ERROR: --run without a value must be a usage error, exit 2" >&2; exit 1; }
+[[ "$(run_rc extract examples/NatAdd.fj --entry Examples.NatAdd.missing --run '[]')" == 1 ]] \
+  && grep -F 'ENTRY_NOT_FOUND' "$scratch/run_rc.err" > /dev/null \
+  || { echo "ERROR: --run on a missing entry must report ENTRY_NOT_FOUND, exit 1" >&2; exit 1; }
+[[ "$(run_rc extract --fuel 0 examples/NatAdd.fj --entry Examples.NatAdd.add --run '[1, 2]')" == 3 ]] \
+  || { echo "ERROR: --run out of fuel must exit 3" >&2; exit 1; }
+# Erased input preconditions: the value is printed, and stderr says the result is proved only for
+# arguments that satisfy them; the native file records the same fact in its header.
+[[ "$(run_rc extract examples/Path.fj --entry Examples.Path.transportCert --run '[10, 20, 500000]')" == 0 ]] \
+  && [[ "$(cat "$scratch/run_rc.out")" == 500000 ]] \
+  && grep -F 'ERASED_INPUT_PRECONDITIONS' "$scratch/run_rc.err" > /dev/null \
+  || { echo "ERROR: --run on transportCert must print 500000 and warn ERASED_INPUT_PRECONDITIONS" >&2; exit 1; }
+[[ "$(run_rc extract examples/NatAdd.fj --entry Examples.NatAdd.add --run '[1, 2]')" == 0 && ! -s "$scratch/run_rc.err" ]] \
+  || { echo "ERROR: --run on add must print nothing on stderr" >&2; exit 1; }
+# Evaluation is not bounded by --fuel; --timeout-ms bounds it (TIMEOUT, exit 3). The budget of 3 s
+# outlasts checking and extracting List.fj (well under 0.1 s) and expires during the ~20 s reverse,
+# so it bounds the evaluation itself. Stdin that is not UTF-8 is a host read failure here (IO_ERROR,
+# exit 2), where the native wrapper exits 1.
+[[ "$(run_rc extract --timeout-ms 3000 examples/List.fj --entry Examples.ListOps.reverseNat --run - < "$scratch/big_list.json")" == 3 ]] \
+  && grep -F 'TIMEOUT' "$scratch/run_rc.err" > /dev/null && [[ ! -s "$scratch/run_rc.out" ]] \
+  || { echo "ERROR: --run under --timeout-ms 3000 on a 20,000-element reverse must exit 3 with TIMEOUT and empty stdout" >&2; exit 1; }
+printf '[\xff]' > "$scratch/bad_utf8.json"
+[[ "$(run_rc extract examples/NatAdd.fj --entry Examples.NatAdd.add --run - < "$scratch/bad_utf8.json")" == 2 ]] \
+  && grep -F 'IO_ERROR' "$scratch/run_rc.err" > /dev/null \
+  || { echo "ERROR: --run - on non-UTF-8 stdin must report IO_ERROR, exit 2" >&2; exit 1; }
+
 echo "  -> Testing same-typed entry distinction & M2.6 import-loader budget (D2/D3)"
 cat > "$scratch/SameType.fj" <<'FJ'
 module Examples.SameType
@@ -735,6 +830,17 @@ with open(sys.argv[9]) as f:
     d_cln = json.load(f)
 assert d_cln["status"] == "ok" and d_cln["assumptions"] == [], d_cln
 PY
+# `--run` under --allow-erased-assumptions names the assumptions on stderr, as the Lean header and
+# the JSON report above do, and leaves stdout unchanged; an entry without assumptions warns nothing.
+for pipeline in "" "--v1-strict"; do
+  # shellcheck disable=SC2086
+  [[ "$(run_rc extract $pipeline --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --run '[]')" == 0 ]] \
+    && [[ "$(cat "$scratch/run_rc.out")" == 0 ]] \
+    && grep -F 'ERASED_ASSUMPTIONS' "$scratch/run_rc.err" | grep -F 'Conditional.premise' > /dev/null \
+    || { echo "ERROR: --run $pipeline --allow-erased-assumptions on Conditional.witness must print 0 and name Conditional.premise in an ERASED_ASSUMPTIONS warning" >&2; exit 1; }
+done
+[[ "$(run_rc extract --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.clean --run '[]')" == 0 && ! -s "$scratch/run_rc.err" ]] \
+  || { echo "ERROR: --run --allow-erased-assumptions on Conditional.clean must print nothing on stderr" >&2; exit 1; }
 
 echo "  -> Testing decoded erased-input-preconditions across direct & El/code spellings (M4.7b)"
 cat > "$scratch/ReviewPrecond.fj" <<'FJ'

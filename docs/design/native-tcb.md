@@ -1,6 +1,6 @@
 # Design Note: Shrinking What Native Extraction Trusts (#208)
 
-**Status:** Design note; no code changes. **Recommendation:** run the proved `CoreIR` evaluator inside the `feijoa` binary first (route D), then move the `main` wrapper into the verified runtime and check the shipped file (route B). Adoption is the owner's decision; the first step is proposed as #216.
+**Status:** Design note; sections 1 to 4 changed no code, and section 5 measures the code #216 added. **Recommendation:** run the proved `CoreIR` evaluator inside the `feijoa` binary first (route D), then move the `main` wrapper into the verified runtime and check the shipped file (route B). The owner adopted the first step on 2026-12-18; it is `feijoa extract --run` (#216), measured in section 5.
 **Facts checked on:** `main` at `80a210b`. **Related:** [extraction.md](extraction.md) (Stage 3 and the trust boundary), #151.
 
 ---
@@ -101,3 +101,23 @@ CakeML is a subset of Standard ML whose compiler is verified in HOL4 and produce
 2. **Then B2 and B1** for programs that need a native binary. They are cheap and close G1 and most of G2 without new dependencies.
 3. **Keep #151 (route A) as hardening.** It does not shrink the trusted base, but it turns a class of printer bug into a type error and fixes measured quadratic printing.
 4. **Do not pursue route C now.** It swaps the Lean compiler for a new unproved printer, a rewritten codec and a cross-logic gap. Reconsider it only if a user needs verified machine code and accepts that gap.
+
+## 5. Measurement of route D's first step (#216)
+
+`feijoa extract <file> --entry <E> --run <json-args>` checks and extracts the entry, then runs `CLI.runExtracted`: it decodes the arguments, evaluates `prog.ir` with `IRExpr.eval` and prints the encoded result (`CLI.runExtracted_ok`, [compatibility.md §4.10](compatibility.md#410-feijoa-extract---run-json-args--issue-216)). `tests/extraction.sh` checks that its stdout and exit code equal the native binary's on 19 calls over 14 entries, including `Examples.ListOps.reverseNat` and `Examples.Univalence.negByUA`, and on `Examples.ListOps.mapSucc` with a 20,000-element list read from stdin.
+
+Median of 5 wall-clock runs per cell, in milliseconds, measured on 2026-12-19 on a 4-vCPU cloud container (Intel Xeon @ 2.10 GHz), with `feijoa` built from `03ea913` on branch `claude/in-process-eval` (forked from `main` at `e7fa484`). Lake builds `feijoa` with `leanc -O3 -DNDEBUG`. Each native program was compiled twice from the same `lean -c` output: with `leanc` and no `-O` flag, as `tests/extraction.sh` compiles it, and with `leanc -O3`, the level of `feijoa` itself. Arguments go through stdin in every mode. The `extract` column runs `feijoa extract <file> --entry <E>` with the Lean text sent to a pipe: checking, extraction and printing. The `--run` column does the same work except printing, then evaluates, so their difference estimates decoding, evaluation and encoding; a value within a few milliseconds of zero is below the run-to-run noise. The native columns are the compiled program alone, process start included. Stdout was byte-identical across `--run` and both native builds on every row.
+
+| Entry | Arguments | `extract` | `extract --run` | Difference (≈ evaluation) | Native, no `-O` | Native, `-O3` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `Examples.NatAdd.add` | `[500000, 1]` | 7 | 31 | 24 | 38 | 8 |
+| `Examples.NatAdd.add` | `[5000000, 1]` | 7 | 225 | 218 | 309 | 29 |
+| `Examples.BinNat.natAddViaParity` | `[500000, 1]` | 20 | 110 | 90 | 103 | 13 |
+| `Examples.Univalence.negByUA` | `[true]` | 11 | 10 | ≈ 0 | 5 | 6 |
+| `Examples.ListOps.reverseNat` | `[[10, 20, 30]]` | 9 | 9 | ≈ 0 | 5 | 6 |
+| `Examples.ListOps.reverseNat` | `[[0, …, 19999]]` | 9 | 22,940 | 22,931 | 76,614 | 5,826 |
+| `Examples.ListOps.mapSucc` | `[[0, …, 19999]]` | 8 | 22 | 14 | 69 | 18 |
+
+Reproduce: build each native binary with `lean -c`, then `leanc` with and without `-O3`, from the `feijoa extract` output, and time the four commands on the same arguments.
+
+**Findings.** Compiled at `-O3`, the level of `feijoa`, the native program is faster than the whole `--run` command on every long-running row, by 1.2 (`mapSucc`) to 8.5 (`natAddViaParity`) times; on `reverseNat` with 20,000 elements it takes 5.8 s against 22.9 s. The evaluation estimate alone is 3.0 to 7.5 times the `-O3` native time on the four rows whose evaluation takes more than 20 ms; on `mapSucc` (14 ms) it is below the `-O3` native time, which includes process start. Only against native programs compiled without optimisation, as `tests/extraction.sh` builds them for its output checks, is the evaluation estimate the faster one on every long row (1.1 to 4.9 times); that comparison measures the missing `-O` flag, not the evaluator. Checking and extraction add 7 to 20 ms to each `--run`. `reverseNat` is quadratic in the list length in every mode. The result does not support the condition that would undo #216 (an evaluation "so slow on the `tests/extraction.sh` entries that nobody would use it"): every row finishes, and the longest, `reverseNat` on 20,000 elements, takes about four times as long as the optimised native program. It would change if a larger or more first-order workload made the evaluator's per-node dispatch dominate. A user who needs speed should compile the native program at `-O3`; route D makes no native program, so B2 and B1 (section 4) remain the steps for programs that need one.
