@@ -111,58 +111,22 @@ inductive LetSlot where
   | zeta (e : V2Expr) (rc? : Option RecCtx)
   | blocked
 
-/-- The single monadic source of `lookupLet` (issue #124, ADR-22). -/
-@[specialize] def lookupLetM {m : Type → Type} [Monad m] [MonadTick m] (x : Name) :
-    List (Name × LetSlot) → m (Option (LetSlot × List (Name × LetSlot)))
-  | [] => do MonadTick.tick; pure none
-  | (y, s) :: rest => do
-      MonadTick.tick
-      match ← nameEqM x y with
-      | true => pure (some (s, rest))
-      | false => lookupLetM x rest
+/-- The nearest entry for `x` in a `let` environment, with the entries outside it. -/
+def lookupLet (x : Name) :
+    List (Name × LetSlot) → Option (LetSlot × List (Name × LetSlot))
+  | [] => none
+  | (y, s) :: rest =>
+      match nameEq x y with
+      | true => some (s, rest)
+      | false => lookupLet x rest
 
-def lookupLet (x : Name) (env : List (Name × LetSlot)) : Option (LetSlot × List (Name × LetSlot)) :=
-  Id.run (lookupLetM x env)
+/-- Peel an `SExpr` application spine into its head and arguments, onto `acc`. -/
+def collectSAppAux : SExpr → List SExpr → SExpr × List SExpr
+  | .app f u, acc => collectSAppAux f (u :: acc)
+  | e, acc => (e, acc)
 
-/-- The single monadic source of `collectSAppAux` (issue #124, ADR-22). -/
-@[specialize] def collectSAppAuxM {m : Type → Type} [Monad m] [MonadTick m] :
-    SExpr → List SExpr → m (SExpr × List SExpr)
-  | .app f u, acc => do
-      MonadTick.tick
-      collectSAppAuxM f (u :: acc)
-  | e, acc => do
-      MonadTick.tick
-      pure (e, acc)
-
-/-- The single monadic source of `collectSApp` (issue #124, ADR-22). -/
-@[specialize] def collectSAppM {m : Type → Type} [Monad m] [MonadTick m] (e : SExpr) :
-    m (SExpr × List SExpr) :=
-  collectSAppAuxM e []
-
-def collectSAppAux (e : SExpr) (acc : List SExpr) : SExpr × List SExpr :=
-  Id.run (collectSAppAuxM e acc)
-
-def collectSApp (e : SExpr) : SExpr × List SExpr := Id.run (collectSAppM e)
-
-/-- The single monadic source of `lvlsMatch` (issue #124, ADR-22): monomorphic structural level
-    equality and arity check without `Decidable.decide`. -/
-@[specialize] def lvlsMatchM {m : Type → Type} [Monad m] [MonadTick m]
-    (isLocal : Bool) (arity : Nat)
-    (v2Lvls? : Option (List SLvl)) (v1Lvls : List SLvl) : m Bool :=
-  match isLocal with
-  | true => do
-      MonadTick.tick
-      pure (match v2Lvls?, v1Lvls with | none, [] => true | _, _ => false)
-  | false =>
-      match v2Lvls? with
-      | some ls => do
-          MonadTick.tick
-          match ← sLvlListEqM ls v1Lvls with
-          | true => sLvlListLenEqM v1Lvls arity
-          | false => pure false
-      | none => do
-          MonadTick.tick
-          sLvlListLenEqM v1Lvls arity
+/-- The head and arguments of `e`'s application spine. -/
+def collectSApp (e : SExpr) : SExpr × List SExpr := collectSAppAux e []
 
 /-- Universe-level instantiation check for surface variable / global references:
     - Local variables (term-bound or `let`-bound) must carry no level arguments in either `V2` or `V1`.
@@ -170,7 +134,15 @@ def collectSApp (e : SExpr) : SExpr × List SExpr := Id.run (collectSAppM e)
     - Omitted `V2` instantiations (`none`, elaborator-inferred) must still match declared `arity`. -/
 def lvlsMatch (isLocal : Bool) (arity : Nat)
     (v2Lvls? : Option (List SLvl)) (v1Lvls : List SLvl) : Bool :=
-  Id.run (lvlsMatchM isLocal arity v2Lvls? v1Lvls)
+  match isLocal with
+  | true => match v2Lvls?, v1Lvls with | none, [] => true | _, _ => false
+  | false =>
+      match v2Lvls? with
+      | some ls =>
+          match sLvlListEq ls v1Lvls with
+          | true => sLvlListLenEq v1Lvls arity
+          | false => false
+      | none => sLvlListLenEq v1Lvls arity
 
 /-- Lazy variant of `lvlsMatch` that skips evaluating `arity ()` on local variables. -/
 def lvlsMatchLazy (isLocal : Bool) (arity : Unit → Nat)
@@ -491,18 +463,12 @@ def ValCtx.bindScrut (ctx : ValCtx) (scrutName : Name) (pats : List Name) (rhs :
   if pats.any (nameEq · scrutName) then ctx else ctx.bindLet scrutName rhs
 
 
-/-- Single monadic source of `letNameMatchable` (#124). -/
-@[specialize] def letNameMatchableM {m : Type → Type} [Monad m] [MonadTick m]
-    (ctx : ValCtx) (x : Name) : m Bool := do
-  MonadTick.tick
-  match ← lookupLetM x ctx.letEnv with
-  | none | some (.bound, _) => pure true
-  | some (.zeta _ _, _) | some (.blocked, _) => pure false
-
 /-- The `letEnv` half of `nameMatchable`: the nearest entry for `x` is neither an active
     zeta-`let` (which has no `V1` binder) nor a `.blocked` zeta-`let`. -/
 def letNameMatchable (ctx : ValCtx) (x : Name) : Bool :=
-  Id.run (letNameMatchableM ctx x)
+  match lookupLet x ctx.letEnv with
+  | none | some (.bound, _) => true
+  | some (.zeta _ _, _) | some (.blocked, _) => false
 
 /-- Whether `x` is the unqualified name of the declaration being checked and no local binder
     shadows it. Inside a declaration that name means the declaration itself: the elaborator
@@ -517,49 +483,34 @@ def isOwnDeclName (ctx : ValCtx) (x : Name) : Bool :=
 def nameMatchable (ctx : ValCtx) (x : Name) : Bool :=
   letNameMatchable ctx x && !isOwnDeclName ctx x
 
-/-- Single monadic source of `hasImplicitMode` (#124). -/
-@[specialize] def hasImplicitModeM {m : Type → Type} [Monad m] [MonadTick m] :
-    List BinderMode → m Bool
-  | [] => do MonadTick.tick; pure false
-  | .implicit :: _ => do MonadTick.tick; pure true
-  | .explicit :: ms => do MonadTick.tick; hasImplicitModeM ms
-
 /-- Whether a list of binder modes contains an implicit one (structural, so the application
     checker stays free of decidable-equality instances). -/
-def hasImplicitMode (ms : List BinderMode) : Bool :=
-  Id.run (hasImplicitModeM ms)
+def hasImplicitMode : List BinderMode → Bool
+  | [] => false
+  | .implicit :: _ => true
+  | .explicit :: ms => hasImplicitMode ms
 
-/-- Single monadic source checking whether an already-peeled `V2Expr` spine head is an unshadowed
-    global with an implicit parameter (#124). -/
-@[specialize] def implicitGlobalHeadFromM {m : Type → Type} [Monad m] [MonadTick m]
-    (ctx : ValCtx) : V2Expr → m Bool
-  | .var g _ => do
-      MonadTick.tick
-      match ← memNameM g ctx.tctx with
-      | true => pure false
+/-- Whether an already-peeled `V2Expr` spine head is an unshadowed global with an implicit
+    parameter (`implicitGlobalHead`). -/
+def implicitGlobalHeadFrom (ctx : ValCtx) : V2Expr → Bool
+  | .var g _ =>
+      match memName g ctx.tctx with
+      | true => false
       | false =>
-          match ← lookupLetM g ctx.letEnv with
-          | some _ => pure false
+          match lookupLet g ctx.letEnv with
+          | some _ => false
           | none =>
-              match ← nameEqM g ctx.declName with
-              | true => pure false
+              match nameEq g ctx.declName with
+              | true => false
               | false =>
-                  match (← resolveVisibleUnqualM (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g).hit? with
-                  | some entry => hasImplicitModeM entry.modes
-                  | none => pure false
-  | .qvar mod g _ => do
-      MonadTick.tick
-      match ← findEntryModNameM (·.mod) (·.name) mod g ctx.metaEnv with
-      | some entry => hasImplicitModeM entry.modes
-      | none => pure false
-  | _ => do MonadTick.tick; pure false
-
-/-- Single monadic source of `implicitGlobalHead` (#124). -/
-@[specialize] def implicitGlobalHeadM {m : Type → Type} [Monad m] [MonadTick m]
-    (ctx : ValCtx) (e : V2Expr) : m Bool := do
-  MonadTick.tick
-  let (hd, _) ← collectV2AppM e
-  implicitGlobalHeadFromM ctx hd
+                  match (resolveVisibleUnqual (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g).hit? with
+                  | some entry => hasImplicitMode entry.modes
+                  | none => false
+  | .qvar mod g _ =>
+      match findEntryModName (·.mod) (·.name) mod g ctx.metaEnv with
+      | some entry => hasImplicitMode entry.modes
+      | none => false
+  | _ => false
 
 /-- Whether the spine of `e` is headed by a global with an implicit parameter: a qualified name,
     or an unqualified one that no local binder or `let` has and that is not the declaration's own
@@ -567,7 +518,8 @@ def hasImplicitMode (ms : List BinderMode) : Bool :=
     implicit slots by binder mode (`globalApp`, `globalAppQual`, `qualGlobalApp`), so `noImpApp`,
     which would let an explicit argument fill an implicit slot, does not apply (issue #231). -/
 def implicitGlobalHead (ctx : ValCtx) (e : V2Expr) : Bool :=
-  Id.run (implicitGlobalHeadM ctx e)
+  let (hd, _) := collectV2App e
+  implicitGlobalHeadFrom ctx hd
 
 /-- Check that a projection declaration's leading `k + 1` binder modes are `k` `.implicit`
     structure parameters followed by one `.explicit` receiver (`self`), ignoring any trailing
@@ -652,30 +604,23 @@ def checkOpt (chk : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
   match a? with | none => true | some A => chk ctx A A'
 
 
-/-- Single monadic source of `checkV2Args` (#124, ADR-22). -/
-@[specialize] def checkV2ArgsM {m : Type → Type} [Monad m] [MonadTick m]
-    (chk : ValCtx → V2Expr → SExpr → m Bool) (ctx : ValCtx) :
-    List BinderMode → List V2Expr → List SExpr → m Bool
-  | [], [], [] => do MonadTick.tick; pure true
-  | .implicit :: ms, v2s, _ :: v1s => do
-      MonadTick.tick
-      checkV2ArgsM chk ctx ms v2s v1s
-  | .explicit :: ms, a2 :: v2s, a1 :: v1s => do
-      MonadTick.tick
-      match ← chk ctx a2 a1 with
-      | true => checkV2ArgsM chk ctx ms v2s v1s
-      | false => pure false
-  | [], a2 :: v2s, a1 :: v1s => do
-      MonadTick.tick
-      match ← chk ctx a2 a1 with
-      | true => checkV2ArgsM chk ctx [] v2s v1s
-      | false => pure false
-  | _ :: _, [], [] => do MonadTick.tick; pure true
-  | _, _, _ => do MonadTick.tick; pure false
-
-@[inline] def checkV2Args (chk : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
-    (ms : List BinderMode) (v2s : List V2Expr) (v1s : List SExpr) : Bool :=
-  Id.run (checkV2ArgsM (fun c a b => pure (chk c a b)) ctx ms v2s v1s)
+/-- Check the `V2` arguments `v2s` against the `V1` arguments `v1s` under the binder modes `ms`:
+    an implicit slot consumes a `V1` argument only, an explicit slot one of each, and arguments
+    past the known modes are checked as explicit. -/
+@[specialize] def checkV2Args (chk : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) :
+    List BinderMode → List V2Expr → List SExpr → Bool
+  | [], [], [] => true
+  | .implicit :: ms, v2s, _ :: v1s => checkV2Args chk ctx ms v2s v1s
+  | .explicit :: ms, a2 :: v2s, a1 :: v1s =>
+      match chk ctx a2 a1 with
+      | true => checkV2Args chk ctx ms v2s v1s
+      | false => false
+  | [], a2 :: v2s, a1 :: v1s =>
+      match chk ctx a2 a1 with
+      | true => checkV2Args chk ctx [] v2s v1s
+      | false => false
+  | _ :: _, [], [] => true
+  | _, _, _ => false
 
 
 /-- Stage 1: Direct 1-level outer-dispatched structural & sugar check (PoC 7 factored pattern). -/
@@ -992,143 +937,131 @@ def checkV2LetZeta (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e
   | _ => false
 
 
-/-- Branch 1 of `checkV2AppSpineM` (#124): global spine match against an already-peeled `V2` spine,
+/-- Branch 1 of `checkV2AppSpine` (#124): global spine match against an already-peeled `V2` spine,
     checking local shadowing before peeling `v1` and sharing the `V2MetaEnv` lookup for `(levelArity, modes)`. -/
-@[specialize] def checkV2GlobalSpineM {m : Type → Type} [Monad m] [MonadTick m]
-    (go : ValCtx → V2Expr → SExpr → m Bool) (ctx : ValCtx)
-    (v2Head : V2Expr) (v2Args : List V2Expr) (v1 : SExpr) : m Bool :=
+@[specialize] def checkV2GlobalSpine (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
+    (v2Head : V2Expr) (v2Args : List V2Expr) (v1 : SExpr) : Bool :=
   match v2Head with
-  | .var g lvls? => do
-      MonadTick.tick
-      match ← memNameM g ctx.tctx with
-      | true => pure false
+  | .var g lvls? =>
+      match memName g ctx.tctx with
+      | true => false
       | false =>
-          match ← letNameMatchableM ctx g with
-          | false => pure false
+          match letNameMatchable ctx g with
+          | false => false
           | true =>
-              match ← nameEqM g ctx.declName with
-              | true => pure false
+              match nameEq g ctx.declName with
+              | true => false
               | false =>
-                  let (v1Head, v1Args) ← collectSAppM v1
+                  let (v1Head, v1Args) := collectSApp v1
                   match v1Head with
                   | .var g' v1Lvls =>
-                      match ← nameEqM g g' with
-                      | false => pure false
+                      match nameEq g g' with
+                      | false => false
                       | true =>
-                          match (← resolveVisibleUnqualM (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g).hit? with
+                          match (resolveVisibleUnqual (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g).hit? with
                           | some entry =>
-                              match ← lvlsMatchM false entry.levelArity lvls? v1Lvls with
-                              | true => checkV2ArgsM go ctx entry.modes v2Args v1Args
-                              | false => pure false
-                          | none => pure false
+                              match lvlsMatch false entry.levelArity lvls? v1Lvls with
+                              | true => checkV2Args go ctx entry.modes v2Args v1Args
+                              | false => false
+                          | none => false
                   | .qvar m' g' v1Lvls =>
-                      match ← nameEqM g g' with
-                      | false => pure false
+                      match nameEq g g' with
+                      | false => false
                       | true =>
-                          match ← resolveVisibleUnqualM (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g with
+                          match resolveVisibleUnqual (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g with
                           | .importedHit entry =>
-                              match ← modNameEqM entry.mod m' with
-                              | false => pure false
+                              match modNameEq entry.mod m' with
+                              | false => false
                               | true =>
-                                  let qEntry? ← findEntryModNameM (·.mod) (·.name) m' g ctx.metaEnv
+                                  let qEntry? := findEntryModName (·.mod) (·.name) m' g ctx.metaEnv
                                   let arity := match qEntry? with | some qe => qe.levelArity | none => 0
                                   let modes := match qEntry? with | some qe => qe.modes | none => []
-                                  match ← lvlsMatchM false arity lvls? v1Lvls with
-                                  | true => checkV2ArgsM go ctx modes v2Args v1Args
-                                  | false => pure false
-                          | _ => pure false
-                  | _ => pure false
-  | .qvar mod g lvls? => do
-      MonadTick.tick
-      let (v1Head, v1Args) ← collectSAppM v1
+                                  match lvlsMatch false arity lvls? v1Lvls with
+                                  | true => checkV2Args go ctx modes v2Args v1Args
+                                  | false => false
+                          | _ => false
+                  | _ => false
+  | .qvar mod g lvls? =>
+      let (v1Head, v1Args) := collectSApp v1
       match v1Head with
       | .qvar m' g' v1Lvls =>
-          match ← modNameEqM mod m' with
-          | false => pure false
+          match modNameEq mod m' with
+          | false => false
           | true =>
-              match ← nameEqM g g' with
-              | false => pure false
+              match nameEq g g' with
+              | false => false
               | true =>
-                  let qEntry? ← findEntryModNameM (·.mod) (·.name) mod g ctx.metaEnv
+                  let qEntry? := findEntryModName (·.mod) (·.name) mod g ctx.metaEnv
                   let arity := match qEntry? with | some qe => qe.levelArity | none => 0
                   let modes := match qEntry? with | some qe => qe.modes | none => []
-                  match ← lvlsMatchM false arity lvls? v1Lvls with
-                  | true => checkV2ArgsM go ctx modes v2Args v1Args
-                  | false => pure false
-      | _ => pure false
-  | _ => do MonadTick.tick; pure false
+                  match lvlsMatch false arity lvls? v1Lvls with
+                  | true => checkV2Args go ctx modes v2Args v1Args
+                  | false => false
+      | _ => false
+  | _ => false
 
-/-- Branch 2 of `checkV2AppSpineM` (#124): structural self-call match against an already-peeled `V2` spine. -/
-@[specialize] def checkV2RecSelfSpineM {m : Type → Type} [Monad m] [MonadTick m]
-    (ctx : ValCtx) (v2Head : V2Expr) (v2Args : List V2Expr) (v1 : SExpr) : m Bool :=
+/-- Branch 2 of `checkV2AppSpine` (#124): structural self-call match against an already-peeled `V2` spine. -/
+def checkV2RecSelfSpine (ctx : ValCtx) (v2Head : V2Expr) (v2Args : List V2Expr) (v1 : SExpr) : Bool :=
   match ctx.recCtx, v2Head, v1 with
-  | some rc, .var g lvls?, .var v1Name [] => do
-      MonadTick.tick
-      match ← nameEqM g rc.selfFn with
-      | false => pure false
+  | some rc, .var g lvls?, .var v1Name [] =>
+      match nameEq g rc.selfFn with
+      | false => false
       | true =>
-          match ← nameEqM v1Name rc.ihVar with
-          | false => pure false
+          match nameEq v1Name rc.ihVar with
+          | false => false
           | true =>
-              match ← recLvlsMatchM rc.selfLvlParams lvls? with
-              | false => pure false
+              match recLvlsMatch rc.selfLvlParams lvls? with
+              | false => false
               | true =>
-                  match ← memNameM rc.scrutName rc.expParams with
-                  | true => matchRecArgsM rc.scrutName rc.recVar rc.expParams v2Args
-                  | false => pure false
-  | some rc, .noImpVar g lvls?, .var v1Name [] => do
-      MonadTick.tick
-      match ← nameEqM g rc.selfFn with
-      | false => pure false
+                  match memName rc.scrutName rc.expParams with
+                  | true => matchRecArgs rc.scrutName rc.recVar rc.expParams v2Args
+                  | false => false
+  | some rc, .noImpVar g lvls?, .var v1Name [] =>
+      match nameEq g rc.selfFn with
+      | false => false
       | true =>
-          match ← nameEqM v1Name rc.ihVar with
-          | false => pure false
+          match nameEq v1Name rc.ihVar with
+          | false => false
           | true =>
-              match ← recLvlsMatchM rc.selfLvlParams lvls? with
-              | true => matchRecArgsM rc.scrutName rc.recVar rc.allParams v2Args
-              | false => pure false
-  | _, _, _ => do MonadTick.tick; pure false
-
-/-- The single monadic source of `checkV2AppSpine` (issue #124, ADR-22): peels `collectV2AppM e` once
-    across global spine, structural self-call, and ordinary application checks while short-circuiting
-    lazily across the three branches.
-
-    Branch 3 (`noImpApp`) is skipped when Branch 1 failed after its head, levels and argument
-    shape all matched (`checkV2GlobalSpineM` with an always-`true` argument check, `globalSpineAligned`):
-    Branch 1 then failed on an aligned argument pair, and Branch 3 would only re-check the same pairs
-    through the spine prefix, doubling the work at every nesting level (issue #258). Skipping a
-    branch only turns `true` into `false`, so soundness is unaffected. -/
-@[specialize] def checkV2AppSpineM {m : Type → Type} [Monad m] [MonadTick m]
-    (go : ValCtx → V2Expr → SExpr → m Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : m Bool := do
-  MonadTick.tick
-  let (v2Head, v2Args) ← collectV2AppM e
-  match ← checkV2GlobalSpineM go ctx v2Head v2Args v1 with
-  | true => pure true
-  | false =>
-      match ← checkV2RecSelfSpineM ctx v2Head v2Args v1 with
-      | true => pure true
-      | false =>
-          match e, v1 with
-          | .app f u, .app f' u' =>
-              match ← implicitGlobalHeadFromM ctx v2Head with
-              | true => pure false
-              | false =>
-                  match ← checkV2GlobalSpineM (fun _ _ _ => pure true) ctx v2Head v2Args v1 with
-                  | true => pure false
-                  | false =>
-                      match ← go ctx f f' with
-                      | true => go ctx u u'
-                      | false => pure false
-          | _, _ => pure false
+              match recLvlsMatch rc.selfLvlParams lvls? with
+              | true => matchRecArgs rc.scrutName rc.recVar rc.allParams v2Args
+              | false => false
+  | _, _, _ => false
 
 /-- Whether Branch 1 of `checkV2AppSpine` reaches its argument checks with aligned argument lists:
     the `V2` head is a global that the `V1` head names with matching levels, and the argument lists
     have the lengths the binder modes require (issue #258). -/
 def globalSpineAligned (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
-  Id.run (checkV2GlobalSpineM (fun _ _ _ => pure true) ctx (collectV2App e).1 (collectV2App e).2 v1)
+  checkV2GlobalSpine (fun _ _ _ => true) ctx (collectV2App e).1 (collectV2App e).2 v1
 
+/-- Application spine check: peels `collectV2App e` once across global spine, structural
+    self-call, and ordinary application checks, short-circuiting across the three branches.
+
+    Branch 3 (`noImpApp`) is skipped when Branch 1 failed after its head, levels and argument
+    shape all matched (`checkV2GlobalSpine` with an always-`true` argument check, `globalSpineAligned`):
+    Branch 1 then failed on an aligned argument pair, and Branch 3 would only re-check the same pairs
+    through the spine prefix, doubling the work at every nesting level (issue #258). Skipping a
+    branch only turns `true` into `false`, so soundness is unaffected. -/
 @[inline] def checkV2AppSpine (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
-  Id.run (checkV2AppSpineM (fun c a b => pure (go c a b)) ctx e v1)
+  let (v2Head, v2Args) := collectV2App e
+  match checkV2GlobalSpine go ctx v2Head v2Args v1 with
+  | true => true
+  | false =>
+      match checkV2RecSelfSpine ctx v2Head v2Args v1 with
+      | true => true
+      | false =>
+          match e, v1 with
+          | .app f u, .app f' u' =>
+              match implicitGlobalHeadFrom ctx v2Head with
+              | true => false
+              | false =>
+                  match checkV2GlobalSpine (fun _ _ _ => true) ctx v2Head v2Args v1 with
+                  | true => false
+                  | false =>
+                      match go ctx f f' with
+                      | true => go ctx u u'
+                      | false => false
+          | _, _ => false
 
 
 def checkV2Wrap (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=

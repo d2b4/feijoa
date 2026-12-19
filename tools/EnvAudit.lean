@@ -352,27 +352,11 @@ def countedFunctions : List Name := [
   `Feijoa.Syntax.TyLeaf.lsubstM, `Feijoa.Syntax.TmLeaf.lsubstM, `Feijoa.Syntax.Ty.lsubstM,
   `Feijoa.Syntax.Tm.lsubstM, `Feijoa.Syntax.Lvl.beqM, `Feijoa.Syntax.Lvl.listBeqM,
   `Feijoa.Syntax.Cof.beqM, `Feijoa.Syntax.TyLeaf.beqM, `Feijoa.Syntax.TmLeaf.beqM,
-  `Feijoa.Syntax.Ty.beqM, `Feijoa.Syntax.Tm.beqM,
-  `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM,
-  `Feijoa.Frontend.V2.memNameM, `Feijoa.Frontend.V2.V2ImportFilter.allowsM,
-  `Feijoa.Frontend.V2.allowsImportNameM, `Feijoa.Frontend.V2.collectV2AppAuxM,
-  `Feijoa.Frontend.V2.collectV2AppM, `Feijoa.Frontend.V2.sLvlEqM,
-  `Feijoa.Frontend.V2.sLvlListEqM, `Feijoa.Frontend.V2.sLvlListLenEqM,
-  `Feijoa.Frontend.V2.sLvlVarsEqM, `Feijoa.Frontend.V2.recLvlsMatchM,
-  `Feijoa.Frontend.V2.matchRecArgsM, `Feijoa.Frontend.V2.findEntryModNameM,
-  `Feijoa.Frontend.V2.findUniqueImportByM, `Feijoa.Frontend.V2.resolveUnqualByM,
-  `Feijoa.Frontend.V2.resolveVisibleUnqualM, `Feijoa.Frontend.V2.lookupLetM,
-  `Feijoa.Frontend.V2.collectSAppAuxM, `Feijoa.Frontend.V2.collectSAppM,
-  `Feijoa.Frontend.V2.lvlsMatchM, `Feijoa.Frontend.V2.letNameMatchableM,
-  `Feijoa.Frontend.V2.hasImplicitModeM, `Feijoa.Frontend.V2.implicitGlobalHeadFromM,
-  `Feijoa.Frontend.V2.implicitGlobalHeadM, `Feijoa.Frontend.V2.checkV2ArgsM,
-  `Feijoa.Frontend.V2.checkV2GlobalSpineM, `Feijoa.Frontend.V2.checkV2RecSelfSpineM,
-  `Feijoa.Frontend.V2.checkV2AppSpineM]
+  `Feijoa.Syntax.Ty.beqM, `Feijoa.Syntax.Tm.beqM]
 
 /-- `Init` constants that a counted function or a flat helper may use, each constant-time by
     inspection: `Nat` arithmetic, equality, and comparison (constant in the cost model, as in
-    issue #100), 32-bit `Char` scalar construction and equality (`Char.ofNat`,
-    `instDecidableEqChar` → `UInt32.decEq`), the `Monad` plumbing that `do` notation produces,
+    issue #100), the `Monad` plumbing that `do` notation produces,
     `Fin.val`, `ite`, and `dite`; and, for `FastTSub.applyVarM`'s `.spine` case, `Array.size` (a
     field read) and bounds-proved `Array` indexing `args[i]'h` (`GetElem.getElem` through
     `Array.instGetElemNatLtSize`, one load with no bounds check or panic); and, for the reducts'
@@ -390,11 +374,10 @@ def countedFunctions : List Name := [
     that it takes constant time. -/
 def countedConstantTime : List Name := [
   ``Applicative.toPure, ``Array.instGetElemNatLtSize, ``Array.mkEmpty, ``Array.push, ``Array.set,
-  ``Array.size, ``Bind.bind, ``Char.ofNat,
+  ``Array.size, ``Bind.bind,
   ``Fin.instOfNat, ``Fin.val, ``GetElem.getElem, ``HAdd.hAdd, ``HSub.hSub, ``LE.le, ``LT.lt,
   ``Monad.toApplicative, ``Monad.toBind, ``Nat.add, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
   ``Prod.fst, ``Prod.snd, ``Pure.pure, ``Subtype.val, ``Unit, ``Unit.unit, ``dite, ``instAddNat,
-  ``instDecidableEqChar,
   ``instDecidableEqNat, ``instHAdd, ``instHSub, ``instLENat, ``instLTNat, ``instOfNatNat,
   ``instSubNat, ``ite]
 

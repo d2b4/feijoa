@@ -1,5 +1,4 @@
 import Feijoa.Kernel.Outcome
-import Feijoa.Syntax.Tick
 
 /-!
 # Front-End Names, Spans & Structured Errors (`Feijoa.Frontend.Span`)
@@ -126,34 +125,25 @@ theorem except_mapError_ok {ε ε' α : Type} {x : Except ε α} {f : ε → ε'
   | error e => simp [Except.mapError] at h
   | ok b => simp only [Except.mapError, Except.ok.injEq] at h; rw [h]
 
-/-- The single monadic source of `nameEq` (issue #124, ADR-22): one `MonadTick.tick` per list step
-    inspected. Specialized at `m := Id` (`nameEq`) to a zero-closure unboxed `UInt32.decEq` loop,
-    and run at `m := Cost` (`Feijoa/Cost/Span.lean`) for step bounds. -/
-@[specialize] def nameEqM {m : Type → Type} [Monad m] [MonadTick m] : Name → Name → m Bool
-  | [], [] => do MonadTick.tick; pure true
-  | [], _ :: _ => do MonadTick.tick; pure false
-  | _ :: _, [] => do MonadTick.tick; pure false
-  | c1 :: s1, c2 :: s2 => do
-      MonadTick.tick
-      if c1 = c2 then nameEqM s1 s2 else pure false
+/-- Structural `Name` equality: a monomorphic loop comparing one `Char` (`UInt32.decEq`) per step,
+    with no closure and no boxed `Decidable.decide`. The four explicit `List` patterns keep
+    compiler-generated sparse `casesOn` helpers out of Core. -/
+def nameEq : Name → Name → Bool
+  | [], [] => true
+  | [], _ :: _ => false
+  | _ :: _, [] => false
+  | c1 :: s1, c2 :: s2 => if c1 = c2 then nameEq s1 s2 else false
 
-/-- Structural `Name` equality check (`nameEqM` run in `Id`: strictly constructive, monomorphic unboxed loop). -/
-def nameEq (a b : Name) : Bool := Id.run (nameEqM a b)
-
-/-- The single monadic source of `modNameEq` (issue #124, ADR-22): one `MonadTick.tick` per module
-    path segment step plus `nameEqM`'s ticks on each compared segment. -/
-@[specialize] def modNameEqM {m : Type → Type} [Monad m] [MonadTick m] : ModName → ModName → m Bool
-  | [], [] => do MonadTick.tick; pure true
-  | [], _ :: _ => do MonadTick.tick; pure false
-  | _ :: _, [] => do MonadTick.tick; pure false
-  | n1 :: m1, n2 :: m2 => do
-      MonadTick.tick
-      match ← nameEqM n1 n2 with
-      | true => modNameEqM m1 m2
-      | false => pure false
-
-/-- Structural `ModName` equality check (`modNameEqM` run in `Id`: strictly constructive, monomorphic unboxed loop). -/
-def modNameEq (a b : ModName) : Bool := Id.run (modNameEqM a b)
+/-- Structural `ModName` equality: compares segment by segment with `nameEq`, stopping at the first
+    mismatch (monomorphic, as `nameEq`). -/
+def modNameEq : ModName → ModName → Bool
+  | [], [] => true
+  | [], _ :: _ => false
+  | _ :: _, [] => false
+  | n1 :: m1, n2 :: m2 =>
+      match nameEq n1 n2 with
+      | true => modNameEq m1 m2
+      | false => false
 
 private theorem nameEq_cons (c1 c2 : Char) (s1 s2 : Name) :
     nameEq (c1 :: s1) (c2 :: s2) = if c1 = c2 then nameEq s1 s2 else false := rfl
