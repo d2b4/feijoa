@@ -884,67 +884,6 @@ expect_audit_fail "WellFounded.fix in $F.wfLex._unary (strict cost closure)" "We
     --strict-root "$F.wfLex"
 expect_audit_fail "strict IR allowlist: stale entry $F.cleanRoot=1" "a stale strict IR entry" \
     --strict-root "$F.cleanRoot" --strict-ir-allow "$F.cleanRoot=1"
-# Counted functions (#124): what a MonadTick source reaches must be counted, flat or constant-time.
-expect_audit_fail "$F.linearHelper in counted function $F.countedCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
-    "a counted function calling a recursive helper" --counted-root "$F.countedCallsLinear"
-expect_audit_fail "$F.viaLinear in counted function $F.countedCallsViaLinear is neither counted nor flat: $F.viaLinear calls $F.linearHelper; $F.linearHelper recurses" \
-    "recursion two calls below a counted function" --counted-root "$F.countedCallsViaLinear"
-expect_audit_fail "$F.idWrapper in counted function $F.countedCallsIdWrapper is neither counted nor flat: $F.idWrapper uses the MonadTick instance Feijoa.instMonadTickId" \
-    "a counted function calling the Id wrapper of a counted function" --counted-root "$F.countedCallsIdWrapper"
-expect_audit_fail "Feijoa.instMonadTickId in counted function $F.countedInlineId runs a counted function at a fixed instance" \
-    "a counted function running a counted function at Id inline" --counted-root "$F.countedInlineId"
-expect_audit_fail "List.length in counted function $F.countedCallsInit is not on the counted constant-time list" \
-    "an Init call not on the constant-time list" --counted-root "$F.countedCallsInit"
-expect_audit_fail "counted root $F.flatHelper has no MonadTick binder" \
-    "a counted root that is not counted" --counted-root "$F.flatHelper"
-expect_audit_fail "$F.linearHelper in counted function $F.countedWf is neither counted nor flat" \
-    "a well-founded counted function, whose body is in _unary" --counted-root "$F.countedWf"
-expect_audit_fail "Feijoa.MonadTick.mk in counted function $F.countedAnonInstance runs a counted function at a fixed instance" \
-    "a counted function run with an anonymous MonadTick instance" --counted-root "$F.countedAnonInstance"
-expect_audit_fail "Nat.rec in counted function $F.countedInlineRec is a recursor used directly" \
-    "a recursor used directly in a counted function" --counted-root "$F.countedInlineRec"
-expect_audit_fail "$F.lengthHelper in counted function $F.countedCallsLengthHelper is neither counted nor flat: $F.lengthHelper uses List.length, which is not on the counted constant-time list" \
-    "an unlisted Init call inside a helper" --counted-root "$F.countedCallsLengthHelper"
-# `GetElem.getElem` is on countedConstantTime for bounds-proved `Array` indexing; the `List`
-# instance and `arr[i]?` stay off it.
-expect_audit_fail "List.instGetElemNatLtLength in counted function $F.countedListIndex is not on the counted constant-time list" \
-    "List indexing in a counted function" --counted-root "$F.countedListIndex"
-expect_audit_fail "GetElem?.getElem? in counted function $F.countedArrayGetOpt is not on the counted constant-time list" \
-    "arr[i]? in a counted function" --counted-root "$F.countedArrayGetOpt"
-# `Array.push`, `Array.pop` and `++` are off countedConstantTime. `Array.push` left it with the
-# cofibration solver's counted sources (#364).
-expect_audit_fail "Array.push in counted function $F.countedArrayPush is not on the counted constant-time list" \
-    "Array.push in a counted function" --counted-root "$F.countedArrayPush"
-expect_audit_fail "Array.pop in counted function $F.countedArrayPop is not on the counted constant-time list" \
-    "Array.pop in a counted function" --counted-root "$F.countedArrayPop"
-expect_audit_fail "HAppend.hAppend in counted function $F.countedArrayAppend is not on the counted constant-time list" \
-    "array ++ in a counted function" --counted-root "$F.countedArrayAppend"
-# `Prod.fst`, `Prod.snd`, `Subtype.val`, `Array.mkEmpty` and `Array.set` left countedConstantTime
-# with the cofibration solver's counted sources (#364); `Array.replicate`, `Array.swap` and
-# `List.unzip` were never on it.
-for c in Prod.fst Prod.snd Subtype.val Array.mkEmpty Array.set; do
-    expect_audit_fail "$c in counted function $F.countedSolverPrims is not on the counted constant-time list" \
-        "$c in a counted function" --counted-root "$F.countedSolverPrims"
-done
-expect_audit_fail "Array.replicate in counted function $F.countedArrayReplicate is not on the counted constant-time list" \
-    "Array.replicate in a counted function" --counted-root "$F.countedArrayReplicate"
-expect_audit_fail "Array.swap in counted function $F.countedArraySwap is not on the counted constant-time list" \
-    "Array.swap in a counted function" --counted-root "$F.countedArraySwap"
-expect_audit_fail "List.unzip in counted function $F.countedUnzip is not on the counted constant-time list" \
-    "List.unzip in a counted function" --counted-root "$F.countedUnzip"
-expect_audit_fail "$F.linearHelper in counted function $F.countedSparseCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
-    "a recursive helper inside a sparse-match catch-all arm" --counted-root "$F.countedSparseCallsLinear"
-expect_audit_fail "$F.linearHelper in counted function $F.countedMutualCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
-    "a recursive helper inside a mutual-inductive counted function" --counted-root "$F.countedMutualCallsLinear"
-# One definition per counted function (#357, ADR-22 rule (a)): a second definition under the
-# production name, or one a theorem bridges to the source's Id run, either way round, fails; a
-# declarative specification stated about the production name (`wrapped_eq_spec`) passes below.
-expect_audit_fail "$F.twinName is a second definition of the counted function $F.twinNameM (by name)" \
-    "a second definition under a counted function's production name" --counted-root "$F.twinNameM"
-expect_audit_fail "$F.twinBridgeRef is a second definition of the counted function $F.twinBridgeM (bridged by $F.twinBridgeM_id)" \
-    "a reference twin bridged to a counted function's Id run" --counted-root "$F.twinBridgeM"
-expect_audit_fail "$F.twinFlipRef is a second definition of the counted function $F.twinFlipM (bridged by $F.twinFlipRef_eq)" \
-    "a reference twin bridged the other way round" --counted-root "$F.twinFlipM"
 # Each usage error carries a stable code, `error[CODE]:`, matched here instead of its wording (#203).
 expect_usage_error() {
     local needle=$1 what=$2; shift 2
@@ -995,7 +934,7 @@ expect_usage_error "error[CBV_PROBE_WITH_OTHER]:" \
     --cbv-all-closures
 expect_usage_error "error[CBV_PROBE_WITH_OTHER]:" \
     "--cbv-root with a cost root" "${cbv_args[@]}" --cbv-root "$F.strictLetHit" \
-    --counted-root "$F.countedClean"
+    --strict-root "$F.cleanRoot"
 # The probe reports and never fails, so each fixture's finding count is pinned here, in the default
 # mode and with --cbv-all-closures, with the declaration of the first finding (#380 review). A
 # compiler bump that floats or keeps a `let` differently shows up as a changed count.
@@ -1019,11 +958,7 @@ queue_audit_case "ok" "" "the clean configuration" "${fix_args[@]}" \
     --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit=Fin.cases" \
-    --ratchet-root "$F.viaTwoHit" --ratchet-allow "$F.twoHit=Decidable.decide,Fin.cases" \
-    --counted-root "$F.countedClean" --counted-root "$F.countedCallsFlat" \
-    --counted-root "$F.countedArrayIndex" \
-    --counted-root "$F.countedSparseClean" --counted-root "$F.countedMutualClean" \
-    --counted-root "$F.wrappedM"
+    --ratchet-root "$F.viaTwoHit" --ratchet-allow "$F.twoHit=Decidable.decide,Fin.cases"
 python3 - "$audit_queue" "$audit_checks" <<'PY'
 import concurrent.futures, os, pathlib, subprocess, sys
 

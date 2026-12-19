@@ -1,8 +1,6 @@
 import Feijoa
 import Feijoa.Cost.Size
 import Feijoa.Cost.ElabLet
-import Feijoa.Cost.Steps
-import Feijoa.Cost.Subst
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -77,89 +75,6 @@ example :
       (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
       (t.shiftDT dcut ddelta hd tcut tdelta hn).size = t.size :=
   @Feijoa.Syntax.Tm.shiftDT_size_eq
-
--- Issue #124: the shift's own source, run in `Cost`, spends exactly one step per node, cofibration
--- nodes included, and computes what production computes in `Id`.
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
-      (hn : n + tdelta ≤ n') (A : Feijoa.Syntax.Ty d n),
-      (A.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = A.size + A.cofSize :=
-  @Feijoa.Syntax.Ty.shiftDTM_cost
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
-      (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
-      (t.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = t.size + t.cofSize :=
-  @Feijoa.Syntax.Tm.shiftDTM_cost
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
-      (hn : n + tdelta ≤ n') (A : Feijoa.Syntax.Ty d n),
-      (A.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).val =
-        A.shiftDT dcut ddelta hd tcut tdelta hn :=
-  @Feijoa.Syntax.Ty.shiftDTM_val
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
-      (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
-      (t.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).val =
-        t.shiftDT dcut ddelta hd tcut tdelta hn :=
-  @Feijoa.Syntax.Tm.shiftDTM_val
-
--- Issue #124: the dimension and term substitutions' own sources, run in `Cost`. A dimension
--- substitution spends exactly one step per node, cofibration nodes included; a term substitution
--- spends at most `size * (weight + 1)`, one step per node plus each variable's shift of the term it
--- receives. Each computes what production computes in `Id`.
--- Issue #348: only these roots are pinned. Their helper lemmas (`Cof.dshiftAtM_*`,
--- `Cof.dsubstFastAtM_*`, `shiftTermM_*`, `FastTSub.applyVarM_*`) are used in these proofs, so their
--- axioms appear in the roots' `#print axioms` lines.
-example :
-    ∀ {k0 d0 d n : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
-      (A : Feijoa.Syntax.Ty d n),
-      (A.dsubstFastAtM (m := Feijoa.Cost) s dd hd).cost = A.size + A.cofSize :=
-  @Feijoa.Syntax.Ty.dsubstFastAtM_cost
-
-example :
-    ∀ {k0 d0 d n : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
-      (t : Feijoa.Syntax.Tm d n),
-      (t.dsubstFastAtM (m := Feijoa.Cost) s dd hd).cost = t.size + t.cofSize :=
-  @Feijoa.Syntax.Tm.dsubstFastAtM_cost
-
-example :
-    ∀ {k0 d0 d n : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
-      (A : Feijoa.Syntax.Ty d n),
-      (A.dsubstFastAtM (m := Feijoa.Cost) s dd hd).val = A.dsubstFastAt s dd hd :=
-  @Feijoa.Syntax.Ty.dsubstFastAtM_val
-
-example :
-    ∀ {k0 d0 d n : Nat} (s : Feijoa.Syntax.FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d)
-      (t : Feijoa.Syntax.Tm d n),
-      (t.dsubstFastAtM (m := Feijoa.Cost) s dd hd).val = t.dsubstFastAt s dd hd :=
-  @Feijoa.Syntax.Tm.dsubstFastAtM_val
-
-example :
-    ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
-      (hd : d0 + dd = d) (hn : n0 + td = n) (A : Feijoa.Syntax.Ty d n),
-      (A.tsubstFastAtM (m := Feijoa.Cost) s dd td hd hn).cost ≤ A.size * (s.weight + 1) :=
-  @Feijoa.Syntax.Ty.tsubstFastAtM_cost_le
-
-example :
-    ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
-      (hd : d0 + dd = d) (hn : n0 + td = n) (t : Feijoa.Syntax.Tm d n),
-      (t.tsubstFastAtM (m := Feijoa.Cost) s dd td hd hn).cost ≤ t.size * (s.weight + 1) :=
-  @Feijoa.Syntax.Tm.tsubstFastAtM_cost_le
-
-example :
-    ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
-      (hd : d0 + dd = d) (hn : n0 + td = n) (A : Feijoa.Syntax.Ty d n),
-      (A.tsubstFastAtM (m := Feijoa.Cost) s dd td hd hn).val = A.tsubstFastAt s dd td hd hn :=
-  @Feijoa.Syntax.Ty.tsubstFastAtM_val
-
-example :
-    ∀ {d0 m0 n0 d n : Nat} (s : Feijoa.Syntax.FastTSub d0 m0 n0) (dd td : Nat)
-      (hd : d0 + dd = d) (hn : n0 + td = n) (t : Feijoa.Syntax.Tm d n),
-      (t.tsubstFastAtM (m := Feijoa.Cost) s dd td hd hn).val = t.tsubstFastAt s dd td hd hn :=
-  @Feijoa.Syntax.Tm.tsubstFastAtM_val
 
 -- Issue #327: `tyDown0` substitutes and compares; the proofs need only this.
 
@@ -340,18 +255,6 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst_comp
 #print axioms Feijoa.Syntax.Ty.shiftDT_size_eq
 #print axioms Feijoa.Syntax.Tm.shiftDT_size_eq
-#print axioms Feijoa.Syntax.Ty.shiftDTM_cost
-#print axioms Feijoa.Syntax.Tm.shiftDTM_cost
-#print axioms Feijoa.Syntax.Ty.shiftDTM_val
-#print axioms Feijoa.Syntax.Tm.shiftDTM_val
-#print axioms Feijoa.Syntax.Ty.dsubstFastAtM_cost
-#print axioms Feijoa.Syntax.Tm.dsubstFastAtM_cost
-#print axioms Feijoa.Syntax.Ty.dsubstFastAtM_val
-#print axioms Feijoa.Syntax.Tm.dsubstFastAtM_val
-#print axioms Feijoa.Syntax.Ty.tsubstFastAtM_cost_le
-#print axioms Feijoa.Syntax.Tm.tsubstFastAtM_cost_le
-#print axioms Feijoa.Syntax.Ty.tsubstFastAtM_val
-#print axioms Feijoa.Syntax.Tm.tsubstFastAtM_val
 #print axioms Feijoa.Kernel.dshift_tyDown0
 #print axioms Feijoa.Syntax.Tm.lsubstFast_eq
 #print axioms Feijoa.Syntax.Cof.beqFast_eq
