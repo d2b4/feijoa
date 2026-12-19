@@ -4242,6 +4242,19 @@ example :
             globalsDeps metaEnvDeps stDeps rootMod.decls [] = .allOk cks globalsEnd metaEnvEnd stEnd :=
   @Feijoa.LSP.checkV2CharModules_coldPath
 
+example :
+    ∀ {disk : Feijoa.LSP.WorkspaceDiskMap} {st : Feijoa.LSP.ServerState}
+      {uri : String} {version? : Option Nat} {text : String} {root : Feijoa.Frontend.ModName}
+      {r : Feijoa.Frontend.V2.CheckV2Report},
+      Feijoa.LSP.ServerStateInv st →
+      (∀ e ∈ st.declPrefixCache, Feijoa.Frontend.modNameEq e.mod root = true → e.checkpoints = []) →
+      Feijoa.Frontend.V2.checkV2CharModules
+        (Feijoa.CLI.filesToCharMap (Feijoa.LSP.effectiveFilesFor disk st uri version? text root))
+        root st.fuel = .ok r →
+      (Feijoa.LSP.findSnapshot (Feijoa.LSP.analyzeDocument disk st uri version? text).1 uri).map
+        (·.checkedOk) = some true :=
+  @Feijoa.LSP.analyzeDocument_checkedOk_complete_cold
+
 #print axioms Feijoa.LSP.V2Decl.beqNoSpan_eq
 #print axioms Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq
 #print axioms Feijoa.LSP.checkV2DeclMatches_congr
@@ -4253,6 +4266,7 @@ example :
 #print axioms Feijoa.LSP.handleRawMessage_checkedOk_sound
 #print axioms Feijoa.LSP.checkDeclsIncremental_complete
 #print axioms Feijoa.LSP.checkV2CharModules_coldPath
+#print axioms Feijoa.LSP.analyzeDocument_checkedOk_complete_cold
 
 /-! ## Issue #150: `PrettyV1` `parseChars` Round-Trip & `ElabIR` Binder-Hygiene / Hint-Reconstruction Specs -/
 

@@ -67,6 +67,8 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.LSP.analyzeDocument_checkedOk_sound",
     "Feijoa.LSP.handleMessage_checkedOk_sound",
     "Feijoa.LSP.handleRawMessage_checkedOk_sound",
+    # Cold completeness of the server's checked verdict; owner decision 2026-12-18 (issue #205)
+    "Feijoa.LSP.analyzeDocument_checkedOk_complete_cold",
     # CLI JSON & .fjc cache String/UTF-8 codec & trust-boundary theorems (Issue #139)
     "Feijoa.CLI.parseJson_render",
     "Feijoa.CLI.CacheArtifact.fromJson?_toJson",
@@ -460,6 +462,7 @@ REQUIRED_THEOREMS = {
     # Issue #205: batch acceptance gives every step of the server's cold path
     "Feijoa.LSP.checkDeclsIncremental_complete",
     "Feijoa.LSP.checkV2CharModules_coldPath",
+    "Feijoa.LSP.analyzeDocument_checkedOk_complete_cold",
     # Issue #150: PrettyV1 parseChars round-trip & ElabIR binder-hygiene / hint-reconstruction specs
     "Feijoa.Frontend.V2.lexChars_prettySModuleChars",
     "Feijoa.Frontend.V2.parseChars_prettySModuleChars",
