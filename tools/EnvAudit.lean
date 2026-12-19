@@ -46,6 +46,10 @@ source-text scanning:
      the `Init` constants on `countedConstantTime`, and no `MonadTick` instance. A flat helper does
      not recurse and meets the same conditions. Both lists are pinned: a missing or stale entry
      fails. See "Counted functions" below for what the check reads and what it cannot see.
+   - **One definition per counted function** (issue #357, ADR-22 rule (a)): no definition other
+     than `Id.run (fM …)` may carry a counted function's production name or be bridged to its `Id`
+     run by a theorem, apart from the pinned `countedTwins` (which only shrinks) and
+     `countedSpecs`. See "One definition per counted function" below.
 -/
 
 open Lean
@@ -394,6 +398,92 @@ def countedConstantTime : List Name := [
   ``instDecidableEqNat, ``instHAdd, ``instHSub, ``instLENat, ``instLTNat, ``instOfNatNat,
   ``instSubNat, ``ite]
 
+/-! ### One definition per counted function (issue #357, ADR-22 rule (a))
+
+A counted function `p.fM` is the one definition of what it computes: production and proofs use its
+`Id` run. The check finds a second definition in two ways:
+- by name: a definition `p.f` (the source's name without its final `M`) whose value is not
+  `Id.run (p.fM …)` under its binders;
+- by a bridge: a theorem in scope stating `Id.run (p.fM …) = g …` (either way round) where `g` is
+  a definition in scope, not a matcher, whose value is not `Id.run (p.fM …)`, and the other side
+  does not mention `p.fM` (a `_val` theorem relates the source run in `Feijoa.Cost` to its `Id`
+  run). A reference twin is useful to the proofs only through such a theorem.
+
+A declarative specification that a production name is proved equal to, such as `Tm.tsubst`
+(`Feijoa/Syntax/Subst.lean`) or `entailsSpec`, is stated about the `Id` run's name, not about
+`Id.run` of the source, so the bridge check does not read it. The three specifications whose
+equality is stated with `Id.run` of a source are pinned in `countedSpecs`.
+
+The check does not see a twin under an unrelated name that no theorem bridges, nor one bridged
+through a projection or a library function (`(Id.run (fM …)).1 = g …`, `… = List.map g …`). -/
+
+/-- Second definitions of counted functions on `main`, as `(definition, counted source)`, pinned
+    so that the list only shrinks: a new one fails the audit, and so does a stale entry. Each
+    breaks rule (a) of ADR-22 and is removed by the leaf batches of #358: the cofibration solver's
+    reference loops and list helpers (#364), and the `FastSubst` shorthands and the extraction
+    reducer's helpers (#363). -/
+def countedTwins : List (Name × Name) := [
+  (`Feijoa.Rules.assignUnifierLoop, `Feijoa.Rules.assignUnifierLoopM),
+  (`Feijoa.Rules.mkUnifierIdLoop, `Feijoa.Rules.mkUnifierIdLoopM),
+  (`Feijoa.Rules.keep0, `Feijoa.Rules.keep0M),
+  (`Feijoa.Rules.down0, `Feijoa.Rules.down0M),
+  (`Feijoa.Syntax.Cof.dshiftFast, `Feijoa.Syntax.Cof.dshiftFastM),
+  (`Feijoa.Syntax.Cof.dsubst1Fast, `Feijoa.Syntax.Cof.dsubst1FastM),
+  (`Feijoa.Syntax.Ty.tshiftFast, `Feijoa.Syntax.Ty.tshiftFastM),
+  (`Feijoa.Syntax.Tm.tshiftFast, `Feijoa.Syntax.Tm.tshiftFastM),
+  (`Feijoa.Syntax.Ty.dshiftFast, `Feijoa.Syntax.Ty.dshiftFastM),
+  (`Feijoa.Syntax.Tm.dshiftFast, `Feijoa.Syntax.Tm.dshiftFastM),
+  (`Feijoa.Syntax.Ty.dsubstFast, `Feijoa.Syntax.Ty.dsubstFastM),
+  (`Feijoa.Syntax.Tm.dsubstFast, `Feijoa.Syntax.Tm.dsubstFastM),
+  (`Feijoa.Syntax.Ty.tsubstFast, `Feijoa.Syntax.Ty.tsubstFastM),
+  (`Feijoa.Syntax.Tm.tsubstFast, `Feijoa.Syntax.Tm.tsubstFastM),
+  (`Feijoa.Syntax.Tm.dsubst1Fast, `Feijoa.Syntax.Tm.dsubst1FastM),
+  (`Feijoa.Syntax.Tm.tsubst1Fast, `Feijoa.Syntax.Tm.tsubst1FastM),
+  (`Feijoa.Syntax.Tm.tsubst2Fast, `Feijoa.Syntax.Tm.tsubst2FastM),
+  (`Feijoa.Syntax.Tm.tsubst3Fast, `Feijoa.Syntax.Tm.tsubst3FastM),
+  (`Feijoa.Syntax.Tm.closedShiftFast, `Feijoa.Syntax.Tm.closedShiftFastM),
+  (`Feijoa.Syntax.Sig.lookup, `Feijoa.Syntax.Sig.lookupM),
+  (`Feijoa.Syntax.peelApps, `Feijoa.Syntax.peelAppsM),
+  (`Feijoa.Syntax.mkApps, `Feijoa.Syntax.mkAppsM),
+  (`Feijoa.Syntax.betaSpineStep, `Feijoa.Syntax.betaSpineStepM)]
+
+/-- Declarative specifications that the check would read as second definitions, as
+    `(specification, counted source)`: the closure-based level substitutions that the typing rules
+    use, which `Lvl.lsubstM_id`, `Ty.lsubstM_id` and `Tm.lsubstM_id` relate to the closure-free
+    `lsubstFast` sources. They are what the counted functions are proved to compute, not other
+    implementations of them. Pinned: a stale entry fails. -/
+def countedSpecs : List (Name × Name) := [
+  (`Feijoa.Syntax.Lvl.subst, `Feijoa.Syntax.Lvl.lsubstM),
+  (`Feijoa.Syntax.Ty.lsubst, `Feijoa.Syntax.Ty.lsubstM),
+  (`Feijoa.Syntax.Tm.lsubst, `Feijoa.Syntax.Tm.lsubstM)]
+
+/-- The body of `e` under its `fun` binders. -/
+partial def stripLams : Expr → Expr
+  | .lam _ _ b _ => stripLams b
+  | .mdata _ e => stripLams e
+  | e => e
+
+/-- The statement of a theorem under its `∀` binders. -/
+partial def stripForalls : Expr → Expr
+  | .forallE _ _ b _ => stripForalls b
+  | .mdata _ e => stripForalls e
+  | e => e
+
+/-- The function `e` runs in `Id`, when `e` is `Id.run (f …)` under its `fun` binders. -/
+def idRunOf? (e : Expr) : Option Name :=
+  let e := stripLams e
+  if e.isAppOfArity ``Id.run 2 then
+    match (e.getArg! 1).getAppFn with
+    | .const f _ => some f
+    | _ => none
+  else none
+
+/-- The production name of the counted function `p.fM`: `p.f`. -/
+def countedBaseName? : Name → Option Name
+  | .str p s =>
+      if s.length > 1 && s.endsWith "M" then some (.str p (String.ofList s.toList.dropLast)) else none
+  | _ => none
+
 private def monadTickClass : Name := `Feijoa.MonadTick
 private def monadTickTick : Name := `Feijoa.MonadTick.tick
 private def monadTickMk : Name := `Feijoa.MonadTick.mk
@@ -484,6 +574,34 @@ def isMonadTickInstance (env : Environment) (n : Name) : Bool :=
     match env.find? n with
     | some (.defnInfo d) => isMonadTickInstanceType env d.type
     | _ => false
+
+/-- The second definitions of the counted functions `counted`, as `(definition, source, why)`. -/
+def countedSecondDefs (env : Environment) (inScope : Name → Bool) (counted : List Name) :
+    List (Name × Name × String) := Id.run do
+  let isOther (f g : Name) : Bool :=
+    inScope g && !Lean.Meta.isMatcherCore env g && !isCountedFn env g &&
+      match env.find? g with
+      | some (.defnInfo d) => idRunOf? d.value != some f
+      | _ => false
+  let mut out : Array (Name × Name × String) := #[]
+  for f in counted do
+    if let some g := countedBaseName? f then
+      if isOther f g then out := out.push (g, f, "by name")
+  for (t, ci) in env.constants.map₁.toList do
+    let .thmInfo tv := ci | continue
+    unless inScope t do continue
+    let ty := stripForalls tv.type
+    unless ty.isAppOfArity ``Eq 3 do continue
+    for (a, b) in [(ty.getArg! 1, ty.getArg! 2), (ty.getArg! 2, ty.getArg! 1)] do
+      unless a.isAppOfArity ``Id.run 2 do continue
+      let .const f _ := (a.getArg! 1).getAppFn | continue
+      unless counted.contains f do continue
+      -- `(fM …).val = Id.run (fM …)` relates the source run in two monads, not two definitions.
+      if b.getUsedConstants.contains f then continue
+      let .const g _ := b.getAppFn | continue
+      if isOther f g && !out.any (fun (g', f', _) => g' == g && f' == f) then
+        out := out.push (g, f, s!"bridged by {t}")
+  return out.toList.mergeSort (fun x y => x.1.toString < y.1.toString)
 
 /-- What `root`'s Core value reaches, following matchers, `_f` bodies and well-founded helpers:
     the definitions it uses (`leaves`, with `MonadTick.mk`), the recursion it uses and its opaque
@@ -845,6 +963,18 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
           errs := errs.push s!"{l} in counted function {f} is neither counted nor flat: {why} (count it, or make it flat)"
       else unless countedConstantTime.contains l do
         errs := errs.push s!"{l} in counted function {f} is not on the counted constant-time list (count it, or add it after checking it takes constant time)"
+  -- One definition per counted function (issue #357): a second one must be pinned, and a
+  -- specification pinned as such; custom runs pin none.
+  let twins := if custom then [] else countedTwins
+  let specs := if custom then [] else countedSpecs
+  let second := countedSecondDefs env inScope counted
+  for (g, f, why) in second do
+    unless twins.contains (g, f) || specs.contains (g, f) do
+      errs := errs.push s!"{g} is a second definition of the counted function {f} ({why}): production and proofs must use Id.run ({f} …) as its one definition (ADR-22 rule (a))"
+  for (label, pinned) in [("countedTwins", twins), ("countedSpecs", specs)] do
+    for (g, f) in pinned do
+      unless second.any (fun (g', f', _) => g' == g && f' == f) do
+        errs := errs.push s!"{label}: stale entry {g} (no longer read as a second definition of {f}; remove it)"
   if !custom then
     let used := countedInitUses env inScope counted
     for c in countedConstantTime do
@@ -853,7 +983,7 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
   let summary := s!"strict {strict.length} roots ({strictCl.length} constants, 0 forbidden; {strictIr.length} IR declarations, 0 pap, {apHits.foldl (· + ·.2) 0} pinned ap), " ++
     s!"kernel {kernel.length} roots ({kernelCl.length} constants, {kernelHits.length} pinned well-founded), " ++
     s!"ratchets [{", ".intercalate ratchetSummary.toList}] pinned, " ++
-    s!"counted {counted.length} functions ({countedLeaves} callees checked)"
+    s!"counted {counted.length} functions ({countedLeaves} callees checked; {twins.length} pinned second definitions, {specs.length} specifications)"
   return (errs, summary)
 
 /-- The modules of the `FeijoaCost` library, which `Feijoa` and `Main` do not import: every `.lean`
