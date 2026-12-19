@@ -447,9 +447,9 @@ theorem twinFlipRef_eq : (n : Nat) → twinFlipRef n = Id.run (twinFlipM n)
 
 /-! ### Call-by-value traps (issue #366)
 
-`feijoa-audit --cbv-probe` reads these. It reports and never fails, so
-`scripts/test-verify-gates.sh` pins each fixture's finding count in both modes; the research-log
-entry of 2026-12-19 explains each row. The default `verify.sh` runs the probe on nothing else. -/
+`feijoa-audit --cbv-probe --cbv-root …` reads these. `scripts/test-verify-gates.sh` pins each
+fixture's finding count in both modes, and checks that the default mode's gate (issue #388) rejects
+each unpinned hit for its reason; the research-log entry of 2026-12-19 explains each row. -/
 
 /-- `withLamExpected` before #249: the synthesis result `kNone` is taken by value. -/
 def lamExpectedEager (expected : Option Nat) (kNone : Nat) (kSome : Nat → Nat) : Nat :=
