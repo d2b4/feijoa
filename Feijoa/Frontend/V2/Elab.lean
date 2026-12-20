@@ -3313,10 +3313,21 @@ def hintOwnNameImport (mod : ModName) (impSpecs : List V2ImportSpec) (globals : 
       | none => .nonStructuralRec m dn sp .notPredecessor
   | e => e
 
-/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry
-    (`elabV2Decl` adds the import hint). -/
-def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
-    (d : V2Decl) (eager : Bool := false) : Except V2ElabErr (SDecl × GlobalInfo) := do
+/-- A declaration elaborated up to its last drain: the drained state, the declaration's type as a
+    `Pi` over its parameters, and its body wrapped in lambdas (`none` for a postulate), neither
+    zonked yet. -/
+structure V2DeclElab where
+  st : ElabState
+  fullTy : ETm
+  body? : Option ETm
+
+/-- The steps batch elaboration (`elabV2DeclCore`) and the goal pass (`inspectV2DeclGoalsCore`)
+    share, defined once so that a step added to one is not missing from the other (issues #375,
+    #414): the fuel and level-parameter checks, the parameters and return type, the instance
+    declaration's shape, the body (`elabV2DeclBody`), the instance-slot round and the drains. The
+    two differ only in `allowHoles` and in what they do with the result. -/
+def elabV2DeclDrained (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec)
+    (globals : List GlobalInfo) (d : V2Decl) (allowHoles eager : Bool) : Except V2ElabErr V2DeclElab := do
   if fuel == 0 then
     .error (.outOfFuel mod d.name d.span)
   else do
@@ -3331,7 +3342,8 @@ def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (
         explicitParams := [], allParams := [], atBodyRoot := false, activeRec? := none }
     let env : ElabEnv :=
       { envTy with explicitParams := expParams, allParams := allParams, atBodyRoot := true }
-    let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] { eagerSameHead := eager }
+    let initSt : ElabState := { allowHoles := allowHoles, eagerSameHead := eager }
+    let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] initSt
     let (st2, retTy') ← elabV2Type astFuel envTy [] [] lctx st1 d.retTy
     checkInstanceDeclShape envTy d lctx st2 retTy'
     let (st3, bodyETm?, bodyLamTys) ← elabV2DeclBody astFuel envTy env d paramTys lctx retTy' st2
@@ -3342,30 +3354,44 @@ def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (
       else resolveInstSlots envTy drain (st3.instSlots.length + 1) (← drain st3)
     let st4a ← drain st3i
     let st4b := defaultReifiedBaseLvls st4a
-    let st4 ← drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods st4b
-    let fullTyETm := paramTys.foldr (fun (m, x, A) acc => .pi m x A acc) retTy'
-    let fullTyZ ← (zonk fuel st4 fullTyETm).toExcept mod d.name d.span
-    let fullTyEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullTyZ).toExcept mod d.name d.span
-    let fullTyS ← etmToSExpr fuel mod d.name d.span st4 [] [] fullTyEmit
-    let (bodyS?, bodyETmFull?) ←
-      match bodyETm? with
-      | none => .ok (none, none)
-      | some b' => do
-          let fullB := bodyLamTys.foldr (fun (_, x, A) acc => .lam x A acc) b'
-          let fullBZ ← (zonk fuel st4 fullB).toExcept mod d.name d.span
-          let fullBEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullBZ).toExcept mod d.name d.span
-          let fullBS ← etmToSExpr fuel mod d.name d.span st4 [] [] fullBEmit
-          .ok (some fullBS, if d.kind == .defDecl then some fullBZ else none)
-    let sdecl : SDecl :=
-      { span := d.span, kind := d.kind, name := d.name, levelParams := d.levelParams,
-        ty := fullTyS, body := bodyS? }
-    let ginfo : GlobalInfo :=
-      { mod := mod, name := d.name, levelParams := d.levelParams,
-        ty := qualifyGlobalRefs globals mod impMods fullTyZ,
-        modes := declModes d,
-        body? := bodyETmFull?.map (qualifyGlobalRefs globals mod impMods),
-        structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs), isInstance := d.isInstance }
-    .ok (sdecl, ginfo)
+    let st4 ← drain st4b
+    .ok { st := st4,
+          fullTy := paramTys.foldr (fun (m, x, A) acc => .pi m x A acc) retTy',
+          body? := bodyETm?.map fun b' => bodyLamTys.foldr (fun (_, x, A) acc => .lam x A acc) b' }
+
+/-- The `GlobalInfo` entry of a declaration from its zonked type and body; only a transparent
+    `def` exposes its body. -/
+def v2DeclGlobalInfo (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
+    (d : V2Decl) (fullTyZ : ETm) (bodyZ? : Option ETm) : GlobalInfo :=
+  let impMods := impSpecs.map (·.mod)
+  { mod := mod, name := d.name, levelParams := d.levelParams,
+    ty := qualifyGlobalRefs globals mod impMods fullTyZ,
+    modes := declModes d,
+    body? := if d.kind == .defDecl then bodyZ?.map (qualifyGlobalRefs globals mod impMods) else none,
+    structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs),
+    isInstance := d.isInstance }
+
+/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry
+    (`elabV2Decl` adds the import hint). -/
+def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
+    (d : V2Decl) (eager : Bool := false) : Except V2ElabErr (SDecl × GlobalInfo) := do
+  let r ← elabV2DeclDrained fuel mod impSpecs globals d false eager
+  let impMods := impSpecs.map (·.mod)
+  let fullTyZ ← (zonk fuel r.st r.fullTy).toExcept mod d.name d.span
+  let fullTyEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullTyZ).toExcept mod d.name d.span
+  let fullTyS ← etmToSExpr fuel mod d.name d.span r.st [] [] fullTyEmit
+  let (bodyS?, bodyZ?) ←
+    match r.body? with
+    | none => .ok (none, none)
+    | some fullB => do
+        let fullBZ ← (zonk fuel r.st fullB).toExcept mod d.name d.span
+        let fullBEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullBZ).toExcept mod d.name d.span
+        let fullBS ← etmToSExpr fuel mod d.name d.span r.st [] [] fullBEmit
+        .ok (some fullBS, some fullBZ)
+  let sdecl : SDecl :=
+    { span := d.span, kind := d.kind, name := d.name, levelParams := d.levelParams,
+      ty := fullTyS, body := bodyS? }
+  .ok (sdecl, v2DeclGlobalInfo mod impSpecs globals d fullTyZ bodyZ?)
 
 /-- Elaborate with the same-head guess deferred (Issue #12); if that fails, elaborate again with
     the guess made at once, as before #12 (`ElabState.eagerSameHead`). A declaration that the eager
@@ -3487,52 +3513,20 @@ def elabV2ModulesWithHintsStrict (fuel : Nat) (hints : ModName → Option SModul
 def inspectV2DeclGoalsCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec)
     (globals : List GlobalInfo) (d : V2Decl) (eager : Bool) :
     Except V2ElabErr (List DisplayGoal × GlobalInfo) := do
-  if fuel == 0 then
-    .error (.outOfFuel mod d.name d.span)
-  else do
-    checkDistinctLvlParams mod d.name d.span d.levelParams
-    let impMods := impSpecs.map (·.mod)
-    let astFuel := fuel + 512
-    let expParams := (d.params.filter fun p => p.mode == .explicit).map (·.name)
-    let allParams := d.params.map (·.name)
-    let envTy : ElabEnv :=
-      { fuel := fuel, mod := mod, impMods := impMods, impSpecs := impSpecs, decl := d.name, span := d.span,
-        levelParams := d.levelParams, globals := globals,
-        explicitParams := [], allParams := [], atBodyRoot := false, activeRec? := none }
-    let env : ElabEnv :=
-      { envTy with explicitParams := expParams, allParams := allParams, atBodyRoot := true }
-    let initSt : ElabState := { allowHoles := true, eagerSameHead := eager }
-    let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] initSt
-    let (st2, retTy') ← elabV2Type astFuel envTy [] [] lctx st1 d.retTy
-    checkInstanceDeclShape envTy d lctx st2 retTy'
-    let (st3, bodyETm?, bodyLamTys) ← elabV2DeclBody astFuel envTy env d paramTys lctx retTy' st2
-    let drain := drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods
-    -- Instance slots (ADR-19) are filled once the body's constraints are drained; a declaration
-    -- without one takes the path it took before them.
-    let st3i ← if st3.instSlots.isEmpty then .ok st3
-      else resolveInstSlots envTy drain (st3.instSlots.length + 1) (← drain st3)
-    let st4a ← drain st3i
-    let st4b := defaultReifiedBaseLvls st4a
-    let st4 ← drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods st4b
-    let openOnly := st4.recordedGoals.reverse.filter fun g =>
-      match lookupMeta st4 g.metaId with
-      | some m => m.sol.isNone
-      | none => true
-    let dispGoals := openOnly.map (openGoalToDisplay st4)
-    let fullTyZ ← (zonk fuel st4 (paramTys.foldr (fun (m, x, A) acc => .pi m x A acc) retTy')).toExcept mod d.name d.span
-    let bodyZ? ←
-      match bodyETm? with
-      | none => .ok none
-      | some b' => do
-          let bz ← (zonk fuel st4 (bodyLamTys.foldr (fun (_, x, A) acc => .lam x A acc) b')).toExcept mod d.name d.span
-          .ok (some bz)
-    let ginfo : GlobalInfo :=
-      { mod := mod, name := d.name, levelParams := d.levelParams,
-        ty := qualifyGlobalRefs globals mod impMods fullTyZ,
-        modes := declModes d,
-        body? := if d.kind == .defDecl then bodyZ?.map (qualifyGlobalRefs globals mod impMods) else none,
-        structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs), isInstance := d.isInstance }
-    .ok (dispGoals, ginfo)
+  let r ← elabV2DeclDrained fuel mod impSpecs globals d true eager
+  let openOnly := r.st.recordedGoals.reverse.filter fun g =>
+    match lookupMeta r.st g.metaId with
+    | some m => m.sol.isNone
+    | none => true
+  let dispGoals := openOnly.map (openGoalToDisplay r.st)
+  let fullTyZ ← (zonk fuel r.st r.fullTy).toExcept mod d.name d.span
+  let bodyZ? ←
+    match r.body? with
+    | none => .ok none
+    | some fullB => do
+        let bz ← (zonk fuel r.st fullB).toExcept mod d.name d.span
+        .ok (some bz)
+  .ok (dispGoals, v2DeclGlobalInfo mod impSpecs globals d fullTyZ bodyZ?)
 
 /-- `inspectV2DeclGoalsCore` with the same eager fallback as `elabV2Decl`. -/
 def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec)
