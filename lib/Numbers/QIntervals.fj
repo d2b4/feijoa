@@ -1,0 +1,141 @@
+-- Ported from Quince: theories/Numbers/QIntervals.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Products over rational intervals: a product `s t` with `s` in `[a, b]` and `t` in `[c, d]` lies
+-- above one corner product and below one corner product; a product of factors bounded by `w` and
+-- `M` is bounded by `w M`; and the difference of two products over a box is bounded by the box's
+-- widths.
+--
+-- `Qed` is `theorem`; an `Example` is `theorem`. Quince's `linarith` and `cring_paths` are
+-- Feijoa's `linarith` and `ring` (issue #405); `rewrite e in h` before `linarith` is `linarith`
+-- using the path `e`. `ordered_ring_mult_nonneg` at `Q` is `Q_mult_nonneg`. A `destruct` of a
+-- decision is a `match`, and Rocq's `left; right` is `inl (inr _)`.
+
+module Numbers.QIntervals
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsMinMax
+
+-- ============================================================================
+-- 1. A product lies between corner products
+-- ============================================================================
+
+theorem corner_below (a b c d s t : Q) (ha : le_Q a s) (hb : le_Q s b) (hc : le_Q c t) (hd : le_Q t d) :
+    Sum (Sum (le_Q (mult_Q a c) (mult_Q s t)) (le_Q (mult_Q a d) (mult_Q s t)))
+      (Sum (le_Q (mult_Q b c) (mult_Q s t)) (le_Q (mult_Q b d) (mult_Q s t))) :=
+  match Q_le_lt_dec zero_Q t
+    return (_. Sum (Sum (le_Q (mult_Q a c) (mult_Q s t)) (le_Q (mult_Q a d) (mult_Q s t)))
+      (Sum (le_Q (mult_Q b c) (mult_Q s t)) (le_Q (mult_Q b d) (mult_Q s t)))) with
+  | inl t0 =>
+      let h := Q_mult_le_r t a s t0 ha in
+      match Q_le_lt_dec zero_Q a
+        return (_. Sum (Sum (le_Q (mult_Q a c) (mult_Q s t)) (le_Q (mult_Q a d) (mult_Q s t)))
+          (Sum (le_Q (mult_Q b c) (mult_Q s t)) (le_Q (mult_Q b d) (mult_Q s t)))) with
+      | inl a0 => inl (inl (Q_le_trans _ _ _ (Q_mult_le_l a c t a0 hc) h))
+      | inr an => inl (inr (Q_le_trans _ _ _ (Q_mult_le_l_nonpos a t d (Q_lt_le _ _ an) hd) h))
+      end
+  | inr tn =>
+      let h := Q_mult_le_r_nonpos t s b (Q_lt_le _ _ tn) hb in
+      match Q_le_lt_dec zero_Q b
+        return (_. Sum (Sum (le_Q (mult_Q a c) (mult_Q s t)) (le_Q (mult_Q a d) (mult_Q s t)))
+          (Sum (le_Q (mult_Q b c) (mult_Q s t)) (le_Q (mult_Q b d) (mult_Q s t)))) with
+      | inl b0 => inr (inl (Q_le_trans _ _ _ (Q_mult_le_l b c t b0 hc) h))
+      | inr bn => inr (inr (Q_le_trans _ _ _ (Q_mult_le_l_nonpos b t d (Q_lt_le _ _ bn) hd) h))
+      end
+  end
+
+theorem corner_above (a b c d s t : Q) (ha : le_Q a s) (hb : le_Q s b) (hc : le_Q c t) (hd : le_Q t d) :
+    Sum (Sum (le_Q (mult_Q s t) (mult_Q a c)) (le_Q (mult_Q s t) (mult_Q a d)))
+      (Sum (le_Q (mult_Q s t) (mult_Q b c)) (le_Q (mult_Q s t) (mult_Q b d))) :=
+  match Q_le_lt_dec zero_Q t
+    return (_. Sum (Sum (le_Q (mult_Q s t) (mult_Q a c)) (le_Q (mult_Q s t) (mult_Q a d)))
+      (Sum (le_Q (mult_Q s t) (mult_Q b c)) (le_Q (mult_Q s t) (mult_Q b d)))) with
+  | inl t0 =>
+      let h := Q_mult_le_r t s b t0 hb in
+      match Q_le_lt_dec zero_Q b
+        return (_. Sum (Sum (le_Q (mult_Q s t) (mult_Q a c)) (le_Q (mult_Q s t) (mult_Q a d)))
+          (Sum (le_Q (mult_Q s t) (mult_Q b c)) (le_Q (mult_Q s t) (mult_Q b d)))) with
+      | inl b0 => inr (inr (Q_le_trans _ _ _ h (Q_mult_le_l b t d b0 hd)))
+      | inr bn => inr (inl (Q_le_trans _ _ _ h (Q_mult_le_l_nonpos b c t (Q_lt_le _ _ bn) hc)))
+      end
+  | inr tn =>
+      let h := Q_mult_le_r_nonpos t a s (Q_lt_le _ _ tn) ha in
+      match Q_le_lt_dec zero_Q a
+        return (_. Sum (Sum (le_Q (mult_Q s t) (mult_Q a c)) (le_Q (mult_Q s t) (mult_Q a d)))
+          (Sum (le_Q (mult_Q s t) (mult_Q b c)) (le_Q (mult_Q s t) (mult_Q b d)))) with
+      | inl a0 => inl (inr (Q_le_trans _ _ _ h (Q_mult_le_l a t d a0 hd)))
+      | inr an => inl (inl (Q_le_trans _ _ _ h (Q_mult_le_l_nonpos a c t (Q_lt_le _ _ an) hc)))
+      end
+  end
+
+-- ============================================================================
+-- 2. Bounded factors
+-- ============================================================================
+
+theorem prod_bound (u t w M : Q) :
+    le_Q (neg_Q w) u -> le_Q u w -> le_Q (neg_Q M) t -> le_Q t M -> le_Q (mult_Q u t) (mult_Q w M) :=
+  fun p1 p2 p3 p4 =>
+    let w0 : le_Q zero_Q w := by { linarith isorderedfield_Q } in
+    let M0 : le_Q zero_Q M := by { linarith isorderedfield_Q } in
+    let wM : le_Q zero_Q (mult_Q w M) := Q_mult_nonneg w M w0 M0 in
+    match Q_le_lt_dec zero_Q u return (_. le_Q (mult_Q u t) (mult_Q w M)) with
+    | inl u0 =>
+        match Q_le_lt_dec zero_Q t return (_. le_Q (mult_Q u t) (mult_Q w M)) with
+        | inl t0 => Q_le_trans _ _ _ (Q_mult_le_l u t M u0 p4) (Q_mult_le_r M u w M0 p2)
+        | inr tn =>
+            let h : le_Q (mult_Q u t) (mult_Q u zero_Q) := Q_mult_le_l u t zero_Q u0 (Q_lt_le _ _ tn) in
+            let e : mult_Q u zero_Q = zero_Q := by { ring iscommutativering_Q } in
+            let g : le_Q (mult_Q u t) (mult_Q w M) := by { linarith isorderedfield_Q } in
+            g
+        end
+    | inr un =>
+        match Q_le_lt_dec zero_Q t return (_. le_Q (mult_Q u t) (mult_Q w M)) with
+        | inl t0 =>
+            let h : le_Q (mult_Q u t) (mult_Q zero_Q t) := Q_mult_le_r t u zero_Q t0 (Q_lt_le _ _ un) in
+            let e : mult_Q zero_Q t = zero_Q := by { ring iscommutativering_Q } in
+            let g : le_Q (mult_Q u t) (mult_Q w M) := by { linarith isorderedfield_Q } in
+            g
+        | inr tn =>
+            let e : mult_Q (neg_Q u) (neg_Q t) = mult_Q u t := by { ring iscommutativering_Q } in
+            let nt : le_Q zero_Q (neg_Q t) := by { linarith isorderedfield_Q } in
+            let nu : le_Q (neg_Q u) w := by { linarith isorderedfield_Q } in
+            let ntM : le_Q (neg_Q t) M := by { linarith isorderedfield_Q } in
+            transport (fun z => le_Q z (mult_Q w M)) e
+              (Q_le_trans _ _ _ (Q_mult_le_r (neg_Q t) (neg_Q u) w nt nu) (Q_mult_le_l w (neg_Q t) M w0 ntM))
+        end
+    end
+
+-- ============================================================================
+-- 3. Differences of products over a box
+-- ============================================================================
+
+theorem diff_bound (a b c d Mx My s s_prime t t_prime : Q)
+    (hs : le_Q a s) (hs_prime : le_Q s b) (ht : le_Q c t) (ht_prime : le_Q t d)
+    (hu : le_Q a s_prime) (hu_prime : le_Q s_prime b) (hv : le_Q c t_prime) (hv_prime : le_Q t_prime d)
+    (mx : le_Q (neg_Q Mx) s_prime) (mx_prime : le_Q s_prime Mx) (my : le_Q (neg_Q My) t) (my_prime : le_Q t My) :
+    le_Q (plus_Q (mult_Q s t) (neg_Q (mult_Q s_prime t_prime)))
+      (plus_Q (mult_Q (plus_Q b (neg_Q a)) My) (mult_Q Mx (plus_Q d (neg_Q c)))) :=
+  let k1 : le_Q (neg_Q (plus_Q b (neg_Q a))) (plus_Q s (neg_Q s_prime)) := by { linarith isorderedfield_Q } in
+  let k2 : le_Q (plus_Q s (neg_Q s_prime)) (plus_Q b (neg_Q a)) := by { linarith isorderedfield_Q } in
+  let k3 : le_Q (neg_Q (plus_Q d (neg_Q c))) (plus_Q t (neg_Q t_prime)) := by { linarith isorderedfield_Q } in
+  let k4 : le_Q (plus_Q t (neg_Q t_prime)) (plus_Q d (neg_Q c)) := by { linarith isorderedfield_Q } in
+  let h1 := prod_bound (plus_Q s (neg_Q s_prime)) t (plus_Q b (neg_Q a)) My k1 k2 my my_prime in
+  let h2 := prod_bound (plus_Q t (neg_Q t_prime)) s_prime (plus_Q d (neg_Q c)) Mx k3 k4 mx mx_prime in
+  let e1 : plus_Q (mult_Q s t) (neg_Q (mult_Q s_prime t_prime)) =
+      plus_Q (mult_Q (plus_Q s (neg_Q s_prime)) t) (mult_Q (plus_Q t (neg_Q t_prime)) s_prime) :=
+    by { ring iscommutativering_Q } in
+  let e2 : mult_Q Mx (plus_Q d (neg_Q c)) = mult_Q (plus_Q d (neg_Q c)) Mx := by { ring iscommutativering_Q } in
+  by { linarith isorderedfield_Q }
+
+theorem corner_example : le_Q (mult_Q zero_Q zero_Q) (mult_Q zero_Q zero_Q) := Q_le_refl _

@@ -1,0 +1,33 @@
+-- Kernel-checked V1 statement snapshot for Numbers.QIntervals
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.QIntervals
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+
+def corner_below_reviewed : Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (s : El Q) -> Pi (t : El Q) -> Pi (ha : El ((le_Q a) s)) -> Pi (hb : El ((le_Q s) b)) -> Pi (hc : El ((le_Q c) t)) -> Pi (hd : El ((le_Q t) d)) -> Sum (Sum (El ((le_Q ((mult_Q a) c)) ((mult_Q s) t))) (El ((le_Q ((mult_Q a) d)) ((mult_Q s) t)))) (Sum (El ((le_Q ((mult_Q b) c)) ((mult_Q s) t))) (El ((le_Q ((mult_Q b) d)) ((mult_Q s) t)))) :=
+  Numbers.QIntervals.corner_below
+
+def corner_above_reviewed : Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (s : El Q) -> Pi (t : El Q) -> Pi (ha : El ((le_Q a) s)) -> Pi (hb : El ((le_Q s) b)) -> Pi (hc : El ((le_Q c) t)) -> Pi (hd : El ((le_Q t) d)) -> Sum (Sum (El ((le_Q ((mult_Q s) t)) ((mult_Q a) c))) (El ((le_Q ((mult_Q s) t)) ((mult_Q a) d)))) (Sum (El ((le_Q ((mult_Q s) t)) ((mult_Q b) c))) (El ((le_Q ((mult_Q s) t)) ((mult_Q b) d)))) :=
+  Numbers.QIntervals.corner_above
+
+def prod_bound_reviewed : Pi (u : El Q) -> Pi (t : El Q) -> Pi (w : El Q) -> Pi (M : El Q) -> Pi (_ : El ((le_Q (neg_Q w)) u)) -> Pi (_ : El ((le_Q u) w)) -> Pi (_ : El ((le_Q (neg_Q M)) t)) -> Pi (_ : El ((le_Q t) M)) -> El ((le_Q ((mult_Q u) t)) ((mult_Q w) M)) :=
+  Numbers.QIntervals.prod_bound
+
+def diff_bound_reviewed : Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (Mx : El Q) -> Pi (My : El Q) -> Pi (s : El Q) -> Pi (s_prime : El Q) -> Pi (t : El Q) -> Pi (t_prime : El Q) -> Pi (hs : El ((le_Q a) s)) -> Pi (hs_prime : El ((le_Q s) b)) -> Pi (ht : El ((le_Q c) t)) -> Pi (ht_prime : El ((le_Q t) d)) -> Pi (hu : El ((le_Q a) s_prime)) -> Pi (hu_prime : El ((le_Q s_prime) b)) -> Pi (hv : El ((le_Q c) t_prime)) -> Pi (hv_prime : El ((le_Q t_prime) d)) -> Pi (mx : El ((le_Q (neg_Q Mx)) s_prime)) -> Pi (mx_prime : El ((le_Q s_prime) Mx)) -> Pi (my : El ((le_Q (neg_Q My)) t)) -> Pi (my_prime : El ((le_Q t) My)) -> El ((le_Q ((plus_Q ((mult_Q s) t)) (neg_Q ((mult_Q s_prime) t_prime)))) ((plus_Q ((mult_Q ((plus_Q b) (neg_Q a))) My)) ((mult_Q Mx) ((plus_Q d) (neg_Q c))))) :=
+  Numbers.QIntervals.diff_bound
+
+def corner_example_reviewed : El ((le_Q ((mult_Q zero_Q) zero_Q)) ((mult_Q zero_Q) zero_Q)) :=
+  Numbers.QIntervals.corner_example

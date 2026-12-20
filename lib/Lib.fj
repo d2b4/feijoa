@@ -67,3 +67,4 @@ import Numbers.Cuts
 import Numbers.CutsApprox
 import Numbers.CutsAdd
 import Numbers.CutsAddLaws
+import Numbers.QIntervals
