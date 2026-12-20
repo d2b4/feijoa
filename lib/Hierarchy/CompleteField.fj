@@ -1,0 +1,206 @@
+-- Ported from Quince: theories/Hierarchy/CompleteField.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Complete ordered fields, and the record that bundles one with the non-strict order read from
+-- the strict order. Upper bounds and least upper bounds of predicates; they are propositions
+-- under a propositional order and unique under an antisymmetric one. A complete field is an
+-- Archimedean ordered field in which a predicate merely bounded above and merely inhabited has a
+-- least upper bound (`IsCompleteField`). An ordered field's `<=` agrees with "`<` or `=`" by
+-- trichotomy, so an Archimedean or complete field keeps its structure under that order
+-- (`isarchimedeanfield_lt_or_eq`, `iscompletefield_lt_or_eq`), and the record `RealsModel` has
+-- one field for each operation and the structure over "`<` or `=`". Completeness is the least
+-- upper bound property, not the HoTT Book's Cauchy or Dedekind completeness (first edition,
+-- Theorem 11.2.12 and Corollary 11.2.16).
+--
+-- A class is a structure and an operation class a definition (ADR-19): `{Le A}` is an explicit
+-- argument `le` in its position, and a `Context` or binder of `IsArchimedeanField` or
+-- `IsCompleteField` is an instance binder, whose fields are found as methods. `IsHProp` and
+-- `AntiSymmetric` are definitions, so the instance binders `forall x y, IsHProp (x <= y)` and
+-- `!AntiSymmetric (<=)` are explicit arguments `hle` and `anti`. `Funext` is dropped (Feijoa proves
+-- it). The `Global Instance`s `ishprop_is_upper_bound_pred` and `ishprop_is_lub_pred` take explicit
+-- arguments, so they are `theorem`s. Rocq's `HProp` predicates are `HProp.{p}`, with `p` a universe
+-- parameter of each declaration that takes one, as Rocq's are polymorphic. The class field
+-- `complete_field_archimedean :: IsArchimedeanField A` is a named field, as `Hierarchy.OrderedRing`
+-- writes `ordered_field_decfield`; `Build_IsCompleteField` and `Build_RealsModel` are
+-- `IsCompleteField_mk` and `RealsModel_mk`. `reals_carrier :> Type` is a field `reals_carrier`,
+-- with no coercion. `Defined` is `def`, `Qed` is `theorem`. The lemmas of `Hierarchy.OrderedRing`
+-- take their structures explicitly (it was ported before instance arguments), so they are passed
+-- the projections of the instance binder.
+
+module Hierarchy.CompleteField
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+
+-- ============================================================================
+-- 1. Complete fields
+-- ============================================================================
+
+def is_upper_bound_pred.{u, v, p} {A : U u} (le : Le.{u, v} A) (E : A -> HProp.{p}) (m : A) :
+    U (max u (max p v)) :=
+  Pi (x : A) -> fst (E x) -> le x m
+
+def is_lub_pred.{u, v, p} {A : U u} (le : Le.{u, v} A) (E : A -> HProp.{p}) (m : A) :
+    U (max u (max p v)) :=
+  is_upper_bound_pred.{u, v, p} le E m *
+  (Pi (b : A) -> is_upper_bound_pred.{u, v, p} le E b -> le m b)
+
+theorem ishprop_is_upper_bound_pred.{u, v, p} {A : U u} (le : Le.{u, v} A)
+    (hle : Pi (x y : A) -> isProp.{v} (le x y)) (E : A -> HProp.{p}) (m : A) :
+    isProp.{max u (max p v)} (is_upper_bound_pred.{u, v, p} le E m) :=
+  fun f g => <i> fun (x : A) (ex : fst (E x)) => (hle x m (f x ex) (g x ex)) @ i
+
+theorem ishprop_is_lub_pred.{u, v, p} {A : U u} (le : Le.{u, v} A)
+    (hle : Pi (x y : A) -> isProp.{v} (le x y)) (E : A -> HProp.{p}) (m : A) :
+    isProp.{max u (max p v)} (is_lub_pred.{u, v, p} le E m) :=
+  fun f g =>
+    <i> ((ishprop_is_upper_bound_pred.{u, v, p} le hle E m (fst f) (fst g)) @ i,
+         fun (b : A) (h : is_upper_bound_pred.{u, v, p} le E b) => (hle m b (snd f b h) (snd g b h)) @ i)
+
+-- Under an antisymmetric order a predicate has at most one least upper bound.
+theorem is_lub_pred_unique.{u, v, p} {A : U u} (le : Le.{u, v} A) (anti : AntiSymmetric.{u, v} le)
+    (E : A -> HProp.{p}) (m m_prime : A) :
+    is_lub_pred.{u, v, p} le E m -> is_lub_pred.{u, v, p} le E m_prime -> m = m_prime :=
+  fun h h2 => anti m m_prime (snd h m_prime (fst h2)) (snd h2 m (fst h))
+
+-- An Archimedean ordered field in which a predicate merely bounded above and merely inhabited
+-- has a least upper bound.
+structure IsCompleteField.{u, v, w, p} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (inv : Inv.{u} A) (le : Le.{u, v} A) (lt : Lt.{u, w} A) : U (max (succ p) (max u (max v w))) where
+  complete_field_archimedean : IsArchimedeanField.{u, v, w} plus mult z o neg inv le lt;
+  complete_field_lub : Pi (E : A -> HProp.{p}) ->
+    Trunc (Sigma (m : A) * is_upper_bound_pred.{u, v, p} le E m) ->
+    Trunc (Sigma (x : A) * fst (E x)) ->
+    Sigma (m : A) * is_lub_pred.{u, v, p} le E m
+end
+
+-- ============================================================================
+-- 2. The order read from the strict order
+-- ============================================================================
+
+def lt_or_eq.{u, w} {A : U u} (lt : Lt.{u, w} A) : Le.{u, max u w} A :=
+  fun (x y : A) => Sum (lt x y) (Path A x y)
+
+section LtOrEq
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    [AF : IsArchimedeanField.{u, v, w} plus mult z o neg inv le lt]
+  include AF
+
+  theorem le_iff_lt_or_eq (x y : A) : (le x y -> lt_or_eq.{u, w} lt x y) * (lt_or_eq.{u, w} lt x y -> le x y) :=
+    let SOR := AF.ordered_field_strict_ordered_ring in
+    (fun (h : le x y) =>
+       match ordered_field_trichotomy x y return (_. lt_or_eq.{u, w} lt x y) with
+       | inl s =>
+           match s return (_. lt_or_eq.{u, w} lt x y) with
+           | inl l => inl l
+           | inr e => inr e
+           end
+       | inr g => emptyRec _ (strict_ordered_ring_lt_not_le.{u, v, w} SOR y x g h)
+       end,
+     fun (s : lt_or_eq.{u, w} lt x y) =>
+       match s return (_. le x y) with
+       | inl l => strict_ordered_ring_lt_le.{u, v, w} SOR x y l
+       | inr e =>
+           transport.{u, v} (fun (t : A) => le x t) e
+             (SOR.strict_ordered_ring_ordered_ring.ordered_ring_partial_order.preorder_reflexive x)
+       end)
+
+  theorem ishprop_lt_or_eq (x y : A) : isProp.{max u w} (lt_or_eq.{u, w} lt x y) :=
+    let SO := AF.ordered_field_strict_ordered_ring.strict_ordered_ring_strict_order in
+    isPropSum.{w, u} (SO.strict_order_mere x y)
+      (AF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.sg_set x y)
+      (fun (l : lt x y) (e : Path A x y) =>
+        SO.strict_order_irreflexive x (transport.{u, w} (fun (t : A) => lt x t) (sym.{u} e) l))
+
+  def isarchimedeanfield_lt_or_eq :
+      IsArchimedeanField.{u, max u w, w} plus mult z o neg inv (lt_or_eq.{u, w} lt) lt :=
+    let SOR := AF.ordered_field_strict_ordered_ring in
+    let OR := SOR.strict_ordered_ring_ordered_ring in
+    let PO := OR.ordered_ring_partial_order in
+    let E := le_iff_lt_or_eq.{u, v, w} in
+    IsArchimedeanField_mk
+      (IsOrderedField_mk
+        AF.ordered_field_decfield
+        (IsStrictOrderedRing_mk
+          (IsOrderedRing_mk
+            OR.ordered_ring_ring
+            (IsPartialOrder_mk
+              (IsPreOrder_mk
+                (ishprop_lt_or_eq.{u, v, w})
+                (fun (x : A) => fst (E x x) (PO.preorder_reflexive x))
+                (fun (x y z0 : A) (p : lt_or_eq.{u, w} lt x y) (q : lt_or_eq.{u, w} lt y z0) =>
+                  fst (E x z0) (PO.preorder_transitive x y z0 (snd (E x y) p) (snd (E y z0) q))))
+              (fun (x y : A) (p : lt_or_eq.{u, w} lt x y) (q : lt_or_eq.{u, w} lt y x) =>
+                PO.partial_order_antisymmetric x y (snd (E x y) p) (snd (E y x) q)))
+            (fun (x y z0 : A) (p : lt_or_eq.{u, w} lt y z0) =>
+              fst (E (plus x y) (plus x z0)) (OR.ordered_ring_plus_le_l x y z0 (snd (E y z0) p)))
+            (fst (E z o) OR.ordered_ring_zero_le_one)
+            (fun (x y : A) (p : lt_or_eq.{u, w} lt z x) (q : lt_or_eq.{u, w} lt z y) =>
+              fst (E z (mult x y)) (OR.ordered_ring_mult_nonneg x y (snd (E z x) p) (snd (E z y) q))))
+          SOR.strict_ordered_ring_strict_order
+          (fun (x y : A) =>
+            ((fun (l : lt x y) =>
+               let s : lt_or_eq.{u, w} lt x y := inl l in
+               (s, fun (h : lt_or_eq.{u, w} lt y x) => strict_ordered_ring_lt_not_le.{u, v, w} SOR x y l (snd (E y x) h))),
+             (fun (pn : Sigma (_ : lt_or_eq.{u, w} lt x y) * (lt_or_eq.{u, w} lt y x -> Empty)) =>
+               snd (SOR.strict_ordered_ring_lt_iff x y)
+                 (snd (E x y) (fst pn), fun (k : le y x) => snd pn (fst (E y x) k)))))
+          SOR.strict_ordered_ring_zero_lt_one
+          SOR.strict_ordered_ring_mult_lt_l
+          SOR.strict_ordered_ring_mult_lt_r)
+        AF.ordered_field_trichotomy)
+      AF.archimedean_field_archimedean
+end LtOrEq
+
+def iscompletefield_lt_or_eq.{u, v, w, p} {A : U u}
+    {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A}
+    {inv : Inv.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    [CF : IsCompleteField.{u, v, w, p} plus mult z o neg inv le lt] :
+    IsCompleteField.{u, max u w, w, p} plus mult z o neg inv (lt_or_eq.{u, w} lt) lt :=
+  let I := le_iff_lt_or_eq.{u, v, w} in
+  IsCompleteField_mk
+    isarchimedeanfield_lt_or_eq.{u, v, w}
+    (fun (E : A -> HProp.{p})
+         (hb : Trunc (Sigma (m : A) * is_upper_bound_pred.{u, max u w, p} (lt_or_eq.{u, w} lt) E m))
+         (hi : Trunc (Sigma (x : A) * fst (E x))) =>
+      let r := complete_field_lub E
+        (truncRecProp.{max u (max p (max u w)), max u (max p v)} isPropTrunc
+          (fun (q : Sigma (m : A) * is_upper_bound_pred.{u, max u w, p} (lt_or_eq.{u, w} lt) E m) =>
+            inTrunc (fst q, fun (x : A) (ex : fst (E x)) => snd (I x (fst q)) (snd q x ex)))
+          hb)
+        hi in
+      (fst r,
+       (fun (x : A) (ex : fst (E x)) => fst (I x (fst r)) (fst (snd r) x ex),
+        fun (b : A) (h : is_upper_bound_pred.{u, max u w, p} (lt_or_eq.{u, w} lt) E b) =>
+          fst (I (fst r) b) (snd (snd r) b (fun (x : A) (ex : fst (E x)) => snd (I x b) (h x ex))))))
+
+-- ============================================================================
+-- 3. The record
+-- ============================================================================
+
+-- One field for each name of Quince's Reals/Axioms.v and Reals/Completeness.v, in their order;
+-- `<=` is `lt_or_eq`, defined as there.
+structure RealsModel.{u, w, p} : U (succ (max p (max u w))) where
+  reals_carrier : U u;
+  reals_zero : Zero.{u} reals_carrier;
+  reals_one : One.{u} reals_carrier;
+  reals_plus : Plus.{u} reals_carrier;
+  reals_mult : Mult.{u} reals_carrier;
+  reals_neg : Neg.{u} reals_carrier;
+  reals_inv : Inv.{u} reals_carrier;
+  reals_lt : Lt.{u, w} reals_carrier;
+  reals_complete : IsCompleteField.{u, max u w, w, p} reals_plus reals_mult reals_zero reals_one
+    reals_neg reals_inv (lt_or_eq.{u, w} reals_lt) reals_lt
+end
