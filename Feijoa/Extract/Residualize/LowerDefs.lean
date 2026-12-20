@@ -150,6 +150,9 @@ where
                         { ty := A'.closedShiftFast, irTy := res.irTy, expr := res.expr.weakenClosed }
             else
               .error .nonDataExportType
+    -- `Empty` erases (its relation is `HasType` only), so the scrutinee is never lowered. Lowering a
+    -- live `emptyRec` would need every closed `e : Empty` to be absurd, which an axiom reached only
+    -- through erased positions breaks (#410, docs/design/extraction.md).
     | .emptyRec _ _, _ => .error .unsupportedEmptyType
     | .tt, exp => finishLower exp { ty := .unit, irTy := some .unit, expr := .kept .unitLit }
     | .true, exp => finishLower exp { ty := .bool, irTy := some .bool, expr := .kept (.bLit true) }

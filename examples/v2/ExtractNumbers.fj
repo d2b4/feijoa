@@ -10,6 +10,7 @@ import Numbers.Int
 import Numbers.IntSign
 import Numbers.Rationals
 import Numbers.RationalsOrder
+import Numbers.RationalsField
 
 def int_plus_e (x y : Int) : Int := plus_int x y
 def int_mult_e (x y : Int) : Int := mult_int x y
@@ -29,9 +30,13 @@ def frac_mult_e (a : Int) (b : Nat) (c : Int) (d : Nat) : Int * Int :=
 -- Comparisons on `Q` itself, through the quotient.
 def q_leb_e (a : Int) (b : Nat) (c : Int) (d : Nat) : Bool := Q_leb (q_of a b) (q_of c d)
 def q_ltb_e (a : Int) (b : Nat) (c : Int) (d : Nat) : Bool := Q_ltb (q_of a b) (q_of c d)
+-- Decisions: `int_dec_paths` returns `Sum (x = y) (x = y -> Empty)`, which extracts as one bit
+-- because `Empty`, like a path, carries no runtime data (#410).
+def int_dec_e (x y : Int) : Bool :=
+  match int_dec_paths x y with | inl p => true | inr n => false end
+def q_eqb_e (a : Int) (b : Nat) (c : Int) (d : Nat) : Bool := Q_eqb (q_of a b) (q_of c d)
 -- Addition and multiplication on `Q` itself, observed by comparing the result s with r = e/f'
--- both ways: (s <= r, r <= s) is (true, true) exactly when s = r. (`Q_eqb` does not extract:
--- `frac_eqb` decides through `int_dec_paths`, whose type mentions `Empty`.)
+-- both ways: (s <= r, r <= s) is (true, true) exactly when s = r.
 def q_cmp (s r : Q) : Bool * Bool := (Q_leb s r, Q_leb r s)
 def q_plus_cmp_e (a : Int) (b : Nat) (c : Int) (d : Nat) (e : Int) (f : Nat) : Bool * Bool :=
   q_cmp (plus_Q (q_of a b) (q_of c d)) (q_of e f)
@@ -64,3 +69,7 @@ theorem q_mult_cmp_sample : Path (Bool * Bool) (q_mult_cmp_e (negS 1) 2 (posS 2)
   <i> (true, true)
 theorem q_mult_cmp_sample_ne : Path (Bool * Bool) (q_mult_cmp_e (negS 1) 2 (posS 2) 0 (negS 0) 0) (true, false) :=
   <i> (true, false)
+theorem int_dec_sample : Path Bool (int_dec_e (negS 2) (negS 2)) true := <i> true
+theorem int_dec_sample_false : Path Bool (int_dec_e (posS 0) int_zero) false := <i> false
+theorem q_eqb_sample : Path Bool (q_eqb_e (negS 0) 1 (negS 1) 3) true := <i> true
+theorem q_eqb_sample_false : Path Bool (q_eqb_e (posS 0) 1 (posS 0) 2) false := <i> false
