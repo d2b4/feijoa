@@ -5,6 +5,7 @@
 # *property* that the earlier example-based tests did not state:
 #   D4/D5  renaming a bound variable never changes a verdict
 #   D7     every entry point that reports acceptance agrees with batch `feijoa check`
+#   #414   `check` and `check --goals` exit alike on every corpus file
 #   D8     results do not depend on the working directory, the cache, or a bad LSP frame
 #   D9     the agent daemon refuses a socket directory it does not own
 #   D10    a wall-clock budget bounds what `--fuel` (a depth budget) cannot
@@ -262,7 +263,7 @@ PY
 echo "  -> [#375] check --goals elaborates a recursive root match with trailing parameters as batch check does"
 # Batch check generalizes the trailing parameter `m` into the recursor motive (D15), so `g k j`
 # is structural; the goal pass used to skip that path and report NON_STRUCTURAL_RECURSION (as on
-# lib/Foundations/Naturals.fj `sub`). Both now share `elabV2DeclBody` (Feijoa/Frontend/V2/Elab.lean).
+# lib/Foundations/Naturals.fj `sub`). Both now share `elabV2DeclDrained` (Feijoa/Frontend/V2/Elab.lean).
 mkdir -p "$scratch/p375"
 g375='match n with | zero => zero | succ k => match m with | zero => succ k | succ j => g k j end end'
 printf 'module G\n\ndef g (n m : Nat) : Nat := %s\n' "$g375" > "$scratch/p375/G.fj"
@@ -288,6 +289,34 @@ assert ld("GHole.batch.json")["code"] == "UNSOLVED_HOLE", ld("GHole.batch.json")
 # Negative control: `g n j` does not descend on `n`, so both paths still refuse it for that reason.
 assert ld("GBad.batch.json")["code"] == "NON_STRUCTURAL_RECURSION", ld("GBad.batch.json")
 assert ld("GBad.goals.json")["code"] == "NON_STRUCTURAL_RECURSION", ld("GBad.goals.json")
+PY
+
+echo "  -> [#414] check and check --goals exit alike on every corpus file, and an accepted file has no goal"
+# Batch elaboration and the goal pass share `elabV2DeclDrained` (Feijoa/Frontend/V2/Elab.lean);
+# this keeps them in step on the whole corpus that scripts/compare-builds.py defines, where #375's
+# drift rejected 26 library modules under --goals alone.
+python3 - "$feijoa_bin" <<'PY' || fail "#414: check and check --goals disagree on the corpus"
+import json, os, runpy, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+exe = sys.argv[1]
+files = runpy.run_path("scripts/compare-builds.py")["corpus"]()
+assert files, "the corpus is empty"
+def run(f):
+    b = subprocess.run([exe, "check", "--json", "--root", "lib", f], capture_output=True, text=True)
+    g = subprocess.run([exe, "check", "--goals", "--json", "--root", "lib", f], capture_output=True, text=True)
+    return f, b, g
+bad = []
+with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
+    for f, b, g in ex.map(run, files):
+        out = (g.stdout or g.stderr).strip()
+        if b.returncode != g.returncode:
+            bad.append(f"{f}: check exit {b.returncode} but check --goals exit {g.returncode}: {out[:300]}")
+        elif b.returncode == 0 and json.loads(out.splitlines()[-1]).get("status") != "ok":
+            bad.append(f"{f}: check accepts it but check --goals reports: {out[:300]}")
+for line in bad:
+    print(line, file=sys.stderr)
+print(f"     {len(files)} corpus files, {len(bad)} disagreements")
+sys.exit(1 if bad else 0)
 PY
 
 echo "  -> [#93] A character outside the BMP reaches the LSP intact: the same diagnostic as batch check"
