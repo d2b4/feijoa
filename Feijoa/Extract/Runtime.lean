@@ -7,12 +7,17 @@ Zero-import runtime definitions shared verbatim between:
    `Feijoa.Extract.Codec` (`decodeJsonChars_encodeJsonChars`,
    `decodeArgsChars_encodeArgsChars`).
 2. Standalone zero-import Lean emission in `Feijoa.Extract.EmitLean`
-   (`standaloneRuntimePrelude := include_str "Runtime.lean"`).
+   (`standaloneRuntimePrelude := include_str "Runtime.lean"`), whose emitted `main`
+   is one call to `exportedMain` (section 4).
+3. `feijoa extract --run`, whose `CLI.evalExtracted` calls `runExportedChars`, the
+   pure step of `exportedMain` (`Feijoa.Extract.RunExported` states what it returns).
 
 Keeping this module import-free eliminates manual string duplication in
 `EmitLean.lean` by construction: every theorem proved in `CoreIR` and `Codec`
 targets the exact source text embedded into standalone extracted binaries.
-All definitions stay strictly total and within `[propext, Quot.sound]`.
+All definitions stay strictly total and, except the `IO` wrapper `exportedMain`
+(whose `String` operations carry Lean's UTF-8 `Classical.choice`, ADR-05, and about
+which no theorem is stated), within `[propext, Quot.sound]`.
 -/
 
 namespace Feijoa.Extract
@@ -340,5 +345,43 @@ def decodeArgsChars (ins : List DataTy) (cs : List Char) : Except CodecErr (Host
           match skipSpaces cs3 with
           | [] => .ok vs
           | _ => .error .trailingInput
+
+/-! ## 4. The Wrapper Every Extracted Program Runs (native-tcb route B2, issue #411) -/
+
+/-- The pure part of an extracted program's `main`: decode `input` as the arguments of `es`,
+    apply `f` to them with `evalArgs`, and encode the result. `feijoa extract --run` calls it
+    through `CLI.evalExtracted` with `f := prog.ir.eval ()`, and every emitted `main` calls it
+    through `exportedMain` with `f := exported`, so the two paths share one definition. -/
+def runExportedChars (es : ExportSig) (f : es.toIRTy.denote) (input : List Char) :
+    Except CodecErr (List Char) :=
+  match decodeArgsChars es.inputs input with
+  | .error e => .error e
+  | .ok vals => .ok (encodeJsonChars es.output (evalArgs es.inputs es.output f vals))
+
+/-- The `main` of an extracted program, whose emitted `main` is one call to this function:
+    read the JSON arguments from the single command-line argument or, with none, from standard
+    input; run `runExportedChars`; print the result and return `0`, or report the error and
+    return `1` (a read or decode error) or `2` (more than one argument). Only the `IO` here is
+    unproved; the pure step is `runExportedChars`. -/
+def exportedMain (es : ExportSig) (f : es.toIRTy.denote) (args : List String) : IO UInt32 := do
+  let inputStr ← match args with
+    | [s] => pure s
+    | [] => do
+        try
+          let stdin ← IO.getStdin
+          stdin.readToEnd
+        catch e =>
+          IO.eprintln s!"feijoa-extracted: input error: {e}"
+          return 1
+    | _ => do
+        IO.eprintln "usage: <extracted> [json-args]"
+        return 2
+  match runExportedChars es f inputStr.toList with
+  | .error err =>
+      IO.eprintln s!"feijoa-extracted: decode error: {err.render}"
+      return 1
+  | .ok out =>
+      IO.println (String.ofList out)
+      return 0
 
 end Feijoa.Extract

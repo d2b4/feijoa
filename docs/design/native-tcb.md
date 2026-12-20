@@ -33,7 +33,7 @@ The `feijoa` binary itself is outside this list but is already trusted by every 
 | Gap | What is unchecked |
 | --- | --- |
 | G1 | The checked file is not the shipped file. Verify mode imports `Feijoa.Extract.CoreIR` and `Codec`; standalone mode embeds `Runtime.lean`. `tests/extraction.sh` checks verify files with `lake env lean` and compiles only standalone files. The same `exported` text is elaborated in two environments. Both take the runtime definitions from `Runtime.lean`, and `tests/extraction.sh` checks that the embedded copy is byte-identical, so the risk is small, but the shipped artifact itself is never checked. |
-| G2 | `exportSig` and `main` are outside the `rfl`. |
+| G2 | `exportSig` and `main` are outside the `rfl`. Since B2 (#411), the emitted `main` is one call to `exportedMain` in `Runtime.lean`, whose pure step `runExportedChars` is the function `--run` calls and has a pinned theorem (`runExportedChars_ok`); what stays unchecked is `exportSig`'s printed text, the `IO` around the call, and the compiler. |
 | G3 | `exportedIR` is printed from the same in-memory `prog.ir` and is never compared back to it. A bug that makes both printers agree on a wrong term passes. Kernel replay from source (`--verify-replay`) would close this; it was evaluated and rejected because kernel reduction takes seconds to minutes (extraction.md, "What remains in the emitter TCB"). |
 | G4 | Nothing after elaboration: the compiler, the runtime, the C compiler, the OS. |
 
@@ -55,7 +55,7 @@ Costs are estimates in batches (one batch is one reviewed, gated pull request). 
 Three independent steps, each closing one gap:
 
 - **B1, check the shipped file (G1).** Move `IRExpr`, `IRMem`, `EnvIR` and `IRExpr.eval` into zero-import code embedded verbatim, as `Runtime.lean` (which already holds `IRTy`) is embedded today (extraction.md, Phase 11.1). The standalone file then carries `exportedIR` and `exported_matches_ir`, and `lean -c` checks the `rfl` in the file it compiles. Every native program would pay the kernel time `--verify` pays today. Cost: 1–2 batches.
-- **B2, verify the wrapper (G2).** Move `main` into `Runtime.lean` as one definition whose pure part (decode, `evalArgs`, encode) has a theorem. The emitted `main` shrinks to one line naming `exportSig` and `exported`; the I/O around the pure part stays unproved. Cost: 1 batch.
+- **B2, verify the wrapper (G2).** Move `main` into `Runtime.lean` as one definition whose pure part (decode, `evalArgs`, encode) has a theorem. The emitted `main` shrinks to one line naming `exportSig` and `exported`; the I/O around the pure part stays unproved. Cost: 1 batch. Done in #411: `exportedMain` and `runExportedChars` in `Runtime.lean`, with `runExportedChars_ok` and `runExportedChars_error` in `Feijoa/Extract/RunExported.lean`; `CLI.evalExtracted` is a call to `runExportedChars`.
 - **B3, tie `exportedIR` to the source (G3).** This needs kernel replay of extraction fast enough to run per program. No issue tracks that speed-up; #54 records the related cost of kernel-evaluated tests. Cost: open-ended.
 
 - **Leaves the trusted base after B1 and B2:** `emitIRExpr`, which is then checked for every shipped program rather than only under `--verify`, and most of the wrapper text.
