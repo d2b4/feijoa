@@ -180,8 +180,12 @@ theorem lookupDeclPrefix_cases (st : ServerState) (depEntry : ModPrefixEntry)
       cases (matchDeclPrefix hit.checkpoints rootMod.decls).getLast? <;> rfl
 
 /-- The checkpoints `matchDeclPrefix` keeps from `cks` for `ds` hold the leading declarations of
-    `ds` exactly, spans included. It holds when `cks` is empty (a cold module) and when no line was
-    added or removed above the last kept declaration since the checkpoints were stored. -/
+    `ds` exactly, spans included. It holds when `cks` is empty (a cold module), and when each kept
+    declaration starts at the line and column it had when its checkpoint was created: reuse stores
+    the old checkpoint unchanged, so its span is not refreshed. In particular it holds when the
+    text before the last kept declaration has not changed since those declarations were first
+    checked. A column shift of a kept declaration, or any check after an edit that moved one (such
+    as a comment line added above it), falls outside it until the declaration is checked again. -/
 def ReusedDeclsExact (cks : List DeclCheckpoint) (ds : List V2Decl) : Prop :=
   (matchDeclPrefix cks ds).map (·.v2Decl) = ds.take (matchDeclPrefix cks ds).length
 
