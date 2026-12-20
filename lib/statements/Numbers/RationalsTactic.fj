@@ -1,0 +1,41 @@
+-- Kernel-checked V1 statement snapshot for Numbers.RationalsTactic
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.RationalsTactic
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+
+def Q_two_reviewed : El Q :=
+  Numbers.RationalsTactic.Q_two
+
+def Q_two_pos_reviewed : El ((lt_Q zero_Q) Q_two) :=
+  Numbers.RationalsTactic.Q_two_pos
+
+def Q_half_pos_reviewed : El ((lt_Q zero_Q) (inv_Q Q_two)) :=
+  Numbers.RationalsTactic.Q_half_pos
+
+def Q_two_neq_reviewed : Pi (_ : PathP (_. El Numbers.Rationals.Q) Q_two zero_Q) -> Empty :=
+  Numbers.RationalsTactic.Q_two_neq
+
+def Q_half_value_reviewed : PathP (_. El Numbers.Rationals.Q) ((plus_Q (inv_Q Q_two)) (inv_Q Q_two)) one_Q :=
+  Numbers.RationalsTactic.Q_half_value
+
+def Q_mid_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> El Q :=
+  Numbers.RationalsTactic.Q_mid
+
+def Q_mid_lt_l_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> Pi (_ : El ((lt_Q x) y)) -> El ((lt_Q x) ((Q_mid x) y)) :=
+  Numbers.RationalsTactic.Q_mid_lt_l
+
+def Q_mid_lt_r_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> Pi (_ : El ((lt_Q x) y)) -> El ((lt_Q ((Q_mid x) y)) y) :=
+  Numbers.RationalsTactic.Q_mid_lt_r

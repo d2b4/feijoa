@@ -1,0 +1,56 @@
+-- Ported from Quince: theories/Numbers/RationalsTactic.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Two, its inverse, and the density of the order on the rationals: the midpoint of two
+-- rationals lies strictly between them. Quince keeps the file's name from when it registered
+-- `Q` with Rocq's `ring` and `field`; at `b351c18` it holds only these declarations, which the
+-- cuts use, so they are ported here under the same module name (issue #405, step 2).
+--
+-- `Qed` is `theorem`; a `Definition` is `def`. `cfield_paths` is Feijoa's `linarith`, which
+-- clears the inverse of the numeral two (`ring` does not clear denominators), and the two
+-- positivity proofs by `reflexivity` are `<i> true`.
+
+module Numbers.RationalsTactic
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+
+-- ============================================================================
+-- 1. Two, its inverse, and density
+-- ============================================================================
+
+def Q_two : Q := plus_Q one_Q one_Q
+
+theorem Q_two_pos : lt_Q zero_Q Q_two := <i> true
+
+theorem Q_half_pos : lt_Q zero_Q (inv_Q Q_two) := <i> true
+
+theorem Q_two_neq : Q_two = zero_Q -> Empty :=
+  fun e => Q_lt_irrefl zero_Q (transport (fun w => lt_Q zero_Q w) e Q_two_pos)
+
+theorem Q_half_value : plus_Q (inv_Q Q_two) (inv_Q Q_two) = one_Q :=
+  let e : plus_Q (inv_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q one_Q)) = one_Q :=
+    by { linarith isorderedfield_Q } in
+  e
+
+def Q_mid (x y : Q) : Q := mult_Q (plus_Q x y) (inv_Q Q_two)
+
+theorem Q_mid_lt_l (x y : Q) : lt_Q x y -> lt_Q x (Q_mid x y) :=
+  fun p =>
+    let e : lt_Q x (mult_Q (plus_Q x y) (inv_Q (plus_Q one_Q one_Q))) := by { linarith isorderedfield_Q } in
+    e
+
+theorem Q_mid_lt_r (x y : Q) : lt_Q x y -> lt_Q (Q_mid x y) y :=
+  fun p =>
+    let e : lt_Q (mult_Q (plus_Q x y) (inv_Q (plus_Q one_Q one_Q))) y := by { linarith isorderedfield_Q } in
+    e
