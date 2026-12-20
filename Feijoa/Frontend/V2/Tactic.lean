@@ -591,6 +591,20 @@ def ringSubstAtoms (pf : ETm) : Nat → List ETm → ETm
   | _, [] => pf
   | i, a :: as => (ringSubstAtoms pf (i + 1) as).tsubst1 0 (a.tshift 0 (i + 1))
 
+/-- `t` with each `let`-bound local of `lctx` that occurs in it replaced by its value, and whether
+    any was (issue #427). `ring` and `linarith` compare atoms syntactically, so without this a
+    name `a` bound by `let a := a0` is an atom apart from `a0`. The value of the local at index
+    `k` lives below it, so it is shifted by `k + 1`; it may name later locals, which the
+    ascending fold then replaces as well. Both sides are definitionally equal by zeta. The
+    tactics unfold only after a first attempt on the terms as written fails. -/
+def zetaLetLocals (lctx : List LocalEntry) (t : ETm) : ETm × Bool :=
+  (List.range lctx.length).foldl (fun (acc : ETm × Bool) k =>
+    match (lctx[k]?).bind (·.val?) with
+    | some v =>
+        if acc.1.countVar k == 0 then acc
+        else ((acc.1.tshift (k + 1) 1).tsubst1 k (v.tshift 0 (k + 1)), true)
+    | none => acc) (t, false)
+
 /-- `Hierarchy.Field.IsDecField`, the type `ring F, h1, ..., hk` requires of `F`. -/
 def fieldStructMod : ModName := [['H', 'i', 'e', 'r', 'a', 'r', 'c', 'h', 'y'], ['F', 'i', 'e', 'l', 'd']]
 def fieldStructName : Name := ['I', 's', 'D', 'e', 'c', 'F', 'i', 'e', 'l', 'd']
@@ -1170,14 +1184,28 @@ def runOneTactic
                       | _ => throw bad
                   let lhsZ ← z st2 lhs
                   let rhsZ ← z st2 rhs
-                  let bases := hyps.map (·.2)
+                  -- The sides and the hypothesis bases with the `let`-bound locals unfolded
+                  -- (issue #427), so that a name and its value are one atom; `changed` when any is.
+                  let zeta (t : ETm) : Except V2ElabErr (ETm × Bool) := do
+                    match zetaLetLocals g.lctx t with
+                    | (t', true) => pure (← z st2 t', true)
+                    | (_, false) => pure (t, false)
+                  let (lhsU, c1) ← zeta lhsZ
+                  let (rhsU, c2) ← zeta rhsZ
+                  let (basesU, c3) ← hyps.foldlM (init := (([] : List ETm), false))
+                      fun (acc : List ETm × Bool) (h : ETm × ETm) => do
+                    let (_, t) := h
+                    let (t', c) ← zeta t
+                    pure (acc.1 ++ [t'], acc.2 || c)
+                  let changed := c1 || c2 || c3
                   match ringOpExpr g.lctx ops0.plus, ringOpExpr g.lctx ops0.mult, ringOpExpr g.lctx ops0.neg,
                       ringOpExpr g.lctx ops0.zero, ringOpExpr g.lctx ops0.one,
                       (match invZ? with | some iv => (ringOpExpr g.lctx iv).map some | none => some none) with
                   | some plusE, some multE, some negE, some zeroE, some oneE, some invE? =>
                       let cNm := pickFreshTacTerm 'r' ctx g
                       let fNm := pickFreshTacTerm 'r' ctx g [cNm]
-                      let run (opq : List ETm) :=
+                      let run (lhsZ rhsZ : ETm) (bases opq : List ETm) :
+                          RingSetup × List Name × List Name × Option V2Expr :=
                         let s := ringAttempt ops0 invZ? lhsZ rhsZ bases opq
                         let xs := ringAtomNames ctx g s.atoms.length [cNm, fNm]
                         let hNms := ringAtomNames ctx g s.pairs.length ([cNm, fNm] ++ xs)
@@ -1185,11 +1213,21 @@ def runOneTactic
                         (s, xs, hNms, env.proveEq s.lhs s.rhs)
                       -- A compound hypothesis base `t` stays an atom only on a second try, so that
                       -- an identity that needs `t` expanded elsewhere still closes on the first.
-                      let first := run []
-                      let (s, xs, hNms, pf?) :=
+                      let attempt (lhsZ rhsZ : ETm) (bases : List ETm) :
+                          RingSetup × List Name × List Name × Option V2Expr :=
+                        let first := run lhsZ rhsZ bases []
                         match first.2.2.2 with
                         | some _ => first
-                        | none => if bases.isEmpty then first else run bases
+                        | none => if bases.isEmpty then first else run lhsZ rhsZ bases bases
+                      -- The `let`-bound locals are unfolded only when the identity does not close
+                      -- as written, so that such an identity keeps its proof.
+                      let basesW : List ETm := hyps.map fun (h : ETm × ETm) => h.2
+                      let asWritten := attempt lhsZ rhsZ basesW
+                      let (bases, (s, xs, hNms, pf?)) :
+                          List ETm × RingSetup × List Name × List Name × Option V2Expr :=
+                        match asWritten.2.2.2 with
+                        | none => if changed then (basesU, attempt lhsU rhsU basesU) else (basesW, asWritten)
+                        | some _ => (basesW, asWritten)
                       match pf? with
                       | none =>
                           match invZ? with
@@ -1311,38 +1349,67 @@ def runOneTactic
                   throw (linFail s (.badHypothesis (hs.length + 1)
                     (etmToSExprDisplay s g.dctx (g.lctx.map (·.name)) hTyZ)))
           let rawHyps := inScope ++ named
-          -- Read the goal, then the hypotheses, over one atom table.
           let goalEl := match goalShape with
             | some (_, _, _, el) => el
             | none => false
-          let (lgoal, atoms) : LinGoal × List ETm := match goalShape with
-            | none => (.one .empty, [])
-            | some (r, t, s, _) =>
-                let (rt, at1) := Ring.readRTm ops0 [] t
-                let (rs, at2) := Ring.readRTm ops0 at1 s
-                match r with
-                | .lt => (.one (.rel true rt rs), at2)
-                | .le => (.one (.rel false rt rs), at2)
-                | .eq => (.eq rt rs, at2)
-          let (hyps, atoms) := rawHyps.foldl (fun (acc : List Linarith.Hyp × List ETm) (_, r, a, b, el) =>
-            let (ra, at1) := Ring.readRTm ops0 acc.2 a
-            let (rb, at2) := Ring.readRTm ops0 at1 b
-            (acc.1 ++ [{ rel := r, lhs := ra, rhs := rb, el }], at2)) ([], atoms)
-          -- Numeral inverses: atoms `inv E` with `E` closed and of value at least 2.
-          let invs : List Linarith.InvAtom := (atoms.zip (List.range atoms.length)).filterMap fun (t, i) =>
-            match t with
-            | .binOp .app f e =>
-                if f == invZ then
-                  let (re, ats) := Ring.readRTm ops0 [] e
-                  match ats, Linarith.closedVal re with
-                  | [], some v => if v ≥ 2 then some { atom := i, n := v.toNat, base := re } else none
-                  | _, _ => none
-                else none
-            | _ => none
-          let goals : List Linarith.Goal := match lgoal with
-            | .one gl => [gl]
-            | .eq t s => [.rel false t s, .rel false s t]
-          let certs := goals.map fun gl => Linarith.search hyps gl invs
+          -- Read the goal, then the hypotheses, over one atom table, and search for a certificate
+          -- of each goal (two for an equation).
+          let readSearch (goalShape : Option (Linarith.Rel × ETm × ETm × Bool))
+              (rawHyps : List (ETm × Linarith.Rel × ETm × ETm × Bool)) :
+              LinGoal × List ETm × List Linarith.Hyp × List Linarith.InvAtom × List Linarith.Goal ×
+                List (Option (List Linarith.Fact × List Linarith.RelInfo × List Nat × Nat)) :=
+            let (lgoal, atoms) : LinGoal × List ETm := match goalShape with
+              | none => (.one .empty, [])
+              | some (r, t, s, _) =>
+                  let (rt, at1) := Ring.readRTm ops0 [] t
+                  let (rs, at2) := Ring.readRTm ops0 at1 s
+                  match r with
+                  | .lt => (.one (.rel true rt rs), at2)
+                  | .le => (.one (.rel false rt rs), at2)
+                  | .eq => (.eq rt rs, at2)
+            let (hyps, atoms) := rawHyps.foldl (fun (acc : List Linarith.Hyp × List ETm) (_, r, a, b, el) =>
+              let (ra, at1) := Ring.readRTm ops0 acc.2 a
+              let (rb, at2) := Ring.readRTm ops0 at1 b
+              (acc.1 ++ [{ rel := r, lhs := ra, rhs := rb, el }], at2)) ([], atoms)
+            -- Numeral inverses: atoms `inv E` with `E` closed and of value at least 2.
+            let invs : List Linarith.InvAtom := (atoms.zip (List.range atoms.length)).filterMap fun (t, i) =>
+              match t with
+              | .binOp .app f e =>
+                  if f == invZ then
+                    let (re, ats) := Ring.readRTm ops0 [] e
+                    match ats, Linarith.closedVal re with
+                    | [], some v => if v ≥ 2 then some { atom := i, n := v.toNat, base := re } else none
+                    | _, _ => none
+                  else none
+              | _ => none
+            let goals : List Linarith.Goal := match lgoal with
+              | .one gl => [gl]
+              | .eq t s => [.rel false t s, .rel false s t]
+            let certs := goals.map fun gl => Linarith.search hyps gl invs
+            (lgoal, atoms, hyps, invs, goals, certs)
+          let first := readSearch goalShape rawHyps
+          -- Without a certificate, once more with the `let`-bound locals in the sides of the goal
+          -- and of each hypothesis unfolded (issue #427), so that a name and its value are one
+          -- atom. Only then, so that a goal that closes as written keeps its proof.
+          let zeta (t : ETm) : Except V2ElabErr (ETm × Bool) := do
+            match zetaLetLocals g.lctx t with
+            | (t', true) => pure (← z st2 t', true)
+            | (_, false) => pure (t, false)
+          let (lgoal, atoms, hyps, invs, goals, certs) ← do
+            if !first.2.2.2.2.2.any (·.isNone) then pure first
+            else
+              let (goalShapeU, chG) ← match goalShape with
+                | some (r, t, s, el) => do
+                    let (t', c1) ← zeta t
+                    let (s', c2) ← zeta s
+                    pure (some (r, t', s', el), c1 || c2)
+                | none => pure (none, false)
+              let (rawHypsU, chH) ← rawHyps.foldlM (init := (([] : List (ETm × Linarith.Rel × ETm × ETm × Bool)), false))
+                fun acc (h, r, a, b, el) => do
+                  let (a', c1) ← zeta a
+                  let (b', c2) ← zeta b
+                  pure (acc.1 ++ [(h, r, a', b', el)], acc.2 || c1 || c2)
+              if chG || chH then pure (readSearch goalShapeU rawHypsU) else pure first
           if certs.any (·.isNone) then
             let onlyNonStrict := match lgoal with
               | .one (.rel true t s) => (Linarith.search hyps (.rel false t s) invs).isSome
