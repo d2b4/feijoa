@@ -2509,12 +2509,15 @@ end
 
 /-! ## 3. Declaration, Module & Multi-Module Elaboration -/
 
-/-! ## Instance slots (ADR-19 stage 1, `docs/design/instance-args.md`)
+/-! ## Instance slots (ADR-19 stages 1 and 3, `docs/design/instance-args.md`)
 
 An instance slot is a metavariable `insertImplicits` inserted for a `.inst` binder. Once the
-declaration is elaborated, `resolveInstSlots` fills the slots in rounds from tier 1: the
-hypotheses in the slot's context and their parent projections, that is, projections whose type is
-again a structure. A candidate matches when its type unifies with the slot's type without
+declaration is elaborated, `resolveInstSlots` fills the slots in rounds from three tiers, taking
+the first tier that has a matching candidate. Tier 1 is the hypotheses in the slot's context and
+their parent projections, that is, projections whose type is again a structure. Tier 2 is the
+declared instances (`instance def`) without instance binders, and tier 3 the declared instances
+with instance binders, each premise filled with a tier-1 candidate (one level); both with their
+parent projections. A candidate matches when its type unifies with the slot's type without
 postponing a constraint (rule 6), compared as a same-head guess is (`checkMetaFree`). A slot is filled when exactly one candidate matches, or when the
 matching candidates all have one type and that class has an `ishprop_*` proof; then a shortest
 one is taken, the first in context order on a tie (rule 8). The exception is two hypotheses that
@@ -2524,14 +2527,15 @@ Nothing here is trusted: the validator admits a fill only through `V2InstFill`. 
 /-- How many projections the search applies to a hypothesis; below `instFillFuel`. -/
 def instSearchDepth : Nat := 8
 
-/-- A tier-1 candidate: a term in the slot's context, its type, the structure heading it, the
-    index of the hypothesis it projects from, and how many projections it applies. -/
+/-- A candidate: a term in the slot's context, its type, the structure heading it, the indices of
+    the hypotheses it is built from, and its depth: how many projections and instance applications
+    it applies. Only a hypothesis itself has depth 0. -/
 structure InstCand where
   tm : ETm
   ty : ETm
   sMod : ModName
   sName : Name
-  root : Nat
+  roots : List Nat
   depth : Nat
 
 /-- The name `ishprop_<lower-cased S>` of the proof that structure `S` is a proposition, as
@@ -2559,7 +2563,7 @@ private def instParentCands (env : ElabEnv) (slot : InstSlot) :
                     [(c.sMod, structProjName c.sName f)] st c.tm c.ty with
                 | .ok (st1, tm1, ty1) =>
                     match findFoldedStructHead env slot.lctx st1 ty1 with
-                    | .ok (some (m1, n1, _)) => (st1, acc ++ [{ tm := tm1, ty := ty1, sMod := m1, sName := n1, root := c.root, depth := c.depth + 1 }])
+                    | .ok (some (m1, n1, _)) => (st1, acc ++ [{ tm := tm1, ty := ty1, sMod := m1, sName := n1, roots := c.roots, depth := c.depth + 1 }])
                     | _ => (st, acc)
                 | .error _ => (st, acc)) (st, acc)
           | _, _ => (st, acc)
@@ -2585,7 +2589,7 @@ private def instTier1 (env : ElabEnv) (slot : InstSlot) (st : ElabState) :
           if le.val?.isNone && !le.recHyp then
             let ty := le.ty.tshift 0 (idx + 1)
             match findFoldedStructHead env slot.lctx st ty with
-            | .ok (some (m, n, _)) => [{ tm := .lvar idx, ty := ty, sMod := m, sName := n, root := idx, depth := 0 }]
+            | .ok (some (m, n, _)) => [{ tm := .lvar idx, ty := ty, sMod := m, sName := n, roots := [idx], depth := 0 }]
             | _ => []
           else []
         here ++ hyps (idx + 1) rest
@@ -2603,6 +2607,84 @@ private def instRootShadowed (slot : InstSlot) (root : Nat) : Option Name :=
       | none => some le.name
   | none => none
 
+/-- The first of `roots` that `instRootShadowed` reports. -/
+private def instRootsShadowed (slot : InstSlot) (roots : List Nat) : Option Name :=
+  roots.findSome? (instRootShadowed slot)
+
+/-- Fuel for walking a declared instance's binder telescope. -/
+def instBinderFuel : Nat := 64
+
+/-- The declared instance `f : ty` applied for a slot: a fresh metavariable at each implicit
+    binder, and at each instance binder each tier-1 candidate of `t1` whose type unifies with the
+    binder's without postponing a constraint, one level deep. Each result is the state, the term,
+    its type, the hypotheses it is built from, and the greatest depth among its premises. An
+    explicit binder ends the walk with no result: `instance def` admits none
+    (`instanceDeclShape`), and the validator's `instArgsOk` neither. -/
+private def instApplyPremises (env : ElabEnv) (slot : InstSlot) (t1 : List InstCand) :
+    Nat → ElabState → ETm → ETm → List Nat → Nat → List (ElabState × ETm × ETm × List Nat × Nat)
+  | 0, _, _, _, _, _ => []
+  | fuel + 1, st, f, ty, roots, depth =>
+    -- The class is reached before `whnf` would unfold it: a one-field structure is its field's
+    -- type, which may be a `Pi`.
+    match findFoldedStructHead env slot.lctx st ty with
+    | .ok (some _) => [(st, f, ty, roots, depth)]
+    | _ =>
+      match env.whnf st slot.lctx ty with
+      | .ok (.pi .implicit _ A B) =>
+          let (st1, m) := freshMeta st slot.d slot.Φ slot.lctx.length (some A)
+          instApplyPremises env slot t1 fuel st1 (.binOp .app f m) (B.tsubst1 0 m) roots depth
+      | .ok (.pi .inst _ A B) =>
+          -- Only a candidate of the premise's class is tried, as the spike's search did.
+          let head? := match findFoldedStructHead env slot.lctx st A with
+            | .ok (some (m, n, _)) => some (m, n)
+            | _ => none
+          let sameClass (c : InstCand) : Bool :=
+            match head? with
+            | some (m, n) => modNameEq c.sMod m && nameEq c.sName n
+            | none => true
+          (t1.filter sameClass).foldr (fun c acc =>
+            match unifyWith env.fuel sameHeadRetries true env.mod env.decl env.span env.levelParams
+                env.globals env.mod env.impMods slot.d slot.Φ slot.lctx st A c.ty with
+            | .ok st1 =>
+                if st1.postponed.length == st.postponed.length then
+                  instApplyPremises env slot t1 fuel st1 (.binOp .app f c.tm) (B.tsubst1 0 c.tm)
+                    (roots ++ c.roots) (max depth c.depth) ++ acc
+                else acc
+            | .error _ => acc) []
+      | .ok (.pi .explicit _ _ _) | .error _ => []
+      | .ok _ => [(st, f, ty, roots, depth)]
+
+/-- Whether the binder modes contain an instance binder (a premise). -/
+private def hasInstMode : List BinderMode → Bool
+  | [] => false
+  | .inst :: _ => true
+  | _ :: ms => hasInstMode ms
+
+/-- Tier 2 (`premises = false`) or tier 3 (`premises = true`) for a slot: each declared instance of
+    the current or an imported module, with or without instance binders, applied for the slot
+    (`instApplyPremises`), then its parent projections, each candidate with the state it was built
+    in. A declared instance applied to its premises is one level deeper than its deepest premise,
+    and one without premises has depth 1. -/
+private def instTierDeclared (env : ElabEnv) (slot : InstSlot) (t1 : List InstCand)
+    (premises : Bool) (st : ElabState) : List (InstCand × ElabState) :=
+  env.globals.reverse.foldr (fun g acc =>
+    let visible := modNameEq g.mod env.mod || env.impMods.any (modNameEq g.mod ·)
+    if g.isInstance && visible && hasInstMode g.modes == premises then
+      let (st1, ls) := freshLvlMetas st g.levelParams.length
+      let ty0 := g.ty.lsubst (g.levelParams.zip ls)
+      let fn0 := ETm.leaf (.gvar (some g.mod) g.name ls)
+      let applied := instApplyPremises env slot t1 instBinderFuel st1 fn0 ty0 [] 0
+      let cands := applied.foldr (fun (st2, tm, ty, roots, depth) acc2 =>
+        match findFoldedStructHead env slot.lctx st2 ty with
+        | .ok (some (m, n, _)) =>
+            let base : InstCand :=
+              { tm := tm, ty := ty, sMod := m, sName := n, roots := roots, depth := depth + 1 }
+            let (st3, parents) := instParentCands env slot instSearchDepth st2 [base]
+            (base, st3) :: parents.map (·, st3) ++ acc2
+        | _ => acc2) []
+      cands ++ acc
+    else acc) []
+
 /-- What one attempt at a slot found. `captured x`: the fill chosen is rooted at the hypothesis
     `x`, which a later binder of the same name shadows. -/
 inductive InstAttempt where
@@ -2611,12 +2693,13 @@ inductive InstAttempt where
   | ambiguous (cands : List InstCand)
   | captured (x : Name)
 
-/-- The candidates among `cands` whose type the slot's goal matches, each with the state after. -/
-private def instMatches (env : ElabEnv) (slot : InstSlot) (stC : ElabState) (goal : ETm)
-    (cands : List InstCand) : List (InstCand × ElabState) :=
+/-- The candidates among `cands`, each in the state it was built in, whose type the slot's goal
+    matches, each with the state after. -/
+private def instMatches (env : ElabEnv) (slot : InstSlot) (goal : ETm)
+    (cands : List (InstCand × ElabState)) : List (InstCand × ElabState) :=
   -- `checkMetaFree`: `unify` leaves a pair without metavariables to the kernel, and would match
   -- every candidate against a goal with none; this compares it as it compares a guess.
-  cands.filterMap fun c =>
+  cands.filterMap fun (c, stC) =>
     match unifyWith env.fuel sameHeadRetries true env.mod env.decl env.span env.levelParams
         env.globals env.mod env.impMods slot.d slot.Φ slot.lctx stC goal c.ty with
     | .ok st1 => if st1.postponed.length == stC.postponed.length then some (c, st1) else none
@@ -2626,12 +2709,19 @@ private def instMatches (env : ElabEnv) (slot : InstSlot) (stC : ElabState) (goa
 private def tryFillInstSlot (env : ElabEnv) (st : ElabState) (slot : InstSlot) (goal : ETm) :
     InstAttempt :=
   let (stC, cands) := instTier1 env slot st
-  let found := instMatches env slot stC goal cands
+  -- The first tier with a matching candidate is the one decided in (rule 5).
+  let found1 := instMatches env slot goal (cands.map (·, stC))
+  let found := match found1 with
+    | [] =>
+        match instMatches env slot goal (instTierDeclared env slot cands false stC) with
+        | [] => instMatches env slot goal (instTierDeclared env slot cands true stC)
+        | found2 => found2
+    | _ => found1
   -- Renaming an unrelated binder onto a hypothesis's name must change no verdict but to a name
   -- capture (`tests/alpha_invariance.py`): shadowed hypotheses are candidates like the others,
   -- and choosing one is a capture.
   let commit (c : InstCand) (st1 : ElabState) : InstAttempt :=
-    match instRootShadowed slot c.root with
+    match instRootsShadowed slot c.roots with
     | some x => .captured x
     | none =>
         match zonk env.fuel st1 c.tm with
@@ -2641,10 +2731,16 @@ private def tryFillInstSlot (env : ElabEnv) (st : ElabState) (slot : InstSlot) (
   | [] => .none
   | [(c, st1)] => commit c st1
   | (c, st1) :: more =>
-      -- One type: each other candidate's type converts to the first's, solving nothing new.
-      let sameTy := more.all fun (c', _) =>
+      -- One type: each other candidate's type converts to the first's, solving nothing new. A
+      -- tier-1 type is compared as built; a declared instance's, which its own metavariables
+      -- index, as the goal match solved it.
+      let zk (s : ElabState) (t : ETm) : ETm := match zonk env.fuel s t with | .ok z => z | .outOfFuel => t
+      let sameTy := more.all fun (c', st') =>
+        let (a, b) := match found1 with
+          | [] => (zk st1 c.ty, zk st' c'.ty)
+          | _ => (c.ty, c'.ty)
         match unifyWith env.fuel sameHeadRetries true env.mod env.decl env.span env.levelParams
-            env.globals env.mod env.impMods slot.d slot.Φ slot.lctx stC c.ty c'.ty with
+            env.globals env.mod env.impMods slot.d slot.Φ slot.lctx stC a b with
         | .ok st2 => st2.postponed.length == stC.postponed.length
         | .error _ => false
       let isProp := env.globals.any fun g =>
@@ -2676,6 +2772,59 @@ private def instFillPath : Nat → ETm → Option (List Name × Nat)
 private def instPathEq : List Name × Nat → List Name × Nat → Bool
   | (ps, i), (qs, j) => i == j && ps.length == qs.length && (ps.zip qs).all fun (p, q) => nameEq p q
 
+/-- The head and arguments of an `ETm` application spine, onto `acc`. -/
+private def etmAppSpine : ETm → List ETm → ETm × List ETm
+  | .binOp .app f a, acc => etmAppSpine f (a :: acc)
+  | t, acc => (t, acc)
+
+/-- `instArgsOk` (the validator's) on elaborated arguments: one argument per binder mode, every
+    mode implicit or instance, and `chk` admits each argument at an instance mode. -/
+private def instArgsOkE (chk : ETm → Option Bool) : List BinderMode → List ETm → Bool
+  | [], [] => true
+  | .implicit :: ms, _ :: as => instArgsOkE chk ms as
+  | .inst :: ms, a :: as => (chk a).isSome && instArgsOkE chk ms as
+  | _, _ => false
+
+/-- Whether a slot's fill `t` has the shape `V2InstFill` admits, mirrored on the elaborated term:
+    `some used` when it is a hypothesis no binder shadows, a declared projection of such a fill,
+    or a declared instance applied to such fills at its instance binders, with `used` telling
+    whether a declared instance occurs in it; `none` otherwise. -/
+private def instFillShapeE (env : ElabEnv) (slot : InstSlot) : Nat → ETm → Option Bool
+  | 0, _ => none
+  | k + 1, t =>
+      match t with
+      | .lvar i =>
+          match slot.lctx[i]? with
+          | some le =>
+              if le.val?.isNone && !le.recHyp && (instRootShadowed slot i).isNone then some false
+              else none
+          | none => none
+      | _ =>
+          let metaEnv := globalsToMetaEnv env.globals
+          match etmAppSpine t [] with
+          | (.leaf (.gvar (some m) g _), args) =>
+              if modNameEq m env.mod || env.impMods.any (modNameEq m ·) then
+                -- A declared projection takes its structure's parameters and the structure value
+                -- (`projStepArity?`, which the validator also checks the binder modes of).
+                let projArity? := (findStructOfProj metaEnv m g).bind fun (sMod, sName) =>
+                  (lookupStructMeta metaEnv sMod sName).map (·.paramCount + 1)
+                match projArity? with
+                | some ar =>
+                    if args.length == ar then
+                      match args.getLast? with
+                      | some r => instFillShapeE env slot k r
+                      | none => none
+                    else none
+                | none =>
+                    match findEntryModName (fun (e : V2MetaEntry) => e.mod) (·.name) m g metaEnv with
+                    | some e =>
+                        if e.isInstance && instArgsOkE (instFillShapeE env slot k) e.modes args then
+                          some true
+                        else none
+                    | none => none
+              else none
+          | _ => none
+
 /-- What a slot that unification solved holds: `none` when it is a tier-1 fill of a hypothesis no
     binder shadows, `some (some x)` when it is one of the shadowed hypothesis `x`, and
     `some none` when it is no candidate's path. -/
@@ -2686,13 +2835,15 @@ private def solvedInstSlotFault (env : ElabEnv) (filled : List Nat) (st : ElabSt
     match lookupMeta st slot.metaId with
     | some { sol := some t, .. } =>
         let tZ := match zonk env.fuel st t with | .ok z => z | .outOfFuel => t
+        -- A fill built with a declared instance (tiers 2 and 3) is checked by its shape.
+        if instFillShapeE env slot env.fuel tZ == some true then none else
         match instFillPath env.fuel tZ with
         | none => some none
         | some path =>
             let (_, cands) := instTier1 env slot st
             match cands.find? fun c => (instFillPath env.fuel c.tm).any (instPathEq path ·) with
             | some c =>
-                match instRootShadowed slot c.root with
+                match instRootsShadowed slot c.roots with
                 | some x => some (some x)
                 | none => none
             | none => some none
@@ -2742,7 +2893,7 @@ private def typeSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabSt
               let (stC, cands) := instTier1 env slot st
               match cands.find? fun c => (instFillPath env.fuel c.tm).any (instPathEq path ·) with
               | some c =>
-                  match instRootShadowed slot c.root with
+                  match instRootsShadowed slot c.roots with
                   | some _ => .ok (filled, st)
                   | none => do
                       let st1 ← env.unify slot.d slot.Φ slot.lctx stC A c.ty
@@ -2814,6 +2965,17 @@ def resolveInstSlotsAux (env : ElabEnv) (drain : ElabState → Except V2ElabErr 
 def resolveInstSlots (env : ElabEnv) (drain : ElabState → Except V2ElabErr ElabState)
     (rounds : Nat) (st : ElabState) : Except V2ElabErr ElabState :=
   resolveInstSlotsAux env drain rounds [] st
+
+/-- A declared instance (`instance def`, ADR-19 rule 4) takes only implicit and instance binders
+    and has a class type, a structure: the search applies it at a slot with nothing written for
+    it, and the validator admits it there only so (`instArgsOk`). -/
+def checkInstanceDeclShape (env : ElabEnv) (d : V2Decl) (lctx : List LocalEntry) (st : ElabState)
+    (retTy : ETm) : Except V2ElabErr Unit := do
+  if !d.isInstance then return
+  let modesOk := (declModes d).all fun m => match m with | .explicit => false | _ => true
+  match modesOk, ← findFoldedStructHead env lctx st retTy with
+  | true, some _ => pure ()
+  | _, _ => throw (.instanceDeclShape env.mod env.decl env.span)
 
 /-- Elaborate a declaration parameter telescope into `(paramEntries, lctx, st)`. -/
 def elabParams (fuel : Nat) (env : ElabEnv) :
@@ -3090,6 +3252,7 @@ def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (
       { envTy with explicitParams := expParams, allParams := allParams, atBodyRoot := true }
     let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] { eagerSameHead := eager }
     let (st2, retTy') ← elabV2Type astFuel envTy [] [] lctx st1 d.retTy
+    checkInstanceDeclShape envTy d lctx st2 retTy'
     let (st3, bodyETm?, bodyLamTys) ← elabV2DeclBody astFuel envTy env d paramTys lctx retTy' st2
     let drain := drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods
     -- Instance slots (ADR-19) are filled once the body's constraints are drained; a declaration
@@ -3120,7 +3283,7 @@ def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (
         ty := qualifyGlobalRefs globals mod impMods fullTyZ,
         modes := declModes d,
         body? := bodyETmFull?.map (qualifyGlobalRefs globals mod impMods),
-        structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs) }
+        structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs), isInstance := d.isInstance }
     .ok (sdecl, ginfo)
 
 /-- Elaborate with the same-head guess deferred (Issue #12); if that fails, elaborate again with
@@ -3260,6 +3423,7 @@ def inspectV2DeclGoalsCore (fuel : Nat) (mod : ModName) (impSpecs : List V2Impor
     let initSt : ElabState := { allowHoles := true, eagerSameHead := eager }
     let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] initSt
     let (st2, retTy') ← elabV2Type astFuel envTy [] [] lctx st1 d.retTy
+    checkInstanceDeclShape envTy d lctx st2 retTy'
     let (st3, bodyETm?, bodyLamTys) ← elabV2DeclBody astFuel envTy env d paramTys lctx retTy' st2
     let drain := drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods
     -- Instance slots (ADR-19) are filled once the body's constraints are drained; a declaration
@@ -3286,7 +3450,7 @@ def inspectV2DeclGoalsCore (fuel : Nat) (mod : ModName) (impSpecs : List V2Impor
         ty := qualifyGlobalRefs globals mod impMods fullTyZ,
         modes := declModes d,
         body? := if d.kind == .defDecl then bodyZ?.map (qualifyGlobalRefs globals mod impMods) else none,
-        structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs) }
+        structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs), isInstance := d.isInstance }
     .ok (dispGoals, ginfo)
 
 /-- `inspectV2DeclGoalsCore` with the same eager fallback as `elabV2Decl`. -/

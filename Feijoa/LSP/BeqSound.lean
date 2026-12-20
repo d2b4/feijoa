@@ -663,10 +663,11 @@ theorem V2Params.beq_eq : ∀ {ps1 ps2 : List V2Param}, V2Params.beq ps1 ps2 = t
 /-- Span-insensitive `V2Decl.beqNoSpan` implies exact equality of span-erased declarations. -/
 theorem V2Decl.beqNoSpan_eq {d1 d2 : V2Decl} (h : V2Decl.beqNoSpan d1 d2 = true) :
     d1.eraseSpan = d2.eraseSpan := by
-  cases d1 with | mk sp1 k1 nm1 lps1 ps1 ret1 b1 sm1 =>
-  cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 =>
+  cases d1 with | mk sp1 k1 nm1 lps1 ps1 ret1 b1 sm1 ii1 =>
+  cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 =>
   dsimp only [V2Decl.beqNoSpan] at h
-  obtain ⟨h5, hsm⟩ := Bool.and_eq_true _ _ |>.mp h
+  obtain ⟨h6, hii⟩ := Bool.and_eq_true _ _ |>.mp h
+  obtain ⟨h5, hsm⟩ := Bool.and_eq_true _ _ |>.mp h6
   obtain ⟨h4, hb⟩ := Bool.and_eq_true _ _ |>.mp h5
   obtain ⟨h3, hret⟩ := Bool.and_eq_true _ _ |>.mp h4
   obtain ⟨h2, hps⟩ := Bool.and_eq_true _ _ |>.mp h3
@@ -674,7 +675,7 @@ theorem V2Decl.beqNoSpan_eq {d1 d2 : V2Decl} (h : V2Decl.beqNoSpan d1 d2 = true)
   obtain ⟨hk, hnm⟩ := Bool.and_eq_true _ _ |>.mp h1
   simp only [V2Decl.eraseSpan]
   rw [eq_of_beq hk, nameEq_true_iff.mp hnm, eq_of_beq hlps, V2Params.beq_eq hps,
-      V2Expr.beq_eq ret1 ret2 hret, V2OptExpr.beq_eq b1 b2 hb, eq_of_beq hsm]
+      V2Expr.beq_eq ret1 ret2 hret, V2OptExpr.beq_eq b1 b2 hb, eq_of_beq hsm, eq_of_beq hii]
 
 theorem V2ImportSpec.beqNoSpan_eq {s1 s2 : V2ImportSpec}
     (h : V2ImportSpec.beqNoSpan s1 s2 = true) :

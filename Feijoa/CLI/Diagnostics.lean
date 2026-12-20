@@ -675,7 +675,7 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
         | none => ""
       { severity := .error, stage := .elab, code := "INSTANCE_NOT_FOUND",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"no hypothesis in scope, and no parent projection of one, has the instance type{goalSuffix} in '{dStr}'; add an instance binder or pass it with '\{\{e}}'" }
+        message := s!"no hypothesis in scope, no parent projection of one and no declared instance has the instance type{goalSuffix} in '{dStr}'; add an instance binder or pass it with '\{\{e}}'" }
   | .instanceAmbiguous mod decl sp goalTy? cands =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -686,7 +686,7 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let candStr := ", ".intercalate (cands.map V2.prettySExpr)
       { severity := .error, stage := .elab, code := "INSTANCE_AMBIGUOUS",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"several hypotheses or parent projections fit the instance type{goalSuffix} in '{dStr}' ({candStr}); pass one with '\{\{e}}'" }
+        message := s!"several candidates of one tier (hypotheses and their parent projections, or declared instances) fit the instance type{goalSuffix} in '{dStr}' ({candStr}); pass one with '\{\{e}}'" }
   | .ambiguousMethod mod decl sp f structs =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -720,6 +720,12 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "INSTANCE_NOT_HYPOTHESIS",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"an instance argument of type{goalSuffix} in '{dStr}' is fixed by unification{fillSuffix}, which is not a hypothesis in scope or a parent projection of one; pass it with '\{\{e}}'" }
+  | .instanceDeclShape mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "INSTANCE_DECL_SHAPE",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"the declared instance '{dStr}' must take only implicit and instance binders '[x : C ...]' and have a structure type" }
   | .rewriteMotiveIllTyped mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

@@ -483,10 +483,10 @@ theorem checkV2DeclMatches_congr {fuel : Nat} {env : V2MetaEnv} {curMod : ModNam
     (hDecl : d1.eraseSpan = d2.eraseSpan)
     (hOk : checkV2DeclMatches fuel env curMod ss1 d1 sd = .ok ()) :
     checkV2DeclMatches fuel env curMod ss2 d2 sd = .ok () := by
-  cases d1 with | mk sp1 k nm lps ps ret b sm =>
-  cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 =>
+  cases d1 with | mk sp1 k nm lps ps ret b sm ii =>
+  cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 =>
   simp only [V2Decl.eraseSpan, V2Decl.mk.injEq, true_and] at hDecl
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hDecl
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hDecl
   have hMods : ss1.map (·.mod) = ss2.map (·.mod) := impSpecs_mods_of_eraseSpan hSpecs
   let tyCtx1 : ValCtx := ⟨env, curMod, ss1.map (·.mod), ss1, [], [], none, nm⟩
   let tyCtx2 : ValCtx := ⟨env, curMod, ss2.map (·.mod), ss2, [], [], none, nm⟩
@@ -514,10 +514,10 @@ theorem checkV2DeclMatches_congr {fuel : Nat} {env : V2MetaEnv} {curMod : ModNam
       | true =>
           rw [hTy] at hOk
           simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hOk ⊢
-          have hHoleEq : V2Decl.hasNamedHole ⟨sp2, k, nm, lps, ps, ret, b, sm⟩ =
-                         V2Decl.hasNamedHole ⟨sp1, k, nm, lps, ps, ret, b, sm⟩ := rfl
+          have hHoleEq : V2Decl.hasNamedHole ⟨sp2, k, nm, lps, ps, ret, b, sm, ii⟩ =
+                         V2Decl.hasNamedHole ⟨sp1, k, nm, lps, ps, ret, b, sm, ii⟩ := rfl
           rw [hHoleEq]
-          cases hH : V2Decl.hasNamedHole ⟨sp1, k, nm, lps, ps, ret, b, sm⟩ with
+          cases hH : V2Decl.hasNamedHole ⟨sp1, k, nm, lps, ps, ret, b, sm, ii⟩ with
           | true => rw [hH] at hOk; cases hOk
           | false =>
               rw [hH] at hOk
@@ -626,7 +626,7 @@ inductive CheckpointsValid (fuel : Nat) (curMod : ModName) (impSpecs : List V2Im
       ck.metaEnvAfter =
         ({ mod := curMod, name := ck.v2Decl.name, modes := declModes ck.v2Decl,
            levelArity := ck.v2Decl.levelParams.length,
-           structMeta? := ck.v2Decl.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs) } :: env) →
+           structMeta? := ck.v2Decl.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs), isInstance := ck.v2Decl.isInstance } :: env) →
       checkOneDecl fuel curMod (impSpecs.map (·.mod)) st ck.sDecl = .ok ck.checkStateAfter →
       CheckpointsValid fuel curMod impSpecs ck.metaEnvAfter ck.checkStateAfter cks envEnd stEnd →
       CheckpointsValid fuel curMod impSpecs env st (ck :: cks) envEnd stEnd
@@ -653,7 +653,7 @@ private theorem checkpointsValid_congr_specs {fuel : Nat} {curMod : ModName}
       have hM2 : ck.metaEnvAfter =
           ({ mod := curMod, name := ck.v2Decl.name, modes := declModes ck.v2Decl,
              levelArity := ck.v2Decl.levelParams.length,
-             structMeta? := ck.v2Decl.structMeta?.map (resolveStructMetaParentsSpecs env0 curMod ss2) } :: env0) := by
+             structMeta? := ck.v2Decl.structMeta?.map (resolveStructMetaParentsSpecs env0 curMod ss2), isInstance := ck.v2Decl.isInstance } :: env0) := by
         rw [hM]; congr 1; congr 1
         cases ck.v2Decl.structMeta? with
         | none => rfl
@@ -694,15 +694,15 @@ private theorem checkpointsValid_match_target {fuel : Nat} {curMod : ModName} {i
       have hMetaEq :
           ({ mod := curMod, name := ck.v2Decl.name, modes := declModes ck.v2Decl,
              levelArity := ck.v2Decl.levelParams.length,
-             structMeta? := ck.v2Decl.structMeta?.map (resolveStructMetaParentsSpecs env0 curMod impSpecs) } : V2MetaEntry) =
+             structMeta? := ck.v2Decl.structMeta?.map (resolveStructMetaParentsSpecs env0 curMod impSpecs), isInstance := ck.v2Decl.isInstance } : V2MetaEntry) =
           { mod := curMod, name := d.name, modes := declModes d,
             levelArity := d.levelParams.length,
-            structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs env0 curMod impSpecs) } := by
-        cases hck : ck.v2Decl with | mk sp1 k1 nm1 lps1 ps1 ret1 b1 sm1 =>
-        cases d with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 =>
+            structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs env0 curMod impSpecs), isInstance := d.isInstance } := by
+        cases hck : ck.v2Decl with | mk sp1 k1 nm1 lps1 ps1 ret1 b1 sm1 ii1 =>
+        cases d with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 =>
         rw [hck] at hErase
         simp only [V2Decl.eraseSpan, V2Decl.mk.injEq, true_and] at hErase
-        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hErase
+        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hErase
         rfl
       rw [hM, hMetaEq] at hTail
       simp [checkV2DeclsMatches, hVd, hTail, bind, Except.bind]
@@ -746,7 +746,7 @@ private theorem checkDeclsIncremental_spec (fuel : Nat) (curMod : ModName) (impS
                   let metaEnv1 : V2MetaEnv :=
                     { mod := curMod, name := d.name, modes := declModes d,
                       levelArity := d.levelParams.length,
-                      structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs metaEnv curMod impSpecs) } :: metaEnv
+                      structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs metaEnv curMod impSpecs), isInstance := d.isInstance } :: metaEnv
                   let ck : DeclCheckpoint :=
                     { v2Decl := d, sDecl := sd, globalsAfter := gi :: globals,
                       metaEnvAfter := metaEnv1, checkStateAfter := st1 }

@@ -1,7 +1,7 @@
--- Instance arguments, stages 1 and 2 (ADR-19, docs/design/instance-args.md): instance binders
+-- Instance arguments, stages 1 to 3 (ADR-19, docs/design/instance-args.md): instance binders
 -- `[G : C]`, slots the elaborator fills from the hypotheses in scope and their parent projections,
--- the explicit form `f {{e}}`, and methods: an unqualified field name such as `monoid_unit_l`,
--- whose structure argument is such a slot. Checked with
+-- the explicit form `f {{e}}`, methods: an unqualified field name such as `monoid_unit_l`, whose
+-- structure argument is such a slot, and declared instances `instance def`. Checked with
 -- `feijoa check --root lib examples/v2/InstanceArgs.fj`.
 
 module V2.InstanceArgs
@@ -66,3 +66,20 @@ theorem ab_unit_l.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
 theorem ab_inv_l.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
     [H : IsAbGroup.{u} op unit inv] (x : A) : op (inv x) x = unit :=
   group_inv_l {{H.toIsGroup}} x
+
+-- Declared instances: an abelian group is a commutative monoid. No hypothesis below has a parent
+-- of type `IsCommutativeMonoid`, so the slot falls to tier 3, this instance applied to `H`.
+instance def commonoid_of_abgroup.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
+    [H : IsAbGroup.{u} op unit inv] : IsCommutativeMonoid.{u} op unit :=
+  IsCommutativeMonoid_mk H.toIsGroup.toIsMonoid H.abgroup_comm
+
+theorem ab_comm.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
+    [H : IsAbGroup.{u} op unit inv] (x y : A) : op x y = op y x :=
+  commonoid_comm x y
+
+-- A declared instance without premises is tier 2: it fills a slot whose goal is its type,
+-- `IsCommutativeMonoid andb true`, or the type of one of its parent projections.
+instance def andb_commonoid : IsCommutativeMonoid.{0} andb true := iscommutativemonoid_andb
+
+theorem andb_comm (x y : Bool) : andb x y = andb y x :=
+  commonoid_comm x y

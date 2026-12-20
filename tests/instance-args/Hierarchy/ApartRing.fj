@@ -84,9 +84,9 @@ section ApartRingLemmas
   theorem apart_plus_r (x y z0 : A) (a : apRel x y) : apRel (plus x z0) (plus y z0) :=
     apart_plus_cancel_r.{u, v} AR (plus x z0) (plus y z0) (neg z0)
       (transport.{u, v} (fun w => apRel w (plus (plus y z0) (neg z0)))
-        (sym.{u} (group_op_inv_cancel_r.{u} AR.apartring_ring.ring_plus_group.toIsGroup x z0))
+        (sym.{u} (group_op_inv_cancel_r.{u} x z0))
         (transport.{u, v} (fun w => apRel x w)
-          (sym.{u} (group_op_inv_cancel_r.{u} AR.apartring_ring.ring_plus_group.toIsGroup y z0)) a))
+          (sym.{u} (group_op_inv_cancel_r.{u} y z0)) a))
 
   theorem apart_plus_l (x y z0 : A) (a : apRel x y) : apRel (plus z0 x) (plus z0 y) :=
     transport.{u, v} (fun w => apRel w (plus z0 y))

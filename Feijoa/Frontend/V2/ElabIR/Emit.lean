@@ -754,7 +754,7 @@ def globalInfosOfHint (m : V2Module) (sm : SModule) (globals : List GlobalInfo) 
           let gi : GlobalInfo :=
             { mod := m.name, name := sd.name, levelParams := sd.levelParams,
               ty := ty, modes := modes, body? := body?,
-              structMeta? := vd.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv acc) m.name impSpecs) }
+              structMeta? := vd.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv acc) m.name impSpecs), isInstance := vd.isInstance }
           go (gi :: acc) vds sds
         else none
     | _, _, _ => none

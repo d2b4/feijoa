@@ -79,22 +79,22 @@ section RingLemmas
   include R
 
   theorem ring_mult_0_l (x : A) : mult z x = z :=
-    group_cancel_l.{u} R.ring_plus_group.toIsGroup (mult z x) (mult z x) z
+    group_cancel_l.{u} (mult z x) (mult z x) z
       (trans.{u}
         (trans.{u} (sym.{u} (R.ring_distr_r z z x))
           (ap.{u, u} (fun w => mult w x) (monoid_unit_l z)))
         (sym.{u} (monoid_unit_r (mult z x))))
 
   theorem ring_mult_0_r (x : A) : mult x z = z :=
-    group_cancel_l.{u} R.ring_plus_group.toIsGroup (mult x z) (mult x z) z
+    group_cancel_l.{u} (mult x z) (mult x z) z
       (trans.{u}
         (trans.{u} (sym.{u} (R.ring_distr_l x z z))
           (ap.{u, u} (mult x) (monoid_unit_l z)))
         (sym.{u} (monoid_unit_r (mult x z))))
 
-  def issemiring_isring : IsSemiRing.{u} plus mult z o :=
+  instance def issemiring_isring : IsSemiRing.{u} plus mult z o :=
     IsSemiRing_mk
-      (iscommutativemonoid_isabgroup.{u} R.ring_plus_group)
+      (iscommutativemonoid_isabgroup.{u})
       R.ring_mult_monoid
       R.ring_distr_l
       R.ring_distr_r
@@ -102,19 +102,19 @@ section RingLemmas
       (ring_mult_0_r.{u})
 
   theorem ring_neg_mult_l (x y : A) : mult (neg x) y = neg (mult x y) :=
-    group_inv_unique.{u} R.ring_plus_group.toIsGroup (mult x y) (mult (neg x) y)
+    group_inv_unique.{u} (mult x y) (mult (neg x) y)
       (trans.{u} (sym.{u} (R.ring_distr_r x (neg x) y))
         (trans.{u} (ap.{u, u} (fun w => mult w y) (group_inv_r x))
           (ring_mult_0_l.{u} y)))
 
   theorem ring_neg_mult_r (x y : A) : mult x (neg y) = neg (mult x y) :=
-    group_inv_unique.{u} R.ring_plus_group.toIsGroup (mult x y) (mult x (neg y))
+    group_inv_unique.{u} (mult x y) (mult x (neg y))
       (trans.{u} (sym.{u} (R.ring_distr_l x y (neg y)))
         (trans.{u} (ap.{u, u} (mult x) (group_inv_r y))
           (ring_mult_0_r.{u} x)))
 
   def ring_neg_neg (x : A) : neg (neg x) = x :=
-    group_inv_inv.{u} R.ring_plus_group.toIsGroup x
+    group_inv_inv.{u} x
 end RingLemmas
 
 -- ============================================================================
@@ -136,7 +136,7 @@ theorem ishprop_iscommutativering.{u} {A : U u}
       ((ishprop_isring.{u} plus mult z o neg p.toIsRing q.toIsRing) @ i)
       (fun x y => (hA (mult x y) (mult y x) (p.cring_mult_comm x y) (q.cring_mult_comm x y)) @ i)
 
-def iscommutativemonoid_mult_iscommutativering.{u} {A : U u}
+instance def iscommutativemonoid_mult_iscommutativering.{u} {A : U u}
     {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A}
     [C : IsCommutativeRing.{u} plus mult z o neg] : IsCommutativeMonoid.{u} mult o :=
   IsCommutativeMonoid_mk C.ring_mult_monoid C.cring_mult_comm
@@ -145,7 +145,7 @@ theorem cring_mult_interchange.{u} {A : U u}
     {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A}
     [C : IsCommutativeRing.{u} plus mult z o neg] (a b c d : A) :
     mult (mult a b) (mult c d) = mult (mult a c) (mult b d) :=
-  commonoid_interchange.{u} (iscommutativemonoid_mult_iscommutativering.{u}) a b c d
+  commonoid_interchange.{u} a b c d
 
 -- ============================================================================
 -- 4. Integral domains
@@ -176,17 +176,14 @@ section IntegralDomainLemmas
   theorem intdom_mult_cancel_l (x a b : A) (nx : x = z -> Empty) (e : mult x a = mult x b) : a = b :=
     let h : mult x (plus a (neg b)) = z :=
       trans.{u} (D.ring_distr_l x a (neg b))
-        (trans.{u} (ap011.{u, u, u} plus e (ring_neg_mult_r.{u} x b))
-          (group_inv_r (mult x b)))
+        (trans.{u} (ap011.{u, u, u} plus e (ring_neg_mult_r.{u} x b)) (group_inv_r (mult x b)))
     in
     @truncRecProp.{u, u} (Sum (Path A x z) (Path A (plus a (neg b)) z)) (Path A a b)
       (D.ring_plus_group.sg_set a b)
       (fun s =>
         match s with
         | inl ex => emptyRec _ (nx ex)
-        | inr eab =>
-            group_cancel_r.{u} D.ring_plus_group.toIsGroup (neg b) a b
-              (trans.{u} eab (sym.{u} (group_inv_r b)))
+        | inr eab => group_cancel_r.{u} (neg b) a b (trans.{u} eab (sym.{u} (group_inv_r b)))
         end)
       (D.intdom_zero_product x (plus a (neg b)) h)
 

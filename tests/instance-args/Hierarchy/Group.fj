@@ -1,0 +1,133 @@
+-- Ported from Quince: theories/Hierarchy/Group.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Classes.theory.groups, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Cancellation and inverse lemmas for groups and abelian groups over explicit operations,
+-- units, and inverses, together with the `Bool`/`xorb` example and the trivial group on `Unit`.
+
+module Hierarchy.Group
+
+import Foundations.Prelude
+import Hierarchy.Monoid
+
+-- ============================================================================
+-- 1. Group lemmas
+-- ============================================================================
+
+section GroupLemmas
+  universe u
+  variable {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A} [G : IsGroup.{u} op unit inv]
+  include G
+
+  theorem group_cancel_l (x y z : A) (p : op x y = op x z) : y = z :=
+    trans.{u}
+      (trans.{u} (sym.{u} (G.monoid_unit_l y))
+        (trans.{u}
+          (trans.{u} (ap.{u, u} (fun w => op w y) (sym.{u} (G.group_inv_l x)))
+            (trans.{u}
+              (trans.{u} (sym.{u} (G.sg_assoc (inv x) x y)) (ap.{u, u} (op (inv x)) p))
+              (G.sg_assoc (inv x) x z)))
+          (ap.{u, u} (fun w => op w z) (G.group_inv_l x))))
+      (G.monoid_unit_l z)
+
+  theorem group_cancel_r (x y z : A) (p : op y x = op z x) : y = z :=
+    trans.{u}
+      (trans.{u} (sym.{u} (G.monoid_unit_r y))
+        (trans.{u}
+          (trans.{u} (ap.{u, u} (op y) (sym.{u} (G.group_inv_r x)))
+            (trans.{u}
+              (trans.{u} (G.sg_assoc y x (inv x)) (ap.{u, u} (fun w => op w (inv x)) p))
+              (sym.{u} (G.sg_assoc z x (inv x)))))
+          (ap.{u, u} (op z) (G.group_inv_r x))))
+      (G.monoid_unit_r z)
+
+  theorem group_inv_unique (x y : A) (p : op x y = unit) : y = inv x :=
+    group_cancel_l.{u} x y (inv x) (trans.{u} p (sym.{u} (G.group_inv_r x)))
+
+  theorem group_inv_inv (x : A) : inv (inv x) = x :=
+    sym.{u} (group_inv_unique.{u} (inv x) x (G.group_inv_l x))
+
+  theorem group_inv_unit : inv unit = unit :=
+    sym.{u} (group_inv_unique.{u} unit unit (G.monoid_unit_l unit))
+
+  theorem group_inv_op (x y : A) : inv (op x y) = op (inv y) (inv x) :=
+    sym.{u}
+      (group_inv_unique.{u} (op x y) (op (inv y) (inv x))
+        (trans.{u} (sym.{u} (G.sg_assoc x y (op (inv y) (inv x))))
+          (trans.{u} (ap.{u, u} (op x) (G.sg_assoc y (inv y) (inv x)))
+            (trans.{u} (ap.{u, u} (fun w => op x (op w (inv x))) (G.group_inv_r y))
+              (trans.{u} (ap.{u, u} (op x) (G.monoid_unit_l (inv x)))
+                (G.group_inv_r x))))))
+
+  theorem group_eq_of_op_inv (x y : A) (p : op x (inv y) = unit) : x = y :=
+    trans.{u}
+      (trans.{u} (sym.{u} (group_inv_inv.{u} x))
+        (ap.{u, u} inv (sym.{u} (group_inv_unique.{u} x (inv y) p))))
+      (group_inv_inv.{u} y)
+
+  theorem group_op_inv_cancel_r (x y : A) : op (op x y) (inv y) = x :=
+    trans.{u}
+      (trans.{u} (sym.{u} (G.sg_assoc x y (inv y))) (ap.{u, u} (op x) (G.group_inv_r y)))
+      (G.monoid_unit_r x)
+
+  theorem group_inv_op_cancel_r (x y : A) : op (op x (inv y)) y = x :=
+    trans.{u}
+      (trans.{u} (sym.{u} (G.sg_assoc x (inv y) y)) (ap.{u, u} (op x) (G.group_inv_l y)))
+      (G.monoid_unit_r x)
+
+  theorem group_inv_op_cancel_l (x y : A) : op (inv x) (op x y) = y :=
+    trans.{u}
+      (trans.{u} (G.sg_assoc (inv x) x y) (ap.{u, u} (fun w => op w y) (G.group_inv_l x)))
+      (G.monoid_unit_l y)
+end GroupLemmas
+
+section AbGroupLemmas
+  universe u
+  variable {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A} [G : IsAbGroup.{u} op unit inv]
+  include G
+
+  theorem abgroup_op_inv_cancel (x y : A) : op x (op y (inv x)) = y :=
+    trans.{u}
+      (trans.{u} (ap.{u, u} (op x) (G.abgroup_comm y (inv x))) (G.sg_assoc x (inv x) y))
+      (trans.{u} (ap.{u, u} (fun w => op w y) (G.group_inv_r x)) (G.monoid_unit_l y))
+
+  theorem abgroup_inv_op (x y : A) : inv (op x y) = op (inv x) (inv y) :=
+    trans.{u} (group_inv_op.{u} x y) (G.abgroup_comm (inv y) (inv x))
+
+  theorem abgroup_interchange (a b c d : A) :
+      op (op a b) (op c d) = op (op a c) (op b d) :=
+    commonoid_interchange.{u} a b c d
+
+  theorem abgroup_minus_interchange (a b c d : A) :
+      op (op a b) (inv (op c d)) = op (op a (inv c)) (op b (inv d)) :=
+    trans.{u} (ap.{u, u} (op (op a b)) (abgroup_inv_op.{u} c d))
+      (abgroup_interchange.{u} a b (inv c) (inv d))
+end AbGroupLemmas
+
+-- ============================================================================
+-- 2. Examples on `Bool` under exclusive or
+-- ============================================================================
+
+theorem group_eq_of_op_inv_xorb (b c : Bool) (p : xorb b c = false) : b = c :=
+  group_eq_of_op_inv.{0} b c p
+
+-- ============================================================================
+-- 3. The trivial group
+-- ============================================================================
+
+def isabgroup_unit : IsAbGroup.{0} (fun (_ _ : Unit) => tt) tt (fun (_ : Unit) => tt) :=
+  IsAbGroup_mk
+    (IsGroup_mk
+      (IsMonoid_mk
+        (IsSemiGroup_mk (isSetOfIsProp.{0} isPropUnit) (fun _ _ _ => <i> tt))
+        (fun x => isPropUnit tt x)
+        (fun x => isPropUnit tt x))
+      (fun _ => <i> tt)
+      (fun _ => <i> tt))
+    (fun _ _ => <i> tt)
+
+def isgroup_unit : IsGroup.{0} (fun (_ _ : Unit) => tt) tt (fun (_ : Unit) => tt) :=
+  isabgroup_unit.toIsGroup
+
+theorem isabgroup_unit_comm (x y : Unit) :
+    isabgroup_unit.abgroup_comm x y = (<i> tt) :=
+  <i> <j> tt
