@@ -1051,6 +1051,19 @@ expect_usage_error "error[BAD_CBV_ALLOW]:" "--cbv-allow with a zero count" \
     "${cbv_args[@]}" --cbv-root "$F.eagerParamHit" --cbv-allow "$F.eagerParamHit=0"
 expect_usage_error "error[BAD_CBV_ALLOW]:" "--cbv-allow without a count" \
     "${cbv_args[@]}" --cbv-root "$F.eagerParamHit" --cbv-allow "$F.eagerParamHit"
+# The `Check` ratchet (issue #412) roots the bidirectional checker in the mainline modules. Its
+# closure plus a declarative helper the checker called before #412 must fail for that helper's
+# `Fin.cases`, so a call moved back from `FastSubst/Reducts.lean` would be caught.
+check_ratchet=(--cost-only --ratchet-root Feijoa.Kernel.checkTyWf --ratchet-root Feijoa.Kernel.bidir
+    --ratchet-root Feijoa.Kernel.inferType --ratchet-root Feijoa.Kernel.checkType
+    --ratchet-root Feijoa.Kernel.checkDecl --ratchet-root Feijoa.Kernel.checkSig
+    --ratchet-allow Feijoa.Syntax.Lvl.inScope._f=Decidable.decide)
+queue_audit_case "fail" "custom ratchet: new forbidden use [Fin.cases] in Feijoa.Syntax.TSub.truncSquash" \
+    "the checker's closure with the declarative truncSqTy (#412)" "${check_ratchet[@]}" \
+    --ratchet-root Feijoa.Syntax.truncSqTy
+queue_audit_case "fail" "custom ratchet: new forbidden use [Fin.cases] in Feijoa.Syntax.DSub.lift" \
+    "the checker's closure with the declarative Tm.reflId (#412)" "${check_ratchet[@]}" \
+    --ratchet-root Feijoa.Syntax.Tm.reflId
 queue_audit_case "ok" "" "the clean configuration" "${fix_args[@]}" \
     --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \

@@ -3561,7 +3561,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity and Q"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity and Q"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
 
@@ -3656,6 +3656,29 @@ def w258(n):  # a self-call under n applications of an explicit-only global, acc
     return (f"module R258x{n}\ndef w (x : Nat) : Nat := x\ndef f (n : Nat) : Nat :=\n"
             f"  match n with\n  | zero => zero\n  | succ k => {body}\n  end\n", [], 0)
 
+def motive412(n):  # Pi (n : Nat) -> Pi (p0 : Path Nat n n) -> ... -> Unit, with its lambdas and spine
+    ty = "Pi (n : Nat) -> " + "".join(f"Pi (p{i} : Path Nat n n) -> " for i in range(n)) + "Unit"
+    lams = "fun (n : Nat) => " + "".join(f"fun (p{i} : Path Nat n n) => " for i in range(n))
+    return ty, lams, "n" + "".join(f" p{i}" for i in range(n))
+
+def w412t(n):  # a truncRec whose motive has n path binders (#412: closure-built truncSqTy, ~1.9^n)
+    ty, lams, args = motive412(n)
+    return (f"module R412t{n}\n"
+            "def isPropUnit : Pi (x : Unit) -> Pi (y : Unit) -> Path Unit x y := fun x y => <i> tt\n"
+            f"def deep {{A : U 0}} (x : Trunc A) : {ty} :=\n"
+            f"  truncRec (_. {ty}) (a. {lams}tt)\n"
+            f"    (fun x0 y0 u v => <i> {lams}isPropUnit (u {args}) (v {args}) @ i) x\n", [], 0)
+
+def w412q(n):  # the same motive under a quotRec (#412: closure-built quotEqTy and quotSetTy)
+    ty, lams, args = motive412(n)
+    return (f"module R412q{n}\n"
+            "def isSetUnit : Pi (x : Unit) -> Pi (y : Unit) -> Pi (p : Path Unit x y) -> Pi (q : Path Unit x y) ->\n"
+            "    Path (Path Unit x y) p q := fun x y p q => <i> <j> tt\n"
+            f"def deep {{A : U 0}} {{R : A -> A -> U 0}} (x : Quot A (a b. R a b)) : {ty} :=\n"
+            f"  quotRec (_. {ty}) (a. {lams}tt) (fun a0 a1 r => <i> {lams}tt)\n"
+            f"    (fun x0 y0 p q u v hp hq => <i> <j> {lams}\n"
+            f"      isSetUnit (u {args}) (v {args}) (<k> (hp @ k) {args}) (<k> (hq @ k) {args}) @ i @ j) x\n", [], 0)
+
 BLOW = """module RBlow{n}
 def andb (a b : Bool) : Bool :=
   match a with
@@ -3724,7 +3747,10 @@ assert stats_of(missing, expect=1)["code"] == "MISSING_MODULE"
 # quadratically now that conversion lists only consistent face branches. The nested splits also guard
 # #152: each split's cover check decides entailment under n copies of i = 0 \/ i = 1, and with the
 # full DNF enumeration (entailsSpec) in place of entailsFast the count went from 13,144 at n = 8 to
-# 4,464,355 at n = 16 (research log).
+# 4,464,355 at n = 16 (research log). #412's eliminators grow about quadratically, as checking their
+# motive's type alone does (each Path Nat n n looks n up through the context); while the checker built
+# truncSqTy, quotEqTy and quotSetTy with closures, n = 10 to 20 went 31,314 -> 2,169,758 (truncRec)
+# and 75,405 -> 8,551,956 (quotRec).
 import math
 from concurrent.futures import ThreadPoolExecutor
 
@@ -3755,7 +3781,7 @@ def ladder(name, wl, n, p):
 
 CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#249", w249, 10, 1), ("D17", wD17, 4096, 0),
          ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s/#152", w301s, 16, 2),
-         ("#258", w258, 10, 1)]
+         ("#258", w258, 10, 1), ("#412t", w412t, 5, 2), ("#412q", w412q, 5, 2)]
 for name, wl, n, p in CASES:
     why = ladder(name, wl, n, p)
     assert why is None, why
@@ -3859,6 +3885,25 @@ assert why is None, why
 per_slot = (inst[3] - inst[1]) / 48
 assert per_slot <= INST_SLOT_CEILING, \
     f"instance slots (#409): {per_slot:.0f} allocations a slot from 16 to 64 slots exceeds {INST_SLOT_CEILING} ({inst})"
+PY
+
+echo "  -> [#412] A Glue type over a 24-binder Pi type checks within 2 s (its old cost did not allocate, so no ladder sees it)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#412 Glue time bound failed"
+import pathlib, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2]) / "u412"
+scratch.mkdir(parents=True, exist_ok=True)
+n = 24
+ty = "Pi (n : Nat) -> " + "".join(f"Pi (p{i} : Path Nat n n) -> " for i in range(n)) + "Unit"
+src = (f"module R412g\nimport Foundations.Prelude\n\n"
+       f"def deep : Path (U 0) ({ty}) ({ty}) :=\n"
+       f"  <i> cGlue [i = 0 \\/ i = 1 -> ({ty}, idEquiv.{{0}} ({ty}))] ({ty})\n")
+path = scratch / "R412g.fj"
+path.write_text(src)
+# The checker built equivTy with closures, ~2x per binder: 18 s on main at 1261d2f, 0.02 s since.
+r = subprocess.run([feijoa, "check", "--root", "lib", "--timeout-ms", "2000", "--json", str(path)],
+                   capture_output=True, text=True, timeout=120)
+assert r.returncode == 0 and '"status":"ok"' in r.stdout, (r.returncode, r.stdout[-300:], r.stderr[-500:])
 PY
 
 echo "  -> Boundary and parity tests PASSED."

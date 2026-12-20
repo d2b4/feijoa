@@ -267,11 +267,13 @@ Since `D18`, the step functions take a `tryFast` flag and a second, non-fast rec
   Since issue #125 (#279), the audited roots `whnfTm`/`whnfTy` (`Whnf`), `convTy`/`convTm`/`convNeut`
   (`Conv`) and `extWhnfTm`/`extNormTy` (`ExtractReduce`) build the reducts, the premise types and
   `Φ.dshift` through `Feijoa/Syntax/FastSubst/Reducts.lean`, each proved equal to its declarative
-  counterpart. The bidirectional checker in `Feijoa/Kernel/Check/Defs.lean` has not moved: it still
-  calls `Φ.dshift`, `equivTy`, `truncSqTy`, `quotEqTy` and `quotSetTy` directly, outside every
-  ratchet. A synthetic deep `truncRec` premise (`k = 18` nested binders) takes ~765 ms through
-  `truncSqTy` and ~8.5 µs through `truncSqTyFast` (review of #279, `leanc -O2`, median of three).
-  Migrating those calls is follow-up work.
+  counterpart. Since issue #412 the bidirectional checker in `Feijoa/Kernel/Check/Defs.lean` does
+  the same for `Φ.dshift`, `equivTy`, `truncSqTy`, `quotEqTy`, `quotSetTy` and `Tm.reflId`, and the
+  `Check` ratchet in `tools/EnvAudit.lean` roots it (`checkTyWf`, `bidir`, `inferType`, `checkType`,
+  `checkDecl`, `checkSig`). Before, checking a `truncRec`, `quotRec` or `Glue` cost about twice as
+  much per binder of the motive or the glued type: `34.0M` allocations at `24` binders for
+  `truncRec`, `135M` for `quotRec`, and `18 s` for `Glue`, whose `equivTy` work did not allocate
+  (`tests/boundaries.sh` `[#125]` and `[#412]`).
 
 ## 5. Verification and test plan
 
