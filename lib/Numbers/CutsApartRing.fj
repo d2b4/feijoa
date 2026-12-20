@@ -1,0 +1,243 @@
+-- Ported from Quince: theories/Numbers/CutsApartRing.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Addition and multiplication of Dedekind cuts are strongly extensional for the apartness of
+-- `Numbers.CutsApart`, so the cuts are an apartness ring and a pseudo-ordered ring. For
+-- multiplication, the first half of the HoTT Book's Theorem 11.2.4 comes first: a positive
+-- product forces its first factor apart from zero, read off the sign of a rational box around
+-- the factors. Quince cites the HoTT Book's section 11.2.1 (Theorem 11.2.4 and Definition
+-- 11.2.7) for the statements only.
+--
+-- `Qed` is `theorem`, and an `Example` is `theorem`; a `Local Lemma` is a `theorem`. `merely` is
+-- `Trunc`, `tr` is `inTrunc`, and `Trunc_rec` and `Trunc_functor` into a proposition are
+-- `truncRecProp`. Rocq's `x + y`, `x * y`, `- x`, `0`, `1` and `x ≶ y` at `Cut` are
+-- `plus_cut x y`, `mult_cut x y`, `neg_cut x`, `zero_cut`, `one_cut` and `apart_cut x y`, since
+-- the operation classes are definitions; the two `Global Instance`s of structures are declared
+-- instances (`instance def`, ADR-19). The `Univalence` contexts are dropped: Feijoa proves
+-- univalence. Every group or ring rewrite Quince chains by hand (`group_op_inv_cancel_r`,
+-- `abgroup_comm`, `ring_distr_r`, `ring_neg_mult_l`, ...) is one `ring` call at
+-- `iscommutativering_cut`, and `cring_paths` and `linarith` at `Q` are `ring` and `linarith`
+-- (issue #405). `box_a B` is `B.box_a`.
+
+module Numbers.CutsApartRing
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsAddLaws
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsMultLaws
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing
+import Numbers.CutsApart
+
+-- ============================================================================
+-- 1. Strong extensionality of addition
+-- ============================================================================
+
+theorem cut_plus_lt_cancel_r (x y z : Cut) :
+    cut_lt (plus_cut x z) (plus_cut y z) -> cut_lt x y :=
+  fun h =>
+    let k : cut_lt (plus_cut (plus_cut x z) (neg_cut z)) (plus_cut (plus_cut y z) (neg_cut z)) :=
+      cut_plus_lt_r (plus_cut x z) (plus_cut y z) (neg_cut z) h in
+    let ex : plus_cut (plus_cut x z) (neg_cut z) = x := by { ring iscommutativering_cut } in
+    let ey : plus_cut (plus_cut y z) (neg_cut z) = y := by { ring iscommutativering_cut } in
+    transport (fun w => cut_lt w y) ex
+      (transport (fun w => cut_lt (plus_cut (plus_cut x z) (neg_cut z)) w) ey k)
+
+theorem cut_plus_lt_l (z x y : Cut) : cut_lt x y -> cut_lt (plus_cut z x) (plus_cut z y) :=
+  fun h =>
+    transport (fun w => cut_lt w (plus_cut z y)) (cut_plus_comm x z)
+      (transport (fun w => cut_lt (plus_cut x z) w) (cut_plus_comm y z)
+        (cut_plus_lt_r x y z h))
+
+theorem cut_plus_lt_cancel_l (x y z : Cut) :
+    cut_lt (plus_cut z x) (plus_cut z y) -> cut_lt x y :=
+  fun h =>
+    cut_plus_lt_cancel_r x y z
+      (transport (fun w => cut_lt w (plus_cut y z)) (cut_plus_comm z x)
+        (transport (fun w => cut_lt (plus_cut z x) w) (cut_plus_comm z y) h))
+
+theorem cut_plus_apart_ext (x1 y1 x2 y2 : Cut) :
+    apart_cut (plus_cut x1 y1) (plus_cut x2 y2) -> Trunc (Sum (apart_cut x1 x2) (apart_cut y1 y2)) :=
+  fun a =>
+    match a return (_. Trunc (Sum (apart_cut x1 x2) (apart_cut y1 y2))) with
+    | inl h =>
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (s : Sum (cut_lt (plus_cut x1 y1) (plus_cut x2 y1)) (cut_lt (plus_cut x2 y1) (plus_cut x2 y2))) =>
+            inTrunc
+              (match s return (_. Sum (apart_cut x1 x2) (apart_cut y1 y2)) with
+               | inl k => inl (inl (cut_plus_lt_cancel_r x1 x2 y1 k))
+               | inr k => inr (inl (cut_plus_lt_cancel_l y1 y2 x2 k))
+               end))
+          (cut_lt_cotrans (plus_cut x1 y1) (plus_cut x2 y2) (plus_cut x2 y1) h)
+    | inr h =>
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (s : Sum (cut_lt (plus_cut x2 y2) (plus_cut x2 y1)) (cut_lt (plus_cut x2 y1) (plus_cut x1 y1))) =>
+            inTrunc
+              (match s return (_. Sum (apart_cut x1 x2) (apart_cut y1 y2)) with
+               | inl k => inr (inr (cut_plus_lt_cancel_l y2 y1 x2 k))
+               | inr k => inl (inr (cut_plus_lt_cancel_r x2 x1 y1 k))
+               end))
+          (cut_lt_cotrans (plus_cut x2 y2) (plus_cut x1 y1) (plus_cut x2 y1) h)
+    end
+
+theorem cut_apart_plus_r (x y z : Cut) : apart_cut x y -> apart_cut (plus_cut x z) (plus_cut y z) :=
+  fun a =>
+    match a return (_. apart_cut (plus_cut x z) (plus_cut y z)) with
+    | inl h => inl (cut_plus_lt_r x y z h)
+    | inr h => inr (cut_plus_lt_r y x z h)
+    end
+
+theorem cut_apart_sub_zero (x y : Cut) : apart_cut x y -> apart_cut (plus_cut x (neg_cut y)) zero_cut :=
+  fun h =>
+    transport (fun w => apart_cut (plus_cut x (neg_cut y)) w) (cut_plus_neg_r y)
+      (cut_apart_plus_r x y (neg_cut y) h)
+
+theorem cut_apart_of_sub_zero (x y : Cut) : apart_cut (plus_cut x (neg_cut y)) zero_cut -> apart_cut x y :=
+  fun h =>
+    let e : plus_cut (plus_cut x (neg_cut y)) y = x := by { ring iscommutativering_cut } in
+    transport (fun w => apart_cut w y) e
+      (transport (fun w => apart_cut (plus_cut (plus_cut x (neg_cut y)) y) w) (cut_plus_zero_l y)
+        (cut_apart_plus_r (plus_cut x (neg_cut y)) zero_cut y h))
+
+-- ============================================================================
+-- 2. Strong extensionality of multiplication
+-- ============================================================================
+
+theorem Q_pos_of_mult_pos (a c : Q) : lt_Q zero_Q c -> lt_Q zero_Q (mult_Q a c) -> lt_Q zero_Q a :=
+  fun pc h =>
+    match Q_le_lt_dec a zero_Q return (_. lt_Q zero_Q a) with
+    | inl n =>
+        let k : le_Q (mult_Q a c) (mult_Q zero_Q c) := Q_mult_le_r c a zero_Q (Q_lt_le zero_Q c pc) n in
+        let g : Empty := by { linarith isorderedfield_Q } in
+        emptyRec _ g
+    | inr p => p
+    end
+
+theorem Q_neg_of_mult_pos (b c : Q) : le_Q c zero_Q -> lt_Q zero_Q (mult_Q b c) -> lt_Q b zero_Q :=
+  fun nc h =>
+    match Q_le_lt_dec zero_Q b return (_. lt_Q b zero_Q) with
+    | inl n =>
+        let k : le_Q (mult_Q b c) (mult_Q zero_Q c) := Q_mult_le_r_nonpos c zero_Q b nc n in
+        let g : Empty := by { linarith isorderedfield_Q } in
+        emptyRec _ g
+    | inr p => p
+    end
+
+-- The first half of the HoTT Book's Theorem 11.2.4: a box around `x` and `y` whose corner
+-- products are positive puts `x` on one side of zero, read off the sign of the box's lower
+-- bound for `y`.
+theorem cut_mult_pos_apart (x y : Cut) : cut_lt zero_cut (mult_cut x y) -> apart_cut x zero_cut :=
+  fun h =>
+    truncRecProp.{0, 0} (ishprop_cut_apart x cut_zero)
+      (fun (w : Sigma (q : Q) * (fst (cut_zero.upper q) * fst ((cut_mult x y).lower q))) =>
+        let u : lt_Q zero_Q (fst w) := fst (snd w) in
+        truncRecProp.{0, 0} (ishprop_cut_apart x cut_zero)
+          (fun (v : Sigma (B : Box x y) * corners_gt (fst w) B.box_a B.box_b B.box_c B.box_d) =>
+            let ac : lt_Q (fst w) (mult_Q (fst v).box_a (fst v).box_c) := fst (fst (snd v)) in
+            let bc : lt_Q (fst w) (mult_Q (fst v).box_b (fst v).box_c) := fst (snd (snd v)) in
+            match Q_le_lt_dec (fst v).box_c zero_Q return (_. cut_apart x cut_zero) with
+            | inl nc =>
+                let m : lt_Q zero_Q (mult_Q (fst v).box_b (fst v).box_c) := by { linarith isorderedfield_Q } in
+                let n : fst (cut_zero.lower (fst v).box_b) := Q_neg_of_mult_pos (fst v).box_b (fst v).box_c nc m in
+                inl (inTrunc ((fst v).box_b, ((fst v).box_ub, n)))
+            | inr pc =>
+                let m : lt_Q zero_Q (mult_Q (fst v).box_a (fst v).box_c) := by { linarith isorderedfield_Q } in
+                let p : fst (cut_zero.upper (fst v).box_a) := Q_pos_of_mult_pos (fst v).box_a (fst v).box_c pc m in
+                inr (inTrunc ((fst v).box_a, (p, (fst v).box_la)))
+            end)
+          (snd (snd w)))
+      h
+
+theorem cut_neg_pos_inv (x : Cut) : cut_lt zero_cut (neg_cut x) -> cut_lt x zero_cut :=
+  fun h =>
+    transport (fun w => cut_lt w zero_cut) (cut_plus_zero_l x)
+      (transport (fun w => cut_lt (cut_plus cut_zero x) w) (cut_plus_neg_l x)
+        (cut_plus_lt_r cut_zero (cut_neg x) x h))
+
+theorem cut_mult_apart_zero (x y : Cut) : apart_cut (mult_cut x y) zero_cut -> apart_cut x zero_cut :=
+  fun a =>
+    match a return (_. apart_cut x zero_cut) with
+    | inl h =>
+        let e : neg_cut (mult_cut x y) = mult_cut (neg_cut x) y := by { ring iscommutativering_cut } in
+        let k : cut_lt zero_cut (mult_cut (neg_cut x) y) :=
+          transport (fun w => cut_lt zero_cut w) e (cut_neg_pos (cut_mult x y) h) in
+        match cut_mult_pos_apart (neg_cut x) y k return (_. apart_cut x zero_cut) with
+        | inl n =>
+            let e2 : neg_cut (neg_cut x) = x := by { ring iscommutativering_cut } in
+            inr (transport (fun w => cut_lt zero_cut w) e2 (cut_neg_pos (cut_neg x) n))
+        | inr p => inl (cut_neg_pos_inv x p)
+        end
+    | inr h => cut_mult_pos_apart x y h
+    end
+
+theorem cut_mult_apart_ext (x1 y1 x2 y2 : Cut) :
+    apart_cut (mult_cut x1 y1) (mult_cut x2 y2) -> Trunc (Sum (apart_cut x1 x2) (apart_cut y1 y2)) :=
+  fun h =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (s : Sum (apart_cut (mult_cut x1 y1) (mult_cut x2 y1)) (apart_cut (mult_cut x2 y1) (mult_cut x2 y2))) =>
+        inTrunc
+          (match s return (_. Sum (apart_cut x1 x2) (apart_cut y1 y2)) with
+           | inl k =>
+               let e : plus_cut (mult_cut x1 y1) (neg_cut (mult_cut x2 y1)) = mult_cut (plus_cut x1 (neg_cut x2)) y1 :=
+                 by { ring iscommutativering_cut } in
+               inl (cut_apart_of_sub_zero x1 x2
+                 (cut_mult_apart_zero (plus_cut x1 (neg_cut x2)) y1
+                   (transport (fun w => apart_cut w zero_cut) e
+                     (cut_apart_sub_zero (mult_cut x1 y1) (mult_cut x2 y1) k))))
+           | inr k =>
+               let e : plus_cut (mult_cut x2 y1) (neg_cut (mult_cut x2 y2)) = mult_cut (plus_cut y1 (neg_cut y2)) x2 :=
+                 by { ring iscommutativering_cut } in
+               inr (cut_apart_of_sub_zero y1 y2
+                 (cut_mult_apart_zero (plus_cut y1 (neg_cut y2)) x2
+                   (transport (fun w => apart_cut w zero_cut) e
+                     (cut_apart_sub_zero (mult_cut x2 y1) (mult_cut x2 y2) k))))
+           end))
+      (isapart_cut.apart_cotransitive (mult_cut x1 y1) (mult_cut x2 y2) h (mult_cut x2 y1))
+
+instance def isapartring_cut : IsApartRing.{1, 0} plus_cut mult_cut zero_cut one_cut neg_cut apart_cut :=
+  IsApartRing_mk iscommutativering_cut.toIsRing isapart_cut cut_plus_apart_ext cut_mult_apart_ext
+
+instance def ispseudoorderedring_cut :
+    IsPseudoOrderedRing.{1, 0, 0, 0} plus_cut mult_cut zero_cut one_cut neg_cut apart_cut le_cut lt_cut :=
+  IsPseudoOrderedRing_mk isapartring_cut isfullpseudoorder_cut cut_plus_lt_l cut_mult_pos
+
+-- ============================================================================
+-- 3. Examples
+-- ============================================================================
+
+-- One is apart from zero, so the product of one and one is too.
+theorem cut_one_one_apart_zero : apart_cut one_cut zero_cut :=
+  cut_mult_apart_zero one_cut one_cut
+    (transport (fun w => apart_cut w zero_cut) (sym (cut_mult_one_l cut_one)) (inr cut_zero_lt_one))

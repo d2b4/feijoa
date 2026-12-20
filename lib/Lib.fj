@@ -77,3 +77,4 @@ import Numbers.CutsOrder
 import Numbers.CutsOrderAlg
 import Numbers.CutsRing
 import Numbers.CutsApart
+import Numbers.CutsApartRing

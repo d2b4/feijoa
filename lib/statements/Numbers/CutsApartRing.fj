@@ -1,0 +1,92 @@
+-- Kernel-checked V1 statement snapshot for Numbers.CutsApartRing
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.CutsApartRing
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsAddLaws
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsMultLaws
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing
+import Numbers.CutsApart
+import Numbers.CutsApartRing
+
+def cut_plus_lt_cancel_r_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (z : El Cut) -> Pi (_ : El ((cut_lt ((plus_cut x) z)) ((plus_cut y) z))) -> El ((cut_lt x) y) :=
+  Numbers.CutsApartRing.cut_plus_lt_cancel_r
+
+def cut_plus_lt_l_reviewed : Pi (z : El Cut) -> Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (_ : El ((cut_lt x) y)) -> El ((cut_lt ((plus_cut z) x)) ((plus_cut z) y)) :=
+  Numbers.CutsApartRing.cut_plus_lt_l
+
+def cut_plus_lt_cancel_l_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (z : El Cut) -> Pi (_ : El ((cut_lt ((plus_cut z) x)) ((plus_cut z) y))) -> El ((cut_lt x) y) :=
+  Numbers.CutsApartRing.cut_plus_lt_cancel_l
+
+def cut_plus_apart_ext_reviewed : Pi (x1 : El Cut) -> Pi (y1 : El Cut) -> Pi (x2 : El Cut) -> Pi (y2 : El Cut) -> Pi (_ : El ((apart_cut ((plus_cut x1) y1)) ((plus_cut x2) y2))) -> Trunc (Sum (El ((apart_cut x1) x2)) (El ((apart_cut y1) y2))) :=
+  Numbers.CutsApartRing.cut_plus_apart_ext
+
+def cut_apart_plus_r_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (z : El Cut) -> Pi (_ : El ((apart_cut x) y)) -> El ((apart_cut ((plus_cut x) z)) ((plus_cut y) z)) :=
+  Numbers.CutsApartRing.cut_apart_plus_r
+
+def cut_apart_sub_zero_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (_ : El ((apart_cut x) y)) -> El ((apart_cut ((plus_cut x) (neg_cut y))) zero_cut) :=
+  Numbers.CutsApartRing.cut_apart_sub_zero
+
+def cut_apart_of_sub_zero_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (_ : El ((apart_cut ((plus_cut x) (neg_cut y))) zero_cut)) -> El ((apart_cut x) y) :=
+  Numbers.CutsApartRing.cut_apart_of_sub_zero
+
+def Q_pos_of_mult_pos_reviewed : Pi (a : El Q) -> Pi (c : El Q) -> Pi (_ : El ((lt_Q zero_Q) c)) -> Pi (_ : El ((lt_Q zero_Q) ((mult_Q a) c))) -> El ((lt_Q zero_Q) a) :=
+  Numbers.CutsApartRing.Q_pos_of_mult_pos
+
+def Q_neg_of_mult_pos_reviewed : Pi (b : El Q) -> Pi (c : El Q) -> Pi (_ : El ((le_Q c) zero_Q)) -> Pi (_ : El ((lt_Q zero_Q) ((mult_Q b) c))) -> El ((lt_Q b) zero_Q) :=
+  Numbers.CutsApartRing.Q_neg_of_mult_pos
+
+def cut_mult_pos_apart_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (_ : El ((cut_lt zero_cut) ((mult_cut x) y))) -> El ((apart_cut x) zero_cut) :=
+  Numbers.CutsApartRing.cut_mult_pos_apart
+
+def cut_neg_pos_inv_reviewed : Pi (x : El Cut) -> Pi (_ : El ((cut_lt zero_cut) (neg_cut x))) -> El ((cut_lt x) zero_cut) :=
+  Numbers.CutsApartRing.cut_neg_pos_inv
+
+def cut_mult_apart_zero_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (_ : El ((apart_cut ((mult_cut x) y)) zero_cut)) -> El ((apart_cut x) zero_cut) :=
+  Numbers.CutsApartRing.cut_mult_apart_zero
+
+def cut_mult_apart_ext_reviewed : Pi (x1 : El Cut) -> Pi (y1 : El Cut) -> Pi (x2 : El Cut) -> Pi (y2 : El Cut) -> Pi (_ : El ((apart_cut ((mult_cut x1) y1)) ((mult_cut x2) y2))) -> Trunc (Sum (El ((apart_cut x1) x2)) (El ((apart_cut y1) y2))) :=
+  Numbers.CutsApartRing.cut_mult_apart_ext
+
+def isapartring_cut_reviewed : El (((((((IsApartRing.{1, 0} (cSigma (lower : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (upper : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (cut_lower_inhabited : cTrunc (cSigma (q : Numbers.Rationals.Q) * fst (lower q))) * cSigma (cut_upper_inhabited : cTrunc (cSigma (r : Numbers.Rationals.Q) * fst (upper r))) * cSigma (cut_lower_rounded : cPi (q : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (lower q)) -> cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) * cPi (_ : cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) -> fst (lower q)) * cSigma (cut_upper_rounded : cPi (r : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (upper r)) -> cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) * cPi (_ : cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) -> fst (upper r)) * cSigma (cut_disjoint : cPi (q : Numbers.Rationals.Q) -> cPi (_ : fst (lower q)) -> cPi (_ : fst (upper q)) -> cEmpty 1) * cPi (q : Numbers.Rationals.Q) -> cPi (r : Numbers.Rationals.Q) -> cPi (_ : (Numbers.RationalsOrder.lt_Q q) r) -> cTrunc (cSum (fst (lower q)) (fst (upper r))))) plus_cut) mult_cut) zero_cut) one_cut) neg_cut) apart_cut) :=
+  Numbers.CutsApartRing.isapartring_cut
+
+def ispseudoorderedring_cut_reviewed : El (((((((((IsPseudoOrderedRing.{1, 0, 0, 0} (cSigma (lower : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (upper : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (cut_lower_inhabited : cTrunc (cSigma (q : Numbers.Rationals.Q) * fst (lower q))) * cSigma (cut_upper_inhabited : cTrunc (cSigma (r : Numbers.Rationals.Q) * fst (upper r))) * cSigma (cut_lower_rounded : cPi (q : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (lower q)) -> cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) * cPi (_ : cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) -> fst (lower q)) * cSigma (cut_upper_rounded : cPi (r : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (upper r)) -> cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) * cPi (_ : cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) -> fst (upper r)) * cSigma (cut_disjoint : cPi (q : Numbers.Rationals.Q) -> cPi (_ : fst (lower q)) -> cPi (_ : fst (upper q)) -> cEmpty 1) * cPi (q : Numbers.Rationals.Q) -> cPi (r : Numbers.Rationals.Q) -> cPi (_ : (Numbers.RationalsOrder.lt_Q q) r) -> cTrunc (cSum (fst (lower q)) (fst (upper r))))) plus_cut) mult_cut) zero_cut) one_cut) neg_cut) apart_cut) le_cut) lt_cut) :=
+  Numbers.CutsApartRing.ispseudoorderedring_cut
+
+def cut_one_one_apart_zero_reviewed : El ((apart_cut one_cut) zero_cut) :=
+  Numbers.CutsApartRing.cut_one_one_apart_zero
