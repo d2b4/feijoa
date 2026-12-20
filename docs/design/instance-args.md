@@ -9,7 +9,7 @@ Design note (2026-12-19, issue #350) for the trial that [ADR-19](../decisions.md
 
 ## Recommendation
 
-**Build it.** The order is: binders and slots, then methods, then declared instances. The validator rule lands only after the owner approves it, as ADR-19 point 3 and [organization.md](../organization.md#how-preferences-and-decisions-evolve) require.
+**Build it.** The order is: binders and slots, then methods, then declared instances. The validator rule needed the owner's approval, as ADR-19 point 3 and [organization.md](../organization.md#how-preferences-and-decisions-evolve) require. The owner gave it on 2026-12-19 (#351), and [ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower) records the decision.
 
 - **It removes the hierarchy paths in lemma proofs.** In the three modules, outside the `ishprop_*` proofs and two constructor arguments, hand-written paths fall from 59 to 5. In `OrderedField` they fall from 23 to 0. Code lines go from 620 to 575, which is 1.42 to 1.32 per Rocq line.
 - **It needs no kernel change.** The spike's output is today's `.fj`. Every statement in its emitted `V1` is identical to the original's. All of `lib/` checks over the resolved modules, with no assumptions. Check time is unchanged.
