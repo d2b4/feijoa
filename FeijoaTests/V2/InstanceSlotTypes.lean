@@ -69,6 +69,29 @@ private def ptCode (body : String) : String := slotTyCode "SlotPt" (ptPrelude ++
 #guard ptCode "def a [P : Pt Nat] : ptN {{P}} = ptN {{P}} := ptEq {{P}}\n" == "ok"
 #guard ptCode "def a [P : Pt Nat] : P.pt_n = P.pt_n := P.pt_eq\n" == "ok"
 
+/-! ## `Pt` with methods (the issue's eight lines)
+
+The same cases with `Pt`'s fields as methods (ADR-19 stage 2) in place of the `def`s above. The
+issue reports the first four as `UNSOLVED_META`; the last four are its controls. The `Lub` method
+lines against `lib/OrderTheory/LeastUpperBounds.fj` are in `tests/extraction.sh`. -/
+
+private def ptMethPrelude : String :=
+  "module SlotPtMeth\n\
+   structure Pt (A : U 0) : U 0 where pt : A; pt_n : Nat; pt_eq : pt_n = pt_n; pt_self : pt = pt end\n\
+   def refl {A : U 0} {x : A} : x = x := <i> x\n"
+
+private def ptMethCode (body : String) : String := slotTyCode "SlotPtMeth" (ptMethPrelude ++ body)
+
+#guard ptMethCode "def a [P : Pt Nat] : pt_n = pt_n := pt_eq\n" == "ok"
+#guard ptMethCode "def a [P : Pt Nat] : pt_n = pt_n := P.pt_eq\n" == "ok"
+#guard ptMethCode "def a [P : Pt Nat] : pt_n = pt_n := refl\n" == "ok"
+#guard ptMethCode "def a [P : Pt Nat] : P.pt_n = P.pt_n := pt_eq\n" == "ok"
+-- Controls that checked before the fix.
+#guard ptMethCode "def a [P : Pt Nat] : pt = pt := pt_self\n" == "ok"
+#guard ptMethCode "def a [P : Pt Nat] : Nat := pt_n\n" == "ok"
+#guard ptMethCode "def a [P : Pt Nat] : pt_n {{P}} = pt_n {{P}} := pt_eq {{P}}\n" == "ok"
+#guard ptMethCode "def a [P : Pt Nat] : P.pt_n = P.pt_n := P.pt_eq\n" == "ok"
+
 /-! ## `Lub`: universe-polymorphic, under section variables
 
 `lib/OrderTheory/LeastUpperBounds.fj`'s `Lub`, with `is_ub` for its `is_least_upperbound`. The

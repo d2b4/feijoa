@@ -1134,7 +1134,7 @@ assert sys.argv[2] in d["message"], (sys.argv[2], d["message"])
 PY
 done
 
-echo "  -> Testing ADR-19 instance arguments, stages 1 and 2 (#383, #384): examples/v2/InstanceArgs.fj, and five lib/Hierarchy modules ported to instance binders and methods with every V1 statement unchanged"
+echo "  -> Testing ADR-19 instance arguments, stages 1 and 2 (#383, #384): examples/v2/InstanceArgs.fj, five lib/Hierarchy modules ported to instance binders and methods with every V1 statement unchanged, and the six #398 Lub method lines"
 mkdir -p "$scratch/instargs"
 "$feijoa_bin" check --root lib examples/v2/InstanceArgs.fj > "$scratch/instargs/example.out"
 inst_ok=$(grep -c '^  \(theorem\|def\) V2.InstanceArgs\..* (assumptions: \[\])$' "$scratch/instargs/example.out" || true)
@@ -1144,6 +1144,27 @@ if [[ "$inst_ok" -ne 9 ]]; then
   exit 1
 fi
 python3 tests/instance-args/check.py "$feijoa_bin"
+# #398: a method whose slot unification fixes before the search fills it. The six `Lub` lines of
+# the issue, each its own module over lib/OrderTheory/LeastUpperBounds.fj. The issue reports the
+# first four as UNSOLVED_META (the fourth as UNSOLVED_LEVEL_META); the last two are its controls.
+lub398=(
+  'is_least_upperbound.{u, v, w} R D lub_element.{u, v, w} := L.lub_property'
+  'is_least_upperbound.{u, v, w} R D lub_element.{u, v, w} := lub_property.{u, v, w} {{L}}'
+  'lub_element.{u, v, w} = lub_element.{u, v, w} := refl.{u}'
+  'is_least_upperbound.{u, v, w} R D lub_element := lub_property'
+  'is_least_upperbound.{u, v, w} R D lub_element.{u, v, w} := lub_property.{u, v, w}'
+  'is_least_upperbound.{u, v, w} R D L.lub_element := L.lub_property'
+)
+for k in "${!lub398[@]}"; do
+  printf 'module LubMeth%s\nimport Foundations.Prelude\nimport OrderTheory.LeastUpperBounds\n\nsection S\n  universe u v w\n  variable {X : U u} {R : X -> X -> U v} {I : U w} {D : I -> X} [L : Lub.{u, v, w} R D]\n  include L\n  def b : %s\nend S\n' \
+    "$k" "${lub398[$k]}" > "$scratch/instargs/LubMeth$k.fj"
+  if ! "$feijoa_bin" check --root lib "$scratch/instargs/LubMeth$k.fj" > "$scratch/instargs/LubMeth$k.out" 2>&1 \
+      || ! grep -qx "  def LubMeth$k\.b (assumptions: \[\])" "$scratch/instargs/LubMeth$k.out"; then
+    echo "ERROR: #398 Lub method line $k must check with no assumptions: ${lub398[$k]}" >&2
+    cat "$scratch/instargs/LubMeth$k.out" >&2
+    exit 1
+  fi
+done
 
 echo "  -> Testing the V2 linarith tactic (#324): the 138 corpus goals, a generic ordered field, generated names, passed terms, and ten refusals for their stated reasons"
 mkdir -p "$scratch/linarith"
