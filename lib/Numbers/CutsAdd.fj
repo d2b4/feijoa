@@ -1,0 +1,291 @@
+-- Ported from Quince: theories/Numbers/CutsAdd.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Addition, negation and zero of Dedekind cuts. The sum of two cuts has as lower bounds the sums
+-- of lower bounds (`sumset`), and as upper bounds the sums of upper bounds; locatedness comes from
+-- approximating both cuts to half the gap. The negation swaps the two predicates through `-`.
+--
+-- `Qed` is `theorem`; a `Defined` is `def`, and an `Example` is `theorem`. `merely` is `Trunc`,
+-- `tr` is `inTrunc`, and `Trunc_rec` and `Trunc_functor` into a proposition are `truncRecProp`.
+-- `Build_HProp P` is the pair of `P` and its proof of being a proposition. Quince's `linarith`
+-- and `cring_paths` are Feijoa's `linarith` and `ring` (issue #405); a `rewrite e` before
+-- `linarith` is `linarith` using the path `e`. A `def` cannot run tactics, so each proof field of
+-- `cut_plus` and `cut_neg`, which Quince proves inside the `Defined` body, is a helper theorem
+-- named after its field; `cut_plus_located_aux` takes the half gap `e` as a parameter, which
+-- Quince's `set` introduces.
+
+module Numbers.CutsAdd
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.Cuts
+import Numbers.CutsApprox
+
+-- ============================================================================
+-- 1. Sums of predicates
+-- ============================================================================
+
+def sumset (A B : Q -> HProp.{0}) (q : Q) : HProp.{0} :=
+  (Trunc (Sigma (a : Q) * (Sigma (b : Q) * ((fst (A a) * fst (B b)) * (q = plus_Q a b)))),
+   isPropTrunc.{0})
+
+theorem sumset_in (A B : Q -> HProp.{0}) (r s : Q) : fst (A r) -> fst (B s) -> fst (sumset A B (plus_Q r s)) :=
+  fun a b => inTrunc (r, (s, ((a, b), <i> plus_Q r s)))
+
+-- ============================================================================
+-- 2. Addition
+-- ============================================================================
+
+theorem cut_plus_lower_inhabited (x y : Cut) :
+    Trunc (Sigma (q : Q) * fst (sumset x.lower y.lower q)) :=
+  truncRecProp.{0, 0} isPropTrunc.{0} (fun (al : Sigma (a : Q) * fst (x.lower a)) =>
+    truncRecProp.{0, 0} isPropTrunc.{0} (fun (cl : Sigma (c : Q) * fst (y.lower c)) =>
+      inTrunc (plus_Q (fst al) (fst cl), sumset_in x.lower y.lower (fst al) (fst cl) (snd al) (snd cl)))
+      y.cut_lower_inhabited)
+    x.cut_lower_inhabited
+
+theorem cut_plus_upper_inhabited (x y : Cut) :
+    Trunc (Sigma (r : Q) * fst (sumset x.upper y.upper r)) :=
+  truncRecProp.{0, 0} isPropTrunc.{0} (fun (au : Sigma (a : Q) * fst (x.upper a)) =>
+    truncRecProp.{0, 0} isPropTrunc.{0} (fun (cu : Sigma (c : Q) * fst (y.upper c)) =>
+      inTrunc (plus_Q (fst au) (fst cu), sumset_in x.upper y.upper (fst au) (fst cu) (snd au) (snd cu)))
+      y.cut_upper_inhabited)
+    x.cut_upper_inhabited
+
+theorem cut_plus_lower_rounded (x y : Cut) (q : Q) :
+    (fst (sumset x.lower y.lower q) ->
+      Trunc (Sigma (r : Q) * (lt_Q q r * fst (sumset x.lower y.lower r)))) *
+    (Trunc (Sigma (r : Q) * (lt_Q q r * fst (sumset x.lower y.lower r))) ->
+      fst (sumset x.lower y.lower q)) :=
+  ((fun h =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (r : Q) * (Sigma (s : Q) * ((fst (x.lower r) * fst (y.lower s)) * (q = plus_Q r s)))) =>
+         let r := fst w in
+         let s := fst (snd w) in
+         let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (v : Sigma (r1 : Q) * (lt_Q (fst w) r1 * fst (x.lower r1))) =>
+             let p : lt_Q (fst w) (fst v) := fst (snd v) in
+             let lt : lt_Q q (plus_Q (fst v) (fst (snd w))) := by { linarith isorderedfield_Q } in
+             inTrunc (plus_Q (fst v) s,
+               (lt, sumset_in x.lower y.lower (fst v) s (snd (snd v)) (snd (fst (snd (snd w)))))))
+           (fst (x.cut_lower_rounded r) (fst (fst (snd (snd w))))))
+       h),
+   (fun h =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (q1 : Q) * (lt_Q q q1 * fst (sumset x.lower y.lower q1))) =>
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (v : Sigma (r : Q) * (Sigma (s : Q) * ((fst (x.lower r) * fst (y.lower s)) * (fst w = plus_Q r s)))) =>
+             let p : lt_Q q (fst w) := fst (snd w) in
+             let e : fst w = plus_Q (fst v) (fst (snd v)) := snd (snd (snd v)) in
+             let d : lt_Q (plus_Q (fst v) (neg_Q (plus_Q (fst w) (neg_Q q)))) (fst v) :=
+               by { linarith isorderedfield_Q } in
+             let eq : plus_Q (plus_Q (fst v) (neg_Q (plus_Q (fst w) (neg_Q q)))) (fst (snd v)) = q :=
+               by { linarith isorderedfield_Q } in
+             transport (fun t => fst (sumset x.lower y.lower t)) eq
+               (sumset_in x.lower y.lower _ (fst (snd v))
+                 (lower_down x _ (fst v) d (fst (fst (snd (snd v))))) (snd (fst (snd (snd v))))))
+           (snd (snd w)))
+       h))
+
+theorem cut_plus_upper_rounded (x y : Cut) (r : Q) :
+    (fst (sumset x.upper y.upper r) ->
+      Trunc (Sigma (q : Q) * (lt_Q q r * fst (sumset x.upper y.upper q)))) *
+    (Trunc (Sigma (q : Q) * (lt_Q q r * fst (sumset x.upper y.upper q))) ->
+      fst (sumset x.upper y.upper r)) :=
+  ((fun h =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (a : Q) * (Sigma (b : Q) * ((fst (x.upper a) * fst (y.upper b)) * (r = plus_Q a b)))) =>
+         let e : r = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (v : Sigma (a1 : Q) * (lt_Q a1 (fst w) * fst (x.upper a1))) =>
+             let p : lt_Q (fst v) (fst w) := fst (snd v) in
+             let lt : lt_Q (plus_Q (fst v) (fst (snd w))) r := by { linarith isorderedfield_Q } in
+             inTrunc (plus_Q (fst v) (fst (snd w)),
+               (lt, sumset_in x.upper y.upper (fst v) (fst (snd w)) (snd (snd v)) (snd (fst (snd (snd w)))))))
+           (fst (x.cut_upper_rounded (fst w)) (fst (fst (snd (snd w))))))
+       h),
+   (fun h =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (q : Q) * (lt_Q q r * fst (sumset x.upper y.upper q))) =>
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (v : Sigma (a : Q) * (Sigma (b : Q) * ((fst (x.upper a) * fst (y.upper b)) * (fst w = plus_Q a b)))) =>
+             let p : lt_Q (fst w) r := fst (snd w) in
+             let e : fst w = plus_Q (fst v) (fst (snd v)) := snd (snd (snd v)) in
+             let d : lt_Q (fst v) (plus_Q (fst v) (plus_Q r (neg_Q (fst w)))) :=
+               by { linarith isorderedfield_Q } in
+             let eq : plus_Q (plus_Q (fst v) (plus_Q r (neg_Q (fst w)))) (fst (snd v)) = r :=
+               by { linarith isorderedfield_Q } in
+             transport (fun t => fst (sumset x.upper y.upper t)) eq
+               (sumset_in x.upper y.upper _ (fst (snd v))
+                 (upper_up x (fst v) _ d (fst (fst (snd (snd v))))) (snd (fst (snd (snd v))))))
+           (snd (snd w)))
+       h))
+
+theorem cut_plus_disjoint (x y : Cut) (q : Q) :
+    fst (sumset x.lower y.lower q) -> fst (sumset x.upper y.upper q) -> Empty :=
+  fun hl hu =>
+    truncRecProp.{0, 0} isPropEmpty
+      (fun (w : Sigma (r : Q) * (Sigma (s : Q) * ((fst (x.lower r) * fst (y.lower s)) * (q = plus_Q r s)))) =>
+        truncRecProp.{0, 0} isPropEmpty
+          (fun (v : Sigma (a : Q) * (Sigma (b : Q) * ((fst (x.upper a) * fst (y.upper b)) * (q = plus_Q a b)))) =>
+            let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+            let e_prime : q = plus_Q (fst v) (fst (snd v)) := snd (snd (snd v)) in
+            let h1 : lt_Q (fst w) (fst v) :=
+              lower_lt_upper x (fst w) (fst v) (fst (fst (snd (snd w)))) (fst (fst (snd (snd v)))) in
+            let h2 : lt_Q (fst (snd w)) (fst (snd v)) :=
+              lower_lt_upper y (fst (snd w)) (fst (snd v)) (snd (fst (snd (snd w)))) (snd (fst (snd (snd v)))) in
+            let k : Empty := by { linarith isorderedfield_Q } in
+            k)
+          hu)
+      hl
+
+-- Locatedness, given the half gap `e` with `q + e + e = r`.
+theorem cut_plus_located_aux (x y : Cut) (q r e : Q) (pe : lt_Q zero_Q e)
+    (Hr : plus_Q (plus_Q q e) e = r) :
+    Trunc (Sum (fst (sumset x.lower y.lower q)) (fst (sumset x.upper y.upper r))) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (cw : Sigma (c : Q) * (fst (x.lower c) * fst (x.upper (plus_Q c e)))) =>
+      truncRecProp.{0, 0} isPropTrunc.{0}
+        (fun (dw : Sigma (d : Q) * (fst (y.lower d) * fst (y.upper (plus_Q d e)))) =>
+          let c := fst cw in
+          let d := fst dw in
+          inTrunc
+            (match Q_trichotomy q (plus_Q (fst cw) (fst dw))
+               return (_. Sum (fst (sumset x.lower y.lower q)) (fst (sumset x.upper y.upper r))) with
+             | inl t =>
+                 match t return (_. Sum (fst (sumset x.lower y.lower q)) (fst (sumset x.upper y.upper r))) with
+                 | inl l =>
+                     let lt : lt_Q (plus_Q q (neg_Q (fst dw))) (fst cw) := by { linarith isorderedfield_Q } in
+                     let eq : plus_Q (plus_Q q (neg_Q (fst dw))) (fst dw) = q := by { ring iscommutativering_Q } in
+                     inl (transport (fun t1 => fst (sumset x.lower y.lower t1)) eq
+                       (sumset_in x.lower y.lower _ d (lower_down x _ c lt (fst (snd cw))) (fst (snd dw))))
+                 | inr k =>
+                     let eq : plus_Q (plus_Q (fst cw) e) (plus_Q (fst dw) e) = r := by { linarith isorderedfield_Q } in
+                     inr (transport (fun t1 => fst (sumset x.upper y.upper t1)) eq
+                       (sumset_in x.upper y.upper _ _ (snd (snd cw)) (snd (snd dw))))
+                 end
+             | inr g =>
+                 let gt : lt_Q (plus_Q (fst cw) e) (plus_Q r (neg_Q (plus_Q (fst dw) e))) :=
+                   by { linarith isorderedfield_Q } in
+                 let eq : plus_Q (plus_Q r (neg_Q (plus_Q (fst dw) e))) (plus_Q (fst dw) e) = r :=
+                   by { ring iscommutativering_Q } in
+                 inr (transport (fun t1 => fst (sumset x.upper y.upper t1)) eq
+                   (sumset_in x.upper y.upper _ _ (upper_up x (plus_Q c e) _ gt (snd (snd cw))) (snd (snd dw))))
+             end))
+        (cut_approx y e pe))
+    (cut_approx x e pe)
+
+theorem cut_plus_located (x y : Cut) (q r : Q) :
+    lt_Q q r -> Trunc (Sum (fst (sumset x.lower y.lower q)) (fst (sumset x.upper y.upper r))) :=
+  fun p =>
+    let pe : lt_Q zero_Q (mult_Q (plus_Q r (neg_Q q)) (inv_Q (plus_Q one_Q one_Q))) :=
+      by { linarith isorderedfield_Q } in
+    let Hr : plus_Q (plus_Q q (mult_Q (plus_Q r (neg_Q q)) (inv_Q (plus_Q one_Q one_Q))))
+        (mult_Q (plus_Q r (neg_Q q)) (inv_Q (plus_Q one_Q one_Q))) = r :=
+      by { linarith isorderedfield_Q } in
+    cut_plus_located_aux x y q r (mult_Q (plus_Q r (neg_Q q)) (inv_Q Q_two)) pe Hr
+
+def cut_plus (x y : Cut) : Cut :=
+  Cut_mk (sumset x.lower y.lower) (sumset x.upper y.upper)
+    (cut_plus_lower_inhabited x y) (cut_plus_upper_inhabited x y)
+    (cut_plus_lower_rounded x y) (cut_plus_upper_rounded x y)
+    (cut_plus_disjoint x y) (cut_plus_located x y)
+
+theorem cut_plus_lower (x y : Cut) (q : Q) : (cut_plus x y).lower q = sumset x.lower y.lower q :=
+  <i> sumset x.lower y.lower q
+
+-- ============================================================================
+-- 3. Negation and zero
+-- ============================================================================
+
+theorem cut_neg_lower_inhabited (x : Cut) : Trunc (Sigma (q : Q) * fst (x.upper (neg_Q q))) :=
+  truncRecProp.{0, 0} isPropTrunc.{0} (fun (bu : Sigma (b : Q) * fst (x.upper b)) =>
+    let e : fst bu = neg_Q (neg_Q (fst bu)) := by { ring iscommutativering_Q } in
+    inTrunc (neg_Q (fst bu), transport (fun w => fst (x.upper w)) e (snd bu)))
+    x.cut_upper_inhabited
+
+theorem cut_neg_upper_inhabited (x : Cut) : Trunc (Sigma (r : Q) * fst (x.lower (neg_Q r))) :=
+  truncRecProp.{0, 0} isPropTrunc.{0} (fun (al : Sigma (a : Q) * fst (x.lower a)) =>
+    let e : fst al = neg_Q (neg_Q (fst al)) := by { ring iscommutativering_Q } in
+    inTrunc (neg_Q (fst al), transport (fun w => fst (x.lower w)) e (snd al)))
+    x.cut_lower_inhabited
+
+theorem cut_neg_lower_rounded (x : Cut) (q : Q) :
+    (fst (x.upper (neg_Q q)) -> Trunc (Sigma (r : Q) * (lt_Q q r * fst (x.upper (neg_Q r))))) *
+    (Trunc (Sigma (r : Q) * (lt_Q q r * fst (x.upper (neg_Q r)))) -> fst (x.upper (neg_Q q))) :=
+  ((fun u =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (a : Q) * (lt_Q a (neg_Q q) * fst (x.upper a))) =>
+         let p : lt_Q (fst w) (neg_Q q) := fst (snd w) in
+         let lt : lt_Q q (neg_Q (fst w)) := by { linarith isorderedfield_Q } in
+         let e : fst w = neg_Q (neg_Q (fst w)) := by { ring iscommutativering_Q } in
+         inTrunc (neg_Q (fst w), (lt, transport (fun t => fst (x.upper t)) e (snd (snd w)))))
+       (fst (x.cut_upper_rounded (neg_Q q)) u)),
+   (fun h =>
+     truncRecProp.{0, 0} (snd (x.upper (neg_Q q)))
+       (fun (w : Sigma (r : Q) * (lt_Q q r * fst (x.upper (neg_Q r)))) =>
+         let p : lt_Q q (fst w) := fst (snd w) in
+         let lt : lt_Q (neg_Q (fst w)) (neg_Q q) := by { linarith isorderedfield_Q } in
+         upper_up x (neg_Q (fst w)) (neg_Q q) lt (snd (snd w)))
+       h))
+
+theorem cut_neg_upper_rounded (x : Cut) (r : Q) :
+    (fst (x.lower (neg_Q r)) -> Trunc (Sigma (q : Q) * (lt_Q q r * fst (x.lower (neg_Q q))))) *
+    (Trunc (Sigma (q : Q) * (lt_Q q r * fst (x.lower (neg_Q q)))) -> fst (x.lower (neg_Q r))) :=
+  ((fun l =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (a : Q) * (lt_Q (neg_Q r) a * fst (x.lower a))) =>
+         let p : lt_Q (neg_Q r) (fst w) := fst (snd w) in
+         let lt : lt_Q (neg_Q (fst w)) r := by { linarith isorderedfield_Q } in
+         let e : fst w = neg_Q (neg_Q (fst w)) := by { ring iscommutativering_Q } in
+         inTrunc (neg_Q (fst w), (lt, transport (fun t => fst (x.lower t)) e (snd (snd w)))))
+       (fst (x.cut_lower_rounded (neg_Q r)) l)),
+   (fun h =>
+     truncRecProp.{0, 0} (snd (x.lower (neg_Q r)))
+       (fun (w : Sigma (q : Q) * (lt_Q q r * fst (x.lower (neg_Q q)))) =>
+         let p : lt_Q (fst w) r := fst (snd w) in
+         let lt : lt_Q (neg_Q r) (neg_Q (fst w)) := by { linarith isorderedfield_Q } in
+         lower_down x (neg_Q r) (neg_Q (fst w)) lt (snd (snd w)))
+       h))
+
+theorem cut_neg_located (x : Cut) (q r : Q) :
+    lt_Q q r -> Trunc (Sum (fst (x.upper (neg_Q q))) (fst (x.lower (neg_Q r)))) :=
+  fun p =>
+    let p_prime : lt_Q (neg_Q r) (neg_Q q) := by { linarith isorderedfield_Q } in
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (s : Sum (fst (x.lower (neg_Q r))) (fst (x.upper (neg_Q q)))) =>
+        inTrunc
+          (match s return (_. Sum (fst (x.upper (neg_Q q))) (fst (x.lower (neg_Q r)))) with
+           | inl l => inr l
+           | inr u => inl u
+           end))
+      (x.cut_located (neg_Q r) (neg_Q q) p_prime)
+
+def cut_neg (x : Cut) : Cut :=
+  Cut_mk (fun (q : Q) => x.upper (neg_Q q)) (fun (q : Q) => x.lower (neg_Q q))
+    (cut_neg_lower_inhabited x) (cut_neg_upper_inhabited x)
+    (cut_neg_lower_rounded x) (cut_neg_upper_rounded x)
+    (fun (q : Q) (u : fst (x.upper (neg_Q q))) (l : fst (x.lower (neg_Q q))) => x.cut_disjoint (neg_Q q) l u)
+    (cut_neg_located x)
+
+theorem cut_neg_lower (x : Cut) (q : Q) : (cut_neg x).lower q = x.upper (neg_Q q) :=
+  <i> x.upper (neg_Q q)
+
+def cut_zero : Cut := Q_cut zero_Q
+
+theorem cut_zero_lower : fst (cut_zero.lower (neg_Q one_Q)) := <i> true

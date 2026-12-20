@@ -65,3 +65,4 @@ import Numbers.RationalsMinMax
 import Numbers.RationalsTactic
 import Numbers.Cuts
 import Numbers.CutsApprox
+import Numbers.CutsAdd
