@@ -58,3 +58,4 @@ import Hierarchy.OrderedSquares
 import Hierarchy.PseudoOrder
 import Hierarchy.PseudoOrderedRing
 import Hierarchy.ConstructiveField
+import Hierarchy.ConstructiveOrderedField
