@@ -1,0 +1,213 @@
+-- Ported from Quince: theories/Hierarchy/OrderedSquares.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Products and squares in ordered rings and ordered fields: differences of comparable
+-- elements, monotonicity of multiplication by a non-negative factor, non-negativity and
+-- injectivity of squares, cancellation of a positive factor, and division by a positive
+-- element.
+--
+-- `Qed` is `theorem`. A `Context` instance of a class is an instance binder (ADR-19).
+-- Ring identities in an ordered field are proved by `ring` (in field mode where an inverse
+-- cancels) and one order step by `linarith`; Quince proves them by hand.
+
+module Hierarchy.OrderedSquares
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+import Hierarchy.LinarithTactic
+
+-- ============================================================================
+-- 1. Ordered rings
+-- ============================================================================
+
+section OrderedRingSquares
+  universe u v
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {le : Le.{u, v} A}
+    [OR : IsOrderedRing.{u, v} plus mult z o neg le]
+  include OR
+
+  theorem sub_nonneg_of_le (x y : A) (p : le x y) : le z (plus y (neg x)) :=
+    transport.{u, v} (fun w => le w (plus y (neg x)))
+      (OR.ordered_ring_ring.ring_plus_group.group_inv_r x)
+      (ordered_ring_plus_le_r.{u, v} OR x y (neg x) p)
+
+  theorem le_of_sub_nonneg (x y : A) (p : le z (plus y (neg x))) : le x y :=
+    let G := OR.ordered_ring_ring.ring_plus_group in
+    transport.{u, v} (fun w => le w y) (G.monoid_unit_l x)
+      (transport.{u, v} (fun w => le (plus z x) w)
+        (trans.{u} (sym.{u} (G.sg_assoc y (neg x) x))
+          (trans.{u} (ap.{u, u} (plus y) (G.group_inv_l x)) (G.monoid_unit_r y)))
+        (ordered_ring_plus_le_r.{u, v} OR z (plus y (neg x)) x p))
+
+  theorem mult_le_l (c x y : A) (hc : le z c) (p : le x y) : le (mult c x) (mult c y) :=
+    le_of_sub_nonneg.{u, v} (mult c x) (mult c y)
+      (transport.{u, v} (fun w => le z w)
+        (trans.{u} (OR.ordered_ring_ring.ring_distr_l c y (neg x))
+          (ap.{u, u} (plus (mult c y)) (ring_neg_mult_r.{u} OR.ordered_ring_ring c x)))
+        (ordered_ring_mult_nonneg c (plus y (neg x)) hc (sub_nonneg_of_le.{u, v} x y p)))
+
+  theorem mult_le_r (c x y : A) (hc : le z c) (p : le x y) : le (mult x c) (mult y c) :=
+    le_of_sub_nonneg.{u, v} (mult x c) (mult y c)
+      (transport.{u, v} (fun w => le z w)
+        (trans.{u} (OR.ordered_ring_ring.ring_distr_r y (neg x) c)
+          (ap.{u, u} (plus (mult y c)) (ring_neg_mult_l.{u} OR.ordered_ring_ring x c)))
+        (ordered_ring_mult_nonneg (plus y (neg x)) c (sub_nonneg_of_le.{u, v} x y p) hc))
+
+  -- Products of two nonnegative increasing pairs.
+  theorem mult_le_both (a b c d : A) (ha : le z a) (hc : le z c) (ab : le a b) (cd : le c d) :
+      le (mult a c) (mult b d) :=
+    preorder_transitive (mult a c) (mult b c) (mult b d)
+      (mult_le_r.{u, v} c a b hc ab)
+      (mult_le_l.{u, v} b c d (preorder_transitive z a b ha ab) cd)
+
+  -- Squaring is monotone on the non-negative elements.
+  theorem square_le (a b : A) (ha : le z a) (p : le a b) : le (mult a a) (mult b b) :=
+    mult_le_both.{u, v} a b a b ha ha p p
+
+  -- Two non-negative elements with sum zero are zero.
+  theorem nonneg_plus_zero_l (x y : A) (hx : le z x) (hy : le z y) (e : plus x y = z) : x = z :=
+    partial_order_antisymmetric x z
+      (transport.{u, v} (fun w => le w z) (OR.ordered_ring_ring.ring_plus_group.monoid_unit_r x)
+        (transport.{u, v} (fun w => le (plus x z) w) e (ordered_ring_plus_le_l x z y hy)))
+      hx
+
+  theorem nonneg_plus_zero_r (x y : A) (hx : le z x) (hy : le z y) (e : plus x y = z) : y = z :=
+    nonneg_plus_zero_l.{u, v} y x hy hx
+      (trans.{u} (OR.ordered_ring_ring.ring_plus_group.abgroup_comm y x) e)
+end OrderedRingSquares
+
+-- ============================================================================
+-- 2. Ordered fields
+-- ============================================================================
+
+section OrderedFieldSquares
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    [OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt]
+  include OF
+
+  theorem neg_mult_neg (x : A) : mult (neg x) (neg x) = mult x x :=
+    by { ring OF.ordered_field_decfield.toIsCommutativeRing }
+
+  theorem square_nonneg (x : A) : le z (mult x x) :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    match OF.ordered_field_trichotomy z x return (_. le z (mult x x)) with
+    | inl s =>
+        match s return (_. le z (mult x x)) with
+        | inl l => mult_pos_nonneg.{u, v, w} SOR x x l (strict_ordered_ring_lt_le.{u, v, w} SOR z x l)
+        | inr e =>
+            transport.{u, v} (fun y => le z (mult y y)) e
+              (transport.{u, v} (fun y => le z y)
+                (sym.{u} (ring_mult_0_l.{u} OF.ordered_field_decfield.toIsCommutativeRing.toIsRing z))
+                (preorder_reflexive z))
+        end
+    | inr g =>
+        let l : lt z (neg x) := neg_pos_of_neg.{u, v, w} SOR x g in
+        transport.{u, v} (fun y => le z y) (neg_mult_neg.{u, v, w} x)
+          (mult_pos_nonneg.{u, v, w} SOR (neg x) (neg x) l
+            (strict_ordered_ring_lt_le.{u, v, w} SOR z (neg x) l))
+    end
+
+  theorem square_zero (x : A) (e : mult x x = z) : x = z :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    match OF.ordered_field_trichotomy z x return (_. x = z) with
+    | inl s =>
+        match s return (_. x = z) with
+        | inl l =>
+            emptyRec _ (ne_of_lt.{u, v, w} SOR z (mult x x)
+              (strict_ordered_ring_mult_pos.{u, v, w} SOR x x l l) (sym.{u} e))
+        | inr e2 => sym.{u} e2
+        end
+    | inr g =>
+        let l : lt z (neg x) := neg_pos_of_neg.{u, v, w} SOR x g in
+        emptyRec _ (ne_of_lt.{u, v, w} SOR z (mult (neg x) (neg x))
+          (strict_ordered_ring_mult_pos.{u, v, w} SOR (neg x) (neg x) l l)
+          (sym.{u} (trans.{u} (neg_mult_neg.{u, v, w} x) e)))
+    end
+
+  -- A non-negative `b` bounds every `a` with `a a <= b b`.
+  theorem le_of_square_le (a b : A) (hb : le z b) (p : le (mult a a) (mult b b)) : le a b :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    match OF.ordered_field_trichotomy a b return (_. le a b) with
+    | inl s =>
+        match s return (_. le a b) with
+        | inl l => strict_ordered_ring_lt_le.{u, v, w} SOR a b l
+        | inr e => transport.{u, v} (fun y => le a y) e (preorder_reflexive a)
+        end
+    | inr g =>
+        let ha : lt z a := le_lt_trans.{u, v, w} SOR z b a hb g in
+        let h1 : le (mult b b) (mult b a) :=
+          mult_le_l.{u, v} b b a hb (strict_ordered_ring_lt_le.{u, v, w} SOR b a g) in
+        let h2 : lt (mult b a) (mult a a) := SOR.strict_ordered_ring_mult_lt_r a b a ha g in
+        emptyRec _ (by { linarith OF })
+    end
+
+  -- Multiplying by a positive element reflects non-negativity.
+  theorem nonneg_of_mult_pos_l (a x : A) (ha : lt z a) (p : le z (mult a x)) : le z x :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let F := OF.ordered_field_decfield in
+    let hne : Path A a z -> Empty := fun e => ne_of_lt.{u, v, w} SOR z a ha (sym.{u} e) in
+    let e1 : mult (inv a) z = z := by { ring F.toIsCommutativeRing } in
+    let e2 : mult (inv a) (mult a x) = x := by { ring F, hne } in
+    transport.{u, v} (fun y => le y x) e1
+      (transport.{u, v} (fun y => le (mult (inv a) z) y) e2
+        (mult_le_l.{u, v} (inv a) z (mult a x)
+          (strict_ordered_ring_lt_le.{u, v, w} SOR z (inv a) (inv_pos.{u, v, w} OF a ha)) p))
+
+  -- Multiplying by a positive element reflects positivity.
+  theorem pos_of_mult_pos_l (a x : A) (ha : lt z a) (p : lt z (mult a x)) : lt z x :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let F := OF.ordered_field_decfield in
+    let hne : Path A a z -> Empty := fun e => ne_of_lt.{u, v, w} SOR z a ha (sym.{u} e) in
+    let e2 : mult (inv a) (mult a x) = x := by { ring F, hne } in
+    transport.{u, w} (fun y => lt z y) e2
+      (strict_ordered_ring_mult_pos.{u, v, w} SOR (inv a) (mult a x) (inv_pos.{u, v, w} OF a ha) p)
+
+  -- A negative product with a negative element has a positive factor.
+  theorem pos_of_mult_neg_l (a x : A) (ha : lt a z) (p : lt (mult a x) z) : lt z x :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let e : neg (mult a x) = mult (neg a) x := by { ring OF.ordered_field_decfield.toIsCommutativeRing } in
+    pos_of_mult_pos_l.{u, v, w} (neg a) x (neg_pos_of_neg.{u, v, w} SOR a ha)
+      (transport.{u, w} (fun y => lt z y) e (neg_pos_of_neg.{u, v, w} SOR (mult a x) p))
+
+  -- A non-negative square root is unique.
+  theorem square_inj_nonneg (x y : A) (hx : le z x) (hy : le z y) (e : mult x x = mult y y) : x = y :=
+    partial_order_antisymmetric x y
+      (le_of_square_le.{u, v, w} x y hy
+        (transport.{u, v} (fun t => le (mult x x) t) e (preorder_reflexive (mult x x))))
+      (le_of_square_le.{u, v, w} y x hx
+        (transport.{u, v} (fun t => le (mult y y) t) (sym.{u} e) (preorder_reflexive (mult y y))))
+
+  theorem div_le_of_le_mult (q c s : A) (hs : lt z s) (h : le q (mult c s)) : le (mult q (inv s)) c :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let hne : Path A s z -> Empty := fun e => ne_of_lt.{u, v, w} SOR z s hs (sym.{u} e) in
+    let e : mult (mult c s) (inv s) = c := by { ring OF.ordered_field_decfield, hne } in
+    transport.{u, v} (fun t => le (mult q (inv s)) t) e
+      (mult_le_r.{u, v} (inv s) q (mult c s)
+        (strict_ordered_ring_lt_le.{u, v, w} SOR z (inv s) (inv_pos.{u, v, w} OF s hs)) h)
+
+  theorem le_mult_of_div_le (q c s : A) (hs : lt z s) (h : le (mult q (inv s)) c) : le q (mult c s) :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let hne : Path A s z -> Empty := fun e => ne_of_lt.{u, v, w} SOR z s hs (sym.{u} e) in
+    let e : mult (mult q (inv s)) s = q := by { ring OF.ordered_field_decfield, hne } in
+    transport.{u, v} (fun t => le t (mult c s)) e
+      (mult_le_r.{u, v} s (mult q (inv s)) c (strict_ordered_ring_lt_le.{u, v, w} SOR z s hs) h)
+
+  theorem le_div_of_mult (x y a : A) (ha : lt z a) (h : le (mult a x) y) : le x (mult y (inv a)) :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let hne : Path A a z -> Empty := fun e => ne_of_lt.{u, v, w} SOR z a ha (sym.{u} e) in
+    let e : mult (mult a x) (inv a) = x := by { ring OF.ordered_field_decfield, hne } in
+    transport.{u, v} (fun t => le t (mult y (inv a))) e
+      (mult_le_r.{u, v} (inv a) (mult a x) y
+        (strict_ordered_ring_lt_le.{u, v, w} SOR z (inv a) (inv_pos.{u, v, w} OF a ha)) h)
+end OrderedFieldSquares

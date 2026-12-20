@@ -1,0 +1,73 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.OrderedSquares
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.OrderedSquares
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+import Hierarchy.LinarithTactic
+import Hierarchy.OrderedSquares
+
+def sub_nonneg_of_le_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((le x) y)) -> El ((le z) ((plus y) (neg x))) :=
+  Hierarchy.OrderedSquares.sub_nonneg_of_le.{u, v}
+
+def le_of_sub_nonneg_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((le z) ((plus y) (neg x)))) -> El ((le x) y) :=
+  Hierarchy.OrderedSquares.le_of_sub_nonneg.{u, v}
+
+def mult_le_l_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (c : El A) -> Pi (x : El A) -> Pi (y : El A) -> Pi (hc : El ((le z) c)) -> Pi (p : El ((le x) y)) -> El ((le ((mult c) x)) ((mult c) y)) :=
+  Hierarchy.OrderedSquares.mult_le_l.{u, v}
+
+def mult_le_r_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (c : El A) -> Pi (x : El A) -> Pi (y : El A) -> Pi (hc : El ((le z) c)) -> Pi (p : El ((le x) y)) -> El ((le ((mult x) c)) ((mult y) c)) :=
+  Hierarchy.OrderedSquares.mult_le_r.{u, v}
+
+def mult_le_both_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (a : El A) -> Pi (b : El A) -> Pi (c : El A) -> Pi (d : El A) -> Pi (ha : El ((le z) a)) -> Pi (hc : El ((le z) c)) -> Pi (ab : El ((le a) b)) -> Pi (cd : El ((le c) d)) -> El ((le ((mult a) c)) ((mult b) d)) :=
+  Hierarchy.OrderedSquares.mult_le_both.{u, v}
+
+def square_le_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (a : El A) -> Pi (b : El A) -> Pi (ha : El ((le z) a)) -> Pi (p : El ((le a) b)) -> El ((le ((mult a) a)) ((mult b) b)) :=
+  Hierarchy.OrderedSquares.square_le.{u, v}
+
+def nonneg_plus_zero_l_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (hx : El ((le z) x)) -> Pi (hy : El ((le z) y)) -> Pi (e : PathP (_. El A) ((plus x) y) z) -> PathP (_. El A) x z :=
+  Hierarchy.OrderedSquares.nonneg_plus_zero_l.{u, v}
+
+def nonneg_plus_zero_r_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (hx : El ((le z) x)) -> Pi (hy : El ((le z) y)) -> Pi (e : PathP (_. El A) ((plus x) y) z) -> PathP (_. El A) y z :=
+  Hierarchy.OrderedSquares.nonneg_plus_zero_r.{u, v}
+
+def neg_mult_neg_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> PathP (_. El A) ((mult (neg x)) (neg x)) ((mult x) x) :=
+  Hierarchy.OrderedSquares.neg_mult_neg.{u, v, w}
+
+def square_nonneg_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> El ((le z) ((mult x) x)) :=
+  Hierarchy.OrderedSquares.square_nonneg.{u, v, w}
+
+def square_zero_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (e : PathP (_. El A) ((mult x) x) z) -> PathP (_. El A) x z :=
+  Hierarchy.OrderedSquares.square_zero.{u, v, w}
+
+def le_of_square_le_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (a : El A) -> Pi (b : El A) -> Pi (hb : El ((le z) b)) -> Pi (p : El ((le ((mult a) a)) ((mult b) b))) -> El ((le a) b) :=
+  Hierarchy.OrderedSquares.le_of_square_le.{u, v, w}
+
+def nonneg_of_mult_pos_l_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (a : El A) -> Pi (x : El A) -> Pi (ha : El ((lt z) a)) -> Pi (p : El ((le z) ((mult a) x))) -> El ((le z) x) :=
+  Hierarchy.OrderedSquares.nonneg_of_mult_pos_l.{u, v, w}
+
+def pos_of_mult_pos_l_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (a : El A) -> Pi (x : El A) -> Pi (ha : El ((lt z) a)) -> Pi (p : El ((lt z) ((mult a) x))) -> El ((lt z) x) :=
+  Hierarchy.OrderedSquares.pos_of_mult_pos_l.{u, v, w}
+
+def pos_of_mult_neg_l_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (a : El A) -> Pi (x : El A) -> Pi (ha : El ((lt a) z)) -> Pi (p : El ((lt ((mult a) x)) z)) -> El ((lt z) x) :=
+  Hierarchy.OrderedSquares.pos_of_mult_neg_l.{u, v, w}
+
+def square_inj_nonneg_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (hx : El ((le z) x)) -> Pi (hy : El ((le z) y)) -> Pi (e : PathP (_. El A) ((mult x) x) ((mult y) y)) -> PathP (_. El A) x y :=
+  Hierarchy.OrderedSquares.square_inj_nonneg.{u, v, w}
+
+def div_le_of_le_mult_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (q : El A) -> Pi (c : El A) -> Pi (s : El A) -> Pi (hs : El ((lt z) s)) -> Pi (h : El ((le q) ((mult c) s))) -> El ((le ((mult q) (inv s))) c) :=
+  Hierarchy.OrderedSquares.div_le_of_le_mult.{u, v, w}
+
+def le_mult_of_div_le_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (q : El A) -> Pi (c : El A) -> Pi (s : El A) -> Pi (hs : El ((lt z) s)) -> Pi (h : El ((le ((mult q) (inv s))) c)) -> El ((le q) ((mult c) s)) :=
+  Hierarchy.OrderedSquares.le_mult_of_div_le.{u, v, w}
+
+def le_div_of_mult_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (a : El A) -> Pi (ha : El ((lt z) a)) -> Pi (h : El ((le ((mult a) x)) y)) -> El ((le x) ((mult y) (inv a))) :=
+  Hierarchy.OrderedSquares.le_div_of_mult.{u, v, w}
