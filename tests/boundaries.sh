@@ -3091,6 +3091,70 @@ finally:
     s.close()
 PY
 
+echo "  -> [#415] LSP hover and definition give no global for a one-segment name the declaration binds"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #415 shadowed-global hover/definition"
+import pathlib, re, subprocess, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue415"
+w.mkdir()
+src = [
+    "module Shadow",
+    "",
+    "def twice (n : Nat) : Nat := n",
+    "def shadow (twice : Nat) : Nat := twice",                        # 4: a parameter
+    "def viaFun : Nat -> Nat := fun (twice : Nat) => twice",          # 5: a fun binder
+    "def viaLet : Nat := let twice : Nat := zero in twice",           # 6: a let binder
+    "def ctrl : Nat := twice zero",                                   # 7: binds no twice
+    "def qual (twice : Nat) : Nat := Shadow.twice twice",             # 8: qualified beside a binder
+    "structure Pt : U 0 where",
+    "  px : Nat",
+    "end",
+    "def px : Nat := zero",
+    "def usePx (px : Nat) (p : Pt) : Nat := (p).px",                  # 13: a field after (e).
+]
+f = w / "Shadow.fj"
+f.write_text("\n".join(src) + "\n")
+r = subprocess.run([feijoa, "check", "--root", str(w), str(f)], capture_output=True, text=True)
+assert r.returncode == 0, r.stdout + r.stderr
+
+def expect(s, cases):
+    """cases: (line, name, which occurrence of it as a whole word, expected substring of the hover, or None)."""
+    for ln, needle, occ, want in cases:
+        c = [m.start() for m in re.finditer(r"(?<![\w.])" + re.escape(needle) + r"(?![\w])", src[ln - 1])][occ] + 1
+        h = s.hover(str(f), ln, c)["markdown"]
+        loc = s.definition(str(f), ln, c)["location"]
+        if want is None:
+            assert h is None and loc is None, (ln, needle, occ, h, loc)
+        else:
+            assert h and want in h and loc is not None, (ln, needle, occ, h, loc)
+
+s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
+try:
+    assert s.check(str(f))["ok"] is True
+    expect(s, [
+        (4, "twice", 0, None), (4, "twice", 1, None),     # the parameter and its use
+        (5, "twice", 0, None), (5, "twice", 1, None),     # the fun binder and its use
+        (6, "twice", 0, None), (6, "twice", 1, None),     # the let binder and its use
+        (8, "twice", 0, None), (8, "twice", 1, None),     # bound in qual: no guess
+        (7, "twice", 0, "Shadow.twice"),                  # control: no binder named twice
+        (13, "px", 0, None),                              # the parameter px
+        (13, "Pt", 0, "Shadow.Pt"),                       # an unbound global beside it
+    ])
+    # Control: the qualified name answers inside a declaration that binds twice.
+    c = src[7].index("Shadow.twice") + len("Shadow.") + 1
+    h = s.hover(str(f), 8, c)["markdown"] or ""
+    loc = s.definition(str(f), 8, c)["location"]
+    assert "Shadow.twice" in h and loc is not None and loc["line"] == 3, (h, loc)
+    # Control: the field of (p).px is a projection, not the parameter px or the global px.
+    c = src[12].rindex("px") + 1
+    h = s.hover(str(f), 13, c)["markdown"] or ""
+    assert "Shadow.Pt_px" in h, h
+finally:
+    s.close()
+PY
+
 echo "  -> [#146] feijoa lsp accepts RFC 8259 fractional and exponent numbers in client frames and rejects malformed numbers"
 python3 - "$feijoa_bin" <<'PY'
 import json, subprocess, sys

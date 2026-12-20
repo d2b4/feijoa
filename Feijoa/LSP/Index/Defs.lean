@@ -471,6 +471,23 @@ def resolveProjectionField (src : String) (pos : LspPos) (localDecls : List Decl
 private def dropTrailingDigits (s : String) : String :=
   String.ofList ((s.toList.reverse.dropWhile Char.isDigit).reverse)
 
+/-- Whether the declaration entry `encl` may bind the one-segment name `x` somewhere in its text:
+    `x` is in its `boundNames`, or `x` is a name `cases` or `induction` could generate there (a stem
+    in `tacticGenStems` that `encl` binds, followed by digits). The index has no binder scopes, so
+    an occurrence of such a name inside `encl` is not answered as a global or a method
+    (issues #399, #415). -/
+def DeclEntry.mayBind (encl : DeclEntry) (x : String) : Bool :=
+  let stem := dropTrailingDigits x
+  encl.boundNames.contains x ||
+    ((tacticGenStems.map nameToString).contains stem && encl.boundNames.contains stem)
+
+/-- Whether the declaration around 0-based `pos` may bind the one-segment name `x`
+    (`DeclEntry.mayBind`). `false` when no declaration encloses `pos` (`enclosingDeclAt`). -/
+def boundAt (src : String) (pos : LspPos) (localDecls : List DeclEntry) (x : String) : Bool :=
+  match enclosingDeclAt src pos localDecls with
+  | some encl => encl.mayBind x
+  | none => false
+
 /-- Resolve the one-segment name `f` under 0-based `pos` as a method (ADR-19 rule 3, issue #399):
     the projection `S_f` the elaborator read it as. The caller has found no global named `f`
     (`lookupDeclEntry`). The answer is given only when every other reading is ruled out:
@@ -488,9 +505,7 @@ def resolveMethodAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
   guard (!f.isEmpty && !f.startsWith "_")
   let encl ← enclosingDeclAt src pos localDecls
   guard (encl.name != f && !(encl.structFields.getD []).contains f)
-  let stem := dropTrailingDigits f
-  guard (!encl.boundNames.contains f &&
-    !((tacticGenStems.map nameToString).contains stem && encl.boundNames.contains stem))
+  guard (!encl.mayBind f)
   let declsOf := declsOfMod localDecls workspaceDecls
   let curMod : ModName := match localDecls with
     | d :: _ => d.mod
@@ -611,8 +626,11 @@ def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModNam
       (`findKnownModPrefix`): no answer on its segments, `M.x` on the segment after it, and a
       projection on each later segment. Without such a prefix, each segment after the first is a
       projection (issue #119).
+    - A one-segment name that the declaration around `pos` may bind (`boundAt`) gets no answer,
+      unless it is the field of `(e).f`: the occurrence may be a local, and the index has no
+      binder scopes to tell (issue #415, the rule of #399 for every one-segment name).
     - A one-segment name that names no declaration may be a method (`resolveMethodAt`, #399).
-    - A `?hole`, or a line that does not lex, is handled as before. -/
+    - A `?hole`, or a line that does not lex, is handled as before, apart from the rule above. -/
 def resolveNameAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
     (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
     (impSpecs : List V2ImportSpec) (tok : String) : Option DeclEntry :=
@@ -625,11 +643,14 @@ def resolveNameAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
     match byName qual? nm with
     | some r => some r
     | none => resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok
+  -- A one-segment name the enclosing declaration may bind (issue #415).
+  let bound : Bool := !tok.contains '.' && boundAt src pos localDecls tok
   if tok.startsWith "?" then byLine else
   match nameSegmentAt src pos with
-  | none => byLine
+  | none => if bound then none else byLine
   | some (segs, idx, true) => proj (segs.getD idx "")
   | some (segs, idx, false) =>
+      if bound then none else
       let n := segs.length
       let pre (k : Nat) : String := String.intercalate "." (segs.take k)
       match byName (if 2 ≤ n then some (pre (n - 1)) else none) (segs.getD (n - 1) "") with
