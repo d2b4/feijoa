@@ -1,6 +1,7 @@
 import FeijoaTests.V2.Core
 import FeijoaTests.V2.InstanceSlotTypes
 import FeijoaTests.V2.TrailingImplicits
+import FeijoaTests.V2.ExpectedApp
 import FeijoaTests.V2.Cache
 import FeijoaTests.V2.Hygiene
 import FeijoaTests.V2.Features
