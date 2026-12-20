@@ -4,8 +4,9 @@ For the last N commits on a ref that modify a `.lean` file under Feijoa/, an edi
 comment-only when it is unchanged after removing comments and collapsing whitespace. As plain
 files, a commit rebuilds its edited files and all their transitive importers. As module files with
 every definition exposed, a comment-only file's importers are replayed, so the commit rebuilds its
-edited files and the importers of its other edited files only. Proof-only edits are not detected
-here, so the saving printed is a lower bound.
+edited files and the importers of its other edited files only. Files at the top of the DAG stay
+ordinary files (`Feijoa/Audit.lean`, `Main.lean`, `FeijoaTests`, `tools`) and are rebuilt in both
+cases. Proof-only edits are not detected here, so the saving printed is a lower bound.
 
 Seconds are the per-module times of a `lake build` log of today's tree (pass `-` to skip); a
 module that no longer exists counts as 0 s.
@@ -25,6 +26,7 @@ if log != "-":
         times[m.group(1)] = v / 1000 if m.group(3) == "ms" else v * 60 if m.group(3) == "min" else v
 secs = lambda mods: sum(times.get(m, 0.0) for m in mods)
 mod = lambda files: {f[:-5].replace("/", ".") for f in files}
+ordinary = lambda m: m in ("Feijoa.Audit", "Main") or m.startswith(("FeijoaTests", "tools."))
 
 
 def strip(src):
@@ -75,7 +77,7 @@ for c in git("log", "--format=%h", "--no-merges", f"-n{N}", ref).split():
     co = [f for f in files if strip(git("show", f"{c}^:{f}")) == strip(git("show", f"{c}:{f}"))]
     if co:
         code = [f for f in files if f not in co]
-        modular = importers(c, mod(code)) | mod(files)
+        modular = importers(c, mod(code)) | mod(files) | {m for m in plain if ordinary(m)}
         total_saved += secs(plain) - secs(modular)
         print(f"{c}: {len(files)} edited, comment-only {' '.join(co)}; rebuilt as plain files "
               f"{len(plain)} ({secs(plain):.0f} s), as module files {len(modular)} ({secs(modular):.0f} s)")

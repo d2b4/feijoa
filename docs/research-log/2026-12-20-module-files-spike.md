@@ -45,7 +45,9 @@
 - **The estimate (step 4):**
   - #317 and #314 both add public definitions: counted sources in `FastSubst/Counted.lean`, and in `FastSubst/Reducts.lean`. With every layer converted, each would still rebuild its 114 importers. The conversion saves nothing on them. The rule that puts new declarations in a new file (#331) is what saves there.
   - What converting every layer would save comes from comment-only and proof-only edits. [comment_only.py](../experiments/module-files-413/comment_only.py) finds the comment-only edits over the last 120 commits on `main`, from `1880a2f` (2026-12-03) to `1254cdf`. It counts each commit's rebuild with today's per-module build times.
-  - 77 of those commits edit a `.lean` file under `Feijoa/`, and as plain files they rebuild 30,371 module-seconds. 12 of them include a comment-only file. As module files, those comment-only files would save 2,237 s, about 7 % of the total. Most of it comes from three commits: `6440cf7` (161 files, 1,215 s, down to 3 files), and `70850f0` and `e7fa484` (485 s each).
+  - 77 of those commits edit a `.lean` file under `Feijoa/`, and as plain files they rebuild 30,371 module-seconds. 12 of them include a comment-only file. As module files, those comment-only files would save 2,230 s, about 7 % of the total.
+  - Most of the saving comes from three commits: `6440cf7` (161 files and 1,215 s, down to 27 files and 5 s), and `70850f0` and `e7fa484` (485 s each).
+  - The seconds cover `Feijoa`, `FeijoaCost` and `FeijoaAudit`. `FeijoaTests` was not in the timed build, and as an ordinary file it is rebuilt either way.
   - This is a lower bound, since proof-only edits are not detected. In the 12 replayed commits there were none.
 - **Order of the remaining layers:** a module file can import only module files, so the conversion follows the layer DAG of [organization.md](../organization.md#codebase-layout-and-dependency-direction), one follow-up issue and pull request each:
   1. `Kernel`, `Model` and `Extract`. Each imports only `Syntax`, `Rules` and itself. `Extract/KernelRfl.lean` imports `Lean`, which is a module file in 4.36.0.
@@ -53,7 +55,7 @@
   3. `CLI`.
   4. `LSP`, `Bridge` and `Cost`.
 
-  `Cubical` stands alone and can go at any time. `Feijoa.lean`, `Main.lean`, `Feijoa/Audit.lean` and `FeijoaTests` are imported by nothing that would gain, and `Audit.lean` must stay an ordinary file to read proofs. A layer saves time above itself only once everything above it is converted, so the 7 % arrives with step 4.
+  `Cubical` stands alone and can go at any time. `Main.lean`, `Feijoa/Audit.lean`, `FeijoaTests` and `tools` sit at the top of the DAG and stay ordinary files, so the estimate counts them as rebuilt; `Audit.lean` must stay one to read proofs. A layer saves time above itself only once everything above it is converted, so the 7 % arrives with step 4.
 - **Recommendation:** convert the remaining layers in that order, and land these two now.
   - The conversion is mechanical: it changed no proof and no gate, and it costs about 1 % of clean-build time.
   - It cuts rebuilds after comment edits, which preference 6 asks for: invariants live in doc comments beside the code.
