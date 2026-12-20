@@ -13,6 +13,10 @@
   - Planted in the converted `Dim.lean`, a public and a private `xs.head!` fail `feijoa-audit`, each at its compiled declaration. A closure (`some (Nat.add n)`) under `--strict-root` fails the cost audit with "1 IR closure allocation(s) (pap)".
   - In the converted `Shape.lean`, `Ty.tsubstFastAt_pi` proved by `Eq.trans rfl rfl` fails the `run_meta` rfl check, and a planted `Classical.choice` theorem prints `[Classical.choice]`.
   - `strictIrAllow`'s pin on `FastDSub.applyDim._redArg`, now compiled in a module file, still matches; a stale pin would fail the gate.
+  - `feijoa-audit` passes with 0 violations on both sides, but its summary moves. It audits 43,383 compiled constants here against 43,268 on `main` (`56800b0`). The kernel roots' closure has 1,370 constants against 1,444. The rest of the two summary lines is equal: strict closure 1,114 constants, 194 IR declarations, 0 pap, 1 pinned ap, 0 pinned well-founded, ratchets `[Conv 0, Whnf 0, ValidateApp 0, ExtractReduce 0, Check 1]`.
+    - Cause: in a module file Lean moves the proofs inside a definition's body into `_proof_N` theorems in larger pieces. That makes 115 more generated constants.
+    - It also takes 75 constants out of the kernel closure, because `costClosure` does not enter theorems. They are the generated eliminators of `Cof`, `Lvl`, `Tm` and `Ty`: 58 `noConfusion`, 8 `.elim`, 4 `noConfusionType`, 2 `ctorElim` and 2 `ctorElimType`, together with `instReprLvl.repr.match_1`. One constant comes in: `Lvl.inScope.match_1`. `main` reached the eliminators only through the disequality proofs inside the derived `DecidableEq` bodies.
+    - None of the 75 uses `WellFounded.fix` or `WellFounded.Nat.fix`, so the gate's verdict is unchanged. But the kernel gate now inspects 74 fewer constants. Under #413 that change goes to the owner.
 - **Replay (step 2):** the last 12 commits on `main` that edit the two layers, replayed by [replay.py](../experiments/module-files-413/replay.py) on a Lake project that holds only these files.
   - The script builds the parent of the first commit from scratch. It then writes each commit's version of the files over the tree and builds again, as plain files and, through `convert.py`, as module files.
   - Lake reports each of the 38 files as `Built` with its seconds, or as `Replayed`.
@@ -57,7 +61,7 @@
 
   `Cubical` stands alone and can go at any time. `Main.lean`, `Feijoa/Audit.lean`, `FeijoaTests` and `tools` sit at the top of the DAG and stay ordinary files, so the estimate counts them as rebuilt; `Audit.lean` must stay one to read proofs. A layer saves time above itself only once everything above it is converted, so the 7 % arrives with step 4.
 - **Recommendation:** convert the remaining layers in that order, and land these two now.
-  - The conversion is mechanical: it changed no proof and no gate, and it costs about 1 % of clean-build time.
+  - The conversion is mechanical: it changed no proof, no pin and no gate's verdict, and it costs about 1 % of clean-build time. Only `feijoa-audit`'s counts moved, as "Gates" says.
   - It cuts rebuilds after comment edits, which preference 6 asks for: invariants live in doc comments beside the code.
   - Each follow-up states its own replay and gate check. It stops and reports, as this issue asked, if a layer needs a proof change, `import all`, or a change to a pin, a `#print axioms` line or a gate.
 - **What would change it:**
