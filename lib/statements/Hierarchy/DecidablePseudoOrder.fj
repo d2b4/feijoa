@@ -1,0 +1,59 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.DecidablePseudoOrder
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.DecidablePseudoOrder
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.LatticeOfOrder
+import Hierarchy.ConstructiveOrderedField
+import Hierarchy.DecidablePseudoOrder
+
+def lt_ne_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt x) y)) -> Pi (_ : PathP (_. El A) x y) -> Empty :=
+  Hierarchy.DecidablePseudoOrder.lt_ne.{u, v, w}
+
+def ispseudoorder_trichotomy_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (decA : El (DecidablePaths.{u} A)) -> Pi (tri : Pi (x : El A) -> Pi (y : El A) -> Sum (Sum (El ((lt x) y)) (PathP (_. El A) x y)) (El ((lt y) x))) -> El (((IsPseudoOrder.{u, u, w} A) (apart_decidable.{u} A)) lt) :=
+  Hierarchy.DecidablePseudoOrder.ispseudoorder_trichotomy.{u, v, w}
+
+def isfullpseudoorder_trichotomy_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (decA : El (DecidablePaths.{u} A)) -> Pi (tri : Pi (x : El A) -> Pi (y : El A) -> Sum (Sum (El ((lt x) y)) (PathP (_. El A) x y)) (El ((lt y) x))) -> El ((((IsFullPseudoOrder.{u, u, v, w} A) (apart_decidable.{u} A)) le) lt) :=
+  Hierarchy.DecidablePseudoOrder.isfullpseudoorder_trichotomy.{u, v, w}
+
+def ispseudoorderedring_trichotomy_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (decA : El (DecidablePaths.{u} A)) -> Pi (tri : Pi (x : El A) -> Pi (y : El A) -> Sum (Sum (El ((lt x) y)) (PathP (_. El A) x y)) (El ((lt y) x))) -> El (((((((((IsPseudoOrderedRing.{u, u, v, w} A) plus) mult) z) o) neg) (apart_decidable.{u} A)) le) lt) :=
+  Hierarchy.DecidablePseudoOrder.ispseudoorderedring_trichotomy.{u, v, w}
+
+def ispseudoorder_decidable_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (decA : El (DecidablePaths.{u} A)) -> El (((IsPseudoOrder.{u, u, w} A) (apart_decidable.{u} A)) lt) :=
+  Hierarchy.DecidablePseudoOrder.ispseudoorder_decidable.{u, v, w}
+
+def isfullpseudoorder_decidable_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (decA : El (DecidablePaths.{u} A)) -> El ((((IsFullPseudoOrder.{u, u, v, w} A) (apart_decidable.{u} A)) le) lt) :=
+  Hierarchy.DecidablePseudoOrder.isfullpseudoorder_decidable.{u, v, w}
+
+def ispseudoorderedring_decidable_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (decA : El (DecidablePaths.{u} A)) -> El (((((((((IsPseudoOrderedRing.{u, u, v, w} A) plus) mult) z) o) neg) (apart_decidable.{u} A)) le) lt) :=
+  Hierarchy.DecidablePseudoOrder.ispseudoorderedring_decidable.{u, v, w}
+
+def dec_min_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> El A :=
+  Hierarchy.DecidablePseudoOrder.dec_min.{u, v, w}
+
+def dec_max_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> El A :=
+  Hierarchy.DecidablePseudoOrder.dec_max.{u, v, w}
+
+def dec_min_lt_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt x) y)) -> PathP (_. El A) ((((((((((((dec_min.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt) OF) x) y) x :=
+  Hierarchy.DecidablePseudoOrder.dec_min_lt.{u, v, w}
+
+def dec_max_lt_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt x) y)) -> PathP (_. El A) ((((((((((((dec_max.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt) OF) x) y) y :=
+  Hierarchy.DecidablePseudoOrder.dec_max_lt.{u, v, w}
+
+def islatticeorder_decidable_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> El ((((IsLatticeOrder.{u, v} A) le) ((((((((((dec_min.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt) OF)) ((((((((((dec_max.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt) OF)) :=
+  Hierarchy.DecidablePseudoOrder.islatticeorder_decidable.{u, v, w}
+
+def isconstructiveorderedfield_decidable_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (decA : El (DecidablePaths.{u} A)) -> El ((((((((((((IsConstructiveOrderedField.{u, u, v, w} A) plus) mult) z) o) neg) (apart_decidable.{u} A)) ((((recip_of_inv.{u, u} A) z) (apart_decidable.{u} A)) inv)) le) lt) ((((((((((dec_min.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt) OF)) ((((((((((dec_max.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt) OF)) :=
+  Hierarchy.DecidablePseudoOrder.isconstructiveorderedfield_decidable.{u, v, w}
