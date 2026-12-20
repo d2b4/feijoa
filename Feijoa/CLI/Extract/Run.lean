@@ -1,4 +1,5 @@
 import Feijoa.Extract.Residualize.EntryDefs
+import Feijoa.Extract.RunExported
 
 /-!
 # In-process evaluation of an extracted entry (`feijoa extract --run`, issue #216)
@@ -6,9 +7,10 @@ import Feijoa.Extract.Residualize.EntryDefs
 `runExtracted` is the pure function `feijoa extract --run` calls. It takes the result of the
 extraction pipeline (`Main.lean` passes `extractV2FromFiles …`, or `extractFromFiles …` under
 `--v1-strict`), decodes the JSON arguments with `decodeArgsChars`, evaluates `prog.ir` with the
-proved evaluator `IRExpr.eval`, and encodes the result with `encodeJsonChars`. It does what the
-`main` printed into every extracted Lean file does, without printing, elaborating or compiling
-any per-program text.
+proved evaluator `IRExpr.eval`, and encodes the result with `encodeJsonChars`. Those three steps
+are `runExportedChars` (`Runtime.lean`), which the `main` printed into every extracted Lean file
+also calls, through `exportedMain` (issue #411); `--run` applies it to `prog.ir.eval ()` without
+printing, elaborating or compiling any per-program text.
 
 `runExtracted_ok` says what a success means. Instantiated with `r := extractV2FromFiles files
 root entry fuel false …`, its first clause is the hypothesis of `CLI.extractV2FromFiles_sound`,
@@ -29,13 +31,10 @@ inductive RunErr (ε : Type) where
   | decode (err : CodecErr)
 
 /-- Decode `input` as the arguments of `prog`, evaluate `prog.ir` with `IRExpr.eval`, and encode
-    the result: the pure part of an extracted program's `main`. -/
+    the result: `runExportedChars`, the pure part every extracted program's `main` runs, applied
+    to `IRExpr.eval` of `prog.ir` (issue #411). -/
 def evalExtracted (prog : ExtractedProg) (input : List Char) : Except CodecErr (List Char) :=
-  match decodeArgsChars prog.sig.inputs input with
-  | .error e => .error e
-  | .ok vals =>
-      .ok (encodeJsonChars prog.sig.output
-        (evalArgs prog.sig.inputs prog.sig.output (prog.ir.eval ()) vals))
+  runExportedChars prog.sig (prog.ir.eval ()) input
 
 /-- The pure function `feijoa extract --run` calls: run `evalExtracted` on the program of a
     successful extraction `r`, returning the extraction output beside the encoded result. -/
@@ -65,13 +64,13 @@ theorem runExtracted_ok {α ε : Type} {progOf : α → ExtractedProg} {r : Exce
   | ok o =>
       dsimp only at h
       unfold evalExtracted at h
-      cases hDec : decodeArgsChars (progOf o).sig.inputs input with
-      | error e => rw [hDec] at h; cases h
-      | ok vals =>
-          rw [hDec] at h
+      cases hRun : runExportedChars (progOf o).sig ((progOf o).ir.eval ()) input with
+      | error e => rw [hRun] at h; cases h
+      | ok s' =>
+          rw [hRun] at h
           injection h with h
           injection h with hOut hS
-          subst hOut
-          exact ⟨rfl, vals, hDec, hS.symm⟩
+          subst hOut; subst hS
+          exact ⟨rfl, runExportedChars_ok.mp hRun⟩
 
 end Feijoa.CLI

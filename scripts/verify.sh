@@ -371,6 +371,9 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.CLI.extractV2FromFiles_sound",
     # `feijoa extract --run` (issue #216): the in-process evaluation of an extracted entry
     "Feijoa.CLI.runExtracted_ok",
+    # Issue #411: the pure part of every extracted program's `main`, which `evalExtracted` also runs
+    "Feijoa.Extract.runExportedChars_ok",
+    "Feijoa.Extract.runExportedChars_error",
     # Issue #386: `runExtracted_ok` composed with the extraction theorems on the calls Main.lean makes
     "Feijoa.CLI.runExtracted_extractV2FromFiles_sound",
     "Feijoa.CLI.runExtracted_extractFromFiles_sound",

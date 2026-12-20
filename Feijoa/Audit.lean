@@ -2896,6 +2896,34 @@ example :
 
 #print axioms Feijoa.CLI.runExtracted_ok
 
+-- Issue #411: the pure part of every extracted program's `main`. The emitted `main` is one call to
+-- `exportedMain` (`Runtime.lean`, embedded verbatim), which runs `runExportedChars` on `exportSig`
+-- and `exported`; `evalExtracted` above runs it on `prog.ir.eval ()`. A success is the encoded
+-- `evalArgs` result on the decoded arguments, and an error is exactly a decoding error.
+example :
+    ∀ {es : Feijoa.Extract.ExportSig} {f : es.toIRTy.denote} {input s : List Char},
+      Feijoa.Extract.runExportedChars es f input = .ok s ↔
+        ∃ vals : Feijoa.Extract.HostArgs es.inputs,
+          Feijoa.Extract.decodeArgsChars es.inputs input = .ok vals ∧
+          s = Feijoa.Extract.encodeJsonChars es.output
+            (Feijoa.Extract.evalArgs es.inputs es.output f vals) :=
+  @Feijoa.Extract.runExportedChars_ok
+
+example :
+    ∀ {es : Feijoa.Extract.ExportSig} {f : es.toIRTy.denote} {input : List Char}
+      {e : Feijoa.Extract.CodecErr},
+      Feijoa.Extract.runExportedChars es f input = .error e ↔
+        Feijoa.Extract.decodeArgsChars es.inputs input = .error e :=
+  @Feijoa.Extract.runExportedChars_error
+
+example : ∀ (prog : Feijoa.Extract.ExtractedProg) (input : List Char),
+    Feijoa.CLI.evalExtracted prog input =
+      Feijoa.Extract.runExportedChars prog.sig (prog.ir.eval ()) input :=
+  fun _ _ => rfl
+
+#print axioms Feijoa.Extract.runExportedChars_ok
+#print axioms Feijoa.Extract.runExportedChars_error
+
 -- Issue #386: `runExtracted_ok` composed with the extraction theorems on the calls `Main.lean`
 -- makes. A success prints the encoded `IRExpr.eval` result of a program that the extraction of the
 -- same files and entry returned, related to the entry's source constant by `ExtRel`. The

@@ -389,7 +389,8 @@ structure EmitMeta where
 /-- Emit a complete Lean 4 module with provenance metadata, `exported`, optional
     `--verify` printed-form check (`exportedIR` + `theorem exported_matches_ir`, closed by
     `kernel_rfl` so only the kernel checks the `Eq.refl`, issue #261),
-    and a JSON CLI `main` entry point. -/
+    and a JSON CLI `main` entry point. `main` is one call to `exportedMain` (`Runtime.lean`),
+    whose pure step `runExportedChars` is the function `feijoa extract --run` calls (#411). -/
 def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) : String :=
   let irTyStr := emitIRTy prog.sig.toIRTy
   let bodyStr := emitIRExpr 0 .nil prog.ir
@@ -437,27 +438,8 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
     "\n" ++
     "def exportSig : Feijoa.Extract.ExportSig :=\n" ++
     s!"  \{ inputs := {emitDataTyListAST prog.sig.inputs}, output := {emitDataTyAST prog.sig.output} }\n\n" ++
-    "def main (args : List String) : IO UInt32 := do\n" ++
-    "  let inputStr ← match args with\n" ++
-    "    | [s] => pure s\n" ++
-    "    | [] => do\n" ++
-    "        try\n" ++
-    "          let stdin ← IO.getStdin\n" ++
-    "          stdin.readToEnd\n" ++
-    "        catch e =>\n" ++
-    "          IO.eprintln s!\"feijoa-extracted: input error: {e}\"\n" ++
-    "          return 1\n" ++
-    "    | _ => do\n" ++
-    "        IO.eprintln \"usage: <extracted> [json-args]\"\n" ++
-    "        return 2\n" ++
-    "  match Feijoa.Extract.decodeArgsChars exportSig.inputs inputStr.toList with\n" ++
-    "  | .error err =>\n" ++
-    "      IO.eprintln s!\"feijoa-extracted: decode error: {err.render}\"\n" ++
-    "      return 1\n" ++
-    "  | .ok vals =>\n" ++
-    "      let res := Feijoa.Extract.evalArgs exportSig.inputs exportSig.output exported vals\n" ++
-    "      IO.println (String.ofList (Feijoa.Extract.encodeJsonChars exportSig.output res))\n" ++
-    "      return 0\n"
+    "def main (args : List String) : IO UInt32 :=\n" ++
+    "  Feijoa.Extract.exportedMain exportSig exported args\n"
   header ++ verifyBlock ++ sigBlock
 
 /-- Backwards-compatible wrapper emitting a module with decoded precondition metadata. -/

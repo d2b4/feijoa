@@ -2112,6 +2112,63 @@ if grep -qi 'uncaught exception' "$scratch/bad_utf8.err"; then
   exit 1
 fi
 
+echo "  -> Testing that every emitted main is one call to the shared exportedMain (issue #411)"
+# The pure step of a native program's `main` is `runExportedChars` in Runtime.lean, the function
+# `feijoa extract --run` calls (`CLI.evalExtracted`, pinned by `runExportedChars_ok`). Outside the
+# embedded runtime, an emitted file may name none of the three steps, and its `main` must be the
+# one-line call. Two negative controls (an inlined `main`, a stray decode) must fail for their reason.
+"$feijoa_bin" extract examples/NatAdd.fj --entry Examples.NatAdd.add --output "$scratch/MainCallStandalone.lean" > /dev/null
+"$feijoa_bin" extract --verify examples/NatAdd.fj --entry Examples.NatAdd.add --output "$scratch/MainCallVerify.lean" > /dev/null
+python3 - "$scratch/MainCallStandalone.lean" "$scratch/MainCallVerify.lean" <<'PY'
+import pathlib, re, sys
+
+runtime = pathlib.Path("Feijoa/Extract/Runtime.lean").read_text()
+MAIN = "def main (args : List String) : IO UInt32 :=\n  Feijoa.Extract.exportedMain exportSig exported args\n"
+PURE = re.compile(r"\b(decodeArgsChars|evalArgs|encodeJsonChars|runExportedChars)\b")
+
+def problem(text, standalone):
+    body = text
+    if standalone:
+        if not text.startswith(runtime):
+            return "does not start with Runtime.lean"
+        body = text[len(runtime):]
+    if not body.endswith(MAIN):
+        return "main is not the one-line call to exportedMain"
+    m = PURE.search(body)
+    if m:
+        return f"names {m.group(1)} outside the embedded runtime"
+    return None
+
+standalone = pathlib.Path(sys.argv[1]).read_text()
+verify = pathlib.Path(sys.argv[2]).read_text()
+for name, text, sa in [("standalone", standalone, True), ("--verify", verify, False)]:
+    p = problem(text, sa)
+    if p is not None:
+        sys.exit(f"ERROR: emitted {name} file: {p}")
+
+# Negative control 1: the `main` emitted before issue #411, with the three steps inlined.
+inlined = (
+    "def main (args : List String) : IO UInt32 := do\n"
+    "  let inputStr ← match args with\n"
+    "    | [s] => pure s\n"
+    "    | _ => return 2\n"
+    "  match Feijoa.Extract.decodeArgsChars exportSig.inputs inputStr.toList with\n"
+    "  | .error err => return 1\n"
+    "  | .ok vals =>\n"
+    "      let res := Feijoa.Extract.evalArgs exportSig.inputs exportSig.output exported vals\n"
+    "      IO.println (String.ofList (Feijoa.Extract.encodeJsonChars exportSig.output res))\n"
+    "      return 0\n"
+)
+got = problem(standalone.replace(MAIN, inlined), True)
+if got != "main is not the one-line call to exportedMain":
+    sys.exit(f"ERROR: negative control (inlined main) was not rejected for its reason: {got!r}")
+# Negative control 2: the one-line `main` kept, with a decode step printed beside it.
+stray = standalone.replace(MAIN, "def helper := @Feijoa.Extract.decodeArgsChars\n\n" + MAIN)
+got = problem(stray, True)
+if got != "names decodeArgsChars outside the embedded runtime":
+    sys.exit(f"ERROR: negative control (stray decode) was not rejected for its reason: {got!r}")
+PY
+
 echo "  -> Testing F-5 CLI --json usage errors & conflicting flag rejections"
 for tc in \
   "check_bad_flag|check --json --bogus-flag" \
