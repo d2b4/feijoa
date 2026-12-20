@@ -426,6 +426,7 @@ theorem hygD4CaptureRefuted :
   cases hBP with
   | globalApp hC2 _ _ _ _ => cases hC2
   | globalAppQual hC2 _ _ _ => cases hC2
+  | methodApp hC2 _ _ _ => cases hC2
   | qualGlobalApp hC2 _ _ => cases hC2
   | matchNat _ _ hS _ =>
       cases hS with
@@ -438,6 +439,9 @@ theorem hygD4CaptureRefuted :
           cases hC2
           cases h2
       | globalAppQual hC2 _ h2 _ =>
+          cases hC2
+          cases h2
+      | methodApp hC2 _ h2 _ =>
           cases hC2
           cases h2
       | qualGlobalApp hC2 _ _ => cases hC2
@@ -466,6 +470,7 @@ theorem hygBugBParamsBodyRefuted :
               cases hM with
               | globalApp hC2 _ _ _ _ => cases hC2
               | globalAppQual hC2 _ _ _ => cases hC2
+              | methodApp hC2 _ _ _ => cases hC2
               | qualGlobalApp hC2 _ _ => cases hC2
               | matchNat _ _ hS _ =>
                   cases hS with
@@ -473,6 +478,8 @@ theorem hygBugBParamsBodyRefuted :
                       cases hC2
                       cases hC1
                   | globalAppQual _ hC1 _ _ =>
+                      cases hC1
+                  | methodApp _ hC1 _ _ =>
                       cases hC1
                   | qualGlobalApp hC2 _ _ => cases hC2
           | nilNatRec _ _ _ _ _ _ hS _ =>
@@ -484,6 +491,9 @@ theorem hygBugBParamsBodyRefuted :
                   cases hC2
                   cases hC1
               | globalAppQual _ hC1 _ _ =>
+                  subst hve
+                  cases hC1
+              | methodApp _ hC1 _ _ =>
                   subst hve
                   cases hC1
               | qualGlobalApp hC2 _ _ => cases hC2
@@ -1456,11 +1466,13 @@ theorem rootLetSmuggleParamsBodyRefuted :
           cases hM with
           | globalApp hC2 _ _ _ _ => cases hC2
           | globalAppQual hC2 _ _ _ => cases hC2
+          | methodApp hC2 _ _ _ => cases hC2
           | qualGlobalApp hC2 _ _ => cases hC2
           | letZeta hMatch =>
               cases hMatch with
               | globalApp hC2 _ _ _ _ => cases hC2
               | globalAppQual hC2 _ _ _ => cases hC2
+              | methodApp hC2 _ _ _ => cases hC2
               | qualGlobalApp hC2 _ _ => cases hC2
               | matchNat _ _ hS _ =>
                   cases hS with
@@ -1468,6 +1480,8 @@ theorem rootLetSmuggleParamsBodyRefuted :
                       cases hC2
                       cases hC1
                   | globalAppQual _ hC1 _ _ =>
+                      cases hC1
+                  | methodApp _ hC1 _ _ =>
                       cases hC1
                   | qualGlobalApp hC2 _ _ => cases hC2
       | nilLetZeta _ _ _ hPB2 =>
@@ -1476,6 +1490,7 @@ theorem rootLetSmuggleParamsBodyRefuted :
               cases hM with
               | globalApp hC2 _ _ _ _ => cases hC2
               | globalAppQual hC2 _ _ _ => cases hC2
+              | methodApp hC2 _ _ _ => cases hC2
               | qualGlobalApp hC2 _ _ => cases hC2
               | matchNat _ _ hS _ =>
                   cases hS with
@@ -1483,6 +1498,8 @@ theorem rootLetSmuggleParamsBodyRefuted :
                       cases hC2
                       cases hC1
                   | globalAppQual _ hC1 _ _ =>
+                      cases hC1
+                  | methodApp _ hC1 _ _ =>
                       cases hC1
                   | qualGlobalApp hC2 _ _ => cases hC2
           | nilNatRec _ _ _ hOuter _ _ _ _ =>

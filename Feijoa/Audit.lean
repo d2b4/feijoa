@@ -2464,6 +2464,16 @@ example :
       Feijoa.Frontend.V2.V2InstFill ctx a :=
   @Feijoa.Frontend.V2.checkV2InstFill_sound
 
+-- ADR-19 stage 2 (issue #384): an accepted method application is `V2Matches.methodApp`, the one
+-- visible structure's projection with its receiver an instance slot; `checkV2Matches_sound` uses it.
+example :
+    ∀ {go : Feijoa.Frontend.V2.ValCtx → Feijoa.Frontend.V2.V2Expr → Feijoa.Frontend.SExpr → Bool},
+      (∀ ctx e v1, go ctx e v1 = true → Feijoa.Frontend.V2.V2Matches ctx e v1) →
+      ∀ {ctx : Feijoa.Frontend.V2.ValCtx} {e : Feijoa.Frontend.V2.V2Expr} {v1 : Feijoa.Frontend.SExpr},
+        Feijoa.Frontend.V2.checkV2MethodApp go ctx e v1 = true →
+        Feijoa.Frontend.V2.V2Matches ctx e v1 :=
+  @Feijoa.Frontend.V2.checkV2MethodApp_sound
+
 example :
     ∀ {pref suffix : List Feijoa.Frontend.SModule} {stPref : Feijoa.Frontend.CheckState}
       {fuel : Nat} {report : Feijoa.Frontend.CheckCharReport},
@@ -2569,6 +2579,7 @@ example :
 #print axioms Feijoa.Frontend.V2.checkV2ValidatedModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2InstFill_sound
+#print axioms Feijoa.Frontend.V2.checkV2MethodApp_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict_sound
 

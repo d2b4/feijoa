@@ -481,6 +481,14 @@ mutual
         collectSApp v1Expr = (.qvar m g v1Lvls, v1Args) →
         ArgsBindingPreserved rec? d2 d1 t2 t1 ms v2Args v1Args →
         BindingPreserved rec? d2 d1 t2 t1 v2Expr v1Expr
+    /-- A method (ADR-19 rule 3): the author's unqualified `f` resolves to no local binder, and
+        the `V1` head is a qualified projection, which no binder captures. -/
+    | methodApp {rec? d2 d1 t2 t1 f lvls? m p v1Lvls ms v2Expr v1Expr v2Args v1Args} :
+        collectV2App v2Expr = (.var f lvls?, v2Args) →
+        collectSApp v1Expr = (.qvar m p v1Lvls, v1Args) →
+        resolveV2Var t2 f = .target (.global f) →
+        ArgsBindingPreserved rec? d2 d1 t2 t1 ms v2Args v1Args →
+        BindingPreserved rec? d2 d1 t2 t1 v2Expr v1Expr
     | app {rec? d2 d1 t2 t1 f u f' u'} :
         BindingPreserved rec? d2 d1 t2 t1 f f' →
         BindingPreserved rec? d2 d1 t2 t1 u u' →

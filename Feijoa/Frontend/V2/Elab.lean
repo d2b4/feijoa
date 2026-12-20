@@ -880,6 +880,38 @@ private def applyStructProjChain (env : ElabEnv) (d : Nat) (Φ : List ECof)
               applyStructProjChain env d Φ lctx rest st3 tmNext tyNext
           | _ => .error (.expectedPi env.mod env.decl env.span)
 
+/-- The type `ty` of a projection `S_f` with the binder after its `n` structure parameters, the
+    receiver, turned into an instance binder: the type of the method `f` (ADR-19 rule 3). -/
+def markInstSelf : Nat → ETm → ETm
+  | 0, .pi _ x A B => .pi .inst x A B
+  | n + 1, .pi m x A B => .pi m x A (markInstSelf n B)
+  | _, t => t
+
+/-- The method `f` (ADR-19 rule 3, `docs/design/instance-args.md`): when no local binder, no
+    global and not the declaration itself is named `f`, and exactly one visible structure `S`
+    declares the field `f` (`resolveMethod`), the projection `S_f` with its level arguments and a
+    type whose receiver binder is an instance binder (`markInstSelf`), so that the slot is
+    inserted and filled like any instance argument. `none` when `f` is no field of a visible
+    structure; `METHOD_AMBIGUOUS` when several declare it. -/
+def elabMethodHead? (env : ElabEnv) (lctx : List LocalEntry) (st : ElabState) (f : Name)
+    (lvls? : Option (List SLvl)) : Except V2ElabErr (Option (ElabState × ETm × ETm)) :=
+  if (lookupLocalIdx f lctx).isSome || nameEq f env.decl then .ok none
+  else
+    match lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs f with
+    | .notFound =>
+        let metaEnv := globalsToMetaEnv env.globals
+        match methodStructs metaEnv env.mod env.impMods f with
+        | [] => .ok none
+        | [(sMod, sName)] =>
+            let pName := structProjName sName f
+            match lookupStructMeta metaEnv sMod sName, lookupGlobalQual env.globals env.mod env.impMods sMod pName with
+            | some sm, some g => do
+                let (st0, els, gTy) ← instGlobalLvls env st g lvls?
+                .ok (some (st0, .leaf (.gvar (some sMod) pName els), markInstSelf sm.paramCount gTy))
+            | _, _ => .ok none
+        | structs => .error (.ambiguousMethod env.mod env.decl env.span f structs)
+    | _ => .ok none
+
 /-- The tail of `.letIn` once the value and the body are elaborated (issues #97, #98, #100): zonk,
     then either keep the binding as a β-redex, sharing the value, or substitute the zonked value
     into the zonked body. Returns the term and its type. `st1` is the state before the body was
@@ -1682,7 +1714,14 @@ mutual
                         (.leaf (.gvar qMod? x els)) gTy expected?
                     fin st1 f' ty'
                 | .ambiguous => .error (.ambiguousName env.mod env.decl env.span x)
-                | .notFound => .error (.unknownName env.mod env.decl env.span x)
+                | .notFound => do
+                    -- A method (ADR-19 rule 3): its receiver slot is inserted here.
+                    match ← elabMethodHead? env lctx st x lvls? with
+                    | some (st0, f0, fTy) =>
+                        let (st1, f', ty') ←
+                          insertImplicits env.fuel env dctx.length Φ lctx st0 f0 fTy expected?
+                        fin st1 f' ty'
+                    | none => .error (.unknownName env.mod env.decl env.span x)
         | .qvar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
             | some g => do
@@ -1813,7 +1852,13 @@ mutual
                 | some _, .var x lvls? => V2Expr.noImpVar x lvls?
                 | some _, .qvar m x lvls? => .noImpQVar m x lvls?
                 | _, _ => f
-              let (st1, f', fTy) ← elabV2Term fuel env dctx Φ lctx st fHead none
+              -- A method head takes `{{e}}` for its receiver: its parameters are inserted below.
+              let method? ← match instArg?, f with
+                | some _, .var x lvls? => elabMethodHead? env lctx st x lvls?
+                | _, _ => .ok none
+              let (st1, f', fTy) ← match method? with
+                | some r => .ok r
+                | none => elabV2Term fuel env dctx Φ lctx st fHead none
               let (st2, f'', fTy') ←
                 if isNoImpHead f then .ok (st1, f', fTy)
                 else insertImplicits env.fuel env dctx.length Φ lctx st1 f' fTy none instArg?.isSome

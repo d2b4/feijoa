@@ -177,6 +177,10 @@ inductive V2ElabErr where
       differ, or the class has no `ishprop_*` proof. `{{e}}` passes the instance explicitly. -/
   | instanceAmbiguous (mod : ModName) (decl : Name) (span : Span) (goalTy? : Option SExpr)
       (candidates : List SExpr)
+  /-- An unqualified name `f` that no binder or global claims, and that several visible
+      structures declare as a field, so it names no one method (ADR-19 rule 3). -/
+  | ambiguousMethod (mod : ModName) (decl : Name) (span : Span) (f : Name)
+      (structs : List (ModName × Name))
   /-- An instance binder `[x : T]` whose type `T` is not a structure (a class, ADR-19 rule 2). -/
   | instBinderNotClass (mod : ModName) (decl : Name) (span : Span) (x : Name)
   /-- `f {{e}}` where the next binder of `f` is not an instance binder, or `@f ... {{e}}`. -/

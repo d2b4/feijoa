@@ -1,6 +1,8 @@
--- Instance arguments, stage 1 (ADR-19, docs/design/instance-args.md): instance binders `[G : C]`,
--- slots the elaborator fills from the hypotheses in scope and their parent projections, and the
--- explicit form `f {{e}}`. Checked with `feijoa check --root lib examples/v2/InstanceArgs.fj`.
+-- Instance arguments, stages 1 and 2 (ADR-19, docs/design/instance-args.md): instance binders
+-- `[G : C]`, slots the elaborator fills from the hypotheses in scope and their parent projections,
+-- the explicit form `f {{e}}`, and methods: an unqualified field name such as `monoid_unit_l`,
+-- whose structure argument is such a slot. Checked with
+-- `feijoa check --root lib examples/v2/InstanceArgs.fj`.
 
 module V2.InstanceArgs
 
@@ -53,3 +55,14 @@ def pow.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
 theorem pow_zero.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
     [G : IsGroup.{u} op unit inv] (x : A) : pow x 0 = unit :=
   refl.{u}
+
+-- Methods: `monoid_unit_l` is `IsMonoid_monoid_unit_l` with its receiver an instance slot, here
+-- filled with `H.toIsGroup.toIsMonoid`.
+theorem ab_unit_l.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
+    [H : IsAbGroup.{u} op unit inv] (x : A) : op unit x = x :=
+  monoid_unit_l x
+
+-- A method takes its instance explicitly as `{{e}}`, like any instance argument.
+theorem ab_inv_l.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
+    [H : IsAbGroup.{u} op unit inv] (x : A) : op (inv x) x = unit :=
+  group_inv_l {{H.toIsGroup}} x

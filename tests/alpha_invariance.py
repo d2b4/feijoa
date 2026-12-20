@@ -87,6 +87,18 @@ TEMPLATES = [
      "theorem w : f {{Box_mk (<i> zero)}} {{Box_mk (<i> succ zero)}} {{Tag_mk zero (<i> zero)}} zero = zero := <i> zero\n",
      NAMES + SHADOWING + ["B0"],
      {"B0"}),
+    # Methods (#384): `box_val` is the projection whose receiver is an instance slot, filled by
+    # the slot's type, never by the renamed binder's name.
+    ("instance-method",
+     BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat := box_val\n",
+     f"theorem w : f {{{{Box_mk ({TWO})}}}} zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n"),
+    ("instance-method-shadowed-by-inner-binder",
+     BOX_SRC + "def f [B0 : Box zero] (n : Nat) : Nat := (fun (X : Nat) => box_val) n\n",
+     f"theorem w : f {{{{Box_mk ({TWO})}}}} zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n",
+     NAMES + SHADOWING + ["B0"],
+     {"B0"}),
     ("instance-binder-rec",
      BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat :=\n  match n with\n  | zero => get\n  | succ k => f k\n  end\n",
      f"theorem w : f {{{{Box_mk ({TWO})}}}} (succ zero) = {TWO} := <i> {TWO}\n",

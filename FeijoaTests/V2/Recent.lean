@@ -291,6 +291,9 @@ private theorem i230OwnNameOnlyWrapped {ctx : ValCtx} {f : Name} {l? : Option (L
   | globalAppQual hC2 _ _ hN _ _ _ =>
       cases hC2
       rw [hM] at hN; cases hN
+  | methodApp hC2 _ _ hN _ _ _ _ _ _ =>
+      cases hC2
+      rw [hM] at hN; cases hN
   | qualGlobalApp hC2 _ _ _ => cases hC2
   | @recSelfCall _ rc _ _ _ _ _ hArgs =>
       -- A bare name has no arguments, and a structural self-call needs the scrutinee among them.
@@ -336,6 +339,9 @@ theorem i230OwnCallMatchesNoApp (ctx : ValCtx) (f : Name) (l? : Option (List SLv
       cases hC2
       rw [hM] at hN; cases hN
   | globalAppQual hC2 _ _ hN _ _ _ =>
+      cases hC2
+      rw [hM] at hN; cases hN
+  | methodApp hC2 _ _ hN _ _ _ _ _ _ =>
       cases hC2
       rw [hM] at hN; cases hN
   | qualGlobalApp hC2 _ _ _ => cases hC2
@@ -424,6 +430,19 @@ theorem i231ArgsByMode (ctx : ValCtx) (f u : V2Expr) (f' u' : SExpr) (g : Name)
       rw [hHead] at hC2; simp only [Prod.mk.injEq, V2Expr.var.injEq] at hC2
       obtain ⟨⟨rfl, _⟩, rfl⟩ := hC2
       exact .inr ⟨_, hRes, by rw [hC1]; exact hArgs⟩
+  | methodApp hC2 _ _ _ hNG _ _ _ _ _ =>
+      -- A method's head names no global, so it is no implicit global head.
+      rw [hHead] at hC2; simp only [Prod.mk.injEq, V2Expr.var.injEq] at hC2
+      obtain ⟨⟨rfl, _⟩, rfl⟩ := hC2
+      rw [implicitGlobalHead_eq, hHead] at hImp
+      have hModes : lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g = [] := by
+        unfold noGlobalUnqual at hNG
+        unfold lookupMetaModesSpecs
+        split at hNG
+        · rename_i hR; rw [hR]; rfl
+        · cases hNG
+      simp only [hModes, hasImplicitMode, Bool.and_false] at hImp
+      cases hImp
   | qualGlobalApp hC2 _ _ _ => rw [hHead] at hC2; simp at hC2
 
 /-- The same for a qualified head `m.g`: its arguments are matched against `m.g`'s binder modes. -/
@@ -437,6 +456,7 @@ theorem i231ArgsByModeQual (ctx : ValCtx) (f u : V2Expr) (f' u' : SExpr) (m : Mo
   | noImpApp hN _ _ => rw [hImp] at hN; cases hN
   | globalApp hC2 _ _ _ _ _ _ => rw [hHead] at hC2; simp at hC2
   | globalAppQual hC2 _ _ _ _ _ _ => rw [hHead] at hC2; simp at hC2
+  | methodApp hC2 _ _ _ _ _ _ _ _ _ => rw [hHead] at hC2; simp at hC2
   | qualGlobalApp hC2 hC1 _ hArgs =>
       rw [hHead] at hC2; simp only [Prod.mk.injEq, V2Expr.qvar.injEq] at hC2
       obtain ⟨⟨rfl, rfl, _⟩, rfl⟩ := hC2
@@ -459,6 +479,7 @@ theorem i231ExplicitNotInImplicitSlot (ctx : ValCtx) (c : Name) (a : V2Expr) (ls
       cases hArgs with
       | skipImp hRest => cases hRest
   | globalAppQual _ hC1 _ _ _ _ _ => cases hC1
+  | methodApp _ hC1 _ _ _ _ _ _ _ _ => cases hC1
   | qualGlobalApp hC2 _ _ _ => cases hC2
 
 -- 64. Issue #150, step 1: printed `V1` is checked to parse back before it is emitted or cached.

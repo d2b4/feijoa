@@ -1010,6 +1010,21 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (ih_hArgs hTctx
         (fun a ha i hi => hDim i (collectV2App_dimOccurs_arg hC2 ha hi))
         (fun a ha y hy => hName y (collectV2App_varFree_arg hC2 ha hy)) hRec)
+  case methodApp =>
+    refine fun {ctx f _ _ _ _ _ _ _ _ _} hC2 hC1 hNotTctx hMatch _ _ _ _ _ hArgs ih_hArgs =>
+      fun {rec? d2 d1 t2 t1} hTctx hDim hName hRec => ?_
+    have hff : v2VarFree f _ = true :=
+      collectV2App_varFree_hd hC2 (by simp [v2VarFree, nameEq_refl])
+    rcases nameOk_of_nameMatchable (hName f hff) ((Bool.and_eq_true _ _).mp hMatch).1 with ⟨tgt, h2, h1⟩
+    have hGlob1 : resolveV1 t1 f = some (.global f) :=
+      resolveV1_of_not_mem (by rw [← hTctx]; exact hNotTctx)
+    rw [hGlob1] at h1
+    simp only [Option.some.injEq] at h1
+    subst h1
+    exact .methodApp hC2 hC1 h2
+      (ih_hArgs hTctx
+        (fun a ha i hi => hDim i (collectV2App_dimOccurs_arg hC2 ha hi))
+        (fun a ha y hy => hName y (collectV2App_varFree_arg hC2 ha hy)) hRec)
   case noImpApp =>
     refine fun _ hF hU ih_hF ih_hU => fun hTctx hDim hName hRec => ?_
     exact .app

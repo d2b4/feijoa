@@ -99,6 +99,10 @@ private theorem eraseCtx_recCtx (ctx : ValCtx) : (eraseCtxImpSpans ctx).recCtx =
 private theorem nameMatchable_erase (ctx : ValCtx) (x : Name) :
     nameMatchable (eraseCtxImpSpans ctx) x = nameMatchable ctx x := rfl
 
+private theorem noGlobalUnqual_erase (ctx : ValCtx) (x : Name) :
+    noGlobalUnqual (eraseCtxImpSpans ctx) x = noGlobalUnqual ctx x := by
+  simp [noGlobalUnqual, eraseCtxImpSpans, resolveVisibleUnqual_eraseSpan]
+
 private theorem implicitGlobalHead_erase (ctx : ValCtx) (e : V2Expr) :
     implicitGlobalHead (eraseCtxImpSpans ctx) e = implicitGlobalHead ctx e := by
   simp only [implicitGlobalHead_eq, eraseCtxImpSpans, lookupMetaModesSpecs_erase, isOwnDeclName]
@@ -304,7 +308,12 @@ private theorem checkV2Matches_eraseImpSpans :
         | lift u => exact ih ctx e u
         | ann u _ => exact ih ctx e u
         | _ => rfl
-      rw [hDir, hLet, hSpine, hWrap]
+      have hMeth : checkV2MethodApp (checkV2Matches fuel) (eraseCtxImpSpans ctx) e v1 =
+                   checkV2MethodApp (checkV2Matches fuel) ctx e v1 := by
+        unfold checkV2MethodApp
+        simp only [eraseCtx_metaEnv, eraseCtx_curMod, eraseCtx_impMods, eraseCtx_tctx,
+          nameMatchable_erase, noGlobalUnqual_erase, checkV2Args_erase ih]
+      rw [hDir, hLet, hSpine, hWrap, hMeth]
 
 private theorem checkV2ParamsTy_erase (fuel : Nat) :
     ∀ (ps : List V2Param) (ctx : ValCtx) (retTy : V2Expr) (v1Ty : SExpr),

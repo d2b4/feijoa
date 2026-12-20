@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""ADR-19 stage 1 (issue #383): check the stage-1 ports of three lib/Hierarchy modules.
+"""ADR-19 stages 1 and 2 (issues #383, #384): check the ports of five lib/Hierarchy modules.
 
 Usage (from the repository root, after `lake build`): python3 tests/instance-args/check.py [FEIJOA]
 
 `Hierarchy/{Ring,OrderedRing,OrderedField}.fj` beside this script are the lib/ modules of those
-names rewritten with the stage-1 features only: instance binders `[R : C ...]` and calls that leave
-an instance argument to the elaborator, which fills it from the hypotheses in scope and their
-parent projections. The script copies lib/ to a scratch directory, replaces the three modules,
-checks each with `feijoa check`, and compares every declaration statement of its emitted V1 with
-the original module's. It exits non-zero on any difference. It also counts what stages 2 and 3 of
-docs/design/instance-args.md would still remove: hierarchy paths `X.a.b` and explicit class
-arguments to lib lemmas.
+names rewritten with the features of stages 1 and 2: instance binders `[R : C ...]`, calls that
+leave an instance argument to the elaborator, which fills it from the hypotheses in scope and their
+parent projections, and methods, unqualified field names whose structure argument is such a slot.
+`OrderedRing` and `OrderedField` are the spike's (Feijoa/Experiments/InstanceArgs); `Ring` is the
+spike's without its stage-3 declared instances. `ApartRing` and `Field` pass instances to them as
+`{{e}}`. The script copies lib/ to a scratch directory, replaces the five modules, checks each with
+`feijoa check`, and compares every declaration statement of its emitted V1 with the original
+module's. It exits non-zero on any difference. It also counts the hierarchy paths `X.a.b` that
+remain.
 """
 import pathlib
 import re

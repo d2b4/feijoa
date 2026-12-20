@@ -41,16 +41,16 @@ section OfNat
 
   def of_nat_zero : of_nat.{u} plus z o 0 = z := <i> z
 
-  def of_nat_one : of_nat.{u} plus z o 1 = o := SR.semiring_plus_monoid.monoid_unit_r o
+  def of_nat_one : of_nat.{u} plus z o 1 = o := monoid_unit_r o
 
   theorem of_nat_add (n : Nat) :
       Pi (m : Nat) -> of_nat.{u} plus z o (add n m) = plus (of_nat.{u} plus z o n) (of_nat.{u} plus z o m) :=
     match n with
-    | zero => fun m => sym.{u} (SR.semiring_plus_monoid.monoid_unit_l (of_nat.{u} plus z o m))
+    | zero => fun m => sym.{u} (monoid_unit_l (of_nat.{u} plus z o m))
     | succ k => fun m =>
         trans.{u}
           (ap.{u, u} (plus o) (of_nat_add.{u} k m))
-          (SR.semiring_plus_monoid.sg_assoc o (of_nat.{u} plus z o k) (of_nat.{u} plus z o m))
+          (sg_assoc o (of_nat.{u} plus z o k) (of_nat.{u} plus z o m))
     end
 
   theorem of_nat_mul (n : Nat) :
@@ -64,7 +64,7 @@ section OfNat
             (ap.{u, u} (plus (of_nat.{u} plus z o m)) (of_nat_mul.{u} k m))
             (trans.{u}
               (ap.{u, u} (fun w => plus w (mult (of_nat.{u} plus z o k) (of_nat.{u} plus z o m)))
-                (sym.{u} (SR.semiring_mult_monoid.monoid_unit_l (of_nat.{u} plus z o m))))
+                (sym.{u} (monoid_unit_l (of_nat.{u} plus z o m))))
               (sym.{u} (SR.semiring_distr_r o (of_nat.{u} plus z o k) (of_nat.{u} plus z o m)))))
     end
 end OfNat
@@ -104,33 +104,28 @@ section OrderedRingLemmas
   include OR
 
   theorem ordered_ring_plus_le_r (x y z0 : A) (p : le x y) : le (plus x z0) (plus y z0) :=
-    transport.{u, v} (fun w => le w (plus y z0))
-      (OR.ordered_ring_ring.ring_plus_group.abgroup_comm z0 x)
-      (transport.{u, v} (fun w => le (plus z0 x) w)
-        (OR.ordered_ring_ring.ring_plus_group.abgroup_comm z0 y)
+    transport.{u, v} (fun w => le w (plus y z0)) (abgroup_comm z0 x)
+      (transport.{u, v} (fun w => le (plus z0 x) w) (abgroup_comm z0 y)
         (OR.ordered_ring_plus_le_l z0 x y p))
 
   theorem ordered_ring_plus_le_cancel_l (x y z0 : A) (p : le (plus x y) (plus x z0)) : le y z0 :=
-    (fun (G : IsAbGroup.{u} plus z neg) =>
-      let e : Pi (w : A) -> plus (neg x) (plus x w) = w :=
-        fun w =>
-          trans.{u} (G.sg_assoc (neg x) x w)
-            (trans.{u} (ap.{u, u} (fun v => plus v w) (G.group_inv_l x)) (G.monoid_unit_l w))
-      in
-      transport.{u, v} (fun w => le w z0) (e y)
-        (transport.{u, v} (fun w => le (plus (neg x) (plus x y)) w) (e z0)
-          (OR.ordered_ring_plus_le_l (neg x) (plus x y) (plus x z0) p)))
-      OR.ordered_ring_ring.ring_plus_group
+    let e : Pi (w : A) -> plus (neg x) (plus x w) = w :=
+      fun w =>
+        trans.{u} (sg_assoc (neg x) x w)
+          (trans.{u} (ap.{u, u} (fun v => plus v w) (group_inv_l x)) (monoid_unit_l w))
+    in
+    transport.{u, v} (fun w => le w z0) (e y)
+      (transport.{u, v} (fun w => le (plus (neg x) (plus x y)) w) (e z0)
+        (OR.ordered_ring_plus_le_l (neg x) (plus x y) (plus x z0) p))
 
   theorem ordered_ring_plus_le (x y z0 w : A) (p : le x y) (q : le z0 w) :
       le (plus x z0) (plus y w) :=
-    OR.ordered_ring_partial_order.preorder_transitive (plus x z0) (plus y z0) (plus y w)
+    preorder_transitive (plus x z0) (plus y z0) (plus y w)
       (ordered_ring_plus_le_r.{u, v} x y z0 p)
       (OR.ordered_ring_plus_le_l y z0 w q)
 
   theorem ordered_ring_plus_nonneg (x y : A) (p : le z x) (q : le z y) : le z (plus x y) :=
-    transport.{u, v} (fun v => le v (plus x y))
-      (OR.ordered_ring_ring.ring_plus_group.monoid_unit_l z)
+    transport.{u, v} (fun v => le v (plus x y)) (monoid_unit_l z)
       (ordered_ring_plus_le.{u, v} z x z y p q)
 end OrderedRingLemmas
 
@@ -198,27 +193,21 @@ section StrictOrderedRingLemmas
 
   theorem strict_ordered_ring_plus_lt_l (x y z0 : A) (p : lt y z0) : lt (plus x y) (plus x z0) :=
     snd (SOR.strict_ordered_ring_lt_iff (plus x y) (plus x z0))
-      (SOR.strict_ordered_ring_ordered_ring.ordered_ring_plus_le_l x y z0
-         (strict_ordered_ring_lt_le.{u, v, w} y z0 p),
+      (ordered_ring_plus_le_l x y z0 (strict_ordered_ring_lt_le.{u, v, w} y z0 p),
        fun q =>
-         strict_ordered_ring_lt_not_le.{u, v, w} y z0 p
-           (ordered_ring_plus_le_cancel_l.{u, v} x z0 y q))
+         strict_ordered_ring_lt_not_le.{u, v, w} y z0 p (ordered_ring_plus_le_cancel_l.{u, v} x z0 y q))
 
   theorem strict_ordered_ring_plus_lt_r (x y z0 : A) (p : lt x y) : lt (plus x z0) (plus y z0) :=
-    transport.{u, w} (fun v0 => lt v0 (plus y z0))
-      (SOR.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.abgroup_comm z0 x)
-      (transport.{u, w} (fun v0 => lt (plus z0 x) v0)
-        (SOR.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.abgroup_comm z0 y)
+    transport.{u, w} (fun v0 => lt v0 (plus y z0)) (abgroup_comm z0 x)
+      (transport.{u, w} (fun v0 => lt (plus z0 x) v0) (abgroup_comm z0 y)
         (strict_ordered_ring_plus_lt_l.{u, v, w} z0 x y p))
 
   theorem strict_ordered_ring_lt_plus_pos (x d : A) (p : lt z d) : lt x (plus x d) :=
-    transport.{u, w} (fun v0 => lt v0 (plus x d))
-      (SOR.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.monoid_unit_r x)
+    transport.{u, w} (fun v0 => lt v0 (plus x d)) (monoid_unit_r x)
       (strict_ordered_ring_plus_lt_l.{u, v, w} x z d p)
 
   theorem strict_ordered_ring_mult_pos (x y : A) (p : lt z x) (q : lt z y) : lt z (mult x y) :=
-    transport.{u, w} (fun v0 => lt v0 (mult x y))
-      (ring_mult_0_r.{u} x)
+    transport.{u, w} (fun v0 => lt v0 (mult x y)) (ring_mult_0_r.{u} x)
       (SOR.strict_ordered_ring_mult_lt_l x z y p q)
 end StrictOrderedRingLemmas
 

@@ -681,6 +681,26 @@ mutual
         lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m g) lvls? v1Lvls = true →
         V2ArgsMatch ctx (lookupQualMetaModes ctx.metaEnv m g) v2Args v1Args →
         V2Matches ctx v2Expr v1Expr
+    /-- A method (ADR-19 rule 3, `docs/design/instance-args.md`): an unqualified `f` that no
+        binder, `let` or global claims, and that exactly one visible structure `S` declares as a
+        field (`resolveMethod`), is the projection `S_f` applied to `S`'s parameters, an instance
+        slot for the receiver (`methodModes`) and the author's arguments. The `V1` spine reaches
+        the receiver, so no author argument stands in the receiver's place. -/
+    | methodApp {ctx f lvls? sMod sName n v1Lvls v2Expr v1Expr v2Args v1Args} :
+        collectV2App v2Expr = (.var f lvls?, v2Args) →
+        collectSApp v1Expr = (.qvar sMod (structProjName sName f) v1Lvls, v1Args) →
+        memName f ctx.tctx = false →
+        nameMatchable ctx f = true →
+        noGlobalUnqual ctx f = true →
+        resolveMethod ctx.metaEnv ctx.curMod ctx.impMods f = some (sMod, sName) →
+        projStepArity? ctx.metaEnv sMod (structProjName sName f) = some (n + 1) →
+        n + 1 ≤ v1Args.length →
+        lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv sMod (structProjName sName f))
+          lvls? v1Lvls = true →
+        V2ArgsMatch ctx
+          (methodModes n (lookupQualMetaModes ctx.metaEnv sMod (structProjName sName f)))
+          v2Args v1Args →
+        V2Matches ctx v2Expr v1Expr
     | noImpApp {ctx f u f' u'} : implicitGlobalHead ctx (.app f u) = false →
         V2Matches ctx f f' → V2Matches ctx u u' →
         V2Matches ctx (.app f u) (.app f' u')
@@ -1720,6 +1740,40 @@ theorem checkV2Wrap_sound {go : ValCtx → V2Expr → SExpr → Bool}
   · exact .annWrap (ih _ _ _ h)
   · cases h
 
+/-- Stage 5: a method application (ADR-19 rule 3). -/
+theorem checkV2MethodApp_sound {go : ValCtx → V2Expr → SExpr → Bool}
+    (ih : ∀ ctx e v1, go ctx e v1 = true → V2Matches ctx e v1)
+    {ctx e v1} (h : checkV2MethodApp go ctx e v1 = true) : V2Matches ctx e v1 := by
+  unfold checkV2MethodApp at h
+  split at h
+  · rename_i f lvls? v2Args hC2
+    split at h
+    · rename_i m p v1Lvls v1Args hC1
+      split at h
+      · cases h
+      · rename_i hMem
+        split at h
+        · cases h
+        · rename_i hOk
+          split at h
+          · cases h
+          · rename_i sMod sName hRes
+            split at h
+            · cases h
+            · rename_i hMP
+              split at h
+              · rename_i n hAr
+                simp only [Bool.and_eq_true] at h hOk hMP
+                obtain ⟨⟨hLen, hLvl⟩, hArgs⟩ := h
+                have hm := modNameEq_true_iff.mp hMP.1
+                have hp := nameEq_true_iff.mp hMP.2
+                subst hm; subst hp
+                exact .methodApp hC2 hC1 hMem hOk.1 hOk.2 hRes hAr (Nat.le_of_ble_eq_true hLen)
+                  hLvl (checkV2Args_sound ih hArgs)
+              · cases h
+    · cases h
+  · cases h
+
 
 theorem checkV2Matches_sound :
     ∀ {fuel ctx e v1}, checkV2Matches fuel ctx e v1 = true → V2Matches ctx e v1
@@ -1728,11 +1782,12 @@ theorem checkV2Matches_sound :
       have ih : ∀ ctx' e' v1', checkV2Matches fuel ctx' e' v1' = true → V2Matches ctx' e' v1' :=
         fun _ _ _ hx => checkV2Matches_sound hx
       simp only [checkV2Matches, Bool.or_eq_true] at h
-      rcases h with ((h1 | h2) | h3) | h4
+      rcases h with (((h1 | h2) | h3) | h4) | h5
       · exact checkV2Direct_sound ih h1
       · exact checkV2LetZeta_sound ih h2
       · exact checkV2AppSpine_sound ih h3
       · exact checkV2Wrap_sound ih h4
+      · exact checkV2MethodApp_sound ih h5
 
 /-! ## 5. Declaration, Module & Multi-Module Certification (`checkV2ValidatedModules_sound`) -/
 

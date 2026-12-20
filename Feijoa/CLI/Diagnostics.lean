@@ -687,6 +687,13 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "INSTANCE_AMBIGUOUS",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"several hypotheses or parent projections fit the instance type{goalSuffix} in '{dStr}' ({candStr}); pass one with '\{\{e}}'" }
+  | .ambiguousMethod mod decl sp f structs =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      let sStr := ", ".intercalate (structs.map fun (m, n) => s!"{modNameToString m}.{nameToString n}")
+      { severity := .error, stage := .elab, code := "METHOD_AMBIGUOUS",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"'{nameToString f}' in '{dStr}' is a field of several structures ({sStr}), so it names no one method; project it from an instance as 'e.{nameToString f}'" }
   | .instBinderNotClass mod decl sp x =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
