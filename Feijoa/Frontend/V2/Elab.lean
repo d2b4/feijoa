@@ -3336,8 +3336,13 @@ def elabV2DeclDrained (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec
     let astFuel := fuel + 512
     let expParams := (d.params.filter fun p => p.mode == .explicit).map (·.name)
     let allParams := d.params.map (·.name)
+    -- The specs go in with their spans erased. Elaboration reads them only through
+    -- `lookupGlobalUnqualSpecs`, which ignores spans (`resolveVisibleUnqual_eraseSpan`), so no
+    -- result changes; a successful elaboration then depends on the specs only up to spans, which
+    -- the LSP server's warm-path completeness uses (`elabV2Decl_specs_congr`, issue #416).
     let envTy : ElabEnv :=
-      { fuel := fuel, mod := mod, impMods := impMods, impSpecs := impSpecs, decl := d.name, span := d.span,
+      { fuel := fuel, mod := mod, impMods := impMods, impSpecs := impSpecs.map V2ImportSpec.eraseSpan,
+        decl := d.name, span := d.span,
         levelParams := d.levelParams, globals := globals,
         explicitParams := [], allParams := [], atBodyRoot := false, activeRec? := none }
     let env : ElabEnv :=

@@ -4,6 +4,7 @@ import Feijoa.LSP.Index
 import Feijoa.LSP.Server
 import Feijoa.LSP.IO.Sound
 import Feijoa.LSP.BeqSound
+import Feijoa.LSP.CheckpointElab
 
 /-!
 # Soundness of `feijoa lsp`'s Incremental Prefix Checker (`Feijoa.LSP.Sound`, Issue #138)
@@ -44,28 +45,6 @@ open Feijoa.CLI
 
 private def eraseCtxImpSpans (ctx : ValCtx) : ValCtx :=
   { ctx with impSpecs := ctx.impSpecs.map V2ImportSpec.eraseSpan }
-
-private theorem resolveStructMetaParentsSpecs_eraseSpan (env : V2MetaEnv) (curMod : ModName)
-    (specs : List V2ImportSpec) (sm : V2StructMeta) :
-    resolveStructMetaParentsSpecs env curMod (specs.map V2ImportSpec.eraseSpan) sm =
-      resolveStructMetaParentsSpecs env curMod specs sm := by
-  unfold resolveStructMetaParentsSpecs
-  congr 1
-  apply List.map_congr_left
-  intro p _
-  unfold resolveStructParentModSpecs
-  cases p.parentMod? with
-  | some _ => rfl
-  | none => simp [resolveMetaUnqual_eraseSpan]
-
-private theorem resolveStructMetaParentsSpecs_congr {env : V2MetaEnv} {curMod : ModName}
-    {ss1 ss2 : List V2ImportSpec}
-    (hSpecs : ss1.map V2ImportSpec.eraseSpan = ss2.map V2ImportSpec.eraseSpan)
-    (sm : V2StructMeta) :
-    resolveStructMetaParentsSpecs env curMod ss1 sm =
-      resolveStructMetaParentsSpecs env curMod ss2 sm := by
-  rw [← resolveStructMetaParentsSpecs_eraseSpan env curMod ss1 sm,
-      ← resolveStructMetaParentsSpecs_eraseSpan env curMod ss2 sm, hSpecs]
 
 private theorem varVisibleUnqual_erase (ctx : ValCtx) (x : Name) :
     varVisibleUnqual (eraseCtxImpSpans ctx) x = varVisibleUnqual ctx x := by
@@ -466,15 +445,6 @@ private theorem checkV2ParamsBody_erase (fuel : Nat) :
           | none => rfl
           | some sd => exact checkV2BodyRecSuf_erase fuel ctx sd p ps body _
 
-private theorem impSpecs_mods_of_eraseSpan {ss1 ss2 : List V2ImportSpec}
-    (h : ss1.map V2ImportSpec.eraseSpan = ss2.map V2ImportSpec.eraseSpan) :
-    ss1.map (·.mod) = ss2.map (·.mod) := by
-  have h1 : (ss1.map V2ImportSpec.eraseSpan).map (·.mod) = ss1.map (·.mod) := by
-    simp [List.map_map, Function.comp_def, V2ImportSpec.eraseSpan]
-  have h2 : (ss2.map V2ImportSpec.eraseSpan).map (·.mod) = ss2.map (·.mod) := by
-    simp [List.map_map, Function.comp_def, V2ImportSpec.eraseSpan]
-  rw [← h1, ← h2, h]
-
 /-- Acceptance of `checkV2DeclMatches` is completely invariant under erasing spans on both
     `V2Decl` (`d1.eraseSpan = d2.eraseSpan`) and `List V2ImportSpec` (`ss1` vs `ss2`). -/
 theorem checkV2DeclMatches_congr {fuel : Nat} {env : V2MetaEnv} {curMod : ModName}
@@ -631,7 +601,7 @@ inductive CheckpointsValid (fuel : Nat) (curMod : ModName) (impSpecs : List V2Im
       CheckpointsValid fuel curMod impSpecs ck.metaEnvAfter ck.checkStateAfter cks envEnd stEnd →
       CheckpointsValid fuel curMod impSpecs env st (ck :: cks) envEnd stEnd
 
-private theorem checkpointsValid_append {fuel : Nat} {curMod : ModName} {impSpecs : List V2ImportSpec} :
+theorem checkpointsValid_append {fuel : Nat} {curMod : ModName} {impSpecs : List V2ImportSpec} :
     ∀ {env0 env1 env2 : V2MetaEnv} {st0 st1 st2 : CheckState} {cks1 cks2 : List DeclCheckpoint},
       CheckpointsValid fuel curMod impSpecs env0 st0 cks1 env1 st1 →
       CheckpointsValid fuel curMod impSpecs env1 st1 cks2 env2 st2 →
@@ -640,7 +610,7 @@ private theorem checkpointsValid_append {fuel : Nat} {curMod : ModName} {impSpec
   | _, _, _, _, _, _, _ :: _, _, .cons hV hM hC hRest, h2 =>
       .cons hV hM hC (checkpointsValid_append hRest h2)
 
-private theorem checkpointsValid_congr_specs {fuel : Nat} {curMod : ModName}
+theorem checkpointsValid_congr_specs {fuel : Nat} {curMod : ModName}
     {ss1 ss2 : List V2ImportSpec}
     (hSpecs : ss1.map V2ImportSpec.eraseSpan = ss2.map V2ImportSpec.eraseSpan) :
     ∀ {env0 envEnd : V2MetaEnv} {st0 stEnd : CheckState} {cks : List DeclCheckpoint},
@@ -662,7 +632,7 @@ private theorem checkpointsValid_congr_specs {fuel : Nat} {curMod : ModName}
         rw [← impSpecs_mods_of_eraseSpan hSpecs]; exact hC
       exact .cons hV2 hM2 hC2 (checkpointsValid_congr_specs hSpecs hRest)
 
-private theorem checkpointsValid_to_checks {fuel : Nat} {curMod : ModName} {impSpecs : List V2ImportSpec} :
+theorem checkpointsValid_to_checks {fuel : Nat} {curMod : ModName} {impSpecs : List V2ImportSpec} :
     ∀ {env0 envEnd : V2MetaEnv} {st0 stEnd : CheckState} {cks : List DeclCheckpoint},
       CheckpointsValid fuel curMod impSpecs env0 st0 cks envEnd stEnd →
       checkV2DeclsMatches (fuel + 512) curMod impSpecs env0 (cks.map (·.v2Decl)) (cks.map (·.sDecl)) = .ok envEnd ∧
@@ -866,13 +836,16 @@ def ModPrefixEntryInv (e : ModPrefixEntry) : Prop :=
   DepSourcesParsed e.depSources e.v2Deps ∧
   checkDepsPrefix e.fuel e.v2Deps = .ok (e.v1Deps, e.metaEnv, e.globals, e.checkState)
 
-/-- Invariant for one cached `DeclPrefixEntry` in `ServerState.declPrefixCache`. -/
+/-- Invariant for one cached `DeclPrefixEntry` in `ServerState.declPrefixCache`: its checkpoints
+    run from the state after its dependencies, through the validator and kernel
+    (`CheckpointsValid`) and through elaboration (`CheckpointsElab`, issue #416). -/
 def DeclPrefixEntryInv (e : DeclPrefixEntry) : Prop :=
-  ∃ v2Deps v1Deps metaEnvDeps globalsDeps stDeps metaEnvEnd stEnd,
+  ∃ v2Deps v1Deps metaEnvDeps globalsDeps stDeps metaEnvEnd stEnd globalsEnd,
     DepSourcesParsed e.depSources v2Deps ∧
     checkDepsPrefix e.fuel v2Deps = .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps) ∧
     e.impMods = e.impSpecs.map (·.mod) ∧
-    CheckpointsValid e.fuel e.mod e.impSpecs metaEnvDeps stDeps e.checkpoints metaEnvEnd stEnd
+    CheckpointsValid e.fuel e.mod e.impSpecs metaEnvDeps stDeps e.checkpoints metaEnvEnd stEnd ∧
+    CheckpointsElab e.fuel e.mod e.impSpecs globalsDeps e.checkpoints globalsEnd
 
 /-- Declarative validity of an accepted `DocSnapshot` (`snap.checkedOk = true`):
     `snap.text` and its resolved dependency sources parse into an acyclic `V2` module graph
@@ -1247,7 +1220,9 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                         depEntry.metaEnv depEntry.checkState prevCks metaEnvStart checkStateStart ∧
                       ListRel2 (fun ck d => V2Decl.beqNoSpan ck.v2Decl d = true)
                         prevCks (rootMod.decls.take prevCks.length) ∧
-                      rootMod.decls = rootMod.decls.take prevCks.length ++ rootMod.decls.drop prevCks.length := by
+                      rootMod.decls = rootMod.decls.take prevCks.length ++ rootMod.decls.drop prevCks.length ∧
+                      CheckpointsElab stAfterDeps.fuel rootMod.name rootImpSpecs
+                        depEntry.globals prevCks globalsStart := by
                     unfold lookupDeclPrefix at hLDP
                     dsimp only at hLDP
                     cases hFindD : stAfterDeps.declPrefixCache.find? (fun e =>
@@ -1260,7 +1235,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                         rw [hFindD] at hLDP
                         simp only [List.getLast?, Prod.mk.injEq] at hLDP
                         obtain ⟨rfl, rfl, rfl, rfl⟩ := hLDP
-                        exact ⟨.nil, .nil, rfl⟩
+                        exact ⟨.nil, .nil, rfl, .nil⟩
                     | some hitD =>
                         have hMemD := List.mem_of_find?_eq_some hFindD
                         have hPredD := List.find?_some hFindD
@@ -1284,7 +1259,15 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                           dsimp only at h1
                           cases hLast : (matchDeclPrefix hitD.checkpoints rootMod.decls).getLast? <;>
                             rw [hLast] at h1 <;> exact h1
-                        rw [hPrevEq, hMetaStartEq, hStStartEq]
+                        have hGlobStartEq : globalsStart =
+                            (match (matchDeclPrefix hitD.checkpoints rootMod.decls).getLast? with
+                             | some ck => ck.globalsAfter
+                             | none => depEntry.globals) := by
+                          have h1 := (congrArg (fun p => p.2.1) hLDP).symm
+                          dsimp only at h1
+                          cases hLast : (matchDeclPrefix hitD.checkpoints rootMod.decls).getLast? <;>
+                            rw [hLast] at h1 <;> exact h1
+                        rw [hPrevEq, hMetaStartEq, hStStartEq, hGlobStartEq]
                         obtain ⟨hP3, hSpecsBeq⟩ := Bool.and_eq_true _ _ |>.mp hPredD
                         obtain ⟨hP2, _⟩ := Bool.and_eq_true _ _ |>.mp hP3
                         obtain ⟨hP1, hFuelDBeq⟩ := Bool.and_eq_true _ _ |>.mp hP2
@@ -1293,8 +1276,8 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                         have hSrcDEq : hitD.depSources = depSources := eq_of_beq hSrcDBeq
                         have hFuelDEq : hitD.fuel = stAfterDeps.fuel := eq_of_beq hFuelDBeq
                         have hSpecsErase := V2ImportSpecs.beqNoSpan_eq hSpecsBeq
-                        obtain ⟨v2Deps0, v1Deps0, metaEnv0, globals0, stDeps0, envEnd0, stEnd0,
-                          hParsed0, hChk0, _, hCks0⟩ := hInvAfterDeps.declCacheOk hitD hMemD
+                        obtain ⟨v2Deps0, v1Deps0, metaEnv0, globals0, stDeps0, envEnd0, stEnd0, gEnd0,
+                          hParsed0, hChk0, _, hCks0, hElab0⟩ := hInvAfterDeps.declCacheOk hitD hMemD
                         rw [hSrcDEq] at hParsed0
                         have hDeps0Eq : v2Deps0 = deps := depSourcesParsed_det hParsed0 hCurDepParsed
                         rw [hDeps0Eq, hFuelDEq, hFuelAfter] at hChk0
@@ -1304,17 +1287,27 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                           congrArg (fun p => p.2.1) hTuple
                         have hStEq : stDeps0 = depEntry.checkState :=
                           congrArg (fun p => p.2.2.2) hTuple
+                        have hGlobEq : globals0 = depEntry.globals :=
+                          congrArg (fun p => p.2.2.1) hTuple
                         rw [hModEq, hFuelDEq, hMetaEq, hStEq] at hCks0
+                        rw [hModEq, hFuelDEq, hGlobEq] at hElab0
                         have hCksRootSpecs := checkpointsValid_congr_specs hSpecsErase hCks0
-                        exact matchDeclPrefix_spec rootMod.decls hCksRootSpecs
-                  obtain ⟨hPrevValid, hPrevF2, hSplitDecls⟩ := hPrevSpec
+                        obtain ⟨hV, hF2, hSp⟩ := matchDeclPrefix_spec rootMod.decls hCksRootSpecs
+                        obtain ⟨restD, hRestD⟩ := matchDeclPrefix_prefix hitD.checkpoints rootMod.decls
+                        rw [hRestD] at hElab0
+                        exact ⟨hV, hF2, hSp,
+                          checkpointsElab_prefix (checkpointsElab_congr_specs hSpecsErase hElab0)⟩
+                  obtain ⟨hPrevValid, hPrevF2, hSplitDecls, hPrevElab⟩ := hPrevSpec
+                  have hIncrElab := checkDeclsIncremental_elab stAfterDeps.fuel rootMod.name rootImpSpecs
+                    globalsStart globalsStart metaEnvStart checkStateStart
+                    (rootMod.decls.drop prevCks.length) [] .nil
                   have hIncrSpec := checkDeclsIncremental_spec stAfterDeps.fuel rootMod.name rootImpSpecs
                     globalsStart metaEnvStart metaEnvStart checkStateStart checkStateStart
                     (rootMod.decls.drop prevCks.length) [] .nil
                   cases hIncr : checkDeclsIncremental stAfterDeps.fuel rootMod.name rootImpSpecs
                       globalsStart metaEnvStart checkStateStart (rootMod.decls.drop prevCks.length) [] with
                   | failed okPrefixCks globalsAtFail stAtFail failedAndRest ferr =>
-                      rw [hIncr] at hIncrSpec
+                      rw [hIncr] at hIncrSpec hIncrElab
                       obtain ⟨metaEnvFail, hOkPrefValid⟩ := hIncrSpec
                       have hAllPrefValid := checkpointsValid_append hPrevValid hOkPrefValid
                       have hDeclEntryInv : DeclPrefixEntryInv
@@ -1322,16 +1315,16 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                             impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel,
                             checkpoints := prevCks ++ okPrefixCks } :=
                         ⟨deps, depEntry.v1Deps, depEntry.metaEnv, depEntry.globals, depEntry.checkState,
-                         metaEnvFail, stAtFail, hCurDepParsed,
+                         metaEnvFail, stAtFail, globalsAtFail, hCurDepParsed,
                          by rw [hFuelAfter]; exact hDepsChkOk,
-                         hRootImpsEq.symm, hAllPrefValid⟩
+                         hRootImpsEq.symm, hAllPrefValid, checkpointsElab_append hPrevElab hIncrElab⟩
                       try dsimp only
                       refine ⟨⟨hInvAfterDeps.modCacheOk,
                         upsertDeclPrefix_inv hInvAfterDeps.declCacheOk hDeclEntryInv,
                         upsertSnapshot_false_inv hInvAfterDeps.snapsOk rfl⟩, ?_⟩
                       intro hOk; simp [findSnapshot, upsertSnapshot] at hOk
                   | allOk newCks globalsEnd metaEnvEnd stEnd =>
-                      rw [hIncr] at hIncrSpec
+                      rw [hIncr] at hIncrSpec hIncrElab
                       obtain ⟨hNewValid, _⟩ := hIncrSpec
                       have hAllValid := checkpointsValid_append hPrevValid hNewValid
                       have hDeclEntryInv : DeclPrefixEntryInv
@@ -1339,9 +1332,9 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                             impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel,
                             checkpoints := prevCks ++ newCks } :=
                         ⟨deps, depEntry.v1Deps, depEntry.metaEnv, depEntry.globals, depEntry.checkState,
-                         metaEnvEnd, stEnd, hCurDepParsed,
+                         metaEnvEnd, stEnd, globalsEnd, hCurDepParsed,
                          by rw [hFuelAfter]; exact hDepsChkOk,
-                         hRootImpsEq.symm, hAllValid⟩
+                         hRootImpsEq.symm, hAllValid, checkpointsElab_append hPrevElab hIncrElab⟩
                       have hPrevTargetVal :
                           checkV2DeclsMatches (st.fuel + 512) rootMod.name rootImpSpecs
                             depEntry.metaEnv (rootMod.decls.take prevCks.length) (prevCks.map (·.sDecl)) =

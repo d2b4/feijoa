@@ -3965,6 +3965,32 @@ example :
         (·.checkedOk) = some true :=
   @Feijoa.LSP.analyzeDocument_checkedOk_complete_cold
 
+/-! Issue #416: resuming from stored declaration checkpoints accepts what batch accepts -/
+
+example :
+    ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName}
+      {ss impSpecs : List Feijoa.Frontend.V2.V2ImportSpec}
+      {metaEnvDeps metaEnvCk metaEnvEnd : Feijoa.Frontend.V2.V2MetaEnv}
+      {globalsDeps globalsCk globalsEnd : List Feijoa.Frontend.V2.GlobalInfo}
+      {stDeps stCk stEnd : Feijoa.Frontend.CheckState}
+      {ds : List Feijoa.Frontend.V2.V2Decl} {sds : List Feijoa.Frontend.SDecl}
+      {pre rest : List Feijoa.LSP.DeclCheckpoint},
+      Feijoa.LSP.CheckpointsValid fuel curMod ss metaEnvDeps stDeps (pre ++ rest) metaEnvCk stCk →
+      Feijoa.LSP.CheckpointsElab fuel curMod ss globalsDeps (pre ++ rest) globalsCk →
+      ss.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan =
+        impSpecs.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan →
+      Feijoa.Frontend.V2.elabV2Decls fuel curMod impSpecs globalsDeps ds = .ok (sds, globalsEnd) →
+      Feijoa.Frontend.V2.checkV2DeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps ds sds =
+        .ok metaEnvEnd →
+      Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps sds = .ok stEnd →
+      pre.map (·.v2Decl) = ds.take pre.length →
+      ∃ cks, Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs
+        (match pre.getLast? with | some ck => ck.globalsAfter | none => globalsDeps)
+        (match pre.getLast? with | some ck => ck.metaEnvAfter | none => metaEnvDeps)
+        (match pre.getLast? with | some ck => ck.checkStateAfter | none => stDeps)
+        (ds.drop pre.length) [] = .allOk cks globalsEnd metaEnvEnd stEnd :=
+  @Feijoa.LSP.checkDeclsIncremental_warm_complete
+
 #print axioms Feijoa.LSP.V2Decl.beqNoSpan_eq
 #print axioms Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq
 #print axioms Feijoa.LSP.checkV2DeclMatches_congr
@@ -3977,6 +4003,7 @@ example :
 #print axioms Feijoa.LSP.checkDeclsIncremental_complete
 #print axioms Feijoa.LSP.checkV2CharModules_coldPath
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_complete_cold
+#print axioms Feijoa.LSP.checkDeclsIncremental_warm_complete
 
 /-! ## Issue #150: `PrettyV1` `parseChars` Round-Trip & `ElabIR` Binder-Hygiene / Hint-Reconstruction Specs -/
 
