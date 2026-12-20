@@ -1191,7 +1191,7 @@ for k in "${!lub398[@]}"; do
   fi
 done
 
-echo "  -> Testing the V2 linarith tactic (#324): the 138 corpus goals, a generic ordered field, generated names, passed terms, and ten refusals for their stated reasons"
+echo "  -> Testing the V2 linarith tactic (#324): the 138 corpus goals, a generic ordered field, generated names, passed terms, goals coded as Empty, and twelve refusals for their stated reasons"
 mkdir -p "$scratch/linarith"
 "$feijoa_bin" check --root lib examples/v2/LinarithCorpus.fj > "$scratch/linarith/corpus.out"
 lin_ok=$(grep -c '^  theorem V2.LinarithCorpus\..* (assumptions: \[\])$' "$scratch/linarith/corpus.out" || true)
@@ -1209,6 +1209,7 @@ import Hierarchy.Field
 import Hierarchy.OrderedRing
 import Hierarchy.RingTactic
 import Hierarchy.LinarithTactic
+import Foundations.Truncation
 import Numbers.Rationals
 import Numbers.RationalsRing
 import Numbers.RationalsField
@@ -1242,11 +1243,17 @@ theorem introduced (x y : Q) : lt_Q x y -> lt_Q x (plus_Q y one_Q) :=
   by { intro h; linarith isorderedfield_Q }
 -- `linarith` stays an ordinary name outside a tactic block.
 theorem linarith (x : Q) : x = x := <i> x
+-- A goal that reduces to `Empty` is read as `Empty`: its code, as such and as it arrives under
+-- `truncRecProp isPropEmpty` (issue #428).
+theorem code (x : Q) (h : lt_Q x x) : El (cEmpty 0) :=
+  by { linarith isorderedfield_Q }
+theorem codeTrunc (x y : Q) (h : lt_Q x y) (h2 : lt_Q y x) (t : Trunc Unit) : Empty :=
+  truncRecProp.{0, 0} isPropEmpty (fun (_ : Unit) => by { linarith isorderedfield_Q }) t
 FJ
 "$feijoa_bin" check --root lib "$scratch/linarith/LinGen.fj" > "$scratch/linarith/gen.out"
 lin_gen=$(grep -c '^  theorem LinGen\..* (assumptions: \[\])$' "$scratch/linarith/gen.out" || true)
-if [[ "$lin_gen" -ne 7 ]]; then
-  echo "ERROR: expected 7 theorems of LinGen.fj accepted with no assumptions, got $lin_gen" >&2
+if [[ "$lin_gen" -ne 9 ]]; then
+  echo "ERROR: expected 9 theorems of LinGen.fj accepted with no assumptions, got $lin_gen" >&2
   cat "$scratch/linarith/gen.out" >&2
   exit 1
 fi
@@ -1274,7 +1281,11 @@ printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y
 printf '%s\ntheorem bad (x y : Q) (h : lt_Q x y) : lt_Q x y :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/NoImport.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) : lt_Q x y :=\n  by { linarith isorderedfield_Q, Q_plus_comm }\n' "$lin_hdr" > "$scratch/linarith/BadTerm.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (c : Bool) (h : Path Bool c true) : lt_Q x (plus_Q x one_Q) :=\n  by { linarith isorderedfield_Q, h }\n' "$lin_hdr" > "$scratch/linarith/WrongCarrier.fj"
-for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" NamesFalse:"does not follow from the hypotheses" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" NotGoal:"the goal is not 'lt t s'" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type"; do
+# A goal coded as `Empty` is still refused when it does not follow (before #428 it was refused
+# as no goal at all), and the code of another type is not read as `Empty`.
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y) : El (cEmpty 0) :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CodeFalse.fj"
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x : Q) (h : lt_Q x x) : El (cUnit 0) :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CodeUnit.fj"
+for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" NamesFalse:"does not follow from the hypotheses" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" NotGoal:"the goal is not 'lt t s'" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type" CodeFalse:"does not follow from the hypotheses by linear arithmetic (goal: El (cEmpty 0))" CodeUnit:"nor 'Empty' (goal: El (cUnit 0))"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e

@@ -1278,12 +1278,17 @@ def runOneTactic
                 else return none
             | _, _, _ => return none
           let targZ ← z st1 g.target
+          -- A goal that only reduces to `Empty`, such as its code `El (cEmpty l)` under
+          -- `truncRecProp isPropEmpty`, is read as `Empty` (issue #428).
           let goalShape ← match targZ with
             | .leaf .empty => pure (some none)
             | _ => do
                 match ← classify st1 targZ with
                 | some r => pure (some (some r))
-                | none => pure none
+                | none =>
+                    match ← ctx.whnf st1 g.lctx targZ with
+                    | .leaf .empty => pure (some none)
+                    | _ => pure none
           let some goalShape := goalShape | throw (linFail st1 .notOrderGoal)
           -- The hypotheses in scope, then the terms passed.
           let inScope ← (List.range g.lctx.length).foldlM (init := ([] : List (ETm × Linarith.Rel × ETm × ETm × Bool)))
