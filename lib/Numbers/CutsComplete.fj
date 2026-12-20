@@ -1,0 +1,203 @@
+-- Ported from Quince: theories/Numbers/CutsComplete.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Completeness of the Dedekind cuts under excluded middle: a predicate `E` on cuts that is merely
+-- bounded above and merely inhabited has a least upper bound. A rational is below the bound when
+-- it is below some member of `E`, and above it when some smaller rational is above every member.
+-- The two predicates quantify over cuts, one universe above the cuts' own predicates; excluded
+-- middle decides them to `Unit` or `Empty`, which brings them back down without a resizing
+-- axiom. Locatedness of the bound also uses excluded middle. Quince cites the HoTT Book's remark
+-- (iii) on p. 377 (first edition) for deciding a proposition into the booleans; the statement is
+-- the least upper bound property, not the Book's Dedekind completeness (Corollary 11.2.16).
+--
+-- The section's `ExcludedMiddle` context is an explicit first argument `lem` on each declaration
+-- that uses it (a definition, as in `Numbers.CutsField`). `decide_prop`, `decide_prop_in` and
+-- `decide_prop_out` are universe-polymorphic, as Rocq's are; the bound decides propositions about
+-- cuts, which live in `U 1`, so `lub_lower`, `lub_upper`, `lub_cut` and the theorems take
+-- `ExcludedMiddle.{1}`. Rocq's `HProp` predicates on cuts are `HProp.{0}`, the level of a cut's
+-- own predicates. `Build_HProp T` is the pair of `T` and its proof of `isProp`, and an `HProp`
+-- used as a type is `fst`. `merely` is `Trunc`, `tr` is `inTrunc`, and `Trunc_rec` and
+-- `Trunc_functor` into a proposition are `truncRecProp`. Quince's one `linarith`, `s < s + 1`,
+-- is `Numbers.Cuts`'s `Q_lt_plus_one`, itself a `linarith` call. `Defined` is `def`, `Qed` is
+-- `theorem`, and the `Example` is a `theorem`. No helper is needed: no field of `lub_cut` runs a
+-- tactic.
+
+module Numbers.CutsComplete
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.Cuts
+import Numbers.CutsOrder
+
+-- ============================================================================
+-- 1. Deciding a proposition into the lowest universe
+-- ============================================================================
+
+def decide_prop.{u} (lem : ExcludedMiddle.{u}) (P : U u) (hP : isProp.{u} P) : HProp.{0} :=
+  (match lem P hP return (_. U 0) with
+   | inl _ => Unit
+   | inr _ => Empty
+   end,
+   match lem P hP
+     return (d. isProp.{0} (match d return (_. U 0) with | inl _ => Unit | inr _ => Empty end)) with
+   | inl _ => isPropUnit
+   | inr _ => isPropEmpty
+   end)
+
+theorem decide_prop_in.{u} (lem : ExcludedMiddle.{u}) (P : U u) (hP : isProp.{u} P) :
+    P -> fst (decide_prop.{u} lem P hP) :=
+  fun p =>
+    match lem P hP return (d. match d return (_. U 0) with | inl _ => Unit | inr _ => Empty end) with
+    | inl _ => tt
+    | inr n => n p
+    end
+
+theorem decide_prop_out.{u} (lem : ExcludedMiddle.{u}) (P : U u) (hP : isProp.{u} P) :
+    fst (decide_prop.{u} lem P hP) -> P :=
+  match lem P hP return (d. (match d return (_. U 0) with | inl _ => Unit | inr _ => Empty end) -> P) with
+  | inl p => fun (_ : Unit) => p
+  | inr n => fun (e : Empty) => emptyRec (_. P) e
+  end
+
+-- ============================================================================
+-- 2. Upper bounds and least upper bounds of predicates on cuts
+-- ============================================================================
+
+def is_upper_bound_cut (E : Cut -> HProp.{0}) (m : Cut) : U 1 :=
+  Pi (x : Cut) -> fst (E x) -> cut_le x m
+
+def is_lub_cut (E : Cut -> HProp.{0}) (m : Cut) : U 1 :=
+  is_upper_bound_cut E m * (Pi (b : Cut) -> is_upper_bound_cut E b -> cut_le m b)
+
+-- ============================================================================
+-- 3. The least upper bound
+-- ============================================================================
+
+def lub_lower (lem : ExcludedMiddle.{1}) (E : Cut -> HProp.{0}) (q : Q) : HProp.{0} :=
+  decide_prop.{1} lem (Trunc (Sigma (x : Cut) * (fst (E x) * fst (x.lower q)))) isPropTrunc.{1}
+
+def lub_upper (lem : ExcludedMiddle.{1}) (E : Cut -> HProp.{0}) (r : Q) : HProp.{0} :=
+  decide_prop.{1} lem
+    (Trunc (Sigma (s : Q) * (lt_Q s r * (Pi (x : Cut) -> fst (E x) -> fst (x.upper s)))))
+    isPropTrunc.{1}
+
+def lub_cut (lem : ExcludedMiddle.{1}) (E : Cut -> HProp.{0})
+    (hb : Trunc (Sigma (m : Cut) * is_upper_bound_cut E m))
+    (hi : Trunc (Sigma (x : Cut) * fst (E x))) : Cut :=
+  let LP : Q -> U 1 := fun (q : Q) => Trunc (Sigma (x : Cut) * (fst (E x) * fst (x.lower q))) in
+  let UP : Q -> U 1 :=
+    fun (r : Q) => Trunc (Sigma (s : Q) * (lt_Q s r * (Pi (x : Cut) -> fst (E x) -> fst (x.upper s)))) in
+  Cut_mk (lub_lower lem E) (lub_upper lem E)
+    (truncRecProp.{1, 0} isPropTrunc.{0}
+      (fun (w : Sigma (x : Cut) * fst (E x)) =>
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (v : Sigma (q : Q) * fst ((fst w).lower q)) =>
+            inTrunc (fst v,
+              decide_prop_in.{1} lem (LP (fst v)) isPropTrunc.{1} (inTrunc (fst w, (snd w, snd v)))))
+          (fst w).cut_lower_inhabited)
+      hi)
+    (truncRecProp.{1, 0} isPropTrunc.{0}
+      (fun (w : Sigma (m : Cut) * is_upper_bound_cut E m) =>
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (v : Sigma (s : Q) * fst ((fst w).upper s)) =>
+            inTrunc (plus_Q (fst v) one_Q,
+              decide_prop_in.{1} lem (UP (plus_Q (fst v) one_Q)) isPropTrunc.{1}
+                (inTrunc (fst v, (Q_lt_plus_one (fst v),
+                  fun (x : Cut) (ex : fst (E x)) => cut_le_upper x (fst w) (fst v) (snd w x ex) (snd v))))))
+          (fst w).cut_upper_inhabited)
+      hb)
+    (fun (q : Q) =>
+      ((fun (h : fst (lub_lower lem E q)) =>
+         truncRecProp.{1, 0} isPropTrunc.{0}
+           (fun (w : Sigma (x : Cut) * (fst (E x) * fst (x.lower q))) =>
+             truncRecProp.{0, 0} isPropTrunc.{0}
+               (fun (v : Sigma (r : Q) * (lt_Q q r * fst ((fst w).lower r))) =>
+                 inTrunc (fst v, (fst (snd v),
+                   decide_prop_in.{1} lem (LP (fst v)) isPropTrunc.{1} (inTrunc (fst w, (fst (snd w), snd (snd v)))))))
+               (fst ((fst w).cut_lower_rounded q) (snd (snd w))))
+           (decide_prop_out.{1} lem (LP q) isPropTrunc.{1} h)),
+       (fun (h : Trunc (Sigma (r : Q) * (lt_Q q r * fst (lub_lower lem E r)))) =>
+         truncRecProp.{0, 0} (snd (lub_lower lem E q))
+           (fun (v : Sigma (r : Q) * (lt_Q q r * fst (lub_lower lem E r))) =>
+             decide_prop_in.{1} lem (LP q) isPropTrunc.{1}
+               (truncRecProp.{1, 1} isPropTrunc.{1}
+                 (fun (w : Sigma (x : Cut) * (fst (E x) * fst (x.lower (fst v)))) =>
+                   inTrunc (fst w, (fst (snd w), lower_down (fst w) q (fst v) (fst (snd v)) (snd (snd w)))))
+                 (decide_prop_out.{1} lem (LP (fst v)) isPropTrunc.{1} (snd (snd v)))))
+           h)))
+    (fun (r : Q) =>
+      ((fun (h : fst (lub_upper lem E r)) =>
+         truncRecProp.{1, 0} isPropTrunc.{0}
+           (fun (v : Sigma (s : Q) * (lt_Q s r * (Pi (x : Cut) -> fst (E x) -> fst (x.upper s)))) =>
+             inTrunc (Q_mid (fst v) r, (Q_mid_lt_r (fst v) r (fst (snd v)),
+               decide_prop_in.{1} lem (UP (Q_mid (fst v) r)) isPropTrunc.{1}
+                 (inTrunc (fst v, (Q_mid_lt_l (fst v) r (fst (snd v)), snd (snd v)))))))
+           (decide_prop_out.{1} lem (UP r) isPropTrunc.{1} h)),
+       (fun (h : Trunc (Sigma (q : Q) * (lt_Q q r * fst (lub_upper lem E q)))) =>
+         truncRecProp.{0, 0} (snd (lub_upper lem E r))
+           (fun (v : Sigma (q : Q) * (lt_Q q r * fst (lub_upper lem E q))) =>
+             decide_prop_in.{1} lem (UP r) isPropTrunc.{1}
+               (truncRecProp.{1, 1} isPropTrunc.{1}
+                 (fun (w : Sigma (s : Q) * (lt_Q s (fst v) * (Pi (x : Cut) -> fst (E x) -> fst (x.upper s)))) =>
+                   inTrunc (fst w, (Q_lt_trans (fst w) (fst v) r (fst (snd w)) (fst (snd v)), snd (snd w))))
+                 (decide_prop_out.{1} lem (UP (fst v)) isPropTrunc.{1} (snd (snd v)))))
+           h)))
+    (fun (q : Q) (hl : fst (lub_lower lem E q)) (hu : fst (lub_upper lem E q)) =>
+      truncRecProp.{1, 0} isPropEmpty
+        (fun (w : Sigma (x : Cut) * (fst (E x) * fst (x.lower q))) =>
+          truncRecProp.{1, 0} isPropEmpty
+            (fun (v : Sigma (s : Q) * (lt_Q s q * (Pi (x : Cut) -> fst (E x) -> fst (x.upper s)))) =>
+              Q_lt_irrefl q
+                (Q_lt_trans q (fst v) q
+                  (lower_lt_upper (fst w) q (fst v) (snd (snd w)) (snd (snd v) (fst w) (fst (snd w))))
+                  (fst (snd v))))
+            (decide_prop_out.{1} lem (UP q) isPropTrunc.{1} hu))
+        (decide_prop_out.{1} lem (LP q) isPropTrunc.{1} hl))
+    (fun (q r : Q) (p : lt_Q q r) =>
+      inTrunc
+        (match lem (Trunc (Sigma (x : Cut) * (fst (E x) * fst (x.lower q)))) isPropTrunc.{1}
+           return (_. Sum (fst (lub_lower lem E q)) (fst (lub_upper lem E r))) with
+         | inl y => inl (decide_prop_in.{1} lem (LP q) isPropTrunc.{1} y)
+         | inr n =>
+             inr (decide_prop_in.{1} lem (UP r) isPropTrunc.{1}
+               (inTrunc (Q_mid q r, (Q_mid_lt_r q r p,
+                 fun (x : Cut) (ex : fst (E x)) =>
+                   truncRecProp.{0, 0} (snd (x.upper (Q_mid q r)))
+                     (fun (s : Sum (fst (x.lower q)) (fst (x.upper (Q_mid q r)))) =>
+                       match s return (_. fst (x.upper (Q_mid q r))) with
+                       | inl l => emptyRec _ (n (inTrunc (x, (ex, l))))
+                       | inr u => u
+                       end)
+                     (x.cut_located q (Q_mid q r) (Q_mid_lt_l q r p))))))
+         end))
+
+theorem lub_cut_is_lub (lem : ExcludedMiddle.{1}) (E : Cut -> HProp.{0})
+    (hb : Trunc (Sigma (m : Cut) * is_upper_bound_cut E m))
+    (hi : Trunc (Sigma (x : Cut) * fst (E x))) : is_lub_cut E (lub_cut lem E hb hi) :=
+  (fun (x : Cut) (ex : fst (E x)) (q : Q) (l : fst (x.lower q)) =>
+     decide_prop_in.{1} lem (Trunc (Sigma (y : Cut) * (fst (E y) * fst (y.lower q)))) isPropTrunc.{1} (inTrunc (x, (ex, l))),
+   fun (b : Cut) (hb2 : is_upper_bound_cut E b) (q : Q) (l : fst (lub_lower lem E q)) =>
+     truncRecProp.{1, 0} (snd (b.lower q))
+       (fun (w : Sigma (x : Cut) * (fst (E x) * fst (x.lower q))) =>
+         hb2 (fst w) (fst (snd w)) q (snd (snd w)))
+       (decide_prop_out.{1} lem (Trunc (Sigma (y : Cut) * (fst (E y) * fst (y.lower q)))) isPropTrunc.{1} l))
+
+theorem cut_completeness (lem : ExcludedMiddle.{1}) (E : Cut -> HProp.{0}) :
+    Trunc (Sigma (m : Cut) * is_upper_bound_cut E m) -> Trunc (Sigma (x : Cut) * fst (E x)) ->
+    Sigma (m : Cut) * is_lub_cut E m :=
+  fun hb hi => (lub_cut lem E hb hi, lub_cut_is_lub lem E hb hi)
+
+theorem decide_prop_unit.{u} (lem : ExcludedMiddle.{u}) : fst (decide_prop.{u} lem Unit isPropUnit) :=
+  decide_prop_in.{u} lem Unit isPropUnit tt

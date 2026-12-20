@@ -1,0 +1,54 @@
+-- Kernel-checked V1 statement snapshot for Numbers.CutsComplete
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.CutsComplete
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.Cuts
+import Numbers.CutsOrder
+import Numbers.CutsComplete
+
+def decide_prop_reviewed.{u} : Pi (lem : El ExcludedMiddle.{u}) -> Pi (P : U u) -> Pi (hP : El (isProp.{u} P)) -> El HProp.{0} :=
+  Numbers.CutsComplete.decide_prop.{u}
+
+def decide_prop_in_reviewed.{u} : Pi (lem : El ExcludedMiddle.{u}) -> Pi (P : U u) -> Pi (hP : El (isProp.{u} P)) -> Pi (_ : El P) -> El (fst (((decide_prop.{u} lem) P) hP)) :=
+  Numbers.CutsComplete.decide_prop_in.{u}
+
+def decide_prop_out_reviewed.{u} : Pi (lem : El ExcludedMiddle.{u}) -> Pi (P : U u) -> Pi (hP : El (isProp.{u} P)) -> Pi (_ : El (fst (((decide_prop.{u} lem) P) hP))) -> El P :=
+  Numbers.CutsComplete.decide_prop_out.{u}
+
+def is_upper_bound_cut_reviewed : Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (m : El Cut) -> U 1 :=
+  Numbers.CutsComplete.is_upper_bound_cut
+
+def is_lub_cut_reviewed : Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (m : El Cut) -> U 1 :=
+  Numbers.CutsComplete.is_lub_cut
+
+def lub_lower_reviewed : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (q : El Q) -> El HProp.{0} :=
+  Numbers.CutsComplete.lub_lower
+
+def lub_upper_reviewed : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (r : El Q) -> El HProp.{0} :=
+  Numbers.CutsComplete.lub_upper
+
+def lub_cut_reviewed : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (hb : Trunc (Sigma (m : El Cut) * El ((is_upper_bound_cut E) m))) -> Pi (hi : Trunc (Sigma (x : El Cut) * El (fst (E x)))) -> El Cut :=
+  Numbers.CutsComplete.lub_cut
+
+def lub_cut_is_lub_reviewed : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (hb : Trunc (Sigma (m : El Cut) * El ((is_upper_bound_cut E) m))) -> Pi (hi : Trunc (Sigma (x : El Cut) * El (fst (E x)))) -> El ((is_lub_cut E) ((((lub_cut lem) E) hb) hi)) :=
+  Numbers.CutsComplete.lub_cut_is_lub
+
+def cut_completeness_reviewed : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (_ : Trunc (Sigma (m : El Cut) * El ((is_upper_bound_cut E) m))) -> Pi (_ : Trunc (Sigma (x : El Cut) * El (fst (E x)))) -> Sigma (m : El Cut) * El ((is_lub_cut E) m) :=
+  Numbers.CutsComplete.cut_completeness
+
+def decide_prop_unit_reviewed.{u} : Pi (lem : El ExcludedMiddle.{u}) -> El (fst (((decide_prop.{u} lem) (cUnit u)) isPropUnit)) :=
+  Numbers.CutsComplete.decide_prop_unit.{u}
