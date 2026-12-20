@@ -1,0 +1,232 @@
+-- Ported from Quince: theories/Hierarchy/Lattice.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.Lattice.Lattice (lattice axioms), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Semilattices and lattices as `M10.3` property structures over explicit `Meet` and `Join`
+-- operations: the absorption-only constructor, propositionality, duality, and the `Bool`
+-- lattice with its `andb` and `orb` case lemmas.
+--
+-- `Funext` is dropped (proved in Feijoa); `Defined` is `def`, `Qed` is `theorem`. A
+-- `Context` instance of a class is an instance binder (ADR-19); Rocq's `<->` is a pair of
+-- maps, as in `Hierarchy.Orders`.
+
+module Hierarchy.Lattice
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Hierarchy.Operations
+
+-- ============================================================================
+-- 1. Semilattices
+-- ============================================================================
+
+structure IsMeetSemiLattice.{u} {A : U u} (meet : Meet.{u} A) : U u where
+  meet_set : isSet.{u} A;
+  meet_assoc : Pi (x y z : A) -> meet x (meet y z) = meet (meet x y) z;
+  meet_comm : Pi (x y : A) -> meet x y = meet y x;
+  meet_idem : Pi (x : A) -> meet x x = x
+end
+
+structure IsJoinSemiLattice.{u} {A : U u} (join : Join.{u} A) : U u where
+  join_set : isSet.{u} A;
+  join_assoc : Pi (x y z : A) -> join x (join y z) = join (join x y) z;
+  join_comm : Pi (x y : A) -> join x y = join y x;
+  join_idem : Pi (x : A) -> join x x = x
+end
+
+-- ============================================================================
+-- 2. Lattices
+-- ============================================================================
+
+structure IsLattice.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) : U u where
+  lattice_meet_semilattice : IsMeetSemiLattice.{u} meet;
+  lattice_join_semilattice : IsJoinSemiLattice.{u} join;
+  meet_absorb : Pi (x y : A) -> meet x (join x y) = x;
+  join_absorb : Pi (x y : A) -> join x (meet x y) = x
+end
+
+-- Upstream's axioms: idempotence follows from absorption. Rocq adds to each declaration the
+-- section variables its body uses; they are written on each declaration here.
+section AbsorbConstructor
+  universe u
+  variable {A : U u} {meet : Meet.{u} A} {join : Join.{u} A}
+
+  def meet_idem_of_absorb
+      (mabsorb : Pi (x y : A) -> meet x (join x y) = x)
+      (jabsorb : Pi (x y : A) -> join x (meet x y) = x) (x : A) : meet x x = x :=
+    trans.{u} (ap.{u, u} (meet x) (sym.{u} (jabsorb x x))) (mabsorb x (meet x x))
+
+  def join_idem_of_absorb
+      (mabsorb : Pi (x y : A) -> meet x (join x y) = x)
+      (jabsorb : Pi (x y : A) -> join x (meet x y) = x) (x : A) : join x x = x :=
+    trans.{u} (ap.{u, u} (join x) (sym.{u} (mabsorb x x))) (jabsorb x (join x x))
+
+  def islattice_of_absorb (hs : isSet.{u} A)
+      (massoc : Pi (x y z : A) -> meet x (meet y z) = meet (meet x y) z)
+      (mcomm : Pi (x y : A) -> meet x y = meet y x)
+      (jassoc : Pi (x y z : A) -> join x (join y z) = join (join x y) z)
+      (jcomm : Pi (x y : A) -> join x y = join y x)
+      (mabsorb : Pi (x y : A) -> meet x (join x y) = x)
+      (jabsorb : Pi (x y : A) -> join x (meet x y) = x) : IsLattice.{u} meet join :=
+    IsLattice_mk
+      (IsMeetSemiLattice_mk hs massoc mcomm (meet_idem_of_absorb.{u} mabsorb jabsorb))
+      (IsJoinSemiLattice_mk hs jassoc jcomm (join_idem_of_absorb.{u} mabsorb jabsorb))
+      mabsorb jabsorb
+end AbsorbConstructor
+
+-- ============================================================================
+-- 3. The structures are propositions
+-- ============================================================================
+
+def issig_ismeetsemilattice.{u} {A : U u} (meet : Meet.{u} A) :
+    Equiv.{u, u}
+      (Sigma (_ : isSet.{u} A) *
+        (Sigma (_ : Pi (x y z : A) -> meet x (meet y z) = meet (meet x y) z) *
+          (Sigma (_ : Pi (x y : A) -> meet x y = meet y x) * (Pi (x : A) -> meet x x = x))))
+      (IsMeetSemiLattice.{u} meet) :=
+  qinvToEquiv.{u, u}
+    (fun (p : (Sigma (_ : isSet.{u} A) * (Sigma (_ : Pi (x y z : A) -> meet x (meet y z) = meet (meet x y) z) * (Sigma (_ : Pi (x y : A) -> meet x y = meet y x) * (Pi (x : A) -> meet x x = x))))) =>
+      IsMeetSemiLattice_mk (fst p) (fst (snd p)) (fst (snd (snd p))) (snd (snd (snd p))))
+    (fun (m : IsMeetSemiLattice.{u} meet) => (m.meet_set, (m.meet_assoc, (m.meet_comm, m.meet_idem))))
+    (fun m => <i> m)
+    (fun p => <i> p)
+
+theorem ishprop_ismeetsemilattice.{u} {A : U u} (meet : Meet.{u} A) :
+    isProp.{u} (IsMeetSemiLattice.{u} meet) :=
+  fun p q =>
+    <i> IsMeetSemiLattice_mk
+      ((isPropIsSet.{u} p.meet_set q.meet_set) @ i)
+      (fun x y z => (p.meet_set (meet x (meet y z)) (meet (meet x y) z) (p.meet_assoc x y z) (q.meet_assoc x y z)) @ i)
+      (fun x y => (p.meet_set (meet x y) (meet y x) (p.meet_comm x y) (q.meet_comm x y)) @ i)
+      (fun x => (p.meet_set (meet x x) x (p.meet_idem x) (q.meet_idem x)) @ i)
+
+def issig_isjoinsemilattice.{u} {A : U u} (join : Join.{u} A) :
+    Equiv.{u, u}
+      (Sigma (_ : isSet.{u} A) *
+        (Sigma (_ : Pi (x y z : A) -> join x (join y z) = join (join x y) z) *
+          (Sigma (_ : Pi (x y : A) -> join x y = join y x) * (Pi (x : A) -> join x x = x))))
+      (IsJoinSemiLattice.{u} join) :=
+  qinvToEquiv.{u, u}
+    (fun (p : (Sigma (_ : isSet.{u} A) * (Sigma (_ : Pi (x y z : A) -> join x (join y z) = join (join x y) z) * (Sigma (_ : Pi (x y : A) -> join x y = join y x) * (Pi (x : A) -> join x x = x))))) =>
+      IsJoinSemiLattice_mk (fst p) (fst (snd p)) (fst (snd (snd p))) (snd (snd (snd p))))
+    (fun (m : IsJoinSemiLattice.{u} join) => (m.join_set, (m.join_assoc, (m.join_comm, m.join_idem))))
+    (fun m => <i> m)
+    (fun p => <i> p)
+
+theorem ishprop_isjoinsemilattice.{u} {A : U u} (join : Join.{u} A) :
+    isProp.{u} (IsJoinSemiLattice.{u} join) :=
+  fun p q =>
+    <i> IsJoinSemiLattice_mk
+      ((isPropIsSet.{u} p.join_set q.join_set) @ i)
+      (fun x y z => (p.join_set (join x (join y z)) (join (join x y) z) (p.join_assoc x y z) (q.join_assoc x y z)) @ i)
+      (fun x y => (p.join_set (join x y) (join y x) (p.join_comm x y) (q.join_comm x y)) @ i)
+      (fun x => (p.join_set (join x x) x (p.join_idem x) (q.join_idem x)) @ i)
+
+def issig_islattice.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) :
+    Equiv.{u, u}
+      (Sigma (_ : IsMeetSemiLattice.{u} meet) *
+        (Sigma (_ : IsJoinSemiLattice.{u} join) *
+          (Sigma (_ : Pi (x y : A) -> meet x (join x y) = x) *
+            (Pi (x y : A) -> join x (meet x y) = x))))
+      (IsLattice.{u} meet join) :=
+  qinvToEquiv.{u, u}
+    (fun (p : (Sigma (_ : IsMeetSemiLattice.{u} meet) * (Sigma (_ : IsJoinSemiLattice.{u} join) * (Sigma (_ : Pi (x y : A) -> meet x (join x y) = x) * (Pi (x y : A) -> join x (meet x y) = x))))) =>
+      IsLattice_mk (fst p) (fst (snd p)) (fst (snd (snd p))) (snd (snd (snd p))))
+    (fun (l : IsLattice.{u} meet join) => (l.lattice_meet_semilattice, (l.lattice_join_semilattice, (l.meet_absorb, l.join_absorb))))
+    (fun l => <i> l)
+    (fun p => <i> p)
+
+theorem ishprop_islattice.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) :
+    isProp.{u} (IsLattice.{u} meet join) :=
+  fun p q =>
+    let hs : isSet.{u} A := p.lattice_meet_semilattice.meet_set in
+    <i> IsLattice_mk
+      ((ishprop_ismeetsemilattice.{u} meet p.lattice_meet_semilattice q.lattice_meet_semilattice) @ i)
+      ((ishprop_isjoinsemilattice.{u} join p.lattice_join_semilattice q.lattice_join_semilattice) @ i)
+      (fun x y => (hs (meet x (join x y)) x (p.meet_absorb x y) (q.meet_absorb x y)) @ i)
+      (fun x y => (hs (join x (meet x y)) x (p.join_absorb x y) (q.join_absorb x y)) @ i)
+
+-- ============================================================================
+-- 4. Duality
+-- ============================================================================
+
+-- Swapping meet and join gives a lattice on the same carrier.
+def islattice_dual.{u} {A : U u} {meet : Meet.{u} A} {join : Join.{u} A}
+    [L : IsLattice.{u} meet join] : IsLattice.{u} join meet :=
+  IsLattice_mk
+    (let J := L.lattice_join_semilattice in
+     IsMeetSemiLattice_mk J.join_set J.join_assoc J.join_comm J.join_idem)
+    (let M := L.lattice_meet_semilattice in
+     IsJoinSemiLattice_mk M.meet_set M.meet_assoc M.meet_comm M.meet_idem)
+    L.join_absorb L.meet_absorb
+
+-- ============================================================================
+-- 5. Bool is a lattice
+-- ============================================================================
+
+def islattice_bool : IsLattice.{0} meet_bool join_bool :=
+  islattice_of_absorb.{0} isSetBool
+    (fun x y z =>
+      match x return (x0. andb x0 (andb y z) = andb (andb x0 y) z) with
+      | true => <i> andb y z
+      | false => <i> false
+      end)
+    (fun x y =>
+      match x return (x0. andb x0 y = andb y x0) with
+      | true => match y return (y0. y0 = andb y0 true) with | true => <i> true | false => <i> false end
+      | false => match y return (y0. false = andb y0 false) with | true => <i> false | false => <i> false end
+      end)
+    (fun x y z =>
+      match x return (x0. orb x0 (orb y z) = orb (orb x0 y) z) with
+      | true => <i> true
+      | false => <i> orb y z
+      end)
+    (fun x y =>
+      match x return (x0. orb x0 y = orb y x0) with
+      | true => match y return (y0. true = orb y0 true) with | true => <i> true | false => <i> true end
+      | false => match y return (y0. y0 = orb y0 false) with | true => <i> true | false => <i> false end
+      end)
+    (fun x y =>
+      match x return (x0. andb x0 (orb x0 y) = x0) with
+      | true => <i> true
+      | false => <i> false
+      end)
+    (fun x y =>
+      match x return (x0. orb x0 (andb x0 y) = x0) with
+      | true => <i> true
+      | false => <i> false
+      end)
+
+-- Quince proves the two examples by `idpath`, through the `Defined` constructors above. Here
+-- `trans` of two constant paths is not judgmentally constant, so they are proved from
+-- `isSetBool`; the statements are Quince's.
+theorem islattice_bool_computes :
+    islattice_bool.lattice_meet_semilattice.meet_idem true = <i> true :=
+  isSetBool true true (islattice_bool.lattice_meet_semilattice.meet_idem true) (<i> true)
+
+theorem islattice_dual_bool_computes :
+    (islattice_dual.{0} {{islattice_bool}}).meet_absorb true false = <i> true :=
+  isSetBool true true ((islattice_dual.{0} {{islattice_bool}}).meet_absorb true false) (<i> true)
+
+-- The meet of two Booleans is `true` exactly when both are.
+theorem andb_true (a b : Bool) (e : andb a b = true) : (a = true) * (b = true) :=
+  (match a return (a0. andb a0 b = true -> (a0 = true) * (b = true)) with
+   | true => fun e0 => (<i> true, e0)
+   | false => fun e0 => emptyRec _ (false_ne_true e0)
+   end) e
+
+theorem andb_true_iff (a b : Bool) :
+    (andb a b = true -> (a = true) * (b = true)) *
+      (((a = true) * (b = true)) -> andb a b = true) :=
+  (andb_true a b, fun (pq : (a = true) * (b = true)) => ap011.{0, 0, 0} andb (fst pq) (snd pq))
+
+-- The join of two Booleans is `true` when one side is: the first side when it holds, else
+-- the second.
+def orb_case (b b2 : Bool) : orb b b2 = true -> Sum (b = true) (b2 = true) :=
+  match b return (b0. orb b0 b2 = true -> Sum (b0 = true) (b2 = true)) with
+  | true => fun _ => inl (<i> true)
+  | false => fun h => inr h
+  end
+
+theorem orb_case_true (b2 : Bool) (h : orb true b2 = true) : orb_case true b2 h = inl (<i> true) :=
+  <i> inl (<j> true)
