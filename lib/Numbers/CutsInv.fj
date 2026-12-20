@@ -1,0 +1,283 @@
+-- Ported from Quince: theories/Numbers/CutsInv.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The reciprocal of a positive Dedekind cut. For `x` above zero, a rational `q` is a lower bound
+-- of `1 / x` when merely `q <= 0` or `q b < 1` for some upper bound `b` of `x`, and `r` is an
+-- upper bound when `r` is positive and `r a > 1` for some positive lower bound `a` of `x`.
+-- Locatedness reduces to locatedness of `x` at the reciprocals `1 / r < 1 / q`. Quince cites the
+-- reciprocal the HoTT Book defines for `x > 0` in its proof of Theorem 11.2.4 (first edition,
+-- p. 380), restated, for the definition only.
+--
+-- `Qed` is `theorem`; a `Definition` or `Defined` is `def`, and an `Example` is `theorem`.
+-- `merely` is `Trunc`, `tr` is `inTrunc`, and `Trunc_rec` and `Trunc_functor` into a proposition
+-- are `truncRecProp`. `Build_HProp P` is the pair of `P` and its proof of being a proposition,
+-- and Rocq's `prod A B` and `{a : Q & P a}` are `A * B` and `Sigma (a : Q) * P a`. `/ b` at `Q` is
+-- `inv_Q b`. The section `Positive`'s variables `x` and `px` are written on each declaration
+-- that uses them, as Rocq adds them: `inv_lower` and `inv_upper` take only `x`. A `def` cannot run
+-- tactics, so each proof field of `cut_inv_pos` is a helper theorem named after its field, taking
+-- only the variables it uses (`cut_inv_pos_lower_inhabited`..`cut_inv_pos_located`). Quince's
+-- `linarith`, `cring_paths` and `cfield_paths` are Feijoa's `linarith` and `ring` (issue #405),
+-- the last in field mode with the non-zero hypothesis that Quince's `Q_pos_ne_zero` discharges.
+-- An inner truncation whose type is `fst (inv_lower x q)` carries a typed `let`, an elimination
+-- into it passes `snd (inv_lower x q)`, and an `inl` or `inr` under `truncRecProp isPropTrunc`
+-- is a typed `let`, since the body there is elaborated without its expected type (#432).
+
+module Numbers.CutsInv
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsBox
+import Numbers.CutsSep
+import Numbers.CutsOrder
+
+-- ============================================================================
+-- 1. Reciprocals on the rationals
+-- ============================================================================
+
+theorem Q_inv_mult_cancel (b : Q) : lt_Q zero_Q b -> mult_Q (inv_Q b) b = one_Q :=
+  fun p =>
+    let hb : b = zero_Q -> Empty := Q_pos_ne_zero b p in
+    by { ring isdecfield_Q, hb }
+
+theorem Q_mult_lt_one_of_inv (q b : Q) : lt_Q zero_Q b -> lt_Q q (inv_Q b) -> lt_Q (mult_Q q b) one_Q :=
+  fun p h => Q_lt_rewrite_r (Q_inv_mult_cancel b p) (Q_mult_lt_r b q (inv_Q b) p h)
+
+theorem Q_lt_inv_of_mult (q b : Q) : lt_Q zero_Q b -> lt_Q (mult_Q q b) one_Q -> lt_Q q (inv_Q b) :=
+  fun p h =>
+    let h_prime : lt_Q (mult_Q (mult_Q q b) (inv_Q b)) (mult_Q one_Q (inv_Q b)) :=
+      Q_mult_lt_r (inv_Q b) (mult_Q q b) one_Q (Q_inv_pos b p) h in
+    let hb : b = zero_Q -> Empty := Q_pos_ne_zero b p in
+    let e : mult_Q (mult_Q q b) (inv_Q b) = q := by { ring isdecfield_Q, hb } in
+    Q_lt_rewrite_l e (Q_lt_rewrite_r (Q_mult_1_l (inv_Q b)) h_prime)
+
+theorem Q_gt_one_of_inv (r a : Q) : lt_Q zero_Q a -> lt_Q (inv_Q a) r -> lt_Q one_Q (mult_Q r a) :=
+  fun p h => Q_lt_rewrite_l (Q_inv_mult_cancel a p) (Q_mult_lt_r a (inv_Q a) r p h)
+
+theorem Q_inv_lt_of_gt_one (r a : Q) : lt_Q zero_Q a -> lt_Q one_Q (mult_Q r a) -> lt_Q (inv_Q a) r :=
+  fun p h =>
+    let h_prime : lt_Q (mult_Q one_Q (inv_Q a)) (mult_Q (mult_Q r a) (inv_Q a)) :=
+      Q_mult_lt_r (inv_Q a) one_Q (mult_Q r a) (Q_inv_pos a p) h in
+    let ha : a = zero_Q -> Empty := Q_pos_ne_zero a p in
+    let e : mult_Q (mult_Q r a) (inv_Q a) = r := by { ring isdecfield_Q, ha } in
+    Q_lt_rewrite_l (Q_mult_1_l (inv_Q a)) (Q_lt_rewrite_r e h_prime)
+
+theorem Q_inv_lt_inv (q r : Q) : lt_Q zero_Q q -> lt_Q q r -> lt_Q (inv_Q r) (inv_Q q) :=
+  fun pq h =>
+    let pr : lt_Q zero_Q r := Q_lt_trans zero_Q q r pq h in
+    let pqr : lt_Q zero_Q (mult_Q (inv_Q q) (inv_Q r)) :=
+      strict_ordered_ring_mult_pos.{0, 0, 0} isstrictorderedring_Q (inv_Q q) (inv_Q r)
+        (Q_inv_pos q pq) (Q_inv_pos r pr) in
+    let hq : q = zero_Q -> Empty := Q_pos_ne_zero q pq in
+    let hr : r = zero_Q -> Empty := Q_pos_ne_zero r pr in
+    let el : mult_Q q (mult_Q (inv_Q q) (inv_Q r)) = inv_Q r := by { ring isdecfield_Q, hq, hr } in
+    let er : mult_Q r (mult_Q (inv_Q q) (inv_Q r)) = inv_Q q := by { ring isdecfield_Q, hq, hr } in
+    Q_lt_rewrite_l el (Q_lt_rewrite_r er (Q_mult_lt_r (mult_Q (inv_Q q) (inv_Q r)) q r pqr h))
+
+-- ============================================================================
+-- 2. Bounds of a positive cut
+-- ============================================================================
+
+theorem pos_upper (x : Cut) (px : cut_lt cut_zero x) (b : Q) : fst (x.upper b) -> lt_Q zero_Q b :=
+  fun u =>
+    truncRecProp.{0, 0} (ishprop_lt_Q zero_Q b)
+      (fun (w : Sigma (q : Q) * (fst (cut_zero.upper q) * fst (x.lower q))) =>
+        Q_lt_trans zero_Q (fst w) b (fst (snd w)) (lower_lt_upper x (fst w) b (snd (snd w)) u))
+      px
+
+theorem pos_lower (x : Cut) (px : cut_lt cut_zero x) :
+    Trunc (Sigma (a : Q) * (fst (x.lower a) * lt_Q zero_Q a)) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (w : Sigma (q : Q) * (fst (cut_zero.upper q) * fst (x.lower q))) =>
+      inTrunc (fst w, (snd (snd w), fst (snd w))))
+    px
+
+-- ============================================================================
+-- 3. The reciprocal cut
+-- ============================================================================
+
+def inv_lower (x : Cut) (q : Q) : HProp.{0} :=
+  (Trunc (Sum (le_Q q zero_Q) (Sigma (b : Q) * (fst (x.upper b) * lt_Q (mult_Q q b) one_Q))),
+   isPropTrunc.{0})
+
+def inv_upper (x : Cut) (r : Q) : HProp.{0} :=
+  (Trunc (lt_Q zero_Q r *
+     (Sigma (a : Q) * ((fst (x.lower a) * lt_Q zero_Q a) * lt_Q one_Q (mult_Q r a)))),
+   isPropTrunc.{0})
+
+theorem cut_inv_pos_lower_inhabited (x : Cut) : Trunc (Sigma (q : Q) * fst (inv_lower x q)) :=
+  let l : fst (inv_lower x zero_Q) := inTrunc (inl (Q_le_refl zero_Q)) in
+  inTrunc (zero_Q, l)
+
+theorem cut_inv_pos_upper_inhabited (x : Cut) (px : cut_lt cut_zero x) :
+    Trunc (Sigma (r : Q) * fst (inv_upper x r)) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (w : Sigma (a : Q) * (fst (x.lower a) * lt_Q zero_Q a)) =>
+      let pa : lt_Q zero_Q (fst w) := snd (snd w) in
+      let ia : lt_Q zero_Q (inv_Q (fst w)) := Q_inv_pos (fst w) pa in
+      let ia1 : lt_Q (inv_Q (fst w)) (plus_Q (inv_Q (fst w)) one_Q) := by { linarith isorderedfield_Q } in
+      let ia0 : lt_Q zero_Q (plus_Q (inv_Q (fst w)) one_Q) := by { linarith isorderedfield_Q } in
+      let u : fst (inv_upper x (plus_Q (inv_Q (fst w)) one_Q)) :=
+        inTrunc (ia0, (fst w, ((fst (snd w), pa), Q_gt_one_of_inv _ (fst w) pa ia1))) in
+      inTrunc (plus_Q (inv_Q (fst w)) one_Q, u))
+    (pos_lower x px)
+
+theorem cut_inv_pos_lower_rounded (x : Cut) (px : cut_lt cut_zero x) (q : Q) :
+    (fst (inv_lower x q) -> Trunc (Sigma (r : Q) * (lt_Q q r * fst (inv_lower x r)))) *
+    (Trunc (Sigma (r : Q) * (lt_Q q r * fst (inv_lower x r))) -> fst (inv_lower x q)) :=
+  ((fun h =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (s : Sum (le_Q q zero_Q) (Sigma (b : Q) * (fst (x.upper b) * lt_Q (mult_Q q b) one_Q))) =>
+         match s return (_. Trunc (Sigma (r : Q) * (lt_Q q r * fst (inv_lower x r)))) with
+         | inl n =>
+             truncRecProp.{0, 0} isPropTrunc.{0}
+               (fun (wb : Sigma (b : Q) * fst (x.upper b)) =>
+                 let pb : lt_Q zero_Q (fst wb) := pos_upper x px (fst wb) (snd wb) in
+                 let b1 : lt_Q (fst wb) (plus_Q (fst wb) one_Q) := by { linarith isorderedfield_Q } in
+                 let pb1 : lt_Q zero_Q (plus_Q (fst wb) one_Q) := by { linarith isorderedfield_Q } in
+                 let l : fst (inv_lower x (inv_Q (plus_Q (fst wb) one_Q))) :=
+                   inTrunc (inr (fst wb, (snd wb,
+                     Q_mult_lt_one_of_inv _ (fst wb) pb (Q_inv_lt_inv _ _ pb b1)))) in
+                 inTrunc (inv_Q (plus_Q (fst wb) one_Q),
+                   (Q_le_lt_trans _ _ _ n (Q_inv_pos _ pb1), l)))
+               x.cut_upper_inhabited
+         | inr w =>
+             let pb : lt_Q zero_Q (fst w) := pos_upper x px (fst w) (fst (snd w)) in
+             let qi : lt_Q q (inv_Q (fst w)) := Q_lt_inv_of_mult q (fst w) pb (snd (snd w)) in
+             let l : fst (inv_lower x (Q_mid q (inv_Q (fst w)))) :=
+               inTrunc (inr (fst w, (fst (snd w),
+                 Q_mult_lt_one_of_inv _ (fst w) pb (Q_mid_lt_r _ _ qi)))) in
+             inTrunc (Q_mid q (inv_Q (fst w)), (Q_mid_lt_l _ _ qi, l))
+         end)
+       h),
+   (fun h =>
+     truncRecProp.{0, 0} (snd (inv_lower x q))
+       (fun (w : Sigma (r : Q) * (lt_Q q r * fst (inv_lower x r))) =>
+         truncRecProp.{0, 0} (snd (inv_lower x q))
+           (fun (s : Sum (le_Q (fst w) zero_Q)
+                         (Sigma (b : Q) * (fst (x.upper b) * lt_Q (mult_Q (fst w) b) one_Q))) =>
+             inTrunc
+               (match s return (_. Sum (le_Q q zero_Q)
+                                       (Sigma (b : Q) * (fst (x.upper b) * lt_Q (mult_Q q b) one_Q))) with
+                | inl n => inl (Q_lt_le _ _ (Q_lt_le_trans _ _ _ (fst (snd w)) n))
+                | inr wb =>
+                    inr (fst wb, (fst (snd wb),
+                      Q_lt_trans _ _ _
+                        (Q_mult_lt_r (fst wb) q (fst w) (pos_upper x px (fst wb) (fst (snd wb))) (fst (snd w)))
+                        (snd (snd wb))))
+                end))
+           (snd (snd w)))
+       h))
+
+theorem cut_inv_pos_upper_rounded (x : Cut) (r : Q) :
+    (fst (inv_upper x r) -> Trunc (Sigma (q : Q) * (lt_Q q r * fst (inv_upper x q)))) *
+    (Trunc (Sigma (q : Q) * (lt_Q q r * fst (inv_upper x q))) -> fst (inv_upper x r)) :=
+  ((fun h =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : lt_Q zero_Q r *
+                 (Sigma (a : Q) * ((fst (x.lower a) * lt_Q zero_Q a) * lt_Q one_Q (mult_Q r a)))) =>
+         let pa : lt_Q zero_Q (fst (snd w)) := snd (fst (snd (snd w))) in
+         let ar : lt_Q (inv_Q (fst (snd w))) r := Q_inv_lt_of_gt_one r (fst (snd w)) pa (snd (snd (snd w))) in
+         let u : fst (inv_upper x (Q_mid (inv_Q (fst (snd w))) r)) :=
+           inTrunc (Q_lt_trans _ _ _ (Q_inv_pos _ pa) (Q_mid_lt_l _ _ ar),
+             (fst (snd w), ((fst (fst (snd (snd w))), pa),
+               Q_gt_one_of_inv _ (fst (snd w)) pa (Q_mid_lt_l _ _ ar)))) in
+         inTrunc (Q_mid (inv_Q (fst (snd w))) r, (Q_mid_lt_r _ _ ar, u)))
+       h),
+   (fun h =>
+     truncRecProp.{0, 0} (snd (inv_upper x r))
+       (fun (w : Sigma (q : Q) * (lt_Q q r * fst (inv_upper x q))) =>
+         truncRecProp.{0, 0} (snd (inv_upper x r))
+           (fun (v : lt_Q zero_Q (fst w) *
+                     (Sigma (a : Q) * ((fst (x.lower a) * lt_Q zero_Q a) * lt_Q one_Q (mult_Q (fst w) a)))) =>
+             inTrunc (Q_lt_trans _ _ _ (fst v) (fst (snd w)),
+               (fst (snd v), (fst (snd (snd v)),
+                 Q_lt_trans _ _ _ (snd (snd (snd v)))
+                   (Q_mult_lt_r (fst (snd v)) (fst w) r (snd (fst (snd (snd v)))) (fst (snd w)))))))
+           (snd (snd w)))
+       h))
+
+theorem cut_inv_pos_disjoint (x : Cut) (q : Q) :
+    fst (inv_lower x q) -> fst (inv_upper x q) -> Empty :=
+  fun hl hu =>
+    truncRecProp.{0, 0} isPropEmpty
+      (fun (v : lt_Q zero_Q q *
+                (Sigma (a : Q) * ((fst (x.lower a) * lt_Q zero_Q a) * lt_Q one_Q (mult_Q q a)))) =>
+        truncRecProp.{0, 0} isPropEmpty
+          (fun (s : Sum (le_Q q zero_Q) (Sigma (b : Q) * (fst (x.upper b) * lt_Q (mult_Q q b) one_Q))) =>
+            match s return (_. Empty) with
+            | inl n => Q_lt_not_le _ _ (fst v) n
+            | inr wb =>
+                let k : lt_Q (mult_Q q (fst (snd v))) (mult_Q q (fst wb)) :=
+                  Q_mult_lt_l q (fst (snd v)) (fst wb) (fst v)
+                    (lower_lt_upper x (fst (snd v)) (fst wb) (fst (fst (snd (snd v)))) (fst (snd wb))) in
+                Q_lt_irrefl one_Q (Q_lt_trans _ _ _ (Q_lt_trans _ _ _ (snd (snd (snd v))) k) (snd (snd wb)))
+            end)
+          hl)
+      hu
+
+theorem cut_inv_pos_located (x : Cut) (q r : Q) :
+    lt_Q q r -> Trunc (Sum (fst (inv_lower x q)) (fst (inv_upper x r))) :=
+  fun p =>
+    match Q_le_lt_dec q zero_Q return (_. Trunc (Sum (fst (inv_lower x q)) (fst (inv_upper x r)))) with
+    | inl n =>
+        let l : fst (inv_lower x q) := inTrunc (inl n) in
+        let o : Sum (fst (inv_lower x q)) (fst (inv_upper x r)) := inl l in
+        inTrunc o
+    | inr pq =>
+        let pr : lt_Q zero_Q r := Q_lt_trans _ _ _ pq p in
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (s : Sum (fst (x.lower (inv_Q r))) (fst (x.upper (inv_Q q)))) =>
+            match s return (_. Trunc (Sum (fst (inv_lower x q)) (fst (inv_upper x r)))) with
+            | inl l =>
+                truncRecProp.{0, 0} isPropTrunc.{0}
+                  (fun (w : Sigma (a : Q) * (lt_Q (inv_Q r) a * fst (x.lower a))) =>
+                    let pa : lt_Q zero_Q (fst w) := Q_lt_trans _ _ _ (Q_inv_pos r pr) (fst (snd w)) in
+                    let u : fst (inv_upper x r) :=
+                      inTrunc (pr, (fst w, ((snd (snd w), pa),
+                        Q_lt_rewrite_r (Q_mult_comm (fst w) r) (Q_gt_one_of_inv (fst w) r pr (fst (snd w)))))) in
+                    let o : Sum (fst (inv_lower x q)) (fst (inv_upper x r)) := inr u in
+                    inTrunc o)
+                  (fst (x.cut_lower_rounded (inv_Q r)) l)
+            | inr u =>
+                truncRecProp.{0, 0} isPropTrunc.{0}
+                  (fun (w : Sigma (b : Q) * (lt_Q b (inv_Q q) * fst (x.upper b))) =>
+                    let hq : q = zero_Q -> Empty := Q_pos_ne_zero q pq in
+                    let e : mult_Q q (inv_Q q) = one_Q := by { ring isdecfield_Q, hq } in
+                    let l : fst (inv_lower x q) :=
+                      inTrunc (inr (fst w, (snd (snd w),
+                        Q_lt_rewrite_r e (Q_mult_lt_l q (fst w) (inv_Q q) pq (fst (snd w)))))) in
+                    let o : Sum (fst (inv_lower x q)) (fst (inv_upper x r)) := inl l in
+                    inTrunc o)
+                  (fst (x.cut_upper_rounded (inv_Q q)) u)
+            end)
+          (x.cut_located (inv_Q r) (inv_Q q) (Q_inv_lt_inv q r pq p))
+    end
+
+def cut_inv_pos (x : Cut) (px : cut_lt cut_zero x) : Cut :=
+  Cut_mk (inv_lower x) (inv_upper x)
+    (cut_inv_pos_lower_inhabited x) (cut_inv_pos_upper_inhabited x px)
+    (cut_inv_pos_lower_rounded x px) (cut_inv_pos_upper_rounded x)
+    (cut_inv_pos_disjoint x)
+    (cut_inv_pos_located x)
+
+theorem cut_inv_pos_lower_zero (x : Cut) (px : cut_lt cut_zero x) :
+    fst ((cut_inv_pos x px).lower zero_Q) :=
+  inTrunc (inl (Q_le_refl zero_Q))
