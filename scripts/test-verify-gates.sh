@@ -257,7 +257,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "theorem ok' : x' = x' := rfl\n"
         'def rawOk : String := r#"sorry partial unsafe opaque"#\n'
         'def str : String := "sorry"\n'
-        # Issue #36: interpolated strings. A balanced nested literal (as at Feijoa/LSP/Index.lean)
+        # Issue #36: interpolated strings. A balanced nested literal
         # stays hidden; `\{` and a `'}'` character inside `{...}` do not end the interpolation;
         # braces in a plain string are ordinary characters.
         'def interpOk : String := s!"dims: {String.intercalate ", " ["sorry", "partial"]}"\n'

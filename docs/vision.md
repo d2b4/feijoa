@@ -43,7 +43,7 @@ Version 1 succeeds when an author—human or coding agent—can:
 
 Version 1 deliberately leaves these out so the core checker, model, and extractor can finish:
 
-- **Interactive LSP editor and tactic scripting language.** Batch checking, typed holes, and structured JSON diagnostics come first; interactive tactics and LSP belong to v2+ ([design/language.md](design/language.md)).
+- **Tactic scripting language.** Batch checking, typed holes, and structured JSON diagnostics come first; interactive tactics belong to v2+ ([design/language.md](design/language.md)). Text-editor features are not a goal at any version: `feijoa lsp` serves agents ([ADR-26](decisions/adr-26-no-editor-features.md)).
 - **General user-defined inductive and higher inductive type schemas.** Version 1 provides built-in `Empty`, `Unit`, `Bool`, `Nat`, sums, `List`, and `S¹`. General strictly positive inductive families and HIT schemas wait until the fixed core checks, extracts, and has a semantic model.
 - **Full universe polymorphism and level inference.** Version 1 uses explicit universe levels (`U 0`, `U 1`, …) and explicit lifts. Level variables and constraint solving come after `F3`.
 - **Dependent pattern matching without K.** Version 1 compiles surface definitions through explicit dependent eliminators and structural recursion.

@@ -60,10 +60,9 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.runExtracted_extractFromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge (CLI String wrapper only)
     "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
-    # LSP String/UTF-8 boundary theorems (Issues #24, #25, #29, #138)
+    # LSP String/UTF-8 boundary theorems (Issues #24, #29, #138)
     "Feijoa.LSP.percentDecode_percentEncodePath",
     "Feijoa.LSP.uriToFilePath_filePathToUri",
-    "Feijoa.LSP.tokenAtPosition_from_lex",
     "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
     "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
     "Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv",
@@ -386,13 +385,11 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Bridge.extractWith_semantic_adequacy",
     "Feijoa.Bridge.extractV2CharModules_semantic_adequacy",
     "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
-    # LSP URI, cursor-token & module-header boundary theorems (Issues #24, #25, #29)
+    # LSP URI & module-header boundary theorems (Issues #24, #29)
     "Feijoa.LSP.percentDecode_percentEncodePath",
     "Feijoa.LSP.uriToFilePath_filePathToUri",
-    "Feijoa.LSP.tokenAtPosition_from_lex",
     "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
     "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
-    "Feijoa.LSP.declSelFind_ident",
     # V2 cofibration round-trip, alpha-equivalence & pigeonhole freshness (Issues #20, #21, #29)
     "Feijoa.Frontend.V2.scofToECof_ecofToSCof",
     "Feijoa.Frontend.V2.scofAlphaEq_complete",

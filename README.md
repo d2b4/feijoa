@@ -71,7 +71,7 @@ lake exe feijoa check --root lib --cache-dir /tmp/feijoa-cache --trust-cache exa
 python3 tools/feijoa-lsp-ctl.py check examples/v2/LoopSpace.fj
 ```
 
-For an editor or an MCP-capable agent, register one of the stdio servers instead of running it in a shell; each waits for a client on stdin ([guide §2](docs/guide.md#2-interactive-proof-authoring-lsp-warm-cli-daemon--mcp)):
+For an agent that speaks LSP or MCP, register one of the stdio servers instead of running it in a shell; each waits for a client on stdin ([guide §2](docs/guide.md#2-interactive-proof-authoring-lsp-warm-cli-daemon--mcp)):
 
 - LSP 3.17: `lake exe feijoa lsp --root examples/v2 --root lib`
 - MCP: `python3 tools/feijoa-mcp.py` (default: `lib/` as the root, `examples/v2` searched for modules `lib/` does not offer)

@@ -14,6 +14,8 @@ Process notes and architectural decisions in this repository record **current pr
 
 **Security is a non-goal (owner, 2026-12-04).** Feijoa is a local program, and the files it reads, the cache included, are trusted like the sources and the binary. Do not analyze, design or test against an attacker who forges files. A defect matters when an honest input, a corrupted file or a bug in Feijoa can make it report something false ([ADR-23](docs/decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)).
 
+**No text-editor features (owner, 2026-12-20).** Feijoa has no user interface and no text-editor user: `feijoa lsp` serves agents proving theorems. Never add a text-editor feature to Feijoa: hover, go-to-definition, completion, document outlines or symbols, semantic highlighting, queries by cursor position, or editor client packaging ([ADR-26](docs/decisions/adr-26-no-editor-features.md)). If an agent needs something one of these features used to give, that is a new question for the owner, not a reason to restore the feature.
+
 **Judgment over literal instruction (owner, 2026-12-11).** "I think theres a problem in that you need literal instruction and arent showing enough taste and judgement." A session therefore:
 - **Chooses work by its value to the product.** The library, extraction of checked mathematics, and defects that honest input reaches come first. Hardening against a bug that no honest input reaches needs a measured exposure first. When a measurement says the value is low, say so and stop.
 - **Decides unless a written rule reserves the decision.** Before bringing the owner a question, name the rule that reserves it: ADR-05's allowlist, the boundary list in [docs/organization.md](docs/organization.md#how-preferences-and-decisions-evolve), licensing, or a commitment outside the repository. If there is none, apply the hypothesis rule above: make the call, record it in one line, and keep working.
@@ -75,15 +77,13 @@ git diff --check
 
 ## Interactive `.fj` proof authoring via `feijoa lsp` (for agents)
 
-When authoring or debugging multi-declaration `.fj` files (e.g. `examples/v2/`), prefer the warm persistent LSP daemon or MCP bridge over cold batch `feijoa check --root lib` to reuse verified in-memory module and declaration prefixes (`~7–10 ms` tail checks vs. `~320–1,200 ms` cold checks; all `line`/`col` arguments are **1-based**):
+When authoring or debugging multi-declaration `.fj` files (e.g. `examples/v2/`), prefer the warm persistent LSP daemon or MCP bridge over cold batch `feijoa check --root lib` to reuse verified in-memory module and declaration prefixes (`~7–10 ms` tail checks vs. `~320–1,200 ms` cold checks; reported lines and columns are **1-based**):
 
 ```sh
 # Persistent warm CLI daemon (auto-starts per workspace, auto-exits on idle or `stop`):
 python3 tools/feijoa-lsp-ctl.py check examples/v2/Identity.fj
 python3 tools/feijoa-lsp-ctl.py try examples/v2/Identity.fj --append 'theorem t (b : Bool) : Id Bool (notBool (notBool b)) b := by { cases b }'
 python3 tools/feijoa-lsp-ctl.py goals examples/v2/Identity.fj
-python3 tools/feijoa-lsp-ctl.py hover examples/v2/Identity.fj 216 5
-python3 tools/feijoa-lsp-ctl.py def examples/v2/Identity.fj 229 23
 python3 tools/feijoa-lsp-ctl.py stop
 
 # Zero-dependency stdio MCP server (register with MCP-capable agents):

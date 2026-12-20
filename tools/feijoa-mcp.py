@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Zero-dependency Model Context Protocol (MCP) stdio server over `feijoa lsp`.
 
-Exposes 7 native tools backed by a persistent `.lake/build/bin/feijoa lsp` worker
+Exposes 3 native tools backed by a persistent `.lake/build/bin/feijoa lsp` worker
 so MCP-capable coding agents get sub-10 ms incremental proof checking, live cubical
-goals, hover, cross-module definition, symbols, completions, and in-memory `try_edit`.
+goals, and in-memory `try_edit`.
 
 Supports both newline-delimited JSON-RPC (standard MCP stdio) and `Content-Length`
 framed JSON-RPC (auto-detected from the first incoming request).
-All line and column coordinates are 1-based.
+Reported line and column coordinates are 1-based.
 Zero external dependencies (Python 3 standard library only).
 Trust boundary: sits 100% outside Feijoa's soundness TCB.
 """
@@ -55,76 +55,14 @@ TOOL_SPECS: List[Dict[str, Any]] = [
         "name": "feijoa_goals",
         "description": (
             "Inspect live cubical proof goals (?hole or unfinished `by { ... }` tactic blocks) "
-            "for a .fj file, returning dims, faces, locals, and target types. Optional 1-based "
-            "line and column filter/rank goals to the cursor."
+            "for a .fj file, returning every open goal's dims, faces, locals, and target type."
         ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "file": {"type": "string", "description": "Path to the .fj file."},
-                "line": {"type": "integer", "minimum": 1, "description": "Optional 1-based line number."},
-                "column": {"type": "integer", "minimum": 1, "description": "Optional 1-based column number."},
-            },
-            "required": ["file"],
-        },
-    },
-    {
-        "name": "feijoa_hover",
-        "description": (
-            "Get Markdown hover info at a 1-based (line, column) in a .fj file: shows declaration "
-            "signature and transitive assumptions, or live cubical goal context on a ?hole."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "file": {"type": "string", "description": "Path to the .fj file."},
-                "line": {"type": "integer", "minimum": 1, "description": "1-based line number."},
-                "column": {"type": "integer", "minimum": 1, "description": "1-based column number."},
-            },
-            "required": ["file", "line", "column"],
-        },
-    },
-    {
-        "name": "feijoa_definition",
-        "description": (
-            "Resolve go-to-definition for an identifier or qualified Mod.name at 1-based "
-            "(line, column) across open and disk workspace modules, returning 1-based file:line:column."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "file": {"type": "string", "description": "Path to the .fj file."},
-                "line": {"type": "integer", "minimum": 1, "description": "1-based line number."},
-                "column": {"type": "integer", "minimum": 1, "description": "1-based column number."},
-            },
-            "required": ["file", "line", "column"],
-        },
-    },
-    {
-        "name": "feijoa_symbols",
-        "description": "List all declarations (def, theorem, opaque, axiom) with signatures and 1-based line ranges in a .fj file.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "file": {"type": "string", "description": "Path to the .fj file."},
             },
             "required": ["file"],
-        },
-    },
-    {
-        "name": "feijoa_complete",
-        "description": (
-            "Return context-aware completions (local/imported declarations, cubical keywords, "
-            "and batch tactics inside `by { ... }`) at 1-based (line, column)."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "file": {"type": "string", "description": "Path to the .fj file."},
-                "line": {"type": "integer", "minimum": 1, "description": "1-based line number."},
-                "column": {"type": "integer", "minimum": 1, "description": "1-based column number."},
-            },
-            "required": ["file", "line", "column"],
         },
     },
     {
@@ -260,21 +198,7 @@ def _dispatch_tool(
             return _tool_ok(session.check(f, force=bool(args.get("force", False))), include_structured)
         if name == "feijoa_goals":
             f = _resolve_tool_file(search_roots, str(args["file"]))
-            line = int(args["line"]) if args.get("line") is not None else None
-            col = int(args["column"]) if args.get("column") is not None else None
-            return _tool_ok(session.goals(f, line=line, column=col), include_structured)
-        if name == "feijoa_hover":
-            f = _resolve_tool_file(search_roots, str(args["file"]))
-            return _tool_ok(session.hover(f, int(args["line"]), int(args["column"])), include_structured)
-        if name == "feijoa_definition":
-            f = _resolve_tool_file(search_roots, str(args["file"]))
-            return _tool_ok(session.definition(f, int(args["line"]), int(args["column"])), include_structured)
-        if name == "feijoa_symbols":
-            f = _resolve_tool_file(search_roots, str(args["file"]))
-            return _tool_ok(session.symbols(f), include_structured)
-        if name == "feijoa_complete":
-            f = _resolve_tool_file(search_roots, str(args["file"]))
-            return _tool_ok(session.complete(f, int(args["line"]), int(args["column"])), include_structured)
+            return _tool_ok(session.goals(f), include_structured)
         if name == "feijoa_try_edit":
             f = _resolve_tool_file(search_roots, str(args["file"]))
             return _tool_ok(

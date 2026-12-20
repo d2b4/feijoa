@@ -28,12 +28,6 @@ structure LspRange where
   endPos : LspPos
   deriving DecidableEq, Repr
 
-/-- Document location (`uri` + `range`). -/
-structure LspLocation where
-  uri : String
-  range : LspRange
-  deriving DecidableEq, Repr
-
 /-- LSP 3.17 diagnostic severity (`1 = Error`, `2 = Warning`, `3 = Information`, `4 = Hint`). -/
 inductive LspSeverity where
   | error
@@ -56,20 +50,6 @@ structure LspDiagnostic where
   message : String
   deriving DecidableEq, Repr
 
-structure LspDocSymbol where
-  name : String
-  detail : String
-  kind : Nat   -- 12 = Function (`def`), 14 = Constant (`theorem`/`opaque`/`axiom`)
-  range : LspRange
-  selectionRange : LspRange
-  deriving DecidableEq, Repr
-
-structure LspCompletionItem where
-  label : String
-  kind : Nat   -- 3 = Function, 14 = Keyword, 21 = Constant
-  detail : String := ""
-  deriving DecidableEq, Repr
-
 /-- Convert Feijoa's 1-based `Span` to a 0-based `LspPos`. -/
 def spanToLspPos (sp : Span) : LspPos :=
   { line := if sp.line > 0 then sp.line - 1 else 0
@@ -83,16 +63,8 @@ def spanToLspRange (sp : Span) (len : Nat := 1) : LspRange :=
 def LspPos.toJson (p : LspPos) : JsonVal :=
   .obj [("line", .int p.line), ("character", .int p.character)]
 
-def LspPos.fromJson? (j : JsonVal) : Option LspPos := do
-  let line ← j.getNat? "line"
-  let character ← j.getNat? "character"
-  some { line, character }
-
 def LspRange.toJson (r : LspRange) : JsonVal :=
   .obj [("start", r.startPos.toJson), ("end", r.endPos.toJson)]
-
-def LspLocation.toJson (loc : LspLocation) : JsonVal :=
-  .obj [("uri", .str loc.uri), ("range", loc.range.toJson)]
 
 def LspDiagnostic.toJson (d : LspDiagnostic) : JsonVal :=
   .obj [
@@ -101,22 +73,6 @@ def LspDiagnostic.toJson (d : LspDiagnostic) : JsonVal :=
     ("code", .str d.code),
     ("source", .str d.source),
     ("message", .str d.message)
-  ]
-
-def LspDocSymbol.toJson (s : LspDocSymbol) : JsonVal :=
-  .obj [
-    ("name", .str s.name),
-    ("detail", .str s.detail),
-    ("kind", .int s.kind),
-    ("range", s.range.toJson),
-    ("selectionRange", s.selectionRange.toJson)
-  ]
-
-def LspCompletionItem.toJson (c : LspCompletionItem) : JsonVal :=
-  .obj [
-    ("label", .str c.label),
-    ("kind", .int c.kind),
-    ("detail", .str c.detail)
   ]
 
 /-- Convert a Feijoa `CLI.Diagnostic` into an `LspDiagnostic`. -/

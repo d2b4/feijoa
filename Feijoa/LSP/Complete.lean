@@ -228,15 +228,15 @@ theorem checkV2CharModules_coldPath {files : ModName → Option (List Char)} {ro
 
 /-- Under `ModPrefixEntryInv`, a module-prefix cache hit returns the dependency state that a miss
     computes, so `resolveDepsPrefix` succeeds whenever `checkDepsPrefix` does. -/
-theorem resolveDepsPrefix_complete {disk : WorkspaceDiskMap} {effFiles : ModulePath → Option String}
-    {stOpen : ServerState} {depSources : List (ModName × String)} {deps : List V2Module}
+theorem resolveDepsPrefix_complete {stOpen : ServerState}
+    {depSources : List (ModName × String)} {deps : List V2Module}
     {v1Deps : List SModule} {metaEnvDeps : V2MetaEnv} {globalsDeps : List GlobalInfo}
     {stDeps : CheckState}
     (hCache : ∀ e ∈ stOpen.modPrefixCache, ModPrefixEntryInv e)
     (hParsed : DepSourcesParsed depSources deps)
     (hChk : checkDepsPrefix stOpen.fuel deps = .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps)) :
     ∃ entry stAfter n,
-      resolveDepsPrefix disk effFiles stOpen depSources deps = .ok (entry, stAfter, n) ∧
+      resolveDepsPrefix stOpen depSources deps = .ok (entry, stAfter, n) ∧
       entry.v1Deps = v1Deps ∧ entry.metaEnv = metaEnvDeps ∧ entry.globals = globalsDeps ∧
       entry.checkState = stDeps ∧
       stAfter.fuel = stOpen.fuel ∧ stAfter.declPrefixCache = stOpen.declPrefixCache := by
@@ -307,8 +307,7 @@ theorem analyzeDocument_checkedOk_complete_cold {disk : WorkspaceDiskMap} {st : 
     (effFiles := effectiveFilesFor disk st uri version? text rootMod.name) deps
     (fun m hm => hAllParse m (List.mem_append_left _ hm))
   obtain ⟨entry, stAfter, n, hRes, hV1, hMeta, hGlob, hSt, hFuel, hDecl⟩ :=
-    resolveDepsPrefix_complete (disk := disk)
-      (effFiles := effectiveFilesFor disk st uri version? text rootMod.name)
+    resolveDepsPrefix_complete
       (stOpen := { st with openDocs := upsertOpenDoc st.openDocs ({ uri, version?, text, modName? := some rootMod.name } : OpenDoc) })
       hInv.modCacheOk hDepsParsed hDepsChk
   have hLDP : lookupDeclPrefix stAfter entry

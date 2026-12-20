@@ -5,7 +5,7 @@ Manages a persistent `.lake/build/bin/feijoa lsp` subprocess with:
 - Exact UTF-8 `Content-Length` JSON-RPC 2.0 framing
 - Thread-safe request/response correlation and `publishDiagnostics` collection
 - Automatic workspace `.fj` mtime sync (propagating edits to imported modules)
-- 1-based line/column conversion at the agent boundary (converting to/from LSP 0-based)
+- 1-based line/column in reported diagnostics (converted from LSP 0-based)
 - Speculative in-memory `try_edit` testing without modifying files on disk
 
 Trust boundary: sits 100% outside Feijoa's soundness TCB.
@@ -147,45 +147,6 @@ def _format_diag(d: Dict[str, Any]) -> Dict[str, Any]:
         "source": d.get("source", "feijoa"),
         "message": d.get("message", ""),
     }
-
-
-def _format_location(loc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    if not isinstance(loc, dict) or "uri" not in loc:
-        return None
-    rng = loc.get("range", {})
-    st = rng.get("start", {})
-    en = rng.get("end", {})
-    uri = loc["uri"]
-    return {
-        "file": uri_to_path(uri),
-        "uri": uri,
-        "line": int(st.get("line", 0)) + 1,
-        "column": int(st.get("character", 0)) + 1,
-        "endLine": int(en.get("line", 0)) + 1,
-        "endColumn": int(en.get("character", 0)) + 1,
-    }
-
-
-def _format_symbol(sym: Dict[str, Any]) -> Dict[str, Any]:
-    sel = sym.get("selectionRange", sym.get("range", {}))
-    rng = sym.get("range", sel)
-    st = sel.get("start", {})
-    en = rng.get("end", st)
-    kind_num = sym.get("kind", 0)
-    return {
-        "name": sym.get("name", ""),
-        "detail": sym.get("detail", ""),
-        "kind": "def" if kind_num == 12 else "constant",
-        "line": int(st.get("line", 0)) + 1,
-        "column": int(st.get("character", 0)) + 1,
-        "endLine": int(en.get("line", 0)) + 1,
-    }
-
-
-def _pos_to_lsp(line: int, column: int) -> Dict[str, int]:
-    if line < 1 or column < 1:
-        raise ValueError(f"line and column must be 1-based (>= 1), got line={line}, column={column}")
-    return {"line": line - 1, "character": column - 1}
 
 
 def _scan_fj_mtimes(dirs: List[Path], max_files: int = 4096) -> Dict[str, Tuple[int, int, int]]:
@@ -628,8 +589,6 @@ class FeijoaLspSession:
     def goals(
         self,
         file_path: str | Path,
-        line: Optional[int] = None,
-        column: Optional[int] = None,
         sync: bool = True,
     ) -> Dict[str, Any]:
         with self._lock:
@@ -637,91 +596,12 @@ class FeijoaLspSession:
             p, abs_p, uri = self._resolve_existing_file(file_path)
             if sync:
                 self.sync_file(p)
-            params: Dict[str, Any] = {"textDocument": {"uri": uri}}
-            if line is not None:
-                params["position"] = _pos_to_lsp(line, column or 1)
-            res = self._request("feijoa/goals", params)
+            res = self._request("feijoa/goals", {"textDocument": {"uri": uri}})
             return {
                 "file": abs_p,
                 "status": res.get("status", "ok"),
                 "goals": res.get("goals", []),
                 "diagnostics": self._latest_diags.get(uri, []),
-            }
-
-    def hover(self, file_path: str | Path, line: int, column: int) -> Dict[str, Any]:
-        with self._lock:
-            self.ensure_started()
-            p, abs_p, uri = self._resolve_existing_file(file_path)
-            self.sync_file(p)
-            res = self._request(
-                "textDocument/hover",
-                {"textDocument": {"uri": uri}, "position": _pos_to_lsp(line, column)},
-            )
-            markdown: Optional[str] = None
-            if isinstance(res, dict):
-                contents = res.get("contents")
-                if isinstance(contents, dict):
-                    markdown = contents.get("value")
-                elif isinstance(contents, str):
-                    markdown = contents
-            return {
-                "file": abs_p,
-                "line": line,
-                "column": column,
-                "markdown": markdown,
-            }
-
-    def definition(self, file_path: str | Path, line: int, column: int) -> Dict[str, Any]:
-        with self._lock:
-            self.ensure_started()
-            p, abs_p, uri = self._resolve_existing_file(file_path)
-            self.sync_file(p)
-            res = self._request(
-                "textDocument/definition",
-                {"textDocument": {"uri": uri}, "position": _pos_to_lsp(line, column)},
-            )
-            return {
-                "file": abs_p,
-                "line": line,
-                "column": column,
-                "location": _format_location(res),
-            }
-
-    def symbols(self, file_path: str | Path) -> Dict[str, Any]:
-        with self._lock:
-            self.ensure_started()
-            p, abs_p, uri = self._resolve_existing_file(file_path)
-            self.sync_file(p)
-            res = self._request(
-                "textDocument/documentSymbol",
-                {"textDocument": {"uri": uri}},
-            )
-            syms = [_format_symbol(s) for s in (res or [])]
-            return {"file": abs_p, "count": len(syms), "symbols": syms}
-
-    def complete(self, file_path: str | Path, line: int, column: int) -> Dict[str, Any]:
-        with self._lock:
-            self.ensure_started()
-            p, abs_p, uri = self._resolve_existing_file(file_path)
-            self.sync_file(p)
-            res = self._request(
-                "textDocument/completion",
-                {"textDocument": {"uri": uri}, "position": _pos_to_lsp(line, column)},
-            )
-            items = [
-                {
-                    "label": it.get("label", ""),
-                    "detail": it.get("detail", ""),
-                    "kind": it.get("kind", 0),
-                }
-                for it in (res or [])
-            ]
-            return {
-                "file": abs_p,
-                "line": line,
-                "column": column,
-                "count": len(items),
-                "items": items,
             }
 
     def try_edit(

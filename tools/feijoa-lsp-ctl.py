@@ -5,7 +5,7 @@ Keeps a warm `.lake/build/bin/feijoa lsp` worker alive across independent shell 
 so repeated checks and speculative proof probes reuse verified in-memory module and
 declaration prefixes (~7-10 ms vs. ~320-1,200 ms cold).
 
-All line and column coordinates are 1-based.
+Reported line and column coordinates are 1-based.
 Zero external dependencies (Python 3 standard library only).
 Trust boundary: sits 100% outside Feijoa's soundness TCB.
 """
@@ -177,19 +177,7 @@ def _run_daemon(
                     if op == "check":
                         res = session.check(args["file"], force=bool(args.get("force", False)))
                     elif op == "goals":
-                        res = session.goals(
-                            args["file"],
-                            line=args.get("line"),
-                            column=args.get("column"),
-                        )
-                    elif op == "hover":
-                        res = session.hover(args["file"], int(args["line"]), int(args["column"]))
-                    elif op == "def":
-                        res = session.definition(args["file"], int(args["line"]), int(args["column"]))
-                    elif op == "symbols":
-                        res = session.symbols(args["file"])
-                    elif op == "complete":
-                        res = session.complete(args["file"], int(args["line"]), int(args["column"]))
+                        res = session.goals(args["file"])
                     elif op == "try":
                         res = session.try_edit(
                             args["file"],
@@ -349,7 +337,7 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="feijoa-lsp-ctl",
         description=(
             "Persistent warm CLI wrapper over `feijoa lsp` for coding agents "
-            "(all line/column coordinates are 1-based)."
+            "(reported line/column coordinates are 1-based)."
         ),
         parents=[_common_parser("top_root")],
     )
@@ -361,28 +349,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("file", help="Path to .fj file")
     p_chk.add_argument("--force", action="store_true", help="Force re-sending didChange even if unchanged")
 
-    p_g = sub.add_parser("goals", parents=[common], help="Query live cubical goals in file (optional 1-based line/col)")
+    p_g = sub.add_parser("goals", parents=[common], help="List every open cubical goal in file")
     p_g.add_argument("file", help="Path to .fj file")
-    p_g.add_argument("--line", type=int, default=None, help="Optional 1-based line")
-    p_g.add_argument("--col", type=int, default=None, help="Optional 1-based column")
-
-    p_h = sub.add_parser("hover", parents=[common], help="Hover signature/assumptions/goal at 1-based <line> <col>")
-    p_h.add_argument("file", help="Path to .fj file")
-    p_h.add_argument("line", type=int, help="1-based line")
-    p_h.add_argument("col", type=int, help="1-based column")
-
-    p_d = sub.add_parser("def", parents=[common], help="Go-to-definition at 1-based <line> <col>")
-    p_d.add_argument("file", help="Path to .fj file")
-    p_d.add_argument("line", type=int, help="1-based line")
-    p_d.add_argument("col", type=int, help="1-based column")
-
-    p_s = sub.add_parser("symbols", parents=[common], help="List all declarations in file")
-    p_s.add_argument("file", help="Path to .fj file")
-
-    p_c = sub.add_parser("complete", parents=[common], help="Context-aware completions at 1-based <line> <col>")
-    p_c.add_argument("file", help="Path to .fj file")
-    p_c.add_argument("line", type=int, help="1-based line")
-    p_c.add_argument("col", type=int, help="1-based column")
 
     p_t = sub.add_parser(
         "try",
@@ -497,12 +465,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     req_args: Dict[str, Any] = {"file": abs_file}
     if ns.cmd == "check":
         req_args["force"] = ns.force
-    elif ns.cmd == "goals":
-        req_args["line"] = ns.line
-        req_args["column"] = ns.col
-    elif ns.cmd in ("hover", "def", "complete"):
-        req_args["line"] = ns.line
-        req_args["column"] = ns.col
     elif ns.cmd == "try":
         if ns.stdin:
             req_args["content"] = sys.stdin.read()
@@ -572,30 +534,6 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if ns.cmd == "goals":
         print(_fmt_goals_human(res.get("goals", [])))
-        return 0
-
-    if ns.cmd == "hover":
-        md = res.get("markdown")
-        print(md if md else "(no hover information at position)")
-        return 0
-
-    if ns.cmd == "def":
-        loc = res.get("location")
-        if loc:
-            print(f"{loc['file']}:{loc['line']}:{loc['column']}")
-        else:
-            print("(no definition found at position)")
-        return 0
-
-    if ns.cmd == "symbols":
-        for sym in res.get("symbols", []):
-            print(f"  {sym['line']:>4}: {sym['name']}  ({sym['detail']})")
-        return 0
-
-    if ns.cmd == "complete":
-        for it in res.get("items", []):
-            det = f" — {it['detail']}" if it.get("detail") else ""
-            print(f"  {it['label']}{det}")
         return 0
 
     return 0
