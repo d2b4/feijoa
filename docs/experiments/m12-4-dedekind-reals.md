@@ -94,9 +94,16 @@ The pilot added 68.4 s. The cost follows `linarith`, not lines. Step 2 has 60 of
 
 ## 4. Where `ring`, `linarith` and instance arguments fit
 
-**`linarith` fit almost everywhere Quince used it.** Quince's 35 files make 84 `linarith` calls; the ports make 102. They replace Quince's calls one for one. The extra calls come from proofs that were split into helper theorems. `linarith` reads `s * (t + u)` as `s * t + s * u`, so the `rewrite Q_distr_l` that Quince makes before a call is not needed (step 3), and it evaluates rational constants such as `1/2 * 3/2 < 1` (step 4).
+**`ring` and `linarith` fit wherever Quince used a tactic.** Quince's 35 files make 134 tactic calls: 84 `linarith`, 39 `cring_paths` and 11 `cfield_paths`. The ports make 162: 102 `linarith` and 60 `ring`, 13 of them in field mode.
 
-**`ring` fit everywhere Quince used `cring_paths` or `cfield_paths`, and also replaced some hand-written chains.** Quince makes 39 `cring_paths` and 11 `cfield_paths` calls; the ports make 60 `ring` calls. Of these, 13 are in field mode, and step 4 makes 9 at the cuts' own commutative ring (`iscommutativering_cut`). On cuts, a chain of group and ring rewrites that Quince writes by hand is one `ring` call: `cut_mult_lt_l`'s six rewrites are one call.
+| Step | 1 | 2 | 3 | 4 | 5 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Quince calls (`linarith` + `cring_paths` + `cfield_paths`) | 10 | 77 | 12 | 34 | 1 |
+| Feijoa calls (`linarith` + `ring`) | 23 | 83 | 12 | 44 | 0 |
+
+- **More calls in steps 1, 2 and 4.** The ports call `ring` where Quince proves an identity by hand. On cuts, a chain of group and ring rewrites becomes one `ring` call: `cut_mult_lt_l`'s six rewrites are one call, and 9 of step 4's `ring` calls are at the cuts' own commutative ring (`iscommutativering_cut`). In step 2, proofs of definitions' fields were split into helper theorems, and the helpers call `linarith` separately.
+- **No call in step 5.** Its one Quince call, `s < s + 1`, is `Numbers.Cuts`'s lemma `Q_lt_plus_one`.
+- **`linarith` needs less preparation.** It reads `s * (t + u)` as `s * t + s * u`, so the `rewrite Q_distr_l` that Quince makes before a call is not needed (step 3). It evaluates rational constants such as `1/2 * 3/2 < 1` (step 4).
 
 **Where the tactics did not fit:**
 - **Inside a `def`, which cannot run tactics.** The proof fields of `cut_plus`, `cut_mult`, `cut_inv_pos`, `cut_min` and `cut_max` became helper theorems: 11 in `CutsAdd`, 6 in `CutsMult`, 6 in `CutsInv` and 2 in `CutsMinMax`, 25 of the pilot's 39 helpers. `lub_cut` in step 5 needs none, because its one arithmetic fact, `s < s + 1`, is `Numbers.Cuts`'s `Q_lt_plus_one`.
@@ -133,7 +140,7 @@ All four refuse true statements and accept nothing false: the kernel checks ever
 
 The gate times of `M12.2` and `M12.3` were measured on 2026-11-30 with the binary of that date. With the binary of `6c991f6`, the 50 modules on `main` before the pilot check in 7.5 s (§3).
 
-- **Lines.** The reals cost about as many lines per Rocq line as `M12.3`'s rationals did (1.68 against 1.69), although Quince's Dedekind files are built on `linarith`. The stage-3 review counted 125 `linarith`, 13 `cfield_paths` and 36 `cring_paths` calls in Quince's 28 `Cuts*` files and expected that automation to be the price of the reals. With `ring` and `linarith` in Feijoa, it was not. The pilot's `Hierarchy` files, written with instance binders, came to 1.42 in step 1, near `M12.2`'s 1.35 with explicit structures. They are a different set of files, so this is not a like-for-like measurement of instance arguments; the ADR-19 trial (#374) is that measurement.
+- **Lines.** The reals cost about as many lines per Rocq line as `M12.3`'s rationals did (1.68 against 1.69), although Quince's Dedekind files are built on `linarith`. The stage-3 review counted 125 `linarith`, 13 `cfield_paths` and 36 `cring_paths` calls in Quince's 28 `Cuts*` files and expected that automation to be the price of the reals. With `ring` and `linarith` in Feijoa, it was not. The eight `Hierarchy` files of step 1, written with instance binders, came to 1.38 (846 Rocq lines, 1,169 Feijoa lines), near `M12.2`'s 1.35 with explicit structures. They are a different set of files, so this is not a like-for-like measurement of instance arguments; the ADR-19 trial (#374) is that measurement.
 - **Check time.** Check time per declaration rose by up to two orders of magnitude where `linarith` runs with many hypotheses. The gate is still an eighth of its budget.
 - **Helpers.** Helpers went from 0 to 39. Most of them stand in for tactic calls inside `def`s (§4), and 8 are workarounds for #427.
 
