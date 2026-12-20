@@ -586,6 +586,10 @@ structure ElabEnv where
   explicitParams : List Name := []
   allParams : List Name := []
   atBodyRoot : Bool := false
+  /-- Set only on the head of an application whose argument is `{{e}}` (issue #408): when that
+      head is itself an application, its trailing insertion stops at the instance binder `e`
+      fills. Like `atBodyRoot`, `elabV2Term` clears it before elaborating any subterm. -/
+  instArgHead : Bool := false
   outerLetRhs : List V2Expr := []
   recDisabledReason? : Option (Option (Name × Name) × NonStructuralReason) := none
   activeRec? : Option ActiveRec := none
@@ -1082,7 +1086,10 @@ mutual
   def elabV2Term (fuel : Nat) (env0 : ElabEnv) (dctx : List Name) (Φ : List ECof)
       (lctx : List LocalEntry) (st : ElabState) (e : V2Expr) (expected? : Option ETm) :
       Except V2ElabErr (ElabState × ETm × ETm) :=
-    let env := if env0.atBodyRoot then { env0 with atBodyRoot := false } else env0
+    let env :=
+      if env0.atBodyRoot || env0.instArgHead then
+        { env0 with atBodyRoot := false, instArgHead := false }
+      else env0
     match fuel with
     | 0 => .error (.outOfFuel env.mod env.decl env.span)
     | fuel + 1 =>
@@ -1858,19 +1865,31 @@ mutual
                 | _, _ => .ok none
               let (st1, f', fTy) ← match method? with
                 | some r => .ok r
-                | none => elabV2Term fuel env dctx Φ lctx st fHead none
+                | none =>
+                    let envHead := if instArg?.isSome then { env with instArgHead := true } else env
+                    elabV2Term fuel envHead dctx Φ lctx st fHead none
               let (st2, f'', fTy') ←
                 if isNoImpHead f then .ok (st1, f', fTy)
                 else insertImplicits env.fuel env dctx.length Φ lctx st1 f' fTy none instArg?.isSome
               let (st2, tyW) ← whnfNeed st2 fTy'
+              -- The implicit and instance parameters after the last explicit argument are
+              -- inserted here (issue #408), as for a head; an enclosing application inserts
+              -- those before its own argument the same way. `@f` takes none, and the head of
+              -- `g {{e}}` stops at the instance binder `e` fills.
+              let finApp (st3 : ElabState) (tm ty : ETm) := do
+                let (st4, tm', ty') ←
+                  if isNoImpHead f then .ok (st3, tm, ty)
+                  else
+                    insertImplicits env.fuel env dctx.length Φ lctx st3 tm ty expected? env0.instArgHead
+                fin st4 tm' ty'
               match instArg?, tyW with
               | some e, .pi .inst _ A B => do
                   let (st3, e', _) ← elabV2Term fuel env dctx Φ lctx st2 e (some A)
-                  fin st3 (.binOp .app f'' e') (B.tsubst1 0 e')
+                  finApp st3 (.binOp .app f'' e') (B.tsubst1 0 e')
               | some _, .pi _ _ _ _ => .error (.misplacedInstArg env.mod env.decl env.span)
               | none, .pi _ _ A B => do
                   let (st3, u', _) ← elabV2Term fuel env dctx Φ lctx st2 u (some A)
-                  fin st3 (.binOp .app f'' u') (B.tsubst1 0 u')
+                  finApp st3 (.binOp .app f'' u') (B.tsubst1 0 u')
               | _, _ => .error (.expectedPi env.mod env.decl env.span)
         -- Path lambda
         | .plam i body =>
