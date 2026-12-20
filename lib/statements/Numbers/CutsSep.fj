@@ -1,0 +1,52 @@
+-- Kernel-checked V1 statement snapshot for Numbers.CutsSep
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.CutsSep
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsBox
+import Numbers.CutsSep
+
+def cut_sep_lower_reviewed : Pi (w : El Cut) -> Pi (w_prime : El Cut) -> Pi (h : Pi (q : El Q) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower w) q))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper w_prime) q))) -> Empty) -> Pi (q : El Q) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower w) q))) -> El (fst ((Numbers.Cuts.Cut_lower w_prime) q)) :=
+  Numbers.CutsSep.cut_sep_lower
+
+def cut_sep_upper_reviewed : Pi (w : El Cut) -> Pi (w_prime : El Cut) -> Pi (h : Pi (q : El Q) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower w_prime) q))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper w) q))) -> Empty) -> Pi (q : El Q) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper w) q))) -> El (fst ((Numbers.Cuts.Cut_upper w_prime) q)) :=
+  Numbers.CutsSep.cut_sep_upper
+
+def cut_eq_sep_reviewed : Pi (w : El Cut) -> Pi (w_prime : El Cut) -> Pi (_ : Pi (q : El Q) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower w) q))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper w_prime) q))) -> Empty) -> Pi (_ : Pi (q : El Q) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower w_prime) q))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper w) q))) -> Empty) -> PathP (_. El Cut) w w_prime :=
+  Numbers.CutsSep.cut_eq_sep
+
+def below_point_reviewed : Pi (q : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (s : El Q) -> Pi (t : El Q) -> Pi (_ : El (((((corners_gt q) a) b) c) d)) -> Pi (_ : El ((le_Q a) s)) -> Pi (_ : El ((le_Q s) b)) -> Pi (_ : El ((le_Q c) t)) -> Pi (_ : El ((le_Q t) d)) -> El ((lt_Q q) ((mult_Q s) t)) :=
+  Numbers.CutsSep.below_point
+
+def above_point_reviewed : Pi (r : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (s : El Q) -> Pi (t : El Q) -> Pi (_ : El (((((corners_lt r) a) b) c) d)) -> Pi (_ : El ((le_Q a) s)) -> Pi (_ : El ((le_Q s) b)) -> Pi (_ : El ((le_Q c) t)) -> Pi (_ : El ((le_Q t) d)) -> El ((lt_Q ((mult_Q s) t)) r) :=
+  Numbers.CutsSep.above_point
+
+def max4_prime_reviewed : Pi (a1 : El Q) -> Pi (a2 : El Q) -> Pi (a3 : El Q) -> Pi (a4 : El Q) -> El Q :=
+  Numbers.CutsSep.max4_prime
+
+def le_max4_prime_reviewed : Pi (a1 : El Q) -> Pi (a2 : El Q) -> Pi (a3 : El Q) -> Pi (a4 : El Q) -> Sigma (_ : Sigma (_ : El ((le_Q a1) ((((max4_prime a1) a2) a3) a4))) * El ((le_Q a2) ((((max4_prime a1) a2) a3) a4))) * Sigma (_ : El ((le_Q a3) ((((max4_prime a1) a2) a3) a4))) * El ((le_Q a4) ((((max4_prime a1) a2) a3) a4)) :=
+  Numbers.CutsSep.le_max4_prime
+
+def max4_prime_le_reviewed : Pi (x : El Cut) -> Pi (a1 : El Q) -> Pi (a2 : El Q) -> Pi (a3 : El Q) -> Pi (a4 : El Q) -> Pi (b : El Q) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower x) a1))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower x) a2))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower x) a3))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower x) a4))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper x) b))) -> El ((le_Q ((((max4_prime a1) a2) a3) a4)) b) :=
+  Numbers.CutsSep.max4_prime_le
+
+def max4_prime_example_reviewed : El ((le_Q zero_Q) ((((max4_prime zero_Q) zero_Q) zero_Q) one_Q)) :=
+  Numbers.CutsSep.max4_prime_example

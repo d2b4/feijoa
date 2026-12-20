@@ -1,0 +1,149 @@
+-- Ported from Quince: theories/Numbers/CutsOrder.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The order on Dedekind cuts: `cut_lt x y` holds when merely some rational is an upper bound of
+-- `x` and a lower bound of `y`; `cut_le x y` when every lower bound of `x` is one of `y`. The
+-- strict order is irreflexive, transitive and cotransitive; the non-strict one is a partial
+-- order and contains the strict one. The rational cuts embed the order of the rationals. Quince
+-- cites the HoTT Book's section 11.2 for the definitions only.
+--
+-- `Qed` is `theorem`; a `Definition` is `def`, and an `Example` is `theorem`. `merely` is `Trunc`,
+-- `tr` is `inTrunc`, Rocq's `A + B` is `Sum A B`, and `Trunc_rec` and `Trunc_functor` into a
+-- proposition are `truncRecProp`. The `Univalence` context of `cut_le_antisym` is dropped: Feijoa
+-- proves univalence.
+
+module Numbers.CutsOrder
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsBox
+import Numbers.CutsSep
+
+-- ============================================================================
+-- 1. The strict order
+-- ============================================================================
+
+def cut_lt (x y : Cut) : U 0 := Trunc (Sigma (q : Q) * (fst (x.upper q) * fst (y.lower q)))
+
+theorem cut_lt_irrefl (x : Cut) : cut_lt x x -> Empty :=
+  fun h =>
+    truncRecProp.{0, 0} isPropEmpty
+      (fun (w : Sigma (q : Q) * (fst (x.upper q) * fst (x.lower q))) =>
+        x.cut_disjoint (fst w) (snd (snd w)) (fst (snd w)))
+      h
+
+theorem cut_lt_trans (x y z : Cut) : cut_lt x y -> cut_lt y z -> cut_lt x z :=
+  fun h h_prime =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (q : Q) * (fst (x.upper q) * fst (y.lower q))) =>
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (v : Sigma (r : Q) * (fst (y.upper r) * fst (z.lower r))) =>
+            inTrunc (fst v,
+              (upper_up x (fst w) (fst v) (lower_lt_upper y (fst w) (fst v) (snd (snd w)) (fst (snd v))) (fst (snd w)),
+               snd (snd v))))
+          h_prime)
+      h
+
+theorem cut_lt_cotrans (x y z : Cut) : cut_lt x y -> Trunc (Sum (cut_lt x z) (cut_lt z y)) :=
+  fun h =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (q : Q) * (fst (x.upper q) * fst (y.lower q))) =>
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (v : Sigma (r : Q) * (lt_Q (fst w) r * fst (y.lower r))) =>
+            truncRecProp.{0, 0} isPropTrunc.{0}
+              (fun (s : Sum (fst (z.lower (fst w))) (fst (z.upper (fst v)))) =>
+                inTrunc
+                  (match s return (_. Sum (cut_lt x z) (cut_lt z y)) with
+                   | inl lz => inl (inTrunc (fst w, (fst (snd w), lz)))
+                   | inr uz => inr (inTrunc (fst v, (uz, snd (snd v))))
+                   end))
+              (z.cut_located (fst w) (fst v) (fst (snd v))))
+          (fst (y.cut_lower_rounded (fst w)) (snd (snd w))))
+      h
+
+-- ============================================================================
+-- 2. The non-strict order
+-- ============================================================================
+
+def cut_le (x y : Cut) : U 0 := Pi (q : Q) -> fst (x.lower q) -> fst (y.lower q)
+
+theorem cut_le_refl (x : Cut) : cut_le x x := fun q l => l
+
+theorem cut_le_trans (x y z : Cut) : cut_le x y -> cut_le y z -> cut_le x z :=
+  fun h h_prime q l => h_prime q (h q l)
+
+theorem cut_le_antisym (x y : Cut) : cut_le x y -> cut_le y x -> x = y :=
+  fun h h_prime =>
+    cut_eq_sep x y
+      (fun q l u => y.cut_disjoint q (h q l) u)
+      (fun q l u => x.cut_disjoint q (h_prime q l) u)
+
+theorem cut_lt_le (x y : Cut) : cut_lt x y -> cut_le x y :=
+  fun h q l =>
+    truncRecProp.{0, 0} (snd (y.lower q))
+      (fun (w : Sigma (r : Q) * (fst (x.upper r) * fst (y.lower r))) =>
+        lower_down y q (fst w) (lower_lt_upper x q (fst w) l (fst (snd w))) (snd (snd w)))
+      h
+
+-- Upper bounds go the other way.
+theorem cut_le_upper (x y : Cut) (r : Q) : cut_le x y -> fst (y.upper r) -> fst (x.upper r) :=
+  fun h u =>
+    truncRecProp.{0, 0} (snd (x.upper r))
+      (fun (w : Sigma (q : Q) * (lt_Q q r * fst (y.upper q))) =>
+        truncRecProp.{0, 0} (snd (x.upper r))
+          (fun (s : Sum (fst (x.lower (fst w))) (fst (x.upper r))) =>
+            match s return (_. fst (x.upper r)) with
+            | inl l => emptyRec _ (y.cut_disjoint (fst w) (h (fst w) l) (snd (snd w)))
+            | inr u2 => u2
+            end)
+          (x.cut_located (fst w) r (fst (snd w))))
+      (fst (y.cut_upper_rounded r) u)
+
+theorem cut_le_lt_trans (x y z : Cut) : cut_le x y -> cut_lt y z -> cut_lt x z :=
+  fun h h_prime =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (q : Q) * (fst (y.upper q) * fst (z.lower q))) =>
+        inTrunc (fst w, (cut_le_upper x y (fst w) h (fst (snd w)), snd (snd w))))
+      h_prime
+
+theorem cut_lt_le_trans (x y z : Cut) : cut_lt x y -> cut_le y z -> cut_lt x z :=
+  fun h h_prime =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (q : Q) * (fst (x.upper q) * fst (y.lower q))) =>
+        inTrunc (fst w, (fst (snd w), h_prime (fst w) (snd (snd w)))))
+      h
+
+-- ============================================================================
+-- 3. Rational cuts
+-- ============================================================================
+
+theorem Q_cut_lt (p q : Q) : lt_Q p q -> cut_lt (Q_cut p) (Q_cut q) :=
+  fun h => inTrunc (Q_mid p q, (Q_mid_lt_l p q h, Q_mid_lt_r p q h))
+
+theorem Q_cut_lt_inv (p q : Q) : cut_lt (Q_cut p) (Q_cut q) -> lt_Q p q :=
+  fun h =>
+    truncRecProp.{0, 0} (ishprop_lt_Q p q)
+      (fun (w : Sigma (r : Q) * (lt_Q p r * lt_Q r q)) => Q_lt_trans p (fst w) q (fst (snd w)) (snd (snd w)))
+      h
+
+theorem Q_cut_le (p q : Q) : le_Q p q -> cut_le (Q_cut p) (Q_cut q) :=
+  fun h s l => Q_lt_le_trans s p q l h
+
+theorem Q_cut_zero_lt_one : cut_lt (Q_cut zero_Q) (Q_cut one_Q) := Q_cut_lt zero_Q one_Q (<i> true)

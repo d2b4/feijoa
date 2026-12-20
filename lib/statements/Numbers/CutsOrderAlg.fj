@@ -1,0 +1,55 @@
+-- Kernel-checked V1 statement snapshot for Numbers.CutsOrderAlg
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.CutsOrderAlg
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.RationalsArchimedean
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+
+def cut_plus_le_l_reviewed : Pi (z : El Cut) -> Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (_ : El ((cut_le x) y)) -> El ((cut_le ((cut_plus z) x)) ((cut_plus z) y)) :=
+  Numbers.CutsOrderAlg.cut_plus_le_l
+
+def cut_plus_lt_r_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (z : El Cut) -> Pi (_ : El ((cut_lt x) y)) -> El ((cut_lt ((cut_plus x) z)) ((cut_plus y) z)) :=
+  Numbers.CutsOrderAlg.cut_plus_lt_r
+
+def cut_zero_lt_one_reviewed : El ((cut_lt cut_zero) cut_one) :=
+  Numbers.CutsOrderAlg.cut_zero_lt_one
+
+def cut_mult_pos_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (_ : El ((cut_lt cut_zero) x)) -> Pi (_ : El ((cut_lt cut_zero) y)) -> El ((cut_lt cut_zero) ((cut_mult x) y)) :=
+  Numbers.CutsOrderAlg.cut_mult_pos
+
+def cut_nonneg_upper_reviewed : Pi (x : El Cut) -> Pi (b : El Q) -> Pi (_ : El ((cut_le cut_zero) x)) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper x) b))) -> El ((le_Q zero_Q) b) :=
+  Numbers.CutsOrderAlg.cut_nonneg_upper
+
+def cut_mult_nonneg_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (_ : El ((cut_le cut_zero) x)) -> Pi (_ : El ((cut_le cut_zero) y)) -> El ((cut_le cut_zero) ((cut_mult x) y)) :=
+  Numbers.CutsOrderAlg.cut_mult_nonneg
+
+def cut_archimedean_reviewed : Pi (x : El Cut) -> Trunc (Sigma (n : Nat) * El ((cut_lt x) (Q_cut (((((of_nat.{0} (cQuot (cSigma (frac_num : cSum (cNat 0) (cSum (cUnit 0) (cNat 0))) * cSigma (frac_den : cSum (cNat 0) (cSum (cUnit 0) (cNat 0))) * (fun (x : El (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) => sumRec (_m1. U 0) (l93. cEmpty 0) (u. sumRec (_m2. U 0) (l96. cEmpty 0) (r97. cUnit 0) u) x) frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) zero_Q) one_Q) n)))) :=
+  Numbers.CutsOrderAlg.cut_archimedean
+
+def cut_archimedean_zero_reviewed : Trunc (Sigma (n : Nat) * El ((cut_lt cut_zero) (Q_cut (((((of_nat.{0} (cQuot (cSigma (frac_num : cSum (cNat 0) (cSum (cUnit 0) (cNat 0))) * cSigma (frac_den : cSum (cNat 0) (cSum (cUnit 0) (cNat 0))) * (fun (x : El (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) => sumRec (_m1. U 0) (l93. cEmpty 0) (u. sumRec (_m2. U 0) (l96. cEmpty 0) (r97. cUnit 0) u) x) frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) zero_Q) one_Q) n)))) :=
+  Numbers.CutsOrderAlg.cut_archimedean_zero

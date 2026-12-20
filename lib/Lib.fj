@@ -70,3 +70,9 @@ import Numbers.CutsAddLaws
 import Numbers.QIntervals
 import Numbers.CutsBox
 import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsMultLaws
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing

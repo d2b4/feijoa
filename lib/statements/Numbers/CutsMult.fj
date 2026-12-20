@@ -1,0 +1,80 @@
+-- Kernel-checked V1 statement snapshot for Numbers.CutsMult
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.CutsMult
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+
+def mult_lower_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> El HProp.{0} :=
+  Numbers.CutsMult.mult_lower
+
+def mult_upper_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (r : El Q) -> El HProp.{0} :=
+  Numbers.CutsMult.mult_upper
+
+def corners_gt_down_reviewed : Pi (q : El Q) -> Pi (q_prime : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (_ : El ((lt_Q q) q_prime)) -> Pi (_ : El (((((corners_gt q_prime) a) b) c) d)) -> El (((((corners_gt q) a) b) c) d) :=
+  Numbers.CutsMult.corners_gt_down
+
+def corners_lt_up_reviewed : Pi (r : El Q) -> Pi (r_prime : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (_ : El ((lt_Q r_prime) r)) -> Pi (_ : El (((((corners_lt r_prime) a) b) c) d)) -> El (((((corners_lt r) a) b) c) d) :=
+  Numbers.CutsMult.corners_lt_up
+
+def cut_mult_lower_inhabited_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Trunc (Sigma (q : El Q) * El (fst (((mult_lower x) y) q))) :=
+  Numbers.CutsMult.cut_mult_lower_inhabited
+
+def cut_mult_upper_inhabited_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Trunc (Sigma (r : El Q) * El (fst (((mult_upper x) y) r))) :=
+  Numbers.CutsMult.cut_mult_upper_inhabited
+
+def cut_mult_lower_rounded_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Sigma (_ : Pi (_ : El (fst (((mult_lower x) y) q))) -> Trunc (Sigma (r : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (((mult_lower x) y) r)))) * Pi (_ : Trunc (Sigma (r : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (((mult_lower x) y) r)))) -> El (fst (((mult_lower x) y) q)) :=
+  Numbers.CutsMult.cut_mult_lower_rounded
+
+def cut_mult_upper_rounded_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (r : El Q) -> Sigma (_ : Pi (_ : El (fst (((mult_upper x) y) r))) -> Trunc (Sigma (q : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (((mult_upper x) y) q)))) * Pi (_ : Trunc (Sigma (q : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (((mult_upper x) y) q)))) -> El (fst (((mult_upper x) y) r)) :=
+  Numbers.CutsMult.cut_mult_upper_rounded
+
+def cut_mult_disjoint_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Pi (_ : El (fst (((mult_lower x) y) q))) -> Pi (_ : El (fst (((mult_upper x) y) q))) -> Empty :=
+  Numbers.CutsMult.cut_mult_disjoint
+
+def cut_mult_located_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Pi (r : El Q) -> Pi (_ : El ((lt_Q q) r)) -> Trunc (Sum (El (fst (((mult_lower x) y) q))) (El (fst (((mult_upper x) y) r)))) :=
+  Numbers.CutsMult.cut_mult_located
+
+def cut_mult_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> El Cut :=
+  Numbers.CutsMult.cut_mult
+
+def cut_mult_lower_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> PathP (_. El Foundations.Equiv.HProp.{0}) ((Numbers.Cuts.Cut_lower ((cut_mult x) y)) q) (((mult_lower x) y) q) :=
+  Numbers.CutsMult.cut_mult_lower
+
+def box_swap_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (B : El ((Box x) y)) -> El ((Box y) x) :=
+  Numbers.CutsMult.box_swap
+
+def mult_lower_swap_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Pi (_ : El (fst (((mult_lower x) y) q))) -> El (fst (((mult_lower y) x) q)) :=
+  Numbers.CutsMult.mult_lower_swap
+
+def mult_upper_swap_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (r : El Q) -> Pi (_ : El (fst (((mult_upper x) y) r))) -> El (fst (((mult_upper y) x) r)) :=
+  Numbers.CutsMult.mult_upper_swap
+
+def cut_mult_comm_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> PathP (_. El Numbers.Cuts.Cut) ((cut_mult x) y) ((cut_mult y) x) :=
+  Numbers.CutsMult.cut_mult_comm
+
+def cut_one_reviewed : El Cut :=
+  Numbers.CutsMult.cut_one
+
+def cut_one_lower_reviewed : El (fst ((Numbers.Cuts.Cut_lower cut_one) zero_Q)) :=
+  Numbers.CutsMult.cut_one_lower
