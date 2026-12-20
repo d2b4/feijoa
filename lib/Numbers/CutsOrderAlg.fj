@@ -1,0 +1,171 @@
+-- Ported from Quince: theories/Numbers/CutsOrderAlg.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The order on Dedekind cuts and their algebra: adding a cut preserves both orders, zero is
+-- below one, a product of positive cuts is positive and a product of non-negative cuts is
+-- non-negative, and the cuts are Archimedean: every cut is below the rational cut of some natural
+-- number. Quince cites clauses of the HoTT Book's Definition 11.2.7 (vi) and Theorem 11.2.8
+-- (first edition, pp. 380-381) for some statements only: `0 < 1`, and the forward directions of
+-- `x <= y <-> x + z <= y + z` and `x < y <-> x + z < y + z`. The two product facts are
+-- positive-cone forms, and the Archimedean property is the bound by a natural number, not the
+-- Book's form.
+--
+-- `Qed` is `theorem`; an `Example` is `theorem`. `merely` is `Trunc`, `tr` is `inTrunc`, and
+-- `Trunc_rec` and `Trunc_functor` into a proposition are `truncRecProp`. Rocq's `nat` is `Nat`
+-- and `of_nat n` at `Q` is `of_nat.{0} plus_Q zero_Q one_Q n`. Quince's `linarith` and
+-- `cring_paths` are Feijoa's `linarith` and `ring` (issue #405). Quince's
+-- `strict_ordered_ring_mult_pos` and `ordered_ring_mult_nonneg` at `Q` take `Q`'s structures
+-- explicitly (`isstrictorderedring_Q`, `isorderedring_Q`), as `Hierarchy.OrderedRing` was ported
+-- before instance arguments. Quince's `set` names are `let`s, which no tactic reads here (#427).
+
+module Numbers.CutsOrderAlg
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.RationalsArchimedean
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsOrder
+
+-- ============================================================================
+-- 1. Addition and the order
+-- ============================================================================
+
+theorem cut_plus_le_l (z x y : Cut) : cut_le x y -> cut_le (cut_plus z x) (cut_plus z y) :=
+  fun h q l =>
+    truncRecProp.{0, 0} (snd (sumset z.lower y.lower q))
+      (fun (w : Sigma (r : Q) * (Sigma (s : Q) * ((fst (z.lower r) * fst (x.lower s)) * (q = plus_Q r s)))) =>
+        inTrunc (fst w, (fst (snd w),
+          ((fst (fst (snd (snd w))), h (fst (snd w)) (snd (fst (snd (snd w))))), snd (snd (snd w))))))
+      l
+
+theorem cut_plus_lt_r (x y z : Cut) : cut_lt x y -> cut_lt (cut_plus x z) (cut_plus y z) :=
+  fun h =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (a : Q) * (fst (x.upper a) * fst (y.lower a))) =>
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (v : Sigma (b : Q) * (lt_Q (fst w) b * fst (y.lower b))) =>
+            let p : lt_Q (fst w) (fst v) := fst (snd v) in
+            let d : lt_Q zero_Q (plus_Q (fst v) (neg_Q (fst w))) := by { linarith isorderedfield_Q } in
+            truncRecProp.{0, 0} isPropTrunc.{0}
+              (fun (c : Sigma (c : Q) * (fst (z.lower c) * fst (z.upper (plus_Q c (plus_Q (fst v) (neg_Q (fst w))))))) =>
+                let e : plus_Q (fst w) (plus_Q (fst c) (plus_Q (fst v) (neg_Q (fst w)))) = plus_Q (fst v) (fst c) :=
+                  by { ring iscommutativering_Q } in
+                inTrunc (plus_Q (fst v) (fst c),
+                  (transport (fun t => fst (sumset x.upper z.upper t)) e
+                     (sumset_in x.upper z.upper (fst w) _ (fst (snd w)) (snd (snd c))),
+                   sumset_in y.lower z.lower (fst v) (fst c) (snd (snd v)) (fst (snd c)))))
+              (cut_approx z (plus_Q (fst v) (neg_Q (fst w))) d))
+          (fst (y.cut_lower_rounded (fst w)) (snd (snd w))))
+      h
+
+theorem cut_zero_lt_one : cut_lt cut_zero cut_one := Q_cut_lt zero_Q one_Q (<i> true)
+
+-- ============================================================================
+-- 2. Products and the order
+-- ============================================================================
+
+theorem cut_mult_pos (x y : Cut) :
+    cut_lt cut_zero x -> cut_lt cut_zero y -> cut_lt cut_zero (cut_mult x y) :=
+  fun hx hy =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (wq : Sigma (q : Q) * (lt_Q zero_Q q * fst (x.lower q))) =>
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (wp : Sigma (p : Q) * (lt_Q zero_Q p * fst (y.lower p))) =>
+            truncRecProp.{0, 0} isPropTrunc.{0}
+              (fun (wb : Sigma (b : Q) * fst (x.upper b)) =>
+                truncRecProp.{0, 0} isPropTrunc.{0}
+                  (fun (wd : Sigma (d : Q) * fst (y.upper d)) =>
+                    let q := fst wq in
+                    let p := fst wp in
+                    let b := fst wb in
+                    let d := fst wd in
+                    let uq : lt_Q zero_Q q := fst (snd wq) in
+                    let up : lt_Q zero_Q p := fst (snd wp) in
+                    let pb : lt_Q zero_Q b := Q_lt_trans _ _ _ uq (lower_lt_upper x q b (snd (snd wq)) (snd wb)) in
+                    let pd : lt_Q zero_Q d := Q_lt_trans _ _ _ up (lower_lt_upper y p d (snd (snd wp)) (snd wd)) in
+                    let B : Box x y := @Box_mk x y q b p d (snd (snd wq)) (snd wb) (snd (snd wp)) (snd wd) in
+                    let mp := strict_ordered_ring_mult_pos.{0, 0, 0} isstrictorderedring_Q in
+                    let m : lt_Q zero_Q (min4 q b p d) :=
+                      min4_corners_gt zero_Q q b p d ((mp q p uq up, mp q d uq pd), (mp b p pb up, mp b d pb pd)) in
+                    let l : fst ((cut_mult x y).lower (Q_mid zero_Q (min4 q b p d))) :=
+                      inTrunc (B, corners_gt_min4 _ _ _ _ _ (Q_mid_lt_r _ _ m)) in
+                    inTrunc (Q_mid zero_Q (min4 q b p d), (Q_mid_lt_l _ _ m, l)))
+                  y.cut_upper_inhabited)
+              x.cut_upper_inhabited)
+          hy)
+      hx
+
+theorem cut_nonneg_upper (x : Cut) (b : Q) : cut_le cut_zero x -> fst (x.upper b) -> le_Q zero_Q b :=
+  fun h u =>
+    match Q_le_lt_dec zero_Q b return (_. le_Q zero_Q b) with
+    | inl p => p
+    | inr p => emptyRec _ (x.cut_disjoint b (h b p) u)
+    end
+
+theorem cut_mult_nonneg (x y : Cut) :
+    cut_le cut_zero x -> cut_le cut_zero y -> cut_le cut_zero (cut_mult x y) :=
+  fun hx hy q lq =>
+    let lq0 : lt_Q q zero_Q := lq in
+    truncRecProp.{0, 0} (snd (mult_lower x y q))
+      (fun (s : Sum (fst (mult_lower x y q)) (fst (mult_upper x y (Q_mid q zero_Q)))) =>
+        match s return (_. fst (mult_lower x y q)) with
+        | inl l => l
+        | inr u =>
+            truncRecProp.{0, 0} (snd (mult_lower x y q))
+              (fun (w : Sigma (B : Box x y) * corners_lt (Q_mid q zero_Q) B.box_a B.box_b B.box_c B.box_d) =>
+                let B := fst w in
+                let s0 := Q_max B.box_a zero_Q in
+                let t := Q_max B.box_c zero_Q in
+                let sb : le_Q s0 B.box_b :=
+                  Q_max_case.{0} (fun v => le_Q v B.box_b) B.box_a zero_Q
+                    (Q_lt_le _ _ (lower_lt_upper x B.box_a B.box_b B.box_la B.box_ub)) (cut_nonneg_upper x B.box_b hx B.box_ub) in
+                let tb : le_Q t B.box_d :=
+                  Q_max_case.{0} (fun v => le_Q v B.box_d) B.box_c zero_Q
+                    (Q_lt_le _ _ (lower_lt_upper y B.box_c B.box_d B.box_lc B.box_ud)) (cut_nonneg_upper y B.box_d hy B.box_ud) in
+                let p : lt_Q (mult_Q s0 t) (Q_mid q zero_Q) :=
+                  above_point (Q_mid q zero_Q) B.box_a B.box_b B.box_c B.box_d s0 t (snd w)
+                    (Q_le_max_l B.box_a zero_Q) sb (Q_le_max_l B.box_c zero_Q) tb in
+                let n : le_Q zero_Q (mult_Q s0 t) :=
+                  isorderedring_Q.ordered_ring_mult_nonneg s0 t (Q_le_max_r B.box_a zero_Q) (Q_le_max_r B.box_c zero_Q) in
+                emptyRec _ (Q_lt_not_le (mult_Q s0 t) zero_Q (Q_lt_trans _ _ _ p (Q_mid_lt_r q zero_Q lq0)) n))
+              u
+        end)
+      ((cut_mult x y).cut_located q (Q_mid q zero_Q) (Q_mid_lt_l _ _ lq0))
+
+-- ============================================================================
+-- 3. The Archimedean property
+-- ============================================================================
+
+theorem cut_archimedean (x : Cut) : Trunc (Sigma (n : Nat) * cut_lt x (Q_cut (of_nat.{0} plus_Q zero_Q one_Q n))) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (wb : Sigma (b : Q) * fst (x.upper b)) =>
+      truncRecProp.{0, 0} isPropTrunc.{0}
+        (fun (wn : Sigma (m : Nat) * lt_Q (fst wb) (of_nat.{0} plus_Q zero_Q one_Q m)) =>
+          let l : cut_lt x (Q_cut (of_nat.{0} plus_Q zero_Q one_Q (fst wn))) := inTrunc (fst wb, (snd wb, snd wn)) in
+          inTrunc (fst wn, l))
+        (Q_archimedean (fst wb)))
+    x.cut_upper_inhabited
+
+theorem cut_archimedean_zero : Trunc (Sigma (n : Nat) * cut_lt cut_zero (Q_cut (of_nat.{0} plus_Q zero_Q one_Q n))) :=
+  cut_archimedean cut_zero
