@@ -1,0 +1,114 @@
+-- Ported from Quince: theories/Numbers/CutsField.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Dedekind cuts are an Archimedean ordered field under excluded middle. `Hierarchy.OrderedRing`'s
+-- ordered fields carry decidable trichotomy, which is classical for cuts. The cuts are a
+-- constructive ordered field (`Numbers.CutsConstructiveField`), and under excluded middle a
+-- constructive ordered field is an ordered field (`Hierarchy.ClassicalOrderedField`): the
+-- inverse is the reciprocal where a cut is apart from zero and zero elsewhere, and trichotomy
+-- decides both strict orders. Excluded middle is a hypothesis, never an axiom. The Archimedean
+-- property is `Numbers.CutsOrderAlg`'s. Quince proves this in place of the HoTT Book's Theorem
+-- 11.2.8 (first edition, p. 381), whose proof the Book omits; the constructive form is
+-- `Numbers.CutsConstructiveField`'s.
+--
+-- The section's `ExcludedMiddle` context is an explicit first argument `lem` on each declaration
+-- (it is a definition, as in `Combinatorics.SchroederBernstein`), at the universe of `x < y`,
+-- `ExcludedMiddle.{0}`; its `Univalence` context is dropped. `Defined` is `def`, and an
+-- `Example` is a `theorem`. An operation class and `Decidable` are definitions, so the
+-- `#[local] Instance`s `decidable_cut_lt` and `inv_cut` are `def`s; the `Global Instance`s
+-- `isdecfield_cut`, `isstrictorderedring_cut` and `isarchimedeanfield_cut` take `lem`, which an
+-- `instance def` cannot (its binders are implicit or instance ones, ADR-19), so they are `def`s
+-- too. `Hierarchy.ClassicalOrderedField`'s lemmas find `isconstructiveorderedfield_cut` by
+-- instance search. Rocq's `x < y` and `/ x` at `Cut` are `lt_cut x y` and `inv_cut lem x`.
+
+module Numbers.CutsField
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.LatticeOfOrder
+import Hierarchy.ConstructiveField
+import Hierarchy.ConstructiveOrderedField
+import Hierarchy.ClassicalOrderedField
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.Cuts
+import Numbers.CutsAdd
+import Numbers.CutsMult
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing
+import Numbers.CutsApart
+import Numbers.CutsApartRing
+import Numbers.CutsMinMax
+import Numbers.CutsInv
+import Numbers.CutsConstructiveField
+
+-- ============================================================================
+-- 1. Trichotomy and the inverse
+-- ============================================================================
+
+-- Excluded middle decides the strict order, a proposition.
+def decidable_cut_lt (lem : ExcludedMiddle.{0}) (x y : Cut) : Decidable.{0} (lt_cut x y) :=
+  lem (lt_cut x y) isPropTrunc.{0}
+
+def cut_trichotomy (lem : ExcludedMiddle.{0}) (x y : Cut) : Sum (Sum (cut_lt x y) (x = y)) (cut_lt y x) :=
+  trichotomy_dec_lt.{1, 0, 0, 0} (decidable_cut_lt lem) x y
+
+def cut_inv (lem : ExcludedMiddle.{0}) : Cut -> Cut := inv_of_recip.{1, 0, 0, 0} (decidable_cut_lt lem)
+
+def inv_cut (lem : ExcludedMiddle.{0}) : Inv.{1} Cut := cut_inv lem
+
+theorem inv_cut_unfold (lem : ExcludedMiddle.{0}) (x : Cut) : inv_cut lem x = cut_inv lem x := <i> cut_inv lem x
+
+-- The inverse of a positive cut is `Numbers.CutsInv`'s.
+theorem cut_inv_pos_eq (lem : ExcludedMiddle.{0}) (x : Cut) (p : lt_cut zero_cut x) :
+    cut_inv lem x = cut_inv_pos x p :=
+  let d : apart_cut x zero_cut := inr p in
+  inv_of_recip_apart.{1, 0, 0, 0} (decidable_cut_lt lem) x d
+
+-- ============================================================================
+-- 2. The decidable field
+-- ============================================================================
+
+def isdecfield_cut (lem : ExcludedMiddle.{0}) : IsDecField.{1} plus_cut mult_cut zero_cut one_cut neg_cut (inv_cut lem) :=
+  isdecfield_recip.{1, 0, 0, 0} (decidable_cut_lt lem)
+
+-- ============================================================================
+-- 3. The strictly ordered ring
+-- ============================================================================
+
+def isstrictorderedring_cut (lem : ExcludedMiddle.{0}) :
+    IsStrictOrderedRing.{1, 0, 0} plus_cut mult_cut zero_cut one_cut neg_cut le_cut lt_cut :=
+  isstrictorderedring_pseudo.{1, 0, 0, 0} (decidable_cut_lt lem)
+
+-- ============================================================================
+-- 4. The Archimedean ordered field
+-- ============================================================================
+
+def isarchimedeanfield_cut (lem : ExcludedMiddle.{0}) :
+    IsArchimedeanField.{1, 0, 0} plus_cut mult_cut zero_cut one_cut neg_cut (inv_cut lem) le_cut lt_cut :=
+  IsArchimedeanField_mk
+    (isorderedfield_dec_lt.{1, 0, 0, 0} (decidable_cut_lt lem))
+    (fun (x : Cut) =>
+      truncRecProp.{0, 0} isPropTrunc.{0}
+        (fun (w : Sigma (n : Nat) * cut_lt x (Q_cut (of_nat.{0} plus_Q zero_Q one_Q n))) =>
+          let h : lt_cut x (of_nat.{1} plus_cut zero_cut one_cut (fst w)) :=
+            transport (fun v => cut_lt x v) (sym (of_nat_cut (fst w))) (snd w) in
+          inTrunc (fst w, h))
+        (cut_archimedean x))
