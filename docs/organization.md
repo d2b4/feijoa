@@ -28,7 +28,7 @@ flowchart TD
     Frontend["Feijoa.Frontend\n(Span, Lexer, AST, Grammar, Parser, Resolve)"]
     Extract["Feijoa.Extract\n(CoreIR, Reduce, Residualize, Codec, EmitLean)"]
     CLI["Feijoa.CLI / Main\n(Diagnostics, Json, Check, Cache, Extract + thin IO driver)"]
-    LSP["Feijoa.LSP\n(Protocol, Index, Server, IO, BeqSound, Sound, CheckpointElab, Complete, CompleteWarm)"]
+    LSP["Feijoa.LSP\n(Protocol, Index, Server, IO, BeqSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm)"]
     Bridge["Feijoa.Bridge\n(End-to-End Semantic Extraction Bridge)"]
     Cost["Feijoa.Cost\n(size measure & cost proofs; FeijoaCost library)"]
     Audit["Feijoa.Audit\n(signature-pinned headline theorems\n& #print axioms checks)"]
@@ -75,7 +75,7 @@ feijoa/
 │   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve/{Graph,Elab/{Defs,Sound},Check/{Defs,Sound}}) & V2/ (AST, Lexer, Section, Struct, Parser, PrettyV1 (+ {LexSound,ParseBase,ParseSound}, PrettyV1Sound, PrettyV1Check/{Defs,Sound}), Validate/{Defs,Sound}, Binding/, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono,HintSound,EmitSound}, Unify, Tactic, Elab, Lower/{Defs,Sound})
 │   ├── Extract/               # Runtime, CoreIR/{Defs,Sound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, Cache/{Defs,Sound}, Trust/{Defs,Sound}, Extract/{Defs,Sound}
-│   ├── LSP/                   # Protocol/{Defs,Sound}, Index/{Defs,Sound}, Server, IO (+ IO/Sound), BeqSound, Sound, CheckpointElab, Complete, CompleteWarm
+│   ├── LSP/                   # Protocol/{Defs,Sound}, Index/{Defs,Sound}, Server, IO (+ IO/Sound), BeqSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
 │   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet; `FeijoaCost` library, issues #100, #141); may import Extract (#124); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit

@@ -235,6 +235,53 @@ private def diagCount (out : List JsonVal) : Option Nat :=
     st5.lastStats == { reusedDepMods := 1, reusedDecls := 0, checkedDecls := 4, totalDecls := 4 }
   openClean && tailOk && shiftOk && firstOk
 
+-- 3a'. Issue #439: after a comment line moved every reused declaration, a later tail edit reuses
+--      the moved checkpoints and checks the document, and an elaboration error reports its
+--      declaration's line (0-based 8), not the erased span `elabV2Decl` elaborates with.
+private def clientSrcShiftTailEdit : String :=
+  "module LspClient\n" ++
+  "import LspLib\n\n" ++
+  "-- extra comment line shifting spans\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo n\n" ++
+  "theorem thm1 : addTwo zero = succ (succ zero) := <i> succ (succ zero)\n" ++
+  "theorem thm2 : Path Nat zero zero := myAx\n" ++
+  "theorem thm3 : useLib zero = succ (succ zero) := by { rfl }\n"
+
+private def clientSrcShiftElabErr : String :=
+  "module LspClient\n" ++
+  "import LspLib\n\n" ++
+  "-- extra comment line shifting spans\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo n\n" ++
+  "theorem thm1 : addTwo zero = succ (succ zero) := <i> succ (succ zero)\n" ++
+  "theorem thm2 : Path Nat zero zero := myAx\n" ++
+  "theorem thm3 : useLib zero = succ (succ zero) := noSuchName\n"
+
+private def firstDiagLine? (out : List JsonVal) : Option Int :=
+  match out with
+  | [n] => do
+      let d ← (n.getField? "params" >>= (·.getArr? "diagnostics")).bind List.head?
+      let start ← d.getField? "range" >>= (·.getField? "start")
+      match start.getField? "line" with
+      | some (.int l) => some l
+      | _ => none
+  | _ => none
+
+#guard
+  let st0 := mkInit (initServerState 128)
+  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
+  let (st2, _) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcTailEdit)
+  let (st3, outShift) := handleMessage emptyDiskMap st2 (mkDidChange clientUri 2 clientSrcShiftLines)
+  let (st4, outTail) := handleMessage emptyDiskMap st3 (mkDidChange clientUri 3 clientSrcShiftTailEdit)
+  let tailOk :=
+    diagCount outShift == some 0 && diagCount outTail == some 0 &&
+    st4.lastStats == { reusedDepMods := 1, reusedDecls := 3, checkedDecls := 1, totalDecls := 4 } &&
+    (findSnapshot st4 clientUri).map (·.checkedOk) == some true
+  let (st5, outErr) := handleMessage emptyDiskMap st4 (mkDidChange clientUri 4 clientSrcShiftElabErr)
+  let errOk :=
+    diagCount outErr == some 1 && firstDiagLine? outErr == some 8 &&
+    (findSnapshot st5 clientUri).map (·.checkedOk) == some false
+  tailOk && errOk
+
 -- 3b. ADR-26: Feijoa has no text-editor features. On an open, checked document, each of the four
 --     editor requests answers method-not-found (`-32601`) and leaves the state as it was, a
 --     position on `feijoa/goals` is ignored, and the same notifications get no reply.
