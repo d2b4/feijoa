@@ -1,0 +1,174 @@
+-- Ported from Quince: theories/Numbers/CutsBox.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Boxes for the product of two cuts: a box of `x` and `y` is a lower and an upper bound of each.
+-- A rational below the four corner products of one box is never above the four corner products
+-- of another, because both boxes contain a common point. The corners are compared through
+-- `Q_min` and `Q_max`, and every point of a unit interval around `a0` has absolute value at most
+-- `Q_max (- a0) (a0 + 1)`. Quince cites the HoTT Book's section 11.2 for the product of cuts
+-- through corner products, for its statement only.
+--
+-- `Qed` is `theorem`; a `Definition` is `def`. `merely` is `Trunc`, `tr` is `inTrunc`, and
+-- `Trunc_rec` into a truncation is `truncRecProp isPropTrunc`. The record `Box` is a structure
+-- whose cuts are parameters, so `box_a B` is `B.box_a` (Rocq's `Arguments ... {x y}` makes them
+-- implicit). Quince's `linarith` is Feijoa's `linarith` (issue #405); `Q_bound_pos` needs no case
+-- split on the sign of `a`, which Quince's proof makes.
+
+module Numbers.CutsBox
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+
+-- ============================================================================
+-- 1. Boxes and corners
+-- ============================================================================
+
+structure Box (x y : Cut) : U 0 where
+  box_a : Q;
+  box_b : Q;
+  box_c : Q;
+  box_d : Q;
+  box_la : fst (x.lower box_a);
+  box_ub : fst (x.upper box_b);
+  box_lc : fst (y.lower box_c);
+  box_ud : fst (y.upper box_d)
+end
+
+def corners_gt (q a b c d : Q) : U 0 :=
+  (lt_Q q (mult_Q a c) * lt_Q q (mult_Q a d)) * (lt_Q q (mult_Q b c) * lt_Q q (mult_Q b d))
+
+def corners_lt (r a b c d : Q) : U 0 :=
+  (lt_Q (mult_Q a c) r * lt_Q (mult_Q a d) r) * (lt_Q (mult_Q b c) r * lt_Q (mult_Q b d) r)
+
+theorem box_exists (x y : Cut) : Trunc (Box x y) :=
+  truncRecProp.{0, 0} isPropTrunc.{0} (fun (al : Sigma (a : Q) * fst (x.lower a)) =>
+    truncRecProp.{0, 0} isPropTrunc.{0} (fun (bu : Sigma (b : Q) * fst (x.upper b)) =>
+      truncRecProp.{0, 0} isPropTrunc.{0} (fun (cl : Sigma (c : Q) * fst (y.lower c)) =>
+        truncRecProp.{0, 0} isPropTrunc.{0} (fun (du : Sigma (d : Q) * fst (y.upper d)) =>
+          inTrunc (@Box_mk x y (fst al) (fst bu) (fst cl) (fst du) (snd al) (snd bu) (snd cl) (snd du)))
+          y.cut_upper_inhabited)
+        y.cut_lower_inhabited)
+      x.cut_upper_inhabited)
+    x.cut_lower_inhabited
+
+-- ============================================================================
+-- 2. The four corners through `Q_min` and `Q_max`
+-- ============================================================================
+
+def min4 (a b c d : Q) : Q := Q_min (Q_min (mult_Q a c) (mult_Q a d)) (Q_min (mult_Q b c) (mult_Q b d))
+def max4 (a b c d : Q) : Q := Q_max (Q_max (mult_Q a c) (mult_Q a d)) (Q_max (mult_Q b c) (mult_Q b d))
+
+theorem corners_gt_min4 (q a b c d : Q) : lt_Q q (min4 a b c d) -> corners_gt q a b c d :=
+  fun p =>
+    let p1 := Q_lt_le_trans _ _ _ p (Q_min_le_l (Q_min (mult_Q a c) (mult_Q a d)) (Q_min (mult_Q b c) (mult_Q b d))) in
+    let p2 := Q_lt_le_trans _ _ _ p (Q_min_le_r (Q_min (mult_Q a c) (mult_Q a d)) (Q_min (mult_Q b c) (mult_Q b d))) in
+    ((Q_lt_le_trans _ _ _ p1 (Q_min_le_l _ _), Q_lt_le_trans _ _ _ p1 (Q_min_le_r _ _)),
+     (Q_lt_le_trans _ _ _ p2 (Q_min_le_l _ _), Q_lt_le_trans _ _ _ p2 (Q_min_le_r _ _)))
+
+theorem min4_corners_gt (q a b c d : Q) : corners_gt q a b c d -> lt_Q q (min4 a b c d) :=
+  fun h =>
+    Q_lt_min _ _ _ (Q_lt_min _ _ _ (fst (fst h)) (snd (fst h))) (Q_lt_min _ _ _ (fst (snd h)) (snd (snd h)))
+
+theorem corners_lt_max4 (r a b c d : Q) : lt_Q (max4 a b c d) r -> corners_lt r a b c d :=
+  fun p =>
+    let p1 := Q_le_lt_trans _ _ _ (Q_le_max_l (Q_max (mult_Q a c) (mult_Q a d)) (Q_max (mult_Q b c) (mult_Q b d))) p in
+    let p2 := Q_le_lt_trans _ _ _ (Q_le_max_r (Q_max (mult_Q a c) (mult_Q a d)) (Q_max (mult_Q b c) (mult_Q b d))) p in
+    ((Q_le_lt_trans _ _ _ (Q_le_max_l _ _) p1, Q_le_lt_trans _ _ _ (Q_le_max_r _ _) p1),
+     (Q_le_lt_trans _ _ _ (Q_le_max_l _ _) p2, Q_le_lt_trans _ _ _ (Q_le_max_r _ _) p2))
+
+theorem max4_corners_lt (r a b c d : Q) : corners_lt r a b c d -> lt_Q (max4 a b c d) r :=
+  fun h =>
+    Q_max_lt _ _ _ (Q_max_lt _ _ _ (fst (fst h)) (snd (fst h))) (Q_max_lt _ _ _ (fst (snd h)) (snd (snd h)))
+
+-- ============================================================================
+-- 3. No rational is both below and above
+-- ============================================================================
+
+theorem box_common_point (x : Cut) (a b a_prime b_prime : Q) :
+    fst (x.lower a) -> fst (x.upper b) -> fst (x.lower a_prime) -> fst (x.upper b_prime) ->
+    (le_Q a (Q_max a a_prime) * le_Q (Q_max a a_prime) b) *
+    (le_Q a_prime (Q_max a a_prime) * le_Q (Q_max a a_prime) b_prime) :=
+  fun la ub la_prime ub_prime =>
+    ((Q_le_max_l a a_prime,
+      Q_max_case.{0} (fun w => le_Q w b) a a_prime
+        (Q_lt_le _ _ (lower_lt_upper x a b la ub)) (Q_lt_le _ _ (lower_lt_upper x a_prime b la_prime ub))),
+     (Q_le_max_r a a_prime,
+      Q_max_case.{0} (fun w => le_Q w b_prime) a a_prime
+        (Q_lt_le _ _ (lower_lt_upper x a b_prime la ub_prime))
+        (Q_lt_le _ _ (lower_lt_upper x a_prime b_prime la_prime ub_prime))))
+
+theorem corners_disjoint (x y : Cut) (q : Q) (B B_prime : Box x y) :
+    corners_gt q B.box_a B.box_b B.box_c B.box_d ->
+    corners_lt q B_prime.box_a B_prime.box_b B_prime.box_c B_prime.box_d -> Empty :=
+  fun g l =>
+    let sp := box_common_point x _ _ _ _ B.box_la B.box_ub B_prime.box_la B_prime.box_ub in
+    let tp := box_common_point y _ _ _ _ B.box_lc B.box_ud B_prime.box_lc B_prime.box_ud in
+    let s := Q_max B.box_a B_prime.box_a in
+    let t := Q_max B.box_c B_prime.box_c in
+    let below : lt_Q q (mult_Q s t) :=
+      match corner_below _ _ _ _ s t (fst (fst sp)) (snd (fst sp)) (fst (fst tp)) (snd (fst tp))
+        return (_. lt_Q q (mult_Q s t)) with
+      | inl h1 =>
+          match h1 return (_. lt_Q q (mult_Q s t)) with
+          | inl h => Q_lt_le_trans _ _ _ (fst (fst g)) h
+          | inr h => Q_lt_le_trans _ _ _ (snd (fst g)) h
+          end
+      | inr h1 =>
+          match h1 return (_. lt_Q q (mult_Q s t)) with
+          | inl h => Q_lt_le_trans _ _ _ (fst (snd g)) h
+          | inr h => Q_lt_le_trans _ _ _ (snd (snd g)) h
+          end
+      end in
+    let above : lt_Q (mult_Q s t) q :=
+      match corner_above _ _ _ _ s t (fst (snd sp)) (snd (snd sp)) (fst (snd tp)) (snd (snd tp))
+        return (_. lt_Q (mult_Q s t) q) with
+      | inl h1 =>
+          match h1 return (_. lt_Q (mult_Q s t) q) with
+          | inl h => Q_le_lt_trans _ _ _ h (fst (fst l))
+          | inr h => Q_le_lt_trans _ _ _ h (snd (fst l))
+          end
+      | inr h1 =>
+          match h1 return (_. lt_Q (mult_Q s t) q) with
+          | inl h => Q_le_lt_trans _ _ _ h (fst (snd l))
+          | inr h => Q_le_lt_trans _ _ _ h (snd (snd l))
+          end
+      end in
+    Q_lt_irrefl q (Q_lt_trans _ _ _ below above)
+
+-- ============================================================================
+-- 4. Narrow boxes decide
+-- ============================================================================
+
+theorem Q_bound_pos (a : Q) : lt_Q zero_Q (Q_max (neg_Q a) (plus_Q a one_Q)) :=
+  let h1 := Q_le_max_l (neg_Q a) (plus_Q a one_Q) in
+  let h2 := Q_le_max_r (neg_Q a) (plus_Q a one_Q) in
+  by { linarith isorderedfield_Q }
+
+-- From a coarse box at `a0`, `a0 + 1`: every point of `[a0, a0 + 1]` lies in `[- M, M]` for
+-- `M = max (- a0) (a0 + 1)`.
+theorem Q_bound_interval (a0 s : Q) :
+    le_Q a0 s -> le_Q s (plus_Q a0 one_Q) ->
+    le_Q (neg_Q (Q_max (neg_Q a0) (plus_Q a0 one_Q))) s * le_Q s (Q_max (neg_Q a0) (plus_Q a0 one_Q)) :=
+  fun p q =>
+    let h1 := Q_le_max_l (neg_Q a0) (plus_Q a0 one_Q) in
+    let h2 := Q_le_max_r (neg_Q a0) (plus_Q a0 one_Q) in
+    let k1 : le_Q (neg_Q (Q_max (neg_Q a0) (plus_Q a0 one_Q))) s := by { linarith isorderedfield_Q } in
+    let k2 : le_Q s (Q_max (neg_Q a0) (plus_Q a0 one_Q)) := by { linarith isorderedfield_Q } in
+    (k1, k2)
