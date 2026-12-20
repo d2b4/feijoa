@@ -1,0 +1,140 @@
+-- Ported from Quince: theories/Hierarchy/LatticeOfOrder.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Classes.interfaces.orders and Classes.orders.lattices, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Lattice orders (`IsLatticeOrder`): a partial order whose meet is a greatest lower bound and
+-- whose join is a least upper bound. Its meet and join satisfy the lattice laws, so it is an
+-- `IsLattice` through `islattice_of_absorb`, and the order of that lattice is the given order.
+--
+-- `Funext` is dropped (proved in Feijoa); `Defined` is `def`, `Qed` is `theorem`. A
+-- `Context` instance of a class is an instance binder (ADR-19), and its fields are used as
+-- methods. Rocq's `<->` is a pair of maps; `le_unit''` is `le_unit_prime_prime`.
+
+module Hierarchy.LatticeOfOrder
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Lattice
+
+-- ============================================================================
+-- 1. Lattice orders
+-- ============================================================================
+
+structure IsLatticeOrder.{u, v} {A : U u} (le : Le.{u, v} A) (meet : Meet.{u} A) (join : Join.{u} A) :
+    U (max u v) where
+  lattice_order_partial : IsPartialOrder.{u, v} le;
+  meet_lb_l : Pi (x y : A) -> le (meet x y) x;
+  meet_lb_r : Pi (x y : A) -> le (meet x y) y;
+  meet_glb : Pi (x y z : A) -> le z x -> le z y -> le z (meet x y);
+  join_ub_l : Pi (x y : A) -> le x (join x y);
+  join_ub_r : Pi (x y : A) -> le y (join x y);
+  join_lub : Pi (x y z : A) -> le x z -> le y z -> le (join x y) z
+end
+
+theorem ishprop_islatticeorder.{u, v} {A : U u} (le : Le.{u, v} A) (meet : Meet.{u} A) (join : Join.{u} A) :
+    isProp.{max u v} (IsLatticeOrder.{u, v} le meet join) :=
+  fun p q =>
+    let hm := p.lattice_order_partial.preorder_mere in
+    <i> IsLatticeOrder_mk
+      ((ishprop_ispartialorder.{u, v} le p.lattice_order_partial q.lattice_order_partial) @ i)
+      (fun x y => (hm (meet x y) x (p.meet_lb_l x y) (q.meet_lb_l x y)) @ i)
+      (fun x y => (hm (meet x y) y (p.meet_lb_r x y) (q.meet_lb_r x y)) @ i)
+      (fun x y z a b => (hm z (meet x y) (p.meet_glb x y z a b) (q.meet_glb x y z a b)) @ i)
+      (fun x y => (hm x (join x y) (p.join_ub_l x y) (q.join_ub_l x y)) @ i)
+      (fun x y => (hm y (join x y) (p.join_ub_r x y) (q.join_ub_r x y)) @ i)
+      (fun x y z a b => (hm (join x y) z (p.join_lub x y z a b) (q.join_lub x y z a b)) @ i)
+
+section LatticeOrderLemmas
+  universe u v
+  variable {A : U u} {le : Le.{u, v} A} {meet : Meet.{u} A} {join : Join.{u} A}
+    [LO : IsLatticeOrder.{u, v} le meet join]
+  include LO
+
+  -- ==========================================================================
+  -- 2. The lattice laws
+  -- ==========================================================================
+
+  theorem lo_meet_assoc (x y z : A) : meet x (meet y z) = meet (meet x y) z :=
+    partial_order_antisymmetric (meet x (meet y z)) (meet (meet x y) z)
+      (meet_glb (meet x y) z (meet x (meet y z))
+        (meet_glb x y (meet x (meet y z))
+          (meet_lb_l x (meet y z))
+          (preorder_transitive (meet x (meet y z)) (meet y z) y (meet_lb_r x (meet y z)) (meet_lb_l y z)))
+        (preorder_transitive (meet x (meet y z)) (meet y z) z (meet_lb_r x (meet y z)) (meet_lb_r y z)))
+      (meet_glb x (meet y z) (meet (meet x y) z)
+        (preorder_transitive (meet (meet x y) z) (meet x y) x (meet_lb_l (meet x y) z) (meet_lb_l x y))
+        (meet_glb y z (meet (meet x y) z)
+          (preorder_transitive (meet (meet x y) z) (meet x y) y (meet_lb_l (meet x y) z) (meet_lb_r x y))
+          (meet_lb_r (meet x y) z)))
+
+  theorem lo_meet_comm (x y : A) : meet x y = meet y x :=
+    partial_order_antisymmetric (meet x y) (meet y x)
+      (meet_glb y x (meet x y) (meet_lb_r x y) (meet_lb_l x y))
+      (meet_glb x y (meet y x) (meet_lb_r y x) (meet_lb_l y x))
+
+  theorem lo_join_assoc (x y z : A) : join x (join y z) = join (join x y) z :=
+    partial_order_antisymmetric (join x (join y z)) (join (join x y) z)
+      (join_lub x (join y z) (join (join x y) z)
+        (preorder_transitive x (join x y) (join (join x y) z) (join_ub_l x y) (join_ub_l (join x y) z))
+        (join_lub y z (join (join x y) z)
+          (preorder_transitive y (join x y) (join (join x y) z) (join_ub_r x y) (join_ub_l (join x y) z))
+          (join_ub_r (join x y) z)))
+      (join_lub (join x y) z (join x (join y z))
+        (join_lub x y (join x (join y z))
+          (join_ub_l x (join y z))
+          (preorder_transitive y (join y z) (join x (join y z)) (join_ub_l y z) (join_ub_r x (join y z))))
+        (preorder_transitive z (join y z) (join x (join y z)) (join_ub_r y z) (join_ub_r x (join y z))))
+
+  theorem lo_join_comm (x y : A) : join x y = join y x :=
+    partial_order_antisymmetric (join x y) (join y x)
+      (join_lub x y (join y x) (join_ub_r y x) (join_ub_l y x))
+      (join_lub y x (join x y) (join_ub_r x y) (join_ub_l x y))
+
+  theorem lo_meet_absorb (x y : A) : meet x (join x y) = x :=
+    partial_order_antisymmetric (meet x (join x y)) x
+      (meet_lb_l x (join x y))
+      (meet_glb x (join x y) x (preorder_reflexive x) (join_ub_l x y))
+
+  theorem lo_join_absorb (x y : A) : join x (meet x y) = x :=
+    partial_order_antisymmetric (join x (meet x y)) x
+      (join_lub x (meet x y) x (preorder_reflexive x) (meet_lb_l x y))
+      (join_ub_l x (meet x y))
+
+  def islattice_latticeorder : IsLattice.{u} meet join :=
+    islattice_of_absorb.{u} (ishset_ispartialorder.{u, v} LO.lattice_order_partial)
+      lo_meet_assoc.{u, v} lo_meet_comm.{u, v} lo_join_assoc.{u, v} lo_join_comm.{u, v}
+      lo_meet_absorb.{u, v} lo_join_absorb.{u, v}
+
+  -- ==========================================================================
+  -- 3. The order of the lattice is the given order
+  -- ==========================================================================
+
+  theorem lo_le_iff_meet (x y : A) : (le x y -> meet x y = x) * (meet x y = x -> le x y) :=
+    (fun p =>
+       partial_order_antisymmetric (meet x y) x (meet_lb_l x y) (meet_glb x y x (preorder_reflexive x) p),
+     fun e => transport.{u, v} (fun w => le w y) e (meet_lb_r x y))
+
+  theorem lo_le_iff_join (x y : A) : (le x y -> join x y = y) * (join x y = y -> le x y) :=
+    (fun p =>
+       partial_order_antisymmetric (join x y) y (join_lub x y y p (preorder_reflexive y)) (join_ub_r x y),
+     fun e => transport.{u, v} (fun w => le x w) e (join_ub_l x y))
+end LatticeOrderLemmas
+
+-- ============================================================================
+-- 4. An example on `Unit`
+-- ============================================================================
+
+def le_unit_prime_prime : Le.{0, 0} Unit := fun _ _ => Unit
+def meet_unit_prime_prime : Meet.{0} Unit := fun _ _ => tt
+def join_unit_prime_prime : Join.{0} Unit := fun _ _ => tt
+
+theorem islatticeorder_unit :
+    IsLatticeOrder.{0, 0} le_unit_prime_prime meet_unit_prime_prime join_unit_prime_prime :=
+  IsLatticeOrder_mk
+    (IsPartialOrder_mk
+      (IsPreOrder_mk (fun _ _ => isPropUnit) (fun _ => tt) (fun _ _ _ _ _ => tt))
+      (fun x y _ _ => isPropUnit x y))
+    (fun _ _ => tt) (fun _ _ => tt) (fun _ _ _ _ _ => tt)
+    (fun _ _ => tt) (fun _ _ => tt) (fun _ _ _ _ _ => tt)

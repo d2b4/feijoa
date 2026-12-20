@@ -53,3 +53,4 @@ import Numbers.RationalsField
 import Numbers.RationalsOrder
 import Numbers.RationalsOrderedField
 import Hierarchy.Lattice
+import Hierarchy.LatticeOfOrder
