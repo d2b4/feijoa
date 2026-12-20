@@ -1,0 +1,132 @@
+-- Ported from Quince: theories/Numbers/CutsRing.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Dedekind cuts as a commutative ring on the hierarchy: the operations and orders on `Cut`, the
+-- additive group and multiplicative monoid from the laws of `Numbers.CutsAddLaws` and
+-- `Numbers.CutsMultLaws`, and the commutative ring. The rational cuts preserve addition, so the
+-- image of a natural number is the cut of its image in the rationals.
+--
+-- `Qed` is `theorem`; an `Example` is `theorem`. An operation class (`Plus Cut`, `Lt Cut`) is a
+-- definition in Feijoa, so its `#[export] Instance` is a `def`, and Rocq's `x + y` through it is
+-- `plus_cut x y`. The three `Global Instance`s of structures are declared instances
+-- (`instance def`, ADR-19 stage 3), so that instance search finds them at `Cut`. The section's
+-- `Univalence` context and that of `Q_cut_plus` and `of_nat_cut` are dropped: Feijoa proves
+-- univalence. `repeat constructor` is the structures' constructors written out, Quince's
+-- `commonoid_monoid` projection is `toIsMonoid`, and `(cut_mult_assoc x y z)^` is `sym`.
+-- `of_nat (A := Cut) n` is `of_nat.{1} plus_cut zero_cut one_cut n`, and the induction is a
+-- structural `match`. Quince's `linarith` is Feijoa's `linarith` (issue #405); its goal `Empty`
+-- under `truncRecProp` is a typed `let` (#428), and `destruct e^` is `linarith` using `e`.
+
+module Numbers.CutsRing
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsAddLaws
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsMultLaws
+import Numbers.CutsOrder
+
+-- ============================================================================
+-- 1. Operation and order instances
+-- ============================================================================
+
+def plus_cut : Plus.{1} Cut := cut_plus
+def mult_cut : Mult.{1} Cut := cut_mult
+def zero_cut : Zero.{1} Cut := cut_zero
+def one_cut : One.{1} Cut := cut_one
+def neg_cut : Neg.{1} Cut := cut_neg
+def lt_cut : Lt.{1, 0} Cut := cut_lt
+def le_cut : Le.{1, 0} Cut := cut_le
+
+theorem plus_cut_unfold (x y : Cut) : plus_cut x y = cut_plus x y := <i> cut_plus x y
+
+-- ============================================================================
+-- 2. The commutative ring
+-- ============================================================================
+
+instance def isabgroup_plus_cut : IsAbGroup.{1} plus_cut zero_cut neg_cut :=
+  @IsAbGroup_mk.{1} Cut plus_cut zero_cut neg_cut
+    (@IsGroup_mk.{1} Cut plus_cut zero_cut neg_cut
+      (@IsMonoid_mk.{1} Cut plus_cut zero_cut
+        (@IsSemiGroup_mk.{1} Cut plus_cut ishset_cut cut_plus_assoc)
+        cut_plus_zero_l
+        cut_plus_zero_r)
+      cut_plus_neg_l
+      cut_plus_neg_r)
+    cut_plus_comm
+
+instance def iscommutativemonoid_mult_cut : IsCommutativeMonoid.{1} mult_cut one_cut :=
+  @IsCommutativeMonoid_mk.{1} Cut mult_cut one_cut
+    (@IsMonoid_mk.{1} Cut mult_cut one_cut
+      (@IsSemiGroup_mk.{1} Cut mult_cut ishset_cut (fun x y z => sym (cut_mult_assoc x y z)))
+      cut_mult_one_l
+      cut_mult_one_r)
+    cut_mult_comm
+
+instance def iscommutativering_cut : IsCommutativeRing.{1} plus_cut mult_cut zero_cut one_cut neg_cut :=
+  @IsCommutativeRing_mk.{1} Cut plus_cut mult_cut zero_cut one_cut neg_cut
+    (@IsRing_mk.{1} Cut plus_cut mult_cut zero_cut one_cut neg_cut
+      isabgroup_plus_cut
+      iscommutativemonoid_mult_cut.toIsMonoid
+      cut_mult_plus_distr_l
+      cut_mult_plus_distr_r)
+    cut_mult_comm
+
+-- ============================================================================
+-- 3. Rational cuts and the naturals
+-- ============================================================================
+
+theorem Q_cut_plus (a b : Q) : Q_cut (plus_Q a b) = cut_plus (Q_cut a) (Q_cut b) :=
+  cut_eq_sep (Q_cut (plus_Q a b)) (cut_plus (Q_cut a) (Q_cut b))
+    (fun q l u =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w : Sigma (r : Q) * (Sigma (s : Q) *
+            ((fst ((Q_cut a).upper r) * fst ((Q_cut b).upper s)) * (q = plus_Q r s)))) =>
+          let l0 : lt_Q q (plus_Q a b) := l in
+          let ur : lt_Q a (fst w) := fst (fst (snd (snd w))) in
+          let us : lt_Q b (fst (snd w)) := snd (fst (snd (snd w))) in
+          let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+          let k : Empty := by { linarith isorderedfield_Q } in
+          k)
+        u)
+    (fun q l u =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w : Sigma (r : Q) * (Sigma (s : Q) *
+            ((fst ((Q_cut a).lower r) * fst ((Q_cut b).lower s)) * (q = plus_Q r s)))) =>
+          let u0 : lt_Q (plus_Q a b) q := u in
+          let lr : lt_Q (fst w) a := fst (fst (snd (snd w))) in
+          let ls : lt_Q (fst (snd w)) b := snd (fst (snd (snd w))) in
+          let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+          let k : Empty := by { linarith isorderedfield_Q } in
+          k)
+        l)
+
+theorem of_nat_cut (n : Nat) : of_nat.{1} plus_cut zero_cut one_cut n = Q_cut (of_nat.{0} plus_Q zero_Q one_Q n) :=
+  match n with
+  | zero => <i> cut_zero
+  | succ k =>
+      trans (ap.{1, 1} (cut_plus cut_one) (of_nat_cut k))
+        (sym (Q_cut_plus one_Q (of_nat.{0} plus_Q zero_Q one_Q k)))
+  end
