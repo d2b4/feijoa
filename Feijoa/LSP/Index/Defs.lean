@@ -1,4 +1,5 @@
 import Feijoa.LSP.Protocol.Defs
+import Feijoa.LSP.Index.Bound
 
 namespace Feijoa.LSP
 
@@ -28,6 +29,9 @@ structure DeclEntry where
   /-- The declarations the checked declaration refers to directly, as `(module, name)`: from
       the check report of the current text, so empty when the declaration has not checked. -/
   refs : List (ModName × String) := []
+  /-- Every name the declaration binds anywhere in its text (`v2DeclBoundNames`): a name in it
+      is never answered as a method inside the declaration (`resolveMethodAt`, issue #399). -/
+  boundNames : List String := []
   deriving DecidableEq, Repr
 
 /-! ## 1. Pretty-Printing & Index Construction -/
@@ -143,7 +147,8 @@ def buildDeclIndex (uri : String) (src : String) (v2Mod : V2Module)
             typeText := tyStr
             assumptions := assumps
             structFields := sFields
-            refs := refs }
+            refs := refs
+            boundNames := (v2DeclBoundNames d).map nameToString }
         entry :: go (idx + 1) rest
   go 0 v2Mod.decls
 
@@ -405,13 +410,10 @@ def isKnownModule (localDecls : List DeclEntry) (impMods : List ModName)
         impSpecs.any (fun sp => modNameEq sp.mod m || (sp.alias?.map (modNameEq · m)).getD false)
   | none => false
 
-/-- Resolve the projection `field` used at 0-based `pos` (issue #95) from what the checker chose:
-    the declaration around `pos` must have checked in the current text, and refer to exactly one
-    projection `S_field`, where `field` is a direct field of the structure `S`. A declaration that
-    has not checked, or that uses two projections named `…_field`, gives `none`. -/
-def resolveProjectionField (src : String) (pos : LspPos) (localDecls : List DeclEntry)
-    (workspaceDecls : List (ModName × List DeclEntry)) (field : String) : Option DeclEntry := do
-  guard (!field.isEmpty)
+/-- The declaration whose text holds 0-based `pos`, or `none` when a section item lies between
+    its start and `pos` (issue #109). -/
+def enclosingDeclAt (src : String) (pos : LspPos) (localDecls : List DeclEntry) :
+    Option DeclEntry := do
   -- The cursor as a 1-based (line, column), the lexer's convention.
   let cur : Span := ⟨pos.line + 1, pos.character + 1⟩
   let spanLt (a b : Span) : Bool := a.line < b.line || (a.line == b.line && a.col < b.col)
@@ -428,12 +430,26 @@ def resolveProjectionField (src : String) (pos : LspPos) (localDecls : List Decl
   -- means the cursor is past the declaration's own text: no answer rather than a wrong one.
   let items ← sectionItemSpans? src
   guard (!items.any (fun sp => !spanLt sp encl.span && !spanLt cur sp))
-  -- The document's own module is read from the current parse, never from `workspaceDecls`.
-  let declsOf (m : ModName) : List DeclEntry :=
-    if localDecls.any (fun e => modNameEq e.mod m) then localDecls
-    else match workspaceDecls.find? (fun p => modNameEq p.1 m) with
-      | some (_, es) => es
-      | none => []
+  return encl
+
+/-- The index entries of module `m`. The document's own module is read from the current parse,
+    never from `workspaceDecls`. -/
+def declsOfMod (localDecls : List DeclEntry) (workspaceDecls : List (ModName × List DeclEntry))
+    (m : ModName) : List DeclEntry :=
+  if localDecls.any (fun e => modNameEq e.mod m) then localDecls
+  else match workspaceDecls.find? (fun p => modNameEq p.1 m) with
+    | some (_, es) => es
+    | none => []
+
+/-- Resolve the projection `field` used at 0-based `pos` (issue #95) from what the checker chose:
+    the declaration around `pos` must have checked in the current text, and refer to exactly one
+    projection `S_field`, where `field` is a direct field of the structure `S`. A declaration that
+    has not checked, or that uses two projections named `…_field`, gives `none`. -/
+def resolveProjectionField (src : String) (pos : LspPos) (localDecls : List DeclEntry)
+    (workspaceDecls : List (ModName × List DeclEntry)) (field : String) : Option DeclEntry := do
+  guard (!field.isEmpty)
+  let encl ← enclosingDeclAt src pos localDecls
+  let declsOf := declsOfMod localDecls workspaceDecls
   let suffix := "_" ++ field
   -- The references are from the document's last check. An imported module's index may be newer:
   -- if a reference named `…_field` is missing from it, the answer could be stale.
@@ -444,6 +460,45 @@ def resolveProjectionField (src : String) (pos : LspPos) (localDecls : List Decl
       (declsOf r.1).any (fun e => e.name == sName && (e.structFields.getD []).contains field)
   match encl.refs.filter isProjRef with
   | [r] => (declsOf r.1).find? (fun e => e.name == r.2)
+  | _ => none
+
+/-- `s` without its trailing digits: the stem of a name `cases` or `induction` may generate. -/
+private def dropTrailingDigits (s : String) : String :=
+  String.ofList ((s.toList.reverse.dropWhile Char.isDigit).reverse)
+
+/-- Resolve the one-segment name `f` under 0-based `pos` as a method (ADR-19 rule 3, issue #399):
+    the projection `S_f` the elaborator read it as. The caller has found no global named `f`
+    (`lookupDeclEntry`). The answer is given only when every other reading is ruled out:
+    - the declaration around `pos` is not named `f`, is not a structure with a field `f`, and binds
+      no `f` anywhere (`v2DeclBoundNames`), nor a name `cases` or `induction` could generate with
+      the stem of `f`, nor a name starting with `_`: so the occurrence is no binder and no local;
+    - exactly one structure `S` of the document's module or an import declares the field `f`, as
+      the elaborator chooses (`methodStructs`);
+    - the declaration checked in the current text and refers to `S_f`.
+    A binder's scope is not in the index, so a name bound anywhere in the declaration gets no
+    answer, never a wrong one (#109, #160). -/
+def resolveMethodAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
+    (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName) (f : String) :
+    Option DeclEntry := do
+  guard (!f.isEmpty && !f.startsWith "_")
+  let encl ← enclosingDeclAt src pos localDecls
+  guard (encl.name != f && !(encl.structFields.getD []).contains f)
+  let stem := dropTrailingDigits f
+  guard (!encl.boundNames.contains f &&
+    !((tacticGenStems.map nameToString).contains stem && encl.boundNames.contains stem))
+  let declsOf := declsOfMod localDecls workspaceDecls
+  let curMod : ModName := match localDecls with
+    | d :: _ => d.mod
+    | [] => []
+  let visible : List DeclEntry :=
+    localDecls ++ (impMods.filter (fun m => !modNameEq m curMod)).flatMap declsOf
+  let structs := (visible.filterMap (fun e =>
+    if (e.structFields.getD []).contains f then some (e.mod, e.name) else none)).eraseDups
+  match structs with
+  | [(sMod, sName)] =>
+      let pName := sName ++ "_" ++ f
+      guard (encl.refs.any (fun r => modNameEq r.1 sMod && r.2 == pName))
+      (declsOf sMod).find? (fun e => e.name == pName)
   | _ => none
 
 /-- Resolve the postfix projection `x.field` under 0-based `pos`, with the cursor on `field`, the
@@ -551,6 +606,7 @@ def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModNam
       (`findKnownModPrefix`): no answer on its segments, `M.x` on the segment after it, and a
       projection on each later segment. Without such a prefix, each segment after the first is a
       projection (issue #119).
+    - A one-segment name that names no declaration may be a method (`resolveMethodAt`, #399).
     - A `?hole`, or a line that does not lex, is handled as before. -/
 def resolveNameAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
     (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
@@ -576,7 +632,8 @@ def resolveNameAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
       | none =>
           let l := ((List.range n).reverse.find? (fun k =>
             0 < k && isKnownModule localDecls impMods impSpecs (pre k))).getD 0
-          if n < 2 || idx < l || idx == 0 then none
+          if n == 1 then resolveMethodAt src pos localDecls workspaceDecls impMods (segs.getD 0 "")
+          else if idx < l || idx == 0 then none
           else if idx == l then byName (some (pre l)) (segs.getD idx "")
           else proj (segs.getD idx "")
 

@@ -2966,6 +2966,95 @@ finally:
     s.close()
 PY
 
+echo "  -> [#399] LSP hover and definition on a method name; no answer where a binder or a global could own the name"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #399 method hover/definition"
+import pathlib, re, subprocess, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue399"
+w.mkdir()
+(w / "Cls.fj").write_text("module Cls\nstructure HasPt (A : U 0) : U 0 where\n  pt : A;\n  qt : A\nend\n"
+                          "structure HasH (A : U 0) : U 0 where\n  h : A\nend\n")
+good = [
+    "module UseCls",
+    "import Cls",
+    "def k {A : U 0} (x : A) (y : A) : A := x",
+    "def m1 {A : U 0} [H : HasPt A] : A := pt",                    # 4: a method
+    "def m2 {A : U 0} [H : HasPt A] (pt : A) : A := pt",           # 5: a parameter named pt
+    "def m3 {A : U 0} [H : HasPt A] : A -> A := fun pt => pt",     # 6: a lambda binder named pt
+    "def m4 {A : U 0} [H : HasPt A] : A := k (let pt := qt in pt) pt",  # 7: bound in one scope
+    "def qt2 : Nat := zero",
+    "def m5 : Nat := qt2",                                         # 9: a global
+    "theorem m6 {A : U 0} [H : HasPt A] : Path A qt qt := by { rfl }",  # 10: a method, in a theorem
+    "theorem m7 {A : U 0} [H : HasH A] : Path A h h := by { rfl }",      # 11: a method named h
+    "theorem m8 {A : U 0} [H : HasH A] (b : Bool) : Path A h h := by { cases b; rfl; rfl }",  # 12
+    "structure Loc : U 0 where",
+    "  lf : Nat",                                                  # 14: a field declaration
+    "end",
+    "def m9 [L : Loc] : Nat := lf",                                # 16: a local structure's method
+    "def m10 {A : U 0} [H : HasPt A] : A := k pt qt",              # 17: two methods
+]
+f = w / "UseCls.fj"
+f.write_text("\n".join(good) + "\n")
+r = subprocess.run([feijoa, "check", "--root", str(w), str(f)], capture_output=True, text=True)
+assert r.returncode == 0, r.stdout + r.stderr
+
+def expect(s, path, lines, cases):
+    """cases: (line, name, which occurrence of it as a whole word, expected substring of the hover, or None)."""
+    for ln, needle, occ, want in cases:
+        c = [m.start() for m in re.finditer(r"(?<![\w.])" + re.escape(needle) + r"(?![\w.])", lines[ln - 1])][occ] + 1
+        h = s.hover(str(path), ln, c)["markdown"]
+        loc = s.definition(str(path), ln, c)["location"]
+        if want is None:
+            assert h is None and loc is None, (path.name, ln, needle, occ, h, loc)
+        else:
+            assert h and want in h and loc is not None, (path.name, ln, needle, occ, h, loc)
+    return loc
+
+s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
+try:
+    assert s.check(str(f))["ok"] is True
+    expect(s, f, good, [
+        (4, "pt", 0, "Cls.HasPt_pt"),
+        (5, "pt", 0, None), (5, "pt", 1, None),       # the parameter and its use
+        (6, "pt", 0, None), (6, "pt", 1, None),       # the binder and its use
+        (7, "pt", 0, None), (7, "pt", 1, None), (7, "pt", 2, None),  # bound somewhere: no guess
+        (7, "qt", 0, "Cls.HasPt_qt"),                 # an unbound method beside them
+        (9, "qt2", 0, "UseCls.qt2"),                  # a global named like no field
+        (10, "qt", 0, "Cls.HasPt_qt"), (10, "qt", 1, "Cls.HasPt_qt"),
+        (11, "h", 0, "Cls.HasH_h"), (11, "h", 1, "Cls.HasH_h"),
+        (12, "h", 0, None),                         # `cases` may name a hypothesis h
+        (14, "lf", 0, None),                          # the field's own declaration
+        (16, "lf", 0, "UseCls.Loc_lf"),
+        (17, "pt", 0, "Cls.HasPt_pt"), (17, "qt", 0, "Cls.HasPt_qt"),
+        (4, "HasPt", 0, "Cls.HasPt"), (4, "H", 0, None),
+    ])
+    def sel_at(loc):
+        tlines = pathlib.Path(loc["file"]).read_text().splitlines()
+        assert loc["line"] == loc["endLine"], loc
+        return tlines[loc["line"] - 1][loc["column"] - 1 : loc["endColumn"] - 1]
+    loc = s.definition(str(f), 4, good[3].rindex("pt") + 1)["location"]
+    assert loc["file"].endswith("Cls.fj") and loc["line"] == 3 and sel_at(loc) == "pt", loc
+    loc = s.definition(str(f), 16, good[15].rindex("lf") + 1)["location"]
+    assert loc["file"].endswith("UseCls.fj") and loc["line"] == 14 and sel_at(loc) == "lf", loc
+
+    # A global named like the field: the global answers, and the method is not read.
+    shadow = good + ["def pt : Nat := zero", "def m11 : Nat := pt"]
+    f.write_text("\n".join(shadow) + "\n")
+    s.check(str(f))
+    expect(s, f, shadow, [(18, "pt", 0, "UseCls.pt")])
+    assert "UseCls.pt" in s.hover(str(f), 19, len(shadow[18]))["markdown"]
+
+    # A second structure with the field pt: the method is ambiguous, nothing checks, no answer.
+    amb = good + ["structure Other : U 0 where", "  pt : Nat", "end"]
+    f.write_text("\n".join(amb) + "\n")
+    s.check(str(f))
+    expect(s, f, amb, [(4, "pt", 0, None)])
+finally:
+    s.close()
+PY
+
 echo "  -> [#146] feijoa lsp accepts RFC 8259 fractional and exponent numbers in client frames and rejects malformed numbers"
 python3 - "$feijoa_bin" <<'PY'
 import json, subprocess, sys
