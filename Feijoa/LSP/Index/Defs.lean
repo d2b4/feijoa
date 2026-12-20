@@ -53,13 +53,16 @@ def lastDotIdent (sp : Span) (len : Nat) : List V2Tok → Span × Nat
       lastDotIdent sp2 x.length rest
   | _ => (sp, len)
 
+/-- The tokens a declaration's span can start at that are followed by its name, possibly after
+    `def`: `instance def foo` has its span at `instance` (`parseV2Decl`). -/
 private def isDeclOrStructKw : V2TokKind → Bool
-  | .v1 .kwDef | .v1 .kwOpaque | .v1 .kwTheorem | .v1 .kwAxiom | .kwStructure => true
+  | .v1 .kwDef | .v1 .kwOpaque | .v1 .kwTheorem | .v1 .kwAxiom | .kwStructure | .kwInstance => true
   | _ => false
 
 /-- Locate the identifier token naming a declaration whose span is `sp`:
     - `def`/`theorem`/`opaque`/`axiom` `foo` and `structure S` (for both `S` and `S_mk`)
-      have `d.span` at the keyword, so the identifier is the immediately following token.
+      have `d.span` at the keyword, so the identifier is the immediately following token;
+      `instance def foo` has it at `instance`, and the identifier follows `def`.
     - Structure field and parent projections (`S_field`, `S_toP`) have `d.span` at the field
       or parent clause (`val : T`, `baseP : P`, `P`, `M.P`, `@M.P A`, `(P A)`), selecting the
       field name or parent structure's identifier (#161).
@@ -72,6 +75,8 @@ def declSelFind (sp : Span) : List V2Tok → Option (Span × Nat)
         if isDeclOrStructKw t.kind then
           match rest with
           | { kind := .v1 (.ident x), span := spId } :: _ => some (spId, x.length)
+          | { kind := .v1 .kwDef, .. } :: { kind := .v1 (.ident x), span := spId } :: _ =>
+              some (spId, x.length)
           | _ => none
         else
           match skipParentLead (t :: rest) with

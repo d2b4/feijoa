@@ -141,7 +141,7 @@ private def declV2PlainExp : V2Module :=
 -- A declared instance from a module that is not imported is no fill (`InstAppMatches`).
 private def advOtherMod : SModule :=
   tamperDecl t2Slot "(((useMag (cNat 0)) InstDecl.first) Other.magFirst) x"
-#guard hygVerdict declV2 advOtherMod != 0
+#guard hygVerdict declV2 advOtherMod == 1
 
 /-! ## Elaborator -/
 
