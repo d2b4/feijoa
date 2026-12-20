@@ -58,11 +58,11 @@ To extract a checked definition as a self-certifying `--verify` file and check i
 
 ## 2. Interactive Proof Authoring (LSP, Warm CLI Daemon & MCP)
 
-Cold batch checking re-verifies every imported module on each invocation (`~300–1,400 ms`). For interactive authoring—both for editors and for coding agents—`feijoa lsp` reuses verified in-memory module and declaration prefixes (`~7–10 ms` tail checks):
+Cold batch checking re-verifies every imported module on each invocation (`~300–1,400 ms`). For interactive proof authoring by coding agents, `feijoa lsp` reuses verified in-memory module and declaration prefixes (`~7–10 ms` tail checks). It serves agents, not text editors: it answers no hover, go-to-definition, completion or document-symbol request ([ADR-26](decisions/adr-26-no-editor-features.md)).
 
 ### Persistent warm CLI daemon (`tools/feijoa-lsp-ctl.py`)
 
-Zero external dependencies (Python 3 stdlib only); auto-starts one background daemon per workspace and uses **1-based** `line` and `column` coordinates:
+Zero external dependencies (Python 3 stdlib only); auto-starts one background daemon per workspace and reports **1-based** `line` and `column` coordinates:
 
 ```sh
 # Check a file (auto-syncs any modified workspace imports from disk)
@@ -83,12 +83,6 @@ python3 tools/feijoa-lsp-ctl.py try examples/v2/Identity.fj \
 # Inspect live cubical goals (?holes and unfinished tactic states) of the file as saved
 python3 tools/feijoa-lsp-ctl.py goals examples/v2/Identity.fj
 
-# Query hover signature/assumptions, cross-module go-to-definition, symbols, completions
-python3 tools/feijoa-lsp-ctl.py hover examples/v2/Identity.fj 216 5
-python3 tools/feijoa-lsp-ctl.py def examples/v2/Identity.fj 229 23
-python3 tools/feijoa-lsp-ctl.py symbols lib/Foundations/Prelude.fj
-python3 tools/feijoa-lsp-ctl.py complete examples/v2/LoopSpace.fj 312 6
-
 # Stop the workspace daemon cleanly (or `--all` for every running daemon)
 python3 tools/feijoa-lsp-ctl.py stop
 ```
@@ -97,7 +91,7 @@ python3 tools/feijoa-lsp-ctl.py stop
 
 ### Zero-dependency MCP stdio server (`tools/feijoa-mcp.py`)
 
-Register `python3 tools/feijoa-mcp.py --root <dir>` with any MCP-capable agent to expose 7 native tools backed by a persistent `feijoa lsp` worker: `feijoa_check`, `feijoa_goals`, `feijoa_hover`, `feijoa_definition`, `feijoa_symbols`, `feijoa_complete`, and `feijoa_try_edit`. Both `tools/` bridges sit 100% outside Feijoa's soundness TCB ([docs/design/v3-tooling.md](design/v3-tooling.md#45-agent-usable-bridges-tools-milestone-m76)); always run batch `feijoa check` (or `bash scripts/verify.sh`) before committing.
+Register `python3 tools/feijoa-mcp.py --root <dir>` with any MCP-capable agent to expose 3 native tools backed by a persistent `feijoa lsp` worker: `feijoa_check`, `feijoa_goals`, and `feijoa_try_edit`. Both `tools/` bridges sit 100% outside Feijoa's soundness TCB ([docs/design/v3-tooling.md](design/v3-tooling.md#45-agent-usable-bridges-tools-milestone-m76)); always run batch `feijoa check` (or `bash scripts/verify.sh`) before committing.
 
 ---
 
@@ -323,6 +317,6 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 | `NAME_CAPTURE` | A zeta-expanded `let`, scrutinee constructor form, or recursive `match` pattern/inner binder would capture or shadow a live variable/parameter | Rename the shadowing binder (pattern variable, `let` binding, or inner `fun` variable) |
 | `SCRUTINEE_NEEDS_NAMED_BINDERS` | A recursive branch uses the matched variable, which there stands for `succ k` / `cons h t`, but a pattern binder is `_` or repeated | Name the pattern binders distinctly (`cons h t`) |
 | `NON_STRUCTURAL_RECURSION` | Recursive call does not decrease on `k`/`t`, `match` is not at the body root (outside top-level `let`), an implicit scrutinee was called without `@f`, an outer `let`/explicit motive mentions the scrutinee, or the declaration's own name appears other than in a self-call | Recurse strictly on `k`/`t` with fixed outer parameters, move the `match` to the root, write `@f`, keep the scrutinee out of outer `let`s and `return` motives, or qualify an imported name that equals the declaration's (`LibF.f`) |
-| `PATH_BOUNDARY_MISMATCH` | HIT/path endpoints (`loop`, `merid`, `squash`, `plam`) do not reduce to declared faces | Check endpoints at `0` and `1` (use `feijoa check --goals` or `hover`) |
+| `PATH_BOUNDARY_MISMATCH` | HIT/path endpoints (`loop`, `merid`, `squash`, `plam`) do not reduce to declared faces | Check endpoints at `0` and `1` (use `feijoa check --goals`) |
 | `LIVE_CUBICAL_OP` | Runtime-dependent `coe`/`com`/`hcom`/`s1Rec`/`suspRec`/`truncRec`/`idRec` reached extraction | Keep HIT/cubical operations static, or pass `--lift-bool` for finite `Bool`-indexed type paths |
 | `OUT_OF_FUEL` (exit `3`) | Kernel reduction budget exceeded | Raise `--fuel N` (default `1024`), or simplify deeply nested unfolding |

@@ -973,7 +973,7 @@ got = c.find_feijoa_binary(sys.argv[1])
 assert got == os.path.abspath(sys.argv[1]), got
 PY
 
-echo "  -> [Issues #24 & #25] LSP percent-encodes file:// URIs (space, é, %41) and ignores words inside -- comments"
+echo "  -> [Issue #24] LSP decodes percent-encoded file:// URIs (space, é, %41) and loads the imports beside them"
 uri_dir="$scratch/sp ace é/pct%41x"
 mkdir -p "$uri_dir/root/Lib" "$uri_dir/proj"
 printf 'module Lib.Base\n\ndef v : Nat := zero\n' > "$uri_dir/root/Lib/Base.fj"
@@ -985,29 +985,17 @@ import Lib.Base
 -- note: Lib.Base.v is documented here
 def w : Nat := Lib.Base.v
 FJ
-python3 - "$feijoa_bin" "$uri_dir/root" "$uri_dir/proj/Client.fj" "$uri_dir/root/Lib/Base.fj" <<'PY' || fail "LSP URI percent-encoding or comment exclusion failed"
+python3 - "$feijoa_bin" "$uri_dir/root" "$uri_dir/proj/Client.fj" <<'PY' || fail "LSP URI percent-encoding failed"
 import pathlib, sys
 sys.path.insert(0, "tools")
 from feijoa_lsp_client import FeijoaLspSession
 
-binary, root_dir, client_file, base_file = sys.argv[1:5]
-expected_uri = pathlib.Path(base_file).resolve().as_uri()
+binary, root_dir, client_file = sys.argv[1:4]
 s = FeijoaLspSession(root_dir=root_dir, fallback_dir=str(pathlib.Path(client_file).parent), feijoa_bin=binary)
 try:
+    # Issue #24: the client's URI decodes to its path, so the server finds `Lib.Base` under the root.
     chk = s.check(client_file)
     assert chk["ok"], chk
-    # Issue #24: go-to-definition on `Lib.Base.v` (1-based line 6, col 25) returns RFC 3986 URI == Path.as_uri()
-    defn = s.definition(client_file, 6, 25)
-    loc = defn.get("location")
-    assert loc is not None and loc.get("uri") == expected_uri, (defn, expected_uri)
-    assert loc.get("file") == str(pathlib.Path(base_file).resolve()), (loc, base_file)
-    hov_code = s.hover(client_file, 6, 25)
-    assert hov_code.get("markdown") and "Lib.Base.v" in hov_code["markdown"], hov_code
-    # Issue #25: hover and definition on `Lib.Base.v` inside `--` comment (1-based line 5, col 18) return None
-    hov_cmt = s.hover(client_file, 5, 18)
-    def_cmt = s.definition(client_file, 5, 18)
-    assert hov_cmt.get("markdown") is None, f"expected no hover inside -- comment, got {hov_cmt}"
-    assert def_cmt.get("location") is None, f"expected no definition inside -- comment, got {def_cmt}"
 finally:
     s.close()
 PY
@@ -2139,7 +2127,7 @@ PY
 # ---------------------------------------------------------------------------
 # [Phase 11.4] Selective, hiding, qualified & aliased import controls
 # ---------------------------------------------------------------------------
-echo "  -> [Phase 11.4] V2 import controls (--emit-v1-dir -> --v1-strict, --cache-dir, LSP alias hover/def/parity, negatives)"
+echo "  -> [Phase 11.4] V2 import controls (--emit-v1-dir -> --v1-strict, --cache-dir, LSP parity, negatives)"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Phase 11.4 import controls boundary test failed"
 import json, os, pathlib, subprocess, sys
 
@@ -2216,18 +2204,12 @@ for label, exp_code, body in neg_cases:
     diag = json.loads(rn.stderr.strip().splitlines()[-1])
     assert diag["code"] == exp_code, (label, diag)
 
-# 4. LSP parity & alias hover/definition + cache invalidation on import filter edit
+# 4. LSP parity + cache invalidation on import filter edit
 sock = d_imp / "lsp.sock"
 ctl = ["python3", "tools/feijoa-lsp-ctl.py", "--bin", feijoa, "--socket", str(sock), "--root", str(d_imp)]
 try:
     r_ok = subprocess.run(ctl + ["check", str(client)], capture_output=True, text=True)
     assert r_ok.returncode == 0 and "ok" in r_ok.stdout, (r_ok.returncode, r_ok.stdout, r_ok.stderr)
-
-    # Hover & definition on `MA.onlyA` (line 7, col 20 = `onlyA`) resolves alias `MA` -> `ModA.onlyA`!
-    r_hov = subprocess.run(ctl + ["hover", str(client), "7", "20"], capture_output=True, text=True)
-    assert r_hov.returncode == 0 and "ModA.onlyA" in r_hov.stdout, (r_hov.returncode, r_hov.stdout, r_hov.stderr)
-    r_def = subprocess.run(ctl + ["def", str(client), "7", "20"], capture_output=True, text=True)
-    assert r_def.returncode == 0 and "ModA.fj" in r_def.stdout, (r_def.returncode, r_def.stdout, r_def.stderr)
 
     # Batch/LSP parity on UNKNOWN_IMPORT_NAME and on changing import filter to qualified
     r_bad_imp = subprocess.run(ctl + ["check", str(d_imp / "Neg_ghost_only.fj")], capture_output=True, text=True)
@@ -2370,14 +2352,11 @@ try:
     )
     assert check_batch(down) == rc_d4
 
-    # 4. Line-number shift in Up -> cross-module `def` from Down returns the NEW line number (6), not stale line 3!
+    # 4. Line-number shift in Up -> Down still checks, as batch does.
     time.sleep(0.02)
     up.write_text(up_shifted, encoding="utf-8")
     assert check_ctl(down)[0] == 0
-    r_def = subprocess.run(ctl + ["--json", "def", str(down), "5", "15"], capture_output=True, text=True)
-    assert r_def.returncode == 0, (r_def.returncode, r_def.stdout, r_def.stderr)
-    loc = json.loads(r_def.stdout)["location"]
-    assert loc is not None and loc["file"].endswith("Up.fj") and loc["line"] == 6, loc
+    assert check_batch(down) == 0
 finally:
     subprocess.run(ctl + ["stop"], capture_output=True, text=True)
 PY
@@ -2497,87 +2476,6 @@ human_hdr = subprocess.run([feijoa, "check", str(d / "my-headerless.fj")], captu
 assert human_hdr.returncode == 1 and human_hdr.stderr.startswith("1:1: error[parse/"), human_hdr.stderr
 PY
 
-echo "  -> [#109] Projection hover picks the declaration by position and stops at section items"
-python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #109 projection hover scope"
-import pathlib, subprocess, sys
-sys.path.insert(0, "tools")
-from feijoa_lsp_client import FeijoaLspSession
-
-feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue109"
-w.mkdir(parents=True)
-(w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  v : Nat\nend\n")
-(w / "Other2.fj").write_text("module Other2\nstructure Q : U 0 where\n  v : Nat\nend\n")
-files = {
-    "Sec": ["module Sec", "import Other", "import Other2",
-            "def a (q : Q) : Nat := q.v",                                   # 4
-            "section S",
-            "variable (p : P) (h : Path Nat p.v p.v)",                      # 6
-            "include h",
-            "def b : Nat := zero",
-            "end S",
-            "def c (p : P) : Nat := p.v"],                                  # 10
-    "Same": ["module Same", "import Other", "import Other2",
-             "def a (q : Q) : Nat := q.v  def b (p : P) : Nat := p.v"],     # 4
-    "Tail": ["module Tail", "import Other", "import Other2",
-             "def a (q : Q) : Nat :=",
-             "  q.v  def b (p : P) : Nat := p.v",                           # 5
-             "section T",
-             "variable (p : P)",
-             "  (h : Path Nat p.v p.v) def d (r : Q) : Nat := r.v",         # 8
-             "end T"],
-    "Struct": ["module Struct", "import Other",
-               "structure R (p : P) (e : Path Nat p.v p.v) : U 0 where",    # 3
-               "  y : Path Nat p.v p.v",                                    # 4
-               "end",
-               "structure R1 (p : P) : U 0 where x : Path Nat p.v p.v end"],  # 6
-}
-for name, lines in files.items():
-    (w / f"{name}.fj").write_text("\n".join(lines) + "\n")
-    r = subprocess.run([feijoa, "check", "--root", str(w), str(w / f"{name}.fj")], capture_output=True, text=True)
-    assert r.returncode == 0, (name, r.stdout, r.stderr)
-
-def col(name, line, needle, nth=0):
-    """1-based column of the last character of the nth `needle` on `line` of file `name`."""
-    text, i = files[name][line - 1], -1
-    for _ in range(nth + 1):
-        i = text.index(needle, i + 1)
-    return i + len(needle)
-
-def ask(s, name, line, needle, nth=0):
-    f, c = str(w / f"{name}.fj"), col(name, line, needle, nth)
-    return s.hover(f, line, c)["markdown"], s.definition(f, line, c)["location"]
-
-def expect(s, name, line, needle, want, nth=0):
-    h, d = ask(s, name, line, needle, nth)
-    if want is None:
-        assert h is None and d is None, (name, line, needle, "expected no answer", h, d)
-    else:
-        mod, proj = want
-        assert h and proj in h and d and d["file"].endswith(mod + ".fj"), (name, line, needle, want, h, d)
-
-s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
-try:
-    for name in files:
-        assert s.check(str(w / f"{name}.fj"))["ok"], name
-    # Inside a declaration's own text the projection resolves.
-    expect(s, "Sec", 4, "q.v", ("Other2", "Q_v"))
-    expect(s, "Sec", 10, "p.v", ("Other", "P_v"))
-    expect(s, "Struct", 3, "p.v", ("Other", "P_v"))          # a structure's own line
-    expect(s, "Struct", 4, "p.v", ("Other", "P_v"))          # a field line
-    expect(s, "Struct", 6, "p.v", ("Other", "P_v"))          # a one-line structure
-    # Two declarations on one line, and a tail on the next declaration's line: by position (#109).
-    expect(s, "Same", 4, "q.v", ("Other2", "Q_v"))
-    expect(s, "Same", 4, "p.v", ("Other", "P_v"))
-    expect(s, "Tail", 5, "q.v", ("Other2", "Q_v"))
-    expect(s, "Tail", 5, "p.v", ("Other", "P_v"))
-    expect(s, "Tail", 8, "r.v", ("Other2", "Q_v"))
-    # A section item is not part of the declaration before it: no answer, never Q_v (#109).
-    expect(s, "Sec", 6, "p.v", None)
-    expect(s, "Tail", 8, "p.v", None)
-finally:
-    s.close()
-PY
-
 echo "  -> [#155] A named hole inside refine is rejected by feijoa check, and reported as itself"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #155 named holes in refine"
 import json, pathlib, subprocess, sys
@@ -2619,538 +2517,6 @@ try:
     r = s.check(str(w / "Later.fj"))
     msgs = [d["message"] for d in r["diagnostics"]]
     assert not r["ok"] and any("?second" in m for m in msgs), r["diagnostics"]
-finally:
-    s.close()
-PY
-
-echo "  -> [#119] Projection hover on (e).field and on every segment of x.a.b"
-python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #119 postfix projection hover"
-import pathlib, subprocess, sys
-sys.path.insert(0, "tools")
-from feijoa_lsp_client import FeijoaLspSession
-
-feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue119"
-(w / "Lib").mkdir(parents=True)
-(w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  val : Nat\nend\n"
-                            "structure S : U 0 extends P where\n  extra : Nat\nend\n"
-                            "def pz : P := P_mk zero\n")
-# `Lib` declares `Base`, and `Lib.Base` is also a module: the checker reads `Lib.Base.b` with the
-# longest module prefix.
-(w / "Lib.fj").write_text("module Lib\nimport Other\ndef Base : P := P_mk zero\n")
-(w / "Lib" / "Base.fj").write_text("module Lib.Base\nimport Other\ndef b : P := P_mk zero\n")
-files = {
-    "Test": ["module Test", "import Other", "import Lib", "import Lib.Base",
-             "def val : Nat := zero",
-             "def T : U 0 := Nat",
-             "def mkP (n : Nat) : P := P_mk n",
-             "def parenNoShadow (n : Nat) : Nat := (S_mk (P_mk n) n).extra",   # 8
-             "def parenShadow (n : Nat) : Nat := (mkP n).val",                 # 9
-             "def chainTest (s : S) : Nat := s.toP.val",                       # 10
-             "def qualChain : Nat := Other.pz.val",                            # 11
-             "def dotted : P := Lib.Base.b",                                   # 12
-             "def deep : Nat := Lib.Base.b.val",                               # 13
-             "def parenNl (n : Nat) : Nat := (mkP n)",
-             "  .val",                                                         # 15
-             "def bindA : PathP (i. T) zero zero := <i> zero",                 # 16
-             "def bindB : PathP (i .T) zero zero := <i> zero"],                # 17
-    "AliasT": ["module AliasT", "import Other as R",
-               "def ra : Nat := R.pz.val"],                                    # 3
-    "Broken": ["module Broken", "import Other",
-               "def val : Nat := zero",
-               "def mkP (n : Nat) : P := P_mk n",
-               "def bad (n : Nat) : Bool := (mkP n).val"],                     # 5
-}
-for name, lines in files.items():
-    (w / f"{name}.fj").write_text("\n".join(lines) + "\n")
-for name in ("Test", "AliasT"):
-    r = subprocess.run([feijoa, "check", "--root", str(w), str(w / f"{name}.fj")], capture_output=True, text=True)
-    assert r.returncode == 0, (name, r.stdout, r.stderr)
-
-def ask(s, name, line, needle):
-    """Hover and definition at the last character of `needle` on `line` of file `name`."""
-    f, c = str(w / f"{name}.fj"), files[name][line - 1].index(needle) + len(needle)
-    return s.hover(f, line, c)["markdown"], s.definition(f, line, c)["location"]
-
-def selected_text(loc):
-    tlines = pathlib.Path(loc["file"]).read_text().splitlines()
-    assert loc["line"] == loc["endLine"], loc
-    return tlines[loc["line"] - 1][loc["column"] - 1 : loc["endColumn"] - 1]
-
-expected_sel = {
-    "Other.S_extra": "extra",
-    "Other.P_val": "val",
-    "Other.S_toP": "P",
-    "Other.pz": "pz",
-    "Lib.Base.b": "b",
-    "Test.T": "T",
-}
-
-def expect(s, name, line, needle, want):
-    h, d = ask(s, name, line, needle)
-    if want is None:
-        assert h is None and d is None, (name, line, needle, "expected no answer", h, d)
-    else:
-        mod, decl = want
-        assert h and f"{decl} :" in h and d and d["file"].endswith(mod + ".fj"), (name, line, needle, want, h, d)
-        sel = selected_text(d)
-        assert sel == expected_sel[decl], (name, line, needle, decl, sel, d)
-
-s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
-try:
-    assert s.check(str(w / "Test.fj"))["ok"] and s.check(str(w / "AliasT.fj"))["ok"]
-    # `(e).field`: a projection, never a declaration that shares the field's name.
-    expect(s, "Test", 8, ").extra", ("Other", "Other.S_extra"))
-    expect(s, "Test", 9, ").val", ("Other", "Other.P_val"))
-    # Every segment of a chain after the first is a projection, not only the last.
-    expect(s, "Test", 10, "s.toP", ("Other", "Other.S_toP"))
-    expect(s, "Test", 10, "toP.val", ("Other", "Other.P_val"))
-    # A qualified name followed by a projection, through a module or an alias.
-    expect(s, "Test", 11, "Other.pz", ("Other", "Other.pz"))
-    expect(s, "Test", 11, "pz.val", ("Other", "Other.P_val"))
-    expect(s, "AliasT", 3, "R.pz", ("Other", "Other.pz"))
-    # The longest module prefix, as the checker reads it: `Base` is part of `Lib.Base`, never `Lib.Base`
-    # the declaration in `Lib`.
-    expect(s, "Test", 12, "Lib.Base", ("Base", "Lib.Base.b"))
-    expect(s, "Test", 13, "Lib.Base", None)
-    expect(s, "Test", 13, "Base.b", ("Base", "Lib.Base.b"))
-    expect(s, "Test", 13, "b.val", ("Other", "Other.P_val"))
-    # `)` then `.` across a line break is still `(e).field`. A `.` after a binder variable is not:
-    # `T` is the declaration, as before.
-    expect(s, "Test", 15, ".val", ("Other", "Other.P_val"))
-    expect(s, "Test", 16, " T", ("Test", "Test.T"))
-    expect(s, "Test", 17, ".T", ("Test", "Test.T"))
-    # A declaration that does not check: no answer, never the local `val`.
-    assert not s.check(str(w / "Broken.fj"))["ok"]
-    expect(s, "Broken", 5, ").val", None)
-    # Issue #160: in an editing session where `Test.fj` checked (populating `fallbackDecls` with
-    # `Test.val` and `Test.T`), adding a lex error (`2n`) after or before `(mkP n).val` / `  .val`
-    # keeps `Test.T` resolving while `(mkP n).val` and `  .val` give no answer (never `Test.val`).
-    orig_test = list(files["Test"])
-    assert s.check(str(w / "Test.fj"))["ok"]
-    files["Test"] = orig_test + ["def badLex : Nat := 2n"]
-    (w / "Test.fj").write_text("\n".join(files["Test"]) + "\n")
-    assert not s.check(str(w / "Test.fj"))["ok"]
-    expect(s, "Test", 9, ").val", None)
-    expect(s, "Test", 15, ".val", None)
-    expect(s, "Test", 16, " T", ("Test", "Test.T"))
-    files["Test"] = orig_test[:6] + ["def earlyLex : Nat := 2n"] + orig_test[6:]
-    (w / "Test.fj").write_text("\n".join(files["Test"]) + "\n")
-    assert not s.check(str(w / "Test.fj"))["ok"]
-    expect(s, "Test", 10, ").val", None)
-    expect(s, "Test", 16, ".val", None)
-    expect(s, "Test", 6, "Nat", None)
-finally:
-    s.close()
-PY
-
-echo "  -> [#105] LSP error paths honor the document's import filters and aliases"
-python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #105 LSP error-path import specs"
-import pathlib, sys
-sys.path.insert(0, "tools")
-from feijoa_lsp_client import FeijoaLspSession
-
-feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue105"
-w.mkdir(parents=True)
-(w / "Other2.fj").write_text("module Other2\ndef visible : Nat := zero\ndef hidden : Nat := zero\n")
-(w / "RecMod.fj").write_text("module RecMod\ndef two : Nat := succ (succ zero)\n")
-(w / "Broken.fj").write_text("module Broken\ndef bad : Nat := true\n")
-(w / "Good.fj").write_text("module Good\ndef ok : Nat := zero\n")
-(w / "Extra.fj").write_text("module Extra\ndef e : Nat := zero\n")
-HEAD = "import Other2 (visible)\nimport RecMod as R\n"      # lines 2-3
-BODY = "import {dep}\ndef a : Nat := hidden\ndef b : Nat := R.two\n"   # 4: dep, 5: hidden, 6: R.two
-BROKEN_PARSE = "def c : Nat := (\n"
-BROKEN_LEX = "def c : Nat := 2n\n"
-
-def write(f, head, dep, broken=""):
-    f.write_text(f"module {f.stem}\n" + head + BODY.format(dep=dep) + broken)
-
-def at(s, f, line, col):
-    return s.hover(str(f), line, col)["markdown"], s.definition(str(f), line, col)["location"]
-
-def expect_filters(s, f, why):
-    h, d = at(s, f, 5, 17)
-    assert h is None and d is None, (why, "a filtered-out name got a hover or definition", h, d)
-    h, d = at(s, f, 6, 19)
-    assert h is not None and "RecMod.two" in h and d is not None and d["file"].endswith("RecMod.fj"), \
-        (why, "the alias was not resolved", h, d)
-
-s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
-try:
-    # An analysis that loads the imports first, as in an editing session: it indexes RecMod,
-    # Other2, and Extra in modPrefixCache, so the hovers below depend only on the snapshot's
-    # import list and specs.
-    (w / "WarmExtra.fj").write_text("module WarmExtra\nimport Extra\n")
-    s.check(str(w / "WarmExtra.fj"))
-    f = w / "ClientGood.fj"
-    write(f, HEAD, "Good")
-    s.check(str(f))
-    expect_filters(s, f, "document that loads")
-    # Each error path honors the document's import filters and aliases (issues #105, #130, #143).
-    for dep, code, why in [("Broken", "TYPE_MISMATCH", "dependency check error"),
-                           ("Missing", "MISSING_MODULE", "module graph load error")]:
-        f = w / f"Client{dep}.fj"
-        write(f, HEAD, dep)
-        assert code in [x["code"] for x in s.check(str(f))["diagnostics"]], why
-        expect_filters(s, f, why)
-    for tag, tail in [("parse", BROKEN_PARSE), ("lex", BROKEN_LEX)]:
-        f = w / f"ClientEdit_{tag}.fj"
-        write(f, HEAD, "Good")
-        s.check(str(f))
-        write(f, HEAD, "Good", broken=tail)
-        assert s.check(str(f))["diagnostics"], f"{tag} error"
-        expect_filters(s, f, f"{tag} error")
-        # Editing imports alongside a parse/lex error updates both impSpecs and impMods (#130, #143).
-        f_al = w / f"ClientAlias_{tag}.fj"
-        write(f_al, HEAD, "Good")
-        s.check(str(f_al))
-        f_al.write_text(f"module {f_al.stem}\nimport Other2 (visible)\nimport Other2 as R\nimport Good\n"
-                        f"def a : Nat := R.hidden\ndef b : Nat := R.two\n" + tail)
-        s.check(str(f_al))
-        h_rh, d_rh = at(s, f_al, 5, 19)
-        assert h_rh is not None and "Other2.hidden" in h_rh and d_rh is not None and d_rh["file"].endswith("Other2.fj"), \
-            (tag, "moved alias did not resolve R.hidden (rules out impSpecs=[])", h_rh, d_rh)
-        h_rt, d_rt = at(s, f_al, 6, 19)
-        assert (h_rt is None or "RecMod.two" not in h_rt) and (d_rt is None or not d_rt["file"].endswith("RecMod.fj")), \
-            (tag, "moved alias still resolved R.two to RecMod", h_rt, d_rt)
-        f_op = w / f"ClientOpen_{tag}.fj"
-        write(f_op, HEAD, "Good")
-        s.check(str(f_op))
-        write(f_op, "import Other2\nimport RecMod as R\n", "Good", broken=tail)
-        s.check(str(f_op))
-        h_hid, _ = at(s, f_op, 5, 17)
-        h_two, _ = at(s, f_op, 6, 19)
-        assert h_hid is not None and "Other2.hidden" in h_hid and h_two is not None and "RecMod.two" in h_two, \
-            (tag, "relaxed filter must resolve both hidden and R.two (rules out impSpecs=[])", h_hid, h_two)
-        # Adding a new import (`Extra`) in an edit with a parse/lex error updates `impMods` (#143).
-        f_add = w / f"ClientAddImp_{tag}.fj"
-        write(f_add, HEAD, "Good")
-        s.check(str(f_add))
-        f_add.write_text(f"module {f_add.stem}\n" + HEAD + "import Extra\ndef useE : Nat := e\n" + tail)
-        s.check(str(f_add))
-        h_e, d_e = at(s, f_add, 5, 19)
-        assert h_e is not None and "Extra.e" in h_e and d_e is not None and d_e["file"].endswith("Extra.fj"), \
-            (tag, "added import Extra not visible in impMods on error path", h_e, d_e)
-        # Opening a fresh file (`prevSnap? = none`) with a parse/lex error populates `impMods` (#143).
-        f_fresh = w / f"ClientFresh_{tag}.fj"
-        f_fresh.write_text(f"module {f_fresh.stem}\n" + HEAD + "import Extra\ndef a : Nat := hidden\ndef b : Nat := R.two\ndef u : Nat := e\n" + tail)
-        s.check(str(f_fresh))
-        expect_filters(s, f_fresh, f"fresh {tag} error")
-        h_fe, _ = at(s, f_fresh, 7, 16)
-        assert h_fe is not None and "Extra.e" in h_fe, (tag, "fresh error snapshot missed Extra.e", h_fe)
-finally:
-    s.close()
-
-# The pre-check path (here IMPORT_LIMIT_EXCEEDED) honors them too, including newly added imports (#143).
-s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa, max_imports=2)
-try:
-    (w / "WarmExtra2.fj").write_text("module WarmExtra2\nimport Extra\n")
-    s.check(str(w / "WarmExtra2.fj"))
-    f = w / "LimitGood.fj"
-    f.write_text("module LimitGood\n" + HEAD + "def a : Nat := hidden\ndef b : Nat := R.two\n")
-    s.check(str(f))
-    f = w / "LimitOver.fj"
-    f.write_text("module LimitOver\n" + HEAD + "import Extra\ndef a : Nat := hidden\ndef b : Nat := R.two\ndef u : Nat := e\n")
-    assert "IMPORT_LIMIT_EXCEEDED" in [x["code"] for x in s.check(str(f))["diagnostics"]], "import limit"
-    expect_filters(s, f, "import limit (pre-check)")
-    h_le, _ = at(s, f, 7, 16)
-    assert h_le is not None and "Extra.e" in h_le, ("import limit missed Extra.e", h_le)
-finally:
-    s.close()
-PY
-
-echo "  -> [#95] LSP hover and definition on a postfix field projection r.field (from the check report)"
-python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #95 field-projection hover/definition"
-import pathlib, subprocess, sys
-sys.path.insert(0, "tools")
-from feijoa_lsp_client import FeijoaLspSession
-
-feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue95"
-w.mkdir()
-(w / "RecMod.fj").write_text("module RecMod\nstructure MyRec : U 0 where\n  fieldA : Nat;\n  fieldB : Bool\nend\n"
-                             "def two : Nat := succ (succ zero)\n"
-                             "def MyRec_dbl (r : MyRec) : Nat := r.fieldA\n")
-(w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  v : Nat\nend\n")
-(w / "Other2.fj").write_text("module Other2\nstructure Q : U 0 where\n  v : Nat\nend\n")
-
-good = [
-    "module UseRec",
-    "import RecMod",
-    "import RecMod as R",
-    "import Other (P)",
-    "import Other2",
-    "def k2 (a : Nat) (b : Nat) : Nat := a",
-    "def getA (r : MyRec) : Nat := r.fieldA",          # 7
-    "structure Local : U 0 where",
-    "  fieldL : Nat",                                   # 9
-    "end",
-    "def getL (l : Local) : Nat := l.fieldL",          # 11
-    "def getV (p : P) : Nat := p.v",                    # 12
-    "def getW (q : Q) : Nat := q.v",                    # 13
-    "def getR (r : R.MyRec) : Bool := r.fieldB",        # 14
-    "def sh (p : P) : Q -> Nat := fun p => p.v",        # 15: the inner p : Q
-    "def dp (x : P) (x : Q) : Nat := x.v",              # 16: the later x : Q
-    "def both (p : P) (q : Q) : Nat := k2 p.v q.v",     # 17: P_v and Q_v in one declaration
-    "def useDbl (r : MyRec) : Nat := k2 (MyRec_dbl r) r.fieldA",  # 18
-    "def t : Nat := RecMod.two",                        # 19
-    "structure B : U 0 where",
-    "  v : Nat",
-    "end",
-    "structure T : U 0 extends B where",
-    "  w : Nat",
-    "end",
-    "def ft (t : T) : Nat := t.v",                      # 26: inherited, B_v (T_toB t)
-    "def fp (t : T) : B := t.toB",                      # 27: the parent projection
-]
-f = w / "UseRec.fj"
-f.write_text("\n".join(good) + "\n")
-assert subprocess.run([feijoa, "check", "--root", str(w), str(f)], capture_output=True).returncode == 0
-
-def expect(s, path, lines, cases):
-    """cases: (line, needle, offset into needle, expected substring of the hover, or None)."""
-    for ln, needle, k, want in cases:
-        c = lines[ln - 1].index(needle) + 1 + k
-        h = s.hover(str(path), ln, c)["markdown"]
-        loc = s.definition(str(path), ln, c)["location"]
-        if want is None:
-            assert h is None and loc is None, (path.name, ln, needle, h, loc)
-        else:
-            assert h and want in h and loc is not None, (path.name, ln, needle, h, loc)
-
-s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
-try:
-    assert s.check(str(f))["ok"] is True
-    expect(s, f, good, [
-        (7, "r.fieldA", 3, "RecMod.MyRec_fieldA"),
-        (7, "r.fieldA", 0, None),                       # on the receiver, not the field
-        (11, "l.fieldL", 3, "UseRec.Local_fieldL"),
-        (12, "p.v", 2, "Other.P_v"),
-        (13, "q.v", 2, "Other2.Q_v"),
-        (14, "r.fieldB", 3, "RecMod.MyRec_fieldB"),
-        (15, "p.v", 2, "Other2.Q_v"),
-        (16, "x.v", 2, "Other2.Q_v"),
-        (17, "p.v", 2, None),                           # two projections named _v: no guess
-        (18, "r.fieldA", 3, "RecMod.MyRec_fieldA"),
-        (19, "RecMod.two", 8, "RecMod.two"),
-        (26, "t.v", 2, "UseRec.B_v"),
-        (27, "t.toB", 3, "UseRec.T_toB"),
-    ])
-    def sel_at(loc):
-        tlines = pathlib.Path(loc["file"]).read_text().splitlines()
-        assert loc["line"] == loc["endLine"], loc
-        return tlines[loc["line"] - 1][loc["column"] - 1 : loc["endColumn"] - 1]
-
-    c = good[6].index("r.fieldA") + 1 + 3
-    loc = s.definition(str(f), 7, c)["location"]
-    assert loc["file"].endswith("RecMod.fj") and loc["line"] == 3 and sel_at(loc) == "fieldA", loc
-    loc = s.definition(str(f), 11, good[10].index("l.fieldL") + 4)["location"]
-    assert loc["file"].endswith("UseRec.fj") and loc["line"] == 9 and sel_at(loc) == "fieldL", loc
-    loc_two = s.definition(str(f), 19, good[18].index("RecMod.two") + 9)["location"]
-    assert loc_two["file"].endswith("RecMod.fj") and loc_two["line"] == 6 and sel_at(loc_two) == "two", loc_two
-    loc_dbl = s.definition(str(f), 18, good[17].index("MyRec_dbl") + 4)["location"]
-    assert loc_dbl["file"].endswith("RecMod.fj") and loc_dbl["line"] == 7 and sel_at(loc_dbl) == "MyRec_dbl", loc_dbl
-    loc_tob = s.definition(str(f), 27, good[26].index("t.toB") + 4)["location"]
-    assert loc_tob["file"].endswith("UseRec.fj") and loc_tob["line"] == 23 and sel_at(loc_tob) == "B", loc_tob
-
-    # An open hole in a later declaration: the declarations before it checked, and still resolve.
-    # A qualified name in the document's own module is never read as a projection, even when the
-    # older index it is looked up in lacks it.
-    holed = good + ["def vv : Nat := zero", "def h (p : P) : Nat := k2 p.v UseRec.vv", "def later : Nat := ?h"]
-    f.write_text("\n".join(holed) + "\n")
-    s.check(str(f))
-    expect(s, f, holed, [(7, "r.fieldA", 3, "RecMod.MyRec_fieldA"), (29, "p.v", 2, "Other.P_v")])
-    c = holed[28].index("UseRec.vv") + 1 + 7
-    h = s.hover(str(f), 29, c)["markdown"] or ""
-    assert "P_v" not in h, h
-
-    # An imported module's index is newer than this document's check: P's field is renamed, so
-    # the reference Other.P_v is gone from it. `both` must not now resolve `p.v` to Q_v.
-    f.write_text("\n".join(good) + "\n")
-    assert s.check(str(f))["ok"] is True
-    other = w / "Other.fj"
-    other.write_text("module Other\nstructure P : U 0 where\n  w : Nat\nend\n")
-    s.check(str(other))
-    expect(s, f, good, [(17, "p.v", 2, None)])
-
-    # A parse error: the index is the older text's, which need not match this one, so nothing
-    # resolves (here line 7 is unchanged, and the older index would still name MyRec_fieldA).
-    broken = good + ["def y : Nat := ("]
-    f.write_text("\n".join(broken) + "\n")
-    s.check(str(f))
-    expect(s, f, broken, [(7, "r.fieldA", 3, None)])
-finally:
-    s.close()
-
-# Code the checker rejects gets nothing: no declaration here checks.
-bad = [
-    "module BadUse",
-    "import RecMod",
-    "import RecMod as R",
-    "def a : Nat := RecMod.fieldA",
-    "def b (r : MyRec) : Nat := r.dbl",
-    "def c (r : MyRec) : MyRec := r.mk",
-    "def d : Nat := R.fieldA",
-    "def e (z : Nat) : Nat := qq.fieldA",
-    "def g (n : Nat) : Nat := n.fieldA",
-]
-fb = w / "BadUse.fj"
-fb.write_text("\n".join(bad) + "\n")
-s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
-try:
-    expect(s, fb, bad, [(4, "RecMod.fieldA", 8, None), (5, "r.dbl", 3, None), (6, "r.mk", 3, None),
-                        (7, "R.fieldA", 3, None), (8, "qq.fieldA", 4, None), (9, "n.fieldA", 3, None)])
-finally:
-    s.close()
-PY
-
-echo "  -> [#399] LSP hover and definition on a method name; no answer where a binder or a global could own the name"
-python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #399 method hover/definition"
-import pathlib, re, subprocess, sys
-sys.path.insert(0, "tools")
-from feijoa_lsp_client import FeijoaLspSession
-
-feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue399"
-w.mkdir()
-(w / "Cls.fj").write_text("module Cls\nstructure HasPt (A : U 0) : U 0 where\n  pt : A;\n  qt : A\nend\n"
-                          "structure HasH (A : U 0) : U 0 where\n  h : A\nend\n")
-good = [
-    "module UseCls",
-    "import Cls",
-    "def k {A : U 0} (x : A) (y : A) : A := x",
-    "def m1 {A : U 0} [H : HasPt A] : A := pt",                    # 4: a method
-    "def m2 {A : U 0} [H : HasPt A] (pt : A) : A := pt",           # 5: a parameter named pt
-    "def m3 {A : U 0} [H : HasPt A] : A -> A := fun pt => pt",     # 6: a lambda binder named pt
-    "def m4 {A : U 0} [H : HasPt A] : A := k (let pt := qt in pt) pt",  # 7: bound in one scope
-    "def qt2 : Nat := zero",
-    "def m5 : Nat := qt2",                                         # 9: a global
-    "theorem m6 {A : U 0} [H : HasPt A] : Path A qt qt := by { rfl }",  # 10: a method, in a theorem
-    "theorem m7 {A : U 0} [H : HasH A] : Path A h h := by { rfl }",      # 11: a method named h
-    "theorem m8 {A : U 0} [H : HasH A] (b : Bool) : Path A h h := by { cases b; rfl; rfl }",  # 12
-    "structure Loc : U 0 where",
-    "  lf : Nat",                                                  # 14: a field declaration
-    "end",
-    "def m9 [L : Loc] : Nat := lf",                                # 16: a local structure's method
-    "def m10 {A : U 0} [H : HasPt A] : A := k pt qt",              # 17: two methods
-]
-f = w / "UseCls.fj"
-f.write_text("\n".join(good) + "\n")
-r = subprocess.run([feijoa, "check", "--root", str(w), str(f)], capture_output=True, text=True)
-assert r.returncode == 0, r.stdout + r.stderr
-
-def expect(s, path, lines, cases):
-    """cases: (line, name, which occurrence of it as a whole word, expected substring of the hover, or None)."""
-    for ln, needle, occ, want in cases:
-        c = [m.start() for m in re.finditer(r"(?<![\w.])" + re.escape(needle) + r"(?![\w.])", lines[ln - 1])][occ] + 1
-        h = s.hover(str(path), ln, c)["markdown"]
-        loc = s.definition(str(path), ln, c)["location"]
-        if want is None:
-            assert h is None and loc is None, (path.name, ln, needle, occ, h, loc)
-        else:
-            assert h and want in h and loc is not None, (path.name, ln, needle, occ, h, loc)
-    return loc
-
-s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
-try:
-    assert s.check(str(f))["ok"] is True
-    expect(s, f, good, [
-        (4, "pt", 0, "Cls.HasPt_pt"),
-        (5, "pt", 0, None), (5, "pt", 1, None),       # the parameter and its use
-        (6, "pt", 0, None), (6, "pt", 1, None),       # the binder and its use
-        (7, "pt", 0, None), (7, "pt", 1, None), (7, "pt", 2, None),  # bound somewhere: no guess
-        (7, "qt", 0, "Cls.HasPt_qt"),                 # an unbound method beside them
-        (9, "qt2", 0, "UseCls.qt2"),                  # a global named like no field
-        (10, "qt", 0, "Cls.HasPt_qt"), (10, "qt", 1, "Cls.HasPt_qt"),
-        (11, "h", 0, "Cls.HasH_h"), (11, "h", 1, "Cls.HasH_h"),
-        (12, "h", 0, None),                         # `cases` may name a hypothesis h
-        (14, "lf", 0, None),                          # the field's own declaration
-        (16, "lf", 0, "UseCls.Loc_lf"),
-        (17, "pt", 0, "Cls.HasPt_pt"), (17, "qt", 0, "Cls.HasPt_qt"),
-        (4, "HasPt", 0, "Cls.HasPt"), (4, "H", 0, None),
-    ])
-    def sel_at(loc):
-        tlines = pathlib.Path(loc["file"]).read_text().splitlines()
-        assert loc["line"] == loc["endLine"], loc
-        return tlines[loc["line"] - 1][loc["column"] - 1 : loc["endColumn"] - 1]
-    loc = s.definition(str(f), 4, good[3].rindex("pt") + 1)["location"]
-    assert loc["file"].endswith("Cls.fj") and loc["line"] == 3 and sel_at(loc) == "pt", loc
-    loc = s.definition(str(f), 16, good[15].rindex("lf") + 1)["location"]
-    assert loc["file"].endswith("UseCls.fj") and loc["line"] == 14 and sel_at(loc) == "lf", loc
-
-    # A global named like the field: the global answers, and the method is not read.
-    shadow = good + ["def pt : Nat := zero", "def m11 : Nat := pt"]
-    f.write_text("\n".join(shadow) + "\n")
-    s.check(str(f))
-    expect(s, f, shadow, [(18, "pt", 0, "UseCls.pt")])
-    assert "UseCls.pt" in s.hover(str(f), 19, len(shadow[18]))["markdown"]
-
-    # A second structure with the field pt: the method is ambiguous, nothing checks, no answer.
-    amb = good + ["structure Other : U 0 where", "  pt : Nat", "end"]
-    f.write_text("\n".join(amb) + "\n")
-    s.check(str(f))
-    expect(s, f, amb, [(4, "pt", 0, None)])
-finally:
-    s.close()
-PY
-
-echo "  -> [#415] LSP hover and definition give no global for a one-segment name the declaration binds"
-python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #415 shadowed-global hover/definition"
-import pathlib, re, subprocess, sys
-sys.path.insert(0, "tools")
-from feijoa_lsp_client import FeijoaLspSession
-
-feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue415"
-w.mkdir()
-src = [
-    "module Shadow",
-    "",
-    "def twice (n : Nat) : Nat := n",
-    "def shadow (twice : Nat) : Nat := twice",                        # 4: a parameter
-    "def viaFun : Nat -> Nat := fun (twice : Nat) => twice",          # 5: a fun binder
-    "def viaLet : Nat := let twice : Nat := zero in twice",           # 6: a let binder
-    "def ctrl : Nat := twice zero",                                   # 7: binds no twice
-    "def qual (twice : Nat) : Nat := Shadow.twice twice",             # 8: qualified beside a binder
-    "structure Pt : U 0 where",
-    "  px : Nat",
-    "end",
-    "def px : Nat := zero",
-    "def usePx (px : Nat) (p : Pt) : Nat := (p).px",                  # 13: a field after (e).
-]
-f = w / "Shadow.fj"
-f.write_text("\n".join(src) + "\n")
-r = subprocess.run([feijoa, "check", "--root", str(w), str(f)], capture_output=True, text=True)
-assert r.returncode == 0, r.stdout + r.stderr
-
-def expect(s, cases):
-    """cases: (line, name, which occurrence of it as a whole word, expected substring of the hover, or None)."""
-    for ln, needle, occ, want in cases:
-        c = [m.start() for m in re.finditer(r"(?<![\w.])" + re.escape(needle) + r"(?![\w])", src[ln - 1])][occ] + 1
-        h = s.hover(str(f), ln, c)["markdown"]
-        loc = s.definition(str(f), ln, c)["location"]
-        if want is None:
-            assert h is None and loc is None, (ln, needle, occ, h, loc)
-        else:
-            assert h and want in h and loc is not None, (ln, needle, occ, h, loc)
-
-s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
-try:
-    assert s.check(str(f))["ok"] is True
-    expect(s, [
-        (4, "twice", 0, None), (4, "twice", 1, None),     # the parameter and its use
-        (5, "twice", 0, None), (5, "twice", 1, None),     # the fun binder and its use
-        (6, "twice", 0, None), (6, "twice", 1, None),     # the let binder and its use
-        (8, "twice", 0, None), (8, "twice", 1, None),     # bound in qual: no guess
-        (7, "twice", 0, "Shadow.twice"),                  # control: no binder named twice
-        (13, "px", 0, None),                              # the parameter px
-        (13, "Pt", 0, "Shadow.Pt"),                       # an unbound global beside it
-    ])
-    # Control: the qualified name answers inside a declaration that binds twice.
-    c = src[7].index("Shadow.twice") + len("Shadow.") + 1
-    h = s.hover(str(f), 8, c)["markdown"] or ""
-    loc = s.definition(str(f), 8, c)["location"]
-    assert "Shadow.twice" in h and loc is not None and loc["line"] == 3, (h, loc)
-    # Control: the field of (p).px is a projection, not the parameter px or the global px.
-    c = src[12].rindex("px") + 1
-    h = s.hover(str(f), 13, c)["markdown"] or ""
-    assert "Shadow.Pt_px" in h, h
 finally:
     s.close()
 PY
@@ -3242,7 +2608,7 @@ finally:
     s.close()
 PY
 
-echo "  -> [#142/#158] LSP hover, definition, and completion obey self-module live parse, import visibility, root isolation, and unqualified ambiguity refusal"
+echo "  -> [#142/#158] LSP checking obeys import visibility, root isolation, and unqualified ambiguity refusal"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import pathlib, sys
 sys.path.insert(0, "tools")
@@ -3255,14 +2621,11 @@ feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue142_158"
 (w / "wt1" / "Q").mkdir(parents=True)
 (w / "wt2" / "Q").mkdir(parents=True)
 
-# 1. #142 Bug 1 (`SelfMod.newDef` when `!checkedOk` after prior `lastGood`) & Bug 2 (unimported `Secret.secretVal`)
-self_fj = w / "proj" / "SelfMod.fj"
-self_fj.write_text("module SelfMod\ndef oldDef : Nat := zero\n")
+# 1. #142: an unimported module that is open (`Secret`) stays invisible to `NoImp`
 secret_fj = w / "proj" / "Secret.fj"
 secret_fj.write_text("module Secret\ndef secretVal : Nat := zero\n")
 noimp_fj = w / "proj" / "NoImp.fj"
 noimp_fj.write_text("module NoImp\ndef bad : Nat := Secret.secretVal\n")
-
 # 2. #158 Part 1a: stray open `stray/Q/Dep.fj` vs `root/Q/Dep.fj`
 root_dep = w / "root" / "Q" / "Dep.fj"
 root_dep.write_text("module Q.Dep\ndef val : Nat := zero\n")
@@ -3270,9 +2633,8 @@ stray_dep = w / "stray" / "Q" / "Dep.fj"
 stray_dep.write_text("module Q.Dep\ndef val : Bool := true\ndef strayOnly : Nat := zero\n")
 client_fj = w / "proj" / "Client.fj"
 client_fj.write_text("module Client\nimport Q.Dep\ndef use : Nat := val\ndef useQ : Nat := Q.Dep.val\n")
-broken_client_fj = w / "proj" / "BrokenClient.fj"
-broken_client_fj.write_text("module BrokenClient\nimport Q.Dep\ndef use : Nat := val\ndef brk : Nat := 2n\n")
-
+stray_client_fj = w / "proj" / "StrayClient.fj"
+stray_client_fj.write_text("module StrayClient\nimport Q.Dep\ndef use : Nat := strayOnly\n")
 # 3. #158 Part 2: ambiguous `M1` + `M2` vs repeated `import M1` + `import M1 as A`
 (w / "root" / "M1.fj").write_text("module M1\ndef dup : Nat := zero\n")
 (w / "root" / "M2.fj").write_text("module M2\ndef dup : Bool := true\n")
@@ -3280,80 +2642,34 @@ amb_fj = w / "proj" / "Amb.fj"
 amb_fj.write_text("module Amb\nimport M1\nimport M2\ndef bad : Nat := dup\ndef q1 : Nat := M1.dup\ndef q2 : Bool := M2.dup\n")
 dup_imp_fj = w / "proj" / "DupImp.fj"
 dup_imp_fj.write_text("module DupImp\nimport M1\nimport M1 as A\ndef ok : Nat := dup\ndef okA : Nat := A.dup\n")
-
 s = FeijoaLspSession(root_dir=str(w / "root"), fallback_dir=str(w / "proj"), feijoa_bin=feijoa)
 try:
-    # #142 Bug 1: populate `lastGood` for `SelfMod`, then edit to add `newDef` + `?h`
-    assert s.check(str(self_fj))["ok"]
-    self_fj.write_text(
-        "module SelfMod\n"
-        "def oldDef : Nat := zero\n"
-        "def newDef : Nat := zero\n"
-        "def useUnqual : Nat := newDef\n"
-        "def useQual : Nat := SelfMod.newDef\n"
-        "def wip : Nat := ?h\n"
-    )
-    assert not s.check(str(self_fj), force=True)["ok"]
-    hov_q = s.hover(str(self_fj), 5, 31)["markdown"] or ""
-    assert "SelfMod.newDef" in hov_q, hov_q
-    def_q = s.definition(str(self_fj), 5, 31)["location"]
-    assert def_q and pathlib.Path(def_q["file"]).resolve() == self_fj.resolve() and def_q["line"] == 3, def_q
-
-    # #142 Bug 2: keep `Secret.fj` open simultaneously; `NoImp.fj` must get None on `Secret.secretVal`
+    s.ensure_started()
+    # #142: keep `Secret.fj` open simultaneously; `NoImp.fj` must not see `Secret.secretVal`
     s._send_doc_and_wait_diags(path_to_uri(secret_fj), str(secret_fj.resolve()), secret_fj.read_text(), speculative=False)
     r_noimp = s.check(str(noimp_fj))
     assert not r_noimp["ok"] and any(d.get("code") == "UNKNOWN_QUAL_NAME" for d in r_noimp["diagnostics"]), r_noimp
-    assert s.hover(str(noimp_fj), 2, 26)["markdown"] is None
-    assert s.definition(str(noimp_fj), 2, 26)["location"] is None
-
-    # #158 Part 1a: keep `stray/Q/Dep.fj` open simultaneously; `Client.fj` & `BrokenClient.fj` must resolve to `root/Q/Dep.fj`
+    # #158 Part 1a: keep `stray/Q/Dep.fj` open simultaneously; `Client.fj` checks against `root/Q/Dep.fj`
     s._send_doc_and_wait_diags(path_to_uri(stray_dep), str(stray_dep.resolve()), stray_dep.read_text(), speculative=False)
     assert s.check(str(client_fj))["ok"]
-    hov_v = s.hover(str(client_fj), 3, 19)["markdown"] or ""
-    assert "Nat" in hov_v and "Bool" not in hov_v, hov_v
-    def_v = s.definition(str(client_fj), 3, 19)["location"]
-    assert def_v and pathlib.Path(def_v["file"]).resolve() == root_dep.resolve(), def_v
-    comp_v = [it["label"] for it in s.complete(str(client_fj), 3, 19)["items"]]
-    assert "val" in comp_v and "strayOnly" not in comp_v, comp_v
-
-    assert not s.check(str(broken_client_fj))["ok"]
-    def_brk = s.definition(str(broken_client_fj), 3, 19)["location"]
-    assert def_brk and pathlib.Path(def_brk["file"]).resolve() == root_dep.resolve(), def_brk
-    comp_brk = [it["label"] for it in s.complete(str(broken_client_fj), 3, 19)["items"]]
-    assert "val" in comp_brk and "strayOnly" not in comp_brk, comp_brk
-
-    # #158 Part 2: ambiguous unqualified `dup` returns None while `M1.dup`/`M2.dup` and `import M1` + `import M1 as A` resolve
+    assert not s.check(str(stray_client_fj))["ok"]
+    # #158 Part 2: ambiguous unqualified `dup` is refused; `import M1` + `import M1 as A` is not ambiguous
     r_amb = s.check(str(amb_fj))
     assert not r_amb["ok"] and any(d.get("code") == "AMBIGUOUS_NAME" for d in r_amb["diagnostics"]), r_amb
-    assert s.hover(str(amb_fj), 4, 19)["markdown"] is None
-    assert s.definition(str(amb_fj), 4, 19)["location"] is None
-    def_m1 = s.definition(str(amb_fj), 5, 21)["location"]
-    def_m2 = s.definition(str(amb_fj), 6, 22)["location"]
-    assert def_m1 and pathlib.Path(def_m1["file"]).resolve() == (w / "root" / "M1.fj").resolve(), def_m1
-    assert def_m2 and pathlib.Path(def_m2["file"]).resolve() == (w / "root" / "M2.fj").resolve(), def_m2
-
     assert s.check(str(dup_imp_fj))["ok"]
-    def_dup1 = s.definition(str(dup_imp_fj), 4, 18)["location"]
-    def_dupA = s.definition(str(dup_imp_fj), 5, 20)["location"]
-    assert def_dup1 and pathlib.Path(def_dup1["file"]).resolve() == (w / "root" / "M1.fj").resolve(), def_dup1
-    assert def_dupA and pathlib.Path(def_dupA["file"]).resolve() == (w / "root" / "M1.fj").resolve(), def_dupA
 finally:
     s.close()
-
 # 4. #158 Part 1b: two directories `wt1` and `wt2` with byte-identical `Q/Dep.fj` (`modPrefixCache` hit)
-#    must return `wt2/Q/Dep.fj` (never `wt1/Q/Dep.fj`) when jumping to definition from `wt2/Client.fj`!
+#    both check.
 empty_root = w / "empty_root"
 empty_root.mkdir()
 for wt in (w / "wt1", w / "wt2"):
     (wt / "Q" / "Dep.fj").write_text("module Q.Dep\ndef val : Nat := zero\n")
     (wt / "Client.fj").write_text("module Client\nimport Q.Dep\ndef use : Nat := val\n")
-
 s_wt = FeijoaLspSession(root_dir=str(empty_root), feijoa_bin=feijoa)
 try:
     assert s_wt.check(str(w / "wt1" / "Client.fj"))["ok"]
     assert s_wt.check(str(w / "wt2" / "Client.fj"))["ok"]
-    loc_wt2 = s_wt.definition(str(w / "wt2" / "Client.fj"), 3, 19)["location"]
-    assert loc_wt2 and pathlib.Path(loc_wt2["file"]).resolve() == (w / "wt2" / "Q" / "Dep.fj").resolve(), loc_wt2
 finally:
     s_wt.close()
 PY

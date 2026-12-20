@@ -1,6 +1,5 @@
 import Feijoa.CLI
 import Feijoa.LSP.Protocol
-import Feijoa.LSP.Index
 import Feijoa.LSP.Server
 import Feijoa.LSP.IO.Sound
 import Feijoa.LSP.BeqSound
@@ -1062,8 +1061,8 @@ private theorem matchDeclPrefix_spec {fuel : Nat} {curMod : ModName} {impSpecs :
 /-- `recordPreCheckDiagnostic` always records `checkedOk = false` and preserves `ServerStateInv`. -/
 theorem recordPreCheckDiagnostic_preserves_inv {st : ServerState}
     {uri : String} {version? : Option Nat} {text : String} {diag : Diagnostic}
-    {disk : WorkspaceDiskMap} (hInv : ServerStateInv st) :
-    let out := recordPreCheckDiagnostic st uri version? text diag disk
+    (hInv : ServerStateInv st) :
+    let out := recordPreCheckDiagnostic st uri version? text diag
     ServerStateInv out.1 ∧
     (findSnapshot out.1 uri).map (·.checkedOk) = some false := by
   unfold recordPreCheckDiagnostic
@@ -1145,7 +1144,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
             { st with openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? := some parsedMod.name } }
           have hDepsStep :
               ∀ (depEntry : ModPrefixEntry) (stAfterDeps : ServerState) (reusedDepMods : Nat),
-                resolveDepsPrefix disk effFiles stOpen depSources deps =
+                resolveDepsPrefix stOpen depSources deps =
                   .ok (depEntry, stAfterDeps, reusedDepMods) →
                 ServerStateInv stAfterDeps ∧
                 stAfterDeps.fuel = st.fuel ∧
@@ -1176,18 +1175,13 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                 rcases quad with ⟨v1Deps, metaEnvDeps, globalsDeps, stDeps⟩
                 simp only [Except.ok.injEq, Prod.mk.injEq] at hRest
                 obtain ⟨rfl, rfl, _⟩ := hRest
-                let depReport := reportOfCheckState v1Deps stDeps
-                let depDecls := deps.map fun (dm : V2Module) =>
-                  let dUri := lookupUriForMod disk stOpen dm.name
-                  let dSrc := (effFiles (modNameToPath dm.name)).getD ""
-                  (dm.name, buildDeclIndex dUri dSrc dm (some depReport))
                 have hEntryInv : ModPrefixEntryInv
                     { depSources := depSources, v2Deps := deps, fuel := st.fuel, v1Deps := v1Deps,
-                      metaEnv := metaEnvDeps, globals := globalsDeps, checkState := stDeps,
-                      depDecls := depDecls } := ⟨hCurDepParsed, hChkDeps⟩
+                      metaEnv := metaEnvDeps, globals := globalsDeps, checkState := stDeps } :=
+                  ⟨hCurDepParsed, hChkDeps⟩
                 exact ⟨⟨upsertModPrefix_inv hInv.modCacheOk hEntryInv, hInv.declCacheOk, hInv.snapsOk⟩,
                   rfl, rfl, rfl, hChkDeps⟩
-          cases hDS : resolveDepsPrefix disk effFiles stOpen depSources deps with
+          cases hDS : resolveDepsPrefix stOpen depSources deps with
           | error ferr =>
               try dsimp only
               refine ⟨⟨hInv.modCacheOk, hInv.declCacheOk, upsertSnapshot_false_inv hInv.snapsOk rfl⟩, ?_⟩
@@ -1379,12 +1373,9 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                             some text.toList := by
                         simp [filesToCharMap, effectiveFilesFor, buildEffectiveFiles]
                       let fullRep := reportOfCheckState (depEntry.v1Deps ++ [curSMod]) stEnd
-                      have hSnapSound : ∀ dd, AcceptedSnapshotSound
-                          { uri := uri, version? := version?, text := text,
-                            modName? := some rootMod.name, impMods := rootImps, impSpecs := rootImpSpecs,
-                            decls := buildDeclIndex uri text rootMod (some fullRep) (withRefs := true),
-                            depDecls := dd, goals := [], diagnostics := [], checkedOk := true } :=
-                        fun _ =>
+                      have hSnapSound : AcceptedSnapshotSound
+                          { uri := uri, version? := version?, text := text, modName? := some rootMod.name,
+                            goals := [], diagnostics := [], checkedOk := true } :=
                           ⟨filesToCharMap (effectiveFilesFor disk st uri version? text rootMod.name),
                            st.fuel, rootMod, v2Mods, depEntry.v1Deps ++ [curSMod], metaEnvEnd, fullRep,
                            rfl, rfl, rfl, hFilesSelf, hRootParse, hRootMem, hGraphRoot, hParseRoot,
@@ -1392,7 +1383,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                       try dsimp only
                       refine ⟨⟨hInvAfterDeps.modCacheOk,
                         upsertDeclPrefix_inv hInvAfterDeps.declCacheOk hDeclEntryInv,
-                        upsertSnapshot_true_inv hInvAfterDeps.snapsOk (hSnapSound _)⟩, ?_⟩
+                        upsertSnapshot_true_inv hInvAfterDeps.snapsOk hSnapSound⟩, ?_⟩
                       intro _
                       exact ⟨rootMod, v2Mods, depEntry.v1Deps ++ [curSMod], metaEnvEnd, fullRep,
                         hRootParse, hRootMem, hGraphRoot, hParseRoot,
@@ -1400,7 +1391,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
 
 /-- **State-Machine Soundness of `handleMessage` (`feijoa lsp` JSON-RPC dispatcher):**
     Across every JSON-RPC 2.0 request or notification (`initialize`, `didOpen`, `didChange`,
-    `didSave`, `didClose`, `hover`, `definition`, `completion`, `feijoa/goals`, `shutdown`, `exit`),
+    `didSave`, `didClose`, `feijoa/goals`, `feijoa/stats`, `shutdown`, `exit`),
     `handleMessage` preserves `ServerStateInv`, so **every** snapshot in `st'.docSnapshots` with
     `checkedOk = true` satisfies `AcceptedSnapshotSound` (`V2ModuleGraphValid`, `V2ModsMatch`,
     `ElaboratesDecl`, `SigWf`, and `AssumptionsSound`). -/

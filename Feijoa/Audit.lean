@@ -3149,7 +3149,7 @@ example :
 #print axioms Feijoa.Bridge.extractV2CharModules_semantic_adequacy
 #print axioms Feijoa.Bridge.extractV2FromFiles_semantic_adequacy
 
-/-! ## LSP Protocol, Cursor Lexing & Module-Header Specifications (Issues #24, #25, #29) -/
+/-! ## LSP Protocol & Module-Header Specifications (Issues #24, #29) -/
 
 example :
     ∀ (s : String),
@@ -3161,24 +3161,6 @@ example :
       p.toString.startsWith "/" = true →
       Feijoa.LSP.uriToFilePath (Feijoa.LSP.filePathToUri p) = p :=
   @Feijoa.LSP.uriToFilePath_filePathToUri
-
-example :
-    ∀ (src : String) (pos : Feijoa.LSP.LspPos) (tok : String),
-      Feijoa.LSP.tokenAtPosition src pos = some tok →
-      ∃ line toks s,
-        (Feijoa.LSP.splitLines src)[pos.line]? = some line ∧
-        Feijoa.Frontend.V2.lexV2Chars line.toList = .ok toks ∧
-        s ∈ Feijoa.LSP.lineIdentSpans toks ∧
-        s.text = tok ∧
-        s.startCol ≤ pos.character ∧
-        pos.character < s.endCol ∧
-        (∀ col, s.startCol ≤ col → col < s.endCol →
-          ∃ t ∈ toks,
-            Feijoa.LSP.identTokWidth t.kind > 0 ∧
-            t.span.col > 0 ∧
-            t.span.col - 1 ≤ col ∧
-            col < (t.span.col - 1) + Feijoa.LSP.identTokWidth t.kind) :=
-  @Feijoa.LSP.tokenAtPosition_from_lex
 
 example :
     ∀ (src : String) (m : Feijoa.Frontend.V2.V2Module),
@@ -3193,19 +3175,9 @@ example :
       Feijoa.LSP.headerModulePath src = some (Feijoa.CLI.modNameToPath m.name) :=
   @Feijoa.LSP.headerModulePath_agrees_parseV2Chars
 
-example :
-    ∀ {sp : Feijoa.Frontend.Span} {toks : List Feijoa.Frontend.V2.V2Tok}
-      {r : Feijoa.Frontend.Span × Nat},
-      Feijoa.LSP.declSelFind sp toks = some r →
-      ∃ pre t₀ post, toks = pre ++ t₀ :: post ∧ t₀.span = sp ∧
-        ∃ t ∈ t₀ :: post, ∃ x, t.kind = .v1 (.ident x) ∧ t.span = r.1 ∧ x.length = r.2 :=
-  @Feijoa.LSP.declSelFind_ident
-
 #print axioms Feijoa.LSP.percentDecode_percentEncodePath
 #print axioms Feijoa.LSP.uriToFilePath_filePathToUri
-#print axioms Feijoa.LSP.tokenAtPosition_from_lex
 #print axioms Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars
-#print axioms Feijoa.LSP.declSelFind_ident
 #print axioms Feijoa.LSP.headerModulePath_agrees_parseV2Chars
 
 -- Issue #207: the stdio frame header reader is a pure scanner with a thin `IO` loop. The scanner
@@ -3868,9 +3840,9 @@ example :
 
 example :
     ∀ {st : Feijoa.LSP.ServerState} {uri : String} {version? : Option Nat}
-      {text : String} {diag : Feijoa.CLI.Diagnostic} {disk : Feijoa.LSP.WorkspaceDiskMap},
+      {text : String} {diag : Feijoa.CLI.Diagnostic},
       Feijoa.LSP.ServerStateInv st →
-      let out := Feijoa.LSP.recordPreCheckDiagnostic st uri version? text diag disk
+      let out := Feijoa.LSP.recordPreCheckDiagnostic st uri version? text diag
       Feijoa.LSP.ServerStateInv out.1 ∧
       (Feijoa.LSP.findSnapshot out.1 uri).map (·.checkedOk) = some false :=
   @Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv

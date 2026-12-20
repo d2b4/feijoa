@@ -220,8 +220,7 @@ theorem analyzeDocument_checkedOk_complete {disk : WorkspaceDiskMap} {st : Serve
     (effFiles := effectiveFilesFor disk st uri version? text rootMod.name) deps
     (fun m hm => hAllParse m (List.mem_append_left _ hm))
   obtain ⟨entry, stAfter, n, hRes, hV1, hMeta, hGlob, hSt, hFuel, hDecl⟩ :=
-    resolveDepsPrefix_complete (disk := disk)
-      (effFiles := effectiveFilesFor disk st uri version? text rootMod.name)
+    resolveDepsPrefix_complete
       (stOpen := { st with openDocs := upsertOpenDoc st.openDocs ({ uri, version?, text, modName? := some rootMod.name } : OpenDoc) })
       hInv.modCacheOk hDepsParsed hDepsChk
   have hTail : ∃ pre g m s cks,

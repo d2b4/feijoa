@@ -2654,9 +2654,10 @@ send_msg(proc, {
 })
 r_init = recv_msg(proc)
 caps = r_init["result"]["capabilities"]
-assert caps["textDocumentSync"] == 1 and caps["hoverProvider"] is True, r_init
-assert caps["definitionProvider"] is True and caps["documentSymbolProvider"] is True, r_init
-assert caps["feijoaGoalsProvider"] is True, r_init
+assert caps["textDocumentSync"] == 1 and caps["feijoaGoalsProvider"] is True, r_init
+# ADR-26: no text-editor capability is advertised.
+for cap in ("hoverProvider", "definitionProvider", "completionProvider", "documentSymbolProvider"):
+    assert cap not in caps, (cap, r_init)
 assert r_init["result"]["serverInfo"]["name"] == "feijoa", r_init
 send_msg(proc, {"jsonrpc": "2.0", "method": "initialized", "params": {}})
 
@@ -2672,36 +2673,16 @@ n_open = recv_msg(proc)
 assert n_open["method"] == "textDocument/publishDiagnostics", n_open
 assert n_open["params"]["uri"] == loop_uri and n_open["params"]["diagnostics"] == [], n_open
 
-# 5. documentSymbol returns all LoopSpace declarations including flagship loopSpaceEquiv
-send_msg(proc, {
-    "jsonrpc": "2.0", "id": 3, "method": "textDocument/documentSymbol",
-    "params": {"textDocument": {"uri": loop_uri}}
-})
-r_syms = recv_msg(proc)
-sym_names = [s["name"] for s in r_syms["result"]]
-assert len(sym_names) >= 50 and "loopSpaceEquiv" in sym_names and "loop_ne_refl" in sym_names, sym_names
-
-# 6. Cross-module go-to-definition from LoopSpace.fj (`haEquiv`) jumps to Prelude.fj!
+# 5. ADR-26: the four text-editor requests answer method-not-found (-32601) on an open document.
 lines = loop_src.splitlines()
-ha_line = next(i for i, ln in enumerate(lines) if "haEquiv winding" in ln)
-ha_col = lines[ha_line].index("haEquiv") + 2
-send_msg(proc, {
-    "jsonrpc": "2.0", "id": 4, "method": "textDocument/definition",
-    "params": {"textDocument": {"uri": loop_uri}, "position": {"line": ha_line, "character": ha_col}}
-})
-r_def = recv_msg(proc)
-assert r_def["result"]["uri"].endswith("lib/Foundations/Prelude.fj"), r_def
-
-# 7. Hover on `loopSpaceEquiv` shows verified signature and empty assumptions []
 eq_line = next(i for i, ln in enumerate(lines) if ln.startswith("def loopSpaceEquiv"))
-eq_col = lines[eq_line].index("loopSpaceEquiv") + 2
-send_msg(proc, {
-    "jsonrpc": "2.0", "id": 5, "method": "textDocument/hover",
-    "params": {"textDocument": {"uri": loop_uri}, "position": {"line": eq_line, "character": eq_col}}
-})
-r_hov = recv_msg(proc)
-hov_md = r_hov["result"]["contents"]["value"]
-assert "V2.LoopSpace.loopSpaceEquiv" in hov_md and "Assumptions: `[]`" in hov_md, hov_md
+pos = {"line": eq_line, "character": lines[eq_line].index("loopSpaceEquiv") + 2}
+for k, m in enumerate(["textDocument/hover", "textDocument/definition", "textDocument/completion",
+                       "textDocument/documentSymbol"]):
+    send_msg(proc, {"jsonrpc": "2.0", "id": 30 + k, "method": m,
+                    "params": {"textDocument": {"uri": loop_uri}, "position": pos}})
+    r_ed = recv_msg(proc)
+    assert r_ed["id"] == 30 + k and "result" not in r_ed and r_ed["error"]["code"] == -32601, (m, r_ed)
 
 # 8. Incremental tail didChange on LoopSpace.fj reuses Prelude + all leading declarations!
 loop_src_tail = loop_src + "\ntheorem lspTailCheck : windLoop2 = int2 := <i> int2\n"
@@ -2719,7 +2700,7 @@ r_stats = recv_msg(proc)
 st = r_stats["result"]
 assert st["reusedDepMods"] == 1 and st["reusedDecls"] >= 50 and st["checkedDecls"] == 1, st
 
-# 9. Open cubical hole `?goal1` + `feijoa/goals` + goal hover + completion inside `by { ... }`
+# 9. Open cubical hole `?goal1` + `feijoa/goals`, then an unfinished `by { ... }` block
 hole_uri = "file://" + os.path.abspath(os.path.join(scratch, "LspHole.fj"))
 hole_src = (
     "module LspHole\n"
@@ -2744,13 +2725,6 @@ assert r_goals["result"]["status"] == "goals", r_goals
 g0 = r_goals["result"]["goals"][0]
 assert g0["hole"] == "goal1" and g0["dims"] == ["i"], g0
 
-send_msg(proc, {
-    "jsonrpc": "2.0", "id": 8, "method": "textDocument/hover",
-    "params": {"textDocument": {"uri": hole_uri}, "position": {"line": 3, "character": 51}}
-})
-r_ghov = recv_msg(proc)
-assert "Goal `?goal1`" in r_ghov["result"]["contents"]["value"], r_ghov
-
 by_src = "module LspHole\nimport Foundations.Prelude\n\ntheorem tacComp : Pi (n : Nat) -> Path Nat n n := by { intro n }\n"
 send_msg(proc, {
     "jsonrpc": "2.0", "method": "textDocument/didChange",
@@ -2758,13 +2732,6 @@ send_msg(proc, {
 })
 n_by = recv_msg(proc)
 assert len(n_by["params"]["diagnostics"]) == 1, n_by
-send_msg(proc, {
-    "jsonrpc": "2.0", "id": 9, "method": "textDocument/completion",
-    "params": {"textDocument": {"uri": hole_uri}, "position": {"line": 3, "character": 59}}
-})
-r_comp = recv_msg(proc)
-comp_labels = {it["label"] for it in r_comp["result"]}
-assert "rewrite" in comp_labels and "rfl" in comp_labels and "haEquiv" in comp_labels, comp_labels
 
 # 10. Unknown method -> -32601, shutdown -> null, post-shutdown -> -32600, exit -> code 0
 send_msg(proc, {"jsonrpc": "2.0", "id": 10, "method": "workspace/unknown", "params": {}})
@@ -2797,15 +2764,24 @@ PY
 
 echo "  -> Testing M7.6 agent-usable LSP bridges (tools/feijoa-lsp-ctl.py persistent daemon & tools/feijoa-mcp.py MCP server)"
 ctl_sock="$scratch/test-feijoa-lsp.sock"
-# 1. Persistent warm CLI daemon over isolated scratch socket: cold check -> warm speculative try -> def/hover/symbols/complete -> stop
+# 1. Persistent warm CLI daemon over isolated scratch socket: cold check -> warm speculative try -> goals -> stop
 python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json check examples/v2/LoopSpace.fj > "$scratch/ctl_check1.json"
 python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json try examples/v2/LoopSpace.fj \
   --append 'theorem ctlDraft (n : Nat) : Path Nat n n := <i> ?hCtl' > "$scratch/ctl_try_hole.json"
 python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json try examples/v2/LoopSpace.fj \
   --append 'theorem ctlDraft : windLoop2 = int2 := <i> int2' > "$scratch/ctl_try_ok.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json def examples/v2/LoopSpace.fj 312 5 > "$scratch/ctl_def.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json hover examples/v2/LoopSpace.fj 311 7 > "$scratch/ctl_hover.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json symbols examples/v2/LoopSpace.fj > "$scratch/ctl_syms.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json goals examples/v2/LoopSpace.fj > "$scratch/ctl_goals.json"
+# ADR-26: the editor subcommands are gone (argparse exits 2 on an unknown subcommand).
+for gone in hover def symbols complete; do
+  set +e
+  python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib "$gone" examples/v2/LoopSpace.fj 1 1 > /dev/null 2>&1
+  rc_gone=$?
+  set -e
+  if [[ "$rc_gone" -ne 2 ]]; then
+    echo "ERROR: feijoa-lsp-ctl.py still accepts the editor subcommand '$gone' (exit $rc_gone)" >&2
+    exit 1
+  fi
+done
 python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json status > "$scratch/ctl_status.json"
 python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json stop > "$scratch/ctl_stop.json"
 
@@ -2865,14 +2841,8 @@ tok = json.load(open(os.path.join(scratch, "ctl_try_ok.json")))
 assert tok["ok"] is True and tok["diagnostics"] == [], tok
 assert tok["stats"]["reusedDepMods"] == 1 and tok["stats"]["reusedDecls"] >= 50 and tok["stats"]["checkedDecls"] == 1, tok
 
-d = json.load(open(os.path.join(scratch, "ctl_def.json")))
-assert d["location"]["file"].endswith("lib/Foundations/Prelude.fj") and d["location"]["line"] >= 1, d
-
-h = json.load(open(os.path.join(scratch, "ctl_hover.json")))
-assert "V2.LoopSpace.loopSpaceEquiv" in h["markdown"] and "Assumptions: `[]`" in h["markdown"], h
-
-sy = json.load(open(os.path.join(scratch, "ctl_syms.json")))
-assert sy["count"] >= 50 and any(s["name"] == "loopSpaceEquiv" for s in sy["symbols"]), sy
+g = json.load(open(os.path.join(scratch, "ctl_goals.json")))
+assert g["status"] == "ok" and g["goals"] == [], g
 
 st = json.load(open(os.path.join(scratch, "ctl_status.json")))
 assert st["running"] is True, st
@@ -2918,10 +2888,7 @@ assert r_ping["result"] == {}, r_ping
 
 r_list = rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
 tool_names = {t["name"] for t in r_list["result"]["tools"]}
-assert tool_names == {
-    "feijoa_check", "feijoa_goals", "feijoa_hover", "feijoa_definition",
-    "feijoa_symbols", "feijoa_complete", "feijoa_try_edit",
-}, tool_names
+assert tool_names == {"feijoa_check", "feijoa_goals", "feijoa_try_edit"}, tool_names
 
 # Check LoopSpace.fj via relative path
 r_chk = rpc({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
@@ -2930,15 +2897,10 @@ assert r_chk["result"]["isError"] is False, r_chk
 d_chk = r_chk["result"]["structuredContent"]
 assert d_chk["ok"] is True and d_chk["diagnostics"] == [], d_chk
 
-# Cross-module definition from LoopSpace.fj line 312 col 5 (`haEquiv`) -> lib/Foundations/Prelude.fj
-r_def = rpc({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
-             "params": {"name": "feijoa_definition", "arguments": {"file": "LoopSpace.fj", "line": 312, "column": 5}}})
-assert r_def["result"]["structuredContent"]["location"]["file"].endswith("lib/Foundations/Prelude.fj"), r_def
-
-# Hover on loopSpaceEquiv (line 311 col 7)
-r_hov = rpc({"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+# ADR-26: a removed editor tool is an unknown tool
+r_hov = rpc({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
              "params": {"name": "feijoa_hover", "arguments": {"file": "LoopSpace.fj", "line": 311, "column": 7}}})
-assert "V2.LoopSpace.loopSpaceEquiv" in r_hov["result"]["structuredContent"]["markdown"], r_hov
+assert r_hov["result"]["isError"] is True, r_hov
 
 # Speculative try_edit with open tactic goal -> returns live goals and reuses 55/56 decls!
 r_try1 = rpc({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
@@ -2988,10 +2950,10 @@ def rpc_old(obj):
 r_i24 = rpc_old({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
 assert r_i24["result"]["protocolVersion"] == "2024-11-05", r_i24
 r_c24 = rpc_old({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                 "params": {"name": "feijoa_symbols", "arguments": {"file": "NatList.fj"}}})
+                 "params": {"name": "feijoa_check", "arguments": {"file": "NatList.fj"}}})
 assert "structuredContent" not in r_c24["result"], r_c24
 parsed_c24 = json.loads(r_c24["result"]["content"][0]["text"])
-assert parsed_c24["count"] >= 10, parsed_c24
+assert parsed_c24["file"].endswith("NatList.fj") and "diagnostics" in parsed_c24, parsed_c24
 proc_old.stdin.close()
 assert proc_old.wait(timeout=10) == 0
 PY
