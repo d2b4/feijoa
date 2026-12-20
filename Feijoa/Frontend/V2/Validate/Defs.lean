@@ -642,6 +642,35 @@ def checkOpt (chk : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
     elaborator's search stops at `instSearchDepth`, below it. -/
 def instFillFuel : Nat := 64
 
+/-- The binder modes and the arguments of `v1` when it is a declared instance of the current or
+    an imported module (`V2MetaEntry.isInstance`, ADR-19 rule 4) applied to arguments. -/
+def peelInstApp (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName) (v1 : SExpr) :
+    Option (List BinderMode × List SExpr) :=
+  match collectSApp v1 with
+  | (.qvar m g _, args) =>
+      match modNameEq m curMod || memMod m impMods with
+      | true =>
+          match findEntryModName (·.mod) (·.name) m g env with
+          | some e =>
+              match e.isInstance with
+              | true => some (e.modes, args)
+              | false => none
+          | none => none
+      | false => none
+  | _ => none
+
+/-- Whether `args` holds exactly one argument for each binder mode of `ms`, every mode is an
+    implicit or an instance one, and `chk` admits each argument at an instance mode. The arguments
+    at implicit modes are left to the kernel's typing, as `V2ArgsMatch.skipImp` leaves them. -/
+def instArgsOk (chk : SExpr → Bool) : List BinderMode → List SExpr → Bool
+  | [], [] => true
+  | .implicit :: ms, _ :: as => instArgsOk chk ms as
+  | .inst :: ms, a :: as =>
+      match chk a with
+      | true => instArgsOk chk ms as
+      | false => false
+  | _, _ => false
+
 /-- `checkV2InstFill` on the fields of `ValCtx` it reads. -/
 def checkV2InstFillAux (tctx : List Name) (letEnv : List (Name × LetSlot)) (env : V2MetaEnv)
     (curMod : ModName) (impMods : List ModName) : Nat → SExpr → Bool
@@ -658,13 +687,19 @@ def checkV2InstFillAux (tctx : List Name) (letEnv : List (Name × LetSlot)) (env
       | _ =>
           match peelProjStep env curMod impMods a with
           | some (_, _, recv) => checkV2InstFillAux tctx letEnv env curMod impMods fuel recv
-          | none => false
+          | none =>
+              match peelInstApp env curMod impMods a with
+              | some (ms, args) =>
+                  instArgsOk (checkV2InstFillAux tctx letEnv env curMod impMods fuel) ms args
+              | none => false
 
 /-- Whether the `V1` term `a` may fill an instance slot (`V2InstFill`): a term variable bound in
     scope that no zeta-`let` shadows and that is not a `match` step's recursion hypothesis
-    (`letNameMatchable`, `ValCtx.bindRecHyp`), or a declared structure projection
-    (`peelProjStep`) applied to such a fill. The kernel types the fill, so a projection that fills
-    a slot whose type is a class has a class type. Fuel bounds the chain (`instFillFuel`). -/
+    (`letNameMatchable`, `ValCtx.bindRecHyp`), a declared structure projection
+    (`peelProjStep`) applied to such a fill, or a declared instance (`peelInstApp`) applied to
+    such fills at its instance binders (`instArgsOk`). The kernel types the fill, so a projection
+    that fills a slot whose type is a class has a class type. Fuel bounds the nesting
+    (`instFillFuel`). -/
 def checkV2InstFill (ctx : ValCtx) (fuel : Nat) (a : SExpr) : Bool :=
   checkV2InstFillAux ctx.tctx ctx.letEnv ctx.metaEnv ctx.curMod ctx.impMods fuel a
 
@@ -1394,7 +1429,7 @@ def checkV2DeclsMatches (fuel : Nat) (curMod : ModName) (impSpecs : List V2Impor
       checkV2DeclsMatches fuel curMod impSpecs
         ({ mod := curMod, name := d2.name, modes := declModes d2,
            levelArity := d2.levelParams.length,
-           structMeta? := d2.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs) } :: env) ds2 ds1
+           structMeta? := d2.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs), isInstance := d2.isInstance } :: env) ds2 ds1
   | _, _, _ => .error (.declCountMismatch curMod)
 
 

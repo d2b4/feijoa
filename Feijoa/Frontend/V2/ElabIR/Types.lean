@@ -170,11 +170,12 @@ inductive V2ElabErr where
   | scrutNeedsNamedBinders (mod : ModName) (decl : Name) (span : Span) (scrut : Name)
   | tacticFailed (mod : ModName) (decl : Name) (span : Span) (tactic : Name) (goalTy? : Option SExpr := none)
   | rewriteMotiveIllTyped (mod : ModName) (decl : Name) (span : Span)
-  /-- No hypothesis in scope, and no parent projection of one, has the type of an instance slot
-      (ADR-19 tier 1, `docs/design/instance-args.md`). -/
+  /-- No candidate of any tier has the type of an instance slot: no hypothesis in scope, no parent
+      projection of one and no declared instance (ADR-19 rule 5, `docs/design/instance-args.md`). -/
   | instanceNotFound (mod : ModName) (decl : Name) (span : Span) (goalTy? : Option SExpr := none)
-  /-- Several candidates fit an instance slot, and rule 8 does not choose among them: their types
-      differ, or the class has no `ishprop_*` proof. `{{e}}` passes the instance explicitly. -/
+  /-- Several candidates of the first tier that has a match fit an instance slot, and rule 8 does
+      not choose among them: their types differ, or the class has no `ishprop_*` proof.
+      `{{e}}` passes the instance explicitly. -/
   | instanceAmbiguous (mod : ModName) (decl : Name) (span : Span) (goalTy? : Option SExpr)
       (candidates : List SExpr)
   /-- An unqualified name `f` that no binder or global claims, and that several visible
@@ -189,6 +190,9 @@ inductive V2ElabErr where
       scope nor a parent projection of one (ADR-19 tier 1), so the validator would reject it. -/
   | instanceNotHypothesis (mod : ModName) (decl : Name) (span : Span) (goalTy? : Option SExpr)
       (fill? : Option SExpr)
+  /-- An `instance def` with an explicit binder, or whose type is not a class (ADR-19 rule 4): a
+      declared instance's binders are implicit or instance ones, and its type is a structure. -/
+  | instanceDeclShape (mod : ModName) (decl : Name) (span : Span)
   | ringFailed (mod : ModName) (decl : Name) (span : Span) (reason : RingFailure)
       (goalTy? : Option SExpr := none)
   | linarithFailed (mod : ModName) (decl : Name) (span : Span) (reason : LinarithFailure)

@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""ADR-19 stages 1 and 2 (issues #383, #384): check the ports of five lib/Hierarchy modules.
+"""ADR-19 stages 1 to 3 (issues #383, #384, #385): check the ports of seven lib/Hierarchy modules.
 
 Usage (from the repository root, after `lake build`): python3 tests/instance-args/check.py [FEIJOA]
 
-`Hierarchy/{Ring,OrderedRing,OrderedField}.fj` beside this script are the lib/ modules of those
-names rewritten with the features of stages 1 and 2: instance binders `[R : C ...]`, calls that
-leave an instance argument to the elaborator, which fills it from the hypotheses in scope and their
-parent projections, and methods, unqualified field names whose structure argument is such a slot.
-`OrderedRing` and `OrderedField` are the spike's (Feijoa/Experiments/InstanceArgs); `Ring` is the
-spike's without its stage-3 declared instances. `ApartRing` and `Field` pass instances to them as
-`{{e}}`. The script copies lib/ to a scratch directory, replaces the five modules, checks each with
+`Hierarchy/*.fj` beside this script are the lib/ modules of those names rewritten with instance
+arguments: instance binders `[R : C ...]`, calls that leave an instance argument to the elaborator,
+methods (unqualified field names whose structure argument is such a slot) and declared instances
+`instance def`. The elaborator fills a slot from the hypotheses in scope and their parent
+projections (tier 1), else from the declared instances without premises (tier 2), else from those
+with premises applied to tier-1 candidates (tier 3). `Ring`, `OrderedRing` and `OrderedField` are
+the ADR-19 spike's modules unchanged (#350; the spike was deleted in #385). `Monoid` and `Group`
+take their class arguments as instance binders, and their conversions `iscommutativemonoid_isabgroup`
+and `iscommutativesemigroup_iscommutativemonoid` and the example `isabgroup_xorb` are declared
+instances. `ApartRing` and `Field` pass instances to the others as `{{e}}` or leave them to the
+search. The script copies lib/ to a scratch directory, replaces the seven modules, checks each with
 `feijoa check`, and compares every declaration statement of its emitted V1 with the original
 module's. It exits non-zero on any difference. It also counts the hierarchy paths `X.a.b` that
 remain.
@@ -24,7 +28,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 FEIJOA = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / ".lake" / "build" / "bin" / "feijoa"
-MODULES = ["Ring", "ApartRing", "Field", "OrderedRing", "OrderedField"]
+MODULES = ["Monoid", "Group", "Ring", "ApartRing", "Field", "OrderedRing", "OrderedField"]
 
 
 def statements(v1_text, module):

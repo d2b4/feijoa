@@ -510,20 +510,97 @@ theorem peelProjStep_sound {env curMod impMods v1 pMod pName recv}
                           exact ⟨hVisP, sls, args, hApp, hAr, hLast⟩
       | _ => dsimp only at h; cases h
 
-/-- The fills the validator admits at an instance slot (ADR-19 tier 1,
-    `docs/design/instance-args.md`): a term variable bound in scope that no zeta-`let` shadows (a
-    hypothesis; a `match` step's recursion hypothesis, which the source never wrote, is `.blocked`
-    by `ValCtx.bindRecHyp`, so `letNameMatchable` excludes it; in a zeta-expanded `let`'s right-hand
-    side, a binder bound since the `let` is `.blocked` by `boundSinceLet`), or a declared structure
-    projection, applied to its implicit structure parameters,
-    of an admitted fill. Nothing here says the fill is unique or of the slot's type: the kernel
-    types every argument, so a projection that fills a slot whose type is a class is class-typed. -/
-inductive V2InstFill (ctx : ValCtx) : SExpr → Prop where
-  | hyp {x} : memName x ctx.tctx = true → letNameMatchable ctx x = true →
-      V2InstFill ctx (.var x [])
-  | proj {pMod pName recv v1} :
-      ProjStepMatches ctx.metaEnv ctx.curMod ctx.impMods pMod pName recv v1 →
-      V2InstFill ctx recv → V2InstFill ctx v1
+/-- Declarative instance application: `v1` is the declared instance `(m, g)` of the current or an
+    imported module (`V2MetaEntry.isInstance`, ADR-19 rule 4), with binder modes `ms`, applied to
+    `args`. -/
+def InstAppMatches (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
+    (ms : List BinderMode) (args : List SExpr) (v1 : SExpr) : Prop :=
+  ∃ m g sls e,
+    collectSApp v1 = (.qvar m g sls, args) ∧ (m = curMod ∨ m ∈ impMods) ∧
+    findEntryModName (·.mod) (·.name) m g env = some e ∧ e.isInstance = true ∧ e.modes = ms
+
+theorem peelInstApp_sound {env curMod impMods v1 ms args}
+    (h : peelInstApp env curMod impMods v1 = some (ms, args)) :
+    InstAppMatches env curMod impMods ms args v1 := by
+  unfold peelInstApp at h
+  cases hApp : collectSApp v1 with
+  | mk hd args0 =>
+      rw [hApp] at h
+      cases hd with
+      | qvar m g sls =>
+          dsimp only at h
+          cases hVis : (modNameEq m curMod || memMod m impMods) with
+          | false => rw [hVis] at h; cases h
+          | true =>
+              rw [hVis] at h; dsimp only at h
+              cases hE : findEntryModName (·.mod) (·.name) m g env with
+              | none => rw [hE] at h; cases h
+              | some e =>
+                  rw [hE] at h; dsimp only at h
+                  cases hI : e.isInstance with
+                  | false => rw [hI] at h; cases h
+                  | true =>
+                      rw [hI] at h; dsimp only at h
+                      injection h with h1
+                      have hms : e.modes = ms := congrArg Prod.fst h1
+                      have has : args0 = args := congrArg Prod.snd h1
+                      subst has
+                      have hVisP : m = curMod ∨ m ∈ impMods := by
+                        cases hmEq : modNameEq m curMod with
+                        | true => exact Or.inl (modNameEq_true_iff.mp hmEq)
+                        | false =>
+                            rw [hmEq, Bool.false_or] at hVis
+                            exact Or.inr (memMod_true_iff.mp hVis)
+                      exact ⟨m, g, sls, e, hApp, hVisP, hE, hI, hms⟩
+      | _ => dsimp only at h; cases h
+
+mutual
+  /-- The fills the validator admits at an instance slot (ADR-19, `docs/design/instance-args.md`):
+      a term variable bound in scope that no zeta-`let` shadows (a hypothesis; a `match` step's
+      recursion hypothesis, which the source never wrote, is `.blocked` by `ValCtx.bindRecHyp`, so
+      `letNameMatchable` excludes it; in a zeta-expanded `let`'s right-hand side, a binder bound
+      since the `let` is `.blocked` by `boundSinceLet`), a declared structure projection, applied
+      to its implicit structure parameters, of an admitted fill, or a declared instance applied to
+      admitted fills at its instance binders (`V2InstArgs`). Nothing here says the fill is unique
+      or of the slot's type: the kernel types every argument, so a projection or an instance that
+      fills a slot whose type is a class is class-typed. -/
+  inductive V2InstFill (ctx : ValCtx) : SExpr → Prop where
+    | hyp {x} : memName x ctx.tctx = true → letNameMatchable ctx x = true →
+        V2InstFill ctx (.var x [])
+    | proj {pMod pName recv v1} :
+        ProjStepMatches ctx.metaEnv ctx.curMod ctx.impMods pMod pName recv v1 →
+        V2InstFill ctx recv → V2InstFill ctx v1
+    /-- A declared instance applied to its arguments (ADR-19 rule 4, tiers 2 and 3). -/
+    | inst {ms args v1} :
+        InstAppMatches ctx.metaEnv ctx.curMod ctx.impMods ms args v1 →
+        V2InstArgs ctx ms args → V2InstFill ctx v1
+
+  /-- The arguments of a declared instance: one for each binder mode, which is implicit or
+      instance; an implicit one is left to the kernel's typing, as `V2ArgsMatch.skipImp` leaves
+      it, and an instance one is again an admitted fill. -/
+  inductive V2InstArgs (ctx : ValCtx) : List BinderMode → List SExpr → Prop where
+    | nil : V2InstArgs ctx [] []
+    | imp {ms a args} : V2InstArgs ctx ms args → V2InstArgs ctx (.implicit :: ms) (a :: args)
+    | inst {ms a args} :
+        V2InstFill ctx a → V2InstArgs ctx ms args → V2InstArgs ctx (.inst :: ms) (a :: args)
+end
+
+theorem instArgsOk_sound {ctx : ValCtx} {chk : SExpr → Bool}
+    (hchk : ∀ a, chk a = true → V2InstFill ctx a) :
+    ∀ {ms args}, instArgsOk chk ms args = true → V2InstArgs ctx ms args
+  | [], [], _ => .nil
+  | .implicit :: _, _ :: _, h => .imp (instArgsOk_sound hchk h)
+  | .inst :: ms, a :: args, h => by
+      have e : instArgsOk chk (.inst :: ms) (a :: args) =
+          (match chk a with
+           | true => instArgsOk chk ms args
+           | false => false) := rfl
+      rw [e] at h
+      cases hA : chk a with
+      | true => rw [hA] at h; exact .inst (hchk a hA) (instArgsOk_sound hchk h)
+      | false => rw [hA] at h; cases h
+  | [], _ :: _, h | .implicit :: _, [], h | .inst :: _, [], h | .explicit :: _, _, h => by
+      cases h
 
 /-- `checkV2InstFill` admits only `V2InstFill` terms, at every fuel. -/
 theorem checkV2InstFill_sound {ctx : ValCtx} :
@@ -534,14 +611,28 @@ theorem checkV2InstFill_sound {ctx : ValCtx} :
           (match peelProjStep ctx.metaEnv ctx.curMod ctx.impMods a with
            | some (_, _, recv) =>
                checkV2InstFillAux ctx.tctx ctx.letEnv ctx.metaEnv ctx.curMod ctx.impMods fuel recv
-           | none => false) = true → V2InstFill ctx a := by
+           | none =>
+               match peelInstApp ctx.metaEnv ctx.curMod ctx.impMods a with
+               | some (ms, args) =>
+                   instArgsOk (checkV2InstFillAux ctx.tctx ctx.letEnv ctx.metaEnv ctx.curMod
+                     ctx.impMods fuel) ms args
+               | none => false) = true → V2InstFill ctx a := by
         intro a h
         cases hPeel : peelProjStep ctx.metaEnv ctx.curMod ctx.impMods a with
-        | none => rw [hPeel] at h; cases h
         | some r =>
             obtain ⟨pMod, pName, recv⟩ := r
             rw [hPeel] at h
             exact .proj (peelProjStep_sound hPeel) (checkV2InstFill_sound h)
+        | none =>
+            rw [hPeel] at h
+            dsimp only at h
+            cases hInst : peelInstApp ctx.metaEnv ctx.curMod ctx.impMods a with
+            | none => rw [hInst] at h; cases h
+            | some r =>
+                obtain ⟨ms, args⟩ := r
+                rw [hInst] at h
+                exact .inst (peelInstApp_sound hInst)
+                  (instArgsOk_sound (fun b hb => checkV2InstFill_sound hb) h)
       cases a with
       | var x lvls =>
           cases lvls with
@@ -1132,7 +1223,7 @@ inductive V2DeclsMatch (curMod : ModName) (impSpecs : List V2ImportSpec) :
       V2DeclsMatch curMod impSpecs
         ({ mod := curMod, name := d2.name, modes := declModes d2,
            levelArity := d2.levelParams.length,
-           structMeta? := d2.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs) } :: env)
+           structMeta? := d2.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs), isInstance := d2.isInstance } :: env)
         ds2 ds1 env' →
       V2DeclsMatch curMod impSpecs env (d2 :: ds2) (d1 :: ds1) env'
 

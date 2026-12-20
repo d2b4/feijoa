@@ -2456,13 +2456,24 @@ example :
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
   @Feijoa.Frontend.V2.checkV2CharModules_sound
 
--- ADR-19 stage 1 (issue #383): an instance slot of an accepted module holds a hypothesis or a
--- declared structure projection of an admitted fill; `checkV2Args_sound` uses it for `.inst`.
+-- ADR-19 stages 1 and 3 (issues #383, #385): an instance slot of an accepted module holds a
+-- hypothesis, a declared structure projection of an admitted fill, or a declared instance applied
+-- to admitted fills at its instance binders; `checkV2Args_sound` uses it for `.inst`.
 example :
     ∀ {ctx : Feijoa.Frontend.V2.ValCtx} {fuel : Nat} {a : Feijoa.Frontend.SExpr},
       Feijoa.Frontend.V2.checkV2InstFill ctx fuel a = true →
       Feijoa.Frontend.V2.V2InstFill ctx a :=
   @Feijoa.Frontend.V2.checkV2InstFill_sound
+
+-- ADR-19 stage 3 (issue #385): the head `V2InstFill.inst` admits is a global of the current or an
+-- imported module whose `V2MetaEntry` is declared an instance, with that entry's binder modes.
+example :
+    ∀ {env : Feijoa.Frontend.V2.V2MetaEnv} {curMod : Feijoa.Frontend.ModName}
+      {impMods : List Feijoa.Frontend.ModName} {v1 : Feijoa.Frontend.SExpr}
+      {ms : List Feijoa.Frontend.V2.BinderMode} {args : List Feijoa.Frontend.SExpr},
+      Feijoa.Frontend.V2.peelInstApp env curMod impMods v1 = some (ms, args) →
+      Feijoa.Frontend.V2.InstAppMatches env curMod impMods ms args v1 :=
+  @Feijoa.Frontend.V2.peelInstApp_sound
 
 -- ADR-19 stage 2 (issue #384): an accepted method application is `V2Matches.methodApp`, the one
 -- visible structure's projection with its receiver an instance slot; `checkV2Matches_sound` uses it.
@@ -2579,6 +2590,7 @@ example :
 #print axioms Feijoa.Frontend.V2.checkV2ValidatedModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2InstFill_sound
+#print axioms Feijoa.Frontend.V2.peelInstApp_sound
 #print axioms Feijoa.Frontend.V2.checkV2MethodApp_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict_sound

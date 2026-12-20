@@ -56,6 +56,10 @@ theorem declSelFind_ident {sp : Span} {toks : List V2Tok} {r : Span × Nat}
           simp only [Option.some.injEq] at h
           subst h
           exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, x, rfl, rfl, rfl⟩
+        · simp only [Option.some.injEq] at h
+          subst h
+          exact ⟨_, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self), _,
+            rfl, rfl, rfl⟩
         · simp at h
       · split at h
         · rename_i x spId after heq

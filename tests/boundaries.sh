@@ -207,9 +207,15 @@ printf 'module InstMethod\n\n%s\n\ndef viaMethod {A : U 0} {op : A -> A -> A} [M
   "$inst_prelude" > "$scratch/parity/InstMethod.fj"
 printf 'module InstMethodAmbiguous\n\nstructure DupA (n : Nat) : U 0 where\n  dup : Nat\nend\n\nstructure DupB (n : Nat) : U 0 where\n  dup : Nat\nend\n\ndef useDup [D : DupA zero] : Nat := dup\n' \
   > "$scratch/parity/InstMethodAmbiguous.fj"
+# Declared instances (#385): tier 3 fills the slot from a premise in scope, and an instance with an
+# explicit binder is refused.
+printf 'module InstDeclared\n\n%s\n\nstructure IsCo {A : U 0} (op : A -> A -> A) : U 0 where\n  co_assoc : Pi (x y z : A) -> op x (op y z) = op (op x y) z;\n  co_n : Nat\nend\n\ninstance def magOfCo {A : U 0} {op : A -> A -> A} [C : IsCo op] : IsMag op := IsMag_mk C.co_assoc\n\ndef viaInst {A : U 0} {op : A -> A -> A} [C : IsCo op] (x : A) : A := useMag x\n' \
+  "$inst_prelude" > "$scratch/parity/InstDeclared.fj"
+printf 'module InstDeclShape\n\n%s\n\ninstance def bad {A : U 0} {op : A -> A -> A} (M : IsMag op) : IsMag op := M\n' \
+  "$inst_prelude" > "$scratch/parity/InstDeclShape.fj"
 parity_sock="$scratch/parity.sock"
 ctl_socks+=("$parity_sock")
-for f in Good Bad Hole Unfinished InstGood InstMissing InstAmbiguous InstMethod InstMethodAmbiguous; do
+for f in Good Bad Hole Unfinished InstGood InstMissing InstAmbiguous InstMethod InstMethodAmbiguous InstDeclared InstDeclShape; do
   set +e
   "$feijoa_bin" check "$scratch/parity/$f.fj" > /dev/null 2>&1
   rc_batch=$?
@@ -233,20 +239,20 @@ done
 grep -q '^goals' "$scratch/parity/Hole.ctl.txt" || fail "open goal must be tagged 'goals', got: $(head -1 "$scratch/parity/Hole.ctl.txt")"
 [[ "$("$feijoa_bin" check "$scratch/parity/InstGood.fj" > /dev/null 2>&1; echo $?)" -eq 0 ]] || fail "InstGood.fj must be accepted"
 [[ "$("$feijoa_bin" check "$scratch/parity/InstMethod.fj" > /dev/null 2>&1; echo $?)" -eq 0 ]] || fail "InstMethod.fj must be accepted"
-for f in InstGood InstMissing InstAmbiguous InstMethod InstMethodAmbiguous; do
+for f in InstGood InstMissing InstAmbiguous InstMethod InstMethodAmbiguous InstDeclared InstDeclShape; do
   set +e
   "$feijoa_bin" check --json "$scratch/parity/$f.fj" > /dev/null 2> "$scratch/parity/$f.batch.json"
   "$feijoa_bin" check --goals --json "$scratch/parity/$f.fj" > "$scratch/parity/$f.goals.json" 2>&1
   set -e
 done
-python3 - "$scratch/parity" <<'PY' || fail "#383/#384: instance-slot and method verdicts differ from their stated reasons"
+python3 - "$scratch/parity" <<'PY' || fail "#383/#384/#385: instance-slot, method and declared-instance verdicts differ from their stated reasons"
 import json, sys, pathlib
 d = pathlib.Path(sys.argv[1]); ld = lambda n: json.loads((d / n).read_text())
-for f in ("InstGood", "InstMethod"):
+for f in ("InstGood", "InstMethod", "InstDeclared"):
     assert ld(f + ".goals.json")["status"] == "ok", ld(f + ".goals.json")
     assert ld(f + ".ctl.json")["ok"] is True, ld(f + ".ctl.json")
 for f, code in (("InstMissing", "INSTANCE_NOT_FOUND"), ("InstAmbiguous", "INSTANCE_AMBIGUOUS"),
-                ("InstMethodAmbiguous", "METHOD_AMBIGUOUS")):
+                ("InstMethodAmbiguous", "METHOD_AMBIGUOUS"), ("InstDeclShape", "INSTANCE_DECL_SHAPE")):
     assert ld(f + ".batch.json")["code"] == code, ld(f + ".batch.json")
     assert ld(f + ".goals.json")["code"] == code, ld(f + ".goals.json")
     assert ld(f + ".ctl.json")["ok"] is False, ld(f + ".ctl.json")

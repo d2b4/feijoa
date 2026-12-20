@@ -675,6 +675,19 @@ private def libSrcChanged : String :=
       | _, _ => false
   | .error _ => false
 
+-- 12c. A declared instance's span starts at `instance` (ADR-19 stage 3); its selection is still
+-- its name, after `def`, as for its plain twin, not the whole-range fallback.
+#guard
+  let src := "module T403\n\ninstance def iz : Nat := zero\ndef pz : Nat := zero\n"
+  match Feijoa.Frontend.V2.parseV2Chars src.toList with
+  | .ok m =>
+      match buildDeclIndex "file:///T403.fj" src m none with
+      | [i, p] =>
+          i.name == "iz" && i.span.col == 1 && i.selSpan.line == 3 && i.selSpan.col == 14 &&
+          i.selLen == 2 && p.selSpan.line == 4 && p.selSpan.col == 5 && p.selLen == 2
+      | _ => false
+  | .error _ => false
+
 -- 13. Issue #161: go-to-definition and documentSymbol selectionRange select the exact identifier (not keyword or trailing tokens)
 #guard
   let otherUri := "file:///ws/Other161.fj"

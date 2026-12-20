@@ -24,12 +24,14 @@ structure GlobalInfo where
   modes : List BinderMode
   body? : Option ETm -- `some` only for transparent `def`
   structMeta? : Option V2StructMeta := none
+  /-- A declared instance (`V2Decl.isInstance`), a tier-2 or tier-3 candidate (ADR-19). -/
+  isInstance : Bool := false
 
 /-- Convert elaboration `GlobalInfo` list to `V2MetaEnv` for shared `resolveStructField`. -/
 def globalsToMetaEnv (globals : List GlobalInfo) : V2MetaEnv :=
   globals.map fun g =>
     { mod := g.mod, name := g.name, modes := g.modes,
-      levelArity := g.levelParams.length, structMeta? := g.structMeta? }
+      levelArity := g.levelParams.length, structMeta? := g.structMeta?, isInstance := g.isInstance }
 
 /-- Local variable entry (`val? = some e` for definitional `let` bindings). -/
 structure LocalEntry where

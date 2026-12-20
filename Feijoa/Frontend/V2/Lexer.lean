@@ -23,7 +23,7 @@ inductive V2TokKind where
   | v1 (k : TokKind)
   | kwLet | kwIn | kwMatch | kwReturn | kwWith | kwEnd | kwBy
   | kwStructure | kwExtends | kwWhere
-  | kwSection | kwUniverse | kwVariable | kwInclude
+  | kwSection | kwUniverse | kwVariable | kwInclude | kwInstance
   | lbrace | rbrace | semicolon | question | lArrow
   deriving DecidableEq, Repr
 
@@ -49,6 +49,7 @@ def v2KeywordOrIdent (cs : Name) : V2TokKind :=
   | ['u', 'n', 'i', 'v', 'e', 'r', 's', 'e'] => .kwUniverse
   | ['v', 'a', 'r', 'i', 'a', 'b', 'l', 'e'] => .kwVariable
   | ['i', 'n', 'c', 'l', 'u', 'd', 'e'] => .kwInclude
+  | ['i', 'n', 's', 't', 'a', 'n', 'c', 'e'] => .kwInstance
   | _ => .v1 (keywordOrIdent cs)
 
 /-- Total fuel-bounded `V2` lexer loop over `List Char`. -/

@@ -99,6 +99,23 @@ TEMPLATES = [
      "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n",
      NAMES + SHADOWING + ["B0"],
      {"B0"}),
+    # Declared instances (#385): the slot falls to tier 3, `boxOfCrate` applied to the premise
+    # `C0`; renaming the unused inner binder onto `C0` is a capture, as for a tier-1 fill.
+    ("instance-declared-shadowed-by-inner-binder",
+     BOX_SRC + "structure Crate (n : Nat) : U 0 where\n  crate_val : Nat;\n  crate_two : Nat\nend\n\n"
+     "instance def boxOfCrate [K : Crate zero] : Box zero := Box_mk K.crate_val\n\n"
+     "def f [C0 : Crate zero] (n : Nat) : Nat := (fun (X : Nat) => get) n\n",
+     f"theorem w : f {{{{Crate_mk ({TWO}) zero}}}} zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Crate_mk (succ (succ zero)) zero}} zero = zero := <i> zero\n",
+     NAMES + SHADOWING + ["C0"],
+     {"C0"}),
+    # ...and the renamed binder is the instance's own premise, which the search fills by its type.
+    ("instance-declared-premise",
+     BOX_SRC + "structure Crate (n : Nat) : U 0 where\n  crate_val : Nat;\n  crate_two : Nat\nend\n\n"
+     "instance def boxOfCrate [X : Crate zero] : Box zero := Box_mk X.crate_val\n\n"
+     "def f [C0 : Crate zero] (n : Nat) : Nat := get\n",
+     f"theorem w : f {{{{Crate_mk ({TWO}) zero}}}} zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f {{Crate_mk (succ (succ zero)) zero}} zero = zero := <i> zero\n"),
     ("instance-binder-rec",
      BOX_SRC + "def f [X : Box zero] (n : Nat) : Nat :=\n  match n with\n  | zero => get\n  | succ k => f k\n  end\n",
      f"theorem w : f {{{{Box_mk ({TWO})}}}} (succ zero) = {TWO} := <i> {TWO}\n",

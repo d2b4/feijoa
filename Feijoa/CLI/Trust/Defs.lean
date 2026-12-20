@@ -78,7 +78,8 @@ def assumeV2DeclsEnv (curMod : ModName) (impSpecs : List V2ImportSpec) :
         ({ mod := curMod, name := d2.name, modes := declModes d2,
            levelArity := d2.levelParams.length,
            structMeta? :=
-             d2.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs) } :: env)
+             d2.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs),
+           isInstance := d2.isInstance } :: env)
         ds2 ds1
   | _, _, _ => .error (.declCountMismatch curMod)
 

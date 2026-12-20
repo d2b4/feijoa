@@ -1,0 +1,255 @@
+-- Ported from Quince: theories/Hierarchy/Monoid.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Classes.interfaces.abstract_algebra (`IsSemiGroup` through `IsAbGroup`), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Semigroups, commutative semigroups, monoids, commutative monoids, groups, and abelian
+-- groups as `M10.3` property structures over explicit operations, units, and inverses,
+-- together with uniqueness of the unit, left commutativity, interchange, and `Bool` examples.
+--
+-- `Funext` is dropped (proved in Feijoa); `Defined` is `def`, `Qed` is `theorem`.
+
+module Hierarchy.Monoid
+
+import Foundations.Prelude
+import Foundations.Equiv
+
+-- ============================================================================
+-- 1. Semigroups
+-- ============================================================================
+
+structure IsSemiGroup.{u} {A : U u} (op : A -> A -> A) : U u where
+  sg_set : isSet.{u} A;
+  sg_assoc : Pi (x y z : A) -> op x (op y z) = op (op x y) z
+end
+
+structure IsCommutativeSemiGroup.{u} {A : U u} (op : A -> A -> A) : U u
+  extends IsSemiGroup.{u} op where
+  comsg_comm : Pi (x y : A) -> op x y = op y x
+end
+
+theorem ishprop_issemigroup.{u} {A : U u} (op : A -> A -> A) :
+    isProp.{u} (IsSemiGroup.{u} op) :=
+  fun p q =>
+    <i> IsSemiGroup_mk
+      ((isPropIsSet.{u} p.sg_set q.sg_set) @ i)
+      (fun x y z => (p.sg_set (op x (op y z)) (op (op x y) z) (p.sg_assoc x y z) (q.sg_assoc x y z)) @ i)
+
+theorem ishprop_iscommutativesemigroup.{u} {A : U u} (op : A -> A -> A) :
+    isProp.{u} (IsCommutativeSemiGroup.{u} op) :=
+  fun p q =>
+    <i> IsCommutativeSemiGroup_mk
+      ((ishprop_issemigroup.{u} op p.toIsSemiGroup q.toIsSemiGroup) @ i)
+      (fun x y => (p.sg_set (op x y) (op y x) (p.comsg_comm x y) (q.comsg_comm x y)) @ i)
+
+-- ============================================================================
+-- 2. Monoids
+-- ============================================================================
+
+structure IsMonoid.{u} {A : U u} (op : A -> A -> A) (unit : A) : U u
+  extends IsSemiGroup.{u} op where
+  monoid_unit_l : Pi (x : A) -> op unit x = x;
+  monoid_unit_r : Pi (x : A) -> op x unit = x
+end
+
+structure IsCommutativeMonoid.{u} {A : U u} (op : A -> A -> A) (unit : A) : U u
+  extends IsMonoid.{u} op unit where
+  commonoid_comm : Pi (x y : A) -> op x y = op y x
+end
+
+theorem ishprop_ismonoid.{u} {A : U u} (op : A -> A -> A) (unit : A) :
+    isProp.{u} (IsMonoid.{u} op unit) :=
+  fun p q =>
+    <i> IsMonoid_mk
+      ((ishprop_issemigroup.{u} op p.toIsSemiGroup q.toIsSemiGroup) @ i)
+      (fun x => (p.sg_set (op unit x) x (p.monoid_unit_l x) (q.monoid_unit_l x)) @ i)
+      (fun x => (p.sg_set (op x unit) x (p.monoid_unit_r x) (q.monoid_unit_r x)) @ i)
+
+theorem ishprop_iscommutativemonoid.{u} {A : U u} (op : A -> A -> A) (unit : A) :
+    isProp.{u} (IsCommutativeMonoid.{u} op unit) :=
+  fun p q =>
+    <i> IsCommutativeMonoid_mk
+      ((ishprop_ismonoid.{u} op unit p.toIsMonoid q.toIsMonoid) @ i)
+      (fun x y => (p.sg_set (op x y) (op y x) (p.commonoid_comm x y) (q.commonoid_comm x y)) @ i)
+
+instance def iscommutativesemigroup_iscommutativemonoid.{u} {A : U u} {op : A -> A -> A} {unit : A}
+    [M : IsCommutativeMonoid.{u} op unit] : IsCommutativeSemiGroup.{u} op :=
+  IsCommutativeSemiGroup_mk M.toIsMonoid.toIsSemiGroup M.commonoid_comm
+
+section MonoidLemmas
+  universe u
+  variable {A : U u} {op : A -> A -> A} {unit : A} [M : IsMonoid.{u} op unit]
+  include M
+
+  theorem monoid_unit_unique (e : A) (l : Pi (x : A) -> op e x = x)
+      (r : Pi (x : A) -> op x e = x) : e = unit :=
+    trans.{u} (sym.{u} (M.monoid_unit_r e)) (l unit)
+end MonoidLemmas
+
+section CommutativeMonoidLemmas
+  universe u
+  variable {A : U u} {op : A -> A -> A} {unit : A} [M : IsCommutativeMonoid.{u} op unit]
+  include M
+
+  theorem commonoid_left_comm (x y z : A) : op x (op y z) = op y (op x z) :=
+    trans.{u}
+      (trans.{u} (M.sg_assoc x y z) (ap.{u, u} (fun w => op w z) (M.commonoid_comm x y)))
+      (sym.{u} (M.sg_assoc y x z))
+
+  theorem commonoid_interchange (a b c d : A) :
+      op (op a b) (op c d) = op (op a c) (op b d) :=
+    trans.{u}
+      (trans.{u} (sym.{u} (M.sg_assoc a b (op c d)))
+        (ap.{u, u} (op a) (commonoid_left_comm.{u} b c d)))
+      (M.sg_assoc a c (op b d))
+end CommutativeMonoidLemmas
+
+-- ============================================================================
+-- 3. Groups
+-- ============================================================================
+
+structure IsGroup.{u} {A : U u} (op : A -> A -> A) (unit : A) (inv : A -> A) : U u
+  extends IsMonoid.{u} op unit where
+  group_inv_l : Pi (x : A) -> op (inv x) x = unit;
+  group_inv_r : Pi (x : A) -> op x (inv x) = unit
+end
+
+structure IsAbGroup.{u} {A : U u} (op : A -> A -> A) (unit : A) (inv : A -> A) : U u
+  extends IsGroup.{u} op unit inv where
+  abgroup_comm : Pi (x y : A) -> op x y = op y x
+end
+
+theorem ishprop_isgroup.{u} {A : U u} (op : A -> A -> A) (unit : A) (inv : A -> A) :
+    isProp.{u} (IsGroup.{u} op unit inv) :=
+  fun p q =>
+    <i> IsGroup_mk
+      ((ishprop_ismonoid.{u} op unit p.toIsMonoid q.toIsMonoid) @ i)
+      (fun x => (p.sg_set (op (inv x) x) unit (p.group_inv_l x) (q.group_inv_l x)) @ i)
+      (fun x => (p.sg_set (op x (inv x)) unit (p.group_inv_r x) (q.group_inv_r x)) @ i)
+
+theorem ishprop_isabgroup.{u} {A : U u} (op : A -> A -> A) (unit : A) (inv : A -> A) :
+    isProp.{u} (IsAbGroup.{u} op unit inv) :=
+  fun p q =>
+    <i> IsAbGroup_mk
+      ((ishprop_isgroup.{u} op unit inv p.toIsGroup q.toIsGroup) @ i)
+      (fun x y => (p.sg_set (op x y) (op y x) (p.abgroup_comm x y) (q.abgroup_comm x y)) @ i)
+
+instance def iscommutativemonoid_isabgroup.{u} {A : U u} {op : A -> A -> A} {unit : A} {inv : A -> A}
+    [G : IsAbGroup.{u} op unit inv] : IsCommutativeMonoid.{u} op unit :=
+  IsCommutativeMonoid_mk G.toIsGroup.toIsMonoid G.abgroup_comm
+
+-- ============================================================================
+-- 4. Examples on `Bool`
+-- ============================================================================
+
+def xorb (a b : Bool) : Bool :=
+  match a with
+  | true => negb b
+  | false => b
+  end
+
+theorem iscommutativemonoid_orb : IsCommutativeMonoid.{0} orb false :=
+  IsCommutativeMonoid_mk
+    (IsMonoid_mk
+      (IsSemiGroup_mk isSetBool
+        (fun x y z =>
+          match x with
+          | true => <i> true
+          | false => <i> orb y z
+          end))
+      (fun x => <i> x)
+      (fun x =>
+        match x with
+        | true => <i> true
+        | false => <i> false
+        end))
+    (fun x y =>
+      match x with
+      | true =>
+          match y with
+          | true => <i> true
+          | false => <i> true
+          end
+      | false =>
+          match y with
+          | true => <i> true
+          | false => <i> false
+          end
+      end)
+
+theorem iscommutativemonoid_andb : IsCommutativeMonoid.{0} andb true :=
+  IsCommutativeMonoid_mk
+    (IsMonoid_mk
+      (IsSemiGroup_mk isSetBool
+        (fun x y z =>
+          match x with
+          | true => <i> andb y z
+          | false => <i> false
+          end))
+      (fun x => <i> x)
+      (fun x =>
+        match x with
+        | true => <i> true
+        | false => <i> false
+        end))
+    (fun x y =>
+      match x with
+      | true =>
+          match y with
+          | true => <i> true
+          | false => <i> false
+          end
+      | false =>
+          match y with
+          | true => <i> false
+          | false => <i> false
+          end
+      end)
+
+instance def isabgroup_xorb : IsAbGroup.{0} xorb false (fun b => b) :=
+  IsAbGroup_mk
+    (IsGroup_mk
+      (IsMonoid_mk
+        (IsSemiGroup_mk isSetBool
+          (fun x y z =>
+            match x with
+            | true =>
+                match y with
+                | true =>
+                    match z with
+                    | true => <i> true
+                    | false => <i> false
+                    end
+                | false => <i> negb z
+                end
+            | false => <i> xorb y z
+            end))
+        (fun x => <i> x)
+        (fun x =>
+          match x with
+          | true => <i> true
+          | false => <i> false
+          end))
+      (fun x =>
+        match x with
+        | true => <i> false
+        | false => <i> false
+        end)
+      (fun x =>
+        match x with
+        | true => <i> false
+        | false => <i> false
+        end))
+    (fun x y =>
+      match x with
+      | true =>
+          match y with
+          | true => <i> false
+          | false => <i> true
+          end
+      | false =>
+          match y with
+          | true => <i> true
+          | false => <i> false
+          end
+      end)
+
+theorem xorb_true_true : xorb true true = false := <i> false

@@ -196,6 +196,10 @@ structure V2Decl where
   retTy : V2Expr
   body : Option V2Expr
   structMeta? : Option V2StructMeta := none
+  /-- Declared with `instance def` (ADR-19 rule 4): a candidate the instance search may apply at
+      an instance slot, whose binders are all implicit or instance ones and whose type is a class.
+      The validator admits it at a slot only through `V2InstFill.inst`. -/
+  isInstance : Bool := false
 
 /-- Canonical span-erased copy of a `V2Decl`. -/
 def V2Decl.eraseSpan (d : V2Decl) : V2Decl :=
@@ -298,6 +302,8 @@ structure V2MetaEntry where
   modes : List BinderMode
   levelArity : Nat := 0
   structMeta? : Option V2StructMeta := none
+  /-- The declaration is a declared instance (`V2Decl.isInstance`, ADR-19 rule 4). -/
+  isInstance : Bool := false
   deriving DecidableEq, Repr
 
 abbrev V2MetaEnv := List V2MetaEntry
@@ -1870,7 +1876,8 @@ def V2Decl.beqNoSpan (d1 d2 : V2Decl) : Bool :=
   V2Params.beq d1.params d2.params &&
   V2Expr.beq d1.retTy d2.retTy &&
   V2OptExpr.beq d1.body d2.body &&
-  d1.structMeta? == d2.structMeta?
+  d1.structMeta? == d2.structMeta? &&
+  d1.isInstance == d2.isInstance
 
 /-- Span-insensitive structural equality on `V2ImportSpec`. -/
 def V2ImportSpec.beqNoSpan (s1 s2 : V2ImportSpec) : Bool :=

@@ -1134,12 +1134,12 @@ assert sys.argv[2] in d["message"], (sys.argv[2], d["message"])
 PY
 done
 
-echo "  -> Testing ADR-19 instance arguments, stages 1 and 2 (#383, #384): examples/v2/InstanceArgs.fj, five lib/Hierarchy modules ported to instance binders and methods with every V1 statement unchanged, and the six #398 Lub method lines"
+echo "  -> Testing ADR-19 instance arguments, stages 1 to 3 (#383, #384, #385): examples/v2/InstanceArgs.fj, seven lib/Hierarchy modules ported to instance binders, methods and declared instances with every V1 statement unchanged, and the six #398 Lub method lines"
 mkdir -p "$scratch/instargs"
 "$feijoa_bin" check --root lib examples/v2/InstanceArgs.fj > "$scratch/instargs/example.out"
 inst_ok=$(grep -c '^  \(theorem\|def\) V2.InstanceArgs\..* (assumptions: \[\])$' "$scratch/instargs/example.out" || true)
-if [[ "$inst_ok" -ne 9 ]]; then
-  echo "ERROR: expected 9 declarations of examples/v2/InstanceArgs.fj accepted with no assumptions, got $inst_ok" >&2
+if [[ "$inst_ok" -ne 13 ]]; then
+  echo "ERROR: expected 13 declarations of examples/v2/InstanceArgs.fj accepted with no assumptions, got $inst_ok" >&2
   cat "$scratch/instargs/example.out" >&2
   exit 1
 fi

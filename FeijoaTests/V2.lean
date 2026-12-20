@@ -6,6 +6,7 @@ import FeijoaTests.V2.Features
 import FeijoaTests.V2.Recent
 import FeijoaTests.V2.InstanceArgs
 import FeijoaTests.V2.InstanceMethods
+import FeijoaTests.V2.InstanceDeclared
 
 /-!
 # `V2` Certifying Front-End Unit & Negative Test Barrel (`FeijoaTests.V2`)

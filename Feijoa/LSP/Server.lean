@@ -269,7 +269,7 @@ def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : List V2Imp
           | .ok () =>
               let metaEnv1 : V2MetaEnv :=
                 { mod := curMod, name := d.name, modes := declModes d, levelArity := d.levelParams.length,
-                  structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs metaEnv curMod impSpecs) } :: metaEnv
+                  structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs metaEnv curMod impSpecs), isInstance := d.isInstance } :: metaEnv
               match checkOneDecl fuel curMod impMods st sd with
               | .error fe =>
                   .failed revCks.reverse globals st (d :: rest) (.certErr (.v1Err fe))

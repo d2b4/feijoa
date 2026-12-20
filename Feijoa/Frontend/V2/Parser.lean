@@ -1141,6 +1141,12 @@ mutual
     | fuel + 1, ts =>
         match ts with
         | { kind := .v1 .kwDef, span := sp } :: rest => parseV2BodyDecl sp .defDecl fuel rest
+        -- `instance def`: a declared instance (ADR-19 rule 4).
+        | { kind := .kwInstance, span := sp } :: { kind := .v1 .kwDef, .. } :: rest => do
+            let (it, r) ← parseV2BodyDecl sp .defDecl fuel rest
+            match it with
+            | .decl d => .ok (.decl { d with isInstance := true }, r)
+            | _ => .ok (it, r)
         | { kind := .v1 .kwOpaque, span := sp } :: rest => parseV2BodyDecl sp .opaqueDecl fuel rest
         | { kind := .v1 .kwTheorem, span := sp } :: rest => parseV2BodyDecl sp .theoremDecl fuel rest
         | { kind := .v1 .kwAxiom, span := sp } :: rest => do
