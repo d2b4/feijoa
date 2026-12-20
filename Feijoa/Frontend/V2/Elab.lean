@@ -2721,14 +2721,48 @@ private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabS
         | _ => none
       .error (.instanceNotHypothesis env.mod env.decl env.span goalS solS)
 
+/-- Unify the type of each slot that unification solved with a hypothesis, not the search, with
+    the type of the tier-1 candidate it holds, as `tryFillInstSlot` does for a slot it fills, and
+    add the slot to `filled`. Unification compares a slot only through the terms that mention it,
+    and a projection unfolds to a projection of the structure value alone: `Two.af ?n ?s` against
+    `Two.af zero T` solves `?s := T` and leaves the class parameter `?n` open (issue #398). The
+    equation is one the solution must satisfy anyway. A slot whose solution is not yet a
+    candidate's path, or one rooted at a shadowed hypothesis, is left to `checkSolvedInstSlots`. -/
+private def typeSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabState) :
+    Except V2ElabErr (List Nat × ElabState) :=
+  st.instSlots.reverse.foldlM (fun (filled, st) slot =>
+    if filled.contains slot.metaId then .ok (filled, st)
+    else
+      match lookupMeta st slot.metaId with
+      | some { sol := some t, ty? := some A, .. } =>
+          let tZ := match zonk env.fuel st t with | .ok z => z | .outOfFuel => t
+          match instFillPath env.fuel tZ with
+          | none => .ok (filled, st)
+          | some path =>
+              let (stC, cands) := instTier1 env slot st
+              match cands.find? fun c => (instFillPath env.fuel c.tm).any (instPathEq path ·) with
+              | some c =>
+                  match instRootShadowed slot c.root with
+                  | some _ => .ok (filled, st)
+                  | none => do
+                      let st1 ← env.unify slot.d slot.Φ slot.lctx stC A c.ty
+                      .ok (slot.metaId :: filled, st1)
+              | none => .ok (filled, st)
+      | _ => .ok (filled, st)) (filled, st)
+
 /-- Fill every open instance slot of `st` (ADR-19 tier 1), in rounds until a round fills none,
     then report the first slot left open by a name capture, or else the first slot left open. `drain` settles postponed constraints after a round.
-    `filled` lists the slots the search filled; every other slot that ends up solved was solved by
-    unification and is checked to hold a tier-1 fill (`checkSolvedInstSlots`). -/
+    `filled` lists the slots the search filled and those `typeSolvedInstSlots` typed; every other
+    slot that ends up solved was solved by unification and is checked to hold a tier-1 fill
+    (`checkSolvedInstSlots`). -/
 def resolveInstSlotsAux (env : ElabEnv) (drain : ElabState → Except V2ElabErr ElabState) :
     Nat → List Nat → ElabState → Except V2ElabErr ElabState
   | 0, _, st => .ok st
-  | rounds + 1, filled, st => do
+  | rounds + 1, filled0, st0 => do
+      -- A slot unification solved first determines its class parameters (issue #398), so that
+      -- the open slots' goals, which may share them, are searched with them.
+      let (filled, st1) ← typeSolvedInstSlots env filled0 st0
+      let st ← if filled.length == filled0.length then .ok st0 else drain st1
       let isOpen (slot : InstSlot) : Bool :=
         match lookupMeta st slot.metaId with
         | some m => m.sol.isNone
