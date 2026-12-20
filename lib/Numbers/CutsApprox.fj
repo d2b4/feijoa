@@ -1,0 +1,102 @@
+-- Ported from Quince: theories/Numbers/CutsApprox.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- A cut can be approximated to any positive width: for every `e > 0` some lower bound `c` has
+-- `c + e` an upper bound. The proof steps from a lower to an upper bound in steps of `e / 2`, as
+-- many as the Archimedean property bounds.
+--
+-- `Qed` is `theorem`; an `Example` is `theorem`. `merely` is `Trunc`, `tr` is `inTrunc`, and
+-- `Trunc_rec` and `Trunc_functor` into a truncation are `truncRecProp isPropTrunc`. Quince's
+-- `linarith`, `cring_paths` and `cfield_paths` are Feijoa's `linarith` and `ring` (issue #405).
+-- `linarith` treats `Q_two` as an atom, so a goal that needs `1 / 2` is stated with `Q_two`
+-- unfolded in a `let` whose type is convertible to the declared one, as Quince's
+-- `unfold Q_two` does. `cut_step`'s induction is structural recursion on `n`.
+
+module Numbers.CutsApprox
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.RationalsArchimedean
+import Numbers.Cuts
+
+-- ============================================================================
+-- 1. Halves
+-- ============================================================================
+
+theorem Q_half_of_pos (e : Q) : lt_Q zero_Q e -> lt_Q zero_Q (mult_Q e (inv_Q Q_two)) :=
+  fun p =>
+    let h : lt_Q zero_Q (mult_Q e (inv_Q (plus_Q one_Q one_Q))) := by { linarith isorderedfield_Q } in
+    h
+
+theorem Q_halves (e : Q) : plus_Q (mult_Q e (inv_Q Q_two)) (mult_Q e (inv_Q Q_two)) = e :=
+  let h : plus_Q (mult_Q e (inv_Q (plus_Q one_Q one_Q))) (mult_Q e (inv_Q (plus_Q one_Q one_Q))) = e :=
+    by { linarith isorderedfield_Q } in
+  h
+
+-- ============================================================================
+-- 2. Stepping along a cut
+-- ============================================================================
+
+theorem cut_step (x : Cut) (d : Q) (pd : lt_Q zero_Q d) (n : Nat) :
+    Pi (a : Q) -> fst (x.lower a) -> fst (x.upper (plus_Q a (mult_Q (of_nat.{0} plus_Q zero_Q one_Q n) d))) ->
+    Trunc (Sigma (c : Q) * (fst (x.lower c) * fst (x.upper (plus_Q (plus_Q c d) d)))) :=
+  match n with
+  | zero => fun a l u =>
+      let e : plus_Q a (mult_Q zero_Q d) = a := by { ring iscommutativering_Q } in
+      emptyRec _ (x.cut_disjoint a l (transport (fun w => fst (x.upper w)) e u))
+  | succ k => fun a l u =>
+      let h : lt_Q (plus_Q a d) (plus_Q (plus_Q a d) d) := by { linarith isorderedfield_Q } in
+      let e : plus_Q a (mult_Q (plus_Q one_Q (of_nat.{0} plus_Q zero_Q one_Q k)) d) =
+          plus_Q (plus_Q a d) (mult_Q (of_nat.{0} plus_Q zero_Q one_Q k) d) :=
+        by { ring iscommutativering_Q } in
+      truncRecProp.{0, 0} isPropTrunc.{0}
+        (fun (s : Sum (fst (x.lower (plus_Q a d))) (fst (x.upper (plus_Q (plus_Q a d) d)))) =>
+          match s return (_. Trunc (Sigma (c : Q) * (fst (x.lower c) * fst (x.upper (plus_Q (plus_Q c d) d))))) with
+          | inl l_prime => cut_step x d pd k (plus_Q a d) l_prime (transport (fun w => fst (x.upper w)) e u)
+          | inr u_prime => inTrunc (a, (l, u_prime))
+          end)
+        (x.cut_located (plus_Q a d) (plus_Q (plus_Q a d) d) h)
+  end
+
+-- ============================================================================
+-- 3. Approximation
+-- ============================================================================
+
+theorem cut_approx (x : Cut) (e : Q) :
+    lt_Q zero_Q e -> Trunc (Sigma (c : Q) * (fst (x.lower c) * fst (x.upper (plus_Q c e)))) :=
+  fun pe =>
+    let h2 := mult_Q e (inv_Q Q_two) in
+    let pd : lt_Q zero_Q h2 := Q_half_of_pos e pe in
+    truncRecProp.{0, 0} isPropTrunc.{0} (fun (al : Sigma (a : Q) * fst (x.lower a)) =>
+      truncRecProp.{0, 0} isPropTrunc.{0} (fun (bu : Sigma (b : Q) * fst (x.upper b)) =>
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (nH : Sigma (m : Nat) * lt_Q (plus_Q (fst bu) (neg_Q (fst al)))
+              (mult_Q (of_nat.{0} plus_Q zero_Q one_Q m) h2)) =>
+            let hb : lt_Q (fst bu) (plus_Q (fst al) (mult_Q (of_nat.{0} plus_Q zero_Q one_Q (fst nH)) h2)) :=
+              by { linarith isorderedfield_Q, snd nH } in
+            truncRecProp.{0, 0} isPropTrunc.{0}
+              (fun (c : Sigma (c : Q) * (fst (x.lower c) * fst (x.upper (plus_Q (plus_Q c h2) h2)))) =>
+                let ec : plus_Q (plus_Q (fst c) h2) h2 = plus_Q (fst c) e :=
+                  trans (sym (Q_plus_assoc (fst c) h2 h2)) (ap (plus_Q (fst c)) (Q_halves e)) in
+                inTrunc (fst c, (fst (snd c), transport (fun w => fst (x.upper w)) ec (snd (snd c)))))
+              (cut_step x h2 pd (fst nH) (fst al) (snd al) (upper_up x (fst bu) _ hb (snd bu))))
+          (Q_archimedean_scaled (plus_Q (fst bu) (neg_Q (fst al))) h2 pd))
+        x.cut_upper_inhabited)
+      x.cut_lower_inhabited
+
+theorem cut_approx_Q_cut (q : Q) :
+    Trunc (Sigma (c : Q) * (fst ((Q_cut q).lower c) * fst ((Q_cut q).upper (plus_Q c one_Q)))) :=
+  cut_approx (Q_cut q) one_Q (<i> true)
