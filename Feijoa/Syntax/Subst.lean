@@ -1,4 +1,8 @@
-import Feijoa.Syntax.Term
+module
+
+public import Feijoa.Syntax.Term
+
+@[expose] public section
 
 /-!
 # Zero-Cast Dual-Scope Substitutions (`Feijoa.Syntax.Subst`)

@@ -1,2 +1,6 @@
-import Feijoa.Rules.CofDec.Defs
-import Feijoa.Rules.CofDec.Sound
+module
+
+public import Feijoa.Rules.CofDec.Defs
+public import Feijoa.Rules.CofDec.Sound
+
+@[expose] public section

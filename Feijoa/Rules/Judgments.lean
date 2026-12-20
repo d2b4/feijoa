@@ -1,5 +1,9 @@
-import Feijoa.Syntax
-import Feijoa.Rules.Cof
+module
+
+public import Feijoa.Syntax
+public import Feijoa.Rules.Cof
+
+@[expose] public section
 
 /-!
 # Fragment `F1`–`F5c` Declarative Typing & Equality Judgments (`Feijoa.Rules.Judgments`)

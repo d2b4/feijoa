@@ -1,4 +1,8 @@
-import Feijoa.Rules.Stability.SigFace
+module
+
+public import Feijoa.Rules.Stability.SigFace
+
+@[expose] public section
 
 namespace Feijoa.Rules
 

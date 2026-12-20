@@ -1,5 +1,9 @@
-import Feijoa.Syntax.FastSubst.Sound
-import Feijoa.Syntax.FastSubst.Reducts
+module
+
+public import Feijoa.Syntax.FastSubst.Sound
+public import Feijoa.Syntax.FastSubst.Reducts
+
+@[expose] public section
 
 /-!
 # Soundness of the Zero-Closure Reducts (`Feijoa.Syntax.FastSubst.ReductsSound`, issues #124/#125)

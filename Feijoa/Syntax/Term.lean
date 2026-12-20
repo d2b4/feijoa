@@ -1,6 +1,10 @@
-import Feijoa.Syntax.Dim
-import Feijoa.Syntax.Cof
-import Feijoa.Syntax.Lvl
+module
+
+public import Feijoa.Syntax.Dim
+public import Feijoa.Syntax.Cof
+public import Feijoa.Syntax.Lvl
+
+@[expose] public section
 
 /-!
 # Fragment `F1`–`F5c` Core Abstract Syntax (`Feijoa.Syntax.Term`)

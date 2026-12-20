@@ -1,5 +1,9 @@
-import Feijoa.Syntax.SubstLaws
-import Feijoa.Syntax.LvlSubst.Defs
+module
+
+public import Feijoa.Syntax.SubstLaws
+public import Feijoa.Syntax.LvlSubst.Defs
+
+@[expose] public section
 
 namespace Feijoa.Syntax
 

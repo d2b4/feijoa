@@ -1,3 +1,9 @@
+module
+
+
+
+@[expose] public section
+
 /-!
 # Cartesian Cubical Dimensions (`Feijoa.Syntax.Dim`)
 

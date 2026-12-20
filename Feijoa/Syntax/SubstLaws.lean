@@ -1,4 +1,8 @@
-import Feijoa.Syntax.Subst
+module
+
+public import Feijoa.Syntax.Subst
+
+@[expose] public section
 
 /-!
 # Fragment `F1` Substitution Algebra (`Feijoa.Syntax.SubstLaws`)

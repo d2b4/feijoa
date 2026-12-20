@@ -1,4 +1,8 @@
-import Feijoa.Syntax.FastSubst.Defs
+module
+
+public import Feijoa.Syntax.FastSubst.Defs
+
+@[expose] public section
 
 /-!
 # Structural equality (`Feijoa.Syntax.TermEq`, issue #124)

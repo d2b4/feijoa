@@ -1,4 +1,8 @@
-import Feijoa.Syntax.Dim
+module
+
+public import Feijoa.Syntax.Dim
+
+@[expose] public section
 
 /-!
 # Cartesian Cofibration Syntax & Substitution Algebra (`Feijoa.Syntax.Cof`)

@@ -1,4 +1,8 @@
-import Feijoa.Rules.Judgments
+module
+
+public import Feijoa.Rules.Judgments
+
+@[expose] public section
 
 namespace Feijoa.Rules
 
