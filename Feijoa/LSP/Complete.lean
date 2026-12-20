@@ -140,13 +140,12 @@ theorem checkModList_split {fuel : Nat} {m : SModule} :
       exact ⟨st1, by simp only [checkModList, hA, hRest, bind, Except.bind], hLast⟩
 
 
-/-- **Batch acceptance gives every step of the server's cold path (issue #205):** when
-    `checkV2CharModules` accepts `root`, the module graph loads as `deps ++ [rootMod]`,
-    `checkDepsPrefix` accepts the dependencies, the root's import names resolve, and
-    `checkDeclsIncremental` accepts every root declaration from the dependency state.
-    `CLI.checkV2Files`, which `feijoa check` runs on `V2` sources by default (without
-    `--cache-dir`, `--trust-cache` or `--v1-strict`), is `checkV2CharModules`. -/
-theorem checkV2CharModules_coldPath {files : ModName → Option (List Char)} {root : ModName}
+/-- When `checkV2CharModules` accepts `root`, the module graph loads as `deps ++ [rootMod]`,
+    `checkDepsPrefix` accepts the dependencies, the root's import names resolve, and the batch
+    elaborator, skeleton validator and kernel accept the root's declarations from the dependency
+    state. Both completeness paths start here (`checkV2CharModules_coldPath`, and the warm path in
+    `Feijoa.LSP.CompleteWarm`). -/
+theorem checkV2CharModules_rootSteps {files : ModName → Option (List Char)} {root : ModName}
     {fuel : Nat} {r : CheckV2Report}
     (h : checkV2CharModules files root fuel = .ok r) :
     ∃ (deps : List V2Module) (rootMod : V2Module) (v1Deps : List SModule)
@@ -155,9 +154,13 @@ theorem checkV2CharModules_coldPath {files : ModName → Option (List Char)} {ro
       rootMod.name = root ∧
       checkDepsPrefix fuel deps = .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps) ∧
       checkImportSpecNames rootMod.name globalsDeps rootMod.effectiveImportSpecs = .ok () ∧
-      ∃ cks globalsEnd metaEnvEnd stEnd,
-        checkDeclsIncremental fuel rootMod.name rootMod.effectiveImportSpecs
-          globalsDeps metaEnvDeps stDeps rootMod.decls [] = .allOk cks globalsEnd metaEnvEnd stEnd := by
+      ∃ sds globalsEnd metaEnvEnd stEnd,
+        elabV2Decls fuel rootMod.name rootMod.effectiveImportSpecs globalsDeps rootMod.decls =
+          .ok (sds, globalsEnd) ∧
+        checkV2DeclsMatches (fuel + 512) rootMod.name rootMod.effectiveImportSpecs metaEnvDeps
+          rootMod.decls sds = .ok metaEnvEnd ∧
+        checkModDecls fuel rootMod.name (rootMod.effectiveImportSpecs.map (·.mod)) stDeps sds =
+          .ok stEnd := by
   unfold checkV2CharModules at h
   obtain ⟨v2Mods, hLoadM, h1⟩ := except_bind_ok h
   have hLoad := except_mapError_ok hLoadM
@@ -194,10 +197,33 @@ theorem checkV2CharModules_coldPath {files : ModName → Option (List Char)} {ro
     Bool.false_eq_true, ↓reduceIte] at hValRoot
   dsimp only at hChkRoot
   rw [← hImps] at hChkRoot
-  obtain ⟨cks, hIncr⟩ := checkDeclsIncremental_complete [] hDecls hValRoot hChkRoot
   refine ⟨deps, rootMod, v1Deps, metaEnvDeps, globalsDeps, stDeps, hLoad, hRootNm, ?_, hNames,
-    cks, _, _, _, hIncr⟩
+    sdecls, globalsEnd, _, _, hDecls, hValRoot, hChkRoot⟩
   simp only [checkDepsPrefix, hElabDeps, hValDeps, hChkDeps, Except.mapError, bind, Except.bind]
+
+/-- **Batch acceptance gives every step of the server's cold path (issue #205):** when
+    `checkV2CharModules` accepts `root`, the module graph loads as `deps ++ [rootMod]`,
+    `checkDepsPrefix` accepts the dependencies, the root's import names resolve, and
+    `checkDeclsIncremental` accepts every root declaration from the dependency state.
+    `CLI.checkV2Files`, which `feijoa check` runs on `V2` sources by default (without
+    `--cache-dir`, `--trust-cache` or `--v1-strict`), is `checkV2CharModules`. -/
+theorem checkV2CharModules_coldPath {files : ModName → Option (List Char)} {root : ModName}
+    {fuel : Nat} {r : CheckV2Report}
+    (h : checkV2CharModules files root fuel = .ok r) :
+    ∃ (deps : List V2Module) (rootMod : V2Module) (v1Deps : List SModule)
+      (metaEnvDeps : V2MetaEnv) (globalsDeps : List GlobalInfo) (stDeps : CheckState),
+      loadV2ModuleGraph (fuel + 64) files root = .ok (deps ++ [rootMod]) ∧
+      rootMod.name = root ∧
+      checkDepsPrefix fuel deps = .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps) ∧
+      checkImportSpecNames rootMod.name globalsDeps rootMod.effectiveImportSpecs = .ok () ∧
+      ∃ cks globalsEnd metaEnvEnd stEnd,
+        checkDeclsIncremental fuel rootMod.name rootMod.effectiveImportSpecs
+          globalsDeps metaEnvDeps stDeps rootMod.decls [] = .allOk cks globalsEnd metaEnvEnd stEnd := by
+  obtain ⟨deps, rootMod, v1Deps, metaEnvDeps, globalsDeps, stDeps, hLoad, hRootNm, hDeps, hNames,
+    _, _, _, _, hElab, hVal, hChk⟩ := checkV2CharModules_rootSteps h
+  obtain ⟨cks, hIncr⟩ := checkDeclsIncremental_complete [] hElab hVal hChk
+  exact ⟨deps, rootMod, v1Deps, metaEnvDeps, globalsDeps, stDeps, hLoad, hRootNm, hDeps, hNames,
+    cks, _, _, _, hIncr⟩
 
 
 /-- Under `ModPrefixEntryInv`, a module-prefix cache hit returns the dependency state that a miss

@@ -468,6 +468,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.LSP.checkDeclsIncremental_complete",
     "Feijoa.LSP.checkV2CharModules_coldPath",
     "Feijoa.LSP.analyzeDocument_checkedOk_complete_cold",
+    # Issue #416: resuming from stored declaration checkpoints accepts what batch accepts
+    "Feijoa.LSP.checkDeclsIncremental_warm_complete",
     # Issue #150: PrettyV1 parseChars round-trip & ElabIR binder-hygiene / hint-reconstruction specs
     "Feijoa.Frontend.V2.lexChars_prettySModuleChars",
     "Feijoa.Frontend.V2.parseChars_prettySModuleChars",
