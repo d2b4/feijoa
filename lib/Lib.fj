@@ -60,3 +60,4 @@ import Hierarchy.PseudoOrderedRing
 import Hierarchy.ConstructiveField
 import Hierarchy.ConstructiveOrderedField
 import Hierarchy.DecidablePseudoOrder
+import Numbers.RationalsArchimedean

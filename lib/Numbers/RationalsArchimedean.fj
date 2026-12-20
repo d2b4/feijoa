@@ -1,0 +1,169 @@
+-- Ported from Quince: theories/Numbers/RationalsArchimedean.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The rationals are Archimedean: every rational is below some natural number, and a positive
+-- rational has a natural multiple above any given rational. The integer bound behind it, and
+-- the naturals of `Q` as fractions over one.
+--
+-- `Qed` is `theorem`; `merely` is `Trunc` and `tr` is `inTrunc`. Quince's `cring_paths` and
+-- `cfield_paths` are Feijoa's `ring` (issue #405: Quince's tactic files are replaced, not
+-- ported). `of_nat` is `Hierarchy.OrderedRing`'s, at `Int` or `Q`; Rocq's `of_nat` in `Nat`
+-- arguments is written as the structural `of_nat.{0} plus_int zero_int one_int`.
+-- `int_nonneg_of_nat'` is `int_nonneg_of_nat_prime`; the `#[local] Instance issemiring_int` is a
+-- definition that the proof of `int_archimedean` passes.
+
+module Numbers.RationalsArchimedean
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Quotient
+import Foundations.Naturals
+import Foundations.Integers
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+import Numbers.Int
+import Numbers.IntOrder
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+
+def issemiring_int : IsSemiRing.{0} plus_int mult_int zero_int one_int :=
+  issemiring_isring.{0} iscommutativering_int.toIsRing
+
+-- ============================================================================
+-- 1. Integer bounds
+-- ============================================================================
+
+theorem int_pos_succ (t : Nat) : int_pos (plus_int one_int (of_nat.{0} plus_int zero_int one_int t)) :=
+  transport int_pos (sym (of_nat_int (succ t))) tt
+
+theorem int_nonneg_of_nat_prime (n : Nat) : int_nonneg (of_nat.{0} plus_int zero_int one_int n) :=
+  transport int_nonneg (sym (of_nat_int n)) (int_nonneg_of_nat n)
+
+theorem int_pos_succ_nonneg (x : Int) : int_nonneg x -> int_pos (plus_int one_int x) :=
+  fun h =>
+    let r := int_nonneg_to_nat x h in
+    transport (fun w => int_pos (plus_int one_int w)) (trans (of_nat_int (fst r)) (snd r))
+      (int_pos_succ (fst r))
+
+theorem posS_of_nat (j : Nat) : posS j = plus_int one_int (of_nat.{0} plus_int zero_int one_int j) :=
+  sym (of_nat_int (succ j))
+
+-- For `n` and a positive `d`, some `m` has `m d - n` positive.
+theorem int_archimedean (n d : Int) (p : int_pos d) :
+    Sigma (m : Nat) * int_pos (plus_int (mult_int (of_nat.{0} plus_int zero_int one_int m) d) (neg_int n)) :=
+  (match d return (d0. int_pos d0 ->
+      Sigma (m : Nat) * int_pos (plus_int (mult_int (of_nat.{0} plus_int zero_int one_int m) d0) (neg_int n))) with
+  | inl j => fun e => emptyRec _ e
+  | inr u =>
+      match u return (u0. int_pos (inr u0) ->
+          Sigma (m : Nat) * int_pos (plus_int (mult_int (of_nat.{0} plus_int zero_int one_int m) (inr u0)) (neg_int n))) with
+      | inl t => fun e => emptyRec _ e
+      | inr j => fun _ =>
+          let a1 := of_nat.{0} plus_int zero_int one_int j in
+          match n return (n0.
+              Sigma (m : Nat) * int_pos (plus_int (mult_int (of_nat.{0} plus_int zero_int one_int m) (posS j)) (neg_int n0))) with
+          | inl k =>
+              let b1 := of_nat.{0} plus_int zero_int one_int k in
+              let e1 : of_nat.{0} plus_int zero_int one_int (add j (succ k)) = plus_int a1 (plus_int one_int b1) :=
+                of_nat_add.{0} issemiring_int j (succ k) in
+              let e2 : plus_int one_int (plus_int a1 (plus_int one_int b1)) =
+                  plus_int (mult_int (plus_int one_int zero_int) (plus_int one_int a1)) (plus_int one_int b1) :=
+                by { ring iscommutativering_int } in
+              (1,
+               transport int_pos
+                 (trans (ap (plus_int one_int) e1)
+                   (trans e2
+                     (ap011 (fun a b => plus_int (mult_int (plus_int one_int zero_int) a) b)
+                       (sym (posS_of_nat j)) (sym (posS_of_nat k)))))
+                 (int_pos_succ (add j (succ k))))
+          | inr v =>
+              match v return (v0.
+                  Sigma (m : Nat) * int_pos (plus_int (mult_int (of_nat.{0} plus_int zero_int one_int m) (posS j)) (neg_int (inr v0)))) with
+              | inl t =>
+                  let e : plus_int one_int a1 =
+                      plus_int (mult_int (plus_int one_int zero_int) (plus_int one_int a1)) (neg_int zero_int) :=
+                    by { ring iscommutativering_int } in
+                  (1,
+                   transport int_pos
+                     (trans e (ap (fun a => plus_int (mult_int (plus_int one_int zero_int) a) (neg_int zero_int))
+                       (sym (posS_of_nat j))))
+                     (int_pos_succ j))
+              | inr k =>
+                  let b1 := of_nat.{0} plus_int zero_int one_int k in
+                  let e : plus_int one_int (mult_int a1 (plus_int one_int (plus_int one_int b1))) =
+                      plus_int (mult_int (plus_int one_int (plus_int one_int b1)) (plus_int one_int a1))
+                        (neg_int (plus_int one_int b1)) :=
+                    by { ring iscommutativering_int } in
+                  (succ (succ k),
+                   transport int_pos
+                     (trans e
+                       (ap011 (fun a b => plus_int (mult_int (plus_int one_int (plus_int one_int b1)) a) (neg_int b))
+                         (sym (posS_of_nat j)) (sym (posS_of_nat k))))
+                     (int_pos_succ_nonneg (mult_int a1 (of_nat.{0} plus_int zero_int one_int (succ (succ k))))
+                       (int_nonneg_mul a1 (of_nat.{0} plus_int zero_int one_int (succ (succ k)))
+                         (int_nonneg_of_nat_prime j) (int_nonneg_of_nat_prime (succ (succ k))))))
+              end
+          end
+      end
+  end) p
+
+-- ============================================================================
+-- 2. Naturals in the rationals
+-- ============================================================================
+
+theorem Q_of_nat_frac (m : Nat) :
+    of_nat.{0} plus_Q zero_Q one_Q m = of_frac (Frac_mk (of_nat.{0} plus_int zero_int one_int m) one_int tt) :=
+  match m with
+  | zero => <i> zero_Q
+  | succ k =>
+      let g := Frac_mk (of_nat.{0} plus_int zero_int one_int k) one_int tt in
+      let e : mult_int (plus_int (mult_int one_int one_int) (mult_int (of_nat.{0} plus_int zero_int one_int k) one_int)) one_int =
+          mult_int (plus_int one_int (of_nat.{0} plus_int zero_int one_int k)) (mult_int one_int one_int) :=
+        by { ring iscommutativering_int } in
+      trans (ap (plus_Q one_Q) (Q_of_nat_frac k))
+        (@qglue.{0, 0} Frac frac_eq (frac_plus frac_one g)
+          (Frac_mk (plus_int one_int (of_nat.{0} plus_int zero_int one_int k)) one_int tt) e)
+  end
+
+-- ============================================================================
+-- 3. The Archimedean property
+-- ============================================================================
+
+theorem Q_archimedean (q : Q) : Trunc (Sigma (m : Nat) * lt_Q q (of_nat.{0} plus_Q zero_Q one_Q m)) :=
+  Quotient_ind_hprop.{0, 0, 0} frac_eq
+    (fun q0 => Trunc (Sigma (m : Nat) * lt_Q q0 (of_nat.{0} plus_Q zero_Q one_Q m)))
+    (fun _ => isPropTrunc.{0})
+    (fun (a : Frac) =>
+      let r := int_archimedean a.frac_num a.frac_den a.frac_den_pos in
+      let g := Frac_mk (of_nat.{0} plus_int zero_int one_int (fst r)) one_int tt in
+      let e : plus_int (mult_int (of_nat.{0} plus_int zero_int one_int (fst r)) a.frac_den) (neg_int a.frac_num) =
+          plus_int (mult_int (of_nat.{0} plus_int zero_int one_int (fst r)) a.frac_den)
+            (neg_int (mult_int a.frac_num one_int)) :=
+        by { ring iscommutativering_int } in
+      let h : lt_Q (of_frac a) (of_frac g) := int_pos_to_b (frac_diff a g) (transport int_pos e (snd r)) in
+      inTrunc (fst r, transport (fun w => lt_Q (of_frac a) w) (sym (Q_of_nat_frac (fst r))) h))
+    q
+
+theorem Q_archimedean_scaled (d e : Q) :
+    lt_Q zero_Q e -> Trunc (Sigma (m : Nat) * lt_Q d (mult_Q (of_nat.{0} plus_Q zero_Q one_Q m) e)) :=
+  fun pe =>
+    let hne : Path Q e zero_Q -> Empty :=
+      fun h => Q_lt_irrefl zero_Q (transport (fun w => lt_Q zero_Q w) h pe) in
+    let de : mult_Q (mult_Q d (inv_Q e)) e = d := by { ring isdecfield_Q, hne } in
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (r : Sigma (m : Nat) * lt_Q (mult_Q d (inv_Q e)) (of_nat.{0} plus_Q zero_Q one_Q m)) =>
+        inTrunc (fst r,
+          transport (fun w => lt_Q w (mult_Q (of_nat.{0} plus_Q zero_Q one_Q (fst r)) e)) de
+            (Q_mult_lt_r e (mult_Q d (inv_Q e)) (of_nat.{0} plus_Q zero_Q one_Q (fst r)) pe (snd r))))
+      (Q_archimedean (mult_Q d (inv_Q e)))
+
+theorem Q_archimedean_example : Trunc (Sigma (m : Nat) * lt_Q one_Q (of_nat.{0} plus_Q zero_Q one_Q m)) :=
+  Q_archimedean one_Q
