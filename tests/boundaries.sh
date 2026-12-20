@@ -16,7 +16,8 @@
 #          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
 #   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
 #          by bounded, non-rising ratios over N, 2N and 4N on the workloads of #97, #98, #152, #249,
-#          #258, #301, D17 and D18; `extract --stats` counts do the same for #18's arity and a Q sum
+#          #258, #301, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
+#          `extract --stats` counts do the same for #18's arity and a Q sum
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -3531,7 +3532,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, D17, D18, and extract --stats ladders for arity and Q"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity and Q"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
 
@@ -3801,6 +3802,34 @@ with ThreadPoolExecutor(4) as pool:  # the counter counts per thread, so paralle
     qs = list(pool.map(lambda n: extract_allocations(f"XQ{n}", *xQ(n)), (0, 8, 16, 32)))
 why = ladder_failure("extract Q sum", [(n, a - qs[0]) for n, a in zip((8, 16, 32), qs[1:])], 2)
 assert why is None, why
+
+# 6. Instance slots (#409): one declaration with n nested calls of a function with an instance
+# binder, so n slots, each filled from a hypothesis of a three-level structure hierarchy whose
+# structures have seven axiom fields each. The search's cost is linear in the slots, with a constant
+# that grew with every field it elaborated: about 62,700 allocations a slot on a65c856 and 44,400
+# after #407, against about 7,200 once it skips fields whose type is a Pi. So besides the ladder
+# (counted above n = 0), the cost of a slot from 16 to 64 slots has a ceiling between the two.
+INST_SLOT_CEILING = 15000
+def wInst(n):
+    ax = lambda p: "".join(f"  {p}_ax{i} : Pi (x y : A) -> op x y = op y x;\n" for i in range(6))
+    return (f"module RInst{n}\n"
+            f"structure IsMag {{A : U 0}} (op : A -> A -> A) : U 0 where\n{ax('mag')}"
+            "  mag_assoc : Pi (x y z : A) -> op x (op y z) = op (op x y) z\nend\n"
+            f"structure IsMon {{A : U 0}} (op : A -> A -> A) (e : A) : U 0 extends IsMag op where\n{ax('mon')}"
+            "  mon_unit : Pi (x : A) -> op e x = x\nend\n"
+            f"structure IsGrp {{A : U 0}} (op : A -> A -> A) (e : A) : U 0 extends IsMon op e where\n{ax('grp')}"
+            "  grp_unit : Pi (x : A) -> op x e = x\nend\n"
+            "def useMag {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A := x\n"
+            "def t {A : U 0} {op : A -> A -> A} {e : A} [G : IsGrp op e] (x : A) : A :=\n"
+            f"  {'useMag (' * n}x{')' * n}\n", [], 0)
+
+with ThreadPoolExecutor(4) as pool:
+    inst = list(pool.map(lambda n: allocations("#409", wInst, n), (0, 16, 32, 64)))
+why = ladder_failure("instance slots (#409)", [(n, a - inst[0]) for n, a in zip((16, 32, 64), inst[1:])], 1)
+assert why is None, why
+per_slot = (inst[3] - inst[1]) / 48
+assert per_slot <= INST_SLOT_CEILING, \
+    f"instance slots (#409): {per_slot:.0f} allocations a slot from 16 to 64 slots exceeds {INST_SLOT_CEILING} ({inst})"
 PY
 
 echo "  -> Boundary and parity tests PASSED."

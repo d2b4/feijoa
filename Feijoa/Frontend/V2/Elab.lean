@@ -2563,21 +2563,53 @@ structure InstCand where
 def ishpropName (sName : Name) : Name :=
   ['i', 's', 'h', 'p', 'r', 'o', 'p', '_'] ++ sName.map Char.toLower
 
+/-- The body of `ty` under its first `n` binders, when they are all `Pi`s. -/
+private def instPeelPis : Nat → ETm → Option ETm
+  | 0, t => some t
+  | n + 1, .pi _ _ _ B => instPeelPis n B
+  | _ + 1, _ => none
+
+/-- Whether projecting a value of structure `sName` along field `f` can give a value whose type
+    is a structure, read off the projection's declared type `Π params (self : S params), F`:
+    `false` only when `F` reduces to a `Pi` with the parameters and `self` left as variables
+    (`noStructGlobals` keeps every structure folded, as `findFoldedStructHead` does). Reduction to
+    a `Pi` survives substituting for them, so then `findFoldedStructHead` finds no structure in
+    the type of any such projection, and `instParentCands` would only elaborate it to drop it.
+    Most fields are axioms, so this skips about 70% of the projections the search elaborated on
+    the ported hierarchy (issue #409). `true` whenever the type has another shape. -/
+private def instFieldMayBeStruct (env : ElabEnv) (noStructGlobals : List GlobalInfo)
+    (st : ElabState) (sMod : ModName) (sName : Name) (paramCount : Nat) (f : Name) : Bool :=
+  match lookupGlobalQual env.globals env.mod env.impMods sMod (structProjName sName f) with
+  | none => true
+  | some gi =>
+      match instPeelPis (paramCount + 1) gi.ty with
+      | none => true
+      | some F =>
+          let lctx : List LocalEntry := List.replicate (paramCount + 1) { name := [], ty := .leaf .unit }
+          match eWhnf env.fuel noStructGlobals env.mod env.impMods st lctx F with
+          | .ok (.pi _ _ _ _) => false
+          | _ => true
+
 /-- The candidate `c` projected along each field of its structure whose type is again a
     structure, then those projected the same way, breadth first, `depth` levels deep. Projections
     from a module that is neither the current one nor imported are skipped, as the validator's
-    `peelProjStep` would reject them. A projection that fails to elaborate is skipped. -/
+    `peelProjStep` would reject them. A projection that fails to elaborate is skipped, and so is
+    one `instFieldMayBeStruct` rules out, without elaborating it: it would leave the state and the
+    list as they are. -/
 private def instParentCands (env : ElabEnv) (slot : InstSlot) :
     Nat → ElabState → List InstCand → ElabState × List InstCand
   | 0, st, _ => (st, [])
   | depth + 1, st, frontier =>
       let metaEnv := globalsToMetaEnv env.globals
+      let noStructGlobals := env.globals.map fun g =>
+        if g.structMeta?.isSome then { g with body? := none } else g
       let step : ElabState × List InstCand → InstCand → ElabState × List InstCand :=
         fun (st, acc) c =>
           let visible := modNameEq c.sMod env.mod || env.impMods.any (modNameEq c.sMod ·)
           match visible, lookupStructMeta metaEnv c.sMod c.sName with
           | true, some sm =>
-              let fields := sm.parents.map (·.fieldName) ++ sm.ownFields
+              let fields := (sm.parents.map (·.fieldName) ++ sm.ownFields).filter
+                (instFieldMayBeStruct env noStructGlobals st c.sMod c.sName sm.paramCount)
               fields.foldl (fun (st, acc) f =>
                 match applyStructProjChain env slot.d slot.Φ slot.lctx
                     [(c.sMod, structProjName c.sName f)] st c.tm c.ty with
