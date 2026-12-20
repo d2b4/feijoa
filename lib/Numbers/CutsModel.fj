@@ -1,0 +1,109 @@
+-- Ported from Quince: theories/Numbers/CutsModel.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The Dedekind cuts as a `RealsModel` of `Hierarchy.CompleteField`, under excluded middle. The
+-- cuts are an Archimedean field over their own order `le_cut` (`Numbers.CutsField`) with least
+-- upper bounds (`Numbers.CutsComplete`), so a complete field; `iscompletefield_lt_or_eq` moves the
+-- structure to "`<` or `=`", the order the record asks for. Quince cites the HoTT Book (first
+-- edition, section 11.2) for what it does not state: its Theorem 11.2.8 has the cuts an ordered
+-- Archimedean field in the constructive sense, and its remark (iii) on p. 377 says that under
+-- excluded middle the construction is the classical one.
+--
+-- The section's `ExcludedMiddle` context is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- the level `Numbers.CutsComplete` needs; its `Univalence` context is dropped. Rocq's one
+-- `ExcludedMiddle` also decides the propositions `x < y` at level 0 for `Numbers.CutsField`, by
+-- cumulativity; here `excluded_middle_lower` (written for Feijoa, a helper) restricts `lem` to
+-- that level, and `inv_cut` and `isarchimedeanfield_cut` take `excluded_middle_lower lem`. Rocq's
+-- `#[local] Existing Instance inv_cut` makes `/ x` that inverse, which here is written in each
+-- statement. `isarchimedeanfield_cut` takes `lem`, so it is no declared instance (as in
+-- `Numbers.CutsField`), and the instance slots of `isarchimedeanfield_lt_or_eq` and
+-- `iscompletefield_lt_or_eq` are passed with `{{ }}`. Rocq's `0 : Cut` is `zero_cut`, and
+-- `0 : cuts_model` is the record's `reals_zero` field at its carrier. A `Definition` with a term
+-- body is `def` and an `Example` is a `theorem`.
+
+module Numbers.CutsModel
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.LatticeOfOrder
+import Hierarchy.ConstructiveField
+import Hierarchy.ConstructiveOrderedField
+import Hierarchy.ClassicalOrderedField
+import Hierarchy.CompleteField
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.Cuts
+import Numbers.CutsAdd
+import Numbers.CutsMult
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing
+import Numbers.CutsApart
+import Numbers.CutsApartRing
+import Numbers.CutsMinMax
+import Numbers.CutsInv
+import Numbers.CutsConstructiveField
+import Numbers.CutsField
+import Numbers.CutsComplete
+
+-- ============================================================================
+-- 1. The field and completeness
+-- ============================================================================
+
+-- Written for Feijoa: excluded middle at level 1 decides the propositions at level 0, as Rocq's
+-- cumulativity gives.
+def excluded_middle_lower (lem : ExcludedMiddle.{1}) : ExcludedMiddle.{0} :=
+  fun (P : U 0) (h : isProp.{0} P) => lem P h
+
+-- The cuts are an Archimedean field under "`<` or `=`", the order of the record.
+def isarchimedeanfield_cut_lt_or_eq (lem : ExcludedMiddle.{1}) :
+    IsArchimedeanField.{1, 1, 0} plus_cut mult_cut zero_cut one_cut neg_cut
+      (inv_cut (excluded_middle_lower lem)) (lt_or_eq.{1, 0} lt_cut) lt_cut :=
+  isarchimedeanfield_lt_or_eq.{1, 0, 0} {{isarchimedeanfield_cut (excluded_middle_lower lem)}}
+
+theorem cut_lt_or_eq_refl : lt_or_eq.{1, 0} lt_cut zero_cut zero_cut := inr (<i> zero_cut)
+
+-- Completeness in the terms of `Hierarchy.CompleteField`.
+def cut_complete_pred (lem : ExcludedMiddle.{1}) (E : Cut -> HProp.{0}) :
+    Trunc (Sigma (m : Cut) * is_upper_bound_pred.{1, 0, 0} le_cut E m) ->
+    Trunc (Sigma (x : Cut) * fst (E x)) ->
+    Sigma (m : Cut) * is_lub_pred.{1, 0, 0} le_cut E m :=
+  cut_completeness lem E
+
+-- ============================================================================
+-- 2. The record
+-- ============================================================================
+
+-- The cuts are a complete field over their own order.
+def iscompletefield_cut (lem : ExcludedMiddle.{1}) :
+    IsCompleteField.{1, 0, 0, 0} plus_cut mult_cut zero_cut one_cut neg_cut
+      (inv_cut (excluded_middle_lower lem)) le_cut lt_cut :=
+  IsCompleteField_mk (isarchimedeanfield_cut (excluded_middle_lower lem)) (cut_completeness lem)
+
+-- The cuts as a `RealsModel`, over "`<` or `=`".
+def cuts_model (lem : ExcludedMiddle.{1}) : RealsModel.{1, 0, 0} :=
+  RealsModel_mk Cut zero_cut one_cut plus_cut mult_cut neg_cut (inv_cut (excluded_middle_lower lem)) lt_cut
+    (iscompletefield_lt_or_eq.{1, 0, 0, 0} {{iscompletefield_cut lem}})
+
+theorem cuts_model_carrier (lem : ExcludedMiddle.{1}) : Path (U 1) (cuts_model lem).reals_carrier Cut :=
+  <i> Cut
+
+theorem cuts_model_zero (lem : ExcludedMiddle.{1}) :
+    Path (cuts_model lem).reals_carrier (cuts_model lem).reals_zero zero_cut :=
+  <i> zero_cut

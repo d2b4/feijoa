@@ -84,3 +84,6 @@ import Numbers.CutsInvLaw
 import Numbers.CutsMinMax
 import Numbers.CutsConstructiveField
 import Numbers.CutsField
+import Numbers.CutsComplete
+import Hierarchy.CompleteField
+import Numbers.CutsModel

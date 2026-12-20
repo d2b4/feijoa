@@ -1,0 +1,91 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.CompleteField
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.CompleteField
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.CompleteField
+
+def is_upper_bound_pred_reviewed.{u, v, p} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (E : Pi (_ : El A) -> El HProp.{p}) -> Pi (m : El A) -> U (max u (max p v)) :=
+  Hierarchy.CompleteField.is_upper_bound_pred.{u, v, p}
+
+def is_lub_pred_reviewed.{u, v, p} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (E : Pi (_ : El A) -> El HProp.{p}) -> Pi (m : El A) -> U (max u (max p v)) :=
+  Hierarchy.CompleteField.is_lub_pred.{u, v, p}
+
+def ishprop_is_upper_bound_pred_reviewed.{u, v, p} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (hle : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((le x) y))) -> Pi (E : Pi (_ : El A) -> El HProp.{p}) -> Pi (m : El A) -> El (isProp.{max u (max p v)} ((((is_upper_bound_pred.{u, v, p} A) le) E) m)) :=
+  Hierarchy.CompleteField.ishprop_is_upper_bound_pred.{u, v, p}
+
+def ishprop_is_lub_pred_reviewed.{u, v, p} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (hle : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((le x) y))) -> Pi (E : Pi (_ : El A) -> El HProp.{p}) -> Pi (m : El A) -> El (isProp.{max u (max p v)} ((((is_lub_pred.{u, v, p} A) le) E) m)) :=
+  Hierarchy.CompleteField.ishprop_is_lub_pred.{u, v, p}
+
+def is_lub_pred_unique_reviewed.{u, v, p} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (anti : El ((AntiSymmetric.{u, v} A) le)) -> Pi (E : Pi (_ : El A) -> El HProp.{p}) -> Pi (m : El A) -> Pi (m_prime : El A) -> Pi (_ : El ((((is_lub_pred.{u, v, p} A) le) E) m)) -> Pi (_ : El ((((is_lub_pred.{u, v, p} A) le) E) m_prime)) -> PathP (_. El A) m m_prime :=
+  Hierarchy.CompleteField.is_lub_pred_unique.{u, v, p}
+
+def IsCompleteField_reviewed.{u, v, w, p} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> U (max (succ p) (max u (max v w))) :=
+  Hierarchy.CompleteField.IsCompleteField.{u, v, w, p}
+
+def IsCompleteField_mk_reviewed.{u, v, w, p} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (complete_field_archimedean : El (((((((((IsArchimedeanField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (complete_field_lub : Pi (E : Pi (_ : El A) -> El HProp.{p}) -> Pi (_ : Trunc (Sigma (m : El A) * El ((((is_upper_bound_pred.{u, v, p} A) le) E) m))) -> Pi (_ : Trunc (Sigma (x : El A) * El (fst (E x)))) -> Sigma (m : El A) * El ((((is_lub_pred.{u, v, p} A) le) E) m)) -> El (((((((((IsCompleteField.{u, v, w, p} A) plus) mult) z) o) neg) inv) le) lt) :=
+  Hierarchy.CompleteField.IsCompleteField_mk.{u, v, w, p}
+
+def IsCompleteField_complete_field_archimedean_reviewed.{u, v, w, p} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsCompleteField.{u, v, w, p} A) plus) mult) z) o) neg) inv) le) lt)) -> El (((((((((IsArchimedeanField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt) :=
+  Hierarchy.CompleteField.IsCompleteField_complete_field_archimedean.{u, v, w, p}
+
+def IsCompleteField_complete_field_lub_reviewed.{u, v, w, p} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsCompleteField.{u, v, w, p} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (E : Pi (_ : El A) -> El HProp.{p}) -> Pi (_ : Trunc (Sigma (m : El A) * El ((((is_upper_bound_pred.{u, v, p} A) le) E) m))) -> Pi (_ : Trunc (Sigma (x : El A) * El (fst (E x)))) -> Sigma (m : El A) * El ((((is_lub_pred.{u, v, p} A) le) E) m) :=
+  Hierarchy.CompleteField.IsCompleteField_complete_field_lub.{u, v, w, p}
+
+def lt_or_eq_reviewed.{u, w} : Pi (A : U u) -> Pi (lt : El (Lt.{u, w} A)) -> El (Le.{u, max u w} A) :=
+  Hierarchy.CompleteField.lt_or_eq.{u, w}
+
+def le_iff_lt_or_eq_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (AF : El (((((((((IsArchimedeanField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((le x) y)) -> El ((((lt_or_eq.{u, w} A) lt) x) y)) * Pi (_ : El ((((lt_or_eq.{u, w} A) lt) x) y)) -> El ((le x) y) :=
+  Hierarchy.CompleteField.le_iff_lt_or_eq.{u, v, w}
+
+def ishprop_lt_or_eq_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (AF : El (((((((((IsArchimedeanField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> El (isProp.{max u w} ((((lt_or_eq.{u, w} A) lt) x) y)) :=
+  Hierarchy.CompleteField.ishprop_lt_or_eq.{u, v, w}
+
+def isarchimedeanfield_lt_or_eq_reviewed.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (AF : El (((((((((IsArchimedeanField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> El (((((((((IsArchimedeanField.{u, max u w, w} A) plus) mult) z) o) neg) inv) ((lt_or_eq.{u, w} A) lt)) lt) :=
+  Hierarchy.CompleteField.isarchimedeanfield_lt_or_eq.{u, v, w}
+
+def iscompletefield_lt_or_eq_reviewed.{u, v, w, p} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (CF : El (((((((((IsCompleteField.{u, v, w, p} A) plus) mult) z) o) neg) inv) le) lt)) -> El (((((((((IsCompleteField.{u, max u w, w, p} A) plus) mult) z) o) neg) inv) ((lt_or_eq.{u, w} A) lt)) lt) :=
+  Hierarchy.CompleteField.iscompletefield_lt_or_eq.{u, v, w, p}
+
+def RealsModel_reviewed.{u, w, p} : U (succ (max p (max u w))) :=
+  Hierarchy.CompleteField.RealsModel.{u, w, p}
+
+def RealsModel_mk_reviewed.{u, w, p} : Pi (reals_carrier : U u) -> Pi (reals_zero : El (Zero.{u} reals_carrier)) -> Pi (reals_one : El (One.{u} reals_carrier)) -> Pi (reals_plus : El (Plus.{u} reals_carrier)) -> Pi (reals_mult : El (Mult.{u} reals_carrier)) -> Pi (reals_neg : El (Neg.{u} reals_carrier)) -> Pi (reals_inv : El (Inv.{u} reals_carrier)) -> Pi (reals_lt : El (Lt.{u, w} reals_carrier)) -> Pi (reals_complete : El (((((((((IsCompleteField.{u, max u w, w, p} reals_carrier) reals_plus) reals_mult) reals_zero) reals_one) reals_neg) reals_inv) ((lt_or_eq.{u, w} reals_carrier) reals_lt)) reals_lt)) -> El RealsModel.{u, w, p} :=
+  Hierarchy.CompleteField.RealsModel_mk.{u, w, p}
+
+def RealsModel_reals_carrier_reviewed.{u, w, p} : Pi (self : El RealsModel.{u, w, p}) -> U u :=
+  Hierarchy.CompleteField.RealsModel_reals_carrier.{u, w, p}
+
+def RealsModel_reals_zero_reviewed.{u, w, p} : Pi (self : El RealsModel.{u, w, p}) -> El (Zero.{u} (fst self)) :=
+  Hierarchy.CompleteField.RealsModel_reals_zero.{u, w, p}
+
+def RealsModel_reals_one_reviewed.{u, w, p} : Pi (self : El RealsModel.{u, w, p}) -> El (One.{u} (fst self)) :=
+  Hierarchy.CompleteField.RealsModel_reals_one.{u, w, p}
+
+def RealsModel_reals_plus_reviewed.{u, w, p} : Pi (self : El RealsModel.{u, w, p}) -> El (Plus.{u} (fst self)) :=
+  Hierarchy.CompleteField.RealsModel_reals_plus.{u, w, p}
+
+def RealsModel_reals_mult_reviewed.{u, w, p} : Pi (self : El RealsModel.{u, w, p}) -> El (Mult.{u} (fst self)) :=
+  Hierarchy.CompleteField.RealsModel_reals_mult.{u, w, p}
+
+def RealsModel_reals_neg_reviewed.{u, w, p} : Pi (self : El RealsModel.{u, w, p}) -> El (Neg.{u} (fst self)) :=
+  Hierarchy.CompleteField.RealsModel_reals_neg.{u, w, p}
+
+def RealsModel_reals_inv_reviewed.{u, w, p} : Pi (self : El RealsModel.{u, w, p}) -> El (Inv.{u} (fst self)) :=
+  Hierarchy.CompleteField.RealsModel_reals_inv.{u, w, p}
+
+def RealsModel_reals_lt_reviewed.{u, w, p} : Pi (self : El RealsModel.{u, w, p}) -> El (Lt.{u, w} (fst self)) :=
+  Hierarchy.CompleteField.RealsModel_reals_lt.{u, w, p}
+
+def RealsModel_reals_complete_reviewed.{u, w, p} : Pi (self : El RealsModel.{u, w, p}) -> El (((((((((IsCompleteField.{u, max u w, w, p} (fst self)) (fst (snd (snd (snd self))))) (fst (snd (snd (snd (snd self)))))) (fst (snd self))) (fst (snd (snd self)))) (fst (snd (snd (snd (snd (snd self))))))) (fst (snd (snd (snd (snd (snd (snd self)))))))) ((lt_or_eq.{u, w} (fst self)) (fst (snd (snd (snd (snd (snd (snd (snd self)))))))))) (fst (snd (snd (snd (snd (snd (snd (snd self))))))))) :=
+  Hierarchy.CompleteField.RealsModel_reals_complete.{u, w, p}
