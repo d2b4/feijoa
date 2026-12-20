@@ -1,0 +1,351 @@
+-- Ported from Quince: theories/Numbers/CutsMinMax.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The minimum and maximum of two Dedekind cuts, without excluded middle: the minimum has the
+-- conjunction of the two lower cuts as its lower cut and the disjunction of the upper cuts as
+-- its upper cut, the maximum the dual, and with them the order of `Numbers.CutsOrder` is a
+-- lattice. Quince cites the lattice clause of the HoTT Book's Definition 11.2.7 (section
+-- 11.2.1) for the statement only.
+--
+-- `Qed` is `theorem`; the `Defined` `cut_min` and `cut_max` are `def`s, an `Example` is a
+-- `theorem`, and a `Local Lemma` is a `theorem` of this module (its `Q_mid_lt_l` shadows
+-- `Numbers.RationalsTactic`'s here, as in Quince). `merely` is `Trunc`, `tr` is `inTrunc`,
+-- `Build_HProp P` is the pair of `P` and its proof of `isProp`, Rocq's `A <-> B` is
+-- `(A -> B) * (B -> A)`, and `Trunc_rec` and `Trunc_functor` into a proposition are
+-- `truncRecProp`. Quince's numeral `2` is `plus_Q one_Q one_Q` and `x / y` is `mult_Q x (inv_Q y)`
+-- (`Hierarchy/Notations.v`). A `def` cannot run tactics, so the two proof fields that need
+-- `linarith` are helper theorems named after their fields (`cut_min_lower_inhabited`,
+-- `cut_max_upper_inhabited`); the other fields are written in place. An operation class is a
+-- definition, so the `#[export] Instance`s `meet_cut` and `join_cut` are `def`s, and the
+-- `Global Instance` `islatticeorder_cut` is a declared instance (`instance def`, ADR-19). The
+-- `Univalence` context is dropped. Quince's `linarith` is Feijoa's `linarith` (issue #405); a
+-- truncation inside a pair carries a typed `let` (#432).
+
+module Numbers.CutsMinMax
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.LatticeOfOrder
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsAddLaws
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsMultLaws
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing
+import Numbers.CutsApart
+
+-- ============================================================================
+-- 1. Minimum and maximum
+-- ============================================================================
+
+theorem Q_mid_lt_l (q a b : Q) :
+    lt_Q q a -> lt_Q q b -> lt_Q q (mult_Q (plus_Q q (Q_min a b)) (inv_Q (plus_Q one_Q one_Q))) :=
+  fun ha hb => let m : lt_Q q (Q_min a b) := Q_lt_min q a b ha hb in by { linarith isorderedfield_Q }
+
+theorem Q_mid_lt_min_l (q a b : Q) :
+    lt_Q q (Q_min a b) -> lt_Q (mult_Q (plus_Q q (Q_min a b)) (inv_Q (plus_Q one_Q one_Q))) a :=
+  fun h => let m : le_Q (Q_min a b) a := Q_min_le_l a b in by { linarith isorderedfield_Q }
+
+theorem Q_mid_lt_min_r (q a b : Q) :
+    lt_Q q (Q_min a b) -> lt_Q (mult_Q (plus_Q q (Q_min a b)) (inv_Q (plus_Q one_Q one_Q))) b :=
+  fun h => let m : le_Q (Q_min a b) b := Q_min_le_r a b in by { linarith isorderedfield_Q }
+
+theorem Q_mid_gt_r (r a b : Q) :
+    lt_Q a r -> lt_Q b r -> lt_Q (mult_Q (plus_Q (Q_max a b) r) (inv_Q (plus_Q one_Q one_Q))) r :=
+  fun ha hb => let m : lt_Q (Q_max a b) r := Q_max_lt r a b ha hb in by { linarith isorderedfield_Q }
+
+theorem Q_mid_gt_max_l (r a b : Q) :
+    lt_Q (Q_max a b) r -> lt_Q a (mult_Q (plus_Q (Q_max a b) r) (inv_Q (plus_Q one_Q one_Q))) :=
+  fun h => let m : le_Q a (Q_max a b) := Q_le_max_l a b in by { linarith isorderedfield_Q }
+
+theorem Q_mid_gt_max_r (r a b : Q) :
+    lt_Q (Q_max a b) r -> lt_Q b (mult_Q (plus_Q (Q_max a b) r) (inv_Q (plus_Q one_Q one_Q))) :=
+  fun h => let m : le_Q b (Q_max a b) := Q_le_max_r a b in by { linarith isorderedfield_Q }
+
+theorem cut_min_lower_inhabited (x y : Cut) : Trunc (Sigma (q : Q) * (fst (x.lower q) * fst (y.lower q))) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (wa : Sigma (a : Q) * fst (x.lower a)) =>
+      truncRecProp.{0, 0} isPropTrunc.{0}
+        (fun (wb : Sigma (b : Q) * fst (y.lower b)) =>
+          let ma : le_Q (Q_min (fst wa) (fst wb)) (fst wa) := Q_min_le_l (fst wa) (fst wb) in
+          let mb : le_Q (Q_min (fst wa) (fst wb)) (fst wb) := Q_min_le_r (fst wa) (fst wb) in
+          let pa : lt_Q (plus_Q (Q_min (fst wa) (fst wb)) (neg_Q one_Q)) (fst wa) := by { linarith isorderedfield_Q } in
+          let pb : lt_Q (plus_Q (Q_min (fst wa) (fst wb)) (neg_Q one_Q)) (fst wb) := by { linarith isorderedfield_Q } in
+          inTrunc (plus_Q (Q_min (fst wa) (fst wb)) (neg_Q one_Q),
+            (lower_down x _ (fst wa) pa (snd wa), lower_down y _ (fst wb) pb (snd wb))))
+        y.cut_lower_inhabited)
+    x.cut_lower_inhabited
+
+def cut_min (x y : Cut) : Cut :=
+  let lo : Q -> HProp.{0} :=
+    fun (q : Q) => (fst (x.lower q) * fst (y.lower q), isPropProd.{0, 0} (snd (x.lower q)) (snd (y.lower q))) in
+  let up : Q -> HProp.{0} := fun (r : Q) => (Trunc (Sum (fst (x.upper r)) (fst (y.upper r))), isPropTrunc.{0}) in
+  Cut_mk lo up
+    (cut_min_lower_inhabited x y)
+    (truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (r : Q) * fst (x.upper r)) =>
+        let u : Trunc (Sum (fst (x.upper (fst w))) (fst (y.upper (fst w)))) := inTrunc (inl (snd w)) in
+        inTrunc (fst w, u))
+      x.cut_upper_inhabited)
+    (fun (q : Q) =>
+      ((fun (l : fst (x.lower q) * fst (y.lower q)) =>
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (wa : Sigma (a : Q) * (lt_Q q a * fst (x.lower a))) =>
+             truncRecProp.{0, 0} isPropTrunc.{0}
+               (fun (wb : Sigma (b : Q) * (lt_Q q b * fst (y.lower b))) =>
+                 let m : lt_Q q (Q_min (fst wa) (fst wb)) := Q_lt_min q (fst wa) (fst wb) (fst (snd wa)) (fst (snd wb)) in
+                 let l2 : fst (x.lower (mult_Q (plus_Q q (Q_min (fst wa) (fst wb))) (inv_Q (plus_Q one_Q one_Q)))) *
+                          fst (y.lower (mult_Q (plus_Q q (Q_min (fst wa) (fst wb))) (inv_Q (plus_Q one_Q one_Q)))) :=
+                   (lower_down x _ (fst wa) (Q_mid_lt_min_l q (fst wa) (fst wb) m) (snd (snd wa)),
+                    lower_down y _ (fst wb) (Q_mid_lt_min_r q (fst wa) (fst wb) m) (snd (snd wb))) in
+                 inTrunc (mult_Q (plus_Q q (Q_min (fst wa) (fst wb))) (inv_Q (plus_Q one_Q one_Q)),
+                   (Q_mid_lt_l q (fst wa) (fst wb) (fst (snd wa)) (fst (snd wb)), l2)))
+               (fst (y.cut_lower_rounded q) (snd l)))
+           (fst (x.cut_lower_rounded q) (fst l))),
+       (fun (h : Trunc (Sigma (r : Q) * (lt_Q q r * (fst (x.lower r) * fst (y.lower r))))) =>
+         truncRecProp.{0, 0} (isPropProd.{0, 0} (snd (x.lower q)) (snd (y.lower q)))
+           (fun (w : Sigma (r : Q) * (lt_Q q r * (fst (x.lower r) * fst (y.lower r)))) =>
+             (lower_down x q (fst w) (fst (snd w)) (fst (snd (snd w))),
+              lower_down y q (fst w) (fst (snd w)) (snd (snd (snd w)))))
+           h)))
+    (fun (r : Q) =>
+      ((fun (h : Trunc (Sum (fst (x.upper r)) (fst (y.upper r)))) =>
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (s : Sum (fst (x.upper r)) (fst (y.upper r))) =>
+             match s return (_. Trunc (Sigma (q : Q) * (lt_Q q r * Trunc (Sum (fst (x.upper q)) (fst (y.upper q)))))) with
+             | inl u =>
+                 truncRecProp.{0, 0} isPropTrunc.{0}
+                   (fun (w : Sigma (q : Q) * (lt_Q q r * fst (x.upper q))) =>
+                     let u2 : Trunc (Sum (fst (x.upper (fst w))) (fst (y.upper (fst w)))) := inTrunc (inl (snd (snd w))) in
+                     inTrunc (fst w, (fst (snd w), u2)))
+                   (fst (x.cut_upper_rounded r) u)
+             | inr u =>
+                 truncRecProp.{0, 0} isPropTrunc.{0}
+                   (fun (w : Sigma (q : Q) * (lt_Q q r * fst (y.upper q))) =>
+                     let u2 : Trunc (Sum (fst (x.upper (fst w))) (fst (y.upper (fst w)))) := inTrunc (inr (snd (snd w))) in
+                     inTrunc (fst w, (fst (snd w), u2)))
+                   (fst (y.cut_upper_rounded r) u)
+             end)
+           h),
+       (fun (h : Trunc (Sigma (q : Q) * (lt_Q q r * Trunc (Sum (fst (x.upper q)) (fst (y.upper q)))))) =>
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (w : Sigma (q : Q) * (lt_Q q r * Trunc (Sum (fst (x.upper q)) (fst (y.upper q))))) =>
+             truncRecProp.{0, 0} isPropTrunc.{0}
+               (fun (s : Sum (fst (x.upper (fst w))) (fst (y.upper (fst w)))) =>
+                 inTrunc
+                   (match s return (_. Sum (fst (x.upper r)) (fst (y.upper r))) with
+                    | inl u => inl (upper_up x (fst w) r (fst (snd w)) u)
+                    | inr u => inr (upper_up y (fst w) r (fst (snd w)) u)
+                    end))
+               (snd (snd w)))
+           h)))
+    (fun (q : Q) (l : fst (x.lower q) * fst (y.lower q)) (u : Trunc (Sum (fst (x.upper q)) (fst (y.upper q)))) =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (s : Sum (fst (x.upper q)) (fst (y.upper q))) =>
+          match s return (_. Empty) with
+          | inl u2 => x.cut_disjoint q (fst l) u2
+          | inr u2 => y.cut_disjoint q (snd l) u2
+          end)
+        u)
+    (fun (q r : Q) (p : lt_Q q r) =>
+      truncRecProp.{0, 0} isPropTrunc.{0}
+        (fun (s : Sum (fst (x.lower q)) (fst (x.upper r))) =>
+          match s return (_. Trunc (Sum (fst (x.lower q) * fst (y.lower q)) (Trunc (Sum (fst (x.upper r)) (fst (y.upper r)))))) with
+          | inl lx =>
+              truncRecProp.{0, 0} isPropTrunc.{0}
+                (fun (t : Sum (fst (y.lower q)) (fst (y.upper r))) =>
+                  inTrunc
+                    (match t return (_. Sum (fst (x.lower q) * fst (y.lower q)) (Trunc (Sum (fst (x.upper r)) (fst (y.upper r))))) with
+                     | inl ly => inl (lx, ly)
+                     | inr uy => inr (inTrunc (inr uy))
+                     end))
+                (y.cut_located q r p)
+          | inr ux => inTrunc (inr (inTrunc (inl ux)))
+          end)
+        (x.cut_located q r p))
+
+theorem cut_max_upper_inhabited (x y : Cut) : Trunc (Sigma (r : Q) * (fst (x.upper r) * fst (y.upper r))) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (wa : Sigma (a : Q) * fst (x.upper a)) =>
+      truncRecProp.{0, 0} isPropTrunc.{0}
+        (fun (wb : Sigma (b : Q) * fst (y.upper b)) =>
+          let ma : le_Q (fst wa) (Q_max (fst wa) (fst wb)) := Q_le_max_l (fst wa) (fst wb) in
+          let mb : le_Q (fst wb) (Q_max (fst wa) (fst wb)) := Q_le_max_r (fst wa) (fst wb) in
+          let pa : lt_Q (fst wa) (plus_Q (Q_max (fst wa) (fst wb)) one_Q) := by { linarith isorderedfield_Q } in
+          let pb : lt_Q (fst wb) (plus_Q (Q_max (fst wa) (fst wb)) one_Q) := by { linarith isorderedfield_Q } in
+          inTrunc (plus_Q (Q_max (fst wa) (fst wb)) one_Q,
+            (upper_up x (fst wa) _ pa (snd wa), upper_up y (fst wb) _ pb (snd wb))))
+        y.cut_upper_inhabited)
+    x.cut_upper_inhabited
+
+def cut_max (x y : Cut) : Cut :=
+  let lo : Q -> HProp.{0} := fun (q : Q) => (Trunc (Sum (fst (x.lower q)) (fst (y.lower q))), isPropTrunc.{0}) in
+  let up : Q -> HProp.{0} :=
+    fun (r : Q) => (fst (x.upper r) * fst (y.upper r), isPropProd.{0, 0} (snd (x.upper r)) (snd (y.upper r))) in
+  Cut_mk lo up
+    (truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (q : Q) * fst (x.lower q)) =>
+        let l : Trunc (Sum (fst (x.lower (fst w))) (fst (y.lower (fst w)))) := inTrunc (inl (snd w)) in
+        inTrunc (fst w, l))
+      x.cut_lower_inhabited)
+    (cut_max_upper_inhabited x y)
+    (fun (q : Q) =>
+      ((fun (h : Trunc (Sum (fst (x.lower q)) (fst (y.lower q)))) =>
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (s : Sum (fst (x.lower q)) (fst (y.lower q))) =>
+             match s return (_. Trunc (Sigma (r : Q) * (lt_Q q r * Trunc (Sum (fst (x.lower r)) (fst (y.lower r)))))) with
+             | inl l =>
+                 truncRecProp.{0, 0} isPropTrunc.{0}
+                   (fun (w : Sigma (r : Q) * (lt_Q q r * fst (x.lower r))) =>
+                     let l2 : Trunc (Sum (fst (x.lower (fst w))) (fst (y.lower (fst w)))) := inTrunc (inl (snd (snd w))) in
+                     inTrunc (fst w, (fst (snd w), l2)))
+                   (fst (x.cut_lower_rounded q) l)
+             | inr l =>
+                 truncRecProp.{0, 0} isPropTrunc.{0}
+                   (fun (w : Sigma (r : Q) * (lt_Q q r * fst (y.lower r))) =>
+                     let l2 : Trunc (Sum (fst (x.lower (fst w))) (fst (y.lower (fst w)))) := inTrunc (inr (snd (snd w))) in
+                     inTrunc (fst w, (fst (snd w), l2)))
+                   (fst (y.cut_lower_rounded q) l)
+             end)
+           h),
+       (fun (h : Trunc (Sigma (r : Q) * (lt_Q q r * Trunc (Sum (fst (x.lower r)) (fst (y.lower r)))))) =>
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (w : Sigma (r : Q) * (lt_Q q r * Trunc (Sum (fst (x.lower r)) (fst (y.lower r))))) =>
+             truncRecProp.{0, 0} isPropTrunc.{0}
+               (fun (s : Sum (fst (x.lower (fst w))) (fst (y.lower (fst w)))) =>
+                 inTrunc
+                   (match s return (_. Sum (fst (x.lower q)) (fst (y.lower q))) with
+                    | inl l => inl (lower_down x q (fst w) (fst (snd w)) l)
+                    | inr l => inr (lower_down y q (fst w) (fst (snd w)) l)
+                    end))
+               (snd (snd w)))
+           h)))
+    (fun (r : Q) =>
+      ((fun (u : fst (x.upper r) * fst (y.upper r)) =>
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (wa : Sigma (a : Q) * (lt_Q a r * fst (x.upper a))) =>
+             truncRecProp.{0, 0} isPropTrunc.{0}
+               (fun (wb : Sigma (b : Q) * (lt_Q b r * fst (y.upper b))) =>
+                 let m : lt_Q (Q_max (fst wa) (fst wb)) r := Q_max_lt r (fst wa) (fst wb) (fst (snd wa)) (fst (snd wb)) in
+                 let u2 : fst (x.upper (mult_Q (plus_Q (Q_max (fst wa) (fst wb)) r) (inv_Q (plus_Q one_Q one_Q)))) *
+                          fst (y.upper (mult_Q (plus_Q (Q_max (fst wa) (fst wb)) r) (inv_Q (plus_Q one_Q one_Q)))) :=
+                   (upper_up x (fst wa) _ (Q_mid_gt_max_l r (fst wa) (fst wb) m) (snd (snd wa)),
+                    upper_up y (fst wb) _ (Q_mid_gt_max_r r (fst wa) (fst wb) m) (snd (snd wb))) in
+                 inTrunc (mult_Q (plus_Q (Q_max (fst wa) (fst wb)) r) (inv_Q (plus_Q one_Q one_Q)),
+                   (Q_mid_gt_r r (fst wa) (fst wb) (fst (snd wa)) (fst (snd wb)), u2)))
+               (fst (y.cut_upper_rounded r) (snd u)))
+           (fst (x.cut_upper_rounded r) (fst u))),
+       (fun (h : Trunc (Sigma (q : Q) * (lt_Q q r * (fst (x.upper q) * fst (y.upper q))))) =>
+         truncRecProp.{0, 0} (isPropProd.{0, 0} (snd (x.upper r)) (snd (y.upper r)))
+           (fun (w : Sigma (q : Q) * (lt_Q q r * (fst (x.upper q) * fst (y.upper q)))) =>
+             (upper_up x (fst w) r (fst (snd w)) (fst (snd (snd w))),
+              upper_up y (fst w) r (fst (snd w)) (snd (snd (snd w)))))
+           h)))
+    (fun (q : Q) (l : Trunc (Sum (fst (x.lower q)) (fst (y.lower q)))) (u : fst (x.upper q) * fst (y.upper q)) =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (s : Sum (fst (x.lower q)) (fst (y.lower q))) =>
+          match s return (_. Empty) with
+          | inl l2 => x.cut_disjoint q l2 (fst u)
+          | inr l2 => y.cut_disjoint q l2 (snd u)
+          end)
+        l)
+    (fun (q r : Q) (p : lt_Q q r) =>
+      truncRecProp.{0, 0} isPropTrunc.{0}
+        (fun (s : Sum (fst (x.lower q)) (fst (x.upper r))) =>
+          match s return (_. Trunc (Sum (Trunc (Sum (fst (x.lower q)) (fst (y.lower q)))) (fst (x.upper r) * fst (y.upper r)))) with
+          | inl lx => inTrunc (inl (inTrunc (inl lx)))
+          | inr ux =>
+              truncRecProp.{0, 0} isPropTrunc.{0}
+                (fun (t : Sum (fst (y.lower q)) (fst (y.upper r))) =>
+                  inTrunc
+                    (match t return (_. Sum (Trunc (Sum (fst (x.lower q)) (fst (y.lower q)))) (fst (x.upper r) * fst (y.upper r))) with
+                     | inl ly => inl (inTrunc (inr ly))
+                     | inr uy => inr (ux, uy)
+                     end))
+                (y.cut_located q r p)
+          end)
+        (x.cut_located q r p))
+
+theorem cut_min_lower (x y : Cut) (q : Q) :
+    (fst ((cut_min x y).lower q) -> fst (x.lower q) * fst (y.lower q)) *
+    (fst (x.lower q) * fst (y.lower q) -> fst ((cut_min x y).lower q)) :=
+  ((fun (l : fst (x.lower q) * fst (y.lower q)) => l), (fun (l : fst (x.lower q) * fst (y.lower q)) => l))
+
+theorem cut_max_lower (x y : Cut) (q : Q) :
+    (fst ((cut_max x y).lower q) -> Trunc (Sum (fst (x.lower q)) (fst (y.lower q)))) *
+    (Trunc (Sum (fst (x.lower q)) (fst (y.lower q))) -> fst ((cut_max x y).lower q)) :=
+  ((fun (l : Trunc (Sum (fst (x.lower q)) (fst (y.lower q)))) => l),
+   (fun (l : Trunc (Sum (fst (x.lower q)) (fst (y.lower q)))) => l))
+
+def meet_cut : Meet.{1} Cut := cut_min
+def join_cut : Join.{1} Cut := cut_max
+
+-- ============================================================================
+-- 2. The lattice order
+-- ============================================================================
+
+instance def islatticeorder_cut : IsLatticeOrder.{1, 0} le_cut meet_cut join_cut :=
+  let lb_l : Pi (x y : Cut) -> cut_le (cut_min x y) x :=
+    fun (x y : Cut) (q : Q) (l : fst (x.lower q) * fst (y.lower q)) => fst l in
+  let lb_r : Pi (x y : Cut) -> cut_le (cut_min x y) y :=
+    fun (x y : Cut) (q : Q) (l : fst (x.lower q) * fst (y.lower q)) => snd l in
+  let glb : Pi (x y z : Cut) -> cut_le z x -> cut_le z y -> cut_le z (cut_min x y) :=
+    fun (x y z : Cut) (hx : cut_le z x) (hy : cut_le z y) (q : Q) (l : fst (z.lower q)) => (hx q l, hy q l) in
+  let ub_l : Pi (x y : Cut) -> cut_le x (cut_max x y) :=
+    fun (x y : Cut) (q : Q) (l : fst (x.lower q)) =>
+      let m : Trunc (Sum (fst (x.lower q)) (fst (y.lower q))) := inTrunc (inl l) in m in
+  let ub_r : Pi (x y : Cut) -> cut_le y (cut_max x y) :=
+    fun (x y : Cut) (q : Q) (l : fst (y.lower q)) =>
+      let m : Trunc (Sum (fst (x.lower q)) (fst (y.lower q))) := inTrunc (inr l) in m in
+  let lub : Pi (x y z : Cut) -> cut_le x z -> cut_le y z -> cut_le (cut_max x y) z :=
+    fun (x y z : Cut) (hx : cut_le x z) (hy : cut_le y z) (q : Q) (l : Trunc (Sum (fst (x.lower q)) (fst (y.lower q)))) =>
+      truncRecProp.{0, 0} (snd (z.lower q))
+        (fun (s : Sum (fst (x.lower q)) (fst (y.lower q))) =>
+          match s return (_. fst (z.lower q)) with
+          | inl l2 => hx q l2
+          | inr l2 => hy q l2
+          end)
+        l in
+  IsLatticeOrder_mk
+    (IsPartialOrder_mk (IsPreOrder_mk ishprop_cut_le cut_le_refl cut_le_trans) cut_le_antisym)
+    lb_l lb_r glb ub_l ub_r lub
+
+-- ============================================================================
+-- 3. Examples
+-- ============================================================================
+
+-- The minimum of zero and one has the lower cut of zero: a negative rational is in it; a
+-- rational below one is in their maximum.
+theorem cut_min_zero_one_lower (q : Q) (p : lt_Q q zero_Q) : fst ((cut_min cut_zero cut_one).lower q) :=
+  let k : lt_Q q one_Q := by { linarith isorderedfield_Q } in
+  (p, k)
+
+theorem cut_max_zero_one_lower (q : Q) (p : lt_Q q one_Q) : fst ((cut_max cut_zero cut_one).lower q) :=
+  let m : Trunc (Sum (fst (cut_zero.lower q)) (fst (cut_one.lower q))) := inTrunc (inr p) in m

@@ -1,0 +1,148 @@
+-- Ported from Quince: theories/Numbers/CutsConstructiveField.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Dedekind cuts are a constructive ordered field: a cut apart from zero has a reciprocal, and
+-- with the apartness ring of `Numbers.CutsApartRing` and the lattice of `Numbers.CutsMinMax` the
+-- cuts are an instance of `Hierarchy.ConstructiveOrderedField`. No excluded middle is used. The
+-- apartness is a sum, so the reciprocal is a plain match: `Numbers.CutsInv`'s reciprocal on a
+-- positive cut, and the negation of that of the negation on a negative one. A cut is invertible
+-- exactly when it is apart from zero. Quince cites the HoTT Book's section 11.2.1 (Theorem
+-- 11.2.4, Definition 11.2.7 and Theorem 11.2.8 less its Archimedean clause) for the statements
+-- only.
+--
+-- `Qed` is `theorem`; a `Definition` is `def`, and an `Example` is `theorem`. Rocq's `A <-> B`
+-- is `(A -> B) * (B -> A)`, `{y : Cut & P}` is `Sigma (y : Cut) * P`, and `x * y`, `- x`, `0`,
+-- `1` and `x ≶ y` at `Cut` are `mult_cut x y`, `neg_cut x`, `zero_cut`, `one_cut` and
+-- `apart_cut x y`. An operation class is a definition, so the `#[export] Instance` `recip_cut`
+-- is a `def`; the two `Global Instance`s of structures are declared instances (`instance def`,
+-- ADR-19). The `Univalence` context is dropped. The two ring rewrites of `cut_mult_recip`
+-- (`ring_neg_mult_r`, `ring_neg_mult_l`) are one `ring` call at `iscommutativering_cut`, and
+-- Quince's `linarith` at `Q` is Feijoa's `linarith` (issue #405). Quince's numerals `2`, `3` and
+-- `4` are `1 + 1`, `1 + 2` and `1 + 3` (`Hierarchy/Notations.v`), and `x / y` is
+-- `mult_Q x (inv_Q y)`.
+
+module Numbers.CutsConstructiveField
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.LatticeOfOrder
+import Hierarchy.ConstructiveField
+import Hierarchy.ConstructiveOrderedField
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsAddLaws
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsMultLaws
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing
+import Numbers.CutsApart
+import Numbers.CutsApartRing
+import Numbers.CutsMinMax
+import Numbers.CutsInv
+import Numbers.CutsInvLaw
+
+-- ============================================================================
+-- 1. The reciprocal
+-- ============================================================================
+
+-- The apartness is a sum, so no decision is needed.
+def cut_recip (x : Cut) (a : apart_cut x zero_cut) : Cut :=
+  match a return (_. Cut) with
+  | inl n => cut_neg (cut_inv_pos (cut_neg x) (cut_neg_pos x n))
+  | inr p => cut_inv_pos x p
+  end
+
+def recip_cut : Recip.{1, 0} Cut zero_cut apart_cut := cut_recip
+
+theorem cut_mult_recip (x : Cut) (a : apart_cut x zero_cut) : mult_cut x (cut_recip x a) = one_cut :=
+  match a return (a0. mult_cut x (cut_recip x a0) = one_cut) with
+  | inl n =>
+      let e : mult_cut x (neg_cut (cut_inv_pos (cut_neg x) (cut_neg_pos x n))) =
+              mult_cut (neg_cut x) (cut_inv_pos (cut_neg x) (cut_neg_pos x n)) :=
+        by { ring iscommutativering_cut } in
+      trans e (cut_mult_inv_pos (cut_neg x) (cut_neg_pos x n))
+  | inr p => cut_mult_inv_pos x p
+  end
+
+-- The HoTT Book's Theorem 11.2.4.
+theorem cut_apart_zero_iff_invertible (x : Cut) :
+    (apart_cut x zero_cut -> Sigma (y : Cut) * (mult_cut x y = one_cut)) *
+    ((Sigma (y : Cut) * (mult_cut x y = one_cut)) -> apart_cut x zero_cut) :=
+  ((fun (a : apart_cut x zero_cut) => (cut_recip x a, cut_mult_recip x a)),
+   (fun (ye : Sigma (y : Cut) * (mult_cut x y = one_cut)) =>
+     cut_mult_apart_zero x (fst ye)
+       (transport (fun w => apart_cut w zero_cut) (sym (snd ye)) (inr cut_zero_lt_one))))
+
+-- ============================================================================
+-- 2. The constructive ordered field
+-- ============================================================================
+
+instance def isfield_cut : IsField.{1, 0} plus_cut mult_cut zero_cut one_cut neg_cut apart_cut recip_cut :=
+  IsField_mk iscommutativering_cut isapartring_cut (inr cut_zero_lt_one) cut_mult_recip
+
+-- The HoTT Book's Theorem 11.2.8, without the Archimedean property; `Numbers.CutsOrderAlg`'s
+-- `cut_archimedean` is the traditional form, a bound by a natural number.
+instance def isconstructiveorderedfield_cut :
+    IsConstructiveOrderedField.{1, 0, 0, 0} plus_cut mult_cut zero_cut one_cut neg_cut apart_cut recip_cut
+      le_cut lt_cut meet_cut join_cut :=
+  IsConstructiveOrderedField_mk isfield_cut ispseudoorderedring_cut islatticeorder_cut
+
+-- ============================================================================
+-- 3. Examples
+-- ============================================================================
+
+-- The reciprocal of one has `1/2` in its lower cut and `2` in its upper cut.
+theorem cut_recip_one_lower :
+    fst ((cut_recip cut_one (inr cut_zero_lt_one)).lower (mult_Q one_Q (inv_Q (plus_Q one_Q one_Q)))) :=
+  let u : lt_Q one_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q one_Q))) :=
+    by { linarith isorderedfield_Q } in
+  let m : lt_Q (mult_Q (mult_Q one_Q (inv_Q (plus_Q one_Q one_Q)))
+                       (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q one_Q)))) one_Q :=
+    by { linarith isorderedfield_Q } in
+  let s : Sum (le_Q (mult_Q one_Q (inv_Q (plus_Q one_Q one_Q))) zero_Q)
+              (Sigma (b : Q) * (fst (cut_one.upper b) *
+                lt_Q (mult_Q (mult_Q one_Q (inv_Q (plus_Q one_Q one_Q))) b) one_Q)) :=
+    inr (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q one_Q)), (u, m)) in
+  inTrunc s
+
+theorem cut_recip_one_upper : fst ((cut_recip cut_one (inr cut_zero_lt_one)).upper (plus_Q one_Q one_Q)) :=
+  let p : lt_Q zero_Q (plus_Q one_Q one_Q) := by { linarith isorderedfield_Q } in
+  let l : lt_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))
+               one_Q :=
+    by { linarith isorderedfield_Q } in
+  let a0 : lt_Q zero_Q (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q))))) :=
+    by { linarith isorderedfield_Q } in
+  let g : lt_Q one_Q
+            (mult_Q (plus_Q one_Q one_Q)
+              (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))))) :=
+    by { linarith isorderedfield_Q } in
+  inTrunc (p, (mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) (inv_Q (plus_Q one_Q (plus_Q one_Q (plus_Q one_Q one_Q)))),
+    ((l, a0), g)))
