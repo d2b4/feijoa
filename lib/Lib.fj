@@ -69,3 +69,4 @@ import Numbers.CutsAdd
 import Numbers.CutsAddLaws
 import Numbers.QIntervals
 import Numbers.CutsBox
+import Numbers.CutsBoxDecide

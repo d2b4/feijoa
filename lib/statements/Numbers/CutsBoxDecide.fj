@@ -1,0 +1,41 @@
+-- Kernel-checked V1 statement snapshot for Numbers.CutsBoxDecide
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.CutsBoxDecide
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+
+def box_close_reviewed : Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (Mx : El Q) -> Pi (My : El Q) -> Pi (e : El Q) -> Pi (delta : El Q) -> Pi (hab : El ((le_Q a) b)) -> Pi (hcd : El ((le_Q c) d)) -> Pi (ma : El ((le_Q (neg_Q Mx)) a)) -> Pi (mb : El ((le_Q b) Mx)) -> Pi (mc : El ((le_Q (neg_Q My)) c)) -> Pi (md : El ((le_Q d) My)) -> Pi (pMx : El ((lt_Q zero_Q) Mx)) -> Pi (pMy : El ((lt_Q zero_Q) My)) -> Pi (wab : El ((le_Q ((plus_Q b) (neg_Q a))) e)) -> Pi (wcd : El ((le_Q ((plus_Q d) (neg_Q c))) e)) -> Pi (he : El ((lt_Q ((plus_Q ((mult_Q e) My)) ((mult_Q Mx) e))) delta)) -> Pi (s : El Q) -> Pi (s_prime : El Q) -> Pi (t : El Q) -> Pi (t_prime : El Q) -> Pi (hs : El ((le_Q a) s)) -> Pi (hs_prime : El ((le_Q s) b)) -> Pi (hu : El ((le_Q a) s_prime)) -> Pi (hu_prime : El ((le_Q s_prime) b)) -> Pi (ht : El ((le_Q c) t)) -> Pi (ht_prime : El ((le_Q t) d)) -> Pi (hv : El ((le_Q c) t_prime)) -> Pi (hv_prime : El ((le_Q t_prime) d)) -> El ((lt_Q ((mult_Q s) t)) ((plus_Q ((mult_Q s_prime) t_prime)) delta)) :=
+  Numbers.CutsBoxDecide.box_close
+
+def box_decide_eps_reviewed : Pi (delta : El Q) -> Pi (Mx : El Q) -> Pi (My : El Q) -> Pi (pd : El ((lt_Q zero_Q) delta)) -> Pi (pMx : El ((lt_Q zero_Q) Mx)) -> Pi (pMy : El ((lt_Q zero_Q) My)) -> Sigma (e : El Q) * Sigma (_ : El ((lt_Q zero_Q) e)) * El ((lt_Q ((plus_Q ((mult_Q e) My)) ((mult_Q Mx) e))) delta) :=
+  Numbers.CutsBoxDecide.box_decide_eps
+
+def box_decide_corners_reviewed : Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (Mx : El Q) -> Pi (My : El Q) -> Pi (e : El Q) -> Pi (delta : El Q) -> Pi (q : El Q) -> Pi (r : El Q) -> Pi (hab : El ((le_Q a) b)) -> Pi (hcd : El ((le_Q c) d)) -> Pi (ma : El ((le_Q (neg_Q Mx)) a)) -> Pi (mb : El ((le_Q b) Mx)) -> Pi (mc : El ((le_Q (neg_Q My)) c)) -> Pi (md : El ((le_Q d) My)) -> Pi (pMx : El ((lt_Q zero_Q) Mx)) -> Pi (pMy : El ((lt_Q zero_Q) My)) -> Pi (wab : El ((le_Q ((plus_Q b) (neg_Q a))) e)) -> Pi (wcd : El ((le_Q ((plus_Q d) (neg_Q c))) e)) -> Pi (he : El ((lt_Q ((plus_Q ((mult_Q e) My)) ((mult_Q Mx) e))) delta)) -> Pi (qr : PathP (_. El Numbers.Rationals.Q) ((plus_Q q) delta) r) -> Sum (El (((((corners_gt q) a) b) c) d)) (El (((((corners_lt r) a) b) c) d)) :=
+  Numbers.CutsBoxDecide.box_decide_corners
+
+def box_decide_box_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Pi (r : El Q) -> Pi (a0 : El Q) -> Pi (c0 : El Q) -> Pi (e : El Q) -> Pi (a1 : El Q) -> Pi (c1 : El Q) -> Pi (la0 : El (fst ((Numbers.Cuts.Cut_lower x) a0))) -> Pi (ua0 : El (fst ((Numbers.Cuts.Cut_upper x) ((plus_Q a0) one_Q)))) -> Pi (lc0 : El (fst ((Numbers.Cuts.Cut_lower y) c0))) -> Pi (uc0 : El (fst ((Numbers.Cuts.Cut_upper y) ((plus_Q c0) one_Q)))) -> Pi (la1 : El (fst ((Numbers.Cuts.Cut_lower x) a1))) -> Pi (ua1 : El (fst ((Numbers.Cuts.Cut_upper x) ((plus_Q a1) e)))) -> Pi (lc1 : El (fst ((Numbers.Cuts.Cut_lower y) c1))) -> Pi (uc1 : El (fst ((Numbers.Cuts.Cut_upper y) ((plus_Q c1) e)))) -> Pi (he : El ((lt_Q ((plus_Q ((mult_Q e) ((Q_max (neg_Q c0)) ((plus_Q c0) one_Q)))) ((mult_Q ((Q_max (neg_Q a0)) ((plus_Q a0) one_Q))) e))) ((plus_Q r) (neg_Q q)))) -> Sum (Sigma (B : El ((Box x) y)) * El (((((corners_gt q) (((Numbers.CutsBox.Box_box_a x) y) B)) (((Numbers.CutsBox.Box_box_b x) y) B)) (((Numbers.CutsBox.Box_box_c x) y) B)) (((Numbers.CutsBox.Box_box_d x) y) B))) (Sigma (B : El ((Box x) y)) * El (((((corners_lt r) (((Numbers.CutsBox.Box_box_a x) y) B)) (((Numbers.CutsBox.Box_box_b x) y) B)) (((Numbers.CutsBox.Box_box_c x) y) B)) (((Numbers.CutsBox.Box_box_d x) y) B))) :=
+  Numbers.CutsBoxDecide.box_decide_box
+
+def box_decide_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Pi (r : El Q) -> Pi (_ : El ((lt_Q q) r)) -> Trunc (Sum (Sigma (B : El ((Box x) y)) * El (((((corners_gt q) (((Numbers.CutsBox.Box_box_a x) y) B)) (((Numbers.CutsBox.Box_box_b x) y) B)) (((Numbers.CutsBox.Box_box_c x) y) B)) (((Numbers.CutsBox.Box_box_d x) y) B))) (Sigma (B : El ((Box x) y)) * El (((((corners_lt r) (((Numbers.CutsBox.Box_box_a x) y) B)) (((Numbers.CutsBox.Box_box_b x) y) B)) (((Numbers.CutsBox.Box_box_c x) y) B)) (((Numbers.CutsBox.Box_box_d x) y) B)))) :=
+  Numbers.CutsBoxDecide.box_decide
