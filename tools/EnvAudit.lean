@@ -189,7 +189,15 @@ def costRatchets : List CostRatchet := [
   -- `Fin.cases` helper remains (issue #125).
   { label := "ExtractReduce"
     roots := [`Feijoa.Extract.extWhnfTm, `Feijoa.Extract.extNormTy]
-    allow := [] }
+    allow := [] },
+  -- The bidirectional checker (issue #412): it builds the `Glue`, `truncRec` and `quotRec`
+  -- premise types, `reflId` and `Φ.dshift` through `FastSubst/Reducts.lean`, so no `Fin.cases`
+  -- helper is left. `checkDecl`'s level-scope test `Decl.lvlScoped` reaches `Lvl.inScope`, whose
+  -- `.lvar` case is `decide (i < u)`: one comparison per level variable, once per declaration.
+  { label := "Check"
+    roots := [`Feijoa.Kernel.checkTyWf, `Feijoa.Kernel.bidir, `Feijoa.Kernel.inferType,
+      `Feijoa.Kernel.checkType, `Feijoa.Kernel.checkDecl, `Feijoa.Kernel.checkSig]
+    allow := [("Feijoa.Syntax.Lvl.inScope._f", ["Decidable.decide"])] }
 ]
 
 /-- The partial applications (`pap`, each allocating a closure) and the applications of unknown
