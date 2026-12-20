@@ -87,11 +87,12 @@ theorem elabV2Decl_specs_congr {fuel : Nat} {mod : ModName} {ss1 ss2 : List V2Im
     (hOk : elabV2Decl fuel mod ss1 globals d = .ok r) :
     elabV2Decl fuel mod ss2 globals d = .ok r := by
   unfold elabV2Decl at hOk ⊢
-  have hCore : (fun eager => elabV2DeclCore fuel mod ss1 globals d eager) =
-      (fun eager => elabV2DeclCore fuel mod ss2 globals d eager) :=
-    funext fun eager => elabV2DeclCore_specs_congr h globals d eager
+  have hCore : (fun eager => elabV2DeclCore fuel mod ss1 globals d.eraseSpan eager) =
+      (fun eager => elabV2DeclCore fuel mod ss2 globals d.eraseSpan eager) :=
+    funext fun eager => elabV2DeclCore_specs_congr h globals d.eraseSpan eager
   rw [hCore] at hOk
-  cases hRun : elabWithSameHeadFallback (fun eager => elabV2DeclCore fuel mod ss2 globals d eager) with
+  cases hRun : elabWithSameHeadFallback
+      (fun eager => elabV2DeclCore fuel mod ss2 globals d.eraseSpan eager) with
   | error e => rw [hRun] at hOk; cases hOk
   | ok v => rw [hRun] at hOk; exact hOk
 

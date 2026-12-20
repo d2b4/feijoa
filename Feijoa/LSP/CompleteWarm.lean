@@ -1,27 +1,33 @@
 import Feijoa.LSP.Complete
+import Feijoa.LSP.DeclSpan
 
 /-!
 # Warm Completeness of `feijoa lsp`'s Checked Verdict (`Feijoa.LSP.CompleteWarm`, Issue #416)
 
 `Feijoa.LSP.Complete` proves that batch acceptance makes the server mark a cold document checked.
-This file proves it for a document whose module has stored declaration checkpoints, when the
-checkpoints the server reuses hold the new text's declarations exactly, spans included.
+This file proves it for a document whose module has stored declaration checkpoints.
 
-The spans matter because both elaborators take the declaration's span and the `SDecl` and the
-kernel's `CheckedDecl` store it, so after a line shift above a reused declaration the server's state
-differs from batch's in those spans, and no theorem says the elaborators ignore them. Import-spec
-spans are covered: `elabV2Decl_specs_congr` (`Feijoa.LSP.CheckpointElab`).
+The server reuses a checkpoint whose declaration equals the new text's up to its span
+(`matchDeclPrefix`), and keeps the span stored with it, so after an edit that moves a reused
+declaration (a line added above it, a change of indentation) the server's check state differs from
+batch's in the spans that `CheckedDecl.source` keeps. `Feijoa.LSP.DeclSpan` proves that
+elaboration, validation and kernel checking ignore declaration spans, so the theorems here cover
+moved declarations. Import-spec spans are covered too: `elabV2Decl_specs_congr`
+(`Feijoa.LSP.CheckpointElab`).
 
 1. **Batch acceptance gives the server's warm steps (`[propext, Quot.sound]`):**
    `checkDeclsIncremental_warm_complete`: given stored checkpoints that pass the validator, the
    kernel and elaboration from the dependency state (what `DeclPrefixEntryInv` records), when the
    batch elaborator, validator and kernel accept `ds` from that state and a leading part `pre` of
-   the checkpoints holds `ds.take pre.length`, `checkDeclsIncremental` started from the end of `pre`
-   accepts the rest of `ds` and ends in batch's globals, metadata environment and check state. Its
-   statement names no `DeclPrefixEntry`, whose dependency sources are `String`s.
-2. **Warm completeness of `analyzeDocument`:** `analyzeDocument_checkedOk_complete`. It names the
-   `String` server state, so it depends on `Classical.choice` and is not pinned (ADR-05). The cold
-   theorem is its case with no stored checkpoints.
+   the checkpoints holds `ds.take pre.length` up to declaration spans, `checkDeclsIncremental`
+   started from the end of `pre` accepts the rest of `ds` and ends in batch's globals, metadata
+   environment and check state, the last up to the spans of checked declarations' sources
+   (`eraseStateSpans`). Its statement names no `DeclPrefixEntry`, whose dependency sources are
+   `String`s.
+2. **Warm completeness of `analyzeDocument`:** `analyzeDocument_checkedOk_complete`, with no
+   hypothesis on the stored checkpoints beyond `ServerStateInv`. It names the `String` server
+   state, so it depends on `Classical.choice` and is not pinned (ADR-05). The cold theorem is its
+   case with no stored checkpoints.
 -/
 
 namespace Feijoa.LSP
@@ -96,15 +102,15 @@ theorem checkpointsValid_prefix {fuel : Nat} {curMod : ModName} {impSpecs : List
 
 /-! ## 2. The `String`-Free Core -/
 
-/-- **Completeness of resuming from stored checkpoints (issue #416):** let stored checkpoints
+/-- **Completeness of resuming from stored checkpoints (issues #416, #439):** let stored checkpoints
     `pre ++ rest` run from the state after the dependencies `(globalsDeps, metaEnvDeps, stDeps)`
     through the validator and kernel (`CheckpointsValid`) and through elaboration
     (`CheckpointsElab`), under import specs `ss` equal to `impSpecs` up to spans; `DeclPrefixEntryInv`
     gives both. Suppose the batch elaborator, skeleton validator and kernel accept `ds` from that
-    state, and `pre` holds the first `pre.length` declarations of `ds` exactly. Then
+    state, and `pre` holds the first `pre.length` declarations of `ds` up to their spans. Then
     `checkDeclsIncremental`, started from the state stored at the end of `pre` on the remaining
-    declarations, accepts them and ends in the globals, metadata environment and check state that
-    batch ends in. -/
+    declarations, accepts them and ends in the globals and metadata environment that batch ends
+    in, and in its check state up to the spans of checked declarations' sources. -/
 theorem checkDeclsIncremental_warm_complete {fuel : Nat} {curMod : ModName}
     {ss impSpecs : List V2ImportSpec} {metaEnvDeps metaEnvCk metaEnvEnd : V2MetaEnv}
     {globalsDeps globalsCk globalsEnd : List GlobalInfo} {stDeps stCk stEnd : CheckState}
@@ -115,32 +121,43 @@ theorem checkDeclsIncremental_warm_complete {fuel : Nat} {curMod : ModName}
     (hElab : elabV2Decls fuel curMod impSpecs globalsDeps ds = .ok (sds, globalsEnd))
     (hVal : checkV2DeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps ds sds = .ok metaEnvEnd)
     (hChk : checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps sds = .ok stEnd)
-    (hSame : pre.map (·.v2Decl) = ds.take pre.length) :
-    ∃ cks, checkDeclsIncremental fuel curMod impSpecs
+    (hSame : pre.map (·.v2Decl.eraseSpan) = (ds.take pre.length).map V2Decl.eraseSpan) :
+    ∃ cks stEnd', checkDeclsIncremental fuel curMod impSpecs
       (match pre.getLast? with | some ck => ck.globalsAfter | none => globalsDeps)
       (match pre.getLast? with | some ck => ck.metaEnvAfter | none => metaEnvDeps)
       (match pre.getLast? with | some ck => ck.checkStateAfter | none => stDeps)
-      (ds.drop pre.length) [] = .allOk cks globalsEnd metaEnvEnd stEnd := by
+      (ds.drop pre.length) [] = .allOk cks globalsEnd metaEnvEnd stEnd' ∧
+      eraseStateSpans stEnd' = eraseStateSpans stEnd := by
   have hCVpre := checkpointsValid_prefix (checkpointsValid_congr_specs hSpecs hCV)
   have hCEpre := checkpointsElab_prefix (checkpointsElab_congr_specs hSpecs hCE)
   obtain ⟨hPreVal, hPreChk⟩ := checkpointsValid_to_checks hCVpre
   have hPreElab := checkpointsElab_to_elab hCEpre
-  rw [hSame] at hPreVal hPreElab
+  have hSame' : (pre.map (·.v2Decl)).map V2Decl.eraseSpan = (ds.take pre.length).map V2Decl.eraseSpan := by
+    rw [List.map_map]; exact hSame
   rw [← List.take_append_drop pre.length ds] at hElab hVal
   obtain ⟨s1, s2, gMid, hE1, hE2, hSds, hLen⟩ := elabV2Decls_append_split hElab
-  rw [hPreElab] at hE1
-  simp only [Except.ok.injEq, Prod.mk.injEq] at hE1
-  obtain ⟨rfl, rfl⟩ := hE1
   subst hSds
+  -- The checkpoints' elaboration, moved to the new spans, is batch's on `ds.take pre.length`.
+  obtain ⟨s1', hE1', hS1⟩ := elabV2Decls_eraseSpans hSame' hPreElab
+  rw [hE1] at hE1'
+  simp only [Except.ok.injEq, Prod.mk.injEq] at hE1'
+  obtain ⟨rfl, hG⟩ := hE1'
+  rw [hG] at hE2
+  -- The stored metadata environment is batch's.
   obtain ⟨envMid, hV1, hV2⟩ := checkV2DeclsMatches_append_split hLen hVal
-  rw [hPreVal] at hV1
-  simp only [Except.ok.injEq] at hV1
-  subst hV1
+  have hV1' := checkV2DeclsMatches_eraseSpans hSame' hS1 hPreVal
+  rw [hV1] at hV1'
+  simp only [Except.ok.injEq] at hV1'
+  subst hV1'
+  -- The stored check state is batch's up to spans, and the rest checks alike from it.
   obtain ⟨stMid, hC1, hC2⟩ := checkModDecls_append_split hChk
-  rw [hPreChk] at hC1
-  simp only [Except.ok.injEq] at hC1
-  subst hC1
-  exact checkDeclsIncremental_complete [] hE2 hV2 hC2
+  obtain ⟨stMid', hC1', hMid⟩ := checkModDecls_eraseSpans rfl hS1 hPreChk
+  rw [hC1] at hC1'
+  simp only [Except.ok.injEq] at hC1'
+  subst hC1'
+  obtain ⟨stEnd', hC2', hEnd⟩ := checkModDecls_eraseSpans hMid.symm rfl hC2
+  obtain ⟨cks, hI⟩ := checkDeclsIncremental_complete [] hE2 hV2 hC2'
+  exact ⟨cks, stEnd', hI, hEnd.symm⟩
 
 /-! ## 3. Warm Completeness of `analyzeDocument` -/
 
@@ -180,26 +197,29 @@ theorem lookupDeclPrefix_cases (st : ServerState) (depEntry : ModPrefixEntry)
       cases (matchDeclPrefix hit.checkpoints rootMod.decls).getLast? <;> rfl
 
 /-- The checkpoints `matchDeclPrefix` keeps from `cks` for `ds` hold the leading declarations of
-    `ds` exactly, spans included. It holds when `cks` is empty (a cold module), and when each kept
-    declaration starts at the line and column it had when its checkpoint was created: reuse stores
-    the old checkpoint unchanged, so its span is not refreshed. In particular it holds when the
-    text before the last kept declaration has not changed since those declarations were first
-    checked. A column shift of a kept declaration, or any check after an edit that moved one (such
-    as a comment line added above it), falls outside it until the declaration is checked again. -/
-def ReusedDeclsExact (cks : List DeclCheckpoint) (ds : List V2Decl) : Prop :=
-  (matchDeclPrefix cks ds).map (·.v2Decl) = ds.take (matchDeclPrefix cks ds).length
+    `ds` up to their spans. -/
+theorem matchDeclPrefix_eraseSpan :
+    ∀ (cks : List DeclCheckpoint) (ds : List V2Decl),
+      (matchDeclPrefix cks ds).map (·.v2Decl.eraseSpan) =
+        (ds.take (matchDeclPrefix cks ds).length).map V2Decl.eraseSpan
+  | [], _ => by simp [matchDeclPrefix]
+  | _ :: _, [] => by simp [matchDeclPrefix]
+  | ck :: cks, d :: ds => by
+      unfold matchDeclPrefix
+      cases hB : V2Decl.beqNoSpan ck.v2Decl d with
+      | false => simp
+      | true =>
+          simp only [↓reduceIte, List.map_cons, List.length_cons, List.take_succ_cons]
+          rw [V2Decl.beqNoSpan_eq hB, matchDeclPrefix_eraseSpan cks ds]
 
-/-- **Warm completeness of `analyzeDocument` (issue #416):** if the batch checker accepts `root`
-    over the files the server would use (`effectiveFilesFor`, with the same fuel), and every stored
-    declaration-prefix entry for `root` keeps only checkpoints that hold the new text's
-    declarations exactly (`ReusedDeclsExact`), then `analyzeDocument` marks `uri` checked.
-    `ServerStateInv` makes the reused checkpoints agree with batch. With no stored checkpoints the
-    hypothesis holds trivially, which is the cold theorem `analyzeDocument_checkedOk_complete_cold`. -/
+/-- **Warm completeness of `analyzeDocument` (issues #416, #439):** if the batch checker accepts
+    `root` over the files the server would use (`effectiveFilesFor`, with the same fuel), then
+    `analyzeDocument` marks `uri` checked. `ServerStateInv` makes the reused checkpoints agree with
+    batch up to declaration spans, which checking ignores (`Feijoa.LSP.DeclSpan`). It generalizes
+    the cold theorem `analyzeDocument_checkedOk_complete_cold`. -/
 theorem analyzeDocument_checkedOk_complete {disk : WorkspaceDiskMap} {st : ServerState}
     {uri : String} {version? : Option Nat} {text : String} {root : ModName} {r : CheckV2Report}
     (hInv : ServerStateInv st)
-    (hExact : ∀ e ∈ st.declPrefixCache, modNameEq e.mod root = true →
-      ∀ rootMod, parseV2Chars text.toList = .ok rootMod → ReusedDeclsExact e.checkpoints rootMod.decls)
     (hBatch : checkV2CharModules (filesToCharMap (effectiveFilesFor disk st uri version? text root))
       root st.fuel = .ok r) :
     (findSnapshot (analyzeDocument disk st uri version? text).1 uri).map (·.checkedOk) = some true := by
@@ -223,16 +243,16 @@ theorem analyzeDocument_checkedOk_complete {disk : WorkspaceDiskMap} {st : Serve
     resolveDepsPrefix_complete
       (stOpen := { st with openDocs := upsertOpenDoc st.openDocs ({ uri, version?, text, modName? := some rootMod.name } : OpenDoc) })
       hInv.modCacheOk hDepsParsed hDepsChk
-  have hTail : ∃ pre g m s cks,
+  have hTail : ∃ pre g m s cks stE,
       lookupDeclPrefix stAfter entry
         (deps.map fun dm => (dm.name, (effectiveFilesFor disk st uri version? text rootMod.name
           (modNameToPath dm.name)).getD "")) rootMod = (pre, g, m, s) ∧
       checkDeclsIncremental st.fuel rootMod.name rootMod.effectiveImportSpecs g m s
-        (rootMod.decls.drop pre.length) [] = .allOk cks globalsEnd metaEnvEnd stEnd := by
+        (rootMod.decls.drop pre.length) [] = .allOk cks globalsEnd metaEnvEnd stE := by
     rcases lookupDeclPrefix_cases stAfter entry _ rootMod with
       hNone | ⟨hit, hMem, hMod, hSrc, hFuelHit, hSpecs, hEq⟩
     · obtain ⟨cks, hI⟩ := checkDeclsIncremental_complete [] hElab hVal hChk
-      refine ⟨[], _, _, _, cks, hNone, ?_⟩
+      refine ⟨[], _, _, _, cks, stEnd, hNone, ?_⟩
       rw [hGlob, hMeta, hSt]
       exact hI
     · rw [hDecl] at hMem
@@ -246,12 +266,12 @@ theorem analyzeDocument_checkedOk_complete {disk : WorkspaceDiskMap} {st : Serve
       simp only [Except.ok.injEq, Prod.mk.injEq] at hChk0
       obtain ⟨_, rfl, rfl, rfl⟩ := hChk0
       rw [hFuelEq, hModEq, hRest] at hCV hCE
-      obtain ⟨cks, hI⟩ := checkDeclsIncremental_warm_complete hCV hCE hSpecs hElab hVal hChk
-        (hExact hit hMem hMod rootMod hParse)
-      refine ⟨_, _, _, _, cks, hEq, ?_⟩
+      obtain ⟨cks, stE, hI, _⟩ := checkDeclsIncremental_warm_complete hCV hCE hSpecs hElab hVal hChk
+        (matchDeclPrefix_eraseSpan hit.checkpoints rootMod.decls)
+      refine ⟨_, _, _, _, cks, stE, hEq, ?_⟩
       rw [hGlob, hMeta, hSt]
       exact hI
-  obtain ⟨pre, g, m, s, cks, hLDP, hIncr⟩ := hTail
+  obtain ⟨pre, g, m, s, cks, stE, hLDP, hIncr⟩ := hTail
   unfold analyzeDocument
   simp only [hParse]
   simp only [hLoad, List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,

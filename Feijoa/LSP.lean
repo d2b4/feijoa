@@ -7,6 +7,7 @@ import Feijoa.LSP.BeqSound
 import Feijoa.LSP.Sound
 import Feijoa.LSP.CheckpointElab
 import Feijoa.LSP.Complete
+import Feijoa.LSP.DeclSpan
 import Feijoa.LSP.CompleteWarm
 
 /-!
@@ -19,5 +20,5 @@ Re-exports Feijoa's Phase 7b (`V3`) Language Server Protocol layer:
 - `Feijoa.LSP.IO`: thin total stdio transport & bounded workspace `.fj` scanner (`runLspServer`)
 - `Feijoa.LSP.BeqSound` & `Feijoa.LSP.Sound`: end-to-end soundness of `V2Decl.beqNoSpan`, `checkDepsPrefix`, `checkDeclsIncremental`, `analyzeDocument`, and `handleMessage` (Issue #138)
 - `Feijoa.LSP.Complete`: cold completeness of the checked verdict: batch acceptance gives every step of the server's cold path, and `analyzeDocument` marks the document checked (Issue #205)
-- `Feijoa.LSP.CheckpointElab` & `Feijoa.LSP.CompleteWarm`: warm completeness: resuming from stored declaration checkpoints that hold the new text's declarations exactly accepts what batch accepts (Issue #416)
+- `Feijoa.LSP.CheckpointElab`, `Feijoa.LSP.DeclSpan` & `Feijoa.LSP.CompleteWarm`: warm completeness: resuming from stored declaration checkpoints that hold the new text's declarations up to their spans accepts what batch accepts, since checking ignores declaration spans (Issues #416, #439)
 -/

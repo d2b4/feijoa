@@ -467,6 +467,12 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.LSP.analyzeDocument_checkedOk_complete_cold",
     # Issue #416: resuming from stored declaration checkpoints accepts what batch accepts
     "Feijoa.LSP.checkDeclsIncremental_warm_complete",
+    # Issue #439: checking ignores declaration spans
+    "Feijoa.LSP.elabDecl_respan",
+    "Feijoa.LSP.checkModDecls_eraseSpans",
+    "Feijoa.LSP.checkV2DeclsMatches_eraseSpans",
+    "Feijoa.LSP.elabV2Decl_respan",
+    "Feijoa.LSP.elabV2Decls_eraseSpans",
     # Issue #150: PrettyV1 parseChars round-trip & ElabIR binder-hygiene / hint-reconstruction specs
     "Feijoa.Frontend.V2.lexChars_prettySModuleChars",
     "Feijoa.Frontend.V2.parseChars_prettySModuleChars",

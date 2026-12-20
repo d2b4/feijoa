@@ -3955,13 +3955,64 @@ example :
       Feijoa.Frontend.V2.checkV2DeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps ds sds =
         .ok metaEnvEnd →
       Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps sds = .ok stEnd →
-      pre.map (·.v2Decl) = ds.take pre.length →
-      ∃ cks, Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs
+      pre.map (·.v2Decl.eraseSpan) = (ds.take pre.length).map Feijoa.Frontend.V2.V2Decl.eraseSpan →
+      ∃ cks stEnd', Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs
         (match pre.getLast? with | some ck => ck.globalsAfter | none => globalsDeps)
         (match pre.getLast? with | some ck => ck.metaEnvAfter | none => metaEnvDeps)
         (match pre.getLast? with | some ck => ck.checkStateAfter | none => stDeps)
-        (ds.drop pre.length) [] = .allOk cks globalsEnd metaEnvEnd stEnd :=
+        (ds.drop pre.length) [] = .allOk cks globalsEnd metaEnvEnd stEnd' ∧
+        Feijoa.LSP.eraseStateSpans stEnd' = Feijoa.LSP.eraseStateSpans stEnd :=
   @Feijoa.LSP.checkDeclsIncremental_warm_complete
+
+/-! Issue #439: checking ignores declaration spans, so reused checkpoints of moved declarations
+    agree with batch -/
+
+example :
+    ∀ {syms : List Feijoa.Frontend.SymEntry} {curMod : Feijoa.Frontend.ModName}
+      {impMods : List Feijoa.Frontend.ModName} {sd : Feijoa.Frontend.SDecl}
+      {d : Feijoa.Syntax.Decl} (s : Feijoa.Frontend.Span),
+      Feijoa.Frontend.elabDecl syms curMod impMods sd = .ok d →
+      Feijoa.Frontend.elabDecl syms curMod impMods { sd with span := s } = .ok d :=
+  @Feijoa.LSP.elabDecl_respan
+
+example :
+    ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName} {impMods : List Feijoa.Frontend.ModName}
+      {st1 st2 st1' : Feijoa.Frontend.CheckState} {sds1 sds2 : List Feijoa.Frontend.SDecl},
+      Feijoa.LSP.eraseStateSpans st1 = Feijoa.LSP.eraseStateSpans st2 →
+      sds1.map Feijoa.LSP.eraseSDeclSpan = sds2.map Feijoa.LSP.eraseSDeclSpan →
+      Feijoa.Frontend.checkModDecls fuel curMod impMods st1 sds1 = .ok st1' →
+      ∃ st2', Feijoa.Frontend.checkModDecls fuel curMod impMods st2 sds2 = .ok st2' ∧
+        Feijoa.LSP.eraseStateSpans st1' = Feijoa.LSP.eraseStateSpans st2' :=
+  @Feijoa.LSP.checkModDecls_eraseSpans
+
+example :
+    ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.V2.V2ImportSpec}
+      {env envEnd : Feijoa.Frontend.V2.V2MetaEnv} {ds1 ds2 : List Feijoa.Frontend.V2.V2Decl}
+      {sds1 sds2 : List Feijoa.Frontend.SDecl},
+      ds1.map Feijoa.Frontend.V2.V2Decl.eraseSpan = ds2.map Feijoa.Frontend.V2.V2Decl.eraseSpan →
+      sds1.map Feijoa.LSP.eraseSDeclSpan = sds2.map Feijoa.LSP.eraseSDeclSpan →
+      Feijoa.Frontend.V2.checkV2DeclsMatches fuel curMod ss env ds1 sds1 = .ok envEnd →
+      Feijoa.Frontend.V2.checkV2DeclsMatches fuel curMod ss env ds2 sds2 = .ok envEnd :=
+  @Feijoa.LSP.checkV2DeclsMatches_eraseSpans
+
+example :
+    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.V2.V2ImportSpec}
+      {globals : List Feijoa.Frontend.V2.GlobalInfo} {d1 d2 : Feijoa.Frontend.V2.V2Decl}
+      {sd : Feijoa.Frontend.SDecl} {gi : Feijoa.Frontend.V2.GlobalInfo},
+      d1.eraseSpan = d2.eraseSpan →
+      Feijoa.Frontend.V2.elabV2Decl fuel mod ss globals d1 = .ok (sd, gi) →
+      Feijoa.Frontend.V2.elabV2Decl fuel mod ss globals d2 = .ok ({ sd with span := d2.span }, gi) :=
+  @Feijoa.LSP.elabV2Decl_respan
+
+example :
+    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.V2.V2ImportSpec}
+      {g gEnd : List Feijoa.Frontend.V2.GlobalInfo} {ds1 ds2 : List Feijoa.Frontend.V2.V2Decl}
+      {sds1 : List Feijoa.Frontend.SDecl},
+      ds1.map Feijoa.Frontend.V2.V2Decl.eraseSpan = ds2.map Feijoa.Frontend.V2.V2Decl.eraseSpan →
+      Feijoa.Frontend.V2.elabV2Decls fuel mod ss g ds1 = .ok (sds1, gEnd) →
+      ∃ sds2, Feijoa.Frontend.V2.elabV2Decls fuel mod ss g ds2 = .ok (sds2, gEnd) ∧
+        sds1.map Feijoa.LSP.eraseSDeclSpan = sds2.map Feijoa.LSP.eraseSDeclSpan :=
+  @Feijoa.LSP.elabV2Decls_eraseSpans
 
 #print axioms Feijoa.LSP.V2Decl.beqNoSpan_eq
 #print axioms Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq
@@ -3976,6 +4027,11 @@ example :
 #print axioms Feijoa.LSP.checkV2CharModules_coldPath
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_complete_cold
 #print axioms Feijoa.LSP.checkDeclsIncremental_warm_complete
+#print axioms Feijoa.LSP.elabDecl_respan
+#print axioms Feijoa.LSP.checkModDecls_eraseSpans
+#print axioms Feijoa.LSP.checkV2DeclsMatches_eraseSpans
+#print axioms Feijoa.LSP.elabV2Decl_respan
+#print axioms Feijoa.LSP.elabV2Decls_eraseSpans
 
 /-! ## Issue #150: `PrettyV1` `parseChars` Round-Trip & `ElabIR` Binder-Hygiene / Hint-Reconstruction Specs -/
 

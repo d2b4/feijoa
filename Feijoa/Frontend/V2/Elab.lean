@@ -3572,11 +3572,70 @@ def elabWithSameHeadFallback {α : Type} (run : Bool → Except V2ElabErr α) : 
       | .ok r => .ok r
       | .error _ => .error e
 
-/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry. -/
+/-- `e` with `f` applied to the span it carries (every `V2ElabErr` carries exactly one). -/
+def V2ElabErr.mapSpan (f : Span → Span) : V2ElabErr → V2ElabErr
+  | .outOfFuel a0 a1 sp => .outOfFuel a0 a1 (f sp)
+  | .unsolvedHole a0 a1 sp a3 => .unsolvedHole a0 a1 (f sp) a3
+  | .unsolvedMeta a0 a1 sp a3 => .unsolvedMeta a0 a1 (f sp) a3
+  | .unsolvedLvlMeta a0 a1 sp a3 => .unsolvedLvlMeta a0 a1 (f sp) a3
+  | .unknownLevelVar a0 a1 sp a3 => .unknownLevelVar a0 a1 (f sp) a3
+  | .duplicateLevelParam a0 a1 sp a3 => .duplicateLevelParam a0 a1 (f sp) a3
+  | .levelArityMismatch a0 a1 sp a3 a4 a5 => .levelArityMismatch a0 a1 (f sp) a3 a4 a5
+  | .metaScopeEscape a0 a1 sp a3 => .metaScopeEscape a0 a1 (f sp) a3
+  | .metaFaceEscape a0 a1 sp a3 => .metaFaceEscape a0 a1 (f sp) a3
+  | .nameCapture a0 a1 sp a3 => .nameCapture a0 a1 (f sp) a3
+  | .tacticInTransparentDef a0 a1 sp => .tacticInTransparentDef a0 a1 (f sp)
+  | .unknownName a0 a1 sp a3 => .unknownName a0 a1 (f sp) a3
+  | .unknownQualName a0 a1 sp a3 a4 => .unknownQualName a0 a1 (f sp) a3 a4
+  | .unknownImportName a0 sp a2 a3 => .unknownImportName a0 (f sp) a2 a3
+  | .ambiguousName a0 a1 sp a3 => .ambiguousName a0 a1 (f sp) a3
+  | .unknownDim a0 a1 sp a3 => .unknownDim a0 a1 (f sp) a3
+  | .expectedPi a0 a1 sp => .expectedPi a0 a1 (f sp)
+  | .expectedSigma a0 a1 sp => .expectedSigma a0 a1 (f sp)
+  | .expectedPath a0 a1 sp => .expectedPath a0 a1 (f sp)
+  | .expectedSum a0 a1 sp => .expectedSum a0 a1 (f sp)
+  | .expectedList a0 a1 sp => .expectedList a0 a1 (f sp)
+  | .expectedSusp a0 a1 sp => .expectedSusp a0 a1 (f sp)
+  | .expectedTrunc a0 a1 sp => .expectedTrunc a0 a1 (f sp)
+  | .expectedId a0 a1 sp => .expectedId a0 a1 (f sp)
+  | .expectedQuot a0 a1 sp => .expectedQuot a0 a1 (f sp)
+  | .expectedPushout a0 a1 sp => .expectedPushout a0 a1 (f sp)
+  | .expectedStruct a0 a1 sp => .expectedStruct a0 a1 (f sp)
+  | .unknownField a0 a1 sp a3 a4 => .unknownField a0 a1 (f sp) a3 a4
+  | .ambiguousField a0 a1 sp a3 a4 => .ambiguousField a0 a1 (f sp) a3 a4
+  | .expectedType a0 a1 sp => .expectedType a0 a1 (f sp)
+  | .expectedUniverse a0 a1 sp => .expectedUniverse a0 a1 (f sp)
+  | .cannotInfer a0 a1 sp => .cannotInfer a0 a1 (f sp)
+  | .badMatch a0 a1 sp => .badMatch a0 a1 (f sp)
+  | .nonStructuralRec a0 a1 sp a3 => .nonStructuralRec a0 a1 (f sp) a3
+  | .scrutNeedsNamedBinders a0 a1 sp a3 => .scrutNeedsNamedBinders a0 a1 (f sp) a3
+  | .tacticFailed a0 a1 sp a3 a4 => .tacticFailed a0 a1 (f sp) a3 a4
+  | .rewriteMotiveIllTyped a0 a1 sp => .rewriteMotiveIllTyped a0 a1 (f sp)
+  | .instanceNotFound a0 a1 sp a3 => .instanceNotFound a0 a1 (f sp) a3
+  | .instanceAmbiguous a0 a1 sp a3 a4 => .instanceAmbiguous a0 a1 (f sp) a3 a4
+  | .ambiguousMethod a0 a1 sp a3 a4 => .ambiguousMethod a0 a1 (f sp) a3 a4
+  | .instBinderNotClass a0 a1 sp a3 => .instBinderNotClass a0 a1 (f sp) a3
+  | .misplacedInstArg a0 a1 sp => .misplacedInstArg a0 a1 (f sp)
+  | .instanceNotHypothesis a0 a1 sp a3 a4 => .instanceNotHypothesis a0 a1 (f sp) a3 a4
+  | .instanceDeclShape a0 a1 sp => .instanceDeclShape a0 a1 (f sp)
+  | .ringFailed a0 a1 sp a3 a4 => .ringFailed a0 a1 (f sp) a3 a4
+  | .linarithFailed a0 a1 sp a3 a4 => .linarithFailed a0 a1 (f sp) a3 a4
+
+/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry.
+
+    Elaboration runs on `d.eraseSpan`, and `d.span` is then put back into the `SDecl` and into
+    every error carrying the erased span `⟨0, 0⟩`. The declaration's span reaches only error and
+    goal records, so errors are as before (parsed spans start at line 1, so `⟨0, 0⟩` is no parsed
+    span), and a successful result depends on `d` only up to its span by construction. The LSP
+    server's warm path relies on that when it reuses a declaration that moved
+    (`elabV2Decl_respan`, issue #439). -/
 def elabV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
     (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) :=
-  (elabWithSameHeadFallback (fun eager => elabV2DeclCore fuel mod impSpecs globals d eager)).mapError
-    (hintOwnNameImport mod impSpecs globals d)
+  match elabWithSameHeadFallback (fun eager => elabV2DeclCore fuel mod impSpecs globals d.eraseSpan eager) with
+  | .ok (sd, gi) => .ok ({ sd with span := d.span }, gi)
+  | .error e =>
+      .error (hintOwnNameImport mod impSpecs globals d
+        (e.mapSpan fun sp => if sp = ⟨0, 0⟩ then d.span else sp))
 
 def elabV2Decls (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → List V2Decl → Except V2ElabErr (List SDecl × List GlobalInfo)
