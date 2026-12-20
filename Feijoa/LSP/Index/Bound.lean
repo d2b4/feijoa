@@ -5,9 +5,10 @@ import Feijoa.Frontend.V2.AST
 
 Every name a `V2` declaration binds anywhere in its text: term binders, dimension binders, pattern
 and motive variables, and the hypotheses a tactic block introduces. The LSP answers on a method
-name `f` (ADR-19 rule 3) only when the enclosing declaration binds no `f` (`resolveMethodAt`):
-with no spans in `V2Expr`, the index cannot tell which occurrence a binder scopes over, so a name
-bound anywhere in the declaration gets no answer rather than a wrong one (#109, #160).
+name `f` (ADR-19 rule 3) only when the enclosing declaration binds no `f` (`resolveMethodAt`),
+and on any one-segment name only then (`resolveNameAt`, issue #415): with no spans in `V2Expr`,
+the index cannot tell which occurrence a binder scopes over, so a name bound anywhere in the
+declaration gets no answer rather than a wrong one (#109, #160).
 -/
 
 namespace Feijoa.LSP
