@@ -1,0 +1,317 @@
+-- Ported from Quince: theories/Numbers/CutsMultLaws.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The ring laws of multiplication of Dedekind cuts: one is a unit, multiplication is
+-- associative, and it distributes over addition. Each law is `cut_eq_sep`: a lower bound of one
+-- side that is an upper bound of the other would be both below and above the same rational
+-- product, evaluated at a common point of all the witness intervals. Quince cites the HoTT Book's
+-- section 11.2 for the statements only.
+--
+-- `Qed` is `theorem`. `merely` is `Trunc`, and `Trunc_rec` into `Empty` is
+-- `truncRecProp isPropEmpty`. The section's `Univalence` context is dropped: Feijoa proves
+-- univalence. Quince's `linarith` is Feijoa's
+-- `linarith` (issue #405); a `rewrite` of `Q_distr_l` before it is not needed, because `linarith`
+-- reads `s * (t + u)` as `s * t + s * u`. A `linarith` goal `Empty` under `truncRecProp` is a
+-- typed `let` (#428). Quince names the common point with `set`; `ring` and `linarith` read a
+-- `let`-bound name as an atom of its own (#427), so the arithmetic at the point is a helper whose
+-- parameters are the point's coordinates: `cut_mult_assoc_point` gives the point for
+-- associativity, `distr_point` the point for distributivity, and `distr_lower_at` and
+-- `distr_upper_at` the two contradictions there.
+
+module Numbers.CutsMultLaws
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsAddLaws
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+
+-- Two products of the same three points, bracketed both ways, from boxes for `x`, `y` and for
+-- `y`, `z`.
+theorem triple_point (x y z : Cut) (B1 B2 : Box x y) (B4 B5 : Box y z) (a3 b3 e f m M n N : Q)
+    (la3 : fst (x.lower a3)) (ub3 : fst (x.upper b3)) (le : fst (z.lower e)) (uf : fst (z.upper f))
+    (g1 : corners_gt m B1.box_a B1.box_b B1.box_c B1.box_d)
+    (l2 : corners_lt M B2.box_a B2.box_b B2.box_c B2.box_d)
+    (g4 : corners_gt n B4.box_a B4.box_b B4.box_c B4.box_d)
+    (l5 : corners_lt N B5.box_a B5.box_b B5.box_c B5.box_d) :
+    Sigma (s : Q) * (Sigma (t : Q) * (Sigma (u : Q) *
+      (((le_Q a3 s * le_Q s b3) * (le_Q e u * le_Q u f)) *
+       ((le_Q m (mult_Q s t) * le_Q (mult_Q s t) M) * (le_Q n (mult_Q t u) * le_Q (mult_Q t u) N))))) :=
+  let s := max4_prime B1.box_a B2.box_a a3 a3 in
+  let t := max4_prime B1.box_c B2.box_c B4.box_a B5.box_a in
+  let u := max4_prime B4.box_c B5.box_c e e in
+  let ls := le_max4_prime B1.box_a B2.box_a a3 a3 in
+  let lt := le_max4_prime B1.box_c B2.box_c B4.box_a B5.box_a in
+  let lu := le_max4_prime B4.box_c B5.box_c e e in
+  let sb : Pi (b : Q) -> fst (x.upper b) -> le_Q s b :=
+    fun b ub => max4_prime_le x _ _ _ _ b B1.box_la B2.box_la la3 la3 ub in
+  let tb : Pi (b : Q) -> fst (y.upper b) -> le_Q t b :=
+    fun b ub => max4_prime_le y _ _ _ _ b B1.box_lc B2.box_lc B4.box_la B5.box_la ub in
+  let ub : Pi (b : Q) -> fst (z.upper b) -> le_Q u b :=
+    fun b u0 => max4_prime_le z _ _ _ _ b B4.box_lc B5.box_lc le le u0 in
+  (s, (t, (u,
+    (((fst (snd ls), sb b3 ub3), (fst (snd lu), ub f uf)),
+     ((Q_lt_le _ _ (below_point m _ _ _ _ s t g1 (fst (fst ls)) (sb _ B1.box_ub) (fst (fst lt)) (tb _ B1.box_ud)),
+       Q_lt_le _ _ (above_point M _ _ _ _ s t l2 (snd (fst ls)) (sb _ B2.box_ub) (snd (fst lt)) (tb _ B2.box_ud))),
+      (Q_lt_le _ _ (below_point n _ _ _ _ t u g4 (fst (snd lt)) (tb _ B4.box_ub) (fst (fst lu)) (ub _ B4.box_ud)),
+       Q_lt_le _ _ (above_point N _ _ _ _ t u l5 (snd (snd lt)) (tb _ B5.box_ub) (snd (fst lu)) (ub _ B5.box_ud))))))))
+
+-- ============================================================================
+-- 1. One
+-- ============================================================================
+
+theorem cut_mult_one_r (x : Cut) : cut_mult x cut_one = x :=
+  cut_eq_sep (cut_mult x cut_one) x
+    (fun q h u =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w : Sigma (B : Box x cut_one) * corners_gt q B.box_a B.box_b B.box_c B.box_d) =>
+          let c1 : lt_Q (fst w).box_c one_Q := (fst w).box_lc in
+          let d1 : lt_Q one_Q (fst w).box_d := (fst w).box_ud in
+          let p : lt_Q q (mult_Q (fst w).box_a one_Q) :=
+            below_point q _ _ _ _ (fst w).box_a one_Q (snd w) (Q_le_refl _)
+              (Q_lt_le _ _ (lower_lt_upper x _ _ (fst w).box_la (fst w).box_ub))
+              (Q_lt_le _ _ c1) (Q_lt_le _ _ d1) in
+          let k : lt_Q (fst w).box_a q := lower_lt_upper x _ _ (fst w).box_la u in
+          let e : Empty := by { linarith isorderedfield_Q } in
+          e)
+        h)
+    (fun q l h =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w : Sigma (B : Box x cut_one) * corners_lt q B.box_a B.box_b B.box_c B.box_d) =>
+          let c1 : lt_Q (fst w).box_c one_Q := (fst w).box_lc in
+          let d1 : lt_Q one_Q (fst w).box_d := (fst w).box_ud in
+          let p : lt_Q (mult_Q (fst w).box_b one_Q) q :=
+            above_point q _ _ _ _ (fst w).box_b one_Q (snd w)
+              (Q_lt_le _ _ (lower_lt_upper x _ _ (fst w).box_la (fst w).box_ub)) (Q_le_refl _)
+              (Q_lt_le _ _ c1) (Q_lt_le _ _ d1) in
+          let k : lt_Q q (fst w).box_b := lower_lt_upper x _ _ l (fst w).box_ub in
+          let e : Empty := by { linarith isorderedfield_Q } in
+          e)
+        h)
+
+-- ============================================================================
+-- 2. Associativity
+-- ============================================================================
+
+-- The point of `triple_point` for a box of `(x y) z` and one of `x (y z)`.
+theorem cut_mult_assoc_point (x y z : Cut) (B0 : Box (cut_mult x y) z) (B3 : Box x (cut_mult y z)) :
+    Trunc (Sigma (s : Q) * (Sigma (t : Q) * (Sigma (u : Q) *
+      (((le_Q B3.box_a s * le_Q s B3.box_b) * (le_Q B0.box_c u * le_Q u B0.box_d)) *
+       ((le_Q B0.box_a (mult_Q s t) * le_Q (mult_Q s t) B0.box_b) *
+        (le_Q B3.box_c (mult_Q t u) * le_Q (mult_Q t u) B3.box_d)))))) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (w1 : Sigma (B1 : Box x y) * corners_gt B0.box_a B1.box_a B1.box_b B1.box_c B1.box_d) =>
+      truncRecProp.{0, 0} isPropTrunc.{0}
+        (fun (w2 : Sigma (B2 : Box x y) * corners_lt B0.box_b B2.box_a B2.box_b B2.box_c B2.box_d) =>
+          truncRecProp.{0, 0} isPropTrunc.{0}
+            (fun (w4 : Sigma (B4 : Box y z) * corners_gt B3.box_c B4.box_a B4.box_b B4.box_c B4.box_d) =>
+              truncRecProp.{0, 0} isPropTrunc.{0}
+                (fun (w5 : Sigma (B5 : Box y z) * corners_lt B3.box_d B5.box_a B5.box_b B5.box_c B5.box_d) =>
+                  inTrunc (triple_point x y z (fst w1) (fst w2) (fst w4) (fst w5) _ _ _ _ _ _ _ _
+                    B3.box_la B3.box_ub B0.box_lc B0.box_ud (snd w1) (snd w2) (snd w4) (snd w5)))
+                B3.box_ud)
+            B3.box_lc)
+        B0.box_ub)
+    B0.box_la
+
+theorem cut_mult_assoc (x y z : Cut) : cut_mult (cut_mult x y) z = cut_mult x (cut_mult y z) :=
+  cut_eq_sep (cut_mult (cut_mult x y) z) (cut_mult x (cut_mult y z))
+    (fun q h h_prime =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w0 : Sigma (B0 : Box (cut_mult x y) z) * corners_gt q B0.box_a B0.box_b B0.box_c B0.box_d) =>
+          truncRecProp.{0, 0} isPropEmpty
+            (fun (w3 : Sigma (B3 : Box x (cut_mult y z)) * corners_lt q B3.box_a B3.box_b B3.box_c B3.box_d) =>
+              truncRecProp.{0, 0} isPropEmpty
+                (fun (pt : Sigma (s : Q) * (Sigma (t : Q) * (Sigma (u : Q) *
+                    (((le_Q (fst w3).box_a s * le_Q s (fst w3).box_b) * (le_Q (fst w0).box_c u * le_Q u (fst w0).box_d)) *
+                     ((le_Q (fst w0).box_a (mult_Q s t) * le_Q (mult_Q s t) (fst w0).box_b) *
+                      (le_Q (fst w3).box_c (mult_Q t u) * le_Q (mult_Q t u) (fst w3).box_d)))))) =>
+                  let s := fst pt in
+                  let t := fst (snd pt) in
+                  let u := fst (snd (snd pt)) in
+                  let c := snd (snd (snd pt)) in
+                  let p := below_point _ _ _ _ _ _ _ (snd w0)
+                    (fst (fst (snd c))) (snd (fst (snd c))) (fst (snd (fst c))) (snd (snd (fst c))) in
+                  let p_prime := above_point _ _ _ _ _ _ _ (snd w3)
+                    (fst (fst (fst c))) (snd (fst (fst c))) (fst (snd (snd c))) (snd (snd (snd c))) in
+                  Q_lt_irrefl q (Q_lt_trans _ _ _ p (Q_lt_rewrite_l (Q_mult_assoc s t u) p_prime)))
+                (cut_mult_assoc_point x y z (fst w0) (fst w3)))
+            h_prime)
+        h)
+    (fun q h h_prime =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w3 : Sigma (B3 : Box x (cut_mult y z)) * corners_gt q B3.box_a B3.box_b B3.box_c B3.box_d) =>
+          truncRecProp.{0, 0} isPropEmpty
+            (fun (w0 : Sigma (B0 : Box (cut_mult x y) z) * corners_lt q B0.box_a B0.box_b B0.box_c B0.box_d) =>
+              truncRecProp.{0, 0} isPropEmpty
+                (fun (pt : Sigma (s : Q) * (Sigma (t : Q) * (Sigma (u : Q) *
+                    (((le_Q (fst w3).box_a s * le_Q s (fst w3).box_b) * (le_Q (fst w0).box_c u * le_Q u (fst w0).box_d)) *
+                     ((le_Q (fst w0).box_a (mult_Q s t) * le_Q (mult_Q s t) (fst w0).box_b) *
+                      (le_Q (fst w3).box_c (mult_Q t u) * le_Q (mult_Q t u) (fst w3).box_d)))))) =>
+                  let s := fst pt in
+                  let t := fst (snd pt) in
+                  let u := fst (snd (snd pt)) in
+                  let c := snd (snd (snd pt)) in
+                  let p := below_point _ _ _ _ _ _ _ (snd w3)
+                    (fst (fst (fst c))) (snd (fst (fst c))) (fst (snd (snd c))) (snd (snd (snd c))) in
+                  let p_prime := above_point _ _ _ _ _ _ _ (snd w0)
+                    (fst (fst (snd c))) (snd (fst (snd c))) (fst (snd (fst c))) (snd (snd (fst c))) in
+                  Q_lt_irrefl q (Q_lt_trans _ _ _ (Q_lt_rewrite_r (Q_mult_assoc s t u) p) p_prime))
+                (cut_mult_assoc_point x y z (fst w0) (fst w3)))
+            h_prime)
+        h)
+
+-- ============================================================================
+-- 3. Distributivity
+-- ============================================================================
+
+-- The common point of a box `B0` of `x (y + z)` whose lower bound for `y + z` is `c1 + c2`, and
+-- boxes `B1` of `x y` and `B2` of `x z`: `s`, `t` and `u` and their bounds, passed to `k`.
+theorem distr_point (x y z : Cut) (B0 : Box x (cut_plus y z)) (B1 : Box x y) (B2 : Box x z) (c1 c2 : Q)
+    (lc1 : fst (y.lower c1)) (lc2 : fst (z.lower c2))
+    (k : Pi (s t u : Q) -> le_Q B0.box_a s -> le_Q B1.box_a s -> le_Q B2.box_a s ->
+      (Pi (b : Q) -> fst (x.upper b) -> le_Q s b) ->
+      le_Q c1 t -> le_Q B1.box_c t -> (Pi (b : Q) -> fst (y.upper b) -> le_Q t b) ->
+      le_Q c2 u -> le_Q B2.box_c u -> (Pi (b : Q) -> fst (z.upper b) -> le_Q u b) -> Empty) : Empty :=
+  let ls := le_max4_prime B0.box_a B1.box_a B2.box_a B0.box_a in
+  let lt := le_max4_prime c1 B1.box_c c1 c1 in
+  let lu := le_max4_prime c2 B2.box_c c2 c2 in
+  k (max4_prime B0.box_a B1.box_a B2.box_a B0.box_a) (max4_prime c1 B1.box_c c1 c1) (max4_prime c2 B2.box_c c2 c2)
+    (fst (fst ls)) (snd (fst ls)) (fst (snd ls))
+    (fun b ub => max4_prime_le x _ _ _ _ b B0.box_la B1.box_la B2.box_la B0.box_la ub)
+    (fst (fst lt)) (snd (fst lt))
+    (fun b ub => max4_prime_le y _ _ _ _ b lc1 B1.box_lc lc1 lc1 ub)
+    (fst (fst lu)) (snd (fst lu))
+    (fun b ub => max4_prime_le z _ _ _ _ b lc2 B2.box_lc lc2 lc2 ub)
+
+-- At the common point, `q` below the corners of `B0` and `q = r1 + r2` above those of `B1`, `B2`.
+theorem distr_lower_at (x y z : Cut) (q r1 r2 c1 c2 d1 d2 : Q)
+    (B0 : Box x (cut_plus y z)) (B1 : Box x y) (B2 : Box x z)
+    (g0 : corners_gt q B0.box_a B0.box_b B0.box_c B0.box_d)
+    (l1 : corners_lt r1 B1.box_a B1.box_b B1.box_c B1.box_d)
+    (l2 : corners_lt r2 B2.box_a B2.box_b B2.box_c B2.box_d)
+    (ev : B0.box_c = plus_Q c1 c2) (eV : B0.box_d = plus_Q d1 d2) (eq : q = plus_Q r1 r2)
+    (ud1 : fst (y.upper d1)) (ud2 : fst (z.upper d2))
+    (s t u : Q) (s0 : le_Q B0.box_a s) (s1 : le_Q B1.box_a s) (s2 : le_Q B2.box_a s)
+    (sb : Pi (b : Q) -> fst (x.upper b) -> le_Q s b)
+    (t0 : le_Q c1 t) (t1 : le_Q B1.box_c t) (tb : Pi (b : Q) -> fst (y.upper b) -> le_Q t b)
+    (u0 : le_Q c2 u) (u1 : le_Q B2.box_c u) (ub : Pi (b : Q) -> fst (z.upper b) -> le_Q u b) : Empty :=
+  let td : le_Q t d1 := tb d1 ud1 in
+  let ud : le_Q u d2 := ub d2 ud2 in
+  let tu0 : le_Q B0.box_c (plus_Q t u) := by { linarith isorderedfield_Q } in
+  let tu1 : le_Q (plus_Q t u) B0.box_d := by { linarith isorderedfield_Q } in
+  let p : lt_Q q (mult_Q s (plus_Q t u)) := below_point _ _ _ _ _ s (plus_Q t u) g0 s0 (sb _ B0.box_ub) tu0 tu1 in
+  let p1 : lt_Q (mult_Q s t) r1 := above_point _ _ _ _ _ s t l1 s1 (sb _ B1.box_ub) t1 (tb _ B1.box_ud) in
+  let p2 : lt_Q (mult_Q s u) r2 := above_point _ _ _ _ _ s u l2 s2 (sb _ B2.box_ub) u1 (ub _ B2.box_ud) in
+  by { linarith isorderedfield_Q }
+
+-- At the common point, `q` above the corners of `B0` and `q = r1 + r2` below those of `B1`, `B2`.
+theorem distr_upper_at (x y z : Cut) (q r1 r2 c1 c2 d1 d2 : Q)
+    (B0 : Box x (cut_plus y z)) (B1 : Box x y) (B2 : Box x z)
+    (l0 : corners_lt q B0.box_a B0.box_b B0.box_c B0.box_d)
+    (g1 : corners_gt r1 B1.box_a B1.box_b B1.box_c B1.box_d)
+    (g2 : corners_gt r2 B2.box_a B2.box_b B2.box_c B2.box_d)
+    (ev : B0.box_c = plus_Q c1 c2) (eV : B0.box_d = plus_Q d1 d2) (eq : q = plus_Q r1 r2)
+    (ud1 : fst (y.upper d1)) (ud2 : fst (z.upper d2))
+    (s t u : Q) (s0 : le_Q B0.box_a s) (s1 : le_Q B1.box_a s) (s2 : le_Q B2.box_a s)
+    (sb : Pi (b : Q) -> fst (x.upper b) -> le_Q s b)
+    (t0 : le_Q c1 t) (t1 : le_Q B1.box_c t) (tb : Pi (b : Q) -> fst (y.upper b) -> le_Q t b)
+    (u0 : le_Q c2 u) (u1 : le_Q B2.box_c u) (ub : Pi (b : Q) -> fst (z.upper b) -> le_Q u b) : Empty :=
+  let td : le_Q t d1 := tb d1 ud1 in
+  let ud : le_Q u d2 := ub d2 ud2 in
+  let tu0 : le_Q B0.box_c (plus_Q t u) := by { linarith isorderedfield_Q } in
+  let tu1 : le_Q (plus_Q t u) B0.box_d := by { linarith isorderedfield_Q } in
+  let p : lt_Q (mult_Q s (plus_Q t u)) q := above_point _ _ _ _ _ s (plus_Q t u) l0 s0 (sb _ B0.box_ub) tu0 tu1 in
+  let p1 : lt_Q r1 (mult_Q s t) := below_point _ _ _ _ _ s t g1 s1 (sb _ B1.box_ub) t1 (tb _ B1.box_ud) in
+  let p2 : lt_Q r2 (mult_Q s u) := below_point _ _ _ _ _ s u g2 s2 (sb _ B2.box_ub) u1 (ub _ B2.box_ud) in
+  by { linarith isorderedfield_Q }
+
+theorem cut_mult_plus_distr_l (x y z : Cut) :
+    cut_mult x (cut_plus y z) = cut_plus (cut_mult x y) (cut_mult x z) :=
+  cut_eq_sep (cut_mult x (cut_plus y z)) (cut_plus (cut_mult x y) (cut_mult x z))
+    (fun q h h_prime =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w0 : Sigma (B0 : Box x (cut_plus y z)) * corners_gt q B0.box_a B0.box_b B0.box_c B0.box_d) =>
+          let B0 := fst w0 in
+          truncRecProp.{0, 0} isPropEmpty
+            (fun (wc : Sigma (c1 : Q) * (Sigma (c2 : Q) * ((fst (y.lower c1) * fst (z.lower c2)) * (B0.box_c = plus_Q c1 c2)))) =>
+              truncRecProp.{0, 0} isPropEmpty
+                (fun (wd : Sigma (d1 : Q) * (Sigma (d2 : Q) * ((fst (y.upper d1) * fst (z.upper d2)) * (B0.box_d = plus_Q d1 d2)))) =>
+                  truncRecProp.{0, 0} isPropEmpty
+                    (fun (wr : Sigma (r1 : Q) * (Sigma (r2 : Q) *
+                        ((fst (mult_upper x y r1) * fst (mult_upper x z r2)) * (q = plus_Q r1 r2)))) =>
+                      truncRecProp.{0, 0} isPropEmpty
+                        (fun (w1 : Sigma (B1 : Box x y) * corners_lt (fst wr) B1.box_a B1.box_b B1.box_c B1.box_d) =>
+                          truncRecProp.{0, 0} isPropEmpty
+                            (fun (w2 : Sigma (B2 : Box x z) * corners_lt (fst (snd wr)) B2.box_a B2.box_b B2.box_c B2.box_d) =>
+                              distr_point x y z B0 (fst w1) (fst w2) (fst wc) (fst (snd wc))
+                                (fst (fst (snd (snd wc)))) (snd (fst (snd (snd wc))))
+                                (distr_lower_at x y z q (fst wr) (fst (snd wr)) (fst wc) (fst (snd wc)) (fst wd) (fst (snd wd))
+                                  B0 (fst w1) (fst w2) (snd w0) (snd w1) (snd w2)
+                                  (snd (snd (snd wc))) (snd (snd (snd wd))) (snd (snd (snd wr)))
+                                  (fst (fst (snd (snd wd)))) (snd (fst (snd (snd wd))))))
+                            (snd (fst (snd (snd wr)))))
+                        (fst (fst (snd (snd wr)))))
+                    h_prime)
+                B0.box_ud)
+            B0.box_lc)
+        h)
+    (fun q h h_prime =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w0 : Sigma (B0 : Box x (cut_plus y z)) * corners_lt q B0.box_a B0.box_b B0.box_c B0.box_d) =>
+          let B0 := fst w0 in
+          truncRecProp.{0, 0} isPropEmpty
+            (fun (wc : Sigma (c1 : Q) * (Sigma (c2 : Q) * ((fst (y.lower c1) * fst (z.lower c2)) * (B0.box_c = plus_Q c1 c2)))) =>
+              truncRecProp.{0, 0} isPropEmpty
+                (fun (wd : Sigma (d1 : Q) * (Sigma (d2 : Q) * ((fst (y.upper d1) * fst (z.upper d2)) * (B0.box_d = plus_Q d1 d2)))) =>
+                  truncRecProp.{0, 0} isPropEmpty
+                    (fun (wr : Sigma (r1 : Q) * (Sigma (r2 : Q) *
+                        ((fst (mult_lower x y r1) * fst (mult_lower x z r2)) * (q = plus_Q r1 r2)))) =>
+                      truncRecProp.{0, 0} isPropEmpty
+                        (fun (w1 : Sigma (B1 : Box x y) * corners_gt (fst wr) B1.box_a B1.box_b B1.box_c B1.box_d) =>
+                          truncRecProp.{0, 0} isPropEmpty
+                            (fun (w2 : Sigma (B2 : Box x z) * corners_gt (fst (snd wr)) B2.box_a B2.box_b B2.box_c B2.box_d) =>
+                              distr_point x y z B0 (fst w1) (fst w2) (fst wc) (fst (snd wc))
+                                (fst (fst (snd (snd wc)))) (snd (fst (snd (snd wc))))
+                                (distr_upper_at x y z q (fst wr) (fst (snd wr)) (fst wc) (fst (snd wc)) (fst wd) (fst (snd wd))
+                                  B0 (fst w1) (fst w2) (snd w0) (snd w1) (snd w2)
+                                  (snd (snd (snd wc))) (snd (snd (snd wd))) (snd (snd (snd wr)))
+                                  (fst (fst (snd (snd wd)))) (snd (fst (snd (snd wd))))))
+                            (snd (fst (snd (snd wr)))))
+                        (fst (fst (snd (snd wr)))))
+                    h)
+                B0.box_ud)
+            B0.box_lc)
+        h_prime)
+
+-- ============================================================================
+-- 4. Mirrored forms
+-- ============================================================================
+
+theorem cut_mult_one_l (x : Cut) : cut_mult cut_one x = x :=
+  trans (cut_mult_comm cut_one x) (cut_mult_one_r x)
+
+theorem cut_mult_plus_distr_r (x y z : Cut) :
+    cut_mult (cut_plus x y) z = cut_plus (cut_mult x z) (cut_mult y z) :=
+  trans (trans (cut_mult_comm (cut_plus x y) z) (cut_mult_plus_distr_l z x y))
+    (ap011.{1, 1, 1} cut_plus (cut_mult_comm z x) (cut_mult_comm z y))
