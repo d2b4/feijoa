@@ -1,0 +1,168 @@
+-- Ported from Quince: theories/Hierarchy/ClassicalOrderedField.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Constructive ordered fields with a decidable order are ordered fields. In a constructive
+-- ordered field whose strict order is decidable, `x` apart from `0` is decidable; the inverse is
+-- the reciprocal where `x` is apart from `0` and `0` elsewhere, which makes a decidable field,
+-- since the apartness is tight; the field is a strictly ordered ring, since `~ (y <= x)` is
+-- `~ ~ (x < y)`, which the decision removes; and deciding `x < y` and `y < x` gives trichotomy,
+-- the third case by tightness. Under excluded middle every such strict order is decidable, so
+-- every constructive ordered field is an ordered field. This is the converse of
+-- `Hierarchy.DecidablePseudoOrder`'s `isconstructiveorderedfield_decidable`.
+--
+-- `Defined` and a `Definition` with a term body are `def`; a `Definition` or `Lemma` closed by
+-- `Qed` is `theorem`. The `Context` instance of `IsConstructiveOrderedField` is an instance
+-- binder (ADR-19), and the pseudo-order, field and pseudo-ordered-ring lemmas it carries are
+-- found by instance search. `Decidable` is a definition, so the `Context` of decidability of
+-- `x < y` is an explicit argument `dec`, after the instance, as Rocq orders the section
+-- variables; `ExcludedMiddle` is likewise an explicit argument `lem`, the first, as in Quince.
+-- Quince's `dec (x < y)` is `dec x y`, and its `ExcludedMiddle` decides `x < y` through
+-- `pseudo_order_mere`, as Coq-HoTT's `LEM` takes the `IsHProp` instance.
+
+module Hierarchy.ClassicalOrderedField
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.LatticeOfOrder
+import Hierarchy.ConstructiveOrderedField
+
+section ClassicalOrderedField
+  universe u a v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, a} A} {rec : Recip.{u, a} A z apRel}
+    {le : Le.{u, v} A} {lt : Lt.{u, w} A} {meet : Meet.{u} A} {join : Join.{u} A}
+    [COF : IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join]
+    (dec : Pi (x y : A) -> Decidable.{w} (lt x y))
+  include COF dec
+
+  -- ==========================================================================
+  -- 1. The decided apartness and the inverse
+  -- ==========================================================================
+
+  def apart_zero_dec (x : A) : Decidable.{a} (apRel x z) :=
+    match dec x z return (_. Decidable.{a} (apRel x z)) with
+    | inl l => inl (snd (pseudo_order_apart_iff x z) (inl l))
+    | inr nl =>
+        match dec z x return (_. Decidable.{a} (apRel x z)) with
+        | inl g => inl (snd (pseudo_order_apart_iff x z) (inr g))
+        | inr ng =>
+            inr (fun (d : apRel x z) =>
+              match apart_total_lt x z d return (_. Empty) with
+              | inl l => nl l
+              | inr g => ng g
+              end)
+        end
+    end
+
+  -- A named definition, not an instance, as `Hierarchy.Field`'s `recip_of_inv` is: the two
+  -- would give every field two inverses.
+  def inv_of_recip : Inv.{u} A :=
+    fun (x : A) =>
+      match apart_zero_dec.{u, a, v, w} dec x return (_. A) with
+      | inl d => rec x d
+      | inr _ => z
+      end
+
+  -- The inverse of an element apart from zero is its reciprocal, whichever apartness proof is
+  -- given.
+  theorem inv_of_recip_apart (x : A) (d : apRel x z) : inv_of_recip.{u, a, v, w} dec x = rec x d :=
+    match apart_zero_dec.{u, a, v, w} dec x
+      return (t. Path A (match t return (_. A) with | inl b => rec x b | inr _ => z end) (rec x d)) with
+    | inl b => ap.{a, u} (rec x) (apart_mere x z b d)
+    | inr nb => emptyRec (_. Path A z (rec x d)) (nb d)
+    end
+
+  theorem inv_of_recip_zero : inv_of_recip.{u, a, v, w} dec z = z :=
+    match apart_zero_dec.{u, a, v, w} dec z
+      return (t. Path A (match t return (_. A) with | inl b => rec z b | inr _ => z end) z) with
+    | inl b => emptyRec (_. Path A (rec z b) z) (apart_irreflexive z b)
+    | inr _ => <i> z
+    end
+
+  -- Not apart from zero is zero.
+  theorem apart_zero_of_ne (x : A) (ne : x = z -> Empty) : apRel x z :=
+    match apart_zero_dec.{u, a, v, w} dec x return (_. apRel x z) with
+    | inl d => d
+    | inr nd => emptyRec _ (ne (tight_apart x z nd))
+    end
+
+  -- ==========================================================================
+  -- 2. The decidable field
+  -- ==========================================================================
+
+  theorem isdecfield_recip : IsDecField.{u} plus mult z o neg (inv_of_recip.{u, a, v, w} dec) :=
+    IsDecField_mk
+      COF.cof_field.field_cring
+      (apart_ne.{u, a} COF.cof_field.field_apartring.apartring_apart o z field_nontrivial)
+      (inv_of_recip_zero.{u, a, v, w} dec)
+      (fun (x : A) (ne : Path A x z -> Empty) =>
+        trans.{u}
+          (ap.{u, u} (mult x) (inv_of_recip_apart.{u, a, v, w} dec x (apart_zero_of_ne.{u, a, v, w} dec x ne)))
+          (field_mult_recip x (apart_zero_of_ne.{u, a, v, w} dec x ne)))
+
+  -- ==========================================================================
+  -- 3. The strictly ordered ring and trichotomy
+  -- ==========================================================================
+
+  theorem isstrictorderedring_pseudo : IsStrictOrderedRing.{u, v, w} plus mult z o neg le lt :=
+    IsStrictOrderedRing_mk
+      (IsOrderedRing_mk
+        COF.cof_field.field_cring.toIsRing
+        ispartialorder_fullpseudo.{u, a, v, w}
+        pseudo_plus_le_l.{u, a, v, w}
+        pseudo_zero_le_one.{u, a, v, w}
+        pseudo_mult_nonneg.{u, a, v, w})
+      isstrictorder_pseudoorder.{u, a, w}
+      (fun (x y : A) =>
+        ((fun (p : lt x y) => (lt_le x y p, fun (q : le y x) => le_not_lt_flip y x q p)),
+         (fun (pn : Sigma (_ : le x y) * (le y x -> Empty)) =>
+           match dec x y return (_. lt x y) with
+           | inl p => p
+           | inr np => emptyRec _ (snd pn (not_lt_le_flip y x np))
+           end)))
+      cof_zero_lt_one.{u, a, v, w}
+      pseudo_mult_lt_l.{u, a, v, w}
+      pseudo_mult_lt_r.{u, a, v, w}
+
+  def trichotomy_dec_lt (x y : A) : Sum (Sum (lt x y) (Path A x y)) (lt y x) :=
+    match dec x y return (_. Sum (Sum (lt x y) (Path A x y)) (lt y x)) with
+    | inl l => inl (inl l)
+    | inr nl =>
+        match dec y x return (_. Sum (Sum (lt x y) (Path A x y)) (lt y x)) with
+        | inl g => inr g
+        | inr ng => inl (inr (nlt_antisym x y nl ng))
+        end
+    end
+
+  -- ==========================================================================
+  -- 4. The ordered field
+  -- ==========================================================================
+
+  def isorderedfield_dec_lt :
+      IsOrderedField.{u, v, w} plus mult z o neg (inv_of_recip.{u, a, v, w} dec) le lt :=
+    IsOrderedField_mk
+      (isdecfield_recip.{u, a, v, w} dec)
+      (isstrictorderedring_pseudo.{u, a, v, w} dec)
+      (trichotomy_dec_lt.{u, a, v, w} dec)
+end ClassicalOrderedField
+
+-- Under excluded middle, `x < y` is decided as a proposition.
+def isorderedfield_classical.{u, a, v, w} (lem : ExcludedMiddle.{w}) {A : U u}
+    {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A}
+    {apRel : Apart.{u, a} A} {rec : Recip.{u, a} A z apRel} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    {meet : Meet.{u} A} {join : Join.{u} A}
+    [COF : IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join] :
+    IsOrderedField.{u, v, w} plus mult z o neg
+      (inv_of_recip.{u, a, v, w} (fun (x y : A) => lem (lt x y) (pseudo_order_mere x y))) le lt :=
+  isorderedfield_dec_lt.{u, a, v, w} (fun (x y : A) => lem (lt x y) (pseudo_order_mere x y))
