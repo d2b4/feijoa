@@ -1042,7 +1042,7 @@ with open(sys.argv[3]) as f:
 assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "UNSOLVED_HOLE", d3
 PY
 
-echo "  -> Testing the V2 ring tactic (#302, #316): the 33 corpus identities, a generic ring, integer coefficients, and seven refusals for their stated reasons"
+echo "  -> Testing the V2 ring tactic (#302, #316): the 33 corpus identities, a generic ring, integer coefficients, let-bound names (#427), and eight refusals for their stated reasons"
 mkdir -p "$scratch/ring"
 "$feijoa_bin" check --root lib examples/v2/RingCorpus.fj > "$scratch/ring/corpus.out"
 ring_ok=$(grep -c '^  theorem V2.RingCorpus\..* (assumptions: \[\])$' "$scratch/ring/corpus.out" || true)
@@ -1065,6 +1065,17 @@ theorem names (_r0 _r1 r : Q) :
 theorem keyword_only_as_tactic (ring : Q) : plus_Q ring zero_Q = ring :=
   by { ring iscommutativering_Q }
 theorem ring_still_a_name (ring : Q) : ring = ring := by { exact <i> ring }
+-- A `let`-bound name is read as its value (#427), also through a chain of names.
+theorem let_alias (a0 : Q) : plus_Q a0 zero_Q = a0 :=
+  let a := a0 in
+  let g : plus_Q a zero_Q = a0 := by { ring iscommutativering_Q } in
+  g
+theorem let_chain (a0 : Q) :
+    mult_Q (plus_Q a0 one_Q) (plus_Q a0 one_Q) = plus_Q (mult_Q a0 a0) (plus_Q (plus_Q a0 a0) one_Q) :=
+  let a := plus_Q a0 one_Q in
+  let b := mult_Q a a in
+  let g : b = plus_Q (mult_Q a0 a0) (plus_Q (plus_Q a0 a0) one_Q) := by { ring iscommutativering_Q } in
+  g
 FJ
 "$feijoa_bin" check --root lib "$scratch/ring/RingNames.fj" > /dev/null
 ring_hdr='module RingBad
@@ -1075,12 +1086,14 @@ printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (_r0 _r1 r : Q) :\n    mult
 # Identities false only in a coefficient (#316): `x + x + x = x + x`, and `2 * x = 3 * x` with
 # numerals, which the normal form reads as one coefficient.
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x : Q) : plus_Q (plus_Q x x) x = plus_Q x x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/CoefCopies.fj"
+# The false twin of `RingNames.let_alias` (#427): unfolding `a` must not make `a0 + 1 = a0` hold.
+printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (a0 : Q) : plus_Q a0 one_Q = a0 :=\n  let a := a0 in\n  let g : plus_Q a one_Q = a0 := by { ring iscommutativering_Q } in\n  g\n' "$ring_hdr" > "$scratch/ring/LetFalse.fj"
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x : Q) : mult_Q (plus_Q one_Q one_Q) x = mult_Q (plus_Q one_Q (plus_Q one_Q one_Q)) x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/CoefNumeral.fj"
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (b : Bool) : b = b :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NotEquation.fj"
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x : Q) : Pi (y : Q) -> plus_Q x y = plus_Q y x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NotEquationPi.fj"
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x y : Q) : plus_Q x y = plus_Q y x :=\n  by { ring Q_plus_comm }\n' "$ring_hdr" > "$scratch/ring/NotCommRing.fj"
 printf '%s\ntheorem bad (x y : Q) : plus_Q x y = plus_Q y x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NoImport.fj"
-for case in NotIdentity:"different normal forms" CoefCopies:"different normal forms" CoefNumeral:"different normal forms" NotEquation:"not an equation in the carrier" NotEquationPi:"not an equation in the carrier" NotCommRing:"not a structure 'IsCommutativeRing" NoImport:"needs 'import Hierarchy.RingTactic'"; do
+for case in NotIdentity:"different normal forms" CoefCopies:"different normal forms" LetFalse:"different normal forms" CoefNumeral:"different normal forms" NotEquation:"not an equation in the carrier" NotEquationPi:"not an equation in the carrier" NotCommRing:"not a structure 'IsCommutativeRing" NoImport:"needs 'import Hierarchy.RingTactic'"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e
@@ -1120,6 +1133,9 @@ import Hierarchy.RingTactic'
 # those names must not be captured, and an unused hypothesis on another carrier is still refused.
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem names (_r0 _r1 _r2 : Q) (_r3 : Path Q _r1 zero_Q -> Empty) :\n    mult_Q (mult_Q _r0 (inv_Q _r1)) (mult_Q _r1 _r2) = mult_Q _r2 _r0 :=\n  by { ring isdecfield_Q, _r3 }\n' "$field_hdr" > "$scratch/ring/FieldNames.fj"
 "$feijoa_bin" check --root lib "$scratch/ring/FieldNames.fj" > /dev/null
+# A hypothesis on `b0` cancels `inv b` under `let b := b0` (#427).
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem let_inv (b0 : Q) (h : Path Q b0 zero_Q -> Empty) : mult_Q (inv_Q b0) b0 = one_Q :=\n  let b := b0 in\n  let g : mult_Q (inv_Q b) b = one_Q := by { ring isdecfield_Q, h } in\n  g\n' "$field_hdr" > "$scratch/ring/FieldLet.fj"
+"$feijoa_bin" check --root lib "$scratch/ring/FieldLet.fj" > /dev/null
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (b : Q) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q }\n' "$field_hdr" > "$scratch/ring/FieldMissing.fj"
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (d b : Q) (hb : Path Q b zero_Q -> Empty) : mult_Q (mult_Q d (inv_Q d)) b = b :=\n  by { ring isdecfield_Q, hb }\n' "$field_hdr" > "$scratch/ring/FieldWrongAtom.fj"
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (b : Q) (hb : Path Q b one_Q -> Empty) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q, hb }\n' "$field_hdr" > "$scratch/ring/FieldWrongZero.fj"
@@ -1191,7 +1207,7 @@ for k in "${!lub398[@]}"; do
   fi
 done
 
-echo "  -> Testing the V2 linarith tactic (#324): the 138 corpus goals, a generic ordered field, generated names, passed terms, goals coded as Empty, and twelve refusals for their stated reasons"
+echo "  -> Testing the V2 linarith tactic (#324): the 138 corpus goals, a generic ordered field, generated names, passed terms, goals coded as Empty, let-bound names (#427), and thirteen refusals for their stated reasons"
 mkdir -p "$scratch/linarith"
 "$feijoa_bin" check --root lib examples/v2/LinarithCorpus.fj > "$scratch/linarith/corpus.out"
 lin_ok=$(grep -c '^  theorem V2.LinarithCorpus\..* (assumptions: \[\])$' "$scratch/linarith/corpus.out" || true)
@@ -1249,11 +1265,22 @@ theorem code (x : Q) (h : lt_Q x x) : El (cEmpty 0) :=
   by { linarith isorderedfield_Q }
 theorem codeTrunc (x y : Q) (h : lt_Q x y) (h2 : lt_Q y x) (t : Trunc Unit) : Empty :=
   truncRecProp.{0, 0} isPropEmpty (fun (_ : Unit) => by { linarith isorderedfield_Q }) t
+-- A `let`-bound name is read as its value (#427), in the goal and in a hypothesis in scope.
+theorem let_alias (a0 : Q) (p : lt_Q zero_Q a0) : lt_Q zero_Q a0 :=
+  let a := a0 in
+  let g : lt_Q zero_Q a := by { linarith isorderedfield_Q } in
+  g
+theorem let_chain (a0 : Q) (p : lt_Q zero_Q a0) : lt_Q a0 (plus_Q a0 a0) :=
+  let a := a0 in
+  let b := plus_Q a a in
+  let k : lt_Q zero_Q a := p in
+  let g : lt_Q a0 b := by { linarith isorderedfield_Q } in
+  g
 FJ
 "$feijoa_bin" check --root lib "$scratch/linarith/LinGen.fj" > "$scratch/linarith/gen.out"
 lin_gen=$(grep -c '^  theorem LinGen\..* (assumptions: \[\])$' "$scratch/linarith/gen.out" || true)
-if [[ "$lin_gen" -ne 9 ]]; then
-  echo "ERROR: expected 9 theorems of LinGen.fj accepted with no assumptions, got $lin_gen" >&2
+if [[ "$lin_gen" -ne 11 ]]; then
+  echo "ERROR: expected 11 theorems of LinGen.fj accepted with no assumptions, got $lin_gen" >&2
   cat "$scratch/linarith/gen.out" >&2
   exit 1
 fi
@@ -1276,6 +1303,8 @@ printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (_l0 _l1 _l2 : Q) (_l3 
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (e : Q) :\n    plus_Q (mult_Q e (inv_Q (plus_Q one_Q (plus_Q one_Q one_Q)))) (mult_Q e (inv_Q (plus_Q one_Q (plus_Q one_Q one_Q)))) = e :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CoefDenominator.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q zero_Q x) (h2 : le_Q (plus_Q x x) y) : le_Q (plus_Q x (plus_Q x x)) y :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CoefCopies.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : le_Q x y) : lt_Q x y :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/Strict.fj"
+# The false twin of `LinGen.let_alias` (#427): unfolding `a` must not make `1 < a0` follow.
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (a0 : Q) (p : lt_Q zero_Q a0) : lt_Q one_Q a0 :=\n  let a := a0 in\n  let g : lt_Q one_Q a := by { linarith isorderedfield_Q } in\n  g\n' "$lin_hdr" > "$scratch/linarith/LetFalse.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (b : Bool) : b = b :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/NotGoal.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y) : lt_Q x y :=\n  by { linarith iscommutativering_Q }\n' "$lin_hdr" > "$scratch/linarith/NotField.fj"
 printf '%s\ntheorem bad (x y : Q) (h : lt_Q x y) : lt_Q x y :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/NoImport.fj"
@@ -1285,7 +1314,7 @@ printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (c : Bool) (h
 # as no goal at all), and the code of another type is not read as `Empty`.
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y) : El (cEmpty 0) :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CodeFalse.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x : Q) (h : lt_Q x x) : El (cUnit 0) :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CodeUnit.fj"
-for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" NamesFalse:"does not follow from the hypotheses" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" NotGoal:"the goal is not 'lt t s'" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type" CodeFalse:"does not follow from the hypotheses by linear arithmetic (goal: El (cEmpty 0))" CodeUnit:"nor 'Empty' (goal: El (cUnit 0))"; do
+for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" NamesFalse:"does not follow from the hypotheses" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" LetFalse:"does not follow from the hypotheses" NotGoal:"the goal is not 'lt t s'" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type" CodeFalse:"does not follow from the hypotheses by linear arithmetic (goal: El (cEmpty 0))" CodeUnit:"nor 'Empty' (goal: El (cUnit 0))"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e

@@ -591,6 +591,19 @@ def ringSubstAtoms (pf : ETm) : Nat → List ETm → ETm
   | _, [] => pf
   | i, a :: as => (ringSubstAtoms pf (i + 1) as).tsubst1 0 (a.tshift 0 (i + 1))
 
+/-- `t` with each `let`-bound local of `lctx` that occurs in it replaced by its value, and whether
+    any was (issue #427). `ring` and `linarith` compare atoms syntactically, so without this a
+    name `a` bound by `let a := a0` is an atom apart from `a0`. The value of the local at index
+    `k` lives below it, so it is shifted by `k + 1`; it may name later locals, which the
+    ascending fold then replaces as well. Both sides are definitionally equal by zeta. -/
+def zetaLetLocals (lctx : List LocalEntry) (t : ETm) : ETm × Bool :=
+  (List.range lctx.length).foldl (fun (acc : ETm × Bool) k =>
+    match (lctx[k]?).bind (·.val?) with
+    | some v =>
+        if acc.1.countVar k == 0 then acc
+        else ((acc.1.tshift (k + 1) 1).tsubst1 k (v.tshift 0 (k + 1)), true)
+    | none => acc) (t, false)
+
 /-- `Hierarchy.Field.IsDecField`, the type `ring F, h1, ..., hk` requires of `F`. -/
 def fieldStructMod : ModName := [['H', 'i', 'e', 'r', 'a', 'r', 'c', 'h', 'y'], ['F', 'i', 'e', 'l', 'd']]
 def fieldStructName : Name := ['I', 's', 'D', 'e', 'c', 'F', 'i', 'e', 'l', 'd']
@@ -1130,6 +1143,12 @@ def runOneTactic
               | .ok st2 => do
                   let z (st' : ElabState) (t : ETm) : Except V2ElabErr ETm := do
                     return qual (← ctx.zonk st' t)
+                  -- A side or a hypothesis base read as ring expressions, with `let`-bound
+                  -- locals unfolded (issue #427) and their values zonked.
+                  let zeta (st' : ElabState) (t : ETm) : Except V2ElabErr ETm := do
+                    match zetaLetLocals g.lctx t with
+                    | (t', true) => z st' t'
+                    | (_, false) => pure t
                   let ops0 : Ring.ROps :=
                     { plus := ← z st2 pl, mult := ← z st2 mu, zero := ← z st2 ze, one := ← z st2 on,
                       neg := ← z st2 ng }
@@ -1165,11 +1184,11 @@ def runOneTactic
                               if !(Ah == Ah0.dshift 0 1) then throw bad
                               if !(← same (← z s Ah0) carrierZ) then throw bad
                               if !(← same (← z s zz) ops0.zero) then throw bad
-                              pure (s, hs ++ [(← z s hTm, ← z s t)])
+                              pure (s, hs ++ [(← z s hTm, ← zeta s (← z s t))])
                           | _, _ => throw bad
                       | _ => throw bad
-                  let lhsZ ← z st2 lhs
-                  let rhsZ ← z st2 rhs
+                  let lhsZ ← zeta st2 (← z st2 lhs)
+                  let rhsZ ← zeta st2 (← z st2 rhs)
                   let bases := hyps.map (·.2)
                   match ringOpExpr g.lctx ops0.plus, ringOpExpr g.lctx ops0.mult, ringOpExpr g.lctx ops0.neg,
                       ringOpExpr g.lctx ops0.zero, ringOpExpr g.lctx ops0.one,
@@ -1311,6 +1330,16 @@ def runOneTactic
                   throw (linFail s (.badHypothesis (hs.length + 1)
                     (etmToSExprDisplay s g.dctx (g.lctx.map (·.name)) hTyZ)))
           let rawHyps := inScope ++ named
+          -- The sides of the goal and of each hypothesis with `let`-bound locals unfolded
+          -- (issue #427), so that a name and its value are one atom.
+          let zeta (t : ETm) : Except V2ElabErr ETm := do
+            match zetaLetLocals g.lctx t with
+            | (t', true) => z st2 t'
+            | (_, false) => pure t
+          let goalShape ← match goalShape with
+            | some (r, t, s, el) => do pure (some (r, ← zeta t, ← zeta s, el))
+            | none => pure none
+          let rawHyps ← rawHyps.mapM fun (h, r, a, b, el) => do pure (h, r, ← zeta a, ← zeta b, el)
           -- Read the goal, then the hypotheses, over one atom table.
           let goalEl := match goalShape with
             | some (_, _, _, el) => el
