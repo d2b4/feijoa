@@ -1,0 +1,185 @@
+-- Ported from Quince: theories/Numbers/CutsApart.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Dedekind cuts under an apartness, without excluded middle: two cuts are apart when one is
+-- below the other, a tight apartness; with the order of `Numbers.CutsOrder` this is a full
+-- pseudo-order. Section 1 holds the order facts that need no excluded middle. Quince cites the
+-- HoTT Book's section 11.2.1 (weak linearity (11.2.3), the apartness before Theorem 11.2.4, and
+-- the order clauses of Definition 11.2.7) for the statements only.
+--
+-- `Qed` is `theorem`; a `Definition` is `def`, and an `Example` is `theorem`. `merely` is
+-- `Trunc`, `tr` is `inTrunc`, `~ A` is `A -> Empty`, and `Trunc_rec` and `Trunc_functor` into a
+-- proposition are `truncRecProp`. An operation class is a definition in Feijoa, so the
+-- `#[export] Instance` `apart_cut` is a `def`, and Rocq's `x * y` at `Cut` is `mult_cut x y`; the
+-- `Global Instance`s of structures are declared instances (`instance def`, ADR-19), and that of
+-- `IsHProp` is a `theorem`, since `isProp` is a definition. The `Univalence` contexts are
+-- dropped: Feijoa proves univalence. Quince's `linarith` and `cring_paths` are Feijoa's
+-- `linarith` and `ring` (issue #405); the six group and ring rewrites of `cut_mult_lt_l` are
+-- one `ring` call at `iscommutativering_cut`.
+
+module Numbers.CutsApart
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsAddLaws
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsMultLaws
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing
+
+-- ============================================================================
+-- 1. Constructive order facts
+-- ============================================================================
+
+theorem cut_not_lt_le (x y : Cut) : (cut_lt x y -> Empty) -> cut_le y x :=
+  fun n q l =>
+    truncRecProp.{0, 0} (snd (x.lower q))
+      (fun (w : Sigma (r : Q) * (lt_Q q r * fst (y.lower r))) =>
+        truncRecProp.{0, 0} (snd (x.lower q))
+          (fun (s : Sum (fst (x.lower q)) (fst (x.upper (fst w)))) =>
+            match s return (_. fst (x.lower q)) with
+            | inl lx => lx
+            | inr ux => emptyRec _ (n (inTrunc (fst w, (ux, snd (snd w)))))
+            end)
+          (x.cut_located q (fst w) (fst (snd w))))
+      (fst (y.cut_lower_rounded q) l)
+
+theorem cut_neg_pos (x : Cut) : cut_lt x cut_zero -> cut_lt cut_zero (cut_neg x) :=
+  fun h =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (q : Q) * (fst (x.upper q) * fst (cut_zero.lower q))) =>
+        let l : lt_Q (fst w) zero_Q := snd (snd w) in
+        let p : lt_Q zero_Q (neg_Q (fst w)) := by { linarith isorderedfield_Q } in
+        let e : fst w = neg_Q (neg_Q (fst w)) := by { ring iscommutativering_Q } in
+        let u : fst ((cut_neg x).lower (neg_Q (fst w))) :=
+          transport (fun t => fst (x.upper t)) e (fst (snd w)) in
+        inTrunc (neg_Q (fst w), (p, u)))
+      h
+
+theorem cut_sub_pos (y z : Cut) : cut_lt y z -> cut_lt cut_zero (cut_plus z (cut_neg y)) :=
+  fun h =>
+    transport (fun w => cut_lt w (cut_plus z (cut_neg y))) (cut_plus_neg_r y)
+      (cut_plus_lt_r y z (cut_neg y) h)
+
+theorem cut_mult_lt_l (x y z : Cut) :
+    cut_lt cut_zero x -> cut_lt y z -> cut_lt (mult_cut x y) (mult_cut x z) :=
+  fun px h =>
+    let k : cut_lt (cut_plus cut_zero (cut_mult x y))
+                   (cut_plus (cut_mult x (cut_plus z (cut_neg y))) (cut_mult x y)) :=
+      cut_plus_lt_r cut_zero (cut_mult x (cut_plus z (cut_neg y))) (cut_mult x y)
+        (cut_mult_pos x (cut_plus z (cut_neg y)) px (cut_sub_pos y z h)) in
+    let e : plus_cut (mult_cut x (plus_cut z (neg_cut y))) (mult_cut x y) = mult_cut x z :=
+      by { ring iscommutativering_cut } in
+    transport (fun w => cut_lt w (mult_cut x z)) (cut_plus_zero_l (cut_mult x y))
+      (transport (fun w => cut_lt (cut_plus cut_zero (cut_mult x y)) w) e k)
+
+-- ============================================================================
+-- 2. Apartness and the pseudo-order
+-- ============================================================================
+
+theorem cut_lt_asym (x y : Cut) : cut_lt x y -> cut_lt y x -> Empty :=
+  fun h k => cut_lt_irrefl x (cut_lt_trans x y x h k)
+
+-- The two strict orders exclude each other, so their sum is already a proposition and needs no
+-- truncation.
+def cut_apart (x y : Cut) : U 0 := Sum (cut_lt x y) (cut_lt y x)
+
+def apart_cut : Apart.{1, 0} Cut := cut_apart
+
+theorem ishprop_cut_apart (x y : Cut) : isProp.{0} (cut_apart x y) :=
+  isPropSum.{0, 0} isPropTrunc.{0} isPropTrunc.{0} (cut_lt_asym x y)
+
+instance def isapart_cut : IsApart.{1, 0} apart_cut :=
+  IsApart_mk
+    ishprop_cut_apart
+    (fun (x : Cut) (h : cut_apart x x) =>
+      match h return (_. Empty) with
+      | inl k => cut_lt_irrefl x k
+      | inr k => cut_lt_irrefl x k
+      end)
+    (fun (x y : Cut) (h : cut_apart x y) =>
+      match h return (_. cut_apart y x) with
+      | inl k => inr k
+      | inr k => inl k
+      end)
+    (fun (x y : Cut) (h : cut_apart x y) (z : Cut) =>
+      match h return (_. Trunc (Sum (cut_apart x z) (cut_apart z y))) with
+      | inl k =>
+          truncRecProp.{0, 0} isPropTrunc.{0}
+            (fun (s : Sum (cut_lt x z) (cut_lt z y)) =>
+              inTrunc
+                (match s return (_. Sum (cut_apart x z) (cut_apart z y)) with
+                 | inl k2 => inl (inl k2)
+                 | inr k2 => inr (inl k2)
+                 end))
+            (cut_lt_cotrans x y z k)
+      | inr k =>
+          truncRecProp.{0, 0} isPropTrunc.{0}
+            (fun (s : Sum (cut_lt y z) (cut_lt z x)) =>
+              inTrunc
+                (match s return (_. Sum (cut_apart x z) (cut_apart z y)) with
+                 | inl k2 => inr (inr k2)
+                 | inr k2 => inl (inr k2)
+                 end))
+            (cut_lt_cotrans y x z k)
+      end)
+
+instance def istightapart_cut : IsTightApart.{1, 0} apart_cut :=
+  IsTightApart_mk isapart_cut
+    (fun (x y : Cut) (n : cut_apart x y -> Empty) =>
+      cut_le_antisym x y
+        (cut_not_lt_le y x (fun h => n (inr h)))
+        (cut_not_lt_le x y (fun h => n (inl h))))
+
+instance def ispseudoorder_cut : IsPseudoOrder.{1, 0, 0} apart_cut lt_cut :=
+  IsPseudoOrder_mk istightapart_cut
+    (fun (x y : Cut) => isPropTrunc.{0})
+    (fun (x y : Cut) (hk : cut_lt x y * cut_lt y x) => cut_lt_asym x y (fst hk) (snd hk))
+    (fun (x y : Cut) (h : cut_lt x y) (z : Cut) => cut_lt_cotrans x y z h)
+    (fun (x y : Cut) => ((fun (a : cut_apart x y) => a), (fun (a : cut_apart x y) => a)))
+
+theorem ishprop_cut_le (x y : Cut) : isProp.{0} (cut_le x y) :=
+  @isPropPi.{0, 0} Q (fun (q : Q) => fst (x.lower q) -> fst (y.lower q))
+    (fun (q : Q) => @isPropPi.{0, 0} (fst (x.lower q)) (fun (_ : fst (x.lower q)) => fst (y.lower q))
+      (fun (l : fst (x.lower q)) => snd (y.lower q)))
+
+instance def isfullpseudoorder_cut : IsFullPseudoOrder.{1, 0, 0, 0} apart_cut le_cut lt_cut :=
+  IsFullPseudoOrder_mk ispseudoorder_cut ishprop_cut_le
+    (fun (x y : Cut) =>
+      ((fun (h : cut_le x y) (k : cut_lt y x) => cut_lt_irrefl x (cut_le_lt_trans x y x h k)),
+       cut_not_lt_le y x))
+
+-- ============================================================================
+-- 3. Examples
+-- ============================================================================
+
+-- Zero and one are apart.
+theorem cut_zero_one_apart : cut_apart cut_zero cut_one := inl cut_zero_lt_one

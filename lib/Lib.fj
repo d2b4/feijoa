@@ -76,3 +76,4 @@ import Numbers.CutsMultLaws
 import Numbers.CutsOrder
 import Numbers.CutsOrderAlg
 import Numbers.CutsRing
+import Numbers.CutsApart
