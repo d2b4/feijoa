@@ -1,0 +1,128 @@
+-- Ported from Quince: theories/Numbers/CutsInvLaw.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- A positive Dedekind cut times its reciprocal is one. By separation: a rational above one that
+-- is a lower bound of the product would lie below a product `s c` with `s` a point of `x` and `c`
+-- a lower bound of the reciprocal, which is at most one; a rational below one that is an upper
+-- bound would lie above `s d` with `d` an upper bound of the reciprocal, which is above one.
+-- Quince cites one case of one half of the HoTT Book's Theorem 11.2.4 (first edition, p. 380) for
+-- the statement only.
+--
+-- `Qed` is `theorem`. `merely` is `Trunc`, and `Trunc_rec` into a proposition is
+-- `truncRecProp`. The `Univalence` context is dropped: Feijoa proves univalence. Quince's
+-- `linarith` is Feijoa's `linarith` (issue #405). Quince names the reciprocal and the point `s`
+-- with `set`, which are `let`s here; `linarith` reads a `let`-bound name as an atom of its own
+-- (#427), so the `assert` that bounds `s c`, the one step that uses `linarith`, is a helper whose
+-- parameters are `s` and `c` (`cut_mult_inv_pos_corner`).
+
+module Numbers.CutsInvLaw
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsBox
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsOrder
+import Numbers.CutsInv
+
+-- ============================================================================
+-- 1. The product with the reciprocal
+-- ============================================================================
+
+-- Quince's `assert (k : s * box_c B < q)`: a lower bound `c` of the reciprocal times a point `s`
+-- of `x` at or below every upper bound of `x` is below `q > 1`.
+theorem cut_mult_inv_pos_corner (x : Cut) (q s c : Q) (q0 : lt_Q zero_Q q) (u : lt_Q one_Q q)
+    (ps : lt_Q zero_Q s) (sb : Pi (b : Q) -> fst (x.upper b) -> le_Q s b) (lc : fst (inv_lower x c)) :
+    lt_Q (mult_Q s c) q :=
+  truncRecProp.{0, 0} (ishprop_lt_Q (mult_Q s c) q)
+    (fun (t : Sum (le_Q c zero_Q) (Sigma (b : Q) * (fst (x.upper b) * lt_Q (mult_Q c b) one_Q))) =>
+      match t return (_. lt_Q (mult_Q s c) q) with
+      | inl n =>
+          let k : le_Q (mult_Q s c) (mult_Q s zero_Q) := Q_mult_le_l s c zero_Q (Q_lt_le _ _ ps) n in
+          let g : lt_Q (mult_Q s c) q := by { linarith isorderedfield_Q } in
+          g
+      | inr wb =>
+          match Q_le_lt_dec zero_Q c return (_. lt_Q (mult_Q s c) q) with
+          | inl c0 =>
+              Q_le_lt_trans _ _ _ (Q_mult_le_r c s (fst wb) c0 (sb (fst wb) (fst (snd wb))))
+                (Q_lt_trans _ _ _ (Q_lt_rewrite_l (Q_mult_comm c (fst wb)) (snd (snd wb))) u)
+          | inr cn =>
+              let k : le_Q (mult_Q s c) (mult_Q s zero_Q) :=
+                Q_mult_le_l s c zero_Q (Q_lt_le _ _ ps) (Q_lt_le _ _ cn) in
+              let g : lt_Q (mult_Q s c) q := by { linarith isorderedfield_Q } in
+              g
+          end
+      end)
+    lc
+
+theorem cut_mult_inv_pos (x : Cut) (px : cut_lt cut_zero x) : cut_mult x (cut_inv_pos x px) = cut_one :=
+  let y : Cut := cut_inv_pos x px in
+  cut_eq_sep (cut_mult x y) cut_one
+    (fun (q : Q) h u =>
+      let u1 : lt_Q one_Q q := u in
+      let q0 : lt_Q zero_Q q := Q_lt_trans zero_Q one_Q q (<i> true) u1 in
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w : Sigma (B : Box x y) * corners_gt q B.box_a B.box_b B.box_c B.box_d) =>
+          truncRecProp.{0, 0} isPropEmpty
+            (fun (wa : Sigma (a : Q) * (fst (x.lower a) * lt_Q zero_Q a)) =>
+              let B : Box x y := fst w in
+              let s : Q := Q_max B.box_a (fst wa) in
+              let ps : lt_Q zero_Q s := Q_lt_le_trans _ _ _ (snd (snd wa)) (Q_le_max_r B.box_a (fst wa)) in
+              let sb : Pi (b : Q) -> fst (x.upper b) -> le_Q s b :=
+                fun b ub =>
+                  Q_max_case.{0} (fun v => le_Q v b) B.box_a (fst wa)
+                    (Q_lt_le _ _ (lower_lt_upper x B.box_a b B.box_la ub))
+                    (Q_lt_le _ _ (lower_lt_upper x (fst wa) b (fst (snd wa)) ub)) in
+              let p : lt_Q q (mult_Q s B.box_c) :=
+                below_point q B.box_a B.box_b B.box_c B.box_d s B.box_c (snd w)
+                  (Q_le_max_l B.box_a (fst wa)) (sb B.box_b B.box_ub) (Q_le_refl B.box_c)
+                  (Q_lt_le _ _ (lower_lt_upper y B.box_c B.box_d B.box_lc B.box_ud)) in
+              let k : lt_Q (mult_Q s B.box_c) q :=
+                cut_mult_inv_pos_corner x q s B.box_c q0 u1 ps sb B.box_lc in
+              Q_lt_irrefl q (Q_lt_trans _ _ _ p k))
+            (pos_lower x px))
+        h)
+    (fun (q : Q) l h =>
+      let l1 : lt_Q q one_Q := l in
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w : Sigma (B : Box x y) * corners_lt q B.box_a B.box_b B.box_c B.box_d) =>
+          let B : Box x y := fst w in
+          truncRecProp.{0, 0} isPropEmpty
+            (fun (v : lt_Q zero_Q B.box_d *
+                      (Sigma (a : Q) * ((fst (x.lower a) * lt_Q zero_Q a) * lt_Q one_Q (mult_Q B.box_d a)))) =>
+              let a_prime : Q := fst (snd v) in
+              let la_prime : fst (x.lower a_prime) := fst (fst (snd (snd v))) in
+              let s : Q := Q_max B.box_a a_prime in
+              let sb : le_Q s B.box_b :=
+                Q_max_case.{0} (fun t => le_Q t B.box_b) B.box_a a_prime
+                  (Q_lt_le _ _ (lower_lt_upper x B.box_a B.box_b B.box_la B.box_ub))
+                  (Q_lt_le _ _ (lower_lt_upper x a_prime B.box_b la_prime B.box_ub)) in
+              let p : lt_Q (mult_Q s B.box_d) q :=
+                above_point q B.box_a B.box_b B.box_c B.box_d s B.box_d (snd w)
+                  (Q_le_max_l B.box_a a_prime) sb
+                  (Q_lt_le _ _ (lower_lt_upper y B.box_c B.box_d B.box_lc B.box_ud)) (Q_le_refl B.box_d) in
+              let k : le_Q (mult_Q a_prime B.box_d) (mult_Q s B.box_d) :=
+                Q_mult_le_r B.box_d a_prime s (Q_lt_le _ _ (fst v)) (Q_le_max_r B.box_a a_prime) in
+              let k_prime : lt_Q one_Q (mult_Q s B.box_d) :=
+                Q_lt_le_trans _ _ _ (Q_lt_rewrite_r (Q_mult_comm B.box_d a_prime) (snd (snd (snd v)))) k in
+              Q_lt_irrefl q (Q_lt_trans _ _ _ l1 (Q_lt_trans _ _ _ k_prime p)))
+            B.box_ud)
+        h)
