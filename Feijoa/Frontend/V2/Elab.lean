@@ -2536,8 +2536,9 @@ the first tier that has a matching candidate. Tier 1 is the hypotheses in the sl
 their parent projections, that is, projections whose type is again a structure. Tier 2 is the
 declared instances (`instance def`) without instance binders, and tier 3 the declared instances
 with instance binders, each premise filled with a tier-1 candidate (one level); both with their
-parent projections. A candidate matches when its type unifies with the slot's type without
-postponing a constraint (rule 6), compared as a same-head guess is (`checkMetaFree`). A slot is filled when exactly one candidate matches, or when the
+parent projections. A candidate matches when its type is headed by the slot's class, by name
+(`instOfClass`, issue #407), and unifies with the slot's type without postponing a constraint
+(rule 6), compared as a same-head guess is (`checkMetaFree`). A slot is filled when exactly one candidate matches, or when the
 matching candidates all have one type and that class has an `ishprop_*` proof; then a shortest
 one is taken, the first in context order on a tie (rule 8). The exception is two hypotheses that
 both match: they are not chosen between, as the note's `ishprop_*` proofs with `p q` require. A round can fill a slot whose type another fill determined.
@@ -2712,13 +2713,31 @@ inductive InstAttempt where
   | ambiguous (cands : List InstCand)
   | captured (x : Name)
 
-/-- The candidates among `cands`, each in the state it was built in, whose type the slot's goal
-    matches, each with the state after. -/
+/-- The class heading a slot's goal: the structure `findFoldedStructHead` finds, or `none` when
+    the goal is headed by no structure. -/
+private def instGoalClass? (env : ElabEnv) (slot : InstSlot) (st : ElabState) (goal : ETm) :
+    Option (ModName × Name) :=
+  match findFoldedStructHead env slot.lctx st goal with
+  | .ok (some (m, n, _)) => some (m, n)
+  | _ => none
+
+/-- Whether candidate `c` is of the class `cls?` by name, as `instApplyPremises` requires of a
+    premise; any candidate when the goal's class is unknown. Structures are transparent `Sigma`s,
+    so a class of another name and the same field layout unifies with the goal up to conversion,
+    and would otherwise match it (issue #407). -/
+private def instOfClass (cls? : Option (ModName × Name)) (c : InstCand) : Bool :=
+  match cls? with
+  | some (m, n) => modNameEq c.sMod m && nameEq c.sName n
+  | none => true
+
+/-- The candidates among `cands`, each in the state it was built in, of the goal's class `cls?`
+    (`instOfClass`) and whose type the slot's goal matches, each with the state after. -/
 private def instMatches (env : ElabEnv) (slot : InstSlot) (goal : ETm)
+    (cls? : Option (ModName × Name))
     (cands : List (InstCand × ElabState)) : List (InstCand × ElabState) :=
   -- `checkMetaFree`: `unify` leaves a pair without metavariables to the kernel, and would match
   -- every candidate against a goal with none; this compares it as it compares a guess.
-  cands.filterMap fun (c, stC) =>
+  (cands.filter fun (c, _) => instOfClass cls? c).filterMap fun (c, stC) =>
     match unifyWith env.fuel sameHeadRetries true env.mod env.decl env.span env.levelParams
         env.globals env.mod env.impMods slot.d slot.Φ slot.lctx stC goal c.ty with
     | .ok st1 => if st1.postponed.length == stC.postponed.length then some (c, st1) else none
@@ -2728,12 +2747,13 @@ private def instMatches (env : ElabEnv) (slot : InstSlot) (goal : ETm)
 private def tryFillInstSlot (env : ElabEnv) (st : ElabState) (slot : InstSlot) (goal : ETm) :
     InstAttempt :=
   let (stC, cands) := instTier1 env slot st
+  let cls? := instGoalClass? env slot st goal
   -- The first tier with a matching candidate is the one decided in (rule 5).
-  let found1 := instMatches env slot goal (cands.map (·, stC))
+  let found1 := instMatches env slot goal cls? (cands.map (·, stC))
   let found := match found1 with
     | [] =>
-        match instMatches env slot goal (instTierDeclared env slot cands false stC) with
-        | [] => instMatches env slot goal (instTierDeclared env slot cands true stC)
+        match instMatches env slot goal cls? (instTierDeclared env slot cands false stC) with
+        | [] => instMatches env slot goal cls? (instTierDeclared env slot cands true stC)
         | found2 => found2
     | _ => found1
   -- Renaming an unrelated binder onto a hypothesis's name must change no verdict but to a name
