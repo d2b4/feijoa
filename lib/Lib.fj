@@ -70,3 +70,4 @@ import Numbers.CutsAddLaws
 import Numbers.QIntervals
 import Numbers.CutsBox
 import Numbers.CutsBoxDecide
+import Numbers.CutsMult

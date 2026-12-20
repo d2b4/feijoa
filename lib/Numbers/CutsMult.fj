@@ -1,0 +1,200 @@
+-- Ported from Quince: theories/Numbers/CutsMult.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Multiplication of Dedekind cuts. A rational `q` is a lower bound of `x y` when merely some box
+-- of witnesses for `x` and `y` has `q` below all four of its corner products, an upper bound when
+-- merely some box has `q` above all four. Roundedness goes through the least and greatest corner
+-- product, disjointness and locatedness through `Numbers.CutsBox` and `Numbers.CutsBoxDecide`.
+-- Multiplication is commutative; one is the rational cut of 1. Quince cites the HoTT Book's
+-- section 11.2 for the definition only.
+--
+-- `Qed` is `theorem`; a `Defined` or `Definition` is `def`, and an `Example` is `theorem`. `merely`
+-- is `Trunc`, `tr` is `inTrunc`, and `Trunc_rec` and `Trunc_functor` into a proposition are
+-- `truncRecProp`. `Build_HProp P` is the pair of `P` and its proof of being a proposition. A `def`
+-- cannot run tactics, so each proof field of `cut_mult`, which Quince proves inside the `Defined`
+-- body, is a helper theorem named after its field, as for `cut_plus`. No step needs `ring` or
+-- `linarith`: every inequality is one lemma. The `Univalence` context of `cut_mult_comm` is
+-- dropped: Feijoa proves univalence.
+
+module Numbers.CutsMult
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+
+-- ============================================================================
+-- 1. The predicates of a product
+-- ============================================================================
+
+def mult_lower (x y : Cut) (q : Q) : HProp.{0} :=
+  (Trunc (Sigma (B : Box x y) * corners_gt q B.box_a B.box_b B.box_c B.box_d), isPropTrunc.{0})
+
+def mult_upper (x y : Cut) (r : Q) : HProp.{0} :=
+  (Trunc (Sigma (B : Box x y) * corners_lt r B.box_a B.box_b B.box_c B.box_d), isPropTrunc.{0})
+
+theorem corners_gt_down (q q_prime a b c d : Q) :
+    lt_Q q q_prime -> corners_gt q_prime a b c d -> corners_gt q a b c d :=
+  fun p g =>
+    ((Q_lt_trans _ _ _ p (fst (fst g)), Q_lt_trans _ _ _ p (snd (fst g))),
+     (Q_lt_trans _ _ _ p (fst (snd g)), Q_lt_trans _ _ _ p (snd (snd g))))
+
+theorem corners_lt_up (r r_prime a b c d : Q) :
+    lt_Q r_prime r -> corners_lt r_prime a b c d -> corners_lt r a b c d :=
+  fun p g =>
+    ((Q_lt_trans _ _ _ (fst (fst g)) p, Q_lt_trans _ _ _ (snd (fst g)) p),
+     (Q_lt_trans _ _ _ (fst (snd g)) p, Q_lt_trans _ _ _ (snd (snd g)) p))
+
+-- ============================================================================
+-- 2. The product cut
+-- ============================================================================
+
+theorem cut_mult_lower_inhabited (x y : Cut) : Trunc (Sigma (q : Q) * fst (mult_lower x y q)) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (B : Box x y) =>
+      let m := min4 B.box_a B.box_b B.box_c B.box_d in
+      let l : fst (mult_lower x y (plus_Q m (neg_Q one_Q))) :=
+        inTrunc (B, corners_gt_min4 _ _ _ _ _ (Q_lt_minus_one m)) in
+      inTrunc (plus_Q m (neg_Q one_Q), l))
+    (box_exists x y)
+
+theorem cut_mult_upper_inhabited (x y : Cut) : Trunc (Sigma (r : Q) * fst (mult_upper x y r)) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (B : Box x y) =>
+      let m := max4 B.box_a B.box_b B.box_c B.box_d in
+      let u : fst (mult_upper x y (plus_Q m one_Q)) :=
+        inTrunc (B, corners_lt_max4 _ _ _ _ _ (Q_lt_plus_one m)) in
+      inTrunc (plus_Q m one_Q, u))
+    (box_exists x y)
+
+theorem cut_mult_lower_rounded (x y : Cut) (q : Q) :
+    (fst (mult_lower x y q) -> Trunc (Sigma (r : Q) * (lt_Q q r * fst (mult_lower x y r)))) *
+    (Trunc (Sigma (r : Q) * (lt_Q q r * fst (mult_lower x y r))) -> fst (mult_lower x y q)) :=
+  ((fun h =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (B : Box x y) * corners_gt q B.box_a B.box_b B.box_c B.box_d) =>
+         let m := min4_corners_gt _ _ _ _ _ (snd w) in
+         let r := Q_mid q (min4 (fst w).box_a (fst w).box_b (fst w).box_c (fst w).box_d) in
+         let l : fst (mult_lower x y r) := inTrunc (fst w, corners_gt_min4 _ _ _ _ _ (Q_mid_lt_r _ _ m)) in
+         inTrunc (r, (Q_mid_lt_l _ _ m, l)))
+       h),
+   (fun h =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (r : Q) * (lt_Q q r * fst (mult_lower x y r))) =>
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (v : Sigma (B : Box x y) * corners_gt (fst w) B.box_a B.box_b B.box_c B.box_d) =>
+             inTrunc (fst v, corners_gt_down q (fst w) _ _ _ _ (fst (snd w)) (snd v)))
+           (snd (snd w)))
+       h))
+
+theorem cut_mult_upper_rounded (x y : Cut) (r : Q) :
+    (fst (mult_upper x y r) -> Trunc (Sigma (q : Q) * (lt_Q q r * fst (mult_upper x y q)))) *
+    (Trunc (Sigma (q : Q) * (lt_Q q r * fst (mult_upper x y q))) -> fst (mult_upper x y r)) :=
+  ((fun h =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (B : Box x y) * corners_lt r B.box_a B.box_b B.box_c B.box_d) =>
+         let m := max4_corners_lt _ _ _ _ _ (snd w) in
+         let q := Q_mid (max4 (fst w).box_a (fst w).box_b (fst w).box_c (fst w).box_d) r in
+         let u : fst (mult_upper x y q) := inTrunc (fst w, corners_lt_max4 _ _ _ _ _ (Q_mid_lt_l _ _ m)) in
+         inTrunc (q, (Q_mid_lt_r _ _ m, u)))
+       h),
+   (fun h =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (q : Q) * (lt_Q q r * fst (mult_upper x y q))) =>
+         truncRecProp.{0, 0} isPropTrunc.{0}
+           (fun (v : Sigma (B : Box x y) * corners_lt (fst w) B.box_a B.box_b B.box_c B.box_d) =>
+             inTrunc (fst v, corners_lt_up r (fst w) _ _ _ _ (fst (snd w)) (snd v)))
+           (snd (snd w)))
+       h))
+
+theorem cut_mult_disjoint (x y : Cut) (q : Q) :
+    fst (mult_lower x y q) -> fst (mult_upper x y q) -> Empty :=
+  fun hl hu =>
+    truncRecProp.{0, 0} isPropEmpty
+      (fun (w : Sigma (B : Box x y) * corners_gt q B.box_a B.box_b B.box_c B.box_d) =>
+        truncRecProp.{0, 0} isPropEmpty
+          (fun (v : Sigma (B : Box x y) * corners_lt q B.box_a B.box_b B.box_c B.box_d) =>
+            corners_disjoint x y q (fst w) (fst v) (snd w) (snd v))
+          hu)
+      hl
+
+theorem cut_mult_located (x y : Cut) (q r : Q) :
+    lt_Q q r -> Trunc (Sum (fst (mult_lower x y q)) (fst (mult_upper x y r))) :=
+  fun p =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (s : Sum (Sigma (B : Box x y) * corners_gt q B.box_a B.box_b B.box_c B.box_d)
+                    (Sigma (B : Box x y) * corners_lt r B.box_a B.box_b B.box_c B.box_d)) =>
+        inTrunc
+          (match s return (_. Sum (fst (mult_lower x y q)) (fst (mult_upper x y r))) with
+           | inl h => inl (inTrunc h)
+           | inr h => inr (inTrunc h)
+           end))
+      (box_decide x y q r p)
+
+def cut_mult (x y : Cut) : Cut :=
+  Cut_mk (mult_lower x y) (mult_upper x y)
+    (cut_mult_lower_inhabited x y) (cut_mult_upper_inhabited x y)
+    (cut_mult_lower_rounded x y) (cut_mult_upper_rounded x y)
+    (cut_mult_disjoint x y) (cut_mult_located x y)
+
+theorem cut_mult_lower (x y : Cut) (q : Q) : (cut_mult x y).lower q = mult_lower x y q :=
+  <i> mult_lower x y q
+
+-- ============================================================================
+-- 3. Commutativity and one
+-- ============================================================================
+
+def box_swap {x y : Cut} (B : Box x y) : Box y x :=
+  @Box_mk y x B.box_c B.box_d B.box_a B.box_b B.box_lc B.box_ud B.box_la B.box_ub
+
+theorem mult_lower_swap (x y : Cut) (q : Q) : fst (mult_lower x y q) -> fst (mult_lower y x q) :=
+  fun h =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (B : Box x y) * corners_gt q B.box_a B.box_b B.box_c B.box_d) =>
+        let B := fst w in
+        let g := snd w in
+        inTrunc (box_swap B,
+          ((Q_lt_rewrite_r (Q_mult_comm B.box_a B.box_c) (fst (fst g)),
+            Q_lt_rewrite_r (Q_mult_comm B.box_b B.box_c) (fst (snd g))),
+           (Q_lt_rewrite_r (Q_mult_comm B.box_a B.box_d) (snd (fst g)),
+            Q_lt_rewrite_r (Q_mult_comm B.box_b B.box_d) (snd (snd g))))))
+      h
+
+theorem mult_upper_swap (x y : Cut) (r : Q) : fst (mult_upper x y r) -> fst (mult_upper y x r) :=
+  fun h =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (B : Box x y) * corners_lt r B.box_a B.box_b B.box_c B.box_d) =>
+        let B := fst w in
+        let g := snd w in
+        inTrunc (box_swap B,
+          ((Q_lt_rewrite_l (Q_mult_comm B.box_a B.box_c) (fst (fst g)),
+            Q_lt_rewrite_l (Q_mult_comm B.box_b B.box_c) (fst (snd g))),
+           (Q_lt_rewrite_l (Q_mult_comm B.box_a B.box_d) (snd (fst g)),
+            Q_lt_rewrite_l (Q_mult_comm B.box_b B.box_d) (snd (snd g))))))
+      h
+
+theorem cut_mult_comm (x y : Cut) : cut_mult x y = cut_mult y x :=
+  path_cut (cut_mult x y) (cut_mult y x)
+    (fun q => (mult_lower_swap x y q, mult_lower_swap y x q))
+    (fun q => (mult_upper_swap x y q, mult_upper_swap y x q))
+
+def cut_one : Cut := Q_cut one_Q
+
+theorem cut_one_lower : fst (cut_one.lower zero_Q) := <i> true
