@@ -1,0 +1,144 @@
+-- Ported from Quince: theories/Numbers/CutsSep.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Separation of Dedekind cuts and points of witness intervals. Two cuts are equal when no lower
+-- bound of either is an upper bound of the other: roundedness and locatedness then move every
+-- bound of one to the other (`cut_eq_sep`). A rational below all corner products of a box is
+-- below the product at any point of the box, and above likewise (`below_point`, `above_point`).
+-- Finitely many lower and upper bounds of one cut have a common point between them
+-- (`max4_prime_le`). With these, every ring law of multiplication is a computation at a single
+-- point.
+--
+-- `Qed` is `theorem`; a `Definition` is `def`, and an `Example` is `theorem`. `max4'` is
+-- `max4_prime`. `Trunc_rec` into a proposition is `truncRecProp`. The section's `Univalence`
+-- context is dropped: Feijoa proves univalence. Quince proves the four directions of
+-- `cut_eq_sep` inline; here they are two helpers, `cut_sep_lower` and `cut_sep_upper`, each used
+-- twice with the cuts swapped. `max4_prime_le`'s `repeat` over `Q_max_case` is written out.
+
+module Numbers.CutsSep
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsBox
+
+-- ============================================================================
+-- 1. Equality by separation
+-- ============================================================================
+
+-- A lower bound of `w` is one of `w'` when no lower bound of `w` is an upper bound of `w'`.
+theorem cut_sep_lower (w w_prime : Cut) (h : Pi (q : Q) -> fst (w.lower q) -> fst (w_prime.upper q) -> Empty)
+    (q : Q) : fst (w.lower q) -> fst (w_prime.lower q) :=
+  fun l =>
+    truncRecProp.{0, 0} (snd (w_prime.lower q))
+      (fun (v : Sigma (r : Q) * (lt_Q q r * fst (w.lower r))) =>
+        truncRecProp.{0, 0} (snd (w_prime.lower q))
+          (fun (s : Sum (fst (w_prime.lower q)) (fst (w_prime.upper (fst v)))) =>
+            match s return (_. fst (w_prime.lower q)) with
+            | inl l2 => l2
+            | inr u => emptyRec _ (h (fst v) (snd (snd v)) u)
+            end)
+          (w_prime.cut_located q (fst v) (fst (snd v))))
+      (fst (w.cut_lower_rounded q) l)
+
+-- An upper bound of `w` is one of `w'` when no lower bound of `w'` is an upper bound of `w`.
+theorem cut_sep_upper (w w_prime : Cut) (h : Pi (q : Q) -> fst (w_prime.lower q) -> fst (w.upper q) -> Empty)
+    (q : Q) : fst (w.upper q) -> fst (w_prime.upper q) :=
+  fun u =>
+    truncRecProp.{0, 0} (snd (w_prime.upper q))
+      (fun (v : Sigma (r : Q) * (lt_Q r q * fst (w.upper r))) =>
+        truncRecProp.{0, 0} (snd (w_prime.upper q))
+          (fun (s : Sum (fst (w_prime.lower (fst v))) (fst (w_prime.upper q))) =>
+            match s return (_. fst (w_prime.upper q)) with
+            | inl l => emptyRec _ (h (fst v) l (snd (snd v)))
+            | inr u2 => u2
+            end)
+          (w_prime.cut_located (fst v) q (fst (snd v))))
+      (fst (w.cut_upper_rounded q) u)
+
+theorem cut_eq_sep (w w_prime : Cut) :
+    (Pi (q : Q) -> fst (w.lower q) -> fst (w_prime.upper q) -> Empty) ->
+    (Pi (q : Q) -> fst (w_prime.lower q) -> fst (w.upper q) -> Empty) -> w = w_prime :=
+  fun h1 h2 =>
+    path_cut w w_prime
+      (fun q => (cut_sep_lower w w_prime h1 q, cut_sep_lower w_prime w h2 q))
+      (fun q => (cut_sep_upper w w_prime h2 q, cut_sep_upper w_prime w h1 q))
+
+-- ============================================================================
+-- 2. Products at points of a box
+-- ============================================================================
+
+theorem below_point (q a b c d s t : Q) :
+    corners_gt q a b c d -> le_Q a s -> le_Q s b -> le_Q c t -> le_Q t d -> lt_Q q (mult_Q s t) :=
+  fun g h1 h2 h3 h4 =>
+    match corner_below a b c d s t h1 h2 h3 h4 return (_. lt_Q q (mult_Q s t)) with
+    | inl h0 =>
+        match h0 return (_. lt_Q q (mult_Q s t)) with
+        | inl h => Q_lt_le_trans _ _ _ (fst (fst g)) h
+        | inr h => Q_lt_le_trans _ _ _ (snd (fst g)) h
+        end
+    | inr h0 =>
+        match h0 return (_. lt_Q q (mult_Q s t)) with
+        | inl h => Q_lt_le_trans _ _ _ (fst (snd g)) h
+        | inr h => Q_lt_le_trans _ _ _ (snd (snd g)) h
+        end
+    end
+
+theorem above_point (r a b c d s t : Q) :
+    corners_lt r a b c d -> le_Q a s -> le_Q s b -> le_Q c t -> le_Q t d -> lt_Q (mult_Q s t) r :=
+  fun g h1 h2 h3 h4 =>
+    match corner_above a b c d s t h1 h2 h3 h4 return (_. lt_Q (mult_Q s t) r) with
+    | inl h0 =>
+        match h0 return (_. lt_Q (mult_Q s t) r) with
+        | inl h => Q_le_lt_trans _ _ _ h (fst (fst g))
+        | inr h => Q_le_lt_trans _ _ _ h (snd (fst g))
+        end
+    | inr h0 =>
+        match h0 return (_. lt_Q (mult_Q s t) r) with
+        | inl h => Q_le_lt_trans _ _ _ h (fst (snd g))
+        | inr h => Q_le_lt_trans _ _ _ h (snd (snd g))
+        end
+    end
+
+-- ============================================================================
+-- 3. Common points
+-- ============================================================================
+
+def max4_prime (a1 a2 a3 a4 : Q) : Q := Q_max (Q_max a1 a2) (Q_max a3 a4)
+
+theorem le_max4_prime (a1 a2 a3 a4 : Q) :
+    (le_Q a1 (max4_prime a1 a2 a3 a4) * le_Q a2 (max4_prime a1 a2 a3 a4)) *
+    (le_Q a3 (max4_prime a1 a2 a3 a4) * le_Q a4 (max4_prime a1 a2 a3 a4)) :=
+  ((Q_le_trans _ _ _ (Q_le_max_l a1 a2) (Q_le_max_l (Q_max a1 a2) (Q_max a3 a4)),
+    Q_le_trans _ _ _ (Q_le_max_r a1 a2) (Q_le_max_l (Q_max a1 a2) (Q_max a3 a4))),
+   (Q_le_trans _ _ _ (Q_le_max_l a3 a4) (Q_le_max_r (Q_max a1 a2) (Q_max a3 a4)),
+    Q_le_trans _ _ _ (Q_le_max_r a3 a4) (Q_le_max_r (Q_max a1 a2) (Q_max a3 a4))))
+
+theorem max4_prime_le (x : Cut) (a1 a2 a3 a4 b : Q) :
+    fst (x.lower a1) -> fst (x.lower a2) -> fst (x.lower a3) -> fst (x.lower a4) -> fst (x.upper b) ->
+    le_Q (max4_prime a1 a2 a3 a4) b :=
+  fun l1 l2 l3 l4 u =>
+    Q_max_case.{0} (fun w => le_Q w b) (Q_max a1 a2) (Q_max a3 a4)
+      (Q_max_case.{0} (fun w => le_Q w b) a1 a2
+        (Q_lt_le _ _ (lower_lt_upper x a1 b l1 u)) (Q_lt_le _ _ (lower_lt_upper x a2 b l2 u)))
+      (Q_max_case.{0} (fun w => le_Q w b) a3 a4
+        (Q_lt_le _ _ (lower_lt_upper x a3 b l3 u)) (Q_lt_le _ _ (lower_lt_upper x a4 b l4 u)))
+
+theorem max4_prime_example : le_Q zero_Q (max4_prime zero_Q zero_Q zero_Q one_Q) :=
+  fst (fst (le_max4_prime zero_Q zero_Q zero_Q one_Q))
