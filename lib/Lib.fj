@@ -56,3 +56,4 @@ import Hierarchy.Lattice
 import Hierarchy.LatticeOfOrder
 import Hierarchy.OrderedSquares
 import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing

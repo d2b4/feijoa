@@ -1,0 +1,196 @@
+-- Ported from Quince: theories/Hierarchy/PseudoOrderedRing.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Classes.interfaces.orders, Classes.orders.rings and Classes.orders.semirings, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Pseudo-ordered rings (`IsPseudoOrderedRing`): an apartness ring with a full pseudo-order in
+-- which adding on the left preserves `<` and a product of positive elements is positive.
+-- Translation and negation, products of comparable elements, non-negative products and
+-- squares, and `0 <= 1`, and `0 < 1` when `1` is apart from `0`.
+--
+-- `Funext` is dropped (proved in Feijoa); `Qed` is `theorem`. A `Context` instance of a class is
+-- an instance binder (ADR-19), and its fields are used as methods. The ring need not be
+-- commutative, so the identities are proved by hand, as in Quince. Rocq's `<->` is a pair of
+-- maps; Quince's `Local Lemma` `pos_of_apart_nonneg` is an ordinary declaration here.
+
+module Hierarchy.PseudoOrderedRing
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.PseudoOrder
+
+-- ============================================================================
+-- 1. Pseudo-ordered rings
+-- ============================================================================
+
+structure IsPseudoOrderedRing.{u, a, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, a} A) (le : Le.{u, v} A) (lt : Lt.{u, w} A) : U (max u (max a (max v w))) where
+  pseudo_ordered_ring_apartring : IsApartRing.{u, a} plus mult z o neg apRel;
+  pseudo_ordered_ring_order : IsFullPseudoOrder.{u, a, v, w} apRel le lt;
+  pseudo_ordered_ring_plus_lt_l : Pi (x y z0 : A) -> lt y z0 -> lt (plus x y) (plus x z0);
+  pseudo_ordered_ring_mult_pos : Pi (x y : A) -> lt z x -> lt z y -> lt z (mult x y)
+end
+
+theorem ishprop_ispseudoorderedring.{u, a, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, a} A) (le : Le.{u, v} A) (lt : Lt.{u, w} A) :
+    isProp.{max u (max a (max v w))} (IsPseudoOrderedRing.{u, a, v, w} plus mult z o neg apRel le lt) :=
+  fun p q =>
+    let hm := p.pseudo_ordered_ring_order.fullpseudo_pseudo.pseudo_order_mere in
+    <i> IsPseudoOrderedRing_mk
+      ((ishprop_isapartring.{u, a} plus mult z o neg apRel
+          p.pseudo_ordered_ring_apartring q.pseudo_ordered_ring_apartring) @ i)
+      ((ishprop_isfullpseudoorder.{u, a, v, w} apRel le lt
+          p.pseudo_ordered_ring_order q.pseudo_ordered_ring_order) @ i)
+      (fun x y z0 r =>
+        (hm (plus x y) (plus x z0)
+          (p.pseudo_ordered_ring_plus_lt_l x y z0 r) (q.pseudo_ordered_ring_plus_lt_l x y z0 r)) @ i)
+      (fun x y r s =>
+        (hm z (mult x y) (p.pseudo_ordered_ring_mult_pos x y r s) (q.pseudo_ordered_ring_mult_pos x y r s)) @ i)
+
+section PseudoOrderedRingLemmas
+  universe u a v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, a} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    [PR : IsPseudoOrderedRing.{u, a, v, w} plus mult z o neg apRel le lt]
+  include PR
+
+  -- ==========================================================================
+  -- 2. Translation and negation
+  -- ==========================================================================
+
+  theorem pseudo_plus_lt_r (x y z0 : A) (p : lt x y) : lt (plus x z0) (plus y z0) :=
+    let G := PR.pseudo_ordered_ring_apartring.apartring_ring.ring_plus_group in
+    transport.{u, w} (fun t => lt t (plus y z0)) (G.abgroup_comm z0 x)
+      (transport.{u, w} (fun t => lt (plus z0 x) t) (G.abgroup_comm z0 y)
+        (pseudo_ordered_ring_plus_lt_l z0 x y p))
+
+  theorem pseudo_plus_lt_cancel_l (x y z0 : A) (p : lt (plus x y) (plus x z0)) : lt y z0 :=
+    let G := PR.pseudo_ordered_ring_apartring.apartring_ring.ring_plus_group.toIsGroup in
+    transport.{u, w} (fun t => lt t z0) (group_inv_op_cancel_l.{u} G x y)
+      (transport.{u, w} (fun t => lt (plus (neg x) (plus x y)) t) (group_inv_op_cancel_l.{u} G x z0)
+        (pseudo_ordered_ring_plus_lt_l (neg x) (plus x y) (plus x z0) p))
+
+  theorem pseudo_lt_plus_pos (x d : A) (p : lt z d) : lt x (plus x d) :=
+    transport.{u, w} (fun t => lt t (plus x d))
+      (PR.pseudo_ordered_ring_apartring.apartring_ring.ring_plus_group.monoid_unit_r x)
+      (pseudo_ordered_ring_plus_lt_l x z d p)
+
+  theorem pseudo_plus_le_l (x y z0 : A) (p : le y z0) : le (plus x y) (plus x z0) :=
+    not_lt_le_flip (plus x y) (plus x z0)
+      (fun q => le_not_lt_flip y z0 p (pseudo_plus_lt_cancel_l.{u, a, v, w} x z0 y q))
+
+  theorem pseudo_lt_neg (x y : A) (p : lt x y) : lt (neg y) (neg x) :=
+    let G := PR.pseudo_ordered_ring_apartring.apartring_ring.ring_plus_group in
+    let e1 : plus x (plus (neg x) (neg y)) = neg y :=
+      trans.{u} (G.sg_assoc x (neg x) (neg y))
+        (trans.{u} (ap.{u, u} (fun t => plus t (neg y)) (G.group_inv_r x)) (G.monoid_unit_l (neg y))) in
+    let e2 : plus y (plus (neg x) (neg y)) = neg x :=
+      trans.{u} (ap.{u, u} (plus y) (G.abgroup_comm (neg x) (neg y)))
+        (trans.{u} (G.sg_assoc y (neg y) (neg x))
+          (trans.{u} (ap.{u, u} (fun t => plus t (neg x)) (G.group_inv_r y)) (G.monoid_unit_l (neg x)))) in
+    transport.{u, w} (fun t => lt t (neg x)) e1
+      (transport.{u, w} (fun t => lt (plus x (plus (neg x) (neg y))) t) e2
+        (pseudo_plus_lt_r.{u, a, v, w} x y (plus (neg x) (neg y)) p))
+
+  theorem pseudo_lt_neg_cancel (x y : A) (p : lt (neg y) (neg x)) : lt x y :=
+    let R := PR.pseudo_ordered_ring_apartring.apartring_ring in
+    transport.{u, w} (fun t => lt t y) (ring_neg_neg.{u} R x)
+      (transport.{u, w} (fun t => lt (neg (neg x)) t) (ring_neg_neg.{u} R y)
+        (pseudo_lt_neg.{u, a, v, w} (neg y) (neg x) p))
+
+  theorem pseudo_neg_pos (x : A) (p : lt x z) : lt z (neg x) :=
+    transport.{u, w} (fun t => lt t (neg x))
+      (group_inv_unit.{u} PR.pseudo_ordered_ring_apartring.apartring_ring.ring_plus_group.toIsGroup)
+      (pseudo_lt_neg.{u, a, v, w} x z p)
+
+  theorem pseudo_pos_neg (x : A) (p : lt z x) : lt (neg x) z :=
+    transport.{u, w} (fun t => lt (neg x) t)
+      (group_inv_unit.{u} PR.pseudo_ordered_ring_apartring.apartring_ring.ring_plus_group.toIsGroup)
+      (pseudo_lt_neg.{u, a, v, w} z x p)
+
+  theorem pseudo_lt_minus_pos (x y : A) :
+      (lt x y -> lt z (plus y (neg x))) * (lt z (plus y (neg x)) -> lt x y) :=
+    let G := PR.pseudo_ordered_ring_apartring.apartring_ring.ring_plus_group in
+    (fun p =>
+       transport.{u, w} (fun t => lt t (plus y (neg x))) (G.group_inv_r x)
+         (pseudo_plus_lt_r.{u, a, v, w} x y (neg x) p),
+     fun p =>
+       transport.{u, w} (fun t => lt t y) (G.monoid_unit_l x)
+         (transport.{u, w} (fun t => lt (plus z x) t)
+           (trans.{u} (sym.{u} (G.sg_assoc y (neg x) x))
+             (trans.{u} (ap.{u, u} (plus y) (G.group_inv_l x)) (G.monoid_unit_r y)))
+           (pseudo_plus_lt_r.{u, a, v, w} z (plus y (neg x)) x p)))
+
+  -- ==========================================================================
+  -- 3. Products
+  -- ==========================================================================
+
+  theorem pseudo_mult_lt_l (x y z0 : A) (p : lt z x) (q : lt y z0) : lt (mult x y) (mult x z0) :=
+    let R := PR.pseudo_ordered_ring_apartring.apartring_ring in
+    snd (pseudo_lt_minus_pos.{u, a, v, w} (mult x y) (mult x z0))
+      (transport.{u, w} (fun t => lt z t)
+        (trans.{u} (R.ring_distr_l x z0 (neg y)) (ap.{u, u} (plus (mult x z0)) (ring_neg_mult_r.{u} R x y)))
+        (pseudo_ordered_ring_mult_pos x (plus z0 (neg y)) p (fst (pseudo_lt_minus_pos.{u, a, v, w} y z0) q)))
+
+  theorem pseudo_mult_lt_r (x y z0 : A) (p : lt z x) (q : lt y z0) : lt (mult y x) (mult z0 x) :=
+    let R := PR.pseudo_ordered_ring_apartring.apartring_ring in
+    snd (pseudo_lt_minus_pos.{u, a, v, w} (mult y x) (mult z0 x))
+      (transport.{u, w} (fun t => lt z t)
+        (trans.{u} (R.ring_distr_r z0 (neg y) x) (ap.{u, u} (plus (mult z0 x)) (ring_neg_mult_l.{u} R y x)))
+        (pseudo_ordered_ring_mult_pos (plus z0 (neg y)) x (fst (pseudo_lt_minus_pos.{u, a, v, w} y z0) q) p))
+
+  theorem pos_of_apart_nonneg (x : A) (d : apRel x z) (h : le z x) : lt z x :=
+    match apart_total_lt x z d return (_. lt z x) with
+    | inl p => emptyRec _ (le_not_lt_flip z x h p)
+    | inr p => p
+    end
+
+  theorem pseudo_mult_nonneg (x y : A) (hx : le z x) (hy : le z y) : le z (mult x y) :=
+    let AR := PR.pseudo_ordered_ring_apartring in
+    not_lt_le_flip z (mult x y)
+      (fun p =>
+        let d : apRel (mult x y) z := lt_apart (mult x y) z p in
+        let px : lt z x := pos_of_apart_nonneg.{u, a, v, w} x (mult_apart_zero_l.{u, a} AR x y d) hx in
+        let py : lt z y := pos_of_apart_nonneg.{u, a, v, w} y (mult_apart_zero_r.{u, a} AR x y d) hy in
+        pseudo_order_antisym (mult x y) z (p, pseudo_ordered_ring_mult_pos x y px py))
+
+  -- ==========================================================================
+  -- 4. Squares and one
+  -- ==========================================================================
+
+  theorem pseudo_square_nonneg (x : A) : le z (mult x x) :=
+    let AR := PR.pseudo_ordered_ring_apartring in
+    let R := AR.apartring_ring in
+    not_lt_le_flip z (mult x x)
+      (fun p =>
+        match apart_total_lt x z (mult_apart_zero_l.{u, a} AR x x (lt_apart (mult x x) z p))
+          return (_. Empty) with
+        | inl q =>
+            let r : lt z (mult (neg x) (neg x)) :=
+              pseudo_ordered_ring_mult_pos (neg x) (neg x)
+                (pseudo_neg_pos.{u, a, v, w} x q) (pseudo_neg_pos.{u, a, v, w} x q) in
+            pseudo_order_antisym (mult x x) z
+              (p,
+               transport.{u, w} (fun t => lt z t)
+                 (trans.{u} (ring_neg_mult_l.{u} R x (neg x))
+                   (trans.{u} (ap.{u, u} neg (ring_neg_mult_r.{u} R x x)) (ring_neg_neg.{u} R (mult x x))))
+                 r)
+        | inr q => pseudo_order_antisym (mult x x) z (p, pseudo_ordered_ring_mult_pos x x q q)
+        end)
+
+  theorem pseudo_zero_le_one : le z o :=
+    transport.{u, v} (fun t => le z t)
+      (PR.pseudo_ordered_ring_apartring.apartring_ring.ring_mult_monoid.monoid_unit_l o)
+      (pseudo_square_nonneg.{u, a, v, w} o)
+
+  theorem pseudo_zero_lt_one (h : apRel o z) : lt z o :=
+    pos_of_apart_nonneg.{u, a, v, w} o h pseudo_zero_le_one.{u, a, v, w}
+end PseudoOrderedRingLemmas
