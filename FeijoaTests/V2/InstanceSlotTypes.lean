@@ -22,6 +22,8 @@ private def slotTyCode (name src : String) : String :=
   | .ok _ => "ok"
   | .error (.elabErr (.unsolvedMeta ..)) => "UNSOLVED_META"
   | .error (.elabErr (.unsolvedLvlMeta ..)) => "UNSOLVED_LEVEL_META"
+  | .error (.elabErr (.instanceNotFound ..)) => "INSTANCE_NOT_FOUND"
+  | .error (.elabErr (.instanceAmbiguous ..)) => "INSTANCE_AMBIGUOUS"
   | .error (.elabErr _) => "elab"
   | .error (.certErr (.v1Err _)) => "kernel"
   | .error (.certErr (.valErr _)) => "validator"
@@ -142,5 +144,78 @@ private def twoNPrelude : String :=
 #guard slotTyCode "SlotTwoN" (twoNPrelude ++ "def u [T : TwoN zero] : getZ = getZ := T.bf\n") == "ok"
 #guard slotTyCode "SlotTwoN" (twoNPrelude ++ "def bad [T : TwoN (succ zero)] : getZ = getZ := T.bf\n") ==
   "kernel"
+
+/-! ## Declared instances (issue #404)
+
+The fills above are hypotheses. A slot that unification solves with a declared instance (tier 2)
+or one applied to a hypothesis (tier 3) is typed by its head's declared type (`inferETmType?`), so
+that the class parameter is determined there too. Every `ok` check below that is not marked as a
+control failed before the fix with `UNSOLVED_META`; the controls passed. -/
+
+private def ptInstPrelude : String :=
+  "module SlotPtInst\n\
+   structure Pt (A : U 0) : U 0 where pt : A; pt_n : Nat; pt_eq : pt_n = pt_n; pt_self : pt = pt end\n\
+   structure Qc (A : U 0) : U 0 where qv : A end\n\
+   def refl {A : U 0} {x : A} : x = x := <i> x\n\
+   def ptNOf {A : U 0} [P : Pt A] (x : A) : Nat := P.pt_n\n"
+
+private def ptInstCode (insts body : String) : String :=
+  slotTyCode "SlotPtInst" (ptInstPrelude ++ insts ++ body)
+
+private def ptNatI : String :=
+  "instance def ptNat : Pt Nat := Pt_mk zero zero (<i> zero) (<i> zero)\n"
+private def ptBoolI : String :=
+  "instance def ptBool : Pt Bool := Pt_mk true zero (<i> zero) (<i> true)\n"
+-- Tier 3: an instance with an instance premise, filled from a hypothesis.
+private def ptOfQI : String :=
+  "instance def ptOfQ {A : U 0} [Q : Qc A] : Pt A := Pt_mk Q.qv zero (<i> zero) (<i> Q.qv)\n"
+
+-- Tier 2: the issue's line, and with `refl`.
+#guard ptInstCode ptNatI "def a : pt_n = pt_n := pt_eq\n" == "ok"
+#guard ptInstCode ptNatI "def a : pt_n = pt_n := refl\n" == "ok"
+-- Tier 3.
+#guard ptInstCode ptOfQI "def a [q : Qc Nat] : pt_n = pt_n := pt_eq\n" == "ok"
+#guard ptInstCode ptOfQI "def a [q : Qc Nat] : pt_n = pt_n := refl\n" == "ok"
+#guard ptInstCode ptOfQI "def a {A : U 0} [q : Qc A] : pt_n = pt_n := pt_eq\n" == "ok"
+-- Controls that checked before the fix: the issue's three accepted forms, `ptNat.` on one side
+-- (it fixes the parameter itself), and a field whose type mentions the class parameter.
+#guard ptInstCode ptNatI "def a [P : Pt Nat] : pt_n = pt_n := pt_eq\n" == "ok"
+#guard ptInstCode ptNatI "def a : pt_n {{ptNat}} = pt_n {{ptNat}} := pt_eq {{ptNat}}\n" == "ok"
+#guard ptInstCode ptNatI "def a : ptNat.pt_n = ptNat.pt_n := ptNat.pt_eq\n" == "ok"
+#guard ptInstCode ptNatI "def a : pt_n = pt_n := ptNat.pt_eq\n" == "ok"
+#guard ptInstCode ptNatI "def a : ptNat.pt_n = ptNat.pt_n := pt_eq\n" == "ok"
+#guard ptInstCode ptNatI "def a : pt = pt := pt_self\n" == "ok"
+#guard ptInstCode ptOfQI "def a [q : Qc Nat] : pt = pt := pt_self\n" == "ok"
+
+-- Negative controls: an instance of the wrong class parameter is still rejected. `ptNOf zero` and
+-- `pt` at `Nat` need `Pt Nat`, and the search takes no `ptBool` for it, before the fix and after.
+#guard ptInstCode ptBoolI "def a : ptNOf zero = ptNOf zero := ptBool.pt_eq\n" == "INSTANCE_NOT_FOUND"
+#guard ptInstCode ptBoolI "def a : Nat := pt\n" == "INSTANCE_NOT_FOUND"
+#guard ptInstCode (ptNatI ++ ptBoolI) "def a : ptNOf zero = ptNOf zero := ptNat.pt_eq\n" == "ok"
+#guard ptInstCode ptNatI "def a : Nat := pt\n" == "ok"
+-- With two instances and nothing that fixes the parameter, the search does not choose.
+#guard ptInstCode (ptNatI ++ ptBoolI) "def a : pt_n = pt_n := pt_eq\n" == "INSTANCE_AMBIGUOUS"
+-- A tier-3 premise must still be found: no `Qc Nat` hypothesis, no fill.
+#guard ptInstCode ptOfQI "def a : pt_n = pt_n := pt_eq\n" == "INSTANCE_NOT_FOUND"
+
+-- `TwoN`'s parameter occurs in a field. `getS` needs `TwoN (succ m)`: `tZero` is no such
+-- instance, `tOne` is. `getA = getA := bf` with `tZero` failed before the fix (`UNSOLVED_META`).
+private def twoNInstPrelude : String :=
+  "module SlotTwoNInst\n\
+   structure TwoN (n : Nat) : U 0 where af : Nat; bf : af = af; cf : n = n end\n\
+   def getA {n : Nat} [T : TwoN n] : Nat := T.af\n\
+   def getS {m : Nat} [T : TwoN (succ m)] : Nat := getA\n\
+   instance def tZero : TwoN zero := TwoN_mk zero (<i> zero) (<i> zero)\n"
+
+private def twoNOneI : String :=
+  "instance def tOne : TwoN (succ zero) := TwoN_mk zero (<i> zero) (<i> succ zero)\n"
+
+#guard slotTyCode "SlotTwoNInst" (twoNInstPrelude ++ "def u : getA = getA := bf\n") == "ok"
+#guard slotTyCode "SlotTwoNInst" (twoNInstPrelude ++ "def bad : getS = getS := tZero.bf\n") ==
+  "INSTANCE_NOT_FOUND"
+#guard slotTyCode "SlotTwoNInst" (twoNInstPrelude ++ "def bad : getS = getS := bf\n") ==
+  "INSTANCE_NOT_FOUND"
+#guard slotTyCode "SlotTwoNInst" (twoNInstPrelude ++ twoNOneI ++ "def u : getS = getS := tOne.bf\n") ==
+  "ok"
 
 end Feijoa.V2.Tests

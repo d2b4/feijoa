@@ -2872,13 +2872,16 @@ private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabS
         | _ => none
       .error (.instanceNotHypothesis env.mod env.decl env.span goalS solS)
 
-/-- Unify the type of each slot that unification solved with a hypothesis, not the search, with
-    the type of the tier-1 candidate it holds, as `tryFillInstSlot` does for a slot it fills, and
-    add the slot to `filled`. Unification compares a slot only through the terms that mention it,
-    and a projection unfolds to a projection of the structure value alone: `Two.af ?n ?s` against
-    `Two.af zero T` solves `?s := T` and leaves the class parameter `?n` open (issue #398). The
-    equation is one the solution must satisfy anyway. A slot whose solution is not yet a
-    candidate's path, or one rooted at a shadowed hypothesis, is left to `checkSolvedInstSlots`. -/
+/-- Unify the type of each slot that unification solved, not the search, with the type of the
+    fill it holds, as `tryFillInstSlot` does for a slot it fills, and add the slot to `filled`.
+    Unification compares a slot only through the terms that mention it, and a projection unfolds
+    to a projection of the structure value alone: `Two.af ?n ?s` against `Two.af zero T` solves
+    `?s := T` and leaves the class parameter `?n` open (issue #398). The equation is one the
+    solution must satisfy anyway. A fill of a hypothesis is typed as the tier-1 candidate with its
+    path (#400); a fill built with a declared instance (tiers 2 and 3, the shape
+    `instFillShapeE` admits) by `inferETmType?`, which reads its head's declared type (#404). A
+    slot whose solution is neither yet, or one rooted at a shadowed hypothesis, is left to
+    `checkSolvedInstSlots`. -/
 private def typeSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabState) :
     Except V2ElabErr (List Nat × ElabState) :=
   st.instSlots.reverse.foldlM (fun (filled, st) slot =>
@@ -2887,6 +2890,13 @@ private def typeSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabSt
       match lookupMeta st slot.metaId with
       | some { sol := some t, ty? := some A, .. } =>
           let tZ := match zonk env.fuel st t with | .ok z => z | .outOfFuel => t
+          if instFillShapeE env slot env.fuel tZ == some true then
+            match inferETmType? env.fuel env.globals env.mod env.impMods st slot.lctx tZ with
+            | .ok (some ty) => do
+                let st1 ← env.unify slot.d slot.Φ slot.lctx st A ty
+                .ok (slot.metaId :: filled, st1)
+            | _ => .ok (filled, st)
+          else
           match instFillPath env.fuel tZ with
           | none => .ok (filled, st)
           | some path =>
