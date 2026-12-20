@@ -1,0 +1,93 @@
+-- Kernel-checked V1 statement snapshot for Numbers.CutsBox
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.CutsBox
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsBox
+
+def Box_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> U 0 :=
+  Numbers.CutsBox.Box
+
+def Box_mk_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (box_a : El Q) -> Pi (box_b : El Q) -> Pi (box_c : El Q) -> Pi (box_d : El Q) -> Pi (box_la : El (fst ((Numbers.Cuts.Cut_lower x) box_a))) -> Pi (box_ub : El (fst ((Numbers.Cuts.Cut_upper x) box_b))) -> Pi (box_lc : El (fst ((Numbers.Cuts.Cut_lower y) box_c))) -> Pi (box_ud : El (fst ((Numbers.Cuts.Cut_upper y) box_d))) -> El ((Box x) y) :=
+  Numbers.CutsBox.Box_mk
+
+def Box_box_a_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (self : El ((Box x) y)) -> El Q :=
+  Numbers.CutsBox.Box_box_a
+
+def Box_box_b_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (self : El ((Box x) y)) -> El Q :=
+  Numbers.CutsBox.Box_box_b
+
+def Box_box_c_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (self : El ((Box x) y)) -> El Q :=
+  Numbers.CutsBox.Box_box_c
+
+def Box_box_d_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (self : El ((Box x) y)) -> El Q :=
+  Numbers.CutsBox.Box_box_d
+
+def Box_box_la_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (self : El ((Box x) y)) -> El (fst ((Numbers.Cuts.Cut_lower x) (fst self))) :=
+  Numbers.CutsBox.Box_box_la
+
+def Box_box_ub_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (self : El ((Box x) y)) -> El (fst ((Numbers.Cuts.Cut_upper x) (fst (snd self)))) :=
+  Numbers.CutsBox.Box_box_ub
+
+def Box_box_lc_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (self : El ((Box x) y)) -> El (fst ((Numbers.Cuts.Cut_lower y) (fst (snd (snd self))))) :=
+  Numbers.CutsBox.Box_box_lc
+
+def Box_box_ud_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (self : El ((Box x) y)) -> El (fst ((Numbers.Cuts.Cut_upper y) (fst (snd (snd (snd self)))))) :=
+  Numbers.CutsBox.Box_box_ud
+
+def corners_gt_reviewed : Pi (q : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> U 0 :=
+  Numbers.CutsBox.corners_gt
+
+def corners_lt_reviewed : Pi (r : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> U 0 :=
+  Numbers.CutsBox.corners_lt
+
+def box_exists_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Trunc (El ((Box x) y)) :=
+  Numbers.CutsBox.box_exists
+
+def min4_reviewed : Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> El Q :=
+  Numbers.CutsBox.min4
+
+def max4_reviewed : Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> El Q :=
+  Numbers.CutsBox.max4
+
+def corners_gt_min4_reviewed : Pi (q : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (_ : El ((lt_Q q) ((((min4 a) b) c) d))) -> El (((((corners_gt q) a) b) c) d) :=
+  Numbers.CutsBox.corners_gt_min4
+
+def min4_corners_gt_reviewed : Pi (q : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (_ : El (((((corners_gt q) a) b) c) d)) -> El ((lt_Q q) ((((min4 a) b) c) d)) :=
+  Numbers.CutsBox.min4_corners_gt
+
+def corners_lt_max4_reviewed : Pi (r : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (_ : El ((lt_Q ((((max4 a) b) c) d)) r)) -> El (((((corners_lt r) a) b) c) d) :=
+  Numbers.CutsBox.corners_lt_max4
+
+def max4_corners_lt_reviewed : Pi (r : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (_ : El (((((corners_lt r) a) b) c) d)) -> El ((lt_Q ((((max4 a) b) c) d)) r) :=
+  Numbers.CutsBox.max4_corners_lt
+
+def box_common_point_reviewed : Pi (x : El Cut) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (a_prime : El Q) -> Pi (b_prime : El Q) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower x) a))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper x) b))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower x) a_prime))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper x) b_prime))) -> Sigma (_ : Sigma (_ : El ((le_Q a) ((Q_max a) a_prime))) * El ((le_Q ((Q_max a) a_prime)) b)) * Sigma (_ : El ((le_Q a_prime) ((Q_max a) a_prime))) * El ((le_Q ((Q_max a) a_prime)) b_prime) :=
+  Numbers.CutsBox.box_common_point
+
+def corners_disjoint_reviewed : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Pi (B : El ((Box x) y)) -> Pi (B_prime : El ((Box x) y)) -> Pi (_ : El (((((corners_gt q) (((Numbers.CutsBox.Box_box_a x) y) B)) (((Numbers.CutsBox.Box_box_b x) y) B)) (((Numbers.CutsBox.Box_box_c x) y) B)) (((Numbers.CutsBox.Box_box_d x) y) B))) -> Pi (_ : El (((((corners_lt q) (((Numbers.CutsBox.Box_box_a x) y) B_prime)) (((Numbers.CutsBox.Box_box_b x) y) B_prime)) (((Numbers.CutsBox.Box_box_c x) y) B_prime)) (((Numbers.CutsBox.Box_box_d x) y) B_prime))) -> Empty :=
+  Numbers.CutsBox.corners_disjoint
+
+def Q_bound_pos_reviewed : Pi (a : El Q) -> El ((lt_Q zero_Q) ((Q_max (neg_Q a)) ((plus_Q a) one_Q))) :=
+  Numbers.CutsBox.Q_bound_pos
+
+def Q_bound_interval_reviewed : Pi (a0 : El Q) -> Pi (s : El Q) -> Pi (_ : El ((le_Q a0) s)) -> Pi (_ : El ((le_Q s) ((plus_Q a0) one_Q))) -> Sigma (_ : El ((le_Q (neg_Q ((Q_max (neg_Q a0)) ((plus_Q a0) one_Q)))) s)) * El ((le_Q s) ((Q_max (neg_Q a0)) ((plus_Q a0) one_Q))) :=
+  Numbers.CutsBox.Q_bound_interval

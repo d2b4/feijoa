@@ -1,0 +1,211 @@
+-- Ported from Quince: theories/Numbers/Cuts.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Two-sided Dedekind cuts over the rationals: a pair of predicates `lower`, `upper` : `Q -> HProp`,
+-- each merely inhabited, the lower one rounded downward and the upper one upward, disjoint, and
+-- located. From these, the lower predicate is downward closed, the upper upward closed, and every
+-- lower bound lies strictly below every upper bound. Two cuts are equal when their predicates are
+-- logically equivalent (`path_cut`), cuts form a set, and every rational gives a cut (`Q_cut`).
+-- Quince cites the HoTT Book's definition 11.2.1 for the statements only.
+--
+-- `Qed` is `theorem`; a `Defined` or `Example` is `def` or `theorem` as in step 1 of #405.
+-- `merely` is `Trunc` and `tr` is `inTrunc`; Rocq's `A <-> B` is `(A -> B) * (B -> A)`, and an
+-- `HProp` `P` used as a type is `fst P`. The record is a structure (`x.lower` is Rocq's `lower x`),
+-- which lives in `U 1`, one universe above its predicates, as in Quince. The `Univalence` context
+-- of `path_cut`, `issig_cut` and `ishset_cut` is dropped: Feijoa proves univalence (`hpropPath`).
+-- `path_cut` is a direct path whose last six components are filled because they form a
+-- proposition (`CutRest`, a helper); `ishset_cut` uses `ishset_hrel_subpaths` with the relation
+-- of `path_cut`'s hypotheses rather than `issig_cut`. The two order lemmas behind `Q_cut` are
+-- `linarith`, and Quince's `RationalsTactic` midpoint is `Numbers.RationalsTactic`'s.
+
+module Numbers.Cuts
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+
+-- ============================================================================
+-- 1. The record `Cut`
+-- ============================================================================
+
+structure Cut : U 1 where
+  lower : Q -> HProp.{0};
+  upper : Q -> HProp.{0};
+  cut_lower_inhabited : Trunc (Sigma (q : Q) * fst (lower q));
+  cut_upper_inhabited : Trunc (Sigma (r : Q) * fst (upper r));
+  cut_lower_rounded : Pi (q : Q) ->
+    (fst (lower q) -> Trunc (Sigma (r : Q) * (lt_Q q r * fst (lower r)))) *
+    (Trunc (Sigma (r : Q) * (lt_Q q r * fst (lower r))) -> fst (lower q));
+  cut_upper_rounded : Pi (r : Q) ->
+    (fst (upper r) -> Trunc (Sigma (q : Q) * (lt_Q q r * fst (upper q)))) *
+    (Trunc (Sigma (q : Q) * (lt_Q q r * fst (upper q))) -> fst (upper r));
+  cut_disjoint : Pi (q : Q) -> fst (lower q) -> fst (upper q) -> Empty;
+  cut_located : Pi (q r : Q) -> lt_Q q r -> Trunc (Sum (fst (lower q)) (fst (upper r)))
+end
+
+-- ============================================================================
+-- 2. Closure and order of the predicates
+-- ============================================================================
+
+theorem lower_down (x : Cut) (q r : Q) : lt_Q q r -> fst (x.lower r) -> fst (x.lower q) :=
+  fun p l => snd (x.cut_lower_rounded q) (inTrunc (r, (p, l)))
+
+theorem upper_up (x : Cut) (q r : Q) : lt_Q q r -> fst (x.upper q) -> fst (x.upper r) :=
+  fun p u => snd (x.cut_upper_rounded r) (inTrunc (q, (p, u)))
+
+theorem lower_lt_upper (x : Cut) (q r : Q) : fst (x.lower q) -> fst (x.upper r) -> lt_Q q r :=
+  fun l u =>
+    match Q_trichotomy q r with
+    | inl s =>
+        match s with
+        | inl p => p
+        | inr e => emptyRec _ (x.cut_disjoint q l (transport (fun w => fst (x.upper w)) (sym e) u))
+        end
+    | inr p => emptyRec _ (x.cut_disjoint r (lower_down x r q p l) u)
+    end
+
+-- ============================================================================
+-- 3. Paths between cuts
+-- ============================================================================
+
+-- The fields of `Cut` after the two predicates; they form a proposition.
+def CutRest (L R : Q -> HProp.{0}) : U 0 :=
+  Trunc (Sigma (q : Q) * fst (L q)) *
+  (Trunc (Sigma (r : Q) * fst (R r)) *
+  ((Pi (q : Q) ->
+     (fst (L q) -> Trunc (Sigma (r : Q) * (lt_Q q r * fst (L r)))) *
+     (Trunc (Sigma (r : Q) * (lt_Q q r * fst (L r))) -> fst (L q))) *
+  ((Pi (r : Q) ->
+     (fst (R r) -> Trunc (Sigma (q : Q) * (lt_Q q r * fst (R q)))) *
+     (Trunc (Sigma (q : Q) * (lt_Q q r * fst (R q))) -> fst (R r))) *
+  ((Pi (q : Q) -> fst (L q) -> fst (R q) -> Empty) *
+   (Pi (q r : Q) -> lt_Q q r -> Trunc (Sum (fst (L q)) (fst (R r))))))))
+
+theorem ishprop_cutrest (L R : Q -> HProp.{0}) : isProp.{0} (CutRest L R) :=
+  fun a b =>
+    let a3 := fst (snd (snd a)) in
+    let b3 := fst (snd (snd b)) in
+    let a4 := fst (snd (snd (snd a))) in
+    let b4 := fst (snd (snd (snd b))) in
+    let a5 := fst (snd (snd (snd (snd a)))) in
+    let b5 := fst (snd (snd (snd (snd b)))) in
+    let a6 := snd (snd (snd (snd (snd a)))) in
+    let b6 := snd (snd (snd (snd (snd b)))) in
+    <i> ((isPropTrunc.{0} (fst a) (fst b)) @ i,
+         ((isPropTrunc.{0} (fst (snd a)) (fst (snd b))) @ i,
+          ((fun (q : Q) =>
+             ((fun (l : fst (L q)) => (isPropTrunc.{0} (fst (a3 q) l) (fst (b3 q) l)) @ i),
+              (fun (h : Trunc (Sigma (r : Q) * (lt_Q q r * fst (L r)))) => (snd (L q) (snd (a3 q) h) (snd (b3 q) h)) @ i))),
+           ((fun (r : Q) =>
+              ((fun (u : fst (R r)) => (isPropTrunc.{0} (fst (a4 r) u) (fst (b4 r) u)) @ i),
+               (fun (h : Trunc (Sigma (q : Q) * (lt_Q q r * fst (R q)))) => (snd (R r) (snd (a4 r) h) (snd (b4 r) h)) @ i))),
+            ((fun (q : Q) (l : fst (L q)) (u : fst (R q)) => (isPropEmpty (a5 q l u) (b5 q l u)) @ i),
+             (fun (q r : Q) (p : lt_Q q r) => (isPropTrunc.{0} (a6 q r p) (b6 q r p)) @ i))))))
+
+theorem path_cut (x y : Cut) :
+    (Pi (q : Q) -> (fst (x.lower q) -> fst (y.lower q)) * (fst (y.lower q) -> fst (x.lower q))) ->
+    (Pi (q : Q) -> (fst (x.upper q) -> fst (y.upper q)) * (fst (y.upper q) -> fst (x.upper q))) ->
+    x = y :=
+  fun hl hu =>
+    let pL : x.lower = y.lower := funext (fun q => hpropPath.{0} (fst (hl q)) (snd (hl q))) in
+    let pU : x.upper = y.upper := funext (fun q => hpropPath.{0} (fst (hu q)) (snd (hu q))) in
+    <i> (pL @ i,
+         (pU @ i,
+          hcom (CutRest (pL @ i) (pU @ i)) 0 1
+            [i = 0 \/ i = 1 ->
+              k. split
+                [ i = 0 -> snd (snd x)
+                | i = 1 ->
+                    (ishprop_cutrest y.lower y.upper
+                      (coe (j. CutRest (pL @ j) (pU @ j)) 0 1 (snd (snd x))) (snd (snd y))) @ k
+                ]]
+            (coe (j. CutRest (pL @ j) (pU @ j)) 0 i (snd (snd x)))))
+
+def issig_cut :
+    Equiv.{1, 1}
+      (Sigma (L : Q -> HProp.{0}) * (Sigma (R : Q -> HProp.{0}) *
+        (Sigma (_ : Trunc (Sigma (q : Q) * fst (L q))) *
+        (Sigma (_ : Trunc (Sigma (r : Q) * fst (R r))) *
+        (Sigma (_ : Pi (q : Q) ->
+            (fst (L q) -> Trunc (Sigma (r : Q) * (lt_Q q r * fst (L r)))) *
+            (Trunc (Sigma (r : Q) * (lt_Q q r * fst (L r))) -> fst (L q))) *
+        (Sigma (_ : Pi (r : Q) ->
+            (fst (R r) -> Trunc (Sigma (q : Q) * (lt_Q q r * fst (R q)))) *
+            (Trunc (Sigma (q : Q) * (lt_Q q r * fst (R q))) -> fst (R r))) *
+        (Sigma (_ : Pi (q : Q) -> fst (L q) -> fst (R q) -> Empty) *
+          (Pi (q r : Q) -> lt_Q q r -> Trunc (Sum (fst (L q)) (fst (R r)))))))))))
+      Cut :=
+  idEquiv.{1} Cut
+
+-- The relation of `path_cut`'s hypotheses, a proposition that implies paths.
+def cut_iff (x y : Cut) : U 0 :=
+  (Pi (q : Q) -> (fst (x.lower q) -> fst (y.lower q)) * (fst (y.lower q) -> fst (x.lower q))) *
+  (Pi (q : Q) -> (fst (x.upper q) -> fst (y.upper q)) * (fst (y.upper q) -> fst (x.upper q)))
+
+theorem ishset_cut : isSet.{1} Cut :=
+  ishset_hrel_subpaths.{1, 0} cut_iff
+    (fun (x : Cut) => ((fun (q : Q) => ((fun (l : fst (x.lower q)) => l), (fun (l : fst (x.lower q)) => l))),
+      (fun (q : Q) => ((fun (u : fst (x.upper q)) => u), (fun (u : fst (x.upper q)) => u)))))
+    (fun (x y : Cut) (a b : cut_iff x y) =>
+      <i> ((fun (q : Q) =>
+             ((fun (l : fst (x.lower q)) => (snd (y.lower q) (fst (fst a q) l) (fst (fst b q) l)) @ i),
+              (fun (l : fst (y.lower q)) => (snd (x.lower q) (snd (fst a q) l) (snd (fst b q) l)) @ i))),
+           (fun (q : Q) =>
+             ((fun (u : fst (x.upper q)) => (snd (y.upper q) (fst (snd a q) u) (fst (snd b q) u)) @ i),
+              (fun (u : fst (y.upper q)) => (snd (x.upper q) (snd (snd a q) u) (snd (snd b q) u)) @ i)))))
+    (fun (x y : Cut) (h : cut_iff x y) => path_cut x y (fst h) (snd h))
+
+-- ============================================================================
+-- 4. Rational cuts
+-- ============================================================================
+
+theorem Q_lt_minus_one (q : Q) : lt_Q (plus_Q q (neg_Q one_Q)) q := by { linarith isorderedfield_Q }
+
+theorem Q_lt_plus_one (q : Q) : lt_Q q (plus_Q q one_Q) := by { linarith isorderedfield_Q }
+
+-- The cut of `t`: below and above `t`. Its parameter is `t`, not Quince's `q`, because the
+-- field types of `Cut` bind `q`.
+def Q_cut (t : Q) : Cut :=
+  let lo : Q -> HProp.{0} := fun (s : Q) => (lt_Q s t, ishprop_lt_Q s t) in
+  let up : Q -> HProp.{0} := fun (s : Q) => (lt_Q t s, ishprop_lt_Q t s) in
+  Cut_mk lo up
+    (inTrunc (plus_Q t (neg_Q one_Q), Q_lt_minus_one t))
+    (inTrunc (plus_Q t one_Q, Q_lt_plus_one t))
+    (fun (s : Q) =>
+      ((fun (p : lt_Q s t) => inTrunc (Q_mid s t, (Q_mid_lt_l s t p, Q_mid_lt_r s t p))),
+       (fun (h : Trunc (Sigma (r : Q) * (lt_Q s r * lt_Q r t))) => truncRecProp.{0, 0} (ishprop_lt_Q s t)
+         (fun (w : Sigma (r : Q) * (lt_Q s r * lt_Q r t)) => Q_lt_trans s (fst w) t (fst (snd w)) (snd (snd w))) h)))
+    (fun (r : Q) =>
+      ((fun (p : lt_Q t r) => inTrunc (Q_mid t r, (Q_mid_lt_r t r p, Q_mid_lt_l t r p))),
+       (fun (h : Trunc (Sigma (s : Q) * (lt_Q s r * lt_Q t s))) => truncRecProp.{0, 0} (ishprop_lt_Q t r)
+         (fun (w : Sigma (s : Q) * (lt_Q s r * lt_Q t s)) => Q_lt_trans t (fst w) r (snd (snd w)) (fst (snd w))) h)))
+    (fun (s : Q) (p : lt_Q s t) (p_prime : lt_Q t s) => Q_lt_irrefl s (Q_lt_trans s t s p p_prime))
+    (fun (s r : Q) (p : lt_Q s r) =>
+      inTrunc
+        (match Q_trichotomy s t return (_. Sum (lt_Q s t) (lt_Q t r)) with
+         | inl c =>
+             match c return (_. Sum (lt_Q s t) (lt_Q t r)) with
+             | inl l => inl l
+             | inr e => inr (transport (fun w => lt_Q w r) e p)
+             end
+         | inr g => inr (Q_lt_trans t s r g p)
+         end))
+
+theorem Q_cut_lower_zero : fst ((Q_cut one_Q).lower zero_Q) := <i> true
+
+theorem Q_cut_upper_zero : fst ((Q_cut zero_Q).upper one_Q) := <i> true
+
+theorem Q_cut_lower_lt_upper (q s r : Q) : fst ((Q_cut q).lower s) -> fst ((Q_cut q).upper r) -> lt_Q s r :=
+  lower_lt_upper (Q_cut q) s r

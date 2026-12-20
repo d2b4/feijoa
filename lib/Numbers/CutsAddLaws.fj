@@ -1,0 +1,195 @@
+-- Ported from Quince: theories/Numbers/CutsAddLaws.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The additive group laws of Dedekind cuts: addition is commutative and associative, zero is
+-- its unit, and the negation is its inverse. Each law compares the predicates and concludes with
+-- `path_cut`.
+--
+-- `Qed` is `theorem`. `merely` is `Trunc` and `Trunc_rec` into a proposition is `truncRecProp`.
+-- Quince's `linarith` and `cring_paths` are Feijoa's `linarith` and `ring` (issue #405); a
+-- `rewrite e` before either is `linarith` using the path `e`, and `change` is conversion. The
+-- section's `Univalence` context is dropped: Feijoa proves univalence.
+
+module Numbers.CutsAddLaws
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+
+-- ============================================================================
+-- 1. Sums of predicates commute and associate
+-- ============================================================================
+
+theorem sumset_comm (A B : Q -> HProp.{0}) (q : Q) : fst (sumset A B q) -> fst (sumset B A q) :=
+  fun h =>
+    truncRecProp.{0, 0} (snd (sumset B A q))
+      (fun (w : Sigma (r : Q) * (Sigma (s : Q) * ((fst (A r) * fst (B s)) * (q = plus_Q r s)))) =>
+        let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+        let eq : plus_Q (fst (snd w)) (fst w) = q := by { linarith isorderedfield_Q } in
+        transport (fun t => fst (sumset B A t)) eq
+          (sumset_in B A (fst (snd w)) (fst w) (snd (fst (snd (snd w)))) (fst (fst (snd (snd w))))))
+      h
+
+theorem sumset_assoc_l (A B C : Q -> HProp.{0}) (q : Q) :
+    fst (sumset A (sumset B C) q) -> fst (sumset (sumset A B) C q) :=
+  fun h =>
+    truncRecProp.{0, 0} (snd (sumset (sumset A B) C q))
+      (fun (w : Sigma (r : Q) * (Sigma (t : Q) * ((fst (A r) * fst (sumset B C t)) * (q = plus_Q r t)))) =>
+        truncRecProp.{0, 0} (snd (sumset (sumset A B) C q))
+          (fun (v : Sigma (s : Q) * (Sigma (u : Q) * ((fst (B s) * fst (C u)) * (fst (snd w) = plus_Q s u)))) =>
+            let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+            let e_prime : fst (snd w) = plus_Q (fst v) (fst (snd v)) := snd (snd (snd v)) in
+            let eq : plus_Q (plus_Q (fst w) (fst v)) (fst (snd v)) = q := by { linarith isorderedfield_Q } in
+            transport (fun t => fst (sumset (sumset A B) C t)) eq
+              (sumset_in (sumset A B) C _ (fst (snd v))
+                (sumset_in A B (fst w) (fst v) (fst (fst (snd (snd w)))) (fst (fst (snd (snd v)))))
+                (snd (fst (snd (snd v))))))
+          (snd (fst (snd (snd w)))))
+      h
+
+theorem sumset_assoc_r (A B C : Q -> HProp.{0}) (q : Q) :
+    fst (sumset (sumset A B) C q) -> fst (sumset A (sumset B C) q) :=
+  fun h =>
+    truncRecProp.{0, 0} (snd (sumset A (sumset B C) q))
+      (fun (w : Sigma (t : Q) * (Sigma (u : Q) * ((fst (sumset A B t) * fst (C u)) * (q = plus_Q t u)))) =>
+        truncRecProp.{0, 0} (snd (sumset A (sumset B C) q))
+          (fun (v : Sigma (r : Q) * (Sigma (s : Q) * ((fst (A r) * fst (B s)) * (fst w = plus_Q r s)))) =>
+            let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+            let e_prime : fst w = plus_Q (fst v) (fst (snd v)) := snd (snd (snd v)) in
+            let eq : plus_Q (fst v) (plus_Q (fst (snd v)) (fst (snd w))) = q := by { linarith isorderedfield_Q } in
+            transport (fun t1 => fst (sumset A (sumset B C) t1)) eq
+              (sumset_in A (sumset B C) (fst v) _
+                (fst (fst (snd (snd v))))
+                (sumset_in B C (fst (snd v)) (fst (snd w)) (snd (fst (snd (snd v)))) (snd (fst (snd (snd w)))))))
+          (fst (fst (snd (snd w)))))
+      h
+
+-- ============================================================================
+-- 2. Commutativity and associativity of addition
+-- ============================================================================
+
+theorem cut_plus_comm (x y : Cut) : cut_plus x y = cut_plus y x :=
+  path_cut (cut_plus x y) (cut_plus y x)
+    (fun q => (sumset_comm x.lower y.lower q, sumset_comm y.lower x.lower q))
+    (fun q => (sumset_comm x.upper y.upper q, sumset_comm y.upper x.upper q))
+
+theorem cut_plus_assoc (x y z : Cut) : cut_plus x (cut_plus y z) = cut_plus (cut_plus x y) z :=
+  path_cut (cut_plus x (cut_plus y z)) (cut_plus (cut_plus x y) z)
+    (fun q => (sumset_assoc_l x.lower y.lower z.lower q, sumset_assoc_r x.lower y.lower z.lower q))
+    (fun q => (sumset_assoc_l x.upper y.upper z.upper q, sumset_assoc_r x.upper y.upper z.upper q))
+
+-- ============================================================================
+-- 3. The unit
+-- ============================================================================
+
+theorem cut_plus_zero_r (x : Cut) : cut_plus x cut_zero = x :=
+  path_cut (cut_plus x cut_zero) x
+    (fun q =>
+      ((fun h =>
+         truncRecProp.{0, 0} (snd (x.lower q))
+           (fun (w : Sigma (r : Q) * (Sigma (s : Q) * ((fst (x.lower r) * lt_Q s zero_Q) * (q = plus_Q r s)))) =>
+             let p : lt_Q (fst (snd w)) zero_Q := snd (fst (snd (snd w))) in
+             let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+             let lt : lt_Q q (fst w) := by { linarith isorderedfield_Q } in
+             lower_down x q (fst w) lt (fst (fst (snd (snd w)))))
+           h),
+       (fun l =>
+         truncRecProp.{0, 0} (snd (sumset x.lower cut_zero.lower q))
+           (fun (w : Sigma (r : Q) * (lt_Q q r * fst (x.lower r))) =>
+             let p : lt_Q q (fst w) := fst (snd w) in
+             let eq : plus_Q (fst w) (plus_Q q (neg_Q (fst w))) = q := by { ring iscommutativering_Q } in
+             let d : lt_Q (plus_Q q (neg_Q (fst w))) zero_Q := by { linarith isorderedfield_Q } in
+             transport (fun t => fst (sumset x.lower cut_zero.lower t)) eq
+               (sumset_in x.lower cut_zero.lower (fst w) _ (snd (snd w)) d))
+           (fst (x.cut_lower_rounded q) l))))
+    (fun q =>
+      ((fun h =>
+         truncRecProp.{0, 0} (snd (x.upper q))
+           (fun (w : Sigma (a : Q) * (Sigma (s : Q) * ((fst (x.upper a) * lt_Q zero_Q s) * (q = plus_Q a s)))) =>
+             let p : lt_Q zero_Q (fst (snd w)) := snd (fst (snd (snd w))) in
+             let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+             let lt : lt_Q (fst w) q := by { linarith isorderedfield_Q } in
+             upper_up x (fst w) q lt (fst (fst (snd (snd w)))))
+           h),
+       (fun u =>
+         truncRecProp.{0, 0} (snd (sumset x.upper cut_zero.upper q))
+           (fun (w : Sigma (a : Q) * (lt_Q a q * fst (x.upper a))) =>
+             let p : lt_Q (fst w) q := fst (snd w) in
+             let d : lt_Q zero_Q (plus_Q q (neg_Q (fst w))) := by { linarith isorderedfield_Q } in
+             let eq : plus_Q (fst w) (plus_Q q (neg_Q (fst w))) = q := by { ring iscommutativering_Q } in
+             transport (fun t => fst (sumset x.upper cut_zero.upper t)) eq
+               (sumset_in x.upper cut_zero.upper (fst w) _ (snd (snd w)) d))
+           (fst (x.cut_upper_rounded q) u))))
+
+-- ============================================================================
+-- 4. Inverses
+-- ============================================================================
+
+theorem cut_plus_neg_r (x : Cut) : cut_plus x (cut_neg x) = cut_zero :=
+  path_cut (cut_plus x (cut_neg x)) cut_zero
+    (fun q =>
+      ((fun h =>
+         truncRecProp.{0, 0} (ishprop_lt_Q q zero_Q)
+           (fun (w : Sigma (r : Q) * (Sigma (s : Q) *
+               ((fst (x.lower r) * fst (x.upper (neg_Q s))) * (q = plus_Q r s)))) =>
+             let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+             let k : lt_Q (fst w) (neg_Q (fst (snd w))) :=
+               lower_lt_upper x _ _ (fst (fst (snd (snd w)))) (snd (fst (snd (snd w)))) in
+             let g : lt_Q q zero_Q := by { linarith isorderedfield_Q } in
+             g)
+           h),
+       (fun (p : lt_Q q zero_Q) =>
+         let pe : lt_Q zero_Q (neg_Q q) := by { linarith isorderedfield_Q } in
+         truncRecProp.{0, 0} (snd (sumset x.lower (cut_neg x).lower q))
+           (fun (w : Sigma (c : Q) * (fst (x.lower c) * fst (x.upper (plus_Q c (neg_Q q))))) =>
+             let c := fst w in
+             let e1 : plus_Q (fst w) (neg_Q (plus_Q (fst w) (neg_Q q))) = q := by { ring iscommutativering_Q } in
+             let e2 : plus_Q (fst w) (neg_Q q) = neg_Q (neg_Q (plus_Q (fst w) (neg_Q q))) :=
+               by { ring iscommutativering_Q } in
+             transport (fun t => fst (sumset x.lower (cut_neg x).lower t)) e1
+               (sumset_in x.lower (cut_neg x).lower c (neg_Q (plus_Q c (neg_Q q))) (fst (snd w))
+                 (transport (fun t => fst (x.upper t)) e2 (snd (snd w)))))
+           (cut_approx x (neg_Q q) pe))))
+    (fun q =>
+      ((fun h =>
+         truncRecProp.{0, 0} (ishprop_lt_Q zero_Q q)
+           (fun (w : Sigma (a : Q) * (Sigma (b : Q) *
+               ((fst (x.upper a) * fst (x.lower (neg_Q b))) * (q = plus_Q a b)))) =>
+             let e : q = plus_Q (fst w) (fst (snd w)) := snd (snd (snd w)) in
+             let k : lt_Q (neg_Q (fst (snd w))) (fst w) :=
+               lower_lt_upper x _ _ (snd (fst (snd (snd w)))) (fst (fst (snd (snd w)))) in
+             let g : lt_Q zero_Q q := by { linarith isorderedfield_Q } in
+             g)
+           h),
+       (fun (p : lt_Q zero_Q q) =>
+         truncRecProp.{0, 0} (snd (sumset x.upper (cut_neg x).upper q))
+           (fun (w : Sigma (c : Q) * (fst (x.lower c) * fst (x.upper (plus_Q c q)))) =>
+             let c := fst w in
+             let e1 : plus_Q (plus_Q (fst w) q) (neg_Q (fst w)) = q := by { ring iscommutativering_Q } in
+             let e2 : fst w = neg_Q (neg_Q (fst w)) := by { ring iscommutativering_Q } in
+             transport (fun t => fst (sumset x.upper (cut_neg x).upper t)) e1
+               (sumset_in x.upper (cut_neg x).upper (plus_Q c q) (neg_Q c) (snd (snd w))
+                 (transport (fun t => fst (x.lower t)) e2 (fst (snd w)))))
+           (cut_approx x q p))))
+
+theorem cut_plus_zero_l (x : Cut) : cut_plus cut_zero x = x :=
+  trans (cut_plus_comm cut_zero x) (cut_plus_zero_r x)
+
+theorem cut_plus_neg_l (x : Cut) : cut_plus (cut_neg x) x = cut_zero :=
+  trans (cut_plus_comm (cut_neg x) x) (cut_plus_neg_r x)

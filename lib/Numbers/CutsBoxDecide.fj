@@ -1,0 +1,200 @@
+-- Ported from Quince: theories/Numbers/CutsBoxDecide.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Narrow boxes decide: for rationals `q < r` and cuts `x`, `y`, some box of `x` and `y` has all
+-- four corner products above `q`, or some box has all four below `r`. A box narrower than
+-- `(r - q) / (Mx + My + 1)`, inside a unit box around each cut, has corner products closer than
+-- `r - q`, so if one corner product is at most `q`, all are below `r`.
+--
+-- `Qed` is `theorem`. `merely` is `Trunc`, `tr` is `inTrunc`, and `Trunc_rec` into a truncation is
+-- `truncRecProp isPropTrunc`. `δ` is `delta`. Quince's `linarith`, `cring_paths` and
+-- `cfield_paths` are Feijoa's `linarith` and `ring` (issue #405), and
+-- `strict_ordered_ring_mult_pos` at `Q` is `Q_mult_lt_l` at zero. `box_decide`'s proof is one
+-- script in Quince that names its intermediate rationals with `set`; here three helper theorems
+-- take them as parameters, so that `linarith` sees each as one atom: `box_decide_eps` chooses the
+-- width, `box_decide_corners` decides a box from its bounds, and `box_decide_box` builds the box.
+
+module Numbers.CutsBoxDecide
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsBox
+
+-- ============================================================================
+-- 1. Corner products of a narrow box are close
+-- ============================================================================
+
+theorem box_close (a b c d Mx My e delta : Q)
+    (hab : le_Q a b) (hcd : le_Q c d)
+    (ma : le_Q (neg_Q Mx) a) (mb : le_Q b Mx) (mc : le_Q (neg_Q My) c) (md : le_Q d My)
+    (pMx : lt_Q zero_Q Mx) (pMy : lt_Q zero_Q My)
+    (wab : le_Q (plus_Q b (neg_Q a)) e) (wcd : le_Q (plus_Q d (neg_Q c)) e)
+    (he : lt_Q (plus_Q (mult_Q e My) (mult_Q Mx e)) delta)
+    (s s_prime t t_prime : Q) (hs : le_Q a s) (hs_prime : le_Q s b) (hu : le_Q a s_prime) (hu_prime : le_Q s_prime b)
+    (ht : le_Q c t) (ht_prime : le_Q t d) (hv : le_Q c t_prime) (hv_prime : le_Q t_prime d) :
+    lt_Q (mult_Q s t) (plus_Q (mult_Q s_prime t_prime) delta) :=
+  let h := diff_bound a b c d Mx My s s_prime t t_prime hs hs_prime ht ht_prime hu hu_prime hv hv_prime
+    (Q_le_trans _ _ _ ma hu) (Q_le_trans _ _ _ hu_prime mb)
+    (Q_le_trans _ _ _ mc ht) (Q_le_trans _ _ _ ht_prime md) in
+  let k1 := Q_mult_le_r My _ _ (Q_lt_le _ _ pMy) wab in
+  let k2 := Q_mult_le_l Mx _ _ (Q_lt_le _ _ pMx) wcd in
+  by { linarith isorderedfield_Q }
+
+-- ============================================================================
+-- 2. The decision
+-- ============================================================================
+
+-- A width `e > 0` with `e My + Mx e < delta`: `delta / (Mx + My + 1)`.
+theorem box_decide_eps (delta Mx My : Q) (pd : lt_Q zero_Q delta) (pMx : lt_Q zero_Q Mx) (pMy : lt_Q zero_Q My) :
+    Sigma (e : Q) * (lt_Q zero_Q e * lt_Q (plus_Q (mult_Q e My) (mult_Q Mx e)) delta) :=
+  let pK : lt_Q zero_Q (plus_Q (plus_Q Mx My) one_Q) := by { linarith isorderedfield_Q } in
+  let hK : plus_Q (plus_Q Mx My) one_Q = zero_Q -> Empty := Q_pos_ne_zero _ pK in
+  let p0 : lt_Q (mult_Q delta zero_Q) (mult_Q delta (inv_Q (plus_Q (plus_Q Mx My) one_Q))) :=
+    Q_mult_lt_l delta zero_Q _ pd (Q_inv_pos _ pK) in
+  let z : mult_Q delta zero_Q = zero_Q := by { ring iscommutativering_Q } in
+  let pe : lt_Q zero_Q (mult_Q delta (inv_Q (plus_Q (plus_Q Mx My) one_Q))) := by { linarith isorderedfield_Q } in
+  let eK : mult_Q (mult_Q delta (inv_Q (plus_Q (plus_Q Mx My) one_Q))) (plus_Q (plus_Q Mx My) one_Q) = delta :=
+    by { ring isdecfield_Q, hK } in
+  let lt0 : lt_Q (plus_Q Mx My) (plus_Q (plus_Q Mx My) one_Q) := by { linarith isorderedfield_Q } in
+  let lt1 := Q_mult_lt_l (mult_Q delta (inv_Q (plus_Q (plus_Q Mx My) one_Q))) _ _ pe lt0 in
+  let eM : plus_Q (mult_Q (mult_Q delta (inv_Q (plus_Q (plus_Q Mx My) one_Q))) My)
+        (mult_Q Mx (mult_Q delta (inv_Q (plus_Q (plus_Q Mx My) one_Q)))) =
+      mult_Q (mult_Q delta (inv_Q (plus_Q (plus_Q Mx My) one_Q))) (plus_Q Mx My) :=
+    by { ring iscommutativering_Q } in
+  let he : lt_Q (plus_Q (mult_Q (mult_Q delta (inv_Q (plus_Q (plus_Q Mx My) one_Q))) My)
+        (mult_Q Mx (mult_Q delta (inv_Q (plus_Q (plus_Q Mx My) one_Q))))) delta :=
+    by { linarith isorderedfield_Q } in
+  (mult_Q delta (inv_Q (plus_Q (plus_Q Mx My) one_Q)), (pe, he))
+
+-- A box within `[- Mx, Mx]` by `[- My, My]` and narrower than `e` decides `q < q + delta`.
+theorem box_decide_corners (a b c d Mx My e delta q r : Q)
+    (hab : le_Q a b) (hcd : le_Q c d)
+    (ma : le_Q (neg_Q Mx) a) (mb : le_Q b Mx) (mc : le_Q (neg_Q My) c) (md : le_Q d My)
+    (pMx : lt_Q zero_Q Mx) (pMy : lt_Q zero_Q My)
+    (wab : le_Q (plus_Q b (neg_Q a)) e) (wcd : le_Q (plus_Q d (neg_Q c)) e)
+    (he : lt_Q (plus_Q (mult_Q e My) (mult_Q Mx e)) delta) (qr : plus_Q q delta = r) :
+    Sum (corners_gt q a b c d) (corners_lt r a b c d) :=
+  let ra := Q_le_refl a in
+  let rb := Q_le_refl b in
+  let rc := Q_le_refl c in
+  let rd := Q_le_refl d in
+  let finish : Pi (s_prime t_prime : Q) -> le_Q a s_prime -> le_Q s_prime b -> le_Q c t_prime -> le_Q t_prime d ->
+      le_Q (mult_Q s_prime t_prime) q -> corners_lt r a b c d :=
+    fun s_prime t_prime h1 h2 h3 h4 k =>
+      let step : Pi (s t : Q) -> le_Q a s -> le_Q s b -> le_Q c t -> le_Q t d -> lt_Q (mult_Q s t) r :=
+        fun s t g1 g2 g3 g4 =>
+          let cl : lt_Q (mult_Q s t) (plus_Q (mult_Q s_prime t_prime) delta) :=
+            box_close a b c d Mx My e delta hab hcd ma mb mc md pMx pMy wab wcd he
+              s s_prime t t_prime g1 g2 h1 h2 g3 g4 h3 h4 in
+          let g : lt_Q (mult_Q s t) r := by { linarith isorderedfield_Q } in
+          g in
+      ((step a c ra hab rc hcd, step a d ra hab hcd rd),
+       (step b c hab rb rc hcd, step b d hab rb hcd rd)) in
+  match Q_le_lt_dec (mult_Q a c) q return (_. Sum (corners_gt q a b c d) (corners_lt r a b c d)) with
+  | inl k => inr (finish a c ra hab rc hcd k)
+  | inr g1 =>
+      match Q_le_lt_dec (mult_Q a d) q return (_. Sum (corners_gt q a b c d) (corners_lt r a b c d)) with
+      | inl k => inr (finish a d ra hab hcd rd k)
+      | inr g2 =>
+          match Q_le_lt_dec (mult_Q b c) q return (_. Sum (corners_gt q a b c d) (corners_lt r a b c d)) with
+          | inl k => inr (finish b c hab rb rc hcd k)
+          | inr g3 =>
+              match Q_le_lt_dec (mult_Q b d) q return (_. Sum (corners_gt q a b c d) (corners_lt r a b c d)) with
+              | inl k => inr (finish b d hab rb hcd rd k)
+              | inr g4 => inl ((g1, g2), (g3, g4))
+              end
+          end
+      end
+  end
+
+-- The box between the coarse approximations `a0`, `c0` (width one) and the fine ones `a1`, `c1`
+-- (width `e`), and its decision.
+theorem box_decide_box (x y : Cut) (q r a0 c0 e a1 c1 : Q)
+    (la0 : fst (x.lower a0)) (ua0 : fst (x.upper (plus_Q a0 one_Q)))
+    (lc0 : fst (y.lower c0)) (uc0 : fst (y.upper (plus_Q c0 one_Q)))
+    (la1 : fst (x.lower a1)) (ua1 : fst (x.upper (plus_Q a1 e)))
+    (lc1 : fst (y.lower c1)) (uc1 : fst (y.upper (plus_Q c1 e)))
+    (he : lt_Q (plus_Q (mult_Q e (Q_max (neg_Q c0) (plus_Q c0 one_Q))) (mult_Q (Q_max (neg_Q a0) (plus_Q a0 one_Q)) e))
+      (plus_Q r (neg_Q q))) :
+    Sum (Sigma (B : Box x y) * corners_gt q B.box_a B.box_b B.box_c B.box_d)
+      (Sigma (B : Box x y) * corners_lt r B.box_a B.box_b B.box_c B.box_d) :=
+  let Mx := Q_max (neg_Q a0) (plus_Q a0 one_Q) in
+  let My := Q_max (neg_Q c0) (plus_Q c0 one_Q) in
+  let a := Q_max a1 a0 in
+  let b := Q_min (plus_Q a1 e) (plus_Q a0 one_Q) in
+  let c := Q_max c1 c0 in
+  let d := Q_min (plus_Q c1 e) (plus_Q c0 one_Q) in
+  let B : Box x y :=
+    @Box_mk x y a b c d
+      (Q_max_case.{0} (fun w => fst (x.lower w)) a1 a0 la1 la0)
+      (Q_min_case.{0} (fun w => fst (x.upper w)) (plus_Q a1 e) (plus_Q a0 one_Q) ua1 ua0)
+      (Q_max_case.{0} (fun w => fst (y.lower w)) c1 c0 lc1 lc0)
+      (Q_min_case.{0} (fun w => fst (y.upper w)) (plus_Q c1 e) (plus_Q c0 one_Q) uc1 uc0) in
+  let hab : le_Q a b := Q_lt_le a b (lower_lt_upper x a b B.box_la B.box_ub) in
+  let hcd : le_Q c d := Q_lt_le c d (lower_lt_upper y c d B.box_lc B.box_ud) in
+  let ba : le_Q b (plus_Q a0 one_Q) := Q_min_le_r (plus_Q a1 e) (plus_Q a0 one_Q) in
+  let dc : le_Q d (plus_Q c0 one_Q) := Q_min_le_r (plus_Q c1 e) (plus_Q c0 one_Q) in
+  let ma : le_Q (neg_Q Mx) a :=
+    fst (Q_bound_interval a0 a (Q_le_max_r a1 a0) (Q_le_trans a b (plus_Q a0 one_Q) hab ba)) in
+  let mb : le_Q b Mx := snd (Q_bound_interval a0 b (Q_le_trans a0 a b (Q_le_max_r a1 a0) hab) ba) in
+  let mc : le_Q (neg_Q My) c :=
+    fst (Q_bound_interval c0 c (Q_le_max_r c1 c0) (Q_le_trans c d (plus_Q c0 one_Q) hcd dc)) in
+  let md : le_Q d My := snd (Q_bound_interval c0 d (Q_le_trans c0 c d (Q_le_max_r c1 c0) hcd) dc) in
+  let h1 : le_Q b (plus_Q a1 e) := Q_min_le_l (plus_Q a1 e) (plus_Q a0 one_Q) in
+  let h2 : le_Q a1 a := Q_le_max_l a1 a0 in
+  let wab : le_Q (plus_Q b (neg_Q a)) e := by { linarith isorderedfield_Q } in
+  let h3 : le_Q d (plus_Q c1 e) := Q_min_le_l (plus_Q c1 e) (plus_Q c0 one_Q) in
+  let h4 : le_Q c1 c := Q_le_max_l c1 c0 in
+  let wcd : le_Q (plus_Q d (neg_Q c)) e := by { linarith isorderedfield_Q } in
+  let qr : plus_Q q (plus_Q r (neg_Q q)) = r := by { ring iscommutativering_Q } in
+  match box_decide_corners a b c d Mx My e (plus_Q r (neg_Q q)) q r hab hcd ma mb mc md
+      (Q_bound_pos a0) (Q_bound_pos c0) wab wcd he qr
+    return (_. Sum (Sigma (B1 : Box x y) * corners_gt q B1.box_a B1.box_b B1.box_c B1.box_d)
+      (Sigma (B1 : Box x y) * corners_lt r B1.box_a B1.box_b B1.box_c B1.box_d)) with
+  | inl g => inl (B, g)
+  | inr l => inr (B, l)
+  end
+
+theorem box_decide (x y : Cut) (q r : Q) :
+    lt_Q q r ->
+    Trunc (Sum (Sigma (B : Box x y) * corners_gt q B.box_a B.box_b B.box_c B.box_d)
+      (Sigma (B : Box x y) * corners_lt r B.box_a B.box_b B.box_c B.box_d)) :=
+  fun p =>
+    let pd : lt_Q zero_Q (plus_Q r (neg_Q q)) := by { linarith isorderedfield_Q } in
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (a0w : Sigma (a0 : Q) * (fst (x.lower a0) * fst (x.upper (plus_Q a0 one_Q)))) =>
+        truncRecProp.{0, 0} isPropTrunc.{0}
+          (fun (c0w : Sigma (c0 : Q) * (fst (y.lower c0) * fst (y.upper (plus_Q c0 one_Q)))) =>
+            let ew := box_decide_eps (plus_Q r (neg_Q q))
+              (Q_max (neg_Q (fst a0w)) (plus_Q (fst a0w) one_Q)) (Q_max (neg_Q (fst c0w)) (plus_Q (fst c0w) one_Q))
+              pd (Q_bound_pos (fst a0w)) (Q_bound_pos (fst c0w)) in
+            truncRecProp.{0, 0} isPropTrunc.{0}
+              (fun (a1w : Sigma (a1 : Q) * (fst (x.lower a1) * fst (x.upper (plus_Q a1 (fst ew))))) =>
+                truncRecProp.{0, 0} isPropTrunc.{0}
+                  (fun (c1w : Sigma (c1 : Q) * (fst (y.lower c1) * fst (y.upper (plus_Q c1 (fst ew))))) =>
+                    inTrunc (box_decide_box x y q r (fst a0w) (fst c0w) (fst ew) (fst a1w) (fst c1w)
+                      (fst (snd a0w)) (snd (snd a0w)) (fst (snd c0w)) (snd (snd c0w))
+                      (fst (snd a1w)) (snd (snd a1w)) (fst (snd c1w)) (snd (snd c1w))
+                      (snd (snd ew))))
+                  (cut_approx y (fst ew) (fst (snd ew))))
+              (cut_approx x (fst ew) (fst (snd ew))))
+          (cut_approx y one_Q (<i> true)))
+      (cut_approx x one_Q (<i> true))
