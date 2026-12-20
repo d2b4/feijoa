@@ -1,0 +1,58 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.ConstructiveField
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.ConstructiveField
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.RingTactic
+import Hierarchy.ConstructiveField
+
+def field_recip_r_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (d : El ((apRel x) z)) -> PathP (_. El A) ((mult x) ((rec x) d)) o :=
+  Hierarchy.ConstructiveField.field_recip_r.{u, a}
+
+def field_recip_l_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (d : El ((apRel x) z)) -> PathP (_. El A) ((mult ((rec x) d)) x) o :=
+  Hierarchy.ConstructiveField.field_recip_l.{u, a}
+
+def field_recip_unique_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (d : El ((apRel x) z)) -> Pi (p : PathP (_. El A) ((mult x) y) o) -> PathP (_. El A) y ((rec x) d) :=
+  Hierarchy.ConstructiveField.field_recip_unique.{u, a}
+
+def field_recip_path_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (d : El ((apRel x) z)) -> Pi (b : El ((apRel y) z)) -> Pi (p : PathP (_. El A) x y) -> PathP (_. El A) ((rec x) d) ((rec y) b) :=
+  Hierarchy.ConstructiveField.field_recip_path.{u, a}
+
+def field_recip_apart_zero_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (d : El ((apRel x) z)) -> El ((apRel ((rec x) d)) z) :=
+  Hierarchy.ConstructiveField.field_recip_apart_zero.{u, a}
+
+def field_mult_apart_zero_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (d : El ((apRel x) z)) -> Pi (b : El ((apRel y) z)) -> El ((apRel ((mult x) y)) z) :=
+  Hierarchy.ConstructiveField.field_mult_apart_zero.{u, a}
+
+def field_mult_cancel_l_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (d : El ((apRel x) z)) -> Pi (p : PathP (_. El A) ((mult x) y) ((mult x) z0)) -> PathP (_. El A) y z0 :=
+  Hierarchy.ConstructiveField.field_mult_cancel_l.{u, a}
+
+def field_recip_one_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (d : El ((apRel o) z)) -> PathP (_. El A) ((rec o) d) o :=
+  Hierarchy.ConstructiveField.field_recip_one.{u, a}
+
+def field_recip_mult_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (d : El ((apRel x) z)) -> Pi (b : El ((apRel y) z)) -> Pi (c : El ((apRel ((mult x) y)) z)) -> PathP (_. El A) ((rec ((mult x) y)) c) ((mult ((rec x) d)) ((rec y) b)) :=
+  Hierarchy.ConstructiveField.field_recip_mult.{u, a}
+
+def field_neg_apart_zero_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (d : El ((apRel x) z)) -> El ((apRel (neg x)) z) :=
+  Hierarchy.ConstructiveField.field_neg_apart_zero.{u, a}
+
+def field_recip_neg_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (d : El ((apRel x) z)) -> Pi (b : El ((apRel (neg x)) z)) -> PathP (_. El A) ((rec (neg x)) b) (neg ((rec x) d)) :=
+  Hierarchy.ConstructiveField.field_recip_neg.{u, a}
+
+def field_recip_recip_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (d : El ((apRel x) z)) -> Pi (b : El ((apRel ((rec x) d)) z)) -> PathP (_. El A) ((rec ((rec x) d)) b) x :=
+  Hierarchy.ConstructiveField.field_recip_recip.{u, a}
+
+def field_div_mult_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (b : El ((apRel y) z)) -> PathP (_. El A) ((mult ((mult x) ((rec y) b))) y) x :=
+  Hierarchy.ConstructiveField.field_div_mult.{u, a}
+
+def field_equal_quotients_reviewed.{u, a} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (rec : El (((Recip.{u, a} A) z) apRel)) -> Pi (Fd : El ((((((((IsField.{u, a} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (a0 : El A) -> Pi (b : El A) -> Pi (c : El A) -> Pi (d : El A) -> Pi (hb : El ((apRel b) z)) -> Pi (hd : El ((apRel d) z)) -> Sigma (_ : Pi (_ : PathP (_. El A) ((mult a0) ((rec b) hb)) ((mult c) ((rec d) hd))) -> PathP (_. El A) ((mult a0) d) ((mult c) b)) * Pi (_ : PathP (_. El A) ((mult a0) d) ((mult c) b)) -> PathP (_. El A) ((mult a0) ((rec b) hb)) ((mult c) ((rec d) hd)) :=
+  Hierarchy.ConstructiveField.field_equal_quotients.{u, a}

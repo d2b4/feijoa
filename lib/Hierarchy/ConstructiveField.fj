@@ -1,0 +1,141 @@
+-- Ported from Quince: theories/Hierarchy/ConstructiveField.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Classes.theory.fields and UniMath module UniMath.Algebra.ConstructiveStructures, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause / UniMath MIT-style; notices in lib/licenses/Coq-HoTT.md and lib/licenses/UniMath.md)
+--
+-- Constructive fields (`IsField`, whose reciprocal takes a proof of apartness from zero):
+-- two-sided reciprocals, their uniqueness and independence of the proof, products apart from
+-- zero and cancellation, reciprocals of one, products, negatives and reciprocals, and
+-- equality of quotients.
+--
+-- `Qed` is `theorem`. A `Context` instance of a class is an instance binder (ADR-19), and its
+-- fields are used as methods. Identities of the commutative ring that treat `rec x a` as an
+-- atom are proved by `ring`; Quince proves them by hand. Rocq's `<->` is a pair of maps.
+
+module Hierarchy.ConstructiveField
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.RingTactic
+
+section ConstructiveField
+  universe u a
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, a} A} {rec : Recip.{u, a} A z apRel}
+    [Fd : IsField.{u, a} plus mult z o neg apRel rec]
+  include Fd
+
+  -- ==========================================================================
+  -- 1. Two-sided inverses, their uniqueness, independence of the proof
+  -- ==========================================================================
+
+  theorem field_recip_r (x : A) (d : apRel x z) : mult x (rec x d) = o :=
+    field_mult_recip x d
+
+  theorem field_recip_l (x : A) (d : apRel x z) : mult (rec x d) x = o :=
+    trans.{u} (Fd.field_cring.cring_mult_comm (rec x d) x) (field_mult_recip x d)
+
+  theorem field_recip_unique (x y : A) (d : apRel x z) (p : mult x y = o) : y = rec x d :=
+    let M := Fd.field_cring.ring_mult_monoid in
+    trans.{u} (sym.{u} (M.monoid_unit_l y))
+      (trans.{u} (ap.{u, u} (fun w => mult w y) (sym.{u} (field_recip_l.{u, a} x d)))
+        (trans.{u} (sym.{u} (M.sg_assoc (rec x d) x y))
+          (trans.{u} (ap.{u, u} (mult (rec x d)) p) (M.monoid_unit_r (rec x d)))))
+
+  -- Equal elements have equal reciprocals, whatever the proofs.
+  theorem field_recip_path (x y : A) (d : apRel x z) (b : apRel y z) (p : x = y) : rec x d = rec y b :=
+    transport.{u, max u a} (fun t => Pi (b0 : apRel t z) -> Path A (rec x d) (rec t b0)) p
+      (fun b0 => field_recip_unique.{u, a} x (rec x d) b0 (field_recip_r.{u, a} x d))
+      b
+
+  theorem field_recip_apart_zero (x : A) (d : apRel x z) : apRel (rec x d) z :=
+    mult_apart_zero_r.{u, a} Fd.field_apartring x (rec x d)
+      (transport.{u, a} (fun w => apRel w z) (sym.{u} (field_recip_r.{u, a} x d)) field_nontrivial)
+
+  -- ==========================================================================
+  -- 2. Products apart from zero and cancellation
+  -- ==========================================================================
+
+  theorem field_mult_apart_zero (x y : A) (d : apRel x z) (b : apRel y z) : apRel (mult x y) z :=
+    let M := Fd.field_cring.ring_mult_monoid in
+    let r := rec x d in
+    apart_mult_cancel_l.{u, a} Fd.field_apartring (mult x y) z r
+      (transport.{u, a} (fun w => apRel w (mult r z))
+        (trans.{u} (sym.{u} (M.monoid_unit_l y))
+          (trans.{u} (ap.{u, u} (fun w => mult w y) (sym.{u} (field_recip_l.{u, a} x d)))
+            (sym.{u} (M.sg_assoc r x y))))
+        (transport.{u, a} (fun w => apRel y w) (sym.{u} (ring_mult_0_r.{u} Fd.field_cring.toIsRing r)) b))
+
+  theorem field_mult_cancel_l (x y z0 : A) (d : apRel x z) (p : mult x y = mult x z0) : y = z0 :=
+    let M := Fd.field_cring.ring_mult_monoid in
+    let r := rec x d in
+    trans.{u} (sym.{u} (M.monoid_unit_l y))
+      (trans.{u} (ap.{u, u} (fun w => mult w y) (sym.{u} (field_recip_l.{u, a} x d)))
+        (trans.{u} (sym.{u} (M.sg_assoc r x y))
+          (trans.{u} (ap.{u, u} (mult r) p)
+            (trans.{u} (M.sg_assoc r x z0)
+              (trans.{u} (ap.{u, u} (fun w => mult w z0) (field_recip_l.{u, a} x d)) (M.monoid_unit_l z0))))))
+
+  -- ==========================================================================
+  -- 3. Inverses of one, products, negatives and inverses
+  -- ==========================================================================
+
+  theorem field_recip_one (d : apRel o z) : rec o d = o :=
+    sym.{u} (field_recip_unique.{u, a} o o d (Fd.field_cring.ring_mult_monoid.monoid_unit_l o))
+
+  theorem field_recip_mult (x y : A) (d : apRel x z) (b : apRel y z) (c : apRel (mult x y) z) :
+      rec (mult x y) c = mult (rec x d) (rec y b) :=
+    sym.{u} (field_recip_unique.{u, a} (mult x y) (mult (rec x d) (rec y b)) c
+      (trans.{u} (cring_mult_interchange.{u} Fd.field_cring x y (rec x d) (rec y b))
+        (trans.{u} (ap011.{u, u, u} mult (field_recip_r.{u, a} x d) (field_recip_r.{u, a} y b))
+          (Fd.field_cring.ring_mult_monoid.monoid_unit_l o))))
+
+  theorem field_neg_apart_zero (x : A) (d : apRel x z) : apRel (neg x) z :=
+    transport.{u, a} (fun w => apRel (neg x) w)
+      (group_inv_unit.{u} Fd.field_cring.ring_plus_group.toIsGroup)
+      (apart_neg.{u, a} Fd.field_apartring x z d)
+
+  theorem field_recip_neg (x : A) (d : apRel x z) (b : apRel (neg x) z) : rec (neg x) b = neg (rec x d) :=
+    let e : mult (neg x) (neg (rec x d)) = mult x (rec x d) := by { ring Fd.field_cring } in
+    sym.{u} (field_recip_unique.{u, a} (neg x) (neg (rec x d)) b (trans.{u} e (field_recip_r.{u, a} x d)))
+
+  theorem field_recip_recip (x : A) (d : apRel x z) (b : apRel (rec x d) z) : rec (rec x d) b = x :=
+    sym.{u} (field_recip_unique.{u, a} (rec x d) x b (field_recip_l.{u, a} x d))
+
+  -- ==========================================================================
+  -- 4. Equality of quotients
+  -- ==========================================================================
+
+  theorem field_div_mult (x y : A) (b : apRel y z) : mult (mult x (rec y b)) y = x :=
+    let M := Fd.field_cring.ring_mult_monoid in
+    trans.{u} (sym.{u} (M.sg_assoc x (rec y b) y))
+      (trans.{u} (ap.{u, u} (mult x) (field_recip_l.{u, a} y b)) (M.monoid_unit_r x))
+
+  theorem field_equal_quotients (a0 b c d : A) (hb : apRel b z) (hd : apRel d z) :
+      (mult a0 (rec b hb) = mult c (rec d hd) -> mult a0 d = mult c b) *
+        (mult a0 d = mult c b -> mult a0 (rec b hb) = mult c (rec d hd)) :=
+    let rb := rec b hb in
+    let rd := rec d hd in
+    (fun p =>
+       let e : mult (mult (mult c rd) b) d = mult (mult (mult c rd) d) b := by { ring Fd.field_cring } in
+       trans.{u} (ap.{u, u} (fun w => mult w d) (sym.{u} (field_div_mult.{u, a} a0 b hb)))
+         (trans.{u} (ap.{u, u} (fun w => mult (mult w b) d) p)
+           (trans.{u} e (ap.{u, u} (fun w => mult w b) (field_div_mult.{u, a} c d hd)))),
+     fun p =>
+       let e1 : mult (mult a0 rb) (mult d rd) = mult (mult a0 d) (mult rb rd) := by { ring Fd.field_cring } in
+       let e2 : mult (mult c b) (mult rb rd) = mult (mult c rd) (mult b rb) := by { ring Fd.field_cring } in
+       let M := Fd.field_cring.ring_mult_monoid in
+       trans.{u} (sym.{u} (M.monoid_unit_r (mult a0 rb)))
+         (trans.{u} (ap.{u, u} (mult (mult a0 rb)) (sym.{u} (field_recip_r.{u, a} d hd)))
+           (trans.{u} e1
+             (trans.{u} (ap.{u, u} (fun w => mult w (mult rb rd)) p)
+               (trans.{u} e2
+                 (trans.{u} (ap.{u, u} (mult (mult c rd)) (field_recip_r.{u, a} b hb))
+                   (M.monoid_unit_r (mult c rd))))))))
+end ConstructiveField
