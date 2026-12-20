@@ -73,3 +73,4 @@ import Numbers.CutsBoxDecide
 import Numbers.CutsMult
 import Numbers.CutsSep
 import Numbers.CutsMultLaws
+import Numbers.CutsOrder
