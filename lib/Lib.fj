@@ -81,3 +81,4 @@ import Numbers.CutsApartRing
 import Hierarchy.ClassicalOrderedField
 import Numbers.CutsInv
 import Numbers.CutsInvLaw
+import Numbers.CutsMinMax
