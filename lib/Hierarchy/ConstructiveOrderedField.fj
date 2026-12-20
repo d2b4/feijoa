@@ -1,0 +1,212 @@
+-- Ported from Quince: theories/Hierarchy/ConstructiveOrderedField.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Classes.interfaces.orders, Classes.orders.fields and Classes.orders.lattices (`join_lt_l_l`, `join_lt_l_r`, `join_lt_r`, `meet_lt_r_l`, `meet_lt_r_r`, `meet_lt_l`), and HoTT Book section 11.2, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Constructive ordered fields (`IsConstructiveOrderedField`): a constructive field with a
+-- pseudo-ordered ring and a lattice order. `0 < 1`, reciprocals of positive and negative
+-- elements, `2` and halves, and strict inequalities with meet and join in a lattice order
+-- whose order is a full pseudo-order.
+--
+-- `Funext` is dropped (proved in Feijoa); `merely` is `Trunc`; `Defined` and `Definition` are
+-- `def`, `Qed` is `theorem`. A `Context` instance of a class is an instance binder (ADR-19),
+-- and its fields are used as methods. Quince's numeral `2` is `1 + 1` (`Hierarchy/Notations.v`).
+
+module Hierarchy.ConstructiveOrderedField
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.ConstructiveField
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.LatticeOfOrder
+
+-- ============================================================================
+-- 1. Constructive ordered fields
+-- ============================================================================
+
+structure IsConstructiveOrderedField.{u, a, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, a} A) (rec : Recip.{u, a} A z apRel) (le : Le.{u, v} A) (lt : Lt.{u, w} A)
+    (meet : Meet.{u} A) (join : Join.{u} A) : U (max u (max a (max v w))) where
+  cof_field : IsField.{u, a} plus mult z o neg apRel rec;
+  cof_ring_order : IsPseudoOrderedRing.{u, a, v, w} plus mult z o neg apRel le lt;
+  cof_lattice_order : IsLatticeOrder.{u, v} le meet join
+end
+
+theorem ishprop_isconstructiveorderedfield.{u, a, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, a} A) (rec : Recip.{u, a} A z apRel) (le : Le.{u, v} A) (lt : Lt.{u, w} A)
+    (meet : Meet.{u} A) (join : Join.{u} A) :
+    isProp.{max u (max a (max v w))}
+      (IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join) :=
+  fun p q =>
+    <i> IsConstructiveOrderedField_mk
+      ((ishprop_isfield.{u, a} plus mult z o neg apRel rec p.cof_field q.cof_field) @ i)
+      ((ishprop_ispseudoorderedring.{u, a, v, w} plus mult z o neg apRel le lt
+          p.cof_ring_order q.cof_ring_order) @ i)
+      ((ishprop_islatticeorder.{u, v} le meet join p.cof_lattice_order q.cof_lattice_order) @ i)
+
+section ConstructiveOrderedFieldLemmas
+  universe u a v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, a} A} {rec : Recip.{u, a} A z apRel}
+    {le : Le.{u, v} A} {lt : Lt.{u, w} A} {meet : Meet.{u} A} {join : Join.{u} A}
+    [COF : IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join]
+  include COF
+
+  theorem cof_zero_lt_one : lt z o :=
+    pseudo_zero_lt_one.{u, a, v, w} field_nontrivial
+
+  -- ==========================================================================
+  -- 2. Inverses of positive and negative elements
+  -- ==========================================================================
+
+  theorem cof_recip_pos (x : A) (d : apRel x z) (p : lt z x) : lt z (rec x d) :=
+    match apart_total_lt (rec x d) z (field_recip_apart_zero.{u, a} x d) return (_. lt z (rec x d)) with
+    | inl q =>
+        let r : lt (mult x (rec x d)) (mult x z) := pseudo_mult_lt_l.{u, a, v, w} x (rec x d) z p q in
+        emptyRec _
+          (pseudo_order_antisym z o
+            (cof_zero_lt_one.{u, a, v, w},
+             transport.{u, w} (fun t => lt t z) (field_recip_r.{u, a} x d)
+               (transport.{u, w} (fun t => lt (mult x (rec x d)) t)
+                 (ring_mult_0_r.{u} COF.cof_field.field_cring.toIsRing x) r)))
+    | inr q => q
+    end
+
+  theorem cof_recip_neg (x : A) (d : apRel x z) (p : lt x z) : lt (rec x d) z :=
+    let n : lt z (neg x) := pseudo_neg_pos.{u, a, v, w} x p in
+    let b : apRel (neg x) z := lt_apart_flip z (neg x) n in
+    let q : lt z (rec (neg x) b) := cof_recip_pos.{u, a, v, w} (neg x) b n in
+    let r : lt (neg (neg (rec x d))) z :=
+      pseudo_pos_neg.{u, a, v, w} (neg (rec x d))
+        (transport.{u, w} (fun t => lt z t) (field_recip_neg.{u, a} x d b) q) in
+    transport.{u, w} (fun t => lt t z) (ring_neg_neg.{u} COF.cof_field.field_cring.toIsRing (rec x d)) r
+
+  theorem cof_recip_lt (x y : A) (ax : apRel x z) (ay : apRel y z) (py : lt z y) (p : lt y x) :
+      lt (rec x ax) (rec y ay) :=
+    let C := COF.cof_field.field_cring in
+    let M := C.ring_mult_monoid in
+    let rx := rec x ax in
+    let ry := rec y ay in
+    let px : lt z x := isstrictorder_pseudoorder.{u, a, w}.strict_order_transitive z y x py p in
+    let q : lt (mult (mult rx ry) y) (mult (mult rx ry) x) :=
+      pseudo_mult_lt_l.{u, a, v, w} (mult rx ry) y x
+        (pseudo_ordered_ring_mult_pos rx ry
+          (cof_recip_pos.{u, a, v, w} x ax px) (cof_recip_pos.{u, a, v, w} y ay py))
+        p in
+    transport.{u, w} (fun t => lt t ry)
+      (trans.{u} (sym.{u} (M.sg_assoc rx ry y))
+        (trans.{u} (ap.{u, u} (mult rx) (field_recip_l.{u, a} y ay)) (M.monoid_unit_r rx)))
+      (transport.{u, w} (fun t => lt (mult (mult rx ry) y) t)
+        (trans.{u} (ap.{u, u} (fun t => mult t x) (C.cring_mult_comm rx ry))
+          (trans.{u} (sym.{u} (M.sg_assoc ry rx x))
+            (trans.{u} (ap.{u, u} (mult ry) (field_recip_l.{u, a} x ax)) (M.monoid_unit_r ry))))
+        q)
+
+  -- ==========================================================================
+  -- 3. Two and halves
+  -- ==========================================================================
+
+  theorem cof_two_pos : lt z (plus o o) :=
+    isstrictorder_pseudoorder.{u, a, w}.strict_order_transitive z o (plus o o) cof_zero_lt_one.{u, a, v, w}
+      (transport.{u, w} (fun t => lt t (plus o o))
+        (COF.cof_field.field_cring.ring_plus_group.monoid_unit_r o)
+        (pseudo_ordered_ring_plus_lt_l o z o cof_zero_lt_one.{u, a, v, w}))
+
+  def cof_two_apart : apRel (plus o o) z := lt_apart_flip z (plus o o) cof_two_pos.{u, a, v, w}
+
+  -- Half of `x`.
+  def cof_half (x : A) : A := mult x (rec (plus o o) cof_two_apart.{u, a, v, w})
+
+  theorem cof_half_plus_half (x : A) : plus (cof_half.{u, a, v, w} x) (cof_half.{u, a, v, w} x) = x :=
+    let R := COF.cof_field.field_cring.toIsRing in
+    let h := cof_half.{u, a, v, w} x in
+    trans.{u} (ap011.{u, u, u} plus (sym.{u} (R.ring_mult_monoid.monoid_unit_r h)) (sym.{u} (R.ring_mult_monoid.monoid_unit_r h)))
+      (trans.{u} (sym.{u} (R.ring_distr_l h o o))
+        (field_div_mult.{u, a} x (plus o o) cof_two_apart.{u, a, v, w}))
+end ConstructiveOrderedFieldLemmas
+
+-- ============================================================================
+-- 4. Strict inequalities with meet and join
+-- ============================================================================
+
+section LatticeStrict
+  universe u a v w
+  variable {A : U u} {apRel : Apart.{u, a} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    {meet : Meet.{u} A} {join : Join.{u} A}
+    [LO : IsLatticeOrder.{u, v} le meet join] [FP : IsFullPseudoOrder.{u, a, v, w} apRel le lt]
+  include LO FP
+
+  theorem join_lt_of_lt_l (x y z0 : A) (p : lt z0 x) : lt z0 (join x y) :=
+    pseudo_lt_le_trans z0 x (join x y) p (join_ub_l x y)
+
+  theorem join_lt_of_lt_r (x y z0 : A) (p : lt z0 y) : lt z0 (join x y) :=
+    pseudo_lt_le_trans z0 y (join x y) p (join_ub_r x y)
+
+  theorem meet_lt_of_lt_l (x y z0 : A) (p : lt x z0) : lt (meet x y) z0 :=
+    pseudo_le_lt_trans (meet x y) x z0 (meet_lb_l x y) p
+
+  theorem meet_lt_of_lt_r (x y z0 : A) (p : lt y z0) : lt (meet x y) z0 :=
+    pseudo_le_lt_trans (meet x y) y z0 (meet_lb_r x y) p
+
+  -- By cotransitivity `x join y` is below `z0` or above both `x` and `y`; above both, `x < y`
+  -- would make it at most `y`, so `y <= x` and it is at most `x`.
+  theorem join_lt (x y z0 : A) (p : lt x z0) (q : lt y z0) : lt (join x y) z0 :=
+    let j := join x y in
+    truncRecProp.{w, w} (pseudo_order_mere j z0)
+      (fun (s : Sum (lt x j) (lt j z0)) =>
+        match s return (_. lt j z0) with
+        | inl px =>
+            truncRecProp.{w, w} (pseudo_order_mere j z0)
+              (fun (s2 : Sum (lt y j) (lt j z0)) =>
+                match s2 return (_. lt j z0) with
+                | inl py =>
+                    let yx : le y x :=
+                      not_lt_le_flip y x
+                        (fun xy =>
+                          let e : le j y := join_lub x y y (lt_le x y xy) (preorder_reflexive y) in
+                          pseudo_order_antisym y y
+                            (pseudo_lt_le_trans y j y py e, pseudo_lt_le_trans y j y py e)) in
+                    let e : le j x := join_lub x y x (preorder_reflexive x) yx in
+                    emptyRec _
+                      (pseudo_order_antisym x x (pseudo_lt_le_trans x j x px e, pseudo_lt_le_trans x j x px e))
+                | inr done => done
+                end)
+              (pseudo_order_cotrans y z0 q j)
+        | inr done => done
+        end)
+      (pseudo_order_cotrans x z0 p j)
+
+  theorem lt_meet (x y z0 : A) (p : lt z0 x) (q : lt z0 y) : lt z0 (meet x y) :=
+    let m := meet x y in
+    truncRecProp.{w, w} (pseudo_order_mere z0 m)
+      (fun (s : Sum (lt z0 m) (lt m x)) =>
+        match s return (_. lt z0 m) with
+        | inl done => done
+        | inr px =>
+            truncRecProp.{w, w} (pseudo_order_mere z0 m)
+              (fun (s2 : Sum (lt z0 m) (lt m y)) =>
+                match s2 return (_. lt z0 m) with
+                | inl done => done
+                | inr py =>
+                    let xy : le x y :=
+                      not_lt_le_flip x y
+                        (fun yx =>
+                          let e : le y m := meet_glb x y y (lt_le y x yx) (preorder_reflexive y) in
+                          pseudo_order_antisym y y
+                            (pseudo_le_lt_trans y m y e py, pseudo_le_lt_trans y m y e py)) in
+                    let e : le x m := meet_glb x y x (preorder_reflexive x) xy in
+                    emptyRec _
+                      (pseudo_order_antisym x x (pseudo_le_lt_trans x m x e px, pseudo_le_lt_trans x m x e px))
+                end)
+              (pseudo_order_cotrans z0 y q m)
+        end)
+      (pseudo_order_cotrans z0 x p m)
+end LatticeStrict

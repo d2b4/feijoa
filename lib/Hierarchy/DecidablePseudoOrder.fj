@@ -1,0 +1,227 @@
+-- Ported from Quince: theories/Hierarchy/DecidablePseudoOrder.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Classes.orders.orders and Classes.orders.lattices, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- A strictly ordered ring whose trichotomy is decided, with decidable paths, is a full
+-- pseudo-order and a pseudo-ordered ring for the apartness `x <> y`. An ordered field is one;
+-- its trichotomy also gives a minimum and a maximum that make it a lattice order, and with
+-- them it is a constructive ordered field.
+--
+-- `Funext` is dropped (proved in Feijoa); `Definition` with a term body is `def`, and a
+-- `Definition` or `Example` closed by `Qed` is `theorem`. A `Context` instance of a class is
+-- an instance binder (ADR-19); `DecidablePaths` is a definition, so it is an explicit
+-- argument `decA` in its position. Rocq adds to each declaration only the section variables it
+-- uses: `dec_min`, `dec_max` and the lattice order take no `decA`. Quince's
+-- `Local Lemma lt_ne` is an ordinary declaration here.
+
+module Hierarchy.DecidablePseudoOrder
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.LatticeOfOrder
+import Hierarchy.ConstructiveOrderedField
+
+section TrichotomyPseudoOrder
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    [SOR : IsStrictOrderedRing.{u, v, w} plus mult z o neg le lt]
+  include SOR
+
+  theorem lt_ne (x y : A) (p : lt x y) : x = y -> Empty :=
+    fun e =>
+      SOR.strict_ordered_ring_strict_order.strict_order_irreflexive x
+        (transport.{u, w} (fun t => lt x t) (sym.{u} e) p)
+
+  -- ==========================================================================
+  -- 1. The full pseudo-order
+  -- ==========================================================================
+
+  theorem ispseudoorder_trichotomy (decA : DecidablePaths.{u} A)
+      (tri : Pi (x y : A) -> Sum (Sum (lt x y) (Path A x y)) (lt y x)) :
+      IsPseudoOrder.{u, u, w} (@apart_decidable.{u} A) lt :=
+    let SO := SOR.strict_ordered_ring_strict_order in
+    IsPseudoOrder_mk
+      (istightapart_decidable.{u} decA)
+      SO.strict_order_mere
+      (fun x y pq => SO.strict_order_irreflexive x (SO.strict_order_transitive x y x (fst pq) (snd pq)))
+      (fun x y p z0 =>
+        inTrunc
+          (match tri x z0 return (_. Sum (lt x z0) (lt z0 y)) with
+           | inl s =>
+               match s return (_. Sum (lt x z0) (lt z0 y)) with
+               | inl l => inl l
+               | inr e => inr (transport.{u, w} (fun t => lt t y) e p)
+               end
+           | inr g => inr (SO.strict_order_transitive z0 x y g p)
+           end))
+      (fun x y =>
+        (fun n =>
+           match tri x y return (_. Sum (lt x y) (lt y x)) with
+           | inl s =>
+               match s return (_. Sum (lt x y) (lt y x)) with
+               | inl l => inl l
+               | inr e => emptyRec _ (n e)
+               end
+           | inr g => inr g
+           end,
+         fun s =>
+           match s return (_. Path A x y -> Empty) with
+           | inl p => lt_ne.{u, v, w} x y p
+           | inr p => fun e => lt_ne.{u, v, w} y x p (sym.{u} e)
+           end))
+
+  theorem isfullpseudoorder_trichotomy (decA : DecidablePaths.{u} A)
+      (tri : Pi (x y : A) -> Sum (Sum (lt x y) (Path A x y)) (lt y x)) :
+      IsFullPseudoOrder.{u, u, v, w} (@apart_decidable.{u} A) le lt :=
+    IsFullPseudoOrder_mk
+      (ispseudoorder_trichotomy.{u, v, w} decA tri)
+      SOR.strict_ordered_ring_ordered_ring.ordered_ring_partial_order.preorder_mere
+      (fun x y =>
+        (fun p q => strict_ordered_ring_lt_not_le.{u, v, w} SOR y x q p,
+         fun n =>
+           match tri x y return (_. le x y) with
+           | inl s =>
+               match s return (_. le x y) with
+               | inl l => strict_ordered_ring_lt_le.{u, v, w} SOR x y l
+               | inr e => transport.{u, v} (fun t => le x t) e (preorder_reflexive x)
+               end
+           | inr g => emptyRec _ (n g)
+           end))
+
+  -- ==========================================================================
+  -- 2. The pseudo-ordered ring
+  -- ==========================================================================
+
+  theorem ispseudoorderedring_trichotomy (decA : DecidablePaths.{u} A)
+      (tri : Pi (x y : A) -> Sum (Sum (lt x y) (Path A x y)) (lt y x)) :
+      IsPseudoOrderedRing.{u, u, v, w} plus mult z o neg (@apart_decidable.{u} A) le lt :=
+    IsPseudoOrderedRing_mk
+      (isapartring_decidable.{u} decA SOR.strict_ordered_ring_ordered_ring.ordered_ring_ring)
+      (isfullpseudoorder_trichotomy.{u, v, w} decA tri)
+      (strict_ordered_ring_plus_lt_l.{u, v, w} SOR)
+      (strict_ordered_ring_mult_pos.{u, v, w} SOR)
+end TrichotomyPseudoOrder
+
+section DecidablePseudoOrder
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    [OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt]
+  include OF
+
+  -- Sections 1 and 2 at an ordered field, whose trichotomy is a field.
+
+  def ispseudoorder_decidable (decA : DecidablePaths.{u} A) :
+      IsPseudoOrder.{u, u, w} (@apart_decidable.{u} A) lt :=
+    ispseudoorder_trichotomy.{u, v, w} decA OF.ordered_field_trichotomy
+
+  def isfullpseudoorder_decidable (decA : DecidablePaths.{u} A) :
+      IsFullPseudoOrder.{u, u, v, w} (@apart_decidable.{u} A) le lt :=
+    isfullpseudoorder_trichotomy.{u, v, w} decA OF.ordered_field_trichotomy
+
+  def ispseudoorderedring_decidable (decA : DecidablePaths.{u} A) :
+      IsPseudoOrderedRing.{u, u, v, w} plus mult z o neg (@apart_decidable.{u} A) le lt :=
+    ispseudoorderedring_trichotomy.{u, v, w} decA OF.ordered_field_trichotomy
+
+  -- ==========================================================================
+  -- 3. Minimum and maximum
+  -- ==========================================================================
+
+  def dec_min (x y : A) : A :=
+    match OF.ordered_field_trichotomy x y return (_. A) with
+    | inl _ => x
+    | inr _ => y
+    end
+
+  def dec_max (x y : A) : A :=
+    match OF.ordered_field_trichotomy x y return (_. A) with
+    | inl _ => y
+    | inr _ => x
+    end
+
+  theorem dec_min_lt (x y : A) (p : lt x y) : dec_min.{u, v, w} x y = x :=
+    let SO := OF.ordered_field_strict_ordered_ring.strict_ordered_ring_strict_order in
+    match OF.ordered_field_trichotomy x y
+      return (t. Path A (match t return (_. A) with | inl _ => x | inr _ => y end) x) with
+    | inl _ => <i> x
+    | inr g => emptyRec (_. Path A y x) (SO.strict_order_irreflexive x (SO.strict_order_transitive x y x p g))
+    end
+
+  theorem dec_max_lt (x y : A) (p : lt x y) : dec_max.{u, v, w} x y = y :=
+    let SO := OF.ordered_field_strict_ordered_ring.strict_ordered_ring_strict_order in
+    match OF.ordered_field_trichotomy x y
+      return (t. Path A (match t return (_. A) with | inl _ => y | inr _ => x end) y) with
+    | inl _ => <i> y
+    | inr g => emptyRec (_. Path A x y) (SO.strict_order_irreflexive x (SO.strict_order_transitive x y x p g))
+    end
+
+  theorem islatticeorder_decidable : IsLatticeOrder.{u, v} le dec_min.{u, v, w} dec_max.{u, v, w} :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let le_of_tri : Pi (x y : A) -> Sum (lt x y) (Path A x y) -> le x y :=
+      fun x y s =>
+        match s return (_. le x y) with
+        | inl l => strict_ordered_ring_lt_le.{u, v, w} SOR x y l
+        | inr e => transport.{u, v} (fun t => le x t) e (preorder_reflexive x)
+        end in
+    IsLatticeOrder_mk
+      SOR.strict_ordered_ring_ordered_ring.ordered_ring_partial_order
+      (fun x y =>
+        match OF.ordered_field_trichotomy x y
+          return (t. le (match t return (_. A) with | inl _ => x | inr _ => y end) x) with
+        | inl _ => preorder_reflexive x
+        | inr g => strict_ordered_ring_lt_le.{u, v, w} SOR y x g
+        end)
+      (fun x y =>
+        match OF.ordered_field_trichotomy x y
+          return (t. le (match t return (_. A) with | inl _ => x | inr _ => y end) y) with
+        | inl s => le_of_tri x y s
+        | inr _ => preorder_reflexive y
+        end)
+      (fun x y z0 p q =>
+        match OF.ordered_field_trichotomy x y
+          return (t. le z0 (match t return (_. A) with | inl _ => x | inr _ => y end)) with
+        | inl _ => p
+        | inr _ => q
+        end)
+      (fun x y =>
+        match OF.ordered_field_trichotomy x y
+          return (t. le x (match t return (_. A) with | inl _ => y | inr _ => x end)) with
+        | inl s => le_of_tri x y s
+        | inr _ => preorder_reflexive x
+        end)
+      (fun x y =>
+        match OF.ordered_field_trichotomy x y
+          return (t. le y (match t return (_. A) with | inl _ => y | inr _ => x end)) with
+        | inl _ => preorder_reflexive y
+        | inr g => strict_ordered_ring_lt_le.{u, v, w} SOR y x g
+        end)
+      (fun x y z0 p q =>
+        match OF.ordered_field_trichotomy x y
+          return (t. le (match t return (_. A) with | inl _ => y | inr _ => x end) z0) with
+        | inl _ => q
+        | inr _ => p
+        end)
+
+  -- ==========================================================================
+  -- 4. The constructive ordered field
+  -- ==========================================================================
+
+  def isconstructiveorderedfield_decidable (decA : DecidablePaths.{u} A) :
+      IsConstructiveOrderedField.{u, u, v, w} plus mult z o neg (@apart_decidable.{u} A)
+        (@recip_of_inv.{u, u} A z (@apart_decidable.{u} A) inv) le lt dec_min.{u, v, w} dec_max.{u, v, w} :=
+    IsConstructiveOrderedField_mk
+      (isfield_isdecfield.{u} OF.ordered_field_decfield decA)
+      (ispseudoorderedring_decidable.{u, v, w} decA)
+      islatticeorder_decidable.{u, v, w}
+end DecidablePseudoOrder

@@ -12,7 +12,8 @@ active: proofs about the LSP server (#138, #205–#207) and the native trusted b
 proofs on one monadic source (#124) are retired: `MonadTick` is gone, and ADR-25 supersedes ADR-22
 (#367, #389).
 
-The stage-3 library review recommends holding the library's scope. The working preferences that
+The stage-3 library review recommended holding the library's scope; the owner lifted that hold
+for one pilot, the Dedekind reals (`M12.4`, #351, 2026-12-19). The working preferences that
 the owner set on 2026-11-26 ([ADR-18 and ADR-19](docs/decisions.md)) are hypotheses under trial: a
 stage report that contradicts one reopens it.
 
@@ -99,6 +100,8 @@ Each stage records three numbers per ported file: Feijoa lines per Rocq line, ch
 3. **`M12.3` — Integers and rationals (completed 2026-11-30; [report](docs/experiments/m12-3-integers-rationals.md)).** Added `Foundations.Quotient` (over kernel `F6a` `Quot`) and `Foundations.Integers` (`Spaces.Int`), and ported all eight integer/rational files (`Numbers/Int.v`, `IntOrder.v`, `IntSign.v`, `Rationals.v`, `RationalsRing.v`, `RationalsField.v`, `RationalsOrder.v`, `RationalsOrderedField.v`) (**47 modules**, `1.69×` Feijoa/Rocq lines across the 8 ported files, `200` emitted decls, `0` helpers, `1.8–13.1 ms/decl`, `28.2 s` full gate time, `0` assumptions), stating `Numbers.RationalsOrderedField.isorderedfield_Q` with the exact laws of Quince's `RationalsOrderedField.v`.
 4. **Stage-3 review (completed 2026-11-30; [review](docs/experiments/stage-3-review.md)).** Recommends **hold**: keep the 47-module verified library (`37` ported Quince files, `1.45×` overall lines, `28.2 s` gate time, `0` assumptions) as a foundation for Feijoa's own cubical proofs and certified extraction work, and do not widen into Dedekind reals (which require `125` `linarith` + `13` `cfield_paths` + `36` `cring_paths` calls plus ADR-19 ergonomics) unless those prerequisites are prioritized.
 
+5. **`M12.4` — Dedekind-reals pilot ([#405](https://github.com/d2b4/feijoa/issues/405)).** **Owner's decision (2026-12-19, #351): build instance arguments, then lift the stage-3 hold for this pilot.** It was chosen from the options put after the ADR-19 trial (#374), which showed three things: no stage needed a kernel change, and every statement checked identically; lemma applications carrying a hand-written hierarchy path fell from 16 of 46 to 1; and neither stop condition of #350 was met. The decision of 2026-12-18 had kept the hold until #350 priced instance arguments, because the review expected porting the reals with explicit structures to spend much of its effort on missing notation. Instance arguments were then built in the design note's order (#383 binders and slots, #384 methods, #385 declared instances), and the pilot ports Quince's Dedekind cuts from `b351c18` in five steps, with `ring`, `linarith` and instance arguments where they fit and explicit structures where they do not; Quince's tactic files are replaced, not ported. Each ported file records the same three numbers as `M12.1`–`M12.3`, and the stop conditions below apply. **What would change it:** a stage that needs a kernel change, or one of those stop conditions met during the pilot.
+
 **Stop conditions (first guesses; the pilot report replaces them with measured ones).** Stop the current stage and write up what was found if: the port finds an acceptance of a false or mis-stated declaration; after five files, Feijoa lines per Rocq line exceed 3, or more than one file in three needs a Feijoa change before it can be stated; the library gate takes more than 10 minutes; or a reviewer cannot classify a statement against its Quince original.
 
 The seven domains this phase listed before 2026-11-26 (foundations, order theory, algebra, analysis, topology, category theory, and measure theory with probability and decision processes) remain the direction that the stage-3 review decides about. They are not a work queue.
@@ -123,7 +126,7 @@ The seven domains this phase listed before 2026-11-26 (foundations, order theory
 
 ## Immediate next step
 
-Phases 0–10 and 12 are complete on `main`, and the [stage-3 review](docs/experiments/stage-3-review.md) recommends holding the library's scope.
+Phases 0–10 are complete on `main`. In Phase 12 the [stage-3 review](docs/experiments/stage-3-review.md) recommended holding the library's scope, and the owner lifted the hold for the Dedekind-reals pilot `M12.4` (#351, 2026-12-19; #405).
 
 **Owner direction (2026-12-04):** "You should be relying more and more on formal proofs of correctness, you should be spending more time trying to find ways to make things provable and less time dealing with bugs discovered by chance."
 

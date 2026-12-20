@@ -1,0 +1,213 @@
+-- Ported from Quince: theories/Hierarchy/PseudoOrder.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Classes.interfaces.orders and Classes.orders.orders, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Pseudo-orders (`IsPseudoOrder`): a strict order, cotransitive, whose apartness is a tight
+-- apartness and is `x < y` or `y < x`; and full pseudo-orders (`IsFullPseudoOrder`), whose
+-- `x <= y` is `~ (y < x)`. A pseudo-order is a strict order, a full pseudo-order is a partial
+-- order, and they satisfy the mixed transitivities, stability of `<=`, and `x < y` exactly
+-- when `x <= y` and `x` is apart from `y`.
+--
+-- `Funext` is dropped (proved in Feijoa); `merely` is `Trunc`; `Defined` is `def`, `Qed` is
+-- `theorem`. A `Context` instance of a class is an instance binder (ADR-19), and its fields
+-- are used as methods. Rocq's `<->` is a pair of maps; `apart_unit'` is `apart_unit_prime`.
+-- The relations have independent universes: apartness `a`, `<=` `v`, `<` `w`.
+
+module Hierarchy.PseudoOrder
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+
+-- ============================================================================
+-- 1. Pseudo-orders
+-- ============================================================================
+
+structure IsPseudoOrder.{u, a, w} {A : U u} (apRel : Apart.{u, a} A) (lt : Lt.{u, w} A) :
+    U (max u (max a w)) where
+  pseudo_order_apart : IsTightApart.{u, a} apRel;
+  pseudo_order_mere : Pi (x y : A) -> isProp.{w} (lt x y);
+  pseudo_order_antisym : Pi (x y : A) -> (lt x y) * (lt y x) -> Empty;
+  pseudo_order_cotrans : Pi (x y : A) -> lt x y -> Pi (z0 : A) -> Trunc (Sum (lt x z0) (lt z0 y));
+  pseudo_order_apart_iff :
+    Pi (x y : A) -> (apRel x y -> Sum (lt x y) (lt y x)) * (Sum (lt x y) (lt y x) -> apRel x y)
+end
+
+theorem ishprop_ispseudoorder.{u, a, w} {A : U u} (apRel : Apart.{u, a} A) (lt : Lt.{u, w} A) :
+    isProp.{max u (max a w)} (IsPseudoOrder.{u, a, w} apRel lt) :=
+  fun p q =>
+    let hm := p.pseudo_order_mere in
+    let ha := p.pseudo_order_apart.apart_mere in
+    let hs : Pi (x y : A) -> isProp.{w} (Sum (lt x y) (lt y x)) :=
+      fun x y => isPropSum.{w, w} (hm x y) (hm y x) (fun r s => p.pseudo_order_antisym x y (r, s)) in
+    <i> IsPseudoOrder_mk
+      ((ishprop_istightapart.{u, a} apRel p.pseudo_order_apart q.pseudo_order_apart) @ i)
+      (fun x y => (isPropIsProp.{w} (p.pseudo_order_mere x y) (q.pseudo_order_mere x y)) @ i)
+      (fun x y r => (isPropEmpty (p.pseudo_order_antisym x y r) (q.pseudo_order_antisym x y r)) @ i)
+      (fun x y r z0 => (isPropTrunc.{w} (p.pseudo_order_cotrans x y r z0) (q.pseudo_order_cotrans x y r z0)) @ i)
+      (fun x y =>
+        (fun d => (hs x y (fst (p.pseudo_order_apart_iff x y) d) (fst (q.pseudo_order_apart_iff x y) d)) @ i,
+         fun s => (ha x y (snd (p.pseudo_order_apart_iff x y) s) (snd (q.pseudo_order_apart_iff x y) s)) @ i))
+
+section PseudoOrderLemmas
+  universe u a w
+  variable {A : U u} {apRel : Apart.{u, a} A} {lt : Lt.{u, w} A}
+    [P : IsPseudoOrder.{u, a, w} apRel lt]
+  include P
+
+  def apart_total_lt (x y : A) (d : apRel x y) : Sum (lt x y) (lt y x) :=
+    fst (pseudo_order_apart_iff x y) d
+
+  def lt_apart (x y : A) (p : lt x y) : apRel x y :=
+    snd (pseudo_order_apart_iff x y) (inl p)
+
+  def lt_apart_flip (x y : A) (p : lt x y) : apRel y x :=
+    snd (pseudo_order_apart_iff y x) (inr p)
+
+  theorem not_lt_apart_lt_flip (x y : A) (n : lt x y -> Empty) (d : apRel x y) : lt y x :=
+    match apart_total_lt x y d return (_. lt y x) with
+    | inl p => emptyRec _ (n p)
+    | inr p => p
+    end
+
+  -- ==========================================================================
+  -- 2. A pseudo-order is a strict order
+  -- ==========================================================================
+
+  theorem isstrictorder_pseudoorder : IsStrictOrder.{u, w} lt :=
+    IsStrictOrder_mk
+      pseudo_order_mere
+      (fun x p => pseudo_order_antisym x x (p, p))
+      (fun x y z0 p q =>
+        truncRecProp.{w, w} (pseudo_order_mere x z0)
+          (fun (s : Sum (lt x z0) (lt z0 y)) =>
+            match s return (_. lt x z0) with
+            | inl r => r
+            | inr r => emptyRec _ (pseudo_order_antisym y z0 (q, r))
+            end)
+          (pseudo_order_cotrans x y p z0))
+
+  theorem nlt_trans (x y z0 : A) (p : lt x y -> Empty) (q : lt y z0 -> Empty) : lt x z0 -> Empty :=
+    fun r =>
+      truncRecProp.{w, 0} isPropEmpty
+        (fun (s : Sum (lt x y) (lt y z0)) =>
+          match s return (_. Empty) with
+          | inl t => p t
+          | inr t => q t
+          end)
+        (pseudo_order_cotrans x z0 r y)
+
+  theorem nlt_antisym (x y : A) (p : lt x y -> Empty) (q : lt y x -> Empty) : x = y :=
+    tight_apart x y
+      (fun d =>
+        match apart_total_lt x y d return (_. Empty) with
+        | inl r => p r
+        | inr r => q r
+        end)
+end PseudoOrderLemmas
+
+-- ============================================================================
+-- 3. Full pseudo-orders
+-- ============================================================================
+
+structure IsFullPseudoOrder.{u, a, v, w} {A : U u}
+    (apRel : Apart.{u, a} A) (le : Le.{u, v} A) (lt : Lt.{u, w} A) : U (max u (max a (max v w))) where
+  fullpseudo_pseudo : IsPseudoOrder.{u, a, w} apRel lt;
+  fullpseudo_le_mere : Pi (x y : A) -> isProp.{v} (le x y);
+  le_iff_not_lt_flip : Pi (x y : A) -> (le x y -> lt y x -> Empty) * ((lt y x -> Empty) -> le x y)
+end
+
+theorem ishprop_isfullpseudoorder.{u, a, v, w} {A : U u}
+    (apRel : Apart.{u, a} A) (le : Le.{u, v} A) (lt : Lt.{u, w} A) :
+    isProp.{max u (max a (max v w))} (IsFullPseudoOrder.{u, a, v, w} apRel le lt) :=
+  fun p q =>
+    <i> IsFullPseudoOrder_mk
+      ((ishprop_ispseudoorder.{u, a, w} apRel lt p.fullpseudo_pseudo q.fullpseudo_pseudo) @ i)
+      (fun x y => (isPropIsProp.{v} (p.fullpseudo_le_mere x y) (q.fullpseudo_le_mere x y)) @ i)
+      (fun x y =>
+        (fun l r => (isPropEmpty (fst (p.le_iff_not_lt_flip x y) l r) (fst (q.le_iff_not_lt_flip x y) l r)) @ i,
+         fun n => (p.fullpseudo_le_mere x y (snd (p.le_iff_not_lt_flip x y) n) (snd (q.le_iff_not_lt_flip x y) n)) @ i))
+
+section FullPseudoOrderLemmas
+  universe u a v w
+  variable {A : U u} {apRel : Apart.{u, a} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    [FP : IsFullPseudoOrder.{u, a, v, w} apRel le lt]
+  include FP
+
+  def not_lt_le_flip (x y : A) (n : lt y x -> Empty) : le x y := snd (le_iff_not_lt_flip x y) n
+
+  def le_not_lt_flip (x y : A) (p : le x y) : lt y x -> Empty := fst (le_iff_not_lt_flip x y) p
+
+  -- ==========================================================================
+  -- 4. The partial order, and mixed transitivity
+  -- ==========================================================================
+
+  theorem ispartialorder_fullpseudo : IsPartialOrder.{u, v} le :=
+    IsPartialOrder_mk
+      (IsPreOrder_mk
+        fullpseudo_le_mere
+        (fun x => not_lt_le_flip x x (fun p => pseudo_order_antisym x x (p, p)))
+        (fun x y z0 p q =>
+          not_lt_le_flip x z0 (nlt_trans z0 y x (le_not_lt_flip y z0 q) (le_not_lt_flip x y p))))
+      (fun x y p q => nlt_antisym x y (le_not_lt_flip y x q) (le_not_lt_flip x y p))
+
+  theorem lt_le (x y : A) (p : lt x y) : le x y :=
+    not_lt_le_flip x y (fun q => pseudo_order_antisym x y (p, q))
+
+  theorem pseudo_le_lt_trans (x y z0 : A) (p : le x y) (q : lt y z0) : lt x z0 :=
+    truncRecProp.{w, w} (pseudo_order_mere x z0)
+      (fun (s : Sum (lt y x) (lt x z0)) =>
+        match s return (_. lt x z0) with
+        | inl r => emptyRec _ (le_not_lt_flip x y p r)
+        | inr r => r
+        end)
+      (pseudo_order_cotrans y z0 q x)
+
+  theorem pseudo_lt_le_trans (x y z0 : A) (p : lt x y) (q : le y z0) : lt x z0 :=
+    truncRecProp.{w, w} (pseudo_order_mere x z0)
+      (fun (s : Sum (lt x z0) (lt z0 y)) =>
+        match s return (_. lt x z0) with
+        | inl r => r
+        | inr r => emptyRec _ (le_not_lt_flip y z0 q r)
+        end)
+      (pseudo_order_cotrans x y p z0)
+
+  theorem le_stable (x y : A) (nn : (le x y -> Empty) -> Empty) : le x y :=
+    not_lt_le_flip x y (fun p => nn (fun q => le_not_lt_flip x y q p))
+
+  theorem lt_iff_le_apart (x y : A) :
+      (lt x y -> (le x y) * (apRel x y)) * ((le x y) * (apRel x y) -> lt x y) :=
+    (fun p => (lt_le x y p, lt_apart x y p),
+     fun (pa : (le x y) * (apRel x y)) =>
+       not_lt_apart_lt_flip y x (le_not_lt_flip x y (fst pa)) (apart_symmetric x y (snd pa)))
+end FullPseudoOrderLemmas
+
+-- ============================================================================
+-- 5. An example on `Unit`
+-- ============================================================================
+
+def apart_unit_prime : Apart.{0, 0} Unit := fun _ _ => Empty
+def lt_unit_prime : Lt.{0, 0} Unit := fun _ _ => Empty
+def le_unit_prime : Le.{0, 0} Unit := fun _ _ => Unit
+
+theorem isfullpseudoorder_unit :
+    IsFullPseudoOrder.{0, 0, 0, 0} apart_unit_prime le_unit_prime lt_unit_prime :=
+  IsFullPseudoOrder_mk
+    (IsPseudoOrder_mk
+      (IsTightApart_mk
+        (IsApart_mk
+          (fun _ _ => isPropEmpty)
+          (fun _ e => e)
+          (fun _ _ e => e)
+          (fun _ _ e _ => emptyRec _ e))
+        (fun x y _ => isPropUnit x y))
+      (fun _ _ => isPropEmpty)
+      (fun _ _ p => fst p)
+      (fun _ _ p _ => emptyRec _ p)
+      (fun _ _ => (fun e => emptyRec _ e, fun s => match s return (_. Empty) with | inl e => e | inr e => e end)))
+    (fun _ _ => isPropUnit)
+    (fun _ _ => (fun _ e => e, fun _ => tt))

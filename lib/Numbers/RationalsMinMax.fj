@@ -1,0 +1,158 @@
+-- Ported from Quince: theories/Numbers/RationalsMinMax.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Order lemmas on the rationals: mixed transitivity, the decision of `x <= y` against
+-- `y < x`, rewriting under `<`, products by a factor of known sign, and the minimum `Q_min`
+-- and maximum `Q_max`, which make `Q` a lattice order and so a lattice.
+--
+-- `Qed` is `theorem`; a `Definition` or `#[export] Instance` with a term body is `def`.
+-- `Q_islatticeorder` and `Q_islattice` are declared instances (`instance def`, ADR-19 stage 3),
+-- which the lattice lemmas below find by search; `Q_meet` and `Q_join` are operations, not
+-- classes, so they are plain definitions. Quince's `linarith` and `cring_paths` are Feijoa's
+-- `linarith` and `ring` (issue #405). `x'` is `x_prime`, and Rocq's `Type` is `U u`.
+
+module Numbers.RationalsMinMax
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.OrderedSquares
+import Hierarchy.Lattice
+import Hierarchy.LatticeOfOrder
+import Hierarchy.DecidablePseudoOrder
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+
+-- ============================================================================
+-- 1. Mixed transitivity, decision and rewriting
+-- ============================================================================
+
+theorem Q_lt_le (x y : Q) : lt_Q x y -> le_Q x y :=
+  strict_ordered_ring_lt_le.{0, 0, 0} isstrictorderedring_Q x y
+
+theorem Q_lt_not_le (x y : Q) : lt_Q x y -> le_Q y x -> Empty :=
+  fun p q => snd (fst (Q_lt_iff x y) p) q
+
+def Q_le_lt_dec (x y : Q) : Sum (le_Q x y) (lt_Q y x) := le_lt_dec.{0, 0, 0} isorderedfield_Q x y
+
+theorem Q_lt_le_trans (x y z : Q) : lt_Q x y -> le_Q y z -> lt_Q x z :=
+  lt_le_trans.{0, 0, 0} isstrictorderedring_Q x y z
+
+theorem Q_le_lt_trans (x y z : Q) : le_Q x y -> lt_Q y z -> lt_Q x z :=
+  le_lt_trans.{0, 0, 0} isstrictorderedring_Q x y z
+
+theorem Q_lt_rewrite_l {x x_prime y : Q} : x = x_prime -> lt_Q x y -> lt_Q x_prime y :=
+  fun e h => transport (fun w => lt_Q w y) e h
+
+theorem Q_lt_rewrite_r {x y y_prime : Q} : y = y_prime -> lt_Q x y -> lt_Q x y_prime :=
+  fun e h => transport (fun w => lt_Q x w) e h
+
+-- ============================================================================
+-- 2. Products by a factor of known sign
+-- ============================================================================
+
+theorem Q_mult_le_l (x y z : Q) : le_Q zero_Q x -> le_Q y z -> le_Q (mult_Q x y) (mult_Q x z) :=
+  mult_le_l.{0, 0} {{isorderedring_Q}} x y z
+
+theorem Q_mult_le_r (x y z : Q) : le_Q zero_Q x -> le_Q y z -> le_Q (mult_Q y x) (mult_Q z x) :=
+  mult_le_r.{0, 0} {{isorderedring_Q}} x y z
+
+theorem Q_mult_le_l_nonpos (x y z : Q) : le_Q x zero_Q -> le_Q y z -> le_Q (mult_Q x z) (mult_Q x y) :=
+  fun px p =>
+    let hx : le_Q zero_Q (neg_Q x) := by { linarith isorderedfield_Q } in
+    let h : le_Q (mult_Q (neg_Q x) y) (mult_Q (neg_Q x) z) := Q_mult_le_l (neg_Q x) y z hx p in
+    let ey : mult_Q (neg_Q x) y = neg_Q (mult_Q x y) := by { ring iscommutativering_Q } in
+    let ez : mult_Q (neg_Q x) z = neg_Q (mult_Q x z) := by { ring iscommutativering_Q } in
+    let h2 : le_Q (neg_Q (mult_Q x y)) (neg_Q (mult_Q x z)) :=
+      transport (fun w => le_Q w (neg_Q (mult_Q x z))) ey
+        (transport (fun w => le_Q (mult_Q (neg_Q x) y) w) ez h) in
+    by { linarith isorderedfield_Q }
+
+theorem Q_mult_le_r_nonpos (x y z : Q) : le_Q x zero_Q -> le_Q y z -> le_Q (mult_Q z x) (mult_Q y x) :=
+  fun px p =>
+    transport (fun w => le_Q w (mult_Q y x)) (Q_mult_comm x z)
+      (transport (fun w => le_Q (mult_Q x z) w) (Q_mult_comm x y) (Q_mult_le_l_nonpos x y z px p))
+
+def Q_pos_ne_zero (x : Q) (p : lt_Q zero_Q x) : x = zero_Q -> Empty :=
+  fun e => ne_of_lt.{0, 0, 0} isstrictorderedring_Q zero_Q x p (sym e)
+
+theorem Q_inv_pos (x : Q) : lt_Q zero_Q x -> lt_Q zero_Q (inv_Q x) :=
+  inv_pos.{0, 0, 0} isorderedfield_Q x
+
+-- ============================================================================
+-- 3. `Q_min` and `Q_max`
+-- ============================================================================
+
+-- `Hierarchy.DecidablePseudoOrder`'s `dec_min` and `dec_max` at `Q`, which make `Q` a lattice
+-- order and so a lattice.
+
+def Q_min (a b : Q) : Q := dec_min.{0, 0, 0} {{isorderedfield_Q}} a b
+def Q_max (a b : Q) : Q := dec_max.{0, 0, 0} {{isorderedfield_Q}} a b
+
+def Q_meet : Meet.{0} Q := Q_min
+def Q_join : Join.{0} Q := Q_max
+
+instance def Q_islatticeorder : IsLatticeOrder.{0, 0} le_Q Q_meet Q_join :=
+  islatticeorder_decidable.{0, 0, 0} {{isorderedfield_Q}}
+
+instance def Q_islattice : IsLattice.{0} Q_meet Q_join := islattice_latticeorder.{0, 0}
+
+theorem Q_min_case.{u} (P : Q -> U u) (a b : Q) : P a -> P b -> P (Q_min a b) :=
+  fun pa pb =>
+    match isorderedfield_Q.ordered_field_trichotomy a b
+      return (t. P (match t return (_. Q) with | inl _ => a | inr _ => b end)) with
+    | inl _ => pa
+    | inr _ => pb
+    end
+
+theorem Q_max_case.{u} (P : Q -> U u) (a b : Q) : P a -> P b -> P (Q_max a b) :=
+  fun pa pb =>
+    match isorderedfield_Q.ordered_field_trichotomy a b
+      return (t. P (match t return (_. Q) with | inl _ => b | inr _ => a end)) with
+    | inl _ => pb
+    | inr _ => pa
+    end
+
+theorem Q_min_le_l (a b : Q) : le_Q (Q_min a b) a := meet_lb_l a b
+
+theorem Q_min_le_r (a b : Q) : le_Q (Q_min a b) b := meet_lb_r a b
+
+theorem Q_le_max_l (a b : Q) : le_Q a (Q_max a b) := join_ub_l a b
+
+theorem Q_le_max_r (a b : Q) : le_Q b (Q_max a b) := join_ub_r a b
+
+theorem Q_lt_min (q a b : Q) : lt_Q q a -> lt_Q q b -> lt_Q q (Q_min a b) :=
+  Q_min_case.{0} (fun w => lt_Q q w) a b
+
+theorem Q_max_lt (q a b : Q) : lt_Q a q -> lt_Q b q -> lt_Q (Q_max a b) q :=
+  Q_max_case.{0} (fun w => lt_Q w q) a b
+
+theorem Q_min_comm (a b : Q) : Q_min a b = Q_min b a := lo_meet_comm.{0, 0} a b
+
+theorem Q_max_comm (a b : Q) : Q_max a b = Q_max b a := lo_join_comm.{0, 0} a b
+
+-- The value of each when the order of its arguments is known.
+theorem Q_min_eq_l (a b : Q) : le_Q a b -> Q_min a b = a := fst (lo_le_iff_meet.{0, 0} a b)
+
+theorem Q_min_eq_r (a b : Q) : le_Q b a -> Q_min a b = b :=
+  fun h => trans (Q_min_comm a b) (Q_min_eq_l b a h)
+
+theorem Q_max_eq_r (a b : Q) : le_Q a b -> Q_max a b = b := fst (lo_le_iff_join.{0, 0} a b)
+
+theorem Q_max_eq_l (a b : Q) : le_Q b a -> Q_max a b = a :=
+  fun h => trans (Q_max_comm a b) (Q_max_eq_r b a h)
+
+theorem Q_min_example : Q_min zero_Q one_Q = zero_Q :=
+  dec_min_lt.{0, 0, 0} {{isorderedfield_Q}} zero_Q one_Q isstrictorderedring_Q.strict_ordered_ring_zero_lt_one
+
+theorem Q_max_example : Q_max zero_Q one_Q = one_Q :=
+  dec_max_lt.{0, 0, 0} {{isorderedfield_Q}} zero_Q one_Q isstrictorderedring_Q.strict_ordered_ring_zero_lt_one
