@@ -566,6 +566,73 @@ def isCheckingOnlyETm : ETm → Bool
   | .plam _ _ | .leaf .abort | .split _ _ _ _ => true
   | _ => false
 
+/-- Issue #432: a head the kernel may fail to infer: a lambda, whose body may be checking-only,
+    or a checking-only form. -/
+def isUninferableHead : ETm → Bool
+  | .lam _ _ _ => true
+  | t => isCheckingOnlyETm t
+
+/-- Issue #432: whether `t` has an elimination (`app`, `fst`, `snd`, `@`) of an
+    `isUninferableHead` term, such as `(fun (x : A) => (a, b)) u`. Such a subterm is well typed,
+    but it is not one the kernel can always infer where a metavariable's solution is emitted. -/
+def ETm.hasCheckRedex (t : ETm) : Bool :=
+  match t with
+  | .leaf _ => false
+  | .unOp op a =>
+      (match op with | .fst | .snd => isUninferableHead a | _ => false) || a.hasCheckRedex
+  | .binOp op a b =>
+      (match op with | .app => isUninferableHead a | _ => false) || a.hasCheckRedex || b.hasCheckRedex
+  | .lvar _ => false
+  | .loop _ => false
+  | .merid a _ => a.hasCheckRedex
+  | .squash x y _ => x.hasCheckRedex || y.hasCheckRedex
+  | .pi _ _ A B => A.hasCheckRedex || B.hasCheckRedex
+  | .sigma _ A B => A.hasCheckRedex || B.hasCheckRedex
+  | .pathP _ A a0 a1 => A.hasCheckRedex || a0.hasCheckRedex || a1.hasCheckRedex
+  | .cPi _ a b => a.hasCheckRedex || b.hasCheckRedex
+  | .cSigma _ a b => a.hasCheckRedex || b.hasCheckRedex
+  | .cPathP _ a a0 a1 => a.hasCheckRedex || a0.hasCheckRedex || a1.hasCheckRedex
+  | .id A a0 a1 => A.hasCheckRedex || a0.hasCheckRedex || a1.hasCheckRedex
+  | .cId a a0 a1 => a.hasCheckRedex || a0.hasCheckRedex || a1.hasCheckRedex
+  | .idIn _ p => p.hasCheckRedex
+  | .quot A _ _ R => A.hasCheckRedex || R.hasCheckRedex
+  | .cQuot a _ _ r => a.hasCheckRedex || r.hasCheckRedex
+  | .quotEq a0 a1 rel _ => a0.hasCheckRedex || a1.hasCheckRedex || rel.hasCheckRedex
+  | .quotTrunc x y p q _ _ => x.hasCheckRedex || y.hasCheckRedex || p.hasCheckRedex || q.hasCheckRedex
+  | .pushout A B C f g => A.hasCheckRedex || B.hasCheckRedex || C.hasCheckRedex || f.hasCheckRedex || g.hasCheckRedex
+  | .cPushout a b c f g => a.hasCheckRedex || b.hasCheckRedex || c.hasCheckRedex || f.hasCheckRedex || g.hasCheckRedex
+  | .glueP f g c _ => f.hasCheckRedex || g.hasCheckRedex || c.hasCheckRedex
+  | .lam _ A body => A.hasCheckRedex || body.hasCheckRedex
+  | .plam _ body => body.hasCheckRedex
+  | .papp p _ => isUninferableHead p || p.hasCheckRedex
+  | .split _ t _ u => t.hasCheckRedex || u.hasCheckRedex
+  | .glue _ T e B => T.hasCheckRedex || e.hasCheckRedex || B.hasCheckRedex
+  | .cGlue _ t e b => t.hasCheckRedex || e.hasCheckRedex || b.hasCheckRedex
+  | .glueTm _ T e t B a => T.hasCheckRedex || e.hasCheckRedex || t.hasCheckRedex || B.hasCheckRedex || a.hasCheckRedex
+  | .unglue _ e B g => e.hasCheckRedex || B.hasCheckRedex || g.hasCheckRedex
+  | .com _ A _ _ _ _ t b => A.hasCheckRedex || t.hasCheckRedex || b.hasCheckRedex
+  | .fhcom A _ _ _ _ t b => A.hasCheckRedex || t.hasCheckRedex || b.hasCheckRedex
+  | .coe _ A _ _ b => A.hasCheckRedex || b.hasCheckRedex
+  | .coeSusp _ A _ _ b => A.hasCheckRedex || b.hasCheckRedex
+  | .coeTrunc _ A _ _ b => A.hasCheckRedex || b.hasCheckRedex
+  | .coeId _ A a0 a1 _ _ b => A.hasCheckRedex || a0.hasCheckRedex || a1.hasCheckRedex || b.hasCheckRedex
+  | .coeQuot _ A _ _ R _ _ b => A.hasCheckRedex || R.hasCheckRedex || b.hasCheckRedex
+  | .coePushout _ A B C f g _ _ b => A.hasCheckRedex || B.hasCheckRedex || C.hasCheckRedex || f.hasCheckRedex || g.hasCheckRedex || b.hasCheckRedex
+  | .hcom A _ _ _ _ t b => A.hasCheckRedex || t.hasCheckRedex || b.hasCheckRedex
+  | .emptyRec _ C u => C.hasCheckRedex || u.hasCheckRedex
+  | .boolRec _ C u u0 u1 => C.hasCheckRedex || u.hasCheckRedex || u0.hasCheckRedex || u1.hasCheckRedex
+  | .natRec _ C z _ _ s u => C.hasCheckRedex || z.hasCheckRedex || s.hasCheckRedex || u.hasCheckRedex
+  | .sumRec _ C _ u0 _ v u => C.hasCheckRedex || u0.hasCheckRedex || v.hasCheckRedex || u.hasCheckRedex
+  | .listRec _ C z _ _ _ col xs => C.hasCheckRedex || z.hasCheckRedex || col.hasCheckRedex || xs.hasCheckRedex
+  | .s1Rec _ C b _ l sc => C.hasCheckRedex || b.hasCheckRedex || l.hasCheckRedex || sc.hasCheckRedex
+  | .suspRec _ C nT sT _ _ m sc => C.hasCheckRedex || nT.hasCheckRedex || sT.hasCheckRedex || m.hasCheckRedex || sc.hasCheckRedex
+  | .truncRec _ C _ f sq sc => C.hasCheckRedex || f.hasCheckRedex || sq.hasCheckRedex || sc.hasCheckRedex
+  | .idRec _ _ C A a0 d e => C.hasCheckRedex || A.hasCheckRedex || a0.hasCheckRedex || d.hasCheckRedex || e.hasCheckRedex
+  | .quotRec _ C _ f eq tr sc => C.hasCheckRedex || f.hasCheckRedex || eq.hasCheckRedex || tr.hasCheckRedex || sc.hasCheckRedex
+  | .pushoutRec _ M _ fl _ fr _ _ fg sc => M.hasCheckRedex || fl.hasCheckRedex || fr.hasCheckRedex || fg.hasCheckRedex || sc.hasCheckRedex
+  | .emeta _ _ _ => false
+termination_by structural t
+
 /-- Active structural self-recursion context inside a `match` on `Nat` or `List`. -/
 structure ActiveRec where
   scrutName : Name
@@ -590,6 +657,10 @@ structure ElabEnv where
       head is itself an application, its trailing insertion stops at the instance binder `e`
       fills. Like `atBodyRoot`, `elabV2Term` clears it before elaborating any subterm. -/
   instArgHead : Bool := false
+  /-- Set only on the head of an application (issue #432): `some (k, T)` says that the head is
+      applied to `k` more explicit arguments and the whole application is checked against `T`.
+      Like `atBodyRoot`, `elabV2Term` clears it before elaborating any subterm. -/
+  appExpected? : Option (Nat × ETm) := none
   outerLetRhs : List V2Expr := []
   recDisabledReason? : Option (Option (Name × Name) × NonStructuralReason) := none
   activeRec? : Option ActiveRec := none
@@ -678,6 +749,77 @@ def insertImplicits (fuel : Nat) (env : ElabEnv)
               let st2 := { st1 with instSlots := slot :: st1.instSlots }
               insertImplicits fuel env d Φ lctx st2 (.binOp .app f m) (B.tsubst1 0 m) none
     | _ => .ok (st, f, ty)
+
+/-- Issue #432: the result type of a function of type `ty` applied to `n` explicit arguments,
+    skipping the implicit and instance parameters between them, or `none` if `ty` does not
+    syntactically show that many explicit parameters or the result mentions a skipped parameter.
+    `skipped` counts the parameters already skipped, whose variables are `0, …, skipped - 1`. -/
+def appResultType? (n skipped : Nat) (ty : ETm) : Option ETm :=
+  match n, ty with
+  | 0, _ =>
+      if (List.range skipped).all (fun i => ty.countVar i == 0) then
+        some ((List.range skipped).foldl (fun t _ => t.tsubst1 0 (.leaf .tt)) ty)
+      else none
+  | n + 1, .pi m _ _ B => appResultType? (if m == .explicit then n else n + 1) (skipped + 1) B
+  | _ + 1, _ => none
+
+/-- Issue #432: first-order matches between a result type `res` and an expected type `exp`, both
+    zonked, under the same `Pi` binders and `El`. Where `res` is `?m a₁ … aₙ` and `exp` is `h b₁ … bₖ`
+    whose last `n` arguments are `a₁ … aₙ` as written, the pair `(?m, h b₁ … bₖ₋ₙ)` is returned
+    with the binders' context. Miller unification postpones `?m x x =?= orEq r x x` (a repeated
+    variable, under an application spine), so this match is what lets `exp` fix `?m` before
+    `?m x x` is needed as a sum. It is a guess among the solutions, used only by
+    `propagateAppExpected`, whose result the arguments and the kernel still check. -/
+def appFoPairs (lctx : List LocalEntry) (res exp : ETm) : List (List LocalEntry × ETm × ETm) :=
+  match res, exp with
+  | .pi m x _ B, .pi m' _ A' B' =>
+      if m == m' then appFoPairs ({ name := x, ty := A' } :: lctx) B B' else []
+  | .unOp .el a, .unOp .el b => appFoPairs lctx a b
+  | _, _ =>
+      let (hR, argsR) := eAppSpine res []
+      let (hE, argsE) := eAppSpine exp []
+      match hR with
+      | .emeta _ _ _ =>
+          let k := argsE.length - argsR.length
+          if !argsR.isEmpty && argsR.length ≤ argsE.length && argsE.drop k == argsR then
+            [(lctx, hR, (argsE.take k).foldl (fun f a => .binOp .app f a) hE)]
+          else []
+      | _ => []
+
+/-- Issue #432: before the first explicit argument of an application `f a₁ … aₙ` checked against
+    `exp` is elaborated, unify the result type of `f : ty` after its `n` explicit arguments with
+    `exp`, so that the implicit arguments only `exp` fixes are known while `a₁ … aₙ` are checked.
+    This is a hint: when the result type is not known, mentions a skipped parameter, or does not
+    unify, or `exp` is a universe (where `finishElab` may insert a lift instead), or `exp` or the
+    unified result has an `ETm.hasCheckRedex` subterm, the state is returned unchanged and the
+    application is checked as before. -/
+def propagateAppExpected (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
+    (st : ElabState) (ty : ETm) (n : Nat) (exp : ETm) : ElabState :=
+  match appResultType? n 0 ty with
+  | none => st
+  | some res =>
+      match env.whnf st lctx exp, env.zonk st exp with
+      | .ok (.leaf (.u _)), _ | .error _, _ | _, .error _ => st
+      | .ok _, .ok expZ =>
+          -- A solution copied out of such a redex can reach the kernel where it must be inferred
+          -- (`compEquiv` in `lib/Foundations/Equiv.fj`, whose `sym p` would get an endpoint
+          -- `(fun (pair : …) => (…, …)) …`), so an expected type with one is not propagated.
+          if expZ.hasCheckRedex then st
+          else
+            let run : Except V2ElabErr ElabState := do
+              let resZ ← env.zonk st res
+              let st1 ← (appFoPairs lctx resZ expZ).foldlM
+                (fun st0 (lctx', m, t) => env.unify d Φ lctx' st0 m t) st
+              env.unify d Φ lctx st1 resZ expZ
+            match run with
+            | .error _ => st
+            | .ok st1 =>
+                -- Unification may unfold `exp` and solve a metavariable with a redex it exposes:
+                -- `?x := add (fst (snd p, fst p)) …` from `ZRel (snd p, fst p) …` (`zNeg` in
+                -- `examples/v2/Quotient.fj`). Such a propagation is dropped too.
+                match env.zonk st1 res, env.zonk st1 expZ with
+                | .ok r, .ok e => if r.hasCheckRedex || e.hasCheckRedex then st else st1
+                | _, _ => st
 
 def freshIhName (depth : Nat) : Name :=
   '_' :: 'i' :: 'h' :: natToChars depth
@@ -1087,8 +1229,8 @@ mutual
       (lctx : List LocalEntry) (st : ElabState) (e : V2Expr) (expected? : Option ETm) :
       Except V2ElabErr (ElabState × ETm × ETm) :=
     let env :=
-      if env0.atBodyRoot || env0.instArgHead then
-        { env0 with atBodyRoot := false, instArgHead := false }
+      if env0.atBodyRoot || env0.instArgHead || env0.appExpected?.isSome then
+        { env0 with atBodyRoot := false, instArgHead := false, appExpected? := none }
       else env0
     match fuel with
     | 0 => .error (.outOfFuel env.mod env.decl env.span)
@@ -1860,6 +2002,14 @@ mutual
                 | some _, .qvar m x lvls? => .noImpQVar m x lvls?
                 | _, _ => f
               -- A method head takes `{{e}}` for its receiver: its parameters are inserted below.
+              -- Issue #432: the expected type of the whole spine and the number of explicit
+              -- arguments after `u`. A spine with `{{e}}` or an `@f` head is left as it was.
+              let appHint? : Option (Nat × ETm) :=
+                if instArg?.isSome || isNoImpHead f then none
+                else match env0.appExpected?, expected? with
+                  | some h, _ => some h
+                  | none, some T => some (0, T)
+                  | none, none => none
               let method? ← match instArg?, f with
                 | some _, .var x lvls? => elabMethodHead? env lctx st x lvls?
                 | _, _ => .ok none
@@ -1867,11 +2017,20 @@ mutual
                 | some r => .ok r
                 | none =>
                     let envHead := if instArg?.isSome then { env with instArgHead := true } else env
+                    let envHead := match appHint? with
+                      | some (k, T) => { envHead with appExpected? := some (k + 1, T) }
+                      | none => envHead
                     elabV2Term fuel envHead dctx Φ lctx st fHead none
               let (st2, f'', fTy') ←
                 if isNoImpHead f then .ok (st1, f', fTy)
                 else insertImplicits env.fuel env dctx.length Φ lctx st1 f' fTy none instArg?.isSome
               let (st2, tyW) ← whnfNeed st2 fTy'
+              -- Issue #432: at the innermost application, the expected type of the whole spine
+              -- fixes the head's implicit arguments before its explicit arguments are checked.
+              let st2 := match appHint?, f with
+                | _, .app _ _ => st2
+                | some (k, T), _ => propagateAppExpected env dctx.length Φ lctx st2 tyW (k + 1) T
+                | none, _ => st2
               -- The implicit and instance parameters after the last explicit argument are
               -- inserted here (issue #408), as for a head; an enclosing application inserts
               -- those before its own argument the same way. `@f` takes none, and the head of
