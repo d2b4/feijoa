@@ -276,7 +276,6 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
     (hEntry : S.lookup entry = some ⟨A, .defDecl body, 0⟩)
     (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
     ∃ A', extNormTy fuel S A = some A' ∧
-      hasEmpty A' = false ∧
       A'.isF2Skeleton = true ∧
       prog.shape = eraseShape A' ∧
       prog.shape.toIR = some prog.sig.toIRTy ∧
@@ -290,7 +289,6 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
       rw [hNormA] at hExt; dsimp only at hExt
       obtain ⟨sh, hSh, h1⟩ := except_ok_bind hExt
       obtain ⟨hShEq, hF2⟩ := eraseCoreShape_ok_eq hSh
-      have hNoE := eraseCoreShape_ok_noEmpty hSh
       cases hToIR : sh.toIR with
       | none => rw [hToIR] at h1; cases h1
       | some T =>
@@ -328,7 +326,7 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
               have hRelA := ExtRelSh.conv hAA'.sym hRelA'
               rw [← hShEq] at hRelA' hRelA
               rw [hEqIR] at hToIR
-              exact ⟨A', rfl, hNoE, hF2, hShEq, hToIR, by rw [IRExpr.eval_optCase]; exact hRelA',
+              exact ⟨A', rfl, hF2, hShEq, hToIR, by rw [IRExpr.eval_optCase]; exact hRelA',
                 by rw [IRExpr.eval_optCase]; exact hRelA⟩
 
 /-- **General Proof-Erased Extraction Soundness (`extractToIRWith`, strictly `[propext, Quot.sound]`):**
@@ -340,7 +338,7 @@ theorem extractToIRWith_sound_erased {S : Sig} (hSig : SigWf S)
     (hEntry : S.lookup entry = some ⟨A, .defDecl body, 0⟩)
     (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
     ExtRel S A (.const entry []) (some prog.sig.toIRTy) (prog.ir.eval ()) := by
-  obtain ⟨_, _, _, _, _, _, _, hRel⟩ := extractToIRWith_sound_sh hSig hEntry hExt
+  obtain ⟨_, _, _, _, _, _, hRel⟩ := extractToIRWith_sound_sh hSig hEntry hExt
   exact ⟨prog.shape, hRel⟩
 
 /-- **General Proof-Erased Extraction Soundness (strictly `[propext, Quot.sound]`):**
@@ -370,33 +368,31 @@ inductive ApplyNoPrecond : {ins : List DataTy} → Tm 0 0 → SrcArgs ins → Tm
 
 private theorem dataTy_eq_of_noErased {d n : Nat} :
     ∀ (A : Ty d n) (D : DataTy),
-      hasEmpty A = false →
       A.isF2Skeleton = true →
       (eraseShape A).hasErased = false →
       (eraseShape A).toIR = some D.toIR →
       A = D.toTy ∧ eraseShape A = D.toEShape
-  | .empty, _, hE, _, _, _ => by cases hE
-  | .pathP _ _ _, _, _, _, hEr, _ => by cases hEr
-  | .id _ _ _, _, _, _, hEr, _ => by cases hEr
-  | .u _, _, _, hF2, _, _ => by cases hF2
-  | .el _, _, _, hF2, _, _ => by cases hF2
-  | .glue _ _ _ _, _, _, hF2, _, _ => by cases hF2
-  | .s1, _, _, hF2, _, _ => by cases hF2
-  | .susp _, _, _, hF2, _, _ => by cases hF2
-  | .trunc _, _, _, hF2, _, _ => by cases hF2
-  | .quot _ _, _, _, hF2, _, _ => by cases hF2
-  | .pushout _ _ _ _ _, _, _, hF2, _, _ => by cases hF2
-  | .unit, D, _, _, _, hToIR => by
+  | .empty, _, _, hEr, _ => by cases hEr
+  | .pathP _ _ _, _, _, hEr, _ => by cases hEr
+  | .id _ _ _, _, _, hEr, _ => by cases hEr
+  | .u _, _, hF2, _, _ => by cases hF2
+  | .el _, _, hF2, _, _ => by cases hF2
+  | .glue _ _ _ _, _, hF2, _, _ => by cases hF2
+  | .s1, _, hF2, _, _ => by cases hF2
+  | .susp _, _, hF2, _, _ => by cases hF2
+  | .trunc _, _, hF2, _, _ => by cases hF2
+  | .quot _ _, _, hF2, _, _ => by cases hF2
+  | .pushout _ _ _ _ _, _, hF2, _, _ => by cases hF2
+  | .unit, D, _, _, hToIR => by
       cases D <;> simp [eraseShape, EShape.toIR, DataTy.toIR] at hToIR
       exact ⟨rfl, rfl⟩
-  | .bool, D, _, _, _, hToIR => by
+  | .bool, D, _, _, hToIR => by
       cases D <;> simp [eraseShape, EShape.toIR, DataTy.toIR] at hToIR
       exact ⟨rfl, rfl⟩
-  | .nat, D, _, _, _, hToIR => by
+  | .nat, D, _, _, hToIR => by
       cases D <;> simp [eraseShape, EShape.toIR, DataTy.toIR] at hToIR
       exact ⟨rfl, rfl⟩
-  | .sum A1 A2, D, hE, hF2, hEr, hToIR => by
-      simp only [hasEmpty, Bool.or_eq_false_iff] at hE
+  | .sum A1 A2, D, hF2, hEr, hToIR => by
       simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hF2
       simp only [eraseShape, EShape.hasErased, Bool.or_eq_false_iff] at hEr
       have hne1 : eraseShape A1 ≠ .erased := fun h => by rw [h] at hEr; cases hEr.1
@@ -412,13 +408,12 @@ private theorem dataTy_eq_of_noErased {d n : Nat} :
               | sum D1 D2 =>
                   simp only [DataTy.toIR, Option.some.injEq, IRTy.sum.injEq] at hToIR
                   obtain ⟨hT1, hT2⟩ := hToIR
-                  obtain ⟨hA1, hS1⟩ := dataTy_eq_of_noErased A1 D1 hE.1 hF2.1 hEr.1 (hT1 ▸ h1)
-                  obtain ⟨hA2, hS2⟩ := dataTy_eq_of_noErased A2 D2 hE.2 hF2.2 hEr.2 (hT2 ▸ h2)
+                  obtain ⟨hA1, hS1⟩ := dataTy_eq_of_noErased A1 D1 hF2.1 hEr.1 (hT1 ▸ h1)
+                  obtain ⟨hA2, hS2⟩ := dataTy_eq_of_noErased A2 D2 hF2.2 hEr.2 (hT2 ▸ h2)
                   exact ⟨by rw [hA1, hA2]; rfl, by simp [eraseShape, DataTy.toEShape, hS1, hS2]⟩
               | unit | bool | nat | pair _ _ | list _ =>
                   simp [DataTy.toIR] at hToIR
-  | .list A1, D, hE, hF2, hEr, hToIR => by
-      simp only [hasEmpty] at hE
+  | .list A1, D, hF2, hEr, hToIR => by
       simp only [Ty.isF2Skeleton] at hF2
       simp only [eraseShape, EShape.hasErased] at hEr
       have hne1 : eraseShape A1 ≠ .erased := fun h => by rw [h] at hEr; cases hEr
@@ -429,12 +424,11 @@ private theorem dataTy_eq_of_noErased {d n : Nat} :
           cases D with
           | list D1 =>
               simp only [DataTy.toIR, Option.some.injEq, IRTy.list.injEq] at hToIR
-              obtain ⟨hA1, hS1⟩ := dataTy_eq_of_noErased A1 D1 hE hF2 hEr (hToIR ▸ h1)
+              obtain ⟨hA1, hS1⟩ := dataTy_eq_of_noErased A1 D1 hF2 hEr (hToIR ▸ h1)
               exact ⟨by rw [hA1]; rfl, by simp [eraseShape, DataTy.toEShape, hS1]⟩
           | unit | bool | nat | pair _ _ | sum _ _ =>
               simp [DataTy.toIR] at hToIR
-  | .sigma A1 A2, D, hE, hF2, hEr, hToIR => by
-      simp only [hasEmpty, Bool.or_eq_false_iff] at hE
+  | .sigma A1 A2, D, hF2, hEr, hToIR => by
       simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hF2
       by_cases h1e : eraseShape A1 = .erased
       · by_cases h2e : eraseShape A2 = .erased
@@ -457,12 +451,12 @@ private theorem dataTy_eq_of_noErased {d n : Nat} :
                   | pair D1 D2 =>
                       simp only [DataTy.toIR, Option.some.injEq, IRTy.pair.injEq] at hToIR
                       obtain ⟨hT1, hT2⟩ := hToIR
-                      obtain ⟨hA1, hS1⟩ := dataTy_eq_of_noErased A1 D1 hE.1 hF2.1 hEr.1 (hT1 ▸ h1)
-                      obtain ⟨hA2, hS2⟩ := dataTy_eq_of_noErased A2 D2 hE.2 hF2.2 hEr.2 (hT2 ▸ h2)
+                      obtain ⟨hA1, hS1⟩ := dataTy_eq_of_noErased A1 D1 hF2.1 hEr.1 (hT1 ▸ h1)
+                      obtain ⟨hA2, hS2⟩ := dataTy_eq_of_noErased A2 D2 hF2.2 hEr.2 (hT2 ▸ h2)
                       exact ⟨by rw [hA1, hA2]; rfl, by rw [hSh, hS1, hS2]; rfl⟩
                   | unit | bool | nat | sum _ _ | list _ =>
                       simp [DataTy.toIR] at hToIR
-  | .pi A1 A2, D, _, _, hEr, hToIR => by
+  | .pi A1 A2, D, _, hEr, hToIR => by
       by_cases h2e : eraseShape A2 = .erased
       · simp [eraseShape, h2e, EShape.hasErased] at hEr
       · by_cases h1e : eraseShape A1 = .erased
@@ -484,7 +478,6 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
       {fv : (IRTy.arr D.toIR restIR).denote}
       {a : Tm 0 0} {x : HostTy D},
       sh = eraseShape A →
-      hasEmpty A = false →
       A.isF2Skeleton = true →
       sh.hasErasedInput = false →
       sh.toIR = some (.arr D.toIR restIR) →
@@ -493,27 +486,25 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
       ∃ (f_step : Tm 0 0) (B_next : Ty 0 0),
         (∀ {rest : List DataTy} {ts : SrcArgs rest} {t_out : Tm 0 0},
           ApplyNoPrecond f_step ts t_out → ApplyNoPrecond (ins := D :: rest) f (.cons a ts) t_out) ∧
-        hasEmpty B_next = false ∧
         B_next.isF2Skeleton = true ∧
         (eraseShape B_next).hasErasedInput = false ∧
         (eraseShape B_next).toIR = some restIR ∧
         ExtRelSh S B_next f_step (eraseShape B_next) (some restIR) (fv x)
-  | .erased, _, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
-  | .unit, _, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
-  | .bool, _, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
-  | .nat, _, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
-  | .sum _ _, _, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
-  | .list _, _, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
-  | .sigB s1 s2, _, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by
+  | .erased, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
+  | .unit, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
+  | .bool, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
+  | .nat, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
+  | .sum _ _, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
+  | .list _, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by cases hToIR
+  | .sigB s1 s2, _, _, _, _, _, _, _, _, _, _, hToIR, _, _ => by
       simp only [EShape.toIR] at hToIR
       cases h1 : s1.toIR <;> cases h2 : s2.toIR <;> simp [h1, h2] at hToIR
-  | .piDrop _, _, _, _, _, _, _, _, _, _, _, hNoPre, _, _, _ => by cases hNoPre
-  | .sigL s1, D, restIR, A, f, fv, a, x, hSh, hE, hF2, hNoPre, hToIR, hf, hRep => by
+  | .piDrop _, _, _, _, _, _, _, _, _, _, hNoPre, _, _, _ => by cases hNoPre
+  | .sigL s1, D, restIR, A, f, fv, a, x, hSh, hF2, hNoPre, hToIR, hf, hRep => by
       cases A with
       | binder bk A1 A2 =>
         cases bk with
         | sigma =>
-          simp only [hasEmpty, Bool.or_eq_false_iff] at hE
           simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hF2
           have hSh1 : s1 = eraseShape A1 := by
             dsimp only [eraseShape] at hSh
@@ -523,9 +514,9 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
           simp only [EShape.hasErasedInput] at hNoPre
           simp only [EShape.toIR] at hToIR
           have hf1 := ExtRelSh.elim_sigL hSig hf
-          obtain ⟨f_step, B_next, hApp, hE', hF2', hNP', hIR', hRel'⟩ :=
-            extRelSh_peelSig_arr hSig s1 hSh1 hE.1 hF2.1 hNoPre hToIR hf1 hRep
-          exact ⟨f_step, B_next, fun h => ApplyNoPrecond.fst (hApp h), hE', hF2', hNP', hIR', hRel'⟩
+          obtain ⟨f_step, B_next, hApp, hF2', hNP', hIR', hRel'⟩ :=
+            extRelSh_peelSig_arr hSig s1 hSh1 hF2.1 hNoPre hToIR hf1 hRep
+          exact ⟨f_step, B_next, fun h => ApplyNoPrecond.fst (hApp h), hF2', hNP', hIR', hRel'⟩
         | pi =>
           dsimp only [eraseShape] at hSh
           by_cases h2 : eraseShape A2 = .erased <;> by_cases h1 : eraseShape A1 = .erased <;>
@@ -534,12 +525,11 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
       | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
-  | .sigR s2, D, restIR, A, f, fv, a, x, hSh, hE, hF2, hNoPre, hToIR, hf, hRep => by
+  | .sigR s2, D, restIR, A, f, fv, a, x, hSh, hF2, hNoPre, hToIR, hf, hRep => by
       cases A with
       | binder bk A1 A2 =>
         cases bk with
         | sigma =>
-          simp only [hasEmpty, Bool.or_eq_false_iff] at hE
           simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hF2
           have hSh2 : s2 = eraseShape A2 := by
             dsimp only [eraseShape] at hSh
@@ -548,16 +538,14 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
             exact hSh
           have hSh2' : s2 = eraseShape (A2.tsubst1 (.fst f)) := by
             rw [eraseShape_tsubst1, hSh2]
-          have hE2' : hasEmpty (A2.tsubst1 (.fst f)) = false := by
-            rw [Ty.tsubst1, hasEmpty_tsubst]; exact hE.2
           have hF2' : (A2.tsubst1 (.fst f)).isF2Skeleton = true := by
             rw [Ty.tsubst1, isF2Skeleton_tsubst]; exact hF2.2
           simp only [EShape.hasErasedInput] at hNoPre
           simp only [EShape.toIR] at hToIR
           have hf2 := ExtRelSh.elim_sigR hSig hf
-          obtain ⟨f_step, B_next, hApp, hE'', hF2'', hNP', hIR', hRel'⟩ :=
-            extRelSh_peelSig_arr hSig s2 hSh2' hE2' hF2' hNoPre hToIR hf2 hRep
-          exact ⟨f_step, B_next, fun h => ApplyNoPrecond.snd (hApp h), hE'', hF2'', hNP', hIR', hRel'⟩
+          obtain ⟨f_step, B_next, hApp, hF2'', hNP', hIR', hRel'⟩ :=
+            extRelSh_peelSig_arr hSig s2 hSh2' hF2' hNoPre hToIR hf2 hRep
+          exact ⟨f_step, B_next, fun h => ApplyNoPrecond.snd (hApp h), hF2'', hNP', hIR', hRel'⟩
         | pi =>
           dsimp only [eraseShape] at hSh
           by_cases h2 : eraseShape A2 = .erased <;> by_cases h1 : eraseShape A1 = .erased <;>
@@ -566,12 +554,11 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
       | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
-  | .piKeep s1 s2, D, restIR, A, f, fv, a, x, hSh, hE, hF2, hNoPre, hToIR, hf, hRep => by
+  | .piKeep s1 s2, D, restIR, A, f, fv, a, x, hSh, hF2, hNoPre, hToIR, hf, hRep => by
       cases A with
       | binder bk A1 A2 =>
         cases bk with
         | pi =>
-          simp only [hasEmpty, Bool.or_eq_false_iff] at hE
           simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hF2
           have ⟨hSh1, hSh2⟩ : s1 = eraseShape A1 ∧ s2 = eraseShape A2 := by
             dsimp only [eraseShape] at hSh
@@ -587,15 +574,14 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
               | some T2 =>
                   simp only [EShape.toIR, h1ir, h2ir, Option.some.injEq, IRTy.arr.injEq] at hToIR
                   obtain ⟨rfl, rfl⟩ := hToIR
-                  obtain ⟨hA1, hD1⟩ := dataTy_eq_of_noErased A1 D hE.1 hF2.1
+                  obtain ⟨hA1, hD1⟩ := dataTy_eq_of_noErased A1 D hF2.1
                     (hSh1 ▸ hNoPre.1) (hSh1 ▸ h1ir)
                   have hS1D : s1 = D.toEShape := by rw [hSh1, hD1]
                   subst hA1; subst hS1D
                   have hApp := ExtRelSh.elim_piKeep hSig hf a x hRep.extRelSh
                   have hSh2' : eraseShape (A2.tsubst1 a) = s2 := by
                     rw [eraseShape_tsubst1, ← hSh2]
-                  refine ⟨.app f a, A2.tsubst1 a, fun h => ApplyNoPrecond.app h, ?_, ?_, ?_, ?_, ?_⟩
-                  · rw [Ty.tsubst1, hasEmpty_tsubst]; exact hE.2
+                  refine ⟨.app f a, A2.tsubst1 a, fun h => ApplyNoPrecond.app h, ?_, ?_, ?_, ?_⟩
                   · rw [Ty.tsubst1, isF2Skeleton_tsubst]; exact hF2.2
                   · rw [hSh2']; exact hNoPre.2
                   · rw [hSh2']; exact h2ir
@@ -613,7 +599,6 @@ private theorem extRelSh_applyArgs_noPreconds {S : Sig} (hSig : SigWf S) :
     ∀ (ins : List DataTy) (out : DataTy) {A : Ty 0 0} {f : Tm 0 0}
       {fv : (ins.foldr (fun D acc => .arr D.toIR acc) out.toIR).denote}
       (xs_src : SrcArgs ins) (xs_host : HostArgs ins),
-      hasEmpty A = false →
       A.isF2Skeleton = true →
       (eraseShape A).hasErasedInput = false →
       (eraseShape A).toIR = some (ins.foldr (fun D acc => .arr D.toIR acc) out.toIR) →
@@ -625,14 +610,14 @@ private theorem extRelSh_applyArgs_noPreconds {S : Sig} (hSig : SigWf S) :
         sh_out.hasErasedInput = false ∧
         sh_out.toIR = some out.toIR ∧
         ExtRelSh S B_out t_res sh_out (some out.toIR) (evalArgs ins out fv xs_host)
-  | [], _, A, f, _, .nil, (), _, _, hNP, hIR, hf, _ =>
+  | [], _, A, f, _, .nil, (), _, hNP, hIR, hf, _ =>
       ⟨f, A, eraseShape A, .nil f, hNP, hIR, hf⟩
-  | D :: rest, out, A, f, fv, .cons a ts, (x, xs), hE, hF2, hNP, hIR, hf, ⟨hRep, hRest⟩ => by
+  | D :: rest, out, A, f, fv, .cons a ts, (x, xs), hF2, hNP, hIR, hf, ⟨hRep, hRest⟩ => by
       simp only [List.foldr_cons] at hIR hf
-      obtain ⟨f_step, B_next, hWrap, hE', hF2', hNP', hIR', hRel'⟩ :=
-        extRelSh_peelSig_arr hSig (eraseShape A) rfl hE hF2 hNP hIR hf hRep
+      obtain ⟨f_step, B_next, hWrap, hF2', hNP', hIR', hRel'⟩ :=
+        extRelSh_peelSig_arr hSig (eraseShape A) rfl hF2 hNP hIR hf hRep
       obtain ⟨t_res, B_out, sh_out, hApp, hNPout, hIRout, hRelOut⟩ :=
-        extRelSh_applyArgs_noPreconds hSig rest out ts xs hE' hF2' hNP' hIR' hRel' hRest
+        extRelSh_applyArgs_noPreconds hSig rest out ts xs hF2' hNP' hIR' hRel' hRest
       exact ⟨t_res, B_out, sh_out, hWrap hApp, hNPout, hIRout, hRelOut⟩
 
 /-- **Verified Meaning of `hasErasedInputPreconds = false` (strictly `[propext, Quot.sound]`):**
@@ -656,12 +641,12 @@ theorem extractToIRWith_noPreconds_sound {S : Sig} (hSig : SigWf S)
         sh_out.toIR = some prog.sig.output.toIR ∧
         ExtRelSh S B_out t_res sh_out (some prog.sig.output.toIR)
           (evalArgs prog.sig.inputs prog.sig.output (prog.ir.eval ()) xs_host) := by
-  obtain ⟨A', _, hNoE, hF2, hShEq, hToIR, hRelA', _⟩ := extractToIRWith_sound_sh hSig hEntry hExt
+  obtain ⟨A', _, hF2, hShEq, hToIR, hRelA', _⟩ := extractToIRWith_sound_sh hSig hEntry hExt
   unfold ExtractedProg.hasErasedInputPreconds at hNoPre
   rw [hShEq] at hNoPre hToIR hRelA'
   intro xs_host xs_src hRep
   exact extRelSh_applyArgs_noPreconds hSig prog.sig.inputs prog.sig.output xs_src xs_host
-    hNoE hF2 hNoPre hToIR hRelA' hRep
+    hF2 hNoPre hToIR hRelA' hRep
 
 private def ExportSig.toEShapeAux (out : DataTy) : List DataTy → EShape
   | [] => out.toEShape
@@ -743,7 +728,7 @@ theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclI
             (evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) := by
   have hF2Core : es.toCoreTy.isF2Skeleton = true := isF2Skeleton_toCoreTyAux es.output es.inputs
   have hNormId : extNormTy fuel S es.toCoreTy = some es.toCoreTy := extNormTy_id_of_f2 fuel S hF2Core
-  obtain ⟨A', hNormA', _, _, hShEq, _, _, hErased⟩ := extractToIRWith_sound_sh hSig hEntry hExt
+  obtain ⟨A', hNormA', _, hShEq, _, _, hErased⟩ := extractToIRWith_sound_sh hSig hEntry hExt
   rw [hNormId] at hNormA'; injection hNormA' with hA'eq; subst hA'eq
   have hSigEq : prog.sig = es := by
     unfold extractToIRWith at hExt

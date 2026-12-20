@@ -75,16 +75,6 @@ theorem eraseTyOpt_dataTy {d n : Nat} (D : DataTy) :
     eraseTyOpt (D.toTy (d := d) (n := n)) = some D.toIR := by
   simp only [eraseTyOpt, eraseShape_dataTy, DataTy.toEShape_toIR]
 
-theorem hasEmpty_tsubst {d m n : Nat} (γ : TSub d m n) :
-    ∀ (A : Ty d n), hasEmpty (A.tsubst γ) = hasEmpty A
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
-  | .sum A B => by
-      simp [Ty.tsubst, hasEmpty, hasEmpty_tsubst γ A, hasEmpty_tsubst γ B]
-  | .pi A B | .sigma A B => by
-      simp [Ty.tsubst, hasEmpty, hasEmpty_tsubst γ A, hasEmpty_tsubst (TSub.lift γ) B]
-  | .list A => by
-      simp [Ty.tsubst, hasEmpty, hasEmpty_tsubst γ A]
-
 theorem eraseCoreTy_ok_f2 {d n : Nat} {A : Ty d n} {e : Option IRTy}
     (h : eraseCoreTy A = .ok e) : A.isF2Skeleton = true := by
   unfold eraseCoreTy at h

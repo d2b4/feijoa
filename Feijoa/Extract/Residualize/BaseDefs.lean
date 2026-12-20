@@ -197,20 +197,14 @@ theorem eraseShape_pi_ss {d n : Nat} {A : Ty d n} {B : Ty d (n + 1)} {T1 T2 : IR
     eraseShape (.pi A B) = .piKeep (eraseShape A) (eraseShape B) := by
   simp [eraseShape, eraseShape_ne_erased_of_toIR_some hA, eraseShape_ne_erased_of_toIR_some hB]
 
-/-- Check whether `Ty.empty` occurs anywhere outside erased `PathP` subterms. -/
-def hasEmpty {d n : Nat} : Ty d n → Bool
-  | .empty => true
-  | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => false
-  | .sum A B | .sigma A B | .pi A B => hasEmpty A || hasEmpty B
-  | .list A => hasEmpty A
-
-/-- Checked erasure shape rejecting `.empty` and unreduced `F3` type heads outside erased `PathP`. -/
+/-- Checked erasure shape rejecting unreduced `F3` type heads outside erased `PathP`.
+    `Empty` erases like `PathP` (`eraseShape .empty = .erased`), so a refutation `A -> Empty`
+    and the right summand of a decision `Sum P (P -> Empty)` carry no runtime data (#410). -/
 def eraseCoreShape {d n : Nat} (A : Ty d n) : Except ExtractErr EShape :=
-  if hasEmpty A then .error .unsupportedEmptyType
-  else if !A.isF2Skeleton then .error (.liveCubicalOp [])
+  if !A.isF2Skeleton then .error (.liveCubicalOp [])
   else .ok (eraseShape A)
 
-/-- Checked type erasure rejecting `.empty` and unreduced `F3` type heads outside erased `PathP`. -/
+/-- Checked type erasure rejecting unreduced `F3` type heads outside erased `PathP`. -/
 def eraseCoreTy {d n : Nat} (A : Ty d n) : Except ExtractErr (Option IRTy) := do
   let sh ← eraseCoreShape A
   .ok sh.toIR
@@ -262,20 +256,9 @@ def DataTy.toEShape : DataTy → EShape
 theorem eraseCoreShape_ok_eq {d n : Nat} {A : Ty d n} {sh : EShape}
     (h : eraseCoreShape A = .ok sh) : sh = eraseShape A ∧ A.isF2Skeleton = true := by
   unfold eraseCoreShape at h
-  cases he : hasEmpty A with
-  | true => rw [he] at h; simp at h
-  | false =>
-      rw [he] at h
-      cases hf : A.isF2Skeleton with
-      | false => rw [hf] at h; simp at h
-      | true => rw [hf] at h; simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_true, Except.ok.injEq] at h; exact ⟨h.symm, rfl⟩
-
-theorem eraseCoreShape_ok_noEmpty {d n : Nat} {A : Ty d n} {sh : EShape}
-    (h : eraseCoreShape A = .ok sh) : hasEmpty A = false := by
-  unfold eraseCoreShape at h
-  cases he : hasEmpty A with
-  | true => rw [he] at h; simp at h
-  | false => rfl
+  cases hf : A.isF2Skeleton with
+  | false => rw [hf] at h; simp at h
+  | true => rw [hf] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h; exact ⟨h.symm, rfl⟩
 
 theorem eraseCoreTy_ok_eq {d n : Nat} {A : Ty d n} {e : Option IRTy}
     (h : eraseCoreTy A = .ok e) : e = eraseTyOpt A := by

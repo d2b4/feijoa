@@ -818,7 +818,7 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
   | .unsupportedEmptyType =>
       { severity := .error, stage := .extract, code := "UNSUPPORTED_EMPTY_TYPE",
         declaration := some entryLabel,
-        message := s!"cannot extract '{entryLabel}': Empty is not an observable runtime data type" }
+        message := s!"cannot extract '{entryLabel}': emptyRec into a type the program computes with has no executable lowering" }
   | .erasedExportType =>
       { severity := .error, stage := .extract, code := "ERASED_EXPORT_TYPE",
         declaration := some entryLabel,

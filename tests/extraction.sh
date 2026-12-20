@@ -842,6 +842,31 @@ done
 [[ "$(run_rc extract --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.clean --run '[]')" == 0 && ! -s "$scratch/run_rc.err" ]] \
   || { echo "ERROR: --run --allow-erased-assumptions on Conditional.clean must print nothing on stderr" >&2; exit 1; }
 
+echo "  -> Empty erases like PathP (#410): an Empty or refutation entry is ERASED_EXPORT_TYPE, a refutation input is an erased precondition, a live emptyRec is UNSUPPORTED_EMPTY_TYPE"
+# Before #410 all four entries failed with UNSUPPORTED_EMPTY_TYPE because their types mention Empty.
+cat > "$scratch/EmptyExport.fj" <<'FJ'
+module EmptyExport
+axiom ax0 : Empty
+axiom ax1 : Pi (n : Nat) -> Empty
+def noVal : Empty := ax0
+def refute : Pi (n : Nat) -> Empty := ax1
+def given : Pi (r : Pi (n : Nat) -> Empty) -> Pi (b : Bool) -> Bool :=
+  fun (r : Pi (n : Nat) -> Empty) => fun (b : Bool) => b
+def exfalso : Pi (e : Empty) -> Nat := fun (e : Empty) => emptyRec (_. Nat) e
+FJ
+# The axioms make noVal and refute checkable; --allow-erased-assumptions lets the type check run.
+for row in noVal:ERASED_EXPORT_TYPE refute:ERASED_EXPORT_TYPE exfalso:UNSUPPORTED_EMPTY_TYPE; do
+  entry=${row%%:*}; code=${row#*:}
+  [[ "$(run_rc extract --json --allow-erased-assumptions "$scratch/EmptyExport.fj" --entry "EmptyExport.$entry")" == 1 ]] \
+    && python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert d["stage"] == "extract" and d["code"] == sys.argv[2], d' "$scratch/run_rc.err" "$code" \
+    || { echo "ERROR: EmptyExport.$entry must fail with $code:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
+[[ "$(run_rc extract --json "$scratch/EmptyExport.fj" --entry EmptyExport.given --output "$scratch/EmptyGiven.lean")" == 0 ]] \
+  && python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert d["status"] == "ok" and d["erasedInputPreconditions"] is True, d' "$scratch/run_rc.out" \
+  && grep -F 'erased-input-preconditions: yes' "$scratch/EmptyGiven.lean" > /dev/null \
+  && [[ "$(run_rc extract "$scratch/EmptyExport.fj" --entry EmptyExport.given --run '[false]')" == 0 && "$(cat "$scratch/run_rc.out")" == false ]] \
+  || { echo "ERROR: EmptyExport.given must extract with an erased input precondition and run [false] to false" >&2; exit 1; }
+
 echo "  -> Testing decoded erased-input-preconditions across direct & El/code spellings (M4.7b)"
 cat > "$scratch/ReviewPrecond.fj" <<'FJ'
 module ReviewPrecond

@@ -347,7 +347,7 @@ set_option maxRecDepth 8192 in
      | .error .nonDataExportType => true
      | _ => false) = true
 
--- Reject export whose type contains `Empty`.
+-- Reject `emptyRec` with a computational motive (`Empty` itself erases like `PathP`, #410).
 set_option maxRecDepth 8192 in
 #guard
     (match checkAndExtract (modN ["EmptyOut"])
