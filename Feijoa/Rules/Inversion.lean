@@ -1,10 +1,14 @@
-import Feijoa.Rules.Inversion.CtxCong
-import Feijoa.Rules.Inversion.KanReduct
-import Feijoa.Rules.Inversion.GlueReduct
-import Feijoa.Rules.Inversion.HitReduct
-import Feijoa.Rules.Inversion.QuotReduct
-import Feijoa.Rules.Inversion.PushoutReduct
-import Feijoa.Rules.Inversion.Presup
+module
+
+public import Feijoa.Rules.Inversion.CtxCong
+public import Feijoa.Rules.Inversion.KanReduct
+public import Feijoa.Rules.Inversion.GlueReduct
+public import Feijoa.Rules.Inversion.HitReduct
+public import Feijoa.Rules.Inversion.QuotReduct
+public import Feijoa.Rules.Inversion.PushoutReduct
+public import Feijoa.Rules.Inversion.Presup
+
+@[expose] public section
 
 /-!
 # Context Conversion, Functionality, Presupposition & Inversion (`Feijoa.Rules.Inversion`)

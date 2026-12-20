@@ -1,4 +1,8 @@
-import Feijoa.Rules.Stability
+module
+
+public import Feijoa.Rules.Stability
+
+@[expose] public section
 
 namespace Feijoa.Rules
 

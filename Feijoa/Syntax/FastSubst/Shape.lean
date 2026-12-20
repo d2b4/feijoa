@@ -1,4 +1,8 @@
-import Feijoa.Syntax.FastSubst.Defs
+module
+
+public import Feijoa.Syntax.FastSubst.Defs
+
+@[expose] public section
 
 /-!
 # The shape of the term substitution and the shift (issues #387, #389)

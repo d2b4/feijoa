@@ -1,4 +1,8 @@
-import Feijoa.Syntax.FastSubst.Defs
+module
+
+public import Feijoa.Syntax.FastSubst.Defs
+
+@[expose] public section
 
 /-!
 # Zero-Closure HIT & Cubical Reducts (`Feijoa.Syntax.FastSubst.Reducts`, issues #124/#125)

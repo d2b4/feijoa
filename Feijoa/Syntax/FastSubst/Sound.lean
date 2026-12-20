@@ -1,5 +1,9 @@
-import Feijoa.Syntax.SubstLaws
-import Feijoa.Syntax.FastSubst.Defs
+module
+
+public import Feijoa.Syntax.SubstLaws
+public import Feijoa.Syntax.FastSubst.Defs
+
+@[expose] public section
 
 namespace Feijoa.Syntax
 
@@ -1276,13 +1280,13 @@ private theorem FastDSub.applyDim_eq {k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Na
     | fn σ =>
         simp only [FastDSub.toDSub, shiftDim_eq]
 
-theorem Dim.dsubstFastAt_eq {k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) :
+private theorem Dim.dsubstFastAt_eq {k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) :
     (r : Dim (d0 + dd)) → r.dsubstFastAt s dd rfl = r.subst (DSub.liftN dd s.toDSub)
   | .zero => rfl
   | .one => rfl
   | .var i => s.applyDim_eq dd i
 
-theorem Cof.dsubstFastAt_eq {k0 d0 d : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d) :
+private theorem Cof.dsubstFastAt_eq {k0 d0 d : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d) :
     (φ : Cof d) →
       φ.dsubstFastAt s dd hd =
         match hd with

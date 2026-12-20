@@ -1,5 +1,9 @@
-import Feijoa.Rules.Cof
-import Feijoa.Rules.CofDec.Defs
+module
+
+public import Feijoa.Rules.Cof
+public import Feijoa.Rules.CofDec.Defs
+
+@[expose] public section
 
 namespace Feijoa.Rules
 

@@ -1,5 +1,9 @@
-import Feijoa.Rules.Stability.DSubst
-import Feijoa.Rules.Stability.TRen
+module
+
+public import Feijoa.Rules.Stability.DSubst
+public import Feijoa.Rules.Stability.TRen
+
+@[expose] public section
 
 namespace Feijoa.Rules
 

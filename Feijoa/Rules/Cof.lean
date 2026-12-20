@@ -1,4 +1,8 @@
-import Feijoa.Syntax.Cof
+module
+
+public import Feijoa.Syntax.Cof
+
+@[expose] public section
 
 /-!
 # Declarative Cartesian Cofibration Entailment (`Feijoa.Rules.Cof`)

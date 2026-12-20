@@ -1,4 +1,8 @@
-import Feijoa.Rules.Inversion.CtxCong
+module
+
+public import Feijoa.Rules.Inversion.CtxCong
+
+@[expose] public section
 
 namespace Feijoa.Rules
 

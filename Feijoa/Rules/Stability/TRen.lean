@@ -1,4 +1,8 @@
-import Feijoa.Rules.Stability.DSubst
+module
+
+public import Feijoa.Rules.Stability.DSubst
+
+@[expose] public section
 
 namespace Feijoa.Rules
 

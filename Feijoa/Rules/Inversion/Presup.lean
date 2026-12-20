@@ -1,7 +1,11 @@
-import Feijoa.Rules.Inversion.GlueReduct
-import Feijoa.Rules.Inversion.HitReduct
-import Feijoa.Rules.Inversion.QuotReduct
-import Feijoa.Rules.Inversion.PushoutReduct
+module
+
+public import Feijoa.Rules.Inversion.GlueReduct
+public import Feijoa.Rules.Inversion.HitReduct
+public import Feijoa.Rules.Inversion.QuotReduct
+public import Feijoa.Rules.Inversion.PushoutReduct
+
+@[expose] public section
 
 namespace Feijoa.Rules
 

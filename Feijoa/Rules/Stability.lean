@@ -1,8 +1,12 @@
-import Feijoa.Rules.Stability.SigFace
-import Feijoa.Rules.Stability.LSubst
-import Feijoa.Rules.Stability.DSubst
-import Feijoa.Rules.Stability.TRen
-import Feijoa.Rules.Stability.TSubst
+module
+
+public import Feijoa.Rules.Stability.SigFace
+public import Feijoa.Rules.Stability.LSubst
+public import Feijoa.Rules.Stability.DSubst
+public import Feijoa.Rules.Stability.TRen
+public import Feijoa.Rules.Stability.TSubst
+
+@[expose] public section
 
 /-!
 # Structural Stability of `Feijoa.Rules` (`Feijoa.Rules.Stability`)

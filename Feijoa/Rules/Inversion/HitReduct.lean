@@ -1,4 +1,8 @@
-import Feijoa.Rules.Inversion.KanReduct
+module
+
+public import Feijoa.Rules.Inversion.KanReduct
+
+@[expose] public section
 
 namespace Feijoa.Rules
 

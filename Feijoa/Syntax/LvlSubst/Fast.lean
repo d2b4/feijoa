@@ -1,4 +1,8 @@
-import Feijoa.Syntax.LvlSubst.Defs
+module
+
+public import Feijoa.Syntax.LvlSubst.Defs
+
+@[expose] public section
 
 /-!
 # Closure-free level instantiation (`Feijoa.Syntax.LvlSubst.Fast`, issue #124)

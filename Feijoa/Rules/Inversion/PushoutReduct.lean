@@ -1,4 +1,8 @@
-import Feijoa.Rules.Inversion.QuotReduct
+module
+
+public import Feijoa.Rules.Inversion.QuotReduct
+
+@[expose] public section
 
 namespace Feijoa.Rules
 
