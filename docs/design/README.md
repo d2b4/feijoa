@@ -16,6 +16,7 @@ This document defines the overall system architecture, compares the candidate ch
 | [`V3` interactive tooling & caching](v3-tooling.md) | Revalidated, content-addressed `.fjc` disk cache (`--cache-dir`, `feijoa cache gc`), Lean-verified incremental prefix resumption, and total LSP 3.17 server (`feijoa lsp`, `feijoa/goals`) |
 | [Same-head unification (#12)](same-head-unification.md) | The `M10.0u` same-head rule placed in the unification literature, the split between principled solving and a deferred guess adopted for #12, what to prove in Lean, and the prototype measurements |
 | [Correctness of the prover](correctness.md) | Layered Lean theorems culminating in `checkFiles` / `checkV2Files`, `#print axioms` audit contract, negative tests, and TCB accounting |
+| [Quality goals](quality-goals.md) | Each quality Feijoa tries to guarantee, such as soundness, checking speed and program speed; whether it is proved, gated, measured or only stated; and the known gaps |
 | [Program extraction](extraction.md) | Static cubical residualization, typed `CoreIR`, self-certifying Lean emission, verified codecs, and computational univalence extraction |
 | [Numeric literals](numerals.md) | `Tm.natLit` (`M10.0n`): rules, model steps, the kernel's verified literal evaluator, extraction to `nLit`, and decimal syntax in `V1`/`V2` |
 | [Fast substitution & conversion dispatch](fast-subst.md) | `D17` (issue #2): verified zero-closure `FastSubst` (`shiftDT`, `Ctx.lookupFast`, `FastTSub`, `FastDSub`) proved equal to `Subst`, and direct mutual `convTy`/`convTm`/`convNeut` |

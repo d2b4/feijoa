@@ -1,0 +1,165 @@
+# Quality Goals and How Each Is Kept
+
+Feijoa's correctness goals are proved or gated almost everywhere. Its speed goals are not: checking speed is guarded only where a past incident added a test, and nothing guards the speed of extracted programs. This document lists the qualities the project tries to guarantee, what enforces each one, and where the enforcement stops.
+
+The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, commands and limits are in the [audit entry](../research-log/2026-12-25-quality-audit.md). Theorem statements, live counts and test lists stay in the documents linked from each section.
+
+## How to read the status
+
+| Status | Meaning | What happens on a regression |
+| --- | --- | --- |
+| **Proved** | A Lean theorem pinned in `Feijoa/Audit.lean` states it | The build or gate `[4/7]` fails |
+| **Gated** | A test or script that a gate runs checks it on chosen cases | The gate fails, if a chosen case is affected |
+| **Measured** | Someone has recorded numbers, but no gate reads them | Nothing |
+| **Stated** | A document says it, with no check | Nothing |
+
+## Summary
+
+| Goal | Status | Kept consistently? | Main gap |
+| --- | --- | --- | --- |
+| [Sound acceptance](#sound-acceptance) | Proved | Yes | `--trust-cache` skips checking, by design |
+| [Consistent logic](#consistent-logic) | Proved | Yes | Covers assumption-free signatures only |
+| [Faithful statements](#faithful-statements) | Proved for V1, partly for V2 | Mostly | The V2 validator does not pin down every inferred term |
+| [Visible assumptions](#visible-assumptions) | Proved to omit none | Yes | That none is listed needlessly is only tested |
+| [Correct extracted programs](#correct-extracted-programs) | Proved to `CoreIR`, then gated | Mostly | The printer, the Lean compiler and the OS are trusted |
+| [One verdict on every route](#one-verdict-on-every-route) | Proved for the server core, gated for the tools | Yes | File loading in `IO` is only tested |
+| [Accepting correct input](#accepting-correct-input) | Proved for annotated core, gated for V2 | Partly | Library work keeps finding valid V2 that is rejected |
+| [Bounded checking](#bounded-checking) | Proved to terminate, time limit gated | Mostly | No limit on work that is the same on every machine |
+| [Checker efficiency](#checker-efficiency) | Gated on past incidents | Partly | V2 elaboration, `ring`, wide structures and whole-library time |
+| [Speed of extracted programs](#speed-of-extracted-programs) | Measured | No | No target, and no gate |
+| [Fast answers for agents](#fast-answers-for-agents) | Reuse gated, time measured | Partly | No gate on time, and large library files take far longer than the quoted figure |
+| [Useful errors](#useful-errors) | Gated on chosen cases | Mostly | Some codes are untested, and some kernel errors do not locate the term |
+| [Stable interfaces](#stable-interfaces) | Gated | Yes | |
+| [Maintainable code](#maintainable-code) | Layering gated, size stated | Partly | Many modules exceed the preferred size |
+| [Trustworthy gates](#trustworthy-gates) | Gated | Yes | GitHub does not require a green run before a merge |
+| [Sound library](#sound-library) | Gated | Yes | |
+| [Accurate documentation](#accurate-documentation) | Links gated, claims stated | Partly | Performance claims went stale unnoticed |
+
+Three things are not goals: defence against forged local files ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)), text-editor features ([ADR-26](../decisions/adr-26-no-editor-features.md)), and proved cost bounds for extracted code ([vision](../vision.md#explicit-non-goals-for-version-1)).
+
+## Correctness
+
+### Sound acceptance
+
+If `feijoa check` accepts a file, every declaration in it is derivable by the rules. `checkFiles_sound` (V1) and `checkV2Files_sound` (V2) prove this, and gate `[4/7]` requires a pinned theorem for every function through which `Main.lean` or the server accepts a file ([correctness](correctness.md)).
+
+The proof covers the checker's Lean source. The Lean kernel, compiler and runtime, the definition of the lexer, and the `IO` code in `Main.lean` are trusted ([trust boundary](README.md#trust-boundary-accounting)). `--trust-cache` accepts stored results without checking them and has no soundness theorem ([trusted cache](v3-tooling.md#33-trusted-cache---trust-cache-opt-in-issue-57)).
+
+### Consistent logic
+
+The rules cannot prove `Empty`, and closed terms of observable type have the expected values. The [model](model.md) proves both. The theorems apply only when the signature contains no `axiom`.
+
+### Faithful statements
+
+What was checked is what the author wrote. For V1 this is part of `checkFiles_sound`. For V2, a verified validator proves that the generated V1 has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
+
+**Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-v1` prints the statement that was actually checked. The proposed repair is in [validator determinacy](validator-determinacy.md).
+
+### Visible assumptions
+
+Every axiom a result depends on is reported. `AssumptionsSound` proves that none is omitted. It allows extra entries, and tests check that there are none.
+
+### Correct extracted programs
+
+An extracted program returns the value its definition has. This is proved from the source to `CoreIR`, for JSON decoding and encoding, and for `extract --run`, which evaluates inside `feijoa` ([extraction](extraction.md)).
+
+A standalone native program also trusts the Lean printer, `lean -c`, `leanc` and the operating system. `--verify` proves that two printed forms of the same `CoreIR` agree. It does not replay the source. `tests/extraction.sh` compares native output with expected values on chosen entries. [Native trusted base](native-tcb.md) compares ways to trust less.
+
+### One verdict on every route
+
+Batch check, the server, the agent tools and the cache give the same answer, whatever the working directory or the names of bound variables. The server's verdict is proved sound and complete against a fresh check. `tests/boundaries.sh` covers the tools, renaming, search roots and cache. Loading files through `IO` is outside the theorems.
+
+## Usability of the checker
+
+### Accepting correct input
+
+Correct input should be accepted. Kernel completeness is proved for annotated core terms, along with the fact that more fuel never changes an answer. For V2 there is no theorem, because elaboration is a search. Tests pin the forms known to work.
+
+**Gap.** Writing library code keeps finding valid V2 that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. These failures cost an author time but never admit a wrong proof.
+
+### Bounded checking
+
+A check always ends, and running out of resources is never reported as a type error. Every function in the checker is total. `--fuel` bounds recursion depth and not work, so a small file can still run for a long time within its fuel. `--timeout-ms` bounds time, and its result depends on the machine. A step count that would be the same everywhere was considered and deferred ([step budget](step-budget.md)).
+
+### Fast answers for agents
+
+An agent should see the result of an edit quickly. `feijoa lsp` rechecks from the first changed declaration, and tests assert how many declarations were reused. No gate measures time. `scripts/bench.sh` times two small examples.
+
+**Gap.** The often-quoted 7–10 ms holds for those examples. On three library files a tail edit took 30–103 ms. First opening the largest took 58 s, because opening performs a full check. An edit near the top of a file costs whatever its later declarations cost.
+
+### Useful errors
+
+An error should name a stable code and the place to look. Codes, spans and JSON shape are tested on chosen failures.
+
+**Gap.** At least 15 of 114 diagnostic codes are named in no test, by code or by the error constructor behind them. Kernel errors on generated terms can also omit the failing subterm; #432 had to be found by bisection.
+
+### Stable interfaces
+
+Syntax, flags, exit codes and JSON change only as the [compatibility policy](compatibility.md) allows. Exit-code properties of `check` are pinned theorems, and the test suites check the rest.
+
+## Speed
+
+### Checker efficiency
+
+Checking time should grow in step with the input. Four mechanisms guard this:
+
+| Mechanism | What it catches | What it cannot see |
+| --- | --- | --- |
+| Equations proved by `rfl` ([ADR-25](../decisions/adr-25-retire-monadtick.md)) | A change to the shape of fast substitution | Every other function |
+| Allocation ladders at `N`, `2N`, `4N` ([testing](../testing.md#allocation-ladders-issue-365)) | Steeper growth on the listed workloads | Other workloads, and time spent without allocating |
+| Compiled-code audit and call-by-value gate ([ADR-24](../decisions/adr-24-cbv-trap-gate.md)) | Known slow constants, and arguments evaluated when they are not needed | Algorithmic growth |
+| Library gate budget of 600 s | A severalfold slowdown of the whole library | Anything smaller |
+
+The step-count proofs that once covered part of the checker were retired on 2026-12-19. ADR-25 records what that gave up.
+
+**Gap.** Each ladder was added after a slowdown had been found, so the set follows past incidents, not the paths that cost most. The audit found no guard on these:
+
+- **V2 elaboration and validation as a share of the whole.** Checking the library through V2 costs about 4.3 times as much time as checking its emitted V1.
+- **`ring`.** Reversing a sum of `n` distinct variables grows roughly as `n^3.5`. At 24 variables it takes 38 s.
+- **Structures with many fields.** Growth steepens past the cube of the field count. At 160 fields it takes 3.8 s. The library's widest structure has 9.
+- **Whole-library time.** Neither its time nor its allocation count is compared with an earlier value.
+
+Most other forms measured grew about linearly or quadratically.
+
+### Speed of extracted programs
+
+No document sets a target. `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures.
+
+Two facts matter to a user:
+
+- **Library `Nat` arithmetic takes time proportional to the value**, not to its number of digits, because addition is a loop of successors. Evaluating `add 100000000 1` takes 0.5 s in an optimized build. The checker has a fast path for literals; extracted code does not.
+- **`leanc` does not optimize unless told to.** Adding `-O3` made the longer programs 6 to 16 times faster. The [recipe](../testing.md#3-standalone-compilation--native-verification-recipe) now says so.
+
+## Engineering
+
+### Maintainable code
+
+Gate `[5/7]` enforces the layering between libraries and bans proof escapes such as `sorry`, `axiom` and `native_decide`. The preferred module size of 1,000–1,800 lines in `AGENTS.md` is only stated, and 36 of 213 files in `Feijoa/` exceed it.
+
+### Trustworthy gates
+
+A gate should fail when the thing it guards breaks. `scripts/test-verify-gates.sh` and the library gate's self-test plant faults and check that each fails for its stated reason. `verify.yml` runs all gates on request, and a weekly job repeats them from a clean build.
+
+**Gap.** The branch rules on GitHub require a pull request but no passing check. A green run before each merge is a practice, not a rule that GitHub enforces.
+
+### Sound library
+
+Library modules must check without assumptions under both V2 and `--v1-strict`, record their provenance, and keep their reviewed statements. The library gate enforces this ([library guide](../../lib/README.md)).
+
+### Accurate documentation
+
+Gate `[7/7]` checks links, anchors, log names and the headline count. It cannot check a sentence. The audit found stale performance claims in `PLAN.md` and `AGENTS.md`, and corrected them.
+
+## Proposals for the owner
+
+None of these is decided. They are ordered by how much of the gap each closes for its cost.
+
+1. **Record the library's allocation count and fail when it rises by more than a set percentage.** The count repeats exactly for one build, whatever the machine's load, and a margin would absorb a compiler change. The library already exercises V2, `ring` and `linarith`. This one check would cover most of the unguarded cost.
+2. **Add ladders for `ring` and for structure width.** Both can be written with the existing generator. Decide first whether the present growth is acceptable, because a ladder would lock it in.
+3. **Say what speed extracted programs should have.** "No promise" is a valid answer and would settle the row. If there is a promise, begin with `Nat` arithmetic and the compiler flag.
+4. **Set a time goal for an agent's edit on a library file.** Without one, 100 ms is neither good nor bad.
+5. **Require the `verify` check on GitHub,** if the runner's own rule is not considered enough.
+
+## Keeping this document true
+
+Update a row when its enforcement changes: a new theorem, ladder or gate, or one removed. Put new measurements in a dated [research log](../research-log/README.md) entry and link it here. A new goal needs a status from the table above, and "stated" is an acceptable one if it is honest.
