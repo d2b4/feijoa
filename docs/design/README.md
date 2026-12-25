@@ -8,6 +8,7 @@ This document defines the overall system architecture, compares the candidate ch
 
 | Document | Responsibility |
 | --- | --- |
+| [Abstract specification](specification.md) | What Feijoa is for, what each component promises the others, the invariants and the open questions, apart from the code; read it before a design decision |
 | [Object theory rule sheet](rule-sheet.md) | Complete formal syntax, substitutions, and judgments for Fragment `F1`, plus exact staged extensions for `F2`–`F6b` |
 | [Cubical kernel](kernel.md) | Lean syntax representation, cofibration entailment, fuel-bounded NbE, bidirectional checker, and soundness-first proof layers |
 | [Lean cubical model](model.md) | Presheaf model of Cartesian cubes in Lean (`Type`-valued paths, `Prop`-valued laws), semantic consistency, and adequacy |
