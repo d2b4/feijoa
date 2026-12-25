@@ -28,7 +28,7 @@ flowchart TD
     Frontend["Feijoa.Frontend\n(Span, Lexer, AST, Grammar, Parser, Resolve)"]
     Extract["Feijoa.Extract\n(CoreIR, Reduce, Residualize, Codec, EmitLean)"]
     CLI["Feijoa.CLI / Main\n(Diagnostics, Json, Check, Cache, Extract + thin IO driver)"]
-    LSP["Feijoa.LSP\n(Protocol, Index, Server, IO, BeqSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm)"]
+    LSP["Feijoa.LSP\n(Protocol, Goals, Server, IO, BeqSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm)"]
     Bridge["Feijoa.Bridge\n(End-to-End Semantic Extraction Bridge)"]
     Cost["Feijoa.Cost\n(size measure & cost proofs; FeijoaCost library)"]
     Audit["Feijoa.Audit\n(signature-pinned headline theorems\n& #print axioms checks)"]
@@ -75,7 +75,7 @@ feijoa/
 │   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve/{Graph,Elab/{Defs,Sound},Check/{Defs,Sound}}) & V2/ (AST, Lexer, Section, Struct, Parser, PrettyV1 (+ {LexSound,ParseBase,ParseSound}, PrettyV1Sound, PrettyV1Check/{Defs,Sound}), Validate/{Defs,Sound}, Binding/, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono,HintSound,EmitSound}, Unify, Tactic, Elab, Lower/{Defs,Sound})
 │   ├── Extract/               # Runtime, CoreIR/{Defs,Sound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, Cache/{Defs,Sound}, Trust/{Defs,Sound}, Extract/{Defs,Sound}
-│   ├── LSP/                   # Protocol/{Defs,Sound}, Index/{Defs,Sound}, Server, IO (+ IO/Sound), BeqSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
+│   ├── LSP/                   # Protocol/{Defs,Sound}, Goals, Server, IO (+ IO/Sound), BeqSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
 │   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet; `FeijoaCost` library, issues #100, #141); may import Extract (#124); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
@@ -95,7 +95,7 @@ feijoa/
 │   ├── EnvAudit.lean          # Compiled-environment, cost and optional kernel-replay audit (`feijoa-audit`, Issues #28 and #100)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
 │   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls
-│   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (7 native tools over `feijoa lsp`)
+│   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (3 tools over `feijoa lsp`)
 ├── tests/
 │   ├── extraction.sh          # End-to-end CLI, V1/V2, cache, LSP/MCP, --verify, prelude parity, and native C tests
 │   ├── boundaries.sh          # Boundary and parity tests (renaming invariance, verdict parity, roots, cache, LSP framing)
