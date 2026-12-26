@@ -3,6 +3,7 @@
 # There is a target for every Lean module, named as the module: //:Feijoa.Kernel.Conv. Their
 # dependencies come from the `import` lines, so a new or changed import needs no edit here.
 load("@feijoa_modules//:modules.bzl", "MODULES")
+load("//bazel:buildifier.bzl", "bazel_files", "buildifier_fix", "buildifier_test")
 load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "feijoa_check_test", "output_test")
 load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_library", "lean_modules")
 
@@ -118,4 +119,18 @@ output_test(
         "'{\"inl\":3}'",
     ],
     binary = ":wind_pos3",
+)
+
+bazel_files()
+
+buildifier_fix(
+    name = "buildifier",
+    srcs = [":bazel_files"],
+    buildifier = "//bazel:buildifier_binary",
+)
+
+buildifier_test(
+    name = "buildifier_test",
+    srcs = [":bazel_files"],
+    buildifier = "//bazel:buildifier_binary",
 )

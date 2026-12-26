@@ -11,6 +11,7 @@ bazel build //:feijoa                        # the program: .bazel/bin/bin/feijo
 bazel build //:Feijoa.Kernel.Conv            # one module and what it imports
 bazel test //...                             # everything: unit tests, environment audit, CBV probe, examples/v2, extraction
 bazel test //:unit_tests                     # what `lake test` runs
+bazel run //:buildifier                      # format the Bazel files and fix lint; `bazel test //...` checks both
 bazel run //:feijoa -- check --root "$PWD/lib" "$PWD/examples/v2/LoopSpace.fj"
 bazel build --output_groups=log //:Feijoa.Audit   # the #print axioms report: .bazel/bin/Feijoa/Audit.log
 bazel query 'rdeps(//..., //:Feijoa.Syntax.Cof)'  # what an edit of a module can reach
@@ -29,6 +30,7 @@ Set it before the first build and leave it: adding or removing it later rebuilds
 - **[lean/extensions.bzl](lean/extensions.bzl)** downloads the Lean release that `lean-toolchain` names, pinned by hash in [lean/versions.bzl](lean/versions.bzl). A Lean upgrade needs its hashes added there.
 - **[lean/graph.bzl](lean/graph.bzl)** runs `lean --deps-json` on every source and writes the import graph that the build uses. No BUILD file repeats an `import`, and a new file under `Feijoa/` or `FeijoaTests/` needs no edit.
 - **[lean/defs.bzl](lean/defs.bzl)** has the rules. Each module is one target and one `lean` process, told exactly which files its imports may be read from.
+- **[buildifier.bzl](buildifier.bzl)** runs [buildifier](https://github.com/bazelbuild/buildtools), the Bazel project's formatter and linter, at the release pinned in `MODULE.bazel`. A new package must call `bazel_files()`, or the check fails to build.
 - **[feijoa.bzl](feijoa.bzl)** runs `feijoa` on `.fj` files: a check as a test, and an extraction compiled to a native program.
 
 Three properties follow from that, and a change to the rules should keep them:

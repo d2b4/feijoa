@@ -127,14 +127,14 @@ def _lean_module_impl(ctx):
             command = 'log=$1; shift; "$@" > "$log" 2>&1 || { cat "$log" >&2; exit 1; }',
             arguments = [log[0].path, toolchain.lean, args],
             outputs = olean + ir + [ilean, c] + log,
-            **action
+            **action,
         )
     else:
         ctx.actions.run(
             executable = toolchain.lean,
             arguments = [args],
             outputs = olean + ir + [ilean, c],
-            **action
+            **action,
         )
 
     o = out(base + ".o")
@@ -237,7 +237,7 @@ def lean_modules(modules, package, data = {}, log = [], memory = {}, **kwargs):
             memory = memory.get(name, "1g"),
             package = package,
             private_deps = deps["private"],
-            **kwargs
+            **kwargs,
         )
 
 def _lean_library_impl(ctx):
