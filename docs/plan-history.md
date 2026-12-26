@@ -20,7 +20,7 @@ at that milestone, not live figures.
 2. **Run [PoC 2](pocs.md#poc-2-binder-and-syntax-representation-shootout)** (well-scoped `Fin` vs. unscoped `Nat` dual-scope syntax and `subst_dsubst_comm`) → decides **ADR-06**.
 3. **Run [PoC 3](pocs.md#poc-3-end-to-end-annotated-fj-file-checker-with-soundness)** (total `V1` parser + `checkFiles_sound` on a 2-file `.fj` program) → decides **ADR-07**.
 4. **Run [PoC 4](pocs.md#poc-4-unbounded-nat-extraction-and-self-certifying-lean-emission)** (`CoreIR` + unbounded `Nat` extraction + self-certifying Lean emission + verified JSON codec) → informs **ADR-11**.
-5. **Review initial working assumptions** in [docs/vision.md](vision.md#current-working-assumptions-validated-through-f1f5c--v2-guiding-phase-10-f6) against the empirical data collected in PoCs 1–4, updating [docs/decisions.md](decisions.md) and [docs/research-log.md](research-log.md).
+5. **Review initial working assumptions** in [docs/vision.md](https://github.com/d2b4/feijoa/blob/9863d65/docs/vision.md#current-working-assumptions-validated-through-f1f5c--v2-guiding-phase-10-f6) against the empirical data collected in PoCs 1–4, updating [docs/decisions.md](decisions.md) and [docs/research-log.md](research-log.md).
 
 **Exit gate (concluded 2026-11-21):** All four PoC reports exist in `docs/experiments/` ([PoC 1](experiments/poc1-presheaf-model.md), [PoC 2](experiments/poc2-binders.md), [PoC 3](experiments/poc3-file-check.md), [PoC 4](experiments/poc4-nat-extract.md)), `lake build FeijoaExperiments` compiles cleanly (5.84 s, 0 warnings, 0 `sorry`), and ADRs 03, 05, 06, 07, 11, and 12 are updated in [docs/decisions.md](decisions.md) and [docs/research-log.md](research-log.md) with empirical findings and revisable working preferences.
 
@@ -307,7 +307,7 @@ at that milestone, not live figures.
 
 ### Phase 9: Landmark HoTT Libraries, `V2` Ergonomics & Semantic Extraction Bridge (`M9.1`–`M9.4`)
 
-**Goal:** Deliver high-leverage zero-kernel-churn improvements that directly strengthen Feijoa's HoTT library, authoring ergonomics, and end-to-end semantic trust story while establishing the foundational HoTT layer needed for long-term convergence with Quince's mathematical library effort ([docs/vision.md](vision.md#long-term-library-vision-converging-with-quince)).
+**Goal:** Deliver high-leverage zero-kernel-churn improvements that directly strengthen Feijoa's HoTT library, authoring ergonomics, and end-to-end semantic trust story while establishing the foundational HoTT layer needed for long-term convergence with Quince's mathematical library effort ([docs/vision.md](https://github.com/d2b4/feijoa/blob/9863d65/docs/vision.md#long-term-library-vision-converging-with-quince)).
 
 **Sequenced milestones (`M9.1`–`M9.4`):**
 1. **`M9.1` (concluded 2026-11-24) — Planning & Design Roadmap Update (`PLAN.md`, `docs/vision.md`, `docs/pocs.md`, `docs/design/`):**
