@@ -22,6 +22,8 @@ To share finished work between clones and worktrees, put this in `.bazelrc.user`
 build --disk_cache=~/.cache/feijoa-bazel
 ```
 
+Set it before the first build and leave it: adding or removing it later rebuilds everything once.
+
 ## How it works
 
 - **[lean/extensions.bzl](lean/extensions.bzl)** downloads the Lean release that `lean-toolchain` names, pinned by hash in [lean/versions.bzl](lean/versions.bzl). A Lean upgrade needs its hashes added there.

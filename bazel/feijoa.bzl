@@ -45,7 +45,7 @@ _feijoa_extract = rule(
     attrs = {
         "entry": attr.string(mandatory = True),
         "src": attr.label(allow_single_file = [".fj"], mandatory = True),
-        "_feijoa": attr.label(cfg = "exec", default = _FEIJOA, executable = True),
+        "_feijoa": attr.label(cfg = "target", default = _FEIJOA, executable = True),
         "_lib": attr.label(default = _LIB),
     },
 )
