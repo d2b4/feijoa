@@ -7,6 +7,7 @@ namespace Feijoa.V2.Tests
 open Feijoa.Frontend
 open Feijoa.Frontend.V2
 open Feijoa.CLI
+open Feijoa.CoreText
 
 -- 1. End-to-end `checkV2Files` succeeds with 0 assumptions on all 9 declarations
 #guard match checkV2Files v2SmokeFiles "Examples.V2Smoke" 128 with
@@ -16,7 +17,7 @@ open Feijoa.CLI
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
   | .error _ => false
 
--- 2. `--emit-v1` (`prettySModule`) round-trips cleanly through directly verified `V1` `checkFiles`
+-- 2. `--emit-v1` (`prettySModule`) round-trips cleanly through directly verified `V1` `checkCoreFiles`
 #guard match checkV2Files v2SmokeFiles "Examples.V2Smoke" 128 with
   | .ok rep =>
       match rep.v1Report.modules with
@@ -24,14 +25,14 @@ open Feijoa.CLI
           let emitted := prettySModule m1
           let v1Files : ModulePath → Option String := fun k =>
             if k == "Examples.V2Smoke" then some emitted else none
-          match checkFiles v1Files "Examples.V2Smoke" 128 with
+          match checkCoreFiles v1Files "Examples.V2Smoke" 128 with
           | .ok r1 => r1.decls.length == 9 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
   | .error _ => false
 
--- 3. `V1` strict parser rejects `V2`-only syntax (parameter telescopes & `->`)
-#guard match parseChars v2SmokeSrc.toList with
+-- 3. The tests' core reader refuses surface-only syntax (parameter telescopes & `->`)
+#guard match parseCoreChars v2SmokeSrc.toList with
   | .error _ => true
   | .ok _ => false
 
@@ -232,7 +233,7 @@ private def v2M52Files : ModulePath → Option String := fun m =>
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
   | .error _ => false
 
--- 10. Multi-module `--emit-v1` (`prettySModule`) round-trips cleanly through strict `V1` `checkFiles`
+-- 10. Multi-module `--emit-v1` (`prettySModule`) round-trips cleanly through strict `V1` `checkCoreFiles`
 #guard match checkV2Files v2M52Files "V2M52Client" 256 with
   | .ok rep =>
       match rep.v1Report.modules with
@@ -243,7 +244,7 @@ private def v2M52Files : ModulePath → Option String := fun m =>
             if k == "V2M52Lib" then some sLib
             else if k == "V2M52Client" then some sCli
             else none
-          match checkFiles v1Map "V2M52Client" 256 with
+          match checkCoreFiles v1Map "V2M52Client" 256 with
           | .ok r1 => r1.decls.length == 19 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
@@ -357,7 +358,7 @@ private def v2M53Files : ModulePath → Option String := fun k =>
       match rep.v1Report.modules with
       | [m1] =>
           let emitted := prettySModule m1
-          match checkFiles (fun k => if k == "V2M53" then some emitted else none) "V2M53" 256 with
+          match checkCoreFiles (fun k => if k == "V2M53" then some emitted else none) "V2M53" 256 with
           | .ok r1 => r1.decls.length == 17 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
@@ -461,7 +462,7 @@ private def v2M54Src : String :=
 private def v2M54Files : ModulePath → Option String := fun k =>
   if k == "V2M54" then some v2M54Src else none
 
--- 18. All 12 tactics + HoTT `rewrite` / `rewrite <-` verify AND `--emit-v1` round-trips through `V1` `checkFiles`!
+-- 18. All 12 tactics + HoTT `rewrite` / `rewrite <-` verify AND `--emit-v1` round-trips through `V1` `checkCoreFiles`!
 #guard match checkV2Files v2M54Files "V2M54" 256 with
   | .ok rep =>
       rep.v1Report.decls.length == 18 &&
@@ -469,7 +470,7 @@ private def v2M54Files : ModulePath → Option String := fun k =>
       match rep.v1Report.modules with
       | [m1] =>
           let emitted := prettySModule m1
-          match checkFiles (fun k => if k == "V2M54" then some emitted else none) "V2M54" 256 with
+          match checkCoreFiles (fun k => if k == "V2M54" then some emitted else none) "V2M54" 256 with
           | .ok r1 => r1.decls.length == 18 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
@@ -752,7 +753,7 @@ private def v2M62Files : ModulePath → Option String := fun k =>
   if k == "V2M62" then some v2M62Src else none
 
 -- 31. `M6.2` positive test: `Susp`, `cSusp`, `north`, `south`, `merid`, `suspRec`, `coeSusp`,
---     `match` on `Susp`, `cases` tactic on `Susp`, AND `--emit-v1` → `V1` `checkFiles` round-trip!
+--     `match` on `Susp`, `cases` tactic on `Susp`, AND `--emit-v1` → `V1` `checkCoreFiles` round-trip!
 #guard match checkV2Files v2M62Files "V2M62" 128 with
   | .ok rep =>
       rep.v1Report.decls.length == 7 &&
@@ -760,7 +761,7 @@ private def v2M62Files : ModulePath → Option String := fun k =>
       match rep.v1Report.modules with
       | [m1] =>
           let emitted := prettySModule m1
-          match checkFiles (fun k => if k == "V2M62" then some emitted else none) "V2M62" 128 with
+          match checkCoreFiles (fun k => if k == "V2M62" then some emitted else none) "V2M62" 128 with
           | .ok r1 => r1.decls.length == 7 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
@@ -913,7 +914,7 @@ private def v2M64Files : ModulePath → Option String := fun k =>
   if k == "V2M64" then some v2M64Src else none
 
 -- 34. `M6.4` positive test: `Trunc`, `cTrunc`, `inTrunc`, `squash`, `truncRec`, `coeTrunc`,
---     `match` on `Trunc`, `cases` tactic on `Trunc`, AND `--emit-v1` → `V1` `checkFiles` round-trip!
+--     `match` on `Trunc`, `cases` tactic on `Trunc`, AND `--emit-v1` → `V1` `checkCoreFiles` round-trip!
 #guard match checkV2Files v2M64Files "V2M64" 128 with
   | .ok rep =>
       rep.v1Report.decls.length == 7 &&
@@ -921,7 +922,7 @@ private def v2M64Files : ModulePath → Option String := fun k =>
       match rep.v1Report.modules with
       | [m1] =>
           let emitted := prettySModule m1
-          match checkFiles (fun k => if k == "V2M64" then some emitted else none) "V2M64" 128 with
+          match checkCoreFiles (fun k => if k == "V2M64" then some emitted else none) "V2M64" 128 with
           | .ok r1 => r1.decls.length == 7 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
@@ -1093,7 +1094,7 @@ private def v2M68Files : ModulePath → Option String := fun k =>
       match rep.v1Report.modules with
       | [m1] =>
           let emitted := prettySModule m1
-          match checkFiles (fun k => if k == "V2M68" then some emitted else none) "V2M68" 128 with
+          match checkCoreFiles (fun k => if k == "V2M68" then some emitted else none) "V2M68" 128 with
           | .ok r1 => r1.decls.length == 13 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
@@ -1254,7 +1255,7 @@ private def v1IdSrc : String :=
    def coeZero : Id Nat zero zero := coeId (i. Nat, zero, zero) 0 1 reflZero\n\
    theorem jZeroBeta : Id Nat jZero (succ zero) := idIn [0 = 0] (<i> succ zero)\n"
 
-#guard match checkFiles (fun m => if m == "Examples.V1Id" then some v1IdSrc else none) "Examples.V1Id" 128 with
+#guard match checkCoreFiles (fun m => if m == "Examples.V1Id" then some v1IdSrc else none) "Examples.V1Id" 128 with
   | .ok rep => rep.decls.length == 6 && rep.decls.all (fun d => d.assumptions.isEmpty)
   | .error _ => false
 
@@ -1291,13 +1292,13 @@ private def v2IdFiles : ModulePath → Option String := fun m =>
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
   | .error _ => false
 
--- 40c. `--emit-v1` (`prettySModule`) round-trip of `v2IdCleanSrc` through directly verified `V1` `checkFiles`
+-- 40c. `--emit-v1` (`prettySModule`) round-trip of `v2IdCleanSrc` through directly verified `V1` `checkCoreFiles`
 #guard match checkV2Files v2IdFiles "Examples.V2Id" 256 with
   | .ok rep =>
       match rep.v1Report.modules with
       | [m1] =>
           let emitted := prettySModule m1
-          match checkFiles (fun k => if k == "Examples.V2Id" then some emitted else none) "Examples.V2Id" 256 with
+          match checkCoreFiles (fun k => if k == "Examples.V2Id" then some emitted else none) "Examples.V2Id" 256 with
           | .ok r1 => r1.decls.length == 12 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false

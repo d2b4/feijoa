@@ -1,8 +1,9 @@
-import Feijoa.Frontend.Resolve.Check.Defs
+import FeijoaTests.CoreText
 
 namespace Feijoa.Frontend.Tests
 
 open Feijoa.Frontend
+open Feijoa.CoreText
 
 set_option maxRecDepth 8192
 
@@ -44,7 +45,7 @@ private def multiFiles : ModName → Option (List Char) := fun m =>
 -- Multi-file import resolution: NatBase loaded strictly before NatClient, 8 total decls.
 set_option maxHeartbeats 800000 in
 #guard
-    (match checkCharModules multiFiles (modName ["Examples", "NatClient"]) 64 with
+    (match checkCoreCharModules multiFiles (modName ["Examples", "NatClient"]) 64 with
      | .ok r => (r.modules.map (·.name), r.decls.length)
      | .error _ => ([], 0)) =
       ([modName ["Examples", "NatBase"], modName ["Examples", "NatClient"]], 8)

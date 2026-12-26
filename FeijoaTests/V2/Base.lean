@@ -1,9 +1,10 @@
 import Feijoa.CLI.Defs
+import FeijoaTests.CoreText
 
 /-!
 # Shared Helpers for Modular `V2` Front-End Test Shards (`FeijoaTests.V2.Base`)
 
-Imports `Feijoa.CLI.Defs` only (`0` `*Sound` proof modules) so runtime `V2` / `CLI` edits
+Imports `Feijoa.CLI.Defs` and `FeijoaTests.CoreText` only (`0` `*Sound` proof modules) so runtime `V2` / `CLI` edits
 rebuild targeted `FeijoaTests.V2.*` shards without waiting on `Prop` soundness proofs.
 -/
 
@@ -12,6 +13,7 @@ namespace Feijoa.V2.Tests
 open Feijoa.Frontend
 open Feijoa.Frontend.V2
 open Feijoa.CLI
+open Feijoa.CoreText
 
 def v2SmokeSrc : String :=
   "module Examples.V2Smoke\n\
@@ -36,10 +38,17 @@ def mustParseV2 (src : String) : V2Module :=
   | .ok m => m
   | .error _ => { name := [], imports := [], decls := [] }
 
+/-- A core module written as text (`FeijoaTests.CoreText`): nothing in it is elaborated. -/
 def mustParseV1 (src : String) : SModule :=
-  match parseChars src.toList with
+  let _ : Inhabited SModule := ⟨{ name := [], imports := [], decls := [] }⟩
+  match parseCoreChars src.toList with
   | .ok m => m
-  | .error _ => { name := [], imports := [], decls := [] }
+  | .error e => panic! s!"unreadable core module ({repr e}): {src}"
+
+/-- Check core modules written as text with the resolver and the kernel alone. -/
+def checkCoreFiles (files : ModulePath → Option String) (root : ModulePath) (fuel : Nat) :
+    Except FrontErr CheckCharReport :=
+  checkCoreCharModules (filesToCharMap files) (pathToModName root) fuel
 
 def v1ChecksOk (m : SModule) : Bool :=
   match checkSModules [m] 64 with

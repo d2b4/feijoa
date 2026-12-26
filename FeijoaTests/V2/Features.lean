@@ -7,6 +7,7 @@ namespace Feijoa.V2.Tests
 open Feijoa.Frontend
 open Feijoa.Frontend.V2
 open Feijoa.CLI
+open Feijoa.CoreText
 
 -- 50. Indirect-import type-alias unfolding (`Issue #50`):
 --     A lambda, pair, path abstraction, or `let` checked against a type alias defined in a
@@ -54,7 +55,7 @@ private def indFiles (clientSrc : String) : String → Option String
         match rep.v1Report.modules.find? (fun sm => modNameToPath sm.name == m) with
         | some sm => some (prettySModule sm)
         | none => none
-      let v1Ok := match checkFiles v1Map "IndClient" 128 with
+      let v1Ok := match checkCoreFiles v1Map "IndClient" 128 with
         | .ok _ => true
         | .error _ => false
       let hintMap : ModName → Option SModule := fun m =>
@@ -113,7 +114,7 @@ private def m102QuotV2Src : String :=
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
       match rep.v1Report.modules with
       | [sm] =>
-          match checkFiles (fun m => if m == "M102Quot" then some (prettySModule sm) else none) "M102Quot" 128 with
+          match checkCoreFiles (fun m => if m == "M102Quot" then some (prettySModule sm) else none) "M102Quot" 128 with
           | .ok _ => true
           | .error _ => false
       | _ => false
@@ -344,7 +345,7 @@ private def m103Files : ModulePath → Option String
              | "M103Base" => some (prettySModule smBase)
              | "M103Client" => some (prettySModule smClient)
              | _ => none
-           let v1Ok := match checkFiles v1Files "M103Client" 128 with
+           let v1Ok := match checkCoreFiles v1Files "M103Client" 128 with
              | .ok _ => true | .error _ => false
            let hintOk := match checkV2FilesWithHintsStrict m103Files
                (fun m => if m == ["M103Base".toList] then some smBase else if m == ["M103Client".toList] then some smClient else none)
@@ -620,7 +621,7 @@ private def m103sSectionSrc : String :=
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
       (match rep.v1Report.modules with
        | [sm] =>
-           let v1Ok := match checkFiles (fun m => if m == "M103sSec" then some (prettySModule sm) else none) "M103sSec" 128 with
+           let v1Ok := match checkCoreFiles (fun m => if m == "M103sSec" then some (prettySModule sm) else none) "M103sSec" 128 with
              | .ok _ => true | .error _ => false
            let hintOk := match checkV2FilesWithHintsStrict
                (fun m => if m == "M103sSec" then some m103sSectionSrc else none)
@@ -763,7 +764,7 @@ private def m104bPushoutSrc : String :=
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
       (match rep.v1Report.modules with
        | [sm] =>
-           let v1Ok := match checkFiles (fun m => if m == "M104bPushout" then some (prettySModule sm) else none) "M104bPushout" 128 with
+           let v1Ok := match checkCoreFiles (fun m => if m == "M104bPushout" then some (prettySModule sm) else none) "M104bPushout" 128 with
              | .ok _ => true | .error _ => false
            let hintOk := match checkV2FilesWithHintsStrict
                (fun m => if m == "M104bPushout" then some m104bPushoutSrc else none)
@@ -1034,7 +1035,7 @@ private def p112EmitSrc : String :=
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
       (match rep.v1Report.modules with
        | [sm] =>
-           let v1Ok := match checkFiles (fun m => if m == "P112Emit" then some (prettySModule sm) else none) "P112Emit" 128 with
+           let v1Ok := match checkCoreFiles (fun m => if m == "P112Emit" then some (prettySModule sm) else none) "P112Emit" 128 with
              | .ok _ => true | .error _ => false
            let hintOk := match checkV2FilesWithHintsStrict
                (fun m => if m == "P112Emit" then some p112EmitSrc else none)
@@ -1108,7 +1109,7 @@ private def p114PosSrc : String :=
              else if m == "P114.B" then some (prettySModule smB)
              else if m == "P114.Client" then some (prettySModule smC)
              else none
-           let v1Ok := match checkFiles v1Map "P114.Client" 128 with | .ok _ => true | .error _ => false
+           let v1Ok := match checkCoreFiles v1Map "P114.Client" 128 with | .ok _ => true | .error _ => false
            let hintMap : ModName → Option SModule := fun m =>
              if m == ["P114".toList, "A".toList] then some smA
              else if m == ["P114".toList, "B".toList] then some smB

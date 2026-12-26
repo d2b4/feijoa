@@ -8,6 +8,7 @@ namespace Feijoa.V2.Tests
 open Feijoa.Frontend
 open Feijoa.Frontend.V2
 open Feijoa.CLI
+open Feijoa.CoreText
 
 -- 58. Simultaneous multi-binder substitution in `eWhnf` (`natRec` on `succ`/`natLit`, `listRec` on `cons`)
 --     and `inferETmType?` (`idRec`) shifts inner arguments so free local variables are preserved (issue #174).
@@ -72,7 +73,7 @@ private def pathTac157Src : String :=
       match rep.v1Report.modules with
       | [m1] =>
           let emitted := prettySModule m1
-          match checkFiles (fun k => if k == "PathTac157" then some emitted else none) "PathTac157" 256 with
+          match checkCoreFiles (fun k => if k == "PathTac157" then some emitted else none) "PathTac157" 256 with
           | .ok r1 => r1.decls.length == 7 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
@@ -124,7 +125,7 @@ private def tacHygiene156Src : String :=
       match rep.v1Report.modules with
       | [m1] =>
           let emitted := prettySModule m1
-          match checkFiles (fun k => if k == "TacHygiene156" then some emitted else none) "TacHygiene156" 256 with
+          match checkCoreFiles (fun k => if k == "TacHygiene156" then some emitted else none) "TacHygiene156" 256 with
           | .ok r1 => r1.decls.length == 11 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
@@ -161,7 +162,7 @@ private def idTac177Src : String :=
       match rep.v1Report.modules with
       | [m1] =>
           let emitted := prettySModule m1
-          match checkFiles (fun k => if k == "IdTac177" then some emitted else none) "IdTac177" 256 with
+          match checkCoreFiles (fun k => if k == "IdTac177" then some emitted else none) "IdTac177" 256 with
           | .ok r1 => r1.decls.length == 6 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
@@ -579,11 +580,11 @@ private def i148TailRecSrc : List Char :=
   | .error _ => false
 end Issue148Tests
 
--- 66. Issue #150: PrettyV1 `PrettyWf` / `parseChars` corner cases & `etmToSExpr` `idxCaptureErr` controls.
+-- 66. Issue #150: PrettyV1 `PrettyWf` / `parseCoreChars` corner cases & `etmToSExpr` `idxCaptureErr` controls.
 section Issue150Tests
 -- 66a. Level parameter named `"max"` (not a V1 reserved keyword, only contextual in `max l1 l2`
 --      with `inMax = true` parenthesization) satisfies `PrettyWf = true`, round-trips through
---      `prettySModuleCheckedChars` + `parseChars`, and checks cleanly under `V1` `checkCharModules`.
+--      `prettySModuleCheckedChars` + `parseCoreChars`, and checks cleanly under `V1` `checkCoreCharModules`.
 private def i150LvlParamMaxMod : SModule :=
   { name := ["M150Max".toList], imports := []
     decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "idMax".toList
@@ -596,10 +597,10 @@ private def i150LvlParamMaxMod : SModule :=
 #guard PrettyWf i150LvlParamMaxMod == true
 #guard match prettySModuleCheckedChars i150LvlParamMaxMod with
   | .ok cs =>
-      match parseChars cs with
+      match parseCoreChars cs with
       | .ok m' =>
-          eraseModSpans m' == eraseModSpans i150LvlParamMaxMod &&
-          match checkCharModules (fun mn => if mn == ["M150Max".toList] then some cs else none)
+          Feijoa.CoreText.eraseModSpans m' == Feijoa.CoreText.eraseModSpans i150LvlParamMaxMod &&
+          match checkCoreCharModules (fun mn => if mn == ["M150Max".toList] then some cs else none)
               ["M150Max".toList] 64 with
           | .ok rep => rep.decls.length == 1
           | .error _ => false
@@ -608,7 +609,7 @@ private def i150LvlParamMaxMod : SModule :=
 
 -- 66b. Deeply left-nested application spine `((...(f x) x) ... x)` (depth 24, where `ppSExprItemsAux true`
 --      parenthesizes every inner `.app` with `(` `)` adding 2 tokens per level) satisfies `PrettyWf = true`
---      and round-trips through `parseChars` within `4 * toks.length + 8` fuel.
+--      and round-trips through `parseCoreChars` within `4 * toks.length + 8` fuel.
 private def mkLeftAppChain : Nat → SExpr → SExpr → SExpr
   | 0, acc, _ => acc
   | n + 1, acc, arg => mkLeftAppChain n (.app acc arg) arg
@@ -622,8 +623,8 @@ private def i150DeepAppMod : SModule :=
                             (mkLeftAppChain 24 (.var "f".toList []) (.var "x".toList [])))) }] }
 
 #guard PrettyWf i150DeepAppMod == true
-#guard match parseChars (prettySModuleChars i150DeepAppMod) with
-  | .ok m' => eraseModSpans m' == eraseModSpans i150DeepAppMod
+#guard match parseCoreChars (prettySModuleChars i150DeepAppMod) with
+  | .ok m' => Feijoa.CoreText.eraseModSpans m' == Feijoa.CoreText.eraseModSpans i150DeepAppMod
   | .error _ => false
 
 -- 66c. Reason-checked negative controls for `#150` Bug A: out-of-bounds `.lvar` / `EDim.var`

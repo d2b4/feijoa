@@ -1,8 +1,9 @@
-import Feijoa.Frontend.Resolve.Check.Defs
+import FeijoaTests.CoreText
 
 namespace Feijoa.Frontend.Tests
 
 open Feijoa.Frontend
+open Feijoa.CoreText
 
 set_option maxRecDepth 8192
 
@@ -28,7 +29,7 @@ private def f2FrontFiles : ModName → Option (List Char) := fun m =>
 
 set_option maxHeartbeats 800000 in
 #guard
-    (match checkCharModules f2FrontFiles (modName ["Examples", "F2Surface"]) 64 with
+    (match checkCoreCharModules f2FrontFiles (modName ["Examples", "F2Surface"]) 64 with
      | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
      | .error _ => (0, 0, [])) = (1, 4, [[], [], [], []])
 

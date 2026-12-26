@@ -1,8 +1,9 @@
-import Feijoa.Frontend.Resolve.Check.Defs
+import FeijoaTests.CoreText
 
 namespace Feijoa.Frontend.Tests
 
 open Feijoa.Frontend
+open Feijoa.CoreText
 
 private def modName (parts : List String) : ModName :=
   parts.map String.toList
@@ -42,9 +43,9 @@ private def f6aFrontFiles : ModName → Option (List Char) := fun m =>
   if m = modName ["Examples", "F6aSurface"] then some f6aFrontSrc else none
 
 -- Full 10-declaration V1 F6a module and negative controls (`#guard` keeps `lake test` fast;
--- `checkCharModules_sound` is proved generically in `Feijoa/Frontend/Resolve/Check.lean`).
+-- `checkSModules_sound` is proved generically in `Feijoa/Frontend/Resolve/Check.lean`).
 #guard
-  (match checkCharModules f6aFrontFiles (modName ["Examples", "F6aSurface"]) 64 with
+  (match checkCoreCharModules f6aFrontFiles (modName ["Examples", "F6aSurface"]) 64 with
    | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
    | .error _ => (0, 0, [])) == (1, 10, [[], [], [], [], [], [], [], [], [], []])
 
@@ -54,7 +55,7 @@ private def f6aBadNotQuotSrc : List Char :=
    "def bad : Bool := quotIn true\n").toList
 
 #guard
-  (match checkCharModules (fun m => if m = modName ["Examples", "F6aBadNotQuot"] then some f6aBadNotQuotSrc else none)
+  (match checkCoreCharModules (fun m => if m = modName ["Examples", "F6aBadNotQuot"] then some f6aBadNotQuotSrc else none)
       (modName ["Examples", "F6aBadNotQuot"]) 32 with
    | .error (.kernelError _ _ _ .notQuot) => true
    | _ => false)
@@ -65,7 +66,7 @@ private def f6aBadBdrySrc : List Char :=
    "  <i> quotEq true false tt i\n").toList
 
 #guard
-  (match checkCharModules (fun m => if m = modName ["Examples", "F6aBadBdry"] then some f6aBadBdrySrc else none)
+  (match checkCoreCharModules (fun m => if m = modName ["Examples", "F6aBadBdry"] then some f6aBadBdrySrc else none)
       (modName ["Examples", "F6aBadBdry"]) 32 with
    | .error (.kernelError _ _ _ .rightBoundaryMismatch) => true
    | _ => false)
@@ -75,7 +76,7 @@ private def f6aBadUnboundVarSrc : List Char :=
    "def bad : U 0 := cQuot (cBool 0) (x y. z)\n").toList
 
 #guard
-  (match checkCharModules (fun m => if m = modName ["Examples", "F6aBadVar"] then some f6aBadUnboundVarSrc else none)
+  (match checkCoreCharModules (fun m => if m = modName ["Examples", "F6aBadVar"] then some f6aBadUnboundVarSrc else none)
       (modName ["Examples", "F6aBadVar"]) 32 with
    | .error (.inModule m (.unknownName _ _)) => m == modName ["Examples", "F6aBadVar"]
    | _ => false)
@@ -86,7 +87,7 @@ private def f6aBadUnboundDimSrc : List Char :=
    "  fun (q : Quot Bool (x y. Unit)) => coeQuot (_. Bool, (x y. PathP (_. Bool) x y)) 0 j q\n").toList
 
 #guard
-  (match checkCharModules (fun m => if m = modName ["Examples", "F6aBadDim"] then some f6aBadUnboundDimSrc else none)
+  (match checkCoreCharModules (fun m => if m = modName ["Examples", "F6aBadDim"] then some f6aBadUnboundDimSrc else none)
       (modName ["Examples", "F6aBadDim"]) 32 with
    | .error (.inModule m (.unknownDimVar _ _)) => m == modName ["Examples", "F6aBadDim"]
    | _ => false)
@@ -122,7 +123,7 @@ private def f6bFrontFiles : ModName → Option (List Char) := fun m =>
   if m = modName ["Examples", "F6bSurface"] then some f6bFrontSrc else none
 
 #guard
-  (match checkCharModules f6bFrontFiles (modName ["Examples", "F6bSurface"]) 64 with
+  (match checkCoreCharModules f6bFrontFiles (modName ["Examples", "F6bSurface"]) 64 with
    | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
    | .error _ => (0, 0, [])) == (1, 10, [[], [], [], [], [], [], [], [], [], []])
 
@@ -132,7 +133,7 @@ private def f6bBadNotPushoutSrc : List Char :=
    "def bad : Bool := inlP true\n").toList
 
 #guard
-  (match checkCharModules (fun m => if m = modName ["Examples", "F6bBadNotPushout"] then some f6bBadNotPushoutSrc else none)
+  (match checkCoreCharModules (fun m => if m = modName ["Examples", "F6bBadNotPushout"] then some f6bBadNotPushoutSrc else none)
       (modName ["Examples", "F6bBadNotPushout"]) 32 with
    | .error (.kernelError _ _ _ .notPushout) => true
    | _ => false)
@@ -144,7 +145,7 @@ private def f6bBadBdrySrc : List Char :=
    "  <i> glueP (fun (_ : Unit) => true) (fun (_ : Unit) => false) tt i\n").toList
 
 #guard
-  (match checkCharModules (fun m => if m = modName ["Examples", "F6bBadBdry"] then some f6bBadBdrySrc else none)
+  (match checkCoreCharModules (fun m => if m = modName ["Examples", "F6bBadBdry"] then some f6bBadBdrySrc else none)
       (modName ["Examples", "F6bBadBdry"]) 32 with
    | .error (.kernelError _ _ _ .rightBoundaryMismatch) => true
    | _ => false)
@@ -154,7 +155,7 @@ private def f6bBadUnboundVarSrc : List Char :=
    "def bad : U 0 := cPushout (cBool 0) (cBool 0) (cUnit 0) z (fun (_ : Unit) => false)\n").toList
 
 #guard
-  (match checkCharModules (fun m => if m = modName ["Examples", "F6bBadVar"] then some f6bBadUnboundVarSrc else none)
+  (match checkCoreCharModules (fun m => if m = modName ["Examples", "F6bBadVar"] then some f6bBadUnboundVarSrc else none)
       (modName ["Examples", "F6bBadVar"]) 32 with
    | .error (.inModule m (.unknownName _ _)) => m == modName ["Examples", "F6bBadVar"]
    | _ => false)
@@ -167,7 +168,7 @@ private def f6bBadUnboundDimSrc : List Char :=
    "    coePushout (_. Bool, Bool, Unit, fun (_ : Unit) => true, fun (_ : Unit) => false) 0 j x\n").toList
 
 #guard
-  (match checkCharModules (fun m => if m = modName ["Examples", "F6bBadDim"] then some f6bBadUnboundDimSrc else none)
+  (match checkCoreCharModules (fun m => if m = modName ["Examples", "F6bBadDim"] then some f6bBadUnboundDimSrc else none)
       (modName ["Examples", "F6bBadDim"]) 32 with
    | .error (.inModule m (.unknownDimVar _ _)) => m == modName ["Examples", "F6bBadDim"]
    | _ => false)
