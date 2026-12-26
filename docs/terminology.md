@@ -41,9 +41,9 @@ So all of these use "core" in this sense, and the name for the other half varies
 
 **Use:** only for the property that a proof can be checked independently by a small program.
 
-**Source:** [Barendregt and Wiedijk](bibliography.md#barendregt-and-wiedijk-2005) §3 say that a system satisfies the criterion when its proofs can be checked independently by a small program. The aim is that a person can inspect that program and so trust it. *Seen only in extracts; the paper is still to be read.*
+**Source:** [Barendregt and Wiedijk](bibliography.md#barendregt-and-wiedijk-2005) §3 say that a system satisfies the criterion when its proofs can be checked independently by a small program. The aim is that a mathematician or logician can inspect that program and so trust it.
 
-**How Feijoa differs:** Feijoa's checker is trusted because it is proved correct in Lean, not because it is small. Those are separate reasons, so name the soundness theorem when that is the reason you mean. Two documents used the term for soundness until 2026-12-26.
+**How Feijoa differs:** Feijoa's checker is trusted because it is proved correct in Lean, not because it is small. Those are separate reasons, so name the soundness theorem when that is the reason you mean. Barendregt and Wiedijk keep them apart too: their §5 treats a checker that was itself checked by computer as a further step, and cites Barras's work on Coq for it. Two documents used the term for soundness until 2026-12-26.
 
 ## First-order approximation
 

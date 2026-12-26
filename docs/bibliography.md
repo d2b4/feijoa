@@ -362,9 +362,9 @@ Introduces checking each run of a translator instead of proving the translator c
 
 ### Barendregt and Wiedijk 2005
 
-Henk Barendregt and Freek Wiedijk. *The challenge of computer mathematics.* Philosophical Transactions of the Royal Society A 363(1835), pp. 2351–2375, 2005. [doi:10.1098/rsta.2005.1650](https://doi.org/10.1098/rsta.2005.1650)
+Henk Barendregt and Freek Wiedijk. *The challenge of computer mathematics.* Philosophical Transactions of the Royal Society A 363(1835), pp. 2351–2375, 2005. [doi:10.1098/rsta.2005.1650](https://doi.org/10.1098/rsta.2005.1650) · [author's copy](https://cs.ru.nl/~freek/pubs/rspaper.pdf)
 
-Its §3 says when a proof assistant satisfies the [de Bruijn criterion](terminology.md#de-bruijn-criterion). *Not yet read; this description rests on extracts.*
+A survey of what formalised mathematics had achieved by 2005 and what it still needed. Its §3 says when a proof assistant satisfies the [de Bruijn criterion](terminology.md#de-bruijn-criterion). Read: in full, in the author's copy.
 
 ### Leroy 2009
 
