@@ -26,10 +26,10 @@ So all of these use "core" in this sense, and the name for the other half varies
 **Use:** *translation validation* for the approach of checking each output of the elaborator against what the author wrote, instead of proving the elaborator correct. Call the checker that does it a *verified validator*, since it is proved sound.
 
 **Sources:**
-- [Pnueli, Siegel and Singerman](bibliography.md#pnueli-siegel-and-singerman-1998) introduced translation validation: each run of a translator is followed by a check that its output correctly implements its input. *Seen only in extracts; the paper is still to be read.*
+- [Pnueli, Siegel and Singerman](bibliography.md#pnueli-siegel-and-singerman-1998) present translation validation as a new approach: each run of a translator is followed by a check that its output correctly implements its input (§1). Their analyzer writes a proof script, and a separate checker, simple enough to inspect, confirms it.
 - [Leroy](bibliography.md#leroy-2009) §2.2.2 defines a verified validator, and shows that an unverified compiler combined with one gives guarantees as strong as a verified compiler's.
 
-**How Feijoa differs:** Leroy's validator establishes that compilation preserved the meaning of the program, in one of several senses that he defines in §2.1. Feijoa's establishes that the core text matches the surface text in structure. It does not show that the arguments the elaborator filled in are the ones the author had in mind ([correctness](design/correctness.md)).
+**How Feijoa differs:** Feijoa's validator writes no proof script for each run. It is trusted because it is proved sound once, as in Leroy's definition. Leroy's validator establishes that compilation preserved the meaning of the program, in one of several senses that he defines in §2.1. Feijoa's establishes that the core text matches the surface text in structure. It does not show that the arguments the elaborator filled in are the ones the author had in mind ([correctness](design/correctness.md)).
 
 **A proof about the elaborator is a different claim:** [Ferreira and Pientka](bibliography.md#ferreira-and-pientka-2014) prove their elaboration *sound*, which there means that when it succeeds the result is well typed (§5). They leave relating the result to the source text for future work (§7). So "sound elaboration" does not by itself say that the core text matches what the author wrote, which is what Feijoa's validator checks.
 
