@@ -47,7 +47,7 @@ flowchart LR
 | **Kernel** | Whatever it accepts is derivable by the rules, and the assumptions it lists omit none. | To accept everything derivable. It reports running out of resources separately from finding the input wrong. |
 | **Extractor** | The program it produces returns the value the definition has, for every valid input. | To handle every definition. It refuses what it cannot run faithfully. |
 | **Agent session** | The same verdicts as a fresh check, only sooner, with the open goals and located errors that an agent needs next. | Any verdict of its own. |
-| **Library** | Checked mathematics that other work can build on. | Anything to the components above, which may not depend on it. |
+| **Library** | Checked mathematics that other work can build on. | Anything that a gate may rely on. The elaborator's tactics may use its lemmas. |
 
 Only the parser, the matcher and the kernel decide acceptance, and this document calls them the gates. New notation has to be parsed and matched, so it makes the gates larger. Inference, tactics and search belong in the elaborator, where a mistake should lead to a rejection and never to a false acceptance.
 
@@ -73,7 +73,7 @@ A change that breaks one of these is wrong, whatever else it improves.
 
 ## What may be trusted
 
-Every guarantee rests on some things that Feijoa does not check: the proof assistant that verifies and compiles Feijoa, the machine, the local files, and whether the rules were transcribed faithfully from the published theory. Trusting a further axiom of the proof assistant would lengthen this list, and that is the owner's decision ([ADR-05](../decisions.md#adr-05-lean-axiom-policy)). Shortening the list is worth doing where the value to the product justifies the work.
+Every guarantee rests on some things that Feijoa does not check: the proof assistant that verifies and compiles Feijoa, the machine, the local files, the small program that reads those files and reports the verdict, and the definitions themselves. Those definitions are the rules, which should follow the published theory, the grammar, and what it means for core to match a source. Trusting a further axiom of the proof assistant would lengthen this list, and that is the owner's decision ([ADR-05](../decisions.md#adr-05-lean-axiom-policy)). Shortening the list is worth doing where the value to the product justifies the work.
 
 ## Out of scope
 
@@ -102,7 +102,7 @@ A part of Feijoa that serves no promise here is either a candidate for deletion 
 The present system does each of the things below, and no stated purpose clearly requires it. Until the owner answers, treat each one as current behaviour: do not extend it, and do not delete it.
 
 1. **Is the explicit core also a language for authors?** The gates need core as a data structure, and a reader needs to see it. If people may also write files in it, that makes a second language to maintain. In return it gives an independent recheck of what the elaborator produced.
-2. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle, suspensions and pushouts appear only in examples and tests. If they exist to show what the theory can do, that is a fifth purpose to state.
+2. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle, suspensions and pushouts appear only in examples and tests. If they exist to show what the theory can do, that is a fourth purpose to state.
 3. **Are two notions of equality needed?** Paths are the primary one. There is also a second identity type, whose eliminator computes strictly, and one small part of the library uses it.
 4. **Should a source determine everything that is inferred?** Today only typing constrains an inferred term. Requiring more would close the gap under invariant 2 but make the matcher larger.
 5. **Is a standalone native program the product, or is running inside Feijoa enough?** A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
