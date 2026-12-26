@@ -1,6 +1,6 @@
 import FeijoaTests.V2.Base
 
-/-! # `V2` Prefix Resumption, `.fjc` JSON Cache, `--trust-cache` & `ELvl` Tests (§41–§45) -/
+/-! # Prefix Resumption, Hint-Assisted Checking, JSON & `ELvl` Tests (§41–§45) -/
 
 namespace Feijoa.V2.Tests
 
@@ -131,7 +131,7 @@ private def m72DroppedDeclClient : SModule := mustParseV1
   | .ok rep => rep.v1Report.decls.length == 6
   | .error _ => false
 
-/-! ## 42. Phase 7b (`M7.3`) Total RFC 8259 JSON Codec & `.fjc` Content-Addressed Cache Unit Tests -/
+/-! ## 42. Phase 7b (`M7.3`) Total RFC 8259 JSON Codec & Named Holes under Hints -/
 
 -- 42a. JSON round-trip (escapes, nested objects/arrays, negative ints, booleans, null) + negative rejections
 private def sampleJsonVal : JsonVal :=
@@ -176,90 +176,7 @@ private def jsonStrCodes (src : String) : Option (List Nat) :=
 #guard jsonStrCodes "\"\\uD835\\uZZZZ\"" == none
 #guard jsonStrCodes (JsonVal.str (String.ofList [Char.ofNat 0x1D53D, 'x'])).render == some [0x1D53D, 120]
 
--- 42b. Content-addressed `.fjc` store (issue #57): `CacheArtifact` round-trip, SHA-256 keys,
---      transitive invalidation, coexisting versions, a different checker, and four kinds of
---      tampering (payload changed, payload hash forged over an unparseable `v1Source`, an object
---      stored under another module's key, and an on-disk corrupt/unparseable JSON object).
-private def m72PathFiles (libSrc : String) : ModulePath → Option String := fun m =>
-  if m == "M72Lib" then some libSrc
-  else if m == "M72Client" then some m72ClientSrc
-  else none
-
-#guard match checkV2Files (m72PathFiles m72LibSrc) "M72Client" 128,
-             checkV2Files (m72PathFiles (m72LibSrc ++ "\n-- comment edit\n")) "M72Client" 128 with
-  | .ok rep, .ok repEdited =>
-      let fMap := m72PathFiles m72LibSrc
-      let fMapEdited := m72PathFiles (m72LibSrc ++ "\n-- comment edit\n")
-      let arts := buildCacheArtifacts "v2" 128 "test-checker" fMap rep
-      let artsEdited := buildCacheArtifacts "v2" 128 "test-checker" fMapEdited repEdited
-      let store (as : List CacheArtifact) : String → DiskObject := fun key =>
-        match as.find? (fun a => a.key == key) with
-        | some a => .ok a
-        | none => .missing
-      let roundTripOk := arts.length == 2 && arts.all (fun a => CacheArtifact.parse? a.render == some a)
-      let keysOk := arts.all (fun a => isCacheKey a.key && isCacheKey a.sourceHash &&
-        a.payloadHash == a.computePayloadHash)
-      -- Every artifact is a hit under its own key.
-      let resHit := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules (store arts)
-      let hitOk := resHit.hitMods.length == 2 && resHit.missMods.isEmpty && resHit.tamperedMods.isEmpty
-      -- Editing M72Lib changes its key and, through the import key, M72Client's: both miss.
-      let resInv := resolveCacheHints "v2" 128 "test-checker" fMapEdited rep.v2Modules (store arts)
-      let invOk := resInv.hitMods.isEmpty && resInv.missMods.length == 2 && resInv.tamperedMods.isEmpty &&
-        (resInv.keys.zip resHit.keys).all (fun (a, b) => a.key != b.key)
-      -- Both versions in one store: each source version finds its own artifacts.
-      let both := store (arts ++ artsEdited)
-      let coexistOk :=
-        (resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules both).hitMods.length == 2 &&
-        (resolveCacheHints "v2" 128 "test-checker" fMapEdited repEdited.v2Modules both).hitMods.length == 2
-      -- Another checker's keys differ: clean misses, not tampering.
-      let resOther := resolveCacheHints "v2" 128 "other-checker" fMap rep.v2Modules (store arts)
-      let otherOk := resOther.hitMods.isEmpty && resOther.missMods.length == 2 && resOther.tamperedMods.isEmpty
-      -- Tampering 1: `v1Source` changed, payload hash left as it was.
-      let t1 := arts.map fun a => if a.moduleName == "M72Lib" then { a with v1Source := a.v1Source ++ " " } else a
-      let r1 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules (store t1)
-      -- Tampering 2: unparseable `v1Source` with a recomputed payload hash.
-      let t2 := arts.map fun a =>
-        if a.moduleName == "M72Lib" then
-          let b := { a with v1Source := "module ??? bad" }
-          { b with payloadHash := b.computePayloadHash }
-        else a
-      let r2 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules (store t2)
-      -- Tampering 3: M72Lib's artifact served under M72Client's key.
-      let libArt? := arts.find? (fun a => a.moduleName == "M72Lib")
-      let libKey := libArt?.map (·.key)
-      let cliKey := (arts.find? (fun a => a.moduleName == "M72Client")).map (·.key)
-      let t3 : String → DiskObject := fun key =>
-        if some key == cliKey then
-          match libArt? with | some a => .ok a | none => .missing
-        else store arts key
-      let r3 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules t3
-      -- Tampering 4: corrupt/unparseable JSON object stored at M72Lib's key.
-      let t4 : String → DiskObject := fun key =>
-        if some key == libKey then .corrupt "cached object failed JSON parse" else store arts key
-      let r4 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules t4
-      let tampOk :=
-        r1.tamperedMods.map Prod.fst == ["M72Lib"] && r1.hitMods == ["M72Client"] &&
-        r2.tamperedMods.map Prod.fst == ["M72Lib"] &&
-        r3.tamperedMods.map Prod.fst == ["M72Client"] && r3.hitMods == ["M72Lib"] &&
-        r4.tamperedMods.map Prod.fst == ["M72Lib"] && r4.missMods == ["M72Lib"] && r4.hitMods == ["M72Client"]
-      roundTripOk && keysOk && hitOk && invOk && coexistOk && otherOk && tampOk
-  | _, _ => false
-
--- Object paths: `<dir>/objects/<key[0:2]>/<key>.fjc`; a string that is not a key is never one.
-#guard (cacheObjectPath "c" "ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34").toString ==
-  "c/objects/ab/ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34.fjc"
-#guard !isCacheKey "../../etc/passwd" && !isCacheKey "" &&
-  !isCacheKey "AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34"
-
--- The key covers every input: changing any one of them changes the key.
-#guard
-  let k := computeModuleKey "v2" 128 "c" "M" "s" [("A", "a")]
-  [computeModuleKey "v1" 128 "c" "M" "s" [("A", "a")], computeModuleKey "v2" 129 "c" "M" "s" [("A", "a")],
-   computeModuleKey "v2" 128 "d" "M" "s" [("A", "a")], computeModuleKey "v2" 128 "c" "N" "s" [("A", "a")],
-   computeModuleKey "v2" 128 "c" "M" "t" [("A", "a")], computeModuleKey "v2" 128 "c" "M" "s" [("A", "b")],
-   computeModuleKey "v2" 128 "c" "M" "s" [("B", "a")], computeModuleKey "v2" 128 "c" "M" "s" []].all (· != k)
-
--- 42c. Adversarial `?h` named-hole bypass under kernel-valid `.fjc` hints (self-review hardening):
+-- 42c. Adversarial `?h` named-hole bypass under kernel-valid hints (self-review hardening):
 --      `checkV2CharModulesWithHints` and `checkV2CharModulesWithHintsStrict` MUST reject `?h`
 --      inside `theorem` and `opaque` bodies (including inside `by { refine ?h }`) even when a
 --      tampered `.fjc` hint supplies a kernel-valid `V1` proof!
@@ -365,65 +282,6 @@ private def batchNamedHole (name src : String) : Bool :=
   "module RefineSub\n\
    theorem symT (x y : Nat) (p : x = y) : y = x := by { sym; exact p }\n\
    theorem r (x y : Nat) (p : x = y) : y = x := by { refine symT _ _ ?sub; exact p }\n"
-
--- 42d. `--trust-cache` (issue #57, step 2): a trusted module skips the validator and the kernel.
---      With genuine hints the trusted checker reports exactly what the verified checker does
---      (`checkV2CharModulesTrusted_agrees`); with nothing trusted it is the verified checker.
---      A hint that does not match its source is accepted only when trusted, which shows trusted
---      modules really are not re-checked.
-private def m72GenuineHints : ModName → Option SModule := fun mn =>
-  match checkV2CharModules m72Files (pathToModName "M72Client") 128 with
-  | .ok rep => rep.v1Report.modules.find? (fun m => m.name == mn)
-  | .error _ => none
-
-private def m72StrictReport? : Option CheckV2Report :=
-  match checkV2CharModulesWithHintsStrict m72Files m72GenuineHints (pathToModName "M72Client") 128 with
-  | .ok rep => some rep
-  | .error _ => none
-
-#guard (m72StrictReport?.map (·.v1Report.decls.length)) == some 6
-
-#guard match m72StrictReport?, checkV2CharModulesTrusted m72Files m72GenuineHints (fun _ => true)
-    (pathToModName "M72Client") 128 with
-  | some full, .ok trusted => trusted.v1Report == full.v1Report && trusted.metaEnv == full.metaEnv
-  | _, _ => false
-
-#guard match m72StrictReport?, checkV2CharModulesTrusted m72Files m72GenuineHints
-    (fun mn => mn == pathToModName "M72Lib") (pathToModName "M72Client") 128 with
-  | some full, .ok trusted => trusted.v1Report == full.v1Report && trusted.metaEnv == full.metaEnv
-  | _, _ => false
-
--- The mismatched `?h` hint of §42c: accepted when trusted, rejected by the validator otherwise.
-#guard match checkV2CharModulesTrusted
-    (fun mn => if mn == pathToModName "HoleBypass" then some holeThmV2Src.toList else none)
-    (fun mn => if mn == pathToModName "HoleBypass" then some holeThmValidV1Hint else none)
-    (fun _ => true) (pathToModName "HoleBypass") 128 with
-  | .ok rep => rep.v1Report.decls.length == 1
-  | .error _ => false
-
-#guard match checkV2CharModulesTrusted
-    (fun mn => if mn == pathToModName "HoleBypass" then some holeThmV2Src.toList else none)
-    (fun mn => if mn == pathToModName "HoleBypass" then some holeThmValidV1Hint else none)
-    (fun _ => false) (pathToModName "HoleBypass") 128 with
-  | .error (.certErr (.valErr (.namedHole _ _ _))) => true
-  | _ => false
-
--- Which modules are trusted: hits whose imports are all trusted, and none for a checker that
--- could not identify itself.
-private def trustKey (m : String) (imps : List String) : ComputedModKey :=
-  { mod := pathToModName m, modPath := m, sourceHash := "", importKeys := imps.map (·, ""), key := "" }
-
-private def trustRes (hits : List String) : CacheResolution :=
-  { keys := [trustKey "A" [], trustKey "B" ["A"], trustKey "C" ["B"], trustKey "D" ["A"]]
-    hints := [], hitMods := hits, missMods := [], tamperedMods := [] }
-
-private def trustCheckerId : String := String.ofList (List.replicate 64 'a')
-
-#guard trustedModulePaths trustCheckerId (trustRes ["A", "B", "C", "D"]) == ["A", "B", "C", "D"]
--- `B` missed: `C` is a hit but rests on `B`, so it is checked; `D` rests only on `A`.
-#guard trustedModulePaths trustCheckerId (trustRes ["A", "C", "D"]) == ["A", "D"]
-#guard trustedModulePaths trustCheckerId (trustRes ["B", "C", "D"]) == []
-#guard trustedModulePaths "unidentified-checker" (trustRes ["A", "B", "C", "D"]) == []
 
 -- 43a. Positive wildcard `fun _ =>` / `intro _` (including dependent motives referencing `_`)
 private def m92WildSrc : String :=

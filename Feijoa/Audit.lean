@@ -2193,64 +2193,19 @@ example :
 #print axioms Feijoa.Model.pushout_empty_inl_ne_inr
 #print axioms Feijoa.Model.pushout_bool_loop_ne_refl
 
-/-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
+/-! ## Layer 5: Checking Core Modules -/
 
 example :
-    ∀ {toks : List Feijoa.Frontend.Tok} {m : Feijoa.Frontend.SModule},
-      Feijoa.Frontend.parseModuleTokens toks = .ok m →
-      Feijoa.Frontend.ParsesTokens toks m :=
-  @Feijoa.Frontend.parseModuleTokens_sound
-
-example :
-    ∀ {cs : List Char} {m : Feijoa.Frontend.SModule},
-      Feijoa.Frontend.parseChars cs = .ok m →
-      Feijoa.Frontend.ParsesCharSource cs m :=
-  @Feijoa.Frontend.parseChars_sound
-
-example :
-    ∀ {loadFuel : Nat} {files : Feijoa.Frontend.ModName → Option (List Char)}
-      {root : Feijoa.Frontend.ModName} {mods : List Feijoa.Frontend.SModule},
-      Feijoa.Frontend.loadModuleGraph loadFuel files root = .ok mods →
-      Feijoa.Frontend.ModuleGraphValid files root mods :=
-  @Feijoa.Frontend.loadModuleGraph_sound
-
-example :
-    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
-      {root : Feijoa.Frontend.ModName} {fuel : Nat}
+    ∀ {mods : List Feijoa.Frontend.SModule} {fuel : Nat}
       {report : Feijoa.Frontend.CheckCharReport},
-      Feijoa.Frontend.checkCharModules files root fuel = .ok report →
-      Feijoa.Frontend.ModuleGraphValid files root report.modules ∧
-      (∀ m ∈ report.modules, ∃ cs, files m.name = some cs ∧
-        Feijoa.Frontend.ParsesCharSource cs m) ∧
-      (report.decls.map (fun cd => (cd.mod, cd.source)) =
-        Feijoa.Frontend.allSourceDecls report.modules ∧
-       report.sig.len = report.decls.length) ∧
-      (∀ cd ∈ report.decls,
-        report.sig.lookup cd.declId = some cd.core ∧
-        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-        (∃ m ∈ report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-      Feijoa.Rules.SigWf report.sig ∧
-      (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
-       ∀ cd ∈ report.decls,
-         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
-  @Feijoa.Frontend.checkCharModules_sound
-
-example :
-    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
-      {root : Feijoa.Frontend.ModName} {fuel : Nat}
-      {report : Feijoa.Frontend.CheckCharReport},
-      Feijoa.Frontend.checkCharModules files root fuel = .ok report →
+      Feijoa.Frontend.checkSModules mods fuel = .ok report →
       (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧
       (∀ e ∈ report.syms, ∃ cd ∈ report.decls,
         cd.mod = e.mod ∧ cd.source.name = e.name ∧ cd.declId = e.declId ∧
         cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) :=
-  @Feijoa.Frontend.checkCharModules_syms_sound
+  @Feijoa.Frontend.checkSModules_syms_sound
 
-#print axioms Feijoa.Frontend.parseModuleTokens_sound
-#print axioms Feijoa.Frontend.parseChars_sound
-#print axioms Feijoa.Frontend.loadModuleGraph_sound
-#print axioms Feijoa.Frontend.checkCharModules_sound
-#print axioms Feijoa.Frontend.checkCharModules_syms_sound
+#print axioms Feijoa.Frontend.checkSModules_syms_sound
 
 /-! ## `V2` Certifying Ergonomic Front End (`Feijoa.Frontend.V2`, ADR-15) -/
 
@@ -2694,28 +2649,6 @@ example :
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String}
       {root : Feijoa.CLI.ModulePath} {fuel : Nat}
-      {report : Feijoa.Frontend.CheckCharReport},
-      Feijoa.CLI.checkFiles files root fuel = .ok report →
-      Feijoa.Frontend.ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
-        (Feijoa.CLI.pathToModName root) report.modules ∧
-      (∀ m ∈ report.modules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
-        Feijoa.Frontend.ParsesCharSource src.toList m) ∧
-      (report.decls.map (fun cd => (cd.mod, cd.source)) =
-        Feijoa.Frontend.allSourceDecls report.modules ∧
-       report.sig.len = report.decls.length) ∧
-      (∀ cd ∈ report.decls,
-        report.sig.lookup cd.declId = some cd.core ∧
-        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-        (∃ m ∈ report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-      Feijoa.Rules.SigWf report.sig ∧
-      (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
-       ∀ cd ∈ report.decls,
-         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
-  @Feijoa.CLI.checkFiles_sound
-
-example :
-    ∀ {files : Feijoa.CLI.ModulePath → Option String}
-      {root : Feijoa.CLI.ModulePath} {fuel : Nat}
       {report : Feijoa.Frontend.V2.CheckV2Report},
       Feijoa.CLI.checkV2Files files root fuel = .ok report →
       Feijoa.Frontend.V2.V2ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
@@ -2735,40 +2668,6 @@ example :
        ∀ cd ∈ report.v1Report.decls,
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
   @Feijoa.CLI.checkV2Files_sound
-
-example :
-    ∀ {files : Feijoa.CLI.ModulePath → Option String}
-      {root : Feijoa.CLI.ModulePath} {entry : String}
-      {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
-      {out : Feijoa.CLI.ExtractFileOutput},
-      Feijoa.CLI.extractFromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out →
-      Feijoa.Frontend.ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
-        (Feijoa.CLI.pathToModName root) out.report.modules ∧
-      (∀ m ∈ out.report.modules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
-        Feijoa.Frontend.ParsesCharSource src.toList m) ∧
-      Feijoa.Rules.SigWf out.report.sig ∧
-      out.entryDecl ∈ out.report.decls ∧
-      Feijoa.CLI.parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
-      out.report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
-      Feijoa.Extract.ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
-        (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
-      (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
-      (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
-        (out.hasErasedInputPreconds = false →
-          ∀ (xs_host : Feijoa.Extract.HostArgs out.prog.sig.inputs)
-            (xs_src : Feijoa.Extract.SrcArgs out.prog.sig.inputs),
-            Feijoa.Extract.RepArgs xs_src xs_host →
-            ∃ (t_res : Feijoa.Syntax.Tm 0 0) (B_out : Feijoa.Syntax.Ty 0 0) (sh_out : Feijoa.Extract.EShape),
-              Feijoa.Extract.ApplyNoPrecond (.const out.entryDecl.declId []) xs_src t_res ∧
-              sh_out.hasErasedInput = false ∧
-              sh_out.toIR = some out.prog.sig.output.toIR ∧
-              Feijoa.Extract.ExtRelSh out.report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
-                (Feijoa.Extract.evalArgs out.prog.sig.inputs out.prog.sig.output (out.prog.ir.eval ()) xs_host))) ∧
-      out.leanSource = Feijoa.Extract.emitLeanModuleWith
-        { entry := entry
-          assumptions := out.assumptions
-          hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog :=
-  @Feijoa.CLI.extractFromFiles_sound
 
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String}
@@ -2829,59 +2728,14 @@ example :
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
   @Feijoa.CLI.checkV2FilesWithHintsStrict_sound
 
--- `feijoa check --trust-cache` (issue #57, ADR-16). There is no soundness theorem for the trusted
--- checker; these pins state what holds instead: it returns exactly the verified checker's report
--- whenever that one accepts, and with nothing trusted it is the verified checker.
-example :
-    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
-      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
-      {trusted : Feijoa.Frontend.ModName → Bool} {root : Feijoa.Frontend.ModName} {fuel : Nat}
-      {report : Feijoa.Frontend.V2.CheckV2Report},
-      Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict files hints root fuel = .ok report →
-      Feijoa.CLI.checkV2CharModulesTrusted files hints trusted root fuel = .ok report :=
-  @Feijoa.CLI.checkV2CharModulesTrusted_agrees
-
-example :
-    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
-      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
-      {trusted : Feijoa.Frontend.ModName → Bool} {root : Feijoa.Frontend.ModName} {fuel : Nat},
-      (∀ m, trusted m = false) →
-      Feijoa.CLI.checkV2CharModulesTrusted files hints trusted root fuel =
-        Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict files hints root fuel :=
-  @Feijoa.CLI.checkV2CharModulesTrusted_untrusted
-
-example :
-    ∀ {files : Feijoa.CLI.ModulePath → Option String}
-      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
-      {trusted : Feijoa.Frontend.ModName → Bool} {root : Feijoa.CLI.ModulePath} {fuel : Nat}
-      {report : Feijoa.Frontend.V2.CheckV2Report},
-      Feijoa.CLI.checkV2FilesWithHintsStrict files hints root fuel = .ok report →
-      Feijoa.CLI.checkV2FilesTrusted files hints trusted root fuel = .ok report :=
-  @Feijoa.CLI.checkV2FilesTrusted_agrees
-
-example :
-    ∀ {files : Feijoa.CLI.ModulePath → Option String}
-      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
-      {trusted : Feijoa.Frontend.ModName → Bool} {root : Feijoa.CLI.ModulePath} {fuel : Nat},
-      (∀ m, trusted m = false) →
-      Feijoa.CLI.checkV2FilesTrusted files hints trusted root fuel =
-        Feijoa.CLI.checkV2FilesWithHintsStrict files hints root fuel :=
-  @Feijoa.CLI.checkV2FilesTrusted_untrusted
-
-#print axioms Feijoa.CLI.checkV2CharModulesTrusted_agrees
-#print axioms Feijoa.CLI.checkV2CharModulesTrusted_untrusted
-#print axioms Feijoa.CLI.checkV2FilesTrusted_agrees
-#print axioms Feijoa.CLI.checkV2FilesTrusted_untrusted
-#print axioms Feijoa.CLI.checkFiles_sound
 #print axioms Feijoa.CLI.checkV2FilesWithHintsStrict_sound
 #print axioms Feijoa.CLI.checkV2Files_sound
-#print axioms Feijoa.CLI.extractFromFiles_sound
 #print axioms Feijoa.CLI.extractV2FromFiles_sound
 
 -- Issue #216: `feijoa extract --run` prints `encodeJsonChars` of `evalArgs` applied to
 -- `IRExpr.eval` of the program its extraction returned. `Main.lean` passes the result of
--- `extractV2FromFiles` (or `extractFromFiles`), so `r = .ok out` is the hypothesis of the
--- theorems above. Generic in `r`, it stays off the `String` boundary (no `Classical.choice`).
+-- `extractV2FromFiles`, so `r = .ok out` is the hypothesis of the theorem above. Generic in `r`,
+-- it stays off the `String` boundary (no `Classical.choice`).
 example :
     ∀ {α ε : Type} {progOf : α → Feijoa.Extract.ExtractedProg} {r : Except ε α}
       {input : List Char} {out : α} {s : List Char},
@@ -2947,26 +2801,7 @@ example :
             (out.prog.ir.eval ()) vals) :=
   @Feijoa.CLI.runExtracted_extractV2FromFiles_sound
 
-example :
-    ∀ {files : Feijoa.CLI.ModulePath → Option String} {root : Feijoa.CLI.ModulePath}
-      {entry : String} {fuel : Nat} {allowErasedAssumptions liftBool : Bool}
-      {input : List Char} {out : Feijoa.CLI.ExtractFileOutput} {s : List Char},
-      Feijoa.CLI.runExtracted (fun o => o.prog)
-        (Feijoa.CLI.extractFromFiles files root entry fuel false allowErasedAssumptions liftBool)
-        input = .ok (out, s) →
-      Feijoa.CLI.extractFromFiles files root entry fuel false allowErasedAssumptions liftBool
-        = .ok out ∧
-      Feijoa.Extract.ExtRel out.report.sig out.entryDecl.core.ty
-        (.const out.entryDecl.declId []) (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
-      ∃ vals : Feijoa.Extract.HostArgs out.prog.sig.inputs,
-        Feijoa.Extract.decodeArgsChars out.prog.sig.inputs input = .ok vals ∧
-        s = Feijoa.Extract.encodeJsonChars out.prog.sig.output
-          (Feijoa.Extract.evalArgs out.prog.sig.inputs out.prog.sig.output
-            (out.prog.ir.eval ()) vals) :=
-  @Feijoa.CLI.runExtracted_extractFromFiles_sound
-
 #print axioms Feijoa.CLI.runExtracted_extractV2FromFiles_sound
-#print axioms Feijoa.CLI.runExtracted_extractFromFiles_sound
 
 -- Issue #204: every exit of `feijoa check` goes through `CheckOutcome.exitCode`, whose codes are
 -- exactly the documented ones (`docs/testing.md` §2).
@@ -3637,7 +3472,7 @@ example :
 #print axioms Feijoa.Frontend.V2.allowsImportName_all_qualified
 #print axioms Feijoa.Frontend.V2.buildModAliasesChecked_consistent
 
-/-! ## RFC 8259 JSON Round-Trip & `.fjc` Cache / Trust-Boundary Specifications (Issue #139) -/
+/-! ## RFC 8259 JSON Round-Trip (Issue #139) -/
 
 example :
     ∀ (v : Feijoa.CLI.JsonVal) (maxItems : Nat),
@@ -3645,42 +3480,7 @@ example :
       Feijoa.CLI.parseJson v.render maxItems = .ok v :=
   @Feijoa.CLI.parseJson_render
 
-example :
-    ∀ (a : Feijoa.CLI.CacheArtifact),
-      Feijoa.CLI.CacheArtifact.fromJson? a.toJson = some a :=
-  @Feijoa.CLI.CacheArtifact.fromJson?_toJson
-
-example :
-    ∀ (a : Feijoa.CLI.CacheArtifact),
-      Feijoa.CLI.CacheArtifact.parse? a.render = some a :=
-  @Feijoa.CLI.CacheArtifact.parse?_render
-
-example :
-    ∀ (mode : String) (fuel : Nat) (checkerId : String)
-      (files : Feijoa.CLI.ModulePath → Option String)
-      (report : Feijoa.Frontend.V2.CheckV2Report)
-      {art : Feijoa.CLI.CacheArtifact},
-      art ∈ Feijoa.CLI.buildCacheArtifacts mode fuel checkerId files report →
-      ∃ k ∈ Feijoa.CLI.computeGraphKeys mode fuel checkerId files report.v2Modules,
-        k.modPath = art.moduleName ∧
-        Feijoa.CLI.artifactMismatch mode fuel checkerId k art = none :=
-  @Feijoa.CLI.artifactMismatch_buildCacheArtifacts
-
-example :
-    ∀ {checkerId : String} {res : Feijoa.CLI.CacheResolution}
-      {mp : Feijoa.CLI.ModulePath},
-      mp ∈ Feijoa.CLI.trustedModulePaths checkerId res →
-      Feijoa.CLI.isCacheKey checkerId = true ∧
-      mp ∈ res.hitMods ∧
-      ∃ k ∈ res.keys, k.modPath = mp ∧
-        ∀ imp ∈ k.importKeys, imp.1 ∈ Feijoa.CLI.trustedModulePaths checkerId res :=
-  @Feijoa.CLI.trustedModulePaths_spec
-
 #print axioms Feijoa.CLI.parseJson_render
-#print axioms Feijoa.CLI.CacheArtifact.fromJson?_toJson
-#print axioms Feijoa.CLI.CacheArtifact.parse?_render
-#print axioms Feijoa.CLI.artifactMismatch_buildCacheArtifacts
-#print axioms Feijoa.CLI.trustedModulePaths_spec
 
 /-! ## Stage 1 Complete 0-Dimensional Cofibration Satisfaction & Refutation (Issue #147) -/
 
@@ -4033,31 +3833,7 @@ example :
 #print axioms Feijoa.LSP.elabV2Decl_respan
 #print axioms Feijoa.LSP.elabV2Decls_eraseSpans
 
-/-! ## Issue #150: `PrettyV1` `parseChars` Round-Trip & `ElabIR` Binder-Hygiene / Hint-Reconstruction Specs -/
-
-example :
-    ∀ {m : Feijoa.Frontend.SModule},
-      Feijoa.Frontend.V2.PrettyWf m = true →
-      ∃ toks : List Feijoa.Frontend.Tok,
-        Feijoa.Frontend.lexChars (Feijoa.Frontend.V2.prettySModuleChars m) = .ok toks ∧
-        toks.map (·.kind) = (Feijoa.Frontend.V2.prettySModuleItems m).filterMap Feijoa.Frontend.V2.V1EmitItem.tok? :=
-  @Feijoa.Frontend.V2.lexChars_prettySModuleChars
-
-example :
-    ∀ {m : Feijoa.Frontend.SModule},
-      Feijoa.Frontend.V2.PrettyWf m = true →
-      ∃ m' : Feijoa.Frontend.SModule,
-        Feijoa.Frontend.parseChars (Feijoa.Frontend.V2.prettySModuleChars m) = .ok m' ∧
-        Feijoa.Frontend.V2.eraseModSpans m' = Feijoa.Frontend.V2.eraseModSpans m :=
-  @Feijoa.Frontend.V2.parseChars_prettySModuleChars
-
-example :
-    ∀ {m : Feijoa.Frontend.SModule} {cs : List Char},
-      Feijoa.Frontend.V2.prettySModuleCheckedChars m = .ok cs →
-      cs = Feijoa.Frontend.V2.prettySModuleChars m ∧
-        ∃ m', Feijoa.Frontend.parseChars cs = .ok m' ∧
-          Feijoa.Frontend.V2.eraseModSpans m' = Feijoa.Frontend.V2.eraseModSpans m :=
-  @Feijoa.Frontend.V2.prettySModuleCheckedChars_roundTrip
+/-! ## Issue #150: `ElabIR` Binder-Hygiene / Hint-Reconstruction Specs -/
 
 example :
     ∀ (ctx : List Feijoa.Frontend.Name) (nm : Feijoa.Frontend.Name),
@@ -4099,9 +3875,6 @@ example :
       Feijoa.Frontend.V2.ETmMatchesTm syms curMod impMods dNames.length tNames.length t tm :=
   @Feijoa.Frontend.V2.etmToSExpr_elabTm_binding
 
-#print axioms Feijoa.Frontend.V2.lexChars_prettySModuleChars
-#print axioms Feijoa.Frontend.V2.parseChars_prettySModuleChars
-#print axioms Feijoa.Frontend.V2.prettySModuleCheckedChars_roundTrip
 #print axioms Feijoa.Frontend.V2.lookupLocal_val_eq_lookupNameIdx
 #print axioms Feijoa.Frontend.V2.sexprToETm_etmToSExpr
 #print axioms Feijoa.Frontend.V2.etmToSExpr_elabTy_binding

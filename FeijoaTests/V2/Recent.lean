@@ -1,3 +1,4 @@
+import Lean.Elab.Command
 import FeijoaTests.V2.Base
 import Feijoa.Frontend.V2.Binding.Defs
 
@@ -483,15 +484,63 @@ theorem i231ExplicitNotInImplicitSlot (ctx : ValCtx) (c : Name) (a : V2Expr) (ls
   | methodApp _ hC1 _ _ _ _ _ _ _ _ => cases hC1
   | qualGlobalApp hC2 _ _ _ => cases hC2
 
--- 64. Issue #150, step 1: printed `V1` is checked to parse back before it is emitted or cached.
--- Every module of the smoke example round-trips. A binder named like a `V1` keyword does not parse
--- back, and a variable named `a.b` parses back as a different module; the check refuses both.
-#guard match checkV2Files v2SmokeFiles "Examples.V2Smoke" 128 with
-  | .ok rep => rep.v1Report.modules.all fun m =>
-      match prettySModuleChecked m with
-      | .ok _ => true
+-- 64. Printed core shows the module it was printed from (issue #150): the tests' core reader reads
+-- every module of the smoke example back unchanged, up to source positions. Nothing proves this
+-- for all modules, so 64b adds a module that uses every form of core expression.
+private def readsBack (m : SModule) : Bool :=
+  match prettySModuleChecked m with
+  | .ok s =>
+      match parseCoreChars s.toList with
+      | .ok m' => eraseModSpans m' == eraseModSpans m
       | .error _ => false
   | .error _ => false
+#guard match checkV2Files v2SmokeFiles "Examples.V2Smoke" 128 with
+  | .ok rep => !rep.v1Report.modules.isEmpty && rep.v1Report.modules.all readsBack
+  | .error _ => false
+
+-- 64b. One expression per constructor of `SExpr`, with arguments that need parentheses. The two
+-- checks after it fail when a constructor is added to `SExpr` without a line here.
+private def everyCoreForm : List SExpr :=
+  let v (s : String) : SExpr := .var s.toList []
+  let a := .app (v "f") (v "x")
+  let b := .lam "y".toList (.pi "_".toList .nat .nat) (.app (v "y") .zero)
+  let c := .plam "k".toList (.papp (v "p") (.var "k".toList))
+  let d := .fst (.pair .tt (.ann .nil (.list .nat)))
+  let i := SDim.var "i".toList
+  let j := SDim.var "j".toList
+  let φ := SCof.or (.eq i .zero) (.and (.eq i j) (.all "k".toList (.eq (.var "k".toList) .one)))
+  let ψ := SCof.eq i .one
+  let l := SLvl.lmax (.succ (.var "u".toList)) (.nat 2)
+  let x := "x0".toList; let y := "y0".toList; let z := "z0".toList; let w := "w0".toList
+  [.empty, .unit, .bool, .nat, .sum a b, .pi x a b, .sigma x a b, .pathP x a b c,
+   .var x [l, .nat 0], .qvar ["M".toList, "N".toList] x [l], .emptyRec x a b, .tt, .true, .false,
+   .boolRec x a b c d, .zero, .succ a, .natLit 7, .natRec x a b y z c d, .inl a, .inr b,
+   .sumRec x a y b z c d, .lam x a b, .app a b, .pair a b, .fst a, .snd b, .plam x a,
+   .papp a i, .abort, .split φ a ψ b, .com x a i .one φ y b c, .fhcom a .zero j φ y b c,
+   .coe x a .zero .one b, .hcom a i j ψ y b c, .ann a b, .u l, .el a, .glue φ a b c, .cEmpty l,
+   .cUnit l, .cBool l, .cNat l, .cU l (.nat 3), .cSum a b, .cPi x a b, .cSigma x a b,
+   .cPathP x a b c, .cGlue φ a b c, .lift a, .glueTm φ a b c d a, .unglue φ a b c, .list a,
+   .cList a, .nil, .cons a b, .listRec x a b y z w c d, .s1, .cS1 l, .base, .loop i,
+   .s1Rec x a b y c d, .susp a, .cSusp a, .north, .south, .merid a i, .suspRec x a b c y z d a,
+   .coeSusp x a i j b, .trunc a, .cTrunc a, .inTrunc a, .squash a b i, .truncRec x a y b c d,
+   .coeTrunc x a i j b, .id a b c, .cId a b c, .idIn φ a, .idRec x y a b c d a,
+   .coeId x a b c i j d, .quot a x y b, .cQuot a x y b, .quotIn a, .quotEq a b c i,
+   .quotTrunc a b c d i j, .quotRec x a y b c d a, .coeQuot x a y z b i j c, .pushout a b c d a,
+   .cPushout a b c d a, .inlP a, .inrP b, .glueP a b c i, .pushoutRec x a y b z c w "v0".toList d a,
+   .coePushout x a b c d a i j b]
+open Lean in
+run_cmd do
+  let .inductInfo info ← getConstInfo ``SExpr | throwError "SExpr is not an inductive type"
+  let n := info.ctors.length
+  Lean.Elab.Command.elabCommand
+    (← `(#guard (List.range $(quote n)).all fun k => everyCoreForm.any (·.ctorIdx == k)))
+#guard everyCoreForm.all fun e => readsBack
+  { name := ["M150".toList], imports := []
+    decls := [{ span := ⟨1, 1⟩, kind := .axiomDecl, name := "form".toList
+                levelParams := ["u".toList], ty := e, body := none }] }
+
+-- 64c. A binder named like a keyword and a variable named `a.b` would show a reader something
+-- else, so the printer refuses both.
 private def i150KeywordBinder : SModule :=
   { name := ["M150".toList], imports := []
     decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "f".toList
@@ -505,7 +554,7 @@ private def i150KeywordBinder : SModule :=
       decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "f".toList
                   ty := .pi "x".toList .nat .nat
                   body := some (.lam "x".toList .nat (.var "a.b".toList [])) }] } with
-  | .error msg => (msg.splitOn "parses to a different module").length == 2
+  | .error msg => (msg.splitOn "cannot be printed faithfully").length == 2
   | .ok _ => false
 -- The same module with an ordinary binder name passes.
 #guard match prettySModuleChecked
@@ -584,7 +633,7 @@ end Issue148Tests
 section Issue150Tests
 -- 66a. Level parameter named `"max"` (not a V1 reserved keyword, only contextual in `max l1 l2`
 --      with `inMax = true` parenthesization) satisfies `PrettyWf = true`, round-trips through
---      `prettySModuleCheckedChars` + `parseCoreChars`, and checks cleanly under `V1` `checkCoreCharModules`.
+--      `prettySModuleChecked` + `parseCoreChars`, and checks cleanly under `checkCoreCharModules`.
 private def i150LvlParamMaxMod : SModule :=
   { name := ["M150Max".toList], imports := []
     decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "idMax".toList
@@ -595,11 +644,12 @@ private def i150LvlParamMaxMod : SModule :=
                           (.lam "x".toList (.el (.var "A".toList [])) (.var "x".toList []))) }] }
 
 #guard PrettyWf i150LvlParamMaxMod == true
-#guard match prettySModuleCheckedChars i150LvlParamMaxMod with
-  | .ok cs =>
+#guard match prettySModuleChecked i150LvlParamMaxMod with
+  | .ok s =>
+      let cs := s.toList
       match parseCoreChars cs with
       | .ok m' =>
-          Feijoa.CoreText.eraseModSpans m' == Feijoa.CoreText.eraseModSpans i150LvlParamMaxMod &&
+          eraseModSpans m' == eraseModSpans i150LvlParamMaxMod &&
           match checkCoreCharModules (fun mn => if mn == ["M150Max".toList] then some cs else none)
               ["M150Max".toList] 64 with
           | .ok rep => rep.decls.length == 1
@@ -609,7 +659,7 @@ private def i150LvlParamMaxMod : SModule :=
 
 -- 66b. Deeply left-nested application spine `((...(f x) x) ... x)` (depth 24, where `ppSExprItemsAux true`
 --      parenthesizes every inner `.app` with `(` `)` adding 2 tokens per level) satisfies `PrettyWf = true`
---      and round-trips through `parseCoreChars` within `4 * toks.length + 8` fuel.
+--      and round-trips through `parseCoreChars`.
 private def mkLeftAppChain : Nat → SExpr → SExpr → SExpr
   | 0, acc, _ => acc
   | n + 1, acc, arg => mkLeftAppChain n (.app acc arg) arg
@@ -624,7 +674,7 @@ private def i150DeepAppMod : SModule :=
 
 #guard PrettyWf i150DeepAppMod == true
 #guard match parseCoreChars (prettySModuleChars i150DeepAppMod) with
-  | .ok m' => Feijoa.CoreText.eraseModSpans m' == Feijoa.CoreText.eraseModSpans i150DeepAppMod
+  | .ok m' => eraseModSpans m' == eraseModSpans i150DeepAppMod
   | .error _ => false
 
 -- 66c. Reason-checked negative controls for `#150` Bug A: out-of-bounds `.lvar` / `EDim.var`

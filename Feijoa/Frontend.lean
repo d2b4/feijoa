@@ -1,21 +1,21 @@
 import Feijoa.Frontend.Span
 import Feijoa.Frontend.Lexer
 import Feijoa.Frontend.AST
-import Feijoa.Frontend.Grammar
-import Feijoa.Frontend.Parser
 import Feijoa.Frontend.Resolve
 import Feijoa.Frontend.V2
 
 /-!
-# Fragment `F1` Directly Verified `V1` Front End (`Feijoa.Frontend`)
+# Front End (`Feijoa.Frontend`)
 
-Re-exports the constructive `V1` front-end pipeline:
 - `Feijoa.Frontend.Span` — names, spans, structured `FrontErr`
-- `Feijoa.Frontend.Lexer` — fuel-bounded `List Char` lexer
-- `Feijoa.Frontend.AST` — surface `V1` AST
-- `Feijoa.Frontend.Grammar` — independent inductive `V1` grammar
-- `Feijoa.Frontend.Parser` — verified total parser (`parseModuleTokens_sound`, `parseChars_sound`)
-- `Feijoa.Frontend.Resolve` — acyclic import graph loader, scope/name resolver,
-  verified elaborator, transitive assumption ledger, and 6-clause
-  `checkCharModules_sound` strictly within `[propext, Quot.sound]`.
+- `Feijoa.Frontend.Lexer` — tokens and character classes shared by the surface lexer and the core
+  printer
+- `Feijoa.Frontend.AST` — the core language's syntax tree (`SModule`, `SExpr`)
+- `Feijoa.Frontend.Resolve` — scope/name resolver, verified elaborator into the kernel's terms,
+  transitive assumption ledger, and `checkSModules`, within `[propext, Quot.sound]`
+- `Feijoa.Frontend.V2` — the surface language: lexer, parser, import-graph loader, elaborator,
+  validator, and the core printer
+
+The core language has no text format: the elaborator builds `SModule`s, and `feijoa check --emit-v1`
+prints them for a reader, but nothing reads them back.
 -/

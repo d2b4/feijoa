@@ -7,58 +7,6 @@ open Feijoa.Syntax
 open Feijoa.Rules
 open Feijoa.Frontend
 
-/-- **Top-Level 6-Clause File-Checking Soundness Theorem (`docs/design/correctness.md`):**
-    Whenever `checkFiles files root fuel = .ok report`:
-    1. Reachable module graph is finite, acyclic, and complete in `files`.
-    2. Every reachable module's exact `String` source in `files` parses cleanly (`ParsesCharSource`).
-    3. Every source declaration in every reachable module appears in `report.decls`
-       in exact topological and declaration order (no silently skipped declarations),
-       and `report.sig.len = report.decls.length`.
-    4. Every declaration satisfies `ElaboratesDecl` for both type and body (statement
-       faithfulness) and is stored at `report.sig.lookup cd.declId = some cd.core`.
-    5. The resulting global signature is derivable in `Feijoa.Rules.SigWf`.
-    6. Every declaration's reported transitive assumption list is sound (`AssumptionsSound`). -/
-theorem checkFiles_sound
-    {files : ModulePath → Option String} {root : ModulePath} {fuel : Nat}
-    {report : CheckCharReport}
-    (h : checkFiles files root fuel = .ok report) :
-    ModuleGraphValid (filesToCharMap files) (pathToModName root) report.modules ∧
-    (∀ m ∈ report.modules, ∃ src, files (modNameToPath m.name) = some src ∧
-      ParsesCharSource src.toList m) ∧
-    (report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls report.modules ∧
-     report.sig.len = report.decls.length) ∧
-    (∀ cd ∈ report.decls,
-      report.sig.lookup cd.declId = some cd.core ∧
-      ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-      (∃ m ∈ report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-    SigWf report.sig ∧
-    (AssumptionsSound report.sig report.ledger ∧
-     ∀ cd ∈ report.decls, cd.assumptions = lookupAssumptions report.ledger cd.declId) := by
-  have hCore := checkCharModules_sound h
-  obtain ⟨hGraph, hParse, hCov, hElab, hSig, hAssump⟩ := hCore
-  refine ⟨hGraph, ?_, hCov, hElab, hSig, hAssump⟩
-  intro m hm
-  obtain ⟨cs, hMap, hP⟩ := hParse m hm
-  unfold filesToCharMap at hMap
-  cases hF : files (modNameToPath m.name) with
-  | none => rw [hF] at hMap; cases hMap
-  | some src =>
-      rw [hF] at hMap
-      simp only [Option.map_some, Option.some.injEq] at hMap
-      subst hMap
-      exact ⟨src, rfl, hP⟩
-
-/-- Symbol table uniqueness and signature correspondence for `checkFiles`. -/
-theorem checkFiles_syms_sound
-    {files : ModulePath → Option String} {root : ModulePath} {fuel : Nat}
-    {report : CheckCharReport}
-    (h : checkFiles files root fuel = .ok report) :
-    (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧
-    (∀ e ∈ report.syms, ∃ cd ∈ report.decls,
-      cd.mod = e.mod ∧ cd.source.name = e.name ∧ cd.declId = e.declId ∧
-      cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) :=
-  checkCharModules_syms_sound h
-
 /-- **Top-Level Certifying `V2` File-Checking Soundness Theorem (7 clauses, ADR-15, ADR-05):**
     Whenever `checkV2Files files root fuel = .ok report`:
     1. Reachable `V2` module graph is finite, acyclic, and rooted at `root` (`V2ModuleGraphValid`).
@@ -99,9 +47,10 @@ theorem checkV2Files_sound
       subst hMap
       exact ⟨src, rfl, hP⟩
 
-/-- **Hint-assisted `V2` file-checking soundness.** `feijoa check --cache-dir` called
-    `checkV2FilesWithHintsStrict` until 2026-12-04; it now runs `checkV2Files`, because a hint can
-    choose the `V1` term where `V2ModsMatch` leaves it free (issues #154, #225).
+/-- **Hint-assisted `V2` file-checking soundness.** No command calls
+    `checkV2FilesWithHintsStrict`: a hint can choose the core term where `V2ModsMatch` leaves it
+    free (issues #154, #225). The tests use it to hand the validator core modules that the
+    elaborator would not produce.
     Whatever the (untrusted) hints are, an accepted run establishes the same seven clauses as
     `checkV2Files_sound`, stated over the character view `filesToCharMap files` of the caller's
     files so the theorem stays within `[propext, Quot.sound]` (ADR-05). -/
