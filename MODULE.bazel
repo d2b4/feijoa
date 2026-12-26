@@ -1,0 +1,24 @@
+"""Prototype Bazel build of Feijoa. See bazel/README.md."""
+
+module(name = "feijoa")
+
+bazel_dep(name = "platforms", version = "1.0.0")
+
+lean = use_extension("//bazel/lean:extensions.bzl", "lean")
+
+# The Lean version is the one Elan and Lake read.
+lean.toolchain(version_file = "//:lean-toolchain")
+
+# Root module -> source directory, as in lakefile.toml. A root `R` stands for `R.lean` and `R/**`.
+lean.graph(
+    name = "feijoa_modules",
+    roots = {
+        "EnvAudit": "tools",
+        "Feijoa": ".",
+        "FeijoaTests": ".",
+        "Main": ".",
+    },
+)
+use_repo(lean, "feijoa_modules", "lean_toolchains")
+
+register_toolchains("@lean_toolchains//:all")

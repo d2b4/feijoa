@@ -1,0 +1,13 @@
+# The links to Bazel's outputs go in .bazel/ (.bazel/bin/bin/feijoa) rather than in the root.
+build --symlink_prefix=.bazel/
+
+# Keep going past a failed module, so that one run reports every module that fails.
+build --keep_going
+test --test_output=errors
+
+# The Lean archives are pinned by hash in bazel/lean/versions.bzl. The only module dependency is
+# `platforms`, pinned in MODULE.bazel, so a lock file would only record registry addresses.
+common --lockfile_mode=off
+
+# Settings of one machine, such as `build --disk_cache=~/.cache/feijoa-bazel`.
+try-import %workspace%/.bazelrc.user

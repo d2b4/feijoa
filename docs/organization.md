@@ -63,6 +63,8 @@ feijoa/
 ├── PLAN.md                    # Phases, critical path, milestones, risk register
 ├── README.md                  # Front door: vision summary, quickstart, doc index
 ├── lakefile.toml              # Pinned Lake targets (Feijoa, FeijoaAudit, FeijoaCost, feijoa, feijoa-audit, FeijoaTests)
+├── MODULE.bazel, BUILD.bazel  # Prototype Bazel build beside Lake (bazel/README.md); no gate uses it
+├── bazel/                     # Its Lean rules (lean/) and rules that run feijoa on .fj files (feijoa.bzl)
 ├── lean-toolchain             # Pinned Lean release (leanprover/lean4:v4.36.0)
 ├── Main.lean                  # Thin IO wrapper over Feijoa.LSP.IO / Feijoa.CLI.Defs
 ├── Feijoa.lean                # Library root exports
