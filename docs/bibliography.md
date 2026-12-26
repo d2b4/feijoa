@@ -252,7 +252,7 @@ A conversion-checking algorithm for a dependent type theory with one universe, n
 
 Francisco Ferreira and Brigitte Pientka. *Bidirectional Elaboration of Dependently Typed Programs.* PPDP 2014, pp. 161–174, 2014. [doi:10.1145/2643135.2643153](https://doi.org/10.1145/2643135.2643153) · [preprint](https://www.cs.mcgill.ca/~fferre8/papers/BidirectionalElaboration.pdf)
 
-Elaborates a source language with omitted arguments into a fully explicit core language, and proves the elaboration sound. A source for the [names of the two languages](terminology.md#surface-language-and-core-language). *Not yet read; this description rests on extracts.*
+Elaborates a source language with omitted arguments into a fully explicit core language, and proves the elaboration sound: when it succeeds, the result is well typed (§5). Relating the result to the source text is left for future work (§7). A source for the [names of the two languages](terminology.md#surface-language-and-core-language). Read: §§1–7, in the authors' preprint of 2014-08-08, without the appendix.
 
 ### de Moura et al. 2015
 

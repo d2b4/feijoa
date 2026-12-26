@@ -13,7 +13,7 @@ This page matches Feijoa's names for its concepts to the names the literature us
 **Sources:**
 - [Slattery and Sterling](bibliography.md#slattery-and-sterling-2026) describe Rocq, Lean, Agda and Idris alike as translating surface syntax to a more explicit core syntax, and speak of a "surface language" and a "core language" (abstract and §1).
 - [Gratzer et al.](bibliography.md#gratzer-et-al-2025) elaborate a "surface language" into a "core calculus" (§§2–4). They implemented it in cooltt, a proof assistant for Cartesian cubical type theory (§5), the theory Feijoa uses.
-- [Ferreira and Pientka](bibliography.md#ferreira-and-pientka-2014) mostly say "source language" and "core language", and in their conclusion "surface and core languages". *Seen only in extracts; the paper is still to be read.*
+- [Ferreira and Pientka](bibliography.md#ferreira-and-pientka-2014) mostly say "source language", for the text with arguments left out, and "core language" or "target language" for the explicit one. Their conclusion says "surface language" and "surface and core languages" (§7).
 - [Agda's manual](bibliography.md#agda-core-language) says "concrete" syntax for what the user wrote and "internal" syntax for the checked form, which it describes as "core Agda terms".
 - [de Moura et al.](bibliography.md#de-moura-et-al-2015) §2 call the syntax of Lean's type theory its "core syntax". For what the user writes they use no name for a language, only "a partially specified expression".
 
@@ -30,6 +30,8 @@ So all of these use "core" in this sense, and the name for the other half varies
 - [Leroy](bibliography.md#leroy-2009) §2.2.2 defines a verified validator, and shows that an unverified compiler combined with one gives guarantees as strong as a verified compiler's.
 
 **How Feijoa differs:** Leroy's validator establishes that compilation preserved the meaning of the program, in one of several senses that he defines in §2.1. Feijoa's establishes that the core text matches the surface text in structure. It does not show that the arguments the elaborator filled in are the ones the author had in mind ([correctness](design/correctness.md)).
+
+**A proof about the elaborator is a different claim:** [Ferreira and Pientka](bibliography.md#ferreira-and-pientka-2014) prove their elaboration *sound*, which there means that when it succeeds the result is well typed (§5). They leave relating the result to the source text for future work (§7). So "sound elaboration" does not by itself say that the core text matches what the author wrote, which is what Feijoa's validator checks.
 
 **In the specification:** the [abstract specification](design/specification.md) calls this checker the *matcher*, for its job.
 
