@@ -339,7 +339,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.checkSModules_sound",
     "Feijoa.Frontend.checkSModules_resume_sound",
     "Feijoa.Frontend.checkDeclPrefix_resume_sound",
-    # V2 Certifying Frontend (ADR-15) & V3 Hint-Assisted Cache Revalidation (ADR-16)
+    # V2 Frontend (ADR-15) & V3 Hint-Assisted Cache Revalidation (ADR-16)
     "Feijoa.Frontend.V2.loadV2ModuleGraph_sound",
     "Feijoa.Frontend.V2.checkV2ModMatches_sound",
     "Feijoa.Frontend.V2.checkV2ModsMatches_sound",

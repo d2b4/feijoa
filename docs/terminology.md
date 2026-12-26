@@ -30,7 +30,7 @@ So "core" is common to most of these, and the other half varies. Feijoa uses "su
 
 **How Feijoa differs:** Leroy's validator establishes that two programs behave alike. Feijoa's establishes that the core text matches the surface text in structure. It does not show that the arguments the elaborator filled in are the ones the author had in mind ([correctness](design/correctness.md)).
 
-**Older names:** [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator) says "certifying elaborator" and "skeleton validator". In Leroy's §2.2.3 a *certifying* compiler returns a proof along with its output. Feijoa's elaborator returns no proof that its output matches the author's text, so prefer "verified validator" when that match is what you mean.
+**Older names:** until 2026-12-26 Feijoa's documents said "certifying elaborator" and "skeleton validator", and dated records still do. In Leroy's §2.2.3 a *certifying* compiler returns a proof along with its output. Feijoa's elaborator returns no proof that its output matches the author's text, so "certifying" was the wrong word for it. The extractor's "self-certifying" output does carry a proof, so that name stays. "Skeleton" stays as a word for the structure that the validator compares ([ADR-15](decisions.md#adr-15-untrusted-v2-elaborator-with-a-verified-validator)).
 
 ## De Bruijn criterion
 
@@ -38,7 +38,7 @@ So "core" is common to most of these, and the other half varies. Feijoa uses "su
 
 **Source:** [Barendregt and Wiedijk](bibliography.md#barendregt-and-wiedijk-2005) §3 say that a system satisfies the criterion when its proofs can be checked independently by a small program. The aim is that a person can inspect that program and so trust it.
 
-**How Feijoa differs:** Feijoa's checker is trusted because it is proved correct in Lean, not because it is small. Those are separate reasons, so name the soundness theorem when that is the reason you mean. [ADR-16](decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture) uses "de Bruijn criterion" for the soundness theorems.
+**How Feijoa differs:** Feijoa's checker is trusted because it is proved correct in Lean, not because it is small. Those are separate reasons, so name the soundness theorem when that is the reason you mean. Two documents used the term for soundness until 2026-12-26.
 
 ## First-order approximation
 
@@ -46,7 +46,7 @@ So "core" is common to most of these, and the other half varies. Feijoa uses "su
 
 **Sources:** [same-head unification](design/same-head-unification.md) §2 compares this step in Rocq, Lean and Agda, with its sources.
 
-**Older name:** Feijoa's documents call it the "same-head rule".
+**Older name:** "same-head rule", in dated records. In code, names such as `sameHeadCands` describe the pair of terms, two applications of the same function, and stay.
 
 ## Names not yet checked
 

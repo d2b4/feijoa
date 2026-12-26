@@ -73,7 +73,7 @@ bash scripts/bench.sh                          # reproducible V1/V2 CLI check, n
 bash scripts/verify-lib.sh                     # library gate for lib/ (Phase 12; conventions in lib/README.md)
 lake build                                     # build mainline targets (Feijoa, feijoa)
 lake test                                      # run modular FeijoaTests/* suites in parallel
-lake exe feijoa check --root lib examples/v2/LoopSpace.fj # check V2 Ω¹(S¹) ≃ ℤ proof (default V2 certifying pipeline, assumptions: [])
+lake exe feijoa check --root lib examples/v2/LoopSpace.fj # check V2 Ω¹(S¹) ≃ ℤ proof (default V2 pipeline, assumptions: [])
 lake exe feijoa check --v1-strict examples/Circle.fj
 lake exe feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj
 lake exe feijoa check --root lib --goals --json examples/v2/NatList.fj

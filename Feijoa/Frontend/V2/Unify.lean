@@ -16,7 +16,7 @@ Implements scoped cubical metavariable unification for `Feijoa.Frontend.V2` (ADR
    (via verified `Feijoa.Kernel.entailsDec`), postponing non-pattern or deep cubical
    constraints without silent guessing, and deferring meta-free cubical conversion to
    the verified `V1` kernel.
-5. The same-head rule (`M10.0u`, defect `D12`): when comparing two unfoldings gets stuck and
+5. First-order approximation (`M10.0u`, defect `D12`): when comparing two unfoldings gets stuck and
    both sides apply one transparent global, the arguments are unified pairwise instead, so
    `IsU ?op` against `IsU add` solves `?op := add` although `add zero x` reduces away.
 -/
@@ -1257,7 +1257,7 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
       return .emeta id' (← ds'.mapM (invertDim dDepth dPat))
         (← ts'.mapM (invertPattern dDepth tDepth dPat tPat))
 
-/-! ## 3b. Same-Head Argument Rule (`M10.0u`, defect `D12`) -/
+/-! ## 3b. First-Order Approximation (`M10.0u`, defect `D12`) -/
 
 /-- Split an application spine `f u₁ … uₙ` into its head and its arguments. -/
 def eAppSpine : ETm → List ETm → ETm × List ETm
@@ -1285,7 +1285,7 @@ def transparentHead? (globals : List GlobalInfo) (curMod : ModName) (impMods : L
       | none => none
   | _ => none
 
-/-- The precondition of the same-head rule, in one place. When `a` and `b`, looking through a
+/-- The precondition of the first-order approximation, in one place. When `a` and `b`, looking through a
     shared `El`, apply the same transparent global to the same number of arguments, with at least
     one level or term argument, returns that global and both sides' level and term arguments. -/
 def sameHeadSpines? (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
@@ -1303,12 +1303,12 @@ def sameHeadSpines? (globals : List GlobalInfo) (curMod : ModName) (impMods : Li
       else none
   | _, _ => none
 
-/-- Whether the same-head rule applies to `a` and `b` (`sameHeadSpines?`). -/
+/-- Whether the first-order approximation applies to `a` and `b` (`sameHeadSpines?`). -/
 def isSameHeadPair (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (a b : ETm) : Bool :=
   (sameHeadSpines? globals curMod impMods a b).isSome
 
-/-- **Same-head rule.** When `a` and `b`, looking through a shared `El`, apply the same
+/-- **First-order approximation.** When `a` and `b`, looking through a shared `El`, apply the same
     transparent global to the same non-zero number of arguments, unify the level arguments and
     then the arguments pairwise with `go`. The resulting state is returned only when it postpones
     no new term or level constraint; otherwise `none`. `unify` calls this only after comparing the
@@ -1363,7 +1363,7 @@ private def isElMeta : ETm → Bool
     - Delegates meta-free conversion to the verified `V1` kernel when `checkMetaFree = false`
       (preserving exact `KernelError` diagnostics and avoiding redundant elaboration-time unfolding
       of large cubical/recursive proofs like `examples/BinNat.fj`).
-    - Same-head rule (`unifySameHeadArgs?`): if comparing the unfoldings postponed a new constraint
+    - First-order approximation (`unifySameHeadArgs?`): if comparing the unfoldings postponed a new constraint
       or failed (other than `outOfFuel`), at least one side contains a term or level metavariable,
       and both apply the same transparent global (resolved, so `M.f` and `f` agree), the arguments
       are unified pairwise (with `checkMetaFree = true` so mismatched meta-free sibling arguments
@@ -1384,7 +1384,7 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
       if a == b then .ok st
       -- Two spellings of one global, `M.f` and `f`, are the same term: stored bodies are qualified
       -- (Issue #50) and source terms are not. Without this, a meta-free pair that differs only in
-      -- spelling inside a stuck term stays postponed, and a deferred same-head guess is refused
+      -- spelling inside a stuck term stays postponed, and a deferred first-order approximation is refused
       -- (Issue #12, `wlrnat_V` in `lib/Foundations/Syllepsis.fj`). Only an argument attempt
       -- (`checkMetaFree`) needs it: elsewhere the next branch leaves a pair with no term or level
       -- metavariable, and no metavariable in a local definition's value, to the kernel, which
@@ -1436,8 +1436,8 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                         .ok { st with postponed := ⟨d, Φ, lctx, a, b⟩ :: st.postponed }
         | _, _ =>
             -- M10.3 Criterion 1: keep declared structures folded during inference by trying
-            -- same-head level/argument unification first (falling back to unfolding if needed).
-            -- This is the one same-head guess made outside `trySameHeadCands`, a guess, and the
+            -- first-order approximation first (falling back to unfolding if needed).
+            -- This is the one first-order approximation made outside `trySameHeadCands`, a guess, and the
             -- eager fallback. Deferring it like the others (Issue #282, measured 2026-12-16)
             -- accepts the same 69 corpus files and 21 probes, but solves implicits from the
             -- unfoldings, so `V1` changes in 6 library files (`fst X` where the statement of
@@ -1638,7 +1638,7 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                 | _, _ =>
                     -- Postpone deep cubical mismatches (if meta-free, verified V1 kernel checks conversion)
                     .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-            -- Same-head rule (`M10.0u`, defect `D12`): never mask an `.outOfFuel` error. The guess
+            -- First-order approximation (`M10.0u`, defect `D12`): never mask an `.outOfFuel` error. The guess
             -- is deferred (Issue #12): the pair is recorded and `drainPostponed` tries it once nothing
             -- else makes progress (`trySameHeadCands`), so a later argument can decide the implicit
             -- first. When the unfoldings fail outright (only an occurs check, `metaScopeEscape`, or
@@ -1784,7 +1784,7 @@ def drainPostponed (fuel unifyFuel : Nat) (mod : ModName) (decl : Name) (sp : Sp
           (fun acc (a, b) => (unifyLvl unifyFuel lparams acc a b).toExcept mod decl sp) st0
         -- A constraint whose sides zonk to what was stored has seen no new solution since it was
         -- postponed, so unifying it again would postpone it again. Without this skip, each
-        -- deferred same-head guess re-unified every postponed constraint (Issue #12).
+        -- deferred first-order approximation re-unified every postponed constraint (Issue #12).
         let st1 ← queue.foldlM
           (fun acc c => do
             let za ← (zonk unifyFuel acc c.lhs).toExcept mod decl sp

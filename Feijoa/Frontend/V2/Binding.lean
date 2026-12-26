@@ -4,7 +4,7 @@ import Feijoa.Frontend.V2.Binding.Congr
 /-!
 # V2 Binding-Structure Preservation Theorem (Issue #16)
 
-Proves that whenever the certifying V2 validator accepts `(v2Mods, v1Mods)`
+Proves that whenever the verified V2 validator accepts `(v2Mods, v1Mods)`
 (`checkV2ModsMatches v2Mods v1Mods = true`), every variable, dimension,
 recursive self-call, and zeta-`let` reference in the elaborated V1 AST
 resolves—via `Feijoa.Frontend.lookupLocal`—to the exact binding site

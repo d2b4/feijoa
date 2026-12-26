@@ -4,7 +4,7 @@ Feijoa tests its highest-risk architectural bets with small, time-boxed proofs o
 
 ## Overview and sequencing
 
-All eleven architectural PoCs (each report's `Replay` line says whether its spike is in Git history; PoC 8–11 are not) (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator), PoC 8 for Phase 6 `F5` higher HITs, PoC 9 for Phase 6b `F5b` declaration-level universe polymorphism, and PoC 10 for Phase 6c `F5c` Swan's `Id`) are **concluded**. Per the [PoC lifecycle](organization.md#proof-of-concept-poc-lifecycle), their reports are retained under `docs/experiments/` and their concluded trial code has been retired (Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs).
+All eleven architectural PoCs (each report's `Replay` line says whether its spike is in Git history; PoC 8–11 are not) (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15](decisions.md#adr-15-untrusted-v2-elaborator-with-a-verified-validator), PoC 8 for Phase 6 `F5` higher HITs, PoC 9 for Phase 6b `F5b` declaration-level universe polymorphism, and PoC 10 for Phase 6c `F5c` Swan's `Id`) are **concluded**. Per the [PoC lifecycle](organization.md#proof-of-concept-poc-lifecycle), their reports are retained under `docs/experiments/` and their concluded trial code has been retired (Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs).
 
 | PoC | Gates | Core question | Status & report |
 | --- | --- | --- | --- |
@@ -122,7 +122,7 @@ All eleven architectural PoCs (each report's `Replay` line says whether its spik
 
 ## PoC 7: Bounded `V2` certifying elaborator and statement-skeleton validator
 
-- **Gated decision & milestone:** [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator), Phase 5 (`M5.0` entry gate before mainline `Feijoa/Frontend/V2/`).
+- **Gated decision & milestone:** [ADR-15](decisions.md#adr-15-untrusted-v2-elaborator-with-a-verified-validator), Phase 5 (`M5.0` entry gate before mainline `Feijoa/Frontend/V2/`).
 - **Risk targeted:** Three risks threaten `V2` ergonomics: (1) cubical metavariable unification over `(Ψ, Φ, Γ)` may become fragile or leak face-local equations across `split`/`Glue` boundaries; (2) validating *both* declaration statements (`V2TypeMatches`) and term-bodied transparent `def` skeletons (`V2ExprMatches`) may grow unwieldy once `let`, implicit args, `El` insertion, and `match`/recursion interact; (3) `V2` elaboration + re-checking through `V1` could slow interactive checking beyond the `< 500 ms` target.
 - **Concrete artifact (`Feijoa/Experiments/V2Elab.lean`, budget ≤ 1,400 LOC, 1–2 sessions):**
   1. Define a minimal `V2` AST (`V2Expr`, `V2Decl`, `V2Module`) supporting parameter telescopes (`(x : A)`, `{A : U 0}`), `A -> B`, `Path` / `=`, `let`, `match ... with ... end` (on `Nat`/`Sum`/`List`/`S1`), `_`, and `?h`, plus a small total parser/combinator or AST builder.

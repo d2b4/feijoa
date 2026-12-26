@@ -11,7 +11,7 @@ the semantic PER model).
 
 Composes:
 - Stage 1 extraction soundness (`Feijoa.Extract.extractWith_sound`),
-- Certifying `V2` source checking (`Feijoa.Frontend.V2.checkV2CharModules_sound` and
+- Validated `V2` source checking (`Feijoa.Frontend.V2.checkV2CharModules_sound` and
   `Feijoa.CLI.extractV2FromFiles_sound`), and
 - Full arbitrary observable-type semantic adequacy (`Feijoa.Model.adequacy_obs_eq` and
   `Feijoa.Model.evalObs_det`)
@@ -140,7 +140,7 @@ theorem extractWith_semantic_adequacy {S : Sig} (hAF : AssumptionFree S) (hSig :
   exact ⟨hEvalApp, fun w hw => evalObs_det hw hEvalApp⟩
 
 /-- **Pure Character-Stream `V2` End-to-End Semantic Extraction Adequacy (`[propext, Quot.sound]`):**
-    Composes `checkV2CharModules_sound` (`V2` module graph + `V2ModsMatch` skeleton validation +
+    Composes `checkV2CharModules_sound` (`V2` module graph + `V2ModsMatch` validation +
     verified `V1` kernel `SigWf`) directly with `extractWith_semantic_adequacy`:
     for any assumption-free `V2` `.fj` source graph and extracted observable `defDecl`, the
     extracted `CoreIR` host value is the unique `Feijoa.Model.EvalObs` normal form of the

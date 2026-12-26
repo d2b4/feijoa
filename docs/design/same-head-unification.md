@@ -1,10 +1,10 @@
-# Same-Head Unification: Problem, Literature, and a Proposed Design
+# First-Order Approximation in Unification: Problem, Literature, and a Proposed Design
 
 Status: **adopted for issue [#12](https://github.com/d2b4/feijoa/issues/12)**: on 2026-12-12 the owner chose the on-demand design (§7), and parts (a) and (b) of §4 are now the rule that [v2-elaborator.md](v2-elaborator.md) states (rule 6). §1–§5 were written before any change to the rule and describe `M10.0u` as it then stood. The prototypes and measurements of §6 are on the branch `investigate/same-head-12`, rebased onto `main` at `72e7cb6` on 2026-12-12 and re-measured there. The branch as it stood on 2026-11-27 is kept as the tag `archive/same-head-12-2026-11-27`.
 
 ## 1. The problem
 
-`M10.0u` closed defect `D12` with a *same-head rule* in `Feijoa/Frontend/V2/Unify.lean`. When two terms apply the same transparent definition, `f a₁ … aₙ =?= f b₁ … bₙ`, the unifier first compares the unfoldings. If that postpones a new constraint or fails, it unifies the arguments pairwise and keeps the result when it postpones nothing new.
+`M10.0u` closed defect `D12` with a rule in `Feijoa/Frontend/V2/Unify.lean` that makes the *first-order approximation*, the standard name. This note was written before that name was adopted and calls it the *same-head rule*. When two terms apply the same transparent definition, `f a₁ … aₙ =?= f b₁ … bₙ`, the unifier first compares the unfoldings. If that postpones a new constraint or fails, it unifies the arguments pairwise and keeps the result when it postpones nothing new.
 
 `D12` is the case that needs it:
 

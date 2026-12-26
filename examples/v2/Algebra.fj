@@ -8,8 +8,8 @@ import Foundations.Naturals
 --   Zero assumptions (`assumptions: []`)
 --
 -- Demonstrates all four `M10.3` acceptance criteria (`docs/design/v2-elaborator.md`):
---   1. A structure's type stays folded during inference so `M10.0u` same-head
---      unification infers `{A}`, `{op}`, `{e}` from `IsMonoid op e`.
+--   1. A structure's type stays folded during inference so first-order
+--      approximation (`M10.0u`) infers `{A}`, `{op}`, `{e}` from `IsMonoid op e`.
 --   2. `extends` generates named parent projections (`IsMonoid_toIsSemigroup`,
 --      `IsRing_toIsAbGroup`, `IsRing_toIsMonoid`, `IsLattice_toIsPoset`, ...)
 --      shared across proofs.
@@ -220,7 +220,7 @@ theorem isPropIsRing.{u} {A : U u}
 --         and folded-head `M10.0u` inference of `{A}`, `{op}`, `{e}`)
 -- ----------------------------------------------------------------------------
 
--- Criterion 1: `monoidOp` extracts the operation purely by same-head inference on `IsMonoid op e`
+-- Criterion 1: `monoidOp` extracts the operation purely by first-order approximation on `IsMonoid op e`
 def monoidOp.{u} {A : U u} {op : BinOp.{u} A} {e : A} (m : IsMonoid.{u} op e) : BinOp.{u} A :=
   op
 
