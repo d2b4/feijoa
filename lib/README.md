@@ -1,6 +1,6 @@
 # `lib/`: the library ported from Quince
 
-`lib/` holds mathematics written in Feijoa's `V2` language, ported from Quince (Rocq on Coq-HoTT) under Phase 12 of [PLAN.md](../PLAN.md). The verified core never imports it. Quince stays in Rocq and stays the source of truth: a file here is a port of a Quince file at a named commit, or a file written for Feijoa, and says which.
+`lib/` holds mathematics written in Feijoa's `V2` language, ported from Quince (Rocq on Coq-HoTT) under Phase 12 of [PLAN.md](../PLAN.md). The verified core never imports it. The library should eventually replace Quince ([vision](../docs/vision.md#the-libraries)). Until it does, Quince stays in Rocq and stays the source of truth: a file here is a port of a Quince file at a named commit, or a file written for Feijoa, and says which.
 
 **State:** owned by the ledger and by `M12.1` in [PLAN.md](../PLAN.md). `Foundations/` holds the prelude and the equivalence module, moved from `examples/v2/` (`V2.Prelude` and `V2.Equiv` became `Foundations.Prelude` and `Foundations.Equiv`); they carry the h-level definitions (`isContr`, `isProp`, `isSet`, `HProp`, `HSet`) and are written for Feijoa, not ported.
 
