@@ -16,6 +16,13 @@ Process notes and architectural decisions in this repository record **current pr
 
 **No text-editor features (owner, 2026-12-20).** Feijoa has no user interface and no text-editor user: `feijoa lsp` serves agents proving theorems. Never add a text-editor feature to Feijoa: hover, go-to-definition, completion, document outlines or symbols, semantic highlighting, queries by cursor position, or editor client packaging ([ADR-26](docs/decisions/adr-26-no-editor-features.md)). If an agent needs something one of these features used to give, that is a new question for the owner, not a reason to restore the feature.
 
+**Build on existing work (owner, 2026-12-26).** It is a goal to place Feijoa correctly within the history of its field and what is already known. Adopt the established name, definition or technique unless there is a reason not to, and do not reinvent one needlessly. Before you name a concept, choose a design, or say that something is new:
+- **Look here first:** [`docs/terminology.md`](docs/terminology.md) for the names Feijoa has settled, and [`docs/bibliography.md`](docs/bibliography.md) for the works it draws on.
+- **Then search the literature:** papers, and the documentation and source of systems such as Rocq, Lean, Agda and cooltt. Read the passage you rely on in the work itself; a search summary or your memory is a lead, not a source.
+- **Record what you find in the same pull request:** the work in the bibliography, a name in the terminology page, and a design comparison in the design note or ADR it informs. If Feijoa departs from the literature, say how and why. If you found nothing, say where you looked, and do not claim that nothing exists.
+
+Keep the search in proportion: a bug fix or a local helper needs none.
+
 **Judgment over literal instruction (owner, 2026-12-11).** "I think theres a problem in that you need literal instruction and arent showing enough taste and judgement." A session therefore:
 - **Chooses work by its value to the product.** The library, extraction of checked mathematics, and defects that honest input reaches come first. Hardening against a bug that no honest input reaches needs a measured exposure first. When a measurement says the value is low, say so and stop.
 - **Decides unless a written rule reserves the decision.** Before bringing the owner a question, name the rule that reserves it: ADR-05's allowlist, the boundary list in [docs/organization.md](docs/organization.md#how-preferences-and-decisions-evolve), licensing, or a commitment outside the repository. If there is none, apply the hypothesis rule above: make the call, record it in one line, and keep working.
@@ -39,6 +46,7 @@ Read only the documents relevant to your task:
 - **Architectural decisions and working assumptions (ADRs):** [`docs/decisions.md`](docs/decisions.md) (ADR-01 to ADR-23); ADR-24 on are files in [`docs/decisions/`](docs/decisions/README.md)
 - **Technical specifications:** [`docs/design/README.md`](docs/design/README.md) (routes to every design note, including `rule-sheet.md`, `kernel.md`, `correctness.md`, `extraction.md` and `v3-tooling.md`)
 - **Works cited in the docs, and how to add one:** [`docs/bibliography.md`](docs/bibliography.md)
+- **Feijoa's names for things, the literature's names, and how to choose one:** [`docs/terminology.md`](docs/terminology.md)
 - **Initial `F0` prototype record:** [`docs/prototype.md`](docs/prototype.md)
 - **Concluded phases (history, not current scope):** [`docs/plan-history.md`](docs/plan-history.md)
 

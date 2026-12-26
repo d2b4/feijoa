@@ -114,3 +114,4 @@ Fragments `F1`–`F6b`, `V1`/`V2`/`V3`, and Phase 8 hardening (set quotients and
 | [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to every technical spec ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [`V2` elaborator](docs/design/v2-elaborator.md), [`V3` tooling/LSP](docs/design/v3-tooling.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
 | [Prototype notes](docs/prototype.md) | Record of the retained `F0` Boolean path prototype (`Feijoa/Cubical.lean`) |
 | [Bibliography](docs/bibliography.md) | Papers, theses, systems and standards behind Feijoa's design, each with what it informs |
+| [Terminology](docs/terminology.md) | Feijoa's names for its concepts, matched to the names the literature uses |
