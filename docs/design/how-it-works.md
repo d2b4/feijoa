@@ -8,7 +8,7 @@ This is a short account of the code as it stands, written so that the owner can 
 - **There is almost no dead code.** Only about 3,100 lines are reached by neither the binary nor a theorem pinned in `Feijoa/Audit.lean`. Making the code much smaller means giving up a feature or a theorem.
 - **The largest part never runs.** `Feijoa/Model/` is 53,100 lines and proves that the rules are consistent. No command uses it, and the theorem that `feijoa check` is sound does not use it either.
 - **Each type former is paid for in every layer.** The circle, suspensions and pushouts take at least 14,800 lines between them. No module of `lib/` uses any of the three.
-- **Two pipelines share one kernel.** V1, the explicit language, is both a source language and the form that V2 elaborates into. The second role is essential. The first is optional.
+- **Two pipelines share one kernel.** V1, the explicit language, is both a source language and the form that V2 elaborates into. The second role is essential. The first is not a goal: the owner decided on 2026-12-26 that V1 need not exist as a language of its own.
 
 ## What happens to a file
 
@@ -107,7 +107,7 @@ So a type former needs a case in every version and in every induction over terms
 | --- | ---: | ---: | --- |
 | Prototype (`Cubical.lean`) and `Cost/` | 1,200 | 0 | Bounds that no command relies on |
 | Declarations nothing reaches | up to 3,100 | 0 | Nothing pinned; check the tests first |
-| Proof that printing V1 and reading it back gives the same program | 3,900 | 0 | The library gate still rechecks the printed V1 of every module |
+| Proof that printing V1 and reading it back gives the same program | 3,900 | 0 | The library gate still rechecks the printed V1 of every module. This proof uses the V1 text parser, so it is also counted in the V1 row below and goes if that parser goes |
 | Proofs about the elaborator's internal form (`ElabIR/{Sound,HintSound,EmitSound,Mono}`) | 3,100 | 0 | Nothing about soundness, since elaborator output is checked anyway |
 | Kernel completeness (`Complete`, `CodeComplete`, `LitComplete`) | 4,500 | 0 | The proof that well-annotated terms are not wrongly rejected; tests would have to catch that |
 | Server completeness (`Complete`, `CompleteWarm`, `DeclSpan`, `CheckpointElab`) | 2,200 | 0 | The proof that the server accepts whatever `check` accepts; its soundness stays |
@@ -128,11 +128,13 @@ No soundness theorem covers a trusted run. The server already keeps checked modu
 | Candidate | Freed | Of those, run | What is lost |
 | --- | ---: | ---: | --- |
 | Circle, suspensions and pushouts | at least 14,800 | not measured | `Ω¹(S¹) ≃ ℤ`, `π₂(S²) ≠ 0`, the Hopf examples, and the circle's proof that identity proofs are not unique |
-| V1 as a source language (text parser, grammar, `--v1-strict`) | at most 10,600 | 1,660 | The independent recheck of V2 output, which the library gate runs. The V1 syntax tree, resolver and kernel stay |
+| V1 as a source language (text parser, grammar, `--v1-strict`) | at most 10,600 | 1,660 | The independent recheck of V2 output, and the check of the 84 reviewed statement snapshots in `lib/statements/`, which are V1 files. The library gate runs both, so the snapshots need a replacement first. The V1 syntax tree, resolver and kernel stay |
 | Extraction | 13,900 | 2,180 | Running checked programs, and `Bridge/` |
 | Only the Lean program output of extraction | 1,050 | 250 | Native binaries; `extract --run` still works |
 | The model and `Bridge/` | 52,300 | 0 | The consistency proof. `check` and its soundness theorem are untouched, but nothing would then rule out an inconsistent rule |
 | `Bridge/` alone | 1,750 | 0 | The end-to-end meaning of extraction |
+
+**V1 no longer has to be kept as a language.** The owner decided this on 2026-12-26: everything that uses Feijoa changes together with it, so no outside user or language depends on V1 staying stable. That removes the reason to protect the V1 text form for its own sake. What still argues for it is the gate work in the table. The decision does not ask for a deletion.
 
 A middle course for the first row keeps pushouts only. `examples/v2/Pushout.fj` proves that a suspension and the circle are each equivalent to a pushout. The computation rules of the circle and suspensions would then need restating through pushouts.
 
@@ -146,11 +148,15 @@ A middle course for the first row keeps pushouts only. `examples/v2/Pushout.fj` 
 
 Decide on the circle, suspensions and pushouts first. It is the largest cut that no library module would notice, and the only one that makes every later kernel, model and extraction change smaller. The price is Feijoa's showcase homotopy results, so it is a question about what Feijoa is for.
 
+Check Quince before cutting them. The owner decided on 2026-12-26 that `lib/` should eventually replace Quince ([vision](../vision.md#the-libraries)), and the [rule sheet](rule-sheet.md) gives synthetic homotopy theory at Quince's scale as a reason for adding pushouts. "No use in `lib/`" describes only the files ported so far. Whether Quince's remaining files use these types was not checked here.
+
 Whatever that answer is, the proofs about output that is checked anyway (V1 printing and `ElabIR`) are the safest next cut: together about 7,000 lines, with no effect on soundness. The prototype, `Cost/` and the disk cache can go with them if nobody relies on trusted runs.
 
 Keep the model. It is the largest part, and every new rule costs a proof there, but it slows no command and is the only proof that the rules are consistent.
 
-These are recommendations. Nothing here has been decided or deleted.
+V1's text form is the next candidate after that, now that V1 is not a goal in itself. It needs a new way to keep and check the statement snapshots first.
+
+These are recommendations. Nothing has been deleted, and the only decision so far is that V1 need not be a language of its own.
 
 ## How the numbers were measured
 
