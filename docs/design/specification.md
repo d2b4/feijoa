@@ -1,16 +1,25 @@
 # Feijoa's Abstract Specification
 
-**Status:** draft for the owner's review, 2026-12-25. Every requirement here restates a commitment already recorded in this repository, except the third purpose, which follows the owner's statement of 2026-12-25 that agents will be Feijoa's main authors. Where the repository leaves the intent unclear, this document asks a [question](#open-questions) and states no requirement.
+**Status:** draft. The owner has not confirmed it. The goals below are taken from the documents they cite. The promises and invariants are a summary of commitments recorded elsewhere in this repository. Where the intent is unclear, this document asks a [question](#open-questions) and states no requirement.
 
 Feijoa tells a reader whether a proof establishes the statement its author wrote, and it runs the programs it has checked. This document says what that requires, in terms that a different implementation could also satisfy. Read it before you make a design decision, and settle the decision in these terms before you open the code.
 
 What follows is what must hold. The [capability map](../capability-map.md) says how much of it holds today and how that is known.
 
-## Purpose
+## Goals
 
-1. **Trust without reading proofs.** A reader who understands the statements and definitions in a file, and who can see which assumptions each result uses, can rely on the file without reading anything else.
-2. **Mathematics that computes.** Equality is a path, equivalent types are equal, and moving a value along such an equality is a computation. These are rules of the logic, not axioms, so a proof that uses them can still be run.
-3. **Authors who are mostly agents.** An agent writes, checks and repairs proofs in a loop, so each answer it gets must come quickly and be exact enough to act on. People mostly read the statements.
+The [vision](../vision.md) describes Feijoa as a standalone theorem prover and verified program extractor for homotopy type theory. Its reason for building one is that no existing system combines univalence that computes, a checker verified by machine, and verified compilation to native code. It divides the work into [four projects](../vision.md#goal-clarity-separating-four-stacked-projects):
+
+1. A checker, proved correct, that accepts a file only if every theorem in it has a derivation of the statement its author wrote, from the assumptions it reports.
+2. A model of the logic, built in Lean, that shows the logic is consistent and that closed terms of data types have the values they should.
+3. An extractor, proved correct, that turns checked definitions into programs that can be run, including definitions that compute through univalence.
+4. An interactive prover that is practical to use, with inference, tactics, a server and a broad library of mathematics.
+
+The first three made up version 1, and the fourth was planned to follow it. The vision's long-term goal for the mathematics is a library that could eventually take over the formalization in Quince, a sibling project in another proof assistant. The plan describes the library's aim differently (question 8).
+
+The vision names two kinds of users. People who review or write proofs should be able to trust a file from its statements, its definitions and its assumption report. Agents need repeatable results and errors they can act on. On 2026-12-25 the owner added that Feijoa is meant to be written mainly by agents (question 9).
+
+When choosing what to do next, the [plan](../../PLAN.md#immediate-next-step) puts the library, the extraction of checked mathematics, and defects that honest input can reach ahead of other work.
 
 ## Concepts
 
@@ -53,7 +62,7 @@ Only the parser, the matcher and the kernel decide acceptance, and this document
 
 ## Invariants
 
-A change that breaks one of these is wrong, whatever else it improves.
+A change should keep all of these. If a change seems to need one of them relaxed, that is a question for the owner.
 
 1. **Sound.** If Feijoa accepts a source, every declaration in it is derivable by the rules.
 2. **Faithful.** A verdict is about the text the author wrote. Feijoa may infer a term that the source leaves out, and the reader can always see what it inferred.
@@ -89,7 +98,7 @@ How fast checking and programs must be is a quality goal, and this specification
 
 Answer these questions before reading code:
 
-1. Which purpose does the change serve? If it serves none, do not make it.
+1. Which goal does the change serve? If none, what is the reason for making it?
 2. Which component's promise does it change? If it changes none, the change is internal, and any simpler implementation that keeps the promises is better.
 3. Can it live in the elaborator or the library instead of in a gate?
 4. Which invariants could it break, and what would show that it does not break them?
@@ -99,19 +108,20 @@ A part of Feijoa that serves no promise here is either a candidate for deletion 
 
 ## Open questions
 
-The present system does each of the things below, and no stated purpose clearly requires it. Until the owner answers, treat each one as current behaviour: do not extend it, and do not delete it.
+These are points where the goals do not settle what Feijoa needs, or where a recorded goal may no longer be wanted. Until the owner answers, leave the present behaviour as it is: neither extend it nor delete it.
 
-1. **Is the explicit core also a language for authors?** The gates need core as a data structure, and a reader needs to see it. If people may also write files in it, that makes a second language to maintain. In return it gives an independent recheck of what the elaborator produced.
-2. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle, suspensions and pushouts appear only in examples and tests. If they exist to show what the theory can do, that is a fourth purpose to state.
+1. **Is the explicit core also a language for authors?** Version 1 set out to give authors such a language, before the more convenient one existed. The gates need core as a data structure, and a reader needs to see it. If people may also write files in it, that makes a second language to maintain. In return it gives an independent recheck of what the elaborator produced.
+2. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle, suspensions and pushouts appear only in examples and tests, although version 1's scope names the circle. Are they wanted for later mathematics, or to show what the theory can do?
 3. **Are two notions of equality needed?** Paths are the primary one. There is also a second identity type, whose eliminator computes strictly, and one small part of the library uses it.
 4. **Should a source determine everything that is inferred?** Today only typing constrains a term that the author left out, and where typing leaves a choice open, the matcher accepts any choice ([#225](https://github.com/d2b4/feijoa/issues/225)). Requiring more would catch more elaborator mistakes but make the matcher larger.
-5. **Is a standalone native program the product, or is running inside Feijoa enough?** A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
+5. **Is a standalone native program the product, or is running inside Feijoa enough?** Version 1's target is a native program. A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
 6. **Does anyone need to skip checking?** The disk cache saves time only in a mode that accepts stored results without checking them. The agent session already reuses work and skips no check.
 7. **How much must Feijoa prove about not rejecting valid input?** Soundness needs no such proof. Agents need rejections they can act on, but tests might serve them as well as proofs do.
-8. **What is the library for?** The [vision](../vision.md#long-term-library-vision-converging-with-quince) says the library should eventually take over the formalization in Quince, a sibling project in another proof assistant. The [plan](../../PLAN.md#phase-12-library-ported-from-quince-lib-m121m123-and-a-review) says Quince stays the source of truth, and the port measures whether porting more is worth its cost. The answer decides how much convenience for authors is worth building.
+8. **What is the library for?** The [vision](../vision.md#long-term-library-vision-converging-with-quince) says the library should be able to take over the formalization in Quince eventually. The [plan](../../PLAN.md#phase-12-library-ported-from-quince-lib-m121m123-and-a-review) says Quince stays the source of truth, and the port measures whether porting more is worth its cost. The answer decides how much convenience for authors is worth building.
+9. **Do agents come before people as authors?** The vision was written for both. If agents come first, that may change what is worth building, such as notation that mainly saves typing.
 
 ## Related documents
 
 [Vision](../vision.md) gives the reasons for the project. The [rule sheet](rule-sheet.md) states the rules exactly. [Correctness](correctness.md) and [extraction](extraction.md) state the theorems behind the invariants. The [system architecture](README.md) leads to the design of each component.
 
-**When to change this document:** change it when a purpose, promise, invariant or boundary changes, which the owner decides. A new feature, or a refactor that keeps the promises, leaves it alone. It names no modules, sizes or theorems, so that it stays true while the code changes.
+**When to change this document:** change it when a goal, promise, invariant or boundary changes, which the owner decides. A new feature, or a refactor that keeps the promises, leaves it alone. It names no modules, sizes or theorems, so that it stays true while the code changes.
