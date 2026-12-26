@@ -86,7 +86,7 @@ flowchart LR
 
 ### Phase 12: Library Ported from Quince (`lib/`, `M12.1`–`M12.3` and a review)
 
-**Goal:** Build a library of mathematics in Feijoa's language, ported from Quince, that the verified core never imports. The outcome this phase serves is a decision: after three stages, enough measured evidence to say whether porting the rest of Quince is worth its cost. Quince stays in Rocq and stays the source of truth.
+**Goal:** Build a library of mathematics in Feijoa's language, ported from Quince, that the verified core never imports. The outcome this phase serves is a decision: after three stages, enough measured evidence to say whether porting the rest of Quince is worth its cost. On 2026-12-26 the owner decided that the library should eventually replace Quince ([vision](docs/vision.md#the-libraries)). Until it does, Quince stays in Rocq and stays the source of truth.
 
 The owner set the following on 2026-11-26. Each is a working preference, to be revised if a stage report contradicts it.
 
