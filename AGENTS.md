@@ -18,8 +18,9 @@ Process notes and architectural decisions in this repository record **current pr
 
 **Build on existing work (owner, 2026-12-26).** It is a goal to place Feijoa correctly within the history of its field and what is already known. Adopt the established name, definition or technique unless there is a reason not to, and do not reinvent one needlessly. Before you name a concept, choose a design, or say that something is new:
 - **Look here first:** [`docs/terminology.md`](docs/terminology.md) for the names Feijoa has settled, and [`docs/bibliography.md`](docs/bibliography.md) for the works it draws on.
-- **Then search the literature:** papers, and the documentation and source of systems such as Rocq, Lean, Agda and cooltt. Read the passage you rely on in the work itself; a search summary or your memory is a lead, not a source.
-- **Record what you find in the same pull request:** the work in the bibliography, a name in the terminology page, and a design comparison in the design note or ADR it informs. If Feijoa departs from the literature, say how and why. If you found nothing, say where you looked, and do not claim that nothing exists.
+- **Then search the literature:** papers, and the documentation and source of systems such as Rocq, Lean, Agda and cooltt. A search summary, a page-reading tool's answer and your memory are leads, not sources.
+- **Obtain the work and read it.** Follow Danblick's [source custody workflow](https://github.com/d2b4/danblick/blob/main/y2026/m05/d09/agent_protocols/docs/source_custody.md): look for a copy in its store, otherwise get the original, check that it is the right work and complete, store it, and read the passages you cite in that copy. If you cannot get or store it, say so where you cite it and tell the owner which work is missing.
+- **Record what you find in the same pull request:** the work in the bibliography with how much of it you read, a name in the terminology page, and a design comparison in the design note or ADR it informs. If Feijoa departs from the literature, say how and why. If you found nothing, say where you looked, and do not claim that nothing exists.
 
 Keep the search in proportion: a bug fix or a local helper needs none.
 

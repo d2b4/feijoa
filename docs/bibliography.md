@@ -2,7 +2,7 @@
 
 This document lists the papers, theses, systems and standards that Feijoa's design draws on. Each entry gives the work's details, a stable link, and a line on what the work means for Feijoa, naming the decision, rule-sheet section or module it informs where there is one. Other documents cite a work by linking to its entry here, so a work's details live in one place. [Terminology](terminology.md) uses these works to choose Feijoa's names.
 
-For each entry present on 2026-12-12, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
+An entry added after 2026-12-12 says how much of the work was read. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
 
 Entries are grouped by topic and ordered by year within a group. To add one, check its link and its details against the work or its publisher's record rather than from memory, give a DOI or arXiv identifier where one exists, and mark preprints and theses as such.
 
@@ -252,13 +252,13 @@ A conversion-checking algorithm for a dependent type theory with one universe, n
 
 Francisco Ferreira and Brigitte Pientka. *Bidirectional Elaboration of Dependently Typed Programs.* PPDP 2014, pp. 161–174, 2014. [doi:10.1145/2643135.2643153](https://doi.org/10.1145/2643135.2643153) · [preprint](https://www.cs.mcgill.ca/~fferre8/papers/BidirectionalElaboration.pdf)
 
-Elaborates a source language with omitted arguments into a fully explicit core language, and proves the elaboration sound. Read in the preprint, for its [names of the two languages](terminology.md#surface-language-and-core-language).
+Elaborates a source language with omitted arguments into a fully explicit core language, and proves the elaboration sound. A source for the [names of the two languages](terminology.md#surface-language-and-core-language). *Not yet read; this description rests on extracts.*
 
 ### de Moura et al. 2015
 
 Leonardo de Moura, Jeremy Avigad, Soonho Kong and Cody Roux. *Elaboration in Dependent Type Theory.* Preprint, 2015. [arXiv:1505.04324](https://arxiv.org/abs/1505.04324)
 
-Describes the elaborator of an earlier version of Lean. Its abstract calls elaboration the passage from a "partially-specified expression to a completely precise formal one", the sense in which Feijoa uses the word.
+Describes the elaborator of an earlier version of Lean. Its abstract calls elaboration the passage from a "partially-specified expression to a completely precise formal one", the sense in which Feijoa uses the word. Read: §§1–2.
 
 ### Dunfield and Krishnaswami 2022
 
@@ -270,13 +270,13 @@ A survey of bidirectional type checking, which Feijoa's kernel uses ([kernel des
 
 Daniel Gratzer, Jonathan Sterling, Carlo Angiuli, Thierry Coquand and Lars Birkedal. *Controlling unfolding in type theory.* Mathematical Structures in Computer Science 35, e38, 2025. [doi:10.1017/S0960129525100327](https://doi.org/10.1017/S0960129525100327) · [arXiv:2210.05420](https://arxiv.org/abs/2210.05420)
 
-Lets an author choose where a definition unfolds, by elaborating a surface language into a core calculus with extension types. It is implemented in [cooltt](#cooltt), and is a source for Feijoa's [surface and core](terminology.md#surface-language-and-core-language) names.
+Lets an author choose where a definition unfolds, by elaborating a surface language into a core calculus with extension types. It is implemented in [cooltt](#cooltt), and is a source for Feijoa's [surface and core](terminology.md#surface-language-and-core-language) names. Read: §§1–5, in arXiv v2.
 
 ### Slattery and Sterling 2026
 
 Andrew Slattery and Jonathan Sterling. *Bidirectional Elaborators à la Carte.* Preprint, 2026. [arXiv:2607.09564](https://arxiv.org/abs/2607.09564)
 
-A domain-specific language for elaborators that cannot produce ill-typed terms. Its introduction describes Rocq, Lean, Agda and Idris alike as translating surface syntax to core syntax, the main source for Feijoa's [surface and core](terminology.md#surface-language-and-core-language) names.
+A domain-specific language for elaborators that always terminate and cannot produce ill-typed terms. Its introduction describes Rocq, Lean, Agda and Idris alike as translating surface syntax to core syntax, the main source for Feijoa's [surface and core](terminology.md#surface-language-and-core-language) names. Read: §1, in arXiv v4.
 
 ### Elaboration zoo
 
@@ -292,9 +292,9 @@ Describes "constructor headedness", "a property of functions defined by pattern 
 
 ### Agda core language
 
-The Agda team. *Core language*, in the Agda user manual, latest version, accessed 2026-12-26. [Manual](https://agda.readthedocs.io/en/latest/language/core-language.html)
+The Agda team. *Core language*, in the Agda user manual, development version, accessed 2026-12-26. [Manual](https://agda.readthedocs.io/en/latest/language/core-language.html) · [source](https://github.com/agda/agda/blob/master/doc/user-manual/language/core-language.lagda.rst)
 
-Names the stages of Agda's syntax: concrete (as the user wrote it), abstract (after scope analysis) and internal (after type checking).
+Names the stages of Agda's syntax: concrete (as the user wrote it), abstract (after scope analysis) and internal (after type checking). Read in full, in the manual's source.
 
 ### Type Checking in Lean 4
 
@@ -358,19 +358,19 @@ A typeclass resolution procedure that uses tabling to avoid exponential time on 
 
 Amir Pnueli, Michael Siegel and Eli Singerman. *Translation Validation.* TACAS 1998, LNCS 1384, pp. 151–166, 1998. [doi:10.1007/BFb0054170](https://doi.org/10.1007/BFb0054170)
 
-Introduces checking each run of a translator instead of proving the translator correct, the approach Feijoa takes to its elaborator ([translation validation](terminology.md#translation-validation-with-a-verified-validator)).
+Introduces checking each run of a translator instead of proving the translator correct, the approach Feijoa takes to its elaborator ([translation validation](terminology.md#translation-validation-with-a-verified-validator)). *Not yet read; this description rests on extracts.*
 
 ### Barendregt and Wiedijk 2005
 
 Henk Barendregt and Freek Wiedijk. *The challenge of computer mathematics.* Philosophical Transactions of the Royal Society A 363(1835), pp. 2351–2375, 2005. [doi:10.1098/rsta.2005.1650](https://doi.org/10.1098/rsta.2005.1650)
 
-Its §3 says when a proof assistant satisfies the [de Bruijn criterion](terminology.md#de-bruijn-criterion). Read in the authors' submitted version.
+Its §3 says when a proof assistant satisfies the [de Bruijn criterion](terminology.md#de-bruijn-criterion). *Not yet read; this description rests on extracts.*
 
 ### Leroy 2009
 
 Xavier Leroy. *A formally verified compiler back-end.* Journal of Automated Reasoning 43(4), pp. 363–446, 2009. [doi:10.1007/s10817-009-9155-4](https://doi.org/10.1007/s10817-009-9155-4) · [arXiv:0902.2137](https://arxiv.org/abs/0902.2137)
 
-The proof of CompCert's back end. Its §2.2 defines and compares verified compilers, verified validators and certifying compilers, the distinctions behind Feijoa's use of [verified validator](terminology.md#translation-validation-with-a-verified-validator).
+Describes the verified back end of CompCert, from Cminor to PowerPC assembly. Its §2.2 defines and compares verified compilers, verified validators and certifying compilers, the distinctions behind Feijoa's use of [verified validator](terminology.md#translation-validation-with-a-verified-validator). Read: §§1–2, in arXiv v3.
 
 ### Tan et al. 2016
 
