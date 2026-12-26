@@ -1,10 +1,12 @@
 # Feijoa's Abstract Specification
 
-**Status:** draft. The goals below come from the [vision](../vision.md), which the owner approved on 2026-12-26. The owner has not yet confirmed the rest. The promises and invariants are a summary of commitments recorded elsewhere in this repository. Where the intent is unclear, this document asks a [question](#open-questions) and states no requirement.
+**Status:** draft. The goals below come from the [vision](../vision.md), which the owner approved on 2026-12-26. On the same day the owner agreed to invariants 6, 9 and 10, and decided how strong invariants 2, 7 and 11 are. The owner has not yet confirmed the rest, which summarizes commitments recorded elsewhere in this repository. Where the intent is unclear, this document asks a [question](#open-questions) and states no requirement.
 
 Feijoa tells a reader whether a proof establishes the statement its author wrote, and it runs the programs it has checked. This document says what that requires, in terms that a different implementation could also satisfy. Read it before you make a design decision, and settle the decision in these terms before you open the code.
 
-What follows is what must hold. The [capability map](../capability-map.md) says how much of it holds today and how that is known.
+What follows is what Feijoa guarantees and what it aims for. The [capability map](../capability-map.md) says how much of it holds today and how that is known.
+
+**MUST and SHOULD.** MUST marks a guarantee: a case where it fails is a defect. SHOULD marks an aim that Feijoa works to keep but cannot always guarantee. A known gap in a SHOULD is recorded below, and a change needs a good reason to widen it. A promise in the component table is a MUST unless it says SHOULD.
 
 ## Goals
 
@@ -47,35 +49,40 @@ flowchart LR
 | **Model** | The rules prove no contradiction, and a closed term of observable type has exactly one value. Both hold when no axiom appears in the checked files. | Anything about a particular source file. It plays no part in checking one. |
 | **Parser** | The author's text and everything it imports, read as the grammar says, with nothing skipped. | That the source makes sense. |
 | **Elaborator** | A proposal: explicit core for a source that leaves things out. Tactics, inference and search all live here. | That the proposal is right. Nothing may rely on it. |
-| **Matcher** | The proposed core says what the source says: the same declarations, in the same order, with the same statements and the same definitions. | That a theorem's proof, or an opaque definition's body, follows the author's text. For those, it matches only the statement. |
+| **Matcher** | The proposed core has the same declarations as the source, in the same order. Their statements and definitions SHOULD say what the source says. | That every elaborator mistake is caught ([what this means for a reader](#what-a-reader-can-rely-on)). That a theorem's proof, or an opaque definition's body, follows the author's text. For those, it matches only the statement. |
 | **Kernel** | Whatever it accepts is derivable by the rules, and the assumptions it lists omit none. | To accept everything derivable. It reports running out of resources separately from finding the input wrong. |
 | **Extractor** | The program it produces returns the value the definition has, for every valid input. | To handle every definition. It refuses what it cannot run faithfully. |
-| **Agent session** | The same verdicts as a fresh check, only sooner, with the open goals and located errors that an agent needs next. | Any verdict of its own. |
+| **Agent session** | The same verdicts as a fresh check, only sooner, with the open goals that an agent needs next. Its errors SHOULD be [informative](#invariants). | Any verdict of its own. |
 | **Libraries** | Checked mathematics, and in time checked parts for building programs, that other work can build on. | Anything that a gate may rely on. The elaborator's tactics may use their lemmas. |
 
 Only the parser, the matcher and the kernel decide acceptance, and this document calls them the gates. New notation has to be parsed and matched, so it makes the gates larger. Inference, tactics and search belong in the elaborator, where a mistake should lead to a rejection and never to a false acceptance.
 
 ## Invariants
 
-A change should keep all of these. If a change seems to need one of them relaxed, that is a question for the owner.
+Every change has to respect these. If a change seems to need one of them relaxed, that is a question for the owner.
 
-1. **Sound.** If Feijoa accepts a source, every declaration in it is derivable by the rules.
-2. **Faithful.** A verdict is about the text the author wrote. Feijoa may infer a term that the source leaves out, and the reader can always see what it inferred.
-3. **Honest about assumptions.** The assumptions reported for a result include every axiom it depends on. The report may list too many but must never leave one out.
-4. **Complete files only.** Feijoa never accepts a source that has a hole or a missing import, or whose check exhausted a limit.
-5. **One verdict.** Every route that reports acceptance agrees with a fresh check of the same source. Feijoa never calls a result checked if it was obtained by skipping the check.
-6. **Convenience never changes the logic.** A new notation, tactic or search method changes neither the rules nor the kernel.
-7. **Names do not matter.** Renaming a bound variable never changes a verdict or a result.
-8. **Programs agree with definitions.** Running a program returns the value that its definition has. If the definition's inputs include a proof that the program cannot check, the program says so.
-9. **Refuse rather than approximate.** A component that cannot keep its promise for some input reports that and stops.
-10. **Claims match evidence.** Feijoa's own documents keep apart what is proved, what is tested and what is trusted.
+1. **Sound.** If Feijoa accepts a source, every declaration in its core MUST be derivable by the rules.
+2. **Faithful.** The core that Feijoa checks SHOULD say what the author's text says. Feijoa may infer a term that the source leaves out, and the reader MUST be able to see the core that was checked.
+3. **Honest about assumptions.** The assumptions reported for a result MUST include every axiom it depends on. The report may list too many.
+4. **Complete files only.** Feijoa MUST NOT accept a source that has a hole or a missing import, or whose check exhausted a limit.
+5. **One verdict.** Every route that reports acceptance MUST agree with a fresh check of the same source. Feijoa MUST NOT call a result checked if it was obtained by skipping the check.
+6. **Convenience never changes the logic.** A new notation, tactic or search method MUST NOT change the rules or the kernel.
+7. **Expansion is hygienic.** When Feijoa expands a source into core, every variable MUST keep referring to the binder it refers to in the source, so the choice of a bound variable's name MUST NOT change what is stated or computed. If Feijoa cannot expand a source without confusing two variables, it MUST refuse the source. It SHOULD avoid the refusal by choosing a fresh name itself.
+8. **Programs agree with definitions.** Running a program MUST return the value that its definition has. If the definition's inputs include a proof that the program cannot check, Feijoa MUST say so.
+9. **Refuse rather than approximate.** A component that knows it cannot keep a promise for some input MUST report that and stop.
+10. **Claims match evidence.** Feijoa's own documents MUST keep apart what is proved, what is tested and what is trusted.
+11. **Informative errors.** An error SHOULD say what is wrong, where it is, and what Feijoa expected there. Where a short error and an informative one conflict, prefer the informative one.
+
+### What a reader can rely on
+
+People decide whether to trust a result by reading its statement in the source. An accepted theorem is always a real theorem of the rules, but because invariant 2 is a SHOULD, it might be a theorem about a slightly different statement from the one on the page. That would take a wrong choice by the elaborator that the matcher also misses. A reader who needs certainty can print the explicit core and read the statement and the definitions it uses there, because that is what the kernel checked.
 
 ### Where the present system falls short
 
-- **Faithful (2).** When a source reads a field of a record, the matcher can accept a field of the same name from a different record type with the same layout, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154)). The matcher also does not always fix how many omitted arguments a name stands for ([#235](https://github.com/d2b4/feijoa/issues/235)). A reader can print the explicit core and read it.
-- **Names do not matter (7).** Feijoa refuses some files because a bound variable reuses a name, and renaming the variable makes the file acceptable. It reports the clash and does not accept a changed meaning ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)).
+- **Faithful (2).** When a source reads a field of a record, the matcher can accept a field of the same name from a different record type with the same layout, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154)). The matcher also does not always fix how many omitted arguments a name stands for ([#235](https://github.com/d2b4/feijoa/issues/235)). Open question 4 covers a third gap.
+- **Expansion is hygienic (7).** Feijoa refuses a few files because a bound variable reuses a name, where it could have chosen a fresh name itself. This meets the MUST, because no meaning changes, but falls short of the SHOULD ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)).
 - **Programs agree with definitions (8).** The proof reaches as far as an intermediate program, which Feijoa can run itself. Anyone who runs a standalone native program must also trust the printer, the compiler and the operating system ([extraction](extraction.md)).
-- **Located errors (the agent session's promise).** Some kernel errors about generated terms do not say which part of the term failed.
+- **Informative errors (11).** Some kernel errors about generated terms do not say which part of the term failed.
 
 ## What may be trusted
 
@@ -110,7 +117,7 @@ The vision has [open questions](../vision.md#open-questions) of its own about wh
 1. **Is the explicit core also a language for authors?** Version 1 gave authors such a language, before the more convenient one existed. The gates need core as a data structure, and a reader needs to see it. If people may also write files in it, that makes a second language to maintain. In return it gives an independent recheck of what the elaborator produced.
 2. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle, suspensions and pushouts appear only in examples and tests. Are they wanted for later mathematics, or to show what the theory can do?
 3. **Are two notions of equality needed?** Paths are the primary one. There is also a second identity type, whose eliminator computes strictly, and one small part of the library uses it.
-4. **Should a source determine everything that is inferred?** Today only typing constrains a term that the author left out, and where typing leaves a choice open, the matcher accepts any choice ([#225](https://github.com/d2b4/feijoa/issues/225)). Requiring more would catch more elaborator mistakes but make the matcher larger.
+4. **How far should the matcher go to catch wrong inferences?** Today only typing constrains a term that the author left out, and where typing leaves a choice open, the matcher accepts any choice ([#225](https://github.com/d2b4/feijoa/issues/225)). Invariant 2 makes this an aim, not a guarantee. Requiring more would catch more elaborator mistakes but make the matcher larger.
 5. **Is a standalone native program the product, or is running inside Feijoa enough?** Version 1 set out to produce native programs. A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
 6. **Does anyone need to skip checking?** The disk cache saves time only in a mode that accepts stored results without checking them. The agent session already reuses work and skips no check.
 7. **How much must Feijoa prove about not rejecting valid input?** Soundness needs no such proof. Agents need rejections they can act on, but tests might serve them as well as proofs do.
