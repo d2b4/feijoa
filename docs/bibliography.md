@@ -358,7 +358,7 @@ A typeclass resolution procedure that uses tabling to avoid exponential time on 
 
 Amir Pnueli, Michael Siegel and Eli Singerman. *Translation Validation.* TACAS 1998, LNCS 1384, pp. 151–166, 1998. [doi:10.1007/BFb0054170](https://doi.org/10.1007/BFb0054170)
 
-Presents checking each run of a translator instead of proving the translator correct, the approach Feijoa takes to its elaborator ([translation validation](terminology.md#translation-validation-with-a-verified-validator)). Consulted: §1 and the outline of the rest, through a page-reading tool that returned short quotations and summaries of Springer's PDF. The file itself could not be downloaded on 2026-12-26, so the paper has not been read directly.
+Presents checking each run of a translator instead of proving the translator correct, the approach Feijoa takes to its elaborator ([translation validation](terminology.md#translation-validation-with-a-verified-validator)). Its example validates the C code that a compiler generates from the synchronous language Signal. Read: in full.
 
 ### Barendregt and Wiedijk 2005
 
