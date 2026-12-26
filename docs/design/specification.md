@@ -68,7 +68,7 @@ A change that breaks one of these is wrong, whatever else it improves.
 
 ### Where the present system falls short
 
-- **Faithful (2).** The matcher does not fully determine inferred terms. Where typing leaves a choice open, the matcher accepts any choice, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225)). A reader can print the explicit core and read it.
+- **Faithful (2).** When a source reads a field of a record, the matcher can accept a field of the same name from a different record type with the same layout, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154)). A reader can print the explicit core and read it.
 - **Programs agree with definitions (8).** The proof reaches as far as an intermediate program, which Feijoa can run itself. Anyone who runs a standalone native program must also trust the printer, the compiler and the operating system ([extraction](extraction.md)).
 
 ## What may be trusted
@@ -104,7 +104,7 @@ The present system does each of the things below, and no stated purpose clearly 
 1. **Is the explicit core also a language for authors?** The gates need core as a data structure, and a reader needs to see it. If people may also write files in it, that makes a second language to maintain. In return it gives an independent recheck of what the elaborator produced.
 2. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle, suspensions and pushouts appear only in examples and tests. If they exist to show what the theory can do, that is a fourth purpose to state.
 3. **Are two notions of equality needed?** Paths are the primary one. There is also a second identity type, whose eliminator computes strictly, and one small part of the library uses it.
-4. **Should a source determine everything that is inferred?** Today only typing constrains an inferred term. Requiring more would close the gap under invariant 2 but make the matcher larger.
+4. **Should a source determine everything that is inferred?** Today only typing constrains a term that the author left out, and where typing leaves a choice open, the matcher accepts any choice ([#225](https://github.com/d2b4/feijoa/issues/225)). Requiring more would catch more elaborator mistakes but make the matcher larger.
 5. **Is a standalone native program the product, or is running inside Feijoa enough?** A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
 6. **Does anyone need to skip checking?** The disk cache saves time only in a mode that accepts stored results without checking them. The agent session already reuses work and skips no check.
 7. **How much must Feijoa prove about not rejecting valid input?** Soundness needs no such proof. Agents need rejections they can act on, but tests might serve them as well as proofs do.
