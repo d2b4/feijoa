@@ -72,8 +72,10 @@ A change should keep all of these. If a change seems to need one of them relaxed
 
 ### Where the present system falls short
 
-- **Faithful (2).** When a source reads a field of a record, the matcher can accept a field of the same name from a different record type with the same layout, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154)). A reader can print the explicit core and read it.
+- **Faithful (2).** When a source reads a field of a record, the matcher can accept a field of the same name from a different record type with the same layout, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154)). The matcher also does not always fix how many omitted arguments a name stands for ([#235](https://github.com/d2b4/feijoa/issues/235)). A reader can print the explicit core and read it.
+- **Names do not matter (7).** Feijoa refuses some files because a bound variable reuses a name, and renaming the variable makes the file acceptable. It reports the clash and does not accept a changed meaning ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)).
 - **Programs agree with definitions (8).** The proof reaches as far as an intermediate program, which Feijoa can run itself. Anyone who runs a standalone native program must also trust the printer, the compiler and the operating system ([extraction](extraction.md)).
+- **Located errors (the agent session's promise).** Some kernel errors about generated terms do not say which part of the term failed.
 
 ## What may be trusted
 
