@@ -1,6 +1,6 @@
 # Quality Goals and How Each Is Kept
 
-Feijoa's correctness goals are proved or gated almost everywhere. Its speed goals are not: checking speed is guarded only where a past incident added a test, and nothing guards the speed of extracted programs. This document lists the qualities the project tries to guarantee, what enforces each one, and where the enforcement stops.
+Feijoa's correctness goals are proved or gated almost everywhere. Its speed goals are not: checking speed is guarded only where a past incident added a test, and nothing guards the speed of extracted programs. This document lists the qualities the project tries to guarantee, what enforces each one, and where the enforcement stops. The [abstract specification](specification.md) says what must hold. This document says how well it is kept, and adds the goals about speed and engineering that the specification leaves out.
 
 The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, commands and limits are in the [audit entry](../research-log/2026-12-25-quality-audit.md). Theorem statements, live counts and test lists stay in the documents linked from each section.
 
@@ -35,7 +35,7 @@ The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, c
 | [Sound library](#sound-library) | Gated | Yes | |
 | [Accurate documentation](#accurate-documentation) | Links gated, claims stated | Partly | Performance claims went stale unnoticed |
 
-Three things are not goals: defence against forged local files ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)), text-editor features ([ADR-26](../decisions/adr-26-no-editor-features.md)), and proved cost bounds for extracted code ([vision](../vision.md#explicit-non-goals-for-version-1)).
+Two things are not goals: defence against forged local files ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)) and text-editor features ([ADR-26](../decisions/adr-26-no-editor-features.md)). Whether to prove anything about the running time of extracted programs is an [open question in the vision](../vision.md#open-questions).
 
 ## Correctness
 
@@ -51,7 +51,7 @@ The rules cannot prove `Empty`, and closed terms of observable type have the exp
 
 ### Faithful statements
 
-What was checked is what the author wrote. For V1 this is part of `checkFiles_sound`. For V2, a verified validator proves that the generated V1 has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
+What was checked should be what the author wrote. The owner made this an aim and not an absolute requirement, provided that the reader can see what was checked ([invariant 2](specification.md#invariants)). For V1 this is part of `checkFiles_sound`. For V2, a verified validator proves that the generated V1 has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
 
 **Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-v1` prints the statement that was actually checked. The proposed repair is in [validator determinacy](validator-determinacy.md).
 
@@ -75,7 +75,7 @@ Batch check, the server, the agent tools and the cache give the same answer, wha
 
 Correct input should be accepted. Kernel completeness is proved for annotated core terms, along with the fact that more fuel never changes an answer. For V2 there is no theorem, because elaboration is a search. Tests pin the forms known to work.
 
-**Gap.** Writing library code keeps finding valid V2 that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. These failures cost an author time but never admit a wrong proof.
+**Gap.** Writing library code keeps finding valid V2 that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few files because a bound variable reuses a name ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)). These failures cost an author time but never admit a wrong proof.
 
 ### Bounded checking
 
@@ -89,19 +89,19 @@ An agent should see the result of an edit quickly. `feijoa lsp` rechecks from th
 
 ### Useful errors
 
-An error should name a stable code and the place to look. Codes, spans and JSON shape are tested on chosen failures.
+An error should say what is wrong, where, and what was expected there ([invariant 11](specification.md#invariants)). It should also carry a stable code. Codes, spans and JSON shape are tested on chosen failures.
 
 **Gap.** At least 15 of 114 diagnostic codes are named in no test, by code or by the error constructor behind them. Kernel errors on generated terms can also omit the failing subterm; #432 had to be found by bisection.
 
 ### Stable interfaces
 
-Syntax, flags, exit codes and JSON change only as the [compatibility policy](compatibility.md) allows. Exit-code properties of `check` are pinned theorems, and the test suites check the rest.
+V2 syntax, flags, exit codes and JSON change only as the [compatibility policy](compatibility.md) allows. The core language V1 no longer has to stay stable. Exit-code properties of `check` are pinned theorems, and the test suites check the rest.
 
 ## Speed
 
 ### Checker efficiency
 
-Checking time should grow in step with the input. Four mechanisms guard this:
+The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Four mechanisms guard this:
 
 | Mechanism | What it catches | What it cannot see |
 | --- | --- | --- |
@@ -123,7 +123,7 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-No document sets a target. `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures.
+No document sets a target, and the vision leaves proofs about running time open. `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures.
 
 Two facts matter to a user:
 
