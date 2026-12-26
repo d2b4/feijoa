@@ -24,7 +24,8 @@ Three points in the vision shape this specification:
 | --- | --- |
 | **Declaration** | A name, a statement (its type) and usually a body. A *definition* has a body that other declarations may compute with, unless it is marked opaque. A *theorem* has a body that only shows that the statement holds. An *axiom* has no body. |
 | **Source** | The text an author wrote: a file and everything it imports. |
-| **Core** | A small, fully explicit form of a source in which nothing is left to infer. It belongs to Feijoa's own working and can change whenever Feijoa needs it to. |
+| **Surface language** | The language authors write. It lets them leave out what Feijoa can infer. Older documents, the code and the commands call it `V2`. |
+| **Core language** | A small, fully explicit language in which nothing is left to infer. Feijoa translates the surface language into it and checks the result. Older documents, the code and the commands call its written form `V1`. It belongs to Feijoa's own working and can change whenever Feijoa needs it to. |
 | **Rules** | They define which core statements are derivable, and Feijoa has no other definition of truth. |
 | **Model** | A mathematical interpretation of the rules, used to show that they are consistent. |
 | **Acceptance** | The verdict that every declaration in a source is complete and derivable. |
@@ -33,7 +34,7 @@ Three points in the vision shape this specification:
 
 ## Components and their promises
 
-The elaborator turns source into core, the kernel checks core against the rules, and the extractor turns checked definitions into programs:
+The elaborator turns source, written in the surface language, into the core language. In what follows, "core" means a source's translation into the core language. The kernel checks core against the rules, and the extractor turns checked definitions into programs:
 
 ```mermaid
 flowchart LR
@@ -48,7 +49,7 @@ flowchart LR
 | **Rules** | Every core term has one fixed meaning, and paths, equivalences and transport compute. | That derivability is easy to decide. |
 | **Model** | The rules prove no contradiction, and a closed term of observable type has exactly one value. Both hold when no axiom appears in the checked files. | Anything about a particular source file. It plays no part in checking one. |
 | **Parser** | The author's text and everything it imports, read as the grammar says, with nothing skipped. | That the source makes sense. |
-| **Elaborator** | A proposal: explicit core for a source that leaves things out. Tactics, inference and search all live here. | That the proposal is right. Nothing may rely on it. |
+| **Elaborator** | A proposal: core for a source that leaves things out. Tactics, inference and search all live here. | That the proposal is right. Nothing may rely on it. |
 | **Matcher** | The proposed core has the same declarations as the source, in the same order. Their statements and definitions SHOULD say what the source says. | That every elaborator mistake is caught ([what this means for a reader](#what-a-reader-can-rely-on)). That a theorem's proof, or an opaque definition's body, follows the author's text. For those, it matches only the statement. |
 | **Kernel** | Whatever it accepts is derivable by the rules, and the assumptions it lists omit none. | To accept everything derivable. It reports running out of resources separately from finding the input wrong. |
 | **Extractor** | The program it produces returns the value the definition has, for every valid input. | To handle every definition. It refuses what it cannot run faithfully. |
@@ -75,7 +76,7 @@ Every change has to respect these. If a change seems to need one of them relaxed
 
 ### What a reader can rely on
 
-People decide whether to trust a result by reading its statement in the source. An accepted theorem is always a real theorem of the rules, but because invariant 2 is a SHOULD, it might be a theorem about a slightly different statement from the one on the page. That would take a wrong choice by the elaborator that the matcher also misses. A reader who needs certainty can print the explicit core and read the statement and the definitions it uses there, because that is what the kernel checked.
+People decide whether to trust a result by reading its statement in the source. An accepted theorem is always a real theorem of the rules, but because invariant 2 is a SHOULD, it might be a theorem about a slightly different statement from the one on the page. That would take a wrong choice by the elaborator that the matcher also misses. A reader who needs certainty can print the core and read the statement and the definitions it uses there, because that is what the kernel checked.
 
 ### Where the present system falls short
 
@@ -92,7 +93,7 @@ Every guarantee rests on some things that Feijoa does not check: the proof assis
 
 - **Defence against forged files.** Feijoa trusts local files. A defect matters when honest input, corruption or a bug can cause it ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)).
 - **Text-editor features** ([ADR-26](../decisions/adr-26-no-editor-features.md)).
-- **Core as a language of its own.** Nobody has to be able to write files in core, and no other language or tool needs to target it. Its form does not have to stay stable. The owner decided this on 2026-12-26, because nothing outside the project depends on Feijoa's languages yet, and an outside user would be a reason to look at it again. Feijoa still has to print core for a reader (invariant 2), but it does not have to read the printed form back.
+- **The core language as a target.** Nobody has to be able to write files in the core language, and no other language or tool needs to target it. Its form does not have to stay stable. The owner decided this on 2026-12-26, because nothing outside the project depends on either of Feijoa's languages yet, and an outside user would be a reason to look at it again. Feijoa still has to print core for a reader (invariant 2), but it does not have to read the printed form back.
 - **Running every checked definition.** Some cubical computations have no executable form, and the extractor refuses them.
 
 Feijoa also has two limits today that the vision leaves [open](../vision.md#open-questions), so they are not exclusions. Authors choose from a fixed list of built-in types and cannot define their own inductive types. Extracted programs are pure functions on observable data, and nothing is proved about how long they take to run.

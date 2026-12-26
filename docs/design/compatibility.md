@@ -13,19 +13,19 @@ Feijoa is currently pre-1.0 (`F1`–`F6b`, `V1`–`V3`). The compatibility contr
 
 ---
 
-## 2. `.fj` Surface Syntax (`V1` vs. `V2`)
+## 2. The Surface Language (`V2`) and the Core Language (`V1`)
 
-### 2.1 `V1` Interchange Language (`--v1-strict`)
+### 2.1 The Core Language (`V1`, `--v1-strict`)
 
 **No longer frozen.** On 2026-12-26 the owner decided that `V1` need not exist as a language for people or other tools to target, and that its stability is not a requirement ([specification](specification.md#out-of-scope)). The rules below describe how it works today. Nothing has been removed yet.
 
-The `V1` surface language ([`language.md`](language.md)) is the **directly verified interchange format** for `F1`–`F6b` (`checkCharModules_sound`, pinned in [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean)).
+The core language `V1` ([`language.md`](language.md)) has a **directly verified** checking pipeline for `F1`–`F6b` (`checkCharModules_sound`, pinned in [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean)).
 
 - Every `V1` module emitted by `feijoa check --emit-v1` or `--emit-v1-dir` is valid input to `feijoa check --v1-strict` with the same `--root` graph.
 
-### 2.2 `V2` Ergonomic Language (default)
+### 2.2 The Surface Language (`V2`, default)
 
-The `V2` surface language ([`v2-elaborator.md`](v2-elaborator.md)) is a strict superset of `V1` (modulo reserved `V2` keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
+The surface language `V2` ([`v2-elaborator.md`](v2-elaborator.md)) is a strict superset of `V1` (modulo reserved `V2` keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
 
 - Prefer **contextual keywords** (e.g., `Path`, `qualified`, `as`, `hiding`) for new `V2` clauses so existing identifiers remain valid.
 - Every `V2` file accepted by batch `feijoa check` produces an equivalent verified `V1` signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`. One exception is open: `feijoa lsp` refuses to start when two `--root`s offer one module, even a module no checked file imports (#221).
