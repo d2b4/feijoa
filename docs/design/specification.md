@@ -24,7 +24,7 @@ Three points in the vision shape this specification:
 | --- | --- |
 | **Declaration** | A name, a statement (its type) and usually a body. A *definition* has a body that other declarations may compute with, unless it is marked opaque. A *theorem* has a body that only shows that the statement holds. An *axiom* has no body. |
 | **Source** | The text an author wrote: a file and everything it imports. |
-| **Core** | A small, fully explicit language in which nothing is left to infer. |
+| **Core** | A small, fully explicit form of a source in which nothing is left to infer. It belongs to Feijoa's own working and can change whenever Feijoa needs it to. |
 | **Rules** | They define which core statements are derivable, and Feijoa has no other definition of truth. |
 | **Model** | A mathematical interpretation of the rules, used to show that they are consistent. |
 | **Acceptance** | The verdict that every declaration in a source is complete and derivable. |
@@ -79,7 +79,7 @@ People decide whether to trust a result by reading its statement in the source. 
 
 ### Where the present system falls short
 
-- **Faithful (2).** When a source reads a field of a record, the matcher can accept a field of the same name from a different record type with the same layout, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154)). The matcher also does not always fix how many omitted arguments a name stands for ([#235](https://github.com/d2b4/feijoa/issues/235)). Open question 4 covers a third gap.
+- **Faithful (2).** When a source reads a field of a record, the matcher can accept a field of the same name from a different record type with the same layout, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154)). The matcher also does not always fix how many omitted arguments a name stands for ([#235](https://github.com/d2b4/feijoa/issues/235)). Open question 3 covers a third gap.
 - **Expansion is hygienic (7).** Feijoa refuses a few files because a bound variable reuses a name, where it could have chosen a fresh name itself. This meets the MUST, because no meaning changes, but falls short of the SHOULD ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)).
 - **Programs agree with definitions (8).** The proof reaches as far as an intermediate program, which Feijoa can run itself. Anyone who runs a standalone native program must also trust the printer, the compiler and the operating system ([extraction](extraction.md)).
 - **Informative errors (11).** Some kernel errors about generated terms do not say which part of the term failed.
@@ -92,6 +92,7 @@ Every guarantee rests on some things that Feijoa does not check: the proof assis
 
 - **Defence against forged files.** Feijoa trusts local files. A defect matters when honest input, corruption or a bug can cause it ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)).
 - **Text-editor features** ([ADR-26](../decisions/adr-26-no-editor-features.md)).
+- **Core as a language of its own.** Nobody has to be able to write files in core, and no other language or tool needs to target it. Its form does not have to stay stable. The owner decided this on 2026-12-26, because nothing outside the project depends on Feijoa's languages yet, and an outside user would be a reason to look at it again. Feijoa still has to print core for a reader (invariant 2), but it does not have to read the printed form back.
 - **Running every checked definition.** Some cubical computations have no executable form, and the extractor refuses them.
 
 Feijoa also has two limits today that the vision leaves [open](../vision.md#open-questions), so they are not exclusions. Authors choose from a fixed list of built-in types and cannot define their own inductive types. Extracted programs are pure functions on observable data, and nothing is proved about how long they take to run.
@@ -114,13 +115,12 @@ A part of Feijoa that serves no promise here is either a candidate for deletion 
 
 The vision has [open questions](../vision.md#open-questions) of its own about what Feijoa should become. The questions here are about parts it already has, where the vision does not settle whether they are needed. Until the owner answers, leave the present behaviour as it is: neither extend it nor delete it.
 
-1. **Is the explicit core also a language for authors?** Version 1 gave authors such a language, before the more convenient one existed. The gates need core as a data structure, and a reader needs to see it. If people may also write files in it, that makes a second language to maintain. In return it gives an independent recheck of what the elaborator produced.
-2. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle, suspensions and pushouts appear only in examples and tests. Are they wanted for later mathematics, or to show what the theory can do?
-3. **Are two notions of equality needed?** Paths are the primary one. There is also a second identity type, whose eliminator computes strictly, and one small part of the library uses it.
-4. **How far should the matcher go to catch wrong inferences?** Today only typing constrains a term that the author left out, and where typing leaves a choice open, the matcher accepts any choice ([#225](https://github.com/d2b4/feijoa/issues/225)). Invariant 2 makes this an aim, not a guarantee. Requiring more would catch more elaborator mistakes but make the matcher larger.
-5. **Is a standalone native program the product, or is running inside Feijoa enough?** Version 1 set out to produce native programs. A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
-6. **Does anyone need to skip checking?** The disk cache saves time only in a mode that accepts stored results without checking them. The agent session already reuses work and skips no check.
-7. **How much must Feijoa prove about not rejecting valid input?** Soundness needs no such proof. Agents need rejections they can act on, but tests might serve them as well as proofs do.
+1. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle, suspensions and pushouts appear only in examples and tests. Are they wanted for later mathematics, or to show what the theory can do?
+2. **Are two notions of equality needed?** Paths are the primary one. There is also a second identity type, whose eliminator computes strictly, and one small part of the library uses it.
+3. **How far should the matcher go to catch wrong inferences?** Today only typing constrains a term that the author left out, and where typing leaves a choice open, the matcher accepts any choice ([#225](https://github.com/d2b4/feijoa/issues/225)). Invariant 2 makes this an aim, not a guarantee. Requiring more would catch more elaborator mistakes but make the matcher larger.
+4. **Is a standalone native program the product, or is running inside Feijoa enough?** Version 1 set out to produce native programs. A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
+5. **Does anyone need to skip checking?** The disk cache saves time only in a mode that accepts stored results without checking them. The agent session already reuses work and skips no check.
+6. **How much must Feijoa prove about not rejecting valid input?** Soundness needs no such proof. Agents need rejections they can act on, but tests might serve them as well as proofs do.
 
 ## Related documents
 

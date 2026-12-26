@@ -9,7 +9,7 @@ This document defines the stability and evolution rules for Feijoa's author-faci
 Feijoa is currently pre-1.0 (`F1`–`F6b`, `V1`–`V3`). The compatibility contract below distinguishes **frozen interchange surfaces** (which external tools and archived proof artifacts rely on) from **additive ergonomic surfaces** (which may grow backwards-compatibly).
 
 - **Non-breaking (minor/patch) changes:** additive `.fj` `V2` syntax (contextual keywords or new declarations), new optional CLI flags with safe defaults, new additive JSON object fields, new diagnostic `code` strings, and performance improvements that preserve verdicts.
-- **Breaking changes:** removing or changing the meaning of an existing `V1` construct, removing or changing the meaning of a CLI flag or exit code, removing or renaming a documented JSON field, or changing a JSON field's type. Breaking changes require an explicit decision in [`docs/decisions.md`](../decisions.md) and (for versioned artifacts) a schema-version bump.
+- **Breaking changes:** removing or changing the meaning of a CLI flag or exit code, removing or renaming a documented JSON field, or changing a JSON field's type. Breaking changes require an explicit decision in [`docs/decisions.md`](../decisions.md) and (for versioned artifacts) a schema-version bump.
 
 ---
 
@@ -17,10 +17,11 @@ Feijoa is currently pre-1.0 (`F1`–`F6b`, `V1`–`V3`). The compatibility contr
 
 ### 2.1 `V1` Interchange Language (`--v1-strict`)
 
-The `V1` surface language ([`language.md`](language.md)) is the **frozen, directly verified interchange format** for `F1`–`F6b` (`checkCharModules_sound`, pinned in [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean)).
+**No longer frozen.** On 2026-12-26 the owner decided that `V1` need not exist as a language for people or other tools to target, and that its stability is not a requirement ([specification](specification.md#out-of-scope)). The rules below describe how it works today. Nothing has been removed yet.
+
+The `V1` surface language ([`language.md`](language.md)) is the **directly verified interchange format** for `F1`–`F6b` (`checkCharModules_sound`, pinned in [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean)).
 
 - Every `V1` module emitted by `feijoa check --emit-v1` or `--emit-v1-dir` is valid input to `feijoa check --v1-strict` with the same `--root` graph.
-- New core type formers (if ever added beyond `F6b`) are strictly additive to `V1`; existing `F1`–`F6b` syntax and elaboration semantics do not break.
 
 ### 2.2 `V2` Ergonomic Language (default)
 
