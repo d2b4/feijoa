@@ -2,7 +2,7 @@
 
 This ends the trial that [the entry on `verify.sh` with a Bazel build](2026-12-27-verify-on-bazel.md) left open. That entry asked for about 10 runs on `main` before the owner's decision. The decision came after three.
 
-- **Decision (owner, 2026-12-27):** the check before a merge builds with Bazel and reuses what CI on `main` has built. [#482](https://github.com/d2b4/feijoa/pull/482), which made the change, gives the owner's reason: slow checks hold up every merge. The owner wrote the same day: "You can go ahead and use verify.yml as long as it is using the bazel build cache".
+- **Decision (owner, 2026-12-27):** the check before a merge builds with Bazel and reuses what CI on `main` has built. [#482](https://github.com/d2b4/feijoa/pull/482), which made the change, gives the owner's reason: slow checks hold up every merge. The message asking for it is not quoted there. The same day, about checking #474 and #481, the owner wrote: "You can go ahead and use verify.yml as long as it is using the bazel build cache".
 - **Trial runs on `main`:** ten started. Newer merges cancelled seven, and the other three passed `verify.sh` and `verify-lib.sh`:
 
   | Run | Commit | Time | Compared with Lake's build |
