@@ -35,7 +35,7 @@ private def instAdvSrc : String :=
    \n\
    def viaExplicit {A : U 0} {op : A -> A -> A} {e : A} [N : IsMon op e] (x : A) : A := useMag {{pick N}} x\n"
 
-/-- The elaborator's own output for `instAdvSrc` (`feijoa check --emit-v1`). -/
+/-- The elaborator's own output for `instAdvSrc` (`feijoa check --emit-core`). -/
 private def instAdvV1 : String :=
   "module InstAdv\n\
    def IsMag : Pi (A : U 0) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> U 0 :=\n\
@@ -158,7 +158,7 @@ private def instIhSrc : String :=
      | cons h t => Box_mk (succ get) h\n\
      end\n"
 
-/-- The elaborator's own output for `instIhSrc` (`feijoa check --emit-v1`). -/
+/-- The elaborator's own output for `instIhSrc` (`feijoa check --emit-core`). -/
 private def instIhV1 : String :=
   "module InstIh\n\
    def Box : Pi (n : Nat) -> U 0 :=\n\
@@ -256,7 +256,7 @@ private def instLetSrc : String :=
    def c [X : Box zero] (n : Nat) : Nat := let g := get in (fun (Y : Box zero) => g) (Box_mk n n)\n\
    def d [X : Box zero] (n : Nat) : Nat := let g := get in (fun (X : Box zero) => g) (Box_mk n n)\n"
 
-/-- The elaborator's own output for `instLetSrc` (`feijoa check --emit-v1`). In `d` the elaborator
+/-- The elaborator's own output for `instLetSrc` (`feijoa check --emit-core`). In `d` the elaborator
     keeps the `let` as a redex, since expanding it would put `X` under the inner `X`. -/
 private def instLetV1 : String :=
   "module InstLet\n\
@@ -359,7 +359,7 @@ private def instLet2Src : String :=
      let X := z in\n\
      Box_mk X ((fun (z : Nat) => h) zero)\n"
 
-/-- The elaborator's own output for `instLet2Src` (`feijoa check --emit-v1`). -/
+/-- The elaborator's own output for `instLet2Src` (`feijoa check --emit-core`). -/
 private def instLet2V1 : String :=
   "module InstLet2\n\
    def Box : Pi (n : Nat) -> U 0 :=\n\

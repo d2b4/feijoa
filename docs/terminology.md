@@ -19,7 +19,7 @@ This page matches Feijoa's names for its concepts to the names the literature us
 
 So all of these use "core" in this sense, and the name for the other half varies. Feijoa uses "surface" because "source" already means the text of a file.
 
-**Older names:** `V2` is the surface language and `V1` is the core language. The code and most documents still use them; [issue #454](https://github.com/d2b4/feijoa/issues/454) tracks the change. Some older documents also call `V1` a surface language. `CoreIR` is a different thing, the extractor's intermediate program.
+**Older names:** `V2` is the surface language and `V1` is the core language. Dated records still use them, and so do Lean modules and names such as `Feijoa/Frontend/V2/` and `checkV2Files`, until [issue #454](https://github.com/d2b4/feijoa/issues/454) renames them. `V3` was the agent server and its tools, which are not a language. Some older documents also call `V1` a surface language. `CoreIR` is a different thing, the extractor's intermediate program.
 
 ## Translation validation with a verified validator
 

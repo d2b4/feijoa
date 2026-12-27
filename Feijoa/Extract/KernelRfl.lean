@@ -14,7 +14,7 @@ as `decide +kernel` does for decidable propositions. It is outside the trusted b
 the auxiliary lemma when it is added, the goal is closed by that lemma at the goal's own type, and the
 kernel checks the enclosing theorem against its stated type. A false equation fails with a kernel
 error, never a proof (negative control in `tests/extraction.sh`, section on
-`examples/v2/ExtractNumbers.fj`).
+`examples/surface/ExtractNumbers.fj`).
 -/
 
 namespace Feijoa.Extract

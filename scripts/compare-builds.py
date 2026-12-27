@@ -1,21 +1,21 @@
-"""Compare feijoa builds on the corpus: verdicts, emitted V1 and checking time (#281).
+"""Compare feijoa builds on the corpus: verdicts, emitted core and checking time (#281).
 
 Usage, from the repository root:
   python3 -I scripts/compare-builds.py [--probes DIR] [--reps N] [--jobs N] [LABEL=]BIN [[LABEL=]BIN ...]
 
 Each BIN is a feijoa binary; the first is the baseline (usually `main`). LABEL
 defaults to the binary's file name. For each corpus file and build the script
-records the verdict of `check --json --root lib`, a hash of `check --emit-v1
+records the verdict of `check --json --root lib`, a hash of `check --emit-core
 --root lib`, and the median wall time of REPS checks. It prints every file whose
-verdict or V1 differs from the baseline, the ten files with the largest slowdown
+verdict or core differs from the baseline, the ten files with the largest slowdown
 in the last build, and per build the number of accepted files and the total time.
 With --probes DIR it first prints the verdict of each DIR/*.fj (checked with
 --root DIR) under every build.
 
 Exit status: 0 when every build matches the baseline on every file, 1 when a
-verdict or a V1 hash differs, 2 on a usage error.
+verdict or a core hash differs, 2 on a usage error.
 
-Corpus (defined only here): examples/*.fj, examples/v2/*.fj and lib/**/*.fj.
+Corpus (defined only here): examples/*.fj, examples/surface/*.fj and lib/**/*.fj.
 """
 import argparse, hashlib, json, os, pathlib, statistics, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +25,7 @@ TIMEOUT = 900
 
 def corpus():
     return sorted(str(p) for p in pathlib.Path("examples").glob("*.fj")) \
-        + sorted(str(p) for p in pathlib.Path("examples/v2").glob("*.fj")) \
+        + sorted(str(p) for p in pathlib.Path("examples/surface").glob("*.fj")) \
         + sorted(str(p) for p in pathlib.Path("lib").rglob("*.fj"))
 
 
@@ -46,9 +46,9 @@ def verdict(exe, root, path):
     return f"{j.get('code')}@{(j.get('declaration') or '').split('.')[-1]}", dt
 
 
-def v1hash(exe, path):
+def corehash(exe, path):
     try:
-        e = subprocess.run([exe, "check", "--emit-v1", "--root", "lib", path],
+        e = subprocess.run([exe, "check", "--emit-core", "--root", "lib", path],
                            capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         return "timeout"
@@ -100,7 +100,7 @@ def main():
 
     def measure(exe, f):
         runs = [verdict(exe, "lib", f) for _ in range(a.reps)]
-        return runs[0][0], v1hash(exe, f), statistics.median(dt for _, dt in runs)
+        return runs[0][0], corehash(exe, f), statistics.median(dt for _, dt in runs)
 
     for label, exe in builds:  # one build at a time, so builds do not compete for the machine
         with ThreadPoolExecutor(max_workers=a.jobs) as ex:
@@ -119,7 +119,7 @@ def main():
             if x[0] != b[0]:
                 marks.append(f"{label}: {x[0]}")
             elif x[1] != b[1]:
-                marks.append(f"{label}: V1 differs")
+                marks.append(f"{label}: core differs")
         if marks:
             diffs += 1
             print(f"{f} | {base} {b[0]} | " + "; ".join(marks))

@@ -45,7 +45,7 @@ def DistinctNames : List Name → Prop
   | x :: xs => (∀ y ∈ xs, x ≠ y) ∧ DistinctNames xs
 
 mutual
-  /-- Declarative `V1` surface-to-core type elaboration relation. -/
+  /-- Declarative elaboration of named core types into kernel types. -/
   inductive ElabTy (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
       (lctx : List Name) :
       (dctx tctx : List Name) → SExpr → Ty dctx.length tctx.length → Prop where
@@ -110,7 +110,7 @@ mutual
         ElabTm syms curMod impMods lctx dctx tctx sg g →
         ElabTy syms curMod impMods lctx dctx tctx (.pushout sA sB sC sf sg) (.pushout A B C f g)
 
-  /-- Declarative `V1` surface-to-core term elaboration relation. -/
+  /-- Declarative elaboration of named core terms into kernel terms. -/
   inductive ElabTm (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
       (lctx : List Name) :
       (dctx tctx : List Name) → SExpr → Tm dctx.length tctx.length → Prop where

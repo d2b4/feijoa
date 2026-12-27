@@ -4,8 +4,8 @@
 
 ## The gap
 
-`Validate.lean` relates an author's `V2` declaration to the `V1` declaration the kernel checks (`V2Matches`, `V2ModsMatch`). The relation's pinned theorems say what it preserves: the seven clauses of `checkV2CharModules_sound` and binding structure (`v2Matches_preserves_binding`). No theorem says how much of the `V1` side the source determines, and the answer is wrong in at least one place:
-- **#154.** `V2Matches.proj` lets the `V1` side pick any structure whose field has the right name and arity. Two structures with the same field types in the same order have convertible carriers, so the kernel accepts `Pair2_val` where the source means `Pair1_val`.
+`Validate.lean` relates an author's surface declaration to the core declaration the kernel checks (`V2Matches`, `V2ModsMatch`). The relation's pinned theorems say what it preserves: the seven clauses of `checkV2CharModules_sound` and binding structure (`v2Matches_preserves_binding`). No theorem says how much of the core side the source determines, and the answer is wrong in at least one place:
+- **#154.** `V2Matches.proj` lets the core side pick any structure whose field has the right name and arity. Two structures with the same field types in the same order have convertible carriers, so the kernel accepts `Pair2_val` where the source means `Pair1_val`.
 - **#225.** At an implicit argument, any kernel-accepted term matches. When the types do not determine the argument, a forged cache hint chose it, and a source that batch rejects checked.
 
 Forged cache objects reached both gaps, and a third: a projection steered by an imported module's forged types. The command-line route is closed (ADR-16, 2026-12-04): no command reads hints, and the disk cache was removed on 2026-12-27. Both issues stay open, because the relation is unchanged and an elaborator bug could use the same freedom. That is why this work matters: forged files are out of scope ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)), but the validator is the check on the elaborator.
@@ -14,7 +14,7 @@ Forged cache objects reached both gaps, and a third: a projection steered by an 
 
 This covers `V2Matches` and its helper relations (`V2ArgsMatch`, `V2OptMatch`, `V2MotiveMatch`, `ProjStepMatches`), from the constructors in `Validate.lean`.
 
-| Group | Free on the `V1` side | Settled by the kernel? |
+| Group | Free on the core side | Settled by the kernel? |
 | --- | --- | --- |
 | Wrappers | `el`, `lift`, `ann` and the annotation type (`elWrap`, `liftWrap`, `annWrap`) | They carry no computation; typing decides whether they fit |
 | Type or code | Each `*Code` rule, `unOpUnwrap` (list, susp, trunc) and `binOpUnwrap` (sum) may give the code of a type instead of the type | Typing decides which fits |
@@ -27,11 +27,11 @@ This covers `V2Matches` and its helper relations (`V2ArgsMatch`, `V2OptMatch`, `
 
 ### Probed (2026-12-06)
 
-The entries below were probed with hand-written `V1` through `checkV2ModMatches` and the kernel; the other rows are argued from the rules.
+The entries below were probed with hand-written core through `checkV2ModMatches` and the kernel; the other rows are argued from the rules.
 - **The self-call (#230), fixed 2026-12-06.** Inside `def f`, a recursive `f k` elaborated to an import's `f` when one was visible, and the validator accepted it, so honest input checked a theorem false for the definition as written. Neither `lib/` nor `examples/` has a declaration that shares a name with a direct import's. Now the declaration's own unqualified name, unless a local binder shadows it, never matches a global: `nameMatchable` requires `isOwnDeclName` to be false, from `ValCtx.declName`. The self-call is therefore only `recSelfCall`, and the row above no longer lists it.
-- **`noImpApp` (#231), narrowed 2026-12-06.** For `def h : Bool -> Bool := constN true`, with `constN {b : Bool} (c : Bool)`, batch rejects the source. A `V1` that put `true` in the implicit slot passed the validator and the kernel; the elaborator does not produce it. Now `noImpApp` requires `implicitGlobalHead` to be false, so an application headed by an unshadowed global with an implicit parameter, other than the declaration's own name, matches only by binder mode (`globalApp`, `globalAppQual`, `qualGlobalApp`).
-- **Implicits at a global that does not head a full application (#235).** The review of the #231 fix found the same reading through a bare global (`def h : Bool -> Bool -> Bool := constN`), a `let` (`let c := constN in c true`), an annotation, and a partly applied global (`let c := k true in c false`, with `k (x : Bool) {b : Bool} (y : Bool)`). Batch rejects each source, and the validator and the kernel accept each `V1`. The elaborator emits such a reading itself: `def h : Bool -> Bool -> Bool := k true` elaborates to `k true`, so `b` is `h`'s first argument. A validator rule alone would reject that honest output. Since no honest input reaches the reading, it is listed as a free position decided by typing (#235's option 3, 2026-12-11).
-- **Projections (#154).** Every projection in the honest `V1` of `lib/` (3,034) and `examples/v2/Algebra.fj` (132) was tried against every other structure visible in that module that offers a field of the same name with the same parameter count. There were no candidates. Among the 45 structures, no visible pair has the same carrier up to binder names. Both measurements find the #154 pair in a control module. So no projection in the current corpus can be swapped; the gap concerns code that declares two structures with the same layout.
+- **`noImpApp` (#231), narrowed 2026-12-06.** For `def h : Bool -> Bool := constN true`, with `constN {b : Bool} (c : Bool)`, batch rejects the source. Core that put `true` in the implicit slot passed the validator and the kernel; the elaborator does not produce it. Now `noImpApp` requires `implicitGlobalHead` to be false, so an application headed by an unshadowed global with an implicit parameter, other than the declaration's own name, matches only by binder mode (`globalApp`, `globalAppQual`, `qualGlobalApp`).
+- **Implicits at a global that does not head a full application (#235).** The review of the #231 fix found the same reading through a bare global (`def h : Bool -> Bool -> Bool := constN`), a `let` (`let c := constN in c true`), an annotation, and a partly applied global (`let c := k true in c false`, with `k (x : Bool) {b : Bool} (y : Bool)`). Batch rejects each source, and the validator and the kernel accept each core term. The elaborator emits such a reading itself: `def h : Bool -> Bool -> Bool := k true` elaborates to `k true`, so `b` is `h`'s first argument. A validator rule alone would reject that honest output. Since no honest input reaches the reading, it is listed as a free position decided by typing (#235's option 3, 2026-12-11).
+- **Projections (#154).** Every projection in the honest core of `lib/` (3,034) and `examples/surface/Algebra.fj` (132) was tried against every other structure visible in that module that offers a field of the same name with the same parameter count. There were no candidates. Among the 45 structures, no visible pair has the same carrier up to binder names. Both measurements find the #154 pair in a control module. So no projection in the current corpus can be swapped; the gap concerns code that declares two structures with the same layout.
 
 Most rows are what the surface language means: the author leaves the choice to the elaborator, and the kernel's typing settles most of it. The last row is a gap, because the source names the receiver and the receiver's type names the structure.
 
@@ -44,7 +44,7 @@ Outside `V2Matches`, at the declaration level (`V2ModsMatch`):
 
 The working hypothesis is a characterization of `V2Matches` as the image of a lowering function, with every choice made explicit:
 - `Choices` is a tree of the choices in the table, consumed in derivation order rather than keyed by source position. A `let` expanded at two uses (`letZeta`, `letVarZeta`) can then fill its `_` differently at each.
-- `lowerWith (c : Choices) (ctx : ValCtx) (e : V2Expr) : Option SExpr` builds the `V1` term from the source, taking every free choice from `c` and nothing else. It does no type inference. It lowers `let` right-hand sides held in `ctx.letEnv`, so its termination measure is the source's size plus the sizes of those right-hand sides.
+- `lowerWith (c : Choices) (ctx : ValCtx) (e : V2Expr) : Option SExpr` builds the core term from the source, taking every free choice from `c` and nothing else. It does no type inference. It lowers `let` right-hand sides held in `ctx.letEnv`, so its termination measure is the source's size plus the sizes of those right-hand sides.
 
 ```lean
 theorem v2Matches_lowered {ctx e v1} (h : V2Matches ctx e v1) :
@@ -63,7 +63,7 @@ The projection row cannot be proved for the current rule, because `ValCtx` holds
    - #231 (done for the direct spine, 2026-12-06): `noImpApp` excludes a global head with an implicit parameter. The reading through a bare or aliased global remains (#235).
 
    #230 strengthened `nameMatchable` and #231 added a premise to `noImpApp`. Both keep `v2Matches_preserves_binding` and the checker's soundness proof, and each adds negative tests and theorems about the relation (`FeijoaTests/V2.lean` §62, §63).
-3. **Nominal projections (#154's option 1), deferred.** `ValCtx` would record each binder's `V2` type, and `V2Matches.proj` would require the receiver's structure. Measured exposure in the corpus is zero (above). It is worth its cost, several batches, when the library or a user has two visible structures with the same layout. A cheaper syntactic rule is not sound: a parameterized structure can match another's layout at one instantiation.
+3. **Nominal projections (#154's option 1), deferred.** `ValCtx` would record each binder's surface type, and `V2Matches.proj` would require the receiver's structure. Measured exposure in the corpus is zero (above). It is worth its cost, several batches, when the library or a user has two visible structures with the same layout. A cheaper syntactic rule is not sound: a parameterized structure can match another's layout at one instantiation.
 4. **The characterization theorem (formulation above), on request.** Its content would be that the table is complete, which the review of this note audited rule by rule. It is built if the owner wants that pinned.
 5. **Hints, separately.** Since ADR-23 cached objects are trusted files, so reading them as hints again is a speed question (ADR-16, 2026-12-04 entry), not one for this note.
 

@@ -80,7 +80,7 @@ private def expApp (body : String) : String := expAppCode "ExpApp" (expAppPrelud
 
 -- Unifying `Path ?A ?y ?x` with `Rel (a, a) (b, b)` unfolds `Rel` and would solve
 -- `?y := fst (a, a)`, which the kernel cannot infer (`CANNOT_INFER` when only the expected type
--- was guarded, as in `zNeg` of `examples/v2/Quotient.fj`), so that propagation is dropped.
+-- was guarded, as in `zNeg` of `examples/surface/Quotient.fj`), so that propagation is dropped.
 #guard expApp "theorem t (a b : Nat) (h : Path Nat b a) : Rel (a, a) (b, b) := symP h\n" == "ok"
 
 /-! ## Negative controls: each fails for its stated reason -/

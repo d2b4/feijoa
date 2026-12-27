@@ -3,7 +3,7 @@ import Feijoa.Frontend.AST
 /-!
 # Canonical `V1` Pretty-Printer (`Feijoa.Frontend.V2.PrettyV1`)
 
-Renders an elaborated core `SModule` as text for a reader (`feijoa check --emit-v1`), and core
+Renders an elaborated core `SModule` as text for a reader (`feijoa check --emit-core`), and core
 expressions for goals and diagnostics. Feijoa does not read this text back.
 
 Internally factors through pure `List Char` and `V1EmitItem` (`TokKind` + ASCII whitespace)

@@ -323,7 +323,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--root",
         action="append",
         default=None,
-        help="Import root; repeatable (default: the repo's lib/, with examples/v2 if present, else the "
+        help="Import root; repeatable (default: the repo's lib/, with examples/surface if present, else the "
              "working directory, searched for modules lib/ does not offer, as `feijoa check --root lib` does)",
     )
     p.add_argument("--fuel", type=int, default=1024, help="Kernel checking fuel (default: 1024)")

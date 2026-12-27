@@ -14,7 +14,7 @@ take their class arguments as instance binders, and their conversions `iscommuta
 and `iscommutativesemigroup_iscommutativemonoid` and the example `isabgroup_xorb` are declared
 instances. `ApartRing` and `Field` pass instances to the others as `{{e}}` or leave them to the
 search. The script copies lib/ to a scratch directory, replaces the seven modules, checks each with
-`feijoa check`, and compares every declaration statement of its emitted V1 with the original
+`feijoa check`, and compares every declaration statement of its emitted core with the original
 module's. It exits non-zero on any difference. It also counts the hierarchy paths `X.a.b` that
 remain.
 """
@@ -31,11 +31,11 @@ FEIJOA = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / ".bazel" / "
 MODULES = ["Monoid", "Group", "Ring", "ApartRing", "Field", "OrderedRing", "OrderedField"]
 
 
-def statements(v1_text, module):
-    """Map each declaration of `module` in an `--emit-v1` dump to its statement line."""
+def statements(core_text, module):
+    """Map each declaration of `module` in an `--emit-core` dump to its statement line."""
     out = {}
     current = None
-    for line in v1_text.splitlines():
+    for line in core_text.splitlines():
         if line.startswith("module "):
             current = line.split()[1]
             continue
@@ -46,7 +46,7 @@ def statements(v1_text, module):
 
 
 def emit(root, path):
-    r = subprocess.run([str(FEIJOA), "check", "--root", str(root), "--emit-v1", str(path)],
+    r = subprocess.run([str(FEIJOA), "check", "--root", str(root), "--emit-core", str(path)],
                        capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"ERROR: feijoa check failed on {path}:\n{r.stdout}{r.stderr}")
@@ -71,12 +71,12 @@ def main():
                 continue
             diff = [d for d in before if before[d] != after[d]]
             for d in diff:
-                print(f"ERROR: {mod}.{d}: V1 statement changed")
+                print(f"ERROR: {mod}.{d}: core statement changed")
             failures += len(diff)
             src = (HERE / "Hierarchy" / f"{m}.fj").read_text()
             slots = src.count("[") - src.count("[i]")
             paths = len(re.findall(r"\b[A-Za-z]+\.[a-z_]+\.[a-z_A-Z]+", src))
-            print(f"OK: {mod}: {len(before)} declarations checked, every V1 statement unchanged; "
+            print(f"OK: {mod}: {len(before)} declarations checked, every core statement unchanged; "
                   f"{paths} hierarchy paths of two or more projections remain")
     sys.exit(1 if failures else 0)
 

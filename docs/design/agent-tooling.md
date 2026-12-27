@@ -1,8 +1,8 @@
-# `V3` Interactive Tooling, Incremental Checking & LSP (`Feijoa/LSP/`)
+# Agent Tooling, Incremental Checking & LSP (`Feijoa/LSP/`)
 
 > **Status:** implemented and verified. Phase 7b (`M7.1`–`M7.6`) concluded on 2026-11-24, and warm completeness (#416, #439) followed on 2026-12-20. Phase 7b was built over the frozen `F1`–`F5c` core calculus (dependent paths, Cartesian cofibrations & Kan `com`, Tarski universes & `Glue`, `List`, `S¹`, `Susp A`, `Trunc A`, declaration-level universe polymorphism `Lvl`, and Swan's `Id` with strict `J`) with **zero modifications to `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**.
 
-This document specifies Feijoa's **Phase 7b (`V3`)** interactive tooling ([ADR-16](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture)):
+This document specifies Feijoa's **agent tooling**, built in Phase 7b ([ADR-16](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture)):
 
 1. **Verified incremental prefix resumption** (`checkSModules_resume_sound` and `checkDeclPrefix_resume_sound` in `Feijoa/Frontend/Resolve/Check/Sound.lean`) and **hint-assisted checking** (`checkV2CharModulesWithHints_sound` in `Feijoa/Frontend/V2/Lower/Sound.lean`, which only the tests use, §2.1), all strictly within **`[propext, Quot.sound]`** and pinned in `Feijoa/Audit.lean`.
 2. **Shared total RFC 8259 JSON codec** (`Feijoa/CLI/Json.lean`).
@@ -31,10 +31,10 @@ This document specifies Feijoa's **Phase 7b (`V3`)** interactive tooling ([ADR-1
 
 ## 2. Verified Incremental Core (`Resolve.lean` & `V2/Lower.lean`)
 
-### 2.1 Hint-Assisted Verified `V2` Checking (`Feijoa/Frontend/V2/Lower/Defs.lean`)
+### 2.1 Hint-Assisted Verified Checking (`Feijoa/Frontend/V2/Lower/Defs.lean`)
 
 ```lean
-/-- Per-module elaboration hint map supplying optional canonical `V1` `SModule`s. -/
+/-- Per-module elaboration hint map supplying optional canonical core `SModule`s. -/
 abbrev V1ModuleHints := ModName → Option SModule
 
 def elabV2ModulesWithHints (fuel : Nat) (hints : V1ModuleHints) (mods : List V2Module) :
@@ -47,7 +47,7 @@ def checkV2CharModulesWithHints (files : ModName → Option (List Char)) (hints 
 No command calls these. The tests use them to put a chosen core module in front of the validator.
 
 - When `hints m.name = some cachedV1`, `elabV2ModulesWithHints` skips `elabV2Module` for `m` (updating `GlobalInfo` from the validated signature or falling back to `elabV2Module` on any structural mismatch) and passes the resulting `List SModule` straight through `checkV2ValidatedModules` (`checkV2ModsMatches` + verified `checkSModules`).
-- **`checkV2CharModulesWithHints_sound` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`):** Proves the same 7 clauses as `checkV2CharModules_sound` for any `hints : ModName → Option SModule`. A hint cannot bring in an ill-typed declaration or a statement whose skeleton differs from the source. It can choose any kernel-accepted `V1` term where `V2ModsMatch` leaves one free: a projection's structure (#154), an implicit argument or a wildcard (#225). So this theorem does not say that a hinted check accepts only what batch accepts.
+- **`checkV2CharModulesWithHints_sound` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`):** Proves the same 7 clauses as `checkV2CharModules_sound` for any `hints : ModName → Option SModule`. A hint cannot bring in an ill-typed declaration or a statement whose skeleton differs from the source. It can choose any kernel-accepted core term where `V2ModsMatch` leaves one free: a projection's structure (#154), an implicit argument or a wildcard (#225). So this theorem does not say that a hinted check accepts only what batch accepts.
 
 ### 2.2 Verified Prefix Resumption (`Feijoa/Frontend/Resolve/Check.lean`)
 
@@ -129,11 +129,11 @@ Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notif
 
 ---
 
-## 5. Trust Boundary Accounting (`V3` Additions)
+## 5. Trust Boundary Accounting (Agent-Tooling Additions)
 
 | Component | Verified in Lean? | Allowed Lean axioms | Remaining TCB / Unverified assumptions |
 | --- | --- | --- | --- |
-| Hint-assisted `V2` checking (`checkV2CharModulesWithHints_sound`) | **Yes** (exact 7 clauses) | `[propext, Quot.sound]` | Same TCB as `V2` (`parseV2Chars`); a hint can still choose the `V1` term at a projection, implicit argument or wildcard (#154, #225), so no command passes one |
+| Hint-assisted checking (`checkV2CharModulesWithHints_sound`) | **Yes** (exact 7 clauses) | `[propext, Quot.sound]` | Same TCB as the surface front end (`parseV2Chars`); a hint can still choose the core term at a projection, implicit argument or wildcard (#154, #225), so no command passes one |
 | Incremental prefix resumption (`checkSModules_resume_sound`, `checkDeclPrefix_resume_sound`) | **Yes** | `[propext, Quot.sound]` | Pure `CheckState` prefix composition proved equivalent to full-signature checking |
 | LSP incremental prefix checker (`Feijoa/LSP/{Server,BeqSound,Sound,CheckpointElab,Complete,DeclSpan,CompleteWarm}.lean`) | **Yes.** Soundness: `V2Decl.beqNoSpan_eq`, `checkDepsPrefix_sound`, `checkDeclsIncremental_allOk_sound`, `analyzeDocument_checkedOk_sound`, `handleMessage_checkedOk_sound`, `handleRawMessage_checkedOk_sound` (#138). Cold completeness: `analyzeDocument_checkedOk_complete_cold` over `checkV2CharModules_coldPath` (#205). Warm completeness: `checkDeclsIncremental_warm_complete` (#416), with declaration spans ignored (#439) | `[propext, Quot.sound]` for the AST, prefix and warm-core theorems; `Classical.choice` boundary allowlist for the `String` / `JsonVal` server entry points and the #205 cold theorem. The server-level warm theorem `analyzeDocument_checkedOk_complete` uses `Classical.choice` and is not pinned | The stdio and disk loop in `Feijoa/LSP/IO.lean` and the JSON formatting of `feijoa/goals` and `feijoa/stats`; Gate `[4/7]` pins all accepting LSP entry points |
 | Agent CLI daemon & MCP server (`tools/feijoa*.py`) | **No** (Python stdlib client shell over `feijoa lsp`) | N/A | Interactive convenience layer only; 100% outside the soundness TCB; batch checking & extraction remain governed by `feijoa check` / `feijoa extract` |
@@ -145,7 +145,7 @@ Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notif
 Per [`AGENTS.md`](../../AGENTS.md) #9, Phase 7b requires executable negative & adversarial tests in `FeijoaTests/V2.lean`, `FeijoaTests/LSP.lean`, `scripts/test-verify-gates.sh`, and `tests/extraction.sh`:
 
 1. **Adversarial hint tampering (Lean unit test):**
-   - Supplying a tampered `V1` `SModule` hint (altering a `theorem` type or transparent `def` body to a kernel-valid fake!) is **rejected** by `checkV2CharModulesWithHintsStrict` (`V2_STMT_MISMATCH` / `V2_BODY_MISMATCH`).
+   - Supplying a tampered core `SModule` hint (altering a `theorem` type or transparent `def` body to a kernel-valid fake!) is **rejected** by `checkV2CharModulesWithHintsStrict` (`SURFACE_STMT_MISMATCH` / `SURFACE_BODY_MISMATCH`).
 2. **Transitive dependency invalidation:**
    - Editing an imported transparent `def` (changing its behavior) or an imported `theorem` invalidates the LSP `modPrefixCache` entries that depend on it.
 3. **Incremental prefix parity & soundness:**
@@ -172,4 +172,4 @@ The full-repository review exercised the tooling boundary. Four behaviours chang
 
 `Feijoa/LSP/Complete.lean` (Issue #205) proves the converse for a cold document, one whose module has no stored declaration checkpoints: the first check of the module in a server process, or one whose earlier runs all failed at its first declaration. If batch `checkV2CharModules` accepts the files the server would use (`effectiveFilesFor`), with the server's fuel, then `analyzeDocument` marks the document checked (`analyzeDocument_checkedOk_complete_cold`). That theorem names the `String` server state, so it depends on `Classical.choice`; the owner added it to the boundary allowlist on 2026-12-18 (ADR-05), and it is pinned. Its `String`-free core is pinned within `[propext, Quot.sound]`: batch acceptance gives every step of the server's cold path (`checkV2CharModules_coldPath`, `checkDeclsIncremental_complete`).
 
-`Feijoa/LSP/CompleteWarm.lean` (Issues #416, #439) covers the warm path. The server reuses a stored checkpoint whose declaration equals the new text's up to its span (`matchDeclPrefix`), and stores reused checkpoints unchanged (`allCks := prevCks ++ newCks` in `analyzeDocument`), so after an edit that moves a reused declaration (a comment or blank line added above it, or a change of its indentation) the server resumes from a check state whose `CheckedDecl.source` spans differ from batch's. [`Feijoa/LSP/DeclSpan.lean`](../../Feijoa/LSP/DeclSpan.lean) (Issue #439) proves that checking ignores declaration spans: `V2` elaboration by construction, since `elabV2Decl` elaborates the span-erased declaration and puts the span back into its `SDecl` and errors (`elabV2Decl_respan`); `V1` elaboration by induction over `SExpr` (`elabDecl_respan`); the validator, which reads spans only in errors (`checkV2DeclsMatches_eraseSpans`); and the kernel, which never reads a checked declaration's source (`checkModDecls_eraseSpans`). `DeclPrefixEntryInv` records what elaboration gave each stored checkpoint (`CheckpointsElab`), so a reused checkpoint holds the state batch reaches after the same declarations, up to those spans. The pinned core `checkDeclsIncremental_warm_complete` (`[propext, Quot.sound]`) shows that `checkDeclsIncremental`, resumed from such checkpoints, accepts what batch accepts and ends in batch's globals and metadata environment, and in its check state up to source spans (`eraseStateSpans`); `analyzeDocument_checkedOk_complete` lifts it to the server with no hypothesis on the stored checkpoints beyond `ServerStateInv`, and depends on `Classical.choice`, so it is not on the boundary allowlist. Import specs that differ only in spans are covered, since the elaborator reads them with spans erased (`elabV2Decl_specs_congr`).
+`Feijoa/LSP/CompleteWarm.lean` (Issues #416, #439) covers the warm path. The server reuses a stored checkpoint whose declaration equals the new text's up to its span (`matchDeclPrefix`), and stores reused checkpoints unchanged (`allCks := prevCks ++ newCks` in `analyzeDocument`), so after an edit that moves a reused declaration (a comment or blank line added above it, or a change of its indentation) the server resumes from a check state whose `CheckedDecl.source` spans differ from batch's. [`Feijoa/LSP/DeclSpan.lean`](../../Feijoa/LSP/DeclSpan.lean) (Issue #439) proves that checking ignores declaration spans: elaboration by construction, since `elabV2Decl` elaborates the span-erased declaration and puts the span back into its `SDecl` and errors (`elabV2Decl_respan`); core elaboration by induction over `SExpr` (`elabDecl_respan`); the validator, which reads spans only in errors (`checkV2DeclsMatches_eraseSpans`); and the kernel, which never reads a checked declaration's source (`checkModDecls_eraseSpans`). `DeclPrefixEntryInv` records what elaboration gave each stored checkpoint (`CheckpointsElab`), so a reused checkpoint holds the state batch reaches after the same declarations, up to those spans. The pinned core `checkDeclsIncremental_warm_complete` (`[propext, Quot.sound]`) shows that `checkDeclsIncremental`, resumed from such checkpoints, accepts what batch accepts and ends in batch's globals and metadata environment, and in its check state up to source spans (`eraseStateSpans`); `analyzeDocument_checkedOk_complete` lifts it to the server with no hypothesis on the stored checkpoints beyond `ServerStateInv`, and depends on `Classical.choice`, so it is not on the boundary allowlist. Import specs that differ only in spans are covered, since the elaborator reads them with spans erased (`elabV2Decl_specs_congr`).

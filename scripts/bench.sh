@@ -23,7 +23,7 @@ toolchain="$(lean --print-prefix)"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
-echo "Feijoa Benchmark Harness (F1-F5c, V1/V2/V3)"
+echo "Feijoa Benchmark Harness (F1-F5c)"
 echo "  commit:    $(git rev-parse --short HEAD)"
 echo "  binary:    ${feijoa_bin}"
 echo "  lean:      $(lean --version | head -n 1)"
@@ -87,26 +87,26 @@ for ex in examples:
     assert all(decl["assumptions"] == [] for decl in d["declarations"]), d
     print(f"  {ex:<25} {len(d['modules']):>4} {len(d['declarations']):>5} {med:>12.2f}")
 
-print("\n==> 1b. V2 Flagship Library (`examples/v2/` + `lib/Foundations/`, 10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id)")
-v2_examples = [
+print("\n==> 1b. Flagship Library (`examples/surface/` + `lib/Foundations/`, 10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id)")
+surface_examples = [
     "lib/Foundations/Prelude.fj",
-    "examples/v2/NatList.fj",
-    "examples/v2/LoopSpace.fj",
-    "examples/v2/Suspension.fj",
-    "examples/v2/Truncation.fj",
-    "examples/v2/UniversePoly.fj",
-    "examples/v2/Identity.fj",
+    "examples/surface/NatList.fj",
+    "examples/surface/LoopSpace.fj",
+    "examples/surface/Suspension.fj",
+    "examples/surface/Truncation.fj",
+    "examples/surface/UniversePoly.fj",
+    "examples/surface/Identity.fj",
     "lib/Foundations/Equiv.fj",
-    "examples/v2/Hedberg.fj",
-    "examples/v2/Hopf.fj",
+    "examples/surface/Hedberg.fj",
+    "examples/surface/Hopf.fj",
 ]
-print(f"  {'V2 File':<28} {'Mods':>4} {'Decls':>5} {'Median (ms)':>12}")
-for v2_src in v2_examples:
-    med_v2, _, _, out_v2 = bench_cmd([feijoa, "check", "--json", "--root", "lib", v2_src])
-    d_v2 = json.loads(out_v2.decode("utf-8"))
-    assert d_v2["status"] == "ok", d_v2
-    assert all(decl["assumptions"] == [] for decl in d_v2["declarations"]), d_v2
-    print(f"  {v2_src:<28} {len(d_v2['modules']):>4} {len(d_v2['declarations']):>5} {med_v2:>12.2f}")
+print(f"  {'Surface File':<28} {'Mods':>4} {'Decls':>5} {'Median (ms)':>12}")
+for surface_src in surface_examples:
+    med_surface, _, _, out_surface = bench_cmd([feijoa, "check", "--json", "--root", "lib", surface_src])
+    d_surface = json.loads(out_surface.decode("utf-8"))
+    assert d_surface["status"] == "ok", d_surface
+    assert all(decl["assumptions"] == [] for decl in d_surface["declarations"]), d_surface
+    print(f"  {surface_src:<28} {len(d_surface['modules']):>4} {len(d_surface['declarations']):>5} {med_surface:>12.2f}")
 
 print("\n==> 2. Standalone zero-import native C extraction & execution (elapsed ms: median, min-max)")
 list_20k = json.dumps([list(range(20000))])
@@ -126,21 +126,21 @@ extract_cases = [
     ("examples/Circle.fj", "Examples.Circle.windLoop2", "[]", '{"inl":2}', False),
     ("examples/Circle.fj", "Examples.Circle.windLoopCancel", "[]", '{"inl":0}', False),
     ("examples/Circle.fj", "Examples.Circle.windChoice", "[false]", '{"inr":0}', False),
-    ("examples/v2/NatList.fj", "V2.NatList.certAddComm", "[500000, 1]", "500001", False),
-    ("examples/v2/NatList.fj", "V2.NatList.certAppend", "[[1,2,3],[4,5]]", "[1,2,3,4,5]", False),
-    ("examples/v2/LoopSpace.fj", "V2.LoopSpace.windDecodePos3", "[]", '{"inl":3}', False),
-    ("examples/v2/LoopSpace.fj", "V2.LoopSpace.windDecodeNeg2", "[]", '{"inr":1}', False),
-    ("examples/v2/Suspension.fj", "V2.Suspension.certSuspEmptyBit", "[true]", "true", False),
-    ("examples/v2/Truncation.fj", "V2.Truncation.certTruncBit", "[true]", "true", False),
-    ("examples/v2/Truncation.fj", "V2.Truncation.certTruncTwo", "[]", "2", False),
-    ("examples/v2/UniversePoly.fj", "V2.UniversePoly.certPolyUA", "[true]", "false", False),
-    ("examples/v2/UniversePoly.fj", "V2.UniversePoly.certPolyLiftNat", "[500000]", "500000", False),
-    ("examples/v2/Identity.fj", "V2.Identity.certIdAdd", "[500000, 1]", "500001", False),
-    ("examples/v2/Identity.fj", "V2.Identity.certIdNotByUA", "[true]", "false", False),
+    ("examples/surface/NatList.fj", "Surface.NatList.certAddComm", "[500000, 1]", "500001", False),
+    ("examples/surface/NatList.fj", "Surface.NatList.certAppend", "[[1,2,3],[4,5]]", "[1,2,3,4,5]", False),
+    ("examples/surface/LoopSpace.fj", "Surface.LoopSpace.windDecodePos3", "[]", '{"inl":3}', False),
+    ("examples/surface/LoopSpace.fj", "Surface.LoopSpace.windDecodeNeg2", "[]", '{"inr":1}', False),
+    ("examples/surface/Suspension.fj", "Surface.Suspension.certSuspEmptyBit", "[true]", "true", False),
+    ("examples/surface/Truncation.fj", "Surface.Truncation.certTruncBit", "[true]", "true", False),
+    ("examples/surface/Truncation.fj", "Surface.Truncation.certTruncTwo", "[]", "2", False),
+    ("examples/surface/UniversePoly.fj", "Surface.UniversePoly.certPolyUA", "[true]", "false", False),
+    ("examples/surface/UniversePoly.fj", "Surface.UniversePoly.certPolyLiftNat", "[500000]", "500000", False),
+    ("examples/surface/Identity.fj", "Surface.Identity.certIdAdd", "[500000, 1]", "500001", False),
+    ("examples/surface/Identity.fj", "Surface.Identity.certIdNotByUA", "[true]", "false", False),
     ("lib/Foundations/Equiv.fj", "Foundations.Equiv.certCompNeg", "[true]", "true", False),
-    ("examples/v2/Hedberg.fj", "V2.Hedberg.certDecEqNat", "[42, 42]", "true", False),
-    ("examples/v2/Hedberg.fj", "V2.Hedberg.certDecEqListNat", "[[1,2,3],[1,2,3]]", "true", False),
-    ("examples/v2/Hopf.fj", "V2.Hopf.certHopfWinding", "[]", '{"inl":1}', False),
+    ("examples/surface/Hedberg.fj", "Surface.Hedberg.certDecEqNat", "[42, 42]", "true", False),
+    ("examples/surface/Hedberg.fj", "Surface.Hedberg.certDecEqListNat", "[[1,2,3],[1,2,3]]", "true", False),
+    ("examples/surface/Hopf.fj", "Surface.Hopf.certHopfWinding", "[]", '{"inl":1}', False),
 ]
 print(f"  {'Entry':<34} {'Extract (ms)':>13} {'Run med (ms)':>13} {'Run range (ms)':>16}")
 for idx, (src, entry, inp, expected, from_file) in enumerate(extract_cases):
@@ -236,7 +236,7 @@ print(f"  ratio (ua/direct):  {ratio:.3f}x")
 
 print("\n==> 4. Incremental `feijoa lsp` Tail-Edit Latency")
 print("  (didOpen cold vs. tail didChange: median ms)")
-print(f"  {'V2 File':<28} {'Open (ms)':>11} {'Tail Edit (ms)':>15} {'Speedup':>9} {'Reused':>12}")
+print(f"  {'Surface File':<28} {'Open (ms)':>11} {'Tail Edit (ms)':>15} {'Speedup':>9} {'Reused':>12}")
 
 def lsp_send(proc, obj):
     body = json.dumps(obj).encode("utf-8")
@@ -258,25 +258,25 @@ def lsp_recv(proc):
     return json.loads(proc.stdout.read(n).decode("utf-8"))
 
 lsp_cases = [
-    ("examples/v2/LoopSpace.fj",
+    ("examples/surface/LoopSpace.fj",
      "\ntheorem benchTail : windLoop2 = int2 := <i> int2\n",
      "\ntheorem benchTail : windDecodePos3 = inl (succ (succ (succ zero))) := <i> inl (succ (succ (succ zero)))\n"),
-    ("examples/v2/Identity.fj",
+    ("examples/surface/Identity.fj",
      "\ntheorem benchTail : Id Nat (addNat zero zero) zero := @reflId.{0} Nat zero\n",
      "\ntheorem benchTail : Id Nat (addNat (succ zero) zero) (succ zero) := @reflId.{0} Nat (succ zero)\n"),
 ]
-v2_abs_root = os.path.abspath("examples/v2")
-for v2_src, tail_a, tail_b in lsp_cases:
-    abs_path = os.path.abspath(v2_src)
+surface_abs_root = os.path.abspath("examples/surface")
+for surface_src, tail_a, tail_b in lsp_cases:
+    abs_path = os.path.abspath(surface_src)
     uri = "file://" + abs_path
     base_src = open(abs_path, "r", encoding="utf-8").read()
     proc = subprocess.Popen(
-        [feijoa, "lsp", "--root", v2_abs_root, "--root", os.path.abspath("lib")],
+        [feijoa, "lsp", "--root", surface_abs_root, "--root", os.path.abspath("lib")],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
-    lsp_send(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"rootUri": "file://" + v2_abs_root}})
+    lsp_send(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"rootUri": "file://" + surface_abs_root}})
     lsp_recv(proc)
     lsp_send(proc, {"jsonrpc": "2.0", "method": "initialized", "params": {}})
     t0 = time.perf_counter()
@@ -320,7 +320,7 @@ for v2_src, tail_a, tail_b in lsp_cases:
     ed_med = statistics.median(edit_times)
     sp = open_ms / ed_med if ed_med > 0 else 0.0
     reused_lbl = f"{last_stats['reusedDecls']}/{last_stats['totalDecls']}+{last_stats['reusedDepMods']}d"
-    print(f"  {v2_src:<28} {open_ms:>11.2f} {ed_med:>15.2f} {sp:>8.1f}x {reused_lbl:>12}")
+    print(f"  {surface_src:<28} {open_ms:>11.2f} {ed_med:>15.2f} {sp:>8.1f}x {reused_lbl:>12}")
 PY
 
 # Adversarial cost workloads (2026-11-26 review, defect D10). Kernel fuel bounds recursion depth,
@@ -418,9 +418,9 @@ def concat_pp_p.{u} {A : U u} {x y z w : A} (p : Id A x y) (q : Id A y z) (r : I
           q0)
      p) z q w r
 """)
-pp_v2_med, pp_v2_min, _, _ = bench_cmd([feijoa, "check", pp_path])
-print(f"  Probe/PP.fj (2-path concat_pp_p)        {pp_v2_med:>7.1f} (best {pp_v2_min:>5.1f}) ms")
+pp_med, pp_min, _, _ = bench_cmd([feijoa, "check", pp_path])
+print(f"  Probe/PP.fj (2-path concat_pp_p)        {pp_med:>7.1f} (best {pp_min:>5.1f}) ms")
 
-eh_v2_med, eh_v2_min, _, _ = bench_cmd([feijoa, "check", "--root", "lib", "lib/SyntheticHomotopy/EckmannHiltonSquares.fj"])
-print(f"  EckmannHiltonSquares.fj (34 decls)      {eh_v2_med:>7.1f} (best {eh_v2_min:>5.1f}) ms")
+eh_med, eh_min, _, _ = bench_cmd([feijoa, "check", "--root", "lib", "lib/SyntheticHomotopy/EckmannHiltonSquares.fj"])
+print(f"  EckmannHiltonSquares.fj (34 decls)      {eh_med:>7.1f} (best {eh_min:>5.1f}) ms")
 PY
