@@ -103,3 +103,4 @@ import Hierarchy.FinEquiv
 import Hierarchy.FinSegments
 import Combinatorics.NatDivMod
 import Combinatorics.NatDivModLaws
+import Combinatorics.NatDivModCancel
