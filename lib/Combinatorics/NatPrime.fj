@@ -144,7 +144,7 @@ theorem nat_coprime_iff_not_divides (p : Prime) (n : Nat) :
        (nat_divides_one_l k) (nat_divides_one_l n))
 
 -- `(x * m - y * d) * p = m` when `x * p = 1 + y * n` and `d * p = n * m`.
-theorem nat_divides_prime_l_path (p n m x y d : Nat) (q : mul x p = add 1 (mul y n))
+def nat_divides_prime_l_path (p n m x y d : Nat) (q : mul x p = add 1 (mul y n))
     (r : mul d p = mul n m) : mul (sub (mul x m) (mul y d)) p = m :=
   trans (nat_dist_sub_r (mul x m) (mul y d) p)
     (trans (<i> sub
