@@ -1,5 +1,5 @@
 import Feijoa.Frontend.ObjectFile.Format
-import Feijoa.Frontend.V2.Elab
+import Feijoa.Frontend.Surface.Elab
 
 /-!
 # Interface Files (`Feijoa.Frontend.ObjectFile.Interface`)
@@ -12,7 +12,7 @@ leaves out an argument that the elaborator can infer only from the proof.
 
 namespace Feijoa.Frontend.ObjectFile
 
-open Feijoa.Frontend.V2
+open Feijoa.Frontend.Surface
 
 /-- What importers see of a module. -/
 structure Interface where
@@ -188,7 +188,7 @@ def emitName (x : Name) : Put Unit := do emit (← putName x)
 
 def emitModName (m : ModName) : Put Unit := do emit (← putModName m)
 
-def emitStructMeta (s : V2StructMeta) : Put Unit := do
+def emitStructMeta (s : SurfaceStructMeta) : Put Unit := do
   emit s.paramCount
   emitList s.parents fun p => do
     emitName p.fieldName
@@ -380,7 +380,7 @@ def getInterfaceNode : Nat → Get Value
       (← getTm) (← getName) (← getName) (← getTm) (← getTm))
   | _ => failure
 
-def getStructMeta : Get V2StructMeta := return {
+def getStructMeta : Get SurfaceStructMeta := return {
   paramCount := ← getNat
   parents := ← getList (return {
     fieldName := ← getName

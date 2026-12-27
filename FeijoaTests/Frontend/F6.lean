@@ -42,14 +42,14 @@ private def f6aFrontSrc : List Char :=
 private def f6aFrontFiles : ModName → Option (List Char) := fun m =>
   if m = modName ["Examples", "F6aSurface"] then some f6aFrontSrc else none
 
--- Full 10-declaration V1 F6a module and negative controls (`#guard` keeps `//:unit_tests` fast;
--- `checkSModules_sound` is proved generically in `Feijoa/Frontend/Resolve/Check.lean`).
+-- Full 10-declaration core F6a module and negative controls (`#guard` keeps `//:unit_tests` fast;
+-- `checkCoreModules_sound` is proved generically in `Feijoa/Frontend/Resolve/Check.lean`).
 #guard
   (match checkCoreCharModules f6aFrontFiles (modName ["Examples", "F6aSurface"]) 64 with
    | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
    | .error _ => (0, 0, [])) == (1, 10, [[], [], [], [], [], [], [], [], [], []])
 
--- Negative V1 F6a controls: `.notQuot`, boundary mismatch, unbound variable in `Quot`, unbound dim in `coeQuot`.
+-- Negative core F6a controls: `.notQuot`, boundary mismatch, unbound variable in `Quot`, unbound dim in `coeQuot`.
 private def f6aBadNotQuotSrc : List Char :=
   ("module Examples.F6aBadNotQuot\n" ++
    "def bad : Bool := quotIn true\n").toList
@@ -127,7 +127,7 @@ private def f6bFrontFiles : ModName → Option (List Char) := fun m =>
    | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
    | .error _ => (0, 0, [])) == (1, 10, [[], [], [], [], [], [], [], [], [], []])
 
--- Negative V1 F6b controls: `.notPushout`, boundary mismatch, unbound var in `cPushout`, unbound dim in `coePushout`.
+-- Negative core F6b controls: `.notPushout`, boundary mismatch, unbound var in `cPushout`, unbound dim in `coePushout`.
 private def f6bBadNotPushoutSrc : List Char :=
   ("module Examples.F6bBadNotPushout\n" ++
    "def bad : Bool := inlP true\n").toList

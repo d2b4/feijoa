@@ -11,7 +11,7 @@ namespace Feijoa.LSP
 
 open Feijoa.Syntax
 open Feijoa.Frontend
-open Feijoa.Frontend.V2
+open Feijoa.Frontend.Surface
 open Feijoa.CLI
 
 /-- Serialize `DisplayGoal` into a `JsonVal` object matching `feijoa check --goals --json`. -/
@@ -27,8 +27,8 @@ def displayGoalToJson (g : DisplayGoal) : JsonVal :=
     ("dims", .arr (g.dims.map fun d => .str (nameToString d))),
     ("faces", .arr (g.faces.map fun f => .str (ppSCof f))),
     ("locals", .arr (g.locals.map fun (x, ty) =>
-      .obj [("name", .str (nameToString x)), ("type", .str (prettySExpr ty))])),
-    ("target", .str (prettySExpr g.target))
+      .obj [("name", .str (nameToString x)), ("type", .str (prettyCoreExpr ty))])),
+    ("target", .str (prettyCoreExpr g.target))
   ]
 
 /-- The `feijoa/goals` result: status `goals` when the document has an open goal, and every

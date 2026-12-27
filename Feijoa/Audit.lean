@@ -1040,109 +1040,109 @@ example :
 
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
 example :
-    ∀ (fuel : Nat) (st : Feijoa.Frontend.V2.ElabState) (t z : Feijoa.Frontend.V2.ETm),
-      Feijoa.Frontend.V2.zonk fuel st t = .ok z →
-      ∀ (id : Nat) (m : Feijoa.Frontend.V2.MetaEntry) (sol : Feijoa.Frontend.V2.ETm),
-        Feijoa.Frontend.V2.lookupMeta st id = some m → m.sol = some sol → z.occursMeta id = false :=
-  Feijoa.Frontend.V2.zonk_ok_zonked
+    ∀ (fuel : Nat) (st : Feijoa.Frontend.Surface.ElabState) (t z : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st t = .ok z →
+      ∀ (id : Nat) (m : Feijoa.Frontend.Surface.MetaEntry) (sol : Feijoa.Frontend.Surface.ETm),
+        Feijoa.Frontend.Surface.lookupMeta st id = some m → m.sol = some sol → z.occursMeta id = false :=
+  Feijoa.Frontend.Surface.zonk_ok_zonked
 
 -- Issue #100: `.letIn`'s tail keeps the β-redex or returns a term with no solved term metavariable.
 example :
-    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
-      (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
-      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.V2.ETm)
-      (expected? : Option Feijoa.Frontend.V2.ETm) (bZ vZ : Feijoa.Frontend.V2.ETm),
-      Feijoa.Frontend.V2.zonk fuel st2 body' = .ok bZ → Feijoa.Frontend.V2.zonk fuel st2 eVal' = .ok vZ →
-      (annotated = true → ∃ AZ, Feijoa.Frontend.V2.zonk fuel st2 A' = .ok AZ) →
-      (∃ nm, (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
+      (expected? : Option Feijoa.Frontend.Surface.ETm) (bZ vZ : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ → Feijoa.Frontend.Surface.zonk fuel st2 eVal' = .ok vZ →
+      (annotated = true → ∃ AZ, Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ) →
+      (∃ nm, (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
           body' bodyTy expected?).1 =
         .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal') ∨
-      ∀ (id : Nat) (m : Feijoa.Frontend.V2.MetaEntry) (sol : Feijoa.Frontend.V2.ETm),
-        Feijoa.Frontend.V2.lookupMeta st2 id = some m → m.sol = some sol →
-        (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
+      ∀ (id : Nat) (m : Feijoa.Frontend.Surface.MetaEntry) (sol : Feijoa.Frontend.Surface.ETm),
+        Feijoa.Frontend.Surface.lookupMeta st2 id = some m → m.sol = some sol →
+        (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
           bodyTy expected?).1.occursMeta id = false :=
-  Feijoa.Frontend.V2.finishLetIn_body_zonked
+  Feijoa.Frontend.Surface.finishLetIn_body_zonked
 
 -- Issue #100: with no expected type, `.letIn`'s returned type has no solved term metavariable.
 example :
-    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
-      (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
-      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.V2.ETm)
-      (tZ vZ : Feijoa.Frontend.V2.ETm),
-      Feijoa.Frontend.V2.zonk fuel st2 bodyTy = .ok tZ → Feijoa.Frontend.V2.zonk fuel st2 eVal' = .ok vZ →
-      ∀ (id : Nat) (m : Feijoa.Frontend.V2.MetaEntry) (sol : Feijoa.Frontend.V2.ETm),
-        Feijoa.Frontend.V2.lookupMeta st2 id = some m → m.sol = some sol →
-        (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
+      (tZ vZ : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st2 bodyTy = .ok tZ → Feijoa.Frontend.Surface.zonk fuel st2 eVal' = .ok vZ →
+      ∀ (id : Nat) (m : Feijoa.Frontend.Surface.MetaEntry) (sol : Feijoa.Frontend.Surface.ETm),
+        Feijoa.Frontend.Surface.lookupMeta st2 id = some m → m.sol = some sol →
+        (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
           bodyTy none).2.occursMeta id = false :=
-  Feijoa.Frontend.V2.finishLetIn_retTy_zonked
+  Feijoa.Frontend.Surface.finishLetIn_retTy_zonked
 
 -- Issue #100: `.letIn`'s tail keeps the β-redex or adds one value copy per use in the zonked body.
 example :
-    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
-      (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
-      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.V2.ETm)
-      (expected? : Option Feijoa.Frontend.V2.ETm) (bZ vZ AZ : Feijoa.Frontend.V2.ETm),
-      Feijoa.Frontend.V2.zonk fuel st2 body' = .ok bZ → Feijoa.Frontend.V2.zonk fuel st2 eVal' = .ok vZ →
-      (annotated = true → Feijoa.Frontend.V2.zonk fuel st2 A' = .ok AZ) →
-      (∃ nm, (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
+      (expected? : Option Feijoa.Frontend.Surface.ETm) (bZ vZ AZ : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ → Feijoa.Frontend.Surface.zonk fuel st2 eVal' = .ok vZ →
+      (annotated = true → Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ) →
+      (∃ nm, (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
           body' bodyTy expected?).1 =
         .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal') ∨
-      (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
+      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
           bodyTy expected?).1.size ≤
         bZ.size + bZ.countVar 0 * (if annotated then vZ.size + AZ.size + 1 else vZ.size) :=
-  Feijoa.Frontend.V2.finishLetIn_size_le
+  Feijoa.Frontend.Surface.finishLetIn_size_le
 
 -- Issue #98: single-pass `scanVarUsage` counts occurrences identically to `ETm.countVar`.
 example :
-    ∀ (whnfFuel : Nat) (globals : List Feijoa.Frontend.V2.GlobalInfo)
-      (st : Feijoa.Frontend.V2.ElabState) (lctx : List Feijoa.Frontend.V2.LocalEntry)
-      (target : Nat) (t : Feijoa.Frontend.V2.ETm),
-      (Feijoa.Frontend.V2.scanVarUsage whnfFuel globals st lctx target t).count =
+    ∀ (whnfFuel : Nat) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (st : Feijoa.Frontend.Surface.ElabState) (lctx : List Feijoa.Frontend.Surface.LocalEntry)
+      (target : Nat) (t : Feijoa.Frontend.Surface.ETm),
+      (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t).count =
         t.countVar target :=
-  Feijoa.Frontend.V2.scanVarUsage_count_eq_countVar
+  Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar
 
--- Issue #98: on `zonk`-produced inputs (as passed by `elabV2Term`), `finishLetIn` leaves zero
+-- Issue #98: on `zonk`-produced inputs (as passed by `elabSurfaceTerm`), `finishLetIn` leaves zero
 -- solved term metavariables on BOTH the β-sharing branch and the zeta-expansion branch.
 example :
-    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
-      (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
       (decl x : Feijoa.Frontend.Name) (annotated : Bool)
-      (A0 v0 b0 t0 A' eVal' body' bodyTy : Feijoa.Frontend.V2.ETm)
-      (expected? : Option Feijoa.Frontend.V2.ETm),
-      Feijoa.Frontend.V2.zonk fuel st2 A0 = .ok A' →
-      Feijoa.Frontend.V2.zonk fuel st2 v0 = .ok eVal' →
-      Feijoa.Frontend.V2.zonk fuel st2 b0 = .ok body' →
-      Feijoa.Frontend.V2.zonk fuel st2 t0 = .ok bodyTy →
-      ∀ (id : Nat) (m : Feijoa.Frontend.V2.MetaEntry) (sol : Feijoa.Frontend.V2.ETm),
-        Feijoa.Frontend.V2.lookupMeta st2 id = some m → m.sol = some sol →
-        (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+      (A0 v0 b0 t0 A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
+      (expected? : Option Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st2 A0 = .ok A' →
+      Feijoa.Frontend.Surface.zonk fuel st2 v0 = .ok eVal' →
+      Feijoa.Frontend.Surface.zonk fuel st2 b0 = .ok body' →
+      Feijoa.Frontend.Surface.zonk fuel st2 t0 = .ok bodyTy →
+      ∀ (id : Nat) (m : Feijoa.Frontend.Surface.MetaEntry) (sol : Feijoa.Frontend.Surface.ETm),
+        Feijoa.Frontend.Surface.lookupMeta st2 id = some m → m.sol = some sol →
+        (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
           body' bodyTy expected?).1.occursMeta id = false :=
-  Feijoa.Frontend.V2.finishLetIn_zonked_all
+  Feijoa.Frontend.Surface.finishLetIn_zonked_all
 
 -- Issue #98: multi-use non-dependent `let` bindings take the β-sharing branch with strictly linear
 -- output size `body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4`.
 example :
-    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
-      (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
       (decl x : Feijoa.Frontend.Name) (annotated : Bool)
-      (A' eVal' body' bodyTy : Feijoa.Frontend.V2.ETm) (expected? : Option Feijoa.Frontend.V2.ETm)
-      (AZ bZ tZ : Feijoa.Frontend.V2.ETm),
-      Feijoa.Frontend.V2.zonk fuel st2 A' = .ok AZ →
-      Feijoa.Frontend.V2.zonk fuel st2 body' = .ok bZ →
-      Feijoa.Frontend.V2.zonk fuel st2 bodyTy = .ok tZ →
+      (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm) (expected? : Option Feijoa.Frontend.Surface.ETm)
+      (AZ bZ tZ : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 bodyTy = .ok tZ →
       2 ≤ bZ.countVar 0 →
       AZ.hasAnyMeta = false →
       tZ.hasAnyMeta = false →
       tZ.countVar 0 = 0 →
-      (Feijoa.Frontend.V2.scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
+      (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
         0 bZ).depUse = false →
-      (match (Feijoa.Frontend.V2.scanVarUsage fuel globals st2
+      (match (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2
         ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ).ty? with
         | some tyS => tyS.countVar 0 == 0 | none => true) = true →
-      (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
         body' bodyTy expected?).1.size =
         body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 :=
-  Feijoa.Frontend.V2.finishLetIn_shares_size_eq
+  Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
 
 example :
     ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
@@ -1316,13 +1316,13 @@ example :
 #print axioms Feijoa.Syntax.Tm.beqFast_eq
 #print axioms Feijoa.Syntax.Ty.tsubstFast_size_le
 #print axioms Feijoa.Syntax.Tm.tsubstFast_size_le
-#print axioms Feijoa.Frontend.V2.zonk_ok_zonked
-#print axioms Feijoa.Frontend.V2.finishLetIn_body_zonked
-#print axioms Feijoa.Frontend.V2.finishLetIn_retTy_zonked
-#print axioms Feijoa.Frontend.V2.finishLetIn_size_le
-#print axioms Feijoa.Frontend.V2.scanVarUsage_count_eq_countVar
-#print axioms Feijoa.Frontend.V2.finishLetIn_zonked_all
-#print axioms Feijoa.Frontend.V2.finishLetIn_shares_size_eq
+#print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
+#print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
+#print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked
+#print axioms Feijoa.Frontend.Surface.finishLetIn_size_le
+#print axioms Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar
+#print axioms Feijoa.Frontend.Surface.finishLetIn_zonked_all
+#print axioms Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
 #print axioms Feijoa.Syntax.Lvl.leDec_iff
 #print axioms Feijoa.Syntax.Lvl.eqDec_iff
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff
@@ -2196,23 +2196,23 @@ example :
 /-! ## Layer 5: Checking Core Modules -/
 
 example :
-    ∀ {mods : List Feijoa.Frontend.SModule} {fuel : Nat}
+    ∀ {mods : List Feijoa.Frontend.CoreModule} {fuel : Nat}
       {report : Feijoa.Frontend.CheckCharReport},
-      Feijoa.Frontend.checkSModules mods fuel = .ok report →
+      Feijoa.Frontend.checkCoreModules mods fuel = .ok report →
       (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧
       (∀ e ∈ report.syms, ∃ cd ∈ report.decls,
         cd.mod = e.mod ∧ cd.source.name = e.name ∧ cd.declId = e.declId ∧
         cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) :=
-  @Feijoa.Frontend.checkSModules_syms_sound
+  @Feijoa.Frontend.checkCoreModules_syms_sound
 
-#print axioms Feijoa.Frontend.checkSModules_syms_sound
+#print axioms Feijoa.Frontend.checkCoreModules_syms_sound
 
-/-! ## `V2` Ergonomic Front End (`Feijoa.Frontend.V2`, ADR-15) -/
+/-! ## Surface Front End (`Feijoa.Frontend.Surface`, ADR-15) -/
 
 example :
-    ∀ {mods : List Feijoa.Frontend.SModule} {fuel : Nat}
+    ∀ {mods : List Feijoa.Frontend.CoreModule} {fuel : Nat}
       {report : Feijoa.Frontend.CheckCharReport},
-      Feijoa.Frontend.checkSModules mods fuel = .ok report →
+      Feijoa.Frontend.checkCoreModules mods fuel = .ok report →
       report.modules = mods ∧
       (report.decls.map (fun cd => (cd.mod, cd.source)) =
         Feijoa.Frontend.allSourceDecls mods ∧
@@ -2225,61 +2225,61 @@ example :
       (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
        ∀ cd ∈ report.decls,
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
-  @Feijoa.Frontend.checkSModules_sound
+  @Feijoa.Frontend.checkCoreModules_sound
 
 example :
-    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.V2.V2MetaEnv}
-      {m2 : Feijoa.Frontend.V2.V2Module} {m1 : Feijoa.Frontend.SModule},
-      Feijoa.Frontend.V2.checkV2ModMatches fuel env m2 m1 = .ok env' →
-      Feijoa.Frontend.V2.V2ModMatches env m2 m1 env' :=
-  @Feijoa.Frontend.V2.checkV2ModMatches_sound
+    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+      {m2 : Feijoa.Frontend.Surface.SurfaceModule} {m1 : Feijoa.Frontend.CoreModule},
+      Feijoa.Frontend.Surface.checkSurfaceModMatches fuel env m2 m1 = .ok env' →
+      Feijoa.Frontend.Surface.SurfaceModMatches env m2 m1 env' :=
+  @Feijoa.Frontend.Surface.checkSurfaceModMatches_sound
 
 example :
-    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.V2.V2MetaEnv}
-      {ms2 : List Feijoa.Frontend.V2.V2Module} {ms1 : List Feijoa.Frontend.SModule},
-      Feijoa.Frontend.V2.checkV2ModsMatches fuel env ms2 ms1 = .ok env' →
-      Feijoa.Frontend.V2.V2ModsMatch env ms2 ms1 env' :=
-  @Feijoa.Frontend.V2.checkV2ModsMatches_sound
+    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+      {ms2 : List Feijoa.Frontend.Surface.SurfaceModule} {ms1 : List Feijoa.Frontend.CoreModule},
+      Feijoa.Frontend.Surface.checkSurfaceModsMatches fuel env ms2 ms1 = .ok env' →
+      Feijoa.Frontend.Surface.SurfaceModsMatch env ms2 ms1 env' :=
+  @Feijoa.Frontend.Surface.checkSurfaceModsMatches_sound
 
 example :
-    ∀ {ctx : Feijoa.Frontend.V2.ValCtx} {e : Feijoa.Frontend.V2.V2Expr}
-      {v1 : Feijoa.Frontend.SExpr}
-      {rec? : Option Feijoa.Frontend.V2.RecBindInfo}
+    ∀ {ctx : Feijoa.Frontend.Surface.ValCtx} {e : Feijoa.Frontend.Surface.SurfaceExpr}
+      {v1 : Feijoa.Frontend.CoreExpr}
+      {rec? : Option Feijoa.Frontend.Surface.RecBindInfo}
       {d2 : List (Feijoa.Frontend.Name × Nat)}
-      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)}
-      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V2Slot)}
-      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)},
+      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)}
+      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.SurfaceSlot)}
+      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)},
       ctx.tctx = t1.map Prod.fst →
-      (∀ i, Feijoa.Frontend.V2.v2DimOccurs i e = true →
-        Feijoa.Frontend.V2.resolveV1 d1 i = some (Feijoa.Frontend.V2.resolveV2Dim d2 i)) →
-      (∀ y, Feijoa.Frontend.V2.v2VarFree y e = true →
-        Feijoa.Frontend.V2.NameOk d1 t1 ctx.letEnv t2 y) →
-      Feijoa.Frontend.V2.RecOptAligned ctx.recCtx rec? t2 t1 →
-      Feijoa.Frontend.V2.V2Matches ctx e v1 →
-      Feijoa.Frontend.V2.BindingPreserved rec? d2 d1 t2 t1 e v1 :=
-  @Feijoa.Frontend.V2.v2Matches_preserves_binding
+      (∀ i, Feijoa.Frontend.Surface.surfaceDimOccurs i e = true →
+        Feijoa.Frontend.Surface.resolveCore d1 i = some (Feijoa.Frontend.Surface.resolveSurfaceDim d2 i)) →
+      (∀ y, Feijoa.Frontend.Surface.surfaceVarFree y e = true →
+        Feijoa.Frontend.Surface.NameOk d1 t1 ctx.letEnv t2 y) →
+      Feijoa.Frontend.Surface.RecOptAligned ctx.recCtx rec? t2 t1 →
+      Feijoa.Frontend.Surface.SurfaceMatches ctx e v1 →
+      Feijoa.Frontend.Surface.BindingPreserved rec? d2 d1 t2 t1 e v1 :=
+  @Feijoa.Frontend.Surface.surfaceMatches_preserves_binding
 
 example :
     ∀ {a b : Feijoa.Frontend.SLvl},
-      Feijoa.Frontend.V2.sLvlEqv a b = true ↔
+      Feijoa.Frontend.Surface.sLvlEqv a b = true ↔
         ∀ ρ : Feijoa.Frontend.Name → Nat,
-          Feijoa.Frontend.V2.sLvlEval ρ a = Feijoa.Frontend.V2.sLvlEval ρ b :=
-  @Feijoa.Frontend.V2.sLvlEqv_iff
+          Feijoa.Frontend.Surface.sLvlEval ρ a = Feijoa.Frontend.Surface.sLvlEval ρ b :=
+  @Feijoa.Frontend.Surface.sLvlEqv_iff
 
 example :
     ∀ {lctx : List Feijoa.Frontend.Name} {a b : Feijoa.Frontend.SLvl}
       {la lb : Feijoa.Syntax.Lvl},
-      Feijoa.Frontend.V2.sLvlEqv a b = true →
+      Feijoa.Frontend.Surface.sLvlEqv a b = true →
       Feijoa.Frontend.ElabLvl lctx a la → Feijoa.Frontend.ElabLvl lctx b lb →
       Feijoa.Syntax.Lvl.Eqv la lb :=
-  @Feijoa.Frontend.V2.sLvlEqv_elabLvl
+  @Feijoa.Frontend.Surface.sLvlEqv_elabLvl
 
 example :
-    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.V2.V2MetaEnv}
-      {ms2 : List Feijoa.Frontend.V2.V2Module} {ms1 : List Feijoa.Frontend.SModule},
-      Feijoa.Frontend.V2.checkV2ModsMatches fuel env ms2 ms1 = .ok env' →
-      Feijoa.Frontend.V2.V2ModsBindingPreserved ms2 ms1 :=
-  @Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding
+    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+      {ms2 : List Feijoa.Frontend.Surface.SurfaceModule} {ms1 : List Feijoa.Frontend.CoreModule},
+      Feijoa.Frontend.Surface.checkSurfaceModsMatches fuel env ms2 ms1 = .ok env' →
+      Feijoa.Frontend.Surface.SurfaceModsBindingPreserved ms2 ms1 :=
+  @Feijoa.Frontend.Surface.checkSurfaceModsMatches_preserves_binding
 
 -- Issue #98: core cubical typing and judgmental zeta-equivalence of the non-dependent shared `let` β-redex.
 example :
@@ -2292,175 +2292,175 @@ example :
       Feijoa.Rules.HasType S Φ Γ v A →
       Feijoa.Rules.HasType S Φ Γ (.app (.ann (.lam A b) (.pi A B.tshift)) v) B ∧
         Feijoa.Rules.TmEq S Φ Γ (.app (.ann (.lam A b) (.pi A B.tshift)) v) (b.tsubst1 v) B :=
-  @Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta
+  @Feijoa.Frontend.Surface.letBetaAnn_tmEq_zeta
 
--- Issue #98 (`PLAN.md` item 3): verified `V2` validator acceptance and binding preservation for `letBetaAnn`.
+-- Issue #98 (`PLAN.md` item 3): verified surface validator acceptance and binding preservation for `letBetaAnn`.
 example :
-    ∀ {fuel : Nat} {ctx : Feijoa.Frontend.V2.ValCtx} {x : Feijoa.Frontend.Name}
-      {ty? : Option Feijoa.Frontend.V2.V2Expr} {e body : Feijoa.Frontend.V2.V2Expr}
-      {A' body' B' e' : Feijoa.Frontend.SExpr}
-      {rec? : Option Feijoa.Frontend.V2.RecBindInfo}
+    ∀ {fuel : Nat} {ctx : Feijoa.Frontend.Surface.ValCtx} {x : Feijoa.Frontend.Name}
+      {ty? : Option Feijoa.Frontend.Surface.SurfaceExpr} {e body : Feijoa.Frontend.Surface.SurfaceExpr}
+      {A' body' B' e' : Feijoa.Frontend.CoreExpr}
+      {rec? : Option Feijoa.Frontend.Surface.RecBindInfo}
       {d2 : List (Feijoa.Frontend.Name × Nat)}
-      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)}
-      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V2Slot)}
-      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)},
-      Feijoa.Frontend.V2.checkOpt (Feijoa.Frontend.V2.checkV2Matches fuel) ctx ty? A' = true →
-      Feijoa.Frontend.V2.checkV2Matches fuel ctx e e' = true →
-      Feijoa.Frontend.V2.checkV2Matches fuel (ctx.bindVar x) body body' = true →
+      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)}
+      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.SurfaceSlot)}
+      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)},
+      Feijoa.Frontend.Surface.checkOpt (Feijoa.Frontend.Surface.checkSurfaceMatches fuel) ctx ty? A' = true →
+      Feijoa.Frontend.Surface.checkSurfaceMatches fuel ctx e e' = true →
+      Feijoa.Frontend.Surface.checkSurfaceMatches fuel (ctx.bindVar x) body body' = true →
       ctx.tctx = t1.map Prod.fst →
-      (∀ i, Feijoa.Frontend.V2.v2DimOccurs i (.letIn x ty? e body) = true →
-        Feijoa.Frontend.V2.resolveV1 d1 i = some (Feijoa.Frontend.V2.resolveV2Dim d2 i)) →
-      (∀ y, Feijoa.Frontend.V2.v2VarFree y (.letIn x ty? e body) = true →
-        Feijoa.Frontend.V2.NameOk d1 t1 ctx.letEnv t2 y) →
-      Feijoa.Frontend.V2.RecOptAligned ctx.recCtx rec? t2 t1 →
-      Feijoa.Frontend.V2.checkV2Matches (fuel + 1) ctx (.letIn x ty? e body)
+      (∀ i, Feijoa.Frontend.Surface.surfaceDimOccurs i (.letIn x ty? e body) = true →
+        Feijoa.Frontend.Surface.resolveCore d1 i = some (Feijoa.Frontend.Surface.resolveSurfaceDim d2 i)) →
+      (∀ y, Feijoa.Frontend.Surface.surfaceVarFree y (.letIn x ty? e body) = true →
+        Feijoa.Frontend.Surface.NameOk d1 t1 ctx.letEnv t2 y) →
+      Feijoa.Frontend.Surface.RecOptAligned ctx.recCtx rec? t2 t1 →
+      Feijoa.Frontend.Surface.checkSurfaceMatches (fuel + 1) ctx (.letIn x ty? e body)
           (.app (.ann (.lam x A' body') B') e') = true ∧
-        Feijoa.Frontend.V2.BindingPreserved rec? d2 d1 t2 t1 (.letIn x ty? e body)
+        Feijoa.Frontend.Surface.BindingPreserved rec? d2 d1 t2 t1 (.letIn x ty? e body)
           (.app (.ann (.lam x A' body') B') e') :=
-  @Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding
+  @Feijoa.Frontend.Surface.checkSurfaceMatches_letBetaAnn_preserves_binding
 
--- Issue #252: `v2DimOccurs` prunes α-bound dimension binders and `letEnvBindDim` blocks iff free.
+-- Issue #252: `surfaceDimOccurs` prunes α-bound dimension binders and `letEnvBindDim` blocks iff free.
 example :
     ∀ (i x : Feijoa.Frontend.Name)
-      (u A a0 a1 b l sc : Feijoa.Frontend.V2.V2Expr)
-      (m? : Option (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V2Expr))
-      (r r' : Feijoa.Frontend.SDim) (rhs : Feijoa.Frontend.V2.V2Expr)
-      (rc? : Option Feijoa.Frontend.V2.RecCtx)
-      (env : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.LetSlot)),
-      Feijoa.Frontend.V2.v2DimOccurs i (.plam i u) = false ∧
-      (Feijoa.Frontend.V2.v2DimOccurs i a0 = false →
-        Feijoa.Frontend.V2.v2DimOccurs i a1 = false →
-        Feijoa.Frontend.V2.v2DimOccurs i (.pathP i A a0 a1) = false) ∧
-      (Feijoa.Frontend.V2.sDimHasVar i r = false →
-        Feijoa.Frontend.V2.sDimHasVar i r' = false →
-        Feijoa.Frontend.V2.v2DimOccurs i b = false →
-        Feijoa.Frontend.V2.v2DimOccurs i (.coe i A r r' b) = false) ∧
-      (Feijoa.Frontend.V2.v2DimOccurs i sc = false →
-        Feijoa.Frontend.V2.v2MotiveDimOccurs i m? = false →
-        Feijoa.Frontend.V2.v2DimOccurs i b = false →
-        Feijoa.Frontend.V2.v2DimOccurs i (.matchExpr sc m? [(.pBase, b), (.pLoop i, l)]) = false) ∧
-      (Feijoa.Frontend.V2.v2DimOccurs i rhs = false →
-        Feijoa.Frontend.V2.letEnvBindDim i ((x, .zeta rhs rc?) :: env) =
-          (x, .zeta rhs rc?) :: Feijoa.Frontend.V2.letEnvBindDim i env) ∧
-      (Feijoa.Frontend.V2.v2DimOccurs i rhs = true →
-        Feijoa.Frontend.V2.letEnvBindDim i ((x, .zeta rhs rc?) :: env) =
-          (x, .blocked) :: Feijoa.Frontend.V2.letEnvBindDim i env) :=
-  @Feijoa.Frontend.V2.v2DimOccurs_bound_self
+      (u A a0 a1 b l sc : Feijoa.Frontend.Surface.SurfaceExpr)
+      (m? : Option (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.SurfaceExpr))
+      (r r' : Feijoa.Frontend.SDim) (rhs : Feijoa.Frontend.Surface.SurfaceExpr)
+      (rc? : Option Feijoa.Frontend.Surface.RecCtx)
+      (env : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.LetSlot)),
+      Feijoa.Frontend.Surface.surfaceDimOccurs i (.plam i u) = false ∧
+      (Feijoa.Frontend.Surface.surfaceDimOccurs i a0 = false →
+        Feijoa.Frontend.Surface.surfaceDimOccurs i a1 = false →
+        Feijoa.Frontend.Surface.surfaceDimOccurs i (.pathP i A a0 a1) = false) ∧
+      (Feijoa.Frontend.Surface.sDimHasVar i r = false →
+        Feijoa.Frontend.Surface.sDimHasVar i r' = false →
+        Feijoa.Frontend.Surface.surfaceDimOccurs i b = false →
+        Feijoa.Frontend.Surface.surfaceDimOccurs i (.coe i A r r' b) = false) ∧
+      (Feijoa.Frontend.Surface.surfaceDimOccurs i sc = false →
+        Feijoa.Frontend.Surface.surfaceMotiveDimOccurs i m? = false →
+        Feijoa.Frontend.Surface.surfaceDimOccurs i b = false →
+        Feijoa.Frontend.Surface.surfaceDimOccurs i (.matchExpr sc m? [(.pBase, b), (.pLoop i, l)]) = false) ∧
+      (Feijoa.Frontend.Surface.surfaceDimOccurs i rhs = false →
+        Feijoa.Frontend.Surface.letEnvBindDim i ((x, .zeta rhs rc?) :: env) =
+          (x, .zeta rhs rc?) :: Feijoa.Frontend.Surface.letEnvBindDim i env) ∧
+      (Feijoa.Frontend.Surface.surfaceDimOccurs i rhs = true →
+        Feijoa.Frontend.Surface.letEnvBindDim i ((x, .zeta rhs rc?) :: env) =
+          (x, .blocked) :: Feijoa.Frontend.Surface.letEnvBindDim i env) :=
+  @Feijoa.Frontend.Surface.surfaceDimOccurs_bound_self
 
--- Issue #252: verified `V2` validator acceptance and binding preservation for zeta-`let` binding `<i> u` under outer `<i>`.
+-- Issue #252: verified surface validator acceptance and binding preservation for zeta-`let` binding `<i> u` under outer `<i>`.
 example :
-    ∀ {fuel : Nat} {ctx : Feijoa.Frontend.V2.ValCtx} {x i : Feijoa.Frontend.Name}
-      {ty? : Option Feijoa.Frontend.V2.V2Expr} {u body : Feijoa.Frontend.V2.V2Expr}
-      {body' : Feijoa.Frontend.SExpr}
-      {rec? : Option Feijoa.Frontend.V2.RecBindInfo}
+    ∀ {fuel : Nat} {ctx : Feijoa.Frontend.Surface.ValCtx} {x i : Feijoa.Frontend.Name}
+      {ty? : Option Feijoa.Frontend.Surface.SurfaceExpr} {u body : Feijoa.Frontend.Surface.SurfaceExpr}
+      {body' : Feijoa.Frontend.CoreExpr}
+      {rec? : Option Feijoa.Frontend.Surface.RecBindInfo}
       {d2 : List (Feijoa.Frontend.Name × Nat)}
-      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)}
-      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V2Slot)}
-      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)},
-      Feijoa.Frontend.V2.v2OptDimOccurs i ty? = false →
-      Feijoa.Frontend.V2.v2VarFree x body = true →
-      Feijoa.Frontend.V2.checkV2Matches fuel
+      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)}
+      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.SurfaceSlot)}
+      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)},
+      Feijoa.Frontend.Surface.surfaceOptDimOccurs i ty? = false →
+      Feijoa.Frontend.Surface.surfaceVarFree x body = true →
+      Feijoa.Frontend.Surface.checkSurfaceMatches fuel
         { ctx with
-          letEnv := (x, .zeta (Feijoa.Frontend.V2.letRhsExpr ty? (.plam i u)) ctx.recCtx) ::
-            Feijoa.Frontend.V2.letEnvBindDim i ctx.letEnv
-          recCtx := Feijoa.Frontend.V2.clearRecOn x ctx.recCtx }
+          letEnv := (x, .zeta (Feijoa.Frontend.Surface.letRhsExpr ty? (.plam i u)) ctx.recCtx) ::
+            Feijoa.Frontend.Surface.letEnvBindDim i ctx.letEnv
+          recCtx := Feijoa.Frontend.Surface.clearRecOn x ctx.recCtx }
         body body' = true →
       ctx.tctx = t1.map Prod.fst →
-      (∀ j, Feijoa.Frontend.V2.v2DimOccurs j (.letIn x ty? (.plam i u) (.plam i body)) = true →
-        Feijoa.Frontend.V2.resolveV1 d1 j = some (Feijoa.Frontend.V2.resolveV2Dim d2 j)) →
-      (∀ y, Feijoa.Frontend.V2.v2VarFree y (.letIn x ty? (.plam i u) (.plam i body)) = true →
-        Feijoa.Frontend.V2.NameOk d1 t1 ctx.letEnv t2 y) →
-      Feijoa.Frontend.V2.RecOptAligned ctx.recCtx rec? t2 t1 →
-      Feijoa.Frontend.V2.checkV2Matches (fuel + 2) ctx (.letIn x ty? (.plam i u) (.plam i body))
+      (∀ j, Feijoa.Frontend.Surface.surfaceDimOccurs j (.letIn x ty? (.plam i u) (.plam i body)) = true →
+        Feijoa.Frontend.Surface.resolveCore d1 j = some (Feijoa.Frontend.Surface.resolveSurfaceDim d2 j)) →
+      (∀ y, Feijoa.Frontend.Surface.surfaceVarFree y (.letIn x ty? (.plam i u) (.plam i body)) = true →
+        Feijoa.Frontend.Surface.NameOk d1 t1 ctx.letEnv t2 y) →
+      Feijoa.Frontend.Surface.RecOptAligned ctx.recCtx rec? t2 t1 →
+      Feijoa.Frontend.Surface.checkSurfaceMatches (fuel + 2) ctx (.letIn x ty? (.plam i u) (.plam i body))
           (.plam i body') = true ∧
-        Feijoa.Frontend.V2.BindingPreserved rec? d2 d1 t2 t1 (.letIn x ty? (.plam i u) (.plam i body))
+        Feijoa.Frontend.Surface.BindingPreserved rec? d2 d1 t2 t1 (.letIn x ty? (.plam i u) (.plam i body))
           (.plam i body') :=
-  @Feijoa.Frontend.V2.checkV2Matches_letZeta_boundDim_preserves_binding
+  @Feijoa.Frontend.Surface.checkSurfaceMatches_letZeta_boundDim_preserves_binding
 
 example :
-    ∀ {fuel : Nat} {v2Mods : List Feijoa.Frontend.V2.V2Module}
-      {v1Mods : List Feijoa.Frontend.SModule}
-      {env : Feijoa.Frontend.V2.V2MetaEnv} {report : Feijoa.Frontend.CheckCharReport},
-      Feijoa.Frontend.V2.checkV2ValidatedModules fuel v2Mods v1Mods = .ok (env, report) →
-      Feijoa.Frontend.V2.V2ModsMatch [] v2Mods v1Mods env ∧
-      report.modules = v1Mods ∧
+    ∀ {fuel : Nat} {surfaceMods : List Feijoa.Frontend.Surface.SurfaceModule}
+      {coreMods : List Feijoa.Frontend.CoreModule}
+      {env : Feijoa.Frontend.Surface.SurfaceMetaEnv} {report : Feijoa.Frontend.CheckCharReport},
+      Feijoa.Frontend.Surface.checkSurfaceValidatedModules fuel surfaceMods coreMods = .ok (env, report) →
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] surfaceMods coreMods env ∧
+      report.modules = coreMods ∧
       (report.decls.map (fun cd => (cd.mod, cd.source)) =
-        Feijoa.Frontend.allSourceDecls v1Mods ∧
+        Feijoa.Frontend.allSourceDecls coreMods ∧
        report.sig.len = report.decls.length) ∧
       (∀ cd ∈ report.decls,
         report.sig.lookup cd.declId = some cd.core ∧
         Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-        (∃ m ∈ v1Mods, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+        (∃ m ∈ coreMods, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
       Feijoa.Rules.SigWf report.sig ∧
       (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
        ∀ cd ∈ report.decls,
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
-  @Feijoa.Frontend.V2.checkV2ValidatedModules_sound
+  @Feijoa.Frontend.Surface.checkSurfaceValidatedModules_sound
 
 example :
     ∀ {fuel : Nat} {files : Feijoa.Frontend.ModName → Option (List Char)}
-      {root : Feijoa.Frontend.ModName} {mods : List Feijoa.Frontend.V2.V2Module},
-      Feijoa.Frontend.V2.loadV2ModuleGraph fuel files root = .ok mods →
-      Feijoa.Frontend.V2.V2ModuleGraphValid files root mods ∧
-      (∀ m ∈ mods, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.V2.ParsesV2CharSource cs m) :=
-  @Feijoa.Frontend.V2.loadV2ModuleGraph_sound
+      {root : Feijoa.Frontend.ModName} {mods : List Feijoa.Frontend.Surface.SurfaceModule},
+      Feijoa.Frontend.Surface.loadSurfaceModuleGraph fuel files root = .ok mods →
+      Feijoa.Frontend.Surface.SurfaceModuleGraphValid files root mods ∧
+      (∀ m ∈ mods, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.Surface.ParsesSurfaceCharSource cs m) :=
+  @Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound
 
 example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
       {root : Feijoa.Frontend.ModName} {fuel : Nat}
-      {report : Feijoa.Frontend.V2.CheckV2Report},
-      Feijoa.Frontend.V2.checkV2CharModules files root fuel = .ok report →
-      Feijoa.Frontend.V2.V2ModuleGraphValid files root report.v2Modules ∧
-      (∀ m ∈ report.v2Modules, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
-      (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
-        Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
-       report.v1Report.sig.len = report.v1Report.decls.length) ∧
-      (∀ cd ∈ report.v1Report.decls,
-        report.v1Report.sig.lookup cd.declId = some cd.core ∧
+      {report : Feijoa.Frontend.Surface.CheckSurfaceReport},
+      Feijoa.Frontend.Surface.checkSurfaceCharModules files root fuel = .ok report →
+      Feijoa.Frontend.Surface.SurfaceModuleGraphValid files root report.surfaceModules ∧
+      (∀ m ∈ report.surfaceModules, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.Surface.ParsesSurfaceCharSource cs m) ∧
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] report.surfaceModules report.coreReport.modules report.metaEnv ∧
+      (report.coreReport.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.coreReport.modules ∧
+       report.coreReport.sig.len = report.coreReport.decls.length) ∧
+      (∀ cd ∈ report.coreReport.decls,
+        report.coreReport.sig.lookup cd.declId = some cd.core ∧
         Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-        (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-      Feijoa.Rules.SigWf report.v1Report.sig ∧
-      (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
-       ∀ cd ∈ report.v1Report.decls,
-         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
-  @Feijoa.Frontend.V2.checkV2CharModules_sound
+        (∃ m ∈ report.coreReport.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.coreReport.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.coreReport.sig report.coreReport.ledger ∧
+       ∀ cd ∈ report.coreReport.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.coreReport.ledger cd.declId) :=
+  @Feijoa.Frontend.Surface.checkSurfaceCharModules_sound
 
 -- ADR-19 stages 1 and 3 (issues #383, #385): an instance slot of an accepted module holds a
 -- hypothesis, a declared structure projection of an admitted fill, or a declared instance applied
--- to admitted fills at its instance binders; `checkV2Args_sound` uses it for `.inst`.
+-- to admitted fills at its instance binders; `checkSurfaceArgs_sound` uses it for `.inst`.
 example :
-    ∀ {ctx : Feijoa.Frontend.V2.ValCtx} {fuel : Nat} {a : Feijoa.Frontend.SExpr},
-      Feijoa.Frontend.V2.checkV2InstFill ctx fuel a = true →
-      Feijoa.Frontend.V2.V2InstFill ctx a :=
-  @Feijoa.Frontend.V2.checkV2InstFill_sound
+    ∀ {ctx : Feijoa.Frontend.Surface.ValCtx} {fuel : Nat} {a : Feijoa.Frontend.CoreExpr},
+      Feijoa.Frontend.Surface.checkSurfaceInstFill ctx fuel a = true →
+      Feijoa.Frontend.Surface.SurfaceInstFill ctx a :=
+  @Feijoa.Frontend.Surface.checkSurfaceInstFill_sound
 
--- ADR-19 stage 3 (issue #385): the head `V2InstFill.inst` admits is a global of the current or an
--- imported module whose `V2MetaEntry` is declared an instance, with that entry's binder modes.
+-- ADR-19 stage 3 (issue #385): the head `SurfaceInstFill.inst` admits is a global of the current or an
+-- imported module whose `SurfaceMetaEntry` is declared an instance, with that entry's binder modes.
 example :
-    ∀ {env : Feijoa.Frontend.V2.V2MetaEnv} {curMod : Feijoa.Frontend.ModName}
-      {impMods : List Feijoa.Frontend.ModName} {v1 : Feijoa.Frontend.SExpr}
-      {ms : List Feijoa.Frontend.V2.BinderMode} {args : List Feijoa.Frontend.SExpr},
-      Feijoa.Frontend.V2.peelInstApp env curMod impMods v1 = some (ms, args) →
-      Feijoa.Frontend.V2.InstAppMatches env curMod impMods ms args v1 :=
-  @Feijoa.Frontend.V2.peelInstApp_sound
+    ∀ {env : Feijoa.Frontend.Surface.SurfaceMetaEnv} {curMod : Feijoa.Frontend.ModName}
+      {impMods : List Feijoa.Frontend.ModName} {v1 : Feijoa.Frontend.CoreExpr}
+      {ms : List Feijoa.Frontend.Surface.BinderMode} {args : List Feijoa.Frontend.CoreExpr},
+      Feijoa.Frontend.Surface.peelInstApp env curMod impMods v1 = some (ms, args) →
+      Feijoa.Frontend.Surface.InstAppMatches env curMod impMods ms args v1 :=
+  @Feijoa.Frontend.Surface.peelInstApp_sound
 
--- ADR-19 stage 2 (issue #384): an accepted method application is `V2Matches.methodApp`, the one
--- visible structure's projection with its receiver an instance slot; `checkV2Matches_sound` uses it.
+-- ADR-19 stage 2 (issue #384): an accepted method application is `SurfaceMatches.methodApp`, the one
+-- visible structure's projection with its receiver an instance slot; `checkSurfaceMatches_sound` uses it.
 example :
-    ∀ {go : Feijoa.Frontend.V2.ValCtx → Feijoa.Frontend.V2.V2Expr → Feijoa.Frontend.SExpr → Bool},
-      (∀ ctx e v1, go ctx e v1 = true → Feijoa.Frontend.V2.V2Matches ctx e v1) →
-      ∀ {ctx : Feijoa.Frontend.V2.ValCtx} {e : Feijoa.Frontend.V2.V2Expr} {v1 : Feijoa.Frontend.SExpr},
-        Feijoa.Frontend.V2.checkV2MethodApp go ctx e v1 = true →
-        Feijoa.Frontend.V2.V2Matches ctx e v1 :=
-  @Feijoa.Frontend.V2.checkV2MethodApp_sound
+    ∀ {go : Feijoa.Frontend.Surface.ValCtx → Feijoa.Frontend.Surface.SurfaceExpr → Feijoa.Frontend.CoreExpr → Bool},
+      (∀ ctx e v1, go ctx e v1 = true → Feijoa.Frontend.Surface.SurfaceMatches ctx e v1) →
+      ∀ {ctx : Feijoa.Frontend.Surface.ValCtx} {e : Feijoa.Frontend.Surface.SurfaceExpr} {v1 : Feijoa.Frontend.CoreExpr},
+        Feijoa.Frontend.Surface.checkSurfaceMethodApp go ctx e v1 = true →
+        Feijoa.Frontend.Surface.SurfaceMatches ctx e v1 :=
+  @Feijoa.Frontend.Surface.checkSurfaceMethodApp_sound
 
 example :
-    ∀ {pref suffix : List Feijoa.Frontend.SModule} {stPref : Feijoa.Frontend.CheckState}
+    ∀ {pref suffix : List Feijoa.Frontend.CoreModule} {stPref : Feijoa.Frontend.CheckState}
       {fuel : Nat} {report : Feijoa.Frontend.CheckCharReport},
       Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState pref = .ok stPref →
-      Feijoa.Frontend.checkSModulesFrom pref suffix stPref fuel = .ok report →
-      Feijoa.Frontend.checkSModules (pref ++ suffix) fuel = .ok report ∧
+      Feijoa.Frontend.checkCoreModulesFrom pref suffix stPref fuel = .ok report →
+      Feijoa.Frontend.checkCoreModules (pref ++ suffix) fuel = .ok report ∧
       report.modules = pref ++ suffix ∧
       (report.decls.map (fun cd => (cd.mod, cd.source)) =
         Feijoa.Frontend.allSourceDecls (pref ++ suffix) ∧
@@ -2473,18 +2473,18 @@ example :
       (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
        ∀ cd ∈ report.decls,
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
-  @Feijoa.Frontend.checkSModules_resume_sound
+  @Feijoa.Frontend.checkCoreModules_resume_sound
 
 example :
-    ∀ {deps : List Feijoa.Frontend.SModule} {m : Feijoa.Frontend.SModule}
-      {prefDecls tailDecls : List Feijoa.Frontend.SDecl}
+    ∀ {deps : List Feijoa.Frontend.CoreModule} {m : Feijoa.Frontend.CoreModule}
+      {prefDecls tailDecls : List Feijoa.Frontend.CoreDecl}
       {stDeps stDecls : Feijoa.Frontend.CheckState}
       {fuel : Nat} {report : Feijoa.Frontend.CheckCharReport},
       m.decls = prefDecls ++ tailDecls →
       Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState deps = .ok stDeps →
       Feijoa.Frontend.checkModDecls fuel m.name (m.imports.map Prod.snd) stDeps prefDecls = .ok stDecls →
       Feijoa.Frontend.checkDeclPrefixFrom deps m prefDecls tailDecls stDecls fuel = .ok report →
-      Feijoa.Frontend.checkSModules (deps ++ [m]) fuel = .ok report ∧
+      Feijoa.Frontend.checkCoreModules (deps ++ [m]) fuel = .ok report ∧
       report.modules = deps ++ [m] ∧
       (report.decls.map (fun cd => (cd.mod, cd.source)) =
         Feijoa.Frontend.allSourceDecls (deps ++ [m]) ∧
@@ -2501,71 +2501,71 @@ example :
 
 example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
-      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.CoreModule}
       {root : Feijoa.Frontend.ModName} {fuel : Nat}
-      {report : Feijoa.Frontend.V2.CheckV2Report},
-      Feijoa.Frontend.V2.checkV2CharModulesWithHints files hints root fuel = .ok report →
-      Feijoa.Frontend.V2.V2ModuleGraphValid files root report.v2Modules ∧
-      (∀ m ∈ report.v2Modules, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
-      (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
-        Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
-       report.v1Report.sig.len = report.v1Report.decls.length) ∧
-      (∀ cd ∈ report.v1Report.decls,
-        report.v1Report.sig.lookup cd.declId = some cd.core ∧
+      {report : Feijoa.Frontend.Surface.CheckSurfaceReport},
+      Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHints files hints root fuel = .ok report →
+      Feijoa.Frontend.Surface.SurfaceModuleGraphValid files root report.surfaceModules ∧
+      (∀ m ∈ report.surfaceModules, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.Surface.ParsesSurfaceCharSource cs m) ∧
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] report.surfaceModules report.coreReport.modules report.metaEnv ∧
+      (report.coreReport.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.coreReport.modules ∧
+       report.coreReport.sig.len = report.coreReport.decls.length) ∧
+      (∀ cd ∈ report.coreReport.decls,
+        report.coreReport.sig.lookup cd.declId = some cd.core ∧
         Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-        (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-      Feijoa.Rules.SigWf report.v1Report.sig ∧
-      (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
-       ∀ cd ∈ report.v1Report.decls,
-         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
-  @Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound
+        (∃ m ∈ report.coreReport.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.coreReport.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.coreReport.sig report.coreReport.ledger ∧
+       ∀ cd ∈ report.coreReport.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.coreReport.ledger cd.declId) :=
+  @Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHints_sound
 
 -- The strict hint-assisted checker. No command runs it; the tests use it to put a chosen core module
 -- in front of the validator.
 example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
-      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.CoreModule}
       {root : Feijoa.Frontend.ModName} {fuel : Nat}
-      {report : Feijoa.Frontend.V2.CheckV2Report},
-      Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict files hints root fuel = .ok report →
-      Feijoa.Frontend.V2.V2ModuleGraphValid files root report.v2Modules ∧
-      (∀ m ∈ report.v2Modules, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
-      (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
-        Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
-       report.v1Report.sig.len = report.v1Report.decls.length) ∧
-      (∀ cd ∈ report.v1Report.decls,
-        report.v1Report.sig.lookup cd.declId = some cd.core ∧
+      {report : Feijoa.Frontend.Surface.CheckSurfaceReport},
+      Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHintsStrict files hints root fuel = .ok report →
+      Feijoa.Frontend.Surface.SurfaceModuleGraphValid files root report.surfaceModules ∧
+      (∀ m ∈ report.surfaceModules, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.Surface.ParsesSurfaceCharSource cs m) ∧
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] report.surfaceModules report.coreReport.modules report.metaEnv ∧
+      (report.coreReport.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.coreReport.modules ∧
+       report.coreReport.sig.len = report.coreReport.decls.length) ∧
+      (∀ cd ∈ report.coreReport.decls,
+        report.coreReport.sig.lookup cd.declId = some cd.core ∧
         Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-        (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-      Feijoa.Rules.SigWf report.v1Report.sig ∧
-      (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
-       ∀ cd ∈ report.v1Report.decls,
-         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
-  @Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict_sound
+        (∃ m ∈ report.coreReport.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.coreReport.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.coreReport.sig report.coreReport.ledger ∧
+       ∀ cd ∈ report.coreReport.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.coreReport.ledger cd.declId) :=
+  @Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHintsStrict_sound
 
-#print axioms Feijoa.Frontend.checkSModules_sound
-#print axioms Feijoa.Frontend.checkSModules_resume_sound
+#print axioms Feijoa.Frontend.checkCoreModules_sound
+#print axioms Feijoa.Frontend.checkCoreModules_resume_sound
 #print axioms Feijoa.Frontend.checkDeclPrefix_resume_sound
-#print axioms Feijoa.Frontend.V2.loadV2ModuleGraph_sound
-#print axioms Feijoa.Frontend.V2.checkV2ModMatches_sound
-#print axioms Feijoa.Frontend.V2.checkV2ModsMatches_sound
-#print axioms Feijoa.Frontend.V2.v2Matches_preserves_binding
-#print axioms Feijoa.Frontend.V2.sLvlEqv_iff
-#print axioms Feijoa.Frontend.V2.sLvlEqv_elabLvl
-#print axioms Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding
-#print axioms Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta
-#print axioms Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding
-#print axioms Feijoa.Frontend.V2.v2DimOccurs_bound_self
-#print axioms Feijoa.Frontend.V2.checkV2Matches_letZeta_boundDim_preserves_binding
-#print axioms Feijoa.Frontend.V2.checkV2ValidatedModules_sound
-#print axioms Feijoa.Frontend.V2.checkV2CharModules_sound
-#print axioms Feijoa.Frontend.V2.checkV2InstFill_sound
-#print axioms Feijoa.Frontend.V2.peelInstApp_sound
-#print axioms Feijoa.Frontend.V2.checkV2MethodApp_sound
-#print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound
-#print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict_sound
+#print axioms Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound
+#print axioms Feijoa.Frontend.Surface.checkSurfaceModMatches_sound
+#print axioms Feijoa.Frontend.Surface.checkSurfaceModsMatches_sound
+#print axioms Feijoa.Frontend.Surface.surfaceMatches_preserves_binding
+#print axioms Feijoa.Frontend.Surface.sLvlEqv_iff
+#print axioms Feijoa.Frontend.Surface.sLvlEqv_elabLvl
+#print axioms Feijoa.Frontend.Surface.checkSurfaceModsMatches_preserves_binding
+#print axioms Feijoa.Frontend.Surface.letBetaAnn_tmEq_zeta
+#print axioms Feijoa.Frontend.Surface.checkSurfaceMatches_letBetaAnn_preserves_binding
+#print axioms Feijoa.Frontend.Surface.surfaceDimOccurs_bound_self
+#print axioms Feijoa.Frontend.Surface.checkSurfaceMatches_letZeta_boundDim_preserves_binding
+#print axioms Feijoa.Frontend.Surface.checkSurfaceValidatedModules_sound
+#print axioms Feijoa.Frontend.Surface.checkSurfaceCharModules_sound
+#print axioms Feijoa.Frontend.Surface.checkSurfaceInstFill_sound
+#print axioms Feijoa.Frontend.Surface.peelInstApp_sound
+#print axioms Feijoa.Frontend.Surface.checkSurfaceMethodApp_sound
+#print axioms Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHints_sound
+#print axioms Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHintsStrict_sound
 
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 6: Verified Program Extraction (`CoreIR`, Residualizer & JSON Codec) -/
 
@@ -2666,42 +2666,42 @@ example :
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String}
       {root : Feijoa.CLI.ModulePath} {fuel : Nat}
-      {report : Feijoa.Frontend.V2.CheckV2Report},
-      Feijoa.CLI.checkV2Files files root fuel = .ok report →
-      Feijoa.Frontend.V2.V2ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
-        (Feijoa.CLI.pathToModName root) report.v2Modules ∧
-      (∀ m ∈ report.v2Modules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
-        Feijoa.Frontend.V2.ParsesV2CharSource src.toList m) ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
-      (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
-        Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
-       report.v1Report.sig.len = report.v1Report.decls.length) ∧
-      (∀ cd ∈ report.v1Report.decls,
-        report.v1Report.sig.lookup cd.declId = some cd.core ∧
+      {report : Feijoa.Frontend.Surface.CheckSurfaceReport},
+      Feijoa.CLI.checkSurfaceFiles files root fuel = .ok report →
+      Feijoa.Frontend.Surface.SurfaceModuleGraphValid (Feijoa.CLI.filesToCharMap files)
+        (Feijoa.CLI.pathToModName root) report.surfaceModules ∧
+      (∀ m ∈ report.surfaceModules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
+        Feijoa.Frontend.Surface.ParsesSurfaceCharSource src.toList m) ∧
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] report.surfaceModules report.coreReport.modules report.metaEnv ∧
+      (report.coreReport.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.coreReport.modules ∧
+       report.coreReport.sig.len = report.coreReport.decls.length) ∧
+      (∀ cd ∈ report.coreReport.decls,
+        report.coreReport.sig.lookup cd.declId = some cd.core ∧
         Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-        (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-      Feijoa.Rules.SigWf report.v1Report.sig ∧
-      (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
-       ∀ cd ∈ report.v1Report.decls,
-         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
-  @Feijoa.CLI.checkV2Files_sound
+        (∃ m ∈ report.coreReport.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.coreReport.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.coreReport.sig report.coreReport.ledger ∧
+       ∀ cd ∈ report.coreReport.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.coreReport.ledger cd.declId) :=
+  @Feijoa.CLI.checkSurfaceFiles_sound
 
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String}
       {root : Feijoa.CLI.ModulePath} {entry : String}
       {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
-      {out : Feijoa.CLI.ExtractV2FileOutput},
-      Feijoa.CLI.extractV2FromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out →
-      Feijoa.Frontend.V2.V2ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
-        (Feijoa.CLI.pathToModName root) out.v2Report.v2Modules ∧
-      (∀ m ∈ out.v2Report.v2Modules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
-        Feijoa.Frontend.V2.ParsesV2CharSource src.toList m) ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] out.v2Report.v2Modules out.v2Report.v1Report.modules out.v2Report.metaEnv ∧
-      Feijoa.Rules.SigWf out.v2Report.v1Report.sig ∧
-      out.entryDecl ∈ out.v2Report.v1Report.decls ∧
+      {out : Feijoa.CLI.ExtractSurfaceFileOutput},
+      Feijoa.CLI.extractSurfaceFromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out →
+      Feijoa.Frontend.Surface.SurfaceModuleGraphValid (Feijoa.CLI.filesToCharMap files)
+        (Feijoa.CLI.pathToModName root) out.surfaceReport.surfaceModules ∧
+      (∀ m ∈ out.surfaceReport.surfaceModules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
+        Feijoa.Frontend.Surface.ParsesSurfaceCharSource src.toList m) ∧
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] out.surfaceReport.surfaceModules out.surfaceReport.coreReport.modules out.surfaceReport.metaEnv ∧
+      Feijoa.Rules.SigWf out.surfaceReport.coreReport.sig ∧
+      out.entryDecl ∈ out.surfaceReport.coreReport.decls ∧
       Feijoa.CLI.parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
-      out.v2Report.v1Report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
-      Feijoa.Extract.ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
+      out.surfaceReport.coreReport.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
+      Feijoa.Extract.ExtRel out.surfaceReport.coreReport.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
         (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
       (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
       (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
@@ -2713,13 +2713,13 @@ example :
               Feijoa.Extract.ApplyNoPrecond (.const out.entryDecl.declId []) xs_src t_res ∧
               sh_out.hasErasedInput = false ∧
               sh_out.toIR = some out.prog.sig.output.toIR ∧
-              Feijoa.Extract.ExtRelSh out.v2Report.v1Report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
+              Feijoa.Extract.ExtRelSh out.surfaceReport.coreReport.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
                 (Feijoa.Extract.evalArgs out.prog.sig.inputs out.prog.sig.output (out.prog.ir.eval ()) xs_host))) ∧
       out.leanSource = Feijoa.Extract.emitLeanModuleWith
         { entry := entry
           assumptions := out.assumptions
           hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog :=
-  @Feijoa.CLI.extractV2FromFiles_sound
+  @Feijoa.CLI.extractSurfaceFromFiles_sound
 
 -- `feijoa check --core`: sound whatever the core files hold, and with up-to-date files that hold the
 -- core that a check from source used, the same report.
@@ -2727,24 +2727,24 @@ example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
       {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.ObjectFile.CoreFile}
       {root : Feijoa.Frontend.ModName} {fuel : Nat}
-      {report : Feijoa.Frontend.V2.CheckV2Report},
+      {report : Feijoa.Frontend.Surface.CheckSurfaceReport},
       Feijoa.CLI.checkFilesFromCore files core root fuel = .ok report →
-      Feijoa.Frontend.V2.V2ModuleGraphValid files root report.v2Modules ∧
-      (∀ m ∈ report.v2Modules, ∃ cs, files m.name = some cs ∧
-        Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
-      (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
-        Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
-       report.v1Report.sig.len = report.v1Report.decls.length) ∧
-      (∀ cd ∈ report.v1Report.decls,
-        report.v1Report.sig.lookup cd.declId = some cd.core ∧
+      Feijoa.Frontend.Surface.SurfaceModuleGraphValid files root report.surfaceModules ∧
+      (∀ m ∈ report.surfaceModules, ∃ cs, files m.name = some cs ∧
+        Feijoa.Frontend.Surface.ParsesSurfaceCharSource cs m) ∧
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] report.surfaceModules report.coreReport.modules report.metaEnv ∧
+      (report.coreReport.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.coreReport.modules ∧
+       report.coreReport.sig.len = report.coreReport.decls.length) ∧
+      (∀ cd ∈ report.coreReport.decls,
+        report.coreReport.sig.lookup cd.declId = some cd.core ∧
         Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-        (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-      Feijoa.Rules.SigWf report.v1Report.sig ∧
-      (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
-       ∀ cd ∈ report.v1Report.decls,
-         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) ∧
-      (∀ c ∈ report.v1Report.modules, ∃ f, core c.name = some f ∧ f.module = c ∧
+        (∃ m ∈ report.coreReport.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.coreReport.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.coreReport.sig report.coreReport.ledger ∧
+       ∀ cd ∈ report.coreReport.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.coreReport.ledger cd.declId) ∧
+      (∀ c ∈ report.coreReport.modules, ∃ f, core c.name = some f ∧ f.module = c ∧
         Feijoa.CLI.CoreCurrent files core c.name f) :=
   @Feijoa.CLI.checkFilesFromCore_sound
 
@@ -2752,9 +2752,9 @@ example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
       {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.ObjectFile.CoreFile}
       {root : Feijoa.Frontend.ModName} {fuel : Nat}
-      {report : Feijoa.Frontend.V2.CheckV2Report},
-      Feijoa.Frontend.V2.checkV2CharModules files root fuel = .ok report →
-      (∀ c ∈ report.v1Report.modules, ∃ f, core c.name = some f ∧ f.module = c ∧
+      {report : Feijoa.Frontend.Surface.CheckSurfaceReport},
+      Feijoa.Frontend.Surface.checkSurfaceCharModules files root fuel = .ok report →
+      (∀ c ∈ report.coreReport.modules, ∃ f, core c.name = some f ∧ f.module = c ∧
         Feijoa.CLI.CoreCurrent files core c.name f) →
       Feijoa.CLI.checkFilesFromCore files core root fuel = .ok report :=
   @Feijoa.CLI.checkFilesFromCore_agrees
@@ -2769,14 +2769,14 @@ example {files : Feijoa.Frontend.ModName → Option (List Char)}
       ∀ i ∈ f.imports, (core i.1).map (·.interface) = some i.2 :=
   Iff.rfl
 
-#print axioms Feijoa.CLI.checkV2Files_sound
+#print axioms Feijoa.CLI.checkSurfaceFiles_sound
 #print axioms Feijoa.CLI.checkFilesFromCore_sound
 #print axioms Feijoa.CLI.checkFilesFromCore_agrees
-#print axioms Feijoa.CLI.extractV2FromFiles_sound
+#print axioms Feijoa.CLI.extractSurfaceFromFiles_sound
 
 -- Issue #216: `feijoa extract --run` prints `encodeJsonChars` of `evalArgs` applied to
 -- `IRExpr.eval` of the program its extraction returned. `Main.lean` passes the result of
--- `extractV2FromFiles`, so `r = .ok out` is the hypothesis of the theorem above. Generic in `r`,
+-- `extractSurfaceFromFiles`, so `r = .ok out` is the hypothesis of the theorem above. Generic in `r`,
 -- it stays off the `String` boundary (no `Classical.choice`).
 example :
     ∀ {α ε : Type} {progOf : α → Feijoa.Extract.ExtractedProg} {r : Except ε α}
@@ -2828,22 +2828,22 @@ example : ∀ (prog : Feijoa.Extract.ExtractedProg) (input : List Char),
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String} {root : Feijoa.CLI.ModulePath}
       {entry : String} {fuel : Nat} {allowErasedAssumptions liftBool : Bool}
-      {input : List Char} {out : Feijoa.CLI.ExtractV2FileOutput} {s : List Char},
+      {input : List Char} {out : Feijoa.CLI.ExtractSurfaceFileOutput} {s : List Char},
       Feijoa.CLI.runExtracted (fun o => o.prog)
-        (Feijoa.CLI.extractV2FromFiles files root entry fuel false allowErasedAssumptions liftBool)
+        (Feijoa.CLI.extractSurfaceFromFiles files root entry fuel false allowErasedAssumptions liftBool)
         input = .ok (out, s) →
-      Feijoa.CLI.extractV2FromFiles files root entry fuel false allowErasedAssumptions liftBool
+      Feijoa.CLI.extractSurfaceFromFiles files root entry fuel false allowErasedAssumptions liftBool
         = .ok out ∧
-      Feijoa.Extract.ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty
+      Feijoa.Extract.ExtRel out.surfaceReport.coreReport.sig out.entryDecl.core.ty
         (.const out.entryDecl.declId []) (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
       ∃ vals : Feijoa.Extract.HostArgs out.prog.sig.inputs,
         Feijoa.Extract.decodeArgsChars out.prog.sig.inputs input = .ok vals ∧
         s = Feijoa.Extract.encodeJsonChars out.prog.sig.output
           (Feijoa.Extract.evalArgs out.prog.sig.inputs out.prog.sig.output
             (out.prog.ir.eval ()) vals) :=
-  @Feijoa.CLI.runExtracted_extractV2FromFiles_sound
+  @Feijoa.CLI.runExtracted_extractSurfaceFromFiles_sound
 
-#print axioms Feijoa.CLI.runExtracted_extractV2FromFiles_sound
+#print axioms Feijoa.CLI.runExtracted_extractSurfaceFromFiles_sound
 
 -- Issue #204: every exit of `feijoa check` goes through `CheckOutcome.exitCode`, whose codes are
 -- exactly the documented ones (`docs/testing.md` §2).
@@ -2960,48 +2960,48 @@ example :
 example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
       {root : Feijoa.Frontend.ModName} {fuel : Nat}
-      {rep : Feijoa.Frontend.V2.CheckV2Report}
+      {rep : Feijoa.Frontend.Surface.CheckSurfaceReport}
       {entry : Feijoa.Syntax.DeclId} {liftBool : Bool}
       {es : Feijoa.Extract.ExportSig} {body : Feijoa.Syntax.Tm 0 0}
       {prog : Feijoa.Extract.ExtractedProg},
-      Feijoa.Frontend.V2.checkV2CharModules files root fuel = .ok rep →
-      Feijoa.Rules.AssumptionFree rep.v1Report.sig →
-      rep.v1Report.sig.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩ →
-      Feijoa.Extract.extractToIRWith fuel rep.v1Report.sig entry liftBool = .ok prog →
-      Feijoa.Frontend.V2.V2ModuleGraphValid files root rep.v2Modules ∧
-      (∀ m ∈ rep.v2Modules, ∃ cs, files m.name = some cs ∧
-        Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] rep.v2Modules rep.v1Report.modules rep.metaEnv ∧
-      Feijoa.Rules.SigWf rep.v1Report.sig ∧
+      Feijoa.Frontend.Surface.checkSurfaceCharModules files root fuel = .ok rep →
+      Feijoa.Rules.AssumptionFree rep.coreReport.sig →
+      rep.coreReport.sig.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩ →
+      Feijoa.Extract.extractToIRWith fuel rep.coreReport.sig entry liftBool = .ok prog →
+      Feijoa.Frontend.Surface.SurfaceModuleGraphValid files root rep.surfaceModules ∧
+      (∀ m ∈ rep.surfaceModules, ∃ cs, files m.name = some cs ∧
+        Feijoa.Frontend.Surface.ParsesSurfaceCharSource cs m) ∧
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] rep.surfaceModules rep.coreReport.modules rep.metaEnv ∧
+      Feijoa.Rules.SigWf rep.coreReport.sig ∧
       ∃ (hSigEq : prog.sig = es),
         ∀ (xs_host : Feijoa.Extract.HostArgs es.inputs)
           (xs_src : Feijoa.Extract.SrcArgs es.inputs),
           Feijoa.Extract.RepArgs xs_src xs_host →
           let outHost :=
             Feijoa.Extract.evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host
-          Feijoa.Model.EvalObs rep.v1Report.sig (Feijoa.Bridge.dataTyToObs es.output)
+          Feijoa.Model.EvalObs rep.coreReport.sig (Feijoa.Bridge.dataTyToObs es.output)
             (Feijoa.Extract.applyArgs (.const entry []) xs_src)
             (Feijoa.Bridge.hostToObs es.output outHost) ∧
           ∀ (w : (Feijoa.Bridge.dataTyToObs es.output).Host),
-            Feijoa.Model.EvalObs rep.v1Report.sig (Feijoa.Bridge.dataTyToObs es.output)
+            Feijoa.Model.EvalObs rep.coreReport.sig (Feijoa.Bridge.dataTyToObs es.output)
               (Feijoa.Extract.applyArgs (.const entry []) xs_src) w →
             w = Feijoa.Bridge.hostToObs es.output outHost :=
-  @Feijoa.Bridge.extractV2CharModules_semantic_adequacy
+  @Feijoa.Bridge.extractSurfaceCharModules_semantic_adequacy
 
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String}
       {root : Feijoa.CLI.ModulePath} {entry : String}
       {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
-      {es : Feijoa.Extract.ExportSig} {out : Feijoa.CLI.ExtractV2FileOutput},
-      Feijoa.CLI.extractV2FromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out →
-      Feijoa.Rules.AssumptionFree out.v2Report.v1Report.sig →
+      {es : Feijoa.Extract.ExportSig} {out : Feijoa.CLI.ExtractSurfaceFileOutput},
+      Feijoa.CLI.extractSurfaceFromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out →
+      Feijoa.Rules.AssumptionFree out.surfaceReport.coreReport.sig →
       out.entryDecl.core.ty = es.toCoreTy →
-      Feijoa.Frontend.V2.V2ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
-        (Feijoa.CLI.pathToModName root) out.v2Report.v2Modules ∧
-      (∀ m ∈ out.v2Report.v2Modules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
-        Feijoa.Frontend.V2.ParsesV2CharSource src.toList m) ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] out.v2Report.v2Modules out.v2Report.v1Report.modules out.v2Report.metaEnv ∧
-      Feijoa.Rules.SigWf out.v2Report.v1Report.sig ∧
+      Feijoa.Frontend.Surface.SurfaceModuleGraphValid (Feijoa.CLI.filesToCharMap files)
+        (Feijoa.CLI.pathToModName root) out.surfaceReport.surfaceModules ∧
+      (∀ m ∈ out.surfaceReport.surfaceModules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
+        Feijoa.Frontend.Surface.ParsesSurfaceCharSource src.toList m) ∧
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] out.surfaceReport.surfaceModules out.surfaceReport.coreReport.modules out.surfaceReport.metaEnv ∧
+      Feijoa.Rules.SigWf out.surfaceReport.coreReport.sig ∧
       Feijoa.CLI.parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
       out.leanSource = Feijoa.Extract.emitLeanModuleWith
         { entry := entry
@@ -3013,18 +3013,18 @@ example :
           Feijoa.Extract.RepArgs xs_src xs_host →
           let outHost :=
             Feijoa.Extract.evalArgs es.inputs es.output ((hSigEq ▸ out.prog.ir).eval ()) xs_host
-          Feijoa.Model.EvalObs out.v2Report.v1Report.sig (Feijoa.Bridge.dataTyToObs es.output)
+          Feijoa.Model.EvalObs out.surfaceReport.coreReport.sig (Feijoa.Bridge.dataTyToObs es.output)
             (Feijoa.Extract.applyArgs (.const out.entryDecl.declId []) xs_src)
             (Feijoa.Bridge.hostToObs es.output outHost) ∧
           ∀ (w : (Feijoa.Bridge.dataTyToObs es.output).Host),
-            Feijoa.Model.EvalObs out.v2Report.v1Report.sig (Feijoa.Bridge.dataTyToObs es.output)
+            Feijoa.Model.EvalObs out.surfaceReport.coreReport.sig (Feijoa.Bridge.dataTyToObs es.output)
               (Feijoa.Extract.applyArgs (.const out.entryDecl.declId []) xs_src) w →
             w = Feijoa.Bridge.hostToObs es.output outHost :=
-  @Feijoa.Bridge.extractV2FromFiles_semantic_adequacy
+  @Feijoa.Bridge.extractSurfaceFromFiles_semantic_adequacy
 
 #print axioms Feijoa.Bridge.extractWith_semantic_adequacy
-#print axioms Feijoa.Bridge.extractV2CharModules_semantic_adequacy
-#print axioms Feijoa.Bridge.extractV2FromFiles_semantic_adequacy
+#print axioms Feijoa.Bridge.extractSurfaceCharModules_semantic_adequacy
+#print axioms Feijoa.Bridge.extractSurfaceFromFiles_semantic_adequacy
 
 /-! ## LSP Protocol & Module-Header Specifications (Issues #24, #29) -/
 
@@ -3040,22 +3040,22 @@ example :
   @Feijoa.LSP.uriToFilePath_filePathToUri
 
 example :
-    ∀ (src : String) (m : Feijoa.Frontend.V2.V2Module),
-      Feijoa.Frontend.V2.parseV2Chars src.toList = .ok m →
+    ∀ (src : String) (m : Feijoa.Frontend.Surface.SurfaceModule),
+      Feijoa.Frontend.Surface.parseSurfaceChars src.toList = .ok m →
       Feijoa.LSP.extractModulePathQuick src = none ∨
       Feijoa.LSP.extractModulePathQuick src = some (Feijoa.CLI.modNameToPath m.name) :=
-  @Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars
+  @Feijoa.LSP.extractModulePathQuick_agrees_parseSurfaceChars
 
 example :
-    ∀ (src : String) (m : Feijoa.Frontend.V2.V2Module),
-      Feijoa.Frontend.V2.parseV2Chars src.toList = .ok m →
+    ∀ (src : String) (m : Feijoa.Frontend.Surface.SurfaceModule),
+      Feijoa.Frontend.Surface.parseSurfaceChars src.toList = .ok m →
       Feijoa.LSP.headerModulePath src = some (Feijoa.CLI.modNameToPath m.name) :=
-  @Feijoa.LSP.headerModulePath_agrees_parseV2Chars
+  @Feijoa.LSP.headerModulePath_agrees_parseSurfaceChars
 
 #print axioms Feijoa.LSP.percentDecode_percentEncodePath
 #print axioms Feijoa.LSP.uriToFilePath_filePathToUri
-#print axioms Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars
-#print axioms Feijoa.LSP.headerModulePath_agrees_parseV2Chars
+#print axioms Feijoa.LSP.extractModulePathQuick_agrees_parseSurfaceChars
+#print axioms Feijoa.LSP.headerModulePath_agrees_parseSurfaceChars
 
 -- Issue #207: the stdio frame header reader is a pure scanner with a thin `IO` loop. The scanner
 -- takes the line check as a parameter; production passes `headerLineValid`, which accepts ASCII
@@ -3106,82 +3106,82 @@ example :
 #print axioms Feijoa.LSP.scanHeader_long_line
 #print axioms Feijoa.LSP.readHeaderFrom_scanHeader
 
-/-! ## V2 Cofibration Emission, α-Equivalence & Pigeonhole Fresh-Name Specifications (Issues #20, #21, #29) -/
+/-! ## Surface Cofibration Emission, α-Equivalence & Pigeonhole Fresh-Name Specifications (Issues #20, #21, #29) -/
 
 example :
-    ∀ (dNames : List Feijoa.Frontend.Name) (φ : Feijoa.Frontend.V2.ECof),
+    ∀ (dNames : List Feijoa.Frontend.Name) (φ : Feijoa.Frontend.Surface.ECof),
       dNames.Nodup →
       (∀ d ∈ dNames, d ≠ Feijoa.Frontend.wildcardName) →
-      Feijoa.Frontend.V2.ecofBound dNames.length φ = true →
-      Feijoa.Frontend.V2.scofToECof dNames (Feijoa.Frontend.V2.ecofToSCof dNames φ) = some φ :=
-  @Feijoa.Frontend.V2.scofToECof_ecofToSCof
+      Feijoa.Frontend.Surface.ecofBound dNames.length φ = true →
+      Feijoa.Frontend.Surface.scofToECof dNames (Feijoa.Frontend.Surface.ecofToSCof dNames φ) = some φ :=
+  @Feijoa.Frontend.Surface.scofToECof_ecofToSCof
 
 example :
     ∀ (dNames : List Feijoa.Frontend.Name) (φ φ' : Feijoa.Frontend.SCof)
-      (e : Feijoa.Frontend.V2.ECof),
-      Feijoa.Frontend.V2.scofToECof dNames φ = some e →
-      Feijoa.Frontend.V2.scofToECof dNames φ' = some e →
-      Feijoa.Frontend.V2.scofAlphaEq [] φ φ' = true :=
-  @Feijoa.Frontend.V2.scofAlphaEq_complete
+      (e : Feijoa.Frontend.Surface.ECof),
+      Feijoa.Frontend.Surface.scofToECof dNames φ = some e →
+      Feijoa.Frontend.Surface.scofToECof dNames φ' = some e →
+      Feijoa.Frontend.Surface.scofAlphaEq [] φ φ' = true :=
+  @Feijoa.Frontend.Surface.scofAlphaEq_complete
 
 example :
     ∀ (mk : Nat → Feijoa.Frontend.Name) (_ : ∀ a b, mk a = mk b → a = b)
-      (lctx : List Feijoa.Frontend.V2.LocalEntry)
-      (globals : List Feijoa.Frontend.V2.GlobalInfo)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry)
+      (globals : List Feijoa.Frontend.Surface.GlobalInfo)
       (extraAvoid : List Feijoa.Frontend.Name),
-      let nm := Feijoa.Frontend.V2.pickFreshGenName mk lctx globals extraAvoid
+      let nm := Feijoa.Frontend.Surface.pickFreshGenName mk lctx globals extraAvoid
       (∀ le ∈ lctx, le.name ≠ nm) ∧
       (∀ g ∈ globals, g.name ≠ nm) ∧
       nm ∉ extraAvoid :=
-  @Feijoa.Frontend.V2.pickFreshGenName_fresh
+  @Feijoa.Frontend.Surface.pickFreshGenName_fresh
 
 example :
-    ∀ (lctx : List Feijoa.Frontend.V2.LocalEntry)
-      (globals : List Feijoa.Frontend.V2.GlobalInfo)
+    ∀ (lctx : List Feijoa.Frontend.Surface.LocalEntry)
+      (globals : List Feijoa.Frontend.Surface.GlobalInfo)
       (extraAvoid : List Feijoa.Frontend.Name),
-      let nm := Feijoa.Frontend.V2.pickFreshWildName lctx globals extraAvoid
+      let nm := Feijoa.Frontend.Surface.pickFreshWildName lctx globals extraAvoid
       (∀ le ∈ lctx, le.name ≠ nm) ∧
       (∀ g ∈ globals, g.name ≠ nm) ∧
       nm ∉ extraAvoid ∧
       nm ≠ Feijoa.Frontend.wildcardName :=
-  @Feijoa.Frontend.V2.pickFreshWildName_fresh
+  @Feijoa.Frontend.Surface.pickFreshWildName_fresh
 
-#print axioms Feijoa.Frontend.V2.scofToECof_ecofToSCof
-#print axioms Feijoa.Frontend.V2.scofAlphaEq_complete
-#print axioms Feijoa.Frontend.V2.pickFreshGenName_fresh
-#print axioms Feijoa.Frontend.V2.pickFreshWildName_fresh
+#print axioms Feijoa.Frontend.Surface.scofToECof_ecofToSCof
+#print axioms Feijoa.Frontend.Surface.scofAlphaEq_complete
+#print axioms Feijoa.Frontend.Surface.pickFreshGenName_fresh
+#print axioms Feijoa.Frontend.Surface.pickFreshWildName_fresh
 
-/-! ## V2 Elaborator Budget Monotonicity Specifications (Issue #21) -/
-
-example :
-    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
-      ∀ (st : Feijoa.Frontend.V2.ElabState) (l v : Feijoa.Frontend.V2.ELvl),
-        Feijoa.Frontend.V2.zonkLvl f₁ st l = .ok v →
-        Feijoa.Frontend.V2.zonkLvl f₂ st l = .ok v :=
-  @Feijoa.Frontend.V2.zonkLvl_mono
+/-! ## Surface Elaborator Budget Monotonicity Specifications (Issue #21) -/
 
 example :
     ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
-      ∀ (st : Feijoa.Frontend.V2.ElabState) (t v : Feijoa.Frontend.V2.ETm),
-        Feijoa.Frontend.V2.zonk f₁ st t = .ok v →
-        Feijoa.Frontend.V2.zonk f₂ st t = .ok v :=
-  @Feijoa.Frontend.V2.zonk_mono
+      ∀ (st : Feijoa.Frontend.Surface.ElabState) (l v : Feijoa.Frontend.Surface.ELvl),
+        Feijoa.Frontend.Surface.zonkLvl f₁ st l = .ok v →
+        Feijoa.Frontend.Surface.zonkLvl f₂ st l = .ok v :=
+  @Feijoa.Frontend.Surface.zonkLvl_mono
 
 example :
     ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
-      ∀ (globals : List Feijoa.Frontend.V2.GlobalInfo)
+      ∀ (st : Feijoa.Frontend.Surface.ElabState) (t v : Feijoa.Frontend.Surface.ETm),
+        Feijoa.Frontend.Surface.zonk f₁ st t = .ok v →
+        Feijoa.Frontend.Surface.zonk f₂ st t = .ok v :=
+  @Feijoa.Frontend.Surface.zonk_mono
+
+example :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (globals : List Feijoa.Frontend.Surface.GlobalInfo)
         (curMod : Feijoa.Frontend.ModName)
         (impMods : List Feijoa.Frontend.ModName)
-        (st : Feijoa.Frontend.V2.ElabState)
-        (lctx : List Feijoa.Frontend.V2.LocalEntry)
-        (t v : Feijoa.Frontend.V2.ETm),
-        Feijoa.Frontend.V2.eWhnf f₁ globals curMod impMods st lctx t = .ok v →
-        Feijoa.Frontend.V2.eWhnf f₂ globals curMod impMods st lctx t = .ok v :=
-  @Feijoa.Frontend.V2.eWhnf_mono
+        (st : Feijoa.Frontend.Surface.ElabState)
+        (lctx : List Feijoa.Frontend.Surface.LocalEntry)
+        (t v : Feijoa.Frontend.Surface.ETm),
+        Feijoa.Frontend.Surface.eWhnf f₁ globals curMod impMods st lctx t = .ok v →
+        Feijoa.Frontend.Surface.eWhnf f₂ globals curMod impMods st lctx t = .ok v :=
+  @Feijoa.Frontend.Surface.eWhnf_mono
 
-#print axioms Feijoa.Frontend.V2.zonkLvl_mono
-#print axioms Feijoa.Frontend.V2.zonk_mono
-#print axioms Feijoa.Frontend.V2.eWhnf_mono
+#print axioms Feijoa.Frontend.Surface.zonkLvl_mono
+#print axioms Feijoa.Frontend.Surface.zonk_mono
+#print axioms Feijoa.Frontend.Surface.eWhnf_mono
 
 /-! ## Unified Import Resolution Specifications (Issue #30) -/
 
@@ -3329,24 +3329,24 @@ example :
 #print axioms Feijoa.Kernel.convNatLit_complete
 #print axioms Feijoa.Kernel.convTmDirectCore_nat_lit_complete
 
-/-! ## `V2` Named Structures Specification (`M10.3`) -/
+/-! ## Surface Named Structures Specification (`M10.3`) -/
 
 example :
     ∀ (avoid : List Feijoa.Frontend.Name),
-      Feijoa.Frontend.V2.pickFreshSelfName avoid ∉ avoid :=
-  @Feijoa.Frontend.V2.pickFreshSelfName_fresh
+      Feijoa.Frontend.Surface.pickFreshSelfName avoid ∉ avoid :=
+  @Feijoa.Frontend.Surface.pickFreshSelfName_fresh
 
 example :
-    ∀ (sd : Feijoa.Frontend.V2.V2StructDecl),
-      (Feijoa.Frontend.V2.expandStructDecl sd).map (·.name) =
-        sd.name :: Feijoa.Frontend.V2.structMkName sd.name ::
-          (sd.parents.map (fun p => Feijoa.Frontend.V2.structProjName sd.name p.fieldName) ++
-           sd.fields.map (fun f => Feijoa.Frontend.V2.structProjName sd.name f.name)) :=
-  @Feijoa.Frontend.V2.expandStructDecl_names
+    ∀ (sd : Feijoa.Frontend.Surface.SurfaceStructDecl),
+      (Feijoa.Frontend.Surface.expandStructDecl sd).map (·.name) =
+        sd.name :: Feijoa.Frontend.Surface.structMkName sd.name ::
+          (sd.parents.map (fun p => Feijoa.Frontend.Surface.structProjName sd.name p.fieldName) ++
+           sd.fields.map (fun f => Feijoa.Frontend.Surface.structProjName sd.name f.name)) :=
+  @Feijoa.Frontend.Surface.expandStructDecl_names
 
 example :
-    ∀ (sd : Feijoa.Frontend.V2.V2StructDecl),
-      ∃ d rest, Feijoa.Frontend.V2.expandStructDecl sd = d :: rest ∧
+    ∀ (sd : Feijoa.Frontend.Surface.SurfaceStructDecl),
+      ∃ d rest, Feijoa.Frontend.Surface.expandStructDecl sd = d :: rest ∧
         d.kind = .defDecl ∧
         d.name = sd.name ∧
         d.levelParams = sd.levelParams ∧
@@ -3356,49 +3356,49 @@ example :
           { paramCount := sd.params.length
             parents := sd.parents.map (fun p => ⟨p.fieldName, p.parentMod?, p.parentName⟩)
             ownFields := sd.fields.map (·.name) } :=
-  @Feijoa.Frontend.V2.expandStructDecl_head
+  @Feijoa.Frontend.Surface.expandStructDecl_head
 
 example :
-    ∀ (sd : Feijoa.Frontend.V2.V2StructDecl),
-      ∀ d ∈ (Feijoa.Frontend.V2.expandStructDecl sd).drop 2,
+    ∀ (sd : Feijoa.Frontend.Surface.SurfaceStructDecl),
+      ∀ d ∈ (Feijoa.Frontend.Surface.expandStructDecl sd).drop 2,
         d.params.map (·.mode) =
-          sd.params.map (fun _ => Feijoa.Frontend.V2.BinderMode.implicit) ++ [.explicit] :=
-  @Feijoa.Frontend.V2.expandStructDecl_proj_modes
+          sd.params.map (fun _ => Feijoa.Frontend.Surface.BinderMode.implicit) ++ [.explicit] :=
+  @Feijoa.Frontend.Surface.expandStructDecl_proj_modes
 
-#print axioms Feijoa.Frontend.V2.pickFreshSelfName_fresh
-#print axioms Feijoa.Frontend.V2.expandStructDecl_names
-#print axioms Feijoa.Frontend.V2.expandStructDecl_head
-#print axioms Feijoa.Frontend.V2.expandStructDecl_proj_modes
+#print axioms Feijoa.Frontend.Surface.pickFreshSelfName_fresh
+#print axioms Feijoa.Frontend.Surface.expandStructDecl_names
+#print axioms Feijoa.Frontend.Surface.expandStructDecl_head
+#print axioms Feijoa.Frontend.Surface.expandStructDecl_proj_modes
 
-/-! ## `V2` Sections Specification (`M10.3s`) -/
-
-example :
-    ∀ (vars : List Feijoa.Frontend.V2.V2Param) (isDirect : Feijoa.Frontend.Name → Bool),
-      (Feijoa.Frontend.V2.selectSectionVars vars isDirect).Sublist vars :=
-  @Feijoa.Frontend.V2.selectSectionVars_sublist
+/-! ## Surface Sections Specification (`M10.3s`) -/
 
 example :
-    ∀ {vars : List Feijoa.Frontend.V2.V2Param} {isDirect : Feijoa.Frontend.Name → Bool}
-      {p : Feijoa.Frontend.V2.V2Param},
+    ∀ (vars : List Feijoa.Frontend.Surface.SurfaceParam) (isDirect : Feijoa.Frontend.Name → Bool),
+      (Feijoa.Frontend.Surface.selectSectionVars vars isDirect).Sublist vars :=
+  @Feijoa.Frontend.Surface.selectSectionVars_sublist
+
+example :
+    ∀ {vars : List Feijoa.Frontend.Surface.SurfaceParam} {isDirect : Feijoa.Frontend.Name → Bool}
+      {p : Feijoa.Frontend.Surface.SurfaceParam},
       p ∈ vars → isDirect p.name = true →
-      p ∈ Feijoa.Frontend.V2.selectSectionVars vars isDirect :=
-  @Feijoa.Frontend.V2.selectSectionVars_direct_mem
+      p ∈ Feijoa.Frontend.Surface.selectSectionVars vars isDirect :=
+  @Feijoa.Frontend.Surface.selectSectionVars_direct_mem
 
 example :
-    ∀ {vars xs ys zs : List Feijoa.Frontend.V2.V2Param} {isDirect : Feijoa.Frontend.Name → Bool}
-      {p q : Feijoa.Frontend.V2.V2Param},
+    ∀ {vars xs ys zs : List Feijoa.Frontend.Surface.SurfaceParam} {isDirect : Feijoa.Frontend.Name → Bool}
+      {p q : Feijoa.Frontend.Surface.SurfaceParam},
       vars = xs ++ p :: ys ++ q :: zs →
       vars.Nodup →
-      q ∈ Feijoa.Frontend.V2.selectSectionVars vars isDirect →
-      Feijoa.Frontend.V2.v2VarFree p.name q.ty = true →
-      p ∈ Feijoa.Frontend.V2.selectSectionVars vars isDirect :=
-  @Feijoa.Frontend.V2.selectSectionVars_dep_mem
+      q ∈ Feijoa.Frontend.Surface.selectSectionVars vars isDirect →
+      Feijoa.Frontend.Surface.surfaceVarFree p.name q.ty = true →
+      p ∈ Feijoa.Frontend.Surface.selectSectionVars vars isDirect :=
+  @Feijoa.Frontend.Surface.selectSectionVars_dep_mem
 
 example :
-    ∀ {ctx : Feijoa.Frontend.V2.SectionCtx} {d d' : Feijoa.Frontend.V2.V2Decl},
-      Feijoa.Frontend.V2.expandSectionDecl ctx d = .ok d' →
-      let selVars := Feijoa.Frontend.V2.selectSectionVars ctx.vars (Feijoa.Frontend.V2.declDirectVar ctx d)
-      let selUnivs := Feijoa.Frontend.V2.selectSectionUnivs ctx.univs (Feijoa.Frontend.V2.declDirectUniv ctx selVars d)
+    ∀ {ctx : Feijoa.Frontend.Surface.SectionCtx} {d d' : Feijoa.Frontend.Surface.SurfaceDecl},
+      Feijoa.Frontend.Surface.expandSectionDecl ctx d = .ok d' →
+      let selVars := Feijoa.Frontend.Surface.selectSectionVars ctx.vars (Feijoa.Frontend.Surface.declDirectVar ctx d)
+      let selUnivs := Feijoa.Frontend.Surface.selectSectionUnivs ctx.univs (Feijoa.Frontend.Surface.declDirectUniv ctx selVars d)
       d'.kind = d.kind ∧
       d'.name = d.name ∧
       d'.levelParams = selUnivs ++ d.levelParams ∧
@@ -3406,113 +3406,113 @@ example :
       d'.retTy = d.retTy ∧
       d'.body = d.body ∧
       d'.structMeta? = d.structMeta? :=
-  @Feijoa.Frontend.V2.expandSectionDecl_spec
+  @Feijoa.Frontend.Surface.expandSectionDecl_spec
 
 example :
-    ∀ (ctx : Feijoa.Frontend.V2.SectionCtx) (d : Feijoa.Frontend.V2.V2Decl)
-      (b1 b2 : Option Feijoa.Frontend.V2.V2Expr) {d1 : Feijoa.Frontend.V2.V2Decl},
-      Feijoa.Frontend.V2.expandSectionDecl ctx { d with body := b1 } = .ok d1 →
-      ∃ d2, Feijoa.Frontend.V2.expandSectionDecl ctx { d with body := b2 } = .ok d2 ∧
+    ∀ (ctx : Feijoa.Frontend.Surface.SectionCtx) (d : Feijoa.Frontend.Surface.SurfaceDecl)
+      (b1 b2 : Option Feijoa.Frontend.Surface.SurfaceExpr) {d1 : Feijoa.Frontend.Surface.SurfaceDecl},
+      Feijoa.Frontend.Surface.expandSectionDecl ctx { d with body := b1 } = .ok d1 →
+      ∃ d2, Feijoa.Frontend.Surface.expandSectionDecl ctx { d with body := b2 } = .ok d2 ∧
         d2.kind = d1.kind ∧
         d2.name = d1.name ∧
         d2.levelParams = d1.levelParams ∧
         d2.params = d1.params ∧
         d2.retTy = d1.retTy ∧
         d2.body = b2 :=
-  @Feijoa.Frontend.V2.expandSectionDecl_body_irrelevant
+  @Feijoa.Frontend.Surface.expandSectionDecl_body_irrelevant
 
-#print axioms Feijoa.Frontend.V2.selectSectionVars_sublist
-#print axioms Feijoa.Frontend.V2.selectSectionVars_direct_mem
-#print axioms Feijoa.Frontend.V2.selectSectionVars_dep_mem
-#print axioms Feijoa.Frontend.V2.expandSectionDecl_spec
-#print axioms Feijoa.Frontend.V2.expandSectionDecl_body_irrelevant
+#print axioms Feijoa.Frontend.Surface.selectSectionVars_sublist
+#print axioms Feijoa.Frontend.Surface.selectSectionVars_direct_mem
+#print axioms Feijoa.Frontend.Surface.selectSectionVars_dep_mem
+#print axioms Feijoa.Frontend.Surface.expandSectionDecl_spec
+#print axioms Feijoa.Frontend.Surface.expandSectionDecl_body_irrelevant
 
-/-! ## `V2` Selective, Hiding, Qualified & Aliased Import Controls (`Phase 11.4`) -/
+/-! ## Surface Selective, Hiding, Qualified & Aliased Import Controls (`Phase 11.4`) -/
 
 example :
     ∀ {α : Type} {entryMod : α → Feijoa.Frontend.ModName}
       {entryName : α → Feijoa.Frontend.Name} {entries : List α}
       {curMod : Feijoa.Frontend.ModName}
-      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name} {e : α},
+      {specs : List Feijoa.Frontend.Surface.SurfaceImportSpec} {x : Feijoa.Frontend.Name} {e : α},
       e ∈ entries → entryMod e = curMod → entryName e = x →
-      ∃ e', Feijoa.Frontend.V2.resolveVisibleUnqual entryMod entryName entries curMod specs x = .localHit e' :=
-  @Feijoa.Frontend.V2.resolveVisibleUnqual_curMod_wins
+      ∃ e', Feijoa.Frontend.Surface.resolveVisibleUnqual entryMod entryName entries curMod specs x = .localHit e' :=
+  @Feijoa.Frontend.Surface.resolveVisibleUnqual_curMod_wins
 
 example :
     ∀ {α : Type} {entryMod : α → Feijoa.Frontend.ModName}
       {entryName : α → Feijoa.Frontend.Name} {entries : List α}
       {curMod : Feijoa.Frontend.ModName}
-      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name} {e : α},
-      Feijoa.Frontend.V2.resolveVisibleUnqual entryMod entryName entries curMod specs x = .importedHit e →
+      {specs : List Feijoa.Frontend.Surface.SurfaceImportSpec} {x : Feijoa.Frontend.Name} {e : α},
+      Feijoa.Frontend.Surface.resolveVisibleUnqual entryMod entryName entries curMod specs x = .importedHit e →
       entryName e = x ∧
-      Feijoa.Frontend.V2.allowsImportName specs (entryMod e) x = true ∧
+      Feijoa.Frontend.Surface.allowsImportName specs (entryMod e) x = true ∧
       (∀ e' ∈ entries, entryName e' = x → entryMod e' ≠ curMod) ∧
       (∀ e' ∈ entries, entryName e' = x →
-        Feijoa.Frontend.V2.allowsImportName specs (entryMod e') x = true →
+        Feijoa.Frontend.Surface.allowsImportName specs (entryMod e') x = true →
         entryMod e' = entryMod e) :=
-  @Feijoa.Frontend.V2.resolveVisibleUnqual_importedHit_sound
+  @Feijoa.Frontend.Surface.resolveVisibleUnqual_importedHit_sound
 
 example :
     ∀ {α : Type} {entryMod : α → Feijoa.Frontend.ModName}
       {entryName : α → Feijoa.Frontend.Name} {entries : List α}
       {curMod m : Feijoa.Frontend.ModName}
-      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name} {e : α},
-      Feijoa.Frontend.V2.allowsImportName specs m x = false →
-      Feijoa.Frontend.V2.resolveVisibleUnqual entryMod entryName entries curMod specs x = .importedHit e →
+      {specs : List Feijoa.Frontend.Surface.SurfaceImportSpec} {x : Feijoa.Frontend.Name} {e : α},
+      Feijoa.Frontend.Surface.allowsImportName specs m x = false →
+      Feijoa.Frontend.Surface.resolveVisibleUnqual entryMod entryName entries curMod specs x = .importedHit e →
       entryMod e ≠ m :=
-  @Feijoa.Frontend.V2.resolveVisibleUnqual_blocked_never_importedHit
+  @Feijoa.Frontend.Surface.resolveVisibleUnqual_blocked_never_importedHit
 
 example :
-    ∀ {env : Feijoa.Frontend.V2.V2MetaEnv} {curMod : Feijoa.Frontend.ModName}
-      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name}
-      {e : Feijoa.Frontend.V2.V2MetaEntry},
+    ∀ {env : Feijoa.Frontend.Surface.SurfaceMetaEnv} {curMod : Feijoa.Frontend.ModName}
+      {specs : List Feijoa.Frontend.Surface.SurfaceImportSpec} {x : Feijoa.Frontend.Name}
+      {e : Feijoa.Frontend.Surface.SurfaceMetaEntry},
       e ∈ env → e.mod = curMod → e.name = x →
-      ∃ e', Feijoa.Frontend.V2.resolveMetaUnqual env curMod specs x = .inCurMod e' :=
-  @Feijoa.Frontend.V2.resolveMetaUnqual_curMod_wins
+      ∃ e', Feijoa.Frontend.Surface.resolveMetaUnqual env curMod specs x = .inCurMod e' :=
+  @Feijoa.Frontend.Surface.resolveMetaUnqual_curMod_wins
 
 example :
-    ∀ {env : Feijoa.Frontend.V2.V2MetaEnv} {curMod : Feijoa.Frontend.ModName}
-      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name}
-      {e : Feijoa.Frontend.V2.V2MetaEntry},
-      Feijoa.Frontend.V2.resolveMetaUnqual env curMod specs x = .uniqueImport e →
+    ∀ {env : Feijoa.Frontend.Surface.SurfaceMetaEnv} {curMod : Feijoa.Frontend.ModName}
+      {specs : List Feijoa.Frontend.Surface.SurfaceImportSpec} {x : Feijoa.Frontend.Name}
+      {e : Feijoa.Frontend.Surface.SurfaceMetaEntry},
+      Feijoa.Frontend.Surface.resolveMetaUnqual env curMod specs x = .uniqueImport e →
       e.name = x ∧
-      Feijoa.Frontend.V2.allowsImportName specs e.mod x = true ∧
+      Feijoa.Frontend.Surface.allowsImportName specs e.mod x = true ∧
       (∀ e' ∈ env, e'.name = x → e'.mod ≠ curMod) ∧
       (∀ e' ∈ env, e'.name = x →
-        Feijoa.Frontend.V2.allowsImportName specs e'.mod x = true → e'.mod = e.mod) :=
-  @Feijoa.Frontend.V2.resolveMetaUnqual_uniqueImport_sound
+        Feijoa.Frontend.Surface.allowsImportName specs e'.mod x = true → e'.mod = e.mod) :=
+  @Feijoa.Frontend.Surface.resolveMetaUnqual_uniqueImport_sound
 
 example :
-    ∀ {env : Feijoa.Frontend.V2.V2MetaEnv} {curMod m : Feijoa.Frontend.ModName}
-      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name}
-      {e : Feijoa.Frontend.V2.V2MetaEntry},
-      Feijoa.Frontend.V2.allowsImportName specs m x = false →
-      Feijoa.Frontend.V2.resolveMetaUnqual env curMod specs x = .uniqueImport e →
+    ∀ {env : Feijoa.Frontend.Surface.SurfaceMetaEnv} {curMod m : Feijoa.Frontend.ModName}
+      {specs : List Feijoa.Frontend.Surface.SurfaceImportSpec} {x : Feijoa.Frontend.Name}
+      {e : Feijoa.Frontend.Surface.SurfaceMetaEntry},
+      Feijoa.Frontend.Surface.allowsImportName specs m x = false →
+      Feijoa.Frontend.Surface.resolveMetaUnqual env curMod specs x = .uniqueImport e →
       e.mod ≠ m :=
-  @Feijoa.Frontend.V2.resolveMetaUnqual_blocked_never_unique
+  @Feijoa.Frontend.Surface.resolveMetaUnqual_blocked_never_unique
 
 example :
-    ∀ {specs : List Feijoa.Frontend.V2.V2ImportSpec} {m : Feijoa.Frontend.ModName}
+    ∀ {specs : List Feijoa.Frontend.Surface.SurfaceImportSpec} {m : Feijoa.Frontend.ModName}
       {x : Feijoa.Frontend.Name},
       (∀ s ∈ specs, s.filter = .qualified) →
-      Feijoa.Frontend.V2.allowsImportName specs m x = false :=
-  @Feijoa.Frontend.V2.allowsImportName_all_qualified
+      Feijoa.Frontend.Surface.allowsImportName specs m x = false :=
+  @Feijoa.Frontend.Surface.allowsImportName_all_qualified
 
 example :
-    ∀ {curMod : Feijoa.Frontend.ModName} {specs : List Feijoa.Frontend.V2.V2ImportSpec}
+    ∀ {curMod : Feijoa.Frontend.ModName} {specs : List Feijoa.Frontend.Surface.SurfaceImportSpec}
       {aliases : List (Feijoa.Frontend.ModName × Feijoa.Frontend.ModName)},
-      Feijoa.Frontend.V2.buildModAliasesChecked curMod specs = .ok aliases →
+      Feijoa.Frontend.Surface.buildModAliasesChecked curMod specs = .ok aliases →
       ∀ p ∈ aliases, ∀ q ∈ aliases, p.1 = q.1 → p.2 = q.2 :=
-  @Feijoa.Frontend.V2.buildModAliasesChecked_consistent
+  @Feijoa.Frontend.Surface.buildModAliasesChecked_consistent
 
-#print axioms Feijoa.Frontend.V2.resolveVisibleUnqual_curMod_wins
-#print axioms Feijoa.Frontend.V2.resolveVisibleUnqual_importedHit_sound
-#print axioms Feijoa.Frontend.V2.resolveVisibleUnqual_blocked_never_importedHit
-#print axioms Feijoa.Frontend.V2.resolveMetaUnqual_curMod_wins
-#print axioms Feijoa.Frontend.V2.resolveMetaUnqual_uniqueImport_sound
-#print axioms Feijoa.Frontend.V2.resolveMetaUnqual_blocked_never_unique
-#print axioms Feijoa.Frontend.V2.allowsImportName_all_qualified
-#print axioms Feijoa.Frontend.V2.buildModAliasesChecked_consistent
+#print axioms Feijoa.Frontend.Surface.resolveVisibleUnqual_curMod_wins
+#print axioms Feijoa.Frontend.Surface.resolveVisibleUnqual_importedHit_sound
+#print axioms Feijoa.Frontend.Surface.resolveVisibleUnqual_blocked_never_importedHit
+#print axioms Feijoa.Frontend.Surface.resolveMetaUnqual_curMod_wins
+#print axioms Feijoa.Frontend.Surface.resolveMetaUnqual_uniqueImport_sound
+#print axioms Feijoa.Frontend.Surface.resolveMetaUnqual_blocked_never_unique
+#print axioms Feijoa.Frontend.Surface.allowsImportName_all_qualified
+#print axioms Feijoa.Frontend.Surface.buildModAliasesChecked_consistent
 
 /-! ## RFC 8259 JSON Round-Trip (Issue #139) -/
 
@@ -3605,70 +3605,70 @@ example :
 /-! ## Incremental LSP Prefix-Checking & Accepting-Snapshot Soundness (Issue #138) -/
 
 example :
-    ∀ {d1 d2 : Feijoa.Frontend.V2.V2Decl},
-      Feijoa.Frontend.V2.V2Decl.beqNoSpan d1 d2 = true →
+    ∀ {d1 d2 : Feijoa.Frontend.Surface.SurfaceDecl},
+      Feijoa.Frontend.Surface.SurfaceDecl.beqNoSpan d1 d2 = true →
       d1.eraseSpan = d2.eraseSpan :=
-  @Feijoa.LSP.V2Decl.beqNoSpan_eq
+  @Feijoa.LSP.SurfaceDecl.beqNoSpan_eq
 
 example :
-    ∀ {ss1 ss2 : List Feijoa.Frontend.V2.V2ImportSpec},
-      Feijoa.Frontend.V2.V2ImportSpecs.beqNoSpan ss1 ss2 = true →
-      ss1.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan =
-        ss2.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan :=
-  @Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq
+    ∀ {ss1 ss2 : List Feijoa.Frontend.Surface.SurfaceImportSpec},
+      Feijoa.Frontend.Surface.SurfaceImportSpecs.beqNoSpan ss1 ss2 = true →
+      ss1.map Feijoa.Frontend.Surface.SurfaceImportSpec.eraseSpan =
+        ss2.map Feijoa.Frontend.Surface.SurfaceImportSpec.eraseSpan :=
+  @Feijoa.LSP.SurfaceImportSpecs.beqNoSpan_eq
 
 example :
-    ∀ {fuel : Nat} {env : Feijoa.Frontend.V2.V2MetaEnv}
+    ∀ {fuel : Nat} {env : Feijoa.Frontend.Surface.SurfaceMetaEnv}
       {curMod : Feijoa.Frontend.ModName}
-      {ss1 ss2 : List Feijoa.Frontend.V2.V2ImportSpec}
-      {d1 d2 : Feijoa.Frontend.V2.V2Decl} {sd : Feijoa.Frontend.SDecl},
-      ss1.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan =
-        ss2.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan →
+      {ss1 ss2 : List Feijoa.Frontend.Surface.SurfaceImportSpec}
+      {d1 d2 : Feijoa.Frontend.Surface.SurfaceDecl} {sd : Feijoa.Frontend.CoreDecl},
+      ss1.map Feijoa.Frontend.Surface.SurfaceImportSpec.eraseSpan =
+        ss2.map Feijoa.Frontend.Surface.SurfaceImportSpec.eraseSpan →
       d1.eraseSpan = d2.eraseSpan →
-      Feijoa.Frontend.V2.checkV2DeclMatches fuel env curMod ss1 d1 sd = .ok () →
-      Feijoa.Frontend.V2.checkV2DeclMatches fuel env curMod ss2 d2 sd = .ok () :=
-  @Feijoa.LSP.checkV2DeclMatches_congr
+      Feijoa.Frontend.Surface.checkSurfaceDeclMatches fuel env curMod ss1 d1 sd = .ok () →
+      Feijoa.Frontend.Surface.checkSurfaceDeclMatches fuel env curMod ss2 d2 sd = .ok () :=
+  @Feijoa.LSP.checkSurfaceDeclMatches_congr
 
 example :
-    ∀ {fuel : Nat} {deps : List Feijoa.Frontend.V2.V2Module}
-      {v1Deps : List Feijoa.Frontend.SModule} {metaEnv : Feijoa.Frontend.V2.V2MetaEnv}
-      {globals : List Feijoa.Frontend.V2.GlobalInfo} {st : Feijoa.Frontend.CheckState},
-      Feijoa.LSP.checkDepsPrefix fuel deps = .ok (v1Deps, metaEnv, globals, st) →
-      Feijoa.Frontend.V2.checkV2ModsMatches (fuel + 512) [] deps v1Deps = .ok metaEnv ∧
-      Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState v1Deps = .ok st ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] deps v1Deps metaEnv ∧
-      Feijoa.Frontend.checkSModules v1Deps fuel = .ok (Feijoa.Frontend.reportOfCheckState v1Deps st) ∧
+    ∀ {fuel : Nat} {deps : List Feijoa.Frontend.Surface.SurfaceModule}
+      {coreDeps : List Feijoa.Frontend.CoreModule} {metaEnv : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+      {globals : List Feijoa.Frontend.Surface.GlobalInfo} {st : Feijoa.Frontend.CheckState},
+      Feijoa.LSP.checkDepsPrefix fuel deps = .ok (coreDeps, metaEnv, globals, st) →
+      Feijoa.Frontend.Surface.checkSurfaceModsMatches (fuel + 512) [] deps coreDeps = .ok metaEnv ∧
+      Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState coreDeps = .ok st ∧
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] deps coreDeps metaEnv ∧
+      Feijoa.Frontend.checkCoreModules coreDeps fuel = .ok (Feijoa.Frontend.reportOfCheckState coreDeps st) ∧
       Feijoa.Rules.SigWf st.sig :=
   @Feijoa.LSP.checkDepsPrefix_sound
 
 example :
-    ∀ {fuel : Nat} {v2Deps : List Feijoa.Frontend.V2.V2Module}
-      {v1Deps : List Feijoa.Frontend.SModule}
-      {metaEnvDeps metaEnvStart metaEnvEnd : Feijoa.Frontend.V2.V2MetaEnv}
+    ∀ {fuel : Nat} {surfaceDeps : List Feijoa.Frontend.Surface.SurfaceModule}
+      {coreDeps : List Feijoa.Frontend.CoreModule}
+      {metaEnvDeps metaEnvStart metaEnvEnd : Feijoa.Frontend.Surface.SurfaceMetaEnv}
       {stDeps stStart stEnd : Feijoa.Frontend.CheckState}
-      {rootMod : Feijoa.Frontend.V2.V2Module} {curMod : Feijoa.Frontend.ModName}
-      {impSpecs : List Feijoa.Frontend.V2.V2ImportSpec}
-      {prefV2Decls tailV2Decls : List Feijoa.Frontend.V2.V2Decl}
-      {prefSDecls : List Feijoa.Frontend.SDecl}
-      {globalsStart globalsEnd : List Feijoa.Frontend.V2.GlobalInfo}
+      {rootMod : Feijoa.Frontend.Surface.SurfaceModule} {curMod : Feijoa.Frontend.ModName}
+      {impSpecs : List Feijoa.Frontend.Surface.SurfaceImportSpec}
+      {prefSurfaceDecls tailSurfaceDecls : List Feijoa.Frontend.Surface.SurfaceDecl}
+      {prefCoreDecls : List Feijoa.Frontend.CoreDecl}
+      {globalsStart globalsEnd : List Feijoa.Frontend.Surface.GlobalInfo}
       {newCks : List Feijoa.LSP.DeclCheckpoint},
-      Feijoa.Frontend.V2.checkV2ModsMatches (fuel + 512) [] v2Deps v1Deps = .ok metaEnvDeps →
-      Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState v1Deps = .ok stDeps →
+      Feijoa.Frontend.Surface.checkSurfaceModsMatches (fuel + 512) [] surfaceDeps coreDeps = .ok metaEnvDeps →
+      Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState coreDeps = .ok stDeps →
       rootMod.name = curMod →
       rootMod.effectiveImportSpecs = impSpecs →
       impSpecs.map (·.mod) = rootMod.imports.map Prod.snd →
-      rootMod.decls = prefV2Decls ++ tailV2Decls →
-      Feijoa.Frontend.V2.checkV2DeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps prefV2Decls prefSDecls =
+      rootMod.decls = prefSurfaceDecls ++ tailSurfaceDecls →
+      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps prefSurfaceDecls prefCoreDecls =
         .ok metaEnvStart →
-      Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps prefSDecls = .ok stStart →
-      Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs globalsStart metaEnvStart stStart tailV2Decls [] =
+      Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps prefCoreDecls = .ok stStart →
+      Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs globalsStart metaEnvStart stStart tailSurfaceDecls [] =
         .allOk newCks globalsEnd metaEnvEnd stEnd →
-      let curSMod : Feijoa.Frontend.SModule :=
-        { name := rootMod.name, imports := rootMod.imports, decls := prefSDecls ++ newCks.map (·.sDecl) }
-      let fullRep := Feijoa.Frontend.reportOfCheckState (v1Deps ++ [curSMod]) stEnd
-      Feijoa.Frontend.V2.checkV2ValidatedModules fuel (v2Deps ++ [rootMod]) (v1Deps ++ [curSMod]) =
+      let curSMod : Feijoa.Frontend.CoreModule :=
+        { name := rootMod.name, imports := rootMod.imports, decls := prefCoreDecls ++ newCks.map (·.sDecl) }
+      let fullRep := Feijoa.Frontend.reportOfCheckState (coreDeps ++ [curSMod]) stEnd
+      Feijoa.Frontend.Surface.checkSurfaceValidatedModules fuel (surfaceDeps ++ [rootMod]) (coreDeps ++ [curSMod]) =
         .ok (metaEnvEnd, fullRep) ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] (v2Deps ++ [rootMod]) fullRep.modules metaEnvEnd ∧
+      Feijoa.Frontend.Surface.SurfaceModsMatch [] (surfaceDeps ++ [rootMod]) fullRep.modules metaEnvEnd ∧
       (fullRep.decls.map (fun cd => (cd.mod, cd.source)) = Feijoa.Frontend.allSourceDecls fullRep.modules ∧
        fullRep.sig.len = fullRep.decls.length) ∧
       (∀ cd ∈ fullRep.decls,
@@ -3696,18 +3696,18 @@ example :
       let (st', _) := Feijoa.LSP.analyzeDocument disk st uri version? text
       Feijoa.LSP.ServerStateInv st' ∧
       ((Feijoa.LSP.findSnapshot st' uri).map (·.checkedOk) = some true →
-        ∃ (rootMod : Feijoa.Frontend.V2.V2Module)
-          (v2Mods : List Feijoa.Frontend.V2.V2Module)
-          (v1Mods : List Feijoa.Frontend.SModule)
-          (metaEnv : Feijoa.Frontend.V2.V2MetaEnv)
+        ∃ (rootMod : Feijoa.Frontend.Surface.SurfaceModule)
+          (surfaceMods : List Feijoa.Frontend.Surface.SurfaceModule)
+          (coreMods : List Feijoa.Frontend.CoreModule)
+          (metaEnv : Feijoa.Frontend.Surface.SurfaceMetaEnv)
           (report : Feijoa.Frontend.CheckCharReport),
           let files := Feijoa.CLI.filesToCharMap (Feijoa.LSP.effectiveFilesFor disk st uri version? text rootMod.name)
-          Feijoa.Frontend.V2.ParsesV2CharSource text.toList rootMod ∧
-          rootMod ∈ v2Mods ∧
-          Feijoa.Frontend.V2.V2ModuleGraphValid files rootMod.name v2Mods ∧
-          (∀ m ∈ v2Mods, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
-          Feijoa.Frontend.V2.checkV2ValidatedModules st.fuel v2Mods v1Mods = .ok (metaEnv, report) ∧
-          Feijoa.Frontend.V2.V2ModsMatch [] v2Mods report.modules metaEnv ∧
+          Feijoa.Frontend.Surface.ParsesSurfaceCharSource text.toList rootMod ∧
+          rootMod ∈ surfaceMods ∧
+          Feijoa.Frontend.Surface.SurfaceModuleGraphValid files rootMod.name surfaceMods ∧
+          (∀ m ∈ surfaceMods, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.Surface.ParsesSurfaceCharSource cs m) ∧
+          Feijoa.Frontend.Surface.checkSurfaceValidatedModules st.fuel surfaceMods coreMods = .ok (metaEnv, report) ∧
+          Feijoa.Frontend.Surface.SurfaceModsMatch [] surfaceMods report.modules metaEnv ∧
           (report.decls.map (fun cd => (cd.mod, cd.source)) = Feijoa.Frontend.allSourceDecls report.modules ∧
            report.sig.len = report.decls.length) ∧
           (∀ cd ∈ report.decls,
@@ -3738,13 +3738,13 @@ example :
   @Feijoa.LSP.handleRawMessage_checkedOk_sound
 
 example :
-    ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName} {impSpecs : List Feijoa.Frontend.V2.V2ImportSpec}
-      {ds : List Feijoa.Frontend.V2.V2Decl} {globals globalsEnd : List Feijoa.Frontend.V2.GlobalInfo}
-      {metaEnv metaEnvEnd : Feijoa.Frontend.V2.V2MetaEnv}
-      {st stEnd : Feijoa.Frontend.CheckState} {sds : List Feijoa.Frontend.SDecl}
+    ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName} {impSpecs : List Feijoa.Frontend.Surface.SurfaceImportSpec}
+      {ds : List Feijoa.Frontend.Surface.SurfaceDecl} {globals globalsEnd : List Feijoa.Frontend.Surface.GlobalInfo}
+      {metaEnv metaEnvEnd : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+      {st stEnd : Feijoa.Frontend.CheckState} {sds : List Feijoa.Frontend.CoreDecl}
       (revCks : List Feijoa.LSP.DeclCheckpoint),
-      Feijoa.Frontend.V2.elabV2Decls fuel curMod impSpecs globals ds = .ok (sds, globalsEnd) →
-      Feijoa.Frontend.V2.checkV2DeclsMatches (fuel + 512) curMod impSpecs metaEnv ds sds = .ok metaEnvEnd →
+      Feijoa.Frontend.Surface.elabSurfaceDecls fuel curMod impSpecs globals ds = .ok (sds, globalsEnd) →
+      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs metaEnv ds sds = .ok metaEnvEnd →
       Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) st sds = .ok stEnd →
       ∃ cks, Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs globals metaEnv st ds revCks =
         .allOk cks globalsEnd metaEnvEnd stEnd :=
@@ -3752,27 +3752,27 @@ example :
 
 example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)} {root : Feijoa.Frontend.ModName}
-      {fuel : Nat} {r : Feijoa.Frontend.V2.CheckV2Report},
-      Feijoa.Frontend.V2.checkV2CharModules files root fuel = .ok r →
-      ∃ (deps : List Feijoa.Frontend.V2.V2Module) (rootMod : Feijoa.Frontend.V2.V2Module)
-        (v1Deps : List Feijoa.Frontend.SModule) (metaEnvDeps : Feijoa.Frontend.V2.V2MetaEnv)
-        (globalsDeps : List Feijoa.Frontend.V2.GlobalInfo) (stDeps : Feijoa.Frontend.CheckState),
-        Feijoa.Frontend.V2.loadV2ModuleGraph (fuel + 64) files root = .ok (deps ++ [rootMod]) ∧
+      {fuel : Nat} {r : Feijoa.Frontend.Surface.CheckSurfaceReport},
+      Feijoa.Frontend.Surface.checkSurfaceCharModules files root fuel = .ok r →
+      ∃ (deps : List Feijoa.Frontend.Surface.SurfaceModule) (rootMod : Feijoa.Frontend.Surface.SurfaceModule)
+        (coreDeps : List Feijoa.Frontend.CoreModule) (metaEnvDeps : Feijoa.Frontend.Surface.SurfaceMetaEnv)
+        (globalsDeps : List Feijoa.Frontend.Surface.GlobalInfo) (stDeps : Feijoa.Frontend.CheckState),
+        Feijoa.Frontend.Surface.loadSurfaceModuleGraph (fuel + 64) files root = .ok (deps ++ [rootMod]) ∧
         rootMod.name = root ∧
-        Feijoa.LSP.checkDepsPrefix fuel deps = .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps) ∧
-        Feijoa.Frontend.V2.checkImportSpecNames rootMod.name globalsDeps rootMod.effectiveImportSpecs = .ok () ∧
+        Feijoa.LSP.checkDepsPrefix fuel deps = .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps) ∧
+        Feijoa.Frontend.Surface.checkImportSpecNames rootMod.name globalsDeps rootMod.effectiveImportSpecs = .ok () ∧
         ∃ cks globalsEnd metaEnvEnd stEnd,
           Feijoa.LSP.checkDeclsIncremental fuel rootMod.name rootMod.effectiveImportSpecs
             globalsDeps metaEnvDeps stDeps rootMod.decls [] = .allOk cks globalsEnd metaEnvEnd stEnd :=
-  @Feijoa.LSP.checkV2CharModules_coldPath
+  @Feijoa.LSP.checkSurfaceCharModules_coldPath
 
 example :
     ∀ {disk : Feijoa.LSP.WorkspaceDiskMap} {st : Feijoa.LSP.ServerState}
       {uri : String} {version? : Option Nat} {text : String} {root : Feijoa.Frontend.ModName}
-      {r : Feijoa.Frontend.V2.CheckV2Report},
+      {r : Feijoa.Frontend.Surface.CheckSurfaceReport},
       Feijoa.LSP.ServerStateInv st →
       (∀ e ∈ st.declPrefixCache, Feijoa.Frontend.modNameEq e.mod root = true → e.checkpoints = []) →
-      Feijoa.Frontend.V2.checkV2CharModules
+      Feijoa.Frontend.Surface.checkSurfaceCharModules
         (Feijoa.CLI.filesToCharMap (Feijoa.LSP.effectiveFilesFor disk st uri version? text root))
         root st.fuel = .ok r →
       (Feijoa.LSP.findSnapshot (Feijoa.LSP.analyzeDocument disk st uri version? text).1 uri).map
@@ -3783,21 +3783,21 @@ example :
 
 example :
     ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName}
-      {ss impSpecs : List Feijoa.Frontend.V2.V2ImportSpec}
-      {metaEnvDeps metaEnvCk metaEnvEnd : Feijoa.Frontend.V2.V2MetaEnv}
-      {globalsDeps globalsCk globalsEnd : List Feijoa.Frontend.V2.GlobalInfo}
+      {ss impSpecs : List Feijoa.Frontend.Surface.SurfaceImportSpec}
+      {metaEnvDeps metaEnvCk metaEnvEnd : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+      {globalsDeps globalsCk globalsEnd : List Feijoa.Frontend.Surface.GlobalInfo}
       {stDeps stCk stEnd : Feijoa.Frontend.CheckState}
-      {ds : List Feijoa.Frontend.V2.V2Decl} {sds : List Feijoa.Frontend.SDecl}
+      {ds : List Feijoa.Frontend.Surface.SurfaceDecl} {sds : List Feijoa.Frontend.CoreDecl}
       {pre rest : List Feijoa.LSP.DeclCheckpoint},
       Feijoa.LSP.CheckpointsValid fuel curMod ss metaEnvDeps stDeps (pre ++ rest) metaEnvCk stCk →
       Feijoa.LSP.CheckpointsElab fuel curMod ss globalsDeps (pre ++ rest) globalsCk →
-      ss.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan =
-        impSpecs.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan →
-      Feijoa.Frontend.V2.elabV2Decls fuel curMod impSpecs globalsDeps ds = .ok (sds, globalsEnd) →
-      Feijoa.Frontend.V2.checkV2DeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps ds sds =
+      ss.map Feijoa.Frontend.Surface.SurfaceImportSpec.eraseSpan =
+        impSpecs.map Feijoa.Frontend.Surface.SurfaceImportSpec.eraseSpan →
+      Feijoa.Frontend.Surface.elabSurfaceDecls fuel curMod impSpecs globalsDeps ds = .ok (sds, globalsEnd) →
+      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps ds sds =
         .ok metaEnvEnd →
       Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps sds = .ok stEnd →
-      pre.map (·.v2Decl.eraseSpan) = (ds.take pre.length).map Feijoa.Frontend.V2.V2Decl.eraseSpan →
+      pre.map (·.surfaceDecl.eraseSpan) = (ds.take pre.length).map Feijoa.Frontend.Surface.SurfaceDecl.eraseSpan →
       ∃ cks stEnd', Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs
         (match pre.getLast? with | some ck => ck.globalsAfter | none => globalsDeps)
         (match pre.getLast? with | some ck => ck.metaEnvAfter | none => metaEnvDeps)
@@ -3811,7 +3811,7 @@ example :
 
 example :
     ∀ {syms : List Feijoa.Frontend.SymEntry} {curMod : Feijoa.Frontend.ModName}
-      {impMods : List Feijoa.Frontend.ModName} {sd : Feijoa.Frontend.SDecl}
+      {impMods : List Feijoa.Frontend.ModName} {sd : Feijoa.Frontend.CoreDecl}
       {d : Feijoa.Syntax.Decl} (s : Feijoa.Frontend.Span),
       Feijoa.Frontend.elabDecl syms curMod impMods sd = .ok d →
       Feijoa.Frontend.elabDecl syms curMod impMods { sd with span := s } = .ok d :=
@@ -3819,46 +3819,46 @@ example :
 
 example :
     ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName} {impMods : List Feijoa.Frontend.ModName}
-      {st1 st2 st1' : Feijoa.Frontend.CheckState} {sds1 sds2 : List Feijoa.Frontend.SDecl},
+      {st1 st2 st1' : Feijoa.Frontend.CheckState} {sds1 sds2 : List Feijoa.Frontend.CoreDecl},
       Feijoa.LSP.eraseStateSpans st1 = Feijoa.LSP.eraseStateSpans st2 →
-      sds1.map Feijoa.LSP.eraseSDeclSpan = sds2.map Feijoa.LSP.eraseSDeclSpan →
+      sds1.map Feijoa.LSP.eraseCoreDeclSpan = sds2.map Feijoa.LSP.eraseCoreDeclSpan →
       Feijoa.Frontend.checkModDecls fuel curMod impMods st1 sds1 = .ok st1' →
       ∃ st2', Feijoa.Frontend.checkModDecls fuel curMod impMods st2 sds2 = .ok st2' ∧
         Feijoa.LSP.eraseStateSpans st1' = Feijoa.LSP.eraseStateSpans st2' :=
   @Feijoa.LSP.checkModDecls_eraseSpans
 
 example :
-    ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.V2.V2ImportSpec}
-      {env envEnd : Feijoa.Frontend.V2.V2MetaEnv} {ds1 ds2 : List Feijoa.Frontend.V2.V2Decl}
-      {sds1 sds2 : List Feijoa.Frontend.SDecl},
-      ds1.map Feijoa.Frontend.V2.V2Decl.eraseSpan = ds2.map Feijoa.Frontend.V2.V2Decl.eraseSpan →
-      sds1.map Feijoa.LSP.eraseSDeclSpan = sds2.map Feijoa.LSP.eraseSDeclSpan →
-      Feijoa.Frontend.V2.checkV2DeclsMatches fuel curMod ss env ds1 sds1 = .ok envEnd →
-      Feijoa.Frontend.V2.checkV2DeclsMatches fuel curMod ss env ds2 sds2 = .ok envEnd :=
-  @Feijoa.LSP.checkV2DeclsMatches_eraseSpans
+    ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.Surface.SurfaceImportSpec}
+      {env envEnd : Feijoa.Frontend.Surface.SurfaceMetaEnv} {ds1 ds2 : List Feijoa.Frontend.Surface.SurfaceDecl}
+      {sds1 sds2 : List Feijoa.Frontend.CoreDecl},
+      ds1.map Feijoa.Frontend.Surface.SurfaceDecl.eraseSpan = ds2.map Feijoa.Frontend.Surface.SurfaceDecl.eraseSpan →
+      sds1.map Feijoa.LSP.eraseCoreDeclSpan = sds2.map Feijoa.LSP.eraseCoreDeclSpan →
+      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches fuel curMod ss env ds1 sds1 = .ok envEnd →
+      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches fuel curMod ss env ds2 sds2 = .ok envEnd :=
+  @Feijoa.LSP.checkSurfaceDeclsMatches_eraseSpans
 
 example :
-    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.V2.V2ImportSpec}
-      {globals : List Feijoa.Frontend.V2.GlobalInfo} {d1 d2 : Feijoa.Frontend.V2.V2Decl}
-      {sd : Feijoa.Frontend.SDecl} {gi : Feijoa.Frontend.V2.GlobalInfo},
+    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.Surface.SurfaceImportSpec}
+      {globals : List Feijoa.Frontend.Surface.GlobalInfo} {d1 d2 : Feijoa.Frontend.Surface.SurfaceDecl}
+      {sd : Feijoa.Frontend.CoreDecl} {gi : Feijoa.Frontend.Surface.GlobalInfo},
       d1.eraseSpan = d2.eraseSpan →
-      Feijoa.Frontend.V2.elabV2Decl fuel mod ss globals d1 = .ok (sd, gi) →
-      Feijoa.Frontend.V2.elabV2Decl fuel mod ss globals d2 = .ok ({ sd with span := d2.span }, gi) :=
-  @Feijoa.LSP.elabV2Decl_respan
+      Feijoa.Frontend.Surface.elabSurfaceDecl fuel mod ss globals d1 = .ok (sd, gi) →
+      Feijoa.Frontend.Surface.elabSurfaceDecl fuel mod ss globals d2 = .ok ({ sd with span := d2.span }, gi) :=
+  @Feijoa.LSP.elabSurfaceDecl_respan
 
 example :
-    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.V2.V2ImportSpec}
-      {g gEnd : List Feijoa.Frontend.V2.GlobalInfo} {ds1 ds2 : List Feijoa.Frontend.V2.V2Decl}
-      {sds1 : List Feijoa.Frontend.SDecl},
-      ds1.map Feijoa.Frontend.V2.V2Decl.eraseSpan = ds2.map Feijoa.Frontend.V2.V2Decl.eraseSpan →
-      Feijoa.Frontend.V2.elabV2Decls fuel mod ss g ds1 = .ok (sds1, gEnd) →
-      ∃ sds2, Feijoa.Frontend.V2.elabV2Decls fuel mod ss g ds2 = .ok (sds2, gEnd) ∧
-        sds1.map Feijoa.LSP.eraseSDeclSpan = sds2.map Feijoa.LSP.eraseSDeclSpan :=
-  @Feijoa.LSP.elabV2Decls_eraseSpans
+    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.Surface.SurfaceImportSpec}
+      {g gEnd : List Feijoa.Frontend.Surface.GlobalInfo} {ds1 ds2 : List Feijoa.Frontend.Surface.SurfaceDecl}
+      {sds1 : List Feijoa.Frontend.CoreDecl},
+      ds1.map Feijoa.Frontend.Surface.SurfaceDecl.eraseSpan = ds2.map Feijoa.Frontend.Surface.SurfaceDecl.eraseSpan →
+      Feijoa.Frontend.Surface.elabSurfaceDecls fuel mod ss g ds1 = .ok (sds1, gEnd) →
+      ∃ sds2, Feijoa.Frontend.Surface.elabSurfaceDecls fuel mod ss g ds2 = .ok (sds2, gEnd) ∧
+        sds1.map Feijoa.LSP.eraseCoreDeclSpan = sds2.map Feijoa.LSP.eraseCoreDeclSpan :=
+  @Feijoa.LSP.elabSurfaceDecls_eraseSpans
 
-#print axioms Feijoa.LSP.V2Decl.beqNoSpan_eq
-#print axioms Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq
-#print axioms Feijoa.LSP.checkV2DeclMatches_congr
+#print axioms Feijoa.LSP.SurfaceDecl.beqNoSpan_eq
+#print axioms Feijoa.LSP.SurfaceImportSpecs.beqNoSpan_eq
+#print axioms Feijoa.LSP.checkSurfaceDeclMatches_congr
 #print axioms Feijoa.LSP.checkDepsPrefix_sound
 #print axioms Feijoa.LSP.checkDeclsIncremental_allOk_sound
 #print axioms Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv
@@ -3866,61 +3866,61 @@ example :
 #print axioms Feijoa.LSP.handleMessage_checkedOk_sound
 #print axioms Feijoa.LSP.handleRawMessage_checkedOk_sound
 #print axioms Feijoa.LSP.checkDeclsIncremental_complete
-#print axioms Feijoa.LSP.checkV2CharModules_coldPath
+#print axioms Feijoa.LSP.checkSurfaceCharModules_coldPath
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_complete_cold
 #print axioms Feijoa.LSP.checkDeclsIncremental_warm_complete
 #print axioms Feijoa.LSP.elabDecl_respan
 #print axioms Feijoa.LSP.checkModDecls_eraseSpans
-#print axioms Feijoa.LSP.checkV2DeclsMatches_eraseSpans
-#print axioms Feijoa.LSP.elabV2Decl_respan
-#print axioms Feijoa.LSP.elabV2Decls_eraseSpans
+#print axioms Feijoa.LSP.checkSurfaceDeclsMatches_eraseSpans
+#print axioms Feijoa.LSP.elabSurfaceDecl_respan
+#print axioms Feijoa.LSP.elabSurfaceDecls_eraseSpans
 
 /-! ## Issue #150: `ElabIR` Binder-Hygiene / Hint-Reconstruction Specs -/
 
 example :
     ∀ (ctx : List Feijoa.Frontend.Name) (nm : Feijoa.Frontend.Name),
-      (Feijoa.Frontend.lookupLocal ctx nm).map Fin.val = Feijoa.Frontend.V2.lookupNameIdx nm ctx :=
-  @Feijoa.Frontend.V2.lookupLocal_val_eq_lookupNameIdx
+      (Feijoa.Frontend.lookupLocal ctx nm).map Fin.val = Feijoa.Frontend.Surface.lookupNameIdx nm ctx :=
+  @Feijoa.Frontend.Surface.lookupLocal_val_eq_lookupNameIdx
 
 example :
     ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {decl : Feijoa.Frontend.Name}
-      {sp : Feijoa.Frontend.Span} {st : Feijoa.Frontend.V2.ElabState}
-      (t : Feijoa.Frontend.V2.ETm) {dNames tNames : List Feijoa.Frontend.Name}
-      {s : Feijoa.Frontend.SExpr},
-      Feijoa.Frontend.V2.etmToSExpr fuel mod decl sp st dNames tNames t = .ok s →
-      Feijoa.Frontend.V2.sexprToETm dNames tNames s = some (t.emitNorm fuel st) :=
-  @Feijoa.Frontend.V2.sexprToETm_etmToSExpr
+      {sp : Feijoa.Frontend.Span} {st : Feijoa.Frontend.Surface.ElabState}
+      (t : Feijoa.Frontend.Surface.ETm) {dNames tNames : List Feijoa.Frontend.Name}
+      {s : Feijoa.Frontend.CoreExpr},
+      Feijoa.Frontend.Surface.etmToCoreExpr fuel mod decl sp st dNames tNames t = .ok s →
+      Feijoa.Frontend.Surface.sexprToETm dNames tNames s = some (t.emitNorm fuel st) :=
+  @Feijoa.Frontend.Surface.sexprToETm_etmToCoreExpr
 
 example :
     ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {decl : Feijoa.Frontend.Name}
-      {sp sp1 : Feijoa.Frontend.Span} {st : Feijoa.Frontend.V2.ElabState}
+      {sp sp1 : Feijoa.Frontend.Span} {st : Feijoa.Frontend.Surface.ElabState}
       {syms : List Feijoa.Frontend.SymEntry} {curMod : Feijoa.Frontend.ModName}
       {impMods : List Feijoa.Frontend.ModName}
       {lctx dNames tNames : List Feijoa.Frontend.Name}
-      {t : Feijoa.Frontend.V2.ETm} {s : Feijoa.Frontend.SExpr}
+      {t : Feijoa.Frontend.Surface.ETm} {s : Feijoa.Frontend.CoreExpr}
       {ty : Feijoa.Syntax.Ty dNames.length tNames.length},
-      Feijoa.Frontend.V2.etmToSExpr fuel mod decl sp st dNames tNames t = .ok s →
+      Feijoa.Frontend.Surface.etmToCoreExpr fuel mod decl sp st dNames tNames t = .ok s →
       Feijoa.Frontend.elabTy syms curMod impMods lctx sp1 dNames tNames s = .ok ty →
-      Feijoa.Frontend.V2.ETmMatchesTy syms curMod impMods dNames.length tNames.length t ty :=
-  @Feijoa.Frontend.V2.etmToSExpr_elabTy_binding
+      Feijoa.Frontend.Surface.ETmMatchesTy syms curMod impMods dNames.length tNames.length t ty :=
+  @Feijoa.Frontend.Surface.etmToCoreExpr_elabTy_binding
 
 example :
     ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {decl : Feijoa.Frontend.Name}
-      {sp sp1 : Feijoa.Frontend.Span} {st : Feijoa.Frontend.V2.ElabState}
+      {sp sp1 : Feijoa.Frontend.Span} {st : Feijoa.Frontend.Surface.ElabState}
       {syms : List Feijoa.Frontend.SymEntry} {curMod : Feijoa.Frontend.ModName}
       {impMods : List Feijoa.Frontend.ModName}
       {lctx dNames tNames : List Feijoa.Frontend.Name}
-      {t : Feijoa.Frontend.V2.ETm} {s : Feijoa.Frontend.SExpr}
+      {t : Feijoa.Frontend.Surface.ETm} {s : Feijoa.Frontend.CoreExpr}
       {tm : Feijoa.Syntax.Tm dNames.length tNames.length},
-      Feijoa.Frontend.V2.etmToSExpr fuel mod decl sp st dNames tNames t = .ok s →
+      Feijoa.Frontend.Surface.etmToCoreExpr fuel mod decl sp st dNames tNames t = .ok s →
       Feijoa.Frontend.elabTm syms curMod impMods lctx sp1 dNames tNames s = .ok tm →
-      Feijoa.Frontend.V2.ETmMatchesTm syms curMod impMods dNames.length tNames.length t tm :=
-  @Feijoa.Frontend.V2.etmToSExpr_elabTm_binding
+      Feijoa.Frontend.Surface.ETmMatchesTm syms curMod impMods dNames.length tNames.length t tm :=
+  @Feijoa.Frontend.Surface.etmToCoreExpr_elabTm_binding
 
-#print axioms Feijoa.Frontend.V2.lookupLocal_val_eq_lookupNameIdx
-#print axioms Feijoa.Frontend.V2.sexprToETm_etmToSExpr
-#print axioms Feijoa.Frontend.V2.etmToSExpr_elabTy_binding
-#print axioms Feijoa.Frontend.V2.etmToSExpr_elabTm_binding
+#print axioms Feijoa.Frontend.Surface.lookupLocal_val_eq_lookupNameIdx
+#print axioms Feijoa.Frontend.Surface.sexprToETm_etmToCoreExpr
+#print axioms Feijoa.Frontend.Surface.etmToCoreExpr_elabTy_binding
+#print axioms Feijoa.Frontend.Surface.etmToCoreExpr_elabTm_binding
 
 /-! ## Issue #221: Per-Document LSP Transitive Import Resolution & Batch Parity -/
 

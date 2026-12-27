@@ -82,8 +82,8 @@ private def timeoutDiag (ms : Nat) : Diagnostic :=
     kind := .resource }
 
 /-- `--emit-core` or `--emit-core-dir` met a module that cannot be printed faithfully
-    (`prettySModuleChecked`). Nothing is written for that run. -/
-private def emitV1Diag (msg : String) : Diagnostic :=
+    (`prettyCoreModuleChecked`). Nothing is written for that run. -/
+private def emitCoreDiag (msg : String) : Diagnostic :=
   { severity := .error, stage := .cli, code := "EMIT_CORE_FAILED",
     message := s!"{msg}; nothing was emitted", kind := .io }
 
@@ -91,8 +91,8 @@ private structure CheckArgs where
   fuel : Nat := 1024
   maxImports : Nat := 4096
   json : Bool := false
-  emitV1 : Bool := false
-  emitV1Dir : Option System.FilePath := none
+  emitCore : Bool := false
+  emitCoreDir : Option System.FilePath := none
   goals : Bool := false
   stats : Bool := false
   /-- Core files (`--core`). When there is one, no module is elaborated. -/
@@ -104,9 +104,9 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
   | [] => .ok acc
   | "--json" :: rest => parseCheckArgs { acc with json := true } rest
   | "--stats" :: rest => parseCheckArgs { acc with stats := true } rest
-  | "--emit-core" :: rest => parseCheckArgs { acc with emitV1 := true } rest
+  | "--emit-core" :: rest => parseCheckArgs { acc with emitCore := true } rest
   | "--emit-core-dir" :: dir :: rest =>
-      parseCheckArgs { acc with emitV1Dir := some (System.FilePath.mk dir) } rest
+      parseCheckArgs { acc with emitCoreDir := some (System.FilePath.mk dir) } rest
   | "--emit-core-dir" :: [] => .error "missing argument for --emit-core-dir"
   | "--goals" :: rest => parseCheckArgs { acc with goals := true } rest
   | "--core" :: f :: rest =>
@@ -253,7 +253,7 @@ private def moduleOutputRelPath (baseDir : System.FilePath) (modName : ModName) 
         let dirPath := revParents.reverse.foldl (fun p s => p / s) baseDir
         .ok (dirPath / (lastSeg ++ ".fj"))
 
-private def writeEmittedV1DirIO (dir : System.FilePath) (texts : List (SModule × String)) :
+private def writeEmittedCoreDirIO (dir : System.FilePath) (texts : List (CoreModule × String)) :
     IO (Except String Unit) := do
   for (m, text) in texts do
     match moduleOutputRelPath dir m.name with
@@ -270,22 +270,22 @@ private def writeEmittedV1DirIO (dir : System.FilePath) (texts : List (SModule �
 private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
     (sources : List (ModulePath × String)) (report : CheckCharReport)
     (stats : String := "") : IO CheckOutcome := do
-  if let some outDir := cfg.emitV1Dir then
-    match report.modules.mapM (fun m => (V2.prettySModuleChecked m).map (m, ·)) with
-    | .error msg => return ← failCheck cfg.json (emitV1Diag msg)
+  if let some outDir := cfg.emitCoreDir then
+    match report.modules.mapM (fun m => (Surface.prettyCoreModuleChecked m).map (m, ·)) with
+    | .error msg => return ← failCheck cfg.json (emitCoreDiag msg)
     | .ok texts =>
-        match ← writeEmittedV1DirIO outDir texts with
+        match ← writeEmittedCoreDirIO outDir texts with
         | .ok () => pure ()
         | .error msg => return ← failCheck cfg.json (ioDiag msg)
-  if cfg.emitV1 then
+  if cfg.emitCore then
     let target? := match report.modules.find? (fun m => modNameToPath m.name == rootPath) with
       | some m => some m
       | none => report.modules.getLast?
     match target? with
     | some m =>
-        match V2.prettySModuleChecked m with
+        match Surface.prettyCoreModuleChecked m with
         | .ok text => IO.print text
-        | .error msg => return ← failCheck cfg.json (emitV1Diag msg)
+        | .error msg => return ← failCheck cfg.json (emitCoreDiag msg)
     | none => pure ()
   else if cfg.json then
     IO.println (renderCheckReportJson report sources stats)
@@ -328,19 +328,19 @@ private def runCheck (args : List String) : IO CheckOutcome := do
   match parseCheckArgs {} args with
   | .error msg => failCheck (hasJsonFlag args) (usageDiag msg)
   | .ok cfg =>
-      if cfg.emitV1 && cfg.json then
+      if cfg.emitCore && cfg.json then
         failCheck true (usageDiag "--emit-core cannot be combined with --json")
-      else if cfg.emitV1 && cfg.emitV1Dir.isSome then
+      else if cfg.emitCore && cfg.emitCoreDir.isSome then
         failCheck cfg.json (usageDiag "--emit-core cannot be combined with --emit-core-dir")
-      else if cfg.emitV1 && cfg.goals then
+      else if cfg.emitCore && cfg.goals then
         failCheck cfg.json (usageDiag "--emit-core cannot be combined with --goals")
-      else if cfg.emitV1Dir.isSome && cfg.goals then
+      else if cfg.emitCoreDir.isSome && cfg.goals then
         failCheck cfg.json (usageDiag "--emit-core-dir cannot be combined with --goals")
       else if cfg.stats && !cfg.json then
         failCheck cfg.json (usageDiag "--stats requires --json")
       else if !cfg.coreFiles.isEmpty && (cfg.goals || cfg.stats) then
         failCheck cfg.json (usageDiag "--core cannot be combined with --goals or --stats")
-      else if cfg.stats && (cfg.goals || cfg.emitV1Dir.isSome) then
+      else if cfg.stats && (cfg.goals || cfg.emitCoreDir.isSome) then
         -- A goals listing skips work, so its counts would not be comparable.
         failCheck cfg.json (usageDiag "--stats cannot be combined with --goals or --emit-core-dir")
       else
@@ -357,15 +357,15 @@ private def runCheck (args : List String) : IO CheckOutcome := do
                     match checkFilesFromCore (filesToCharMap filesMap) core (pathToModName rootPath)
                         cfg.fuel with
                     | .error e => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfCoreCheckErr e)
-                    | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report
+                    | .ok report => emitCheckSuccess cfg rootPath sources report.coreReport
               else if cfg.goals then
-                match inspectV2FileGoals filesMap rootPath cfg.fuel with
-                | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
+                match inspectSurfaceFileGoals filesMap rootPath cfg.fuel with
+                | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfSurfaceFrontErr ferr)
                 | .ok gs =>
                     if gs.isEmpty then
-                      match checkV2Files filesMap rootPath cfg.fuel with
-                      | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
-                      | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report
+                      match checkSurfaceFiles filesMap rootPath cfg.fuel with
+                      | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfSurfaceFrontErr ferr)
+                      | .ok report => emitCheckSuccess cfg rootPath sources report.coreReport
                     else do
                       if cfg.json then
                         IO.println (renderGoalsJson gs)
@@ -373,11 +373,11 @@ private def runCheck (args : List String) : IO CheckOutcome := do
                         IO.println (renderGoalsHuman gs)
                       return .rejected
               else
-                let (res, allocs) ← countAllocations fun _ => checkV2Files filesMap rootPath cfg.fuel
+                let (res, allocs) ← countAllocations fun _ => checkSurfaceFiles filesMap rootPath cfg.fuel
                 let stats := statsField cfg.stats allocs filesMap sources
                 match res with
-                | .error ferr => failCheckRootStats cfg headerKnown rootPath stats (diagnosticOfV2FrontErr ferr)
-                | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report (stats := stats)
+                | .error ferr => failCheckRootStats cfg headerKnown rootPath stats (diagnosticOfSurfaceFrontErr ferr)
+                | .ok report => emitCheckSuccess cfg rootPath sources report.coreReport (stats := stats)
 
 private def emitExtractSuccess (cfg : ExtractArgs) (entry : String)
     (leanSource : String) (assumptions : List String) (hasErasedInputPreconds : Bool)
@@ -425,12 +425,12 @@ private def runExtractEval (cfg : ExtractArgs) (file : System.FilePath) (entry i
   match ← loadProjectMap file cfg.rootDirs cfg.maxImports with
   | .error d => emitDiag cfg.json d
   | .ok (rootPath, headerKnown, filesMap, _) =>
-      -- `r := extractV2FromFiles …` itself, so the first clause of `runExtracted_ok` is the
-      -- hypothesis of `extractV2FromFiles_sound`; the output is projected only after
+      -- `r := extractSurfaceFromFiles …` itself, so the first clause of `runExtracted_ok` is the
+      -- hypothesis of `extractSurfaceFromFiles_sound`; the output is projected only after
       -- `runExtracted` returns.
       let res : Except (RunErr ExtractFileErr) ((Feijoa.Extract.ExtractedProg × List String) × List Char) :=
         (runExtracted (fun o => o.prog)
-          (extractV2FromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
+          (extractSurfaceFromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
             cfg.liftBool) inputStr.toList).map fun (o, s) => ((o.prog, o.assumptions), s)
       match res with
       | .error (.extract eerr) => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfExtractFileErr eerr)
@@ -479,7 +479,7 @@ private def runExtract (args : List String) : IO UInt32 := do
               -- `--stats` counts the pure extraction (checking, residualizing and, with `--verify`,
               -- the certificate) the same way `check --stats` counts the check (issue #365).
               let (res, allocs) ← countAllocations fun _ =>
-                (extractV2FromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions
+                (extractSurfaceFromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions
                   cfg.liftBool).map fun o => (o.leanSource, o.assumptions, o.hasErasedInputPreconds)
               let stats := statsField cfg.stats allocs filesMap sources
               match res with

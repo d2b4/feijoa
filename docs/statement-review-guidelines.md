@@ -61,9 +61,9 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 
 - a change to the rules themselves, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`. The other files in `Feijoa/Rules/` hold a decision procedure and lemmas about the rules, and you can judge those.
 - a change to the statement of a theorem in `Feijoa/Audit.lean`, or the removal of such a theorem or of its entry in `scripts/verify.sh`
-- a change to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, and the meaning of an extracted program. They include every definition that one of these is built from, directly or through others, such as `V2DeclMatches`.
+- a change to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `SurfaceModsMatch`, and the meaning of an extracted program. They include every definition that one of these is built from, directly or through others, such as `SurfaceDeclMatches`.
 
-A change to the program that such a theorem is about, such as the function `checkV2ModsMatches`, is not one of these and needs no entry, because the theorem is proved again for the new program. A definition that both the program and one of these use, such as substitution, counts as one of these.
+A change to the program that such a theorem is about, such as the function `checkSurfaceModsMatches`, is not one of these and needs no entry, because the theorem is proved again for the new program. A definition that both the program and one of these use, such as substitution, counts as one of these.
 
 Your approval does not cover a change to these guidelines, which has [its own rule](design/statement-changes.md#who-may-change-the-guidelines).
 

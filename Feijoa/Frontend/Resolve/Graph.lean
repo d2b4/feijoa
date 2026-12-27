@@ -9,7 +9,7 @@ names shadow globals and refuse an unqualified name that several imported module
 
 `Feijoa.Frontend.Resolve.Elab` builds on this to elaborate core expressions, and
 `Feijoa.Frontend.Resolve.Check` to check whole modules. Files are parsed and the import graph is
-loaded by the surface front end (`Feijoa.Frontend.V2.Parser`, `loadV2ModuleGraph_sound`).
+loaded by the surface front end (`Feijoa.Frontend.Surface.Parser`, `loadSurfaceModuleGraph_sound`).
 -/
 
 namespace Feijoa.Frontend

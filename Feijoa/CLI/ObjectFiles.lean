@@ -29,14 +29,14 @@ private def importError (code : String) (mod : ModName) (msg : String) : Diagnos
 
 def diagnosticOfElabErr : ElabErr → Diagnostic
   | .parse e => diagnosticOfFrontErr e
-  | .elab e => diagnosticOfV2ElabErr e
+  | .elab e => diagnosticOfSurfaceElabErr e
   | .noInterface m i => importError "MISSING_INTERFACE" m
       s!"there is no interface file for its import '{modNameToString i}'; pass one for every module that is imported, directly or not"
   | .twoInterfaces m => importError "DUPLICATE_OBJECT_FILE" m "two interface files hold this module"
   | .cycle m => importError "IMPORT_CYCLE" m "this module imports itself, directly or through others"
 
 def diagnosticOfCoreCheckErr : CoreCheckErr → Diagnostic
-  | .front e => diagnosticOfV2FrontErr e
+  | .front e => diagnosticOfSurfaceFrontErr e
   | .noCore m => importError "MISSING_CORE_FILE" m
       "there is no core file for this module; pass --core for the module and for everything it imports"
   | .outOfDate m none => importError "STALE_CORE_FILE" m

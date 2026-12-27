@@ -23,7 +23,7 @@ lean_modules(
             "Feijoa.Rules.Judgments",
             "Feijoa.Rules.Stability.SigFace",
         ]] + [(m, "2g") for m in [
-            "Feijoa.Frontend.V2.ElabIR.EmitSound",
+            "Feijoa.Frontend.Surface.ElabIR.EmitSound",
             "Feijoa.Kernel.Complete",
             "Feijoa.Model.Interp.Main",
             "Feijoa.Rules.Inversion.CtxCong",

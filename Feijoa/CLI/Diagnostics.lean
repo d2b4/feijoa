@@ -1,6 +1,6 @@
-import Feijoa.Frontend.V2.PrettyV1
+import Feijoa.Frontend.Surface.PrettyCore
 import Feijoa.CLI.Json.Defs
-import Feijoa.Frontend.V2.Lower.Defs
+import Feijoa.Frontend.Surface.Lower.Defs
 import Feijoa.Extract.Residualize.BaseDefs
 
 namespace Feijoa.CLI
@@ -371,7 +371,7 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
         message := s!"kernel fuel exhausted during {fuelStageToString stage} of '{dStr}'",
         kind := .resource }
 
-def diagnosticOfV2ValErr : V2.V2ValErr → Diagnostic
+def diagnosticOfSurfaceValErr : Surface.SurfaceValErr → Diagnostic
   | .stmtMismatch mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -410,7 +410,7 @@ def diagnosticOfV2ValErr : V2.V2ValErr → Diagnostic
       { severity := .error, stage := .validate, code := "SURFACE_MODULE_COUNT_MISMATCH",
         message := "elaborated core module count does not match the parsed module graph" }
 
-def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
+def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
   | .outOfFuel mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -659,7 +659,7 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" (goal: {V2.prettySExpr gTy})"
+        | some gTy => s!" (goal: {Surface.prettyCoreExpr gTy})"
         | none => ""
       { severity := .error, stage := .elab, code := "TACTIC_FAILED",
         moduleName := some mStr, span := some sp, declaration := some dStr,
@@ -669,7 +669,7 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" '{V2.prettySExpr gTy}'"
+        | some gTy => s!" '{Surface.prettyCoreExpr gTy}'"
         | none => ""
       { severity := .error, stage := .elab, code := "INSTANCE_NOT_FOUND",
         moduleName := some mStr, span := some sp, declaration := some dStr,
@@ -679,9 +679,9 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" '{V2.prettySExpr gTy}'"
+        | some gTy => s!" '{Surface.prettyCoreExpr gTy}'"
         | none => ""
-      let candStr := ", ".intercalate (cands.map V2.prettySExpr)
+      let candStr := ", ".intercalate (cands.map Surface.prettyCoreExpr)
       { severity := .error, stage := .elab, code := "INSTANCE_AMBIGUOUS",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"several candidates of one tier (hypotheses and their parent projections, or declared instances) fit the instance type{goalSuffix} in '{dStr}' ({candStr}); pass one with '\{\{e}}'" }
@@ -709,11 +709,11 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" '{V2.prettySExpr gTy}'"
+        | some gTy => s!" '{Surface.prettyCoreExpr gTy}'"
         | none => ""
       let fillSuffix :=
         match fill? with
-        | some f => s!" as '{V2.prettySExpr f}'"
+        | some f => s!" as '{Surface.prettyCoreExpr f}'"
         | none => ""
       { severity := .error, stage := .elab, code := "INSTANCE_NOT_HYPOTHESIS",
         moduleName := some mStr, span := some sp, declaration := some dStr,
@@ -735,7 +735,7 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" (goal: {V2.prettySExpr gTy})"
+        | some gTy => s!" (goal: {Surface.prettyCoreExpr gTy})"
         | none => ""
       let why :=
         match reason with
@@ -746,9 +746,9 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
         | .notIdentity => "the two sides have different normal forms, so the equation is not an identity of the given ring or field"
         | .fieldLemmasNotImported => "on a field it needs 'import Hierarchy.FieldTactic', which holds the inverse lemmas its proof applies"
         | .hypsNeedField => "non-zero hypotheses need a structure 'IsDecField plus mult z o neg inv', and its argument is a commutative ring"
-        | .badHypothesis k ty => s!"hypothesis {k} has type '{V2.prettySExpr ty}', which is not 'Path A t z -> Empty' for the field's carrier 'A' and zero 'z'"
-        | .compoundDenominator t => s!"the two sides have different normal forms; the inverse of the compound term '{V2.prettySExpr t}' cancels only against that term itself, because the tactic does not clear denominators"
-        | .missingNonzero t => s!"the two sides have different normal forms, and the inverse of '{V2.prettySExpr t}' can cancel only under a hypothesis that it is non-zero ('Path A t z -> Empty', passed as 'ring F, h'), which was not passed"
+        | .badHypothesis k ty => s!"hypothesis {k} has type '{Surface.prettyCoreExpr ty}', which is not 'Path A t z -> Empty' for the field's carrier 'A' and zero 'z'"
+        | .compoundDenominator t => s!"the two sides have different normal forms; the inverse of the compound term '{Surface.prettyCoreExpr t}' cancels only against that term itself, because the tactic does not clear denominators"
+        | .missingNonzero t => s!"the two sides have different normal forms, and the inverse of '{Surface.prettyCoreExpr t}' can cancel only under a hypothesis that it is non-zero ('Path A t z -> Empty', passed as 'ring F, h'), which was not passed"
       { severity := .error, stage := .elab, code := "RING_FAILED",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"tactic 'ring' failed in '{dStr}': {why}{goalSuffix}" }
@@ -757,7 +757,7 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" (goal: {V2.prettySExpr gTy})"
+        | some gTy => s!" (goal: {Surface.prettyCoreExpr gTy})"
         | none => ""
       let why :=
         match reason with
@@ -765,7 +765,7 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
         | .notOrderedField => "its argument is not a structure 'IsOrderedField plus mult z o neg inv le lt'"
         | .lemmasNotImported => "it needs 'import Hierarchy.LinarithTactic' and 'import Hierarchy.RingTactic', which hold the lemmas its proof applies"
         | .opsUnsupported => "each operation of the field must be a global or a local name"
-        | .badHypothesis k ty => s!"term {k} has type '{V2.prettySExpr ty}', which is not 'lt a b', 'le a b' or 'Path A a b' in the field's carrier"
+        | .badHypothesis k ty => s!"term {k} has type '{Surface.prettyCoreExpr ty}', which is not 'lt a b', 'le a b' or 'Path A a b' in the field's carrier"
         | .noCertificate false => "the goal does not follow from the hypotheses by linear arithmetic"
         | .noCertificate true => "the goal does not follow from the hypotheses by linear arithmetic; only the non-strict 'le t s' does"
         | .proofFailed => "a certificate was found but its proof did not elaborate (a defect of the tactic; please report it)"
@@ -773,14 +773,14 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"tactic 'linarith' failed in '{dStr}': {why}{goalSuffix}" }
 
-def diagnosticOfV2CertErr : V2.V2CertErr → Diagnostic
-  | .valErr e => diagnosticOfV2ValErr e
-  | .v1Err e => diagnosticOfFrontErr e
+def diagnosticOfSurfaceCertErr : Surface.SurfaceCertErr → Diagnostic
+  | .valErr e => diagnosticOfSurfaceValErr e
+  | .coreErr e => diagnosticOfFrontErr e
 
-def diagnosticOfV2FrontErr : V2.V2FrontErr → Diagnostic
+def diagnosticOfSurfaceFrontErr : Surface.SurfaceFrontErr → Diagnostic
   | .parseOrGraph e => diagnosticOfFrontErr e
-  | .elabErr e => diagnosticOfV2ElabErr e
-  | .certErr e => diagnosticOfV2CertErr e
+  | .elabErr e => diagnosticOfSurfaceElabErr e
+  | .certErr e => diagnosticOfSurfaceCertErr e
 
 def lookupDeclLabel (decls : List CheckedDecl) (id : DeclId) : String :=
   match decls.find? (fun d => d.declId == id) with
@@ -938,7 +938,7 @@ def renderCheckReportJson (report : CheckCharReport)
   "}"
 
 /-- Render open `--goals` entries in human-readable format with full `(Ψ, Φ, Γ)` context. -/
-def renderGoalsHuman (goals : List V2.DisplayGoal) : String :=
+def renderGoalsHuman (goals : List Surface.DisplayGoal) : String :=
   let blocks := goals.map fun g =>
     let qname := s!"{modNameToString g.mod}.{nameToString g.decl}"
     let label := match g.holeName with | some h => s!"?{nameToString h}" | none => "?_"
@@ -948,22 +948,22 @@ def renderGoalsHuman (goals : List V2.DisplayGoal) : String :=
       else [s!"  dims: {String.intercalate ", " (g.dims.map nameToString)}"]
     let facesLine :=
       if g.faces.isEmpty then []
-      else [s!"  faces: {String.intercalate ", " (g.faces.map V2.ppSCof)}"]
-    let localLines := g.locals.map fun (x, ty) => s!"  {nameToString x} : {V2.prettySExpr ty}"
-    let goalLine := [s!"  |- {V2.prettySExpr g.target}"]
+      else [s!"  faces: {String.intercalate ", " (g.faces.map Surface.ppSCof)}"]
+    let localLines := g.locals.map fun (x, ty) => s!"  {nameToString x} : {Surface.prettyCoreExpr ty}"
+    let goalLine := [s!"  |- {Surface.prettyCoreExpr g.target}"]
     String.intercalate "\n" ([hdr] ++ dimsLine ++ facesLine ++ localLines ++ goalLine)
   String.intercalate "\n\n" blocks
 
 /-- Render open `--goals` entries in RFC 8259 JSON format (`status: "goals"`, `code: "UNSOLVED_HOLE"`). -/
-def renderGoalsJson (goals : List V2.DisplayGoal) : String :=
+def renderGoalsJson (goals : List Surface.DisplayGoal) : String :=
   let goalsJson := "[" ++ String.intercalate "," (goals.map fun g =>
     let mStr := modNameToString g.mod
     let dStr := s!"{mStr}.{nameToString g.decl}"
     let holeField := match g.holeName with | some h => jsonStr (nameToString h) | none => "null"
     let dimsJson := "[" ++ String.intercalate "," (g.dims.map (fun d => jsonStr (nameToString d))) ++ "]"
-    let facesJson := "[" ++ String.intercalate "," (g.faces.map (fun f => jsonStr (V2.ppSCof f))) ++ "]"
+    let facesJson := "[" ++ String.intercalate "," (g.faces.map (fun f => jsonStr (Surface.ppSCof f))) ++ "]"
     let localsJson := "[" ++ String.intercalate "," (g.locals.map fun (x, ty) =>
-      s!"\{\"name\":{jsonStr (nameToString x)},\"type\":{jsonStr (V2.prettySExpr ty)}}") ++ "]"
+      s!"\{\"name\":{jsonStr (nameToString x)},\"type\":{jsonStr (Surface.prettyCoreExpr ty)}}") ++ "]"
     "{" ++
       s!"\"module\":{jsonStr mStr}," ++
       s!"\"declaration\":{jsonStr dStr}," ++
@@ -972,7 +972,7 @@ def renderGoalsJson (goals : List V2.DisplayGoal) : String :=
       s!"\"dims\":{dimsJson}," ++
       s!"\"faces\":{facesJson}," ++
       s!"\"locals\":{localsJson}," ++
-      s!"\"target\":{jsonStr (V2.prettySExpr g.target)}" ++
+      s!"\"target\":{jsonStr (Surface.prettyCoreExpr g.target)}" ++
     "}") ++ "]"
   "{" ++
     "\"status\":\"goals\"," ++

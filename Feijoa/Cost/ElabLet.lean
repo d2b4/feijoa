@@ -1,10 +1,10 @@
-import Feijoa.Frontend.V2.Elab
+import Feijoa.Frontend.Surface.Elab
 import Feijoa.Cost.Zonk
 
 /-!
 # The Tail of `.letIn` (`Feijoa.Cost.ElabLet`, issues #98, #100, #141)
 
-Proved about the production `scanVarUsage` and `finishLetIn` of `Feijoa.Frontend.V2`
+Proved about the production `scanVarUsage` and `finishLetIn` of `Feijoa.Frontend.Surface`
 (re-exporting `zonk_ok_zonked` and `ETm.size` from `Feijoa.Cost.{ETmMeasure,Zonk}`):
 - `finishLetIn_body_zonked`: `.letIn`'s tail either keeps the binding as a β-redex over its
   unzonked inputs, or returns a term with no solved term metavariable, when `zonk` succeeds on the
@@ -17,7 +17,7 @@ Proved about the production `scanVarUsage` and `finishLetIn` of `Feijoa.Frontend
 - `scanVarUsage_count_eq_countVar` (#98): the single-pass `scanVarUsage` variable-usage summary
   counts `.lvar target` identically to `ETm.countVar`.
 - `finishLetIn_zonked_all` (#98): when `finishLetIn` receives `zonk`-produced `(A', eVal', body',
-  bodyTy)` (as guaranteed by `elabV2Term`'s `.letIn` case), its returned term contains no solved
+  bodyTy)` (as guaranteed by `elabSurfaceTerm`'s `.letIn` case), its returned term contains no solved
   term metavariable of `st2` on **both** the β-sharing branch and the zeta-expansion branch.
 - `finishLetIn_shares_size_eq` (#98): whenever the zonked body uses `.lvar 0` at least twice in
   non-dependent positions (`depUse = false`, clean return/synthesized type, meta-free domain and
@@ -28,7 +28,7 @@ This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` import
 reaches `Feijoa` or the `feijoa` binary.
 -/
 
-namespace Feijoa.Frontend.V2
+namespace Feijoa.Frontend.Surface
 
 private theorem ite_fst_elim {α β : Type} {c : Prop} [Decidable c] {a b : α × β} {P : α → Prop}
     (ha : c → P a.1) (hb : ¬ c → P b.1) : P (if c then a else b).1 := by
@@ -160,7 +160,7 @@ private theorem zk_occursMeta_false {fuel : Nat} {st : ElabState} {t0 t : ETm}
   | outOfFuel => exact zonk_ok_zonked fuel st t0 t ht id m sol hl hs
 
 /-- When `finishLetIn` is called on `zonk`-produced `(A', eVal', body', bodyTy)` (as in
-    `elabV2Term`'s `.letIn` arm), its returned term contains no solved term metavariable of `st2`
+    `elabSurfaceTerm`'s `.letIn` arm), its returned term contains no solved term metavariable of `st2`
     on **both** the β-sharing branch and the zeta-expansion branch (issue #98). -/
 theorem finishLetIn_zonked_all (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
     (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
@@ -234,4 +234,4 @@ theorem finishLetIn_shares_size_eq (fuel : Nat) (st1 st2 : ElabState) (dctx : Li
     rw [hAM, hTM, hTCb, hDep]
     exact hSynth
 
-end Feijoa.Frontend.V2
+end Feijoa.Frontend.Surface

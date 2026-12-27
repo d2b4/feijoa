@@ -3,32 +3,32 @@ import Feijoa.LSP.IO
 namespace Feijoa.LSP
 
 open Feijoa.Frontend
-open Feijoa.Frontend.V2
+open Feijoa.Frontend.Surface
 open Feijoa.CLI
 
-private theorem lexV2Loop_acc :
-    ∀ (fuel line col : Nat) (cs : List Char) (acc : List V2Tok),
-      lexV2Loop fuel line col cs acc =
-        (lexV2Loop fuel line col cs []).map (acc.reverse ++ ·) := by
+private theorem lexSurfaceLoop_acc :
+    ∀ (fuel line col : Nat) (cs : List Char) (acc : List SurfaceTok),
+      lexSurfaceLoop fuel line col cs acc =
+        (lexSurfaceLoop fuel line col cs []).map (acc.reverse ++ ·) := by
   intro fuel
   induction fuel with
   | zero =>
       intro line col cs acc
-      cases cs <;> simp [lexV2Loop, Except.map]
+      cases cs <;> simp [lexSurfaceLoop, Except.map]
   | succ fuel ih =>
       intro line col cs acc
       cases cs with
-      | nil => simp [lexV2Loop, Except.map]
+      | nil => simp [lexSurfaceLoop, Except.map]
       | cons c rest =>
-          have hStep : ∀ (l' c' : Nat) (cs' : List Char) (tok : V2Tok),
-              lexV2Loop fuel l' c' cs' (tok :: acc) =
-                (lexV2Loop fuel l' c' cs' [tok]).map (acc.reverse ++ ·) := by
+          have hStep : ∀ (l' c' : Nat) (cs' : List Char) (tok : SurfaceTok),
+              lexSurfaceLoop fuel l' c' cs' (tok :: acc) =
+                (lexSurfaceLoop fuel l' c' cs' [tok]).map (acc.reverse ++ ·) := by
             intro l' c' cs' tok
             rw [ih l' c' cs' (tok :: acc), ih l' c' cs' [tok]]
-            cases lexV2Loop fuel l' c' cs' [] with
+            cases lexSurfaceLoop fuel l' c' cs' [] with
             | error e => rfl
             | ok ts => simp [Except.map, List.reverse_cons, List.append_assoc]
-          unfold lexV2Loop
+          unfold lexSurfaceLoop
           split
           all_goals
             first
@@ -67,11 +67,11 @@ private theorem lexV2Loop_acc :
                            exact hStep _ _ _ _
                    | false => rfl)
 
-private theorem lexV2Loop_cons_acc {fuel line col : Nat} {cs : List Char} {tok : V2Tok}
-    {toks : List V2Tok} (h : lexV2Loop fuel line col cs [tok] = .ok toks) :
-    ∃ tail, toks = tok :: tail ∧ lexV2Loop fuel line col cs [] = .ok tail := by
-  rw [lexV2Loop_acc] at h
-  cases h0 : lexV2Loop fuel line col cs [] with
+private theorem lexSurfaceLoop_cons_acc {fuel line col : Nat} {cs : List Char} {tok : SurfaceTok}
+    {toks : List SurfaceTok} (h : lexSurfaceLoop fuel line col cs [tok] = .ok toks) :
+    ∃ tail, toks = tok :: tail ∧ lexSurfaceLoop fuel line col cs [] = .ok tail := by
+  rw [lexSurfaceLoop_acc] at h
+  cases h0 : lexSurfaceLoop fuel line col cs [] with
   | error e => rw [h0] at h; cases h
   | ok tail =>
       rw [h0] at h
@@ -79,43 +79,43 @@ private theorem lexV2Loop_cons_acc {fuel line col : Nat} {cs : List Char} {tok :
         List.singleton_append, Except.ok.injEq] at h
       exact ⟨tail, h.symm, rfl⟩
 
-private theorem lexV2Loop_skipWsAndComments (fuel line col : Nat) (cs : List Char)
-    (toks : List V2Tok) (h : lexV2Loop fuel line col cs [] = .ok toks) :
+private theorem lexSurfaceLoop_skipWsAndComments (fuel line col : Nat) (cs : List Char)
+    (toks : List SurfaceTok) (h : lexSurfaceLoop fuel line col cs [] = .ok toks) :
     ∃ fuel' line' col',
-      lexV2Loop fuel' line' col' (skipWsAndComments cs) [] = .ok toks := by
+      lexSurfaceLoop fuel' line' col' (skipWsAndComments cs) [] = .ok toks := by
   unfold skipWsAndComments
   split
   · exact ⟨fuel, line, col, h⟩
   · rename_i rest
     cases fuel with
-    | zero => simp [lexV2Loop] at h
+    | zero => simp [lexSurfaceLoop] at h
     | succ f =>
-        simp only [lexV2Loop] at h
-        exact lexV2Loop_skipWsAndComments f (line + 1) 1 rest toks h
+        simp only [lexSurfaceLoop] at h
+        exact lexSurfaceLoop_skipWsAndComments f (line + 1) 1 rest toks h
   · rename_i rest
     cases fuel with
-    | zero => simp [lexV2Loop] at h
+    | zero => simp [lexSurfaceLoop] at h
     | succ f =>
-        simp only [lexV2Loop] at h
-        exact lexV2Loop_skipWsAndComments f line (col + 1) rest toks h
+        simp only [lexSurfaceLoop] at h
+        exact lexSurfaceLoop_skipWsAndComments f line (col + 1) rest toks h
   · rename_i rest
     cases fuel with
-    | zero => simp [lexV2Loop] at h
+    | zero => simp [lexSurfaceLoop] at h
     | succ f =>
-        simp only [lexV2Loop] at h
-        exact lexV2Loop_skipWsAndComments f line (col + 1) rest toks h
+        simp only [lexSurfaceLoop] at h
+        exact lexSurfaceLoop_skipWsAndComments f line (col + 1) rest toks h
   · rename_i rest
     cases fuel with
-    | zero => simp [lexV2Loop] at h
+    | zero => simp [lexSurfaceLoop] at h
     | succ f =>
-        simp only [lexV2Loop] at h
-        exact lexV2Loop_skipWsAndComments f line (col + 1) rest toks h
+        simp only [lexSurfaceLoop] at h
+        exact lexSurfaceLoop_skipWsAndComments f line (col + 1) rest toks h
   · rename_i rest
     cases fuel with
-    | zero => simp [lexV2Loop] at h
+    | zero => simp [lexSurfaceLoop] at h
     | succ f =>
-        simp only [lexV2Loop] at h
-        exact lexV2Loop_skipWsAndComments f line (col + 2) (dropLineComment rest) toks h
+        simp only [lexSurfaceLoop] at h
+        exact lexSurfaceLoop_skipWsAndComments f line (col + 2) (dropLineComment rest) toks h
   · exact ⟨fuel, line, col, h⟩
 termination_by cs.length
 decreasing_by
@@ -192,37 +192,37 @@ private theorem trimmed_not_ws_or_comment {c : Char} {rest : List Char}
     rw [hTrim, List.length_cons, List.length_cons] at hEq
     omega
 
-private theorem lexV2Loop_not_ws_head_word {fuel line col : Nat} {cs : List Char}
-    {t : V2Tok} {restToks : List V2Tok}
+private theorem lexSurfaceLoop_not_ws_head_word {fuel line col : Nat} {cs : List Char}
+    {t : SurfaceTok} {restToks : List SurfaceTok}
     (hTrim : skipWsAndComments cs = cs)
-    (hLex : lexV2Loop fuel line col cs [] = .ok (t :: restToks))
+    (hLex : lexSurfaceLoop fuel line col cs [] = .ok (t :: restToks))
     (hWord : t.kind = .v1 .kwModule ∨ ∃ x, t.kind = .v1 (.ident x)) :
     ∃ c rest,
       cs = c :: rest ∧
       isIdentStart c = true ∧
-      v2KeywordOrIdent (c :: (takeIdentChars rest).1) = t.kind ∧
-      ∃ f' l' c', lexV2Loop f' l' c' (takeIdentChars rest).2 [] = .ok restToks := by
+      surfaceKeywordOrIdent (c :: (takeIdentChars rest).1) = t.kind ∧
+      ∃ f' l' c', lexSurfaceLoop f' l' c' (takeIdentChars rest).2 [] = .ok restToks := by
   cases fuel with
   | zero =>
       cases cs with
-      | nil => simp [lexV2Loop] at hLex
-      | cons _ _ => simp [lexV2Loop] at hLex
+      | nil => simp [lexSurfaceLoop] at hLex
+      | cons _ _ => simp [lexSurfaceLoop] at hLex
   | succ f =>
       cases cs with
-      | nil => simp [lexV2Loop] at hLex
+      | nil => simp [lexSurfaceLoop] at hLex
       | cons c rest =>
           obtain ⟨hN1, hN2, hN3, hN4, hNotCmt⟩ := trimmed_not_ws_or_comment hTrim
-          have hBadKind : ∀ (tok : V2Tok) (l' c' : Nat) (cs' : List Char),
+          have hBadKind : ∀ (tok : SurfaceTok) (l' c' : Nat) (cs' : List Char),
               tok.kind ≠ .v1 .kwModule → (∀ x, tok.kind ≠ .v1 (.ident x)) →
-              lexV2Loop f l' c' cs' [tok] = .ok (t :: restToks) → False := by
+              lexSurfaceLoop f l' c' cs' [tok] = .ok (t :: restToks) → False := by
             intro tok l' c' cs' h1 h2 hL
-            obtain ⟨_, hEq, _⟩ := lexV2Loop_cons_acc hL
+            obtain ⟨_, hEq, _⟩ := lexSurfaceLoop_cons_acc hL
             injection hEq with ht _
             subst ht
             cases hWord with
             | inl hm => exact h1 hm
             | inr hx => obtain ⟨x, hx⟩ := hx; exact h2 x hx
-          unfold lexV2Loop at hLex
+          unfold lexSurfaceLoop at hLex
           split at hLex
           · exact False.elim (hN1 rfl)
           · exact False.elim (hN2 rfl)
@@ -272,89 +272,89 @@ private theorem lexV2Loop_not_ws_head_word {fuel line col : Nat} {cs : List Char
               · exact False.elim (hBadKind _ _ _ _ (fun h => by cases h) (fun _ h => by cases h) hLex)
             · split at hLex
               · rename_i hStart
-                obtain ⟨tail, hEq, hTail⟩ := lexV2Loop_cons_acc hLex
+                obtain ⟨tail, hEq, hTail⟩ := lexSurfaceLoop_cons_acc hLex
                 injection hEq with ht hRest
                 subst hRest
                 refine ⟨c, rest, rfl, hStart, ?_, f, line, col + 1 + (takeIdentChars rest).1.length, hTail⟩
-                exact congrArg V2Tok.kind ht.symm
+                exact congrArg SurfaceTok.kind ht.symm
               · cases hLex
 
-private theorem lexV2Loop_dot_head {fuel line col : Nat} {more : List Char} {toks : List V2Tok}
-    (hLex : lexV2Loop fuel line col ('.' :: more) [] = .ok toks) :
+private theorem lexSurfaceLoop_dot_head {fuel line col : Nat} {more : List Char} {toks : List SurfaceTok}
+    (hLex : lexSurfaceLoop fuel line col ('.' :: more) [] = .ok toks) :
     (∃ sp tail, toks = { kind := .v1 .dotLBrace, span := sp } :: tail) ∨
     (∃ sp tail f' l' c',
       toks = { kind := .v1 .dot, span := sp } :: tail ∧
-      lexV2Loop f' l' c' more [] = .ok tail) := by
+      lexSurfaceLoop f' l' c' more [] = .ok tail) := by
   cases fuel with
-  | zero => simp [lexV2Loop] at hLex
+  | zero => simp [lexSurfaceLoop] at hLex
   | succ f =>
-      simp only [lexV2Loop] at hLex
+      simp only [lexSurfaceLoop] at hLex
       cases more with
       | nil =>
-          obtain ⟨tail, hEq, hTail⟩ := lexV2Loop_cons_acc hLex
+          obtain ⟨tail, hEq, hTail⟩ := lexSurfaceLoop_cons_acc hLex
           exact Or.inr ⟨⟨line, col⟩, tail, f, line, col + 1, hEq, hTail⟩
       | cons c2 rest2 =>
           cases hBrace : c2 == '{' with
           | true =>
               have hc2 : c2 = '{' := beq_iff_eq.mp hBrace
               subst hc2
-              obtain ⟨tail, hEq, _⟩ := lexV2Loop_cons_acc hLex
+              obtain ⟨tail, hEq, _⟩ := lexSurfaceLoop_cons_acc hLex
               exact Or.inl ⟨⟨line, col⟩, tail, hEq⟩
           | false =>
               have hne : c2 ≠ '{' := fun h => by rw [h] at hBrace; cases hBrace
               have hMatch :
-                  lexV2Loop f line (col + 1) (c2 :: rest2) [{ kind := .v1 .dot, span := ⟨line, col⟩ }] = .ok toks := by
+                  lexSurfaceLoop f line (col + 1) (c2 :: rest2) [{ kind := .v1 .dot, span := ⟨line, col⟩ }] = .ok toks := by
                 split at hLex
                 · rename_i r hEq; injection hEq with hc; exact False.elim (hne hc)
                 · exact hLex
-              obtain ⟨tail, hEq, hTail⟩ := lexV2Loop_cons_acc hMatch
+              obtain ⟨tail, hEq, hTail⟩ := lexSurfaceLoop_cons_acc hMatch
               exact Or.inr ⟨⟨line, col⟩, tail, f, line, col + 1, hEq, hTail⟩
 
-private theorem parseV2ModuleTail_no_dot {pfuel : Nat} {r2 : List V2Tok}
-    {imps : List V2ImportSpec} {r3 : List V2Tok} {items : List V2Item}
-    (hImps : parseV2ImportSpecs pfuel r2 = .ok (imps, r3))
-    (hItems : parseV2Items pfuel r3 = .ok (items, [])) :
+private theorem parseSurfaceModuleTail_no_dot {pfuel : Nat} {r2 : List SurfaceTok}
+    {imps : List SurfaceImportSpec} {r3 : List SurfaceTok} {items : List SurfaceItem}
+    (hImps : parseSurfaceImportSpecs pfuel r2 = .ok (imps, r3))
+    (hItems : parseSurfaceItems pfuel r3 = .ok (items, [])) :
     (∀ sp tail, r2 ≠ { kind := .v1 .dot, span := sp } :: tail) ∧
     (∀ sp tail, r2 ≠ { kind := .v1 .dotLBrace, span := sp } :: tail) := by
   constructor
   · intro sp tail hEq; subst hEq
     cases pfuel with
-    | zero => simp [parseV2ImportSpecs] at hImps
+    | zero => simp [parseSurfaceImportSpecs] at hImps
     | succ pf =>
-        simp only [parseV2ImportSpecs, Except.ok.injEq, Prod.mk.injEq] at hImps
+        simp only [parseSurfaceImportSpecs, Except.ok.injEq, Prod.mk.injEq] at hImps
         obtain ⟨_, hr3⟩ := hImps; subst hr3
         cases pf with
-        | zero => simp [parseV2Items, parseV2Item] at hItems; cases hItems
-        | succ _ => simp [parseV2Items, parseV2Item] at hItems; cases hItems
+        | zero => simp [parseSurfaceItems, parseSurfaceItem] at hItems; cases hItems
+        | succ _ => simp [parseSurfaceItems, parseSurfaceItem] at hItems; cases hItems
   · intro sp tail hEq; subst hEq
     cases pfuel with
-    | zero => simp [parseV2ImportSpecs] at hImps
+    | zero => simp [parseSurfaceImportSpecs] at hImps
     | succ pf =>
-        simp only [parseV2ImportSpecs, Except.ok.injEq, Prod.mk.injEq] at hImps
+        simp only [parseSurfaceImportSpecs, Except.ok.injEq, Prod.mk.injEq] at hImps
         obtain ⟨_, hr3⟩ := hImps; subst hr3
         cases pf with
-        | zero => simp [parseV2Items, parseV2Item] at hItems; cases hItems
-        | succ _ => simp [parseV2Items, parseV2Item] at hItems; cases hItems
+        | zero => simp [parseSurfaceItems, parseSurfaceItem] at hItems; cases hItems
+        | succ _ => simp [parseSurfaceItems, parseSurfaceItem] at hItems; cases hItems
 
-private theorem lexV2Loop_not_dot_of_ne_dot {fuel line col : Nat} {ch : Char} {more : List Char}
-    {sp : Span} {tail : List V2Tok}
+private theorem lexSurfaceLoop_not_dot_of_ne_dot {fuel line col : Nat} {ch : Char} {more : List Char}
+    {sp : Span} {tail : List SurfaceTok}
     (hTrim : skipWsAndComments (ch :: more) = ch :: more)
     (hNeDot : ch ≠ '.')
-    (hNotWordDot : ¬(isIdentStart ch = true ∧ v2KeywordOrIdent (ch :: (takeIdentChars more).1) = .v1 .dot))
-    (hLex : lexV2Loop fuel line col (ch :: more) [] = .ok ({ kind := .v1 .dot, span := sp } :: tail)) :
+    (hNotWordDot : ¬(isIdentStart ch = true ∧ surfaceKeywordOrIdent (ch :: (takeIdentChars more).1) = .v1 .dot))
+    (hLex : lexSurfaceLoop fuel line col (ch :: more) [] = .ok ({ kind := .v1 .dot, span := sp } :: tail)) :
     False := by
   cases fuel with
-  | zero => simp [lexV2Loop] at hLex
+  | zero => simp [lexSurfaceLoop] at hLex
   | succ f1 =>
       obtain ⟨hN1, hN2, hN3, hN4, hNotCmt⟩ := trimmed_not_ws_or_comment hTrim
-      have hNotTok : ∀ (tok : V2Tok) (l' c' : Nat) (cs' : List Char),
+      have hNotTok : ∀ (tok : SurfaceTok) (l' c' : Nat) (cs' : List Char),
           tok.kind ≠ .v1 .dot →
-          lexV2Loop f1 l' c' cs' [tok] = .ok ({ kind := .v1 .dot, span := sp } :: tail) → False := by
+          lexSurfaceLoop f1 l' c' cs' [tok] = .ok ({ kind := .v1 .dot, span := sp } :: tail) → False := by
         intro tok l' c' cs' hne hL
-        obtain ⟨_, hEq, _⟩ := lexV2Loop_cons_acc hL
+        obtain ⟨_, hEq, _⟩ := lexSurfaceLoop_cons_acc hL
         injection hEq with ht _
-        exact hne (congrArg V2Tok.kind ht.symm)
-      unfold lexV2Loop at hLex
+        exact hne (congrArg SurfaceTok.kind ht.symm)
+      unfold lexSurfaceLoop at hLex
       split at hLex
       · exact hN1 rfl
       · exact hN2 rfl
@@ -402,18 +402,18 @@ private theorem lexV2Loop_not_dot_of_ne_dot {fuel line col : Nat} {ch : Char} {m
           · exact hNotTok _ _ _ _ (fun h => by cases h) hLex
         · split at hLex
           · rename_i hStart
-            obtain ⟨_, hEq, _⟩ := lexV2Loop_cons_acc hLex
+            obtain ⟨_, hEq, _⟩ := lexSurfaceLoop_cons_acc hLex
             injection hEq with ht _
-            exact hNotWordDot ⟨hStart, congrArg V2Tok.kind ht.symm⟩
+            exact hNotWordDot ⟨hStart, congrArg SurfaceTok.kind ht.symm⟩
           · cases hLex
 
 private theorem readModSegs_of_dotNames :
-    ∀ (pfuel : Nat) (x0 : Name) (xs : List Name) (ts r2 : List V2Tok)
+    ∀ (pfuel : Nat) (x0 : Name) (xs : List Name) (ts r2 : List SurfaceTok)
       (fuel line col : Nat) (cs : List Char),
-      parseV2DotNames pfuel ts = .ok (xs, r2) →
+      parseSurfaceDotNames pfuel ts = .ok (xs, r2) →
       (∀ sp tail, r2 ≠ { kind := .v1 .dot, span := sp } :: tail) →
       (∀ sp tail, r2 ≠ { kind := .v1 .dotLBrace, span := sp } :: tail) →
-      lexV2Loop fuel line col cs [] = .ok ts →
+      lexSurfaceLoop fuel line col cs [] = .ok ts →
       let out :=
         match skipWsAndComments cs with
         | '.' :: more =>
@@ -421,7 +421,7 @@ private theorem readModSegs_of_dotNames :
             | some segs => some (x0 :: segs)
             | none => none
         | ch :: more =>
-            if isIdentStart ch && v2KeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot then
+            if isIdentStart ch && surfaceKeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot then
               none
             else
               some [x0]
@@ -431,18 +431,18 @@ private theorem readModSegs_of_dotNames :
   induction pfuel with
   | zero =>
       intro _ _ ts _ _ _ _ _ hDot _ _ _
-      simp [parseV2DotNames] at hDot
+      simp [parseSurfaceDotNames] at hDot
   | succ pf ih =>
       intro x0 xs ts r2 fuel line col cs hDot hNoDot hNoDotLB hLex
       dsimp only
-      obtain ⟨f0, l0, c0, hLex0⟩ := lexV2Loop_skipWsAndComments fuel line col cs ts hLex
+      obtain ⟨f0, l0, c0, hLex0⟩ := lexSurfaceLoop_skipWsAndComments fuel line col cs ts hLex
       cases hSkip : skipWsAndComments cs with
       | nil =>
           rw [hSkip] at hLex0
           have hTsNil : ts = [] := by
-            cases f0 <;> simp only [lexV2Loop, Except.ok.injEq] at hLex0 <;> exact hLex0.symm
+            cases f0 <;> simp only [lexSurfaceLoop, Except.ok.injEq] at hLex0 <;> exact hLex0.symm
           subst hTsNil
-          simp only [parseV2DotNames, Except.ok.injEq, Prod.mk.injEq] at hDot
+          simp only [parseSurfaceDotNames, Except.ok.injEq, Prod.mk.injEq] at hDot
           obtain ⟨hxs, _⟩ := hDot; subst hxs
           exact Or.inr rfl
       | cons ch more =>
@@ -456,12 +456,12 @@ private theorem readModSegs_of_dotNames :
                       | some segs => some (x0 :: segs)
                       | none => none
                   | ch :: more =>
-                      if isIdentStart ch && v2KeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot then
+                      if isIdentStart ch && surfaceKeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot then
                         none
                       else
                         some [x0]
                   | [] => some [x0]) =
-                  (if isIdentStart ch && v2KeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot then
+                  (if isIdentStart ch && surfaceKeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot then
                     none
                   else
                     some [x0]) := by
@@ -470,7 +470,7 @@ private theorem readModSegs_of_dotNames :
                 · rename_i ch' more' _ hEq; injection hEq with h1 h2; subst h1 h2; rfl
                 · rename_i hEq; cases hEq
               rw [hBranch]
-              cases hGuard : (isIdentStart ch && v2KeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot) with
+              cases hGuard : (isIdentStart ch && surfaceKeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot) with
               | true => exact Or.inl rfl
               | false =>
                   simp only [Bool.false_eq_true, ↓reduceIte]
@@ -478,14 +478,14 @@ private theorem readModSegs_of_dotNames :
                   have hIdem : skipWsAndComments (ch :: more) = ch :: more := by
                     have := skipWsAndComments_idemp cs; rw [hSkip] at this; exact this
                   have hNotWordDot : ¬(isIdentStart ch = true ∧
-                      v2KeywordOrIdent (ch :: (takeIdentChars more).1) = .v1 .dot) := by
+                      surfaceKeywordOrIdent (ch :: (takeIdentChars more).1) = .v1 .dot) := by
                     rintro ⟨hS, hD⟩
                     rw [hS, hD] at hGuard
                     simp at hGuard
                   have hNotDotTok : ∀ sp tail, ts ≠ { kind := .v1 .dot, span := sp } :: tail := by
                     intro sp tail hEq; subst hEq
-                    exact lexV2Loop_not_dot_of_ne_dot hIdem hNeDot hNotWordDot hLex0
-                  unfold parseV2DotNames at hDot
+                    exact lexSurfaceLoop_not_dot_of_ne_dot hIdem hNeDot hNotWordDot hLex0
+                  unfold parseSurfaceDotNames at hDot
                   split at hDot
                   · cases hDot
                   · exact False.elim (hNotDotTok _ _ rfl)
@@ -497,17 +497,17 @@ private theorem readModSegs_of_dotNames :
               have hch : ch = '.' := beq_iff_eq.mp hDotCh
               subst hch
               rw [hSkip] at hLex0
-              cases lexV2Loop_dot_head hLex0 with
+              cases lexSurfaceLoop_dot_head hLex0 with
               | inl hLB =>
                   obtain ⟨sp, tail, hTsEq⟩ := hLB
                   subst hTsEq
-                  simp only [parseV2DotNames, Except.ok.injEq, Prod.mk.injEq] at hDot
+                  simp only [parseSurfaceDotNames, Except.ok.injEq, Prod.mk.injEq] at hDot
                   obtain ⟨_, hr2⟩ := hDot
                   exact False.elim (hNoDotLB sp tail hr2.symm)
               | inr hD =>
                   obtain ⟨spDot, tail1, f1, l1, c1, hTsEq, hLex1⟩ := hD
                   subst hTsEq
-                  unfold parseV2DotNames at hDot
+                  unfold parseSurfaceDotNames at hDot
                   split at hDot
                   · cases hDot
                   · rename_i pf' spD' x1 spId restToks hPfEq hListEq
@@ -516,9 +516,9 @@ private theorem readModSegs_of_dotNames :
                     obtain ⟨⟨xs', r2'⟩, hRec, hOk⟩ := except_bind_ok hDot
                     simp only [Except.ok.injEq, Prod.mk.injEq] at hOk
                     obtain ⟨hxs, hr2⟩ := hOk; subst hxs hr2
-                    obtain ⟨f2, l2, c2, hLex2⟩ := lexV2Loop_skipWsAndComments f1 l1 c1 more _ hLex1
+                    obtain ⟨f2, l2, c2, hLex2⟩ := lexSurfaceLoop_skipWsAndComments f1 l1 c1 more _ hLex1
                     obtain ⟨cId, restId, hMoreEq, hStart, hKw, f3, l3, c3, hLex3⟩ :=
-                      lexV2Loop_not_ws_head_word (skipWsAndComments_idemp more) hLex2
+                      lexSurfaceLoop_not_ws_head_word (skipWsAndComments_idemp more) hLex2
                         (Or.inr ⟨x1, rfl⟩)
                     dsimp only at hKw
                     have hRecEq := ih x1 xs' restToks r2' f3 l3 c3 (takeIdentChars restId).2
@@ -531,7 +531,7 @@ private theorem readModSegs_of_dotNames :
                             | some segs => some (x1 :: segs)
                             | none => none
                         | ch' :: more' =>
-                            if isIdentStart ch' && v2KeywordOrIdent (ch' :: (takeIdentChars more').1) == .v1 .dot then
+                            if isIdentStart ch' && surfaceKeywordOrIdent (ch' :: (takeIdentChars more').1) == .v1 .dot then
                               none
                             else
                               some [x1]
@@ -551,7 +551,7 @@ private theorem readModSegs_of_dotNames :
                             | some segs => some (x0 :: segs)
                             | none => none
                         | ch :: more =>
-                            if isIdentStart ch && v2KeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot then
+                            if isIdentStart ch && surfaceKeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot then
                               none
                             else
                               some [x0]
@@ -567,15 +567,15 @@ private theorem readModSegs_of_dotNames :
                     injection hPair with _ hr2
                     exact False.elim (hNoDot spDot tail1 hr2.symm)
 
-/-- On every source file accepted by `parseV2Chars`, the fast header reader
+/-- On every source file accepted by `parseSurfaceChars`, the fast header reader
     `extractModulePathQuick` returns either `none` (causing `headerModulePath` to fall back to
-    `parseV2Chars`) or `some (modNameToPath m.name)` (Issue #29(2)). -/
-theorem extractModulePathQuick_agrees_parseV2Chars (src : String) (m : V2Module)
-    (h : parseV2Chars src.toList = .ok m) :
+    `parseSurfaceChars`) or `some (modNameToPath m.name)` (Issue #29(2)). -/
+theorem extractModulePathQuick_agrees_parseSurfaceChars (src : String) (m : SurfaceModule)
+    (h : parseSurfaceChars src.toList = .ok m) :
     extractModulePathQuick src = none ∨ extractModulePathQuick src = some (modNameToPath m.name) := by
-  unfold parseV2Chars at h
+  unfold parseSurfaceChars at h
   obtain ⟨toks, hLex, hMod⟩ := except_bind_ok h
-  unfold parseV2ModuleTokens at hMod
+  unfold parseSurfaceModuleTokens at hMod
   obtain ⟨r1, hExpectMod, hMod1⟩ := except_bind_ok hMod
   obtain ⟨⟨mname, r2⟩, hModName, hMod2⟩ := except_bind_ok hMod1
   obtain ⟨⟨imps, r3⟩, hImps, hMod3⟩ := except_bind_ok hMod2
@@ -587,11 +587,11 @@ theorem extractModulePathQuick_agrees_parseV2Chars (src : String) (m : V2Module)
       obtain ⟨decls, _, hModOk⟩ := except_bind_ok hMod5
       injection hModOk with hModEq
       subst hModEq
-      obtain ⟨hNoDot, hNoDotLB⟩ := parseV2ModuleTail_no_dot hImps hItems
+      obtain ⟨hNoDot, hNoDotLB⟩ := parseSurfaceModuleTail_no_dot hImps hItems
       cases toks with
       | nil => cases hExpectMod
       | cons tMod toksRest =>
-          unfold expectV1Tok at hExpectMod
+          unfold expectCoreTok at hExpectMod
           dsimp only at hExpectMod
           cases hIsMod : (tMod.kind == .v1 .kwModule) with
           | false => rw [hIsMod] at hExpectMod; cases hExpectMod
@@ -601,20 +601,20 @@ theorem extractModulePathQuick_agrees_parseV2Chars (src : String) (m : V2Module)
               subst hExpectMod
               have htModKind : tMod.kind = .v1 .kwModule := beq_iff_eq.mp hIsMod
               obtain ⟨f0, l0, c0, hLex0⟩ :=
-                lexV2Loop_skipWsAndComments (src.toList.length + 1) 1 1 src.toList (tMod :: toksRest) hLex
+                lexSurfaceLoop_skipWsAndComments (src.toList.length + 1) 1 1 src.toList (tMod :: toksRest) hLex
               obtain ⟨cM, restM, hSkipEq, hStartM, hKwMod, f1, l1, c1, hLex1⟩ :=
-                lexV2Loop_not_ws_head_word (skipWsAndComments_idemp src.toList) hLex0 (Or.inl htModKind)
+                lexSurfaceLoop_not_ws_head_word (skipWsAndComments_idemp src.toList) hLex0 (Or.inl htModKind)
               rw [htModKind] at hKwMod
-              unfold parseV2ModName at hModName
+              unfold parseSurfaceModName at hModName
               split at hModName
               · rename_i x0 sp0 rest0
                 obtain ⟨⟨xs, r2'⟩, hDot, hOk⟩ := except_bind_ok hModName
                 simp only [Except.ok.injEq, Prod.mk.injEq] at hOk
                 obtain ⟨hmname, hr2'⟩ := hOk; subst hmname hr2'
                 obtain ⟨f2, l2, c2, hLex2⟩ :=
-                  lexV2Loop_skipWsAndComments f1 l1 c1 (takeIdentChars restM).2 _ hLex1
+                  lexSurfaceLoop_skipWsAndComments f1 l1 c1 (takeIdentChars restM).2 _ hLex1
                 obtain ⟨c0', rest0', hSkip1Eq, hStart0, hKw0, f3, l3, c3, hLex3⟩ :=
-                  lexV2Loop_not_ws_head_word (skipWsAndComments_idemp (takeIdentChars restM).2)
+                  lexSurfaceLoop_not_ws_head_word (skipWsAndComments_idemp (takeIdentChars restM).2)
                     hLex2 (Or.inr ⟨x0, rfl⟩)
                 dsimp only at hKw0
                 have hRestEq := readModSegs_of_dotNames _ x0 xs
@@ -627,7 +627,7 @@ theorem extractModulePathQuick_agrees_parseV2Chars (src : String) (m : V2Module)
                         | some segs => some (x0 :: segs)
                         | none => none
                     | ch' :: more' =>
-                        if isIdentStart ch' && v2KeywordOrIdent (ch' :: (takeIdentChars more').1) == .v1 .dot then
+                        if isIdentStart ch' && surfaceKeywordOrIdent (ch' :: (takeIdentChars more').1) == .v1 .dot then
                           none
                         else
                           some [x0]
@@ -648,13 +648,13 @@ theorem extractModulePathQuick_agrees_parseV2Chars (src : String) (m : V2Module)
                 | inr hSome => rw [hSome]; exact Or.inr rfl
               · cases hModName
 
-/-- On every source file accepted by `parseV2Chars`, `headerModulePath` returns the exact
+/-- On every source file accepted by `parseSurfaceChars`, `headerModulePath` returns the exact
     declared module path `some (modNameToPath m.name)`. -/
-theorem headerModulePath_agrees_parseV2Chars (src : String) (m : V2Module)
-    (h : parseV2Chars src.toList = .ok m) :
+theorem headerModulePath_agrees_parseSurfaceChars (src : String) (m : SurfaceModule)
+    (h : parseSurfaceChars src.toList = .ok m) :
     headerModulePath src = some (modNameToPath m.name) := by
   unfold headerModulePath
-  cases extractModulePathQuick_agrees_parseV2Chars src m h with
+  cases extractModulePathQuick_agrees_parseSurfaceChars src m h with
   | inl hNone => rw [hNone, h]
   | inr hSome => rw [hSome]
 

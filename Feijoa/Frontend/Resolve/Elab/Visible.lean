@@ -49,7 +49,7 @@ theorem resolveQualGlobal_visibleSyms (syms : List SymEntry) (curMod : ModName)
       exact hvis
 
 private theorem elabTyTm_visibleSyms (syms : List SymEntry) (curMod : ModName)
-    (impMods : List ModName) (lctx : List Name) (sp : Span) (se : SExpr) :
+    (impMods : List ModName) (lctx : List Name) (sp : Span) (se : CoreExpr) :
     ∀ (dctx tctx : List Name),
       elabTy (visibleSyms syms curMod impMods) curMod impMods lctx sp dctx tctx se =
           elabTy syms curMod impMods lctx sp dctx tctx se ∧
@@ -61,7 +61,7 @@ private theorem elabTyTm_visibleSyms (syms : List SymEntry) (curMod : ModName)
 /-- **Visible symbols suffice:** resolving a declaration against the entries it can refer to gives
     the same core declaration, or the same error, as resolving it against the whole table. -/
 theorem elabDecl_visibleSyms (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
-    (sd : SDecl) :
+    (sd : CoreDecl) :
     elabDecl (visibleSyms syms curMod impMods) curMod impMods sd =
       elabDecl syms curMod impMods sd := by
   have hTy := fun dctx tctx se =>

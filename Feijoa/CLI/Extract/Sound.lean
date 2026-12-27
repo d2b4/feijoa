@@ -114,28 +114,28 @@ theorem extractFromReport_sound
                           ⟨rfl, hNoPreSound⟩, rfl⟩
                         rw [hCdMod, hCdName]
 
-/-- **End-to-End Validated `V2` File-to-CoreIR Extraction Soundness (11 clauses, ADR-15):**
-    Composes `checkV2Files_sound` and `extractFromReport_sound`, guaranteeing:
-    1. Valid acyclic `V2` module graph rooted at `root` (`V2ModuleGraphValid`) parsed from `files` (`ParsesV2CharSource`),
-    2. Verified `V2ModsMatch` (every declaration type skeleton AND every term-bodied
-       transparent `def` body skeleton matches the author's `V2` source, closing
+/-- **End-to-End Validated Surface File-to-CoreIR Extraction Soundness (11 clauses, ADR-15):**
+    Composes `checkSurfaceFiles_sound` and `extractFromReport_sound`, guaranteeing:
+    1. Valid acyclic surface module graph rooted at `root` (`SurfaceModuleGraphValid`) parsed from `files` (`ParsesSurfaceCharSource`),
+    2. Verified `SurfaceModsMatch` (every declaration type skeleton AND every term-bodied
+       transparent `def` body skeleton matches the author's surface source, closing
        transparent-`def` tampering all the way through native C extraction), AND
     3. Full 8-clause `SigWf`, entry binding, `ExtRel`, assumption enforcement,
        `ApplyNoPrecond` input-precondition certification, and `emitLeanModuleWith` match. -/
-theorem extractV2FromFiles_sound
+theorem extractSurfaceFromFiles_sound
     {files : ModulePath → Option String} {root : ModulePath} {entry : String}
     {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
-    {out : ExtractV2FileOutput}
-    (h : extractV2FromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out) :
-    V2.V2ModuleGraphValid (filesToCharMap files) (pathToModName root) out.v2Report.v2Modules ∧
-    (∀ m ∈ out.v2Report.v2Modules, ∃ src, files (modNameToPath m.name) = some src ∧
-      V2.ParsesV2CharSource src.toList m) ∧
-    V2.V2ModsMatch [] out.v2Report.v2Modules out.v2Report.v1Report.modules out.v2Report.metaEnv ∧
-    SigWf out.v2Report.v1Report.sig ∧
-    out.entryDecl ∈ out.v2Report.v1Report.decls ∧
+    {out : ExtractSurfaceFileOutput}
+    (h : extractSurfaceFromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out) :
+    Surface.SurfaceModuleGraphValid (filesToCharMap files) (pathToModName root) out.surfaceReport.surfaceModules ∧
+    (∀ m ∈ out.surfaceReport.surfaceModules, ∃ src, files (modNameToPath m.name) = some src ∧
+      Surface.ParsesSurfaceCharSource src.toList m) ∧
+    Surface.SurfaceModsMatch [] out.surfaceReport.surfaceModules out.surfaceReport.coreReport.modules out.surfaceReport.metaEnv ∧
+    SigWf out.surfaceReport.coreReport.sig ∧
+    out.entryDecl ∈ out.surfaceReport.coreReport.decls ∧
     parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
-    out.v2Report.v1Report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
-    ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
+    out.surfaceReport.coreReport.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
+    ExtRel out.surfaceReport.coreReport.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
       (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
     (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
     (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
@@ -146,23 +146,23 @@ theorem extractV2FromFiles_sound
             ApplyNoPrecond (.const out.entryDecl.declId []) xs_src t_res ∧
             sh_out.hasErasedInput = false ∧
             sh_out.toIR = some out.prog.sig.output.toIR ∧
-            ExtRelSh out.v2Report.v1Report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
+            ExtRelSh out.surfaceReport.coreReport.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
               (evalArgs out.prog.sig.inputs out.prog.sig.output (out.prog.ir.eval ()) xs_host))) ∧
     out.leanSource = emitLeanModuleWith
       { entry := entry
         assumptions := out.assumptions
         hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog := by
-  unfold extractV2FromFiles at h
-  cases hChk : checkV2Files files root fuel with
+  unfold extractSurfaceFromFiles at h
+  cases hChk : checkSurfaceFiles files root fuel with
   | error ferr => rw [hChk] at h; cases h
-  | ok v2Rep =>
+  | ok surfaceRep =>
       rw [hChk] at h; dsimp only at h
-      cases hExt : extractFromReport v2Rep.v1Report entry fuel verify allowErasedAssumptions liftBool with
+      cases hExt : extractFromReport surfaceRep.coreReport entry fuel verify allowErasedAssumptions liftBool with
       | error e => rw [hExt] at h; cases h
       | ok extOut =>
           rw [hExt] at h
           injection h with hEq; subst hEq
-          obtain ⟨hGraph, hParse, hMatch, _, hElab, hSigWf, _⟩ := checkV2Files_sound hChk
+          obtain ⟨hGraph, hParse, hMatch, _, hElab, hSigWf, _⟩ := checkSurfaceFiles_sound hChk
           have hR := extractFromReport_sound hSigWf (fun cd hcd => (hElab cd hcd).1) hExt
           rcases hR with ⟨hRepEq, hSig, hMem, hParseE, hLook, hExtRel, hAss, hNoPre, hLean⟩
           rw [hRepEq] at hSig hMem hLook hExtRel hNoPre
