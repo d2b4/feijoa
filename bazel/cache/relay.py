@@ -15,7 +15,7 @@ FEIJOA_CACHE says what this machine may do. AWS enforces the same limits:
     (unset)    no cache: the command runs unchanged
 
 FEIJOA_CACHE_URL names another S3-style server, for tests. A request is signed when AWS credentials are
-in the environment. In a cloud session there are none, and the network proxy signs instead.
+in the environment. A cloud session has only placeholders there, and the network proxy signs again.
 
 The cache can make a build slower, never fail it: every problem here is a miss, or an upload dropped.
 """
