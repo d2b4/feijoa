@@ -117,6 +117,13 @@ Measured on 2026-12-27 (2 cores, 7.6 GB, GitHub's job times), before `[#414]` in
 
 **The cost of this order** is that a failure which only `verify.yml` finds shows up after the reviews, and its fix may need another review. None of those 48 runs failed. Change the order if failures become so frequent that the repeated reviews cost more than the runs it saves.
 
+### Merging while GitHub can't run checks
+
+**For now, a pull request merges once both reviewers, Fable and Antigravity, have approved its latest commit, without a pass of `verify.yml`.** Dan decided this on 2026-12-27, because the account had used up its budget for GitHub Actions and no job could start. The proposed [cost-aware design](https://github.com/d2b4/danblick/pull/38) in Danblick gives the reasons and the risk.
+
+1. **Before the merge,** run `scripts/verify.sh` and `scripts/verify-lib.sh` with `FEIJOA_CACHE=read` on the approved commit merged with the latest `main`, on your own machine. Post both commits and the result on the pull request. If a check fails, don't merge. For a change to documents alone, the documentation gate `[7/7]` of `verify.sh` is enough.
+2. **The rule ends when `verify.yml` can start again.** The first run is then `verify-cold.yml` on `main`, which checks from scratch everything that merged in the meantime. Until it passes, nothing else merges. After that, every merge needs a pass of `verify.yml` again, and a pull request deletes this section.
+
 ## 5. Test design lessons from the 2026-11-26 review
 
 The review found eight defects in code that passed all seven gates, 635 Lean-checked assertions and a 2,100-line CLI suite. Each one traces to a kind of test the suite did not have. The table records the gap and the test that now covers it, so that the next feature starts from the property and not only from examples.
