@@ -113,3 +113,4 @@ import Combinatorics.Factorial
 import Combinatorics.InfinitePrimes
 import Hierarchy.RangeSum
 import Numbers.NatHierarchy
+import Hierarchy.LtOrEqOrderedRing
