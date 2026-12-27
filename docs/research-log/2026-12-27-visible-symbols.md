@@ -13,7 +13,7 @@
 
   Two earlier runs of the same measurement gave 4.0 s and 1.7 s, and 5.4 s and 2.5 s at a slower moment. In the last one, building the visible lists took 0.3 s. They held 35% of the entries.
 - **Replay:** in a scratch copy of the repository, copy [`Stages.lean`](../experiments/visible-symbols/Stages.lean) to the root, add `[[lean_exe]]` with `name = "stages"` and `root = "Stages"` to `lakefile.toml`, and run `lake build stages && .lake/build/bin/stages Lib lib` (about a minute after the build). It also checks that both ways give the same core for every declaration.
-- **What it is worth:** a check of the library from source takes about 60 s, nearly all of it in the elaborator, so it gains only about 2 s. The gain matters once elaborated modules are read from object files ([#457](https://github.com/d2b4/feijoa/pull/457)), because then these stages are most of the work.
+- **What it is worth:** a check of the library from source takes about 60 s, nearly all of it in the elaborator, so it gains only about 2 s. The gain matters once elaborated modules are read from object files ([the design](../design/object-files.md)), because then these stages are most of the work.
 - **Not done:**
   - *An index by name* would remove the scan altogether. As with `visibleSyms`, it needs only a proof that its lookup agrees with `resolveGlobal` and `resolveQualGlobal`; `ElaboratesDecl` and the proofs about it can stay. At most the 1.7 s above remains to be gained.
   - *Filtering once per module* instead of once per declaration would save at most the 0.3 s, and needs a second path through `checkOneDecl`.

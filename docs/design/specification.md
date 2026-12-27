@@ -105,9 +105,10 @@ A build runs Feijoa in steps, and each step writes files that later steps read. 
 
 | File | Made from | Guarantees | Does not guarantee |
 | --- | --- | --- | --- |
-| **Interface file** | A module's source and its imports' interface files | It holds what the elaborator needs to elaborate an importer: the module's statements and definitions, as the elaborator understood them. It changes only when one of these changes, so never because of a theorem's proof. | That any theorem in the module has a proof, or that anything in the file matches the source or is derivable. |
+| **Interface file** | A module's source and its imports' interface files | It holds what the elaborator needs to elaborate an importer: the module's statements and definitions, as the elaborator understood them. It changes only when one of these changes, so never because of a theorem's proof or the body of an opaque definition. | That any theorem in the module has a proof, or that anything in the file matches the source or is derivable. |
 | **Core file** | A module's source and its imports' interface files | It holds the elaborator's complete proposal for the module, proofs included, with no holes. It agrees with the module's interface file. | That the core matches the source, or that any of it is derivable. Nothing has checked it yet. |
 | **Checked interface** | A module's source, its core file and its imports' checked interfaces | The matcher accepted the core for this source. The kernel derived every declaration, proofs included, *taking as given* the imports' statements and definitions. The file lists every axiom that each declaration depends on, including those that come through imports. | That the imports are derivable. That rests on the runs that wrote their checked interfaces. |
+| **Check record** | The same files as the checked interface | It identifies the checked interface that the run wrote and each one that it took as given. | That those interfaces are the ones another run wrote or used. Whoever joins the modules has to compare them. |
 | **Report of a full check** | The sources of a module and its imports, and optionally their core files | Acceptance: the matcher and the kernel ran on every declaration of every one of these modules, in this run. Invariants 1, 3 and 4 hold whatever the core files contained. Invariants 2 and 5 also rest on each core file being what the elaborator wrote for these inputs. | That a statement says what its author meant ([what a reader can rely on](#what-a-reader-can-rely-on)). |
 | **Extracted program** | A module that passed a full check in the same run | Running it returns the value that the definition has (invariant 8). | What the [gaps above](#where-the-present-system-falls-short) list for native programs. |
 
@@ -119,9 +120,9 @@ A build runs Feijoa in steps, and each step writes files that later steps read. 
 
 - the declarations of all the modules, joined, are derivable (invariant 1);
 - the reported assumptions include every axiom that a declaration depends on through any import (invariant 3);
-- the matcher accepted every module against the same imports that it was joined with, and no module has a hole or a missing import (invariants 2 and 4).
+- the matcher accepted every module against the same imports that it is joined with, which the check records show, and no module has a hole or a missing import (invariants 2 and 4).
 
-Until that is proved for the checker that runs, a full check MUST still run, and only it makes a source *checked*. This section MUST then change to say that a source whose modules all pass is checked, which is how invariant 5 will hold. The proof cannot cover a build that gives a step the wrong file, or storage that returns different bytes. Those stay in what is trusted.
+Until that is proved for the checker that runs, a full check MUST still run, and only it makes a source *checked*. This section MUST then change to say that a source whose modules all pass is checked, which is how invariant 5 will hold. Comparing the check records catches a build that checked a module against the wrong version of an import. Nothing catches a build that gives a step the wrong source, or storage that returns a wrong file as the right one. Those stay in what is trusted.
 
 ## What may be trusted
 

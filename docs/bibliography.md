@@ -424,7 +424,7 @@ Calls separate compilation correct when a linked program behaves like the progra
 
 *con-leche*, a verified checker for Lean. Source repository, commit `ee811ae`. [Overview](https://github.com/leanprover/con-leche/blob/ee811aeff335ada2bad4725111e9693034ed49d8/OVERVIEW.md)
 
-Reads compiled Lean modules and checks them with a program proved correct in Lean. Its modular theorem combines runs on single modules, the model for a later step in which Feijoa would not check imports again ([object files](design/object-files.md)). Read: in the overview, the start of §0, the parts of §1 on runs and on the modular theorem, and the part of §2 on reading `.olean` files.
+Reads compiled Lean modules and checks them with a program proved correct in Lean. Its modular theorem combines runs on single modules, the model for the theorem that Feijoa needs in order to check each module only once ([object files](design/object-files.md)). Read: in the overview, the start of §0, the parts of §1 on runs and on the modular theorem, and the part of §2 on reading `.olean` files.
 
 ## Systems and libraries
 
