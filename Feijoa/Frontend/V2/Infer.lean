@@ -5,8 +5,9 @@ import Feijoa.Frontend.V2.ElabIR
 
 The kernel checks a constructor form such as `cons h t` or `(a, b)` against a type and never
 infers one for it (`withExpected` in `Feijoa/Kernel/Check/Defs.lean`). It infers the type of the
-function in an application, of the pair in a projection, of the path in `p @ r`, and of the
-scrutinee of `sumRec`, `listRec`, `suspRec`, `truncRec`, `quotRec` and `pushoutRec`. So a
+function in an application, of the pair in a projection, of the path in `p @ r`, of the argument of
+`unglue`, and of the scrutinee of `sumRec`, `listRec`, `suspRec`, `truncRec`, `idRec`, `quotRec` and
+`pushoutRec` (the calls `recTm … none` there; the others are on universe codes). So a
 constructor form there needs an annotation. The elaborator annotates the ones that an author
 writes. The definitions here find the ones that reduction creates in a metavariable's solution, and
 annotate them (issue #473).
@@ -34,8 +35,8 @@ def isUninferableHead : ETm → Bool
   | t => isCheckingOnlyETm t
 
 /-- Whether `t` has an elimination whose function, pair or path satisfies `head`, or whose
-    scrutinee satisfies `scrut`. Only eliminators whose scrutinee the kernel infers are asked:
-    `boolRec`, `natRec`, `emptyRec`, `s1Rec` and `idRec` check theirs. -/
+    scrutinee, or argument of `unglue`, satisfies `scrut`. Only eliminators whose scrutinee the
+    kernel infers are asked: `boolRec`, `natRec`, `emptyRec` and `s1Rec` check theirs. -/
 def ETm.anyElim (head scrut : ETm → Bool) (t : ETm) : Bool :=
   match t with
   | .leaf _ => false
@@ -70,7 +71,7 @@ def ETm.anyElim (head scrut : ETm → Bool) (t : ETm) : Bool :=
   | .glue _ T e B => T.anyElim head scrut || e.anyElim head scrut || B.anyElim head scrut
   | .cGlue _ t e b => t.anyElim head scrut || e.anyElim head scrut || b.anyElim head scrut
   | .glueTm _ T e t B a => T.anyElim head scrut || e.anyElim head scrut || t.anyElim head scrut || B.anyElim head scrut || a.anyElim head scrut
-  | .unglue _ e B g => e.anyElim head scrut || B.anyElim head scrut || g.anyElim head scrut
+  | .unglue _ e B g => scrut g || e.anyElim head scrut || B.anyElim head scrut || g.anyElim head scrut
   | .com _ A _ _ _ _ t b => A.anyElim head scrut || t.anyElim head scrut || b.anyElim head scrut
   | .fhcom A _ _ _ _ t b => A.anyElim head scrut || t.anyElim head scrut || b.anyElim head scrut
   | .coe _ A _ _ b => A.anyElim head scrut || b.anyElim head scrut
@@ -88,7 +89,7 @@ def ETm.anyElim (head scrut : ETm → Bool) (t : ETm) : Bool :=
   | .s1Rec _ C b _ l sc => C.anyElim head scrut || b.anyElim head scrut || l.anyElim head scrut || sc.anyElim head scrut
   | .suspRec _ C nT sT _ _ m sc => scrut sc || C.anyElim head scrut || nT.anyElim head scrut || sT.anyElim head scrut || m.anyElim head scrut || sc.anyElim head scrut
   | .truncRec _ C _ f sq sc => scrut sc || C.anyElim head scrut || f.anyElim head scrut || sq.anyElim head scrut || sc.anyElim head scrut
-  | .idRec _ _ C A a0 d e => C.anyElim head scrut || A.anyElim head scrut || a0.anyElim head scrut || d.anyElim head scrut || e.anyElim head scrut
+  | .idRec _ _ C A a0 d e => scrut e || C.anyElim head scrut || A.anyElim head scrut || a0.anyElim head scrut || d.anyElim head scrut || e.anyElim head scrut
   | .quotRec _ C _ f eq tr sc => scrut sc || C.anyElim head scrut || f.anyElim head scrut || eq.anyElim head scrut || tr.anyElim head scrut || sc.anyElim head scrut
   | .pushoutRec _ M _ fl _ fr _ _ fg sc => scrut sc || M.anyElim head scrut || fl.anyElim head scrut || fr.anyElim head scrut || fg.anyElim head scrut || sc.anyElim head scrut
   | .emeta _ _ _ => false
@@ -117,7 +118,8 @@ def annotateAt (t A : ETm) : ETm :=
 
 /-- Move the annotation of `(t : T)` to the parts of `t`, for `t` and `T` in weak head normal form.
     Reducing an eliminator at `t` drops the annotation on `t` and keeps its parts, so
-    `(cons k nil : List Nat)` becomes `cons k (nil : List Nat)`. -/
+    `(cons k nil : List Nat)` becomes `cons k (nil : List Nat)`. No reduction exposes the path in
+    `idIn φ p`, so it is left as it is. -/
 def annotateParts (t T : ETm) : ETm :=
   match t, T with
   | .binOp .cons h l, .unOp .list A => .binOp .cons (annotateAt h A) (annotateAt l T)
@@ -128,9 +130,22 @@ def annotateParts (t T : ETm) : ETm :=
   | .unOp .inr b, .binOp .sum _ B => .unOp .inr (annotateAt b B)
   | .unOp .inTrunc a, .unOp .trunc A => .unOp .inTrunc (annotateAt a A)
   | .merid a r, .unOp .susp A => .merid (annotateAt a A) r
+  | .squash x y r, .unOp .trunc _ => .squash (annotateAt x T) (annotateAt y T) r
   | .unOp .quotIn a, .quot A _ _ _ => .unOp .quotIn (annotateAt a A)
+  | .quotEq a0 a1 rel r, .quot A _ _ R =>
+      let a0' := annotateAt a0 A
+      let a1' := annotateAt a1 A
+      .quotEq a0' a1' (annotateAt rel (R.tsubst2 a0' a1')) r
+  | .quotTrunc x y p q r s, .quot _ _ _ _ =>
+      let x' := annotateAt x T
+      let y' := annotateAt y T
+      let path := ETm.pathP ['_'] (T.dshift 0 1) x' y'
+      .quotTrunc x' y' (annotateAt p path) (annotateAt q path) r s
   | .unOp .inlP a, .pushout A _ _ _ _ => .unOp .inlP (annotateAt a A)
   | .unOp .inrP b, .pushout _ B _ _ _ => .unOp .inrP (annotateAt b B)
+  | .glueP f g c r, .pushout A B C _ _ =>
+      .glueP (annotateAt f (.pi .explicit ['_'] C (A.tshift 0 1)))
+        (annotateAt g (.pi .explicit ['_'] C (B.tshift 0 1))) (annotateAt c C) r
   | .lam x A b, .pi _ _ _ B => .lam x A (annotateAt b B)
   | .plam i b, .pathP _ A _ _ => .plam i (annotateAt b A)
   | _, _ => t

@@ -6,7 +6,7 @@ An implicit argument solved from `Has (cons k nil)`, for a type family `Has` def
 received the unfolded family. Its eliminator stood at a bare `nil`, whose type the kernel does not
 infer, so the kernel refused the declaration with `CANNOT_INFER`. A declaration with such a term is
 now elaborated again with reduction keeping the types of constructor forms
-(`ElabState.annotate`). Every `ok` row in the first two sections was `CANNOT_INFER` on `b779848`; the
+(`ElabState.annotate`). Every `ok` row before the controls was `CANNOT_INFER` on `b779848`; the
 controls checked there. -/
 
 namespace Feijoa.V2.Tests
@@ -25,6 +25,7 @@ private def uElimCode (src : String) : String :=
   | .error (.certErr (.v1Err (.kernelError _ _ _ .typeMismatch))) => "TYPE_MISMATCH"
   | .error (.certErr (.v1Err _)) => "kernel"
   | .error (.certErr (.valErr _)) => "validator"
+  | .error (.elabErr (.nameCapture ..)) => "NAME_CAPTURE"
   | .error (.elabErr _) => "elab"
   | .error (.parseOrGraph _) => "parse"
 
@@ -38,6 +39,15 @@ private def uElimPrelude : String :=
    def FstFam (p : (Sum Nat Nat) * Nat) : U 0 :=\n\
    \x20 Nat -> match fst p return (_. U 0) with | inl a => Nat | inr b => Nat end\n\
    def AtZero (f : Nat -> List Nat) : U 0 := Nat -> Has (f 0)\n\
+   def IdFam (p : Id Nat 0 0) : U 0 := Nat -> idRec (y q. U 0) _ _ Nat p\n\
+   def Dep (p : Sigma (l : List Nat) * Sum (Path (List Nat) l l) Nat) : U 0 :=\n\
+   \x20 Nat -> match snd p return (_. U 0) with | inl a => Has (fst p) | inr b => Nat end\n\
+   def Bind (o : Sum Nat Nat) : U 0 := Pi (k : Nat) ->\n\
+   \x20 match o return (_. U 0) with | inl a => Path Nat a k | inr b => Nat end\n\
+   def ident (o : Sum Nat Nat) : Sum Nat Nat := o\n\
+   def PushFam (z : Pushout (Sum Nat Nat) (Sum Nat Nat) (Sum Nat Nat) ident ident) : U 0 :=\n\
+   \x20 pushoutRec (z. U 0) (a. Fam a) (b. Fam b) (c i. cPi (_ : cNat 0) ->\n\
+   \x20 match c return (_. U 0) with | inl a => Nat | inr b => Empty end) z\n\
    def pe {A : U 0} (f : A -> Nat) : Nat := 0\n\
    def pe2 {A B : U 0} (f : Sum A B -> Nat) : Nat := 0\n\
    def pc {A : U 0} (x : A) : Nat := 0\n\
@@ -63,10 +73,28 @@ private def uElim (body : String) : String := uElimCode (uElimPrelude ++ body)
 #guard uElim "def t (k : Nat) (f : FstEq (k, k) -> Nat) : Nat := pe f\n" == "ok"
 #guard uElim "def t (k : Nat) (f : FstFam (inl k, k) -> Nat) : Nat := pe f\n" == "ok"
 #guard uElim "def t (f : AtZero (fun n => cons n nil) -> Nat) : Nat := pe f\n" == "ok"
+-- `idRec` infers its scrutinee, as `match` does.
+#guard uElim "def t (f : IdFam (idIn [0 = 0] (<i> 0)) -> Nat) : Nat := pe f\n" == "ok"
+-- The type of a pair's second component mentions the first.
+#guard uElim "def t (k : Nat) (f : Dep (cons k nil, inl (<i> cons k nil)) -> Nat) : Nat := pe f\n"
+  == "ok"
+-- The component of a path constructor.
+#guard uElim "def t (k : Nat) (f : Pi (z : Pushout (Sum Nat Nat) (Sum Nat Nat) (Sum Nat Nat)\n\
+  \x20 ident ident) -> PushFam z -> Nat) : Path Nat 0 0 :=\n\
+  \x20 <i> pe (f (glueP ident ident (inl k) i))\n" == "ok"
 -- The type of an application at a constructor form.
 #guard uElim "def t (k : Nat) : Nat := pc (g (inl k))\n" == "ok"
 -- A constructor form that is itself the solution of an implicit argument.
 #guard uElim "def t (k : Nat) (q : Path (Sum Nat Nat) (inl k) (inl k)) : Nat := pc (gi q)\n" == "ok"
+
+/-! ## Binders of the same name
+
+The unfolded `Bind o` binds `k`. An annotated solution that mentions an outer `k` is still refused
+before it is printed under that binder, as without annotations. -/
+
+#guard uElim "def t (k : Nat) (f : Bind (inl 0) -> Nat) : Nat := pe f\n" == "ok"
+#guard uElim "def t (k : Nat) (f : Bind (inl k) -> Nat) : Nat := pe f\n" == "NAME_CAPTURE"
+#guard uElim "def t (n : Nat) (f : Bind (inl n) -> Nat) : Nat := pe f\n" == "ok"
 
 /-! ## Controls that checked before the fix -/
 
@@ -105,6 +133,24 @@ private def uRec (xs : ETm) : ETm := .listRec ['_'] uNat (.leaf .zero) ['h'] ['t
 #guard !(ETm.natRec ['_'] uNat (.leaf .zero) ['k'] ['r'] (.lvar 0) (.leaf .zero)).hasUninferableElim
 
 #guard annotateParts uOne uListNat == .binOp .cons (.leaf .zero) (.binOp .ann uNil uListNat)
+-- The second component's type is taken at the annotated first component.
+#guard annotateParts (.binOp .pair uNil uNil) (.sigma ['l'] uListNat (.id uListNat (.lvar 0) (.lvar 0)))
+  == (let l : ETm := .binOp .ann uNil uListNat
+      .binOp .pair l (.binOp .ann uNil (.id uListNat l l)))
+#guard annotateParts (.squash uNil uNil (.var 0)) (.unOp .trunc uNat)
+  == (let l : ETm := .binOp .ann uNil (.unOp .trunc uNat)
+      .squash l l (.var 0))
+#guard annotateParts (.quotEq uNil uNil uNil (.var 0)) (.quot uListNat ['x'] ['y'] (.id uListNat (.lvar 1) (.lvar 0)))
+  == (let l : ETm := .binOp .ann uNil uListNat
+      .quotEq l l (.binOp .ann uNil (.id uListNat l l)) (.var 0))
+#guard annotateParts (.glueP (.lvar 0) (.lam ['c'] uNat uNil) uNil (.var 0))
+    (.pushout uNat uListNat uListNat (.lvar 0) (.lvar 0))
+  == .glueP (.lvar 0) (.binOp .ann (.lam ['c'] uNat uNil) (.pi .explicit ['_'] uListNat uListNat))
+      (.binOp .ann uNil uListNat) (.var 0)
+-- The scrutinee of `idRec` and the argument of `unglue` are inferred too.
+#guard (ETm.idRec ['y'] ['p'] uNat uNat (.leaf .zero) (.leaf .zero)
+  (.idIn (.eq .zero .zero) (.plam ['i'] (.leaf .zero)))).hasUninferableElim
+#guard (ETm.unglue (.eq .zero .zero) (.lvar 0) uNat (.leaf .abort)).hasUninferableElim
 -- A type that does not show the constructor's former leaves the term as it is.
 #guard annotateParts uOne uNat == uOne
 
