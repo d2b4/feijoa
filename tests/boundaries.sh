@@ -72,10 +72,11 @@ if not blocks:
     for start in hdr_idx[:-1]:
         print("  - " + lines[start].strip()[len('echo "  -> '):-1], file=sys.stderr)
     sys.exit(2)
+which = "filtered" if pat else part
 print("set -euo pipefail\n" +
       "".join(lines[:hdr_idx[0]]).split("# BOUNDARIES_SLICE_PREAMBLE_START\n", 1)[1] +
       "".join(blocks) +
-      f'echo "  -> Boundary and parity tests PASSED ({'filtered' if pat else part}: {len(blocks)} section(s))."\n', end="")
+      f'echo "  -> Boundary and parity tests PASSED ({which}: {len(blocks)} section(s))."\n', end="")
 PY
     ) || exit $?
     exec bash -c "$sliced_script" tests/boundaries.sh

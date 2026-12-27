@@ -1,4 +1,4 @@
-"""Runs a script in tests/ as a Bazel test, so that its result is reused until its inputs change."""
+"""Runs a script in tests/ or scripts/ as a Bazel test, so that its result is reused until its inputs change."""
 
 load("//bazel:feijoa.bzl", "FjInfo")
 load("//bazel/lean:defs.bzl", "LeanInfo")
@@ -32,11 +32,10 @@ gate_test = rule(
     implementation = _gate_test_impl,
     doc = """Passes when `script` exits with 0.
 
-The script runs in a copy of `data`, with `feijoa` where Bazel puts it, and
-`modules` in the folder FEIJOA_BUILD.
-It sees no other file of the repository, so a file missing from `data` fails the test instead of
-leaving a stale pass. It does use the machine's own python3 and shell tools, which Bazel does not
-track; the weekly runs that reuse nothing cover those.""",
+The script runs in a copy of `data` and of the sources of `fj_modules`, with `feijoa` where Bazel
+puts it, and `modules` in the folder FEIJOA_BUILD. It sees no other file of the repository, so a
+missing file fails the test instead of leaving a stale pass. It does use the machine's own python3
+and shell tools, which Bazel does not track; the weekly runs that reuse nothing cover those.""",
     attrs = {
         "data": attr.label_list(allow_files = True, doc = "Every file that the script reads."),
         "feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
