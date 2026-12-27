@@ -149,39 +149,3 @@ def nat_dec_paths_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> El (Decidable.{0} (
 
 def nat_iter_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (f : Pi (_ : El A) -> El A) -> Pi (x : El A) -> El A :=
   Foundations.Naturals.nat_iter.{u}
-
-def path_nat_succ_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (p : PathP (_. Nat) (succ n) (succ m)) -> PathP (_. Nat) n m :=
-  Foundations.Naturals.path_nat_succ
-
-def isPropLeq_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> El (isProp.{0} ((leq n) m)) :=
-  Foundations.Naturals.isPropLeq
-
-def lt_irrefl_reviewed : Pi (n : Nat) -> Pi (_ : El ((lt n) n)) -> Empty :=
-  Foundations.Naturals.lt_irrefl
-
-def nat_leq_dec_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> El (Decidable.{0} ((leq n) m)) :=
-  Foundations.Naturals.nat_leq_dec
-
-def leq_lt_or_eq_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((leq n) m)) -> Sum (El ((lt n) m)) (PathP (_. Nat) n m) :=
-  Foundations.Naturals.leq_lt_or_eq
-
-def geq_not_lt_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : Pi (_ : El ((lt n) m)) -> Empty) -> El ((leq m) n) :=
-  Foundations.Naturals.geq_not_lt
-
-def nat_min_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=
-  Foundations.Naturals.nat_min
-
-def nat_min_comm_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. Nat) ((nat_min n) m) ((nat_min m) n) :=
-  Foundations.Naturals.nat_min_comm
-
-def nat_min_l_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((leq n) m)) -> PathP (_. Nat) ((nat_min n) m) n :=
-  Foundations.Naturals.nat_min_l
-
-def nat_min_r_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (h : El ((leq m) n)) -> PathP (_. Nat) ((nat_min n) m) m :=
-  Foundations.Naturals.nat_min_r
-
-def leq_nat_min_r_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> El ((leq ((nat_min n) m)) m) :=
-  Foundations.Naturals.leq_nat_min_r
-
-def nat_add_sub_succ_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((lt n) m)) -> PathP (_. Nat) ((add n) ((sub m) (succ n))) (pred m) :=
-  Foundations.Naturals.nat_add_sub_succ
