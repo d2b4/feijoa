@@ -1,0 +1,42 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.ListReverse
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.ListReverse
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListReverse
+
+def length_reverse_onto_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (acc : List (El A)) -> PathP (_. Nat) ((length.{u} A) (((reverse_onto.{u} A) l) acc)) ((add ((length.{u} A) acc)) ((length.{u} A) l)) :=
+  Hierarchy.ListReverse.length_reverse_onto.{u}
+
+def length_reverse_acc_reviewed.{u} : Pi (A : U u) -> Pi (acc : List (El A)) -> Pi (l : List (El A)) -> PathP (_. Nat) ((length.{u} A) (((reverse_acc.{u} A) acc) l)) ((add ((length.{u} A) acc)) ((length.{u} A) l)) :=
+  Hierarchy.ListReverse.length_reverse_acc.{u}
+
+def length_reverse_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> PathP (_. Nat) ((length.{u} A) ((reverse.{u} A) l)) ((length.{u} A) l) :=
+  Hierarchy.ListReverse.length_reverse.{u}
+
+def list_map_reverse_onto_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> PathP (_. List (El B)) ((((list_map.{u, v} A) B) f) (((reverse_onto.{u} A) l) l2)) (((reverse_onto.{v} B) ((((list_map.{u, v} A) B) f) l)) ((((list_map.{u, v} A) B) f) l2)) :=
+  Hierarchy.ListReverse.list_map_reverse_onto.{u, v}
+
+def list_map_reverse_acc_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> PathP (_. List (El B)) ((((list_map.{u, v} A) B) f) (((reverse_acc.{u} A) l2) l)) (((reverse_acc.{v} B) ((((list_map.{u, v} A) B) f) l2)) ((((list_map.{u, v} A) B) f) l)) :=
+  Hierarchy.ListReverse.list_map_reverse_acc.{u, v}
+
+def list_map_reverse_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (l : List (El A)) -> PathP (_. List (El B)) ((((list_map.{u, v} A) B) f) ((reverse.{u} A) l)) ((reverse.{v} B) ((((list_map.{u, v} A) B) f) l)) :=
+  Hierarchy.ListReverse.list_map_reverse.{u, v}
+
+def reverse_acc_cons_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> PathP (_. List (El A)) (((reverse_acc.{u} A) l2) l) (((app.{u} A) ((reverse.{u} A) l)) l2) :=
+  Hierarchy.ListReverse.reverse_acc_cons.{u}
+
+def reverse_cons_reviewed.{u} : Pi (A : U u) -> Pi (a : El A) -> Pi (l : List (El A)) -> PathP (_. List (El A)) ((reverse.{u} A) (cons a l)) (((app.{u} A) ((reverse.{u} A) l)) (cons a nil)) :=
+  Hierarchy.ListReverse.reverse_cons.{u}
+
+def reverse_app_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> PathP (_. List (El A)) ((reverse.{u} A) (((app.{u} A) l) l2)) (((app.{u} A) ((reverse.{u} A) l2)) ((reverse.{u} A) l)) :=
+  Hierarchy.ListReverse.reverse_app.{u}
+
+def reverse_reverse_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> PathP (_. List (El A)) ((reverse.{u} A) ((reverse.{u} A) l)) l :=
+  Hierarchy.ListReverse.reverse_reverse.{u}
+
+def reverse_app_example_reviewed : PathP (_. List (El (cNat 0))) ((reverse.{0} (cNat 0)) (((app.{0} (cNat 0)) (cons 1 (cons 2 nil))) (cons 3 nil))) (((app.{0} (cNat 0)) ((reverse.{0} (cNat 0)) (cons 3 nil))) ((reverse.{0} (cNat 0)) (cons 1 (cons 2 nil)))) :=
+  Hierarchy.ListReverse.reverse_app_example
