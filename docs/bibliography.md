@@ -80,6 +80,12 @@ Thierry Coquand, Simon Huber and Christian Sattler. *Canonicity and homotopy can
 
 Proves canonicity for cubical type theory, and homotopy canonicity (every natural number is path equal to a numeral) even without the equations that compute the path-lifting operation, both by sconing in a presheaf model.
 
+### Awodey et al. 2024
+
+Steve Awodey, Evan Cavallo, Thierry Coquand, Emily Riehl and Christian Sattler. *The equivariant model structure on cartesian cubical sets.* Preprint, 2024. [arXiv:2406.18497](https://arxiv.org/abs/2406.18497)
+
+Gives a model of Cartesian cubical type theory that presents ordinary spaces, which the original model does not (§1.7.4). It bears on whether a homotopy theorem proved in Feijoa holds of ordinary spaces. Nobody has checked it against Feijoa's exact rules, which add a second identity type and several higher inductive types. Read: §§1.1–1.5 and 1.7.4 and Theorem 1.6.1, in arXiv v3.
+
 ## Higher inductive types, identity types and quotients
 
 ### Hedberg 1998
@@ -390,6 +396,12 @@ Anthony Fox, Magnus O. Myreen, Yong Kiam Tan and Ramana Kumar. *Verified compila
 
 CakeML's machine-code targets, also cited for route C of the [native trusted base note](design/native-tcb.md#route-c-emit-code-for-a-verified-compiler-cakeml).
 
+### Abel, Danielsson and Vezzosi 2021
+
+Andreas Abel, Nils Anders Danielsson and Andrea Vezzosi. *Compiling Programs with Erased Univalence.* Draft, 2021. [Author's page](https://www.cse.chalmers.se/~nad/publications/abel-danielsson-vezzosi-erased-univalence.html)
+
+A compiler for a variant of Cubical Agda in which univalence and path constructors may appear only in code that the author marks as erased. The correctness proof is on paper, for a small model, and assumes three facts about the theory. The nearest earlier work to Feijoa's extraction. Feijoa's needs no marks and also accepts some programs that run a transport along univalence ([extraction](design/extraction.md)). Its §3 lists erasure rules that make programs return wrong answers. Read: §§1–3, 4.3 and 5–8, and part of §§4.1–4.2.
+
 ### Forster, Sozeau and Tabareau 2024
 
 Yannick Forster, Matthieu Sozeau and Nicolas Tabareau. *Verified Extraction from Coq to OCaml.* Proceedings of the ACM on Programming Languages 8(PLDI), pp. 52–75, 2024. [doi:10.1145/3656379](https://doi.org/10.1145/3656379)
@@ -420,11 +432,29 @@ Jam Kabeer Ali Khan, Jinhao Tan and Bruno C. d. S. Oliveira. *Linking as Evaluat
 
 Calls separate compilation correct when a linked program behaves like the program formed by merging its sources, and proves this for a simply typed calculus in Lean 4. The source for the condition that a module's elaboration must not depend on what else is loaded ([object files](design/object-files.md)). Read: abstract, §1 and §2.2, in arXiv v1.
 
+### Danielsson 2026
+
+Nils Anders Danielsson. *Erased Postulates, Identity Types and Quotients.* Preprint, 2026. [arXiv:2609.08578](https://arxiv.org/abs/2609.08578)
+
+Proves in Agda that a program returning a number still computes the right one when it uses axioms, univalence among them, only in erased code, provided the axioms are consistent together. The theory has quotients in running code, which Feijoa's extraction refuses when a quotient value must survive a run-time branch or loop. Read: §§1–6, Theorems 11.2 and 11.3 and the conclusion, in arXiv v1.
+
+### Theocharis and Brady 2026
+
+Constantine Theocharis and Edwin Brady. *Type Theory With Erasure.* FSCD 2026, LIPIcs 378, 31:1–31:21, 2026. [doi:10.4230/LIPIcs.FSCD.2026.31](https://doi.org/10.4230/LIPIcs.FSCD.2026.31) · [arXiv:2605.00655](https://arxiv.org/abs/2605.00655)
+
+A type theory in which the context says whether code is for run time or only for checking, with extraction to the untyped lambda calculus proved correct in Agda. A model for erasure marks, if Feijoa should ever need them. Read: §§1, 7 and 9 and part of §2, in arXiv v1.
+
+### Peregrine
+
+*Peregrine*, a shared middle end for code generation from Agda, Lean and Rocq. Project page, last updated 2026-11-23. [Project page](https://peregrine-project.github.io/)
+
+Translates a proof assistant's programs through one intermediate language to C, WebAssembly, OCaml and other targets. The page calls the middle end verified in Rocq, the Rocq input side verified, the Lean input side partially verified, and the Agda one unverified. The partial proof that [vision](vision.md) lists for Lean 4. Read: the project page only, so "verified" is the project's own word.
+
 ### con-leche
 
 *con-leche*, a verified checker for Lean. Source repository, commit `ee811ae`. [Overview](https://github.com/leanprover/con-leche/blob/ee811aeff335ada2bad4725111e9693034ed49d8/OVERVIEW.md)
 
-Reads compiled Lean modules and checks them with a program proved correct in Lean. Its modular theorem combines runs on single modules, the model for the theorem that Feijoa needs in order to check each module only once ([object files](design/object-files.md)). Read: in the overview, the start of §0, the parts of §1 on runs and on the modular theorem, and the part of §2 on reading `.olean` files.
+Reads compiled Lean modules and checks them with a program proved correct in Lean. Its modular theorem combines runs on single modules, the model for the theorem that Feijoa needs in order to check each module only once ([object files](design/object-files.md)). For the checker's default mode, its main theorem gives every accepted file a model in set theory, so no accepted file declares a theorem of `False`; it does not show that an accepted proof has a derivation in Lean's rules. The verified checker that [vision](vision.md) lists for Lean 4. Read: the README and, in the overview, the start of §0, the parts of §1 on runs and on the modular theorem, and the part of §2 on reading `.olean` files.
 
 ### Che et al. 2026
 
