@@ -5,6 +5,7 @@
 - `lean_library` names a set of modules.
 - `lean_binary` links the modules a `main` needs.
 - `lean_build_test` passes when its modules compile.
+- `lean_env` runs a command that finds `lean` and compiled modules.
 """
 
 load(":toolchain.bzl", "LEAN_TOOLCHAIN")
@@ -303,4 +304,40 @@ lean_build_test = rule(
     doc = "Passes when its modules compile: for tests that Lean checks, such as `#guard`.",
     attrs = {"modules": attr.label_list(mandatory = True, providers = [LeanInfo])},
     test = True,
+)
+
+def _lean_env_impl(ctx):
+    toolchain = ctx.toolchains[LEAN_TOOLCHAIN]
+    exe = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(exe, """\
+#!/bin/sh
+# Written by the rule lean_env. `bazel run` starts it in the runfiles, which hold the modules.
+set -eu
+LEAN_PATH=$PWD
+LEAN_SYSROOT=$(cd "{dist}" && pwd -P)
+PATH=$LEAN_SYSROOT/bin:$PATH
+export LEAN_PATH LEAN_SYSROOT PATH
+cd "${{BUILD_WORKING_DIRECTORY:-.}}"
+exec "$@"
+""".format(dist = toolchain.dist.short_path), is_executable = True)
+    return [DefaultInfo(
+        executable = exe,
+        runfiles = ctx.runfiles(
+            [toolchain.dist] + ctx.files.programs,
+            transitive_files = depset(transitive = [m[LeanInfo].all_files for m in ctx.attr.modules]),
+        ),
+    )]
+
+lean_env = rule(
+    implementation = _lean_env_impl,
+    doc = """Runs a command with `lean` on the PATH and compiled modules on the LEAN_PATH.
+
+Its runfiles hold exactly these modules, what they import, and `programs`. `bazel-bin` is no
+substitute: Bazel leaves out of it what it found in a cache, and keeps outputs of deleted files.""",
+    attrs = {
+        "modules": attr.label_list(mandatory = True, providers = [LeanInfo]),
+        "programs": attr.label_list(doc = "Programs to put in bin/."),
+    },
+    executable = True,
+    toolchains = [LEAN_TOOLCHAIN],
 )
