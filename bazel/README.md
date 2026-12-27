@@ -29,7 +29,7 @@ Set it before the first build and leave it: adding or removing it later rebuilds
 
 ## Shared cache
 
-**Not in use yet:** the bucket does not exist. [cache/relay.py](cache/relay.py) will let CI and cloud workers share finished steps through S3. Put it before the Bazel command:
+[cache/relay.py](cache/relay.py) lets CI and cloud workers share finished steps through S3. The weekly run of [bazel.yml](../.github/workflows/bazel.yml) on `main` fills it. **Workers do not use it yet.** Put it before the Bazel command:
 
 ```sh
 FEIJOA_CACHE=worker python3 bazel/cache/relay.py bazel test --remote_download_outputs=minimal //...
