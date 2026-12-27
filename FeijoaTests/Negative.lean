@@ -951,7 +951,7 @@ private def badS1FnSig : Sig :=
      | .error (.liveCubicalOp _) => true
      | _ => false) = true
 
--- 6. V1 surface front-end rejects `s1Rec` with unbound dimension variable in `loop`.
+-- 6. The core front end rejects `s1Rec` with unbound dimension variable in `loop`.
 private def badS1DimSrc : String :=
   "module BadS1Dim\n" ++
   "def bad : S1 := loop i\n"
@@ -964,7 +964,7 @@ set_option maxRecDepth 4096 in
      | .error (.inModule m (.unknownDimVar _ _)) => m == ["BadS1Dim".toList]
      | _ => false) = true
 
--- 7. V1 surface front-end rejects `S1` in term position and `base` in type position.
+-- 7. The core front end rejects `S1` in term position and `base` in type position.
 private def badS1PosSrc : String :=
   "module BadS1Pos\n" ++
   "def bad : base := S1\n"

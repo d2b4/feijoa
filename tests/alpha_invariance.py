@@ -2,7 +2,7 @@
 """Renaming-invariance (metamorphic) test for the default `feijoa check` pipeline.
 
 Why this exists: the 2026-11-26 full-repository review found that a parameter named like a
-binder the V2 elaborator generates (`_ih<depth>`) was silently captured, so an accepted file
+binder the elaborator generates (`_ih<depth>`) was silently captured, so an accepted file
 computed and stated something different from its text. The existing adversarial tests were
 written rule by rule and missed the rule without a freshness guard. This test checks the
 property directly instead of the rules:
@@ -308,7 +308,7 @@ TEMPLATES = [
      f"theorem w : f ({TWO}) (quotIn ({TWO})) = quotIn zero := <i> quotIn zero\n",
      SHADOWING + GENERATED,
      {"a"}),
-    # M10.3 (V2 Named Structures): `self` binder freshness, local shadowing of `S_field`,
+    # M10.3 (Named Structures): `self` binder freshness, local shadowing of `S_field`,
     # inner binder in dependent structure field type, and zeta-`let` under `.field`.
     ("struct-param-named-self",
      "structure SelfS (X : Nat) : U 0 where\n"
@@ -354,7 +354,7 @@ TEMPLATES = [
      f"theorem w : f (BoxS_mk ({TWO})) (BoxS_mk zero) = ({TWO}) := <i> ({TWO})\n",
      f"theorem w : f (BoxS_mk ({TWO})) (BoxS_mk zero) = zero := <i> zero\n",
      SHADOWING + GENERATED + ["BoxS_a", "self", "_s0"]),
-    # M10.3s (V2 Sections): renaming a section `variable` and an explicitly `include`d hypothesis.
+    # M10.3s (Sections): renaming a section `variable` and an explicitly `include`d hypothesis.
     ("section-var-rename",
      "section S\n"
      "  variable (X : Nat)\n"

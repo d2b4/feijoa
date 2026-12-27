@@ -4,7 +4,7 @@ import Feijoa.LSP.Goals
 # Pure Stateful LSP 3.17 Server Engine (`Feijoa.LSP.Server`)
 
 Pure, total (zero `IO`, zero `partial`) LSP 3.17 server state machine for `feijoa lsp`
-(Phase 7b `M7.4`, `docs/design/v3-tooling.md` §4.3–4.4, ADR-16):
+(Phase 7b `M7.4`, `docs/design/agent-tooling.md` §4.3–4.4, ADR-16):
 - Immutable per-URI document snapshots (`DocSnapshot`).
 - Last-known-good downstream preservation (`lastGood`): broken edits in an imported
   module preserve its previous verified source for downstream modules.

@@ -10,10 +10,10 @@ This is Feijoa's only build, with rules written for this repository. The check b
 bazel build //:feijoa                        # the program: .bazel/bin/bin/feijoa
 bazel build //:Feijoa.Kernel.Conv            # one module and what it imports
 bazel test //...                             # everything: Lean, unit tests, audits, every .fj module of lib/ and examples/, extraction
-bazel build //examples:V2.LoopSpace          # check one .fj module; //lib:modules checks the library
+bazel build //examples:Surface.LoopSpace          # check one .fj module; //lib:modules checks the library
 bazel test //:unit_tests                     # the FeijoaTests modules
 bazel run //:buildifier                      # format the Bazel files and fix lint; `bazel test //...` checks both
-bazel run //:feijoa -- check --root "$PWD/lib" "$PWD/examples/v2/LoopSpace.fj"
+bazel run //:feijoa -- check --root "$PWD/lib" "$PWD/examples/surface/LoopSpace.fj"
 bazel run //:lean_env -- lean "$PWD/Probe.lean"  # with every module built
 bazel build --output_groups=log //:Feijoa.Audit   # the #print axioms report: .bazel/bin/Feijoa/Audit.log
 bazel query 'rdeps(//:Feijoa + //:Main, //:Feijoa.Syntax.Cof)'  # the Lean modules that an edit can reach
@@ -100,12 +100,12 @@ Every Lean module is compiled with warnings as errors, as gate `[2/7]` of `scrip
 ```python
 fj_modules(
     name = "modules",
-    allowed_assumptions = {"V2.Demo": ["V2.Demo.choice"]},
+    allowed_assumptions = {"Surface.Demo": ["Surface.Demo.choice"]},
     modules = MODULES,
 )
 ```
 
-A module that imports `V2.Demo` must allow the axiom too, and an entry that nothing rests on is an error.
+A module that imports `Surface.Demo` must allow the axiom too, and an entry that nothing rests on is an error.
 
 ## What is missing
 

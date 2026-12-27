@@ -11,8 +11,8 @@ The `M12.1` library pilot ([pilot report](../experiments/m12-1-library-pilot.md#
 stopped on its 10-minute gate-time stop condition when checking
 `lib/SyntheticHomotopy/EckmannHiltonSquares.fj` (~900 s for one check, vs. ~1 s for
 `lib/Foundations/Identity.fj`). The same cost appeared on the two-path `concat` probe
-`Probe/PP.fj` (2.2 kB emitted `V1`), where default `V2` and `--v1-strict` took identical time,
-isolating 100% of the cost to the verified `V1` kernel.
+`Probe/PP.fj` (2.2 kB emitted core), where the default mode and `--v1-strict` took identical time,
+isolating 100% of the cost to the verified core kernel.
 
 Profiling `origin/main` (`42faf75`) with `valgrind --tool=callgrind`, fuel-scaling sweeps, and
 term-size slices identified **three** distinct, compounding causes in the compiled Lean `4.36.0`
@@ -75,24 +75,24 @@ Best of 3 wall-clock runs (except the pilot's ~900 s baseline on full `EckmannHi
 
 | Workload | Before (`42faf75`, `--fuel 32`) | Before (`42faf75`, `--fuel 1024`) | After (`M10.0d`, `--fuel 1024`) | Speedup (`--fuel 1024`) | Notes |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `Probe/PP.fj` (`V2` default) | — | 23.33 s | **23.0 ms** | **1,014×** | 2-path `concat` + `concat_pp_p` (2,225 B emitted `V1`) |
+| `Probe/PP.fj` (default) | — | 23.33 s | **23.0 ms** | **1,014×** | 2-path `concat` + `concat_pp_p` (2,225 B emitted core) |
 | `Probe/PP.fj` (`--v1-strict`) | 22.17 s | 23.34 s | **16.7 ms** (17.1 ms at fuel 32) | **1,398×** | Fuel-independent; ~1.4 s `convAll` overhead gone |
 | `PP_small.v1.fj` (`concat_1p`/`p1`) | — | 127 ms | **8.0 ms** | **15.9×** | `convAll` + `lean_del_core_other` eliminated |
 | `PP_diag.v1.fj` (`just_ty` + `just_base`) | 26 ms | 137 ms | **5.1 ms** (8.0 ms at fuel 32) | **26.9×** | 5.3× fuel-1024 `convAll` penalty eliminated |
 | `EH_1_app.fj` (one 8-arg `concat_pp_p` under 16 vars, `--v1-strict`) | 2.96 s | — | **23.9 ms** (at fuel 32) | **124×** (at fuel 32) | Includes `Foundations.Identity` |
 | `EH_mini.fj` (`concat_square_vert` alone, `--v1-strict`) | 10.75 s | 11.82 s | **25.9 ms** (32.0 ms at fuel 32) | **456×** | 16 vars, 5 `concat`s, zero `idRec` reductions |
-| `EckmannHiltonSquares` lines 1..111 (`rlucancel_sVs_1_pp_ty`, `V2`) | — | 81.94 s | **134.4 ms** | **610×** | `rlucancel_sVs_1_pp_ty` dropped from 54.5 s to <100 ms |
-| Full `EckmannHiltonSquares.fj` (`V2`, 38 decls, pre-cleanup one-sided `concat`) | — | ~900 s (pilot) | **1.21 s** | **~745×** | Apples-to-apples before removing `lib/` workarounds |
-| Full `EckmannHiltonSquares.fj` (`--v1-strict`, 38 decls, pre-cleanup) | — | ~900 s (pilot) | **696.3 ms** | **~1,290×** | Pure verified `V1` kernel time (38 decls) |
-| Full `EckmannHiltonSquares.fj` (`V2`, 34 decls, two-sided `concat`) | — | (blocked by `D17`) | **1.81 s** (`51.5 ms/decl`) | — | Current `lib/` (4 `*_base` helpers removed, `scripts/bench.sh` §6) |
-| Full `EckmannHiltonSquares.fj` (`--v1-strict`, 34 decls, two-sided `concat`) | — | (blocked by `D17`) | **1.29 s** | — | Pure verified `V1` kernel time on current `lib/` (`scripts/bench.sh` §6) |
-| `examples/v2/Identity.fj` (`V2` / `Emit->V1`, 110 decls, `bench.sh`) | — | 1,184 ms (`V2`) | **283.2 ms** / **129.6 ms** | **4.2×** (`V2`) | Broader win across existing libraries (`LoopSpace`: 327 → 126 ms) |
+| `EckmannHiltonSquares` lines 1..111 (`rlucancel_sVs_1_pp_ty`, default) | — | 81.94 s | **134.4 ms** | **610×** | `rlucancel_sVs_1_pp_ty` dropped from 54.5 s to <100 ms |
+| Full `EckmannHiltonSquares.fj` (default, 38 decls, pre-cleanup one-sided `concat`) | — | ~900 s (pilot) | **1.21 s** | **~745×** | Apples-to-apples before removing `lib/` workarounds |
+| Full `EckmannHiltonSquares.fj` (`--v1-strict`, 38 decls, pre-cleanup) | — | ~900 s (pilot) | **696.3 ms** | **~1,290×** | Pure verified core kernel time (38 decls) |
+| Full `EckmannHiltonSquares.fj` (default, 34 decls, two-sided `concat`) | — | (blocked by `D17`) | **1.81 s** (`51.5 ms/decl`) | — | Current `lib/` (4 `*_base` helpers removed, `scripts/bench.sh` §6) |
+| Full `EckmannHiltonSquares.fj` (`--v1-strict`, 34 decls, two-sided `concat`) | — | (blocked by `D17`) | **1.29 s** | — | Pure verified core kernel time on current `lib/` (`scripts/bench.sh` §6) |
+| `examples/surface/Identity.fj` (default / core only, 110 decls, `bench.sh`) | — | 1,184 ms (default) | **283.2 ms** / **129.6 ms** | **4.2×** (default) | Broader win across existing libraries (`LoopSpace`: 327 → 126 ms) |
 
-**Post-fix callgrind (`EckmannHiltonSquares.fj`, default `V2`, 38-decl pre-cleanup version):** the entire 38-declaration file
+**Post-fix callgrind (`EckmannHiltonSquares.fj`, default mode, 38-decl pre-cleanup version):** the entire 38-declaration file
 now executes **8.46 G instructions total** (vs. 64 G for a 4-second slice before the fix).
 `Fin.induction.go`, `Fin.cases`, `TSub.lift`, `Tm.tren`, and `convAll` are at **0.00%**. Self
-instruction share is flat across `V2` elaboration (`List.beq` on `List Char` identifiers ~9.8%,
-`zonkStep` 3.9%, `ETm.tsubst1`/`tshift` 4.8%) and the verified `V1` kernel (`Sig.len` 6.4%,
+instruction share is flat across elaboration (`List.beq` on `List Char` identifiers ~9.8%,
+`zonkStep` 3.9%, `ETm.tsubst1`/`tshift` 4.8%) and the verified core kernel (`Sig.len` 6.4%,
 `Tm.tsubstFastAt` 5.4%, `FastTSub.applyVar` 3.4%, `Tm.shiftDT` 1.7%), with no dominant secondary
 bottleneck.
 
@@ -101,7 +101,7 @@ bottleneck.
 From issue #2 and the `M12.1` pilot stop condition:
 
 1. Close `D17`: checking `Probe/PP.fj` and `lib/SyntheticHomotopy/EckmannHiltonSquares.fj`
-   (both default `V2` and `--v1-strict` on emitted `V1`) is no longer exponential in context
+   (both the default mode and `--v1-strict` on emitted core) is no longer exponential in context
    length or binder depth, and `bash scripts/verify-lib.sh` passes with
    `SyntheticHomotopy.EckmannHiltonSquares` imported by `lib/Lib.fj` comfortably inside its
    600 s budget.
@@ -110,7 +110,7 @@ From issue #2 and the `M12.1` pilot stop condition:
    within `[propext, Quot.sound]`; zero `sorry`, `partial`, `unsafe`, `implemented_by`, `extern`,
    `csimp`, or `opaque`.
 3. **Preserve profiling probes** (at least `Probe/PP.fj` / two-path `concat` and
-   `EckmannHiltonSquares.fj`) with reproducible before/after timings for both default `V2` and
+   `EckmannHiltonSquares.fj`) with reproducible before/after timings for both the default mode and
    `--v1-strict`.
 4. **Remove the `D17` deferral** of `SyntheticHomotopy.EckmannHiltonSquares` from `lib/Lib.fj`
    and `lib/LEDGER.md` in a separate `lib/`-only commit (`lib/README.md`).
@@ -287,7 +287,7 @@ Since `D18`, the step functions take a `tryFast` flag and a second, non-fast rec
    confirming concrete agreement with `Subst.lean`.
 3. **Profiling probes & regression checks (`scripts/bench.sh`, `tests/boundaries.sh`):** preserve
    the `Probe/PP.fj` two-path `concat` probe and verify both `Probe/PP.fj` and
-   `lib/SyntheticHomotopy/EckmannHiltonSquares.fj` in default `V2` and `--v1-strict`
+   `lib/SyntheticHomotopy/EckmannHiltonSquares.fj` in the default mode and `--v1-strict`
    (`scripts/bench.sh` §6), plus fuel independence (`--fuel 32` vs. `--fuel 8192`), `< 1 s` wall
    budget, and a negative control in `tests/boundaries.sh` `[D17]`.
 4. **Post-fix callgrind check:** profile `EckmannHiltonSquares.fj` after the fix to confirm no

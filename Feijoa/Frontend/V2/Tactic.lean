@@ -8,7 +8,7 @@ import Feijoa.Frontend.V2.Linarith
 Untrusted total goal-stack tactic interpreter for `by { ... }` blocks (`M5.4`, ADR-15):
 - Valid only in `theorem` / `opaque` bodies (`Validate.lean` independently forbids
   `by { ... }` in transparent `def` bodies!).
-- Implements all 12 tactics from `docs/design/v2-elaborator.md` §6.4:
+- Implements all 12 tactics from `docs/design/elaborator.md` §6.4:
   `intro x ...`, `intro <i>`, `exact e`, `refine e`, `apply f`, `rfl`, `sym`,
   `trans m`, `ap f` / `cong f`, `split`, `cases x` / `induction x`, and
   **HoTT-respecting `rewrite p` / `rewrite <- p`** emitting explicit cubical `coe`

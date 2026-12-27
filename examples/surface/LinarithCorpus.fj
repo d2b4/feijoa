@@ -1,4 +1,4 @@
-module V2.LinarithCorpus
+module Surface.LinarithCorpus
 
 -- The 138 goals of the linarith corpus (Feijoa/Experiments/Linarith/corpus.txt at commit
 -- db7a20f, removed since: the hypotheses and goal at each of the 122 `linarith` calls in the

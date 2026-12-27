@@ -1,9 +1,9 @@
-module V2.Hedberg
+module Surface.Hedberg
 
 import Foundations.Prelude
 
 -- ============================================================================
--- Polymorphic Hedberg's Theorem & Decidable Equality Combinators (`V2.Hedberg`)
+-- Polymorphic Hedberg's Theorem & Decidable Equality Combinators (`Surface.Hedberg`)
 -- Zero assumptions (`assumptions: []`)
 -- ============================================================================
 

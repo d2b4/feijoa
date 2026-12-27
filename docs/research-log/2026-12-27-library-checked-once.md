@@ -8,7 +8,7 @@
 
   | Test | Before | After |
   | --- | ---: | ---: |
-  | `//:library_gate_test` | 53 s | 8 s |
+  | `//:library_gate_test` | 53 s | 7 s |
   | `//:boundaries_library_test` | 100 s | 16 s |
 
   Elaborating, checking and comparing all 136 modules from nothing takes 78 s. After an edit, only the changed module and those that import it run again.

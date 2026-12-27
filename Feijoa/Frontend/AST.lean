@@ -1,16 +1,17 @@
 import Feijoa.Frontend.Lexer
 
 /-!
-# Surface `V1` AST (`Feijoa.Frontend.AST`)
+# Core language AST (`Feijoa.Frontend.AST`)
 
-Concrete surface abstract syntax tree for Fragment `F1` (`V1` annotated `.fj`
-files matching `docs/design/language.md`), parameterized over `Name := List Char`
+Abstract syntax tree of the core language, with names instead of indices and nothing left to infer
+(`docs/design/language.md`). The elaborator builds it from a surface module, and `Resolve/` turns it
+into kernel terms. It is parameterized over `Name := List Char`
 so all syntax operations stay strictly within `[propext]`.
 -/
 
 namespace Feijoa.Frontend
 
-/-- Surface universe level expression (`0`, `1`, `u`, `succ l`, `max l1 l2`). -/
+/-- Core universe level expression (`0`, `1`, `u`, `succ l`, `max l1 l2`). -/
 inductive SLvl where
   | nat (n : Nat)
   | var (name : Name)
@@ -21,14 +22,14 @@ inductive SLvl where
 instance (n : Nat) : OfNat SLvl n where
   ofNat := .nat n
 
-/-- Surface dimension expression (`0`, `1`, or dimension binder name). -/
+/-- Core dimension expression (`0`, `1`, or dimension binder name). -/
 inductive SDim where
   | zero
   | one
   | var (name : Name)
   deriving DecidableEq, Repr
 
-/-- Surface Cartesian cofibration formula (`r = s`, `φ \/ ψ`, `φ /\ ψ`, `forall i. φ`). -/
+/-- Core Cartesian cofibration formula (`r = s`, `φ \/ ψ`, `φ /\ ψ`, `forall i. φ`). -/
 inductive SCof where
   | eq (r s : SDim)
   | or (a b : SCof)
@@ -36,7 +37,7 @@ inductive SCof where
   | all (i : Name) (a : SCof)
   deriving DecidableEq, Repr
 
-/-- Unified surface expression covering all `F1`/`F2` type formers and term constructors. -/
+/-- Unified core expression, with names, covering all `F1`/`F2` type formers and term constructors. -/
 inductive SExpr where
   | empty
   | unit
@@ -147,7 +148,7 @@ def mkQualExprAux (revMod : List Name) (curr : Name) (lvls : List SLvl) : List N
 def mkQualExpr (first : Name) (rest : List Name) (lvls : List SLvl := []) : SExpr :=
   mkQualExprAux [] first lvls rest
 
-/-- Surface declaration kinds (`def`, `opaque`, `theorem`, `axiom`). -/
+/-- Core declaration kinds (`def`, `opaque`, `theorem`, `axiom`). -/
 inductive SDeclKind where
   | defDecl
   | opaqueDecl
@@ -155,7 +156,7 @@ inductive SDeclKind where
   | axiomDecl
   deriving DecidableEq, Repr
 
-/-- Surface top-level declaration with source span and optional universe level parameters. -/
+/-- Core top-level declaration, with names, a source span and optional universe level parameters. -/
 structure SDecl where
   span : Span
   kind : SDeclKind
@@ -165,7 +166,7 @@ structure SDecl where
   body : Option SExpr
   deriving DecidableEq, Repr
 
-/-- Parsed surface module. -/
+/-- Core module, with names. -/
 structure SModule where
   name : ModName
   imports : List (Span × ModName)

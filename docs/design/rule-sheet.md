@@ -300,7 +300,7 @@ Define standard contractible-fiber equivalences purely in terms of `Σ`, `Π`, a
 - **Code formation:** `cGlue φ t e b : U l` when `Φ, φ ⊢ t : U l`, `Φ ⊢ b : U l`, and `Φ, φ ⊢ e : Equiv (El t) (El b)`.
 - **Strict face equations:**
   - Under `Φ ⊢ φ`: `Glue φ T e B ≡ T` and `cGlue φ t e b ≡ t : U l`.
-- **Introduction (`glueTm`, annotated with `T, e, B` in core syntax; surface `V1` syntax omits redundant type annotations where synthesized or checked):**
+- **Introduction (`glueTm`, annotated with `T, e, B` in core syntax; the explicit `.fj` syntax omits redundant type annotations where synthesized or checked):**
   - `glueTm φ T e B t a : Glue φ T e B` when `Φ, φ ⊢ T type`, `Φ ⊢ B type`, `Φ, φ ⊢ e : Equiv T B`, `Φ, φ ⊢ t : T`, `Φ ⊢ a : B`, and boundary agreement `Φ, φ ⊢ app (fst e) t ≡ a : B`.
   - Under `Φ ⊢ φ`: `glueTm φ T e B t a ≡ t : Glue φ T e B` (which equals `T` by `glue_face`).
 - **Elimination (`unglue`, carrying typed `φ, e, B` so stability needs no presupposition):**
@@ -341,7 +341,7 @@ Transporting along `ua a b e` (`coe (i. El ((ua a b e) @ i)) 0 1 x`) computes vi
 
 ## 4. Fragment `F4`: Built-in `List A` and Circle HIT `S¹`
 
-`F4` completed Feijoa's v1 object theory by adding a built-in polymorphic recursive data type (`List A`, with unbounded native extraction) and the flagship higher inductive type (Circle `S¹`, supporting `helix : S1 → U 0` via `ua`, `winding`, judgmental winding theorems `winding_{refl,loop,invLoop,loop2,cancel}`, object-language `loop_ne_refl : (loopPath = reflBase) -> Empty`, meta-theoretic `circle_loop_ne_refl` + `circle_loop_refl_path_empty`, and the full loop-space equivalence `Ω¹(S¹) ≃ ℤ` in `examples/v2/LoopSpace.fj`). Parameterized HITs (`F5`), universe polymorphism (`F5b`), and Swan's `Id` (`F5c`) follow in §§5–7.
+`F4` completed Feijoa's v1 object theory by adding a built-in polymorphic recursive data type (`List A`, with unbounded native extraction) and the flagship higher inductive type (Circle `S¹`, supporting `helix : S1 → U 0` via `ua`, `winding`, judgmental winding theorems `winding_{refl,loop,invLoop,loop2,cancel}`, object-language `loop_ne_refl : (loopPath = reflBase) -> Empty`, meta-theoretic `circle_loop_ne_refl` + `circle_loop_refl_path_empty`, and the full loop-space equivalence `Ω¹(S¹) ≃ ℤ` in `examples/surface/LoopSpace.fj`). Parameterized HITs (`F5`), universe polymorphism (`F5b`), and Swan's `Id` (`F5c`) follow in §§5–7.
 
 ### 4.1 Built-in polymorphic `List A` (`M4.1`–`M4.2`)
 
@@ -525,7 +525,7 @@ Validated by [PoC 10](../experiments/poc10-swan-id.md) (2026-11-24; updates [ADR
 
 ## 8. Fragment `F6`: Set Quotients (`Quot A R`) and Homotopy Pushouts (`Pushout A B C f g`)
 
-> **Status: `F6a` (`Quot A R`, §8.1, `M10.1`–`M10.2`) and `F6b` (`Pushout A B C f g`, §8.2, `M10.4a`–`M10.4b`) implemented.** Both sections document production rules implemented across `Feijoa/Syntax`, `Rules`, `Kernel`, `Model`, `Extract`, `Frontend`, `V2`, `examples/v2/Quotient.fj`, and `examples/v2/Pushout.fj` (see the concluded Phase 10 exit gate in [PLAN.md](../../PLAN.md)).
+> **Status: `F6a` (`Quot A R`, §8.1, `M10.1`–`M10.2`) and `F6b` (`Pushout A B C f g`, §8.2, `M10.4a`–`M10.4b`) implemented.** Both sections document production rules implemented across `Feijoa/Syntax`, `Rules`, `Kernel`, `Model`, `Extract`, `Frontend`, the surface front end, `examples/surface/Quotient.fj`, and `examples/surface/Pushout.fj` (see the concluded Phase 10 exit gate in [PLAN.md](../../PLAN.md)).
 
 Fragment `F6` adds the two foundational colimit/quotient HITs required for Quince-scale algebra, analysis, and synthetic homotopy theory (validated in [PoC 11](../experiments/poc11-f6-quot-pushout.md)), sequenced into `F6a` (`Quot A R`) and `F6b` (`Pushout A B C f g`). Both follow the `F5`/`F5c` parameterized-HIT discipline: `hasFhcom = true`, `isDiscreteHead = false`, `isF2Skeleton = false`, dedicated coercion operators (`coeQuot`, `coePushout`), unconditional `DSub`-stable `com` decompositions, and zero dependent AST casts.
 

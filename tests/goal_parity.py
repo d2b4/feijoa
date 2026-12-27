@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 # 40 s of linear arithmetic. `fj-goals` covers it, and it tests nothing about the commands that the
 # others do not.
-SLOW = "examples/v2/LinarithCorpus.fj"
+SLOW = "examples/surface/LinarithCorpus.fj"
 
 
 def disagreement(exe, root, f):

@@ -5,7 +5,7 @@
 -- the transports in the proofs it carries. So the program here handles numbers only, and
 -- `prime_above_spec` proves that its result is prime and larger than `n`.
 
-module V2.Primes
+module Surface.Primes
 
 import Foundations.Prelude
 import Foundations.Naturals

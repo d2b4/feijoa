@@ -6,7 +6,7 @@
     python3 weaken_definitions.py unproved CORE     # definitions that no declaration establishes
 
 With RESULTS, a file such as weaken_definitions_results.tsv, only the definitions in it are listed.
-LIB is a copy of lib/, CORE what `feijoa check --emit-v1-dir` printed for it. An edit changes one place in
+LIB is a copy of lib/, CORE what `feijoa check --emit-core-dir` printed for it. An edit changes one place in
 the body of one definition that at least one theorem rests on. No proof is changed. Each edit gets one verdict:
   invalid   the edited definition itself is not accepted, so nobody could merge it
   noticed   a later declaration of the library is not accepted

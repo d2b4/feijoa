@@ -235,7 +235,7 @@ private def s1ExtractSig : Sig :=
          | _ => false
      | .error _ => false) = true
 
--- 6. V1 surface front-end parsing, resolution, and checking for `S1`, `cS1`, `base`, `loop`, `s1Rec`.
+-- 6. Core front-end parsing, resolution, and checking for `S1`, `cS1`, `base`, `loop`, `s1Rec`.
 private def s1FrontSrc : String :=
   "module S1Smoke\n" ++
   "def circleCode : U 0 := cS1 0\n" ++

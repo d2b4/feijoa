@@ -13,7 +13,7 @@ about the verified core. For every module under the library directory it checks:
       "Reviewed" column is filled (not a placeholder);
   [3] default pipeline: `feijoa check --json` accepts the module with an empty
       assumption list on every declaration;
-  [4] printing: `--emit-v1` prints every module, and the printed core declares
+  [4] printing: `--emit-core` prints every module, and the printed core declares
       exactly what the check reported, by kind and name in order;
   [5] root module: `Lib.fj` imports every other module that is not deferred and
       is accepted.
@@ -122,7 +122,7 @@ def own_decls(report: Dict[str, Any], name: str) -> List[Dict[str, Any]]:
 
 
 def emitted_decls(emitted: str) -> List[str]:
-    """`kind name` for each declaration of a module as `--emit-v1` prints it: each statement is one
+    """`kind name` for each declaration of a module as `--emit-core` prints it: each statement is one
     line, and the body starts on the next."""
     matches = (EMITTED_DECL_RE.match(ln) for ln in emitted.splitlines())
     return [f"{m.group(1)} {m.group(2)}" for m in matches if m]
@@ -318,7 +318,7 @@ def run_gate(
         if (include_deferred or n not in deferred) and n not in bad_importers
     }
 
-    # [3] + [4] Default check and --emit-v1.
+    # [3] + [4] Default check and --emit-core.
     stats: List[Tuple[str, int, int, Optional[float]]] = []
     try:
         with tempfile.TemporaryDirectory(prefix="feijoa-lib-core-") as mirror_dir, \
@@ -362,7 +362,7 @@ def run_gate(
                 if unknown_bench:
                     err("BENCH", f"--bench-module named unknown or deferred module(s): {', '.join(unknown_bench)}")
 
-            # [3] Default pipeline + V1 emission: try a single graph pass via `--emit-v1-dir`
+            # [3] Default pipeline + core emission: try a single graph pass via `--emit-core-dir`
             # (linear in library size, Issue #52), falling back to per-module runs only when the
             # batch run fails so every failing module keeps exact attribution.
             reports: Dict[str, Dict[str, Any]] = {}
@@ -387,7 +387,7 @@ def run_gate(
                         err("OBJECT_FILES", f"cannot use the interface files in {object_files}: {re_.stderr.strip()}")
                     cores = [a for n in sorted(checked) for a in ("--core", str(object_files / f"{n}.fjo"))]
                     cores += ["--core", all_core]
-                rb, _ = run(["check", "--json", "--emit-v1-dir", str(mirror), *cores, "--root", str(lib), str(all_file)])
+                rb, _ = run(["check", "--json", "--emit-core-dir", str(mirror), *cores, "--root", str(lib), str(all_file)])
                 assert rb is not None
                 if object_files is not None and rb.returncode != 0:
                     err("OBJECT_FILES", f"the check from the core files in {object_files} failed: {rb.stderr.strip()}")
@@ -439,10 +439,10 @@ def run_gate(
                     bad = [d["name"] for d in rep.get("declarations", []) if d.get("assumptions")]
                     if bad:
                         err("ASSUMPTIONS", f"{name}: declarations with assumptions: {', '.join(bad)}")
-                    e, _ = run(["check", "--emit-v1", "--root", str(lib), str(f)])
+                    e, _ = run(["check", "--emit-core", "--root", str(lib), str(f)])
                     assert e is not None
                     if e.returncode != 0:
-                        err("EMIT_V1", f"{name}: --emit-v1 failed")
+                        err("EMIT_CORE", f"{name}: --emit-core failed")
                         continue
                     emitted_texts[name] = e.stdout
                     want_bench = bench and (bench_set is None or name in bench_set)
@@ -455,7 +455,7 @@ def run_gate(
                     continue
                 mismatch = emitted_mismatch(emitted_texts[name], name, reports[name])
                 if mismatch:
-                    err("EMIT_V1", f"{name}: --emit-v1 printed other declarations than the check reported ({mismatch})")
+                    err("EMIT_CORE", f"{name}: --emit-core printed other declarations than the check reported ({mismatch})")
     except OverBudget as ob:
         where_p = pathlib.Path(str(ob))
         where = where_p.relative_to(lib) if where_p.is_relative_to(lib) else where_p.name
@@ -698,14 +698,14 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         d = mk(); sub_file(d / "Pilot" / "Own.fj", "module Pilot.Own", "module Pilot.Other"); expect_fail(d, "MODULE_PATH", "module name mismatching path")
         d = mk(); expect_fail(d, "BUDGET", "run over the time budget", budget=0)
 
-        # Wrapper binaries for EMIT_V1 and timing/logging controls (intercept both --emit-v1 and --emit-v1-dir).
+        # Wrapper binaries for EMIT_CORE and timing/logging controls (intercept both --emit-core and --emit-core-dir).
         def _mk_emit_tamper_wrapper(name: str, py_transform: str) -> pathlib.Path:
             return _write_exec(
                 tmp / name,
                 f'#!/usr/bin/env python3\n'
                 f'import pathlib, re, subprocess, sys\n'
                 f'args = sys.argv[1:]\n'
-                f'if "--emit-v1" in args:\n'
+                f'if "--emit-core" in args:\n'
                 f'    r = subprocess.run(["{feijoa_bin}", *args], capture_output=True, text=True)\n'
                 f'    sys.stderr.write(r.stderr)\n'
                 f'    if r.returncode != 0: sys.exit(r.returncode)\n'
@@ -713,8 +713,8 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
                 f'    {py_transform}\n'
                 f'    sys.stdout.write(txt)\n'
                 f'    sys.exit(0)\n'
-                f'if "--emit-v1-dir" in args:\n'
-                f'    d = pathlib.Path(args[args.index("--emit-v1-dir") + 1])\n'
+                f'if "--emit-core-dir" in args:\n'
+                f'    d = pathlib.Path(args[args.index("--emit-core-dir") + 1])\n'
                 f'    r = subprocess.run(["{feijoa_bin}", *args])\n'
                 f'    if r.returncode != 0: sys.exit(r.returncode)\n'
                 f'    for f in sorted(d.rglob("*.fj")):\n'
@@ -739,7 +739,7 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
              "in a different order"),
         ]:
             tampering = _mk_emit_tamper_wrapper("tampering-feijoa", transform)
-            d = mk(); expect_fail(d, "EMIT_V1", f"printed core {desc}", needle=needle, bin_override=tampering)
+            d = mk(); expect_fail(d, "EMIT_CORE", f"printed core {desc}", needle=needle, bin_override=tampering)
 
         d = mk(); (d / "Sub").mkdir(); (d / "Sub" / "Lib.fj").write_text("module Lib\n\nimport Pilot.Double\n", encoding="utf-8")
         expect_fail(d, "DUPLICATE_MODULE", "a second file declaring module Lib")
@@ -822,9 +822,9 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
                         needle="Pilot.Own imports deferred module Pilot.Slow")
 
         # Checker-invocation counts (issue #125). A check pass that succeeds launches feijoa
-        # BATCH_RUNS times whatever the library's size M: one default+`--emit-v1-dir` graph run.
+        # BATCH_RUNS times whatever the library's size M: one default+`--emit-core-dir` graph run.
         # When it fails, the per-module fallback launches at most per_module_bound(M): per module a
-        # default check and an `--emit-v1` (2M), plus the batch attempt. Each bound is checked at
+        # default check and an `--emit-core` (2M), plus the batch attempt. Each bound is checked at
         # two library sizes, and each has a negative control: a real run that launches more must
         # trip it.
         BATCH_RUNS = 1
