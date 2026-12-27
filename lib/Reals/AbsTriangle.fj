@@ -1,0 +1,179 @@
+-- Ported from Quince: theories/Reals/AbsTriangle.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The absolute value and products, sums and squares: `|x y| = |x| |y|` and `|1/x| = 1/|x|`, the
+-- triangle inequality and its two inverse forms, comparing squares through absolute values, and
+-- `|a b| <= a² + b²`. `sqr_lt_compat` and `lt_of_sqr_lt` need no excluded middle.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- taken only where Quince takes it, and `Univalence` is dropped (Feijoa proves it). `x - y` is
+-- `Rplus x (Ropp y)`, `/ x` is `Rinv lem x`, and `x <> 0` is `x = R0 -> Empty`. Every declaration
+-- is a `Lemma ... Qed` in Quince, so a `theorem` here. `cring_paths` is `ring R_cring`, and
+-- `linarith` does the rearranging that Quince does by rewriting.
+
+module Reals.AbsTriangle
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.OrderedField
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+
+-- ============================================================================
+-- 1. Products
+-- ============================================================================
+
+theorem Rabs_mult (lem : ExcludedMiddle.{1}) (x y : R) : Rabs lem (Rmult x y) = Rmult (Rabs lem x) (Rabs lem y) :=
+  let nn : Rmult (Ropp x) (Ropp y) = Rmult x y := by { ring R_cring } in
+  let pn : Ropp (Rmult x y) = Rmult x (Ropp y) := by { ring R_cring } in
+  let np : Ropp (Rmult x y) = Rmult (Ropp x) y := by { ring R_cring } in
+  let x0 : Rmult x R0 = R0 := by { ring R_cring } in
+  let y0 : Rmult R0 y = R0 := by { ring R_cring } in
+  Rabs_case.{1} lem (fun (s : R) => Rabs lem (Rmult x y) = Rmult s (Rabs lem y)) x
+    (fun px =>
+      Rabs_case.{1} lem (fun (t : R) => Rabs lem (Rmult x y) = Rmult x t) y
+        (fun py => Rabs_pos_eq lem (Rmult x y) (Rmult_le_pos x y px py))
+        (fun py =>
+          trans.{1}
+            (Rabs_left1 lem (Rmult x y) (Rle_rewrite_r x0 (Rmult_le_compat_l x y R0 px (Rlt_le_incl y R0 py)))) pn))
+    (fun px =>
+      Rabs_case.{1} lem (fun (t : R) => Rabs lem (Rmult x y) = Rmult (Ropp x) t) y
+        (fun py =>
+          trans.{1}
+            (Rabs_left1 lem (Rmult x y) (Rle_rewrite_r y0 (Rmult_le_compat_r y x R0 py (Rlt_le_incl x R0 px)))) np)
+        (fun py =>
+          trans.{1}
+            (Rabs_pos_eq lem (Rmult x y)
+              (Rle_rewrite_r nn (inl (Rmult_lt_0_compat (Ropp x) (Ropp y) (Ropp_lt_0 x px) (Ropp_lt_0 y py)))))
+            (sym.{1} nn)))
+
+theorem Rabs_inv (lem : ExcludedMiddle.{1}) (x : R) (hx : x = R0 -> Empty) :
+    Rabs lem (Rinv lem x) = Rinv lem (Rabs lem x) :=
+  let e : Rmult (Rabs lem x) (Rinv lem (Rabs lem x)) = R1 := Rinv_l lem (Rabs lem x) (Rabs_no_R0 lem x hx) in
+  let f : Rmult (Rabs lem x) (Rabs lem (Rinv lem x)) = R1 :=
+    trans.{1} (sym.{1} (Rabs_mult lem x (Rinv lem x)))
+      (trans.{1} (ap.{1, 1} (Rabs lem) (Rinv_l lem x hx)) (Rabs_R1 lem)) in
+  Rmult_eq_reg_l (Rabs lem x) (Rabs lem (Rinv lem x)) (Rinv lem (Rabs lem x)) (Rabs_pos_lt lem x hx)
+    (trans.{1} f (sym.{1} e))
+
+theorem Rabs_mult_le (lem : ExcludedMiddle.{1}) (p q P Q : R) (hp : Rle (Rabs lem p) P) (hq : Rle (Rabs lem q) Q) :
+    Rle (Rabs lem (Rmult p q)) (Rmult P Q) :=
+  Rle_rewrite_l (sym.{1} (Rabs_mult lem p q))
+    (Rle_trans (Rmult (Rabs lem p) (Rabs lem q)) (Rmult P (Rabs lem q)) (Rmult P Q)
+      (Rmult_le_compat_r (Rabs lem q) (Rabs lem p) P (Rabs_pos lem q) hp)
+      (Rmult_le_compat_l P (Rabs lem q) Q (Rle_trans R0 (Rabs lem p) P (Rabs_pos lem p) hp) hq))
+
+-- ============================================================================
+-- 2. The triangle inequalities
+-- ============================================================================
+
+theorem Rabs_opp_le (lem : ExcludedMiddle.{1}) (a : R) : Rle (Ropp (Rabs lem a)) a :=
+  Rle_rewrite_r (Ropp_involutive a)
+    (Rle_rewrite_l (ap.{1, 1} Ropp (Rabs_Ropp lem a))
+      (Ropp_le_contravar (Ropp a) (Rabs lem (Ropp a)) (Rle_abs lem (Ropp a))))
+
+-- `|x| <= c` as two bounds; the converse is `Rabs_le`.
+theorem Rabs_le_bounds (lem : ExcludedMiddle.{1}) (x c : R) (h : Rle (Rabs lem x) c) : Rle (Ropp c) x * Rle x c :=
+  (Rle_trans (Ropp c) (Ropp (Rabs lem x)) x (Ropp_le_contravar (Rabs lem x) c h) (Rabs_opp_le lem x),
+   Rle_trans x (Rabs lem x) c (Rle_abs lem x) h)
+
+theorem Rabs_triang (lem : ExcludedMiddle.{1}) (a b : R) :
+    Rle (Rabs lem (Rplus a b)) (Rplus (Rabs lem a) (Rabs lem b)) :=
+  let e : Rplus (Ropp (Rabs lem a)) (Ropp (Rabs lem b)) = Ropp (Rplus (Rabs lem a) (Rabs lem b)) :=
+    by { ring R_cring } in
+  Rabs_le lem (Rplus a b) (Rplus (Rabs lem a) (Rabs lem b))
+    (Rle_rewrite_l e
+      (Rplus_le_compat (Ropp (Rabs lem a)) a (Ropp (Rabs lem b)) b (Rabs_opp_le lem a) (Rabs_opp_le lem b)))
+    (Rplus_le_compat a (Rabs lem a) b (Rabs lem b) (Rle_abs lem a) (Rle_abs lem b))
+
+theorem Rabs_triang_inv (lem : ExcludedMiddle.{1}) (a b : R) :
+    Rle (Rplus (Rabs lem a) (Ropp (Rabs lem b))) (Rabs lem (Rplus a (Ropp b))) :=
+  let e : Rplus (Rplus a (Ropp b)) b = a := by { ring R_cring } in
+  let h : Rle (Rabs lem a) (Rplus (Rabs lem (Rplus a (Ropp b))) (Rabs lem b)) :=
+    Rle_rewrite_l (ap.{1, 1} (Rabs lem) e) (Rabs_triang lem (Rplus a (Ropp b)) b) in
+  by { linarith (R_ordered_field lem) }
+
+theorem Rabs_triang_inv2 (lem : ExcludedMiddle.{1}) (a b : R) :
+    Rle (Rabs lem (Rplus (Rabs lem a) (Ropp (Rabs lem b)))) (Rabs lem (Rplus a (Ropp b))) :=
+  let h : Rle (Rplus (Rabs lem b) (Ropp (Rabs lem a))) (Rabs lem (Rplus a (Ropp b))) :=
+    Rle_rewrite_r (Rabs_minus_sym lem b a) (Rabs_triang_inv lem b a) in
+  let l : Rle (Ropp (Rabs lem (Rplus a (Ropp b)))) (Rplus (Rabs lem a) (Ropp (Rabs lem b))) :=
+    by { linarith (R_ordered_field lem) } in
+  Rabs_le lem (Rplus (Rabs lem a) (Ropp (Rabs lem b))) (Rabs lem (Rplus a (Ropp b))) l (Rabs_triang_inv lem a b)
+
+-- ============================================================================
+-- 3. Squares
+-- ============================================================================
+
+theorem Rabs_square (lem : ExcludedMiddle.{1}) (x : R) : Rmult (Rabs lem x) (Rabs lem x) = Rmult x x :=
+  trans.{1} (sym.{1} (Rabs_mult lem x x)) (Rabs_pos_eq lem (Rmult x x) (Rle_0_sqr lem x))
+
+-- `a² <= b²` from `|a| <= b`.
+theorem sq_le_of_abs_le (lem : ExcludedMiddle.{1}) (a b : R) (h : Rle (Rabs lem a) b) : Rle (Rmult a a) (Rmult b b) :=
+  let c : R := Rabs lem a in
+  let p : Rle R0 (Rabs lem a) := Rabs_pos lem a in
+  Rle_rewrite_l (Rabs_square lem a)
+    (Rle_trans (Rmult c c) (Rmult c b) (Rmult b b) (Rmult_le_compat_l c c b p h)
+      (Rmult_le_compat_r b c b (Rle_trans R0 c b p h) h))
+
+theorem sqr_le_of_abs (lem : ExcludedMiddle.{1}) (a d : R) (ha : Rle R0 a) (h : Rle a (Rabs lem d)) :
+    Rle (Rmult a a) (Rmult d d) :=
+  let c : R := Rabs lem d in
+  Rle_rewrite_r (Rabs_square lem d)
+    (Rle_trans (Rmult a a) (Rmult c a) (Rmult c c) (Rmult_le_compat_r a a c ha h)
+      (Rmult_le_compat_l c a c (Rabs_pos lem d) h))
+
+-- `a² < b²` from `|a| < b`.
+theorem sqr_lt_of_abs_lt (lem : ExcludedMiddle.{1}) (a b : R) (h : Rlt (Rabs lem a) b) : Rlt (Rmult a a) (Rmult b b) :=
+  let c : R := Rabs lem a in
+  let p : Rle R0 (Rabs lem a) := Rabs_pos lem a in
+  Rlt_rewrite_l (Rabs_square lem a)
+    (Rle_lt_trans (Rmult c c) (Rmult c b) (Rmult b b) (Rmult_le_compat_l c c b p (Rlt_le_incl c b h))
+      (Rmult_lt_compat_r b c b (Rle_lt_trans R0 c b p h) h))
+
+-- Squaring is strictly increasing on the non-negative reals.
+theorem sqr_lt_compat (a b : R) (ha : Rle R0 a) (h : Rlt a b) : Rlt (Rmult a a) (Rmult b b) :=
+  Rle_lt_trans (Rmult a a) (Rmult a b) (Rmult b b) (Rmult_le_compat_l a a b ha (Rlt_le_incl a b h))
+    (Rmult_lt_compat_r b a b (Rle_lt_trans R0 a b ha h) h)
+
+-- `|x| < e` from `x² < e²`, for `e > 0`.
+theorem abs_lt_of_sqr_lt (lem : ExcludedMiddle.{1}) (x e : R) (he : Rlt R0 e) (h : Rlt (Rmult x x) (Rmult e e)) :
+    Rlt (Rabs lem x) e :=
+  match Rle_lt_dec lem e (Rabs lem x) return (_. Rlt (Rabs lem x) e) with
+  | inl l => emptyRec _ (Rlt_not_le (Rmult x x) (Rmult e e) h (sqr_le_of_abs lem e x (Rlt_le_incl R0 e he) l))
+  | inr l => l
+  end
+
+-- `a < b` from `a² < b²`, for `b > 0`.
+theorem lt_of_sqr_lt (a b : R) (hb : Rlt R0 b) (h : Rlt (Rmult a a) (Rmult b b)) : Rlt a b :=
+  let p : Rplus (Rmult b b) (Ropp (Rmult a a)) = Rmult (Rplus b (Ropp a)) (Rplus b a) := by { ring R_cring } in
+  match Rmult_pos_apart (Rplus b (Ropp a)) (Rplus b a)
+      (Rlt_rewrite_r p (Rlt_minus_pos (Rmult a a) (Rmult b b) h)) return (_. Rlt a b) with
+  | inl n =>
+      let r : Ropp (Rplus b (Ropp a)) = Rplus a (Ropp b) := by { ring R_cring } in
+      let ba : Rlt b a :=
+        lt_of_sub_pos.{1, 1, 0} R_strict_ordered_ring b a (Rlt_rewrite_r r (Ropp_lt_0 (Rplus b (Ropp a)) n)) in
+      emptyRec _ (Rlt_asym (Rmult a a) (Rmult b b) h (sqr_lt_compat b a (inl hb) ba))
+  | inr q => lt_of_sub_pos.{1, 1, 0} R_strict_ordered_ring a b q
+  end
+
+theorem abs_mult_le_squares (lem : ExcludedMiddle.{1}) (a b : R) :
+    Rle (Rabs lem (Rmult a b)) (Rplus (Rmult a a) (Rmult b b)) :=
+  let c : R := Rabs lem a in
+  let d : R := Rabs lem b in
+  let e : Rmult (Rplus c (Ropp d)) (Rplus c (Ropp d))
+      = Rplus (Rplus (Rmult c c) (Rmult d d)) (Ropp (Rplus (Rmult c d) (Rmult c d))) := by { ring R_cring } in
+  let s : Rle R0 (Rplus (Rplus (Rmult c c) (Rmult d d)) (Ropp (Rplus (Rmult c d) (Rmult c d)))) :=
+    Rle_rewrite_r e (Rle_0_sqr lem (Rplus c (Ropp d))) in
+  let q : Rle R0 (Rmult c d) := Rmult_le_pos c d (Rabs_pos lem a) (Rabs_pos lem b) in
+  let l : Rle (Rmult c d) (Rplus (Rmult c c) (Rmult d d)) := by { linarith (R_ordered_field lem) } in
+  Rle_rewrite_l (sym.{1} (Rabs_mult lem a b))
+    (Rle_rewrite_r (ap011.{1, 1, 1} Rplus (Rabs_square lem a) (Rabs_square lem b)) l)

@@ -121,3 +121,9 @@ import Reals.Completeness
 import Reals.Derived
 import Reals.Order
 import Reals.Ring
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.AbsTriangle
+import Reals.Dist
+import Reals.Clamp
