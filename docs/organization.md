@@ -89,7 +89,6 @@ feijoa/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
 │   ├── bazel.sh               # Downloads and runs the Bazel that .bazelversion pins
 │   ├── verify-bazel.sh        # Builds with Bazel for verify.sh, which starts it
-│   ├── compare-lake-bazel.py  # Compares the compiled files of a Lake build and a Bazel build; run by hand, until Lake is deleted
 │   ├── verify_lib.py          # Library gate implementation (verify-lib.sh is a thin shim)
 │   ├── verify-lib.sh          # Library gate for lib/ (provenance, ledger review, default check, statement comparison, pilot numbers); self-test runs in Gate [7/7]
 │   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7], [5/7], and [7/7]
