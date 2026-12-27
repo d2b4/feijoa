@@ -89,9 +89,9 @@ If the report left out definitions that are equal by computation, the first two 
 
 ### The Lean theorems need a choice
 
-At `2fe74e0`, the 420 theorems in `Audit.lean` rest on 3,118 definitions that somebody wrote. 53 of them are in `Feijoa/Rules/`, which defines what is derivable, and 1,791 are in `Feijoa/Frontend/`. Many of the latter are the program that the theorem is about. When a theorem says "if `checkFiles` accepts, the file is derivable", a change to `checkFiles` is ordinary work, and the proof covers it. A change to "derivable" is the kind that a reader must hear about.
+At `2fe74e0`, the 420 theorems in `Audit.lean` rest on 3,118 definitions that somebody wrote. 53 of them are in `Feijoa/Rules/`, which defines what is derivable and also holds a decision procedure, and 1,791 are in `Feijoa/Frontend/`. Many of the latter are the program that the theorem is about. When a theorem says "if `checkFiles` accepts, the file is derivable", a change to `checkFiles` is ordinary work, and the proof covers it. A change to "derivable" is the kind that a reader must hear about.
 
-A tool cannot see the difference. Of the 202 commits on `main` from 2026-12-01 to `2fe74e0`, 52 touch `Feijoa/Frontend/` and 9 touch `Feijoa/Rules/`. A list that includes the program would appear on every fourth pull request, and one limited to the rules on about one in twenty. So for the Lean theorems, somebody first has to write down which definitions are the *specification*: the rules, the grammar, the relation between core and source, and perhaps a few more. The [specification](specification.md#what-may-be-trusted) already names these as things that Feijoa trusts.
+A tool cannot see the difference. Of the 202 commits on `main` from 2026-12-01 to `2fe74e0`, 52 touch `Feijoa/Frontend/`, so a list that includes the program would appear on every fourth pull request. A list limited to the rules would almost never appear: 9 commits touch `Feijoa/Rules/`, 8 of them only its decision procedure, and the ninth changed no rule. So for the Lean theorems, somebody first has to write down which definitions are the *specification*: the rules, the grammar, the relation between core and source, and perhaps a few more. The [specification](specification.md#what-may-be-trusted) already names these as things that Feijoa trusts.
 
 ## What we do not know yet
 

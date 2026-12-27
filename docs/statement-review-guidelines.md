@@ -17,10 +17,10 @@ Do this before you read the author's "Changed statements" section, because an au
 1. Run [the comparison](testing.md#7-compare-statements-with-an-earlier-version) on the pull request's last commit. If the pull request changes those instructions or their script, use the ones on `main`. The comparison lists the changed statements and definitions of the library and the examples, and the results that rest on them. You need it whenever a `.fj` file changed, or `Feijoa/Frontend/` or code that it imports: a change to the elaborator, which fills in what the source leaves out, can alter a statement with no `.fj` file in the diff.
 2. Read the diff. List each existing theorem or definition that was changed, renamed or removed. List a result too if a name in it now stands for another declaration, because a new declaration or a changed `import` took the name over.
 3. The comparison does not cover Lean. For a changed Lean definition, search for its name and follow its uses to the theorems in `Feijoa/Audit.lean`.
-4. List each new `axiom`, and each proof that now uses one. It is an assumption, not a result. `feijoa check` prints the assumptions of each declaration.
+4. List each new `axiom`, and each proof that now uses one. It is an assumption, not a result. The comparison saves what `feijoa check` prints about each declaration's assumptions, and shows how it changed.
 5. Compare your list with the author's. A changed entry that the author left out is a finding.
 
-If you cannot run the comparison, say so and do not approve, unless the author's output is for the last commit and you checked it against the diff.
+If you cannot run the comparison, say so and do not approve, unless the author's output is for the last commit and you checked it against the diff. The diff cannot confirm it if only the elaborator or code that it imports changed, so somebody other than the author must then run the comparison.
 
 ## 2. Judge each changed entry
 
@@ -34,7 +34,7 @@ Read the old and the new text in full, with every definition in them that you do
 
 **"Same" needs an argument.** The best one is a proof that the old and the new version are equal, or equivalent as types. Maps in both directions are enough only between propositions. Without a proof, write down why no example can tell them apart.
 
-**"Weaker" or "different" needs a reason that the change is wanted**: the old statement was wrong, or the issue asks for the new one. Every result that rests on it must still say what its name and comment claim.
+**"Weaker" or "different" needs a reason that the change is wanted**: the old statement was wrong, or the issue asks for the new one. Every result that rests on it must still say what its name and comment claim. Removing a result counts as weaker. Renaming it counts as the same if the statement is kept and the new name fits.
 
 These are not reasons to accept a change:
 
@@ -57,11 +57,11 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 
 **Ask for changes** if one of these fails and the author can fix it.
 
-**Leave it to the owner** if you are still unsure after these steps. Then do not approve. Give your judgment so far, and say what the owner has to decide. Also leave to the owner:
+**Leave it to the owner** if the author cannot fix it, or if you are still unsure after these steps. Then do not approve. Give your judgment so far, and say what the owner has to decide. Also leave to the owner:
 
-- a change to the rules in `Feijoa/Rules/`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`
-- a change to the statement of a theorem in `Feijoa/Audit.lean`
-- a change to a definition that says what such a theorem promises: a relation or a property in its hypotheses or its conclusion, such as `V2ModsMatch`
+- a change to the rules themselves, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`. The other files in `Feijoa/Rules/` hold a decision procedure and lemmas about the rules, and you can judge those.
+- a change to the statement of a theorem in `Feijoa/Audit.lean`, or its removal
+- a change to a definition that says what such a theorem promises: a relation or a property in its hypotheses or its conclusion, such as `V2ModsMatch`, or a definition that one of these is built from, directly or through others, such as `V2DeclMatches`
 
 A change to the program that such a theorem is about, such as the function `checkV2ModsMatches`, is not one of these. The theorem was proved again for the new program. List the change, and say what the program now accepts or returns that it did not before.
 

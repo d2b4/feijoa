@@ -34,7 +34,7 @@ The meaning of a theorem can change in six ways:
 | A definition that it rests on | In the diff, at the definition, which may be in another module |
 | What the elaborator fills in, such as an implicit argument | Only in the core, the explicit form that the kernel checks and `feijoa check --emit-v1` prints. A change to the elaborator can do this with no `.fj` file in the diff |
 | Its kind or its assumptions: a `theorem` becomes an `axiom`, or its proof now uses one | In the report of `feijoa check`. The library gate rejects any assumption |
-| The rules or the built-in types | In [`Feijoa/Rules/`](../../Feijoa/Rules) and the [rule sheet](rule-sheet.md). This changes every statement, and is one of the [changes the owner discusses first](../organization.md#how-preferences-and-decisions-evolve) |
+| The rules or the built-in types | In [`Judgments.lean`](../../Feijoa/Rules/Judgments.lean), [`Cof.lean`](../../Feijoa/Rules/Cof.lean) and [`Term.lean`](../../Feijoa/Syntax/Term.lean), and the [rule sheet](rule-sheet.md). This changes every statement, and is one of the [changes the owner discusses first](../organization.md#how-preferences-and-decisions-evolve) |
 
 Removing or renaming a theorem also takes a claim away, so it goes on the same list.
 

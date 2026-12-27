@@ -151,7 +151,7 @@ core() (   # core <checkout> <directory for its core>; fails if a file is not ac
   cd "$1" || exit 1
   status=0
   for f in lib/Lib.fj $(find lib examples -name '*.fj' -not -path 'lib/statements/*' | sort); do
-    [ -e "$2/${f#lib/}" ] || "$feijoa" check --root lib --emit-v1-dir "$2" "$f" > /dev/null || status=1
+    [ -e "$2/${f#lib/}" ] || "$feijoa" check --root lib --emit-v1-dir "$2" "$f" >> "$2.report" || status=1
   done
   exit $status
 )
@@ -160,9 +160,11 @@ core "$PWD" "$work/core-head"; head=$?
 wait $base && [ $head = 0 ] &&
   python3 docs/experiments/statement-changes/compare_core.py "$work/core-base" "$work/core-head"
 diff -r "$work/core-base" "$work/core-head"   # the old and new text, proofs included
+for v in base head; do grep 'assumptions: \[[^]]' "$work/core-$v.report" | sort -u > "$work/$v.assumptions"; done
+diff "$work/base.assumptions" "$work/head.assumptions"   # results that now rest on an axiom, or no longer do
 git worktree remove --force "$work/base" && rm -r "$work"
 ```
 
 With Bazel, build with `bash scripts/bazel.sh build //:feijoa` in both places, and set `feijoa=.bazel/bin/bin/feijoa`.
 
-If the branch changes nothing that `feijoa` is built from, skip the second build and copy the program into the same place in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. It says nothing about Lean, or about a proof that now uses an axiom; `feijoa check` prints the assumptions of each declaration.
+If the branch changes nothing that `feijoa` is built from, skip the second build and copy the program into the same place in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean.
