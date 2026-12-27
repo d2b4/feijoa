@@ -327,6 +327,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     # Joining separately checked modules
     "Feijoa.Rules.SigWf.linkAll",
     "Feijoa.Frontend.Joins.report_sound",
+    "Feijoa.Frontend.Joins.report_syms_sound",
     # V2 Frontend (ADR-15) & Hint-Assisted Checking
     "Feijoa.Frontend.V2.loadV2ModuleGraph_sound",
     "Feijoa.Frontend.V2.checkV2ModMatches_sound",

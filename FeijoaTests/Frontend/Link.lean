@@ -112,4 +112,30 @@ theorem joins : Joins 64 mods initCheckState mods libC :=
 
 example : SigWf (reportOfCheckState mods libC).sig := joins.report_sound.2.2.1
 
+/-! ## Views that do not agree with the library -/
+
+/-- `C`'s view with another type for `b`. -/
+example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)
+    { viewC with sig := (Sig.nil.snoc ⟨.bool, .axiomDecl, 0⟩).snoc ⟨.unit, .axiomDecl, 0⟩ } libB := by
+  intro h
+  obtain ⟨d, hd, hty, _⟩ := h.sig 0 _ rfl
+  cases hd
+  cases hty
+
+/-- `C`'s view if it did not record that `b` rests on an axiom, itself. -/
+example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)
+    { viewC with ledger := [(1, []), (0, [])] } libB := by
+  intro h
+  obtain ⟨_, hb, _⟩ := (h.ledger 0 (by decide) 1).mp (by decide)
+  cases hb
+
+/-- `C`'s view if it lacked the name `A.a`. -/
+example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)
+    { viewC with syms := [⟨[['B']], ['b'], 0, .axiomDecl⟩] } libB := by
+  intro h
+  obtain ⟨e, he, _, heq⟩ := (h.syms ⟨[['A']], ['a'], 0, .theoremDecl⟩).mp
+    ⟨by decide, by unfold Visible; decide⟩
+  cases List.mem_singleton.mp he
+  cases heq
+
 end Feijoa.Frontend.Tests.Link

@@ -2225,6 +2225,16 @@ example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {S T : Feijoa.Syntax
           (∀ b, d.kind = .defDecl b → d'.kind = .defDecl (b.cmap f)) :=
   Iff.rfl
 
+example {T : Feijoa.Syntax.Sig} : Feijoa.Rules.linkAll T [] = T := rfl
+
+example {T : Feijoa.Syntax.Sig} {m : Feijoa.Rules.SeparateModule}
+    {ms : List Feijoa.Rules.SeparateModule} :
+    Feijoa.Rules.linkAll T (m :: ms) =
+      Feijoa.Rules.linkAll (T.appendList (m.decls.map (Feijoa.Syntax.Decl.cmap m.place))) ms :=
+  rfl
+
+example {T : Feijoa.Syntax.Sig} : Feijoa.Rules.LinksFrom T [] ↔ True := Iff.rfl
+
 example {T : Feijoa.Syntax.Sig} {m : Feijoa.Rules.SeparateModule}
     {ms : List Feijoa.Rules.SeparateModule} :
     Feijoa.Rules.LinksFrom T (m :: ms) ↔
@@ -2251,6 +2261,21 @@ example :
   @Feijoa.Frontend.Joins.report_sound
 
 example :
+    ∀ {fuel : Nat} {mods : List Feijoa.Frontend.SModule} {lib : Feijoa.Frontend.CheckState},
+      Feijoa.Frontend.Joins fuel mods Feijoa.Frontend.initCheckState mods lib →
+      let report := Feijoa.Frontend.reportOfCheckState mods lib
+      (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧
+      (∀ e ∈ report.syms, ∃ cd ∈ report.decls,
+        cd.mod = e.mod ∧ cd.source.name = e.name ∧ cd.declId = e.declId ∧
+        cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) :=
+  @Feijoa.Frontend.Joins.report_syms_sound
+
+example :
+    ∀ {fuel : Nat} {modsAll : List Feijoa.Frontend.SModule} {lib : Feijoa.Frontend.CheckState},
+      Feijoa.Frontend.Joins fuel modsAll lib [] lib :=
+  @Feijoa.Frontend.Joins.nil
+
+example :
     ∀ {fuel : Nat} {modsAll : List Feijoa.Frontend.SModule}
       {lib lib' : Feijoa.Frontend.CheckState} {m : Feijoa.Frontend.SModule}
       {ms : List Feijoa.Frontend.SModule} {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId}
@@ -2263,6 +2288,23 @@ example :
       Feijoa.Frontend.Joins fuel modsAll (Feijoa.Frontend.linkDecls f lib cds) ms lib' →
       Feijoa.Frontend.Joins fuel modsAll lib (m :: ms) lib' :=
   @Feijoa.Frontend.Joins.cons
+
+example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {lib : Feijoa.Frontend.CheckState} :
+    Feijoa.Frontend.linkDecls f lib [] = lib :=
+  rfl
+
+example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {lib : Feijoa.Frontend.CheckState}
+    {cd : Feijoa.Frontend.CheckedDecl} {cds : List Feijoa.Frontend.CheckedDecl} :
+    Feijoa.Frontend.linkDecls f lib (cd :: cds) =
+      Feijoa.Frontend.linkDecls f
+        { revDecls :=
+            { mod := cd.mod, source := cd.source, declId := lib.sig.len, core := cd.core.cmap f,
+              symsBefore := lib.syms, impMods := cd.impMods,
+              assumptions := cd.assumptions.map f } :: lib.revDecls
+          syms := ⟨cd.mod, cd.source.name, lib.sig.len, cd.source.kind⟩ :: lib.syms
+          sig := lib.sig.snoc (cd.core.cmap f)
+          ledger := (lib.sig.len, cd.assumptions.map f) :: lib.ledger } cds :=
+  rfl
 
 example {view : Feijoa.Frontend.CheckState} :
     Feijoa.Frontend.ViewOk view ↔
@@ -2284,6 +2326,7 @@ example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {curMod : Feijoa.Fro
 
 #print axioms Feijoa.Rules.SigWf.linkAll
 #print axioms Feijoa.Frontend.Joins.report_sound
+#print axioms Feijoa.Frontend.Joins.report_syms_sound
 
 /-! ## `V2` Ergonomic Front End (`Feijoa.Frontend.V2`, ADR-15) -/
 

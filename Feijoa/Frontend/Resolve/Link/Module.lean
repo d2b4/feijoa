@@ -255,4 +255,19 @@ theorem Joins.report_sound {fuel : Nat} {mods : List SModule} {lib : CheckState}
   · exact ⟨hLook, hElab, hMod⟩
   · exact hAss
 
+/-- The joined library's names have the properties that `checkSModules_syms_sound` states for a
+    check of all of `mods` in one run: no two entries share a name, and each names its declaration. -/
+theorem Joins.report_syms_sound {fuel : Nat} {mods : List SModule} {lib : CheckState}
+    (h : Joins fuel mods initCheckState mods lib) :
+    let report := reportOfCheckState mods lib
+    (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧
+    (∀ e ∈ report.syms, ∃ cd ∈ report.decls,
+      cd.mod = e.mod ∧ cd.source.name = e.name ∧ cd.declId = e.declId ∧
+      cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) := by
+  obtain ⟨hInv, _⟩ := h.sound (stateInv_init mods)
+  refine ⟨fun e1 he1 e2 he2 =>
+    hInv.symsUnique e1 (List.mem_reverse.mp he1) e2 (List.mem_reverse.mp he2), fun e he => ?_⟩
+  obtain ⟨cd, hcd, h1, h2, h3, h4⟩ := hInv.symsMatch e (List.mem_reverse.mp he)
+  exact ⟨cd, List.mem_reverse.mpr hcd, h1, h2, h3, h4, by rw [← h3]; exact (hInv.declsOk cd hcd).1⟩
+
 end Feijoa.Frontend

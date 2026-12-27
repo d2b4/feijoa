@@ -79,9 +79,9 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 
 **What is proved.** The claim holds for the typing rules. If modules were checked separately, with their imports' proofs hidden and their declarations numbered differently, then joining them gives a well-formed whole. The theorem is `SigWf.linkAll` in [`Rules/Link.lean`](../../Feijoa/Rules/Link.lean). It assumes that what each module saw of its imports agrees with the modules being joined (`LinksFrom`).
 
-The same is proved for most of the checker that runs: name lookup, the kernel and the list of axioms. The theorem is `Joins.report_sound` in [`Link/Module.lean`](../../Feijoa/Frontend/Resolve/Link/Module.lean). If each module's check accepted it over its own view of its imports, and each view agrees with the library that the modules join into, then the joined library has every property that a check of all the modules in one run guarantees, apart from the matcher's. Those are that every declaration of the source is there, that its core is what the resolver gives for it, that all of them are derivable, and that each lists every axiom it depends on.
+The same is proved for most of the checker that runs: name lookup, the kernel and the list of axioms. The theorems are `Joins.report_sound` and `Joins.report_syms_sound` in [`Link/Module.lean`](../../Feijoa/Frontend/Resolve/Link/Module.lean). If each module's check accepted it over its own view of its imports, and each view agrees with the library that the modules join into, then the joined library has every property that a check of all the modules in one run guarantees, apart from the matcher's. Those are that every declaration of the source is there, that its core is what the resolver gives for it, that all of them are derivable, that each lists every axiom it depends on, and that every name stands for one declaration.
 
-No part of `feijoa` relies on either theorem yet.
+No part of `feijoa` relies on these theorems yet.
 
 **What is not proved yet:**
 
