@@ -130,7 +130,7 @@ No soundness theorem covers a trusted run. The server already keeps checked modu
 | Candidate | Freed | Of those, run | What is lost |
 | --- | ---: | ---: | --- |
 | Circle, suspensions and pushouts | at least 14,800 | not measured | `Ω¹(S¹) ≃ ℤ`, `π₂(S²) ≠ 0`, the Hopf examples, and the circle's proof that identity proofs are not unique |
-| V1 as a source language (text parser, grammar, `--v1-strict`) | at most 10,600 | 1,660 | The independent recheck of V2 output, and the check of the 84 reviewed statement snapshots in `lib/statements/`, which are V1 files. The library gate runs both, so the snapshots need a replacement first. The V1 syntax tree, resolver and kernel stay |
+| V1 as a source language (text parser, grammar, `--v1-strict`) | at most 10,600 | 1,660 | The independent recheck of V2 output, which the library gate runs. The V1 syntax tree, resolver and kernel stay |
 | Extraction | 13,900 | 2,180 | Running checked programs, and `Bridge/` |
 | Only the Lean program output of extraction | 1,050 | 250 | Native binaries; `extract --run` still works |
 | The model and `Bridge/` | 52,300 | 0 | The consistency proof. `check` and its soundness theorem are untouched, but nothing would then rule out an inconsistent rule |
@@ -156,7 +156,7 @@ Whatever that answer is, the proofs about output that is checked anyway (V1 prin
 
 Keep the model. Every new rule costs a proof there, but it is the only proof that the rules are consistent, and without it the soundness of the checker would say much less.
 
-V1's text form is the next candidate after that, now that V1 is not a goal in itself. It needs a new way to keep and check the statement snapshots first.
+V1's text form is the next candidate after that, now that V1 is not a goal in itself.
 
 These are recommendations. Nothing has been deleted, and the only decision so far is that V1 need not be a language of its own.
 

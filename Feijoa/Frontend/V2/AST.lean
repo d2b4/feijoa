@@ -353,16 +353,6 @@ def sLvlEq : SLvl → SLvl → Bool
           | false => false
       | _ => false
 
-/-- Monomorphic structural equality on `List SLvl` without boxed `Decidable.decide` (issue #124). -/
-def sLvlListEq : List SLvl → List SLvl → Bool
-  | [], [] => true
-  | [], _ :: _ => false
-  | _ :: _, [] => false
-  | a :: as, b :: bs =>
-      match sLvlEq a b with
-      | true => sLvlListEq as bs
-      | false => false
-
 /-- Short-circuiting `ls.length = k` check on `List SLvl` without full-list `List.length` or `decide`. -/
 def sLvlListLenEq : List SLvl → Nat → Bool
   | [], 0 => true
@@ -423,26 +413,6 @@ theorem sLvlEq_true_iff : ∀ {a b : SLvl}, sLvlEq a b = true ↔ a = b
             have ht : sLvlEq a1 a1 = true := sLvlEq_true_iff.mpr rfl
             rw [ht] at h1; cases h1
           simp only [Bool.false_eq_true, SLvl.lmax.injEq, ha, false_and]
-
-theorem sLvlListEq_true_iff : ∀ {as bs : List SLvl}, sLvlListEq as bs = true ↔ as = bs
-  | [], [] => ⟨fun _ => rfl, fun _ => rfl⟩
-  | [], _ :: _ => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
-  | _ :: _, [] => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
-  | a :: as, b :: bs => by
-      change (match sLvlEq a b with | true => sLvlListEq as bs | false => false) = true ↔
-        a :: as = b :: bs
-      cases h1 : sLvlEq a b with
-      | true =>
-          have ha := sLvlEq_true_iff.mp h1
-          subst ha
-          simp only [List.cons.injEq, true_and]
-          exact sLvlListEq_true_iff
-      | false =>
-          have ha : a ≠ b := fun hEq => by
-            subst hEq
-            have ht : sLvlEq a a = true := sLvlEq_true_iff.mpr rfl
-            rw [ht] at h1; cases h1
-          simp only [Bool.false_eq_true, List.cons.injEq, ha, false_and]
 
 theorem sLvlListLenEq_true_iff : ∀ {ls : List SLvl} {k : Nat},
     sLvlListLenEq ls k = true ↔ ls.length = k

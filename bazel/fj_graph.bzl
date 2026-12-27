@@ -26,15 +26,13 @@ def _header(text):
             break  # the first declaration
     return module, imports
 
-def _fj_files(rctx, top):
+def _fj_files(top):
     files = []
     stack = [top]
     for _ in range(1000000):  # Starlark has no `while`
         if not stack:
             return files
         for child in stack.pop().readdir(watch = "yes"):
-            if str(child) in [str(rctx.workspace_root) + "/" + e for e in rctx.attr.exclude]:
-                continue
             if child.is_dir:
                 stack.append(child)
             elif child.basename.endswith(".fj"):
@@ -45,7 +43,7 @@ def _fj_graph_impl(rctx):
     workspace = str(rctx.workspace_root) + "/"
     found = {}
     for package in rctx.attr.packages:
-        for path in _fj_files(rctx, rctx.workspace_root.get_child(package)):
+        for path in _fj_files(rctx.workspace_root.get_child(package)):
             src = str(path).removeprefix(workspace)
             module, imports = _header(rctx.read(path, watch = "yes"))
             if not module:
@@ -74,7 +72,6 @@ def _fj_graph_impl(rctx):
 _fj_graph = repository_rule(
     implementation = _fj_graph_impl,
     attrs = {
-        "exclude": attr.string_list(),
         "packages": attr.string_list(mandatory = True),
     },
 )
@@ -82,13 +79,12 @@ _fj_graph = repository_rule(
 def _fj_impl(mctx):
     for module in mctx.modules:
         for tag in module.tags.graph:
-            _fj_graph(name = tag.name, exclude = tag.exclude, packages = tag.packages)
+            _fj_graph(name = tag.name, packages = tag.packages)
 
 fj = module_extension(
     implementation = _fj_impl,
     tag_classes = {
         "graph": tag_class(attrs = {
-            "exclude": attr.string_list(doc = "Files and directories to leave out."),
             "name": attr.string(mandatory = True),
             "packages": attr.string_list(
                 doc = "Directories with a BUILD file that calls `fj_modules`.",
