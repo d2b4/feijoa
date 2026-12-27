@@ -10,7 +10,7 @@ LIB is a copy of lib/, CORE what `feijoa check --emit-v1-dir` printed for it. An
 the body of one definition that at least one theorem rests on. No proof is changed. Each edit gets one verdict:
   invalid   the edited definition itself is not accepted, so nobody could merge it
   noticed   a later declaration of the library is not accepted
-  timeout   checking a later part takes over 150 s; the whole library takes about 45 s
+  timeout   one of the checks takes over 150 s; the whole library takes about 45 s
   unnoticed the whole library is accepted
 """
 import concurrent.futures
@@ -66,15 +66,6 @@ def body_start(kind, text):
         depth += (c in "([{") - (c in ")]}")
         if depth == 0 and text.startswith(":=", k):
             return k + 2
-    return None
-
-
-def closing(text, k):
-    depth = 0
-    for i in range(k, len(text)):
-        depth += (text[i] in "([{") - (text[i] in ")]}")
-        if depth == 0:
-            return i + 1
     return None
 
 
@@ -145,6 +136,12 @@ def edits(kind, text):
             yield "exchange branches", text[:p.start(2)] + q[2] + text[p.end(2):q.start(2)] + p[2] + text[q.end(2):]
 
 
+def own(core, d):
+    """The constructor and the projections of `d`, if it is a structure. The constructor's binders name the fields."""
+    fields = re.findall(r"\(([A-Za-z_][A-Za-z0-9_]*) :", core.statement.get(f"{d}_mk", ""))
+    return {f"{d}_{field}" for field in ["mk", *fields]} if fields else set()
+
+
 def never_established(core_dir):
     """Definitions of a type under a theorem, for which no other declaration gives an element."""
     core = Core(core_dir)
@@ -154,10 +151,9 @@ def never_established(core_dir):
             for d in core.rests_on[name]:
                 under.setdefault(d, set()).add(name)
         for d in core._names(name, result_type(core.statement[name])):
-            # Leave out the constructor and the projections that Feijoa makes for a structure. They are known only by
-            # their names, so any declaration whose name starts with the definition's name is left out. In the other
-            # direction, any mention of the definition in a result type counts as establishing it.
-            if not name.startswith(d):
+            # Any mention of the definition in a result type counts as establishing it, except in the
+            # constructor and the projections that Feijoa makes for a structure.
+            if name != d and name not in own(core, d):
                 given.setdefault(d, set()).add(name)
     types = [d for d in under if re.match(r"\(?U\b", result_type(core.statement[d])) and core.kind[d] == "def"]
     found = sorted(d for d in types if d not in given)
@@ -193,7 +189,7 @@ def listing(lib, core_dir, results=None):
             if not theorems or full not in core.kind:
                 continue
             result = result_type(core.statement[full])
-            group = "type" if re.match(r"\(?U\b|\(?Type", result) else "value"
+            group = "type" if re.match(r"\(?U\b", result) else "value"
             text, seen = "\n".join(lines[i:j]), set()
             for op, new in edits(kind, text):
                 if new not in seen and new != text:
@@ -220,6 +216,7 @@ class Worker:
     def __init__(self, lib, feijoa):
         self.lib, self.feijoa = pathlib.Path(lib).resolve(), feijoa
         self.root = pathlib.Path(tempfile.mkdtemp(prefix="mutate-")) / "lib"
+        # Older versions of the library have generated files in lib/statements/.
         shutil.copytree(self.lib, self.root, ignore=shutil.ignore_patterns("statements"))
         self.tail = {}
 
@@ -252,7 +249,7 @@ class Worker:
             path.write_text("\n".join(before + block + self.tail[key]) + "\n", encoding="utf-8")
             ok, why = check(self.feijoa, self.root, path)
             if not ok:
-                return "invalid", why
+                return "timeout" if why == "timeout" else "invalid", why
             path.write_text("\n".join(before + block + after), encoding="utf-8")
             ok, why = check(self.feijoa, self.root, path)
             if not ok:
@@ -312,11 +309,15 @@ def run(lib, feijoa, edits_file, out, cap, jobs):
             workers.put(w)
         return results
 
-    with concurrent.futures.ThreadPoolExecutor(jobs) as pool, open(out, "a", encoding="utf-8") as f:
-        for future in concurrent.futures.as_completed([pool.submit(definition, k) for k in groups]):
-            for result in future.result():
-                f.write(json.dumps(result) + "\n")
-            f.flush()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(jobs) as pool, open(out, "a", encoding="utf-8") as f:
+            for future in concurrent.futures.as_completed([pool.submit(definition, k) for k in groups]):
+                for result in future.result():
+                    f.write(json.dumps(result) + "\n")
+                f.flush()
+    finally:
+        while not workers.empty():
+            shutil.rmtree(workers.get().root.parent)
 
 
 if __name__ == "__main__":
