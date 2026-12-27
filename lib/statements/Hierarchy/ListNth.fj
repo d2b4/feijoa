@@ -1,0 +1,82 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.ListNth
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.ListNth
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListNth
+
+def nth_lt_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (n : Nat) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> Sigma (x : El A) * PathP (_. El (Foundations.Option.Option.{u} A)) (((nth.{u} A) l) n) ((some.{u} A) x) :=
+  Hierarchy.ListNth.nth_lt.{u}
+
+def nth_prime_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (n : Nat) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> El A :=
+  Hierarchy.ListNth.nth_prime.{u}
+
+def nth_prime_nth_prime_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (n : Nat) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> Pi (H2 : El ((lt n) ((length.{u} A) l))) -> PathP (_. El A) ((((nth_prime.{u} A) l) n) H) ((((nth_prime.{u} A) l) n) H2) :=
+  Hierarchy.ListNth.nth_prime_nth_prime.{u}
+
+def nth_prime_path_list_reviewed.{u} : Pi (A : U u) -> Pi (l1 : List (El A)) -> Pi (l2 : List (El A)) -> Pi (p : PathP (_. List (El A)) l1 l2) -> Pi (n : Nat) -> Pi (Hn1 : El ((lt n) ((length.{u} A) l1))) -> Pi (Hn2 : El ((lt n) ((length.{u} A) l2))) -> PathP (_. El A) ((((nth_prime.{u} A) l1) n) Hn1) ((((nth_prime.{u} A) l2) n) Hn2) :=
+  Hierarchy.ListNth.nth_prime_path_list.{u}
+
+def inlist_nth_prime_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (n : Nat) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> El (((InList.{u} A) ((((nth_prime.{u} A) l) n) H)) l) :=
+  Hierarchy.ListNth.inlist_nth_prime.{u}
+
+def nth_nth_prime_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (n : Nat) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> PathP (_. El (Foundations.Option.Option.{u} A)) (((nth.{u} A) l) n) ((some.{u} A) ((((nth_prime.{u} A) l) n) H)) :=
+  Hierarchy.ListNth.nth_nth_prime.{u}
+
+def nth_prime_cons_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (n : Nat) -> Pi (x : El A) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> Pi (H2 : El ((lt (succ n)) ((length.{u} A) (cons x l)))) -> PathP (_. El A) ((((nth_prime.{u} A) (cons x l)) (succ n)) H2) ((((nth_prime.{u} A) l) n) H) :=
+  Hierarchy.ListNth.nth_prime_cons.{u}
+
+def nth_prime_app_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> Pi (n : Nat) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> Pi (H2 : El ((lt n) ((length.{u} A) (((app.{u} A) l) l2)))) -> PathP (_. El A) ((((nth_prime.{u} A) (((app.{u} A) l) l2)) n) H2) ((((nth_prime.{u} A) l) n) H) :=
+  Hierarchy.ListNth.nth_prime_app.{u}
+
+def index_of_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (x : El A) -> Pi (_ : El (((InList.{u} A) x) l)) -> Sigma (n : Nat) * Sigma (H : El ((lt n) ((length.{u} A) l))) * PathP (_. El A) ((((nth_prime.{u} A) l) n) H) x :=
+  Hierarchy.ListNth.index_of.{u}
+
+def nth_list_map_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (l : List (El A)) -> Pi (n : Nat) -> PathP (_. El (Foundations.Option.Option.{v} B)) (((nth.{v} B) ((((list_map.{u, v} A) B) f) l)) n) ((((functor_option.{u, v} A) B) f) (((nth.{u} A) l) n)) :=
+  Hierarchy.ListNth.nth_list_map.{u, v}
+
+def nth_prime_list_map_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (l : List (El A)) -> Pi (n : Nat) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> Pi (H2 : El ((lt n) ((length.{v} B) ((((list_map.{u, v} A) B) f) l)))) -> PathP (_. El B) ((((nth_prime.{v} B) ((((list_map.{u, v} A) B) f) l)) n) H2) (f ((((nth_prime.{u} A) l) n) H)) :=
+  Hierarchy.ListNth.nth_prime_list_map.{u, v}
+
+def nth_prime_list_map2_rec_reviewed.{u, v, w} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El C) -> Pi (defl : Pi (_ : List (El A)) -> List (El C)) -> Pi (defr : Pi (_ : List (El B)) -> List (El C)) -> Pi (l1 : List (El A)) -> Pi (l2 : List (El B)) -> Pi (n : Nat) -> Pi (H : El ((lt n) ((length.{u} A) l1))) -> Pi (H2 : El ((lt n) ((length.{v} B) l2))) -> Pi (H3 : El ((lt n) ((length.{w} C) ((((((((list_map2.{u, v, w} A) B) C) f) defl) defr) l1) l2)))) -> PathP (_. El C) ((f ((((nth_prime.{u} A) l1) n) H)) ((((nth_prime.{v} B) l2) n) H2)) ((((nth_prime.{w} C) ((((((((list_map2.{u, v, w} A) B) C) f) defl) defr) l1) l2)) n) H3) :=
+  Hierarchy.ListNth.nth_prime_list_map2_rec.{u, v, w}
+
+def nth_prime_list_map2_reviewed.{u, v, w} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El C) -> Pi (l1 : List (El A)) -> Pi (l2 : List (El B)) -> Pi (n : Nat) -> Pi (defl : Pi (_ : List (El A)) -> List (El C)) -> Pi (defr : Pi (_ : List (El B)) -> List (El C)) -> Pi (H : El ((lt n) ((length.{u} A) l1))) -> Pi (H2 : El ((lt n) ((length.{v} B) l2))) -> Pi (H3 : El ((lt n) ((length.{w} C) ((((((((list_map2.{u, v, w} A) B) C) f) defl) defr) l1) l2)))) -> Pi (p : PathP (_. Nat) ((length.{u} A) l1) ((length.{v} B) l2)) -> PathP (_. El C) ((f ((((nth_prime.{u} A) l1) n) H)) ((((nth_prime.{v} B) l2) n) H2)) ((((nth_prime.{w} C) ((((((((list_map2.{u, v, w} A) B) C) f) defl) defr) l1) l2)) n) H3) :=
+  Hierarchy.ListNth.nth_prime_list_map2.{u, v, w}
+
+def nth_prime_repeat_rec_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (n : Nat) -> Pi (i : Nat) -> Pi (H : El ((lt i) ((length.{u} A) (((repeat.{u} A) x) n)))) -> PathP (_. El A) ((((nth_prime.{u} A) (((repeat.{u} A) x) n)) i) H) x :=
+  Hierarchy.ListNth.nth_prime_repeat_rec.{u}
+
+def nth_prime_repeat_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (i : Nat) -> Pi (n : Nat) -> Pi (H : El ((lt i) ((length.{u} A) (((repeat.{u} A) x) n)))) -> PathP (_. El A) ((((nth_prime.{u} A) (((repeat.{u} A) x) n)) i) H) x :=
+  Hierarchy.ListNth.nth_prime_repeat.{u}
+
+def path_list_nth_prime_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> Pi (p : PathP (_. Nat) ((length.{u} A) l) ((length.{u} A) l2)) -> Pi (_ : Pi (n : Nat) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> PathP (_. El A) ((((nth_prime.{u} A) l) n) H) ((((nth_prime.{u} A) l2) n) ((((((transport.{0, 0} (cNat 0)) (fun (k : Nat) => (lt n) k)) ((length.{u} A) l)) ((length.{u} A) l2)) p) H))) -> PathP (_. List (El A)) l l2 :=
+  Hierarchy.ListNth.path_list_nth_prime.{u}
+
+def nth_app_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> Pi (n : Nat) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> PathP (_. El (Foundations.Option.Option.{u} A)) (((nth.{u} A) (((app.{u} A) l) l2)) n) (((nth.{u} A) l) n) :=
+  Hierarchy.ListNth.nth_app.{u}
+
+def nth_last_length_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> PathP (_. El (Foundations.Option.Option.{u} A)) (((nth.{u} A) l) (pred ((length.{u} A) l))) ((last.{u} A) l) :=
+  Hierarchy.ListNth.nth_last_length.{u}
+
+def nth_last_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (i : Nat) -> Pi (p : PathP (_. Nat) (pred ((length.{u} A) l)) i) -> PathP (_. El (Foundations.Option.Option.{u} A)) (((nth.{u} A) l) i) ((last.{u} A) l) :=
+  Hierarchy.ListNth.nth_last.{u}
+
+def last_app_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (x : El A) -> PathP (_. El (Foundations.Option.Option.{u} A)) ((last.{u} A) (((app.{u} A) l) (cons x nil))) ((some.{u} A) x) :=
+  Hierarchy.ListNth.last_app.{u}
+
+def nth_prime_last_app_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (a : El A) -> Pi (H : El ((lt ((length.{u} A) l)) ((length.{u} A) (((app.{u} A) l) (cons a nil))))) -> PathP (_. El A) ((((nth_prime.{u} A) (((app.{u} A) l) (cons a nil))) ((length.{u} A) l)) H) a :=
+  Hierarchy.ListNth.nth_prime_last_app.{u}
+
+def nth_lt_example_reviewed : PathP (_. El (cNat 0)) (fst ((((nth_lt.{0} (cNat 0)) (cons 4 (cons 5 (cons 6 nil)))) 1) tt)) 5 :=
+  Hierarchy.ListNth.nth_lt_example
+
+def nth_prime_example_reviewed : PathP (_. El (cNat 0)) ((((nth_prime.{0} (cNat 0)) (cons 4 (cons 5 (cons 6 nil)))) 2) tt) 6 :=
+  Hierarchy.ListNth.nth_prime_example
+
+def index_of_example_reviewed : PathP (_. Nat) (fst ((((index_of.{0} (cNat 0)) (cons 4 (cons 5 (cons 6 nil)))) 5) (inr (inl (<i> 5))))) 1 :=
+  Hierarchy.ListNth.index_of_example
