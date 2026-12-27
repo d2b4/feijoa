@@ -17,6 +17,7 @@ lean.graph(
         "Feijoa": ".",
         "FeijoaTests": ".",
         "FjCheck": "tools",
+        "FjGoals": "tools",
         "Main": ".",
     },
 )

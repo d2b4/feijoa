@@ -96,6 +96,7 @@ feijoa/
 ├── tools/
 │   ├── EnvAudit.lean          # Compiled-environment, cost and optional kernel-replay audit (`feijoa-audit`, Issues #28 and #100)
 │   ├── FjCheck.lean           # `feijoa check` that rejects unlisted assumptions, for the Bazel build
+│   ├── FjGoals.lean           # The goal pass agrees with elaboration on one module, for the Bazel build (#414)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
 │   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls
 │   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (3 tools over `feijoa lsp`)
@@ -103,7 +104,7 @@ feijoa/
 │   ├── extraction.sh          # End-to-end CLI, LSP/MCP, --verify, prelude parity, and native C tests
 │   ├── boundaries.sh          # Boundary and parity tests (renaming invariance, verdict parity, roots, LSP framing)
 │   ├── alpha_invariance.py    # Renaming invariance of the default pipeline
-│   ├── goal_parity.py         # `check` and `check --goals` agree on the corpus, with its own negative controls
+│   ├── goal_parity.py         # `check` and `check --goals` agree on the examples; negative controls for it and for tools/FjGoals.lean
 │   └── lsp_*_precedence.py    # LSP open-document and root precedence tests
 └── docs/
     ├── guide.md               # Author-facing handbook: surface syntax, cubical primitives, tactics, LSP/MCP, Foundations.Prelude & extraction

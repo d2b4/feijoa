@@ -934,7 +934,7 @@ fi
 echo "$env_audit_out"
 # The main module of each program, except the tools and the extracted demonstration.
 program_mains=$(bash scripts/bazel.sh query --noshow_progress \
-  'labels(main, kind(lean_binary, //:all) except set(//:feijoa-audit //:fj-check //:wind_pos3))' 2> /dev/null)
+  'labels(main, kind(lean_binary, //:all) except set(//:feijoa-audit //:fj-check //:fj-goals //:wind_pos3))' 2> /dev/null)
 python3 - --check-audit-coverage "$env_audit_out" "$program_mains" <<'PY'
 import json, pathlib, re, subprocess, sys
 

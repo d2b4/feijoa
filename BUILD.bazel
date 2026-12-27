@@ -70,6 +70,12 @@ lean_binary(
     main = ":FjCheck",
 )
 
+# Compares `check --goals` with `check` on them, a module at a time.
+lean_binary(
+    name = "fj-goals",
+    main = ":FjGoals",
+)
+
 # The assertions run while the modules compile.
 lean_build_test(
     name = "unit_tests",
@@ -153,9 +159,11 @@ lean_env(
                 "scripts/compare-builds.py",
             ],
             [],
-            # [#414] checks the whole library.
-            ["//lib:srcs"],
-            [],
+            [":fj-goals"],
+            ["//examples:" + m for m in FJ_MODULES["examples"]] + [
+                "//lib:Combinatorics.Cantor",
+                "//lib:Combinatorics.NatPow",
+            ],
         ),
         (
             "extraction",
@@ -221,21 +229,27 @@ gate_test(
         timeout = "long",
         args = args,
         data = ["scripts/verify_lib.py"] + data,
+        fj_object_files = modules,
         script = "scripts/verify-lib.sh",
     )
-    for name, args, data in [
+    for name, args, data, modules in [
         (
             "library_gate_test",
-            [],
+            [
+                "--object-files",
+                "lib",
+            ],
             [
                 "docs/capability-map.md",
                 "//lib:LEDGER.md",
                 "//lib:srcs",
             ],
+            ["//lib:" + m for m in FJ_MODULES["lib"]],
         ),
         (
             "library_gate_self_test",
             ["--self-test"],
+            [],
             [],
         ),
     ]
