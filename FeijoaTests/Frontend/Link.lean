@@ -138,4 +138,11 @@ example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)
   cases List.mem_singleton.mp he
   cases heq
 
+/-- `C`'s view if it had a name in `A` that the library lacks. -/
+example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)
+    { viewC with syms := ⟨[['A']], ['z'], 1, .theoremDecl⟩ :: viewC.syms } libB := by
+  intro h
+  exact absurd ((h.syms ⟨[['A']], ['z'], 0, .theoremDecl⟩).mpr
+    ⟨_, List.mem_cons_self .., by unfold Visible; decide, rfl⟩).1 (by decide)
+
 end Feijoa.Frontend.Tests.Link

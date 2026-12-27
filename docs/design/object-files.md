@@ -141,9 +141,9 @@ feijoa join --module A.fjk A.fjr --module M.fjk M.fjr
 
 ## The agent server and extraction
 
-**Agent server.** `feijoa lsp` keeps checked imports in memory, but an edit to one import makes it check all of them again. Interface files and core files would spare it from elaborating them, and would shorten a cold start. If it still runs the matcher and the kernel on every import, the theorem that the server is sound keeps holding, because it does not depend on the elaborator. The theorems that it agrees with a plain check would need the second proof listed [above](#what-has-to-be-proved). If it also reads checked interfaces, and so does not check the imports itself, its soundness needs the first proof too.
+**Agent server.** `feijoa lsp` keeps checked imports in memory, but an edit to one import makes it check all of them again. Interface files and core files would spare it from elaborating them, and would shorten a cold start. If it still runs the matcher and the kernel on every import, the theorem that the server is sound keeps holding, because it does not depend on the elaborator. The theorems that it agrees with a plain check would also need a proof, [still missing](#what-has-to-be-proved), that elaborating from interface files gives the same core as elaborating from source. If the server also reads checked interfaces, and so does not check the imports itself, its soundness needs the other two missing proofs: that the joining theorem covers the matcher, and that the files of real modules meet its assumptions.
 
-**Extraction.** `feijoa extract` checks the source before it extracts, and could take core from the same files. Its end-to-end theorem describes a run from source, so it needs the same proof. It can keep reading the source at first.
+**Extraction.** `feijoa extract` checks the source before it extracts, and could take core from the same files. Its end-to-end theorem describes a run from source, so it needs the proof about elaborating from interface files too. It can keep reading the source at first.
 
 ## What other systems do
 

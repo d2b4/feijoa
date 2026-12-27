@@ -17,9 +17,11 @@ namespace Feijoa.Frontend
 
 open Feijoa.Syntax Feijoa.Rules Feijoa.Kernel
 
-/-- The library `lib` agrees with what the check of a module has seen so far, `view`: they hold the
-    same declarations, names and axioms, up to the renumbering `f`. The module's next declarations
-    get the next free numbers of the library. -/
+/-- The library `lib` agrees with what the check of a module has seen so far, `view`. Up to the
+    renumbering `f`, the library has every declaration of the view, with the same axioms, and both
+    have the same names that the module can refer to. The library may have more declarations, and a
+    view may hold a theorem without its proof. The module's next declarations get the next free
+    numbers of the library. -/
 structure Agrees (f : DeclId → DeclId) (curMod : ModName) (impMods : List ModName)
     (view lib : CheckState) : Prop where
   sig : SigMaps f view.sig lib.sig
