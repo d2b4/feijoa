@@ -6,9 +6,10 @@
 # merged build. To check a branch: gh workflow run bazel.yml --ref <branch>
 #
 # The weekly run reuses nothing (issue #333), so it would show a wrong result that
-# stayed in the cache. It adds //:weekly_tests, which elaborate the library from
-# source in one load (docs/testing.md §4). S3 deletes a file 30 days after it was
-# written, and that run writes all of them again. By hand:
+# stayed in the cache. Its cache mode, ci-main-fresh, cannot read. The run adds
+# //:weekly_tests, which elaborate the library from source in one load
+# (docs/testing.md §4). S3 deletes a file 30 days after it was written, and that
+# run writes all of them again. By hand:
 # gh workflow run bazel.yml --ref main -f from_scratch=true
 name: bazel
 
@@ -47,7 +48,9 @@ jobs:
           persist-credentials: false
       # AWS gives the first role to runs on main only: it reads and writes main's part of the cache.
       # Any branch may have the second, which only reads it.
+      # The weekly run goes on without access, because it reads nothing. Its results are then not stored.
       - name: Get access to the shared cache
+        continue-on-error: ${{ github.event_name == 'schedule' || inputs.from_scratch == true }}
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::752728847191:role/${{ github.ref == 'refs/heads/main' && 'feijoa-cache-main' || 'feijoa-cache-branch' }}
@@ -55,7 +58,7 @@ jobs:
           aws-region: us-west-2
       - name: bazel test
         env:
-          FEIJOA_CACHE: ${{ github.ref == 'refs/heads/main' && 'ci-main' || 'read' }}
+          FEIJOA_CACHE: ${{ github.ref != 'refs/heads/main' && 'read' || (github.event_name == 'schedule' || inputs.from_scratch) && 'ci-main-fresh' || 'ci-main' }}
           REUSE: ${{ (github.event_name == 'schedule' || inputs.from_scratch) && '--noremote_accept_cached' || '--remote_accept_cached' }}
           WEEKLY: ${{ (github.event_name == 'schedule' || inputs.from_scratch) && '//:weekly_tests' || '' }}
         run: >-

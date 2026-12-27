@@ -114,6 +114,7 @@ As a finalizer it runs after the rest of the BUILD file, so it sees every progra
         "not_audited": attr.string_list(configurable = False),
         "script": attr.label(),
         "size": attr.string(configurable = False),
+        "tags": attr.string_list(configurable = False),
     },
     finalizer = True,
 )

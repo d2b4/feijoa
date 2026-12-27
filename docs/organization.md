@@ -191,7 +191,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 
 ## Verification gates (`scripts/verify.sh`)
 
-`bazel test //...` runs every gate, and [scripts/verify.sh](../scripts/verify.sh) is that command after a `git diff --check`. Run it before every commit on `main`. Each gate is one or more Bazel tests, so it runs again only when a file that it reads has changed ([how](../bazel/README.md#the-checks-as-bazel-tests)). [BUILD.bazel](../BUILD.bazel) names those files. The gates keep the numbers that they had as steps of one script:
+`bazel test //...` runs every gate, and [scripts/verify.sh](../scripts/verify.sh) is that command after a `git diff --check`. Run it before every commit on `main`. Each gate is one or more Bazel tests, so on one machine it runs again only when a file that it reads has changed ([how](../bazel/README.md#the-checks-as-bazel-tests)). [BUILD.bazel](../BUILD.bazel) names those files. The gates keep the numbers that they had as steps of one script:
 
 | Gate | Bazel tests | Script |
 | --- | --- | --- |

@@ -160,6 +160,16 @@ class RelayTest(ServerTest):
         self.assertEqual(self.call(self.relay("read"), "PUT", body=b"x")[0], 200)
         self.assertEqual(self.s3.log, [])
 
+    def test_a_fresh_run_writes_and_never_reads(self):
+        self.call(self.relay("ci-main"), "PUT", body=b"an older result")
+        self.s3.log.clear()
+        fresh = self.relay("ci-main-fresh")
+        self.assertEqual(self.call(fresh, "GET"), (404, b""))
+        self.assertEqual(self.s3.log, [])  # S3 was not even asked
+        self.call(fresh, "PUT", body=b"made again")
+        self.assertEqual(self.call(fresh, "GET"), (404, b""))
+        self.assertEqual(self.call(self.relay("ci-main"), "GET"), (200, b"made again"))
+
     def test_a_refused_upload_does_not_fail_the_build(self):
         self.s3.read_only = True
         server = self.relay("worker")

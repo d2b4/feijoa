@@ -7,10 +7,13 @@ scripts/bazel.sh does this by itself when FEIJOA_CACHE is set.
 Bazel ignores HTTPS_PROXY for its cache (bazelbuild/bazel#27715) and cannot sign S3 requests. So this
 listens on localhost for as long as the command runs, and passes Bazel's cache requests to S3.
 
-FEIJOA_CACHE says what this machine may do. AWS enforces the same limits:
+FEIJOA_CACHE says what this machine may do. AWS enforces the same limits, except that it would let
+ci-main-fresh read:
 
     worker     reads what CI on main and other workers built, and writes for other workers
     ci-main    reads and writes main's area; only for workflows that run on main
+    ci-main-fresh
+               only writes main's area, so the command repeats every step; for the weekly run
     read       reads main's area
     (unset)    no cache: the command runs unchanged
 
@@ -56,6 +59,7 @@ MAIN, WORKERS = "main", "workers"
 # FEIJOA_CACHE -> the areas to read, in order, and the area to write.
 ACCESS = {
     "ci-main": ([MAIN], MAIN),
+    "ci-main-fresh": ([], MAIN),
     "read": ([MAIN], None),
     "worker": ([MAIN, WORKERS], WORKERS),
 }

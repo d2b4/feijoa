@@ -34,6 +34,7 @@ Set it before the first build and leave it: adding or removing it later rebuilds
 
 A gate that is a script is a `gate_test` ([gate_test.bzl](gate_test.bzl)). It runs in a copy of the files that [BUILD.bazel](../BUILD.bazel) declares for it, so a file that the script needs and that is not declared fails the test. A pass is reused until one of those files, or a compiled module that the script imports, changes. Some details:
 
+- **Seven quick gates run in every merge check:** the toolchain version, warnings as errors, the axiom policy, the source scan, the environment audit, the documents and the syntax of the scripts. The tag `no-remote-cache` keeps their passes out of the shared cache, so a pass is reused only on the machine that ran the test. Most of them use the machine's own Python and shell tools, which Bazel does not track.
 - **`tests/extraction.sh` and `tests/boundaries.sh`** are two tests each. `//:extraction_library_test` and `//:boundaries_library_test` run the sections marked `# Reads lib/.`, and `//:extraction_test` and `//:boundaries_test` run the others, without `lib/`. `bash tests/boundaries.sh --filter <label>` runs some sections only.
 - **`//:documents_test`** reads every Markdown file. A link may name any file, so it also gets the names of all files, but not their contents.
 - **`//:env_audit_test`** audits every `lean_binary` of the root package that `not_audited` does not name, so a new program is included without an edit.
@@ -53,16 +54,17 @@ FEIJOA_CACHE=worker bash scripts/bazel.sh test --remote_download_outputs=minimal
 | --- | --- | --- |
 | `worker` | what CI on `main` and other workers built | the workers' area |
 | `ci-main` | what CI on `main` built | `main`'s area |
+| `ci-main-fresh`, for the weekly run | nothing | `main`'s area |
 | `read` | what CI on `main` built | nothing |
 | unset | nothing: the command runs unchanged | nothing |
 
-`verify.yml`, the check before a merge, must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits.
+`verify.yml`, the check before a merge, must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits, except that it would let `ci-main-fresh` read. There the relay answers every lookup with "not found" and never asks S3.
 
 A session whose network proxy cannot sign S3 requests, such as an Antigravity one, also needs `DANBLICK_STORAGE_API_URL`, the address of Danblick's [worker storage API](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/worker_storage_api/README.md). The relay sends it `DANBLICK_STORAGE_API_TOKEN`, a placeholder that the session's proxy replaces with the real token. The relay then asks that API for S3 links, for many files at a time. Through it a worker can add files to the workers' area but not replace them.
 
 Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
 
-With any of the three modes set, the command also gets `--jobs` of at least 16, because each download takes one of Bazel's jobs. With the storage API it is at least 64, so that more files share a request. So Bazel reports 16 or 64 jobs on a 2-core machine. A `--jobs` of your own after the command word wins.
+With any of these modes set, the command also gets `--jobs` of at least 16, because each download takes one of Bazel's jobs. With the storage API it is at least 64, so that more files share a request. So Bazel reports 16 or 64 jobs on a 2-core machine. A `--jobs` of your own after the command word wins.
 
 The [design](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) in `danblick` has the reasons, the measurements and the AWS setup.
 

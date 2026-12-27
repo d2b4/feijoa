@@ -90,12 +90,17 @@ AUDITED = [
 
 # The gates. docs/organization.md says what each checks, by the number in brackets.
 
+# These gates take seconds, and most use the machine's own Python and shell tools, which Bazel does not
+# track. So their passes stay out of the shared cache, and every merge check on GitHub runs them again.
+RUN_EACH_TIME = ["no-remote-cache"]
+
 # [1/7]
 gate_test(
     name = "toolchain_test",
     size = "small",
     data = ["lean-toolchain"],
     script = "scripts/gates/toolchain.sh",
+    tags = RUN_EACH_TIME,
 )
 
 # [2/7]
@@ -103,6 +108,7 @@ lean_warnings_test(
     name = "warnings_test",
     size = "small",
     modules = MODULES.keys(),
+    tags = RUN_EACH_TIME,
 )
 
 # [4/7]
@@ -125,6 +131,7 @@ gate_test(
         ":audit_log",
     ],
     script = "scripts/gates/axioms.py",
+    tags = RUN_EACH_TIME,
 )
 
 # [5/7]
@@ -136,6 +143,7 @@ gate_test(
         "Main.lean",
     ],
     script = "scripts/gates/source_scan.py",
+    tags = RUN_EACH_TIME,
 )
 
 # A new program is audited unless it is named here: these are the tools and the extracted example.
@@ -156,6 +164,7 @@ env_audit_gate(
         "wind_pos3",
     ],
     script = "scripts/gates/env_audit.sh",
+    tags = RUN_EACH_TIME,
 )
 
 env_audit_test(
@@ -175,6 +184,7 @@ gate_test(
     ],
     names = [":all_files"],
     script = "scripts/gates/documents.py",
+    tags = RUN_EACH_TIME,
 )
 
 gate_test(
@@ -188,6 +198,7 @@ gate_test(
         "tools/*.py",
     ]) + ["//bazel:scripts"],
     script = "scripts/gates/syntax.sh",
+    tags = RUN_EACH_TIME,
 )
 
 # README quick start, step 4: a program extracted from a checked proof, run on JSON input.
