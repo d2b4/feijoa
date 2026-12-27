@@ -1064,8 +1064,13 @@ lake exe feijoa-audit --cbv-probe
 bash scripts/test-verify-gates.sh
 
 echo "==> [6/7] Running native extraction integration test (tests/extraction.sh) and boundary/parity tests (tests/boundaries.sh)"
-bash tests/extraction.sh
-bash tests/boundaries.sh
+if [[ -n "${FEIJOA_BAZEL_ROOT:-}" ]]; then
+  # Bazel runs the same two scripts, or reuses a pass if none of their inputs changed since.
+  bash scripts/bazel.sh test --test_output=errors //:extraction_test //:boundaries_test
+else
+  bash tests/extraction.sh
+  bash tests/boundaries.sh
+fi
 
 echo "==> [7/7] Checking git diff hygiene, Markdown links/anchors, Python bridge syntax, and the library gate self-test"
 git diff --check

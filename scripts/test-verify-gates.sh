@@ -3,6 +3,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Without a build in .lake, run this on a Bazel build, as scripts/verify.sh does.
+if [[ -z "${FEIJOA_BAZEL_ROOT:-}" && ! -e .lake && ! -L .lake ]]; then
+  exec bash scripts/verify-bazel.sh bash scripts/test-verify-gates.sh
+fi
+
 python3 - <<'PY'
 import pathlib, re, shutil, subprocess, sys, tempfile
 

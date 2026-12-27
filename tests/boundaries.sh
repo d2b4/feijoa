@@ -23,6 +23,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Without a build in .lake, Bazel builds what this needs and runs this script again on it.
+if [[ "${1:-}" != "--list" && ! -e .lake && ! -L .lake ]]; then
+  exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:boundaries_test
+fi
+
 if [[ $# -gt 0 ]]; then
   if [[ $# -eq 1 && "$1" == "--list" ]]; then
     python3 - <<'PY'

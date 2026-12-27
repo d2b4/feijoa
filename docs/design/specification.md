@@ -129,6 +129,7 @@ Until that is proved for the checker that runs, a full check MUST still run, and
 `verify.yml` decides merges. It builds the exact commit with Bazel and runs every gate of [`scripts/verify.sh`](../../scripts/verify.sh). Bazel does not repeat a step, such as compiling a module or running a test, if the shared cache holds its result for the same command and the same input files. So a pass means that every gate accepted this commit, on steps that succeeded either in that run or in an earlier GitHub run on `main`.
 
 - Nothing checks a cached result again when it is read. The merge check trusts it because only GitHub's runs on `main` can write what the check reads. `verify.yml` MUST NOT read what a cloud worker wrote.
+- A pass of the tests in gate `[6/7]` is reused too. It says that they passed with this `feijoa` and these files. They also use the machine's own Python and shell tools, which Bazel does not track, so a change in those tools shows only in the weekly run.
 - That a file is in the cache does not show that any commit passed the merge check. Only a run of the gates shows that.
 - `verify-cold.yml` MUST repeat the gates every week without any cache. That is how a wrong result, or a step that reads a file it does not declare, would come to light.
 

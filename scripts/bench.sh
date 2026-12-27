@@ -20,7 +20,13 @@ if [[ -n "${FEIJOA_BIN_OVERRIDE:-}" ]]; then
   feijoa_bin="$FEIJOA_BIN_OVERRIDE"
 else
   feijoa_bin=".lake/build/bin/feijoa"
-  if [[ ! -x "$feijoa_bin" ]]; then
+  if [[ ! -e .lake ]]; then
+    echo "==> Building compiled feijoa binary..."
+    bash scripts/bazel.sh build --remote_download_outputs=toplevel //:feijoa 2>/dev/null
+    feijoa_bin=".bazel/bin/bin/feijoa"
+    # Bazel's Lean, so that none has to be installed.
+    PATH="$(bash scripts/bazel.sh run //:lean_env -- lean --print-prefix 2>/dev/null)/bin:$PATH"
+  elif [[ ! -x "$feijoa_bin" ]]; then
     echo "==> Building compiled feijoa binary..."
     lake build feijoa:exe >/dev/null
   fi
