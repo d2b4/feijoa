@@ -92,7 +92,7 @@ def extractFromFiles (files : ModulePath → Option String) (root : ModulePath)
   | .ok report =>
       extractFromReport report entry fuel verify allowErasedAssumptions liftBool
 
-/-- Pure end-to-end certifying `V2` extraction pipeline (default `feijoa extract`). -/
+/-- Pure end-to-end validated `V2` extraction pipeline (default `feijoa extract`). -/
 def extractV2FromFiles (files : ModulePath → Option String) (root : ModulePath)
     (entry : String) (fuel : Nat) (verify : Bool)
     (allowErasedAssumptions : Bool := false)

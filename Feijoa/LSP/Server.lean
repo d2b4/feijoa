@@ -225,7 +225,7 @@ inductive IncrDeclOutcome where
   | failed (okPrefixCks : List DeclCheckpoint) (globalsAtFail : List GlobalInfo)
       (stAtFail : CheckState) (failedAndRest : List V2Decl) (err : V2FrontErr)
 
-/-- Incrementally elaborate, skeleton-validate, and kernel-check `tailDecls` one declaration
+/-- Incrementally elaborate, validate, and kernel-check `tailDecls` one declaration
     at a time, preserving every verified checkpoint preceding the first error or hole. -/
 def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → V2MetaEnv → CheckState → List V2Decl → List DeclCheckpoint → IncrDeclOutcome

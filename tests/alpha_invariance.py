@@ -245,7 +245,7 @@ TEMPLATES = [
      "theorem w : revAcc (cons 1 (cons 2 nil)) nil = cons 1 (cons 2 nil) := <i> cons 1 (cons 2 nil)\n",
      NAMES + ["h", "t"],
      {"h", "t"}),
-    # Same-head argument rule (M10.0u, defect D12): the implicit `X` is inferred from a hypothesis
+    # First-order approximation (M10.0u, defect D12): the implicit `X` is inferred from a hypothesis
     # at a concrete instance. `fun a b => b` also satisfies `IsU`, so the witness pins `add`.
     ("same-head-args",
      "def add (m n : Nat) : Nat :=\n  match m with\n  | zero => n\n  | succ k => succ (add k n)\n  end\n\n"

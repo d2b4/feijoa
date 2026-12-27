@@ -6,7 +6,7 @@ Status: **proposal for the owner** (2026-12-27). Nothing here is built. The meas
 
 Feijoa should write the core that its elaborator produces to a file for each module. When another module imports that one, Feijoa should read the file and **check it again**, instead of elaborating the source again.
 
-Elaboration takes 46 to 50 of the 54 to 58 seconds that a check of the whole library takes. The matcher, the resolver and the kernel, which are the parts that make a result trustworthy, take the other 8. With stored core, checking the library took about 7.5 s in the prototype instead of 61.6 s, and every declaration still went through all three.
+Elaboration takes 46 to 50 of the 54 to 58 seconds that a check of the whole library takes. The [matcher](../terminology.md#translation-validation-with-a-verified-validator), the resolver and the kernel, which are the parts that make a result trustworthy, take the other 8. With stored core, checking the library took about 7.5 s in the prototype instead of 61.6 s, and every declaration still went through all three.
 
 This keeps Feijoa's present guarantee, because no check is skipped. A further step would skip checking the imports. That needs a change to the [specification](specification.md), so it is described [below](#later-skipping-the-check-of-imports) and not recommended now.
 
