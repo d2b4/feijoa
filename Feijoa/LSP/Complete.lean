@@ -60,8 +60,9 @@ theorem checkDeclsIncremental_complete {fuel : Nat} {curMod : ModName} {impSpecs
 
 /-- The dependency elaborator returns one `SModule` per `V2Module`. -/
 theorem elabDepModulesWithGlobals_length {fuel : Nat} :
-    ∀ {globals globalsEnd : List GlobalInfo} {deps : List V2Module} {v1Deps : List SModule},
-      elabDepModulesWithGlobals fuel globals deps = .ok (v1Deps, globalsEnd) →
+    ∀ {blocks : List ElabBlock} {globalsEnd : List GlobalInfo} {deps : List V2Module}
+      {v1Deps : List SModule},
+      elabDepModulesWithGlobals fuel blocks deps = .ok (v1Deps, globalsEnd) →
       deps.length = v1Deps.length
   | _, _, [], _, h => by
       simp only [elabDepModulesWithGlobals, Except.ok.injEq, Prod.mk.injEq] at h
@@ -77,21 +78,24 @@ theorem elabDepModulesWithGlobals_length {fuel : Nat} :
 /-- Batch elaboration of `deps ++ [rootMod]` is dependency elaboration followed by
     `elabV2Module` on the root. -/
 theorem elabV2ModulesAux_split {fuel : Nat} {rootMod : V2Module} :
-    ∀ {globals : List GlobalInfo} {deps : List V2Module} {v1Mods : List SModule},
-      elabV2ModulesAux fuel globals (deps ++ [rootMod]) = .ok v1Mods →
+    ∀ {blocks : List ElabBlock} {deps : List V2Module} {v1Mods : List SModule},
+      elabV2ModulesAux fuel blocks (deps ++ [rootMod]) = .ok v1Mods →
       ∃ v1Deps globalsDeps smRoot globalsEnd,
-        elabDepModulesWithGlobals fuel globals deps = .ok (v1Deps, globalsDeps) ∧
+        elabDepModulesWithGlobals fuel blocks deps = .ok (v1Deps, globalsDeps) ∧
         elabV2Module fuel globalsDeps rootMod = .ok (smRoot, globalsEnd) ∧
         v1Mods = v1Deps ++ [smRoot]
-  | globals, [], v1Mods, h => by
+  | blocks, [], v1Mods, h => by
       simp only [List.nil_append, elabV2ModulesAux] at h
       obtain ⟨⟨sm, g1⟩, hRoot, h1⟩ := except_bind_ok h
-      simp only [bind, Except.bind, Except.ok.injEq] at h1
-      exact ⟨[], globals, sm, g1, rfl, hRoot, by rw [← h1]; rfl⟩
-  | globals, m :: ms, v1Mods, h => by
-      simp only [List.cons_append, elabV2ModulesAux] at h
-      obtain ⟨⟨sm, g1⟩, hM, h1⟩ := except_bind_ok h
+      simp only [Except.ok.injEq] at h1
+      exact ⟨[], allGlobals blocks, sm, g1, rfl, hRoot, by rw [← h1]; rfl⟩
+  | blocks, m :: ms, v1Mods, h => by
+      obtain ⟨m', ms', hMs⟩ : ∃ m' ms', ms ++ [rootMod] = m' :: ms' := by
+        cases ms <;> exact ⟨_, _, rfl⟩
+      rw [List.cons_append, hMs, elabV2ModulesAux] at h
+      obtain ⟨⟨sm, b⟩, hM, h1⟩ := except_bind_ok h
       obtain ⟨rest, hRest, h2⟩ := except_bind_ok h1
+      rw [← hMs] at hRest
       simp only [Except.ok.injEq] at h2
       obtain ⟨v1Deps, gDeps, smRoot, gEnd, hDeps, hRoot, hEq⟩ := elabV2ModulesAux_split hRest
       refine ⟨sm :: v1Deps, gDeps, smRoot, gEnd, ?_, hRoot, by rw [← h2, hEq]; rfl⟩
