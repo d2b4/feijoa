@@ -1,0 +1,122 @@
+# Prototype Bazel build of Feijoa, beside Lake. bazel/README.md explains it.
+#
+# There is a target for every Lean module, named as the module: //:Feijoa.Kernel.Conv. Their
+# dependencies come from the `import` lines, so a new or changed import needs no edit here.
+load("@feijoa_modules//:modules.bzl", "MODULES")
+load("//bazel:buildifier.bzl", "bazel_files", "buildifier_fix", "buildifier_test")
+load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "output_test")
+load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_library", "lean_modules")
+
+package(default_visibility = ["//visibility:public"])
+
+lean_modules(
+    # `include_str`. Lake does not track these files; here one that is not listed is an error.
+    data = {"Feijoa.Extract.EmitLean.Defs": ["Feijoa/Extract/Runtime.lean"]},
+    # Its `#print axioms` lines, about 540: bazel build --output_groups=log //:Feijoa.Audit
+    log = ["Feijoa.Audit"],
+    # Measured peaks of 1 to 3 GB, on Lean 4.36.0; the other modules stay under 1 GB.
+    memory = dict(
+        [(m, "4g") for m in [
+            "Feijoa.Model.Universe.SemTy",
+            "Feijoa.Rules.Judgments",
+            "Feijoa.Rules.Stability.SigFace",
+        ]] + [(m, "2g") for m in [
+            "Feijoa.Frontend.V2.ElabIR.EmitSound",
+            "Feijoa.Kernel.Complete",
+            "Feijoa.Model.Interp.Main",
+            "Feijoa.Rules.Inversion.CtxCong",
+            "Feijoa.Rules.Inversion.Presup",
+            "Feijoa.Rules.Stability.DSubst",
+            "Feijoa.Rules.Stability.LSubst",
+            "Feijoa.Rules.Stability.TRen",
+            "Feijoa.Rules.Stability.TSubst",
+        ]],
+    ),
+    modules = MODULES,
+    package = "feijoa",
+)
+
+# The targets of lakefile.toml. //:Feijoa and //:FeijoaTests are root modules.
+
+COST = [m for m in MODULES if m.startswith("Feijoa.Cost.")]
+
+lean_library(
+    name = "FeijoaCost",
+    modules = COST,
+)
+
+alias(
+    name = "FeijoaAudit",
+    actual = ":Feijoa.Audit",
+)
+
+lean_binary(
+    name = "feijoa",
+    main = ":Main",
+)
+
+lean_binary(
+    name = "feijoa-audit",
+    main = ":EnvAudit",
+    support_interpreter = True,
+)
+
+# Runs `feijoa check` for the fj_module targets of //lib and //examples.
+lean_binary(
+    name = "fj-check",
+    main = ":FjCheck",
+)
+
+# `lake test`: the assertions run while the modules compile.
+lean_build_test(
+    name = "unit_tests",
+    modules = [":FeijoaTests"],
+)
+
+# The two runs of feijoa-audit in gate [5/7] of scripts/verify.sh.
+[
+    env_audit_test(
+        name = name,
+        args = args,
+        cost_srcs = glob(["Feijoa/Cost/**/*.lean"]),
+        modules = [
+            "Feijoa",
+            "Feijoa.Audit",
+            "Main",
+        ] + COST,
+    )
+    for name, args in {
+        "cbv_probe_test": ["--cbv-probe"],
+        "env_audit_test": [],
+    }.items()
+]
+
+# README quick start, step 4: a program extracted from a checked proof, run on JSON input.
+feijoa_binary(
+    name = "wind_pos3",
+    entry = "V2.LoopSpace.windDecodePos3",
+    module = "//examples:V2.LoopSpace",
+)
+
+output_test(
+    name = "wind_pos3_test",
+    args = [
+        "'[]'",
+        "'{\"inl\":3}'",
+    ],
+    binary = ":wind_pos3",
+)
+
+bazel_files()
+
+buildifier_fix(
+    name = "buildifier",
+    srcs = [":bazel_files"],
+    buildifier = "//bazel:buildifier_binary",
+)
+
+buildifier_test(
+    name = "buildifier_test",
+    srcs = [":bazel_files"],
+    buildifier = "//bazel:buildifier_binary",
+)
