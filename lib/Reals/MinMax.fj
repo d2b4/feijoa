@@ -1,0 +1,215 @@
+-- Ported from Quince: theories/Reals/MinMax.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The maximum and minimum of two reals, `Hierarchy.DecidablePseudoOrder`'s `dec_max` and
+-- `dec_min` at `R`, which make `R` a lattice order and so a lattice. Each is a bound, is one of
+-- its arguments, is commutative and associative, and is the least upper or greatest lower bound,
+-- for `<=` and for `<`. The opposite of a maximum is the minimum of the opposites, a nonnegative
+-- multiple of a maximum is the maximum of the multiples, and the maximum of finitely many terms
+-- bounds each of them.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x'` is `x_prime`. `Definition` and `Instance`
+-- are `def`, `Qed` and the `Example`s are `theorem`. An operation class is a definition (ADR-19),
+-- so `Rmax lem` and `Rmin lem` are the lattice's operations, and the instances `R_meet` and
+-- `R_join` are not repeated. `Rmax_case` and `Rmin_case` come before the strict bounds, which use
+-- them.
+
+module Reals.MinMax
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.OrderedRing
+import Hierarchy.LatticeOfOrder
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Hierarchy.RangeSum
+import Hierarchy.DecidablePseudoOrder
+import Hierarchy.Lattice
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+
+-- ============================================================================
+-- 1. The lattice order of `R`
+-- ============================================================================
+
+def Rmax (lem : ExcludedMiddle.{1}) (x y : R) : R := dec_max.{1, 1, 0} {{R_ordered_field lem}} x y
+
+def Rmin (lem : ExcludedMiddle.{1}) (x y : R) : R := dec_min.{1, 1, 0} {{R_ordered_field lem}} x y
+
+def R_islatticeorder (lem : ExcludedMiddle.{1}) : @IsLatticeOrder.{1, 1} R Rle (Rmin lem) (Rmax lem) :=
+  islatticeorder_decidable.{1, 1, 0} {{R_ordered_field lem}}
+
+def R_islattice (lem : ExcludedMiddle.{1}) : @IsLattice.{1} R (Rmin lem) (Rmax lem) :=
+  islattice_latticeorder.{1, 1} {{R_islatticeorder lem}}
+
+-- ============================================================================
+-- 2. `Rmax`
+-- ============================================================================
+
+theorem Rmax_l (lem : ExcludedMiddle.{1}) (x y : R) : Rle x (Rmax lem x y) := (R_islatticeorder lem).join_ub_l x y
+
+theorem Rmax_r (lem : ExcludedMiddle.{1}) (x y : R) : Rle y (Rmax lem x y) := (R_islatticeorder lem).join_ub_r x y
+
+theorem Rmax_lub (lem : ExcludedMiddle.{1}) (x y w : R) : Rle x w -> Rle y w -> Rle (Rmax lem x y) w :=
+  (R_islatticeorder lem).join_lub x y w
+
+theorem Rmax_case.{p} (lem : ExcludedMiddle.{1}) (P : R -> U p) (x y : R) : P x -> P y -> P (Rmax lem x y) :=
+  fun hx hy =>
+    match (R_ordered_field lem).ordered_field_trichotomy x y
+      return (t. P (match t return (_. R) with | inl _ => y | inr _ => x end)) with
+    | inl _ => hy
+    | inr _ => hx
+    end
+
+theorem Rmax_lub_lt (lem : ExcludedMiddle.{1}) (x y w : R) : Rlt x w -> Rlt y w -> Rlt (Rmax lem x y) w :=
+  Rmax_case.{0} lem (fun (t : R) => Rlt t w) x y
+
+theorem Rmax_right (lem : ExcludedMiddle.{1}) (x y : R) : Rle x y -> Rmax lem x y = y :=
+  fst (lo_le_iff_join.{1, 1} {{R_islatticeorder lem}} x y)
+
+theorem Rmax_comm (lem : ExcludedMiddle.{1}) (x y : R) : Rmax lem x y = Rmax lem y x :=
+  lo_join_comm.{1, 1} {{R_islatticeorder lem}} x y
+
+theorem Rmax_left (lem : ExcludedMiddle.{1}) (x y : R) : Rle y x -> Rmax lem x y = x :=
+  fun h => trans.{1} (Rmax_comm lem x y) (Rmax_right lem y x h)
+
+theorem Rmax_assoc (lem : ExcludedMiddle.{1}) (x y w : R) :
+    Rmax lem x (Rmax lem y w) = Rmax lem (Rmax lem x y) w :=
+  lo_join_assoc.{1, 1} {{R_islatticeorder lem}} x y w
+
+theorem Rmax_mono (lem : ExcludedMiddle.{1}) (x y x_prime y_prime : R) (hx : Rle x x_prime) (hy : Rle y y_prime) :
+    Rle (Rmax lem x y) (Rmax lem x_prime y_prime) :=
+  let m : R := Rmax lem x_prime y_prime in
+  Rmax_lub lem x y m (Rle_trans x x_prime m hx (Rmax_l lem x_prime y_prime))
+    (Rle_trans y y_prime m hy (Rmax_r lem x_prime y_prime))
+
+-- ============================================================================
+-- 3. `Rmin`
+-- ============================================================================
+
+theorem Rmin_l (lem : ExcludedMiddle.{1}) (x y : R) : Rle (Rmin lem x y) x := (R_islatticeorder lem).meet_lb_l x y
+
+theorem Rmin_r (lem : ExcludedMiddle.{1}) (x y : R) : Rle (Rmin lem x y) y := (R_islatticeorder lem).meet_lb_r x y
+
+theorem Rmin_glb (lem : ExcludedMiddle.{1}) (x y w : R) : Rle w x -> Rle w y -> Rle w (Rmin lem x y) :=
+  (R_islatticeorder lem).meet_glb x y w
+
+theorem Rmin_case.{p} (lem : ExcludedMiddle.{1}) (P : R -> U p) (x y : R) : P x -> P y -> P (Rmin lem x y) :=
+  fun hx hy =>
+    match (R_ordered_field lem).ordered_field_trichotomy x y
+      return (t. P (match t return (_. R) with | inl _ => x | inr _ => y end)) with
+    | inl _ => hx
+    | inr _ => hy
+    end
+
+theorem Rmin_glb_lt (lem : ExcludedMiddle.{1}) (x y w : R) : Rlt w x -> Rlt w y -> Rlt w (Rmin lem x y) :=
+  Rmin_case.{0} lem (Rlt w) x y
+
+theorem Rmin_pos (lem : ExcludedMiddle.{1}) (x y : R) : Rlt R0 x -> Rlt R0 y -> Rlt R0 (Rmin lem x y) :=
+  Rmin_glb_lt lem x y R0
+
+theorem Rmin_left (lem : ExcludedMiddle.{1}) (x y : R) : Rle x y -> Rmin lem x y = x :=
+  fst (lo_le_iff_meet.{1, 1} {{R_islatticeorder lem}} x y)
+
+theorem Rmin_comm (lem : ExcludedMiddle.{1}) (x y : R) : Rmin lem x y = Rmin lem y x :=
+  lo_meet_comm.{1, 1} {{R_islatticeorder lem}} x y
+
+theorem Rmin_right (lem : ExcludedMiddle.{1}) (x y : R) : Rle y x -> Rmin lem x y = y :=
+  fun h => trans.{1} (Rmin_comm lem x y) (Rmin_left lem y x h)
+
+theorem Rmin_assoc (lem : ExcludedMiddle.{1}) (x y w : R) :
+    Rmin lem x (Rmin lem y w) = Rmin lem (Rmin lem x y) w :=
+  lo_meet_assoc.{1, 1} {{R_islatticeorder lem}} x y w
+
+theorem Rmin_mono (lem : ExcludedMiddle.{1}) (x y x_prime y_prime : R) (hx : Rle x x_prime) (hy : Rle y y_prime) :
+    Rle (Rmin lem x y) (Rmin lem x_prime y_prime) :=
+  let m : R := Rmin lem x y in
+  Rmin_glb lem x_prime y_prime m (Rle_trans m x x_prime (Rmin_l lem x y) hx)
+    (Rle_trans m y y_prime (Rmin_r lem x y) hy)
+
+-- ============================================================================
+-- 4. Opposites and nonnegative multiples
+-- ============================================================================
+
+theorem Ropp_Rmax (lem : ExcludedMiddle.{1}) (x y : R) : Ropp (Rmax lem x y) = Rmin lem (Ropp x) (Ropp y) :=
+  let n : R := Rmin lem (Ropp x) (Ropp y) in
+  let hx : Rle x (Ropp (Rmin lem (Ropp x) (Ropp y))) :=
+    Rle_rewrite_l (Ropp_involutive x) (Ropp_le_contravar n (Ropp x) (Rmin_l lem (Ropp x) (Ropp y))) in
+  let hy : Rle y (Ropp (Rmin lem (Ropp x) (Ropp y))) :=
+    Rle_rewrite_l (Ropp_involutive y) (Ropp_le_contravar n (Ropp y) (Rmin_r lem (Ropp x) (Ropp y))) in
+  Rle_antisym (Ropp (Rmax lem x y)) n
+    (Rmin_glb lem (Ropp x) (Ropp y) (Ropp (Rmax lem x y))
+      (Ropp_le_contravar x (Rmax lem x y) (Rmax_l lem x y)) (Ropp_le_contravar y (Rmax lem x y) (Rmax_r lem x y)))
+    (Rle_rewrite_l (Ropp_involutive n) (Ropp_le_contravar (Rmax lem x y) (Ropp n) (Rmax_lub lem x y (Ropp n) hx hy)))
+
+theorem Ropp_Rmin (lem : ExcludedMiddle.{1}) (x y : R) : Ropp (Rmin lem x y) = Rmax lem (Ropp x) (Ropp y) :=
+  trans.{1}
+    (ap.{1, 1} Ropp
+      (sym.{1}
+        (trans.{1} (Ropp_Rmax lem (Ropp x) (Ropp y))
+          (ap011.{1, 1, 1} (Rmin lem) (Ropp_involutive x) (Ropp_involutive y)))))
+    (Ropp_involutive (Rmax lem (Ropp x) (Ropp y)))
+
+theorem Rmax_mult_l (lem : ExcludedMiddle.{1}) (a x y : R) (ha : Rle R0 a) :
+    Rmax lem (Rmult a x) (Rmult a y) = Rmult a (Rmax lem x y) :=
+  match Rle_lt_dec lem x y return (_. Rmax lem (Rmult a x) (Rmult a y) = Rmult a (Rmax lem x y)) with
+  | inl h =>
+      trans.{1} (Rmax_right lem (Rmult a x) (Rmult a y) (Rmult_le_compat_l a x y ha h))
+        (ap.{1, 1} (Rmult a) (sym.{1} (Rmax_right lem x y h)))
+  | inr h =>
+      trans.{1} (Rmax_left lem (Rmult a x) (Rmult a y) (Rmult_le_compat_l a y x ha (inl h)))
+        (ap.{1, 1} (Rmult a) (sym.{1} (Rmax_left lem x y (inl h))))
+  end
+
+theorem Rmax_mult_r (lem : ExcludedMiddle.{1}) (x y t : R) (ht : Rle R0 t) :
+    Rmax lem (Rmult x t) (Rmult y t) = Rmult (Rmax lem x y) t :=
+  trans.{1} (ap011.{1, 1, 1} (Rmax lem) (Rmult_comm x t) (Rmult_comm y t))
+    (trans.{1} (Rmax_mult_l lem t x y ht) (Rmult_comm t (Rmax lem x y)))
+
+-- ============================================================================
+-- 5. The maximum of finitely many terms
+-- ============================================================================
+
+-- Each term below `N` is bounded by the fold of `Rmax` over the range.
+theorem fold_range_Rmax_le (lem : ExcludedMiddle.{1}) (f : Nat -> R) (N n : Nat) :
+    lt n N -> Rle (f n) (@fold_range.{1} R (Rmax lem) R0 f N) :=
+  match N with
+  | zero => fun p => emptyRec _ p
+  | succ k => fun p =>
+      let m : R := @fold_range.{1} R (Rmax lem) R0 f k in
+      match leq_lt_or_eq n k p return (_. Rle (f n) (Rmax lem m (f k))) with
+      | inl q => Rle_trans (f n) m (Rmax lem m (f k)) (fold_range_Rmax_le lem f k n q) (Rmax_l lem m (f k))
+      | inr e => transport.{0, 1} (fun (i : Nat) => Rle (f i) (Rmax lem m (f k))) (sym.{0} e) (Rmax_r lem m (f k))
+      end
+  end
+
+-- The fold starts at `0`, so it is nonnegative.
+theorem fold_range_Rmax_nonneg (lem : ExcludedMiddle.{1}) (f : Nat -> R) (n : Nat) :
+    Rle R0 (@fold_range.{1} R (Rmax lem) R0 f n) :=
+  match n with
+  | zero => Rle_refl R0
+  | succ k =>
+      let m : R := @fold_range.{1} R (Rmax lem) R0 f k in
+      Rle_trans R0 m (Rmax lem m (f k)) (fold_range_Rmax_nonneg lem f k) (Rmax_l lem m (f k))
+  end
+
+-- ============================================================================
+-- 6. Examples
+-- ============================================================================
+
+theorem Rmax_example (lem : ExcludedMiddle.{1}) : Rmax lem R0 R1 = R1 :=
+  Rmax_right lem R0 R1 (Rlt_le_incl R0 R1 Rlt_0_1)
+
+theorem Rmax_mono_example (lem : ExcludedMiddle.{1}) : Rle (Rmax lem R0 R0) (Rmax lem R1 R1) :=
+  Rmax_mono lem R0 R0 R1 R1 (Rlt_le_incl R0 R1 Rlt_0_1) (Rlt_le_incl R0 R1 Rlt_0_1)
+
+theorem Rmin_example (lem : ExcludedMiddle.{1}) : Rmin lem R0 R1 = R0 :=
+  Rmin_left lem R0 R1 (Rlt_le_incl R0 R1 Rlt_0_1)
+
+theorem Rmax_Rmin_absorb (lem : ExcludedMiddle.{1}) : Rmax lem R1 (Rmin lem R1 R0) = R1 :=
+  lo_join_absorb.{1, 1} {{R_islatticeorder lem}} R1 R0

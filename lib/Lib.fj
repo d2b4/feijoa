@@ -123,3 +123,4 @@ import Reals.Order
 import Reals.Ring
 import Reals.Inequalities
 import Reals.Abs
+import Reals.MinMax
