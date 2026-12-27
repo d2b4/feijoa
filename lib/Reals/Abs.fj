@@ -1,0 +1,131 @@
+-- Ported from Quince: theories/Reals/Abs.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The absolute value of a real: its two values, its sign, `x <= |x|`, `|-x| = |x|`, `|x| < a` and
+-- `|x| <= b` as two bounds, and `|x| = 0` only at `x = 0`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, and `x <> 0` is
+-- `x = R0 -> Empty`. `Definition` is `def`, `Qed` and the `Example` are `theorem`; the `Example`'s
+-- name `Rabs_example` is ours. Quince proves each fact by matching on `Rle_lt_dec 0 x`; here
+-- `Rabs_case`, which is not in Quince, makes that match once.
+
+module Reals.Abs
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+
+-- ============================================================================
+-- 1. Definition and values
+-- ============================================================================
+
+def Rabs (lem : ExcludedMiddle.{1}) (x : R) : R :=
+  match Rle_lt_dec lem R0 x with
+  | inl _ => x
+  | inr _ => Ropp x
+  end
+
+-- The case analysis behind every proof below (not in Quince, which destructs the decision).
+theorem Rabs_case.{p} (lem : ExcludedMiddle.{1}) (P : R -> U p) (x : R)
+    (hp : Rle R0 x -> P x) (hn : Rlt x R0 -> P (Ropp x)) : P (Rabs lem x) :=
+  match Rle_lt_dec lem R0 x return (d. P (match d return (_. R) with | inl _ => x | inr _ => Ropp x end)) with
+  | inl h => hp h
+  | inr h => hn h
+  end
+
+theorem Rabs_pos_eq (lem : ExcludedMiddle.{1}) (x : R) : Rle R0 x -> Rabs lem x = x :=
+  fun h =>
+    Rabs_case.{1} lem (fun (t : R) => t = x) x (fun _ => <i> x)
+      (fun p => emptyRec _ (Rlt_not_le x R0 p h))
+
+def Rabs_right (lem : ExcludedMiddle.{1}) : Pi (x : R) -> Rle R0 x -> Rabs lem x = x := Rabs_pos_eq lem
+
+theorem Rabs_left (lem : ExcludedMiddle.{1}) (x : R) : Rlt x R0 -> Rabs lem x = Ropp x :=
+  fun h =>
+    Rabs_case.{1} lem (fun (t : R) => t = Ropp x) x (fun p => emptyRec _ (Rlt_not_le x R0 h p))
+      (fun _ => <i> Ropp x)
+
+theorem Rabs_R0 (lem : ExcludedMiddle.{1}) : Rabs lem R0 = R0 := Rabs_pos_eq lem R0 (Rle_refl R0)
+
+theorem Rabs_R1 (lem : ExcludedMiddle.{1}) : Rabs lem R1 = R1 := Rabs_pos_eq lem R1 (Rlt_le_incl R0 R1 Rlt_0_1)
+
+theorem Rabs_left1 (lem : ExcludedMiddle.{1}) (x : R) : Rle x R0 -> Rabs lem x = Ropp x :=
+  fun h =>
+    match h return (_. Rabs lem x = Ropp x) with
+    | inl l => Rabs_left lem x l
+    | inr e =>
+        trans.{1} (ap.{1, 1} (Rabs lem) e)
+          (trans.{1} (Rabs_R0 lem) (trans.{1} (sym.{1} Ropp_0) (ap.{1, 1} Ropp (sym.{1} e))))
+    end
+
+-- ============================================================================
+-- 2. Sign, bounds and symmetry
+-- ============================================================================
+
+theorem Rabs_pos (lem : ExcludedMiddle.{1}) (x : R) : Rle R0 (Rabs lem x) :=
+  Rabs_case.{1} lem (Rle R0) x (fun p => p) (fun p => inl (Ropp_lt_0 x p))
+
+theorem Rle_abs (lem : ExcludedMiddle.{1}) (x : R) : Rle x (Rabs lem x) :=
+  Rabs_case.{1} lem (Rle x) x (fun _ => Rle_refl x)
+    (fun p => inl (Rlt_trans x R0 (Ropp x) p (Ropp_lt_0 x p)))
+
+theorem Rabs_Ropp (lem : ExcludedMiddle.{1}) (x : R) : Rabs lem (Ropp x) = Rabs lem x :=
+  Rabs_case.{1} lem (fun (t : R) => Rabs lem (Ropp x) = t) x
+    (fun p => trans.{1} (Rabs_left1 lem (Ropp x) (Ropp_le_0 x p)) (Ropp_involutive x))
+    (fun p => Rabs_pos_eq lem (Ropp x) (inl (Ropp_lt_0 x p)))
+
+theorem Rabs_minus_sym (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rabs lem (Rplus x (Ropp y)) = Rabs lem (Rplus y (Ropp x)) :=
+  let e : Ropp (Rplus x (Ropp y)) = Rplus y (Ropp x) := by { ring R_cring } in
+  trans.{1} (sym.{1} (Rabs_Ropp lem (Rplus x (Ropp y)))) (ap.{1, 1} (Rabs lem) e)
+
+theorem Rabs_def1 (lem : ExcludedMiddle.{1}) (x a : R) : Rlt x a -> Rlt (Ropp a) x -> Rlt (Rabs lem x) a :=
+  fun h1 h2 =>
+    Rabs_case.{0} lem (fun (t : R) => Rlt t a) x (fun _ => h1)
+      (fun _ => Rlt_rewrite_r (Ropp_involutive a) (Ropp_lt_contravar (Ropp a) x h2))
+
+theorem Rabs_def2 (lem : ExcludedMiddle.{1}) (x a : R) : Rlt (Rabs lem x) a -> Rlt x a * Rlt (Ropp a) x :=
+  Rabs_case.{0} lem (fun (t : R) => Rlt t a -> Rlt x a * Rlt (Ropp a) x) x
+    (fun p h => (h, Rlt_le_trans (Ropp a) R0 x (Ropp_0_lt a (Rle_lt_trans R0 x a p h)) p))
+    (fun p h =>
+      (Rlt_trans x R0 a p (Rlt_trans R0 (Ropp x) a (Ropp_lt_0 x p) h),
+       Rlt_rewrite_r (Ropp_involutive x) (Ropp_lt_contravar (Ropp x) a h)))
+
+theorem Rabs_le (lem : ExcludedMiddle.{1}) (a b : R) : Rle (Ropp b) a -> Rle a b -> Rle (Rabs lem a) b :=
+  fun h1 h2 =>
+    Rabs_case.{1} lem (fun (t : R) => Rle t b) a (fun _ => h2)
+      (fun _ => Rle_rewrite_r (Ropp_involutive b) (Ropp_le_contravar (Ropp b) a h1))
+
+-- ============================================================================
+-- 3. When it is zero
+-- ============================================================================
+
+theorem Rabs_pos_lt (lem : ExcludedMiddle.{1}) (x : R) : (x = R0 -> Empty) -> Rlt R0 (Rabs lem x) :=
+  fun ne =>
+    Rabs_case.{0} lem (Rlt R0) x
+      (fun s =>
+        match s return (_. Rlt R0 x) with
+        | inl p => p
+        | inr e => emptyRec _ (ne (sym.{1} e))
+        end)
+      (Ropp_lt_0 x)
+
+theorem Rabs_no_R0 (lem : ExcludedMiddle.{1}) (x : R) : (x = R0 -> Empty) -> Rabs lem x = R0 -> Empty :=
+  fun h e => Rlt_irrefl R0 (Rlt_rewrite_r e (Rabs_pos_lt lem x h))
+
+theorem Rabs_eq_0 (lem : ExcludedMiddle.{1}) (x : R) : Rabs lem x = R0 -> x = R0 :=
+  Rabs_case.{1} lem (fun (t : R) => t = R0 -> x = R0) x (fun _ e => e) (fun _ e => Ropp_eq_0 x e)
+
+theorem Rabs_Rabsolu (lem : ExcludedMiddle.{1}) (x : R) : Rabs lem (Rabs lem x) = Rabs lem x :=
+  Rabs_pos_eq lem (Rabs lem x) (Rabs_pos lem x)
+
+theorem Rabs_example (lem : ExcludedMiddle.{1}) : Rabs lem (Ropp R1) = R1 :=
+  trans.{1} (Rabs_Ropp lem R1) (Rabs_R1 lem)
