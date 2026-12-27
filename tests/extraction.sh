@@ -3,6 +3,15 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Two Bazel tests run this script (BUILD.bazel), so that a change to lib/ runs only a part again:
+# `--part library` is the sections whose first line is `# Reads lib/.`, and `--part rest`, where there
+# is no lib/, is all others. A `--filter` after it chooses among all sections instead.
+part=
+if [[ "${1:-}" == "--part" && ("${2:-}" == "library" || "${2:-}" == "rest") ]]; then
+  part=$2
+  shift 2
+fi
+
 # Bazel builds what this needs and runs this script again on it (bazel/gate_test.sh). It sets
 # TEST_SRCDIR for every test.
 if [[ "${1:-}" != "--list" && -z "${TEST_SRCDIR:-}" ]]; then
@@ -10,10 +19,13 @@ if [[ "${1:-}" != "--list" && -z "${TEST_SRCDIR:-}" ]]; then
     echo "ERROR: this tests the program that Bazel builds, not FEIJOA_BIN_OVERRIDE" >&2
     exit 2
   fi
-  exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:extraction_test
+  if [[ $# -eq 0 ]]; then
+    exec bash scripts/bazel.sh test --test_output=streamed //:extraction_test //:extraction_library_test
+  fi
+  exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:extraction_library_test
 fi
 
-if [[ $# -gt 0 ]]; then
+if [[ $# -gt 0 || -n "$part" ]]; then
   if [[ $# -eq 1 && "$1" == "--list" ]]; then
     python3 - <<'PY'
 import pathlib
@@ -23,26 +35,28 @@ for ln in lines[:-1]:
         print(ln[len('echo "  -> '):-1])
 PY
     exit 0
-  elif [[ $# -eq 2 && "$1" == "--filter" && -n "$2" ]]; then
-    sliced_script=$(python3 - "$2" <<'PY'
+  elif [[ $# -eq 0 || ($# -eq 2 && "$1" == "--filter" && -n "$2") ]]; then
+    sliced_script=$(python3 - "$part" "${2:-}" <<'PY'
 import pathlib, sys
-pat = sys.argv[1]
+part, pat = sys.argv[1:]
 lines = pathlib.Path("tests/extraction.sh").read_text(encoding="utf-8").splitlines(keepends=True)
 hdr_idx = [i for i, ln in enumerate(lines) if ln.startswith('echo "  -> ')]
 blocks = []
 for k, start in enumerate(hdr_idx[:-1]):
     end = hdr_idx[k + 1]
-    if pat in lines[start]:
+    library = lines[start + 1] == "# Reads lib/.\n"
+    if pat in lines[start] if pat else library == (part == "library"):
         blocks.append("".join(lines[start:end]))
 if not blocks:
     print(f"ERROR: --filter {pat!r} matched 0 extraction sections. Available sections:", file=sys.stderr)
     for start in hdr_idx[:-1]:
         print("  - " + lines[start].strip()[len('echo "  -> '):-1], file=sys.stderr)
     sys.exit(2)
+which = "filtered" if pat else part
 print("set -euo pipefail\n" +
       "".join(lines[:hdr_idx[0]]).split("# EXTRACTION_SLICE_PREAMBLE_START\n", 1)[1] +
       "".join(blocks) +
-      f'echo "  -> Extraction & CLI integration tests PASSED (filtered: {len(blocks)} section(s))."\n', end="")
+      f'echo "  -> Extraction & CLI integration tests PASSED ({which}: {len(blocks)} section(s))."\n', end="")
 PY
     ) || exit $?
     exec bash -c "$sliced_script" tests/extraction.sh
@@ -1028,6 +1042,7 @@ assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "UNSO
 PY
 
 echo "  -> Testing the V2 ring tactic (#302, #316): the 33 corpus identities, a generic ring, integer coefficients, let-bound names (#427), and eight refusals for their stated reasons"
+# Reads lib/.
 mkdir -p "$scratch/ring"
 "$feijoa_bin" check --root lib examples/v2/RingCorpus.fj > "$scratch/ring/corpus.out"
 ring_ok=$(grep -c '^  theorem V2.RingCorpus\..* (assumptions: \[\])$' "$scratch/ring/corpus.out" || true)
@@ -1099,6 +1114,7 @@ PY
 done
 
 echo "  -> Testing the V2 ring tactic on fields (#302): 12 corpus identities, seven refusals for their stated reasons, and a named hole in a hypothesis"
+# Reads lib/.
 mkdir -p "$scratch/ring"
 "$feijoa_bin" check --root lib examples/v2/FieldCorpus.fj > "$scratch/ring/field.out"
 field_ok=$(grep -c '^  theorem V2.FieldCorpus\..* (assumptions: \[\])$' "$scratch/ring/field.out" || true)
@@ -1161,6 +1177,7 @@ PY
 done
 
 echo "  -> Testing ADR-19 instance arguments, stages 1 to 3 (#383, #384, #385): examples/v2/InstanceArgs.fj, seven lib/Hierarchy modules ported to instance binders, methods and declared instances with every V1 statement unchanged, and the six #398 Lub method lines"
+# Reads lib/.
 mkdir -p "$scratch/instargs"
 "$feijoa_bin" check --root lib examples/v2/InstanceArgs.fj > "$scratch/instargs/example.out"
 inst_ok=$(grep -c '^  \(theorem\|def\) V2.InstanceArgs\..* (assumptions: \[\])$' "$scratch/instargs/example.out" || true)
@@ -1193,6 +1210,7 @@ for k in "${!lub398[@]}"; do
 done
 
 echo "  -> Testing the V2 linarith tactic (#324): the 138 corpus goals, a generic ordered field, generated names, passed terms, goals coded as Empty, let-bound names (#427), and thirteen refusals for their stated reasons"
+# Reads lib/.
 mkdir -p "$scratch/linarith"
 "$feijoa_bin" check --root lib examples/v2/LinarithCorpus.fj > "$scratch/linarith/corpus.out"
 lin_ok=$(grep -c '^  theorem V2.LinarithCorpus\..* (assumptions: \[\])$' "$scratch/linarith/corpus.out" || true)
@@ -1549,6 +1567,7 @@ if targets != ["El (V2GoalOrder.P zero)"]:
 PY
 
 echo "  -> Testing flagship examples/v2/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts) & native C extraction"
+# Reads lib/.
 for v2ex in lib/Foundations/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj lib/Foundations/Equiv.fj examples/v2/Hedberg.fj examples/v2/Hopf.fj examples/v2/Quotient.fj examples/v2/Pushout.fj; do
   "$feijoa_bin" check --root lib --json "$v2ex" > "$scratch/v2_ex.json"
   python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
@@ -2167,6 +2186,7 @@ PY
 done
 
 echo "  -> Testing issue #97: nested let elaboration stays fast (depth 14, checked and inferred let chains, under --timeout-ms)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, os, subprocess, sys
 feijoa, scratch = sys.argv[1], sys.argv[2]
@@ -2212,6 +2232,7 @@ for name in ["LetOnce", "LetAnn", "LetTwice", "LetSynth", "LetPair"]:
 PY
 
 echo "  -> Testing M7.5 end-to-end stdio JSON-RPC 'feijoa lsp' server & negative protocol controls"
+# Reads lib/.
 set +e
 "$feijoa_bin" lsp --unknown-flag > /dev/null 2>&1
 rc_lsp_bad=$?
@@ -2386,6 +2407,7 @@ assert rc2 == 1, f"expected exit 1 on exit-without-shutdown, got {rc2}"
 PY
 
 echo "  -> Testing M7.6 agent-usable LSP bridges (tools/feijoa-lsp-ctl.py persistent daemon & tools/feijoa-mcp.py MCP server)"
+# Reads lib/.
 ctl_sock="$scratch/test-feijoa-lsp.sock"
 # 1. Persistent warm CLI daemon over isolated scratch socket: cold check -> warm speculative try -> goals -> stop
 python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json check examples/v2/LoopSpace.fj > "$scratch/ctl_check1.json"
@@ -2582,6 +2604,7 @@ assert proc_old.wait(timeout=10) == 0
 PY
 
 echo "  -> Testing M10.0n numeric literals: a literal extracts to IRExpr.nLit and runs natively with host Nat"
+# Reads lib/.
 cat > "$scratch/Lits.fj" <<'FJ'
 module Lits
 
@@ -2751,6 +2774,7 @@ compile_native_parallel "$scratch" \
 )
 
 echo "  -> Testing M10.3 named structures (examples/v2/Algebra.fj: check, --emit-v1-dir, --verify rfl, native C)"
+# Reads lib/.
 "$feijoa_bin" check --root lib examples/v2/Algebra.fj > /dev/null
 mkdir -p "$scratch/alg_v1"
 "$feijoa_bin" check --emit-v1-dir "$scratch/alg_v1" --root lib examples/v2/Algebra.fj > /dev/null
@@ -2774,6 +2798,7 @@ compile_native_parallel "$scratch" AlgPow:AlgPow.lean AlgMul:AlgMul.lean
 )
 
 echo "  -> Native extraction of lib/ integer and rational arithmetic agrees with the checker (examples/v2/ExtractNumbers.fj)"
+# Reads lib/.
 # The samples are the source's `<stem>_sample[_<suffix>]` theorems, `Path T (<stem>_e args) value`,
 # which the checker accepts only if it evaluates `<stem>_e args` to `value`; each must check with no
 # assumptions, and each `_e` entry needs at least one. They are read as rows
@@ -2876,6 +2901,7 @@ compile_native_parallel "$scratch" "${num_bins[@]}"
 )
 
 echo "  -> The gcd and prime_above of examples/v2/Primes.fj, whose specifications are proved over lib/, run natively and under --run"
+# Reads lib/.
 run_cmds_parallel \
   "'$feijoa_bin' extract --root lib examples/v2/Primes.fj --entry V2.Primes.gcd --output '$scratch/primes_gcd.lean'" \
   "'$feijoa_bin' extract --root lib examples/v2/Primes.fj --entry V2.Primes.prime_above --output '$scratch/primes_prime_above.lean'"
