@@ -1,4 +1,4 @@
--- Origin: written for Feijoa: the lemma basis of the `V2` `linarith` tactic (docs/design/linarith.md, issue #324)
+-- Origin: written for Feijoa: the lemma basis of the `linarith` tactic (docs/design/linarith.md, issue #324)
 --
 -- Every lemma takes the ordered field `OF` explicitly (ADR-19). `linarith OF` finds a linear
 -- certificate outside the trusted base and emits a proof term that applies only these lemmas and

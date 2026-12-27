@@ -10,7 +10,7 @@ set_option maxRecDepth 8192
 private def modName (parts : List String) : ModName :=
   parts.map String.toList
 
-/-! ## Fragment `F5b` (`M6.8`) `V1` Universe-Polymorphic Surface Pipeline -/
+/-! ## Fragment `F5b` (`M6.8`) Universe-Polymorphic Core Pipeline -/
 
 private def f5bFrontSrc : List Char :=
   ("module Examples.F5bSurface\n" ++

@@ -4,7 +4,7 @@ import FeijoaTests.V2.Base
 
 A call that stopped at a global's last explicit argument did not receive the implicit or instance
 arguments declared after it, so the kernel got a function where the author meant its value
-(`TYPE_MISMATCH`, or `V2_STMT_MISMATCH` in a statement). The application case of `elabV2Term` now
+(`TYPE_MISMATCH`, or `SURFACE_STMT_MISMATCH` in a statement). The application case of `elabV2Term` now
 inserts them, as it does for a head, unless the expected type is itself an implicit or instance
 `Pi`. Every `ok` check below that is not marked as a control failed on `a65c856`; the controls
 passed there. -/

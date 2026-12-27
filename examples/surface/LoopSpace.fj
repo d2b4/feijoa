@@ -1,4 +1,4 @@
-module V2.LoopSpace
+module Surface.LoopSpace
 
 import Foundations.Prelude
 

@@ -24,8 +24,8 @@ Three points in the vision shape this specification:
 | --- | --- |
 | **Declaration** | A name, a statement (its type) and usually a body. A *definition* has a body that other declarations may compute with, unless it is marked opaque. A *theorem* has a body that only shows that the statement holds. An *axiom* has no body. |
 | **Source** | The text an author wrote: a file and everything it imports. |
-| **Surface language** | The language authors write. It lets them leave out what Feijoa can infer. Older documents, the code and the commands call it `V2`. |
-| **Core language** | A small, fully explicit language in which nothing is left to infer. Feijoa translates the surface language into it and checks the result. Older documents, the code and the commands call its written form `V1`. It belongs to Feijoa's own working and can change whenever Feijoa needs it to. |
+| **Surface language** | The language authors write. It lets them leave out what Feijoa can infer. |
+| **Core language** | A small, fully explicit language in which nothing is left to infer. Feijoa translates the surface language into it and checks the result. It belongs to Feijoa's own working and can change whenever Feijoa needs it to. |
 | **Rules** | They define which core statements are derivable, and Feijoa has no other definition of truth. |
 | **Model** | A mathematical interpretation of the rules, used to show that they are consistent. |
 | **Acceptance** | The verdict that every declaration in a source is complete and derivable. |

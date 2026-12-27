@@ -1,4 +1,4 @@
--- Origin: written for Feijoa: the lemma basis of the `V2` `ring` tactic (docs/design/ring-automation.md, issue #302)
+-- Origin: written for Feijoa: the lemma basis of the `ring` tactic (docs/design/ring-automation.md, issue #302)
 --
 -- Every lemma takes the commutative ring `C` explicitly (ADR-19) and states one rewrite step of
 -- the tactic's normalizer. `ring C` emits a proof term that applies only these lemmas, `trans`

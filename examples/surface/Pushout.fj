@@ -1,4 +1,4 @@
-module V2.Pushouts
+module Surface.Pushouts
 
 import Foundations.Prelude
 

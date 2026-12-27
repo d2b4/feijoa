@@ -4,7 +4,7 @@
 - **Change:** both places pass `extLiveTube φ u` to the `Glue` rule: `abort` if `φ` cannot hold, otherwise `u` unchanged. `comGlueReduct` and the kernel are as before.
 - **Proofs:** the reduction relation `TmRed` has a new constructor, `com_tube_bot`, which replaces the tube of a composition on an unsatisfiable face by `abort`. `TmRed.sound` proves that it keeps the value and the type, by `com_cong` and `absurd`, and `TmRed.com_extLiveTube` proves that the extractor's step is an instance. The text of `extWhnfTm_red`, `lowerTmWith_sound` and `extractWith_sound` is unchanged, but the relation under their conclusions gained a rule (next bullet). `#print axioms` gives `[propext, Quot.sound]` for all five.
 - **Audit:** seven pinned theorems conclude with `BigEval`, `ExtRel` or `ExtRelSh`, which say by which closed steps (`CSteps`) a source term reaches its value. Every `TmRed` step is a closed step, so those steps now include dropping a tube that no face reaches, and the seven say slightly less than before: `extractToIRWith_sound_erased`, `extractToIR_sound_erased`, `extractWith_sound`, `extract_sound`, `extractToIRWith_noPreconds_sound`, `CLI.extractV2FromFiles_sound` and `CLI.runExtracted_extractV2FromFiles_sound`. The proof needs the new step, because the old relation had none that drops such a tube at `Glue`. Beside each use of the steps, the relations also state that the two terms are equal by the rules (`TmEq`), and that part does not depend on `TmRed`. `CSteps.preserves`, which proves that every closed step is such an equality and keeps the type, is now pinned too, and gate 4 requires it (`[propext, Quot.sound]`).
-- **Result:** `feijoa extract --json --stats --root lib` on `examples/v2/LoopSpace.fj` with `def w : Sum Nat Nat := winding (decodePos n)` appended, or `decodeNeg n`; one run each on a 4-core cloud machine. The cost now grows about quadratically.
+- **Result:** `feijoa extract --json --stats --root lib` on `examples/surface/LoopSpace.fj` (`examples/v2/` at `df21819`) with `def w : Sum Nat Nat := winding (decodePos n)` appended, or `decodeNeg n`; one run each on a 4-core cloud machine. The cost now grows about quadratically.
 
 | Entry | Allocations, `df21819` | Allocations, this change | Time and peak memory, `df21819` | Time and peak memory, this change |
 | --- | --- | --- | --- | --- |
@@ -23,4 +23,4 @@
 | 1 | 7,951,239 allocations, 0.19 s | 11,689,809 allocations, 0.22 s |
 | 2 | 930,147,499 allocations, 19 s | 1,399,002,193 allocations, 33 s |
 
-- **Replay:** append the entry to a copy of `examples/v2/LoopSpace.fj` and run the command above with `--entry V2.LoopSpace.w --output w.lean`; for the ladder, `bash tests/boundaries.sh --filter '#125'`.
+- **Replay:** append the entry to a copy of `examples/surface/LoopSpace.fj` and run the command above with `--entry Surface.LoopSpace.w --output w.lean`; for the ladder, `bash tests/boundaries.sh --filter '#125'`.

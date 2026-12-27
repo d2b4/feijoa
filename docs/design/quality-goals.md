@@ -23,9 +23,9 @@ The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, c
 | [Visible assumptions](#visible-assumptions) | Proved to omit none | Yes | That none is listed needlessly is only tested |
 | [Correct extracted programs](#correct-extracted-programs) | Proved to `CoreIR`, then gated | Mostly | The printer, the Lean compiler and the OS are trusted |
 | [One verdict on every route](#one-verdict-on-every-route) | Proved for the server core, gated for the tools | Yes | File loading in `IO` is only tested |
-| [Accepting correct input](#accepting-correct-input) | Proved for annotated core, gated for V2 | Partly | Library work keeps finding valid V2 that is rejected |
+| [Accepting correct input](#accepting-correct-input) | Proved for annotated core, gated for the surface language | Partly | Library work keeps finding valid surface code that is rejected |
 | [Bounded checking](#bounded-checking) | Proved to terminate, time limit gated | Mostly | No limit on work that is the same on every machine |
-| [Checker efficiency](#checker-efficiency) | Gated on past incidents | Partly | V2 elaboration, `ring`, wide structures and whole-library time |
+| [Checker efficiency](#checker-efficiency) | Gated on past incidents | Partly | Elaboration, `ring`, wide structures and whole-library time |
 | [Speed of extracted programs](#speed-of-extracted-programs) | Measured | No | No target, and no gate |
 | [Fast answers for agents](#fast-answers-for-agents) | Reuse gated, time measured | Partly | No gate on time, and large library files take far longer than the quoted figure |
 | [Useful errors](#useful-errors) | Gated on chosen cases | Mostly | Some codes are untested, and some kernel errors do not locate the term |
@@ -53,7 +53,7 @@ The rules cannot prove `Empty`, and closed terms of observable type have the exp
 
 What was checked should be what the author wrote. The owner made this an aim and not an absolute requirement, provided that the reader can see what was checked ([invariant 2](specification.md#invariants)). A verified validator proves that the generated core has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
 
-**Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-v1` prints the statement that was actually checked. The printer is not verified: since [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) nothing proves that the printed text means what was checked. The proposed repair is in [validator determinacy](validator-determinacy.md).
+**Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-core` prints the statement that was actually checked. The printer is not verified: since [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) nothing proves that the printed text means what was checked. The proposed repair is in [validator determinacy](validator-determinacy.md).
 
 ### Visible assumptions
 
@@ -73,9 +73,9 @@ Batch check, the server and the agent tools give the same answer, whatever the w
 
 ### Accepting correct input
 
-Correct input should be accepted. Kernel completeness is proved for annotated core terms, along with the fact that more fuel never changes an answer. For V2 there is no theorem, because elaboration is a search. Tests pin the forms known to work.
+Correct input should be accepted. Kernel completeness is proved for annotated core terms, along with the fact that more fuel never changes an answer. For the surface language there is no theorem, because elaboration is a search. Tests pin the forms known to work.
 
-**Gap.** Writing library code keeps finding valid V2 that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few files because a bound variable reuses a name ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)). These failures cost an author time but never admit a wrong proof.
+**Gap.** Writing library code keeps finding valid surface code that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few files because a bound variable reuses a name ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)). These failures cost an author time but never admit a wrong proof.
 
 ### Bounded checking
 
@@ -95,7 +95,7 @@ An error should say what is wrong, where, and what was expected there ([invarian
 
 ### Stable interfaces
 
-V2 syntax, flags, exit codes and JSON change only as the [compatibility policy](compatibility.md) allows. The core language does not have to stay stable, and it has no text format to read back ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). Exit-code properties of `check` are pinned theorems, and the test suites check the rest.
+Surface syntax, flags, exit codes and JSON change only as the [compatibility policy](compatibility.md) allows. The core language does not have to stay stable, and it has no text format to read back ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). Exit-code properties of `check` are pinned theorems, and the test suites check the rest.
 
 ## Speed
 
@@ -114,7 +114,7 @@ The step-count proofs that once covered part of the checker were retired on 2026
 
 **Gap.** Each ladder was added after a slowdown had been found, so the set follows past incidents, not the paths that cost most. The audit found no guard on these:
 
-- **V2 elaboration and validation as a share of the whole.** Checking the library through V2 cost about 4.3 times as much time as checking its emitted core on 2026-12-25. The command that made this comparison was removed with the core text format ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)).
+- **Elaboration and validation as a share of the whole.** Checking the library from its sources cost about 4.3 times as much time as checking its emitted core on 2026-12-25. The command that made this comparison was removed with the core text format ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)).
 - **`ring`.** Reversing a sum of `n` distinct variables grows roughly as `n^3.5`. At 24 variables it takes 38 s.
 - **Structures with many fields.** Growth steepens past the cube of the field count. At 160 fields it takes 3.8 s. The library's widest structure has 9.
 - **Whole-library time.** Neither its time nor its allocation count is compared with an earlier value.
@@ -154,7 +154,7 @@ Gate `[7/7]` checks links, anchors, log names and the headline count. It cannot 
 
 None of these is decided. They are ordered by how much of the gap each closes for its cost.
 
-1. **Record the library's allocation count and fail when it rises by more than a set percentage.** The count repeats exactly for one build, whatever the machine's load, and a margin would absorb a compiler change. The library already exercises V2, `ring` and `linarith`. This one check would cover most of the unguarded cost.
+1. **Record the library's allocation count and fail when it rises by more than a set percentage.** The count repeats exactly for one build, whatever the machine's load, and a margin would absorb a compiler change. The library already exercises the surface language, `ring` and `linarith`. This one check would cover most of the unguarded cost.
 2. **Add ladders for `ring` and for structure width.** Both can be written with the existing generator. Decide first whether the present growth is acceptable, because a ladder would lock it in.
 3. **Say what speed extracted programs should have.** "No promise" is a valid answer and would settle the row. If there is a promise, begin with `Nat` arithmetic and the compiler flag.
 4. **Set a time goal for an agent's edit on a library file.** Without one, 100 ms is neither good nor bad.

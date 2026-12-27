@@ -1,4 +1,4 @@
-module V2.ExtractNumbers
+module Surface.ExtractNumbers
 
 -- Entry points for native extraction of the library's integer and rational arithmetic.
 -- Each entry takes and returns observable data. An `Int` is `Sum Nat (Sum Unit Nat)`:

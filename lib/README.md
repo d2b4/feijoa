@@ -1,8 +1,8 @@
 # `lib/`: the library ported from Quince
 
-`lib/` holds mathematics written in Feijoa's `V2` language, ported from Quince (Rocq on Coq-HoTT) under Phase 12 of [PLAN.md](../PLAN.md). The verified core never imports it. The library should eventually replace Quince ([vision](../docs/vision.md#the-libraries)). Until it does, Quince stays in Rocq and stays the source of truth: a file here is a port of a Quince file at a named commit, or a file written for Feijoa, and says which.
+`lib/` holds mathematics written in Feijoa's surface language, ported from Quince (Rocq on Coq-HoTT) under Phase 12 of [PLAN.md](../PLAN.md). The verified core never imports it. The library should eventually replace Quince ([vision](../docs/vision.md#the-libraries)). Until it does, Quince stays in Rocq and stays the source of truth: a file here is a port of a Quince file at a named commit, or a file written for Feijoa, and says which.
 
-**State:** owned by the ledger and by `M12.1` in [PLAN.md](../PLAN.md). `Foundations/` holds the prelude and the equivalence module, moved from `examples/v2/` (`V2.Prelude` and `V2.Equiv` became `Foundations.Prelude` and `Foundations.Equiv`); they carry the h-level definitions (`isContr`, `isProp`, `isSet`, `HProp`, `HSet`) and are written for Feijoa, not ported.
+**State:** owned by the ledger and by `M12.1` in [PLAN.md](../PLAN.md). `Foundations/` holds the prelude and the equivalence module, moved from `examples/v2/`, now `examples/surface/` (`V2.Prelude` and `V2.Equiv` became `Foundations.Prelude` and `Foundations.Equiv`); they carry the h-level definitions (`isContr`, `isProp`, `isSet`, `HProp`, `HSet`) and are written for Feijoa, not ported.
 
 ## Gate
 
@@ -17,7 +17,7 @@ For every module the gate checks:
 - a provenance header and a unique module name;
 - exactly one reviewed ledger row;
 - that `feijoa check` accepts it with no assumptions on any declaration;
-- that `--emit-v1` prints it, with the same declarations as the check reported;
+- that `--emit-core` prints it, with the same declarations as the check reported;
 - that the root module `Lib.fj` imports it, unless it is deferred (below).
 
 It prints Feijoa lines and declarations for each module, and with `--bench` also the check time per declaration (the best of three checks of the module minus the best of three of a stub with its imports; the default gate does not time, so a measurement never affects the verdict), and fails with `BUDGET` when its checking exceeds the stop threshold (`FEIJOA_LIB_BUDGET_S`, default 600 seconds, from PLAN.md's first-guess stop conditions). Runs made only to measure are not charged to the budget, and every check is stopped when the budget runs out, so a module that hangs fails the gate instead of hanging it. The gate is separate from `scripts/verify.sh`: a failure here is a finding about the library or the front end, not about the verified core.
@@ -54,7 +54,7 @@ A file written for Feijoa (for example a lemma the port needed and Quince proves
 
 ## Ledger
 
-[LEDGER.md](LEDGER.md) has one row per module. The `Reviewed` column is filled only after someone compared every declaration's *kernel-level* statement (`feijoa check --emit-v1 --root lib <file>`) with the Quince original, not the surface text: implicit arguments, omitted motives and the carrier of `a = b` are chosen by the unverified elaborator, and `--emit-v1` shows what the kernel checked. Write the reviewer and date, or why a statement differs from the original.
+[LEDGER.md](LEDGER.md) has one row per module. The `Reviewed` column is filled only after someone compared every declaration's *kernel-level* statement (`feijoa check --emit-core --root lib <file>`) with the Quince original, not the surface text: implicit arguments, omitted motives and the carrier of `a = b` are chosen by the unverified elaborator, and `--emit-core` shows what the kernel checked. Write the reviewer and date, or why a statement differs from the original.
 
 The pilot records three numbers per ported file: Feijoa lines per Rocq line (both counted without blank and comment lines), check time per declaration (the gate prints it with `--bench`), and defects filed against Feijoa. A defect goes in [docs/capability-map.md §4](../docs/capability-map.md#4-open-defects) with its reproduction; the ledger row names it.
 

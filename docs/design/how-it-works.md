@@ -1,8 +1,8 @@
 # How Feijoa Works, and What Could Go
 
-This is a short account of the code as it stands, written so that the owner can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-25 at commit `e1bfae0` and are not kept up to date; [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. On 2026-12-27 the text format of V1 and the disk cache were deleted ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). The text below describes the code without them, but the measured numbers still include them. Issue: [#449](https://github.com/d2b4/feijoa/issues/449).
+This is a short account of the code as it stands, written so that the owner can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-25 at commit `e1bfae0` and are not kept up to date; [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. On 2026-12-27 the text format of core and the disk cache were deleted ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). The text below describes the code without them, but the measured numbers still include them. Issue: [#449](https://github.com/d2b4/feijoa/issues/449).
 
-The [specification](specification.md) says what each component promises, and [quality goals](quality-goals.md) says how well each promise is kept. This document uses the names in the code: `V2` is the [surface language](../terminology.md#surface-language-and-core-language) that authors write, and `V1` is the [core language](../terminology.md#surface-language-and-core-language) it is translated into.
+The [specification](specification.md) says what each component promises, and [quality goals](quality-goals.md) says how well each promise is kept. Authors write the *surface language*, and Feijoa translates it into the *core language* ([terminology](../terminology.md#surface-language-and-core-language)).
 
 ## What stands out
 
@@ -10,16 +10,16 @@ The [specification](specification.md) says what each component promises, and [qu
 - **There is almost no dead code.** Only about 3,100 lines are reached by neither the binary nor a theorem pinned in `Feijoa/Audit.lean`. Making the code much smaller means giving up a feature or a theorem.
 - **The largest part is the consistency proof.** `Feijoa/Model/` is 53,100 lines. The checker's soundness theorem says that accepted files follow the rules, and the model proves that the rules cannot prove `Empty`. Trusting an accepted theorem takes both. Like most of Feijoa it is proof, so it does its work when Feijoa is built, not when a command runs.
 - **Each type former is paid for in every layer.** The circle, suspensions and pushouts take at least 14,800 lines between them. No module of `lib/` uses any of the three.
-- **There is one pipeline.** V1, the explicit language, is only the form that V2 elaborates into. Feijoa can print it but not read it. Until 2026-12-27 V1 was also a source language with its own parser.
+- **There is one pipeline.** Core, the explicit language, is only the form that surface files elaborate into. Feijoa can print it but not read it. Until 2026-12-27 core was also a source language with its own parser.
 
 ## What happens to a file
 
 ```mermaid
 flowchart TD
-    Src["V2 .fj sources"] --> Load["Load: lex, parse, expand structures and sections, order imports"]
+    Src["Surface .fj sources"] --> Load["Load: lex, parse, expand structures and sections, order imports"]
     Load --> Elab["Elaborate: fill implicits, run tactics (untrusted)"]
-    Elab --> V1["V1 syntax tree, every argument written out"]
-    V1 --> Val["Validate: does the V1 say what the V2 said?"]
+    Elab --> Core["Core syntax tree, every argument written out"]
+    Core --> Val["Validate: does the core say what the source said?"]
     Load --> Val
     Val --> Res["Resolve: names to core terms with de Bruijn indices"]
     Res --> Ker["Kernel: check the core term"]
@@ -33,12 +33,12 @@ flowchart TD
 **`feijoa check`** runs `V2.checkV2CharModules` (`Feijoa/Frontend/V2/Lower/Defs.lean`):
 
 1. **Load.** The parser reads the file and its imports. It expands `structure` and `section` as it goes, so later steps see only plain declarations.
-2. **Elaborate.** For each declaration, the elaborator creates unknowns for the missing arguments, solves them by unification, and runs the tactics. The result is a V1 declaration with nothing left implicit. No proof covers this step, because the next two check its output.
-3. **Validate.** The validator compares the V1 with the V2 source. It compares every statement, and the body of every `def`. It does not compare the body of a `theorem`, since any proof the kernel accepts will do.
+2. **Elaborate.** For each declaration, the elaborator creates unknowns for the missing arguments, solves them by unification, and runs the tactics. The result is a core declaration with nothing left implicit. No proof covers this step, because the next two check its output.
+3. **Validate.** The validator compares the core with the source. It compares every statement, and the body of every `def`. It does not compare the body of a `theorem`, since any proof the kernel accepts will do.
 4. **Resolve.** Names become numbered references into the signature and the local context.
 5. **Check.** The kernel checks types in two directions, inferring some and checking the rest. It compares terms by reducing them step by step to weak-head form. It splits on the open faces of the cube when the context has any. *Fuel* limits the depth of recursion; running out is its own outcome, never a type error.
 
-`--emit-v1` prints the result of step 2. `--goals` stops at the open holes.
+`--emit-core` prints the result of step 2. `--goals` stops at the open holes.
 
 **`feijoa elaborate`** does steps 1 and 2 for one module, and writes two files: the module's core, and an *interface file* with what a module that imports it needs. It reads its imports' interface files instead of their sources. **`feijoa check --core`** takes the core from such files instead of doing step 2, and then runs steps 3 to 5 on every module as usual. The design is in [object-files.md](object-files.md).
 
@@ -55,8 +55,8 @@ flowchart TD
 | `Syntax/` | 12,321 | 3,169 | Core terms, levels, faces, and substitution written twice: a plain version for the rules, and `FastSubst`, which runs, with a proof that they agree | Everything |
 | `Rules/` | 24,090 | 195 | The typing and equality rules as inductive definitions, and facts such as "substitution preserves typing". The running part decides whether one face implies another | Kernel, model and extraction proofs |
 | `Kernel/` | 17,760 | 2,482 | The checker, its soundness proof, and a completeness proof | Every command |
-| `Frontend/` (V1) | 7,527 | 2,241 | V1 syntax tree, resolver and declaration loop. The V1 text parser and its grammar, counted here, are gone | Every command |
-| `Frontend/V2/` | 33,992 | 15,155 | V2 parser, elaborator, tactics, validator, V1 printer. The proof that printed V1 reads back the same, counted here, is gone | Every command |
+| `Frontend/` (core) | 7,527 | 2,241 | Core syntax tree, resolver and declaration loop. The core text parser and its grammar, counted here, are gone | Every command |
+| `Frontend/V2/` | 33,992 | 15,155 | Surface parser, elaborator, tactics, validator, core printer. The proof that printed core reads back the same, counted here, is gone | Every command |
 | `Extract/` | 12,605 | 1,964 | From checked terms to `CoreIR`, its evaluator, JSON, and Lean output | `extract` |
 | `CLI/` | 5,546 | 2,108 | Import loading, diagnostics, JSON, and the theorems about whole runs. The disk cache, counted here, is gone | `check`, `extract`; the server uses its JSON |
 | `LSP/` | 5,981 | 1,252 | The server and proofs that its verdict matches `check` | Agents, through the Python tools |
@@ -68,7 +68,7 @@ flowchart TD
 
 The table was counted before object files were added. `Frontend/ObjectFile/` (1,177 lines) has their format and the separate elaboration of a module, and `CLI/ObjectFiles.lean` (170 lines) reads and writes them. `elaborate` and `check --core` need both.
 
-Within V2, the running lines are mostly the elaborator (`Elab` 3,603, `ElabIR` 2,531, `Unify` 1,721), tactics (`Tactic` 1,442, `RingNorm` 493, `Linarith` 371), the validator (1,271), and syntax and parsing (about 2,500).
+Within the surface front end, the running lines are mostly the elaborator (`Elab` 3,603, `ElabIR` 2,531, `Unify` 1,721), tactics (`Tactic` 1,442, `RingNorm` 493, `Linarith` 371), the validator (1,271), and syntax and parsing (about 2,500).
 
 Outside `Feijoa/` there are 13,657 lines of Lean tests, 16,927 lines of library source in 85 modules, and about 14,500 lines of scripts, shell tests and Python tools.
 
@@ -79,7 +79,7 @@ A pinned theorem brings along every lemma it uses. The sets below overlap, so th
 | Guarantee | Theorem | Lines of proof and definitions behind it |
 | --- | --- | ---: |
 | An accepted core signature follows the rules | `checkSig_sound` | 42,200 |
-| An accepted V2 file means what its source says, and follows the rules | `checkV2Files_sound` | 61,900 |
+| An accepted file means what its source says, and follows the rules | `checkV2Files_sound` | 61,900 |
 | The rules cannot prove `Empty` | `Model.consistency` | 54,900 |
 | An extracted program computes the value the source denotes | `extractV2FromFiles_semantic_adequacy` | 120,200 |
 | The server's "ok" is sound | `handleRawMessage_checkedOk_sound` | 66,300 |
@@ -128,7 +128,7 @@ So a type former needs a case in every version and in every induction over terms
 | The model and `Bridge/` | 52,300 | 0 | The consistency proof. `check` and its soundness theorem are untouched, but nothing would then rule out an inconsistent rule |
 | `Bridge/` alone | 1,750 | 0 | The end-to-end meaning of extraction |
 
-A middle course for the first row keeps pushouts only. `examples/v2/Pushout.fj` proves that a suspension and the circle are each equivalent to a pushout. The computation rules of the circle and suspensions would then need restating through pushouts.
+A middle course for the first row keeps pushouts only. `examples/surface/Pushout.fj` proves that a suspension and the circle are each equivalent to a pushout. The computation rules of the circle and suspensions would then need restating through pushouts.
 
 ### Already gone
 
@@ -136,14 +136,14 @@ The owner chose both on 2026-12-26, and they were deleted on 2026-12-27. [ADR-27
 
 | Part | Freed, as estimated | Of those, run | What was lost |
 | --- | ---: | ---: | --- |
-| V1's text format: parser, grammar, `--v1-strict`, and the proof that printed V1 reads back the same | at most 10,600 | 1,660 | The independent recheck of V2 output, and any proof that printed V1 means what was checked. The files in `lib/statements/`, which the core parser read, went at the same time ([#480](https://github.com/d2b4/feijoa/issues/480)) |
+| Core's text format: parser, grammar, `--v1-strict`, and the proof that printed core reads back the same | at most 10,600 | 1,660 | The independent recheck of the elaborator's output, and any proof that printed core means what was checked. The files in `lib/statements/`, which the core parser read, went at the same time ([#480](https://github.com/d2b4/feijoa/issues/480)) |
 | Disk cache | 1,000 | 640 | `--cache-dir` and `--trust-cache`. The cache saved time only when it skipped checking: 11 s against 64 s for the whole library, with no soundness theorem for such a run |
 
 Together they removed about 10,000 lines from `Feijoa/` and `Main.lean`.
 
 ### Should stay
 
-- **The rules, the kernel's soundness proof, the V2 elaborator and the validator.** They are what makes "accepted" mean something. The validator is what ties the V1 that was checked to the V2 that was written.
+- **The rules, the kernel's soundness proof, the elaborator and the validator.** They are what makes "accepted" mean something. The validator is what ties the core that was checked to the source that was written.
 - **`ring`, `linarith`, `structure`, `section`, quotients, truncation and `Glue`.** The library uses all of them.
 - **The server.** Feijoa is written mainly by agents, and this is their fast loop.
 
@@ -164,7 +164,7 @@ These are recommendations. The only deletions decided so far are the two under [
 - **Dependencies** come from the compiled `.olean` files of `Feijoa`, `Feijoa.Audit` and `Main`: 43,028 constants, each with the constants its type and body mention.
 - **Lines** come from each declaration's source range. The ranges cover 166,304 of the 177,451 lines measured; blank lines, module comments and headers make up the rest. The "Lines" column of the parts table counts whole files.
 - **Runs** means reachable from `Main` without passing through a theorem. It includes some proofs written inside definitions.
-- **Freed** means no longer reachable from `Main`, or from any of the 420 names pinned in `Feijoa/Audit.lean` whose proof does not use the part. A theorem that uses the part for one small lemma counts as lost, so a row can overstate what must go. The V1 row does.
+- **Freed** means no longer reachable from `Main`, or from any of the 420 names pinned in `Feijoa/Audit.lean` whose proof does not use the part. A theorem that uses the part for one small lemma counts as lost, so a row can overstate what must go. The row for the core text format does.
 - **Type former lines** count declarations and files named after the former. They leave out its cases inside shared proofs, so they are lower bounds.
-- **Library use** was counted in the sources and in the emitted V1 of all 85 modules (1,801 declarations).
+- **Library use** was counted in the sources and in the emitted core of all 85 modules (1,801 declarations).
 - **Not measured:** what an agent uses during a session and then deletes, build time per part, and whether any cut compiles. Each cut needs a trial branch.

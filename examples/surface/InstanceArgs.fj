@@ -2,9 +2,9 @@
 -- `[G : C]`, slots the elaborator fills from the hypotheses in scope and their parent projections,
 -- the explicit form `f {{e}}`, methods: an unqualified field name such as `monoid_unit_l`, whose
 -- structure argument is such a slot, and declared instances `instance def`. Checked with
--- `feijoa check --root lib examples/v2/InstanceArgs.fj`.
+-- `feijoa check --root lib examples/surface/InstanceArgs.fj`.
 
-module V2.InstanceArgs
+module Surface.InstanceArgs
 
 import Foundations.Prelude
 import Hierarchy.Monoid

@@ -99,7 +99,7 @@ def main():
 
         def check(label, extra):
             args = [FEIJOA, "check", str(files[target]), "--root", str(sources)]
-            args += ["--emit-v1-dir", f"{out}/{label}"]
+            args += ["--emit-core-dir", f"{out}/{label}"]
             start = time.time()
             run = subprocess.run(args + extra, stdout=subprocess.PIPE, text=True)
             if run.returncode:

@@ -1,4 +1,4 @@
--- Origin: written for Feijoa: the inverse lemmas of the `V2` `ring` tactic over a decidable field (docs/design/ring-automation.md design point 3, issue #302)
+-- Origin: written for Feijoa: the inverse lemmas of the `ring` tactic over a decidable field (docs/design/ring-automation.md design point 3, issue #302)
 --
 -- `ring F, h1, ..., hk` with `F : IsDecField plus mult z o neg inv` cancels `inv t` against `t`
 -- when some `hj : Path A t z -> Empty` is passed. It applies the two lemmas below for each

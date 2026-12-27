@@ -1,4 +1,4 @@
-module V2.Truncation
+module Surface.Truncation
 
 import Foundations.Prelude
 

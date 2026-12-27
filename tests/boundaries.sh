@@ -341,10 +341,10 @@ echo "  -> [M12.1] Agent tools use the roots they are given; by default the file
 roots_sock_default="$scratch/roots-default.sock"; roots_sock_explicit="$scratch/roots-explicit.sock"
 ctl_socks+=("$roots_sock_default" "$roots_sock_explicit")
 set +e
-"$feijoa_bin" check --root lib examples/v2/NatList.fj > /dev/null 2>&1; rc_batch_lib=$?
-"$feijoa_bin" check examples/v2/NatList.fj > /dev/null 2>&1; rc_batch_bare=$?
-python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_default" --json check examples/v2/NatList.fj > /dev/null 2>&1; rc_ctl_default=$?
-python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_explicit" --root examples/v2 --json check examples/v2/NatList.fj > /dev/null 2>&1; rc_ctl_explicit=$?
+"$feijoa_bin" check --root lib examples/surface/NatList.fj > /dev/null 2>&1; rc_batch_lib=$?
+"$feijoa_bin" check examples/surface/NatList.fj > /dev/null 2>&1; rc_batch_bare=$?
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_default" --json check examples/surface/NatList.fj > /dev/null 2>&1; rc_ctl_default=$?
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_explicit" --root examples/surface --json check examples/surface/NatList.fj > /dev/null 2>&1; rc_ctl_explicit=$?
 set -e
 python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_default" stop > /dev/null 2>&1 || true
 python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_explicit" stop > /dev/null 2>&1 || true
@@ -360,19 +360,19 @@ import importlib.util, pathlib
 spec = importlib.util.spec_from_file_location("ctl", "tools/feijoa-lsp-ctl.py")
 ctl = importlib.util.module_from_spec(spec); spec.loader.exec_module(ctl)
 lib = pathlib.Path("lib").resolve()
-ex = pathlib.Path("examples/v2").resolve()
+ex = pathlib.Path("examples/surface").resolve()
 for f in ["lib/Combinatorics/Cantor.fj", "lib/Foundations/Prelude.fj", "lib/Lib.fj"]:
     got = ctl.default_roots_and_fallback(None, f)
     assert got == ([lib], None), (f, got)
 # Outside lib/, lib/ is the only root and the file's directory the fallback, as in batch.
-got = ctl.default_roots_and_fallback(None, "examples/v2/NatList.fj")
+got = ctl.default_roots_and_fallback(None, "examples/surface/NatList.fj")
 assert got == ([lib], ex), got
 got = ctl.default_roots_and_fallback(["lib/Combinatorics"], "lib/Combinatorics/Cantor.fj")
 assert got == ([pathlib.Path("lib/Combinatorics").resolve()], None), got
 # The default for a file in W (root lib, fallback W) and an explicit `--root lib --root W` are
 # different configurations, so they get different daemons (PR #1 re-review).
 assert ctl.default_socket_path([lib], ex, 1024, "feijoa") != ctl.default_socket_path([lib, ex], None, 1024, "feijoa")
-# The MCP server starts with the same default (PR #1 re-review): lib/ the only root, examples/v2
+# The MCP server starts with the same default (PR #1 re-review): lib/ the only root, examples/surface
 # the fallback, instead of two roots that refuse a copy of a lib/ module in the workspace.
 mspec = importlib.util.spec_from_file_location("mcp", "tools/feijoa-mcp.py")
 mcp = importlib.util.module_from_spec(mspec); mspec.loader.exec_module(mcp)
@@ -445,7 +445,7 @@ import importlib.util, pathlib, sys
 sys.path.insert(0, "tools")
 spec = importlib.util.spec_from_file_location("mcp", "tools/feijoa-mcp.py")
 mcp = importlib.util.module_from_spec(spec); spec.loader.exec_module(mcp)
-roots = [pathlib.Path("examples/v2").resolve(), pathlib.Path("lib").resolve()]
+roots = [pathlib.Path("examples/surface").resolve(), pathlib.Path("lib").resolve()]
 got = mcp._resolve_tool_file(roots, "Foundations/Prelude.fj")
 assert got == str(pathlib.Path("lib/Foundations/Prelude.fj").resolve()), got
 PY
@@ -571,7 +571,7 @@ elapsed=$(( $(date +%s) - start ))
 python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"] == "ok" and r["declarations"], r' "$scratch/to-fast.json" \
   || fail "the report of a check under --timeout-ms is incomplete: $(cat "$scratch/to-fast.json")"
 
-echo "  -> [M10.0n] Numeric literals: arithmetic on literals at the default fuel, slots, budget, emit-v1"
+echo "  -> [M10.0n] Numeric literals: arithmetic on literals at the default fuel, slots, budget, emit-core"
 # Reads lib/.
 lit="$scratch/literals"
 mkdir -p "$lit"
@@ -609,8 +609,8 @@ def constN.{u} (A : U u) (n : Nat) : Nat := n
 theorem lvl : constN.{0} Unit 3 = 3 := <i> 3
 FJ
 "$feijoa_bin" check --json --root lib "$lit/Lit.fj" > "$lit/ok.json" || fail "literal file rejected: $(cat "$lit/ok.json")"
-"$feijoa_bin" check --emit-v1 --root lib "$lit/Lit.fj" > "$lit/emitted.txt" || fail "--emit-v1 failed on the literal file"
-grep -q '(81, 1024)' "$lit/emitted.txt" || fail "--emit-v1 does not print literals in decimal"
+"$feijoa_bin" check --emit-core --root lib "$lit/Lit.fj" > "$lit/emitted.txt" || fail "--emit-core failed on the literal file"
+grep -q '(81, 1024)' "$lit/emitted.txt" || fail "--emit-core does not print literals in decimal"
 cat > "$lit/Bad.fj" <<'FJ'
 module Bad
 
@@ -993,12 +993,12 @@ theorem bad :
       (cPi (_ : cUnit 0) -> cEmpty 0) :=
   <i> (cPi (_ : cUnit 0) -> cEmpty 0)
 FJ
-"$feijoa_bin" check --json "$d16_dir/Pos.fj" > "$d16_dir/pos.v2.json" 2> "$d16_dir/pos.v2.err" \
-  || fail "D16 positive file failed V2 check: $(cat "$d16_dir/pos.v2.err")"
-rc_d16_v2=0
-"$feijoa_bin" check --json "$d16_dir/Neg.fj" > /dev/null 2> "$d16_dir/neg.v2.err" || rc_d16_v2=$?
-[[ "$rc_d16_v2" -eq 1 ]] && grep -q '"code":"PATH_BOUNDARY_MISMATCH"' "$d16_dir/neg.v2.err" \
-  || fail "D16 negative control must fail V2 with PATH_BOUNDARY_MISMATCH (rc=$rc_d16_v2): $(cat "$d16_dir/neg.v2.err")"
+"$feijoa_bin" check --json "$d16_dir/Pos.fj" > "$d16_dir/pos.json" 2> "$d16_dir/pos.err" \
+  || fail "D16 positive file failed the check: $(cat "$d16_dir/pos.err")"
+rc_d16=0
+"$feijoa_bin" check --json "$d16_dir/Neg.fj" > /dev/null 2> "$d16_dir/neg.err" || rc_d16=$?
+[[ "$rc_d16" -eq 1 ]] && grep -q '"code":"PATH_BOUNDARY_MISMATCH"' "$d16_dir/neg.err" \
+  || fail "D16 negative control must fail with PATH_BOUNDARY_MISMATCH (rc=$rc_d16): $(cat "$d16_dir/neg.err")"
 
 echo "  -> [D18] Nested transparent mismatch (wrap^30) rejects well under 1s (no exponential blowup)"
 d18_dir="$scratch/d18"
@@ -1053,10 +1053,10 @@ assert rg.returncode == 0, (rg.returncode, rg.stderr)
 assert dtg < 1.0, dtg
 PY
 
-echo "  -> [Issue #21] V2 elaborator respects --fuel, reports OUT_OF_FUEL (exit 3) on exhaustion, and handles >128 colliding globals"
+echo "  -> [Issue #21] the elaborator respects --fuel, reports OUT_OF_FUEL (exit 3) on exhaustion, and handles >128 colliding globals"
 i21_dir="$scratch/issue21"
 mkdir -p "$i21_dir"
-python3 - "$feijoa_bin" "$i21_dir" <<'PY' || fail "Issue #21 V2 budget scaling regression failed"
+python3 - "$feijoa_bin" "$i21_dir" <<'PY' || fail "Issue #21 budget scaling regression failed"
 import json, pathlib, subprocess, sys
 
 feijoa, out_dir = sys.argv[1], pathlib.Path(sys.argv[2])
@@ -1216,13 +1216,13 @@ d_amb = json.loads(r_amb.stderr)
 assert d_amb.get("code") == "AMBIGUOUS_MODULE", d_amb
 
 r_def = subprocess.run(
-    [feijoa, "resolve", "--defaults", "--file", "examples/v2/NatList.fj", "--json"],
+    [feijoa, "resolve", "--defaults", "--file", "examples/surface/NatList.fj", "--json"],
     capture_output=True, text=True,
 )
 assert r_def.returncode == 0, (r_def.returncode, r_def.stdout, r_def.stderr)
 d_def = json.loads(r_def.stdout)
 assert d_def["roots"] == [str(pathlib.Path("lib").resolve())], d_def
-assert d_def["fallbackDir"] == str(pathlib.Path("examples/v2").resolve()), d_def
+assert d_def["fallbackDir"] == str(pathlib.Path("examples/surface").resolve()), d_def
 
 r_bad = subprocess.run([feijoa, "resolve", "--defaults", "--module", "Q.Dep", "--json"], capture_output=True, text=True)
 assert r_bad.returncode == 2 and json.loads(r_bad.stderr).get("code") == "USAGE_ERROR", (r_bad.returncode, r_bad.stderr)
@@ -1574,10 +1574,10 @@ for label, exp_code, body in neg_cases:
 PY
 
 # ---------------------------------------------------------------------------
-# [Issue #52] --emit-v1-dir batch emission, parity with --emit-v1 & adversarial controls
+# [Issue #52] --emit-core-dir batch emission, parity with --emit-core & adversarial controls
 # ---------------------------------------------------------------------------
-echo "  -> [Issue #52] --emit-v1-dir hierarchical emission, --json compatibility & CLI error controls"
-python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Issue #52 --emit-v1-dir boundary test failed"
+echo "  -> [Issue #52] --emit-core-dir hierarchical emission, --json compatibility & CLI error controls"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Issue #52 --emit-core-dir boundary test failed"
 import json, pathlib, subprocess, sys
 
 feijoa, scratch_str = sys.argv[1], sys.argv[2]
@@ -1600,10 +1600,10 @@ d52 = pathlib.Path(scratch_str) / "issue52_emit_dir"
     encoding="utf-8",
 )
 
-# 1. Positive: --emit-v1-dir + --json emits every module in the graph matching --emit-v1 byte-for-byte.
+# 1. Positive: --emit-core-dir + --json emits every module in the graph matching --emit-core byte-for-byte.
 out_dir = d52 / "emitted"
 r_dir = subprocess.run(
-    [feijoa, "check", "--json", "--emit-v1-dir", str(out_dir), "--root", str(d52 / "src"), str(d52 / "src" / "Top.fj")],
+    [feijoa, "check", "--json", "--emit-core-dir", str(out_dir), "--root", str(d52 / "src"), str(d52 / "src" / "Top.fj")],
     capture_output=True, text=True,
 )
 assert r_dir.returncode == 0, (r_dir.returncode, r_dir.stdout, r_dir.stderr)
@@ -1612,19 +1612,19 @@ assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declar
 
 for rel in ("Sub/Base.fj", "Top.fj"):
     emitted_file = out_dir / rel
-    assert emitted_file.is_file(), f"missing emitted V1 file {emitted_file}"
+    assert emitted_file.is_file(), f"missing emitted core file {emitted_file}"
     r_one = subprocess.run(
-        [feijoa, "check", "--emit-v1", "--root", str(d52 / "src"), str(d52 / "src" / rel)],
+        [feijoa, "check", "--emit-core", "--root", str(d52 / "src"), str(d52 / "src" / rel)],
         capture_output=True, text=True,
     )
     assert r_one.returncode == 0, (rel, r_one.returncode, r_one.stderr)
-    assert emitted_file.read_text(encoding="utf-8") == r_one.stdout, f"mismatch between --emit-v1-dir and --emit-v1 on {rel}"
+    assert emitted_file.read_text(encoding="utf-8") == r_one.stdout, f"mismatch between --emit-core-dir and --emit-core on {rel}"
 
 # 2. Negative controls: conflicting flags, missing dir arg, unwritable target, failing source.
 for label, args, exp_rc, exp_code in [
-    ("conflict_emit_v1", ["check", "--json", "--emit-v1", "--emit-v1-dir", str(out_dir), str(d52 / "src" / "Top.fj")], 2, "USAGE_ERROR"),
-    ("conflict_goals", ["check", "--json", "--goals", "--emit-v1-dir", str(out_dir), str(d52 / "src" / "Top.fj")], 2, "USAGE_ERROR"),
-    ("missing_dir_arg", ["check", "--json", "--emit-v1-dir"], 2, "USAGE_ERROR"),
+    ("conflict_emit_core", ["check", "--json", "--emit-core", "--emit-core-dir", str(out_dir), str(d52 / "src" / "Top.fj")], 2, "USAGE_ERROR"),
+    ("conflict_goals", ["check", "--json", "--goals", "--emit-core-dir", str(out_dir), str(d52 / "src" / "Top.fj")], 2, "USAGE_ERROR"),
+    ("missing_dir_arg", ["check", "--json", "--emit-core-dir"], 2, "USAGE_ERROR"),
 ]:
     rn = subprocess.run([feijoa, *args], capture_output=True, text=True)
     assert rn.returncode == exp_rc, (label, rn.returncode, rn.stdout, rn.stderr)
@@ -1635,40 +1635,40 @@ for label, args, exp_rc, exp_code in [
 blocking_file = d52 / "not_a_dir"
 blocking_file.write_text("file", encoding="utf-8")
 r_io = subprocess.run(
-    [feijoa, "check", "--json", "--emit-v1-dir", str(blocking_file), "--root", str(d52 / "src"), str(d52 / "src" / "Top.fj")],
+    [feijoa, "check", "--json", "--emit-core-dir", str(blocking_file), "--root", str(d52 / "src"), str(d52 / "src" / "Top.fj")],
     capture_output=True, text=True,
 )
 assert r_io.returncode == 2, (r_io.returncode, r_io.stdout, r_io.stderr)
 assert json.loads(r_io.stderr.strip().splitlines()[-1])["code"] == "IO_ERROR", r_io.stderr
 
-# Failing source: must exit 1 and must NOT write any files to --emit-v1-dir.
+# Failing source: must exit 1 and must NOT write any files to --emit-core-dir.
 bad_src = d52 / "src" / "Bad.fj"
 bad_src.write_text("module Bad\ndef nope : Nat := true\n", encoding="utf-8")
 bad_out = d52 / "bad_out"
 r_bad = subprocess.run(
-    [feijoa, "check", "--json", "--emit-v1-dir", str(bad_out), "--root", str(d52 / "src"), str(bad_src)],
+    [feijoa, "check", "--json", "--emit-core-dir", str(bad_out), "--root", str(d52 / "src"), str(bad_src)],
     capture_output=True, text=True,
 )
 assert r_bad.returncode == 1, (r_bad.returncode, r_bad.stdout, r_bad.stderr)
-assert not bad_out.exists(), f"--emit-v1-dir should not be created on rejected check: {list(bad_out.rglob('*'))}"
+assert not bad_out.exists(), f"--emit-core-dir should not be created on rejected check: {list(bad_out.rglob('*'))}"
 PY
 
 # ---------------------------------------------------------------------------
 # [M10.2] F6a Set Quotients (`Quot A R`) printing & negative CLI controls
 # ---------------------------------------------------------------------------
-echo "  -> [M10.2] F6a Set Quotients (--emit-v1-dir & negative diagnostics)"
+echo "  -> [M10.2] F6a Set Quotients (--emit-core-dir & negative diagnostics)"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.2 Set Quotients boundary test failed"
 import json, pathlib, subprocess, sys
 
 feijoa, scratch_str = sys.argv[1], sys.argv[2]
 d_q = pathlib.Path(scratch_str) / "m102_quot"
-out_v1 = d_q / "v1"
+out_core = d_q / "core"
 d_q.mkdir(parents=True)
 
-# 1. Check and print every module (--emit-v1-dir) for examples/v2/Quotient.fj
+# 1. Check and print every module (--emit-core-dir) for examples/surface/Quotient.fj
 r_emit = subprocess.run(
-    [feijoa, "check", "--json", "--emit-v1-dir", str(out_v1), "--root", "lib", "examples/v2/Quotient.fj"],
+    [feijoa, "check", "--json", "--emit-core-dir", str(out_core), "--root", "lib", "examples/surface/Quotient.fj"],
     capture_output=True, text=True,
 )
 assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
@@ -1700,19 +1700,19 @@ PY
 # [M10.3] Named Structures (`structure` / `extends` / `.field`) printing
 #         and negative CLI diagnostics
 # ---------------------------------------------------------------------------
-echo "  -> [M10.3] Named Structures (--emit-v1-dir, negative diagnostics)"
+echo "  -> [M10.3] Named Structures (--emit-core-dir, negative diagnostics)"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.3 Named Structures boundary test failed"
 import json, pathlib, subprocess, sys
 
 feijoa, scratch_str = sys.argv[1], sys.argv[2]
 d_s = pathlib.Path(scratch_str) / "m103_struct"
-out_v1 = d_s / "v1"
+out_core = d_s / "core"
 d_s.mkdir(parents=True)
 
-# 1. Check and print every module (--emit-v1-dir) for examples/v2/Algebra.fj
+# 1. Check and print every module (--emit-core-dir) for examples/surface/Algebra.fj
 r_emit = subprocess.run(
-    [feijoa, "check", "--json", "--emit-v1-dir", str(out_v1), "--root", "lib", "examples/v2/Algebra.fj"],
+    [feijoa, "check", "--json", "--emit-core-dir", str(out_core), "--root", "lib", "examples/surface/Algebra.fj"],
     capture_output=True, text=True,
 )
 assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
@@ -1745,16 +1745,16 @@ for label, exp_code, body in neg_cases:
 PY
 
 # ---------------------------------------------------------------------------
-# [M10.3s] V2 Sections (`section` / `universe` / `variable` / `include` / `end`)
+# [M10.3s] Sections (`section` / `universe` / `variable` / `include` / `end`)
 #          printing and proof-cannot-change-statement controls
 # ---------------------------------------------------------------------------
-echo "  -> [M10.3s] V2 Sections (--emit-v1-dir, proof-cannot-change-statement controls)"
+echo "  -> [M10.3s] Sections (--emit-core-dir, proof-cannot-change-statement controls)"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.3s Sections boundary test failed"
 import json, pathlib, subprocess, sys
 
 feijoa, scratch_str = sys.argv[1], sys.argv[2]
 d_sec = pathlib.Path(scratch_str) / "m103s_sec"
-out_v1 = d_sec / "v1"
+out_core = d_sec / "core"
 d_sec.mkdir(parents=True)
 
 sec_file = d_sec / "SecDemo.fj"
@@ -1778,8 +1778,8 @@ sec_file.write_text(
     encoding="utf-8",
 )
 
-# 1. Check and print (--emit-v1-dir)
-r_emit = subprocess.run([feijoa, "check", "--json", "--emit-v1-dir", str(out_v1), str(sec_file)], capture_output=True, text=True)
+# 1. Check and print (--emit-core-dir)
+r_emit = subprocess.run([feijoa, "check", "--json", "--emit-core-dir", str(out_core), str(sec_file)], capture_output=True, text=True)
 assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
 rep = json.loads(r_emit.stdout)
 assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
@@ -1810,19 +1810,19 @@ PY
 # ---------------------------------------------------------------------------
 # [M10.4b] F6b Homotopy Pushouts (`Pushout A B C f g`) printing & negative CLI controls
 # ---------------------------------------------------------------------------
-echo "  -> [M10.4b] F6b Homotopy Pushouts (--emit-v1-dir & negative diagnostics)"
+echo "  -> [M10.4b] F6b Homotopy Pushouts (--emit-core-dir & negative diagnostics)"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.4b Homotopy Pushouts boundary test failed"
 import json, pathlib, subprocess, sys
 
 feijoa, scratch_str = sys.argv[1], sys.argv[2]
 d_p = pathlib.Path(scratch_str) / "m104b_pushout"
-out_v1 = d_p / "v1"
+out_core = d_p / "core"
 d_p.mkdir(parents=True)
 
-# 1. Check and print every module (--emit-v1-dir) for examples/v2/Pushout.fj
+# 1. Check and print every module (--emit-core-dir) for examples/surface/Pushout.fj
 r_emit = subprocess.run(
-    [feijoa, "check", "--json", "--emit-v1-dir", str(out_v1), "--root", "lib", "examples/v2/Pushout.fj"],
+    [feijoa, "check", "--json", "--emit-core-dir", str(out_core), "--root", "lib", "examples/surface/Pushout.fj"],
     capture_output=True, text=True,
 )
 assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
@@ -1860,13 +1860,13 @@ PY
 # ---------------------------------------------------------------------------
 # [Phase 11.4] Selective, hiding, qualified & aliased import controls
 # ---------------------------------------------------------------------------
-echo "  -> [Phase 11.4] V2 import controls (--emit-v1-dir, LSP parity, negatives)"
+echo "  -> [Phase 11.4] import controls (--emit-core-dir, LSP parity, negatives)"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Phase 11.4 import controls boundary test failed"
 import json, os, pathlib, subprocess, sys
 
 feijoa, scratch_str = sys.argv[1], sys.argv[2]
 d_imp = pathlib.Path(scratch_str) / "p114_imports"
-out_v1 = d_imp / "v1"
+out_core = d_imp / "core"
 d_imp.mkdir(parents=True)
 
 (d_imp / "ModA.fj").write_text(
@@ -1900,9 +1900,9 @@ client.write_text(
     encoding="utf-8",
 )
 
-# 1. Check and print every module (--emit-v1-dir)
+# 1. Check and print every module (--emit-core-dir)
 r_emit = subprocess.run(
-    [feijoa, "check", "--json", "--emit-v1-dir", str(out_v1), str(client)],
+    [feijoa, "check", "--json", "--emit-core-dir", str(out_core), str(client)],
     capture_output=True, text=True,
 )
 assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
@@ -2120,7 +2120,7 @@ feijoa, d = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue103"
 (d / "User2.fj").write_text("module User2\n\nimport Mid\n")
 (d / "User3.fj").write_text("module User3\n\nimport NoNl\n")
 (d / "Solo.fj").write_text("module Solo\n\ndef x : Nat := (zero\n")
-(d / "lib" / "D1.fj").write_text("module D1\n\ndef x : Nat :=\n")                       # V1 runs out of tokens
+(d / "lib" / "D1.fj").write_text("module D1\n\ndef x : Nat :=\n")                       # the parser runs out of tokens
 (d / "UD1.fj").write_text("module UD1\n\nimport D1\n")
 
 def check(f, *extra):
@@ -2553,7 +2553,7 @@ r_bad = subprocess.run([feijoa, "check", "--json", str(bad_fp)], capture_output=
 assert r_bad.returncode == 1 and json.loads(r_bad.stderr).get("code") == "TYPE_MISMATCH", (r_bad.returncode, r_bad.stderr)
 PY
 
-echo "  -> [#98] Twice-used V2 let chains with implicits emit O(n) shared V1 (<15 KB at n=36 vs 10.2 MB at n=18 before) and check through LSP"
+echo "  -> [#98] Twice-used let chains with implicits emit O(n) shared core (<15 KB at n=36 vs 10.2 MB at n=18 before) and check through LSP"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, statistics, subprocess, sys, time
 sys.path.insert(0, "tools")
@@ -2583,15 +2583,15 @@ for explicit_lvl in (True, False):
     f18.write_text(mk_let_chain(18, explicit_lvl))
     f36.write_text(mk_let_chain(36, explicit_lvl))
 
-    e18 = subprocess.run([feijoa, "check", "--emit-v1", str(f18)], capture_output=True, text=True, timeout=10)
-    e36 = subprocess.run([feijoa, "check", "--emit-v1", str(f36)], capture_output=True, text=True, timeout=10)
+    e18 = subprocess.run([feijoa, "check", "--emit-core", str(f18)], capture_output=True, text=True, timeout=10)
+    e36 = subprocess.run([feijoa, "check", "--emit-core", str(f36)], capture_output=True, text=True, timeout=10)
     assert e18.returncode == 0, (tag, e18.returncode, e18.stderr)
     assert e36.returncode == 0, (tag, e36.returncode, e36.stderr)
     sz18, sz36 = len(e18.stdout.encode()), len(e36.stdout.encode())
     assert sz18 < 10_000 and sz36 < 15_000 and sz36 < 2.5 * sz18, (tag, sz18, sz36)
     assert e36.stdout.count("(fun (a") >= 36, (tag, e36.stdout.count("(fun (a"))
 
-    def bench_v2(fp: pathlib.Path) -> float:
+    def bench_check(fp: pathlib.Path) -> float:
         samples = []
         for _ in range(3):
             t0 = time.perf_counter()
@@ -2601,7 +2601,7 @@ for explicit_lvl in (True, False):
             samples.append(dt)
         return statistics.median(samples)
 
-    t18, t36 = bench_v2(f18), bench_v2(f36)
+    t18, t36 = bench_check(f18), bench_check(f36)
     ratio = t36 / max(t18, 0.005)
     assert t36 < 0.5 and ratio < 6.0, f"expected linear O(n) let checking ({tag}), got t18={t18:.3f}s t36={t36:.3f}s ratio={ratio:.2f}"
 
@@ -2793,7 +2793,7 @@ def w301s(n):  # n nested splits on i = 0 \/ i = 1 inside one such hcom (#301; #
 good = write("StatsGood", f"module StatsGood\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x := trans p p\n")
 bad = write("StatsBad", "module StatsBad\ntheorem t (x : Nat) (p : x = succ x) : x = x := p\n")
 missing = write("StatsImp", "module StatsImp\nimport Nope\ntheorem t (x : Nat) (p : x = x) : x = x := p\n")
-for extra in ([], ["--json", "--goals"], ["--json", "--emit-v1-dir", str(scratch / "e")], ["--emit-v1"]):
+for extra in ([], ["--json", "--goals"], ["--json", "--emit-core-dir", str(scratch / "e")], ["--emit-core"]):
     r = check(good, "--stats", *extra)
     assert r.returncode == 2 and "USAGE_ERROR" in r.stderr, (extra, r.returncode, r.stderr)
 assert not (scratch / "e").exists()
@@ -2869,7 +2869,7 @@ for name, wl, n, p in CASES:
 # the module's own at 2, 4 and 8 loops were 383,787 -> 2,446,361 -> 46,949,089, and 20 loops ran out of
 # memory. They grow about quadratically now. The ladder stops at 8 loops, where the
 # defect already took 0.5 GB (1.5 GB for the inverse loops), so that a regression cannot exhaust memory.
-LOOPS = pathlib.Path("examples/v2/LoopSpace.fj").read_text()
+LOOPS = pathlib.Path("examples/surface/LoopSpace.fj").read_text()
 def w493(decode, side):
     return lambda n: (LOOPS + (f"theorem w493 : winding ({decode} {n}) = {side} {n} := <_> {side} {n}\n" if n else ""),
                       ["--root", "lib"], 0)
@@ -2953,7 +2953,7 @@ assert why is None, why
 # #503: the extractor's own `Glue` rule doubled an unreachable tube at each nested composition, as the
 # kernel's did in #493. The entry is the winding number of n loops, counted above n = 0.
 def xWinding(decode, n):
-    return (LOOPS + f"def w503 : Sum Nat Nat := winding ({decode} {n})\n", "V2.LoopSpace.w503", ["--root", "lib"])
+    return (LOOPS + f"def w503 : Sum Nat Nat := winding ({decode} {n})\n", "Surface.LoopSpace.w503", ["--root", "lib"])
 
 for tag, decode in (("p", "decodePos"), ("n", "decodeNeg")):
     with ThreadPoolExecutor(4) as pool:

@@ -81,7 +81,7 @@ rests on an axiom that `allowed_assumptions` does not name. An allowed axiom is 
 module that rests on one says so. `fj_modules` declares these targets from the import graph.""",
     attrs = {
         "allowed_assumptions": attr.string_list(
-            doc = "Full names of axioms, such as V2.Demo.choice. One that nothing uses is an error.",
+            doc = "Full names of axioms, such as Surface.Demo.choice. One that nothing uses is an error.",
         ),
         "deps": attr.label_list(doc = "The modules it imports.", providers = [FjInfo]),
         "module": attr.string(doc = "The name in its `module` line; by default the target's."),

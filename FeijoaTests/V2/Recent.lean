@@ -54,7 +54,7 @@ private def unifySubst174BadSrc : String :=
 
 -- 59. PathP `sym`, `trans`, and `ap` annotate child subgoal metavariables before `.papp` (issue #157),
 --     so `.plam`-headed subgoal proofs (`rfl`, `intro <i>`, nested `sym`/`trans`/`ap`, `exact (<i> ...)`)
---     synthesize cleanly in the V1 kernel and round-trip through `--emit-v1`.
+--     synthesize cleanly in the V1 kernel and round-trip through `--emit-core`.
 private def pathTac157Src : String :=
   "module PathTac157\n\
    def s (n : Nat) : Nat := succ n\n\
@@ -144,7 +144,7 @@ private def tacHygiene156BadSrc : String :=
   | _ => false
 
 -- 61. Swan `Id` `sym`, `trans`, and `ap` annotate their `.idRec` scrutinee subgoal metavariables (#177),
---     so `rfl`/`idIn` subgoals synthesize cleanly in the V1 kernel and round-trip through `--emit-v1`.
+--     so `rfl`/`idIn` subgoals synthesize cleanly in the V1 kernel and round-trip through `--emit-core`.
 private def idTac177Src : String :=
   "module IdTac177\n\
    def s (n : Nat) : Nat := succ n\n\

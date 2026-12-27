@@ -1,8 +1,8 @@
-module V2.Hopf
+module Surface.Hopf
 
 import Foundations.Prelude
 import Foundations.Equiv
-import V2.LoopSpace
+import Surface.LoopSpace
 
 -- ============================================================================
 -- The Cubical Hopf Fibration `Hopf : S² -> U 0` & Internal `π₂(S²) ≠ 0`
