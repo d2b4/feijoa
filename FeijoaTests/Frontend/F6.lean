@@ -8,7 +8,7 @@ open Feijoa.CoreText
 private def modName (parts : List String) : ModName :=
   parts.map String.toList
 
-/-! ## Fragment `F6a` (`M10.2`) `V1` Set Quotients Surface Pipeline -/
+/-! ## Fragment `F6a` (`M10.2`) Set Quotients Core Pipeline -/
 
 private def f6aFrontSrc : List Char :=
   ("module Examples.F6aSurface\n" ++
@@ -92,7 +92,7 @@ private def f6aBadUnboundDimSrc : List Char :=
    | .error (.inModule m (.unknownDimVar _ _)) => m == modName ["Examples", "F6aBadDim"]
    | _ => false)
 
-/-! ## Fragment `F6b` (`M10.4b`) `V1` Homotopy Pushouts Surface Pipeline -/
+/-! ## Fragment `F6b` (`M10.4b`) Homotopy Pushouts Core Pipeline -/
 
 private def f6bFrontSrc : List Char :=
   ("module Examples.F6bSurface\n" ++

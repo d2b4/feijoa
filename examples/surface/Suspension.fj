@@ -1,4 +1,4 @@
-module V2.Suspension
+module Surface.Suspension
 
 import Foundations.Prelude
 

@@ -1,4 +1,4 @@
-module V2.Quotient
+module Surface.Quotient
 
 import Foundations.Prelude
 

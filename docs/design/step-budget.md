@@ -1,7 +1,7 @@
 # Design Note: Deterministic Kernel Step Budget (`D10` Follow-Up)
 
 **Status:** Design note (`PLAN.md` Phase 11 follow-up; no kernel changes landed yet).  
-**Related:** [`kernel.md`](kernel.md), [`v3-tooling.md`](v3-tooling.md), `Main.lean` (`--timeout-ms`, `--fuel`). [ADR-22](../decisions.md#adr-22-cost-proofs-on-a-single-monadic-source) (#124) rejected this note's Option 1 for cost proofs and proved per-function step counts on one monadic source instead; [ADR-25](../decisions/adr-25-retire-monadtick.md) (#389) retired those counts, and names a step budget built here as what would bring counting back.
+**Related:** [`kernel.md`](kernel.md), [`agent-tooling.md`](agent-tooling.md), `Main.lean` (`--timeout-ms`, `--fuel`). [ADR-22](../decisions.md#adr-22-cost-proofs-on-a-single-monadic-source) (#124) rejected this note's Option 1 for cost proofs and proved per-function step counts on one monadic source instead; [ADR-25](../decisions/adr-25-retire-monadtick.md) (#389) retired those counts, and names a step budget built here as what would bring counting back.
 
 ---
 
@@ -104,5 +104,5 @@ Add an optional step counter **only** if a concrete workload requires determinis
 
 **Recommend Option 3 for Phase 11 (do not churn the kernel right now).**
 
-1. **Cost/benefit today:** Threading `remSteps` through all 17 kernel files touches `Eval/Mono.lean`, `Conv/Mono.lean`, `Complete.lean`, `Eval/Sound.lean`, `Conv/Sound*.lean`, `Check.lean`, and all downstream `Audit.lean` pins, and risks regressing the Phase 11.3 cold-batch speedups via extra allocations on every `whnf`/`conv` call. Meanwhile, all real libraries (`lib/` 13 modules in `1.21 s` V2 / `745 ms` `--v1-strict`, all 12 `examples/v2/` modules) check comfortably inside the default depth `fuel = 1024`, and `--timeout-ms` already protects callers against adversarial inputs.
+1. **Cost/benefit today:** Threading `remSteps` through all 17 kernel files touches `Eval/Mono.lean`, `Conv/Mono.lean`, `Complete.lean`, `Eval/Sound.lean`, `Conv/Sound*.lean`, `Check.lean`, and all downstream `Audit.lean` pins, and risks regressing the Phase 11.3 cold-batch speedups via extra allocations on every `whnf`/`conv` call. Meanwhile, all real libraries (`lib/` 13 modules in `1.21 s` by default / `745 ms` `--v1-strict`, all 12 `examples/surface/` modules) check comfortably inside the default depth `fuel = 1024`, and `--timeout-ms` already protects callers against adversarial inputs.
 2. **Trigger to revisit (implement Option 1):** Revisit when Feijoa needs deterministic, host-independent rejection of adversarial inputs (e.g., an untrusted web playground, automated grading harness, or cross-host proof-checking benchmark requiring reproducible resource limits). When triggered, follow the Option 1 checklist above (`StepOutcome` with `s₁' ≤ s₂'` monotonicity invariant, plus step accounting inside `whnfTm` and `convTmStep`).

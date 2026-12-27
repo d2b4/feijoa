@@ -96,8 +96,8 @@ lean_build_test(
 # README quick start, step 4: a program extracted from a checked proof, run on JSON input.
 feijoa_binary(
     name = "wind_pos3",
-    entry = "V2.LoopSpace.windDecodePos3",
-    module = "//examples:V2.LoopSpace",
+    entry = "Surface.LoopSpace.windDecodePos3",
+    module = "//examples:Surface.LoopSpace",
 )
 
 output_test(

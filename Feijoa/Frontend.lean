@@ -16,6 +16,6 @@ import Feijoa.Frontend.V2
 - `Feijoa.Frontend.V2` — the surface language: lexer, parser, import-graph loader, elaborator,
   validator, and the core printer
 
-The core language has no text format: the elaborator builds `SModule`s, and `feijoa check --emit-v1`
+The core language has no text format: the elaborator builds `SModule`s, and `feijoa check --emit-core`
 prints them for a reader, but nothing reads them back.
 -/

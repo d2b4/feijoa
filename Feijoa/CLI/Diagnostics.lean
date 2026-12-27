@@ -352,10 +352,10 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
         message := s!"ambiguous unqualified name '{nameToString name}'; qualify with its module name" }
   | .expectedType sp =>
       { severity := .error, stage := .resolve, code := "EXPECTED_TYPE", span := some sp,
-        message := "expression is not a valid V1 type" }
+        message := "expression is not a valid core type" }
   | .expectedTerm sp =>
       { severity := .error, stage := .resolve, code := "EXPECTED_TERM", span := some sp,
-        message := "expression is not a valid V1 term" }
+        message := "expression is not a valid core term" }
   | .kernelError sp mod decl kerr =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -375,9 +375,9 @@ def diagnosticOfV2ValErr : V2.V2ValErr → Diagnostic
   | .stmtMismatch mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
-      { severity := .error, stage := .validate, code := "V2_STMT_MISMATCH",
+      { severity := .error, stage := .validate, code := "SURFACE_STMT_MISMATCH",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"elaborated V1 type skeleton does not match V2 source statement for '{dStr}'" }
+        message := s!"elaborated core type skeleton does not match the source statement for '{dStr}'" }
   | .namedHole mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -387,9 +387,9 @@ def diagnosticOfV2ValErr : V2.V2ValErr → Diagnostic
   | .bodyMismatch mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
-      { severity := .error, stage := .validate, code := "V2_BODY_MISMATCH",
+      { severity := .error, stage := .validate, code := "SURFACE_BODY_MISMATCH",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"elaborated V1 body skeleton does not match V2 source definition for '{dStr}'" }
+        message := s!"elaborated core body skeleton does not match the source definition for '{dStr}'" }
   | .tacticInTransparentDef mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -398,17 +398,17 @@ def diagnosticOfV2ValErr : V2.V2ValErr → Diagnostic
         message := s!"tactic block 'by \{ ... }' is forbidden in transparent def '{dStr}'; use 'theorem' or 'opaque'" }
   | .moduleHeaderMismatch mod =>
       let mStr := modNameToString mod
-      { severity := .error, stage := .validate, code := "V2_MODULE_HEADER_MISMATCH",
+      { severity := .error, stage := .validate, code := "SURFACE_MODULE_HEADER_MISMATCH",
         moduleName := some mStr,
-        message := s!"elaborated V1 module header or imports do not match V2 module '{mStr}'" }
+        message := s!"elaborated core module header or imports do not match module '{mStr}'" }
   | .declCountMismatch mod =>
       let mStr := modNameToString mod
-      { severity := .error, stage := .validate, code := "V2_DECL_COUNT_MISMATCH",
+      { severity := .error, stage := .validate, code := "SURFACE_DECL_COUNT_MISMATCH",
         moduleName := some mStr,
-        message := s!"elaborated V1 declaration count does not match V2 module '{mStr}'" }
+        message := s!"elaborated core declaration count does not match module '{mStr}'" }
   | .moduleCountMismatch =>
-      { severity := .error, stage := .validate, code := "V2_MODULE_COUNT_MISMATCH",
-        message := "elaborated V1 module count does not match parsed V2 module graph" }
+      { severity := .error, stage := .validate, code := "SURFACE_MODULE_COUNT_MISMATCH",
+        message := "elaborated core module count does not match the parsed module graph" }
 
 def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
   | .outOfFuel mod decl sp =>
@@ -416,7 +416,7 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "OUT_OF_FUEL",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"V2 elaborator fuel exhausted while elaborating '{dStr}'", kind := .resource }
+        message := s!"elaborator fuel exhausted while elaborating '{dStr}'", kind := .resource }
   | .unsolvedHole mod decl sp hole =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -511,67 +511,67 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_PI",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a function type (Pi) during V2 elaboration of '{dStr}'" }
+        message := s!"expected a function type (Pi) during elaboration of '{dStr}'" }
   | .expectedSigma mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_SIGMA",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a pair type (Sigma) during V2 elaboration of '{dStr}'" }
+        message := s!"expected a pair type (Sigma) during elaboration of '{dStr}'" }
   | .expectedPath mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_PATH",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a path type (PathP) during V2 elaboration of '{dStr}'" }
+        message := s!"expected a path type (PathP) during elaboration of '{dStr}'" }
   | .expectedSum mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_SUM",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a sum type (Sum) during V2 elaboration of '{dStr}'" }
+        message := s!"expected a sum type (Sum) during elaboration of '{dStr}'" }
   | .expectedList mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_LIST",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a list type (List) during V2 elaboration of '{dStr}'" }
+        message := s!"expected a list type (List) during elaboration of '{dStr}'" }
   | .expectedSusp mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_SUSP",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a suspension type (Susp) during V2 elaboration of '{dStr}'" }
+        message := s!"expected a suspension type (Susp) during elaboration of '{dStr}'" }
   | .expectedTrunc mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_TRUNC",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a propositional truncation type (Trunc) during V2 elaboration of '{dStr}'" }
+        message := s!"expected a propositional truncation type (Trunc) during elaboration of '{dStr}'" }
   | .expectedId mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_ID",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected an identity type (Id) during V2 elaboration of '{dStr}'" }
+        message := s!"expected an identity type (Id) during elaboration of '{dStr}'" }
   | .expectedQuot mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_QUOT",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a set quotient type (Quot) during V2 elaboration of '{dStr}'" }
+        message := s!"expected a set quotient type (Quot) during elaboration of '{dStr}'" }
   | .expectedPushout mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_PUSHOUT",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a homotopy pushout type (Pushout) during V2 elaboration of '{dStr}'" }
+        message := s!"expected a homotopy pushout type (Pushout) during elaboration of '{dStr}'" }
   | .expectedStruct mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_STRUCT",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a structure type for field projection during V2 elaboration of '{dStr}'" }
+        message := s!"expected a structure type for field projection during elaboration of '{dStr}'" }
   | .unknownField mod decl sp sName field =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -595,7 +595,7 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NOT_UNIVERSE",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a universe type U l during V2 elaboration of '{dStr}'" }
+        message := s!"expected a universe type U l during elaboration of '{dStr}'" }
   | .cannotInfer mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

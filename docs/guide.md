@@ -1,8 +1,8 @@
 # Feijoa User & Agent Guide
 
-This guide is a practical, example-driven handbook for writing, checking, proving, and extracting programs in **Feijoa** (`.fj` files, `V2` surface language over the verified `F1`–`F6b` Cartesian cubical kernel).
+This guide is a practical, example-driven handbook for writing, checking, proving, and extracting programs in **Feijoa** (`.fj` files, the surface language over the verified `F1`–`F6b` Cartesian cubical kernel).
 
-For formal typing rules, grammar, metatheory, and trust boundaries, see the technical specs under [docs/design/README.md](design/README.md) ([surface grammar](design/surface-grammar.md), [rule sheet](design/rule-sheet.md), [`V2` elaborator](design/v2-elaborator.md), [`V3` tooling & LSP](design/v3-tooling.md), [extraction](design/extraction.md)).
+For formal typing rules, grammar, metatheory, and trust boundaries, see the technical specs under [docs/design/README.md](design/README.md) ([surface grammar](design/surface-grammar.md), [rule sheet](design/rule-sheet.md), [elaborator](design/elaborator.md), [agent tooling & LSP](design/agent-tooling.md), [extraction](design/extraction.md)).
 
 ---
 
@@ -22,19 +22,19 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 
 **Shadowing and `let`.** A non-dependent `let` whose RHS mentions a variable that a later binder shadows (`let y := a in fun (a : Bool) => y`) is lowered automatically to a capture-avoiding annotated β-redex (`Phase 11.2`). When a `let`'s value is used in a dependent type position under a shadowing binder, Feijoa refuses with `NAME_CAPTURE` and asks you to rename one of the binders; it never checks a different program than the one you wrote. Names such as `_ih2` or `_m3` are ordinary identifiers: the binders the elaborator generates avoid them.
 
-**Import controls (`V2`).** `import` lines support selective, excluding, qualified, and aliased forms (`qualified`, `as`, and `hiding` are contextual and remain ordinary identifiers elsewhere):
+**Import controls.** `import` lines support selective, excluding, qualified, and aliased forms (`qualified`, `as`, and `hiding` are contextual and remain ordinary identifiers elsewhere):
 `import Mod`, `import Mod as Alias`, `import Mod (a, b)`, `import Mod as Alias (a, b)`, `import Mod hiding (a, b)`, `import Mod as Alias hiding (a, b)`, `import qualified Mod`, and `import qualified Mod as Alias`. Conflicting aliases are rejected at parse time, and misspelled names in `(a, b)` or `hiding (a, b)` are rejected statically with `UNKNOWN_IMPORT_NAME`.
 
 ```sh
-# Check a module and all transitive imports (default V2 pipeline)
-.bazel/bin/bin/feijoa check --root lib examples/v2/LoopSpace.fj
+# Check a module and all transitive imports (default pipeline)
+.bazel/bin/bin/feijoa check --root lib examples/surface/LoopSpace.fj
 
 # Inspect open ?holes and unfinished `by { ... }` tactic goals (human or --json). NatList has none, so this
 # reports a successful check; §2 shows an unfinished proof and its completion
-.bazel/bin/bin/feijoa check --root lib --goals examples/v2/NatList.fj
+.bazel/bin/bin/feijoa check --root lib --goals examples/surface/NatList.fj
 
 # Print the fully explicit core module that the kernel checked (for reading; Feijoa does not read it back)
-.bazel/bin/bin/feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj
+.bazel/bin/bin/feijoa check --root lib --emit-core lib/Foundations/Prelude.fj
 
 # Elaborate one module at a time and store the result, then check from the stored core. `elaborate`
 # checks nothing. `check --core` runs the full check: matcher and kernel, on every module
@@ -65,10 +65,10 @@ Zero external dependencies (Python 3 stdlib only); auto-starts one background da
 
 ```sh
 # Check a file (auto-syncs any modified workspace imports from disk)
-python3 tools/feijoa-lsp-ctl.py check examples/v2/Identity.fj
+python3 tools/feijoa-lsp-ctl.py check examples/surface/Identity.fj
 
 # Speculatively probe a new lemma in memory WITHOUT editing disk (~7-10 ms warm!)
-python3 tools/feijoa-lsp-ctl.py try examples/v2/Identity.fj \
+python3 tools/feijoa-lsp-ctl.py try examples/surface/Identity.fj \
   --append 'theorem demo (b : Bool) : Id Bool (notBool (notBool b)) b := by { cases b }'
 
 # -> try[goals] ... with two open goals, one per branch:
@@ -76,11 +76,11 @@ python3 tools/feijoa-lsp-ctl.py try examples/v2/Identity.fj \
 #      |- Id Bool (notBool (notBool false)) false
 
 # Close both branches; the probe now reports try[ok]
-python3 tools/feijoa-lsp-ctl.py try examples/v2/Identity.fj \
+python3 tools/feijoa-lsp-ctl.py try examples/surface/Identity.fj \
   --append 'theorem demo (b : Bool) : Id Bool (notBool (notBool b)) b := by { cases b; rfl; rfl }'
 
 # Inspect live cubical goals (?holes and unfinished tactic states) of the file as saved
-python3 tools/feijoa-lsp-ctl.py goals examples/v2/Identity.fj
+python3 tools/feijoa-lsp-ctl.py goals examples/surface/Identity.fj
 
 # Stop the workspace daemon cleanly (or `--all` for every running daemon)
 python3 tools/feijoa-lsp-ctl.py stop
@@ -90,11 +90,11 @@ python3 tools/feijoa-lsp-ctl.py stop
 
 ### Zero-dependency MCP stdio server (`tools/feijoa-mcp.py`)
 
-Register `python3 tools/feijoa-mcp.py --root <dir>` with any MCP-capable agent to expose 3 native tools backed by a persistent `feijoa lsp` worker: `feijoa_check`, `feijoa_goals`, and `feijoa_try_edit`. Both `tools/` bridges sit 100% outside Feijoa's soundness TCB ([docs/design/v3-tooling.md](design/v3-tooling.md#45-agent-usable-bridges-tools-milestone-m76)); always run batch `feijoa check` (or `bash scripts/verify.sh`) before committing.
+Register `python3 tools/feijoa-mcp.py --root <dir>` with any MCP-capable agent to expose 3 native tools backed by a persistent `feijoa lsp` worker: `feijoa_check`, `feijoa_goals`, and `feijoa_try_edit`. Both `tools/` bridges sit 100% outside Feijoa's soundness TCB ([docs/design/agent-tooling.md](design/agent-tooling.md#45-agent-usable-bridges-tools-milestone-m76)); always run batch `feijoa check` (or `bash scripts/verify.sh`) before committing.
 
 ---
 
-## 3. `V2` Surface Language Essentials
+## 3. Surface Language Essentials
 
 ### Modules, imports, and declarations
 
@@ -132,10 +132,10 @@ Declaration kinds carry strict semantic roles:
 - **Binders & arrows:** `(x y : A)` declares explicit parameters; `{A : U u}` declares implicit parameters solved by face-monotonic Miller unification. Use `@name` to pass implicit arguments explicitly. Implicit and instance parameters are inserted wherever a call reaches them, also after its last explicit argument: with `def mk (n : Nat) {m : Nat} : m = m`, `mk zero` stands for `@mk zero _` (#408), unless the expected type is itself an implicit or instance `Pi`. An implicit that a hypothesis's type mentions inside a definition, such as `op` in `{op : Nat -> Nat -> Nat} (h : IsU op)`, is inferred from the argument written at that definition (`h : IsU add` gives `op := add`) when comparing the two unfoldings does not determine it. If the definition is not injective in that argument (two different arguments give equal unfoldings), a later argument may ask for a different value than the one inferred, and the kernel reports a type mismatch; pass the implicit with `@` in that case.
 - **Non-dependent shorthands:** `A -> B` (`Pi (_ : A) -> B`), `A * B` (`Sigma (_ : A) * B`), `Path A a b` (`PathP (_. A) a b`), `a =[A] b` (`Path A a b`), and `a = b` (inferred `Path _ a b`).
 - **Universe polymorphism (`.{u, v}`):** Declare universe parameters on any `def`/`theorem`/`opaque`/`axiom` using `.{u, v}`. Level expressions support `0`, `1`, `u`, `succ l`, and `max l1 l2`. Level arguments are inferred automatically when constrained by context, or passed explicitly as `ua.{1}`, `Equiv.{u, v}`, `Lift.{0, 1}`.
-- **Automatic `El`/`lift`/code coercion:** `V2` automatically inserts `El`, `lift`, and universe code constructors (`cNat`, `cPi`, `cSigma`, `cPathP`, `cId`, `cSusp`, `cTrunc`, `cQuot`, `cPushout`, etc.) when bridging between types (`Ty`) and universe codes (`U l`). Inside explicit code-level telescopes like `Equiv`, writing `cPi`/`cSigma`/`cPathP` stays explicit and unambiguous.
+- **Automatic `El`/`lift`/code coercion:** The elaborator automatically inserts `El`, `lift`, and universe code constructors (`cNat`, `cPi`, `cSigma`, `cPathP`, `cId`, `cSusp`, `cTrunc`, `cQuot`, `cPushout`, etc.) when bridging between types (`Ty`) and universe codes (`U l`). Inside explicit code-level telescopes like `Equiv`, writing `cPi`/`cSigma`/`cPathP` stays explicit and unambiguous.
 - **Local bindings:** `let x := e in body` or `let x : A := e in body` preserves sharing for non-dependent uses and expands cleanly when `x` appears in dependent types.
 - **Wildcards in `fun` and `intro`:** Unannotated and annotated lambdas accept wildcard `_` binders (`fun _ _ => <i> tt`, `fun x _ => emptyRec _ x`, `by { intro x _; ... }`), elaborated to capture-free fresh binders `_w<k>` and validated without shadowing in `Validate.lean`. `_` in expression position remains a metavariable placeholder (`emptyRec _ e`).
-- **Named structures (`structure ... extends ... where ... end`) and `.field` projections:** Declare records and inheritance hierarchies over right-nested dependent `Σ` types with zero kernel changes (see [`examples/v2/Algebra.fj`](../examples/v2/Algebra.fj)). Each `structure S ... where f1 : A1; ... end` generates `S`, constructor `S_mk`, and projections `S_<field>` (plus parent projections `S_toParent` for `extends`); postfix `e.field` resolves through unambiguous parent chains and lowers to qualified `M.S_<field>` calls.
+- **Named structures (`structure ... extends ... where ... end`) and `.field` projections:** Declare records and inheritance hierarchies over right-nested dependent `Σ` types with zero kernel changes (see [`examples/surface/Algebra.fj`](../examples/surface/Algebra.fj)). Each `structure S ... where f1 : A1; ... end` generates `S`, constructor `S_mk`, and projections `S_<field>` (plus parent projections `S_toParent` for `extends`); postfix `e.field` resolves through unambiguous parent chains and lowers to qualified `M.S_<field>` calls.
 - **Instance binders `[R : C ...]` (ADR-19 stage 1; [design note](design/instance-args.md)):** In a declaration's parameters or a section `variable` line, `[R : IsRing.{u} plus mult z o neg]` declares a parameter whose type is a structure (a class). A call leaves it out: `ring_mult_0_l x` for `ring_mult_0_l [R : IsRing ...] (x : A)`. Once the declaration is elaborated, the elaborator fills each such slot from the hypotheses in scope and their parent projections, that is, projections whose type is again a structure (`OR.ordered_ring_ring` for an `IsRing` slot under `[OR : IsOrderedRing ...]`), matching types up to conversion. It needs exactly one match, except that among candidates of one type whose class has an `ishprop_*` proof it takes a shortest path; two hypotheses that both match are never chosen between. The recursion hypothesis of a `match` step is not a candidate. A hypothesis that an inner binder of the same name shadows still is one, so renaming an inner binder never changes which candidates there are, and a fill rooted at it is reported as `NAME_CAPTURE`. Pass a slot yourself with `f {{e}}`, or with `@f` and every argument. A self-call in a structurally recursive declaration passes its own instance parameter. The validator admits a filled slot only when it holds a hypothesis or a structure projection of an admitted fill (`checkV2InstFill_sound`).
 - **Declared instances (ADR-19 stage 3):** `instance def name {...} [P : C1 ...] : C ... := body` declares a candidate for the search. Its binders are implicit or instance ones and its type is a class; anything else is `INSTANCE_DECL_SHAPE`. `instance` is a keyword. The search takes the first tier with a match: tier 1 is the hypotheses and their parent projections above, tier 2 the declared instances without instance binders, and tier 3 those with, each premise filled from tier 1, one level deep; tiers 2 and 3 include the instances' parent projections. Within the tier the one-match rule above applies. Under `[C : IsCommutativeRing ...]`, `commonoid_interchange a b c d` takes `iscommutativemonoid_mult_iscommutativering C` from tier 3 ([`tests/instance-args/Hierarchy/Ring.fj`](../tests/instance-args/Hierarchy/Ring.fj)). The validator admits such a fill only as a global declared `instance def` in the current or an imported module, applied to admitted fills at its instance binders (`V2InstFill.inst`). The `lib/` modules ported before `M12.4` (#405) take their structures explicitly, and [`tests/instance-args/`](../tests/instance-args/) holds seven of the `lib/Hierarchy` ones ported to instance arguments; `M12.4`'s modules use them, and [`lib/Numbers/RationalsMinMax.fj`](../lib/Numbers/RationalsMinMax.fj) declares instances that its lemmas find by search.
 - **Methods (ADR-19 stage 2):** An unqualified field name of a structure is that field's projection with its structure argument an instance slot: under `[H : IsAbGroup.{u} op unit inv]`, `monoid_unit_l x` is `IsMonoid_monoid_unit_l H.toIsGroup.toIsMonoid x`, filled as any slot is, and `group_inv_l {{H.toIsGroup}} x` passes it. A local binder or a global of the same name comes first. When several structures in the current or an imported module declare the field, the name is no method (`METHOD_AMBIGUOUS`); write `e.f`. `@f` takes no method; write `@S_f` with every argument. The validator admits a method only as its one structure's projection, with the receiver an admitted fill or the `{{e}}` the author wrote (`V2Matches.methodApp`).
@@ -196,8 +196,8 @@ A decimal numeral in term position is a `Nat` literal: `nat_pow 2 10 = 1024 := <
 
 Feijoa provides Swan's cubical Martin-Löf identity type alongside `PathP`:
 
-- **Formation & introduction:** `Id A a0 a1` (code `cId a a0 a1`), `idIn [φ] p` (where `p : Path A a0 a1` must be judgmentally constant under `φ`). Reflexivity is `reflId.{u} := idIn [0 = 0] (<i> x)` in [`examples/v2/Identity.fj`](../examples/v2/Identity.fj).
-- **Elimination (`idRec` / `J`) & strict β:** `idRec (y q. C) A a0 d p` (wrapped as `J.{u, v}` in `V2.Identity`) computes **strictly by `rfl`** on `reflId` even for non-regular motives (`S1`, `Susp`, `Trunc`, `U u`). `Id A a b` is equivalent to `Path A a b` (`V2.Identity.idEquivPath`) and does **not** satisfy UIP (`V2.Identity.loop_ne_refl_id`, plus semantic `Feijoa.Model.id_s1_not_uip`).
+- **Formation & introduction:** `Id A a0 a1` (code `cId a a0 a1`), `idIn [φ] p` (where `p : Path A a0 a1` must be judgmentally constant under `φ`). Reflexivity is `reflId.{u} := idIn [0 = 0] (<i> x)` in [`examples/surface/Identity.fj`](../examples/surface/Identity.fj).
+- **Elimination (`idRec` / `J`) & strict β:** `idRec (y q. C) A a0 d p` (wrapped as `J.{u, v}` in `Surface.Identity`) computes **strictly by `rfl`** on `reflId` even for non-regular motives (`S1`, `Susp`, `Trunc`, `U u`). `Id A a b` is equivalent to `Path A a b` (`Surface.Identity.idEquivPath`) and does **not** satisfy UIP (`Surface.Identity.loop_ne_refl_id`, plus semantic `Feijoa.Model.id_s1_not_uip`).
 
 ---
 
@@ -246,9 +246,9 @@ For `p : a = b`, `rewrite p` abstracts the rewritten subterm into a line `i. C[p
 
 ---
 
-## 6. Tour of the Unified `examples/v2/` Standard Library
+## 6. Tour of the Unified `examples/surface/` Standard Library
 
-All zero-assumption (`assumptions: []`) `V2` libraries form an acyclic graph rooted at one unified, universe-polymorphic **`Foundations.Prelude`**, which every file imports instead of redefining its contents (the examples may still repeat a small helper: `V2.NatList.add` and `V2.Quotient.add` have the same body). This section tours the examples; the ported library under `lib/` has its own guide, [lib/README.md](../lib/README.md), with its layout, naming conventions and gate. `Foundations.Prelude` and `Foundations.Equiv` live in [`lib/Foundations/`](../lib/Foundations/), the library's foundations (moved from `examples/v2/` in milestone `M12.1`), so a file in `examples/v2/` is checked with `--root lib`:
+All zero-assumption (`assumptions: []`) libraries form an acyclic graph rooted at one unified, universe-polymorphic **`Foundations.Prelude`**, which every file imports instead of redefining its contents (the examples may still repeat a small helper: `Surface.NatList.add` and `Surface.Quotient.add` have the same body). This section tours the examples; the ported library under `lib/` has its own guide, [lib/README.md](../lib/README.md), with its layout, naming conventions and gate. `Foundations.Prelude` and `Foundations.Equiv` live in [`lib/Foundations/`](../lib/Foundations/), the library's foundations (moved from `examples/surface/` in milestone `M12.1`), so a file in `examples/surface/` is checked with `--root lib`:
 
 - **[`lib/Foundations/Prelude.fj`](../lib/Foundations/Prelude.fj) (`Foundations.Prelude`):**
   - Polymorphic path algebra & connections: `refl.{u}`, `sym.{u}`, `trans.{u}`, `ap.{u, v}`, `transport.{u, v}`, `funext.{u, v}`, `coeCancel.{u}`, `conn0.{u}`, `conn1.{u}`.
@@ -256,18 +256,18 @@ All zero-assumption (`assumptions: []`) `V2` libraries form an acyclic graph roo
   - Closure & dependent-pair lemmas: `Singleton.{u}`, `isContrSingleton.{u}`, `isPropOfIsContr.{u}`, `isPropEmpty`, `isPropUnit`, `isPropPi.{u, v}`, `isPropProd.{u, v}`, `sigmaPath.{u, v}`, `isPropSigma.{u, v}`, `isSetOfIsProp.{u}`, `propEquiv.{u, v}`.
   - Cross-level lifting: `Lift.{u, v}`, `liftIn.{u, v}`, `liftOut.{u, v}`, `liftEquiv.{u, v}`.
   - Booleans & Naturals: `notBool`, `notInvol`, `notCoh`, `negEquiv`, `uaNeg`, `boolDisc`, `true_ne_false`, `isSetBool`, and constructive `NatCode`/`isSetNat`.
-- **[`examples/v2/NatList.fj`](../examples/v2/NatList.fj) (`V2.NatList`):** Natural-number arithmetic (`add_comm`, certified `certAddComm`) and universe-polymorphic `List` functions/theorems (`length.{u}`, `append.{u}`, `map.{u, v}`, `reverse.{u}`, `flatten.{u}`, `append_nil_right.{u}`, `append_assoc.{u}`, `length_append.{u}`, `length_map.{u, v}`, certified `certAppend`).
-- **[`examples/v2/LoopSpace.fj`](../examples/v2/LoopSpace.fj) (`V2.LoopSpace`):** Complete zero-assumption proof of the fundamental group of the circle **`Ω¹(S¹) ≃ ℤ`** (`loopSpaceEquiv`), constructive `isSetInt`, object-language `¬ UIP` (`loop_ne_refl`), and extractable winding-number computations.
-- **[`examples/v2/Suspension.fj`](../examples/v2/Suspension.fj) (`V2.Suspension`):** `Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, 2-sphere `S² := Susp S¹` and `surf`, `coeSusp` over `uaNeg`, and certified `certSuspEmptyBit`.
-- **[`examples/v2/Truncation.fj`](../examples/v2/Truncation.fj) (`V2.Truncation`):** `isPropTrunc`, `truncRecProp`, `truncInd`, `Trunc (Trunc A) ≃ Trunc A`, `Trunc Empty ≃ Empty`, `Trunc Unit ≃ Unit`, `Trunc (A * B) ≃ Trunc A * Trunc B`, `Exists`, `isSurj`/`surjComp`, `coeTrunc` over `uaNeg`, and certified Singleton extractions `certTruncBit`/`certTruncTwo`.
-- **[`examples/v2/UniversePoly.fj`](../examples/v2/UniversePoly.fj) (`V2.UniversePoly`):** Higher-universe univalence **`ua.{1}` on `U 0` (`uaLiftU0`) and `U 0 * U 0` (`uaSwapU0`)**, cross-level `isPropLiftUnit`/`liftUnitEquivUnit`, and certified native C `certPolyUA`/`certPolyLiftNat`.
-- **[`examples/v2/Identity.fj`](../examples/v2/Identity.fj) (`V2.Identity`):** Polymorphic Swan `reflId.{u}` & `J.{u, v}`, strict judgmental `J_beta` on non-regular motives (`S1`, `Susp`, `Trunc`, `U u`), polymorphic `qinvToEquiv.{u, v}`, **`Id A a b ≃ PathP (_. A) a b` (`idEquivPath`)**, `funextId`, `uaId`/`uaId_beta`, object-language `¬ UIP` for `Id` (`loop_ne_refl_id`), and certified native C `certIdAdd`/`certIdNotByUA`.
+- **[`examples/surface/NatList.fj`](../examples/surface/NatList.fj) (`Surface.NatList`):** Natural-number arithmetic (`add_comm`, certified `certAddComm`) and universe-polymorphic `List` functions/theorems (`length.{u}`, `append.{u}`, `map.{u, v}`, `reverse.{u}`, `flatten.{u}`, `append_nil_right.{u}`, `append_assoc.{u}`, `length_append.{u}`, `length_map.{u, v}`, certified `certAppend`).
+- **[`examples/surface/LoopSpace.fj`](../examples/surface/LoopSpace.fj) (`Surface.LoopSpace`):** Complete zero-assumption proof of the fundamental group of the circle **`Ω¹(S¹) ≃ ℤ`** (`loopSpaceEquiv`), constructive `isSetInt`, object-language `¬ UIP` (`loop_ne_refl`), and extractable winding-number computations.
+- **[`examples/surface/Suspension.fj`](../examples/surface/Suspension.fj) (`Surface.Suspension`):** `Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, 2-sphere `S² := Susp S¹` and `surf`, `coeSusp` over `uaNeg`, and certified `certSuspEmptyBit`.
+- **[`examples/surface/Truncation.fj`](../examples/surface/Truncation.fj) (`Surface.Truncation`):** `isPropTrunc`, `truncRecProp`, `truncInd`, `Trunc (Trunc A) ≃ Trunc A`, `Trunc Empty ≃ Empty`, `Trunc Unit ≃ Unit`, `Trunc (A * B) ≃ Trunc A * Trunc B`, `Exists`, `isSurj`/`surjComp`, `coeTrunc` over `uaNeg`, and certified Singleton extractions `certTruncBit`/`certTruncTwo`.
+- **[`examples/surface/UniversePoly.fj`](../examples/surface/UniversePoly.fj) (`Surface.UniversePoly`):** Higher-universe univalence **`ua.{1}` on `U 0` (`uaLiftU0`) and `U 0 * U 0` (`uaSwapU0`)**, cross-level `isPropLiftUnit`/`liftUnitEquivUnit`, and certified native C `certPolyUA`/`certPolyLiftNat`.
+- **[`examples/surface/Identity.fj`](../examples/surface/Identity.fj) (`Surface.Identity`):** Polymorphic Swan `reflId.{u}` & `J.{u, v}`, strict judgmental `J_beta` on non-regular motives (`S1`, `Susp`, `Trunc`, `U u`), polymorphic `qinvToEquiv.{u, v}`, **`Id A a b ≃ PathP (_. A) a b` (`idEquivPath`)**, `funextId`, `uaId`/`uaId_beta`, object-language `¬ UIP` for `Id` (`loop_ne_refl_id`), and certified native C `certIdAdd`/`certIdNotByUA`.
 - **[`lib/Foundations/Equiv.fj`](../lib/Foundations/Equiv.fj) (`Foundations.Equiv`):** Full equivalence algebra (`equivFun`/`equivInv`/`equivSec`/`equivRet`, `pathToEquiv.{u}`, `compEquiv.{u, v, w}`, `invEquiv.{u, v}`, `uaIdEquiv.{u}`), retract closure of h-levels (`Retract.{u, v}`, `retractIsContr`/`retractIsProp`/`retractIsSet`, `equivIsContr`/`equivIsProp`/`equivIsSet`), `isPropIsContr`, `isPropIsProp`, `isPropIsSet`, `isPropIsEquiv`, `equivPath`, **Propositional Univalence** (`HProp.{u}`, `HSet.{u}`, `propUnivalence.{u}`, `hpropPath.{u}`, `hsetPath.{u}`), and certified `certCompNeg`.
-- **[`examples/v2/Hedberg.fj`](../examples/v2/Hedberg.fj) (`V2.Hedberg`):** Direct 1-`hcom` constant-endomap theorem (`isSetOfConstEndo.{u}`), `Dec.{u}`/`Discrete.{u}`, **polymorphic Hedberg's Theorem** (`hedberg.{u} : Discrete.{u} A -> isSet.{u} A`), decidable equality combinators (`decEmpty`, `decUnit`, `decBool`, `decNat`, `decSum.{u, v}`, `decProd.{u, v}`, `decList.{u}`), uniform `isSet` instances (`isSetList.{u}`, `isSetListNat`, `isSetIntHedberg`), and certified native C `certDecEqNat` / `certDecEqListNat`.
-- **[`examples/v2/Hopf.fj`](../examples/v2/Hopf.fj) (`V2.Hopf`):** Cartesian cubical circle multiplication `mulS1 : S1 -> S1 -> S1` & `rotEquiv : S1 -> Equiv.{0, 0} S1 S1`, the **Hopf fibration `Hopf : Susp S1 -> U 0`** (`S¹ → TotalHopf → S²`) via `ua.{0}`, meridian transport (`hopfTransportMerid`), clutching monodromy around `surfMerid`, internal zero-assumption proofs of **`π₂(S²) ≠ 0` (`surfMerid_ne_refl`)** and **non-triviality of `Hopf` (`hopf_not_const`)**, and certified `certHopfWinding` (`+1`).
-- **[`examples/v2/Quotient.fj`](../examples/v2/Quotient.fj) (`V2.Quotient`):** Set Quotients (`isSetQuot`, `quotRecSet`, `quotIndProp`, `quotMap`), `ParityQuot ≃ Bool`, quotient integers `ℤ := (Nat * Nat)/~` with abelian group laws, `zQuotEquivInt`, effectiveness `zQuot_effective`, and certified native C `certQuotParity`/`certZQuotDiff`.
-- **[`examples/v2/Algebra.fj`](../examples/v2/Algebra.fj) (`V2.Algebra`):** Named `structure`/`extends`/`.field` hierarchies (`IsPreorder → IsPoset → IsLattice`, `IsSemigroup → IsMonoid → IsGroup → IsAbGroup → IsRing`, data-carrying `Poset`/`Magma`, distinct `natAddMonoid`/`natMulMonoid` on `Nat`) and certified native C `certMonoidPow`/`certMonoidMul`.
-- **[`examples/v2/Pushout.fj`](../examples/v2/Pushout.fj) (`V2.Pushouts`):** Homotopy Pushouts (`Join`, `Wedge`, `Cofib`, `S³ := Join S¹ S¹`), `Pushout A B Empty ≃ Sum A B`, universe-polymorphic `Susp A ≃ Pushout Unit Unit A`, `Pushout Unit Unit Bool ≃ S¹`, `coePushout` transport along `uaNeg`, and certified native C `certPushoutBit`.
+- **[`examples/surface/Hedberg.fj`](../examples/surface/Hedberg.fj) (`Surface.Hedberg`):** Direct 1-`hcom` constant-endomap theorem (`isSetOfConstEndo.{u}`), `Dec.{u}`/`Discrete.{u}`, **polymorphic Hedberg's Theorem** (`hedberg.{u} : Discrete.{u} A -> isSet.{u} A`), decidable equality combinators (`decEmpty`, `decUnit`, `decBool`, `decNat`, `decSum.{u, v}`, `decProd.{u, v}`, `decList.{u}`), uniform `isSet` instances (`isSetList.{u}`, `isSetListNat`, `isSetIntHedberg`), and certified native C `certDecEqNat` / `certDecEqListNat`.
+- **[`examples/surface/Hopf.fj`](../examples/surface/Hopf.fj) (`Surface.Hopf`):** Cartesian cubical circle multiplication `mulS1 : S1 -> S1 -> S1` & `rotEquiv : S1 -> Equiv.{0, 0} S1 S1`, the **Hopf fibration `Hopf : Susp S1 -> U 0`** (`S¹ → TotalHopf → S²`) via `ua.{0}`, meridian transport (`hopfTransportMerid`), clutching monodromy around `surfMerid`, internal zero-assumption proofs of **`π₂(S²) ≠ 0` (`surfMerid_ne_refl`)** and **non-triviality of `Hopf` (`hopf_not_const`)**, and certified `certHopfWinding` (`+1`).
+- **[`examples/surface/Quotient.fj`](../examples/surface/Quotient.fj) (`Surface.Quotient`):** Set Quotients (`isSetQuot`, `quotRecSet`, `quotIndProp`, `quotMap`), `ParityQuot ≃ Bool`, quotient integers `ℤ := (Nat * Nat)/~` with abelian group laws, `zQuotEquivInt`, effectiveness `zQuot_effective`, and certified native C `certQuotParity`/`certZQuotDiff`.
+- **[`examples/surface/Algebra.fj`](../examples/surface/Algebra.fj) (`Surface.Algebra`):** Named `structure`/`extends`/`.field` hierarchies (`IsPreorder → IsPoset → IsLattice`, `IsSemigroup → IsMonoid → IsGroup → IsAbGroup → IsRing`, data-carrying `Poset`/`Magma`, distinct `natAddMonoid`/`natMulMonoid` on `Nat`) and certified native C `certMonoidPow`/`certMonoidMul`.
+- **[`examples/surface/Pushout.fj`](../examples/surface/Pushout.fj) (`Surface.Pushouts`):** Homotopy Pushouts (`Join`, `Wedge`, `Cofib`, `S³ := Join S¹ S¹`), `Pushout A B Empty ≃ Sum A B`, universe-polymorphic `Susp A ≃ Pushout Unit Unit A`, `Pushout Unit Unit Bool ≃ S¹`, `coePushout` transport along `uaNeg`, and certified native C `certPushoutBit`.
 
 ---
 
@@ -284,11 +284,11 @@ All zero-assumption (`assumptions: []`) `V2` libraries form an acyclic graph roo
 
 ### Compiling and running a standalone native binary
 
-Follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe), which extracts `V2.LoopSpace.windDecodePos3` and prints `{"inl":3}`. For the addition example, use `examples/v2/NatList.fj` with `--entry V2.NatList.certAddComm` in the native extraction step, then run the binary on `'[500000, 1]'` to get `500001`.
+Follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe), which extracts `Surface.LoopSpace.windDecodePos3` and prints `{"inl":3}`. For the addition example, use `examples/surface/NatList.fj` with `--entry Surface.NatList.certAddComm` in the native extraction step, then run the binary on `'[500000, 1]'` to get `500001`.
 
 ### Running an entry without compiling it (`--run`)
 
-`feijoa extract <file.fj> --entry <Mod.name> --run '<json-args>'` checks and extracts the entry, then evaluates it inside `feijoa` with the proved `CoreIR` evaluator and prints the result the native program would print; `--run -` reads the arguments from stdin. For example, `feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --run '[]'` prints `{"inl":3}`. No Lean text is printed, elaborated or compiled, so the run does not trust the printer, Lean's elaborator, `lean -c` or `leanc` for this program ([native-tcb.md](design/native-tcb.md)). Arguments that do not decode as the entry's inputs report `INVALID_RUN_INPUT` and exit `1`, as the native program does. `--run` cannot be combined with `--output`, `--verify` or `--stats`.
+`feijoa extract <file.fj> --entry <Mod.name> --run '<json-args>'` checks and extracts the entry, then evaluates it inside `feijoa` with the proved `CoreIR` evaluator and prints the result the native program would print; `--run -` reads the arguments from stdin. For example, `feijoa extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodePos3 --run '[]'` prints `{"inl":3}`. No Lean text is printed, elaborated or compiled, so the run does not trust the printer, Lean's elaborator, `lean -c` or `leanc` for this program ([native-tcb.md](design/native-tcb.md)). Arguments that do not decode as the entry's inputs report `INVALID_RUN_INPUT` and exit `1`, as the native program does. `--run` cannot be combined with `--output`, `--verify` or `--stats`.
 
 **JSON wire format:** Arguments are passed as a JSON array in `argv[1]` or on stdin (`[]` for 0-arg entries): `Unit` ↔ `null`, `Bool` ↔ `true`/`false`, `Nat` ↔ strict RFC 8259 unsigned integer (no leading zeros like `03`), `Pair` ↔ `[a, b]`, `Sum` ↔ `{"inl": a}` / `{"inr": b}`, `List` ↔ `[x1, x2, ...]`.
 
@@ -309,7 +309,7 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 | `INSTANCE_BINDER_NOT_CLASS` / `MISPLACED_INSTANCE_ARG` | `[x : T]` where `T` is not a structure; `{{e}}` where the next binder is not an instance binder, or after `@f` | Use `(x : T)` / `{x : T}`; drop the braces or move `{{e}}` to the instance position; under `@f` pass the instance plainly |
 | `UNSOLVED_LEVEL_META` | Polymorphic `.{u}` level argument not fixed by context (e.g. `ap` into a raw `Ty` path) | Supply explicit level arguments such as `ap.{0, 0}` or `ua.{1}` |
 | `META_SCOPE_ESCAPE` / `META_FACE_ESCAPE` | Metavariable would depend on a later local variable or face hypothesis | Move the placeholder inside the binder/face or annotate the outer type explicitly |
-| `REWRITE_MOTIVE_ILL_TYPED` | `rewrite p` attempted a UIP-dependent substitution | Reformulate using `PathP`/dependent transport or `J` (`V2.Identity`) |
+| `REWRITE_MOTIVE_ILL_TYPED` | `rewrite p` attempted a UIP-dependent substitution | Reformulate using `PathP`/dependent transport or `J` (`Surface.Identity`) |
 | `RING_FAILED` | `ring C` met a goal that is not an equation in `C`'s carrier, a `C` that is not an `IsCommutativeRing`, a missing `import Hierarchy.RingTactic` (or `Hierarchy.FieldTactic` on a field), a hypothesis not of the form `Path A t z -> Empty` for the field's carrier and zero, hypotheses with a commutative ring, or two sides with different normal forms; for the last it names an inverse whose argument has no non-zero hypothesis, or a compound denominator that would need clearing | Fix the named cause: pass the missing hypothesis, or rewrite the goal so the denominator cancels against itself |
 | `LINARITH_FAILED` | `linarith OF` met a goal that is not `lt`, `le` or `=` in `OF`'s carrier nor `Empty`, an `OF` that is not an `IsOrderedField`, a missing `import Hierarchy.LinarithTactic` or `Hierarchy.RingTactic`, a passed term whose type is not an order or equation over the carrier, or a goal that does not follow linearly from the hypotheses; for a strict goal it says when only the non-strict one follows | Pass the missing hypothesis as a term (`linarith OF, h`), weaken `lt` to `le`, or split the cases the goal needs (`linarith` does none) |
 | `TACTIC_IN_TRANSPARENT_DEF` | `by { ... }` used inside a transparent `def` | Change `def` to `theorem`/`opaque`, or write an explicit term/`match` body |

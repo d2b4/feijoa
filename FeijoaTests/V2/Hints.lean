@@ -103,7 +103,7 @@ private def m72TamperedBodyLib : SModule := mustParseV1
   | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
   | _ => false
 
--- 41e. Adversarial dropped-declaration hints rejected strictly (`V2_DECL_COUNT_MISMATCH` on root,
+-- 41e. Adversarial dropped-declaration hints rejected strictly (`SURFACE_DECL_COUNT_MISMATCH` on root,
 --      error on imported dep), and heal cleanly via re-elaboration in fallback mode
 private def m72DroppedDeclLib : SModule := mustParseV1
   "module M72Lib\n\

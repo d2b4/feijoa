@@ -47,7 +47,7 @@ Read only the documents relevant to your task:
 - **Codebase organization, workflow preferences, and verification gates:** [`docs/organization.md`](docs/organization.md)
 - **Fast layer-to-test routing & CLI/extraction test procedures:** [`docs/testing.md`](docs/testing.md)
 - **Architectural decisions and working assumptions (ADRs):** [`docs/decisions.md`](docs/decisions.md) (ADR-01 to ADR-23); ADR-24 on are files in [`docs/decisions/`](docs/decisions/README.md)
-- **Technical specifications:** [`docs/design/README.md`](docs/design/README.md) (routes to every design note, including `rule-sheet.md`, `kernel.md`, `correctness.md`, `extraction.md` and `v3-tooling.md`)
+- **Technical specifications:** [`docs/design/README.md`](docs/design/README.md) (routes to every design note, including `rule-sheet.md`, `kernel.md`, `correctness.md`, `extraction.md` and `agent-tooling.md`)
 - **Quality goals, and whether each is proved, gated or only measured:** [`docs/design/quality-goals.md`](docs/design/quality-goals.md)
 - **Works cited in the docs, and how to add one:** [`docs/bibliography.md`](docs/bibliography.md)
 - **Feijoa's names for things, the literature's names, and how to choose one:** [`docs/terminology.md`](docs/terminology.md)
@@ -58,7 +58,7 @@ Read only the documents relevant to your task:
 
 1. **Keep verified core functions total (avoid `partial`/`unsafe`).** *Why:* Lean treats `partial def` as opaque in its kernel, which blocks proving soundness theorems about it. Use structural recursion, well-founded recursion, or an explicit `fuel : Nat` returning `.outOfFuel`.
 2. **Track Lean axioms honestly.** *Why:* Silent `sorryAx`, `native_decide` (since Lean 4.35, one axiom with a `_native` name component per computation, which trusts the compiler), or unexpected `Classical.choice` undermine what a theorem claims to guarantee. Check `#print axioms` on claimed theorems; prefer `[propext, Quot.sound]` max in core kernel/token-parser/lowering proofs, and log any `Classical.choice` (e.g., from Lean `4.36.0` UTF-8 `String` operations or `F2`–`F3` semantic models) explicitly per [ADR-05](docs/decisions.md#adr-05-lean-axiom-policy).
-3. **Evolve one mainline codebase; isolate and retire experiments.** *Why:* Copying whole language rungs caused ~31% line duplication in Loquat before refactoring. Keep mainline `Feijoa/` as one evolving codebase across `F1`–`F5c` (`V1`/`V2`/`V3`). Place active spike code under `Feijoa/Experiments/` (never imported by `Feijoa.lean` or `Main.lean`), commit it at least once, name a commit that a fresh clone can fetch in the report's `Replay` line ([how](docs/organization.md#proof-of-concept-poc-lifecycle)), and only then delete it once the design graduates or is dropped. An uncommitted spike leaves a claim nobody can replay (PoC 8–11; Gate `[7/7]` now requires the `Replay` line).
+3. **Evolve one mainline codebase; isolate and retire experiments.** *Why:* Copying whole language rungs caused ~31% line duplication in Loquat before refactoring. Keep mainline `Feijoa/` as one evolving codebase across `F1`–`F5c`. Place active spike code under `Feijoa/Experiments/` (never imported by `Feijoa.lean` or `Main.lean`), commit it at least once, name a commit that a fresh clone can fetch in the report's `Replay` line ([how](docs/organization.md#proof-of-concept-poc-lifecycle)), and only then delete it once the design graduates or is dropped. An uncommitted spike leaves a claim nobody can replay (PoC 8–11; Gate `[7/7]` now requires the `Replay` line).
 4. **Keep dependency edges acyclic.** *Why:* Reverse imports (e.g., `Kernel` importing `Frontend` or `Model`) break modularity and leak axioms across layers. Follow the DAG in [`docs/organization.md`](docs/organization.md#codebase-layout-and-dependency-direction), or propose a DAG change with rationale if a design genuinely needs it.
 5. **Pair positive checks with negative tests.** *Why:* Soundness proofs catch implementation bugs inside verified code; negative tests catch specification omissions and CLI/driver bugs.
 6. **Keep single-source doc ownership & log trials.** *Why:* Repeating live counts or scope across overview pages causes drift. Let `PLAN.md` own active scope, `Feijoa/Audit.lean` + `scripts/verify.sh` own live theorem/file counts, `docs/design/extraction.md` own the native extraction TCB, and the research log own dated trials and reproducible measurements. Add a new trial as its own file in [`docs/research-log/`](docs/research-log/README.md) and a new ADR as its own file in [`docs/decisions/`](docs/decisions/README.md), without editing a shared index or summary table, and do not restate a feature's or fix's progress in `PLAN.md`, which changes only when phase scope, the active critical path or the risk register changes: parallel pull requests editing one shared Markdown list collided on every merge (#322; [organization.md](docs/organization.md#avoiding-merge-bottlenecks-across-workstreams)). `docs/bibliography.md` owns the details of each cited work. In Markdown, link to its entry relative to the citing file and put the section after the link, as in [Cohen et al.](docs/bibliography.md#cohen-et-al-2018) §4.5. If the entry is missing, follow the instructions at the top of the bibliography to add and check it first. An invariant the code relies on is stated in the doc comment beside that code, and a design note links to the definition instead of restating it. A recipe that takes more than one command, such as extracting a certificate and then checking it, lives in [`docs/testing.md`](docs/testing.md); the guide and this file link to it, and only the README quick start repeats it, so that a first reader can follow the quick start from top to bottom.
@@ -83,7 +83,7 @@ These rules apply to a pull request that changes a `.fj` file, the parser, elabo
 - its review names their version, and whoever merges checks that `git rev-parse origin/main:docs/statement-review-guidelines.md` prints the same one, and
 - its review names the pull request's last commit. A later commit needs a new review.
 
-The guidelines name the few changes that an agent leaves to the owner. [Changing the guidelines](docs/design/statement-changes.md#who-may-change-the-guidelines) takes two approvals of the new wording.
+For a theorem about Feijoa itself, and for a sentence of the specification or the quality goals that would promise less, a separate agent answers three questions in the guidelines, which say whether it or the owner decides. Whoever merges the pull request copies that agent's line `Decided without asking the owner:` into the message that tells the owner about the merge. [Changing the guidelines](docs/design/statement-changes.md#who-may-change-the-guidelines) takes two approvals of the new wording, and the owner's as well if it sends fewer changes to the owner or changes who decides.
 
 If the declaration belongs to a ported module, compare it with its source again and update its [ledger](lib/README.md#ledger) row.
 
@@ -94,15 +94,15 @@ Run from the repository root (see [`docs/testing.md`](docs/testing.md) for fast 
 ```sh
 bash scripts/verify.sh                         # full 7-gate build, tests, axiom audit, hygiene/DAG, gate self-tests, native extraction
 bash scripts/test-verify-gates.sh              # fast negative-control self-test for Gates [4/7], [5/7] and [7/7]
-bash scripts/bench.sh                          # reproducible V1/V2 CLI check, native C, and hot-loop univalence benchmarks
+bash scripts/bench.sh                          # reproducible CLI check, native C, and hot-loop univalence benchmarks
 bash scripts/verify-lib.sh                     # library gate for lib/ (Phase 12; conventions in lib/README.md)
 bash scripts/bazel.sh build //:Feijoa //:feijoa # build the mainline targets; the program is .bazel/bin/bin/feijoa
 bash scripts/bazel.sh test //:unit_tests       # run modular FeijoaTests/* suites in parallel
 bash scripts/bazel.sh test //...               # every Bazel test, reusing results whose inputs did not change
-.bazel/bin/bin/feijoa check --root lib examples/v2/LoopSpace.fj # check V2 Ω¹(S¹) ≃ ℤ proof (default V2 pipeline, assumptions: [])
+.bazel/bin/bin/feijoa check --root lib examples/surface/LoopSpace.fj # check the Ω¹(S¹) ≃ ℤ proof (assumptions: [])
 .bazel/bin/bin/feijoa check examples/Circle.fj
-.bazel/bin/bin/feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj
-.bazel/bin/bin/feijoa check --root lib --goals --json examples/v2/NatList.fj
+.bazel/bin/bin/feijoa check --root lib --emit-core lib/Foundations/Prelude.fj
+.bazel/bin/bin/feijoa check --root lib --goals --json examples/surface/NatList.fj
 # --verify extraction and its Lean check, and native compilation: docs/testing.md §3
 bash tests/extraction.sh                       # end-to-end CLI, LSP/MCP, --verify, prelude parity, and native C tests
 bash tests/boundaries.sh                       # renaming invariance, batch/agent verdict parity, import roots, LSP framing, socket dir, --timeout-ms
@@ -111,17 +111,17 @@ git diff --check
 
 ## Interactive `.fj` proof authoring via `feijoa lsp` (for agents)
 
-When authoring or debugging multi-declaration `.fj` files (e.g. `examples/v2/`), prefer the warm persistent LSP daemon or MCP bridge over cold batch `feijoa check --root lib` to reuse verified in-memory module and declaration prefixes (`~7–10 ms` tail checks on small files and 30–103 ms on three large library files, whose cold checks take 0.7–58 s: [measurements](docs/research-log/2026-12-25-quality-audit.md); reported lines and columns are **1-based**):
+When authoring or debugging multi-declaration `.fj` files (e.g. `examples/surface/`), prefer the warm persistent LSP daemon or MCP bridge over cold batch `feijoa check --root lib` to reuse verified in-memory module and declaration prefixes (`~7–10 ms` tail checks on small files and 30–103 ms on three large library files, whose cold checks take 0.7–58 s: [measurements](docs/research-log/2026-12-25-quality-audit.md); reported lines and columns are **1-based**):
 
 ```sh
 # Persistent warm CLI daemon (auto-starts per workspace, auto-exits on idle or `stop`):
-python3 tools/feijoa-lsp-ctl.py check examples/v2/Identity.fj
-python3 tools/feijoa-lsp-ctl.py try examples/v2/Identity.fj --append 'theorem t (b : Bool) : Id Bool (notBool (notBool b)) b := by { cases b }'
-python3 tools/feijoa-lsp-ctl.py goals examples/v2/Identity.fj
+python3 tools/feijoa-lsp-ctl.py check examples/surface/Identity.fj
+python3 tools/feijoa-lsp-ctl.py try examples/surface/Identity.fj --append 'theorem t (b : Bool) : Id Bool (notBool (notBool b)) b := by { cases b }'
+python3 tools/feijoa-lsp-ctl.py goals examples/surface/Identity.fj
 python3 tools/feijoa-lsp-ctl.py stop
 
 # Zero-dependency stdio MCP server (register with MCP-capable agents):
-python3 tools/feijoa-mcp.py   # default: lib/ as the root, examples/v2 searched for modules lib/ does not offer
+python3 tools/feijoa-mcp.py   # default: lib/ as the root, examples/surface searched for modules lib/ does not offer
 ```
 
 `check` prints `ok` and exits `0` only when batch `feijoa check` with the same roots would accept the file (by default, `feijoa check --root lib <file>`); a file with an open goal prints `goals` and exits `1`. Batch soundness before committing still requires running `bash scripts/verify.sh` (`tools/` sits outside the soundness TCB).

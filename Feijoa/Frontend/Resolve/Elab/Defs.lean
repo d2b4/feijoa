@@ -5,7 +5,7 @@ namespace Feijoa.Frontend
 
 open Feijoa.Syntax
 
-/-- Elaborate a surface dimension expression into `Dim dctx.length`. -/
+/-- Elaborate a named core dimension expression into `Dim dctx.length`. -/
 def elabDim (dctx : List Name) (sp : Span) : SDim → Except FrontErr (Dim dctx.length)
   | .zero => .ok .zero
   | .one => .ok .one
@@ -14,7 +14,7 @@ def elabDim (dctx : List Name) (sp : Span) : SDim → Except FrontErr (Dim dctx.
       | some i => .ok (.var i)
       | none => .error (.unknownDimVar sp x)
 
-/-- Elaborate a surface cofibration formula into `Cof dctx.length`. -/
+/-- Elaborate a named core cofibration formula into `Cof dctx.length`. -/
 def elabCof (dctx : List Name) (sp : Span) : SCof → Except FrontErr (Cof dctx.length)
   | .eq sr ss => do
       let r ← elabDim dctx sp sr
@@ -32,7 +32,7 @@ def elabCof (dctx : List Name) (sp : Span) : SCof → Except FrontErr (Cof dctx.
       let a ← elabCof (i :: dctx) sp sa
       .ok (.call a)
 
-/-- Elaborate a surface universe level expression against declaration level parameters `lctx`. -/
+/-- Elaborate a named core universe level expression against declaration level parameters `lctx`. -/
 def elabLvl (lctx : List Name) (sp : Span) : SLvl → Except FrontErr Lvl
   | .nat n => .ok (.ofNat n)
   | .var x =>
@@ -47,7 +47,7 @@ def elabLvl (lctx : List Name) (sp : Span) : SLvl → Except FrontErr Lvl
       let b ← elabLvl lctx sp sb
       .ok (.lmax a b)
 
-/-- Elaborate a list of surface universe levels against `lctx`. -/
+/-- Elaborate a list of named core universe levels against `lctx`. -/
 def elabLvls (lctx : List Name) (sp : Span) : List SLvl → Except FrontErr (List Lvl)
   | [] => .ok []
   | sl :: rest => do
@@ -478,7 +478,7 @@ mutual
         .ok (.coePushout A B C f g r r' b)
     | _ => .error (.expectedTerm sp)
 end
-/-- Elaborate a top-level surface declaration into a core `Decl`. -/
+/-- Elaborate a named core declaration into a kernel `Decl`. -/
 def elabDecl (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
     (sd : SDecl) : Except FrontErr Decl := do
   checkDistinctNames sd.span sd.levelParams

@@ -328,7 +328,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Rules.SigWf.linkAll",
     "Feijoa.Frontend.Joins.report_sound",
     "Feijoa.Frontend.Joins.report_syms_sound",
-    # V2 Frontend (ADR-15) & Hint-Assisted Checking
+    # Surface front end (ADR-15) & Hint-Assisted Checking
     "Feijoa.Frontend.V2.loadV2ModuleGraph_sound",
     "Feijoa.Frontend.V2.checkV2ModMatches_sound",
     "Feijoa.Frontend.V2.checkV2ModsMatches_sound",
@@ -353,7 +353,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.extractToIRWith_noPreconds_sound",
     "Feijoa.Extract.decodeJsonChars_encodeJsonChars",
     "Feijoa.Extract.decodeArgsChars_encodeArgsChars",
-    # F1/F2/V2 CLI boundary
+    # CLI boundary
     "Feijoa.CLI.checkV2Files_sound",
     # `feijoa check --core`
     "Feijoa.CLI.checkFilesFromCore_sound",
@@ -375,12 +375,12 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.LSP.uriToFilePath_filePathToUri",
     "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
     "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
-    # V2 cofibration round-trip, alpha-equivalence & pigeonhole freshness (Issues #20, #21, #29)
+    # Surface cofibration round-trip, alpha-equivalence & pigeonhole freshness (Issues #20, #21, #29)
     "Feijoa.Frontend.V2.scofToECof_ecofToSCof",
     "Feijoa.Frontend.V2.scofAlphaEq_complete",
     "Feijoa.Frontend.V2.pickFreshGenName_fresh",
     "Feijoa.Frontend.V2.pickFreshWildName_fresh",
-    # V2 elaborator fuel monotonicity (Issue #21)
+    # Elaborator fuel monotonicity (Issue #21)
     "Feijoa.Frontend.V2.zonkLvl_mono",
     "Feijoa.Frontend.V2.zonk_mono",
     "Feijoa.Frontend.V2.eWhnf_mono",
@@ -399,18 +399,18 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Kernel.evalNatLit_complete",
     "Feijoa.Kernel.convNatLit_complete",
     "Feijoa.Kernel.convTmDirectCore_nat_lit_complete",
-    # V2 Named Structures specification (M10.3)
+    # Named structures specification (M10.3)
     "Feijoa.Frontend.V2.pickFreshSelfName_fresh",
     "Feijoa.Frontend.V2.expandStructDecl_names",
     "Feijoa.Frontend.V2.expandStructDecl_head",
     "Feijoa.Frontend.V2.expandStructDecl_proj_modes",
-    # V2 Sections specification (M10.3s)
+    # Sections specification (M10.3s)
     "Feijoa.Frontend.V2.selectSectionVars_sublist",
     "Feijoa.Frontend.V2.selectSectionVars_direct_mem",
     "Feijoa.Frontend.V2.selectSectionVars_dep_mem",
     "Feijoa.Frontend.V2.expandSectionDecl_spec",
     "Feijoa.Frontend.V2.expandSectionDecl_body_irrelevant",
-    # V2 Import Controls & parametric visibility specifications (Phase 11.4 & Issue #148)
+    # Import controls & parametric visibility specifications (Phase 11.4 & Issue #148)
     "Feijoa.Frontend.V2.resolveVisibleUnqual_curMod_wins",
     "Feijoa.Frontend.V2.resolveVisibleUnqual_importedHit_sound",
     "Feijoa.Frontend.V2.resolveVisibleUnqual_blocked_never_importedHit",
@@ -981,8 +981,8 @@ if errors:
         print(f"  - {e}", file=sys.stderr)
     sys.exit(1)
 PY
-# The call-by-value trap gate (#388): the probe's default-mode findings from the kernel, V2
-# validator and V2 elaborator roots must match the pinned `cbvProbeAllow` in tools/EnvAudit.lean.
+# The call-by-value trap gate (#388): the probe's default-mode findings from the kernel,
+# validator and elaborator roots must match the pinned `cbvProbeAllow` in tools/EnvAudit.lean.
 # With it, the self-tests of these gates (scripts/test-verify-gates.sh). Bazel reuses a pass of either
 # if none of its inputs changed since.
 bash scripts/bazel.sh test --test_output=errors //:cbv_probe_test //:verify_gates_test

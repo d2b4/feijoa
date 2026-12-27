@@ -24,8 +24,8 @@ Three points in the vision shape this specification:
 | --- | --- |
 | **Declaration** | A name, a statement (its type) and usually a body. A *definition* has a body that other declarations may compute with, unless it is marked opaque. A *theorem* has a body that only shows that the statement holds. An *axiom* has no body. |
 | **Source** | The text an author wrote: a file and everything it imports. |
-| **Surface language** | The language authors write. It lets them leave out what Feijoa can infer. Older documents, the code and the commands call it `V2`. |
-| **Core language** | A small, fully explicit language in which nothing is left to infer. Feijoa translates the surface language into it and checks the result. Older documents, the code and the commands call its written form `V1`. It belongs to Feijoa's own working and can change whenever Feijoa needs it to. |
+| **Surface language** | The language authors write. It lets them leave out what Feijoa can infer. |
+| **Core language** | A small, fully explicit language in which nothing is left to infer. Feijoa translates the surface language into it and checks the result. It belongs to Feijoa's own working and can change whenever Feijoa needs it to. |
 | **Rules** | They define which core statements are derivable, and Feijoa has no other definition of truth. |
 | **Model** | A mathematical interpretation of the rules, used to show that they are consistent. |
 | **Acceptance** | The verdict that every declaration in a source is complete and derivable. |
@@ -211,4 +211,4 @@ The vision has [open questions](../vision.md#open-questions) of its own about wh
 
 The [vision](../vision.md) says what Feijoa is for and why. The [rule sheet](rule-sheet.md) states the rules exactly. [Correctness](correctness.md) and [extraction](extraction.md) state the theorems behind the invariants. The [system architecture](README.md) leads to the design of each component.
 
-**When to change this document:** change it when the vision, a promise, an invariant or a boundary changes, which the owner decides. A new feature, or a refactor that keeps the promises, leaves it alone. It names no modules, sizes or theorems, so that it stays true while the code changes.
+**When to change this document:** change it when the vision, a promise, an invariant or a boundary changes. The owner decides a change to the vision and whether an invariant may be relaxed. Any other sentence here that would promise less goes through [the test for a weakening](../statement-review-guidelines.md#theorems-about-feijoa-itself), which a separate agent applies, and the owner is told what it decided and can reverse it. A new feature, or a refactor that keeps the promises, leaves it alone. It names no modules, sizes or theorems, so that it stays true while the code changes.

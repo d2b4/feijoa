@@ -289,7 +289,7 @@ def defaultRootsAndFallbackIO (explicitRoots : List System.FilePath)
     match fileArg? with
     | some f => resolveFileParentDirIO f
     | none =>
-        let v2Dir := baseDir / "examples" / "v2"
+        let v2Dir := baseDir / "examples" / "surface"
         if ← v2Dir.isDir then
           canonicalPathIO v2Dir
         else
