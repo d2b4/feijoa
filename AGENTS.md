@@ -70,17 +70,18 @@ Read only the documents relevant to your task:
 
 A passing check shows that a proof establishes its statement. It does not show that the statement still says what people wanted. A theorem's meaning also changes when a definition it uses changes, directly or through other definitions, and then its own text stays the same and no check fails ([an example, and the reasons for these rules](docs/design/statement-changes.md)).
 
-These rules apply to a pull request that changes a `.fj` file, the parser, elaborator or matcher (`Feijoa/Frontend/`) or code that they import, or a Lean statement or definition that a theorem in `Feijoa/Audit.lean` rests on.
+These rules apply to a pull request that changes a `.fj` file, the parser, elaborator or matcher (`Feijoa/Frontend/`) or code that they import, the statement of a theorem in `Feijoa/Audit.lean`, or a Lean definition that says what such a theorem promises: the rules, the grammar, a relation between core and source such as `V2Matches`, the meaning of an extracted program, or anything that one of these is built from. A change to the program that such a theorem is about needs no entry, because the theorem is proved again for the new program.
 
 **The author** adds a section "Changed statements" to the description:
-- List each existing theorem whose statement changed or that was removed or renamed, and each existing definition whose type or body changed, with the theorems and other results that rest on it. (Many results in `lib/` are `def`s.) For a long list, give the number and the most important ones.
+- List each existing theorem whose statement changed or that was removed or renamed, and each existing definition whose type or body changed, with the theorems and other results that rest on it. (Many results in `lib/` are `def`s.) For a long list, give the number and the most important ones, and put the comparison's full output in a comment.
 - For each entry, say what it said before, what it says now, whether that is the same, stronger, weaker or different, and why it changed.
 - If a `.fj` file, `Feijoa/Frontend/` or code that it imports changed, [run the comparison](docs/testing.md#7-compare-statements-with-an-earlier-version) on the final version and give its summary. If nothing changed, write "none" and how you know.
 
 **The reviewer** follows the [guidelines for reviewing changed statements](docs/statement-review-guidelines.md) and writes the section that they ask for. An agent's review is enough (owner, 2026-12-27) if:
 - the agent did not write the change,
-- it was given the guidelines word for word, as they are on `main` and not on the pull request's branch, and
-- its review names their version, and whoever merges checks that `git rev-parse origin/main:docs/statement-review-guidelines.md` prints the same one.
+- it was given the guidelines word for word, as they are on `main` and not on the pull request's branch,
+- its review names their version, and whoever merges checks that `git rev-parse origin/main:docs/statement-review-guidelines.md` prints the same one, and
+- its review names the pull request's last commit. A later commit needs a new review.
 
 The guidelines name the few changes that an agent leaves to the owner. [Changing the guidelines](docs/design/statement-changes.md#who-may-change-the-guidelines) takes two approvals of the new wording.
 

@@ -37,6 +37,9 @@ class Core:
                     self.kind[name] = head[1]
                     self.statement[name] = (head[3] or "") + " : " + head[4].removesuffix(":=").rstrip()
                     self.body[name] = ""
+                elif line and not line[0].isspace() and not line.startswith("module "):
+                    # A declaration that is not understood must not be left out of the comparison unnoticed.
+                    sys.exit(f"{path}: unrecognised line: {line[:80]}")
                 elif name and line.strip():
                     self.body[name] += line + "\n"
         if not self.kind:

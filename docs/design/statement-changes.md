@@ -53,7 +53,7 @@ Measured on `3ade32c`, and on the three commits on `main` that rewrote existing 
 - **The reviewer makes a list before reading the author's.** A reviewer who starts from the author's list checks what is on it, not what is missing.
 - **The list groups theorems under the definition that changed.** One judgment about `concat` then answers for every theorem on it, and nobody reads 656 theorems after an edit to `isProp`.
 - **"Same meaning" needs evidence.** The best evidence is a proof: keep the old definition under a temporary name, prove that the two are equal or equivalent, and put the proof in the pull request's description or in the library. Without one, say that it is a judgment.
-- **Somebody has to run the comparison** when a `.fj` file or the front end changes, because reading the diff is not enough: what the elaborator fills in shows nowhere else, and in [a study of Mathlib](../bibliography.md#che-et-al-2026) following names in the source text missed 47 of 118 changed theorems. A reviewer without a build can rely on the author's output only after checking it against the diff.
+- **Somebody has to run the comparison** when a `.fj` file or the front end changes, because reading the diff is not enough: what the elaborator fills in shows nowhere else, and in [a study of Mathlib](../bibliography.md#che-et-al-2026) following names in the source text missed 47 of 118 changed theorems. For the same reason, a reviewer cannot confirm the author's output from the diff, and runs the comparison again.
 
 ## An agent's review counts only with approved guidelines
 
@@ -61,13 +61,13 @@ The owner decided on 2026-12-27 that an agent's review can be enough for a chang
 
 **One text.** The guidelines are one file, [`docs/statement-review-guidelines.md`](../statement-review-guidelines.md). Whoever starts a reviewer puts that text in its instructions, or has it run `git show origin/main:docs/statement-review-guidelines.md`. A summary does not count. The text comes from `main`, because a pull request could change the copy on its own branch.
 
-**How we know which version the reviewer had.** Git gives each version of a file an identifier that changes with any edit, and `git rev-parse origin/main:docs/statement-review-guidelines.md` prints it. The reviewer compares the text it was given with the one on `main`, and names the identifier in the review. Whoever merges compares that with `main` again. If they differ, or if none is named, the approval does not count.
+**How we know which version the reviewer had.** Git gives each version of a file an identifier that changes with any edit, and `git rev-parse origin/main:docs/statement-review-guidelines.md` prints it. The reviewer compares the text it was given with the one on `main`, and names the identifier in the review. Whoever merges compares that with `main` again. If they differ, or if none is named, the approval does not count. It does not count either if the review names an earlier commit than the pull request's last one, because a later commit can change a statement.
 
 This catches a reviewer that names an old version. It does not prove that the reviewer compared the texts, or that it followed them, so the guidelines also ask for a judgment and an argument on each entry, which the person or agent that merges can read. A program that starts reviewers, such as the owner's runner, can give a stronger answer, because it can insert the text itself and record the identifier.
 
 ### Who may change the guidelines
 
-The first version needed the approval of two reviewers, a Claude Fable agent and Antigravity, on the same final wording. The owner set this rule for that version, and we apply it to later ones unless the owner says otherwise. If one of the two asks for a change, both review the new wording. Each approval names the identifier of the version that it covers and is posted on the pull request that changes the file. So the version on `main` is always an approved one, and its pull request is the record.
+A version of the guidelines goes to `main` only after two reviewers, a Claude Fable agent and Antigravity, have approved the same final wording. The owner set this rule for the first version, and we apply it to later ones unless the owner says otherwise. If one of the two asks for a change, both review the new wording. Each approval names the identifier of the version that it covers, which `git rev-parse <commit>:docs/statement-review-guidelines.md` prints for the pull request's last commit, and is posted on the pull request that changes the file. So the version on `main` is always an approved one, and its pull request is the record.
 
 GitHub does not enforce this. Agents act through the owner's account, so a rule on GitHub could not tell their approvals from the owner's.
 

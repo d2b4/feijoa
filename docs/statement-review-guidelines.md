@@ -16,20 +16,20 @@ Do this before you read the author's "Changed statements" section, because an au
 
 1. Run [the comparison](testing.md#7-compare-statements-with-an-earlier-version) on the pull request's last commit. If the pull request changes those instructions or their script, use the ones on `main`. The comparison lists the changed statements and definitions of the library and the examples, and the results that rest on them. You need it whenever a `.fj` file changed, or `Feijoa/Frontend/` or code that it imports: a change to the elaborator, which fills in what the source leaves out, can alter a statement with no `.fj` file in the diff.
 2. Read the diff. List each existing theorem or definition that was changed, renamed or removed. List a result too if a name in it now stands for another declaration, because a new declaration or a changed `import` took the name over.
-3. The comparison does not cover Lean. For a changed Lean definition, search for its name and follow its uses to the theorems in `Feijoa/Audit.lean`.
+3. The comparison does not cover Lean. For a changed Lean definition of the kind that section 4 leaves to the owner, search for its name and follow its uses to the theorems in `Feijoa/Audit.lean`.
 4. List each new `axiom`, and each proof that now uses one. It is an assumption, not a result. The comparison saves what `feijoa check` prints about each declaration's assumptions, and shows how it changed.
 5. Compare your list with the author's. A changed entry that the author left out is a finding.
 
-If you cannot run the comparison, say so and do not approve, unless the author's output is for the last commit and you checked it against the diff. The diff cannot confirm it if only the elaborator or code that it imports changed, so somebody other than the author must then run the comparison.
+If you need the comparison and cannot run it, say so and do not approve. The diff cannot confirm the author's output, because it does not show the results that rest on a change, or what the elaborator now fills in.
 
 ## 2. Judge each changed entry
 
-Read the old and the new text in full, with every definition in them that you do not know. Then:
+Read the old and the new text in full, including the body of a definition and not only its type, with every definition in them that you do not know. Then:
 
 1. **Say in plain words what the old one said and what the new one says.** If you cannot, you are not ready to judge it.
 2. **Choose one: same, stronger, weaker or different.** A definition needs this judgment for the results that rest on it too, because the direction can turn around. If `IsSurjection` starts to demand more, then a theorem that says "no such function is a surjection" says less.
 3. **Look for an example that tells the two apart**: something that the old text accepts and the new one rejects, or the other way round. Try the smallest cases, such as the empty type, one point, two points, zero, and equal arguments.
-4. **Check that it still says something.** Some object must satisfy the hypotheses together, and the conclusion must not hold for a trivial reason.
+4. **Check that it still says something.** The conclusion must not hold for a trivial reason, and some object must satisfy the hypotheses together. The exception is a theorem that says they cannot hold together, such as one that ends in `Empty`. Then some object must satisfy all of them but one.
 5. **Compare it with its name, its comment and its source.** For a ported module, the source is the original file named in its [ledger](../lib/README.md#ledger) row. If you cannot read that file, say so and compare with the old text.
 
 **"Same" needs an argument.** The best one is a proof that the old and the new version are equal, or equivalent as types. Maps in both directions are enough only between propositions. Without a proof, write down why no example can tell them apart.
@@ -60,10 +60,10 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 **Leave it to the owner** if the author cannot fix it, or if you are still unsure after these steps. Then do not approve. Give your judgment so far, and say what the owner has to decide. Also leave to the owner:
 
 - a change to the rules themselves, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`. The other files in `Feijoa/Rules/` hold a decision procedure and lemmas about the rules, and you can judge those.
-- a change to the statement of a theorem in `Feijoa/Audit.lean`, or its removal
-- a change to a definition that says what such a theorem promises: a relation or a property in its hypotheses or its conclusion, such as `V2ModsMatch`, or a definition that one of these is built from, directly or through others, such as `V2DeclMatches`
+- a change to the statement of a theorem in `Feijoa/Audit.lean`, or the removal of such a theorem or of its entry in `scripts/verify.sh`
+- a change to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, and the meaning of an extracted program. They include every definition that one of these is built from, directly or through others, such as `V2DeclMatches`.
 
-A change to the program that such a theorem is about, such as the function `checkV2ModsMatches`, is not one of these. The theorem was proved again for the new program. List the change, and say what the program now accepts or returns that it did not before.
+A change to the program that such a theorem is about, such as the function `checkV2ModsMatches`, is not one of these and needs no entry, because the theorem is proved again for the new program. If a definition belongs to both, it counts as one of these.
 
 Your approval does not cover a change to these guidelines, which has [its own rule](design/statement-changes.md#who-may-change-the-guidelines).
 
@@ -71,7 +71,7 @@ Your approval does not cover a change to these guidelines, which has [its own ru
 
 Give the review a section "Changed statements" with:
 
-- the commit that you reviewed
+- the commit that you reviewed, which must be the last one of the pull request
 - the version of these guidelines that you followed. Run `git fetch origin main`, and compare `git show origin/main:docs/statement-review-guidelines.md` with the text you were given. If they differ, say so and follow the one on `main`. Then give the output of `git rev-parse origin/main:docs/statement-review-guidelines.md`.
 - how you made your list, and whether you ran the comparison yourself
 - each entry with your judgment and the argument for it. Entries that changed for one reason, such as all results that rest on one definition, can share a judgment if they use the definition in the same way, for example all as a hypothesis. If nothing changed, write "none" and how you know.

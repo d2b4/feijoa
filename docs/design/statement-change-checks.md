@@ -36,7 +36,7 @@ This is what [#483](https://github.com/d2b4/feijoa/pull/483) sets up: the author
 
 ### 2. A report on each pull request
 
-GitHub compares the two versions and shows each changed definition with its old and new text and the theorems that rest on it, each changed statement, and what was removed. It blocks nothing and stores nothing.
+A workflow on GitHub runs the comparison and shows each changed definition with its old and new text and the theorems that rest on it, each changed statement, and what was removed. It blocks nothing and stores nothing.
 
 For the library, [`compare_core.py`](../experiments/statement-changes/compare_core.py) already makes such a list from printed core. The planned [checked interface files](object-files.md) would be a better source. They hold the statement of each declaration and the body of each `def`, with names already resolved, and Bazel would keep them for `main`. They leave out the bodies of `opaque` definitions, which only the core files hold, so the report would read those too. The library has no `opaque` definition today. The Lean theorems need a second program that walks Lean's compiled modules.
 
