@@ -5,8 +5,7 @@ import Feijoa.Extract.RunExported
 # In-process evaluation of an extracted entry (`feijoa extract --run`, issue #216)
 
 `runExtracted` is the pure function `feijoa extract --run` calls. It takes the result of the
-extraction pipeline (`Main.lean` passes `extractV2FromFiles …`, or `extractFromFiles …` under
-`--v1-strict`), decodes the JSON arguments with `decodeArgsChars`, evaluates `prog.ir` with the
+extraction pipeline (`Main.lean` passes `extractV2FromFiles …`), decodes the JSON arguments with `decodeArgsChars`, evaluates `prog.ir` with the
 proved evaluator `IRExpr.eval`, and encodes the result with `encodeJsonChars`. Those three steps
 are `runExportedChars` (`Runtime.lean`), which the `main` printed into every extracted Lean file
 also calls, through `exportedMain` (issue #411); `--run` applies it to `prog.ir.eval ()` without

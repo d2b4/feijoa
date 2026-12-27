@@ -1,6 +1,6 @@
 # Feijoa Compatibility Policy (`.fj` Syntax, CLI & JSON Output)
 
-This document defines the stability and evolution rules for Feijoa's author-facing `.fj` language, command-line interface, machine-readable JSON schemas, `.fjc` cache artifacts, and LSP protocol surface.
+This document defines the stability and evolution rules for Feijoa's author-facing `.fj` language, command-line interface, machine-readable JSON schemas, and LSP protocol surface.
 
 ---
 
@@ -15,17 +15,13 @@ Feijoa is currently pre-1.0 (`F1`–`F6b`, `V1`–`V3`). The compatibility contr
 
 ## 2. The Surface Language (`V2`) and the Core Language (`V1`)
 
-### 2.1 The Core Language (`V1`, `--v1-strict`)
+### 2.1 The Core Language (`V1`)
 
-**No longer frozen.** On 2026-12-26 the owner decided that `V1` need not exist as a language for people or other tools to target, and that its stability is not a requirement ([specification](specification.md#out-of-scope)). The rules below describe how it works today. Nothing has been removed yet.
-
-The core language `V1` ([`language.md`](language.md)) has a **directly verified** checking pipeline for `F1`–`F6b` (`checkCharModules_sound`, pinned in [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean)).
-
-- Every `V1` module emitted by `feijoa check --emit-v1` or `--emit-v1-dir` is valid input to `feijoa check --v1-strict` with the same `--root` graph.
+The core language ([`language.md`](language.md)) is the fully explicit form that the kernel checks. Feijoa prints it (`--emit-v1`, `--emit-v1-dir`) for a reader and does not read it back. Nobody else targets it, so its syntax may change without notice ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)).
 
 ### 2.2 The Surface Language (`V2`, default)
 
-The surface language `V2` ([`v2-elaborator.md`](v2-elaborator.md)) is a strict superset of `V1` (modulo reserved `V2` keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
+The surface language `V2` ([`v2-elaborator.md`](v2-elaborator.md)) is a superset of the core language's syntax (modulo reserved keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
 
 - Prefer **contextual keywords** (e.g., `Path`, `qualified`, `as`, `hiding`) for new `V2` clauses so existing identifiers remain valid.
 - Every `V2` file accepted by batch `feijoa check` produces an equivalent verified `V1` signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`. One exception is open: `feijoa lsp` refuses to start when two `--root`s offer one module, even a module no checked file imports (#221).
@@ -38,23 +34,22 @@ The surface language `V2` ([`v2-elaborator.md`](v2-elaborator.md)) is a strict s
 
 | Subcommand | Purpose |
 | --- | --- |
-| `feijoa check [OPTIONS] <file.fj>` | Parse, elaborate/validate (`V2`) or check directly (`--v1-strict`), and kernel-verify `<file.fj>` and its transitive imports. |
+| `feijoa check [OPTIONS] <file.fj>` | Parse, elaborate, validate and kernel-verify `<file.fj>` and its transitive imports. |
 | `feijoa extract [OPTIONS] --entry <Mod.name> <file.fj>` | Kernel-verify and extract `<Mod.name>` to standalone Lean 4 / native C (or `--verify` `rfl` certificate). With `--run <json-args\|->`, evaluate the extracted entry in process instead and print its result (§4.10, issue #216). |
 | `feijoa resolve [OPTIONS]` | Resolve one module (`--module <Mod>`) or query default roots (`--defaults`) through the exact resolver used by `check`/`extract`/`lsp`. |
-| `feijoa cache gc --cache-dir DIR [OPTIONS]` | Remove expired content-addressed cache objects, temporary files, checker memos, and legacy version-1 `.fjc` files. |
-| `feijoa check (--core FILE)... <file.fj>` | The same check, with the core of every module read from a [core file](object-files.md) instead of elaborated. Not stable yet. |
-| `feijoa elaborate [OPTIONS] <file.fj>` | Write the [object files](object-files.md) of one module. It checks nothing. Not stable yet. |
 | `feijoa lsp [OPTIONS]` | Run the persistent stdio JSON-RPC 2.0 / LSP 3.17 server. |
 
 ### 3.2 Exit Codes
 
 Exit codes are part of the stable CLI contract. `feijoa check` computes its status from a typed `CheckOutcome` whose codes are pinned theorems (issue #204, [testing.md §2](../testing.md#2-cli-exit-codes--output-channels)):
+| `feijoa check (--core FILE)... <file.fj>` | The same check, with the core of every module read from a [core file](object-files.md) instead of elaborated. Not stable yet. |
+| `feijoa elaborate [OPTIONS] <file.fj>` | Write the [object files](object-files.md) of one module. It checks nothing. Not stable yet. |
 
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Command succeeded (`check` verified all modules with no open goals; `extract` wrote output; `resolve` found a unique offer or printed defaults; `lsp` shut down cleanly after `shutdown` + `exit`). |
-| `1` | Domain failure: lex/parse error, import resolution error (`MISSING_MODULE`, `AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, `IMPORT_CYCLE`, `UNKNOWN_IMPORT_NAME`), object files that are missing or given twice (`MISSING_CORE_FILE`, `MISSING_INTERFACE`, `DUPLICATE_OBJECT_FILE`), elaboration/validation error, open holes/goals (`UNSOLVED_HOLE`), kernel type error, extraction rejection, `extract --run` arguments that do not decode as the entry's inputs (`INVALID_RUN_INPUT`), `--strict-cache` tampering (`CACHE_TAMPERED`), or `lsp` `exit` without prior `shutdown`. |
-| `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination), host I/O error (`IO_ERROR`), an object file that is damaged, of another kind or of another format version (`BAD_OBJECT_FILE`), an object file that would not read back the same (`OBJECT_FILE_DEFECT`), or `--emit-v1`/`--emit-v1-dir` text that does not parse back to the checked module (`EMIT_V1_FAILED`, #150). |
+| `1` | Domain failure: lex/parse error, import resolution error (`MISSING_MODULE`, `AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, `IMPORT_CYCLE`, `UNKNOWN_IMPORT_NAME`), object files that are missing or given twice (`MISSING_CORE_FILE`, `MISSING_INTERFACE`, `DUPLICATE_OBJECT_FILE`), elaboration/validation error, open holes/goals (`UNSOLVED_HOLE`), kernel type error, extraction rejection, `extract --run` arguments that do not decode as the entry's inputs (`INVALID_RUN_INPUT`), or `lsp` `exit` without prior `shutdown`. |
+| `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination), host I/O error (`IO_ERROR`), an object file that is damaged, of another kind or of another format version (`BAD_OBJECT_FILE`), an object file that would not read back the same (`OBJECT_FILE_DEFECT`), or a module that `--emit-v1`/`--emit-v1-dir` cannot print faithfully (`EMIT_V1_FAILED`, #150). |
 | `3` | Resource bound exceeded: kernel/elaborator/extraction fuel exhaustion (`OUT_OF_FUEL`), import-loader exhaustion (`IMPORT_LIMIT_EXCEEDED` from `--max-imports`), or wall-clock expiry (`TIMEOUT` from `--timeout-ms`). |
 
 ---
@@ -84,11 +79,8 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 ```
 
 - `modules`: checked module names in topological order (imports before importers).
-- `sources`: object mapping each checked module name in `modules` to the canonical filesystem path (`realPath`) from which its source was loaded (identical across `V2`, `--v1-strict`, and `--cache-dir` runs; `{}` only when rendered purely in-memory without filesystem provenance).
+- `sources`: object mapping each checked module name in `modules` to the canonical filesystem path (`realPath`) from which its source was loaded (`{}` only when rendered purely in-memory without filesystem provenance).
 - `declarations`: all checked declarations in topological order with `name`, `kind` (`"def" | "opaque" | "theorem" | "axiom"`), `declId` (integer), and `assumptions` (transitive `axiom` dependencies; `[]` means axiom-free).
-- `trustedModules` (only under `--trust-cache`, issue #57): the modules counted as checked because their cached objects matched, **without** running the validator or kernel on them, in topological order. `[]` means the result rests on no cached module. Absent without `--trust-cache`. The human report states the same in its first line and marks each trusted declaration `[trusted]` ([`v3-tooling.md` §3.3](v3-tooling.md#33-trusted-cache---trust-cache-opt-in-issue-57)).
-
-`feijoa check --trust-cache` requires `--cache-dir` and cannot be combined with `--emit-v1` or `--emit-v1-dir` (exit `2`, `USAGE_ERROR`); `feijoa extract` does not accept it.
 
 ### 4.3 `feijoa check --goals --json` (exit `1` when goals remain, exit `0` with §4.2 when none remain and the file checks)
 
@@ -129,8 +121,8 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 - `status` is `"error"` on every diagnostic object, warnings included (#107). Read `severity` to tell them apart, never `status`.
 - `severity`: `"error"` or `"warning"`.
   - An error diagnostic comes with exit `1`, `2` or `3` (§3.2).
-  - A warning, such as `CACHE_WRITE_FAILED`, does not change the exit code. A run whose only diagnostics are warnings exits `0` and still writes its success object (§4.2) to stdout.
-- stderr carries one diagnostic object per line. A warning can come before the error that sets the exit code: for example, `CACHE_WRITE_FAILED` followed by an `IO_ERROR` from `--emit-v1-dir`, exit `2`.
+  - A warning, such as `ERASED_ASSUMPTIONS`, does not change the exit code. A run whose only diagnostics are warnings exits `0` and still writes its success object (§4.2) to stdout.
+- stderr carries one diagnostic object per line. A warning can come before the error that sets the exit code.
 - `stage`: `"cli" | "cache" | "lex" | "parse" | "import" | "elab" | "validate" | "resolve" | "kernel" | "extract"` (`DiagStage.render` in `Feijoa/CLI/Diagnostics.lean`). There is no separate I/O stage: `IO_ERROR` has stage `"cli"`.
 - `module`, `span`, and `declaration` are `null` when not applicable. Lex and parse errors carry a 1-based `span` (using the position just past the last character when tokens run out, #103) and set `module` to the failing module's declared name when its `module` header parses, or `null` when the checked root file's `module` header does not parse (#131).
 - V2 sections, structures and import aliases have their own codes (#94):
@@ -165,24 +157,8 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
   - Ambiguous across roots: standard error diagnostic (`code: "AMBIGUOUS_MODULE"`, exit `1`).
   - Not a module name: standard error diagnostic (`code: "USAGE_ERROR"`, exit `2`). `<Mod>` must be identifiers separated by `.`, as an `import` writes it, so `../X`, `/abs/X`, `A/B` and empty segments are refused.
 
-### 4.7 `feijoa cache gc --json` (exit `0`)
+### 4.8 LSP 3.17
 
-```json
-{
-  "status": "ok",
-  "removedObjects": 2,
-  "keptObjects": 2,
-  "removedTemporary": 1,
-  "removedLegacy": 1,
-  "removedCheckerMemos": 0
-}
-```
-
-- Missing `--cache-dir` paths report all zero counts (exit `0`); an existing non-directory path returns exit `2` (`IO_ERROR`).
-
-### 4.8 `.fjc` Cache Artifacts & LSP 3.17
-
-- `.fjc` objects are stored content-addressed under `<cache-dir>/objects/<key[0:2]>/<key>.fjc` with an explicit `"schemaVersion"` string (currently `"feijoa-cache-v2"`). Any incompatible format change bumps `"schemaVersion"` (changing every Merkle key so older objects coexist without colliding; `feijoa cache gc` removes legacy version-1 `<cache-dir>/<Mod.Name>.fjc` files). Corrupted, unreadable, or tampered objects at a content-addressed key fail with `CACHE_TAMPERED` under `--strict-cache` and self-heal under default `--cache-dir`. Without `--trust-cache`, the check runs on the sources and reads no object as a hint (since 2026-12-04, #154, #225), so cache format changes never widen the TCB ([`v3-tooling.md`](v3-tooling.md)); a run under `--trust-cache` additionally trusts the objects it names in `trustedModules`.
 - `feijoa lsp` conforms to LSP 3.17 framing (`Content-Length`, whose value must be ASCII decimal digits; since #207 a value such as `1_000`, which Lean's `String.toNat?` accepted, ends the session as a malformed length) and standard methods (`initialize`, `initialized`, `shutdown`, `exit`, `$/cancelRequest`, `textDocument/didOpen`, `didChange`, `didSave`, `didClose`) plus the custom requests `feijoa/goals` and `feijoa/stats`. It answers `hover`, `definition`, `completion` and `documentSymbol` with method-not-found (`-32601`), and `initialize` advertises none of them ([ADR-26](../decisions/adr-26-no-editor-features.md)).
 
 ### 4.9 `feijoa check --json --stats` (issue #125)
@@ -199,13 +175,13 @@ for `examples/v2/Identity.fj` and `examples/v2/LoopSpace.fj` respectively.
 - `allocations`: the Lean runtime's small-object allocations in the checking thread while the pure check function runs (`countAllocations` in `Main.lean`). It covers parsing, elaboration, validation and the kernel, but not loading files or printing. A run of one binary on the same sources gives the same count, with or without `--timeout-ms`, whatever the host's load. A different binary or toolchain may give a different count, so compare counts only within one build. It is a coarse step count: it grows with the work done, but allocations larger than a small object are not counted, and a loop that does not allocate costs nothing.
 - `loadedModules`, `sourceBytes`: the modules loaded for the check and the UTF-8 bytes of their sources.
 - The counter is read beside the check and never passed to it, so it cannot change a verdict. `tests/boundaries.sh` (`[#125]`) checks that the report or diagnostic with `--stats` equals the one without it plus the `"stats"` field, and that counts repeat exactly.
-- `--stats` requires `--json` and cannot be combined with `--goals`, `--cache-dir` or `--emit-v1-dir` (exit `2`, `USAGE_ERROR`), because a cache hit or a goal listing changes the work counted. Every diagnostic the check function returns carries `"stats"`, including `MISSING_MODULE`, `SYNTAX_ERROR` and `OUT_OF_FUEL`. Usage errors, I/O errors and the other errors reported while loading files, before the check runs, carry none; neither does `TIMEOUT`.
-- `feijoa extract --json --stats --output <path.lean>` adds the same `"stats"` object to the extraction report on stdout and to the §4.4 diagnostic on an extraction or check failure (issue #365). Its `allocations` count the whole pure extraction function: the check, the extraction and, with `--verify`, the certificate text, whose strings are mostly larger than a small object and so add little. `--stats` needs both `--json` and `--output`, because without `--output` stdout carries the Lean source and there is no report to extend (exit `2`, `USAGE_ERROR`). `tests/extraction.sh` checks that the output with `--stats` equals the output without it plus `"stats"`, in both pipelines and with `--verify`, that the extracted file is unchanged, and that the counts repeat exactly, also under `--timeout-ms`.
+- `--stats` requires `--json` and cannot be combined with `--goals` or `--emit-v1-dir` (exit `2`, `USAGE_ERROR`), because a goal listing changes the work counted. Every diagnostic the check function returns carries `"stats"`, including `MISSING_MODULE`, `SYNTAX_ERROR` and `OUT_OF_FUEL`. Usage errors, I/O errors and the other errors reported while loading files, before the check runs, carry none; neither does `TIMEOUT`.
+- `feijoa extract --json --stats --output <path.lean>` adds the same `"stats"` object to the extraction report on stdout and to the §4.4 diagnostic on an extraction or check failure (issue #365). Its `allocations` count the whole pure extraction function: the check, the extraction and, with `--verify`, the certificate text, whose strings are mostly larger than a small object and so add little. `--stats` needs both `--json` and `--output`, because without `--output` stdout carries the Lean source and there is no report to extend (exit `2`, `USAGE_ERROR`). `tests/extraction.sh` checks that the output with `--stats` equals the output without it plus `"stats"`, with and without `--verify`, that the extracted file is unchanged, and that the counts repeat exactly, also under `--timeout-ms`.
 - Scaling ladders: `tests/boundaries.sh` (`[#125]`) runs each workload at `N`, `2N` and `4N` and fails when either doubling ratio exceeds `1.25 · 2^p`, or when the log₂ of the second ratio exceeds that of the first by more than `0.5` (a rising exponent). The cases, their `p` and the reasons for both thresholds are listed beside the test, and how to read and extend them is in [`testing.md`](../testing.md#allocation-ladders-issue-365). The bounds are empirical ceilings at the pinned `N`, not the workloads' degrees: the ratio keeps rising with `N` for #97 and #98 (at least cubic over `N ≤ 128`) and for #249 (superlinear); see the [research log](../research-log.md#2026-12-16--issue-125-item-2-allocation-counts-under---stats-and-n-vs-2n-ratios) and [the ladder measurements](../research-log/2026-12-17-allocation-ladders.md). They still catch the exponential growth each defect caused. Negative controls: D10's `blow n` must grow more than fiftyfold from `n = 8` to `16`; a planted quadratic declared linear must fail on its `2N`-to-`4N` ratio, which the earlier `N`-vs-`2N` check passed; and `blow` under a loose bound must fail for its rising exponent alone.
 
 ### 4.10 `feijoa extract --run <json-args|->` (issue #216)
 
-`--run` checks and extracts the entry as `feijoa extract` does, then evaluates it in process with `IRExpr.eval` and writes no Lean file. The pure function it calls is `CLI.runExtracted` (`Feijoa/CLI/Extract/Run.lean`); `CLI.runExtracted_ok`, pinned in `Feijoa/Audit.lean`, says a success prints `encodeJsonChars` of `evalArgs … (prog.ir.eval ()) vals`, where `vals` decodes the arguments and `prog` is the extracted program. `CLI.runExtracted_{extractV2FromFiles,extractFromFiles}_sound` (`Feijoa/CLI/Extract/RunSound.lean`, pinned, issue #386) compose it with the extraction theorems on the calls `Main.lean` makes: the extraction of the same files and entry returned that program, and it is related to the entry's source constant by `ExtRel`.
+`--run` checks and extracts the entry as `feijoa extract` does, then evaluates it in process with `IRExpr.eval` and writes no Lean file. The pure function it calls is `CLI.runExtracted` (`Feijoa/CLI/Extract/Run.lean`); `CLI.runExtracted_ok`, pinned in `Feijoa/Audit.lean`, says a success prints `encodeJsonChars` of `evalArgs … (prog.ir.eval ()) vals`, where `vals` decodes the arguments and `prog` is the extracted program. `CLI.runExtracted_extractV2FromFiles_sound` (`Feijoa/CLI/Extract/RunSound.lean`, pinned, issue #386) composes it with `CLI.extractV2FromFiles_sound` on the call `Main.lean` makes: the extraction of the same files and entry returned that program, and it is related to the entry's source constant by `ExtRel`.
 
 - The argument is the JSON argument array the native program takes (the wire format in [guide.md §7](../guide.md#7-verified-program-extraction-feijoa-extract)); `-` reads it from stdin.
 - On success stdout carries exactly what the native program prints: the encoded result and a newline (exit `0`). `--json` changes only the format of diagnostics on stderr.

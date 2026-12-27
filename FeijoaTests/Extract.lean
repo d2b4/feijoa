@@ -176,17 +176,17 @@ example :
       (some 42, some (.inl 7, .inr true), some 42, some (99, true),
        some 42, some 42, some 42, some 42) := rfl
 
-/-! ## 4. Compact End-to-End `checkCharModules` → `extractToIR` Smoke Test -/
+/-! ## 4. Compact End-to-End `checkSModules` → `extractToIR` Smoke Test -/
 
-private def smokeSrc : List Char :=
-  String.toList "module Smoke\ndef inc : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n"
-
-private def smokeFiles : ModName → Option (List Char) := fun m =>
-  if m = modN ["Smoke"] then some smokeSrc else none
+private def smokeModule : SModule :=
+  { name := modN ["Smoke"], imports := []
+    decls := [{ span := ⟨2, 1⟩, kind := .defDecl, name := "inc".toList
+                ty := .pi "n".toList .nat .nat
+                body := some (.lam "n".toList .nat (.succ (.var "n".toList))) }] }
 
 set_option maxRecDepth 8192 in
 example :
-    (match checkCharModules smokeFiles (modN ["Smoke"]) 32 with
+    (match checkSModules [smokeModule] 32 with
      | .error _ => none
      | .ok r =>
          match extractToIR 32 r.sig 0 with

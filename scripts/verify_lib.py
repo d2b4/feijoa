@@ -13,9 +13,8 @@ about the verified core. For every module under the library directory it checks:
       "Reviewed" column is filled (not a placeholder);
   [3] default pipeline: `feijoa check --json` accepts the module with an empty
       assumption list on every declaration;
-  [4] kernel-level recheck: `--emit-v1` output of the module and its imports
-      rechecks under `--v1-strict` with the same declarations as step [3] and no
-      assumptions;
+  [4] printing: `--emit-v1` prints every module, and the printed core declares
+      exactly what the check reported, by kind and name in order;
   [5] root module: `Lib.fj` imports every other module that is not deferred and
       is accepted.
 """
@@ -52,6 +51,10 @@ UNREVIEWED = {
     "", "-", "--", "—", "–", "?", "no", "none", "n/a", "na",
     "pending", "todo", "tbd", "unreviewed", "not reviewed", "not yet", "wip", "x",
 }
+
+EMITTED_DECL_RE = re.compile(
+    r"^(def|opaque|theorem|axiom)\s+([A-Za-z0-9_]+)(?:\.\{[^}]*\})?\s*:"
+)
 
 
 class OverBudget(Exception):
@@ -116,6 +119,27 @@ def code_lines(src: str) -> int:
 def own_decls(report: Dict[str, Any], name: str) -> List[Dict[str, Any]]:
     """Declarations of module `name` itself: `name.d`, not `name.Child.d`."""
     return [d for d in report.get("declarations", []) if d["name"].rsplit(".", 1)[0] == name]
+
+
+def emitted_decls(emitted: str) -> List[str]:
+    """`kind name` for each declaration of a module as `--emit-v1` prints it: each statement is one
+    line, and the body starts on the next."""
+    matches = (EMITTED_DECL_RE.match(ln) for ln in emitted.splitlines())
+    return [f"{m.group(1)} {m.group(2)}" for m in matches if m]
+
+
+def emitted_mismatch(emitted: str, name: str, report: Dict[str, Any]) -> Optional[str]:
+    """`None` when the text printed for module `name` declares exactly what the check reported for
+    it, by kind and name in order. Otherwise, what differs."""
+    want = [f"{d['kind']} {d['name'].rsplit('.', 1)[1]}" for d in own_decls(report, name)]
+    got = emitted_decls(emitted)
+    if got == want:
+        return None
+    missing = sorted(set(want) - set(got))
+    extra = sorted(set(got) - set(want))
+    if not missing and not extra:
+        return "the same declarations in a different order or number"
+    return f"missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'}"
 
 
 def open_defects(path: pathlib.Path) -> Dict[str, bool]:
@@ -293,10 +317,10 @@ def run_gate(
         if (include_deferred or n not in deferred) and n not in bad_importers
     }
 
-    # [3] + [4] Default check, --emit-v1, and --v1-strict recheck.
+    # [3] + [4] Default check and --emit-v1.
     stats: List[Tuple[str, int, int, Optional[float]]] = []
     try:
-        with tempfile.TemporaryDirectory(prefix="feijoa-lib-v1-") as mirror_dir, \
+        with tempfile.TemporaryDirectory(prefix="feijoa-lib-core-") as mirror_dir, \
              tempfile.TemporaryDirectory(prefix="feijoa-lib-stub-") as stubs_dir:
             mirror, stubs = pathlib.Path(mirror_dir), pathlib.Path(stubs_dir)
 
@@ -341,6 +365,7 @@ def run_gate(
             # (linear in library size, Issue #52), falling back to per-module runs only when the
             # batch run fails so every failing module keeps exact attribution.
             reports: Dict[str, Dict[str, Any]] = {}
+            emitted_texts: Dict[str, str] = {}
             batch_ok = False
             if checked:
                 all_mod = fresh_umbrella_name("VerifyLibAll")
@@ -368,6 +393,8 @@ def run_gate(
                                 bad = [d["name"] for d in own if d.get("assumptions")]
                                 if bad:
                                     err("ASSUMPTIONS", f"{name}: declarations with assumptions: {', '.join(bad)}")
+                                out = mirror / f.relative_to(lib)
+                                emitted_texts[name] = out.read_text(encoding="utf-8")
                                 want_bench = bench and (bench_set is None or name in bench_set)
                                 ms = (own_ms(f, imps) if own else 0.0) if want_bench else None
                                 stats.append((name, code_lines(src), len(own), None if ms is None else (ms / len(own) if own else 0.0)))
@@ -402,81 +429,18 @@ def run_gate(
                     if e.returncode != 0:
                         err("EMIT_V1", f"{name}: --emit-v1 failed")
                         continue
-                    out = mirror / f.relative_to(lib)
-                    out.parent.mkdir(parents=True, exist_ok=True)
-                    out.write_text(e.stdout, encoding="utf-8")
+                    emitted_texts[name] = e.stdout
                     want_bench = bench and (bench_set is None or name in bench_set)
                     ms = (own_ms(f, imps, dt * 1000) if own else 0.0) if want_bench else None
                     stats.append((name, code_lines(src), len(own), None if ms is None else (ms / len(own) if own else 0.0)))
 
-            # [4] --v1-strict recheck of the emitted V1 modules in one graph pass, falling back to
-            # per-module checks on failure for exact attribution.
-            v1_candidates = [
-                (name, f) for name, (f, _, _) in sorted(checked.items())
-                if (mirror / f.relative_to(lib)).exists() and name in reports
-            ]
-
-            v1_batch_ok = False
-            if v1_candidates:
-                v1_all_mod = fresh_umbrella_name("VerifyV1All")
-                v1_all_file = stubs / f"{v1_all_mod}.fj"
-                v1_all_file.write_text(
-                    f"module {v1_all_mod}\n\n"
-                    + "".join(f"import {name}\n" for name, _ in v1_candidates),
-                    encoding="utf-8",
-                )
-                vb, _ = run(["check", "--v1-strict", "--json", "--root", str(mirror), str(v1_all_file)])
-                assert vb is not None
-                if vb.returncode == 0:
-                    try:
-                        srep_all = json.loads(vb.stdout)
-                    except ValueError:
-                        srep_all = None
-                    if srep_all is not None:
-                        v1_batch_ok = True
-                        for name, _ in v1_candidates:
-                            want = sorted(d["name"] for d in own_decls(reports[name], name))
-                            got = sorted(d["name"] for d in own_decls(srep_all, name))
-                            if got != want:
-                                missing = sorted(set(want) - set(got))
-                                extra = sorted(set(got) - set(want))
-                                err("V1_STRICT", f"{name}: emitted V1 declares other declarations than the module "
-                                                 f"(missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'})")
-                            sbad = [d["name"] for d in own_decls(srep_all, name) if d.get("assumptions")]
-                            if sbad:
-                                err("V1_STRICT", f"{name}: emitted V1 rests on assumptions: {', '.join(sbad)}")
-                        known_mods = {n for n, _ in v1_candidates}
-                        extra_sbad = [
-                            d["name"] for d in srep_all.get("declarations", [])
-                            if d.get("assumptions") and d.get("name", "").rsplit(".", 1)[0] not in known_mods
-                        ]
-                        if extra_sbad:
-                            err("V1_STRICT", f"unlisted emitted V1 declarations rest on assumptions: {', '.join(extra_sbad)}")
-
-            if not v1_batch_ok:
-                for name, f in v1_candidates:
-                    mf = mirror / f.relative_to(lib)
-                    v, _ = run(["check", "--v1-strict", "--json", "--root", str(mirror), str(mf)])
-                    assert v is not None
-                    if v.returncode != 0:
-                        tail = (v.stderr.strip().splitlines() or ["?"])[-1]
-                        err("V1_STRICT", f"{name}: emitted V1 does not recheck under --v1-strict: {tail}")
-                        continue
-                    try:
-                        srep = json.loads(v.stdout)
-                    except ValueError:
-                        err("V1_STRICT", f"{name}: --v1-strict --json printed no report")
-                        continue
-                    want = sorted(d["name"] for d in own_decls(reports[name], name))
-                    got = sorted(d["name"] for d in own_decls(srep, name))
-                    if got != want:
-                        missing = sorted(set(want) - set(got))
-                        extra = sorted(set(got) - set(want))
-                        err("V1_STRICT", f"{name}: emitted V1 declares other declarations than the module "
-                                         f"(missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'})")
-                    sbad = [d["name"] for d in srep.get("declarations", []) if d.get("assumptions")]
-                    if sbad:
-                        err("V1_STRICT", f"{name}: emitted V1 rests on assumptions: {', '.join(sbad)}")
+            # [4] The printed core declares what the check reported.
+            for name in sorted(checked):
+                if name not in reports or name not in emitted_texts:
+                    continue
+                mismatch = emitted_mismatch(emitted_texts[name], name, reports[name])
+                if mismatch:
+                    err("EMIT_V1", f"{name}: --emit-v1 printed other declarations than the check reported ({mismatch})")
     except OverBudget as ob:
         where_p = pathlib.Path(str(ob))
         where = where_p.relative_to(lib) if where_p.is_relative_to(lib) else where_p.name
@@ -716,7 +680,7 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         d = mk(); sub_file(d / "Pilot" / "Own.fj", "module Pilot.Own", "module Pilot.Other"); expect_fail(d, "MODULE_PATH", "module name mismatching path")
         d = mk(); expect_fail(d, "BUDGET", "run over the time budget", budget=0)
 
-        # Wrapper binaries for V1_STRICT and timing/logging controls (intercept both --emit-v1 and --emit-v1-dir).
+        # Wrapper binaries for EMIT_V1 and timing/logging controls (intercept both --emit-v1 and --emit-v1-dir).
         def _mk_emit_tamper_wrapper(name: str, py_transform: str) -> pathlib.Path:
             return _write_exec(
                 tmp / name,
@@ -743,22 +707,21 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
                 f'sys.exit(subprocess.run(["{feijoa_bin}", *args]).returncode)\n',
             )
 
-        corrupting = _mk_emit_tamper_wrapper(
-            "corrupting-feijoa",
-            'txt = txt + "\\ndef broken : Nat := succ\\n"',
-        )
-        d = mk(); expect_fail(d, "V1_STRICT", "emitted V1 that --v1-strict rejects", bin_override=corrupting)
-
-        emptying = _mk_emit_tamper_wrapper(
-            "emptying-feijoa",
-            'txt = "\\n".join(ln for ln in txt.splitlines() if re.match(r"^(module|import) ", ln)) + "\\n"',
-        )
-        axiomatizing = _mk_emit_tamper_wrapper(
-            "axiomatizing-feijoa",
-            'txt = re.sub(r"(?m)^theorem (\\w+) : (.*) :=\\n  .*$", r"axiom \\1 : \\2", txt)',
-        )
-        d = mk(); expect_fail(d, "V1_STRICT", "emitted V1 with every declaration dropped", bin_override=emptying)
-        d = mk(); expect_fail(d, "V1_STRICT", "emitted V1 with a theorem turned into an axiom", bin_override=axiomatizing)
+        # Printed core that declares anything other than what the check reported must fail.
+        for desc, transform, needle in [
+            ("with an extra declaration", 'txt = txt + "\\ndef broken : Nat :=\\n  zero\\n"', "extra: def broken"),
+            ("with every declaration dropped",
+             'txt = "\\n".join(ln for ln in txt.splitlines() if re.match(r"^(module|import) ", ln)) + "\\n"',
+             "missing: def double, theorem doubleOne"),
+            ("with a theorem turned into an axiom",
+             'txt = re.sub(r"(?m)^theorem (\\w+) : (.*) :=\\n  .*$", r"axiom \\1 : \\2", txt)',
+             "extra: axiom doubleOne"),
+            ("with two declarations swapped",
+             'txt = re.sub(r"(?s)(def double .*?)(theorem doubleOne .*)", r"\\2\\n\\1", txt)',
+             "in a different order"),
+        ]:
+            tampering = _mk_emit_tamper_wrapper("tampering-feijoa", transform)
+            d = mk(); expect_fail(d, "EMIT_V1", f"printed core {desc}", needle=needle, bin_override=tampering)
 
         d = mk(); (d / "Sub").mkdir(); (d / "Sub" / "Lib.fj").write_text("module Lib\n\nimport Pilot.Double\n", encoding="utf-8")
         expect_fail(d, "DUPLICATE_MODULE", "a second file declaring module Lib")
@@ -841,16 +804,15 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
                         needle="Pilot.Own imports deferred module Pilot.Slow")
 
         # Checker-invocation counts (issue #125). A check pass that succeeds launches feijoa
-        # BATCH_RUNS times whatever the library's size M: one default+`--emit-v1-dir` graph run and
-        # one `--v1-strict` run over the emitted modules. When a batch run fails, the per-module
-        # fallback launches at most per_module_bound(M): per module a default check, an
-        # `--emit-v1` and a `--v1-strict` recheck (3M), plus the two batch attempts. Each bound is
-        # checked at two library sizes, and each
-        # has a negative control: a real run that launches more must trip it.
-        BATCH_RUNS = 2
+        # BATCH_RUNS times whatever the library's size M: one default+`--emit-v1-dir` graph run.
+        # When it fails, the per-module fallback launches at most per_module_bound(M): per module a
+        # default check and an `--emit-v1` (2M), plus the batch attempt. Each bound is checked at
+        # two library sizes, and each has a negative control: a real run that launches more must
+        # trip it.
+        BATCH_RUNS = 1
 
         def per_module_bound(m: int) -> int:
-            return 3 * m + BATCH_RUNS
+            return 2 * m + BATCH_RUNS
 
         def logged_runs(d: pathlib.Path, desc: str, **kw: Any) -> List[str]:
             inv_log.unlink(missing_ok=True)
@@ -875,11 +837,11 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         def lib_size(d: pathlib.Path) -> int:
             return sum(1 for _ in d.rglob("*.fj"))
 
-        # Fails the two batch runs (by their umbrella file's name), so the gate takes its per-module fallback.
+        # Fails the batch run (by its umbrella file's name), so the gate takes its per-module fallback.
         nobatch_bin = _write_exec(
             tmp / "nobatch-feijoa",
             f'#!/usr/bin/env bash\necho "$*" >> "{inv_log}"\n'
-            f'case "${{@: -1}}" in */VerifyLibAll*.fj|*/VerifyV1All*.fj) '
+            f'case "${{@: -1}}" in */VerifyLibAll*.fj) '
             f'echo "nobatch fixture: batch run refused" >&2; exit 1;; esac\n'
             f'exec "{feijoa_bin}" "$@"\n',
         )
@@ -889,7 +851,7 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         not_launched("Stub.fj", "the default gate (timing runs belong to --bench)")
         assert_runs_at_most(inv_lines, BATCH_RUNS, f"batch check pass over {small_m} modules")
         assert len(inv_lines) == BATCH_RUNS, (
-            f"verify-lib self-test: expected {BATCH_RUNS} graph-level feijoa runs (default+emit, v1-strict), got {len(inv_lines)}: {inv_lines}"
+            f"verify-lib self-test: expected {BATCH_RUNS} graph-level feijoa runs (default+emit), got {len(inv_lines)}: {inv_lines}"
         )
 
         d = mk(); _add_extra_modules(d, 8); big_m = lib_size(d)
@@ -937,7 +899,7 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
 
         noisy = _write_exec(
             tmp / "noisy-feijoa",
-            f'#!/usr/bin/env bash\nif [[ " $* " == *" --json "* && " $* " != *" --v1-strict "* ]]; then echo "warning: something"; fi\nexec "{feijoa_bin}" "$@"\n',
+            f'#!/usr/bin/env bash\nif [[ " $* " == *" --json "* ]]; then echo "warning: something"; fi\nexec "{feijoa_bin}" "$@"\n',
         )
         d = mk(); expect_fail(d, "CHECK", "a default check that prints a line before its JSON report", bin_override=noisy)
 
@@ -960,9 +922,9 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
 
         # Temp directory cleanup check
         tmp_base = pathlib.Path(tempfile.gettempdir())
-        before = len(list(tmp_base.glob("feijoa-lib-v1-*"))) + len(list(tmp_base.glob("feijoa-lib-stub-*")))
+        before = len(list(tmp_base.glob("feijoa-lib-core-*"))) + len(list(tmp_base.glob("feijoa-lib-stub-*")))
         d = mk(); expect_pass(d, "baseline, counting temporary directories")
-        after = len(list(tmp_base.glob("feijoa-lib-v1-*"))) + len(list(tmp_base.glob("feijoa-lib-stub-*")))
+        after = len(list(tmp_base.glob("feijoa-lib-core-*"))) + len(list(tmp_base.glob("feijoa-lib-stub-*")))
         assert after <= before, f"verify-lib self-test: leaked {after - before} temporary directories"
 
         # --bench-module measures only the requested module(s) and rejects unknown module names
