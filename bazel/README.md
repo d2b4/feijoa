@@ -38,7 +38,7 @@ Where there is no `.lake`, `scripts/verify.sh` starts [scripts/verify-bazel.sh](
 
 Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bin`. Bazel leaves out of `.bazel/bin` the files that it only found in a cache, and keeps there the outputs of deleted sources.
 
-Gate `[6/7]` is two Bazel tests, `//:extraction_test` and `//:boundaries_test`. Each runs its script of `tests/` in a copy of the files that [BUILD.bazel](../BUILD.bazel) declares for it ([gate_test.bzl](gate_test.bzl)), so a file that the script needs and that is not declared fails the test. A pass is reused until one of those files, `feijoa` or a compiled module that the script imports changes. `bash tests/boundaries.sh --filter <label>` runs the same test on some sections only.
+Gate `[6/7]` is two Bazel tests, `//:extraction_test` and `//:boundaries_test`. Each runs its script in `tests/` in a copy of the files that [BUILD.bazel](../BUILD.bazel) declares for it ([gate_test.bzl](gate_test.bzl)), so a file that the script needs and that is not declared fails the test. A pass is reused until one of those files, `feijoa` or a compiled module that the script imports changes. `bash tests/boundaries.sh --filter <label>` runs the same test on some sections only.
 
 ## Shared cache
 

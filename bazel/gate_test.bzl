@@ -1,4 +1,4 @@
-"""Runs a script of tests/ as a Bazel test, so that its result is reused until its inputs change."""
+"""Runs a script in tests/ as a Bazel test, so that its result is reused until its inputs change."""
 
 load("//bazel/lean:defs.bzl", "LeanInfo")
 load("//bazel/lean:toolchain.bzl", "LEAN_TOOLCHAIN")
