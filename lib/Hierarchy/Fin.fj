@@ -113,7 +113,7 @@ theorem path_nat_fin_zero {n : Nat} : fin_to_nat (@fin_zero n) = 0 :=
 
 def path_nat_fin_last {n : Nat} : fin_to_nat (@fin_last n) = n := <i> n
 
--- 3. Examples
+-- 2. Examples (Quince's section 2, two tactics, is not ported)
 
 theorem fin_to_nat_example :
     (fin_to_nat (@fin_zero 2) = 0) * (fin_to_nat (@fin_last 2) = 2) *
