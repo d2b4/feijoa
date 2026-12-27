@@ -132,3 +132,4 @@ import Analysis.IntervalCover
 import Analysis.LimitAlgebra
 import Analysis.FunctionLimits
 import Analysis.Continuity
+import Analysis.ExtremeValue
