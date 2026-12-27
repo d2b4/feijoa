@@ -104,6 +104,17 @@ Bazel makes the build under test ([how](../bazel/README.md#running-verifysh-on-a
 
 Measured on 2026-12-27 (2 cores, 7.6 GB, GitHub's job times), before `[#414]` in `tests/boundaries.sh` got 18 min shorter: 66 min from scratch ([run 52045318096](https://github.com/d2b4/feijoa/actions/runs/52045318096)), and 28 min with the shared cache and no Lean change ([run 52050018063](https://github.com/d2b4/feijoa/actions/runs/52050018063)), of which the build took 83 s. A change to a low-level module rebuilds much of the tree and falls in between.
 
+### When to run it on a pull request
+
+**Run `verify.yml` last, once every review that the pull request needs has approved its latest commit.** A push after the run starts makes the run useless, because a merge needs a pass on the exact commit. On 2026-12-27, 22 of 48 runs ended that way, and they took 213 of the 564 minutes spent on `verify.yml` that day.
+
+1. **Before the reviews,** test on your own machine with the commands above.
+2. **Reviewers approve without waiting for the run.** A review says what the reviewer checked. If a reviewer holds the approval until `verify.yml` passes, the author has to start the run too early. The merge still needs both the approvals and the pass.
+3. **Merge `main` into the branch only to resolve a conflict, or when the pull request is next to merge.** Do it before the final run. The merge is a new commit, so it can also need another review.
+4. **If the run fails,** push the fix, get the reviews that the new commit needs, and run it again.
+
+Run it earlier only when GitHub's machine is what you need to test, as for a change to a workflow or to how CI reads the cache. Say so in the pull request.
+
 ## 5. Test design lessons from the 2026-11-26 review
 
 The review found eight defects in code that passed all seven gates, 635 Lean-checked assertions and a 2,100-line CLI suite. Each one traces to a kind of test the suite did not have. The table records the gap and the test that now covers it, so that the next feature starts from the property and not only from examples.
