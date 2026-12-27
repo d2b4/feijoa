@@ -1,0 +1,945 @@
+group	definition	edit	kind of edit	verdict	first declaration rejected
+type	Combinatorics.Cantor.IsNotNotDense	0	Empty to Unit	noticed	theorem Combinatorics.Cantor.notnot_dense_surjection
+type	Combinatorics.Cantor.IsNotNotDense	1	Empty to Unit	noticed	theorem Combinatorics.Cantor.notnot_dense_surjection
+type	Combinatorics.Cantor.IsNotNotDense	2	drop hypothesis	noticed	theorem Combinatorics.Cantor.notnot_dense_surjection
+type	Combinatorics.NatDivides.NatDivides	27	variable	noticed	def Combinatorics.NatDivides.nat_divides_refl
+type	Combinatorics.NatDivides.NatDivides	28	variable	noticed	def Combinatorics.NatDivides.nat_divides_zero_r
+type	Combinatorics.NatDivides.NatDivides	31	variable	noticed	def Combinatorics.NatDivides.nat_divides_refl
+type	Combinatorics.NatDivides.NatDivides	32	variable	noticed	def Combinatorics.NatDivides.nat_divides_mul_l
+type	Combinatorics.SchroederBernstein.HasNonPerfectFiber	37	fst to snd	invalid	
+type	Combinatorics.SchroederBernstein.HasNonPerfectFiber	38	Empty to Unit	noticed	def Combinatorics.SchroederBernstein.hasnonperfectfiber_decided
+type	Combinatorics.SchroederBernstein.IsPerfectImage	33	variable	noticed	def Combinatorics.SchroederBernstein.perfect_image_previous
+type	Combinatorics.SchroederBernstein.IsPerfectImage	34	variable	noticed	def Combinatorics.SchroederBernstein.perfect_image_inv
+type	Combinatorics.SchroederBernstein.IsPerfectImage	35	variable	noticed	theorem Combinatorics.SchroederBernstein.ishprop_isperfectimage
+type	Foundations.Equiv.HProp	66	isProp to isSet	noticed	theorem Foundations.Equiv.hpropPath
+type	Foundations.Equiv.HProp	67	isProp to isContr	noticed	theorem Foundations.Equiv.hpropPath
+type	Foundations.Equiv.HSet	68	isSet to isProp	noticed	theorem Foundations.Equiv.hsetPath
+type	Foundations.Equiv.IsEmbedding	77	isProp to isSet	noticed	theorem Foundations.Equiv.isinj_embedding
+type	Foundations.Equiv.IsEmbedding	78	isProp to isContr	noticed	theorem Foundations.Equiv.isinj_embedding
+type	Foundations.Equiv.IsInjective	72	variable	noticed	theorem Foundations.Equiv.isinj_embedding
+type	Foundations.Equiv.IsInjective	73	variable	noticed	theorem Foundations.Equiv.isinj_embedding
+type	Foundations.Equiv.IsInjective	74	variable	noticed	theorem Foundations.Equiv.isinj_embedding
+type	Foundations.Equiv.IsInjective	75	variable	noticed	theorem Foundations.Equiv.isinj_embedding
+type	Foundations.Equiv.IsInjective	76	drop hypothesis	invalid	
+type	Foundations.Equiv.Retract	62	variable	unnoticed	
+type	Foundations.Equiv.Retract	63	variable	invalid	
+type	Foundations.Equiv.Retract	64	variable	invalid	
+type	Foundations.Equiv.Retract	65	drop hypothesis	invalid	
+type	Foundations.Integers.Int	284	Sum to Prod	invalid	
+type	Foundations.Integers.Int	285	Sum to Prod	invalid	
+type	Foundations.Integers.IntCode	354	variable	noticed	theorem Foundations.Integers.isPropIntCode
+type	Foundations.Integers.IntCode	356	variable	noticed	theorem Foundations.Integers.isPropIntCode
+type	Foundations.Integers.IntCode	357	inl to inr	invalid	
+type	Foundations.Integers.IntCode	358	inr to inl	invalid	
+type	Foundations.Integers.IntCode	361	variable	noticed	theorem Foundations.Integers.isPropIntCode
+type	Foundations.Integers.IntCode	363	inr to inl	invalid	
+type	Foundations.Integers.IntCode	370	inl to inr	invalid	
+type	Foundations.Integers.IntCode	372	exchange branches	invalid	
+type	Foundations.Integers.IntCode	373	exchange branches	noticed	theorem Foundations.Integers.isPropIntCode
+type	Foundations.Logic.Decidable	435	Sum to Prod	invalid	
+type	Foundations.Logic.Decidable	436	Empty to Unit	noticed	def Foundations.Logic.bool_dec_paths
+type	Foundations.Logic.DecidablePaths	437	variable	noticed	def Foundations.Logic.bool_dec_paths
+type	Foundations.Logic.DecidablePaths	438	variable	noticed	def Foundations.Logic.bool_dec_paths
+type	Foundations.Logic.ExcludedMiddle	454	isProp to isSet	noticed	def Combinatorics.SchroederBernstein.schroeder_bernstein
+type	Foundations.Logic.ExcludedMiddle	455	isProp to isContr	noticed	def Numbers.CutsComplete.lub_cut
+type	Foundations.Logic.ExcludedMiddle	456	drop hypothesis	noticed	def Combinatorics.SchroederBernstein.schroeder_bernstein
+type	Foundations.Naturals.leq	476	zero to 1	invalid	
+type	Foundations.Naturals.leq	477	zero to 1	invalid	
+type	Foundations.Naturals.leq	478	Empty to Unit	noticed	theorem Foundations.Naturals.leq_succ_r
+type	Foundations.Naturals.leq	479	leq to lt	invalid	
+type	Foundations.Naturals.leq	480	exchange branches	invalid	
+type	Foundations.Naturals.leq	481	exchange branches	invalid	
+type	Foundations.Naturals.lt	482	leq to lt	invalid	
+type	Foundations.Naturals.lt	483	variable	noticed	theorem Foundations.Naturals.lt_leq_lt_trans
+type	Foundations.Naturals.lt	484	variable	noticed	theorem Foundations.Naturals.leq_succ_l
+type	Foundations.Prelude.BoolCode	553	variable	noticed	theorem Foundations.Prelude.isPropBoolCode
+type	Foundations.Prelude.BoolCode	554	true to false	invalid	
+type	Foundations.Prelude.BoolCode	555	false to true	invalid	
+type	Foundations.Prelude.BoolCode	557	variable	noticed	theorem Foundations.Prelude.isPropBoolCode
+type	Foundations.Prelude.BoolCode	560	exchange branches	noticed	theorem Foundations.Prelude.isPropBoolCode
+type	Foundations.Prelude.BoolCode	561	exchange branches	noticed	theorem Foundations.Prelude.isPropBoolCode
+type	Foundations.Prelude.Equiv	536	isContr to isProp	noticed	def Foundations.Prelude.idEquiv
+type	Foundations.Prelude.Equiv	537	drop hypothesis	invalid	
+type	Foundations.Prelude.NatCode	579	zero to 1	invalid	
+type	Foundations.Prelude.NatCode	580	zero to 1	invalid	
+type	Foundations.Prelude.NatCode	581	zero to 1	invalid	
+type	Foundations.Prelude.NatCode	582	exchange branches	noticed	theorem Foundations.Prelude.isPropNatCode
+type	Foundations.Prelude.NatCode	583	exchange branches	invalid	
+type	Foundations.Prelude.Singleton	544	variable	noticed	theorem Foundations.Prelude.isContrSingleton
+type	Foundations.Prelude.Singleton	545	variable	noticed	theorem Foundations.Prelude.isContrSingleton
+type	Foundations.Prelude.isContr	533	variable	noticed	def Foundations.Prelude.idEquiv
+type	Foundations.Prelude.isContr	534	variable	noticed	def Foundations.Prelude.idEquiv
+type	Foundations.Prelude.isContr	535	drop hypothesis	invalid	
+type	Foundations.Prelude.isProp	527	variable	noticed	theorem Foundations.Prelude.isPropOfIsContr
+type	Foundations.Prelude.isProp	528	variable	noticed	theorem Foundations.Prelude.isPropOfIsContr
+type	Foundations.Prelude.isSet	529	isProp to isSet	invalid	
+type	Foundations.Prelude.isSet	530	isProp to isContr	invalid	
+type	Foundations.Prelude.isSet	531	variable	noticed	theorem Foundations.Prelude.isSetOfIsProp
+type	Foundations.Prelude.isSet	532	variable	noticed	theorem Foundations.Prelude.isSetOfIsProp
+type	Foundations.Relations.AntiSymmetric	706	variable	noticed	def Combinatorics.NatDivides.antisymmetric_divides
+type	Foundations.Relations.AntiSymmetric	708	variable	noticed	def Combinatorics.NatDivides.antisymmetric_divides
+type	Foundations.Relations.AntiSymmetric	710	drop hypothesis	noticed	theorem Hierarchy.Orders.ishprop_antisymmetric
+type	Foundations.Relations.AntiSymmetric	711	drop hypothesis	noticed	theorem Hierarchy.Orders.ishprop_antisymmetric
+type	Foundations.Relations.Asymmetric	700	variable	noticed	theorem Hierarchy.Orders.asymmetric_isstrictorder
+type	Foundations.Relations.Asymmetric	701	Empty to Unit	noticed	theorem Hierarchy.Orders.asymmetric_isstrictorder
+type	Foundations.Relations.Asymmetric	702	drop hypothesis	noticed	theorem Hierarchy.Orders.asymmetric_isstrictorder
+type	Foundations.Relations.Asymmetric	703	drop hypothesis	noticed	theorem Hierarchy.Orders.asymmetric_isstrictorder
+type	Foundations.Relations.Irreflexive	695	Empty to Unit	noticed	theorem Hierarchy.Orders.ishprop_irreflexive
+type	Foundations.Relations.Irreflexive	696	drop hypothesis	noticed	theorem Hierarchy.Orders.ishprop_irreflexive
+type	Foundations.Relations.PreOrder	716	field says nothing	noticed	def OrderTheory.DirectedSets.is_directed_const
+type	Foundations.Relations.PreOrder	717	field says nothing	noticed	theorem OrderTheory.DirectedSets.nat_chain_le_add
+type	Foundations.Relations.Relation	674	drop hypothesis	noticed	def Hierarchy.Operations.Recip
+type	Foundations.Relations.Relation	675	drop hypothesis	noticed	def Hierarchy.Operations.Recip
+type	Foundations.Relations.Symmetric	677	variable	noticed	def Hierarchy.Orders.isequivrel_paths
+type	Foundations.Relations.Symmetric	678	variable	noticed	theorem Hierarchy.Orders.ishprop_symmetric
+type	Foundations.Relations.Symmetric	679	variable	noticed	theorem Hierarchy.Orders.ishprop_symmetric
+type	Foundations.Relations.Symmetric	680	drop hypothesis	noticed	theorem Hierarchy.Orders.ishprop_symmetric
+type	Foundations.Relations.Transitive	689	variable	noticed	theorem Hierarchy.OrderedSquares.mult_le_both
+type	Foundations.Relations.Transitive	690	variable	noticed	theorem Hierarchy.OrderedSquares.mult_le_both
+type	Foundations.Relations.Transitive	693	drop hypothesis	noticed	def Combinatorics.NatDivides.transitive_nat_divides
+type	Foundations.Relations.Transitive	694	drop hypothesis	noticed	def Combinatorics.NatDivides.transitive_nat_divides
+type	Foundations.Relations.is_mere_relation	712	isProp to isSet	noticed	theorem OrderTheory.LeastUpperBounds.ishprop_is_upperbound
+type	Foundations.Relations.is_mere_relation	713	isProp to isContr	noticed	theorem OrderTheory.LeastUpperBounds.ishprop_is_upperbound
+type	Foundations.Relations.is_mere_relation	714	variable	noticed	theorem OrderTheory.LeastUpperBounds.ishprop_is_upperbound
+type	Foundations.Relations.is_mere_relation	715	variable	noticed	theorem OrderTheory.LeastUpperBounds.ishprop_is_upperbound
+type	Foundations.Relations.subset_carrier	718	fst to snd	invalid	
+type	Foundations.Truncation.IsSurjection	720	isContr to isProp	noticed	theorem Combinatorics.Cantor.notnot_dense_surjection
+type	Foundations.Truncation.IsSurjection	721	drop Trunc	noticed	theorem Combinatorics.Cantor.notnot_dense_surjection
+type	Hierarchy.ApartRing.IsApartRing	760	drop Trunc	noticed	theorem Hierarchy.ApartRing.ishprop_isapartring
+type	Hierarchy.ApartRing.IsApartRing	761	Sum to Prod	invalid	
+type	Hierarchy.ApartRing.IsApartRing	767	variable	noticed	theorem Hierarchy.ApartRing.apart_mult_cancel_r
+type	Hierarchy.ApartRing.IsApartRing	775	field says nothing	noticed	theorem Hierarchy.ApartRing.apart_plus_cancel_r
+type	Hierarchy.ApartRing.IsApartRing	778	drop hypothesis	noticed	theorem Hierarchy.ApartRing.ishprop_isapartring
+type	Hierarchy.Apartness.IsApart	780	isProp to isSet	noticed	theorem Hierarchy.Apartness.ishprop_isapart
+type	Hierarchy.Apartness.IsApart	781	isProp to isContr	noticed	theorem Hierarchy.Apartness.ishprop_isapart
+type	Hierarchy.Apartness.IsApart	797	variable	noticed	def Hierarchy.Apartness.isapart_decidable
+type	Hierarchy.Apartness.IsApart	802	field says nothing	noticed	theorem Hierarchy.Apartness.ishprop_isapart
+type	Hierarchy.Apartness.IsTightApart	806	variable	noticed	theorem Hierarchy.Apartness.ishset_istightapart
+type	Hierarchy.Apartness.IsTightApart	807	Empty to Unit	noticed	theorem Hierarchy.Apartness.ishset_istightapart
+type	Hierarchy.Apartness.IsTightApart	810	drop hypothesis	noticed	theorem Hierarchy.Apartness.ishset_istightapart
+type	Hierarchy.Apartness.IsTightApart	811	field says nothing	noticed	theorem Hierarchy.Apartness.ishset_istightapart
+type	Hierarchy.CompleteField.IsCompleteField	877	lt to leq	invalid	
+type	Hierarchy.CompleteField.IsCompleteField	878	drop Trunc	noticed	def Hierarchy.CompleteField.iscompletefield_lt_or_eq
+type	Hierarchy.CompleteField.IsCompleteField	881	fst to snd	invalid	
+type	Hierarchy.CompleteField.IsCompleteField	882	variable	invalid	
+type	Hierarchy.CompleteField.IsCompleteField	883	variable	invalid	
+type	Hierarchy.CompleteField.IsCompleteField	884	field says nothing	noticed	def Hierarchy.CompleteField.iscompletefield_lt_or_eq
+type	Hierarchy.CompleteField.IsCompleteField	885	drop hypothesis	noticed	def Hierarchy.CompleteField.iscompletefield_lt_or_eq
+type	Hierarchy.CompleteField.IsCompleteField	887	field says nothing	noticed	def Hierarchy.CompleteField.iscompletefield_lt_or_eq
+type	Hierarchy.CompleteField.RealsModel	1115	field says nothing	invalid	
+type	Hierarchy.CompleteField.RealsModel	1116	field says nothing	invalid	
+type	Hierarchy.CompleteField.RealsModel	1117	field says nothing	invalid	
+type	Hierarchy.CompleteField.RealsModel	1118	field says nothing	invalid	
+type	Hierarchy.CompleteField.RealsModel	1119	field says nothing	invalid	
+type	Hierarchy.CompleteField.RealsModel	1120	field says nothing	invalid	
+type	Hierarchy.CompleteField.RealsModel	1121	field says nothing	invalid	
+type	Hierarchy.CompleteField.RealsModel	1122	field says nothing	invalid	
+type	Hierarchy.CompleteField.RealsModel	1123	field says nothing	noticed	def Numbers.CutsModel.cuts_model
+type	Hierarchy.CompleteField.is_lub_pred	873	variable	invalid	
+type	Hierarchy.CompleteField.is_lub_pred	874	variable	noticed	theorem Hierarchy.CompleteField.ishprop_is_lub_pred
+type	Hierarchy.CompleteField.is_lub_pred	875	variable	noticed	theorem Hierarchy.CompleteField.ishprop_is_lub_pred
+type	Hierarchy.CompleteField.is_lub_pred	876	variable	noticed	theorem Hierarchy.CompleteField.ishprop_is_lub_pred
+type	Hierarchy.CompleteField.is_upper_bound_pred	868	fst to snd	invalid	
+type	Hierarchy.CompleteField.is_upper_bound_pred	869	variable	noticed	theorem Hierarchy.CompleteField.ishprop_is_upper_bound_pred
+type	Hierarchy.CompleteField.is_upper_bound_pred	870	variable	noticed	theorem Hierarchy.CompleteField.ishprop_is_upper_bound_pred
+type	Hierarchy.CompleteField.is_upper_bound_pred	871	variable	noticed	theorem Hierarchy.CompleteField.ishprop_is_upper_bound_pred
+type	Hierarchy.CompleteField.is_upper_bound_pred	872	drop hypothesis	invalid	
+type	Hierarchy.ConstructiveOrderedField.IsConstructiveOrderedField	1124	lt to leq	invalid	
+type	Hierarchy.ConstructiveOrderedField.IsConstructiveOrderedField	1125	field says nothing	noticed	theorem Hierarchy.ConstructiveOrderedField.cof_zero_lt_one
+type	Hierarchy.ConstructiveOrderedField.IsConstructiveOrderedField	1126	field says nothing	noticed	theorem Hierarchy.ConstructiveOrderedField.cof_zero_lt_one
+type	Hierarchy.ConstructiveOrderedField.IsConstructiveOrderedField	1127	field says nothing	noticed	theorem Hierarchy.ConstructiveOrderedField.ishprop_isconstructiveorderedfield
+type	Hierarchy.Field.IsDecField	1146	Empty to Unit	noticed	theorem Hierarchy.Field.ishprop_isdecfield
+type	Hierarchy.Field.IsDecField	1150	field says nothing	noticed	def Hierarchy.Field.isdecfield_bool
+type	Hierarchy.Field.IsDecField	1151	drop hypothesis	noticed	theorem Hierarchy.Field.ishprop_isdecfield
+type	Hierarchy.Field.IsDecField	1152	field says nothing	noticed	theorem Hierarchy.Field.ishprop_isdecfield
+type	Hierarchy.Field.IsField	1142	field says nothing	noticed	theorem Hierarchy.Field.ishprop_isfield
+type	Hierarchy.Field.IsField	1143	field says nothing	noticed	theorem Hierarchy.Field.ishprop_isfield
+type	Hierarchy.Field.IsField	1144	field says nothing	noticed	theorem Hierarchy.Field.ishprop_isfield
+type	Hierarchy.Field.IsField	1145	field says nothing	noticed	theorem Hierarchy.Field.ishprop_isfield
+type	Hierarchy.Lattice.IsJoinSemiLattice	1184	isSet to isProp	noticed	theorem Hierarchy.Lattice.ishprop_isjoinsemilattice
+type	Hierarchy.Lattice.IsJoinSemiLattice	1187	variable	noticed	def Hierarchy.Lattice.islattice_of_absorb
+type	Hierarchy.Lattice.IsJoinSemiLattice	1211	field says nothing	noticed	theorem Hierarchy.Lattice.ishprop_isjoinsemilattice
+type	Hierarchy.Lattice.IsJoinSemiLattice	1214	field says nothing	noticed	theorem Hierarchy.Lattice.ishprop_isjoinsemilattice
+type	Hierarchy.Lattice.IsLattice	1217	variable	noticed	def Hierarchy.Lattice.islattice_of_absorb
+type	Hierarchy.Lattice.IsLattice	1222	variable	noticed	def Hierarchy.Lattice.islattice_of_absorb
+type	Hierarchy.Lattice.IsLattice	1223	field says nothing	noticed	theorem Hierarchy.Lattice.ishprop_islattice
+type	Hierarchy.Lattice.IsLattice	1226	field says nothing	noticed	theorem Hierarchy.Lattice.ishprop_islattice
+type	Hierarchy.Lattice.IsMeetSemiLattice	1153	isSet to isProp	noticed	theorem Hierarchy.Lattice.ishprop_ismeetsemilattice
+type	Hierarchy.Lattice.IsMeetSemiLattice	1162	variable	noticed	def Hierarchy.Lattice.islattice_of_absorb
+type	Hierarchy.Lattice.IsMeetSemiLattice	1172	variable	noticed	def Hierarchy.Lattice.islattice_of_absorb
+type	Hierarchy.Lattice.IsMeetSemiLattice	1180	field says nothing	noticed	theorem Hierarchy.Lattice.ishprop_ismeetsemilattice
+type	Hierarchy.LatticeOfOrder.IsLatticeOrder	1344	variable	noticed	theorem Hierarchy.LatticeOfOrder.ishprop_islatticeorder
+type	Hierarchy.LatticeOfOrder.IsLatticeOrder	1371	variable	invalid	
+type	Hierarchy.LatticeOfOrder.IsLatticeOrder	1392	field says nothing	noticed	theorem Hierarchy.LatticeOfOrder.ishprop_islatticeorder
+type	Hierarchy.LatticeOfOrder.IsLatticeOrder	1393	field says nothing	noticed	theorem Hierarchy.LatticeOfOrder.ishprop_islatticeorder
+type	Hierarchy.LatticeOfOrder.IsLatticeOrder	1401	drop hypothesis	noticed	theorem Hierarchy.LatticeOfOrder.ishprop_islatticeorder
+type	Hierarchy.Monoid.IsAbGroup	1448	variable	noticed	theorem Hierarchy.Monoid.ishprop_isabgroup
+type	Hierarchy.Monoid.IsAbGroup	1451	variable	noticed	theorem Hierarchy.Monoid.ishprop_isabgroup
+type	Hierarchy.Monoid.IsAbGroup	1453	variable	noticed	theorem Hierarchy.Monoid.ishprop_isabgroup
+type	Hierarchy.Monoid.IsAbGroup	1456	field says nothing	noticed	theorem Hierarchy.Monoid.ishprop_isabgroup
+type	Hierarchy.Monoid.IsCommutativeMonoid	1431	variable	noticed	theorem Hierarchy.Monoid.ishprop_iscommutativemonoid
+type	Hierarchy.Monoid.IsCommutativeMonoid	1432	variable	noticed	theorem Hierarchy.Monoid.ishprop_iscommutativemonoid
+type	Hierarchy.Monoid.IsCommutativeMonoid	1438	variable	noticed	theorem Hierarchy.Monoid.ishprop_iscommutativemonoid
+type	Hierarchy.Monoid.IsCommutativeMonoid	1439	field says nothing	noticed	theorem Hierarchy.Monoid.ishprop_iscommutativemonoid
+type	Hierarchy.Monoid.IsCommutativeSemiGroup	1418	variable	noticed	theorem Hierarchy.Monoid.ishprop_iscommutativesemigroup
+type	Hierarchy.Monoid.IsCommutativeSemiGroup	1419	variable	noticed	theorem Hierarchy.Monoid.ishprop_iscommutativesemigroup
+type	Hierarchy.Monoid.IsCommutativeSemiGroup	1421	variable	noticed	theorem Hierarchy.Monoid.ishprop_iscommutativesemigroup
+type	Hierarchy.Monoid.IsCommutativeSemiGroup	1422	field says nothing	noticed	theorem Hierarchy.Monoid.ishprop_iscommutativesemigroup
+type	Hierarchy.Monoid.IsGroup	1443	variable	noticed	theorem Hierarchy.Monoid.ishprop_isgroup
+type	Hierarchy.Monoid.IsGroup	1444	variable	noticed	theorem Hierarchy.Monoid.ishprop_isgroup
+type	Hierarchy.Monoid.IsGroup	1446	field says nothing	noticed	theorem Hierarchy.Monoid.ishprop_isgroup
+type	Hierarchy.Monoid.IsGroup	1447	field says nothing	noticed	theorem Hierarchy.Monoid.ishprop_isgroup
+type	Hierarchy.Monoid.IsMonoid	1423	variable	noticed	theorem Hierarchy.Monoid.ishprop_ismonoid
+type	Hierarchy.Monoid.IsMonoid	1427	variable	noticed	theorem Hierarchy.Monoid.ishprop_ismonoid
+type	Hierarchy.Monoid.IsMonoid	1429	field says nothing	noticed	theorem Hierarchy.Monoid.ishprop_ismonoid
+type	Hierarchy.Monoid.IsMonoid	1430	field says nothing	noticed	theorem Hierarchy.Monoid.ishprop_ismonoid
+type	Hierarchy.Monoid.IsSemiGroup	1403	isSet to isProp	noticed	theorem Hierarchy.Monoid.ishprop_issemigroup
+type	Hierarchy.Monoid.IsSemiGroup	1406	variable	noticed	theorem Hierarchy.Monoid.ishprop_issemigroup
+type	Hierarchy.Monoid.IsSemiGroup	1410	variable	noticed	theorem Hierarchy.Monoid.ishprop_issemigroup
+type	Hierarchy.Monoid.IsSemiGroup	1417	field says nothing	noticed	theorem Hierarchy.Monoid.ishprop_issemigroup
+type	Hierarchy.Operations.Inv	1468	drop hypothesis	noticed	def Hierarchy.Operations.inv_bool_op
+type	Hierarchy.Operations.Join	1464	drop hypothesis	noticed	theorem Hierarchy.Operations.join_example
+type	Hierarchy.Operations.Meet	1463	drop hypothesis	noticed	theorem Hierarchy.Operations.meet_example
+type	Hierarchy.Operations.Mult	1466	drop hypothesis	noticed	theorem Hierarchy.Operations.mult_example
+type	Hierarchy.Operations.Neg	1467	drop hypothesis	noticed	theorem Hierarchy.Operations.neg_example
+type	Hierarchy.Operations.Plus	1465	drop hypothesis	noticed	theorem Hierarchy.Operations.plus_example
+type	Hierarchy.Operations.Recip	1469	drop hypothesis	invalid	
+type	Hierarchy.OrderedRing.IsArchimedeanField	1604	drop Trunc	noticed	theorem Hierarchy.OrderedRing.ishprop_isarchimedeanfield
+type	Hierarchy.OrderedRing.IsArchimedeanField	1605	lt to leq	invalid	
+type	Hierarchy.OrderedRing.IsArchimedeanField	1606	field says nothing	noticed	theorem Hierarchy.OrderedRing.ishprop_isarchimedeanfield
+type	Hierarchy.OrderedRing.IsOrderedField	1590	lt to leq	invalid	
+type	Hierarchy.OrderedRing.IsOrderedField	1592	Sum to Prod	invalid	
+type	Hierarchy.OrderedRing.IsOrderedField	1595	variable	noticed	theorem Hierarchy.OrderedRing.ishprop_isorderedfield
+type	Hierarchy.OrderedRing.IsOrderedField	1597	variable	noticed	theorem Hierarchy.OrderedRing.ishprop_isorderedfield
+type	Hierarchy.OrderedRing.IsOrderedField	1598	lt to leq	invalid	
+type	Hierarchy.OrderedRing.IsOrderedField	1602	field says nothing	noticed	theorem Hierarchy.OrderedRing.ishprop_isorderedfield
+type	Hierarchy.OrderedRing.IsOrderedField	1603	field says nothing	noticed	theorem Hierarchy.OrderedRing.ishprop_isorderedfield
+type	Hierarchy.OrderedRing.IsOrderedRing	1486	variable	noticed	theorem Hierarchy.OrderedRing.ordered_ring_plus_le_r
+type	Hierarchy.OrderedRing.IsOrderedRing	1498	variable	noticed	theorem Hierarchy.ClassicalOrderedField.isstrictorderedring_pseudo
+type	Hierarchy.OrderedRing.IsOrderedRing	1510	drop hypothesis	noticed	theorem Hierarchy.OrderedRing.ishprop_isorderedring
+type	Hierarchy.OrderedRing.IsOrderedRing	1511	field says nothing	noticed	theorem Hierarchy.OrderedRing.ishprop_isorderedring
+type	Hierarchy.OrderedRing.IsStrictOrderedRing	1535	Empty to Unit	noticed	theorem Hierarchy.OrderedRing.strict_ordered_ring_plus_lt_l
+type	Hierarchy.OrderedRing.IsStrictOrderedRing	1550	lt to leq	invalid	
+type	Hierarchy.OrderedRing.IsStrictOrderedRing	1568	variable	noticed	theorem Hierarchy.OrderedRing.ishprop_isstrictorderedring
+type	Hierarchy.OrderedRing.IsStrictOrderedRing	1582	field says nothing	noticed	theorem Hierarchy.OrderedRing.ishprop_isstrictorderedring
+type	Hierarchy.OrderedRing.IsStrictOrderedRing	1583	drop hypothesis	noticed	theorem Hierarchy.OrderedRing.ishprop_isstrictorderedring
+type	Hierarchy.Orders.IsEquivRel	1607	isProp to isSet	noticed	theorem Hierarchy.Orders.ishprop_isequivrel
+type	Hierarchy.Orders.IsEquivRel	1608	isProp to isContr	noticed	theorem Hierarchy.Orders.ishprop_isequivrel
+type	Hierarchy.Orders.IsEquivRel	1610	variable	noticed	theorem Hierarchy.Orders.ishprop_isequivrel
+type	Hierarchy.Orders.IsEquivRel	1612	field says nothing	noticed	def Hierarchy.Orders.isequivrel_paths
+type	Hierarchy.Orders.IsPartialOrder	1622	field says nothing	noticed	theorem Hierarchy.Orders.ishset_ispartialorder
+type	Hierarchy.Orders.IsPreOrder	1615	isProp to isSet	noticed	theorem Hierarchy.Orders.ishprop_ispreorder
+type	Hierarchy.Orders.IsPreOrder	1616	isProp to isContr	noticed	theorem Hierarchy.Orders.ishprop_ispreorder
+type	Hierarchy.Orders.IsPreOrder	1617	variable	noticed	theorem Hierarchy.Orders.ishprop_ispreorder
+type	Hierarchy.Orders.IsPreOrder	1620	field says nothing	noticed	theorem Hierarchy.Orders.ishset_ispartialorder
+type	Hierarchy.Orders.IsStrictOrder	1630	isProp to isSet	noticed	theorem Hierarchy.Orders.ishprop_isstrictorder
+type	Hierarchy.Orders.IsStrictOrder	1631	isProp to isContr	noticed	theorem Hierarchy.Orders.ishprop_isstrictorder
+type	Hierarchy.Orders.IsStrictOrder	1632	lt to leq	invalid	
+type	Hierarchy.Orders.IsStrictOrder	1633	variable	noticed	theorem Hierarchy.Orders.ishprop_isstrictorder
+type	Hierarchy.Orders.IsStrictOrder	1639	field says nothing	noticed	theorem Hierarchy.Orders.asymmetric_isstrictorder
+type	Hierarchy.Orders.IsTotalOrder	1623	drop Trunc	noticed	theorem Hierarchy.Orders.ishprop_istotalorder
+type	Hierarchy.Orders.IsTotalOrder	1624	Sum to Prod	invalid	
+type	Hierarchy.Orders.IsTotalOrder	1625	variable	noticed	def Numbers.IntOrder.istotalorder_int
+type	Hierarchy.Orders.IsTotalOrder	1626	variable	noticed	def Numbers.IntOrder.istotalorder_int
+type	Hierarchy.Orders.IsTotalOrder	1629	field says nothing	noticed	theorem Hierarchy.Orders.ishprop_istotalorder
+type	Hierarchy.Orders.lt_unit	1640	Empty to Unit	noticed	theorem Hierarchy.Orders.isstrictorder_unit
+type	Hierarchy.PseudoOrder.IsFullPseudoOrder	1721	isProp to isSet	noticed	theorem Hierarchy.PseudoOrder.ishprop_isfullpseudoorder
+type	Hierarchy.PseudoOrder.IsFullPseudoOrder	1722	isProp to isContr	noticed	theorem Hierarchy.PseudoOrder.ishprop_isfullpseudoorder
+type	Hierarchy.PseudoOrder.IsFullPseudoOrder	1733	variable	noticed	def Hierarchy.PseudoOrder.not_lt_le_flip
+type	Hierarchy.PseudoOrder.IsFullPseudoOrder	1738	field says nothing	noticed	theorem Hierarchy.PseudoOrder.ishprop_isfullpseudoorder
+type	Hierarchy.PseudoOrder.IsPseudoOrder	1641	isProp to isSet	noticed	theorem Hierarchy.PseudoOrder.ishprop_ispseudoorder
+type	Hierarchy.PseudoOrder.IsPseudoOrder	1642	isProp to isContr	noticed	theorem Hierarchy.PseudoOrder.ishprop_ispseudoorder
+type	Hierarchy.PseudoOrder.IsPseudoOrder	1658	Empty to Unit	noticed	theorem Hierarchy.PseudoOrder.ishprop_ispseudoorder
+type	Hierarchy.PseudoOrder.IsPseudoOrder	1664	drop Trunc	noticed	theorem Hierarchy.PseudoOrder.ishprop_ispseudoorder
+type	Hierarchy.PseudoOrder.IsPseudoOrder	1691	Sum to Prod	invalid	
+type	Hierarchy.PseudoOrderedRing.IsPseudoOrderedRing	1757	lt to leq	invalid	
+type	Hierarchy.PseudoOrderedRing.IsPseudoOrderedRing	1761	variable	noticed	theorem Hierarchy.PseudoOrderedRing.pseudo_mult_lt_l
+type	Hierarchy.PseudoOrderedRing.IsPseudoOrderedRing	1768	field says nothing	noticed	theorem Hierarchy.PseudoOrderedRing.pseudo_plus_lt_r
+type	Hierarchy.PseudoOrderedRing.IsPseudoOrderedRing	1773	drop hypothesis	noticed	theorem Hierarchy.PseudoOrderedRing.ishprop_ispseudoorderedring
+type	Hierarchy.PseudoOrderedRing.IsPseudoOrderedRing	1774	field says nothing	noticed	theorem Hierarchy.PseudoOrderedRing.ishprop_ispseudoorderedring
+type	Hierarchy.Ring.IsCommutativeRing	1845	variable	noticed	theorem Hierarchy.Ring.ishprop_iscommutativering
+type	Hierarchy.Ring.IsCommutativeRing	1846	variable	noticed	theorem Hierarchy.Ring.ishprop_iscommutativering
+type	Hierarchy.Ring.IsCommutativeRing	1847	variable	noticed	theorem Hierarchy.Ring.ishprop_iscommutativering
+type	Hierarchy.Ring.IsCommutativeRing	1849	field says nothing	noticed	theorem Hierarchy.Ring.ishprop_iscommutativering
+type	Hierarchy.Ring.IsIntegralDomain	1850	Empty to Unit	noticed	theorem Hierarchy.Ring.ishprop_isintegraldomain
+type	Hierarchy.Ring.IsIntegralDomain	1853	drop Trunc	noticed	theorem Hierarchy.Ring.ishprop_isintegraldomain
+type	Hierarchy.Ring.IsIntegralDomain	1856	variable	noticed	theorem Hierarchy.Ring.intdom_mult_cancel_l
+type	Hierarchy.Ring.IsIntegralDomain	1858	field says nothing	noticed	theorem Hierarchy.Ring.ishprop_isintegraldomain
+type	Hierarchy.Ring.IsRing	1836	variable	noticed	theorem Hierarchy.Ring.ishprop_isring
+type	Hierarchy.Ring.IsRing	1839	variable	noticed	theorem Hierarchy.Ring.ishprop_isring
+type	Hierarchy.Ring.IsRing	1841	field says nothing	noticed	theorem Hierarchy.Ring.ishprop_isring
+type	Hierarchy.Ring.IsRing	1842	field says nothing	noticed	theorem Hierarchy.Ring.ishprop_isring
+type	Hierarchy.Ring.IsSemiRing	1797	variable	noticed	theorem Hierarchy.Ring.ishprop_issemiring
+type	Hierarchy.Ring.IsSemiRing	1799	variable	noticed	theorem Hierarchy.Ring.ishprop_issemiring
+type	Hierarchy.Ring.IsSemiRing	1805	variable	invalid	
+type	Hierarchy.Ring.IsSemiRing	1810	field says nothing	noticed	theorem Hierarchy.Ring.ishprop_issemiring
+type	Hierarchy.Ring.IsSemiRing	1811	field says nothing	noticed	theorem Hierarchy.Ring.ishprop_issemiring
+type	Numbers.Cuts.Cut	1889	upper to lower	noticed	theorem Numbers.Cuts.path_cut
+type	Numbers.Cuts.Cut	1895	lt_Q to le_Q	noticed	theorem Numbers.Cuts.path_cut
+type	Numbers.Cuts.Cut	1900	variable	noticed	theorem Numbers.Cuts.path_cut
+type	Numbers.Cuts.Cut	1932	lower to upper	noticed	theorem Numbers.Cuts.lower_lt_upper
+type	Numbers.Cuts.Cut	1951	drop hypothesis	invalid	
+type	Numbers.Cuts.CutRest	1979	variable	noticed	theorem Numbers.Cuts.path_cut
+type	Numbers.Cuts.CutRest	1993	drop Trunc	noticed	theorem Numbers.Cuts.ishprop_cutrest
+type	Numbers.Cuts.CutRest	2001	lt_Q to le_Q	noticed	theorem Numbers.Cuts.ishprop_cutrest
+type	Numbers.Cuts.CutRest	2010	fst to snd	invalid	
+type	Numbers.Cuts.CutRest	2016	Empty to Unit	noticed	theorem Numbers.Cuts.ishprop_cutrest
+type	Numbers.CutsApart.cut_apart	2256	Sum to Prod	invalid	
+type	Numbers.CutsApart.cut_apart	2257	variable	noticed	theorem Numbers.CutsApart.ishprop_cut_apart
+type	Numbers.CutsApart.cut_apart	2258	variable	noticed	theorem Numbers.CutsApart.ishprop_cut_apart
+type	Numbers.CutsApart.cut_apart	2259	variable	noticed	theorem Numbers.CutsApart.ishprop_cut_apart
+type	Numbers.CutsApart.cut_apart	2260	variable	noticed	theorem Numbers.CutsApart.ishprop_cut_apart
+type	Numbers.CutsBox.Box	2261	fst to snd	invalid	
+type	Numbers.CutsBox.Box	2262	variable	noticed	theorem Numbers.CutsBox.box_exists
+type	Numbers.CutsBox.Box	2264	variable	noticed	theorem Numbers.CutsBox.box_exists
+type	Numbers.CutsBox.Box	2265	fst to snd	invalid	
+type	Numbers.CutsBox.Box	2266	variable	noticed	theorem Numbers.CutsBox.box_exists
+type	Numbers.CutsBox.Box	2272	field says nothing	invalid	
+type	Numbers.CutsBox.Box	2276	field says nothing	noticed	theorem Numbers.CutsBox.box_exists
+type	Numbers.CutsBox.corners_gt	2288	variable	noticed	theorem Numbers.CutsBox.corners_gt_min4
+type	Numbers.CutsBox.corners_gt	2298	variable	noticed	theorem Numbers.CutsBox.corners_gt_min4
+type	Numbers.CutsBox.corners_gt	2303	lt_Q to le_Q	noticed	theorem Numbers.CutsBox.corners_gt_min4
+type	Numbers.CutsBox.corners_gt	2316	lt_Q to le_Q	noticed	theorem Numbers.CutsBox.corners_gt_min4
+type	Numbers.CutsBox.corners_lt	2329	lt_Q to le_Q	noticed	theorem Numbers.CutsBox.max4_corners_lt
+type	Numbers.CutsBox.corners_lt	2353	variable	noticed	theorem Numbers.CutsBox.max4_corners_lt
+type	Numbers.CutsBox.corners_lt	2368	lt_Q to le_Q	noticed	theorem Numbers.CutsBox.max4_corners_lt
+type	Numbers.CutsBox.corners_lt	2372	variable	noticed	theorem Numbers.CutsBox.corners_lt_max4
+type	Numbers.CutsComplete.is_lub_cut	2447	variable	invalid	
+type	Numbers.CutsComplete.is_lub_cut	2448	variable	noticed	theorem Numbers.CutsComplete.lub_cut_is_lub
+type	Numbers.CutsComplete.is_lub_cut	2449	variable	noticed	theorem Numbers.CutsComplete.lub_cut_is_lub
+type	Numbers.CutsComplete.is_lub_cut	2450	variable	noticed	theorem Numbers.CutsComplete.lub_cut_is_lub
+type	Numbers.CutsComplete.is_upper_bound_cut	2442	fst to snd	invalid	
+type	Numbers.CutsComplete.is_upper_bound_cut	2443	variable	noticed	def Numbers.CutsComplete.lub_cut
+type	Numbers.CutsComplete.is_upper_bound_cut	2444	variable	noticed	def Numbers.CutsComplete.lub_cut
+type	Numbers.CutsComplete.is_upper_bound_cut	2445	variable	noticed	def Numbers.CutsComplete.lub_cut
+type	Numbers.CutsComplete.is_upper_bound_cut	2446	drop hypothesis	noticed	theorem Numbers.CutsComplete.lub_cut_is_lub
+type	Numbers.CutsOrder.cut_le	3962	fst to snd	invalid	
+type	Numbers.CutsOrder.cut_le	3963	variable	noticed	theorem Numbers.CutsOrder.cut_le_trans
+type	Numbers.CutsOrder.cut_le	3964	fst to snd	invalid	
+type	Numbers.CutsOrder.cut_le	3965	variable	noticed	theorem Numbers.CutsOrder.cut_le_trans
+type	Numbers.CutsOrder.cut_le	3966	drop hypothesis	noticed	theorem Numbers.CutsOrder.cut_le_refl
+type	Numbers.CutsOrder.cut_lt	3957	drop Trunc	noticed	theorem Numbers.CutsOrder.cut_lt_trans
+type	Numbers.CutsOrder.cut_lt	3958	fst to snd	invalid	
+type	Numbers.CutsOrder.cut_lt	3959	variable	noticed	theorem Numbers.CutsOrder.cut_lt_trans
+type	Numbers.CutsOrder.cut_lt	3960	fst to snd	invalid	
+type	Numbers.CutsOrder.cut_lt	3961	variable	noticed	theorem Numbers.CutsOrder.cut_lt_trans
+type	Numbers.Int.int_pos	3981	inl to inr	invalid	
+type	Numbers.Int.int_pos	3982	Empty to Unit	noticed	theorem Numbers.Int.ishprop_int_pos
+type	Numbers.Int.int_pos	3983	inr to inl	invalid	
+type	Numbers.Int.int_pos	3984	inl to inr	invalid	
+type	Numbers.Int.int_pos	3985	Empty to Unit	noticed	theorem Numbers.Int.ishprop_int_pos
+type	Numbers.Int.int_pos	3986	inr to inl	invalid	
+type	Numbers.Int.int_pos	3987	exchange branches	noticed	theorem Numbers.Int.ishprop_int_pos
+type	Numbers.IntOrder.int_nonneg	3998	inl to inr	invalid	
+type	Numbers.IntOrder.int_nonneg	3999	Empty to Unit	noticed	theorem Numbers.IntOrder.ishprop_int_nonneg
+type	Numbers.IntOrder.int_nonneg	4000	inr to inl	invalid	
+type	Numbers.IntOrder.int_nonneg	4001	exchange branches	noticed	theorem Numbers.IntOrder.ishprop_int_nonneg
+type	Numbers.Rationals.Frac	4031	field says nothing	noticed	def Numbers.Rationals.issig_frac
+type	Numbers.Rationals.Frac	4032	field says nothing	invalid	
+type	Numbers.Rationals.Frac	4033	field says nothing	noticed	def Numbers.Rationals.issig_frac
+type	Numbers.Rationals.frac_eq	4034	variable	noticed	def Numbers.Rationals.isequivrel_frac_eq
+type	Numbers.Rationals.frac_eq	4035	variable	noticed	def Numbers.Rationals.isequivrel_frac_eq
+type	Numbers.Rationals.frac_eq	4036	variable	noticed	def Numbers.Rationals.isequivrel_frac_eq
+type	Numbers.Rationals.frac_eq	4037	variable	noticed	def Numbers.Rationals.isequivrel_frac_eq
+type	OrderTheory.DCPOs.DCPO	4189	field says nothing	invalid	
+type	OrderTheory.DCPOs.DCPO	4190	drop hypothesis	invalid	
+type	OrderTheory.DCPOs.DCPO	4191	field says nothing	invalid	
+type	OrderTheory.DCPOs.DCPO	4192	field says nothing	noticed	theorem OrderTheory.DCPOs.dcpo_mere_rel
+type	OrderTheory.DCPOs.DCPO	4193	field says nothing	noticed	def OrderTheory.DCPOs.dcpo_lub
+type	OrderTheory.DCPOs.PointedDCPO	4194	field says nothing	invalid	
+type	OrderTheory.DCPOs.PointedDCPO	4195	field says nothing	invalid	
+type	OrderTheory.DCPOs.PointedDCPO	4196	field says nothing	noticed	theorem OrderTheory.LeastFixpoint.bot_iteration_map_le_S
+type	OrderTheory.DCPOs.is_dcpo	4187	fst to snd	invalid	
+type	OrderTheory.DCPOs.is_dcpo	4188	drop hypothesis	noticed	def OrderTheory.DCPOs.dcpo_lub
+type	OrderTheory.DirectedSets.DirectedSet	4217	fst to snd	invalid	
+type	OrderTheory.DirectedSets.DirectedSet	4218	field says nothing	invalid	
+type	OrderTheory.DirectedSets.DirectedSet	4219	drop hypothesis	invalid	
+type	OrderTheory.DirectedSets.DirectedSet	4220	field says nothing	invalid	
+type	OrderTheory.DirectedSets.DirectedSet	4221	field says nothing	noticed	def OrderTheory.DirectedSets.ds_inhabited
+type	OrderTheory.DirectedSets.prod_rel	4231	fst to snd	invalid	
+type	OrderTheory.DirectedSets.prod_rel	4232	variable	noticed	def OrderTheory.DirectedSets.preorder_prod_rel
+type	OrderTheory.DirectedSets.prod_rel	4233	fst to snd	invalid	
+type	OrderTheory.DirectedSets.prod_rel	4234	variable	noticed	def OrderTheory.DirectedSets.preorder_prod_rel
+type	OrderTheory.DirectedSets.prod_rel	4235	snd to fst	invalid	
+type	OrderTheory.DirectedSets.prod_rel	4236	variable	noticed	def OrderTheory.DirectedSets.preorder_prod_rel
+type	OrderTheory.DirectedSets.prod_rel	4237	snd to fst	invalid	
+type	OrderTheory.DirectedSets.prod_rel	4238	variable	noticed	def OrderTheory.DirectedSets.preorder_prod_rel
+type	OrderTheory.LeastUpperBounds.Lub	4248	field says nothing	invalid	
+type	OrderTheory.LeastUpperBounds.Lub	4249	field says nothing	noticed	theorem OrderTheory.LeastUpperBounds.lub_element_build
+type	OrderTheory.LeastUpperBounds.is_least_upperbound	4241	variable	invalid	
+type	OrderTheory.LeastUpperBounds.is_least_upperbound	4242	variable	noticed	def OrderTheory.LeastUpperBounds.lub_is_least
+type	OrderTheory.LeastUpperBounds.is_least_upperbound	4243	variable	noticed	theorem OrderTheory.LeastUpperBounds.ishprop_is_least_upperbound
+type	OrderTheory.LeastUpperBounds.is_least_upperbound	4244	variable	noticed	theorem OrderTheory.LeastUpperBounds.ishprop_is_least_upperbound
+type	OrderTheory.MonotoneMaps.MonotoneMap	4255	drop hypothesis	invalid	
+type	OrderTheory.MonotoneMaps.MonotoneMap	4256	field says nothing	invalid	
+type	OrderTheory.MonotoneMaps.MonotoneMap	4257	field says nothing	noticed	def OrderTheory.MonotoneMaps.issig_monotone_map
+type	OrderTheory.MonotoneMaps.is_monotone_po	4250	variable	noticed	theorem OrderTheory.MonotoneMaps.path_partial_order
+type	OrderTheory.MonotoneMaps.is_monotone_po	4251	variable	noticed	theorem OrderTheory.MonotoneMaps.path_partial_order
+type	OrderTheory.MonotoneMaps.is_monotone_po	4252	variable	noticed	theorem OrderTheory.MonotoneMaps.ishprop_is_monotone_po
+type	OrderTheory.MonotoneMaps.is_monotone_po	4253	variable	noticed	theorem OrderTheory.MonotoneMaps.ishprop_is_monotone_po
+type	OrderTheory.MonotoneMaps.is_monotone_po	4254	drop hypothesis	invalid	
+type	OrderTheory.PartialOrder.PartialOrder	4258	drop hypothesis	invalid	
+type	OrderTheory.PartialOrder.PartialOrder	4259	field says nothing	invalid	
+type	OrderTheory.PartialOrder.PartialOrder	4260	field says nothing	noticed	theorem OrderTheory.PartialOrder.po_mere
+type	OrderTheory.PartialOrder.bool_rel	4289	variable	noticed	def OrderTheory.PartialOrder.bool_partial_order
+type	OrderTheory.PartialOrder.bool_rel	4290	true to false	invalid	
+type	OrderTheory.PartialOrder.bool_rel	4291	variable	noticed	def OrderTheory.PartialOrder.bool_partial_order
+type	OrderTheory.PartialOrder.bool_rel	4293	false to true	invalid	
+type	OrderTheory.PartialOrder.bool_rel	4294	Empty to Unit	noticed	def OrderTheory.PartialOrder.bool_partial_order
+type	OrderTheory.PartialOrder.bool_rel	4295	false to true	invalid	
+type	OrderTheory.PartialOrder.bool_rel	4296	exchange branches	noticed	def OrderTheory.PartialOrder.bool_partial_order
+type	OrderTheory.PartialOrder.prod_rel_prime	4267	fst to snd	invalid	
+type	OrderTheory.PartialOrder.prod_rel_prime	4268	variable	noticed	def OrderTheory.PartialOrder.prod_partial_order
+type	OrderTheory.PartialOrder.prod_rel_prime	4269	fst to snd	invalid	
+type	OrderTheory.PartialOrder.prod_rel_prime	4270	variable	noticed	def OrderTheory.PartialOrder.prod_partial_order
+type	OrderTheory.PartialOrder.prod_rel_prime	4271	snd to fst	invalid	
+type	OrderTheory.PartialOrder.prod_rel_prime	4272	variable	noticed	def OrderTheory.PartialOrder.prod_partial_order
+type	OrderTheory.PartialOrder.prod_rel_prime	4273	snd to fst	invalid	
+type	OrderTheory.PartialOrder.prod_rel_prime	4274	variable	noticed	def OrderTheory.PartialOrder.prod_partial_order
+type	OrderTheory.Preorders.DownwardClosedSubtype	4359	drop hypothesis	invalid	
+type	OrderTheory.Preorders.DownwardClosedSubtype	4360	field says nothing	invalid	
+type	OrderTheory.Preorders.DownwardClosedSubtype	4361	field says nothing	noticed	theorem OrderTheory.Preorders.dc_subtype_build
+type	OrderTheory.Preorders.IsDownwardClosed	4356	fst to snd	invalid	
+type	OrderTheory.Preorders.IsDownwardClosed	4357	fst to snd	invalid	
+type	OrderTheory.Preorders.IsDownwardClosed	4358	drop hypothesis	invalid	
+type	OrderTheory.Preorders.sub_rel	4352	fst to snd	invalid	
+type	OrderTheory.Preorders.sub_rel	4353	variable	noticed	theorem OrderTheory.Preorders.transitive_sub_rel
+type	OrderTheory.Preorders.sub_rel	4354	fst to snd	invalid	
+type	OrderTheory.Preorders.sub_rel	4355	variable	noticed	theorem OrderTheory.Preorders.transitive_sub_rel
+type	OrderTheory.ScottContinuous.is_scott_continuous	4364	fst to snd	invalid	
+type	OrderTheory.ScottContinuousMaps.ScottContinuousMap	4366	drop hypothesis	invalid	
+type	OrderTheory.ScottContinuousMaps.ScottContinuousMap	4367	field says nothing	invalid	
+type	OrderTheory.ScottContinuousMaps.ScottContinuousMap	4368	field says nothing	noticed	def OrderTheory.ScottContinuousMaps.scm_image
+type	OrderTheory.ScottContinuousMaps.StrictScottContinuousMap	4369	drop hypothesis	invalid	
+type	OrderTheory.ScottContinuousMaps.StrictScottContinuousMap	4370	field says nothing	invalid	
+type	OrderTheory.ScottContinuousMaps.StrictScottContinuousMap	4371	field says nothing	noticed	def OrderTheory.ScottContinuousMaps.sscm_to_scm
+type	OrderTheory.SubDCPO.equiv_rel	4375	variable	noticed	def OrderTheory.SubDCPO.preorder_equiv_rel
+type	OrderTheory.SubDCPO.equiv_rel	4376	variable	noticed	def OrderTheory.SubDCPO.preorder_equiv_rel
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4388	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4390	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4391	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4392	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4393	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4395	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4398	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4400	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4401	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4402	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4403	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4404	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4405	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4406	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4412	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_1p_ty	4413	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4482	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4483	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4484	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4487	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4488	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4495	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4496	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4500	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4502	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4504	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4506	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4507	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4509	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4516	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4517	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonNatural.ehlnat_pp_ty	4521	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4597	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4598	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4602	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4608	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4609	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4610	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4614	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4615	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4616	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4618	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4619	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4621	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4622	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4624	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4625	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_1p_gen_ty	4630	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4652	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4655	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4656	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4660	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4662	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4663	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4668	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4669	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4671	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4673	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4675	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4676	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4677	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4680	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4681	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.eh_p1_gen_ty	4682	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4554	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4555	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4556	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4557	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4558	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4559	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4560	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4561	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4562	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4563	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4564	variable	invalid	
+type	SyntheticHomotopy.EckmannHiltonSquares.wlrnat_ty	4565	variable	invalid	
+value	Combinatorics.Cantor.diagonal_choice	9	inl to inr	invalid	
+value	Combinatorics.Cantor.diagonal_choice	10	variable	noticed	theorem Combinatorics.Cantor.diagonal_choice_no_fixed_point
+value	Combinatorics.Cantor.diagonal_choice	12	inr to inl	invalid	
+value	Combinatorics.Cantor.diagonal_choice	13	variable	noticed	theorem Combinatorics.Cantor.diagonal_choice_no_fixed_point
+value	Combinatorics.Cantor.diagonal_choice	14	variable	noticed	theorem Combinatorics.Cantor.diagonal_choice_no_fixed_point
+value	Combinatorics.Cantor.diagonal_choice	15	exchange branches	noticed	theorem Combinatorics.Cantor.diagonal_choice_no_fixed_point
+value	Combinatorics.Cantor.diagonal_endomap	16	variable	noticed	theorem Combinatorics.Cantor.diagonal_endomap_no_fixed_point
+value	Combinatorics.Cantor.diagonal_endomap	17	variable	noticed	theorem Combinatorics.Cantor.diagonal_endomap_no_fixed_point
+value	Combinatorics.Cantor.diagonal_endomap	18	variable	noticed	theorem Combinatorics.Cantor.diagonal_endomap_no_fixed_point
+value	Combinatorics.Cantor.diagonal_endomap	19	variable	noticed	theorem Combinatorics.Cantor.diagonal_endomap_no_fixed_point
+value	Combinatorics.Cantor.hprop_not	3	fst to snd	invalid	
+value	Combinatorics.Cantor.hprop_not	4	Empty to Unit	invalid	
+value	Combinatorics.Cantor.hprop_not	5	fst to snd	invalid	
+value	Combinatorics.Cantor.hprop_not	6	fst to snd	invalid	
+value	Combinatorics.Cantor.hprop_not	7	Empty to Unit	invalid	
+value	Combinatorics.Cantor.hprop_not	8	fst to snd	invalid	
+value	Foundations.Equiv.equivFun	55	fst to snd	invalid	
+value	Foundations.Equiv.equivInv	56	fst to snd	invalid	
+value	Foundations.Equiv.equivInv	57	fst to snd	invalid	
+value	Foundations.Equiv.equivInv	58	snd to fst	invalid	
+value	Foundations.Identity.concat	79	variable	invalid	
+value	Foundations.Identity.concat	80	variable	invalid	
+value	Foundations.Identity.concat	81	variable	invalid	
+value	Foundations.Identity.concat	82	variable	invalid	
+value	Foundations.Identity.concat	83	variable	invalid	
+value	Foundations.Identity.concat	85	variable	invalid	
+value	Foundations.Identity.concat	87	variable	invalid	
+value	Foundations.Identity.concat	88	variable	invalid	
+value	Foundations.Identity.concat	89	variable	unnoticed	
+value	Foundations.Identity.concat	90	variable	unnoticed	
+value	Foundations.Identity.concat	91	variable	invalid	
+value	Foundations.Identity.concat	92	variable	invalid	
+value	Foundations.Identity.concat	93	variable	invalid	
+value	Foundations.Identity.concat	94	variable	invalid	
+value	Foundations.Identity.concat	97	variable	invalid	
+value	Foundations.Identity.concat	98	variable	invalid	
+value	Foundations.Identity.inverse	100	variable	invalid	
+value	Foundations.Identity.inverse	101	variable	invalid	
+value	Foundations.Integers.int_add	319	variable	noticed	theorem Foundations.Integers.int_add_0_l
+value	Foundations.Integers.int_add	321	variable	noticed	theorem Foundations.Integers.int_add_0_r
+value	Foundations.Integers.int_add	323	inr to inl	invalid	
+value	Foundations.Integers.int_add	324	inl to inr	invalid	
+value	Foundations.Integers.int_add	325	inr to inl	invalid	
+value	Foundations.Integers.int_add	327	inl to inr	invalid	
+value	Foundations.Integers.int_add	328	variable	noticed	theorem Foundations.Integers.int_add_0_l
+value	Foundations.Integers.int_add	329	inr to inl	invalid	
+value	Foundations.Integers.int_add	330	variable	noticed	theorem Foundations.Integers.int_add_0_r
+value	Foundations.Integers.int_add	333	inl to inr	invalid	
+value	Foundations.Integers.int_add	335	exchange branches	invalid	
+value	Foundations.Integers.int_add	336	exchange branches	invalid	
+value	Foundations.Integers.int_mul	337	variable	noticed	theorem Foundations.Integers.int_nat_mul
+value	Foundations.Integers.int_mul	338	inl to inr	invalid	
+value	Foundations.Integers.int_mul	339	variable	noticed	theorem Foundations.Integers.int_mul_0_r
+value	Foundations.Integers.int_mul	340	inl to inr	invalid	
+value	Foundations.Integers.int_mul	341	inr to inl	invalid	
+value	Foundations.Integers.int_mul	342	inl to inr	invalid	
+value	Foundations.Integers.int_mul	343	inr to inl	invalid	
+value	Foundations.Integers.int_mul	344	inr to inl	invalid	
+value	Foundations.Integers.int_mul	345	inl to inr	invalid	
+value	Foundations.Integers.int_mul	346	inr to inl	invalid	
+value	Foundations.Integers.int_mul	347	variable	noticed	theorem Foundations.Integers.int_nat_mul
+value	Foundations.Integers.int_mul	348	inl to inr	invalid	
+value	Foundations.Integers.int_mul	350	inl to inr	invalid	
+value	Foundations.Integers.int_mul	351	inr to inl	invalid	
+value	Foundations.Integers.int_mul	352	exchange branches	invalid	
+value	Foundations.Integers.int_mul	353	exchange branches	invalid	
+value	Foundations.Integers.int_neg	309	inl to inr	invalid	
+value	Foundations.Integers.int_neg	310	inr to inl	invalid	
+value	Foundations.Integers.int_neg	311	inl to inr	invalid	
+value	Foundations.Integers.int_neg	312	inr to inl	invalid	
+value	Foundations.Integers.int_neg	313	exchange branches	invalid	
+value	Foundations.Integers.int_of_nat	291	zero to 1	invalid	
+value	Foundations.Integers.int_of_nat	292	exchange branches	invalid	
+value	Foundations.Integers.int_pred	302	inl to inr	invalid	
+value	Foundations.Integers.int_pred	303	inr to inl	invalid	
+value	Foundations.Integers.int_pred	304	inl to inr	invalid	
+value	Foundations.Integers.int_pred	305	zero to 1	noticed	theorem Foundations.Integers.int_succ_pred
+value	Foundations.Integers.int_pred	306	inr to inl	invalid	
+value	Foundations.Integers.int_pred	307	zero to 1	invalid	
+value	Foundations.Integers.int_pred	308	exchange branches	invalid	
+value	Foundations.Integers.int_succ	293	inl to inr	invalid	
+value	Foundations.Integers.int_succ	294	zero to 1	invalid	
+value	Foundations.Integers.int_succ	295	inr to inl	invalid	
+value	Foundations.Integers.int_succ	296	inl to inr	invalid	
+value	Foundations.Integers.int_succ	297	zero to 1	noticed	theorem Foundations.Integers.int_succ_pred
+value	Foundations.Integers.int_succ	298	inr to inl	invalid	
+value	Foundations.Integers.int_succ	299	exchange branches	invalid	
+value	Foundations.Integers.int_succ	300	exchange branches	invalid	
+value	Foundations.Integers.int_succ	301	exchange branches	invalid	
+value	Foundations.Integers.int_zero	287	inr to inl	invalid	
+value	Foundations.Integers.int_zero	288	inl to inr	invalid	
+value	Foundations.Integers.negS	286	inl to inr	invalid	
+value	Foundations.Integers.posS	289	inr to inl	invalid	
+value	Foundations.Integers.posS	290	inr to inl	invalid	
+value	Foundations.Integers.pos_sub	314	zero to 1	invalid	
+value	Foundations.Integers.pos_sub	315	zero to 1	invalid	
+value	Foundations.Integers.pos_sub	316	zero to 1	invalid	
+value	Foundations.Integers.pos_sub	317	exchange branches	invalid	
+value	Foundations.Integers.pos_sub	318	exchange branches	invalid	
+value	Foundations.Logic.decBool	457	inl to inr	invalid	
+value	Foundations.Logic.decBool	458	true to false	noticed	theorem Numbers.RationalsField.frac_eqb_iff
+value	Foundations.Logic.decBool	459	inr to inl	invalid	
+value	Foundations.Logic.decBool	460	false to true	noticed	theorem Numbers.RationalsField.frac_eqb_iff
+value	Foundations.Logic.decBool	461	exchange branches	noticed	theorem Numbers.RationalsField.frac_eqb_iff
+value	Foundations.Naturals.add	462	variable	invalid	
+value	Foundations.Naturals.add	463	zero to 1	invalid	
+value	Foundations.Naturals.add	464	variable	noticed	theorem Foundations.Naturals.nat_add_succ_r
+value	Foundations.Naturals.add	465	variable	noticed	theorem Foundations.Naturals.nat_add_zero_r
+value	Foundations.Naturals.add	466	exchange branches	invalid	
+value	Foundations.Naturals.mul	485	variable	invalid	
+value	Foundations.Naturals.mul	486	zero to 1	invalid	
+value	Foundations.Naturals.mul	487	zero to 1	noticed	theorem Foundations.Naturals.leq_mul_mono_l
+value	Foundations.Naturals.mul	488	variable	noticed	theorem Foundations.Naturals.leq_mul_mono_r
+value	Foundations.Naturals.mul	489	variable	noticed	theorem Foundations.Naturals.leq_mul_mono_r
+value	Foundations.Naturals.mul	490	exchange branches	invalid	
+value	Foundations.Naturals.nat_iter	521	zero to 1	invalid	
+value	Foundations.Naturals.nat_iter	522	exchange branches	invalid	
+value	Foundations.Naturals.nat_pow	491	variable	invalid	
+value	Foundations.Naturals.nat_pow	492	zero to 1	invalid	
+value	Foundations.Naturals.nat_pow	493	variable	noticed	theorem Foundations.Naturals.nat_pow_r_monotone
+value	Foundations.Naturals.nat_pow	494	variable	invalid	
+value	Foundations.Naturals.nat_pow	495	exchange branches	invalid	
+value	Foundations.Naturals.pred	467	zero to 1	invalid	
+value	Foundations.Naturals.pred	468	zero to 1	noticed	theorem Numbers.NatArithmetic.predeqminus1
+value	Foundations.Naturals.pred	469	exchange branches	invalid	
+value	Foundations.Naturals.sub	470	variable	invalid	
+value	Foundations.Naturals.sub	471	zero to 1	invalid	
+value	Foundations.Naturals.sub	472	zero to 1	noticed	theorem Foundations.Naturals.nat_sub_zero_r
+value	Foundations.Naturals.sub	473	variable	noticed	theorem Foundations.Naturals.nat_sub_zero_r
+value	Foundations.Naturals.sub	474	zero to 1	invalid	
+value	Foundations.Naturals.sub	475	exchange branches	invalid	
+value	Foundations.Prelude.andb	599	variable	noticed	theorem Hierarchy.Monoid.iscommutativemonoid_andb
+value	Foundations.Prelude.andb	600	true to false	invalid	
+value	Foundations.Prelude.andb	601	variable	noticed	theorem Hierarchy.Operations.meet_example
+value	Foundations.Prelude.andb	602	false to true	invalid	
+value	Foundations.Prelude.andb	603	false to true	noticed	theorem Hierarchy.Monoid.iscommutativemonoid_andb
+value	Foundations.Prelude.andb	604	exchange branches	noticed	theorem Hierarchy.Monoid.iscommutativemonoid_andb
+value	Foundations.Prelude.implb	611	variable	noticed	def Foundations.Logic.implb_impl
+value	Foundations.Prelude.implb	612	true to false	invalid	
+value	Foundations.Prelude.implb	613	variable	noticed	def Foundations.Logic.implb_impl
+value	Foundations.Prelude.implb	614	false to true	invalid	
+value	Foundations.Prelude.implb	615	true to false	noticed	def Foundations.Logic.implb_impl
+value	Foundations.Prelude.implb	616	exchange branches	noticed	def Foundations.Logic.implb_impl
+value	Foundations.Prelude.notBool	546	true to false	invalid	
+value	Foundations.Prelude.notBool	547	false to true	noticed	def Foundations.Prelude.notInvol
+value	Foundations.Prelude.notBool	548	false to true	invalid	
+value	Foundations.Prelude.notBool	549	true to false	noticed	def Foundations.Prelude.notInvol
+value	Foundations.Prelude.notBool	550	exchange branches	noticed	def Foundations.Prelude.notCoh
+value	Foundations.Prelude.orb	605	variable	noticed	theorem Hierarchy.Operations.join_example
+value	Foundations.Prelude.orb	607	true to false	noticed	theorem Hierarchy.Operations.join_example
+value	Foundations.Prelude.orb	608	false to true	invalid	
+value	Foundations.Prelude.orb	609	variable	noticed	theorem Hierarchy.Operations.plus_example
+value	Foundations.Prelude.orb	610	exchange branches	noticed	theorem Hierarchy.Operations.join_example
+value	Hierarchy.CompleteField.lt_or_eq	888	Sum to Prod	invalid	
+value	Hierarchy.CompleteField.lt_or_eq	889	lt to leq	invalid	
+value	Hierarchy.CompleteField.lt_or_eq	890	variable	noticed	theorem Hierarchy.CompleteField.le_iff_lt_or_eq
+value	Hierarchy.CompleteField.lt_or_eq	891	variable	noticed	theorem Hierarchy.CompleteField.le_iff_lt_or_eq
+value	Hierarchy.CompleteField.lt_or_eq	892	variable	noticed	theorem Hierarchy.CompleteField.le_iff_lt_or_eq
+value	Hierarchy.CompleteField.lt_or_eq	893	variable	noticed	theorem Hierarchy.CompleteField.le_iff_lt_or_eq
+value	Hierarchy.DecidablePseudoOrder.dec_max	1136	variable	noticed	theorem Hierarchy.DecidablePseudoOrder.dec_max_lt
+value	Hierarchy.DecidablePseudoOrder.dec_max	1137	inl to inr	invalid	
+value	Hierarchy.DecidablePseudoOrder.dec_max	1138	variable	noticed	theorem Hierarchy.DecidablePseudoOrder.dec_max_lt
+value	Hierarchy.DecidablePseudoOrder.dec_max	1139	inr to inl	invalid	
+value	Hierarchy.DecidablePseudoOrder.dec_max	1140	variable	noticed	theorem Hierarchy.DecidablePseudoOrder.dec_max_lt
+value	Hierarchy.DecidablePseudoOrder.dec_max	1141	exchange branches	noticed	theorem Hierarchy.DecidablePseudoOrder.dec_max_lt
+value	Hierarchy.DecidablePseudoOrder.dec_min	1128	variable	noticed	theorem Hierarchy.DecidablePseudoOrder.dec_min_lt
+value	Hierarchy.DecidablePseudoOrder.dec_min	1130	inl to inr	invalid	
+value	Hierarchy.DecidablePseudoOrder.dec_min	1131	variable	noticed	theorem Hierarchy.DecidablePseudoOrder.dec_min_lt
+value	Hierarchy.DecidablePseudoOrder.dec_min	1132	inr to inl	invalid	
+value	Hierarchy.DecidablePseudoOrder.dec_min	1133	variable	noticed	theorem Hierarchy.DecidablePseudoOrder.dec_min_lt
+value	Hierarchy.DecidablePseudoOrder.dec_min	1134	exchange branches	noticed	theorem Hierarchy.DecidablePseudoOrder.dec_min_lt
+value	Hierarchy.Monoid.xorb	1457	variable	noticed	def Hierarchy.Monoid.isabgroup_xorb
+value	Hierarchy.Monoid.xorb	1458	true to false	invalid	
+value	Hierarchy.Monoid.xorb	1459	variable	noticed	def Hierarchy.Monoid.isabgroup_xorb
+value	Hierarchy.Monoid.xorb	1460	false to true	invalid	
+value	Hierarchy.Monoid.xorb	1461	variable	noticed	def Hierarchy.Monoid.isabgroup_xorb
+value	Hierarchy.Monoid.xorb	1462	exchange branches	noticed	def Hierarchy.Monoid.isabgroup_xorb
+value	Hierarchy.Operations.apart_bool	1477	Empty to Unit	noticed	theorem Hierarchy.Operations.apart_example
+value	Hierarchy.Operations.bot_bool	1473	false to true	noticed	theorem Hierarchy.Operations.bot_example
+value	Hierarchy.Operations.join_bool	1471	orb to andb	noticed	theorem Hierarchy.Operations.join_example
+value	Hierarchy.Operations.le_bool	1474	true to false	noticed	theorem Hierarchy.Operations.le_example
+value	Hierarchy.Operations.lt_bool	1475	false to true	noticed	theorem Hierarchy.Operations.lt_example
+value	Hierarchy.Operations.lt_bool	1476	true to false	noticed	theorem Hierarchy.Operations.lt_example
+value	Hierarchy.Operations.meet_bool	1470	andb to orb	noticed	theorem Hierarchy.Operations.meet_example
+value	Hierarchy.Operations.mult_bool	1479	andb to orb	noticed	theorem Hierarchy.Operations.mult_example
+value	Hierarchy.Operations.one_bool_op	1481	true to false	noticed	theorem Hierarchy.Operations.one_example
+value	Hierarchy.Operations.plus_bool	1478	orb to andb	noticed	theorem Hierarchy.Operations.plus_example
+value	Hierarchy.Operations.top_bool	1472	true to false	noticed	theorem Hierarchy.Operations.top_example
+value	Hierarchy.Operations.zero_bool_op	1480	false to true	noticed	theorem Hierarchy.Operations.zero_example
+value	Hierarchy.OrderedRing.of_nat	1482	zero to 1	invalid	
+value	Hierarchy.OrderedRing.of_nat	1483	exchange branches	invalid	
+value	Hierarchy.PseudoOrder.lt_unit_prime	1741	Empty to Unit	noticed	theorem Hierarchy.PseudoOrder.isfullpseudoorder_unit
+value	Hierarchy.Ring.mult_bool_and	1862	andb to orb	noticed	theorem Hierarchy.Ring.issemiring_bool_or_and
+value	Hierarchy.Ring.mult_bool_and_prime	1865	andb to orb	noticed	def Hierarchy.Ring.iscommutativering_bool
+value	Hierarchy.Ring.one_bool	1867	true to false	noticed	def Hierarchy.Ring.iscommutativering_bool
+value	Hierarchy.Ring.one_bool_true	1864	true to false	noticed	theorem Hierarchy.Ring.issemiring_bool_or_and
+value	Hierarchy.Ring.plus_bool_or	1861	orb to andb	noticed	theorem Hierarchy.Ring.issemiring_bool_or_and
+value	Hierarchy.Ring.zero_bool	1866	false to true	noticed	def Hierarchy.Ring.iscommutativering_bool
+value	Hierarchy.Ring.zero_bool_false	1863	false to true	noticed	theorem Hierarchy.Ring.issemiring_bool_or_and
+value	Hierarchy.RingTactic.ringtac_cadd	1870	variable	invalid	
+value	Hierarchy.RingTactic.ringtac_cadd	1871	zero to 1	invalid	
+value	Hierarchy.RingTactic.ringtac_cadd	1872	variable	noticed	theorem Hierarchy.RingTactic.ringtac_coef_add
+value	Hierarchy.RingTactic.ringtac_cadd	1873	variable	noticed	theorem Hierarchy.RingTactic.ringtac_coef_add
+value	Hierarchy.RingTactic.ringtac_cadd	1874	exchange branches	invalid	
+value	Hierarchy.RingTactic.ringtac_cmul	1875	variable	invalid	
+value	Hierarchy.RingTactic.ringtac_cmul	1876	zero to 1	invalid	
+value	Hierarchy.RingTactic.ringtac_cmul	1877	variable	noticed	theorem Hierarchy.RingTactic.ringtac_coef_mul
+value	Hierarchy.RingTactic.ringtac_cmul	1878	variable	noticed	theorem Hierarchy.RingTactic.ringtac_coef_mul
+value	Hierarchy.RingTactic.ringtac_cmul	1879	variable	noticed	theorem Hierarchy.RingTactic.ringtac_coef_mul
+value	Hierarchy.RingTactic.ringtac_cmul	1880	exchange branches	invalid	
+value	Hierarchy.RingTactic.ringtac_coef	1868	zero to 1	invalid	
+value	Hierarchy.RingTactic.ringtac_coef	1869	exchange branches	invalid	
+value	Numbers.Cuts.Q_cut	2101	fst to snd	invalid	
+value	Numbers.Cuts.Q_cut	2122	drop Trunc	invalid	
+value	Numbers.Cuts.Q_cut	2153	snd to fst	invalid	
+value	Numbers.Cuts.Q_cut	2154	fst to snd	invalid	
+value	Numbers.Cuts.Q_cut	2155	snd to fst	invalid	
+value	Numbers.Cuts.Q_cut	2174	lt_Q to le_Q	invalid	
+value	Numbers.Cuts.Q_cut	2183	Sum to Prod	invalid	
+value	Numbers.Cuts.Q_cut	2194	inl to inr	invalid	
+value	Numbers.Cuts.Q_cut	2195	Sum to Prod	invalid	
+value	Numbers.Cuts.Q_cut	2204	variable	invalid	
+value	Numbers.Cuts.Q_cut	2207	inl to inr	invalid	
+value	Numbers.Cuts.Q_cut	2209	inr to inl	invalid	
+value	Numbers.Cuts.Q_cut	2213	inr to inl	invalid	
+value	Numbers.Cuts.Q_cut	2215	variable	invalid	
+value	Numbers.Cuts.Q_cut	2221	drop hypothesis	invalid	
+value	Numbers.Cuts.Q_cut	2222	exchange branches	invalid	
+value	Numbers.CutsAdd.cut_neg	2254	fst to snd	invalid	
+value	Numbers.CutsAdd.cut_neg	2255	fst to snd	invalid	
+value	Numbers.CutsAdd.cut_plus	2238	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2239	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2240	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2241	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2242	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2243	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2244	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2245	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2246	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2247	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2248	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2249	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2250	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2251	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2252	variable	invalid	
+value	Numbers.CutsAdd.cut_plus	2253	variable	invalid	
+value	Numbers.CutsAdd.sumset	2223	drop Trunc	invalid	
+value	Numbers.CutsAdd.sumset	2224	fst to snd	invalid	
+value	Numbers.CutsAdd.sumset	2225	variable	noticed	theorem Numbers.CutsAdd.sumset_in
+value	Numbers.CutsAdd.sumset	2228	fst to snd	invalid	
+value	Numbers.CutsAdd.sumset	2233	variable	noticed	theorem Numbers.CutsAdd.sumset_in
+value	Numbers.CutsAdd.sumset	2235	variable	noticed	theorem Numbers.CutsAdd.sumset_in
+value	Numbers.CutsAdd.sumset	2237	variable	noticed	theorem Numbers.CutsAdd.sumset_in
+value	Numbers.CutsBox.max4	2409	variable	noticed	theorem Numbers.CutsBox.corners_lt_max4
+value	Numbers.CutsBox.max4	2415	variable	noticed	theorem Numbers.CutsBox.corners_lt_max4
+value	Numbers.CutsBox.max4	2417	variable	noticed	theorem Numbers.CutsBox.corners_lt_max4
+value	Numbers.CutsBox.max4	2422	variable	noticed	theorem Numbers.CutsBox.corners_lt_max4
+value	Numbers.CutsBox.min4	2382	variable	noticed	theorem Numbers.CutsBox.corners_gt_min4
+value	Numbers.CutsBox.min4	2386	variable	noticed	theorem Numbers.CutsBox.corners_gt_min4
+value	Numbers.CutsBox.min4	2387	variable	noticed	theorem Numbers.CutsBox.corners_gt_min4
+value	Numbers.CutsBox.min4	2404	variable	noticed	theorem Numbers.CutsBox.corners_gt_min4
+value	Numbers.CutsComplete.decide_prop	2429	inl to inr	invalid	
+value	Numbers.CutsComplete.decide_prop	2430	inr to inl	invalid	
+value	Numbers.CutsComplete.decide_prop	2431	Empty to Unit	invalid	
+value	Numbers.CutsComplete.decide_prop	2432	isProp to isSet	invalid	
+value	Numbers.CutsComplete.decide_prop	2433	isProp to isContr	invalid	
+value	Numbers.CutsComplete.decide_prop	2434	inl to inr	invalid	
+value	Numbers.CutsComplete.decide_prop	2435	inr to inl	invalid	
+value	Numbers.CutsComplete.decide_prop	2436	Empty to Unit	invalid	
+value	Numbers.CutsComplete.decide_prop	2437	inl to inr	invalid	
+value	Numbers.CutsComplete.decide_prop	2438	inr to inl	invalid	
+value	Numbers.CutsComplete.decide_prop	2439	exchange branches	invalid	
+value	Numbers.CutsComplete.decide_prop	2440	exchange branches	invalid	
+value	Numbers.CutsComplete.decide_prop	2441	exchange branches	invalid	
+value	Numbers.CutsComplete.lub_cut	2519	lt_Q to le_Q	invalid	
+value	Numbers.CutsComplete.lub_cut	2545	drop Trunc	invalid	
+value	Numbers.CutsComplete.lub_cut	2584	snd to fst	invalid	
+value	Numbers.CutsComplete.lub_cut	2594	fst to snd	invalid	
+value	Numbers.CutsComplete.lub_cut	2617	snd to fst	invalid	
+value	Numbers.CutsComplete.lub_cut	2635	variable	invalid	
+value	Numbers.CutsComplete.lub_cut	2714	lt_Q to le_Q	invalid	
+value	Numbers.CutsComplete.lub_cut	2719	drop Trunc	invalid	
+value	Numbers.CutsComplete.lub_cut	2726	Sum to Prod	invalid	
+value	Numbers.CutsComplete.lub_cut	2734	inl to inr	invalid	
+value	Numbers.CutsComplete.lub_cut	2737	inr to inl	invalid	
+value	Numbers.CutsComplete.lub_cut	2738	inr to inl	invalid	
+value	Numbers.CutsComplete.lub_cut	2757	Sum to Prod	invalid	
+value	Numbers.CutsComplete.lub_cut	2776	inl to inr	invalid	
+value	Numbers.CutsComplete.lub_cut	2790	drop hypothesis	invalid	
+value	Numbers.CutsComplete.lub_cut	2791	exchange branches	invalid	
+value	Numbers.CutsComplete.lub_lower	2451	drop Trunc	invalid	
+value	Numbers.CutsComplete.lub_lower	2452	fst to snd	invalid	
+value	Numbers.CutsComplete.lub_lower	2453	fst to snd	invalid	
+value	Numbers.CutsComplete.lub_upper	2454	drop Trunc	invalid	
+value	Numbers.CutsComplete.lub_upper	2455	lt_Q to le_Q	noticed	def Numbers.CutsComplete.lub_cut
+value	Numbers.CutsComplete.lub_upper	2456	variable	noticed	def Numbers.CutsComplete.lub_cut
+value	Numbers.CutsComplete.lub_upper	2457	variable	noticed	def Numbers.CutsComplete.lub_cut
+value	Numbers.CutsComplete.lub_upper	2458	fst to snd	invalid	
+value	Numbers.CutsComplete.lub_upper	2459	fst to snd	invalid	
+value	Numbers.CutsComplete.lub_upper	2460	variable	noticed	def Numbers.CutsComplete.lub_cut
+value	Numbers.CutsConstructiveField.cut_recip	2792	inl to inr	invalid	
+value	Numbers.CutsConstructiveField.cut_recip	2793	inr to inl	invalid	
+value	Numbers.CutsConstructiveField.cut_recip	2794	exchange branches	invalid	
+value	Numbers.CutsInv.inv_lower	2801	drop Trunc	invalid	
+value	Numbers.CutsInv.inv_lower	2802	Sum to Prod	invalid	
+value	Numbers.CutsInv.inv_lower	2803	le_Q to lt_Q	noticed	theorem Numbers.CutsInv.cut_inv_pos_lower_inhabited
+value	Numbers.CutsInv.inv_lower	2804	variable	invalid	
+value	Numbers.CutsInv.inv_lower	2805	fst to snd	invalid	
+value	Numbers.CutsInv.inv_lower	2806	variable	noticed	theorem Numbers.CutsInv.cut_inv_pos_lower_rounded
+value	Numbers.CutsInv.inv_lower	2807	lt_Q to le_Q	noticed	theorem Numbers.CutsInv.cut_inv_pos_lower_rounded
+value	Numbers.CutsInv.inv_lower	2808	variable	noticed	theorem Numbers.CutsInv.cut_inv_pos_lower_rounded
+value	Numbers.CutsInv.inv_upper	2810	drop Trunc	invalid	
+value	Numbers.CutsInv.inv_upper	2811	lt_Q to le_Q	noticed	theorem Numbers.CutsInv.cut_inv_pos_upper_inhabited
+value	Numbers.CutsInv.inv_upper	2812	variable	invalid	
+value	Numbers.CutsInv.inv_upper	2813	fst to snd	invalid	
+value	Numbers.CutsInv.inv_upper	2815	lt_Q to le_Q	noticed	theorem Numbers.CutsInv.cut_inv_pos_upper_inhabited
+value	Numbers.CutsInv.inv_upper	2817	lt_Q to le_Q	noticed	theorem Numbers.CutsInv.cut_inv_pos_upper_inhabited
+value	Numbers.CutsInv.inv_upper	2819	variable	noticed	theorem Numbers.CutsInv.cut_inv_pos_upper_inhabited
+value	Numbers.CutsMinMax.cut_max	3403	snd to fst	invalid	
+value	Numbers.CutsMinMax.cut_max	3421	inl to inr	invalid	
+value	Numbers.CutsMinMax.cut_max	3439	Sum to Prod	invalid	
+value	Numbers.CutsMinMax.cut_max	3445	fst to snd	invalid	
+value	Numbers.CutsMinMax.cut_max	3562	Sum to Prod	invalid	
+value	Numbers.CutsMinMax.cut_max	3645	lt_Q to le_Q	invalid	
+value	Numbers.CutsMinMax.cut_max	3653	variable	invalid	
+value	Numbers.CutsMinMax.cut_max	3706	fst to snd	invalid	
+value	Numbers.CutsMinMax.cut_max	3772	snd to fst	invalid	
+value	Numbers.CutsMinMax.cut_max	3816	Empty to Unit	invalid	
+value	Numbers.CutsMinMax.cut_max	3829	lt_Q to le_Q	invalid	
+value	Numbers.CutsMinMax.cut_max	3847	drop Trunc	invalid	
+value	Numbers.CutsMinMax.cut_max	3913	inr to inl	invalid	
+value	Numbers.CutsMinMax.cut_max	3928	drop hypothesis	invalid	
+value	Numbers.CutsMinMax.cut_max	3930	exchange branches	invalid	
+value	Numbers.CutsMinMax.cut_max	3931	exchange branches	invalid	
+value	Numbers.CutsMinMax.cut_min	2820	fst to snd	invalid	
+value	Numbers.CutsMinMax.cut_min	2860	Sum to Prod	invalid	
+value	Numbers.CutsMinMax.cut_min	2919	snd to fst	invalid	
+value	Numbers.CutsMinMax.cut_min	2942	snd to fst	invalid	
+value	Numbers.CutsMinMax.cut_min	2978	drop Trunc	invalid	
+value	Numbers.CutsMinMax.cut_min	3006	lt_Q to le_Q	invalid	
+value	Numbers.CutsMinMax.cut_min	3037	fst to snd	invalid	
+value	Numbers.CutsMinMax.cut_min	3054	variable	invalid	
+value	Numbers.CutsMinMax.cut_min	3151	lt_Q to le_Q	invalid	
+value	Numbers.CutsMinMax.cut_min	3162	variable	invalid	
+value	Numbers.CutsMinMax.cut_min	3207	inl to inr	invalid	
+value	Numbers.CutsMinMax.cut_min	3260	Empty to Unit	invalid	
+value	Numbers.CutsMinMax.cut_min	3350	inl to inr	invalid	
+value	Numbers.CutsMinMax.cut_min	3354	inr to inl	invalid	
+value	Numbers.CutsMinMax.cut_min	3372	drop hypothesis	invalid	
+value	Numbers.CutsMinMax.cut_min	3373	exchange branches	invalid	
+value	Numbers.CutsMult.cut_mult	3941	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3942	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3943	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3944	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3945	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3946	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3947	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3948	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3949	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3950	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3951	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3952	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3953	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3954	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3955	variable	invalid	
+value	Numbers.CutsMult.cut_mult	3956	variable	invalid	
+value	Numbers.CutsMult.mult_lower	3935	drop Trunc	invalid	
+value	Numbers.CutsMult.mult_lower	3936	variable	noticed	theorem Numbers.CutsMult.cut_mult_lower_inhabited
+value	Numbers.CutsMult.mult_lower	3937	variable	noticed	theorem Numbers.CutsMult.cut_mult_lower_inhabited
+value	Numbers.CutsMult.mult_upper	3938	drop Trunc	invalid	
+value	Numbers.CutsMult.mult_upper	3939	variable	noticed	theorem Numbers.CutsMult.cut_mult_upper_inhabited
+value	Numbers.CutsMult.mult_upper	3940	variable	noticed	theorem Numbers.CutsMult.cut_mult_upper_inhabited
+value	Numbers.CutsSep.max4_prime	3968	variable	noticed	theorem Numbers.CutsSep.le_max4_prime
+value	Numbers.CutsSep.max4_prime	3972	variable	noticed	theorem Numbers.CutsSep.le_max4_prime
+value	Numbers.CutsSep.max4_prime	3975	variable	noticed	theorem Numbers.CutsSep.le_max4_prime
+value	Numbers.CutsSep.max4_prime	3977	variable	noticed	theorem Numbers.CutsSep.le_max4_prime
+value	Numbers.Int.one_int	3980	zero to 1	noticed	def Numbers.Int.iscommutativemonoid_mult_int
+value	Numbers.Int.zero_int	3979	zero to 1	noticed	def Numbers.Int.isabgroup_plus_int
+value	Numbers.IntSign.int_nonneg_b	4018	inl to inr	invalid	
+value	Numbers.IntSign.int_nonneg_b	4019	false to true	noticed	def Numbers.IntSign.int_nonneg_of_b
+value	Numbers.IntSign.int_nonneg_b	4020	inr to inl	invalid	
+value	Numbers.IntSign.int_nonneg_b	4021	true to false	noticed	theorem Numbers.IntSign.int_nonneg_b_zero
+value	Numbers.IntSign.int_nonneg_b	4022	exchange branches	noticed	theorem Numbers.IntSign.int_nonneg_b_zero
+value	Numbers.IntSign.int_pos_b	4023	inl to inr	invalid	
+value	Numbers.IntSign.int_pos_b	4024	false to true	noticed	theorem Numbers.IntSign.int_pos_b_neg_two
+value	Numbers.IntSign.int_pos_b	4025	inr to inl	invalid	
+value	Numbers.IntSign.int_pos_b	4026	inl to inr	invalid	
+value	Numbers.IntSign.int_pos_b	4027	false to true	noticed	theorem Numbers.IntSign.int_pos_b_zero
+value	Numbers.IntSign.int_pos_b	4028	inr to inl	invalid	
+value	Numbers.IntSign.int_pos_b	4029	true to false	noticed	def Numbers.IntSign.int_pos_to_b
+value	Numbers.IntSign.int_pos_b	4030	exchange branches	noticed	theorem Numbers.IntSign.int_pos_b_zero
+value	Numbers.Rationals.frac	4056	variable	noticed	theorem Numbers.Rationals.Q_half_plus_third
+value	Numbers.Rationals.frac	4057	variable	invalid	
+value	Numbers.Rationals.frac_mult	4048	variable	noticed	theorem Numbers.Rationals.frac_mult_respect_l
+value	Numbers.Rationals.frac_mult	4049	variable	noticed	theorem Numbers.Rationals.frac_mult_respect_l
+value	Numbers.Rationals.frac_mult	4050	variable	invalid	
+value	Numbers.Rationals.frac_mult	4051	variable	invalid	
+value	Numbers.Rationals.frac_mult	4052	variable	invalid	
+value	Numbers.Rationals.frac_mult	4053	variable	invalid	
+value	Numbers.Rationals.frac_mult	4054	variable	invalid	
+value	Numbers.Rationals.frac_mult	4055	variable	invalid	
+value	Numbers.Rationals.frac_plus	4038	variable	noticed	theorem Numbers.Rationals.frac_plus_respect_l
+value	Numbers.Rationals.frac_plus	4039	variable	noticed	theorem Numbers.Rationals.frac_plus_respect_l
+value	Numbers.Rationals.frac_plus	4040	variable	noticed	theorem Numbers.Rationals.frac_plus_respect_l
+value	Numbers.Rationals.frac_plus	4041	variable	noticed	theorem Numbers.Rationals.frac_plus_respect_l
+value	Numbers.Rationals.frac_plus	4042	variable	invalid	
+value	Numbers.Rationals.frac_plus	4043	variable	invalid	
+value	Numbers.Rationals.frac_plus	4044	variable	invalid	
+value	Numbers.Rationals.frac_plus	4045	variable	invalid	
+value	Numbers.Rationals.frac_plus	4046	variable	invalid	
+value	Numbers.Rationals.frac_plus	4047	variable	invalid	
+value	Numbers.RationalsField.frac_eqb	4058	variable	noticed	theorem Numbers.RationalsField.frac_eqb_iff
+value	Numbers.RationalsField.frac_eqb	4059	variable	noticed	theorem Numbers.RationalsField.frac_eqb_iff
+value	Numbers.RationalsField.frac_eqb	4060	variable	noticed	theorem Numbers.RationalsField.frac_eqb_iff
+value	Numbers.RationalsField.frac_eqb	4061	variable	noticed	theorem Numbers.RationalsField.frac_eqb_iff
+value	Numbers.RationalsField.frac_inv	4062	inl to inr	invalid	
+value	Numbers.RationalsField.frac_inv	4063	inl to inr	invalid	
+value	Numbers.RationalsField.frac_inv	4064	inr to inl	invalid	
+value	Numbers.RationalsField.frac_inv	4065	inr to inl	invalid	
+value	Numbers.RationalsField.frac_inv	4066	exchange branches	invalid	
+value	Numbers.RationalsMinMax.Q_max	4069	variable	noticed	def Numbers.RationalsMinMax.Q_islatticeorder
+value	Numbers.RationalsMinMax.Q_max	4070	variable	noticed	def Numbers.RationalsMinMax.Q_islatticeorder
+value	Numbers.RationalsMinMax.Q_min	4067	variable	noticed	def Numbers.RationalsMinMax.Q_islatticeorder
+value	Numbers.RationalsMinMax.Q_min	4068	variable	noticed	def Numbers.RationalsMinMax.Q_islatticeorder
+value	Numbers.RationalsOrder.frac_cmp	4075	variable	noticed	theorem Numbers.RationalsOrder.frac_cmp_respect_l
+value	Numbers.RationalsOrder.frac_cmp	4076	variable	noticed	theorem Numbers.RationalsOrder.frac_cmp_respect_l
+value	Numbers.RationalsOrder.frac_diff	4071	variable	noticed	theorem Numbers.RationalsOrder.frac_diff_sym
+value	Numbers.RationalsOrder.frac_diff	4072	variable	noticed	theorem Numbers.RationalsOrder.frac_diff_sym
+value	Numbers.RationalsOrder.frac_diff	4073	variable	noticed	theorem Numbers.RationalsOrder.frac_diff_sym
+value	Numbers.RationalsOrder.frac_diff	4074	variable	noticed	theorem Numbers.RationalsOrder.frac_diff_sym
+value	Numbers.RationalsOrder.le_Q	4077	true to false	noticed	theorem Numbers.RationalsOrder.ishprop_le_Q
+value	Numbers.RationalsOrder.lt_Q	4078	true to false	noticed	theorem Numbers.RationalsOrder.ishprop_lt_Q
+value	Numbers.RationalsTactic.Q_mid	4185	variable	noticed	theorem Numbers.RationalsTactic.Q_mid_lt_l
+value	Numbers.RationalsTactic.Q_mid	4186	variable	noticed	theorem Numbers.RationalsTactic.Q_mid_lt_l
+value	OrderTheory.DirectedSets.is_directed	4197	drop Trunc	invalid	
+value	OrderTheory.DirectedSets.is_directed	4198	drop Trunc	invalid	
+value	OrderTheory.DirectedSets.is_directed	4200	variable	noticed	def OrderTheory.DirectedSets.ds_upper
+value	OrderTheory.DirectedSets.is_directed	4203	variable	noticed	def OrderTheory.DirectedSets.ds_upper
+value	OrderTheory.DirectedSets.is_directed	4204	variable	noticed	def OrderTheory.DirectedSets.ds_upper
+value	OrderTheory.DirectedSets.is_directed	4206	variable	noticed	def OrderTheory.DirectedSets.ds_upper
+value	OrderTheory.DirectedSets.is_directed	4208	variable	invalid	
+value	OrderTheory.DirectedSets.is_directed	4209	fst to snd	invalid	
+value	OrderTheory.DirectedSets.is_directed	4210	fst to snd	invalid	
+value	OrderTheory.DirectedSets.is_directed	4211	variable	invalid	
+value	OrderTheory.DirectedSets.is_directed	4212	variable	invalid	
+value	OrderTheory.DirectedSets.is_directed	4213	snd to fst	invalid	
+value	OrderTheory.DirectedSets.is_directed	4214	snd to fst	invalid	
+value	OrderTheory.DirectedSets.is_directed	4215	variable	invalid	
+value	OrderTheory.LeastFixpoint.bot_iteration_map	4239	zero to 1	invalid	
+value	OrderTheory.LeastFixpoint.bot_iteration_map	4240	exchange branches	invalid	
+value	OrderTheory.Preorders.downward_closure_subtype	4362	drop Trunc	invalid	
+value	OrderTheory.Preorders.downward_closure_subtype	4363	fst to snd	invalid	

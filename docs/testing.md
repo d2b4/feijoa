@@ -156,7 +156,7 @@ lake build feijoa && (cd "$work/base" && lake build feijoa)
 core() (   # core <checkout> <directory for its core>; fails if a file is not accepted
   cd "$1" || exit 1
   status=0
-  for f in lib/Lib.fj $(find lib examples -name '*.fj' -not -path 'lib/statements/*' | sort); do
+  for f in lib/Lib.fj $(find lib examples -name '*.fj' | sort); do
     [ -e "$2/${f#lib/}" ] || "$feijoa" check --root lib --emit-v1-dir "$2" "$f" >> "$2.report" || status=1
   done
   exit $status
