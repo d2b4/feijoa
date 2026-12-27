@@ -108,7 +108,7 @@ The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and s
 | Equations proved by `rfl` ([ADR-25](../decisions/adr-25-retire-monadtick.md)) | A change to the shape of fast substitution | Every other function |
 | Allocation ladders at `N`, `2N`, `4N` ([testing](../testing.md#allocation-ladders-issue-365)) | Steeper growth on the listed workloads | Other workloads, and time spent without allocating |
 | Compiled-code audit and call-by-value gate ([ADR-24](../decisions/adr-24-cbv-trap-gate.md)) | Known slow constants, and arguments evaluated when they are not needed | Algorithmic growth |
-| Library gate budget of 600 s | A severalfold slowdown of the whole library: of the matcher and the kernel at each merge, and of elaboration too in the weekly run from source | Anything smaller, and between two weekly runs any slowdown of elaboration, which Bazel runs outside the gate |
+| Library gate budget of 600 s | A severalfold slowdown of the whole library | Anything smaller |
 
 The step-count proofs that once covered part of the checker were retired on 2026-12-19. ADR-25 records what that gave up.
 

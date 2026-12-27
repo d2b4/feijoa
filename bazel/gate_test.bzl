@@ -27,7 +27,7 @@ exec bash "{runner}" "{dist}" "{feijoa}" "{script}" "$@"
             ] + [m[FjInfo].srcs for m in ctx.attr.fj_modules] + [
                 files
                 for m in ctx.attr.fj_object_files
-                for files in [m[FjInfo].srcs, m[FjInfo].cores, m[FjInfo].interfaces]
+                for files in [m[FjInfo].srcs, m[FjInfo].cores, m[FjInfo].interfaces, m[FjInfo].times]
             ]),
         ),
     )]
@@ -48,7 +48,7 @@ and shell tools, which Bazel does not track; the weekly runs that reuse nothing 
             providers = [FjInfo],
         ),
         "fj_object_files": attr.label_list(
-            doc = "As `fj_modules`, with the interface file and the core file of each module beside them.",
+            doc = "As `fj_modules`, with the interface file, the core file and the elaboration time of each module beside them.",
             providers = [FjInfo],
         ),
         "modules": attr.label_list(doc = "Modules that the script imports.", providers = [LeanInfo]),

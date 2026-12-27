@@ -176,13 +176,17 @@ def run_gate(
     feijoa = str(feijoa_bin)
     start = time.monotonic()
     measure_s = 0.0
+    elaborate_s = 0.0  # spent before this run, on the object files
     errors: List[str] = []
 
     def err(code: str, msg: str) -> None:
         errors.append(f"[{code}] {msg}")
 
     def spent() -> float:
-        return time.monotonic() - start - measure_s
+        return time.monotonic() - start - measure_s + elaborate_s
+
+    def elaboration() -> str:
+        return f"; elaborating the object files took {elaborate_s:.0f} s of it" if object_files is not None else ""
 
     def run(args: Sequence[str], measure: bool = False) -> Tuple[Optional[subprocess.CompletedProcess[str]], Optional[float]]:
         nonlocal measure_s
@@ -377,6 +381,12 @@ def run_gate(
                 )
                 cores: List[str] = []
                 if object_files is not None:
+                    # The budget covers elaboration too, wherever it ran.
+                    for n in sorted(checked):
+                        try:
+                            elaborate_s += sum(map(float, (object_files / f"{n}.time").read_text().split()))
+                        except (OSError, ValueError) as e:
+                            err("OBJECT_FILES", f"{n}: no elaboration time: {e}")
                     # The matcher and the kernel run on every module, as in a check from source.
                     # `feijoa` refuses a core file that is missing or was not made from this source.
                     all_core = str(stubs / f"{all_mod}.fjo")
@@ -459,7 +469,7 @@ def run_gate(
     except OverBudget as ob:
         where_p = pathlib.Path(str(ob))
         where = where_p.relative_to(lib) if where_p.is_relative_to(lib) else where_p.name
-        err("BUDGET", f"library gate ran out of its {budget:.0f} s budget (FEIJOA_LIB_BUDGET_S) while checking {where}")
+        err("BUDGET", f"library gate ran out of its {budget:.0f} s budget (FEIJOA_LIB_BUDGET_S) while checking {where}{elaboration()}")
 
     # [5] Root module imports every module that is not deferred
     if "Lib" not in mods:
@@ -470,7 +480,7 @@ def run_gate(
             err("ROOT", f"Lib.fj does not import: {', '.join(missing_root)}")
 
     if spent() > budget and not any(e.startswith("[BUDGET]") for e in errors):
-        err("BUDGET", f"library gate took {spent():.0f} s, over the {budget:.0f} s stop threshold")
+        err("BUDGET", f"library gate took {spent():.0f} s, over the {budget:.0f} s stop threshold{elaboration()}")
 
     if stats:
         print("    module | Feijoa lines | declarations" + (" | check ms/decl (best of three)" if bench else ""))
@@ -955,6 +965,7 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
                     str(feijoa_bin), "elaborate", *made, "--write-interface", str(objects / f"{name}.fji"),
                     "--write-core", str(objects / f"{name}.fjo"), str(d / (name.replace(".", "/") + ".fj")),
                 ], check=True)
+                (objects / f"{name}.time").write_text("0.250 0.050\n")
                 made += ["--interface", str(objects / f"{name}.fji")]
             return objects
 
@@ -963,6 +974,10 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         assert [ln.split()[0] for ln in object_lines] == ["elaborate", "check"], object_lines
         assert "VerifyLibAll" in object_lines[0] and object_lines[1].count("--core ") == lib_size(d) + 1, object_lines
 
+        d = mk(); objects = elaborated(d); (objects / "Pilot.Own.time").write_text("590.000 20.000\n")
+        expect_fail(d, "BUDGET", "a slow elaboration in the object files", needle="took 611 s of it", object_files=objects)
+        (objects / "Pilot.Own.time").unlink()
+        expect_fail(d, "OBJECT_FILES", "a missing elaboration time", needle="Pilot.Own: no elaboration time", object_files=objects)
         d = mk(); objects = elaborated(d); (objects / "Pilot.Double.fjo").unlink()
         expect_fail(d, "OBJECT_FILES", "a missing core file", needle="Pilot.Double.fjo", object_files=objects)
         d = mk(); objects = elaborated(d); sub_file(d / "Pilot" / "Double.fj", "zero => zero", "zero => succ zero")
@@ -999,7 +1014,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--feijoa-bin", default=None, help="Path to compiled feijoa binary (default: $FEIJOA_BIN or .bazel/bin/bin/feijoa)")
     p.add_argument("--budget", type=float, default=None, help="Checking budget in seconds (default: $FEIJOA_LIB_BUDGET_S or 600)")
     p.add_argument("--object-files", default=None, metavar="DIR",
-                   help="Take each module's elaboration from its object files <DIR>/<module>.fji and .fjo")
+                   help="Take each module's elaboration from its object files <DIR>/<module>.fji and .fjo, and "
+                        "the seconds that it took, which count towards the budget, from <module>.time")
     p.add_argument("--capmap", default=None, help="Capability map path for deferral checks (default: docs/capability-map.md)")
     return p
 
