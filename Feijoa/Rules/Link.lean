@@ -14,7 +14,8 @@ module is well-formed over its view, and every view agrees with the library (`Li
 
 This is about the typing rules only. `Feijoa.Frontend.Resolve.Link.Module` covers name lookup, the
 kernel and the list of axioms, and `Feijoa.Frontend.Resolve.Link.Matcher` covers the matcher, which
-compares core with the source.
+compares core with the source. `feijoa check` does not rely on any of them yet: it still checks a
+module's imports (docs/design/object-files.md).
 -/
 
 namespace Feijoa.Syntax

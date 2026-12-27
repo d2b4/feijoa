@@ -13,6 +13,11 @@ through its imports, and no others.
 entries that the joined library has for the modules it reaches. It is a statement about each module
 over those entries. It does not say that the matcher would give the same answer over the entries of
 all modules, which is what a check of all of them in one run uses.
+
+`EntriesAgree` says that two lists have the same entries, in any order, and the matcher takes the
+first entry it finds for a module and a name. So the order does not matter as long as no two
+declarations of a module share a name. `Joins.report_syms_sound` shows that for the core, whose
+names the matcher compares with the source's.
 -/
 
 namespace Feijoa.Frontend.V2
