@@ -1,18 +1,19 @@
-# Runs the Bazel build (bazel/README.md) on main once a week: every Lean module,
-# the unit tests, the audits, a check of every .fj module of lib/ and examples/,
-# and buildifier. During its trial verify-bazel.yml also builds main, but only this
-# runs `bazel test //...`, and only this goes on after the trial.
-#
-# Like verify-cold.yml it starts from scratch, with no saved build, and it does
-# not run on pull requests, because each run spends the account's Actions
-# minutes. To check a branch: gh workflow run bazel.yml --ref <branch>
+# Runs the Bazel build (bazel/README.md) on main after a merge and once a week:
+# every Lean module, the unit tests, the audits, a check of every .fj module of
+# lib/ and examples/, and buildifier.
 #
 # A run reuses what main built from the shared cache (bazel/README.md), and a run
-# on main adds to it. The weekly run reuses nothing: S3 deletes a file 30 days
-# after it was written, so that run writes all of them again.
+# on main adds to it. So the run after a merge is what lets verify.yml reuse the
+# merged build. To check a branch: gh workflow run bazel.yml --ref <branch>
+#
+# The weekly run reuses nothing: S3 deletes a file 30 days after it was written,
+# so that run writes all of them again.
 name: bazel
 
 on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**"]
   schedule:
     - cron: "23 7 * * 1" # Mondays, 07:23 UTC, after verify-cold.yml
   workflow_dispatch:
@@ -20,9 +21,11 @@ on:
 permissions:
   contents: read
 
+# On main a run finishes, so that the next one can reuse all of it. The weekly run has its own
+# group, because a merge would otherwise take its place in the queue.
 concurrency:
-  group: bazel-${{ github.ref }}
-  cancel-in-progress: true
+  group: bazel-${{ github.ref }}-${{ github.event_name == 'schedule' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:

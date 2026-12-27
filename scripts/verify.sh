@@ -3,6 +3,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Bazel makes the build under test, unless Lake has left one here. scripts/verify-bazel.sh sets the
+# variable and calls this script again.
+if [[ -z "${FEIJOA_BAZEL_ROOT:-}" && ! -e .lake && ! -L .lake ]]; then
+  exec bash scripts/verify-bazel.sh
+fi
+
 echo "==> [1/7] Checking Lean toolchain matches lean-toolchain"
 expected_tc=$(tr -d '[:space:]' < lean-toolchain)
 expected_ver="${expected_tc##*:v}"
@@ -327,6 +333,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.V2.checkV2ModMatches_sound",
     "Feijoa.Frontend.V2.checkV2ModsMatches_sound",
     "Feijoa.Frontend.V2.v2Matches_preserves_binding",
+    "Feijoa.Frontend.V2.sLvlEqv_iff",
+    "Feijoa.Frontend.V2.sLvlEqv_elabLvl",
     "Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding",
     "Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta",
     "Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding",

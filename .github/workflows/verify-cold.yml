@@ -1,10 +1,9 @@
 # Runs verify.sh and verify-lib.sh on main once a week from scratch, without
-# restoring any saved build (issue #333).
+# any saved build (issue #333).
 #
-# Every other run starts from a saved build: verify.yml from main's, and
-# save-build.yml from the one verify.yml handed it. Lake rebuilds by content
-# hash, so a stale or wrong output that it keeps reusing would go unseen; this
-# run catches that. It takes about 41 minutes (docs/testing.md §4).
+# verify.yml takes finished steps from the shared cache, so a stale or wrong
+# output there would go unseen. This run uses no cache and catches that
+# (docs/testing.md §4).
 name: verify-cold
 
 on:
@@ -22,14 +21,11 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/build-setup
-        with:
-          restore-cache: 'false'
       - name: verify.sh
         run: /usr/bin/time -v bash scripts/verify.sh
       - name: verify-lib.sh
