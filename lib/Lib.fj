@@ -121,3 +121,4 @@ import Reals.Completeness
 import Reals.Derived
 import Reals.Order
 import Reals.Ring
+import Reals.Inequalities
