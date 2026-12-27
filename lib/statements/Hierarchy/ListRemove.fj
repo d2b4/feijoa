@@ -1,0 +1,118 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.ListRemove
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.ListRemove
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListRemove
+
+def drop_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> List (El A) :=
+  Hierarchy.ListRemove.drop.{u}
+
+def drop_0_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> PathP (_. List (El A)) (((drop.{u} A) 0) l) l :=
+  Hierarchy.ListRemove.drop_0.{u}
+
+def drop_1_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> PathP (_. List (El A)) (((drop.{u} A) 1) l) ((tail.{u} A) l) :=
+  Hierarchy.ListRemove.drop_1.{u}
+
+def drop_nil_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> PathP (_. List (El A)) (((drop.{u} A) n) (nil : List (El A))) nil :=
+  Hierarchy.ListRemove.drop_nil.{u}
+
+def drop_length_leq_rec_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (n : Nat) -> Pi (_ : El ((leq ((length.{u} A) l)) n)) -> PathP (_. List (El A)) (((drop.{u} A) n) l) nil :=
+  Hierarchy.ListRemove.drop_length_leq_rec.{u}
+
+def drop_length_leq_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> Pi (H : El ((leq ((length.{u} A) l)) n)) -> PathP (_. List (El A)) (((drop.{u} A) n) l) nil :=
+  Hierarchy.ListRemove.drop_length_leq.{u}
+
+def length_drop_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> PathP (_. Nat) ((length.{u} A) (((drop.{u} A) n) l)) ((sub ((length.{u} A) l)) n) :=
+  Hierarchy.ListRemove.length_drop.{u}
+
+def drop_inlist_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> Pi (x : El A) -> Pi (_ : El (((InList.{u} A) x) (((drop.{u} A) n) l))) -> El (((InList.{u} A) x) l) :=
+  Hierarchy.ListRemove.drop_inlist.{u}
+
+def take_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> List (El A) :=
+  Hierarchy.ListRemove.take.{u}
+
+def take_0_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> PathP (_. List (El A)) (((take.{u} A) 0) l) nil :=
+  Hierarchy.ListRemove.take_0.{u}
+
+def take_nil_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> PathP (_. List (El A)) (((take.{u} A) n) (nil : List (El A))) nil :=
+  Hierarchy.ListRemove.take_nil.{u}
+
+def take_length_leq_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> Pi (_ : El ((leq ((length.{u} A) l)) n)) -> PathP (_. List (El A)) (((take.{u} A) n) l) l :=
+  Hierarchy.ListRemove.take_length_leq.{u}
+
+def length_take_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> PathP (_. Nat) ((length.{u} A) (((take.{u} A) n) l)) ((nat_min n) ((length.{u} A) l)) :=
+  Hierarchy.ListRemove.length_take.{u}
+
+def length_take_leq_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> El ((leq ((length.{u} A) (((take.{u} A) n) l))) ((length.{u} A) l)) :=
+  Hierarchy.ListRemove.length_take_leq.{u}
+
+def take_inlist_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> Pi (x : El A) -> Pi (_ : El (((InList.{u} A) x) (((take.{u} A) n) l))) -> El (((InList.{u} A) x) l) :=
+  Hierarchy.ListRemove.take_inlist.{u}
+
+def take_take_min_rec_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (m : Nat) -> Pi (l : List (El A)) -> PathP (_. List (El A)) (((take.{u} A) n) (((take.{u} A) m) l)) (((take.{u} A) ((nat_min n) m)) l) :=
+  Hierarchy.ListRemove.take_take_min_rec.{u}
+
+def take_take_min_reviewed.{u} : Pi (A : U u) -> Pi (m : Nat) -> Pi (n : Nat) -> Pi (l : List (El A)) -> PathP (_. List (El A)) (((take.{u} A) n) (((take.{u} A) m) l)) (((take.{u} A) ((nat_min n) m)) l) :=
+  Hierarchy.ListRemove.take_take_min.{u}
+
+def take_comm_reviewed.{u} : Pi (A : U u) -> Pi (m : Nat) -> Pi (n : Nat) -> Pi (l : List (El A)) -> PathP (_. List (El A)) (((take.{u} A) n) (((take.{u} A) m) l)) (((take.{u} A) m) (((take.{u} A) n) l)) :=
+  Hierarchy.ListRemove.take_comm.{u}
+
+def take_app_rec_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l1 : List (El A)) -> Pi (l2 : List (El A)) -> Pi (_ : El ((leq n) ((length.{u} A) l1))) -> PathP (_. List (El A)) (((take.{u} A) n) l1) (((take.{u} A) n) (((app.{u} A) l1) l2)) :=
+  Hierarchy.ListRemove.take_app_rec.{u}
+
+def take_app_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l1 : List (El A)) -> Pi (l2 : List (El A)) -> Pi (hn : El ((leq n) ((length.{u} A) l1))) -> PathP (_. List (El A)) (((take.{u} A) n) l1) (((take.{u} A) n) (((app.{u} A) l1) l2)) :=
+  Hierarchy.ListRemove.take_app.{u}
+
+def remove_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> List (El A) :=
+  Hierarchy.ListRemove.remove.{u}
+
+def remove_0_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> PathP (_. List (El A)) (((remove.{u} A) 0) l) ((tail.{u} A) l) :=
+  Hierarchy.ListRemove.remove_0.{u}
+
+def remove_length_leq_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> Pi (H : El ((leq ((length.{u} A) l)) n)) -> PathP (_. List (El A)) (((remove.{u} A) n) l) l :=
+  Hierarchy.ListRemove.remove_length_leq.{u}
+
+def length_remove_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> Pi (H : El ((lt n) ((length.{u} A) l))) -> PathP (_. Nat) ((length.{u} A) (((remove.{u} A) n) l)) (pred ((length.{u} A) l)) :=
+  Hierarchy.ListRemove.length_remove.{u}
+
+def inlist_app_cases_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> Pi (x : El A) -> Pi (_ : El (((InList.{u} A) x) (((app.{u} A) l) l2))) -> Sum (El (((InList.{u} A) x) l)) (El (((InList.{u} A) x) l2)) :=
+  Hierarchy.ListRemove.inlist_app_cases.{u}
+
+def remove_inlist_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (l : List (El A)) -> Pi (x : El A) -> Pi (h : El (((InList.{u} A) x) (((remove.{u} A) n) l))) -> El (((InList.{u} A) x) l) :=
+  Hierarchy.ListRemove.remove_inlist.{u}
+
+def filter_cons_reviewed.{u, v} : Pi (A : U u) -> Pi (Q : U v) -> Pi (a : El A) -> Pi (r : List (El A)) -> Pi (d : El (Decidable.{v} Q)) -> List (El A) :=
+  Hierarchy.ListRemove.filter_cons.{u, v}
+
+def list_filter_reviewed.{u, v} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (dec : Pi (x : El A) -> El (Decidable.{v} (P x))) -> List (El A) :=
+  Hierarchy.ListRemove.list_filter.{u, v}
+
+def inlist_filter_cons_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (x : El A) -> Pi (a : El A) -> Pi (r : List (El A)) -> Pi (t : List (El A)) -> Pi (ih : Sigma (_ : Pi (_ : El (((InList.{u} A) x) r)) -> Sigma (_ : El (((InList.{u} A) x) t)) * El (P x)) * Pi (_ : Sigma (_ : El (((InList.{u} A) x) t)) * El (P x)) -> El (((InList.{u} A) x) r)) -> Pi (d : El (Decidable.{v} (P a))) -> Sigma (_ : Pi (_ : El (((InList.{u} A) x) (((((filter_cons.{u, v} A) (P a)) a) r) d))) -> Sigma (_ : El (((InList.{u} A) x) (cons a t))) * El (P x)) * Pi (_ : Sigma (_ : El (((InList.{u} A) x) (cons a t))) * El (P x)) -> El (((InList.{u} A) x) (((((filter_cons.{u, v} A) (P a)) a) r) d)) :=
+  Hierarchy.ListRemove.inlist_filter_cons.{u, v}
+
+def inlist_filter_reviewed.{u, v} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (dec : Pi (x : El A) -> El (Decidable.{v} (P x))) -> Pi (x : El A) -> Sigma (_ : Pi (_ : El (((InList.{u} A) x) ((((list_filter.{u, v} A) l) P) dec))) -> Sigma (_ : El (((InList.{u} A) x) l)) * El (P x)) * Pi (_ : Sigma (_ : El (((InList.{u} A) x) l)) * El (P x)) -> El (((InList.{u} A) x) ((((list_filter.{u, v} A) l) P) dec)) :=
+  Hierarchy.ListRemove.inlist_filter.{u, v}
+
+def filter_cons_app_reviewed.{u, v} : Pi (A : U u) -> Pi (Q : U v) -> Pi (a : El A) -> Pi (r : List (El A)) -> Pi (s : List (El A)) -> Pi (d : El (Decidable.{v} Q)) -> PathP (_. List (El A)) (((((filter_cons.{u, v} A) Q) a) (((app.{u} A) r) s)) d) (((app.{u} A) (((((filter_cons.{u, v} A) Q) a) r) d)) s) :=
+  Hierarchy.ListRemove.filter_cons_app.{u, v}
+
+def list_filter_app_reviewed.{u, v} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (dec : Pi (x : El A) -> El (Decidable.{v} (P x))) -> PathP (_. List (El A)) ((((list_filter.{u, v} A) (((app.{u} A) l) l2)) P) dec) (((app.{u} A) ((((list_filter.{u, v} A) l) P) dec)) ((((list_filter.{u, v} A) l2) P) dec)) :=
+  Hierarchy.ListRemove.list_filter_app.{u, v}
+
+def drop_example_reviewed : PathP (_. List (El (cNat 0))) (((drop.{0} (cNat 0)) 2) (cons 4 (cons 5 (cons 6 nil)))) (cons 6 nil) :=
+  Hierarchy.ListRemove.drop_example
+
+def take_example_reviewed : PathP (_. List (El (cNat 0))) (((take.{0} (cNat 0)) 2) (cons 4 (cons 5 (cons 6 nil)))) (cons 4 (cons 5 nil)) :=
+  Hierarchy.ListRemove.take_example
+
+def remove_example_reviewed : PathP (_. List (El (cNat 0))) (((remove.{0} (cNat 0)) 1) (cons 4 (cons 5 (cons 6 nil)))) (cons 4 (cons 6 nil)) :=
+  Hierarchy.ListRemove.remove_example
+
+def list_filter_example_reviewed : PathP (_. List (El (cNat 0))) ((((list_filter.{0, 0} (cNat 0)) (cons 0 (cons 1 (cons 2 (cons 0 nil))))) (fun (n : Nat) => cPathP (_. cNat 0) n 0)) (fun (n : El (cNat 0)) => (nat_dec_paths n) 0)) (cons 0 (cons 0 nil)) :=
+  Hierarchy.ListRemove.list_filter_example
