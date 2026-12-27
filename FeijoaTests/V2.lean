@@ -18,6 +18,6 @@ import FeijoaTests.V2.InstanceClassName
 # `V2` Front-End Unit & Negative Test Barrel (`FeijoaTests.V2`)
 
 Re-exports the modular `FeijoaTests.V2.{Core,Cache,Hygiene,Features,Recent}` shards
-so `lake build FeijoaTests.V2` checks all `V2` tests in parallel while individual
+so `bash scripts/bazel.sh build //:FeijoaTests.V2` checks all `V2` tests in parallel while individual
 shards (`~550–1,400` LOC) rebuild in seconds during targeted iteration.
 -/

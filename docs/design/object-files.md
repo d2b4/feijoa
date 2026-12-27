@@ -106,7 +106,7 @@ A file has a format version, the kind of file, a length, the contents and a chec
 
 ## Bazel
 
-The owner is moving Feijoa's build from Lake to Bazel in steps. Lake still decides merges, and [`scripts/verify-bazel.sh`](../../scripts/verify-bazel.sh) runs every gate on a Bazel build as a trial ([bazel/README.md](../../bazel/README.md)). Object files change only the rules for `.fj` files, so they do not have to wait for that move.
+Bazel builds Feijoa and decides merges ([bazel/README.md](../../bazel/README.md)). Object files change only the rules for `.fj` files, so they do not have to wait for that move.
 
 **What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which checks the module and its imports from source. That one action becomes the steps above. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#the-agent-server-and-extraction) can use core files.
 

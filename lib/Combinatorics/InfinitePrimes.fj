@@ -1,0 +1,88 @@
+-- Ported from Quince: theories/Combinatorics/InfinitePrimes.v at b351c18
+-- Upstream source: none, original to Quince (Euclid, Elements IX.20, in the factorial form), with Rocq Stdlib ZArith.Znumtheory (prime) for the vocabulary only (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- There are infinitely many primes: above every natural `n` there is a prime, namely a prime divisor
+-- of `n! + 1`. A prime `p <= n` divides `n!`, so it would divide 1. The prime is computed. Starting
+-- from 0 and taking the prime above the last one gives an increasing, so injective, sequence of
+-- primes (`prime_seq`). Statements are Quince's, in its order.
+
+module Combinatorics.InfinitePrimes
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Combinatorics.NatDivides
+import Combinatorics.NatPrime
+import Combinatorics.NatComposite
+import Combinatorics.PrimeDividesPrime
+import Combinatorics.Factorial
+
+-- 1. A prime above every natural
+
+theorem one_lt_factorial_add_one (n : Nat) : lt 1 (add (factorial n) 1) :=
+  transport (fun (t : Nat) => lt 1 t) (nat_add_comm 1 (factorial n)) (lt_zero_factorial n)
+
+def prime_gt (n : Nat) : Sigma (p : Prime) * lt n (nat_of_prime p) :=
+  let w := exists_prime_divisor (add (factorial n) 1) (one_lt_factorial_add_one n) in
+  let p : Prime := fst w in
+  (p,
+   match leq_dichotomy (nat_of_prime p) n with
+   | inl l =>
+       emptyRec _ (prime_not_divides_one p
+         (nat_divides_add_r (nat_of_prime p) (factorial n) 1
+           (nat_divides_factorial_factor (nat_of_prime p) n (lt_zero_prime p) l) (snd w)))
+   | inr l => l
+   end)
+
+theorem prime_gt_3 : nat_of_prime (fst (prime_gt 3)) = 7 := <i> 7
+
+-- 2. No bound on the primes
+
+def primes_unbounded (n : Nat) (h : Pi (p : Prime) -> leq (nat_of_prime p) n) : Empty :=
+  lt_irrefl n
+    (lt_lt_leq_trans n (nat_of_prime (fst (prime_gt n))) n (snd (prime_gt n)) (h (fst (prime_gt n))))
+
+-- 3. An increasing sequence of primes
+
+-- The prime above 0, then the prime above each term.
+def prime_seq (k : Nat) : Prime :=
+  match k with
+  | zero => fst (prime_gt zero)
+  | succ k0 => fst (prime_gt (nat_of_prime (prime_seq k0)))
+  end
+
+theorem prime_seq_012 :
+    (((nat_of_prime (prime_seq 0), nat_of_prime (prime_seq 1)), nat_of_prime (prime_seq 2)) : (Nat * Nat) * Nat)
+      = ((2, 3), 7) :=
+  <i> ((2, 3), 7)
+
+theorem prime_seq_lt_succ (k : Nat) : lt (nat_of_prime (prime_seq k)) (nat_of_prime (prime_seq (succ k))) :=
+  snd (prime_gt (nat_of_prime (prime_seq k)))
+
+theorem prime_seq_lt (k m : Nat) : lt k m -> lt (nat_of_prime (prime_seq k)) (nat_of_prime (prime_seq m)) :=
+  match m with
+  | zero => fun l => emptyRec _ l
+  | succ m0 => fun l =>
+      match leq_lt_or_eq k m0 l with
+      | inl l0 =>
+          lt_trans (nat_of_prime (prime_seq k)) (nat_of_prime (prime_seq m0))
+            (nat_of_prime (prime_seq (succ m0))) (prime_seq_lt k m0 l0) (prime_seq_lt_succ m0)
+      | inr e =>
+          transport (fun (t : Nat) => lt (nat_of_prime (prime_seq k)) (nat_of_prime (prime_seq (succ t)))) e
+            (prime_seq_lt_succ k)
+      end
+  end
+
+-- Distinct indices give distinct primes.
+theorem prime_seq_inj (k m : Nat) (e : nat_of_prime (prime_seq k) = nat_of_prime (prime_seq m)) : k = m :=
+  match nat_trichotomy k m with
+  | inl s =>
+      match s with
+      | inl l =>
+          emptyRec _ (lt_irrefl (nat_of_prime (prime_seq m))
+            (transport (fun (t : Nat) => lt t (nat_of_prime (prime_seq m))) e (prime_seq_lt k m l)))
+      | inr p => p
+      end
+  | inr l =>
+      emptyRec _ (lt_irrefl (nat_of_prime (prime_seq m))
+        (transport (fun (t : Nat) => lt (nat_of_prime (prime_seq m)) t) e (prime_seq_lt m k l)))
+  end

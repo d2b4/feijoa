@@ -3,7 +3,7 @@
 
 `scripts/test-verify-gates.sh` runs `feijoa-audit --cost-only` on these definitions and checks that
 each one is rejected for its stated reason, and that `cleanRoot` passes. `FeijoaTests.lean` imports
-this module only so that `lake test` builds it; no test uses these definitions.
+this module only so that `//:unit_tests` builds it; no test uses these definitions.
 -/
 
 namespace FeijoaTests.AuditFixtures
