@@ -1,0 +1,244 @@
+-- Ported from Quince: theories/Hierarchy/ListForall.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.List.Theory, lines 1023-1294, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Repeated elements and the predicates `for_all` and `list_exists`: `repeat`'s length and entries;
+-- `for_all` as a statement on every member, its truncation level, maps, the left fold, `list_sigma`
+-- and decidability. Quince's instance arguments (`IsTrunc`, `Decidable`) are explicit (ADR-19),
+-- and its `P <-> Q` is a pair of maps.
+
+module Hierarchy.ListForall
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Equiv
+import Foundations.Sums
+import Foundations.TruncLevels
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListSeq
+
+-- 1. Repeat
+
+def length_repeat.{u} {A : U u} (n : Nat) (x : A) : length (repeat x n) = n :=
+  match n with
+  | zero => <i> zero
+  | succ k => ap (fun (m : Nat) => succ m) (length_repeat k x)
+  end
+
+def inlist_repeat.{u} {A : U u} (n : Nat) (x y : A) : InList y (repeat x n) -> y = x :=
+  match n with
+  | zero => fun h => emptyRec _ h
+  | succ k => fun h =>
+      match h with
+      | inl p => sym p
+      | inr i => inlist_repeat k x y i
+      end
+  end
+
+-- A list built from a function that ignores the bounds is a map over `seq`.
+def list_restrict_map.{u} {A : U u} (s : Nat -> A) (n : Nat) : list_restrict s n = list_map s (seq n) :=
+  trans (list_map_compose (fun (w : Sigma (k : Nat) * lt k n) => fst w) s (seq_prime n))
+    (ap (fun (r : List Nat) => list_map s r) (seq_seq_prime n))
+
+def list_restrict_succ.{u} {A : U u} (s : Nat -> A) (n : Nat) :
+    list_restrict s (succ n) = app (list_restrict s n) (cons (s n) nil) :=
+  trans (list_restrict_map s (succ n))
+    (trans (ap (fun (r : List Nat) => list_map s r) (seq_succ n))
+      (trans (list_map_app s (seq n) (cons n nil))
+        (ap (fun (r : List A) => app r (cons (s n) nil)) (sym (list_restrict_map s n)))))
+
+-- 2. Forall
+
+def for_all_inlist.{u, v} {A : U u} (P : A -> U v) (l : List A) :
+    (Pi (x : A) -> InList x l -> P x) -> for_all P l :=
+  match l with
+  | nil => fun H => tt
+  | cons h t => fun H => (H h (inl (<i> h)), for_all_inlist P t (fun y i => H y (inr i)))
+  end
+
+def inlist_for_all.{u, v} {A : U u} {P : A -> U v} (l : List A) :
+    for_all P l -> Pi (x : A) -> InList x l -> P x :=
+  match l with
+  | nil => fun H y i => emptyRec _ i
+  | cons a t => fun H y i =>
+      match i with
+      | inl p => transport P p (fst H)
+      | inr j => inlist_for_all t (snd H) y j
+      end
+  end
+
+def for_all_list_map.{u, v, p, q} {A : U u} {B : U v} (P : A -> U p) (Q : B -> U q) (f : A -> B)
+    (Hf : Pi (x : A) -> P x -> Q (f x)) (l : List A) : for_all P l -> for_all Q (list_map f l) :=
+  match l with
+  | nil => fun H => tt
+  | cons a t => fun H => (Hf a (fst H), for_all_list_map P Q f Hf t (snd H))
+  end
+
+def for_all_list_map_prime.{u, v, p} {A : U u} {B : U v} (P : B -> U p) (f : A -> B) (l : List A) :
+    for_all (fun (x : A) => P (f x)) l -> for_all P (list_map f l) :=
+  for_all_list_map (fun (x : A) => P (f x)) P f (fun x h => h) l
+
+def for_all_list_map2.{u, v, w, p, q, r} {A : U u} {B : U v} {C : U w} (P : A -> U p) (Q : B -> U q) (R : C -> U r)
+    (f : A -> B -> C) (Hf : Pi (x : A) (y : B) -> P x -> Q y -> R (f x y))
+    (def_l : List A -> List C) (Hdefl : Pi (l1 : List A) -> for_all P l1 -> for_all R (def_l l1))
+    (def_r : List B -> List C) (Hdefr : Pi (l2 : List B) -> for_all Q l2 -> for_all R (def_r l2))
+    (l1 : List A) (l2 : List B) : for_all P l1 -> for_all Q l2 -> for_all R (list_map2 f def_l def_r l1 l2) :=
+  match l1 with
+  | nil =>
+      match l2 with
+      | nil => fun H1 H2 => tt
+      | cons b t2 => fun H1 H2 => Hdefr (cons b t2) H2
+      end
+  | cons a t1 =>
+      match l2 with
+      | nil => fun H1 H2 => Hdefl (cons a t1) H1
+      | cons b t2 => fun H1 H2 =>
+          (Hf a b (fst H1) (fst H2),
+           for_all_list_map2 P Q R f Hf def_l Hdefl def_r Hdefr t1 t2 (snd H1) (snd H2))
+      end
+  end
+
+-- `for_all_list_map2_prime` with the default functions explicit and the lists after them.
+def for_all_list_map2_rec.{u, v, w, p, q, r} {A : U u} {B : U v} {C : U w} (P : A -> U p) (Q : B -> U q) (R : C -> U r)
+    (f : A -> B -> C) (Hf : Pi (x : A) (y : B) -> P x -> Q y -> R (f x y))
+    (def_l : List A -> List C) (def_r : List B -> List C) (l1 : List A) (l2 : List B) :
+    length l1 = length l2 -> for_all P l1 -> for_all Q l2 -> for_all R (list_map2 f def_l def_r l1 l2) :=
+  match l1 with
+  | nil =>
+      match l2 with
+      | nil => fun e H1 H2 => tt
+      | cons b t2 => fun e H1 H2 => emptyRec _ (neq_nat_zero_succ (length t2) e)
+      end
+  | cons a t1 =>
+      match l2 with
+      | nil => fun e H1 H2 => emptyRec _ (neq_nat_zero_succ (length t1) (sym e))
+      | cons b t2 => fun e H1 H2 =>
+          (Hf a b (fst H1) (fst H2),
+           for_all_list_map2_rec P Q R f Hf def_l def_r t1 t2 (path_nat_succ (length t1) (length t2) e) (snd H1) (snd H2))
+      end
+  end
+
+def for_all_list_map2_prime.{u, v, w, p, q, r} {A : U u} {B : U v} {C : U w} (P : A -> U p) (Q : B -> U q) (R : C -> U r)
+    (f : A -> B -> C) (Hf : Pi (x : A) (y : B) -> P x -> Q y -> R (f x y))
+    {def_l : List A -> List C} {def_r : List B -> List C} {l1 : List A} {l2 : List B} (e : length l1 = length l2) :
+    for_all P l1 -> for_all Q l2 -> for_all R (list_map2 f def_l def_r l1 l2) :=
+  for_all_list_map2_rec P Q R f Hf def_l def_r l1 l2 e
+
+def fold_left_preserves_rec.{u, v, p, q} {A : U u} {B : U v} (P : A -> U p) (Q : B -> U q) (f : A -> B -> A)
+    (Hf : Pi (x : A) (y : B) -> P x -> Q y -> P (f x y)) (l : List B) (acc : A) :
+    P acc -> for_all Q l -> P (fold_left f l acc) :=
+  match l with
+  | nil => fun Ha Hl => Ha
+  | cons b t => fun Ha Hl => fold_left_preserves_rec P Q f Hf t (f acc b) (Hf acc b Ha (fst Hl)) (snd Hl)
+  end
+
+def fold_left_preserves.{u, v, p, q} {A : U u} {B : U v} (P : A -> U p) (Q : B -> U q) (f : A -> B -> A)
+    (Hf : Pi (x : A) (y : B) -> P x -> Q y -> P (f x y)) (acc : A) (Ha : P acc) (l : List B) (Hl : for_all Q l) :
+    P (fold_left f l acc) :=
+  fold_left_preserves_rec P Q f Hf l acc Ha Hl
+
+def istrunc_for_all.{u, v} {A : U u} {n : trunc_index} (P : A -> U v) (l : List A) :
+    for_all (fun (x : A) => IsTrunc.{v} n (P x)) l -> IsTrunc.{v} n (for_all P l) :=
+  match l with
+  | nil => fun H => istrunc_unit.{v} n
+  | cons a t => fun H => istrunc_prod.{v, v} n (P a) (for_all P t) (fst H) (istrunc_for_all P t (snd H))
+  end
+
+def istrunc_for_all_prime.{u, v} {A : U u} {n : trunc_index} (P : A -> U v) (l : List A)
+    (H : Pi (x : A) -> IsTrunc.{v} n (P x)) : IsTrunc.{v} n (for_all P l) :=
+  istrunc_for_all P l (for_all_inlist (fun (x : A) => IsTrunc.{v} n (P x)) l (fun x i => H x))
+
+def for_all_repeat_rec.{u, v} {A : U u} (n : Nat) (P : A -> U v) (x : A) (H : P x) : for_all P (repeat x n) :=
+  match n with
+  | zero => tt
+  | succ k => (H, for_all_repeat_rec k P x H)
+  end
+
+def for_all_repeat.{u, v} {A : U u} {n : Nat} (P : A -> U v) (x : A) : P x -> for_all P (repeat x n) :=
+  fun H => for_all_repeat_rec n P x H
+
+def list_sigma.{u, v} {A : U u} (P : A -> U v) (l : List A) (p : for_all P l) : List (Sigma (x : A) * P x) :=
+  match l with
+  | nil => nil
+  | cons a t => cons (a, fst p) (list_sigma P t (snd p))
+  end
+
+def length_list_sigma_rec.{u, v} {A : U u} (P : A -> U v) (l : List A) :
+    Pi (p : for_all P l) -> length (list_sigma P l p) = length l :=
+  match l with
+  | nil => fun p => <i> zero
+  | cons a t => fun p => ap (fun (m : Nat) => succ m) (length_list_sigma_rec P t (snd p))
+  end
+
+def length_list_sigma.{u, v} {A : U u} {P : A -> U v} {l : List A} {p : for_all P l} :
+    length (list_sigma P l p) = length l :=
+  length_list_sigma_rec P l p
+
+def decidable_for_all.{u, v} {A : U u} (P : A -> U v) (dec : Pi (x : A) -> Decidable.{v} (P x)) (l : List A) :
+    Decidable.{v} (for_all P l) :=
+  match l with
+  | nil => inl tt
+  | cons a t => decidable_prod (dec a) (decidable_for_all P dec t)
+  end
+
+def decidable_list_exists.{u, v} {A : U u} (P : A -> U v) (dec : Pi (x : A) -> Decidable.{v} (P x)) (l : List A) :
+    Decidable.{v} (list_exists P l) :=
+  match l with
+  | nil => inr (fun e => emptyRec _ e)
+  | cons a t => decidable_sum (dec a) (decidable_list_exists P dec t)
+  end
+
+def inlist_list_exists.{u, v} {A : U u} (P : A -> U v) (l : List A) :
+    list_exists P l -> Sigma (x : A) * (InList x l * P x) :=
+  match l with
+  | nil => fun h => emptyRec _ h
+  | cons a t => fun h =>
+      match h with
+      | inl p => (a, (inl (<i> a), p))
+      | inr e => let r := inlist_list_exists P t e in (fst r, (inr (fst (snd r)), snd (snd r)))
+      end
+  end
+
+def list_exists_inlist.{u, v} {A : U u} (P : A -> U v) (l : List A) :
+    Pi (x : A) -> InList x l -> P x -> list_exists P l :=
+  match l with
+  | nil => fun y h p => emptyRec _ h
+  | cons a t => fun y h p =>
+      match h with
+      | inl r => inl (transport P (sym r) p)
+      | inr i => inr (list_exists_inlist P t y i p)
+      end
+  end
+
+def list_exists_seq.{v} {n : Nat} (P : Nat -> U v) (H : Pi (k : Nat) -> P k -> lt k n) :
+    ((Sigma (k : Nat) * P k) -> list_exists P (seq n)) * (list_exists P (seq n) -> Sigma (k : Nat) * P k) :=
+  (fun w => list_exists_inlist P (seq n) (fst w) (equivInv (inlist_seq n (fst w)) (H (fst w) (snd w))) (snd w),
+   fun h => let r := inlist_list_exists P (seq n) h in (fst r, snd (snd r)))
+
+def decidable_exists_nat.{v} (n : Nat) (P : Nat -> U v) (H1 : Pi (k : Nat) -> P k -> lt k n)
+    (H2 : Pi (k : Nat) -> Decidable.{v} (P k)) : Decidable.{v} (Sigma (k : Nat) * P k) :=
+  let e := @list_exists_seq.{v} n P H1 in
+  decidable_iff (snd e) (fst e) (decidable_list_exists P H2 (seq n))
+
+def decidable_exists_bounded_nat.{v} (n : Nat) (P : Nat -> U v) (H2 : Pi (k : Nat) -> Decidable.{v} (P k)) :
+    Decidable.{v} (Sigma (k : Nat) * (lt k n * P k)) :=
+  decidable_exists_nat n (fun (k : Nat) => lt k n * P k) (fun k w => fst w)
+    (fun k => decidable_prod (nat_leq_dec (succ k) n) (H2 k))
+
+-- 3. Examples
+
+theorem list_sigma_example :
+    list_map (fun (w : Sigma (n : Nat) * (n = n)) => fst w)
+      (list_sigma (fun (n : Nat) => n = n) (cons 1 (cons 2 nil)) (<i> 1, (<i> 2, tt))) = cons 1 (cons 2 nil) :=
+  <i> cons 1 (cons 2 nil)
+
+theorem decidable_for_all_example :
+    match decidable_for_all (fun (n : Nat) => n = 0) (fun (n : Nat) => nat_dec_paths n 0) (cons 0 (cons 0 nil))
+      return (_. Nat) with | inl _ => 1 | inr _ => 0 end = 1 :=
+  <i> 1
+
+theorem decidable_list_exists_example :
+    match decidable_list_exists (fun (n : Nat) => n = 3) (fun (n : Nat) => nat_dec_paths n 3) (cons 0 (cons 1 nil))
+      return (_. Nat) with | inl _ => 1 | inr _ => 0 end = 0 :=
+  <i> 0

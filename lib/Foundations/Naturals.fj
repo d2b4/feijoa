@@ -391,3 +391,128 @@ def nat_iter.{u} {A : U u} (n : Nat) (f : A -> A) (x : A) : A :=
   | zero => x
   | succ k => f (nat_iter.{u} k f x)
   end
+
+-- ----------------------------------------------------------------------------
+-- 9. The order as a decidable proposition, and minima (for Hierarchy/List*)
+-- ----------------------------------------------------------------------------
+
+-- Coq-HoTT's `path_nat_succ`.
+def path_nat_succ (n m : Nat) (p : succ n = succ m) : n = m := ap pred p
+
+theorem isPropLeq (n : Nat) : Pi (m : Nat) -> isProp.{0} (leq n m) :=
+  match n with
+  | zero => fun m => isPropUnit
+  | succ k => fun m =>
+      match m with
+      | zero => isPropEmpty
+      | succ j => isPropLeq k j
+      end
+  end
+
+theorem lt_irrefl (n : Nat) : lt n n -> Empty :=
+  match n with
+  | zero => fun h => h
+  | succ k => lt_irrefl k
+  end
+
+def nat_leq_dec (n : Nat) : Pi (m : Nat) -> Decidable.{0} (leq n m) :=
+  match n with
+  | zero => fun m => inl tt
+  | succ k => fun m =>
+      match m with
+      | zero => inr (fun h => h)
+      | succ j => nat_leq_dec k j
+      end
+  end
+
+theorem leq_lt_or_eq (n : Nat) : Pi (m : Nat) -> leq n m -> Sum (lt n m) (n = m) :=
+  match n with
+  | zero => fun m =>
+      match m with
+      | zero => fun h => inr (<i> zero)
+      | succ j => fun h => inl tt
+      end
+  | succ k => fun m =>
+      match m with
+      | zero => fun h => emptyRec _ h
+      | succ j => fun h =>
+          match leq_lt_or_eq k j h with
+          | inl l => inl l
+          | inr p => inr (ap (fun (x : Nat) => succ x) p)
+          end
+      end
+  end
+
+-- Coq-HoTT's `geq_iff_not_lt`, in the direction the ports use.
+theorem geq_not_lt (n : Nat) : Pi (m : Nat) -> (lt n m -> Empty) -> leq m n :=
+  match n with
+  | zero => fun m =>
+      match m with
+      | zero => fun h => tt
+      | succ j => fun h => emptyRec _ (h tt)
+      end
+  | succ k => fun m =>
+      match m with
+      | zero => fun h => tt
+      | succ j => fun h => geq_not_lt k j h
+      end
+  end
+
+def nat_min (n m : Nat) : Nat :=
+  match n with
+  | zero => zero
+  | succ k =>
+      match m with
+      | zero => zero
+      | succ j => succ (nat_min k j)
+      end
+  end
+
+theorem nat_min_comm (n : Nat) : Pi (m : Nat) -> nat_min n m = nat_min m n :=
+  match n with
+  | zero => fun m => match m with | zero => <i> zero | succ j => <i> zero end
+  | succ k => fun m =>
+      match m with
+      | zero => <i> zero
+      | succ j => ap (fun (x : Nat) => succ x) (nat_min_comm k j)
+      end
+  end
+
+theorem nat_min_l (n : Nat) : Pi (m : Nat) -> leq n m -> nat_min n m = n :=
+  match n with
+  | zero => fun m h => <i> zero
+  | succ k => fun m =>
+      match m with
+      | zero => fun h => emptyRec _ h
+      | succ j => fun h => ap (fun (x : Nat) => succ x) (nat_min_l k j h)
+      end
+  end
+
+theorem nat_min_r (n m : Nat) (h : leq m n) : nat_min n m = m :=
+  trans (nat_min_comm n m) (nat_min_l m n h)
+
+theorem leq_nat_min_r (n : Nat) : Pi (m : Nat) -> leq (nat_min n m) m :=
+  match n with
+  | zero => fun m => tt
+  | succ k => fun m => match m with | zero => tt | succ j => leq_nat_min_r k j end
+  end
+
+-- The length of a list without its `n`-th entry (Coq-HoTT's `nat_sub_l_add_r` and
+-- `nat_sub_succ_r` at the one instance that `length_remove` uses).
+theorem nat_add_sub_succ (n : Nat) : Pi (m : Nat) -> lt n m -> add n (sub m (succ n)) = pred m :=
+  match n with
+  | zero => fun m =>
+      match m with
+      | zero => fun h => emptyRec _ h
+      | succ j => fun h => nat_sub_zero_r j
+      end
+  | succ k => fun m =>
+      match m with
+      | zero => fun h => emptyRec _ h
+      | succ j =>
+          match j return (y. lt (succ k) (succ y) -> add (succ k) (sub (succ y) (succ (succ k))) = pred (succ y)) with
+          | zero => fun h => emptyRec _ h
+          | succ i => fun h => ap (fun (x : Nat) => succ x) (nat_add_sub_succ k (succ i) h)
+          end
+      end
+  end

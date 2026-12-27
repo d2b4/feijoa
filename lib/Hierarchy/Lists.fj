@@ -1,0 +1,215 @@
+-- Ported from Quince: theories/Hierarchy/List.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.List.Core, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Lists: length, concatenation, folds, maps, reversal, head, tail, last and n-th elements, the
+-- sequences of naturals below `n`, repetition, membership, and the predicates `for_all` and
+-- `list_exists`. The module is named `Hierarchy.Lists`, since `List` is a keyword of Feijoa.
+-- Quince's inductive type `list` is Feijoa's built-in `List`, and `option` is
+-- `Foundations.Option`. A `Fixpoint` recurses on the same argument as Quince's.
+
+module Hierarchy.Lists
+
+import Foundations.Prelude
+import Foundations.Option
+
+-- 1. Length, concatenation and folding
+
+def length.{u} {A : U u} (l : List A) : Nat :=
+  match l with
+  | nil => zero
+  | cons _ t => succ (length t)
+  end
+
+def app.{u} {A : U u} (l m : List A) : List A :=
+  match l with
+  | nil => m
+  | cons a t => cons a (app t m)
+  end
+
+def fold_left.{u, v} {A : U u} {B : U v} (f : A -> B -> A) (l : List B) (default : A) : A :=
+  match l with
+  | nil => default
+  | cons b t => fold_left f t (f default b)
+  end
+
+def fold_right.{u, v} {A : U u} {B : U v} (f : B -> A -> A) (default : A) (l : List B) : A :=
+  match l with
+  | nil => default
+  | cons b t => f b (fold_right f default t)
+  end
+
+-- 2. Maps
+
+def list_map.{u, v} {A : U u} {B : U v} (f : A -> B) (l : List A) : List B :=
+  match l with
+  | nil => nil
+  | cons x t => cons (f x) (list_map f t)
+  end
+
+-- When one list runs out, a default function gives the rest.
+def list_map2.{u, v, w} {A : U u} {B : U v} {C : U w} (f : A -> B -> C)
+    (def_l : List A -> List C) (def_r : List B -> List C) (l1 : List A) (l2 : List B) : List C :=
+  match l1 with
+  | nil =>
+      match l2 with
+      | nil => nil
+      | cons y t2 => def_r (cons y t2)
+      end
+  | cons x t1 =>
+      match l2 with
+      | nil => def_l (cons x t1)
+      | cons y t2 => cons (f x y) (list_map2 f def_l def_r t1 t2)
+      end
+  end
+
+-- 3. Reversal
+
+-- `reverse_acc` with the list first: a parameter that changes in the recursive call must follow
+-- the one the recursion is on.
+def reverse_onto.{u} {A : U u} (l acc : List A) : List A :=
+  match l with
+  | nil => acc
+  | cons x t => reverse_onto t (cons x acc)
+  end
+
+-- Tail-recursive reversal.
+def reverse_acc.{u} {A : U u} (acc l : List A) : List A := reverse_onto l acc
+
+def reverse.{u} {A : U u} (l : List A) : List A := reverse_acc nil l
+
+-- 4. Getting elements
+
+def head.{u} {A : U u} (l : List A) : Option.{u} A :=
+  match l with
+  | nil => none
+  | cons a _ => some a
+  end
+
+def tail.{u} {A : U u} (l : List A) : List A :=
+  match l with
+  | nil => nil
+  | cons _ m => m
+  end
+
+def last.{u} {A : U u} (l : List A) : Option.{u} A :=
+  match l with
+  | nil => none
+  | cons a t =>
+      match t with
+      | nil => some a
+      | cons _ _ => last t
+      end
+  end
+
+def nth.{u} {A : U u} (l : List A) (n : Nat) : Option.{u} A :=
+  match l with
+  | nil => none
+  | cons x t =>
+      match n with
+      | zero => some x
+      | succ k => nth t k
+      end
+  end
+
+-- 5. Removing the last element, sequences and repetition
+
+def remove_last.{u} {A : U u} (l : List A) : List A :=
+  match l with
+  | nil => nil
+  | cons x t =>
+      match t with
+      | nil => nil
+      | cons _ _ => cons x (remove_last t)
+      end
+  end
+
+-- The naturals from `n - 1` down to `0`.
+def seq_rev (n : Nat) : List Nat :=
+  match n with
+  | zero => nil
+  | succ k => cons k (seq_rev k)
+  end
+
+-- The naturals below `n`, in increasing order.
+def seq (n : Nat) : List Nat := reverse (seq_rev n)
+
+def repeat.{u} {A : U u} (x : A) (n : Nat) : List A :=
+  match n with
+  | zero => nil
+  | succ k => cons x (repeat x k)
+  end
+
+-- 6. Membership, `for_all` and `list_exists`
+
+def InList.{u} {A : U u} (a : A) (l : List A) : U u :=
+  match l with
+  | nil => Empty
+  | cons b m => Sum (b = a) (InList a m)
+  end
+
+def for_all.{u, v} {A : U u} (P : A -> U v) (l : List A) : U v :=
+  match l with
+  | nil => Unit
+  | cons x t => P x * for_all P t
+  end
+
+def list_exists.{u, v} {A : U u} (P : A -> U v) (l : List A) : U v :=
+  match l with
+  | nil => Empty
+  | cons x t => Sum (P x) (list_exists P t)
+  end
+
+-- 7. Examples
+
+theorem length_example : length (cons 1 (cons 2 (cons 3 nil))) = 3 := <i> 3
+
+theorem app_example : app (cons 1 (cons 2 nil)) (cons 3 nil) = cons 1 (cons 2 (cons 3 nil)) :=
+  <i> cons 1 (cons 2 (cons 3 nil))
+
+theorem fold_left_example :
+    fold_left (fun (acc : List Nat) (b : Nat) => cons b acc) (cons 1 (cons 2 nil)) nil = cons 2 (cons 1 nil) :=
+  <i> cons 2 (cons 1 nil)
+
+theorem fold_right_example :
+    fold_right (fun (b acc : Nat) => succ acc) 0 (cons 5 (cons 3 nil)) = 2 := <i> 2
+
+theorem list_map_example : list_map (fun (n : Nat) => succ n) (cons 0 (cons 1 nil)) = cons 1 (cons 2 nil) :=
+  <i> cons 1 (cons 2 nil)
+
+theorem list_map2_example :
+    list_map2 (fun (x y : Nat) => ((x, y) : Nat * Nat)) (fun _ => nil) (fun _ => nil)
+      (cons 1 (cons 2 (cons 3 nil))) (cons 10 (cons 20 nil)) = cons (1, 10) (cons (2, 20) nil) :=
+  <i> cons (1, 10) (cons (2, 20) nil)
+
+theorem reverse_acc_example : reverse_acc (cons 0 nil) (cons 1 (cons 2 nil)) = cons 2 (cons 1 (cons 0 nil)) :=
+  <i> cons 2 (cons 1 (cons 0 nil))
+
+theorem reverse_example : reverse (cons 1 (cons 2 (cons 3 nil))) = cons 3 (cons 2 (cons 1 nil)) :=
+  <i> cons 3 (cons 2 (cons 1 nil))
+
+theorem head_example : head (cons 4 (cons 5 nil)) = some 4 := <i> some 4
+
+theorem tail_example : tail (cons 4 (cons 5 nil)) = cons 5 nil := <i> cons 5 nil
+
+theorem last_example : last (cons 4 (cons 5 (cons 6 nil))) = some 6 := <i> some 6
+
+theorem nth_example :
+    ((nth (cons 4 (cons 5 (cons 6 nil))) 1, nth (cons 4 nil) 3) : Option.{0} Nat * Option.{0} Nat) = (some 5, none) :=
+  <i> (some 5, none)
+
+theorem remove_last_example : remove_last (cons 4 (cons 5 (cons 6 nil))) = cons 4 (cons 5 nil) :=
+  <i> cons 4 (cons 5 nil)
+
+theorem seq_rev_example : seq_rev 3 = cons 2 (cons 1 (cons 0 nil)) := <i> cons 2 (cons 1 (cons 0 nil))
+
+theorem seq_example : seq 3 = cons 0 (cons 1 (cons 2 nil)) := <i> cons 0 (cons 1 (cons 2 nil))
+
+theorem repeat_example : repeat 7 2 = cons 7 (cons 7 nil) := <i> cons 7 (cons 7 nil)
+
+theorem inlist_example : InList 5 (cons 4 (cons 5 nil)) := inr (inl (<i> 5))
+
+theorem for_all_example : for_all (fun (n : Nat) => n = n) (cons 1 (cons 2 nil)) :=
+  (<i> 1, (<i> 2, tt))
+
+theorem list_exists_example : list_exists (fun (n : Nat) => n = 2) (cons 1 (cons 2 nil)) :=
+  inr (inl (<i> 2))

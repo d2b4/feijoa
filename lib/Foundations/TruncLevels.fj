@@ -1,0 +1,53 @@
+-- Origin: written for Feijoa in milestone M12.5. Coq-HoTT's truncation levels (`trunc_index`,
+-- `IsTrunc`, from `Basics.Overture` and `Basics.Trunc`), which Quince's `Hierarchy/ListForall.v`
+-- quantifies over. `trunc_index` is `Nat` counted from -2: `zero` is `minus_two` and `succ` is
+-- `trunc_S`. `IsTrunc` is by recursion, so `IsTrunc zero A` is `isContr A` and `IsTrunc (succ n) A`
+-- is the statement that every path type of `A` has level `n`, both by computation.
+
+module Foundations.TruncLevels
+
+import Foundations.Prelude
+import Foundations.Equiv
+
+def trunc_index : U 0 := Nat
+
+def minus_two : trunc_index := zero
+
+def trunc_S (n : trunc_index) : trunc_index := succ n
+
+def IsTrunc.{u} (n : trunc_index) : U u -> U u :=
+  match n return (_. U u -> U u) with
+  | zero => fun A => isContr.{u} A
+  | succ k => fun A => Pi (x y : A) -> IsTrunc.{u} k (x = y)
+  end
+
+-- Closure under retracts, the unit type and products
+
+def istrunc_retract.{u, v} (n : trunc_index) :
+    Pi (A : U u) (B : U v) -> Retract.{u, v} A B -> IsTrunc.{v} n B -> IsTrunc.{u} n A :=
+  match n return (m. Pi (A : U u) (B : U v) -> Retract.{u, v} A B -> IsTrunc.{v} m B -> IsTrunc.{u} m A) with
+  | zero => fun A B r h => retractIsContr.{u, v} r h
+  | succ k => fun A B r h x y =>
+      istrunc_retract k (x = y) (fst (snd r) x = fst (snd r) y) (retractPath.{u, v} r x y)
+        (h (fst (snd r) x) (fst (snd r) y))
+  end
+
+def istrunc_unit.{u} (n : trunc_index) : IsTrunc.{u} n (cUnit u) :=
+  match n return (m. IsTrunc.{u} m (cUnit u)) with
+  | zero => (tt, fun x => <i> tt)
+  | succ k => fun x y =>
+      istrunc_retract.{u, u} k (x = y) (cUnit u)
+        (fun _ => <i> tt, (fun _ => tt, fun p => <j> <i> tt)) (istrunc_unit k)
+  end
+
+def istrunc_prod.{u, v} (n : trunc_index) :
+    Pi (A : U u) (B : U v) -> IsTrunc.{u} n A -> IsTrunc.{v} n B -> IsTrunc.{max u v} n (A * B) :=
+  match n return (m. Pi (A : U u) (B : U v) -> IsTrunc.{u} m A -> IsTrunc.{v} m B -> IsTrunc.{max u v} m (A * B)) with
+  | zero => fun A B hA hB =>
+      ((fst hA, fst hB), fun p => <i> ((snd hA (fst p)) @ i, (snd hB (snd p)) @ i))
+  | succ k => fun A B hA hB p q =>
+      istrunc_retract.{max u v, max u v} k (p = q) ((fst p = fst q) * (snd p = snd q))
+        (fun r => <i> ((fst r) @ i, (snd r) @ i),
+         (fun e => (<i> fst (e @ i), <i> snd (e @ i)), fun e => <j> e))
+        (istrunc_prod k (fst p = fst q) (snd p = snd q) (hA (fst p) (fst q)) (hB (snd p) (snd q)))
+  end
