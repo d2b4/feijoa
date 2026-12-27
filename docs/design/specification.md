@@ -85,6 +85,42 @@ People decide whether to trust a result by reading its statement in the source. 
 - **Programs agree with definitions (8).** The proof reaches as far as an intermediate program, which Feijoa can run itself. Anyone who runs a standalone native program must also trust the printer, the compiler and the operating system ([extraction](extraction.md)).
 - **Informative errors (11).** Some kernel errors about generated terms do not say which part of the term failed.
 
+## Generated files
+
+**Status:** draft for the owner (2026-12-27). Today `feijoa check` prints the report, which a build can save as a file, and `feijoa extract` writes the extracted program. The others are the [proposed object files](https://github.com/d2b4/feijoa/pull/457). This section leaves out the disk cache, which the owner decided on 2026-12-26 to remove.
+
+A build runs Feijoa in steps, and each step writes a file that later steps read. This section says what a reader may conclude from the fact that a file exists.
+
+**Every generated file:**
+
+- It MUST exist only if the step that writes it succeeded, and it MUST be complete. A step that fails leaves no file.
+- Its content MUST depend only on the inputs that the table names, on the settings of the run and on the `feijoa` program. The same inputs MUST give the same content.
+- It counts only for those exact inputs. When one of them changes, the file says nothing about the new version.
+- A reader MUST refuse a file that is damaged, or that another format or an incompatible program wrote.
+- It is not a proof. It records that a step succeeded, and whoever relies on it trusts that record, as they trust [local files](#what-may-be-trusted).
+
+**What each file guarantees.** In this table, a module's *imports* are all the modules it imports, directly or through other modules.
+
+| File | Made from | Guarantees | Does not guarantee |
+| --- | --- | --- | --- |
+| **Core file** | A module's source and its imports' interface files | It holds the elaborator's complete proposal for this module, with no holes. | That the core matches the source, or that any of it is derivable. Nothing has checked it yet. |
+| **Interface file** | The same step | It holds what the elaborator needs to elaborate an importer, and agrees with the core file. It changes only when something that an importer can use changes, so never because of a theorem's proof. | The same as for the core file. |
+| **Checked interface** | A module's source, its core file and its imports' checked interfaces | The matcher accepted the core for this source. The kernel derived every declaration, *taking as given* the imports' statements and definitions. It lists every axiom that each declaration depends on, including those that come through imports. | That the imports are derivable. That rests on the runs that wrote their checked interfaces. |
+| **Report of a full check** | The sources of a module and its imports, and optionally their core files | Acceptance: the matcher and the kernel ran on every declaration of every one of these modules, in this run. Invariants 1, 3 and 4 hold whatever the core files contained. Invariants 2 and 5 also rest on each core file being what the elaborator wrote for these inputs. | That a statement says what its author meant ([what a reader can rely on](#what-a-reader-can-rely-on)). |
+| **Extracted program** | A module that passed a full check in the same run | Running it returns the value that the definition has (invariant 8). | What the [gaps above](#where-the-present-system-falls-short) list for native programs. |
+
+**Which results may be called checked.** Only a full check makes a source *checked*, *accepted* or *verified*. A module that has a checked interface *passes against its imports*, and Feijoa and the build MUST use words that keep the two apart. This is how invariant 5 applies to files.
+
+**How the two relate.** If every module of a source passes against its imports, a full check of that source SHOULD accept it. If it rejects such a source, that is a defect in Feijoa.
+
+**When the full check can stop.** The owner chose, on 2026-12-27, that a module's check takes its imports as given, and that no full check follows once this is proved correct. The proof has to show that if every module of a source passes against its imports, then a full check's guarantees hold for the whole source:
+
+- the declarations of all the modules, joined, are derivable (invariant 1);
+- the reported assumptions include every axiom that a declaration depends on through any import (invariant 3);
+- the matcher accepted every module against the same imports that it was joined with, and no module has a hole or a missing import (invariants 2 and 4).
+
+Until that is proved for the checker that runs, a full check MUST still run, and only it makes a source *checked*. Then this section MUST change to say that such a source is checked, which is how invariant 5 will hold. The proof cannot cover the build giving a step the wrong file, or storage returning different bytes. Those stay in what is trusted.
+
 ## What may be trusted
 
 Every guarantee rests on some things that Feijoa does not check: the proof assistant that verifies and compiles Feijoa, the machine, the local files, the small program that reads those files and reports the verdict, and the definitions themselves. Those definitions are the rules, which should follow the published theory, the grammar, and what it means for core to match a source. Trusting a further axiom of the proof assistant would lengthen this list, and that is the owner's decision ([ADR-05](../decisions.md#adr-05-lean-axiom-policy)). Shortening the list is worth doing where the value to the product justifies the work.

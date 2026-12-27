@@ -195,13 +195,14 @@ def effectiveFilesFor (disk : WorkspaceDiskMap) (st : ServerState) (uri : String
     { st with openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? := some rootModName } }
   buildEffectiveFiles disk stOpen (modNameToPath rootModName) text
 
-/-- Elaborate a topological list of dependency modules while retaining final `List GlobalInfo`. -/
+/-- Elaborate a topological list of dependency modules, and return what a module that imports them
+    all sees. -/
 def elabDepModulesWithGlobals (fuel : Nat) :
-    List GlobalInfo → List V2Module → Except V2ElabErr (List SModule × List GlobalInfo)
-  | globals, [] => .ok ([], globals)
-  | globals, m :: ms => do
-      let (sm, globals1) ← elabV2Module fuel globals m
-      let (rest, globalsEnd) ← elabDepModulesWithGlobals fuel globals1 ms
+    List ElabBlock → List V2Module → Except V2ElabErr (List SModule × List GlobalInfo)
+  | blocks, [] => .ok ([], allGlobals blocks)
+  | blocks, m :: ms => do
+      let (sm, b) ← elabV2Block fuel blocks m
+      let (rest, globalsEnd) ← elabDepModulesWithGlobals fuel (b :: blocks) ms
       .ok (sm :: rest, globalsEnd)
 
 /-- Check dependency modules (`deps`) end-to-end and return verified `(v1Deps, metaEnv, globals, checkState)`. -/
