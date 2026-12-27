@@ -94,7 +94,7 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 
 A file has a format version, the kind of file, a length, the contents and a checksum. The contents are a table of terms. Each distinct term is stored once, and larger terms refer to the smaller ones by position.
 
-**Feijoa uses a format of its own.** The alternative was Lean's own memory format, which loads about as fast but needs `unsafe` code. A damaged file in that format can crash the program: in a test without a checksum, 60 copies each had one bit flipped, and 9 of them crashed it. Our own format stores the core of all 111 modules in 1.1 MB, against 7.1 MB in Lean's, and reads it in 50 ms. The reader always terminates. The writer reads each file back and compares it before handing it over, so a mistake in the format code stops the step and never stores a wrong term.
+**Feijoa uses a format of its own.** The alternative was Lean's own memory format, which loads about as fast but needs `unsafe` code. A damaged file in that format can crash the program: in a test without a checksum, 60 copies each had one bit flipped, and 9 of them crashed it. Our own format stores the core of all 111 modules in 1.1 MB, against 7.1 MB in Lean's. The reader always terminates. The writer reads each file back and compares it before handing it over, so a mistake in the format code stops the step and never stores a wrong term.
 
 **A damaged file is refused.** The reader verifies the checksum before it uses the contents. Under Bazel the step then fails. It does not fall back to the source, because Bazel would not know that the result came from another input. Without Bazel, Feijoa ignores the file and makes it again.
 

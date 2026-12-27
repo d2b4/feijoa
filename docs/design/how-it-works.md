@@ -40,6 +40,8 @@ flowchart TD
 
 `--v1-strict` replaces steps 1 to 3 with the V1 parser. `--emit-v1` prints the result of step 2. `--goals` stops at the open holes.
 
+**`feijoa elaborate`** does steps 1 and 2 for one module, and writes two files: the module's core, and an *interface file* with what a module that imports it needs. It reads its imports' interface files instead of their sources. **`feijoa check --core`** takes the core from such files instead of doing step 2, and then runs steps 3 to 5 on every module as usual. The design is in [object-files.md](object-files.md).
+
 **`feijoa extract`** first runs the same check. It rejects an entry that depends on an axiom, normalizes the types, erases paths, and evaluates the cubical operations away. If one is left that depends on run-time data, it fails with `LIVE_CUBICAL_OP`. What remains is `CoreIR`, a small typed language of functions, pairs, sums, naturals and lists. `--run` evaluates it inside the binary. Otherwise `EmitLean` prints a Lean program to compile.
 
 **`feijoa lsp`** keeps checked modules and declarations in memory. After an edit it elaborates, validates and checks only from the first changed declaration on. The Python tools `feijoa-lsp-ctl` and `feijoa-mcp` are thin clients of it, and they are how an agent gets fast answers.
@@ -63,6 +65,8 @@ flowchart TD
 | `Cost/`, `Cubical.lean` | 1,622 | 0 | Bounds on elaborator output size; the first prototype | No other part |
 | `Audit.lean` | 4,180 | 0 | Pins theorem statements and the axioms they use | The gates |
 | `Main.lean` | 930 | 840 | Flags, files and exit codes | |
+
+The table was counted before object files were added. `Frontend/ObjectFile/` (1,147 lines) has their format and the separate elaboration of a module, and `CLI/ObjectFiles.lean` (148 lines) reads and writes them. `elaborate` and `check --core` need both.
 
 Within V2, the running lines are mostly the elaborator (`Elab` 3,603, `ElabIR` 2,531, `Unify` 1,721), tactics (`Tactic` 1,442, `RingNorm` 493, `Linarith` 371), the validator (1,271), and syntax and parsing (about 2,500).
 

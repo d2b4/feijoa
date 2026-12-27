@@ -2,9 +2,10 @@
 
 Run from the repository root after `lake build feijoa`:
 
-    python3 docs/experiments/object-files/compare_library.py [--jobs N] [ROOT.fj]
+    python3 docs/experiments/object-files/compare_library.py [--jobs N] [--all | ROOT.fj]
 
-ROOT defaults to lib/Lib.fj. Every module that it imports is looked up in lib/ and examples/, and is
+ROOT defaults to lib/Lib.fj. With --all it is a module, made for the run, that imports every module of
+lib/ and examples/. Every module that it imports is looked up in lib/ and examples/, and is
 elaborated by its own `feijoa elaborate`, up to N at a time. The two checks must print the same
 report and the same core.
 """
@@ -14,13 +15,13 @@ import concurrent.futures as futures
 import filecmp
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 
 FEIJOA = ".lake/build/bin/feijoa"
-ROOTS = ["lib", "examples/v2", "examples"]
 
 
 def header(path):
@@ -33,6 +34,7 @@ def header(path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--all", action="store_true")
     parser.add_argument("root", nargs="?", default="lib/Lib.fj")
     options = parser.parse_args()
 
@@ -54,11 +56,23 @@ def main():
             closures[name] = order
         return closures[name]
 
-    target, _ = header(pathlib.Path(options.root))
-    modules = closure(target) + [target]
-
     with tempfile.TemporaryDirectory() as scratch:
         out = pathlib.Path(scratch)
+        # Under its module's name, since a few files in examples/ are named differently.
+        sources = out / "sources"
+        for name, path in files.items():
+            files[name] = sources / (name.replace(".", "/") + ".fj")
+            files[name].parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, files[name])
+        root = pathlib.Path(options.root)
+        if options.all:
+            root = sources / "Everything.fj"
+            lines = ["module Everything", *(f"import {name}" for name in sorted(files))]
+            root.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        target, names = header(root)
+        files.setdefault(target, root)
+        imports[target] = names
+        modules = closure(target) + [target]
 
         def elaborate(name):
             args = [FEIJOA, "elaborate", str(files[name])]
@@ -84,11 +98,12 @@ def main():
             print(f"  .{suffix} files: {size / 1e6:.2f} MB")
 
         def check(label, extra):
-            args = [FEIJOA, "check", options.root, "--emit-v1-dir", f"{out}/{label}"]
-            for root in ROOTS:
-                args += ["--root", root]
+            args = [FEIJOA, "check", str(files[target]), "--root", str(sources)]
+            args += ["--emit-v1-dir", f"{out}/{label}"]
             start = time.time()
-            run = subprocess.run(args + extra, check=True, capture_output=True, text=True)
+            run = subprocess.run(args + extra, stdout=subprocess.PIPE, text=True)
+            if run.returncode:
+                sys.exit(f"the check from {label} failed")
             print(f"check from {label}: {time.time() - start:.1f} s")
             return run.stdout
 
