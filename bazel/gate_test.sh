@@ -15,11 +15,12 @@ repo=$(mktemp -d /tmp/gate.XXXXXX)
 trap 'rm -rf -- "$repo"' EXIT
 
 # Copies, because tools/*.py find the repository from their own real path.
-for dir in Feijoa examples lib scripts tests tools; do
+for dir in Feijoa docs examples lib scripts tests tools; do
   [[ -d "$files/$dir" ]] || continue
   (cd "$files" && find "$dir" \( -name '*.olean*' -o -name '*.ilean' -o -name '*.ir*' \) -prune -o -type d -o -print0) |
     (cd "$files" && tar --null -T - -chf -) | tar -xf - -C "$repo"
 done
+find "$files" -maxdepth 1 -name '*.lean' -exec cp -L {} "$repo/" \;
 mkdir -p "$repo/.bazel/bin/bin"
 ln -s "$feijoa" "$repo/.bazel/bin/bin/feijoa"
 

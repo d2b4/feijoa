@@ -1,5 +1,6 @@
 """Runs a script in tests/ as a Bazel test, so that its result is reused until its inputs change."""
 
+load("//bazel:feijoa.bzl", "FjInfo")
 load("//bazel/lean:defs.bzl", "LeanInfo")
 load("//bazel/lean:toolchain.bzl", "LEAN_TOOLCHAIN")
 
@@ -20,7 +21,10 @@ exec bash "{runner}" "{dist}" "{feijoa}" "{script}" "$@"
         runfiles = ctx.runfiles(
             [toolchain.dist, ctx.executable.feijoa, ctx.file._runner, ctx.file.script] +
             ctx.files.data,
-            transitive_files = depset(transitive = [m[LeanInfo].all_files for m in ctx.attr.modules]),
+            transitive_files = depset(transitive = [
+                m[LeanInfo].all_files
+                for m in ctx.attr.modules
+            ] + [m[FjInfo].srcs for m in ctx.attr.fj_modules]),
         ),
     )]
 
@@ -36,6 +40,10 @@ track; the weekly runs that reuse nothing cover those.""",
     attrs = {
         "data": attr.label_list(allow_files = True, doc = "Every file that the script reads."),
         "feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
+        "fj_modules": attr.label_list(
+            doc = "`.fj` modules that the script reads, with everything they import.",
+            providers = [FjInfo],
+        ),
         "modules": attr.label_list(doc = "Modules that the script imports.", providers = [LeanInfo]),
         "script": attr.label(allow_single_file = [".sh"], mandatory = True),
         "_runner": attr.label(allow_single_file = True, default = "//bazel:gate_test.sh"),
