@@ -80,6 +80,14 @@ example : viewOf [fileA, fileC, fileB] = none := rfl
 -- No module can appear twice.
 example : viewOf [fileA, fileA] = none := rfl
 
+-- A number that stands for nothing is refused, in the axioms and in a body.
+example : viewOf [fileB, fileA, { fileC with decls := fileC.decls.map ({ · with axioms := [7] }) }] =
+    none := rfl
+example : viewOf [{ fileA with decls := fileA.decls.map ({ · with
+    core := ⟨.unit, .defDecl (.const 7 []), 0⟩ }) }] = none := rfl
+-- The interfaces of all the modules fit together in the order in which the checks wrote them.
+#guard ((viewOf [fileA, fileB, fileC, fileE]).map (·.syms.length)) = some 5
+
 /-- `C` cannot be checked before its imports. -/
 example (Fs : List CheckedInterface) : ¬ SeparateChecks 64 all [] [modC, modA, modB] Fs := by
   intro h

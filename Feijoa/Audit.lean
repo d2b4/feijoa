@@ -2374,6 +2374,14 @@ example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId}
         ∃ b ∈ Feijoa.Frontend.lookupAssumptions view.ledger c, f b = a :=
   ⟨fun h => ⟨h.syms, h.sig, h.ledger⟩, fun h => ⟨h.1, h.2.1, h.2.2⟩⟩
 
+/-- What an importer sees of a declaration: all of a `def` or an axiom, and only the statement of an
+    opaque definition or a theorem. -/
+example (A : Feijoa.Syntax.Ty 0 0) (b : Feijoa.Syntax.Tm 0 0) (u : Nat) :
+    Feijoa.Syntax.Decl.iface ⟨A, .defDecl b, u⟩ = ⟨A, .defDecl b, u⟩ ∧
+    Feijoa.Syntax.Decl.iface ⟨A, .axiomDecl, u⟩ = ⟨A, .axiomDecl, u⟩ ∧
+    Feijoa.Syntax.Decl.iface ⟨A, .opaqueDecl b, u⟩ = ⟨A, .axiomDecl, u⟩ :=
+  ⟨rfl, rfl, rfl⟩
+
 example (Fs : List Feijoa.Frontend.CheckedInterface) :
     Feijoa.Frontend.viewOf Fs = Feijoa.Frontend.addInterfaces Feijoa.Frontend.initCheckState Fs :=
   rfl
@@ -2391,12 +2399,13 @@ example (F : Feijoa.Frontend.CheckedInterface) (view : Feijoa.Frontend.CheckStat
     (d : Feijoa.Frontend.IfaceDecl) (ds : List Feijoa.Frontend.IfaceDecl) :
     Feijoa.Frontend.addIfaceDecls F view [] = some view ∧
     Feijoa.Frontend.addIfaceDecls F view (d :: ds) =
-      (if Feijoa.Frontend.hasDecl view.syms F.name d.name then none
+      (let syms := ⟨F.name, d.name, view.sig.len, d.kind⟩ :: view.syms
+       let place? := fun c => ((F.refs ++ F.decls.map fun d => (F.name, d.name))[c]?).bind
+        (Feijoa.Frontend.findId syms)
+       if Feijoa.Frontend.hasDecl view.syms F.name d.name then none
+       else if !(Feijoa.Frontend.declDeps d.core ++ d.axioms).all fun c => (place? c).isSome then none
        else
-        let syms := ⟨F.name, d.name, view.sig.len, d.kind⟩ :: view.syms
-        let place := fun c =>
-          (((F.refs ++ F.decls.map fun d => (F.name, d.name))[c]?).bind
-            (Feijoa.Frontend.findId syms)).getD 0
+        let place := fun c => (place? c).getD 0
         some (⟨view.revDecls, syms, view.sig.snoc (d.core.cmap place),
           (view.sig.len, d.axioms.map place) :: view.ledger⟩ : Feijoa.Frontend.CheckState)).bind
           fun view' => Feijoa.Frontend.addIfaceDecls F view' ds :=

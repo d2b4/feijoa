@@ -36,7 +36,7 @@ The check runs the matcher and the kernel on every declaration of `M`, proofs in
 | --- | --- |
 | **Interface file**, `M.fji` | What the elaborator needs in order to elaborate a module that imports `M`: the names of the modules that `M` imports directly, and for each declaration its type, universe parameters, kinds of argument and record fields, whether it is an instance, and the body of a `def` |
 | **Core file**, `M.fjo` | The whole module in core, with its proofs and its positions in the source, and SHA-256 digests of what it was made from: `M`'s source, `M.fji`, and the interface file of each import |
-| **Checked interface**, `M.fjk` | What the matcher and the kernel need in order to check a module that imports `M`: the names of the modules that `M` imports directly, and for each declaration its kind (`def`, `opaque`, `theorem` or `axiom`), its statement in core, the body of a `def`, the facts that the matcher uses, and the axioms that it depends on |
+| **Checked interface**, `M.fjk` | What the matcher and the kernel need in order to check a module that imports `M`: the names of the modules that `M` imports directly, and for each declaration its kind (`def`, `opaque`, `theorem` or `axiom`), its statement in core, the body of a `def`, the facts that the matcher uses, and the axioms that it depends on. It refers to declarations of other modules by name, and names every declaration that the check of `M` saw, used or not |
 | **Check record**, `M.fjr` | Which files the check of `M` used: a digest of `M.fjk`, and one of the checked interface of each import |
 
 An interface file and a checked interface leave out the proofs of theorems and the bodies of opaque definitions. A module that imports `M` cannot use them: neither the elaborator nor the kernel unfolds them. All 111 modules of the library and the examples pass the kernel with those parts of their imports removed.
@@ -87,13 +87,13 @@ These theorems assume that each check saw a view that agrees with the library. F
 
 For the matcher's facts, `SeparateMatches.joins` in [`Link/SeparateMatcher.lean`](../../Feijoa/Frontend/Resolve/Link/SeparateMatcher.lean) proves the same. There each check also tests that the files it was given are those of the modules it reaches, neither fewer nor more (`coversImports`).
 
-It follows that the join can read the axioms of the whole library from the checked interfaces: a view made from all of them has every declaration of the library, with the axioms that the declaration rests on.
+It follows that the join can read the axioms of the whole library from the checked interfaces: a view made from all of them, in the order in which the checks wrote them, has every declaration of the library, with the axioms that the declaration rests on.
 
 No part of `feijoa` relies on these theorems yet.
 
 **What is not proved yet:**
 
-1. That a checked interface reads back from its file as it was written, and that the join's comparison of digests gives what `SeparateChecks` and `SeparateMatches` assume. The files do not exist yet.
+1. That a checked interface reads back from its file as it was written, and that the checks and the join establish everything that `SeparateChecks` and `SeparateMatches` assume. The comparison of digests has to show that each check read only interfaces that the other checks wrote. Other tests have to show that no two modules share a name, that they come in an order with imports first, and that each check read an interface for every module it imports directly, and for the matcher exactly those of the modules it reaches (`coversImports`). The files, and the programs that run these tests, do not exist yet.
 2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. [`compare_library.py`](../experiments/object-files/compare_library.py) compared the two over the whole library once, on 2026-12-27, and no gate repeats that. The merge check runs the matcher and the kernel on core made from interface files, and the weekly run does the same from source. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
 3. That the matcher's answer for a module stays the same when it is also given the facts about loaded modules that the module does not reach, as in a full check. Without this proof, a source whose modules all pass could in principle still fail a full check. [The specification](specification.md#generated-files) says that this should not happen, but it is not one of the guarantees that have to be proved before the full check can stop.
 

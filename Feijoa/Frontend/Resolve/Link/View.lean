@@ -98,15 +98,22 @@ def CheckedInterface.names (F : CheckedInterface) : List (ModName × Name) :=
 def findId (syms : List SymEntry) (r : ModName × Name) : Option DeclId :=
   (syms.find? fun e => e.mod = r.1 ∧ e.name = r.2).map (·.declId)
 
-/-- The number in a view of the declaration that `c` stands for in an interface. -/
-def CheckedInterface.place (F : CheckedInterface) (syms : List SymEntry) (c : DeclId) : DeclId :=
-  ((F.names[c]?).bind (findId syms)).getD 0
+/-- The number in a view of the declaration that `c` stands for in an interface, if there is one. -/
+def CheckedInterface.place? (F : CheckedInterface) (syms : List SymEntry) (c : DeclId) :
+    Option DeclId :=
+  (F.names[c]?).bind (findId syms)
 
-/-- Add one declaration of an interface to a view. -/
+/-- `place?`, for a number that is known to stand for something. -/
+def CheckedInterface.place (F : CheckedInterface) (syms : List SymEntry) (c : DeclId) : DeclId :=
+  (F.place? syms c).getD 0
+
+/-- Add one declaration of an interface to a view. It fails if the view has the name already, or if
+    a number in the declaration stands for nothing. -/
 def addIfaceDecl (F : CheckedInterface) (view : CheckState) (d : IfaceDecl) : Option CheckState :=
+  let syms := ⟨F.name, d.name, view.sig.len, d.kind⟩ :: view.syms
   if hasDecl view.syms F.name d.name then none
+  else if !(declDeps d.core ++ d.axioms).all fun c => (F.place? syms c).isSome then none
   else
-    let syms := ⟨F.name, d.name, view.sig.len, d.kind⟩ :: view.syms
     some {
       revDecls := view.revDecls
       syms
@@ -126,7 +133,7 @@ def addInterfaces : CheckState → List CheckedInterface → Option CheckState
   | view, F :: Fs => (addInterface view F).bind fun view' => addInterfaces view' Fs
 
 /-- The view of a module's imports that their interfaces give. It fails if an interface comes before
-    one that it refers to, or if two interfaces declare the same name. -/
+    one that it refers to, if two interfaces declare the same name, or if a number stands for nothing. -/
 def viewOf (Fs : List CheckedInterface) : Option CheckState :=
   addInterfaces initCheckState Fs
 
@@ -391,6 +398,9 @@ theorem addIfaceDecl_faithful {F : CheckedInterface} {K view view' lib : CheckSt
   split at h
   · cases h
   rename_i hdup
+  simp only at h
+  split at h
+  · cases h
   cases h
   have hFresh := hasDecl_false_iff.mp (Bool.eq_false_iff.mpr hdup)
   obtain ⟨en, d0, hen, hmod, hname, hkind, hd0, hcore, hax⟩ := hF.decls i d hd
@@ -403,7 +413,7 @@ theorem addIfaceDecl_faithful {F : CheckedInterface} {K view view' lib : CheckSt
     rw [hF.names, List.getElem?_map, he]; rfl
   -- The interface's own number for the new declaration goes to the next free one.
   have hgn : F.place syms n = view.sig.len := by
-    unfold CheckedInterface.place
+    unfold CheckedInterface.place CheckedInterface.place?
     rw [hNameAt n en hen, hmod, hname, ← hs]
     simp [findId]
   have hgc : ∀ c, c < n → F.place syms c < view.sig.len ∧ f (F.place syms c) = p c := by
@@ -419,7 +429,7 @@ theorem addIfaceDecl_faithful {F : CheckedInterface} {K view view' lib : CheckSt
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp
       (findId_isSome (r := (ec.mod, ec.name)).mpr ⟨ev, hev, hm, hx⟩)
     have hplace : F.place syms c = a := by
-      unfold CheckedInterface.place
+      unfold CheckedInterface.place CheckedInterface.place?
       rw [hnm, ← hs]
       simp only [Option.bind_some, findId] at ha ⊢
       rw [List.find?_cons_of_neg (by simpa using hne), ha]; rfl
