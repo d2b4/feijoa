@@ -10,7 +10,7 @@ open Feijoa.LSP
 # Feijoa CLI Entry Point (`Main.lean`)
 
 Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
-- `feijoa check [--emit-v1] [--goals] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>`
+- `feijoa check [--emit-core] [--goals] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>`
 - `feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>`
 - `feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
@@ -35,9 +35,9 @@ Exit codes:
 -/
 
 private def usageText : String :=
-  "Feijoa — Verified Cartesian Cubical Theorem Prover, Extractor & LSP Server (Fragments F1–F5c, V1/V2/V3)\n\n" ++
+  "Feijoa — Verified Cartesian Cubical Theorem Prover, Extractor & LSP Server (Fragments F1–F5c)\n\n" ++
   "Usage:\n" ++
-  "  feijoa check [--emit-v1] [--emit-v1-dir DIR] [--goals] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>\n" ++
+  "  feijoa check [--emit-core] [--emit-core-dir DIR] [--goals] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>\n" ++
   "  feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>\n" ++
   "  feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
@@ -81,10 +81,10 @@ private def timeoutDiag (ms : Nat) : Diagnostic :=
     message := s!"wall-clock budget of {ms} ms (--timeout-ms) exhausted before the command finished; --fuel bounds recursion depth, not total work"
     kind := .resource }
 
-/-- `--emit-v1` or `--emit-v1-dir` met a module that cannot be printed faithfully
+/-- `--emit-core` or `--emit-core-dir` met a module that cannot be printed faithfully
     (`prettySModuleChecked`). Nothing is written for that run. -/
 private def emitV1Diag (msg : String) : Diagnostic :=
-  { severity := .error, stage := .cli, code := "EMIT_V1_FAILED",
+  { severity := .error, stage := .cli, code := "EMIT_CORE_FAILED",
     message := s!"{msg}; nothing was emitted", kind := .io }
 
 private structure CheckArgs where
@@ -104,10 +104,10 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
   | [] => .ok acc
   | "--json" :: rest => parseCheckArgs { acc with json := true } rest
   | "--stats" :: rest => parseCheckArgs { acc with stats := true } rest
-  | "--emit-v1" :: rest => parseCheckArgs { acc with emitV1 := true } rest
-  | "--emit-v1-dir" :: dir :: rest =>
+  | "--emit-core" :: rest => parseCheckArgs { acc with emitV1 := true } rest
+  | "--emit-core-dir" :: dir :: rest =>
       parseCheckArgs { acc with emitV1Dir := some (System.FilePath.mk dir) } rest
-  | "--emit-v1-dir" :: [] => .error "missing argument for --emit-v1-dir"
+  | "--emit-core-dir" :: [] => .error "missing argument for --emit-core-dir"
   | "--goals" :: rest => parseCheckArgs { acc with goals := true } rest
   | "--core" :: f :: rest =>
       parseCheckArgs { acc with coreFiles := acc.coreFiles ++ [System.FilePath.mk f] } rest
@@ -264,7 +264,7 @@ private def writeEmittedV1DirIO (dir : System.FilePath) (texts : List (SModule �
             IO.FS.createDirAll parent
           IO.FS.writeFile outPath text
         catch e =>
-          return .error s!"failed to write emitted V1 module '{outPath}': {e}"
+          return .error s!"failed to write emitted core module '{outPath}': {e}"
   return .ok ()
 
 private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
@@ -329,20 +329,20 @@ private def runCheck (args : List String) : IO CheckOutcome := do
   | .error msg => failCheck (hasJsonFlag args) (usageDiag msg)
   | .ok cfg =>
       if cfg.emitV1 && cfg.json then
-        failCheck true (usageDiag "--emit-v1 cannot be combined with --json")
+        failCheck true (usageDiag "--emit-core cannot be combined with --json")
       else if cfg.emitV1 && cfg.emitV1Dir.isSome then
-        failCheck cfg.json (usageDiag "--emit-v1 cannot be combined with --emit-v1-dir")
+        failCheck cfg.json (usageDiag "--emit-core cannot be combined with --emit-core-dir")
       else if cfg.emitV1 && cfg.goals then
-        failCheck cfg.json (usageDiag "--emit-v1 cannot be combined with --goals")
+        failCheck cfg.json (usageDiag "--emit-core cannot be combined with --goals")
       else if cfg.emitV1Dir.isSome && cfg.goals then
-        failCheck cfg.json (usageDiag "--emit-v1-dir cannot be combined with --goals")
+        failCheck cfg.json (usageDiag "--emit-core-dir cannot be combined with --goals")
       else if cfg.stats && !cfg.json then
         failCheck cfg.json (usageDiag "--stats requires --json")
       else if !cfg.coreFiles.isEmpty && (cfg.goals || cfg.stats) then
         failCheck cfg.json (usageDiag "--core cannot be combined with --goals or --stats")
       else if cfg.stats && (cfg.goals || cfg.emitV1Dir.isSome) then
         -- A goals listing skips work, so its counts would not be comparable.
-        failCheck cfg.json (usageDiag "--stats cannot be combined with --goals or --emit-v1-dir")
+        failCheck cfg.json (usageDiag "--stats cannot be combined with --goals or --emit-core-dir")
       else
       match cfg.file with
       | none => failCheck cfg.json (usageDiag "missing <file.fj> argument for 'feijoa check'")

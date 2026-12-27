@@ -33,7 +33,7 @@ Before `M10.0n`, the `M12.1` port of `Combinatorics/NatPow.v` stated Quince's
 
 From issue #9:
 
-1. Decimal literals in source, in both front ends and in `--emit-v1` output.
+1. Decimal literals in source, in both front ends and in `--emit-core` output.
 2. A compact core representation: a literal is one node whatever its value, so terms, the
    printed core and diagnostics do not grow with the value.
 3. Arithmetic on literals bounded by something other than the size of the result:
@@ -240,7 +240,7 @@ need no change.
 
 ## 8. Surface syntax
 
-### 8.1 `V1`
+### 8.1 Core
 
 The lexer already reads maximal decimal digit strings as `natLit n` tokens (`007` is `7`). A
 numeral now ends at a token boundary: a digit run followed by a letter or `_` is a lexical
@@ -263,10 +263,10 @@ error before; now it is an argument. Cofibrations hold dimensions too (`[i = 0 -
 their own brackets. The verified parser's soundness theorem (`ParsesTokens`
 against the independent grammar of the core parser, removed 2026-12-27) gains the case.
 
-`SExpr.natLit n` resolves to `Tm.natLit n`. The printers (`--emit-v1`, diagnostics, goals)
+`SExpr.natLit n` resolves to `Tm.natLit n`. The printers (`--emit-core`, diagnostics, goals)
 print a literal in decimal and leave `succ` chains as written.
 
-### 8.2 `V2`
+### 8.2 Surface
 
 - **Parser.** A `NatLit` atom gives a `V2Leaf.natLit n` leaf. `isV2AtomStart` derives from
   `isAtomStart`, so it follows.
@@ -279,10 +279,10 @@ print a literal in decimal and leave `succ` chains as written.
   meta-free mismatch already is.
 - **Lowering and validation.** A literal lowers to `SExpr.natLit n`. `Validate.lean` relates
   `V2Leaf.natLit n` to `SExpr.natLit n` and nothing else, so the validator still rejects a
-  `V1` statement whose numerals differ from the source (`3` against `succ 2` included).
+  core statement whose numerals differ from the source (`3` against `succ 2` included).
   `checkV2ModsMatches_sound` keeps its statement.
 - **Not in this milestone:** literal patterns (`| 3 => …`), literals for other types, and
-  numeric notation for levels beyond what `V1` has.
+  numeric notation for levels beyond what core has.
 
 ## 9. Library and tests
 
@@ -296,7 +296,7 @@ print a literal in decimal and leave `succ` chains as written.
   recursive result over `2000000`; `coe` at `Nat` on `2000`; defined functions over literals
   (`mul 500 0`, `nat_pow 1 300`, `mul 32 32 = nat_pow 2 10`, `add 1500000 1`,
   `nat_pow 2 64`), and a literal argument against an expensive one under a function that
-  ignores it; `p @ 0`, `p @ 1`, `U 0` and `.{0}` unchanged, in `V2` and in the (since removed) `--v1-strict`
+  ignores it; `p @ 0`, `p @ 1`, `U 0` and `.{0}` unchanged, by default and in the (since removed) `--v1-strict`
   recheck; `2n` rejected as `UNEXPECTED_CHAR`; and a recursion that inspects its recursive
   result past `litBudget`, reported as `OUT_OF_FUEL` at the default fuel and accepted with more
   fuel.
@@ -306,9 +306,9 @@ print a literal in decimal and leave `succ` chains as written.
 - `FeijoaTests`: evaluator and conversion results by `#guard`, the budget boundary on both sides,
   the closed form of an additive step, a step that ignores its recursive result, both sides
   computed over literals, and `fhcom` under an empty face (`Core.lean`); the
-  `V1` lexer's token boundary (`Negative.lean`); acceptance, rejection, the dimension and level
-  slots, a validator pair whose `V1` statement writes `succ 2` for the source's `3`, and the `V2`
-  lexer's token boundary (`V2.lean` §48). The `V1` parser's slots are exercised by the
+  core lexer's token boundary (`Negative.lean`); acceptance, rejection, the dimension and level
+  slots, a validator pair whose core statement writes `succ 2` for the source's `3`, and the surface
+  lexer's token boundary (`V2.lean` §48). The core parser's slots are exercised by the
   check of the printed literals in `tests/boundaries.sh`.
 - `Feijoa/Audit.lean`: `evalNatLit_sound` and `evalNatLit_mono` join the pins, and every
   existing pin keeps its statement.

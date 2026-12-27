@@ -6,25 +6,25 @@ This document defines the stability and evolution rules for Feijoa's author-faci
 
 ## 1. Versioning & Scope
 
-Feijoa is currently pre-1.0 (`F1`–`F6b`, `V1`–`V3`). The compatibility contract below distinguishes **frozen interchange surfaces** (which external tools and archived proof artifacts rely on) from **additive ergonomic surfaces** (which may grow backwards-compatibly).
+Feijoa is currently pre-1.0 (`F1`–`F6b`). The compatibility contract below distinguishes **frozen interchange surfaces** (which external tools and archived proof artifacts rely on) from **additive ergonomic surfaces** (which may grow backwards-compatibly).
 
-- **Non-breaking (minor/patch) changes:** additive `.fj` `V2` syntax (contextual keywords or new declarations), new optional CLI flags with safe defaults, new additive JSON object fields, new diagnostic `code` strings, and performance improvements that preserve verdicts.
+- **Non-breaking (minor/patch) changes:** additive `.fj` syntax (contextual keywords or new declarations), new optional CLI flags with safe defaults, new additive JSON object fields, new diagnostic `code` strings, and performance improvements that preserve verdicts.
 - **Breaking changes:** removing or changing the meaning of a CLI flag or exit code, removing or renaming a documented JSON field, or changing a JSON field's type. Breaking changes require an explicit decision in [`docs/decisions.md`](../decisions.md) or [`docs/decisions/`](../decisions/README.md) and (for versioned artifacts) a schema-version bump.
 
 ---
 
-## 2. The Surface Language (`V2`) and the Core Language (`V1`)
+## 2. The Surface Language and the Core Language
 
-### 2.1 The Core Language (`V1`)
+### 2.1 The Core Language
 
-The core language ([`language.md`](language.md)) is the fully explicit form that the kernel checks. Feijoa prints it (`--emit-v1`, `--emit-v1-dir`) for a reader and does not read it back. Nobody else targets it, so its syntax may change without notice ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)).
+The core language ([`language.md`](language.md)) is the fully explicit form that the kernel checks. Feijoa prints it (`--emit-core`, `--emit-core-dir`) for a reader and does not read it back. Nobody else targets it, so its syntax may change without notice ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)).
 
-### 2.2 The Surface Language (`V2`, default)
+### 2.2 The Surface Language
 
-The surface language `V2` ([`surface-grammar.md`](surface-grammar.md), [`v2-elaborator.md`](v2-elaborator.md)) is a superset of the core language's syntax (modulo reserved keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
+The surface language ([`surface-grammar.md`](surface-grammar.md), [`v2-elaborator.md`](v2-elaborator.md)) is a superset of the core language's syntax (modulo reserved keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
 
-- Prefer **contextual keywords** (e.g., `Path`, `qualified`, `as`, `hiding`) for new `V2` clauses so existing identifiers remain valid.
-- Every `V2` file accepted by batch `feijoa check` produces an equivalent verified `V1` signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`.
+- Prefer **contextual keywords** (e.g., `Path`, `qualified`, `as`, `hiding`) for new clauses so existing identifiers remain valid.
+- Every file accepted by batch `feijoa check` produces an equivalent verified core signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`.
 
 ---
 
@@ -49,7 +49,7 @@ Exit codes are part of the stable CLI contract. `feijoa check` computes its stat
 | --- | --- |
 | `0` | Command succeeded (`check` verified all modules with no open goals; `extract` wrote output; `resolve` found a unique offer or printed defaults; `lsp` shut down cleanly after `shutdown` + `exit`). |
 | `1` | Domain failure: lex/parse error, import resolution error (`MISSING_MODULE`, `AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, `IMPORT_CYCLE`, `UNKNOWN_IMPORT_NAME`), object files that are missing, out of date or given twice (`MISSING_CORE_FILE`, `MISSING_INTERFACE`, `STALE_CORE_FILE`, `DUPLICATE_OBJECT_FILE`), elaboration/validation error, open holes/goals (`UNSOLVED_HOLE`), kernel type error, extraction rejection, `extract --run` arguments that do not decode as the entry's inputs (`INVALID_RUN_INPUT`), or `lsp` `exit` without prior `shutdown`. |
-| `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination), host I/O error (`IO_ERROR`), an object file that is damaged, of another kind or of another format version (`BAD_OBJECT_FILE`), an object file that would not read back the same (`OBJECT_FILE_DEFECT`), or a module that `--emit-v1`/`--emit-v1-dir` cannot print faithfully (`EMIT_V1_FAILED`, #150). |
+| `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination), host I/O error (`IO_ERROR`), an object file that is damaged, of another kind or of another format version (`BAD_OBJECT_FILE`), an object file that would not read back the same (`OBJECT_FILE_DEFECT`), or a module that `--emit-core`/`--emit-core-dir` cannot print faithfully (`EMIT_CORE_FAILED`, #150). |
 | `3` | Resource bound exceeded: kernel/elaborator/extraction fuel exhaustion (`OUT_OF_FUEL`), import-loader exhaustion (`IMPORT_LIMIT_EXCEEDED` from `--max-imports`), or wall-clock expiry (`TIMEOUT` from `--timeout-ms`). |
 
 ---
@@ -67,13 +67,13 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 ```json
 {
   "status": "ok",
-  "modules": ["Foundations.Prelude", "V2.Identity"],
+  "modules": ["Foundations.Prelude", "Surface.Identity"],
   "sources": {
     "Foundations.Prelude": "/abs/path/to/lib/Foundations/Prelude.fj",
-    "V2.Identity": "/abs/path/to/examples/v2/Identity.fj"
+    "Surface.Identity": "/abs/path/to/examples/surface/Identity.fj"
   },
   "declarations": [
-    { "name": "V2.Identity.certIdAdd", "kind": "def", "declId": 42, "assumptions": [] }
+    { "name": "Surface.Identity.certIdAdd", "kind": "def", "declId": 42, "assumptions": [] }
   ]
 }
 ```
@@ -125,7 +125,7 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 - stderr carries one diagnostic object per line. A warning can come before the error that sets the exit code.
 - `stage`: `"cli" | "cache" | "lex" | "parse" | "import" | "elab" | "validate" | "resolve" | "kernel" | "extract"` (`DiagStage.render` in `Feijoa/CLI/Diagnostics.lean`). There is no separate I/O stage: `IO_ERROR` has stage `"cli"`.
 - `module`, `span`, and `declaration` are `null` when not applicable. Lex and parse errors carry a 1-based `span` (using the position just past the last character when tokens run out, #103) and set `module` to the failing module's declared name when its `module` header parses, or `null` when the checked root file's `module` header does not parse (#131).
-- V2 sections, structures and import aliases have their own codes (#94):
+- Sections, structures and import aliases have their own codes (#94):
   - `DUPLICATE_PARAM` (stage `resolve`, at the `structure`, `variable` or declaration keyword): two structure parameters or fields, two section variables, or a selected section variable and a declaration's own parameter share a name;
   - `UNCLOSED_SECTION` (`parse`, at the `section` keyword);
   - `SECTION_NAME_MISMATCH` (`parse`, at the `end`);
@@ -138,7 +138,7 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 ```json
 {
   "status": "ok",
-  "entry": "V2.NatList.certAppend",
+  "entry": "Surface.NatList.certAppend",
   "output": "/tmp/Out.lean",
   "verify": false,
   "liftBool": false,
@@ -174,12 +174,12 @@ This section described the disk cache, which [ADR-27](../decisions/adr-27-no-cor
 "stats": { "allocations": 868013, "loadedModules": 2, "sourceBytes": 25716 }
 ```
 
-for `examples/v2/Identity.fj` and `examples/v2/LoopSpace.fj` respectively.
+for `examples/surface/Identity.fj` and `examples/surface/LoopSpace.fj` respectively.
 
 - `allocations`: the Lean runtime's small-object allocations in the checking thread while the pure check function runs (`countAllocations` in `Main.lean`). It covers parsing, elaboration, validation and the kernel, but not loading files or printing. A run of one binary on the same sources gives the same count, with or without `--timeout-ms`, whatever the host's load. A different binary or toolchain may give a different count, so compare counts only within one build. It is a coarse step count: it grows with the work done, but allocations larger than a small object are not counted, and a loop that does not allocate costs nothing.
 - `loadedModules`, `sourceBytes`: the modules loaded for the check and the UTF-8 bytes of their sources.
 - The counter is read beside the check and never passed to it, so it cannot change a verdict. `tests/boundaries.sh` (`[#125]`) checks that the report or diagnostic with `--stats` equals the one without it plus the `"stats"` field, and that counts repeat exactly.
-- `--stats` requires `--json` and cannot be combined with `--goals` or `--emit-v1-dir` (exit `2`, `USAGE_ERROR`), because a goal listing changes the work counted. Every diagnostic the check function returns carries `"stats"`, including `MISSING_MODULE`, `SYNTAX_ERROR` and `OUT_OF_FUEL`. Usage errors, I/O errors and the other errors reported while loading files, before the check runs, carry none; neither does `TIMEOUT`.
+- `--stats` requires `--json` and cannot be combined with `--goals` or `--emit-core-dir` (exit `2`, `USAGE_ERROR`), because a goal listing changes the work counted. Every diagnostic the check function returns carries `"stats"`, including `MISSING_MODULE`, `SYNTAX_ERROR` and `OUT_OF_FUEL`. Usage errors, I/O errors and the other errors reported while loading files, before the check runs, carry none; neither does `TIMEOUT`.
 - `feijoa extract --json --stats --output <path.lean>` adds the same `"stats"` object to the extraction report on stdout and to the §4.4 diagnostic on an extraction or check failure (issue #365). Its `allocations` count the whole pure extraction function: the check, the extraction and, with `--verify`, the certificate text, whose strings are mostly larger than a small object and so add little. `--stats` needs both `--json` and `--output`, because without `--output` stdout carries the Lean source and there is no report to extend (exit `2`, `USAGE_ERROR`). `tests/extraction.sh` checks that the output with `--stats` equals the output without it plus `"stats"`, with and without `--verify`, that the extracted file is unchanged, and that the counts repeat exactly, also under `--timeout-ms`.
 - Scaling ladders: `tests/boundaries.sh` (`[#125]`) runs each workload at `N`, `2N` and `4N` and fails when either doubling ratio exceeds `1.25 · 2^p`, or when the log₂ of the second ratio exceeds that of the first by more than `0.5` (a rising exponent). The cases, their `p` and the reasons for both thresholds are listed beside the test, and how to read and extend them is in [`testing.md`](../testing.md#allocation-ladders-issue-365). The bounds are empirical ceilings at the pinned `N`, not the workloads' degrees: the ratio keeps rising with `N` for #97 and #98 (at least cubic over `N ≤ 128`) and for #249 (superlinear); see the [research log](../research-log.md#2026-12-16--issue-125-item-2-allocation-counts-under---stats-and-n-vs-2n-ratios) and [the ladder measurements](../research-log/2026-12-17-allocation-ladders.md). They still catch the exponential growth each defect caused. Negative controls: D10's `blow n` must grow more than fiftyfold from `n = 8` to `16`; a planted quadratic declared linear must fail on its `2N`-to-`4N` ratio, which the earlier `N`-vs-`2N` check passed; and `blow` under a loose bound must fail for its rising exponent alone.
 

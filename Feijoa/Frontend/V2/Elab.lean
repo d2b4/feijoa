@@ -816,7 +816,7 @@ def propagateAppExpected (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List
             | .ok st1 =>
                 -- Unification may unfold `exp` and solve a metavariable with a redex it exposes:
                 -- `?x := add (fst (snd p, fst p)) …` from `ZRel (snd p, fst p) …` (`zNeg` in
-                -- `examples/v2/Quotient.fj`). Such a propagation is dropped too.
+                -- `examples/surface/Quotient.fj`). Such a propagation is dropped too.
                 match env.zonk st1 res, env.zonk st1 expZ with
                 | .ok r, .ok e => if r.hasCheckRedex || e.hasCheckRedex then st else st1
                 | _, _ => st

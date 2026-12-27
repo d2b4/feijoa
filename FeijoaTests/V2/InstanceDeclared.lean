@@ -34,7 +34,7 @@ private def declSrc : String :=
    def viaTier2 (x : Nat) : Nat := useMag x\n\
    def viaTier1 {A : U 0} {op : A -> A -> A} [C : IsCo op] [M : IsMag op] (x : A) : A := useMag x\n"
 
-/-- The elaborator's own output for `declSrc` (`feijoa check --emit-v1`). -/
+/-- The elaborator's own output for `declSrc` (`feijoa check --emit-core`). -/
 private def declV1 : String :=
   "module InstDecl\n\
    def IsMag : Pi (A : U 0) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> U 0 :=\n\

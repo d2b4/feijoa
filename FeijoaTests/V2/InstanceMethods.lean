@@ -33,7 +33,7 @@ private def methSrc : String :=
    def viaBare {A : U 0} {op : A -> A -> A} {e : A} [N : IsMon op e] : Pi (x : A) -> op e x = x := mon_unit_l\n\
    def viaGlobal {A : U 0} {op : A -> A -> A} {e : A} [L : IsLeft op e] (x : A) : op e x = x := left_unit x\n"
 
-/-- The elaborator's own output for `methSrc` (`feijoa check --emit-v1`). -/
+/-- The elaborator's own output for `methSrc` (`feijoa check --emit-core`). -/
 private def methV1 : String :=
   "module MethAdv\n\
    def IsMag : Pi (A : U 0) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> U 0 :=\n\

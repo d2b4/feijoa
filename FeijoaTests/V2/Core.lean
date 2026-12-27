@@ -17,7 +17,7 @@ open Feijoa.CoreText
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
   | .error _ => false
 
--- 2. `--emit-v1` (`prettySModule`) round-trips cleanly through directly verified `V1` `checkCoreFiles`
+-- 2. `--emit-core` (`prettySModule`) round-trips cleanly through directly verified `V1` `checkCoreFiles`
 #guard match checkV2Files v2SmokeFiles "Examples.V2Smoke" 128 with
   | .ok rep =>
       match rep.v1Report.modules with
@@ -233,7 +233,7 @@ private def v2M52Files : ModulePath → Option String := fun m =>
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
   | .error _ => false
 
--- 10. Multi-module `--emit-v1` (`prettySModule`) round-trips cleanly through strict `V1` `checkCoreFiles`
+-- 10. Multi-module `--emit-core` (`prettySModule`) round-trips cleanly through strict `V1` `checkCoreFiles`
 #guard match checkV2Files v2M52Files "V2M52Client" 256 with
   | .ok rep =>
       match rep.v1Report.modules with
@@ -350,7 +350,7 @@ private def v2M53Src : String :=
 private def v2M53Files : ModulePath → Option String := fun k =>
   if k == "V2M53" then some v2M53Src else none
 
--- 15. Surface `match` on all 6 types + structural recursion in `def` and `theorem` + `--emit-v1` round-trip
+-- 15. Surface `match` on all 6 types + structural recursion in `def` and `theorem` + `--emit-core` round-trip
 #guard match checkV2Files v2M53Files "V2M53" 256 with
   | .ok rep =>
       rep.v1Report.decls.length == 17 &&
@@ -462,7 +462,7 @@ private def v2M54Src : String :=
 private def v2M54Files : ModulePath → Option String := fun k =>
   if k == "V2M54" then some v2M54Src else none
 
--- 18. All 12 tactics + HoTT `rewrite` / `rewrite <-` verify AND `--emit-v1` round-trips through `V1` `checkCoreFiles`!
+-- 18. All 12 tactics + HoTT `rewrite` / `rewrite <-` verify AND `--emit-core` round-trips through `V1` `checkCoreFiles`!
 #guard match checkV2Files v2M54Files "V2M54" 256 with
   | .ok rep =>
       rep.v1Report.decls.length == 18 &&
@@ -753,7 +753,7 @@ private def v2M62Files : ModulePath → Option String := fun k =>
   if k == "V2M62" then some v2M62Src else none
 
 -- 31. `M6.2` positive test: `Susp`, `cSusp`, `north`, `south`, `merid`, `suspRec`, `coeSusp`,
---     `match` on `Susp`, `cases` tactic on `Susp`, AND `--emit-v1` → `V1` `checkCoreFiles` round-trip!
+--     `match` on `Susp`, `cases` tactic on `Susp`, AND `--emit-core` → `V1` `checkCoreFiles` round-trip!
 #guard match checkV2Files v2M62Files "V2M62" 128 with
   | .ok rep =>
       rep.v1Report.decls.length == 7 &&
@@ -914,7 +914,7 @@ private def v2M64Files : ModulePath → Option String := fun k =>
   if k == "V2M64" then some v2M64Src else none
 
 -- 34. `M6.4` positive test: `Trunc`, `cTrunc`, `inTrunc`, `squash`, `truncRec`, `coeTrunc`,
---     `match` on `Trunc`, `cases` tactic on `Trunc`, AND `--emit-v1` → `V1` `checkCoreFiles` round-trip!
+--     `match` on `Trunc`, `cases` tactic on `Trunc`, AND `--emit-core` → `V1` `checkCoreFiles` round-trip!
 #guard match checkV2Files v2M64Files "V2M64" 128 with
   | .ok rep =>
       rep.v1Report.decls.length == 7 &&
@@ -1086,7 +1086,7 @@ private def v2M68Files : ModulePath → Option String := fun k =>
   if k == "V2M68" then some v2M68Src else none
 
 -- 37. `M6.8` positive test: polymorphic decls, automatic level-meta inference (base types,
---     level params, `U 0` → `.{1}`, heterogeneous `Lift.{u, v}`), tactics, AND `--emit-v1` → `V1` round-trip!
+--     level params, `U 0` → `.{1}`, heterogeneous `Lift.{u, v}`), tactics, AND `--emit-core` → `V1` round-trip!
 #guard match checkV2Files v2M68Files "V2M68" 128 with
   | .ok rep =>
       rep.v1Report.decls.length == 13 &&
@@ -1292,7 +1292,7 @@ private def v2IdFiles : ModulePath → Option String := fun m =>
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
   | .error _ => false
 
--- 40c. `--emit-v1` (`prettySModule`) round-trip of `v2IdCleanSrc` through directly verified `V1` `checkCoreFiles`
+-- 40c. `--emit-core` (`prettySModule`) round-trip of `v2IdCleanSrc` through directly verified `V1` `checkCoreFiles`
 #guard match checkV2Files v2IdFiles "Examples.V2Id" 256 with
   | .ok rep =>
       match rep.v1Report.modules with

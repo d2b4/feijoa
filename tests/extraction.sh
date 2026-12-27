@@ -977,47 +977,47 @@ PY
   fi
 )
 
-echo "  -> Testing the validated front end, --emit-v1 & its negatives (M5.1)"
-cat > "$scratch/V2CliSmoke.fj" <<'FJ'
-module Examples.V2CliSmoke
+echo "  -> Testing the validated front end, --emit-core & its negatives (M5.1)"
+cat > "$scratch/SurfaceCliSmoke.fj" <<'FJ'
+module Examples.SurfaceCliSmoke
 def addPair (p : Nat * Nat) : Nat := fst p
 def reflNat (n : Nat) : Path Nat n n := <i> n
 def polyId : Pi (A : U 0) (x : El A) -> El A := fun (A : U 0) (x : El A) => x
 theorem reflThm (n : Nat) : n =[Nat] n := <i> n
 FJ
-"$feijoa_bin" check --json "$scratch/V2CliSmoke.fj" | python3 -c '
+"$feijoa_bin" check --json "$scratch/SurfaceCliSmoke.fj" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
-assert d["modules"] == ["Examples.V2CliSmoke"], d
+assert d["modules"] == ["Examples.SurfaceCliSmoke"], d
 assert len(d["declarations"]) == 4, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
-"$feijoa_bin" check --emit-v1 "$scratch/V2CliSmoke.fj" > "$scratch/V2CliSmoke_core.txt"
-grep -qx 'module Examples.V2CliSmoke' "$scratch/V2CliSmoke_core.txt"
-[[ "$(grep -cE '^(def|theorem) ' "$scratch/V2CliSmoke_core.txt")" == 4 ]] \
-  || { echo "ERROR: --emit-v1 must print the four declarations of V2CliSmoke" >&2; exit 1; }
+"$feijoa_bin" check --emit-core "$scratch/SurfaceCliSmoke.fj" > "$scratch/SurfaceCliSmoke_core.txt"
+grep -qx 'module Examples.SurfaceCliSmoke' "$scratch/SurfaceCliSmoke_core.txt"
+[[ "$(grep -cE '^(def|theorem) ' "$scratch/SurfaceCliSmoke_core.txt")" == 4 ]] \
+  || { echo "ERROR: --emit-core must print the four declarations of SurfaceCliSmoke" >&2; exit 1; }
 
-cat > "$scratch/V2BadTacticDef.fj" <<'FJ'
-module Examples.V2BadTacticDef
+cat > "$scratch/SurfaceBadTacticDef.fj" <<'FJ'
+module Examples.SurfaceBadTacticDef
 def bad (n : Nat) : Nat := by { exact n }
 FJ
-cat > "$scratch/V2BadHole.fj" <<'FJ'
-module Examples.V2BadHole
+cat > "$scratch/SurfaceBadHole.fj" <<'FJ'
+module Examples.SurfaceBadHole
 def bad (n : Nat) : Nat := ?todo
 FJ
 set +e
-"$feijoa_bin" check --json "$scratch/V2BadTacticDef.fj" 2> "$scratch/v2_tac_def.json" > /dev/null
-rc_v2_tac=$?
-"$feijoa_bin" check --json "$scratch/V2BadHole.fj" 2> "$scratch/v2_hole.json" > /dev/null
-rc_v2_hole=$?
+"$feijoa_bin" check --json "$scratch/SurfaceBadTacticDef.fj" 2> "$scratch/surface_tac_def.json" > /dev/null
+rc_surface_tac=$?
+"$feijoa_bin" check --json "$scratch/SurfaceBadHole.fj" 2> "$scratch/surface_hole.json" > /dev/null
+rc_surface_hole=$?
 set -e
-if [[ "$rc_v2_tac" -ne 1 || "$rc_v2_hole" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for negative CLI checks, got $rc_v2_tac / $rc_v2_hole" >&2
+if [[ "$rc_surface_tac" -ne 1 || "$rc_surface_hole" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for negative CLI checks, got $rc_surface_tac / $rc_surface_hole" >&2
   exit 1
 fi
-python3 - "$scratch/v2_tac_def.json" "$scratch/v2_hole.json" <<'PY'
+python3 - "$scratch/surface_tac_def.json" "$scratch/surface_hole.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     d2 = json.load(f)
@@ -1027,12 +1027,12 @@ with open(sys.argv[2]) as f:
 assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "UNSOLVED_HOLE", d3
 PY
 
-echo "  -> Testing the V2 ring tactic (#302, #316): the 33 corpus identities, a generic ring, integer coefficients, let-bound names (#427), and eight refusals for their stated reasons"
+echo "  -> Testing the ring tactic (#302, #316): the 33 corpus identities, a generic ring, integer coefficients, let-bound names (#427), and eight refusals for their stated reasons"
 mkdir -p "$scratch/ring"
-"$feijoa_bin" check --root lib examples/v2/RingCorpus.fj > "$scratch/ring/corpus.out"
-ring_ok=$(grep -c '^  theorem V2.RingCorpus\..* (assumptions: \[\])$' "$scratch/ring/corpus.out" || true)
+"$feijoa_bin" check --root lib examples/surface/RingCorpus.fj > "$scratch/ring/corpus.out"
+ring_ok=$(grep -c '^  theorem Surface.RingCorpus\..* (assumptions: \[\])$' "$scratch/ring/corpus.out" || true)
 if [[ "$ring_ok" -ne 40 ]]; then
-  echo "ERROR: expected 40 theorems of examples/v2/RingCorpus.fj accepted with no assumptions, got $ring_ok" >&2
+  echo "ERROR: expected 40 theorems of examples/surface/RingCorpus.fj accepted with no assumptions, got $ring_ok" >&2
   cat "$scratch/ring/corpus.out" >&2
   exit 1
 fi
@@ -1098,12 +1098,12 @@ assert sys.argv[2] in d["message"], (sys.argv[2], d["message"])
 PY
 done
 
-echo "  -> Testing the V2 ring tactic on fields (#302): 12 corpus identities, seven refusals for their stated reasons, and a named hole in a hypothesis"
+echo "  -> Testing the ring tactic on fields (#302): 12 corpus identities, seven refusals for their stated reasons, and a named hole in a hypothesis"
 mkdir -p "$scratch/ring"
-"$feijoa_bin" check --root lib examples/v2/FieldCorpus.fj > "$scratch/ring/field.out"
-field_ok=$(grep -c '^  theorem V2.FieldCorpus\..* (assumptions: \[\])$' "$scratch/ring/field.out" || true)
+"$feijoa_bin" check --root lib examples/surface/FieldCorpus.fj > "$scratch/ring/field.out"
+field_ok=$(grep -c '^  theorem Surface.FieldCorpus\..* (assumptions: \[\])$' "$scratch/ring/field.out" || true)
 if [[ "$field_ok" -ne 12 ]]; then
-  echo "ERROR: expected 12 theorems of examples/v2/FieldCorpus.fj accepted with no assumptions, got $field_ok" >&2
+  echo "ERROR: expected 12 theorems of examples/surface/FieldCorpus.fj accepted with no assumptions, got $field_ok" >&2
   cat "$scratch/ring/field.out" >&2
   exit 1
 fi
@@ -1160,12 +1160,12 @@ assert sys.argv[2] in d["message"], (sys.argv[2], d["message"])
 PY
 done
 
-echo "  -> Testing ADR-19 instance arguments, stages 1 to 3 (#383, #384, #385): examples/v2/InstanceArgs.fj, seven lib/Hierarchy modules ported to instance binders, methods and declared instances with every V1 statement unchanged, and the six #398 Lub method lines"
+echo "  -> Testing ADR-19 instance arguments, stages 1 to 3 (#383, #384, #385): examples/surface/InstanceArgs.fj, seven lib/Hierarchy modules ported to instance binders, methods and declared instances with every core statement unchanged, and the six #398 Lub method lines"
 mkdir -p "$scratch/instargs"
-"$feijoa_bin" check --root lib examples/v2/InstanceArgs.fj > "$scratch/instargs/example.out"
-inst_ok=$(grep -c '^  \(theorem\|def\) V2.InstanceArgs\..* (assumptions: \[\])$' "$scratch/instargs/example.out" || true)
+"$feijoa_bin" check --root lib examples/surface/InstanceArgs.fj > "$scratch/instargs/example.out"
+inst_ok=$(grep -c '^  \(theorem\|def\) Surface.InstanceArgs\..* (assumptions: \[\])$' "$scratch/instargs/example.out" || true)
 if [[ "$inst_ok" -ne 13 ]]; then
-  echo "ERROR: expected 13 declarations of examples/v2/InstanceArgs.fj accepted with no assumptions, got $inst_ok" >&2
+  echo "ERROR: expected 13 declarations of examples/surface/InstanceArgs.fj accepted with no assumptions, got $inst_ok" >&2
   cat "$scratch/instargs/example.out" >&2
   exit 1
 fi
@@ -1192,12 +1192,12 @@ for k in "${!lub398[@]}"; do
   fi
 done
 
-echo "  -> Testing the V2 linarith tactic (#324): the 138 corpus goals, a generic ordered field, generated names, passed terms, goals coded as Empty, let-bound names (#427), and thirteen refusals for their stated reasons"
+echo "  -> Testing the linarith tactic (#324): the 138 corpus goals, a generic ordered field, generated names, passed terms, goals coded as Empty, let-bound names (#427), and thirteen refusals for their stated reasons"
 mkdir -p "$scratch/linarith"
-"$feijoa_bin" check --root lib examples/v2/LinarithCorpus.fj > "$scratch/linarith/corpus.out"
-lin_ok=$(grep -c '^  theorem V2.LinarithCorpus\..* (assumptions: \[\])$' "$scratch/linarith/corpus.out" || true)
+"$feijoa_bin" check --root lib examples/surface/LinarithCorpus.fj > "$scratch/linarith/corpus.out"
+lin_ok=$(grep -c '^  theorem Surface.LinarithCorpus\..* (assumptions: \[\])$' "$scratch/linarith/corpus.out" || true)
 if [[ "$lin_ok" -ne 138 ]]; then
-  echo "ERROR: expected 138 theorems of examples/v2/LinarithCorpus.fj accepted with no assumptions, got $lin_ok" >&2
+  echo "ERROR: expected 138 theorems of examples/surface/LinarithCorpus.fj accepted with no assumptions, got $lin_ok" >&2
   cat "$scratch/linarith/corpus.out" >&2
   exit 1
 fi
@@ -1330,7 +1330,7 @@ if [[ "$rc" -ne 1 ]] || ! grep -q '"code":"UNSOLVED_HOLE".*?q' "$scratch/linarit
   exit 1
 fi
 
-echo "  -> Testing M5.2 V2 implicits, @f, El/code/lift, dual let & scope/face/meta CLI diagnostics"
+echo "  -> Testing M5.2 implicits, @f, El/code/lift, dual let & scope/face/meta CLI diagnostics"
 mkdir -p "$scratch/v2m52"
 cat > "$scratch/v2m52/Lib.fj" <<'FJ'
 module Lib
@@ -1358,37 +1358,37 @@ for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
 
-cat > "$scratch/V2BadScope.fj" <<'FJ'
-module V2BadScope
+cat > "$scratch/SurfaceBadScope.fj" <<'FJ'
+module SurfaceBadScope
 def reflN {x : Nat} : Path Nat x x := <i> x
 def bad : Pi (x : Nat) -> Path Nat x x :=
   let m : Nat := _ in fun (x : Nat) => (reflN : Path Nat m x)
 FJ
-cat > "$scratch/V2BadFace.fj" <<'FJ'
-module V2BadFace
+cat > "$scratch/SurfaceBadFace.fj" <<'FJ'
+module SurfaceBadFace
 def reflN {x : Nat} : Path Nat x x := <i> x
 def bad : Path Nat zero zero :=
   let m : Nat := _ in
   <i> hcom Nat 0 1 [i = 0 -> _. (reflN : Path Nat m zero) @ i] zero
 FJ
-cat > "$scratch/V2BadUnsolved.fj" <<'FJ'
-module V2BadUnsolved
+cat > "$scratch/SurfaceBadUnsolved.fj" <<'FJ'
+module SurfaceBadUnsolved
 def ignore {A : U 0} (n : Nat) : Nat := n
 def bad : Nat := ignore zero
 FJ
 set +e
-"$feijoa_bin" check --json "$scratch/V2BadScope.fj" 2> "$scratch/v2_scope.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/SurfaceBadScope.fj" 2> "$scratch/surface_scope.json" > /dev/null
 rc_scope=$?
-"$feijoa_bin" check --json "$scratch/V2BadFace.fj" 2> "$scratch/v2_face.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/SurfaceBadFace.fj" 2> "$scratch/surface_face.json" > /dev/null
 rc_face=$?
-"$feijoa_bin" check --json "$scratch/V2BadUnsolved.fj" 2> "$scratch/v2_unsolved.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/SurfaceBadUnsolved.fj" 2> "$scratch/surface_unsolved.json" > /dev/null
 rc_unsolved=$?
 set -e
 if [[ "$rc_scope" -ne 1 || "$rc_face" -ne 1 || "$rc_unsolved" -ne 1 ]]; then
   echo "ERROR: expected exit 1 for M5.2 scope/face/unsolved CLI negatives, got $rc_scope / $rc_face / $rc_unsolved" >&2
   exit 1
 fi
-python3 - "$scratch/v2_scope.json" "$scratch/v2_face.json" "$scratch/v2_unsolved.json" <<'PY'
+python3 - "$scratch/surface_scope.json" "$scratch/surface_face.json" "$scratch/surface_unsolved.json" <<'PY'
 import json, sys
 for path, code in [
     (sys.argv[1], "META_SCOPE_ESCAPE"),
@@ -1400,9 +1400,9 @@ for path, code in [
     assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == code, (code, d)
 PY
 
-echo "  -> Testing M5.3 V2 match, structural recursion, V2 native C extraction & NON_STRUCTURAL_RECURSION"
-cat > "$scratch/V2MatchExtract.fj" <<'FJ'
-module V2MatchExtract
+echo "  -> Testing M5.3 match, structural recursion, native C extraction & NON_STRUCTURAL_RECURSION"
+cat > "$scratch/SurfaceMatchExtract.fj" <<'FJ'
+module SurfaceMatchExtract
 def refl {A : U 0} {x : A} : x = x := <i> x
 def sym {A : U 0} {x y : A} (p : x = y) : y = x :=
   <i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> p @ j | i = 1 -> x]] x
@@ -1426,51 +1426,51 @@ theorem add_comm (m n : Nat) : add m n = add n m :=
   end
 def certAdd (m n : Nat) : Sigma (s : Nat) * (s = add n m) := (add m n, add_comm m n)
 FJ
-"$feijoa_bin" extract --verify "$scratch/V2MatchExtract.fj" \
-  --entry V2MatchExtract.certAdd --output "$scratch/VerifyV2CertAdd.lean"
-run_lean "$scratch/VerifyV2CertAdd.lean"
-"$feijoa_bin" extract "$scratch/V2MatchExtract.fj" \
-  --entry V2MatchExtract.certAdd --output "$scratch/ExtractedV2CertAdd.lean"
-"$feijoa_bin" extract "$scratch/V2MatchExtract.fj" \
-  --entry V2MatchExtract.appendNat --output "$scratch/ExtractedV2AppendNat.lean"
+"$feijoa_bin" extract --verify "$scratch/SurfaceMatchExtract.fj" \
+  --entry SurfaceMatchExtract.certAdd --output "$scratch/VerifySurfaceCertAdd.lean"
+run_lean "$scratch/VerifySurfaceCertAdd.lean"
+"$feijoa_bin" extract "$scratch/SurfaceMatchExtract.fj" \
+  --entry SurfaceMatchExtract.certAdd --output "$scratch/ExtractedSurfaceCertAdd.lean"
+"$feijoa_bin" extract "$scratch/SurfaceMatchExtract.fj" \
+  --entry SurfaceMatchExtract.appendNat --output "$scratch/ExtractedSurfaceAppendNat.lean"
 "$feijoa_bin" extract examples/NatAdd.fj \
   --entry Examples.NatAdd.add --output "$scratch/ExtractedNatAdd.lean"
 (
   cd "$scratch"
   unset LEAN_PATH LEAN_SRC_PATH
-  "$toolchain/bin/lean" -c ExtractedV2CertAdd.c ExtractedV2CertAdd.lean
-  "$toolchain/bin/leanc" -o extracted_v2_cert_add ExtractedV2CertAdd.c
-  "$toolchain/bin/lean" -c ExtractedV2AppendNat.c ExtractedV2AppendNat.lean
-  "$toolchain/bin/leanc" -o extracted_v2_append_nat ExtractedV2AppendNat.c
-  if [[ "$(./extracted_v2_cert_add '[500000, 1]')" != "500001" || \
-        "$(./extracted_v2_append_nat '[[1, 2], [3, 4, 5]]')" != "[1,2,3,4,5]" ]]; then
-    echo "ERROR: unexpected M5.3 V2 native extracted outputs" >&2
+  "$toolchain/bin/lean" -c ExtractedSurfaceCertAdd.c ExtractedSurfaceCertAdd.lean
+  "$toolchain/bin/leanc" -o extracted_surface_cert_add ExtractedSurfaceCertAdd.c
+  "$toolchain/bin/lean" -c ExtractedSurfaceAppendNat.c ExtractedSurfaceAppendNat.lean
+  "$toolchain/bin/leanc" -o extracted_surface_append_nat ExtractedSurfaceAppendNat.c
+  if [[ "$(./extracted_surface_cert_add '[500000, 1]')" != "500001" || \
+        "$(./extracted_surface_append_nat '[[1, 2], [3, 4, 5]]')" != "[1,2,3,4,5]" ]]; then
+    echo "ERROR: unexpected M5.3 native extracted outputs" >&2
     exit 1
   fi
 )
 
-cat > "$scratch/V2BadRec.fj" <<'FJ'
-module V2BadRec
+cat > "$scratch/SurfaceBadRec.fj" <<'FJ'
+module SurfaceBadRec
 def bad (n : Nat) : Nat := match n with | zero => zero | succ k => bad (succ k) end
 FJ
 set +e
-"$feijoa_bin" check --json "$scratch/V2BadRec.fj" 2> "$scratch/v2_bad_rec.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/SurfaceBadRec.fj" 2> "$scratch/surface_bad_rec.json" > /dev/null
 rc_rec=$?
 set -e
 if [[ "$rc_rec" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for V2BadRec, got $rc_rec" >&2
+  echo "ERROR: expected exit 1 for SurfaceBadRec, got $rc_rec" >&2
   exit 1
 fi
-python3 - "$scratch/v2_bad_rec.json" <<'PY'
+python3 - "$scratch/surface_bad_rec.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     d = json.load(f)
 assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == "NON_STRUCTURAL_RECURSION", d
 PY
 
-echo "  -> Testing M5.4 V2 batch cubical tactics, HoTT rewrite, --goals human/JSON & UIP rejection"
-cat > "$scratch/V2Tactics.fj" <<'FJ'
-module V2Tactics
+echo "  -> Testing M5.4 batch cubical tactics, HoTT rewrite, --goals human/JSON & UIP rejection"
+cat > "$scratch/SurfaceTactics.fj" <<'FJ'
+module SurfaceTactics
 def add (m n : Nat) : Nat :=
   match m with | zero => n | succ k => succ (add k n) end
 theorem add_zero_right (n : Nat) : add n zero = n := by {
@@ -1484,36 +1484,36 @@ theorem add_comm (m n : Nat) : add m n = add n m := by {
   rewrite (add_succ_right n m); ap (fun (k : Nat) => succ k); exact ih
 }
 FJ
-"$feijoa_bin" check --goals "$scratch/V2Tactics.fj" > /dev/null
+"$feijoa_bin" check --goals "$scratch/SurfaceTactics.fj" > /dev/null
 
-cat > "$scratch/V2GoalsWip.fj" <<'FJ'
-module V2GoalsWip
+cat > "$scratch/SurfaceGoalsWip.fj" <<'FJ'
+module SurfaceGoalsWip
 theorem wip1 (n : Nat) : n = n := ?needRefl
 theorem wip2 (n : Nat) : n = n := by { induction n; rfl }
 FJ
-cat > "$scratch/V2BadUip.fj" <<'FJ'
-module V2BadUip
+cat > "$scratch/SurfaceBadUip.fj" <<'FJ'
+module SurfaceBadUip
 theorem uip_bad (p : Path S1 base base) : p = (<i> base) := by { rewrite p; rfl }
 FJ
 set +e
-"$feijoa_bin" check --goals --json "$scratch/V2GoalsWip.fj" > "$scratch/v2_goals.json" 2> /dev/null
+"$feijoa_bin" check --goals --json "$scratch/SurfaceGoalsWip.fj" > "$scratch/surface_goals.json" 2> /dev/null
 rc_goals=$?
-"$feijoa_bin" check --json "$scratch/V2GoalsWip.fj" 2> "$scratch/v2_batch_hole.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/SurfaceGoalsWip.fj" 2> "$scratch/surface_batch_hole.json" > /dev/null
 rc_bhole=$?
-"$feijoa_bin" check --json "$scratch/V2BadUip.fj" 2> "$scratch/v2_bad_uip.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/SurfaceBadUip.fj" 2> "$scratch/surface_bad_uip.json" > /dev/null
 rc_uip=$?
 set -e
 if [[ "$rc_goals" -ne 1 || "$rc_bhole" -ne 1 || "$rc_uip" -ne 1 ]]; then
   echo "ERROR: expected exit 1 for --goals/batch-hole/UIP-rewrite, got $rc_goals / $rc_bhole / $rc_uip" >&2
   exit 1
 fi
-python3 - "$scratch/v2_goals.json" "$scratch/v2_batch_hole.json" "$scratch/v2_bad_uip.json" <<'PY'
+python3 - "$scratch/surface_goals.json" "$scratch/surface_batch_hole.json" "$scratch/surface_bad_uip.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     dg = json.load(f)
 assert dg["status"] == "goals" and dg["code"] == "UNSOLVED_HOLE" and len(dg["goals"]) == 2, dg
-assert dg["goals"][0]["hole"] == "needRefl" and dg["goals"][0]["declaration"] == "V2GoalsWip.wip1", dg
-assert dg["goals"][1]["hole"] is None and dg["goals"][1]["declaration"] == "V2GoalsWip.wip2", dg
+assert dg["goals"][0]["hole"] == "needRefl" and dg["goals"][0]["declaration"] == "SurfaceGoalsWip.wip1", dg
+assert dg["goals"][1]["hole"] is None and dg["goals"][1]["declaration"] == "SurfaceGoalsWip.wip2", dg
 with open(sys.argv[2]) as f:
     db = json.load(f)
 assert db["status"] == "error" and db["stage"] == "elab" and db["code"] == "UNSOLVED_HOLE", db
@@ -1524,34 +1524,34 @@ PY
 # Issue #12 (PR #277 review): after `apply foo`, `--goals` reports the goal the next tactic meets.
 # `foo (n : Nat) (h : P n)` against `P zero` leaves `n` to a deferred first-order approximation; the goal
 # reported is `h : P zero`, and `exact h` closes it (FeijoaTests/V2/Hygiene.lean §47n, ShN7).
-cat > "$scratch/V2GoalOrder.fj" <<'FJ'
-module V2GoalOrder
+cat > "$scratch/SurfaceGoalOrder.fj" <<'FJ'
+module SurfaceGoalOrder
 def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end
 def P (n : Nat) : U 0 := Path Nat (pred n) zero
 def foo (n : Nat) (h : P n) : P n := h
 theorem t (h : P zero) : P zero := by { apply foo }
 FJ
 set +e
-"$feijoa_bin" check --goals --json "$scratch/V2GoalOrder.fj" > "$scratch/v2_goal_order.json" 2> /dev/null
+"$feijoa_bin" check --goals --json "$scratch/SurfaceGoalOrder.fj" > "$scratch/surface_goal_order.json" 2> /dev/null
 rc_order=$?
 set -e
 if [[ "$rc_order" -ne 1 ]]; then
   echo "ERROR: expected exit 1 for --goals after 'apply foo', got $rc_order" >&2
   exit 1
 fi
-python3 - "$scratch/v2_goal_order.json" <<'PY'
+python3 - "$scratch/surface_goal_order.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     goals = json.load(f)["goals"]
 targets = [g["target"] for g in goals]
-if targets != ["El (V2GoalOrder.P zero)"]:
-    sys.exit(f"ERROR: --goals after 'apply foo' should report one goal 'El (V2GoalOrder.P zero)', got {targets}")
+if targets != ["El (SurfaceGoalOrder.P zero)"]:
+    sys.exit(f"ERROR: --goals after 'apply foo' should report one goal 'El (SurfaceGoalOrder.P zero)', got {targets}")
 PY
 
-echo "  -> Testing flagship examples/v2/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts) & native C extraction"
-for v2ex in lib/Foundations/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj lib/Foundations/Equiv.fj examples/v2/Hedberg.fj examples/v2/Hopf.fj examples/v2/Quotient.fj examples/v2/Pushout.fj; do
-  "$feijoa_bin" check --root lib --json "$v2ex" > "$scratch/v2_ex.json"
-  python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
+echo "  -> Testing flagship examples/surface/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts) & native C extraction"
+for example in lib/Foundations/Prelude.fj examples/surface/NatList.fj examples/surface/LoopSpace.fj examples/surface/Suspension.fj examples/surface/Truncation.fj examples/surface/UniversePoly.fj examples/surface/Identity.fj lib/Foundations/Equiv.fj examples/surface/Hedberg.fj examples/surface/Hopf.fj examples/surface/Quotient.fj examples/surface/Pushout.fj; do
+  "$feijoa_bin" check --root lib --json "$example" > "$scratch/surface_ex.json"
+  python3 - "$scratch/surface_ex.json" "$example" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     d = json.load(f)
@@ -1570,43 +1570,43 @@ if sys.argv[2].endswith("lib/Foundations/Prelude.fj"):
     assert "Foundations.Prelude.isSetNat" in names, names
 if sys.argv[2].endswith("LoopSpace.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["Foundations.Prelude", "V2.LoopSpace"], d["modules"]
-    assert "V2.LoopSpace.loopSpaceEquiv" in names, names
-    assert "V2.LoopSpace.decodeEncode" in names and "V2.LoopSpace.encodeDecode" in names, names
-    assert "V2.LoopSpace.isSetInt" in names and "V2.LoopSpace.loop_ne_refl" in names, names
+    assert d["modules"] == ["Foundations.Prelude", "Surface.LoopSpace"], d["modules"]
+    assert "Surface.LoopSpace.loopSpaceEquiv" in names, names
+    assert "Surface.LoopSpace.decodeEncode" in names and "Surface.LoopSpace.encodeDecode" in names, names
+    assert "Surface.LoopSpace.isSetInt" in names and "Surface.LoopSpace.loop_ne_refl" in names, names
 if sys.argv[2].endswith("Suspension.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["Foundations.Prelude", "V2.Suspension"], d["modules"]
-    assert "V2.Suspension.suspEmptyEquiv" in names and "V2.Suspension.suspBoolEquiv" in names, names
-    assert "V2.Suspension.surf" in names and "V2.Suspension.coeSuspNegMerid" in names, names
-    assert "V2.Suspension.suspRefl" in names, names
+    assert d["modules"] == ["Foundations.Prelude", "Surface.Suspension"], d["modules"]
+    assert "Surface.Suspension.suspEmptyEquiv" in names and "Surface.Suspension.suspBoolEquiv" in names, names
+    assert "Surface.Suspension.surf" in names and "Surface.Suspension.coeSuspNegMerid" in names, names
+    assert "Surface.Suspension.suspRefl" in names, names
 if sys.argv[2].endswith("Truncation.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["Foundations.Prelude", "V2.Truncation"], d["modules"]
-    assert "V2.Truncation.isPropTrunc" in names and "V2.Truncation.truncInd" in names, names
-    assert "V2.Truncation.truncIdemEquiv" in names and "V2.Truncation.truncEmptyEquiv" in names, names
-    assert "V2.Truncation.surjComp" in names and "V2.Truncation.coeTruncNegIn" in names, names
-    assert "V2.Truncation.truncReflTac" in names and "V2.Truncation.certTruncTwo" in names, names
+    assert d["modules"] == ["Foundations.Prelude", "Surface.Truncation"], d["modules"]
+    assert "Surface.Truncation.isPropTrunc" in names and "Surface.Truncation.truncInd" in names, names
+    assert "Surface.Truncation.truncIdemEquiv" in names and "Surface.Truncation.truncEmptyEquiv" in names, names
+    assert "Surface.Truncation.surjComp" in names and "Surface.Truncation.coeTruncNegIn" in names, names
+    assert "Surface.Truncation.truncReflTac" in names and "Surface.Truncation.certTruncTwo" in names, names
 if sys.argv[2].endswith("UniversePoly.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["Foundations.Prelude", "V2.UniversePoly"], d["modules"]
-    assert sum(1 for n in names if n.startswith("V2.UniversePoly.")) == 18, len(names)
+    assert d["modules"] == ["Foundations.Prelude", "Surface.UniversePoly"], d["modules"]
+    assert sum(1 for n in names if n.startswith("Surface.UniversePoly.")) == 18, len(names)
     assert "Foundations.Prelude.ua" in names and "Foundations.Prelude.Lift" in names, names
-    assert "V2.UniversePoly.uaLiftU0" in names and "V2.UniversePoly.uaSwapU0" in names, names
-    assert "V2.UniversePoly.uaSwapU0Beta" in names and "V2.UniversePoly.isPropLiftUnitSigma" in names, names
-    assert "V2.UniversePoly.liftUnitEquivUnit" in names, names
-    assert "V2.UniversePoly.certPolyUA" in names and "V2.UniversePoly.certPolyLiftNat" in names, names
+    assert "Surface.UniversePoly.uaLiftU0" in names and "Surface.UniversePoly.uaSwapU0" in names, names
+    assert "Surface.UniversePoly.uaSwapU0Beta" in names and "Surface.UniversePoly.isPropLiftUnitSigma" in names, names
+    assert "Surface.UniversePoly.liftUnitEquivUnit" in names, names
+    assert "Surface.UniversePoly.certPolyUA" in names and "Surface.UniversePoly.certPolyLiftNat" in names, names
 if sys.argv[2].endswith("Identity.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["Foundations.Prelude", "V2.Identity"], d["modules"]
-    assert sum(1 for n in names if n.startswith("V2.Identity.")) == 54, len(names)
-    assert "V2.Identity.J" in names and "V2.Identity.J_beta" in names, names
-    assert "V2.Identity.J_beta_S1" in names and "V2.Identity.J_beta_Susp" in names, names
-    assert "V2.Identity.J_beta_Trunc" in names and "V2.Identity.J_beta_U" in names, names
-    assert "V2.Identity.idEquivPath" in names and "V2.Identity.funextId" in names, names
-    assert "V2.Identity.uaId" in names and "V2.Identity.uaId_beta" in names, names
-    assert "V2.Identity.loop_ne_refl_id" in names, names
-    assert "V2.Identity.certIdAdd" in names and "V2.Identity.certIdNotByUA" in names, names
+    assert d["modules"] == ["Foundations.Prelude", "Surface.Identity"], d["modules"]
+    assert sum(1 for n in names if n.startswith("Surface.Identity.")) == 54, len(names)
+    assert "Surface.Identity.J" in names and "Surface.Identity.J_beta" in names, names
+    assert "Surface.Identity.J_beta_S1" in names and "Surface.Identity.J_beta_Susp" in names, names
+    assert "Surface.Identity.J_beta_Trunc" in names and "Surface.Identity.J_beta_U" in names, names
+    assert "Surface.Identity.idEquivPath" in names and "Surface.Identity.funextId" in names, names
+    assert "Surface.Identity.uaId" in names and "Surface.Identity.uaId_beta" in names, names
+    assert "Surface.Identity.loop_ne_refl_id" in names, names
+    assert "Surface.Identity.certIdAdd" in names and "Surface.Identity.certIdNotByUA" in names, names
 if sys.argv[2].endswith("Equiv.fj"):
     names = {decl["name"] for decl in d["declarations"]}
     assert d["modules"] == ["Foundations.Prelude", "Foundations.Equiv"], d["modules"]
@@ -1619,196 +1619,196 @@ if sys.argv[2].endswith("Equiv.fj"):
     assert "Foundations.Equiv.certCompNeg" in names, names
 if sys.argv[2].endswith("Hedberg.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["Foundations.Prelude", "V2.Hedberg"], d["modules"]
-    assert "V2.Hedberg.isSetOfConstEndo" in names and "V2.Hedberg.hedberg" in names, names
-    assert "V2.Hedberg.decBool" in names and "V2.Hedberg.decNat" in names, names
-    assert "V2.Hedberg.decSum" in names and "V2.Hedberg.decProd" in names, names
-    assert "V2.Hedberg.decList" in names and "V2.Hedberg.isSetList" in names, names
-    assert "V2.Hedberg.isSetListNat" in names and "V2.Hedberg.certDecEqNat" in names, names
-    assert "V2.Hedberg.certDecEqListNat" in names, names
+    assert d["modules"] == ["Foundations.Prelude", "Surface.Hedberg"], d["modules"]
+    assert "Surface.Hedberg.isSetOfConstEndo" in names and "Surface.Hedberg.hedberg" in names, names
+    assert "Surface.Hedberg.decBool" in names and "Surface.Hedberg.decNat" in names, names
+    assert "Surface.Hedberg.decSum" in names and "Surface.Hedberg.decProd" in names, names
+    assert "Surface.Hedberg.decList" in names and "Surface.Hedberg.isSetList" in names, names
+    assert "Surface.Hedberg.isSetListNat" in names and "Surface.Hedberg.certDecEqNat" in names, names
+    assert "Surface.Hedberg.certDecEqListNat" in names, names
 if sys.argv[2].endswith("Hopf.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["Foundations.Prelude", "Foundations.Equiv", "V2.LoopSpace", "V2.Hopf"], d["modules"]
-    assert "V2.Hopf.mulS1" in names and "V2.Hopf.rotEquiv" in names, names
-    assert "V2.Hopf.Hopf" in names and "V2.Hopf.TotalHopf" in names, names
-    assert "V2.Hopf.hopfTransportMerid" in names and "V2.Hopf.hopfMonodromy_surfMerid" in names, names
-    assert "V2.Hopf.surfMerid_ne_refl" in names and "V2.Hopf.hopf_not_const" in names, names
-    assert "V2.Hopf.hopfWinding_eq_pos1" in names and "V2.Hopf.certHopfWinding" in names, names
+    assert d["modules"] == ["Foundations.Prelude", "Foundations.Equiv", "Surface.LoopSpace", "Surface.Hopf"], d["modules"]
+    assert "Surface.Hopf.mulS1" in names and "Surface.Hopf.rotEquiv" in names, names
+    assert "Surface.Hopf.Hopf" in names and "Surface.Hopf.TotalHopf" in names, names
+    assert "Surface.Hopf.hopfTransportMerid" in names and "Surface.Hopf.hopfMonodromy_surfMerid" in names, names
+    assert "Surface.Hopf.surfMerid_ne_refl" in names and "Surface.Hopf.hopf_not_const" in names, names
+    assert "Surface.Hopf.hopfWinding_eq_pos1" in names and "Surface.Hopf.certHopfWinding" in names, names
 if sys.argv[2].endswith("Quotient.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["Foundations.Prelude", "V2.Quotient"], d["modules"]
-    assert "V2.Quotient.isSetQuot" in names and "V2.Quotient.quotRecSet" in names, names
-    assert "V2.Quotient.quotIndProp" in names and "V2.Quotient.quotMap" in names, names
-    assert "V2.Quotient.parityQuotEquivBool" in names and "V2.Quotient.parityQuot_zero_ne_one" in names, names
-    assert "V2.Quotient.ZQuot" in names and "V2.Quotient.zAdd_comm" in names, names
-    assert "V2.Quotient.zAdd_assoc" in names and "V2.Quotient.zAdd_neg_r" in names, names
-    assert "V2.Quotient.zQuotEquivInt" in names and "V2.Quotient.zQuot_effective" in names, names
-    assert "V2.Quotient.zQuot_zero_ne_one" in names, names
-    assert "V2.Quotient.certQuotParity" in names and "V2.Quotient.certZQuotDiff" in names, names
+    assert d["modules"] == ["Foundations.Prelude", "Surface.Quotient"], d["modules"]
+    assert "Surface.Quotient.isSetQuot" in names and "Surface.Quotient.quotRecSet" in names, names
+    assert "Surface.Quotient.quotIndProp" in names and "Surface.Quotient.quotMap" in names, names
+    assert "Surface.Quotient.parityQuotEquivBool" in names and "Surface.Quotient.parityQuot_zero_ne_one" in names, names
+    assert "Surface.Quotient.ZQuot" in names and "Surface.Quotient.zAdd_comm" in names, names
+    assert "Surface.Quotient.zAdd_assoc" in names and "Surface.Quotient.zAdd_neg_r" in names, names
+    assert "Surface.Quotient.zQuotEquivInt" in names and "Surface.Quotient.zQuot_effective" in names, names
+    assert "Surface.Quotient.zQuot_zero_ne_one" in names, names
+    assert "Surface.Quotient.certQuotParity" in names and "Surface.Quotient.certZQuotDiff" in names, names
 if sys.argv[2].endswith("Pushout.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["Foundations.Prelude", "V2.Pushouts"], d["modules"]
-    assert "V2.Pushouts.PushoutTy" in names and "V2.Pushouts.pushoutRecNondep" in names, names
-    assert "V2.Pushouts.gluePath_forms_eq" in names and "V2.Pushouts.pushoutSwap" in names, names
-    assert "V2.Pushouts.pushoutToUnit_tac" in names and "V2.Pushouts.coePushoutDisj_inl_true" in names, names
-    assert "V2.Pushouts.Join" in names and "V2.Pushouts.Wedge" in names and "V2.Pushouts.Cofib" in names, names
-    assert "V2.Pushouts.S3" in names and "V2.Pushouts.s3Glue" in names, names
-    assert "V2.Pushouts.pushoutEmptyEquivSum" in names and "V2.Pushouts.suspEquivPushout" in names, names
-    assert "V2.Pushouts.uaSuspPushout" in names and "V2.Pushouts.s1PushoutEquiv" in names, names
-    assert "V2.Pushouts.uaS1Pushout" in names and "V2.Pushouts.certPushoutBit" in names, names
-    assert "V2.Pushouts.certPushoutBit_spec" in names and "V2.Pushouts.openPushoutBit" in names, names
+    assert d["modules"] == ["Foundations.Prelude", "Surface.Pushouts"], d["modules"]
+    assert "Surface.Pushouts.PushoutTy" in names and "Surface.Pushouts.pushoutRecNondep" in names, names
+    assert "Surface.Pushouts.gluePath_forms_eq" in names and "Surface.Pushouts.pushoutSwap" in names, names
+    assert "Surface.Pushouts.pushoutToUnit_tac" in names and "Surface.Pushouts.coePushoutDisj_inl_true" in names, names
+    assert "Surface.Pushouts.Join" in names and "Surface.Pushouts.Wedge" in names and "Surface.Pushouts.Cofib" in names, names
+    assert "Surface.Pushouts.S3" in names and "Surface.Pushouts.s3Glue" in names, names
+    assert "Surface.Pushouts.pushoutEmptyEquivSum" in names and "Surface.Pushouts.suspEquivPushout" in names, names
+    assert "Surface.Pushouts.uaSuspPushout" in names and "Surface.Pushouts.s1PushoutEquiv" in names, names
+    assert "Surface.Pushouts.uaS1Pushout" in names and "Surface.Pushouts.certPushoutBit" in names, names
+    assert "Surface.Pushouts.certPushoutBit_spec" in names and "Surface.Pushouts.openPushoutBit" in names, names
 PY
 done
 
-# Certified `V2` extraction (`--verify` kernel rfl + standalone native C execution)
+# Certified extraction (`--verify` kernel rfl + standalone native C execution)
 run_cmds_parallel \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAddComm --output '$scratch/VerifyV2CertAddComm.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output '$scratch/VerifyV2CertAppend.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output '$scratch/VerifyV2Pos3.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output '$scratch/VerifyV2Neg2.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output '$scratch/VerifyV2SuspBit.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output '$scratch/VerifyV2SuspNorth.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output '$scratch/VerifyV2TruncBit.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output '$scratch/VerifyV2TruncTwo.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output '$scratch/VerifyV2PolyUA.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output '$scratch/VerifyV2PolyLiftNat.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output '$scratch/VerifyV2IdAdd.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output '$scratch/VerifyV2IdNotByUA.lean'" \
-  "'$feijoa_bin' extract --root lib --verify lib/Foundations/Equiv.fj --entry Foundations.Equiv.certCompNeg --output '$scratch/VerifyV2CompNeg.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output '$scratch/VerifyV2DecEqNat.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output '$scratch/VerifyV2DecEqListNat.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output '$scratch/VerifyV2HopfWind.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Quotient.fj --entry V2.Quotient.certQuotParity --output '$scratch/VerifyV2QuotParity.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Quotient.fj --entry V2.Quotient.certZQuotDiff --output '$scratch/VerifyV2ZQuotDiff.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Pushout.fj --entry V2.Pushouts.certPushoutBit --output '$scratch/VerifyV2PushoutBit.lean'"
+  "'$feijoa_bin' extract --root lib --verify examples/surface/NatList.fj --entry Surface.NatList.certAddComm --output '$scratch/VerifySurfaceCertAddComm.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/NatList.fj --entry Surface.NatList.certAppend --output '$scratch/VerifySurfaceCertAppend.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodePos3 --output '$scratch/VerifySurfacePos3.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodeNeg2 --output '$scratch/VerifySurfaceNeg2.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Suspension.fj --entry Surface.Suspension.certSuspEmptyBit --output '$scratch/VerifySurfaceSuspBit.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Suspension.fj --entry Surface.Suspension.coeSuspEmptyNorth --output '$scratch/VerifySurfaceSuspNorth.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Truncation.fj --entry Surface.Truncation.certTruncBit --output '$scratch/VerifySurfaceTruncBit.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Truncation.fj --entry Surface.Truncation.certTruncTwo --output '$scratch/VerifySurfaceTruncTwo.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/UniversePoly.fj --entry Surface.UniversePoly.certPolyUA --output '$scratch/VerifySurfacePolyUA.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/UniversePoly.fj --entry Surface.UniversePoly.certPolyLiftNat --output '$scratch/VerifySurfacePolyLiftNat.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Identity.fj --entry Surface.Identity.certIdAdd --output '$scratch/VerifySurfaceIdAdd.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Identity.fj --entry Surface.Identity.certIdNotByUA --output '$scratch/VerifySurfaceIdNotByUA.lean'" \
+  "'$feijoa_bin' extract --root lib --verify lib/Foundations/Equiv.fj --entry Foundations.Equiv.certCompNeg --output '$scratch/VerifySurfaceCompNeg.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Hedberg.fj --entry Surface.Hedberg.certDecEqNat --output '$scratch/VerifySurfaceDecEqNat.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Hedberg.fj --entry Surface.Hedberg.certDecEqListNat --output '$scratch/VerifySurfaceDecEqListNat.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Hopf.fj --entry Surface.Hopf.certHopfWinding --output '$scratch/VerifySurfaceHopfWind.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Quotient.fj --entry Surface.Quotient.certQuotParity --output '$scratch/VerifySurfaceQuotParity.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Quotient.fj --entry Surface.Quotient.certZQuotDiff --output '$scratch/VerifySurfaceZQuotDiff.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/surface/Pushout.fj --entry Surface.Pushouts.certPushoutBit --output '$scratch/VerifySurfacePushoutBit.lean'"
 
 verify_lean_parallel \
-  "$scratch/VerifyV2CertAddComm.lean" \
-  "$scratch/VerifyV2CertAppend.lean" \
-  "$scratch/VerifyV2Pos3.lean" \
-  "$scratch/VerifyV2Neg2.lean" \
-  "$scratch/VerifyV2SuspBit.lean" \
-  "$scratch/VerifyV2SuspNorth.lean" \
-  "$scratch/VerifyV2TruncBit.lean" \
-  "$scratch/VerifyV2TruncTwo.lean" \
-  "$scratch/VerifyV2PolyUA.lean" \
-  "$scratch/VerifyV2PolyLiftNat.lean" \
-  "$scratch/VerifyV2IdAdd.lean" \
-  "$scratch/VerifyV2IdNotByUA.lean" \
-  "$scratch/VerifyV2CompNeg.lean" \
-  "$scratch/VerifyV2DecEqNat.lean" \
-  "$scratch/VerifyV2DecEqListNat.lean" \
-  "$scratch/VerifyV2HopfWind.lean" \
-  "$scratch/VerifyV2QuotParity.lean" \
-  "$scratch/VerifyV2ZQuotDiff.lean" \
-  "$scratch/VerifyV2PushoutBit.lean"
+  "$scratch/VerifySurfaceCertAddComm.lean" \
+  "$scratch/VerifySurfaceCertAppend.lean" \
+  "$scratch/VerifySurfacePos3.lean" \
+  "$scratch/VerifySurfaceNeg2.lean" \
+  "$scratch/VerifySurfaceSuspBit.lean" \
+  "$scratch/VerifySurfaceSuspNorth.lean" \
+  "$scratch/VerifySurfaceTruncBit.lean" \
+  "$scratch/VerifySurfaceTruncTwo.lean" \
+  "$scratch/VerifySurfacePolyUA.lean" \
+  "$scratch/VerifySurfacePolyLiftNat.lean" \
+  "$scratch/VerifySurfaceIdAdd.lean" \
+  "$scratch/VerifySurfaceIdNotByUA.lean" \
+  "$scratch/VerifySurfaceCompNeg.lean" \
+  "$scratch/VerifySurfaceDecEqNat.lean" \
+  "$scratch/VerifySurfaceDecEqListNat.lean" \
+  "$scratch/VerifySurfaceHopfWind.lean" \
+  "$scratch/VerifySurfaceQuotParity.lean" \
+  "$scratch/VerifySurfaceZQuotDiff.lean" \
+  "$scratch/VerifySurfacePushoutBit.lean"
 
 run_cmds_parallel \
-  "'$feijoa_bin' extract --root lib examples/v2/NatList.fj --entry V2.NatList.certAddComm --output '$scratch/V2CertAddComm.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/NatList.fj --entry V2.NatList.certAppend --output '$scratch/V2CertAppend.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windLoop2 --output '$scratch/V2WindLoop2.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output '$scratch/V2WindPos3.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output '$scratch/V2WindNeg2.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output '$scratch/V2SuspBit.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output '$scratch/V2SuspNorth.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptySouth --output '$scratch/V2SuspSouth.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output '$scratch/V2TruncBit.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output '$scratch/V2TruncTwo.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output '$scratch/V2PolyUA.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output '$scratch/V2PolyLiftNat.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output '$scratch/V2IdAdd.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output '$scratch/V2IdNotByUA.lean'" \
-  "'$feijoa_bin' extract --root lib lib/Foundations/Equiv.fj --entry Foundations.Equiv.certCompNeg --output '$scratch/V2CompNeg.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output '$scratch/V2DecEqNat.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output '$scratch/V2DecEqListNat.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output '$scratch/V2HopfWind.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Quotient.fj --entry V2.Quotient.certQuotParity --output '$scratch/V2QuotParity.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Quotient.fj --entry V2.Quotient.certZQuotDiff --output '$scratch/V2ZQuotDiff.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Pushout.fj --entry V2.Pushouts.certPushoutBit --output '$scratch/V2PushoutBit.lean'"
+  "'$feijoa_bin' extract --root lib examples/surface/NatList.fj --entry Surface.NatList.certAddComm --output '$scratch/SurfaceCertAddComm.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/NatList.fj --entry Surface.NatList.certAppend --output '$scratch/SurfaceCertAppend.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windLoop2 --output '$scratch/SurfaceWindLoop2.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodePos3 --output '$scratch/SurfaceWindPos3.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodeNeg2 --output '$scratch/SurfaceWindNeg2.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Suspension.fj --entry Surface.Suspension.certSuspEmptyBit --output '$scratch/SurfaceSuspBit.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Suspension.fj --entry Surface.Suspension.coeSuspEmptyNorth --output '$scratch/SurfaceSuspNorth.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Suspension.fj --entry Surface.Suspension.coeSuspEmptySouth --output '$scratch/SurfaceSuspSouth.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Truncation.fj --entry Surface.Truncation.certTruncBit --output '$scratch/SurfaceTruncBit.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Truncation.fj --entry Surface.Truncation.certTruncTwo --output '$scratch/SurfaceTruncTwo.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/UniversePoly.fj --entry Surface.UniversePoly.certPolyUA --output '$scratch/SurfacePolyUA.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/UniversePoly.fj --entry Surface.UniversePoly.certPolyLiftNat --output '$scratch/SurfacePolyLiftNat.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Identity.fj --entry Surface.Identity.certIdAdd --output '$scratch/SurfaceIdAdd.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Identity.fj --entry Surface.Identity.certIdNotByUA --output '$scratch/SurfaceIdNotByUA.lean'" \
+  "'$feijoa_bin' extract --root lib lib/Foundations/Equiv.fj --entry Foundations.Equiv.certCompNeg --output '$scratch/SurfaceCompNeg.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Hedberg.fj --entry Surface.Hedberg.certDecEqNat --output '$scratch/SurfaceDecEqNat.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Hedberg.fj --entry Surface.Hedberg.certDecEqListNat --output '$scratch/SurfaceDecEqListNat.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Hopf.fj --entry Surface.Hopf.certHopfWinding --output '$scratch/SurfaceHopfWind.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Quotient.fj --entry Surface.Quotient.certQuotParity --output '$scratch/SurfaceQuotParity.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Quotient.fj --entry Surface.Quotient.certZQuotDiff --output '$scratch/SurfaceZQuotDiff.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Pushout.fj --entry Surface.Pushouts.certPushoutBit --output '$scratch/SurfacePushoutBit.lean'"
 
 compile_native_parallel "$scratch" \
-  V2CertAddComm:V2CertAddComm.lean \
-  V2CertAppend:V2CertAppend.lean \
-  V2WindLoop2:V2WindLoop2.lean \
-  V2WindPos3:V2WindPos3.lean \
-  V2WindNeg2:V2WindNeg2.lean \
-  V2SuspBit:V2SuspBit.lean \
-  V2SuspNorth:V2SuspNorth.lean \
-  V2SuspSouth:V2SuspSouth.lean \
-  V2TruncBit:V2TruncBit.lean \
-  V2TruncTwo:V2TruncTwo.lean \
-  V2PolyUA:V2PolyUA.lean \
-  V2PolyLiftNat:V2PolyLiftNat.lean \
-  V2IdAdd:V2IdAdd.lean \
-  V2IdNotByUA:V2IdNotByUA.lean \
-  V2CompNeg:V2CompNeg.lean \
-  V2DecEqNat:V2DecEqNat.lean \
-  V2DecEqListNat:V2DecEqListNat.lean \
-  V2HopfWind:V2HopfWind.lean \
-  V2QuotParity:V2QuotParity.lean \
-  V2ZQuotDiff:V2ZQuotDiff.lean \
-  V2PushoutBit:V2PushoutBit.lean
+  SurfaceCertAddComm:SurfaceCertAddComm.lean \
+  SurfaceCertAppend:SurfaceCertAppend.lean \
+  SurfaceWindLoop2:SurfaceWindLoop2.lean \
+  SurfaceWindPos3:SurfaceWindPos3.lean \
+  SurfaceWindNeg2:SurfaceWindNeg2.lean \
+  SurfaceSuspBit:SurfaceSuspBit.lean \
+  SurfaceSuspNorth:SurfaceSuspNorth.lean \
+  SurfaceSuspSouth:SurfaceSuspSouth.lean \
+  SurfaceTruncBit:SurfaceTruncBit.lean \
+  SurfaceTruncTwo:SurfaceTruncTwo.lean \
+  SurfacePolyUA:SurfacePolyUA.lean \
+  SurfacePolyLiftNat:SurfacePolyLiftNat.lean \
+  SurfaceIdAdd:SurfaceIdAdd.lean \
+  SurfaceIdNotByUA:SurfaceIdNotByUA.lean \
+  SurfaceCompNeg:SurfaceCompNeg.lean \
+  SurfaceDecEqNat:SurfaceDecEqNat.lean \
+  SurfaceDecEqListNat:SurfaceDecEqListNat.lean \
+  SurfaceHopfWind:SurfaceHopfWind.lean \
+  SurfaceQuotParity:SurfaceQuotParity.lean \
+  SurfaceZQuotDiff:SurfaceZQuotDiff.lean \
+  SurfacePushoutBit:SurfacePushoutBit.lean
 (
   cd "$scratch"
-  out_add="$(./V2CertAddComm '[500000, 1]')"
-  out_app="$(./V2CertAppend '[[1, 2, 3], [4, 5]]')"
-  out_l2="$(./V2WindLoop2 '[]')"
-  out_p3="$(./V2WindPos3 '[]')"
-  out_n2="$(./V2WindNeg2 '[]')"
-  out_sb_t="$(./V2SuspBit '[true]')"
-  out_sb_f="$(./V2SuspBit '[false]')"
-  out_sn="$(./V2SuspNorth '[]')"
-  out_ss="$(./V2SuspSouth '[]')"
-  out_tb_t="$(./V2TruncBit '[true]')"
-  out_tb_f="$(./V2TruncBit '[false]')"
-  out_t2="$(./V2TruncTwo '[]')"
-  out_pua_t="$(./V2PolyUA '[true]')"
-  out_pua_f="$(./V2PolyUA '[false]')"
-  out_plift="$(./V2PolyLiftNat '[500000]')"
-  out_id_add="$(./V2IdAdd '[500000, 1]')"
-  out_id_not_t="$(./V2IdNotByUA '[true]')"
-  out_id_not_f="$(./V2IdNotByUA '[false]')"
-  out_cn_t="$(./V2CompNeg '[true]')"
-  out_cn_f="$(./V2CompNeg '[false]')"
-  out_dn_t="$(./V2DecEqNat '[42, 42]')"
-  out_dn_f="$(./V2DecEqNat '[42, 43]')"
-  out_dl_t="$(./V2DecEqListNat '[[1, 2, 3], [1, 2, 3]]')"
-  out_dl_f="$(./V2DecEqListNat '[[1, 2, 3], [1, 2, 4]]')"
-  out_hw="$(./V2HopfWind '[]')"
-  out_qp_0="$(./V2QuotParity '[0]')"
-  out_qp_1="$(./V2QuotParity '[1]')"
-  out_qp_42="$(./V2QuotParity '[42]')"
-  out_zd_0="$(./V2ZQuotDiff '[0, 0]')"
-  out_zd_pos="$(./V2ZQuotDiff '[5, 2]')"
-  out_zd_neg="$(./V2ZQuotDiff '[2, 7]')"
-  out_pb_t="$(./V2PushoutBit '[true]')"
-  out_pb_f="$(./V2PushoutBit '[false]')"
+  out_add="$(./SurfaceCertAddComm '[500000, 1]')"
+  out_app="$(./SurfaceCertAppend '[[1, 2, 3], [4, 5]]')"
+  out_l2="$(./SurfaceWindLoop2 '[]')"
+  out_p3="$(./SurfaceWindPos3 '[]')"
+  out_n2="$(./SurfaceWindNeg2 '[]')"
+  out_sb_t="$(./SurfaceSuspBit '[true]')"
+  out_sb_f="$(./SurfaceSuspBit '[false]')"
+  out_sn="$(./SurfaceSuspNorth '[]')"
+  out_ss="$(./SurfaceSuspSouth '[]')"
+  out_tb_t="$(./SurfaceTruncBit '[true]')"
+  out_tb_f="$(./SurfaceTruncBit '[false]')"
+  out_t2="$(./SurfaceTruncTwo '[]')"
+  out_pua_t="$(./SurfacePolyUA '[true]')"
+  out_pua_f="$(./SurfacePolyUA '[false]')"
+  out_plift="$(./SurfacePolyLiftNat '[500000]')"
+  out_id_add="$(./SurfaceIdAdd '[500000, 1]')"
+  out_id_not_t="$(./SurfaceIdNotByUA '[true]')"
+  out_id_not_f="$(./SurfaceIdNotByUA '[false]')"
+  out_cn_t="$(./SurfaceCompNeg '[true]')"
+  out_cn_f="$(./SurfaceCompNeg '[false]')"
+  out_dn_t="$(./SurfaceDecEqNat '[42, 42]')"
+  out_dn_f="$(./SurfaceDecEqNat '[42, 43]')"
+  out_dl_t="$(./SurfaceDecEqListNat '[[1, 2, 3], [1, 2, 3]]')"
+  out_dl_f="$(./SurfaceDecEqListNat '[[1, 2, 3], [1, 2, 4]]')"
+  out_hw="$(./SurfaceHopfWind '[]')"
+  out_qp_0="$(./SurfaceQuotParity '[0]')"
+  out_qp_1="$(./SurfaceQuotParity '[1]')"
+  out_qp_42="$(./SurfaceQuotParity '[42]')"
+  out_zd_0="$(./SurfaceZQuotDiff '[0, 0]')"
+  out_zd_pos="$(./SurfaceZQuotDiff '[5, 2]')"
+  out_zd_neg="$(./SurfaceZQuotDiff '[2, 7]')"
+  out_pb_t="$(./SurfacePushoutBit '[true]')"
+  out_pb_f="$(./SurfacePushoutBit '[false]')"
   if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' || "$out_sb_t" != "true" || "$out_sb_f" != "false" || "$out_sn" != "true" || "$out_ss" != "false" || "$out_tb_t" != "true" || "$out_tb_f" != "false" || "$out_t2" != "2" || "$out_pua_t" != "false" || "$out_pua_f" != "true" || "$out_plift" != "500000" || "$out_id_add" != "500001" || "$out_id_not_t" != "false" || "$out_id_not_f" != "true" || "$out_cn_t" != "true" || "$out_cn_f" != "false" || "$out_dn_t" != "true" || "$out_dn_f" != "false" || "$out_dl_t" != "true" || "$out_dl_f" != "false" || "$out_hw" != '{"inl":1}' || "$out_qp_0" != "true" || "$out_qp_1" != "false" || "$out_qp_42" != "true" || "$out_zd_0" != "0" || "$out_zd_pos" != "3" || "$out_zd_neg" != "5" || "$out_pb_t" != "false" || "$out_pb_f" != "true" ]]; then
-    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss tb=$out_tb_t/$out_tb_f t2=$out_t2 pua=$out_pua_t/$out_pua_f plift=$out_plift id_add=$out_id_add id_not=$out_id_not_t/$out_id_not_f cn=$out_cn_t/$out_cn_f dn=$out_dn_t/$out_dn_f dl=$out_dl_t/$out_dl_f hw=$out_hw qp=$out_qp_0/$out_qp_1/$out_qp_42 zd=$out_zd_0/$out_zd_pos/$out_zd_neg pb=$out_pb_t/$out_pb_f" >&2
+    echo "ERROR: native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss tb=$out_tb_t/$out_tb_f t2=$out_t2 pua=$out_pua_t/$out_pua_f plift=$out_plift id_add=$out_id_add id_not=$out_id_not_t/$out_id_not_f cn=$out_cn_t/$out_cn_f dn=$out_dn_t/$out_dn_f dl=$out_dl_t/$out_dl_f hw=$out_hw qp=$out_qp_0/$out_qp_1/$out_qp_42 zd=$out_zd_0/$out_zd_pos/$out_zd_neg pb=$out_pb_t/$out_pb_f" >&2
     exit 1
   fi
 )
 
 # Negative extraction check: open `S1`, `Susp`, `Trunc`, `Id`, `Quot` & `Pushout` rejected with LIVE_CUBICAL_OP
 set +e
-"$feijoa_bin" extract --root lib --json examples/v2/LoopSpace.fj --entry V2.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/v2_live_s1.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/surface_live_s1.json" > /dev/null
 rc_live=$?
-"$feijoa_bin" extract --root lib --json examples/v2/Suspension.fj --entry V2.Suspension.openSuspBit --output "$scratch/unused2.lean" 2> "$scratch/v2_live_susp.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/surface/Suspension.fj --entry Surface.Suspension.openSuspBit --output "$scratch/unused2.lean" 2> "$scratch/surface_live_susp.json" > /dev/null
 rc_live_susp=$?
-"$feijoa_bin" extract --root lib --json examples/v2/Truncation.fj --entry V2.Truncation.openTruncUnit --output "$scratch/unused3.lean" 2> "$scratch/v2_live_trunc.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/surface/Truncation.fj --entry Surface.Truncation.openTruncUnit --output "$scratch/unused3.lean" 2> "$scratch/surface_live_trunc.json" > /dev/null
 rc_live_trunc=$?
-"$feijoa_bin" extract --root lib --json examples/v2/Identity.fj --entry V2.Identity.openIdUse --output "$scratch/unused4.lean" 2> "$scratch/v2_live_id.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/surface/Identity.fj --entry Surface.Identity.openIdUse --output "$scratch/unused4.lean" 2> "$scratch/surface_live_id.json" > /dev/null
 rc_live_id=$?
-"$feijoa_bin" extract --root lib --json examples/v2/Quotient.fj --entry V2.Quotient.openQuotParity --output "$scratch/unused5.lean" 2> "$scratch/v2_live_quot.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/surface/Quotient.fj --entry Surface.Quotient.openQuotParity --output "$scratch/unused5.lean" 2> "$scratch/surface_live_quot.json" > /dev/null
 rc_live_quot=$?
-"$feijoa_bin" extract --root lib --json examples/v2/Pushout.fj --entry V2.Pushouts.openPushoutBit --output "$scratch/unused6.lean" 2> "$scratch/v2_live_pushout.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/surface/Pushout.fj --entry Surface.Pushouts.openPushoutBit --output "$scratch/unused6.lean" 2> "$scratch/surface_live_pushout.json" > /dev/null
 rc_live_pushout=$?
 set -e
 if [[ "$rc_live" -ne 1 || "$rc_live_susp" -ne 1 || "$rc_live_trunc" -ne 1 || "$rc_live_id" -ne 1 || "$rc_live_quot" -ne 1 || "$rc_live_pushout" -ne 1 ]]; then
   echo "ERROR: expected exit 1 for LIVE_CUBICAL_OP checks, got $rc_live / $rc_live_susp / $rc_live_trunc / $rc_live_id / $rc_live_quot / $rc_live_pushout" >&2
   exit 1
 fi
-python3 - "$scratch/v2_live_s1.json" "$scratch/v2_live_susp.json" "$scratch/v2_live_trunc.json" "$scratch/v2_live_id.json" "$scratch/v2_live_quot.json" "$scratch/v2_live_pushout.json" <<'PY'
+python3 - "$scratch/surface_live_s1.json" "$scratch/surface_live_susp.json" "$scratch/surface_live_trunc.json" "$scratch/surface_live_id.json" "$scratch/surface_live_quot.json" "$scratch/surface_live_pushout.json" <<'PY'
 import json, sys
 for p in sys.argv[1:]:
     with open(p) as f:
@@ -1818,22 +1818,22 @@ PY
 
 # #290: a type-level LIVE_CUBICAL_OP (empty chain) says the type is not F2, not an empty "via "; a term-level one keeps its chain
 set +e
-"$feijoa_bin" extract --root lib --json examples/v2/Quotient.fj --entry V2.Quotient.boolToParityQuot --output "$scratch/unused7.lean" 2> "$scratch/v2_live_quot_ty.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/surface/Quotient.fj --entry Surface.Quotient.boolToParityQuot --output "$scratch/unused7.lean" 2> "$scratch/surface_live_quot_ty.json" > /dev/null
 rc_live_quot_ty=$?
 set -e
 if [[ "$rc_live_quot_ty" -ne 1 ]]; then
   echo "ERROR: expected exit 1 for type-level LIVE_CUBICAL_OP, got $rc_live_quot_ty" >&2
   exit 1
 fi
-python3 - "$scratch/v2_live_quot_ty.json" "$scratch/v2_live_quot.json" <<'PY'
+python3 - "$scratch/surface_live_quot_ty.json" "$scratch/surface_live_quot.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     d = json.load(f)
 assert d["code"] == "LIVE_CUBICAL_OP", d
-assert d["message"] == "cannot extract 'V2.Quotient.boolToParityQuot': live unreduced cubical type: a type it must erase is not an F2 type", d
+assert d["message"] == "cannot extract 'Surface.Quotient.boolToParityQuot': live unreduced cubical type: a type it must erase is not an F2 type", d
 with open(sys.argv[2]) as f:
     d = json.load(f)
-assert d["message"] == "cannot extract 'V2.Quotient.openQuotParity': live unreduced cubical operation via V2.Quotient.openQuotParity", d
+assert d["message"] == "cannot extract 'Surface.Quotient.openQuotParity': live unreduced cubical operation via Surface.Quotient.openQuotParity", d
 PY
 
 # Negative `M6.2` `Susp`, `M6.4` `Trunc`, `M10.2` `Quot` & `M10.4b` `Pushout` CLI diagnostics (`NOT_SUSP`, `NOT_TRUNC`, `NOT_QUOT`, `NOT_PUSHOUT` & `PATH_BOUNDARY_MISMATCH`)
@@ -1941,11 +1941,11 @@ FJ
 set +e
 "$feijoa_bin" check --json "$scratch/BadUnsolvedLvl.fj" 2> "$scratch/bad_unsolved_lvl.json" > /dev/null
 rc_ul=$?
-"$feijoa_bin" check --json "$scratch/BadDupLvl.fj" 2> "$scratch/bad_dup_lvl_v2.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadDupLvl.fj" 2> "$scratch/bad_dup_lvl_surface.json" > /dev/null
 rc_dl2=$?
-"$feijoa_bin" check --json "$scratch/BadUnknownLvl.fj" 2> "$scratch/bad_unk_lvl_v2.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadUnknownLvl.fj" 2> "$scratch/bad_unk_lvl_surface.json" > /dev/null
 rc_uk2=$?
-"$feijoa_bin" check --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v2.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_surface.json" > /dev/null
 rc_ar2=$?
 "$feijoa_bin" extract --root lib --json lib/Foundations/Prelude.fj --entry Foundations.Prelude.liftOut --output "$scratch/unused_poly.lean" 2> "$scratch/bad_poly_ext.json" > /dev/null
 rc_pe=$?
@@ -1956,9 +1956,9 @@ if [[ "$rc_ul" -ne 1 || "$rc_dl2" -ne 1 || "$rc_uk2" -ne 1 || "$rc_ar2" -ne 1 ||
 fi
 python3 - \
   "$scratch/bad_unsolved_lvl.json" \
-  "$scratch/bad_dup_lvl_v2.json" \
-  "$scratch/bad_unk_lvl_v2.json" \
-  "$scratch/bad_ar_lvl_v2.json" \
+  "$scratch/bad_dup_lvl_surface.json" \
+  "$scratch/bad_unk_lvl_surface.json" \
+  "$scratch/bad_ar_lvl_surface.json" \
   "$scratch/bad_poly_ext.json" <<'PY'
 import json, sys
 expected = [
@@ -1984,9 +1984,9 @@ module BadIdConst
 def bad : Id S1 base base := idIn [0 = 0] (<i> loop i)
 FJ
 set +e
-"$feijoa_bin" check --json "$scratch/BadNotId.fj" 2> "$scratch/bad_not_id_v2.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadNotId.fj" 2> "$scratch/bad_not_id_surface.json" > /dev/null
 rc_ni2=$?
-"$feijoa_bin" check --json "$scratch/BadIdConst.fj" 2> "$scratch/bad_id_const_v2.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadIdConst.fj" 2> "$scratch/bad_id_const_surface.json" > /dev/null
 rc_ic2=$?
 set -e
 if [[ "$rc_ni2" -ne 1 || "$rc_ic2" -ne 1 ]]; then
@@ -1994,8 +1994,8 @@ if [[ "$rc_ni2" -ne 1 || "$rc_ic2" -ne 1 ]]; then
   exit 1
 fi
 python3 - \
-  "$scratch/bad_not_id_v2.json" \
-  "$scratch/bad_id_const_v2.json" <<'PY'
+  "$scratch/bad_not_id_surface.json" \
+  "$scratch/bad_id_const_surface.json" <<'PY'
 import json, sys
 expected = [
     ("elab", "NOT_ID"),
@@ -2141,9 +2141,11 @@ for tc in \
   "check_bad_flag|check --json --bogus-flag" \
   "extract_bad_flag|extract --json --bogus-flag" \
   "bad_cmd|bogus-subcmd --json" \
-  "emit_v1_json|check --emit-v1 --json examples/NatAdd.fj" \
-  "emit_v1_goals|check --emit-v1 --goals --json examples/NatAdd.fj" \
+  "emit_core_json|check --emit-core --json examples/NatAdd.fj" \
+  "emit_core_goals|check --emit-core --goals --json examples/NatAdd.fj" \
   "removed_v1_strict|check --v1-strict --json examples/NatAdd.fj" \
+  "removed_emit_v1|check --emit-v1 examples/NatAdd.fj --json" \
+  "removed_emit_v1_dir|check --emit-v1-dir /tmp examples/NatAdd.fj --json" \
   "removed_cache_dir|check --cache-dir /tmp --json examples/NatAdd.fj" \
   "removed_cache_gc|cache gc --json"
 do
@@ -2221,13 +2223,13 @@ if [[ "$rc_lsp_bad" -ne 2 ]]; then
   exit 1
 fi
 
-python3 - "$(pwd)/.bazel/bin/bin/feijoa" "$(pwd)/examples/v2" "$scratch" <<'PY'
+python3 - "$(pwd)/.bazel/bin/bin/feijoa" "$(pwd)/examples/surface" "$scratch" <<'PY'
 import json
 import os
 import subprocess
 import sys
 
-feijoa_bin, v2_root, scratch = sys.argv[1], sys.argv[2], sys.argv[3]
+feijoa_bin, surface_root, scratch = sys.argv[1], sys.argv[2], sys.argv[3]
 
 def send_raw(proc, body_bytes):
     hdr = f"Content-Length: {len(body_bytes)}\r\n\r\n".encode("ascii")
@@ -2254,7 +2256,7 @@ def recv_msg(proc):
     return json.loads(body.decode("utf-8"))
 
 proc = subprocess.Popen(
-    [feijoa_bin, "lsp", "--root", v2_root, "--root", os.path.join(v2_root, "..", "..", "lib")],
+    [feijoa_bin, "lsp", "--root", surface_root, "--root", os.path.join(surface_root, "..", "..", "lib")],
     stdin=subprocess.PIPE,
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
@@ -2273,7 +2275,7 @@ assert r_uninit["error"]["code"] == -32002, r_uninit
 # 3. initialize + initialized
 send_msg(proc, {
     "jsonrpc": "2.0", "id": 2, "method": "initialize",
-    "params": {"rootUri": "file://" + os.path.abspath(v2_root)}
+    "params": {"rootUri": "file://" + os.path.abspath(surface_root)}
 })
 r_init = recv_msg(proc)
 caps = r_init["result"]["capabilities"]
@@ -2284,8 +2286,8 @@ for cap in ("hoverProvider", "definitionProvider", "completionProvider", "docume
 assert r_init["result"]["serverInfo"]["name"] == "feijoa", r_init
 send_msg(proc, {"jsonrpc": "2.0", "method": "initialized", "params": {}})
 
-# 4. didOpen real examples/v2/LoopSpace.fj -> 0 diagnostics
-loop_path = os.path.abspath(os.path.join(v2_root, "LoopSpace.fj"))
+# 4. didOpen real examples/surface/LoopSpace.fj -> 0 diagnostics
+loop_path = os.path.abspath(os.path.join(surface_root, "LoopSpace.fj"))
 loop_uri = "file://" + loop_path
 loop_src = open(loop_path, "r", encoding="utf-8").read()
 send_msg(proc, {
@@ -2388,16 +2390,16 @@ PY
 echo "  -> Testing M7.6 agent-usable LSP bridges (tools/feijoa-lsp-ctl.py persistent daemon & tools/feijoa-mcp.py MCP server)"
 ctl_sock="$scratch/test-feijoa-lsp.sock"
 # 1. Persistent warm CLI daemon over isolated scratch socket: cold check -> warm speculative try -> goals -> stop
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json check examples/v2/LoopSpace.fj > "$scratch/ctl_check1.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json try examples/v2/LoopSpace.fj \
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/surface --root lib --json check examples/surface/LoopSpace.fj > "$scratch/ctl_check1.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/surface --root lib --json try examples/surface/LoopSpace.fj \
   --append 'theorem ctlDraft (n : Nat) : Path Nat n n := <i> ?hCtl' > "$scratch/ctl_try_hole.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json try examples/v2/LoopSpace.fj \
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/surface --root lib --json try examples/surface/LoopSpace.fj \
   --append 'theorem ctlDraft : windLoop2 = int2 := <i> int2' > "$scratch/ctl_try_ok.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json goals examples/v2/LoopSpace.fj > "$scratch/ctl_goals.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/surface --root lib --json goals examples/surface/LoopSpace.fj > "$scratch/ctl_goals.json"
 # ADR-26: the editor subcommands are gone (argparse exits 2 on an unknown subcommand).
 for gone in hover def symbols complete; do
   set +e
-  python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib "$gone" examples/v2/LoopSpace.fj 1 1 > /dev/null 2>&1
+  python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/surface --root lib "$gone" examples/surface/LoopSpace.fj 1 1 > /dev/null 2>&1
   rc_gone=$?
   set -e
   if [[ "$rc_gone" -ne 2 ]]; then
@@ -2405,19 +2407,19 @@ for gone in hover def symbols complete; do
     exit 1
   fi
 done
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json status > "$scratch/ctl_status.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json stop > "$scratch/ctl_stop.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/surface --root lib --json status > "$scratch/ctl_status.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/surface --root lib --json stop > "$scratch/ctl_stop.json"
 
 # Negative control: missing file exits non-zero cleanly (exit 2)
 set +e
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json check "$scratch/no_such_file.fj" > /dev/null 2>&1
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/surface --root lib --json check "$scratch/no_such_file.fj" > /dev/null 2>&1
 rc_ctl_missing=$?
 set -e
 if [[ "$rc_ctl_missing" -ne 2 ]]; then
   echo "ERROR: expected exit 2 for missing file in feijoa-lsp-ctl.py, got $rc_ctl_missing" >&2
   exit 1
 fi
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json stop > /dev/null
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/surface --root lib --json stop > /dev/null
 
 # Live cross-file disk edit propagation test on a scratch workspace
 mkdir -p "$scratch/ctl_ws"
@@ -2481,12 +2483,12 @@ assert not os.path.exists(sock1) and not os.path.exists(sock2), (sock1, sock2)
 PY
 
 # 2. Zero-dependency MCP stdio server (`tools/feijoa-mcp.py`) end-to-end JSON-RPC session
-python3 - "$(pwd)/tools/feijoa-mcp.py" "$(pwd)/examples/v2" <<'PY'
+python3 - "$(pwd)/tools/feijoa-mcp.py" "$(pwd)/examples/surface" <<'PY'
 import json, os, subprocess, sys
 
-mcp_script, v2_root = sys.argv[1], sys.argv[2]
+mcp_script, surface_root = sys.argv[1], sys.argv[2]
 proc = subprocess.Popen(
-    [sys.executable, mcp_script, "--root", v2_root, "--root", os.path.join(v2_root, "..", "..", "lib")],
+    [sys.executable, mcp_script, "--root", surface_root, "--root", os.path.join(surface_root, "..", "..", "lib")],
     stdin=subprocess.PIPE,
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
@@ -2557,7 +2559,7 @@ assert rc == 0, f"expected clean exit 0 on MCP EOF, got {rc}"
 
 # 2b. Verify MCP 2024-11-05 omits `structuredContent` while returning full JSON in `content[0].text`
 proc_old = subprocess.Popen(
-    [sys.executable, mcp_script, "--root", v2_root, "--root", os.path.join(v2_root, "..", "..", "lib")],
+    [sys.executable, mcp_script, "--root", surface_root, "--root", os.path.join(surface_root, "..", "..", "lib")],
     stdin=subprocess.PIPE,
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
@@ -2750,16 +2752,16 @@ compile_native_parallel "$scratch" \
   fi
 )
 
-echo "  -> Testing M10.3 named structures (examples/v2/Algebra.fj: check, --emit-v1-dir, --verify rfl, native C)"
-"$feijoa_bin" check --root lib examples/v2/Algebra.fj > /dev/null
-mkdir -p "$scratch/alg_v1"
-"$feijoa_bin" check --emit-v1-dir "$scratch/alg_v1" --root lib examples/v2/Algebra.fj > /dev/null
-[[ -s "$scratch/alg_v1/V2/Algebra.fj" ]] || { echo "ERROR: --emit-v1-dir wrote no V2/Algebra.fj" >&2; exit 1; }
-"$feijoa_bin" extract --root lib --verify examples/v2/Algebra.fj --entry V2.Algebra.certMonoidPow --output "$scratch/VerifyAlgPow.lean"
-"$feijoa_bin" extract --root lib --verify examples/v2/Algebra.fj --entry V2.Algebra.certMonoidMul --output "$scratch/VerifyAlgMul.lean"
+echo "  -> Testing M10.3 named structures (examples/surface/Algebra.fj: check, --emit-core-dir, --verify rfl, native C)"
+"$feijoa_bin" check --root lib examples/surface/Algebra.fj > /dev/null
+mkdir -p "$scratch/alg_core"
+"$feijoa_bin" check --emit-core-dir "$scratch/alg_core" --root lib examples/surface/Algebra.fj > /dev/null
+[[ -s "$scratch/alg_core/Surface/Algebra.fj" ]] || { echo "ERROR: --emit-core-dir wrote no Surface/Algebra.fj" >&2; exit 1; }
+"$feijoa_bin" extract --root lib --verify examples/surface/Algebra.fj --entry Surface.Algebra.certMonoidPow --output "$scratch/VerifyAlgPow.lean"
+"$feijoa_bin" extract --root lib --verify examples/surface/Algebra.fj --entry Surface.Algebra.certMonoidMul --output "$scratch/VerifyAlgMul.lean"
 verify_lean_parallel "$scratch/VerifyAlgPow.lean" "$scratch/VerifyAlgMul.lean"
-"$feijoa_bin" extract --root lib examples/v2/Algebra.fj --entry V2.Algebra.certMonoidPow --output "$scratch/AlgPow.lean"
-"$feijoa_bin" extract --root lib examples/v2/Algebra.fj --entry V2.Algebra.certMonoidMul --output "$scratch/AlgMul.lean"
+"$feijoa_bin" extract --root lib examples/surface/Algebra.fj --entry Surface.Algebra.certMonoidPow --output "$scratch/AlgPow.lean"
+"$feijoa_bin" extract --root lib examples/surface/Algebra.fj --entry Surface.Algebra.certMonoidMul --output "$scratch/AlgMul.lean"
 compile_native_parallel "$scratch" AlgPow:AlgPow.lean AlgMul:AlgMul.lean
 (
   cd "$scratch"
@@ -2773,12 +2775,12 @@ compile_native_parallel "$scratch" AlgPow:AlgPow.lean AlgMul:AlgMul.lean
   fi
 )
 
-echo "  -> Native extraction of lib/ integer and rational arithmetic agrees with the checker (examples/v2/ExtractNumbers.fj)"
+echo "  -> Native extraction of lib/ integer and rational arithmetic agrees with the checker (examples/surface/ExtractNumbers.fj)"
 # The samples are the source's `<stem>_sample[_<suffix>]` theorems, `Path T (<stem>_e args) value`,
 # which the checker accepts only if it evaluates `<stem>_e args` to `value`; each must check with no
 # assumptions, and each `_e` entry needs at least one. They are read as rows
 # `entry|JSON input|JSON output` for the extracted programs.
-num_fj=examples/v2/ExtractNumbers.fj
+num_fj=examples/surface/ExtractNumbers.fj
 "$feijoa_bin" check --root lib "$num_fj" > "$scratch/num_check.txt"
 num_rows_txt=$(python3 - "$num_fj" "$scratch/num_check.txt" <<'PY'
 import json, re, sys
@@ -2835,9 +2837,9 @@ num_cmds=()
 num_bins=()
 num_certs=()
 for entry in $(printf '%s\n' "${num_rows[@]}" | cut -d'|' -f1 | sort -u); do
-  num_cmds+=("'$feijoa_bin' extract --root lib '$num_fj' --entry V2.ExtractNumbers.$entry --output '$scratch/Num_$entry.lean'")
+  num_cmds+=("'$feijoa_bin' extract --root lib '$num_fj' --entry Surface.ExtractNumbers.$entry --output '$scratch/Num_$entry.lean'")
   num_bins+=("num_$entry:Num_$entry.lean")
-  num_cmds+=("'$feijoa_bin' extract --root lib --verify '$num_fj' --entry V2.ExtractNumbers.$entry --output '$scratch/VerifyNum_$entry.lean'")
+  num_cmds+=("'$feijoa_bin' extract --root lib --verify '$num_fj' --entry Surface.ExtractNumbers.$entry --output '$scratch/VerifyNum_$entry.lean'")
   num_certs+=("$scratch/VerifyNum_$entry.lean")
 done
 run_cmds_parallel "${num_cmds[@]}"
@@ -2875,15 +2877,15 @@ compile_native_parallel "$scratch" "${num_bins[@]}"
   done
 )
 
-echo "  -> The gcd and prime_above of examples/v2/Primes.fj, whose specifications are proved over lib/, run natively and under --run"
+echo "  -> The gcd and prime_above of examples/surface/Primes.fj, whose specifications are proved over lib/, run natively and under --run"
 run_cmds_parallel \
-  "'$feijoa_bin' extract --root lib examples/v2/Primes.fj --entry V2.Primes.gcd --output '$scratch/primes_gcd.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Primes.fj --entry V2.Primes.prime_above --output '$scratch/primes_prime_above.lean'"
+  "'$feijoa_bin' extract --root lib examples/surface/Primes.fj --entry Surface.Primes.gcd --output '$scratch/primes_gcd.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/Primes.fj --entry Surface.Primes.prime_above --output '$scratch/primes_prime_above.lean'"
 compile_native_parallel "$scratch" primes_gcd:primes_gcd.lean primes_prime_above:primes_prime_above.lean
 # 8! + 1 = 40321 = 61 * 661 and 5! + 1 = 121 = 11 * 11, so the results are not the next primes, 11 and 7.
 for row in 'gcd|[1071,462]|21' 'gcd|[0,7]|7' 'prime_above|[0]|2' 'prime_above|[5]|11' 'prime_above|[8]|61'; do
   entry=${row%%|*}; rest=${row#*|}; input=${rest%%|*}; expected=${rest#*|}
-  got="$("$scratch/primes_$entry" "$input") $("$feijoa_bin" extract --root lib examples/v2/Primes.fj --entry "V2.Primes.$entry" --run "$input")"
+  got="$("$scratch/primes_$entry" "$input") $("$feijoa_bin" extract --root lib examples/surface/Primes.fj --entry "Surface.Primes.$entry" --run "$input")"
   if [[ "$got" != "$expected $expected" ]]; then
     echo "ERROR: $entry on $input gave '$got' (native, --run); expected $expected" >&2
     exit 1

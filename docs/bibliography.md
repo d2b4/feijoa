@@ -104,7 +104,7 @@ Shows that a path-reversing operation proves nothing new, for cubical theories w
 
 Michael Hedberg. *A coherence theorem for Martin-Löf's type theory.* Journal of Functional Programming 8(4), pp. 413–436, 1998. [doi:10.1017/S0956796898003153](https://doi.org/10.1017/S0956796898003153)
 
-The source of Hedberg's theorem: a type with decidable equality is a set (stated as Theorem 7.2.5 of the [HoTT Book](#hott-book-2013)). [`examples/v2/Hedberg.fj`](../examples/v2/Hedberg.fj) proves it polymorphically, with decidable-equality combinators and extractable Boolean equality tests backed by its `Dec` proofs.
+The source of Hedberg's theorem: a type with decidable equality is a set (stated as Theorem 7.2.5 of the [HoTT Book](#hott-book-2013)). [`examples/surface/Hedberg.fj`](../examples/surface/Hedberg.fj) proves it polymorphically, with decidable-equality combinators and extractable Boolean equality tests backed by its `Dec` proofs.
 
 ### HoTT Book 2013
 
@@ -116,7 +116,7 @@ The standard account of homotopy type theory. It covers pushouts (§6.8) and set
 
 Daniel R. Licata and Michael Shulman. *Calculating the Fundamental Group of the Circle in Homotopy Type Theory.* LICS 2013, pp. 223–232, 2013. [doi:10.1109/LICS.2013.28](https://doi.org/10.1109/LICS.2013.28) · [arXiv:1301.3443](https://arxiv.org/abs/1301.3443)
 
-Formalizes in homotopy type theory the result that the fundamental group of the circle is the integers; [`examples/v2/LoopSpace.fj`](../examples/v2/LoopSpace.fj) proves both encode–decode round trips between `base = base` and the integers.
+Formalizes in homotopy type theory the result that the fundamental group of the circle is the integers; [`examples/surface/LoopSpace.fj`](../examples/surface/LoopSpace.fj) proves both encode–decode round trips between `base = base` and the integers.
 
 ### Swan 2016
 
@@ -210,19 +210,19 @@ Extends the undecidability of [Huet](#huet-1973) to second-order unification ([s
 
 Dale Miller. *A Logic Programming Language with Lambda-Abstraction, Function Variables, and Simple Unification.* Journal of Logic and Computation 1(4), pp. 497–536, 1991. [doi:10.1093/logcom/1.4.497](https://doi.org/10.1093/logcom/1.4.497)
 
-Restricts the occurrences of function variables so that higher-order unification problems become decidable and have most general unifiers; this fragment is what `V2`'s face-monotonic Miller pattern unification ([`V2` elaborator](design/v2-elaborator.md)) solves.
+Restricts the occurrences of function variables so that higher-order unification problems become decidable and have most general unifiers; this fragment is what the elaborator's face-monotonic Miller pattern unification ([elaborator](design/v2-elaborator.md)) solves.
 
 ### Goguen, McBride and McKinna 2006
 
 Healfdene Goguen, Conor McBride and James McKinna. *Eliminating Dependent Pattern Matching.* In *Algebra, Meaning, and Computation*, LNCS, pp. 521–540, 2006. [doi:10.1007/11780274_27](https://doi.org/10.1007/11780274_27)
 
-Translates dependent pattern matching into a type theory whose datatypes have only elimination constants; `V2` likewise compiles `match` and structural recursion to the core eliminators ([language design](design/language.md)).
+Translates dependent pattern matching into a type theory whose datatypes have only elimination constants; Feijoa's elaborator likewise compiles `match` and structural recursion to the core eliminators ([language design](design/language.md)).
 
 ### Norell 2007
 
 Ulf Norell. *Towards a practical programming language based on dependent type theory.* PhD thesis, Chalmers University of Technology, 2007. [PDF](https://www.cse.chalmers.se/~ulfn/papers/thesis.pdf)
 
-Gives type checking for definitions by pattern matching, and for a theory in which omitted terms become metavariables solved by unification, the mechanism behind `V2`'s implicit arguments.
+Gives type checking for definitions by pattern matching, and for a theory in which omitted terms become metavariables solved by unification, the mechanism behind the surface language's implicit arguments.
 
 ### Abel and Pientka 2011
 
@@ -572,7 +572,7 @@ The message format under `feijoa lsp`.
 
 Microsoft. *Language Server Protocol Specification 3.17.* [Specification](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/)
 
-The protocol `feijoa lsp` implements ([`V3` tooling](design/v3-tooling.md)).
+The protocol `feijoa lsp` implements ([agent tooling](design/agent-tooling.md)).
 
 ### FIPS 180-4
 

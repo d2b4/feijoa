@@ -1,4 +1,4 @@
-module V2.Algebra
+module Surface.Algebra
 
 import Foundations.Prelude
 import Foundations.Naturals

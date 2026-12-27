@@ -12,7 +12,7 @@ The stage is complete, and no stop condition was met. Of the 24 Quince files, 21
 - **Statements:** all 385 Quince declarations match their `--emit-v1` forms and Quince's `Defined`/`Qed` status. No declaration has an assumption.
 - **Feijoa changes:** none.
 - **Defects:** one, #473, which refuses a true statement. Nothing false was accepted.
-- **Programs:** gcd and a program for a prime above `n` are extracted, compiled and run, with proved specifications ([examples/v2/Primes.fj](../../examples/v2/Primes.fj)). Extraction refuses the library's own `prime_gt` (§4).
+- **Programs:** gcd and a program for a prime above `n` are extracted, compiled and run, with proved specifications ([examples/v2/Primes.fj](../../examples/surface/Primes.fj)). Extraction refuses the library's own `prime_gt` (§4).
 
 ## 1. Per-file numbers
 

@@ -1,4 +1,4 @@
-module V2.RingCorpus
+module Surface.RingCorpus
 
 -- The 33 commutative-ring identities of the ring-automation corpus
 -- (Feijoa/Experiments/RingPaths/corpus.txt, the lines from Quince's `cring_paths` calls), each

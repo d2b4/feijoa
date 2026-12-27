@@ -327,8 +327,8 @@ private def otherBody : String :=
   "module M\ndef d : Nat := succ zero\ntheorem t (n : Nat) : Path Nat n n := <_> n\n"
 #guard staleVerdict otherStatement == "STALE_CORE_FILE"
 #guard staleVerdict otherBody == "STALE_CORE_FILE"
-#guard staleVerdict otherStatement (forged := true) == "V2_STMT_MISMATCH"
-#guard staleVerdict otherBody (forged := true) == "V2_BODY_MISMATCH"
+#guard staleVerdict otherStatement (forged := true) == "SURFACE_STMT_MISMATCH"
+#guard staleVerdict otherBody (forged := true) == "SURFACE_BODY_MISMATCH"
 
 -- The matcher and the kernel accept core with another proof. Only the digest tells that the present
 -- proof was never elaborated, so a source whose proof is wrong is refused for that reason.

@@ -957,7 +957,7 @@ private def advCoePushoutLetCapV1 : SModule := mustParseV1
 
 -- 55. Phase 11.2: Non-dependent `let` under a shadowing binder lowered to capture-avoiding beta-redex
 --     Covers unqualified global shadowing, outer type-variable shadowing in the Pi annotation,
---     Nat/Sum/List pattern binder shadowing, root `let` above a recursive `match`, and `--emit-v1`
+--     Nat/Sum/List pattern binder shadowing, root `let` above a recursive `match`, and `--emit-core`
 --     round-trip through `checkCoreFiles`.
 
 -- 55a. Unqualified global shadowing (`let y := g in fun (g : Nat) => y`)
