@@ -94,3 +94,4 @@ import Hierarchy.Lists
 import Hierarchy.ListLength
 import Hierarchy.ListReverse
 import Hierarchy.ListNth
+import Hierarchy.ListSeq
