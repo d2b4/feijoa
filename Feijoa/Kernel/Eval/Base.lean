@@ -228,6 +228,13 @@ def hasLitArg {d n : Nat} : Tm d n → Bool
   | .natRec _ z _ m => hasLitArg z || hasLitArg m
   | _ => false
 
+/-- The tube `u` of a composition on `φ`, or `abort` if `φ` cannot hold under `Φ`, as in every
+    `coe`. The `Glue` rule copies its tube twice into the tube of the composition in the base, so
+    without this a tube that no face can reach doubles in size with each nested `Glue`, and a
+    winding number takes time and memory exponential in the number of loops (issue #493). -/
+def liveTube {d n : Nat} (Φ : FaceCtx d) (φ : Cof d) (u : Tm (d + 1) n) : Tm (d + 1) n :=
+  if entailsDec d (φ :: Φ) .cbot then .abort else u
+
 /-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
 
 mutual
@@ -573,7 +580,8 @@ mutual
                           | _ => fallback ()
                   | _ => fallback ()
             | .u _ => whnfTm fuel unfoldConst S Φ Γ (comUReductFast r r' φ u b)
-            | .glue α T0 f0 B0 => whnfTm fuel unfoldConst S Φ Γ (comGlueReductFast α T0 f0 B0 r r' φ u b)
+            | .glue α T0 f0 B0 =>
+                whnfTm fuel unfoldConst S Φ Γ (comGlueReductFast α T0 f0 B0 r r' φ (liveTube Φ φ u) b)
             | .el a => .ok (.com (.el a) r r' φ u b)
     | fuel + 1, unfoldConst, S, d, _, Φ, Γ, .fhcom A r r' φ u b =>
         if entailsDec d Φ (.ceq r r') then
