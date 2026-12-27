@@ -430,7 +430,7 @@ Reads compiled Lean modules and checks them with a program proved correct in Lea
 
 Xujun Che, Depeng Xu, Jian Xiang and Taufiqua Khan. *ProofPatch: Reviewing Lean Statements and Keeping the Reviews Valid as Formalizations Evolve.* Preprint, version 1, 31 October 2026. [arXiv:2611.01357](https://arxiv.org/abs/2611.01357)
 
-A tool that records a reviewer's decision about a Lean statement together with fingerprints of the statement and of the definitions it depends on, and asks for a new review when one of them changes. The design for [reviewing changed statements](design/statement-changes.md) compares itself with it. Read: §§1–9, without the appendix.
+A tool that records a reviewer's decision about a Lean statement together with fingerprints of the statement and of the definitions it depends on, and asks for a new review when one of them changes. One of the [alternatives for catching changed statements](design/statement-change-checks.md), which also uses its measurements. Read: §§1–9, without the appendix.
 
 ## Systems and libraries
 
@@ -450,7 +450,7 @@ How Lean stores checked modules in `.olean` files and loads them, and how `leanc
 
 Henrik Böving and the Lean developers. *Comparator.* Source repository at commit `865edc1`, and the command `lake comparator` of Lean 4.36.0, into which it was merged. [GitHub](https://github.com/leanprover/comparator/tree/865edc14486c3388e9225daa971da8e157488c3e)
 
-Judges a proof against a trusted statement: every declaration that the statement uses, directly or through others, must be the same in both versions ([reviewing changed statements](design/statement-changes.md)). Read: the README, the comparison code in `Comparator/Compare.lean`, and the help text of `lake comparator`.
+Judges a proof against a trusted statement: every declaration that the statement uses, directly or through others, must be the same in both versions ([catching changed statements](design/statement-change-checks.md)). Read: the README, the comparison code in `Comparator/Compare.lean`, and the help text of `lake comparator`.
 
 ### Mathlib
 

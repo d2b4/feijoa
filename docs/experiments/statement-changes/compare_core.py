@@ -87,11 +87,13 @@ def compare(base, head):
     show("removed", base.kind.keys() - head.kind.keys())
     show("statement or kind changed", statement)
     show("definition body changed", body)
-    indirect = {n: head.rests_on[n] & (statement | body) for n in both - statement if head.kind[n] == "theorem"}
-    indirect = {n: why for n, why in indirect.items() if why}
-    print(f"theorem unchanged, but it rests on a changed declaration: {len(indirect)}")
-    for name, why in sorted(indirect.items()):
-        print(f"  {name} (through {', '.join(sorted(why))})")
+    indirect = {n: head.rests_on[n] & (statement | body) - {n} for n in both - statement}
+    # Many proved results of the library are `def`s, so both kinds are listed.
+    for title, theorems in (("theorem", True), ("definition", False)):
+        rows = {n: why for n, why in indirect.items() if why and (head.kind[n] == "theorem") == theorems}
+        print(f"{title} with the same statement, which rests on a changed declaration: {len(rows)}")
+        for name, why in sorted(rows.items()):
+            print(f"  {name} (through {', '.join(sorted(why))})")
 
 
 def count(core):

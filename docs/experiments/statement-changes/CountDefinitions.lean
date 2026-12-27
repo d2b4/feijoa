@@ -38,3 +38,13 @@ partial def go (env : Environment) (todo : List Name) (seen : NameSet) : NameSet
   for m in [`Feijoa.Frontend.V2.V2ModsMatch, `Feijoa.Rules.HasType, `Feijoa.Rules.SigWf, `Feijoa.Kernel.convTm] do
     IO.println s!"{m} {cnt.find? m}"
   IO.println s!"{((cnt.toList.toArray.qsort (fun a b => a.2 > b.2)).toList.take 14)}"
+  -- The definitions that somebody wrote, by top-level directory.
+  let written ← cnt.toList.filterM fun (x, _) => do
+    return (← findDeclarationRanges? x).isSome
+      && !(env.find? x matches some (.ctorInfo _)) && !(env.find? x matches some (.recInfo _))
+  let mut byDir : Std.HashMap String Nat := {}
+  for (x, _) in written do
+    let m := env.header.moduleNames[(env.getModuleIdxFor? x).get!.toNat]!
+    let dir := ".".intercalate ((m.components.take 2).map toString)
+    byDir := byDir.insert dir (byDir.getD dir 0 + 1)
+  IO.println s!"written by hand {written.length}: {byDir.toList}"

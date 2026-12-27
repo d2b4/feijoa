@@ -142,21 +142,29 @@ Comparisons whose types have no `DecidableEq` (codec results, `F0` boundary erro
 
 ## 7. Compare statements with an earlier version
 
-This lists what a branch changes in the statements of the library and the examples: declarations removed, statements and definitions changed, and the theorems whose text is the same but which rest on a changed definition. [Reviewing changed statements](design/statement-changes.md) says why that matters and [AGENTS.md](../AGENTS.md#changed-statements) when to run it. From the repository root:
+This lists what a branch changes in the statements of the library and the examples: declarations removed, statements and definitions changed, and the theorems and definitions whose own statement is the same but rests on something that changed. [Reviewing changed statements](design/statement-changes.md) says why that matters and [AGENTS.md](../AGENTS.md#changed-statements) when to run it. From the repository root:
 
 ```sh
 work=$(mktemp -d)
 git worktree add --detach "$work/base" "$(git merge-base origin/main HEAD)"
+feijoa=.lake/build/bin/feijoa
 lake build feijoa && (cd "$work/base" && lake build feijoa)
-core() {   # core <checkout> <directory for its core>
-  (cd "$1" && for f in lib/Lib.fj examples/*.fj examples/v2/*.fj; do
-    .lake/build/bin/feijoa check --root lib --emit-v1-dir "$2" "$f" > /dev/null || echo "not accepted: $f" >&2
-  done)
-}
-core "$work/base" "$work/core-base" & core "$PWD" "$work/core-head" & wait
-python3 docs/experiments/statement-changes/compare_core.py "$work/core-base" "$work/core-head"
+core() (   # core <checkout> <directory for its core>; fails if a file is not accepted
+  cd "$1" || exit 1
+  status=0
+  for f in lib/Lib.fj $(find lib examples -name '*.fj' -not -path 'lib/statements/*' | sort); do
+    [ -e "$2/${f#lib/}" ] || "$feijoa" check --root lib --emit-v1-dir "$2" "$f" > /dev/null || status=1
+  done
+  exit $status
+)
+core "$work/base" "$work/core-base" & base=$!
+core "$PWD" "$work/core-head"; head=$?
+wait $base && [ $head = 0 ] &&
+  python3 docs/experiments/statement-changes/compare_core.py "$work/core-base" "$work/core-head"
 diff -r "$work/core-base" "$work/core-head"   # the old and new text, proofs included
 git worktree remove --force "$work/base" && rm -r "$work"
 ```
 
-If the branch changes nothing that `feijoa` is built from, skip the second build and copy `.lake/build/bin/feijoa` into the same place in the base. Printing the core takes about a minute for each version, and both run at once. A file that is not accepted is missing from the comparison, so fix it first. The list can name a theorem too many, because the script matches names as text.
+With Bazel, build with `bash scripts/bazel.sh build //:feijoa` in both places, and set `feijoa=.bazel/bin/bin/feijoa`.
+
+If the branch changes nothing that `feijoa` is built from, skip the second build and copy the program into the same place in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text.

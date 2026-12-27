@@ -1,0 +1,27 @@
+-- Two merged rewrites that the kernel accepts as equal by computation. See docs/design/statement-change-checks.md.
+module EqualByComputation
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- `nat_pow` before 42faf75
+def old_pow (n m : Nat) : Nat :=
+  match m with
+  | zero => succ zero
+  | succ k => mul n (old_pow n k)
+  end
+
+theorem same_pow : (old_pow : Nat -> Nat -> Nat) = nat_pow := <i> nat_pow
+
+-- `sub` before b2aec2e
+def old_sub (n : Nat) : Nat -> Nat :=
+  match n with
+  | zero => fun m => zero
+  | succ k => fun m =>
+      match m with
+      | zero => succ k
+      | succ j => old_sub k j
+      end
+  end
+
+theorem same_sub : (old_sub : Nat -> Nat -> Nat) = sub := <i> sub
