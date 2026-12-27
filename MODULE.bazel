@@ -16,12 +16,26 @@ lean.graph(
         "EnvAudit": "tools",
         "Feijoa": ".",
         "FeijoaTests": ".",
+        "FjCheck": "tools",
         "Main": ".",
     },
 )
 use_repo(lean, "feijoa_modules", "lean_toolchains")
 
 register_toolchains("@lean_toolchains//:all")
+
+# The .fj modules of the library and the examples, a target each.
+fj = use_extension("//bazel:fj_graph.bzl", "fj")
+fj.graph(
+    name = "fj_modules",
+    # Snapshots that scripts/verify_lib.py checks against the V1 source that feijoa emits.
+    exclude = ["lib/statements"],
+    packages = [
+        "examples",
+        "lib",
+    ],
+)
+use_repo(fj, "fj_modules")
 
 # buildifier checks and formats the Bazel files (bazel/buildifier.bzl).
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")

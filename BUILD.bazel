@@ -4,7 +4,7 @@
 # dependencies come from the `import` lines, so a new or changed import needs no edit here.
 load("@feijoa_modules//:modules.bzl", "MODULES")
 load("//bazel:buildifier.bzl", "bazel_files", "buildifier_fix", "buildifier_test")
-load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "feijoa_check_test", "output_test")
+load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "output_test")
 load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_library", "lean_modules")
 
 package(default_visibility = ["//visibility:public"])
@@ -61,6 +61,12 @@ lean_binary(
     support_interpreter = True,
 )
 
+# Runs `feijoa check` for the fj_module targets of //lib and //examples.
+lean_binary(
+    name = "fj-check",
+    main = ":FjCheck",
+)
+
 # `lake test`: the assertions run while the modules compile.
 lean_build_test(
     name = "unit_tests",
@@ -85,31 +91,11 @@ lean_build_test(
     }.items()
 ]
 
-filegroup(
-    name = "lib",
-    srcs = glob(
-        ["lib/**/*.fj"],
-        exclude = ["lib/statements/**"],
-    ),
-)
-
-# Examples that import another example.
-EXAMPLE_IMPORTS = {"examples/v2/Hopf.fj": ["examples/v2/LoopSpace.fj"]}
-
-[
-    feijoa_check_test(
-        name = "check_" + src.removeprefix("examples/").removesuffix(".fj").replace("/", "_"),
-        src = src,
-        data = EXAMPLE_IMPORTS.get(src, []),
-    )
-    for src in glob(["examples/v2/*.fj"])
-]
-
 # README quick start, step 4: a program extracted from a checked proof, run on JSON input.
 feijoa_binary(
     name = "wind_pos3",
-    src = "examples/v2/LoopSpace.fj",
     entry = "V2.LoopSpace.windDecodePos3",
+    module = "//examples:V2.LoopSpace",
 )
 
 output_test(

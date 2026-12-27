@@ -1,0 +1,12 @@
+# A target for every module of the examples, named as the module, with the files it imports as its only
+# dependencies. Building one checks it: bazel build //examples:V2.LoopSpace
+load("@fj_modules//:modules.bzl", "MODULES")
+load("//bazel:buildifier.bzl", "bazel_files")
+load("//bazel:feijoa.bzl", "fj_modules")
+
+bazel_files()
+
+fj_modules(
+    name = "modules",
+    modules = MODULES,
+)

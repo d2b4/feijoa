@@ -1,39 +1,110 @@
 """Rules that run `feijoa` itself on `.fj` files."""
 
-load("//bazel/lean:defs.bzl", "LeanInfo", "lean_binary", "lean_module", "lean_test")
+load("//bazel/lean:defs.bzl", "LeanInfo", "lean_binary", "lean_module")
 load("//bazel/lean:toolchain.bzl", "LEAN_TOOLCHAIN")
 
-_FEIJOA = "//:feijoa"
-_LIB = "//:lib"
+FjInfo = provider(
+    doc = "A `.fj` module with everything it imports.",
+    fields = {
+        "report": "The declarations that its check accepted, with their assumptions.",
+        "roots": "The `--root` directories where `feijoa` finds these modules.",
+        "src": "The module's own file.",
+        "srcs": "The files of the module and of everything it imports.",
+    },
+)
 
-def feijoa_check_test(name, src, data = []):
-    """Passes when `feijoa check --root lib` accepts `src`.
+def _root_args(ctx, roots):
+    args = ctx.actions.args()
+    args.add_all(roots, before_each = "--root")
+    return args
 
-    `data` lists the modules beside `src` that it imports. Bazel runs the check again only after a
-    change to `feijoa`, `lib/`, `src` or `data`.
-    """
-    lean_test(
-        name = name,
-        args = ["check", "--root", "lib", src],
-        binary = _FEIJOA,
-        data = [src, _LIB] + data,
+def _fj_module_impl(ctx):
+    deps = [d[FjInfo] for d in ctx.attr.deps]
+    srcs = depset([ctx.file.src], transitive = [d.srcs for d in deps])
+    roots = depset([ctx.attr.root], transitive = [d.roots for d in deps])
+    module = ctx.attr.module or ctx.label.name
+    report = ctx.actions.declare_file(module + ".checked")
+
+    args = ctx.actions.args()
+    args.add_all([ctx.executable._feijoa, report, module])
+    args.add_all(ctx.attr.allowed_assumptions, before_each = "--allow")
+    args.add("--")
+    ctx.actions.run(
+        executable = ctx.executable._check,
+        arguments = [args, _root_args(ctx, roots), ctx.file.src.path],
+        inputs = srcs,
+        outputs = [report],
+        tools = [ctx.executable._feijoa],
+        mnemonic = "FeijoaCheck",
+        progress_message = "Checking " + module,
     )
+    return [
+        DefaultInfo(files = depset([report])),
+        FjInfo(report = report, roots = roots, src = ctx.file.src, srcs = srcs),
+    ]
+
+fj_module = rule(
+    implementation = _fj_module_impl,
+    doc = """Checks one `.fj` module with `feijoa check`.
+
+The target fails to build if the check fails, or if any declaration of the module or of its imports
+rests on an axiom that `allowed_assumptions` does not name. An allowed axiom is not inherited: each
+module that rests on one says so. `fj_modules` declares these targets from the import graph.""",
+    attrs = {
+        "allowed_assumptions": attr.string_list(
+            doc = "Full names of axioms, such as V2.Demo.choice. One that nothing uses is an error.",
+        ),
+        "deps": attr.label_list(doc = "The modules it imports.", providers = [FjInfo]),
+        "module": attr.string(doc = "The name in its `module` line; by default the target's."),
+        "root": attr.string(
+            doc = "The directory where `feijoa` looks the module up, from the workspace.",
+            mandatory = True,
+        ),
+        "src": attr.label(allow_single_file = [".fj"], mandatory = True),
+        "_check": attr.label(cfg = "target", default = "//:fj-check", executable = True),
+        "_feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
+    },
+)
+
+def fj_modules(name, modules, allowed_assumptions = {}):
+    """Declares an `fj_module` for every `.fj` file of this package.
+
+    Args:
+      name: a target for all of them together.
+      modules: `MODULES` of a repository made by `fj.graph`.
+      allowed_assumptions: module name -> axioms that it may rest on.
+    """
+    own = modules[native.package_name()]
+    for module in allowed_assumptions:
+        if module not in own:
+            fail("no such module: " + module)
+    native.filegroup(name = name, srcs = own.keys())
+    for module, m in own.items():
+        fj_module(
+            name = module,
+            src = m["src"],
+            allowed_assumptions = allowed_assumptions.get(module, []),
+            root = m["root"],
+            visibility = ["//visibility:public"],
+            deps = m["deps"],
+        )
 
 def _feijoa_extract_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".lean")
+    module = ctx.attr.module[FjInfo]
     ctx.actions.run(
         executable = ctx.executable._feijoa,
         arguments = [
             "extract",
-            "--root",
-            "lib",
-            ctx.file.src.path,
+            _root_args(ctx, module.roots),
+            module.src.path,
             "--entry",
             ctx.attr.entry,
             "--output",
             out.path,
         ],
-        inputs = [ctx.file.src] + ctx.files._lib,
+        # With the report, nothing is extracted from a module whose own target fails.
+        inputs = depset([module.report], transitive = [module.srcs]),
         outputs = [out],
         mnemonic = "FeijoaExtract",
         progress_message = "Extracting " + ctx.attr.entry,
@@ -44,15 +115,14 @@ _feijoa_extract = rule(
     implementation = _feijoa_extract_impl,
     attrs = {
         "entry": attr.string(mandatory = True),
-        "src": attr.label(allow_single_file = [".fj"], mandatory = True),
-        "_feijoa": attr.label(cfg = "target", default = _FEIJOA, executable = True),
-        "_lib": attr.label(default = _LIB),
+        "module": attr.label(mandatory = True, providers = [FjInfo]),
+        "_feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
     },
 )
 
-def feijoa_binary(name, src, entry):
-    """Checks `src`, extracts `entry` as Lean source, and compiles that to a native program."""
-    _feijoa_extract(name = name + "_extracted", src = src, entry = entry)
+def feijoa_binary(name, module, entry):
+    """Extracts `entry` from the `fj_module` `module`, and compiles it to a native program."""
+    _feijoa_extract(name = name + "_extracted", entry = entry, module = module)
     lean_module(name = name + "_lean", src = name + "_extracted")
     lean_binary(name = name, main = name + "_lean")
 

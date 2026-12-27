@@ -4,7 +4,7 @@
 - `lean_module` compiles one module.
 - `lean_library` names a set of modules.
 - `lean_binary` links the modules a `main` needs.
-- `lean_test` runs a `lean_binary`; `lean_build_test` passes when its modules compile.
+- `lean_build_test` passes when its modules compile.
 """
 
 load(":toolchain.bzl", "LEAN_TOOLCHAIN")
@@ -290,21 +290,6 @@ lean_binary = rule(
     },
     executable = True,
     toolchains = [LEAN_TOOLCHAIN],
-)
-
-def _lean_test_impl(ctx):
-    exe = ctx.actions.declare_file(ctx.label.name)
-    ctx.actions.symlink(output = exe, target_file = ctx.executable.binary, is_executable = True)
-    return [DefaultInfo(executable = exe, runfiles = ctx.runfiles(ctx.files.data))]
-
-lean_test = rule(
-    implementation = _lean_test_impl,
-    doc = "Runs a `lean_binary` with `args`; passes when it exits with 0.",
-    attrs = {
-        "binary": attr.label(cfg = "target", executable = True, mandatory = True),
-        "data": attr.label_list(allow_files = True),
-    },
-    test = True,
 )
 
 def _lean_build_test_impl(ctx):
