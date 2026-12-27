@@ -17,8 +17,16 @@ fi
 echo "    OK: $actual_ver"
 
 echo "==> [2/7] Building the mainline targets (Feijoa, feijoa, FeijoaCost), with warnings as errors"
-# The rule lean_module turns each compiler warning into an error, so a build has none.
 bash scripts/bazel.sh build //:Feijoa //:feijoa //:FeijoaCost
+# Every compilation must have the option that makes a warning an error, or a warning would pass here.
+bash scripts/bazel.sh aquery 'mnemonic(LeanCompile, deps(//:lean_env))' 2> /dev/null | python3 -c '
+import re, sys
+actions = [a for a in re.split(r"(?m)^(?=action )", sys.stdin.read()) if "Mnemonic: LeanCompile" in a]
+lax = [a.splitlines()[0] for a in actions if "-DwarningAsError=true" not in a]
+if lax or not actions:
+    sys.exit(f"ERROR: {len(lax)} of {len(actions)} Lean compilations let warnings pass: {lax[:5]}")
+print(f"    OK: warnings are errors in all {len(actions)} Lean compilations")
+'
 
 echo "==> [3/7] Running unit and negative test suite (//:unit_tests)"
 bash scripts/bazel.sh test //:unit_tests
@@ -919,7 +927,10 @@ else
     env_audit_out=$(feijoa_audit)
 fi
 echo "$env_audit_out"
-python3 - --check-audit-coverage "$env_audit_out" <<'PY'
+# The main module of each program, except the tools and the extracted demonstration.
+program_mains=$(bash scripts/bazel.sh query --noshow_progress \
+  'labels(main, kind(lean_binary, //:all) except set(//:feijoa-audit //:fj-check //:wind_pos3))' 2> /dev/null)
+python3 - --check-audit-coverage "$env_audit_out" "$program_mains" <<'PY'
 import json, pathlib, re, subprocess, sys
 
 audit_out = sys.argv[2]
@@ -929,14 +940,19 @@ if not m:
     sys.exit(1)
 audited = {s.strip() for s in m.group(1).split(",") if s.strip()}
 
-# It must load the roots of the mainline, every cost module, and through their imports every other
-# module under Feijoa/, so that no source file goes unaudited.
+# It must load the roots of the mainline with the main module of each program, every cost module, and
+# through their imports every other module under Feijoa/ but the experiments, which nothing may import.
 def name(p: pathlib.Path) -> str:
     return ".".join(p.with_suffix("").parts)
 
-sources = {name(p): p for p in sorted(pathlib.Path("Feijoa").rglob("*.lean"))}
+programs = {label.split(":")[-1] for label in sys.argv[3].split()}
+if "Main" not in programs:
+    print(f"ENV AUDIT COVERAGE FAILED: Main is not among the main modules of the programs: {sorted(programs)}", file=sys.stderr)
+    sys.exit(1)
+roots = {"Feijoa", "Feijoa.Audit"} | programs
+sources = {name(p): p for p in sorted(pathlib.Path("Feijoa").rglob("*.lean")) if "Experiments" not in p.parts}
 cost = {m for m in sources if m.startswith("Feijoa.Cost.")}
-errors = [f"feijoa-audit default run did not load '{m}'" for m in sorted(({"Feijoa", "Feijoa.Audit", "Main"} | cost) - audited)]
+errors = [f"feijoa-audit default run did not load '{m}'" for m in sorted((roots | cost) - audited)]
 if not cost:
     errors.append("found no module under Feijoa/Cost")
 
@@ -953,7 +969,7 @@ while todo:
         loaded.add(m)
         todo += imports.get(m, [])
 errors += [f"feijoa-audit default run does not reach '{m}'; import it from Feijoa.lean" for m in sorted(sources.keys() - loaded)
-           if m not in cost and m not in ("Feijoa", "Feijoa.Audit", "Main")]
+           if m not in cost and m not in roots]
 
 if errors:
     print("ENV AUDIT COVERAGE FAILED:", file=sys.stderr)
@@ -1095,6 +1111,30 @@ for f in sorted(dec_dir.iterdir()) if dec_dir.is_dir() else []:
 for n, places in sorted(adr_defs.items()):
     if len(places) > 1:
         errors.append(f"ADR-{n:02d} is defined more than once: {', '.join(places)}")
+
+# docs/design/surface-grammar.md lists the reserved words, which the two lexers define. A lexer arm
+# spells a word as the characters after a prefix: none, 'B' under `match rest with`, or 'c', 'B'
+# under `match rest2 with`.
+grammar = pathlib.Path("docs/design/surface-grammar.md")
+if grammar.is_file():
+    lexed, arms = set(), 0
+    for lexer in ("Feijoa/Frontend/Lexer.lean", "Feijoa/Frontend/V2/Lexer.lean"):
+        prefix = ""
+        for line in pathlib.Path(lexer).read_text(encoding='utf-8').splitlines():
+            m = re.match(r"\s*\| '(\w)' => match (rest2?) with", line)
+            if m:
+                prefix = ("c" if m.group(2) == "rest2" else "") + m.group(1)
+            arms += line.count("=> .kw")
+            for chars in re.findall(r"\[((?:'\w'(?:, )?)*)\] => \.kw", line):
+                lexed.add(prefix + "".join(re.findall(r"'(\w)'", chars)))
+    section = re.search(r'(?ms)^### Reserved keywords$(.*?)^#', grammar.read_text(encoding='utf-8'))
+    listed = set(re.findall(r'`(\w+)`', section.group(1))) if section else set()
+    if len(lexed) != arms or not lexed:
+        errors.append(f"{grammar}: read {len(lexed)} reserved words from {arms} lexer arms; update this check to the lexers' layout")
+    for w in sorted(lexed - listed):
+        errors.append(f"{grammar}: reserved word '{w}' of the lexers is not listed under 'Reserved keywords'")
+    for w in sorted(listed - lexed):
+        errors.append(f"{grammar}: '{w}' is listed under 'Reserved keywords' but no lexer reserves it")
 
 if errors:
     print("MARKDOWN LINK / ANCHOR AUDIT FAILED:", file=sys.stderr)

@@ -83,7 +83,7 @@ Three properties follow from that, and a change to the rules should keep them:
 
 1. **An edit stops spreading where Lean's output stops changing.** A `module` file receives only the public `.olean` of its imports. After an edit that leaves that file the same, such as a comment or a proof, its importers are not compiled again. An ordinary file reads its imports' private data and is.
 2. **A file that a module reads but does not declare is an error.** The sandbox hides it. `include_str` files are listed in `data` in the root [BUILD.bazel](../BUILD.bazel).
-3. **The outputs are what Lake 5 would make.** The setup file and the compiler flags are those that it passes, including the package name in native symbols. [All 953 files were identical](../docs/research-log/2026-12-27-merge-checks-on-bazel.md) when Lake was removed.
+3. **The flags are those that Lake 5 passed**, including the package name in native symbols, so that measurements from before and after its removal can be compared. [All 953 compiled files were identical](../docs/research-log/2026-12-27-merge-checks-on-bazel.md) then. No test checks this any more.
 
 Every Lean module is compiled with warnings as errors, as gate `[2/7]` of `scripts/verify.sh` requires of the mainline targets.
 

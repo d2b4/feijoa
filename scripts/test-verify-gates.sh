@@ -21,7 +21,7 @@ m_gate5 = re.search(
     flags=re.S,
 )
 m_gate5_cov = re.search(
-    r'python3 - --check-audit-coverage "\$env_audit_out" <<\'PY\'\n(.*?)\nPY\n',
+    r'python3 - --check-audit-coverage "\$env_audit_out" "\$program_mains" <<\'PY\'\n(.*?)\nPY\n',
     verify_src,
     flags=re.S,
 )
@@ -94,9 +94,9 @@ def run_gate5(cwd):
         text=True,
     )
 
-def run_gate5_cov(cwd, env_audit_out):
+def run_gate5_cov(cwd, env_audit_out, program_mains="//:Main"):
     return subprocess.run(
-        [sys.executable, "-c", gate5_cov_code, "--check-audit-coverage", env_audit_out],
+        [sys.executable, "-c", gate5_cov_code, "--check-audit-coverage", env_audit_out, program_mains],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -659,6 +659,14 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate5_cov(cov_tree, "    OK: Cost audit: skipped\n"),
                 "could not parse audited module list",
                 "Gate 5 rejects missing feijoa-audit module summary line")
+    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods), "//:Main\n//:Main2"), "did not load 'Main2'",
+                "Gate 5 rejects a second program that the audit does not load")
+    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods), ""), "Main is not among the main modules",
+                "Gate 5 rejects an empty list of programs")
+    trial = cov_tree / "Feijoa/Experiments/Probe/Trial.lean"
+    trial.parent.mkdir(parents=True)
+    trial.write_text("")
+    expect_ok(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), "Gate 5 leaves experiments out")
     (cov_tree / "Feijoa/Extra.lean").write_text("")
     # Only a comment names it, so it is still not imported.
     (cov_tree / "Feijoa/Sub/B.lean").write_text("/-\nimport Feijoa.Extra\n-/\n")
@@ -713,6 +721,29 @@ with tempfile.TemporaryDirectory() as tmp:
         expect_fail(run_gate7(troot), needle, f"per-entry docs: {rel}")
         (troot / rel).unlink()
     expect_ok(run_gate7(troot), "Gate 7 baseline after per-entry negatives")
+
+    # 9a'. Gate [7/7]: the grammar's reserved words are the lexers' reserved words
+    (troot / "docs/design").mkdir()
+    (troot / "Feijoa/Frontend/V2").mkdir(parents=True, exist_ok=True)
+    lexer, lexer2 = troot / "Feijoa/Frontend/Lexer.lean", troot / "Feijoa/Frontend/V2/Lexer.lean"
+    grammar = troot / "docs/design/surface-grammar.md"
+    lexer_ok = (
+        "    | 'U' => match rest with\n      | [] => .kwU\n      | ['n', 'i', 't'] => .kwUnit\n"
+        "        | 'B' => match rest2 with | ['o', 'o', 'l'] => .kwCBool | _ => .ident cs\n")
+    grammar_ok = "# Grammar\n\n### Reserved keywords\n\n- `U`, `Unit`, `cBool`, `let`\n\n### Contextual\n\n`max`\n"
+    lexer.write_text(lexer_ok)
+    lexer2.write_text("  | ['l', 'e', 't'] => .kwLet\n")
+    grammar.write_text(grammar_ok)
+    expect_ok(run_gate7(troot), "Gate 7 reserved words baseline")
+    grammar.write_text(grammar_ok.replace("`cBool`, ", ""))
+    expect_fail(run_gate7(troot), "reserved word 'cBool' of the lexers is not listed", "Gate 7 rejects a missing reserved word")
+    grammar.write_text(grammar_ok.replace("`let`", "`let`, `max`"))
+    expect_fail(run_gate7(troot), "'max' is listed under 'Reserved keywords' but no lexer reserves it", "Gate 7 rejects an extra reserved word")
+    grammar.write_text(grammar_ok)
+    lexer.write_text(lexer_ok + "      | 'x' :: _ => .kwXy\n")
+    expect_fail(run_gate7(troot), "update this check to the lexers' layout", "Gate 7 rejects a lexer arm it cannot read")
+    for f in (lexer, lexer2, grammar):
+        f.unlink()
 
     # 9b. Gate [7/7] negative: a PoC report that does not say whether its code can be replayed
     (troot / "docs/experiments/poc2-noreplay.md").write_text("# PoC 2\n\n- **Artifact:** ephemeral spike\n")

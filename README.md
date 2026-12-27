@@ -88,7 +88,7 @@ Fragments `F1`–`F6b`, `V1`/`V2`/`V3`, and Phase 8 hardening (set quotients and
 
 ### What an acceptance means
 
-`feijoa check` checks a core module that matches the written text on names, binders and explicit arguments; terms you leave out, such as implicit arguments, are chosen by the elaborator. `feijoa check --emit-v1` prints that module, which is the statement of record; it is for reading, and Feijoa does not read it back ([ADR-27](docs/decisions/adr-27-no-core-text-format-no-disk-cache.md)). A full-repository review on 2026-11-26 found and this repository has since closed two ways in which that module could differ from the text through variable capture; they and the remaining limits are listed in [docs/capability-map.md §4](docs/capability-map.md#4-open-defects).
+`feijoa check` checks a core module that matches the written text on names, binders and explicit arguments; terms you leave out, such as implicit arguments, are chosen by the elaborator. `feijoa check --emit-v1` prints that module, which is the statement of record; it is for reading, and Feijoa does not read it back ([ADR-27](docs/decisions/adr-27-no-core-text-format-no-disk-cache.md)). A full-repository review on 2026-11-26 found and this repository has since closed two ways in which that module could differ from the text through variable capture ([docs/defect-history.md](docs/defect-history.md), `D4` and `D5`). [docs/capability-map.md §4](docs/capability-map.md#4-open-defects) lists the open defects and the remaining limits.
 
 *Untrusted input:* `--fuel` bounds recursion depth, not time. Use `--timeout-ms N` when checking files you did not write.
 

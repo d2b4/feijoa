@@ -1,0 +1,170 @@
+-- Ported from Quince: theories/Combinatorics/NatDivModCancel.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Nat.Division, lines 506-677, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Further laws of division and remainder of natural numbers: cancelling a common factor, dividing a
+-- product, iterated division, the remainder of a product, moving a divisor across a path, and
+-- divisibility of quotients. Statements are Quince's, in its order.
+
+module Combinatorics.NatDivModCancel
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Combinatorics.NatDivides
+import Combinatorics.NatDivMod
+import Combinatorics.NatDivModLaws
+
+-- 1. Further properties of division and modulo
+
+-- The specification of `n / m` and `n mod m` multiplied by `k`.
+theorem nat_mul_div_mod_spec (n m k : Nat) :
+    add (mul (mul k m) (nat_div n m)) (mul k (nat_mod n m)) = mul k n :=
+  trans (ap (fun (t : Nat) => add t (mul k (nat_mod n m))) (nat_mul_assoc k m (nat_div n m)))
+    (trans (sym (nat_dist_l k (mul m (nat_div n m)) (nat_mod n m)))
+      (ap (fun (t : Nat) => mul k t) (sym (nat_div_mod_spec n m))))
+
+-- We can cancel common factors on the left in a division.
+theorem nat_div_cancel_mul_l (n m k : Nat) (kp : lt zero k) :
+    nat_div (mul k n) (mul k m) = nat_div n m :=
+  match m with
+  | zero => ap (fun (t : Nat) => nat_div (mul k n) t) (nat_mul_zero_r k)
+  | succ m0 =>
+      nat_div_unique (mul k n) (mul k (succ m0)) (nat_div n (succ m0)) (mul k (nat_mod n (succ m0)))
+        (nat_mul_l_strictly_monotone k kp (nat_mod n (succ m0)) (succ m0)
+          (nat_mod_lt_r n (succ m0) tt))
+        (nat_mul_div_mod_spec n (succ m0) k)
+  end
+
+-- We can cancel common factors on the right in a division.
+theorem nat_div_cancel_mul_r (n m k : Nat) (kp : lt zero k) :
+    nat_div (mul n k) (mul m k) = nat_div n m :=
+  trans (<i> nat_div ((nat_mul_comm n k) @ i) ((nat_mul_comm m k) @ i))
+    (nat_div_cancel_mul_l n m k kp)
+
+-- We can swap the order of division and multiplication on the left under certain conditions.
+theorem nat_div_mul_l (n m k : Nat) :
+    NatDivides m n -> mul k (nat_div n m) = nat_div (mul k n) m :=
+  match m with
+  | zero => fun h => nat_mul_zero_r k
+  | succ m0 => fun h =>
+      sym (nat_div_unique (mul k n) (succ m0) (mul k (nat_div n (succ m0))) zero tt
+        (trans (nat_add_zero_r (mul (succ m0) (mul k (nat_div n (succ m0)))))
+          (trans (nat_mul_swap (succ m0) k (nat_div n (succ m0)))
+            (ap (fun (t : Nat) => mul k t) (nat_mul_div_cancel_l (succ m0) n h)))))
+  end
+
+-- We can swap the order of division and multiplication on the right under certain conditions.
+theorem nat_div_mul_r (n m k : Nat) (h : NatDivides m n) :
+    mul (nat_div n m) k = nat_div (mul n k) m :=
+  trans (nat_mul_comm (nat_div n m) k)
+    (trans (nat_div_mul_l n m k h) (ap (fun (t : Nat) => nat_div t m) (nat_mul_comm k n)))
+
+theorem nat_div_sub_mod (n m : Nat) : nat_div n m = nat_div (sub n (nat_mod n m)) m :=
+  match m with
+  | zero => <i> zero
+  | succ m0 =>
+      sym (trans (ap (fun (t : Nat) => nat_div t (succ m0)) (nat_div_mod_spec_prime_prime n (succ m0)))
+            (nat_div_mul_cancel_l (succ m0) (nat_div n (succ m0)) tt))
+  end
+
+-- The case of `nat_div_div_l` with positive divisors.
+theorem nat_div_div_l_pos (n m k : Nat) (mp : lt zero m) (kp : lt zero k) :
+    nat_div (nat_div n m) k = nat_div n (mul m k) :=
+  let q : Nat := nat_div n (mul m k) in
+  let r : Nat := nat_mod n (mul m k) in
+  let mkp : lt zero (mul m k) := nat_mul_r_strictly_monotone k kp zero m mp in
+  nat_div_unique (nat_div n m) k q (nat_div r m)
+    (transport (fun (t : Nat) => lt (nat_div r m) t) (nat_div_mul_cancel_l m k mp)
+      (@nat_div_strictly_monotone_r r (mul m k) zero m mp
+        (nat_mod_lt_r n (mul m k) mkp) (nat_divides_mul_l_prime m k)))
+    (trans (sym (nat_div_mul_add_cancel_l m (mul k q) r mp))
+      (ap (fun (t : Nat) => nat_div t m)
+        (trans (ap (fun (t : Nat) => add t r) (sym (nat_mul_assoc m k q)))
+          (sym (nat_div_mod_spec n (mul m k))))))
+
+-- Dividing a quotient is the same as dividing by the product of the divisors.
+theorem nat_div_div_l (n m k : Nat) : nat_div (nat_div n m) k = nat_div n (mul m k) :=
+  match k with
+  | zero => ap (fun (t : Nat) => nat_div n t) (sym (nat_mul_zero_r m))
+  | succ k0 =>
+      match m with
+      | zero => nat_div_zero_l (succ k0)
+      | succ m0 => nat_div_div_l_pos n (succ m0) (succ k0) tt tt
+      end
+  end
+
+-- Dividing a number by a quotient is the same as dividing the product of the number with the
+-- denominator of the quotient by the numerator of the quotient.
+theorem nat_div_div_r (n m k : Nat) :
+    NatDivides k m -> nat_div n (nat_div m k) = nat_div (mul n k) m :=
+  match k with
+  | zero => fun h =>
+      sym (trans (ap (fun (t : Nat) => nat_div t m) (nat_mul_zero_r n)) (nat_div_zero_l m))
+  | succ k0 => fun h =>
+      trans (ap (fun (t : Nat) => nat_div n t)
+              (trans (ap (fun (t : Nat) => nat_div t (succ k0)) (sym (snd h)))
+                (nat_div_mul_cancel_r (fst h) (succ k0) tt)))
+        (trans (sym (nat_div_cancel_mul_r n (fst h) (succ k0) tt))
+          (ap (fun (t : Nat) => nat_div (mul n (succ k0)) t) (snd h)))
+  end
+
+-- A variant of `nat_div_div_r` without the divisibility assumption, by modifying `m` to become
+-- divisible.
+theorem nat_div_div_r_prime (n m k : Nat) :
+    nat_div n (nat_div m k) = nat_div (mul n k) (sub m (nat_mod m k)) :=
+  trans (ap (fun (t : Nat) => nat_div n t) (nat_div_sub_mod m k))
+    (nat_div_div_r n (sub m (nat_mod m k)) k (nat_divides_sub_mod k m))
+
+-- We can cancel common factors on the left in a modulo.
+theorem nat_mod_mul_l (n m k : Nat) : nat_mod (mul k n) (mul k m) = mul k (nat_mod n m) :=
+  match k with
+  | zero => <i> zero
+  | succ k0 =>
+      match m with
+      | zero => ap (fun (t : Nat) => nat_mod (mul (succ k0) n) t) (nat_mul_zero_r (succ k0))
+      | succ m0 =>
+          nat_mod_unique (mul (succ k0) n) (mul (succ k0) (succ m0)) (nat_div n (succ m0))
+            (mul (succ k0) (nat_mod n (succ m0)))
+            (nat_mul_l_strictly_monotone (succ k0) tt (nat_mod n (succ m0)) (succ m0)
+              (nat_mod_lt_r n (succ m0) tt))
+            (nat_mul_div_mod_spec n (succ m0) (succ k0))
+      end
+  end
+
+-- We can cancel common factors on the right in a modulo.
+theorem nat_mod_mul_r (n m k : Nat) : nat_mod (mul n k) (mul m k) = mul (nat_mod n m) k :=
+  trans (<i> nat_mod ((nat_mul_comm n k) @ i) ((nat_mul_comm m k) @ i))
+    (trans (nat_mod_mul_l n m k) (nat_mul_comm k (nat_mod n m)))
+
+-- We can move a divisor from the right to become a factor on the left of an equation.
+theorem nat_div_moveL_nV (n m k : Nat) (h : lt zero k) (p : mul n k = m) : n = nat_div m k :=
+  trans (sym (nat_div_mul_cancel_r n k h)) (ap (fun (t : Nat) => nat_div t k) p)
+
+theorem nat_div_moveR_nV (n m k : Nat) (h : lt zero k) (p : n = mul m k) : nat_div n k = m :=
+  trans (ap (fun (t : Nat) => nat_div t k) p) (nat_div_mul_cancel_r m k h)
+
+-- In the next three, a divisibility carries its quotient.
+def nat_divides_l_div (n m l : Nat) (h1 : lt zero m) (h2 : NatDivides m n)
+    (h3 : NatDivides n (mul l m)) : NatDivides (nat_div n m) l :=
+  (fst h3,
+   trans (nat_div_mul_l n m (fst h3) h2) (nat_div_moveR_nV (mul (fst h3) n) l m h1 (snd h3)))
+
+def nat_divides_r_div (n m l : Nat) : NatDivides (mul n l) m -> NatDivides n (nat_div m l) :=
+  match l with
+  | zero => fun h => nat_divides_zero_r n
+  | succ l0 => fun h =>
+      (fst h,
+       nat_div_moveL_nV (mul (fst h) n) m (succ l0) tt
+         (trans (nat_mul_assoc (fst h) n (succ l0)) (snd h)))
+  end
+
+def nat_divides_l_mul (n m l : Nat) (h : NatDivides l m) (d : NatDivides n (nat_div m l)) :
+    NatDivides (mul n l) m :=
+  (fst d,
+   trans (sym (nat_mul_assoc (fst d) n l))
+     (trans (ap (fun (t : Nat) => mul t l) (snd d)) (nat_mul_div_cancel_r l m h)))
+
+-- 2. Examples
+
+theorem nat_div_div_example : nat_div (nat_div 100 5) 4 = nat_div 100 (mul 5 4) := <i> 5
+
+theorem nat_mod_mul_example : nat_mod (mul 7 3) 3 = zero := <i> zero

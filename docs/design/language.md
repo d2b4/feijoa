@@ -14,7 +14,9 @@ This document describes the front end in the three stages in which it was built:
 
 ## Stage `V1`: Grammar of the printed core language
 
-The grammar below predates `F6`. The `F6a`/`F6b` forms (`Quot`, `cQuot`, `quotIn`, `quotEq`, `quotTrunc`, `quotRec`, `Pushout`, `cPushout`, `inlP`, `inrP`, `glueP`, `pushoutRec`) follow the same pattern; [rule-sheet.md §8](rule-sheet.md) states their rules, and `Feijoa/Frontend/V2/Parser.lean` is authoritative for the syntax Feijoa reads.
+For the surface language that authors write, see [surface-grammar.md](surface-grammar.md).
+
+The grammar below predates `F6`. The `F6a`/`F6b` forms (`Quot`, `cQuot`, `quotIn`, `quotEq`, `quotTrunc`, `quotRec`, `Pushout`, `cPushout`, `inlP`, `inrP`, `glueP`, `pushoutRec`) follow the same pattern; [rule-sheet.md §8](rule-sheet.md) states their rules, and `Feijoa/Frontend/V2/PrettyV1.lean` is the printer.
 
 Feijoa prints this syntax with `--emit-v1` and does not read it, and no theorem ties the printed text to the grammar ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). The core language has a small, auditable elaboration relation (`ElaboratesDecl`). Every binder carries its type, eliminators name their motives explicitly, and syntax maps almost 1-to-1 to [rule-sheet.md](rule-sheet.md).
 
