@@ -5,6 +5,7 @@
 load("@feijoa_modules//:modules.bzl", "MODULES")
 load("//bazel:buildifier.bzl", "bazel_files", "buildifier_fix", "buildifier_test")
 load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "output_test")
+load("//bazel:gate_test.bzl", "gate_test")
 load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_env", "lean_library", "lean_modules")
 
 package(default_visibility = ["//visibility:public"])
@@ -122,6 +123,40 @@ lean_env(
         "feijoa-audit",
     ],
 )
+
+# Gate [6/7] of scripts/verify.sh.
+[
+    gate_test(
+        name = name + "_test",
+        timeout = "long",
+        data = glob([
+            "tests/**",
+            "tools/*.py",
+        ]) + data + [
+            "//examples:srcs",
+            "//lib:srcs",
+        ],
+        modules = modules,
+        script = "tests/{}.sh".format(name),
+        # They use every core, and some of their checks have a time limit, so nothing runs beside them.
+        tags = ["cpu:4"],
+    )
+    for name, data, modules in [
+        (
+            "boundaries",
+            [
+                "scripts/bench.sh",
+                "scripts/compare-builds.py",
+            ],
+            [],
+        ),
+        (
+            "extraction",
+            ["Feijoa/Extract/Runtime.lean"],
+            ["Feijoa.Extract"],
+        ),
+    ]
+]
 
 bazel_files()
 

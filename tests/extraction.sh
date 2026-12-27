@@ -3,6 +3,15 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Without a build in .lake, Bazel builds what this needs and runs this script again on it.
+if [[ "${1:-}" != "--list" && ! -e .lake && ! -L .lake ]]; then
+  if [[ -n "${FEIJOA_BIN_OVERRIDE:-}" ]]; then
+    echo "ERROR: FEIJOA_BIN_OVERRIDE needs a build in .lake; without one this tests the program that Bazel builds" >&2
+    exit 2
+  fi
+  exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:extraction_test
+fi
+
 if [[ $# -gt 0 ]]; then
   if [[ $# -eq 1 && "$1" == "--list" ]]; then
     python3 - <<'PY'

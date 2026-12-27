@@ -3,6 +3,12 @@ load(":buildifier.bzl", "bazel_files")
 
 bazel_files()
 
+# For gate_test.bzl.
+exports_files([
+    "gate_test.sh",
+    "lake/lake",
+])
+
 python_test(
     name = "profile_summary_test",
     src = "profile_summary_test.py",
