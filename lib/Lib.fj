@@ -127,3 +127,4 @@ import Reals.MinMax
 import Reals.AbsTriangle
 import Reals.Dist
 import Reals.Clamp
+import Analysis.Sequences
