@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds with Bazel and runs the gates of scripts/verify.sh on the result, with Lake absent.
-# scripts/verify.sh starts this by itself in a checkout that has no .lake.
+# scripts/verify.sh starts this by itself in a checkout that has no .lake. With arguments, it runs
+# that command on the build instead.
 #
 # The gates look for the build in .lake/build and call `lake`. So this builds with Bazel, links the
 # result into a .lake of its own, and puts bazel/lake/lake first on the PATH. It refuses to run where
@@ -48,4 +49,8 @@ done
 ln -s "$root/bazel/lake/lake" "$scratch/lake"
 export PATH="$scratch:$PATH"
 
-bash scripts/verify.sh
+if [[ $# -gt 0 ]]; then
+  "$@"
+else
+  bash scripts/verify.sh
+fi

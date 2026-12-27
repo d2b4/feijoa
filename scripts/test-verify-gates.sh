@@ -3,6 +3,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Without a build in .lake, run this on a Bazel build, as scripts/verify.sh does.
+if [[ -z "${FEIJOA_BAZEL_ROOT:-}" && ! -e .lake && ! -L .lake ]]; then
+  exec bash scripts/verify-bazel.sh bash scripts/test-verify-gates.sh
+fi
+
 python3 - <<'PY'
 import pathlib, re, shutil, subprocess, sys, tempfile
 
@@ -794,6 +799,27 @@ with tempfile.TemporaryDirectory() as tmp:
     CHECKS[0] += 1
     assert r_sh.returncode != 0 and "unexpected end of file" in r_sh.stderr, \
         f"Gate 7 bash -n failed to reject shell syntax error (rc={r_sh.returncode}): {r_sh.stderr}"
+
+    # 11c. The gate's own loop reads every script, not only the first: it passes on good scripts, and
+    # rejects a syntax error in the last script of each directory it names.
+    sh_loop = re.search(r"^for f in scripts/\*\.sh .*?^done$", verify_src, flags=re.M | re.S)
+    assert sh_loop, "scripts/verify.sh no longer has the loop that syntax-checks shell scripts"
+    shroot = troot / "sh_loop"
+    sh_files = ["scripts/a.sh", "scripts/b.sh", "tests/a.sh", "tests/b.sh", "bazel/a.sh", "bazel/b.sh", "bazel/lake/lake"]
+    for name in sh_files:
+        (shroot / name).parent.mkdir(parents=True, exist_ok=True)
+        (shroot / name).write_text("true\n")
+    for broken in [None, "scripts/b.sh", "tests/b.sh", "bazel/b.sh", "bazel/lake/lake"]:
+        if broken:
+            (shroot / broken).write_text("if true; then\n")
+        r_loop = subprocess.run(["bash", "-e", "-c", sh_loop.group(0)], cwd=shroot, capture_output=True, text=True)
+        CHECKS[0] += 1
+        if broken:
+            assert r_loop.returncode != 0 and r_loop.stderr.startswith(f"{broken}: "), \
+                f"Gate 7 did not reject the syntax error in {broken} (rc={r_loop.returncode}): {r_loop.stderr}"
+            (shroot / broken).write_text("true\n")
+        else:
+            assert r_loop.returncode == 0, f"Gate 7 rejected good shell scripts: {r_loop.stderr}"
 
 # 12. Feijoa/Audit.lean's rfl check (issue #387), run as committed on fixtures in core Lean. Each
 # block below is the committed check with its name list replaced: the positive names must be logged

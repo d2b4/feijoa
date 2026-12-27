@@ -1015,8 +1015,13 @@ lake exe feijoa-audit --cbv-probe
 bash scripts/test-verify-gates.sh
 
 echo "==> [6/7] Running native extraction integration test (tests/extraction.sh) and boundary/parity tests (tests/boundaries.sh)"
-bash tests/extraction.sh
-bash tests/boundaries.sh
+if [[ -n "${FEIJOA_BAZEL_ROOT:-}" ]]; then
+  # Bazel runs the same two scripts, or reuses a pass if none of their inputs changed since.
+  bash scripts/bazel.sh test --test_output=errors //:extraction_test //:boundaries_test
+else
+  bash tests/extraction.sh
+  bash tests/boundaries.sh
+fi
 
 echo "==> [7/7] Checking git diff hygiene, Markdown links/anchors, Python bridge syntax, and the library gate self-test"
 git diff --check
@@ -1154,8 +1159,11 @@ print(f"    OK: Audited {len(md_files)} Markdown files (0 dead links, 0 broken a
 PY
 PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py scripts/*.py
 echo "    OK: Python scripts syntax-checked (tools/*.py, scripts/*.py)"
-bash -n scripts/*.sh tests/*.sh
-echo "    OK: Shell scripts syntax-checked (scripts/*.sh, tests/*.sh)"
+# One at a time: bash reads only the first file it is given, and takes the others as arguments.
+for f in scripts/*.sh tests/*.sh bazel/*.sh bazel/lake/lake; do
+  bash -n "$f"
+done
+echo "    OK: Shell scripts syntax-checked (scripts/*.sh, tests/*.sh, bazel/*.sh, bazel/lake/lake)"
 # The library gate (scripts/verify_lib.py via scripts/verify-lib.sh) checks lib/ separately; its
 # self-test runs here so the gate keeps failing for the right reasons as the front end changes (M12.1).
 bash scripts/verify-lib.sh --self-test

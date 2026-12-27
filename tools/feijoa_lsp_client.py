@@ -90,13 +90,14 @@ def find_feijoa_binary(explicit: Optional[str] = None) -> str:
         )
     candidates: List[Optional[str]] = [
         str(repo_root_from_tools() / ".lake" / "build" / "bin" / "feijoa"),
+        str(repo_root_from_tools() / ".bazel" / "bin" / "bin" / "feijoa"),
         shutil.which("feijoa"),
     ]
     for c in candidates:
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
             return os.path.abspath(c)
     raise FileNotFoundError(
-        "feijoa binary not found; build it with `lake build feijoa:exe` or set FEIJOA_BIN"
+        "feijoa binary not found; build it with `bash scripts/bazel.sh build //:feijoa` or set FEIJOA_BIN"
     )
 
 
