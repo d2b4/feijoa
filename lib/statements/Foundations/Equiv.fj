@@ -125,6 +125,9 @@ def trans_sym_l_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) ->
 def trans_assoc_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (w : El A) -> Pi (p : PathP (_. El A) x y) -> Pi (q : PathP (_. El A) y z) -> Pi (r : PathP (_. El A) z w) -> PathP (_. PathP (_. El A) x w) ((((((trans.{u} A) x) z) w) ((((((trans.{u} A) x) y) z) p) q)) r) ((((((trans.{u} A) x) y) w) p) ((((((trans.{u} A) y) z) w) q) r)) :=
   Foundations.Equiv.trans_assoc.{u}
 
+def ap_trans_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (p : PathP (_. El A) x y) -> Pi (q : PathP (_. El A) y z) -> PathP (_. PathP (_. El B) (f x) (f z)) ((((((ap.{u, v} A) B) f) x) z) ((((((trans.{u} A) x) y) z) p) q)) ((((((trans.{v} B) (f x)) (f y)) (f z)) ((((((ap.{u, v} A) B) f) x) y) p)) ((((((ap.{u, v} A) B) f) y) z) q)) :=
+  Foundations.Equiv.ap_trans.{u, v}
+
 def trans_cancel_r_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (p : PathP (_. El A) x y) -> Pi (q : PathP (_. El A) x y) -> Pi (r : PathP (_. El A) y z) -> Pi (h : PathP (_. PathP (_. El A) x z) ((((((trans.{u} A) x) y) z) p) r) ((((((trans.{u} A) x) y) z) q) r)) -> PathP (_. PathP (_. El A) x y) p q :=
   Foundations.Equiv.trans_cancel_r.{u}
 

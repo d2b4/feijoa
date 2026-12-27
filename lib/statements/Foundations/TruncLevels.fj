@@ -1,0 +1,28 @@
+-- Kernel-checked V1 statement snapshot for Foundations.TruncLevels
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.TruncLevels
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.TruncLevels
+
+def trunc_index_reviewed : U 0 :=
+  Foundations.TruncLevels.trunc_index
+
+def minus_two_reviewed : El trunc_index :=
+  Foundations.TruncLevels.minus_two
+
+def trunc_S_reviewed : Pi (n : El trunc_index) -> El trunc_index :=
+  Foundations.TruncLevels.trunc_S
+
+def IsTrunc_reviewed.{u} : Pi (n : El trunc_index) -> Pi (_ : U u) -> U u :=
+  Foundations.TruncLevels.IsTrunc.{u}
+
+def istrunc_retract_reviewed.{u, v} : Pi (n : El trunc_index) -> Pi (A : U u) -> Pi (B : U v) -> Pi (_ : El ((Retract.{u, v} A) B)) -> Pi (_ : El ((IsTrunc.{v} n) B)) -> El ((IsTrunc.{u} n) A) :=
+  Foundations.TruncLevels.istrunc_retract.{u, v}
+
+def istrunc_unit_reviewed.{u} : Pi (n : El trunc_index) -> El ((IsTrunc.{u} n) (cUnit u)) :=
+  Foundations.TruncLevels.istrunc_unit.{u}
+
+def istrunc_prod_reviewed.{u, v} : Pi (n : El trunc_index) -> Pi (A : U u) -> Pi (B : U v) -> Pi (_ : El ((IsTrunc.{u} n) A)) -> Pi (_ : El ((IsTrunc.{v} n) B)) -> El ((IsTrunc.{max u v} n) (cSigma (_ : A) * B)) :=
+  Foundations.TruncLevels.istrunc_prod.{u, v}

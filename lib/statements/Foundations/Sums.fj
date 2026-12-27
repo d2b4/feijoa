@@ -1,0 +1,38 @@
+-- Kernel-checked V1 statement snapshot for Foundations.Sums
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.Sums
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Equiv
+import Foundations.Sums
+
+def functor_sum_reviewed.{a, a2, b, b2} : Pi (A : U a) -> Pi (A2 : U a2) -> Pi (B : U b) -> Pi (B2 : U b2) -> Pi (f : Pi (_ : El A) -> El A2) -> Pi (g : Pi (_ : El B) -> El B2) -> Pi (s : Sum (El A) (El B)) -> Sum (El A2) (El B2) :=
+  Foundations.Sums.functor_sum.{a, a2, b, b2}
+
+def equiv_functor_sum_prime_reviewed.{a, a2, b, b2} : Pi (A : U a) -> Pi (A2 : U a2) -> Pi (B : U b) -> Pi (B2 : U b2) -> Pi (e : El ((Equiv.{a, a2} A) A2)) -> Pi (h : El ((Equiv.{b, b2} B) B2)) -> El ((Equiv.{max a b, max a2 b2} (cSum A B)) (cSum A2 B2)) :=
+  Foundations.Sums.equiv_functor_sum_prime.{a, a2, b, b2}
+
+def sum_out_r_reviewed.{b} : Pi (B : U b) -> Pi (s : Sum Empty (El B)) -> El B :=
+  Foundations.Sums.sum_out_r.{b}
+
+def sum_empty_l_reviewed.{b} : Pi (B : U b) -> El ((Equiv.{b, b} (cSum (cEmpty b) B)) B) :=
+  Foundations.Sums.sum_empty_l.{b}
+
+def sum_assoc_fun_reviewed.{a, b, c} : Pi (A : U a) -> Pi (B : U b) -> Pi (C : U c) -> Pi (s : Sum (Sum (El A) (El B)) (El C)) -> Sum (El A) (Sum (El B) (El C)) :=
+  Foundations.Sums.sum_assoc_fun.{a, b, c}
+
+def sum_assoc_inv_reviewed.{a, b, c} : Pi (A : U a) -> Pi (B : U b) -> Pi (C : U c) -> Pi (s : Sum (El A) (Sum (El B) (El C))) -> Sum (Sum (El A) (El B)) (El C) :=
+  Foundations.Sums.sum_assoc_inv.{a, b, c}
+
+def equiv_sum_assoc_reviewed.{a, b, c} : Pi (A : U a) -> Pi (B : U b) -> Pi (C : U c) -> El ((Equiv.{max a (max b c), max a (max b c)} (cSum (cSum A B) C)) (cSum A (cSum B C))) :=
+  Foundations.Sums.equiv_sum_assoc.{a, b, c}
+
+def decidable_prod_reviewed.{a, b} : Pi (A : U a) -> Pi (B : U b) -> Pi (dA : El (Decidable.{a} A)) -> Pi (dB : El (Decidable.{b} B)) -> El (Decidable.{max a b} (cSigma (_ : A) * B)) :=
+  Foundations.Sums.decidable_prod.{a, b}
+
+def decidable_sum_reviewed.{a, b} : Pi (A : U a) -> Pi (B : U b) -> Pi (dA : El (Decidable.{a} A)) -> Pi (dB : El (Decidable.{b} B)) -> El (Decidable.{max a b} (cSum A B)) :=
+  Foundations.Sums.decidable_sum.{a, b}
+
+def decidable_iff_reviewed.{a, b} : Pi (A : U a) -> Pi (B : U b) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (d : El (Decidable.{a} A)) -> El (Decidable.{b} B) :=
+  Foundations.Sums.decidable_iff.{a, b}

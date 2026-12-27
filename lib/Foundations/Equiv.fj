@@ -276,6 +276,13 @@ theorem trans_assoc.{u} {A : U u} {x y z w : A} (p : x = y) (q : y = z) (r : z =
     (trans.{u} (trans_refl_r.{u} (trans.{u} p q))
       (sym.{u} (ap.{u, u} (fun (s : y = z) => trans.{u} p s) (trans_refl_r.{u} q))))
 
+-- Coq-HoTT's `ap_pp`.
+theorem ap_trans.{u, v} {A : U u} {B : U v} (f : A -> B) {x y z : A} (p : x = y) (q : y = z) :
+    ap.{u, v} f (trans.{u} p q) = trans.{v} (ap.{u, v} f p) (ap.{u, v} f q) :=
+  coe (m. ap.{u, v} f (trans.{u} p ((conn0.{u} q) @ m)) = trans.{v} (ap.{u, v} f p) (ap.{u, v} f ((conn0.{u} q) @ m))) 0 1
+    (trans.{v} (ap.{u, v} (fun (r : x = y) => ap.{u, v} f r) (trans_refl_r.{u} p))
+      (sym.{v} (trans_refl_r.{v} (ap.{u, v} f p))))
+
 theorem trans_cancel_r.{u} {A : U u} {x y z : A} {p q : x = y} (r : y = z)
     (h : trans.{u} p r = trans.{u} q r) : p = q :=
   (coe (m. (trans.{u} p ((conn0.{u} r) @ m) = trans.{u} q ((conn0.{u} r) @ m)) -> p = q) 0 1

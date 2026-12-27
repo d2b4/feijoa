@@ -87,3 +87,6 @@ import Numbers.CutsField
 import Numbers.CutsComplete
 import Hierarchy.CompleteField
 import Numbers.CutsModel
+import Foundations.Option
+import Foundations.Sums
+import Foundations.TruncLevels

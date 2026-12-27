@@ -1,0 +1,21 @@
+-- Kernel-checked V1 statement snapshot for Foundations.Option
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.Option
+
+import Foundations.Prelude
+import Foundations.Option
+
+def Option_reviewed.{u} : Pi (A : U u) -> U u :=
+  Foundations.Option.Option.{u}
+
+def some_reviewed.{u} : Pi (A : U u) -> Pi (a : El A) -> El (Option.{u} A) :=
+  Foundations.Option.some.{u}
+
+def none_reviewed.{u} : Pi (A : U u) -> El (Option.{u} A) :=
+  Foundations.Option.none.{u}
+
+def functor_option_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (x : El (Option.{u} A)) -> El (Option.{v} B) :=
+  Foundations.Option.functor_option.{u, v}
+
+def isinj_some_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El (Foundations.Option.Option.{u} A)) ((some.{u} A) x) ((some.{u} A) y)) -> PathP (_. El A) x y :=
+  Foundations.Option.isinj_some.{u}
