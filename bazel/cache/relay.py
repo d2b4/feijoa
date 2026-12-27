@@ -133,15 +133,16 @@ class Links:
     files wanted next wait and then go together.
     """
 
-    def __init__(self, url, store):
+    def __init__(self, url, purpose):
         self.url = urllib.parse.urlsplit(url)
-        self.store = store
+        self.purpose = purpose
+        self.closed = False  # after a failure; the other route may still work
         self.connection = None
         self.waiting = []
         self.turn = threading.Lock()
 
     def ask(self, *files):
-        """The API's answer to a request that included `files`. None if the store was given up."""
+        """The API's answer to a request that included `files`. None if this route has failed."""
         wish = {"files": files}
         self.waiting.append(wish)
         with self.turn:
@@ -158,9 +159,7 @@ class Links:
 
     def post(self, files):
         body = json.dumps({"files": files})
-        for wait in [*WAITS, None]:
-            if self.store.failures >= MAX_FAILURES:
-                return None
+        for wait in [] if self.closed else [*WAITS, None]:
             reused = self.connection is not None
             try:
                 self.connection = self.connection or connect(self.url)
@@ -171,7 +170,7 @@ class Links:
                     return json.loads(answer)
                 problem = f"the storage API answered {response.status} {response.reason}"
                 if response.status != 429 and response.status < 500:
-                    break  # such as a wrong token
+                    break  # such as a wrong token, or a caller that may only read
             except (OSError, http.client.HTTPException, ValueError) as error:
                 problem = f"the storage API: {error}"
                 self.connection, broken = None, self.connection
@@ -181,7 +180,9 @@ class Links:
                     continue
             if wait:
                 time.sleep(wait)
-        self.store.give_up(problem)
+        if not self.closed:
+            self.closed = True
+            print(f"cache: giving up on {self.purpose}: {problem}", file=sys.stderr)
         return None
 
 
@@ -194,8 +195,8 @@ class Store:
 
     def __init__(self, url, env, api=None):
         self.url = urllib.parse.urlsplit(url)
-        self.downloads = Links(f"{api}/cache/download-urls", self) if api else None
-        self.uploads = Links(f"{api}/cache/upload-urls", self) if api else None
+        self.downloads = Links(f"{api}/cache/download-urls", "reading") if api else None
+        self.uploads = Links(f"{api}/cache/upload-urls", "writing") if api else None
         self.env = env
         self.local = threading.local()
         self.lock = threading.Lock()
@@ -213,12 +214,6 @@ class Store:
             first, self.warned = not self.warned, True
         if first:
             print(f"cache: {text}", file=sys.stderr)
-
-    def give_up(self, problem):
-        with self.lock:
-            first, self.failures = self.failures < MAX_FAILURES, MAX_FAILURES
-        if first:
-            print(f"cache: giving up on it: {problem}", file=sys.stderr)
 
     def find(self, names):
         """Each file's name with the link to read it. Nothing if the storage API gives none."""

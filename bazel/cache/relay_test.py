@@ -70,7 +70,7 @@ class Api(BaseHTTPRequestHandler):
         files = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["files"]
         with server.lock:
             server.log.append((self.path, files))
-            status = server.failures.pop(0) if server.failures else 200
+            status = server.failures.pop(0) if server.failures else server.status.get(self.path, 200)
         server.gate.wait(10)
         if self.path == "/cache/download-urls":
             answer = {"urls": {file: f"https://s3.example/v1/{file}?signed" for file in files}}
@@ -266,6 +266,7 @@ class LinkTest(ServerTest):
         super().setUp()
         self.api = self.serve(StandIn(("127.0.0.1", 0), Api))
         self.api.log, self.api.failures, self.api.lock = [], [], threading.Lock()
+        self.api.status = {}  # what a route answers from now on
         self.api.stored = self.s3.files
         self.api.gate = threading.Event()
         self.api.gate.set()
@@ -358,14 +359,24 @@ class LinkTest(ServerTest):
         for status, requests in (403, 1), (500, len(relay.WAITS) + 1):
             with self.subTest(status), contextlib.redirect_stderr(io.StringIO()) as err:
                 self.api.log.clear()
-                self.api.failures = [status] * 9
+                self.api.status = {"/cache/download-urls": status, "/cache/upload-urls": status}
                 server = self.linked()
                 for _ in range(2):
                     self.assertEqual(self.call(server, "GET")[0], 404)
                     self.assertEqual(self.call(server, "PUT", body=b"x")[0], 200)
-                self.assertEqual(len(self.api.log), requests)
-                self.assertEqual(err.getvalue().count("\n"), 1)
-                self.assertIn(f"giving up on it: the storage API answered {status}", err.getvalue())
+                self.assertEqual(len(self.api.log), 2 * requests)
+                lines = err.getvalue().splitlines()
+                self.assertEqual(len(lines), 2)
+                for line, purpose in zip(lines, ("reading", "writing")):
+                    self.assertIn(f"giving up on {purpose}: the storage API answered {status}", line)
+
+    def test_a_caller_that_may_only_read_still_reads(self):
+        self.s3.files[f"/bucket/v1/main/{KEY}?signed"] = zlib.compress(b"built on main")
+        self.api.status = {"/cache/upload-urls": 403}
+        server = self.linked()
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.call(server, "PUT", body=b"x")[0], 200)
+        self.assertEqual(self.call(server, "GET"), (200, b"built on main"))
 
     def test_an_unreachable_api_ends_the_cache_and_not_the_build(self):
         server = self.relay("worker", api="http://127.0.0.1:1")
