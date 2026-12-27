@@ -88,7 +88,7 @@ class Api(BaseHTTPRequestHandler):
                     if f["file"] not in stored
                 },
             }
-        body = json.dumps(answer).encode()
+        body = json.dumps(answer if server.answer is None else server.answer).encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -254,7 +254,7 @@ class RelayTest(ServerTest):
         self.assertEqual(list(self.s3.files), [f"/bucket/v1/main/{KEY}"])
 
     def test_other_paths_are_not_passed_on(self):
-        for path in ("cas/../../secret", "other/ab", "cas/"):
+        for path in ("cas/../../secret", "other/" + "ab" * 32, "cas/", "cas/ab", "cas/" + "AB" * 32):
             self.assertEqual(self.call(self.relay("read"), "GET", path)[0], 404)
         self.assertEqual(self.s3.log, [])
 
@@ -267,6 +267,7 @@ class LinkTest(ServerTest):
         self.api = self.serve(StandIn(("127.0.0.1", 0), Api))
         self.api.log, self.api.failures, self.api.lock = [], [], threading.Lock()
         self.api.status = {}  # what a route answers from now on
+        self.api.answer = None  # the body, if not the usual one
         self.api.stored = self.s3.files
         self.api.gate = threading.Event()
         self.api.gate.set()
@@ -378,6 +379,15 @@ class LinkTest(ServerTest):
             self.assertEqual(self.call(server, "PUT", body=b"x")[0], 200)
         self.assertEqual(self.call(server, "GET"), (200, b"built on main"))
 
+    def test_an_unexpected_answer_ends_the_cache_and_not_the_build(self):
+        for answer in ({}, [], {"urls": {}}, {"urls": {f"main/{KEY}": 7}}, {"already_stored": [], "uploads": {}}):
+            with self.subTest(answer), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.api.answer = answer
+                server = self.linked()
+                self.assertEqual(self.call(server, "GET")[0], 404)
+                self.assertEqual(self.call(server, "PUT", body=b"x")[0], 200)
+                self.assertEqual(err.getvalue().count("sent an unexpected answer"), 2)
+
     def test_an_unreachable_api_ends_the_cache_and_not_the_build(self):
         server = self.relay("worker", api="http://127.0.0.1:1")
         with contextlib.redirect_stderr(io.StringIO()) as err:
@@ -453,9 +463,10 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(relay.main(command, {"FEIJOA_CACHE": "typo"}), 2)
 
     def test_the_storage_api_must_use_https(self):
-        env = {"FEIJOA_CACHE": "worker", "DANBLICK_STORAGE_API_URL": "http://api.example"}
-        with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(relay.main([sys.executable, "-c", "", "test"], env), 2)
+        for url in ("http://api.example", "api.example", "https://", "http://127.0.0.1:80@api.example"):
+            env = {"FEIJOA_CACHE": "worker", "DANBLICK_STORAGE_API_URL": url}
+            with self.subTest(url), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(relay.main([sys.executable, "-c", "", "test"], env), 2)
 
     def test_more_steps_are_looked_up_together_with_the_storage_api(self):
         check = "import sys; sys.exit('--jobs=64' not in sys.argv)"

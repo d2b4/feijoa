@@ -133,29 +133,31 @@ class Links:
     files wanted next wait and then go together.
     """
 
-    def __init__(self, url, purpose):
+    def __init__(self, url, purpose, find):
         self.url = urllib.parse.urlsplit(url)
         self.purpose = purpose
+        self.find = find  # takes the API's answer and one of the files, and returns that file's link
         self.closed = False  # after a failure; the other route may still work
         self.connection = None
         self.waiting = []
         self.turn = threading.Lock()
 
     def ask(self, *files):
-        """The API's answer to a request that included `files`. None if this route has failed."""
+        """A link for each of `files`. None if this route has failed."""
         wish = {"files": files}
         self.waiting.append(wish)
         with self.turn:
-            while "answer" not in wish:
+            while "links" not in wish:
                 batch = self.waiting[:BATCH]
                 del self.waiting[: len(batch)]
-                answer = None
+                links = None
                 try:
-                    answer = self.post([file for other in batch for file in other["files"]])
+                    links = self.post([file for other in batch for file in other["files"]])
                 finally:
+                    left = iter(links or [])
                     for other in batch:
-                        other["answer"] = answer
-        return wish["answer"]
+                        other["links"] = links and [next(left) for _ in other["files"]]
+        return wish["links"]
 
     def post(self, files):
         body = json.dumps({"files": files})
@@ -167,10 +169,14 @@ class Links:
                 response = self.connection.getresponse()
                 answer = response.read()
                 if response.status == 200:
-                    return json.loads(answer)
+                    answer = json.loads(answer)
+                    return [self.find(answer, file) for file in files]
                 problem = f"the storage API answered {response.status} {response.reason}"
                 if response.status != 429 and response.status < 500:
                     break  # such as a wrong token, or a caller that may only read
+            except (AttributeError, KeyError, TypeError):
+                problem = "the storage API sent an unexpected answer"
+                break
             except (OSError, http.client.HTTPException, ValueError) as error:
                 problem = f"the storage API: {error}"
                 self.connection, broken = None, self.connection
@@ -186,17 +192,29 @@ class Links:
         return None
 
 
+def download_link(answer, name):
+    return urllib.parse.urlsplit(answer["urls"][name]).query, {}
+
+
+def upload_link(answer, file):
+    """None for a file that is stored already, and may not be replaced."""
+    if file["file"] in answer["already_stored"]:
+        return None
+    upload = answer["uploads"][file["file"]]
+    return urllib.parse.urlsplit(upload["url"]).query, dict(upload["headers"])
+
+
 class Store:
     """An S3-style server. Each thread keeps one connection to it.
 
-    A `link` is the URL and headers for one request, from the storage API at `api`. Without that API
+    A `link` is the query and headers for one request, from the storage API at `api`. Without that API
     there are no links, and requests are signed here or by the proxy.
     """
 
     def __init__(self, url, env, api=None):
         self.url = urllib.parse.urlsplit(url)
-        self.downloads = Links(f"{api}/cache/download-urls", "reading") if api else None
-        self.uploads = Links(f"{api}/cache/upload-urls", "writing") if api else None
+        self.downloads = Links(f"{api}/cache/download-urls", "reading", download_link) if api else None
+        self.uploads = Links(f"{api}/cache/upload-urls", "writing", upload_link) if api else None
         self.env = env
         self.local = threading.local()
         self.lock = threading.Lock()
@@ -219,8 +237,8 @@ class Store:
         """Each file's name with the link to read it. Nothing if the storage API gives none."""
         if not self.downloads:
             return [(name, None) for name in names]
-        answer = self.downloads.ask(*names) if names else None
-        return [(name, (answer["urls"][name], {})) for name in names] if answer else []
+        links = self.downloads.ask(*names) if names else None
+        return list(zip(names, links)) if links else []
 
     def add_file(self, name, body, digest, size):
         """The response to storing a file, or None. True if it was stored already, and may not be replaced."""
@@ -228,13 +246,10 @@ class Store:
             return self.request("PUT", name, body, digest, size)
         if size > LARGEST:
             return None
-        answer = self.uploads.ask({"file": name, "size": size, "sha256": digest})
-        if not answer:
+        links = self.uploads.ask({"file": name, "size": size, "sha256": digest})
+        if not links:
             return None
-        if name in answer["already_stored"]:
-            return True
-        link = answer["uploads"][name]
-        return self.request("PUT", name, body, size=size, link=(link["url"], link["headers"]))
+        return self.request("PUT", name, body, size=size, link=links[0]) if links[0] else True
 
     def drop(self):
         connection = self.local.__dict__.pop("connection", None)
@@ -245,13 +260,12 @@ class Store:
         """The response, or None if the server cannot be reached."""
         path = f"{self.url.path.rstrip('/')}/{key}"
         if link:
-            url, link_headers = link
-            path = f"{path}?{urllib.parse.urlsplit(url).query}"
+            path = f"{path}?{link[0]}"
         for _ in range(2):
             if self.failures >= MAX_FAILURES:
                 return None
             if link:
-                headers = dict(link_headers)
+                headers = dict(link[1])
             else:
                 headers = {"x-amz-content-sha256": digest}
                 sign(method, self.url.netloc, path, headers, self.env)
@@ -301,7 +315,7 @@ def handler(store, read, write):
         def key(self):
             """Bazel asks for /ac/<hash>, the result of a step, or /cas/<hash>, an output."""
             kind, _, digest = self.path.strip("/").partition("/")
-            if kind not in ("ac", "cas") or not digest.isalnum():
+            if kind not in ("ac", "cas") or not re.fullmatch("[0-9a-f]{64}", digest):
                 return None
             return f"{kind}/{digest}"
 
@@ -465,7 +479,9 @@ def main(command, env=os.environ):
         return subprocess.call(command, env=child)
     api = env.get("DANBLICK_STORAGE_API_URL", "").strip().rstrip("/")
     # The session's proxy adds a token to these requests, so never send them in the clear.
-    if api and not api.startswith(("https://", "http://127.0.0.1:")):
+    parts = urllib.parse.urlsplit(api)
+    local = (parts.scheme, parts.hostname) == ("http", "127.0.0.1")
+    if api and not (local or parts.scheme == "https" and parts.hostname):
         print("DANBLICK_STORAGE_API_URL must start with https://", file=sys.stderr)
         return 2
     store = Store(env.get("FEIJOA_CACHE_URL", LINKED_URL if api else URL), env, api)
