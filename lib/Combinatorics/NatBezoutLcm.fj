@@ -34,7 +34,7 @@ theorem nat_bezout_coprime (n m : Nat) (h : NatBezout n m 1) : nat_gcd n m = 1 :
     (nat_divides_one_l n) (nat_divides_one_l m)
 
 -- `d + (t - (d + x)) = t - x` when `d + x <= t`.
-theorem nat_add_sub_add (d x t : Nat) (h : leq (add d x) t) : add d (sub t (add d x)) = sub t x :=
+def nat_add_sub_add (d x t : Nat) (h : leq (add d x) t) : add d (sub t (add d x)) = sub t x :=
   nat_moveL_nV (add d (sub t (add d x))) t x
     (trans (nat_add_assoc d (sub t (add d x)) x)
       (trans (ap (fun (y : Nat) => add d y) (nat_add_comm (sub t (add d x)) x))
@@ -97,7 +97,7 @@ def nat_bezout_flip (n m : Nat) : lt zero n ->
   end
 
 -- When `0 < n < m` and `n + m <= b + 1`, the sum `n + (m - n)` is at most `b`.
-theorem nat_bezout_bound (b n m : Nat) (hn : lt zero n) (l : lt n m) (h : leq (add n m) (succ b)) :
+def nat_bezout_bound (b n m : Nat) (hn : lt zero n) (l : lt n m) (h : leq (add n m) (succ b)) :
     leq (add n (sub m n)) b :=
   transport (fun (x : Nat) => leq x b) (sym (nat_add_sub_r_cancel n m (leq_succ_l n m l)))
     (leq_trans (succ m) (add n m) (succ b) (leq_add_mono_r 1 n m hn) h)
@@ -146,7 +146,8 @@ def nat_bezout (n m : Nat) : Sum (NatBezout n m (nat_gcd n m)) (NatBezout m n (n
 
 -- 2. Least common multiple
 
--- The least common multiple is the smallest natural number divisible by both `n` and `m`.
+-- The least common multiple is the smallest positive natural number divisible by both `n` and `m`,
+-- or 0 when either of them is 0.
 def nat_lcm (n m : Nat) : Nat := mul n (nat_div m (nat_gcd n m))
 
 -- The least common multiple of 0 and `n` is 0.
@@ -227,3 +228,6 @@ theorem nat_lcm_unique (n m k : Nat)
 theorem nat_lcm_four_six : nat_lcm 4 6 = 12 := <i> 12
 
 def nat_bezout_four_six : NatBezout 4 6 (nat_gcd 4 6) := (2, (1, <i> 8))
+
+-- Not in Quince: the algorithm itself computes, and finds 5 * 4 = 2 + 3 * 6.
+theorem nat_bezout_pos_l_four_six : fst (nat_bezout_pos_l 4 6 tt) = 5 := <i> 5

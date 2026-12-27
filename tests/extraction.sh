@@ -2875,6 +2875,21 @@ compile_native_parallel "$scratch" "${num_bins[@]}"
   done
 )
 
+echo "  -> The gcd and prime_above of examples/v2/Primes.fj, whose specifications are proved over lib/, run natively and under --run"
+run_cmds_parallel \
+  "'$feijoa_bin' extract --root lib examples/v2/Primes.fj --entry V2.Primes.gcd --output '$scratch/primes_gcd.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Primes.fj --entry V2.Primes.prime_above --output '$scratch/primes_prime_above.lean'"
+compile_native_parallel "$scratch" primes_gcd:primes_gcd.lean primes_prime_above:primes_prime_above.lean
+# 8! + 1 = 40321 = 61 * 661 and 5! + 1 = 121 = 11 * 11, so the results are not the next primes, 11 and 7.
+for row in 'gcd|[1071,462]|21' 'gcd|[0,7]|7' 'prime_above|[0]|2' 'prime_above|[5]|11' 'prime_above|[8]|61'; do
+  entry=${row%%|*}; rest=${row#*|}; input=${rest%%|*}; expected=${rest#*|}
+  got="$("$scratch/primes_$entry" "$input") $("$feijoa_bin" extract --root lib examples/v2/Primes.fj --entry "V2.Primes.$entry" --run "$input")"
+  if [[ "$got" != "$expected $expected" ]]; then
+    echo "ERROR: $entry on $input gave '$got' (native, --run); expected $expected" >&2
+    exit 1
+  fi
+done
+
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
 import json, pathlib, subprocess, sys

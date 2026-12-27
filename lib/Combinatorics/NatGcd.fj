@@ -17,7 +17,7 @@ import Combinatorics.NatDivModLaws
 
 -- 1. Greatest common divisor
 
-theorem nat_gcd_upto_zero (b m : Nat) : nat_gcd_upto b zero m = m :=
+def nat_gcd_upto_zero (b m : Nat) : nat_gcd_upto b zero m = m :=
   match b with
   | zero => <i> m
   | succ b0 => <i> m
@@ -179,7 +179,7 @@ theorem nat_gcd_assoc (n m k : Nat) : nat_gcd n (nat_gcd m k) = nat_gcd (nat_gcd
       (nat_divides_trans (nat_divides_l_gcd_l g k) (divides_l_nat_gcd_r n m))
       (divides_l_nat_gcd_r g k))
 
--- Only 0 is divisible by 0.
+-- Only 0 is divisible by 0: if `g` divides `n` and `g` is 0, then `n` is 0.
 theorem nat_divides_zero_l {g n : Nat} (d : NatDivides g n) (h : g = zero) : n = zero :=
   trans (sym (snd d)) (trans (ap (fun (t : Nat) => mul (fst d) t) h) (nat_mul_zero_r (fst d)))
 
