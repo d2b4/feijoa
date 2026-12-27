@@ -1,0 +1,10 @@
+load("//bazel:buildifier.bzl", "bazel_files")
+load(":python_test.bzl", "python_test")
+
+bazel_files()
+
+python_test(
+    name = "relay_test",
+    src = "relay_test.py",
+    data = ["relay.py"],
+)
