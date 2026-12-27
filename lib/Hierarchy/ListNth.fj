@@ -1,0 +1,212 @@
+-- Ported from Quince: theories/Hierarchy/ListNth.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.List.Theory, lines 329-557, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Getting elements of a list: `last`, `nth` and `index_of`, with the bounds that make them defined
+-- (`nth_prime` takes a proof of `lt n (length l)`), their behaviour on maps and concatenations, and
+-- lists equal when their entries are. A bound on `nil` is `Empty` by computation, and a bound
+-- `lt (succ n) (length (cons a t))` is `lt n (length t)`, so no step on the order is needed.
+
+module Hierarchy.ListNth
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+
+-- 1. Getting elements
+
+def nth_lt.{u} {A : U u} (l : List A) : Pi (n : Nat) (H : lt n (length l)) -> Sigma (x : A) * (nth l n = some x) :=
+  match l with
+  | nil => fun n H => emptyRec _ H
+  | cons a t => fun n =>
+      match n with
+      | zero => fun H => (a, <i> some a)
+      | succ k => fun H => nth_lt t k H
+      end
+  end
+
+def nth_prime.{u} {A : U u} (l : List A) (n : Nat) (H : lt n (length l)) : A := fst (nth_lt l n H)
+
+theorem nth_prime_nth_prime.{u} {A : U u} (l : List A) (n : Nat) (H H2 : lt n (length l)) :
+    nth_prime l n H = nth_prime l n H2 :=
+  ap (fun (h : lt n (length l)) => nth_prime l n h) (isPropLeq (succ n) (length l) H H2)
+
+theorem nth_prime_path_list.{u} {A : U u} {l1 l2 : List A} (p : l1 = l2) {n : Nat}
+    (Hn1 : lt n (length l1)) (Hn2 : lt n (length l2)) : nth_prime l1 n Hn1 = nth_prime l2 n Hn2 :=
+  (transport (fun (l : List A) => Pi (H : lt n (length l)) -> nth_prime l1 n Hn1 = nth_prime l n H) p
+    (nth_prime_nth_prime l1 n Hn1)) Hn2
+
+def inlist_nth_prime.{u} {A : U u} (l : List A) : Pi (n : Nat) (H : lt n (length l)) -> InList (nth_prime l n H) l :=
+  match l with
+  | nil => fun n H => emptyRec _ H
+  | cons a t => fun n =>
+      match n with
+      | zero => fun H => inl (<i> a)
+      | succ k => fun H => inr (inlist_nth_prime t k H)
+      end
+  end
+
+theorem nth_nth_prime.{u} {A : U u} (l : List A) (n : Nat) (H : lt n (length l)) :
+    nth l n = some (nth_prime l n H) :=
+  snd (nth_lt l n H)
+
+theorem nth_prime_cons.{u} {A : U u} (l : List A) (n : Nat) (x : A) (H : lt n (length l))
+    (H2 : lt (succ n) (length (cons x l))) : nth_prime (cons x l) (succ n) H2 = nth_prime l n H :=
+  nth_prime_nth_prime l n H2 H
+
+theorem nth_prime_app.{u} {A : U u} (l l2 : List A) : Pi (n : Nat) (H : lt n (length l))
+    (H2 : lt n (length (app l l2))) -> nth_prime (app l l2) n H2 = nth_prime l n H :=
+  match l with
+  | nil => fun n H H2 => emptyRec _ H
+  | cons a t => fun n =>
+      match n with
+      | zero => fun H H2 => <i> a
+      | succ k => fun H H2 => nth_prime_app t l2 k H H2
+      end
+  end
+
+def index_of.{u} {A : U u} (l : List A) (x : A) :
+    InList x l -> Sigma (n : Nat) * Sigma (H : lt n (length l)) * (nth_prime l n H = x) :=
+  match l with
+  | nil => fun h => emptyRec _ h
+  | cons a t => fun h =>
+      match h with
+      | inl p => (0, (tt, p))
+      | inr i => let r := index_of t x i in (succ (fst r), (fst (snd r), snd (snd r)))
+      end
+  end
+
+theorem nth_list_map.{u, v} {A : U u} {B : U v} (f : A -> B) (l : List A) (n : Nat) :
+    nth (list_map f l) n = functor_option f (nth l n) :=
+  match l with
+  | nil => <i> none
+  | cons a t =>
+      match n with
+      | zero => <i> some (f a)
+      | succ k => nth_list_map f t k
+      end
+  end
+
+theorem nth_prime_list_map.{u, v} {A : U u} {B : U v} (f : A -> B) (l : List A) : Pi (n : Nat)
+    (H : lt n (length l)) (H2 : lt n (length (list_map f l))) ->
+    nth_prime (list_map f l) n H2 = f (nth_prime l n H) :=
+  match l with
+  | nil => fun n H H2 => emptyRec _ H
+  | cons a t => fun n =>
+      match n with
+      | zero => fun H H2 => <i> f a
+      | succ k => fun H H2 => nth_prime_list_map f t k H H2
+      end
+  end
+
+-- The recursion, with the two default functions before the lists.
+theorem nth_prime_list_map2_rec.{u, v, w} {A : U u} {B : U v} {C : U w} (f : A -> B -> C)
+    (defl : List A -> List C) (defr : List B -> List C) (l1 : List A) : Pi (l2 : List B) (n : Nat)
+    (H : lt n (length l1)) (H2 : lt n (length l2)) (H3 : lt n (length (list_map2 f defl defr l1 l2))) ->
+    f (nth_prime l1 n H) (nth_prime l2 n H2) = nth_prime (list_map2 f defl defr l1 l2) n H3 :=
+  match l1 with
+  | nil => fun l2 n H H2 H3 => emptyRec _ H
+  | cons a t1 => fun l2 =>
+      match l2 with
+      | nil => fun n H H2 H3 => emptyRec _ H2
+      | cons b t2 => fun n =>
+          match n with
+          | zero => fun H H2 H3 => <i> f a b
+          | succ k => fun H H2 H3 => nth_prime_list_map2_rec f defl defr t1 t2 k H H2 H3
+          end
+      end
+  end
+
+theorem nth_prime_list_map2.{u, v, w} {A : U u} {B : U v} {C : U w} (f : A -> B -> C)
+    (l1 : List A) (l2 : List B) (n : Nat) (defl : List A -> List C) (defr : List B -> List C)
+    (H : lt n (length l1)) (H2 : lt n (length l2)) (H3 : lt n (length (list_map2 f defl defr l1 l2)))
+    (p : length l1 = length l2) :
+    f (nth_prime l1 n H) (nth_prime l2 n H2) = nth_prime (list_map2 f defl defr l1 l2) n H3 :=
+  nth_prime_list_map2_rec f defl defr l1 l2 n H H2 H3
+
+theorem nth_prime_repeat_rec.{u} {A : U u} (x : A) (n : Nat) : Pi (i : Nat) (H : lt i (length (repeat x n))) ->
+    nth_prime (repeat x n) i H = x :=
+  match n with
+  | zero => fun i H => emptyRec _ H
+  | succ k => fun i =>
+      match i with
+      | zero => fun H => <j> x
+      | succ m => fun H => nth_prime_repeat_rec x k m H
+      end
+  end
+
+theorem nth_prime_repeat.{u} {A : U u} (x : A) (i n : Nat) (H : lt i (length (repeat x n))) :
+    nth_prime (repeat x n) i H = x :=
+  nth_prime_repeat_rec x n i H
+
+theorem path_list_nth_prime.{u} {A : U u} (l : List A) : Pi (l2 : List A) (p : length l = length l2) ->
+    (Pi (n : Nat) (H : lt n (length l)) ->
+      nth_prime l n H = nth_prime l2 n (transport (fun (k : Nat) => lt n k) p H)) -> l = l2 :=
+  match l with
+  | nil => fun l2 =>
+      match l2 with
+      | nil => fun p H => <i> nil
+      | cons b t2 => fun p H => emptyRec _ (neq_nat_zero_succ (length t2) p)
+      end
+  | cons a t => fun l2 =>
+      match l2 with
+      | nil => fun p H => emptyRec _ (neq_nat_zero_succ (length t) (sym p))
+      | cons b t2 => fun p H =>
+          let q : length t = length t2 := path_nat_succ (length t) (length t2) p in
+          let r : t = t2 := path_list_nth_prime t t2 q (fun n Hn =>
+            trans (H (succ n) Hn)
+              (nth_prime_nth_prime t2 n (transport (fun (k : Nat) => lt (succ n) k) p Hn)
+                (transport (fun (k : Nat) => lt n k) q Hn))) in
+          let h : a = b := H 0 tt in
+          <i> cons (h @ i) (r @ i)
+      end
+  end
+
+theorem nth_app.{u} {A : U u} (l l2 : List A) : Pi (n : Nat) (H : lt n (length l)) -> nth (app l l2) n = nth l n :=
+  match l with
+  | nil => fun n H => emptyRec _ H
+  | cons a t => fun n =>
+      match n with
+      | zero => fun H => <i> some a
+      | succ k => fun H => nth_app t l2 k H
+      end
+  end
+
+theorem nth_last_length.{u} {A : U u} (l : List A) : nth l (pred (length l)) = last l :=
+  match l with
+  | nil => <i> none
+  | cons a t =>
+      (match t return (r. nth r (pred (length r)) = last r -> nth (cons a r) (length r) = last (cons a r)) with
+      | nil => fun h => <i> some a
+      | cons b s => fun h => h
+      end) (nth_last_length t)
+  end
+
+theorem nth_last.{u} {A : U u} (l : List A) (i : Nat) (p : pred (length l) = i) : nth l i = last l :=
+  transport (fun (k : Nat) => nth l k = last l) p (nth_last_length l)
+
+theorem last_app.{u} {A : U u} (l : List A) (x : A) : last (app l (cons x nil)) = some x :=
+  match l with
+  | nil => <i> some x
+  | cons a t =>
+      (match t return (r. last (app r (cons x nil)) = some x -> last (app (cons a r) (cons x nil)) = some x) with
+      | nil => fun h => <i> some x
+      | cons b s => fun h => h
+      end) (last_app t x)
+  end
+
+theorem nth_prime_last_app.{u} {A : U u} (l : List A) (a : A)
+    (H : lt (length l) (length (app l (cons a nil)))) : nth_prime (app l (cons a nil)) (length l) H = a :=
+  match l with
+  | nil => <i> a
+  | cons b t => nth_prime_last_app t a H
+  end
+
+-- 2. Examples
+
+theorem nth_lt_example : fst (nth_lt (cons 4 (cons 5 (cons 6 nil))) 1 tt) = 5 := <i> 5
+
+theorem nth_prime_example : nth_prime (cons 4 (cons 5 (cons 6 nil))) 2 tt = 6 := <i> 6
+
+theorem index_of_example : fst (index_of (cons 4 (cons 5 (cons 6 nil))) 5 (inr (inl (<i> 5)))) = 1 := <i> 1
