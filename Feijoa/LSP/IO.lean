@@ -19,7 +19,7 @@ Thin, total (zero `partial`) IO shell for `feijoa lsp` (Phase 7b `M7.4`, issue `
 namespace Feijoa.LSP
 
 open Feijoa.Frontend
-open Feijoa.Frontend.V2
+open Feijoa.Frontend.Surface
 open Feijoa.CLI
 
 /-- CLI configuration for `feijoa lsp`. -/
@@ -55,7 +55,7 @@ private theorem takeIdentChars_rem_len_le (cs : List Char) :
       · simp only [List.length_cons]; omega
       · exact Nat.le_refl _
 
-/-- Skip leading ASCII whitespace and `-- ...` line comments, matching `lexV2Loop`. -/
+/-- Skip leading ASCII whitespace and `-- ...` line comments, matching `lexSurfaceLoop`. -/
 def skipWsAndComments (cs : List Char) : List Char :=
   match cs with
   | [] => []
@@ -96,7 +96,7 @@ decreasing_by
     try exact Nat.lt_of_le_of_lt (dropLineComment_length_le _) (by omega)
     try omega
 
-/-- Read a module name `Seg (. Seg)*` using the lexer's `isIdentStart`/`takeIdentChars`/`v2KeywordOrIdent`
+/-- Read a module name `Seg (. Seg)*` using the lexer's `isIdentStart`/`takeIdentChars`/`surfaceKeywordOrIdent`
     rules, with whitespace and `--` comments allowed on both sides of each `.` (`module Q . Dep` is `Q.Dep`). -/
 def readModSegs (cs : List Char) : Option ModName :=
   match cs with
@@ -104,7 +104,7 @@ def readModSegs (cs : List Char) : Option ModName :=
   | c :: rest =>
       if isIdentStart c then
         let res := takeIdentChars rest
-        match v2KeywordOrIdent (c :: res.1) with
+        match surfaceKeywordOrIdent (c :: res.1) with
         | .v1 (.ident seg) =>
             match _hSkip : skipWsAndComments res.2 with
             | '.' :: more =>
@@ -112,7 +112,7 @@ def readModSegs (cs : List Char) : Option ModName :=
                 | some segs => some (seg :: segs)
                 | none => none
             | ch :: more =>
-                if isIdentStart ch && v2KeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot then
+                if isIdentStart ch && surfaceKeywordOrIdent (ch :: (takeIdentChars more).1) == .v1 .dot then
                   none
                 else
                   some [seg]
@@ -132,13 +132,13 @@ decreasing_by
   omega
 
 /-- Quickly extract the declared `module Foo.Bar` name from `.fj` source without
-    running a full parse (falls back to `parseV2Chars` if needed). -/
+    running a full parse (falls back to `parseSurfaceChars` if needed). -/
 def extractModulePathQuick (src : String) : Option ModulePath :=
   match skipWsAndComments src.toList with
   | c :: rest =>
       if isIdentStart c then
         let res := takeIdentChars rest
-        if v2KeywordOrIdent (c :: res.1) == .v1 .kwModule then
+        if surfaceKeywordOrIdent (c :: res.1) == .v1 .kwModule then
           (readModSegs (skipWsAndComments res.2)).map modNameToPath
         else none
       else none
@@ -150,7 +150,7 @@ def headerModulePath (content : String) : Option ModulePath :=
   match extractModulePathQuick content with
   | some mp => some mp
   | none =>
-      match parseV2Chars content.toList with
+      match parseSurfaceChars content.toList with
       | .ok m => some (modNameToPath m.name)
       | .error _ => none
 
@@ -219,7 +219,7 @@ def resolveImportIO (roots : List System.FilePath) (fallbackDir? : Option System
 
 /-- Parse a module's declared name and imported modules for transitive import loading. -/
 def parseHeaderForLoader (content : String) : Option (ModName × List ModName) :=
-  match parseV2Chars content.toList with
+  match parseSurfaceChars content.toList with
   | .ok m => some (m.name, m.imports.map Prod.snd)
   | .error _ => none
 
@@ -289,9 +289,9 @@ def defaultRootsAndFallbackIO (explicitRoots : List System.FilePath)
     match fileArg? with
     | some f => resolveFileParentDirIO f
     | none =>
-        let v2Dir := baseDir / "examples" / "surface"
-        if ← v2Dir.isDir then
-          canonicalPathIO v2Dir
+        let surfaceDir := baseDir / "examples" / "surface"
+        if ← surfaceDir.isDir then
+          canonicalPathIO surfaceDir
         else
           canonicalPathIO (← IO.currentDir)
   let libDir := baseDir / "lib"

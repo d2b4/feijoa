@@ -119,7 +119,7 @@ mutual
   private theorem elabTy_deps_lt {syms : List SymEntry} {curMod : ModName}
       {impMods : List ModName} {lctx : List Name} {bound : Nat}
       (hB : ∀ e ∈ syms, e.declId < bound) :
-      ∀ {dctx tctx : List Name} {se : SExpr} {A : Ty dctx.length tctx.length},
+      ∀ {dctx tctx : List Name} {se : CoreExpr} {A : Ty dctx.length tctx.length},
         ElabTy syms curMod impMods lctx dctx tctx se A →
         ∀ dep ∈ tyDeps A, dep < bound
     | _, _, _, _, .empty, _, h => nomatch h
@@ -182,7 +182,7 @@ mutual
   private theorem elabTm_deps_lt {syms : List SymEntry} {curMod : ModName}
       {impMods : List ModName} {lctx : List Name} {bound : Nat}
       (hB : ∀ e ∈ syms, e.declId < bound) :
-      ∀ {dctx tctx : List Name} {se : SExpr} {t : Tm dctx.length tctx.length},
+      ∀ {dctx tctx : List Name} {se : CoreExpr} {t : Tm dctx.length tctx.length},
         ElabTm syms curMod impMods lctx dctx tctx se t →
         ∀ dep ∈ tmDeps t, dep < bound
     | _, _, _, _, .var_local _, _, h => nomatch h
@@ -471,7 +471,7 @@ end
 theorem elabDecl_deps_lt {syms : List SymEntry} {curMod : ModName}
     {impMods : List ModName} {bound : Nat}
     (hB : ∀ e ∈ syms, e.declId < bound)
-    {sd : SDecl} {d : Decl} (hElab : ElaboratesDecl syms curMod impMods sd d) :
+    {sd : CoreDecl} {d : Decl} (hElab : ElaboratesDecl syms curMod impMods sd d) :
     ∀ dep ∈ declDeps d, dep < bound := by
   cases hElab with
   | defDecl _ _ _ hTy hBody | opaqueDecl _ _ _ hTy hBody | theoremDecl _ _ _ hTy hBody =>
@@ -637,7 +637,7 @@ theorem assumptionsSound_snoc {S : Sig} {ledger : List (DeclId × List DeclId)} 
       exact hClosed c d' dep a hLook hDep haDep
 
 /-- Complete state invariant maintained across `checkOneDecl`, `checkModDecls`, and `checkModList`. -/
-structure StateInv (modsAll : List SModule) (st : CheckState) : Prop where
+structure StateInv (modsAll : List CoreModule) (st : CheckState) : Prop where
   sigWf : SigWf st.sig
   lenEq : st.sig.len = st.revDecls.length
   symsLt : ∀ e ∈ st.syms, e.declId < st.sig.len
@@ -652,7 +652,7 @@ structure StateInv (modsAll : List SModule) (st : CheckState) : Prop where
     ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
     (∃ m ∈ modsAll, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)
 
-theorem stateInv_init (modsAll : List SModule) : StateInv modsAll initCheckState where
+theorem stateInv_init (modsAll : List CoreModule) : StateInv modsAll initCheckState where
   sigWf := .nil
   lenEq := rfl
   symsLt := fun _ h => nomatch h
@@ -662,9 +662,9 @@ theorem stateInv_init (modsAll : List SModule) : StateInv modsAll initCheckState
   assumps := assumptionsSound_nil
   declsOk := fun _ h => nomatch h
 
-private theorem checkOneDecl_sound {modsAll : List SModule} {fuel : Nat}
-    {m : SModule} (hm : m ∈ modsAll)
-    {st st' : CheckState} {sd : SDecl}
+private theorem checkOneDecl_sound {modsAll : List CoreModule} {fuel : Nat}
+    {m : CoreModule} (hm : m ∈ modsAll)
+    {st st' : CheckState} {sd : CoreDecl}
     (hInv : StateInv modsAll st)
     (h : checkOneDecl fuel m.name (m.imports.map Prod.snd) st sd = .ok st') :
     StateInv modsAll st' ∧
@@ -757,9 +757,9 @@ private theorem checkOneDecl_sound {modsAll : List SModule} {fuel : Nat}
                   exact hAss
           · simp [List.reverse_cons, List.map_append]
 
-private theorem checkModDecls_sound {modsAll : List SModule} {fuel : Nat}
-    {m : SModule} (hm : m ∈ modsAll) :
-    ∀ {ds : List SDecl} {st st' : CheckState},
+private theorem checkModDecls_sound {modsAll : List CoreModule} {fuel : Nat}
+    {m : CoreModule} (hm : m ∈ modsAll) :
+    ∀ {ds : List CoreDecl} {st st' : CheckState},
       StateInv modsAll st →
       checkModDecls fuel m.name (m.imports.map Prod.snd) st ds = .ok st' →
       StateInv modsAll st' ∧
@@ -779,8 +779,8 @@ private theorem checkModDecls_sound {modsAll : List SModule} {fuel : Nat}
       rw [hMap2, hMap1, List.append_assoc]
       rfl
 
-private theorem checkModList_sound {modsAll : List SModule} {fuel : Nat} :
-    ∀ {mods : List SModule} {st st' : CheckState},
+private theorem checkModList_sound {modsAll : List CoreModule} {fuel : Nat} :
+    ∀ {mods : List CoreModule} {st st' : CheckState},
       (∀ m ∈ mods, m ∈ modsAll) →
       StateInv modsAll st →
       checkModList fuel st mods = .ok st' →
@@ -805,7 +805,7 @@ private theorem checkModList_sound {modsAll : List SModule} {fuel : Nat} :
 
 /-- Exact bind-composition for `checkModDecls` across concatenated declaration lists. -/
 theorem checkModDecls_append (fuel : Nat) (curMod : ModName) (impMods : List ModName) :
-    ∀ (st : CheckState) (ds1 ds2 : List SDecl),
+    ∀ (st : CheckState) (ds1 ds2 : List CoreDecl),
       checkModDecls fuel curMod impMods st (ds1 ++ ds2) =
         (checkModDecls fuel curMod impMods st ds1 >>= fun st1 =>
           checkModDecls fuel curMod impMods st1 ds2)
@@ -818,7 +818,7 @@ theorem checkModDecls_append (fuel : Nat) (curMod : ModName) (impMods : List Mod
 
 /-- Exact bind-composition for `checkModList` across concatenated module lists. -/
 theorem checkModList_append (fuel : Nat) :
-    ∀ (st : CheckState) (ms1 ms2 : List SModule),
+    ∀ (st : CheckState) (ms1 ms2 : List CoreModule),
       checkModList fuel st (ms1 ++ ms2) =
         (checkModList fuel st ms1 >>= fun st1 => checkModList fuel st1 ms2)
   | _, [], _ => by simp [checkModList, bind, Except.bind]
@@ -830,7 +830,7 @@ theorem checkModList_append (fuel : Nat) :
 
 /-- Every prefix state produced by `checkModDeclsTrace` agrees exactly with `checkModDecls`. -/
 theorem checkModDeclsTrace_end_eq (fuel : Nat) (curMod : ModName) (impMods : List ModName) :
-    ∀ {st stEnd : CheckState} {ds : List SDecl} {tr : List (SDecl × CheckState)},
+    ∀ {st stEnd : CheckState} {ds : List CoreDecl} {tr : List (CoreDecl × CheckState)},
       checkModDeclsTrace fuel curMod impMods st ds = .ok (stEnd, tr) →
       checkModDecls fuel curMod impMods st ds = .ok stEnd
   | st, stEnd, [], tr, h => by
@@ -847,11 +847,11 @@ theorem checkModDeclsTrace_end_eq (fuel : Nat) (curMod : ModName) (impMods : Lis
       simp only [checkModDecls, h1, bind, Except.bind]
       exact checkModDeclsTrace_end_eq fuel curMod impMods htr
 
-/-- **Canonical `V1` Module-List Checking Soundness (strictly `[propext, Quot.sound]`):**
-    Whenever `checkSModules mods fuel = .ok report`, `report.modules = mods` and all
+/-- **Canonical Core Module-List Checking Soundness (strictly `[propext, Quot.sound]`):**
+    Whenever `checkCoreModules mods fuel = .ok report`, `report.modules = mods` and all
     declaration coverage, `ElaboratesDecl`, `SigWf`, and `AssumptionsSound` invariants hold. -/
-theorem checkSModules_sound {mods : List SModule} {fuel : Nat} {report : CheckCharReport}
-    (h : checkSModules mods fuel = .ok report) :
+theorem checkCoreModules_sound {mods : List CoreModule} {fuel : Nat} {report : CheckCharReport}
+    (h : checkCoreModules mods fuel = .ok report) :
     report.modules = mods ∧
     (report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls mods ∧
      report.sig.len = report.decls.length) ∧
@@ -862,7 +862,7 @@ theorem checkSModules_sound {mods : List SModule} {fuel : Nat} {report : CheckCh
     SigWf report.sig ∧
     (AssumptionsSound report.sig report.ledger ∧
      ∀ cd ∈ report.decls, cd.assumptions = lookupAssumptions report.ledger cd.declId) := by
-  unfold checkSModules reportOfCheckState at h
+  unfold checkCoreModules reportOfCheckState at h
   obtain ⟨st, hMods, hEq⟩ := except_bind_ok h
   injection hEq with hrep; subst hrep
   obtain ⟨hInv, hMap⟩ := checkModList_sound (fun _ hm => hm) (stateInv_init mods) hMods
@@ -876,15 +876,15 @@ theorem checkSModules_sound {mods : List SModule} {fuel : Nat} {report : CheckCh
     obtain ⟨_, hAss, _, _⟩ := hInv.declsOk cd (List.mem_reverse.mp hcd)
     exact hAss
 
-/-- **Verified Module-Prefix Resumption Soundness (`V3`, ADR-16, strictly `[propext, Quot.sound]`):**
-    Resuming `checkSModulesFrom` from a verified prefix state `stPref` produces the exact same
+/-- **Verified Module-Prefix Resumption Soundness (ADR-16, strictly `[propext, Quot.sound]`):**
+    Resuming `checkCoreModulesFrom` from a verified prefix state `stPref` produces the exact same
     `CheckCharReport` as checking `pref ++ suffix` from scratch, and establishes full 5-clause
-    `checkSModules_sound` (`allSourceDecls`, `ElaboratesDecl`, `SigWf`, `AssumptionsSound`). -/
-theorem checkSModules_resume_sound {pref suffix : List SModule} {stPref : CheckState}
+    `checkCoreModules_sound` (`allSourceDecls`, `ElaboratesDecl`, `SigWf`, `AssumptionsSound`). -/
+theorem checkCoreModules_resume_sound {pref suffix : List CoreModule} {stPref : CheckState}
     {fuel : Nat} {report : CheckCharReport}
     (hPref : checkModList fuel initCheckState pref = .ok stPref)
-    (hResume : checkSModulesFrom pref suffix stPref fuel = .ok report) :
-    checkSModules (pref ++ suffix) fuel = .ok report ∧
+    (hResume : checkCoreModulesFrom pref suffix stPref fuel = .ok report) :
+    checkCoreModules (pref ++ suffix) fuel = .ok report ∧
     report.modules = pref ++ suffix ∧
     (report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls (pref ++ suffix) ∧
      report.sig.len = report.decls.length) ∧
@@ -895,27 +895,27 @@ theorem checkSModules_resume_sound {pref suffix : List SModule} {stPref : CheckS
     SigWf report.sig ∧
     (AssumptionsSound report.sig report.ledger ∧
      ∀ cd ∈ report.decls, cd.assumptions = lookupAssumptions report.ledger cd.declId) := by
-  unfold checkSModulesFrom at hResume
+  unfold checkCoreModulesFrom at hResume
   obtain ⟨st, hSuf, hEq⟩ := except_bind_ok hResume
   injection hEq with hrep; subst hrep
-  have hFull : checkSModules (pref ++ suffix) fuel = .ok (reportOfCheckState (pref ++ suffix) st) := by
-    unfold checkSModules
+  have hFull : checkCoreModules (pref ++ suffix) fuel = .ok (reportOfCheckState (pref ++ suffix) st) := by
+    unfold checkCoreModules
     rw [checkModList_append, hPref]
     simp only [bind, Except.bind, hSuf]
-  exact ⟨hFull, checkSModules_sound hFull⟩
+  exact ⟨hFull, checkCoreModules_sound hFull⟩
 
-/-- **Verified Declaration-Prefix Resumption Soundness (`V3`, ADR-16, strictly `[propext, Quot.sound]`):**
+/-- **Verified Declaration-Prefix Resumption Soundness (ADR-16, strictly `[propext, Quot.sound]`):**
     Resuming `checkDeclPrefixFrom` within module `m` (whose declarations split as `prefDecls ++ tailDecls`)
     from verified checkpoints `stDeps` and `stDecls` produces the exact same `CheckCharReport` as checking
     `deps ++ [m]` from scratch, establishing full `SigWf`, `ElaboratesDecl`, and `AssumptionsSound`. -/
-theorem checkDeclPrefix_resume_sound {deps : List SModule} {m : SModule}
-    {prefDecls tailDecls : List SDecl} {stDeps stDecls : CheckState}
+theorem checkDeclPrefix_resume_sound {deps : List CoreModule} {m : CoreModule}
+    {prefDecls tailDecls : List CoreDecl} {stDeps stDecls : CheckState}
     {fuel : Nat} {report : CheckCharReport}
     (hDecls : m.decls = prefDecls ++ tailDecls)
     (hDeps : checkModList fuel initCheckState deps = .ok stDeps)
     (hPref : checkModDecls fuel m.name (m.imports.map Prod.snd) stDeps prefDecls = .ok stDecls)
     (hResume : checkDeclPrefixFrom deps m prefDecls tailDecls stDecls fuel = .ok report) :
-    checkSModules (deps ++ [m]) fuel = .ok report ∧
+    checkCoreModules (deps ++ [m]) fuel = .ok report ∧
     report.modules = deps ++ [m] ∧
     (report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls (deps ++ [m]) ∧
      report.sig.len = report.decls.length) ∧
@@ -929,23 +929,23 @@ theorem checkDeclPrefix_resume_sound {deps : List SModule} {m : SModule}
   unfold checkDeclPrefixFrom at hResume
   obtain ⟨st, hTail, hEq⟩ := except_bind_ok hResume
   injection hEq with hrep; subst hrep
-  have hmEq : ({ m with decls := prefDecls ++ tailDecls } : SModule) = m := by
+  have hmEq : ({ m with decls := prefDecls ++ tailDecls } : CoreModule) = m := by
     cases m; simp only at hDecls; simp [hDecls]
   rw [hmEq]
-  have hFull : checkSModules (deps ++ [m]) fuel = .ok (reportOfCheckState (deps ++ [m]) st) := by
-    unfold checkSModules
+  have hFull : checkCoreModules (deps ++ [m]) fuel = .ok (reportOfCheckState (deps ++ [m]) st) := by
+    unfold checkCoreModules
     rw [checkModList_append, hDeps]
     simp only [bind, Except.bind, checkModList, hDecls, checkModDecls_append, hPref, hTail]
-  exact ⟨hFull, checkSModules_sound hFull⟩
+  exact ⟨hFull, checkCoreModules_sound hFull⟩
 
-/-- Symbol-table uniqueness & signature correspondence for `checkSModules`. -/
-theorem checkSModules_syms_sound {mods : List SModule} {fuel : Nat} {report : CheckCharReport}
-    (h : checkSModules mods fuel = .ok report) :
+/-- Symbol-table uniqueness & signature correspondence for `checkCoreModules`. -/
+theorem checkCoreModules_syms_sound {mods : List CoreModule} {fuel : Nat} {report : CheckCharReport}
+    (h : checkCoreModules mods fuel = .ok report) :
     (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧
     (∀ e ∈ report.syms, ∃ cd ∈ report.decls,
       cd.mod = e.mod ∧ cd.source.name = e.name ∧ cd.declId = e.declId ∧
       cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) := by
-  unfold checkSModules at h
+  unfold checkCoreModules at h
   obtain ⟨st, hMods, hEq⟩ := except_bind_ok h
   injection hEq with hrep; subst hrep
   obtain ⟨hInv, _⟩ := checkModList_sound (fun _ hm => hm) (stateInv_init mods) hMods

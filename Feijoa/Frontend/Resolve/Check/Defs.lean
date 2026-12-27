@@ -123,7 +123,7 @@ def computeDeclAssumps (ledger : List (DeclId × List DeclId)) (c : DeclId) (d :
 /-- Verified record of one elaborated and kernel-checked top-level declaration. -/
 structure CheckedDecl where
   mod : ModName
-  source : SDecl
+  source : CoreDecl
   declId : DeclId
   core : Decl
   symsBefore : List SymEntry
@@ -131,17 +131,17 @@ structure CheckedDecl where
   assumptions : List DeclId
   deriving DecidableEq
 
-/-- Complete verified output of `checkSModules`. -/
+/-- Complete verified output of `checkCoreModules`. -/
 structure CheckCharReport where
-  modules : List SModule
+  modules : List CoreModule
   decls : List CheckedDecl
   syms : List SymEntry
   sig : Sig
   ledger : List (DeclId × List DeclId)
   deriving DecidableEq
 
-/-- Exact source-order sequence of `(moduleName, SDecl)` across a module list. -/
-def allSourceDecls (mods : List SModule) : List (ModName × SDecl) :=
+/-- Exact source-order sequence of `(moduleName, CoreDecl)` across a module list. -/
+def allSourceDecls (mods : List CoreModule) : List (ModName × CoreDecl) :=
   mods.foldr (fun m acc => (m.decls.map (fun d => (m.name, d))) ++ acc) []
 
 /-- Internal accumulator state while checking modules and declarations in order. -/
@@ -156,7 +156,7 @@ def initCheckState : CheckState :=
 
 /-- Elaborate, kernel-check, and record one top-level declaration. -/
 def checkOneDecl (fuel : Nat) (curMod : ModName) (impMods : List ModName)
-    (st : CheckState) (sd : SDecl) : Except FrontErr CheckState :=
+    (st : CheckState) (sd : CoreDecl) : Except FrontErr CheckState :=
   if hasDecl st.syms curMod sd.name then
     .error (.duplicateDecl sd.span curMod sd.name)
   else do
@@ -192,21 +192,21 @@ def checkOneDecl (fuel : Nat) (curMod : ModName) (impMods : List ModName)
 
 /-- Check all declarations of a single module in exact source order. -/
 def checkModDecls (fuel : Nat) (curMod : ModName) (impMods : List ModName) :
-    CheckState → List SDecl → Except FrontErr CheckState
+    CheckState → List CoreDecl → Except FrontErr CheckState
   | st, [] => .ok st
   | st, sd :: rest => do
       let st' ← checkOneDecl fuel curMod impMods st sd
       checkModDecls fuel curMod impMods st' rest
 
 /-- Check a topologically ordered list of modules in exact order. -/
-def checkModList (fuel : Nat) : CheckState → List SModule → Except FrontErr CheckState
+def checkModList (fuel : Nat) : CheckState → List CoreModule → Except FrontErr CheckState
   | st, [] => .ok st
   | st, m :: rest => do
       let st' ← checkModDecls fuel m.name (m.imports.map Prod.snd) st m.decls
       checkModList fuel st' rest
 
 /-- Build a `CheckCharReport` from a checked module list and final `CheckState`. -/
-def reportOfCheckState (mods : List SModule) (st : CheckState) : CheckCharReport :=
+def reportOfCheckState (mods : List CoreModule) (st : CheckState) : CheckCharReport :=
   { modules := mods
     decls := st.revDecls.reverse
     syms := st.syms.reverse
@@ -214,32 +214,32 @@ def reportOfCheckState (mods : List SModule) (st : CheckState) : CheckCharReport
     ledger := st.ledger }
 
 /-- Check a module's declarations while recording the verified `CheckState` snapshot
-    immediately after each checked declaration (for `V3` LSP incremental prefix reuse). -/
+    immediately after each checked declaration (for the agent server's incremental prefix reuse). -/
 def checkModDeclsTrace (fuel : Nat) (curMod : ModName) (impMods : List ModName) :
-    CheckState → List SDecl → Except FrontErr (CheckState × List (SDecl × CheckState))
+    CheckState → List CoreDecl → Except FrontErr (CheckState × List (CoreDecl × CheckState))
   | st, [] => .ok (st, [])
   | st, sd :: rest => do
       let st1 ← checkOneDecl fuel curMod impMods st sd
       let (stEnd, more) ← checkModDeclsTrace fuel curMod impMods st1 rest
       .ok (stEnd, (sd, st1) :: more)
 
-/-- Check an already-parsed topologically ordered list of canonical `V1` `SModule`s
+/-- Check an already-parsed topologically ordered list of canonical core `CoreModule`s
     through the verified resolver, elaborator, cubical kernel, and assumption ledger.
-    Reused by the `V2` front end (`Feijoa.Frontend.V2`) so `V2` inherits
+    Reused by the surface front end (`Feijoa.Frontend.Surface`) so surface inherits
     `ElaboratesDecl`, `SigWf`, `AssumptionsSound`, and symbol-table uniqueness with zero duplication. -/
-def checkSModules (mods : List SModule) (fuel : Nat) : Except FrontErr CheckCharReport := do
+def checkCoreModules (mods : List CoreModule) (fuel : Nat) : Except FrontErr CheckCharReport := do
   let st ← checkModList fuel initCheckState mods
   .ok (reportOfCheckState mods st)
 
 /-- Resume module-list checking from an already-verified prefix state `stPref` for `pref`. -/
-def checkSModulesFrom (pref suffix : List SModule) (stPref : CheckState) (fuel : Nat) :
+def checkCoreModulesFrom (pref suffix : List CoreModule) (stPref : CheckState) (fuel : Nat) :
     Except FrontErr CheckCharReport := do
   let st ← checkModList fuel stPref suffix
   .ok (reportOfCheckState (pref ++ suffix) st)
 
 /-- Resume checking within a final module `m` from an already-verified declaration prefix
     state `stDecls` (covering `deps` followed by `prefDecls` of `m`). -/
-def checkDeclPrefixFrom (deps : List SModule) (m : SModule) (prefDecls tailDecls : List SDecl)
+def checkDeclPrefixFrom (deps : List CoreModule) (m : CoreModule) (prefDecls tailDecls : List CoreDecl)
     (stDecls : CheckState) (fuel : Nat) : Except FrontErr CheckCharReport := do
   let st ← checkModDecls fuel m.name (m.imports.map Prod.snd) stDecls tailDecls
   .ok (reportOfCheckState (deps ++ [{ m with decls := prefDecls ++ tailDecls }]) st)

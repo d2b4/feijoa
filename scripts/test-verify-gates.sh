@@ -125,7 +125,7 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_ok(run_gate4(troot, make_audit_out()), "Gate 4 baseline")
 
     # 2. Gate [4/7] negative: dropped required theorem from #print axioms
-    r = run_gate4(troot, make_audit_out(drop=["Feijoa.Frontend.V2.loadV2ModuleGraph_sound"]))
+    r = run_gate4(troot, make_audit_out(drop=["Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound"]))
     expect_fail(r, "required headline theorem missing from #print axioms", "dropped required theorem")
 
     # 2a. Gate [4/7] negative: a substitution-shape theorem left out of Audit.lean's rfl check (#387)
@@ -138,19 +138,19 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 2b. Gate [4/7] negative: Main.lean calls an accepting entry point with no pinned theorem
     orig_main = (troot / "Main.lean").read_text()
-    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesUnpinned\n")
-    expect_fail(run_gate4(troot, make_audit_out()), "checkV2FilesUnpinned", "unpinned production entry point")
+    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkSurfaceFilesUnpinned\n")
+    expect_fail(run_gate4(troot, make_audit_out()), "checkSurfaceFilesUnpinned", "unpinned production entry point")
     # `extract --run` calling a sibling of `runExtracted` (or `evalExtracted` directly) must fail (#216)
     for sibling in ("runExtractedFast", "evalExtracted"):
         (troot / "Main.lean").write_text(orig_main + f"\n-- planted\ndef planted := {sibling}\n")
         expect_fail(run_gate4(troot, make_audit_out()),
                     f"Main.lean calls entry point '{sibling}' with no theorem in PRODUCTION_ENTRY_THEOREMS",
                     f"unpinned extract --run sibling {sibling}")
-    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := V2.checkV2CharModulesWithHintsStrict\n")
-    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",
+    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := Surface.checkSurfaceCharModulesWithHintsStrict\n")
+    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'Surface.checkSurfaceCharModulesWithHintsStrict'",
                 "the command line calls a hinted checker (#154, #225)")
-    (troot / "Main.lean").write_text(orig_main + '\ndef planted (f : String) := (f == "--x", V2.checkV2CharModulesWithHintsStrict)\n')
-    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",
+    (troot / "Main.lean").write_text(orig_main + '\ndef planted (f : String) := (f == "--x", Surface.checkSurfaceCharModulesWithHintsStrict)\n')
+    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'Surface.checkSurfaceCharModulesWithHintsStrict'",
                 "hinted Char-level checker after a string holding --")
     (troot / "Main.lean").write_text(orig_main)
 
@@ -169,10 +169,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 2c. Gate [4/7] negative: the pin for a production or LSP entry point is removed from the audit file
     orig_audit0 = (troot / "Feijoa/Audit.lean").read_text()
-    assert "Feijoa.CLI.checkV2Files files" in orig_audit0
+    assert "Feijoa.CLI.checkSurfaceFiles files" in orig_audit0
     (troot / "Feijoa/Audit.lean").write_text(
-        orig_audit0.replace("Feijoa.CLI.checkV2Files files", "Feijoa.CLI.somethingElse files"))
-    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkV2Files",
+        orig_audit0.replace("Feijoa.CLI.checkSurfaceFiles files", "Feijoa.CLI.somethingElse files"))
+    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkSurfaceFiles",
                 "production entry point without its own pin")
     assert "Feijoa.LSP.analyzeDocument disk" in orig_audit0
     (troot / "Feijoa/Audit.lean").write_text(
@@ -203,7 +203,7 @@ with tempfile.TemporaryDirectory() as tmp:
         troot,
         make_audit_out(
             overrides={
-                "Feijoa.Frontend.V2.checkV2CharModules_sound": [
+                "Feijoa.Frontend.Surface.checkSurfaceCharModules_sound": [
                     "propext",
                     "Classical.choice",
                     "Quot.sound",
@@ -229,10 +229,10 @@ with tempfile.TemporaryDirectory() as tmp:
     # 5. Gate [4/7] negative: dropped signature pin in Feijoa/Audit.lean
     orig_audit = (troot / "Feijoa/Audit.lean").read_text()
     mutated_audit = orig_audit.replace(
-        "  @Feijoa.Frontend.V2.loadV2ModuleGraph_sound",
-        "  @Feijoa.Frontend.V2.droppedPinPlaceholder",
+        "  @Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound",
+        "  @Feijoa.Frontend.Surface.droppedPinPlaceholder",
     )
-    assert mutated_audit != orig_audit, "Expected loadV2ModuleGraph_sound pin in Feijoa/Audit.lean"
+    assert mutated_audit != orig_audit, "Expected loadSurfaceModuleGraph_sound pin in Feijoa/Audit.lean"
     (troot / "Feijoa/Audit.lean").write_text(mutated_audit)
     r = run_gate4(troot, make_audit_out())
     expect_fail(r, "missing explicit signature pin", "missing signature pin")
@@ -354,7 +354,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 8. Gate [5/7] negative: layer DAG violations & Experiments import ban
     dag_cases = [
-        (troot / "Feijoa/Kernel/BadDag.lean", "import Feijoa.Frontend.V2.Parser\n"),
+        (troot / "Feijoa/Kernel/BadDag.lean", "import Feijoa.Frontend.Surface.Parser\n"),
         (troot / "Feijoa/Model/BadDag.lean", "import Feijoa.Kernel.Check\n"),
         (troot / "Feijoa/Rules/BadRoot.lean", "import Feijoa\n"),
         (troot / "Feijoa/CLI/BadExp.lean", "import Feijoa.Experiments.Foo\n"),
@@ -368,9 +368,9 @@ with tempfile.TemporaryDirectory() as tmp:
     # Issue #332: imports a line regex missed, read by Lean's header parser instead. A second import
     # on the same line, and the `public`, `meta` and `all` forms of a Lean 4.36.0 `module` file.
     dag_cases += [
-        (troot / "Feijoa/Kernel/BadSameLine.lean", "import Init import Feijoa.Frontend.V2.Parser\n"),
-        (troot / "Feijoa/Kernel/BadModPublic.lean", "module\npublic import Feijoa.Frontend.V2.Parser\n"),
-        (troot / "Feijoa/Kernel/BadModMeta.lean", "module\nmeta import Feijoa.Frontend.V2.Parser\n"),
+        (troot / "Feijoa/Kernel/BadSameLine.lean", "import Init import Feijoa.Frontend.Surface.Parser\n"),
+        (troot / "Feijoa/Kernel/BadModPublic.lean", "module\npublic import Feijoa.Frontend.Surface.Parser\n"),
+        (troot / "Feijoa/Kernel/BadModMeta.lean", "module\nmeta import Feijoa.Frontend.Surface.Parser\n"),
         (troot / "Feijoa/Kernel/BadModPubMeta.lean", "module\npublic meta import Feijoa.Cost.Size\n"),
         (troot / "Feijoa/Model/BadModAll.lean", "module\nimport all Feijoa.Kernel.Check\n"),
         (troot / "Feijoa/CLI/BadSameLineExp.lean", "import Feijoa.CLI.Main import Feijoa.Experiments.Foo\n"),
@@ -725,8 +725,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 9a'. Gate [7/7]: the grammar's reserved words are the lexers' reserved words
     (troot / "docs/design").mkdir()
-    (troot / "Feijoa/Frontend/V2").mkdir(parents=True, exist_ok=True)
-    lexer, lexer2 = troot / "Feijoa/Frontend/Lexer.lean", troot / "Feijoa/Frontend/V2/Lexer.lean"
+    (troot / "Feijoa/Frontend/Surface").mkdir(parents=True, exist_ok=True)
+    lexer, lexer2 = troot / "Feijoa/Frontend/Lexer.lean", troot / "Feijoa/Frontend/Surface/Lexer.lean"
     grammar = troot / "docs/design/surface-grammar.md"
     lexer_ok = (
         "    | 'U' => match rest with\n      | [] => .kwU\n      | ['n', 'i', 't'] => .kwUnit\n"

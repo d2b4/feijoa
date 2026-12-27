@@ -68,10 +68,10 @@ def checkDistinctNames (sp : Span) : List Name → Except FrontErr Unit
       else checkDistinctNames sp xs
 
 mutual
-  /-- Structurally recursive `V1` type elaborator. -/
+  /-- Structurally recursive core type elaborator. -/
   def elabTy (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
       (lctx : List Name) (sp : Span) (dctx tctx : List Name) :
-      SExpr → Except FrontErr (Ty dctx.length tctx.length)
+      CoreExpr → Except FrontErr (Ty dctx.length tctx.length)
     | .empty => .ok .empty
     | .unit => .ok .unit
     | .bool => .ok .bool
@@ -133,10 +133,10 @@ mutual
         .ok (.pushout A B C f g)
     | _ => .error (.expectedType sp)
 
-  /-- Structurally recursive `V1` term elaborator. -/
+  /-- Structurally recursive core term elaborator. -/
   def elabTm (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
       (lctx : List Name) (sp : Span) (dctx tctx : List Name) :
-      SExpr → Except FrontErr (Tm dctx.length tctx.length)
+      CoreExpr → Except FrontErr (Tm dctx.length tctx.length)
     | .var x sls =>
         match lookupLocal tctx x with
         | some idx =>
@@ -480,7 +480,7 @@ mutual
 end
 /-- Elaborate a named core declaration into a kernel `Decl`. -/
 def elabDecl (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
-    (sd : SDecl) : Except FrontErr Decl := do
+    (sd : CoreDecl) : Except FrontErr Decl := do
   checkDistinctNames sd.span sd.levelParams
   let lctx := sd.levelParams
   let ty ← elabTy syms curMod impMods lctx sd.span [] [] sd.ty

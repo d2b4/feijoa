@@ -12,19 +12,19 @@ namespace Feijoa.Frontend.Tests.Link
 
 open Feijoa.Syntax Feijoa.Rules Feijoa.Frontend
 
-private def decl (k : SDeclKind) (x : String) (body : Option SExpr) : SDecl :=
+private def decl (k : SDeclKind) (x : String) (body : Option CoreExpr) : CoreDecl :=
   { span := ⟨0, 0⟩, kind := k, name := x.toList, ty := .unit, body := body }
 
 /-- `theorem a : Unit := tt` -/
-def modA : SModule := ⟨[['A']], [], [decl .theoremDecl "a" (some .tt)]⟩
+def modA : CoreModule := ⟨[['A']], [], [decl .theoremDecl "a" (some .tt)]⟩
 /-- `axiom b : Unit` -/
-def modB : SModule := ⟨[['B']], [], [decl .axiomDecl "b" none]⟩
+def modB : CoreModule := ⟨[['B']], [], [decl .axiomDecl "b" none]⟩
 /-- `def c : Unit := b` and `theorem d : Unit := a` -/
-def modC : SModule :=
+def modC : CoreModule :=
   ⟨[['C']], [(⟨0, 0⟩, [['B']]), (⟨0, 0⟩, [['A']])],
    [decl .defDecl "c" (some (.var ['b'] [])), decl .theoremDecl "d" (some (.var ['a'] []))]⟩
 
-def mods : List SModule := [modA, modB, modC]
+def mods : List CoreModule := [modA, modB, modC]
 
 /-- What `C` sees: `b` is declaration 0, and `a`, a bare statement that rests on no axiom, is 1. -/
 def viewC : CheckState where
@@ -40,7 +40,7 @@ def swap : DeclId → DeclId
   | c => c
 
 /-- What the checker recorded for the declarations of `m`, checked over `view`. -/
-def accepted (m : SModule) (view : CheckState) : List CheckedDecl :=
+def accepted (m : CoreModule) (view : CheckState) : List CheckedDecl :=
   match checkModDecls 64 m.name (m.imports.map Prod.snd) view m.decls with
   | .ok st => (st.revDecls.take m.decls.length).reverse
   | .error _ => []
@@ -54,7 +54,7 @@ def libC : CheckState := linkDecls swap libB (accepted modC viewC)
   ⟨.unit, .defDecl (.const 1 []), 0⟩, ⟨.unit, .opaqueDecl (.const 0 []), 0⟩]⟩
 #guard libC.ledger = [(3, []), (2, [1]), (1, [1]), (0, [])]
 -- A check of all three modules in one run gives the same library.
-#guard (checkSModules mods 64).toOption = some (reportOfCheckState mods libC)
+#guard (checkCoreModules mods 64).toOption = some (reportOfCheckState mods libC)
 
 theorem viewOk_init : ViewOk initCheckState := ⟨.nil, fun _ h => nomatch h⟩
 

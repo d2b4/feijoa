@@ -12,7 +12,7 @@ The server reuses a checkpoint whose declaration equals the new text's up to its
 declaration (a line added above it, a change of indentation) the server's check state differs from
 batch's in the spans that `CheckedDecl.source` keeps. `Feijoa.LSP.DeclSpan` proves that
 elaboration, validation and kernel checking ignore declaration spans, so the theorems here cover
-moved declarations. Import-spec spans are covered too: `elabV2Decl_specs_congr`
+moved declarations. Import-spec spans are covered too: `elabSurfaceDecl_specs_congr`
 (`Feijoa.LSP.CheckpointElab`).
 
 1. **Batch acceptance gives the server's warm steps (`[propext, Quot.sound]`):**
@@ -31,50 +31,50 @@ moved declarations. Import-spec spans are covered too: `elabV2Decl_specs_congr`
 -/
 
 namespace Feijoa.LSP
-open Feijoa.Syntax Feijoa.Rules Feijoa.Frontend Feijoa.Frontend.V2 Feijoa.CLI
+open Feijoa.Syntax Feijoa.Rules Feijoa.Frontend Feijoa.Frontend.Surface Feijoa.CLI
 
 /-! ## 1. Splitting the Batch Steps at a Declaration -/
 
-theorem elabV2Decls_append_split {fuel : Nat} {curMod : ModName} {impSpecs : List V2ImportSpec} :
-    ∀ {g gEnd : List GlobalInfo} {ds1 ds2 : List V2Decl} {sds : List SDecl},
-      elabV2Decls fuel curMod impSpecs g (ds1 ++ ds2) = .ok (sds, gEnd) →
+theorem elabSurfaceDecls_append_split {fuel : Nat} {curMod : ModName} {impSpecs : List SurfaceImportSpec} :
+    ∀ {g gEnd : List GlobalInfo} {ds1 ds2 : List SurfaceDecl} {sds : List CoreDecl},
+      elabSurfaceDecls fuel curMod impSpecs g (ds1 ++ ds2) = .ok (sds, gEnd) →
       ∃ sds1 sds2 gMid,
-        elabV2Decls fuel curMod impSpecs g ds1 = .ok (sds1, gMid) ∧
-        elabV2Decls fuel curMod impSpecs gMid ds2 = .ok (sds2, gEnd) ∧
+        elabSurfaceDecls fuel curMod impSpecs g ds1 = .ok (sds1, gMid) ∧
+        elabSurfaceDecls fuel curMod impSpecs gMid ds2 = .ok (sds2, gEnd) ∧
         sds = sds1 ++ sds2 ∧ ds1.length = sds1.length
   | g, _, [], _, sds, h => ⟨[], sds, g, rfl, h, rfl, rfl⟩
   | g, _, d :: ds1, ds2, sds, h => by
-      simp only [List.cons_append, elabV2Decls] at h
+      simp only [List.cons_append, elabSurfaceDecls] at h
       obtain ⟨⟨sd, gi⟩, hD, h1⟩ := except_bind_ok h
       obtain ⟨⟨more, g'⟩, hRest, h2⟩ := except_bind_ok h1
       simp only [Except.ok.injEq, Prod.mk.injEq] at h2
       obtain ⟨rfl, rfl⟩ := h2
-      obtain ⟨s1, s2, gMid, h1', h2', rfl, hLen⟩ := elabV2Decls_append_split hRest
+      obtain ⟨s1, s2, gMid, h1', h2', rfl, hLen⟩ := elabSurfaceDecls_append_split hRest
       refine ⟨sd :: s1, s2, gMid, ?_, h2', rfl, by simp [hLen]⟩
-      simp [elabV2Decls, hD, h1', bind, Except.bind]
+      simp [elabSurfaceDecls, hD, h1', bind, Except.bind]
 
-theorem checkV2DeclsMatches_append_split {fuel : Nat} {curMod : ModName}
-    {impSpecs : List V2ImportSpec} :
-    ∀ {env envEnd : V2MetaEnv} {ds1 ds2 : List V2Decl} {s1 s2 : List SDecl},
+theorem checkSurfaceDeclsMatches_append_split {fuel : Nat} {curMod : ModName}
+    {impSpecs : List SurfaceImportSpec} :
+    ∀ {env envEnd : SurfaceMetaEnv} {ds1 ds2 : List SurfaceDecl} {s1 s2 : List CoreDecl},
       ds1.length = s1.length →
-      checkV2DeclsMatches fuel curMod impSpecs env (ds1 ++ ds2) (s1 ++ s2) = .ok envEnd →
-      ∃ envMid, checkV2DeclsMatches fuel curMod impSpecs env ds1 s1 = .ok envMid ∧
-        checkV2DeclsMatches fuel curMod impSpecs envMid ds2 s2 = .ok envEnd
+      checkSurfaceDeclsMatches fuel curMod impSpecs env (ds1 ++ ds2) (s1 ++ s2) = .ok envEnd →
+      ∃ envMid, checkSurfaceDeclsMatches fuel curMod impSpecs env ds1 s1 = .ok envMid ∧
+        checkSurfaceDeclsMatches fuel curMod impSpecs envMid ds2 s2 = .ok envEnd
   | env, _, [], _, [], _, _, h => ⟨env, rfl, h⟩
   | _, _, [], _, _ :: _, _, hLen, _ => by
       simp only [List.length_nil, List.length_cons] at hLen; exact absurd hLen.symm (Nat.succ_ne_zero _)
   | _, _, _ :: _, _, [], _, hLen, _ => by
       simp only [List.length_nil, List.length_cons] at hLen; exact absurd hLen (Nat.succ_ne_zero _)
   | _, _, d :: ds1, _, sd :: s1, _, hLen, h => by
-      simp only [List.cons_append, checkV2DeclsMatches] at h
+      simp only [List.cons_append, checkSurfaceDeclsMatches] at h
       obtain ⟨u, hU, hRest⟩ := except_bind_ok h
       cases u
       obtain ⟨envMid, hA, hB⟩ :=
-        checkV2DeclsMatches_append_split (Nat.succ.inj hLen) hRest
-      exact ⟨envMid, by simp [checkV2DeclsMatches, hU, hA, bind, Except.bind], hB⟩
+        checkSurfaceDeclsMatches_append_split (Nat.succ.inj hLen) hRest
+      exact ⟨envMid, by simp [checkSurfaceDeclsMatches, hU, hA, bind, Except.bind], hB⟩
 
 theorem checkModDecls_append_split {fuel : Nat} {curMod : ModName} {impMods : List ModName} :
-    ∀ {st stEnd : CheckState} {s1 s2 : List SDecl},
+    ∀ {st stEnd : CheckState} {s1 s2 : List CoreDecl},
       checkModDecls fuel curMod impMods st (s1 ++ s2) = .ok stEnd →
       ∃ stMid, checkModDecls fuel curMod impMods st s1 = .ok stMid ∧
         checkModDecls fuel curMod impMods stMid s2 = .ok stEnd
@@ -86,8 +86,8 @@ theorem checkModDecls_append_split {fuel : Nat} {curMod : ModName} {impMods : Li
       exact ⟨stMid, by simp [checkModDecls, hOne, hA, bind, Except.bind], hB⟩
 
 /-- A leading part of a checkpoint list satisfies `CheckpointsValid` up to its last checkpoint. -/
-theorem checkpointsValid_prefix {fuel : Nat} {curMod : ModName} {impSpecs : List V2ImportSpec} :
-    ∀ {env0 envEnd : V2MetaEnv} {st0 stEnd : CheckState} {pre rest : List DeclCheckpoint},
+theorem checkpointsValid_prefix {fuel : Nat} {curMod : ModName} {impSpecs : List SurfaceImportSpec} :
+    ∀ {env0 envEnd : SurfaceMetaEnv} {st0 stEnd : CheckState} {pre rest : List DeclCheckpoint},
       CheckpointsValid fuel curMod impSpecs env0 st0 (pre ++ rest) envEnd stEnd →
       CheckpointsValid fuel curMod impSpecs env0 st0 pre
         (match pre.getLast? with | some ck => ck.metaEnvAfter | none => env0)
@@ -112,16 +112,16 @@ theorem checkpointsValid_prefix {fuel : Nat} {curMod : ModName} {impSpecs : List
     declarations, accepts them and ends in the globals and metadata environment that batch ends
     in, and in its check state up to the spans of checked declarations' sources. -/
 theorem checkDeclsIncremental_warm_complete {fuel : Nat} {curMod : ModName}
-    {ss impSpecs : List V2ImportSpec} {metaEnvDeps metaEnvCk metaEnvEnd : V2MetaEnv}
+    {ss impSpecs : List SurfaceImportSpec} {metaEnvDeps metaEnvCk metaEnvEnd : SurfaceMetaEnv}
     {globalsDeps globalsCk globalsEnd : List GlobalInfo} {stDeps stCk stEnd : CheckState}
-    {ds : List V2Decl} {sds : List SDecl} {pre rest : List DeclCheckpoint}
+    {ds : List SurfaceDecl} {sds : List CoreDecl} {pre rest : List DeclCheckpoint}
     (hCV : CheckpointsValid fuel curMod ss metaEnvDeps stDeps (pre ++ rest) metaEnvCk stCk)
     (hCE : CheckpointsElab fuel curMod ss globalsDeps (pre ++ rest) globalsCk)
-    (hSpecs : ss.map V2ImportSpec.eraseSpan = impSpecs.map V2ImportSpec.eraseSpan)
-    (hElab : elabV2Decls fuel curMod impSpecs globalsDeps ds = .ok (sds, globalsEnd))
-    (hVal : checkV2DeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps ds sds = .ok metaEnvEnd)
+    (hSpecs : ss.map SurfaceImportSpec.eraseSpan = impSpecs.map SurfaceImportSpec.eraseSpan)
+    (hElab : elabSurfaceDecls fuel curMod impSpecs globalsDeps ds = .ok (sds, globalsEnd))
+    (hVal : checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps ds sds = .ok metaEnvEnd)
     (hChk : checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps sds = .ok stEnd)
-    (hSame : pre.map (·.v2Decl.eraseSpan) = (ds.take pre.length).map V2Decl.eraseSpan) :
+    (hSame : pre.map (·.surfaceDecl.eraseSpan) = (ds.take pre.length).map SurfaceDecl.eraseSpan) :
     ∃ cks stEnd', checkDeclsIncremental fuel curMod impSpecs
       (match pre.getLast? with | some ck => ck.globalsAfter | none => globalsDeps)
       (match pre.getLast? with | some ck => ck.metaEnvAfter | none => metaEnvDeps)
@@ -132,23 +132,23 @@ theorem checkDeclsIncremental_warm_complete {fuel : Nat} {curMod : ModName}
   have hCEpre := checkpointsElab_prefix (checkpointsElab_congr_specs hSpecs hCE)
   obtain ⟨hPreVal, hPreChk⟩ := checkpointsValid_to_checks hCVpre
   have hPreElab := checkpointsElab_to_elab hCEpre
-  have hSame' : (pre.map (·.v2Decl)).map V2Decl.eraseSpan = (ds.take pre.length).map V2Decl.eraseSpan := by
+  have hSame' : (pre.map (·.surfaceDecl)).map SurfaceDecl.eraseSpan = (ds.take pre.length).map SurfaceDecl.eraseSpan := by
     rw [List.map_map]; exact hSame
   rw [← List.take_append_drop pre.length ds] at hElab hVal
-  obtain ⟨s1, s2, gMid, hE1, hE2, hSds, hLen⟩ := elabV2Decls_append_split hElab
+  obtain ⟨s1, s2, gMid, hE1, hE2, hSds, hLen⟩ := elabSurfaceDecls_append_split hElab
   subst hSds
   -- The checkpoints' elaboration, moved to the new spans, is batch's on `ds.take pre.length`.
-  obtain ⟨s1', hE1', hS1⟩ := elabV2Decls_eraseSpans hSame' hPreElab
+  obtain ⟨s1', hE1', hS1⟩ := elabSurfaceDecls_eraseSpans hSame' hPreElab
   rw [hE1] at hE1'
   simp only [Except.ok.injEq, Prod.mk.injEq] at hE1'
   obtain ⟨rfl, hG⟩ := hE1'
   rw [hG] at hE2
   -- The stored metadata environment is batch's.
-  obtain ⟨envMid, hV1, hV2⟩ := checkV2DeclsMatches_append_split hLen hVal
-  have hV1' := checkV2DeclsMatches_eraseSpans hSame' hS1 hPreVal
-  rw [hV1] at hV1'
-  simp only [Except.ok.injEq] at hV1'
-  subst hV1'
+  obtain ⟨envMid, hCore, hSurface⟩ := checkSurfaceDeclsMatches_append_split hLen hVal
+  have hCore' := checkSurfaceDeclsMatches_eraseSpans hSame' hS1 hPreVal
+  rw [hCore] at hCore'
+  simp only [Except.ok.injEq] at hCore'
+  subst hCore'
   -- The stored check state is batch's up to spans, and the rest checks alike from it.
   obtain ⟨stMid, hC1, hC2⟩ := checkModDecls_append_split hChk
   obtain ⟨stMid', hC1', hMid⟩ := checkModDecls_eraseSpans rfl hS1 hPreChk
@@ -156,7 +156,7 @@ theorem checkDeclsIncremental_warm_complete {fuel : Nat} {curMod : ModName}
   simp only [Except.ok.injEq] at hC1'
   subst hC1'
   obtain ⟨stEnd', hC2', hEnd⟩ := checkModDecls_eraseSpans hMid.symm rfl hC2
-  obtain ⟨cks, hI⟩ := checkDeclsIncremental_complete [] hE2 hV2 hC2'
+  obtain ⟨cks, hI⟩ := checkDeclsIncremental_complete [] hE2 hSurface hC2'
   exact ⟨cks, stEnd', hI, hEnd.symm⟩
 
 /-! ## 3. Warm Completeness of `analyzeDocument` -/
@@ -165,13 +165,13 @@ theorem checkDeclsIncremental_warm_complete {fuel : Nat} {curMod : ModName}
     the module, with the same dependency sources and fuel and import specs equal up to spans, that
     `matchDeclPrefix` keeps for the declarations. -/
 theorem lookupDeclPrefix_cases (st : ServerState) (depEntry : ModPrefixEntry)
-    (depSources : List (ModName × String)) (rootMod : V2Module) :
+    (depSources : List (ModName × String)) (rootMod : SurfaceModule) :
     lookupDeclPrefix st depEntry depSources rootMod =
         ([], depEntry.globals, depEntry.metaEnv, depEntry.checkState) ∨
     ∃ hit ∈ st.declPrefixCache,
       modNameEq hit.mod rootMod.name = true ∧ hit.depSources = depSources ∧ hit.fuel = st.fuel ∧
-      hit.impSpecs.map V2ImportSpec.eraseSpan =
-        rootMod.effectiveImportSpecs.map V2ImportSpec.eraseSpan ∧
+      hit.impSpecs.map SurfaceImportSpec.eraseSpan =
+        rootMod.effectiveImportSpecs.map SurfaceImportSpec.eraseSpan ∧
       lookupDeclPrefix st depEntry depSources rootMod =
         (matchDeclPrefix hit.checkpoints rootMod.decls,
          (match (matchDeclPrefix hit.checkpoints rootMod.decls).getLast? with
@@ -185,7 +185,7 @@ theorem lookupDeclPrefix_cases (st : ServerState) (depEntry : ModPrefixEntry)
   cases hFind : st.declPrefixCache.find? (fun e =>
       modNameEq e.mod rootMod.name && e.depSources == depSources && e.fuel == st.fuel &&
         decide (e.impMods = rootMod.imports.map Prod.snd) &&
-      V2ImportSpecs.beqNoSpan e.impSpecs rootMod.effectiveImportSpecs) with
+      SurfaceImportSpecs.beqNoSpan e.impSpecs rootMod.effectiveImportSpecs) with
   | none => left; rfl
   | some hit =>
       right
@@ -193,24 +193,24 @@ theorem lookupDeclPrefix_cases (st : ServerState) (depEntry : ModPrefixEntry)
       have hPred := List.find?_some hFind
       simp only [Bool.and_eq_true] at hPred
       obtain ⟨⟨⟨⟨hMod, hSrc⟩, hFuel⟩, _⟩, hSpecs⟩ := hPred
-      refine ⟨hit, hMem, hMod, eq_of_beq hSrc, eq_of_beq hFuel, V2ImportSpecs.beqNoSpan_eq hSpecs, ?_⟩
+      refine ⟨hit, hMem, hMod, eq_of_beq hSrc, eq_of_beq hFuel, SurfaceImportSpecs.beqNoSpan_eq hSpecs, ?_⟩
       cases (matchDeclPrefix hit.checkpoints rootMod.decls).getLast? <;> rfl
 
 /-- The checkpoints `matchDeclPrefix` keeps from `cks` for `ds` hold the leading declarations of
     `ds` up to their spans. -/
 theorem matchDeclPrefix_eraseSpan :
-    ∀ (cks : List DeclCheckpoint) (ds : List V2Decl),
-      (matchDeclPrefix cks ds).map (·.v2Decl.eraseSpan) =
-        (ds.take (matchDeclPrefix cks ds).length).map V2Decl.eraseSpan
+    ∀ (cks : List DeclCheckpoint) (ds : List SurfaceDecl),
+      (matchDeclPrefix cks ds).map (·.surfaceDecl.eraseSpan) =
+        (ds.take (matchDeclPrefix cks ds).length).map SurfaceDecl.eraseSpan
   | [], _ => by simp [matchDeclPrefix]
   | _ :: _, [] => by simp [matchDeclPrefix]
   | ck :: cks, d :: ds => by
       unfold matchDeclPrefix
-      cases hB : V2Decl.beqNoSpan ck.v2Decl d with
+      cases hB : SurfaceDecl.beqNoSpan ck.surfaceDecl d with
       | false => simp
       | true =>
           simp only [↓reduceIte, List.map_cons, List.length_cons, List.take_succ_cons]
-          rw [V2Decl.beqNoSpan_eq hB, matchDeclPrefix_eraseSpan cks ds]
+          rw [SurfaceDecl.beqNoSpan_eq hB, matchDeclPrefix_eraseSpan cks ds]
 
 /-- **Warm completeness of `analyzeDocument` (issues #416, #439):** if the batch checker accepts
     `root` over the files the server would use (`effectiveFilesFor`, with the same fuel), then
@@ -218,18 +218,18 @@ theorem matchDeclPrefix_eraseSpan :
     batch up to declaration spans, which checking ignores (`Feijoa.LSP.DeclSpan`). It generalizes
     the cold theorem `analyzeDocument_checkedOk_complete_cold`. -/
 theorem analyzeDocument_checkedOk_complete {disk : WorkspaceDiskMap} {st : ServerState}
-    {uri : String} {version? : Option Nat} {text : String} {root : ModName} {r : CheckV2Report}
+    {uri : String} {version? : Option Nat} {text : String} {root : ModName} {r : CheckSurfaceReport}
     (hInv : ServerStateInv st)
-    (hBatch : checkV2CharModules (filesToCharMap (effectiveFilesFor disk st uri version? text root))
+    (hBatch : checkSurfaceCharModules (filesToCharMap (effectiveFilesFor disk st uri version? text root))
       root st.fuel = .ok r) :
     (findSnapshot (analyzeDocument disk st uri version? text).1 uri).map (·.checkedOk) = some true := by
-  obtain ⟨deps, rootMod, v1Deps, metaEnvDeps, globalsDeps, stDeps, hLoad, hRootNm, hDepsChk,
-    hNames, sds, globalsEnd, metaEnvEnd, stEnd, hElab, hVal, hChk⟩ := checkV2CharModules_rootSteps hBatch
+  obtain ⟨deps, rootMod, coreDeps, metaEnvDeps, globalsDeps, stDeps, hLoad, hRootNm, hDepsChk,
+    hNames, sds, globalsEnd, metaEnvEnd, stEnd, hElab, hVal, hChk⟩ := checkSurfaceCharModules_rootSteps hBatch
   subst hRootNm
-  have hAllParse := (loadV2ModuleGraph_sound hLoad).2
+  have hAllParse := (loadSurfaceModuleGraph_sound hLoad).2
   have hEffSelf : effectiveFilesFor disk st uri version? text rootMod.name (modNameToPath rootMod.name) = some text := by
     simp [effectiveFilesFor, buildEffectiveFiles]
-  have hParse : parseV2Chars text.toList = .ok rootMod := by
+  have hParse : parseSurfaceChars text.toList = .ok rootMod := by
     obtain ⟨cs, hMap, hP⟩ := hAllParse rootMod (List.mem_append_right _ (List.mem_singleton_self _))
     unfold filesToCharMap at hMap
     rw [hEffSelf] at hMap
@@ -239,7 +239,7 @@ theorem analyzeDocument_checkedOk_complete {disk : WorkspaceDiskMap} {st : Serve
   have hDepsParsed := depSourcesParsed_of_all_parse
     (effFiles := effectiveFilesFor disk st uri version? text rootMod.name) deps
     (fun m hm => hAllParse m (List.mem_append_left _ hm))
-  obtain ⟨entry, stAfter, n, hRes, hV1, hMeta, hGlob, hSt, hFuel, hDecl⟩ :=
+  obtain ⟨entry, stAfter, n, hRes, hCore, hMeta, hGlob, hSt, hFuel, hDecl⟩ :=
     resolveDepsPrefix_complete
       (stOpen := { st with openDocs := upsertOpenDoc st.openDocs ({ uri, version?, text, modName? := some rootMod.name } : OpenDoc) })
       hInv.modCacheOk hDepsParsed hDepsChk
@@ -259,7 +259,7 @@ theorem analyzeDocument_checkedOk_complete {disk : WorkspaceDiskMap} {st : Serve
       have hModEq : hit.mod = rootMod.name := modNameEq_true_iff.mp hMod
       have hFuelEq : hit.fuel = st.fuel := hFuelHit.trans hFuel
       obtain ⟨rest, hRest⟩ := matchDeclPrefix_prefix hit.checkpoints rootMod.decls
-      obtain ⟨v2Deps0, v1Deps0, metaEnv0, globals0, stDeps0, envEnd0, stEnd0, gEnd0,
+      obtain ⟨surfaceDeps0, coreDeps0, metaEnv0, globals0, stDeps0, envEnd0, stEnd0, gEnd0,
         hParsed0, hChk0, _, hCV, hCE⟩ := hInv.declCacheOk hit hMem
       rw [hSrc] at hParsed0
       rw [depSourcesParsed_det hParsed0 hDepsParsed, hFuelEq, hDepsChk] at hChk0
