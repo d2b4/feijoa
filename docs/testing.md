@@ -95,15 +95,11 @@ gh workflow run verify.yml --ref <branch>
 
 Bazel makes the build under test, there and in any checkout that has no `.lake` ([how](../bazel/README.md#running-verifysh-on-a-bazel-build)). `verify.yml` takes from the shared cache what CI on `main` has already built, so it builds only what the branch changes. It can't write to that cache and can't read what a worker wrote ([bazel/README.md](../bazel/README.md#shared-cache)). [`bazel.yml`](../.github/workflows/bazel.yml) fills the cache after each merge. The gate `[6/7]` scripts are Bazel tests too, so a branch that changes only documents, or only Lean proofs outside `Feijoa.Extract` and the modules it imports, does not run them again. A proof changed there runs only the extraction script again. A check that starts before `bazel.yml` has built the merged change builds that change itself. It takes about as long as waiting would, but spends the Actions minutes twice.
 
-Until the workers use Bazel too, [`save-build.yml`](../.github/workflows/save-build.yml) still builds `main` with Lake after a merge that changes Lean or build files, the build setup or itself. `scripts/prune-build.py` drops the outputs of deleted modules from the build that it starts from.
-
-A second job of `save-build.yml` publishes that build in the prerelease `saved-build`, where a cloud worker downloads it instead of building for about 25 minutes. A worker's `verify.sh` pass that began from that file does not count as the check before a merge, because any session that acts as the owner's account could replace the file.
-
 **Weekly check from scratch.** `verify.yml` reuses finished steps, so a wrong result that stays in the cache would go unseen. [`verify-cold.yml`](../.github/workflows/verify-cold.yml) runs `verify.sh` and `verify-lib.sh` on `main` every Monday with no cache; `gh workflow run verify-cold.yml` starts it by hand.
 
 **Bazel tests on `main`.** [`bazel.yml`](../.github/workflows/bazel.yml) runs `bazel test //...` after each merge that changes more than documents, which also fills the shared cache. Its Monday run builds everything again. No merge waits for it.
 
-**Write access, owner's decision (2026-12-16).** The `publish` job of `save-build.yml` has `contents: write`, the only job here that does, and `actions: write`, which it used to delete an artifact that `verify.yml` no longer makes (issue #333). The owner approved it because the workflow runs only for `main`, the `Protect main` ruleset has no exceptions, and the job checks nothing out and runs nothing from the repository or the build. Keep it so: work that needs the repository's code belongs in the `save` job. Reconsider if its minutes or storage become a problem, or if cloud workers stop acting as the owner's account. It should add about 1.5 minutes after each saved build: on 2026-12-17 on 2 cores, reading the build back took 20 s and `xz -1` took 53 s for a 375 MB file. `zstd -3` took 5 s for 468 MB, if those minutes matter later.
+**Write access.** No workflow has write access to the repository: all three have `contents: read`. `verify.yml` and `bazel.yml` also have `id-token: write`, which they need to take their AWS roles. The owner's exception of 2026-12-16 was for the job that published Lake's build of `main`, and it ended with that job.
 
 Measured on 2026-12-27 (2 cores, 7.6 GB, GitHub's job times), before `[#414]` in `tests/boundaries.sh` got 18 min shorter: 66 min from scratch ([run 52045318096](https://github.com/d2b4/feijoa/actions/runs/52045318096)), and 28 min with the shared cache and no Lean change ([run 52050018063](https://github.com/d2b4/feijoa/actions/runs/52050018063)), of which the build took 83 s. A change to a low-level module rebuilds much of the tree and falls in between.
 
@@ -151,8 +147,8 @@ This lists what a branch changes in the statements of the library and the exampl
 ```sh
 work=$(mktemp -d)
 git worktree add --detach "$work/base" "$(git merge-base origin/main HEAD)"
-feijoa=.lake/build/bin/feijoa
-lake build feijoa && (cd "$work/base" && lake build feijoa)
+feijoa=.bazel/bin/bin/feijoa
+bash scripts/bazel.sh build //:feijoa && (cd "$work/base" && bash scripts/bazel.sh build //:feijoa)
 core() (   # core <checkout> <directory for its core>; fails if a file is not accepted
   cd "$1" || exit 1
   status=0
@@ -168,9 +164,8 @@ wait $base && [ $head = 0 ] &&
 diff -r "$work/core-base" "$work/core-head"   # the old and new text, proofs included
 for v in base head; do grep 'assumptions: \[[^]]' "$work/core-$v.report" | sort -u > "$work/$v.assumptions"; done
 diff "$work/base.assumptions" "$work/head.assumptions"   # results that now rest on an axiom, or no longer do
+(cd "$work/base" && bash scripts/bazel.sh clean --expunge)   # Bazel keeps a build of its own for each checkout
 git worktree remove --force "$work/base" && rm -r "$work"
 ```
 
-With Bazel, build with `bash scripts/bazel.sh build //:feijoa` in both places, and set `feijoa=.bazel/bin/bin/feijoa`.
-
-If the branch changes nothing that `feijoa` is built from, skip the second build and copy the program into the same place in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean.
+If the branch changes nothing that `feijoa` is built from, skip the second build and the `clean`, and copy the program to the same path in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean.
