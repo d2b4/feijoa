@@ -144,12 +144,13 @@ Bazel builds Feijoa, runs its tests, and runs Feijoa on every `.fj` module of `l
 | --- | --- | --- |
 | **Compile a Lean module** | Lean accepted every module that it imports. | Tests, and the check of which axioms the proofs use. |
 | **Link `feijoa`** | Lean accepted every module that the program is built from, and the proofs that the checker is sound. | The check of which axioms those proofs use. |
-| **Elaborate a `.fj` module** | Every module that it imports, directly or not, has been elaborated. | The checks of those modules. One of them may still fail. |
+| **Elaborate a `.fj` module** | Every module that it imports, directly or not, has been elaborated. The step fails if it takes more than 600 s of processor time. | The checks of those modules. One of them may still fail. |
 | **Check a `.fj` module** | The module and all its imports have been elaborated. This is a full check, so it runs the matcher and the kernel on the imports again. | The imports' own checks. |
+| **Compare the goal pass with the elaborator** (`check --goals`) | The module and all its imports have been elaborated. | The check of the module. No step waits for this one, but a build of the module's target fails if it fails. |
 | **Extract a program** | The check of its module succeeded. | Tests. |
 | **Run a test** | Everything that the test declares has been built. | Other tests. |
 
-**`feijoa` exists only if Lean accepted the proofs that its checker is sound.** The program does not import those proofs. The build file therefore makes the link step wait for them, so a check result always comes from a program whose theorems Lean accepted. What only `scripts/verify.sh` tests in full is that the theorems rest on no forbidden axiom, and that every command that can report acceptance has its theorem. The target `//:feijoa-unproved` is the same program without the wait, for trying out a change to the checker. No `.fj` target uses it, and nothing vouches for what it accepts.
+**`feijoa` exists only if Lean accepted the proofs that its checker is sound.** The program does not import those proofs. The build file therefore makes the link step wait for them, so a check result always comes from a program whose theorems Lean accepted. What only `scripts/verify.sh` tests in full is that the theorems rest on no forbidden axiom, and that every command that can report acceptance has its theorem. The target `//:feijoa-unproved` is the same program without the wait, for trying out a change to the checker. No other target uses it, and nothing vouches for what it accepts. `scripts/verify.sh` tests that, and that `feijoa` waits for the proofs.
 
 **The order follows the `import` lines.** A script reads them and tells Bazel which modules each module imports. A mistake in it cannot make Feijoa accept too much. If it misses an import, the interface file is not passed to the step and `feijoa elaborate` refuses the module. If modules import each other in a circle, Bazel runs none of their steps.
 
@@ -159,7 +160,7 @@ Bazel builds Feijoa, runs its tests, and runs Feijoa on every `.fj` module of `l
 
 **What the build does not guarantee:**
 
-- *That a file in the output folder is up to date.* When a build stops at a failed step, the files of the steps after it stay as an earlier build left them. If an import no longer elaborates, the check result that the module got before is still in `.bazel/bin`. So a reader MUST go by the outcome of the build and not by the file: a file counts only if a build of its target succeeded on the present sources.
+- *That a file in the output folder is up to date.* When a build stops at a failed step, the files of the steps after it stay as an earlier build left them. If an import no longer elaborates, the check result that the module got before is still in `.bazel/bin`. So a reader MUST go by the outcome of the build and not by the file: a file counts only if a build of its target succeeded on the present sources. That build also fails if the goal pass disagrees with the elaborator, even though the module passed its check.
 - *That a module's imports pass their own checks.* A check result names the axioms that the module and its imports rest on, and the target says which ones it allows. An import whose own target allows fewer can fail while the module passes.
 - *Anything about a target that was not asked for.* Building one module says nothing about the modules that import it.
 - *That the sources stayed the same while the build ran.* Bazel looks for this only before it stores a result in the shared cache.
@@ -214,7 +215,7 @@ A theorem removes doubt only about the first link. The theorems named here are i
 | --- | --- | --- | --- |
 | **A module's source, and a check result from a build that succeeded on it** | The module and its imports are accepted: every declaration of the source is there, the matcher accepted it, it is derivable, and the list includes every axiom that it rests on. | `checkFilesFromCore_sound`, whatever the core files held. | Trusted: links 2 and 3, and `fj-check`, the small program that compares the axioms with the allowed ones. |
 | **The sources and core files of a module and its imports, and no check result** | Nothing yet. But running `feijoa check --core` on them decides, and who made the files does not matter for soundness. | The same theorem. | Trusted: link 2. |
-| **A core file that this check accepted** | It is up to date: it records the digests of the present source and of its imports' interface files. | The last part of the same theorem, about the digests. | Trusted: link 2, and that files with the same SHA-256 digest are the same. |
+| **A core file that this check accepted** | It is up to date: it records the digest of the present source, and of each interface file that belongs to an import's core file. | The last part of the same theorem, about the digests. | Trusted: link 2, and that files with the same SHA-256 digest are the same. |
 | **Core files that are up to date and hold what elaborating from source gives** | If a check from source accepts, this check gives the same report (invariant 5). | `checkFilesFromCore_agrees`. | Tested: that core files do hold this, on a small example at every merge check, and [over the whole library](../research-log/2026-12-27-object-file-commands.md) once, by hand. |
 | **An interface file or a core file alone** | That the elaborator accepted the module. Nothing about truth. | Nothing. | Tested: a damaged file is refused, and the same inputs give the same bytes. |
 | **An extracted program** | Its result is the value of the definition, up to the intermediate program ([gaps](#where-the-present-system-falls-short)). | `extractSurfaceFromFiles_sound`. | Tested: some native programs give the expected output. |
@@ -226,7 +227,7 @@ A theorem removes doubt only about the first link. The theorems named here are i
 - that a checked interface reads back from its file as it was written;
 - that comparing the digests in the check records shows that each check read the interfaces that the other checks wrote.
 
-Until all of that is proved, a set of files from separate checks is not evidence that a source is checked, and [the full check still runs](#generated-files). [Object files](object-files.md#what-has-to-be-proved) keeps the list of open proofs.
+Until all of that is proved, a set of files from separate checks is not evidence that a source is checked, and [the full check still runs](#generated-files). These three spell out item 1 of the [open proofs in the design of object files](object-files.md#what-has-to-be-proved). Items 2 and 3 there are about agreement with a run from source and with a full check, and are not part of this condition.
 
 **What stays trusted even then:** link 2, that Bazel ran each step on the files that it declares, that the records in the cache are true, that different files have different digests, and that nobody changed a source while the build read it. No theorem about Feijoa's checking functions covers these. The weekly builds without a cache would show a wrong record.
 

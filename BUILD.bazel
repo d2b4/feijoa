@@ -61,10 +61,12 @@ lean_binary(
     proofs = [":Feijoa.Audit"],
 )
 
-# The same program without waiting for the proofs, for trying out a change to the checker.
+# The same program without waiting for the proofs, for trying out a change to the checker. No target may
+# use it: it is private to this package, and gate [5/7] of scripts/verify.sh looks at this one.
 lean_binary(
     name = "feijoa-unproved",
     main = ":Main",
+    visibility = ["//visibility:private"],
 )
 
 lean_binary(

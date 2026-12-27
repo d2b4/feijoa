@@ -21,6 +21,8 @@ bazel query 'rdeps(//:Feijoa + //:Main, //:Feijoa.Syntax.Cof)'  # the Lean modul
 bazel query 'rdeps(//lib:all + //examples:all, //lib:Foundations.Logic)'  # the same for .fj modules
 ```
 
+While a change to the checker leaves a proof broken, `//:feijoa` does not build, and neither does any `.fj` target. To try the changed checker on the library, build `//:feijoa-unproved` and run `python3 scripts/verify_lib.py --feijoa-bin .bazel/bin/bin/feijoa-unproved`.
+
 To share finished work between clones and worktrees, put this in `.bazelrc.user`, which Git ignores:
 
 ```text
