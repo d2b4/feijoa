@@ -104,16 +104,18 @@ Bazel makes the build under test ([how](../bazel/README.md#running-verifysh-on-a
 
 Measured on 2026-12-27 (2 cores, 7.6 GB, GitHub's job times), before `[#414]` in `tests/boundaries.sh` got 18 min shorter: 66 min from scratch ([run 52045318096](https://github.com/d2b4/feijoa/actions/runs/52045318096)), and 28 min with the shared cache and no Lean change ([run 52050018063](https://github.com/d2b4/feijoa/actions/runs/52050018063)), of which the build took 83 s. A change to a low-level module rebuilds much of the tree and falls in between.
 
-### When to run it on a pull request
+### When to run `verify.yml` on a pull request
 
-**Run `verify.yml` last, once every review that the pull request needs has approved its latest commit.** A push after the run starts makes the run useless, because a merge needs a pass on the exact commit. On 2026-12-27, 22 of 48 runs ended that way, and they took 213 of the 564 minutes spent on `verify.yml` that day.
+**Run `verify.yml` last, once every review that the pull request needs has approved its latest commit.** A merge needs a pass on the exact commit, so a later commit makes an earlier run useless. On 2026-12-27, 24 of the 48 runs that started were overtaken that way: 15 were cancelled, and 9 passed on a commit that was then replaced. They took 237 of the 564 minutes spent on `verify.yml` that day, counted from GitHub's job times with each job rounded up to a whole minute.
 
 1. **Before the reviews,** test on your own machine with the commands above.
 2. **Reviewers approve without waiting for the run.** A review says what the reviewer checked. If a reviewer holds the approval until `verify.yml` passes, the author has to start the run too early. The merge still needs both the approvals and the pass.
-3. **Merge `main` into the branch only to resolve a conflict, or when the pull request is next to merge.** Do it before the final run. The merge is a new commit, so it can also need another review.
+3. **Merge `main` into the branch only to resolve a conflict, or once the reviews have approved and the change needs something newer from `main`.** The merge is a new commit. The reviews must approve it like any other, and only then does the run start.
 4. **If the run fails,** push the fix, get the reviews that the new commit needs, and run it again.
 
-Run it earlier only when GitHub's machine is what you need to test, as for a change to a workflow or to how CI reads the cache. Say so in the pull request.
+**The exception:** run it earlier when GitHub's machine is what you need to test, as for a change to a workflow or to how CI reads the cache. Say so in the pull request.
+
+**The cost of this order** is that a failure which only `verify.yml` finds shows up after the reviews, and its fix may need another review. None of those 48 runs failed. Change the order if failures become so frequent that the repeated reviews cost more than the runs it saves.
 
 ## 5. Test design lessons from the 2026-11-26 review
 
