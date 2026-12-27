@@ -106,3 +106,4 @@ import Combinatorics.NatDivModLaws
 import Combinatorics.NatDivModCancel
 import Combinatorics.NatGcd
 import Combinatorics.NatBezoutLcm
+import Combinatorics.NatPrime

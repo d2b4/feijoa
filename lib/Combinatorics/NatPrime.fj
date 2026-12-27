@@ -1,0 +1,176 @@
+-- Ported from Quince: theories/Combinatorics/NatPrime.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Nat.Division, lines 1044-1205, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The least common multiple is commutative and associative, and prime natural numbers: `IsPrime`, a
+-- proposition and decidable, the small primes, the type `Prime`, positivity, and the coprimality of a
+-- prime with the numbers it does not divide. Statements are Quince's, in its order. Where Quince has
+-- the tactic `decide`, `un_inl d tt` takes the proof out of a decision `d` that computes to `inl`, and
+-- `un_inr d tt` the refutation out of one that computes to `inr`.
+
+module Combinatorics.NatPrime
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Equiv
+import Foundations.Naturals
+import Foundations.Sums
+import Hierarchy.Lists
+import Hierarchy.ListRemove
+import Hierarchy.ListSeq
+import Hierarchy.ListForall
+import Combinatorics.NatDivides
+import Combinatorics.NatDivModLaws
+import Combinatorics.NatGcd
+import Combinatorics.NatBezoutLcm
+
+-- 1. The least common multiple, commutative and associative
+
+-- As a corollary of uniqueness, the least common multiple is commutative.
+theorem nat_lcm_comm (n m : Nat) : nat_lcm n m = nat_lcm m n :=
+  nat_lcm_unique n m (nat_lcm m n) (fun q h1 h2 => nat_divides_l_lcm m n q h2 h1)
+    (nat_divides_r_lcm_r m n) (nat_divides_r_lcm_l m n)
+
+-- `nat_lcm` is associative.
+theorem nat_lcm_assoc (n m k : Nat) : nat_lcm n (nat_lcm m k) = nat_lcm (nat_lcm n m) k :=
+  let l : Nat := nat_lcm n m in
+  nat_lcm_unique n (nat_lcm m k) (nat_lcm l k)
+    (fun q h1 h2 =>
+      nat_divides_l_lcm l k q
+        (nat_divides_l_lcm n m q h1 (nat_divides_trans (nat_divides_r_lcm_l m k) h2))
+        (nat_divides_trans (nat_divides_r_lcm_r m k) h2))
+    (nat_divides_trans (nat_divides_r_lcm_l n m) (nat_divides_r_lcm_l l k))
+    (nat_divides_l_lcm m k (nat_lcm l k)
+      (nat_divides_trans (nat_divides_r_lcm_r n m) (nat_divides_r_lcm_l l k))
+      (nat_divides_r_lcm_r l k))
+
+-- 2. Prime numbers
+
+-- A prime number is a number greater than 1 that is only divisible by 1 and itself.
+structure IsPrime (n : Nat) : U 0 where
+  gt_one_isprime : lt 1 n;
+  isprime : Pi (m : Nat) -> NatDivides m n -> Sum (m = 1) (m = n)
+end
+
+def issig_IsPrime (n : Nat) :
+    Equiv.{0, 0} (Sigma (_ : lt 1 n) * (Pi (m : Nat) -> NatDivides m n -> Sum (m = 1) (m = n))) (IsPrime n) :=
+  idEquiv (IsPrime n)
+
+theorem ishprop_isprime (n : Nat) : isProp.{0} (IsPrime n) :=
+  fun x y =>
+    <i> IsPrime_mk ((isPropLeq 2 n x.gt_one_isprime y.gt_one_isprime) @ i)
+          (fun m d =>
+            (@isPropSum.{0, 0} (m = 1) (m = n) (isSetNat m 1) (isSetNat m n)
+              (fun e1 e2 =>
+                lt_irrefl n
+                  (transport (fun (t : Nat) => lt t n) (trans (sym e1) e2) x.gt_one_isprime))
+              (x.isprime m d) (y.isprime m d)) @ i)
+
+-- 0 is not a prime number.
+theorem not_isprime_zero (H : IsPrime 0) : Empty := H.gt_one_isprime
+
+-- 1 is not a prime number.
+theorem not_isprime_one (H : IsPrime 1) : Empty := H.gt_one_isprime
+
+-- Being prime is a decidable property. This is an inefficient procedure for determining primality.
+-- More efficient ones can be given, but for proofs this suffices: it tests every divisor of `n` in
+-- the list `0, ..., n`.
+def decidable_isprime (n : Nat) : Decidable.{0} (IsPrime n) :=
+  match n with
+  | zero => inr not_isprime_zero
+  | succ n0 =>
+      let P : Nat -> U 0 := fun m => Sum (m = 1) (m = succ n0) in
+      let D : Pi (x : Nat) -> Decidable.{0} (NatDivides x (succ n0)) :=
+        fun x => decidable_nat_divides x (succ n0) in
+      let s : List Nat := seq (succ (succ n0)) in
+      let l : List Nat := list_filter s (fun (x : Nat) => NatDivides x (succ n0)) D in
+      decidable_iff
+        (fun (w : lt 1 (succ n0) * for_all P l) =>
+          IsPrime_mk (fst w)
+            (fun x d =>
+              inlist_for_all l (snd w) x
+                (snd (inlist_filter s (fun (y : Nat) => NatDivides y (succ n0)) D x)
+                  (equivInv (inlist_seq (succ (succ n0)) x) (leq_divides x (succ n0) tt d), d))))
+        (fun (H : IsPrime (succ n0)) =>
+          (H.gt_one_isprime,
+           for_all_inlist P l
+             (fun x i =>
+               H.isprime x (snd (fst (inlist_filter s (fun (y : Nat) => NatDivides y (succ n0)) D x) i)))))
+        (decidable_prod (nat_leq_dec 2 (succ n0))
+          (decidable_for_all P
+            (fun m => decidable_sum (nat_dec_paths m 1) (nat_dec_paths m (succ n0))) l))
+  end
+
+-- The first 8 primes are prime as expected.
+def isprime_2 : IsPrime 2 := un_inl (decidable_isprime 2) tt
+def isprime_3 : IsPrime 3 := un_inl (decidable_isprime 3) tt
+def isprime_5 : IsPrime 5 := un_inl (decidable_isprime 5) tt
+def isprime_7 : IsPrime 7 := un_inl (decidable_isprime 7) tt
+def isprime_11 : IsPrime 11 := un_inl (decidable_isprime 11) tt
+def isprime_13 : IsPrime 13 := un_inl (decidable_isprime 13) tt
+def isprime_17 : IsPrime 17 := un_inl (decidable_isprime 17) tt
+def isprime_19 : IsPrime 19 := un_inl (decidable_isprime 19) tt
+
+-- Similarly, other natural numbers are not prime.
+def not_isprime_0 : IsPrime 0 -> Empty := un_inr (decidable_isprime 0) tt
+def not_isprime_1 : IsPrime 1 -> Empty := un_inr (decidable_isprime 1) tt
+def not_isprime_4 : IsPrime 4 -> Empty := un_inr (decidable_isprime 4) tt
+
+-- The type of prime numbers, as a subtype of the natural numbers.
+def Prime : U 0 := Sigma (n : Nat) * IsPrime n
+
+def nat_of_prime (p : Prime) : Nat := fst p
+
+def isprime_prime (p : Prime) : IsPrime (nat_of_prime p) := snd p
+
+def lt_zero_prime (p : Prime) : lt zero (nat_of_prime p) :=
+  leq_trans 1 2 (nat_of_prime p) tt (isprime_prime p).gt_one_isprime
+
+-- A prime `p` is coprime to a natural number `n` if and only if `p` does not divide `n`.
+theorem nat_coprime_iff_not_divides (p : Prime) (n : Nat) :
+    (nat_gcd (nat_of_prime p) n = 1 -> NatDivides (nat_of_prime p) n -> Empty) *
+    ((NatDivides (nat_of_prime p) n -> Empty) -> nat_gcd (nat_of_prime p) n = 1) :=
+  let k : Nat := nat_of_prime p in
+  (fun q d =>
+     let e : NatDivides k 1 :=
+       transport (fun (t : Nat) => NatDivides k t) q (nat_divides_r_gcd k n k (nat_divides_refl k) d) in
+     lt_irrefl 1 (lt_lt_leq_trans 1 k 1 (isprime_prime p).gt_one_isprime (leq_divides k 1 tt e)),
+   fun nd =>
+     nat_gcd_unique k n 1
+       (fun q h1 h2 =>
+         match (isprime_prime p).isprime q h1 with
+         | inl e => transport (fun (t : Nat) => NatDivides q t) e (nat_divides_refl q)
+         | inr e => emptyRec _ (nd (transport (fun (t : Nat) => NatDivides t n) e h2))
+         end)
+       (nat_divides_one_l k) (nat_divides_one_l n))
+
+-- `(x * m - y * d) * p = m` when `x * p = 1 + y * n` and `d * p = n * m`.
+theorem nat_divides_prime_l_path (p n m x y d : Nat) (q : mul x p = add 1 (mul y n))
+    (r : mul d p = mul n m) : mul (sub (mul x m) (mul y d)) p = m :=
+  trans (nat_dist_sub_r (mul x m) (mul y d) p)
+    (trans (<i> sub
+              ((trans (nat_mul_assoc x m p)
+                 (trans (ap (fun (t : Nat) => mul x t) (nat_mul_comm m p)) (sym (nat_mul_assoc x p m)))) @ i)
+              ((trans (nat_mul_assoc y d p)
+                 (trans (ap (fun (t : Nat) => mul y t) r) (sym (nat_mul_assoc y n m)))) @ i))
+      (trans (sym (nat_dist_sub_r (mul x p) (mul y n) m))
+        (trans (ap (fun (t : Nat) => mul t m) (nat_moveR_nV (mul x p) 1 (mul y n) q)) (nat_mul_one_l m))))
+
+-- When a prime number divides a product, it divides one of the factors.
+def nat_divides_prime_l (p : Prime) (n m : Nat) (d : NatDivides (nat_of_prime p) (mul n m)) :
+    Sum (NatDivides (nat_of_prime p) n) (NatDivides (nat_of_prime p) m) :=
+  match decidable_nat_divides (nat_of_prime p) n with
+  | inl h => inl h
+  | inr h =>
+      let z := nat_bezout_pos_l (nat_of_prime p) n (lt_zero_prime p) in
+      inr (sub (mul (fst z) m) (mul (fst (snd z)) (fst d)),
+           nat_divides_prime_l_path (nat_of_prime p) n m (fst z) (fst (snd z)) (fst d)
+             (trans (snd (snd z))
+               (ap (fun (t : Nat) => add t (mul (fst (snd z)) n)) (snd (nat_coprime_iff_not_divides p n) h)))
+             (snd d))
+  end
+
+-- 3. Examples
+
+def isprime_twenty_three : IsPrime 23 := un_inl (decidable_isprime 23) tt
+
+def prime_seven : Prime := (7, isprime_7)
