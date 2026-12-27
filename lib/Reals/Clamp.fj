@@ -1,0 +1,105 @@
+-- Ported from Quince: theories/Reals/Clamp.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Clamping a real to an interval: `clamp lo hi y` is `max lo (min hi y)`. It lies between `lo` and
+-- `hi`, fixes the points of the interval, sends the others to the nearer end, and is monotone.
+-- Clamping, like taking a maximum or a minimum with a fixed real, does not increase distances.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `Definition` is `def`, `Qed` and the `Example`
+-- are `theorem`. Quince's `Local Lemma Rmax_le_plus_dist` is an ordinary declaration here.
+
+module Reals.Clamp
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.Dist
+
+-- ============================================================================
+-- 1. Clamping to an interval
+-- ============================================================================
+
+-- `y` moved into the interval from `lo` to `hi`.
+def clamp (lem : ExcludedMiddle.{1}) (lo hi y : R) : R := Rmax lem lo (Rmin lem hi y)
+
+theorem clamp_lo (lem : ExcludedMiddle.{1}) (lo hi y : R) : Rle lo (clamp lem lo hi y) :=
+  Rmax_l lem lo (Rmin lem hi y)
+
+theorem clamp_hi (lem : ExcludedMiddle.{1}) (lo hi y : R) (p : Rle lo hi) : Rle (clamp lem lo hi y) hi :=
+  Rmax_lub lem lo (Rmin lem hi y) hi p (Rmin_l lem hi y)
+
+theorem clamp_id (lem : ExcludedMiddle.{1}) (lo hi y : R) (p : Rle lo y) (q : Rle y hi) : clamp lem lo hi y = y :=
+  trans.{1} (ap.{1, 1} (Rmax lem lo) (Rmin_right lem hi y q)) (Rmax_right lem lo y p)
+
+theorem clamp_below (lem : ExcludedMiddle.{1}) (lo hi y : R) (p : Rle y lo) : clamp lem lo hi y = lo :=
+  Rmax_left lem lo (Rmin lem hi y) (Rle_trans (Rmin lem hi y) y lo (Rmin_r lem hi y) p)
+
+theorem clamp_above (lem : ExcludedMiddle.{1}) (lo hi y : R) (p : Rle lo hi) (q : Rle hi y) :
+    clamp lem lo hi y = hi :=
+  trans.{1} (ap.{1, 1} (Rmax lem lo) (Rmin_left lem hi y q)) (Rmax_right lem lo hi p)
+
+theorem clamp_mono (lem : ExcludedMiddle.{1}) (lo hi y w : R) (p : Rle y w) :
+    Rle (clamp lem lo hi y) (clamp lem lo hi w) :=
+  Rmax_mono lem lo (Rmin lem hi y) lo (Rmin lem hi w) (Rle_refl lo)
+    (Rmin_mono lem hi y hi w (Rle_refl hi) p)
+
+-- Clamped between `-c` and `c`, a real is at most `c` in absolute value.
+theorem clamp_abs (lem : ExcludedMiddle.{1}) (c y : R) (p : Rle R0 c) : Rle (Rabs lem (clamp lem (Ropp c) c y)) c :=
+  Rabs_le lem (clamp lem (Ropp c) c y) c (clamp_lo lem (Ropp c) c y)
+    (clamp_hi lem (Ropp c) c y (Rle_trans (Ropp c) R0 c (Ropp_le_0 c p) p))
+
+-- `clamp 0 1` lands between `-1` and `1`.
+theorem unit_clamp_abs (lem : ExcludedMiddle.{1}) (y : R) : Rle (Rabs lem (clamp lem R0 R1 y)) R1 :=
+  Rle_rewrite_l (sym.{1} (Rabs_pos_eq lem (clamp lem R0 R1 y) (clamp_lo lem R0 R1 y)))
+    (clamp_hi lem R0 R1 y (Rlt_le_incl R0 R1 Rlt_0_1))
+
+-- ============================================================================
+-- 2. Clamping does not increase distances
+-- ============================================================================
+
+theorem Rmax_le_plus_dist (lem : ExcludedMiddle.{1}) (c y w : R) :
+    Rle (Rmax lem c y) (Rplus (Rmax lem c w) (Rdist lem y w)) :=
+  let hc : Rle c (Rmax lem c w) := Rmax_l lem c w in
+  let hw : Rle w (Rmax lem c w) := Rmax_r lem c w in
+  let hd : Rle R0 (Rdist lem y w) := Rdist_pos lem y w in
+  let hy : Rle (Rplus y (Ropp w)) (Rdist lem y w) := Rle_abs lem (Rplus y (Ropp w)) in
+  let a : Rle c (Rplus (Rmax lem c w) (Rdist lem y w)) := by { linarith (R_ordered_field lem) } in
+  let b : Rle y (Rplus (Rmax lem c w) (Rdist lem y w)) := by { linarith (R_ordered_field lem) } in
+  Rmax_lub lem c y (Rplus (Rmax lem c w) (Rdist lem y w)) a b
+
+theorem Rmax_dist (lem : ExcludedMiddle.{1}) (c y w : R) :
+    Rle (Rdist lem (Rmax lem c y) (Rmax lem c w)) (Rdist lem y w) :=
+  let h : Rle (Rmax lem c w) (Rplus (Rmax lem c y) (Rdist lem y w)) :=
+    Rle_rewrite_r (ap.{1, 1} (Rplus (Rmax lem c y)) (Rdist_sym lem w y)) (Rmax_le_plus_dist lem c w y) in
+  let l : Rle (Rplus (Rmax lem c w) (Ropp (Rdist lem y w))) (Rmax lem c y) := by { linarith (R_ordered_field lem) } in
+  Rdist_le_of_bounds lem (Rmax lem c y) (Rmax lem c w) (Rdist lem y w) l (Rmax_le_plus_dist lem c y w)
+
+-- `Rmin c` is `Rmax (-c)` conjugated by the opposite.
+theorem Rmin_dist (lem : ExcludedMiddle.{1}) (c y w : R) :
+    Rle (Rdist lem (Rmin lem c y) (Rmin lem c w)) (Rdist lem y w) :=
+  Rle_rewrite_l
+    (trans.{1} (ap011.{1, 1, 1} (Rdist lem) (sym.{1} (Ropp_Rmin lem c y)) (sym.{1} (Ropp_Rmin lem c w)))
+      (Rdist_opp lem (Rmin lem c y) (Rmin lem c w)))
+    (Rle_rewrite_r (Rdist_opp lem y w) (Rmax_dist lem (Ropp c) (Ropp y) (Ropp w)))
+
+theorem clamp_dist (lem : ExcludedMiddle.{1}) (lo hi y w : R) :
+    Rle (Rdist lem (clamp lem lo hi y) (clamp lem lo hi w)) (Rdist lem y w) :=
+  Rle_trans (Rdist lem (clamp lem lo hi y) (clamp lem lo hi w)) (Rdist lem (Rmin lem hi y) (Rmin lem hi w))
+    (Rdist lem y w) (Rmax_dist lem lo (Rmin lem hi y) (Rmin lem hi w)) (Rmin_dist lem hi y w)
+
+-- ============================================================================
+-- 3. Examples
+-- ============================================================================
+
+theorem clamp_inside (lem : ExcludedMiddle.{1}) : clamp lem R0 R1 R0 = R0 :=
+  clamp_id lem R0 R1 R0 (Rle_refl R0) (Rlt_le_incl R0 R1 Rlt_0_1)

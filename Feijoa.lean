@@ -5,6 +5,7 @@ import Feijoa.Rules.Link
 import Feijoa.Kernel
 import Feijoa.Model
 import Feijoa.Frontend
+import Feijoa.Frontend.Resolve.Link.Module
 import Feijoa.Extract
 import Feijoa.CLI
 import Feijoa.LSP

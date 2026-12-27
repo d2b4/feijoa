@@ -2207,6 +2207,128 @@ example :
 
 #print axioms Feijoa.Frontend.checkCoreModules_syms_sound
 
+/-! ### Joining modules that were checked separately
+
+No command relies on these theorems yet (docs/design/object-files.md, "What has to be proved").
+The relations that their hypotheses use, and the functions `linkAll` and `linkDecls`, are pinned
+with them. The renumbering `cmap` and the starting state `initCheckState` are not. -/
+
+example :
+    ∀ {T : Feijoa.Syntax.Sig} (ms : List Feijoa.Rules.SeparateModule),
+      Feijoa.Rules.SigWf T → Feijoa.Rules.LinksFrom T ms →
+      Feijoa.Rules.SigWf (Feijoa.Rules.linkAll T ms) :=
+  @Feijoa.Rules.SigWf.linkAll
+
+example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {S T : Feijoa.Syntax.Sig} :
+    Feijoa.Rules.SigMaps f S T ↔
+      ∀ c d, S.lookup c = some d →
+        ∃ d', T.lookup (f c) = some d' ∧ d'.ty = d.ty.cmap f ∧ d'.levelParams = d.levelParams ∧
+          (∀ b, d.kind = .defDecl b → d'.kind = .defDecl (b.cmap f)) :=
+  Iff.rfl
+
+example {T : Feijoa.Syntax.Sig} : Feijoa.Rules.linkAll T [] = T := rfl
+
+example {T : Feijoa.Syntax.Sig} {m : Feijoa.Rules.SeparateModule}
+    {ms : List Feijoa.Rules.SeparateModule} :
+    Feijoa.Rules.linkAll T (m :: ms) =
+      Feijoa.Rules.linkAll (T.appendList (m.decls.map (Feijoa.Syntax.Decl.cmap m.place))) ms :=
+  rfl
+
+example {T : Feijoa.Syntax.Sig} : Feijoa.Rules.LinksFrom T [] ↔ True := Iff.rfl
+
+example {T : Feijoa.Syntax.Sig} {m : Feijoa.Rules.SeparateModule}
+    {ms : List Feijoa.Rules.SeparateModule} :
+    Feijoa.Rules.LinksFrom T (m :: ms) ↔
+      Feijoa.Rules.SigWf (m.view.appendList m.decls) ∧ Feijoa.Rules.SigMaps m.place m.view T ∧
+      (∀ i, i < m.decls.length → m.place (m.view.len + i) = T.len + i) ∧
+      Feijoa.Rules.LinksFrom (T.appendList (m.decls.map (Feijoa.Syntax.Decl.cmap m.place))) ms :=
+  Iff.rfl
+
+example :
+    ∀ {fuel : Nat} {mods : List Feijoa.Frontend.CoreModule} {lib : Feijoa.Frontend.CheckState},
+      Feijoa.Frontend.Joins fuel mods Feijoa.Frontend.initCheckState mods lib →
+      let report := Feijoa.Frontend.reportOfCheckState mods lib
+      (report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls mods ∧
+       report.sig.len = report.decls.length) ∧
+      (∀ cd ∈ report.decls,
+        report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ mods, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
+       ∀ cd ∈ report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
+  @Feijoa.Frontend.Joins.report_sound
+
+example :
+    ∀ {fuel : Nat} {mods : List Feijoa.Frontend.CoreModule} {lib : Feijoa.Frontend.CheckState},
+      Feijoa.Frontend.Joins fuel mods Feijoa.Frontend.initCheckState mods lib →
+      let report := Feijoa.Frontend.reportOfCheckState mods lib
+      (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧
+      (∀ e ∈ report.syms, ∃ cd ∈ report.decls,
+        cd.mod = e.mod ∧ cd.source.name = e.name ∧ cd.declId = e.declId ∧
+        cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) :=
+  @Feijoa.Frontend.Joins.report_syms_sound
+
+example :
+    ∀ {fuel : Nat} {modsAll : List Feijoa.Frontend.CoreModule} {lib : Feijoa.Frontend.CheckState},
+      Feijoa.Frontend.Joins fuel modsAll lib [] lib :=
+  @Feijoa.Frontend.Joins.nil
+
+example :
+    ∀ {fuel : Nat} {modsAll : List Feijoa.Frontend.CoreModule}
+      {lib lib' : Feijoa.Frontend.CheckState} {m : Feijoa.Frontend.CoreModule}
+      {ms : List Feijoa.Frontend.CoreModule} {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId}
+      {view view' : Feijoa.Frontend.CheckState} {cds : List Feijoa.Frontend.CheckedDecl},
+      m ∈ modsAll → Feijoa.Frontend.ViewOk view →
+      Feijoa.Frontend.checkModDecls fuel m.name (m.imports.map Prod.snd) view m.decls =
+        .ok view' →
+      view'.revDecls = cds.reverse ++ view.revDecls →
+      Feijoa.Frontend.Agrees f m.name (m.imports.map Prod.snd) view lib →
+      Feijoa.Frontend.Joins fuel modsAll (Feijoa.Frontend.linkDecls f lib cds) ms lib' →
+      Feijoa.Frontend.Joins fuel modsAll lib (m :: ms) lib' :=
+  @Feijoa.Frontend.Joins.cons
+
+example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {lib : Feijoa.Frontend.CheckState} :
+    Feijoa.Frontend.linkDecls f lib [] = lib :=
+  rfl
+
+example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {lib : Feijoa.Frontend.CheckState}
+    {cd : Feijoa.Frontend.CheckedDecl} {cds : List Feijoa.Frontend.CheckedDecl} :
+    Feijoa.Frontend.linkDecls f lib (cd :: cds) =
+      Feijoa.Frontend.linkDecls f
+        { revDecls :=
+            { mod := cd.mod, source := cd.source, declId := lib.sig.len, core := cd.core.cmap f,
+              symsBefore := lib.syms, impMods := cd.impMods,
+              assumptions := cd.assumptions.map f } :: lib.revDecls
+          syms := ⟨cd.mod, cd.source.name, lib.sig.len, cd.source.kind⟩ :: lib.syms
+          sig := lib.sig.snoc (cd.core.cmap f)
+          ledger := (lib.sig.len, cd.assumptions.map f) :: lib.ledger } cds :=
+  rfl
+
+example {view : Feijoa.Frontend.CheckState} :
+    Feijoa.Frontend.ViewOk view ↔
+      Feijoa.Rules.SigWf view.sig ∧ ∀ e ∈ view.syms, e.declId < view.sig.len :=
+  ⟨fun h => ⟨h.sigWf, h.symsLt⟩, fun h => ⟨h.1, h.2⟩⟩
+
+example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {curMod : Feijoa.Frontend.ModName}
+    {impMods : List Feijoa.Frontend.ModName} {view lib : Feijoa.Frontend.CheckState} :
+    Feijoa.Frontend.Agrees f curMod impMods view lib ↔
+      Feijoa.Rules.SigMaps f view.sig lib.sig ∧
+      (∀ e', (e' ∈ lib.syms ∧ (e'.mod = curMod ∨ e'.mod ∈ impMods)) ↔
+        ∃ e ∈ view.syms, (e.mod = curMod ∨ e.mod ∈ impMods) ∧
+          { e with declId := f e.declId } = e') ∧
+      (∀ c, c < view.sig.len → ∀ a,
+        a ∈ Feijoa.Frontend.lookupAssumptions lib.ledger (f c) ↔
+          ∃ b ∈ Feijoa.Frontend.lookupAssumptions view.ledger c, f b = a) ∧
+      (∀ i, f (view.sig.len + i) = lib.sig.len + i) :=
+  ⟨fun h => ⟨h.sig, h.syms, h.ledger, h.next⟩, fun h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩⟩
+
+#print axioms Feijoa.Rules.SigWf.linkAll
+#print axioms Feijoa.Frontend.Joins.report_sound
+#print axioms Feijoa.Frontend.Joins.report_syms_sound
+
 /-! ## Surface Front End (`Feijoa.Frontend.Surface`, ADR-15) -/
 
 example :
