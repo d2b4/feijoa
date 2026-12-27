@@ -184,17 +184,17 @@ private theorem faceEntails_of_right_bot {d : Nat} {Φ : FaceCtx d} {φ1 φ2 : C
       (.hyp (.head _))
   | _, .tail _ h => .hyp (.tail _ h)
 
-theorem whnfFacesWith_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem whnfFacesWith_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ₀ Φ : FaceCtx d} {Γ : Ctx d n}
     {w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)} {T : Ty d n}
     (hw : ∀ {Ψ : FaceCtx d} {t t' : Tm d n}, HasType S Ψ Γ t T → w Ψ t = .ok t' →
       TmEq S Ψ Γ t t' T ∧ HasType S Ψ Γ t' T)
     {k : DataKind} (hT : k.Fits T) {u u' : Tm d n} :
     ∀ {φ : Cof d} {v : Tm d n}, HasType S (φ :: Φ) Γ u T →
-      whnfFacesWith w k Φ u u' φ = .ok (some v) → TmEq S (φ :: Φ) Γ u v T
+      whnfFacesWith w k Φ₀ Φ u u' φ = .ok (some v) → TmEq S (φ :: Φ) Γ u v T
   | .cor φ1 φ2, v, hu, h => by
-      have ih1 := fun {v} => whnfFacesWith_sound hSig hw hT (u' := u') (v := v)
+      have ih1 := fun {v} => whnfFacesWith_sound hSig hw hT (Φ₀ := Φ₀) (u' := u') (v := v)
         (hu.faceCut (faceEntails_left Φ φ1 φ2))
-      have ih2 := fun {v} => whnfFacesWith_sound hSig hw hT (u' := u') (v := v)
+      have ih2 := fun {v} => whnfFacesWith_sound hSig hw hT (Φ₀ := Φ₀) (u' := u') (v := v)
         (hu.faceCut (faceEntails_right Φ φ1 φ2))
       simp only [whnfFacesWith] at h
       split at h

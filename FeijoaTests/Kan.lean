@@ -331,4 +331,13 @@ private def stuckNest (n : Nat) : (k d : Nat) → Dim d → Tm d 1
     let t := stuckNest 40 40 40 .one
     whnfTm 100 true .nil [] (.snoc .nil (.pathP .nat (.natLit 1) (.natLit 1))) t = .ok t
 
+-- A face is worth trying when it decides a `split` that was undecided, and not when the `split` was
+-- decided before: that one is followed into its branch.
+#guard faceUnsticks (d := 2) (n := 2) [ends (.var 0)] [.ceq (.var 0) .zero]
+    (atEnds (.var 0) (.var 0) (.var 1)) = true
+#guard faceUnsticks (d := 2) (n := 2) [.ceq (.var 0) .zero] [.ceq (.var 1) .zero, .ceq (.var 0) .zero]
+    (atEnds (.var 0) (.var 0) (.var 1)) = false
+#guard faceUnsticks (d := 2) (n := 2) [.ceq (.var 0) .zero] [.ceq (.var 1) .zero, .ceq (.var 0) .zero]
+    (atEnds (.var 0) (atEnds (.var 1) (.var 0) (.var 1)) (.var 1)) = true
+
 end Feijoa.Kan.Tests

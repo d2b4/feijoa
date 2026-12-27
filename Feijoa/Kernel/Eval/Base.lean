@@ -290,40 +290,50 @@ def joinData {d n : Nat} (φ1 : Cof d) (t1 : Tm d n) (φ2 : Cof d) (t2 : Tm d n)
         | _ => none
       | _ => none
 
-/-- Whether going from the face context a stuck term was normalized in to `Φ` can unstick it: along
-    its spine, `Φ` picks a branch of a `split`, puts a path at an endpoint, or makes a composition
-    return its cap or side. It only decides whether `whnfFacesWith` tries a face, so a wrong
-    `false` leaves a composition stuck and a wrong `true` costs time. -/
-def faceUnsticks {d n : Nat} (Φ : FaceCtx d) : Tm d n → Bool
-  | .split φ _ ψ _ => entailsDec d Φ φ || entailsDec d Φ ψ
-  | .papp p r => entailsDec d Φ (.ceq r .zero) || entailsDec d Φ (.ceq r .one) || faceUnsticks Φ p
+/-- Whether `Ψ` can unstick a term that is stuck on `Φ`: along the term's spine, `Ψ` picks a branch
+    of a `split`, puts a path at an endpoint, or makes a composition return its cap or side, and
+    `Φ` does not. What `Φ` already decides is followed instead of counted: the side of a nested
+    composition is not in normal form, so a decided `split` can occur there. Counting it tried the
+    faces again at every level of nesting, in exponential time. The answer only decides whether
+    `whnfFacesWith` tries a face, so a wrong `false` leaves a composition stuck and a wrong `true`
+    costs time. -/
+def faceUnsticks {d n : Nat} (Φ Ψ : FaceCtx d) : Tm d n → Bool
+  | .split φ t ψ u =>
+      if entailsDec d Φ φ then faceUnsticks Φ Ψ t
+      else if entailsDec d Φ ψ then faceUnsticks Φ Ψ u
+      else entailsDec d Ψ φ || entailsDec d Ψ ψ
+  | .papp p r =>
+      newlyHolds Φ Ψ (.ceq r .zero) || newlyHolds Φ Ψ (.ceq r .one) || faceUnsticks Φ Ψ p
   | .fhcom _ r r' φ u b | .com _ r r' φ u b =>
-      entailsDec d Φ (.ceq r r') || entailsDec d Φ φ || faceUnsticks Φ b ||
-        faceUnsticks Φ.dshiftFast u
-  | .app f _ => faceUnsticks Φ f
-  | .fst p | .snd p => faceUnsticks Φ p
+      newlyHolds Φ Ψ (.ceq r r') || newlyHolds Φ Ψ φ || faceUnsticks Φ Ψ b ||
+        faceUnsticks Φ.dshiftFast Ψ.dshiftFast u
+  | .app f _ => faceUnsticks Φ Ψ f
+  | .fst p | .snd p => faceUnsticks Φ Ψ p
   | .emptyRec _ t | .boolRec _ t _ _ | .natRec _ _ _ t | .sumRec _ _ _ t | .listRec _ _ _ t
   | .s1Rec _ _ _ t | .suspRec _ _ _ _ t | .truncRec _ _ _ t | .idRec _ _ _ _ t
-  | .quotRec _ _ _ _ t | .pushoutRec _ _ _ _ t => faceUnsticks Φ t
-  | .unglue φ _ _ g => entailsDec d Φ φ || faceUnsticks Φ g
+  | .quotRec _ _ _ _ t | .pushoutRec _ _ _ _ t => faceUnsticks Φ Ψ t
+  | .unglue φ _ _ g => newlyHolds Φ Ψ φ || faceUnsticks Φ Ψ g
   | _ => false
+where
+  /-- `φ` holds on `Ψ` and not on `Φ`. -/
+  newlyHolds (Φ Ψ : FaceCtx d) (φ : Cof d) : Bool := entailsDec d Ψ φ && !entailsDec d Φ φ
 
 /-- The constructor form of `u` on `φ`, found on each disjunct of `φ` and joined by `joinData`;
-    `none` if some disjunct gives no constructor. `u'` is the stuck normal form of `u` on the whole
-    of `φ`. Disjuncts that cannot hold are skipped: a boundary such as `i = 0 \/ j = 0` has one
+    `none` if some disjunct gives no constructor. `u'` is the stuck normal form of `u` on `Φ₀`, the
+    whole face before it was taken apart. Disjuncts that cannot hold are skipped: a boundary such as `i = 0 \/ j = 0` has one
     after `i` is set to `1`. -/
 def whnfFacesWith {d n : Nat} (w : FaceCtx d → Tm d n → CheckOutcome (Tm d n))
-    (k : DataKind) (Φ : FaceCtx d) (u u' : Tm d n) : Cof d → CheckOutcome (Option (Tm d n))
+    (k : DataKind) (Φ₀ Φ : FaceCtx d) (u u' : Tm d n) : Cof d → CheckOutcome (Option (Tm d n))
   | .cor φ1 φ2 =>
-      if entailsDec d (φ1 :: Φ) .cbot then whnfFacesWith w k Φ u u' φ2
-      else if entailsDec d (φ2 :: Φ) .cbot then whnfFacesWith w k Φ u u' φ1
-      else (whnfFacesWith w k Φ u u' φ1).bind fun
+      if entailsDec d (φ1 :: Φ) .cbot then whnfFacesWith w k Φ₀ Φ u u' φ2
+      else if entailsDec d (φ2 :: Φ) .cbot then whnfFacesWith w k Φ₀ Φ u u' φ1
+      else (whnfFacesWith w k Φ₀ Φ u u' φ1).bind fun
         | none => .ok none
-        | some u1 => (whnfFacesWith w k Φ u u' φ2).bind fun
+        | some u1 => (whnfFacesWith w k Φ₀ Φ u u' φ2).bind fun
             | none => .ok none
             | some u2 => .ok (joinData φ1 u1 φ2 u2 k)
   | φ =>
-      if faceUnsticks (φ :: Φ) u' then
+      if faceUnsticks Φ₀ (φ :: Φ) u' then
         (w (φ :: Φ) u).bind fun v => .ok (if isDataIntro v then some v else none)
       else .ok none
 
@@ -338,7 +348,7 @@ def whnfSideWith {d n : Nat} (w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)
     match φ with
     | .cor φ1 φ2 =>
         if isDataIntro u' then .ok u'
-        else (whnfFacesWith w k Φ u u' (.cor φ1 φ2)).bind fun v => .ok (v.getD u')
+        else (whnfFacesWith w k (.cor φ1 φ2 :: Φ) Φ u u' (.cor φ1 φ2)).bind fun v => .ok (v.getD u')
     | _ => .ok u'
 
 /-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
