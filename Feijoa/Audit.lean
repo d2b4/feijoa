@@ -2515,6 +2515,21 @@ example (need : List Feijoa.Frontend.ModName) (F : Feijoa.Frontend.Surface.Match
 #print axioms Feijoa.Frontend.Surface.MatchJoins.sound
 #print axioms Feijoa.Frontend.Surface.SeparateMatches.joins
 
+/-! The files of separate checks read back as they were written. Nothing writes them yet. -/
+
+example : ∀ {f : Feijoa.Frontend.ObjectFile.CheckedFile} {b : ByteArray},
+    Feijoa.Frontend.ObjectFile.encodeChecked f = some b →
+      Feijoa.Frontend.ObjectFile.decodeChecked b = .ok f :=
+  @Feijoa.Frontend.ObjectFile.decodeChecked_encodeChecked
+
+example : ∀ {r : Feijoa.Frontend.ObjectFile.CheckRecord} {b : ByteArray},
+    Feijoa.Frontend.ObjectFile.encodeRecord r = some b →
+      Feijoa.Frontend.ObjectFile.decodeRecord b = .ok r :=
+  @Feijoa.Frontend.ObjectFile.decodeRecord_encodeRecord
+
+#print axioms Feijoa.Frontend.ObjectFile.decodeChecked_encodeChecked
+#print axioms Feijoa.Frontend.ObjectFile.decodeRecord_encodeRecord
+
 /-! ## Surface Front End (`Feijoa.Frontend.Surface`, ADR-15) -/
 
 example :
