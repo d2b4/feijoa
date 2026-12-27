@@ -4,30 +4,30 @@ import Feijoa.LSP.Sound
 # Checking Ignores Declaration Spans (`Feijoa.LSP.DeclSpan`, Issue #439)
 
 The LSP server reuses a stored declaration checkpoint when the declaration is unchanged up to its
-span (`matchDeclPrefix` compares with `V2Decl.beqNoSpan`), and keeps the checkpoint's old span. A
+span (`matchDeclPrefix` compares with `SurfaceDecl.beqNoSpan`), and keeps the checkpoint's old span. A
 declaration moves when a line is added above it or its indentation changes, so after such an edit
 the server resumes from a state that differs from batch's in declaration spans. This file proves
 that every step of checking a declaration gives the same result whatever its span, so that the
 warm-path completeness theorem (`Feijoa.LSP.CompleteWarm`) covers moved declarations.
 
-1. **`V1` elaboration (`elabDecl`):** the span reaches only errors, by structural induction over
-   `SExpr` (`elabDecl_respan`).
+1. **Core elaboration (`elabDecl`):** the span reaches only errors, by structural induction over
+   `CoreExpr` (`elabDecl_respan`).
 2. **Kernel checking (`checkModDecls`):** it reads the check state's symbols, signature and
-   ledger, never the `SDecl` that `CheckedDecl.source` keeps, so check states equal up to those
+   ledger, never the `CoreDecl` that `CheckedDecl.source` keeps, so check states equal up to those
    sources (`eraseStateSpans`) stay so (`checkModDecls_eraseSpans`).
-3. **Validation (`checkV2DeclsMatches`):** spans reach only errors
-   (`checkV2DeclsMatches_eraseSpans`).
-4. **`V2` elaboration (`elabV2Decls`):** `elabV2Decl` elaborates `d.eraseSpan` and puts the span
-   back afterwards, so its result depends on the span only in the `SDecl`'s own span field
-   (`elabV2Decl_respan`, `elabV2Decls_eraseSpans`).
+3. **Validation (`checkSurfaceDeclsMatches`):** spans reach only errors
+   (`checkSurfaceDeclsMatches_eraseSpans`).
+4. **Surface elaboration (`elabSurfaceDecls`):** `elabSurfaceDecl` elaborates `d.eraseSpan` and puts the span
+   back afterwards, so its result depends on the span only in the `CoreDecl`'s own span field
+   (`elabSurfaceDecl_respan`, `elabSurfaceDecls_eraseSpans`).
 
 Every theorem here prints `[propext, Quot.sound]` or less.
 -/
 
 namespace Feijoa.LSP
-open Feijoa.Syntax Feijoa.Frontend Feijoa.Frontend.V2
+open Feijoa.Syntax Feijoa.Frontend Feijoa.Frontend.Surface
 
-/-! ## 1. `V1` Elaboration -/
+/-! ## 1. Core Elaboration -/
 
 private theorem toOption_bind {ε α β : Type} (x : Except ε α) (f : α → Except ε β) :
     (x >>= f).toOption = x.toOption.bind (fun a => (f a).toOption) := by
@@ -95,7 +95,7 @@ private theorem checkDistinctNames_span (sp sp' : Span) : ∀ (xs : List Name),
       · exact checkDistinctNames_span sp sp' xs
 
 private theorem elabTyTm_span (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
-    (lctx : List Name) (sp sp' : Span) (se : SExpr) : ∀ (dctx tctx : List Name),
+    (lctx : List Name) (sp sp' : Span) (se : CoreExpr) : ∀ (dctx tctx : List Name),
     (elabTy syms curMod impMods lctx sp dctx tctx se).toOption =
         (elabTy syms curMod impMods lctx sp' dctx tctx se).toOption ∧
       (elabTm syms curMod impMods lctx sp dctx tctx se).toOption =
@@ -120,10 +120,10 @@ private theorem elabTyTm_span (syms : List SymEntry) (curMod : ModName) (impMods
       simp only [elabTy, elabTm, toOption_bind, toOption_ok, toOption_error,
         elabDim_span _ sp sp', elabCof_span sp sp', elabLvl_span lctx sp sp', *]
 
-/-- **`V1` elaboration ignores the declaration span (issue #439):** `elabDecl` accepts a
+/-- **Core elaboration ignores the declaration span (issue #439):** `elabDecl` accepts a
     declaration with any other span and gives the same core declaration. -/
 theorem elabDecl_respan {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
-    {sd : SDecl} {d : Decl} (s : Span) (h : elabDecl syms curMod impMods sd = .ok d) :
+    {sd : CoreDecl} {d : Decl} (s : Span) (h : elabDecl syms curMod impMods sd = .ok d) :
     elabDecl syms curMod impMods { sd with span := s } = .ok d := by
   refine ok_of_toOption ?_ h
   cases sd with | mk sp k nm lps ty body =>
@@ -135,11 +135,11 @@ theorem elabDecl_respan {syms : List SymEntry} {curMod : ModName} {impMods : Lis
 /-! ## 2. Kernel Checking -/
 
 /-- `sd` with its span erased. -/
-def eraseSDeclSpan (sd : SDecl) : SDecl := { sd with span := ⟨0, 0⟩ }
+def eraseCoreDeclSpan (sd : CoreDecl) : CoreDecl := { sd with span := ⟨0, 0⟩ }
 
 /-- `cd` with the span of its source declaration erased. -/
 def eraseCheckedSpan (cd : CheckedDecl) : CheckedDecl :=
-  { cd with source := eraseSDeclSpan cd.source }
+  { cd with source := eraseCoreDeclSpan cd.source }
 
 /-- `st` with the spans of its checked declarations' sources erased. The kernel never reads those
     sources (`checkOneDecl` reads the symbols, signature and ledger), so two check states equal
@@ -147,18 +147,18 @@ def eraseCheckedSpan (cd : CheckedDecl) : CheckedDecl :=
 def eraseStateSpans (st : CheckState) : CheckState :=
   { st with revDecls := st.revDecls.map eraseCheckedSpan }
 
-@[simp] theorem eraseSDeclSpan_respan (sd : SDecl) (s : Span) :
-    eraseSDeclSpan { sd with span := s } = eraseSDeclSpan sd := rfl
+@[simp] theorem eraseCoreDeclSpan_respan (sd : CoreDecl) (s : Span) :
+    eraseCoreDeclSpan { sd with span := s } = eraseCoreDeclSpan sd := rfl
 
 theorem checkOneDecl_eraseSpans {fuel : Nat} {curMod : ModName} {impMods : List ModName}
-    {st1 st2 st1' : CheckState} {sd1 sd2 : SDecl}
-    (hSt : eraseStateSpans st1 = eraseStateSpans st2) (hSd : eraseSDeclSpan sd1 = eraseSDeclSpan sd2)
+    {st1 st2 st1' : CheckState} {sd1 sd2 : CoreDecl}
+    (hSt : eraseStateSpans st1 = eraseStateSpans st2) (hSd : eraseCoreDeclSpan sd1 = eraseCoreDeclSpan sd2)
     (h : checkOneDecl fuel curMod impMods st1 sd1 = .ok st1') :
     ∃ st2', checkOneDecl fuel curMod impMods st2 sd2 = .ok st2' ∧
       eraseStateSpans st1' = eraseStateSpans st2' := by
   cases sd1 with | mk sp1 k nm lps ty body =>
   cases sd2 with | mk sp2 k2 nm2 lps2 ty2 body2 =>
-  simp only [eraseSDeclSpan, SDecl.mk.injEq, true_and] at hSd
+  simp only [eraseCoreDeclSpan, CoreDecl.mk.injEq, true_and] at hSd
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hSd
   cases st1 with | mk rev1 syms sig ledger =>
   cases st2 with | mk rev2 syms2 sig2 ledger2 =>
@@ -181,15 +181,15 @@ theorem checkOneDecl_eraseSpans {fuel : Nat} {curMod : ModName} {impMods : List 
     · cases h1
     · cases h1
       refine ⟨_, rfl, ?_⟩
-      simp only [eraseStateSpans, List.map_cons, hRev, eraseCheckedSpan, eraseSDeclSpan]
+      simp only [eraseStateSpans, List.map_cons, hRev, eraseCheckedSpan, eraseCoreDeclSpan]
 
 /-- **Kernel checking ignores declaration spans (issue #439):** from check states equal up to the
     spans of their checked declarations' sources, declarations equal up to their spans check alike,
     and the end states are equal up to those spans. -/
 theorem checkModDecls_eraseSpans {fuel : Nat} {curMod : ModName} {impMods : List ModName} :
-    ∀ {st1 st2 st1' : CheckState} {sds1 sds2 : List SDecl},
+    ∀ {st1 st2 st1' : CheckState} {sds1 sds2 : List CoreDecl},
       eraseStateSpans st1 = eraseStateSpans st2 →
-      sds1.map eraseSDeclSpan = sds2.map eraseSDeclSpan →
+      sds1.map eraseCoreDeclSpan = sds2.map eraseCoreDeclSpan →
       checkModDecls fuel curMod impMods st1 sds1 = .ok st1' →
       ∃ st2', checkModDecls fuel curMod impMods st2 sds2 = .ok st2' ∧
         eraseStateSpans st1' = eraseStateSpans st2'
@@ -209,25 +209,25 @@ theorem checkModDecls_eraseSpans {fuel : Nat} {curMod : ModName} {impMods : List
 
 /-! ## 3. Validation -/
 
-theorem checkV2DeclMatches_respan {fuel : Nat} {env : V2MetaEnv} {curMod : ModName}
-    {ss : List V2ImportSpec} {d1 d2 : V2Decl} {sd1 sd2 : SDecl}
-    (hDecl : d1.eraseSpan = d2.eraseSpan) (hSd : eraseSDeclSpan sd1 = eraseSDeclSpan sd2)
-    (h : checkV2DeclMatches fuel env curMod ss d1 sd1 = .ok ()) :
-    checkV2DeclMatches fuel env curMod ss d2 sd2 = .ok () := by
-  have h2 := checkV2DeclMatches_congr rfl hDecl h
+theorem checkSurfaceDeclMatches_respan {fuel : Nat} {env : SurfaceMetaEnv} {curMod : ModName}
+    {ss : List SurfaceImportSpec} {d1 d2 : SurfaceDecl} {sd1 sd2 : CoreDecl}
+    (hDecl : d1.eraseSpan = d2.eraseSpan) (hSd : eraseCoreDeclSpan sd1 = eraseCoreDeclSpan sd2)
+    (h : checkSurfaceDeclMatches fuel env curMod ss d1 sd1 = .ok ()) :
+    checkSurfaceDeclMatches fuel env curMod ss d2 sd2 = .ok () := by
+  have h2 := checkSurfaceDeclMatches_congr rfl hDecl h
   cases sd1 with | mk sp1 k nm lps ty body =>
   cases sd2 with | mk sp2 k2 nm2 lps2 ty2 body2 =>
-  simp only [eraseSDeclSpan, SDecl.mk.injEq, true_and] at hSd
+  simp only [eraseCoreDeclSpan, CoreDecl.mk.injEq, true_and] at hSd
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hSd
   exact h2
 
 /-- **Validation ignores declaration spans (issue #439).** -/
-theorem checkV2DeclsMatches_eraseSpans {fuel : Nat} {curMod : ModName} {ss : List V2ImportSpec} :
-    ∀ {env envEnd : V2MetaEnv} {ds1 ds2 : List V2Decl} {sds1 sds2 : List SDecl},
-      ds1.map V2Decl.eraseSpan = ds2.map V2Decl.eraseSpan →
-      sds1.map eraseSDeclSpan = sds2.map eraseSDeclSpan →
-      checkV2DeclsMatches fuel curMod ss env ds1 sds1 = .ok envEnd →
-      checkV2DeclsMatches fuel curMod ss env ds2 sds2 = .ok envEnd
+theorem checkSurfaceDeclsMatches_eraseSpans {fuel : Nat} {curMod : ModName} {ss : List SurfaceImportSpec} :
+    ∀ {env envEnd : SurfaceMetaEnv} {ds1 ds2 : List SurfaceDecl} {sds1 sds2 : List CoreDecl},
+      ds1.map SurfaceDecl.eraseSpan = ds2.map SurfaceDecl.eraseSpan →
+      sds1.map eraseCoreDeclSpan = sds2.map eraseCoreDeclSpan →
+      checkSurfaceDeclsMatches fuel curMod ss env ds1 sds1 = .ok envEnd →
+      checkSurfaceDeclsMatches fuel curMod ss env ds2 sds2 = .ok envEnd
   | _, _, [], [], [], [], _, _, h => h
   | _, _, [], _ :: _, _, _, hDs, _, _ => by cases hDs
   | _, _, _ :: _, [], _, _, hDs, _, _ => by cases hDs
@@ -237,34 +237,34 @@ theorem checkV2DeclsMatches_eraseSpans {fuel : Nat} {curMod : ModName} {ss : Lis
   | _, _, d1 :: ds1, d2 :: ds2, [], [], _, _, h => by cases h
   | env, _, d1 :: ds1, d2 :: ds2, sd1 :: sds1, sd2 :: sds2, hDs, hSds, h => by
       simp only [List.map_cons, List.cons.injEq] at hDs hSds
-      simp only [checkV2DeclsMatches] at h ⊢
+      simp only [checkSurfaceDeclsMatches] at h ⊢
       obtain ⟨u, hU, hRest⟩ := except_bind_ok h
       cases u
-      have hOne := checkV2DeclMatches_respan hDs.1 hSds.1 hU
-      have hRest' := checkV2DeclsMatches_eraseSpans hDs.2 hSds.2 hRest
+      have hOne := checkSurfaceDeclMatches_respan hDs.1 hSds.1 hU
+      have hRest' := checkSurfaceDeclsMatches_eraseSpans hDs.2 hSds.2 hRest
       have hD := hDs.1
       cases d1 with | mk sp1 k nm lps ps ret b sm ii =>
       cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 =>
-      simp only [V2Decl.eraseSpan, V2Decl.mk.injEq, true_and] at hD
+      simp only [SurfaceDecl.eraseSpan, SurfaceDecl.mk.injEq, true_and] at hD
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hD
       simp only [hOne, bind, Except.bind]
       exact hRest'
 
-/-! ## 4. `V2` Elaboration -/
+/-! ## 4. Surface Elaboration -/
 
-/-- **`V2` elaboration ignores the declaration span (issue #439):** if `elabV2Decl` accepts `d`,
-    it accepts every declaration equal to `d` up to its span, with the same `SDecl` up to that
-    span and the same globals entry. `elabV2Decl` elaborates `d.eraseSpan`, so this holds by
+/-- **Surface elaboration ignores the declaration span (issue #439):** if `elabSurfaceDecl` accepts `d`,
+    it accepts every declaration equal to `d` up to its span, with the same `CoreDecl` up to that
+    span and the same globals entry. `elabSurfaceDecl` elaborates `d.eraseSpan`, so this holds by
     construction. -/
-theorem elabV2Decl_respan {fuel : Nat} {mod : ModName} {ss : List V2ImportSpec}
-    {globals : List GlobalInfo} {d1 d2 : V2Decl} {sd : SDecl} {gi : GlobalInfo}
+theorem elabSurfaceDecl_respan {fuel : Nat} {mod : ModName} {ss : List SurfaceImportSpec}
+    {globals : List GlobalInfo} {d1 d2 : SurfaceDecl} {sd : CoreDecl} {gi : GlobalInfo}
     (hDecl : d1.eraseSpan = d2.eraseSpan)
-    (h : elabV2Decl fuel mod ss globals d1 = .ok (sd, gi)) :
-    elabV2Decl fuel mod ss globals d2 = .ok ({ sd with span := d2.span }, gi) := by
-  unfold elabV2Decl at h ⊢
+    (h : elabSurfaceDecl fuel mod ss globals d1 = .ok (sd, gi)) :
+    elabSurfaceDecl fuel mod ss globals d2 = .ok ({ sd with span := d2.span }, gi) := by
+  unfold elabSurfaceDecl at h ⊢
   rw [← hDecl]
   cases hRun : elabWithSameHeadFallback
-      (fun eager => elabV2DeclCore fuel mod ss globals d1.eraseSpan eager) with
+      (fun eager => elabSurfaceDeclCore fuel mod ss globals d1.eraseSpan eager) with
   | error e => rw [hRun] at h; cases h
   | ok v =>
       rw [hRun] at h
@@ -273,30 +273,30 @@ theorem elabV2Decl_respan {fuel : Nat} {mod : ModName} {ss : List V2ImportSpec}
       obtain ⟨rfl, rfl⟩ := h
       rfl
 
-/-- `elabV2Decls` on declarations equal up to their spans gives the same globals and `SDecl`s
+/-- `elabSurfaceDecls` on declarations equal up to their spans gives the same globals and `CoreDecl`s
     equal up to their spans. -/
-theorem elabV2Decls_eraseSpans {fuel : Nat} {mod : ModName} {ss : List V2ImportSpec} :
-    ∀ {g gEnd : List GlobalInfo} {ds1 ds2 : List V2Decl} {sds1 : List SDecl},
-      ds1.map V2Decl.eraseSpan = ds2.map V2Decl.eraseSpan →
-      elabV2Decls fuel mod ss g ds1 = .ok (sds1, gEnd) →
-      ∃ sds2, elabV2Decls fuel mod ss g ds2 = .ok (sds2, gEnd) ∧
-        sds1.map eraseSDeclSpan = sds2.map eraseSDeclSpan
+theorem elabSurfaceDecls_eraseSpans {fuel : Nat} {mod : ModName} {ss : List SurfaceImportSpec} :
+    ∀ {g gEnd : List GlobalInfo} {ds1 ds2 : List SurfaceDecl} {sds1 : List CoreDecl},
+      ds1.map SurfaceDecl.eraseSpan = ds2.map SurfaceDecl.eraseSpan →
+      elabSurfaceDecls fuel mod ss g ds1 = .ok (sds1, gEnd) →
+      ∃ sds2, elabSurfaceDecls fuel mod ss g ds2 = .ok (sds2, gEnd) ∧
+        sds1.map eraseCoreDeclSpan = sds2.map eraseCoreDeclSpan
   | g, _, [], [], _, _, h => by
-      simp only [elabV2Decls, Except.ok.injEq, Prod.mk.injEq] at h
+      simp only [elabSurfaceDecls, Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨[], rfl, rfl⟩
   | _, _, [], _ :: _, _, hDs, _ => by cases hDs
   | _, _, _ :: _, [], _, hDs, _ => by cases hDs
   | g, _, d1 :: ds1, d2 :: ds2, _, hDs, h => by
       simp only [List.map_cons, List.cons.injEq] at hDs
-      simp only [elabV2Decls] at h
+      simp only [elabSurfaceDecls] at h
       obtain ⟨⟨sd, gi⟩, hD, h1⟩ := except_bind_ok h
       obtain ⟨⟨more, g'⟩, hRest, h2⟩ := except_bind_ok h1
       simp only [Except.ok.injEq, Prod.mk.injEq] at h2
       obtain ⟨rfl, rfl⟩ := h2
-      obtain ⟨more2, hRest2, hMore⟩ := elabV2Decls_eraseSpans hDs.2 hRest
+      obtain ⟨more2, hRest2, hMore⟩ := elabSurfaceDecls_eraseSpans hDs.2 hRest
       refine ⟨{ sd with span := d2.span } :: more2, ?_, ?_⟩
-      · simp only [elabV2Decls, elabV2Decl_respan hDs.1 hD, hRest2, bind, Except.bind]
-      · simp only [List.map_cons, eraseSDeclSpan_respan, hMore]
+      · simp only [elabSurfaceDecls, elabSurfaceDecl_respan hDs.1 hD, hRest2, bind, Except.bind]
+      · simp only [List.map_cons, eraseCoreDeclSpan_respan, hMore]
 
 end Feijoa.LSP

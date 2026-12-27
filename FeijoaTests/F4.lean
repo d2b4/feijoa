@@ -120,7 +120,7 @@ example : ¬ Feijoa.Rules.TyEq listSig (d := 0) [] nil0 (.u 0) (.u 1) :=
 example (p : Tm 0 0) : ¬ Feijoa.Rules.HasType listSig [] nil0 p (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) :=
   Feijoa.Model.path_empty_bool_disjoint listSig_af listSig_wf p
 
--- 5. `M4.2` Stage 1 `List` extraction, `CoreIR.listFold`, verified JSON list codec & `V1` frontend
+-- 5. `M4.2` Stage 1 `List` extraction, `CoreIR.listFold`, verified JSON list codec & core frontend
 example :
     Feijoa.Extract.decodeJsonChars (.list .nat)
       (Feijoa.Extract.encodeJsonChars (.list .nat) [0, 1, 42]) = .ok [0, 1, 42] := rfl

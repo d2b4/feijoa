@@ -1,4 +1,4 @@
-import Feijoa.Frontend.V2.ElabIR.Zonk
+import Feijoa.Frontend.Surface.ElabIR.Zonk
 import Feijoa.Cost.ETmMeasure
 
 /-!
@@ -9,7 +9,7 @@ metavariable that `st` has solved occurs in `z`. Uses `@ETm.rec` with `zonkMap_o
 to discharge all 52 constructors without per-constructor boilerplate.
 -/
 
-namespace Feijoa.Frontend.V2
+namespace Feijoa.Frontend.Surface
 
 /-- No metavariable that `st` has solved occurs in `t`. Only term metavariables are tracked:
     `zonk` also expands solved level metavariables, which this predicate does not inspect. -/
@@ -132,4 +132,4 @@ theorem zonk_ok_zonked :
       dsimp only [zonk] at h
       exact zonkStep_noSolved (fun x v hx => zonk_ok_zonked fuel st x v hx) t z h
 
-end Feijoa.Frontend.V2
+end Feijoa.Frontend.Surface

@@ -1,5 +1,5 @@
 import Feijoa.Frontend.AST
-import Feijoa.Frontend.V2.ElabIR.Types
+import Feijoa.Frontend.Surface.ElabIR.Types
 import Std.Data.HashMap
 
 /-!
@@ -26,10 +26,10 @@ The checksum is there to notice damage. Forged files are out of scope (ADR-23).
 namespace Feijoa.Frontend.ObjectFile
 
 open Feijoa.Frontend
-open Feijoa.Frontend.V2
+open Feijoa.Frontend.Surface
 
 /-- The version of the format. Increase it with every change to what a file holds or to a tag. The
-    tags follow the constructors of `SExpr`, `ETm` and the types inside them. -/
+    tags follow the constructors of `CoreExpr`, `ETm` and the types inside them. -/
 def formatVersion : UInt8 := 2
 
 /-- The kinds of object file. -/
@@ -174,7 +174,7 @@ inductive Value where
   | lvls (ls : List SLvl)
   | dim (r : SDim)
   | cof (φ : SCof)
-  | expr (e : SExpr)
+  | expr (e : CoreExpr)
   | elvl (l : ELvl)
   | elvls (ls : List ELvl)
   | edim (r : EDim)

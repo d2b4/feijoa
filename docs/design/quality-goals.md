@@ -41,7 +41,7 @@ Two things are not goals: defence against forged local files ([ADR-23](../decisi
 
 ### Sound acceptance
 
-If `feijoa check` accepts a file, every declaration in it is derivable by the rules. `checkV2Files_sound` proves this, and gate `[4/7]` requires a pinned theorem for every function through which `Main.lean` or the server accepts a file ([correctness](correctness.md)).
+If `feijoa check` accepts a file, every declaration in it is derivable by the rules. `checkSurfaceFiles_sound` proves this, and gate `[4/7]` requires a pinned theorem for every function through which `Main.lean` or the server accepts a file ([correctness](correctness.md)).
 
 The proof covers the checker's Lean source. The Lean kernel, compiler and runtime, the definition of the lexer, and the `IO` code in `Main.lean` are trusted ([trust boundary](README.md#trust-boundary-accounting)).
 

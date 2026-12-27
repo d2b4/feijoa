@@ -24,14 +24,14 @@ def modNameToPath (m : ModName) : ModulePath :=
 def filesToCharMap (files : ModulePath → Option String) : ModName → Option (List Char) :=
   fun m => (files (modNameToPath m)).map String.toList
 
-/-- Pure top-level multi-file validating checker for `V2` ergonomic `.fj` modules. -/
-def checkV2Files (files : ModulePath → Option String) (root : ModulePath) (fuel : Nat) :
-    Except V2.V2FrontErr V2.CheckV2Report :=
-  V2.checkV2CharModules (filesToCharMap files) (pathToModName root) fuel
+/-- Pure top-level multi-file validating checker for surface ergonomic `.fj` modules. -/
+def checkSurfaceFiles (files : ModulePath → Option String) (root : ModulePath) (fuel : Nat) :
+    Except Surface.SurfaceFrontErr Surface.CheckSurfaceReport :=
+  Surface.checkSurfaceCharModules (filesToCharMap files) (pathToModName root) fuel
 
 /-- Why a check that reads core files failed. -/
 inductive CoreCheckErr where
-  | front (err : V2.V2FrontErr)
+  | front (err : Surface.SurfaceFrontErr)
   /-- No core file was given for a module that the run needs. -/
   | noCore (mod : ModName)
   /-- The core file of `mod` was made from another source, or against another interface file of
@@ -56,7 +56,7 @@ instance {files : ModName → Option (List Char)} {core : ModName → Option Cor
 
 /-- The core of `m`, if its core file is up to date. -/
 def coreFor (files : ModName → Option (List Char)) (core : ModName → Option CoreFile)
-    (m : ModName) : Except CoreCheckErr SModule :=
+    (m : ModName) : Except CoreCheckErr CoreModule :=
   match core m with
   | none => .error (.noCore m)
   | some f =>
@@ -66,25 +66,25 @@ def coreFor (files : ModName → Option (List Char)) (core : ModName → Option 
           (core i.1).map (·.interface) ≠ some i.2).map Prod.fst))
       else .error (.outOfDate m none)
 
-/-- `feijoa check --core`: the check of `V2.checkV2CharModules`, with the core of every module taken
+/-- `feijoa check --core`: the check of `Surface.checkSurfaceCharModules`, with the core of every module taken
     from `core` instead of from the elaborator. The sources are still read and compared with it.
 
     The matcher does not compare a theorem's proof or the body of an opaque definition with the
     source, and does not settle every term that an author leaves out (issues #154, #225). So a core
     file that is out of date is refused, even if the matcher and the kernel would accept it. -/
 def checkFilesFromCore (files : ModName → Option (List Char)) (core : ModName → Option CoreFile)
-    (root : ModName) (fuel : Nat) : Except CoreCheckErr V2.CheckV2Report := do
-  let sources ← (V2.loadV2ModuleGraph (fuel + 64) files root).mapError fun e =>
+    (root : ModName) (fuel : Nat) : Except CoreCheckErr Surface.CheckSurfaceReport := do
+  let sources ← (Surface.loadSurfaceModuleGraph (fuel + 64) files root).mapError fun e =>
     .front (.parseOrGraph e)
   let cores ← sources.mapM fun m => coreFor files core m.name
-  let (env, rep) ← (V2.checkV2ValidatedModules fuel sources cores).mapError fun e =>
+  let (env, rep) ← (Surface.checkSurfaceValidatedModules fuel sources cores).mapError fun e =>
     .front (.certErr e)
-  .ok { v2Modules := sources, metaEnv := env, v1Report := rep }
+  .ok { surfaceModules := sources, metaEnv := env, coreReport := rep }
 
 /-- Pure top-level goal inspector for `feijoa check --goals` (non-validating inspection pass). -/
-def inspectV2FileGoals (files : ModulePath → Option String) (root : ModulePath) (fuel : Nat) :
-    Except V2.V2FrontErr (List V2.DisplayGoal) :=
-  V2.inspectV2CharGoals (filesToCharMap files) (pathToModName root) fuel
+def inspectSurfaceFileGoals (files : ModulePath → Option String) (root : ModulePath) (fuel : Nat) :
+    Except Surface.SurfaceFrontErr (List Surface.DisplayGoal) :=
+  Surface.inspectSurfaceCharGoals (filesToCharMap files) (pathToModName root) fuel
 
 
 end Feijoa.CLI

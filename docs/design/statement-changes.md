@@ -38,7 +38,7 @@ The meaning of a theorem can change in six ways:
 
 Removing or renaming a theorem also takes a claim away, so it goes on the same list.
 
-**The same holds for the theorems about Feijoa itself.** [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean) repeats the statement of each headline theorem, and fails to compile when a statement stops matching. It does not repeat the definitions. If somebody weakens `V2ModsMatch`, the relation that says when core matches its source, then every theorem that mentions it says less, and `Audit.lean` can still compile. The negative tests may catch that, if one of them covers the case that was lost.
+**The same holds for the theorems about Feijoa itself.** [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean) repeats the statement of each headline theorem, and fails to compile when a statement stops matching. It does not repeat the definitions. If somebody weakens `SurfaceModsMatch`, the relation that says when core matches its source, then every theorem that mentions it says less, and `Audit.lean` can still compile. The negative tests may catch that, if one of them covers the case that was lost.
 
 ## How often it matters
 
@@ -105,7 +105,7 @@ Two reviews then led to five changes. The first four leave less to the agent tha
 - *Ground: passes.* The old statement promised the same report for any file that holds the right core, out of date or not. The check now refuses a file that is out of date, so the old statement is false of it. The specification requires that refusal: a generated file "counts only for those exact inputs".
 - *Least: partly shown.* The new hypothesis follows from the theorem's own conclusion, so no smaller weakening would do. Nobody recorded why a check that elaborates an old file again would not keep the old statement.
 - *Remedy: passes.* `checkFilesFromCore_sound` gained a clause that every accepted file is up to date. A user with an old file is told `STALE_CORE_FILE` and elaborates again. The specification and the design state the new promise.
-- *It still says something.* In `FeijoaTests/V2/ObjectFile.lean`, a run of five modules meets every hypothesis, and `chainVerdict` gets `STALE_CORE_FILE` for a file that is out of date through an import that is not direct.
+- *It still says something.* In `FeijoaTests/Surface/ObjectFile.lean`, a run of five modules meets every hypothesis, and `chainVerdict` gets `STALE_CORE_FILE` for a file that is out of date through an import that is not direct.
 
 On this test the answer to #490 would have been to ask for the missing reason. The pull request has merged, so that reason is follow-up work against `main`. The proofs behind the first two lines are in a scratch file that an audit compiled against `fd639a8`. It is not in this repository. Danblick's store holds it as `sha256:df5a8f73691da44c5fa4a1aed2de7d885b0a8681a765a7580ddc1881585c19ce`.
 

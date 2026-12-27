@@ -7,6 +7,8 @@ Abstract syntax tree of the core language, with names instead of indices and not
 (`docs/design/language.md`). The elaborator builds it from a surface module, and `Resolve/` turns it
 into kernel terms. It is parameterized over `Name := List Char`
 so all syntax operations stay strictly within `[propext]`.
+
+The surface language (`Feijoa.Frontend.Surface.AST`) uses `SLvl`, `SDim`, `SCof` and `SDeclKind` too.
 -/
 
 namespace Feijoa.Frontend
@@ -38,114 +40,114 @@ inductive SCof where
   deriving DecidableEq, Repr
 
 /-- Unified core expression, with names, covering all `F1`/`F2` type formers and term constructors. -/
-inductive SExpr where
+inductive CoreExpr where
   | empty
   | unit
   | bool
   | nat
-  | sum (A B : SExpr)
-  | pi (x : Name) (A B : SExpr)
-  | sigma (x : Name) (A B : SExpr)
-  | pathP (i : Name) (A a0 a1 : SExpr)
+  | sum (A B : CoreExpr)
+  | pi (x : Name) (A B : CoreExpr)
+  | sigma (x : Name) (A B : CoreExpr)
+  | pathP (i : Name) (A a0 a1 : CoreExpr)
   | var (name : Name) (lvls : List SLvl := [])
   | qvar (mod : ModName) (name : Name) (lvls : List SLvl := [])
-  | emptyRec (x : Name) (C t : SExpr)
+  | emptyRec (x : Name) (C t : CoreExpr)
   | tt
   | true
   | false
-  | boolRec (x : Name) (C t u0 u1 : SExpr)
+  | boolRec (x : Name) (C t u0 u1 : CoreExpr)
   | zero
-  | succ (t : SExpr)
+  | succ (t : CoreExpr)
   /-- Decimal numeral (`M10.0n`). -/
   | natLit (k : Nat)
-  | natRec (x : Name) (C z : SExpr) (k r : Name) (s t : SExpr)
-  | inl (t : SExpr)
-  | inr (t : SExpr)
-  | sumRec (x : Name) (C : SExpr) (a : Name) (u : SExpr) (b : Name) (v : SExpr) (t : SExpr)
-  | lam (x : Name) (A t : SExpr)
-  | app (f u : SExpr)
-  | pair (t u : SExpr)
-  | fst (p : SExpr)
-  | snd (p : SExpr)
-  | plam (i : Name) (t : SExpr)
-  | papp (p : SExpr) (r : SDim)
+  | natRec (x : Name) (C z : CoreExpr) (k r : Name) (s t : CoreExpr)
+  | inl (t : CoreExpr)
+  | inr (t : CoreExpr)
+  | sumRec (x : Name) (C : CoreExpr) (a : Name) (u : CoreExpr) (b : Name) (v : CoreExpr) (t : CoreExpr)
+  | lam (x : Name) (A t : CoreExpr)
+  | app (f u : CoreExpr)
+  | pair (t u : CoreExpr)
+  | fst (p : CoreExpr)
+  | snd (p : CoreExpr)
+  | plam (i : Name) (t : CoreExpr)
+  | papp (p : CoreExpr) (r : SDim)
   | abort
-  | split (φ : SCof) (t : SExpr) (ψ : SCof) (u : SExpr)
-  | com (i : Name) (A : SExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : SExpr)
-  | fhcom (A : SExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : SExpr)
-  | coe (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
-  | hcom (A : SExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : SExpr)
-  | ann (t A : SExpr)
+  | split (φ : SCof) (t : CoreExpr) (ψ : SCof) (u : CoreExpr)
+  | com (i : Name) (A : CoreExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : CoreExpr)
+  | fhcom (A : CoreExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : CoreExpr)
+  | coe (i : Name) (A : CoreExpr) (r r' : SDim) (b : CoreExpr)
+  | hcom (A : CoreExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : CoreExpr)
+  | ann (t A : CoreExpr)
   | u (l : SLvl)
-  | el (a : SExpr)
-  | glue (φ : SCof) (T e B : SExpr)
+  | el (a : CoreExpr)
+  | glue (φ : SCof) (T e B : CoreExpr)
   | cEmpty (l : SLvl)
   | cUnit (l : SLvl)
   | cBool (l : SLvl)
   | cNat (l : SLvl)
   | cU (l j : SLvl)
-  | cSum (a b : SExpr)
-  | cPi (x : Name) (a b : SExpr)
-  | cSigma (x : Name) (a b : SExpr)
-  | cPathP (i : Name) (a a0 a1 : SExpr)
-  | cGlue (φ : SCof) (t e b : SExpr)
-  | lift (a : SExpr)
-  | glueTm (φ : SCof) (T e t B a : SExpr)
-  | unglue (φ : SCof) (e B g : SExpr)
-  | list (A : SExpr)
-  | cList (a : SExpr)
+  | cSum (a b : CoreExpr)
+  | cPi (x : Name) (a b : CoreExpr)
+  | cSigma (x : Name) (a b : CoreExpr)
+  | cPathP (i : Name) (a a0 a1 : CoreExpr)
+  | cGlue (φ : SCof) (t e b : CoreExpr)
+  | lift (a : CoreExpr)
+  | glueTm (φ : SCof) (T e t B a : CoreExpr)
+  | unglue (φ : SCof) (e B g : CoreExpr)
+  | list (A : CoreExpr)
+  | cList (a : CoreExpr)
   | nil
-  | cons (h t : SExpr)
-  | listRec (x : Name) (C z : SExpr) (h t r : Name) (c xs : SExpr)
+  | cons (h t : CoreExpr)
+  | listRec (x : Name) (C z : CoreExpr) (h t r : Name) (c xs : CoreExpr)
   | s1
   | cS1 (l : SLvl)
   | base
   | loop (r : SDim)
-  | s1Rec (x : Name) (C b : SExpr) (i : Name) (l scrut : SExpr)
-  | susp (A : SExpr)
-  | cSusp (a : SExpr)
+  | s1Rec (x : Name) (C b : CoreExpr) (i : Name) (l scrut : CoreExpr)
+  | susp (A : CoreExpr)
+  | cSusp (a : CoreExpr)
   | north
   | south
-  | merid (a : SExpr) (r : SDim)
-  | suspRec (x : Name) (C nTerm sTerm : SExpr) (a i : Name) (m scrut : SExpr)
-  | coeSusp (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
-  | trunc (A : SExpr)
-  | cTrunc (a : SExpr)
-  | inTrunc (a : SExpr)
-  | squash (x y : SExpr) (r : SDim)
-  | truncRec (x : Name) (C : SExpr) (a : Name) (f sq scrut : SExpr)
-  | coeTrunc (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
-  | id (A a0 a1 : SExpr)
-  | cId (a a0 a1 : SExpr)
-  | idIn (φ : SCof) (p : SExpr)
-  | idRec (y p : Name) (C A a0 d e : SExpr)
-  | coeId (i : Name) (A a0 a1 : SExpr) (r r' : SDim) (b : SExpr)
-  | quot (A : SExpr) (x y : Name) (R : SExpr)
-  | cQuot (a : SExpr) (x y : Name) (r : SExpr)
-  | quotIn (a : SExpr)
-  | quotEq (a0 a1 rel : SExpr) (r : SDim)
-  | quotTrunc (x y p q : SExpr) (r s : SDim)
-  | quotRec (x : Name) (C : SExpr) (a : Name) (f eq tr scrut : SExpr)
-  | coeQuot (i : Name) (A : SExpr) (x y : Name) (R : SExpr) (r r' : SDim) (b : SExpr)
-  | pushout (A B C f g : SExpr)
-  | cPushout (a b c f g : SExpr)
-  | inlP (a : SExpr)
-  | inrP (b : SExpr)
-  | glueP (f g c : SExpr) (r : SDim)
-  | pushoutRec (x : Name) (M : SExpr) (a : Name) (fl : SExpr) (b : Name) (fr : SExpr)
-      (c i : Name) (fg scrut : SExpr)
-  | coePushout (i : Name) (A B C f g : SExpr) (r r' : SDim) (b : SExpr)
+  | merid (a : CoreExpr) (r : SDim)
+  | suspRec (x : Name) (C nTerm sTerm : CoreExpr) (a i : Name) (m scrut : CoreExpr)
+  | coeSusp (i : Name) (A : CoreExpr) (r r' : SDim) (b : CoreExpr)
+  | trunc (A : CoreExpr)
+  | cTrunc (a : CoreExpr)
+  | inTrunc (a : CoreExpr)
+  | squash (x y : CoreExpr) (r : SDim)
+  | truncRec (x : Name) (C : CoreExpr) (a : Name) (f sq scrut : CoreExpr)
+  | coeTrunc (i : Name) (A : CoreExpr) (r r' : SDim) (b : CoreExpr)
+  | id (A a0 a1 : CoreExpr)
+  | cId (a a0 a1 : CoreExpr)
+  | idIn (φ : SCof) (p : CoreExpr)
+  | idRec (y p : Name) (C A a0 d e : CoreExpr)
+  | coeId (i : Name) (A a0 a1 : CoreExpr) (r r' : SDim) (b : CoreExpr)
+  | quot (A : CoreExpr) (x y : Name) (R : CoreExpr)
+  | cQuot (a : CoreExpr) (x y : Name) (r : CoreExpr)
+  | quotIn (a : CoreExpr)
+  | quotEq (a0 a1 rel : CoreExpr) (r : SDim)
+  | quotTrunc (x y p q : CoreExpr) (r s : SDim)
+  | quotRec (x : Name) (C : CoreExpr) (a : Name) (f eq tr scrut : CoreExpr)
+  | coeQuot (i : Name) (A : CoreExpr) (x y : Name) (R : CoreExpr) (r r' : SDim) (b : CoreExpr)
+  | pushout (A B C f g : CoreExpr)
+  | cPushout (a b c f g : CoreExpr)
+  | inlP (a : CoreExpr)
+  | inrP (b : CoreExpr)
+  | glueP (f g c : CoreExpr) (r : SDim)
+  | pushoutRec (x : Name) (M : CoreExpr) (a : Name) (fl : CoreExpr) (b : Name) (fr : CoreExpr)
+      (c i : Name) (fg scrut : CoreExpr)
+  | coePushout (i : Name) (A B C f g : CoreExpr) (r r' : SDim) (b : CoreExpr)
   deriving DecidableEq, Repr
 
 /-- Helper building `.var x lvls` or `.qvar mod x lvls` from a first segment and dot-separated tail. -/
-def mkQualExprAux (revMod : List Name) (curr : Name) (lvls : List SLvl) : List Name → SExpr
+def mkQualExprAux (revMod : List Name) (curr : Name) (lvls : List SLvl) : List Name → CoreExpr
   | [] =>
       match revMod with
       | [] => .var curr lvls
       | _ => .qvar revMod.reverse curr lvls
   | next :: rest => mkQualExprAux (curr :: revMod) next lvls rest
 
-def mkQualExpr (first : Name) (rest : List Name) (lvls : List SLvl := []) : SExpr :=
+def mkQualExpr (first : Name) (rest : List Name) (lvls : List SLvl := []) : CoreExpr :=
   mkQualExprAux [] first lvls rest
 
 /-- Core declaration kinds (`def`, `opaque`, `theorem`, `axiom`). -/
@@ -157,20 +159,20 @@ inductive SDeclKind where
   deriving DecidableEq, Repr
 
 /-- Core top-level declaration, with names, a source span and optional universe level parameters. -/
-structure SDecl where
+structure CoreDecl where
   span : Span
   kind : SDeclKind
   name : Name
   levelParams : List Name := []
-  ty : SExpr
-  body : Option SExpr
+  ty : CoreExpr
+  body : Option CoreExpr
   deriving DecidableEq, Repr
 
 /-- Core module, with names. -/
-structure SModule where
+structure CoreModule where
   name : ModName
   imports : List (Span × ModName)
-  decls : List SDecl
+  decls : List CoreDecl
   deriving DecidableEq, Repr
 
 end Feijoa.Frontend

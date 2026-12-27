@@ -6,7 +6,7 @@ import FeijoaTests.Frontend.F5b
 import FeijoaTests.Frontend.F6
 
 /-!
-# `V1` Annotated Front-End Unit & Negative Test Barrel (`FeijoaTests.Frontend`)
+# Core Annotated Front-End Unit & Negative Test Barrel (`FeijoaTests.Frontend`)
 
 Re-exports the `FeijoaTests.Frontend.{Basic,Multi,Link,F2,F5b,F6}` shards. Their end-to-end
 checks run as `#guard`s; `Basic` keeps one kernel-checked (`by decide`) witness

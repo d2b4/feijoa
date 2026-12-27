@@ -18,6 +18,6 @@
   | Size of the interface files | 0.40 MB | 0.50 MB |
 
   In both cases the two checks gave the same report and the same core. Times vary between runs: in three other runs with `lib/Lib.fj`, the check from core files took 7.7 to 11.6 s, and the check from source 53.6 to 88.0 s.
-- **Tests:** [`FeijoaTests/V2/ObjectFile.lean`](../../FeijoaTests/V2/ObjectFile.lean) stores every constructor, changes every byte of a small file, cuts it at every length, and elaborates small modules separately. [`tests/boundaries.sh`](../../tests/boundaries.sh) runs the commands.
+- **Tests:** [`FeijoaTests/V2/ObjectFile.lean`](../../FeijoaTests/Surface/ObjectFile.lean) stores every constructor, changes every byte of a small file, cuts it at every length, and elaborates small modules separately. [`tests/boundaries.sh`](../../tests/boundaries.sh) runs the commands.
 - **Limits:** that separate elaboration agrees with a run from source is tested and not proved. A core file is not tied to its source: one made from an older source is refused only where the matcher sees a difference. The build has to pass files made from the present inputs, as Bazel does.
 - **Replay:** after `bash scripts/bazel.sh build //:feijoa`, run `python3 docs/experiments/object-files/compare_library.py` for the first column (about 2 minutes) and add `--all` for the second (about 3 minutes).

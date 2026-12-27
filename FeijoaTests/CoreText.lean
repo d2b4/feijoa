@@ -1,14 +1,14 @@
-import Feijoa.Frontend.V2.Parser
+import Feijoa.Frontend.Surface.Parser
 import Feijoa.Frontend.Resolve.Check.Defs
 
 /-!
 # Core Modules Written as Text, for Tests (`FeijoaTests.CoreText`)
 
-Feijoa prints the core language (`V1` in the code) but does not read it back. Tests still want to
+Feijoa prints the core language but does not read it back. Tests still want to
 write a core module as text, above all the adversarial ones that hand the validator or the kernel a
 tampered module that no elaborator run would produce.
 
-`coreOfV2Module` serves them. The surface grammar contains every form the core printer writes, so
+`coreOfSurfaceModule` serves them. The surface grammar contains every form the core printer writes, so
 the surface parser reads the text and this file copies the tree over, constructor by constructor.
 It elaborates nothing: a form with no core counterpart (an implicit binder, an omitted motive,
 `let`, `match`, a tactic block, a hole) is refused, never filled in.
@@ -20,9 +20,9 @@ the elaborator or the validator. None of this is part of the `feijoa` binary.
 namespace Feijoa.CoreText
 
 open Feijoa.Frontend
-open Feijoa.Frontend.V2
+open Feijoa.Frontend.Surface
 
-def coreOfLeaf : V2Leaf → SExpr
+def coreOfLeaf : SurfaceLeaf → CoreExpr
   | .empty => .empty | .unit => .unit | .bool => .bool | .nat => .nat | .s1 => .s1
   | .u l => .u l
   | .cEmpty l => .cEmpty l | .cUnit l => .cUnit l | .cBool l => .cBool l | .cNat l => .cNat l
@@ -32,7 +32,7 @@ def coreOfLeaf : V2Leaf → SExpr
   | .natLit k => .natLit k
   | .loop r => .loop r
 
-def coreOfUnOp (a : SExpr) : V2UnOp → Option SExpr
+def coreOfUnOp (a : CoreExpr) : SurfaceUnOp → Option CoreExpr
   | .el => some (.el a) | .lift => some (.lift a)
   | .list => some (.list a) | .cList => some (.cList a)
   | .susp => some (.susp a) | .cSusp => some (.cSusp a)
@@ -45,21 +45,21 @@ def coreOfUnOp (a : SExpr) : V2UnOp → Option SExpr
   | .idIn φ => some (.idIn φ a)
   | .instArg => none
 
-def coreOfBinOp (a b : SExpr) : V2BinOp → SExpr
+def coreOfBinOp (a b : CoreExpr) : SurfaceBinOp → CoreExpr
   | .sum => .sum a b | .cSum => .cSum a b | .cons => .cons a b
   | .pair => .pair a b | .ann => .ann a b
   | .squash r => .squash a b r
 
 /-- The components of `A.B.x`, which the surface parser reads as nested field projections, last
     first; `none` if `e` is anything else. -/
-def projChain : V2Expr → Option (List Name)
+def projChain : SurfaceExpr → Option (List Name)
   | .var m none => some [m]
   | .proj e x => do some (x :: (← projChain e))
   | _ => none
 
 /-- The core expression that `e` spells out in full, or `none` if `e` leaves anything to infer or
     uses a surface-only form. -/
-def coreOfExpr : V2Expr → Option SExpr
+def coreOfExpr : SurfaceExpr → Option CoreExpr
   | .leaf k => some (coreOfLeaf k)
   | .unOp op a => do coreOfUnOp (← coreOfExpr a) op
   | .binOp op a b => do some (coreOfBinOp (← coreOfExpr a) (← coreOfExpr b) op)
@@ -146,7 +146,7 @@ def coreOfExpr : V2Expr → Option SExpr
   | _ => none
 
 /-- A declaration with a parameter telescope has no core counterpart. -/
-def coreOfDecl (d : V2Decl) : Option SDecl :=
+def coreOfDecl (d : SurfaceDecl) : Option CoreDecl :=
   if d.params.isEmpty && !d.isInstance then do
     let ty ← coreOfExpr d.retTy
     let body ← match d.body with
@@ -156,20 +156,20 @@ def coreOfDecl (d : V2Decl) : Option SDecl :=
            ty := ty, body := body }
   else none
 
-def coreOfV2Module (m : V2Module) : Option SModule := do
+def coreOfSurfaceModule (m : SurfaceModule) : Option CoreModule := do
   if m.effectiveImportSpecs.all (fun s => s.alias?.isNone && s.filter == .all) then
     some { name := m.name, imports := m.imports, decls := ← m.decls.mapM coreOfDecl }
   else none
 
 /-- Read core text. A surface-only form is reported as an unexpected token at the origin. -/
-def parseCoreChars (cs : List Char) : Except FrontErr SModule := do
-  match coreOfV2Module (← parseV2Chars cs) with
+def parseCoreChars (cs : List Char) : Except FrontErr CoreModule := do
+  match coreOfSurfaceModule (← parseSurfaceChars cs) with
   | some m => .ok m
   | none => .error (.expectedToken ⟨0, 0⟩)
 
 /-- `m` with every source position set to the origin. Positions are the only part of a module that
     depends on the text it was read from. -/
-def eraseModSpans (m : SModule) : SModule :=
+def eraseModSpans (m : CoreModule) : CoreModule :=
   { m with
     imports := m.imports.map fun p => (⟨0, 0⟩, p.2)
     decls := m.decls.map fun d => { d with span := ⟨0, 0⟩ } }
@@ -177,9 +177,9 @@ def eraseModSpans (m : SModule) : SModule :=
 /-- Load the core modules that `root` reaches and check them with the resolver and the kernel. -/
 def checkCoreCharModules (files : ModName → Option (List Char)) (root : ModName) (fuel : Nat) :
     Except FrontErr CheckCharReport := do
-  let v2Mods ← loadV2ModuleGraph (fuel + 64) files root
-  match v2Mods.mapM coreOfV2Module with
-  | some mods => checkSModules mods fuel
+  let surfaceMods ← loadSurfaceModuleGraph (fuel + 64) files root
+  match surfaceMods.mapM coreOfSurfaceModule with
+  | some mods => checkCoreModules mods fuel
   | none => .error (.expectedToken ⟨0, 0⟩)
 
 end Feijoa.CoreText
