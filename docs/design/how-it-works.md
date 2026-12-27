@@ -8,7 +8,7 @@ The [specification](specification.md) says what each component promises, and [qu
 
 - **Most of the code is proof.** `Feijoa/` and `Main.lean` hold about 181,800 lines of Lean. About 29,400 of them run in the `feijoa` binary. The rest states and proves things about those lines.
 - **There is almost no dead code.** Only about 3,100 lines are reached by neither the binary nor a theorem pinned in `Feijoa/Audit.lean`. Making the code much smaller means giving up a feature or a theorem.
-- **The largest part never runs.** `Feijoa/Model/` is 53,100 lines and proves that the rules are consistent. No command uses it, and the theorem that `feijoa check` is sound does not use it either.
+- **The largest part is the consistency proof.** `Feijoa/Model/` is 53,100 lines. The checker's soundness theorem says that accepted files follow the rules, and the model proves that the rules cannot prove `Empty`. Trusting an accepted theorem takes both. Like most of Feijoa it is proof, so it does its work when Feijoa is built, not when a command runs.
 - **Each type former is paid for in every layer.** The circle, suspensions and pushouts take at least 14,800 lines between them. No module of `lib/` uses any of the three.
 - **Two pipelines share one kernel.** V1, the explicit language, is both a source language and the form that V2 elaborates into. The second role is essential. The first is not a goal: the owner decided on 2026-12-26 that V1 need not exist as a language of its own.
 
@@ -46,7 +46,7 @@ flowchart TD
 
 ## The parts
 
-"Runs" counts the lines that the `feijoa` binary can reach.
+"Runs" counts the lines that the `feijoa` binary can reach. A zero there means that a part is proof or specification, not that it is unused.
 
 | Part | Lines | Runs | What it does | What needs it |
 | --- | ---: | ---: | --- | --- |
@@ -58,9 +58,9 @@ flowchart TD
 | `Extract/` | 12,605 | 1,964 | From checked terms to `CoreIR`, its evaluator, JSON, and Lean output | `extract` |
 | `CLI/` | 5,546 | 2,108 | Import loading, diagnostics, JSON, disk cache, and the theorems about whole runs | `check`, `extract`; the server uses its JSON |
 | `LSP/` | 5,981 | 1,252 | The server and proofs that its verdict matches `check` | Agents, through the Python tools |
-| `Model/` | 53,127 | 0 | A model of the rules, giving consistency | `Bridge/` only |
-| `Bridge/` | 1,776 | 0 | Joins the model to extraction: the extracted value is the one the program means | Nothing |
-| `Cost/`, `Cubical.lean` | 1,622 | 0 | Bounds on elaborator output size; the first prototype | Nothing |
+| `Model/` | 53,127 | 0 | A model of the rules, which proves them consistent | The claim that accepted theorems can be trusted; the proofs in `Bridge/` |
+| `Bridge/` | 1,776 | 0 | Joins the model to extraction: the extracted value is the one the program means | The claim that extraction is correct from source to value |
+| `Cost/`, `Cubical.lean` | 1,622 | 0 | Bounds on elaborator output size; the first prototype | No other part |
 | `Audit.lean` | 4,180 | 0 | Pins theorem statements and the axioms they use | The gates |
 | `Main.lean` | 930 | 840 | Flags, files and exit codes | |
 
@@ -154,7 +154,7 @@ Check Quince before cutting them. The owner decided on 2026-12-26 that `lib/` sh
 
 Whatever that answer is, the proofs about output that is checked anyway (V1 printing and `ElabIR`) are the safest next cut: together about 7,000 lines, with no effect on soundness. The prototype, `Cost/` and the disk cache can go with them if nobody relies on trusted runs.
 
-Keep the model. It is the largest part, and every new rule costs a proof there, but it slows no command and is the only proof that the rules are consistent.
+Keep the model. Every new rule costs a proof there, but it is the only proof that the rules are consistent, and without it the soundness of the checker would say much less.
 
 V1's text form is the next candidate after that, now that V1 is not a goal in itself. It needs a new way to keep and check the statement snapshots first.
 
