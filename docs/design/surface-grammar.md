@@ -2,7 +2,7 @@
 
 This document describes the tokens and concrete syntax of Feijoa's **surface language** (`.fj`) across fragments `F1`–`F6b`. The lexer and parser define the syntax ([correctness.md](correctness.md)), so where this document disagrees with them, this document is wrong. [The last section](#keeping-this-document-true) lists the files it describes.
 
-For semantics and typing rules of the underlying core calculus, see [rule-sheet.md](rule-sheet.md). For authoring idioms, elaboration rules, tactics, and diagnostics, see [guide.md](../guide.md) and [v2-elaborator.md](v2-elaborator.md). Feijoa also prints modules in its core language (`--emit-core`) but does not read that text back ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)); [language.md](language.md) describes it.
+For semantics and typing rules of the underlying core calculus, see [rule-sheet.md](rule-sheet.md). For authoring idioms, elaboration rules, tactics, and diagnostics, see [guide.md](../guide.md) and [elaborator.md](elaborator.md). Feijoa also prints modules in its core language (`--emit-core`) but does not read that text back ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)); [language.md](language.md) describes it.
 
 ## 1. Lexical structure
 

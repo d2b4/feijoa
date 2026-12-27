@@ -247,7 +247,19 @@ theorem eWhnf_mono :
       cases t' with
       | binOp op a b =>
           cases op with
-          | ann => exact ih a v h
+          | ann =>
+              dsimp only at h ⊢
+              split at h
+              · obtain ⟨w, hw, h2⟩ := BudgetRes.bind_ok h
+                rw [ih a w hw]; dsimp only [BudgetRes.bind]
+                split at h2
+                · rename_i hAnn hU
+                  obtain ⟨T, hT, h3⟩ := BudgetRes.map_ok h2
+                  rw [ite_eq_left hAnn, ite_eq_left hU, ih b T hT, ← h3]; rfl
+                · rename_i hAnn hU
+                  rw [ite_eq_left hAnn, ite_eq_right hU]; exact h2
+              · rename_i hAnn
+                rw [ite_eq_right hAnn]; exact ih a v h
           | app =>
               dsimp only at h ⊢
               obtain ⟨f', hf', h2⟩ := BudgetRes.bind_ok h

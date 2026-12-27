@@ -210,7 +210,7 @@ Extends the undecidability of [Huet](#huet-1973) to second-order unification ([s
 
 Dale Miller. *A Logic Programming Language with Lambda-Abstraction, Function Variables, and Simple Unification.* Journal of Logic and Computation 1(4), pp. 497–536, 1991. [doi:10.1093/logcom/1.4.497](https://doi.org/10.1093/logcom/1.4.497)
 
-Restricts the occurrences of function variables so that higher-order unification problems become decidable and have most general unifiers; this fragment is what the elaborator's face-monotonic Miller pattern unification ([elaborator](design/v2-elaborator.md)) solves.
+Restricts the occurrences of function variables so that higher-order unification problems become decidable and have most general unifiers; this fragment is what the elaborator's face-monotonic Miller pattern unification ([elaborator](design/elaborator.md)) solves.
 
 ### Goguen, McBride and McKinna 2006
 

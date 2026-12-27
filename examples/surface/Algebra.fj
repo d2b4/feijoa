@@ -7,7 +7,7 @@ import Foundations.Naturals
 -- Named Structures (`structure` / `extends` / `.field`) — Milestone `M10.3`
 --   Zero assumptions (`assumptions: []`)
 --
--- Demonstrates all four `M10.3` acceptance criteria (`docs/design/v2-elaborator.md`):
+-- Demonstrates all four `M10.3` acceptance criteria (`docs/design/elaborator.md`):
 --   1. A structure's type stays folded during inference so first-order
 --      approximation (`M10.0u`) infers `{A}`, `{op}`, `{e}` from `IsMonoid op e`.
 --   2. `extends` generates named parent projections (`IsMonoid_toIsSemigroup`,

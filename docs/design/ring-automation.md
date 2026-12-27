@@ -10,7 +10,7 @@ Design note (2026-12-12) for [PLAN.md](../../PLAN.md) "Immediate next step" item
 
 Build `ring` as a tactic that emits an ordinary proof term: a chain of `trans`, `sym` and `ap` over the ring and field lemmas `lib/` already proves. A spike of that design closes 44 of the 46 ring and field identities transcribed from the Quince files the stage-3 review scopes. Checking its 44 proofs takes 1.59 s over a baseline, about 36 ms a proof.
 
-The proof term is untrusted: the verified kernel checks it. A `by { ... }` block is allowed only in a `theorem` or `opaque` body, where the verified validator checks the statement and the kernel checks the proof ([v2-elaborator.md](v2-elaborator.md)), so the tactic needs no validator rule and no proof about itself. Its one change to trusted code is in the parser: `parseV2Tactic` gains the keyword, and `parseV2Chars` is in the surface trusted base.
+The proof term is untrusted: the verified kernel checks it. A `by { ... }` block is allowed only in a `theorem` or `opaque` body, where the verified validator checks the statement and the kernel checks the proof ([elaborator.md](elaborator.md)), so the tactic needs no validator rule and no proof about itself. Its one change to trusted code is in the parser: `parseV2Tactic` gains the keyword, and `parseV2Chars` is in the surface trusted base.
 
 Twelve of the calls sit inside `Defined` proofs: the cut constructions in `CutsAdd.v`, and `CutsInv.v:142`. `lib/` ports `Defined` as a transparent `def`, which rejects a `by` block (`TACTIC_IN_TRANSPARENT_DEF`). At those sites `ring` proves a separate `theorem`, and the `def` cites it.
 

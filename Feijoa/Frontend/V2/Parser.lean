@@ -1295,7 +1295,7 @@ theorem hasLoadedV2_false_iff {acc : List V2Module} {mod : ModName} :
         obtain ⟨m, hm, hnm⟩ := hasLoadedV2_true_iff.mp h
         exact False.elim (hall m hm hnm)
 
-/-- `V2` source parsing relation (`docs/design/v2-elaborator.md`, ADR-07):
+/-- `V2` source parsing relation (`docs/design/elaborator.md`, ADR-07):
     the total `V2` parser parses character stream `cs` cleanly to `m`. -/
 def ParsesV2CharSource (cs : List Char) (m : V2Module) : Prop :=
   parseV2Chars cs = .ok m

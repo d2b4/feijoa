@@ -99,6 +99,10 @@ structure ElabState where
   /-- Guess at once, as before Issue #12: the fallback when a declaration fails with the guess
       deferred (`elabV2Decl`). Nothing is recorded in `sameHeadCands` then. -/
   eagerSameHead : Bool := false
+  /-- Reduction writes the type on a constructor form that it moves to where the kernel may have to
+      infer it (`eWhnf`, issue #473). Set only when a declaration is elaborated again because the
+      result without annotations has such a term (`elabV2DeclCore`). -/
+  annotate : Bool := false
   /-- Instance slots inserted so far, newest first (ADR-19). -/
   instSlots : List InstSlot := []
 

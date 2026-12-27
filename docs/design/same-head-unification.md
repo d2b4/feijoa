@@ -1,6 +1,6 @@
 # First-Order Approximation in Unification: Problem, Literature, and a Proposed Design
 
-Status: **adopted for issue [#12](https://github.com/d2b4/feijoa/issues/12)**: on 2026-12-12 the owner chose the on-demand design (§7), and parts (a) and (b) of §4 are now the rule that [v2-elaborator.md](v2-elaborator.md) states (rule 6). §1–§5 were written before any change to the rule and describe `M10.0u` as it then stood. The prototypes and measurements of §6 are on the branch `investigate/same-head-12`, rebased onto `main` at `72e7cb6` on 2026-12-12 and re-measured there. The branch as it stood on 2026-11-27 is kept as the tag `archive/same-head-12-2026-11-27`.
+Status: **adopted for issue [#12](https://github.com/d2b4/feijoa/issues/12)**: on 2026-12-12 the owner chose the on-demand design (§7), and parts (a) and (b) of §4 are now the rule that [elaborator.md](elaborator.md) states (rule 6). §1–§5 were written before any change to the rule and describe `M10.0u` as it then stood. The prototypes and measurements of §6 are on the branch `investigate/same-head-12`, rebased onto `main` at `72e7cb6` on 2026-12-12 and re-measured there. The branch as it stood on 2026-11-27 is kept as the tag `archive/same-head-12-2026-11-27`.
 
 ## 1. The problem
 
