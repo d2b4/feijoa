@@ -84,7 +84,7 @@ For a theorem in `Feijoa/Audit.lean`, or a definition under one, [section 4 of t
 2. *That an agent applies the test in place of asking the owner.* The owner had said that a preference can often be broken down into reasons, that very few kinds of trade-off need the owner's approval, and that the owner's preferences are not necessarily better than those from other sources (also a paraphrase).
 3. *That an agent may accept a real loss in a promise.* This goes beyond the sources. The Signal reviewer may accept only an amendment that leaves the guarantee as strong as it was, and people read the accepted ones afterwards. The exemption rules give the decision to a regulator. Here the agent accepts such a loss when it passes the test and marks the entry `promise weakened`. The owner reads it in the message about the merge and can have it reverted.
 
-A review then led to five changes, all of which leave less to the agent than the text that the owner read:
+Two reviews then led to five changes. The first four leave less to the agent than the text that the owner read, and the fifth leaves the same. The owner was shown them and accepted the result on the same day, before it was merged in [#520](https://github.com/d2b4/feijoa/pull/520):
 
 - A recorded decision counts only if a document that was on `main` before the pull request names the owner, a date and the reasons. Otherwise an agent could record a decision in one pull request or issue and rely on it in the next.
 - Relaxing an invariant of the specification stays with the owner, because the [specification](specification.md#invariants) says so and this pull request does not change that sentence.
