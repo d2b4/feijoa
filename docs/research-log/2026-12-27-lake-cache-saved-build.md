@@ -8,10 +8,10 @@
 | | `.lake` archive, in use | Lake's cache |
 | --- | --- | --- |
 | Size | 368 MB | 66 MB |
-| Restore | 23 to 25 s, from an earlier session | 0.7 s to unpack and unstage, 6.2 s in `lake build` |
+| Restore, after the download | 23 to 25 s to unpack, from an earlier session | 0.7 s to unpack and unstage, 6.2 s in `lake build` |
 | `verify.sh` afterwards | not run | 16 min 20 s |
 
 - **Same outputs:** every file under `.lake/build/{lib,ir}` equals the one from the `.lake` archive, apart from Lake's own `.trace` and `.setup.json` files. Lake unpacked all 249 modules and linked both programs.
 - **After an edit:** in a second clone, a comment added to `Feijoa/CLI/Json/Defs.lean` rebuilt that one module, with none of the cache settings still set.
-- **Not tested:** packing on GitHub. The build that fills the cache took 50 s here on 4 cores.
-- **Replay:** commit `e3cb3b4` has the packing script, the `save-build.yml` steps and the restore commands (in `docs/testing.md`).
+- **Not tested:** packing on GitHub. Filling the cache, with a `lake build` over a tree that was already built, took 50 s here on 4 cores.
+- **Replay:** commit `e3cb3b4` of pull request #460 (`git fetch origin pull/460/head`, since a squash merge leaves it out of `main`) has the packing script, the `save-build.yml` steps and the restore commands (in `docs/testing.md`).
