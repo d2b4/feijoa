@@ -2,7 +2,7 @@ import Feijoa.Frontend.V2.AST
 import Feijoa.Frontend.V2.Struct
 
 /-!
-# Verified `V2` Statement- & `def`-Body-Skeleton Validator (`Feijoa.Frontend.V2.Validate`)
+# Verified `V2` Statement- & `def`-Body Validator (`Feijoa.Frontend.V2.Validate`)
 
 Implements ADR-15 (`docs/design/v2-elaborator.md`, validated by PoC 7):
 - Validates **every** declaration's type skeleton (`V2ParamsTyMatch`) against its

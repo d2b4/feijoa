@@ -98,7 +98,7 @@ Every guarantee rests on some things that Feijoa does not check: the proof assis
 
 Feijoa also has two limits today that the vision leaves [open](../vision.md#open-questions), so they are not exclusions. Authors choose from a fixed list of built-in types and cannot define their own inductive types. Extracted programs are pure functions on observable data, and nothing is proved about how long they take to run.
 
-The vision asks for fast checking. This specification does not say how fast checking or programs must be, because that is a quality goal.
+The vision asks for fast checking. This specification does not say how fast checking or programs must be, because that is a [quality goal](quality-goals.md).
 
 ## Using this for a decision
 

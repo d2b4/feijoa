@@ -224,7 +224,7 @@ private def v2M52Files : ModulePath → Option String := fun m =>
   else if m == "V2M52Client" then some v2M52ClientSrc
   else none
 
--- 9. Multi-module M5.2 suite passes certifying `checkV2Files` with 0 assumptions
+-- 9. Multi-module M5.2 suite passes validating `checkV2Files` with 0 assumptions
 #guard match checkV2Files v2M52Files "V2M52Client" 256 with
   | .ok rep =>
       rep.v1Report.modules.length == 2 &&

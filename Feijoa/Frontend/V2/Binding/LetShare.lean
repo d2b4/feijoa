@@ -9,7 +9,7 @@ Proves the two formal correspondence guarantees for `V2` `.letIn` value sharing:
    shared `let` β-redex `((fun (x : A) => b) : Pi (_ : A), B.tshift) v` has well-formed domain `A`,
    codomain `B`, body `b : B.tshift`, and value `v : A`, it is well-typed at `B` and judgmentally
    equal (`TmEq`) at `B` to the zeta-expanded term `b.tsubst1 v`.
-2. `checkV2Matches_letBetaAnn_preserves_binding`: whenever the certifying `V2` validator accepts the
+2. `checkV2Matches_letBetaAnn_preserves_binding`: whenever the verified `V2` validator accepts the
    optional type annotation `ty?` against `A'`, the value `e` against `e'`, and the body `body`
    under `ctx.bindVar x` against `body'`, `checkV2Matches (fuel + 1)` accepts the annotated shared
    `let` β-redex `((fun (x : A') => body') : B') e'` for `.letIn x ty? e body` and preserves the
@@ -48,7 +48,7 @@ theorem letBetaAnn_tmEq_zeta {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d 
   rw [Ty.tsubst1_tshift B v] at hTy0 hEq0
   exact ⟨hTy0, hEq0⟩
 
-/-- Certifying validator acceptance and binding-structure preservation (`PLAN.md` item 3, issue #98)
+/-- Verified validator acceptance and binding-structure preservation (`PLAN.md` item 3, issue #98)
     for the annotated shared `let` β-redex `((fun (x : A') => body') : B') e'`. -/
 theorem checkV2Matches_letBetaAnn_preserves_binding
     {fuel : Nat} {ctx : ValCtx} {x : Name} {ty? : Option V2Expr} {e body : V2Expr}
@@ -104,7 +104,7 @@ theorem v2DimOccurs_bound_self (i x : Name) (u A a0 a1 b l sc : V2Expr)
   · intro hOcc
     simp [letEnvBindDim, hOcc]
 
-/-- Certifying validator acceptance and binding-structure preservation for a zeta-expanded `let`
+/-- Verified validator acceptance and binding-structure preservation for a zeta-expanded `let`
     whose right-hand side binds dimension `i` (`let x : ty? := <i> u in <i> body`, issue #252):
     entering the outer body's `<i>` keeps `(x, .zeta (letRhsExpr ty? (.plam i u)) ctx.recCtx)`
     active in `letEnv` whenever `ty?` has no free `i`. -/

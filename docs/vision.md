@@ -7,6 +7,8 @@ Feijoa is two things:
 
 It is part of an experiment to find out how far certified programming can go. Agents write most of the code. Feijoa develops together with the libraries that agents build in it: libraries of mathematical theorems, and libraries of certified programming constructs. What those libraries need should shape the prover, and what the prover can do shapes what the libraries attempt.
 
+Feijoa should also take its correct place in the history of its field and in what is already known. It adopts established ideas and names instead of reinventing them, and it cites the work it builds on. The [bibliography](bibliography.md) lists that work, and [terminology](terminology.md) matches Feijoa's names to it.
+
 This document says what Feijoa is for. [PLAN.md](../PLAN.md) says what is being worked on, the [capability map](capability-map.md) says what works today, and the [design documents](design/README.md) say how it works.
 
 ## Why homotopy type theory
@@ -73,6 +75,6 @@ These are not settled, and no work should assume an answer.
 
 ## Where this came from
 
-Dan stated what Feijoa is, its place in the experiment and its relation to the libraries on 2026-12-26, and decided the same day that the library should eventually replace Quince. On 2026-12-25 Dan said that agents are Feijoa's main authors. The rest is drawn from the repository's records.
+Dan stated what Feijoa is, its place in the experiment and its relation to the libraries on 2026-12-26, and decided the same day that the library should eventually replace Quince. Dan added the goal of building on existing work, and placing Feijoa correctly within it, on the same day. On 2026-12-25 Dan said that agents are Feijoa's main authors. The rest is drawn from the repository's records.
 
 The [previous version](https://github.com/d2b4/feijoa/blob/9863d65/docs/vision.md) of this document set the scope of version 1, which is finished.

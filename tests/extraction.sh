@@ -979,7 +979,7 @@ PY
   fi
 )
 
-echo "  -> Testing V2 certifying front end, --v1-strict, --emit-v1 round-trip & V2 negatives (M5.1)"
+echo "  -> Testing V2 validated front end, --v1-strict, --emit-v1 round-trip & V2 negatives (M5.1)"
 for ex in examples/NatAdd.fj examples/Funext.fj examples/NatClient.fj examples/Path.fj examples/NatPaths.fj examples/Univalence.fj examples/BinNat.fj examples/List.fj examples/Circle.fj; do
   "$feijoa_bin" check --v1-strict "$ex" > /dev/null
 done
@@ -1543,7 +1543,7 @@ with open(sys.argv[3]) as f:
 assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
 PY
 # Issue #12 (PR #277 review): after `apply foo`, `--goals` reports the goal the next tactic meets.
-# `foo (n : Nat) (h : P n)` against `P zero` leaves `n` to a deferred same-head guess; the goal
+# `foo (n : Nat) (h : P n)` against `P zero` leaves `n` to a deferred first-order approximation; the goal
 # reported is `h : P zero`, and `exact h` closes it (FeijoaTests/V2/Hygiene.lean §47n, ShN7).
 cat > "$scratch/V2GoalOrder.fj" <<'FJ'
 module V2GoalOrder
