@@ -185,6 +185,10 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 - **Mandatory exit:** When a PoC finishes or hits its budget, the session writes a concise report in `docs/experiments/<poc_name>.md`, updates the gated ADR where it lives ([decisions.md](decisions.md) or its file in [decisions/](decisions/README.md)), and either:
   - **graduates** the winning design into mainline `Feijoa/` and deletes the experiment copy; or
   - **commits** the experiment code under `Feijoa/Experiments/` at least once, records that commit in the report's `Replay` line, and only then deletes it. A spike that was never committed leaves a claim nobody can replay; the 2026-11-26 review found four such reports (PoC 8–11).
+- **Citing a commit:** cite one that a fresh clone can fetch, in a `Replay` line and anywhere else.
+  - Cite a commit on `main` if one holds the content. A squash merge adds one new commit to `main`, so no commit made on the branch is in `main`'s history.
+  - Otherwise give the pull request number with the commit, and check that the commit is an ancestor of that pull request's head: `git fetch origin pull/<N>/head && git merge-base --is-ancestor <sha> FETCH_HEAD`. Check again after any rebase, amend or force-push, because they replace the branch's commits. The log entry of #438 cited `0a02253`, which a rebase had replaced before the merge, so nobody could fetch it.
+  - Gate `[7/7]` checks only that a PoC report has a `Replay` line, not that its commit can be fetched.
 
 ## Verification gates (`scripts/verify.sh`)
 
