@@ -455,3 +455,12 @@ theorem isSetProd.{u, v} {A : U u} {B : U v}
     <j> <i>
       ((hA (fst x) (fst y) (<i> fst (p @ i)) (<i> fst (q @ i))) @ j @ i,
        (hB (snd x) (snd y) (<i> snd (p @ i)) (<i> snd (q @ i))) @ j @ i)
+
+theorem equiv_inj.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) {x y : A}
+    (p : equivFun e x = equivFun e y) : x = y :=
+  trans (sym (equivRet e x)) (trans (ap (equivInv e) p) (equivRet e y))
+
+-- The inverse with the maps exchanged. Its map is `equivInv e` by computation, on open terms too,
+-- where that of `invEquiv` is stuck at a `coe`.
+def equiv_inverse.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) : Equiv.{v, u} B A :=
+  qinvToEquiv.{v, u} (equivInv e) (equivFun e) (equivRet e) (equivSec e)

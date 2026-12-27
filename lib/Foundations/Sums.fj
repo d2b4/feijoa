@@ -118,3 +118,139 @@ def decidable_iff.{a, b} {A : U a} {B : U b} (f : A -> B) (g : B -> A) (d : Deci
   | inl x => inl (f x)
   | inr na => inr (fun y => na (g y))
   end
+
+-- 4. Paths in a sum
+
+def is_inl.{a, b} {A : U a} {B : U b} (s : Sum A B) : U 0 :=
+  match s with
+  | inl _ => Unit
+  | inr _ => Empty
+  end
+
+def is_inr.{a, b} {A : U a} {B : U b} (s : Sum A B) : U 0 :=
+  match s with
+  | inl _ => Empty
+  | inr _ => Unit
+  end
+
+theorem inl_ne_inr.{a, b} {A : U a} {B : U b} (x : A) (y : B) (p : Path (Sum A B) (inl x) (inr y)) : Empty :=
+  transport (fun (s : Sum A B) => is_inl s) p tt
+
+theorem inr_ne_inl.{a, b} {A : U a} {B : U b} (x : A) (y : B) (p : Path (Sum A B) (inr y) (inl x)) : Empty :=
+  inl_ne_inr x y (sym p)
+
+-- Map both sides back by the function that is the identity on `inl`.
+def path_sum_inl.{a, b} {A : U a} {B : U b} {x x2 : A} (p : Path (Sum A B) (inl x) (inl x2)) : x = x2 :=
+  ap (fun (s : Sum A B) => match s return (_. A) with | inl z => z | inr _ => x end) p
+
+def path_sum_inr.{a, b} {A : U a} {B : U b} {y y2 : B} (p : Path (Sum A B) (inr y) (inr y2)) : y = y2 :=
+  ap (fun (s : Sum A B) => match s return (_. B) with | inl _ => y | inr z => z end) p
+
+def decidablepaths_sum.{a, b} {A : U a} {B : U b} (dA : DecidablePaths.{a} A) (dB : DecidablePaths.{b} B) :
+    DecidablePaths.{max a b} (Sum A B) :=
+  fun s t =>
+    match s return (s0. Decidable.{max a b} (Path (Sum A B) s0 t)) with
+    | inl x =>
+        match t return (t0. Decidable.{max a b} (Path (Sum A B) (inl x) t0)) with
+        | inl x2 =>
+            match dA x x2 with
+            | inl p => inl (<i> inl (p @ i))
+            | inr np => inr (fun q => np (path_sum_inl q))
+            end
+        | inr y2 => inr (fun q => inl_ne_inr x y2 q)
+        end
+    | inr y =>
+        match t return (t0. Decidable.{max a b} (Path (Sum A B) (inr y) t0)) with
+        | inl x2 => inr (fun q => inr_ne_inl x2 y q)
+        | inr y2 =>
+            match dB y y2 with
+            | inl p => inl (<i> inr (p @ i))
+            | inr np => inr (fun q => np (path_sum_inr q))
+            end
+        end
+    end
+
+-- 5. Symmetry, and the left part of an equivalence of sums
+
+def sum_symm_fun.{a, b} {A : U a} {B : U b} (s : Sum A B) : Sum B A :=
+  match s with
+  | inl x => inr x
+  | inr y => inl y
+  end
+
+def sum_symm_invol.{a, b} {A : U a} {B : U b} (s : Sum A B) :
+    Path (Sum A B) (sum_symm_fun (sum_symm_fun s)) s :=
+  match s return (s0. Path (Sum A B) (sum_symm_fun (sum_symm_fun s0)) s0) with
+  | inl x => <i> inl x
+  | inr y => <i> inr y
+  end
+
+def equiv_sum_symm.{a, b} (A : U a) (B : U b) : Equiv.{max a b, max a b} (Sum A B) (Sum B A) :=
+  qinvToEquiv.{max a b, max a b} sum_symm_fun sum_symm_fun
+    (fun (t : Sum B A) => sum_symm_invol t) (fun (s : Sum A B) => sum_symm_invol s)
+
+def un_inl.{a, b} {A : U a} {B : U b} (s : Sum A B) : is_inl s -> A :=
+  match s return (s0. is_inl s0 -> A) with
+  | inl x => fun w => x
+  | inr y => fun e => emptyRec _ e
+  end
+
+theorem inl_un_inl.{a, b} {A : U a} {B : U b} (s : Sum A B) :
+    Pi (w : is_inl s) -> Path (Sum A B) (inl (un_inl s w)) s :=
+  match s return (s0. Pi (w : is_inl s0) -> Path (Sum A B) (inl (un_inl s0 w)) s0) with
+  | inl x => fun w => <i> inl x
+  | inr y => fun e => emptyRec _ e
+  end
+
+-- An equivalence that sends left to left and right to right does so backwards too.
+theorem is_inl_equiv_inv.{a, a2, b, b2} {A : U a} {A2 : U a2} {B : U b} {B2 : U b2}
+    (h : Equiv.{max a b, max a2 b2} (Sum A B) (Sum A2 B2))
+    (Hb : Pi (y : B) -> is_inr (equivFun h (inr y))) (x : A2) : is_inl (equivInv h (inl x)) :=
+  (match equivInv h (inl x) return (s. Path (Sum A2 B2) (equivFun h s) (inl x) -> is_inl s) with
+   | inl z => fun p => tt
+   | inr y => fun p => transport (fun (s : Sum A2 B2) => is_inr s) p (Hb y)
+   end) (equivSec h (inl x))
+
+def unfunctor_sum_l.{a, a2, b, b2} {A : U a} {A2 : U a2} {B : U b} {B2 : U b2}
+    (h : Sum A B -> Sum A2 B2) (Ha : Pi (x : A) -> is_inl (h (inl x))) (x : A) : A2 :=
+  un_inl (h (inl x)) (Ha x)
+
+theorem unfunctor_sum_l_beta.{a, a2, b, b2} {A : U a} {A2 : U a2} {B : U b} {B2 : U b2}
+    (h : Sum A B -> Sum A2 B2) (Ha : Pi (x : A) -> is_inl (h (inl x))) (x : A) :
+    Path (Sum A2 B2) (inl (unfunctor_sum_l h Ha x)) (h (inl x)) :=
+  inl_un_inl (h (inl x)) (Ha x)
+
+def equiv_unfunctor_sum_l.{a, a2, b, b2} {A : U a} {A2 : U a2} {B : U b} {B2 : U b2}
+    (h : Equiv.{max a b, max a2 b2} (Sum A B) (Sum A2 B2))
+    (Ha : Pi (x : A) -> is_inl (equivFun h (inl x)))
+    (Hb : Pi (y : B) -> is_inr (equivFun h (inr y))) : Equiv.{a, a2} A A2 :=
+  let Ha2 : Pi (x : A2) -> is_inl (equivInv h (inl x)) := is_inl_equiv_inv h Hb in
+  qinvToEquiv.{a, a2}
+    (unfunctor_sum_l (equivFun h) Ha)
+    (unfunctor_sum_l (equivInv h) Ha2)
+    (fun x => path_sum_inl
+      (trans (unfunctor_sum_l_beta (equivFun h) Ha (unfunctor_sum_l (equivInv h) Ha2 x))
+        (trans (ap (equivFun h) (unfunctor_sum_l_beta (equivInv h) Ha2 x)) (equivSec h (inl x)))))
+    (fun x => path_sum_inl
+      (trans (unfunctor_sum_l_beta (equivInv h) Ha2 (unfunctor_sum_l (equivFun h) Ha x))
+        (trans (ap (equivInv h) (unfunctor_sum_l_beta (equivFun h) Ha x)) (equivRet h (inl x)))))
+
+-- 6. A type with decidable paths is a set (Hedberg)
+
+theorem isPropIsInl.{a, b} {A : U a} {B : U b} (s : Sum A B) : isProp.{0} (is_inl s) :=
+  match s return (s0. isProp.{0} (is_inl s0)) with
+  | inl x => isPropUnit
+  | inr y => isPropEmpty
+  end
+
+theorem is_inl_dec_refl.{a} {A : U a} (x : A) (d : Decidable.{a} (Path A x x)) : is_inl d :=
+  match d return (d0. is_inl d0) with
+  | inl p => tt
+  | inr n => n (<i> x)
+  end
+
+theorem isSet_decpaths.{a} {A : U a} (d : DecidablePaths.{a} A) : isSet.{a} A :=
+  ishset_hrel_subpaths.{a, 0} (fun x y => is_inl (d x y))
+    (fun x => is_inl_dec_refl x (d x x))
+    (fun x y => isPropIsInl (d x y))
+    (fun x y r => un_inl (d x y) r)
