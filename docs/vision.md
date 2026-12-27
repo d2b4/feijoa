@@ -13,7 +13,7 @@ This document says what Feijoa is for. [PLAN.md](../PLAN.md) says what is being 
 
 ## Why homotopy type theory
 
-In homotopy type theory, two types that are equivalent are equal, a principle called univalence. A theorem or a function about one representation of some data can then be carried over to an equivalent one, instead of being written again. The theory also has quotients and function extensionality, which ordinary mathematics uses constantly.
+In homotopy type theory, two types that are equivalent are equal, a principle called univalence. A theorem or a function about one representation of some data can then be carried over to an equivalent one, instead of being written again. A function carried over this way usually converts its data each time it runs. In the one case measured, chosen because conversion dominates it, binary addition carried over to unary numbers took over 100 times as long as plain unary addition ([experiment 6](experiments/poc6-ua-extract.md)). So far it looks better to write a program directly and to use univalence only in its proof. The theory also has quotients and function extensionality, which ordinary mathematics uses constantly.
 
 Feijoa uses the Cartesian cubical version of the theory ([Angiuli et al.](bibliography.md#angiuli-et-al-2021)), in which these principles are not axioms. They compute, so a definition that uses them can still be run.
 
@@ -26,9 +26,9 @@ We know of no other system that combines the three properties this needs (search
 | Lean 4 | No, its built-in equality contradicts univalence | A separate checker is proved consistent ([con-leche](bibliography.md#con-leche)). A proof of agreement with Lean's rules is partial ([Lean4Lean](bibliography.md#lean4lean)) | In part: [Peregrine](bibliography.md#peregrine) has a verified middle end, and its Lean input side is partially verified |
 | Rocq with Coq-HoTT | No, univalence is an axiom | Partly ([MetaRocq](bibliography.md#metarocq), which does not handle η) | Only programs without axioms, so none that uses univalence ([Forster et al.](bibliography.md#forster-sozeau-and-tabareau-2024)) |
 | [Cubical Agda](bibliography.md#cubical-agda) | Yes | No | No. A variant that erases univalence has a partial proof on paper ([Abel et al.](bibliography.md#abel-danielsson-and-vezzosi-2021)) |
-| Feijoa | Yes | Yes | To an intermediate program |
+| Feijoa | Yes | Yes. As with con-leche, the Lean compiler that builds the checker is trusted ([correctness](design/correctness.md#remaining-trusted-computing-base-tcb)) | To an intermediate program, for the programs that the extractor accepts |
 
-Feijoa's extraction proof ends at an intermediate program, which Feijoa can run itself. A standalone native program also relies on a printer and a compiler that are not proved correct ([extraction](design/extraction.md)).
+Feijoa's extraction proof is about the extractor that people run, not about a model of it. It covers every program that the extractor accepts, with inputs and outputs built from natural numbers, Booleans, the unit type, pairs, sums and lists. Such a program may use univalence in its proof, or run a transport that the extractor can evaluate while it compiles. The proof ends at an intermediate program, which Feijoa can run itself. A standalone native program also relies on a printer and a compiler that are not proved correct ([extraction](design/extraction.md)).
 
 ## The parts
 
