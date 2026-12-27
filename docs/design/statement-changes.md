@@ -127,7 +127,7 @@ This catches a reviewer that names an old version. It does not prove that the re
 
 ### Which instructions send reviewers here
 
-Two sets of instructions in Danblick give reviewers these rules. Neither restates them, so that the two repositories cannot come to disagree:
+Two sets of instructions in Danblick give reviewers these rules. Neither restates them, so the rules have one text, here:
 
 - [The prompt for reviewing pull requests](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/pull-request-review.md), which Fable and Antigravity follow, links to the guidelines and to [AGENTS.md](../../AGENTS.md#changed-statements). It adds how to start the separate agent and which verdict follows from its answer.
 - [The owner's runner](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-runner-simplification-design.md#decision-of-2026-12-27-changed-statements-get-a-review-with-approved-guidelines) copies the guidelines from `main` into its reviewer's brief each time. The brief adds how the guidelines' decisions become findings.
