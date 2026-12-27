@@ -426,6 +426,12 @@ Calls separate compilation correct when a linked program behaves like the progra
 
 Reads compiled Lean modules and checks them with a program proved correct in Lean. Its modular theorem combines runs on single modules, the model for the theorem that Feijoa needs in order to check each module only once ([object files](design/object-files.md)). Read: in the overview, the start of §0, the parts of §1 on runs and on the modular theorem, and the part of §2 on reading `.olean` files.
 
+### Che et al. 2026
+
+Xujun Che, Depeng Xu, Jian Xiang and Taufiqua Khan. *ProofPatch: Reviewing Lean Statements and Keeping the Reviews Valid as Formalizations Evolve.* Preprint, version 1, 31 October 2026. [arXiv:2611.01357](https://arxiv.org/abs/2611.01357)
+
+A tool that records a reviewer's decision about a Lean statement together with fingerprints of the statement and of the definitions it depends on, and asks for a new review when one of them changes. One of the [alternatives for catching changed statements](design/statement-change-checks.md), which also uses its measurements. Read: §§1–9, without the appendix.
+
 ## Systems and libraries
 
 ### Lean 4
@@ -439,6 +445,12 @@ Feijoa's host and verification language ([ADR-01](decisions.md#adr-01-lean-4-as-
 The Lean developers. Lean 4.36.0 source: `Lean/CompactedRegion.lean`, `Lean/Environment.lean`, `Lean/Replay.lean` and `LeanChecker.lean`. [GitHub](https://github.com/leanprover/lean4/tree/v4.36.0/src)
 
 How Lean stores checked modules in `.olean` files and loads them, and how `leanchecker` checks them again ([object files](design/object-files.md)). Read: the first file in full, the parts of the second that write a module, the start of the third, and the last in full.
+
+### Lean comparator
+
+Henrik Böving and the Lean developers. *Comparator.* Source repository at commit `865edc1`, and the command `lake comparator` of Lean 4.36.0, into which it was merged. [GitHub](https://github.com/leanprover/comparator/tree/865edc14486c3388e9225daa971da8e157488c3e)
+
+Judges a proof against a trusted statement: every declaration that the statement uses, directly or through others, must be the same in both versions ([catching changed statements](design/statement-change-checks.md)). Read: the README, the comparison code in `Comparator/Compare.lean`, and the help text of `lake comparator`.
 
 ### Mathlib
 
