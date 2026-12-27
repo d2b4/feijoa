@@ -112,7 +112,33 @@ theorem joins : Joins 64 mods initCheckState mods libC :=
 
 example : SigWf (reportOfCheckState mods libC).sig := joins.report_sound.2.2.1
 
+/-! ## A type that names an import -/
+
+/-- `def T : U 0 := cUnit` -/
+def modT : SModule :=
+  ⟨[['T']], [],
+   [{ span := ⟨0, 0⟩, kind := .defDecl, name := ['T'], ty := .u (.nat 0),
+      body := some (.cUnit (.nat 0)) }]⟩
+/-- `axiom v : T`, whose type is declaration 0 for its own check and 1 in the library. -/
+def modV : SModule :=
+  ⟨[['V']], [(⟨0, 0⟩, [['T']])],
+   [{ span := ⟨0, 0⟩, kind := .axiomDecl, name := ['v'], ty := .el (.var ['T'] []),
+      body := none }]⟩
+
+def viewV : CheckState := linkDecls id initCheckState (accepted modT initCheckState)
+def libV : CheckState :=
+  linkDecls (· + 1) (linkDecls (· + 1) libA (accepted modT initCheckState)) (accepted modV viewV)
+
+#guard (viewV.sig.len, libV.sig.len) = (1, 3)
+#guard (libV.sig.lookup 2).map (·.ty) = some (.el (.const 1 []))
+#guard (checkSModules [modA, modT, modV] 64).toOption =
+  some (reportOfCheckState [modA, modT, modV] libV)
+
 /-! ## Views that do not agree with the library -/
+
+/-- A view with a name for a declaration that it does not have is not a good view. -/
+example : ¬ ViewOk { viewC with syms := [⟨[['A']], ['a'], 2, .theoremDecl⟩] } := fun h =>
+  absurd (h.symsLt _ (List.mem_singleton_self _)) (by decide)
 
 /-- `C`'s view with another type for `b`. -/
 example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)

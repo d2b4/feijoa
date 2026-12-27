@@ -2211,7 +2211,8 @@ example :
 
 No command relies on these theorems yet (docs/design/object-files.md, "What has to be proved").
 The relations that their hypotheses use, and the functions `linkAll` and `linkDecls`, are pinned
-with them. The renumbering `cmap` and the starting state `initCheckState` are not. -/
+with them. The renumbering `cmap`, the starting state `initCheckState` and the matcher's
+`V2ModMatches` are not. -/
 
 example :
     ∀ {T : Feijoa.Syntax.Sig} (ms : List Feijoa.Rules.SeparateModule),
@@ -2328,6 +2329,62 @@ example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {curMod : Feijoa.Fro
 #print axioms Feijoa.Rules.SigWf.linkAll
 #print axioms Feijoa.Frontend.Joins.report_sound
 #print axioms Feijoa.Frontend.Joins.report_syms_sound
+
+example :
+    ∀ {fuel : Nat} {mods : List Feijoa.Frontend.V2.V2Module}
+      {cores : List Feijoa.Frontend.SModule} {lib : Feijoa.Frontend.V2.V2MetaEnv},
+      Feijoa.Frontend.V2.ImportsFirst mods →
+      Feijoa.Frontend.V2.MatchJoins fuel mods mods cores lib →
+      mods.length = cores.length ∧
+      (∀ e ∈ lib, ∃ m ∈ mods, m.name = e.mod) ∧
+      ∀ p ∈ mods.zip cores, ∃ view own,
+        Feijoa.Frontend.V2.EntriesAgree mods p.1 view lib ∧
+        Feijoa.Frontend.V2.V2ModMatches view p.1 p.2 (own ++ view) ∧
+        (∀ e, e ∈ own ↔ e ∈ lib ∧ e.mod = p.1.name) ∧
+        own.reverse.map (·.name) = p.1.decls.map (·.name) :=
+  @Feijoa.Frontend.V2.MatchJoins.sound
+
+example {mods : List Feijoa.Frontend.V2.V2Module} {m : Feijoa.Frontend.V2.V2Module}
+    {view lib : Feijoa.Frontend.V2.V2MetaEnv} :
+    Feijoa.Frontend.V2.EntriesAgree mods m view lib ↔
+      ∀ e, e ∈ view ↔ e ∈ lib ∧ Feijoa.Frontend.V2.Reaches mods m e.mod :=
+  Iff.rfl
+
+example {mods : List Feijoa.Frontend.V2.V2Module} {m : Feijoa.Frontend.V2.V2Module}
+    {n : Feijoa.Frontend.ModName} :
+    Feijoa.Frontend.V2.Reaches mods m n ↔
+      n ∈ m.imports.map Prod.snd ∨
+      ∃ m' ∈ mods, Feijoa.Frontend.V2.Reaches mods m m'.name ∧ n ∈ m'.imports.map Prod.snd :=
+  ⟨fun h => match h with
+    | .direct h => .inl h
+    | .through h1 h2 h3 => .inr ⟨_, h1, h2, h3⟩,
+   fun h => h.elim .direct fun ⟨_, h1, h2, h3⟩ => .through h1 h2 h3⟩
+
+example : Feijoa.Frontend.V2.ImportsFirst [] := .nil
+
+example {m : Feijoa.Frontend.V2.V2Module} {rest : List Feijoa.Frontend.V2.V2Module} :
+    Feijoa.Frontend.V2.ImportsFirst (m :: rest) ↔
+      (∀ r ∈ rest, r.name ≠ m.name) ∧
+      (∀ i ∈ m.imports.map Prod.snd, ∃ r ∈ rest, r.name = i) ∧
+      Feijoa.Frontend.V2.ImportsFirst rest :=
+  ⟨fun h => match h with | .cons h1 h2 h3 => ⟨h1, h2, h3⟩, fun h => .cons h.1 h.2.1 h.2.2⟩
+
+example {fuel : Nat} {mods : List Feijoa.Frontend.V2.V2Module} :
+    Feijoa.Frontend.V2.MatchJoins fuel mods [] [] [] :=
+  .nil
+
+example {fuel : Nat} {mods : List Feijoa.Frontend.V2.V2Module} {m : Feijoa.Frontend.V2.V2Module}
+    {c : Feijoa.Frontend.SModule} {ms : List Feijoa.Frontend.V2.V2Module}
+    {cs : List Feijoa.Frontend.SModule} {lib' : Feijoa.Frontend.V2.V2MetaEnv} :
+    Feijoa.Frontend.V2.MatchJoins fuel mods (m :: ms) (c :: cs) lib' ↔
+      ∃ view own lib, lib' = own ++ lib ∧
+        Feijoa.Frontend.V2.MatchJoins fuel mods ms cs lib ∧
+        Feijoa.Frontend.V2.EntriesAgree mods m view lib ∧
+        Feijoa.Frontend.V2.checkV2ModMatches fuel view m c = .ok (own ++ view) :=
+  ⟨fun h => match h with | .cons h1 h2 h3 => ⟨_, _, _, rfl, h1, h2, h3⟩,
+   fun ⟨_, _, _, he, h1, h2, h3⟩ => he ▸ .cons h1 h2 h3⟩
+
+#print axioms Feijoa.Frontend.V2.MatchJoins.sound
 
 /-! ## `V2` Ergonomic Front End (`Feijoa.Frontend.V2`, ADR-15) -/
 

@@ -10,7 +10,7 @@ over the module's own view of its imports, can be added to a library that agrees
 without running the checker again. Everything that a check of the whole library guarantees
 (`StateInv`) then holds for the larger library.
 
-The matcher, which compares core with the source, is not covered here.
+The matcher, which compares core with the source, is covered in `Link/Matcher.lean`.
 -/
 
 namespace Feijoa.Frontend
