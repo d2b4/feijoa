@@ -1,0 +1,184 @@
+-- Ported from Quince: theories/Analysis/LimitAlgebra.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The algebra of limits: the sum, opposite, difference, scalar multiple, absolute value and product
+-- of convergent sequences converge to the same operation on their limits, and a convergent sequence
+-- is bounded.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. `merely` is `Trunc`. Every declaration is a `Lemma ... Qed` in Quince, so
+-- a `theorem` here. Three are not in Quince: `Rmult_div_cancel`, which Quince proves by
+-- `cfield_lra` in place, and `Rabs_near_le` and `Rdist_mult_lt`, two estimates that Quince repeats
+-- here and in `FunctionLimits`.
+
+module Analysis.LimitAlgebra
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Hierarchy.RangeSum
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.AbsTriangle
+import Reals.Dist
+import Analysis.Sequences
+
+-- ============================================================================
+-- 1. Sums, opposites, differences, absolute values
+-- ============================================================================
+
+theorem CV_plus (lem : ExcludedMiddle.{1}) (u v : Nat -> R) (l m : R) :
+    Un_cv lem u l -> Un_cv lem v m -> Un_cv lem (fun n => Rplus (u n) (v n)) (Rplus l m) :=
+  fun hu hv eps he =>
+    let k : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w1 : cv_index lem u l k) =>
+        truncRecProp.{1, 1} isPropTrunc.{1}
+          (fun (w2 : cv_index lem v m k) =>
+            inTrunc (add (fst w1) (fst w2), fun (n : Nat) (hn : leq (add (fst w1) (fst w2)) n) =>
+              Rle_lt_trans (Rdist lem (Rplus (u n) (v n)) (Rplus l m))
+                (Rplus (Rdist lem (u n) l) (Rdist lem (v n) m)) eps
+                (Rdist_plus lem (u n) l (v n) m)
+                (Rlt_rewrite_r (Rhalf_sum lem eps)
+                  (Rplus_lt_compat (Rdist lem (u n) l) k (Rdist lem (v n) m) k
+                    (snd w1 n (leq_trans (fst w1) (add (fst w1) (fst w2)) n (leq_add_r (fst w1) (fst w2)) hn))
+                    (snd w2 n (leq_trans (fst w2) (add (fst w1) (fst w2)) n (leq_add_l (fst w1) (fst w2)) hn))))))
+          (hv k (Rhalf_pos lem eps he)))
+      (hu k (Rhalf_pos lem eps he))
+
+theorem CV_opp (lem : ExcludedMiddle.{1}) (u : Nat -> R) (l : R) :
+    Un_cv lem u l -> Un_cv lem (fun n => Ropp (u n)) (Ropp l) :=
+  fun hu eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : cv_index lem u l eps) =>
+        inTrunc (fst w, fun (n : Nat) (hn : leq (fst w) n) =>
+          Rlt_rewrite_l (sym.{1} (Rdist_opp lem (u n) l)) (snd w n hn)))
+      (hu eps he)
+
+theorem CV_minus (lem : ExcludedMiddle.{1}) (u v : Nat -> R) (l m : R) :
+    Un_cv lem u l -> Un_cv lem v m -> Un_cv lem (fun n => Rplus (u n) (Ropp (v n))) (Rplus l (Ropp m)) :=
+  fun hu hv => CV_plus lem u (fun n => Ropp (v n)) l (Ropp m) hu (CV_opp lem v m hv)
+
+theorem cv_cvabs (lem : ExcludedMiddle.{1}) (u : Nat -> R) (l : R) :
+    Un_cv lem u l -> Un_cv lem (fun n => Rabs lem (u n)) (Rabs lem l) :=
+  fun hu eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : cv_index lem u l eps) =>
+        inTrunc (fst w, fun (n : Nat) (hn : leq (fst w) n) =>
+          Rle_lt_trans (Rdist lem (Rabs lem (u n)) (Rabs lem l)) (Rdist lem (u n) l) eps
+            (Rabs_triang_inv2 lem (u n) l) (snd w n hn)))
+      (hu eps he)
+
+-- ============================================================================
+-- 2. Scalar multiples
+-- ============================================================================
+
+-- `M (e / M) = e`, which Quince proves by `cfield_lra` where it is used.
+theorem Rmult_div_cancel (lem : ExcludedMiddle.{1}) (M e : R) (hM : Rlt R0 M) : Rmult M (Rmult e (Rinv lem M)) = e :=
+  let p : Rmult M (Rmult e (Rinv lem M)) = Rmult e (Rmult M (Rinv lem M)) := by { ring R_cring } in
+  trans.{1} p (trans.{1} (ap.{1, 1} (Rmult e) (Rinv_l lem M (Rlt_neq M hM))) (Rmult_1_r e))
+
+-- A product of a bounded factor and a small one is small.
+theorem Rmult_bound_lt (lem : ExcludedMiddle.{1}) (M x d e : R) :
+    Rlt R0 M -> Rle x M -> Rle R0 d -> Rlt d (Rmult e (Rinv lem M)) -> Rlt (Rmult x d) e :=
+  fun hM hx hd hde =>
+    Rle_lt_trans (Rmult x d) (Rmult M d) e (Rmult_le_compat_r d x M hd hx)
+      (Rlt_rewrite_r (Rmult_div_cancel lem M e hM) (Rmult_lt_compat_l M d (Rmult e (Rinv lem M)) hM hde))
+
+theorem Rabs_plus_1_pos (lem : ExcludedMiddle.{1}) (c : R) : Rlt R0 (Rplus (Rabs lem c) R1) :=
+  Rle_lt_trans R0 (Rabs lem c) (Rplus (Rabs lem c) R1) (Rabs_pos lem c) (Rlt_plus_pos (Rabs lem c) R1 Rlt_0_1)
+
+theorem CV_scal (lem : ExcludedMiddle.{1}) (c : R) (u : Nat -> R) (l : R) :
+    Un_cv lem u l -> Un_cv lem (fun n => Rmult c (u n)) (Rmult c l) :=
+  fun hu eps he =>
+    let M : R := Rplus (Rabs lem c) R1 in
+    let hM : Rlt R0 (Rplus (Rabs lem c) R1) := Rabs_plus_1_pos lem c in
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : cv_index lem u l (Rmult eps (Rinv lem M))) =>
+        inTrunc (fst w, fun (n : Nat) (hn : leq (fst w) n) =>
+          Rlt_rewrite_l (sym.{1} (Rdist_mult_l lem c (u n) l))
+            (Rmult_bound_lt lem M (Rabs lem c) (Rdist lem (u n) l) eps hM
+              (Rlt_le_incl (Rabs lem c) M (Rlt_plus_pos (Rabs lem c) R1 Rlt_0_1)) (Rdist_pos lem (u n) l)
+              (snd w n hn))))
+      (hu (Rmult eps (Rinv lem M)) (Rdiv_pos lem eps M he hM))
+
+-- ============================================================================
+-- 3. Boundedness and products
+-- ============================================================================
+
+theorem Rabs_near_le (lem : ExcludedMiddle.{1}) (x l : R) :
+    Rlt (Rdist lem x l) R1 -> Rle (Rabs lem x) (Rplus (Rabs lem l) R1) :=
+  fun h =>
+    let t : Rle (Rplus (Rabs lem x) (Ropp (Rabs lem l))) (Rdist lem x l) := Rabs_triang_inv lem x l in
+    by { linarith (R_ordered_field lem) }
+
+theorem Un_cv_bounded (lem : ExcludedMiddle.{1}) (u : Nat -> R) (l : R) :
+    Un_cv lem u l -> Trunc (Sigma (M : R) * (Rlt R0 M * (Pi (n : Nat) -> Rle (Rabs lem (u n)) M))) :=
+  fun hu =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : cv_index lem u l R1) =>
+        let N : Nat := fst w in
+        let F : R := @fold_range.{1} R (Rmax lem) R0 (fun (k : Nat) => Rabs lem (u k)) N in
+        let A : R := Rplus (Rabs lem l) R1 in
+        inTrunc
+          (Rmax lem F A,
+           (Rlt_le_trans R0 A (Rmax lem F A) (Rabs_plus_1_pos lem l) (Rmax_r lem F A),
+            fun (n : Nat) =>
+              match leq_dichotomy N n return (_. Rle (Rabs lem (u n)) (Rmax lem F A)) with
+              | inl hn =>
+                  Rle_trans (Rabs lem (u n)) A (Rmax lem F A) (Rabs_near_le lem (u n) l (snd w n hn)) (Rmax_r lem F A)
+              | inr hn =>
+                  Rle_trans (Rabs lem (u n)) F (Rmax lem F A)
+                    (fold_range_Rmax_le lem (fun (k : Nat) => Rabs lem (u k)) N n hn) (Rmax_l lem F A)
+              end)))
+      (hu R1 Rlt_0_1)
+
+-- The estimate that `CV_mult` and `FunctionLimits.limit_mult` share (inside each proof in Quince).
+theorem Rdist_mult_lt (lem : ExcludedMiddle.{1}) (a b l m M eps : R) (hM : Rlt R0 M) (ha : Rle (Rabs lem a) M)
+    (hb : Rlt (Rdist lem b m) (Rmult (Rmult eps (Rinv lem (Rplus R1 R1))) (Rinv lem M)))
+    (hl : Rlt (Rdist lem a l)
+      (Rmult (Rmult eps (Rinv lem (Rplus R1 R1))) (Rinv lem (Rplus (Rabs lem m) R1)))) :
+    Rlt (Rdist lem (Rmult a b) (Rmult l m)) eps :=
+  let k : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+  let N : R := Rplus (Rabs lem m) R1 in
+  Rle_lt_trans (Rdist lem (Rmult a b) (Rmult l m))
+    (Rplus (Rmult (Rabs lem a) (Rdist lem b m)) (Rmult (Rabs lem m) (Rdist lem a l))) eps
+    (Rdist_mult_bound lem a b l m)
+    (Rlt_rewrite_r (Rhalf_sum lem eps)
+      (Rplus_lt_compat (Rmult (Rabs lem a) (Rdist lem b m)) k (Rmult (Rabs lem m) (Rdist lem a l)) k
+        (Rmult_bound_lt lem M (Rabs lem a) (Rdist lem b m) k hM ha (Rdist_pos lem b m) hb)
+        (Rmult_bound_lt lem N (Rabs lem m) (Rdist lem a l) k (Rabs_plus_1_pos lem m)
+          (Rlt_le_incl (Rabs lem m) N (Rlt_plus_pos (Rabs lem m) R1 Rlt_0_1)) (Rdist_pos lem a l) hl)))
+
+theorem CV_mult (lem : ExcludedMiddle.{1}) (u v : Nat -> R) (l m : R) :
+    Un_cv lem u l -> Un_cv lem v m -> Un_cv lem (fun n => Rmult (u n) (v n)) (Rmult l m) :=
+  fun hu hv eps he =>
+    let k : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+    let N : R := Rplus (Rabs lem m) R1 in
+    let hk : Rlt R0 k := Rhalf_pos lem eps he in
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (b : Sigma (M : R) * (Rlt R0 M * (Pi (n : Nat) -> Rle (Rabs lem (u n)) M))) =>
+        let M : R := fst b in
+        truncRecProp.{1, 1} isPropTrunc.{1}
+          (fun (w1 : cv_index lem v m (Rmult k (Rinv lem M))) =>
+            truncRecProp.{1, 1} isPropTrunc.{1}
+              (fun (w2 : cv_index lem u l (Rmult k (Rinv lem N))) =>
+                inTrunc (add (fst w1) (fst w2), fun (n : Nat) (hn : leq (add (fst w1) (fst w2)) n) =>
+                  Rdist_mult_lt lem (u n) (v n) l m M eps (fst (snd b)) (snd (snd b) n)
+                    (snd w1 n (leq_trans (fst w1) (add (fst w1) (fst w2)) n (leq_add_r (fst w1) (fst w2)) hn))
+                    (snd w2 n (leq_trans (fst w2) (add (fst w1) (fst w2)) n (leq_add_l (fst w1) (fst w2)) hn))))
+              (hu (Rmult k (Rinv lem N)) (Rdiv_pos lem k N hk (Rabs_plus_1_pos lem m))))
+          (hv (Rmult k (Rinv lem M)) (Rdiv_pos lem k M hk (fst (snd b)))))
+      (Un_cv_bounded lem u l hu)

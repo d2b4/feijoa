@@ -129,3 +129,4 @@ import Reals.Dist
 import Reals.Clamp
 import Analysis.Sequences
 import Analysis.IntervalCover
+import Analysis.LimitAlgebra
