@@ -57,6 +57,12 @@ def extCofEval0 (φ : Cof 0) : Bool :=
 def isRefutable0 (φ : Cof 0) : Bool :=
   entailsDec 0 [φ] .cbot
 
+/-- The tube `u` of a composition on `φ`, or `abort` if `φ` cannot hold, as in every `coe`. As in
+    the kernel (`Feijoa.Kernel.liveTube`), the `Glue` rule copies its tube twice, so a tube that no
+    face reaches would double in size with each nested `Glue` (issue #503). -/
+def extLiveTube {d n : Nat} (φ : Cof d) (u : Tm (d + 1) n) : Tm (d + 1) n :=
+  if entailsDec d [φ] .cbot then .abort else u
+
 /-! ## 2. Dimension & Binder Unshifting (`tryUnshiftTm0`, `tryUnshiftTyVar0`, for `--lift-bool`) -/
 
 /-- Certified dimension unshift: recovers `t0 : Tm 0 n` from `t : Tm 1 n` when `t` does not
@@ -362,7 +368,8 @@ mutual
           (extWhnfTy fuel S A).bind fun A' =>
             match A' with
             | .u _ => extWhnfTm fuel S (comUReductFast r r' φ u b)
-            | .glue α T e B => extWhnfTm fuel S (comGlueReductFast α T e B r r' φ u b)
+            | .glue α T e B =>
+                extWhnfTm fuel S (comGlueReductFast α T e B r r' φ (extLiveTube φ u) b)
             | .pi A1 B1 => extWhnfTm fuel S (comPiReductFast A1 B1 r r' φ u b)
             | .sigma A1 B1 => extWhnfTm fuel S (comSigmaReductFast A1 B1 r r' φ u b)
             | .s1 => extWhnfTm fuel S (.fhcom .s1 r r' φ u b)

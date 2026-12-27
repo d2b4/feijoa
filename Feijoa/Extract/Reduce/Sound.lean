@@ -444,6 +444,10 @@ mutual
     | com_face {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
         {t : Tm (d + 1) n} {b : Tm d n} :
         extCofSatBool DSub.id φ = true → TmRed S (.com A r r' φ t b) (t.dsubst1 r')
+    /-- A tube on a face that cannot hold may become `abort` (`extLiveTube`, issue #503). -/
+    | com_tube_bot {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
+        {t : Tm (d + 1) n} {b : Tm d n} :
+        CofEntails [φ] .cbot → TmRed S (.com A r r' φ t b) (.com A r r' φ .abort b)
     | com_u {d n : Nat} {l : Lvl} {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
         TmRed S (.com (.u l) r r' α t b) (comUReduct r r' α t b)
     | com_glue {d n : Nat} {α : Cof (d + 1)} {T B : Ty (d + 1) n} {e : Tm (d + 1) n}
@@ -479,6 +483,15 @@ mutual
         {t : Tm (d + 1) n} {b : Tm d n} :
         extCofSatBool DSub.id φ = true → TmRed S (.fhcom A r r' φ t b) (t.dsubst1 r')
 end
+
+/-- `extLiveTube` changes a composition only by the rule `com_tube_bot`. -/
+theorem TmRed.com_extLiveTube {S : Sig} {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
+    {t : Tm (d + 1) n} {b : Tm d n} :
+    TmRed S (.com A r r' φ t b) (.com A r r' φ (extLiveTube φ t) b) := by
+  unfold extLiveTube
+  split
+  · next h => exact .com_tube_bot (entailsDec_sound [φ] .cbot h)
+  · exact .refl
 
 /-! ### 3a. Soundness of `TyRed` / `TmRed` (`TyEq` / `TmEq` + Subject Reduction) -/
 
@@ -1520,6 +1533,11 @@ mutual
         obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
         have hteq := (TmEq.com_face (extCofSatBool_id_sound hφ) hAwf ht1 hb hcap).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .com_tube_bot hbot =>
+        obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+        have hteq := (TmEq.com_cong (.refl hAwf) (.refl _) (.refl _) ⟨.head [] _, .head [] _⟩
+          (.absurd hbot.dshift ht1 (.abort hbot.dshift (hAwf.faceCons _))) (.refl hb) hcap).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .com_u (r' := r'0) =>
         obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
         have hteq := (TmEq.com_u (r' := r'0) ht.ctxWf ht1 hb hcap).conv hEq
@@ -1905,6 +1923,7 @@ mutual
         simp only [Tm.tsubst]
         rw [tm_dsubst1_tsubst']
         exact .com_face hφ
+    | .com_tube_bot hbot => exact .com_tube_bot hbot
     | .com_u =>
         simp only [Tm.tsubst]
         rw [comUReduct_tsubst]
@@ -2440,7 +2459,7 @@ mutual
                 (extWhnfTy_red fuel S hA)
               split at h1
               · exact (hrA.trans .com_u).trans (extWhnfTm_red fuel S h1)
-              · exact (hrA.trans .com_glue).trans (extWhnfTm_red fuel S h1)
+              · exact ((hrA.trans .com_extLiveTube).trans .com_glue).trans (extWhnfTm_red fuel S h1)
               · exact (hrA.trans .com_pi).trans (extWhnfTm_red fuel S h1)
               · exact (hrA.trans .com_sigma).trans (extWhnfTm_red fuel S h1)
               · exact (hrA.trans .com_s1).trans (extWhnfTm_red fuel S h1)

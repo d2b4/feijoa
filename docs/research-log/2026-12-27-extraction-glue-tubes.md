@@ -1,0 +1,25 @@
+# 2026-12-27 — The Extractor Doubled an Unreachable Tube at Each Nested `Glue` (#503)
+
+- **Cause:** the one [found in the kernel for #493](2026-12-27-nested-glue-tubes.md). The extractor has its own reducer (`extWhnfTm`) and its own lowering, and both apply the `Glue` rule `comGlueReduct`, which puts its tube into the next composition twice. In a `coe` no face reaches the tube, so nothing evaluates it, but it is still substituted into and doubles with each nested `Glue`.
+- **Change:** both places pass `extLiveTube φ u` to the `Glue` rule: `abort` if `φ` cannot hold, otherwise `u` unchanged. `comGlueReduct` and the kernel are as before.
+- **Proofs:** the reduction relation `TmRed` has a new constructor, `com_tube_bot`, which replaces the tube of a composition on an unsatisfiable face by `abort`. `TmRed.sound` proves that it keeps the value and the type, by `com_cong` and `absurd`, and `TmRed.com_extLiveTube` proves that the extractor's step is an instance. `extWhnfTm_red`, `lowerTmWith_sound` and `extractWith_sound` keep their statements. `#print axioms` gives `[propext, Quot.sound]` for all five.
+- **Result:** `feijoa extract --json --stats --root lib` on `examples/v2/LoopSpace.fj` with `def w : Sum Nat Nat := winding (decodePos n)` appended, or `decodeNeg n`; one run each on a 4-core cloud machine. The cost now grows about quadratically.
+
+| Entry | Allocations, `df21819` | Allocations, this change | Time and peak memory, `df21819` | Time and peak memory, this change |
+| --- | --- | --- | --- | --- |
+| `decodePos 4` | 3,377,643 | 1,799,728 | 0.08 s, 33 MB | 0.05 s, 23 MB |
+| `decodePos 6` | 12,367,478 | 2,777,528 | 0.36 s, 98 MB | 0.07 s, 25 MB |
+| `decodePos 8` | 48,907,405 | 4,101,032 | 1.75 s, 274 MB | 0.10 s, 27 MB |
+| `decodePos 20` | not run | 19,301,841 | not run | 0.47 s, 41 MB |
+| `decodeNeg 8` | 138,181,762 | 6,572,682 | 4.95 s, 1,008 MB | 0.15 s, 36 MB |
+
+- **Output unchanged:** the generated Lean file was the same before and after for 0 to 8 loops in both directions. Over 26 files in `examples/`, all 1,161 entries tried gave the same output, messages and exit code; 214 extracted and 947 were refused. `Primes`, `FieldCorpus`, `RingCorpus`, `ExtractNumbers` and `LinarithCorpus` were left out because they are slow to check.
+- **Ladder:** `tests/boundaries.sh` `[#125]` extracts the entry at 2, 4 and 8 loops in each direction, counted above 0 loops. `df21819` fails it: from 2 to 4 loops `decodePos` grows 6.4 times, against a bound of 5.
+- **What remains (#517):** the kernel still copies a tube whose face can hold. The `live` theorem in the #493 entry had no verdict there after 10 s with two loops. That was only the time limit: it ends in the same refusal as with one loop, `PATH_BOUNDARY_MISMATCH`. One run each:
+
+| Loops | `9ee2389` | With #505 merged |
+| --- | --- | --- |
+| 1 | 7,951,239 allocations, 0.19 s | 11,689,809 allocations, 0.22 s |
+| 2 | 930,147,499 allocations, 19 s | 1,399,002,193 allocations, 33 s |
+
+- **Replay:** append the entry to a copy of `examples/v2/LoopSpace.fj` and run the command above with `--entry V2.LoopSpace.w --output w.lean`; for the ladder, `bash tests/boundaries.sh --filter '#125'`.

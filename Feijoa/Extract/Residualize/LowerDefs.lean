@@ -436,7 +436,7 @@ where
               else
                 match A' with
                 | .glue α T e B =>
-                    lowerNext chain ec (comGlueReduct α T e B r r' φ t b) exp
+                    lowerNext chain ec (comGlueReduct α T e B r r' φ (extLiveTube φ t) b) exp
                 | .pi A1 B1 =>
                     lowerNext chain ec (comPiReduct A1 B1 r r' φ t b) exp
                 | .sigma A1 B1 =>

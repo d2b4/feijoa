@@ -303,6 +303,13 @@ private def f3ExtractSig : Sig :=
 #guard Feijoa.Extract.isRefutable0 (.ceq .zero .zero) = false
 #guard Feijoa.Extract.isRefutable0 (.call (.ceq (.var 0) (.var 0))) = false
 
+-- Issue #503: `extLiveTube` drops the tube of a composition only when its face cannot hold. A face
+-- that holds for some value of a dimension keeps its tube.
+#guard ([.cbot, .cand (.ceq (.var 0) .zero) (.ceq (.var 0) .one), .call (.ceq (.var 0) .zero)]
+  : List (Cof 1)).all fun φ => Feijoa.Extract.extLiveTube φ (n := 0) .tt == .abort
+#guard ([.ctop, .ceq (.var 0) .zero, .cor .cbot (.ceq (.var 0) .one)]
+  : List (Cof 1)).all fun φ => Feijoa.Extract.extLiveTube φ (n := 0) .tt == .tt
+
 -- Issue #124: `extCofSatIdBool` compares dimensions
 -- with the flat `Dim.beq`, which agrees with `decide` on every pair, and short-circuits `∨`/`∧`.
 #guard (let ds : List (Dim 2) := [.zero, .one, .var 0, .var 1]
