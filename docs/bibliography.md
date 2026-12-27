@@ -578,7 +578,7 @@ A model of when a principal should hand a decision to an agent. One who is overl
 
 U.S. Nuclear Regulatory Commission. *Changes, Tests, and Experiments.* 64 FR 53582, 4 October 1999. [govinfo.gov](https://www.govinfo.gov/content/pkg/FR-1999-10-04/html/99-25054.htm)
 
-The revision of 10 CFR 50.59, which lists the effects that make a change to a nuclear plant need approval first, and which began to allow minimal increases in risk. The same section takes the first idea and not the second. Read: the rule and the discussion of minimal increases, reporting and cumulative effect.
+The revision of 10 CFR 50.59, which lists the effects that make a change to a nuclear plant need approval first, and which began to allow minimal increases in risk. The same section takes the first idea and not the second. Read: the rule and the discussion of minimal increases, reporting and cumulative effect. Stored copy: `sha256:ed72b73d402187633e56c8c205772abb39f92bbc39077d5c59acf576af9c73f4`.
 
 ### Bench-Capon 2002
 
@@ -590,7 +590,7 @@ Gives each argument in a dispute the value that it serves, and shows that some a
 
 The Rust project. *Language Semver.* RFC 1122, begun 7 May 2015. [github.com/rust-lang/rfcs](https://github.com/rust-lang/rfcs/blob/master/text/1122-language-semver.md)
 
-Says when a release of Rust may break programs that compiled before: to fix unsoundness or a compiler bug, after measuring which published programs break, and with an error that says how to fix them. The same section takes from it that a forced weakening needs no further gain but does need a remedy. Read: the summary, the detailed design and the alternatives. Stored copy: `sha256:b137cb8c6d83bc5a592655d2228a0b15ec46c7fc472cd2550b352b68db1c37c1`.
+Says when a release of Rust may break programs that compiled before: to fix unsoundness, a compiler bug or a part of the language that was underspecified, after measuring which published programs break, and with an error that says how to fix them. It adds that a breaking change which corrects only a defect in design "should be rare". The same section takes from it that a forced weakening needs no further gain but does need a remedy. Read: the summary, the detailed design and the alternatives. Stored copy: `sha256:b137cb8c6d83bc5a592655d2228a0b15ec46c7fc472cd2550b352b68db1c37c1`.
 
 ### 10 CFR 50.12
 
