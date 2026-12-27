@@ -468,7 +468,7 @@ mutual
         · exact elabTm_deps_lt hB hb dep h6
 end
 
-private theorem elabDecl_deps_lt {syms : List SymEntry} {curMod : ModName}
+theorem elabDecl_deps_lt {syms : List SymEntry} {curMod : ModName}
     {impMods : List ModName} {bound : Nat}
     (hB : ∀ e ∈ syms, e.declId < bound)
     {sd : SDecl} {d : Decl} (hElab : ElaboratesDecl syms curMod impMods sd d) :
@@ -532,7 +532,7 @@ theorem lookupAssumptions_cons_ne {k c : DeclId} (hne : c ≠ k)
     lookupAssumptions ((k, v) :: rest) c = lookupAssumptions rest c := by
   simp [lookupAssumptions, hne]
 
-private theorem mem_collectDepAssumps_iff {ledger : List (DeclId × List DeclId)} {a : DeclId} :
+theorem mem_collectDepAssumps_iff {ledger : List (DeclId × List DeclId)} {a : DeclId} :
     ∀ {deps acc : List DeclId},
       a ∈ collectDepAssumps ledger deps acc ↔
         (∃ dep ∈ deps, a ∈ lookupAssumptions ledger dep) ∨ a ∈ acc
@@ -550,6 +550,19 @@ private theorem mem_collectDepAssumps_iff {ledger : List (DeclId × List DeclId)
           | inr htail => exact Or.inl ⟨dep, htail, ha⟩
         · exact Or.inr (Or.inr hacc)
 
+/-- The assumptions computed for a new declaration `d` at index `c`: `c` itself if `d` is an axiom,
+    and every recorded assumption of a declaration that `d` references. -/
+theorem mem_computeDeclAssumps_iff {L : List (DeclId × List DeclId)} {c a : DeclId} {d : Decl} :
+    a ∈ computeDeclAssumps L c d ↔
+      (d.kind = .axiomDecl ∧ a = c) ∨ ∃ dep ∈ declDeps d, a ∈ lookupAssumptions L dep := by
+  unfold computeDeclAssumps
+  cases hk : d.kind with
+  | axiomDecl =>
+      simp only [mem_insertId_iff, mem_collectDepAssumps_iff, List.not_mem_nil, or_false, true_and]
+  | defDecl _ | opaqueDecl _ =>
+      simp only [mem_collectDepAssumps_iff, List.not_mem_nil, or_false, reduceCtorEq, false_and,
+        false_or]
+
 /-- Soundness and completeness of the transitive assumption ledger for `S`:
     1. Every recorded assumption is an `axiomDecl` in `S`.
     2. Every `axiomDecl` records itself.
@@ -566,7 +579,7 @@ private theorem assumptionsSound_nil : AssumptionsSound .nil [] := by
   · intro _ _ _ h; cases h
   · intro _ _ _ _ h; cases h
 
-private theorem assumptionsSound_snoc {S : Sig} {ledger : List (DeclId × List DeclId)} {d : Decl}
+theorem assumptionsSound_snoc {S : Sig} {ledger : List (DeclId × List DeclId)} {d : Decl}
     (hSound : AssumptionsSound S ledger)
     (hSigDeps : ∀ c d', S.lookup c = some d' → ∀ dep ∈ declDeps d', dep < S.len)
     (hNewDeps : ∀ dep ∈ declDeps d, dep < S.len) :
@@ -575,17 +588,8 @@ private theorem assumptionsSound_snoc {S : Sig} {ledger : List (DeclId × List D
   let v := computeDeclAssumps ledger S.len d
   have hv_mem : ∀ a, a ∈ v ↔
       (d.kind = .axiomDecl ∧ a = S.len) ∨
-      (∃ dep ∈ declDeps d, a ∈ lookupAssumptions ledger dep) := by
-    intro a
-    change a ∈ computeDeclAssumps ledger S.len d ↔ _
-    unfold computeDeclAssumps
-    cases hk : d.kind with
-    | axiomDecl =>
-        simp only [mem_insertId_iff, mem_collectDepAssumps_iff, List.not_mem_nil, or_false,
-          true_and]
-    | defDecl _ | opaqueDecl _ =>
-        simp only [mem_collectDepAssumps_iff, List.not_mem_nil, or_false, reduceCtorEq, false_and,
-          false_or]
+      (∃ dep ∈ declDeps d, a ∈ lookupAssumptions ledger dep) :=
+    fun _ => mem_computeDeclAssumps_iff
   refine ⟨?_, ?_, ?_⟩
   · -- Clause 1: every recorded assumption is an axiom in `S.snoc d`
     intro c a ha
@@ -633,7 +637,7 @@ private theorem assumptionsSound_snoc {S : Sig} {ledger : List (DeclId × List D
       exact hClosed c d' dep a hLook hDep haDep
 
 /-- Complete state invariant maintained across `checkOneDecl`, `checkModDecls`, and `checkModList`. -/
-private structure StateInv (modsAll : List SModule) (st : CheckState) : Prop where
+structure StateInv (modsAll : List SModule) (st : CheckState) : Prop where
   sigWf : SigWf st.sig
   lenEq : st.sig.len = st.revDecls.length
   symsLt : ∀ e ∈ st.syms, e.declId < st.sig.len
@@ -648,7 +652,7 @@ private structure StateInv (modsAll : List SModule) (st : CheckState) : Prop whe
     ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
     (∃ m ∈ modsAll, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)
 
-private theorem stateInv_init (modsAll : List SModule) : StateInv modsAll initCheckState where
+theorem stateInv_init (modsAll : List SModule) : StateInv modsAll initCheckState where
   sigWf := .nil
   lenEq := rfl
   symsLt := fun _ h => nomatch h

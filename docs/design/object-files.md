@@ -77,12 +77,17 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 
 **The claim.** If every module passes its own check, and the join finds that those checks agree about the modules they import, then a full check's guarantees hold for the whole source. [The specification](specification.md#generated-files) lists what that includes.
 
-**What is proved.** The claim holds for the typing rules. If modules were checked separately, with their imports' proofs hidden and their declarations numbered differently, then joining them gives a well-formed whole. The theorem is `SigWf.linkAll` in [`Rules/Link.lean`](../../Feijoa/Rules/Link.lean). It assumes that what each module saw of its imports agrees with the modules being joined (`LinksFrom`). It does not show this for real files. No part of `feijoa` relies on the theorem yet, and [`Audit.lean`](../../Feijoa/Audit.lean) does not list it.
+**What is proved.** The claim holds for the typing rules. If modules were checked separately, with their imports' proofs hidden and their declarations numbered differently, then joining them gives a well-formed whole. The theorem is `SigWf.linkAll` in [`Rules/Link.lean`](../../Feijoa/Rules/Link.lean). It assumes that what each module saw of its imports agrees with the modules being joined (`LinksFrom`).
+
+The same is proved for most of the checker that runs: name lookup, the kernel and the list of axioms. The theorem is `Joins.report_sound` in [`Link/Module.lean`](../../Feijoa/Frontend/Resolve/Link/Module.lean). If each module's check accepted it over its own view of its imports, and each view agrees with the library that the modules join into, then the joined library has every property that a check of all the modules in one run guarantees, apart from the matcher's. Those are that every declaration of the source is there, that its core is what the resolver gives for it, that all of them are derivable, and that each lists every axiom it depends on.
+
+No part of `feijoa` relies on either theorem yet.
 
 **What is not proved yet:**
 
-1. The same claim for the checker that runs, which also matches core with the source, looks up names and lists axioms.
-2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. Comparing the two over the whole library tests this. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
+1. The same claim for the matcher, which compares core with the source.
+2. That the files of real modules meet the assumptions: each view that a check reads is well-formed (`ViewOk`) and agrees with the library (`Agrees`).
+3. That elaborating a module from its imports' interface files gives the core that a run from source gives it. Comparing the two over the whole library tests this. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
 
 **What the join does.** It computes the digest of every checked interface that it is given, and compares it with the digests in the check records. If they agree, each module was checked against the very interfaces that are being joined, which is the proof's assumption. The join also makes sure that no import is missing and that no module appears twice, and it lists the axioms. It checks no proof a second time. A build that gave some check an old version of an import fails here.
 
@@ -156,7 +161,7 @@ Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et
 2. Look names up faster. **Done** ([#466](https://github.com/d2b4/feijoa/pull/466)).
 3. Write and read interface files and core files, and add the `elaborate` command. Compare a check that uses them with a plain check over the whole library. **Done.**
 4. Use them in the Bazel rules, with a full check of each module and its imports. **Done.**
-5. Add the proof about joining modules to the repository (**done**, for the typing rules), and extend it to the checker that runs.
+5. Add the proof about joining modules to the repository (**done**, for the typing rules), and extend it to the checker that runs (**done**, except for the matcher).
 6. Add checked interfaces, check records and the join. When the proof is complete, change [the specification](specification.md#generated-files) to say that a source whose modules all pass is checked. Only then does the full check stop.
 7. Fix `sym_refl`, and split elaboration into interfaces and proofs.
 8. Use the files in the agent server and in extraction.

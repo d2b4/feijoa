@@ -2207,6 +2207,84 @@ example :
 
 #print axioms Feijoa.Frontend.checkSModules_syms_sound
 
+/-! ### Joining modules that were checked separately
+
+No command relies on these theorems yet (docs/design/object-files.md, "What has to be proved").
+The definitions that their hypotheses use are pinned with them. -/
+
+example :
+    ∀ {T : Feijoa.Syntax.Sig} (ms : List Feijoa.Rules.SeparateModule),
+      Feijoa.Rules.SigWf T → Feijoa.Rules.LinksFrom T ms →
+      Feijoa.Rules.SigWf (Feijoa.Rules.linkAll T ms) :=
+  @Feijoa.Rules.SigWf.linkAll
+
+example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {S T : Feijoa.Syntax.Sig} :
+    Feijoa.Rules.SigMaps f S T ↔
+      ∀ c d, S.lookup c = some d →
+        ∃ d', T.lookup (f c) = some d' ∧ d'.ty = d.ty.cmap f ∧ d'.levelParams = d.levelParams ∧
+          (∀ b, d.kind = .defDecl b → d'.kind = .defDecl (b.cmap f)) :=
+  Iff.rfl
+
+example {T : Feijoa.Syntax.Sig} {m : Feijoa.Rules.SeparateModule}
+    {ms : List Feijoa.Rules.SeparateModule} :
+    Feijoa.Rules.LinksFrom T (m :: ms) ↔
+      Feijoa.Rules.SigWf (m.view.appendList m.decls) ∧ Feijoa.Rules.SigMaps m.place m.view T ∧
+      (∀ i, i < m.decls.length → m.place (m.view.len + i) = T.len + i) ∧
+      Feijoa.Rules.LinksFrom (T.appendList (m.decls.map (Feijoa.Syntax.Decl.cmap m.place))) ms :=
+  Iff.rfl
+
+example :
+    ∀ {fuel : Nat} {mods : List Feijoa.Frontend.SModule} {lib : Feijoa.Frontend.CheckState},
+      Feijoa.Frontend.Joins fuel mods Feijoa.Frontend.initCheckState mods lib →
+      let report := Feijoa.Frontend.reportOfCheckState mods lib
+      (report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls mods ∧
+       report.sig.len = report.decls.length) ∧
+      (∀ cd ∈ report.decls,
+        report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ mods, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
+       ∀ cd ∈ report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
+  @Feijoa.Frontend.Joins.report_sound
+
+example :
+    ∀ {fuel : Nat} {modsAll : List Feijoa.Frontend.SModule}
+      {lib lib' : Feijoa.Frontend.CheckState} {m : Feijoa.Frontend.SModule}
+      {ms : List Feijoa.Frontend.SModule} {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId}
+      {view view' : Feijoa.Frontend.CheckState} {cds : List Feijoa.Frontend.CheckedDecl},
+      m ∈ modsAll → Feijoa.Frontend.ViewOk view →
+      Feijoa.Frontend.checkModDecls fuel m.name (m.imports.map Prod.snd) view m.decls =
+        .ok view' →
+      view'.revDecls = cds.reverse ++ view.revDecls →
+      Feijoa.Frontend.Agrees f m.name (m.imports.map Prod.snd) view lib →
+      Feijoa.Frontend.Joins fuel modsAll (Feijoa.Frontend.linkDecls f lib cds) ms lib' →
+      Feijoa.Frontend.Joins fuel modsAll lib (m :: ms) lib' :=
+  @Feijoa.Frontend.Joins.cons
+
+example {view : Feijoa.Frontend.CheckState} :
+    Feijoa.Frontend.ViewOk view ↔
+      Feijoa.Rules.SigWf view.sig ∧ ∀ e ∈ view.syms, e.declId < view.sig.len :=
+  ⟨fun h => ⟨h.sigWf, h.symsLt⟩, fun h => ⟨h.1, h.2⟩⟩
+
+example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {curMod : Feijoa.Frontend.ModName}
+    {impMods : List Feijoa.Frontend.ModName} {view lib : Feijoa.Frontend.CheckState} :
+    Feijoa.Frontend.Agrees f curMod impMods view lib ↔
+      Feijoa.Rules.SigMaps f view.sig lib.sig ∧
+      (∀ e', (e' ∈ lib.syms ∧ (e'.mod = curMod ∨ e'.mod ∈ impMods)) ↔
+        ∃ e ∈ view.syms, (e.mod = curMod ∨ e.mod ∈ impMods) ∧
+          { e with declId := f e.declId } = e') ∧
+      (∀ c, c < view.sig.len → ∀ a,
+        a ∈ Feijoa.Frontend.lookupAssumptions lib.ledger (f c) ↔
+          ∃ b ∈ Feijoa.Frontend.lookupAssumptions view.ledger c, f b = a) ∧
+      (∀ i, f (view.sig.len + i) = lib.sig.len + i) :=
+  ⟨fun h => ⟨h.sig, h.syms, h.ledger, h.next⟩, fun h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩⟩
+
+#print axioms Feijoa.Rules.SigWf.linkAll
+#print axioms Feijoa.Frontend.Joins.report_sound
+
 /-! ## `V2` Ergonomic Front End (`Feijoa.Frontend.V2`, ADR-15) -/
 
 example :
