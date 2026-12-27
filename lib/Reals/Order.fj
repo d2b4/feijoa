@@ -1,0 +1,38 @@
+-- Ported from Quince: theories/Reals/Order.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Order facts about the reals: a real above or below zero is not zero, equal reals are related by
+-- `Rle`, and paths in `R` are decidable under excluded middle, by trichotomy.
+--
+-- `Univalence` is dropped and `ExcludedMiddle` is the explicit first argument `lem`. `x <> 0` is
+-- `x = R0 -> Empty`. `Definition` is `def`, `Qed` and the `Example` are `theorem`; the `Example`'s
+-- `match` on a decision has its motive written out.
+
+module Reals.Order
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.OrderedField
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+
+def Rlt_neq (x : R) (h : Rlt R0 x) : x = R0 -> Empty :=
+  fun e => ne_of_lt.{1, 1, 0} R_strict_ordered_ring R0 x h (sym.{1} e)
+
+def Rlt_neq_neg (x : R) : Rlt x R0 -> x = R0 -> Empty := ne_of_lt.{1, 1, 0} R_strict_ordered_ring x R0
+
+-- A path as an inequality.
+theorem Rle_of_eq (a b : R) (e : a = b) : Rle a b := inr e
+
+-- Paths in `R` are decidable: the decision of every ordered field.
+def R_decpaths (lem : ExcludedMiddle.{1}) : DecidablePaths.{1} R :=
+  ordered_field_decidable_paths.{1, 1, 0} (R_ordered_field lem)
+
+theorem R_decpaths_refl (lem : ExcludedMiddle.{1}) :
+    match R_decpaths lem R0 R0 return (_. U 0) with | inl _ => Unit | inr _ => Empty end :=
+  match R_decpaths lem R0 R0 return (d. match d return (_. U 0) with | inl _ => Unit | inr _ => Empty end) with
+  | inl _ => tt
+  | inr n => n (<i> R0)
+  end

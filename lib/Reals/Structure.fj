@@ -1,0 +1,126 @@
+-- Ported from Quince: theories/Reals/Structure.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The structure of the real numbers `R` of `Reals.Dedekind`: the hierarchy's structures at `R`,
+-- each named once. The chain up to `R_strict_ordered_ring` is constructive; `R_archimedean_field`,
+-- `R_ordered_field` and `R_decfield` take excluded middle. Each structure is a projection of the one
+-- above it, so that a lemma about a larger structure applies to a smaller one by computation.
+--
+-- The instances without an argument are declared instances (`instance def`, ADR-19). The three
+-- classical ones take `lem : ExcludedMiddle.{1}`, which instance search cannot find, so they are
+-- plain `def`s passed explicitly; the instances of `Reflexive`, `Transitive`, `AntiSymmetric` and
+-- `Irreflexive`, which are definitions here, are `def`s too. `Univalence` is dropped. The priorities
+-- and the `Hint Cut` and `Hint Extern` commands steer Rocq's search and have no counterpart.
+-- `Build_IsStrictOrder` and the like are `IsStrictOrder_mk`, `Defined` is `def`. `R1_neq_R0` is a
+-- `def`, as Quince's `Definition` is.
+
+module Reals.Structure
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.LtOrEqOrderedRing
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Numbers.CutsOrder
+import Reals.Dedekind
+
+-- ============================================================================
+-- 1. The constructive structures
+-- ============================================================================
+
+-- The strict order of the cuts.
+def R_strict_order_cut : @IsStrictOrder.{1, 0} R Rlt :=
+  IsStrictOrder_mk
+    Rlt_ishprop
+    (fun (x : R) (p : Rlt x x) => cut_lt_irrefl x p.Rlt_cut)
+    (fun (x y w : R) (p : Rlt x y) (q : Rlt y w) => cut_lt_trans x y w p.Rlt_cut q.Rlt_cut)
+
+instance def R_strict_ordered_ring : @IsStrictOrderedRing.{1, 1, 0} R Rplus Rmult R0 R1 Ropp Rle Rlt :=
+  let s := R_strict_ordered_ring_proof in
+  let r := s.strict_ordered_ring_ordered_ring in
+  IsStrictOrderedRing_mk
+    (IsOrderedRing_mk
+      R_cring_proof.toIsRing
+      (ispartialorder_lt_or_eq.{1, 0} R_ishset {{R_strict_order_cut}})
+      r.ordered_ring_plus_le_l
+      r.ordered_ring_zero_le_one
+      r.ordered_ring_mult_nonneg)
+    R_strict_order_cut
+    s.strict_ordered_ring_lt_iff
+    s.strict_ordered_ring_zero_lt_one
+    s.strict_ordered_ring_mult_lt_l
+    s.strict_ordered_ring_mult_lt_r
+
+instance def R_ordered_ring : @IsOrderedRing.{1, 1} R Rplus Rmult R0 R1 Ropp Rle :=
+  R_strict_ordered_ring.strict_ordered_ring_ordered_ring
+
+instance def R_strict_order : @IsStrictOrder.{1, 0} R Rlt :=
+  R_strict_ordered_ring.strict_ordered_ring_strict_order
+
+instance def R_partial_order : @IsPartialOrder.{1, 1} R Rle := R_ordered_ring.ordered_ring_partial_order
+
+instance def R_ring : @IsRing.{1} R Rplus Rmult R0 R1 Ropp := R_ordered_ring.ordered_ring_ring
+
+instance def R_cring : @IsCommutativeRing.{1} R Rplus Rmult R0 R1 Ropp :=
+  IsCommutativeRing_mk R_ring R_cring_proof.cring_mult_comm
+
+def R1_neq_R0 : R1 = R0 -> Empty :=
+  fun p =>
+    R_strict_order.strict_order_irreflexive R0
+      (transport.{1, 0} (fun (w : R) => Rlt R0 w) p R_strict_ordered_ring.strict_ordered_ring_zero_lt_one)
+
+-- ============================================================================
+-- 2. The classical structures
+-- ============================================================================
+
+-- The decidable field over `R_cring`, the ordered field over it and `R_strict_ordered_ring`, and the
+-- Archimedean field over that; the inverse's laws, the trichotomy and the Archimedean property are
+-- `R_structure`'s.
+def R_archimedean_field (lem : ExcludedMiddle.{1}) :
+    @IsArchimedeanField.{1, 1, 0} R Rplus Rmult R0 R1 Ropp (Rinv lem) Rle Rlt :=
+  let f := R_structure lem in
+  let d := f.ordered_field_decfield in
+  IsArchimedeanField_mk
+    (IsOrderedField_mk
+      (IsDecField_mk R_cring R1_neq_R0 d.decfield_inv_0 d.decfield_mult_inv)
+      R_strict_ordered_ring
+      f.ordered_field_trichotomy)
+    f.archimedean_field_archimedean
+
+def R_ordered_field (lem : ExcludedMiddle.{1}) :
+    @IsOrderedField.{1, 1, 0} R Rplus Rmult R0 R1 Ropp (Rinv lem) Rle Rlt :=
+  (R_archimedean_field lem).toIsOrderedField
+
+def R_decfield (lem : ExcludedMiddle.{1}) : @IsDecField.{1} R Rplus Rmult R0 R1 Ropp (Rinv lem) :=
+  (R_ordered_field lem).ordered_field_decfield
+
+-- ============================================================================
+-- 3. The groups, the monoids and the orders' laws
+-- ============================================================================
+
+instance def R_plus_group : @IsAbGroup.{1} R Rplus R0 Ropp := R_ring.ring_plus_group
+
+instance def R_plus_group_group : @IsGroup.{1} R Rplus R0 Ropp := R_plus_group.toIsGroup
+
+instance def R_plus_monoid : @IsMonoid.{1} R Rplus R0 := R_plus_group.toIsGroup.toIsMonoid
+
+instance def R_mult_monoid : @IsMonoid.{1} R Rmult R1 := R_ring.ring_mult_monoid
+
+def R_le_reflexive : @Reflexive.{1, 1} R Rle := R_partial_order.preorder_reflexive
+
+def R_le_transitive : @Transitive.{1, 1} R Rle := R_partial_order.preorder_transitive
+
+def R_le_antisymmetric : @AntiSymmetric.{1, 1} R Rle := R_partial_order.partial_order_antisymmetric
+
+def R_lt_transitive : @Transitive.{1, 0} R Rlt := R_strict_order_cut.strict_order_transitive
+
+def R_lt_irreflexive : @Irreflexive.{1, 0} R Rlt := R_strict_order_cut.strict_order_irreflexive
+
+-- The reals as a semiring.
+instance def issemiring_R : @IsSemiRing.{1} R Rplus Rmult R0 R1 := issemiring_isring.{1} R_ring

@@ -1,0 +1,133 @@
+-- Ported from Quince: theories/Hierarchy/LtOrEqOrderedRing.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- A constructive ordered field is a strictly ordered ring under the order "`<` or `=`"
+-- (`Hierarchy.CompleteField`'s `lt_or_eq`), with no excluded middle: the order is a partial order,
+-- because the strict order is irreflexive and transitive; it is compatible with sums and with
+-- products of non-negative elements, case by case; and `x < y` holds exactly when `x <= y` and not
+-- `y <= x`. The real numbers of `Reals.Dedekind` take their strictly ordered ring from here.
+--
+-- The `Context` of `IsConstructiveOrderedField` is an instance binder (ADR-19), whose fields are
+-- used as methods. In section 1 `IsHSet A` is `hA` and `IsStrictOrder A` the instance binder `SO`.
+-- `Defined` and `Definition` are `def`; `Qed`, `ishprop_lt_or_eq_pseudo` and the `Example` are
+-- `theorem`. Rocq's `destruct e` on `e : x = y` is a transport along `e`.
+
+module Hierarchy.LtOrEqOrderedRing
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.ConstructiveOrderedField
+import Hierarchy.CompleteField
+
+-- ============================================================================
+-- 1. The partial order
+-- ============================================================================
+
+-- Over any strict order on a set.
+section LtOrEqPartialOrder
+  universe u w
+  variable {A : U u} (hA : isSet.{u} A) {lt : Lt.{u, w} A} [SO : IsStrictOrder.{u, w} lt]
+  include hA SO
+
+  theorem ishprop_lt_or_eq_pseudo (x y : A) : isProp.{max u w} (lt_or_eq.{u, w} lt x y) :=
+    isPropSum.{w, u} (strict_order_mere x y) (hA x y)
+      (fun (l : lt x y) (e : Path A x y) =>
+        strict_order_irreflexive x (transport.{u, w} (fun (t : A) => lt x t) (sym.{u} e) l))
+
+  def ispartialorder_lt_or_eq : IsPartialOrder.{u, max u w} (lt_or_eq.{u, w} lt) :=
+    IsPartialOrder_mk
+      (IsPreOrder_mk
+        (ishprop_lt_or_eq_pseudo.{u, w} hA)
+        (fun (x : A) => inr (<i> x))
+        (fun (x y z0 : A) (p : lt_or_eq.{u, w} lt x y) (q : lt_or_eq.{u, w} lt y z0) =>
+          match p return (_. lt_or_eq.{u, w} lt x z0) with
+          | inl l =>
+              match q return (_. lt_or_eq.{u, w} lt x z0) with
+              | inl m => inl (strict_order_transitive x y z0 l m)
+              | inr f => inl (transport.{u, w} (fun (t : A) => lt x t) f l)
+              end
+          | inr e => transport.{u, max u w} (fun (t : A) => lt_or_eq.{u, w} lt t z0) (sym.{u} e) q
+          end))
+      (fun (x y : A) (p : lt_or_eq.{u, w} lt x y) (q : lt_or_eq.{u, w} lt y x) =>
+        match p return (_. Path A x y) with
+        | inl l =>
+            match q return (_. Path A x y) with
+            | inl m => emptyRec _ (strict_order_irreflexive x (strict_order_transitive x y x l m))
+            | inr f => sym.{u} f
+            end
+        | inr e => e
+        end)
+end LtOrEqPartialOrder
+
+-- ============================================================================
+-- 2. The ordered ring and the strictly ordered ring
+-- ============================================================================
+
+section LtOrEqOrderedRing
+  universe u a v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, a} A} {rec : Recip.{u, a} A z apRel}
+    {le : Le.{u, v} A} {lt : Lt.{u, w} A} {meet : Meet.{u} A} {join : Join.{u} A}
+    [COF : IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join]
+  include COF
+
+  def isorderedring_lt_or_eq : IsOrderedRing.{u, max u w} plus mult z o neg (lt_or_eq.{u, w} lt) :=
+    let R := COF.cof_field.field_cring.toIsRing in
+    IsOrderedRing_mk R
+      (ispartialorder_lt_or_eq.{u, w} R.ring_plus_group.sg_set {{isstrictorder_pseudoorder.{u, a, w}}})
+      (fun (x y z0 : A) (p : lt_or_eq.{u, w} lt y z0) =>
+        match p return (_. lt_or_eq.{u, w} lt (plus x y) (plus x z0)) with
+        | inl l => inl (pseudo_ordered_ring_plus_lt_l x y z0 l)
+        | inr e => inr (ap.{u, u} (plus x) e)
+        end)
+      (inl cof_zero_lt_one.{u, a, v, w})
+      (fun (x y : A) (p : lt_or_eq.{u, w} lt z x) (q : lt_or_eq.{u, w} lt z y) =>
+        match p return (_. lt_or_eq.{u, w} lt z (mult x y)) with
+        | inl l =>
+            match q return (_. lt_or_eq.{u, w} lt z (mult x y)) with
+            | inl m => inl (pseudo_ordered_ring_mult_pos x y l m)
+            | inr f => inr (trans.{u} (sym.{u} (ring_mult_0_r.{u} R x)) (ap.{u, u} (mult x) f))
+            end
+        | inr e => inr (trans.{u} (sym.{u} (ring_mult_0_l.{u} R y)) (ap.{u, u} (fun (t : A) => mult t y) e))
+        end)
+
+  def isstrictorderedring_lt_or_eq :
+      IsStrictOrderedRing.{u, max u w, w} plus mult z o neg (lt_or_eq.{u, w} lt) lt :=
+    let SO : IsStrictOrder.{u, w} lt := isstrictorder_pseudoorder.{u, a, w} in
+    IsStrictOrderedRing_mk
+      isorderedring_lt_or_eq.{u, a, v, w}
+      SO
+      (fun (x y : A) =>
+        ((fun (l : lt x y) =>
+           let s : lt_or_eq.{u, w} lt x y := inl l in
+           (s, fun (h : lt_or_eq.{u, w} lt y x) =>
+             match h return (_. Empty) with
+             | inl m => SO.strict_order_irreflexive x (SO.strict_order_transitive x y x l m)
+             | inr e => SO.strict_order_irreflexive x (transport.{u, w} (fun (t : A) => lt x t) e l)
+             end)),
+         (fun (pn : Sigma (_ : lt_or_eq.{u, w} lt x y) * (lt_or_eq.{u, w} lt y x -> Empty)) =>
+           match fst pn return (_. lt x y) with
+           | inl l => l
+           | inr e => emptyRec _ (snd pn (inr (sym.{u} e)))
+           end)))
+      cof_zero_lt_one.{u, a, v, w}
+      pseudo_mult_lt_l.{u, a, v, w}
+      pseudo_mult_lt_r.{u, a, v, w}
+end LtOrEqOrderedRing
+
+-- "`<` or `=`" is reflexive by its second case.
+theorem lt_or_eq_refl_example.{u, a, v, w} {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A}
+    {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A} {apRel : Apart.{u, a} A}
+    {rec : Recip.{u, a} A z apRel} {le : Le.{u, v} A} {lt : Lt.{u, w} A} {meet : Meet.{u} A}
+    {join : Join.{u} A}
+    [COF : IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join] (x : A) :
+    lt_or_eq.{u, w} lt x x :=
+  inr (<i> x)

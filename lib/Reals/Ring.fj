@@ -1,0 +1,37 @@
+-- Ported from Quince: theories/Reals/Ring.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Three facts about the reals: paths in `R` are decidable under excluded middle, multiplication
+-- distributes over addition on the right, and the inverse of a non-zero real is a left inverse.
+--
+-- `Univalence` is dropped and `ExcludedMiddle` is the explicit first argument `lem`. `Defined` is
+-- `def`, `Qed` and the `Example` are `theorem`.
+
+module Reals.Ring
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.Ring
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+
+def R_decidable_paths (lem : ExcludedMiddle.{1}) (x y : R) : Decidable.{1} (x = y) :=
+  match Rlt_trichotomy lem x y return (_. Decidable.{1} (x = y)) with
+  | inl s =>
+      match s return (_. Decidable.{1} (x = y)) with
+      | inl l => inr (fun (e : x = y) => Rlt_irrefl x (transport.{1, 0} (fun (t : R) => Rlt x t) (sym.{1} e) l))
+      | inr e => inl e
+      end
+  | inr g => inr (fun (e : x = y) => Rlt_irrefl y (transport.{1, 0} (fun (t : R) => Rlt y t) e g))
+  end
+
+theorem Rmult_plus_distr_r (x y w : R) : Rmult (Rplus x y) w = Rplus (Rmult x w) (Rmult y w) :=
+  R_ring.ring_distr_r x y w
+
+theorem Rinv_l_left (lem : ExcludedMiddle.{1}) (x : R) : (x = R0 -> Empty) -> Rmult (Rinv lem x) x = R1 :=
+  fun h => trans.{1} (Rmult_comm (Rinv lem x) x) (Rinv_l lem x h)
+
+theorem Rinv_l_left_one (lem : ExcludedMiddle.{1}) : Rmult (Rinv lem R1) R1 = R1 := Rinv_l_left lem R1 R1_neq_R0
