@@ -37,7 +37,7 @@ def inlist_repeat.{u} {A : U u} (n : Nat) (x y : A) : InList y (repeat x n) -> y
   end
 
 -- A list built from a function that ignores the bounds is a map over `seq`.
-theorem list_restrict_map.{u} {A : U u} (s : Nat -> A) (n : Nat) : list_restrict s n = list_map s (seq n) :=
+def list_restrict_map.{u} {A : U u} (s : Nat -> A) (n : Nat) : list_restrict s n = list_map s (seq n) :=
   trans (list_map_compose (fun (w : Sigma (k : Nat) * lt k n) => fst w) s (seq_prime n))
     (ap (fun (r : List Nat) => list_map s r) (seq_seq_prime n))
 
