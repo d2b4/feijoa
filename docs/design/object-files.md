@@ -106,9 +106,9 @@ A file has a format version, the kind of file, a length, the contents and a chec
 
 ## Bazel
 
-The owner is moving Feijoa's build from Lake to Bazel in steps. Lake still decides merges, and [`scripts/verify-bazel.sh`](../../scripts/verify-bazel.sh) runs every gate on a Bazel build as a trial ([bazel/README.md](../../bazel/README.md)). Object files change only the rules for `.fj` files, so they do not have to wait for that move.
+The owner is moving Feijoa's build from Lake to Bazel in steps. Merges are already checked on a Bazel build, and only cloud workers still build with Lake ([bazel/README.md](../../bazel/README.md)). Object files change only the rules for `.fj` files.
 
-**What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which checks the module and its imports from source. That one action becomes the steps above. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#the-agent-server-and-extraction) can use core files.
+**What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which used to check the module and its imports from source in one action. It elaborates the module from its imports' interface files, and then runs the full check on the core files of the module and its imports. The join and the checked interfaces will replace that full check. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#the-agent-server-and-extraction) can use core files.
 
 **What Bazel does.** It stores the files, decides which steps to run again, runs steps in parallel, and shares results between worktrees and machines. Two conditions have to hold:
 
@@ -151,7 +151,7 @@ Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et
 1. Elaborate each module with only its imports visible. **Done** ([#459](https://github.com/d2b4/feijoa/pull/459)).
 2. Look names up faster. **Done** ([#466](https://github.com/d2b4/feijoa/pull/466)).
 3. Write and read interface files and core files, and add the `elaborate` command. Compare a check that uses them with a plain check over the whole library. **Done.**
-4. Use them in the Bazel rules, with a full check at the end.
+4. Use them in the Bazel rules, with a full check of each module and its imports. **Done.**
 5. Add the proof about joining modules to the repository, and extend it to the checker that runs.
 6. Add checked interfaces, check records and the join. When the proof is complete, change [the specification](specification.md#generated-files) to say that a source whose modules all pass is checked. Only then does the full check stop.
 7. Fix `sym_refl`, and split elaboration into interfaces and proofs.

@@ -126,7 +126,7 @@ Until that is proved for the checker that runs, a full check MUST still run, and
 
 ### Files in the build and its cache
 
-**Status:** the shared cache exists, and CI on `main` fills it. Lake still decides merges ([bazel/README.md](../../bazel/README.md)).
+**Status:** the shared cache exists, and CI on `main` fills it ([bazel/README.md](../../bazel/README.md)). Merges are checked on a Bazel build ([below](#what-a-passing-merge-check-rests-on)).
 
 The build also compiles Feijoa itself and runs its tests. It is made of *steps*: a step is one command with the exact files that it reads. Bazel keeps the files that a step made, and uses them again wherever the same command would run on the same files. Through a shared cache, other machines can use them too.
 
@@ -136,9 +136,9 @@ The build also compiles Feijoa itself and runs its tests. It is made of *steps*:
 | --- | --- | --- |
 | **Compiled Lean module** | Lean accepted the module, and Lean's kernel checked its proofs, given the compiled modules that it imports. | That it uses only the allowed axioms, or passes any other gate. Separate steps test those. Two machines may also produce slightly different bytes. |
 | **The `feijoa` program** | It was compiled from modules that Lean accepted, among them the proofs that the checker is sound. | That Lean's compiler, the C compiler and the linker translated those modules correctly. |
-| **Interface file, core file** (not yet made by the Bazel rules) | What the [table above](#generated-files) says: the elaborator succeeded. | That the module passes its check. |
+| **Interface file, core file** | What the [table above](#generated-files) says: the elaborator succeeded. | That the module passes its check. |
 | **Checked interface, check record** (planned) | What the table above says: the module passes against its imports. | That its imports pass. |
-| **Check result of a `.fj` module** | A full check accepted the module and everything it imports, and they rest on no axiom except those that the module's build target allows. | Anything about modules that it does not import. |
+| **Check result of a `.fj` module** | A full check accepted the module and everything it imports, and they rest on no axiom except those that the module's build target allows. | Anything about modules that it does not import. The check reads core files that earlier steps made, so the table above says what also rests on those steps (*report of a full check*). |
 | **Passing test result** | The test ran on exactly these files and passed. | More than the test covers. |
 
 The report that a test writes is not a passing result. The report of a failed test can be in the cache too, and says that the test failed.
