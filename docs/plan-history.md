@@ -146,7 +146,7 @@ at that milestone, not live figures.
 
 ### Phase 5: Version 2 (`V2`) — Certifying Ergonomic Elaborator, Tactics & `Ω¹(S¹) ≃ ℤ` (`M5.0`–`M5.5`)
 
-**Goal:** Cut `.fj` authoring boilerplate dramatically (parameter telescopes, implicit arguments `{A : U 0}`, scoped cubical metavariables, `El`/`lift`/code coercion, `let`, `match`/structural recursion, and `by { ... }` batch tactics with HoTT-respecting `rewrite`) with **zero changes to the verified `F1`–`F4` kernel, model, or extractor**, backed by a small verified statement- and `def`-body-skeleton validator ([docs/design/v2-elaborator.md](design/v2-elaborator.md), [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator)).
+**Goal:** Cut `.fj` authoring boilerplate dramatically (parameter telescopes, implicit arguments `{A : U 0}`, scoped cubical metavariables, `El`/`lift`/code coercion, `let`, `match`/structural recursion, and `by { ... }` batch tactics with HoTT-respecting `rewrite`) with **zero changes to the verified `F1`–`F4` kernel, model, or extractor**, backed by a small verified statement- and `def`-body-skeleton validator ([docs/design/v2-elaborator.md](design/v2-elaborator.md), [ADR-15](decisions.md#adr-15-untrusted-v2-elaborator-with-a-verified-validator)).
 
 **Entry gate (CLEARED 2026-11-23):** [PoC 7](experiments/poc7-v2-elab.md) (`M5.0`, `Feijoa/Experiments/V2ElabCore.lean` + `V2Elab.lean`) validated certifying `V2 → V1` elaboration (`70.9%` LOC reduction, `1.041×–1.073×` overhead, `[propext]`/`[propext, Quot.sound]`, `--emit-v1` → `V1`-strict round-trip, all 5 tampering/scope/face/hole negative tests rejected) and surfaced `V2Leaf`/`V2UnOp`/`V2BinOp` AST factoring to keep mainline `Validate.lean` and `ElabIR.lean` compact (`2–4 s` builds).
 

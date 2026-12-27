@@ -26,7 +26,7 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 `import Mod`, `import Mod as Alias`, `import Mod (a, b)`, `import Mod as Alias (a, b)`, `import Mod hiding (a, b)`, `import Mod as Alias hiding (a, b)`, `import qualified Mod`, and `import qualified Mod as Alias`. Conflicting aliases are rejected at parse time, and misspelled names in `(a, b)` or `hiding (a, b)` are rejected statically with `UNKNOWN_IMPORT_NAME`.
 
 ```sh
-# Check a module and all transitive imports (default V2 certifying pipeline)
+# Check a module and all transitive imports (default V2 pipeline)
 .lake/build/bin/feijoa check --root lib examples/v2/LoopSpace.fj
 
 # Inspect open ?holes and unfinished `by { ... }` tactic goals (human or --json). NatList has none, so this
@@ -58,7 +58,7 @@ To extract a checked definition as a self-certifying `--verify` file and check i
 
 ## 2. Interactive Proof Authoring (LSP, Warm CLI Daemon & MCP)
 
-Cold batch checking re-verifies every imported module on each invocation (`~300–1,400 ms`). For interactive proof authoring by coding agents, `feijoa lsp` reuses verified in-memory module and declaration prefixes (`~7–10 ms` tail checks). It serves agents, not text editors: it answers no hover, go-to-definition, completion or document-symbol request ([ADR-26](decisions/adr-26-no-editor-features.md)).
+Cold batch checking re-verifies every imported module on each invocation (under half a second for the example files, and about a minute for the whole library). For interactive proof authoring by coding agents, `feijoa lsp` reuses verified in-memory module and declaration prefixes (`~7–10 ms` tail checks on small files, [30–103 ms on three large library files](research-log/2026-12-25-quality-audit.md)). It serves agents, not text editors: it answers no hover, go-to-definition, completion or document-symbol request ([ADR-26](decisions/adr-26-no-editor-features.md)).
 
 ### Persistent warm CLI daemon (`tools/feijoa-lsp-ctl.py`)
 

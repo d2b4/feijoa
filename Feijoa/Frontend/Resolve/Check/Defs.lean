@@ -224,7 +224,7 @@ def checkModDeclsTrace (fuel : Nat) (curMod : ModName) (impMods : List ModName) 
 
 /-- Check an already-parsed topologically ordered list of canonical `V1` `SModule`s
     through the verified resolver, elaborator, cubical kernel, and assumption ledger.
-    Reused by the certifying `V2` front end (`Feijoa.Frontend.V2`) so `V2` inherits
+    Reused by the `V2` front end (`Feijoa.Frontend.V2`) so `V2` inherits
     `ElaboratesDecl`, `SigWf`, `AssumptionsSound`, and symbol-table uniqueness with zero duplication. -/
 def checkSModules (mods : List SModule) (fuel : Nat) : Except FrontErr CheckCharReport := do
   let st ← checkModList fuel initCheckState mods

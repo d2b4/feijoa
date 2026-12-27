@@ -2,6 +2,8 @@
 
 This is a short account of the code as it stands, written so that the owner can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-25 at commit `e1bfae0` and are not kept up to date; [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. Issue: [#449](https://github.com/d2b4/feijoa/issues/449).
 
+The [specification](specification.md) says what each component promises, and [quality goals](quality-goals.md) says how well each promise is kept. This document uses the names in the code: `V2` is the [surface language](../terminology.md#surface-language-and-core-language) that authors write, and `V1` is the text form of the core language it is translated into.
+
 ## What stands out
 
 - **Most of the code is proof.** `Feijoa/` and `Main.lean` hold about 181,800 lines of Lean. About 29,400 of them run in the `feijoa` binary. The rest states and proves things about those lines.

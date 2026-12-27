@@ -1,0 +1,186 @@
+"""Rules that run `feijoa` itself on `.fj` files."""
+
+load("//bazel/lean:defs.bzl", "LeanInfo", "lean_binary", "lean_module")
+load("//bazel/lean:toolchain.bzl", "LEAN_TOOLCHAIN")
+
+FjInfo = provider(
+    doc = "A `.fj` module with everything it imports.",
+    fields = {
+        "report": "The declarations that its check accepted, with their assumptions.",
+        "roots": "The `--root` directories where `feijoa` finds these modules.",
+        "src": "The module's own file.",
+        "srcs": "The files of the module and of everything it imports.",
+    },
+)
+
+def _root_args(ctx, roots):
+    args = ctx.actions.args()
+    args.add_all(roots, before_each = "--root")
+    return args
+
+def _fj_module_impl(ctx):
+    deps = [d[FjInfo] for d in ctx.attr.deps]
+    srcs = depset([ctx.file.src], transitive = [d.srcs for d in deps])
+    roots = depset([ctx.attr.root], transitive = [d.roots for d in deps])
+    module = ctx.attr.module or ctx.label.name
+    report = ctx.actions.declare_file(module + ".checked")
+
+    args = ctx.actions.args()
+    args.add_all([ctx.executable._feijoa, report, module])
+    args.add_all(ctx.attr.allowed_assumptions, before_each = "--allow")
+    args.add("--")
+    ctx.actions.run(
+        executable = ctx.executable._check,
+        arguments = [args, _root_args(ctx, roots), ctx.file.src.path],
+        inputs = srcs,
+        outputs = [report],
+        tools = [ctx.executable._feijoa],
+        mnemonic = "FeijoaCheck",
+        progress_message = "Checking " + module,
+    )
+    return [
+        DefaultInfo(files = depset([report])),
+        FjInfo(report = report, roots = roots, src = ctx.file.src, srcs = srcs),
+    ]
+
+fj_module = rule(
+    implementation = _fj_module_impl,
+    doc = """Checks one `.fj` module with `feijoa check`.
+
+The target fails to build if the check fails, or if any declaration of the module or of its imports
+rests on an axiom that `allowed_assumptions` does not name. An allowed axiom is not inherited: each
+module that rests on one says so. `fj_modules` declares these targets from the import graph.""",
+    attrs = {
+        "allowed_assumptions": attr.string_list(
+            doc = "Full names of axioms, such as V2.Demo.choice. One that nothing uses is an error.",
+        ),
+        "deps": attr.label_list(doc = "The modules it imports.", providers = [FjInfo]),
+        "module": attr.string(doc = "The name in its `module` line; by default the target's."),
+        "root": attr.string(
+            doc = "The directory where `feijoa` looks the module up, from the workspace.",
+            mandatory = True,
+        ),
+        "src": attr.label(allow_single_file = [".fj"], mandatory = True),
+        "_check": attr.label(cfg = "target", default = "//:fj-check", executable = True),
+        "_feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
+    },
+)
+
+def fj_modules(name, modules, allowed_assumptions = {}):
+    """Declares an `fj_module` for every `.fj` file of this package.
+
+    Args:
+      name: a target for all of them together.
+      modules: `MODULES` of a repository made by `fj.graph`.
+      allowed_assumptions: module name -> axioms that it may rest on.
+    """
+    own = modules[native.package_name()]
+    for module in allowed_assumptions:
+        if module not in own:
+            fail("no such module: " + module)
+    native.filegroup(name = name, srcs = own.keys())
+    for module, m in own.items():
+        fj_module(
+            name = module,
+            src = m["src"],
+            allowed_assumptions = allowed_assumptions.get(module, []),
+            root = m["root"],
+            visibility = ["//visibility:public"],
+            deps = m["deps"],
+        )
+
+def _feijoa_extract_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".lean")
+    module = ctx.attr.module[FjInfo]
+    ctx.actions.run(
+        executable = ctx.executable._feijoa,
+        arguments = [
+            "extract",
+            _root_args(ctx, module.roots),
+            module.src.path,
+            "--entry",
+            ctx.attr.entry,
+            "--output",
+            out.path,
+        ],
+        # With the report, nothing is extracted from a module whose own target fails.
+        inputs = depset([module.report], transitive = [module.srcs]),
+        outputs = [out],
+        mnemonic = "FeijoaExtract",
+        progress_message = "Extracting " + ctx.attr.entry,
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+_feijoa_extract = rule(
+    implementation = _feijoa_extract_impl,
+    attrs = {
+        "entry": attr.string(mandatory = True),
+        "module": attr.label(mandatory = True, providers = [FjInfo]),
+        "_feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
+    },
+)
+
+def feijoa_binary(name, module, entry):
+    """Extracts `entry` from the `fj_module` `module`, and compiles it to a native program."""
+    _feijoa_extract(name = name + "_extracted", entry = entry, module = module)
+    lean_module(name = name + "_lean", src = name + "_extracted")
+    lean_binary(name = name, main = name + "_lean")
+
+def _env_audit_test_impl(ctx):
+    toolchain = ctx.toolchains[LEAN_TOOLCHAIN]
+    exe = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(exe, """\
+#!/bin/sh
+# Without --module, feijoa-audit runs every check, but only on the build in .lake/build/lib/lean of
+# its working directory, where it also lists Feijoa/Cost. (With --module it skips the cost audit.)
+# So give it a directory where both are this test's compiled modules and sources.
+set -eu
+files=$PWD
+export LEAN_SYSROOT="$files/{sysroot}" LEAN_PATH=.lake/build/lib/lean
+cd "$(mktemp -d "$TEST_TMPDIR/audit.XXXXXX")"
+mkdir -p .lake/build/lib
+ln -s "$files" .lake/build/lib/lean
+ln -s "$files/Feijoa" Feijoa
+exec "$files/{audit}" "$@"
+""".format(
+        audit = ctx.executable._audit.short_path,
+        sysroot = toolchain.dist.short_path,
+    ), is_executable = True)
+    return [DefaultInfo(
+        executable = exe,
+        runfiles = ctx.runfiles(
+            [ctx.executable._audit, toolchain.dist] + ctx.files.cost_srcs,
+            transitive_files = depset(transitive = [
+                m[LeanInfo].all_files
+                for m in ctx.attr.modules
+            ]),
+        ),
+    )]
+
+env_audit_test = rule(
+    implementation = _env_audit_test_impl,
+    doc = "Runs `feijoa-audit` as gate [5/7] of scripts/verify.sh does.",
+    attrs = {
+        "cost_srcs": attr.label_list(allow_files = [".lean"], mandatory = True),
+        "modules": attr.label_list(mandatory = True, providers = [LeanInfo]),
+        "_audit": attr.label(cfg = "target", default = "//:feijoa-audit", executable = True),
+    },
+    test = True,
+    toolchains = [LEAN_TOOLCHAIN],
+)
+
+def _output_test_impl(ctx):
+    exe = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(exe, """\
+#!/bin/sh
+actual=$("./{binary}" "$1") || exit 1
+[ "$actual" = "$2" ] || {{ echo "expected $2, got $actual" >&2; exit 1; }}
+""".format(binary = ctx.executable.binary.short_path), is_executable = True)
+    return [DefaultInfo(executable = exe, runfiles = ctx.runfiles([ctx.executable.binary]))]
+
+output_test = rule(
+    implementation = _output_test_impl,
+    doc = "Runs `binary` on the first of its two `args` and expects the second on stdout.",
+    attrs = {"binary": attr.label(cfg = "target", executable = True, mandatory = True)},
+    test = True,
+)
