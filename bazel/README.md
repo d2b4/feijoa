@@ -102,7 +102,7 @@ A module that imports `V2.Demo` must allow the axiom too, and an entry that noth
 ## What is missing
 
 - Reuse of a checked import. `feijoa` checks a module's imports from source each time, so checking all 111 modules one by one takes 13 minutes of processor time, where `Lib.fj` alone takes one. Bazel only skips a module when nothing it imports has changed.
-- The `.fj` files outside `lib/` and `examples/`, and `lib/statements/`, which `scripts/verify_lib.py` checks in another way.
+- The `.fj` files outside `lib/` and `examples/`.
 - Targets for the gates that are Python inside `scripts/verify.sh` (the axiom policy, the source scan, the document checks), and for `tests/*.sh` and `scripts/verify-lib.sh`. `scripts/verify-bazel.sh` runs them on a Bazel build, but Bazel does not yet reuse their results.
 - `feijoa-audit --replay`.
 - Lean plugins, precompiled modules and dependencies on other Lake packages. Feijoa uses none.
