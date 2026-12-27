@@ -400,7 +400,7 @@ CakeML's machine-code targets, also cited for route C of the [native trusted bas
 
 Andreas Abel, Nils Anders Danielsson and Andrea Vezzosi. *Compiling Programs with Erased Univalence.* Draft, 2021. [Author's page](https://www.cse.chalmers.se/~nad/publications/abel-danielsson-vezzosi-erased-univalence.html)
 
-A compiler for a variant of Cubical Agda in which univalence and path constructors may appear only in code that the author marks as erased. The correctness proof is on paper, for a small model, and assumes three facts about the theory. The nearest earlier work to Feijoa's extraction. Feijoa's extraction needs no marks and also accepts some programs that run a transport along univalence ([extraction](design/extraction.md)). Its §3 lists erasure rules that make programs return wrong answers. Read: §§1–3, 4.3 and 5–8, and part of §§4.1–4.2.
+A compiler for a variant of Cubical Agda in which univalence and path constructors may appear only in code that the author marks as erased. The correctness proof is on paper, for a small model, and assumes three facts about the theory. The nearest earlier work to Feijoa's extraction. Feijoa's extraction needs no marks and also accepts some programs that run a transport along univalence ([extraction](design/extraction.md)). The draft's §3 lists erasure rules that make programs return wrong answers. Read: §§1–3, 4.3 and 5–8, and part of §§4.1–4.2.
 
 ### Forster, Sozeau and Tabareau 2024
 
