@@ -23,7 +23,11 @@ time=$1
 shift
 ulimit -t 600
 export LC_ALL=C TIMEFORMAT="%U %S"
-{ time "$@" 2>&3; } 3>&2 2> "$time"
+{ time "$@" 2>&3; } 3>&2 2> "$time" || {
+  status=$?
+  [ $status -lt 128 ] || echo "stopped by signal $((status - 128)). The limit is 600 s of processor time." >&2
+  exit $status
+}
 """
 
 def _root_args(ctx, roots):
