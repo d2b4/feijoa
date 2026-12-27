@@ -11,5 +11,5 @@
 | `examples/v2/NatList.fj`, module `V2.NatList` | `examples/surface/NatList.fj`, module `Surface.NatList`, and likewise for the other examples there |
 
 - **Rationale:** The [compatibility policy](../design/compatibility.md#1-versioning--scope) counts renaming a flag as a breaking change, which needs a decision record. Dan said on 2026-12-26 that language stability is not a concern while Feijoa has no outside users. An alias would keep the misleading name in use and add a second spelling to test.
-- **Consequences:** A command that passes `--emit-v1` now fails with `USAGE_ERROR` and exit code `2`. Dated records keep the old names. Lean modules and names such as `Feijoa/Frontend/V2/` and `checkV2Files` keep them until the second part of issue #454.
+- **Consequences:** A command that passes `--emit-v1` now fails with `USAGE_ERROR` and exit code `2`. Dated records keep the old names. Lean modules and names such as `Feijoa/Frontend/V2/` and `checkV2Files` keep them until step 3 of issue #454.
 - **Revisit if:** Feijoa gains outside users before another such rename. Then an old flag should keep working for a while.

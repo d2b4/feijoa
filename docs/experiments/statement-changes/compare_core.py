@@ -4,7 +4,7 @@
     python3 compare_core.py BASE_CORE HEAD_CORE    # what changed between two versions
     python3 compare_core.py CORE                   # how many definitions the theorems rest on
 
-Each argument is a directory that `feijoa check --emit-v1-dir` wrote. This is a measurement script,
+Each argument is a directory that `feijoa check --emit-core-dir` wrote. This is a measurement script,
 not a gate. It reads the printed core as text: a name stands for the declaration of its own module,
 or else for every imported declaration of that name, so it can list a theorem too many. A name that
 stands for another declaration than before counts as a change, although the printed text is the same.
