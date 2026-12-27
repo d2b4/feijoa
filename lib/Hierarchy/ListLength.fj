@@ -1,0 +1,212 @@
+-- Ported from Quince: theories/Hierarchy/ListLength.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.List.Theory, lines 1-241, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- A list of length zero is empty; concatenation is associative with `nil` as unit, and `length`
+-- sends it to addition; folds over a concatenation; `list_map` is functorial, preserves length and
+-- membership, and commutes with concatenation; `list_map2`.
+
+module Hierarchy.ListLength
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Equiv
+import Foundations.Sums
+import Hierarchy.Lists
+
+-- 1. Length
+
+theorem length_0.{u} {A : U u} (l : List A) (H : length l = 0) : l = nil :=
+  (match l return (x. length x = 0 -> x = nil) with
+  | nil => fun h => <i> nil
+  | cons a t => fun h => emptyRec _ (neq_nat_zero_succ (length t) (sym h))
+  end) H
+
+-- 2. Concatenation
+
+theorem app_nil.{u} {A : U u} (l : List A) : app l nil = l :=
+  match l with
+  | nil => <i> nil
+  | cons a t => ap (fun (r : List A) => cons a r) (app_nil t)
+  end
+
+def app_assoc.{u} {A : U u} (x y z : List A) : app x (app y z) = app (app x y) z :=
+  match x with
+  | nil => <i> app y z
+  | cons a t => ap (fun (r : List A) => cons a r) (app_assoc t y z)
+  end
+
+-- The pentagon of the monoidal structure that concatenation gives.
+theorem list_pentagon.{u} {A : U u} (w x y z : List A) :
+    trans (app_assoc w x (app y z)) (app_assoc (app w x) y z)
+      = trans (trans (ap (fun (l : List A) => app w l) (app_assoc x y z)) (app_assoc w (app x y) z))
+          (ap (fun (l : List A) => app l z) (app_assoc w x y)) :=
+  match w with
+  | nil =>
+      trans (trans_refl_l (app_assoc x y z))
+        (sym (trans (trans_refl_r (trans (app_assoc x y z) (<i> app (app x y) z)))
+          (trans_refl_r (app_assoc x y z))))
+  | cons a t =>
+      let c : List A -> List A := fun r => cons a r in
+      let p1 : app t (app x (app y z)) = app t (app (app x y) z) :=
+        ap (fun (l : List A) => app t l) (app_assoc x y z) in
+      let p2 : app t (app (app x y) z) = app (app t (app x y)) z := app_assoc t (app x y) z in
+      let p3 : app (app t (app x y)) z = app (app (app t x) y) z :=
+        ap (fun (l : List A) => app l z) (app_assoc t x y) in
+      trans (sym (ap_trans c (app_assoc t x (app y z)) (app_assoc (app t x) y z)))
+        (trans (ap (fun (r : app t (app x (app y z)) = app (app (app t x) y) z) => ap c r)
+            (list_pentagon t x y z))
+          (trans (ap_trans c (trans p1 p2) p3)
+            (ap (fun (r : cons a (app t (app x (app y z))) = cons a (app (app t (app x y)) z)) => trans r (ap c p3))
+              (ap_trans c p1 p2))))
+  end
+
+theorem length_app.{u} {A : U u} (l l2 : List A) : length (app l l2) = add (length l) (length l2) :=
+  match l with
+  | nil => <i> length l2
+  | cons a t => ap (fun (n : Nat) => succ n) (length_app t l2)
+  end
+
+theorem equiv_inlist_app.{u} {A : U u} (l l2 : List A) (x : A) :
+    Equiv.{u, u} (Sum (InList x l) (InList x l2)) (InList x (app l l2)) :=
+  match l with
+  | nil => sum_empty_l (InList x l2)
+  | cons a t =>
+      compEquiv.{u, u, u} (equiv_sum_assoc (a = x) (InList x t) (InList x l2))
+        (equiv_functor_sum_prime (idEquiv (a = x)) (equiv_inlist_app t l2 x))
+  end
+
+-- 3. Folding
+
+theorem fold_left_app.{u, v} {A : U u} {B : U v} (f : A -> B -> A) (l l2 : List B) (i : A) :
+    fold_left f (app l l2) i = fold_left f l2 (fold_left f l i) :=
+  match l with
+  | nil => <j> fold_left f l2 i
+  | cons b t => fold_left_app f t l2 (f i b)
+  end
+
+theorem fold_right_app.{u, v} {A : U u} {B : U v} (f : B -> A -> A) (i : A) (l l2 : List B) :
+    fold_right f i (app l l2) = fold_right f (fold_right f i l2) l :=
+  match l with
+  | nil => <j> fold_right f i l2
+  | cons b t => ap (f b) (fold_right_app f i t l2)
+  end
+
+-- 4. Maps
+
+theorem length_list_map.{u, v} {A : U u} {B : U v} (f : A -> B) (l : List A) :
+    length (list_map f l) = length l :=
+  match l with
+  | nil => <i> zero
+  | cons x t => ap (fun (n : Nat) => succ n) (length_list_map f t)
+  end
+
+def inlist_map.{u, v} {A : U u} {B : U v} (f : A -> B) (l : List A) (x : A) :
+    InList x l -> InList (f x) (list_map f l) :=
+  match l with
+  | nil => fun h => emptyRec _ h
+  | cons y t => fun h =>
+      match h with
+      | inl p => inl (ap f p)
+      | inr i => inr (inlist_map f t x i)
+      end
+  end
+
+theorem inlist_map_prime.{u, v} {A : U u} {B : U v} (f : A -> B) (l : List A) (x : B) :
+    InList x (list_map f l) -> Sigma (y : A) * ((f y = x) * InList y l) :=
+  match l with
+  | nil => fun h => emptyRec _ h
+  | cons a t => fun h =>
+      match h with
+      | inl p => (a, (p, inl (<i> a)))
+      | inr i =>
+          let r := inlist_map_prime f t x i in
+          (fst r, (fst (snd r), inr (snd (snd r))))
+      end
+  end
+
+theorem list_map_app.{u, v} {A : U u} {B : U v} (f : A -> B) (l l2 : List A) :
+    list_map f (app l l2) = app (list_map f l) (list_map f l2) :=
+  match l with
+  | nil => <i> list_map f l2
+  | cons a t => ap (fun (r : List B) => cons (f a) r) (list_map_app f t l2)
+  end
+
+theorem list_map_id.{u} {A : U u} (f : A -> A) (l : List A) (Hf : Pi (x : A) -> InList x l -> f x = x) :
+    list_map f l = l :=
+  match l with
+  | nil => <i> nil
+  | cons a t =>
+      <i> cons ((Hf a (inl (<j> a))) @ i) ((list_map_id f t (fun y Hy => Hf y (inr Hy))) @ i)
+  end
+
+theorem list_map_compose.{u, v, w} {A : U u} {B : U v} {C : U w} (f : A -> B) (g : B -> C) (l : List A) :
+    list_map (fun (x : A) => g (f x)) l = list_map g (list_map f l) :=
+  match l with
+  | nil => <i> nil
+  | cons a t => ap (fun (r : List C) => cons (g (f a)) r) (list_map_compose f g t)
+  end
+
+theorem length_list_map2.{u, v, w} {A : U u} {B : U v} {C : U w} (f : A -> B -> C)
+    (defl : List A -> List C) (defr : List B -> List C) (l1 : List A) (l2 : List B) :
+    length l1 = length l2 -> length (list_map2 f defl defr l1 l2) = length l1 :=
+  match l1 with
+  | nil =>
+      match l2 with
+      | nil => fun p => <i> zero
+      | cons y t2 => fun p => emptyRec _ (neq_nat_zero_succ (length t2) p)
+      end
+  | cons x t1 =>
+      match l2 with
+      | nil => fun p => emptyRec _ (neq_nat_zero_succ (length t1) (sym p))
+      | cons y t2 => fun p =>
+          ap (fun (n : Nat) => succ n)
+            (length_list_map2 f defl defr t1 t2 (path_nat_succ (length t1) (length t2) p))
+      end
+  end
+
+theorem inlist_map2.{u, v, w} {A : U u} {B : U v} {C : U w} (f : A -> B -> C)
+    (defl : List A -> List C) (defr : List B -> List C) (l1 : List A) (l2 : List B) (x : C) :
+    InList x (list_map2 f defl defr l1 l2) -> length l1 = length l2 ->
+      Sigma (y : A) * Sigma (z : B) * ((f y z = x) * (InList y l1 * InList z l2)) :=
+  match l1 with
+  | nil =>
+      match l2 with
+      | nil => fun h p => emptyRec _ h
+      | cons b t2 => fun h p => emptyRec _ (neq_nat_zero_succ (length t2) p)
+      end
+  | cons a t1 =>
+      match l2 with
+      | nil => fun h p => emptyRec _ (neq_nat_zero_succ (length t1) (sym p))
+      | cons b t2 => fun h p =>
+          match h with
+          | inl q => (a, (b, (q, (inl (<i> a), inl (<i> b)))))
+          | inr i =>
+              let r := inlist_map2 f defl defr t1 t2 x i (path_nat_succ (length t1) (length t2) p) in
+              (fst r, (fst (snd r), (fst (snd (snd r)),
+                (inr (fst (snd (snd (snd r)))), inr (snd (snd (snd (snd r))))))))
+          end
+      end
+  end
+
+theorem list_map2_repeat_l.{u, v, w} {A : U u} {B : U v} {C : U w} (f : A -> B -> C) (x : A) (l : List B)
+    {defl : List A -> List C} {defr : List B -> List C} :
+    list_map2 f defl defr (repeat x (length l)) l = list_map (f x) l :=
+  match l with
+  | nil => <i> nil
+  | cons y t => ap (fun (r : List C) => cons (f x y) r) (list_map2_repeat_l f x t)
+  end
+
+theorem list_map2_repeat_r.{u, v, w} {A : U u} {B : U v} {C : U w} (f : A -> B -> C) (y : B) (l : List A)
+    {defl : List A -> List C} {defr : List B -> List C} :
+    list_map2 f defl defr l (repeat y (length l)) = list_map (fun (x : A) => f x y) l :=
+  match l with
+  | nil => <i> nil
+  | cons x t => ap (fun (r : List C) => cons (f x y) r) (list_map2_repeat_r f y t)
+  end
+
+-- 5. Examples
+
+theorem app_assoc_example :
+    app_assoc (cons 1 nil) (cons 2 nil) (cons 3 nil) = (<i> cons 1 (cons 2 (cons 3 nil))) :=
+  <j> <i> cons 1 (cons 2 (cons 3 nil))

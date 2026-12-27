@@ -1,0 +1,68 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.ListLength
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.ListLength
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Equiv
+import Foundations.Sums
+import Hierarchy.Lists
+import Hierarchy.ListLength
+
+def length_0_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (H : PathP (_. Nat) ((length.{u} A) l) 0) -> PathP (_. List (El A)) l nil :=
+  Hierarchy.ListLength.length_0.{u}
+
+def app_nil_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> PathP (_. List (El A)) (((app.{u} A) l) nil) l :=
+  Hierarchy.ListLength.app_nil.{u}
+
+def app_assoc_reviewed.{u} : Pi (A : U u) -> Pi (x : List (El A)) -> Pi (y : List (El A)) -> Pi (z : List (El A)) -> PathP (_. List (El A)) (((app.{u} A) x) (((app.{u} A) y) z)) (((app.{u} A) (((app.{u} A) x) y)) z) :=
+  Hierarchy.ListLength.app_assoc.{u}
+
+def list_pentagon_reviewed.{u} : Pi (A : U u) -> Pi (w : List (El A)) -> Pi (x : List (El A)) -> Pi (y : List (El A)) -> Pi (z : List (El A)) -> PathP (_. PathP (_. El (cList A)) (((Hierarchy.Lists.app.{u} A) w) (((Hierarchy.Lists.app.{u} A) x) (((app.{u} A) y) z))) (((Hierarchy.Lists.app.{u} A) (((Hierarchy.Lists.app.{u} A) (((app.{u} A) w) x)) y)) z)) ((((((trans.{u} (cList A)) (((Hierarchy.Lists.app.{u} A) w) (((Hierarchy.Lists.app.{u} A) x) (((app.{u} A) y) z)))) (((Hierarchy.Lists.app.{u} A) (((Hierarchy.Lists.app.{u} A) w) x)) (((app.{u} A) y) z))) (((Hierarchy.Lists.app.{u} A) (((Hierarchy.Lists.app.{u} A) (((app.{u} A) w) x)) y)) z)) ((((app_assoc.{u} A) w) x) (((app.{u} A) y) z))) ((((app_assoc.{u} A) (((app.{u} A) w) x)) y) z)) ((((((trans.{u} (cList A)) (((Hierarchy.Lists.app.{u} A) w) (((Hierarchy.Lists.app.{u} A) x) (((app.{u} A) y) z)))) (((Hierarchy.Lists.app.{u} A) (((Hierarchy.Lists.app.{u} A) w) (((app.{u} A) x) y))) z)) (((Hierarchy.Lists.app.{u} A) (((Hierarchy.Lists.app.{u} A) (((app.{u} A) w) x)) y)) z)) ((((((trans.{u} (cList A)) (((Hierarchy.Lists.app.{u} A) w) (((Hierarchy.Lists.app.{u} A) x) (((app.{u} A) y) z)))) ((fun (l : List (El A)) => ((app.{u} A) w) l) (((Hierarchy.Lists.app.{u} A) (((Hierarchy.Lists.app.{u} A) x) y)) z))) (((Hierarchy.Lists.app.{u} A) (((Hierarchy.Lists.app.{u} A) w) (((app.{u} A) x) y))) z)) ((((((ap.{u, u} (cList A)) (cList A)) (fun (l : List (El A)) => ((app.{u} A) w) l)) (((Hierarchy.Lists.app.{u} A) x) (((Hierarchy.Lists.app.{u} A) y) z))) (((Hierarchy.Lists.app.{u} A) (((Hierarchy.Lists.app.{u} A) x) y)) z)) ((((app_assoc.{u} A) x) y) z))) ((((app_assoc.{u} A) w) (((app.{u} A) x) y)) z))) ((((((ap.{u, u} (cList A)) (cList A)) (fun (l : List (El A)) => ((app.{u} A) l) z)) (((Hierarchy.Lists.app.{u} A) w) (((Hierarchy.Lists.app.{u} A) x) y))) (((Hierarchy.Lists.app.{u} A) (((Hierarchy.Lists.app.{u} A) w) x)) y)) ((((app_assoc.{u} A) w) x) y))) :=
+  Hierarchy.ListLength.list_pentagon.{u}
+
+def length_app_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> PathP (_. Nat) ((length.{u} A) (((app.{u} A) l) l2)) ((add ((length.{u} A) l)) ((length.{u} A) l2)) :=
+  Hierarchy.ListLength.length_app.{u}
+
+def equiv_inlist_app_reviewed.{u} : Pi (A : U u) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> Pi (x : El A) -> El ((Equiv.{u, u} (cSum (((InList.{u} A) x) l) (((InList.{u} A) x) l2))) (((InList.{u} A) x) (((app.{u} A) l) l2))) :=
+  Hierarchy.ListLength.equiv_inlist_app.{u}
+
+def fold_left_app_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El A) -> Pi (l : List (El B)) -> Pi (l2 : List (El B)) -> Pi (i : El A) -> PathP (_. El A) (((((fold_left.{u, v} A) B) f) (((app.{v} B) l) l2)) i) (((((fold_left.{u, v} A) B) f) l2) (((((fold_left.{u, v} A) B) f) l) i)) :=
+  Hierarchy.ListLength.fold_left_app.{u, v}
+
+def fold_right_app_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El B) -> Pi (_ : El A) -> El A) -> Pi (i : El A) -> Pi (l : List (El B)) -> Pi (l2 : List (El B)) -> PathP (_. El A) (((((fold_right.{u, v} A) B) f) i) (((app.{v} B) l) l2)) (((((fold_right.{u, v} A) B) f) (((((fold_right.{u, v} A) B) f) i) l2)) l) :=
+  Hierarchy.ListLength.fold_right_app.{u, v}
+
+def length_list_map_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (l : List (El A)) -> PathP (_. Nat) ((length.{v} B) ((((list_map.{u, v} A) B) f) l)) ((length.{u} A) l) :=
+  Hierarchy.ListLength.length_list_map.{u, v}
+
+def inlist_map_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (l : List (El A)) -> Pi (x : El A) -> Pi (_ : El (((InList.{u} A) x) l)) -> El (((InList.{v} B) (f x)) ((((list_map.{u, v} A) B) f) l)) :=
+  Hierarchy.ListLength.inlist_map.{u, v}
+
+def inlist_map_prime_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (l : List (El A)) -> Pi (x : El B) -> Pi (_ : El (((InList.{v} B) x) ((((list_map.{u, v} A) B) f) l))) -> Sigma (y : El A) * Sigma (_ : PathP (_. El B) (f y) x) * El (((InList.{u} A) y) l) :=
+  Hierarchy.ListLength.inlist_map_prime.{u, v}
+
+def list_map_app_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (l : List (El A)) -> Pi (l2 : List (El A)) -> PathP (_. List (El B)) ((((list_map.{u, v} A) B) f) (((app.{u} A) l) l2)) (((app.{v} B) ((((list_map.{u, v} A) B) f) l)) ((((list_map.{u, v} A) B) f) l2)) :=
+  Hierarchy.ListLength.list_map_app.{u, v}
+
+def list_map_id_reviewed.{u} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> El A) -> Pi (l : List (El A)) -> Pi (Hf : Pi (x : El A) -> Pi (_ : El (((InList.{u} A) x) l)) -> PathP (_. El A) (f x) x) -> PathP (_. List (El A)) ((((list_map.{u, u} A) A) f) l) l :=
+  Hierarchy.ListLength.list_map_id.{u}
+
+def list_map_compose_reviewed.{u, v, w} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El C) -> Pi (l : List (El A)) -> PathP (_. List (El C)) ((((list_map.{u, w} A) C) (fun (x : El A) => g (f x))) l) ((((list_map.{v, w} B) C) g) ((((list_map.{u, v} A) B) f) l)) :=
+  Hierarchy.ListLength.list_map_compose.{u, v, w}
+
+def length_list_map2_reviewed.{u, v, w} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El C) -> Pi (defl : Pi (_ : List (El A)) -> List (El C)) -> Pi (defr : Pi (_ : List (El B)) -> List (El C)) -> Pi (l1 : List (El A)) -> Pi (l2 : List (El B)) -> Pi (_ : PathP (_. Nat) ((length.{u} A) l1) ((length.{v} B) l2)) -> PathP (_. Nat) ((length.{w} C) ((((((((list_map2.{u, v, w} A) B) C) f) defl) defr) l1) l2)) ((length.{u} A) l1) :=
+  Hierarchy.ListLength.length_list_map2.{u, v, w}
+
+def inlist_map2_reviewed.{u, v, w} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El C) -> Pi (defl : Pi (_ : List (El A)) -> List (El C)) -> Pi (defr : Pi (_ : List (El B)) -> List (El C)) -> Pi (l1 : List (El A)) -> Pi (l2 : List (El B)) -> Pi (x : El C) -> Pi (_ : El (((InList.{w} C) x) ((((((((list_map2.{u, v, w} A) B) C) f) defl) defr) l1) l2))) -> Pi (_ : PathP (_. Nat) ((length.{u} A) l1) ((length.{v} B) l2)) -> Sigma (y : El A) * Sigma (z : El B) * Sigma (_ : PathP (_. El C) ((f y) z) x) * Sigma (_ : El (((InList.{u} A) y) l1)) * El (((InList.{v} B) z) l2) :=
+  Hierarchy.ListLength.inlist_map2.{u, v, w}
+
+def list_map2_repeat_l_reviewed.{u, v, w} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El C) -> Pi (x : El A) -> Pi (l : List (El B)) -> Pi (defl : Pi (_ : List (El A)) -> List (El C)) -> Pi (defr : Pi (_ : List (El B)) -> List (El C)) -> PathP (_. List (El C)) ((((((((list_map2.{u, v, w} A) B) C) f) defl) defr) (((repeat.{u} A) x) ((length.{v} B) l))) l) ((((list_map.{v, w} B) C) (f x)) l) :=
+  Hierarchy.ListLength.list_map2_repeat_l.{u, v, w}
+
+def list_map2_repeat_r_reviewed.{u, v, w} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El C) -> Pi (y : El B) -> Pi (l : List (El A)) -> Pi (defl : Pi (_ : List (El A)) -> List (El C)) -> Pi (defr : Pi (_ : List (El B)) -> List (El C)) -> PathP (_. List (El C)) ((((((((list_map2.{u, v, w} A) B) C) f) defl) defr) l) (((repeat.{v} B) y) ((length.{u} A) l))) ((((list_map.{u, w} A) C) (fun (x : El A) => (f x) y)) l) :=
+  Hierarchy.ListLength.list_map2_repeat_r.{u, v, w}
+
+def app_assoc_example_reviewed : PathP (_. PathP (_. List (El (cNat 0))) (((Hierarchy.Lists.app.{0} (cNat 0)) (cons 1 nil)) (((Hierarchy.Lists.app.{0} (cNat 0)) (cons 2 nil)) (cons 3 nil))) (((Hierarchy.Lists.app.{0} (cNat 0)) (((Hierarchy.Lists.app.{0} (cNat 0)) (cons 1 nil)) (cons 2 nil))) (cons 3 nil))) ((((app_assoc.{0} (cNat 0)) (cons 1 nil)) (cons 2 nil)) (cons 3 nil)) (<i> cons 1 (cons 2 (cons 3 nil))) :=
+  Hierarchy.ListLength.app_assoc_example
