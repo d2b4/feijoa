@@ -40,10 +40,10 @@ Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bi
 
 ## Shared cache
 
-[cache/relay.py](cache/relay.py) lets CI and cloud workers share finished steps through S3. The weekly run of [bazel.yml](../.github/workflows/bazel.yml) on `main` fills it. **Workers do not use it yet.** Put it before the Bazel command:
+[cache/relay.py](cache/relay.py) lets CI and cloud workers share finished steps through S3. Runs of [bazel.yml](../.github/workflows/bazel.yml) and [verify-bazel.yml](../.github/workflows/verify-bazel.yml) on `main` fill it, and runs on any branch read it. S3 deletes a result 30 days after it was written, so the weekly run of `bazel.yml` reads nothing and writes everything again. `scripts/bazel.sh` starts it when `FEIJOA_CACHE` is set:
 
 ```sh
-FEIJOA_CACHE=worker python3 bazel/cache/relay.py bash scripts/bazel.sh test --remote_download_outputs=minimal //...
+FEIJOA_CACHE=worker bash scripts/bazel.sh test --remote_download_outputs=minimal //...
 ```
 
 | `FEIJOA_CACHE` | Reads | Writes |

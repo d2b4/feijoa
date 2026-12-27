@@ -63,23 +63,27 @@ jobs:
     if: needs.trial.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    permissions:
+      contents: read
+      id-token: write # to take the AWS role below
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Only this workflow's runs on main write this cache (below).
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # AWS gives the first role to runs on main only: it reads and writes main's part of the cache.
+      # Any branch may have the second, which only reads it.
+      - name: Get access to the shared cache
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          path: ~/bazel-disk
-          key: bazel-${{ runner.os }}-${{ hashFiles('lean-toolchain', '.bazelversion') }}-${{ github.sha }}
-          restore-keys: bazel-${{ runner.os }}-${{ hashFiles('lean-toolchain', '.bazelversion') }}-
+          role-to-assume: arn:aws:iam::752728847191:role/${{ github.ref == 'refs/heads/main' && 'feijoa-cache-main' || 'feijoa-cache-branch' }}
+          role-duration-seconds: 10800
+          aws-region: us-west-2
       # Every output is written out, for the comparison with Lake.
-      - name: Set up the disk cache
-        run: |
-          printf '%s\n' "common --disk_cache=$HOME/bazel-disk" \
-            'common --remote_download_outputs=all' > .bazelrc.user
-          touch "$RUNNER_TEMP/start"
+      - name: Have Bazel download every output
+        run: echo 'common --remote_download_outputs=all' > .bazelrc.user
       - name: verify.sh on a Bazel build
+        env:
+          FEIJOA_CACHE: ${{ github.ref == 'refs/heads/main' && 'ci-main' || 'read' }}
         run: /usr/bin/time -v bash scripts/verify-bazel.sh
       - name: verify-lib.sh
         run: FEIJOA_BIN="$PWD/.bazel/bin/lean_env.runfiles/_main/bin/feijoa" bash scripts/verify-lib.sh
@@ -98,16 +102,3 @@ jobs:
           mkdir "$RUNNER_TEMP/lake"
           tar -xJf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP/lake"
           python3 scripts/compare-lake-bazel.py "$RUNNER_TEMP/lake/.lake/build" .bazel/bin
-      # Bazel marks each entry that it uses, so the rest are left from older commits.
-      - name: Drop cache entries that this run did not use
-        if: github.ref == 'refs/heads/main'
-        run: |
-          bash scripts/bazel.sh shutdown
-          find ~/bazel-disk -type f ! -newer "$RUNNER_TEMP/start" -delete
-          du -sh ~/bazel-disk
-      - name: Save the disk cache
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/bazel-disk
-          key: bazel-${{ runner.os }}-${{ hashFiles('lean-toolchain', '.bazelversion') }}-${{ github.sha }}
