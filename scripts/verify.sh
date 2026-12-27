@@ -344,6 +344,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.V2.checkV2ModMatches_sound",
     "Feijoa.Frontend.V2.checkV2ModsMatches_sound",
     "Feijoa.Frontend.V2.v2Matches_preserves_binding",
+    "Feijoa.Frontend.V2.sLvlEqv_iff",
+    "Feijoa.Frontend.V2.sLvlEqv_elabLvl",
     "Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding",
     "Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta",
     "Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding",
