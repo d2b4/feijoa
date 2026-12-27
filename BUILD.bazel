@@ -1,4 +1,4 @@
-# Prototype Bazel build of Feijoa, beside Lake. bazel/README.md explains it.
+# Feijoa's build. bazel/README.md explains it.
 #
 # There is a target for every Lean module, named as the module: //:Feijoa.Kernel.Conv. Their
 # dependencies come from the `import` lines, so a new or changed import needs no edit here.
@@ -11,7 +11,7 @@ load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_env", "lea
 package(default_visibility = ["//visibility:public"])
 
 lean_modules(
-    # `include_str`. Lake does not track these files; here one that is not listed is an error.
+    # `include_str`. One that is not listed is an error.
     data = {"Feijoa.Extract.EmitLean.Defs": ["Feijoa/Extract/Runtime.lean"]},
     # Its `#print axioms` lines, about 540: bazel build --output_groups=log //:Feijoa.Audit
     log = ["Feijoa.Audit"],
@@ -37,7 +37,7 @@ lean_modules(
     package = "feijoa",
 )
 
-# The targets of lakefile.toml. //:Feijoa and //:FeijoaTests are root modules.
+# //:Feijoa and //:FeijoaTests are root modules.
 
 COST = [m for m in MODULES if m.startswith("Feijoa.Cost.")]
 
@@ -68,7 +68,7 @@ lean_binary(
     main = ":FjCheck",
 )
 
-# `lake test`: the assertions run while the modules compile.
+# The assertions run while the modules compile.
 lean_build_test(
     name = "unit_tests",
     modules = [":FeijoaTests"],
@@ -79,7 +79,6 @@ lean_build_test(
     env_audit_test(
         name = name,
         args = args,
-        cost_srcs = glob(["Feijoa/Cost/**/*.lean"]),
         modules = [
             "Feijoa",
             "Feijoa.Audit",
@@ -108,8 +107,8 @@ output_test(
     binary = ":wind_pos3",
 )
 
-# `lake env`: bazel run //:lean_env -- lean "$PWD/Probe.lean". scripts/verify-bazel.sh also takes
-# the build from its runfiles, so every module that a gate loads must be here or imported from here.
+# bazel run //:lean_env -- lean "$PWD/Probe.lean". scripts/bazel-env.sh takes the build from its
+# runfiles, so every module that a gate loads must be here or imported from here.
 lean_env(
     name = "lean_env",
     modules = [

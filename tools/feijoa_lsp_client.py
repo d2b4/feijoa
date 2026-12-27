@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shared zero-dependency Python 3 stdlib client over `feijoa lsp`.
 
-Manages a persistent `.lake/build/bin/feijoa lsp` subprocess with:
+Manages a persistent `.bazel/bin/bin/feijoa lsp` subprocess with:
 - Exact UTF-8 `Content-Length` JSON-RPC 2.0 framing
 - Thread-safe request/response correlation and `publishDiagnostics` collection
 - Automatic workspace `.fj` mtime sync (propagating edits to imported modules)
@@ -32,7 +32,7 @@ SEVERITY_NAMES = {
     4: "hint",
 }
 
-SKIP_DIRS = {".git", ".lake", "build", "__pycache__", "node_modules"}
+SKIP_DIRS = {".git", ".bazel", "build", "__pycache__", "node_modules"}
 
 
 def repo_root_from_tools() -> Path:
@@ -89,7 +89,6 @@ def find_feijoa_binary(explicit: Optional[str] = None) -> str:
             f"FEIJOA_BIN is not an executable file: {env_bin}"
         )
     candidates: List[Optional[str]] = [
-        str(repo_root_from_tools() / ".lake" / "build" / "bin" / "feijoa"),
         str(repo_root_from_tools() / ".bazel" / "bin" / "bin" / "feijoa"),
         shutil.which("feijoa"),
     ]

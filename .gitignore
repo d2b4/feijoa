@@ -1,7 +1,4 @@
-# Cache and build artifacts produced by Lean's Lake build tool
-.lake/
-
-# Stray standalone Lean / C compilation outputs (outside .lake/)
+# Stray standalone Lean / C compilation outputs
 *.olean
 *.ilean
 *.o

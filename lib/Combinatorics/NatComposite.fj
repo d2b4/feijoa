@@ -1,0 +1,144 @@
+-- Ported from Quince: theories/Combinatorics/NatComposite.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Nat.Division, lines 1206-1341, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Composite natural numbers (`IsComposite`, decidable, the complement of the primes above 1) and the
+-- fundamental theorem of arithmetic: every number above 1 has a prime divisor, and every positive
+-- number is a product of primes (existence only). Statements are Quince's, in its order. Quince's two
+-- strong inductions are recursions on a bound.
+
+module Combinatorics.NatComposite
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Sums
+import Hierarchy.Lists
+import Hierarchy.ListForall
+import Combinatorics.NatDivides
+import Combinatorics.NatDivModLaws
+import Combinatorics.NatPrime
+
+-- 1. Composite numbers
+
+-- A natural number larger than 1 is composite if it has a divisor other than 1 and itself.
+def IsComposite (n : Nat) : U 0 := Sigma (a : Nat) * ((lt 1 a * lt a n) * NatDivides a n)
+
+theorem gt_1_iscomposite (n : Nat) (h : IsComposite n) : lt 1 n :=
+  lt_trans 1 (fst h) n (fst (fst (snd h))) (snd (fst (snd h)))
+
+-- Being composite is a decidable property.
+def decidable_iscomposite (n : Nat) : Decidable.{0} (IsComposite n) :=
+  decidable_exists_nat n (fun (a : Nat) => (lt 1 a * lt a n) * NatDivides a n)
+    (fun a c => snd (fst c))
+    (fun a =>
+      decidable_prod (decidable_prod (nat_leq_dec 2 a) (nat_leq_dec (succ a) n))
+        (decidable_nat_divides a n))
+
+-- The divisors of a number that is not composite, by cases on the quotient `k` of `n` by `m`.
+def isprime_quotient_cases (n m k : Nat) : mul k m = n -> lt 1 n -> (IsComposite n -> Empty) ->
+    Sum (m = 1) (m = n) :=
+  match k with
+  | zero => fun p h1 nc => emptyRec _ (transport (fun (t : Nat) => lt 1 t) (sym p) h1)
+  | succ k0 =>
+      match k0 with
+      | zero => fun p h1 nc => inr (trans (sym (nat_mul_one_l m)) p)
+      | succ k1 => fun p h1 nc =>
+          let c : Nat := succ (succ k1) in
+          let d : NatDivides c n := (m, trans (nat_mul_comm m c) p) in
+          match nat_trichotomy c n with
+          | inl s =>
+              match s with
+              | inl l => emptyRec _ (nc (c, ((tt, l), d)))
+              | inr e =>
+                  inl (isinj_nat_mul_l c tt m 1 (trans p (trans (sym e) (sym (nat_mul_one_r c)))))
+              end
+          | inr l =>
+              emptyRec _ (lt_irrefl n (lt_lt_leq_trans n c n l
+                (leq_divides c n (leq_trans 1 2 n tt h1) d)))
+          end
+      end
+  end
+
+-- For a number larger than 1, being prime is equivalent to not being composite.
+def isprime_iff_not_iscomposite (n : Nat) :
+    (IsPrime n -> lt 1 n * (IsComposite n -> Empty)) *
+    (lt 1 n * (IsComposite n -> Empty) -> IsPrime n) :=
+  (fun H =>
+     (H.gt_one_isprime,
+      fun c =>
+        match H.isprime (fst c) (snd (snd c)) with
+        | inl e => lt_irrefl 1 (transport (fun (t : Nat) => lt 1 t) e (fst (fst (snd c))))
+        | inr e => lt_irrefl n (transport (fun (t : Nat) => lt t n) e (snd (fst (snd c))))
+        end),
+   fun h =>
+     IsPrime_mk (fst h) (fun m d => isprime_quotient_cases n m (fst d) (snd d) (fst h) (snd h)))
+
+-- Since `IsComposite` is decidable, not being prime is equivalent to being composite.
+def not_isprime_iff_iscomposite (n : Nat) :
+    (lt 1 n * (IsPrime n -> Empty) -> IsComposite n) *
+    (IsComposite n -> lt 1 n * (IsPrime n -> Empty)) :=
+  (fun h =>
+     match decidable_iscomposite n with
+     | inl c => c
+     | inr nc => emptyRec _ (snd h (snd (isprime_iff_not_iscomposite n) (fst h, nc)))
+     end,
+   fun c =>
+     (gt_1_iscomposite n c, fun H => snd (fst (isprime_iff_not_iscomposite n) H) c))
+
+-- 2. Fundamental theorem of arithmetic
+
+def exists_prime_divisor_upto (b : Nat) : Pi (n : Nat) -> leq n b -> lt 1 n ->
+    Sigma (p : Prime) * NatDivides (nat_of_prime p) n :=
+  match b with
+  | zero => fun n h h1 => emptyRec _ (leq_trans 2 n zero h1 h)
+  | succ b0 => fun n h h1 =>
+      match decidable_isprime n with
+      | inl x => ((n, x), nat_divides_refl n)
+      | inr x =>
+          let c : IsComposite n := fst (not_isprime_iff_iscomposite n) (h1, x) in
+          let w := exists_prime_divisor_upto b0 (fst c)
+                     (leq_trans (succ (fst c)) n (succ b0) (snd (fst (snd c))) h) (fst (fst (snd c))) in
+          (fst w, nat_divides_trans (snd w) (snd (snd c)))
+      end
+  end
+
+-- Every natural number greater than 1 has a prime divisor.
+def exists_prime_divisor (n : Nat) (h : lt 1 n) :
+    Sigma (p : Prime) * NatDivides (nat_of_prime p) n :=
+  exists_prime_divisor_upto n n (leq_refl n) h
+
+def prime_factorization_upto (b : Nat) : Pi (n : Nat) -> leq n b -> lt zero n ->
+    Sigma (l : List Prime) * (n = fold_right (fun (p : Prime) (k : Nat) => mul (nat_of_prime p) k) 1 l) :=
+  match b with
+  | zero => fun n h h1 => emptyRec _ (leq_trans 1 n zero h1 h)
+  | succ b0 => fun n =>
+      match n with
+      | zero => fun h h1 => emptyRec _ h1
+      | succ n0 =>
+          match n0 with
+          | zero => fun h h1 => (nil, <i> 1)
+          | succ n1 => fun h h1 =>
+              let m : Nat := succ (succ n1) in
+              let w := exists_prime_divisor m tt in
+              let p : Prime := fst w in
+              let k : Nat := fst (snd w) in
+              let d : NatDivides k m := divides_divisor (nat_of_prime p) m (snd w) in
+              let l : lt k m := lt_divides k m d tt (isprime_prime p).gt_one_isprime in
+              let r := prime_factorization_upto b0 k (leq_trans (succ k) m (succ b0) l h)
+                         (gt_zero_divides k m d tt) in
+              (cons p (fst r),
+               trans (sym (snd d)) (ap (fun (t : Nat) => mul (nat_of_prime p) t) (snd r)))
+          end
+      end
+  end
+
+-- Every positive natural number is a product of primes.
+def prime_factorization (n : Nat) (h : lt zero n) :
+    Sigma (l : List Prime) * (n = fold_right (fun (p : Prime) (k : Nat) => mul (nat_of_prime p) k) 1 l) :=
+  prime_factorization_upto n n (leq_refl n) h
+
+-- 3. Examples
+
+def iscomposite_nine : IsComposite 9 := un_inl (decidable_iscomposite 9) tt
+
+def not_iscomposite_seven : IsComposite 7 -> Empty := un_inr (decidable_iscomposite 7) tt

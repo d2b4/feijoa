@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Persistent Unix-socket CLI daemon over `feijoa lsp` for coding agents.
 
-Keeps a warm `.lake/build/bin/feijoa lsp` worker alive across independent shell calls
+Keeps a warm `.bazel/bin/bin/feijoa lsp` worker alive across independent shell calls
 so repeated checks and speculative proof probes reuse verified in-memory module and
 declaration prefixes (~7-10 ms vs. ~320-1,200 ms cold).
 

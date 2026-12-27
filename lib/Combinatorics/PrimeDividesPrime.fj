@@ -1,0 +1,24 @@
+-- Ported from Quince: theories/Combinatorics/PrimeDividesPrime.v at b351c18
+-- Upstream source: none, original to Quince, with Rocq Stdlib ZArith.Znumtheory (prime_div_prime) as the statement list only (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- A prime dividing a prime is that prime, and no prime divides 1.
+
+module Combinatorics.PrimeDividesPrime
+
+import Foundations.Prelude
+import Combinatorics.NatDivides
+import Combinatorics.NatPrime
+
+-- 1. Primes dividing primes and 1
+
+theorem prime_not_divides_one (p : Prime) (d : NatDivides (nat_of_prime p) 1) : Empty :=
+  not_isprime_one
+    (transport IsPrime
+      (nat_divides_antisym (nat_of_prime p) 1 d (nat_divides_one_l (nat_of_prime p))) (isprime_prime p))
+
+theorem prime_divides_prime (p q : Prime) (d : NatDivides (nat_of_prime p) (nat_of_prime q)) :
+    nat_of_prime p = nat_of_prime q :=
+  match (isprime_prime q).isprime (nat_of_prime p) d with
+  | inl e => emptyRec _ (not_isprime_one (transport IsPrime e (isprime_prime p)))
+  | inr e => e
+  end
