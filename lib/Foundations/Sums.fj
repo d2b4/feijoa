@@ -196,6 +196,12 @@ def un_inl.{a, b} {A : U a} {B : U b} (s : Sum A B) : is_inl s -> A :=
   | inr y => fun e => emptyRec _ e
   end
 
+def un_inr.{a, b} {A : U a} {B : U b} (s : Sum A B) : is_inr s -> B :=
+  match s return (s0. is_inr s0 -> B) with
+  | inl x => fun e => emptyRec _ e
+  | inr y => fun w => y
+  end
+
 theorem inl_un_inl.{a, b} {A : U a} {B : U b} (s : Sum A B) :
     Pi (w : is_inl s) -> Path (Sum A B) (inl (un_inl s w)) s :=
   match s return (s0. Pi (w : is_inl s0) -> Path (Sum A B) (inl (un_inl s0 w)) s0) with
