@@ -3052,4 +3052,66 @@ r = subprocess.run([feijoa, "check", "--root", "lib", "--timeout-ms", "2000", "-
 assert r.returncode == 0 and '"status":"ok"' in r.stdout, (r.returncode, r.stdout[-300:], r.stderr[-500:])
 PY
 
+echo "  -> [#494] A composition at Bool, Nat, Sum or List computes when its sides do on each face, and stays stuck when one does not"
+c494="$scratch/c494"; mkdir -p "$c494"
+cat > "$c494/Sides.fj" <<'FJ'
+module Sides
+
+theorem nat_split :
+  Path (Path Nat 1 1)
+    (<i> hcom Nat 0 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> 1 | i = 1 -> 1]] 1)
+    (<i> 1) :=
+  <_> <i> 1
+
+theorem bool_split :
+  Path (Path Bool true true)
+    (<i> hcom Bool 0 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> true | i = 1 -> true]] true)
+    (<i> true) :=
+  <_> <i> true
+
+theorem sum_split :
+  Path (Path (Sum Nat Bool) (inl 2) (inl 2))
+    (<i> hcom (Sum Nat Bool) 0 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> inl 2 | i = 1 -> inl 2]] (inl 2))
+    (<i> inl 2) :=
+  <_> <i> inl 2
+
+theorem list_split :
+  Path (Path (List Nat) (cons 1 nil) (cons 1 nil))
+    (<i> hcom (List Nat) 0 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> cons 1 nil | i = 1 -> cons 1 nil]] (cons 1 nil))
+    (<i> cons 1 nil) :=
+  <_> <i> cons 1 nil
+
+-- a side that no `split` writes: `p @ i` is `1` at both ends
+theorem path_side : Pi (p : Path Nat 1 1) ->
+  Path (Path Nat 1 1) (<i> hcom Nat 0 1 [i = 0 \/ i = 1 -> k. p @ i] 1) (<i> 1) :=
+  fun p => <_> <i> 1
+
+-- the composition is at a path type, so its `Nat` side is a `split` applied to a dimension
+theorem square_side :
+  Path (Path (Path Nat 1 1) (<_> 1) (<_> 1))
+    (<j> hcom (Path Nat 1 1) 0 1 [j = 0 \/ j = 1 -> k. split [j = 0 -> <_> 1 | j = 1 -> <_> 1]] (<_> 1))
+    (<j> <_> 1) :=
+  <_> <j> <i> 1
+
+theorem four_faces :
+  Path (Path (Path Nat 2 2) (<_> 2) (<_> 2))
+    (<j> <i> hcom Nat 0 1 [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) -> k.
+        split [i = 0 \/ i = 1 -> split [i = 0 -> 2 | i = 1 -> 2]
+              | j = 0 \/ j = 1 -> split [j = 0 -> 2 | j = 1 -> 2]]] 2)
+    (<j> <i> 2) :=
+  <_> <j> <i> 2
+FJ
+expect_code 0 "" "#494 sides that compute on each face" -- check --json --root lib "$c494/Sides.fj"
+# On i = 1 the side is a path from 1 to 1 that need not be constant.
+cat > "$c494/Stuck.fj" <<'FJ'
+module Stuck
+
+theorem stuck : Pi (p : Path Nat 1 1) ->
+  Path (Path Nat 1 1)
+    (<i> hcom Nat 0 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> 1 | i = 1 -> p @ k]] 1)
+    (<i> 1) :=
+  fun p => <_> <i> 1
+FJ
+expect_code 1 PATH_BOUNDARY_MISMATCH "#494 a side that is a constructor on one face only" -- check --json --root lib "$c494/Stuck.fj"
+
 echo "  -> Boundary and parity tests PASSED."

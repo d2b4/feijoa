@@ -228,6 +228,129 @@ def hasLitArg {d n : Nat} : Tm d n → Bool
   | .natRec _ z _ m => hasLitArg z || hasLitArg m
   | _ => false
 
+/-! ## 1b. Sides of a composition, face by face -/
+
+/-- The types whose constructors composition commutes with: `Bool`, `Nat`, `Sum` and `List`. -/
+inductive DataKind where
+  | bool | nat | sum | list
+
+/-- Whether a term is a constructor of `Bool`, `Nat`, `Sum` or `List`, or a literal. -/
+def isDataIntro {d n : Nat} : Tm d n → Bool
+  | .true | .false | .zero | .natLit _ | .succ _ | .inl _ | .inr _ | .nil | .cons _ _ => true
+  | _ => false
+
+/-- Whether two terms are the same literal. -/
+def sameNatLit {d n : Nat} (t1 t2 : Tm d n) : Bool :=
+  match t1 with
+  | .natLit j => match t2 with
+    | .natLit k => Nat.beq j k
+    | _ => false
+  | _ => false
+
+/-- One constructor form for a term that is `t1` on the face `φ1` and `t2` on the face `φ2`, when
+    both have the same constructor: the arguments are joined by `split`. Equal literals stay
+    whole. The proof that this is right is `joinData_sound`. -/
+def joinData {d n : Nat} (φ1 : Cof d) (t1 : Tm d n) (φ2 : Cof d) (t2 : Tm d n) :
+    DataKind → Option (Tm d n)
+  | .bool =>
+      match t1 with
+      | .true => match t2 with
+        | .true => some .true
+        | _ => none
+      | .false => match t2 with
+        | .false => some .false
+        | _ => none
+      | _ => none
+  | .nat =>
+      if sameNatLit t1 t2 then some t1
+      else match natCanon t1 with
+      | .zero => match natCanon t2 with
+        | .zero => some .zero
+        | _ => none
+      | .succ a => match natCanon t2 with
+        | .succ b => some (.succ (.split φ1 a φ2 b))
+        | _ => none
+      | _ => none
+  | .sum =>
+      match t1 with
+      | .inl a => match t2 with
+        | .inl b => some (.inl (.split φ1 a φ2 b))
+        | _ => none
+      | .inr a => match t2 with
+        | .inr b => some (.inr (.split φ1 a φ2 b))
+        | _ => none
+      | _ => none
+  | .list =>
+      match t1 with
+      | .nil => match t2 with
+        | .nil => some .nil
+        | _ => none
+      | .cons h1 l1 => match t2 with
+        | .cons h2 l2 => some (.cons (.split φ1 h1 φ2 h2) (.split φ1 l1 φ2 l2))
+        | _ => none
+      | _ => none
+
+/-- Whether `Ψ` can unstick a term that is stuck on `Φ`: along the term's spine, `Ψ` picks a branch
+    of a `split`, puts a path at an endpoint, or makes a composition return its cap or side, and
+    `Φ` does not. What `Φ` already decides is followed instead of counted: the side of a nested
+    composition is not in normal form, so a decided `split` can occur there. Counting it tried the
+    faces again at every level of nesting, in exponential time. The answer only decides whether
+    `whnfFacesWith` tries a face, so a wrong `false` leaves a composition stuck and a wrong `true`
+    costs time. -/
+def faceUnsticks {d n : Nat} (Φ Ψ : FaceCtx d) : Tm d n → Bool
+  | .split φ t ψ u =>
+      if entailsDec d Φ φ then faceUnsticks Φ Ψ t
+      else if entailsDec d Φ ψ then faceUnsticks Φ Ψ u
+      else entailsDec d Ψ φ || entailsDec d Ψ ψ
+  | .papp p r =>
+      newlyHolds Φ Ψ (.ceq r .zero) || newlyHolds Φ Ψ (.ceq r .one) || faceUnsticks Φ Ψ p
+  | .fhcom _ r r' φ u b | .com _ r r' φ u b =>
+      newlyHolds Φ Ψ (.ceq r r') || newlyHolds Φ Ψ φ || faceUnsticks Φ Ψ b ||
+        faceUnsticks Φ.dshiftFast Ψ.dshiftFast u
+  | .app f _ => faceUnsticks Φ Ψ f
+  | .fst p | .snd p => faceUnsticks Φ Ψ p
+  | .emptyRec _ t | .boolRec _ t _ _ | .natRec _ _ _ t | .sumRec _ _ _ t | .listRec _ _ _ t
+  | .s1Rec _ _ _ t | .suspRec _ _ _ _ t | .truncRec _ _ _ t | .idRec _ _ _ _ t
+  | .quotRec _ _ _ _ t | .pushoutRec _ _ _ _ t => faceUnsticks Φ Ψ t
+  | .unglue φ _ _ g => newlyHolds Φ Ψ φ || faceUnsticks Φ Ψ g
+  | _ => false
+where
+  /-- `φ` holds on `Ψ` and not on `Φ`. -/
+  newlyHolds (Φ Ψ : FaceCtx d) (φ : Cof d) : Bool := entailsDec d Ψ φ && !entailsDec d Φ φ
+
+/-- The constructor form of `u` on `φ`, found on each disjunct of `φ` and joined by `joinData`;
+    `none` if some disjunct gives no constructor. `u'` is the stuck normal form of `u` on `Φ₀`, the
+    whole face before it was taken apart. Disjuncts that cannot hold are skipped: a boundary such
+    as `i = 0 \/ j = 0` has one after `i` is set to `1`. -/
+def whnfFacesWith {d n : Nat} (w : FaceCtx d → Tm d n → CheckOutcome (Tm d n))
+    (k : DataKind) (Φ₀ Φ : FaceCtx d) (u u' : Tm d n) : Cof d → CheckOutcome (Option (Tm d n))
+  | .cor φ1 φ2 =>
+      if entailsDec d (φ1 :: Φ) .cbot then whnfFacesWith w k Φ₀ Φ u u' φ2
+      else if entailsDec d (φ2 :: Φ) .cbot then whnfFacesWith w k Φ₀ Φ u u' φ1
+      else (whnfFacesWith w k Φ₀ Φ u u' φ1).bind fun
+        | none => .ok none
+        | some u1 => (whnfFacesWith w k Φ₀ Φ u u' φ2).bind fun
+            | none => .ok none
+            | some u2 => .ok (joinData φ1 u1 φ2 u2 k)
+  | φ =>
+      if faceUnsticks Φ₀ (φ :: Φ) u' then
+        (w (φ :: Φ) u).bind fun v => .ok (if isDataIntro v then some v else none)
+      else .ok none
+
+/-- Weak-head normalize the side `u` of a composition at a data type on its face `φ`, with `w` the
+    normalizer. If that gives no constructor and `φ` is a disjunction, look at `u` face by face. A
+    side such as `split [i = 0 -> 1 | i = 1 -> 1]` is stuck on `i = 0 \/ i = 1`, where neither
+    disjunct holds, and computes on each (issue #494). Conversion needs no such step, since it
+    splits the disjunctions of its face context itself. -/
+def whnfSideWith {d n : Nat} (w : FaceCtx d → Tm d n → CheckOutcome (Tm d n))
+    (k : DataKind) (Φ : FaceCtx d) (u : Tm d n) (φ : Cof d) : CheckOutcome (Tm d n) :=
+  (w (φ :: Φ) u).bind fun u' =>
+    match φ with
+    | .cor φ1 φ2 =>
+        if isDataIntro u' then .ok u'
+        else (whnfFacesWith w k (.cor φ1 φ2 :: Φ) Φ u u' (.cor φ1 φ2)).bind fun v => .ok (v.getD u')
+    | _ => .ok u'
+
 /-- The tube `u` of a composition on `φ`, or `abort` if `φ` cannot hold under `Φ`, as in every
     `coe`. The `Glue` rule copies its tube twice into the tube of the composition in the base, so
     without this a tube that no face can reach doubles in size with each nested `Glue`, and a
@@ -540,7 +663,7 @@ mutual
                       if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                         whnfTm fuel unfoldConst S Φ Γ (.inl (.com A0 r r' φ .abort b0))
                       else
-                        (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                        (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                           match u' with
                           | .inl u0 => whnfTm fuel unfoldConst S Φ Γ (.inl (.com A0 r r' φ u0 b0))
                           | _ => fallback ()
@@ -548,7 +671,7 @@ mutual
                       if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                         whnfTm fuel unfoldConst S Φ Γ (.inr (.com B0 r r' φ .abort b0))
                       else
-                        (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                        (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                           match u' with
                           | .inr u0 => whnfTm fuel unfoldConst S Φ Γ (.inr (.com B0 r r' φ u0 b0))
                           | _ => fallback ()
@@ -565,7 +688,7 @@ mutual
                       if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                         .ok .nil
                       else
-                        (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                        (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .list Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                           match u' with
                           | .nil => .ok .nil
                           | _ => fallback ()
@@ -573,7 +696,7 @@ mutual
                       if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                         whnfTm fuel unfoldConst S Φ Γ (.cons (.com A0 r r' φ .abort bh) (.com (.list A0) r r' φ .abort bt))
                       else
-                        (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                        (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .list Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                           match u' with
                           | .cons uh ut =>
                               whnfTm fuel unfoldConst S Φ Γ (.cons (.com A0 r r' φ uh bh) (.com (.list A0) r r' φ ut bt))
@@ -597,7 +720,7 @@ mutual
                     if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                       .ok .true
                     else
-                      (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                      (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .bool Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match u' with
                         | .true => .ok .true
                         | _ => .ok (.fhcom .bool r r' φ u b)
@@ -605,7 +728,7 @@ mutual
                     if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                       .ok .false
                     else
-                      (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                      (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .bool Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match u' with
                         | .false => .ok .false
                         | _ => .ok (.fhcom .bool r r' φ u b)
@@ -621,7 +744,7 @@ mutual
                     if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                       .ok .zero
                     else
-                      (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                      (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .nat Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match natCanon u' with
                         | .zero => .ok .zero
                         | _ => .ok (.fhcom .nat r r' φ u b)
@@ -629,7 +752,7 @@ mutual
                     if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                       whnfTm fuel unfoldConst S Φ Γ (.succ (.fhcom .nat r r' φ .abort b0))
                     else
-                      (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                      (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .nat Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match natCanon u' with
                         | .succ u0 => whnfTm fuel unfoldConst S Φ Γ (.succ (.fhcom .nat r r' φ u0 b0))
                         | _ => .ok (.fhcom .nat r r' φ u b)
@@ -641,7 +764,7 @@ mutual
                     if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                       whnfTm fuel unfoldConst S Φ Γ (.inl (.com A0.dshiftFast r r' φ .abort b0))
                     else
-                      (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                      (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match u' with
                         | .inl u0 => whnfTm fuel unfoldConst S Φ Γ (.inl (.com A0.dshiftFast r r' φ u0 b0))
                         | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b)
@@ -649,7 +772,7 @@ mutual
                     if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                       whnfTm fuel unfoldConst S Φ Γ (.inr (.com B0.dshiftFast r r' φ .abort b0))
                     else
-                      (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                      (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match u' with
                         | .inr u0 => whnfTm fuel unfoldConst S Φ Γ (.inr (.com B0.dshiftFast r r' φ u0 b0))
                         | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b)
@@ -661,7 +784,7 @@ mutual
                     if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                       .ok .nil
                     else
-                      (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                      (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .list Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match u' with
                         | .nil => .ok .nil
                         | _ => .ok (.fhcom (.list A0) r r' φ u b)
@@ -669,7 +792,7 @@ mutual
                     if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                       whnfTm fuel unfoldConst S Φ Γ (.cons (.com A0.dshiftFast r r' φ .abort bh) (.fhcom (.list A0) r r' φ .abort bt))
                     else
-                      (whnfTm fuel true S (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast u).bind fun u' =>
+                      (whnfSideWith (fun Φ' t => whnfTm fuel true S Φ' Γ.dshiftFast t) .list Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match u' with
                         | .cons uh ut =>
                             whnfTm fuel unfoldConst S Φ Γ (.cons (.com A0.dshiftFast r r' φ uh bh) (.fhcom (.list A0) r r' φ ut bt))
