@@ -982,6 +982,14 @@ if errors:
         print(f"  - {e}", file=sys.stderr)
     sys.exit(1)
 PY
+# The build makes feijoa, and so every result of a .fj target, only if Lean accepted the proofs that its
+# checker is sound (docs/design/specification.md). Building the proofs above does not show that.
+waits=$(bash scripts/bazel.sh query --noshow_progress 'somepath(//:feijoa, //:Feijoa.Audit)' 2> /dev/null)
+[ -n "$waits" ] || { echo "PROOF DEPENDENCY FAILED: //:feijoa is built without waiting for //:Feijoa.Audit" >&2; exit 1; }
+users=$(bash scripts/bazel.sh query --noshow_progress \
+  'same_pkg_direct_rdeps(//:feijoa-unproved)' 2> /dev/null) # Other packages can't see it.
+[ -z "$users" ] || { echo "PROOF DEPENDENCY FAILED: these targets use //:feijoa-unproved:" $users >&2; exit 1; }
+echo "    OK: //:feijoa waits for //:Feijoa.Audit, and no target uses //:feijoa-unproved"
 # The call-by-value trap gate (#388): the probe's default-mode findings from the kernel,
 # validator and elaborator roots must match the pinned `cbvProbeAllow` in tools/EnvAudit.lean.
 # With it, the self-tests of these gates (scripts/test-verify-gates.sh). Bazel reuses a pass of either

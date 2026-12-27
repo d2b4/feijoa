@@ -8,6 +8,7 @@ This is Feijoa's only build, with rules written for this repository. The check b
 
 ```sh
 bazel build //:feijoa                        # the program: .bazel/bin/bin/feijoa
+bazel build //:feijoa-unproved               # the same, without waiting for the proofs that its checker is sound
 bazel build //:Feijoa.Kernel.Conv            # one module and what it imports
 bazel test //...                             # everything: Lean, unit tests, audits, every .fj module of lib/ and examples/, extraction
 bazel build //examples:Surface.LoopSpace          # check one .fj module; //lib:modules checks the library
@@ -19,6 +20,8 @@ bazel build --output_groups=log //:Feijoa.Audit   # the #print axioms report: .b
 bazel query 'rdeps(//:Feijoa + //:Main, //:Feijoa.Syntax.Cof)'  # the Lean modules that an edit can reach
 bazel query 'rdeps(//lib:all + //examples:all, //lib:Foundations.Logic)'  # the same for .fj modules
 ```
+
+While a change to the checker leaves a proof broken, `//:feijoa` does not build, and neither does any `.fj` target. To try the changed checker on the library, build `//:feijoa-unproved` and run `python3 scripts/verify_lib.py --feijoa-bin .bazel/bin/bin/feijoa-unproved`.
 
 To share finished work between clones and worktrees, put this in `.bazelrc.user`, which Git ignores:
 
