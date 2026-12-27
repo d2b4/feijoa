@@ -63,9 +63,9 @@ private theorem eraseSpan_map_idem (ss : List V2ImportSpec) :
 
 theorem elabV2DeclDrained_specs_congr {fuel : Nat} {mod : ModName} {ss1 ss2 : List V2ImportSpec}
     (h : ss1.map V2ImportSpec.eraseSpan = ss2.map V2ImportSpec.eraseSpan)
-    (globals : List GlobalInfo) (d : V2Decl) (allowHoles eager : Bool) :
-    elabV2DeclDrained fuel mod ss1 globals d allowHoles eager =
-      elabV2DeclDrained fuel mod ss2 globals d allowHoles eager := by
+    (globals : List GlobalInfo) (d : V2Decl) (allowHoles eager annotate : Bool) :
+    elabV2DeclDrained fuel mod ss1 globals d allowHoles eager annotate =
+      elabV2DeclDrained fuel mod ss2 globals d allowHoles eager annotate := by
   have hMods := impSpecs_mods_of_eraseSpan h
   unfold elabV2DeclDrained
   rw [hMods, h]
@@ -77,8 +77,12 @@ theorem elabV2DeclCore_specs_congr {fuel : Nat} {mod : ModName} {ss1 ss2 : List 
   have hMods := impSpecs_mods_of_eraseSpan h
   have hR : ∀ env, resolveStructMetaParentsSpecs env mod ss1 = resolveStructMetaParentsSpecs env mod ss2 :=
     fun _ => funext (resolveStructMetaParentsSpecs_congr h)
-  unfold elabV2DeclCore v2DeclGlobalInfo
-  rw [elabV2DeclDrained_specs_congr h, hMods, hR]
+  have hEmit : emitV2Decl fuel mod ss1 globals d = emitV2Decl fuel mod ss2 globals d := by
+    funext r
+    unfold emitV2Decl v2DeclGlobalInfo
+    rw [hMods, hR]
+  unfold elabV2DeclCore
+  simp only [elabV2DeclDrained_specs_congr h, hEmit]
 
 /-- A successful `elabV2Decl` depends on the import specs only up to spans. -/
 theorem elabV2Decl_specs_congr {fuel : Nat} {mod : ModName} {ss1 ss2 : List V2ImportSpec}

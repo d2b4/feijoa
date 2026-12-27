@@ -556,83 +556,6 @@ def isUnsolvedTypeMeta : ETm → Bool
   | .unOp .el (.emeta _ _ _) => true
   | _ => false
 
-/-- Check whether `ETm` is checking-only in `V1` `Kernel/Check.lean` (`bidir`). -/
-def isCheckingOnlyETm : ETm → Bool
-  | .binOp .pair _ _ | .unOp .inl _ | .unOp .inr _ | .leaf .nil | .binOp .cons _ _
-  | .leaf .north | .leaf .south | .merid _ _
-  | .unOp .inTrunc _ | .squash _ _ _ | .idIn _ _
-  | .unOp .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _
-  | .unOp .inlP _ | .unOp .inrP _ | .glueP _ _ _ _
-  | .plam _ _ | .leaf .abort | .split _ _ _ _ => true
-  | _ => false
-
-/-- Issue #432: a head the kernel may fail to infer: a lambda, whose body may be checking-only,
-    or a checking-only form. -/
-def isUninferableHead : ETm → Bool
-  | .lam _ _ _ => true
-  | t => isCheckingOnlyETm t
-
-/-- Issue #432: whether `t` has an elimination (`app`, `fst`, `snd`, `@`) of an
-    `isUninferableHead` term, such as `(fun (x : A) => (a, b)) u`. Such a subterm is well typed,
-    but it is not one the kernel can always infer where a metavariable's solution is emitted. -/
-def ETm.hasCheckRedex (t : ETm) : Bool :=
-  match t with
-  | .leaf _ => false
-  | .unOp op a =>
-      (match op with | .fst | .snd => isUninferableHead a | _ => false) || a.hasCheckRedex
-  | .binOp op a b =>
-      (match op with | .app => isUninferableHead a | _ => false) || a.hasCheckRedex || b.hasCheckRedex
-  | .lvar _ => false
-  | .loop _ => false
-  | .merid a _ => a.hasCheckRedex
-  | .squash x y _ => x.hasCheckRedex || y.hasCheckRedex
-  | .pi _ _ A B => A.hasCheckRedex || B.hasCheckRedex
-  | .sigma _ A B => A.hasCheckRedex || B.hasCheckRedex
-  | .pathP _ A a0 a1 => A.hasCheckRedex || a0.hasCheckRedex || a1.hasCheckRedex
-  | .cPi _ a b => a.hasCheckRedex || b.hasCheckRedex
-  | .cSigma _ a b => a.hasCheckRedex || b.hasCheckRedex
-  | .cPathP _ a a0 a1 => a.hasCheckRedex || a0.hasCheckRedex || a1.hasCheckRedex
-  | .id A a0 a1 => A.hasCheckRedex || a0.hasCheckRedex || a1.hasCheckRedex
-  | .cId a a0 a1 => a.hasCheckRedex || a0.hasCheckRedex || a1.hasCheckRedex
-  | .idIn _ p => p.hasCheckRedex
-  | .quot A _ _ R => A.hasCheckRedex || R.hasCheckRedex
-  | .cQuot a _ _ r => a.hasCheckRedex || r.hasCheckRedex
-  | .quotEq a0 a1 rel _ => a0.hasCheckRedex || a1.hasCheckRedex || rel.hasCheckRedex
-  | .quotTrunc x y p q _ _ => x.hasCheckRedex || y.hasCheckRedex || p.hasCheckRedex || q.hasCheckRedex
-  | .pushout A B C f g => A.hasCheckRedex || B.hasCheckRedex || C.hasCheckRedex || f.hasCheckRedex || g.hasCheckRedex
-  | .cPushout a b c f g => a.hasCheckRedex || b.hasCheckRedex || c.hasCheckRedex || f.hasCheckRedex || g.hasCheckRedex
-  | .glueP f g c _ => f.hasCheckRedex || g.hasCheckRedex || c.hasCheckRedex
-  | .lam _ A body => A.hasCheckRedex || body.hasCheckRedex
-  | .plam _ body => body.hasCheckRedex
-  | .papp p _ => isUninferableHead p || p.hasCheckRedex
-  | .split _ t _ u => t.hasCheckRedex || u.hasCheckRedex
-  | .glue _ T e B => T.hasCheckRedex || e.hasCheckRedex || B.hasCheckRedex
-  | .cGlue _ t e b => t.hasCheckRedex || e.hasCheckRedex || b.hasCheckRedex
-  | .glueTm _ T e t B a => T.hasCheckRedex || e.hasCheckRedex || t.hasCheckRedex || B.hasCheckRedex || a.hasCheckRedex
-  | .unglue _ e B g => e.hasCheckRedex || B.hasCheckRedex || g.hasCheckRedex
-  | .com _ A _ _ _ _ t b => A.hasCheckRedex || t.hasCheckRedex || b.hasCheckRedex
-  | .fhcom A _ _ _ _ t b => A.hasCheckRedex || t.hasCheckRedex || b.hasCheckRedex
-  | .coe _ A _ _ b => A.hasCheckRedex || b.hasCheckRedex
-  | .coeSusp _ A _ _ b => A.hasCheckRedex || b.hasCheckRedex
-  | .coeTrunc _ A _ _ b => A.hasCheckRedex || b.hasCheckRedex
-  | .coeId _ A a0 a1 _ _ b => A.hasCheckRedex || a0.hasCheckRedex || a1.hasCheckRedex || b.hasCheckRedex
-  | .coeQuot _ A _ _ R _ _ b => A.hasCheckRedex || R.hasCheckRedex || b.hasCheckRedex
-  | .coePushout _ A B C f g _ _ b => A.hasCheckRedex || B.hasCheckRedex || C.hasCheckRedex || f.hasCheckRedex || g.hasCheckRedex || b.hasCheckRedex
-  | .hcom A _ _ _ _ t b => A.hasCheckRedex || t.hasCheckRedex || b.hasCheckRedex
-  | .emptyRec _ C u => C.hasCheckRedex || u.hasCheckRedex
-  | .boolRec _ C u u0 u1 => C.hasCheckRedex || u.hasCheckRedex || u0.hasCheckRedex || u1.hasCheckRedex
-  | .natRec _ C z _ _ s u => C.hasCheckRedex || z.hasCheckRedex || s.hasCheckRedex || u.hasCheckRedex
-  | .sumRec _ C _ u0 _ v u => C.hasCheckRedex || u0.hasCheckRedex || v.hasCheckRedex || u.hasCheckRedex
-  | .listRec _ C z _ _ _ col xs => C.hasCheckRedex || z.hasCheckRedex || col.hasCheckRedex || xs.hasCheckRedex
-  | .s1Rec _ C b _ l sc => C.hasCheckRedex || b.hasCheckRedex || l.hasCheckRedex || sc.hasCheckRedex
-  | .suspRec _ C nT sT _ _ m sc => C.hasCheckRedex || nT.hasCheckRedex || sT.hasCheckRedex || m.hasCheckRedex || sc.hasCheckRedex
-  | .truncRec _ C _ f sq sc => C.hasCheckRedex || f.hasCheckRedex || sq.hasCheckRedex || sc.hasCheckRedex
-  | .idRec _ _ C A a0 d e => C.hasCheckRedex || A.hasCheckRedex || a0.hasCheckRedex || d.hasCheckRedex || e.hasCheckRedex
-  | .quotRec _ C _ f eq tr sc => C.hasCheckRedex || f.hasCheckRedex || eq.hasCheckRedex || tr.hasCheckRedex || sc.hasCheckRedex
-  | .pushoutRec _ M _ fl _ fr _ _ fg sc => M.hasCheckRedex || fl.hasCheckRedex || fr.hasCheckRedex || fg.hasCheckRedex || sc.hasCheckRedex
-  | .emeta _ _ _ => false
-termination_by structural t
-
 /-- Active structural self-recursion context inside a `match` on `Nat` or `List`. -/
 structure ActiveRec where
   scrutName : Name
@@ -2044,11 +1967,11 @@ mutual
               match instArg?, tyW with
               | some e, .pi .inst _ A B => do
                   let (st3, e', _) ← elabV2Term fuel env dctx Φ lctx st2 e (some A)
-                  finApp st3 (.binOp .app f'' e') (B.tsubst1 0 e')
+                  finApp st3 (.binOp .app f'' e') (B.tsubst1 0 (st3.annotateArg e' A))
               | some _, .pi _ _ _ _ => .error (.misplacedInstArg env.mod env.decl env.span)
               | none, .pi _ _ A B => do
                   let (st3, u', _) ← elabV2Term fuel env dctx Φ lctx st2 u (some A)
-                  finApp st3 (.binOp .app f'' u') (B.tsubst1 0 u')
+                  finApp st3 (.binOp .app f'' u') (B.tsubst1 0 (st3.annotateArg u' A))
               | _, _ => .error (.expectedPi env.mod env.decl env.span)
         -- Path lambda
         | .plam i body =>
@@ -3486,7 +3409,8 @@ structure V2DeclElab where
     declaration's shape, the body (`elabV2DeclBody`), the instance-slot round and the drains. The
     two differ only in `allowHoles` and in what they do with the result. -/
 def elabV2DeclDrained (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec)
-    (globals : List GlobalInfo) (d : V2Decl) (allowHoles eager : Bool) : Except V2ElabErr V2DeclElab := do
+    (globals : List GlobalInfo) (d : V2Decl) (allowHoles eager : Bool) (annotate : Bool := false) :
+    Except V2ElabErr V2DeclElab := do
   if fuel == 0 then
     .error (.outOfFuel mod d.name d.span)
   else do
@@ -3506,7 +3430,7 @@ def elabV2DeclDrained (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec
         explicitParams := [], allParams := [], atBodyRoot := false, activeRec? := none }
     let env : ElabEnv :=
       { envTy with explicitParams := expParams, allParams := allParams, atBodyRoot := true }
-    let initSt : ElabState := { allowHoles := allowHoles, eagerSameHead := eager }
+    let initSt : ElabState := { allowHoles := allowHoles, eagerSameHead := eager, annotate := annotate }
     let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] initSt
     let (st2, retTy') ← elabV2Type astFuel envTy [] [] lctx st1 d.retTy
     checkInstanceDeclShape envTy d lctx st2 retTy'
@@ -3535,27 +3459,47 @@ def v2DeclGlobalInfo (mod : ModName) (impSpecs : List V2ImportSpec) (globals : L
     structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs),
     isInstance := d.isInstance }
 
-/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry
-    (`elabV2Decl` adds the import hint). -/
-def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
-    (d : V2Decl) (eager : Bool := false) : Except V2ElabErr (SDecl × GlobalInfo) := do
-  let r ← elabV2DeclDrained fuel mod impSpecs globals d false eager
+/-- The canonical `V1` `SDecl` and the `GlobalInfo` entry of an elaborated declaration, and whether
+    the kernel will refuse it for a term whose type cannot be inferred
+    (`ETm.hasUninferableElim`). -/
+def emitV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
+    (d : V2Decl) (r : V2DeclElab) : Except V2ElabErr ((SDecl × GlobalInfo) × Bool) := do
   let impMods := impSpecs.map (·.mod)
   let fullTyZ ← (zonk fuel r.st r.fullTy).toExcept mod d.name d.span
   let fullTyEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullTyZ).toExcept mod d.name d.span
   let fullTyS ← etmToSExpr fuel mod d.name d.span r.st [] [] fullTyEmit
-  let (bodyS?, bodyZ?) ←
+  let (bodyS?, bodyZ?, bodyRefused) ←
     match r.body? with
-    | none => .ok (none, none)
+    | none => .ok (none, none, false)
     | some fullB => do
         let fullBZ ← (zonk fuel r.st fullB).toExcept mod d.name d.span
         let fullBEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullBZ).toExcept mod d.name d.span
         let fullBS ← etmToSExpr fuel mod d.name d.span r.st [] [] fullBEmit
-        .ok (some fullBS, some fullBZ)
+        .ok (some fullBS, some fullBZ, fullBEmit.hasUninferableElim)
   let sdecl : SDecl :=
     { span := d.span, kind := d.kind, name := d.name, levelParams := d.levelParams,
       ty := fullTyS, body := bodyS? }
-  .ok (sdecl, v2DeclGlobalInfo mod impSpecs globals d fullTyZ bodyZ?)
+  .ok ((sdecl, v2DeclGlobalInfo mod impSpecs globals d fullTyZ bodyZ?),
+    fullTyEmit.hasUninferableElim || bodyRefused)
+
+/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry
+    (`elabV2Decl` adds the import hint).
+
+    When the result has a term that the kernel would refuse to infer, elaborate again with
+    `ElabState.annotate` set, and take that result if it has none (issue #473). The first result
+    stands for every other declaration, so nothing the kernel accepts is elaborated differently. -/
+def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
+    (d : V2Decl) (eager : Bool := false) : Except V2ElabErr (SDecl × GlobalInfo) := do
+  let run (annotate : Bool) : Except V2ElabErr ((SDecl × GlobalInfo) × Bool) := do
+    emitV2Decl fuel mod impSpecs globals d
+      (← elabV2DeclDrained fuel mod impSpecs globals d false eager annotate)
+  let (plain, refused) ← run false
+  if !refused then .ok plain
+  else
+    match run true with
+    | .ok (annotated, false) => .ok annotated
+    | .error (.outOfFuel m n sp) => .error (.outOfFuel m n sp)
+    | _ => .ok plain
 
 /-- Elaborate with the first-order approximation deferred (Issue #12); if that fails, elaborate again with
     the guess made at once, as before #12 (`ElabState.eagerSameHead`). A declaration that the eager

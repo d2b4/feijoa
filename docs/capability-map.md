@@ -61,7 +61,7 @@ Tracked in [pocs.md](pocs.md). Update state to `in-progress`, `concluded (<link 
 
 ## 4. Open defects
 
-This table lists **currently open, narrowed, or partially mitigated** defects. Closed defects (`D1`–`D9`, `D11`–`D19`, `#98`, `#221`, `#230`, `#252`, `#258`, `#261`, `#427`, `#428`, `#432`, `#471`) are archived with their regression checks in [defect-history.md](defect-history.md).
+This table lists **currently open, narrowed, or partially mitigated** defects. Closed defects (`D1`–`D9`, `D11`–`D19`, `#98`, `#221`, `#230`, `#252`, `#258`, `#261`, `#427`, `#428`, `#432`, `#471`, `#473`) are archived with their regression checks in [defect-history.md](defect-history.md).
 
 | Defect | Who is affected, and how | State | Regression check / Notes |
 | --- | --- | --- | --- |
@@ -71,7 +71,6 @@ This table lists **currently open, narrowed, or partially mitigated** defects. C
 | **#231 / #235 Explicit argument filling an implicit slot via non-head global** | Anyone relying on the validator to catch an elaborator bug when a global with implicit binders is reached through a bare global, `let`, or annotation (`#235`). | **Narrowed (#231); open (#235).** `noImpApp` rejects implicit-headed global applications; non-head paths (`#235`) are left as free positions until honest input reaches them. | `FeijoaTests/V2/Recent.lean` §63 |
 | **#236 Annotated or local implicit-Pi global applied to an argument is rejected** | Authors applying a global annotated with a non-leading implicit binder, a local binder with an implicit-Pi type, or a multi-use typed `let` of one. With `g` a global of that type, `(g : Pi (b : Bool) -> Pi {A : U 0} -> El A -> El A) true false` fails. | **Narrowed (2026-12-12).** Leading implicits on `(e : T)` work (`V2Matches.annImplicits`); non-leading implicits and local implicit-Pi binders still fail `V2_BODY_MISMATCH`. Only valid input is rejected. | `FeijoaTests/V2/Recent.lean` §67 |
 | **#407 Instance slot filled with another class of the same layout** | Authors using ADR-19 instance arguments where two visible classes share a field layout, such as `IsMeetSemiLattice` and `IsJoinSemiLattice` in `Hierarchy.Lattice`. | **Fixed in instance search (`instOfClass`, 2026-12-20); narrowed gap open.** A slot solved by unification *before* search can still take a same-layout class (`solvedDecl`), and `V2InstFill` in the validator does not compare class names. The kernel still checks types, so no false theorem is accepted. | `FeijoaTests/V2/InstanceClassName.lean`; `FeijoaTests/V2/InstanceDeclared.lean` |
-| **#473 An implicit argument solved from a type family applied to a constructor reaches the kernel unfolded** | Authors who use a `match`-defined type family at a constructor, such as `InList x (cons k nil)`, and leave a type argument implicit. With `def Has (l : List Nat) : U 0 := match l return (_. U 0) with \| nil => Empty \| cons b m => Sum (Has m) Nat end` and `def pe {A : U 0} (f : A -> Nat) : Nat := 0`, `pe f` for `f : Has (cons k nil) -> Nat` is refused with `CANNOT_INFER`. Only a correct declaration is refused. | **Open** (2026-12-27). Workaround: write the argument, `@pe (Has (cons k nil)) f`, as `inlist_singleton` and `inlist_seq` in `lib/Hierarchy/ListSeq.fj` do. | None yet |
 
 ### Standing limits
 
