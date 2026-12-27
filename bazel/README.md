@@ -4,7 +4,7 @@ This builds everything that Lake builds, from the same sources, with rules writt
 
 ## Use
 
-`bash scripts/bazel.sh` downloads the Bazel that `.bazelversion` names, checks its hash, and runs it; `bazel` below stands for that. [Bazelisk](https://github.com/bazelbuild/bazelisk) reads the same file and works too. Bazel downloads Lean itself, so Elan is not needed.
+`bash scripts/bazel.sh` downloads the Bazel that `.bazelversion` names, checks its hash, and runs it; `bazel` below stands for that. [Bazelisk](https://github.com/bazelbuild/bazelisk) works too, as in `bazelisk test //...`: it reads the same version file, and [.bazeliskrc](../.bazeliskrc) has it download from the same place. Only `scripts/bazel.sh` checks the download against a pinned hash. Bazel downloads Lean itself, so Elan is not needed.
 
 ```sh
 bazel build //:feijoa                        # the program: .bazel/bin/bin/feijoa
