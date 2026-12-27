@@ -1,5 +1,5 @@
 import Feijoa.Kernel.Check.Defs
-import Feijoa.Frontend.Resolve.Elab.Defs
+import Feijoa.Frontend.Resolve.Elab.Visible
 
 namespace Feijoa.Frontend
 
@@ -160,7 +160,8 @@ def checkOneDecl (fuel : Nat) (curMod : ModName) (impMods : List ModName)
   if hasDecl st.syms curMod sd.name then
     .error (.duplicateDecl sd.span curMod sd.name)
   else do
-    let coreDecl ← (elabDecl st.syms curMod impMods sd).mapError (.inModule curMod)
+    let coreDecl ←
+      (elabDecl (visibleSyms st.syms curMod impMods) curMod impMods sd).mapError (.inModule curMod)
     match checkDecl fuel st.sig coreDecl with
     | .error kerr => .error (.kernelError sd.span curMod sd.name kerr)
     | .outOfFuel stage => .error (.kernelOutOfFuel sd.span curMod sd.name stage)

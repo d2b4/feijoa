@@ -46,8 +46,6 @@ if re.search(r'(?m)\bwarning:', out):
 # Theorems explicitly permitted to carry Lean 4.36.0 Init UTF-8 String Classical.choice (ADR-05).
 CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.checkV2Files_sound",
-    # Same kind of String wrapper, for the hint-assisted checker (2026-11-26 review, defect D6)
-    "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
     # `feijoa extract --run` composed with the theorem above; owner decision 2026-12-19 (issue #386)
     "Feijoa.CLI.runExtracted_extractV2FromFiles_sound",
@@ -349,7 +347,6 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.decodeArgsChars_encodeArgsChars",
     # F1/F2/V2 CLI boundary
     "Feijoa.CLI.checkV2Files_sound",
-    "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
     # `feijoa extract --run` (issue #216): the in-process evaluation of an extracted entry
     "Feijoa.CLI.runExtracted_ok",
@@ -468,8 +465,8 @@ PRODUCTION_ENTRY_THEOREMS = {
 }
 # Entry points that never report acceptance on their own (goal display re-checks via checkV2Files).
 NON_ACCEPTING_ENTRY_POINTS = {"inspectV2FileGoals"}
-# Main.lean must not name a hinted checker (`checkV2FilesWithHints`, `checkV2FilesWithHintsStrict`,
-# `V2.checkV2CharModulesWithHints…`, …). A hint that passes the validator can still choose what is
+# Main.lean must not name a hinted checker (`V2.checkV2CharModulesWithHints`,
+# `V2.checkV2CharModulesWithHintsStrict`, …). A hint that passes the validator can still choose what is
 # checked (issues #154, #225). The raw source is searched, comments and strings included, so no
 # spelling of the call escapes the rule.
 HINTED_CHECKER_RE = re.compile(r'[A-Za-z0-9_.]*WithHints[A-Za-z0-9_]*')

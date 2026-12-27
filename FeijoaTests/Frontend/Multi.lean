@@ -50,4 +50,14 @@ set_option maxHeartbeats 800000 in
      | .error _ => ([], 0)) =
       ([modName ["Examples", "NatBase"], modName ["Examples", "NatClient"]], 8)
 
+/-! ## Visible symbols
+
+`elabDecl_visibleSyms` would also hold if `visibleSyms` kept every entry, so this checks that it
+drops those of modules that are not imported. -/
+
+#guard
+  let entry (m : String) : SymEntry := ⟨[m.toList], "x".toList, 0, .defDecl⟩
+  visibleSyms ([entry "Own", entry "Other", entry "Imported"]) ["Own".toList] [["Imported".toList]] ==
+    [entry "Own", entry "Imported"]
+
 end Feijoa.Frontend.Tests

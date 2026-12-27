@@ -47,31 +47,5 @@ theorem checkV2Files_sound
       subst hMap
       exact ⟨src, rfl, hP⟩
 
-/-- **Hint-assisted `V2` file-checking soundness.** No command calls
-    `checkV2FilesWithHintsStrict`: a hint can choose the core term where `V2ModsMatch` leaves it
-    free (issues #154, #225). The tests use it to hand the validator core modules that the
-    elaborator would not produce.
-    Whatever the (untrusted) hints are, an accepted run establishes the same seven clauses as
-    `checkV2Files_sound`, stated over the character view `filesToCharMap files` of the caller's
-    files so the theorem stays within `[propext, Quot.sound]` (ADR-05). -/
-theorem checkV2FilesWithHintsStrict_sound
-    {files : ModulePath → Option String} {hints : ModName → Option SModule}
-    {root : ModulePath} {fuel : Nat} {report : V2.CheckV2Report}
-    (h : checkV2FilesWithHintsStrict files hints root fuel = .ok report) :
-    V2.V2ModuleGraphValid (filesToCharMap files) (pathToModName root) report.v2Modules ∧
-    (∀ m ∈ report.v2Modules, ∃ cs, filesToCharMap files m.name = some cs ∧
-      V2.ParsesV2CharSource cs m) ∧
-    V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
-    (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls report.v1Report.modules ∧
-     report.v1Report.sig.len = report.v1Report.decls.length) ∧
-    (∀ cd ∈ report.v1Report.decls,
-      report.v1Report.sig.lookup cd.declId = some cd.core ∧
-      ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-      (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-    SigWf report.v1Report.sig ∧
-    (AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
-     ∀ cd ∈ report.v1Report.decls, cd.assumptions = lookupAssumptions report.v1Report.ledger cd.declId) :=
-  V2.checkV2CharModulesWithHintsStrict_sound h
-
 
 end Feijoa.CLI

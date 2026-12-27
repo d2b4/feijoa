@@ -166,6 +166,7 @@ theorem checkOneDecl_eraseSpans {fuel : Nat} {curMod : ModName} {impMods : List 
   obtain ⟨hRev, rfl, rfl, rfl⟩ := hSt
   unfold checkOneDecl at h ⊢
   dsimp only at h ⊢
+  rw [elabDecl_visibleSyms] at h ⊢
   split at h
   · cases h
   · split

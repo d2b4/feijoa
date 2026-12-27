@@ -143,8 +143,8 @@ with tempfile.TemporaryDirectory() as tmp:
         expect_fail(run_gate4(troot, make_audit_out()),
                     f"Main.lean calls entry point '{sibling}' with no theorem in PRODUCTION_ENTRY_THEOREMS",
                     f"unpinned extract --run sibling {sibling}")
-    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesWithHintsStrict\n")
-    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'checkV2FilesWithHintsStrict'",
+    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := V2.checkV2CharModulesWithHintsStrict\n")
+    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",
                 "the command line calls a hinted checker (#154, #225)")
     (troot / "Main.lean").write_text(orig_main + '\ndef planted (f : String) := (f == "--x", V2.checkV2CharModulesWithHintsStrict)\n')
     expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",

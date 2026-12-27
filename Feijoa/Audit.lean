@@ -2704,31 +2704,6 @@ example :
           hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog :=
   @Feijoa.CLI.extractV2FromFiles_sound
 
-example :
-    ∀ {files : Feijoa.CLI.ModulePath → Option String}
-      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
-      {root : Feijoa.CLI.ModulePath} {fuel : Nat}
-      {report : Feijoa.Frontend.V2.CheckV2Report},
-      Feijoa.CLI.checkV2FilesWithHintsStrict files hints root fuel = .ok report →
-      Feijoa.Frontend.V2.V2ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
-        (Feijoa.CLI.pathToModName root) report.v2Modules ∧
-      (∀ m ∈ report.v2Modules, ∃ cs, Feijoa.CLI.filesToCharMap files m.name = some cs ∧
-        Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
-      Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
-      (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
-        Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
-       report.v1Report.sig.len = report.v1Report.decls.length) ∧
-      (∀ cd ∈ report.v1Report.decls,
-        report.v1Report.sig.lookup cd.declId = some cd.core ∧
-        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-        (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-      Feijoa.Rules.SigWf report.v1Report.sig ∧
-      (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
-       ∀ cd ∈ report.v1Report.decls,
-         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
-  @Feijoa.CLI.checkV2FilesWithHintsStrict_sound
-
-#print axioms Feijoa.CLI.checkV2FilesWithHintsStrict_sound
 #print axioms Feijoa.CLI.checkV2Files_sound
 #print axioms Feijoa.CLI.extractV2FromFiles_sound
 

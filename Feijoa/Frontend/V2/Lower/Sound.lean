@@ -86,7 +86,7 @@ theorem checkV2CharModules_sound {files : ModName → Option (List Char)} {root 
           rw [← hModsEq] at hMatch hCov hElab
           exact ⟨hGraph, hParse, hMatch, hCov, hElab, hSig, hAssump⟩
 
-/-- **Hint-Assisted `V2` Hint-Revalidation Soundness (`V3`, ADR-16, strictly `[propext, Quot.sound]`):**
+/-- **Hint-Assisted `V2` Revalidation Soundness (`V3`, ADR-16, strictly `[propext, Quot.sound]`):**
     Universally over ANY untrusted `hints : ModName → Option SModule` (including arbitrary
     corrupted or adversarially tampered ones), `checkV2CharModulesWithHints` guarantees
     the exact same 7 clauses as `checkV2CharModules_sound`. -/

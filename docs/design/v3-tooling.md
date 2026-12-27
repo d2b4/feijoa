@@ -4,7 +4,7 @@
 
 This document specifies Feijoa's **Phase 7b (`V3`)** interactive tooling ([ADR-16](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture)):
 
-1. **Verified incremental prefix resumption** (`checkSModules_resume_sound` and `checkDeclPrefix_resume_sound` in `Feijoa/Frontend/Resolve/Check.lean`) and **hint-assisted checking** (`checkV2CharModulesWithHints_sound` in `Feijoa/Frontend/V2/Lower.lean`, which only the tests use, §2.1), all strictly within **`[propext, Quot.sound]`** and pinned in `Feijoa/Audit.lean` (audited theorems (live count in `Feijoa/Audit.lean`)).
+1. **Verified incremental prefix resumption** (`checkSModules_resume_sound` and `checkDeclPrefix_resume_sound` in `Feijoa/Frontend/Resolve/Check/Sound.lean`) and **hint-assisted checking** (`checkV2CharModulesWithHints_sound` in `Feijoa/Frontend/V2/Lower/Sound.lean`, which only the tests use, §2.1), all strictly within **`[propext, Quot.sound]`** and pinned in `Feijoa/Audit.lean`.
 2. **Shared total RFC 8259 JSON codec** (`Feijoa/CLI/Json.lean`).
 3. **Total, zero-`partial` Language Server Protocol (`LSP 3.17`) server** (`Feijoa/LSP/{Protocol,Goals,Server,IO}.lean`, with proofs in `BeqSound`, `Sound` and `Complete`, `Feijoa/LSP.lean`, `feijoa lsp`) delivering immutable document snapshots, in-memory verified prefix reuse (`8.70 ms` / `37.8×` speedup on `LoopSpace.fj`, `7.16 ms` / `162.6×` speedup on `Identity.fj`), last-known-good downstream preservation, live diagnostics, and the custom `feijoa/goals` and `feijoa/stats` queries. It serves agents, not text editors: it has no hover, go-to-definition, completion or document symbols ([ADR-26](../decisions/adr-26-no-editor-features.md)).
 
@@ -31,7 +31,7 @@ This document specifies Feijoa's **Phase 7b (`V3`)** interactive tooling ([ADR-1
 
 ## 2. Verified Incremental Core (`Resolve.lean` & `V2/Lower.lean`)
 
-### 2.1 Hint-Assisted Verified `V2` Checking (`Feijoa/Frontend/V2/Lower.lean`)
+### 2.1 Hint-Assisted Verified `V2` Checking (`Feijoa/Frontend/V2/Lower/Defs.lean`)
 
 ```lean
 /-- Per-module elaboration hint map supplying optional canonical `V1` `SModule`s. -/
@@ -51,7 +51,7 @@ No command calls these. The tests use them to put a chosen core module in front 
 
 ### 2.2 Verified Prefix Resumption (`Feijoa/Frontend/Resolve/Check.lean`)
 
-`Resolve.lean` checks declarations sequentially via `checkModDecls` / `checkModList` threading `CheckState` (`sig`, `syms`, `ledger`, `revDecls`) with invariant `StateInv mods st`. Exposing:
+`Feijoa/Frontend/Resolve/Check/Defs.lean` checks declarations sequentially via `checkModDecls` / `checkModList` threading `CheckState` (`sig`, `syms`, `ledger`, `revDecls`) with invariant `StateInv mods st`. Exposing:
 
 - Public `initCheckState`, `reportOfCheckState`, `checkModDeclsTrace` (`checkModDeclsTrace_end_eq`), `checkSModulesFrom`, and `checkDeclPrefixFrom`,
 - **`checkSModules_resume_sound` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`):** If checking a prefix `pref : List SModule` succeeds yielding `st₁`, and resuming `checkSModulesFrom pref suffix st₁ fuel` succeeds yielding `report`, then `checkSModules (pref ++ suffix) fuel = .ok report` with `SigWf report.sig`, exact 1-to-1 declaration coverage of `allSourceDecls (pref ++ suffix)`, `ElaboratesDecl`, and `AssumptionsSound`!

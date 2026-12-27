@@ -1,3 +1,4 @@
+import Feijoa.Frontend.V2.PrettyV1
 import Feijoa.CLI.Json.Defs
 import Feijoa.Frontend.V2.Lower.Defs
 import Feijoa.Extract.Residualize.BaseDefs

@@ -1,11 +1,15 @@
 # Runs the Bazel build (bazel/README.md) on main once a week: every Lean module,
 # the unit tests, the audits, a check of every .fj module of lib/ and examples/,
-# and buildifier. No other gate uses Bazel, so this is what notices when a change
-# to lakefile.toml, the toolchain or the sources has left it behind.
+# and buildifier. During its trial verify-bazel.yml also builds main, but only this
+# runs `bazel test //...`, and only this goes on after the trial.
 #
 # Like verify-cold.yml it starts from scratch, with no saved build, and it does
 # not run on pull requests, because each run spends the account's Actions
 # minutes. To check a branch: gh workflow run bazel.yml --ref <branch>
+#
+# A run reuses what main built from the shared cache (bazel/README.md), and a run
+# on main adds to it. The weekly run reuses nothing: S3 deletes a file 30 days
+# after it was written, so that run writes all of them again.
 name: bazel
 
 on:
@@ -24,21 +28,40 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    permissions:
+      contents: read
+      id-token: write # to take the AWS role below
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # After a change of .bazelversion, the hash here must change too.
-      - name: Install the pinned Bazel
-        env:
-          SHA256: f7d70d1e2a3d34957b5dfe9c6af5951d86067c3ae0da424bbd8418c01fad7685
-        run: |
-          version=$(cat .bazelversion)
-          mkdir -p "$RUNNER_TEMP/bin"
-          curl -sSfL -o "$RUNNER_TEMP/bin/bazel" \
-            "https://github.com/bazelbuild/bazel/releases/download/$version/bazel-$version-linux-x86_64"
-          echo "$SHA256  $RUNNER_TEMP/bin/bazel" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/bin/bazel"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # AWS gives the first role to runs on main only: it reads and writes main's part of the cache.
+      # Any branch may have the second, which only reads it.
+      - name: Get access to the shared cache
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::752728847191:role/${{ github.ref == 'refs/heads/main' && 'feijoa-cache-main' || 'feijoa-cache-branch' }}
+          role-duration-seconds: 10800
+          aws-region: us-west-2
       - name: bazel test
-        run: bazel test --color=no --curses=no --show_progress_rate_limit=60 //...
+        env:
+          FEIJOA_CACHE: ${{ github.ref == 'refs/heads/main' && 'ci-main' || 'read' }}
+          REUSE: ${{ github.event_name == 'schedule' && '--noremote_accept_cached' || '--remote_accept_cached' }}
+        run: >-
+          bash scripts/bazel.sh test "$REUSE" --remote_download_outputs=minimal
+          --profile="$RUNNER_TEMP/bazel-profile.gz" --noslim_profile
+          --color=no --curses=no --show_progress_rate_limit=60 //...
+      # On the run's page. A problem in these two steps does not fail the run.
+      - name: Show what took the time
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 bazel/profile_summary.py "$RUNNER_TEMP/bazel-profile.gz" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the profile
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: bazel-profile
+          path: ${{ runner.temp }}/bazel-profile.gz
+          compression-level: 0 # already compressed
+          retention-days: 90

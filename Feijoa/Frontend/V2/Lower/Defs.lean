@@ -1,7 +1,6 @@
 import Feijoa.Frontend.Resolve.Check.Defs
 import Feijoa.Frontend.V2.Validate.Defs
 import Feijoa.Frontend.V2.Parser
-import Feijoa.Frontend.V2.PrettyV1
 import Feijoa.Frontend.V2.Elab
 
 namespace Feijoa.Frontend.V2

@@ -1,10 +1,10 @@
 # Bazel build (prototype)
 
-This builds everything that Lake builds, from the same sources, with rules written for this repository. Lake stays the supported build: `scripts/verify.sh`, `tests/*.sh` and the checks before a merge use it and not Bazel. The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
+This builds everything that Lake builds, from the same sources, with rules written for this repository. Lake stays the supported build and decides every merge. The owner has chosen to move to Bazel in steps; [scripts/verify-bazel.sh](../scripts/verify-bazel.sh) runs all of `scripts/verify.sh` on a Bazel build as a trial ([how](#running-verifysh-on-a-bazel-build)). The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
 
 ## Use
 
-Install [Bazelisk](https://github.com/bazelbuild/bazelisk), which reads `.bazelversion`. Bazel downloads Lean itself, so Elan is not needed.
+`bash scripts/bazel.sh` downloads the Bazel that `.bazelversion` names, checks its hash, and runs it; `bazel` below stands for that. [Bazelisk](https://github.com/bazelbuild/bazelisk) reads the same file and works too. Bazel downloads Lean itself, so Elan is not needed.
 
 ```sh
 bazel build //:feijoa                        # the program: .bazel/bin/bin/feijoa
@@ -14,6 +14,7 @@ bazel build //examples:V2.LoopSpace          # check one .fj module; //lib:modul
 bazel test //:unit_tests                     # what `lake test` runs
 bazel run //:buildifier                      # format the Bazel files and fix lint; `bazel test //...` checks both
 bazel run //:feijoa -- check --root "$PWD/lib" "$PWD/examples/v2/LoopSpace.fj"
+bazel run //:lean_env -- lean "$PWD/Probe.lean"  # what `lake env lean` runs, with every module built
 bazel build --output_groups=log //:Feijoa.Audit   # the #print axioms report: .bazel/bin/Feijoa/Audit.log
 bazel query 'rdeps(//:Feijoa + //:Main, //:Feijoa.Syntax.Cof)'  # the Lean modules that an edit can reach
 bazel query 'rdeps(//lib:all + //examples:all, //lib:Foundations.Logic)'  # the same for .fj modules
@@ -26,6 +27,46 @@ build --disk_cache=~/.cache/feijoa-bazel
 ```
 
 Set it before the first build and leave it: adding or removing it later rebuilds everything once.
+
+## Running verify.sh on a Bazel build
+
+```sh
+bash scripts/verify-bazel.sh   # in a checkout or worktree with no .lake
+```
+
+This builds with Bazel and then runs `scripts/verify.sh` as it stands. The gates expect a build in `.lake` and call `lake`, so the script links Bazel's outputs into a temporary `.lake` and puts [lake/lake](lake/lake) on the `PATH`. That stand-in has Bazel build what a gate asks Lake to build, and it fails on any Lake command that it does not know. [verify-bazel.yml](../.github/workflows/verify-bazel.yml) runs this on `main` after a merge, for about 10 merges, and compares the compiled files with Lake's ([compare-lake-bazel.py](../scripts/compare-lake-bazel.py)).
+
+Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bin`. Bazel leaves out of `.bazel/bin` the files that it only found in a cache, and keeps there the outputs of deleted sources.
+
+## Shared cache
+
+[cache/relay.py](cache/relay.py) lets CI and cloud workers share finished steps through S3. Runs of [bazel.yml](../.github/workflows/bazel.yml) and [verify-bazel.yml](../.github/workflows/verify-bazel.yml) on `main` fill it, and runs on any branch read it. S3 deletes a result 30 days after it was written, so the weekly run of `bazel.yml` reads nothing and writes everything again. **Workers do not use it yet.** `scripts/bazel.sh` starts it when `FEIJOA_CACHE` is set:
+
+```sh
+FEIJOA_CACHE=worker bash scripts/bazel.sh test --remote_download_outputs=minimal //...
+```
+
+| `FEIJOA_CACHE` | Reads | Writes |
+| --- | --- | --- |
+| `worker` | what CI on `main` and other workers built | the workers' area |
+| `ci-main` | what CI on `main` built | `main`'s area |
+| `read` | what CI on `main` built | nothing |
+| unset | nothing: the command runs unchanged | nothing |
+
+Before a merge, `verify.yml` must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits. Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
+
+The [design](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) in `danblick` has the reasons, the measurements and the AWS setup.
+
+## Build performance
+
+The page of each [bazel.yml](../.github/workflows/bazel.yml) run shows the total time, the critical path, how many steps came from the cache, and the 10 slowest steps. For a run that does not read the shared cache, the page says so instead of giving a hit rate. The run keeps the whole profile for 90 days as the artifact `bazel-profile`: open it in [ui.perfetto.dev](https://ui.perfetto.dev), which reads the file in the browser. The same summary for a build on your machine:
+
+```sh
+bazel test --noslim_profile --profile=/tmp/profile.gz //...
+python3 bazel/profile_summary.py /tmp/profile.gz
+```
+
+A profile times whole modules. For the time inside one, use Lean's own profiler (`set_option profiler true`).
 
 ## How it works
 
@@ -62,7 +103,7 @@ A module that imports `V2.Demo` must allow the axiom too, and an entry that noth
 
 - Reuse of a checked import. `feijoa` checks a module's imports from source each time, so checking all 111 modules one by one takes 13 minutes of processor time, where `Lib.fj` alone takes one. Bazel only skips a module when nothing it imports has changed.
 - The `.fj` files outside `lib/` and `examples/`, and `lib/statements/`, which `scripts/verify_lib.py` checks in another way.
-- The gates that are Python inside `scripts/verify.sh` (the axiom policy, the source scan, the document checks), and `tests/*.sh`, `scripts/verify-lib.sh` and `scripts/bench.sh`. They call Lake or expect `.lake`.
+- Targets for the gates that are Python inside `scripts/verify.sh` (the axiom policy, the source scan, the document checks), and for `tests/*.sh` and `scripts/verify-lib.sh`. `scripts/verify-bazel.sh` runs them on a Bazel build, but Bazel does not yet reuse their results.
 - `feijoa-audit --replay`.
 - Lean plugins, precompiled modules and dependencies on other Lake packages. Feijoa uses none.
 - A test on macOS or on ARM. The hashes and platforms are there, and nothing has run on them.

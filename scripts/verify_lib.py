@@ -148,6 +148,8 @@ def emitted_mismatch(emitted: str, name: str, report: Dict[str, Any]) -> Optiona
         return None
     missing = sorted(set(want) - set(got))
     extra = sorted(set(got) - set(want))
+    if not missing and not extra:
+        return "the same declarations in a different order or number"
     return f"missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'}"
 
 
@@ -481,9 +483,6 @@ def run_gate(
                     if e.returncode != 0:
                         err("EMIT_V1", f"{name}: --emit-v1 failed")
                         continue
-                    out = mirror / f.relative_to(lib)
-                    out.parent.mkdir(parents=True, exist_ok=True)
-                    out.write_text(e.stdout, encoding="utf-8")
                     emitted_texts[name] = e.stdout
                     want_bench = bench and (bench_set is None or name in bench_set)
                     ms = (own_ms(f, imps, dt * 1000) if own else 0.0) if want_bench else None

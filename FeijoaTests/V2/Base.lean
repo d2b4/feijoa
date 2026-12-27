@@ -30,6 +30,13 @@ def v2SmokeSrc : String :=
 def v2SmokeFiles : ModulePath → Option String := fun m =>
   if m == "Examples.V2Smoke" then some v2SmokeSrc else none
 
+/-- Check `files` with core modules from `hints` in place of the elaborator's output, so that a test
+    can hand the validator a module that the elaborator would not produce. -/
+def checkV2FilesWithHintsStrict (files : ModulePath → Option String)
+    (hints : ModName → Option SModule) (root : ModulePath) (fuel : Nat) :
+    Except V2FrontErr CheckV2Report :=
+  checkV2CharModulesWithHintsStrict (filesToCharMap files) hints (pathToModName root) fuel
+
 def mkName (s : String) : Name := s.toList
 def mkMod (s : String) : ModName := [s.toList]
 

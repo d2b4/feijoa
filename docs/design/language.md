@@ -1,22 +1,22 @@
 # Language and Proof Development
 
-The front end (`Feijoa/Frontend`) turns human- and agent-authored `.fj` source files into explicit core declarations submitted to the [cubical kernel](kernel.md), and renders errors, goals, and assumption reports back in terms the author wrote.
+The front end (`Feijoa/Frontend`) turns `.fj` source files, written by people and agents in the surface language (`V2`), into explicit core declarations (`V1`) submitted to the [cubical kernel](kernel.md), and renders errors, goals, and assumption reports back in terms the author wrote.
 
-This document separates the front end into three explicit stages so `feijoa check` reaches a machine-checked file soundness theorem early (`V1`) without blocking on full unification or an LSP server (`V2`–`V3`).
+This document describes the front end in the three stages in which it was built: the explicit core language (`V1`), the surface language that `feijoa check` reads (`V2`), and the server for agents (`V3`).
 
 ## Staged front-end roadmap
 
-| Stage | Status / Target phase | What authors write | How it relates to soundness |
+| Stage | Status / Target phase | What it contains | How it relates to soundness |
 | --- | --- | --- | --- |
 | **`V1`: Annotated core `.fj`** | **Verified (`F1`–`F6b`)** | Explicit modules, imports, optional `.{u, v}` level binders & `Mod.name.{l1, l2}` instantiations (`SLvl`: `0`, `u`, `succ l`, `max l1 l2`), typed binders, eliminators, explicit path/cofibration/Kan/universe/`Glue`/`List`/`S1`/`Susp`/`Trunc`/`Id` annotations; no implicit arguments or tactics | Printed by `--emit-v1` and not read back ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)); name resolution and elaboration are **directly verified** in Lean (`checkSModules_sound`) ([correctness.md](correctness.md)) |
 | **`V2`: Ergonomic elaborator & batch tactics** | **Verified (`F1`–`F6b`, `M5.0`–`M6.14`)** | Parameter telescopes, `.{u, v}` level params & automatic level-meta inference (`ELvl`), implicit arguments `{x : A}` / `@f`, `A -> B` / `A * B`, `Path` / `=` / `Id`, `let`, `El`/`lift` insertion, typed holes `?h`, scoped `(Ψ, Φ, Γ)` metavariables, face-monotonic Miller unification, `match`/structural recursion compiled to eliminators (incl. `Susp` & `Trunc`), `by { ... }` batch tactics (incl. `rfl`/`sym`/`trans`/`ap` on `Id` + HoTT `rewrite`) | Untrusted total elaborator emits canonical `V1` `SModule`; **verified `V2` validator (`checkV2ModMatches_sound`) + verified `V1` checker** validate every declaration ([v2-elaborator.md](v2-elaborator.md)) |
 | **`V3`: Agent proof server (LSP)** | **Verified (`M7.1`–`M7.6`)** | LSP 3.17 server for agents (`feijoa lsp`; no text-editor features, [ADR-26](../decisions/adr-26-no-editor-features.md)), live diagnostics, `feijoa/goals` (every open goal of a document), in-memory verified incremental prefix reuse, and zero-dependency Python CLI/MCP agent bridges (`tools/`) | Shares the same verified checker; in-memory LSP prefix reuse is backed by `checkSModules_resume_sound` / `checkDeclPrefix_resume_sound`, and `tools/` sit 100% outside the TCB ([v3-tooling.md](v3-tooling.md)) |
 
-## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F6b` verified)
+## Stage `V1`: Grammar of the printed core language
 
 The grammar below predates `F6`. The `F6a`/`F6b` forms (`Quot`, `cQuot`, `quotIn`, `quotEq`, `quotTrunc`, `quotRec`, `Pushout`, `cPushout`, `inlP`, `inrP`, `glueP`, `pushoutRec`) follow the same pattern; [rule-sheet.md §8](rule-sheet.md) states their rules, and `Feijoa/Frontend/V2/Parser.lean` is authoritative for the syntax Feijoa reads.
 
-The core language has a small, auditable elaboration relation (`ElaboratesDecl`). Every binder carries its type, eliminators name their motives explicitly, and syntax maps almost 1-to-1 to [rule-sheet.md](rule-sheet.md).
+Feijoa prints this syntax with `--emit-v1` and does not read it, and no theorem ties the printed text to the grammar ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). The core language has a small, auditable elaboration relation (`ElaboratesDecl`). Every binder carries its type, eliminators name their motives explicitly, and syntax maps almost 1-to-1 to [rule-sheet.md](rule-sheet.md).
 
 ```ebnf
 Module     ::= "module" ModName Import* Decl*

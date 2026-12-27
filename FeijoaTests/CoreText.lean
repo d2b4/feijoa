@@ -50,6 +50,13 @@ def coreOfBinOp (a b : SExpr) : V2BinOp → SExpr
   | .pair => .pair a b | .ann => .ann a b
   | .squash r => .squash a b r
 
+/-- The components of `A.B.x`, which the surface parser reads as nested field projections, last
+    first; `none` if `e` is anything else. -/
+def projChain : V2Expr → Option (List Name)
+  | .var m none => some [m]
+  | .proj e x => do some (x :: (← projChain e))
+  | _ => none
+
 /-- The core expression that `e` spells out in full, or `none` if `e` leaves anything to infer or
     uses a surface-only form. -/
 def coreOfExpr : V2Expr → Option SExpr
@@ -58,9 +65,9 @@ def coreOfExpr : V2Expr → Option SExpr
   | .binOp op a b => do some (coreOfBinOp (← coreOfExpr a) (← coreOfExpr b) op)
   | .var x ls => some (.var x (ls.getD []))
   | .qvar m x ls => some (.qvar m x (ls.getD []))
-  -- `M.x` where the module does not import `M`: the surface parser reads a field projection, and
+  -- `A.B.x` where the module does not import `A.B`: the surface parser reads field projections, and
   -- core has none, so it can only be a qualified name (which the resolver will refuse).
-  | .proj (.var m none) x => some (.qvar [m] x [])
+  | .proj e x => do some (.qvar (← projChain e).reverse x [])
   | .pi .explicit x A B => do some (.pi x (← coreOfExpr A) (← coreOfExpr B))
   | .sigma x A B => do some (.sigma x (← coreOfExpr A) (← coreOfExpr B))
   | .pathP i A a0 a1 => do
