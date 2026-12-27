@@ -9,16 +9,15 @@ the goal pass on one module that `feijoa elaborate` accepted. It fails if the pa
 reports a goal, or gives importers another interface than `feijoa elaborate` wrote.
 
 The Bazel build (`bazel/feijoa.bzl`) runs it on every module of the library and the examples. Since the
-interfaces agree module by module, the goal pass over a module with all its imports sees what it saw
-here, so no run needs to go through the imports again.
+interfaces agree module by module, the goal pass over a module with all its imports should see what it
+saw here. That rests on a module getting the same answer inside a larger load as alone, which is tested
+(`FeijoaTests/V2/ImportLocality.lean`) and not proved. So the weekly run also compares the two commands
+on the whole library (`tests/goal_parity.py --whole`).
 
 Usage: `fj-goals <output> <source> <its interface file> [<interface file of an import>]...`
 -/
 
 open Feijoa.CLI Feijoa.Frontend Feijoa.Frontend.V2 Feijoa.Frontend.ObjectFile
-
-/-- As `feijoa check` has it when no `--fuel` is given. -/
-def fuel : Nat := 1024
 
 /-- What the goal pass finds wrong with the module, if anything. -/
 def disagreement (source : String) (own : ByteArray) (imported : List Interface) : Option String :=
@@ -26,7 +25,7 @@ def disagreement (source : String) (own : ByteArray) (imported : List Interface)
     let m ← (parseV2Chars source.toList).mapError .parse
     let imports := m.imports.map Prod.snd
     let blocks ← blocksOf imported m.name imports
-    let (goals, block) ← (inspectV2BlockGoals fuel blocks m).mapError .elab
+    let (goals, block) ← (inspectV2BlockGoals ({} : ElaborateArgs).fuel blocks m).mapError .elab
     .ok (goals, { name := m.name, imports, globals := block.globals })
   match result with
   | .error e => some s!"the goal pass rejects it: {(diagnosticOfElabErr e).renderHuman}"

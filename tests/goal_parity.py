@@ -1,6 +1,8 @@
 """`feijoa check` and `feijoa check --goals` exit alike, and an accepted file has no goal (#414).
 
-Usage, from the repository root: python3 tests/goal_parity.py FEIJOA FJ_GOALS SCRATCH_DIR
+Usage, from the repository root:
+  python3 tests/goal_parity.py FEIJOA FJ_GOALS SCRATCH_DIR   the test of tests/boundaries.sh
+  python3 tests/goal_parity.py --whole FEIJOA                the weekly run on the whole library
 
 Batch elaboration and the goal pass share `elabV2DeclDrained` (Feijoa/Frontend/V2/Elab.lean). #375 let
 them drift apart, and --goals alone then rejected 26 library modules. Two checks keep them in step:
@@ -8,10 +10,15 @@ them drift apart, and --goals alone then rejected 26 library modules. Two checks
   of lib/ and examples/, each time that the module or something it imports changes. Here it is only
   tested itself: it must reject what it is there to find.
 - This compares the exit codes of the two commands on whole files with their imports: every example but
-  the slow one below.
-One limit: `check` gives the last module of a load its globals by another route than its imports
-(`allGlobals`, not `globalsAt`), and --goals has no such route. The two are compared on that route for
-these examples only, so not for a library module checked as its own root.
+  the slow one below. With --whole it takes that one and lib/Lib.fj, which imports the library. Both
+  commands then elaborate everything from source, which takes 4 min of processor time.
+Two limits:
+- That a module gets the same answer inside a larger load as alone is tested
+  (FeijoaTests/V2/ImportLocality.lean), not proved. Between two weekly runs, only that says that what
+  `fj-goals` finds on each module also holds for the command on the modules that no example imports.
+- `check` gives the last module of a load its globals by another route than its imports
+  (`allGlobals`, not `globalsAt`), and --goals has no such route. The two are compared on that route for
+  these files only, so not for a library module checked as its own root.
 """
 import json, os, pathlib, runpy, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 # 40 s of linear arithmetic. `fj-goals` covers it, and it tests nothing about the commands that the
 # others do not.
 SLOW = "examples/surface/LinarithCorpus.fj"
+LIBRARY = "lib/Lib.fj"
 
 
 def disagreement(exe, root, f):
@@ -92,16 +100,20 @@ def self_test(feijoa, fj_goals, scratch):
 
 
 def main():
-    feijoa, fj_goals, scratch = sys.argv[1:]
-    self_test(feijoa, fj_goals, scratch)
-    files = [f for f in runpy.run_path("scripts/compare-builds.py")["corpus"]() if f.startswith("examples/")]
-    files.remove(SLOW)
-    assert files, "the corpus is empty"
+    if sys.argv[1] == "--whole":
+        _, _, feijoa = sys.argv
+        files = [LIBRARY, SLOW]
+    else:
+        feijoa, fj_goals, scratch = sys.argv[1:]
+        self_test(feijoa, fj_goals, scratch)
+        files = [f for f in runpy.run_path("scripts/compare-builds.py")["corpus"]() if f.startswith("examples/")]
+        files.remove(SLOW)
+        assert files, "the corpus is empty"
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
         bad = [d for d in ex.map(lambda f: disagreement([feijoa], "lib", f), files) if d]
     for line in bad:
         print(line, file=sys.stderr)
-    print(f"     {len(files)} examples, {len(bad)} disagreements")
+    print(f"     {len(files)} files, {len(bad)} disagreements")
     return 1 if bad else 0
 
 

@@ -82,7 +82,7 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 **What is not proved yet:**
 
 1. The same claim for the checker that runs, which also matches core with the source, looks up names and lists axioms.
-2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. Comparing the two over the whole library tests this. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
+2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. [`compare_library.py`](../experiments/object-files/compare_library.py) compared the two over the whole library once, on 2026-12-27, and no gate repeats that. The merge check runs the matcher and the kernel on core made from interface files, and the weekly run does the same from source. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
 
 **What the join does.** It computes the digest of every checked interface that it is given, and compares it with the digests in the check records. If they agree, each module was checked against the very interfaces that are being joined, which is the proof's assumption. The join also makes sure that no import is missing and that no module appears twice, and it lists the axioms. It checks no proof a second time. A build that gave some check an old version of an import fails here.
 

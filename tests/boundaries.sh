@@ -5,7 +5,7 @@
 # *property* that the earlier example-based tests did not state:
 #   D4/D5  renaming a bound variable never changes a verdict
 #   D7     every entry point that reports acceptance agrees with batch `feijoa check`
-#   #414   `check` and `check --goals` exit alike on every corpus module
+#   #414   `check` and `check --goals` exit alike on the examples
 #   D8     results do not depend on the working directory or a bad LSP frame
 #   D9     the agent daemon refuses a socket directory it does not own
 #   D10    a wall-clock budget bounds what `--fuel` (a depth budget) cannot
