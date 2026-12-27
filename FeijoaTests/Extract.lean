@@ -10,7 +10,7 @@ open Feijoa.Rules
 open Feijoa.Kernel
 open Feijoa.Model
 open Feijoa.Frontend
-open Feijoa.Frontend.V2
+open Feijoa.Frontend.Surface
 open Feijoa.Extract
 open Feijoa.CLI
 open Feijoa.Bridge
@@ -176,9 +176,9 @@ example :
       (some 42, some (.inl 7, .inr true), some 42, some (99, true),
        some 42, some 42, some 42, some 42) := rfl
 
-/-! ## 4. Compact End-to-End `checkSModules` → `extractToIR` Smoke Test -/
+/-! ## 4. Compact End-to-End `checkCoreModules` → `extractToIR` Smoke Test -/
 
-private def smokeModule : SModule :=
+private def smokeModule : CoreModule :=
   { name := modN ["Smoke"], imports := []
     decls := [{ span := ⟨2, 1⟩, kind := .defDecl, name := "inc".toList
                 ty := .pi "n".toList .nat .nat
@@ -186,7 +186,7 @@ private def smokeModule : SModule :=
 
 set_option maxRecDepth 8192 in
 example :
-    (match checkSModules [smokeModule] 32 with
+    (match checkCoreModules [smokeModule] 32 with
      | .error _ => none
      | .ok r =>
          match extractToIR 32 r.sig 0 with
@@ -267,20 +267,20 @@ example (x : Nat ⊕ Bool) :
         hAll (x, ()) (.cons (D := .sum .nat .bool) (DataTy.reify (.sum .nat .bool) x) .nil)
           ⟨hRep, trivial⟩
 
-private def bridgeV2Src : String :=
-  "module BridgeV2\ndef inc (n : Nat) : Nat := succ n\n"
+private def bridgeSurfaceSrc : String :=
+  "module BridgeSurface\ndef inc (n : Nat) : Nat := succ n\n"
 
-private def bridgeV2CharFiles : ModName → Option (List Char) := fun m =>
-  if m = modN ["BridgeV2"] then some bridgeV2Src.toList else none
+private def bridgeSurfaceCharFiles : ModName → Option (List Char) := fun m =>
+  if m = modN ["BridgeSurface"] then some bridgeSurfaceSrc.toList else none
 
-private def bridgeV2StrFiles : ModulePath → Option String := fun m =>
-  if m = "BridgeV2" then some bridgeV2Src else none
+private def bridgeSurfaceStrFiles : ModulePath → Option String := fun m =>
+  if m = "BridgeSurface" then some bridgeSurfaceSrc else none
 
 #guard
-  match checkV2CharModules bridgeV2CharFiles (modN ["BridgeV2"]) 32 with
+  match checkSurfaceCharModules bridgeSurfaceCharFiles (modN ["BridgeSurface"]) 32 with
   | .error _ => false
   | .ok rep =>
-      match extractToIRWith 32 rep.v1Report.sig 0 false with
+      match extractToIRWith 32 rep.coreReport.sig 0 false with
       | .error _ => false
       | .ok prog =>
           if h : prog.sig = { inputs := [.nat], output := .nat } then
@@ -288,7 +288,7 @@ private def bridgeV2StrFiles : ModulePath → Option String := fun m =>
           else false
 
 #guard
-  match extractV2FromFiles bridgeV2StrFiles "BridgeV2" "BridgeV2.inc" 32 false false false with
+  match extractSurfaceFromFiles bridgeSurfaceStrFiles "BridgeSurface" "BridgeSurface.inc" 32 false false false with
   | .error _ => false
   | .ok out =>
       out.assumptions.isEmpty &&
@@ -297,43 +297,43 @@ private def bridgeV2StrFiles : ModulePath → Option String := fun m =>
          ((h ▸ out.prog.ir).eval ()) 41 == 42
        else false)
 
-/-- End-to-end instantiation of `Feijoa.Bridge.extractV2CharModules_semantic_adequacy`
-    and `Feijoa.Bridge.extractV2FromFiles_semantic_adequacy` on a `Nat → Nat` `V2` export. -/
-example {rep : CheckV2Report} {body : Tm 0 0} {prog : ExtractedProg}
-    (hChk : checkV2CharModules bridgeV2CharFiles (modN ["BridgeV2"]) 32 = .ok rep)
-    (hAF : AssumptionFree rep.v1Report.sig)
-    (hEntry : rep.v1Report.sig.lookup 0 =
+/-- End-to-end instantiation of `Feijoa.Bridge.extractSurfaceCharModules_semantic_adequacy`
+    and `Feijoa.Bridge.extractSurfaceFromFiles_semantic_adequacy` on a `Nat → Nat` surface export. -/
+example {rep : CheckSurfaceReport} {body : Tm 0 0} {prog : ExtractedProg}
+    (hChk : checkSurfaceCharModules bridgeSurfaceCharFiles (modN ["BridgeSurface"]) 32 = .ok rep)
+    (hAF : AssumptionFree rep.coreReport.sig)
+    (hEntry : rep.coreReport.sig.lookup 0 =
       some ⟨ExportSig.toCoreTy { inputs := [.nat], output := .nat }, .defDecl body, 0⟩)
-    (hExt : extractToIRWith 32 rep.v1Report.sig 0 false = .ok prog) :
-    V2ModuleGraphValid bridgeV2CharFiles (modN ["BridgeV2"]) rep.v2Modules ∧
-    V2ModsMatch [] rep.v2Modules rep.v1Report.modules rep.metaEnv ∧
-    SigWf rep.v1Report.sig ∧
+    (hExt : extractToIRWith 32 rep.coreReport.sig 0 false = .ok prog) :
+    SurfaceModuleGraphValid bridgeSurfaceCharFiles (modN ["BridgeSurface"]) rep.surfaceModules ∧
+    SurfaceModsMatch [] rep.surfaceModules rep.coreReport.modules rep.metaEnv ∧
+    SigWf rep.coreReport.sig ∧
     ∃ (hSigEq : prog.sig = { inputs := [.nat], output := .nat }),
       ∀ n : Nat,
         let outHost := evalArgs [.nat] .nat ((hSigEq ▸ prog.ir).eval ()) (n, ())
-        EvalObs rep.v1Report.sig .nat (.app (.const 0 []) (reifyNat n)) outHost ∧
-        ∀ w : Nat, EvalObs rep.v1Report.sig .nat (.app (.const 0 []) (reifyNat n)) w → w = outHost := by
+        EvalObs rep.coreReport.sig .nat (.app (.const 0 []) (reifyNat n)) outHost ∧
+        ∀ w : Nat, EvalObs rep.coreReport.sig .nat (.app (.const 0 []) (reifyNat n)) w → w = outHost := by
   obtain ⟨hGraph, _, hMatch, hSigWf, hSigEq, hAll⟩ :=
-    extractV2CharModules_semantic_adequacy hChk hAF hEntry hExt
+    extractSurfaceCharModules_semantic_adequacy hChk hAF hEntry hExt
   exact ⟨hGraph, hMatch, hSigWf, hSigEq, fun n =>
     hAll (n, ()) (.cons (reifyNat n) .nil) ⟨Rep.reifyNat n, trivial⟩⟩
 
-example {out : ExtractV2FileOutput}
-    (h : extractV2FromFiles bridgeV2StrFiles "BridgeV2" "BridgeV2.inc" 32 false false false = .ok out)
-    (hAF : AssumptionFree out.v2Report.v1Report.sig)
+example {out : ExtractSurfaceFileOutput}
+    (h : extractSurfaceFromFiles bridgeSurfaceStrFiles "BridgeSurface" "BridgeSurface.inc" 32 false false false = .ok out)
+    (hAF : AssumptionFree out.surfaceReport.coreReport.sig)
     (hTy : out.entryDecl.core.ty = ExportSig.toCoreTy { inputs := [.nat], output := .nat }) :
-    SigWf out.v2Report.v1Report.sig ∧
+    SigWf out.surfaceReport.coreReport.sig ∧
     ∃ (hSigEq : out.prog.sig = { inputs := [.nat], output := .nat }),
       ∀ n : Nat,
         let outHost := evalArgs [.nat] .nat ((hSigEq ▸ out.prog.ir).eval ()) (n, ())
-        EvalObs out.v2Report.v1Report.sig .nat
+        EvalObs out.surfaceReport.coreReport.sig .nat
           (.app (.const out.entryDecl.declId []) (reifyNat n)) outHost ∧
         ∀ w : Nat,
-          EvalObs out.v2Report.v1Report.sig .nat
+          EvalObs out.surfaceReport.coreReport.sig .nat
             (.app (.const out.entryDecl.declId []) (reifyNat n)) w →
           w = outHost := by
   obtain ⟨_, _, _, hSigWf, _, _, hSigEq, hAll⟩ :=
-    extractV2FromFiles_semantic_adequacy h hAF hTy
+    extractSurfaceFromFiles_semantic_adequacy h hAF hTy
   exact ⟨hSigWf, hSigEq, fun n =>
     hAll (n, ()) (.cons (reifyNat n) .nil) ⟨Rep.reifyNat n, trivial⟩⟩
 

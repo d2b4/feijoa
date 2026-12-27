@@ -4,7 +4,7 @@ Usage, from the repository root:
   python3 tests/goal_parity.py FEIJOA FJ_GOALS SCRATCH_DIR   the test of tests/boundaries.sh
   python3 tests/goal_parity.py --whole FEIJOA                the weekly run on the whole library
 
-Batch elaboration and the goal pass share `elabV2DeclDrained` (Feijoa/Frontend/V2/Elab.lean). #375 let
+Batch elaboration and the goal pass share `elabSurfaceDeclDrained` (Feijoa/Frontend/Surface/Elab.lean). #375 let
 them drift apart, and --goals alone then rejected 26 library modules. Two checks keep them in step:
 - `fj-goals` (tools/FjGoals.lean) compares them on one module. The Bazel build runs it on every module
   of lib/ and examples/, each time that the module or something it imports changes. Here it is only
@@ -14,7 +14,7 @@ them drift apart, and --goals alone then rejected 26 library modules. Two checks
   commands then elaborate everything from source, which takes 4 min of processor time.
 Two limits:
 - That a module gets the same answer inside a larger load as alone is tested
-  (FeijoaTests/V2/ImportLocality.lean), not proved. Between two weekly runs, only that says that what
+  (FeijoaTests/Surface/ImportLocality.lean), not proved. Between two weekly runs, only that says that what
   `fj-goals` finds on each module also holds for the command on the modules that no example imports.
 - `check` gives the last module of a load its globals by another route than its imports
   (`allGlobals`, not `globalsAt`), and --goals has no such route. The two are compared on that route for

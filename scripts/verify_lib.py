@@ -94,7 +94,7 @@ def parse_header(src: str) -> Tuple[Optional[str], List[str]]:
     then any number of `import` clauses, with whitespace (including newlines) and
     `--` comments allowed between any two tokens. A clause is
     `import [qualified] Name [as Alias] [(a, b) | hiding (a, b)]` (Phase 11.4); only `Name` is
-    returned (issue #159). As in `parseV2ImportSpecs`, `qualified` is the qualifier only when a
+    returned (issue #159). As in `parseSurfaceImportSpecs`, `qualified` is the qualifier only when a
     name follows it: before a keyword it is the module's name. The parser rejects a list after
     `qualified`, which this also reads, so such a file fails the gate elsewhere."""
     code = code_of(src)

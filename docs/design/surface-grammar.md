@@ -227,9 +227,9 @@ Tactic        ::= "intro" "<" Ident ">"
 
 This document describes these files. A pull request that changes what one of them accepts updates this document too:
 
-- tokens and reserved words: [`Feijoa/Frontend/Lexer.lean`](../../Feijoa/Frontend/Lexer.lean) and [`Feijoa/Frontend/V2/Lexer.lean`](../../Feijoa/Frontend/V2/Lexer.lean);
-- productions: [`Feijoa/Frontend/V2/Parser.lean`](../../Feijoa/Frontend/V2/Parser.lean);
-- how dotted names are read, and structures: [`Feijoa/Frontend/V2/Struct.lean`](../../Feijoa/Frontend/V2/Struct.lean);
-- sections: [`Feijoa/Frontend/V2/Section.lean`](../../Feijoa/Frontend/V2/Section.lean).
+- tokens and reserved words: [`Feijoa/Frontend/Lexer.lean`](../../Feijoa/Frontend/Lexer.lean) and [`Feijoa/Frontend/Surface/Lexer.lean`](../../Feijoa/Frontend/Surface/Lexer.lean);
+- productions: [`Feijoa/Frontend/Surface/Parser.lean`](../../Feijoa/Frontend/Surface/Parser.lean);
+- how dotted names are read, and structures: [`Feijoa/Frontend/Surface/Struct.lean`](../../Feijoa/Frontend/Surface/Struct.lean);
+- sections: [`Feijoa/Frontend/Surface/Section.lean`](../../Feijoa/Frontend/Surface/Section.lean).
 
 Gate `[7/7]` of `scripts/verify.sh` compares the [reserved keywords](#reserved-keywords) with the two lexers. Nothing checks the productions.

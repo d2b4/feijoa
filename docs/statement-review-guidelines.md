@@ -67,7 +67,7 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 These questions are for three kinds of change:
 
 - to the statement of a theorem in `Feijoa/Audit.lean`, or the removal of such a theorem or of its entry in `scripts/verify.sh`
-- to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, the meaning of an extracted program, and every definition that one of these is built from. A change to the program that the theorem is about, such as `checkV2ModsMatches`, is not one of these, because the theorem is proved again for the new program. A definition that both use, such as substitution, is one.
+- to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `SurfaceModsMatch`, the meaning of an extracted program, and every definition that one of these is built from. A change to the program that the theorem is about, such as `checkSurfaceModsMatches`, is not one of these, because the theorem is proved again for the new program. A definition that both use, such as substitution, is one.
 - to the rules, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`
 
 Question 3 is also for a sentence of the specification or the quality goals that would promise less, which the pull request's reviewer passes on.

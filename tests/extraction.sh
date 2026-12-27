@@ -1541,7 +1541,7 @@ assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWR
 PY
 # Issue #12 (PR #277 review): after `apply foo`, `--goals` reports the goal the next tactic meets.
 # `foo (n : Nat) (h : P n)` against `P zero` leaves `n` to a deferred first-order approximation; the goal
-# reported is `h : P zero`, and `exact h` closes it (FeijoaTests/V2/Hygiene.lean §47n, ShN7).
+# reported is `h : P zero`, and `exact h` closes it (FeijoaTests/Surface/Hygiene.lean §47n, ShN7).
 cat > "$scratch/SurfaceGoalOrder.fj" <<'FJ'
 module SurfaceGoalOrder
 def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end

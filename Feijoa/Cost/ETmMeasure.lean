@@ -1,4 +1,4 @@
-import Feijoa.Frontend.V2.ElabIR.Ops
+import Feijoa.Frontend.Surface.ElabIR.Ops
 
 /-!
 # `ETm` Node Measure & Structural Substitution /Occurs-Check Bounds (`Feijoa.Cost.ETmMeasure`)
@@ -8,11 +8,11 @@ using `@ETm.rec` so every 52-constructor traversal proof stays ~10–35 lines (i
 - `occursMeta_tshift`, `occursMeta_dshift`, `occursMeta_tsubst1`
 - `size_tshift`, `size_dshift`, `size_tsubst1_le`
 
-Depends only on `Feijoa.Frontend.V2.ElabIR.Ops`, allowing `FeijoaCost` to compile in parallel with
+Depends only on `Feijoa.Frontend.Surface.ElabIR.Ops`, allowing `FeijoaCost` to compile in parallel with
 `Zonk`, `Emit`, `Unify`, and `Elab`.
 -/
 
-namespace Feijoa.Frontend.V2
+namespace Feijoa.Frontend.Surface
 
 mutual
   /-- The total node count of a list of terms. -/
@@ -202,4 +202,4 @@ theorem size_tsubst1_le (t : ETm) (c : Nat) (val : ETm) :
     try simp only [Nat.add_mul]
     omega
 
-end Feijoa.Frontend.V2
+end Feijoa.Frontend.Surface

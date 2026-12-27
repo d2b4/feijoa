@@ -30,7 +30,7 @@ flowchart TD
     Ext --> Lean["emit a standalone Lean program"]
 ```
 
-**`feijoa check`** runs `V2.checkV2CharModules` (`Feijoa/Frontend/V2/Lower/Defs.lean`):
+**`feijoa check`** runs `Surface.checkSurfaceCharModules` (`Feijoa/Frontend/Surface/Lower/Defs.lean`):
 
 1. **Load.** The parser reads the file and its imports. It expands `structure` and `section` as it goes, so later steps see only plain declarations.
 2. **Elaborate.** For each declaration, the elaborator creates unknowns for the missing arguments, solves them by unification, and runs the tactics. The result is a core declaration with nothing left implicit. No proof covers this step, because the next two check its output.
@@ -56,7 +56,7 @@ flowchart TD
 | `Rules/` | 24,090 | 195 | The typing and equality rules as inductive definitions, and facts such as "substitution preserves typing". The running part decides whether one face implies another | Kernel, model and extraction proofs |
 | `Kernel/` | 17,760 | 2,482 | The checker, its soundness proof, and a completeness proof | Every command |
 | `Frontend/` (core) | 7,527 | 2,241 | Core syntax tree, resolver and declaration loop. The core text parser and its grammar, counted here, are gone | Every command |
-| `Frontend/V2/` | 33,992 | 15,155 | Surface parser, elaborator, tactics, validator, core printer. The proof that printed core reads back the same, counted here, is gone | Every command |
+| `Frontend/Surface/` | 33,992 | 15,155 | Surface parser, elaborator, tactics, validator, core printer. The proof that printed core reads back the same, counted here, is gone | Every command |
 | `Extract/` | 12,605 | 1,964 | From checked terms to `CoreIR`, its evaluator, JSON, and Lean output | `extract` |
 | `CLI/` | 5,546 | 2,108 | Import loading, diagnostics, JSON, and the theorems about whole runs. The disk cache, counted here, is gone | `check`, `extract`; the server uses its JSON |
 | `LSP/` | 5,981 | 1,252 | The server and proofs that its verdict matches `check` | Agents, through the Python tools |
@@ -79,9 +79,9 @@ A pinned theorem brings along every lemma it uses. The sets below overlap, so th
 | Guarantee | Theorem | Lines of proof and definitions behind it |
 | --- | --- | ---: |
 | An accepted core signature follows the rules | `checkSig_sound` | 42,200 |
-| An accepted file means what its source says, and follows the rules | `checkV2Files_sound` | 61,900 |
+| An accepted file means what its source says, and follows the rules | `checkSurfaceFiles_sound` | 61,900 |
 | The rules cannot prove `Empty` | `Model.consistency` | 54,900 |
-| An extracted program computes the value the source denotes | `extractV2FromFiles_semantic_adequacy` | 120,200 |
+| An extracted program computes the value the source denotes | `extractSurfaceFromFiles_semantic_adequacy` | 120,200 |
 | The server's "ok" is sound | `handleRawMessage_checkedOk_sound` | 66,300 |
 
 The second and third together are the core claim: accepted files follow the rules, and the rules are consistent. They share only the syntax and the rules.

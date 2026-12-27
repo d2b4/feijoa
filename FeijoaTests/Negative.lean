@@ -147,7 +147,7 @@ private def singleFile (m : ModName) (src : String) : ModName → Option (List C
      | .error (.inModule m (.expectedToken _)) => m == modN ["Bad"]
      | _ => false) = true
 
--- `M10.0n`: in `V1` a numeral after an application spine is a literal argument (a parse error
+-- `M10.0n`: in core a numeral after an application spine is a literal argument (a parse error
 -- before), a literal equals `succ` of its predecessor, and `0`/`1` after `@` stay dimensions.
 #guard (match checkCoreCharModules (singleFile (modN ["Lit"])
     "module Lit\n\
@@ -219,12 +219,12 @@ private def ambigFiles : ModName → Option (List Char) := fun m =>
      | .error (.kernelError _ _ _ .typeMismatch) => true
      | _ => false) = true
 
-private def oneModule (decls : List SDecl) : List SModule :=
+private def oneModule (decls : List CoreDecl) : List CoreModule :=
   [{ name := modN ["M"], imports := [], decls := decls }]
 
--- Kernel-checked witness (#54): `checkSModules` rejects a kernel type error in the last declaration.
+-- Kernel-checked witness (#54): `checkCoreModules` rejects a kernel type error in the last declaration.
 example :
-    (match checkSModules (oneModule
+    (match checkCoreModules (oneModule
         [{ span := ⟨2, 1⟩, kind := .defDecl, name := "ok".toList, ty := .nat, body := some .zero },
          { span := ⟨3, 1⟩, kind := .defDecl, name := "bad".toList, ty := .nat, body := some .true }]) 32 with
      | .error (.kernelError _ _ _ .typeMismatch) => true
@@ -239,9 +239,9 @@ example :
      | .error (.kernelError _ _ _ .rightBoundaryMismatch) => true
      | _ => false) = true
 
--- Kernel-checked witness (#54): `checkSModules` rejects a false path boundary.
+-- Kernel-checked witness (#54): `checkCoreModules` rejects a false path boundary.
 example :
-    (match checkSModules (oneModule
+    (match checkCoreModules (oneModule
         [{ span := ⟨2, 1⟩, kind := .theoremDecl, name := "bad".toList,
            ty := .pathP "_".toList .nat .zero (.succ .zero), body := some (.plam "i".toList .zero) }]) 32 with
      | .error (.kernelError _ _ _ .rightBoundaryMismatch) => true
@@ -560,12 +560,12 @@ set_option maxRecDepth 8192 in
      | .error (.liveCubicalOp _) => true
      | _ => false) = true
 
-private def codePath : SExpr := .pathP "_".toList (.u 0) (.cNat 0) (.cNat 0)
+private def codePath : CoreExpr := .pathP "_".toList (.u 0) (.cNat 0) (.cNat 0)
 
 -- Kernel-checked witness (#54): extraction rejects the same live cubical operation.
 set_option maxRecDepth 8192 in
 example :
-    (match checkSModules [{ name := modN ["LiveCom"], imports := [], decls :=
+    (match checkCoreModules [{ name := modN ["LiveCom"], imports := [], decls :=
         [{ span := ⟨2, 1⟩, kind := .defDecl, name := "bad".toList
            ty := .pi "p".toList codePath (.pi "n".toList .nat .nat)
            body := some (.lam "p".toList codePath (.lam "n".toList .nat
@@ -784,7 +784,7 @@ example :
      | .outOfFuel _ => true
      | _ => false) = true
 
--- 9. `F3` `V1` Frontend + Kernel end-to-end negative checks (`checkCoreCharModules`).
+-- 9. `F3` Core Frontend + Kernel end-to-end negative checks (`checkCoreCharModules`).
 private def f3FrontCheck (mod : String) (src : String) :
     Except Feijoa.Frontend.FrontErr Feijoa.Frontend.CheckCharReport :=
   Feijoa.CoreText.checkCoreCharModules
@@ -882,7 +882,7 @@ example :Feijoa.Extract.decodeJsonChars (.list .nat) "1,2]".toList = .error .exp
 example :Feijoa.Extract.decodeJsonChars (.list .nat) "[true]".toList = .error .expectedNat := rfl
 example :Feijoa.Extract.decodeJsonChars (.list .nat) "[] extra".toList = .error .trailingInput := rfl
 
--- 7. `M4.2` `V1` Frontend + Kernel negative checks for `List` / `listRec` / `cList`.
+-- 7. `M4.2` Core Frontend + Kernel negative checks for `List` / `listRec` / `cList`.
 private def listFrontCheck (mod : String) (src : String) :
     Except Feijoa.Frontend.FrontErr Feijoa.Frontend.CheckCharReport :=
   Feijoa.CoreText.checkCoreCharModules
