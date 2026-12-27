@@ -29,7 +29,7 @@ Read the old and the new text in full, including the body of a definition and no
 1. **Say in plain words what the old one said and what the new one says.** If you cannot, you are not ready to judge it.
 2. **Choose one: same, stronger, weaker or different.** A definition needs this judgment for the results that rest on it too, because the direction can turn around. If `IsSurjection` starts to demand more, then a theorem that says "no such function is a surjection" says less.
 3. **Look for an example that tells the two apart**: something that the old text accepts and the new one rejects, or the other way round. Try the smallest cases, such as the empty type, one point, two points, zero, and equal arguments.
-4. **Check that it still says something.** The conclusion must not hold for a trivial reason, and some object must satisfy the hypotheses together. The exception is a theorem that says they cannot hold together, such as one that ends in `Empty`. Then some object must satisfy all of them but one.
+4. **Check that it still says something.** The conclusion must not hold for a trivial reason, and some object must satisfy the hypotheses together. The exception is a theorem that says they cannot hold together, such as one that ends in `Empty`. Then each relation or property in the hypotheses must hold for some arguments.
 5. **Compare it with its name, its comment and its source.** For a ported module, the source is the original file named in its [ledger](../lib/README.md#ledger) row. If you cannot read that file, say so and compare with the old text.
 
 **"Same" needs an argument.** The best one is a proof that the old and the new version are equal, or equivalent as types. Maps in both directions are enough only between propositions. Without a proof, write down why no example can tell them apart.
@@ -63,7 +63,7 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 - a change to the statement of a theorem in `Feijoa/Audit.lean`, or the removal of such a theorem or of its entry in `scripts/verify.sh`
 - a change to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, and the meaning of an extracted program. They include every definition that one of these is built from, directly or through others, such as `V2DeclMatches`.
 
-A change to the program that such a theorem is about, such as the function `checkV2ModsMatches`, is not one of these and needs no entry, because the theorem is proved again for the new program. If a definition belongs to both, it counts as one of these.
+A change to the program that such a theorem is about, such as the function `checkV2ModsMatches`, is not one of these and needs no entry, because the theorem is proved again for the new program. A definition that both the program and one of these use, such as substitution, counts as one of these.
 
 Your approval does not cover a change to these guidelines, which has [its own rule](design/statement-changes.md#who-may-change-the-guidelines).
 
