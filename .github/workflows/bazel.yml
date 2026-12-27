@@ -49,4 +49,19 @@ jobs:
           REUSE: ${{ github.event_name == 'schedule' && '--noremote_accept_cached' || '--remote_accept_cached' }}
         run: >-
           bash scripts/bazel.sh test "$REUSE" --remote_download_outputs=minimal
+          --profile="$RUNNER_TEMP/bazel-profile.gz" --noslim_profile
           --color=no --curses=no --show_progress_rate_limit=60 //...
+      # On the run's page. A problem in these two steps does not fail the run.
+      - name: Show what took the time
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 bazel/profile_summary.py "$RUNNER_TEMP/bazel-profile.gz" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the profile
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: bazel-profile
+          path: ${{ runner.temp }}/bazel-profile.gz
+          compression-level: 0 # already compressed
+          retention-days: 90
