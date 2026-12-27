@@ -22,7 +22,7 @@ def double (n : Nat) : Nat :=
 theorem double_zero : double zero = zero := by { rfl }
 ```
 
-and check it from the repository root (after the prerequisites below):
+and check it from the repository root (after the prerequisites and step 0 of the [quick start](#quick-start)):
 
 ```sh
 .bazel/bin/bin/feijoa check --root lib MyProject/Demo.fj
