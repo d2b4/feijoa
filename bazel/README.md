@@ -46,6 +46,17 @@ Before a merge, `verify.yml` must use `read`. A step's result is taken on trust,
 
 The [design](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) in `danblick` has the reasons, the measurements and the AWS setup.
 
+## Build performance
+
+The page of each [bazel.yml](../.github/workflows/bazel.yml) run shows the total time, the critical path, how many steps came from the cache, and the 10 slowest steps. That workflow never reads the shared cache, so its page says so instead of giving a hit rate. The run keeps the whole profile for 90 days as the artifact `bazel-profile`: open it in [ui.perfetto.dev](https://ui.perfetto.dev), which reads the file in the browser. The same summary for a build on your machine:
+
+```sh
+bazel test --noslim_profile --profile=/tmp/profile.gz //...
+python3 bazel/profile_summary.py /tmp/profile.gz
+```
+
+A profile times whole modules. For the time inside one, use Lean's own profiler (`set_option profiler true`).
+
 ## How it works
 
 - **[lean/extensions.bzl](lean/extensions.bzl)** downloads the Lean release that `lean-toolchain` names, pinned by hash in [lean/versions.bzl](lean/versions.bzl). A Lean upgrade needs its hashes added there.
