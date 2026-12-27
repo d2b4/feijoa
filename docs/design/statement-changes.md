@@ -50,7 +50,7 @@ Measured on `3ade32c`, and on the three commits on `main` that rewrote existing 
 - **The reviewer makes a second list before reading the author's.** A reviewer who starts from the author's list checks what is on it, not what is missing.
 - **The list groups theorems under the definition that changed.** One judgment about `concat` then answers for every theorem on it, and nobody reads 656 theorems after an edit to `isProp`.
 - **"Same meaning" needs evidence.** The best evidence is a proof: keep the old definition under a temporary name, prove that the two are equal or equivalent, and put the proof in the pull request's description or in the library. Without one, say that it is a judgment.
-- **Somebody has to run the comparison** when a `.fj` file or the front end changes, because the third row of the table shows nowhere else. A reviewer without a build can rely on the author's output, but must say so.
+- **Somebody has to run the comparison** when a `.fj` file or the front end changes, because reading the diff is not enough: the third row of the table shows nowhere else, and in [a study of Mathlib](#related-work) following names in the source text missed 47 of 118 changed theorems. A reviewer without a build can rely on the author's output, but must say so.
 
 ## What review cannot guarantee
 
@@ -68,7 +68,7 @@ This takes the mechanical part away from the author and the reviewer, and leaves
 | Option | Finds a changed definition | Cost |
 | --- | --- | --- |
 | **Files in the repository that restate each theorem** (`lib/statements/`, which [#480](https://github.com/d2b4/feijoa/issues/480) removes) | No, as the example shows | About 700 KB of generated text. The command that repairs a failure also accepts the change |
-| **A record of what was reviewed**, such as a digest of each statement and everything it rests on, which goes out of date when one of them changes | Yes | Every change to `isProp` puts 656 records out of date, and somebody has to renew them. That invites renewal without reading, the fault that #480 found in `lib/statements/` |
+| **A record of what was reviewed**, as in [ProofPatch](#related-work): a digest of each statement and everything it rests on, which goes out of date when one of them changes | Yes, and it remembers who accepted what | A record for each of 926 theorems, and a rule for who may renew them. Few should go out of date at a time, but a change to `isProp` would reach 656 |
 | **A report computed from the two versions** (proposed) | Yes | Nothing is stored. It needs the core of both versions |
 
 **How to build it, in two steps:**
@@ -76,9 +76,13 @@ This takes the mechanical part away from the author and the reviewer, and leaves
 1. **The library and the examples.** [`compare_core.py`](../experiments/statement-changes/compare_core.py) does the comparison today by reading printed core as text, in under a second. Printing the core takes about a minute for each version. The planned [checked interface files](object-files.md) hold exactly what the report needs: the statement of each declaration and the body of each `def`, already resolved, with its axioms. Bazel keeps them for `main`, so the report would compare two sets of files. It should wait for those files.
 2. **The Lean theorems.** The same walk over Lean's compiled modules, starting from the theorems in `Audit.lean`. A [trial](../experiments/statement-changes/CountDefinitions.lean) finds the definitions under all 420 of them in 13 seconds. Lean has a tool with the same idea, [`lake comparator`](../bibliography.md#lean-comparator): it accepts a proof only if every declaration that the statement rests on is the same in two versions. It stops at the first difference, so it can say that something changed but cannot make the list.
 
-**What would change this proposal.** If the lists turn out long and nearly always harmless, people will stop reading them, and the report should then show less. If a harmful change is merged although the report showed it, a record of who accepted which statement becomes worth its cost.
+**Leave out changes that the kernel can see through.** If the old and the new definition are equal by computation, the report should say so and not ask for a review. A pure rewrite then costs the reviewer nothing.
+
+**Why not records first.** They need the same comparison, so the report is a step towards them. They add a history of who accepted each statement, and a way to pin the few definitions that matter most.
+
+**What would change this proposal.** If the lists turn out long and nearly always harmless, people will stop reading them, and the report should then show less. If a harmful change is merged although the report showed it, records and pinned definitions become worth their cost.
 
 ## Related work
 
-- **Lean's comparator** is the source of the idea that a statement is only the same if everything it rests on is the same. It guards against a dishonest proof. Feijoa's concern is an honest mistake ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)), so a report is enough here.
-- **Not read:** *ProofPatch: Reviewing Lean Statements and Keeping the Reviews Valid as Formalizations Evolve* ([arXiv:2611.01357](https://arxiv.org/abs/2611.01357)). According to a search summary, it stores a fingerprint of each reviewed statement and its definitions, which is the second option in the table. The machine that wrote this note could not reach arXiv. Read it before building the report.
+- **Lean's comparator** also takes the view that a statement is only the same if everything it rests on is the same. It guards against a dishonest proof. Feijoa's concern is an honest mistake ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)), so a report is enough here.
+- **ProofPatch** ([Che et al.](../bibliography.md#che-et-al-2026)) is a review tool for Lean, and the second option in the table. It stores each reviewer's decision with a fingerprint of the statement and of everything the statement rests on, and it can pin a declaration so that no patch may change it. What a statement rests on means nearly the same there as here. Two of its measurements, on 229 pairs of revisions of Mathlib, bear on this design. Following names in the *source text* missed 47 of the 118 theorems whose meaning had changed, so the comparison has to use core. And only those 118 of 12,898 theorems needed another look, once changes that the kernel can see through were left out.

@@ -426,6 +426,12 @@ Calls separate compilation correct when a linked program behaves like the progra
 
 Reads compiled Lean modules and checks them with a program proved correct in Lean. Its modular theorem combines runs on single modules, the model for the theorem that Feijoa needs in order to check each module only once ([object files](design/object-files.md)). Read: in the overview, the start of §0, the parts of §1 on runs and on the modular theorem, and the part of §2 on reading `.olean` files.
 
+### Che et al. 2026
+
+Xujun Che, Depeng Xu, Jian Xiang and Taufiqua Khan. *ProofPatch: Reviewing Lean Statements and Keeping the Reviews Valid as Formalizations Evolve.* Preprint, version 1, 31 October 2026. [arXiv:2611.01357](https://arxiv.org/abs/2611.01357)
+
+A tool that records a reviewer's decision about a Lean statement together with fingerprints of the statement and of the definitions it depends on, and asks for a new review when one of them changes. The design for [reviewing changed statements](design/statement-changes.md) compares itself with it. Read: §§1–9, without the appendix.
+
 ## Systems and libraries
 
 ### Lean 4
