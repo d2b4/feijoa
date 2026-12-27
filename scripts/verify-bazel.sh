@@ -16,7 +16,8 @@ if [[ -e .lake || -L .lake ]]; then
 fi
 
 echo "==> Building with Bazel"
-bash scripts/bazel.sh build //:lean_env
+# The gates read these files, whatever a .bazelrc.user says about downloads.
+bash scripts/bazel.sh build --remote_download_outputs=toplevel //:lean_env
 bin=$(bash scripts/bazel.sh info bazel-bin 2> /dev/null)
 modules="$bin/lean_env.runfiles/_main"
 
