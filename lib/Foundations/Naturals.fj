@@ -516,3 +516,132 @@ theorem nat_add_sub_succ (n : Nat) : Pi (m : Nat) -> lt n m -> add n (sub m (suc
           end
       end
   end
+
+-- ----------------------------------------------------------------------------
+-- 10. Division, the greatest common divisor, and the laws they need (for Combinatorics/NatDivMod
+--     and the files after it)
+-- ----------------------------------------------------------------------------
+
+-- Coq-HoTT's `nat_div_mod x y q u` divides by `succ y`: `q` counts the quotient so far, and `u`
+-- counts down from `y` to the next multiple of `succ y`.
+def nat_div_mod (x y q u : Nat) : Nat * Nat :=
+  match x with
+  | zero => (q, u)
+  | succ x0 =>
+      match u with
+      | zero => nat_div_mod x0 y (succ q) y
+      | succ u0 => nat_div_mod x0 y q u0
+      end
+  end
+
+-- `n / 0 = 0` and `n mod 0 = n`, as in Coq-HoTT.
+def nat_div (x y : Nat) : Nat :=
+  match y with
+  | zero => zero
+  | succ y0 => fst (nat_div_mod x y0 zero y0)
+  end
+
+def nat_mod (x y : Nat) : Nat :=
+  match y with
+  | zero => x
+  | succ y0 => sub y0 (snd (nat_div_mod x y0 zero y0))
+  end
+
+-- Rocq accepts `nat_gcd (succ n) m = nat_gcd (m mod succ n) (succ n)` as structural, because its
+-- guard checker sees that the remainder is at most `n`. Feijoa's does not, so the recursion is on a
+-- bound `b`. Any `b` with `leq n b` gives the same result (`nat_gcd_upto_irrel` in
+-- Combinatorics/NatGcd), and `nat_gcd` starts at `b = n`.
+def nat_gcd_upto (b n m : Nat) : Nat :=
+  match b with
+  | zero => m
+  | succ b0 =>
+      match n with
+      | zero => m
+      | succ n0 => nat_gcd_upto b0 (nat_mod m (succ n0)) (succ n0)
+      end
+  end
+
+def nat_gcd (n m : Nat) : Nat := nat_gcd_upto n n m
+
+theorem nat_dist_l (a b c : Nat) : mul a (add b c) = add (mul a b) (mul a c) :=
+  trans (nat_mul_comm a (add b c))
+    (trans (nat_dist_r b c a) (<i> add ((nat_mul_comm b a) @ i) ((nat_mul_comm c a) @ i)))
+
+theorem nat_dist_sub_l (a b c : Nat) : mul a (sub b c) = sub (mul a b) (mul a c) :=
+  trans (nat_mul_comm a (sub b c))
+    (trans (nat_dist_sub_r b c a) (<i> sub ((nat_mul_comm b a) @ i) ((nat_mul_comm c a) @ i)))
+
+theorem nat_mul_swap (a b c : Nat) : mul a (mul b c) = mul b (mul a c) :=
+  trans (sym (nat_mul_assoc a b c))
+    (trans (ap (fun (x : Nat) => mul x c) (nat_mul_comm a b)) (nat_mul_assoc b a c))
+
+theorem nat_sub_cancel (n : Nat) : sub n n = zero :=
+  match n with
+  | zero => <i> zero
+  | succ k => nat_sub_cancel k
+  end
+
+theorem nat_add_sub_cancel_r (m n : Nat) : sub (add m n) n = m :=
+  trans (ap (fun (x : Nat) => sub x n) (nat_add_comm m n)) (nat_add_sub_cancel_l n m)
+
+theorem isinj_nat_add_l (k m n : Nat) (p : add k m = add k n) : m = n :=
+  trans (sym (nat_add_sub_cancel_l k m))
+    (trans (ap (fun (x : Nat) => sub x k) p) (nat_add_sub_cancel_l k n))
+
+theorem nat_moveR_nV (n m k : Nat) (p : n = add m k) : sub n k = m :=
+  trans (ap (fun (x : Nat) => sub x k) p) (nat_add_sub_cancel_r m k)
+
+theorem nat_moveL_nV (n m k : Nat) (p : add n k = m) : n = sub m k :=
+  sym (nat_moveR_nV m n k (sym p))
+
+theorem nat_add_sub_r_cancel (n : Nat) : Pi (m : Nat) -> leq n m -> add n (sub m n) = m :=
+  match n with
+  | zero => fun m h => nat_sub_zero_r m
+  | succ n0 => fun m =>
+      match m with
+      | zero => fun h => emptyRec _ h
+      | succ m0 => fun h => ap (fun (x : Nat) => succ x) (nat_add_sub_r_cancel n0 m0 h)
+      end
+  end
+
+theorem nat_add_sub_l_cancel (n m : Nat) (h : leq n m) : add (sub m n) n = m :=
+  trans (nat_add_comm (sub m n) n) (nat_add_sub_r_cancel n m h)
+
+theorem nat_mul_l_strictly_monotone (k : Nat) (hk : lt zero k) (n m : Nat) (h : lt n m) :
+    lt (mul k n) (mul k m) :=
+  transport (fun (x : Nat) => lt x (mul k m)) (nat_mul_comm n k)
+    (transport (fun (x : Nat) => lt (mul n k) x) (nat_mul_comm m k)
+      (nat_mul_r_strictly_monotone k hk n m h))
+
+-- `def`s, because Bezout coefficients are computed through them.
+def leq_dichotomy (m : Nat) : Pi (n : Nat) -> Sum (leq m n) (lt n m) :=
+  match m with
+  | zero => fun n => inl tt
+  | succ m0 => fun n =>
+      match n with
+      | zero => inr tt
+      | succ n0 => leq_dichotomy m0 n0
+      end
+  end
+
+def nat_trichotomy (m : Nat) : Pi (n : Nat) -> Sum (Sum (lt m n) (m = n)) (lt n m) :=
+  match m with
+  | zero => fun n =>
+      match n with
+      | zero => inl (inr (<i> zero))
+      | succ n0 => inl (inl tt)
+      end
+  | succ m0 => fun n =>
+      match n with
+      | zero => inr tt
+      | succ n0 =>
+          match nat_trichotomy m0 n0 with
+          | inl s =>
+              match s with
+              | inl l => inl (inl l)
+              | inr p => inl (inr (ap (fun (x : Nat) => succ x) p))
+              end
+          | inr g => inr g
+          end
+      end
+  end
