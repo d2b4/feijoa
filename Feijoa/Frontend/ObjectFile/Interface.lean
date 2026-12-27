@@ -6,7 +6,8 @@ import Feijoa.Frontend.V2.Elab
 
 An interface file (`.fji`) holds what the elaborator needs to know about a module to elaborate one
 that imports it: the `GlobalInfo` of each declaration, and the names of the module's own imports.
-A `theorem` has no body there, so a changed proof leaves the file as it was.
+A `theorem` has no body there, so a changed proof leaves the file as it was, unless the statement
+leaves out an argument that the elaborator can infer only from the proof.
 -/
 
 namespace Feijoa.Frontend.ObjectFile

@@ -66,7 +66,7 @@ flowchart TD
 | `Audit.lean` | 4,180 | 0 | Pins theorem statements and the axioms they use | The gates |
 | `Main.lean` | 930 | 840 | Flags, files and exit codes | |
 
-The table was counted before object files were added. `Frontend/ObjectFile/` (1,147 lines) has their format and the separate elaboration of a module, and `CLI/ObjectFiles.lean` (148 lines) reads and writes them. `elaborate` and `check --core` need both.
+The table was counted before object files were added. `Frontend/ObjectFile/` (1,177 lines) has their format and the separate elaboration of a module, and `CLI/ObjectFiles.lean` (170 lines) reads and writes them. `elaborate` and `check --core` need both.
 
 Within V2, the running lines are mostly the elaborator (`Elab` 3,603, `ElabIR` 2,531, `Unify` 1,721), tactics (`Tactic` 1,442, `RingNorm` 493, `Linarith` 371), the validator (1,271), and syntax and parsing (about 2,500).
 

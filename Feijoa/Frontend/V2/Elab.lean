@@ -3487,7 +3487,9 @@ def emitV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (glob
 
     When the result has a term that the kernel would refuse to infer, elaborate again with
     `ElabState.annotate` set, and take that result if it has none (issue #473). The first result
-    stands for every other declaration, so nothing the kernel accepts is elaborated differently. -/
+    stands for every other declaration, so nothing the kernel accepts is elaborated differently.
+    It also stands when the second elaboration fails, except that `.outOfFuel` is reported as it
+    is. -/
 def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
     (d : V2Decl) (eager : Bool := false) : Except V2ElabErr (SDecl × GlobalInfo) := do
   let run (annotate : Bool) : Except V2ElabErr ((SDecl × GlobalInfo) × Bool) := do
