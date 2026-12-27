@@ -102,3 +102,4 @@ import Hierarchy.FinTranspose
 import Hierarchy.FinEquiv
 import Hierarchy.FinSegments
 import Combinatorics.NatDivMod
+import Combinatorics.NatDivModLaws
