@@ -355,6 +355,9 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.decodeArgsChars_encodeArgsChars",
     # F1/F2/V2 CLI boundary
     "Feijoa.CLI.checkV2Files_sound",
+    # `feijoa check --core`
+    "Feijoa.CLI.checkFilesFromCore_sound",
+    "Feijoa.CLI.checkFilesFromCore_agrees",
     "Feijoa.CLI.extractV2FromFiles_sound",
     # `feijoa extract --run` (issue #216): the in-process evaluation of an extracted entry
     "Feijoa.CLI.runExtracted_ok",
@@ -467,6 +470,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
 # a sibling of a checker that the command line actually ran (2026-11-26 review, defect D6).
 PRODUCTION_ENTRY_THEOREMS = {
     "checkV2Files": "Feijoa.CLI.checkV2Files_sound",
+    "checkFilesFromCore": "Feijoa.CLI.checkFilesFromCore_sound",
     "extractV2FromFiles": "Feijoa.CLI.extractV2FromFiles_sound",
     # `feijoa extract --run` (issue #216) prints this function's result with exit 0.
     "runExtracted": "Feijoa.CLI.runExtracted_ok",

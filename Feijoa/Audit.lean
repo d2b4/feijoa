@@ -2721,7 +2721,45 @@ example :
           hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog :=
   @Feijoa.CLI.extractV2FromFiles_sound
 
+-- `feijoa check --core`: sound whatever the core files hold, and with the core that a check from
+-- source used, the same report.
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {root : Feijoa.Frontend.ModName} {fuel : Nat}
+      {report : Feijoa.Frontend.V2.CheckV2Report},
+      Feijoa.CLI.checkFilesFromCore files core root fuel = .ok report →
+      Feijoa.Frontend.V2.V2ModuleGraphValid files root report.v2Modules ∧
+      (∀ m ∈ report.v2Modules, ∃ cs, files m.name = some cs ∧
+        Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
+      Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
+      (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
+       report.v1Report.sig.len = report.v1Report.decls.length) ∧
+      (∀ cd ∈ report.v1Report.decls,
+        report.v1Report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.v1Report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
+       ∀ cd ∈ report.v1Report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) ∧
+      (∀ c ∈ report.v1Report.modules, core c.name = some c) :=
+  @Feijoa.CLI.checkFilesFromCore_sound
+
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {root : Feijoa.Frontend.ModName} {fuel : Nat}
+      {report : Feijoa.Frontend.V2.CheckV2Report},
+      Feijoa.Frontend.V2.checkV2CharModules files root fuel = .ok report →
+      (∀ c ∈ report.v1Report.modules, core c.name = some c) →
+      Feijoa.CLI.checkFilesFromCore files core root fuel = .ok report :=
+  @Feijoa.CLI.checkFilesFromCore_agrees
+
 #print axioms Feijoa.CLI.checkV2Files_sound
+#print axioms Feijoa.CLI.checkFilesFromCore_sound
+#print axioms Feijoa.CLI.checkFilesFromCore_agrees
 #print axioms Feijoa.CLI.extractV2FromFiles_sound
 
 -- Issue #216: `feijoa extract --run` prints `encodeJsonChars` of `evalArgs` applied to

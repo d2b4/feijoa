@@ -1,7 +1,7 @@
-# ADR-27: Feijoa prints the core language but does not read it, and keeps no disk cache
+# ADR-27: Feijoa prints the core language as text but does not read it, and keeps no disk cache
 
 - **Status:** Owner decision, 2026-12-26. Nothing outside the project depends on Feijoa, so the core language needs neither stability nor a text format for other tools to use. Dan therefore decided to delete the text format, and the disk cache with it.
-- **Decision:** The core language (`V1` in the code) has no text format that Feijoa reads. `feijoa check --emit-v1` and `--emit-v1-dir` print it for a reader. Feijoa stores no checked module on disk.
+- **Decision:** The core language (`V1` in the code) has no text format that Feijoa reads. `feijoa check --emit-v1` and `--emit-v1-dir` print it for a reader. `feijoa check` stores nothing on disk between runs.
 - **Rationale:**
   - A second verified parser, its grammar, and the proof that printed text reads back unchanged existed to let a third party write or recheck core files. Nobody does.
   - The cache stored modules as core text, so it needed that parser. Without `--trust-cache`, a run with the cache still checked every source and was slower than a run with no cache. With `--trust-cache`, a run skipped checking, and no soundness theorem covered it.
@@ -11,4 +11,4 @@
   - The library gate used to recheck every printed module through the second parser, without the surface front end. It now relies on the one pipeline, whose theorem ties the source text to what the kernel checked.
   - No theorem says that printed text matches the checked module. The printer refuses a module in which a name is not an identifier or a declaration's body does not fit its kind (`PrettyWf`). `FeijoaTests/V2/Recent.lean` §64b prints one expression of every form and reads it back with a small reader that only the tests have (`FeijoaTests/CoreText.lean`).
   - `lib/statements/` held each library module's statements as core text, which the removed parser read. The owner dropped those files separately, with no replacement ([#480](https://github.com/d2b4/feijoa/issues/480), [lib/README.md](../../lib/README.md#gate)).
-- **Revisit if:** another tool has to exchange core modules with Feijoa, or checking the library from its sources becomes too slow. Intermediate files, like a C compiler's object files, are being designed separately and would be a new decision, not a return of this cache.
+- **Revisit if:** another tool has to exchange core modules with Feijoa, or checking the library from its sources becomes too slow. [Object files](../design/object-files.md) are a separate decision, not a return of this cache: `feijoa elaborate` writes a module's core in a binary format, which only Feijoa reads, and `feijoa check --core` still runs the validator and the kernel on it.

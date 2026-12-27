@@ -5,6 +5,7 @@ import FeijoaTests.V2.ExpectedApp
 import FeijoaTests.V2.Hints
 import FeijoaTests.V2.Hygiene
 import FeijoaTests.V2.ImportLocality
+import FeijoaTests.V2.ObjectFile
 import FeijoaTests.V2.LevelEquality
 import FeijoaTests.V2.Features
 import FeijoaTests.V2.Recent

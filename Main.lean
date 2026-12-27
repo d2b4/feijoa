@@ -1,5 +1,6 @@
 import Feijoa.LSP.IO
 import Feijoa.CLI.Extract.Run
+import Feijoa.CLI.ObjectFiles
 
 open Feijoa.Frontend
 open Feijoa.CLI
@@ -10,9 +11,13 @@ open Feijoa.LSP
 
 Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
 - `feijoa check [--emit-v1] [--goals] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>`
+- `feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>`
+- `feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->`
 - `feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]`
+
+`elaborate` and `check --core` work with object files (`docs/design/object-files.md`).
 
 `check` and `extract` also accept `--timeout-ms N`, a wall-clock budget for the whole command.
 `--fuel` bounds recursion depth, not total work, so it does not bound time.
@@ -33,12 +38,16 @@ private def usageText : String :=
   "Feijoa — Verified Cartesian Cubical Theorem Prover, Extractor & LSP Server (Fragments F1–F5c, V1/V2/V3)\n\n" ++
   "Usage:\n" ++
   "  feijoa check [--emit-v1] [--emit-v1-dir DIR] [--goals] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>\n" ++
+  "  feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>\n" ++
+  "  feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->\n" ++
   "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
   "  feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--json]\n" ++
   "  feijoa --help\n\n" ++
+  "elaborate writes object files for one module and checks nothing. check --core takes the core of\n" ++
+  "every module from the files given, one --core for each, and runs the full check on them.\n" ++
   "check and extract also accept --timeout-ms N (wall-clock budget; --fuel bounds depth, not time).\n" ++
   "Every --root DIR is asked for each import; one offer is used, and two roots offering different\n" ++
   "files for one module is an error (AMBIGUOUS_MODULE). The checked file's directory is asked only\n" ++
@@ -86,6 +95,8 @@ private structure CheckArgs where
   emitV1Dir : Option System.FilePath := none
   goals : Bool := false
   stats : Bool := false
+  /-- Core files (`--core`). When there is one, no module is elaborated. -/
+  coreFiles : List System.FilePath := []
   rootDirs : List System.FilePath := []
   file : Option System.FilePath := none
 
@@ -98,6 +109,9 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
       parseCheckArgs { acc with emitV1Dir := some (System.FilePath.mk dir) } rest
   | "--emit-v1-dir" :: [] => .error "missing argument for --emit-v1-dir"
   | "--goals" :: rest => parseCheckArgs { acc with goals := true } rest
+  | "--core" :: f :: rest =>
+      parseCheckArgs { acc with coreFiles := acc.coreFiles ++ [System.FilePath.mk f] } rest
+  | "--core" :: [] => .error "missing argument for --core"
   | "--fuel" :: nStr :: rest =>
       match nStr.toNat? with
       | some n => parseCheckArgs { acc with fuel := n } rest
@@ -324,6 +338,8 @@ private def runCheck (args : List String) : IO CheckOutcome := do
         failCheck cfg.json (usageDiag "--emit-v1-dir cannot be combined with --goals")
       else if cfg.stats && !cfg.json then
         failCheck cfg.json (usageDiag "--stats requires --json")
+      else if !cfg.coreFiles.isEmpty && (cfg.goals || cfg.stats) then
+        failCheck cfg.json (usageDiag "--core cannot be combined with --goals or --stats")
       else if cfg.stats && (cfg.goals || cfg.emitV1Dir.isSome) then
         -- A goals listing skips work, so its counts would not be comparable.
         failCheck cfg.json (usageDiag "--stats cannot be combined with --goals or --emit-v1-dir")
@@ -334,7 +350,15 @@ private def runCheck (args : List String) : IO CheckOutcome := do
           match ← loadProjectMap file cfg.rootDirs cfg.maxImports with
           | .error d => failCheck cfg.json d
           | .ok (rootPath, headerKnown, filesMap, sources) =>
-              if cfg.goals then
+              if !cfg.coreFiles.isEmpty then
+                match ← (readCoreFiles cfg.coreFiles).run with
+                | .error d => failCheck cfg.json d
+                | .ok core =>
+                    match checkFilesFromCore (filesToCharMap filesMap) core (pathToModName rootPath)
+                        cfg.fuel with
+                    | .error e => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfCoreCheckErr e)
+                    | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report
+              else if cfg.goals then
                 match inspectV2FileGoals filesMap rootPath cfg.fuel with
                 | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
                 | .ok gs =>
@@ -580,6 +604,17 @@ private def runResolve (args : List String) : IO UInt32 := do
             | .ambiguous _ (p1, _) (p2, _) =>
                 emitDiag cfg.json (ambiguousModuleDiag (pathToModName mp) p1 p2)
 
+private def elaborateCommand (args : List String) : IO UInt32 := do
+  match parseElaborateArgs {} args with
+  | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
+  | .ok cfg =>
+      match cfg.file with
+      | none => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa elaborate'")
+      | some file =>
+          match ← (runElaborate cfg file).run with
+          | .ok () => return 0
+          | .error d => emitDiag cfg.json d
+
 /-- Split `--timeout-ms N` out of a `check`/`extract` argument list. -/
 private def takeTimeout : List String → Except String (Option Nat × List String)
   | [] => .ok (none, [])
@@ -666,7 +701,8 @@ def main (args : List String) : IO UInt32 := do
       return 0
   | "check" :: rest => runWithTimeout checkExits rest runCheck
   | "extract" :: rest => runWithTimeout statusExits rest runExtract
+  | "elaborate" :: rest => elaborateCommand rest
   | "lsp" :: rest => runLsp rest
   | "resolve" :: rest => runResolve rest
   | cmd :: rest =>
-      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'extract', 'lsp', or 'resolve')")
+      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'elaborate', 'extract', 'lsp', or 'resolve')")

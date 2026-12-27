@@ -35,7 +35,19 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 
 # Print the fully explicit core module that the kernel checked (for reading; Feijoa does not read it back)
 .lake/build/bin/feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj
+
+# Elaborate one module at a time and store the result, then check from the stored core. `elaborate`
+# checks nothing. `check --core` runs the full check: matcher and kernel, on every module
+mkdir -p /tmp/fj-objects
+.lake/build/bin/feijoa elaborate lib/Foundations/Prelude.fj \
+  --write-interface /tmp/fj-objects/Prelude.fji --write-core /tmp/fj-objects/Prelude.fjo
+.lake/build/bin/feijoa elaborate lib/Foundations/Equiv.fj --interface /tmp/fj-objects/Prelude.fji \
+  --write-interface /tmp/fj-objects/Equiv.fji --write-core /tmp/fj-objects/Equiv.fjo
+.lake/build/bin/feijoa check --root lib --core /tmp/fj-objects/Prelude.fjo \
+  --core /tmp/fj-objects/Equiv.fjo lib/Foundations/Equiv.fj
 ```
+
+**Object files.** Give `elaborate` an `--interface` file for every module that is imported, directly or not, and give `check --core` a core file for each of them and for the module itself. The order does not matter. After an edit to a module, elaborate it again before you check: a core file does not record which source it came from, and Feijoa refuses an old one only where it sees a difference. A build system such as Bazel does this for you. The [design](design/object-files.md) explains the files, and [the specification](design/specification.md#generated-files) says what each one guarantees.
 
 To extract a checked definition as a self-certifying `--verify` file and check it in Lean, or to compile it to a standalone native program, follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe).
 
