@@ -3,13 +3,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Without a build in .lake, run this on a Bazel build, as scripts/verify.sh does.
-if [[ -z "${FEIJOA_BAZEL_ROOT:-}" && ! -e .lake && ! -L .lake ]]; then
-  exec bash scripts/verify-bazel.sh bash scripts/test-verify-gates.sh
-fi
+source scripts/bazel-env.sh
 
 python3 - <<'PY'
-import pathlib, re, shutil, subprocess, sys, tempfile
+import os, pathlib, re, shutil, subprocess, sys, tempfile
 
 verify_src = pathlib.Path("scripts/verify.sh").read_text()
 
@@ -424,20 +421,13 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 8b. Gate [5/7] compiled-environment audit & kernel replay self-tests (Issue #28).
     repo_root = pathlib.Path.cwd()
-    audit_bin = repo_root / ".lake/build/bin/feijoa-audit"
-    if not audit_bin.exists():
-        b_res = subprocess.run(["lake", "build", "feijoa-audit"], cwd=repo_root, capture_output=True, text=True)
-        assert b_res.returncode == 0, f"failed to build feijoa-audit:\n{b_res.stdout}\n{b_res.stderr}"
-    lp_res = subprocess.run(
-        ["lake", "env", "sh", "-c", 'printf "%s" "$LEAN_PATH"'],
-        cwd=repo_root, capture_output=True, text=True,
-    )
-    assert lp_res.returncode == 0, f"lake env LEAN_PATH failed:\n{lp_res.stderr}"
+    real_lib = pathlib.Path(os.environ["FEIJOA_BUILD"])
+    audit_bin = real_lib / "bin/feijoa-audit"
     sysroot = subprocess.run(["lean", "--print-prefix"], cwd=repo_root, capture_output=True, text=True)
     assert sysroot.returncode == 0, f"lean --print-prefix failed:\n{sysroot.stderr}"
     lean_sysroot = sysroot.stdout.strip()
-    base_lean_path = lp_res.stdout
-    base_lean_env = dict(**__import__("os").environ, LEAN_PATH=base_lean_path, LEAN_SYSROOT=lean_sysroot)
+    base_lean_path = str(real_lib)
+    base_lean_env = dict(os.environ, LEAN_PATH=base_lean_path, LEAN_SYSROOT=lean_sysroot)
     probe_dir = troot / "probe_env"
     probe_dir.mkdir()
 
@@ -589,16 +579,14 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(r_skip_replay, "KERNEL REPLAY FAILED", "feijoa-audit --replay catches debug.skipKernelTC ill-typed theorem")
 
     # Default modules (issues #118 and #162): with no --module, feijoa-audit loads Feijoa,
-    # Feijoa.Audit, Main and every module under Feijoa/Cost/ (subdirectories included) in its working
-    # directory, so a planted axiom in Feijoa.Audit or in a new Cost module is audited without --module.
-    # Each probe adds an axiom that the source scan does not see. cost_tree mimics a checkout: its
-    # .lake/build/lib/lean links the real build except Feijoa/Cost and Feijoa/Audit.*, which hold the
+    # Feijoa.Audit, Main and every module under Feijoa/Cost/ (subdirectories included) in the build,
+    # so a planted axiom in Feijoa.Audit or in a new Cost module is audited without --module.
+    # Each probe adds an axiom that the source scan does not see. cost_tree holds their
+    # sources, and cost_lib links the real build except Feijoa/Cost and Feijoa/Audit.*, which hold the
     # probes, since Lean finds a module under the first search-path entry holding its root directory.
     # LEAN_SYSROOT keeps the toolchain lookup out of the temp dirs.
-    import os
     cost_tree = probe_dir / "cost_tree"
-    cost_lib = cost_tree / ".lake/build/lib/lean"
-    real_lib = repo_root / ".lake/build/lib/lean"
+    cost_lib = probe_dir / "cost_lib"
     (cost_lib / "Feijoa/Cost").mkdir(parents=True)
     for e in real_lib.iterdir():
         if e.name != "Feijoa":
@@ -646,78 +634,41 @@ with tempfile.TemporaryDirectory() as tmp:
                 "feijoa-audit audits a Cost module no list names (#118)")
     expect_fail(r_cost, "axiom Feijoa.Cost.probeSubAx (Feijoa.Cost.Sub.Probe118)",
                 "feijoa-audit audits a Cost module in a subdirectory (#118)")
-    r_nocost = subprocess.run([str(audit_bin)], cwd=probe_dir, env=env_c, capture_output=True, text=True)
+    shutil.rmtree(cost_lib / "Feijoa/Cost")
+    r_nocost = subprocess.run([str(audit_bin)], cwd=cost_tree, env=env_c, capture_output=True, text=True)
     CHECKS[0] += 1
-    assert r_nocost.returncode == 2 and "no Feijoa/Cost directory" in r_nocost.stderr, \
-        f"feijoa-audit without Feijoa/Cost did not refuse (exit {r_nocost.returncode}):\n{r_nocost.stderr}"
-    # A directory with its own Feijoa/Cost, but whose build is not the one on the search path.
-    other_tree = probe_dir / "other_tree"
-    (other_tree / "Feijoa/Cost").mkdir(parents=True)
-    (other_tree / "Feijoa/Cost/Probe118.lean").write_text("")
-    r_other = subprocess.run([str(audit_bin)], cwd=other_tree, env=env_c, capture_output=True, text=True)
-    CHECKS[0] += 1
-    assert r_other.returncode == 2 and "is not this directory's" in r_other.stderr, \
-        f"feijoa-audit with another build did not refuse (exit {r_other.returncode}):\n{r_other.stderr}"
+    assert r_nocost.returncode == 2 and "no Feijoa/Cost" in r_nocost.stderr, \
+        f"feijoa-audit on a build without Feijoa/Cost did not refuse (exit {r_nocost.returncode}):\n{r_nocost.stderr}"
 
-    # 8c. Gate [5/7] lakefile.toml library/executable coverage check (#162): every non-test library and
-    #     mainline executable in lakefile.toml must be built in scripts/verify.sh and loaded by default
-    #     feijoa-audit.
+    # 8c. Gate [5/7] coverage check (#162): the default feijoa-audit run must load the roots of the
+    #     mainline and every cost module, and reach every other module under Feijoa/ from them.
     cov_tree = probe_dir / "cov_tree"
-    (cov_tree / "scripts").mkdir(parents=True)
-    shutil.copy2(repo_root / "lakefile.toml", cov_tree / "lakefile.toml")
-    shutil.copy2(repo_root / "scripts/verify.sh", cov_tree / "scripts/verify.sh")
-    cost_mods = []
-    for cf in sorted((repo_root / "Feijoa/Cost").rglob("*.lean")):
-        rel_cf = cf.relative_to(repo_root)
-        dst_cf = cov_tree / rel_cf
-        dst_cf.parent.mkdir(parents=True, exist_ok=True)
-        dst_cf.write_text("")
-        cost_mods.append(".".join(rel_cf.with_suffix("").parts))
+    for name, text in {
+        "Main.lean": "import Feijoa.A\n", "Feijoa.lean": "import Feijoa.A\n", "Feijoa/A.lean": "import Feijoa.Sub.B\n",
+        "Feijoa/Sub/B.lean": "", "Feijoa/Audit.lean": "", "Feijoa/Cost/C.lean": "", "Feijoa/Cost/Sub/D.lean": "",
+    }.items():
+        (cov_tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (cov_tree / name).write_text(text)
     def fmt_audit_ok(mods):
         return f"    OK: Audited 100 compiled constants in {', '.join(mods)} (0 violations)\n"
-    full_mods = ["Feijoa", "Feijoa.Audit", "Main"] + cost_mods
-    expect_ok(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), "Gate 5 lakefile audit-coverage baseline")
-    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok([m for m in full_mods if m != "Feijoa.Audit"])),
-                "did not load 'Feijoa.Audit' (from lakefile.toml library 'FeijoaAudit')",
-                "Gate 5 rejects missing Feijoa.Audit in feijoa-audit (#162)")
-    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok([m for m in full_mods if m != "Main"])),
-                "did not load 'Main' (from lakefile.toml executable 'feijoa')",
-                "Gate 5 rejects missing Main executable root in feijoa-audit")
-    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok([m for m in full_mods if m != cost_mods[0]])),
-                f"did not load '{cost_mods[0]}' (from lakefile.toml library 'FeijoaCost')",
-                "Gate 5 rejects missing FeijoaCost globbed module in feijoa-audit")
+    full_mods = ["Feijoa", "Feijoa.Audit", "Main", "Feijoa.Cost.C", "Feijoa.Cost.Sub.D"]
+    expect_ok(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), "Gate 5 audit-coverage baseline")
+    for m in full_mods:
+        expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok([x for x in full_mods if x != m])),
+                    f"did not load '{m}'", f"Gate 5 rejects missing {m} in feijoa-audit (#162)")
     expect_fail(run_gate5_cov(cov_tree, "    OK: Cost audit: skipped\n"),
                 "could not parse audited module list",
                 "Gate 5 rejects missing feijoa-audit module summary line")
-    orig_lf = (cov_tree / "lakefile.toml").read_text()
-    orig_vsh = (cov_tree / "scripts/verify.sh").read_text()
-    # Issue #332: the default targets count as built only through a `lake build` naming no target.
-    gate2_build = "lake build Feijoa feijoa FeijoaCost 2>&1"
-    assert gate2_build in orig_vsh, "Gate [2/7] build line not found in scripts/verify.sh"
-    for repl, needle in [
-        ("lake build FeijoaCost 2>&1", "lakefile.toml library 'Feijoa' is not built in scripts/verify.sh"),
-        ("lake build FeijoaCost 2>&1", "lakefile.toml executable 'feijoa' is not built in scripts/verify.sh"),
-        ("lake build feijoa FeijoaCost 2>&1", "lakefile.toml library 'Feijoa' is not built in scripts/verify.sh"),
-        ("lake build Feijoa FeijoaCost >/dev/null 2>&1",
-         "lakefile.toml executable 'feijoa' is not built in scripts/verify.sh"),
-        ("lake build Feijoa feijoa 2>&1", "lakefile.toml library 'FeijoaCost' is not built in scripts/verify.sh"),
-    ]:
-        (cov_tree / "scripts/verify.sh").write_text(orig_vsh.replace(gate2_build, repl))
-        expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), needle, f"Gate 2 build line '{repl}'")
-    for repl in ["lake build 2>&1 | tee log\nlake build FeijoaCost 2>&1",
-                 "lake build >/dev/null\nlake build FeijoaCost 2>&1"]:
-        (cov_tree / "scripts/verify.sh").write_text(orig_vsh.replace(gate2_build, repl))
-        expect_ok(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), f"bare lake build counts the default targets ({repl!r})")
-    (cov_tree / "scripts/verify.sh").write_text(orig_vsh)
-    (cov_tree / "lakefile.toml").write_text(
-        orig_lf + '\n[[lean_lib]]\nname = "FeijoaExtra"\nroots = ["Feijoa.Extra"]\n')
-    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods + ["Feijoa.Extra"])),
-                "lakefile.toml library 'FeijoaExtra' is not built in scripts/verify.sh",
-                "Gate 5 rejects unbuilt lakefile.toml library")
-    (cov_tree / "scripts/verify.sh").write_text(orig_vsh + "\nlake build FeijoaExtra\n")
-    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)),
-                "did not load 'Feijoa.Extra' (from lakefile.toml library 'FeijoaExtra')",
-                "Gate 5 rejects lakefile.toml library omitted from feijoa-audit")
+    (cov_tree / "Feijoa/Extra.lean").write_text("")
+    # Only a comment names it, so it is still not imported.
+    (cov_tree / "Feijoa/Sub/B.lean").write_text("/-\nimport Feijoa.Extra\n-/\n")
+    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), "does not reach 'Feijoa.Extra'",
+                "Gate 5 rejects a module that nothing imports")
+    (cov_tree / "Feijoa/Sub/B.lean").write_text("import Feijoa.Extra\n")
+    expect_ok(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), "Gate 5 coverage of a module imported indirectly")
+    shutil.rmtree(cov_tree / "Feijoa/Cost")
+    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), "found no module under Feijoa/Cost",
+                "Gate 5 rejects a tree without cost modules")
 
     # 9. Gate [7/7] positive baseline: valid relative links, anchors, duplicate headings, fences, inline code, URLs
     (troot / "docs").mkdir()
@@ -805,11 +756,11 @@ with tempfile.TemporaryDirectory() as tmp:
     sh_loop = re.search(r"^for f in scripts/\*\.sh .*?^done$", verify_src, flags=re.M | re.S)
     assert sh_loop, "scripts/verify.sh no longer has the loop that syntax-checks shell scripts"
     shroot = troot / "sh_loop"
-    sh_files = ["scripts/a.sh", "scripts/b.sh", "tests/a.sh", "tests/b.sh", "bazel/a.sh", "bazel/b.sh", "bazel/lake/lake"]
+    sh_files = ["scripts/a.sh", "scripts/b.sh", "tests/a.sh", "tests/b.sh", "bazel/a.sh", "bazel/b.sh"]
     for name in sh_files:
         (shroot / name).parent.mkdir(parents=True, exist_ok=True)
         (shroot / name).write_text("true\n")
-    for broken in [None, "scripts/b.sh", "tests/b.sh", "bazel/b.sh", "bazel/lake/lake"]:
+    for broken in [None, "scripts/b.sh", "tests/b.sh", "bazel/b.sh"]:
         if broken:
             (shroot / broken).write_text("if true; then\n")
         r_loop = subprocess.run(["bash", "-e", "-c", sh_loop.group(0)], cwd=shroot, capture_output=True, text=True)
@@ -856,7 +807,7 @@ fixture += rfl_block(rfl_ok) + "".join(rfl_block([n]) for n in rfl_bad)
 with tempfile.TemporaryDirectory() as tmp:
     fpath = pathlib.Path(tmp) / "RflControl.lean"
     fpath.write_text(fixture)
-    r = subprocess.run(["lake", "env", "lean", str(fpath)], capture_output=True, text=True)
+    r = subprocess.run(["lean", str(fpath)], env=dict(os.environ, LEAN_PATH=os.environ["FEIJOA_BUILD"]), capture_output=True, text=True)
 out = r.stdout + r.stderr
 CHECKS[0] += 1
 assert r.returncode != 0, f"rfl check fixtures: no block failed:\n{out}"
@@ -875,11 +826,6 @@ PY
 
 # Cost audit (`feijoa-audit`, issue #100): each planted violation in FeijoaTests/AuditFixtures.lean
 # must fail for its stated reason, and the clean root must pass.
-if ! fixture_build=$(lake build feijoa-audit FeijoaTests.AuditFixtures 2>&1); then
-    echo "COST AUDIT SELF-TEST FAILED: feijoa-audit or FeijoaTests/AuditFixtures.lean does not build" >&2
-    echo "$fixture_build" >&2
-    exit 1
-fi
 audit_queue=$(mktemp)
 trap 'rm -f "$audit_queue"' EXIT
 audit_checks=0
@@ -1102,8 +1048,8 @@ while i < len(raw):
     i += 1 + n
 assert len(cases) == expected_checks, f"expected {expected_checks} queued checks, decoded {len(cases)}"
 
-audit_bin = str(pathlib.Path.cwd() / ".lake/build/bin/feijoa-audit")
-lean_path = subprocess.check_output(["lake", "env", "sh", "-c", 'printf "%s" "$LEAN_PATH"'], text=True)
+lean_path = os.environ["FEIJOA_BUILD"]
+audit_bin = f"{lean_path}/bin/feijoa-audit"
 lean_sysroot = subprocess.check_output(["lean", "--print-prefix"], text=True).strip()
 env = dict(os.environ, LEAN_PATH=lean_path, LEAN_SYSROOT=lean_sysroot)
 

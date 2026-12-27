@@ -4,7 +4,7 @@ Use this guide to route any change in Feijoa to the **narrowest discriminating c
 
 ## 1. Layer-to-Check Routing Matrix
 
-`bazel` stands for `bash scripts/bazel.sh` here ([bazel/README.md](../bazel/README.md#use)). Don't run `lake` in the checkout: `scripts/verify.sh` would then use Lake's build in `.lake` instead of Bazel's.
+`bazel` stands for `bash scripts/bazel.sh` here ([bazel/README.md](../bazel/README.md#use)).
 
 | Changed layer / task | Fastest discriminating check | Regression fixture to extend | Evidence to inspect |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ Use this guide to route any change in Feijoa to the **narrowest discriminating c
 | **`Feijoa/LSP/` (`Protocol`, `Goals`, `Server`, `IO`, `BeqSound`, `Sound`, `CheckpointElab`, `Complete`, `DeclSpan`, `CompleteWarm`)** | `bazel build //:Feijoa.LSP //:FeijoaTests.LSP //:feijoa //:FeijoaAudit` then `bash tests/boundaries.sh --filter <label>` (`--list` shows labels) while editing | `FeijoaTests/LSP.lean`, `tests/extraction.sh`, `tests/boundaries.sh` | Total zero-`partial` build, DAG isolation (`CLI`/`Frontend` cannot import `LSP`), JSON-RPC 2.0 / LSP 3.17 framing & error codes (`-32700`, `-32601`, `-32002`, `-32600`), incremental prefix parity & `feijoa/stats` reuse counts, last-known-good preservation, and `feijoa/goals`; the text-editor requests removed by ADR-26 answer method-not-found |
 | **`tools/` (`feijoa_lsp_client.py`, `feijoa-lsp-ctl.py`, `feijoa-mcp.py`)** | `python3 tools/feijoa-lsp-ctl.py check examples/v2/LoopSpace.fj` then `bash tests/boundaries.sh` and `bash tests/extraction.sh` | `tests/extraction.sh`, `tests/boundaries.sh` (verdict parity with batch check, socket-directory ownership) | Persistent warm daemon reuse (`reusedDecls >= 50`), live disk sync on edited imports, speculative `try` isolation, clean `stop` socket cleanup, MCP `initialize`/`tools/list`/`tools/call` + error handling |
 | **`lib/` (library port, Phase 12)** | `bash scripts/verify-lib.sh` | `lib/LEDGER.md` row; `bash scripts/verify-lib.sh --self-test` when the gate itself changes | Provenance header, one reviewed ledger row per module, `assumptions: []`, the same declarations in the `--emit-v1` text as in the check's report, `Lib.fj` imports every module that is not deferred, per-module lines and ms/decl; `--include-deferred` also checks the deferred ones; while a change is reviewed, a commit to `lib/` touches no file under `Feijoa/` or `Main.lean`, and a pull request may be squashed when it lands ([lib/README.md](../lib/README.md#commits)) |
-| **`Feijoa/Audit.lean`, `tools/EnvAudit.lean`, `scripts/verify.sh`, or `docs/*.md`** | `bazel test //:env_audit_test` (when `EnvAudit.lean` changes), `bash scripts/test-verify-gates.sh`, then `bazel build --output_groups=log //:Feijoa.Audit`, which writes `.bazel/bin/Feijoa/Audit.log` | `scripts/test-verify-gates.sh` | Positive baseline passes AND planted negative controls (dropped theorem, dropped pin, `Classical.choice`, `sorryAx`, `implemented_by`/`extern`/`csimp`/`opaque`, cost/WF ratchets, `lakefile.toml` target coverage, DAG violations, dead Markdown links/broken anchors, Python and shell syntax errors) all fail for their stated reasons |
+| **`Feijoa/Audit.lean`, `tools/EnvAudit.lean`, `scripts/verify.sh`, or `docs/*.md`** | `bazel test //:env_audit_test` (when `EnvAudit.lean` changes), `bash scripts/test-verify-gates.sh`, then `bazel build --output_groups=log //:Feijoa.Audit`, which writes `.bazel/bin/Feijoa/Audit.log` | `scripts/test-verify-gates.sh` | Positive baseline passes AND planted negative controls (dropped theorem, dropped pin, `Classical.choice`, `sorryAx`, `implemented_by`/`extern`/`csimp`/`opaque`, cost/WF ratchets, a module that nothing imports, DAG violations, dead Markdown links/broken anchors, Python and shell syntax errors) all fail for their stated reasons |
 | **Performance / refactor / milestone closeout** | `bash scripts/bench.sh` (or `FEIJOA_BIN_OVERRIDE=/path/to/feijoa bash scripts/bench.sh` against a saved baseline binary) + `bash scripts/verify.sh` | a new `docs/research-log/YYYY-MM-DD-<slug>.md` entry (dated measurement) | All 7 gates of `scripts/verify.sh` green, `0` warnings, `git status --short` clean of scratch files |
 
 ## 2. CLI Exit Codes & Output Channels
@@ -81,7 +81,7 @@ bash tests/boundaries.sh --filter '#125'
 bash tests/extraction.sh --filter 'extract --stats'   # the extract --stats schema test
 ```
 
-Without a `.lake` these run under Bazel, which exits with `3` for any failed test, also for a `--filter` that matches no section (`2` on a Lake build).
+These run under Bazel, which exits with `3` for any failed test, also for a `--filter` that matches no section.
 
 On 2026-12-17 the block took about 3 s, up from 0.5 s with two points per case. Most of the difference is the four rational extractions, which run in parallel. Measurements: [research log](research-log/2026-12-17-allocation-ladders.md).
 
@@ -93,7 +93,7 @@ On 2026-12-17 the block took about 3 s, up from 0.5 s with two points per case. 
 gh workflow run verify.yml --ref <branch>
 ```
 
-Bazel makes the build under test, there and in any checkout that has no `.lake` ([how](../bazel/README.md#running-verifysh-on-a-bazel-build)). `verify.yml` takes from the shared cache what CI on `main` has already built, so it builds only what the branch changes. It can't write to that cache and can't read what a worker wrote ([bazel/README.md](../bazel/README.md#shared-cache)). [`bazel.yml`](../.github/workflows/bazel.yml) fills the cache after each merge. The gate `[6/7]` scripts are Bazel tests too, so a branch that changes only documents, or only Lean proofs outside `Feijoa.Extract` and the modules it imports, does not run them again. A proof changed there runs only the extraction script again. A check that starts before `bazel.yml` has built the merged change builds that change itself. It takes about as long as waiting would, but spends the Actions minutes twice.
+Bazel makes the build under test ([how](../bazel/README.md#running-verifysh-on-a-bazel-build)). `verify.yml` takes from the shared cache what CI on `main` has already built, so it builds only what the branch changes. It can't write to that cache and can't read what a worker wrote ([bazel/README.md](../bazel/README.md#shared-cache)). [`bazel.yml`](../.github/workflows/bazel.yml) fills the cache after each merge. The gate `[6/7]` scripts are Bazel tests too, so a branch that changes only documents, or only Lean proofs outside `Feijoa.Extract` and the modules it imports, does not run them again. A proof changed there runs only the extraction script again. A check that starts before `bazel.yml` has built the merged change builds that change itself. It takes about as long as waiting would, but spends the Actions minutes twice.
 
 **Weekly check from scratch.** `verify.yml` reuses finished steps, so a wrong result that stays in the cache would go unseen. [`verify-cold.yml`](../.github/workflows/verify-cold.yml) runs `verify.sh` and `verify-lib.sh` on `main` every Monday with no cache; `gh workflow run verify-cold.yml` starts it by hand.
 
