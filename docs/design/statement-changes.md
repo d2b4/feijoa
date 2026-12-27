@@ -125,6 +125,15 @@ The owner decided on 2026-12-27 that an agent's review can be enough for a chang
 
 This catches a reviewer that names an old version. It does not prove that the reviewer compared the texts, or that it followed them, so the guidelines also ask for a judgment and an argument on each entry, which the person or agent that merges can read. A program that starts reviewers, such as the owner's runner, can give a stronger answer, because it can insert the text itself and record the identifier.
 
+### Which instructions send reviewers here
+
+Two sets of instructions in Danblick give reviewers these rules. Neither restates them, so the rules have one text, here:
+
+- [The prompt for reviewing pull requests](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/pull-request-review.md), which Fable and Antigravity follow, links to the guidelines and to [AGENTS.md](../../AGENTS.md#changed-statements). It adds how to start the separate agent and which verdict follows from its answer.
+- [The owner's runner](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-runner-simplification-design.md#decision-of-2026-12-27-changed-statements-get-a-review-with-approved-guidelines) copies the guidelines from `main` into its reviewer's brief each time. The brief adds how the guidelines' decisions become findings.
+
+Both refer to parts of the guidelines by section number or by name, such as "Always the owner's", and to the decisions that a reviewer can reach. A pull request here that renames or renumbers one of those, or adds a decision, needs a matching pull request in Danblick.
+
 ### Who may change the guidelines
 
 A version of the guidelines goes to `main` only after two reviewers, a Claude Fable agent and Antigravity, have approved the same final wording. The owner set this rule for the first version, and we apply it to later ones unless the owner says otherwise. A version that sends fewer changes to the owner, or changes who decides, also needs the owner's approval, because agents cannot hand themselves the owner's decisions. If one of the two reviewers asks for a change, both review the new wording. Each approval names the identifier of the version that it covers, which `git rev-parse <commit>:docs/statement-review-guidelines.md` prints for the pull request's last commit, and is posted on the pull request that changes the file. So the version on `main` is always an approved one, and its pull request is the record.
