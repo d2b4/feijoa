@@ -87,7 +87,7 @@ On 2026-12-17 the block took about 3 s, up from 0.5 s with two points per case. 
 gh workflow run verify.yml --ref <branch>
 ```
 
-Bazel makes the build under test, there and in any checkout that has no `.lake` ([how](../bazel/README.md#running-verifysh-on-a-bazel-build)). `verify.yml` takes from the shared cache what CI on `main` has already built, so it builds only what the branch changes. It can't write to that cache and can't read what a worker wrote ([bazel/README.md](../bazel/README.md#shared-cache)). [`bazel.yml`](../.github/workflows/bazel.yml) fills the cache after each merge.
+Bazel makes the build under test, there and in any checkout that has no `.lake` ([how](../bazel/README.md#running-verifysh-on-a-bazel-build)). `verify.yml` takes from the shared cache what CI on `main` has already built, so it builds only what the branch changes. It can't write to that cache and can't read what a worker wrote ([bazel/README.md](../bazel/README.md#shared-cache)). [`bazel.yml`](../.github/workflows/bazel.yml) fills the cache after each merge. A check that starts before `bazel.yml` has built the merged change builds that change itself. It takes about as long as waiting would, but spends the Actions minutes twice.
 
 Until the workers use Bazel too, [`save-build.yml`](../.github/workflows/save-build.yml) still builds `main` with Lake after a merge that changes Lean or build files, the build setup or itself. `scripts/prune-build.py` drops the outputs of deleted modules from the build that it starts from.
 
