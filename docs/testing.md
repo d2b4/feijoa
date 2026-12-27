@@ -93,7 +93,7 @@ On 2026-12-17 the block took about 3 s, up from 0.5 s with two points per case. 
 gh workflow run verify.yml --ref <branch>
 ```
 
-Bazel makes the build under test, there and in any checkout that has no `.lake` ([how](../bazel/README.md#running-verifysh-on-a-bazel-build)). `verify.yml` takes from the shared cache what CI on `main` has already built, so it builds only what the branch changes. It can't write to that cache and can't read what a worker wrote ([bazel/README.md](../bazel/README.md#shared-cache)). [`bazel.yml`](../.github/workflows/bazel.yml) fills the cache after each merge. The gate `[6/7]` scripts are Bazel tests too, so a branch that changes only documents, or only Lean proofs outside `Feijoa.Extract` and the modules it imports, does not run them again. A proof changed there runs only the extraction script again.
+Bazel makes the build under test, there and in any checkout that has no `.lake` ([how](../bazel/README.md#running-verifysh-on-a-bazel-build)). `verify.yml` takes from the shared cache what CI on `main` has already built, so it builds only what the branch changes. It can't write to that cache and can't read what a worker wrote ([bazel/README.md](../bazel/README.md#shared-cache)). [`bazel.yml`](../.github/workflows/bazel.yml) fills the cache after each merge. The gate `[6/7]` scripts are Bazel tests too, so a branch that changes only documents, or only Lean proofs outside `Feijoa.Extract` and the modules it imports, does not run them again. A proof changed there runs only the extraction script again. A check that starts before `bazel.yml` has built the merged change builds that change itself. It takes about as long as waiting would, but spends the Actions minutes twice.
 
 Until the workers use Bazel too, [`save-build.yml`](../.github/workflows/save-build.yml) still builds `main` with Lake after a merge that changes Lean or build files, the build setup or itself. `scripts/prune-build.py` drops the outputs of deleted modules from the build that it starts from.
 
@@ -143,3 +143,34 @@ Each checking pipeline keeps kernel-checked witnesses, marked `Kernel-checked wi
 | Extraction, `extractToIR` | `FeijoaTests/Extract.lean` (untouched by #54, all `rfl`) | live cubical operation, `FeijoaTests/Negative.lean`; non-data export type, `FeijoaTests/F5.lean` |
 
 Comparisons whose types have no `DecidableEq` (codec results, `F0` boundary errors, some extraction errors) cannot be `#guard`ed and stay `rfl`; they are cheap. A `#guard` fails the build when its expression is not `true`.
+
+## 7. Compare statements with an earlier version
+
+This lists what a branch changes in the statements of the library and the examples: declarations removed or added, statements and definitions changed, and the theorems and definitions whose own statement is the same but rests on something that changed. [Reviewing changed statements](design/statement-changes.md) says why that matters and [AGENTS.md](../AGENTS.md#changed-statements) when to run it. From the repository root:
+
+```sh
+work=$(mktemp -d)
+git worktree add --detach "$work/base" "$(git merge-base origin/main HEAD)"
+feijoa=.lake/build/bin/feijoa
+lake build feijoa && (cd "$work/base" && lake build feijoa)
+core() (   # core <checkout> <directory for its core>; fails if a file is not accepted
+  cd "$1" || exit 1
+  status=0
+  for f in lib/Lib.fj $(find lib examples -name '*.fj' -not -path 'lib/statements/*' | sort); do
+    [ -e "$2/${f#lib/}" ] || "$feijoa" check --root lib --emit-v1-dir "$2" "$f" >> "$2.report" || status=1
+  done
+  exit $status
+)
+core "$work/base" "$work/core-base" & base=$!
+core "$PWD" "$work/core-head"; head=$?
+wait $base && [ $head = 0 ] &&
+  python3 docs/experiments/statement-changes/compare_core.py "$work/core-base" "$work/core-head"
+diff -r "$work/core-base" "$work/core-head"   # the old and new text, proofs included
+for v in base head; do grep 'assumptions: \[[^]]' "$work/core-$v.report" | sort -u > "$work/$v.assumptions"; done
+diff "$work/base.assumptions" "$work/head.assumptions"   # results that now rest on an axiom, or no longer do
+git worktree remove --force "$work/base" && rm -r "$work"
+```
+
+With Bazel, build with `bash scripts/bazel.sh build //:feijoa` in both places, and set `feijoa=.bazel/bin/bin/feijoa`.
+
+If the branch changes nothing that `feijoa` is built from, skip the second build and copy the program into the same place in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean.

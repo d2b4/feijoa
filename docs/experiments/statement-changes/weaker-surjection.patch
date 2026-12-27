@@ -1,0 +1,6 @@
+--- a/lib/Foundations/Truncation.fj
++++ b/lib/Foundations/Truncation.fj
+@@ -20,2 +20,2 @@
+ def IsSurjection.{u, v} {A : U u} {B : U v} (f : A -> B) : U (max u v) :=
+-  Pi (b : B) -> isContr.{max u v} (Trunc (hfiber.{u, v} A B f b))
++  Pi (b : B) -> Trunc (hfiber.{u, v} A B f b) * isProp.{max u v} (hfiber.{u, v} A B f b)

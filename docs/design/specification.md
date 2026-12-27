@@ -126,7 +126,7 @@ Until that is proved for the checker that runs, a full check MUST still run, and
 
 ### Files in the build and its cache
 
-**Status:** the shared cache exists, and CI on `main` fills it. Lake still decides merges ([bazel/README.md](../../bazel/README.md)).
+**Status:** the shared cache exists, CI on `main` fills it, and the check before a merge reads it ([below](#what-a-passing-merge-check-rests-on)).
 
 The build also compiles Feijoa itself and runs its tests. It is made of *steps*: a step is one command with the exact files that it reads. Bazel keeps the files that a step made, and uses them again wherever the same command would run on the same files. Through a shared cache, other machines can use them too.
 
@@ -162,7 +162,7 @@ The [design of the cache](https://github.com/d2b4/danblick/blob/main/y2026/m12/d
 
 ### What a passing merge check rests on
 
-`verify.yml` decides merges. It builds the exact commit with Bazel and runs every gate of [`scripts/verify.sh`](../../scripts/verify.sh). Bazel does not repeat a step, such as compiling a module or running a test, if the shared cache holds its result for the same command and the same input files. So a pass means that every gate accepted this commit, on steps that succeeded either in that run or in an earlier GitHub run on `main`.
+`verify.yml` decides merges. It builds the exact commit with Bazel and runs every gate of [`scripts/verify.sh`](../../scripts/verify.sh). Bazel does not repeat a step, such as compiling a module or running a test, if the shared cache holds its result for the same command, input files and tools, the Lean toolchain included. So a pass means that every gate accepted this commit, on steps that succeeded either in that run or in an earlier GitHub run on `main`.
 
 - Nothing checks a cached result again when it is read. The merge check trusts it because only GitHub's runs on `main` can write what the check reads. `verify.yml` MUST NOT read what a cloud worker wrote.
 - A pass of the tests in gate `[6/7]` is reused too. It says that they passed with this `feijoa` and these files. They also use the machine's own Python and shell tools, which Bazel does not track, so a change in those tools shows only in the weekly run.

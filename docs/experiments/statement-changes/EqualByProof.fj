@@ -1,0 +1,15 @@
+-- `concat` before 69f45c1: equal to today's by a proof, but not by computation.
+module EqualByProof
+import Foundations.Prelude
+import Foundations.Identity
+
+def old_concat.{u} {A : U u} {x y z : A} (p : Id A x y) (q : Id A y z) : Id A x z :=
+  idRec (w _. Id A x w) _ _ p q
+
+theorem on_refl.{u} {A : U u} {x y : A} (p : Id A x y) :
+    Id (Id A x y) (old_concat.{u} p idpath) (concat.{u} p idpath) :=
+  idRec (w r. Id (Id A x w) (old_concat.{u} r idpath) (concat.{u} r idpath)) _ _ idpath p
+
+theorem same.{u} {A : U u} {x y z : A} (p : Id A x y) (q : Id A y z) :
+    Id (Id A x z) (old_concat.{u} p q) (concat.{u} p q) :=
+  idRec (w r. Id (Id A x w) (old_concat.{u} p r) (concat.{u} p r)) _ _ (on_refl.{u} p) q
