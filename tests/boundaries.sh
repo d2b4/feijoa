@@ -23,6 +23,15 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Two Bazel tests run this script (BUILD.bazel), so that a change to lib/ runs only a part again:
+# `--part library` is the sections whose first line is `# Reads lib/.`, and `--part rest`, where there
+# is no lib/, is all others. A `--filter` after it chooses among all sections instead.
+part=
+if [[ "${1:-}" == "--part" && ("${2:-}" == "library" || "${2:-}" == "rest") ]]; then
+  part=$2
+  shift 2
+fi
+
 # Bazel builds what this needs and runs this script again on it (bazel/gate_test.sh). It sets
 # TEST_SRCDIR for every test.
 if [[ "${1:-}" != "--list" && -z "${TEST_SRCDIR:-}" ]]; then
@@ -30,10 +39,13 @@ if [[ "${1:-}" != "--list" && -z "${TEST_SRCDIR:-}" ]]; then
     echo "ERROR: this tests the program that Bazel builds, not FEIJOA_BIN_OVERRIDE" >&2
     exit 2
   fi
-  exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:boundaries_test
+  if [[ $# -eq 0 ]]; then
+    exec bash scripts/bazel.sh test --test_output=streamed //:boundaries_test //:boundaries_library_test
+  fi
+  exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:boundaries_library_test
 fi
 
-if [[ $# -gt 0 ]]; then
+if [[ $# -gt 0 || -n "$part" ]]; then
   if [[ $# -eq 1 && "$1" == "--list" ]]; then
     python3 - <<'PY'
 import pathlib
@@ -43,26 +55,28 @@ for ln in lines[:-1]:
         print(ln[len('echo "  -> '):-1])
 PY
     exit 0
-  elif [[ $# -eq 2 && "$1" == "--filter" && -n "$2" ]]; then
-    sliced_script=$(python3 - "$2" <<'PY'
+  elif [[ $# -eq 0 || ($# -eq 2 && "$1" == "--filter" && -n "$2") ]]; then
+    sliced_script=$(python3 - "$part" "${2:-}" <<'PY'
 import pathlib, sys
-pat = sys.argv[1]
+part, pat = sys.argv[1:]
 lines = pathlib.Path("tests/boundaries.sh").read_text(encoding="utf-8").splitlines(keepends=True)
 hdr_idx = [i for i, ln in enumerate(lines) if ln.startswith('echo "  -> ')]
 blocks = []
 for k, start in enumerate(hdr_idx[:-1]):
     end = hdr_idx[k + 1]
-    if pat in lines[start]:
+    library = lines[start + 1] == "# Reads lib/.\n"
+    if pat in lines[start] if pat else library == (part == "library"):
         blocks.append("".join(lines[start:end]))
 if not blocks:
     print(f"ERROR: --filter {pat!r} matched 0 boundary sections. Available sections:", file=sys.stderr)
     for start in hdr_idx[:-1]:
         print("  - " + lines[start].strip()[len('echo "  -> '):-1], file=sys.stderr)
     sys.exit(2)
+which = "filtered" if pat else part
 print("set -euo pipefail\n" +
       "".join(lines[:hdr_idx[0]]).split("# BOUNDARIES_SLICE_PREAMBLE_START\n", 1)[1] +
       "".join(blocks) +
-      f'echo "  -> Boundary and parity tests PASSED (filtered: {len(blocks)} section(s))."\n', end="")
+      f'echo "  -> Boundary and parity tests PASSED ({which}: {len(blocks)} section(s))."\n', end="")
 PY
     ) || exit $?
     exec bash -c "$sliced_script" tests/boundaries.sh
@@ -293,6 +307,7 @@ assert ld("GBad.goals.json")["code"] == "NON_STRUCTURAL_RECURSION", ld("GBad.goa
 PY
 
 echo "  -> [#414] check and check --goals exit alike on every corpus module, and an accepted file has no goal"
+# Reads lib/.
 # What this covers, and its negative controls: tests/goal_parity.py.
 python3 tests/goal_parity.py "$feijoa_bin" "$scratch" || fail "#414: check and check --goals disagree on the corpus"
 
@@ -320,6 +335,7 @@ PY
 python3 tools/feijoa-lsp-ctl.py --socket "$parity_sock" stop > /dev/null 2>&1 || true
 
 echo "  -> [M12.1] Agent tools use the roots they are given; by default the file's directory and lib/"
+# Reads lib/.
 # Default roots (none given) are the file's directory plus the repository's lib/, the same as batch
 # `feijoa check --root lib <file>`; explicit roots are used exactly as given, with no hidden lib/.
 roots_sock_default="$scratch/roots-default.sock"; roots_sock_explicit="$scratch/roots-explicit.sock"
@@ -556,6 +572,7 @@ python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"] 
   || fail "the report of a check under --timeout-ms is incomplete: $(cat "$scratch/to-fast.json")"
 
 echo "  -> [M10.0n] Numeric literals: arithmetic on literals at the default fuel, slots, budget, emit-v1"
+# Reads lib/.
 lit="$scratch/literals"
 mkdir -p "$lit"
 cat > "$lit/Lit.fj" <<'FJ'
@@ -641,6 +658,7 @@ grep -q '"code":"OUT_OF_FUEL"' "$lit/budget.err" || fail "missing OUT_OF_FUEL fo
 "$feijoa_bin" check --fuel 2048 --root lib "$lit/Budget.fj" > /dev/null || fail "more fuel must raise the literal budget"
 
 echo "  -> [M12.1] Several --root directories: one offer is used, two offers are refused"
+# Reads lib/.
 mr="$scratch/multiroot"
 mkdir -p "$mr/a/Lib" "$mr/b/Lib" "$mr/c/Lib" "$mr/e" "$mr/decoy" "$mr/proj" "$mr/cwd/Lib"
 printf 'module Lib.Base\n\ndef v : Nat := zero\n' > "$mr/a/Lib/Base.fj"
@@ -1100,6 +1118,7 @@ assert rw.returncode == 0, ("W128 check", rw.returncode, rw.stderr)
 PY
 
 echo "  -> [Issue #30] Unified import resolution: LSP/batch parity on all 3 former differences + feijoa resolve"
+# Reads lib/.
 u30="$scratch/u30"
 mkdir -p "$u30/dirA" "$u30/dirB" "$u30/root_hdrless/Q" "$u30/root_decoy" "$u30/root_a/Q" "$u30/root_b/Q" "$u30/work_hdrless" "$u30/work_decoy"
 printf 'module Helper\n\ndef val : Nat := zero\n' > "$u30/dirA/Helper.fj"
@@ -1232,6 +1251,7 @@ PY
 # [Issue #14] Literal-vs-unary differential test (check & extract parity)
 # ---------------------------------------------------------------------------
 echo "  -> [Issue #14] Literal-vs-unary differential test (add, mul, nat_pow, match, K, Tup type family)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Issue #14 literal-vs-unary differential test failed"
 import json, pathlib, subprocess, sys
 
@@ -1477,6 +1497,7 @@ for label, exp_code, src in neg_cases:
 PY
 
 echo "  -> [Issue #50] Indirect-import type-alias unfolding (Pi/Sigma/Path, hprop_not, negative controls)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Issue #50 indirect-import type-alias checks failed"
 import json, pathlib, subprocess, sys
 
@@ -1636,6 +1657,7 @@ PY
 # [M10.2] F6a Set Quotients (`Quot A R`) printing & negative CLI controls
 # ---------------------------------------------------------------------------
 echo "  -> [M10.2] F6a Set Quotients (--emit-v1-dir & negative diagnostics)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.2 Set Quotients boundary test failed"
 import json, pathlib, subprocess, sys
 
@@ -1679,6 +1701,7 @@ PY
 #         and negative CLI diagnostics
 # ---------------------------------------------------------------------------
 echo "  -> [M10.3] Named Structures (--emit-v1-dir, negative diagnostics)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.3 Named Structures boundary test failed"
 import json, pathlib, subprocess, sys
 
@@ -1788,6 +1811,7 @@ PY
 # [M10.4b] F6b Homotopy Pushouts (`Pushout A B C f g`) printing & negative CLI controls
 # ---------------------------------------------------------------------------
 echo "  -> [M10.4b] F6b Homotopy Pushouts (--emit-v1-dir & negative diagnostics)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.4b Homotopy Pushouts boundary test failed"
 import json, pathlib, subprocess, sys
 
@@ -2617,6 +2641,7 @@ assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
 echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity, Q and #503"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
 
@@ -3045,6 +3070,7 @@ expect_code 1 "" "elaborate on a module that does not elaborate" -- elaborate --
 [[ -z "$(find "$ob/out" -name 'Bad*' -o -name '*.tmp')" ]] || fail "a failed elaboration left a file"
 
 echo "  -> [#412] A Glue type over a 24-binder Pi type checks within 2 s (its old cost did not allocate, so no ladder sees it)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#412 Glue time bound failed"
 import pathlib, subprocess, sys
 
