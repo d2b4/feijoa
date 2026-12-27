@@ -444,15 +444,17 @@ mutual
     | com_face {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
         {t : Tm (d + 1) n} {b : Tm d n} :
         extCofSatBool DSub.id φ = true → TmRed S (.com A r r' φ t b) (t.dsubst1 r')
-    /-- A tube on a face that cannot hold may become `abort` (`extLiveTube`, issue #503). -/
-    | com_tube_bot {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        CofEntails [φ] .cbot → TmRed S (.com A r r' φ t b) (.com A r r' φ .abort b)
     | com_u {d n : Nat} {l : Lvl} {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
         TmRed S (.com (.u l) r r' α t b) (comUReduct r r' α t b)
     | com_glue {d n : Nat} {α : Cof (d + 1)} {T B : Ty (d + 1) n} {e : Tm (d + 1) n}
         {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
         TmRed S (.com (.glue α T e B) r r' φ t b) (comGlueReduct α T e B r r' φ t b)
+    /-- `com_glue` on a face that cannot hold, with `abort` for the tube, which the rule would copy
+        twice (`extLiveTube`, issue #503). -/
+    | com_glue_dead {d n : Nat} {α : Cof (d + 1)} {T B : Ty (d + 1) n} {e : Tm (d + 1) n}
+        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
+        CofEntails [φ] .cbot →
+        TmRed S (.com (.glue α T e B) r r' φ t b) (comGlueReduct α T e B r r' φ .abort b)
     | com_pi {d n : Nat} {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
         {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
         TmRed S (.com (.pi A B) r r' φ t b) (comPiReduct A B r r' φ t b)
@@ -484,14 +486,15 @@ mutual
         extCofSatBool DSub.id φ = true → TmRed S (.fhcom A r r' φ t b) (t.dsubst1 r')
 end
 
-/-- `extLiveTube` changes a composition only by the rule `com_tube_bot`. -/
-theorem TmRed.com_extLiveTube {S : Sig} {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
-    {t : Tm (d + 1) n} {b : Tm d n} :
-    TmRed S (.com A r r' φ t b) (.com A r r' φ (extLiveTube φ t) b) := by
+/-- The `Glue` step that the extractor takes, on the tube that `extLiveTube` leaves. -/
+theorem TmRed.com_glue_live {S : Sig} {d n : Nat} {α : Cof (d + 1)} {T B : Ty (d + 1) n}
+    {e : Tm (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
+    TmRed S (.com (.glue α T e B) r r' φ t b)
+      (comGlueReduct α T e B r r' φ (extLiveTube φ t) b) := by
   unfold extLiveTube
   split
-  · next h => exact .com_tube_bot (entailsDec_sound [φ] .cbot h)
-  · exact .refl
+  · next h => exact .com_glue_dead (entailsDec_sound [φ] .cbot h)
+  · exact .com_glue
 
 /-! ### 3a. Soundness of `TyRed` / `TmRed` (`TyEq` / `TmEq` + Subject Reduction) -/
 
@@ -1533,11 +1536,6 @@ mutual
         obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
         have hteq := (TmEq.com_face (extCofSatBool_id_sound hφ) hAwf ht1 hb hcap).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_tube_bot hbot =>
-        obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        have hteq := (TmEq.com_cong (.refl hAwf) (.refl _) (.refl _) ⟨.head [] _, .head [] _⟩
-          (.absurd hbot.dshift ht1 (.abort hbot.dshift (hAwf.faceCons _))) (.refl hb) hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .com_u (r' := r'0) =>
         obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
         have hteq := (TmEq.com_u (r' := r'0) ht.ctxWf ht1 hb hcap).conv hEq
@@ -1546,6 +1544,14 @@ mutual
         obtain ⟨hGlue, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
         obtain ⟨hT, hB, he⟩ := hGlue.inv_glue
         have hteq := (TmEq.com_glue hT hB he ht1 hb hcap).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .com_glue_dead hbot =>
+        obtain ⟨hGlue, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+        have hdead := (TmEq.com_cong (.refl hGlue) (.refl _) (.refl _) ⟨.head [] _, .head [] _⟩
+          (.absurd hbot.dshift ht1 (.abort hbot.dshift (hGlue.faceCons _))) (.refl hb) hcap).conv hEq
+        obtain ⟨hGlue', ht1', hb', hcap', hEq'⟩ := (hdead.hasTypes hSig).2.inv_com hSig
+        obtain ⟨hT, hB, he⟩ := hGlue'.inv_glue
+        have hteq := hdead.trans ((TmEq.com_glue hT hB he ht1' hb' hcap').conv hEq')
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .com_pi =>
         obtain ⟨hPi, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
@@ -1923,7 +1929,6 @@ mutual
         simp only [Tm.tsubst]
         rw [tm_dsubst1_tsubst']
         exact .com_face hφ
-    | .com_tube_bot hbot => exact .com_tube_bot hbot
     | .com_u =>
         simp only [Tm.tsubst]
         rw [comUReduct_tsubst]
@@ -1932,6 +1937,10 @@ mutual
         simp only [Tm.tsubst]
         rw [comGlueReduct_tsubst]
         exact .com_glue
+    | .com_glue_dead hbot =>
+        simp only [Tm.tsubst]
+        rw [comGlueReduct_tsubst]
+        exact .com_glue_dead hbot
     | .com_pi =>
         simp only [Tm.tsubst]
         rw [comPiReduct_tsubst]
@@ -2459,7 +2468,7 @@ mutual
                 (extWhnfTy_red fuel S hA)
               split at h1
               · exact (hrA.trans .com_u).trans (extWhnfTm_red fuel S h1)
-              · exact ((hrA.trans .com_extLiveTube).trans .com_glue).trans (extWhnfTm_red fuel S h1)
+              · exact (hrA.trans .com_glue_live).trans (extWhnfTm_red fuel S h1)
               · exact (hrA.trans .com_pi).trans (extWhnfTm_red fuel S h1)
               · exact (hrA.trans .com_sigma).trans (extWhnfTm_red fuel S h1)
               · exact (hrA.trans .com_s1).trans (extWhnfTm_red fuel S h1)

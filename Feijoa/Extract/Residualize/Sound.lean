@@ -1846,11 +1846,8 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                     rw [hguard] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
                     cases A' with
                     | glue α T e B =>
-                        have hred : TmRed S (.com (.glue α T e B) r r' φ t1 b1)
-                            (comGlueReduct α T e B r r' φ (extLiveTube φ t1) b1) :=
-                          TmRed.com_extLiveTube.trans .com_glue
-                        exact lowerSound_of_tmRed hSig htA' hred
-                          (ihNext (hred.sound hSig htA').2 hExpOnly hB)
+                        exact lowerSound_of_tmRed hSig htA' .com_glue_live
+                          (ihNext (TmRed.com_glue_live.sound hSig htA').2 hExpOnly hB)
                     | binder bk A1 B1 =>
                         cases bk with
                         | pi =>
