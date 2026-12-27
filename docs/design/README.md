@@ -12,7 +12,7 @@ This document defines the overall system architecture, compares the candidate ch
 | --- | --- |
 | [Abstract specification](specification.md) | What Feijoa is for, what each component promises the others, its invariants, generated files, and its open questions, all stated apart from the code. Read it before you make a design decision |
 | [Object theory rule sheet](rule-sheet.md) | Complete formal syntax, substitutions, and judgments for Fragment `F1`, plus exact staged extensions for `F2`–`F6b` |
-| [Surface language grammar](surface-grammar.md) | Authoritative lexical rules and EBNF grammar for Feijoa's surface language (`.fj`), matching `Feijoa/Frontend/V2/{Lexer,Parser}.lean` |
+| [Surface language grammar](surface-grammar.md) | Tokens and EBNF grammar of Feijoa's surface language (`.fj`), as `Feijoa/Frontend/V2/{Lexer,Parser}.lean` define them |
 | [Cubical kernel](kernel.md) | Lean syntax representation, cofibration entailment, fuel-bounded weak-head reduction and conversion, bidirectional checker, and soundness-first proof layers |
 | [Lean cubical model](model.md) | Model of the rules as partial equivalence relations over closed-term reduction, stratified by universe level; semantic consistency and adequacy |
 | [How Feijoa works, and what could go](how-it-works.md) | A short account drawn from the code, with the size, purpose and dependents of each part and the candidates for deletion |
@@ -38,7 +38,7 @@ Each of these records the reasons, measurements or alternatives for one feature 
 | [First-order approximation in unification (#12)](same-head-unification.md) | The `M10.0u` rule placed in the unification literature, the split between principled solving and a deferred guess adopted for #12, what to prove in Lean, and prototype measurements |
 | [Ring and field automation](ring-automation.md) | Design note (PLAN item 3): a `V2` `ring` tactic that emits kernel-checked rewrite chains, with a spike measured on Quince's Dedekind-real identities |
 | [Linear arithmetic automation](linarith.md) | Design note (PLAN item 3, #313): a `V2` `linarith` tactic priced by a certificate-search spike over the 138 goals Quince's Dedekind reals pass to `linarith` |
-| [Restricted instance arguments](instance-args.md) | Design note (ADR-19, #350): instance binders, methods and declared instances, the `V2InstFill` slot rule and its theorem, with a spike over three `lib/Hierarchy` modules |
+| [Restricted instance arguments](instance-args.md) | Design note (ADR-19, #350): instance binders, methods and declared instances, the slot rule of `V2ArgsMatch`, its premise `V2InstFill` and their theorem, with a spike over three `lib/Hierarchy` modules |
 | [Native trusted base](native-tcb.md) | Comparison (#208) of four routes to shrink what a native extracted program trusts: proving the printer, translation validation, a verified-compiler back end, and running `CoreIR` inside `feijoa` (`--run`, #216) |
 | [Validator determinacy](validator-determinacy.md) | Proposal (#154, #225): the free positions of `V2Matches`, a characterization theorem through an oracle-parameterized lowering, and nominal projections |
 | [Deterministic kernel step budget](step-budget.md) | Comparison (`D10` follow-up) of depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |

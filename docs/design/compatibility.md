@@ -35,6 +35,8 @@ The surface language `V2` ([`surface-grammar.md`](surface-grammar.md), [`v2-elab
 | Subcommand | Purpose |
 | --- | --- |
 | `feijoa check [OPTIONS] <file.fj>` | Parse, elaborate, validate and kernel-verify `<file.fj>` and its transitive imports. |
+| `feijoa check (--core FILE)... <file.fj>` | The same check, with the core of every module read from a [core file](object-files.md) instead of elaborated. Not stable yet. |
+| `feijoa elaborate [OPTIONS] <file.fj>` | Write the [object files](object-files.md) of one module. It checks nothing. Not stable yet. |
 | `feijoa extract [OPTIONS] --entry <Mod.name> <file.fj>` | Kernel-verify and extract `<Mod.name>` to standalone Lean 4 / native C (or `--verify` `rfl` certificate). With `--run <json-args\|->`, evaluate the extracted entry in process instead and print its result (§4.10, issue #216). |
 | `feijoa resolve [OPTIONS]` | Resolve one module (`--module <Mod>`) or query default roots (`--defaults`) through the exact resolver used by `check`/`extract`/`lsp`. |
 | `feijoa lsp [OPTIONS]` | Run the persistent stdio JSON-RPC 2.0 / LSP 3.17 server. |
@@ -42,8 +44,6 @@ The surface language `V2` ([`surface-grammar.md`](surface-grammar.md), [`v2-elab
 ### 3.2 Exit Codes
 
 Exit codes are part of the stable CLI contract. `feijoa check` computes its status from a typed `CheckOutcome` whose codes are pinned theorems (issue #204, [testing.md §2](../testing.md#2-cli-exit-codes--output-channels)):
-| `feijoa check (--core FILE)... <file.fj>` | The same check, with the core of every module read from a [core file](object-files.md) instead of elaborated. Not stable yet. |
-| `feijoa elaborate [OPTIONS] <file.fj>` | Write the [object files](object-files.md) of one module. It checks nothing. Not stable yet. |
 
 | Exit code | Meaning |
 | --- | --- |
@@ -156,6 +156,10 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
   - Missing: `{"status":"missing","module":"..."}` (exit `1`).
   - Ambiguous across roots: standard error diagnostic (`code: "AMBIGUOUS_MODULE"`, exit `1`).
   - Not a module name: standard error diagnostic (`code: "USAGE_ERROR"`, exit `2`). `<Mod>` must be identifiers separated by `.`, as an `import` writes it, so `../X`, `/abs/X`, `A/B` and empty segments are refused.
+
+### 4.7 (removed)
+
+This section described the disk cache, which [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) removed. The later sections keep their numbers because other documents cite them.
 
 ### 4.8 LSP 3.17
 

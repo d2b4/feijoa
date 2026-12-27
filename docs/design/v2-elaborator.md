@@ -1,6 +1,6 @@
 # `V2` Ergonomic Elaborator & Tactics
 
-> **Status:** **Implemented and verified across `F1`–`F6b`** (`Feijoa/Frontend/V2/`, including `structure`/`extends`/`.field`, `section`, import controls, `ring`/`linarith` tactics, and ADR-19 restricted instance arguments). For live status and open defects, see [capability-map.md](../capability-map.md); for the authoritative complete surface grammar, see [surface-grammar.md](surface-grammar.md).
+> **Status:** **Implemented and verified across `F1`–`F6b`** (`Feijoa/Frontend/V2/`, including `structure`/`extends`/`.field`, `section`, import controls, `ring`/`linarith` tactics, and ADR-19 restricted instance arguments). For live status and open defects, see [capability-map.md](../capability-map.md); for the complete surface grammar, see [surface-grammar.md](surface-grammar.md).
 
 This document specifies Feijoa's **Version 2 (`V2`) front end** (`Feijoa/Frontend/V2/`): an ergonomic surface language, scoped cubical metavariable elaborator, pattern-matching compiler, and batch tactic engine backed by a small **verified validator** for statements and definition bodies and Feijoa's existing verified `V1` checker ([ADR-07](../decisions.md#adr-07-surface-to-core-verification-boundary), [ADR-15](../decisions.md#adr-15-untrusted-v2-elaborator-with-a-verified-validator)).
 
@@ -52,7 +52,7 @@ flowchart TD
 
 ## 3. Backwards-Compatible `V2` Surface Grammar
 
-Every valid `V1` `.fj` file that uses no `V2` keyword as an identifier (including the checked files under `examples/`) remains a valid `V2` `.fj` file with identical semantics. For the **complete, authoritative surface grammar** (including `F6` `Quot`/`Pushout`, `structure`, `section`, `instance`, import controls, `ring`, and `linarith`), see [surface-grammar.md](surface-grammar.md).
+Every valid `V1` `.fj` file that uses no `V2` keyword as an identifier (including the checked files under `examples/`) remains a valid `V2` `.fj` file with identical semantics. For the **complete surface grammar** (including `F6` `Quot`/`Pushout`, `structure`, `section`, `instance`, import controls, `ring`, and `linarith`), see [surface-grammar.md](surface-grammar.md).
 
 ### Keyword Compatibility (Empirically Verified Against `examples/*.fj`)
 

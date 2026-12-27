@@ -1149,6 +1149,30 @@ for n, places in sorted(adr_defs.items()):
     if len(places) > 1:
         errors.append(f"ADR-{n:02d} is defined more than once: {', '.join(places)}")
 
+# docs/design/surface-grammar.md lists the reserved words, which the two lexers define. A lexer arm
+# spells a word as the characters after a prefix: none, 'B' under `match rest with`, or 'c', 'B'
+# under `match rest2 with`.
+grammar = pathlib.Path("docs/design/surface-grammar.md")
+if grammar.is_file():
+    lexed, arms = set(), 0
+    for lexer in ("Feijoa/Frontend/Lexer.lean", "Feijoa/Frontend/V2/Lexer.lean"):
+        prefix = ""
+        for line in pathlib.Path(lexer).read_text(encoding='utf-8').splitlines():
+            m = re.match(r"\s*\| '(\w)' => match (rest2?) with", line)
+            if m:
+                prefix = ("c" if m.group(2) == "rest2" else "") + m.group(1)
+            arms += line.count("=> .kw")
+            for chars in re.findall(r"\[((?:'\w'(?:, )?)*)\] => \.kw", line):
+                lexed.add(prefix + "".join(re.findall(r"'(\w)'", chars)))
+    section = re.search(r'(?ms)^### Reserved keywords$(.*?)^#', grammar.read_text(encoding='utf-8'))
+    listed = set(re.findall(r'`(\w+)`', section.group(1))) if section else set()
+    if len(lexed) != arms or not lexed:
+        errors.append(f"{grammar}: read {len(lexed)} reserved words from {arms} lexer arms; update this check to the lexers' layout")
+    for w in sorted(lexed - listed):
+        errors.append(f"{grammar}: reserved word '{w}' of the lexers is not listed under 'Reserved keywords'")
+    for w in sorted(listed - lexed):
+        errors.append(f"{grammar}: '{w}' is listed under 'Reserved keywords' but no lexer reserves it")
+
 if errors:
     print("MARKDOWN LINK / ANCHOR AUDIT FAILED:", file=sys.stderr)
     for e in errors:

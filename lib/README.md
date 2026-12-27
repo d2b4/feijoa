@@ -66,5 +66,5 @@ These rules shape the commits a pull request is developed and reviewed in:
 - A commit to `lib/` touches no file under `Feijoa/` or `Main.lean`. A front-end fix that a port needs is a separate commit under Feijoa's own rules ([AGENTS.md](../AGENTS.md)), with its own tests, and `scripts/verify.sh` before it.
 
 When it lands, a pull request may be squashed into one commit on `main` (the owner's choice for PR #1, 2026-11-27); its review history stays on the pull request. Documents therefore do not cite a pull request's intermediate commits by hash.
-- Pilot defects `D13`–`D17` and `D19` are all closed ([docs/defect-history.md](../docs/defect-history.md)); if a new port hits an open defect, record it there and work around it rather than mixing front-end fixes into a `lib/` commit.
+- Pilot defects `D13`–`D17` and `D19` are all closed ([docs/defect-history.md](../docs/defect-history.md)); if a new port hits an open defect, record it in the [open-defect table](../docs/capability-map.md#4-open-defects) and work around it rather than mixing front-end fixes into a `lib/` commit.
 - License notices of upstream sources that `lib/` files derive from are kept verbatim in [licenses/](licenses/).

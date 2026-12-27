@@ -1,6 +1,6 @@
 # Surface Language Grammar
 
-This document is the authoritative lexical and concrete-syntax reference for Feijoa's **surface language** (`.fj`, called `V2` in the code). It matches [`Feijoa/Frontend/Lexer.lean`](../../Feijoa/Frontend/Lexer.lean), [`Feijoa/Frontend/V2/Lexer.lean`](../../Feijoa/Frontend/V2/Lexer.lean), and [`Feijoa/Frontend/V2/Parser.lean`](../../Feijoa/Frontend/V2/Parser.lean) across fragments `F1`–`F6b`.
+This document describes the tokens and concrete syntax of Feijoa's **surface language** (`.fj`, called `V2` in the code) across fragments `F1`–`F6b`. The lexer and parser define the syntax ([correctness.md](correctness.md)), so where this document disagrees with them, this document is wrong. [The last section](#keeping-this-document-true) lists the files it describes.
 
 For semantics and typing rules of the underlying core calculus, see [rule-sheet.md](rule-sheet.md). For authoring idioms, elaboration rules, tactics, and diagnostics, see [guide.md](../guide.md) and [v2-elaborator.md](v2-elaborator.md). Feijoa also prints modules in its core language (`--emit-v1`) but does not read that text back ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)); [language.md](language.md) describes it.
 
@@ -73,7 +73,7 @@ NonInstParam  ::= "(" Ident+ ":" Expr ")"         (* explicit binder *)
 
 Additional parser checks on items:
 - Conflicting import aliases (`buildModAliasesChecked`) are rejected at parse time (`CONFLICTING_IMPORT_ALIAS`).
-- Structure parameters and field names (including parent field names, defaulting to `to<ParentName>`) must be non-`_` and pairwise distinct (`DUPLICATE_PARAM`).
+- Structure parameters and field names (including parent field names, defaulting to `to<ParentName>`) must not be `_` (`EXPECTED_IDENT`) and must be pairwise distinct (`DUPLICATE_PARAM`).
 - Instance binders `[x : A]` are accepted only in declarations and `variable` directives, never in `Pi`, `Sigma`, `fun`, or `structure`.
 
 ## 3. Universe levels, dimensions, and cofibrations
@@ -84,12 +84,12 @@ Lvl           ::= "succ" LvlAtom
                 | LvlAtom
 LvlAtom       ::= NatLit | Ident | "(" Lvl ")"
 
-Dim           ::= "0" | "1" | Ident
+Dim           ::= NatLit | Ident                  (* the NatLit must have the value 0 or 1 *)
 
 (* Precedence (lowest to highest): forall < \/ < /\ < atom *)
 Cof           ::= "forall" Ident "." Cof | CofOr
-CofOr         ::= CofAnd ("\\/" CofOr)?           (* right-associative *)
-CofAnd        ::= CofAtom ("/\\" CofAnd)?         (* right-associative *)
+CofOr         ::= CofAnd ("\/" CofOr)?            (* right-associative *)
+CofAnd        ::= CofAtom ("/\" CofAnd)?          (* right-associative *)
 CofAtom       ::= Dim "=" Dim | "(" Cof ")"
 ```
 
@@ -107,7 +107,7 @@ Operator precedence from lowest to highest:
 ```ebnf
 Expr          ::= ProdExpr ("->" Expr)?
 ProdExpr      ::= PathEqExpr ("*" ProdExpr)?
-PathEqExpr    ::= CoreExpr ("=" CoreExpr | "=[" Expr "]" CoreExpr)?
+PathEqExpr    ::= CoreExpr ("=" CoreExpr | "=" "[" Expr "]" CoreExpr)?
 
 CoreExpr      ::= "Sum" Atom Atom
                 | "Pi" NonInstParam+ "->" Expr
@@ -172,7 +172,7 @@ LamParam      ::= Ident | NonInstParam
 OptMotive     ::= "_" | "(" Ident "." Expr ")"
 
 App           ::= Atom AppTail
-AppTail       ::= (Atom | "@" Dim | "{{" Expr "}}")*
+AppTail       ::= (Atom | "@" Dim | "{" "{" Expr "}" "}")*
 
 Atom          ::= AtomBase ("." Ident)*
 AtomBase      ::= "Empty" | "Unit" | "Bool" | "Nat" | "S1"
@@ -225,4 +225,11 @@ Tactic        ::= "intro" "<" Ident ">"
 
 ## Keeping this document true
 
-Whenever [`Feijoa/Frontend/Lexer.lean`](../../Feijoa/Frontend/Lexer.lean), [`Feijoa/Frontend/V2/Lexer.lean`](../../Feijoa/Frontend/V2/Lexer.lean), or [`Feijoa/Frontend/V2/Parser.lean`](../../Feijoa/Frontend/V2/Parser.lean) adds, changes, or removes a token or production, update this file in the same pull request.
+This document describes these files. A pull request that changes what one of them accepts updates this document too:
+
+- tokens and reserved words: [`Feijoa/Frontend/Lexer.lean`](../../Feijoa/Frontend/Lexer.lean) and [`Feijoa/Frontend/V2/Lexer.lean`](../../Feijoa/Frontend/V2/Lexer.lean);
+- productions: [`Feijoa/Frontend/V2/Parser.lean`](../../Feijoa/Frontend/V2/Parser.lean);
+- how dotted names are read, and structures: [`Feijoa/Frontend/V2/Struct.lean`](../../Feijoa/Frontend/V2/Struct.lean);
+- sections: [`Feijoa/Frontend/V2/Section.lean`](../../Feijoa/Frontend/V2/Section.lean).
+
+Gate `[7/7]` of `scripts/verify.sh` compares the [reserved keywords](#reserved-keywords) with the two lexers. Nothing checks the productions.

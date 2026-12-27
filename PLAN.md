@@ -98,7 +98,7 @@ flowchart LR
 
 The owner set the following on 2026-11-26. Each is a working preference, to be revised if a stage report contradicts it.
 
-- **Home:** `lib/` in this repository, with its own gate `scripts/verify-lib.sh` that also compares every module's printed statements with their reviewed text. While a change is reviewed, a commit to `lib/` touches no file under `Feijoa/` or `Main.lean`; a pull request may be squashed when it lands ([lib/README.md](lib/README.md#commits)).
+- **Home:** `lib/` in this repository, with its own gate `scripts/verify-lib.sh` ([lib/README.md](lib/README.md#gate)). While a change is reviewed, a commit to `lib/` touches no file under `Feijoa/` or `Main.lean`; a pull request may be squashed when it lands ([lib/README.md](lib/README.md#commits)).
 - **Who:** Feijoa's sessions run the stages, because every stage also files front-end defects.
 - **Licensing:** the pilot proceeds. Every ported file's header and ledger row name the Quince file and commit, the original upstream source and its license. Choosing a license for this repository is a prerequisite for distributing the library, not for writing it.
 - **Order:** stages follow what Feijoa can express, not Quince's directory order.
