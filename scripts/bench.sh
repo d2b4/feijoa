@@ -12,18 +12,33 @@ WARMUP="${WARMUP:-1}"
 RUNS="${RUNS:-5}"
 HOT_ITERS="${HOT_ITERS:-20000000}"
 
+# Without a Lake build here, Bazel builds the program and its Lean is used, so that none has to be
+# installed.
+use_bazel=0
+[[ -e .lake || -L .lake ]] || use_bazel=1
+
 if [[ -n "${FEIJOA_BIN_OVERRIDE:-}" ]]; then
   if [[ ! -x "$FEIJOA_BIN_OVERRIDE" ]]; then
     echo "ERROR: FEIJOA_BIN_OVERRIDE='$FEIJOA_BIN_OVERRIDE' is not an executable binary" >&2
     exit 2
   fi
   feijoa_bin="$FEIJOA_BIN_OVERRIDE"
+elif [[ "$use_bazel" == 1 ]]; then
+  echo "==> Building compiled feijoa binary..."
+  bash scripts/bazel.sh build --remote_download_outputs=toplevel //:feijoa >&2
+  feijoa_bin=".bazel/bin/bin/feijoa"
 else
   feijoa_bin=".lake/build/bin/feijoa"
   if [[ ! -x "$feijoa_bin" ]]; then
     echo "==> Building compiled feijoa binary..."
     lake build feijoa:exe >/dev/null
   fi
+fi
+
+if [[ "$use_bazel" == 1 ]]; then
+  # `lean` starts from the runfiles of lean_env, which builds every module first.
+  bazel_lean=$(bash scripts/bazel.sh run --noshow_progress --ui_event_filters=-info //:lean_env -- lean --print-prefix)
+  export PATH="$bazel_lean/bin:$PATH"
 fi
 
 toolchain="$(lean --print-prefix)"

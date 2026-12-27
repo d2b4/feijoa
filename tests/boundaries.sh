@@ -23,6 +23,15 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Without a build in .lake, Bazel builds what this needs and runs this script again on it.
+if [[ "${1:-}" != "--list" && ! -e .lake && ! -L .lake ]]; then
+  if [[ -n "${FEIJOA_BIN_OVERRIDE:-}" ]]; then
+    echo "ERROR: FEIJOA_BIN_OVERRIDE needs a build in .lake; without one this tests the program that Bazel builds" >&2
+    exit 2
+  fi
+  exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:boundaries_test
+fi
+
 if [[ $# -gt 0 ]]; then
   if [[ $# -eq 1 && "$1" == "--list" ]]; then
     python3 - <<'PY'
@@ -2451,7 +2460,7 @@ assert r_lsp.returncode == 0 and dt_lsp < 2.0, (r_lsp.returncode, dt_lsp, r_lsp.
 assert b'"code":-32700' in r_lsp.stdout, r_lsp.stdout[:400]
 PY
 
-echo "  -> [test-runner] --list, 0-match section hints, and bench.sh FEIJOA_BIN_OVERRIDE fail-closed controls"
+echo "  -> [test-runner] --list, 0-match section hints, and bench.sh FEIJOA_BIN_OVERRIDE fail-closed controls, and no undeclared file under Bazel"
 python3 - <<'PY'
 import os, subprocess
 
@@ -2467,6 +2476,12 @@ for runner in ("tests/boundaries.sh", "tests/extraction.sh"):
 env = dict(os.environ, FEIJOA_BIN_OVERRIDE="/nonexistent/feijoa-missing-bin")
 r_bench = subprocess.run(["bash", "scripts/bench.sh"], env=env, capture_output=True, text=True)
 assert r_bench.returncode == 2 and "FEIJOA_BIN_OVERRIDE" in r_bench.stderr, (r_bench.returncode, r_bench.stderr)
+
+# Bazel sets TEST_SRCDIR for every test. There bazel/gate_test.sh must hide the files that the test
+# does not declare: if a script could read one, a change to it would leave a stale pass in the cache.
+if "TEST_SRCDIR" in os.environ:
+    seen = [p for p in (".git", "BUILD.bazel", "Main.lean", "docs", "scripts/verify.sh") if os.path.lexists(p)]
+    assert not seen, f"UNDECLARED_FILES_VISIBLE: this Bazel test sees files it does not declare: {seen}"
 PY
 
 echo "  -> [#249] Nested checked lambdas scale linearly (k=20 vs k=40 < 0.5s, not 2^k) and reject a bad inner annotation"

@@ -38,6 +38,8 @@ Where there is no `.lake`, `scripts/verify.sh` starts [scripts/verify-bazel.sh](
 
 Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bin`. Bazel leaves out of `.bazel/bin` the files that it only found in a cache, and keeps there the outputs of deleted sources.
 
+Gate `[6/7]` is two Bazel tests, `//:extraction_test` and `//:boundaries_test`. Each runs its script in `tests/` in a copy of the files that [BUILD.bazel](../BUILD.bazel) declares for it ([gate_test.bzl](gate_test.bzl)), so a file that the script needs and that is not declared fails the test. A pass is reused until one of those files, `feijoa` or a compiled module that the script imports changes. `bash tests/boundaries.sh --filter <label>` runs the same test on some sections only.
+
 ## Shared cache
 
 [cache/relay.py](cache/relay.py) lets CI and cloud workers share finished steps through S3. Runs of [bazel.yml](../.github/workflows/bazel.yml) on `main` fill it, and runs on any branch read it. S3 deletes a result 30 days after it was written, so its weekly run reads nothing and writes everything again. `scripts/bazel.sh` starts it when `FEIJOA_CACHE` is set:
@@ -103,7 +105,7 @@ A module that imports `V2.Demo` must allow the axiom too, and an entry that noth
 
 - Reuse of a checked import. Each module is elaborated once, but its check runs the matcher and the kernel on its imports again. So an edit to a proof elaborates one module again, but checks every module that imports it ([measurements](../docs/research-log/2026-12-27-object-files-under-bazel.md)). The [design](../docs/design/object-files.md) says what has to be proved before a check can skip its imports.
 - The `.fj` files outside `lib/` and `examples/`.
-- Targets for the gates that are Python inside `scripts/verify.sh` (the axiom policy, the source scan, the document checks), and for `tests/*.sh` and `scripts/verify-lib.sh`. `scripts/verify-bazel.sh` runs them on a Bazel build, but Bazel does not yet reuse their results.
+- Targets for the gates that are Python inside `scripts/verify.sh` (the axiom policy, the source scan, the document checks) and for `scripts/verify-lib.sh`. `scripts/verify-bazel.sh` runs them on a Bazel build, but Bazel does not yet reuse their results.
 - `feijoa-audit --replay`.
 - Lean plugins, precompiled modules and dependencies on other Lake packages. Feijoa uses none.
 - A test on macOS or on ARM. The hashes and platforms are there, and nothing has run on them.
