@@ -53,6 +53,16 @@ So all of these use "core" in this sense, and the name for the other half varies
 
 **Older name:** "same-head rule", in dated records. In code, names such as `sameHeadCands` describe the pair of terms, two applications of the same function, and stay.
 
+## Object file and interface file
+
+**Use:** *object files* for what the [design](design/object-files.md) stores for each module: an *interface file*, which holds what importers elaborate against, a *core file*, which holds the module in core, and a *checked interface*, which holds what the check of an importer takes as given.
+
+**Sources:**
+- [Agda's manual](bibliography.md#agda-interface-files) calls its one stored file per module an "interface file".
+- [Rocq](bibliography.md#rocq-compiled-libraries) speaks of compiled libraries, and of compiled interfaces for files without their proofs.
+
+**How Feijoa differs:** Agda's interface file stands for a checked module. Feijoa's interface file leaves proofs out and says nothing about checking. Only the checked interface says that a module was checked, and then only against its imports. "Object file" is Dan's word, taken from C.
+
 ## Names not yet checked
 
 Neither of these has been compared with the literature. Check one when your work touches it, and move it to an entry above.
