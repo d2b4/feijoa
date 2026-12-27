@@ -2210,7 +2210,8 @@ example :
 /-! ### Joining modules that were checked separately
 
 No command relies on these theorems yet (docs/design/object-files.md, "What has to be proved").
-The definitions that their hypotheses use are pinned with them. -/
+The relations that their hypotheses use, and the functions `linkAll` and `linkDecls`, are pinned
+with them. The renumbering `cmap` and the starting state `initCheckState` are not. -/
 
 example :
     ∀ {T : Feijoa.Syntax.Sig} (ms : List Feijoa.Rules.SeparateModule),

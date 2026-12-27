@@ -258,7 +258,8 @@ theorem Joins.report_sound {fuel : Nat} {mods : List SModule} {lib : CheckState}
   · exact hAss
 
 /-- The joined library's names have the properties that `checkSModules_syms_sound` states for a
-    check of all of `mods` in one run: no two entries share a name, and each names its declaration. -/
+    check of all of `mods` in one run: no two entries of one module share a name, and each entry names its
+    declaration. -/
 theorem Joins.report_syms_sound {fuel : Nat} {mods : List SModule} {lib : CheckState}
     (h : Joins fuel mods initCheckState mods lib) :
     let report := reportOfCheckState mods lib
