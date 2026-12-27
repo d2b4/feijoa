@@ -71,7 +71,7 @@ def resolve_caller_path(raw: str, caller_cwd: pathlib.Path) -> pathlib.Path:
 def resolve_feijoa_bin(explicit: Optional[str], caller_cwd: pathlib.Path) -> pathlib.Path:
     raw = explicit if explicit is not None else os.environ.get("FEIJOA_BIN")
     if not raw:
-        return REPO_ROOT / ".lake" / "build" / "bin" / "feijoa"
+        return REPO_ROOT / ".bazel" / "bin" / "bin" / "feijoa"
     if "/" in raw:
         return resolve_caller_path(raw, caller_cwd)
     found = shutil.which(raw)
@@ -165,7 +165,7 @@ def run_gate(
     capmap: pathlib.Path = REPO_ROOT / "docs" / "capability-map.md",
 ) -> int:
     if not (feijoa_bin.is_file() and os.access(feijoa_bin, os.X_OK)):
-        print(f"verify-lib: feijoa binary not found at {feijoa_bin} (run lake build)", file=sys.stderr)
+        print(f"verify-lib: feijoa binary not found at {feijoa_bin} (run bash scripts/bazel.sh build //:feijoa)", file=sys.stderr)
         return 2
     if not lib_dir.is_dir():
         print(f"verify-lib: library directory '{lib_dir}' does not exist", file=sys.stderr)
@@ -949,7 +949,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Measure check time per declaration only for MOD (repeatable; implies --bench)")
     p.add_argument("--include-deferred", action="store_true", help="Also check modules marked deferred in LEDGER.md")
     p.add_argument("--self-test", action="store_true", help="Run reason-checked positive/negative controls on fixtures")
-    p.add_argument("--feijoa-bin", default=None, help="Path to compiled feijoa binary (default: $FEIJOA_BIN or .lake/build/bin/feijoa)")
+    p.add_argument("--feijoa-bin", default=None, help="Path to compiled feijoa binary (default: $FEIJOA_BIN or .bazel/bin/bin/feijoa)")
     p.add_argument("--budget", type=float, default=None, help="Checking budget in seconds (default: $FEIJOA_LIB_BUDGET_S or 600)")
     p.add_argument("--capmap", default=None, help="Capability map path for deferral checks (default: docs/capability-map.md)")
     return p
@@ -962,7 +962,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.self_test:
         if not (feijoa_bin.is_file() and os.access(feijoa_bin, os.X_OK)):
-            print(f"verify-lib: feijoa binary not found at {feijoa_bin} (run lake build)", file=sys.stderr)
+            print(f"verify-lib: feijoa binary not found at {feijoa_bin} (run bash scripts/bazel.sh build //:feijoa)", file=sys.stderr)
             return 2
         try:
             return self_test(feijoa_bin)

@@ -6,7 +6,6 @@ bazel_files()
 # For gate_test.bzl.
 exports_files([
     "gate_test.sh",
-    "lake/lake",
 ])
 
 python_test(
