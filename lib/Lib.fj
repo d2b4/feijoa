@@ -115,3 +115,4 @@ import Hierarchy.RangeSum
 import Numbers.NatHierarchy
 import Hierarchy.LtOrEqOrderedRing
 import Reals.Dedekind
+import Reals.Structure
