@@ -119,3 +119,4 @@ import Reals.Structure
 import Reals.Laws
 import Reals.Completeness
 import Reals.Derived
+import Reals.Order
