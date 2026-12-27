@@ -16,7 +16,7 @@ Do this before you read the author's "Changed statements" section, because an au
 
 1. Run [the comparison](testing.md#7-compare-statements-with-an-earlier-version) on the pull request's last commit. If the pull request changes those instructions or their script, use the ones on `main`. The comparison lists the changed statements and definitions of the library and the examples, and the results that rest on them. You need it whenever a `.fj` file changed, or `Feijoa/Frontend/` or code that it imports: a change to the elaborator, which fills in what the source leaves out, can alter a statement with no `.fj` file in the diff.
 2. Read the diff. List each existing theorem or definition that was changed, renamed or removed. List a result too if a name in it now stands for another declaration, because a new declaration or a changed `import` took the name over.
-3. The comparison does not cover Lean. For a changed Lean definition of the kind that section 4 leaves to the owner, search for its name and follow its uses to the theorems in `Feijoa/Audit.lean`.
+3. The comparison does not cover Lean. For a changed Lean definition that says what [Feijoa's own theorems](#theorems-about-feijoa-itself) promise, search for its name and follow its uses to the theorems in `Feijoa/Audit.lean`.
 4. List each new `axiom`, and each proof that now uses one. It is an assumption, not a result. The comparison saves what `feijoa check` prints about each declaration's assumptions, and shows how it changed.
 5. Compare your list with the author's. A changed entry that the author left out is a finding.
 
@@ -54,16 +54,57 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 - Your list is complete, and the author's list has every entry of yours.
 - You judged every entry yourself, and each one is the same or stronger with an argument, or is weaker or different for a good reason.
 - Each new theorem and definition says what it claims.
+- For each entry about Feijoa itself, the questions below give the decision to you.
 
-**Ask for changes** if one of these fails and the author can fix it.
+**Ask for changes** if one of these fails and the author can fix it. If you are unsure about a fact, ask for what would settle it, such as a proof that the new statement implies the old one, an example, or the old theorem kept beside the new one.
 
-**Leave it to the owner** if the author cannot fix it, or if you are still unsure after these steps. Then do not approve. Give your judgment so far, and say what the owner has to decide. Also leave to the owner:
+**Leave it to the owner** if the questions below say so, or if you and the author disagree about what Feijoa should promise and no document settles it.
 
-- a change to the rules themselves, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`. The other files in `Feijoa/Rules/` hold a decision procedure and lemmas about the rules, and you can judge those.
-- a change to the statement of a theorem in `Feijoa/Audit.lean`, or the removal of such a theorem or of its entry in `scripts/verify.sh`
-- a change to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, and the meaning of an extracted program. They include every definition that one of these is built from, directly or through others, such as `V2DeclMatches`.
+### Theorems about Feijoa itself
 
-A change to the program that such a theorem is about, such as the function `checkV2ModsMatches`, is not one of these and needs no entry, because the theorem is proved again for the new program. A definition that both the program and one of these use, such as substitution, counts as one of these.
+These questions are for three kinds of change:
+
+- to the statement of a theorem in `Feijoa/Audit.lean`, or the removal of such a theorem or of its entry in `scripts/verify.sh`
+- to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, the meaning of an extracted program, and every definition that one of these is built from. A change to the program that the theorem is about, such as `checkV2ModsMatches`, is not one of these, because the theorem is proved again for the new program. A definition that both use, such as substitution, is one.
+- to the rules, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`
+
+The owner decides what Feijoa promises. You decide whether a change keeps the promises. So ask what somebody could rely on before and cannot rely on now, and not which file changed.
+
+The promises are what `main` says in the [specification](design/specification.md) (the component table, the invariants, what each generated file guarantees, and what may be trusted) and in the [quality goals](design/quality-goals.md). Read them as they stand on `main` without the pull request, which may have edited them.
+
+**Three changes always go to the owner**, even if they make a theorem stronger:
+
+- a change to the rules or the built-in types, because every promise is stated in terms of them. The exception is a change with a proof, accepted by Lean, that the old and the new rules derive the same judgments. A comment or a paper that says so is not enough.
+- a theorem that comes to rest on a further axiom of Lean
+- a change that settles one of the specification's [open questions](design/specification.md#open-questions), unless the owner has already answered it
+
+For any other change, take these questions in order, and stop at the first that gives the decision.
+
+**1. Is anything lost?** Nothing is lost if the old statement, with the definitions it had, follows from the new one, and none of the three cases below applies. **Then you decide.** If the program changed too, read the old statement as a claim about the new program. For a changed definition, the test must hold for each theorem in `Audit.lean` that rests on it. If you cannot tell whether something is lost, treat it as lost.
+
+In three cases the text of the theorem can hide the loss:
+
+- **The matching relation accepts more.** Something is lost, unless a proof shows that everything it newly accepts means what the source says.
+- **There is new syntax.** Nothing is lost for old sources. But if a source that uses it can match two core terms with different meanings, the gap in invariant 2 is wider, and that is a loss. A shorthand that matches exactly what its longer form matches widens nothing.
+- **A source that checks today would be refused, or would mean something else.** That is a loss, even if every theorem is as strong as before, unless Feijoa read that source wrongly until now.
+
+**2. If something is lost, is the loss already settled?** It is if one of these holds:
+
+- The owner has decided that this loss is wanted. There must be a record of the decision outside the pull request, and it must cover each theorem that is lost. If the pull request is the only record, ask the owner to confirm it.
+- A promise touches the loss, and every promise that does still holds in full, for every input that it covers. Where `main` says that the promise is proved, it is still proved. A promise marked SHOULD counts too, and a change that widens a gap in it does not keep it in full. A sentence that expressly leaves the lost part open counts as touching it. If a definition that a promise refers to has changed, read the promise with the old one.
+- No promise touches the loss, nobody who uses Feijoa could notice it, and the old statement was about something that is gone, such as a deleted function or the old version of one, or was only a step towards a theorem that stays.
+
+**Then you decide**, and your review gives:
+
+- the owner's decision or the promise, quoted with a link, and the theorem that supports the promise now. If no promise touches the loss, say so, and why nobody could notice it.
+- why the old statement cannot stay
+- why a smaller loss would not do
+
+**3. Otherwise the owner decides.** For example, a promise would hold for fewer inputs, a theorem that no promise mentions would go although its subject stays, or you cannot tell whether a promise still holds.
+
+Do not approve then. Tell the owner in a few lines what one could rely on before and cannot now, who would notice, what the choices are, and which one you recommend and why.
+
+**Look at the promises themselves too.** A pull request that makes a promise say less, even to correct it, or that departs from a recorded decision of the owner, needs the owner for that part, whatever you decide about the theorems. Say which sentence or decision it is, so that the owner is asked about that and not about the theorems.
 
 Your approval does not cover a change to these guidelines, which has [its own rule](design/statement-changes.md#who-may-change-the-guidelines).
 
@@ -75,6 +116,7 @@ Give the review a section "Changed statements" with:
 - the version of these guidelines that you followed. Run `git fetch origin main`, and compare `git show origin/main:docs/statement-review-guidelines.md` with the text you were given. If they differ, say so and follow the one on `main`. Then give the output of `git rev-parse origin/main:docs/statement-review-guidelines.md`.
 - how you made your list, and whether you ran the comparison yourself
 - each entry with your judgment and the argument for it. Entries that changed for one reason, such as all results that rest on one definition, can share a judgment if they use the definition in the same way, for example all as a hypothesis. If nothing changed, write "none" and how you know.
+- one line that starts with `Decided without asking the owner:` and lists the entries about Feijoa itself that section 4 gave to you, each with "nothing lost" or with what was lost and why that is settled. Search the repository's pull requests for this phrase first. If earlier losses touch the same promise, judge them together with this one.
 - your decision
 
 An approval without this section does not cover changed statements.

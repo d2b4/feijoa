@@ -542,6 +542,20 @@ Quince. Private repository. [GitHub](https://github.com/d2b4/quince)
 
 Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the source of most `lib/` ports ([library ledger](../lib/LEDGER.md)).
 
+## Review and decisions
+
+### Aghion and Tirole 1997
+
+Philippe Aghion and Jean Tirole. *Formal and Real Authority in Organizations.* Journal of Political Economy 105(1), pp. 1–29, 1997. [doi:10.1086/262063](https://doi.org/10.1086/262063)
+
+A model of when a principal should hand a decision to an agent. One who is overloaded and less informed keeps the right to decide but approves what is proposed. It is a reason for [who decides a change to Feijoa's own theorems](design/statement-changes.md#who-decides-a-change-to-feijoas-own-theorems). Read: the abstract, the introduction and the sections on delegation and overload.
+
+### NRC 1999
+
+U.S. Nuclear Regulatory Commission. *Changes, Tests, and Experiments.* 64 FR 53582, 4 October 1999. [govinfo.gov](https://www.govinfo.gov/content/pkg/FR-1999-10-04/html/99-25054.htm)
+
+The revision of 10 CFR 50.59, which lists the effects that make a change to a nuclear plant need approval first, and which began to allow minimal increases in risk. The same section takes the first idea and not the second. Read: the rule and the discussion of minimal increases, reporting and cumulative effect.
+
 ## Standards
 
 ### RFC 8259
