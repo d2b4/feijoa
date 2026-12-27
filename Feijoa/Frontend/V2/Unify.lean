@@ -1,4 +1,4 @@
-import Feijoa.Frontend.V2.ElabIR
+import Feijoa.Frontend.V2.Infer
 
 /-!
 # `V2` Face-Monotonic Miller Pattern Unification (`Feijoa.Frontend.V2.Unify`)
@@ -506,9 +506,20 @@ def unfoldHiddenGlobals (fuel : Nat) (globals : List GlobalInfo) (curMod : ModNa
         | none => .ok (.leaf (.gvar (some m) nm ls)))
     t
 
+/-- `u`, a term of type `A`, as reduction substitutes it: annotated when `ElabState.annotate` is set
+    and the kernel could not infer its type. -/
+def ElabState.annotateArg (st : ElabState) (u A : ETm) : ETm :=
+  if st.annotate then annotateAt u A else u
+
 /-- Shallow weak-head reduction on `ETm` for bidirectional elaboration and Miller unification.
     Returns `.outOfFuel` when the reduction budget `fuel` runs out instead of returning an
-    unreduced term (`Issue #21`). -/
+    unreduced term (`Issue #21`).
+
+    When `ElabState.annotate` is set, a constructor form keeps its type as it is substituted: from
+    the domain of a β-redex, the type of a global, a `let` or a solved metavariable, or an annotation
+    on the whole form (`annotateParts`). So `Has (cons k nil)`, for a recursive family `Has`,
+    reduces to a type with `Has` at `(nil : List Nat)` and not at `nil`, which the kernel could not
+    infer. -/
 def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (st : ElabState) (lctx : List LocalEntry) (t : ETm) : BudgetRes ETm :=
   match fuel with
@@ -517,12 +528,16 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
       let go := eWhnf fuel globals curMod impMods st lctx
       (zonk (fuel + 1) st t).bind fun t' =>
       match t' with
-      | .binOp .ann inner _ => go inner
+      | .binOp .ann inner T =>
+          if st.annotate then
+            (go inner).bind fun v =>
+              if isUninferable v then (go T).map (annotateParts v) else .ok v
+          else go inner
       | .lvar idx =>
           match lctx[idx]? with
           | some le =>
               match le.val? with
-              | some v => go (v.tshift 0 (idx + 1))
+              | some v => go ((st.annotateArg v le.ty).tshift 0 (idx + 1))
               | none => .ok t'
           | none => .ok t'
       | .leaf (.gvar m? nm ls) =>
@@ -531,7 +546,7 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
               match g.body? with
               | some b =>
                   if ls.length == g.levelParams.length then
-                    go (b.lsubst (g.levelParams.zip ls))
+                    go ((st.annotateArg b g.ty).lsubst (g.levelParams.zip ls))
                   else .ok t'
               | none => .ok t'
           | none => .ok t'
@@ -558,7 +573,7 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
             | other => .ok (.unOp .el other)
       | .binOp .app f u =>
           (go f).bind fun
-            | .lam _ _ body => go (body.tsubst1 0 u)
+            | .lam _ A body => go (body.tsubst1 0 (st.annotateArg u A))
             | f' => .ok (.binOp .app f' u)
       | .unOp .fst p =>
           (go p).bind fun
@@ -1412,7 +1427,9 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                     | some dPat, some tPat =>
                         match invertPattern 0 0 dPat tPat t with
                         | some sol =>
-                            let st1 := solveMetaEntry st id sol
+                            -- The type of `?m` is written on a constructor form when
+                            -- `annotate` is set, as for an argument of a β-redex (issue #473).
+                            let st1 := solveMetaEntry st id (m.ty?.elim sol (st.annotateArg sol))
                             match m.ty? with
                             | some mTy => do
                                 let mTyInst ← lift (zonk (fuel + 1) st1 (mTy.instSpine ds ts))
