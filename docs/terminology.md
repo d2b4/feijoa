@@ -55,7 +55,7 @@ So all of these use "core" in this sense, and the name for the other half varies
 
 ## Object file and interface file
 
-**Use:** *object files* for what the [design](design/object-files.md) stores for each module: an *interface file*, which holds what importers elaborate against, a *core file*, which holds the module in core, and a *checked interface*, which holds what the check of an importer takes as given.
+**Use:** *object files* for what the [design](design/object-files.md) stores for each module: an *interface file*, which holds what importers elaborate against, a *core file*, which holds the module in core, a *checked interface*, which holds what the check of an importer takes as given, and a *check record*, which says which checked interfaces a check used.
 
 **Sources:**
 - [Agda's manual](bibliography.md#agda-interface-files) calls its one stored file per module an "interface file".

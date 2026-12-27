@@ -12,9 +12,8 @@ open Feijoa.Extract
 def lookupEntrySym (syms : List SymEntry) (mod : ModName) (name : Name) : Option SymEntry :=
   syms.find? (fun e => modNameEq e.mod mod && nameEq e.name name)
 
-/-- Structured error for the end-to-end `extractFromFiles` / `extractV2FromFiles` pipeline. -/
+/-- Structured error for the end-to-end `extractV2FromFiles` pipeline. -/
 inductive ExtractFileErr where
-  | checkErr (err : FrontErr)
   | checkV2Err (err : V2.V2FrontErr)
   | invalidEntry (entry : String)
   | entryNotFound (entry : String)
@@ -22,7 +21,7 @@ inductive ExtractFileErr where
   | entryHasAssumptions (report : CheckCharReport) (entry : String) (assumptions : List DeclId)
   | extractErr (report : CheckCharReport) (entry : String) (err : ExtractErr)
 
-/-- Output of a successful pure `V1` `extractFromFiles` run. -/
+/-- Output of a successful `extractFromReport` run. -/
 structure ExtractFileOutput where
   report : CheckCharReport
   entryDecl : CheckedDecl
@@ -81,17 +80,6 @@ def extractFromReport (report : CheckCharReport)
                         }
               | _ => .error (.entryNotDef entry sym.kind)
 
-/-- Pure end-to-end `V1`-strict extraction pipeline (`--v1-strict`). -/
-def extractFromFiles (files : ModulePath → Option String) (root : ModulePath)
-    (entry : String) (fuel : Nat) (verify : Bool)
-    (allowErasedAssumptions : Bool := false)
-    (liftBool : Bool := false) :
-    Except ExtractFileErr ExtractFileOutput :=
-  match checkFiles files root fuel with
-  | .error ferr => .error (.checkErr ferr)
-  | .ok report =>
-      extractFromReport report entry fuel verify allowErasedAssumptions liftBool
-
 /-- Pure end-to-end validated `V2` extraction pipeline (default `feijoa extract`). -/
 def extractV2FromFiles (files : ModulePath → Option String) (root : ModulePath)
     (entry : String) (fuel : Nat) (verify : Bool)
@@ -114,7 +102,6 @@ def extractV2FromFiles (files : ModulePath → Option String) (root : ModulePath
           }
 
 def diagnosticOfExtractFileErr : ExtractFileErr → Diagnostic
-  | .checkErr ferr => diagnosticOfFrontErr ferr
   | .checkV2Err ferr => diagnosticOfV2FrontErr ferr
   | .invalidEntry entry =>
       { severity := .error, stage := .cli, code := "INVALID_ENTRY",

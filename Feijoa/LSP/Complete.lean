@@ -209,8 +209,7 @@ theorem checkV2CharModules_rootSteps {files : ModName → Option (List Char)} {r
     `checkV2CharModules` accepts `root`, the module graph loads as `deps ++ [rootMod]`,
     `checkDepsPrefix` accepts the dependencies, the root's import names resolve, and
     `checkDeclsIncremental` accepts every root declaration from the dependency state.
-    `CLI.checkV2Files`, which `feijoa check` runs on `V2` sources by default (without
-    `--cache-dir`, `--trust-cache` or `--v1-strict`), is `checkV2CharModules`. -/
+    `CLI.checkV2Files`, which `feijoa check` runs, is `checkV2CharModules`. -/
 theorem checkV2CharModules_coldPath {files : ModName → Option (List Char)} {root : ModName}
     {fuel : Nat} {r : CheckV2Report}
     (h : checkV2CharModules files root fuel = .ok r) :
