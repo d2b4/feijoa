@@ -2,7 +2,7 @@
 
 This guide is a practical, example-driven handbook for writing, checking, proving, and extracting programs in **Feijoa** (`.fj` files, `V2` surface language over the verified `F1`–`F6b` Cartesian cubical kernel).
 
-For formal typing rules, metatheory, and trust boundaries, see the technical specs under [docs/design/README.md](design/README.md) ([rule sheet](design/rule-sheet.md), [`V2` elaborator](design/v2-elaborator.md), [`V3` tooling & LSP](design/v3-tooling.md), [extraction](design/extraction.md)).
+For formal typing rules, grammar, metatheory, and trust boundaries, see the technical specs under [docs/design/README.md](design/README.md) ([surface grammar](design/surface-grammar.md), [rule sheet](design/rule-sheet.md), [`V2` elaborator](design/v2-elaborator.md), [`V3` tooling & LSP](design/v3-tooling.md), [extraction](design/extraction.md)).
 
 ---
 

@@ -90,7 +90,7 @@ feijoa/
 │   ├── bazel.sh               # Downloads and runs the Bazel that .bazelversion pins
 │   ├── verify-bazel.sh        # Builds with Bazel for verify.sh, which starts it
 │   ├── verify_lib.py          # Library gate implementation (verify-lib.sh is a thin shim)
-│   ├── verify-lib.sh          # Library gate for lib/ (provenance, ledger review, default check, statement comparison, pilot numbers); self-test runs in Gate [7/7]
+│   ├── verify-lib.sh          # Library gate for lib/ (provenance, ledger review, default check, pilot numbers); self-test runs in Gate [7/7]
 │   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7], [5/7], and [7/7]
 │   ├── compare-builds.py      # Corpus verdicts, emitted V1 and checking time under several builds, first as baseline (#281)
 │   └── bench.sh               # Reproducible checking, LSP, native C, and hot-loop univalence benchmark harness
