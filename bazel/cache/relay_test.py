@@ -1,13 +1,16 @@
 """Tests of relay.py against a small S3 stand-in. Run: python3 bazel/cache/relay_test.py"""
 
+import base64
 import contextlib
 import datetime
 import http.client
 import io
 import os
+import socket
 import sys
 import threading
 import unittest
+import unittest.mock
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -34,13 +37,13 @@ class S3(BaseHTTPRequestHandler):
 
     def do_GET(self):
         body = self.server.files.get(self.path)
-        self.answer(403) if body is None else self.answer(200, body)
+        self.answer(403, self.server.refusal) if body is None else self.answer(200, body)
 
     def do_PUT(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         self.server.digests.append(self.headers["x-amz-content-sha256"])
         if self.server.read_only:
-            return self.answer(403)
+            return self.answer(403, b"<Error><Code>AccessDenied</Code></Error>")
         self.server.files[self.path] = body
         self.answer(200)
 
@@ -56,6 +59,7 @@ class RelayTest(unittest.TestCase):
         self.s3 = self.serve(ThreadingHTTPServer(("127.0.0.1", 0), S3))
         self.s3.daemon_threads = True
         self.s3.files, self.s3.log, self.s3.digests, self.s3.read_only = {}, [], [], False
+        self.s3.refusal = b"<Error><Code>AccessDenied</Code></Error>"
         self.url = f"http://127.0.0.1:{self.s3.server_port}/bucket/v1"
 
     def relay(self, mode, url=None):
@@ -107,8 +111,21 @@ class RelayTest(unittest.TestCase):
     def test_a_refused_upload_does_not_fail_the_build(self):
         self.s3.read_only = True
         server = self.relay("worker")
-        self.assertEqual(self.call(server, "PUT", body=b"x")[0], 200)
-        self.assertEqual(server.store.count["refused"], 1)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            for _ in range(2):
+                self.assertEqual(self.call(server, "PUT", body=b"x")[0], 200)
+        self.assertEqual(server.store.count["refused"], 2)
+        self.assertEqual(err.getvalue(), "cache: writing failed: 403 AccessDenied\n")
+
+    def test_a_missing_file_is_no_error_but_a_rejected_key_is(self):
+        server = self.relay("worker")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(self.call(server, "GET")[0], 404)
+            self.assertEqual((server.store.count["errors"], err.getvalue()), (0, ""))
+            self.s3.refusal = b"<Error><Code>ExpiredToken</Code></Error>"
+            self.assertEqual(self.call(server, "GET")[0], 404)
+        self.assertEqual(server.store.count["errors"], 2)  # one for each area
+        self.assertEqual(err.getvalue(), "cache: reading failed: 403 ExpiredToken\n")
 
     def test_a_damaged_file_is_not_returned(self):
         whole = zlib.compress(os.urandom(1 << 20))
@@ -130,6 +147,64 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(err.getvalue().count("giving up"), 1)
         self.assertEqual(server.store.failures, relay.MAX_FAILURES)
 
+    def test_idle_connections_closed_together_do_not_end_the_cache(self):
+        threads = relay.MAX_FAILURES + 3
+        store = relay.Store(self.url, {})
+        self.s3.files[f"/bucket/v1/{KEY}"] = b"x"
+        idle = threading.Barrier(threads)
+        answers = []
+
+        def work():
+            store.request("GET", KEY).read()
+            # As if S3 had closed it: the next request on this connection fails.
+            store.local.connection.sock.shutdown(socket.SHUT_RDWR)
+            idle.wait(10)
+            response = store.request("GET", KEY)
+            answers.append(response and response.read())
+            store.drop()
+
+        workers = [threading.Thread(target=work) for _ in range(threads)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(20)
+        self.assertEqual(answers, [b"x"] * threads)
+        self.assertEqual(store.failures, 0)
+
+    def test_the_connection_to_s3_closes_with_bazels(self):
+        server = self.relay("read")
+        dropped = threading.Event()
+        drop = server.store.drop
+        server.store.drop = lambda: (drop(), dropped.set())
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+        connection.request("GET", "/" + KEY)
+        connection.getresponse().read()
+        self.assertFalse(dropped.is_set())
+        connection.close()
+        self.assertTrue(dropped.wait(10))
+
+    def test_a_proxy_gets_its_login_from_the_url(self):
+        lines = []
+
+        class Proxy(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_CONNECT(self):
+                lines.append((self.path, self.headers["Proxy-Authorization"]))
+                self.send_error(502)
+
+        port = self.serve(ThreadingHTTPServer(("127.0.0.1", 0), Proxy)).server_port
+        for login, sent in [("", None), ("me:p%40ss@", "Basic " + base64.b64encode(b"me:p@ss").decode())]:
+            env = {"https_proxy": f"http://{login}127.0.0.1:{port}"}
+            with self.subTest(login), unittest.mock.patch.dict(os.environ, env, clear=True):
+                self.assertIsNone(relay.Store("https://s3.example/bucket", {}).request("GET", KEY))
+                self.assertEqual(lines[-1], ("s3.example:443", sent))
+
+    def test_a_slash_after_the_url_changes_nothing(self):
+        self.call(self.relay("ci-main", self.url + "/"), "PUT", body=b"x")
+        self.assertEqual(list(self.s3.files), [f"/bucket/v1/main/{KEY}"])
+
     def test_other_paths_are_not_passed_on(self):
         for path in ("cas/../../secret", "other/ab", "cas/"):
             self.assertEqual(self.call(self.relay("read"), "GET", path)[0], 404)
@@ -148,6 +223,22 @@ class SignTest(unittest.TestCase):
             "740d684b8c5d931b5a0fa9456525c7775ae5c7ebec564561ecb128fc494703bd",
         )
 
+    def test_a_session_token_is_signed_too(self):
+        # As GitHub's roles give one. The same request from curl, with -H "x-amz-security-token: TOKEN".
+        headers = {"x-amz-content-sha256": relay.EMPTY}
+        env = {
+            "AWS_ACCESS_KEY_ID": "AKIDEXAMPLE",
+            "AWS_SECRET_ACCESS_KEY": "SECRET",
+            "AWS_SESSION_TOKEN": "TOKEN",
+        }
+        now = datetime.datetime(2026, 12, 27, 1, 42, 49, tzinfo=datetime.timezone.utc)
+        relay.sign("GET", "127.0.0.1:9300", "/bucket/v1/main/ac/00", headers, env, now)
+        self.assertEqual(headers["x-amz-security-token"], "TOKEN")
+        self.assertEqual(
+            headers["Authorization"].rpartition("=")[2],
+            "8f963c63ced87a1c8e0e8388fb41935ef76f4d82013b055077290ac98c4f89a0",
+        )
+
     def test_nothing_is_signed_without_credentials(self):
         headers = {}
         relay.sign("GET", "host", "/key", headers, {})
@@ -163,6 +254,10 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(
             relay.with_flags(["bash", "scripts/bazel.sh", "test", "//..."], ["-f"]),
             ["bash", "scripts/bazel.sh", "test", "-f", "//..."],
+        )
+        self.assertEqual(
+            relay.with_flags(["bazel", "--bazelrc", "my.bazelrc", "test", "//..."], ["-f"]),
+            ["bazel", "--bazelrc", "my.bazelrc", "test", "-f", "//..."],
         )
         for command in (["bazel", "shutdown"], ["bazel", "query", "test"]):
             self.assertEqual(relay.with_flags(command, ["-f"]), command)

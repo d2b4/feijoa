@@ -18,12 +18,14 @@ in the environment. In a cloud session there are none, and the network proxy sig
 The cache can make a build slower, never fail it: every problem here is a miss, or an upload dropped.
 """
 
+import base64
 import collections
 import datetime
 import hashlib
 import hmac
 import http.client
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -49,6 +51,13 @@ EMPTY = hashlib.sha256().hexdigest()
 TIMEOUT = 30  # seconds without progress on one request
 MAX_FAILURES = 5  # in a row; after that the network is not tried again
 CHUNK = 1 << 18
+
+# Bazel's commands. The first of these words on a command line is the command.
+BUILDS = {"build", "coverage", "run", "test"}
+OTHERS = set(
+    "analyze-profile aquery canonicalize-flags clean config cquery dump fetch help info license"
+    " mobile-install mod print_action query shutdown sync vendor version".split()
+)
 
 
 def sign(method, host, path, headers, env, now=None):
@@ -95,10 +104,18 @@ class Store:
         self.lock = threading.Lock()
         self.count = collections.Counter()
         self.failures = 0
+        self.warned = False
 
     def add(self, **counts):
         with self.lock:
             self.count.update(counts)
+
+    def warn(self, text):
+        """Reports the first problem only, since the same one tends to repeat for every file."""
+        with self.lock:
+            first, self.warned = not self.warned, True
+        if first:
+            print(f"cache: {text}", file=sys.stderr)
 
     def connect(self):
         host = self.url.netloc
@@ -108,8 +125,12 @@ class Store:
         if not proxy or urllib.request.proxy_bypass(self.url.hostname):
             return http.client.HTTPSConnection(host, timeout=TIMEOUT)
         proxy = urllib.parse.urlsplit(proxy)
-        connection = http.client.HTTPSConnection(proxy.hostname, proxy.port, timeout=TIMEOUT)
-        connection.set_tunnel(self.url.hostname, self.url.port or 443)
+        headers = {}
+        if proxy.username is not None:
+            login = urllib.parse.unquote(f"{proxy.username}:{proxy.password or ''}")
+            headers["Proxy-Authorization"] = "Basic " + base64.b64encode(login.encode()).decode()
+        connection = http.client.HTTPSConnection(proxy.hostname, proxy.port or 80, timeout=TIMEOUT)
+        connection.set_tunnel(self.url.hostname, self.url.port or 443, headers)
         return connection
 
     def drop(self):
@@ -119,8 +140,8 @@ class Store:
 
     def request(self, method, key, body=None, digest=EMPTY, size=0):
         """The response, or None if the server cannot be reached."""
-        path = f"{self.url.path}/{key}"
-        for _ in range(2):  # the server may have closed an idle connection
+        path = f"{self.url.path.rstrip('/')}/{key}"
+        for _ in range(2):
             if self.failures >= MAX_FAILURES:
                 return None
             headers = {"x-amz-content-sha256": digest}
@@ -128,19 +149,24 @@ class Store:
             if body:
                 body.seek(0)
                 headers["Content-Length"] = str(size)
+            reused = "connection" in self.local.__dict__
             try:
-                if "connection" not in self.local.__dict__:
+                if not reused:
                     self.local.connection = self.connect()
                 self.local.connection.request(method, path, body, headers)
                 response = self.local.connection.getresponse()
             except (OSError, http.client.HTTPException) as error:
                 self.drop()
+                if reused:  # the server closes idle connections, so this says nothing about it
+                    continue
                 with self.lock:
                     self.failures += 1
                     if self.failures == MAX_FAILURES:
                         print(f"cache: giving up on it: {error}", file=sys.stderr)
                 continue
-            self.failures = 0
+            with self.lock:
+                if self.failures < MAX_FAILURES:  # once given up, stay so
+                    self.failures = 0
             return response
         return None
 
@@ -151,6 +177,12 @@ def handler(store, read, write):
 
         def log_message(self, *args):
             pass
+
+        def finish(self):
+            try:
+                super().finish()
+            finally:
+                store.drop()  # this thread ends with Bazel's connection
 
         def reply(self, code):
             self.send_response(code)
@@ -174,18 +206,23 @@ def handler(store, read, write):
                     if self.send_file(response):
                         return
                     continue
-                self.discard(response)
-                # S3 answers 403 for a missing file, because nobody here may list the bucket.
-                if response.status not in (403, 404):
+                code = self.error_code(response)
+                # S3 answers 403 AccessDenied for a missing file, because nobody here may list the bucket.
+                missing = code == "AccessDenied" if response.status == 403 else response.status == 404
+                if not missing or code == "NoSuchBucket":
                     store.add(errors=1)
+                    store.warn(f"reading failed: {response.status} {code}")
             store.add(misses=1)
             self.reply(404)
 
-        def discard(self, response):
+        def error_code(self, response):
+            """Reads the whole response, so that the connection can be used again. S3's name for the error."""
             try:
-                response.read()
+                found = re.search(rb"<Code>(\w+)</Code>", response.read())
             except (OSError, http.client.HTTPException):
                 store.drop()
+                found = None
+            return found[1].decode() if found else response.reason
 
         def send_file(self, response):
             """Sends the unpacked file. False if nothing was sent, so that the caller can go on."""
@@ -221,6 +258,7 @@ def handler(store, read, write):
             pack = zlib.compressobj(1)
             digest, size = hashlib.sha256(), 0
             key = self.key()
+            active = write and key and store.failures < MAX_FAILURES
             with tempfile.SpooledTemporaryFile(max_size=1 << 20) as packed:
                 while left:
                     data = self.rfile.read(min(left, CHUNK))
@@ -228,21 +266,24 @@ def handler(store, read, write):
                         self.close_connection = True
                         return
                     left -= len(data)
-                    if write:
+                    if active:
                         data = pack.compress(data)
                         digest.update(data)
                         size += packed.write(data)
-                if write and key:
+                if active:
                     data = pack.flush()
                     digest.update(data)
                     size += packed.write(data)
                     response = store.request("PUT", f"{write}/{key}", packed, digest.hexdigest(), size)
-                    if response is not None:
-                        self.discard(response)
-                    if response is not None and response.status == 200:
+                    code = response and self.error_code(response)
+                    if response and response.status == 200:
                         store.add(uploads=1, uploaded=size)
                     else:
                         store.add(refused=1)
+                        if response:
+                            store.warn(f"writing failed: {response.status} {code}")
+                elif write and key:
+                    store.add(refused=1)
             self.reply(200)
 
     return Handler
@@ -266,10 +307,9 @@ def bazel_flags(port, write):
 def with_flags(command, flags):
     """Puts `flags` after Bazel's command word, if it is one that builds."""
     for i, word in enumerate(command[1:], 1):
-        if word in ("build", "coverage", "run", "test"):
+        if word in BUILDS:
             return command[: i + 1] + flags + command[i + 1 :]
-        # Before it come only startup options, and the launcher's path after `bash`.
-        if not word.startswith("-") and "/" not in word:
+        if word in OTHERS:
             break
     return command
 

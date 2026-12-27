@@ -4,7 +4,7 @@ def _python_test_impl(ctx):
     exe = ctx.actions.declare_file(ctx.label.name + ".sh")
     ctx.actions.write(exe, """\
 #!/bin/sh
-exec python3 -B -W ignore::ResourceWarning "{}"
+exec python3 -B "{}"
 """.format(ctx.file.src.short_path), is_executable = True)
     return [DefaultInfo(
         executable = exe,
