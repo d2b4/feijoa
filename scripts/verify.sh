@@ -1160,4 +1160,10 @@ echo "    OK: Shell scripts syntax-checked (scripts/*.sh, tests/*.sh)"
 # self-test runs here so the gate keeps failing for the right reasons as the front end changes (M12.1).
 bash scripts/verify-lib.sh --self-test
 
+# A report of a run quotes its last lines, so they say which build was tested.
+if [[ -n "${FEIJOA_BAZEL_ROOT:-}" ]]; then
+  echo "Bazel made the build under test."
+else
+  echo "Lake made the build under test, in .lake."
+fi
 echo "ALL VERIFICATION GATES PASSED."

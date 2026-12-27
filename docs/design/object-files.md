@@ -102,9 +102,11 @@ A file has a format version, the kind of file, a length, the contents and a chec
 
 **Three things stay out of the files that later modules read:**
 
-- *Digests of the inputs.* With them, a file would change whenever an import's file changed, even if nothing else in it did, and every later step would run again. Bazel keeps its own record of the inputs. The digests that the join needs are in the check record, which no module's step reads. A core file does hold digests, but only of the interface files, so it does not change either when a proof in an import does. Where Feijoa manages the files itself, the digests are part of the file's name.
+- *Digests of the inputs.* With them, a file would change whenever an import's file changed, even if nothing else in it did, and every later step would run again. Bazel keeps its own record of the inputs. The digests that the join needs are in the check record, which no module's step reads. Where Feijoa manages the files itself, the digests are part of the file's name.
 - *The identity of the `feijoa` program.* Bazel tracks the program as an input, and elsewhere its digest is part of the file's name too. The format version must be increased whenever the format or the meaning of a file changes.
 - *Declaration numbers.* The kernel numbers declarations by position, and the same declaration has different positions in different checks. The files use names, and each step assigns its own numbers.
+
+**Core files do hold digests of their inputs**, of the module's source and of the interface files, so that the check can [refuse one that is out of date](#what-has-to-be-proved). They cause no extra work. No other module is elaborated from a core file, and a check that reads a core file reads the source too, so it runs again after any edit to the source in any case. A change to a proof in an import changes no interface file, so the core files of the modules that import it stay the same. The check record cannot hold these digests, because the check itself writes it, after it has read the core file. A separate file beside the core file could, but the check would have to read both, and nothing would run less often.
 
 ## Bazel
 
@@ -165,6 +167,6 @@ Making the slowest proofs faster is separate work that would help even a first c
 
 The owner made these on 2026-12-27:
 
-1. **Build this design**, with four changes to its first draft: no digests of the inputs in the files, no falling back to the source under Bazel, no digest of the program on each run, and faster name lookup as part of the first step.
+1. **Build this design**, with four changes to its first draft: no digests of the inputs in the files, no falling back to the source under Bazel, no digest of the program on each run, and faster name lookup as part of the first step. The digests were left out because they would make later steps run again for nothing. Core files got them afterwards, where [they do not](#the-file-format), because without them a check accepted a file that was out of date.
 2. **Use a format of our own**, so that no file needs `unsafe` code.
 3. **Let a module's check take its imports as given, with no full check afterwards, once that is proved correct.** The aim is to run a step again only when that is necessary, to prove that this is right, and to choose module boundaries so that large libraries build quickly.

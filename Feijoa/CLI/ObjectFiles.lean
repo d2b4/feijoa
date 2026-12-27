@@ -90,7 +90,9 @@ private def writeObjectFiles (inputs : List System.FilePath)
     let r ← orIOError s!"write '{path}'" (resolvedPath path)
     if resolved.contains r then
       throw (usageError "--write-interface and --write-core name the same file")
-    if read.contains r then
+    -- An output that is a link to an input is refused too.
+    let target := (← (IO.FS.realPath path).toBaseIO).toOption.getD r
+    if read.contains r || read.contains target then
       throw (usageError s!"writing '{path}' would replace a file that this command reads")
     resolved := r :: resolved
   let mut made : List System.FilePath := []

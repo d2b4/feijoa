@@ -1,0 +1,10 @@
+-- A theorem that fails when weaker-surjection.patch is applied.
+module MeaningTest
+import Foundations.Prelude
+import Foundations.Truncation
+
+-- A surjection need not be injective: both booleans go to the one point.
+def to_point (b : Bool) : Unit := tt
+
+theorem to_point_surjective : IsSurjection.{0, 0} to_point :=
+  fun (p : Unit) => (inTrunc (true, <i> p), isPropTrunc.{0} (inTrunc (true, <i> p)))
