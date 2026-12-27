@@ -1,0 +1,93 @@
+-- Ported from Quince: theories/Hierarchy/FinSegments.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Finite.Fin, lines 369-439, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The number below `n` that an element of `Fin n` names, and its complement; the successor modulo
+-- `n` and the modulo map `fin_nat`; and Sperner's lemma in one dimension, a discrete intermediate
+-- value theorem.
+
+module Hierarchy.FinSegments
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Fin
+
+-- 1. Initial segments of the naturals
+
+def nat_fin (n : Nat) : Fin n -> Nat :=
+  match n return (x. Fin x -> Nat) with
+  | zero => fun e => emptyRec _ e
+  | succ m => fun k => match k with | inl j => nat_fin m j | inr _ => m end
+  end
+
+def nat_fin_inl (n : Nat) (k : Fin n) : nat_fin (succ n) (inl k) = nat_fin n k := <i> nat_fin n k
+
+def nat_fin_compl (n : Nat) : Fin n -> Nat :=
+  match n return (x. Fin x -> Nat) with
+  | zero => fun e => emptyRec _ e
+  | succ m => fun k => match k with | inl j => succ (nat_fin_compl m j) | inr _ => 0 end
+  end
+
+theorem nat_fin_compl_compl (n : Nat) : Pi (k : Fin n) -> succ (add (nat_fin n k) (nat_fin_compl n k)) = n :=
+  match n return (x. Pi (k : Fin x) -> succ (add (nat_fin x k) (nat_fin_compl x k)) = x) with
+  | zero => fun e => emptyRec _ e
+  | succ m => fun k =>
+      match k return (y. succ (add (nat_fin (succ m) y) (nat_fin_compl (succ m) y)) = succ m) with
+      | inl j =>
+          ap (fun (x : Nat) => succ x)
+            (trans (nat_add_succ_r (nat_fin m j) (nat_fin_compl m j)) (nat_fin_compl_compl m j))
+      | inr u => ap (fun (x : Nat) => succ x) (nat_add_zero_r m)
+      end
+  end
+
+-- The successor modulo `n`.
+def fsucc_mod {n : Nat} : Fin n -> Fin n :=
+  match n return (x. Fin x -> Fin x) with
+  | zero => fun e => e
+  | succ m => fun k => match k with | inl j => @fsucc m j | inr _ => @fin_zero m end
+  end
+
+-- A natural number as an element of a finite set: the modulo map.
+def fin_nat {n : Nat} (m : Nat) : Fin (succ n) :=
+  match m with
+  | zero => @fin_zero n
+  | succ k => @fsucc_mod (succ n) (@fin_nat n k)
+  end
+
+-- In a finite sequence of decidable types that starts true and ends false, there is a place where
+-- it changes from true to false.
+def sperners_lemma_1d.{u} {n : Nat} : Pi (f : Fin (succ (succ n)) -> U u)
+    (dprop : Pi (i : Fin (succ (succ n))) -> Decidable.{u} (f i))
+    (left_true : f (@fin_zero (succ n))) (right_false : f (@fin_last (succ n)) -> Empty) ->
+    Sigma (k : Fin (succ n)) * (f (fin_incl k) * (f (fsucc k) -> Empty)) :=
+  match n return (x. Pi (f : Fin (succ (succ x)) -> U u)
+      (dprop : Pi (i : Fin (succ (succ x))) -> Decidable.{u} (f i))
+      (left_true : f (@fin_zero (succ x))) (right_false : f (@fin_last (succ x)) -> Empty) ->
+      Sigma (k : Fin (succ x)) * (f (@fin_incl (succ x) k) * (f (@fsucc (succ x) k) -> Empty))) with
+  | zero => fun f dprop left_true right_false => (@fin_zero 0, (left_true, right_false))
+  | succ m => fun f dprop left_true right_false =>
+      match dprop (@fin_incl (succ (succ m)) (@fin_last (succ m))) with
+      | inl prev_true => (@fin_last (succ m), (prev_true, right_false))
+      | inr prev_false =>
+          let r : Sigma (k : Fin (succ m)) *
+              (f (@fin_incl (succ (succ m)) (@fin_incl (succ m) k)) *
+                (f (@fin_incl (succ (succ m)) (@fsucc (succ m) k)) -> Empty)) :=
+            @sperners_lemma_1d.{u} m (fun i => f (@fin_incl (succ (succ m)) i))
+              (fun i => dprop (@fin_incl (succ (succ m)) i)) left_true prev_false in
+          (@fin_incl (succ m) (fst r), snd r)
+      end
+  end
+
+-- 2. Examples
+
+theorem nat_fin_example :
+    (nat_fin 3 (@fsucc 2 (@fin_zero 1)) = 1) * (nat_fin_compl 3 (@fsucc 2 (@fin_zero 1)) = 1) :=
+  (<i> 1, <i> 1)
+
+theorem fin_nat_example :
+    (@fin_to_nat 3 (@fin_nat 2 4) = 1) * (@fin_to_nat 3 (@fsucc_mod 3 (@fin_last 2)) = 0) :=
+  (<i> 1, <i> 0)
+
+theorem sperners_lemma_1d_example :
+    @fin_to_nat 3 (fst (@sperners_lemma_1d.{0} 2 (fun i => lt (@fin_to_nat 4 i) 2)
+      (fun i => nat_leq_dec (succ (@fin_to_nat 4 i)) 2) tt (fun h => h))) = 1 := <i> 1
