@@ -98,3 +98,4 @@ import Hierarchy.ListSeq
 import Hierarchy.ListRemove
 import Hierarchy.ListForall
 import Hierarchy.Fin
+import Hierarchy.FinTranspose
