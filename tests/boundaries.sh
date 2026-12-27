@@ -278,7 +278,7 @@ PY
 echo "  -> [#375] check --goals elaborates a recursive root match with trailing parameters as batch check does"
 # Batch check generalizes the trailing parameter `m` into the recursor motive (D15), so `g k j`
 # is structural; the goal pass used to skip that path and report NON_STRUCTURAL_RECURSION (as on
-# lib/Foundations/Naturals.fj `sub`). Both now share `elabV2DeclDrained` (Feijoa/Frontend/V2/Elab.lean).
+# lib/Foundations/Naturals.fj `sub`). Both now share `elabSurfaceDeclDrained` (Feijoa/Frontend/Surface/Elab.lean).
 mkdir -p "$scratch/p375"
 g375='match n with | zero => zero | succ k => match m with | zero => succ k | succ j => g k j end end'
 printf 'module G\n\ndef g (n m : Nat) : Nat := %s\n' "$g375" > "$scratch/p375/G.fj"

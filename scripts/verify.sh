@@ -47,17 +47,17 @@ if re.search(r'(?m)\bwarning:', out):
 
 # Theorems explicitly permitted to carry Lean 4.36.0 Init UTF-8 String Classical.choice (ADR-05).
 CLASSICAL_BOUNDARY_ALLOWLIST = {
-    "Feijoa.CLI.checkV2Files_sound",
-    "Feijoa.CLI.extractV2FromFiles_sound",
+    "Feijoa.CLI.checkSurfaceFiles_sound",
+    "Feijoa.CLI.extractSurfaceFromFiles_sound",
     # `feijoa extract --run` composed with the theorem above; owner decision 2026-12-19 (issue #386)
-    "Feijoa.CLI.runExtracted_extractV2FromFiles_sound",
+    "Feijoa.CLI.runExtracted_extractSurfaceFromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge (CLI String wrapper only)
-    "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
+    "Feijoa.Bridge.extractSurfaceFromFiles_semantic_adequacy",
     # LSP String/UTF-8 boundary theorems (Issues #24, #29, #138)
     "Feijoa.LSP.percentDecode_percentEncodePath",
     "Feijoa.LSP.uriToFilePath_filePathToUri",
-    "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
-    "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
+    "Feijoa.LSP.extractModulePathQuick_agrees_parseSurfaceChars",
+    "Feijoa.LSP.headerModulePath_agrees_parseSurfaceChars",
     "Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv",
     "Feijoa.LSP.analyzeDocument_checkedOk_sound",
     "Feijoa.LSP.handleMessage_checkedOk_sound",
@@ -233,13 +233,13 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Syntax.Tm.shiftDT_size_eq",
     "Feijoa.Syntax.Ty.tsubstFast_size_le",
     "Feijoa.Syntax.Tm.tsubstFast_size_le",
-    "Feijoa.Frontend.V2.zonk_ok_zonked",
-    "Feijoa.Frontend.V2.finishLetIn_body_zonked",
-    "Feijoa.Frontend.V2.finishLetIn_retTy_zonked",
-    "Feijoa.Frontend.V2.finishLetIn_size_le",
-    "Feijoa.Frontend.V2.scanVarUsage_count_eq_countVar",
-    "Feijoa.Frontend.V2.finishLetIn_zonked_all",
-    "Feijoa.Frontend.V2.finishLetIn_shares_size_eq",
+    "Feijoa.Frontend.Surface.zonk_ok_zonked",
+    "Feijoa.Frontend.Surface.finishLetIn_body_zonked",
+    "Feijoa.Frontend.Surface.finishLetIn_retTy_zonked",
+    "Feijoa.Frontend.Surface.finishLetIn_size_le",
+    "Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar",
+    "Feijoa.Frontend.Surface.finishLetIn_zonked_all",
+    "Feijoa.Frontend.Surface.finishLetIn_shares_size_eq",
     "Feijoa.Syntax.Lvl.leDec_iff",
     "Feijoa.Syntax.Lvl.eqDec_iff",
     "Feijoa.Syntax.Lvl.ltDec_iff",
@@ -320,27 +320,31 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Model.pushout_empty_inl_ne_inr",
     "Feijoa.Model.pushout_bool_loop_ne_refl",
     # Checking core modules
-    "Feijoa.Frontend.checkSModules_sound",
-    "Feijoa.Frontend.checkSModules_syms_sound",
-    "Feijoa.Frontend.checkSModules_resume_sound",
+    "Feijoa.Frontend.checkCoreModules_sound",
+    "Feijoa.Frontend.checkCoreModules_syms_sound",
+    "Feijoa.Frontend.checkCoreModules_resume_sound",
     "Feijoa.Frontend.checkDeclPrefix_resume_sound",
+    # Joining separately checked modules
+    "Feijoa.Rules.SigWf.linkAll",
+    "Feijoa.Frontend.Joins.report_sound",
+    "Feijoa.Frontend.Joins.report_syms_sound",
     # Surface front end (ADR-15) & Hint-Assisted Checking
-    "Feijoa.Frontend.V2.loadV2ModuleGraph_sound",
-    "Feijoa.Frontend.V2.checkV2ModMatches_sound",
-    "Feijoa.Frontend.V2.checkV2ModsMatches_sound",
-    "Feijoa.Frontend.V2.v2Matches_preserves_binding",
-    "Feijoa.Frontend.V2.sLvlEqv_iff",
-    "Feijoa.Frontend.V2.sLvlEqv_elabLvl",
-    "Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding",
-    "Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta",
-    "Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding",
-    "Feijoa.Frontend.V2.v2DimOccurs_bound_self",
-    "Feijoa.Frontend.V2.checkV2Matches_letZeta_boundDim_preserves_binding",
-    "Feijoa.Frontend.V2.checkV2ValidatedModules_sound",
-    "Feijoa.Frontend.V2.checkV2CharModules_sound",
-    "Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound",
+    "Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound",
+    "Feijoa.Frontend.Surface.checkSurfaceModMatches_sound",
+    "Feijoa.Frontend.Surface.checkSurfaceModsMatches_sound",
+    "Feijoa.Frontend.Surface.surfaceMatches_preserves_binding",
+    "Feijoa.Frontend.Surface.sLvlEqv_iff",
+    "Feijoa.Frontend.Surface.sLvlEqv_elabLvl",
+    "Feijoa.Frontend.Surface.checkSurfaceModsMatches_preserves_binding",
+    "Feijoa.Frontend.Surface.letBetaAnn_tmEq_zeta",
+    "Feijoa.Frontend.Surface.checkSurfaceMatches_letBetaAnn_preserves_binding",
+    "Feijoa.Frontend.Surface.surfaceDimOccurs_bound_self",
+    "Feijoa.Frontend.Surface.checkSurfaceMatches_letZeta_boundDim_preserves_binding",
+    "Feijoa.Frontend.Surface.checkSurfaceValidatedModules_sound",
+    "Feijoa.Frontend.Surface.checkSurfaceCharModules_sound",
+    "Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHints_sound",
     # The strict hint-assisted checker (2026-11-26 review, defect D6), which the tests run
-    "Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict_sound",
+    "Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHintsStrict_sound",
     # F1/F2/F3 Extract
     "Feijoa.Extract.extractToIRWith_sound_erased",
     "Feijoa.Extract.extractToIR_sound_erased",
@@ -351,36 +355,36 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.decodeJsonChars_encodeJsonChars",
     "Feijoa.Extract.decodeArgsChars_encodeArgsChars",
     # CLI boundary
-    "Feijoa.CLI.checkV2Files_sound",
+    "Feijoa.CLI.checkSurfaceFiles_sound",
     # `feijoa check --core`
     "Feijoa.CLI.checkFilesFromCore_sound",
     "Feijoa.CLI.checkFilesFromCore_agrees",
-    "Feijoa.CLI.extractV2FromFiles_sound",
+    "Feijoa.CLI.extractSurfaceFromFiles_sound",
     # `feijoa extract --run` (issue #216): the in-process evaluation of an extracted entry
     "Feijoa.CLI.runExtracted_ok",
     # Issue #411: the pure part of every extracted program's `main`, which `evalExtracted` also runs
     "Feijoa.Extract.runExportedChars_ok",
     "Feijoa.Extract.runExportedChars_error",
     # Issue #386: `runExtracted_ok` composed with the extraction theorem on the call Main.lean makes
-    "Feijoa.CLI.runExtracted_extractV2FromFiles_sound",
+    "Feijoa.CLI.runExtracted_extractSurfaceFromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge
     "Feijoa.Bridge.extractWith_semantic_adequacy",
-    "Feijoa.Bridge.extractV2CharModules_semantic_adequacy",
-    "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
+    "Feijoa.Bridge.extractSurfaceCharModules_semantic_adequacy",
+    "Feijoa.Bridge.extractSurfaceFromFiles_semantic_adequacy",
     # LSP URI & module-header boundary theorems (Issues #24, #29)
     "Feijoa.LSP.percentDecode_percentEncodePath",
     "Feijoa.LSP.uriToFilePath_filePathToUri",
-    "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
-    "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
+    "Feijoa.LSP.extractModulePathQuick_agrees_parseSurfaceChars",
+    "Feijoa.LSP.headerModulePath_agrees_parseSurfaceChars",
     # Surface cofibration round-trip, alpha-equivalence & pigeonhole freshness (Issues #20, #21, #29)
-    "Feijoa.Frontend.V2.scofToECof_ecofToSCof",
-    "Feijoa.Frontend.V2.scofAlphaEq_complete",
-    "Feijoa.Frontend.V2.pickFreshGenName_fresh",
-    "Feijoa.Frontend.V2.pickFreshWildName_fresh",
+    "Feijoa.Frontend.Surface.scofToECof_ecofToSCof",
+    "Feijoa.Frontend.Surface.scofAlphaEq_complete",
+    "Feijoa.Frontend.Surface.pickFreshGenName_fresh",
+    "Feijoa.Frontend.Surface.pickFreshWildName_fresh",
     # Elaborator fuel monotonicity (Issue #21)
-    "Feijoa.Frontend.V2.zonkLvl_mono",
-    "Feijoa.Frontend.V2.zonk_mono",
-    "Feijoa.Frontend.V2.eWhnf_mono",
+    "Feijoa.Frontend.Surface.zonkLvl_mono",
+    "Feijoa.Frontend.Surface.zonk_mono",
+    "Feijoa.Frontend.Surface.eWhnf_mono",
     # Unified import resolution specifications (Issue #30)
     "Feijoa.CLI.dirOffer_spec",
     "Feijoa.CLI.resolveImport_ambiguous_iff",
@@ -397,25 +401,25 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Kernel.convNatLit_complete",
     "Feijoa.Kernel.convTmDirectCore_nat_lit_complete",
     # Named structures specification (M10.3)
-    "Feijoa.Frontend.V2.pickFreshSelfName_fresh",
-    "Feijoa.Frontend.V2.expandStructDecl_names",
-    "Feijoa.Frontend.V2.expandStructDecl_head",
-    "Feijoa.Frontend.V2.expandStructDecl_proj_modes",
+    "Feijoa.Frontend.Surface.pickFreshSelfName_fresh",
+    "Feijoa.Frontend.Surface.expandStructDecl_names",
+    "Feijoa.Frontend.Surface.expandStructDecl_head",
+    "Feijoa.Frontend.Surface.expandStructDecl_proj_modes",
     # Sections specification (M10.3s)
-    "Feijoa.Frontend.V2.selectSectionVars_sublist",
-    "Feijoa.Frontend.V2.selectSectionVars_direct_mem",
-    "Feijoa.Frontend.V2.selectSectionVars_dep_mem",
-    "Feijoa.Frontend.V2.expandSectionDecl_spec",
-    "Feijoa.Frontend.V2.expandSectionDecl_body_irrelevant",
+    "Feijoa.Frontend.Surface.selectSectionVars_sublist",
+    "Feijoa.Frontend.Surface.selectSectionVars_direct_mem",
+    "Feijoa.Frontend.Surface.selectSectionVars_dep_mem",
+    "Feijoa.Frontend.Surface.expandSectionDecl_spec",
+    "Feijoa.Frontend.Surface.expandSectionDecl_body_irrelevant",
     # Import controls & parametric visibility specifications (Phase 11.4 & Issue #148)
-    "Feijoa.Frontend.V2.resolveVisibleUnqual_curMod_wins",
-    "Feijoa.Frontend.V2.resolveVisibleUnqual_importedHit_sound",
-    "Feijoa.Frontend.V2.resolveVisibleUnqual_blocked_never_importedHit",
-    "Feijoa.Frontend.V2.resolveMetaUnqual_curMod_wins",
-    "Feijoa.Frontend.V2.resolveMetaUnqual_uniqueImport_sound",
-    "Feijoa.Frontend.V2.resolveMetaUnqual_blocked_never_unique",
-    "Feijoa.Frontend.V2.allowsImportName_all_qualified",
-    "Feijoa.Frontend.V2.buildModAliasesChecked_consistent",
+    "Feijoa.Frontend.Surface.resolveVisibleUnqual_curMod_wins",
+    "Feijoa.Frontend.Surface.resolveVisibleUnqual_importedHit_sound",
+    "Feijoa.Frontend.Surface.resolveVisibleUnqual_blocked_never_importedHit",
+    "Feijoa.Frontend.Surface.resolveMetaUnqual_curMod_wins",
+    "Feijoa.Frontend.Surface.resolveMetaUnqual_uniqueImport_sound",
+    "Feijoa.Frontend.Surface.resolveMetaUnqual_blocked_never_unique",
+    "Feijoa.Frontend.Surface.allowsImportName_all_qualified",
+    "Feijoa.Frontend.Surface.buildModAliasesChecked_consistent",
     # CLI JSON round-trip (Issue #139)
     "Feijoa.CLI.parseJson_render",
     # Stage 1 complete 0-dim cofibration satisfaction & refutation (Issue #147)
@@ -430,9 +434,9 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.emitIRExprAST_eq_spec",
     "Feijoa.Extract.emitIRExpr_eq_spec",
     # Incremental LSP prefix-checking & accepting-snapshot soundness (Issue #138)
-    "Feijoa.LSP.V2Decl.beqNoSpan_eq",
-    "Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq",
-    "Feijoa.LSP.checkV2DeclMatches_congr",
+    "Feijoa.LSP.SurfaceDecl.beqNoSpan_eq",
+    "Feijoa.LSP.SurfaceImportSpecs.beqNoSpan_eq",
+    "Feijoa.LSP.checkSurfaceDeclMatches_congr",
     "Feijoa.LSP.checkDepsPrefix_sound",
     "Feijoa.LSP.checkDeclsIncremental_allOk_sound",
     "Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv",
@@ -441,21 +445,21 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.LSP.handleRawMessage_checkedOk_sound",
     # Issue #205: batch acceptance gives every step of the server's cold path
     "Feijoa.LSP.checkDeclsIncremental_complete",
-    "Feijoa.LSP.checkV2CharModules_coldPath",
+    "Feijoa.LSP.checkSurfaceCharModules_coldPath",
     "Feijoa.LSP.analyzeDocument_checkedOk_complete_cold",
     # Issue #416: resuming from stored declaration checkpoints accepts what batch accepts
     "Feijoa.LSP.checkDeclsIncremental_warm_complete",
     # Issue #439: checking ignores declaration spans
     "Feijoa.LSP.elabDecl_respan",
     "Feijoa.LSP.checkModDecls_eraseSpans",
-    "Feijoa.LSP.checkV2DeclsMatches_eraseSpans",
-    "Feijoa.LSP.elabV2Decl_respan",
-    "Feijoa.LSP.elabV2Decls_eraseSpans",
+    "Feijoa.LSP.checkSurfaceDeclsMatches_eraseSpans",
+    "Feijoa.LSP.elabSurfaceDecl_respan",
+    "Feijoa.LSP.elabSurfaceDecls_eraseSpans",
     # Issue #150: ElabIR binder-hygiene / hint-reconstruction specs
-    "Feijoa.Frontend.V2.lookupLocal_val_eq_lookupNameIdx",
-    "Feijoa.Frontend.V2.sexprToETm_etmToSExpr",
-    "Feijoa.Frontend.V2.etmToSExpr_elabTy_binding",
-    "Feijoa.Frontend.V2.etmToSExpr_elabTm_binding",
+    "Feijoa.Frontend.Surface.lookupLocal_val_eq_lookupNameIdx",
+    "Feijoa.Frontend.Surface.coreExprToETm_etmToCoreExpr",
+    "Feijoa.Frontend.Surface.etmToCoreExpr_elabTy_binding",
+    "Feijoa.Frontend.Surface.etmToCoreExpr_elabTm_binding",
     # Issue #221: per-document LSP transitive import resolution & batch parity
     "Feijoa.CLI.loadTransitiveImportsFrom_unreached_congr",
     "Feijoa.CLI.loadTransitiveImportsFrom_ambiguous_head",
@@ -466,16 +470,16 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
 # about that exact function. The audit used to be keyed to a theorem inventory only, so it pinned
 # a sibling of a checker that the command line actually ran (2026-11-26 review, defect D6).
 PRODUCTION_ENTRY_THEOREMS = {
-    "checkV2Files": "Feijoa.CLI.checkV2Files_sound",
+    "checkSurfaceFiles": "Feijoa.CLI.checkSurfaceFiles_sound",
     "checkFilesFromCore": "Feijoa.CLI.checkFilesFromCore_sound",
-    "extractV2FromFiles": "Feijoa.CLI.extractV2FromFiles_sound",
+    "extractSurfaceFromFiles": "Feijoa.CLI.extractSurfaceFromFiles_sound",
     # `feijoa extract --run` (issue #216) prints this function's result with exit 0.
     "runExtracted": "Feijoa.CLI.runExtracted_ok",
 }
-# Entry points that never report acceptance on their own (goal display re-checks via checkV2Files).
-NON_ACCEPTING_ENTRY_POINTS = {"inspectV2FileGoals"}
-# Main.lean must not name a hinted checker (`V2.checkV2CharModulesWithHints`,
-# `V2.checkV2CharModulesWithHintsStrict`, …). A hint that passes the validator can still choose what is
+# Entry points that never report acceptance on their own (goal display re-checks via checkSurfaceFiles).
+NON_ACCEPTING_ENTRY_POINTS = {"inspectSurfaceFileGoals"}
+# Main.lean must not name a hinted checker (`Surface.checkSurfaceCharModulesWithHints`,
+# `Surface.checkSurfaceCharModulesWithHintsStrict`, …). A hint that passes the validator can still choose what is
 # checked (issues #154, #225). The raw source is searched, comments and strings included, so no
 # spelling of the call escapes the rule.
 HINTED_CHECKER_RE = re.compile(r'[A-Za-z0-9_.]*WithHints[A-Za-z0-9_]*')
@@ -548,7 +552,7 @@ else:
     main_code = "\n".join(l.split("--", 1)[0] for l in main_src.splitlines())
     for name in sorted(set(HINTED_CHECKER_RE.findall(main_src))):
         errors.append(f"Main.lean names the hinted checker '{name}': a hint can choose what is checked "
-                      "(issues #154, #225); the verified check calls checkV2Files")
+                      "(issues #154, #225); the verified check calls checkSurfaceFiles")
     for fn in sorted(set(ENTRY_POINT_RE.findall(main_code))):
         if fn in NON_ACCEPTING_ENTRY_POINTS:
             continue
@@ -1121,7 +1125,7 @@ for n, places in sorted(adr_defs.items()):
 grammar = pathlib.Path("docs/design/surface-grammar.md")
 if grammar.is_file():
     lexed, arms = set(), 0
-    for lexer in ("Feijoa/Frontend/Lexer.lean", "Feijoa/Frontend/V2/Lexer.lean"):
+    for lexer in ("Feijoa/Frontend/Lexer.lean", "Feijoa/Frontend/Surface/Lexer.lean"):
         prefix = ""
         for line in pathlib.Path(lexer).read_text(encoding='utf-8').splitlines():
             m = re.match(r"\s*\| '(\w)' => match (rest2?) with", line)

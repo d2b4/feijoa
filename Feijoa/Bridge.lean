@@ -11,8 +11,8 @@ the semantic PER model).
 
 Composes:
 - Stage 1 extraction soundness (`Feijoa.Extract.extractWith_sound`),
-- Validated `V2` source checking (`Feijoa.Frontend.V2.checkV2CharModules_sound` and
-  `Feijoa.CLI.extractV2FromFiles_sound`), and
+- Validated surface source checking (`Feijoa.Frontend.Surface.checkSurfaceCharModules_sound` and
+  `Feijoa.CLI.extractSurfaceFromFiles_sound`), and
 - Full arbitrary observable-type semantic adequacy (`Feijoa.Model.adequacy_obs_eq` and
   `Feijoa.Model.evalObs_det`)
 
@@ -21,8 +21,8 @@ program and any observable `DataTy` input tuple, the extracted `CoreIR` host val
 **unique** canonical operational normal form (`Feijoa.Model.EvalObs`) of the applied Feijoa
 source term.
 
-`extractWith_semantic_adequacy` and `extractV2CharModules_semantic_adequacy` stay strictly
-within `[propext, Quot.sound]`; `extractV2FromFiles_semantic_adequacy` inherits only the
+`extractWith_semantic_adequacy` and `extractSurfaceCharModules_semantic_adequacy` stay strictly
+within `[propext, Quot.sound]`; `extractSurfaceFromFiles_semantic_adequacy` inherits only the
 audited `CLI` `String` UTF-8 boundary (`Classical.choice`).
 -/
 
@@ -32,7 +32,7 @@ open Feijoa.Syntax
 open Feijoa.Rules
 open Feijoa.Model
 open Feijoa.Frontend
-open Feijoa.Frontend.V2
+open Feijoa.Frontend.Surface
 open Feijoa.Extract
 open Feijoa.CLI
 
@@ -139,34 +139,34 @@ theorem extractWith_semantic_adequacy {S : Sig} (hAF : AssumptionFree S) (hSig :
   rw [hvEq] at hEvalApp
   exact ⟨hEvalApp, fun w hw => evalObs_det hw hEvalApp⟩
 
-/-- **Pure Character-Stream `V2` End-to-End Semantic Extraction Adequacy (`[propext, Quot.sound]`):**
-    Composes `checkV2CharModules_sound` (`V2` module graph + `V2ModsMatch` validation +
-    verified `V1` kernel `SigWf`) directly with `extractWith_semantic_adequacy`:
-    for any assumption-free `V2` `.fj` source graph and extracted observable `defDecl`, the
+/-- **Pure Character-Stream Surface End-to-End Semantic Extraction Adequacy (`[propext, Quot.sound]`):**
+    Composes `checkSurfaceCharModules_sound` (surface module graph + `SurfaceModsMatch` validation +
+    verified core kernel `SigWf`) directly with `extractWith_semantic_adequacy`:
+    for any assumption-free surface `.fj` source graph and extracted observable `defDecl`, the
     extracted `CoreIR` host value is the unique `Feijoa.Model.EvalObs` normal form of the
     applied source term. -/
-theorem extractV2CharModules_semantic_adequacy
+theorem extractSurfaceCharModules_semantic_adequacy
     {files : ModName → Option (List Char)} {root : ModName} {fuel : Nat}
-    {rep : CheckV2Report} {entry : DeclId} {liftBool : Bool}
+    {rep : CheckSurfaceReport} {entry : DeclId} {liftBool : Bool}
     {es : ExportSig} {body : Tm 0 0} {prog : ExtractedProg}
-    (hChk : checkV2CharModules files root fuel = .ok rep)
-    (hAF : AssumptionFree rep.v1Report.sig)
-    (hEntry : rep.v1Report.sig.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩)
-    (hExt : extractToIRWith fuel rep.v1Report.sig entry liftBool = .ok prog) :
-    V2ModuleGraphValid files root rep.v2Modules ∧
-    (∀ m ∈ rep.v2Modules, ∃ cs, files m.name = some cs ∧ ParsesV2CharSource cs m) ∧
-    V2ModsMatch [] rep.v2Modules rep.v1Report.modules rep.metaEnv ∧
-    SigWf rep.v1Report.sig ∧
+    (hChk : checkSurfaceCharModules files root fuel = .ok rep)
+    (hAF : AssumptionFree rep.coreReport.sig)
+    (hEntry : rep.coreReport.sig.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩)
+    (hExt : extractToIRWith fuel rep.coreReport.sig entry liftBool = .ok prog) :
+    SurfaceModuleGraphValid files root rep.surfaceModules ∧
+    (∀ m ∈ rep.surfaceModules, ∃ cs, files m.name = some cs ∧ ParsesSurfaceCharSource cs m) ∧
+    SurfaceModsMatch [] rep.surfaceModules rep.coreReport.modules rep.metaEnv ∧
+    SigWf rep.coreReport.sig ∧
     ∃ (hSigEq : prog.sig = es),
       ∀ (xs_host : HostArgs es.inputs) (xs_src : SrcArgs es.inputs),
         RepArgs xs_src xs_host →
         let outHost := evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host
-        EvalObs rep.v1Report.sig (dataTyToObs es.output) (applyArgs (.const entry []) xs_src)
+        EvalObs rep.coreReport.sig (dataTyToObs es.output) (applyArgs (.const entry []) xs_src)
           (hostToObs es.output outHost) ∧
         ∀ (w : (dataTyToObs es.output).Host),
-          EvalObs rep.v1Report.sig (dataTyToObs es.output) (applyArgs (.const entry []) xs_src) w →
+          EvalObs rep.coreReport.sig (dataTyToObs es.output) (applyArgs (.const entry []) xs_src) w →
           w = hostToObs es.output outHost := by
-  obtain ⟨hGraph, hParse, hMatch, _, _, hSigWf, _⟩ := checkV2CharModules_sound hChk
+  obtain ⟨hGraph, hParse, hMatch, _, _, hSigWf, _⟩ := checkSurfaceCharModules_sound hChk
   exact ⟨hGraph, hParse, hMatch, hSigWf,
     extractWith_semantic_adequacy hAF hSigWf hEntry hExt⟩
 
@@ -230,25 +230,25 @@ private theorem extractFromReport_toIR
                         rw [← hCdId] at hExt
                         exact ⟨body, hEntryLook, hExt⟩
 
-/-- **CLI `extractV2FromFiles` End-to-End Semantic Adequacy (`CLI` boundary):**
-    Composes `Feijoa.CLI.extractV2FromFiles_sound` (all 11 file/V2/kernel/emission clauses)
-    with `Feijoa.Model.adequacy_obs_eq`: for any assumption-free checked `V2` `.fj` source
+/-- **CLI `extractSurfaceFromFiles` End-to-End Semantic Adequacy (`CLI` boundary):**
+    Composes `Feijoa.CLI.extractSurfaceFromFiles_sound` (all 11 file/surface/kernel/emission clauses)
+    with `Feijoa.Model.adequacy_obs_eq`: for any assumption-free checked surface `.fj` source
     graph whose extracted entry has observable `ExportSig` type `es.toCoreTy`, the extracted
     `CoreIR` program computes the **unique** `Feijoa.Model.EvalObs` canonical operational
     normal form of `applyArgs (.const out.entryDecl.declId []) xs_src` for every host input
     tuple `xs_host`. -/
-theorem extractV2FromFiles_semantic_adequacy
+theorem extractSurfaceFromFiles_semantic_adequacy
     {files : ModulePath → Option String} {root : ModulePath} {entry : String}
     {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
-    {es : ExportSig} {out : ExtractV2FileOutput}
-    (h : extractV2FromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out)
-    (hAF : AssumptionFree out.v2Report.v1Report.sig)
+    {es : ExportSig} {out : ExtractSurfaceFileOutput}
+    (h : extractSurfaceFromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out)
+    (hAF : AssumptionFree out.surfaceReport.coreReport.sig)
     (hTy : out.entryDecl.core.ty = es.toCoreTy) :
-    V2ModuleGraphValid (filesToCharMap files) (pathToModName root) out.v2Report.v2Modules ∧
-    (∀ m ∈ out.v2Report.v2Modules, ∃ src, files (modNameToPath m.name) = some src ∧
-      ParsesV2CharSource src.toList m) ∧
-    V2ModsMatch [] out.v2Report.v2Modules out.v2Report.v1Report.modules out.v2Report.metaEnv ∧
-    SigWf out.v2Report.v1Report.sig ∧
+    SurfaceModuleGraphValid (filesToCharMap files) (pathToModName root) out.surfaceReport.surfaceModules ∧
+    (∀ m ∈ out.surfaceReport.surfaceModules, ∃ src, files (modNameToPath m.name) = some src ∧
+      ParsesSurfaceCharSource src.toList m) ∧
+    SurfaceModsMatch [] out.surfaceReport.surfaceModules out.surfaceReport.coreReport.modules out.surfaceReport.metaEnv ∧
+    SigWf out.surfaceReport.coreReport.sig ∧
     parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
     out.leanSource = emitLeanModuleWith
       { entry := entry
@@ -258,25 +258,25 @@ theorem extractV2FromFiles_semantic_adequacy
       ∀ (xs_host : HostArgs es.inputs) (xs_src : SrcArgs es.inputs),
         RepArgs xs_src xs_host →
         let outHost := evalArgs es.inputs es.output ((hSigEq ▸ out.prog.ir).eval ()) xs_host
-        EvalObs out.v2Report.v1Report.sig (dataTyToObs es.output)
+        EvalObs out.surfaceReport.coreReport.sig (dataTyToObs es.output)
           (applyArgs (.const out.entryDecl.declId []) xs_src) (hostToObs es.output outHost) ∧
         ∀ (w : (dataTyToObs es.output).Host),
-          EvalObs out.v2Report.v1Report.sig (dataTyToObs es.output)
+          EvalObs out.surfaceReport.coreReport.sig (dataTyToObs es.output)
             (applyArgs (.const out.entryDecl.declId []) xs_src) w →
           w = hostToObs es.output outHost := by
-  have hSound := extractV2FromFiles_sound h
+  have hSound := extractSurfaceFromFiles_sound h
   obtain ⟨hGraph, hParse, hMatch, hSigWf, _, hParseE, _, _, _, _, hLean⟩ := hSound
-  unfold extractV2FromFiles at h
-  cases hChk : checkV2Files files root fuel with
+  unfold extractSurfaceFromFiles at h
+  cases hChk : checkSurfaceFiles files root fuel with
   | error _ => rw [hChk] at h; cases h
-  | ok v2Rep =>
+  | ok surfaceRep =>
       rw [hChk] at h; dsimp only at h
-      cases hExt : extractFromReport v2Rep.v1Report entry fuel verify allowErasedAssumptions liftBool with
+      cases hExt : extractFromReport surfaceRep.coreReport entry fuel verify allowErasedAssumptions liftBool with
       | error _ => rw [hExt] at h; cases h
       | ok extOut =>
           rw [hExt] at h
           injection h with hOut; subst hOut
-          obtain ⟨_, _, _, _, hElab, _, _⟩ := checkV2Files_sound hChk
+          obtain ⟨_, _, _, _, hElab, _, _⟩ := checkSurfaceFiles_sound hChk
           obtain ⟨body, hLook, hToIR⟩ := extractFromReport_toIR (fun cd hcd => (hElab cd hcd).1) hExt
           rw [hTy] at hLook
           exact ⟨hGraph, hParse, hMatch, hSigWf, hParseE, hLean,

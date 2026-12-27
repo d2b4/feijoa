@@ -2,7 +2,7 @@
 
 Usage, from the repository root: python3 tests/goal_parity.py FEIJOA SCRATCH_DIR
 
-Batch elaboration and the goal pass share `elabV2DeclDrained` (Feijoa/Frontend/V2/Elab.lean). This
+Batch elaboration and the goal pass share `elabSurfaceDeclDrained` (Feijoa/Frontend/Surface/Elab.lean). This
 keeps them in step on the corpus that scripts/compare-builds.py defines, where #375's drift rejected
 26 library modules under --goals alone. An accepted file must also have no goal.
 
@@ -10,7 +10,7 @@ One generated file that imports all of lib/ answers for the library modules. Che
 one repeats their imports, which took 20 minutes on GitHub. That is done only if either pass does not
 accept the generated file, to find the module. Two limits:
 - That a module gets the same answer inside a larger load as alone is tested
-  (FeijoaTests/V2/ImportLocality.lean), not proved.
+  (FeijoaTests/Surface/ImportLocality.lean), not proved.
 - `check` gives the last module of a load its globals by another route than its imports (`allGlobals`,
   not `globalsAt`), and --goals has no such route. The two are compared on that route for the examples
   and the generated file only, so not for a library module checked as its own root.

@@ -1,0 +1,161 @@
+-- Ported from Quince: theories/Numbers/Nat.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Classes.implementations.peano_naturals (semiring, order), Classes.theory.naturals (initiality), Classes.interfaces.naturals and Classes.theory.nat_distance (distance), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The natural numbers on the algebra hierarchy: addition, multiplication and the orders as
+-- operations; a commutative semiring, a total order, a strict order and a tight apartness; `of_nat`
+-- as the only map that preserves zero, one and addition; and the distance between two numbers.
+--
+-- The module is `Numbers.NatHierarchy`, because `Nat` is a keyword. An operation class is a
+-- definition, so its `Global Instance` is a `def`; a `Global Instance` of a structure is a declared
+-- instance (`instance def`, ADR-19). Quince's numerals at `nat` (`2` is `1 + 1`) are the literals
+-- they compute to. `Funext` is dropped (Feijoa proves it), so `istightapart_nat` takes no argument.
+-- `of_nat_unique` and `of_nat_unique_hom` take the operations their proofs use, which do not
+-- include the semiring, as Rocq's section generalizes them. `A <-> B` is a pair of maps.
+-- `Definition` is `def`, and a `Lemma` closed by `Qed` and an `Example` are `theorem`. The five
+-- structures, from `iscommutativemonoid_plus_nat` to `isstrictorder_nat`, are closed by `Qed` in
+-- Quince and unfold here, because a declared instance has no opaque form. Helper written for
+-- Feijoa: `nat_sub_leq_zero` (one direction of Coq-HoTT's `equiv_nat_sub_leq`).
+
+module Numbers.NatHierarchy
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+
+-- ============================================================================
+-- 1. The operations
+-- ============================================================================
+
+def plus_nat : Plus.{0} Nat := add
+def mult_nat : Mult.{0} Nat := mul
+def zero_nat : Zero.{0} Nat := 0
+def one_nat : One.{0} Nat := 1
+def le_nat : Le.{0, 0} Nat := leq
+def lt_nat : Lt.{0, 0} Nat := lt
+def apart_nat : Apart.{0, 0} Nat := @apart_decidable.{0} Nat
+
+theorem nat_two_plus_two : plus_nat 2 2 = 4 := <i> 4
+theorem nat_two_times_two : mult_nat 2 2 = 4 := <i> 4
+
+-- ============================================================================
+-- 2. The commutative semiring
+-- ============================================================================
+
+instance def iscommutativemonoid_plus_nat : IsCommutativeMonoid.{0} plus_nat zero_nat :=
+  IsCommutativeMonoid_mk
+    (IsMonoid_mk (IsSemiGroup_mk isSetNat (fun x y w => sym (nat_add_assoc x y w)))
+      (fun x => <i> x) nat_add_zero_r)
+    nat_add_comm
+
+instance def iscommutativemonoid_mult_nat : IsCommutativeMonoid.{0} mult_nat one_nat :=
+  IsCommutativeMonoid_mk
+    (IsMonoid_mk (IsSemiGroup_mk isSetNat (fun x y w => sym (nat_mul_assoc x y w)))
+      nat_mul_one_l nat_mul_one_r)
+    nat_mul_comm
+
+instance def issemiring_nat : IsSemiRing.{0} plus_nat mult_nat zero_nat one_nat :=
+  IsSemiRing_mk
+    iscommutativemonoid_plus_nat
+    iscommutativemonoid_mult_nat.toIsMonoid
+    nat_dist_l
+    nat_dist_r
+    (fun x => <i> 0)
+    nat_mul_zero_r
+
+-- ============================================================================
+-- 3. The orders and the apartness
+-- ============================================================================
+
+instance def istotalorder_nat : IsTotalOrder.{0, 0} le_nat :=
+  IsTotalOrder_mk
+    (IsPartialOrder_mk (IsPreOrder_mk isPropLeq leq_refl leq_trans) leq_antisym)
+    (fun n m =>
+      match leq_dichotomy n m with
+      | inl p => inTrunc (inl p)
+      | inr q => inTrunc (inr (leq_succ_l m n q))
+      end)
+
+instance def isstrictorder_nat : IsStrictOrder.{0, 0} lt_nat :=
+  IsStrictOrder_mk (fun n m => isPropLeq (succ n) m) lt_irrefl lt_trans
+
+def istightapart_nat : IsTightApart.{0, 0} apart_nat := istightapart_decidable.{0} nat_dec_paths
+
+-- The strict order is the one the partial order determines.
+theorem nat_lt_iff_le_not_le (n m : Nat) :
+    (lt_nat n m -> le_nat n m * (le_nat m n -> Empty)) * (le_nat n m * (le_nat m n -> Empty) -> lt_nat n m) :=
+  ((fun (p : lt n m) => (leq_succ_l n m p, fun (q : leq m n) => lt_irrefl m (lt_leq_lt_trans m n m q p))),
+   (fun (pq : leq n m * (leq m n -> Empty)) =>
+     match leq_lt_or_eq n m (fst pq) with
+     | inl r => r
+     | inr e => emptyRec _ (snd pq (transport (fun (x : Nat) => leq x n) e (leq_refl n)))
+     end))
+
+-- ============================================================================
+-- 4. Initiality
+-- ============================================================================
+
+section Initiality
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+
+  -- Any map preserving zero and successor is `of_nat`; hence any map preserving 0, 1 and + is.
+  theorem of_nat_unique (f : Nat -> A) (f0 : f 0 = z) (fS : Pi (n : Nat) -> f (succ n) = plus o (f n))
+      (n : Nat) : f n = of_nat.{u} plus z o n :=
+    match n with
+    | zero => f0
+    | succ k => trans.{u} (fS k) (ap.{u, u} (plus o) (of_nat_unique.{u} f f0 fS k))
+    end
+
+  theorem of_nat_unique_hom (f : Nat -> A) (f0 : f 0 = z) (f1 : f 1 = o)
+      (fadd : Pi (n m : Nat) -> f (plus_nat n m) = plus (f n) (f m)) (n : Nat) :
+      f n = of_nat.{u} plus z o n :=
+    of_nat_unique.{u} f f0
+      (fun k => trans.{u} (fadd 1 k) (ap.{u, u} (fun w => plus w (f k)) f1)) n
+end Initiality
+
+theorem of_nat_nat (n : Nat) : of_nat.{0} plus_nat zero_nat one_nat n = n :=
+  match n with
+  | zero => <i> 0
+  | succ k => ap (fun (x : Nat) => succ x) (of_nat_nat k)
+  end
+
+-- ============================================================================
+-- 5. Distance
+-- ============================================================================
+
+def nat_distance (n m : Nat) : Nat := plus_nat (sub n m) (sub m n)
+
+theorem nat_distance_3_5 : nat_distance 3 5 = 2 := <i> 2
+theorem nat_distance_5_3 : nat_distance 5 3 = 2 := <i> 2
+
+theorem nat_distance_refl (n : Nat) : nat_distance n n = 0 :=
+  ap (fun (w : Nat) => add w w) (nat_sub_cancel n)
+
+theorem nat_distance_comm (n m : Nat) : nat_distance n m = nat_distance m n :=
+  nat_add_comm (sub n m) (sub m n)
+
+theorem nat_sub_leq_zero (n : Nat) : Pi (m : Nat) -> leq n m -> sub n m = 0 :=
+  match n with
+  | zero => fun _ _ => <i> 0
+  | succ k => fun m =>
+      match m with
+      | zero => fun p => emptyRec _ p
+      | succ j => fun p => nat_sub_leq_zero k j p
+      end
+  end
+
+-- The distance is the difference in the direction the order gives.
+theorem nat_distance_le {n m : Nat} (p : le_nat n m) : plus_nat n (nat_distance n m) = m :=
+  trans (ap (fun (w : Nat) => add n (add w (sub m n))) (nat_sub_leq_zero n m p)) (nat_add_sub_r_cancel n m p)
+
+theorem nat_distance_spec (n m : Nat) :
+    Sum (plus_nat n (nat_distance n m) = m) (plus_nat m (nat_distance n m) = n) :=
+  match leq_dichotomy n m with
+  | inl p => inl (@nat_distance_le n m p)
+  | inr q => inr (trans (ap (add m) (nat_distance_comm n m)) (@nat_distance_le m n (leq_succ_l m n q)))
+  end

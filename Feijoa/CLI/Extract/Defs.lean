@@ -12,9 +12,9 @@ open Feijoa.Extract
 def lookupEntrySym (syms : List SymEntry) (mod : ModName) (name : Name) : Option SymEntry :=
   syms.find? (fun e => modNameEq e.mod mod && nameEq e.name name)
 
-/-- Structured error for the end-to-end `extractV2FromFiles` pipeline. -/
+/-- Structured error for the end-to-end `extractSurfaceFromFiles` pipeline. -/
 inductive ExtractFileErr where
-  | checkV2Err (err : V2.V2FrontErr)
+  | checkSurfaceErr (err : Surface.SurfaceFrontErr)
   | invalidEntry (entry : String)
   | entryNotFound (entry : String)
   | entryNotDef (entry : String) (kind : SDeclKind)
@@ -30,9 +30,9 @@ structure ExtractFileOutput where
   hasErasedInputPreconds : Bool
   leanSource : String
 
-/-- Output of a successful pure `V2` `extractV2FromFiles` run. -/
-structure ExtractV2FileOutput where
-  v2Report : V2.CheckV2Report
+/-- Output of a successful pure surface `extractSurfaceFromFiles` run. -/
+structure ExtractSurfaceFileOutput where
+  surfaceReport : Surface.CheckSurfaceReport
   entryDecl : CheckedDecl
   prog : ExtractedProg
   assumptions : List String
@@ -80,20 +80,20 @@ def extractFromReport (report : CheckCharReport)
                         }
               | _ => .error (.entryNotDef entry sym.kind)
 
-/-- Pure end-to-end validated `V2` extraction pipeline (default `feijoa extract`). -/
-def extractV2FromFiles (files : ModulePath → Option String) (root : ModulePath)
+/-- Pure end-to-end validated surface extraction pipeline (default `feijoa extract`). -/
+def extractSurfaceFromFiles (files : ModulePath → Option String) (root : ModulePath)
     (entry : String) (fuel : Nat) (verify : Bool)
     (allowErasedAssumptions : Bool := false)
     (liftBool : Bool := false) :
-    Except ExtractFileErr ExtractV2FileOutput :=
-  match checkV2Files files root fuel with
-  | .error ferr => .error (.checkV2Err ferr)
-  | .ok v2Rep =>
-      match extractFromReport v2Rep.v1Report entry fuel verify allowErasedAssumptions liftBool with
+    Except ExtractFileErr ExtractSurfaceFileOutput :=
+  match checkSurfaceFiles files root fuel with
+  | .error ferr => .error (.checkSurfaceErr ferr)
+  | .ok surfaceRep =>
+      match extractFromReport surfaceRep.coreReport entry fuel verify allowErasedAssumptions liftBool with
       | .error e => .error e
       | .ok out =>
           .ok {
-            v2Report := v2Rep
+            surfaceReport := surfaceRep
             entryDecl := out.entryDecl
             prog := out.prog
             assumptions := out.assumptions
@@ -102,7 +102,7 @@ def extractV2FromFiles (files : ModulePath → Option String) (root : ModulePath
           }
 
 def diagnosticOfExtractFileErr : ExtractFileErr → Diagnostic
-  | .checkV2Err ferr => diagnosticOfV2FrontErr ferr
+  | .checkSurfaceErr ferr => diagnosticOfSurfaceFrontErr ferr
   | .invalidEntry entry =>
       { severity := .error, stage := .cli, code := "INVALID_ENTRY",
         declaration := some entry,

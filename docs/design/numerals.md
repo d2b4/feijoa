@@ -263,12 +263,12 @@ error before; now it is an argument. Cofibrations hold dimensions too (`[i = 0 -
 their own brackets. The verified parser's soundness theorem (`ParsesTokens`
 against the independent grammar of the core parser, removed 2026-12-27) gains the case.
 
-`SExpr.natLit n` resolves to `Tm.natLit n`. The printers (`--emit-core`, diagnostics, goals)
+`CoreExpr.natLit n` resolves to `Tm.natLit n`. The printers (`--emit-core`, diagnostics, goals)
 print a literal in decimal and leave `succ` chains as written.
 
 ### 8.2 Surface
 
-- **Parser.** A `NatLit` atom gives a `V2Leaf.natLit n` leaf. `isV2AtomStart` derives from
+- **Parser.** A `NatLit` atom gives a `SurfaceLeaf.natLit n` leaf. `isSurfaceAtomStart` derives from
   `isAtomStart`, so it follows.
 - **Elaboration.** A literal infers `Nat`.
 - **Elaborator reduction (`eWhnf`).** `natRec` on a literal takes one step, as in the kernel, so
@@ -277,10 +277,10 @@ print a literal in decimal and leave `succ` chains as written.
   `zero`. `natLit (k+1)` against `succ u` unifies `natLit k` with `u` when `u` contains a
   metavariable. Otherwise the problem is meta-free and is postponed to the kernel, as every
   meta-free mismatch already is.
-- **Lowering and validation.** A literal lowers to `SExpr.natLit n`. `Validate.lean` relates
-  `V2Leaf.natLit n` to `SExpr.natLit n` and nothing else, so the validator still rejects a
+- **Lowering and validation.** A literal lowers to `CoreExpr.natLit n`. `Validate.lean` relates
+  `SurfaceLeaf.natLit n` to `CoreExpr.natLit n` and nothing else, so the validator still rejects a
   core statement whose numerals differ from the source (`3` against `succ 2` included).
-  `checkV2ModsMatches_sound` keeps its statement.
+  `checkSurfaceModsMatches_sound` keeps its statement.
 - **Not in this milestone:** literal patterns (`| 3 => …`), literals for other types, and
   numeric notation for levels beyond what core has.
 
@@ -308,7 +308,7 @@ print a literal in decimal and leave `succ` chains as written.
   computed over literals, and `fhcom` under an empty face (`Core.lean`); the
   core lexer's token boundary (`Negative.lean`); acceptance, rejection, the dimension and level
   slots, a validator pair whose core statement writes `succ 2` for the source's `3`, and the surface
-  lexer's token boundary (`V2.lean` §48). The core parser's slots are exercised by the
+  lexer's token boundary (`Surface.lean` §48). The core parser's slots are exercised by the
   check of the printed literals in `tests/boundaries.sh`.
 - `Feijoa/Audit.lean`: `evalNatLit_sound` and `evalNatLit_mono` join the pins, and every
   existing pin keeps its statement.

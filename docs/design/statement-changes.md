@@ -38,7 +38,7 @@ The meaning of a theorem can change in six ways:
 
 Removing or renaming a theorem also takes a claim away, so it goes on the same list.
 
-**The same holds for the theorems about Feijoa itself.** [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean) repeats the statement of each headline theorem, and fails to compile when a statement stops matching. It does not repeat the definitions. If somebody weakens `V2ModsMatch`, the relation that says when core matches its source, then every theorem that mentions it says less, and `Audit.lean` can still compile. The negative tests may catch that, if one of them covers the case that was lost.
+**The same holds for the theorems about Feijoa itself.** [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean) repeats the statement of each headline theorem, and fails to compile when a statement stops matching. It does not repeat the definitions. If somebody weakens `SurfaceModsMatch`, the relation that says when core matches its source, then every theorem that mentions it says less, and `Audit.lean` can still compile. The negative tests may catch that, if one of them covers the case that was lost.
 
 ## How often it matters
 
@@ -84,7 +84,7 @@ For a theorem in `Feijoa/Audit.lean`, or a definition under one, [section 4 of t
 2. *That an agent applies the test in place of asking the owner.* The owner had said that a preference can often be broken down into reasons, that very few kinds of trade-off need the owner's approval, and that the owner's preferences are not necessarily better than those from other sources (also a paraphrase).
 3. *That an agent may accept a real loss in a promise.* This goes beyond the sources. The Signal reviewer may accept only an amendment that leaves the guarantee as strong as it was, and people read the accepted ones afterwards. The exemption rules give the decision to a regulator. Here the agent accepts such a loss when it passes the test and marks the entry `promise weakened`. The owner reads it in the message about the merge and can have it reverted.
 
-A review then led to five changes, all of which leave less to the agent than the text that the owner read:
+Two reviews then led to five changes. The first four leave less to the agent than the text that the owner read, and the fifth leaves the same. Before [#520](https://github.com/d2b4/feijoa/pull/520) merged, the owner was told of the first three, which change who decides, and of the edit to the [specification's sentence](specification.md#related-documents) on who decides a weaker promise, and agreed on the same day that #520 merge. The owner was not told of the last two. The five are:
 
 - A recorded decision counts only if a document that was on `main` before the pull request names the owner, a date and the reasons. Otherwise an agent could record a decision in one pull request or issue and rely on it in the next.
 - Relaxing an invariant of the specification stays with the owner, because the [specification](specification.md#invariants) says so and this pull request does not change that sentence.
@@ -105,7 +105,7 @@ A review then led to five changes, all of which leave less to the agent than the
 - *Ground: passes.* The old statement promised the same report for any file that holds the right core, out of date or not. The check now refuses a file that is out of date, so the old statement is false of it. The specification requires that refusal: a generated file "counts only for those exact inputs".
 - *Least: partly shown.* The new hypothesis follows from the theorem's own conclusion, so no smaller weakening would do. Nobody recorded why a check that elaborates an old file again would not keep the old statement.
 - *Remedy: passes.* `checkFilesFromCore_sound` gained a clause that every accepted file is up to date. A user with an old file is told `STALE_CORE_FILE` and elaborates again. The specification and the design state the new promise.
-- *It still says something.* In `FeijoaTests/V2/ObjectFile.lean`, a run of five modules meets every hypothesis, and `chainVerdict` gets `STALE_CORE_FILE` for a file that is out of date through an import that is not direct.
+- *It still says something.* In `FeijoaTests/Surface/ObjectFile.lean`, a run of five modules meets every hypothesis, and `chainVerdict` gets `STALE_CORE_FILE` for a file that is out of date through an import that is not direct.
 
 On this test the answer to #490 would have been to ask for the missing reason. The pull request has merged, so that reason is follow-up work against `main`. The proofs behind the first two lines are in a scratch file that an audit compiled against `fd639a8`. It is not in this repository. Danblick's store holds it as `sha256:df5a8f73691da44c5fa4a1aed2de7d885b0a8681a765a7580ddc1881585c19ce`.
 
@@ -124,6 +124,15 @@ The owner decided on 2026-12-27 that an agent's review can be enough for a chang
 **How we know which version the reviewer had.** Git gives each version of a file an identifier that changes with any edit, and `git rev-parse origin/main:docs/statement-review-guidelines.md` prints it. The reviewer compares the text it was given with the one on `main`, and names the identifier in the review. Whoever merges compares that with `main` again. If they differ, or if none is named, the approval does not count. It does not count either if the review names an earlier commit than the pull request's last one, because a later commit can change a statement.
 
 This catches a reviewer that names an old version. It does not prove that the reviewer compared the texts, or that it followed them, so the guidelines also ask for a judgment and an argument on each entry, which the person or agent that merges can read. A program that starts reviewers, such as the owner's runner, can give a stronger answer, because it can insert the text itself and record the identifier.
+
+### Which instructions send reviewers here
+
+Two sets of instructions in Danblick give reviewers these rules. Neither restates them, so the rules have one text, here:
+
+- [The prompt for reviewing pull requests](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/pull-request-review.md), which Fable and Antigravity follow, links to the guidelines and to [AGENTS.md](../../AGENTS.md#changed-statements). It adds how to start the separate agent and which verdict follows from its answer.
+- [The owner's runner](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-runner-simplification-design.md#decision-of-2026-12-27-changed-statements-get-a-review-with-approved-guidelines) copies the guidelines from `main` into its reviewer's brief each time. The brief adds how the guidelines' decisions become findings.
+
+Both refer to parts of the guidelines by section number or by name, such as "Always the owner's", and to the decisions that a reviewer can reach. A pull request here that renames or renumbers one of those, or adds a decision, needs a matching pull request in Danblick.
 
 ### Who may change the guidelines
 

@@ -12,9 +12,9 @@ have other numbers than in the joined library, and the proofs of theorems and th
 definitions are hidden. `SigWf.linkAll` shows that the joined library is well-formed if every
 module is well-formed over its view, and every view agrees with the library (`LinksFrom`).
 
-This is about the typing rules only. The checker that runs also resolves names, matches core
-against the source, and records axioms, and no theorem here covers that. So `feijoa check` still
-checks a module's imports with it (docs/design/object-files.md).
+This is about the typing rules only. `Feijoa.Frontend.Resolve.Link.Module` covers name lookup, the
+kernel and the list of axioms. The matcher, which compares core with the source, is not covered
+yet, so `feijoa check` still checks a module's imports with it (docs/design/object-files.md).
 -/
 
 namespace Feijoa.Syntax

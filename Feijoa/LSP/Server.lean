@@ -9,10 +9,10 @@ Pure, total (zero `IO`, zero `partial`) LSP 3.17 server state machine for `feijo
 - Last-known-good downstream preservation (`lastGood`): broken edits in an imported
   module preserve its previous verified source for downstream modules.
 - In-memory **module-prefix cache** (`modPrefixCache`) reusing verified `(CheckState,
-  V2MetaEnv, List GlobalInfo)` across unchanged dependencies (backed by
-  `checkSModules_resume_sound`).
+  SurfaceMetaEnv, List GlobalInfo)` across unchanged dependencies (backed by
+  `checkCoreModules_resume_sound`).
 - In-memory **declaration-prefix cache** (`declPrefixCache`) reusing verified per-declaration
-  checkpoints across unchanged leading `V2Decl`s within the active document (backed by
+  checkpoints across unchanged leading `SurfaceDecl`s within the active document (backed by
   `checkDeclPrefix_resume_sound`), including incremental goal inspection on open `?h` holes
   and unfinished `by { ... }` tactic blocks.
 - Full LSP 3.17 lifecycle enforcement (`-32700`, `-32600`, `-32601`, `-32602`, `-32002`,
@@ -22,7 +22,7 @@ Pure, total (zero `IO`, zero `partial`) LSP 3.17 server state machine for `feijo
 namespace Feijoa.LSP
 
 open Feijoa.Frontend
-open Feijoa.Frontend.V2
+open Feijoa.Frontend.Surface
 open Feijoa.CLI
 
 /-! ## 1. Workspace Disk Map & Server State Structures -/
@@ -59,22 +59,22 @@ structure GoodModSnapshot where
   text : String
   deriving Repr
 
-/-- Verified dependency-prefix cache entry (backed by `checkSModules_resume_sound`). -/
+/-- Verified dependency-prefix cache entry (backed by `checkCoreModules_resume_sound`). -/
 structure ModPrefixEntry where
   depSources : List (ModName × String)
-  v2Deps : List V2Module
+  surfaceDeps : List SurfaceModule
   fuel : Nat
-  v1Deps : List SModule
-  metaEnv : V2MetaEnv
+  coreDeps : List CoreModule
+  metaEnv : SurfaceMetaEnv
   globals : List GlobalInfo
   checkState : CheckState
 
 /-- One verified declaration checkpoint inside a module (backed by `checkDeclPrefix_resume_sound`). -/
 structure DeclCheckpoint where
-  v2Decl : V2Decl
-  sDecl : SDecl
+  surfaceDecl : SurfaceDecl
+  coreDecl : CoreDecl
   globalsAfter : List GlobalInfo
-  metaEnvAfter : V2MetaEnv
+  metaEnvAfter : SurfaceMetaEnv
   checkStateAfter : CheckState
 
 /-- Verified declaration-prefix cache entry for one module under fixed dependencies. -/
@@ -82,7 +82,7 @@ structure DeclPrefixEntry where
   mod : ModName
   depSources : List (ModName × String)
   impMods : List ModName
-  impSpecs : List V2ImportSpec := []
+  impSpecs : List SurfaceImportSpec := []
   fuel : Nat
   checkpoints : List DeclCheckpoint
 
@@ -198,67 +198,67 @@ def effectiveFilesFor (disk : WorkspaceDiskMap) (st : ServerState) (uri : String
 /-- Elaborate a topological list of dependency modules, and return what a module that imports them
     all sees. -/
 def elabDepModulesWithGlobals (fuel : Nat) :
-    List ElabBlock → List V2Module → Except V2ElabErr (List SModule × List GlobalInfo)
+    List ElabBlock → List SurfaceModule → Except SurfaceElabErr (List CoreModule × List GlobalInfo)
   | blocks, [] => .ok ([], allGlobals blocks)
   | blocks, m :: ms => do
-      let (sm, b) ← elabV2Block fuel blocks m
+      let (sm, b) ← elabSurfaceBlock fuel blocks m
       let (rest, globalsEnd) ← elabDepModulesWithGlobals fuel (b :: blocks) ms
       .ok (sm :: rest, globalsEnd)
 
-/-- Check dependency modules (`deps`) end-to-end and return verified `(v1Deps, metaEnv, globals, checkState)`. -/
-def checkDepsPrefix (fuel : Nat) (deps : List V2Module) :
-    Except V2FrontErr (List SModule × V2MetaEnv × List GlobalInfo × CheckState) := do
-  let (v1Deps, globalsDeps) ← (elabDepModulesWithGlobals fuel [] deps).mapError V2FrontErr.elabErr
-  let metaEnvDeps ← (checkV2ModsMatches (fuel + 512) [] deps v1Deps).mapError (fun e => V2FrontErr.certErr (.valErr e))
-  let stDeps ← (checkModList fuel initCheckState v1Deps).mapError (fun e => V2FrontErr.certErr (.v1Err e))
-  .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps)
+/-- Check dependency modules (`deps`) end-to-end and return verified `(coreDeps, metaEnv, globals, checkState)`. -/
+def checkDepsPrefix (fuel : Nat) (deps : List SurfaceModule) :
+    Except SurfaceFrontErr (List CoreModule × SurfaceMetaEnv × List GlobalInfo × CheckState) := do
+  let (coreDeps, globalsDeps) ← (elabDepModulesWithGlobals fuel [] deps).mapError SurfaceFrontErr.elabErr
+  let metaEnvDeps ← (checkSurfaceModsMatches (fuel + 512) [] deps coreDeps).mapError (fun e => SurfaceFrontErr.certErr (.valErr e))
+  let stDeps ← (checkModList fuel initCheckState coreDeps).mapError (fun e => SurfaceFrontErr.certErr (.coreErr e))
+  .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps)
 
 /-- Longest leading prefix of cached `DeclCheckpoint`s matching `decls` by span-insensitive AST. -/
-def matchDeclPrefix : List DeclCheckpoint → List V2Decl → List DeclCheckpoint
+def matchDeclPrefix : List DeclCheckpoint → List SurfaceDecl → List DeclCheckpoint
   | ck :: cks, d :: ds =>
-      if V2Decl.beqNoSpan ck.v2Decl d then ck :: matchDeclPrefix cks ds
+      if SurfaceDecl.beqNoSpan ck.surfaceDecl d then ck :: matchDeclPrefix cks ds
       else []
   | _, _ => []
 
 inductive IncrDeclOutcome where
   | allOk (newCks : List DeclCheckpoint) (globalsEnd : List GlobalInfo)
-      (metaEnvEnd : V2MetaEnv) (stEnd : CheckState)
+      (metaEnvEnd : SurfaceMetaEnv) (stEnd : CheckState)
   | failed (okPrefixCks : List DeclCheckpoint) (globalsAtFail : List GlobalInfo)
-      (stAtFail : CheckState) (failedAndRest : List V2Decl) (err : V2FrontErr)
+      (stAtFail : CheckState) (failedAndRest : List SurfaceDecl) (err : SurfaceFrontErr)
 
 /-- Incrementally elaborate, validate, and kernel-check `tailDecls` one declaration
     at a time, preserving every verified checkpoint preceding the first error or hole. -/
-def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : List V2ImportSpec) :
-    List GlobalInfo → V2MetaEnv → CheckState → List V2Decl → List DeclCheckpoint → IncrDeclOutcome
+def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : List SurfaceImportSpec) :
+    List GlobalInfo → SurfaceMetaEnv → CheckState → List SurfaceDecl → List DeclCheckpoint → IncrDeclOutcome
   | globals, metaEnv, st, [], revCks =>
       .allOk revCks.reverse globals metaEnv st
   | globals, metaEnv, st, d :: rest, revCks =>
       let impMods := impSpecs.map (·.mod)
-      match elabV2Decl fuel curMod impSpecs globals d with
+      match elabSurfaceDecl fuel curMod impSpecs globals d with
       | .error e =>
           .failed revCks.reverse globals st (d :: rest) (.elabErr e)
       | .ok (sd, gi) =>
-          match checkV2DeclMatches (fuel + 512) metaEnv curMod impSpecs d sd with
+          match checkSurfaceDeclMatches (fuel + 512) metaEnv curMod impSpecs d sd with
           | .error ve =>
               .failed revCks.reverse globals st (d :: rest) (.certErr (.valErr ve))
           | .ok () =>
-              let metaEnv1 : V2MetaEnv :=
+              let metaEnv1 : SurfaceMetaEnv :=
                 { mod := curMod, name := d.name, modes := declModes d, levelArity := d.levelParams.length,
                   structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs metaEnv curMod impSpecs), isInstance := d.isInstance } :: metaEnv
               match checkOneDecl fuel curMod impMods st sd with
               | .error fe =>
-                  .failed revCks.reverse globals st (d :: rest) (.certErr (.v1Err fe))
+                  .failed revCks.reverse globals st (d :: rest) (.certErr (.coreErr fe))
               | .ok st1 =>
                   let globals1 := gi :: globals
                   let ck : DeclCheckpoint :=
-                    { v2Decl := d
-                      sDecl := sd
+                    { surfaceDecl := d
+                      coreDecl := sd
                       globalsAfter := globals1
                       metaEnvAfter := metaEnv1
                       checkStateAfter := st1 }
                   checkDeclsIncremental fuel curMod impSpecs globals1 metaEnv1 st1 rest (ck :: revCks)
 
-private def isHoleOrOpenGoalErr : V2FrontErr → Bool
+private def isHoleOrOpenGoalErr : SurfaceFrontErr → Bool
   | .elabErr (.unsolvedHole _ _ _ _) => true
   -- A named hole that later tactics close (issue #155): later declarations' goals still show.
   | .certErr (.valErr (.namedHole _ _ _)) => true
@@ -268,7 +268,7 @@ private def isHoleOrOpenGoalErr : V2FrontErr → Bool
 
 private def lspDiagOfGoal (g : DisplayGoal) : LspDiagnostic :=
   let label := match g.holeName with | some h => s!"?{nameToString h}" | none => "?_"
-  let targetStr := prettySExpr g.target
+  let targetStr := prettyCoreExpr g.target
   { range := spanToLspRange g.span 2
     severity := .information
     code := "UNSOLVED_HOLE"
@@ -278,7 +278,7 @@ private def lspDiagOfGoal (g : DisplayGoal) : LspDiagnostic :=
 /-- An error raised while loading or checking another module is shown on the line of the open
     document that imports that module, or on line 1 when it is imported indirectly, and its message
     names the module and (when spanned) the position there (issues #103, #132). -/
-private def placeForeignDiag (m : V2Module) (d : Diagnostic) : Diagnostic :=
+private def placeForeignDiag (m : SurfaceModule) (d : Diagnostic) : Diagnostic :=
   match d.moduleName, d.span with
   | some mod, some sp =>
       if mod == modNameToString m.name then d
@@ -297,23 +297,23 @@ private def placeForeignDiag (m : V2Module) (d : Diagnostic) : Diagnostic :=
 
 /-- Look up or compute the verified dependency-module prefix state for `deps` (`depSources`). -/
 def resolveDepsPrefix (stOpen : ServerState) (depSources : List (ModName × String))
-    (deps : List V2Module) :
-    Except V2FrontErr (ModPrefixEntry × ServerState × Nat) :=
+    (deps : List SurfaceModule) :
+    Except SurfaceFrontErr (ModPrefixEntry × ServerState × Nat) :=
   match stOpen.modPrefixCache.find? (fun e => e.depSources == depSources && e.fuel == stOpen.fuel) with
   | some hit =>
       .ok (hit, stOpen, deps.length)
   | none => do
-      let (v1Deps, metaEnvDeps, globalsDeps, stDeps) ← checkDepsPrefix stOpen.fuel deps
+      let (coreDeps, metaEnvDeps, globalsDeps, stDeps) ← checkDepsPrefix stOpen.fuel deps
       let entry : ModPrefixEntry :=
-        { depSources := depSources, v2Deps := deps, fuel := stOpen.fuel, v1Deps := v1Deps,
+        { depSources := depSources, surfaceDeps := deps, fuel := stOpen.fuel, coreDeps := coreDeps,
           metaEnv := metaEnvDeps, globals := globalsDeps, checkState := stDeps }
       let stCached := { stOpen with modPrefixCache := upsertModPrefix stOpen.modPrefixCache entry }
       .ok (entry, stCached, 0)
 
 /-- Look up the longest matching declaration prefix in `stAfterDeps.declPrefixCache` for `rootMod`. -/
 def lookupDeclPrefix (stAfterDeps : ServerState) (depEntry : ModPrefixEntry)
-    (depSources : List (ModName × String)) (rootMod : V2Module) :
-    List DeclCheckpoint × List GlobalInfo × V2MetaEnv × CheckState :=
+    (depSources : List (ModName × String)) (rootMod : SurfaceModule) :
+    List DeclCheckpoint × List GlobalInfo × SurfaceMetaEnv × CheckState :=
   let rootImps := rootMod.imports.map Prod.snd
   let rootImpSpecs := rootMod.effectiveImportSpecs
   let prevCks : List DeclCheckpoint :=
@@ -322,7 +322,7 @@ def lookupDeclPrefix (stAfterDeps : ServerState) (depEntry : ModPrefixEntry)
         e.depSources == depSources &&
         e.fuel == stAfterDeps.fuel &&
         decide (e.impMods = rootImps) &&
-        V2ImportSpecs.beqNoSpan e.impSpecs rootImpSpecs) with
+        SurfaceImportSpecs.beqNoSpan e.impSpecs rootImpSpecs) with
     | some hit => matchDeclPrefix hit.checkpoints rootMod.decls
     | none => []
   let (globalsStart, metaEnvStart, checkStateStart) :=
@@ -338,7 +338,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
     (version? : Option Nat) (text : String) : ServerState × List JsonVal :=
   let prevSnap? := findSnapshot st uri
   let prevModName? := prevSnap?.bind (·.modName?)
-  match parseV2Chars text.toList with
+  match parseSurfaceChars text.toList with
   | .error ferr =>
       let diag := lspDiagOfCli (diagnosticOfFrontErr (ferr.withEofSpan (eofSpan text.toList)))
       let snap : DocSnapshot :=
@@ -355,7 +355,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
         { st with
           openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? := some parsedMod.name } }
       let effFiles := effectiveFilesFor disk st uri version? text parsedMod.name
-      match loadV2ModuleGraph (stOpen.fuel + 64) (filesToCharMap effFiles) parsedMod.name with
+      match loadSurfaceModuleGraph (stOpen.fuel + 64) (filesToCharMap effFiles) parsedMod.name with
       | .error ferr =>
           let diag := lspDiagOfCli (placeForeignDiag parsedMod (diagnosticOfFrontErr ferr))
           let snap : DocSnapshot :=
@@ -366,9 +366,9 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
               docSnapshots := upsertSnapshot stOpen.docSnapshots snap
               lastStats := { reusedDepMods := 0, reusedDecls := 0, checkedDecls := 0, totalDecls := parsedMod.decls.length } }
           (st1, [publishDiagnosticsNotif uri version? [diag]])
-      | .ok v2Mods =>
+      | .ok surfaceMods =>
           let (deps, rootMod) :=
-            match v2Mods.reverse with
+            match surfaceMods.reverse with
             | r :: revDeps => (revDeps.reverse, r)
             | [] => ([], parsedMod)
           let depSources : List (ModName × String) :=
@@ -376,7 +376,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
           -- Step A: Module-prefix cache lookup for unchanged dependencies
           match resolveDepsPrefix stOpen depSources deps with
           | .error ferr =>
-              let diag := lspDiagOfCli (placeForeignDiag rootMod (diagnosticOfV2FrontErr ferr))
+              let diag := lspDiagOfCli (placeForeignDiag rootMod (diagnosticOfSurfaceFrontErr ferr))
               let snap : DocSnapshot :=
                 { uri := uri, version? := version?, text := text, modName? := some rootMod.name,
                   goals := [], diagnostics := [diag], checkedOk := false }
@@ -391,7 +391,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
               let rootImpSpecs := rootMod.effectiveImportSpecs
               match checkImportSpecNames rootMod.name depEntry.globals rootImpSpecs with
               | .error iErr =>
-                  let diag := lspDiagOfCli (diagnosticOfV2FrontErr (.elabErr iErr))
+                  let diag := lspDiagOfCli (diagnosticOfSurfaceFrontErr (.elabErr iErr))
                   let snap : DocSnapshot :=
                     { uri := uri, version? := version?, text := text, modName? := some rootMod.name,
                       goals := [], diagnostics := [diag], checkedOk := false }
@@ -404,10 +404,10 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
               let (prevCks, globalsStart, metaEnvStart, checkStateStart) :=
                 lookupDeclPrefix stAfterDeps depEntry depSources rootMod
               let reusedDecls := prevCks.length
-              let tailV2Decls := rootMod.decls.drop reusedDecls
-              -- Step C: Incrementally elaborate, validate, and kernel-check `tailV2Decls`
+              let tailSurfaceDecls := rootMod.decls.drop reusedDecls
+              -- Step C: Incrementally elaborate, validate, and kernel-check `tailSurfaceDecls`
               match checkDeclsIncremental stAfterDeps.fuel rootMod.name rootImpSpecs
-                  globalsStart metaEnvStart checkStateStart tailV2Decls [] with
+                  globalsStart metaEnvStart checkStateStart tailSurfaceDecls [] with
               | .allOk newCks _ _ _ =>
                   let allCks := prevCks ++ newCks
                   let declCacheEntry : DeclPrefixEntry :=
@@ -420,7 +420,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let stats : AnalysisStats :=
                     { reusedDepMods := reusedDepMods
                       reusedDecls := reusedDecls
-                      checkedDecls := tailV2Decls.length
+                      checkedDecls := tailSurfaceDecls.length
                       totalDecls := rootMod.decls.length }
                   let stDone :=
                     { stAfterDeps with
@@ -442,13 +442,13 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   -- Collect live cubical goals when failing on `?h` holes or unfinished `by { ... }`
                   let (goals, diags) :=
                     if isHoleOrOpenGoalErr ferr then
-                      match inspectV2DeclsGoals stAfterDeps.fuel rootMod.name rootImpSpecs globalsAtFail failedAndRest with
+                      match inspectSurfaceDeclsGoals stAfterDeps.fuel rootMod.name rootImpSpecs globalsAtFail failedAndRest with
                       | .ok (gs, _) =>
-                          if gs.isEmpty then ([], [lspDiagOfCli (diagnosticOfV2FrontErr ferr)])
+                          if gs.isEmpty then ([], [lspDiagOfCli (diagnosticOfSurfaceFrontErr ferr)])
                           else (gs, gs.map lspDiagOfGoal)
-                      | .error _ => ([], [lspDiagOfCli (diagnosticOfV2FrontErr ferr)])
+                      | .error _ => ([], [lspDiagOfCli (diagnosticOfSurfaceFrontErr ferr)])
                     else
-                      ([], [lspDiagOfCli (diagnosticOfV2FrontErr ferr)])
+                      ([], [lspDiagOfCli (diagnosticOfSurfaceFrontErr ferr)])
                   let snap : DocSnapshot :=
                     { uri := uri, version? := version?, text := text, modName? := some rootMod.name,
                       goals := goals, diagnostics := diags, checkedOk := false }
@@ -465,7 +465,7 @@ def recordPreCheckDiagnostic (st : ServerState) (uri : String) (version? : Optio
     (text : String) (diag : Diagnostic) : ServerState × List JsonVal :=
   let prevSnap? := findSnapshot st uri
   let (modName?, totalDecls, placedDiag) :=
-    match parseV2Chars text.toList with
+    match parseSurfaceChars text.toList with
     | .ok m => (some m.name, m.decls.length, placeForeignDiag m diag)
     | .error _ => (prevSnap?.bind (·.modName?), 0, diag)
   let lspDiag := lspDiagOfCli placedDiag

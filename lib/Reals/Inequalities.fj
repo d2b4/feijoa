@@ -1,0 +1,252 @@
+-- Ported from Quince: theories/Reals/Inequalities.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Strict and non-strict inequalities over the reals: sums, negations and products of
+-- inequalities, cancelling a positive factor, and `INR n` being nonnegative. Section 4 takes
+-- excluded middle: squares are nonnegative, a positive real exceeds its half, and `x <= y` when
+-- `x < y + eps` for every positive `eps`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- taken only where Quince takes it, and `Univalence` is dropped (Feijoa proves it). `x - y` is
+-- `Rplus x (Ropp y)`, `2` is `Rplus R1 R1`, `x / y` is `Rmult x (Rinv lem y)`, and `x <> 0` is
+-- `x = R0 -> Empty`; `x'` is `x_prime`. Every declaration is a `Lemma ... Qed` in Quince, so a
+-- `theorem` here. `cring_paths` is `ring R_cring`. The names are those of Rocq's Stdlib where it
+-- has one; nothing is copied from it.
+
+module Reals.Inequalities
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.OrderedSquares
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+
+-- ============================================================================
+-- 1. Strict inequalities
+-- ============================================================================
+
+theorem Rlt_rewrite_l {x x_prime y : R} (p : x = x_prime) : Rlt x y -> Rlt x_prime y :=
+  transport.{1, 0} (fun (w : R) => Rlt w y) p
+
+theorem Rlt_rewrite_r {x y y_prime : R} (p : y = y_prime) : Rlt x y -> Rlt x y_prime :=
+  transport.{1, 0} (fun (w : R) => Rlt x w) p
+
+theorem Rlt_asym (x y : R) : Rlt x y -> Rlt y x -> Empty :=
+  fun h k => Rlt_irrefl x (Rlt_trans x y x h k)
+
+theorem Rlt_not_le (x y : R) : Rlt x y -> Rle y x -> Empty :=
+  fun h k =>
+    match k return (_. Empty) with
+    | inl l => Rlt_asym x y h l
+    | inr p => Rlt_irrefl y (transport.{1, 0} (fun (w : R) => Rlt w y) (sym.{1} p) h)
+    end
+
+theorem Rplus_lt_compat_r (x y w : R) : Rlt x y -> Rlt (Rplus x w) (Rplus y w) :=
+  strict_ordered_ring_plus_lt_r.{1, 1, 0} R_strict_ordered_ring x y w
+
+theorem Rplus_lt_reg_l (x y w : R) : Rlt (Rplus x y) (Rplus x w) -> Rlt y w :=
+  fun h =>
+    let p : Rplus (Ropp x) (Rplus x y) = y := by { ring R_cring } in
+    let q : Rplus (Ropp x) (Rplus x w) = w := by { ring R_cring } in
+    Rlt_rewrite_l p (Rlt_rewrite_r q (Rplus_lt_compat_l (Ropp x) (Rplus x y) (Rplus x w) h))
+
+theorem Rlt_plus_pos (x d : R) : Rlt R0 d -> Rlt x (Rplus x d) :=
+  strict_ordered_ring_lt_plus_pos.{1, 1, 0} R_strict_ordered_ring x d
+
+theorem Rplus_lt_0_compat (x y : R) : Rlt R0 x -> Rlt R0 y -> Rlt R0 (Rplus x y) :=
+  fun hx hy => Rlt_trans R0 x (Rplus x y) hx (Rlt_plus_pos x y hy)
+
+theorem Rlt_minus_pos (x y : R) : Rlt x y -> Rlt R0 (Rplus y (Ropp x)) :=
+  sub_pos_of_lt.{1, 1, 0} R_strict_ordered_ring x y
+
+theorem Ropp_lt_0 (x : R) : Rlt x R0 -> Rlt R0 (Ropp x) := neg_pos_of_neg.{1, 1, 0} R_strict_ordered_ring x
+
+theorem Ropp_0_lt (x : R) : Rlt R0 x -> Rlt (Ropp x) R0 :=
+  fun h => Rlt_rewrite_l (Rplus_0_r (Ropp x)) (Rlt_rewrite_r (Rplus_opp_l x) (Rplus_lt_compat_l (Ropp x) R0 x h))
+
+theorem Rmult_lt_0_compat (x y : R) : Rlt R0 x -> Rlt R0 y -> Rlt R0 (Rmult x y) :=
+  strict_ordered_ring_mult_pos.{1, 1, 0} R_strict_ordered_ring x y
+
+-- Cancelling a positive factor, with no excluded middle.
+theorem Rmult_lt_reg_l (x y w : R) : Rlt R0 x -> Rlt (Rmult x y) (Rmult x w) -> Rlt y w :=
+  fun hx h =>
+    let p : Rplus (Rmult x w) (Ropp (Rmult x y)) = Rmult (Rplus w (Ropp y)) x := by { ring R_cring } in
+    match Rmult_pos_apart (Rplus w (Ropp y)) x (Rlt_rewrite_r p (Rlt_minus_pos (Rmult x y) (Rmult x w) h))
+      return (_. Rlt y w) with
+    | inl n =>
+        let r : Ropp (Rplus w (Ropp y)) = Rplus y (Ropp w) := by { ring R_cring } in
+        let wy : Rlt w y :=
+          lt_of_sub_pos.{1, 1, 0} R_strict_ordered_ring w y (Rlt_rewrite_r r (Ropp_lt_0 (Rplus w (Ropp y)) n)) in
+        emptyRec _ (Rlt_asym (Rmult x y) (Rmult x w) h (Rmult_lt_compat_l x w y hx wy))
+    | inr q => lt_of_sub_pos.{1, 1, 0} R_strict_ordered_ring y w q
+    end
+
+theorem Rmult_eq_reg_l (x y w : R) : Rlt R0 x -> Rmult x y = Rmult x w -> y = w :=
+  fun hx e =>
+    let i : Sigma (t : R) * (Rmult x t = R1) := Rpos_inverse x hx in
+    let v : R := fst i in
+    let back : Pi (t : R) -> Rmult v (Rmult x t) = t :=
+      fun (t : R) =>
+        let c : Rmult v (Rmult x t) = Rmult (Rmult x v) t := by { ring R_cring } in
+        trans.{1} c (trans.{1} (ap.{1, 1} (fun (s : R) => Rmult s t) (snd i)) (Rmult_1_l t)) in
+    trans.{1} (sym.{1} (back y)) (trans.{1} (ap.{1, 1} (Rmult v) e) (back w))
+
+theorem Rmult_le_compat_l (x y w : R) : Rle R0 x -> Rle y w -> Rle (Rmult x y) (Rmult x w) :=
+  mult_le_l.{1, 1} x y w
+
+theorem Rlt_0_1 : Rlt R0 R1 := R_strict_ordered_ring.strict_ordered_ring_zero_lt_one
+
+theorem Rlt_0_2 : Rlt R0 (Rplus R1 R1) := Rplus_lt_0_compat R1 R1 Rlt_0_1 Rlt_0_1
+
+theorem Rsqr_pos (lem : ExcludedMiddle.{1}) (x : R) : (x = R0 -> Empty) -> Rlt R0 (Rmult x x) :=
+  fun ne =>
+    match Rlt_trichotomy lem R0 x return (_. Rlt R0 (Rmult x x)) with
+    | inl s =>
+        match s return (_. Rlt R0 (Rmult x x)) with
+        | inl h => Rmult_lt_0_compat x x h h
+        | inr e => emptyRec _ (ne (sym.{1} e))
+        end
+    | inr h =>
+        let p : Rmult (Ropp x) (Ropp x) = Rmult x x := by { ring R_cring } in
+        Rlt_rewrite_r p (Rmult_lt_0_compat (Ropp x) (Ropp x) (Ropp_lt_0 x h) (Ropp_lt_0 x h))
+    end
+
+theorem Rinv_pos (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 x -> Rlt R0 (Rinv lem x) :=
+  inv_pos.{1, 1, 0} (R_ordered_field lem) x
+
+theorem Rdiv_pos (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rlt R0 x -> Rlt R0 y -> Rlt R0 (Rmult x (Rinv lem y)) :=
+  fun hx hy => Rmult_lt_0_compat x (Rinv lem y) hx (Rinv_pos lem y hy)
+
+theorem INR_nonneg (n : Nat) : Rle R0 (INR n) :=
+  transport.{1, 1} (fun (r : R) => Rle R0 r) (sym.{1} (INR_of_nat n)) (of_nat_nonneg.{1, 1} R_ordered_ring n)
+
+theorem INR_S_pos (n : Nat) : Rlt R0 (INR (succ n)) :=
+  transport.{1, 0} (fun (r : R) => Rlt R0 r) (sym.{1} (INR_of_nat (succ n)))
+    (of_nat_pos.{1, 1, 0} R_strict_ordered_ring n)
+
+theorem INR_pos (n : Nat) : lt 0 n -> Rlt R0 (INR n) :=
+  match n with
+  | zero => fun h => emptyRec _ h
+  | succ k => fun _ => INR_S_pos k
+  end
+
+-- ============================================================================
+-- 2. Non-strict inequalities and negation
+-- ============================================================================
+
+theorem Rle_rewrite_l {x x_prime y : R} (p : x = x_prime) : Rle x y -> Rle x_prime y :=
+  transport.{1, 1} (fun (w : R) => Rle w y) p
+
+theorem Rle_rewrite_r {x y y_prime : R} (p : y = y_prime) : Rle x y -> Rle x y_prime :=
+  transport.{1, 1} (fun (w : R) => Rle x w) p
+
+theorem Ropp_involutive (x : R) : Ropp (Ropp x) = x := by { ring R_cring }
+
+theorem Ropp_0 : Ropp R0 = R0 := by { ring R_cring }
+
+theorem Ropp_eq_0 (x : R) : Ropp x = R0 -> x = R0 :=
+  fun e => trans.{1} (sym.{1} (Ropp_involutive x)) (trans.{1} (ap.{1, 1} Ropp e) Ropp_0)
+
+theorem Ropp_lt_contravar (x y : R) : Rlt x y -> Rlt (Ropp y) (Ropp x) :=
+  fun h =>
+    let c : R := Rplus (Ropp x) (Ropp y) in
+    let p : Rplus (Rplus (Ropp x) (Ropp y)) x = Ropp y := by { ring R_cring } in
+    let q : Rplus (Rplus (Ropp x) (Ropp y)) y = Ropp x := by { ring R_cring } in
+    Rlt_rewrite_l p (Rlt_rewrite_r q (Rplus_lt_compat_l c x y h))
+
+theorem Ropp_le_contravar (x y : R) : Rle x y -> Rle (Ropp y) (Ropp x) :=
+  fun h =>
+    match h return (_. Rle (Ropp y) (Ropp x)) with
+    | inl l => inl (Ropp_lt_contravar x y l)
+    | inr e => inr (ap.{1, 1} Ropp (sym.{1} e))
+    end
+
+theorem Ropp_le_0 (x : R) : Rle R0 x -> Rle (Ropp x) R0 :=
+  fun h => Rle_rewrite_r Ropp_0 (Ropp_le_contravar R0 x h)
+
+theorem Ropp_0_le (x : R) : Rle x R0 -> Rle R0 (Ropp x) :=
+  fun h => Rle_rewrite_l Ropp_0 (Ropp_le_contravar x R0 h)
+
+theorem Rminus_le_self (a y : R) : Rle R0 y -> Rle (Rplus a (Ropp y)) a :=
+  fun h => Rle_rewrite_r (Rplus_0_r a) (Rplus_le_compat_l a (Ropp y) R0 (Ropp_le_0 y h))
+
+theorem Rminus_lt_self (c d : R) : Rlt R0 d -> Rlt (Rplus c (Ropp d)) c :=
+  fun h => Rlt_rewrite_r (Rplus_0_r c) (Rplus_lt_compat_l c (Ropp d) R0 (Ropp_0_lt d h))
+
+-- ============================================================================
+-- 3. Sums and products of inequalities
+-- ============================================================================
+
+theorem Rplus_le_compat (x y v w : R) (h1 : Rle x y) (h2 : Rle v w) : Rle (Rplus x v) (Rplus y w) :=
+  ordered_ring_plus_le.{1, 1} R_ordered_ring x y v w h1 h2
+
+theorem Rplus_lt_le_compat (x y v w : R) (h1 : Rlt x y) (h2 : Rle v w) : Rlt (Rplus x v) (Rplus y w) :=
+  Rlt_le_trans (Rplus x v) (Rplus y v) (Rplus y w) (Rplus_lt_compat_r x y v h1) (Rplus_le_compat_l y v w h2)
+
+theorem Rplus_le_lt_compat (x y v w : R) (h1 : Rle x y) (h2 : Rlt v w) : Rlt (Rplus x v) (Rplus y w) :=
+  Rle_lt_trans (Rplus x v) (Rplus y v) (Rplus y w) (Rplus_le_compat_r x y v h1) (Rplus_lt_compat_l y v w h2)
+
+theorem Rplus_lt_compat (x y v w : R) (h1 : Rlt x y) (h2 : Rlt v w) : Rlt (Rplus x v) (Rplus y w) :=
+  Rlt_trans (Rplus x v) (Rplus y v) (Rplus y w) (Rplus_lt_compat_r x y v h1) (Rplus_lt_compat_l y v w h2)
+
+theorem Rplus_INR_pos (a : R) (ha : Rlt R0 a) (k : Nat) : Rlt R0 (Rplus a (INR k)) :=
+  Rlt_rewrite_l (Rplus_0_l R0) (Rplus_lt_le_compat R0 a R0 (INR k) ha (INR_nonneg k))
+
+theorem Rmult_le_pos (x y : R) : Rle R0 x -> Rle R0 y -> Rle R0 (Rmult x y) :=
+  R_ordered_ring.ordered_ring_mult_nonneg x y
+
+theorem Rmult_le_compat_r (x y w : R) : Rle R0 x -> Rle y w -> Rle (Rmult y x) (Rmult w x) :=
+  mult_le_r.{1, 1} x y w
+
+theorem Rmult_lt_compat_r (x y w : R) : Rlt R0 x -> Rlt y w -> Rlt (Rmult y x) (Rmult w x) :=
+  R_strict_ordered_ring.strict_ordered_ring_mult_lt_r x y w
+
+theorem Rmult_le_reg_l (x y w : R) : Rlt R0 x -> Rle (Rmult x y) (Rmult x w) -> Rle y w :=
+  fun hx h =>
+    match h return (_. Rle y w) with
+    | inl l => inl (Rmult_lt_reg_l x y w hx l)
+    | inr e => inr (Rmult_eq_reg_l x y w hx e)
+    end
+
+theorem Rmult_le_reg_r (a b c : R) : Rlt R0 c -> Rle (Rmult a c) (Rmult b c) -> Rle a b :=
+  fun hc h =>
+    Rmult_le_reg_l c a b hc (Rle_rewrite_l (Rmult_comm a c) (Rle_rewrite_r (Rmult_comm b c) h))
+
+-- ============================================================================
+-- 4. Under excluded middle: squares, halves, and comparison up to every margin
+-- ============================================================================
+
+theorem Rle_0_sqr (lem : ExcludedMiddle.{1}) (x : R) : Rle R0 (Rmult x x) :=
+  square_nonneg.{1, 1, 0} {{R_ordered_field lem}} x
+
+theorem Rhalf_lt_self (lem : ExcludedMiddle.{1}) (d : R) :
+    Rlt R0 d -> Rlt (Rmult d (Rinv lem (Rplus R1 R1))) d :=
+  fun h => by { linarith (R_ordered_field lem) }
+
+theorem Rle_of_lt_plus (lem : ExcludedMiddle.{1}) (x y : R) :
+    (Pi (eps : R) -> Rlt R0 eps -> Rlt x (Rplus y eps)) -> Rle x y :=
+  fun h =>
+    match Rle_lt_dec lem x y return (_. Rle x y) with
+    | inl p => p
+    | inr p =>
+        let e : Rplus y (Rplus x (Ropp y)) = x := by { ring R_cring } in
+        emptyRec _ (Rlt_irrefl x (Rlt_rewrite_r e (h (Rplus x (Ropp y)) (Rlt_minus_pos y x p))))
+    end
+
+theorem Rle_of_le_plus (lem : ExcludedMiddle.{1}) (x y : R) :
+    (Pi (eps : R) -> Rlt R0 eps -> Rle x (Rplus y eps)) -> Rle x y :=
+  fun h =>
+    Rle_of_lt_plus lem x y (fun (eps : R) (he : Rlt R0 eps) =>
+      let k : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+      Rle_lt_trans x (Rplus y k) (Rplus y eps) (h k (Rdiv_pos lem eps (Rplus R1 R1) he Rlt_0_2))
+        (Rplus_lt_compat_l y k eps (Rhalf_lt_self lem eps he)))

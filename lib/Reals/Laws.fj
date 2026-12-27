@@ -1,0 +1,146 @@
+-- Ported from Quince: theories/Reals/Laws.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The laws of Rocq's Raxioms.v at the real numbers `R`, projected from the structures of
+-- `Reals.Structure`: the ring and order laws, `INR` with `INR_add`, the Archimedean property
+-- `archimedes`, and two constructive facts about products, `Rmult_pos_apart` and `Rpos_inverse`.
+-- Only the laws of the inverse and the trichotomy take excluded middle, as an explicit first
+-- argument `lem : ExcludedMiddle.{1}`; `Univalence` is dropped.
+--
+-- `x / y` is `Rmult x (Rinv lem y)`. `Transitive` and `Irreflexive` are the definitions of
+-- `Foundations.Relations`. `Definition` is `def`, `Qed` and the `Example` are `theorem`, and the
+-- `Fixpoint` `INR` is a structural `match`. Rocq's `rewrite` along the operations' paths is
+-- `transport`.
+
+module Reals.Laws
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Relations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Numbers.Cuts
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing
+import Numbers.CutsApart
+import Numbers.CutsApartRing
+import Numbers.CutsConstructiveField
+import Reals.Dedekind
+import Reals.Structure
+
+-- ============================================================================
+-- 1. The ring laws
+-- ============================================================================
+
+def Rplus_comm : Pi (x y : R) -> Rplus x y = Rplus y x := R_plus_group.abgroup_comm
+
+def Rplus_assoc : Pi (x y w : R) -> Rplus x (Rplus y w) = Rplus (Rplus x y) w := R_plus_monoid.sg_assoc
+
+def Rplus_0_l : Pi (x : R) -> Rplus R0 x = x := R_plus_monoid.monoid_unit_l
+
+def Rplus_opp_l : Pi (x : R) -> Rplus (Ropp x) x = R0 := R_plus_group.group_inv_l
+
+def Rmult_comm : Pi (x y : R) -> Rmult x y = Rmult y x := R_cring.cring_mult_comm
+
+def Rmult_assoc : Pi (x y w : R) -> Rmult x (Rmult y w) = Rmult (Rmult x y) w := R_mult_monoid.sg_assoc
+
+def Rmult_1_l : Pi (x : R) -> Rmult R1 x = x := R_mult_monoid.monoid_unit_l
+
+def Rmult_plus_distr_l : Pi (x y w : R) -> Rmult x (Rplus y w) = Rplus (Rmult x y) (Rmult x w) :=
+  R_ring.ring_distr_l
+
+def Rinv_0 (lem : ExcludedMiddle.{1}) : Rinv lem R0 = R0 := (R_decfield lem).decfield_inv_0
+
+def Rinv_l (lem : ExcludedMiddle.{1}) : Pi (x : R) -> (x = R0 -> Empty) -> Rmult x (Rinv lem x) = R1 :=
+  (R_decfield lem).decfield_mult_inv
+
+-- ============================================================================
+-- 2. The order laws
+-- ============================================================================
+
+def Rlt_trans : @Transitive.{1, 0} R Rlt := R_strict_order_cut.strict_order_transitive
+
+def Rlt_irrefl : @Irreflexive.{1, 0} R Rlt := R_strict_order_cut.strict_order_irreflexive
+
+def Rlt_trichotomy (lem : ExcludedMiddle.{1}) : Pi (x y : R) -> Sum (Sum (Rlt x y) (x = y)) (Rlt y x) :=
+  (R_ordered_field lem).ordered_field_trichotomy
+
+def Rplus_lt_compat_l : Pi (x y w : R) -> Rlt y w -> Rlt (Rplus x y) (Rplus x w) :=
+  strict_ordered_ring_plus_lt_l.{1, 1, 0} R_strict_ordered_ring
+
+def Rmult_lt_compat_l : Pi (x y w : R) -> Rlt R0 x -> Rlt y w -> Rlt (Rmult x y) (Rmult x w) :=
+  R_strict_ordered_ring.strict_ordered_ring_mult_lt_l
+
+-- ============================================================================
+-- 3. The naturals in the reals
+-- ============================================================================
+
+def INR (n : Nat) : R :=
+  match n with
+  | zero => R0
+  | succ k => Rplus R1 (INR k)
+  end
+
+theorem INR_two : INR 2 = Rplus R1 (Rplus R1 R0) := <i> Rplus R1 (Rplus R1 R0)
+
+theorem INR_of_nat (n : Nat) : INR n = @of_nat.{1} R Rplus R0 R1 n :=
+  match n with
+  | zero => <i> R0
+  | succ k => ap.{1, 1} (Rplus R1) (INR_of_nat k)
+  end
+
+theorem INR_add (n m : Nat) : INR (add n m) = Rplus (INR n) (INR m) :=
+  match n with
+  | zero => sym.{1} (Rplus_0_l (INR m))
+  | succ k => trans.{1} (ap.{1, 1} (Rplus R1) (INR_add k m)) (Rplus_assoc R1 (INR k) (INR m))
+  end
+
+-- The Archimedean property is the cuts' (`Numbers.CutsOrderAlg`): `INR n` is `of_nat n` at `R`,
+-- which is the cuts' `of_nat n` along the operations' path, which is the cut of the rational `n`.
+theorem archimedes (x : R) : Trunc (Sigma (n : Nat) * Rlt x (INR n)) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (w : Sigma (n : Nat) * cut_lt x (Q_cut (of_nat.{0} plus_Q zero_Q one_Q n))) =>
+      let n : Nat := fst w in
+      let e1 : @of_nat.{1} R Rplus R0 R1 n = @of_nat.{1} R R_cut_plus R_cut0 R_cut1 n :=
+        ap.{1, 1}
+          (fun (ops : R_operations_type) =>
+            @of_nat.{1} R (fst (fst (fst (fst ops)))) (snd (fst (fst ops))) (snd (fst ops)) n)
+          (snd R_operations) in
+      let e : INR n = Q_cut (of_nat.{0} plus_Q zero_Q one_Q n) :=
+        trans.{1} (INR_of_nat n) (trans.{1} e1 (of_nat_cut n)) in
+      let l : Rlt x (INR n) := transport.{1, 0} (fun (t : R) => Rlt x t) (sym.{1} e) (snd w) in
+      inTrunc (n, l))
+    (cut_archimedean x)
+
+-- ============================================================================
+-- 4. Products, without excluded middle
+-- ============================================================================
+
+-- A positive product puts its first factor on one side of zero: the cuts' `cut_mult_pos_apart`, the
+-- first half of the HoTT Book's Theorem 11.2.4.
+theorem Rmult_pos_apart (x y : R) : Rlt R0 (Rmult x y) -> Sum (Rlt x R0) (Rlt R0 x) :=
+  fun h =>
+    let h1 : cut_lt zero_cut (mult_cut x y) :=
+      transport.{1, 0} (fun (t : R) => R_cut_lt t (mult_cut x y)) path_R0
+        (transport.{1, 0} (fun (f : R -> R -> R) => R_cut_lt R0 (f x y)) path_Rmult h.Rlt_cut) in
+    match cut_mult_pos_apart x y h1 return (_. Sum (Rlt x R0) (Rlt R0 x)) with
+    | inl n => inl (Rlt_mk (transport.{1, 0} (fun (t : R) => R_cut_lt x t) (sym.{1} path_R0) n))
+    | inr p => inr (Rlt_mk (transport.{1, 0} (fun (t : R) => R_cut_lt t x) (sym.{1} path_R0) p))
+    end
+
+-- A positive real has an inverse: the cuts' reciprocal of an element apart from zero, unlike `Rinv`,
+-- which is total.
+theorem Rpos_inverse (x : R) : Rlt R0 x -> Sigma (w : R) * (Rmult x w = R1) :=
+  fun h =>
+    let a : apart_cut x zero_cut := inr (transport.{1, 0} (fun (t : R) => R_cut_lt t x) path_R0 h.Rlt_cut) in
+    (cut_recip x a,
+     trans.{1} (ap.{1, 1} (fun (f : R -> R -> R) => f x (cut_recip x a)) path_Rmult)
+       (trans.{1} (cut_mult_recip x a) (sym.{1} path_R1)))

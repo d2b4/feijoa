@@ -8,6 +8,6 @@ import Feijoa.CLI.Extract
 /-!
 # Feijoa Pure CLI Layer (`Feijoa/CLI.lean`)
 
-Re-exports structured human/JSON diagnostics, total RFC 8259 JSON, `checkV2Files`, unified pure
-import resolution (`Import`), and `extractV2FromFiles`.
+Re-exports structured human/JSON diagnostics, total RFC 8259 JSON, `checkSurfaceFiles`, unified pure
+import resolution (`Import`), and `extractSurfaceFromFiles`.
 -/

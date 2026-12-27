@@ -11,7 +11,7 @@ namespace Feijoa.Frontend.ObjectFile
 
 /-- What a core file holds. A digest is the SHA-256 of a file. -/
 structure CoreFile where
-  module : SModule
+  module : CoreModule
   /-- The digest of the module's source. -/
   source : ByteArray
   /-- The digest of the module's own interface file. -/
@@ -42,7 +42,7 @@ def putCof : SCof → Put Nat
   | .and a b => do node 12 [← putCof a, ← putCof b]
   | .all i a => do node 13 [← putName i, ← putCof a]
 
-def putExpr : SExpr → Put Nat
+def putExpr : CoreExpr → Put Nat
   | .empty => node 14 []
   | .unit => node 15 []
   | .bool => node 16 []
@@ -183,7 +183,7 @@ def emitSpan (sp : Span) : Put Unit := do
   emit sp.line
   emit sp.col
 
-def emitDecl (d : SDecl) : Put Unit := do
+def emitDecl (d : CoreDecl) : Put Unit := do
   emitSpan d.span
   emit (kindCode d.kind)
   emit (← putName d.name)
@@ -222,7 +222,7 @@ def getCof : Get SCof := do
   let .cof x ← getValue | failure
   return x
 
-def getExpr : Get SExpr := do
+def getExpr : Get CoreExpr := do
   let .expr x ← getValue | failure
   return x
 
@@ -364,7 +364,7 @@ def getKind : Get SDeclKind := do
 
 def getSpan : Get Span := return { line := ← getNat, col := ← getNat }
 
-def getDecl : Get SDecl := return {
+def getDecl : Get CoreDecl := return {
   span := ← getSpan
   kind := ← getKind
   name := ← getName
@@ -372,7 +372,7 @@ def getDecl : Get SDecl := return {
   ty := ← getExpr
   body := ← getOption getExpr }
 
-def getModule : Get SModule := return {
+def getModule : Get CoreModule := return {
   name := ← getModName
   imports := ← getList (return (← getSpan, ← getModName))
   decls := ← getList getDecl }

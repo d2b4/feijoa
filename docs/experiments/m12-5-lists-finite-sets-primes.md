@@ -11,8 +11,8 @@ The stage is complete, and no stop condition was met. Of the 24 Quince files, 21
 - **Lines:** 2,820 Rocq lines became 2,633 Feijoa lines, **0.93** Feijoa lines per Rocq line. The support that the files needed in `lib/Foundations/` is another 475 lines, which gives 1.10 when counted.
 - **Statements:** all 385 Quince declarations match their `--emit-v1` forms and Quince's `Defined`/`Qed` status. No declaration has an assumption.
 - **Feijoa changes:** none.
-- **Defects:** one, #473, which refuses a true statement. Nothing false was accepted.
-- **Programs:** gcd and a program for a prime above `n` are extracted, compiled and run, with proved specifications ([examples/v2/Primes.fj](../../examples/surface/Primes.fj)). Extraction refuses the library's own `prime_gt` (§4).
+- **Defects:** one, #473, which refuses a correct declaration. Nothing false was accepted.
+- **Programs:** gcd and a program for a prime above `n` are extracted, compiled and run, with proved specifications ([examples/surface/Primes.fj](../../examples/surface/Primes.fj)). Extraction refuses the library's own `prime_gt` (§4).
 
 ## 1. Per-file numbers
 
@@ -69,7 +69,7 @@ The highest ratio is `InfinitePrimes` at 1.44, for 43 Rocq lines. The slowest fi
 | `c52c0d4` (#496) | step 3: division and gcd | 104 | 54.9 s |
 | `67f4dbf` (the head of #500) | step 4: primes | 109 | 53.3 s |
 
-Each row is one run on the same machine with the same `feijoa` program. The stage added less than the variation between runs, a few seconds: these files do not use the `linarith` and `ring` calls that dominate the reals' check time.
+Each row is one run on the same machine with the same `feijoa` program. The time does not rise with the number of modules, so the stage's cost is within the variation between runs, a few seconds: these files do not use the `linarith` and `ring` calls that dominate the reals' check time.
 
 ## 4. What the port showed
 
@@ -80,4 +80,4 @@ Each row is one run on the same machine with the same `feijoa` program. The stag
 
 ## 5. What comes next
 
-The next development is the owner's choice. Three candidates are on record and none is approved: analysis up to the intermediate value theorem, univalent categories (both from the plan that proposed this stage), and the 16 constructive-reals files that the [`M12.4` report](m12-4-dedekind-reals.md#7-recommendation-port-the-excluded-files-next) recommends. For programs, a library function that extracts as it stands would need the refusal of §4 understood first.
+The next development is the owner's choice. When this report was written, three candidates were on record and none was approved ([PLAN.md](../../PLAN.md) has the current state): analysis up to the intermediate value theorem, univalent categories (both from the plan that proposed this stage), and the 16 constructive-reals files that the [`M12.4` report](m12-4-dedekind-reals.md#7-recommendation-port-the-excluded-files-next) recommends. For programs, a library function that extracts as it stands would need the refusal of §4 understood first.
