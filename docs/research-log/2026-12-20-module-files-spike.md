@@ -69,7 +69,7 @@
   - A clean build more than a few percent slower.
   - Comment-only and proof-only edits falling well below 7 % of rebuild time over the next 100 commits. Reverting is then mechanical: remove the `module` line, the `public` of each import and the `@[expose] public section` line.
 - **Not tried:** exposing only the bodies that importers unfold. Body-only edits of the other definitions would then also replay. But importers' proofs by `rfl`, `decide` and `simp [f]`, the `#guard` tests and the rfl shape pins unfold many definitions in these layers, and which ones was not measured.
-- **Replay:** the conversion is `0a02253`: `python3 docs/experiments/module-files-413/convert.py .` on `1254cdf`, which reproduces its 38 files byte for byte.
+- **Replay:** the conversion is on `main` in `9d338d6`, the merge of #438. `python3 docs/experiments/module-files-413/convert.py .` on `1254cdf` reproduces its 38 converted files byte for byte (checked again on 2026-12-27; `convert.py` itself is in `9d338d6`).
   - Replay table: `python3 docs/experiments/module-files-413/replay.py plain . /tmp/replay-plain 78f333e 26c61a1 b35b01d 70850f0 6440cf7 9ee1bde e7fa484 797aa96 9d651c1 3a8c67b 300f4d4 a726863`, then the same with `module` and `/tmp/replay-module`. It writes `results.json` there.
   - Comment-only estimate: `python3 docs/experiments/module-files-413/comment_only.py . 1254cdf 120 <log>`, where `<log>` is a `lake build` log of every module on this branch.
   - Gate comparison: `lake build FeijoaAudit` on `main` and on the branch, then compare the sorted "depends on axioms", "does not depend on any axioms" and "is proved by rfl" lines.

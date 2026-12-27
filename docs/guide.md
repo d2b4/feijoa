@@ -2,16 +2,16 @@
 
 This guide is a practical, example-driven handbook for writing, checking, proving, and extracting programs in **Feijoa** (`.fj` files, `V2` surface language over the verified `F1`–`F6b` Cartesian cubical kernel).
 
-For formal typing rules, metatheory, and trust boundaries, see the technical specs under [docs/design/README.md](design/README.md) ([rule sheet](design/rule-sheet.md), [`V2` elaborator](design/v2-elaborator.md), [`V3` tooling & LSP](design/v3-tooling.md), [extraction](design/extraction.md)).
+For formal typing rules, grammar, metatheory, and trust boundaries, see the technical specs under [docs/design/README.md](design/README.md) ([surface grammar](design/surface-grammar.md), [rule sheet](design/rule-sheet.md), [`V2` elaborator](design/v2-elaborator.md), [`V3` tooling & LSP](design/v3-tooling.md), [extraction](design/extraction.md)).
 
 ---
 
 ## 1. Building & Core CLI Commands
 
-Build the compiled `feijoa` CLI binary once with the pinned Lean `4.36.0` toolchain (`feijoa:exe` builds only the CLI executable, skipping `Feijoa.Model` and `Feijoa.Bridge`):
+Build the compiled `feijoa` CLI binary once with the pinned Lean `4.36.0` toolchain, which Bazel downloads (this builds only the CLI executable, skipping `Feijoa.Model` and `Feijoa.Bridge`):
 
 ```sh
-lake build feijoa:exe
+bash scripts/bazel.sh build //:feijoa   # the program is .bazel/bin/bin/feijoa
 ```
 
 `feijoa check` and `feijoa extract` accept `--root DIR`, repeatable (import roots: every root is asked, and the checked file's directory only for modules no root offers), `--fuel N` (kernel reduction budget, default `1024`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):
@@ -27,23 +27,23 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 
 ```sh
 # Check a module and all transitive imports (default V2 pipeline)
-.lake/build/bin/feijoa check --root lib examples/v2/LoopSpace.fj
+.bazel/bin/bin/feijoa check --root lib examples/v2/LoopSpace.fj
 
 # Inspect open ?holes and unfinished `by { ... }` tactic goals (human or --json). NatList has none, so this
 # reports a successful check; §2 shows an unfinished proof and its completion
-.lake/build/bin/feijoa check --root lib --goals examples/v2/NatList.fj
+.bazel/bin/bin/feijoa check --root lib --goals examples/v2/NatList.fj
 
 # Print the fully explicit core module that the kernel checked (for reading; Feijoa does not read it back)
-.lake/build/bin/feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj
+.bazel/bin/bin/feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj
 
 # Elaborate one module at a time and store the result, then check from the stored core. `elaborate`
 # checks nothing. `check --core` runs the full check: matcher and kernel, on every module
 mkdir -p /tmp/fj-objects
-.lake/build/bin/feijoa elaborate lib/Foundations/Prelude.fj \
+.bazel/bin/bin/feijoa elaborate lib/Foundations/Prelude.fj \
   --write-interface /tmp/fj-objects/Prelude.fji --write-core /tmp/fj-objects/Prelude.fjo
-.lake/build/bin/feijoa elaborate lib/Foundations/Equiv.fj --interface /tmp/fj-objects/Prelude.fji \
+.bazel/bin/bin/feijoa elaborate lib/Foundations/Equiv.fj --interface /tmp/fj-objects/Prelude.fji \
   --write-interface /tmp/fj-objects/Equiv.fji --write-core /tmp/fj-objects/Equiv.fjo
-.lake/build/bin/feijoa check --root lib --core /tmp/fj-objects/Prelude.fjo \
+.bazel/bin/bin/feijoa check --root lib --core /tmp/fj-objects/Prelude.fjo \
   --core /tmp/fj-objects/Equiv.fjo lib/Foundations/Equiv.fj
 ```
 

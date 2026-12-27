@@ -1,0 +1,182 @@
+-- Ported from Quince: theories/Combinatorics/NatDivMod.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Nat.Division, lines 166-342, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Division with remainder of natural numbers: the uniqueness of quotient and remainder, the
+-- specification `n = m * (n / m) + n mod m` and its variants, the bounds on the remainder, division
+-- by 0 and 1, and cancelling a factor or an added multiple. Statements are Quince's, in its order;
+-- `x / y` is `nat_div x y` and `x mod y` is `nat_mod x y`. An `Instance` is a named definition passed
+-- explicitly (ADR-19).
+
+module Combinatorics.NatDivMod
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Naturals
+import Combinatorics.NatDivides
+import Numbers.NatArithmetic
+
+-- 1. Division and remainder: `nat_div_mod`, `nat_div` and `nat_mod` are in Foundations/Naturals.
+
+-- 2. Properties of division
+
+-- `b * q + r < b * (q + 1)` when `r < b`.
+theorem nat_lt_mul_succ (b q r : Nat) (h : lt r b) : lt (add (mul b q) r) (mul b (succ q)) :=
+  transport (fun (x : Nat) => lt (add (mul b q) r) x)
+    (trans (nat_add_comm (mul b q) b) (sym (nat_mul_succ_r b q)))
+    (lt_add_mono_l (mul b q) r b h)
+
+theorem nat_div_mod_unique_helper (b q1 q2 r1 r2 : Nat) (h1 : lt r1 b) (h2 : lt r2 b) (h3 : lt q1 q2)
+    (p : add (mul b q1) r1 = add (mul b q2) r2) : Empty :=
+  let a : leq (mul b (succ q1)) (add (mul b q2) r2) :=
+    leq_trans (mul b (succ q1)) (mul b q2) (add (mul b q2) r2)
+      (leq_mul_mono_r b (succ q1) q2 h3) (leq_add_r (mul b q2) r2) in
+  lt_irrefl (add (mul b q2) r2)
+    (transport (fun (x : Nat) => lt x (add (mul b q2) r2)) p
+      (lt_lt_leq_trans (add (mul b q1) r1) (mul b (succ q1)) (add (mul b q2) r2)
+        (nat_lt_mul_succ b q1 r1 h1) a))
+
+-- Quotients and remainders are uniquely determined.
+def nat_div_mod_unique (d q1 q2 r1 r2 : Nat) (h1 : lt r1 d) (h2 : lt r2 d)
+    (p : add (mul d q1) r1 = add (mul d q2) r2) : (q1 = q2) * (r1 = r2) :=
+  match nat_trichotomy q1 q2 with
+  | inl s =>
+      match s with
+      | inl l => emptyRec _ (nat_div_mod_unique_helper d q1 q2 r1 r2 h1 h2 l p)
+      | inr q =>
+          (q, isinj_nat_add_l (mul d q2) r1 r2
+                (trans (ap (fun (x : Nat) => add (mul d x) r1) (sym q)) p))
+      end
+  | inr l => emptyRec _ (nat_div_mod_unique_helper d q2 q1 r2 r1 h2 h1 l (sym p))
+  end
+
+-- Divisibility by a positive natural number is a proposition.
+theorem ishprop_nat_divides (n m : Nat) (h : lt zero n) : isProp.{0} (NatDivides n m) :=
+  fun x y =>
+    @path_sigma_hprop.{0, 0} Nat (fun (k : Nat) => mul k n = m)
+      (fun (k : Nat) => isSetNat (mul k n) m) x y
+      (fst (nat_div_mod_unique n (fst x) (fst y) zero zero h h
+        (ap (fun (t : Nat) => add t zero)
+          (trans (nat_mul_comm n (fst x))
+            (trans (snd x) (trans (sym (snd y)) (nat_mul_comm (fst y) n)))))))
+
+-- `x + 1 + y = x + (y + 1)` with a multiple of `y + 1` carried along.
+theorem nat_div_mod_carry (x y q : Nat) :
+    succ (add (add x (mul (succ y) q)) y) = add x (mul (succ y) (succ q)) :=
+  sym (trans (ap (fun (t : Nat) => add x t)
+          (trans (nat_mul_succ_r (succ y) q) (nat_add_comm (succ y) (mul (succ y) q))))
+        (trans (sym (nat_add_assoc x (mul (succ y) q) (succ y)))
+          (nat_add_succ_r (add x (mul (succ y) q)) y)))
+
+-- This specifies the behaviour of `nat_div_mod` when `u <= y`.
+def nat_div_mod_helper_spec (x : Nat) : Pi (y q u : Nat) -> leq u y ->
+    (add (add x (mul (succ y) q)) (sub y u) =
+      add (mul (succ y) (fst (nat_div_mod x y q u))) (sub y (snd (nat_div_mod x y q u)))) *
+    leq (snd (nat_div_mod x y q u)) y :=
+  match x with
+  | zero => fun y q u h => (<i> add (mul (succ y) q) (sub y u), h)
+  | succ x0 => fun y q u =>
+      match u with
+      | zero => fun h =>
+          let r := nat_div_mod_helper_spec x0 y (succ q) y (leq_refl y) in
+          (trans (ap (fun (t : Nat) => succ (add (add x0 (mul (succ y) q)) t)) (nat_sub_zero_r y))
+             (trans (nat_div_mod_carry x0 y q)
+               (trans (sym (nat_add_zero_r (add x0 (mul (succ y) (succ q)))))
+                 (trans (ap (fun (t : Nat) => add (add x0 (mul (succ y) (succ q))) t)
+                           (sym (nat_sub_cancel y)))
+                   (fst r)))),
+           snd r)
+      | succ u0 => fun h =>
+          let r := nat_div_mod_helper_spec x0 y q u0 (leq_succ_l u0 y h) in
+          (trans (sym (nat_add_succ_r (add x0 (mul (succ y) q)) (sub y (succ u0))))
+             (trans (ap (fun (t : Nat) => add (add x0 (mul (succ y) q)) t)
+                       (sym (ineq_sub_prime y u0 h)))
+               (fst r)),
+           snd r)
+      end
+  end
+
+-- Division and modulo can be put in quotient-remainder form.
+def nat_div_mod_spec (x y : Nat) : x = add (mul y (nat_div x y)) (nat_mod x y) :=
+  match y with
+  | zero => <i> x
+  | succ y0 =>
+      trans (sym (trans (<i> add (add x ((nat_mul_zero_r (succ y0)) @ i)) ((nat_sub_cancel y0) @ i))
+                   (trans (nat_add_zero_r (add x zero)) (nat_add_zero_r x))))
+        (fst (nat_div_mod_helper_spec x y0 zero y0 (leq_refl y0)))
+  end
+
+theorem nat_div_mod_spec_prime (x y : Nat) : sub x (mul y (nat_div x y)) = nat_mod x y :=
+  nat_moveR_nV x (nat_mod x y) (mul y (nat_div x y))
+    (trans (nat_div_mod_spec x y) (nat_add_comm (mul y (nat_div x y)) (nat_mod x y)))
+
+theorem nat_div_mod_spec_prime_prime (x y : Nat) : sub x (nat_mod x y) = mul y (nat_div x y) :=
+  nat_moveR_nV x (mul y (nat_div x y)) (nat_mod x y) (nat_div_mod_spec x y)
+
+def nat_mod_lt_r_prime (n m r : Nat) : lt r m -> lt (nat_mod n m) m :=
+  match m with
+  | zero => fun h => emptyRec _ h
+  | succ m0 => fun h => leq_sub_l m0 (snd (nat_div_mod n m0 zero m0))
+  end
+
+-- `n` modulo `m` is less than `m`.
+def nat_mod_lt_r (n m : Nat) (h : lt zero m) : lt (nat_mod n m) m := nat_mod_lt_r_prime n m zero h
+
+-- `n` modulo `m` is less than or equal to `n`.
+theorem nat_mod_leq_l (n m : Nat) : leq (nat_mod n m) n :=
+  transport (fun (t : Nat) => leq t n) (nat_div_mod_spec_prime n m)
+    (leq_sub_l n (mul m (nat_div n m)))
+
+-- Division is unique.
+def nat_div_unique (x y q r : Nat) (h : lt r y) (p : add (mul y q) r = x) : nat_div x y = q :=
+  fst (nat_div_mod_unique y (nat_div x y) q (nat_mod x y) r (nat_mod_lt_r_prime x y r h) h
+        (sym (trans p (nat_div_mod_spec x y))))
+
+-- Modulo is unique.
+def nat_mod_unique (x y q r : Nat) (h : lt r y) (p : add (mul y q) r = x) : nat_mod x y = r :=
+  snd (nat_div_mod_unique y (nat_div x y) q (nat_mod x y) r (nat_mod_lt_r_prime x y r h) h
+        (sym (trans p (nat_div_mod_spec x y))))
+
+-- 0 divided by any number is 0.
+theorem nat_div_zero_l (n : Nat) : nat_div zero n = zero :=
+  match n with
+  | zero => <i> zero
+  | succ n0 => <i> zero
+  end
+
+-- `n` divided by 0 is 0 by convention.
+def nat_div_zero_r (n : Nat) : nat_div n zero = zero := <i> zero
+
+-- `n` divided by 1 is `n`.
+theorem nat_div_one_r (n : Nat) : nat_div n 1 = n :=
+  trans (sym (nat_mul_one_l (nat_div n 1)))
+    (trans (sym (nat_add_zero_r (mul 1 (nat_div n 1)))) (sym (nat_div_mod_spec n 1)))
+
+-- `n` divided by `n` is 1.
+theorem nat_div_cancel (n : Nat) (h : lt zero n) : nat_div n n = 1 :=
+  nat_div_unique n n 1 zero h (trans (nat_add_zero_r (mul n 1)) (nat_mul_one_r n))
+
+-- A number divided by a larger number is 0.
+theorem nat_div_lt (n m : Nat) (h : lt n m) : nat_div n m = zero :=
+  nat_div_unique n m zero n h (ap (fun (t : Nat) => add t n) (nat_mul_zero_r m))
+
+-- `n * m` divided by `n` is `m`.
+theorem nat_div_mul_cancel_l (n m : Nat) (h : lt zero n) : nat_div (mul n m) n = m :=
+  nat_div_unique (mul n m) n m zero h (nat_add_zero_r (mul n m))
+
+-- `n * m` divided by `m` is `n`.
+theorem nat_div_mul_cancel_r (n m : Nat) (h : lt zero m) : nat_div (mul n m) m = n :=
+  trans (ap (fun (t : Nat) => nat_div t m) (nat_mul_comm n m)) (nat_div_mul_cancel_l m n h)
+
+-- More generally, `n * m + k` divided by `n` is `m + k / n`.
+theorem nat_div_mul_add_cancel_l (n m k : Nat) (h : lt zero n) :
+    nat_div (add (mul n m) k) n = add m (nat_div k n) :=
+  nat_div_unique (add (mul n m) k) n (add m (nat_div k n)) (nat_mod k n) (nat_mod_lt_r k n h)
+    (trans (ap (fun (t : Nat) => add t (nat_mod k n)) (nat_dist_l n m (nat_div k n)))
+      (trans (nat_add_assoc (mul n m) (mul n (nat_div k n)) (nat_mod k n))
+        (ap (fun (t : Nat) => add (mul n m) t) (sym (nat_div_mod_spec k n)))))
+
+-- 3. Examples
+
+theorem nat_div_seventeen_five : nat_div 17 5 = 3 := <i> 3
+
+theorem nat_mod_seventeen_five : nat_mod 17 5 = 2 := <i> 2

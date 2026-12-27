@@ -357,4 +357,21 @@ private def mixedVerdict (base : String) : String :=
 #guard mixedVerdict
   "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat n n := <i> (<_> n) @ i\n" == "ok"
 
+-- An indirect import counts too, even if the interface file of the module between stays the same.
+private def chain (base : String) : Sources :=
+  [("M", base), ("N", "module N\nimport M\ndef e : Nat := zero\n"),
+    ("P", "module P\nimport N\ntheorem s : Path Nat e e := <_> e\n")]
+private def chainVerdict (base : String) : String :=
+  let old := coresOf ((separately (chain original)).getD [])
+  let new := coresOf ((separately (chain base)).getD [])
+  let core := fun mn => if mn == pathToModName "P" then old mn else new mn
+  match checkFilesFromCore (sourceFiles (chain base)) core (pathToModName "P") 128 with
+  | .ok _ => "ok"
+  | .error e => (diagnosticOfCoreCheckErr e).code
+private def interfacesOf (srcs : Sources) : List ByteArray := ((separately srcs).getD []).map Prod.fst
+#guard (interfacesOf (chain original)).length == 3
+#guard (interfacesOf (chain original)).drop 1 == (interfacesOf (chain otherBody)).drop 1
+#guard chainVerdict original == "ok"
+#guard chainVerdict otherBody == "STALE_CORE_FILE"
+
 end Feijoa.V2.Tests

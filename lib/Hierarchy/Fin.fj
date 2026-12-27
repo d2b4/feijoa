@@ -1,0 +1,141 @@
+-- Ported from Quince: theories/Hierarchy/Fin.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Spaces.Finite.Fin, lines 1-126, and HoTT.Spaces.Finite.Tactics, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The canonical finite sets: `Fin n` by recursion as `Empty` with `n` copies of `Unit` added, the
+-- map to the naturals, decidable paths, the first and last elements, the inclusion and the
+-- successor, which is an embedding.
+
+module Hierarchy.Fin
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Equiv
+import Foundations.Sums
+
+-- 1. Canonical finite sets
+
+def Fin (n : Nat) : U 0 :=
+  match n with
+  | zero => Empty
+  | succ m => Sum (Fin m) Unit
+  end
+
+def fin_to_nat {n : Nat} : Fin n -> Nat :=
+  match n return (x. Fin x -> Nat) with
+  | zero => fun e => emptyRec _ e
+  | succ m => fun k => match k with | inl j => @fin_to_nat m j | inr _ => m end
+  end
+
+def decidable_fin (n : Nat) : Decidable.{0} (Fin n) :=
+  match n return (x. Decidable.{0} (Fin x)) with
+  | zero => inr (fun e => e)
+  | succ m => inl (inr tt)
+  end
+
+def decidablepaths_fin (n : Nat) : DecidablePaths.{0} (Fin n) :=
+  match n return (x. DecidablePaths.{0} (Fin x)) with
+  | zero => fun e _ => emptyRec _ e
+  | succ m => decidablepaths_sum.{0, 0} (decidablepaths_fin m) (fun u v => inl (<i> tt))
+  end
+
+def contr_fin1 : isContr.{0} (Fin 1) :=
+  (inr tt, fun k => match k return (y. Path (Fin 1) (inr tt) y) with | inl e => emptyRec _ e | inr u => <i> inr tt end)
+
+theorem fin_empty (n : Nat) : (Fin n -> Empty) -> n = 0 :=
+  match n return (x. (Fin x -> Empty) -> x = 0) with
+  | zero => fun f => <i> 0
+  | succ m => fun f => emptyRec _ (f (inr tt))
+  end
+
+-- The zeroth element is the leftmost one, and the largest as a term.
+def fin_zero {n : Nat} : Fin (succ n) :=
+  match n return (x. Fin (succ x)) with
+  | zero => inr tt
+  | succ m => inl (@fin_zero m)
+  end
+
+def fin_last {n : Nat} : Fin (succ n) := inr tt
+
+-- The `k`th element of `Fin n` to the `k`th of `Fin (succ n)`.
+def fin_incl {n : Nat} (k : Fin n) : Fin (succ n) := inl k
+
+-- The `k`th element of `Fin n` to the one after it in `Fin (succ n)`.
+def fsucc {n : Nat} : Fin n -> Fin (succ n) :=
+  match n return (x. Fin x -> Fin (succ x)) with
+  | zero => fun e => emptyRec _ e
+  | succ m => fun k => match k with | inl j => inl (@fsucc m j) | inr _ => inr tt end
+  end
+
+theorem isinj_fsucc (n : Nat) : @IsInjective.{0, 0} (Fin n) (Fin (succ n)) (@fsucc n) :=
+  match n return (x. @IsInjective.{0, 0} (Fin x) (Fin (succ x)) (@fsucc x)) with
+  | zero => fun e _ => emptyRec _ e
+  | succ m => fun k l =>
+      match k return (k0. Path (Fin (succ (succ m))) (@fsucc (succ m) k0) (@fsucc (succ m) l) -> Path (Fin (succ m)) k0 l) with
+      | inl i =>
+          match l return (l0. Path (Fin (succ (succ m))) (@fsucc (succ m) (inl i)) (@fsucc (succ m) l0) -> Path (Fin (succ m)) (inl i) l0) with
+          | inl j => fun p => <t> inl ((isinj_fsucc m i j (path_sum_inl p)) @ t)
+          | inr u => fun p => emptyRec _ (inl_ne_inr (@fsucc m i) tt p)
+          end
+      | inr v =>
+          match l return (l0. Path (Fin (succ (succ m))) (@fsucc (succ m) (inr v)) (@fsucc (succ m) l0) -> Path (Fin (succ m)) (inr v) l0) with
+          | inl j => fun p => emptyRec _ (inr_ne_inl (@fsucc m j) tt p)
+          | inr u => fun p => <t> inr tt
+          end
+      end
+  end
+
+theorem isembedding_fsucc {n : Nat} : @IsEmbedding.{0, 0} (Fin n) (Fin (succ n)) (@fsucc n) :=
+  isembedding_isinj_hset.{0, 0} (isSet_decpaths.{0} (decidablepaths_fin (succ n))) (@fsucc n) (isinj_fsucc n)
+
+theorem path_fin_fsucc_incl {n : Nat} (k : Fin n) :
+    fsucc (fin_incl k) = fin_incl (fsucc k) :=
+  <i> fin_incl (fsucc k)
+
+def path_nat_fin_incl {n : Nat} (k : Fin n) : fin_to_nat (fin_incl k) = fin_to_nat k :=
+  <i> fin_to_nat k
+
+theorem path_nat_fsucc {n : Nat} : Pi (k : Fin n) -> fin_to_nat (fsucc k) = succ (fin_to_nat k) :=
+  match n return (x. Pi (k : Fin x) -> fin_to_nat (fsucc k) = succ (fin_to_nat k)) with
+  | zero => fun e => emptyRec _ e
+  | succ m => fun k =>
+      match k return (y. fin_to_nat (@fsucc (succ m) y) = succ (@fin_to_nat (succ m) y)) with
+      | inl j => @path_nat_fsucc m j
+      | inr u => <i> succ m
+      end
+  end
+
+theorem path_nat_fin_zero {n : Nat} : fin_to_nat (@fin_zero n) = 0 :=
+  match n return (x. fin_to_nat (@fin_zero x) = 0) with
+  | zero => <i> 0
+  | succ m => @path_nat_fin_zero m
+  end
+
+def path_nat_fin_last {n : Nat} : fin_to_nat (@fin_last n) = n := <i> n
+
+-- 2. Examples (Quince's section 2, two tactics, is not ported)
+
+theorem fin_to_nat_example :
+    (fin_to_nat (@fin_zero 2) = 0) * (fin_to_nat (@fin_last 2) = 2) *
+    (fin_to_nat (@fsucc 2 (@fin_zero 1)) = 1) :=
+  (<i> 0, (<i> 2, <i> 1))
+
+theorem fin_incl_example : fin_to_nat (fin_incl (@fin_last 1)) = 1 := <i> 1
+
+theorem decidablepaths_fin_example :
+    (match decidablepaths_fin 3 (@fin_zero 2) (@fin_last 2) with | inl _ => 1 | inr _ => 0 end) = 0 := <i> 0
+
+theorem fin_three_example.{u} (P : Fin 3 -> U u)
+    (p0 : P (@fin_zero 2)) (p1 : P (fsucc (@fin_zero 1))) (p2 : P (@fin_last 2)) (x : Fin 3) : P x :=
+  match x return (y. P y) with
+  | inl y =>
+      match y return (z. P (inl z)) with
+      | inl z =>
+          match z return (w. P (inl (inl w))) with
+          | inl e => emptyRec _ e
+          | inr u => p0
+          end
+      | inr u => p1
+      end
+  | inr u => p2
+  end

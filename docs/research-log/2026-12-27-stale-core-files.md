@@ -6,4 +6,4 @@
 - **Proofs:** `checkFilesFromCore_sound` now also says that every core file was up to date, and `checkFilesFromCore_agrees` assumes it. Both still use only `[propext, Quot.sound]`. The theorem `encodeCore_ok` is gone: it used `Classical.choice`, which [ADR-05](../decisions.md#adr-05-lean-axiom-policy) keeps out of the front end, and it said no more than the test in `encodeCore` that it was about.
 - **SHA-256 code:** `Feijoa/CLI/Sha256.lean` is the code that #458 removed with the disk cache, now used for this. The program has no other use of it.
 - **Not recorded:** the version of Feijoa that made the file. The format version changes only with the format.
-- **Replay:** `lake build FeijoaTests` and `bash tests/boundaries.sh`, section "Object files".
+- **Replay:** `bash scripts/bazel.sh test //:unit_tests //:boundaries_test`.

@@ -9,7 +9,7 @@ This document defines the stability and evolution rules for Feijoa's author-faci
 Feijoa is currently pre-1.0 (`F1`–`F6b`, `V1`–`V3`). The compatibility contract below distinguishes **frozen interchange surfaces** (which external tools and archived proof artifacts rely on) from **additive ergonomic surfaces** (which may grow backwards-compatibly).
 
 - **Non-breaking (minor/patch) changes:** additive `.fj` `V2` syntax (contextual keywords or new declarations), new optional CLI flags with safe defaults, new additive JSON object fields, new diagnostic `code` strings, and performance improvements that preserve verdicts.
-- **Breaking changes:** removing or changing the meaning of a CLI flag or exit code, removing or renaming a documented JSON field, or changing a JSON field's type. Breaking changes require an explicit decision in [`docs/decisions.md`](../decisions.md) and (for versioned artifacts) a schema-version bump.
+- **Breaking changes:** removing or changing the meaning of a CLI flag or exit code, removing or renaming a documented JSON field, or changing a JSON field's type. Breaking changes require an explicit decision in [`docs/decisions.md`](../decisions.md) or [`docs/decisions/`](../decisions/README.md) and (for versioned artifacts) a schema-version bump.
 
 ---
 
@@ -21,10 +21,10 @@ The core language ([`language.md`](language.md)) is the fully explicit form that
 
 ### 2.2 The Surface Language (`V2`, default)
 
-The surface language `V2` ([`v2-elaborator.md`](v2-elaborator.md)) is a superset of the core language's syntax (modulo reserved keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
+The surface language `V2` ([`surface-grammar.md`](surface-grammar.md), [`v2-elaborator.md`](v2-elaborator.md)) is a superset of the core language's syntax (modulo reserved keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
 
 - Prefer **contextual keywords** (e.g., `Path`, `qualified`, `as`, `hiding`) for new `V2` clauses so existing identifiers remain valid.
-- Every `V2` file accepted by batch `feijoa check` produces an equivalent verified `V1` signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`. One exception is open: `feijoa lsp` refuses to start when two `--root`s offer one module, even a module no checked file imports (#221).
+- Every `V2` file accepted by batch `feijoa check` produces an equivalent verified `V1` signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`.
 
 ---
 
@@ -35,6 +35,8 @@ The surface language `V2` ([`v2-elaborator.md`](v2-elaborator.md)) is a superset
 | Subcommand | Purpose |
 | --- | --- |
 | `feijoa check [OPTIONS] <file.fj>` | Parse, elaborate, validate and kernel-verify `<file.fj>` and its transitive imports. |
+| `feijoa check (--core FILE)... <file.fj>` | The same check, with the core of every module read from a [core file](object-files.md) instead of elaborated. Not stable yet. |
+| `feijoa elaborate [OPTIONS] <file.fj>` | Write the [object files](object-files.md) of one module. It checks nothing. Not stable yet. |
 | `feijoa extract [OPTIONS] --entry <Mod.name> <file.fj>` | Kernel-verify and extract `<Mod.name>` to standalone Lean 4 / native C (or `--verify` `rfl` certificate). With `--run <json-args\|->`, evaluate the extracted entry in process instead and print its result (§4.10, issue #216). |
 | `feijoa resolve [OPTIONS]` | Resolve one module (`--module <Mod>`) or query default roots (`--defaults`) through the exact resolver used by `check`/`extract`/`lsp`. |
 | `feijoa lsp [OPTIONS]` | Run the persistent stdio JSON-RPC 2.0 / LSP 3.17 server. |
@@ -42,8 +44,6 @@ The surface language `V2` ([`v2-elaborator.md`](v2-elaborator.md)) is a superset
 ### 3.2 Exit Codes
 
 Exit codes are part of the stable CLI contract. `feijoa check` computes its status from a typed `CheckOutcome` whose codes are pinned theorems (issue #204, [testing.md §2](../testing.md#2-cli-exit-codes--output-channels)):
-| `feijoa check (--core FILE)... <file.fj>` | The same check, with the core of every module read from a [core file](object-files.md) instead of elaborated. Not stable yet. |
-| `feijoa elaborate [OPTIONS] <file.fj>` | Write the [object files](object-files.md) of one module. It checks nothing. Not stable yet. |
 
 | Exit code | Meaning |
 | --- | --- |
@@ -156,6 +156,10 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
   - Missing: `{"status":"missing","module":"..."}` (exit `1`).
   - Ambiguous across roots: standard error diagnostic (`code: "AMBIGUOUS_MODULE"`, exit `1`).
   - Not a module name: standard error diagnostic (`code: "USAGE_ERROR"`, exit `2`). `<Mod>` must be identifiers separated by `.`, as an `import` writes it, so `../X`, `/abs/X`, `A/B` and empty segments are refused.
+
+### 4.7 (removed)
+
+This section described the disk cache, which [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) removed. The later sections keep their numbers because other documents cite them.
 
 ### 4.8 LSP 3.17
 

@@ -2759,8 +2759,8 @@ example :
       Feijoa.CLI.checkFilesFromCore files core root fuel = .ok report :=
   @Feijoa.CLI.checkFilesFromCore_agrees
 
--- An up-to-date core file names the source in `files`, and for each import that it lists, the
--- interface file that the import's own core file was written with.
+-- An up-to-date core file records the digest of the source in `files`, and for each import that it
+-- lists, the digest of the interface file that the import's own core file was written with.
 example {files : Feijoa.Frontend.ModName → Option (List Char)}
     {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.ObjectFile.CoreFile}
     {m : Feijoa.Frontend.ModName} {f : Feijoa.Frontend.ObjectFile.CoreFile} :
