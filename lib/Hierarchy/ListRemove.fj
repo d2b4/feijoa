@@ -1,0 +1,277 @@
+-- Ported from Quince: theories/Hierarchy/ListRemove.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.List.Theory, lines 558-826, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Removing elements of a list: `drop`, `take`, `remove` and `list_filter`, their lengths and
+-- membership, iterated and commuting `take`, and `take` and `list_filter` on a concatenation.
+-- Quince's `P <-> Q` is a pair of maps.
+
+module Hierarchy.ListRemove
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Lists
+import Hierarchy.ListLength
+
+-- 1. Drop
+
+-- `drop n l` removes the first `n` elements of `l`.
+def drop.{u} {A : U u} (n : Nat) (l : List A) : List A :=
+  match n with
+  | zero => l
+  | succ k => drop k (tail l)
+  end
+
+def drop_0.{u} {A : U u} (l : List A) : drop 0 l = l := <i> l
+
+def drop_1.{u} {A : U u} (l : List A) : drop 1 l = tail l := <i> tail l
+
+theorem drop_nil.{u} {A : U u} (n : Nat) : drop n (nil : List A) = nil :=
+  match n with
+  | zero => <i> nil
+  | succ k => drop_nil k
+  end
+
+theorem drop_length_leq_rec.{u} {A : U u} (l : List A) : Pi (n : Nat) -> leq (length l) n -> drop n l = nil :=
+  match l with
+  | nil => fun n H => drop_nil n
+  | cons a t => fun n =>
+      match n with
+      | zero => fun H => emptyRec _ H
+      | succ k => fun H => drop_length_leq_rec t k H
+      end
+  end
+
+theorem drop_length_leq.{u} {A : U u} (n : Nat) (l : List A) (H : leq (length l) n) : drop n l = nil :=
+  drop_length_leq_rec l n H
+
+theorem length_drop.{u} {A : U u} (n : Nat) (l : List A) : length (drop n l) = sub (length l) n :=
+  match n with
+  | zero => sym (nat_sub_zero_r (length l))
+  | succ k =>
+      match l with
+      | nil => ap (fun (r : List A) => length r) (drop_nil k)
+      | cons a t => length_drop k t
+      end
+  end
+
+def drop_inlist.{u} {A : U u} (n : Nat) (l : List A) (x : A) : InList x (drop n l) -> InList x l :=
+  match n with
+  | zero => fun h => h
+  | succ k =>
+      match l with
+      | nil => fun h => drop_inlist k nil x h
+      | cons a t => fun h => inr (drop_inlist k t x h)
+      end
+  end
+
+-- 2. Take
+
+-- `take n l` keeps the first `n` elements of `l`, and all of them when `leq (length l) n`.
+def take.{u} {A : U u} (n : Nat) (l : List A) : List A :=
+  match n with
+  | zero => nil
+  | succ k =>
+      match l with
+      | nil => nil
+      | cons x t => cons x (take k t)
+      end
+  end
+
+def take_0.{u} {A : U u} (l : List A) : take 0 l = nil := <i> nil
+
+theorem take_nil.{u} {A : U u} (n : Nat) : take n (nil : List A) = nil :=
+  match n with
+  | zero => <i> nil
+  | succ k => <i> nil
+  end
+
+theorem take_length_leq.{u} {A : U u} (n : Nat) (l : List A) : leq (length l) n -> take n l = l :=
+  match n with
+  | zero =>
+      match l with
+      | nil => fun H => <i> nil
+      | cons a t => fun H => emptyRec _ H
+      end
+  | succ k =>
+      match l with
+      | nil => fun H => <i> nil
+      | cons a t => fun H => ap (fun (r : List A) => cons a r) (take_length_leq k t H)
+      end
+  end
+
+theorem length_take.{u} {A : U u} (n : Nat) (l : List A) : length (take n l) = nat_min n (length l) :=
+  match n with
+  | zero => <i> zero
+  | succ k =>
+      match l with
+      | nil => <i> zero
+      | cons a t => ap (fun (m : Nat) => succ m) (length_take k t)
+      end
+  end
+
+def length_take_leq.{u} {A : U u} {n : Nat} (l : List A) : leq (length (take n l)) (length l) :=
+  transport (fun (m : Nat) => leq m (length l)) (sym (length_take n l)) (leq_nat_min_r n (length l))
+
+def take_inlist.{u} {A : U u} (n : Nat) (l : List A) (x : A) : InList x (take n l) -> InList x l :=
+  match n with
+  | zero => fun h => emptyRec _ h
+  | succ k =>
+      match l with
+      | nil => fun h => h
+      | cons a t => fun h =>
+          match h with
+          | inl p => inl p
+          | inr i => inr (take_inlist k t x i)
+          end
+      end
+  end
+
+theorem take_take_min_rec.{u} {A : U u} (n m : Nat) (l : List A) : take n (take m l) = take (nat_min n m) l :=
+  match n with
+  | zero => <i> nil
+  | succ k =>
+      match m with
+      | zero => <i> nil
+      | succ j =>
+          match l with
+          | nil => <i> nil
+          | cons a t => ap (fun (r : List A) => cons a r) (take_take_min_rec k j t)
+          end
+      end
+  end
+
+theorem take_take_min.{u} {A : U u} {m n : Nat} (l : List A) : take n (take m l) = take (nat_min n m) l :=
+  take_take_min_rec n m l
+
+theorem take_comm.{u} {A : U u} {m n : Nat} (l : List A) : take n (take m l) = take m (take n l) :=
+  trans (take_take_min_rec n m l)
+    (trans (ap (fun (k : Nat) => take k l) (nat_min_comm n m)) (sym (take_take_min_rec m n l)))
+
+theorem take_app_rec.{u} {A : U u} (n : Nat) (l1 l2 : List A) : leq n (length l1) -> take n l1 = take n (app l1 l2) :=
+  match n with
+  | zero => fun h => <i> nil
+  | succ k =>
+      match l1 with
+      | nil => fun h => emptyRec _ h
+      | cons a t => fun h => ap (fun (r : List A) => cons a r) (take_app_rec k t l2 h)
+      end
+  end
+
+theorem take_app.{u} {A : U u} {n : Nat} (l1 l2 : List A) (hn : leq n (length l1)) : take n l1 = take n (app l1 l2) :=
+  take_app_rec n l1 l2 hn
+
+-- 3. Remove
+
+-- `remove n l` removes the `n`-th element of `l`.
+def remove.{u} {A : U u} (n : Nat) (l : List A) : List A := app (take n l) (drop (succ n) l)
+
+def remove_0.{u} {A : U u} (l : List A) : remove 0 l = tail l := <i> tail l
+
+theorem remove_length_leq.{u} {A : U u} (n : Nat) (l : List A) (H : leq (length l) n) : remove n l = l :=
+  trans (ap011 (fun (r s : List A) => app r s) (take_length_leq n l H)
+      (drop_length_leq (succ n) l (leq_succ_r (length l) n H)))
+    (app_nil l)
+
+theorem length_remove.{u} {A : U u} (n : Nat) (l : List A) (H : lt n (length l)) :
+    length (remove n l) = pred (length l) :=
+  trans (length_app (take n l) (drop (succ n) l))
+    (trans
+      (ap011 add (trans (length_take n l) (nat_min_l n (length l) (leq_succ_l n (length l) H)))
+        (length_drop (succ n) l))
+      (nat_add_sub_succ n (length l) H))
+
+-- The map of `equiv_inlist_app` from a member of the concatenation, as a definition.
+def inlist_app_cases.{u} {A : U u} (l l2 : List A) (x : A) : InList x (app l l2) -> Sum (InList x l) (InList x l2) :=
+  match l with
+  | nil => fun h => inr h
+  | cons a t => fun h =>
+      match h with
+      | inl p => inl (inl p)
+      | inr i =>
+          match inlist_app_cases t l2 x i with
+          | inl j => inl (inr j)
+          | inr j => inr j
+          end
+      end
+  end
+
+def remove_inlist.{u} {A : U u} (n : Nat) (l : List A) (x : A) (h : InList x (remove n l)) : InList x l :=
+  match inlist_app_cases (take n l) (drop (succ n) l) x h with
+  | inl i => take_inlist n l x i
+  | inr i => drop_inlist (succ n) l x i
+  end
+
+-- 4. Filter
+
+-- One step of `list_filter`: keep `a` when the decision is positive.
+def filter_cons.{u, v} {A : U u} {Q : U v} (a : A) (r : List A) (d : Decidable.{v} Q) : List A :=
+  match d with
+  | inl _ => cons a r
+  | inr _ => r
+  end
+
+-- The elements of `l` that satisfy a decidable predicate.
+def list_filter.{u, v} {A : U u} (l : List A) (P : A -> U v) (dec : Pi (x : A) -> Decidable.{v} (P x)) : List A :=
+  match l with
+  | nil => nil
+  | cons x t => filter_cons x (list_filter t P dec) (dec x)
+  end
+
+def inlist_filter_cons.{u, v} {A : U u} (P : A -> U v) (x a : A) (r t : List A)
+    (ih : (InList x r -> InList x t * P x) * (InList x t * P x -> InList x r)) (d : Decidable.{v} (P a)) :
+    (InList x (filter_cons a r d) -> InList x (cons a t) * P x) *
+      (InList x (cons a t) * P x -> InList x (filter_cons a r d)) :=
+  match d with
+  | inl p =>
+      (fun h => match h with
+        | inl q => (inl q, transport P q p)
+        | inr i => (inr (fst (fst ih i)), snd (fst ih i))
+        end,
+       fun w => match fst w with
+        | inl q => inl q
+        | inr i => inr (snd ih (i, snd w))
+        end)
+  | inr np =>
+      (fun i => (inr (fst (fst ih i)), snd (fst ih i)),
+       fun w => match fst w with
+        | inl q => emptyRec _ (np (transport P (sym q) (snd w)))
+        | inr i => snd ih (i, snd w)
+        end)
+  end
+
+def inlist_filter.{u, v} {A : U u} (l : List A) (P : A -> U v) (dec : Pi (x : A) -> Decidable.{v} (P x)) (x : A) :
+    (InList x (list_filter l P dec) -> InList x l * P x) * (InList x l * P x -> InList x (list_filter l P dec)) :=
+  match l with
+  | nil => (fun h => emptyRec _ h, fun w => fst w)
+  | cons a t => inlist_filter_cons P x a (list_filter t P dec) t (inlist_filter t P dec x) (dec a)
+  end
+
+theorem filter_cons_app.{u, v} {A : U u} {Q : U v} (a : A) (r s : List A) (d : Decidable.{v} Q) :
+    filter_cons a (app r s) d = app (filter_cons a r d) s :=
+  match d with
+  | inl _ => <i> cons a (app r s)
+  | inr _ => <i> app r s
+  end
+
+theorem list_filter_app.{u, v} {A : U u} (l l2 : List A) (P : A -> U v) (dec : Pi (x : A) -> Decidable.{v} (P x)) :
+    list_filter (app l l2) P dec = app (list_filter l P dec) (list_filter l2 P dec) :=
+  match l with
+  | nil => <i> list_filter l2 P dec
+  | cons a t =>
+      trans (ap (fun (r : List A) => filter_cons a r (dec a)) (list_filter_app t l2 P dec))
+        (filter_cons_app a (list_filter t P dec) (list_filter l2 P dec) (dec a))
+  end
+
+-- 5. Examples
+
+theorem drop_example : drop 2 (cons 4 (cons 5 (cons 6 nil))) = cons 6 nil := <i> cons 6 nil
+
+theorem take_example : take 2 (cons 4 (cons 5 (cons 6 nil))) = cons 4 (cons 5 nil) := <i> cons 4 (cons 5 nil)
+
+theorem remove_example : remove 1 (cons 4 (cons 5 (cons 6 nil))) = cons 4 (cons 6 nil) := <i> cons 4 (cons 6 nil)
+
+theorem list_filter_example :
+    list_filter (cons 0 (cons 1 (cons 2 (cons 0 nil)))) (fun (n : Nat) => n = 0) (fun n => nat_dec_paths n 0)
+      = cons 0 (cons 0 nil) :=
+  <i> cons 0 (cons 0 nil)

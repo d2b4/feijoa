@@ -114,46 +114,6 @@ theorem extractFromReport_sound
                           ⟨rfl, hNoPreSound⟩, rfl⟩
                         rw [hCdMod, hCdName]
 
-/-- **End-to-End `V1` File-to-CoreIR Extraction Soundness (8 clauses):** -/
-theorem extractFromFiles_sound
-    {files : ModulePath → Option String} {root : ModulePath} {entry : String}
-    {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
-    {out : ExtractFileOutput}
-    (h : extractFromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out) :
-    ModuleGraphValid (filesToCharMap files) (pathToModName root) out.report.modules ∧
-    (∀ m ∈ out.report.modules, ∃ src, files (modNameToPath m.name) = some src ∧
-      ParsesCharSource src.toList m) ∧
-    SigWf out.report.sig ∧
-    out.entryDecl ∈ out.report.decls ∧
-    parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
-    out.report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
-    ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
-      (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
-    (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
-    (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
-      (out.hasErasedInputPreconds = false →
-        ∀ (xs_host : HostArgs out.prog.sig.inputs) (xs_src : SrcArgs out.prog.sig.inputs),
-          RepArgs xs_src xs_host →
-          ∃ (t_res : Tm 0 0) (B_out : Ty 0 0) (sh_out : EShape),
-            ApplyNoPrecond (.const out.entryDecl.declId []) xs_src t_res ∧
-            sh_out.hasErasedInput = false ∧
-            sh_out.toIR = some out.prog.sig.output.toIR ∧
-            ExtRelSh out.report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
-              (evalArgs out.prog.sig.inputs out.prog.sig.output (out.prog.ir.eval ()) xs_host))) ∧
-    out.leanSource = emitLeanModuleWith
-      { entry := entry
-        assumptions := out.assumptions
-        hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog := by
-  unfold extractFromFiles at h
-  cases hChk : checkFiles files root fuel with
-  | error ferr => rw [hChk] at h; cases h
-  | ok report =>
-      rw [hChk] at h
-      obtain ⟨hGraph, hParse, _, hElab, hSigWf, _⟩ := checkFiles_sound hChk
-      obtain ⟨hRepEq, hR⟩ := extractFromReport_sound hSigWf (fun cd hcd => (hElab cd hcd).1) h
-      rw [← hRepEq] at hGraph hParse
-      exact ⟨hGraph, hParse, hR⟩
-
 /-- **End-to-End Validated `V2` File-to-CoreIR Extraction Soundness (11 clauses, ADR-15):**
     Composes `checkV2Files_sound` and `extractFromReport_sound`, guaranteeing:
     1. Valid acyclic `V2` module graph rooted at `root` (`V2ModuleGraphValid`) parsed from `files` (`ParsesV2CharSource`),

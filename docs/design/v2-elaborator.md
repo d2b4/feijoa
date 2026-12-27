@@ -29,7 +29,6 @@ Inspecting Feijoa's checked `V1` examples ([`examples/NatPaths.fj`](../../exampl
 ```mermaid
 flowchart TD
     Src[".fj Source Files (V1 or V2)"]
-    Strict["--v1-strict\nVerified V1 Pipeline\n(Lexer → Parser → Resolve → Kernel)"]
     V2Parse["V2 Total Lexer & Parser\n(Feijoa/Frontend/V2/Parser.lean)\n→ V2Module + V2MetaEnv"]
     V2Elab["Untrusted Total V2 Elaborator\n(Feijoa/Frontend/V2/Elab.lean)\nMetas, Miller Unif, Match, Tactics\n→ Candidate V1 SModule"]
     Goals["--goals\nReport open ?h holes\n(never returns ok in batch check)"]
@@ -38,17 +37,16 @@ flowchart TD
     V1Core["Verified V1 Resolve + Cubical Kernel\n(Feijoa/Frontend/Resolve.lean)\nElaboratesDecl + SigWf + AssumptionsSound"]
     Ext["Verified V1 Extractor\n(Feijoa/Extract/*)\nextractWith_sound + noPreconds_sound"]
 
-    Src -->|"--v1-strict"| Strict
-    Src -->|"default V2"| V2Parse --> V2Elab
+    Src --> V2Parse --> V2Elab
     V2Elab -->|"--goals"| Goals
     V2Elab -->|"--emit-v1"| EmitV1
     V2Elab --> Val --> V1Core
     V1Core -->|"feijoa extract"| Ext
 ```
 
-### Zero-Trust Escape Hatch (`--emit-v1` + `--v1-strict`)
+### Reading what was checked (`--emit-v1`)
 
-Because `V2` elaborates to canonical `V1` `SModule` declarations, `feijoa check --emit-v1 file.fj` can print the exact elaborated `V1` `.fj` modules, which can then be checked independently by `feijoa check --v1-strict` through the directly verified `V1` `ParsesTokens` + `ElaboratesDecl` + `SigWf` pipeline. Any third party auditing a `V2` proof can verify it without trusting a single line of the `V2` parser or elaborator.
+`feijoa check --emit-v1 file.fj` prints the core module that the kernel checked, with every implicit argument and inferred term written out. It is the statement of record for a reader. Feijoa does not read it back ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)).
 
 ---
 
@@ -62,51 +60,8 @@ Scanning all `V1` files in `examples/` surfaced two real keyword collisions that
 1. **`rec` is NOT a keyword:** `examples/NatAdd.fj`, `examples/NatBase.fj`, `examples/NatPaths.fj`, and `examples/BinNat.fj` bind `rec` as an ordinary induction-hypothesis variable. Structural recursion in `V2` therefore requires no `rec` keyword; recursive self-calls inside `match` on `Nat`/`List` compile automatically to `natRec`/`listRec`.
 2. **`Path` appears in `module Examples.Path` / `import Examples.Path`:** `Path` is parsed contextually in expression head position (when followed by an atom start), preserving `examples/Path.fj` and `examples/NatPaths.fj` verbatim.
 3. **New `V2` keywords:** `let`, `in`, `match`, `return`, `with`, `end`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, and `instance` (none occur as identifiers anywhere in `examples/*.fj`). See [surface-grammar.md §1](surface-grammar.md#1-lexical-structure) for the complete keyword and contextual-keyword tables.
-4. **New `V2` punctuation:** `{`, `}`, `;`, `?` (holes `?h`), `<-` (reverse `rewrite`), and `@f` (explicit-application prefix when followed by an identifier, distinct from postfix path application `p @ r`).
+4. **New `V2` punctuation:** `{`, `}`, `;`, `?` (holes `?h`), `<-` (reverse `rewrite`), and `@f`, which leaves the implicit arguments of a global explicit. After a function, `@` is path application instead, so `@g` as an argument needs parentheses: `f (@g)`.
 5. **Delimiters avoid layout sensitivity:** Both `match ... with | ... end` and `by { tac1; tac2 }` use explicit closing delimiters so nesting inside `split [φ -> t | ψ -> u]` or multi-line agent-generated proofs never suffers from dangling-`|` or indentation ambiguity.
-
-### `V2` Extensions Over `V1` Grammar (Summary; full grammar in [surface-grammar.md](surface-grammar.md))
-
-```ebnf
-Decl       ::= ("def" | "opaque" | "theorem") Ident LevelParams? Param* ":" Expr ":=" Expr
-             | "axiom" Ident LevelParams? Param* ":" Expr
-LevelParams ::= ".{" Ident ("," Ident)* "}"
-
-Param      ::= "(" Ident+ ":" Expr ")"             (* explicit multi-binder *)
-             | "{" Ident+ ":" Expr "}"             (* implicit multi-binder *)
-
-Expr       ::= ArrowExpr                           (* right-assoc: A -> B  ==>  Pi (_ : A) -> B *)
-ArrowExpr  ::= ProdExpr ("->" ArrowExpr)?
-ProdExpr   ::= PathEqExpr ("*" ProdExpr)?          (* right-assoc: A * B   ==>  Sigma (_ : A) * B *)
-PathEqExpr ::= CoreExpr ("=" CoreExpr | "=[" Expr "]" CoreExpr)?
-                                                   (* a = b  ==>  PathP (_. _) a b *)
-                                                   (* a =[A] b  ==>  PathP (_. A) a b *)
-
-CoreExpr   ::= ...all V1 Expr forms (incl. F5–F5c Susp/Trunc/Id/SLvl)...
-             | "Pi" Param+ "->" Expr               (* explicit/implicit multi-binders *)
-             | "Sigma" "(" Ident+ ":" Expr ")" "*" Expr
-             | "fun" LamParam+ "=>" Expr           (* typed or untyped: fun x (y z : A) => ... *)
-             | "Path" Atom Atom Atom               (* Path A a0 a1  ==>  PathP (_. A) a0 a1 *)
-             | "let" Ident (":" Expr)? ":=" Expr "in" Expr
-             | "match" Expr ("return" "(" Ident "." Expr ")")? "with" Branch* "end"
-             | "by" "{" Tactic (";" Tactic)* ";"? "}"
-             | App
-
-LamParam   ::= Ident | "(" Ident+ ":" Expr ")" | "{" Ident+ ":" Expr "}"
-Branch     ::= "|" Pat "=>" Expr
-Pat        ::= "true" | "false"
-             | "zero" | "succ" Ident
-             | "inl" Ident | "inr" Ident
-             | "nil" | "cons" Ident Ident
-             | "base" | "loop" Ident
-             | "north" | "south" | "merid" Ident Ident
-             | "inTrunc" Ident | "squash"
-
-Atom       ::= ...all V1 Atom forms...
-             | "_"                                 (* anonymous metavariable / placeholder *)
-             | "?" Ident                           (* named typed hole; rejected in batch check *)
-             | "@" ModName LevelInst?              (* suppress implicit insertion for global *)
-```
 
 *Note on `_` in binder vs. expression position:* As in `V1`, `_` remains a wildcard binder name in `(_. Nat)`, `(_ _. ...)`, `fun (_ : Nat) => ...`; in expression/motive position (`natRec _ z ...`, `append _ xs ys`), `_` creates a fresh anonymous metavariable in the current `(Ψ, Φ, Γ)` scope.
 
@@ -120,7 +75,7 @@ A subtle soundness hazard in validating an untrusted elaborator is that validati
 
 > **Counterexample (Transparent-`def` Tampering):** Suppose an author writes `def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end` followed by `theorem add_comm (m n : Nat) : add m n = add n m := by { ... }`. If a buggy elaborator silently replaces `add`'s body with `fun (m : Nat) => fun (n : Nat) => zero`, then *both* `add`'s type and `add_comm`'s type still match the author's statements, and `add_comm` trivially checks with `<i> zero`—certifying a completely wrong function!
 
-`V2` closes **both** loopholes cleanly with a two-part verified structural correspondence relation (`Feijoa/Frontend/V2/Validate.lean`, across full `F1`–`F6b`, strictly `[propext, Quot.sound]`, also enforcing `V2Decl.hasNamedHole = false` on all declarations including `theorem`/`opaque` bodies even under untrusted `.fjc` cache hints):
+`V2` closes **both** loopholes cleanly with a two-part verified structural correspondence relation (`Feijoa/Frontend/V2/Validate.lean`, across full `F1`–`F6b`, strictly `[propext, Quot.sound]`, also enforcing `V2Decl.hasNamedHole = false` on all declarations including `theorem`/`opaque` bodies even under untrusted hints):
 
 1. **Declaration-type skeleton validation (`V2ParamsTyMatch`, built on `V2Matches`) — mandatory on ALL declarations (`def`, `opaque`, `theorem`, `axiom`):**
    - Declaration name, `SDeclKind`, module membership, and declaration order must match 1-to-1 (no dropped, reordered, or inserted declarations).
@@ -128,6 +83,7 @@ A subtle soundness hazard in validating an untrusted elaborator is that validati
    - Non-dependent `A -> B` matches `Pi (_ : A') -> B'`; `A * B` matches `Sigma (_ : A') * B'`; `Path A a0 a1` / `a0 =[A] a1` matches `PathP (_. A') a0' a1'`; `a0 = a1` matches `PathP (_. T) a0' a1'` for some kernel-checked carrier `T` (forced up to conversion whenever `a0`/`a1` synthesize).
    - Implicit argument insertion is permitted **only** at positions explicitly declared `.implicit` in `metaEnv` (built deterministically from the verified topological prefix of parsed `V2` module signatures). Explicit arguments, head constants, local variables, constructors, path endpoints, and cofibrations must match structurally.
    - Type-position `El`, universe-code reification (`Nat ↔ cNat l`, `Sum ↔ cSum`, etc.), and `lift^k` wrappers are permitted as explicit structural wrappers around matching subterms.
+   - Universe levels the author writes match by value, not as written (`sLvlEqv`, #471): the elaborator emits levels in normal form, so `U (succ 0)` becomes `U 1`. `sLvlEqv_iff` proves that two levels match exactly when they are equal for every value of the level parameters.
    - Author-written `_` wildcards match any kernel-checked `V1` subterm; `?h` holes and `by { ... }` blocks are **forbidden** in declaration types.
 2. **Computational body skeleton validation (`V2ParamsBodyMatch`, built on `V2Matches`) — mandatory on all term-bodied transparent `def` declarations:**
    - Every transparent `def` written in term syntax (`fun`, `let`, `match`, structural recursion, implicit calls, `El`/`lift`, `_`) has its elaborated `V1` body checked branch-for-branch by `V2ExprMatches`:
@@ -158,8 +114,8 @@ theorem checkV2CharModules_sound
 ```
 
 - `checkV2CharModules_sound` and `checkV2ModMatches_sound` stay strictly within **`[propext, Quot.sound]`** (zero `Classical.choice`, zero `sorryAx`, pinned in `Feijoa/Audit.lean`).
-- The thin `String` wrapper `Feijoa.CLI.checkV2Files_sound` joins the ADR-05 UTF-8 `String` boundary allowlist alongside `checkFiles_sound` and `extractFromFiles_sound`.
-- **Honest `V2` TCB accounting:** Unlike `V1`'s independent `ParsesTokens` inductive grammar, `ParsesV2CharSource cs m` is defined by the total `V2` parser `parseV2Chars cs = .ok m` (ADR-07). Thus `parseV2Chars` sits in the `V2` front-end TCB (guarded by `V1`-compatibility differential tests and bypassable via `--emit-v1` + `--v1-strict`), while the **entire `V2` elaborator, metavariable unifier, `match` compiler, and tactic engine sit 100% OUTSIDE the TCB**!
+- The thin `String` wrapper `Feijoa.CLI.checkV2Files_sound` joins the ADR-05 UTF-8 `String` boundary allowlist alongside `extractV2FromFiles_sound`.
+- **Honest `V2` TCB accounting:** `ParsesV2CharSource cs m` is defined by the total `V2` parser `parseV2Chars cs = .ok m` (ADR-07). Thus `parseV2Chars` sits in the `V2` front-end TCB (guarded by tests), while the **entire `V2` elaborator, metavariable unifier, `match` compiler, and tactic engine sit 100% OUTSIDE the TCB**!
 
 ---
 
@@ -259,14 +215,13 @@ A `by { ... }` block initializes a single goal `?g : (Ψ, Φ, Γ) ⊢ E` (using 
 ## 7. CLI Contract & Diagnostics
 
 ```sh
-feijoa check   [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--timeout-ms N] [--json] [--root DIR]... <file.fj>
-feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]
+feijoa check   [--emit-v1] [--emit-v1-dir DIR] [--goals] [--fuel N] [--max-imports N] [--timeout-ms N] [--json] [--root DIR]... <file.fj>
+feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]
 ```
 
 - **Default mode (`V2`):** Accepts all `V1` and `V2` `.fj` files; runs `V2` parse → `V2` elab → verified `checkV2ModMatches` → verified `V1` `Resolve` + `Kernel` (and `Extract` for `feijoa extract`).
-- **`--v1-strict`:** Bypasses `V2` completely and runs the directly verified `V1` LL(1) parser (`checkFiles` / `extractFromFiles`).
-- **`--emit-v1`:** Emits the elaborated canonical `V1` `.fj` source for the **root module** to stdout (after validation and kernel checking; cannot be combined with `--json` or `--goals`, which fail cleanly with exit `2` `USAGE_ERROR`). For multi-module projects, invoke `--emit-v1` per module as shown in [README.md](../../README.md#quick-start).
-- **`--goals`:** Inspects open `?h` holes and reports each goal's `(Ψ, Φ, Γ)` context, expected type, and span in human or RFC 8259 `--json` format (cannot be combined with `--v1-strict` or `--emit-v1`). Never exits `0` when holes remain (`exit 1` with `status: "goals"` / `UNSOLVED_HOLE`).
+- **`--emit-v1`:** Prints the elaborated core module of the **root module** to stdout, for reading (after validation and kernel checking; cannot be combined with `--json` or `--goals`, which fail cleanly with exit `2` `USAGE_ERROR`). `--emit-v1-dir DIR` writes every module of the import graph.
+- **`--goals`:** Inspects open `?h` holes and reports each goal's `(Ψ, Φ, Γ)` context, expected type, and span in human or RFC 8259 `--json` format (cannot be combined with `--emit-v1`). Never exits `0` when holes remain (`exit 1` with `status: "goals"` / `UNSOLVED_HOLE`).
 - **Exit codes unchanged:** `0` accepted & hole-free, `1` syntax/elab/validation/kernel/extract/hole error, `2` CLI usage or file I/O error (JSON-formatted when `--json` is passed), `3` fuel, `--max-imports` or `--timeout-ms` exhaustion (`TIMEOUT`).
 - **New `V2` diagnostic stage & codes (`Feijoa/CLI/Diagnostics.lean`):** stage `elab` (`OUT_OF_FUEL`, `UNSOLVED_HOLE`, `UNSOLVED_META`, `UNSOLVED_LEVEL_META`, `UNKNOWN_LEVEL_VAR`, `DUPLICATE_LEVEL_PARAM`, `LEVEL_ARITY_MISMATCH`, `META_SCOPE_ESCAPE`, `META_FACE_ESCAPE`, `TACTIC_IN_TRANSPARENT_DEF`, `UNKNOWN_NAME`, `UNKNOWN_QUAL_NAME`, `AMBIGUOUS_NAME`, `UNKNOWN_DIM_VAR`, `NOT_PI`, `NOT_SIGMA`, `NOT_PATH`, `NOT_SUM`, `NOT_LIST`, `NOT_SUSP`, `NOT_TRUNC`, `NOT_ID`, `NOT_QUOT`, `NOT_PUSHOUT`, `NOT_STRUCT`, `UNKNOWN_FIELD`, `AMBIGUOUS_FIELD`, `EXPECTED_TYPE`, `NOT_UNIVERSE`, `CANNOT_INFER`, `BAD_MATCH`, `NON_STRUCTURAL_RECURSION`, `REWRITE_MOTIVE_ILL_TYPED`, `TACTIC_FAILED`) and stage `validate` (`V2_STMT_MISMATCH`, `V2_BODY_MISMATCH`, `UNSOLVED_HOLE` for a named hole (#155), `TACTIC_IN_TRANSPARENT_DEF`, `V2_MODULE_HEADER_MISMATCH`, `V2_DECL_COUNT_MISMATCH`, `V2_MODULE_COUNT_MISMATCH`).
 
@@ -286,12 +241,12 @@ Every `V2` milestone lands paired negative tests in `FeijoaTests/V2.lean` and `t
 | **Non-structural recursion & bad `match`** | Non-decreasing recursive call `f (succ k)` rejected (`NON_STRUCTURAL_RECURSION`); incomplete `match` branches or bad `S1` `loop` boundary rejected | `M5.3` |
 | **Holes & HoTT-unsafe `rewrite`** | Batch `feijoa check` rejects any `?h` hole (`UNSOLVED_HOLE`, exit `1`); `rewrite` attempting to eliminate a self-loop `p : a = a` via UIP/K fails cleanly (`REWRITE_MOTIVE_ILL_TYPED` / `TYPE_MISMATCH`) | `M5.4` |
 | **Universe-polymorphism levels & validation (`F5b`)** | Unsolved phantom level meta (`UNSOLVED_LEVEL_META`), duplicate level params (`DUPLICATE_LEVEL_PARAM`), unknown level vars (`UNKNOWN_LEVEL_VAR`), and level arity mismatch (`LEVEL_ARITY_MISMATCH`) rejected; plus 7 adversarial kernel-valid universe-tampering regressions (`decl.levelParams` tampering, `U l` / `cBase l` / `const.{ls}` / `cU` / `rec` level tampering, `V2_STMT_MISMATCH`/`V2_BODY_MISMATCH`) | `M6.8` / `M6.9` |
-| **Swan's `Id` & validation (`F5c`)** | Non-`Id` targets (`NOT_ID`) and non-constant `idIn φ p` (`BAD_ID_CONSTANT`) rejected in both `V2` and `--v1-strict`; plus 6 adversarial kernel-valid `Validate.lean` bypass regressions (`Id` endpoint swap, `cId` tampering, `idIn` cofibration swap, `idRec` branch tampering, `coeId` dim swap, `let`-shadowing through `idRec`, `40d`–`40i`) | `M6.13` / `M6.14` |
-| **Set Quotients & validation (`F6a`)** | Non-`Quot` targets (`NOT_QUOT`) and `quotEq` boundary mismatches rejected in both `V2` and `--v1-strict`; plus 10 adversarial kernel-valid `Validate.lean` bypass regressions (`Quot`/`cQuot` swapped relation binders, `quotIn`/`quotEq`/`quotTrunc`/`quotRec`/`coeQuot` tampering, zeta-`let` capture under `Quot`/`quotRec`/`coeQuot` binders, `FeijoaTests/V2.lean` §51c) and 4 `tests/alpha_invariance.py` templates | `M10.2` |
-| **Homotopy Pushouts & validation (`F6b`)** | Non-`Pushout` targets (`NOT_PUSHOUT`) and `glueP` boundary mismatches rejected in both `V2` and `--v1-strict`; plus 10 adversarial kernel-valid `Validate.lean` bypass regressions (`Pushout`/`cPushout` swapped span maps, `inlP`→`inrP`, explicit & short `glueP` tampering, `pushoutRec` branch & binder tampering, `coePushout` direction swap, zeta-`let` capture under `pushoutRec` & `coePushout` binders, `FeijoaTests/V2.lean` §54c) and 5 `tests/alpha_invariance.py` templates | `M10.4b` |
+| **Swan's `Id` & validation (`F5c`)** | Non-`Id` targets (`NOT_ID`) and non-constant `idIn φ p` (`BAD_ID_CONSTANT`) rejected; plus 6 adversarial kernel-valid `Validate.lean` bypass regressions (`Id` endpoint swap, `cId` tampering, `idIn` cofibration swap, `idRec` branch tampering, `coeId` dim swap, `let`-shadowing through `idRec`, `40d`–`40i`) | `M6.13` / `M6.14` |
+| **Set Quotients & validation (`F6a`)** | Non-`Quot` targets (`NOT_QUOT`) and `quotEq` boundary mismatches rejected; plus 10 adversarial kernel-valid `Validate.lean` bypass regressions (`Quot`/`cQuot` swapped relation binders, `quotIn`/`quotEq`/`quotTrunc`/`quotRec`/`coeQuot` tampering, zeta-`let` capture under `Quot`/`quotRec`/`coeQuot` binders, `FeijoaTests/V2.lean` §51c) and 4 `tests/alpha_invariance.py` templates | `M10.2` |
+| **Homotopy Pushouts & validation (`F6b`)** | Non-`Pushout` targets (`NOT_PUSHOUT`) and `glueP` boundary mismatches rejected; plus 10 adversarial kernel-valid `Validate.lean` bypass regressions (`Pushout`/`cPushout` swapped span maps, `inlP`→`inrP`, explicit & short `glueP` tampering, `pushoutRec` branch & binder tampering, `coePushout` direction swap, zeta-`let` capture under `pushoutRec` & `coePushout` binders, `FeijoaTests/V2.lean` §54c) and 5 `tests/alpha_invariance.py` templates | `M10.4b` |
+| **Levels compared by value (#471)** | Equal levels written differently accepted (`U (succ 0)`, `U (max u 0)`, `g.{succ 0}`); a kernel-valid `V1` whose level has another value rejected (`V2_STMT_MISMATCH`/`V2_BODY_MISMATCH`); the comparison agrees with evaluation on small levels (`FeijoaTests/V2/LevelEquality.lean`) | #471 |
 | **Named Structures & validation (`M10.3`)** | Non-structure/plain-`Sigma` targets (`NOT_STRUCT`), unknown fields (`UNKNOWN_FIELD`), ambiguous diamond fields (`AMBIGUOUS_FIELD`), wildcard/duplicate/colliding params or fields rejected; plus 10 adversarial kernel-valid `Validate.lean` bypass regressions (wrong field, dropped `.field`, forged ambiguous diamond, raw `fst`, wrong receiver, statement tampering, swapped projection body, zeta-`let` capture under `.field`, unqualified local capture of `S_field`, skipped parent chain step, `FeijoaTests/V2.lean` §52c) and 5 `tests/alpha_invariance.py` templates | `M10.3` |
 | **Sections (`M10.3s`)** | Proof mentioning an un-included section `variable` (`UNKNOWN_NAME`) or `universe` (`UNKNOWN_LEVEL_VAR`) cannot alter a statement (also proved as `expandSectionDecl_body_irrelevant`); `include` never leaks past `end`; mismatched `section Foo ... end Bar`, unclosed `section`, unknown `include`, wildcard/duplicate/shadowing section variables/universes rejected (`FeijoaTests/V2.lean` §53, `tests/boundaries.sh`, `tests/alpha_invariance.py`) | `M10.3s` |
-| **`V1` strict isolation** | `feijoa check --v1-strict` rejects `V2`-only syntax (`let`, `match`, `by`, `{A : U 0}`, `structure`, `section`) cleanly while accepting all `examples/*.fj` and all `--emit-v1` outputs | `M5.1` / `M5.5` / `M6.9` / `M6.14` / `M10.2` / `M10.3` / `M10.3s` / `M10.4b` |
 
 ---
 
@@ -320,6 +275,6 @@ The owner set the order of these on 2026-11-26. The preferences behind them are 
    - Property structures (`IsPreorder`–`IsLattice`, `IsSemigroup`–`IsRing`, proved `isProp`) and data-carrying structures (`Magma`, `Poset`) share one `structure` declaration form; operation classes (`BinOp`, `UnOp`, `Plus`) are plain `def`s.
    - A structure that a carrier can carry twice (`Nat` carrying `natAddMonoid : IsMonoid add 0` and `natMulMonoid : IsMonoid mul 1`) takes its operations as parameters, keeping both distinct without a search rule.
 3. **Sections (`M10.3s`; landed).** `section [Name]`, `universe`, `variable`, `include`, and `end [Name]` live purely in `Feijoa/Frontend/V2/Section.lean` and `Parser.lean` (`Validate.lean` and the verified `V1` kernel are completely unchanged). After module-aware dot disambiguation (`rewriteKnownModItems`), `expandSectionItems` expands each declaration (including `structure`s inside sections) by prepending the active section variables mentioned in its signature or named by `include`, transitively closed under the variables their types mention, in the exact order declared, followed by the declaration's own parameters (and analogously for section `universe`s). Five specification theorems are proved strictly within `[propext, Quot.sound]` and pinned in `Feijoa/Audit.lean`: `selectSectionVars_sublist`, `selectSectionVars_direct_mem`, `selectSectionVars_dep_mem`, `expandSectionDecl_spec`, and `expandSectionDecl_body_irrelevant` (proving statically that changing a proof/body can never alter a statement). Section abbreviations remain a separate follow-up (requiring a binder-hygiene row because they expand to `let`).
-4. **Selective, hiding, qualified & aliased import controls (`Phase 11.4`; landed).** `import [qualified] Mod [as Alias] [(a, b) | hiding (a, b)]` uses contextual keywords in `Parser.lean` (`qualified`/`as`/`hiding` stay ordinary identifiers outside `import` headers), rejects conflicting aliases via `buildModAliasesChecked` (proved deterministic in `buildModAliasesChecked_consistent`), and rewrites aliases canonically across `.qvar`, `@Alias.decl`, `.proj`, tactics, and `structure ... extends`. `Validate.lean` (`varVisibleUnqual`, `varResolvesToImport`, `varQual`, `noImpVarQual`, `globalAppQual`) and `Binding.lean` (`v2Matches_preserves_binding`) prevent tampered `.fjc` hints from smuggling hidden/qualified names or hijacking local/current-module references; four `[propext]` specification theorems (`resolveMetaUnqual_curMod_wins`, `resolveMetaUnqual_uniqueImport_sound`, `resolveMetaUnqual_blocked_never_unique`, `allowsImportName_all_qualified`) plus `buildModAliasesChecked_consistent` are pinned in `Feijoa/Audit.lean`, with zero `V1` kernel changes.
+4. **Selective, hiding, qualified & aliased import controls (`Phase 11.4`; landed).** `import [qualified] Mod [as Alias] [(a, b) | hiding (a, b)]` uses contextual keywords in `Parser.lean` (`qualified`/`as`/`hiding` stay ordinary identifiers outside `import` headers), rejects conflicting aliases via `buildModAliasesChecked` (proved deterministic in `buildModAliasesChecked_consistent`), and rewrites aliases canonically across `.qvar`, `@Alias.decl`, `.proj`, tactics, and `structure ... extends`. `Validate.lean` (`varVisibleUnqual`, `varResolvesToImport`, `varQual`, `noImpVarQual`, `globalAppQual`) and `Binding.lean` (`v2Matches_preserves_binding`) prevent tampered hints from smuggling hidden/qualified names or hijacking local/current-module references; four `[propext]` specification theorems (`resolveMetaUnqual_curMod_wins`, `resolveMetaUnqual_uniqueImport_sound`, `resolveMetaUnqual_blocked_never_unique`, `allowsImportName_all_qualified`) plus `buildModAliasesChecked_consistent` are pinned in `Feijoa/Audit.lean`, with zero `V1` kernel changes.
 5. **Instance arguments ([ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower)).** A third binder form, methods and `instance` declarations, with one operator table proposed. The search runs in the untrusted elaborator, and a verified check limits what an instance slot may hold. The rules, the slot check and what each stage covers are in [instance-args.md](instance-args.md); ADR-19 records the decision and its status. Operators were not trialled, and which token is multiplication is still open, since `A * B` is the product of types today.
 6. **Not planned now (ADR-18).** Module types, functors, canonical structures, instance priorities, coercions and user-defined notation.

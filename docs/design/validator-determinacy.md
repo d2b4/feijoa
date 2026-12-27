@@ -8,7 +8,7 @@
 - **#154.** `V2Matches.proj` lets the `V1` side pick any structure whose field has the right name and arity. Two structures with the same field types in the same order have convertible carriers, so the kernel accepts `Pair2_val` where the source means `Pair1_val`.
 - **#225.** At an implicit argument, any kernel-accepted term matches. When the types do not determine the argument, a forged cache hint chose it, and a source that batch rejects checked.
 
-Forged cache objects reached both gaps, and a third: a projection steered by an imported module's forged types. The command-line route is closed (ADR-16, 2026-12-04): the verified `--cache-dir` check reads no hints, and `--trust-cache` reads cached objects only for the modules it trusts. Both issues stay open, because the relation is unchanged and an elaborator bug could use the same freedom. That is why this work matters: forged files are out of scope ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)), but the validator is the check on the elaborator.
+Forged cache objects reached both gaps, and a third: a projection steered by an imported module's forged types. The command-line route is closed (ADR-16, 2026-12-04): no command reads hints, and the disk cache was removed on 2026-12-27. Both issues stay open, because the relation is unchanged and an elaborator bug could use the same freedom. That is why this work matters: forged files are out of scope ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)), but the validator is the check on the elaborator.
 
 ## What `V2Matches` leaves free today
 

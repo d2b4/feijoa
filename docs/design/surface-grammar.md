@@ -2,7 +2,7 @@
 
 This document is the authoritative lexical and concrete-syntax reference for Feijoa's **surface language** (`.fj`, called `V2` in the code). It matches [`Feijoa/Frontend/Lexer.lean`](../../Feijoa/Frontend/Lexer.lean), [`Feijoa/Frontend/V2/Lexer.lean`](../../Feijoa/Frontend/V2/Lexer.lean), and [`Feijoa/Frontend/V2/Parser.lean`](../../Feijoa/Frontend/V2/Parser.lean) across fragments `F1`–`F6b`.
 
-For semantics and typing rules of the underlying core calculus, see [rule-sheet.md](rule-sheet.md). For authoring idioms, elaboration rules, tactics, and diagnostics, see [guide.md](../guide.md) and [v2-elaborator.md](v2-elaborator.md). For the core (`V1`) text form (no longer frozen; [ADR-27](../decisions/adr-27-core-language-not-a-target.md)), see [language.md](language.md).
+For semantics and typing rules of the underlying core calculus, see [rule-sheet.md](rule-sheet.md). For authoring idioms, elaboration rules, tactics, and diagnostics, see [guide.md](../guide.md) and [v2-elaborator.md](v2-elaborator.md). Feijoa also prints modules in its core language (`--emit-v1`) but does not read that text back ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)); [language.md](language.md) describes it.
 
 ## 1. Lexical structure
 
@@ -186,7 +186,16 @@ AtomBase      ::= "Empty" | "Unit" | "Bool" | "Nat" | "S1"
                 | "(" Expr ")"                    (* grouping *)
 ```
 
-Note on dotted names vs. `.field` projections: for an identifier head `x.y.z`, the parser reads `ModName` (`x.y.z`) before an optional `.{...}` level instantiation, and only subsequent `.Ident` segments after `.{...}` or after any other atom (`(e).f`, `x.{0}.f`) parse directly as `.proj` nodes; during elaboration, dotted names whose prefix is a local variable or expression resolve as `.field` projections.
+**`@` after a function.** In `AppTail`, `@` always starts a path application, so the parser reads `f @g` as `f @ g`, with `g` a dimension. To pass a global with its implicit arguments left explicit, write parentheses: `f (@g)`. The `"@" ModName` form of an atom is read only where no function comes before it: at the head of an application, or directly after a keyword that takes atoms, as in `succ @g`.
+
+**Dotted names and `.field`.** The parser reads `x.y.z`, and an optional `.{...}` after it, as one name. A `.Ident` after that `.{...}`, or after any other atom, is a projection at once: `(e).f`, `x.{0}.f`.
+
+Once it has read the whole module, `rewriteKnownModItems` decides what each dotted name without `@` means:
+- If the current module, an imported module or an import alias is a proper prefix of the name, the longest such prefix is the module. The next segment is the declaration, and any segments after it are projections.
+- Otherwise the first segment is an unqualified name and the rest are projections.
+- A name with `.{...}` is never split into projections this way.
+
+Local variables play no part. Where `x` is both a module or alias and a local variable, `x.f` is the declaration `f` of the module.
 
 ## 5. `match` patterns and `by { ... }` tactics
 

@@ -3,14 +3,14 @@ import Feijoa.Frontend.AST
 /-!
 # Canonical `V1` Pretty-Printer (`Feijoa.Frontend.V2.PrettyV1`)
 
-Renders elaborated canonical `V1` `SModule` AST back to `V1` `.fj` source text for
-`feijoa check --emit-v1` and `.fjc` cache `v1Source` serialization.
+Renders an elaborated core `SModule` as text for a reader (`feijoa check --emit-v1`), and core
+expressions for goals and diagnostics. Feijoa does not read this text back.
 
 Internally factors through pure `List Char` and `V1EmitItem` (`TokKind` + ASCII whitespace)
 using linear-time difference-list accumulators (`0` `String.toList`, `0` `Classical.choice`,
-ADR-05). `Feijoa.Frontend.V2.PrettyV1Sound` proves `parseChars_prettySModuleChars` (`#150`):
-for every `SModule` satisfying `PrettyWf`, `parseChars (prettySModuleChars m)` succeeds and
-recovers `m` up to source positions (`eraseModSpans`).
+ADR-05). That the text shows the module it was printed from is tested, not proved:
+`FeijoaTests/V2/Recent.lean` reads printed modules back with the test-only reader
+`FeijoaTests/CoreText.lean` and compares them up to source positions.
 -/
 
 namespace Feijoa.Frontend.V2
@@ -156,8 +156,9 @@ def prettySDeclWf (d : SDecl) : Bool :=
   | .defDecl, some b | .opaqueDecl, some b | .theoremDecl, some b => prettySExprWf b
   | _, _ => false
 
-/-- Syntactic well-formedness predicate guaranteeing `prettySModuleChars m` round-trips
-    through `parseChars` (`parseChars_prettySModuleChars`, `#150`). -/
+/-- Whether `m` can be printed faithfully: every name in it is one identifier token, and every
+    declaration has a body exactly when its kind calls for one. `prettySModuleChecked` refuses
+    the rest. -/
 def PrettyWf (m : SModule) : Bool :=
   validV1ModName m.name &&
   m.imports.all (fun p => validV1ModName p.2) &&
@@ -704,6 +705,12 @@ def prettySDecl (d : SDecl) : String :=
 
 def prettySModule (m : SModule) : String :=
   String.ofList (prettySModuleChars m)
+
+/-- `prettySModule m`, refused when `PrettyWf m` is false: the text would show a
+    reader something other than `m`. -/
+def prettySModuleChecked (m : SModule) : Except String String :=
+  if PrettyWf m then .ok (prettySModule m)
+  else .error s!"module '{ppModName m.name}' cannot be printed faithfully: a name in it is not an identifier, or a declaration's body does not fit its kind"
 
 def prettySModules (mods : List SModule) : String :=
   String.intercalate "\n" (mods.map prettySModule)

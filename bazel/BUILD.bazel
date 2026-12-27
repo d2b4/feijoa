@@ -1,6 +1,13 @@
+load("//bazel/cache:python_test.bzl", "python_test")
 load(":buildifier.bzl", "bazel_files")
 
 bazel_files()
+
+python_test(
+    name = "profile_summary_test",
+    src = "profile_summary_test.py",
+    data = ["profile_summary.py"],
+)
 
 [
     config_setting(

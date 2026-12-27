@@ -143,9 +143,9 @@ with tempfile.TemporaryDirectory() as tmp:
         expect_fail(run_gate4(troot, make_audit_out()),
                     f"Main.lean calls entry point '{sibling}' with no theorem in PRODUCTION_ENTRY_THEOREMS",
                     f"unpinned extract --run sibling {sibling}")
-    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesWithHintsStrict\n")
-    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'checkV2FilesWithHintsStrict'",
-                "verified cached check calls a hinted checker (#154, #225)")
+    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := V2.checkV2CharModulesWithHintsStrict\n")
+    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",
+                "the command line calls a hinted checker (#154, #225)")
     (troot / "Main.lean").write_text(orig_main + '\ndef planted (f : String) := (f == "--x", V2.checkV2CharModulesWithHintsStrict)\n')
     expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",
                 "hinted Char-level checker after a string holding --")
@@ -166,10 +166,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 2c. Gate [4/7] negative: the pin for a production or LSP entry point is removed from the audit file
     orig_audit0 = (troot / "Feijoa/Audit.lean").read_text()
-    assert "Feijoa.CLI.checkV2FilesTrusted files" in orig_audit0
+    assert "Feijoa.CLI.checkV2Files files" in orig_audit0
     (troot / "Feijoa/Audit.lean").write_text(
-        orig_audit0.replace("Feijoa.CLI.checkV2FilesTrusted files", "Feijoa.CLI.somethingElse files"))
-    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkV2FilesTrusted",
+        orig_audit0.replace("Feijoa.CLI.checkV2Files files", "Feijoa.CLI.somethingElse files"))
+    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkV2Files",
                 "production entry point without its own pin")
     assert "Feijoa.LSP.analyzeDocument disk" in orig_audit0
     (troot / "Feijoa/Audit.lean").write_text(
@@ -177,10 +177,10 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.LSP.analyzeDocument",
                 "LSP entry point without its own pin")
     # Every pin stating a property of `runExtracted` goes: the generic `runExtracted_ok` pin and the
-    # two composed with the extraction theorems (issue #386). `\b` keeps `runExtracted_ok` and the
-    # composed theorems' own names, which do not state a property of the function.
+    # one composed with the extraction theorem (issue #386). `\b` keeps `runExtracted_ok` and the
+    # composed theorem's own name, which do not state a property of the function.
     run_re = re.compile(r"Feijoa\.CLI\.runExtracted\b")
-    assert len(run_re.findall(orig_audit0)) >= 3
+    assert len(run_re.findall(orig_audit0)) >= 2
     (troot / "Feijoa/Audit.lean").write_text(run_re.sub("Feijoa.CLI.somethingElse", orig_audit0))
     expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.runExtracted",
                 "extract --run entry point without its own pin")
@@ -268,17 +268,6 @@ with tempfile.TemporaryDirectory() as tmp:
         "theorem ok'' : 0 = 0 := rfl\n"
     )
     expect_ok(run_gate5(troot), "Gate 5 baseline")
-
-    # 6b. Gate [5/7] negative: a verdict script (library gate, agent tools) that passes the
-    #     trust-cache flag would report a cached result as checked (issue #57).
-    for rel in ("scripts/verify_lib.py", "tools/feijoa-mcp.py"):
-        planted = troot / rel
-        planted.parent.mkdir(parents=True, exist_ok=True)
-        planted.write_text('cmd = ["feijoa", "check", "--cache-dir", d, "--trust' + '-cache", f]\n')
-        expect_fail(run_gate5(troot), "verdict script mentions", f"trust-cache flag in {rel}")
-        planted.write_text('cmd = ["feijoa", "check", "--cache-dir", d, f]\n')
-        expect_ok(run_gate5(troot), f"{rel} without the trust-cache flag")
-        planted.unlink()
 
     # 7. Gate [5/7] negative: every banned keyword / compiler escape hatch
     bad_snippets = [

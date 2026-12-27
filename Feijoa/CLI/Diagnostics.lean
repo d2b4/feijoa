@@ -1,3 +1,4 @@
+import Feijoa.Frontend.V2.PrettyV1
 import Feijoa.CLI.Json.Defs
 import Feijoa.Frontend.V2.Lower.Defs
 import Feijoa.Extract.Residualize.BaseDefs
@@ -76,7 +77,6 @@ def Severity.render : Severity → String
 
 inductive DiagStage where
   | cli
-  | cache
   | lex
   | parse
   | imports
@@ -89,7 +89,6 @@ inductive DiagStage where
 
 def DiagStage.render : DiagStage → String
   | .cli => "cli"
-  | .cache => "cache"
   | .lex => "lex"
   | .parse => "parse"
   | .imports => "import"
@@ -136,8 +135,7 @@ def Diagnostic.exitCode (d : Diagnostic) : UInt32 :=
 /-- The outcome of one `feijoa check` run (issue #204); not the kernel's
     `Feijoa.Kernel.CheckOutcome`. `Main.lean` exits the `check` command through
     `CheckOutcome.exitCode`, including on a timeout, an unhandled exception or output that could
-    not be flushed. An acceptance may carry warnings, such as `CACHE_WRITE_FAILED`; open goals
-    under `--goals` are a rejection. -/
+    not be flushed. Open goals under `--goals` are a rejection. -/
 inductive CheckOutcome where
   | accepted
   | rejected
@@ -899,33 +897,23 @@ def Diagnostic.renderJson (d : Diagnostic) (extra : String := "") : String :=
     extra ++
   "}"
 
-/-- Human success report. `trusted` names the modules `--trust-cache` counted as checked without
-    checking them; the header and each of their declarations say so. -/
-def renderCheckReportHuman (report : CheckCharReport) (trusted : List String := []) : String :=
-  let nMods := report.modules.length
+/-- Human success report. -/
+def renderCheckReportHuman (report : CheckCharReport) : String :=
   let header :=
-    if trusted.isEmpty then
-      s!"ok: checked {nMods} module(s), {report.decls.length} declaration(s)"
-    else
-      s!"ok: checked {nMods - trusted.length} of {nMods} module(s), {report.decls.length} " ++
-      s!"declaration(s); trusted from the cache without checking (--trust-cache): " ++
-      String.intercalate ", " trusted
+    s!"ok: checked {report.modules.length} module(s), {report.decls.length} declaration(s)"
   let lines := report.decls.map fun cd =>
     let qname := s!"{modNameToString cd.mod}.{nameToString cd.source.name}"
     let kind := declKindToString cd.source.kind
     let assumps :=
       if cd.assumptions.isEmpty then "[]"
       else "[" ++ String.intercalate ", " (cd.assumptions.map (lookupDeclLabel report.decls)) ++ "]"
-    let mark := if trusted.contains (modNameToString cd.mod) then " [trusted]" else ""
-    s!"  {kind} {qname} (assumptions: {assumps}){mark}"
+    s!"  {kind} {qname} (assumptions: {assumps})"
   String.intercalate "\n" (header :: lines)
 
-/-- JSON success report. With `trusted = some ms` (any run under `--trust-cache`) it carries
-    `"trustedModules": ms`, the modules counted as checked without checking them. `extra` is
-    appended verbatim after the last field; it is empty or starts with `,` (`--stats`, #125). -/
+/-- JSON success report. `extra` is appended verbatim after the last field; it is empty or starts
+    with `,` (`--stats`, #125). -/
 def renderCheckReportJson (report : CheckCharReport)
-    (sources : List (String × String) := []) (trusted : Option (List String) := none)
-    (extra : String := "") : String :=
+    (sources : List (String × String) := []) (extra : String := "") : String :=
   let modsJson := "[" ++ String.intercalate "," (report.modules.map (fun m => jsonStr (modNameToString m.name))) ++ "]"
   let sourcePairs := report.modules.filterMap fun m =>
     let mp := modNameToString m.name
@@ -946,9 +934,6 @@ def renderCheckReportJson (report : CheckCharReport)
     s!"\"modules\":{modsJson}," ++
     s!"\"sources\":{sourcesJson}," ++
     s!"\"declarations\":{declsJson}" ++
-    (match trusted with
-     | some ms => ",\"trustedModules\":[" ++ String.intercalate "," (ms.map jsonStr) ++ "]"
-     | none => "") ++
     extra ++
   "}"
 

@@ -6,7 +6,7 @@
 
 ## Result
 
-Five files are ported, reviewed against their kernel-level statements, and accepted with `assumptions: []` on every declaration. The four Nat and combinatorics files took 0.78–1.34 Feijoa lines per Rocq line and 11–23 ms per declaration to check. The fifth, `SyntheticHomotopy/EckmannHiltonSquares.v`, took 2.03 lines per Rocq line and about 24 seconds per declaration: one check of the file takes 900 s. The library gate checks every module several times (below), so with this file it would take well over an hour, against the 10-minute stop threshold. **The stop condition on the gate's time fired, and the pilot stopped after file 5**, as PLAN.md says. Its cause is a kernel cost, filed as defect [`D17`](../capability-map.md#4-open-defects): check time grows with the length of the context and the size of the variables' types, and the Eckmann-Hilton statements carry up to sixteen implicit paths whose types are other paths. No other stop condition fired.
+Five files are ported, reviewed against their kernel-level statements, and accepted with `assumptions: []` on every declaration. The four Nat and combinatorics files took 0.78–1.34 Feijoa lines per Rocq line and 11–23 ms per declaration to check. The fifth, `SyntheticHomotopy/EckmannHiltonSquares.v`, took 2.03 lines per Rocq line and about 24 seconds per declaration: one check of the file takes 900 s. The library gate checks every module several times (below), so with this file it would take well over an hour, against the 10-minute stop threshold. **The stop condition on the gate's time fired, and the pilot stopped after file 5**, as PLAN.md says. Its cause is a kernel cost, filed as defect [`D17`](../defect-history.md): check time grows with the length of the context and the size of the variables' types, and the Eckmann-Hilton statements carry up to sixteen implicit paths whose types are other paths. No other stop condition fired.
 
 ## Files
 
@@ -147,7 +147,7 @@ theorem middle_unit.{u} {A : U u} (M : Monoid A) (x y : A) :
 | `D10` `--fuel` bounds depth, not work; numerals are unary, so `1024` exhausts the default fuel | hit by file 2 | known before the pilot |
 | `D13` `a = b` rejected as the value of a type-valued definition | hit by file 3 | known before the pilot; `Path X a b` written instead |
 
-Details and reproductions are in [docs/capability-map.md §4](../capability-map.md#4-open-defects).
+Details and reproductions are in [docs/defect-history.md](../defect-history.md).
 
 ## Conventions that changed during the pilot
 
