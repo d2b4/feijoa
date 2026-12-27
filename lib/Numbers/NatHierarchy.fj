@@ -11,8 +11,10 @@
 -- they compute to. `Funext` is dropped (Feijoa proves it), so `istightapart_nat` takes no argument.
 -- `of_nat_unique` and `of_nat_unique_hom` take the operations their proofs use, which do not
 -- include the semiring, as Rocq's section generalizes them. `A <-> B` is a pair of maps.
--- `Definition` and `Global Instance` are `def`, `Qed` and an `Example` are `theorem`. Helper written
--- for Feijoa: `nat_sub_leq_zero` (one direction of Coq-HoTT's `equiv_nat_sub_leq`).
+-- `Definition` is `def`, and a `Lemma` closed by `Qed` and an `Example` are `theorem`. The five
+-- structures, from `iscommutativemonoid_plus_nat` to `isstrictorder_nat`, are closed by `Qed` in
+-- Quince and unfold here, because a declared instance has no opaque form. Helper written for
+-- Feijoa: `nat_sub_leq_zero` (one direction of Coq-HoTT's `equiv_nat_sub_leq`).
 
 module Numbers.NatHierarchy
 

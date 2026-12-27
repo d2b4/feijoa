@@ -80,4 +80,4 @@ Each row is one run on the same machine with the same `feijoa` program. The time
 
 ## 5. What comes next
 
-The next development is the owner's choice. Three candidates are on record and none is approved: analysis up to the intermediate value theorem, univalent categories (both from the plan that proposed this stage), and the 16 constructive-reals files that the [`M12.4` report](m12-4-dedekind-reals.md#7-recommendation-port-the-excluded-files-next) recommends. For programs, a library function that extracts as it stands would need the refusal of §4 understood first.
+The next development is the owner's choice. When this report was written, three candidates were on record and none was approved ([PLAN.md](../../PLAN.md) has the current state): analysis up to the intermediate value theorem, univalent categories (both from the plan that proposed this stage), and the 16 constructive-reals files that the [`M12.4` report](m12-4-dedekind-reals.md#7-recommendation-port-the-excluded-files-next) recommends. For programs, a library function that extracts as it stands would need the refusal of §4 understood first.
