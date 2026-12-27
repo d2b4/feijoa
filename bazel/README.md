@@ -38,6 +38,25 @@ This builds with Bazel and then runs `scripts/verify.sh` as it stands. The gates
 
 Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bin`. Bazel leaves out of `.bazel/bin` the files that it only found in a cache, and keeps there the outputs of deleted sources.
 
+## Shared cache
+
+[cache/relay.py](cache/relay.py) lets CI and cloud workers share finished steps through S3. The weekly run of [bazel.yml](../.github/workflows/bazel.yml) on `main` fills it. **Workers do not use it yet.** Put it before the Bazel command:
+
+```sh
+FEIJOA_CACHE=worker python3 bazel/cache/relay.py bash scripts/bazel.sh test --remote_download_outputs=minimal //...
+```
+
+| `FEIJOA_CACHE` | Reads | Writes |
+| --- | --- | --- |
+| `worker` | what CI on `main` and other workers built | the workers' area |
+| `ci-main` | what CI on `main` built | `main`'s area |
+| `read` | what CI on `main` built | nothing |
+| unset | nothing: the command runs unchanged | nothing |
+
+Before a merge, `verify.yml` must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits. Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
+
+The [design](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) in `danblick` has the reasons, the measurements and the AWS setup.
+
 ## How it works
 
 - **[lean/extensions.bzl](lean/extensions.bzl)** downloads the Lean release that `lean-toolchain` names, pinned by hash in [lean/versions.bzl](lean/versions.bzl). A Lean upgrade needs its hashes added there.
