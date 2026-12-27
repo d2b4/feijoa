@@ -53,8 +53,17 @@ alias(
     actual = ":Feijoa.Audit",
 )
 
+# The program exists only if Lean accepted the proofs that its checker is sound. Main does not import
+# them, so nothing else would make a build of the program, or of a .fj module, fail with them.
 lean_binary(
     name = "feijoa",
+    main = ":Main",
+    proofs = [":Feijoa.Audit"],
+)
+
+# The same program without waiting for the proofs, for trying out a change to the checker.
+lean_binary(
+    name = "feijoa-unproved",
     main = ":Main",
 )
 

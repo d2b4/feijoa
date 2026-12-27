@@ -8,6 +8,7 @@ This is Feijoa's only build, with rules written for this repository. The check b
 
 ```sh
 bazel build //:feijoa                        # the program: .bazel/bin/bin/feijoa
+bazel build //:feijoa-unproved               # the same, without waiting for the proofs that its checker is sound
 bazel build //:Feijoa.Kernel.Conv            # one module and what it imports
 bazel test //...                             # everything: Lean, unit tests, audits, every .fj module of lib/ and examples/, extraction
 bazel build //examples:Surface.LoopSpace          # check one .fj module; //lib:modules checks the library

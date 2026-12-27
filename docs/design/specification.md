@@ -143,13 +143,13 @@ Bazel builds Feijoa, runs its tests, and runs Feijoa on every `.fj` module of `l
 | Step | Runs after | Does not wait for |
 | --- | --- | --- |
 | **Compile a Lean module** | Lean accepted every module that it imports. | Tests, and the check of which axioms the proofs use. |
-| **Link `feijoa`** | Lean accepted every module that the program is built from. | The proofs that the checker is sound. The program does not import them, so they are compiled separately. |
+| **Link `feijoa`** | Lean accepted every module that the program is built from, and the proofs that the checker is sound. | The check of which axioms those proofs use. |
 | **Elaborate a `.fj` module** | Every module that it imports, directly or not, has been elaborated. | The checks of those modules. One of them may still fail. |
-| **Check a `.fj` module** | The module and all its imports have been elaborated. This is a full check, so it runs the matcher and the kernel on the imports again. | The imports' own checks, and the proofs that the checker is sound. |
+| **Check a `.fj` module** | The module and all its imports have been elaborated. This is a full check, so it runs the matcher and the kernel on the imports again. | The imports' own checks. |
 | **Extract a program** | The check of its module succeeded. | Tests. |
 | **Run a test** | Everything that the test declares has been built. | Other tests. |
 
-**The proofs about the checker can lag behind it.** `bazel build //lib:Foundations.Logic` succeeds even if a change to the checker has broken the proof that it is sound. `scripts/verify.sh` and `bazel test //...` compile those proofs too, and fail. So the theorems [below](#what-the-files-prove) apply to a check result only if one of these passed on the same version of Feijoa.
+**`feijoa` exists only if Lean accepted the proofs that its checker is sound.** The program does not import those proofs. The build file therefore makes the link step wait for them, so a check result always comes from a program whose theorems Lean accepted. What only `scripts/verify.sh` tests in full is that the theorems rest on no forbidden axiom, and that every command that can report acceptance has its theorem. The target `//:feijoa-unproved` is the same program without the wait, for trying out a change to the checker. No `.fj` target uses it, and nothing vouches for what it accepts.
 
 **The order follows the `import` lines.** A script reads them and tells Bazel which modules each module imports. A mistake in it cannot make Feijoa accept too much. If it misses an import, the interface file is not passed to the step and `feijoa elaborate` refuses the module. If modules import each other in a circle, Bazel runs none of their steps.
 
@@ -175,7 +175,7 @@ Bazel keeps the files that a step made, and uses them again wherever the same co
 | File | What its existence guarantees | What it does not guarantee |
 | --- | --- | --- |
 | **Compiled Lean module** | Lean accepted the module, and Lean's kernel checked its proofs, given the compiled modules that it imports. | That it uses only the allowed axioms, or passes any other gate. Separate steps test those. Two machines may also produce slightly different bytes. |
-| **The `feijoa` program** | It was compiled from modules that Lean accepted. | That the proofs that the checker is sound still pass: the program is [built without them](#what-a-bazel-build-guarantees). That Lean's compiler, the C compiler and the linker translated its modules correctly. |
+| **The `feijoa` program** | It was compiled from modules that Lean accepted, and Lean also accepted [the proofs that the checker is sound](#what-a-bazel-build-guarantees). | That Lean's compiler, the C compiler and the linker translated those modules correctly. |
 | **Interface file, core file** | What the [table above](#generated-files) says: the elaborator succeeded. | That the module passes its check. |
 | **Checked interface, check record** (planned) | What the table above says: the module passes against its imports. | That its imports pass. |
 | **Check result of a `.fj` module** | A full check accepted the module and everything it imports, and they rest on no axiom except those that the module's build target allows. | Anything about modules that it does not import. The check reads core files that earlier steps made, so the table above says what also rests on those steps (*report of a full check*). |
@@ -208,7 +208,7 @@ A check result contains no proof. It is a list of names and axioms, written by a
 2. **The program did what the function says.** This is trusted. It covers Lean's compiler and linker, and the short code around the function that reads the files and writes the result.
 3. **The file came from such a run on this source.** This rests on the build and its cache, not on a theorem.
 
-A theorem removes doubt only about the first link. The table says what follows from the files a reader may have, and on what grounds.
+A theorem removes doubt only about the first link. The theorems named here are in `Feijoa/Audit.lean`, and `scripts/verify.sh` checks which axioms they rest on. The table says what follows from the files a reader may have, and on what grounds.
 
 | The reader has | What follows | Proved in Lean | Tested or trusted |
 | --- | --- | --- | --- |
@@ -232,7 +232,7 @@ Until all of that is proved, a set of files from separate checks is not evidence
 
 ### What a passing merge check rests on
 
-**For now, merges do not wait for `verify.yml`.** GitHub can't start its jobs, so [a temporary rule](../testing.md#merging-while-github-cant-run-checks) lets a run of the same gates on an agent's machine take its place. What follows describes `verify.yml`, which decides merges again once that rule ends.
+**For now, merges do not wait for `verify.yml`.** GitHub can't start its jobs, so [a temporary rule](../testing.md#merging-while-github-cant-run-checks) lets a run on an agent's machine take its place: of the same gates, or of the documentation check alone if only Markdown changed. In that run, only a setting keeps out what a worker wrote to the cache. What follows describes `verify.yml`, which decides merges again once that rule ends.
 
 `verify.yml` decides merges. It builds the exact commit with Bazel and runs every gate of [`scripts/verify.sh`](../../scripts/verify.sh). Bazel does not repeat a step, such as compiling a module or running a test, if the shared cache holds its result for the same command, input files and tools, the Lean toolchain included. So a pass means that every gate accepted this commit, on steps that succeeded either in that run or in an earlier GitHub run on `main`.
 
@@ -283,4 +283,4 @@ The vision has [open questions](../vision.md#open-questions) of its own about wh
 
 The [vision](../vision.md) says what Feijoa is for and why. The [rule sheet](rule-sheet.md) states the rules exactly. [Correctness](correctness.md) and [extraction](extraction.md) state the theorems behind the invariants. The [system architecture](README.md) leads to the design of each component.
 
-**When to change this document:** change it when the vision, a promise, an invariant or a boundary changes. The owner decides a change to the vision and whether an invariant may be relaxed. Any other sentence here that would promise less goes through [the test for a weakening](../statement-review-guidelines.md#theorems-about-feijoa-itself), which a separate agent applies, and the owner is told what it decided and can reverse it. A new feature, or a refactor that keeps the promises, leaves it alone. It names no modules, sizes or theorems, so that it stays true while the code changes.
+**When to change this document:** change it when the vision, a promise, an invariant or a boundary changes. The owner decides a change to the vision and whether an invariant may be relaxed. Any other sentence here that would promise less goes through [the test for a weakening](../statement-review-guidelines.md#theorems-about-feijoa-itself), which a separate agent applies, and the owner is told what it decided and can reverse it. A new feature, or a refactor that keeps the promises, leaves it alone. It gives no sizes, and it names theorems, modules and build targets only under [Generated files](#generated-files), where a reader needs to know which theorem stands behind which file. Whoever renames one of those updates this document.

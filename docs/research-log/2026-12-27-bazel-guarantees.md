@@ -12,6 +12,8 @@
 | `A` gets an axiom that no target allows | `A`, `B` and `C` are elaborated, and all three checks fail. `C.checked` is gone. |
 | The same, `B` uses the axiom, and only `B`'s target allows it | `//t:B` builds, although `//t:A` fails. |
 
-- **The proofs about the checker:** `bazel query 'somepath(//:Main, //:Feijoa.CLI.Check.Sound)'` is empty, so the `feijoa` program does not depend on them. With `example : False := trivial` added to `Feijoa/CLI/Check/Sound.lean`, `bazel build //lib:Foundations.Logic` succeeds and `bazel build //:FeijoaAudit` fails. The specification used to say that the program is compiled from modules that include these proofs. That was wrong.
+- **The proofs about the checker:** `Main.lean` does not import them (since [#149](../research-log.md)), and `bazel query 'somepath(//:Main, //:Feijoa.CLI.Check.Sound)'` is empty. With `example : False := trivial` added to `Feijoa/CLI/Check/Sound.lean`, `bazel build //lib:Foundations.Logic` still succeeded at `33b2596`, although the specification said that `feijoa` is compiled from modules that include these proofs.
+- **Change:** the step that links `feijoa` now takes the compiled `Feijoa.Audit` as an input, without passing it to the linker. The same test makes `//lib:Foundations.Logic` fail. The program's bytes stay the same (SHA-256 `43f30246…` before and after), so no `.fj` check runs again because of a changed proof.
+- **Run time,** on 4 cores after a theorem was added to `Feijoa/Kernel/Conv/Core.lean`: 13 s for `//:feijoa-unproved`, which does not wait for the proofs, and 171 s for `//:feijoa`, which compiles the proofs that rest on that file.
 - **Not covered:** a machine without a sandbox, and a step that reads a file outside the repository by its full path.
 - **Replay:** put `A.fj`, `B.fj` and `C.fj` in `t/` with a `BUILD.bazel` that calls `fj_module(name = "C", src = "C.fj", root = "t", deps = [":B"])` and the same for the others, build `//t:C`, and make the changes above.
