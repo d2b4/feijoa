@@ -28,5 +28,5 @@ jobs:
           persist-credentials: false
       - name: verify.sh
         run: /usr/bin/time -v bash scripts/verify.sh
-      - name: verify-lib.sh
-        run: bash scripts/verify-lib.sh
+      - name: The library gate, scripts/verify-lib.sh
+        run: bash scripts/bazel.sh test --test_output=errors //:library_gate_test

@@ -979,12 +979,14 @@ if errors:
 PY
 # The call-by-value trap gate (#388): the probe's default-mode findings from the kernel,
 # validator and elaborator roots must match the pinned `cbvProbeAllow` in tools/EnvAudit.lean.
-feijoa_audit --cbv-probe
-bash scripts/test-verify-gates.sh
+# With it, the self-tests of these gates (scripts/test-verify-gates.sh). Bazel reuses a pass of either
+# if none of its inputs changed since.
+bash scripts/bazel.sh test --test_output=errors //:cbv_probe_test //:verify_gates_test
 
 echo "==> [6/7] Running native extraction integration test (tests/extraction.sh) and boundary/parity tests (tests/boundaries.sh)"
-# Bazel reuses a pass if no input of the script changed since.
-bash scripts/bazel.sh test --test_output=errors //:extraction_test //:boundaries_test
+# Each script is two tests, one of which sees lib/. Bazel reuses a pass if no input of the test changed since.
+bash scripts/bazel.sh test --test_output=errors \
+  //:extraction_test //:extraction_library_test //:boundaries_test //:boundaries_library_test
 
 echo "==> [7/7] Checking git diff hygiene, Markdown links/anchors, Python bridge syntax, and the library gate self-test"
 git diff --check
@@ -1153,6 +1155,6 @@ done
 echo "    OK: Shell scripts syntax-checked (scripts/*.sh, tests/*.sh, bazel/*.sh)"
 # The library gate (scripts/verify_lib.py via scripts/verify-lib.sh) checks lib/ separately; its
 # self-test runs here so the gate keeps failing for the right reasons as the front end changes (M12.1).
-bash scripts/verify-lib.sh --self-test
+bash scripts/bazel.sh test --test_output=errors //:library_gate_self_test
 
 echo "ALL VERIFICATION GATES PASSED."
