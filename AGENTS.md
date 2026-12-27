@@ -89,6 +89,8 @@ If the declaration belongs to a ported module, compare it with its source again 
 
 ## Build, benchmark, and verification commands
 
+On a pull request, start GitHub's `verify.yml` only after the reviews have approved the latest commit, with [one exception](docs/testing.md#when-to-run-verifyyml-on-a-pull-request). Reviewers do not wait for it.
+
 Run from the repository root (see [`docs/testing.md`](docs/testing.md) for fast per-layer iteration commands):
 
 ```sh
