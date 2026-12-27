@@ -2211,8 +2211,8 @@ example :
 
 No command relies on these theorems yet (docs/design/object-files.md, "What has to be proved").
 The relations that their hypotheses use, and the functions `linkAll` and `linkDecls`, are pinned
-with them. The renumbering `cmap`, the starting state `initCheckState` and the matcher's
-`SurfaceModMatches` are not. -/
+with them, and so are `interfaceOf` and `viewOf`, which make a checked interface and a view. The
+renumbering `cmap`, the starting state `initCheckState` and the matcher's `SurfaceModMatches` are not. -/
 
 example :
     ∀ {T : Feijoa.Syntax.Sig} (ms : List Feijoa.Rules.SeparateModule),
@@ -2329,6 +2329,95 @@ example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {curMod : Feijoa.Fro
 #print axioms Feijoa.Rules.SigWf.linkAll
 #print axioms Feijoa.Frontend.Joins.report_sound
 #print axioms Feijoa.Frontend.Joins.report_syms_sound
+#print axioms Feijoa.Frontend.SeparateChecks.sound
+
+example :
+    ∀ {fuel : Nat} {mods : List Feijoa.Frontend.CoreModule}
+      {Fs : List Feijoa.Frontend.CheckedInterface},
+      Feijoa.Frontend.SeparateChecks fuel mods [] mods Fs →
+      ∃ lib, Feijoa.Frontend.Joins fuel mods Feijoa.Frontend.initCheckState mods lib ∧
+        (∀ e ∈ lib.syms, ∃ F ∈ Fs, F.name = e.mod) ∧
+        ∀ {used : List Feijoa.Frontend.CheckedInterface} {view : Feijoa.Frontend.CheckState},
+          (∀ F ∈ used, F ∈ Fs) → Feijoa.Frontend.viewOf used = some view →
+          ∃ f, Feijoa.Frontend.Faithful f view lib ∧
+            ∀ F ∈ used, ∀ e ∈ lib.syms, e.mod = F.name →
+              ∃ e' ∈ view.syms, e'.mod = e.mod ∧ e'.name = e.name :=
+  @Feijoa.Frontend.SeparateChecks.sound
+
+example {fuel : Nat} {modsAll : List Feijoa.Frontend.CoreModule}
+    {Fs Fs' : List Feijoa.Frontend.CheckedInterface} :
+    Feijoa.Frontend.SeparateChecks fuel modsAll Fs [] Fs' ↔ Fs' = Fs :=
+  ⟨fun h => match h with | .nil => rfl, fun h => h ▸ .nil⟩
+
+example {fuel : Nat} {modsAll : List Feijoa.Frontend.CoreModule}
+    {Fs Fs' : List Feijoa.Frontend.CheckedInterface} {m : Feijoa.Frontend.CoreModule}
+    {ms : List Feijoa.Frontend.CoreModule} :
+    Feijoa.Frontend.SeparateChecks fuel modsAll Fs (m :: ms) Fs' ↔
+      ∃ used view view', m ∈ modsAll ∧ (∀ F ∈ Fs, F.name ≠ m.name) ∧
+        (∀ F ∈ used, F ∈ Fs) ∧ (∀ i ∈ m.imports.map Prod.snd, ∃ F ∈ used, F.name = i) ∧
+        Feijoa.Frontend.viewOf used = some view ∧
+        Feijoa.Frontend.checkModDecls fuel m.name (m.imports.map Prod.snd) view m.decls =
+          .ok view' ∧
+        Feijoa.Frontend.SeparateChecks fuel modsAll
+          (Feijoa.Frontend.interfaceOf m.name view.sig.len view' :: Fs) ms Fs' :=
+  ⟨fun h => match h with
+    | .cons h1 h2 h3 h4 h5 h6 h7 => ⟨_, _, _, h1, h2, h3, h4, h5, h6, h7⟩,
+   fun ⟨_, _, _, h1, h2, h3, h4, h5, h6, h7⟩ => .cons h1 h2 h3 h4 h5 h6 h7⟩
+
+example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId}
+    {view lib : Feijoa.Frontend.CheckState} :
+    Feijoa.Frontend.Faithful f view lib ↔
+      (∀ e ∈ view.syms, ⟨e.mod, e.name, f e.declId, e.kind⟩ ∈ lib.syms) ∧
+      (∀ c d, view.sig.lookup c = some d →
+        ∃ d', lib.sig.lookup (f c) = some d' ∧ d'.iface = d.iface.cmap f) ∧
+      ∀ c, c < view.sig.len → ∀ a, a ∈ Feijoa.Frontend.lookupAssumptions lib.ledger (f c) ↔
+        ∃ b ∈ Feijoa.Frontend.lookupAssumptions view.ledger c, f b = a :=
+  ⟨fun h => ⟨h.syms, h.sig, h.ledger⟩, fun h => ⟨h.1, h.2.1, h.2.2⟩⟩
+
+example (Fs : List Feijoa.Frontend.CheckedInterface) :
+    Feijoa.Frontend.viewOf Fs = Feijoa.Frontend.addInterfaces Feijoa.Frontend.initCheckState Fs :=
+  rfl
+
+example (view : Feijoa.Frontend.CheckState) (F : Feijoa.Frontend.CheckedInterface)
+    (Fs : List Feijoa.Frontend.CheckedInterface) :
+    Feijoa.Frontend.addInterfaces view [] = some view ∧
+    Feijoa.Frontend.addInterfaces view (F :: Fs) =
+      (if F.refs.all fun r => (Feijoa.Frontend.findId view.syms r).isSome then
+        Feijoa.Frontend.addIfaceDecls F view F.decls else none).bind
+          fun view' => Feijoa.Frontend.addInterfaces view' Fs :=
+  ⟨rfl, rfl⟩
+
+example (F : Feijoa.Frontend.CheckedInterface) (view : Feijoa.Frontend.CheckState)
+    (d : Feijoa.Frontend.IfaceDecl) (ds : List Feijoa.Frontend.IfaceDecl) :
+    Feijoa.Frontend.addIfaceDecls F view [] = some view ∧
+    Feijoa.Frontend.addIfaceDecls F view (d :: ds) =
+      (if Feijoa.Frontend.hasDecl view.syms F.name d.name then none
+       else
+        let syms := ⟨F.name, d.name, view.sig.len, d.kind⟩ :: view.syms
+        let place := fun c =>
+          (((F.refs ++ F.decls.map fun d => (F.name, d.name))[c]?).bind
+            (Feijoa.Frontend.findId syms)).getD 0
+        some (⟨view.revDecls, syms, view.sig.snoc (d.core.cmap place),
+          (view.sig.len, d.axioms.map place) :: view.ledger⟩ : Feijoa.Frontend.CheckState)).bind
+          fun view' => Feijoa.Frontend.addIfaceDecls F view' ds :=
+  ⟨rfl, rfl⟩
+
+example (syms : List Feijoa.Frontend.SymEntry)
+    (r : Feijoa.Frontend.ModName × Feijoa.Frontend.Name) :
+    Feijoa.Frontend.findId syms r =
+      (syms.find? fun e => e.mod = r.1 ∧ e.name = r.2).map (·.declId) :=
+  rfl
+
+example (name : Feijoa.Frontend.ModName) (n : Nat) (st : Feijoa.Frontend.CheckState) :
+    Feijoa.Frontend.interfaceOf name n st =
+      { name
+        refs := (st.syms.reverse.take n).map fun e => (e.mod, e.name)
+        decls := (st.syms.reverse.drop n).map fun e =>
+          { name := e.name, kind := e.kind
+            core := ((st.sig.lookup e.declId).map Feijoa.Syntax.Decl.iface).getD
+              ⟨.unit, .axiomDecl, 0⟩
+            axioms := Feijoa.Frontend.lookupAssumptions st.ledger e.declId } } :=
+  rfl
 
 example :
     ∀ {fuel : Nat} {mods : List Feijoa.Frontend.Surface.SurfaceModule}
@@ -2384,7 +2473,38 @@ example {fuel : Nat} {mods : List Feijoa.Frontend.Surface.SurfaceModule} {m : Fe
   ⟨fun h => match h with | .cons h1 h2 h3 => ⟨_, _, _, rfl, h1, h2, h3⟩,
    fun ⟨_, _, _, he, h1, h2, h3⟩ => he ▸ .cons h1 h2 h3⟩
 
+example :
+    ∀ {fuel : Nat} {mods : List Feijoa.Frontend.Surface.SurfaceModule}
+      {cores : List Feijoa.Frontend.CoreModule} {Fs : List Feijoa.Frontend.Surface.MatchInterface},
+      Feijoa.Frontend.Surface.ImportsFirst mods →
+      Feijoa.Frontend.Surface.SeparateMatches fuel mods cores Fs →
+      Feijoa.Frontend.Surface.MatchJoins fuel mods mods cores (Fs.flatMap (·.entries)) :=
+  @Feijoa.Frontend.Surface.SeparateMatches.joins
+
+example {fuel : Nat} : Feijoa.Frontend.Surface.SeparateMatches fuel [] [] [] := .nil
+
+example {fuel : Nat} {m : Feijoa.Frontend.Surface.SurfaceModule} {c : Feijoa.Frontend.CoreModule}
+    {ms : List Feijoa.Frontend.Surface.SurfaceModule} {cs : List Feijoa.Frontend.CoreModule}
+    {Fs' : List Feijoa.Frontend.Surface.MatchInterface} :
+    Feijoa.Frontend.Surface.SeparateMatches fuel (m :: ms) (c :: cs) Fs' ↔
+      ∃ Fs used env, Feijoa.Frontend.Surface.SeparateMatches fuel ms cs Fs ∧ (∀ F ∈ used, F ∈ Fs) ∧
+        Feijoa.Frontend.Surface.coversImports (m.imports.map Prod.snd) used = true ∧
+        Feijoa.Frontend.Surface.checkSurfaceModMatches fuel (used.flatMap (·.entries)) m c = .ok env ∧
+        Fs' = ⟨m.name, m.imports.map Prod.snd,
+          env.take (env.length - (used.flatMap (·.entries)).length)⟩ :: Fs :=
+  ⟨fun h => match h with | .cons h1 h2 h3 h4 => ⟨_, _, _, h1, h2, h3, h4, rfl⟩,
+   fun ⟨_, _, _, h1, h2, h3, h4, h5⟩ => h5 ▸ .cons h1 h2 h3 h4⟩
+
+example (need : List Feijoa.Frontend.ModName) (F : Feijoa.Frontend.Surface.MatchInterface)
+    (Fs : List Feijoa.Frontend.Surface.MatchInterface) :
+    Feijoa.Frontend.Surface.coversImports need [] = need.isEmpty ∧
+    Feijoa.Frontend.Surface.coversImports need (F :: Fs) =
+      (need.contains F.name &&
+        Feijoa.Frontend.Surface.coversImports (need.filter (· != F.name) ++ F.imports) Fs) :=
+  ⟨rfl, rfl⟩
+
 #print axioms Feijoa.Frontend.Surface.MatchJoins.sound
+#print axioms Feijoa.Frontend.Surface.SeparateMatches.joins
 
 /-! ## Surface Front End (`Feijoa.Frontend.Surface`, ADR-15) -/
 

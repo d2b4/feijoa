@@ -83,11 +83,17 @@ The same is proved for most of the checker that runs: name lookup, the kernel an
 
 The matcher compares a module's core with its source. To read a name from another module, it uses facts about that module's declarations, such as which arguments may be left out. `MatchJoins.sound` in [`Link/Matcher.lean`](../../Feijoa/Frontend/Resolve/Link/Matcher.lean) shows that in the joined library the matcher accepted every module, each against exactly the library's facts about the modules that it reaches through its imports. That is what [the specification](specification.md#generated-files) asks for. A full check in one run gives the matcher the facts about every module loaded so far, reached or not. The theorem doesn't say that the matcher's answer would be the same with those.
 
+These theorems assume that each check saw a view that agrees with the library. For name lookup, the kernel and the axioms, `SeparateChecks.sound` in [`Link/Separate.lean`](../../Feijoa/Frontend/Resolve/Link/Separate.lean) proves it for views made from checked interfaces. A checked interface refers to other modules' declarations by name, so checks that number declarations differently can use each other's interfaces. The theorem assumes four things of the checks, taken in order: every module has a name of its own, each check reads only interfaces that earlier checks wrote, it reads one for each module that it imports directly, and it accepts its module. Then the modules join into one library, with the properties above. An interface that needs a missing module is refused when the view is made.
+
+For the matcher's facts, `SeparateMatches.joins` in [`Link/SeparateMatcher.lean`](../../Feijoa/Frontend/Resolve/Link/SeparateMatcher.lean) proves the same. There each check also tests that the files it was given are those of the modules it reaches, neither fewer nor more (`coversImports`).
+
+It follows that the join can read the axioms of the whole library from the checked interfaces: a view made from all of them has every declaration of the library, with the axioms that the declaration rests on.
+
 No part of `feijoa` relies on these theorems yet.
 
 **What is not proved yet:**
 
-1. That the files of real modules meet the assumptions: each view that a check reads is well-formed (`ViewOk`) and agrees with the library (`Agrees` and `EntriesAgree`).
+1. That a checked interface reads back from its file as it was written, and that the join's comparison of digests gives what `SeparateChecks` and `SeparateMatches` assume. The files do not exist yet.
 2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. [`compare_library.py`](../experiments/object-files/compare_library.py) compared the two over the whole library once, on 2026-12-27, and no gate repeats that. The merge check runs the matcher and the kernel on core made from interface files, and the weekly run does the same from source. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
 3. That the matcher's answer for a module stays the same when it is also given the facts about loaded modules that the module does not reach, as in a full check. Without this proof, a source whose modules all pass could in principle still fail a full check. [The specification](specification.md#generated-files) says that this should not happen, but it is not one of the guarantees that have to be proved before the full check can stop.
 
@@ -143,7 +149,7 @@ feijoa join --module A.fjk A.fjr --module M.fjk M.fjr
 
 ## The agent server and extraction
 
-**Agent server.** `feijoa lsp` keeps checked imports in memory, but an edit to one import makes it check all of them again. Interface files and core files would spare it from elaborating them, and would shorten a cold start. If it still runs the matcher and the kernel on every import, the theorem that the server is sound keeps holding, because it does not depend on the elaborator. The theorems that it agrees with a plain check would also need a proof, [still missing](#what-has-to-be-proved), that elaborating from interface files gives the same core as elaborating from source. If the server also reads checked interfaces, and so does not check the imports itself, its soundness needs the other missing proof: that the files of real modules meet the assumptions of the joining theorems.
+**Agent server.** `feijoa lsp` keeps checked imports in memory, but an edit to one import makes it check all of them again. Interface files and core files would spare it from elaborating them, and would shorten a cold start. If it still runs the matcher and the kernel on every import, the theorem that the server is sound keeps holding, because it does not depend on the elaborator. The theorems that it agrees with a plain check would also need a proof, [still missing](#what-has-to-be-proved), that elaborating from interface files gives the same core as elaborating from source. If the server also reads checked interfaces, and so does not check the imports itself, its soundness needs the other missing proofs too.
 
 **Extraction.** `feijoa extract` checks the source before it extracts, and could take core from the same files. Its end-to-end theorem describes a run from source, so it needs the proof about elaborating from interface files too. It can keep reading the source at first.
 
@@ -163,7 +169,7 @@ Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et
 2. Look names up faster. **Done** ([#466](https://github.com/d2b4/feijoa/pull/466)).
 3. Write and read interface files and core files, and add the `elaborate` command. Compare a check that uses them with a plain check over the whole library. **Done.**
 4. Use them in the Bazel rules, with a full check of each module and its imports. **Done.**
-5. Add the proof about joining modules to the repository and extend it to the checker that runs (**done**). What is left is to prove that real files meet its assumptions, and that the matcher answers the same in a full check (item 3 of [the list](#what-has-to-be-proved)).
+5. Add the proof about joining modules to the repository and extend it to the checker that runs (**done**). The proofs about the files themselves come with the files, in step 6. That the matcher answers the same in a full check is still open (item 3 of [the list](#what-has-to-be-proved)).
 6. Add checked interfaces, check records and the join. When the proof is complete, change [the specification](specification.md#generated-files) to say that a source whose modules all pass is checked. Only then does the full check stop.
 7. Fix `sym_refl`, and split elaboration into interfaces and proofs.
 8. Use the files in the agent server and in extraction.
