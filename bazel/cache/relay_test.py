@@ -13,7 +13,6 @@ import threading
 import time
 import unittest
 import unittest.mock
-import unittest.mock
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
