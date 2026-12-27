@@ -55,7 +55,11 @@ FEIJOA_CACHE=worker bash scripts/bazel.sh test --remote_download_outputs=minimal
 | `read` | what CI on `main` built | nothing |
 | unset | nothing: the command runs unchanged | nothing |
 
-`verify.yml`, the check before a merge, must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits. Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
+`verify.yml`, the check before a merge, must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits.
+
+A session whose network proxy cannot sign S3 requests, such as an Antigravity one, also needs `DANBLICK_STORAGE_API_URL`, the address of Danblick's [worker storage API](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/worker_storage_api/README.md). The relay then asks that API for S3 links, for many files at a time. Through it a worker can add files to the workers' area but not replace them.
+
+Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
 
 The [design](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) in `danblick` has the reasons, the measurements and the AWS setup.
 

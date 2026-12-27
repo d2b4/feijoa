@@ -5,10 +5,12 @@ import contextlib
 import datetime
 import http.client
 import io
+import json
 import os
 import socket
 import sys
 import threading
+import time
 import unittest
 import unittest.mock
 import zlib
@@ -18,6 +20,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import relay
 
 KEY = "cas/" + "ab" * 32
+
+
+class StandIn(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 256
 
 
 class S3(BaseHTTPRequestHandler):
@@ -42,13 +49,53 @@ class S3(BaseHTTPRequestHandler):
     def do_PUT(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         self.server.digests.append(self.headers["x-amz-content-sha256"])
+        if self.headers["If-None-Match"] == "*" and self.path in self.server.files:
+            return self.answer(412, b"<Error><Code>PreconditionFailed</Code></Error>")
         if self.server.read_only:
             return self.answer(403, b"<Error><Code>AccessDenied</Code></Error>")
         self.server.files[self.path] = body
         self.answer(200)
 
 
-class RelayTest(unittest.TestCase):
+class Api(BaseHTTPRequestHandler):
+    """The storage API. Its links are the S3 stand-in's own addresses with `?signed`."""
+
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        server = self.server
+        files = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["files"]
+        with server.lock:
+            server.log.append((self.path, files))
+            status = server.failures.pop(0) if server.failures else 200
+        server.gate.wait(10)
+        if self.path == "/cache/download-urls":
+            answer = {"urls": {file: f"https://s3.example/v1/{file}?signed" for file in files}}
+        else:
+            stored = [f["file"] for f in files if f"/bucket/v1/{f['file']}?signed" in server.stored]
+            headers = {"If-None-Match": "*"}
+            answer = {
+                "already_stored": stored,
+                "uploads": {
+                    f["file"]: {
+                        "url": f"https://s3.example/v1/{f['file']}?signed",
+                        "headers": headers | {"Content-Length": str(f["size"]), "x-sha256": f["sha256"]},
+                    }
+                    for f in files
+                    if f["file"] not in stored
+                },
+            }
+        body = json.dumps(answer).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class ServerTest(unittest.TestCase):
     def serve(self, server):
         threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
         self.addCleanup(server.server_close)
@@ -56,14 +103,13 @@ class RelayTest(unittest.TestCase):
         return server
 
     def setUp(self):
-        self.s3 = self.serve(ThreadingHTTPServer(("127.0.0.1", 0), S3))
-        self.s3.daemon_threads = True
+        self.s3 = self.serve(StandIn(("127.0.0.1", 0), S3))
         self.s3.files, self.s3.log, self.s3.digests, self.s3.read_only = {}, [], [], False
         self.s3.refusal = b"<Error><Code>AccessDenied</Code></Error>"
         self.url = f"http://127.0.0.1:{self.s3.server_port}/bucket/v1"
 
-    def relay(self, mode, url=None):
-        store = relay.Store(url or self.url, {})
+    def relay(self, mode, url=None, api=None):
+        store = relay.Store(url or self.url, {}, api)
         server = self.serve(relay.Server(("127.0.0.1", 0), relay.handler(store, *relay.ACCESS[mode])))
         server.store = store
         return server
@@ -75,6 +121,8 @@ class RelayTest(unittest.TestCase):
         with connection.getresponse() as response:
             return response.status, response.read()
 
+
+class RelayTest(ServerTest):
     def test_a_file_comes_back_as_it_was(self):
         ci = self.relay("ci-main")
         for body in [b"", b"x", os.urandom(3 << 20)]:
@@ -211,6 +259,129 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(self.s3.log, [])
 
 
+class LinkTest(ServerTest):
+    """With the storage API, as in an Antigravity session."""
+
+    def setUp(self):
+        super().setUp()
+        self.api = self.serve(StandIn(("127.0.0.1", 0), Api))
+        self.api.log, self.api.failures, self.api.lock = [], [], threading.Lock()
+        self.api.stored = self.s3.files
+        self.api.gate = threading.Event()
+        self.api.gate.set()
+        pause = unittest.mock.patch.object(relay, "WAITS", [0, 0, 0])
+        pause.start()
+        self.addCleanup(pause.stop)
+
+    def linked(self, mode="worker"):
+        server = self.relay(mode, api=f"http://127.0.0.1:{self.api.server_port}")
+        for links in (server.store.downloads, server.store.uploads):
+            self.addCleanup(lambda links=links: links.connection and links.connection.close())
+        return server
+
+    def test_a_file_goes_to_the_workers_area_and_comes_back(self):
+        server = self.linked()
+        for body in (b"", os.urandom(3 << 20)):
+            self.s3.files.clear()
+            self.assertEqual(self.call(server, "PUT", body=body)[0], 200)
+            self.assertEqual(list(self.s3.files), [f"/bucket/v1/workers/{KEY}?signed"])
+            self.assertEqual(self.call(server, "GET"), (200, body))
+        # S3 refuses a signed header that is missing, and an extra x-amz- header that is not signed.
+        self.assertEqual(self.s3.digests, [None, None])
+        self.assertEqual(server.store.count["uploads"], 2)
+
+    def test_the_api_learns_the_size_and_digest_of_the_stored_file(self):
+        self.call(self.linked(), "PUT", body=b"feijoa" * 1000)
+        ((route, (asked,)),) = self.api.log
+        (stored,) = self.s3.files.values()
+        self.assertEqual(route, "/cache/upload-urls")
+        sha256 = relay.hashlib.sha256(stored).hexdigest()
+        self.assertEqual(asked, {"file": f"workers/{KEY}", "size": len(stored), "sha256": sha256})
+
+    def test_links_for_both_areas_come_together_and_main_is_read_first(self):
+        self.assertEqual(self.call(self.linked(), "GET"), (404, b""))
+        self.assertEqual(self.api.log, [("/cache/download-urls", [f"main/{KEY}", f"workers/{KEY}"])])
+        self.assertEqual(
+            [path for _, path, _ in self.s3.log],
+            [f"/bucket/v1/{area}/{KEY}?signed" for area in ("main", "workers")],
+        )
+
+    def test_a_reader_asks_only_for_mains_area(self):
+        server = self.linked("read")
+        self.call(server, "GET")
+        self.call(server, "PUT", body=b"x")
+        self.assertEqual(self.api.log, [("/cache/download-urls", [f"main/{KEY}"])])
+
+    def test_a_stored_file_is_not_replaced(self):
+        server = self.linked()
+        self.call(server, "PUT", body=b"first")
+        self.call(server, "PUT", body=b"second")
+        self.api.stored = {}  # as if another worker stored it just after the API looked
+        self.call(server, "PUT", body=b"third")
+        self.assertEqual(self.call(server, "GET"), (200, b"first"))
+        self.assertEqual([code for method, _, code in self.s3.log if method == "PUT"], [200, 412])
+        self.assertEqual((server.store.count["already"], server.store.count["refused"]), (2, 0))
+
+    def test_a_file_that_is_too_large_is_left_out(self):
+        server = self.linked()
+        with unittest.mock.patch.object(relay, "LARGEST", 10):
+            self.assertEqual(self.call(server, "PUT", body=b"more than ten bytes")[0], 200)
+        self.assertEqual((self.api.log, server.store.count["refused"]), ([], 1))
+
+    def test_files_wanted_together_share_requests(self):
+        server = self.linked()
+        keys = [f"cas/{n:064x}" for n in range(relay.BATCH + 50)]
+        self.api.gate.clear()
+        answers = []
+        workers = [threading.Thread(target=lambda k=k: answers.append(self.call(server, "GET", k))) for k in keys]
+        workers[0].start()
+        while not self.api.log:
+            time.sleep(0.01)
+        for worker in workers[1:]:
+            worker.start()
+        while len(server.store.downloads.waiting) < len(keys) - 1:
+            time.sleep(0.01)
+        self.api.gate.set()
+        for worker in workers:
+            worker.join(20)
+        self.assertEqual(answers, [(404, b"")] * len(keys))
+        self.assertEqual([len(files) for _, files in self.api.log], [2, 2 * relay.BATCH, 2 * 49])
+
+    def test_a_busy_api_is_asked_again(self):
+        self.api.failures = [429, 503]
+        server = self.linked()
+        self.call(server, "PUT", body=b"x")
+        self.assertEqual(self.call(server, "GET"), (200, b"x"))
+        self.assertEqual(server.store.failures, 0)
+
+    def test_a_refusing_api_ends_the_cache_and_not_the_build(self):
+        for status, requests in (403, 1), (500, len(relay.WAITS) + 1):
+            with self.subTest(status), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.api.log.clear()
+                self.api.failures = [status] * 9
+                server = self.linked()
+                for _ in range(2):
+                    self.assertEqual(self.call(server, "GET")[0], 404)
+                    self.assertEqual(self.call(server, "PUT", body=b"x")[0], 200)
+                self.assertEqual(len(self.api.log), requests)
+                self.assertEqual(err.getvalue().count("\n"), 1)
+                self.assertIn(f"giving up on it: the storage API answered {status}", err.getvalue())
+
+    def test_an_unreachable_api_ends_the_cache_and_not_the_build(self):
+        server = self.relay("worker", api="http://127.0.0.1:1")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            for _ in range(2):
+                self.assertEqual(self.call(server, "GET")[0], 404)
+        self.assertEqual(err.getvalue().count("giving up"), 1)
+
+    def test_an_idle_connection_that_the_api_closed_is_replaced(self):
+        server = self.linked()
+        self.call(server, "GET")
+        server.store.downloads.connection.sock.shutdown(socket.SHUT_RDWR)
+        self.call(server, "GET")
+        self.assertEqual((len(self.api.log), server.store.failures), (2, 0))
+
+
 class SignTest(unittest.TestCase):
     def test_signature_is_the_one_curl_makes(self):
         # curl --aws-sigv4 aws:amz:us-west-2:s3 -u AKIDEXAMPLE:SECRET, at this time.
@@ -269,6 +440,19 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(relay.main(command, {"FEIJOA_CACHE": "read"}), 3)
             self.assertEqual(relay.main([*command, "test"], {"FEIJOA_CACHE": "read"}), 3)
             self.assertEqual(relay.main(command, {"FEIJOA_CACHE": "typo"}), 2)
+
+    def test_the_storage_api_must_use_https(self):
+        env = {"FEIJOA_CACHE": "worker", "DANBLICK_STORAGE_API_URL": "http://api.example"}
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(relay.main([sys.executable, "-c", "", "test"], env), 2)
+
+    def test_more_steps_are_looked_up_together_with_the_storage_api(self):
+        check = "import sys; sys.exit('--jobs=64' not in sys.argv)"
+        env = {"FEIJOA_CACHE": "worker"}
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(relay.main([sys.executable, "-c", check, "test"], env), 1)
+            env["DANBLICK_STORAGE_API_URL"] = "https://api.example/"
+            self.assertEqual(relay.main([sys.executable, "-c", check, "test"], env), 0)
 
     def test_the_command_gets_the_cache_and_not_the_mode(self):
         check = "import os, sys; sys.exit('FEIJOA_CACHE' in os.environ or not sys.argv[2].startswith('--remote_cache='))"
