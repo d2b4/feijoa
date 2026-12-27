@@ -8,6 +8,7 @@ This is Feijoa's only build, with rules written for this repository. The check b
 
 ```sh
 bazel build //:feijoa                        # the program: .bazel/bin/bin/feijoa
+bazel build //:feijoa-unproved               # the same, without waiting for the proofs that its checker is sound
 bazel build //:Feijoa.Kernel.Conv            # one module and what it imports
 bazel test //...                             # everything: Lean, unit tests, audits, every .fj module of lib/ and examples/, extraction
 bazel build //examples:Surface.LoopSpace          # check one .fj module; //lib:modules checks the library
@@ -19,6 +20,8 @@ bazel build --output_groups=log //:Feijoa.Audit   # the #print axioms report: .b
 bazel query 'rdeps(//:Feijoa + //:Main, //:Feijoa.Syntax.Cof)'  # the Lean modules that an edit can reach
 bazel query 'rdeps(//lib:all + //examples:all, //lib:Foundations.Logic)'  # the same for .fj modules
 ```
+
+While a change to the checker leaves a proof broken, `//:feijoa` does not build, and neither does any `.fj` target. To try the changed checker on the library, build `//:feijoa-unproved` and run `python3 scripts/verify_lib.py --feijoa-bin .bazel/bin/bin/feijoa-unproved`.
 
 To share finished work between clones and worktrees, put this in `.bazelrc.user`, which Git ignores:
 
@@ -34,10 +37,11 @@ Set it before the first build and leave it: adding or removing it later rebuilds
 
 A gate that is a script is a `gate_test` ([gate_test.bzl](gate_test.bzl)). It runs in a copy of the files that [BUILD.bazel](../BUILD.bazel) declares for it, so a file that the script needs and that is not declared fails the test. A pass is reused until one of those files, or a compiled module that the script imports, changes. Some details:
 
-- **Seven quick gates run in every merge check:** the toolchain version, warnings as errors, the axiom policy, the source scan, the environment audit, the documents and the syntax of the scripts. The tag `no-remote-cache` keeps their passes out of the shared cache, so a pass is reused only on the machine that ran the test. Most of them use the machine's own Python and shell tools, which Bazel does not track.
+- **The quick gates run in every merge check:** the toolchain version, warnings as errors, the axiom policy, the source scan, the environment audit, the test that `feijoa` waits for its proofs, the documents and the syntax of the scripts. The tag `no-remote-cache` keeps their passes out of the shared cache, so a pass is reused only on the machine that ran the test. Most of them use the machine's own Python and shell tools, which Bazel does not track.
 - **`tests/extraction.sh` and `tests/boundaries.sh`** are two tests each. `//:extraction_library_test` and `//:boundaries_library_test` run the sections marked `# Reads lib/.`, and `//:extraction_test` and `//:boundaries_test` run the others, without `lib/`. `bash tests/boundaries.sh --filter <label>` runs some sections only.
 - **`//:documents_test`** reads every Markdown file. A link may name any file, so it also gets the names of all files, but not their contents.
 - **`//:env_audit_test`** audits every `lean_binary` of the root package that `not_audited` does not name, so a new program is included without an edit.
+- **`//:proof_dependency_test`** asks Bazel whether `//:feijoa` depends on `//:Feijoa.Audit`, and looks for `//:feijoa-unproved` in every target of the root package.
 - **`//:weekly_tests`** elaborate the library from source again: `//:library_gate_source_test` and `//:goal_parity_whole_test`. Only the weekly [verify-cold.yml](../.github/workflows/verify-cold.yml) asks for them, so they are `manual`.
 
 Scripts that run outside Bazel, such as `scripts/bench.sh`, source [scripts/bazel-env.sh](../scripts/bazel-env.sh), which builds `//:lean_env` and sets `FEIJOA_BUILD` to the folder with the compiled modules and the programs. Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bin`. Bazel leaves out of `.bazel/bin` the files that it only found in a cache, and keeps there the outputs of deleted sources.

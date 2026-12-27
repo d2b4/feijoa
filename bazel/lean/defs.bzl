@@ -257,6 +257,9 @@ def _lean_binary_impl(ctx):
     # In bin/, because `feijoa` and the directory `Feijoa` are one name on macOS.
     exe = ctx.actions.declare_file("bin/" + ctx.label.name)
     objects = ctx.attr.main[LeanInfo].objects
+
+    # Inputs that the linker does not read, so the program's bytes do not depend on them.
+    proofs = [f for m in ctx.attr.proofs for f in m[LeanInfo].direct.olean]
     args = ctx.actions.args()
     args.use_param_file("@%s", use_always = True)
     args.add("-o", exe)
@@ -266,7 +269,7 @@ def _lean_binary_impl(ctx):
     ctx.actions.run(
         executable = toolchain.leanc,
         arguments = [args],
-        inputs = depset([toolchain.dist], transitive = [objects]),
+        inputs = depset([toolchain.dist] + proofs, transitive = [objects]),
         outputs = [exe],
         mnemonic = "LeanLink",
         progress_message = "Linking %{label}",
@@ -284,6 +287,10 @@ lean_binary = rule(
         "main": attr.label(
             doc = "The module that defines `main`.",
             mandatory = True,
+            providers = [LeanInfo],
+        ),
+        "proofs": attr.label_list(
+            doc = "Modules that Lean must accept before the program is linked, though it uses none of them.",
             providers = [LeanInfo],
         ),
         "support_interpreter": attr.bool(doc = "As Lake's `supportInterpreter`."),

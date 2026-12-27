@@ -6,7 +6,7 @@ load("@feijoa_modules//:modules.bzl", "MODULES")
 load("@fj_modules//:modules.bzl", FJ_MODULES = "MODULES")
 load("//bazel:buildifier.bzl", "buildifier_fix", "buildifier_test", "package_files")
 load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "output_test")
-load("//bazel:gate_test.bzl", "env_audit_gate", "gate_test")
+load("//bazel:gate_test.bzl", "env_audit_gate", "gate_test", "proof_dependency_gate")
 load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_env", "lean_library", "lean_modules", "lean_warnings_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -53,9 +53,20 @@ alias(
     actual = ":Feijoa.Audit",
 )
 
+# The program exists only if Lean accepted the proofs that its checker is sound. Main does not import
+# them, so nothing else would make a build of the program, or of a .fj module, fail with them.
 lean_binary(
     name = "feijoa",
     main = ":Main",
+    proofs = [":Feijoa.Audit"],
+)
+
+# The same program without waiting for the proofs, for trying out a change to the checker. No target may
+# use it: it is private to this package, and //:proof_dependency_test looks at this one.
+lean_binary(
+    name = "feijoa-unproved",
+    main = ":Main",
+    visibility = ["//visibility:private"],
 )
 
 lean_binary(
@@ -165,6 +176,16 @@ env_audit_gate(
     ],
     script = "scripts/gates/env_audit.sh",
     tags = RUN_EACH_TIME,
+)
+
+proof_dependency_gate(
+    name = "proof_dependency_test",
+    size = "small",
+    program = "//:feijoa",
+    proofs = "//:Feijoa.Audit",
+    script = "scripts/gates/proof_dependency.sh",
+    tags = RUN_EACH_TIME,
+    unproved = ":feijoa-unproved",
 )
 
 env_audit_test(

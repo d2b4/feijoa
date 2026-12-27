@@ -89,7 +89,15 @@ People decide whether to trust a result by reading its statement in the source. 
 
 **Status:** draft for the owner (2026-12-27). `feijoa elaborate` writes interface files and core files, `feijoa check` prints the report, which a build can save, and `feijoa extract` writes the program. Checked interfaces and check records belong to the [design for object files](object-files.md) and do not exist yet. The disk cache is left out, because the owner decided on 2026-12-26 to remove it.
 
-A build runs Feijoa in steps, and each step writes files that later steps read. This section says what a reader may conclude from the fact that a file exists. It covers the files that Feijoa writes, and then [everything that the build makes and shares](#files-in-the-build-and-its-cache). A change to what a file guarantees MUST change this section in the same pull request.
+A build runs Feijoa in steps, and each step writes files that later steps read. This section says what a reader may conclude from those files:
+
+- what each file that Feijoa writes guarantees (below);
+- [what a Bazel build guarantees](#what-a-bazel-build-guarantees) about the order of the steps and the files that they read;
+- [what every file of the build guarantees](#files-in-the-build-and-its-cache), also when it comes from the shared cache;
+- [what the files prove](#what-the-files-prove), what is only tested, and what is trusted;
+- [what a passing merge check rests on](#what-a-passing-merge-check-rests-on).
+
+A change to what a file guarantees MUST change this section in the same pull request.
 
 **No file stands in for a missing proof.** Feijoa MUST NOT accept a source until the matcher and the kernel have checked every declaration in it, proofs included. A build may use a module's statements and definitions before that module's proofs have been checked, or even elaborated, so that work on other modules can start. If one of those proofs then fails, Feijoa MUST NOT accept any source that includes the module, whatever other files the build has already written.
 
@@ -124,18 +132,51 @@ A build runs Feijoa in steps, and each step writes files that later steps read. 
 
 Until that is proved for the checker that runs, a full check MUST still run, and only it makes a source *checked*. This section MUST then change to say that a source whose modules all pass is checked, which is how invariant 5 will hold. Comparing the check records catches a build that checked a module against the wrong version of an import. Nothing catches a build that gives a step the wrong source, or a cache with [a wrong record](#files-in-the-build-and-its-cache) of what a step made. Those stay in what is trusted.
 
+### What a Bazel build guarantees
+
+**Status:** describes the present build ([bazel/README.md](../../bazel/README.md)). What it says about failed and forbidden steps was [tried on a small build](../research-log/2026-12-27-bazel-guarantees.md) on 2026-12-27. No test repeats that.
+
+Bazel builds Feijoa, runs its tests, and runs Feijoa on every `.fj` module of `lib/` and `examples/`. The build is made of *steps*: a step is one command with a list of the files that it reads. The step that makes a file is *upstream* of every step that reads it.
+
+**A step runs only after every step upstream of it has succeeded.** If a step fails, no step that reads its files runs. The rest of the build goes on, so that one run reports every failure.
+
+| Step | Runs after | Does not wait for |
+| --- | --- | --- |
+| **Compile a Lean module** | Lean accepted every module that it imports. | Tests, and the check of which axioms the proofs use. |
+| **Link `feijoa`** | Lean accepted every module that the program is built from, and the proofs that the checker is sound. | The check of which axioms those proofs use. |
+| **Elaborate a `.fj` module** | Every module that it imports, directly or not, has been elaborated. The step fails if it takes more than 600 s of processor time. | The checks of those modules. One of them may still fail. |
+| **Check a `.fj` module** | The module and all its imports have been elaborated. This is a full check, so it runs the matcher and the kernel on the imports again. | The imports' own checks. |
+| **Compare the goal pass with the elaborator** (`check --goals`) | The module and all its imports have been elaborated. | The check of the module. No step waits for this one, but a build of the module's target fails if it fails. |
+| **Extract a program** | The check of its module succeeded. | Tests. |
+| **Run a test** | Everything that the test declares has been built. | Other tests. |
+
+**`feijoa` exists only if Lean accepted the proofs that its checker is sound.** The program does not import those proofs. The build file therefore makes the link step wait for them, so a check result always comes from a program whose theorems Lean accepted. What only `scripts/verify.sh` tests in full is that the theorems rest on no forbidden axiom, and that every command that can report acceptance has its theorem. The target `//:feijoa-unproved` is the same program without the wait, for trying out a change to the checker. No other target uses it, and nothing vouches for what it accepts. `scripts/verify.sh` tests that, and that `feijoa` waits for the proofs.
+
+**The order follows the `import` lines.** A script reads them and tells Bazel which modules each module imports. A mistake in it cannot make Feijoa accept too much. If it misses an import, the interface file is not passed to the step and `feijoa elaborate` refuses the module. If modules import each other in a circle, Bazel runs none of their steps.
+
+**A step reads the files that it declares, with two exceptions.** Bazel runs each step in a sandbox that holds no other file of the repository, so a step that needs an undeclared file fails. But the rest of the machine stays readable, and a step that named a file there by its full path would not be caught. And on a machine that has no sandbox, Bazel runs the step without one.
+
+**A step runs again when its command, its tools or the contents of a file that it declares have changed.** Otherwise Bazel uses the files that the step made before. That gives the right files only if the step reads nothing else, and makes the same files each time or files that serve equally well.
+
+**What the build does not guarantee:**
+
+- *That a file in the output folder is up to date.* When a build stops at a failed step, the files of the steps after it stay as an earlier build left them. If an import no longer elaborates, the check result that the module got before is still in `.bazel/bin`. So a reader MUST go by the outcome of the build and not by the file: a file counts only if a build of its target succeeded on the present sources. That build also fails if the goal pass disagrees with the elaborator, even though the module passed its check.
+- *That a module's imports pass their own checks.* A check result names the axioms that the module and its imports rest on, and the target says which ones it allows. An import whose own target allows fewer can fail while the module passes.
+- *Anything about a target that was not asked for.* Building one module says nothing about the modules that import it.
+- *That the sources stayed the same while the build ran.* Bazel looks for this only before it stores a result in the shared cache.
+
 ### Files in the build and its cache
 
 **Status:** the shared cache exists, CI on `main` fills it, and the check before a merge reads it ([below](#what-a-passing-merge-check-rests-on)).
 
-The build also compiles Feijoa itself and runs its tests. It is made of *steps*: a step is one command with the exact files that it reads. Bazel keeps the files that a step made, and uses them again wherever the same command would run on the same files. Through a shared cache, other machines can use them too.
+Bazel keeps the files that a step made, and uses them again wherever the same command would run on the same files. Through a shared cache, other machines can use them too. A file from the cache guarantees what the same file guarantees when it was made here, provided that the cache's record of the step is true (*What is checked on download*, below).
 
 **Does every file in the cache check? No.** A stored file shows that the step that made it succeeded, and nothing more. For many steps, success says nothing about proofs in `.fj` files. A core file in the cache is only what the elaborator proposed, and the kernel may still reject it.
 
 | File | What its existence guarantees | What it does not guarantee |
 | --- | --- | --- |
 | **Compiled Lean module** | Lean accepted the module, and Lean's kernel checked its proofs, given the compiled modules that it imports. | That it uses only the allowed axioms, or passes any other gate. Separate steps test those. Two machines may also produce slightly different bytes. |
-| **The `feijoa` program** | It was compiled from modules that Lean accepted, among them the proofs that the checker is sound. | That Lean's compiler, the C compiler and the linker translated those modules correctly. |
+| **The `feijoa` program** | It was compiled from modules that Lean accepted, and Lean also accepted [the proofs that the checker is sound](#what-a-bazel-build-guarantees). | That Lean's compiler, the C compiler and the linker translated those modules correctly. |
 | **Interface file, core file** | What the [table above](#generated-files) says: the elaborator succeeded. | That the module passes its check. |
 | **Checked interface, check record** (planned) | What the table above says: the module passes against its imports. | That its imports pass. |
 | **Check result of a `.fj` module** | A full check accepted the module and everything it imports, and they rest on no axiom except those that the module's build target allows. | Anything about modules that it does not import. The check reads core files that earlier steps made, so the table above says what also rests on those steps (*report of a full check*). |
@@ -160,13 +201,45 @@ The report that a test writes is not a passing result. The report of a failed te
 
 The [design of the cache](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) gives the reasons and the details.
 
+### What the files prove
+
+A check result contains no proof. It is a list of names and axioms, written by a program that accepted the module. The argument from such a file to a claim about a source has three links:
+
+1. **What acceptance means.** Theorems in Lean say it: if the checking function accepts, the claim holds for the source that the function was given.
+2. **The program did what the function says.** This is trusted. It covers Lean's compiler and linker, and the short code around the function that reads the files and writes the result.
+3. **The file came from such a run on this source.** This rests on the build and its cache, not on a theorem.
+
+A theorem removes doubt only about the first link. The theorems named here are in `Feijoa/Audit.lean`, and `scripts/verify.sh` checks which axioms they rest on. The table says what follows from the files a reader may have, and on what grounds.
+
+| The reader has | What follows | Proved in Lean | Tested or trusted |
+| --- | --- | --- | --- |
+| **A module's source, and a check result from a build that succeeded on it** | The module and its imports are accepted: every declaration of the source is there, the matcher accepted it, it is derivable, and the list includes every axiom that it rests on. | `checkFilesFromCore_sound`, whatever the core files held. | Trusted: links 2 and 3, and `fj-check`, the small program that compares the axioms with the allowed ones. |
+| **The sources and core files of a module and its imports, and no check result** | Nothing yet. But running `feijoa check --core` on them decides, and who made the files does not matter for soundness. | The same theorem. | Trusted: link 2. |
+| **A core file that this check accepted** | It is up to date: it records the digest of the present source, and of each interface file that belongs to an import's core file. | The last part of the same theorem, about the digests. | Trusted: link 2, and that files with the same SHA-256 digest are the same. |
+| **Core files that are up to date and hold what elaborating from source gives** | If a check from source accepts, this check gives the same report (invariant 5). | `checkFilesFromCore_agrees`. | Tested: that core files do hold this, on a small example at every merge check, and [over the whole library](../research-log/2026-12-27-object-file-commands.md) once, by hand. |
+| **An interface file or a core file alone** | That the elaborator accepted the module. Nothing about truth. | Nothing. | Tested: a damaged file is refused, and the same inputs give the same bytes. |
+| **An extracted program** | Its result is the value of the definition, up to the intermediate program ([gaps](#where-the-present-system-falls-short)). | `extractSurfaceFromFiles_sound`. | Tested: some native programs give the expected output. |
+| **Every checked interface and check record of a source** (planned) | The whole source would be checked, with no full check. | Not yet. See below. | It would rest on link 2 for every check, on link 3 for every file, and on digests. |
+
+**What is proved about separate checks.** If each module passed its own check over a view of its imports that agrees with the library that the modules join into, then the joined library has the guarantees of a full check. `SigWf.linkAll` shows it for the rules, `Joins.report_sound` and `Joins.report_syms_sound` for the kernel, the axioms and the names, and `MatchJoins.sound` for the matcher. **Not proved yet:**
+
+- that a view made from the checked interfaces of earlier checks does agree with that library;
+- that a checked interface reads back from its file as it was written;
+- that comparing the digests in the check records shows that each check read the interfaces that the other checks wrote.
+
+Until all of that is proved, a set of files from separate checks is not evidence that a source is checked, and [the full check still runs](#generated-files). These three spell out item 1 of the [open proofs in the design of object files](object-files.md#what-has-to-be-proved). Items 2 and 3 there are about agreement with a run from source and with a full check, and are not part of this condition.
+
+**What stays trusted even then:** link 2, that Bazel ran each step on the files that it declares, that the records in the cache are true, that different files have different digests, and that nobody changed a source while the build read it. No theorem about Feijoa's checking functions covers these. The weekly builds without a cache would show a wrong record.
+
 ### What a passing merge check rests on
+
+**For now, merges do not wait for `verify.yml`.** GitHub can't start its jobs, so [a temporary rule](../testing.md#merging-while-github-cant-run-checks) lets a run on an agent's machine take its place: of the same gates, or of the documentation check alone if only Markdown changed. In that run, only a setting keeps out what a worker wrote to the cache. What follows describes `verify.yml`, which decides merges again once that rule ends.
 
 `verify.yml` decides merges. It runs `bazel test //...` on the exact commit, which holds [every gate](../organization.md#verification-gates-scriptsverifysh). Bazel does not repeat a step, such as compiling a module or running a test, if the shared cache holds its result for the same command, input files and tools, the Lean toolchain included. So a pass means that every gate accepted this commit, on steps that succeeded either in that run or in an earlier GitHub run on `main`.
 
 - Nothing checks a cached result again when it is read. The merge check trusts it because only GitHub's runs on `main` can write what the check reads. `verify.yml` MUST NOT read what a cloud worker wrote.
 - A pass of the tests in gate `[6/7]` is reused too. It says that they passed with this `feijoa` and these files. They also use the machine's own Python and shell tools, which Bazel does not track, so a change in those tools shows only in the weekly run.
-- The toolchain check, the warnings check, the axiom policy, the source scan, the environment audit, the document checks and the syntax check run again in every merge check. Their passes are never in the shared cache.
+- The toolchain check, the warnings check, the axiom policy, the source scan, the environment audit, the test that `feijoa` waits for its proofs, the document checks and the syntax check run again in every merge check. Their passes are never in the shared cache.
 - That a file is in the cache does not show that any commit passed the merge check. Only a run of the gates shows that.
 - `verify-cold.yml` MUST repeat the gates every week without any cache. That is how a wrong result, or a step that reads a file it does not declare, would come to light.
 
@@ -212,4 +285,4 @@ The vision has [open questions](../vision.md#open-questions) of its own about wh
 
 The [vision](../vision.md) says what Feijoa is for and why. The [rule sheet](rule-sheet.md) states the rules exactly. [Correctness](correctness.md) and [extraction](extraction.md) state the theorems behind the invariants. The [system architecture](README.md) leads to the design of each component.
 
-**When to change this document:** change it when the vision, a promise, an invariant or a boundary changes. The owner decides a change to the vision and whether an invariant may be relaxed. Any other sentence here that would promise less goes through [the test for a weakening](../statement-review-guidelines.md#theorems-about-feijoa-itself), which a separate agent applies, and the owner is told what it decided and can reverse it. A new feature, or a refactor that keeps the promises, leaves it alone. It names no modules, sizes or theorems, so that it stays true while the code changes.
+**When to change this document:** change it when the vision, a promise, an invariant or a boundary changes. The owner decides a change to the vision and whether an invariant may be relaxed. Any other sentence here that would promise less goes through [the test for a weakening](../statement-review-guidelines.md#theorems-about-feijoa-itself), which a separate agent applies, and the owner is told what it decided and can reverse it. A new feature, or a refactor that keeps the promises, leaves it alone. It gives no sizes, and it names theorems, modules and build targets only under [Generated files](#generated-files), where a reader needs to know which theorem stands behind which file. Whoever renames one of those updates this document.

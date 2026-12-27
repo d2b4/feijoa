@@ -12,6 +12,8 @@ def _source_path(file):
 
 def _gate_test_impl(ctx):
     toolchain = ctx.toolchains[LEAN_TOOLCHAIN]
+    if [f for f in ctx.files.data + ctx.files.feijoa if f.basename == "feijoa-unproved"]:
+        fail("a gate must not use //:feijoa-unproved, whose checker need not be sound")
     fj_files = depset(transitive = [m[FjInfo].srcs for m in ctx.attr.fj_modules] + [
         files
         for m in ctx.attr.fj_object_files
@@ -115,6 +117,46 @@ As a finalizer it runs after the rest of the BUILD file, so it sees every progra
         "script": attr.label(),
         "size": attr.string(configurable = False),
         "tags": attr.string_list(configurable = False),
+    },
+    finalizer = True,
+)
+
+def _proof_dependency_gate_impl(name, visibility, program, proofs, unproved, **kwargs):
+    # `proofs` if `program` needs it, and otherwise nothing.
+    native.genquery(
+        name = name + "_waits",
+        testonly = True,
+        expression = "filter('^{}$', deps({}))".format(proofs, program),
+        scope = [program],
+    )
+
+    # A genquery cannot list the users: it would load everything that each target needs.
+    users = [
+        target
+        for target, rule in native.existing_rules().items()
+        if any(["\"{}\"".format(unproved) in repr(rule[attr]) for attr in rule])
+    ]
+    gate_test(
+        name = name,
+        args = ["$(rootpath :{}_waits)".format(name)] + users,
+        data = [name + "_waits"],
+        visibility = visibility,
+        **kwargs,
+    )
+
+proof_dependency_gate = macro(
+    implementation = _proof_dependency_gate_impl,
+    doc = """A `gate_test` of proof_dependency.sh on the targets of the package.
+
+As a finalizer it runs after the rest of the BUILD file, so it sees every target but those that
+finalizers make. Those are all `gate_test`s, which refuse the unproved program themselves.""",
+    attrs = {
+        "program": attr.string(configurable = False),
+        "proofs": attr.string(configurable = False),
+        "script": attr.label(),
+        "size": attr.string(configurable = False),
+        "tags": attr.string_list(configurable = False),
+        "unproved": attr.string(configurable = False, doc = "As `:name`."),
     },
     finalizer = True,
 )

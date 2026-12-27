@@ -8,7 +8,7 @@ For formal typing rules, grammar, metatheory, and trust boundaries, see the tech
 
 ## 1. Building & Core CLI Commands
 
-Build the compiled `feijoa` CLI binary once with the pinned Lean `4.36.0` toolchain, which Bazel downloads (this builds only the CLI executable, skipping `Feijoa.Model` and `Feijoa.Bridge`):
+Build the compiled `feijoa` CLI binary once with the pinned Lean `4.36.0` toolchain, which Bazel downloads (Lean also checks the proofs about the checker first, so the first build takes a while; `//:feijoa-unproved` skips them):
 
 ```sh
 bash scripts/bazel.sh build //:feijoa   # the program is .bazel/bin/bin/feijoa
