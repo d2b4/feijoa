@@ -7,8 +7,8 @@
 --
 -- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
 -- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
--- `Rmult x (Rinv lem y)`. `merely` is `Trunc`. Every declaration is a `Lemma ... Qed` in Quince, so
--- a `theorem` here. Three are not in Quince: `Rmult_div_cancel`, which Quince proves by
+-- `Rmult x (Rinv lem y)`. `merely` is `Trunc`. Every ported declaration is a `Lemma ... Qed` in
+-- Quince, so a `theorem` here. Three are not in Quince: `Rmult_div_cancel`, which Quince proves by
 -- `cfield_lra` in place, and `Rabs_near_le` and `Rdist_mult_lt`, two estimates that Quince repeats
 -- here and in `FunctionLimits`.
 

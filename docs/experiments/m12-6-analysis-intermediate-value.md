@@ -8,9 +8,9 @@
 
 The stage is complete, and no stop condition was met. Of the 24 Quince files, 23 have content and are ported; `Reals/Axioms.v` only re-exports others, and Feijoa has no re-export.
 
-- **What is proved:** the real numbers of `M12.4` are a complete ordered field, and on them a continuous function on a closed interval is bounded, attains its maximum and minimum, and takes every value between its values at the ends (`ivt_value`, in [lib/Analysis/IntermediateValue.fj](../../lib/Analysis/IntermediateValue.fj)).
+- **What is proved:** the real numbers of `M12.4` are a complete ordered field, and on them a continuous function on a closed interval is bounded, attains its maximum and minimum, and takes every value between its values at the ends (`ivt_value` and `ivt_value_rev`, in [lib/Analysis/IntermediateValue.fj](../../lib/Analysis/IntermediateValue.fj)).
 - **What it assumes:** excluded middle, as an explicit argument `lem` of each result that uses it. No declaration has an axiom. A result that takes `lem` does not run as a program, because nothing supplies that argument.
-- **Lines:** 2,172 Rocq lines became 2,524 Feijoa lines, **1.16** Feijoa lines per Rocq line.
+- **Lines:** 2,172 Rocq lines became 2,523 Feijoa lines, **1.16** Feijoa lines per Rocq line.
 - **Statements:** 407 Quince declarations are ported and match their `--emit-core` forms. Ten are left out: they are instances that only name an operation, 8 in `Reals.Dedekind` and 2 in `Reals.MinMax`. The ledger rows list the differences in form and in which proofs unfold.
 - **Feijoa changes:** none. **Defects:** none filed, and nothing false was accepted. §4 names one diagnostic that says too little.
 
@@ -39,16 +39,16 @@ Line counts leave out blank and comment lines. `Decls` is the gate's count, in w
 | 2 | `Reals.Clamp` | 66 | 63 | 0.95 | 14 | 14 | 0 | 0.0 |
 | **2** | **Inequalities and distance (6 files)** | **676** | **677** | **1.00** | **152** | **151** | **1** | |
 | 3 | `Analysis.Sequences` | 96 | 129 | 1.34 | 19 | 17 | 2 | 40.3 |
-| 3 | `Analysis.IntervalCover` | 66 | 117 | 1.77 | 7 | 5 | 2 | 12.5 |
+| 3 | `Analysis.IntervalCover` | 66 | 116 | 1.76 | 7 | 5 | 2 | 12.5 |
 | 3 | `Analysis.LimitAlgebra` | 87 | 142 | 1.63 | 12 | 9 | 3 | 12.2 |
 | 3 | `Analysis.FunctionLimits` | 125 | 155 | 1.24 | 19 | 18 | 1 | 16.6 |
 | 3 | `Analysis.Continuity` | 113 | 137 | 1.21 | 18 | 18 | 0 | 19.1 |
 | 3 | `Analysis.ExtremeValue` | 77 | 139 | 1.81 | 10 | 6 | 4 | 31.5 |
 | 3 | `Analysis.IntermediateValue` | 83 | 140 | 1.69 | 11 | 8 | 3 | 54.6 |
-| **3** | **Analysis (7 files)** | **647** | **959** | **1.48** | **96** | **81** | **15** | |
-| | **Stage (23 files)** | **2,172** | **2,524** | **1.16** | **426** | **407** | **17** | |
+| **3** | **Analysis (7 files)** | **647** | **958** | **1.48** | **96** | **81** | **15** | |
+| | **Stage (23 files)** | **2,172** | **2,523** | **1.16** | **426** | **407** | **17** | |
 
-The highest ratios are in the third step, `ExtremeValue` at 1.81 and `IntervalCover` at 1.77.
+The highest ratios are in the third step, `ExtremeValue` at 1.81 and `IntervalCover` at 1.76.
 
 ## 2. Stop conditions
 
@@ -75,7 +75,7 @@ Each row is one run on the same machine with the same `feijoa` program. Two runs
 
 - **`ring` and `linarith` work over the reals.** The operations are read off a pair whose proof is opaque, as in Quince, so the tactics and the kernel do not unfold them into cuts.
 - **The third step costs more lines than the first two (1.48 against 1.03).** Quince's proofs there open several truncated existence statements in one proof script. Here each needs an explicit `truncRecProp` with its type written out, and most of the stage's 17 helpers are parts of those proofs under a name.
-- **Results over any level of predicate take excluded middle twice.** Level variables are not cumulative, so `completeness`, `lub_approx` and `interval_cover` have one argument at the reals' level and one at the predicate's.
+- **Results over any level of predicate take excluded middle twice.** Level variables are not cumulative, so `completeness`, `lub_approx` and `interval_cover` have one argument at the reals' level and one for the predicate, at `U p` or `U (max 1 p)`.
 - **A wrong level in a truncation gives an unhelpful error.** In a definition at `U 1`, `Nat` under a truncation is taken at level 1, and the eliminator applied at level 0 fails with a bare `TYPE_MISMATCH` that does not mention levels. Writing the eliminator at level 1 fixes it. No issue is filed.
 - **An instance that Quince closes with `Qed` can unfold here.** A declared instance must be a definition. `Numbers.NatHierarchy` has five of these, and its ledger row names them.
 
