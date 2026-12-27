@@ -1,6 +1,6 @@
 # `V2` Ergonomic Elaborator & Tactics
 
-> **Status (2026-11-24):** **Implemented and verified across `F1`–`F5c` (`M5.0`–`M6.14`).** All 11 total modules under `Feijoa/Frontend/V2/`, `Feijoa/CLI/`, `Main.lean`, `FeijoaTests/V2.lean` (including 33 adversarial `Validate.lean` bypass regressions), `tests/extraction.sh`, and all 7 flagship `examples/v2/` libraries (`Prelude`, `NatList`, `LoopSpace` proving `Ω¹(S¹) ≃ ℤ`, `Suspension`, `Truncation`, `UniversePoly` proving polymorphic `ua.{u}`, `Equiv.{u, v}`, `Lift.{u, v}`, and `ua.{1}` on `U 0` & `U 0 * U 0`, and `Identity` proving Swan's `Id`, strict judgmental `J_beta`, `Id A a b ≃ PathP (_. A) a b`, `uaId`, and `loop_ne_refl_id`) pass all 7 gates of `scripts/verify.sh` with `Feijoa.Frontend.V2.checkV2CharModules_sound` strictly within `[propext, Quot.sound]`.
+> **Status:** **Implemented and verified across `F1`–`F6b`** (`Feijoa/Frontend/V2/`, including `structure`/`extends`/`.field`, `section`, import controls, `ring`/`linarith` tactics, and ADR-19 restricted instance arguments). For live status and open defects, see [capability-map.md](../capability-map.md); for the complete surface grammar, see [surface-grammar.md](surface-grammar.md).
 
 This document specifies Feijoa's **Version 2 (`V2`) front end** (`Feijoa/Frontend/V2/`): an ergonomic surface language, scoped cubical metavariable elaborator, pattern-matching compiler, and batch tactic engine backed by a small **verified validator** for statements and definition bodies and Feijoa's existing verified `V1` checker ([ADR-07](../decisions.md#adr-07-surface-to-core-verification-boundary), [ADR-15](../decisions.md#adr-15-untrusted-v2-elaborator-with-a-verified-validator)).
 
@@ -52,59 +52,16 @@ flowchart TD
 
 ## 3. Backwards-Compatible `V2` Surface Grammar
 
-Every valid `V1` `.fj` file that uses no `V2` keyword as an identifier (including the checked files under `examples/`) must remain a valid `V2` `.fj` file with identical semantics.
+Every valid `V1` `.fj` file that uses no `V2` keyword as an identifier (including the checked files under `examples/`) remains a valid `V2` `.fj` file with identical semantics. For the **complete surface grammar** (including `F6` `Quot`/`Pushout`, `structure`, `section`, `instance`, import controls, `ring`, and `linarith`), see [surface-grammar.md](surface-grammar.md).
 
 ### Keyword Compatibility (Empirically Verified Against `examples/*.fj`)
 
 Scanning all `V1` files in `examples/` surfaced two real keyword collisions that shaped the grammar:
 1. **`rec` is NOT a keyword:** `examples/NatAdd.fj`, `examples/NatBase.fj`, `examples/NatPaths.fj`, and `examples/BinNat.fj` bind `rec` as an ordinary induction-hypothesis variable. Structural recursion in `V2` therefore requires no `rec` keyword; recursive self-calls inside `match` on `Nat`/`List` compile automatically to `natRec`/`listRec`.
-2. **`Path` appears in `module Examples.Path` / `import Examples.Path`:** `V2` module-path segments (`ModName`) allow any identifier or non-structural keyword after `.` (and `Path` is parsed contextually in expression head position), preserving `examples/Path.fj` and `examples/NatPaths.fj` verbatim.
-3. **New `V2` keywords:** `let`, `in`, `match`, `return`, `with`, `end`, `by`, and since `M10.3`/`M10.3s` `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include` (none occur as identifiers anywhere in `examples/*.fj`). The grammar below predates structures, sections, import controls and `.field`; `Feijoa/Frontend/V2/Parser.lean` is authoritative for those.
-4. **New `V2` punctuation:** `{`, `}`, `;`, `?` (holes `?h`), `@f` (explicit-application prefix when followed by an identifier, distinct from postfix path application `p @ r` because `@` follows a space/delimiter in prefix position and binds tightly to a name; or explicit `(@f)` — PoC 7 tests the cleanest unambiguous tokenization!).
+2. **`Path` appears in `module Examples.Path` / `import Examples.Path`:** `Path` is parsed contextually in expression head position (when followed by an atom start), preserving `examples/Path.fj` and `examples/NatPaths.fj` verbatim.
+3. **New `V2` keywords:** `let`, `in`, `match`, `return`, `with`, `end`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, and `instance` (none occur as identifiers anywhere in `examples/*.fj`). See [surface-grammar.md §1](surface-grammar.md#1-lexical-structure) for the complete keyword and contextual-keyword tables.
+4. **New `V2` punctuation:** `{`, `}`, `;`, `?` (holes `?h`), `<-` (reverse `rewrite`), and `@f`, which leaves the implicit arguments of a global explicit. After a function, `@` is path application instead, so `@g` as an argument needs parentheses: `f (@g)`.
 5. **Delimiters avoid layout sensitivity:** Both `match ... with | ... end` and `by { tac1; tac2 }` use explicit closing delimiters so nesting inside `split [φ -> t | ψ -> u]` or multi-line agent-generated proofs never suffers from dangling-`|` or indentation ambiguity.
-
-### `V2` Extensions Over `V1` Grammar
-
-```ebnf
-Decl       ::= ("def" | "opaque" | "theorem") Ident LevelParams? Param* ":" Expr ":=" Expr
-             | "axiom" Ident LevelParams? Param* ":" Expr
-LevelParams ::= ".{" Ident ("," Ident)* "}"
-
-Param      ::= "(" Ident+ ":" Expr ")"             (* explicit multi-binder *)
-             | "{" Ident+ ":" Expr "}"             (* implicit multi-binder *)
-
-Expr       ::= ArrowExpr                           (* right-assoc: A -> B  ==>  Pi (_ : A) -> B *)
-ArrowExpr  ::= ProdExpr ("->" ArrowExpr)?
-ProdExpr   ::= PathEqExpr ("*" ProdExpr)?          (* right-assoc: A * B   ==>  Sigma (_ : A) * B *)
-PathEqExpr ::= CoreExpr ("=" CoreExpr | "=[" Expr "]" CoreExpr)?
-                                                   (* a = b  ==>  PathP (_. _) a b *)
-                                                   (* a =[A] b  ==>  PathP (_. A) a b *)
-
-CoreExpr   ::= ...all V1 Expr forms (incl. F5–F5c Susp/Trunc/Id/SLvl)...
-             | "Pi" Param+ "->" Expr               (* explicit/implicit multi-binders *)
-             | "Sigma" "(" Ident+ ":" Expr ")" "*" Expr
-             | "fun" LamParam+ "=>" Expr           (* typed or untyped: fun x (y z : A) => ... *)
-             | "Path" Atom Atom Atom               (* Path A a0 a1  ==>  PathP (_. A) a0 a1 *)
-             | "let" Ident (":" Expr)? ":=" Expr "in" Expr
-             | "match" Expr ("return" "(" Ident "." Expr ")")? "with" Branch* "end"
-             | "by" "{" Tactic (";" Tactic)* ";"? "}"
-             | App
-
-LamParam   ::= Ident | "(" Ident+ ":" Expr ")" | "{" Ident+ ":" Expr "}"
-Branch     ::= "|" Pat "=>" Expr
-Pat        ::= "true" | "false"
-             | "zero" | "succ" Ident
-             | "inl" Ident | "inr" Ident
-             | "nil" | "cons" Ident Ident
-             | "base" | "loop" Ident
-             | "north" | "south" | "merid" Ident Ident
-             | "inTrunc" Ident | "squash"
-
-Atom       ::= ...all V1 Atom forms...
-             | "_"                                 (* anonymous metavariable / placeholder *)
-             | "?" Ident                           (* named typed hole; rejected in batch check *)
-             | "@" ModName LevelInst?              (* suppress implicit insertion for global *)
-```
 
 *Note on `_` in binder vs. expression position:* As in `V1`, `_` remains a wildcard binder name in `(_. Nat)`, `(_ _. ...)`, `fun (_ : Nat) => ...`; in expression/motive position (`natRec _ z ...`, `append _ xs ys`), `_` creates a fresh anonymous metavariable in the current `(Ψ, Φ, Γ)` scope.
 

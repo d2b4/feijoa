@@ -1,0 +1,175 @@
+-- Ported from Quince: theories/Combinatorics/NatDivModLaws.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Nat.Division, lines 343-505, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince, whose nat_div_lt_self and nat_lt_mul_div_succ are original (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Laws of division of natural numbers: cancelling an added multiple on the right, injectivity of
+-- multiplication by a positive number, division distributing over a sum of multiples,
+-- monotonicity, the remainder by 0 and 1, a quotient by `b >= 2` below a positive dividend,
+-- `n < b * (n / b + 1)`, and divisibility as a zero remainder, which makes divisibility decidable.
+-- Statements are Quince's, in its order.
+
+module Combinatorics.NatDivModLaws
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Equiv
+import Foundations.Naturals
+import Combinatorics.NatDivides
+import Combinatorics.NatDivMod
+
+-- 1. Distribution, monotonicity and remainders
+
+theorem nat_div_mul_add_cancel_r (n m k : Nat) (h : lt zero m) :
+    nat_div (add (mul n m) k) m = add n (nat_div k m) :=
+  trans (ap (fun (t : Nat) => nat_div (add t k) m) (nat_mul_comm n m))
+    (nat_div_mul_add_cancel_l m n k h)
+
+-- If `k` is positive, then multiplication on the left is injective.
+theorem isinj_nat_mul_l (k : Nat) (kp : lt zero k) : @IsInjective.{0, 0} Nat Nat (mul k) :=
+  fun m n p =>
+    trans (sym (nat_div_mul_cancel_l k m kp))
+      (trans (ap (fun (x : Nat) => nat_div x k) p) (nat_div_mul_cancel_l k n kp))
+
+-- If `k` is positive, then multiplication on the right is injective.
+theorem isinj_nat_mul_r (k : Nat) (kp : lt zero k) : @IsInjective.{0, 0} Nat Nat (fun n => mul n k) :=
+  fun m n p =>
+    trans (sym (nat_div_mul_cancel_r m k kp))
+      (trans (ap (fun (x : Nat) => nat_div x k) p) (nat_div_mul_cancel_r n k kp))
+
+-- When `d` divides one of the summands, division distributes over addition.
+theorem nat_div_dist (n m d : Nat) :
+    NatDivides d n -> nat_div (add n m) d = add (nat_div n d) (nat_div m d) :=
+  match d with
+  | zero => fun h => <i> zero
+  | succ d0 => fun h =>
+      trans (ap (fun (t : Nat) => nat_div (add t m) (succ d0)) (sym (snd h)))
+        (trans (nat_div_mul_add_cancel_r (fst h) (succ d0) m tt)
+          (ap (fun (t : Nat) => add t (nat_div m (succ d0)))
+            (sym (trans (ap (fun (t : Nat) => nat_div t (succ d0)) (sym (snd h)))
+                   (nat_div_mul_cancel_r (fst h) (succ d0) tt)))))
+  end
+
+theorem nat_div_dist_prime (n m d : Nat) (h : NatDivides d m) :
+    nat_div (add n m) d = add (nat_div n d) (nat_div m d) :=
+  trans (ap (fun (t : Nat) => nat_div t d) (nat_add_comm n m))
+    (trans (nat_div_dist m n d h) (nat_add_comm (nat_div m d) (nat_div n d)))
+
+-- In general, `n * (m / n)` is less than or equal to `m`.
+theorem nat_leq_mul_div_l (n m : Nat) : leq (mul n (nat_div m n)) m :=
+  transport (fun (t : Nat) => leq (mul n (nat_div m n)) t) (sym (nat_div_mod_spec m n))
+    (leq_add_r (mul n (nat_div m n)) (nat_mod m n))
+
+-- When `n` divides `m`, they are equal.
+theorem nat_mul_div_cancel_r (n m : Nat) : NatDivides n m -> mul (nat_div m n) n = m :=
+  match n with
+  | zero => fun h => trans (sym (nat_mul_zero_r (fst h))) (snd h)
+  | succ n0 => fun h =>
+      trans (ap (fun (t : Nat) => mul (nat_div t (succ n0)) (succ n0)) (sym (snd h)))
+        (trans (ap (fun (t : Nat) => mul t (succ n0)) (nat_div_mul_cancel_r (fst h) (succ n0) tt))
+          (snd h))
+  end
+
+theorem nat_mul_div_cancel_l (n m : Nat) (h : NatDivides n m) : mul n (nat_div m n) = m :=
+  trans (nat_mul_comm n (nat_div m n)) (nat_mul_div_cancel_r n m h)
+
+-- Division by non-zero `k` is strictly monotone if `k` divides the larger number.
+theorem nat_div_strictly_monotone_r {n m l : Nat} (k : Nat) (lk : lt l k) (nm : lt n m)
+    (km : NatDivides k m) : lt (nat_div n k) (nat_div m k) :=
+  match leq_dichotomy (nat_div m k) (nat_div n k) with
+  | inl mknk =>
+      emptyRec _ (lt_irrefl n (lt_lt_leq_trans n m n nm
+        (transport (fun (t : Nat) => leq t n) (nat_mul_div_cancel_l k m km)
+          (leq_trans (mul k (nat_div m k)) (mul k (nat_div n k)) n
+            (leq_mul_mono_r k (nat_div m k) (nat_div n k) mknk) (nat_leq_mul_div_l k n)))))
+  | inr g => g
+  end
+
+-- `n / b < n` for `n >= 1` and `b >= 2`. Original to Quince.
+theorem nat_div_lt_self (b n : Nat) (hb : leq 2 b) (hn : lt zero n) : lt (nat_div n b) n :=
+  match leq_dichotomy n (nat_div n b) with
+  | inl l =>
+      -- `2 * n <= n` with `n >= 1`.
+      let h : leq (mul 2 n) n :=
+        leq_trans (mul 2 n) (mul 2 (nat_div n b)) n (leq_mul_mono_r 2 n (nat_div n b) l)
+          (leq_trans (mul 2 (nat_div n b)) (mul b (nat_div n b)) n
+            (leq_mul_mono_l 2 b (nat_div n b) hb) (nat_leq_mul_div_l b n)) in
+      let h2 : lt n (mul 2 n) :=
+        transport (fun (t : Nat) => lt t (mul 2 n)) (nat_add_zero_r n)
+          (lt_add_mono_l n zero (mul 1 n) (lt_zero_add_l n zero hn)) in
+      emptyRec _ (lt_irrefl n (lt_lt_leq_trans n (mul 2 n) n h2 h))
+  | inr l => l
+  end
+
+-- `n < b * (n / b + 1)` for `b >= 1`. Original to Quince.
+theorem nat_lt_mul_div_succ (b n : Nat) (hb : lt zero b) : lt n (mul b (add (nat_div n b) 1)) :=
+  transport (fun (t : Nat) => lt t (mul b (add (nat_div n b) 1))) (sym (nat_div_mod_spec n b))
+    (transport (fun (t : Nat) => lt (add (mul b (nat_div n b)) (nat_mod n b)) (mul b t))
+      (nat_add_comm 1 (nat_div n b))
+      (nat_lt_mul_succ b (nat_div n b) (nat_mod n b) (nat_mod_lt_r n b hb)))
+
+-- 0 modulo `n` is 0.
+theorem nat_mod_zero_l (n : Nat) : nat_mod zero n = zero :=
+  match n with
+  | zero => <i> zero
+  | succ n0 => nat_sub_cancel n0
+  end
+
+-- `n` modulo 0 is `n`.
+def nat_mod_zero_r (n : Nat) : nat_mod n zero = n := <i> n
+
+theorem nat_mod_lt (n k : Nat) (h : lt k n) : nat_mod k n = k :=
+  nat_mod_unique k n zero k h (ap (fun (t : Nat) => add t k) (nat_mul_zero_r n))
+
+-- `n` modulo 1 is 0.
+theorem nat_mod_one_r (n : Nat) : nat_mod n 1 = zero := <i> zero
+
+-- If `m` divides `n`, then `n mod m = 0`.
+theorem nat_mod_divides (n m : Nat) : NatDivides m n -> nat_mod n m = zero :=
+  match m with
+  | zero => fun h => trans (sym (snd h)) (nat_mul_zero_r (fst h))
+  | succ m0 => fun h =>
+      nat_mod_unique n (succ m0) (fst h) zero tt
+        (trans (nat_add_zero_r (mul (succ m0) (fst h)))
+          (trans (nat_mul_comm (succ m0) (fst h)) (snd h)))
+  end
+
+-- `n mod m = 0` if and only if `m` divides `n`. A divisibility carries its quotient.
+def nat_mod_iff_divides (n m : Nat) :
+    (nat_mod n m = zero -> NatDivides m n) * (NatDivides m n -> nat_mod n m = zero) :=
+  (fun p =>
+     (nat_div n m,
+      trans (nat_mul_comm (nat_div n m) m)
+        (trans (sym (nat_add_zero_r (mul m (nat_div n m))))
+          (trans (ap (fun (t : Nat) => add (mul m (nat_div n m)) t) (sym p))
+            (sym (nat_div_mod_spec n m))))),
+   nat_mod_divides n m)
+
+-- Divisibility is therefore decidable.
+def decidable_nat_divides (n m : Nat) : Decidable.{0} (NatDivides n m) :=
+  match nat_dec_paths (nat_mod m n) zero with
+  | inl p => inl (fst (nat_mod_iff_divides m n) p)
+  | inr ne => inr (fun h => ne (nat_mod_divides m n h))
+  end
+
+-- `n` modulo `n` is 0.
+def nat_mod_cancel (n : Nat) : nat_mod n n = zero :=
+  match n with
+  | zero => <i> zero
+  | succ n0 =>
+      nat_mod_unique (succ n0) (succ n0) 1 zero tt
+        (trans (nat_add_zero_r (mul (succ n0) 1)) (nat_mul_one_r (succ n0)))
+  end
+
+-- A number can be corrected so that it is divisible by subtracting the modulo.
+def nat_divides_sub_mod (n m : Nat) : NatDivides n (sub m (nat_mod m n)) :=
+  (nat_div m n,
+   trans (nat_mul_comm (nat_div m n) n) (sym (nat_div_mod_spec_prime_prime m n)))
+
+-- 2. Examples
+
+theorem nat_div_dist_example : nat_div (add 12 18) 6 = add (nat_div 12 6) (nat_div 18 6) := <i> 5
+
+def decidable_nat_divides_example : NatDivides 3 12 :=
+  match decidable_nat_divides 3 12 with
+  | inl d => d
+  | inr nd => (4, <i> 12)
+  end
