@@ -8,7 +8,9 @@ set -euo pipefail
 lib="$FEIJOA_BAZEL_ROOT/.lake/build/lib/lean"
 
 bazel() {
-  (cd "$FEIJOA_BAZEL_ROOT" && bash scripts/bazel.sh "$@" --color=no --curses=no --noshow_progress)
+  local sub="$1"
+  shift
+  (cd "$FEIJOA_BAZEL_ROOT" && bash scripts/bazel.sh "$sub" --color=no --curses=no --noshow_progress "$@")
 }
 
 run_env() {
@@ -36,7 +38,8 @@ case "$cmd" in
     run_env "$@"
     ;;
   exe)
-    name="${1:?lake stand-in: no program named}"
+    name="${1:-}"
+    [[ "$name" =~ ^[A-Za-z][A-Za-z0-9_.-]*$ ]] || { echo "lake stand-in: no program '$name'" >&2; exit 97; }
     shift
     [[ -x "$FEIJOA_BAZEL_ROOT/.lake/build/bin/$name" ]] || { echo "lake stand-in: no program '$name'" >&2; exit 97; }
     bazel build "//:$name" >&2

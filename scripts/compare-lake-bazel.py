@@ -44,7 +44,7 @@ def main():
         if not other.is_file():
             problems.append(f"missing from the Bazel build: {rel}")
         elif not filecmp.cmp(f, other, shallow=False):
-            (oleans if ".olean" in rel else problems).append(f"differs: {rel}")
+            (oleans if rel.endswith((".olean", ".olean.private")) else problems).append(f"differs: {rel}")
         kind = "".join(pathlib.PurePath(rel).suffixes)
         counts[kind] = counts.get(kind, 0) + 1
     # A wrong path must not pass as "nothing differs".
