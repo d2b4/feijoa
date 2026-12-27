@@ -147,8 +147,8 @@ This lists what a branch changes in the statements of the library and the exampl
 ```sh
 work=$(mktemp -d)
 git worktree add --detach "$work/base" "$(git merge-base origin/main HEAD)"
-feijoa=.lake/build/bin/feijoa
-lake build feijoa && (cd "$work/base" && lake build feijoa)
+feijoa=.bazel/bin/bin/feijoa
+bash scripts/bazel.sh build //:feijoa && (cd "$work/base" && bash scripts/bazel.sh build //:feijoa)
 core() (   # core <checkout> <directory for its core>; fails if a file is not accepted
   cd "$1" || exit 1
   status=0
@@ -164,9 +164,8 @@ wait $base && [ $head = 0 ] &&
 diff -r "$work/core-base" "$work/core-head"   # the old and new text, proofs included
 for v in base head; do grep 'assumptions: \[[^]]' "$work/core-$v.report" | sort -u > "$work/$v.assumptions"; done
 diff "$work/base.assumptions" "$work/head.assumptions"   # results that now rest on an axiom, or no longer do
+(cd "$work/base" && bash scripts/bazel.sh clean --expunge)   # Bazel keeps a build of its own for each checkout
 git worktree remove --force "$work/base" && rm -r "$work"
 ```
 
-With Bazel, build with `bash scripts/bazel.sh build //:feijoa` in both places, and set `feijoa=.bazel/bin/bin/feijoa`.
-
-If the branch changes nothing that `feijoa` is built from, skip the second build and copy the program into the same place in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean.
+If the branch changes nothing that `feijoa` is built from, skip the second build and the `clean`, and copy the program to the same path in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean.

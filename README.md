@@ -25,7 +25,7 @@ theorem double_zero : double zero = zero := by { rfl }
 and check it from the repository root (after the prerequisites below):
 
 ```sh
-lake exe feijoa check --root lib MyProject/Demo.fj
+.bazel/bin/bin/feijoa check --root lib MyProject/Demo.fj
 ```
 
 The output starts with an `ok: checked 2 module(s), …` line, lists the prelude's declarations, and ends with
@@ -39,24 +39,27 @@ The output starts with an `ok: checked 2 module(s), …` line, lists the prelude
 
 ## Quick start
 
-**Prerequisites:** [Elan](https://lean-lang.org/install/) (which installs the pinned Lean `4.36.0` toolchain from [lean-toolchain](lean-toolchain) and `leanc`), plus Bash and Python 3 for the verification and benchmark scripts.
+**Prerequisites:** Bash, curl and Python 3. `scripts/bazel.sh` downloads the pinned Bazel, which downloads the Lean of [lean-toolchain](lean-toolchain) and builds with it ([bazel/README.md](bazel/README.md)).
 
 ```sh
+# 0. Build the program
+bash scripts/bazel.sh build //:feijoa
+
 # 1. Check the zero-assumption V2 proof of Ω¹(S¹) ≃ ℤ (V2.LoopSpace.loopSpaceEquiv, assumptions: [])
-lake exe feijoa check --root lib examples/v2/LoopSpace.fj
+.bazel/bin/bin/feijoa check --root lib examples/v2/LoopSpace.fj
 
 # 2. Print the fully explicit core module that the kernel checked
-lake exe feijoa check --root lib --emit-v1 examples/v2/LoopSpace.fj
+.bazel/bin/bin/feijoa check --root lib --emit-v1 examples/v2/LoopSpace.fj
 
 # 3. Extract a certified V2 program and verify printed Lean = CoreIR in Lean's kernel (rfl)
-lake exe feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/VerifyCertAppend.lean
-lake lean /tmp/VerifyCertAppend.lean
+.bazel/bin/bin/feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/VerifyCertAppend.lean
+bash scripts/bazel.sh run //:lean_env -- lean /tmp/VerifyCertAppend.lean   # builds every module first
 
 # 4. Extract a standalone zero-import native C program from V2.LoopSpace and run it on JSON input
-#    (run `lean -c` inside the output directory so Lean derives the module name cleanly from the relative path;
-#    use the pinned toolchain, since outside the checkout a bare `lean` is Elan's default)
-toolchain=$(lean --print-prefix)
-lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output /tmp/WindPos3.lean
+#    (run `lean -c` inside the output directory so Lean derives the module name cleanly from the relative path).
+#    `bash scripts/bazel.sh run //:wind_pos3 -- '[]'` does all of it; the rule is feijoa_binary in BUILD.bazel
+toolchain=$(bash scripts/bazel.sh run //:lean_env -- lean --print-prefix)
+.bazel/bin/bin/feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output /tmp/WindPos3.lean
 (cd /tmp && unset LEAN_PATH LEAN_SRC_PATH && "$toolchain/bin/lean" -c WindPos3.c WindPos3.lean && "$toolchain/bin/leanc" -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
 # -> {"inl":3}
 
@@ -66,7 +69,7 @@ python3 tools/feijoa-lsp-ctl.py check examples/v2/LoopSpace.fj
 
 For an agent that speaks LSP or MCP, register one of the stdio servers instead of running it in a shell; each waits for a client on stdin ([guide §2](docs/guide.md#2-interactive-proof-authoring-lsp-warm-cli-daemon--mcp)):
 
-- LSP 3.17: `lake exe feijoa lsp --root examples/v2 --root lib`
+- LSP 3.17: `.bazel/bin/bin/feijoa lsp --root examples/v2 --root lib`
 - MCP: `python3 tools/feijoa-mcp.py` (default: `lib/` as the root, `examples/v2` searched for modules `lib/` does not offer)
 
 **Contributors** run the full 7-gate verification suite (`bash scripts/verify.sh`: build, tests, axiom/signature audit, hygiene/DAG, CLI/LSP and native C tests) before committing, and `bash scripts/bench.sh` to replay the checking, LSP, native C and univalence benchmarks; see [AGENTS.md](AGENTS.md) and [docs/testing.md](docs/testing.md).
