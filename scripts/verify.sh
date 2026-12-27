@@ -985,9 +985,17 @@ if errors:
     sys.exit(1)
 PY
 # The build makes feijoa, and so every result of a .fj target, only if Lean accepted the proofs that its
-# checker is sound (docs/design/specification.md). Building the proofs above does not show that.
-waits=$(bash scripts/bazel.sh query --noshow_progress 'somepath(//:feijoa, //:Feijoa.Audit)' 2> /dev/null)
+# checker is sound (docs/design/specification.md). Building the proofs above does not show that, so this
+# asks whether the step that links a program reads them. For //:feijoa-unproved the answer must be no,
+# which tests the question.
+links_after_proofs() {
+    bash scripts/bazel.sh aquery --noshow_progress \
+      "inputs('.*/Feijoa/Audit\\.olean', mnemonic('LeanLink', $1))" 2> /dev/null | { grep '^action ' || true; }
+}
+waits=$(links_after_proofs //:feijoa)
 [ -n "$waits" ] || { echo "PROOF DEPENDENCY FAILED: //:feijoa is built without waiting for //:Feijoa.Audit" >&2; exit 1; }
+waits=$(links_after_proofs //:feijoa-unproved)
+[ -z "$waits" ] || { echo "PROOF DEPENDENCY FAILED: //:feijoa-unproved waits for //:Feijoa.Audit" >&2; exit 1; }
 users=$(bash scripts/bazel.sh query --noshow_progress \
   'same_pkg_direct_rdeps(//:feijoa-unproved)' 2> /dev/null) # Other packages can't see it.
 [ -z "$users" ] || { echo "PROOF DEPENDENCY FAILED: these targets use //:feijoa-unproved:" $users >&2; exit 1; }

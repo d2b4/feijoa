@@ -232,7 +232,7 @@ Until all of that is proved, a set of files from separate checks is not evidence
 
 ### What a passing merge check rests on
 
-**For now, merges do not wait for `verify.yml`.** GitHub can't start its jobs, so [a temporary rule](../testing.md#merging-while-github-cant-run-checks) lets a run on an agent's machine take its place: of the same gates, or of the documentation check alone if only Markdown changed. In that run, only a setting keeps out what a worker wrote to the cache. What follows describes `verify.yml`, which decides merges again once that rule ends.
+**For now, merges do not wait for `verify.yml`.** GitHub can't start its jobs, so [a temporary rule](../testing.md#merging-while-github-cant-run-checks) lets a run on an agent's machine take its place: of the same gates, or of the documentation check alone if only Markdown changed that no other gate reads. In that run, only a setting keeps out what a worker wrote to the cache. What follows describes `verify.yml`, which decides merges again once that rule ends.
 
 `verify.yml` decides merges. It builds the exact commit with Bazel and runs every gate of [`scripts/verify.sh`](../../scripts/verify.sh). Bazel does not repeat a step, such as compiling a module or running a test, if the shared cache holds its result for the same command, input files and tools, the Lean toolchain included. So a pass means that every gate accepted this commit, on steps that succeeded either in that run or in an earlier GitHub run on `main`.
 
