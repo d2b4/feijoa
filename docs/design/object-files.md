@@ -126,7 +126,7 @@ feijoa check-module M.fj --core M.fjo --import A.fjk --write-checked M.fjk --wri
 feijoa join --module A.fjk A.fjr --module M.fjk M.fjr
 ```
 
-**The shared cache.** Machines can share finished steps through S3 ([how](../../bazel/README.md#shared-cache)). A check that decides a merge reads only what CI on `main` wrote. That rule matters more once the full check stops, because Feijoa then relies on a checked interface from the cache without repeating the work behind it. No proof about Feijoa can cover a cache that returns the wrong file. The weekly run on `main` reads nothing from the cache, so it can reveal such an error, though only afterwards.
+**The shared cache.** Machines can share finished steps through S3 ([how](../../bazel/README.md#shared-cache)). A check that decides a merge reads only what CI on `main` wrote. That rule matters more once the full check stops, because Feijoa then relies on a checked interface from the cache without repeating the work behind it. No proof about Feijoa can cover a cache with a wrong record of what a step made ([the specification](specification.md#files-in-the-build-and-its-cache) says what a cached file guarantees). The weekly run on `main` reads nothing from the cache, so it can reveal such an error, though only afterwards.
 
 **Without Bazel**, an option such as `feijoa check --objects DIR` would keep the files in `DIR`, each named by a digest of its inputs. Feijoa would write a file under a temporary name and then rename it, so that no reader sees half a file. Deleting the directory is always safe.
 
