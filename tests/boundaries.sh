@@ -2982,8 +2982,34 @@ b[len(b) // 2] ^= 4
 pathlib.Path(sys.argv[2]).write_bytes(b)
 PY
 expect_code 2 BAD_OBJECT_FILE "a core file with one bit changed" -- check --json --core "$ob/damaged.fjo" "$ob/src/Base.fj"
+python3 - "$ob/src/Base.fj" "$ob/out/Base.fjo" "$ob/out/Base.fji" <<'PY' || fail "a core file must record the SHA-256 digests of its source and its interface file"
+import hashlib, pathlib, sys
+source, core, interface = (pathlib.Path(p).read_bytes() for p in sys.argv[1:])
+assert all(hashlib.sha256(b).digest() in core for b in (source, interface))
+PY
 sed -i 's/succ (succ n)/succ n/' "$ob/src/Base.fj"
-expect_code 1 V2_BODY_MISMATCH "core made from an older source" -- check --json --core "$ob/out/Base.fjo" "$ob/src/Base.fj"
+expect_code 1 STALE_CORE_FILE "core made from an older source" -- check --json --core "$ob/out/Base.fjo" "$ob/src/Base.fj"
+# The matcher and the kernel would accept the old core here, because its proof was right.
+sed -i 's/<_> 4/nothing/' "$ob/src/Client.fj"
+expect_code 1 UNKNOWN_NAME "elaborate on a proof that was broken" -- elaborate --json --interface "$ob/out/Middle.fji" --interface "$ob/out/Base.fji" --write-core "$ob/out/Client.fjo" "$ob/src/Client.fj"
+sed -i 's/succ n$/succ (succ n)/' "$ob/src/Base.fj"
+expect_code 1 STALE_CORE_FILE "the core file of the proof before it was broken" -- check --json "${core[@]}" "$ob/src/Client.fj"
+sed -i 's/nothing/<_> 4/' "$ob/src/Client.fj"
+"$feijoa_bin" check "${core[@]}" "$ob/src/Client.fj" > /dev/null || fail "core files are up to date again once the sources are"
+sed -i 's/succ (succ n)/succ n/' "$ob/src/Base.fj"
+elaborate_object Base || fail "feijoa elaborate failed on an honest module"
+expect_code 1 STALE_CORE_FILE "core made against an older interface of an import" -- check --json "${core[@]}" "$ob/src/Middle.fj"
+# No output may replace a file that the command reads.
+ln -s "$ob/src/Middle.fj" "$ob/out/link.fj"
+cp "$ob/src/Middle.fj" "$ob/middle.before"
+cp "$ob/out/Base.fji" "$ob/base.before"
+expect_code 2 USAGE_ERROR "elaborate writing over its source" -- elaborate --json --interface "$ob/out/Base.fji" --write-core "$ob/out/../src/Middle.fj" "$ob/src/Middle.fj"
+expect_code 2 USAGE_ERROR "elaborate writing over the file that its source links to" -- elaborate --json --interface "$ob/out/Base.fji" --write-core "$ob/src/Middle.fj" "$ob/out/link.fj"
+ln -s "$ob/out/link.fj" "$ob/out/link2.fj"
+expect_code 2 USAGE_ERROR "elaborate writing over a link between its source and the file" -- elaborate --json --interface "$ob/out/Base.fji" --write-core "$ob/out/link.fj" "$ob/out/link2.fj"
+expect_code 2 USAGE_ERROR "elaborate writing over an interface that it reads" -- elaborate --json --interface "$ob/out/Base.fji" --write-interface "$ob/out/Base.fji" "$ob/src/Middle.fj"
+cmp "$ob/src/Middle.fj" "$ob/middle.before" && cmp "$ob/out/Base.fji" "$ob/base.before" \
+  || fail "a refused elaboration changed a file that it reads"
 expect_code 2 USAGE_ERROR "both outputs of elaborate in one file" -- elaborate --json --write-interface "$ob/out/Bad" --write-core "$ob/out/../out/Bad" "$ob/src/Base.fj"
 mkdir "$ob/out/dir"
 expect_code 2 IO_ERROR "an output of elaborate that cannot be written" -- elaborate --json --write-interface "$ob/out/Bad.fji" --write-core "$ob/out/dir" "$ob/src/Base.fj"

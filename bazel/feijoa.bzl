@@ -6,6 +6,8 @@ load("//bazel/lean:toolchain.bzl", "LEAN_TOOLCHAIN")
 FjInfo = provider(
     doc = "A `.fj` module with everything it imports.",
     fields = {
+        "cores": "The core files of the module and of everything it imports.",
+        "interfaces": "The interface files of the same modules.",
         "report": "The declarations that its check accepted, with their assumptions.",
         "roots": "The `--root` directories where `feijoa` finds these modules.",
         "src": "The module's own file.",
@@ -24,15 +26,35 @@ def _fj_module_impl(ctx):
     roots = depset([ctx.attr.root], transitive = [d.roots for d in deps])
     module = ctx.attr.module or ctx.label.name
     report = ctx.actions.declare_file(module + ".checked")
+    interface = ctx.actions.declare_file(module + ".fji")
+    core = ctx.actions.declare_file(module + ".fjo")
 
+    imported = depset(transitive = [d.interfaces for d in deps])
+    args = ctx.actions.args()
+    args.add_all(["elaborate", ctx.file.src])
+    args.add_all(imported, before_each = "--interface")
+    args.add_all(["--write-interface", interface, "--write-core", core])
+    ctx.actions.run(
+        executable = ctx.executable._feijoa,
+        arguments = [args],
+        inputs = depset([ctx.file.src], transitive = [imported]),
+        outputs = [interface, core],
+        mnemonic = "FeijoaElaborate",
+        progress_message = "Elaborating " + module,
+    )
+
+    # A full check: the matcher and the kernel run on the module and on everything it imports.
+    cores = depset([core], transitive = [d.cores for d in deps])
+    core_args = ctx.actions.args()
+    core_args.add_all(cores, before_each = "--core")
     args = ctx.actions.args()
     args.add_all([ctx.executable._feijoa, report, module])
     args.add_all(ctx.attr.allowed_assumptions, before_each = "--allow")
     args.add("--")
     ctx.actions.run(
         executable = ctx.executable._check,
-        arguments = [args, _root_args(ctx, roots), ctx.file.src.path],
-        inputs = srcs,
+        arguments = [args, _root_args(ctx, roots), core_args, ctx.file.src.path],
+        inputs = depset(transitive = [srcs, cores]),
         outputs = [report],
         tools = [ctx.executable._feijoa],
         mnemonic = "FeijoaCheck",
@@ -40,12 +62,19 @@ def _fj_module_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([report])),
-        FjInfo(report = report, roots = roots, src = ctx.file.src, srcs = srcs),
+        FjInfo(
+            cores = cores,
+            interfaces = depset([interface], transitive = [imported]),
+            report = report,
+            roots = roots,
+            src = ctx.file.src,
+            srcs = srcs,
+        ),
     ]
 
 fj_module = rule(
     implementation = _fj_module_impl,
-    doc = """Checks one `.fj` module with `feijoa check`.
+    doc = """Elaborates one `.fj` module with `feijoa elaborate`, and checks it with `feijoa check --core`.
 
 The target fails to build if the check fails, or if any declaration of the module or of its imports
 rests on an axiom that `allowed_assumptions` does not name. An allowed axiom is not inherited: each
