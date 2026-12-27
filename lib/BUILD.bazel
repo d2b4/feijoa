@@ -11,9 +11,12 @@ fj_modules(
     modules = MODULES,
 )
 
+# Read by the library gate.
+exports_files(["LEDGER.md"])
+
 # For the scripts of tests/, which read these files as they are.
 filegroup(
     name = "srcs",
-    srcs = glob(["**"]),
+    srcs = glob(["**/*.fj"]),
     visibility = ["//visibility:public"],
 )

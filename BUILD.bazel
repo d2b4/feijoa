@@ -3,6 +3,7 @@
 # There is a target for every Lean module, named as the module: //:Feijoa.Kernel.Conv. Their
 # dependencies come from the `import` lines, so a new or changed import needs no edit here.
 load("@feijoa_modules//:modules.bzl", "MODULES")
+load("@fj_modules//:modules.bzl", FJ_MODULES = "MODULES")
 load("//bazel:buildifier.bzl", "bazel_files", "buildifier_fix", "buildifier_test")
 load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "output_test")
 load("//bazel:gate_test.bzl", "gate_test")
@@ -27,6 +28,7 @@ lean_modules(
             "Feijoa.Model.Interp.Main",
             "Feijoa.Rules.Inversion.CtxCong",
             "Feijoa.Rules.Inversion.Presup",
+            "Feijoa.Rules.Stability.CMap",
             "Feijoa.Rules.Stability.DSubst",
             "Feijoa.Rules.Stability.LSubst",
             "Feijoa.Rules.Stability.TRen",
@@ -123,24 +125,27 @@ lean_env(
     ],
 )
 
-# Gate [6/7] of scripts/verify.sh.
+# Gate [6/7] of scripts/verify.sh. Each script is two tests, and only `library` sees lib/, so that a
+# change there leaves the other one's pass in the cache.
 [
     gate_test(
-        name = name + "_test",
+        name = name,
         timeout = "long",
+        args = [
+            "--part",
+            part,
+        ],
         data = glob([
             "tests/**",
             "tools/*.py",
-        ]) + data + [
-            "//examples:srcs",
-            "//lib:srcs",
-        ],
+        ]) + data + ["//examples:srcs"],
+        fj_modules = fj_modules,
         modules = modules,
-        script = "tests/{}.sh".format(name),
+        script = "tests/{}.sh".format(script),
         # They use every core, and some of their checks have a time limit, so nothing runs beside them.
         tags = ["cpu:4"],
     )
-    for name, data, modules in [
+    for script, data, modules, library_data, library_modules in [
         (
             "boundaries",
             [
@@ -148,11 +153,90 @@ lean_env(
                 "scripts/compare-builds.py",
             ],
             [],
+            # [#414] checks the whole library.
+            ["//lib:srcs"],
+            [],
         ),
         (
             "extraction",
             ["Feijoa/Extract/Runtime.lean"],
             ["Feijoa.Extract"],
+            [],
+            # Every example, what tests/instance-args ports, the module of its #398 lines, and the
+            # one whose extraction is refused.
+            ["//examples:" + m for m in FJ_MODULES["examples"]] + [
+                "//lib:Hierarchy." + src.removeprefix("tests/instance-args/Hierarchy/").removesuffix(".fj")
+                for src in glob(["tests/instance-args/Hierarchy/*.fj"])
+            ] + [
+                "//lib:OrderTheory.LeastUpperBounds",
+                "//lib:Combinatorics.InfinitePrimes",
+            ],
+        ),
+    ]
+    for name, part, data, fj_modules in [
+        (
+            script + "_test",
+            "rest",
+            data,
+            [],
+        ),
+        (
+            script + "_library_test",
+            "library",
+            data + library_data,
+            library_modules,
+        ),
+    ]
+]
+
+# Gates [4/7], [5/7] and [7/7] of scripts/verify.sh test themselves: each planted fault must be reported.
+gate_test(
+    name = "verify_gates_test",
+    timeout = "long",
+    data = [
+        "Feijoa.lean",
+        "Feijoa/Audit.lean",
+        "Feijoa/LSP/IO.lean",
+        "Feijoa/LSP/Server.lean",
+        "Main.lean",
+        "docs/capability-map.md",
+        "scripts/verify.sh",
+        ":feijoa-audit",
+    ],
+    modules = [
+        "Feijoa",
+        "Feijoa.Audit",
+        "FeijoaTests",
+        "Main",
+    ] + COST,
+    script = "scripts/test-verify-gates.sh",
+    # It runs an audit on every core.
+    tags = ["cpu:4"],
+)
+
+# The library gate, scripts/verify-lib.sh, and its self-test.
+[
+    gate_test(
+        name = name,
+        timeout = "long",
+        args = args,
+        data = ["scripts/verify_lib.py"] + data,
+        script = "scripts/verify-lib.sh",
+    )
+    for name, args, data in [
+        (
+            "library_gate_test",
+            [],
+            [
+                "docs/capability-map.md",
+                "//lib:LEDGER.md",
+                "//lib:srcs",
+            ],
+        ),
+        (
+            "library_gate_self_test",
+            ["--self-test"],
+            [],
         ),
     ]
 ]

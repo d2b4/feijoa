@@ -30,7 +30,7 @@ open Feijoa.Frontend.V2
 
 /-- The version of the format. Increase it with every change to what a file holds or to a tag. The
     tags follow the constructors of `SExpr`, `ETm` and the types inside them. -/
-def formatVersion : UInt8 := 1
+def formatVersion : UInt8 := 2
 
 /-- The kinds of object file. -/
 inductive Kind where
@@ -142,6 +142,11 @@ def node (tag : UInt8) (fields : List Nat) : Put Nat := fun e =>
 def emit (n : Nat) : Put Unit :=
   modify fun e => { e with body := putNat e.body n }
 
+/-- Append bytes to the body, as they are. -/
+def emitBytes (bytes : ByteArray) : Put Unit := do
+  emit bytes.size
+  modify fun e => { e with body := e.body ++ bytes }
+
 /-- Append a list to the body. -/
 def emitList {α : Type} (xs : List α) (f : α → Put Unit) : Put Unit := do
   emit xs.length
@@ -211,6 +216,11 @@ def getNatAux (b : ByteArray) : Nat → Nat → Nat → Nat → Option (Nat × N
   let n ← getNat
   let some v := (← read).values[n]? | failure
   return v
+
+/-- What `emitBytes` wrote. -/
+def getBytes : Get ByteArray := do
+  let n ← getNat
+  fun i pos => if pos + n ≤ i.bytes.size then some (i.bytes.extract pos (pos + n), pos + n) else none
 
 def getListAux {α : Type} (get : Get α) : Nat → List α → Get (List α)
   | 0, acc => return acc.reverse

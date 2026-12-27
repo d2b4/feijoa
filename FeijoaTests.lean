@@ -1,5 +1,6 @@
 import FeijoaTests.Negative
 import FeijoaTests.Core
+import FeijoaTests.Link
 import FeijoaTests.Frontend
 import FeijoaTests.Extract
 import FeijoaTests.Kan
@@ -9,4 +10,5 @@ import FeijoaTests.F5
 import FeijoaTests.F6
 import FeijoaTests.V2
 import FeijoaTests.LSP
+import FeijoaTests.Sha256
 import FeijoaTests.AuditFixtures

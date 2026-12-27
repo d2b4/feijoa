@@ -54,13 +54,21 @@ def blocksOf (interfaces : List Interface) (m : ModName) (imports : List ModName
   if (findBlock m blocks).isSome then .error (.cycle m)
   .ok blocks
 
+structure Elaborated where
+  core : SModule
+  interface : Interface
+  /-- Every module that this one imports, directly or not. -/
+  imports : List ModName
+
 /-- Elaborate the module with source `cs`. The interfaces may come in any order. -/
 def elaborate (fuel : Nat) (interfaces : List Interface) (cs : List Char) :
-    Except ElabErr (SModule × Interface) := do
+    Except ElabErr Elaborated := do
   let m ← (parseV2Chars cs).mapError fun e => .parse (e.withEofSpan (eofSpan cs))
   let imports := m.imports.map Prod.snd
   let blocks ← blocksOf interfaces m.name imports
   let (core, block) ← (elabV2Block fuel blocks m).mapError .elab
-  .ok (core, { name := m.name, imports, globals := block.globals })
+  .ok {
+    core, interface := { name := m.name, imports, globals := block.globals }
+    imports := blocks.map (·.name) }
 
 end Feijoa.Frontend.ObjectFile

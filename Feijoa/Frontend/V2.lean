@@ -11,6 +11,7 @@ import Feijoa.Frontend.V2.ElabIR
 import Feijoa.Frontend.V2.ElabIR.Sound
 import Feijoa.Frontend.V2.ElabIR.HintSound
 import Feijoa.Frontend.V2.ElabIR.EmitSound
+import Feijoa.Frontend.V2.Infer
 import Feijoa.Frontend.V2.Unify
 import Feijoa.Frontend.V2.ElabIR.Mono
 import Feijoa.Frontend.V2.Tactic

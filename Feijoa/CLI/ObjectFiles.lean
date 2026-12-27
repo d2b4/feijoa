@@ -39,6 +39,10 @@ def diagnosticOfCoreCheckErr : CoreCheckErr → Diagnostic
   | .front e => diagnosticOfV2FrontErr e
   | .noCore m => importError "MISSING_CORE_FILE" m
       "there is no core file for this module; pass --core for the module and for everything it imports"
+  | .outOfDate m none => importError "STALE_CORE_FILE" m
+      "its core file was made from another version of the source; run feijoa elaborate on this module again"
+  | .outOfDate m (some i) => importError "STALE_CORE_FILE" m
+      s!"its core file was made against another version of the interface of '{modNameToString i}'; run feijoa elaborate on this module again"
 
 /-- Run `act`. If it fails, the diagnostic says what was attempted. -/
 private def orIOError {α : Type} (attempt : String) (act : IO α) : ExceptT Diagnostic IO α := do
@@ -57,14 +61,14 @@ private def readObjectFile {α : Type} (decode : ByteArray → Except ReadErr α
 
 /-- The modules that core files hold, by name. -/
 def readCoreFiles (paths : List System.FilePath) :
-    ExceptT Diagnostic IO (ModName → Option SModule) := do
-  let mut modules : List SModule := []
+    ExceptT Diagnostic IO (ModName → Option CoreFile) := do
+  let mut files : List CoreFile := []
   for path in paths do
-    let m ← readObjectFile decodeCore path
-    if modules.any (modNameEq ·.name m.name) then
-      throw (importError "DUPLICATE_OBJECT_FILE" m.name "two core files hold this module")
-    modules := m :: modules
-  return fun name => modules.find? (modNameEq ·.name name)
+    let f ← readObjectFile decodeCore path
+    if files.any (modNameEq ·.module.name f.module.name) then
+      throw (importError "DUPLICATE_OBJECT_FILE" f.module.name "two core files hold this module")
+    files := f :: files
+  return fun name => files.find? (modNameEq ·.module.name name)
 
 /-- A name for the file that is the same however its directory is written. -/
 private def resolvedPath (path : System.FilePath) : IO System.FilePath := do
@@ -72,15 +76,24 @@ private def resolvedPath (path : System.FilePath) : IO System.FilePath := do
   return dir / path.fileName.getD ""
 
 /-- Write files under temporary names and then rename them, so that no reader sees half a file. If
-    anything fails, none of them is left. -/
-private def writeObjectFiles (files : List (System.FilePath × ByteArray)) :
-    ExceptT Diagnostic IO Unit := do
+    anything fails, none of them is left. No output may replace one of the files in `inputs`. -/
+private def writeObjectFiles (inputs : List System.FilePath)
+    (files : List (System.FilePath × ByteArray)) : ExceptT Diagnostic IO Unit := do
   let pid ← IO.Process.getPID
+  let mut read : List System.FilePath := []
+  for path in inputs do
+    -- The name that was given and, if it is a symbolic link, the file that it leads to.
+    read := (← orIOError s!"find '{path}'" (resolvedPath path)) ::
+      (← orIOError s!"find '{path}'" (IO.FS.realPath path)) :: read
   let mut resolved : List System.FilePath := []
   for (path, _) in files do
     let r ← orIOError s!"write '{path}'" (resolvedPath path)
     if resolved.contains r then
       throw (usageError "--write-interface and --write-core name the same file")
+    -- An output that is a link to an input is refused too.
+    let target := (← (IO.FS.realPath path).toBaseIO).toOption.getD r
+    if read.contains r || read.contains target then
+      throw (usageError s!"writing '{path}' would replace a file that this command reads")
     resolved := r :: resolved
   let mut made : List System.FilePath := []
   let failed (made : List System.FilePath) (path : System.FilePath) (e : IO.Error) :
@@ -126,23 +139,32 @@ def parseElaborateArgs (acc : ElaborateArgs) : List String → Except String Ela
       else if acc.file.isSome then .error s!"unexpected extra positional argument '{arg}'"
       else parseElaborateArgs { acc with file := some ⟨arg⟩ } rest
 
+/-- The interface file and the core file of the module with source `cs`, elaborated against these
+    interfaces, each given with the digest of its file. -/
+def objectFiles (fuel : Nat) (interfaces : List (Interface × ByteArray)) (cs : List Char) :
+    Except Diagnostic (ByteArray × ByteArray) := do
+  let made ← (elaborate fuel (interfaces.map Prod.fst) cs).mapError diagnosticOfElabErr
+  let defect : Diagnostic :=
+    { importError "OBJECT_FILE_DEFECT" made.core.name
+        "its object files are incomplete or do not read back the same; this is a defect in feijoa" with
+      stage := .cli, kind := .io }
+  let some interface := encodeInterface made.interface | throw defect
+  let some imports := made.imports.mapM fun name => do
+      return (name, (← interfaces.find? (·.1.name == name)).2)
+    | throw defect
+  let some core := encodeCore {
+      module := made.core, source := sourceDigest cs, interface := sha256 interface, imports }
+    | throw defect
+  return (interface, core)
+
 /-- `feijoa elaborate`: elaborate one module against its imports' interface files, and write what
     was asked for. Nothing is checked here. -/
 def runElaborate (cfg : ElaborateArgs) (file : System.FilePath) : ExceptT Diagnostic IO Unit := do
   let source ← orIOError s!"read '{file}'" (IO.FS.readFile file)
-  let interfaces ← cfg.interfaces.mapM (readObjectFile decodeInterface)
-  match elaborate cfg.fuel interfaces source.toList with
-  | .error e => throw (diagnosticOfElabErr e)
-  | .ok (core, interface) =>
-      let encoded (what : String) (path? : Option System.FilePath) (bytes : Unit → Option ByteArray) :
-          ExceptT Diagnostic IO (List (System.FilePath × ByteArray)) := do
-        let some path := path? | return []
-        match bytes () with
-        | some b => return [(path, b)]
-        | none => throw { ioError s!"cannot store {what} of '{file}': it does not read back the same; this is a defect in feijoa" with
-            code := "OBJECT_FILE_DEFECT" }
-      writeObjectFiles <|
-        (← encoded "the interface" cfg.writeInterface fun _ => encodeInterface interface) ++
-        (← encoded "the core" cfg.writeCore fun _ => encodeCore core)
+  let interfaces ← cfg.interfaces.mapM
+    (readObjectFile fun b => (decodeInterface b).map (·, sha256 b))
+  let (interface, core) ← objectFiles cfg.fuel interfaces source.toList
+  writeObjectFiles (file :: cfg.interfaces) <|
+    (cfg.writeInterface.map (·, interface)).toList ++ (cfg.writeCore.map (·, core)).toList
 
 end Feijoa.CLI

@@ -17,11 +17,20 @@
 #          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
 #   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
 #          by bounded, non-rising ratios over N, 2N and 4N on the workloads of #97, #98, #152, #249,
-#          #258, #301, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
+#          #258, #301, #493, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
 #          `extract --stats` counts do the same for #18's arity and a Q sum
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+# Two Bazel tests run this script (BUILD.bazel), so that a change to lib/ runs only a part again:
+# `--part library` is the sections whose first line is `# Reads lib/.`, and `--part rest`, where there
+# is no lib/, is all others. A `--filter` after it chooses among all sections instead.
+part=
+if [[ "${1:-}" == "--part" && ("${2:-}" == "library" || "${2:-}" == "rest") ]]; then
+  part=$2
+  shift 2
+fi
 
 # Bazel builds what this needs and runs this script again on it (bazel/gate_test.sh). It sets
 # TEST_SRCDIR for every test.
@@ -30,10 +39,13 @@ if [[ "${1:-}" != "--list" && -z "${TEST_SRCDIR:-}" ]]; then
     echo "ERROR: this tests the program that Bazel builds, not FEIJOA_BIN_OVERRIDE" >&2
     exit 2
   fi
-  exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:boundaries_test
+  if [[ $# -eq 0 ]]; then
+    exec bash scripts/bazel.sh test --test_output=streamed //:boundaries_test //:boundaries_library_test
+  fi
+  exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:boundaries_library_test
 fi
 
-if [[ $# -gt 0 ]]; then
+if [[ $# -gt 0 || -n "$part" ]]; then
   if [[ $# -eq 1 && "$1" == "--list" ]]; then
     python3 - <<'PY'
 import pathlib
@@ -43,26 +55,28 @@ for ln in lines[:-1]:
         print(ln[len('echo "  -> '):-1])
 PY
     exit 0
-  elif [[ $# -eq 2 && "$1" == "--filter" && -n "$2" ]]; then
-    sliced_script=$(python3 - "$2" <<'PY'
+  elif [[ $# -eq 0 || ($# -eq 2 && "$1" == "--filter" && -n "$2") ]]; then
+    sliced_script=$(python3 - "$part" "${2:-}" <<'PY'
 import pathlib, sys
-pat = sys.argv[1]
+part, pat = sys.argv[1:]
 lines = pathlib.Path("tests/boundaries.sh").read_text(encoding="utf-8").splitlines(keepends=True)
 hdr_idx = [i for i, ln in enumerate(lines) if ln.startswith('echo "  -> ')]
 blocks = []
 for k, start in enumerate(hdr_idx[:-1]):
     end = hdr_idx[k + 1]
-    if pat in lines[start]:
+    library = lines[start + 1] == "# Reads lib/.\n"
+    if pat in lines[start] if pat else library == (part == "library"):
         blocks.append("".join(lines[start:end]))
 if not blocks:
     print(f"ERROR: --filter {pat!r} matched 0 boundary sections. Available sections:", file=sys.stderr)
     for start in hdr_idx[:-1]:
         print("  - " + lines[start].strip()[len('echo "  -> '):-1], file=sys.stderr)
     sys.exit(2)
+which = "filtered" if pat else part
 print("set -euo pipefail\n" +
       "".join(lines[:hdr_idx[0]]).split("# BOUNDARIES_SLICE_PREAMBLE_START\n", 1)[1] +
       "".join(blocks) +
-      f'echo "  -> Boundary and parity tests PASSED (filtered: {len(blocks)} section(s))."\n', end="")
+      f'echo "  -> Boundary and parity tests PASSED ({which}: {len(blocks)} section(s))."\n', end="")
 PY
     ) || exit $?
     exec bash -c "$sliced_script" tests/boundaries.sh
@@ -293,6 +307,7 @@ assert ld("GBad.goals.json")["code"] == "NON_STRUCTURAL_RECURSION", ld("GBad.goa
 PY
 
 echo "  -> [#414] check and check --goals exit alike on every corpus module, and an accepted file has no goal"
+# Reads lib/.
 # What this covers, and its negative controls: tests/goal_parity.py.
 python3 tests/goal_parity.py "$feijoa_bin" "$scratch" || fail "#414: check and check --goals disagree on the corpus"
 
@@ -320,6 +335,7 @@ PY
 python3 tools/feijoa-lsp-ctl.py --socket "$parity_sock" stop > /dev/null 2>&1 || true
 
 echo "  -> [M12.1] Agent tools use the roots they are given; by default the file's directory and lib/"
+# Reads lib/.
 # Default roots (none given) are the file's directory plus the repository's lib/, the same as batch
 # `feijoa check --root lib <file>`; explicit roots are used exactly as given, with no hidden lib/.
 roots_sock_default="$scratch/roots-default.sock"; roots_sock_explicit="$scratch/roots-explicit.sock"
@@ -556,6 +572,7 @@ python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"] 
   || fail "the report of a check under --timeout-ms is incomplete: $(cat "$scratch/to-fast.json")"
 
 echo "  -> [M10.0n] Numeric literals: arithmetic on literals at the default fuel, slots, budget, emit-v1"
+# Reads lib/.
 lit="$scratch/literals"
 mkdir -p "$lit"
 cat > "$lit/Lit.fj" <<'FJ'
@@ -641,6 +658,7 @@ grep -q '"code":"OUT_OF_FUEL"' "$lit/budget.err" || fail "missing OUT_OF_FUEL fo
 "$feijoa_bin" check --fuel 2048 --root lib "$lit/Budget.fj" > /dev/null || fail "more fuel must raise the literal budget"
 
 echo "  -> [M12.1] Several --root directories: one offer is used, two offers are refused"
+# Reads lib/.
 mr="$scratch/multiroot"
 mkdir -p "$mr/a/Lib" "$mr/b/Lib" "$mr/c/Lib" "$mr/e" "$mr/decoy" "$mr/proj" "$mr/cwd/Lib"
 printf 'module Lib.Base\n\ndef v : Nat := zero\n' > "$mr/a/Lib/Base.fj"
@@ -1100,6 +1118,7 @@ assert rw.returncode == 0, ("W128 check", rw.returncode, rw.stderr)
 PY
 
 echo "  -> [Issue #30] Unified import resolution: LSP/batch parity on all 3 former differences + feijoa resolve"
+# Reads lib/.
 u30="$scratch/u30"
 mkdir -p "$u30/dirA" "$u30/dirB" "$u30/root_hdrless/Q" "$u30/root_decoy" "$u30/root_a/Q" "$u30/root_b/Q" "$u30/work_hdrless" "$u30/work_decoy"
 printf 'module Helper\n\ndef val : Nat := zero\n' > "$u30/dirA/Helper.fj"
@@ -1232,6 +1251,7 @@ PY
 # [Issue #14] Literal-vs-unary differential test (check & extract parity)
 # ---------------------------------------------------------------------------
 echo "  -> [Issue #14] Literal-vs-unary differential test (add, mul, nat_pow, match, K, Tup type family)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Issue #14 literal-vs-unary differential test failed"
 import json, pathlib, subprocess, sys
 
@@ -1477,6 +1497,7 @@ for label, exp_code, src in neg_cases:
 PY
 
 echo "  -> [Issue #50] Indirect-import type-alias unfolding (Pi/Sigma/Path, hprop_not, negative controls)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Issue #50 indirect-import type-alias checks failed"
 import json, pathlib, subprocess, sys
 
@@ -1636,6 +1657,7 @@ PY
 # [M10.2] F6a Set Quotients (`Quot A R`) printing & negative CLI controls
 # ---------------------------------------------------------------------------
 echo "  -> [M10.2] F6a Set Quotients (--emit-v1-dir & negative diagnostics)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.2 Set Quotients boundary test failed"
 import json, pathlib, subprocess, sys
 
@@ -1679,6 +1701,7 @@ PY
 #         and negative CLI diagnostics
 # ---------------------------------------------------------------------------
 echo "  -> [M10.3] Named Structures (--emit-v1-dir, negative diagnostics)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.3 Named Structures boundary test failed"
 import json, pathlib, subprocess, sys
 
@@ -1788,6 +1811,7 @@ PY
 # [M10.4b] F6b Homotopy Pushouts (`Pushout A B C f g`) printing & negative CLI controls
 # ---------------------------------------------------------------------------
 echo "  -> [M10.4b] F6b Homotopy Pushouts (--emit-v1-dir & negative diagnostics)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.4b Homotopy Pushouts boundary test failed"
 import json, pathlib, subprocess, sys
 
@@ -2616,7 +2640,8 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity and Q"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity and Q"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
 
@@ -2839,6 +2864,20 @@ for name, wl, n, p in CASES:
     why = ladder(name, wl, n, p)
     assert why is None, why
 
+# #493: the winding number of n loops is a coercion along n nested Glue types. The Glue rule copies
+# its tube, so while it kept a tube that no face reaches, each loop doubled the cost: the counts above
+# the module's own at 2, 4 and 8 loops were 383,787 -> 2,446,361 -> 46,949,089, and 20 loops ran out of
+# memory. They grow about quadratically now. The ladder stops at 8 loops, where the
+# defect already took 0.5 GB (1.5 GB for the inverse loops), so that a regression cannot exhaust memory.
+LOOPS = pathlib.Path("examples/v2/LoopSpace.fj").read_text()
+def w493(decode, side):
+    return lambda n: (LOOPS + (f"theorem w493 : winding ({decode} {n}) = {side} {n} := <_> {side} {n}\n" if n else ""),
+                      ["--root", "lib"], 0)
+for name, wl in (("#493p", w493("decodePos", "inl")), ("#493n", w493("decodeNeg", "inr"))):
+    base = allocations(name, wl, 0)
+    why = ladder_failure(name, [(n, allocations(name, wl, n) - base) for n in (2, 4, 8)], 2)
+    assert why is None, why
+
 # 4. Negative controls. D10's blow n does 2^n work, and the counter must see it. A planted quadratic,
 # declared linear (p = 1), passes the N-vs-2N check this block ran before #365 at N = 32 but fails the
 # ladder on its 2N-to-4N ratio. blow declared with a loose bound (p = 5) stays under the ratio bound
@@ -2982,8 +3021,34 @@ b[len(b) // 2] ^= 4
 pathlib.Path(sys.argv[2]).write_bytes(b)
 PY
 expect_code 2 BAD_OBJECT_FILE "a core file with one bit changed" -- check --json --core "$ob/damaged.fjo" "$ob/src/Base.fj"
+python3 - "$ob/src/Base.fj" "$ob/out/Base.fjo" "$ob/out/Base.fji" <<'PY' || fail "a core file must record the SHA-256 digests of its source and its interface file"
+import hashlib, pathlib, sys
+source, core, interface = (pathlib.Path(p).read_bytes() for p in sys.argv[1:])
+assert all(hashlib.sha256(b).digest() in core for b in (source, interface))
+PY
 sed -i 's/succ (succ n)/succ n/' "$ob/src/Base.fj"
-expect_code 1 V2_BODY_MISMATCH "core made from an older source" -- check --json --core "$ob/out/Base.fjo" "$ob/src/Base.fj"
+expect_code 1 STALE_CORE_FILE "core made from an older source" -- check --json --core "$ob/out/Base.fjo" "$ob/src/Base.fj"
+# The matcher and the kernel would accept the old core here, because its proof was right.
+sed -i 's/<_> 4/nothing/' "$ob/src/Client.fj"
+expect_code 1 UNKNOWN_NAME "elaborate on a proof that was broken" -- elaborate --json --interface "$ob/out/Middle.fji" --interface "$ob/out/Base.fji" --write-core "$ob/out/Client.fjo" "$ob/src/Client.fj"
+sed -i 's/succ n$/succ (succ n)/' "$ob/src/Base.fj"
+expect_code 1 STALE_CORE_FILE "the core file of the proof before it was broken" -- check --json "${core[@]}" "$ob/src/Client.fj"
+sed -i 's/nothing/<_> 4/' "$ob/src/Client.fj"
+"$feijoa_bin" check "${core[@]}" "$ob/src/Client.fj" > /dev/null || fail "core files are up to date again once the sources are"
+sed -i 's/succ (succ n)/succ n/' "$ob/src/Base.fj"
+elaborate_object Base || fail "feijoa elaborate failed on an honest module"
+expect_code 1 STALE_CORE_FILE "core made against an older interface of an import" -- check --json "${core[@]}" "$ob/src/Middle.fj"
+# No output may replace a file that the command reads.
+ln -s "$ob/src/Middle.fj" "$ob/out/link.fj"
+cp "$ob/src/Middle.fj" "$ob/middle.before"
+cp "$ob/out/Base.fji" "$ob/base.before"
+expect_code 2 USAGE_ERROR "elaborate writing over its source" -- elaborate --json --interface "$ob/out/Base.fji" --write-core "$ob/out/../src/Middle.fj" "$ob/src/Middle.fj"
+expect_code 2 USAGE_ERROR "elaborate writing over the file that its source links to" -- elaborate --json --interface "$ob/out/Base.fji" --write-core "$ob/src/Middle.fj" "$ob/out/link.fj"
+ln -s "$ob/out/link.fj" "$ob/out/link2.fj"
+expect_code 2 USAGE_ERROR "elaborate writing over a link between its source and the file" -- elaborate --json --interface "$ob/out/Base.fji" --write-core "$ob/out/link.fj" "$ob/out/link2.fj"
+expect_code 2 USAGE_ERROR "elaborate writing over an interface that it reads" -- elaborate --json --interface "$ob/out/Base.fji" --write-interface "$ob/out/Base.fji" "$ob/src/Middle.fj"
+cmp "$ob/src/Middle.fj" "$ob/middle.before" && cmp "$ob/out/Base.fji" "$ob/base.before" \
+  || fail "a refused elaboration changed a file that it reads"
 expect_code 2 USAGE_ERROR "both outputs of elaborate in one file" -- elaborate --json --write-interface "$ob/out/Bad" --write-core "$ob/out/../out/Bad" "$ob/src/Base.fj"
 mkdir "$ob/out/dir"
 expect_code 2 IO_ERROR "an output of elaborate that cannot be written" -- elaborate --json --write-interface "$ob/out/Bad.fji" --write-core "$ob/out/dir" "$ob/src/Base.fj"
@@ -2994,6 +3059,7 @@ expect_code 1 "" "elaborate on a module that does not elaborate" -- elaborate --
 [[ -z "$(find "$ob/out" -name 'Bad*' -o -name '*.tmp')" ]] || fail "a failed elaboration left a file"
 
 echo "  -> [#412] A Glue type over a 24-binder Pi type checks within 2 s (its old cost did not allocate, so no ladder sees it)"
+# Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#412 Glue time bound failed"
 import pathlib, subprocess, sys
 
@@ -3011,5 +3077,67 @@ r = subprocess.run([feijoa, "check", "--root", "lib", "--timeout-ms", "2000", "-
                    capture_output=True, text=True, timeout=120)
 assert r.returncode == 0 and '"status":"ok"' in r.stdout, (r.returncode, r.stdout[-300:], r.stderr[-500:])
 PY
+
+echo "  -> [#494] A composition at Bool, Nat, Sum or List computes when its sides do on each face, and stays stuck when one does not"
+c494="$scratch/c494"; mkdir -p "$c494"
+cat > "$c494/Sides.fj" <<'FJ'
+module Sides
+
+theorem nat_split :
+  Path (Path Nat 1 1)
+    (<i> hcom Nat 0 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> 1 | i = 1 -> 1]] 1)
+    (<i> 1) :=
+  <_> <i> 1
+
+theorem bool_split :
+  Path (Path Bool true true)
+    (<i> hcom Bool 0 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> true | i = 1 -> true]] true)
+    (<i> true) :=
+  <_> <i> true
+
+theorem sum_split :
+  Path (Path (Sum Nat Bool) (inl 2) (inl 2))
+    (<i> hcom (Sum Nat Bool) 0 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> inl 2 | i = 1 -> inl 2]] (inl 2))
+    (<i> inl 2) :=
+  <_> <i> inl 2
+
+theorem list_split :
+  Path (Path (List Nat) (cons 1 nil) (cons 1 nil))
+    (<i> hcom (List Nat) 0 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> cons 1 nil | i = 1 -> cons 1 nil]] (cons 1 nil))
+    (<i> cons 1 nil) :=
+  <_> <i> cons 1 nil
+
+-- a side that no `split` writes: `p @ i` is `1` at both ends
+theorem path_side : Pi (p : Path Nat 1 1) ->
+  Path (Path Nat 1 1) (<i> hcom Nat 0 1 [i = 0 \/ i = 1 -> k. p @ i] 1) (<i> 1) :=
+  fun p => <_> <i> 1
+
+-- the composition is at a path type, so its `Nat` side is a `split` applied to a dimension
+theorem square_side :
+  Path (Path (Path Nat 1 1) (<_> 1) (<_> 1))
+    (<j> hcom (Path Nat 1 1) 0 1 [j = 0 \/ j = 1 -> k. split [j = 0 -> <_> 1 | j = 1 -> <_> 1]] (<_> 1))
+    (<j> <_> 1) :=
+  <_> <j> <i> 1
+
+theorem four_faces :
+  Path (Path (Path Nat 2 2) (<_> 2) (<_> 2))
+    (<j> <i> hcom Nat 0 1 [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) -> k.
+        split [i = 0 \/ i = 1 -> split [i = 0 -> 2 | i = 1 -> 2]
+              | j = 0 \/ j = 1 -> split [j = 0 -> 2 | j = 1 -> 2]]] 2)
+    (<j> <i> 2) :=
+  <_> <j> <i> 2
+FJ
+expect_code 0 "" "#494 sides that compute on each face" -- check --json --root lib "$c494/Sides.fj"
+# On i = 1 the side is a path from 1 to 1 that need not be constant.
+cat > "$c494/Stuck.fj" <<'FJ'
+module Stuck
+
+theorem stuck : Pi (p : Path Nat 1 1) ->
+  Path (Path Nat 1 1)
+    (<i> hcom Nat 0 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> 1 | i = 1 -> p @ k]] 1)
+    (<i> 1) :=
+  fun p => <_> <i> 1
+FJ
+expect_code 1 PATH_BOUNDARY_MISMATCH "#494 a side that is a constructor on one face only" -- check --json --root lib "$c494/Stuck.fj"
 
 echo "  -> Boundary and parity tests PASSED."

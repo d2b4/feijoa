@@ -3,6 +3,7 @@ import Feijoa.Syntax.FastSubst
 import Feijoa.Syntax.LvlSubst
 import Feijoa.Kernel.Cof
 import Feijoa.Kernel.Eval.Base
+import Feijoa.Kernel.Eval.SideSound
 
 namespace Feijoa.Kernel
 
@@ -312,17 +313,6 @@ private theorem whnfTy_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx
   let ⟨heq, hA'⟩ := ih hmid
   exact ⟨hstep.trans heq, hA'⟩
 
-/-- `natCanon` keeps a term's meaning (`natLit_zero`, `natLit_succ`). -/
-theorem natCanon_sound {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n}
-    (ht : HasType S Φ Γ t .nat) :
-    TmEq S Φ Γ t (natCanon t) .nat ∧ HasType S Φ Γ (natCanon t) .nat := by
-  have hΓ := ht.ctxWf
-  unfold natCanon
-  split
-  · exact ⟨.natLit_zero hΓ, .zero hΓ⟩
-  · rename_i k; exact ⟨.natLit_succ k hΓ, .succ (.natLit k hΓ)⟩
-  · exact ⟨.refl ht, ht⟩
-
 /-- With no face holding, composition at `Nat` over a literal cap is that literal (`M10.0n`): by
     induction on `k`, `fhcom_succ` unfolds one `succ` and the tube becomes `abort`. -/
 theorem fhcom_nat_natLit_bot {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
@@ -421,6 +411,29 @@ private theorem whnf_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d
   have hmid := (hstep.hasTypes hSig).2
   let ⟨heq, ht'⟩ := ih hmid
   exact ⟨hstep.trans heq, ht'⟩
+
+/-- Replacing an unreachable tube by `abort` (`liveTube`) keeps the composition's premises and
+    its value (issue #493). -/
+private theorem com_liveTube {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {u : Tm (d + 1) n} {b : Tm d n}
+    (hA : TyWf S Φ.dshift Γ.dshift A)
+    (hu : HasType S (φ.dshift :: Φ.dshift) Γ.dshift u A)
+    (hb : HasType S Φ Γ b (A.dsubst1 r))
+    (hcap : TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (A.dsubst1 r)) :
+    HasType S (φ.dshift :: Φ.dshift) Γ.dshift (liveTube Φ φ u) A ∧
+      TmEq S (φ :: Φ) Γ ((liveTube Φ φ u).dsubst1 r) b (A.dsubst1 r) ∧
+      TmEq S Φ Γ (.com A r r' φ u b) (.com A r r' φ (liveTube Φ φ u) b) (A.dsubst1 r') := by
+  unfold liveTube
+  split
+  · next h =>
+      have hbot : CofEntails (φ :: Φ) .cbot := entailsDec_sound _ .cbot h
+      have hbot' : CofEntails (φ.dshift :: Φ.dshift) .cbot := hbot.dshift
+      have hab : HasType S (φ.dshift :: Φ.dshift) Γ.dshift .abort A := .abort hbot' (hA.faceCons _)
+      exact ⟨hab,
+        .absurd hbot (.abort hbot ((hA.dsubst1 r).faceCons _)) (hb.faceCons _),
+        .com_cong (.refl hA) (.refl r) (.refl r') (CofEq.refl Φ φ) (.absurd hbot' hu hab)
+          (.refl hb) hcap⟩
+  · exact ⟨hu, hcap, .refl (.com hA hu hb hcap)⟩
 
 private theorem com_sum_inl_bot_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A0 B0 : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {u : Tm (d + 1) n} {b b0 : Tm d n} {T : Ty d n}
@@ -2122,7 +2135,7 @@ mutual
                           | false =>
                               simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                               obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                              obtain ⟨huEq, hu''⟩ := whnfTm_sound hSig fuel true hu' hu_ok
+                              obtain ⟨huEq, hu''⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact ⟨_, _, rfl⟩) hu' hu_ok
                               split at h
                               · next u0 =>
                                   have hstep := com_sum_inl_step hSig hA0 hB0 hu' huEq hu'' hb' hbEq hb'' hcap' hTyEq'
@@ -2138,7 +2151,7 @@ mutual
                           | false =>
                               simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                               obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                              obtain ⟨huEq, hu''⟩ := whnfTm_sound hSig fuel true hu' hu_ok
+                              obtain ⟨huEq, hu''⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact ⟨_, _, rfl⟩) hu' hu_ok
                               split at h
                               · next u0 =>
                                   have hstep := com_sum_inr_step hSig hA0 hB0 hu' huEq hu'' hb' hbEq hb'' hcap' hTyEq'
@@ -2173,7 +2186,7 @@ mutual
                         | false =>
                             simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                             obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                            obtain ⟨huEq, _⟩ := whnfTm_sound hSig fuel true hu' hu_ok
+                            obtain ⟨huEq, _⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact ⟨_, rfl⟩) hu' hu_ok
                             split at h
                             · cases h
                               have hstep := hComCong.trans (.conv (.com_list_nil (r := r) (r' := r') hA0 hu' huEq hb' hbEq) hTyEq')
@@ -2189,7 +2202,7 @@ mutual
                           | false =>
                               simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                               obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                              obtain ⟨huEq, hu''⟩ := whnfTm_sound hSig fuel true hu' hu_ok
+                              obtain ⟨huEq, hu''⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact ⟨_, rfl⟩) hu' hu_ok
                               split at h
                               · next uh ut =>
                                   have hstep := com_list_cons_step hSig hA0 hu' huEq hu'' hb' hbEq hb'' hcap' hTyEq'
@@ -2203,9 +2216,11 @@ mutual
               · next α T0 f0 B0 =>
                   cases hA' with
                   | glue hT0 hB0 hf0 =>
+                      obtain ⟨hv, hvcap, hlive⟩ :=
+                        com_liveTube (r' := r') (.glue hT0 hB0 hf0) hu' hb' hcap'
                       have hstep : TmEq S Φ Γ (.com (.glue α T0 f0 B0) r r' φ u b)
-                          (comGlueReduct α T0 f0 B0 r r' φ u b) T :=
-                        .conv (.com_glue hT0 hB0 hf0 hu' hb' hcap') hTyEq'
+                          (comGlueReduct α T0 f0 B0 r r' φ (liveTube Φ φ u) b) T :=
+                        .conv (hlive.trans (.com_glue hT0 hB0 hf0 hv hb' hvcap)) hTyEq'
                       exact whnf_step hSig (hComCong.trans hstep) (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
               · next a =>
                   cases h; exact ⟨hComCong, (hComCong.hasTypes hSig).2⟩
@@ -2245,7 +2260,7 @@ mutual
                       | false =>
                           simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                           obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                          obtain ⟨huEq, _⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                          obtain ⟨huEq, _⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact rfl) hu hu_ok
                           split at h
                           · cases h
                             have hstep := TmEq.conv (.fhcom_true (r := r) (r' := r') hu hb huEq hbEq) hTyEq
@@ -2263,7 +2278,7 @@ mutual
                       | false =>
                           simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                           obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                          obtain ⟨huEq, _⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                          obtain ⟨huEq, _⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact rfl) hu hu_ok
                           split at h
                           · cases h
                             have hstep := TmEq.conv (.fhcom_false (r := r) (r' := r') hu hb huEq hbEq) hTyEq
@@ -2304,7 +2319,7 @@ mutual
                         | false =>
                             simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                             obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                            obtain ⟨huEq0, hu'0⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                            obtain ⟨huEq0, hu'0⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact rfl) hu hu_ok
                             obtain ⟨huC, hu'⟩ := natCanon_sound hu'0
                             have huEq := huEq0.trans huC
                             split at h
@@ -2332,7 +2347,7 @@ mutual
                         | false =>
                             simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                             obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                            obtain ⟨huEq0, hu'0⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                            obtain ⟨huEq0, hu'0⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact rfl) hu hu_ok
                             obtain ⟨huC, hu'⟩ := natCanon_sound hu'0
                             have huEq := huEq0.trans huC
                             split at h
@@ -2363,7 +2378,7 @@ mutual
                               | false =>
                                   simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                                   obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                                  obtain ⟨huEq, hu'⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                                  obtain ⟨huEq, hu'⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact ⟨_, _, rfl⟩) hu hu_ok
                                   split at h
                                   · next u0 =>
                                       have hstep := fhcom_inl_step (r' := r') hSig hA0 hB0 hu huEq hu' hb hbEq hb' hcap hTyEq
@@ -2379,7 +2394,7 @@ mutual
                               | false =>
                                   simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                                   obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                                  obtain ⟨huEq, hu'⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                                  obtain ⟨huEq, hu'⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact ⟨_, _, rfl⟩) hu hu_ok
                                   split at h
                                   · next u0 =>
                                       have hstep := fhcom_inr_step (r' := r') hSig hA0 hB0 hu huEq hu' hb hbEq hb' hcap hTyEq
@@ -2403,7 +2418,7 @@ mutual
                             | false =>
                                 simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                                 obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                                obtain ⟨huEq, _⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                                obtain ⟨huEq, _⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact ⟨_, rfl⟩) hu hu_ok
                                 split at h
                                 · cases h
                                   have hstep := TmEq.conv (.fhcom_nil (r := r) (r' := r') hA0 hu huEq hb hbEq) hTyEq
@@ -2419,7 +2434,7 @@ mutual
                               | false =>
                                   simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                                   obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                                  obtain ⟨huEq, hu'⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                                  obtain ⟨huEq, hu'⟩ := whnfSideWith_sound hSig (fun hm h => whnfTm_sound hSig fuel true hm h) (by exact ⟨_, rfl⟩) hu hu_ok
                                   split at h
                                   · next uh ut =>
                                       have hstep := fhcom_cons_step (r' := r') hSig hA0 hu huEq hu' hb hbEq hb' hcap hTyEq
