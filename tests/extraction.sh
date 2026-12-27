@@ -2889,6 +2889,12 @@ for row in 'gcd|[1071,462]|21' 'gcd|[0,7]|7' 'prime_above|[0]|2' 'prime_above|[5
     exit 1
   fi
 done
+# The library's own prime_gt is refused, which is why the example has a program of its own.
+if got="$("$feijoa_bin" extract --root lib lib/Combinatorics/InfinitePrimes.fj --entry Combinatorics.InfinitePrimes.prime_gt --output "$scratch/primes_prime_gt.lean" 2>&1)" ||
+  [[ "$got" != *"error[extract/LIVE_CUBICAL_OP] [Combinatorics.InfinitePrimes.prime_gt]"* ]]; then
+  echo "ERROR: expected extraction of prime_gt to fail with LIVE_CUBICAL_OP, got: $got" >&2
+  exit 1
+fi
 
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
