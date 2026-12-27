@@ -1,0 +1,381 @@
+-- Ported from Quince: theories/Hierarchy/RangeSum.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Finite sums and products over a range of naturals: `fold_range op unit f n` folds `f 0`
+-- through `f (n - 1)` with a binary operation, and `sum_range` and `prod_range` are its instances
+-- at the sum and the product. The laws: extension, maps that preserve the operation, the unit,
+-- shifting the index, splitting after the first terms and pointwise operations under the monoid
+-- structures; distributivity, sums that stop at a vanishing tail, the constant sum, negation and
+-- subtraction under the semiring and ring structures; and non-negativity, the vanishing terms of a
+-- zero sum of non-negative terms, monotonicity and growth with the length under an ordered ring.
+-- Quince takes the statement shapes from Mathlib (Algebra.BigOperators) and Rocq's Reals.PartSum.
+--
+-- A class is a structure and an operation class a definition (ADR-19), and each section's `Context`
+-- instance is an explicit structure argument, as in `Hierarchy.Monoid`, `Hierarchy.Ring` and
+-- `Hierarchy.OrderedRing`, whose lemmas these proofs use. `sum_range` and `prod_range` take their
+-- operations as explicit arguments. `Defined` and a `Definition` with a term body are `def`, `Qed`
+-- and an `Example` are `theorem`. `leq` is defined by recursion here, so `sum_range_stop` and
+-- `sum_range_le_length` recurse on the longer length instead of on the inequality. `a - b` is
+-- `plus a (neg b)`. The `#[local] Existing Instance`s of the examples are written out.
+
+module Hierarchy.RangeSum
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+
+-- ============================================================================
+-- 1. Folding a range
+-- ============================================================================
+
+def fold_range.{u} {A : U u} (op : A -> A -> A) (unit : A) (f : Nat -> A) (n : Nat) : A :=
+  match n with
+  | zero => unit
+  | succ k => op (fold_range.{u} op unit f k) (f k)
+  end
+
+-- `f 0 + ... + f (n - 1)` and `f 0 * ... * f (n - 1)`.
+def sum_range.{u} {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A) : (Nat -> A) -> Nat -> A :=
+  fold_range.{u} plus z
+
+def prod_range.{u} {A : U u} (mult : Mult.{u} A) (o : One.{u} A) : (Nat -> A) -> Nat -> A :=
+  fold_range.{u} mult o
+
+def fold_range_succ.{u} {A : U u} (op : A -> A -> A) (unit : A) (f : Nat -> A) (n : Nat) :
+    fold_range.{u} op unit f (succ n) = op (fold_range.{u} op unit f n) (f n) :=
+  <i> op (fold_range.{u} op unit f n) (f n)
+
+-- Functions equal below `n` fold equally.
+theorem fold_range_ext.{u} {A : U u} (op : A -> A -> A) (unit : A) (f g : Nat -> A) (n : Nat) :
+    (Pi (i : Nat) -> lt i n -> f i = g i) -> fold_range.{u} op unit f n = fold_range.{u} op unit g n :=
+  match n with
+  | zero => fun _ => <i> unit
+  | succ k => fun h =>
+      ap011.{u, u, u} op
+        (fold_range_ext.{u} op unit f g k (fun i p => h i (leq_succ_r (succ i) k p)))
+        (h k (leq_refl (succ k)))
+  end
+
+def sum_range_succ.{u} {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A) (f : Nat -> A) (n : Nat) :
+    sum_range.{u} plus z f (succ n) = plus (sum_range.{u} plus z f n) (f n) :=
+  <i> plus (sum_range.{u} plus z f n) (f n)
+
+def sum_range_ext.{u} {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A) (f g : Nat -> A) (n : Nat)
+    (h : Pi (i : Nat) -> lt i n -> f i = g i) : sum_range.{u} plus z f n = sum_range.{u} plus z g n :=
+  fold_range_ext.{u} plus z f g n h
+
+-- A map carrying `unit` to `unit_prime` and `op` to `op_prime` carries a fold to the fold of its
+-- images.
+theorem fold_range_hom.{u, v} {A : U u} {B : U v} (op : A -> A -> A) (unit : A)
+    (op_prime : B -> B -> B) (unit_prime : B) (g : A -> B) (hunit : g unit = unit_prime)
+    (hop : Pi (x y : A) -> g (op x y) = op_prime (g x) (g y)) (f : Nat -> A) (n : Nat) :
+    g (fold_range.{u} op unit f n) = fold_range.{v} op_prime unit_prime (fun i => g (f i)) n :=
+  match n with
+  | zero => hunit
+  | succ k =>
+      trans.{v} (hop (fold_range.{u} op unit f k) (f k))
+        (ap.{v, v} (fun w => op_prime w (g (f k)))
+          (fold_range_hom.{u, v} op unit op_prime unit_prime g hunit hop f k))
+  end
+
+-- ============================================================================
+-- 2. Laws under the monoid structures
+-- ============================================================================
+
+section FoldMonoid
+  universe u
+  variable {A : U u} {op : A -> A -> A} {unit : A} (M : IsMonoid.{u} op unit)
+  include M
+
+  theorem fold_range_unit (n : Nat) : fold_range.{u} op unit (fun _ => unit) n = unit :=
+    match n with
+    | zero => <i> unit
+    | succ k => trans.{u} (ap.{u, u} (fun w => op w unit) (fold_range_unit.{u} M k)) (M.monoid_unit_l unit)
+    end
+
+  -- Peeling the first term instead of the last.
+  theorem fold_range_shift (f : Nat -> A) (n : Nat) :
+      fold_range.{u} op unit f (succ n) = op (f 0) (fold_range.{u} op unit (fun i => f (succ i)) n) :=
+    match n with
+    | zero => trans.{u} (M.monoid_unit_l (f 0)) (sym.{u} (M.monoid_unit_r (f 0)))
+    | succ k =>
+        trans.{u} (ap.{u, u} (fun w => op w (f (succ k))) (fold_range_shift.{u} M f k))
+          (sym.{u} (M.sg_assoc (f 0) (fold_range.{u} op unit (fun i => f (succ i)) k) (f (succ k))))
+    end
+
+  -- Splitting a range after its first `n` terms.
+  theorem fold_range_add (f : Nat -> A) (n d : Nat) :
+      fold_range.{u} op unit f (add n d) =
+        op (fold_range.{u} op unit f n) (fold_range.{u} op unit (fun i => f (add n i)) d) :=
+    match d with
+    | zero =>
+        trans.{u} (ap.{0, u} (fold_range.{u} op unit f) (nat_add_zero_r n))
+          (sym.{u} (M.monoid_unit_r (fold_range.{u} op unit f n)))
+    | succ k =>
+        trans.{u} (ap.{0, u} (fold_range.{u} op unit f) (nat_add_succ_r n k))
+          (trans.{u} (ap.{u, u} (fun w => op w (f (add n k))) (fold_range_add.{u} M f n k))
+            (sym.{u} (M.sg_assoc (fold_range.{u} op unit f n)
+              (fold_range.{u} op unit (fun i => f (add n i)) k) (f (add n k)))))
+    end
+end FoldMonoid
+
+section FoldCommutativeMonoid
+  universe u
+  variable {A : U u} {op : A -> A -> A} {unit : A} (M : IsCommutativeMonoid.{u} op unit)
+  include M
+
+  theorem fold_range_op (f g : Nat -> A) (n : Nat) :
+      fold_range.{u} op unit (fun i => op (f i) (g i)) n =
+        op (fold_range.{u} op unit f n) (fold_range.{u} op unit g n) :=
+    match n with
+    | zero => sym.{u} (M.monoid_unit_l unit)
+    | succ k =>
+        trans.{u} (ap.{u, u} (fun w => op w (op (f k) (g k))) (fold_range_op.{u} M f g k))
+          (commonoid_interchange.{u} M (fold_range.{u} op unit f k) (fold_range.{u} op unit g k) (f k) (g k))
+    end
+
+  -- Two range folds exchange.
+  theorem fold_range_swap (f : Nat -> Nat -> A) (n m : Nat) :
+      fold_range.{u} op unit (fun i => fold_range.{u} op unit (fun j => f i j) m) n =
+        fold_range.{u} op unit (fun j => fold_range.{u} op unit (fun i => f i j) n) m :=
+    match n with
+    | zero => sym.{u} (fold_range_unit.{u} M.toIsMonoid m)
+    | succ k =>
+        trans.{u}
+          (ap.{u, u} (fun w => op w (fold_range.{u} op unit (fun j => f k j) m)) (fold_range_swap.{u} M f k m))
+          (sym.{u} (fold_range_op.{u} M (fun j => fold_range.{u} op unit (fun i => f i j) k) (fun j => f k j) m))
+    end
+end FoldCommutativeMonoid
+
+-- ============================================================================
+-- 3. Laws under the semiring and ring structures
+-- ============================================================================
+
+section SumSemiRing
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    (SR : IsSemiRing.{u} plus mult z o)
+  include SR
+
+  theorem sum_range_mult_l (c : A) (f : Nat -> A) (n : Nat) :
+      mult c (sum_range.{u} plus z f n) = sum_range.{u} plus z (fun i => mult c (f i)) n :=
+    match n with
+    | zero => SR.semiring_absorb_r c
+    | succ k =>
+        trans.{u} (SR.semiring_distr_l c (sum_range.{u} plus z f k) (f k))
+          (ap.{u, u} (fun w => plus w (mult c (f k))) (sum_range_mult_l.{u} SR c f k))
+    end
+
+  theorem sum_range_mult_r (c : A) (f : Nat -> A) (n : Nat) :
+      mult (sum_range.{u} plus z f n) c = sum_range.{u} plus z (fun i => mult (f i) c) n :=
+    match n with
+    | zero => SR.semiring_absorb_l c
+    | succ k =>
+        trans.{u} (SR.semiring_distr_r (sum_range.{u} plus z f k) (f k) c)
+          (ap.{u, u} (fun w => plus w (mult (f k) c)) (sum_range_mult_r.{u} SR c f k))
+    end
+
+  theorem sum_range_const (c : A) (n : Nat) :
+      sum_range.{u} plus z (fun _ => c) n = mult (of_nat.{u} plus z o n) c :=
+    match n with
+    | zero => sym.{u} (SR.semiring_absorb_l c)
+    | succ k =>
+        let m : A := mult (of_nat.{u} plus z o k) c in
+        trans.{u} (ap.{u, u} (fun w => plus w c) (sum_range_const.{u} SR c k))
+          (trans.{u} (SR.semiring_plus_monoid.commonoid_comm m c)
+            (trans.{u} (ap.{u, u} (fun w => plus w m) (sym.{u} (SR.semiring_mult_monoid.monoid_unit_l c)))
+              (sym.{u} (SR.semiring_distr_r o (of_nat.{u} plus z o k) c))))
+    end
+
+  theorem sum_range_add (f : Nat -> A) (n d : Nat) :
+      sum_range.{u} plus z f (add n d) =
+        plus (sum_range.{u} plus z f n) (sum_range.{u} plus z (fun i => f (add n i)) d) :=
+    fold_range_add.{u} SR.semiring_plus_monoid.toIsMonoid f n d
+
+  theorem sum_range_plus (f g : Nat -> A) (n : Nat) :
+      sum_range.{u} plus z (fun i => plus (f i) (g i)) n =
+        plus (sum_range.{u} plus z f n) (sum_range.{u} plus z g n) :=
+    fold_range_op.{u} SR.semiring_plus_monoid f g n
+
+  -- A sum whose terms vanish from `k` on stops at `k`.
+  theorem sum_range_stop (f : Nat -> A) (k n : Nat) :
+      leq k n -> (Pi (j : Nat) -> leq k j -> lt j n -> f j = z) ->
+      sum_range.{u} plus z f n = sum_range.{u} plus z f k :=
+    match n with
+    | zero => fun hk _ => ap.{0, u} (sum_range.{u} plus z f) (leq_antisym 0 k tt hk)
+    | succ m => fun hk h =>
+        match leq_lt_or_eq k (succ m) hk with
+        | inl l =>
+            trans.{u}
+              (ap011.{u, u, u} plus
+                (sum_range_stop.{u} SR f k m l (fun j h1 h2 => h j h1 (leq_succ_r (succ j) m h2)))
+                (h m l (leq_refl (succ m))))
+              (SR.semiring_plus_monoid.monoid_unit_r (sum_range.{u} plus z f k))
+        | inr e => ap.{0, u} (sum_range.{u} plus z f) (sym.{0} e)
+        end
+    end
+
+  theorem sum_range_zeros (f : Nat -> A) (n : Nat) (h : Pi (j : Nat) -> lt j n -> f j = z) :
+      sum_range.{u} plus z f n = z :=
+    sum_range_stop.{u} SR f 0 n tt (fun j _ hj => h j hj)
+
+  -- Peeling the first term.
+  theorem sum_range_shift (f : Nat -> A) (n : Nat) :
+      sum_range.{u} plus z f (succ n) = plus (f 0) (sum_range.{u} plus z (fun i => f (succ i)) n) :=
+    fold_range_shift.{u} SR.semiring_plus_monoid.toIsMonoid f n
+
+  -- The same with the first `n` terms written last in the length.
+  theorem sum_range_add_tail (f : Nat -> A) (d n : Nat) :
+      sum_range.{u} plus z f (add d n) =
+        plus (sum_range.{u} plus z f n) (sum_range.{u} plus z (fun i => f (add i n)) d) :=
+    trans.{u} (ap.{0, u} (sum_range.{u} plus z f) (nat_add_comm d n))
+      (trans.{u} (sum_range_add.{u} SR f n d)
+        (ap.{u, u} (plus (sum_range.{u} plus z f n))
+          (fold_range_ext.{u} plus z (fun i => f (add n i)) (fun i => f (add i n)) d
+            (fun i _ => ap.{0, u} f (nat_add_comm n i)))))
+end SumSemiRing
+
+section SumRing
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} (R : IsRing.{u} plus mult z o neg)
+  include R
+
+  theorem sum_range_neg (f : Nat -> A) (n : Nat) :
+      sum_range.{u} plus z (fun i => neg (f i)) n = neg (sum_range.{u} plus z f n) :=
+    match n with
+    | zero => sym.{u} (group_inv_unit.{u} R.ring_plus_group.toIsGroup)
+    | succ k =>
+        trans.{u} (ap.{u, u} (fun w => plus w (neg (f k))) (sum_range_neg.{u} R f k))
+          (trans.{u} (R.ring_plus_group.abgroup_comm (neg (sum_range.{u} plus z f k)) (neg (f k)))
+            (sym.{u} (group_inv_op.{u} R.ring_plus_group.toIsGroup (sum_range.{u} plus z f k) (f k))))
+    end
+
+  theorem sum_range_minus (f g : Nat -> A) (n : Nat) :
+      sum_range.{u} plus z (fun i => plus (f i) (neg (g i))) n =
+        plus (sum_range.{u} plus z f n) (neg (sum_range.{u} plus z g n)) :=
+    trans.{u}
+      (fold_range_op.{u} (iscommutativemonoid_isabgroup.{u} R.ring_plus_group) f (fun i => neg (g i)) n)
+      (ap.{u, u} (plus (sum_range.{u} plus z f n)) (sum_range_neg.{u} R g n))
+
+  -- Subtracting a constant from each term.
+  theorem sum_range_minus_const (f : Nat -> A) (c : A) (n : Nat) :
+      sum_range.{u} plus z (fun i => plus (f i) (neg c)) n =
+        plus (sum_range.{u} plus z f n) (neg (mult (of_nat.{u} plus z o n) c)) :=
+    trans.{u} (sum_range_minus.{u} R f (fun _ => c) n)
+      (ap.{u, u} (fun w => plus (sum_range.{u} plus z f n) (neg w))
+        (sum_range_const.{u} (issemiring_isring.{u} R) c n))
+end SumRing
+
+-- ============================================================================
+-- 4. Laws under an ordered ring
+-- ============================================================================
+
+section SumOrderedRing
+  universe u v
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {le : Le.{u, v} A} (OR : IsOrderedRing.{u, v} plus mult z o neg le)
+  include OR
+
+  theorem sum_range_nonneg (f : Nat -> A) (n : Nat) :
+      (Pi (i : Nat) -> lt i n -> le z (f i)) -> le z (sum_range.{u} plus z f n) :=
+    match n with
+    | zero => fun _ => OR.ordered_ring_partial_order.preorder_reflexive z
+    | succ k => fun h =>
+        ordered_ring_plus_nonneg.{u, v} OR (sum_range.{u} plus z f k) (f k)
+          (sum_range_nonneg.{u, v} OR f k (fun i p => h i (leq_succ_r (succ i) k p)))
+          (h k (leq_refl (succ k)))
+    end
+
+  -- Non-negative terms summing to zero all vanish.
+  theorem sum_range_nonneg_zero (f : Nat -> A) (n : Nat) :
+      (Pi (i : Nat) -> lt i n -> le z (f i)) -> sum_range.{u} plus z f n = z ->
+      Pi (i : Nat) -> lt i n -> f i = z :=
+    match n with
+    | zero => fun _ _ i p => emptyRec _ p
+    | succ k => fun h e i p =>
+        let PO := OR.ordered_ring_partial_order in
+        let M := OR.ordered_ring_ring.ring_plus_group in
+        let s : A := sum_range.{u} plus z f k in
+        let hs : le z s := sum_range_nonneg.{u, v} OR f k (fun j q => h j (leq_succ_r (succ j) k q)) in
+        let hn : le z (f k) := h k (leq_refl (succ k)) in
+        let zn : f k = z :=
+          PO.partial_order_antisymmetric (f k) z
+            (transport.{u, v} (fun w => le (f k) w) e
+              (transport.{u, v} (fun w => le w (plus s (f k))) (M.monoid_unit_l (f k))
+                (ordered_ring_plus_le.{u, v} OR z s (f k) (f k) hs (PO.preorder_reflexive (f k)))))
+            hn in
+        match leq_lt_or_eq i k p with
+        | inl q =>
+            sum_range_nonneg_zero.{u, v} OR f k (fun j r => h j (leq_succ_r (succ j) k r))
+              (trans.{u} (sym.{u} (M.monoid_unit_r s)) (trans.{u} (ap.{u, u} (plus s) (sym.{u} zn)) e)) i q
+        | inr q => trans.{u} (ap.{0, u} f q) zn
+        end
+    end
+
+  theorem sum_range_le (f g : Nat -> A) (n : Nat) :
+      (Pi (i : Nat) -> lt i n -> le (f i) (g i)) -> le (sum_range.{u} plus z f n) (sum_range.{u} plus z g n) :=
+    match n with
+    | zero => fun _ => OR.ordered_ring_partial_order.preorder_reflexive z
+    | succ k => fun h =>
+        ordered_ring_plus_le.{u, v} OR (sum_range.{u} plus z f k) (sum_range.{u} plus z g k) (f k) (g k)
+          (sum_range_le.{u, v} OR f g k (fun i p => h i (leq_succ_r (succ i) k p)))
+          (h k (leq_refl (succ k)))
+    end
+
+  -- A sum of non-negative terms grows with its length.
+  theorem sum_range_le_length (f : Nat -> A) (h : Pi (i : Nat) -> le z (f i)) (n m : Nat) :
+      leq n m -> le (sum_range.{u} plus z f n) (sum_range.{u} plus z f m) :=
+    let PO := OR.ordered_ring_partial_order in
+    match m with
+    | zero => fun p =>
+        transport.{0, v} (fun w => le (sum_range.{u} plus z f n) (sum_range.{u} plus z f w))
+          (leq_antisym n 0 p tt) (PO.preorder_reflexive (sum_range.{u} plus z f n))
+    | succ k => fun p =>
+        match leq_lt_or_eq n (succ k) p with
+        | inl l =>
+            let s : A := sum_range.{u} plus z f k in
+            PO.preorder_transitive (sum_range.{u} plus z f n) s (plus s (f k))
+              (sum_range_le_length.{u, v} OR f h n k l)
+              (transport.{u, v} (fun w => le w (plus s (f k)))
+                (OR.ordered_ring_ring.ring_plus_group.monoid_unit_r s)
+                (ordered_ring_plus_le.{u, v} OR s s z (f k) (PO.preorder_reflexive s) (h k)))
+        | inr e =>
+            transport.{0, v} (fun w => le (sum_range.{u} plus z f n) (sum_range.{u} plus z f w))
+              e (PO.preorder_reflexive (sum_range.{u} plus z f n))
+        end
+    end
+end SumOrderedRing
+
+-- ============================================================================
+-- 5. Examples on the two-element ring
+-- ============================================================================
+
+theorem sum_range_three_ones : sum_range.{0} plus_bool_xor zero_bool (fun _ => true) 3 = true := <i> true
+theorem sum_range_two_ones : sum_range.{0} plus_bool_xor zero_bool (fun _ => true) 2 = false := <i> false
+theorem prod_range_ones : prod_range.{0} mult_bool_and_prime one_bool (fun _ => true) 2 = true := <i> true
+
+theorem prod_range_zero_term :
+    prod_range.{0} mult_bool_and_prime one_bool
+      (fun i => match i with
+                | zero => true
+                | succ j => match j with | zero => false | succ _ => true end
+                end) 3 = false :=
+  <i> false
+
+-- De Morgan through `fold_range_hom`: `negb` carries `andb` and `true` to `orb` and `false`.
+theorem negb_prod_range (v : Nat -> Bool) (n : Nat) :
+    negb (prod_range.{0} mult_bool_and_prime one_bool v n) =
+      fold_range.{0} orb false (fun i => negb (v i)) n :=
+  fold_range_hom.{0, 0} mult_bool_and_prime one_bool orb false negb (<i> false)
+    (fun x y =>
+      match x with
+      | true => <i> negb y
+      | false => <i> true
+      end)
+    v n

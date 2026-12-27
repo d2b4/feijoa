@@ -111,3 +111,4 @@ import Combinatorics.NatComposite
 import Combinatorics.PrimeDividesPrime
 import Combinatorics.Factorial
 import Combinatorics.InfinitePrimes
+import Hierarchy.RangeSum
