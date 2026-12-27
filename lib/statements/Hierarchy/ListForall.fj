@@ -1,0 +1,104 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.ListForall
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.ListForall
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Equiv
+import Foundations.Sums
+import Foundations.TruncLevels
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListSeq
+import Hierarchy.ListForall
+
+def length_repeat_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (x : El A) -> PathP (_. Nat) ((length.{u} A) (((repeat.{u} A) x) n)) n :=
+  Hierarchy.ListForall.length_repeat.{u}
+
+def inlist_repeat_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El (((InList.{u} A) y) (((repeat.{u} A) x) n))) -> PathP (_. El A) y x :=
+  Hierarchy.ListForall.inlist_repeat.{u}
+
+def list_restrict_map_reviewed.{u} : Pi (A : U u) -> Pi (s : Pi (_ : Nat) -> El A) -> Pi (n : Nat) -> PathP (_. List (El A)) (((list_restrict.{u} A) s) n) ((((list_map.{0, u} (cNat 0)) A) s) (seq n)) :=
+  Hierarchy.ListForall.list_restrict_map.{u}
+
+def list_restrict_succ_reviewed.{u} : Pi (A : U u) -> Pi (s : Pi (_ : Nat) -> El A) -> Pi (n : Nat) -> PathP (_. List (El A)) (((list_restrict.{u} A) s) (succ n)) (((app.{u} A) (((list_restrict.{u} A) s) n)) (cons (s n) nil)) :=
+  Hierarchy.ListForall.list_restrict_succ.{u}
+
+def for_all_inlist_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (l : List (El A)) -> Pi (_ : Pi (x : El A) -> Pi (_ : El (((InList.{u} A) x) l)) -> El (P x)) -> El (((for_all.{u, v} A) P) l) :=
+  Hierarchy.ListForall.for_all_inlist.{u, v}
+
+def inlist_for_all_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (l : List (El A)) -> Pi (_ : El (((for_all.{u, v} A) P) l)) -> Pi (x : El A) -> Pi (_ : El (((InList.{u} A) x) l)) -> El (P x) :=
+  Hierarchy.ListForall.inlist_for_all.{u, v}
+
+def for_all_list_map_reviewed.{u, v, p, q} : Pi (A : U u) -> Pi (B : U v) -> Pi (P : Pi (_ : El A) -> U p) -> Pi (Q : Pi (_ : El B) -> U q) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (Hf : Pi (x : El A) -> Pi (_ : El (P x)) -> El (Q (f x))) -> Pi (l : List (El A)) -> Pi (_ : El (((for_all.{u, p} A) P) l)) -> El (((for_all.{v, q} B) Q) ((((list_map.{u, v} A) B) f) l)) :=
+  Hierarchy.ListForall.for_all_list_map.{u, v, p, q}
+
+def for_all_list_map_prime_reviewed.{u, v, p} : Pi (A : U u) -> Pi (B : U v) -> Pi (P : Pi (_ : El B) -> U p) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (l : List (El A)) -> Pi (_ : El (((for_all.{u, p} A) (fun (x : El A) => P (f x))) l)) -> El (((for_all.{v, p} B) P) ((((list_map.{u, v} A) B) f) l)) :=
+  Hierarchy.ListForall.for_all_list_map_prime.{u, v, p}
+
+def for_all_list_map2_reviewed.{u, v, w, p, q, r} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (P : Pi (_ : El A) -> U p) -> Pi (Q : Pi (_ : El B) -> U q) -> Pi (R : Pi (_ : El C) -> U r) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El C) -> Pi (Hf : Pi (x : El A) -> Pi (y : El B) -> Pi (_ : El (P x)) -> Pi (_ : El (Q y)) -> El (R ((f x) y))) -> Pi (def_l : Pi (_ : List (El A)) -> List (El C)) -> Pi (Hdefl : Pi (l1 : List (El A)) -> Pi (_ : El (((for_all.{u, p} A) P) l1)) -> El (((for_all.{w, r} C) R) (def_l l1))) -> Pi (def_r : Pi (_ : List (El B)) -> List (El C)) -> Pi (Hdefr : Pi (l2 : List (El B)) -> Pi (_ : El (((for_all.{v, q} B) Q) l2)) -> El (((for_all.{w, r} C) R) (def_r l2))) -> Pi (l1 : List (El A)) -> Pi (l2 : List (El B)) -> Pi (_ : El (((for_all.{u, p} A) P) l1)) -> Pi (_ : El (((for_all.{v, q} B) Q) l2)) -> El (((for_all.{w, r} C) R) ((((((((list_map2.{u, v, w} A) B) C) f) def_l) def_r) l1) l2)) :=
+  Hierarchy.ListForall.for_all_list_map2.{u, v, w, p, q, r}
+
+def for_all_list_map2_rec_reviewed.{u, v, w, p, q, r} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (P : Pi (_ : El A) -> U p) -> Pi (Q : Pi (_ : El B) -> U q) -> Pi (R : Pi (_ : El C) -> U r) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El C) -> Pi (Hf : Pi (x : El A) -> Pi (y : El B) -> Pi (_ : El (P x)) -> Pi (_ : El (Q y)) -> El (R ((f x) y))) -> Pi (def_l : Pi (_ : List (El A)) -> List (El C)) -> Pi (def_r : Pi (_ : List (El B)) -> List (El C)) -> Pi (l1 : List (El A)) -> Pi (l2 : List (El B)) -> Pi (_ : PathP (_. Nat) ((length.{u} A) l1) ((length.{v} B) l2)) -> Pi (_ : El (((for_all.{u, p} A) P) l1)) -> Pi (_ : El (((for_all.{v, q} B) Q) l2)) -> El (((for_all.{w, r} C) R) ((((((((list_map2.{u, v, w} A) B) C) f) def_l) def_r) l1) l2)) :=
+  Hierarchy.ListForall.for_all_list_map2_rec.{u, v, w, p, q, r}
+
+def for_all_list_map2_prime_reviewed.{u, v, w, p, q, r} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (P : Pi (_ : El A) -> U p) -> Pi (Q : Pi (_ : El B) -> U q) -> Pi (R : Pi (_ : El C) -> U r) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El C) -> Pi (Hf : Pi (x : El A) -> Pi (y : El B) -> Pi (_ : El (P x)) -> Pi (_ : El (Q y)) -> El (R ((f x) y))) -> Pi (def_l : Pi (_ : List (El A)) -> List (El C)) -> Pi (def_r : Pi (_ : List (El B)) -> List (El C)) -> Pi (l1 : List (El A)) -> Pi (l2 : List (El B)) -> Pi (e : PathP (_. Nat) ((length.{u} A) l1) ((length.{v} B) l2)) -> Pi (_ : El (((for_all.{u, p} A) P) l1)) -> Pi (_ : El (((for_all.{v, q} B) Q) l2)) -> El (((for_all.{w, r} C) R) ((((((((list_map2.{u, v, w} A) B) C) f) def_l) def_r) l1) l2)) :=
+  Hierarchy.ListForall.for_all_list_map2_prime.{u, v, w, p, q, r}
+
+def fold_left_preserves_rec_reviewed.{u, v, p, q} : Pi (A : U u) -> Pi (B : U v) -> Pi (P : Pi (_ : El A) -> U p) -> Pi (Q : Pi (_ : El B) -> U q) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El A) -> Pi (Hf : Pi (x : El A) -> Pi (y : El B) -> Pi (_ : El (P x)) -> Pi (_ : El (Q y)) -> El (P ((f x) y))) -> Pi (l : List (El B)) -> Pi (acc : El A) -> Pi (_ : El (P acc)) -> Pi (_ : El (((for_all.{v, q} B) Q) l)) -> El (P (((((fold_left.{u, v} A) B) f) l) acc)) :=
+  Hierarchy.ListForall.fold_left_preserves_rec.{u, v, p, q}
+
+def fold_left_preserves_reviewed.{u, v, p, q} : Pi (A : U u) -> Pi (B : U v) -> Pi (P : Pi (_ : El A) -> U p) -> Pi (Q : Pi (_ : El B) -> U q) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El A) -> Pi (Hf : Pi (x : El A) -> Pi (y : El B) -> Pi (_ : El (P x)) -> Pi (_ : El (Q y)) -> El (P ((f x) y))) -> Pi (acc : El A) -> Pi (Ha : El (P acc)) -> Pi (l : List (El B)) -> Pi (Hl : El (((for_all.{v, q} B) Q) l)) -> El (P (((((fold_left.{u, v} A) B) f) l) acc)) :=
+  Hierarchy.ListForall.fold_left_preserves.{u, v, p, q}
+
+def istrunc_for_all_reviewed.{u, v} : Pi (A : U u) -> Pi (n : El trunc_index) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (l : List (El A)) -> Pi (_ : El (((for_all.{u, v} A) (fun (x : El A) => (IsTrunc.{v} n) (P x))) l)) -> El ((IsTrunc.{v} n) (((for_all.{u, v} A) P) l)) :=
+  Hierarchy.ListForall.istrunc_for_all.{u, v}
+
+def istrunc_for_all_prime_reviewed.{u, v} : Pi (A : U u) -> Pi (n : El trunc_index) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (l : List (El A)) -> Pi (H : Pi (x : El A) -> El ((IsTrunc.{v} n) (P x))) -> El ((IsTrunc.{v} n) (((for_all.{u, v} A) P) l)) :=
+  Hierarchy.ListForall.istrunc_for_all_prime.{u, v}
+
+def for_all_repeat_rec_reviewed.{u, v} : Pi (A : U u) -> Pi (n : Nat) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (x : El A) -> Pi (H : El (P x)) -> El (((for_all.{u, v} A) P) (((repeat.{u} A) x) n)) :=
+  Hierarchy.ListForall.for_all_repeat_rec.{u, v}
+
+def for_all_repeat_reviewed.{u, v} : Pi (A : U u) -> Pi (n : Nat) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (x : El A) -> Pi (_ : El (P x)) -> El (((for_all.{u, v} A) P) (((repeat.{u} A) x) n)) :=
+  Hierarchy.ListForall.for_all_repeat.{u, v}
+
+def list_sigma_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (l : List (El A)) -> Pi (p : El (((for_all.{u, v} A) P) l)) -> List (Sigma (x : El A) * El (P x)) :=
+  Hierarchy.ListForall.list_sigma.{u, v}
+
+def length_list_sigma_rec_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (l : List (El A)) -> Pi (p : El (((for_all.{u, v} A) P) l)) -> PathP (_. Nat) ((length.{max u v} (cSigma (x : A) * P x)) ((((list_sigma.{u, v} A) P) l) p)) ((length.{u} A) l) :=
+  Hierarchy.ListForall.length_list_sigma_rec.{u, v}
+
+def length_list_sigma_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (l : List (El A)) -> Pi (p : El (((for_all.{u, v} A) P) l)) -> PathP (_. Nat) ((length.{max u v} (cSigma (x : A) * P x)) ((((list_sigma.{u, v} A) P) l) p)) ((length.{u} A) l) :=
+  Hierarchy.ListForall.length_list_sigma.{u, v}
+
+def decidable_for_all_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (dec : Pi (x : El A) -> El (Decidable.{v} (P x))) -> Pi (l : List (El A)) -> El (Decidable.{v} (((for_all.{u, v} A) P) l)) :=
+  Hierarchy.ListForall.decidable_for_all.{u, v}
+
+def decidable_list_exists_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (dec : Pi (x : El A) -> El (Decidable.{v} (P x))) -> Pi (l : List (El A)) -> El (Decidable.{v} (((list_exists.{u, v} A) P) l)) :=
+  Hierarchy.ListForall.decidable_list_exists.{u, v}
+
+def inlist_list_exists_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (l : List (El A)) -> Pi (_ : El (((list_exists.{u, v} A) P) l)) -> Sigma (x : El A) * Sigma (_ : El (((InList.{u} A) x) l)) * El (P x) :=
+  Hierarchy.ListForall.inlist_list_exists.{u, v}
+
+def list_exists_inlist_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (l : List (El A)) -> Pi (x : El A) -> Pi (_ : El (((InList.{u} A) x) l)) -> Pi (_ : El (P x)) -> El (((list_exists.{u, v} A) P) l) :=
+  Hierarchy.ListForall.list_exists_inlist.{u, v}
+
+def list_exists_seq_reviewed.{v} : Pi (n : Nat) -> Pi (P : Pi (_ : Nat) -> U v) -> Pi (H : Pi (k : Nat) -> Pi (_ : El (P k)) -> El ((lt k) n)) -> Sigma (_ : Pi (_ : Sigma (k : Nat) * El (P k)) -> El (((list_exists.{0, v} (cNat 0)) P) (seq n))) * Pi (_ : El (((list_exists.{0, v} (cNat 0)) P) (seq n))) -> Sigma (k : Nat) * El (P k) :=
+  Hierarchy.ListForall.list_exists_seq.{v}
+
+def decidable_exists_nat_reviewed.{v} : Pi (n : Nat) -> Pi (P : Pi (_ : Nat) -> U v) -> Pi (H1 : Pi (k : Nat) -> Pi (_ : El (P k)) -> El ((lt k) n)) -> Pi (H2 : Pi (k : Nat) -> El (Decidable.{v} (P k))) -> El (Decidable.{v} (cSigma (k : cNat v) * P k)) :=
+  Hierarchy.ListForall.decidable_exists_nat.{v}
+
+def decidable_exists_bounded_nat_reviewed.{v} : Pi (n : Nat) -> Pi (P : Pi (_ : Nat) -> U v) -> Pi (H2 : Pi (k : Nat) -> El (Decidable.{v} (P k))) -> El (Decidable.{v} (cSigma (k : cNat v) * cSigma (_ : (lt k) n) * P k)) :=
+  Hierarchy.ListForall.decidable_exists_bounded_nat.{v}
+
+def list_sigma_example_reviewed : PathP (_. List (El (cNat 0))) ((((list_map.{0, 0} (cSigma (n : cNat 0) * cPathP (_. cNat 0) n n)) (cNat 0)) (fun (w : Sigma (n : Nat) * PathP (_. Nat) n n) => fst w)) ((((list_sigma.{0, 0} (cNat 0)) (fun (n : Nat) => cPathP (_. cNat 0) n n)) (cons 1 (cons 2 nil))) (<i> 1, (<i> 2, tt)))) (cons 1 (cons 2 nil)) :=
+  Hierarchy.ListForall.list_sigma_example
+
+def decidable_for_all_example_reviewed : PathP (_. Nat) (sumRec (_. Nat) (_. 1) (_. 0) ((((decidable_for_all.{0, 0} (cNat 0)) (fun (n : Nat) => cPathP (_. cNat 0) n 0)) (fun (n : Nat) => (nat_dec_paths n) 0)) (cons 0 (cons 0 nil)))) 1 :=
+  Hierarchy.ListForall.decidable_for_all_example
+
+def decidable_list_exists_example_reviewed : PathP (_. Nat) (sumRec (_. Nat) (_. 1) (_. 0) ((((decidable_list_exists.{0, 0} (cNat 0)) (fun (n : Nat) => cPathP (_. cNat 0) n 3)) (fun (n : Nat) => (nat_dec_paths n) 3)) (cons 0 (cons 1 nil)))) 0 :=
+  Hierarchy.ListForall.decidable_list_exists_example
