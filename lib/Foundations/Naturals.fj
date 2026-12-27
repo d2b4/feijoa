@@ -613,7 +613,7 @@ theorem nat_mul_l_strictly_monotone (k : Nat) (hk : lt zero k) (n m : Nat) (h : 
     (transport (fun (x : Nat) => lt (mul n k) x) (nat_mul_comm m k)
       (nat_mul_r_strictly_monotone k hk n m h))
 
--- `def`s, because Bezout coefficients are computed through them.
+-- `def`s, because they decide: Bezout coefficients are computed through `nat_trichotomy`.
 def leq_dichotomy (m : Nat) : Pi (n : Nat) -> Sum (leq m n) (lt n m) :=
   match m with
   | zero => fun n => inl tt
