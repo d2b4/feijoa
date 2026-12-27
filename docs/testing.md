@@ -106,10 +106,10 @@ Measured on 2026-12-27 (2 cores, 7.6 GB, GitHub's job times), before `[#414]` in
 
 ### When to run `verify.yml` on a pull request
 
-**Run `verify.yml` last, once every review that the pull request needs has approved its latest commit.** A merge needs a pass on the exact commit, so a later commit makes an earlier run useless. On 2026-12-27, 24 of the 48 runs that started were overtaken that way: 15 were cancelled, and 9 passed on a commit that was then replaced. They took 237 of the 564 minutes spent on `verify.yml` that day, counted from GitHub's job times with each job rounded up to a whole minute.
+**Run `verify.yml` last, once every review that the pull request needs has approved its latest commit.** Except under the [temporary rule below](#merging-while-github-cant-run-checks), a merge needs a pass on the exact commit, so a later commit makes an earlier run useless. On 2026-12-27, 24 of the 48 runs that started were overtaken that way: 15 were cancelled, and 9 passed on a commit that was then replaced. They took 237 of the 564 minutes spent on `verify.yml` that day, counted from GitHub's job times with each job rounded up to a whole minute.
 
 1. **Before the reviews,** test on your own machine with the commands above.
-2. **Reviewers approve without waiting for the run.** A review says what the reviewer checked. If a reviewer holds the approval until `verify.yml` passes, the author has to start the run too early. The merge still needs both the approvals and the pass.
+2. **Reviewers approve without waiting for the run.** A review says what the reviewer checked. If a reviewer holds the approval until `verify.yml` passes, the author has to start the run too early. The merge still needs both the approvals and the pass, except under the temporary rule below.
 3. **Merge `main` into the branch only to resolve a conflict, or once the reviews have approved and the change needs something newer from `main`.** The merge is a new commit. The reviews must approve it like any other, and only then does the run start.
 4. **If the run fails,** push the fix, get the reviews that the new commit needs, and run it again.
 
@@ -119,10 +119,22 @@ Measured on 2026-12-27 (2 cores, 7.6 GB, GitHub's job times), before `[#414]` in
 
 ### Merging while GitHub can't run checks
 
-**For now, a pull request merges once both reviewers, Fable and Antigravity, have approved its latest commit, without a pass of `verify.yml`.** Dan decided this on 2026-12-27, because the account had used up its budget for GitHub Actions and no job could start. The proposed [cost-aware design](https://github.com/d2b4/danblick/pull/38) in Danblick gives the reasons and the risk.
+**For now, a pull request merges once both reviewers, Fable and Antigravity, have approved its latest commit, without a pass of `verify.yml`.** Dan decided this on 2026-12-27 because of budget restrictions. GitHub had stopped starting the account's jobs that morning.
 
-1. **Before the merge,** run `scripts/verify.sh` and `scripts/verify-lib.sh` with `FEIJOA_CACHE=read` on the approved commit merged with the latest `main`, on your own machine. Post both commits and the result on the pull request. If a check fails, don't merge. For a change to documents alone, the documentation gate `[7/7]` of `verify.sh` is enough.
-2. **The rule ends when `verify.yml` can start again.** The first run is then `verify-cold.yml` on `main`, which checks from scratch everything that merged in the meantime. Until it passes, nothing else merges. After that, every merge needs a pass of `verify.yml` again, and a pull request deletes this section.
+**What this sets aside.** The specification says that [`verify.yml` decides merges, and that a check which decides a merge must not use a result that a worker wrote](design/specification.md#what-a-passing-merge-check-rests-on). Under this rule a run on an agent's machine takes its place, and only the setting `FEIJOA_CACHE=read` keeps a worker's result out of it. The check from scratch in step 3 is the remedy.
+
+The steps below are this repository's safeguards while the rule holds. Dan did not ask for them:
+
+1. **Check before the merge.** On your own machine, merge the latest `main` into the approved commit without pushing the result, and run `FEIJOA_CACHE=read bash scripts/verify.sh` and `FEIJOA_CACHE=read bash scripts/verify-lib.sh`. The session that wrote the change may do this, because the reviewers are separate agents and the check from scratch covers it later. If only Markdown files changed, none of them in `tests/` and neither `lib/LEDGER.md` nor `docs/capability-map.md`, which the gates read, `git diff --check origin/main` and this command, which runs the documentation check of `verify.sh`, are enough:
+
+   ```bash
+   sed -n "/--check-docs <<'PY'/,/^PY$/{//!p}" scripts/verify.sh | python3 - --check-docs
+   ```
+
+2. **Post what you ran.** Name the approved commit, the commit of `main` and the result on the pull request. If a check fails, don't merge. If `main` moves afterwards, the run still counts, unless one of the new commits changes a file that the pull request changes too. Then run it again.
+3. **End the rule when `verify.yml` can start again.** Whoever first sees a job start runs `gh workflow run verify-cold.yml`, which checks `main` from scratch, and nothing merges until it passes. If it fails, repair `main` first. After the pass, every merge needs `verify.yml` again, and a pull request deletes this section.
+
+The proposed [cost-aware design](https://github.com/d2b4/danblick/pull/38) in Danblick gives more background.
 
 ## 5. Test design lessons from the 2026-11-26 review
 
