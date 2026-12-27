@@ -1,0 +1,81 @@
+-- Ported from Quince: theories/Hierarchy/ListReverse.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.List.Theory, lines 242-328, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The reversal of a list: its accumulator form, its length, its interaction with concatenation and
+-- `list_map`, and that it is an involution. The inductions are on `reverse_onto`, which is
+-- `reverse_acc` with the list first (`Hierarchy.Lists`).
+
+module Hierarchy.ListReverse
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Lists
+import Hierarchy.ListLength
+
+-- 1. Reversal
+
+theorem length_reverse_onto.{u} {A : U u} (l acc : List A) :
+    length (reverse_onto l acc) = add (length acc) (length l) :=
+  match l with
+  | nil => sym (nat_add_zero_r (length acc))
+  | cons x t => trans (length_reverse_onto t (cons x acc)) (sym (nat_add_succ_r (length acc) (length t)))
+  end
+
+theorem length_reverse_acc.{u} {A : U u} (acc l : List A) :
+    length (reverse_acc acc l) = add (length acc) (length l) :=
+  length_reverse_onto l acc
+
+theorem length_reverse.{u} {A : U u} (l : List A) : length (reverse l) = length l :=
+  length_reverse_acc nil l
+
+theorem list_map_reverse_onto.{u, v} {A : U u} {B : U v} (f : A -> B) (l l2 : List A) :
+    list_map f (reverse_onto l l2) = reverse_onto (list_map f l) (list_map f l2) :=
+  match l with
+  | nil => <i> list_map f l2
+  | cons a t => list_map_reverse_onto f t (cons a l2)
+  end
+
+theorem list_map_reverse_acc.{u, v} {A : U u} {B : U v} (f : A -> B) (l l2 : List A) :
+    list_map f (reverse_acc l2 l) = reverse_acc (list_map f l2) (list_map f l) :=
+  list_map_reverse_onto f l l2
+
+theorem list_map_reverse.{u, v} {A : U u} {B : U v} (f : A -> B) (l : List A) :
+    list_map f (reverse l) = reverse (list_map f l) :=
+  list_map_reverse_acc f l nil
+
+theorem reverse_acc_cons.{u} {A : U u} (l l2 : List A) : reverse_acc l2 l = app (reverse l) l2 :=
+  match l with
+  | nil => <i> l2
+  | cons a t =>
+      trans (reverse_acc_cons t (cons a l2))
+        (trans (app_assoc (reverse t) (cons a nil) l2)
+          (ap (fun (r : List A) => app r l2) (sym (reverse_acc_cons t (cons a nil)))))
+  end
+
+theorem reverse_cons.{u} {A : U u} (a : A) (l : List A) : reverse (cons a l) = app (reverse l) (cons a nil) :=
+  reverse_acc_cons l (cons a nil)
+
+theorem reverse_app.{u} {A : U u} (l l2 : List A) : reverse (app l l2) = app (reverse l2) (reverse l) :=
+  match l with
+  | nil => sym (app_nil (reverse l2))
+  | cons a t =>
+      trans (reverse_cons a (app t l2))
+        (trans (ap (fun (r : List A) => app r (cons a nil)) (reverse_app t l2))
+          (trans (sym (app_assoc (reverse l2) (reverse t) (cons a nil)))
+            (ap (fun (r : List A) => app (reverse l2) r) (sym (reverse_cons a t)))))
+  end
+
+theorem reverse_reverse.{u} {A : U u} (l : List A) : reverse (reverse l) = l :=
+  match l with
+  | nil => <i> nil
+  | cons a t =>
+      let h : reverse (reverse (cons a t)) = cons a (reverse (reverse t)) :=
+        trans (ap (fun (r : List A) => reverse r) (reverse_cons a t)) (reverse_app (reverse t) (cons a nil)) in
+      trans h (ap (fun (r : List A) => cons a r) (reverse_reverse t))
+  end
+
+-- 2. Examples
+
+theorem reverse_app_example :
+    reverse (app (cons 1 (cons 2 nil)) (cons 3 nil)) = app (reverse (cons 3 nil)) (reverse (cons 1 (cons 2 nil))) :=
+  <i> cons 3 (cons 2 (cons 1 nil))

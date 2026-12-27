@@ -1,0 +1,189 @@
+-- Ported from Quince: theories/Hierarchy/ListSeq.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.List.Theory, lines 827-1022, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The sequences `seq n` and `seq_rev n` of the naturals below `n`: their lengths, entries and
+-- members, and lists given by functions on their indices.
+
+module Hierarchy.ListSeq
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Equiv
+import Foundations.Option
+import Foundations.Sums
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListReverse
+import Hierarchy.ListNth
+
+-- 1. Sequences
+
+theorem length_seq_rev (n : Nat) : length (seq_rev n) = n :=
+  match n with
+  | zero => <i> zero
+  | succ k => ap (fun (x : Nat) => succ x) (length_seq_rev k)
+  end
+
+theorem length_seq (n : Nat) : length (seq n) = n := trans (length_reverse (seq_rev n)) (length_seq_rev n)
+
+def seq_rev_cons (n : Nat) : seq_rev (succ n) = cons n (seq_rev n) := <i> cons n (seq_rev n)
+
+theorem seq_succ (n : Nat) : seq (succ n) = app (seq n) (cons n nil) := reverse_cons n (seq_rev n)
+
+-- A number below `n`, as a number below `succ n`.
+def lt_succ_incl (n : Nat) (w : Sigma (k : Nat) * lt k n) : Sigma (k : Nat) * lt k (succ n) :=
+  (fst w, leq_succ_r (succ (fst w)) n (snd w))
+
+-- `seq_rev` with the proofs that the entries are below `n`.
+def seq_rev_prime (n : Nat) : List (Sigma (k : Nat) * lt k n) :=
+  match n return (m. List (Sigma (k : Nat) * lt k m)) with
+  | zero => nil
+  | succ m => cons (m, leq_refl m) (list_map (lt_succ_incl m) (seq_rev_prime m))
+  end
+
+def seq_prime (n : Nat) : List (Sigma (k : Nat) * lt k n) := reverse (seq_rev_prime n)
+
+theorem length_seq_rev_prime (n : Nat) : length (seq_rev_prime n) = n :=
+  match n with
+  | zero => <i> zero
+  | succ m =>
+      ap (fun (x : Nat) => succ x)
+        (trans (length_list_map (lt_succ_incl m) (seq_rev_prime m)) (length_seq_rev_prime m))
+  end
+
+theorem length_seq_prime (n : Nat) : length (seq_prime n) = n :=
+  trans (length_reverse (seq_rev_prime n)) (length_seq_rev_prime n)
+
+theorem seq_rev_seq_rev_prime (n : Nat) :
+    list_map (fun (w : Sigma (k : Nat) * lt k n) => fst w) (seq_rev_prime n) = seq_rev n :=
+  match n with
+  | zero => <i> nil
+  | succ m =>
+      ap (fun (r : List Nat) => cons m r)
+        (trans (sym (list_map_compose (lt_succ_incl m) (fun (w : Sigma (k : Nat) * lt k (succ m)) => fst w) (seq_rev_prime m)))
+          (seq_rev_seq_rev_prime m))
+  end
+
+theorem seq_seq_prime (n : Nat) :
+    list_map (fun (w : Sigma (k : Nat) * lt k n) => fst w) (seq_prime n) = seq n :=
+  trans (list_map_reverse (fun (w : Sigma (k : Nat) * lt k n) => fst w) (seq_rev_prime n))
+    (ap (fun (r : List Nat) => reverse r) (seq_rev_seq_rev_prime n))
+
+theorem nth_seq_rev_rec (n : Nat) : Pi (i : Nat) -> lt i n -> nth (seq_rev n) i = some (sub n (succ i)) :=
+  match n with
+  | zero => fun i H => emptyRec _ H
+  | succ k => fun i =>
+      match i with
+      | zero => fun H => ap (fun (x : Nat) => some x) (sym (nat_sub_zero_r k))
+      | succ m => fun H => nth_seq_rev_rec k m H
+      end
+  end
+
+theorem nth_seq_rev {n i : Nat} (H : lt i n) : nth (seq_rev n) i = some (sub n (succ i)) := nth_seq_rev_rec n i H
+
+theorem nth_seq_rec (n : Nat) : Pi (i : Nat) -> lt i n -> nth (seq n) i = some i :=
+  match n with
+  | zero => fun i H => emptyRec _ H
+  | succ k => fun i H =>
+      match nat_leq_dec (succ i) k with
+      | inl h =>
+          trans (ap (fun (r : List Nat) => nth r i) (seq_succ k))
+            (trans (nth_app (seq k) (cons k nil) i (transport (fun (x : Nat) => lt i x) (sym (length_seq k)) h))
+              (nth_seq_rec k i h))
+      | inr h =>
+          let e : k = i := leq_antisym k i (geq_not_lt i k h) H in
+          trans (nth_last (seq (succ k)) i (trans (ap pred (length_seq (succ k))) e))
+            (trans (ap (fun (r : List Nat) => last r) (seq_succ k))
+              (trans (last_app (seq k) k) (ap (fun (x : Nat) => some x) e)))
+      end
+  end
+
+theorem nth_seq {n i : Nat} (H : lt i n) : nth (seq n) i = some i := nth_seq_rec n i H
+
+theorem nth_prime_seq_prime (n i : Nat) (H : lt i (length (seq_prime n))) : fst (nth_prime (seq_prime n) i H) = i :=
+  let f : (Sigma (k : Nat) * lt k n) -> Nat := fun w => fst w in
+  let e : nth (seq n) i = some (f (nth_prime (seq_prime n) i H)) :=
+    trans (ap (fun (r : List Nat) => nth r i) (sym (seq_seq_prime n)))
+      (trans (nth_list_map f (seq_prime n) i)
+        (ap (fun (x : Option.{0} (Sigma (k : Nat) * lt k n)) => functor_option f x) (nth_nth_prime (seq_prime n) i H))) in
+  isinj_some (trans (sym e) (nth_seq_rec n i (transport (fun (x : Nat) => lt i x) (length_seq_prime n) H)))
+
+theorem isPropInListSingleton (k x : Nat) : isProp.{0} (InList x (cons k nil)) :=
+  isPropSum.{0, 0} (isSetNat k x) isPropEmpty (fun p e => e)
+
+theorem inlist_singleton (k x : Nat) : Equiv.{0, 0} (InList x (cons k nil)) (x = k) :=
+  @propEquiv.{0, 0} (InList x (cons k nil)) (x = k) (isPropInListSingleton k x) (isSetNat x k)
+    (fun s => match s with | inl p => sym p | inr e => emptyRec _ e end)
+    (fun p => inl (sym p))
+
+theorem isPropLtOrEq (x k : Nat) : isProp.{0} (Sum (lt x k) (x = k)) :=
+  isPropSum.{0, 0} (isPropLeq (succ x) k) (isSetNat x k)
+    (fun h p => lt_irrefl k (transport (fun (y : Nat) => lt y k) p h))
+
+-- Coq-HoTT's `equiv_leq_lt_or_eq`, inverted; `lt x (succ k)` is `leq x k`.
+theorem equiv_lt_or_eq_leq (x k : Nat) : Equiv.{0, 0} (Sum (lt x k) (x = k)) (leq x k) :=
+  @propEquiv.{0, 0} (Sum (lt x k) (x = k)) (leq x k) (isPropLtOrEq x k) (isPropLeq x k)
+    (fun s => match s with
+      | inl h => leq_succ_l x k h
+      | inr p => transport (fun (y : Nat) => leq x y) p (leq_refl x)
+      end)
+    (leq_lt_or_eq x k)
+
+theorem inlist_seq (n x : Nat) : Equiv.{0, 0} (InList x (seq n)) (lt x n) :=
+  match n with
+  | zero => idEquiv Empty
+  | succ k =>
+      let split_last : Equiv.{0, 0} (InList x (app (seq k) (cons k nil))) (Sum (InList x (seq k)) (InList x (cons k nil))) :=
+        invEquiv.{0, 0} (equiv_inlist_app (seq k) (cons k nil) x) in
+      let bounds : Equiv.{0, 0} (Sum (InList x (seq k)) (InList x (cons k nil))) (Sum (lt x k) (x = k)) :=
+        @equiv_functor_sum_prime.{0, 0, 0, 0} (InList x (seq k)) (lt x k) (InList x (cons k nil)) (x = k)
+          (inlist_seq k x) (inlist_singleton k x) in
+      compEquiv.{0, 0, 0} (pathToEquiv (ap (fun (r : List Nat) => InList x r) (seq_succ k)))
+        (compEquiv.{0, 0, 0} split_last (compEquiv.{0, 0, 0} bounds (equiv_lt_or_eq_leq x k)))
+  end
+
+-- 2. Lists from functions
+
+def Build_list.{u} {A : U u} (n : Nat) (f : Pi (i : Nat) -> lt i n -> A) : List A :=
+  list_map (fun (w : Sigma (k : Nat) * lt k n) => f (fst w) (snd w)) (seq_prime n)
+
+theorem length_Build_list.{u} {A : U u} (n : Nat) (f : Pi (i : Nat) -> lt i n -> A) :
+    length (Build_list n f) = n :=
+  trans (length_list_map (fun (w : Sigma (k : Nat) * lt k n) => f (fst w) (snd w)) (seq_prime n)) (length_seq_prime n)
+
+theorem nth_prime_Build_list.{u} {A : U u} {n : Nat} (f : Pi (i : Nat) -> lt i n -> A) {i : Nat} (Hi : lt i n)
+    (Hi2 : lt i (length (Build_list n f))) : nth_prime (Build_list n f) i Hi2 = f i Hi :=
+  let g : (Sigma (k : Nat) * lt k n) -> A := fun w => f (fst w) (snd w) in
+  let H : lt i (length (seq_prime n)) := transport (fun (x : Nat) => lt i x) (sym (length_seq_prime n)) Hi in
+  let w0 : Sigma (k : Nat) * lt k n := (i, Hi) in
+  let e : nth_prime (seq_prime n) i H = w0 :=
+    @path_sigma_hprop.{0, 0} Nat (fun (k : Nat) => lt k n) (fun (k : Nat) => isPropLeq (succ k) n)
+      (nth_prime (seq_prime n) i H) w0 (nth_prime_seq_prime n i H) in
+  trans (nth_prime_list_map g (seq_prime n) i H Hi2) (ap g e)
+
+-- The first `n` terms of an infinite sequence.
+def list_restrict.{u} {A : U u} (s : Nat -> A) (n : Nat) : List A := Build_list n (fun m _ => s m)
+
+def length_list_restrict.{u} {A : U u} (s : Nat -> A) (n : Nat) : length (list_restrict s n) = n :=
+  length_Build_list n (fun m _ => s m)
+
+theorem nth_prime_list_restrict.{u} {A : U u} (s : Nat -> A) {n i : Nat} (Hi : lt i (length (list_restrict s n))) :
+    nth_prime (list_restrict s n) i Hi = s i :=
+  @nth_prime_Build_list.{u} A n (fun m _ => s m) i (transport (fun (x : Nat) => lt i x) (length_list_restrict s n) Hi) Hi
+
+-- 3. Examples
+
+theorem seq_rev_prime_example :
+    list_map (fun (w : Sigma (k : Nat) * lt k 3) => fst w) (seq_rev_prime 3) = cons 2 (cons 1 (cons 0 nil)) :=
+  <i> cons 2 (cons 1 (cons 0 nil))
+
+theorem seq_prime_example :
+    list_map (fun (w : Sigma (k : Nat) * lt k 3) => fst w) (seq_prime 3) = cons 0 (cons 1 (cons 2 nil)) :=
+  <i> cons 0 (cons 1 (cons 2 nil))
+
+theorem Build_list_example : Build_list 3 (fun i _ => mul i i) = cons 0 (cons 1 (cons 4 nil)) :=
+  <i> cons 0 (cons 1 (cons 4 nil))
+
+theorem list_restrict_example : list_restrict (fun (n : Nat) => succ n) 3 = cons 1 (cons 2 (cons 3 nil)) :=
+  <i> cons 1 (cons 2 (cons 3 nil))
