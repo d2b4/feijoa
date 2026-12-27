@@ -16,7 +16,8 @@ def assumeOneDecl (curMod : ModName) (impMods : List ModName)
   if hasDecl st.syms curMod sd.name then
     .error (.duplicateDecl sd.span curMod sd.name)
   else do
-    let coreDecl ← (elabDecl st.syms curMod impMods sd).mapError (.inModule curMod)
+    let coreDecl ←
+      (elabDecl (visibleSyms st.syms curMod impMods) curMod impMods sd).mapError (.inModule curMod)
     let c := st.sig.len
     let assumps := computeDeclAssumps st.ledger c coreDecl
     let cd : CheckedDecl := {
