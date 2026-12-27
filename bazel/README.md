@@ -57,6 +57,8 @@ FEIJOA_CACHE=worker bash scripts/bazel.sh test --remote_download_outputs=minimal
 
 `verify.yml`, the check before a merge, must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits. Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
 
+With any of the three modes set, the command also gets `--jobs` of at least 16, because each download takes one of Bazel's jobs. So Bazel reports 16 jobs on a 2-core machine. A `--jobs` of your own after the command word wins.
+
 The [design](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) in `danblick` has the reasons, the measurements and the AWS setup.
 
 ## Build performance

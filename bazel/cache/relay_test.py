@@ -11,6 +11,7 @@ import sys
 import threading
 import unittest
 import unittest.mock
+import unittest.mock
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -261,6 +262,14 @@ class CommandTest(unittest.TestCase):
         )
         for command in (["bazel", "shutdown"], ["bazel", "query", "test"]):
             self.assertEqual(relay.with_flags(command, ["-f"]), command)
+
+    def test_downloads_get_more_jobs_than_a_small_machine_has_cores(self):
+        for cores, jobs in ((2, 16), (64, 64), (None, 16)):
+            with unittest.mock.patch("os.cpu_count", return_value=cores):
+                self.assertIn(f"--jobs={jobs}", relay.bazel_flags(1, write=False))
+        # Bazel takes the last `--jobs`, so the user's must come after the relay's.
+        command = relay.with_flags(["bazel", "build", "--jobs=2", "//:x"], relay.bazel_flags(1, write=False))
+        self.assertEqual([word for word in command if word.startswith("--jobs=")][-1], "--jobs=2")
 
     def test_exit_code_is_the_commands(self):
         command = [sys.executable, "-c", "raise SystemExit(3)"]
