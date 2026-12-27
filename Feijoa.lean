@@ -1,6 +1,7 @@
 import Feijoa.Cubical
 import Feijoa.Syntax
 import Feijoa.Rules
+import Feijoa.Rules.Link
 import Feijoa.Kernel
 import Feijoa.Model
 import Feijoa.Frontend

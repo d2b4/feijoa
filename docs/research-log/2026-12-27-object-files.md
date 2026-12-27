@@ -38,7 +38,7 @@ On a 4-core cloud container with Lean 4.36.0, one run each unless noted. The exa
 
 ## A draft proof about joining modules
 
-This is a machine-checked draft of about 2,400 lines of Lean, on top of `Feijoa.Rules`. It is not in the repository; [step 5 of the design](../design/object-files.md#order-of-work) adds it.
+This is a machine-checked draft of about 2,400 lines of Lean, on top of `Feijoa.Rules`. It was not in the repository when this was written; [step 5 of the design](../design/object-files.md#order-of-work) adds it.
 
 - **Statement.** Three things are given for each module: `view`, the declarations of its imports as its check saw them; `decls`, its own declarations; and `place`, which maps the declaration numbers of that check to those of the joined whole. `LinksFrom T ms` says that for each module in turn, `view` followed by `decls` is well-formed, `place` sends each entry of `view` to an entry of the whole so far that has the same type, the same number of universe parameters and, for a `def`, the same body (`SigMaps`), and the module's own declarations get the next free numbers. Then:
 
@@ -50,4 +50,4 @@ This is a machine-checked draft of about 2,400 lines of Lean, on top of `Feijoa.
 - **Hidden proofs.** `SigMaps.hide` proves that the condition on `view` still holds when opaque declarations and theorems, which the rules treat as one kind, are replaced there by bare statements.
 - **Not covered:** the matcher, the resolver, the list of axioms, and the step that establishes `SigMaps` for real files.
 - **Axioms:** `#print axioms` gives `[propext, Quot.sound]` for `SigWf.linkAll` and `SigMaps.hide`. Compiling the three files took 2 min 43 s with Lean 4.36.0 against the `Feijoa.Rules` of `5cda597`.
-- **Replay:** not retained, until the proof is in the repository.
+- **Replay:** the draft itself was not retained. The proof is now in the repository, as [`Syntax/CMap.lean`](../../Feijoa/Syntax/CMap.lean), [`Rules/Stability/CMap.lean`](../../Feijoa/Rules/Stability/CMap.lean) and [`Rules/Link.lean`](../../Feijoa/Rules/Link.lean), where `CheckedModule` is called `SeparateModule`. `bash scripts/bazel.sh build //:Feijoa.Rules.Link` checks it. The compile time above is that of the draft, and does not apply to these files.

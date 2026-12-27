@@ -77,7 +77,7 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 
 **The claim.** If every module passes its own check, and the join finds that those checks agree about the modules they import, then a full check's guarantees hold for the whole source. [The specification](specification.md#generated-files) lists what that includes.
 
-**What is proved.** The claim holds for the typing rules. If modules were checked separately, with their imports' proofs hidden and their declarations numbered differently, then joining them gives a well-formed whole. The proof assumes that what each module saw of its imports agrees with the modules being joined. It is a draft in Lean, checked by Lean without `sorry`, and not in this repository yet. The [research log](../research-log/2026-12-27-object-files.md#a-draft-proof-about-joining-modules) states the theorem.
+**What is proved.** The claim holds for the typing rules. If modules were checked separately, with their imports' proofs hidden and their declarations numbered differently, then joining them gives a well-formed whole. The theorem is `SigWf.linkAll` in [`Rules/Link.lean`](../../Feijoa/Rules/Link.lean). It assumes that what each module saw of its imports agrees with the modules being joined (`LinksFrom`). It does not show this for real files. No part of `feijoa` relies on the theorem yet, and [`Audit.lean`](../../Feijoa/Audit.lean) does not list it.
 
 **What is not proved yet:**
 
@@ -156,7 +156,7 @@ Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et
 2. Look names up faster. **Done** ([#466](https://github.com/d2b4/feijoa/pull/466)).
 3. Write and read interface files and core files, and add the `elaborate` command. Compare a check that uses them with a plain check over the whole library. **Done.**
 4. Use them in the Bazel rules, with a full check of each module and its imports. **Done.**
-5. Add the proof about joining modules to the repository, and extend it to the checker that runs.
+5. Add the proof about joining modules to the repository (**done**, for the typing rules), and extend it to the checker that runs.
 6. Add checked interfaces, check records and the join. When the proof is complete, change [the specification](specification.md#generated-files) to say that a source whose modules all pass is checked. Only then does the full check stop.
 7. Fix `sym_refl`, and split elaboration into interfaces and proofs.
 8. Use the files in the agent server and in extraction.

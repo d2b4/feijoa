@@ -154,7 +154,7 @@ The report that a test writes is not a passing result. The report of a failed te
 | `main/` | GitHub jobs that run on `main` | CI on every branch, and cloud workers | The step ran on `main` with that result, provided that GitHub, AWS and Bazel work and that the step declared every file it reads. The sandbox catches most undeclared files, not all. |
 | `workers/` | Cloud workers | Cloud workers only | Nothing is guaranteed. A worker can store any result for any step, including a wrong one. |
 
-- A check that decides a merge MUST NOT use a result that a worker wrote. On GitHub, AWS refuses it. A cloud worker that runs such a check is only told to read `main/` alone, and nothing enforces that. This is a gap.
+- A check that decides a merge MUST NOT use a result that a worker wrote. On GitHub, AWS refuses it, and the runner of the autonomous workers merges only after a run on GitHub. A setting of that runner, `FEIJOA_RUNNER_HOSTED_CHECK=0`, gives the check to a cloud worker instead. That worker is only told to read `main/` alone, and nothing enforces it. This is a gap whenever the setting is used.
 - Once a week, a run on `main` reads nothing from the cache and writes every result again. This replaces a wrong result for a step that has not changed since. It does not undo what was built from it.
 - A file that is missing or has expired is made again. It is never a reason to fail or to skip a check.
 
