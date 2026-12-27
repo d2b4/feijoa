@@ -1,0 +1,120 @@
+-- Origin: written for Feijoa in milestone M12.5. The equivalences of sum types and the
+-- decidability of sums and products that Quince's list files take from Coq-HoTT (`Types.Sum`,
+-- `Types.Empty`, `Basics.Decidable`). Names follow Coq-HoTT; `'` is written `_prime`.
+
+module Foundations.Sums
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Equiv
+
+-- 1. Functoriality
+
+def functor_sum.{a, a2, b, b2} {A : U a} {A2 : U a2} {B : U b} {B2 : U b2}
+    (f : A -> A2) (g : B -> B2) (s : Sum A B) : Sum A2 B2 :=
+  match s with
+  | inl x => inl (f x)
+  | inr y => inr (g y)
+  end
+
+def equiv_functor_sum_prime.{a, a2, b, b2} {A : U a} {A2 : U a2} {B : U b} {B2 : U b2}
+    (e : Equiv.{a, a2} A A2) (h : Equiv.{b, b2} B B2) :
+    Equiv.{max a b, max a2 b2} (Sum A B) (Sum A2 B2) :=
+  qinvToEquiv.{max a b, max a2 b2}
+    (functor_sum (equivFun e) (equivFun h))
+    (functor_sum (equivInv e) (equivInv h))
+    (fun s =>
+      match s return (s0. Path (Sum A2 B2)
+          (functor_sum (equivFun e) (equivFun h) (functor_sum (equivInv e) (equivInv h) s0)) s0) with
+      | inl x => <i> inl ((equivSec e x) @ i)
+      | inr y => <i> inr ((equivSec h y) @ i)
+      end)
+    (fun s =>
+      match s return (s0. Path (Sum A B)
+          (functor_sum (equivInv e) (equivInv h) (functor_sum (equivFun e) (equivFun h) s0)) s0) with
+      | inl x => <i> inl ((equivRet e x) @ i)
+      | inr y => <i> inr ((equivRet h y) @ i)
+      end)
+
+-- 2. Unit and associativity
+
+-- The right component of a sum whose left side is empty.
+def sum_out_r.{b} {B : U b} (s : Sum Empty B) : B :=
+  match s with
+  | inl e => emptyRec _ e
+  | inr y => y
+  end
+
+def sum_empty_l.{b} (B : U b) : Equiv.{b, b} (Sum Empty B) B :=
+  qinvToEquiv.{b, b} sum_out_r (fun y => inr y) (fun y => <i> y)
+    (fun s =>
+      match s return (s0. Path (Sum Empty B) (inr (sum_out_r s0)) s0) with
+      | inl e => emptyRec _ e
+      | inr y => <i> inr y
+      end)
+
+def sum_assoc_fun.{a, b, c} {A : U a} {B : U b} {C : U c} (s : Sum (Sum A B) C) : Sum A (Sum B C) :=
+  match s with
+  | inl t => match t with | inl x => inl x | inr y => inr (inl y) end
+  | inr z => inr (inr z)
+  end
+
+def sum_assoc_inv.{a, b, c} {A : U a} {B : U b} {C : U c} (s : Sum A (Sum B C)) : Sum (Sum A B) C :=
+  match s with
+  | inl x => inl (inl x)
+  | inr t => match t with | inl y => inl (inr y) | inr z => inr z end
+  end
+
+def equiv_sum_assoc.{a, b, c} (A : U a) (B : U b) (C : U c) :
+    Equiv.{max a (max b c), max a (max b c)} (Sum (Sum A B) C) (Sum A (Sum B C)) :=
+  qinvToEquiv.{max a (max b c), max a (max b c)} sum_assoc_fun sum_assoc_inv
+    (fun s =>
+      match s return (s0. Path (Sum A (Sum B C)) (sum_assoc_fun (sum_assoc_inv s0)) s0) with
+      | inl x => <i> inl x
+      | inr t =>
+          match t return (t0. Path (Sum A (Sum B C)) (sum_assoc_fun (sum_assoc_inv (inr t0))) (inr t0)) with
+          | inl y => <i> inr (inl y)
+          | inr z => <i> inr (inr z)
+          end
+      end)
+    (fun s =>
+      match s return (s0. Path (Sum (Sum A B) C) (sum_assoc_inv (sum_assoc_fun s0)) s0) with
+      | inl t =>
+          match t return (t0. Path (Sum (Sum A B) C) (sum_assoc_inv (sum_assoc_fun (inl t0))) (inl t0)) with
+          | inl x => <i> inl (inl x)
+          | inr y => <i> inl (inr y)
+          end
+      | inr z => <i> inr z
+      end)
+
+-- 3. Decidability
+
+def decidable_prod.{a, b} {A : U a} {B : U b} (dA : Decidable.{a} A) (dB : Decidable.{b} B) :
+    Decidable.{max a b} (A * B) :=
+  match dA with
+  | inl x =>
+      match dB with
+      | inl y => inl (x, y)
+      | inr nb => inr (fun p => nb (snd p))
+      end
+  | inr na => inr (fun p => na (fst p))
+  end
+
+def decidable_sum.{a, b} {A : U a} {B : U b} (dA : Decidable.{a} A) (dB : Decidable.{b} B) :
+    Decidable.{max a b} (Sum A B) :=
+  match dA with
+  | inl x => inl (inl x)
+  | inr na =>
+      match dB with
+      | inl y => inl (inr y)
+      | inr nb => inr (fun s => match s with | inl x => na x | inr y => nb y end)
+      end
+  end
+
+-- Coq-HoTT's `decidable_iff`, with the two directions as separate arguments.
+def decidable_iff.{a, b} {A : U a} {B : U b} (f : A -> B) (g : B -> A) (d : Decidable.{a} A) :
+    Decidable.{b} B :=
+  match d with
+  | inl x => inl (f x)
+  | inr na => inr (fun y => na (g y))
+  end

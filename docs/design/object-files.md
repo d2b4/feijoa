@@ -1,0 +1,168 @@
+# Object Files: Reusing the Work Done on a Module
+
+**Status:** being built. The owner made the [decisions](#decisions) at the end of this document on 2026-12-27. The rest is a proposal, including the names of files and commands. [Order of work](#order-of-work) says what is done.
+
+Feijoa will write what it learns about each module to files. A later build then repeats a step only when something that the step reads has changed. No proof is skipped: a source is accepted only after the matcher and the kernel have checked every declaration in it, proofs included.
+
+This document covers the files, the steps that write them, what has to be proved about them, and how Bazel runs the steps. [The specification](specification.md#generated-files) says what a reader may conclude from each file.
+
+## The problem
+
+Today, checking a module means processing everything it imports again, from source. Of the 54 to 58 seconds that this takes for the whole library, the elaborator uses 46 to 50. The elaborator turns the text that authors write into [core](specification.md#concepts), the explicit language that the kernel checks. The parts that make a result trustworthy take the other 8 seconds: the [matcher](../terminology.md#translation-validation-with-a-verified-validator), which compares core with the source, the resolver, which looks up names, and the kernel.
+
+The [vision](../vision.md) asks for fast checking, so that agents can work on a growing library. Stored results would help most when little has changed. These times are for checking one library module with all its imports. They are sums of times measured per module, and leave out `Lib`, which imports every other module:
+
+| Situation | Median | Slowest tenth starts at | Slowest |
+| --- | ---: | ---: | ---: |
+| Today | 0.83 s | 30.6 s | 52.6 s |
+| The module was edited, and its imports have stored results | 0.31 s | 5.5 s | 10.6 s |
+| Nothing was edited | 0.19 s | 4.3 s | 7.8 s |
+
+The matcher, the resolver and the kernel run on every module in all three rows. The [research log](../research-log/2026-12-27-object-files.md) has the method behind every measurement in this document. Most come from throwaway prototypes. A [second entry](../research-log/2026-12-27-object-file-commands.md) measures the commands that now exist.
+
+## Steps and files
+
+Three steps replace the single check. In this document, a module's *imports* are all the modules it imports, directly or through others.
+
+| Step | Reads | Writes |
+| --- | --- | --- |
+| **Elaborate** module `M` | `M`'s source, and its imports' interface files | `M`'s interface file and core file |
+| **Check** module `M` | `M`'s source and core file, and its imports' checked interfaces | `M`'s checked interface and check record |
+| **Join** all modules | Every module's checked interface and check record | The report on the whole source |
+
+The check runs the matcher and the kernel on every declaration of `M`, proofs included. It takes the statements and definitions of `M`'s imports as given, because their own checks cover them. The join makes sure that all these separate checks were about the same modules. Until [the proof](#what-has-to-be-proved) covers the checker that runs, a *full check* takes the place of the last two steps: it reads every module's source and core file, and runs the matcher and the kernel on all of them.
+
+| File | Holds |
+| --- | --- |
+| **Interface file**, `M.fji` | What the elaborator needs in order to elaborate a module that imports `M`: the names of the modules that `M` imports directly, and for each declaration its type, universe parameters, kinds of argument and record fields, whether it is an instance, and the body of a `def` |
+| **Core file**, `M.fjo` | The whole module in core, with its proofs and its positions in the source |
+| **Checked interface**, `M.fjk` | What the matcher and the kernel need in order to check a module that imports `M`: the names of the modules that `M` imports directly, and for each declaration its kind (`def`, `opaque`, `theorem` or `axiom`), its statement in core, the body of a `def`, the facts that the matcher uses, and the axioms that it depends on |
+| **Check record**, `M.fjr` | Which files the check of `M` used: a digest of `M.fjk`, and one of the checked interface of each import |
+
+An interface file and a checked interface leave out the proofs of theorems and the bodies of opaque definitions. A module that imports `M` cannot use them: neither the elaborator nor the kernel unfolds them. All 111 modules of the library and the examples pass the kernel with those parts of their imports removed.
+
+Two entries in these files are there because of what the others leave out. A theorem without its proof looks like an axiom, so a checked interface records each declaration's kind and the axioms behind it. And a step receives its imports as a set of files, so each file names its module's direct imports, from which the step works out the order in which to read them.
+
+This is what makes reuse effective. When someone changes a proof in `M`, `M` is elaborated and checked again, but its interface file stays the same, byte for byte. The modules that import `M` are therefore not elaborated again. The same holds for its checked interface, unless the new proof depends on different axioms, so they are not checked again either.
+
+## When a step runs again
+
+A step runs again when a file it reads, the `feijoa` program or a setting has changed, and at no other time. After a change to a proof that depends on the same axioms, that means elaborating and checking one module. The join does not run again, because neither the checked interface nor the check record has changed. For as long as the full check is needed, it does run again.
+
+The unit of change is a whole file. When a `def` changes, every module that imports it is elaborated again, including one that never mentions it. Smaller modules reduce this waste. Recording which declarations each module used would reduce it further. That is worth building only if measurements show that much work is wasted.
+
+## Elaborating modules in parallel
+
+**The problem.** Nothing can be elaborated before its imports' interface files exist. In the library, modules that wait for each other form a chain that takes 33 of the 54 seconds of elaboration, so extra processors cannot bring the time below 33 seconds.
+
+**The proposal** is to write the interface file before elaborating any proof, in two steps:
+
+1. **Interface:** elaborate the statements and the `def` bodies of `M`, and write `M.fji`. Modules that import `M` can start now.
+2. **Proofs:** elaborate all of `M`, proofs included, compare the interface that results with `M.fji`, and write `M.fjo`. If the two interfaces differ, the step fails.
+
+Every proof is still elaborated and then checked. If a proof in `M` is wrong, the second step or the check of `M` fails. `M` then has no checked interface, so no module that imports `M` can be checked, and the join cannot run. The modules that import `M` may already have been elaborated by then. That wastes time and accepts nothing.
+
+| Elaborating the 85 library modules | Total work | Longest chain |
+| --- | ---: | ---: |
+| One step per module | 54 s | 33 s |
+| Two steps per module | 62 s | 9 s |
+
+The chains are sums of times measured per module, not the times of a parallel run. The 8 seconds of extra work come from elaborating statements twice.
+
+**The condition** is that a statement has the same meaning without its proof. For 84 of the 85 modules, the interface made without proofs was the same as the full one. The exception is `sym_refl` in `Foundations.Equiv`: its statement leaves out an argument that the elaborator can infer only from the proof. The author has to write such an argument out.
+
+After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone takes 7 seconds, so the next gain is to split it or to make its proofs faster.
+
+## What has to be proved
+
+**The claim.** If every module passes its own check, and the join finds that those checks agree about the modules they import, then a full check's guarantees hold for the whole source. [The specification](specification.md#generated-files) lists what that includes.
+
+**What is proved.** The claim holds for the typing rules. If modules were checked separately, with their imports' proofs hidden and their declarations numbered differently, then joining them gives a well-formed whole. The proof assumes that what each module saw of its imports agrees with the modules being joined. It is a draft in Lean, checked by Lean without `sorry`, and not in this repository yet. The [research log](../research-log/2026-12-27-object-files.md#a-draft-proof-about-joining-modules) states the theorem.
+
+**What is not proved yet:**
+
+1. The same claim for the checker that runs, which also matches core with the source, looks up names and lists axioms.
+2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. Comparing the two over the whole library tests this. The rest of the agreement is proved: when the core files hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
+
+**What the join does.** It computes the digest of every checked interface that it is given, and compares it with the digests in the check records. If they agree, each module was checked against the very interfaces that are being joined, which is the proof's assumption. The join also makes sure that no import is missing and that no module appears twice, and it lists the axioms. It checks no proof a second time. A build that gave some check an old version of an import fails here.
+
+**What stays trusted.** Feijoa trusts that two files with the same SHA-256 digest are the same. It trusts that a file with a valid checksum holds what a step wrote ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal) puts forged files out of scope). It also trusts that a core file is the elaborator's own output for the present source. The matcher cannot confirm that by itself, because it does not settle every term that an author left out ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225)).
+
+**Checking from source stays the default.** `feijoa check` reads no object file unless an option asks for it, and `scripts/verify.sh` and the library gate keep using it that way.
+
+## The file format
+
+A file has a format version, the kind of file, a length, the contents and a checksum. The contents are a table of terms. Each distinct term is stored once, and larger terms refer to the smaller ones by position.
+
+**Feijoa uses a format of its own.** The alternative was Lean's own memory format, which loads about as fast but needs `unsafe` code. A damaged file in that format can crash the program: in a test without a checksum, 60 copies each had one bit flipped, and 9 of them crashed it. Our own format stores the core of all 111 modules in 1.1 MB, against 7.1 MB in Lean's. The reader always terminates. The writer reads each file back and compares it before handing it over, so a mistake in the format code stops the step and never stores a wrong term.
+
+**A damaged file is refused.** The reader verifies the checksum before it uses the contents. Under Bazel the step then fails. It does not fall back to the source, because Bazel would not know that the result came from another input. Without Bazel, Feijoa ignores the file and makes it again.
+
+**Three things stay out of the files that later modules read:**
+
+- *Digests of the inputs.* With them, a file would change whenever an import's file changed, even if nothing else in it did, and every later step would run again. Bazel keeps its own record of the inputs. The digests that the join needs are in the check record, which no module's step reads. Where Feijoa manages the files itself, the digests are part of the file's name.
+- *The identity of the `feijoa` program.* Bazel tracks the program as an input, and elsewhere its digest is part of the file's name too. The format version must be increased whenever the format or the meaning of a file changes.
+- *Declaration numbers.* The kernel numbers declarations by position, and the same declaration has different positions in different checks. The files use names, and each step assigns its own numbers.
+
+## Bazel
+
+The owner is moving Feijoa's build from Lake to Bazel in steps. Lake still decides merges, and [`scripts/verify-bazel.sh`](../../scripts/verify-bazel.sh) runs every gate on a Bazel build as a trial ([bazel/README.md](../../bazel/README.md)). Object files change only the rules for `.fj` files, so they do not have to wait for that move.
+
+**What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which checks the module and its imports from source. That one action becomes the steps above. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#the-agent-server-and-extraction) can use core files.
+
+**What Bazel does.** It stores the files, decides which steps to run again, runs steps in parallel, and shares results between worktrees and machines. Two conditions have to hold:
+
+- *The same inputs give the same bytes.* Building all 111 modules twice from nothing on one machine gave the same files. Two machines have not been compared.
+- *Every input is declared.* In a prototype, the steps ran in Bazel's sandbox, which hides undeclared files.
+
+In that prototype, elaborating all 111 modules took 37 seconds on 4 processors. A second workspace that shared the cache took 8 seconds and ran no step again.
+
+**The commands** name every file they read or write. The first two exist. The full check reads sources and core files, and the join, which replaces it later, reads neither:
+
+```sh
+feijoa elaborate M.fj --interface A.fji --write-interface M.fji --write-core M.fjo
+feijoa check M.fj --root DIR --core A.fjo --core M.fjo
+feijoa check-module M.fj --core M.fjo --import A.fjk --write-checked M.fjk --write-record M.fjr
+feijoa join --module A.fjk A.fjr --module M.fjk M.fjr
+```
+
+**The shared cache.** Machines can share finished steps through S3 ([how](../../bazel/README.md#shared-cache)). A check that decides a merge reads only what CI on `main` wrote. That rule matters more once the full check stops, because Feijoa then relies on a checked interface from the cache without repeating the work behind it. No proof about Feijoa can cover a cache with a wrong record of what a step made ([the specification](specification.md#files-in-the-build-and-its-cache) says what a cached file guarantees). The weekly run on `main` reads nothing from the cache, so it can reveal such an error, though only afterwards.
+
+**Without Bazel**, an option such as `feijoa check --objects DIR` would keep the files in `DIR`, each named by a digest of its inputs. Feijoa would write a file under a temporary name and then rename it, so that no reader sees half a file. Deleting the directory is always safe.
+
+## The agent server and extraction
+
+**Agent server.** `feijoa lsp` keeps checked imports in memory, but an edit to one import makes it check all of them again. Interface files and core files would spare it from elaborating them, and would shorten a cold start. If it still runs the matcher and the kernel on every import, the theorem that the server is sound keeps holding, because it does not depend on the elaborator. The theorems that it agrees with a plain check would need the second proof listed [above](#what-has-to-be-proved). If it also reads checked interfaces, and so does not check the imports itself, its soundness needs the first proof too.
+
+**Extraction.** `feijoa extract` checks the source before it extracts, and could take core from the same files. Its end-to-end theorem describes a run from source, so it needs the same proof. It can keep reading the source at first.
+
+## What other systems do
+
+[Lean](../bibliography.md#lean-compiled-modules), [Rocq](../bibliography.md#rocq-compiled-libraries) and [Agda](../bibliography.md#agda-interface-files) store checked modules and trust them when they are imported.
+
+- **Lean** maps `.olean` files into memory. A separate program, `leanchecker`, can run their declarations through the kernel again.
+- **Rocq** keeps opaque proofs in a separate part of each `.vo` file and loads it only when needed. A file records a digest of every library it was compiled against, and loading fails if one differs. `rocqchk` checks compiled files again.
+- **Agda** stores the result of type checking, inferred arguments included. It checks a module again when a hash of the source, of an import or of the format version differs.
+
+Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et-al-2026) state the general condition: linking separately compiled parts must behave like compiling the merged source. [con-leche](../bibliography.md#con-leche), a verified checker for Lean, proves a theorem that combines runs on single modules, assuming that every run succeeds on the same files. Feijoa needs a theorem of that kind for its own checker.
+
+## Order of work
+
+1. Elaborate each module with only its imports visible. **Done** ([#459](https://github.com/d2b4/feijoa/pull/459)).
+2. Look names up faster. **Done** ([#466](https://github.com/d2b4/feijoa/pull/466)).
+3. Write and read interface files and core files, and add the `elaborate` command. Compare a check that uses them with a plain check over the whole library. **Done.**
+4. Use them in the Bazel rules, with a full check at the end.
+5. Add the proof about joining modules to the repository, and extend it to the checker that runs.
+6. Add checked interfaces, check records and the join. When the proof is complete, change [the specification](specification.md#generated-files) to say that a source whose modules all pass is checked. Only then does the full check stop.
+7. Fix `sym_refl`, and split elaboration into interfaces and proofs.
+8. Use the files in the agent server and in extraction.
+
+Making the slowest proofs faster is separate work that would help even a first check, which object files cannot. Thirty of the 1,801 declarations take two thirds of the time.
+
+## Decisions
+
+The owner made these on 2026-12-27:
+
+1. **Build this design**, with four changes to its first draft: no digests of the inputs in the files, no falling back to the source under Bazel, no digest of the program on each run, and faster name lookup as part of the first step.
+2. **Use a format of our own**, so that no file needs `unsafe` code.
+3. **Let a module's check take its imports as given, with no full check afterwards, once that is proved correct.** The aim is to run a step again only when that is necessary, to prove that this is right, and to choose module boundaries so that large libraries build quickly.

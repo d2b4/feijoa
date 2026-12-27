@@ -1,8 +1,8 @@
 # How Feijoa Works, and What Could Go
 
-This is a short account of the code as it stands, written so that the owner can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-25 at commit `e1bfae0` and are not kept up to date; [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. Issue: [#449](https://github.com/d2b4/feijoa/issues/449).
+This is a short account of the code as it stands, written so that the owner can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-25 at commit `e1bfae0` and are not kept up to date; [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. On 2026-12-27 the text format of V1 and the disk cache were deleted ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). The text below describes the code without them, but the measured numbers still include them. Issue: [#449](https://github.com/d2b4/feijoa/issues/449).
 
-The [specification](specification.md) says what each component promises, and [quality goals](quality-goals.md) says how well each promise is kept. This document uses the names in the code: `V2` is the [surface language](../terminology.md#surface-language-and-core-language) that authors write, and `V1` is the text form of the core language it is translated into.
+The [specification](specification.md) says what each component promises, and [quality goals](quality-goals.md) says how well each promise is kept. This document uses the names in the code: `V2` is the [surface language](../terminology.md#surface-language-and-core-language) that authors write, and `V1` is the [core language](../terminology.md#surface-language-and-core-language) it is translated into.
 
 ## What stands out
 
@@ -10,7 +10,7 @@ The [specification](specification.md) says what each component promises, and [qu
 - **There is almost no dead code.** Only about 3,100 lines are reached by neither the binary nor a theorem pinned in `Feijoa/Audit.lean`. Making the code much smaller means giving up a feature or a theorem.
 - **The largest part is the consistency proof.** `Feijoa/Model/` is 53,100 lines. The checker's soundness theorem says that accepted files follow the rules, and the model proves that the rules cannot prove `Empty`. Trusting an accepted theorem takes both. Like most of Feijoa it is proof, so it does its work when Feijoa is built, not when a command runs.
 - **Each type former is paid for in every layer.** The circle, suspensions and pushouts take at least 14,800 lines between them. No module of `lib/` uses any of the three.
-- **Two pipelines share one kernel.** V1, the explicit language, is both a source language and the form that V2 elaborates into. The second role is essential. The first is not a goal: the owner decided on 2026-12-26 that V1 need not exist as a language of its own.
+- **There is one pipeline.** V1, the explicit language, is only the form that V2 elaborates into. Feijoa can print it but not read it. Until 2026-12-27 V1 was also a source language with its own parser.
 
 ## What happens to a file
 
@@ -38,7 +38,9 @@ flowchart TD
 4. **Resolve.** Names become numbered references into the signature and the local context.
 5. **Check.** The kernel checks types in two directions, inferring some and checking the rest. It compares terms by reducing them step by step to weak-head form. It splits on the open faces of the cube when the context has any. *Fuel* limits the depth of recursion; running out is its own outcome, never a type error.
 
-`--v1-strict` replaces steps 1 to 3 with the V1 parser. `--emit-v1` prints the result of step 2. `--goals` stops at the open holes.
+`--emit-v1` prints the result of step 2. `--goals` stops at the open holes.
+
+**`feijoa elaborate`** does steps 1 and 2 for one module, and writes two files: the module's core, and an *interface file* with what a module that imports it needs. It reads its imports' interface files instead of their sources. **`feijoa check --core`** takes the core from such files instead of doing step 2, and then runs steps 3 to 5 on every module as usual. The design is in [object-files.md](object-files.md).
 
 **`feijoa extract`** first runs the same check. It rejects an entry that depends on an axiom, normalizes the types, erases paths, and evaluates the cubical operations away. If one is left that depends on run-time data, it fails with `LIVE_CUBICAL_OP`. What remains is `CoreIR`, a small typed language of functions, pairs, sums, naturals and lists. `--run` evaluates it inside the binary. Otherwise `EmitLean` prints a Lean program to compile.
 
@@ -53,16 +55,18 @@ flowchart TD
 | `Syntax/` | 12,321 | 3,169 | Core terms, levels, faces, and substitution written twice: a plain version for the rules, and `FastSubst`, which runs, with a proof that they agree | Everything |
 | `Rules/` | 24,090 | 195 | The typing and equality rules as inductive definitions, and facts such as "substitution preserves typing". The running part decides whether one face implies another | Kernel, model and extraction proofs |
 | `Kernel/` | 17,760 | 2,482 | The checker, its soundness proof, and a completeness proof | Every command |
-| `Frontend/` (V1) | 7,527 | 2,241 | V1 syntax tree, resolver and declaration loop; also the V1 text parser and its grammar | Every command needs the first three |
-| `Frontend/V2/` | 33,992 | 15,155 | V2 parser, elaborator, tactics, validator, V1 printer | Every command except `--v1-strict` |
+| `Frontend/` (V1) | 7,527 | 2,241 | V1 syntax tree, resolver and declaration loop. The V1 text parser and its grammar, counted here, are gone | Every command |
+| `Frontend/V2/` | 33,992 | 15,155 | V2 parser, elaborator, tactics, validator, V1 printer. The proof that printed V1 reads back the same, counted here, is gone | Every command |
 | `Extract/` | 12,605 | 1,964 | From checked terms to `CoreIR`, its evaluator, JSON, and Lean output | `extract` |
-| `CLI/` | 5,546 | 2,108 | Import loading, diagnostics, JSON, disk cache, and the theorems about whole runs | `check`, `extract`; the server uses its JSON |
+| `CLI/` | 5,546 | 2,108 | Import loading, diagnostics, JSON, and the theorems about whole runs. The disk cache, counted here, is gone | `check`, `extract`; the server uses its JSON |
 | `LSP/` | 5,981 | 1,252 | The server and proofs that its verdict matches `check` | Agents, through the Python tools |
 | `Model/` | 53,127 | 0 | A model of the rules, which proves them consistent | The claim that accepted theorems can be trusted; the proofs in `Bridge/` |
 | `Bridge/` | 1,776 | 0 | Joins the model to extraction: the extracted value is the one the program means | The claim that extraction is correct from source to value |
 | `Cost/`, `Cubical.lean` | 1,622 | 0 | Bounds on elaborator output size; the first prototype | No other part |
 | `Audit.lean` | 4,180 | 0 | Pins theorem statements and the axioms they use | The gates |
 | `Main.lean` | 930 | 840 | Flags, files and exit codes | |
+
+The table was counted before object files were added. `Frontend/ObjectFile/` (1,147 lines) has their format and the separate elaboration of a module, and `CLI/ObjectFiles.lean` (148 lines) reads and writes them. `elaborate` and `check --core` need both.
 
 Within V2, the running lines are mostly the elaborator (`Elab` 3,603, `ElabIR` 2,531, `Unify` 1,721), tactics (`Tactic` 1,442, `RingNorm` 493, `Linarith` 371), the validator (1,271), and syntax and parsing (about 2,500).
 
@@ -101,7 +105,7 @@ So a type former needs a case in every version and in every induction over terms
 
 ## What could go
 
-"Freed" counts lines that nothing else needs once the part is gone: neither the binary nor a pinned theorem that does not use the part. It is an estimate. Rows overlap and cannot be added.
+"Freed" counts lines that nothing else needs once the part is gone: neither the binary nor a pinned theorem that does not use the part. It is an estimate. Rows overlap and cannot be added. [Already gone](#already-gone) lists what has been deleted since the measurement.
 
 ### Costs little to lose
 
@@ -109,36 +113,33 @@ So a type former needs a case in every version and in every induction over terms
 | --- | ---: | ---: | --- |
 | Prototype (`Cubical.lean`) and `Cost/` | 1,200 | 0 | Bounds that no command relies on |
 | Declarations nothing reaches | up to 3,100 | 0 | Nothing pinned; check the tests first |
-| Proof that printing V1 and reading it back gives the same program | 3,900 | 0 | The library gate still rechecks the printed V1 of every module. This proof uses the V1 text parser, so it is also counted in the V1 row below and goes if that parser goes |
 | Proofs about the elaborator's internal form (`ElabIR/{Sound,HintSound,EmitSound,Mono}`) | 3,100 | 0 | Nothing about soundness, since elaborator output is checked anyway |
 | Kernel completeness (`Complete`, `CodeComplete`, `LitComplete`) | 4,500 | 0 | The proof that well-annotated terms are not wrongly rejected; tests would have to catch that |
 | Server completeness (`Complete`, `CompleteWarm`, `DeclSpan`, `CheckpointElab`) | 2,200 | 0 | The proof that the server accepts whatever `check` accepts; its soundness stays |
-| Disk cache | 1,000 | 640 | `--cache-dir` and `--trust-cache` (measurements below) |
 | Tactics that `lib/` never uses | about 300, more with `rewrite` | all | `intro`, `exact`, `refine`, `apply`, `split`, `cases`, `induction`, `rewrite` and the path tactics. `lib/` runs only `linarith` (102 times) and `ring` (61). Agents may use the others while working, which nothing records |
-
-**The disk cache saves time only when it skips checking.** With `--cache-dir` alone, every file is still checked and the cache is only written:
-
-| Run, one machine | Plain | `--cache-dir` | With `--trust-cache` |
-| --- | ---: | ---: | ---: |
-| `RationalsOrderedField`, 25 modules, 3 runs | 1.1 s | 1.4 s | 0.4 s |
-| `Lib`, 85 modules, 1 run plain and cached, 2 trusted | 64 s | 76 s | 11 s |
-
-No soundness theorem covers a trusted run. The server already keeps checked modules in memory, but only while it is running.
 
 ### Changes what Feijoa is
 
 | Candidate | Freed | Of those, run | What is lost |
 | --- | ---: | ---: | --- |
 | Circle, suspensions and pushouts | at least 14,800 | not measured | `Ω¹(S¹) ≃ ℤ`, `π₂(S²) ≠ 0`, the Hopf examples, and the circle's proof that identity proofs are not unique |
-| V1 as a source language (text parser, grammar, `--v1-strict`) | at most 10,600 | 1,660 | The independent recheck of V2 output, and the check of the 84 reviewed statement snapshots in `lib/statements/`, which are V1 files. The library gate runs both, so the snapshots need a replacement first. The V1 syntax tree, resolver and kernel stay |
 | Extraction | 13,900 | 2,180 | Running checked programs, and `Bridge/` |
 | Only the Lean program output of extraction | 1,050 | 250 | Native binaries; `extract --run` still works |
 | The model and `Bridge/` | 52,300 | 0 | The consistency proof. `check` and its soundness theorem are untouched, but nothing would then rule out an inconsistent rule |
 | `Bridge/` alone | 1,750 | 0 | The end-to-end meaning of extraction |
 
-**V1 no longer has to be kept as a language.** The owner decided this on 2026-12-26: everything that uses Feijoa changes together with it, so no outside user or language depends on V1 staying stable. That removes the reason to protect the V1 text form for its own sake. What still argues for it is the gate work in the table. The decision does not ask for a deletion.
-
 A middle course for the first row keeps pushouts only. `examples/v2/Pushout.fj` proves that a suspension and the circle are each equivalent to a pushout. The computation rules of the circle and suspensions would then need restating through pushouts.
+
+### Already gone
+
+The owner chose both on 2026-12-26, and they were deleted on 2026-12-27. [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) records the reasons.
+
+| Part | Freed, as estimated | Of those, run | What was lost |
+| --- | ---: | ---: | --- |
+| V1's text format: parser, grammar, `--v1-strict`, and the proof that printed V1 reads back the same | at most 10,600 | 1,660 | The independent recheck of V2 output, and any proof that printed V1 means what was checked. The files in `lib/statements/`, which the core parser read, went at the same time ([#480](https://github.com/d2b4/feijoa/issues/480)) |
+| Disk cache | 1,000 | 640 | `--cache-dir` and `--trust-cache`. The cache saved time only when it skipped checking: 11 s against 64 s for the whole library, with no soundness theorem for such a run |
+
+Together they removed about 10,000 lines from `Feijoa/` and `Main.lean`.
 
 ### Should stay
 
@@ -152,13 +153,11 @@ Decide on the circle, suspensions and pushouts first. It is the largest cut that
 
 Check Quince before cutting them. The owner decided on 2026-12-26 that `lib/` should eventually replace Quince ([vision](../vision.md#the-libraries)), and the [rule sheet](rule-sheet.md) gives synthetic homotopy theory at Quince's scale as a reason for adding pushouts. "No use in `lib/`" describes only the files ported so far. Whether Quince's remaining files use these types was not checked here.
 
-Whatever that answer is, the proofs about output that is checked anyway (V1 printing and `ElabIR`) are the safest next cut: together about 7,000 lines, with no effect on soundness. The prototype, `Cost/` and the disk cache can go with them if nobody relies on trusted runs.
+Whatever that answer is, the proofs about the elaborator's internal form (`ElabIR`) are the safest next cut: about 3,100 lines about output that is checked anyway, with no effect on soundness. The prototype and `Cost/` can go with them.
 
 Keep the model. Every new rule costs a proof there, but it is the only proof that the rules are consistent, and without it the soundness of the checker would say much less.
 
-V1's text form is the next candidate after that, now that V1 is not a goal in itself. It needs a new way to keep and check the statement snapshots first.
-
-These are recommendations. Nothing has been deleted, and the only decision so far is that V1 need not be a language of its own.
+These are recommendations. The only deletions decided so far are the two under [Already gone](#already-gone).
 
 ## How the numbers were measured
 

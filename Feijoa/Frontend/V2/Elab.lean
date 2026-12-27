@@ -3663,13 +3663,70 @@ def elabV2Module (fuel : Nat) (globals : List GlobalInfo) (m : V2Module) :
   let (sdecls, globals') ← elabV2Decls fuel m.name impSpecs globals m.decls
   .ok ({ name := m.name, imports := m.imports, decls := sdecls }, globals')
 
-/-- Elaborate a topologically ordered list of `V2Module`s into canonical `V1` `SModule`s. -/
+/-! ### What a module sees
+
+A module is elaborated against the modules it imports, directly or not, and no others. What it
+elaborates to then depends only on its source and its imports, and not on which other modules the
+run has loaded. Without this, `lookupGlobalForLet` and `peelWhnfType?`, which search every global
+they are given, let an unrelated module change how a `let` was translated. -/
+
+/-- One elaborated module, as its importers see it. Blocks are kept newest first, and a block's
+    position is the number of blocks before it. -/
+structure ElabBlock where
+  name : ModName
+  /-- The positions of the modules it imports, directly or not, latest first. -/
+  imports : List Nat
+  /-- The entries its declarations add, newest first. -/
+  globals : List GlobalInfo
+
+/-- The block of module `n`, with its position. -/
+def findBlock (n : ModName) : List ElabBlock → Option (Nat × ElabBlock)
+  | [] => none
+  | b :: bs => if modNameEq b.name n then some (bs.length, b) else findBlock n bs
+
+/-- The positions of all modules that `imps` reach, latest first. The order is the one in which
+    `loadV2ModuleGraph` lists them when it starts from a module with these imports, whatever order
+    the present run loaded them in. -/
+def importClosure (blocks : List ElabBlock) (imps : List ModName) : List Nat :=
+  imps.foldl (fun acc i =>
+    match findBlock i blocks with
+    | some (pos, b) =>
+        (pos :: b.imports).foldr (fun n acc => if acc.contains n then acc else n :: acc) acc
+    | none => acc) []
+
+/-- The entries of the blocks at `positions`, in that order. -/
+def globalsAt (blocks : List ElabBlock) (positions : List Nat) : List GlobalInfo :=
+  let n := blocks.length
+  positions.flatMap fun pos =>
+    if pos < n then
+      match blocks[n - 1 - pos]? with
+      | some b => b.globals
+      | none => []
+    else []
+
+/-- The entries of all blocks. This is what the last module of a load sees, because the load
+    contains only what that module imports, in the order of `importClosure`. -/
+def allGlobals (blocks : List ElabBlock) : List GlobalInfo :=
+  blocks.flatMap (·.globals)
+
+/-- Elaborate one module against its imports. -/
+def elabV2Block (fuel : Nat) (blocks : List ElabBlock) (m : V2Module) :
+    Except V2ElabErr (SModule × ElabBlock) := do
+  let imports := importClosure blocks (m.imports.map Prod.snd)
+  let (sm, globals') ← elabV2Module fuel (globalsAt blocks imports) m
+  .ok (sm, { name := m.name, imports, globals := globals'.take m.decls.length })
+
+/-- Elaborate a topologically ordered list of `V2Module`s, the last of which imports all the others,
+    into canonical `V1` `SModule`s. -/
 def elabV2ModulesAux (fuel : Nat) :
-    List GlobalInfo → List V2Module → Except V2ElabErr (List SModule)
+    List ElabBlock → List V2Module → Except V2ElabErr (List SModule)
   | _, [] => .ok []
-  | globals, m :: ms => do
-      let (sm, globals') ← elabV2Module fuel globals m
-      let rest ← elabV2ModulesAux fuel globals' ms
+  | blocks, [m] => do
+      let (sm, _) ← elabV2Module fuel (allGlobals blocks) m
+      .ok [sm]
+  | blocks, m :: m' :: ms => do
+      let (sm, b) ← elabV2Block fuel blocks m
+      let rest ← elabV2ModulesAux fuel (b :: blocks) (m' :: ms)
       .ok (sm :: rest)
 
 def elabV2Modules (fuel : Nat) (mods : List V2Module) : Except V2ElabErr (List SModule) :=
@@ -3695,31 +3752,27 @@ private def qualifyHintEntries (curMod : ModName) (impMods : List ModName)
     and `sm`'s headers don't match, or passing `sm` straight through to verified `Validate.lean`
     when `strict = true` so tampered hints are surfaced explicitly). -/
 def elabV2ModulesWithHintsAux (fuel : Nat) (strict : Bool) (hints : ModName → Option SModule) :
-    List GlobalInfo → List V2Module → Except V2ElabErr (List SModule)
+    List ElabBlock → List V2Module → Except V2ElabErr (List SModule)
   | _, [] => .ok []
-  | globals, m :: ms =>
-      match hints m.name with
-      | some sm =>
-          match globalInfosOfHint m sm globals with
-          | some globalsRaw => do
-              checkImportSpecNames m.name globals m.effectiveImportSpecs
-              let impMods := m.imports.map Prod.snd
-              let globals' :=
-                qualifyHintEntries m.name impMods globals (globalsRaw.take m.decls.length)
-              let rest ← elabV2ModulesWithHintsAux fuel strict hints globals' ms
-              .ok (sm :: rest)
-          | none =>
-              if strict then do
-                let rest ← elabV2ModulesWithHintsAux fuel strict hints globals ms
-                .ok (sm :: rest)
-              else do
-                let (sm', globals') ← elabV2Module fuel globals m
-                let rest ← elabV2ModulesWithHintsAux fuel strict hints globals' ms
-                .ok (sm' :: rest)
-      | none => do
-          let (sm, globals') ← elabV2Module fuel globals m
-          let rest ← elabV2ModulesWithHintsAux fuel strict hints globals' ms
-          .ok (sm :: rest)
+  | blocks, m :: ms => do
+      let (sm, b) ←
+        match hints m.name with
+        | none => elabV2Block fuel blocks m
+        | some sm => do
+            let impMods := m.imports.map Prod.snd
+            let imports := importClosure blocks impMods
+            let globals := globalsAt blocks imports
+            match globalInfosOfHint m sm globals with
+            | some globalsRaw => do
+                checkImportSpecNames m.name globals m.effectiveImportSpecs
+                let n := m.decls.length
+                let globals' := qualifyHintEntries m.name impMods globals (globalsRaw.take n)
+                .ok (sm, { name := m.name, imports, globals := globals'.take n })
+            | none =>
+                if strict then .ok (sm, { name := m.name, imports, globals := [] })
+                else elabV2Block fuel blocks m
+      let rest ← elabV2ModulesWithHintsAux fuel strict hints (b :: blocks) ms
+      .ok (sm :: rest)
 
 def elabV2ModulesWithHints (fuel : Nat) (hints : ModName → Option SModule)
     (mods : List V2Module) : Except V2ElabErr (List SModule) :=
@@ -3767,13 +3820,16 @@ def inspectV2DeclsGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSp
       .ok (gs ++ more, globals')
 
 def inspectV2ModulesGoalsAux (fuel : Nat) :
-    List GlobalInfo → List V2Module → Except V2ElabErr (List DisplayGoal)
+    List ElabBlock → List V2Module → Except V2ElabErr (List DisplayGoal)
   | _, [] => .ok []
-  | globals, m :: ms => do
+  | blocks, m :: ms => do
       let impSpecs := m.effectiveImportSpecs
+      let imports := importClosure blocks (m.imports.map Prod.snd)
+      let globals := globalsAt blocks imports
       checkImportSpecNames m.name globals impSpecs
       let (gs, globals') ← inspectV2DeclsGoals fuel m.name impSpecs globals m.decls
-      let rest ← inspectV2ModulesGoalsAux fuel globals' ms
+      let b : ElabBlock := { name := m.name, imports, globals := globals'.take m.decls.length }
+      let rest ← inspectV2ModulesGoalsAux fuel (b :: blocks) ms
       .ok (gs ++ rest)
 
 def inspectV2ModulesGoals (fuel : Nat) (mods : List V2Module) : Except V2ElabErr (List DisplayGoal) :=

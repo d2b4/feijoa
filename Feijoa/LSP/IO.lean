@@ -218,22 +218,16 @@ def resolveImportIO (roots : List System.FilePath) (fallbackDir? : Option System
   return Feijoa.CLI.resolveImport candidatePathsIn headerModulePath roots fallbackDir? files mp
 
 /-- Parse a module's declared name and imported modules for transitive import loading. -/
-def parseHeaderForLoader (v1Strict : Bool) (content : String) :
-    Option (ModName × List ModName) :=
-  if v1Strict then
-    match parseChars content.toList with
-    | .ok m => some (m.name, m.imports.map Prod.snd)
-    | .error _ => none
-  else
-    match parseV2Chars content.toList with
-    | .ok m => some (m.name, m.imports.map Prod.snd)
-    | .error _ => none
+def parseHeaderForLoader (content : String) : Option (ModName × List ModName) :=
+  match parseV2Chars content.toList with
+  | .ok m => some (m.name, m.imports.map Prod.snd)
+  | .error _ => none
 
 /-- Shared bounded-budget transitive import loader used by both batch (`Main.lean`) and
     `feijoa lsp` (`runLspServer`), instantiating `Feijoa.CLI.loadTransitiveImportsFrom`
     (`loadTransitiveImportsFrom_unreached_congr`, `loadTransitiveImportsFrom_batch_lsp_agrees`,
     issue `#221`) over `resolveImportIO`. -/
-def loadTransitiveImportsIO (v1Strict : Bool) (limit : Nat)
+def loadTransitiveImportsIO (limit : Nat)
     (roots : List System.FilePath) (fallbackDir? : Option System.FilePath)
     (openOverlay : List (System.FilePath × String)) :
     Nat → List ModName → List ModulePath → List (ModulePath × (String × String)) →
@@ -252,7 +246,7 @@ def loadTransitiveImportsIO (v1Strict : Bool) (limit : Nat)
             pure (.error (ioReadDiag (some key)
               s!"failed to read imported file '{path}' (module '{key}'): {e}")))
     (fun content =>
-      match parseHeaderForLoader v1Strict content with
+      match parseHeaderForLoader content with
       | some (_, imps) => imps
       | none => [])
     filePathToUri
@@ -488,14 +482,14 @@ def runLspServer (cfg : LspConfig) : IO UInt32 := do
                     | some d => some d
                     | none => initRootDir?
                   let openOverlay ← buildOpenOverlayIO st goodByReal
-                  match parseHeaderForLoader false text with
+                  match parseHeaderForLoader text with
                   | none =>
                       -- The text does not parse, so the server reads no imported module.
                       let (st', outMsgs) := handleMessage emptyDiskMap st j
                       st := st'
                       writeLspFrames stdout outMsgs
                   | some (nm, imps) =>
-                      match ← loadTransitiveImportsIO false cfg.maxFiles rootsScanned docDir? openOverlay
+                      match ← loadTransitiveImportsIO cfg.maxFiles rootsScanned docDir? openOverlay
                           cfg.maxFiles imps [modNameToPath nm] [] with
                       | .error diag =>
                           let (st', outMsgs) := recordPreCheckDiagnostic st uri ver? text diag

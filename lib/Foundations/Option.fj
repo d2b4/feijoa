@@ -1,0 +1,23 @@
+-- Origin: written for Feijoa in milestone M12.5. Coq-HoTT's `option` (`Types.Option`), which
+-- Quince's list files use. Feijoa has no user-defined inductive types, so `Option A` is
+-- `Sum A Unit`, with `some` and `none` its two injections. Names follow Coq-HoTT.
+
+module Foundations.Option
+
+import Foundations.Prelude
+
+def Option.{u} (A : U u) : U u := Sum A Unit
+
+def some.{u} {A : U u} (a : A) : Option.{u} A := inl a
+
+def none.{u} {A : U u} : Option.{u} A := inr tt
+
+def functor_option.{u, v} {A : U u} {B : U v} (f : A -> B) (x : Option.{u} A) : Option.{v} B :=
+  match x with
+  | inl a => some (f a)
+  | inr _ => none
+  end
+
+-- `some` is injective: map both sides back by the function that is the identity on `some`.
+def isinj_some.{u} {A : U u} {x y : A} (p : some.{u} x = some.{u} y) : x = y :=
+  ap (fun (z : Option.{u} A) => match z return (_. A) with | inl a => a | inr _ => x end) p

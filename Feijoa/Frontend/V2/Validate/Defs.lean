@@ -13,7 +13,7 @@ Implements ADR-15 (`docs/design/v2-elaborator.md`, validated by PoC 7):
   closing transparent-`def` tampering alongside theorem-statement tampering.
 - Forbids named holes `.hole (some h)` everywhere in batch checking (no rule in
   `V2Matches`, plus explicit `V2Decl.hasNamedHole = false` guarding `theorem`/`opaque`
-  bodies and nested `by { ... }` tactics even under untrusted `.fjc` cache hints).
+  bodies and nested `by { ... }` tactics even under untrusted hints).
 - Composes `checkV2ModsMatches_sound` (`[propext]`) directly with mainline
   `Feijoa.Frontend.checkSModules_sound` (`[propext, Quot.sound]`) into
   `checkV2ValidatedModules_sound` strictly within **`[propext, Quot.sound]`**.
@@ -25,9 +25,56 @@ open Feijoa.Syntax
 open Feijoa.Rules
 open Feijoa.Frontend
 
+/-! ## 0. Equality of Universe Levels
+
+The elaborator emits levels in normal form, so `U (succ 0)` in the source becomes `U 1`. The
+validator therefore compares levels by value (#471), with the kernel's decider `Lvl.eqDec`.
+`sLvlEqv_iff` (`Validate/LvlSound.lean`) is the specification. -/
+
+/-- The parameter names a surface level mentions. -/
+def sLvlNames : SLvl → List Name
+  | .nat _ => []
+  | .var x => [x]
+  | .succ l => sLvlNames l
+  | .lmax a b => sLvlNames a ++ sLvlNames b
+
+/-- The position of `x` in `ns` (`ns.length` if absent). -/
+def lvlNameIdx (x : Name) : List Name → Nat
+  | [] => 0
+  | y :: ys => match nameEq x y with
+      | true => 0
+      | false => lvlNameIdx x ys + 1
+
+/-- A surface level as a core level, with each parameter numbered by its position in `ns`. -/
+def sLvlToLvl (ns : List Name) : SLvl → Lvl
+  | .nat n => .ofNat n
+  | .var x => .lvar (lvlNameIdx x ns)
+  | .succ l => .succ (sLvlToLvl ns l)
+  | .lmax a b => .lmax (sLvlToLvl ns a) (sLvlToLvl ns b)
+
+/-- Whether two surface levels are equal for every value of their parameters. Levels written the
+    same way, the usual case, are recognized without normalizing. -/
+def sLvlEqv (a b : SLvl) : Bool :=
+  match sLvlEq a b with
+  | true => true
+  | false =>
+      let ns := sLvlNames a ++ sLvlNames b
+      Lvl.eqDec (sLvlToLvl ns a) (sLvlToLvl ns b)
+
+/-- Pointwise `sLvlEqv` on level lists of the same length. -/
+def sLvlListEqv : List SLvl → List SLvl → Bool
+  | [], [] => true
+  | [], _ :: _ => false
+  | _ :: _, [] => false
+  | a :: as, b :: bs =>
+      match sLvlEqv a b with
+      | true => sLvlListEqv as bs
+      | false => false
+
 /-! ## 1. Factored Leaf/Op Matchers (`V2Leaf`, `V2UnOp`, `V2BinOp`) -/
 
-/-- Exact leaf correspondence, permitting Tarski code reification (`Nat ↔ cNat l`, etc.). -/
+/-- Leaf correspondence, permitting Tarski code reification (`Nat ↔ cNat l`, etc.). Universe levels
+    match when they are equal for every value of the level parameters (`sLvlEqv`). -/
 def leafMatches (k : V2Leaf) (v1 : SExpr) : Bool :=
   match k, v1 with
   | .empty, .empty | .empty, .cEmpty _ => true
@@ -35,11 +82,11 @@ def leafMatches (k : V2Leaf) (v1 : SExpr) : Bool :=
   | .bool, .bool | .bool, .cBool _ => true
   | .nat, .nat | .nat, .cNat _ => true
   | .s1, .s1 | .s1, .cS1 _ => true
-  | .u l, .u l' => decide (l = l')
-  | .u j, .cU _ j' => decide (j = j')
+  | .u l, .u l' => sLvlEqv l l'
+  | .u j, .cU _ j' => sLvlEqv j j'
   | .cEmpty l, .cEmpty l' | .cUnit l, .cUnit l' | .cBool l, .cBool l'
-  | .cNat l, .cNat l' | .cS1 l, .cS1 l' => decide (l = l')
-  | .cU l j, .cU l' j' => decide (l = l') && decide (j = j')
+  | .cNat l, .cNat l' | .cS1 l, .cS1 l' => sLvlEqv l l'
+  | .cU l j, .cU l' j' => sLvlEqv l l' && sLvlEqv j j'
   | .tt, .tt | .true, .true | .false, .false | .zero, .zero
   | .nil, .nil | .base, .base | .north, .north | .south, .south | .abort, .abort => true
   | .natLit a, .natLit b => decide (a = b)
@@ -152,7 +199,8 @@ def collectSApp (e : SExpr) : SExpr × List SExpr := collectSAppAux e []
 
 /-- Universe-level instantiation check for surface variable / global references:
     - Local variables (term-bound or `let`-bound) must carry no level arguments in either `V2` or `V1`.
-    - Explicit `V2` instantiations `.{l1, ...}` must match `V1` syntactically and match declared `arity`.
+    - Explicit `V2` instantiations `.{l1, ...}` must equal `V1`'s level by level, as in
+      `leafMatches`, and match declared `arity`.
     - Omitted `V2` instantiations (`none`, elaborator-inferred) must still match declared `arity`. -/
 def lvlsMatch (isLocal : Bool) (arity : Nat)
     (v2Lvls? : Option (List SLvl)) (v1Lvls : List SLvl) : Bool :=
@@ -161,7 +209,7 @@ def lvlsMatch (isLocal : Bool) (arity : Nat)
   | false =>
       match v2Lvls? with
       | some ls =>
-          match sLvlListEq ls v1Lvls with
+          match sLvlListEqv ls v1Lvls with
           | true => sLvlListLenEq v1Lvls arity
           | false => false
       | none => sLvlListLenEq v1Lvls arity

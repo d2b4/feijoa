@@ -15,8 +15,7 @@ With --probes DIR it first prints the verdict of each DIR/*.fj (checked with
 Exit status: 0 when every build matches the baseline on every file, 1 when a
 verdict or a V1 hash differs, 2 on a usage error.
 
-Corpus (defined only here): examples/*.fj, examples/v2/*.fj and lib/**/*.fj
-without lib/statements/, which holds generated V1 that the library gate rechecks.
+Corpus (defined only here): examples/*.fj, examples/v2/*.fj and lib/**/*.fj.
 """
 import argparse, hashlib, json, os, pathlib, statistics, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -27,7 +26,7 @@ TIMEOUT = 900
 def corpus():
     return sorted(str(p) for p in pathlib.Path("examples").glob("*.fj")) \
         + sorted(str(p) for p in pathlib.Path("examples/v2").glob("*.fj")) \
-        + sorted(str(p) for p in pathlib.Path("lib").rglob("*.fj") if "statements" not in p.parts)
+        + sorted(str(p) for p in pathlib.Path("lib").rglob("*.fj"))
 
 
 def verdict(exe, root, path):

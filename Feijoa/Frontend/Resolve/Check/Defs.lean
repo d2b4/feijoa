@@ -1,5 +1,5 @@
 import Feijoa.Kernel.Check.Defs
-import Feijoa.Frontend.Resolve.Elab.Defs
+import Feijoa.Frontend.Resolve.Elab.Visible
 
 namespace Feijoa.Frontend
 
@@ -131,7 +131,7 @@ structure CheckedDecl where
   assumptions : List DeclId
   deriving DecidableEq
 
-/-- Complete verified output of `checkCharModules`. -/
+/-- Complete verified output of `checkSModules`. -/
 structure CheckCharReport where
   modules : List SModule
   decls : List CheckedDecl
@@ -160,7 +160,8 @@ def checkOneDecl (fuel : Nat) (curMod : ModName) (impMods : List ModName)
   if hasDecl st.syms curMod sd.name then
     .error (.duplicateDecl sd.span curMod sd.name)
   else do
-    let coreDecl ← (elabDecl st.syms curMod impMods sd).mapError (.inModule curMod)
+    let coreDecl ←
+      (elabDecl (visibleSyms st.syms curMod impMods) curMod impMods sd).mapError (.inModule curMod)
     match checkDecl fuel st.sig coreDecl with
     | .error kerr => .error (.kernelError sd.span curMod sd.name kerr)
     | .outOfFuel stage => .error (.kernelOutOfFuel sd.span curMod sd.name stage)
@@ -242,22 +243,5 @@ def checkDeclPrefixFrom (deps : List SModule) (m : SModule) (prefDecls tailDecls
     (stDecls : CheckState) (fuel : Nat) : Except FrontErr CheckCharReport := do
   let st ← checkModDecls fuel m.name (m.imports.map Prod.snd) stDecls tailDecls
   .ok (reportOfCheckState (deps ++ [{ m with decls := prefDecls ++ tailDecls }]) st)
-
-/-- Top-level pure character-stream checker: loads the acyclic import graph rooted
-    at `root`, lexes and parses every module, resolves names and elaborates every
-    declaration, kernel-checks every declaration under budget `fuel`, and computes
-    exact per-declaration transitive assumptions. -/
-def checkCharModules (files : ModName → Option (List Char)) (root : ModName)
-    (fuel : Nat) : Except FrontErr CheckCharReport := do
-  let mods ← loadModuleGraph (fuel + 64) files root
-  let st ← checkModList fuel initCheckState mods
-  .ok {
-    modules := mods
-    decls := st.revDecls.reverse
-    syms := st.syms.reverse
-    sig := st.sig
-    ledger := st.ledger
-  }
-
 
 end Feijoa.Frontend

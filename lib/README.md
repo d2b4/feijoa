@@ -7,15 +7,24 @@
 ## Gate
 
 ```sh
-python3 scripts/verify_lib.py                     # check every module and its kernel-checked statement snapshot (bash scripts/verify-lib.sh is a thin shim)
+python3 scripts/verify_lib.py                     # check every module (bash scripts/verify-lib.sh is a thin shim)
 python3 scripts/verify_lib.py --bench             # the same, plus each module's check time per declaration
-python3 scripts/verify_lib.py --update-statements # regenerate lib/statements/*.fj from --emit-v1 and recheck them
 python3 scripts/verify_lib.py --self-test         # reason-checked controls; scripts/verify.sh Gate [7/7] runs this
 ```
 
-For every module the gate checks a provenance header, a unique module name, exactly one reviewed ledger row, acceptance by the default pipeline with an empty assumption list on every declaration, a recheck of the emitted `V1` (`--emit-v1` of the module and of everything it imports) under the directly verified `--v1-strict` pipeline with the same declarations and no assumptions, a kernel-checked `V1` statement snapshot under `lib/statements/<relpath>` (`module Statements.<M>`, binding every declaration `d` via `def <d>_reviewed : <reviewed type> := <M>.<d>`, declaring nothing else (the kernel's declaration list must be exactly those bindings, #159), and rechecked under `--v1-strict` with zero assumptions so any semantic statement drift fails the gate naming the declaration while definitionally equal restatements still pass), and that the root module `Lib.fj` imports every module that is not deferred (below). It prints Feijoa lines and declarations for each module, and with `--bench` also the check time per declaration (the best of three checks of the module minus the best of three of a stub with its imports; the default gate does not time, so a measurement never affects the verdict), and fails with `BUDGET` when its checking exceeds the stop threshold (`FEIJOA_LIB_BUDGET_S`, default 600 seconds, from PLAN.md's first-guess stop conditions). Runs made only to measure are not charged to the budget, and every check is stopped when the budget runs out, so a module that hangs fails the gate instead of hanging it. The gate is separate from `scripts/verify.sh`: a failure here is a finding about the library or the front end, not about the verified core.
+For every module the gate checks:
 
-**Deferred modules.** A module whose ledger row's `Defects` cell says `deferred: Dnn` is not checked by the default pipeline or the `--v1-strict` recheck while defect `Dnn` is open in [docs/capability-map.md §4](../docs/capability-map.md#4-open-defects); its header and ledger row are still checked, and the gate names it in its output. The deferral fails the gate (`DEFERRAL`) as soon as the defect is no longer open, when the defect is not listed, and when a checked module (`Lib.fj` included) imports the deferred one. `bash scripts/verify-lib.sh --include-deferred` checks it anyway. This mechanism was added for `SyntheticHomotopy.EckmannHiltonSquares` while `D17` was open (~900 s per check) and is currently unused now that `M10.0d` closed `D17`. A deferral is not a way to keep a module that fails its checks.
+- a provenance header and a unique module name;
+- exactly one reviewed ledger row;
+- that `feijoa check` accepts it with no assumptions on any declaration;
+- that `--emit-v1` prints it, with the same declarations as the check reported;
+- that the root module `Lib.fj` imports it, unless it is deferred (below).
+
+It prints Feijoa lines and declarations for each module, and with `--bench` also the check time per declaration (the best of three checks of the module minus the best of three of a stub with its imports; the default gate does not time, so a measurement never affects the verdict), and fails with `BUDGET` when its checking exceeds the stop threshold (`FEIJOA_LIB_BUDGET_S`, default 600 seconds, from PLAN.md's first-guess stop conditions). Runs made only to measure are not charged to the budget, and every check is stopped when the budget runs out, so a module that hangs fails the gate instead of hanging it. The gate is separate from `scripts/verify.sh`: a failure here is a finding about the library or the front end, not about the verified core.
+
+**Deferred modules.** A module whose ledger row's `Defects` cell says `deferred: Dnn` is not checked by `feijoa check` while defect `Dnn` is open in [docs/capability-map.md §4](../docs/capability-map.md#4-open-defects); its header and ledger row are still checked, and the gate names it in its output. The deferral fails the gate (`DEFERRAL`) as soon as the defect is no longer open, when the defect is not listed, and when a checked module (`Lib.fj` included) imports the deferred one. `bash scripts/verify-lib.sh --include-deferred` checks it anyway. This mechanism was added for `SyntheticHomotopy.EckmannHiltonSquares` while `D17` was open (~900 s per check) and is currently unused now that `M10.0d` closed `D17`. A deferral is not a way to keep a module that fails its checks.
+
+**Reviewed statements.** The gate does not notice when a later edit changes the statement of a reviewed declaration: compare it with its source again and update the ledger row. Until #480 a generated file per module under `lib/statements/` recorded every statement and failed the gate on such a change. The owner dropped those files as waste (2026-12-26): nobody read them, the command that fixed a failure also rewrote the file, and the two rewrites of existing statements they had recorded were harmless. A statement change that goes unnoticed and does harm would reopen the question.
 
 ## Layout and names
 

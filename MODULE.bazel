@@ -28,8 +28,6 @@ register_toolchains("@lean_toolchains//:all")
 fj = use_extension("//bazel:fj_graph.bzl", "fj")
 fj.graph(
     name = "fj_modules",
-    # Snapshots that scripts/verify_lib.py checks against the V1 source that feijoa emits.
-    exclude = ["lib/statements"],
     packages = [
         "examples",
         "lib",

@@ -667,6 +667,7 @@ private theorem checkOneDecl_sound {modsAll : List SModule} {fuel : Nat}
     st'.revDecls.reverse.map (fun cd => (cd.mod, cd.source)) =
       st.revDecls.reverse.map (fun cd => (cd.mod, cd.source)) ++ [(m.name, sd)] := by
   unfold checkOneDecl at h
+  rw [elabDecl_visibleSyms] at h
   cases hdup : hasDecl st.syms m.name sd.name with
   | true =>
       rw [hdup] at h
@@ -951,72 +952,5 @@ theorem checkSModules_syms_sound {mods : List SModule} {fuel : Nat} {report : Ch
     obtain ⟨cd, hcd, h1, h2, h3, h4⟩ := hInv.symsMatch e (List.mem_reverse.mp he)
     obtain ⟨hLook, _, _, _⟩ := hInv.declsOk cd hcd
     exact ⟨cd, List.mem_reverse.mpr hcd, h1, h2, h3, h4, by rw [← h3]; exact hLook⟩
-
-/-- **6-Clause End-to-End Front-End File-Checking Soundness (strictly `[propext, Quot.sound]`):**
-    Whenever `checkCharModules files root fuel = .ok report`:
-    1. `ModuleGraphValid files root report.modules` (finite, acyclic, complete import graph rooted at `root`).
-    2. Every module in `report.modules` parses cleanly from `files` (`ParsesCharSource`).
-    3. Exact source-declaration coverage: `report.decls` corresponds 1-to-1 in topological +
-       source order to `allSourceDecls report.modules` (no skipped or reordered declarations),
-       and `report.sig.len = report.decls.length`.
-    4. Statement & body elaboration faithfulness: every checked declaration `cd ∈ report.decls`
-       satisfies `ElaboratesDecl` and appears at `report.sig.lookup cd.declId = some cd.core`.
-    5. Core signature validity: `Feijoa.Rules.SigWf report.sig`.
-    6. Transitive assumption soundness: `AssumptionsSound report.sig report.ledger` and every
-       `cd.assumptions` matches `lookupAssumptions report.ledger cd.declId`. -/
-theorem checkCharModules_sound
-    {files : ModName → Option (List Char)} {root : ModName} {fuel : Nat}
-    {report : CheckCharReport}
-    (h : checkCharModules files root fuel = .ok report) :
-    ModuleGraphValid files root report.modules ∧
-    (∀ m ∈ report.modules, ∃ cs, files m.name = some cs ∧ ParsesCharSource cs m) ∧
-    (report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls report.modules ∧
-     report.sig.len = report.decls.length) ∧
-    (∀ cd ∈ report.decls,
-      report.sig.lookup cd.declId = some cd.core ∧
-      ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
-      (∃ m ∈ report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
-    SigWf report.sig ∧
-    (AssumptionsSound report.sig report.ledger ∧
-     ∀ cd ∈ report.decls, cd.assumptions = lookupAssumptions report.ledger cd.declId) := by
-  unfold checkCharModules at h
-  obtain ⟨mods, hGraph, h1⟩ := except_bind_ok h
-  obtain ⟨st, hMods, h2⟩ := except_bind_ok h1
-  injection h2 with hrep; subst hrep
-  have hGraphValid := loadModuleGraph_sound hGraph
-  obtain ⟨hInv, hMap⟩ := checkModList_sound (fun _ hm => hm) (stateInv_init mods) hMods
-  simp only [initCheckState, List.reverse_nil, List.map_nil, List.nil_append] at hMap
-  refine ⟨hGraphValid, hGraphValid.all_parse, ⟨hMap, ?_⟩, ?_, hInv.sigWf, ⟨hInv.assumps, ?_⟩⟩
-  · simp [hInv.lenEq]
-  · intro cd hcd
-    obtain ⟨hLook, _, hElab, hMod⟩ := hInv.declsOk cd (List.mem_reverse.mp hcd)
-    exact ⟨hLook, hElab, hMod⟩
-  · intro cd hcd
-    obtain ⟨_, hAss, _, _⟩ := hInv.declsOk cd (List.mem_reverse.mp hcd)
-    exact hAss
-
-/-- Symbol table uniqueness & signature correspondence for verified `checkCharModules` output
-    (used by extraction entry-point lookup in `Feijoa.CLI.Extract`). -/
-theorem checkCharModules_syms_sound
-    {files : ModName → Option (List Char)} {root : ModName} {fuel : Nat}
-    {report : CheckCharReport}
-    (h : checkCharModules files root fuel = .ok report) :
-    (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧
-    (∀ e ∈ report.syms, ∃ cd ∈ report.decls,
-      cd.mod = e.mod ∧ cd.source.name = e.name ∧ cd.declId = e.declId ∧
-      cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) := by
-  unfold checkCharModules at h
-  obtain ⟨mods, _, h1⟩ := except_bind_ok h
-  obtain ⟨st, hMods, h2⟩ := except_bind_ok h1
-  injection h2 with hrep; subst hrep
-  obtain ⟨hInv, _⟩ := checkModList_sound (fun _ hm => hm) (stateInv_init mods) hMods
-  refine ⟨?_, ?_⟩
-  · intro e1 he1 e2 he2 hmod hnm
-    exact hInv.symsUnique e1 (List.mem_reverse.mp he1) e2 (List.mem_reverse.mp he2) hmod hnm
-  · intro e he
-    obtain ⟨cd, hcd, h1, h2, h3, h4⟩ := hInv.symsMatch e (List.mem_reverse.mp he)
-    obtain ⟨hLook, _, _, _⟩ := hInv.declsOk cd hcd
-    exact ⟨cd, List.mem_reverse.mpr hcd, h1, h2, h3, h4, by rw [← h3]; exact hLook⟩
-
 
 end Feijoa.Frontend
