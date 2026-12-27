@@ -7,8 +7,8 @@
 ## Where the evaluation stands
 
 - **A report on each pull request looks like the best first step.** It does the mechanical part of the review, and the stricter alternatives need the same comparison.
-- **Theorems that test a definition look like the best partner for it.** They are the only alternative that also finds a definition that was wrong from the start, and they need no new tool.
-- **Both views rest on few cases:** three merged changes and one that we made up. [What we do not know](#what-we-do-not-know-yet) lists the measurements that could overturn them.
+- **Theorems that test a definition are worth writing for a few definitions, not for all.** They are the only alternative that also finds a definition that was wrong from the start, and they need no new tool. But the library's own proofs already [notice nearly every small mistake](#the-proofs-notice-nearly-every-small-mistake) in a definition.
+- **The first view rests on few cases:** three merged changes and one that we made up. [What we do not know](#what-we-do-not-know-yet) lists the measurements that could overturn them.
 
 ## What a good answer does
 
@@ -87,6 +87,24 @@ If the report left out definitions that are equal by computation, the first two 
 
 **Reading source text is not enough.** In the ProofPatch study, following names in the source missed 47 of the 118 theorems whose meaning had changed. So alternatives 2 to 5 should compare core, or Lean's compiled terms.
 
+### The proofs notice nearly every small mistake
+
+We made small wrong edits to the library's definitions, one at a time, and checked the whole library after each. An edit drops a hypothesis or a `Trunc`, empties a field, or swaps a name for a similar one, such as `isProp` for `isSet`, or `x` for `y`. No proof was edited.
+
+| Definitions | Tried | With an edit that Feijoa accepts by itself | Such edits | Noticed later |
+| --- | ---: | ---: | ---: | ---: |
+| That say what a term means, such as `isProp` or `IsSurjection` | 115 | 105 | 298 | 297 |
+| That compute something, such as `add` or `cut_plus` | 93 | 67 | 157 | 155 |
+
+The 3 edits that nothing noticed only rename a bound variable. "Noticed" means that Feijoa rejects a later declaration, a theorem in 351 cases and a `def` in 101. So all 452 edits that changed a definition were noticed, 88% of them in the definition's own module. A proof uses a definition in detail, so it rarely fits another one.
+
+This says two things about the alternatives:
+
+- **An accident is not the main risk.** A definition gets weaker unnoticed when somebody also repairs the proofs, as in any deliberate rewrite, or picks a new version that the old proofs happen to fit, as in our `IsSurjection` example. A failing proof does not say whether the definition or the proof is wrong. That is where a report and a reviewer help. A test helps there too, because changing a test's statement is easy to see.
+- **Tests matter most where the library never shows that a definition holds for anything.** Of the 135 definitions of a type under a theorem, 9 are never the result of another declaration. Seven of these are relations, names for longer statements, or part of a definition that is established. The other two are properties that theorems only assume: `IsSurjection` and `is_mere_relation`. If such a property became too strong, or impossible, the theorems about it would say less, and no proof has to show an example. One test for each would notice that. It would be a theorem that gives an example, as in alternative 6.
+
+These numbers are for one small edit at a time, chosen by a program. The `IsSurjection` example is larger than any of them.
+
 ### The Lean theorems need a choice
 
 At `2fe74e0`, the 420 theorems in `Audit.lean` rest on 3,118 definitions that somebody wrote. 53 of them are in `Feijoa/Rules/`, which defines what is derivable and also holds a decision procedure, and 1,791 are in `Feijoa/Frontend/`. Many of the latter are the program that the theorem is about. When a theorem says "if `checkFiles` accepts, the file is derivable", a change to `checkFiles` is ordinary work, and the proof covers it. A change to "derivable" is the kind that a reader must hear about.
@@ -96,11 +114,10 @@ A tool cannot see the difference. Of the 202 commits on `main` from 2026-12-01 t
 ## What we do not know yet
 
 1. **How often does a change to the elaborator alter the library's core?** Every measurement above used one version of `feijoa`. If it is often, alternatives 2 to 4 need the filter by computation from the start. *To find out:* print the library's core with the program before and after each recent merge that touched `Feijoa/Frontend/`.
-2. **How many definitions could be weakened without any check failing?** This says how much alternative 6 is worth, and where to begin. *To find out:* make small edits to definitions, one at a time, such as dropping a field or a `Trunc`, and count those that the library still accepts.
-3. **Which Lean definitions are the specification?** *To find out:* write the list, and see how many of the 3,118 definitions it leaves.
-4. **Do the rules work?** *To find out:* look at the "Changed statements" sections of the first ten pull requests that need one, and run the comparison on each.
+2. **Which Lean definitions are the specification?** *To find out:* write the list, and see how many of the 3,118 definitions it leaves.
+3. **Do the rules work?** *To find out:* look at the "Changed statements" sections of the first ten pull requests that need one, and run the comparison on each.
 
-The first two need only a script and an hour or so of computer time. Their results would settle most of the choice between the report and the tests.
+The first needs only a script and some computer time.
 
 ## Questions for the owner
 
