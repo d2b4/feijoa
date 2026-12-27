@@ -145,7 +145,7 @@ Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notif
 Per [`AGENTS.md`](../../AGENTS.md) #9, Phase 7b requires executable negative & adversarial tests in `FeijoaTests/V2.lean`, `FeijoaTests/LSP.lean`, `scripts/test-verify-gates.sh`, and `tests/extraction.sh`:
 
 1. **Adversarial hint tampering (Lean unit test):**
-   - Supplying a tampered `V1` `SModule` hint (altering a `theorem` type or transparent `def` body to a kernel-valid fake!) is **rejected** by `checkV2CharModulesWithHints` (`V2_STMT_MISMATCH` / `V2_BODY_MISMATCH`).
+   - Supplying a tampered `V1` `SModule` hint (altering a `theorem` type or transparent `def` body to a kernel-valid fake!) is **rejected** by `checkV2CharModulesWithHintsStrict` (`V2_STMT_MISMATCH` / `V2_BODY_MISMATCH`).
 2. **Transitive dependency invalidation:**
    - Editing an imported transparent `def` (changing its behavior) or an imported `theorem` invalidates the LSP `modPrefixCache` entries that depend on it.
 3. **Incremental prefix parity & soundness:**

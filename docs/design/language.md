@@ -116,12 +116,13 @@ theorem add_zero_left :
 
 Every token parses unambiguously, resolves in lexical term/dimension scopes, elaborates with zero hidden coercions, checks with empty assumption list `[]`, and lowers via `feijoa extract` to verified `CoreIR` and standalone native executables (with `--verify` checking `exported = IRExpr.eval exportedIR () := rfl` between the two printed Lean forms).
 
-### `V1` pipeline steps
+### From source to the kernel
 
-1. **Lex and parse (total Lean function):** Preserve byte offsets and `(line, col)` spans on every AST node. Reject trailing garbage, duplicate module declarations, or syntax errors with exact locations.
+1. **Lex and parse the surface language (total Lean function):** Preserve byte offsets and `(line, col)` spans on every AST node. Reject trailing garbage, duplicate module declarations, or syntax errors with exact locations.
 2. **Import graph resolution:** Build the acyclic import graph from the root file; detect import cycles and missing modules deterministically.
-3. **Name & scope resolution:** Resolve ordinary variables against `Γ`, dimension variables against `Ψ`, and qualified/unqualified globals against `S`. Reject shadowed-import ambiguities explicitly unless qualified (`Mod.name`).
-4. **Elaborate to core:** Convert resolved surface AST into explicit `Feijoa.Syntax` terms and submit each declaration in order to `Feijoa.Kernel.checkDecl`. Record the mapping `(sourceDecl, coreDecl)` for the file-checking theorem.
+3. **Elaboration and validation:** Fill in what the author left out, which gives a `V1` module, and check that module against the source ([Stage `V2`](v2-elaborator.md)).
+4. **Name & scope resolution:** In the `V1` module, resolve ordinary variables against `Γ`, dimension variables against `Ψ`, and qualified/unqualified globals against `S`. Reject shadowed-import ambiguities explicitly unless qualified (`Mod.name`).
+5. **Kernel terms:** Convert the resolved `V1` module into explicit `Feijoa.Syntax` terms and submit each declaration in order to `Feijoa.Kernel.checkDecl`. Record the mapping `(sourceDecl, coreDecl)` for the file-checking theorem.
 
 ## Structured diagnostics (for humans and coding agents)
 
