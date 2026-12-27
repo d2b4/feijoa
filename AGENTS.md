@@ -77,11 +77,12 @@ These rules apply to a pull request that changes a `.fj` file, the parser, elabo
 - For each entry, say what it said before, what it says now, whether that is the same, stronger, weaker or different, and why it changed.
 - If a `.fj` file or `Feijoa/Frontend/` changed, [run the comparison](docs/testing.md#7-compare-statements-with-an-earlier-version) on the final version and give its summary. If nothing changed, write "none" and how you know.
 
-**The reviewer**, human or agent:
-1. Makes a list from the diff, or by running the comparison, before reading the author's. For each changed definition, search for its name and follow the uses to the results that rest on it.
-2. Reads the old and new text of each entry and states a judgment on it in the review. An approval that does not mention changed statements does not cover them.
-3. Reads each new theorem and definition too, and checks that it says what its name and comment claim.
-4. Asks for changes if an entry is missing from the author's list, if a statement became weaker or different without a good reason, if "same" has no argument behind it, or if nobody ran a comparison that was due. A reviewer who could not run it says so.
+**The reviewer** follows the [guidelines for reviewing changed statements](docs/statement-review-guidelines.md) and writes the section that they ask for. An agent's review is enough (owner, 2026-12-27) if:
+- the agent did not write the change,
+- it was given the guidelines word for word, as they are on `main` and not on the pull request's branch, and
+- its review names their version, and whoever merges checks that `git rev-parse origin/main:docs/statement-review-guidelines.md` prints the same one.
+
+The guidelines name the few changes that an agent leaves to the owner. [Changing the guidelines](docs/design/statement-changes.md#who-may-change-the-guidelines) takes two approvals of the new wording.
 
 If the declaration belongs to a ported module, compare it with its source again and update its [ledger](lib/README.md#ledger) row.
 

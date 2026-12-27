@@ -2,7 +2,7 @@
 
 **Status:** first draft, 2026-12-27, for [#484](https://github.com/d2b4/feijoa/issues/484). Nothing here is decided or being built. The owner chooses, and this document then records the choice and its reasons.
 
-**The question.** A theorem can come to say something weaker while its own text stays the same, because a definition that it rests on changed. [Reviewing changed statements](statement-changes.md) gives an example that every check passes, says what "rests on" means, and explains the review rules in [AGENTS.md](../../AGENTS.md#changed-statements). This document asks what to add to those rules, if anything.
+**The question.** A theorem can come to say something weaker while its own text stays the same, because a definition that it rests on changed. [Reviewing changed statements](statement-changes.md) gives an example that every check passes, says what "rests on" means, and explains the review rules in [AGENTS.md](../../AGENTS.md#changed-statements) and the [guidelines for reviewers](../statement-review-guidelines.md). This document asks what to add to those rules, if anything.
 
 ## Where the evaluation stands
 
@@ -48,7 +48,7 @@ This is the report, made binding: it fails until the pull request's description 
 
 [ProofPatch](../bibliography.md#che-et-al-2026), a review tool for Lean, works this way. It stores each decision with a fingerprint of the statement and of everything the statement rests on, and asks for a new decision when one of them changes. This is the only alternative that remembers who accepted what, so a statement that nobody has looked at stays visible.
 
-The library had 926 theorems and 875 definitions at `3ade32c`, and the [ledger](../../lib/LEDGER.md) records reviews by module, so the first round would be large. After that, few records may need renewal: in the ProofPatch study, 118 of 12,898 over 229 pairs of revisions. A change to `isProp` would still reach 656 theorems here. Agents would do most of the renewing, and the project has to say whether that counts.
+The library had 926 theorems and 875 definitions at `3ade32c`, and the [ledger](../../lib/LEDGER.md) records reviews by module, so the first round would be large. After that, few records may need renewal: in the ProofPatch study, 118 of 12,898 over 229 pairs of revisions. A change to `isProp` would still reach 656 theorems here. Agents would do most of the renewing, which the owner allows for a reviewer that has the approved guidelines.
 
 ### 5. Pinned statements and definitions
 
@@ -104,5 +104,5 @@ The first two need only a script and an hour or so of computer time. Their resul
 
 ## Questions for the owner
 
-- **May an agent's judgment count** as the review of a changed statement, or do some statements need yours? Alternatives 4 and 5 depend on it.
+- **May an agent's judgment count** as the review of a changed statement? *Answered on 2026-12-27:* yes, if the agent is given [approved guidelines](statement-changes.md#an-agents-review-counts-only-with-approved-guidelines).
 - **Is a record of who accepted each statement worth having in itself?** If so, alternative 4 is the goal and the report a step towards it.
