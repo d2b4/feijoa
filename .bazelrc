@@ -9,10 +9,5 @@ test --test_output=errors
 # `platforms`, pinned in MODULE.bazel, so a lock file would only record registry addresses.
 common --lockfile_mode=off
 
-# The module registry from its GitHub repository, at a fixed commit. It is what bcr.bazel.build
-# serves, and cloud workers can reach GitHub but not that host. A new module version needs a newer
-# commit here.
-common --registry=https://raw.githubusercontent.com/bazelbuild/bazel-central-registry/1c07877a5be8dfebfac8f509ed48c6634f334565/
-
 # Settings of one machine, such as `build --disk_cache=~/.cache/feijoa-bazel`.
 try-import %workspace%/.bazelrc.user

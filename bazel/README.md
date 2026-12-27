@@ -40,10 +40,10 @@ Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bi
 
 ## Shared cache
 
-[cache/relay.py](cache/relay.py) lets CI and cloud workers share finished steps through S3. The weekly run of [bazel.yml](../.github/workflows/bazel.yml) on `main` fills it. **Workers do not use it yet.** Put it before the Bazel command:
+[cache/relay.py](cache/relay.py) lets CI and cloud workers share finished steps through S3. Runs of [bazel.yml](../.github/workflows/bazel.yml) and [verify-bazel.yml](../.github/workflows/verify-bazel.yml) on `main` fill it, and runs on any branch read it. S3 deletes a result 30 days after it was written, so the weekly run of `bazel.yml` reads nothing and writes everything again. `scripts/bazel.sh` starts it when `FEIJOA_CACHE` is set:
 
 ```sh
-FEIJOA_CACHE=worker python3 bazel/cache/relay.py bash scripts/bazel.sh test --remote_download_outputs=minimal //...
+FEIJOA_CACHE=worker bash scripts/bazel.sh test --remote_download_outputs=minimal //...
 ```
 
 | `FEIJOA_CACHE` | Reads | Writes |
@@ -56,6 +56,17 @@ FEIJOA_CACHE=worker python3 bazel/cache/relay.py bash scripts/bazel.sh test --re
 Before a merge, `verify.yml` must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits. Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
 
 The [design](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) in `danblick` has the reasons, the measurements and the AWS setup.
+
+## Build performance
+
+The page of each [bazel.yml](../.github/workflows/bazel.yml) run shows the total time, the critical path, how many steps came from the cache, and the 10 slowest steps. For a run that does not read the shared cache, the page says so instead of giving a hit rate. The run keeps the whole profile for 90 days as the artifact `bazel-profile`: open it in [ui.perfetto.dev](https://ui.perfetto.dev), which reads the file in the browser. The same summary for a build on your machine:
+
+```sh
+bazel test --noslim_profile --profile=/tmp/profile.gz //...
+python3 bazel/profile_summary.py /tmp/profile.gz
+```
+
+A profile times whole modules. For the time inside one, use Lean's own profiler (`set_option profiler true`).
 
 ## How it works
 
@@ -91,7 +102,7 @@ A module that imports `V2.Demo` must allow the axiom too, and an entry that noth
 ## What is missing
 
 - Reuse of a checked import. `feijoa` checks a module's imports from source each time, so checking all 111 modules one by one takes 13 minutes of processor time, where `Lib.fj` alone takes one. Bazel only skips a module when nothing it imports has changed.
-- The `.fj` files outside `lib/` and `examples/`, and `lib/statements/`, which `scripts/verify_lib.py` checks in another way.
+- The `.fj` files outside `lib/` and `examples/`.
 - Targets for the gates that are Python inside `scripts/verify.sh` (the axiom policy, the source scan, the document checks), and for `tests/*.sh` and `scripts/verify-lib.sh`. `scripts/verify-bazel.sh` runs them on a Bazel build, but Bazel does not yet reuse their results.
 - `feijoa-audit --replay`.
 - Lean plugins, precompiled modules and dependencies on other Lake packages. Feijoa uses none.

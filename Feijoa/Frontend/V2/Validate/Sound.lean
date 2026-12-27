@@ -1,4 +1,4 @@
-import Feijoa.Frontend.V2.Validate.Defs
+import Feijoa.Frontend.V2.Validate.LvlSound
 
 /-!
 # Soundness Specifications and Proofs for `Feijoa.Frontend.V2.Validate` (`Validate/Sound.lean`)
@@ -33,7 +33,9 @@ theorem lvlsMatch_true_iff {isLocal : Bool} {arity : Nat}
     lvlsMatch isLocal arity v2Lvls? v1Lvls = true ↔
       (if isLocal then v2Lvls? = none ∧ v1Lvls = []
        else match v2Lvls? with
-         | some ls => ls = v1Lvls ∧ v1Lvls.length = arity
+         | some ls =>
+             (∀ ρ : Name → Nat, ls.map (sLvlEval ρ) = v1Lvls.map (sLvlEval ρ)) ∧
+               v1Lvls.length = arity
          | none => v1Lvls.length = arity) := by
   cases isLocal with
   | true =>
@@ -43,20 +45,20 @@ theorem lvlsMatch_true_iff {isLocal : Bool} {arity : Nat}
       | none => exact sLvlListLenEq_true_iff
       | some ls =>
           have h1 : lvlsMatch false arity (some ls) v1Lvls =
-              (match sLvlListEq ls v1Lvls with
+              (match sLvlListEqv ls v1Lvls with
                | true => sLvlListLenEq v1Lvls arity
                | false => false) := rfl
           rw [h1]
-          cases hEq : sLvlListEq ls v1Lvls with
+          cases hEq : sLvlListEqv ls v1Lvls with
           | true =>
-              have hls := sLvlListEq_true_iff.mp hEq
+              have hls := sLvlListEqv_iff.mp hEq
               dsimp only [Bool.false_eq_true, ↓reduceIte]
               exact ⟨fun hLen => ⟨hls, sLvlListLenEq_true_iff.mp hLen⟩,
                      fun ⟨_, hLen⟩ => sLvlListLenEq_true_iff.mpr hLen⟩
           | false =>
               dsimp only [Bool.false_eq_true, ↓reduceIte]
               refine ⟨(fun h => nomatch h), fun ⟨hls, _⟩ => ?_⟩
-              rw [sLvlListEq_true_iff.mpr hls] at hEq
+              rw [sLvlListEqv_iff.mpr hls] at hEq
               cases hEq
 
 theorem lvlsMatchLazy_eq (isLocal : Bool) (arity : Unit → Nat)
