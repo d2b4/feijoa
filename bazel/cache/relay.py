@@ -14,8 +14,14 @@ FEIJOA_CACHE says what this machine may do. AWS enforces the same limits:
     read       reads main's area
     (unset)    no cache: the command runs unchanged
 
-FEIJOA_CACHE_URL names another S3-style server, for tests. A request is signed when AWS credentials are
-in the environment. A cloud session has only placeholders there, and the network proxy signs again.
+A request is signed when AWS credentials are in the environment. A Claude session has only placeholders
+there, and the network proxy signs again.
+
+DANBLICK_STORAGE_API_URL is for a worker whose proxy cannot sign, such as an Antigravity session. This then
+asks that API for a link to each file (danblick, y2026/m12/d27/worker_storage_api). The links can add files
+to the workers' area but not replace them. The session's proxy adds the token that the API requires.
+
+FEIJOA_CACHE_URL names another S3-style server, for tests.
 
 The cache can make a build slower, never fail it: every problem here is a miss, or an upload dropped.
 """
@@ -26,12 +32,14 @@ import datetime
 import hashlib
 import hmac
 import http.client
+import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.parse
 import urllib.request
 import zlib
@@ -39,6 +47,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # `v1` is the format below: each file is compressed with zlib, under Bazel's own key.
 URL = "https://s3.us-west-2.amazonaws.com/danblick-feijoa-bazel-cache/v1"
+# The same place by the address that the storage API's links use.
+LINKED_URL = URL.replace("//s3.", "//s3.dualstack.")
 REGION = "us-west-2"
 
 MAIN, WORKERS = "main", "workers"
@@ -53,6 +63,9 @@ EMPTY = hashlib.sha256().hexdigest()
 TIMEOUT = 30  # seconds without progress on one request
 MAX_FAILURES = 5  # in a row; after that the network is not tried again
 CHUNK = 1 << 18
+BATCH = 100  # files in one request to the storage API, each in up to two areas
+LARGEST = 500_000_000  # bytes in one upload that the storage API accepts
+WAITS = [0.5, 1, 2]  # seconds before asking the storage API again
 
 # Bazel's commands. The first of these words on a command line is the command.
 BUILDS = {"build", "coverage", "run", "test"}
@@ -96,11 +109,112 @@ def sign(method, host, path, headers, env, now=None):
     )
 
 
-class Store:
-    """An S3-style server. Each thread keeps one connection to it."""
+def connect(url):
+    """A connection to the server of `url`, through the network proxy if there is one."""
+    if url.scheme == "http":
+        return http.client.HTTPConnection(url.netloc, timeout=TIMEOUT)
+    proxy = urllib.request.getproxies().get("https")
+    if not proxy or urllib.request.proxy_bypass(url.hostname):
+        return http.client.HTTPSConnection(url.netloc, timeout=TIMEOUT)
+    proxy = urllib.parse.urlsplit(proxy)
+    headers = {}
+    if proxy.username is not None:
+        login = urllib.parse.unquote(f"{proxy.username}:{proxy.password or ''}")
+        headers["Proxy-Authorization"] = "Basic " + base64.b64encode(login.encode()).decode()
+    connection = http.client.HTTPSConnection(proxy.hostname, proxy.port or 80, timeout=TIMEOUT)
+    connection.set_tunnel(url.hostname, url.port or 443, headers)
+    return connection
 
-    def __init__(self, url, env):
+
+class Links:
+    """One route of the storage API, which gives out S3 links.
+
+    Bazel asks for hundreds of files, many at once. While one request to the API is on its way, the
+    files wanted next wait and then go together.
+    """
+
+    def __init__(self, url, purpose, find):
         self.url = urllib.parse.urlsplit(url)
+        self.purpose = purpose
+        self.find = find  # takes the API's answer and one of the files, and returns that file's link
+        self.closed = False  # after a failure; the other route may still work
+        self.connection = None
+        self.waiting = []
+        self.turn = threading.Lock()
+
+    def ask(self, *files):
+        """A link for each of `files`. None if this route has failed."""
+        wish = {"files": files}
+        self.waiting.append(wish)
+        with self.turn:
+            while "links" not in wish:
+                batch = self.waiting[:BATCH]
+                del self.waiting[: len(batch)]
+                links = None
+                try:
+                    links = self.post([file for other in batch for file in other["files"]])
+                finally:
+                    left = iter(links or [])
+                    for other in batch:
+                        other["links"] = links and [next(left) for _ in other["files"]]
+        return wish["links"]
+
+    def post(self, files):
+        body = json.dumps({"files": files})
+        for wait in [] if self.closed else [*WAITS, None]:
+            reused = self.connection is not None
+            try:
+                self.connection = self.connection or connect(self.url)
+                self.connection.request("POST", self.url.path, body, {"Content-Type": "application/json"})
+                response = self.connection.getresponse()
+                answer = response.read()
+                if response.status == 200:
+                    answer = json.loads(answer)
+                    return [self.find(answer, file) for file in files]
+                problem = f"the storage API answered {response.status} {response.reason}"
+                if response.status != 429 and response.status < 500:
+                    break  # such as a wrong token, or a caller that may only read
+            except (AttributeError, KeyError, TypeError):
+                problem = "the storage API sent an unexpected answer"
+                break
+            except (OSError, http.client.HTTPException, ValueError) as error:
+                problem = f"the storage API: {error}"
+                self.connection, broken = None, self.connection
+                if broken:
+                    broken.close()
+                if reused:  # an idle connection was closed, which says nothing about the server
+                    continue
+            if wait:
+                time.sleep(wait)
+        if not self.closed:
+            self.closed = True
+            print(f"cache: giving up on {self.purpose}: {problem}", file=sys.stderr)
+        return None
+
+
+def download_link(answer, name):
+    return urllib.parse.urlsplit(answer["urls"][name]).query, {}
+
+
+def upload_link(answer, file):
+    """None for a file that is stored already, and may not be replaced."""
+    if file["file"] in answer["already_stored"]:
+        return None
+    upload = answer["uploads"][file["file"]]
+    return urllib.parse.urlsplit(upload["url"]).query, dict(upload["headers"])
+
+
+class Store:
+    """An S3-style server. Each thread keeps one connection to it.
+
+    A `link` is the query and headers for one request, from the storage API at `api`. Without that API
+    there are no links, and requests are signed here or by the proxy.
+    """
+
+    def __init__(self, url, env, api=None):
+        self.url = urllib.parse.urlsplit(url)
+        self.downloads = Links(f"{api}/cache/download-urls", "reading", download_link) if api else None
+        self.uploads = Links(f"{api}/cache/upload-urls", "writing", upload_link) if api else None
         self.env = env
         self.local = threading.local()
         self.lock = threading.Lock()
@@ -119,42 +233,49 @@ class Store:
         if first:
             print(f"cache: {text}", file=sys.stderr)
 
-    def connect(self):
-        host = self.url.netloc
-        if self.url.scheme == "http":
-            return http.client.HTTPConnection(host, timeout=TIMEOUT)
-        proxy = urllib.request.getproxies().get("https")
-        if not proxy or urllib.request.proxy_bypass(self.url.hostname):
-            return http.client.HTTPSConnection(host, timeout=TIMEOUT)
-        proxy = urllib.parse.urlsplit(proxy)
-        headers = {}
-        if proxy.username is not None:
-            login = urllib.parse.unquote(f"{proxy.username}:{proxy.password or ''}")
-            headers["Proxy-Authorization"] = "Basic " + base64.b64encode(login.encode()).decode()
-        connection = http.client.HTTPSConnection(proxy.hostname, proxy.port or 80, timeout=TIMEOUT)
-        connection.set_tunnel(self.url.hostname, self.url.port or 443, headers)
-        return connection
+    def find(self, names):
+        """Each file's name with the link to read it. Nothing if the storage API gives none."""
+        if not self.downloads:
+            return [(name, None) for name in names]
+        links = self.downloads.ask(*names) if names else None
+        return list(zip(names, links)) if links else []
+
+    def add_file(self, name, body, digest, size):
+        """The response to storing a file, or None. True if it was stored already, and may not be replaced."""
+        if not self.uploads:
+            return self.request("PUT", name, body, digest, size)
+        if size > LARGEST:
+            return None
+        links = self.uploads.ask({"file": name, "size": size, "sha256": digest})
+        if not links:
+            return None
+        return self.request("PUT", name, body, size=size, link=links[0]) if links[0] else True
 
     def drop(self):
         connection = self.local.__dict__.pop("connection", None)
         if connection:
             connection.close()
 
-    def request(self, method, key, body=None, digest=EMPTY, size=0):
+    def request(self, method, key, body=None, digest=EMPTY, size=0, link=None):
         """The response, or None if the server cannot be reached."""
         path = f"{self.url.path.rstrip('/')}/{key}"
+        if link:
+            path = f"{path}?{link[0]}"
         for _ in range(2):
             if self.failures >= MAX_FAILURES:
                 return None
-            headers = {"x-amz-content-sha256": digest}
-            sign(method, self.url.netloc, path, headers, self.env)
+            if link:
+                headers = dict(link[1])
+            else:
+                headers = {"x-amz-content-sha256": digest}
+                sign(method, self.url.netloc, path, headers, self.env)
             if body:
                 body.seek(0)
                 headers["Content-Length"] = str(size)
             reused = "connection" in self.local.__dict__
             try:
                 if not reused:
-                    self.local.connection = self.connect()
+                    self.local.connection = connect(self.url)
                 self.local.connection.request(method, path, body, headers)
                 response = self.local.connection.getresponse()
             except (OSError, http.client.HTTPException) as error:
@@ -194,14 +315,14 @@ def handler(store, read, write):
         def key(self):
             """Bazel asks for /ac/<hash>, the result of a step, or /cas/<hash>, an output."""
             kind, _, digest = self.path.strip("/").partition("/")
-            if kind not in ("ac", "cas") or not digest.isalnum():
+            if kind not in ("ac", "cas") or not re.fullmatch("[0-9a-f]{64}", digest):
                 return None
             return f"{kind}/{digest}"
 
         def do_GET(self):
             key = self.key()
-            for area in read if key else []:
-                response = store.request("GET", f"{area}/{key}")
+            for name, link in store.find([f"{area}/{key}" for area in read] if key else []):
+                response = store.request("GET", name, link=link)
                 if response is None:
                     break
                 if response.status == 200:
@@ -276,13 +397,19 @@ def handler(store, read, write):
                     data = pack.flush()
                     digest.update(data)
                     size += packed.write(data)
-                    response = store.request("PUT", f"{write}/{key}", packed, digest.hexdigest(), size)
-                    code = response and self.error_code(response)
-                    if response and response.status == 200:
-                        store.add(uploads=1, uploaded=size)
-                    else:
+                    response = store.add_file(f"{write}/{key}", packed, digest.hexdigest(), size)
+                    if response is True:
+                        store.add(already=1)
+                    elif response is None:
                         store.add(refused=1)
-                        if response:
+                    else:
+                        code = self.error_code(response)
+                        if response.status == 200:
+                            store.add(uploads=1, uploaded=size)
+                        elif response.status in (409, 412):  # another worker has just stored it
+                            store.add(already=1)
+                        else:
+                            store.add(refused=1)
                             store.warn(f"writing failed: {response.status} {code}")
                 elif write and key:
                     store.add(refused=1)
@@ -299,8 +426,12 @@ class Server(ThreadingHTTPServer):
         pass  # Bazel closed the connection
 
 
-def bazel_flags(port, write):
+def bazel_flags(port, write, linked=False):
     flags = [f"--remote_cache=http://127.0.0.1:{port}"]
+    if linked:
+        # Bazel looks up one step per job. With more jobs, more files share a request to the storage API.
+        # It still runs only as many steps at once as this machine has room for.
+        flags.append("--jobs=64")
     if not write:
         flags.append("--remote_upload_local_results=false")
     return flags
@@ -325,7 +456,7 @@ def summary(count):
         uploads=count["uploads"],
         uploaded=count["uploaded"] / 1e6,
     )
-    for name, what in [("refused", "uploads failed"), ("errors", "errors")]:
+    for name, what in [("already", "were there already"), ("refused", "uploads failed"), ("errors", "errors")]:
         if count[name]:
             text += f", {count[name]} {what}"
     return text
@@ -346,11 +477,18 @@ def main(command, env=os.environ):
     child = {name: value for name, value in env.items() if name != "FEIJOA_CACHE"}
     if with_flags(command, ["x"]) == command:  # such as `bazel info`, which uses no cache
         return subprocess.call(command, env=child)
-    store = Store(env.get("FEIJOA_CACHE_URL", URL), env)
+    api = env.get("DANBLICK_STORAGE_API_URL", "").strip().rstrip("/")
+    # The session's proxy adds a token to these requests, so never send them in the clear.
+    parts = urllib.parse.urlsplit(api)
+    local = (parts.scheme, parts.hostname) == ("http", "127.0.0.1")
+    if api and not (local or parts.scheme == "https" and parts.hostname):
+        print("DANBLICK_STORAGE_API_URL must start with https://", file=sys.stderr)
+        return 2
+    store = Store(env.get("FEIJOA_CACHE_URL", LINKED_URL if api else URL), env, api)
     with Server(("127.0.0.1", 0), handler(store, read, write)) as server:
         threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
         try:
-            return subprocess.call(with_flags(command, bazel_flags(server.server_port, write)), env=child)
+            return subprocess.call(with_flags(command, bazel_flags(server.server_port, write, bool(api))), env=child)
         finally:
             server.shutdown()
             print(summary(store.count), file=sys.stderr)
