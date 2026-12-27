@@ -2,7 +2,7 @@
 
 - **Question:** can cloud workers start from Lake's artifact cache instead of the `.lake` archive in the release `saved-build`?
 - **Result:** yes. The full `scripts/verify.sh` and `scripts/verify-lib.sh` pass on a tree restored from it, and neither recompiled a Lean module.
-- **Decision (owner, 2026-12-27):** do not adopt it. It would save each worker about 17 s, and the owner is moving toward a Bazel build with a shared cache, which would replace it. What cost real time was `feijoa-runner`'s daily download limit, which is being raised instead. Reconsider if the Bazel cache is dropped or long delayed.
+- **Decision (owner, 2026-12-27):** do not adopt it. It would save each worker about 17 s, and the owner is moving toward a Bazel build with a shared cache, which would replace it. What cost real time was `feijoa-runner`'s daily download limit, which sent workers to build from scratch; it is being removed instead. Reconsider if the Bazel cache is dropped or long delayed.
 - **Measured** at `35aa18f` on a 4-core cloud worker with 15 GB, Lean 4.36.0, one run each:
 
 | | `.lake` archive, in use | Lake's cache |
