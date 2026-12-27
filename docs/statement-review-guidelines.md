@@ -16,7 +16,7 @@ Do this before you read the author's "Changed statements" section, because an au
 
 1. Run [the comparison](testing.md#7-compare-statements-with-an-earlier-version) on the pull request's last commit. If the pull request changes those instructions or their script, use the ones on `main`. The comparison lists the changed statements and definitions of the library and the examples, and the results that rest on them. You need it whenever a `.fj` file changed, or `Feijoa/Frontend/` or code that it imports: a change to the elaborator, which fills in what the source leaves out, can alter a statement with no `.fj` file in the diff.
 2. Read the diff. List each existing theorem or definition that was changed, renamed or removed. List a result too if a name in it now stands for another declaration, because a new declaration or a changed `import` took the name over.
-3. The comparison does not cover Lean. For a changed Lean definition of the kind that section 4 leaves to the owner, search for its name and follow its uses to the theorems in `Feijoa/Audit.lean`.
+3. The comparison does not cover Lean. For a changed Lean definition that says what a headline theorem promises (section 4), search for its name and follow its uses to the theorems in `Feijoa/Audit.lean`.
 4. List each new `axiom`, and each proof that now uses one. It is an assumption, not a result. The comparison saves what `feijoa check` prints about each declaration's assumptions, and shows how it changed.
 5. Compare your list with the author's. A changed entry that the author left out is a finding.
 
@@ -57,11 +57,20 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 
 **Ask for changes** if one of these fails and the author can fix it.
 
-**Leave it to the owner** if the author cannot fix it, or if you are still unsure after these steps. Then do not approve. Give your judgment so far, and say what the owner has to decide. Also leave to the owner:
+**Leave it to the owner** if the author cannot fix it, or if you are still unsure after these steps. Then do not approve. Give your judgment so far, and say what the owner has to decide. Also leave to the owner the changes that [the boundary list](organization.md#how-preferences-and-decisions-evolve) sends there:
 
-- a change to the rules themselves, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`. The other files in `Feijoa/Rules/` hold a decision procedure and lemmas about the rules, and you can judge those.
-- a change to the statement of a theorem in `Feijoa/Audit.lean`, or the removal of such a theorem or of its entry in `scripts/verify.sh`
-- a change to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, and the meaning of an extracted program. They include every definition that one of these is built from, directly or through others, such as `V2DeclMatches`.
+- **The rules or the built-in types.** These are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, and the types and terms in `Feijoa/Syntax/Term.lean`. The other files in `Feijoa/Rules/` hold a decision procedure and lemmas about the rules, and you can judge those.
+- **A headline theorem that gives up a promise.** `Feijoa/Audit.lean` lists the headline theorems. Leave the change to the owner if somebody who uses Feijoa loses a promise that was true and that they could rely on, unless the owner has already asked for that.
+
+**Other changes to a headline theorem are yours to judge**, as in section 2. Accept one only if it fits a line below, and say which one and why:
+
+- It says the same as before, or more.
+- It says less only about a case that Feijoa handled wrongly, and the pull request corrects that. For example, a check used to accept files that were out of date and now refuses them, so the theorem now speaks only of files that are up to date.
+- It is removed from `Feijoa/Audit.lean` or from the lists in `scripts/verify.sh`, and nobody loses a promise: another audited theorem says at least as much, or the code that it was about is gone and nothing used it.
+
+The best argument is a proof in Lean, for example that the new statement implies the old one.
+
+**The same holds for a Lean definition that says what a headline theorem promises.** These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, and the meaning of an extracted program. They include every definition that one of these is built from, directly or through others, such as `V2DeclMatches`. Judge the theorems that rest on it.
 
 A change to the program that such a theorem is about, such as the function `checkV2ModsMatches`, is not one of these and needs no entry, because the theorem is proved again for the new program. A definition that both the program and one of these use, such as substitution, counts as one of these.
 

@@ -65,6 +65,19 @@ The owner decided on 2026-12-27 that an agent's review can be enough for a chang
 
 This catches a reviewer that names an old version. It does not prove that the reviewer compared the texts, or that it followed them, so the guidelines also ask for a judgment and an argument on each entry, which the person or agent that merges can read. A program that starts reviewers, such as the owner's runner, can give a stronger answer, because it can insert the text itself and record the identifier.
 
+### What the reviewer leaves to the owner
+
+The guidelines take this from two rules that are older than they are:
+
+- The [boundary list](../organization.md#how-preferences-and-decisions-evolve) sends "major boundary shifts" to the owner. It names changes to the basic types and "reshaping audited headline theorem signatures".
+- [AGENTS.md](../../AGENTS.md) tells an agent to decide unless a written rule reserves the decision.
+
+The first version of the guidelines left every change to an audited theorem to the owner, even one that makes it stronger. That is more than the boundary list asks. From 2026-12-13 to 2026-12-26, 13 of the 38 commits that changed `Feijoa/Audit.lean` deleted lines from it, and each could have become a question. (This counts deleted lines, without checking which were statements.) So the guidelines now say what counts as a major shift: a user loses a promise that was true and that they could rely on.
+
+[#490](https://github.com/d2b4/feijoa/pull/490) shows the difference. It made one audited theorem stronger and narrowed another, because the check now refuses files that are out of date. The first version sent both to the owner, who had no strong view and asked for a second opinion. That reviewer proved in Lean that the first theorem still implies its old form, and that the second is narrowed no further than it must be. Under the present wording a reviewer accepts both.
+
+**What this risks:** a reviewer can wrongly find that no promise is lost. The review names the reason and gives an argument, so a later reader can check it, and reverting one pull request restores the statement.
+
 ### Who may change the guidelines
 
 A version of the guidelines goes to `main` only after two reviewers, a Claude Fable agent and Antigravity, have approved the same final wording. The owner set this rule for the first version, and we apply it to later ones unless the owner says otherwise. If one of the two asks for a change, both review the new wording. Each approval names the identifier of the version that it covers, which `git rev-parse <commit>:docs/statement-review-guidelines.md` prints for the pull request's last commit, and is posted on the pull request that changes the file. So the version on `main` is always an approved one, and its pull request is the record.
