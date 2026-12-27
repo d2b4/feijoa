@@ -43,12 +43,14 @@ class S3(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        self.server.tokens.append(self.headers["Authorization"])
         body = self.server.files.get(self.path)
         self.answer(403, self.server.refusal) if body is None else self.answer(200, body)
 
     def do_PUT(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         self.server.digests.append(self.headers["x-amz-content-sha256"])
+        self.server.tokens.append(self.headers["Authorization"])
         if self.headers["If-None-Match"] == "*" and self.path in self.server.files:
             return self.answer(412, b"<Error><Code>PreconditionFailed</Code></Error>")
         if self.server.read_only:
@@ -70,6 +72,7 @@ class Api(BaseHTTPRequestHandler):
         files = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["files"]
         with server.lock:
             server.log.append((self.path, files))
+            server.tokens.append(self.headers["Authorization"])
             status = server.failures.pop(0) if server.failures else server.status.get(self.path, 200)
         server.gate.wait(10)
         if self.path == "/cache/download-urls":
@@ -105,11 +108,12 @@ class ServerTest(unittest.TestCase):
     def setUp(self):
         self.s3 = self.serve(StandIn(("127.0.0.1", 0), S3))
         self.s3.files, self.s3.log, self.s3.digests, self.s3.read_only = {}, [], [], False
+        self.s3.tokens = []
         self.s3.refusal = b"<Error><Code>AccessDenied</Code></Error>"
         self.url = f"http://127.0.0.1:{self.s3.server_port}/bucket/v1"
 
-    def relay(self, mode, url=None, api=None):
-        store = relay.Store(url or self.url, {}, api)
+    def relay(self, mode, url=None, api=None, env=None):
+        store = relay.Store(url or self.url, env or {}, api)
         server = self.serve(relay.Server(("127.0.0.1", 0), relay.handler(store, *relay.ACCESS[mode])))
         server.store = store
         return server
@@ -266,6 +270,7 @@ class LinkTest(ServerTest):
         super().setUp()
         self.api = self.serve(StandIn(("127.0.0.1", 0), Api))
         self.api.log, self.api.failures, self.api.lock = [], [], threading.Lock()
+        self.api.tokens = []
         self.api.status = {}  # what a route answers from now on
         self.api.answer = None  # the body, if not the usual one
         self.api.stored = self.s3.files
@@ -275,8 +280,8 @@ class LinkTest(ServerTest):
         pause.start()
         self.addCleanup(pause.stop)
 
-    def linked(self, mode="worker"):
-        server = self.relay(mode, api=f"http://127.0.0.1:{self.api.server_port}")
+    def linked(self, mode="worker", env=None):
+        server = self.relay(mode, api=f"http://127.0.0.1:{self.api.server_port}", env=env)
         for links in (server.store.downloads, server.store.uploads):
             self.addCleanup(lambda links=links: links.connection and links.connection.close())
         return server
@@ -291,6 +296,18 @@ class LinkTest(ServerTest):
         # S3 refuses a signed header that is missing, and an extra x-amz- header that is not signed.
         self.assertEqual(self.s3.digests, [None, None])
         self.assertEqual(server.store.count["uploads"], 2)
+
+    def test_the_token_goes_to_the_api_and_not_to_s3(self):
+        for env, sent in ({"DANBLICK_STORAGE_API_TOKEN": "placeholder\n"}, "Bearer placeholder"), ({}, None):
+            with self.subTest(env):
+                self.api.tokens.clear()
+                self.s3.tokens.clear()
+                self.s3.files.clear()
+                server = self.linked(env=env)
+                self.assertEqual(self.call(server, "PUT", body=b"x")[0], 200)
+                self.assertEqual(self.call(server, "GET"), (200, b"x"))
+                self.assertEqual(self.api.tokens, [sent, sent])
+                self.assertEqual(set(self.s3.tokens), {None})
 
     def test_the_api_learns_the_size_and_digest_of_the_stored_file(self):
         self.call(self.linked(), "PUT", body=b"feijoa" * 1000)
