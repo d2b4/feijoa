@@ -1,0 +1,102 @@
+-- Statements of Foundations.Naturals as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Foundations.Naturals
+
+import Foundations.Prelude
+import Foundations.Logic
+
+def add : Pi (n : Nat) -> Pi (m : Nat) -> Nat
+
+def pred : Pi (n : Nat) -> Nat
+
+def sub : Pi (n : Nat) -> Pi (m : Nat) -> Nat
+
+def leq : Pi (n : Nat) -> Pi (_ : Nat) -> U 0
+
+def lt : Pi (n : Nat) -> Pi (m : Nat) -> U 0
+
+theorem leq_refl : Pi (n : Nat) -> El ((leq n) n)
+
+theorem leq_succ_r : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((leq n) m)) -> El ((leq n) (succ m))
+
+theorem leq_trans : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> Pi (_ : El ((leq n) m)) -> Pi (_ : El ((leq m) k)) -> El ((leq n) k)
+
+theorem nat_add_zero_r : Pi (n : Nat) -> PathP (_. Nat) ((add n) zero) n
+
+theorem nat_add_succ_r : Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. Nat) ((add n) (succ m)) (succ ((add n) m))
+
+theorem nat_sub_zero_r : Pi (n : Nat) -> PathP (_. Nat) ((sub n) zero) n
+
+theorem leq_add_r : Pi (n : Nat) -> Pi (m : Nat) -> El ((leq n) ((add n) m))
+
+theorem leq_sub_l : Pi (n : Nat) -> Pi (m : Nat) -> El ((leq ((sub n) m)) n)
+
+theorem leq_add_l : Pi (k : Nat) -> Pi (n : Nat) -> El ((leq n) ((add k) n))
+
+theorem leq_of_exists_add : Pi (n : Nat) -> Pi (m : Nat) -> Pi (h : Sigma (k : Nat) * PathP (_. Nat) ((add k) n) m) -> El ((leq n) m)
+
+theorem leq_exists_add : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((leq n) m)) -> Sigma (k : Nat) * PathP (_. Nat) ((add k) n) m
+
+def mul : Pi (n : Nat) -> Pi (m : Nat) -> Nat
+
+def nat_pow : Pi (n : Nat) -> Pi (m : Nat) -> Nat
+
+theorem leq_succ_l : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((lt n) m)) -> El ((leq n) m)
+
+theorem lt_leq_lt_trans : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> Pi (h1 : El ((leq n) m)) -> Pi (h2 : El ((lt m) k)) -> El ((lt n) k)
+
+theorem lt_lt_leq_trans : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> Pi (h1 : El ((lt n) m)) -> Pi (h2 : El ((leq m) k)) -> El ((lt n) k)
+
+theorem leq_add_mono_l : Pi (k : Nat) -> Pi (a : Nat) -> Pi (b : Nat) -> Pi (_ : El ((leq a) b)) -> El ((leq ((add k) a)) ((add k) b))
+
+theorem leq_add_mono_r : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> Pi (_ : El ((leq a) b)) -> El ((leq ((add a) c)) ((add b) c))
+
+theorem leq_add_mono : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> Pi (d : Nat) -> Pi (h1 : El ((leq a) b)) -> Pi (h2 : El ((leq c) d)) -> El ((leq ((add a) c)) ((add b) d))
+
+theorem lt_add_mono_l : Pi (k : Nat) -> Pi (a : Nat) -> Pi (b : Nat) -> Pi (h : El ((lt a) b)) -> El ((lt ((add k) a)) ((add k) b))
+
+theorem leq_mul_mono_r : Pi (n : Nat) -> Pi (a : Nat) -> Pi (b : Nat) -> Pi (_ : El ((leq a) b)) -> El ((leq ((mul n) a)) ((mul n) b))
+
+theorem leq_mul_mono_l : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> Pi (_ : El ((leq a) b)) -> El ((leq ((mul a) c)) ((mul b) c))
+
+theorem lt_zero_add_l : Pi (p : Nat) -> Pi (q : Nat) -> Pi (h : El ((lt zero) p)) -> El ((lt zero) ((add p) q))
+
+theorem nat_mul_r_strictly_monotone : Pi (k : Nat) -> Pi (hk : El ((lt zero) k)) -> Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((lt n) m)) -> El ((lt ((mul n) k)) ((mul m) k))
+
+theorem nat_mul_one_r : Pi (n : Nat) -> PathP (_. Nat) ((mul n) 1) n
+
+theorem nat_mul_one_l : Pi (n : Nat) -> PathP (_. Nat) ((mul 1) n) n
+
+theorem nat_pow_r_monotone : Pi (k : Nat) -> Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((leq n) m)) -> El ((leq ((nat_pow n) k)) ((nat_pow m) k))
+
+theorem nat_add_assoc : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((add ((add a) b)) c) ((add a) ((add b) c))
+
+theorem nat_add_comm : Pi (a : Nat) -> Pi (b : Nat) -> PathP (_. Nat) ((add a) b) ((add b) a)
+
+theorem nat_add_swap : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((add a) ((add b) c)) ((add b) ((add a) c))
+
+theorem nat_mul_zero_r : Pi (n : Nat) -> PathP (_. Nat) ((mul n) zero) zero
+
+theorem nat_mul_succ_r : Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. Nat) ((mul n) (succ m)) ((add n) ((mul n) m))
+
+theorem nat_mul_comm : Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. Nat) ((mul n) m) ((mul m) n)
+
+theorem nat_dist_r : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((mul ((add a) b)) c) ((add ((mul a) c)) ((mul b) c))
+
+theorem nat_mul_assoc : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((mul ((mul a) b)) c) ((mul a) ((mul b) c))
+
+theorem nat_add_sub_cancel_l : Pi (m : Nat) -> Pi (l : Nat) -> PathP (_. Nat) ((sub ((add m) l)) m) l
+
+theorem nat_sub_add_cancel : Pi (c : Nat) -> Pi (x : Nat) -> Pi (y : Nat) -> PathP (_. Nat) ((sub ((add c) x)) ((add c) y)) ((sub x) y)
+
+theorem nat_dist_sub_r : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((mul ((sub a) b)) c) ((sub ((mul a) c)) ((mul b) c))
+
+theorem nat_zero_or_gt_zero : Pi (n : Nat) -> Sum (PathP (_. Nat) n zero) (El ((lt zero) n))
+
+theorem leq_antisym : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((leq n) m)) -> Pi (_ : El ((leq m) n)) -> PathP (_. Nat) n m
+
+theorem neq_nat_zero_succ : Pi (n : Nat) -> Pi (p : PathP (_. Nat) zero (succ n)) -> Empty
+
+def nat_dec_paths : Pi (m : Nat) -> Pi (n : Nat) -> El (Decidable.{0} (cPathP (_. cNat 0) m n))
+
+def nat_iter.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (f : Pi (_ : El A) -> El A) -> Pi (x : El A) -> El A

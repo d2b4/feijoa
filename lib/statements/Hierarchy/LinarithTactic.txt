@@ -1,0 +1,78 @@
+-- Statements of Hierarchy.LinarithTactic as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Hierarchy.LinarithTactic
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.RingTactic
+
+def lintac_cring.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)
+
+theorem lintac_sub_pos.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt x) y)) -> El ((lt z) ((plus y) (neg x)))
+
+theorem lintac_sub_nonneg.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((le x) y)) -> El ((le z) ((plus y) (neg x)))
+
+theorem lintac_sub_nonneg_eq.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (e : PathP (_. El A) x y) -> El ((le z) ((plus y) (neg x)))
+
+theorem lintac_sub_nonneg_eq_r.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (e : PathP (_. El A) x y) -> El ((le z) ((plus x) (neg y)))
+
+theorem lintac_lt_of_sub_pos.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt z) ((plus y) (neg x)))) -> El ((lt x) y)
+
+theorem lintac_le_of_sub_nonneg.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((le z) ((plus y) (neg x)))) -> El ((le x) y)
+
+theorem lintac_pos_pos.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt z) x)) -> Pi (q : El ((lt z) y)) -> El ((lt z) ((plus x) y))
+
+theorem lintac_pos_nonneg.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt z) x)) -> Pi (q : El ((le z) y)) -> El ((lt z) ((plus x) y))
+
+theorem lintac_nonneg_pos.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((le z) x)) -> Pi (q : El ((lt z) y)) -> El ((lt z) ((plus x) y))
+
+theorem lintac_nonneg_nonneg.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((le z) x)) -> Pi (q : El ((le z) y)) -> El ((le z) ((plus x) y))
+
+theorem lintac_lt_le.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (p : El ((lt z) x)) -> El ((le z) x)
+
+theorem lintac_mul_le_l.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (k : El A) -> Pi (x : El A) -> Pi (y : El A) -> Pi (pk : El ((lt z) k)) -> Pi (p : El ((le x) y)) -> El ((le ((mult k) x)) ((mult k) y))
+
+theorem lintac_pos_of_mul_pos_gen.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (k : El A) -> Pi (x : El A) -> Pi (pk : El ((lt z) k)) -> Pi (p : El ((lt z) ((mult k) x))) -> El ((lt z) x)
+
+theorem lintac_nonneg_of_mul_nonneg_gen.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (k : El A) -> Pi (x : El A) -> Pi (pk : El ((lt z) k)) -> Pi (p : El ((le z) ((mult k) x))) -> El ((le z) x)
+
+theorem lintac_one_pos.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> El ((lt z) o)
+
+theorem lintac_coef_pos.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (n : Nat) -> El ((lt z) ((((ringtac_coef.{u} A) plus) o) n))
+
+theorem lintac_mul_pos.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (n : Nat) -> Pi (x : El A) -> Pi (p : El ((lt z) x)) -> El ((lt z) ((mult ((((ringtac_coef.{u} A) plus) o) n)) x))
+
+theorem lintac_mul_nonneg.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (n : Nat) -> Pi (x : El A) -> Pi (p : El ((le z) x)) -> El ((le z) ((mult ((((ringtac_coef.{u} A) plus) o) n)) x))
+
+theorem lintac_pos_of_mul_pos.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (n : Nat) -> Pi (x : El A) -> Pi (p : El ((lt z) ((mult ((((ringtac_coef.{u} A) plus) o) n)) x))) -> El ((lt z) x)
+
+theorem lintac_nonneg_of_mul_nonneg.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (n : Nat) -> Pi (x : El A) -> Pi (p : El ((le z) ((mult ((((ringtac_coef.{u} A) plus) o) n)) x))) -> El ((le z) x)
+
+theorem lintac_lt_eq.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt z) x)) -> Pi (e : PathP (_. El A) x y) -> El ((lt z) y)
+
+theorem lintac_le_eq.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((le z) x)) -> Pi (e : PathP (_. El A) x y) -> El ((le z) y)
+
+theorem lintac_le_refl.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> El ((le z) z)
+
+theorem lintac_eq_drop.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (p : El A) -> Pi (t : El A) -> Pi (s : El A) -> Pi (e : PathP (_. El A) p ((plus t) s)) -> Pi (es : PathP (_. El A) s z) -> PathP (_. El A) p t
+
+theorem lintac_zero_mul.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (c : El A) -> Pi (x : El A) -> Pi (e : PathP (_. El A) x z) -> PathP (_. El A) ((mult c) x) z
+
+theorem lintac_zero_add.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (ex : PathP (_. El A) x z) -> Pi (ey : PathP (_. El A) y z) -> PathP (_. El A) ((plus x) y) z
+
+theorem lintac_inv_rel.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (n : Nat) -> Pi (e : PathP (_. El A) ((((ringtac_coef.{u} A) plus) o) n) x) -> PathP (_. El A) ((plus ((mult x) (inv x))) (neg o)) z
+
+def lintac_irrefl.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (p : El ((lt z) z)) -> Empty
+
+theorem lintac_absurd_lt.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt z) z)) -> El ((lt x) y)
+
+theorem lintac_absurd_le.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt z) z)) -> El ((le x) y)
+
+theorem lintac_antisym.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (OF : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((le x) y)) -> Pi (q : El ((le y) x)) -> PathP (_. El A) x y

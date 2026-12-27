@@ -48,8 +48,8 @@ def checkSig  (fuel : Nat) (S : Sig) : CheckOutcome Unit
 Pinned downstream theorems depending on these signatures (in `Feijoa/Audit.lean` and `Feijoa/Frontend/`):
 - `checkSig_sound`, `checkSig_mono` / `checkSig_mono_ok`, `checkSig_complete`, `canonSig_complete`
 - `checkSModules_sound`, `checkSModules_resume_sound`, `checkDeclPrefix_resume_sound`
-- `checkCharModules_sound`, `checkV2CharModules_sound`, `checkV2CharModulesWithHintsStrict_sound`
-- `extractFromFiles_sound`, `extractV2FromFiles_sound`, the `Feijoa.Bridge` `extract*_semantic_adequacy` theorems
+- `checkV2CharModules_sound`, `checkV2CharModulesWithHintsStrict_sound`
+- `extractV2FromFiles_sound`, the `Feijoa.Bridge` `extract*_semantic_adequacy` theorems
 
 ---
 

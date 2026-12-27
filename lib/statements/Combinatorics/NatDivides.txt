@@ -1,0 +1,61 @@
+-- Statements of Combinatorics.NatDivides as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Combinatorics.NatDivides
+
+import Foundations.Prelude
+import Foundations.Relations
+import Foundations.Naturals
+
+def NatDivides : Pi (n : Nat) -> Pi (m : Nat) -> U 0
+
+def nat_divides_zero_r : Pi (n : Nat) -> El ((NatDivides n) zero)
+
+def nat_divides_one_l : Pi (n : Nat) -> El ((NatDivides 1) n)
+
+def nat_divides_refl : Pi (n : Nat) -> El ((NatDivides n) n)
+
+def reflexive_nat_divides : El ((Reflexive.{0, 0} (cNat 0)) NatDivides)
+
+def nat_divides_trans : Pi (n : Nat) -> Pi (m : Nat) -> Pi (l : Nat) -> Pi (h1 : El ((NatDivides n) m)) -> Pi (h2 : El ((NatDivides m) l)) -> El ((NatDivides n) l)
+
+def transitive_nat_divides : El ((Transitive.{0, 0} (cNat 0)) NatDivides)
+
+def nat_divides_mul_l_prime : Pi (n : Nat) -> Pi (m : Nat) -> El ((NatDivides n) ((mul n) m))
+
+def nat_divides_mul_r_prime : Pi (n : Nat) -> Pi (m : Nat) -> El ((NatDivides m) ((mul n) m))
+
+def nat_divides_mul_l : Pi (n : Nat) -> Pi (m : Nat) -> Pi (l : Nat) -> Pi (h : El ((NatDivides n) m)) -> El ((NatDivides n) ((mul m) l))
+
+def nat_divides_mul_r : Pi (n : Nat) -> Pi (m : Nat) -> Pi (l : Nat) -> Pi (h : El ((NatDivides n) m)) -> El ((NatDivides n) ((mul l) m))
+
+theorem nat_mul_interchange : Pi (x : Nat) -> Pi (y : Nat) -> Pi (n : Nat) -> Pi (l : Nat) -> PathP (_. Nat) ((mul ((mul x) y)) ((mul n) l)) ((mul ((mul x) n)) ((mul y) l))
+
+def nat_divides_mul_monotone : Pi (n : Nat) -> Pi (m : Nat) -> Pi (l : Nat) -> Pi (p : Nat) -> Pi (h1 : El ((NatDivides n) m)) -> Pi (h2 : El ((NatDivides l) p)) -> El ((NatDivides ((mul n) l)) ((mul m) p))
+
+def nat_divides_add : Pi (n : Nat) -> Pi (m : Nat) -> Pi (l : Nat) -> Pi (h1 : El ((NatDivides n) m)) -> Pi (h2 : El ((NatDivides n) l)) -> El ((NatDivides n) ((add m) l))
+
+def nat_divides_add_r : Pi (n : Nat) -> Pi (m : Nat) -> Pi (l : Nat) -> Pi (h1 : El ((NatDivides n) m)) -> Pi (h2 : El ((NatDivides n) ((add m) l))) -> El ((NatDivides n) l)
+
+def nat_divides_add_l : Pi (n : Nat) -> Pi (m : Nat) -> Pi (l : Nat) -> Pi (h1 : El ((NatDivides n) l)) -> Pi (h2 : El ((NatDivides n) ((add m) l))) -> El ((NatDivides n) m)
+
+def nat_divides_sub : Pi (n : Nat) -> Pi (m : Nat) -> Pi (l : Nat) -> Pi (h1 : El ((NatDivides n) m)) -> Pi (h2 : El ((NatDivides n) l)) -> El ((NatDivides n) ((sub m) l))
+
+theorem gt_zero_divides_cases : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((NatDivides n) m)) -> Pi (_ : El ((lt zero) m)) -> El ((lt zero) n)
+
+theorem gt_zero_divides : Pi (n : Nat) -> Pi (m : Nat) -> Pi (d : El ((NatDivides n) m)) -> Pi (gt0 : El ((lt zero) m)) -> El ((lt zero) n)
+
+def leq_divides_cases : Pi (n : Nat) -> Pi (m : Nat) -> Pi (x : Nat) -> Pi (_ : PathP (_. Nat) ((mul x) n) m) -> Pi (_ : El ((lt zero) m)) -> El ((leq n) m)
+
+def leq_divides : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((lt zero) m)) -> Pi (_ : El ((NatDivides n) m)) -> El ((leq n) m)
+
+def lt_divides : Pi (n : Nat) -> Pi (m : Nat) -> Pi (d : El ((NatDivides n) m)) -> Pi (gt0 : El ((lt zero) m)) -> Pi (gt1 : El ((lt 1) (fst d))) -> El ((lt n) m)
+
+def nat_divides_antisym : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((NatDivides n) m)) -> Pi (_ : El ((NatDivides m) n)) -> PathP (_. Nat) n m
+
+def antisymmetric_divides : El ((AntiSymmetric.{0, 0} (cNat 0)) NatDivides)
+
+def divides_divisor : Pi (n : Nat) -> Pi (m : Nat) -> Pi (h : El ((NatDivides n) m)) -> El ((NatDivides (fst h)) m)
+
+def nat_divides_three_twelve : El ((NatDivides 3) 12)
+
+def nat_divides_twelve_trans : El ((NatDivides 2) 12)

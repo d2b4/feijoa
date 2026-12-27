@@ -134,8 +134,7 @@ def Diagnostic.exitCode (d : Diagnostic) : UInt32 :=
 /-- The outcome of one `feijoa check` run (issue #204); not the kernel's
     `Feijoa.Kernel.CheckOutcome`. `Main.lean` exits the `check` command through
     `CheckOutcome.exitCode`, including on a timeout, an unhandled exception or output that could
-    not be flushed. An acceptance may carry warnings, such as `CACHE_WRITE_FAILED`; open goals
-    under `--goals` are a rejection. -/
+    not be flushed. Open goals under `--goals` are a rejection. -/
 inductive CheckOutcome where
   | accepted
   | rejected

@@ -179,7 +179,7 @@ private def jsonStrCodes (src : String) : Option (List Nat) :=
 -- 42c. Adversarial `?h` named-hole bypass under kernel-valid hints (self-review hardening):
 --      `checkV2CharModulesWithHints` and `checkV2CharModulesWithHintsStrict` MUST reject `?h`
 --      inside `theorem` and `opaque` bodies (including inside `by { refine ?h }`) even when a
---      tampered `.fjc` hint supplies a kernel-valid `V1` proof!
+--      tampered hint supplies a kernel-valid `V1` proof!
 private def holeThmV2Src : String :=
   "module HoleBypass\n\
    theorem badThm : Nat := ?h\n"

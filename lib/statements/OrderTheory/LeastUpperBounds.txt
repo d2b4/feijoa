@@ -1,0 +1,35 @@
+-- Statements of OrderTheory.LeastUpperBounds as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module OrderTheory.LeastUpperBounds
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+
+def is_upperbound.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (x : El X) -> U (max v w)
+
+def is_least_upperbound.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (x : El X) -> U (max u (max v w))
+
+theorem ishprop_is_upperbound.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (mere : El ((is_mere_relation.{u, v} X) R)) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (x : El X) -> El (isProp.{max v w} (((((is_upperbound.{u, v, w} X) R) I) D) x))
+
+theorem ishprop_is_least_upperbound.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (mere : El ((is_mere_relation.{u, v} X) R)) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (x : El X) -> El (isProp.{max u (max v w)} (((((is_least_upperbound.{u, v, w} X) R) I) D) x))
+
+def lub_is_ub.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (x : El X) -> Pi (Hx : El (((((is_least_upperbound.{u, v, w} X) R) I) D) x)) -> El (((((is_upperbound.{u, v, w} X) R) I) D) x)
+
+def lub_is_least.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (x : El X) -> Pi (Hx : El (((((is_least_upperbound.{u, v, w} X) R) I) D) x)) -> Pi (y : El X) -> Pi (Hy : El (((((is_upperbound.{u, v, w} X) R) I) D) y)) -> El ((R x) y)
+
+def Lub.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> U (max u (max v w))
+
+def Lub_mk.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (lub_element : El X) -> Pi (lub_property : El (((((is_least_upperbound.{u, v, w} X) R) I) D) lub_element)) -> El ((((Lub.{u, v, w} X) R) I) D)
+
+def Lub_lub_element.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (self : El ((((Lub.{u, v, w} X) R) I) D)) -> El X
+
+def Lub_lub_property.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (self : El ((((Lub.{u, v, w} X) R) I) D)) -> El (((((is_least_upperbound.{u, v, w} X) R) I) D) (fst self))
+
+theorem lub_element_build.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (x : El X) -> Pi (Hx : El (((((is_least_upperbound.{u, v, w} X) R) I) D) x)) -> PathP (_. El X) (((((OrderTheory.LeastUpperBounds.Lub_lub_element.{u, v, w} X) R) I) D) ((((((Lub_mk.{u, v, w} X) R) I) D) x) Hx)) x
+
+theorem eq_lub.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (antisymm0 : Pi (x : El X) -> Pi (y : El X) -> Pi (_ : El ((R x) y)) -> Pi (_ : El ((R y) x)) -> PathP (_. El X) x y) -> Pi (x : El X) -> Pi (y : El X) -> Pi (Hx : El (((((is_least_upperbound.{u, v, w} X) R) I) D) x)) -> Pi (Hy : El (((((is_least_upperbound.{u, v, w} X) R) I) D) y)) -> PathP (_. El X) x y
+
+def issig_lub.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> El ((Equiv.{max u (max v w), max u (max v w)} (cSigma (x : X) * ((((is_least_upperbound.{u, v, w} X) R) I) D) x)) ((((Lub.{u, v, w} X) R) I) D))
+
+theorem ishprop_lub.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (mere : El ((is_mere_relation.{u, v} X) R)) -> Pi (antisymm : Pi (x : El X) -> Pi (y : El X) -> Pi (_ : El ((R x) y)) -> Pi (_ : El ((R y) x)) -> PathP (_. El X) x y) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> El (isProp.{max u (max v w)} ((((Lub.{u, v, w} X) R) I) D))

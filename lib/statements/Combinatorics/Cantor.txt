@@ -1,0 +1,71 @@
+-- Statements of Combinatorics.Cantor as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Combinatorics.Cantor
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+
+def IsNotNotDense.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> U (max u v)
+
+theorem notnot_dense_surjection.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (s : El (((IsSurjection.{u, v} A) B) f)) -> El (((IsNotNotDense.{u, v} A) B) f)
+
+def lawvere_fixed_point_hfiber.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El B) -> Pi (h : Pi (_ : El B) -> El B) -> Pi (x : El ((((hfiber.{u, max u v} A) (cPi (_ : A) -> B)) f) (fun (a : El A) => h ((f a) a)))) -> Sigma (b : El B) * PathP (_. El B) (h b) b
+
+theorem lawvere_fixed_point.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El B) -> Pi (s : El (((IsSurjection.{u, max u v} A) (cPi (_ : A) -> B)) f)) -> Pi (h : Pi (_ : El B) -> El B) -> Trunc (Sigma (b : El B) * PathP (_. El B) (h b) b)
+
+theorem lawvere_fixed_point_dense.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El B) -> Pi (d : El (((IsNotNotDense.{u, max u v} A) (cPi (_ : A) -> B)) f)) -> Pi (h : Pi (_ : El B) -> El B) -> Pi (_ : Pi (_ : Sigma (b : El B) * PathP (_. El B) (h b) b) -> Empty) -> Empty
+
+theorem not_dense_fixed_point_free.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (h : Pi (_ : El B) -> El B) -> Pi (nh : Pi (b : El B) -> Pi (_ : PathP (_. El B) (h b) b) -> Empty) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El B) -> Pi (_ : El (((IsNotNotDense.{u, max u v} A) (cPi (_ : A) -> B)) f)) -> Empty
+
+theorem not_surjection_fixed_point_free.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (h : Pi (_ : El B) -> El B) -> Pi (nh : Pi (b : El B) -> Pi (_ : PathP (_. El B) (h b) b) -> Empty) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El B) -> Pi (_ : El (((IsSurjection.{u, max u v} A) (cPi (_ : A) -> B)) f)) -> Empty
+
+theorem negb_no_fixed_point : Pi (b : Bool) -> Pi (_ : PathP (_. Bool) (notBool b) b) -> Empty
+
+def cantor_diagonal_bool.{u} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> Bool) -> Pi (_ : El A) -> Bool
+
+theorem cantor_diagonal_bool_example : PathP (_. Bool) (((cantor_diagonal_bool.{0} (cNat 0)) (fun (m : Nat) => fun (n : Nat) => natRec (_m2. Bool) true (k _ih2. false) n)) zero) false
+
+theorem cantor_diagonal_bool_not_in_image.{u} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> Bool) -> Pi (x : El A) -> Pi (_ : PathP (_. Pi (_ : El A) -> Bool) (f x) ((cantor_diagonal_bool.{u} A) f)) -> Empty
+
+theorem cantor_bool_not_dense.{u} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> Bool) -> Pi (_ : El (((IsNotNotDense.{u, u} A) (cPi (_ : A) -> cBool u)) f)) -> Empty
+
+theorem cantor_bool.{u} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> Bool) -> Pi (_ : El (((IsSurjection.{u, u} A) (cPi (_ : A) -> cBool u)) f)) -> Empty
+
+def hprop_not.{u} : Pi (P : El HProp.{u}) -> El HProp.{u}
+
+theorem hprop_not_example : PathP (_. U 0) (fst (hprop_not.{0} (cUnit 0, isPropUnit))) (cPi (_ : cUnit 0) -> cEmpty 0)
+
+theorem hprop_not_no_fixed_point.{u} : Pi (P : El HProp.{u}) -> Pi (_ : PathP (_. El Foundations.Equiv.HProp.{u}) (hprop_not.{u} P) P) -> Empty
+
+def cantor_diagonal.{u, v} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El HProp.{v}) -> Pi (_ : El A) -> El HProp.{v}
+
+theorem cantor_diagonal_example : PathP (_. U 0) (fst (((cantor_diagonal.{0, 0} (cNat 0)) (fun (m : Nat) => fun (n : Nat) => (cUnit 0, isPropUnit))) zero)) (cPi (_ : cUnit 0) -> cEmpty 0)
+
+theorem cantor_diagonal_not_in_image.{u, v} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El HProp.{v}) -> Pi (x : El A) -> Pi (_ : PathP (_. Pi (_ : El A) -> El HProp.{v}) (f x) ((cantor_diagonal.{u, v} A) f)) -> Empty
+
+theorem cantor_power_not_dense.{u, v} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El HProp.{v}) -> Pi (_ : El (((IsNotNotDense.{u, max u (succ v)} A) (cPi (_ : A) -> HProp.{v})) f)) -> Empty
+
+theorem cantor_power.{u, v} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El HProp.{v}) -> Pi (_ : El (((IsSurjection.{u, max u (succ v)} A) (cPi (_ : A) -> HProp.{v})) f)) -> Empty
+
+def diagonal_choice.{u} : Pi (X : U u) -> Pi (m : El X) -> Pi (x : El X) -> Pi (w : El X) -> Pi (s : Sum (Trunc (PathP (_. El X) m x)) (Pi (_ : PathP (_. El X) m x) -> Empty)) -> El X
+
+def diagonal_endomap.{u} : Pi (X : U u) -> Pi (m : El X) -> Pi (w : El X) -> Pi (H : Pi (x : El X) -> Sum (Trunc (PathP (_. El X) m x)) (Pi (_ : PathP (_. El X) m x) -> Empty)) -> Pi (x : El X) -> El X
+
+theorem diagonal_choice_no_fixed_point.{u} : Pi (X : U u) -> Pi (m : El X) -> Pi (w : El X) -> Pi (d : Pi (_ : PathP (_. El X) m w) -> Empty) -> Pi (x : El X) -> Pi (s : Sum (Trunc (PathP (_. El X) m x)) (Pi (_ : PathP (_. El X) m x) -> Empty)) -> Pi (_ : PathP (_. El X) (((((diagonal_choice.{u} X) m) x) w) s) x) -> Empty
+
+theorem diagonal_endomap_no_fixed_point.{u} : Pi (X : U u) -> Pi (m : El X) -> Pi (w : El X) -> Pi (H : Pi (x : El X) -> Sum (Trunc (PathP (_. El X) m x)) (Pi (_ : PathP (_. El X) m x) -> Empty)) -> Pi (d : Pi (_ : PathP (_. El X) m w) -> Empty) -> Pi (x : El X) -> Pi (_ : PathP (_. El X) (((((diagonal_endomap.{u} X) m) w) H) x) x) -> Empty
+
+theorem cantor_diagonal_argument.{u, v} : Pi (X : U u) -> Pi (m : El X) -> Pi (w : El X) -> Pi (H : Pi (x : El X) -> Sum (Trunc (PathP (_. El X) m x)) (Pi (_ : PathP (_. El X) m x) -> Empty)) -> Pi (d : Pi (_ : PathP (_. El X) m w) -> Empty) -> Pi (N : U v) -> Pi (E : Pi (_ : El N) -> Pi (_ : El N) -> El X) -> Pi (_ : El (((IsSurjection.{v, max v u} N) (cPi (_ : N) -> X)) E)) -> Empty
+
+theorem cantor_diagonal_argument_dense.{u, v} : Pi (X : U u) -> Pi (m : El X) -> Pi (w : El X) -> Pi (H : Pi (x : El X) -> Sum (Trunc (PathP (_. El X) m x)) (Pi (_ : PathP (_. El X) m x) -> Empty)) -> Pi (d : Pi (_ : PathP (_. El X) m w) -> Empty) -> Pi (N : U v) -> Pi (E : Pi (_ : El N) -> Pi (_ : El N) -> El X) -> Pi (_ : El (((IsNotNotDense.{v, max v u} N) (cPi (_ : N) -> X)) E)) -> Empty
+
+def decide_merely_paths.{u} : Pi (X : U u) -> Pi (dp : El (DecidablePaths.{u} X)) -> Pi (m : El X) -> Pi (x : El X) -> Sum (Trunc (PathP (_. El X) m x)) (Pi (_ : PathP (_. El X) m x) -> Empty)
+
+theorem diagonal_endomap_bool : PathP (_. Sigma (_ : Bool) * Bool) (((((diagonal_endomap.{0} (cBool 0)) true) false) (((decide_merely_paths.{0} (cBool 0)) bool_dec_paths) true)) true, ((((diagonal_endomap.{0} (cBool 0)) true) false) (((decide_merely_paths.{0} (cBool 0)) bool_dec_paths) true)) false) (false, true)
+
+theorem cantor_diagonal_decidable.{u, v} : Pi (X : U u) -> Pi (N : U v) -> Pi (dp : El (DecidablePaths.{u} X)) -> Pi (m : El X) -> Pi (w : El X) -> Pi (d : Pi (_ : PathP (_. El X) m w) -> Empty) -> Pi (E : Pi (_ : El N) -> Pi (_ : El N) -> El X) -> Pi (_ : El (((IsSurjection.{v, max v u} N) (cPi (_ : N) -> X)) E)) -> Empty
+
+theorem nat_sequences_not_surjection : Pi (E : Pi (_ : Nat) -> Pi (_ : Nat) -> Nat) -> Pi (_ : El (((IsSurjection.{0, 0} (cNat 0)) (cPi (_ : cNat 0) -> cNat 0)) E)) -> Empty

@@ -1,0 +1,41 @@
+-- Statements of Numbers.CutsAddLaws as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Numbers.CutsAddLaws
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+
+theorem sumset_comm : Pi (A : Pi (_ : El Q) -> El HProp.{0}) -> Pi (B : Pi (_ : El Q) -> El HProp.{0}) -> Pi (q : El Q) -> Pi (_ : El (fst (((sumset A) B) q))) -> El (fst (((sumset B) A) q))
+
+theorem sumset_assoc_l : Pi (A : Pi (_ : El Q) -> El HProp.{0}) -> Pi (B : Pi (_ : El Q) -> El HProp.{0}) -> Pi (C : Pi (_ : El Q) -> El HProp.{0}) -> Pi (q : El Q) -> Pi (_ : El (fst (((sumset A) ((sumset B) C)) q))) -> El (fst (((sumset ((sumset A) B)) C) q))
+
+theorem sumset_assoc_r : Pi (A : Pi (_ : El Q) -> El HProp.{0}) -> Pi (B : Pi (_ : El Q) -> El HProp.{0}) -> Pi (C : Pi (_ : El Q) -> El HProp.{0}) -> Pi (q : El Q) -> Pi (_ : El (fst (((sumset ((sumset A) B)) C) q))) -> El (fst (((sumset A) ((sumset B) C)) q))
+
+theorem cut_plus_comm : Pi (x : El Cut) -> Pi (y : El Cut) -> PathP (_. El Numbers.Cuts.Cut) ((cut_plus x) y) ((cut_plus y) x)
+
+theorem cut_plus_assoc : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (z : El Cut) -> PathP (_. El Numbers.Cuts.Cut) ((cut_plus x) ((cut_plus y) z)) ((cut_plus ((cut_plus x) y)) z)
+
+theorem cut_plus_zero_r : Pi (x : El Cut) -> PathP (_. El Numbers.Cuts.Cut) ((cut_plus x) cut_zero) x
+
+theorem cut_plus_neg_r : Pi (x : El Cut) -> PathP (_. El Numbers.Cuts.Cut) ((cut_plus x) (cut_neg x)) cut_zero
+
+theorem cut_plus_zero_l : Pi (x : El Cut) -> PathP (_. El Numbers.Cuts.Cut) ((cut_plus cut_zero) x) x
+
+theorem cut_plus_neg_l : Pi (x : El Cut) -> PathP (_. El Numbers.Cuts.Cut) ((cut_plus (cut_neg x)) x) cut_zero

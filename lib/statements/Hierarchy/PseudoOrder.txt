@@ -1,0 +1,78 @@
+-- Statements of Hierarchy.PseudoOrder as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Hierarchy.PseudoOrder
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+
+def IsPseudoOrder.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> U (max u (max a w))
+
+def IsPseudoOrder_mk.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (pseudo_order_apart : El ((IsTightApart.{u, a} A) apRel)) -> Pi (pseudo_order_mere : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{w} ((lt x) y))) -> Pi (pseudo_order_antisym : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : Sigma (_ : El ((lt x) y)) * El ((lt y) x)) -> Empty) -> Pi (pseudo_order_cotrans : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((lt x) y)) -> Pi (z0 : El A) -> Trunc (Sum (El ((lt x) z0)) (El ((lt z0) y)))) -> Pi (pseudo_order_apart_iff : Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((apRel x) y)) -> Sum (El ((lt x) y)) (El ((lt y) x))) * Pi (_ : Sum (El ((lt x) y)) (El ((lt y) x))) -> El ((apRel x) y)) -> El (((IsPseudoOrder.{u, a, w} A) apRel) lt)
+
+def IsPseudoOrder_pseudo_order_apart.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> El ((IsTightApart.{u, a} A) apRel)
+
+def IsPseudoOrder_pseudo_order_mere.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (x : El A) -> Pi (y : El A) -> El (isProp.{w} ((lt x) y))
+
+def IsPseudoOrder_pseudo_order_antisym.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : Sigma (_ : El ((lt x) y)) * El ((lt y) x)) -> Empty
+
+def IsPseudoOrder_pseudo_order_cotrans.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((lt x) y)) -> Pi (z0 : El A) -> Trunc (Sum (El ((lt x) z0)) (El ((lt z0) y)))
+
+def IsPseudoOrder_pseudo_order_apart_iff.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((apRel x) y)) -> Sum (El ((lt x) y)) (El ((lt y) x))) * Pi (_ : Sum (El ((lt x) y)) (El ((lt y) x))) -> El ((apRel x) y)
+
+theorem ishprop_ispseudoorder.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> El (isProp.{max u (max a w)} (((IsPseudoOrder.{u, a, w} A) apRel) lt))
+
+def apart_total_lt.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (P : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (d : El ((apRel x) y)) -> Sum (El ((lt x) y)) (El ((lt y) x))
+
+def lt_apart.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (P : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt x) y)) -> El ((apRel x) y)
+
+def lt_apart_flip.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (P : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt x) y)) -> El ((apRel y) x)
+
+theorem not_lt_apart_lt_flip.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (P : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (n : Pi (_ : El ((lt x) y)) -> Empty) -> Pi (d : El ((apRel x) y)) -> El ((lt y) x)
+
+theorem isstrictorder_pseudoorder.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (P : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> El ((IsStrictOrder.{u, w} A) lt)
+
+theorem nlt_trans.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (P : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : Pi (_ : El ((lt x) y)) -> Empty) -> Pi (q : Pi (_ : El ((lt y) z0)) -> Empty) -> Pi (_ : El ((lt x) z0)) -> Empty
+
+theorem nlt_antisym.{u, a, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (P : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : Pi (_ : El ((lt x) y)) -> Empty) -> Pi (q : Pi (_ : El ((lt y) x)) -> Empty) -> PathP (_. El A) x y
+
+def IsFullPseudoOrder.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> U (max u (max a (max v w)))
+
+def IsFullPseudoOrder_mk.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (fullpseudo_pseudo : El (((IsPseudoOrder.{u, a, w} A) apRel) lt)) -> Pi (fullpseudo_le_mere : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((le x) y))) -> Pi (le_iff_not_lt_flip : Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((le x) y)) -> Pi (_ : El ((lt y) x)) -> Empty) * Pi (_ : Pi (_ : El ((lt y) x)) -> Empty) -> El ((le x) y)) -> El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)
+
+def IsFullPseudoOrder_fullpseudo_pseudo.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> El (((IsPseudoOrder.{u, a, w} A) apRel) lt)
+
+def IsFullPseudoOrder_fullpseudo_le_mere.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((le x) y))
+
+def IsFullPseudoOrder_le_iff_not_lt_flip.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((le x) y)) -> Pi (_ : El ((lt y) x)) -> Empty) * Pi (_ : Pi (_ : El ((lt y) x)) -> Empty) -> El ((le x) y)
+
+theorem ishprop_isfullpseudoorder.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> El (isProp.{max u (max a (max v w))} ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt))
+
+def not_lt_le_flip.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (FP : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (n : Pi (_ : El ((lt y) x)) -> Empty) -> El ((le x) y)
+
+def le_not_lt_flip.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (FP : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((le x) y)) -> Pi (_ : El ((lt y) x)) -> Empty
+
+theorem ispartialorder_fullpseudo.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (FP : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> El ((IsPartialOrder.{u, v} A) le)
+
+theorem lt_le.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (FP : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt x) y)) -> El ((le x) y)
+
+theorem pseudo_le_lt_trans.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (FP : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((le x) y)) -> Pi (q : El ((lt y) z0)) -> El ((lt x) z0)
+
+theorem pseudo_lt_le_trans.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (FP : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((lt x) y)) -> Pi (q : El ((le y) z0)) -> El ((lt x) z0)
+
+theorem le_stable.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (FP : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (nn : Pi (_ : Pi (_ : El ((le x) y)) -> Empty) -> Empty) -> El ((le x) y)
+
+theorem lt_iff_le_apart.{u, a, v, w} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (FP : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((lt x) y)) -> Sigma (_ : El ((le x) y)) * El ((apRel x) y)) * Pi (_ : Sigma (_ : El ((le x) y)) * El ((apRel x) y)) -> El ((lt x) y)
+
+def apart_unit_prime : El (Apart.{0, 0} (cUnit 0))
+
+def lt_unit_prime : El (Lt.{0, 0} (cUnit 0))
+
+def le_unit_prime : El (Le.{0, 0} (cUnit 0))
+
+theorem isfullpseudoorder_unit : El ((((IsFullPseudoOrder.{0, 0, 0, 0} (cUnit 0)) apart_unit_prime) le_unit_prime) lt_unit_prime)

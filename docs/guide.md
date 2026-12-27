@@ -33,26 +33,13 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 # reports a successful check; §2 shows an unfinished proof and its completion
 .lake/build/bin/feijoa check --root lib --goals examples/v2/NatList.fj
 
-# Emit canonical V1 source and re-verify under the standalone V1 kernel
-.lake/build/bin/feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj > /tmp/Prelude.fj
-.lake/build/bin/feijoa check --v1-strict /tmp/Prelude.fj
-
-# Check with the `.fjc` disk cache (content-addressed by SHA-256). The check runs on the sources and
-# reads no cached object as a hint; it stores objects for --trust-cache, and --strict-cache reports an
-# object that differs from what it verified. Then drop objects unused for 30 days
-.lake/build/bin/feijoa check --root lib --cache-dir /tmp/fj-cache --strict-cache examples/v2/LoopSpace.fj
-.lake/build/bin/feijoa cache gc --cache-dir /tmp/fj-cache --max-age-days 30
-
-# Opt-in, for a fast edit loop only: count modules whose cached objects match as checked WITHOUT
-# validating or kernel-checking them. No soundness theorem covers the result; the output names the
-# trusted modules. Never report such a result as checked; run without --trust-cache for that.
-.lake/build/bin/feijoa check --root lib --cache-dir /tmp/fj-cache --trust-cache lib/Numbers/RationalsOrderedField.fj
-
+# Print the fully explicit core module that the kernel checked (for reading; Feijoa does not read it back)
+.lake/build/bin/feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj
 ```
 
 To extract a checked definition as a self-certifying `--verify` file and check it in Lean, or to compile it to a standalone native program, follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe).
 
-**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error or a tampered cache (`CACHE_TAMPERED`), `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED` or `TIMEOUT`).
+**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error, `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED` or `TIMEOUT`).
 
 ---
 

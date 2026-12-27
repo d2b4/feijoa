@@ -1,0 +1,85 @@
+-- Statements of Numbers.RationalsOrder as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Numbers.RationalsOrder
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+import Numbers.Int
+import Numbers.IntOrder
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+
+def frac_diff : Pi (q : El Frac) -> Pi (r : El Frac) -> El Int
+
+def frac_cmp : Pi (t : Pi (_ : El Int) -> Bool) -> Pi (q : El Frac) -> Pi (r : El Frac) -> Bool
+
+theorem frac_diff_self : Pi (q : El Frac) -> PathP (_. El Foundations.Integers.Int) ((frac_diff q) q) zero_int
+
+theorem frac_diff_sym : Pi (q : El Frac) -> Pi (r : El Frac) -> PathP (_. El Foundations.Integers.Int) ((frac_diff r) q) (neg_int ((frac_diff q) r))
+
+theorem frac_cmp_respect_l : Pi (t : Pi (_ : El Int) -> Bool) -> Pi (ht : Pi (d : El Int) -> Pi (x : El Int) -> Pi (_ : El (int_pos d)) -> PathP (_. Bool) (t ((mult_int d) x)) (t x)) -> Pi (q : El Frac) -> Pi (q1 : El Frac) -> Pi (r : El Frac) -> Pi (e : El ((frac_eq q) q1)) -> PathP (_. Bool) (((frac_cmp t) q) r) (((frac_cmp t) q1) r)
+
+theorem frac_cmp_respect_r : Pi (t : Pi (_ : El Int) -> Bool) -> Pi (ht : Pi (d : El Int) -> Pi (x : El Int) -> Pi (_ : El (int_pos d)) -> PathP (_. Bool) (t ((mult_int d) x)) (t x)) -> Pi (q : El Frac) -> Pi (r : El Frac) -> Pi (r1 : El Frac) -> Pi (e : El ((frac_eq r) r1)) -> PathP (_. Bool) (((frac_cmp t) q) r) (((frac_cmp t) q) r1)
+
+def Q_cmp : Pi (t : Pi (_ : El Int) -> Bool) -> Pi (ht : Pi (d : El Int) -> Pi (x : El Int) -> Pi (_ : El (int_pos d)) -> PathP (_. Bool) (t ((mult_int d) x)) (t x)) -> Pi (_ : El Q) -> Pi (_ : El Q) -> Bool
+
+def Q_leb : Pi (_ : El Q) -> Pi (_ : El Q) -> Bool
+
+def Q_ltb : Pi (_ : El Q) -> Pi (_ : El Q) -> Bool
+
+def le_Q : El (Le.{0, 0} Q)
+
+def lt_Q : El (Lt.{0, 0} Q)
+
+theorem ishprop_le_Q : Pi (x : El Q) -> Pi (y : El Q) -> El (isProp.{0} ((le_Q x) y))
+
+theorem ishprop_lt_Q : Pi (x : El Q) -> Pi (y : El Q) -> El (isProp.{0} ((lt_Q x) y))
+
+theorem Q_half_le_two_thirds : El ((le_Q (((frac (int_of_nat 1)) (int_of_nat 2)) tt)) (((frac (int_of_nat 2)) (int_of_nat 3)) tt))
+
+theorem Q_half_lt_two_thirds : El ((lt_Q (((frac (int_of_nat 1)) (int_of_nat 2)) tt)) (((frac (int_of_nat 2)) (int_of_nat 3)) tt))
+
+theorem Q_two_thirds_not_lt_half : PathP (_. Bool) ((Q_ltb (((frac (int_of_nat 2)) (int_of_nat 3)) tt)) (((frac (int_of_nat 1)) (int_of_nat 2)) tt)) false
+
+theorem Q_neg_half_le_zero : El ((le_Q (((frac (neg_int (int_of_nat 1))) (int_of_nat 2)) tt)) zero_Q)
+
+theorem Q_lift3 : Pi (f : Pi (_ : El Q) -> Pi (_ : El Q) -> Pi (_ : El Q) -> Bool) -> Pi (g : Pi (_ : El Q) -> Pi (_ : El Q) -> Pi (_ : El Q) -> Bool) -> Pi (h : Pi (_ : El Q) -> Pi (_ : El Q) -> Pi (_ : El Q) -> Bool) -> Pi (k : Pi (q : El Frac) -> Pi (r : El Frac) -> Pi (s : El Frac) -> Pi (_ : PathP (_. Bool) (((f (of_frac q)) (of_frac r)) (of_frac s)) true) -> Pi (_ : PathP (_. Bool) (((g (of_frac q)) (of_frac r)) (of_frac s)) true) -> PathP (_. Bool) (((h (of_frac q)) (of_frac r)) (of_frac s)) true) -> Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> Pi (e : PathP (_. Bool) (((f x) y) z) true) -> Pi (e1 : PathP (_. Bool) (((g x) y) z) true) -> PathP (_. Bool) (((h x) y) z) true
+
+def Q_lift2 : Pi (f : Pi (_ : El Q) -> Pi (_ : El Q) -> Bool) -> Pi (g : Pi (_ : El Q) -> Pi (_ : El Q) -> Bool) -> Pi (h : Pi (_ : El Q) -> Pi (_ : El Q) -> Bool) -> Pi (k : Pi (q : El Frac) -> Pi (r : El Frac) -> Pi (_ : PathP (_. Bool) ((f (of_frac q)) (of_frac r)) true) -> Pi (_ : PathP (_. Bool) ((g (of_frac q)) (of_frac r)) true) -> PathP (_. Bool) ((h (of_frac q)) (of_frac r)) true) -> Pi (x : El Q) -> Pi (y : El Q) -> Pi (_ : PathP (_. Bool) ((f x) y) true) -> Pi (_ : PathP (_. Bool) ((g x) y) true) -> PathP (_. Bool) ((h x) y) true
+
+theorem Q_le_refl : Pi (x : El Q) -> El ((le_Q x) x)
+
+theorem frac_diff_trans : Pi (q : El Frac) -> Pi (r : El Frac) -> Pi (s : El Frac) -> PathP (_. El Foundations.Integers.Int) ((mult_int (Numbers.Rationals.Frac_frac_den r)) ((frac_diff q) s)) ((plus_int ((mult_int (Numbers.Rationals.Frac_frac_den q)) ((frac_diff r) s))) ((mult_int (Numbers.Rationals.Frac_frac_den s)) ((frac_diff q) r)))
+
+theorem frac_le_trans : Pi (q : El Frac) -> Pi (r : El Frac) -> Pi (s : El Frac) -> Pi (p : El (int_nonneg ((frac_diff q) r))) -> Pi (p1 : El (int_nonneg ((frac_diff r) s))) -> El (int_nonneg ((frac_diff q) s))
+
+theorem Q_le_trans : Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> Pi (p : El ((le_Q x) y)) -> Pi (p1 : El ((le_Q y) z)) -> El ((le_Q x) z)
+
+theorem frac_le_antisym : Pi (q : El Frac) -> Pi (r : El Frac) -> Pi (p : El (int_nonneg ((frac_diff q) r))) -> Pi (p1 : El (int_nonneg ((frac_diff r) q))) -> El ((frac_eq q) r)
+
+theorem Q_le_antisym : Pi (x : El Q) -> Pi (y : El Q) -> Pi (p : El ((le_Q x) y)) -> Pi (p1 : El ((le_Q y) x)) -> PathP (_. El Q) x y
+
+theorem Q_le_total : Pi (x : El Q) -> Pi (y : El Q) -> Trunc (Sum (El ((le_Q x) y)) (El ((le_Q y) x)))
+
+def istotalorder_Q : El ((IsTotalOrder.{0, 0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) le_Q)
+
+theorem frac_diff_plus_l : Pi (x : El Frac) -> Pi (y : El Frac) -> Pi (z : El Frac) -> PathP (_. El Foundations.Integers.Int) ((frac_diff ((frac_plus x) y)) ((frac_plus x) z)) ((mult_int ((mult_int (Numbers.Rationals.Frac_frac_den x)) (Numbers.Rationals.Frac_frac_den x))) ((frac_diff y) z))
+
+theorem frac_diff_zero_l : Pi (q : El Frac) -> PathP (_. El Foundations.Integers.Int) ((frac_diff frac_zero) q) (Numbers.Rationals.Frac_frac_num q)
+
+theorem Q_plus_le_l : Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> Pi (p : El ((le_Q y) z)) -> El ((le_Q ((plus_Q x) y)) ((plus_Q x) z))
+
+theorem Q_mult_nonneg : Pi (x : El Q) -> Pi (y : El Q) -> Pi (p : El ((le_Q zero_Q) x)) -> Pi (p1 : El ((le_Q zero_Q) y)) -> El ((le_Q zero_Q) ((mult_Q x) y))
+
+def isorderedring_Q : El (((((((IsOrderedRing.{0, 0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) mult_Q) zero_Q) one_Q) neg_Q) le_Q)

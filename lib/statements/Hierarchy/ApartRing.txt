@@ -1,0 +1,56 @@
+-- Statements of Hierarchy.ApartRing as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Hierarchy.ApartRing
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+
+def IsApartRing.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> U (max u v)
+
+def IsApartRing_mk.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (apartring_ring : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (apartring_apart : El ((IsApart.{u, v} A) apRel)) -> Pi (apartring_plus_ext : Pi (x1 : El A) -> Pi (y1 : El A) -> Pi (x2 : El A) -> Pi (y2 : El A) -> Pi (_ : El ((apRel ((plus x1) y1)) ((plus x2) y2))) -> Trunc (Sum (El ((apRel x1) x2)) (El ((apRel y1) y2)))) -> Pi (apartring_mult_ext : Pi (x1 : El A) -> Pi (y1 : El A) -> Pi (x2 : El A) -> Pi (y2 : El A) -> Pi (_ : El ((apRel ((mult x1) y1)) ((mult x2) y2))) -> Trunc (Sum (El ((apRel x1) x2)) (El ((apRel y1) y2)))) -> El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)
+
+def IsApartRing_apartring_ring.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> El ((((((IsRing.{u} A) plus) mult) z) o) neg)
+
+def IsApartRing_apartring_apart.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> El ((IsApart.{u, v} A) apRel)
+
+def IsApartRing_apartring_plus_ext.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x1 : El A) -> Pi (y1 : El A) -> Pi (x2 : El A) -> Pi (y2 : El A) -> Pi (_ : El ((apRel ((plus x1) y1)) ((plus x2) y2))) -> Trunc (Sum (El ((apRel x1) x2)) (El ((apRel y1) y2)))
+
+def IsApartRing_apartring_mult_ext.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x1 : El A) -> Pi (y1 : El A) -> Pi (x2 : El A) -> Pi (y2 : El A) -> Pi (_ : El ((apRel ((mult x1) y1)) ((mult x2) y2))) -> Trunc (Sum (El ((apRel x1) x2)) (El ((apRel y1) y2)))
+
+theorem ishprop_isapartring.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> El (isProp.{max u v} (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel))
+
+theorem apart_plus_cancel_r.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (a : El ((apRel ((plus x) z0)) ((plus y) z0))) -> El ((apRel x) y)
+
+theorem apart_plus_cancel_l.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (a : El ((apRel ((plus z0) x)) ((plus z0) y))) -> El ((apRel x) y)
+
+theorem apart_plus_r.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (a : El ((apRel x) y)) -> El ((apRel ((plus x) z0)) ((plus y) z0))
+
+theorem apart_plus_l.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (a : El ((apRel x) y)) -> El ((apRel ((plus z0) x)) ((plus z0) y))
+
+theorem apart_neg.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (a : El ((apRel x) y)) -> El ((apRel (neg x)) (neg y))
+
+theorem apart_neg_cancel.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (a : El ((apRel (neg x)) (neg y))) -> El ((apRel x) y)
+
+theorem apart_minus_zero.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((apRel x) y)) -> El ((apRel ((plus x) (neg y))) z)) * Pi (_ : El ((apRel ((plus x) (neg y))) z)) -> El ((apRel x) y)
+
+theorem apart_mult_cancel_r.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (a : El ((apRel ((mult x) z0)) ((mult y) z0))) -> El ((apRel x) y)
+
+theorem apart_mult_cancel_l.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (a : El ((apRel ((mult z0) x)) ((mult z0) y))) -> El ((apRel x) y)
+
+theorem mult_apart_zero_l.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (a : El ((apRel ((mult x) y)) z)) -> El ((apRel x) z)
+
+theorem mult_apart_zero_r.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AR : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (a : El ((apRel ((mult x) y)) z)) -> El ((apRel y) z)
+
+theorem decidable_ext.{u} : Pi (A : U u) -> Pi (decA : El (DecidablePaths.{u} A)) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (x1 : El A) -> Pi (y1 : El A) -> Pi (x2 : El A) -> Pi (y2 : El A) -> Pi (ne : Pi (_ : PathP (_. El A) ((f x1) y1) ((f x2) y2)) -> Empty) -> Trunc (Sum (Pi (_ : PathP (_. El A) x1 x2) -> Empty) (Pi (_ : PathP (_. El A) y1 y2) -> Empty))
+
+def isapartring_decidable.{u} : Pi (A : U u) -> Pi (decA : El (DecidablePaths.{u} A)) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> El (((((((IsApartRing.{u, u} A) plus) mult) z) o) neg) (apart_decidable.{u} A))
+
+theorem isapartring_bool : El (((((((IsApartRing.{0, 0} (cBool 0)) plus_bool_xor) mult_bool_and_prime) zero_bool) one_bool) neg_bool) (apart_decidable.{0} (cBool 0)))

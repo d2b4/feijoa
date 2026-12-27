@@ -1,0 +1,48 @@
+-- Statements of Numbers.RationalsRing as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Numbers.RationalsRing
+
+import Foundations.Prelude
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Numbers.Int
+import Numbers.Rationals
+
+theorem Q_plus_assoc : Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q x) ((plus_Q y) z)) ((plus_Q ((plus_Q x) y)) z)
+
+theorem Q_plus_comm : Pi (x : El Q) -> Pi (y : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q x) y) ((plus_Q y) x)
+
+theorem Q_plus_0_l : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q zero_Q) x) x
+
+theorem Q_plus_0_r : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q x) zero_Q) x
+
+theorem Q_plus_neg_l : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q (neg_Q x)) x) zero_Q
+
+theorem Q_plus_neg_r : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q x) (neg_Q x)) zero_Q
+
+theorem Q_mult_assoc : Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q x) ((mult_Q y) z)) ((mult_Q ((mult_Q x) y)) z)
+
+theorem Q_mult_comm : Pi (x : El Q) -> Pi (y : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q x) y) ((mult_Q y) x)
+
+theorem Q_mult_1_l : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q one_Q) x) x
+
+theorem Q_mult_1_r : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q x) one_Q) x
+
+theorem Q_distr_l : Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q x) ((plus_Q y) z)) ((plus_Q ((mult_Q x) y)) ((mult_Q x) z))
+
+theorem Q_distr_r : Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q ((plus_Q x) y)) z) ((plus_Q ((mult_Q x) z)) ((mult_Q y) z))
+
+def isabgroup_plus_Q : El ((((IsAbGroup.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) zero_Q) neg_Q)
+
+def iscommutativemonoid_mult_Q : El (((IsCommutativeMonoid.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) mult_Q) one_Q)
+
+def iscommutativering_Q : El ((((((IsCommutativeRing.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) mult_Q) zero_Q) one_Q) neg_Q)
+
+theorem Q_mult_0_l : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q zero_Q) x) zero_Q
+
+theorem Q_neg_mult : Pi (x : El Q) -> Pi (y : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q (neg_Q x)) y) (neg_Q ((mult_Q x) y))
+
+theorem Q_half_minus_half : PathP (_. El Numbers.Rationals.Q) ((plus_Q (((frac (int_of_nat 1)) (int_of_nat 2)) tt)) (neg_Q (((frac (int_of_nat 1)) (int_of_nat 2)) tt))) zero_Q

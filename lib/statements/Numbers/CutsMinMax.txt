@@ -1,0 +1,75 @@
+-- Statements of Numbers.CutsMinMax as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Numbers.CutsMinMax
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.LatticeOfOrder
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsAdd
+import Numbers.CutsAddLaws
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsMultLaws
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing
+import Numbers.CutsApart
+
+theorem Q_mid_lt_l : Pi (q : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (_ : El ((lt_Q q) a)) -> Pi (_ : El ((lt_Q q) b)) -> El ((lt_Q q) ((mult_Q ((plus_Q q) ((Q_min a) b))) (inv_Q ((plus_Q one_Q) one_Q))))
+
+theorem Q_mid_lt_min_l : Pi (q : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (_ : El ((lt_Q q) ((Q_min a) b))) -> El ((lt_Q ((mult_Q ((plus_Q q) ((Q_min a) b))) (inv_Q ((plus_Q one_Q) one_Q)))) a)
+
+theorem Q_mid_lt_min_r : Pi (q : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (_ : El ((lt_Q q) ((Q_min a) b))) -> El ((lt_Q ((mult_Q ((plus_Q q) ((Q_min a) b))) (inv_Q ((plus_Q one_Q) one_Q)))) b)
+
+theorem Q_mid_gt_r : Pi (r : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (_ : El ((lt_Q a) r)) -> Pi (_ : El ((lt_Q b) r)) -> El ((lt_Q ((mult_Q ((plus_Q ((Q_max a) b)) r)) (inv_Q ((plus_Q one_Q) one_Q)))) r)
+
+theorem Q_mid_gt_max_l : Pi (r : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (_ : El ((lt_Q ((Q_max a) b)) r)) -> El ((lt_Q a) ((mult_Q ((plus_Q ((Q_max a) b)) r)) (inv_Q ((plus_Q one_Q) one_Q))))
+
+theorem Q_mid_gt_max_r : Pi (r : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (_ : El ((lt_Q ((Q_max a) b)) r)) -> El ((lt_Q b) ((mult_Q ((plus_Q ((Q_max a) b)) r)) (inv_Q ((plus_Q one_Q) one_Q))))
+
+theorem cut_min_lower_inhabited : Pi (x : El Cut) -> Pi (y : El Cut) -> Trunc (Sigma (q : El Q) * Sigma (_ : El (fst ((Numbers.Cuts.Cut_lower x) q))) * El (fst ((Numbers.Cuts.Cut_lower y) q)))
+
+def cut_min : Pi (x : El Cut) -> Pi (y : El Cut) -> El Cut
+
+theorem cut_max_upper_inhabited : Pi (x : El Cut) -> Pi (y : El Cut) -> Trunc (Sigma (r : El Q) * Sigma (_ : El (fst ((Numbers.Cuts.Cut_upper x) r))) * El (fst ((Numbers.Cuts.Cut_upper y) r)))
+
+def cut_max : Pi (x : El Cut) -> Pi (y : El Cut) -> El Cut
+
+theorem cut_min_lower : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Sigma (_ : Pi (_ : El (fst ((Numbers.Cuts.Cut_lower ((cut_min x) y)) q))) -> Sigma (_ : El (fst ((Numbers.Cuts.Cut_lower x) q))) * El (fst ((Numbers.Cuts.Cut_lower y) q))) * Pi (_ : Sigma (_ : El (fst ((Numbers.Cuts.Cut_lower x) q))) * El (fst ((Numbers.Cuts.Cut_lower y) q))) -> El (fst ((Numbers.Cuts.Cut_lower ((cut_min x) y)) q))
+
+theorem cut_max_lower : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Sigma (_ : Pi (_ : El (fst ((Numbers.Cuts.Cut_lower ((cut_max x) y)) q))) -> Trunc (Sum (El (fst ((Numbers.Cuts.Cut_lower x) q))) (El (fst ((Numbers.Cuts.Cut_lower y) q))))) * Pi (_ : Trunc (Sum (El (fst ((Numbers.Cuts.Cut_lower x) q))) (El (fst ((Numbers.Cuts.Cut_lower y) q))))) -> El (fst ((Numbers.Cuts.Cut_lower ((cut_max x) y)) q))
+
+def meet_cut : El (Meet.{1} Cut)
+
+def join_cut : El (Join.{1} Cut)
+
+def islatticeorder_cut : El ((((IsLatticeOrder.{1, 0} (cSigma (lower : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (upper : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (cut_lower_inhabited : cTrunc (cSigma (q : Numbers.Rationals.Q) * fst (lower q))) * cSigma (cut_upper_inhabited : cTrunc (cSigma (r : Numbers.Rationals.Q) * fst (upper r))) * cSigma (cut_lower_rounded : cPi (q : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (lower q)) -> cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) * cPi (_ : cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) -> fst (lower q)) * cSigma (cut_upper_rounded : cPi (r : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (upper r)) -> cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) * cPi (_ : cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) -> fst (upper r)) * cSigma (cut_disjoint : cPi (q : Numbers.Rationals.Q) -> cPi (_ : fst (lower q)) -> cPi (_ : fst (upper q)) -> cEmpty 1) * cPi (q : Numbers.Rationals.Q) -> cPi (r : Numbers.Rationals.Q) -> cPi (_ : (Numbers.RationalsOrder.lt_Q q) r) -> cTrunc (cSum (fst (lower q)) (fst (upper r))))) le_cut) meet_cut) join_cut)
+
+theorem cut_min_zero_one_lower : Pi (q : El Q) -> Pi (p : El ((lt_Q q) zero_Q)) -> El (fst ((Numbers.Cuts.Cut_lower ((cut_min cut_zero) cut_one)) q))
+
+theorem cut_max_zero_one_lower : Pi (q : El Q) -> Pi (p : El ((lt_Q q) one_Q)) -> El (fst ((Numbers.Cuts.Cut_lower ((cut_max cut_zero) cut_one)) q))

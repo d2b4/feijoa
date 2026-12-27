@@ -54,7 +54,7 @@ private def unifySubst174BadSrc : String :=
 
 -- 59. PathP `sym`, `trans`, and `ap` annotate child subgoal metavariables before `.papp` (issue #157),
 --     so `.plam`-headed subgoal proofs (`rfl`, `intro <i>`, nested `sym`/`trans`/`ap`, `exact (<i> ...)`)
---     synthesize cleanly in the V1 kernel and round-trip through `--emit-v1` → `--v1-strict`.
+--     synthesize cleanly in the V1 kernel and round-trip through `--emit-v1`.
 private def pathTac157Src : String :=
   "module PathTac157\n\
    def s (n : Nat) : Nat := succ n\n\

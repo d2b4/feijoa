@@ -1,0 +1,43 @@
+-- Statements of Numbers.RationalsArchimedean as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Numbers.RationalsArchimedean
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Quotient
+import Foundations.Naturals
+import Foundations.Integers
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+import Numbers.Int
+import Numbers.IntOrder
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+
+def issemiring_int : El (((((IsSemiRing.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) plus_int) mult_int) zero_int) one_int)
+
+theorem int_pos_succ : Pi (t : Nat) -> El (int_pos ((plus_int one_int) (((((of_nat.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) plus_int) zero_int) one_int) t)))
+
+theorem int_nonneg_of_nat_prime : Pi (n : Nat) -> El (int_nonneg (((((of_nat.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) plus_int) zero_int) one_int) n))
+
+theorem int_pos_succ_nonneg : Pi (x : El Int) -> Pi (_ : El (int_nonneg x)) -> El (int_pos ((plus_int one_int) x))
+
+theorem posS_of_nat : Pi (j : Nat) -> PathP (_. El Foundations.Integers.Int) (posS j) ((plus_int one_int) (((((of_nat.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) plus_int) zero_int) one_int) j))
+
+theorem int_archimedean : Pi (n : El Int) -> Pi (d : El Int) -> Pi (p : El (int_pos d)) -> Sigma (m : Nat) * El (int_pos ((plus_int ((mult_int (((((of_nat.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) plus_int) zero_int) one_int) m)) d)) (neg_int n)))
+
+theorem Q_of_nat_frac : Pi (m : Nat) -> PathP (_. El (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) (((((of_nat.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) zero_Q) one_Q) m) (of_frac (((Frac_mk (((((of_nat.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) plus_int) zero_int) one_int) m)) one_int) tt))
+
+theorem Q_archimedean : Pi (q : El Q) -> Trunc (Sigma (m : Nat) * El ((lt_Q q) (((((of_nat.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) zero_Q) one_Q) m)))
+
+theorem Q_archimedean_scaled : Pi (d : El Q) -> Pi (e : El Q) -> Pi (_ : El ((lt_Q zero_Q) e)) -> Trunc (Sigma (m : Nat) * El ((lt_Q d) ((mult_Q (((((of_nat.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) zero_Q) one_Q) m)) e)))
+
+theorem Q_archimedean_example : Trunc (Sigma (m : Nat) * El ((lt_Q one_Q) (((((of_nat.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) zero_Q) one_Q) m)))

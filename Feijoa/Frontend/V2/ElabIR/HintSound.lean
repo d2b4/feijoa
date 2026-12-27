@@ -2,7 +2,7 @@ import Feijoa.Frontend.V2.ElabIR.Emit
 import Feijoa.Frontend.Resolve.Graph
 
 /-!
-# `V2` Elaboration IR Level, Lookup & `.fjc` Hint Round-Trip (`Feijoa.Frontend.V2.ElabIR.HintSound`)
+# `V2` Elaboration IR Level, Lookup & Hint Round-Trip (`Feijoa.Frontend.V2.ElabIR.HintSound`)
 
 Proves `slvlToELvl_toSLvl`, `lookupNameIdx_of_idxCaptureErr_none`,
 `lookupLocal_val_eq_lookupNameIdx`, `sexprToETm_etmToSExpr`, and
@@ -303,7 +303,7 @@ theorem scofToECof_of_ecofToSCofChecked {mod : ModName} {decl : Name} {sp : Span
       injection h with hs; subst hs
       exact scofToECof_of_ecofCaptured_none hc
 
-/-! ## 4. `sexprToETm_etmToSExpr` & `.fjc` Hint `GlobalInfo` Reconstruction -/
+/-! ## 4. `sexprToETm_etmToSExpr` & Hint `GlobalInfo` Reconstruction -/
 
 /-- Canonical `ELeaf` form produced by `etmToSExpr` followed by `sexprToETm`. -/
 def ELeaf.emitNorm (fuel : Nat) (st : ElabState) : ELeaf → ELeaf

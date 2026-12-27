@@ -1,0 +1,42 @@
+-- Statements of Hierarchy.Group as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Hierarchy.Group
+
+import Foundations.Prelude
+import Hierarchy.Monoid
+
+theorem group_cancel_l.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (p : PathP (_. El A) ((op x) y) ((op x) z)) -> PathP (_. El A) y z
+
+theorem group_cancel_r.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (p : PathP (_. El A) ((op y) x) ((op z) x)) -> PathP (_. El A) y z
+
+theorem group_inv_unique.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) ((op x) y) unit) -> PathP (_. El A) y (inv x)
+
+theorem group_inv_inv.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> PathP (_. El A) (inv (inv x)) x
+
+theorem group_inv_unit.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsGroup.{u} A) op) unit) inv)) -> PathP (_. El A) (inv unit) unit
+
+theorem group_inv_op.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) (inv ((op x) y)) ((op (inv y)) (inv x))
+
+theorem group_eq_of_op_inv.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) ((op x) (inv y)) unit) -> PathP (_. El A) x y
+
+theorem group_op_inv_cancel_r.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op ((op x) y)) (inv y)) x
+
+theorem group_inv_op_cancel_r.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op ((op x) (inv y))) y) x
+
+theorem group_inv_op_cancel_l.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op (inv x)) ((op x) y)) y
+
+theorem abgroup_op_inv_cancel.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsAbGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) ((op y) (inv x))) y
+
+theorem abgroup_inv_op.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsAbGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) (inv ((op x) y)) ((op (inv x)) (inv y))
+
+theorem abgroup_interchange.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsAbGroup.{u} A) op) unit) inv)) -> Pi (a : El A) -> Pi (b : El A) -> Pi (c : El A) -> Pi (d : El A) -> PathP (_. El A) ((op ((op a) b)) ((op c) d)) ((op ((op a) c)) ((op b) d))
+
+theorem abgroup_minus_interchange.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsAbGroup.{u} A) op) unit) inv)) -> Pi (a : El A) -> Pi (b : El A) -> Pi (c : El A) -> Pi (d : El A) -> PathP (_. El A) ((op ((op a) b)) (inv ((op c) d))) ((op ((op a) (inv c))) ((op b) (inv d)))
+
+theorem group_eq_of_op_inv_xorb : Pi (b : Bool) -> Pi (c : Bool) -> Pi (p : PathP (_. Bool) ((xorb b) c) false) -> PathP (_. Bool) b c
+
+def isabgroup_unit : El ((((IsAbGroup.{0} (cUnit 0)) (fun (_w0 : Unit) => fun (_w1 : Unit) => tt)) tt) (fun (_w0 : Unit) => tt))
+
+def isgroup_unit : El ((((IsGroup.{0} (cUnit 0)) (fun (_w0 : Unit) => fun (_w1 : Unit) => tt)) tt) (fun (_w0 : Unit) => tt))
+
+theorem isabgroup_unit_comm : Pi (x : Unit) -> Pi (y : Unit) -> PathP (_. PathP (_. El (cUnit 0)) (((fun (_w0 : Unit) => fun (_w1 : Unit) => tt) x) y) (((fun (_w0 : Unit) => fun (_w1 : Unit) => tt) y) x)) (((((((Hierarchy.Monoid.IsAbGroup_abgroup_comm.{0} (cUnit 0)) (fun (_w0 : Unit) => fun (_w1 : Unit) => tt)) tt) (fun (_w0 : Unit) => tt)) isabgroup_unit) x) y) (<i> tt)

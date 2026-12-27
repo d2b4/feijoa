@@ -1,0 +1,18 @@
+-- Statements of OrderTheory.FixpointDCPO as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module OrderTheory.FixpointDCPO
+
+import Foundations.Prelude
+import Foundations.Equiv
+import OrderTheory.DirectedSets
+import OrderTheory.DCPOs
+import OrderTheory.ScottContinuousMaps
+import OrderTheory.SubDCPO
+
+def is_fixpoint.{u, v, w} : Pi (X : El DCPO.{u, v, w}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, w} X) X)) -> Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, w} X)) -> El HProp.{u}
+
+theorem lub_fixpoint.{u, v, w} : Pi (X : El DCPO.{u, v, w}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, w} X) X)) -> Pi (D : El ((DirectedSet.{u, v, w} (fst X)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u, v, w} X))) -> Pi (HD : Pi (i : El (((OrderTheory.DirectedSets.DirectedSet_ds_index.{u, v, w} (fst X)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u, v, w} X)) D)) -> PathP (_. El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, w} X)) ((((OrderTheory.ScottContinuousMaps.ScottContinuousMap_scm_map.{u, v, u, v, w} X) X) f) ((((OrderTheory.DirectedSets.DirectedSet_ds_map.{u, v, w} (fst X)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u, v, w} X)) D) i)) ((((OrderTheory.DirectedSets.DirectedSet_ds_map.{u, v, w} (fst X)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u, v, w} X)) D) i)) -> PathP (_. El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, w} X)) ((((OrderTheory.ScottContinuousMaps.ScottContinuousMap_scm_map.{u, v, u, v, w} X) X) f) ((dcpo_lub.{u, v, w} X) D)) ((dcpo_lub.{u, v, w} X) D)
+
+def fixpoint_dcpo.{u, v, w} : Pi (X : El DCPO.{u, v, w}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, w} X) X)) -> El DCPO.{u, v, w}
+
+theorem fixpoint_dcpo_carrier.{u, v, w} : Pi (X : El DCPO.{u, v, w}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, w} X) X)) -> PathP (_. U u) (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, w} ((fixpoint_dcpo.{u, v, w} X) f)) (cSigma (x : OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, w} X) * cPathP (_. OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, w} X) ((((OrderTheory.ScottContinuousMaps.ScottContinuousMap_scm_map.{u, v, u, v, w} X) X) f) x) x)

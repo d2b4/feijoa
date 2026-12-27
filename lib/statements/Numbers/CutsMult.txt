@@ -1,0 +1,61 @@
+-- Statements of Numbers.CutsMult as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Numbers.CutsMult
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QIntervals
+import Numbers.Cuts
+import Numbers.CutsApprox
+import Numbers.CutsBox
+import Numbers.CutsBoxDecide
+
+def mult_lower : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> El HProp.{0}
+
+def mult_upper : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (r : El Q) -> El HProp.{0}
+
+theorem corners_gt_down : Pi (q : El Q) -> Pi (q_prime : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (_ : El ((lt_Q q) q_prime)) -> Pi (_ : El (((((corners_gt q_prime) a) b) c) d)) -> El (((((corners_gt q) a) b) c) d)
+
+theorem corners_lt_up : Pi (r : El Q) -> Pi (r_prime : El Q) -> Pi (a : El Q) -> Pi (b : El Q) -> Pi (c : El Q) -> Pi (d : El Q) -> Pi (_ : El ((lt_Q r_prime) r)) -> Pi (_ : El (((((corners_lt r_prime) a) b) c) d)) -> El (((((corners_lt r) a) b) c) d)
+
+theorem cut_mult_lower_inhabited : Pi (x : El Cut) -> Pi (y : El Cut) -> Trunc (Sigma (q : El Q) * El (fst (((mult_lower x) y) q)))
+
+theorem cut_mult_upper_inhabited : Pi (x : El Cut) -> Pi (y : El Cut) -> Trunc (Sigma (r : El Q) * El (fst (((mult_upper x) y) r)))
+
+theorem cut_mult_lower_rounded : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Sigma (_ : Pi (_ : El (fst (((mult_lower x) y) q))) -> Trunc (Sigma (r : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (((mult_lower x) y) r)))) * Pi (_ : Trunc (Sigma (r : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (((mult_lower x) y) r)))) -> El (fst (((mult_lower x) y) q))
+
+theorem cut_mult_upper_rounded : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (r : El Q) -> Sigma (_ : Pi (_ : El (fst (((mult_upper x) y) r))) -> Trunc (Sigma (q : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (((mult_upper x) y) q)))) * Pi (_ : Trunc (Sigma (q : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (((mult_upper x) y) q)))) -> El (fst (((mult_upper x) y) r))
+
+theorem cut_mult_disjoint : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Pi (_ : El (fst (((mult_lower x) y) q))) -> Pi (_ : El (fst (((mult_upper x) y) q))) -> Empty
+
+theorem cut_mult_located : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Pi (r : El Q) -> Pi (_ : El ((lt_Q q) r)) -> Trunc (Sum (El (fst (((mult_lower x) y) q))) (El (fst (((mult_upper x) y) r))))
+
+def cut_mult : Pi (x : El Cut) -> Pi (y : El Cut) -> El Cut
+
+theorem cut_mult_lower : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> PathP (_. El Foundations.Equiv.HProp.{0}) ((Numbers.Cuts.Cut_lower ((cut_mult x) y)) q) (((mult_lower x) y) q)
+
+def box_swap : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (B : El ((Box x) y)) -> El ((Box y) x)
+
+theorem mult_lower_swap : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (q : El Q) -> Pi (_ : El (fst (((mult_lower x) y) q))) -> El (fst (((mult_lower y) x) q))
+
+theorem mult_upper_swap : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (r : El Q) -> Pi (_ : El (fst (((mult_upper x) y) r))) -> El (fst (((mult_upper y) x) r))
+
+theorem cut_mult_comm : Pi (x : El Cut) -> Pi (y : El Cut) -> PathP (_. El Numbers.Cuts.Cut) ((cut_mult x) y) ((cut_mult y) x)
+
+def cut_one : El Cut
+
+theorem cut_one_lower : El (fst ((Numbers.Cuts.Cut_lower cut_one) zero_Q))

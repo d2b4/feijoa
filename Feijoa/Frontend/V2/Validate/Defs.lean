@@ -13,7 +13,7 @@ Implements ADR-15 (`docs/design/v2-elaborator.md`, validated by PoC 7):
   closing transparent-`def` tampering alongside theorem-statement tampering.
 - Forbids named holes `.hole (some h)` everywhere in batch checking (no rule in
   `V2Matches`, plus explicit `V2Decl.hasNamedHole = false` guarding `theorem`/`opaque`
-  bodies and nested `by { ... }` tactics even under untrusted `.fjc` cache hints).
+  bodies and nested `by { ... }` tactics even under untrusted hints).
 - Composes `checkV2ModsMatches_sound` (`[propext]`) directly with mainline
   `Feijoa.Frontend.checkSModules_sound` (`[propext, Quot.sound]`) into
   `checkV2ValidatedModules_sound` strictly within **`[propext, Quot.sound]`**.

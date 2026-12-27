@@ -145,7 +145,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     f"unpinned extract --run sibling {sibling}")
     (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesWithHintsStrict\n")
     expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'checkV2FilesWithHintsStrict'",
-                "verified cached check calls a hinted checker (#154, #225)")
+                "the command line calls a hinted checker (#154, #225)")
     (troot / "Main.lean").write_text(orig_main + '\ndef planted (f : String) := (f == "--x", V2.checkV2CharModulesWithHintsStrict)\n')
     expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",
                 "hinted Char-level checker after a string holding --")
@@ -268,17 +268,6 @@ with tempfile.TemporaryDirectory() as tmp:
         "theorem ok'' : 0 = 0 := rfl\n"
     )
     expect_ok(run_gate5(troot), "Gate 5 baseline")
-
-    # 6b. Gate [5/7] negative: a verdict script (library gate, agent tools) that passes the
-    #     trust-cache flag would report a cached result as checked (issue #57).
-    for rel in ("scripts/verify_lib.py", "tools/feijoa-mcp.py"):
-        planted = troot / rel
-        planted.parent.mkdir(parents=True, exist_ok=True)
-        planted.write_text('cmd = ["feijoa", "check", "--cache-dir", d, "--trust' + '-cache", f]\n')
-        expect_fail(run_gate5(troot), "verdict script mentions", f"trust-cache flag in {rel}")
-        planted.write_text('cmd = ["feijoa", "check", "--cache-dir", d, f]\n')
-        expect_ok(run_gate5(troot), f"{rel} without the trust-cache flag")
-        planted.unlink()
 
     # 7. Gate [5/7] negative: every banned keyword / compiler escape hatch
     bad_snippets = [

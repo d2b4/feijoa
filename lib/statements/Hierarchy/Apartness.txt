@@ -1,0 +1,51 @@
+-- Statements of Hierarchy.Apartness as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Hierarchy.Apartness
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+
+def IsApart.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> U (max u v)
+
+def IsApart_mk.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (apart_mere : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((apRel x) y))) -> Pi (apart_irreflexive : El ((Irreflexive.{u, v} A) apRel)) -> Pi (apart_symmetric : El ((Symmetric.{u, v} A) apRel)) -> Pi (apart_cotransitive : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((apRel x) y)) -> Pi (z : El A) -> Trunc (Sum (El ((apRel x) z)) (El ((apRel z) y)))) -> El ((IsApart.{u, v} A) apRel)
+
+def IsApart_apart_mere.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsApart.{u, v} A) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((apRel x) y))
+
+def IsApart_apart_irreflexive.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsApart.{u, v} A) apRel)) -> El ((Irreflexive.{u, v} A) apRel)
+
+def IsApart_apart_symmetric.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsApart.{u, v} A) apRel)) -> El ((Symmetric.{u, v} A) apRel)
+
+def IsApart_apart_cotransitive.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsApart.{u, v} A) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((apRel x) y)) -> Pi (z : El A) -> Trunc (Sum (El ((apRel x) z)) (El ((apRel z) y)))
+
+theorem ishprop_isapart.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> El (isProp.{max u v} ((IsApart.{u, v} A) apRel))
+
+theorem apart_ne.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AP : El ((IsApart.{u, v} A) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (a : El ((apRel x) y)) -> Pi (p : PathP (_. El A) x y) -> Empty
+
+def IsTightApart.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> U (max u v)
+
+def IsTightApart_mk.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (toIsApart : El ((IsApart.{u, v} A) apRel)) -> Pi (tight_apart : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : Pi (_ : El ((apRel x) y)) -> Empty) -> PathP (_. El A) x y) -> El ((IsTightApart.{u, v} A) apRel)
+
+def IsTightApart_toIsApart.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsTightApart.{u, v} A) apRel)) -> El ((IsApart.{u, v} A) apRel)
+
+def IsTightApart_tight_apart.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsTightApart.{u, v} A) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : Pi (_ : El ((apRel x) y)) -> Empty) -> PathP (_. El A) x y
+
+theorem ishset_istightapart.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (T : El ((IsTightApart.{u, v} A) apRel)) -> El (isSet.{u} A)
+
+theorem ishprop_istightapart.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> El (isProp.{max u v} ((IsTightApart.{u, v} A) apRel))
+
+def apart_decidable.{u} : Pi (A : U u) -> El (Apart.{u, u} A)
+
+def isapart_decidable.{u} : Pi (A : U u) -> Pi (decA : El (DecidablePaths.{u} A)) -> El ((IsApart.{u, u} A) (apart_decidable.{u} A))
+
+def istightapart_decidable.{u} : Pi (A : U u) -> Pi (decA : El (DecidablePaths.{u} A)) -> El ((IsTightApart.{u, u} A) (apart_decidable.{u} A))
+
+theorem istightapart_bool : El ((IsTightApart.{0, 0} (cBool 0)) (apart_decidable.{0} (cBool 0)))
+
+def apart_unit : El (Apart.{0, 0} (cUnit 0))
+
+theorem istightapart_unit : El ((IsTightApart.{0, 0} (cUnit 0)) apart_unit)

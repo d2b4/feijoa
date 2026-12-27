@@ -1,0 +1,11 @@
+-- Statements of Foundations.Truncation as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Foundations.Truncation
+
+import Foundations.Prelude
+
+theorem isPropTrunc.{u} : Pi (A : U u) -> El (isProp.{u} (cTrunc A))
+
+def truncRecProp.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (hB : El (isProp.{v} B)) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (x : Trunc (El A)) -> El B
+
+def IsSurjection.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> U (max u v)

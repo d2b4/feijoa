@@ -1,0 +1,106 @@
+-- Statements of Hierarchy.OrderedRing as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Hierarchy.OrderedRing
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+
+def of_nat.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (n : Nat) -> El A
+
+theorem of_nat_two_bool : PathP (_. El (cBool 0)) (((((of_nat.{0} (cBool 0)) plus_bool_xor) zero_bool) one_bool) 2) false
+
+theorem of_nat_three_bool : PathP (_. El (cBool 0)) (((((of_nat.{0} (cBool 0)) plus_bool_xor) zero_bool) one_bool) 3) true
+
+def of_nat_zero.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (SR : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> PathP (_. El A) (((((of_nat.{u} A) plus) z) o) 0) z
+
+def of_nat_one.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (SR : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> PathP (_. El A) (((((of_nat.{u} A) plus) z) o) 1) o
+
+theorem of_nat_add.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (SR : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. El A) (((((of_nat.{u} A) plus) z) o) ((add n) m)) ((plus (((((of_nat.{u} A) plus) z) o) n)) (((((of_nat.{u} A) plus) z) o) m))
+
+theorem of_nat_mul.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (SR : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. El A) (((((of_nat.{u} A) plus) z) o) ((mul n) m)) ((mult (((((of_nat.{u} A) plus) z) o) n)) (((((of_nat.{u} A) plus) z) o) m))
+
+def IsOrderedRing.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> U (max u v)
+
+def IsOrderedRing_mk.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (ordered_ring_ring : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (ordered_ring_partial_order : El ((IsPartialOrder.{u, v} A) le)) -> Pi (ordered_ring_plus_le_l : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (_ : El ((le y) z0)) -> El ((le ((plus x) y)) ((plus x) z0))) -> Pi (ordered_ring_zero_le_one : El ((le z) o)) -> Pi (ordered_ring_mult_nonneg : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((le z) x)) -> Pi (_ : El ((le z) y)) -> El ((le z) ((mult x) y))) -> El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)
+
+def IsOrderedRing_ordered_ring_ring.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (self : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> El ((((((IsRing.{u} A) plus) mult) z) o) neg)
+
+def IsOrderedRing_ordered_ring_partial_order.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (self : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> El ((IsPartialOrder.{u, v} A) le)
+
+def IsOrderedRing_ordered_ring_plus_le_l.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (self : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (_ : El ((le y) z0)) -> El ((le ((plus x) y)) ((plus x) z0))
+
+def IsOrderedRing_ordered_ring_zero_le_one.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (self : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> El ((le z) o)
+
+def IsOrderedRing_ordered_ring_mult_nonneg.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (self : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((le z) x)) -> Pi (_ : El ((le z) y)) -> El ((le z) ((mult x) y))
+
+theorem ishprop_isorderedring.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> El (isProp.{max u v} (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le))
+
+theorem ordered_ring_plus_le_r.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((le x) y)) -> El ((le ((plus x) z0)) ((plus y) z0))
+
+theorem ordered_ring_plus_le_cancel_l.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((le ((plus x) y)) ((plus x) z0))) -> El ((le y) z0)
+
+theorem ordered_ring_plus_le.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (w : El A) -> Pi (p : El ((le x) y)) -> Pi (q : El ((le z0) w)) -> El ((le ((plus x) z0)) ((plus y) w))
+
+theorem ordered_ring_plus_nonneg.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (OR : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((le z) x)) -> Pi (q : El ((le z) y)) -> El ((le z) ((plus x) y))
+
+def IsStrictOrderedRing.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> U (max u (max v w))
+
+def IsStrictOrderedRing_mk.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (strict_ordered_ring_ordered_ring : El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)) -> Pi (strict_ordered_ring_strict_order : El ((IsStrictOrder.{u, w} A) lt)) -> Pi (strict_ordered_ring_lt_iff : Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((lt x) y)) -> Sigma (_ : El ((le x) y)) * Pi (_ : El ((le y) x)) -> Empty) * Pi (_ : Sigma (_ : El ((le x) y)) * Pi (_ : El ((le y) x)) -> Empty) -> El ((lt x) y)) -> Pi (strict_ordered_ring_zero_lt_one : El ((lt z) o)) -> Pi (strict_ordered_ring_mult_lt_l : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (_ : El ((lt z) x)) -> Pi (_ : El ((lt y) z0)) -> El ((lt ((mult x) y)) ((mult x) z0))) -> Pi (strict_ordered_ring_mult_lt_r : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (_ : El ((lt z) x)) -> Pi (_ : El ((lt y) z0)) -> El ((lt ((mult y) x)) ((mult z0) x))) -> El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)
+
+def IsStrictOrderedRing_strict_ordered_ring_ordered_ring.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> El (((((((IsOrderedRing.{u, v} A) plus) mult) z) o) neg) le)
+
+def IsStrictOrderedRing_strict_ordered_ring_strict_order.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> El ((IsStrictOrder.{u, w} A) lt)
+
+def IsStrictOrderedRing_strict_ordered_ring_lt_iff.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((lt x) y)) -> Sigma (_ : El ((le x) y)) * Pi (_ : El ((le y) x)) -> Empty) * Pi (_ : Sigma (_ : El ((le x) y)) * Pi (_ : El ((le y) x)) -> Empty) -> El ((lt x) y)
+
+def IsStrictOrderedRing_strict_ordered_ring_zero_lt_one.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> El ((lt z) o)
+
+def IsStrictOrderedRing_strict_ordered_ring_mult_lt_l.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (_ : El ((lt z) x)) -> Pi (_ : El ((lt y) z0)) -> El ((lt ((mult x) y)) ((mult x) z0))
+
+def IsStrictOrderedRing_strict_ordered_ring_mult_lt_r.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (_ : El ((lt z) x)) -> Pi (_ : El ((lt y) z0)) -> El ((lt ((mult y) x)) ((mult z0) x))
+
+theorem ishprop_isstrictorderedring.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> El (isProp.{max u (max v w)} ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt))
+
+def strict_ordered_ring_lt_le.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt x) y)) -> El ((le x) y)
+
+def strict_ordered_ring_lt_not_le.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt x) y)) -> Pi (_ : El ((le y) x)) -> Empty
+
+theorem strict_ordered_ring_plus_lt_l.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((lt y) z0)) -> El ((lt ((plus x) y)) ((plus x) z0))
+
+theorem strict_ordered_ring_plus_lt_r.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((lt x) y)) -> El ((lt ((plus x) z0)) ((plus y) z0))
+
+theorem strict_ordered_ring_lt_plus_pos.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (d : El A) -> Pi (p : El ((lt z) d)) -> El ((lt x) ((plus x) d))
+
+theorem strict_ordered_ring_mult_pos.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt z) x)) -> Pi (q : El ((lt z) y)) -> El ((lt z) ((mult x) y))
+
+def IsOrderedField.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> U (max u (max v w))
+
+def IsOrderedField_mk.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (ordered_field_decfield : El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)) -> Pi (ordered_field_strict_ordered_ring : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (ordered_field_trichotomy : Pi (x : El A) -> Pi (y : El A) -> Sum (Sum (El ((lt x) y)) (PathP (_. El A) x y)) (El ((lt y) x))) -> El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)
+
+def IsOrderedField_ordered_field_decfield.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)
+
+def IsOrderedField_ordered_field_strict_ordered_ring.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)
+
+def IsOrderedField_ordered_field_trichotomy.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Sum (Sum (El ((lt x) y)) (PathP (_. El A) x y)) (El ((lt y) x))
+
+theorem ishprop_trichotomy.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (SOR : El ((((((((IsStrictOrderedRing.{u, v, w} A) plus) mult) z) o) neg) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> El (isProp.{max u w} (cSum (cSum ((lt x) y) (cPathP (_. A) x y)) ((lt y) x)))
+
+theorem ishprop_isorderedfield.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> El (isProp.{max u (max v w)} (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt))
+
+def IsArchimedeanField.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> U (max u (max v w))
+
+def IsArchimedeanField_mk.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (toIsOrderedField : El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (archimedean_field_archimedean : Pi (x : El A) -> Trunc (Sigma (n : Nat) * El ((lt x) (((((of_nat.{u} A) plus) z) o) n)))) -> El (((((((((IsArchimedeanField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)
+
+def IsArchimedeanField_toIsOrderedField.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsArchimedeanField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> El (((((((((IsOrderedField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)
+
+def IsArchimedeanField_archimedean_field_archimedean.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsArchimedeanField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt)) -> Pi (x : El A) -> Trunc (Sigma (n : Nat) * El ((lt x) (((((of_nat.{u} A) plus) z) o) n)))
+
+theorem ishprop_isarchimedeanfield.{u, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> El (isProp.{max u (max v w)} (((((((((IsArchimedeanField.{u, v, w} A) plus) mult) z) o) neg) inv) le) lt))

@@ -13,7 +13,7 @@ open Feijoa.CoreText
 --     A lambda, pair, path abstraction, or `let` checked against a type alias defined in a
 --     transitively imported module (`Client` imports `TB`, `TB` imports `TA`) unfolds cleanly
 --     even when `TA`/`TB` used unqualified alias names, when `Client` shadows those names,
---     or when `TB` is supplied via a cached `V1` hint; emitted `V1` rechecks under `--v1-strict`.
+--     or when `TB` is supplied via a cached `V1` hint; the printed core checks again.
 private def indTASrc : String :=
   "module IndTA\n\
    def MyNat : U 0 := Nat\n\
@@ -48,7 +48,7 @@ private def indFiles (clientSrc : String) : String → Option String
   | "IndClient" => some clientSrc
   | _ => none
 
--- Positive check + `--emit-v1` → `--v1-strict` round-trip + cached-hint round-trip.
+-- Positive check + printed core → `checkCoreFiles` round-trip + hint round-trip.
 #guard match checkV2Files (indFiles indClientSrc) "IndClient" 128 with
   | .ok rep =>
       let v1Map : String → Option String := fun m =>
@@ -83,7 +83,7 @@ private def indFiles (clientSrc : String) : String → Option String
   | _ => false
 
 -- 51. Fragment `F6a` (`M10.2`) Set Quotients (`Quot A R`): V2 elaboration, code reification,
---     omitted motive (`quotRec _`), `cases` tactic, `coeQuot`, `--emit-v1` → `--v1-strict`
+--     omitted motive (`quotRec _`), `cases` tactic, `coeQuot`, printed core → `checkCoreFiles`
 --     round-trip, negative diagnostics, and adversarial `Validate.lean` binder-hygiene controls.
 private def m102QuotV2Src : String :=
   "module M102Quot\n\
@@ -108,7 +108,7 @@ private def m102QuotV2Src : String :=
    theorem qElimBeta : qElim qTrue = tt := <i> tt\n\
    theorem qCoeRefl (q : Q) : coeQuot (_. Bool, (x y. Unit)) 0 0 q = q := <i> q\n"
 
--- 51a. Positive V2 check + `--emit-v1` → `--v1-strict` round-trip
+-- 51a. Positive V2 check + printed core → `checkCoreFiles` round-trip
 #guard match checkV2Files (fun m => if m == "M102Quot" then some m102QuotV2Src else none) "M102Quot" 128 with
   | .ok rep =>
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
@@ -330,7 +330,7 @@ private def m103StructClientSrc : String :=
    def localShadowProj (Box_val : Box Nat -> Nat) (b : Box Nat) : Nat := b.val\n\
    theorem localShadowProj_ok : localShadowProj (fun _ => 99) (Box_mk 5) = 5 := <i> 5\n"
 
--- 52a. Positive cross-module V2 check + `--emit-v1` → `--v1-strict` + strict hint-cache round-trip
+-- 52a. Positive cross-module V2 check + printed core → `checkCoreFiles` + strict hint round-trip
 private def m103Files : ModulePath → Option String
   | "M103Base" => some m103StructBaseSrc
   | "M103Client" => some m103StructClientSrc
@@ -550,9 +550,8 @@ private def advProjChainSkipV1 : SModule := mustParseV1
 -- in the same order. Both elaborate to the same transparent `Σ`, so the kernel accepts the swap,
 -- and `V2Matches.proj` does not tie a projection to its receiver's structure. The `hygVerdict`
 -- guard records that gap and flips when the validator checks projections against their receiver;
--- the `v1ChecksOk` guard shows the kernel accepts the forged module. The
--- `feijoa check --cache-dir` path reads no hints, so a forged cache object cannot use it
--- (`[#154, #225]` in `tests/boundaries.sh`).
+-- the `v1ChecksOk` guard shows the kernel accepts the forged module. No
+-- `feijoa` command reads hints, so none can be made to accept it.
 private def i154V1 : SModule := mustParseV1
   "module I154\n\
    def Pair1 : U 0 := cSigma (val : cNat 0) * cNat 0\n\
@@ -615,7 +614,7 @@ private def m103sSectionSrc : String :=
    theorem useShadow : true = true := shadowOwnParam true\n\
    theorem useBump : bump 4 = 5 := <i> 5\n"
 
--- 53a. Positive V2 check + `--emit-v1` → `--v1-strict` + strict hint-cache round-trip
+-- 53a. Positive V2 check + printed core → `checkCoreFiles` + strict hint round-trip
 #guard match checkV2Files (fun m => if m == "M103sSec" then some m103sSectionSrc else none) "M103sSec" 128 with
   | .ok rep =>
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
@@ -758,7 +757,7 @@ private def m104bPushoutSrc : String :=
    theorem coeP_refl (x : SuspP.{0} Bool) :\n\
      coePushout (_. Unit, Unit, Bool, fun _ => tt, fun _ => tt) 0 0 x = x := <i> x\n"
 
--- 54a. Positive V2 check + `--emit-v1` → `--v1-strict` + strict hint-cache round-trip
+-- 54a. Positive V2 check + printed core → `checkCoreFiles` + strict hint round-trip
 #guard match checkV2Files (fun m => if m == "M104bPushout" then some m104bPushoutSrc else none) "M104bPushout" 128 with
   | .ok rep =>
       rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
@@ -959,7 +958,7 @@ private def advCoePushoutLetCapV1 : SModule := mustParseV1
 -- 55. Phase 11.2: Non-dependent `let` under a shadowing binder lowered to capture-avoiding beta-redex
 --     Covers unqualified global shadowing, outer type-variable shadowing in the Pi annotation,
 --     Nat/Sum/List pattern binder shadowing, root `let` above a recursive `match`, and `--emit-v1`
---     round-trip through `--v1-strict`.
+--     round-trip through `checkCoreFiles`.
 
 -- 55a. Unqualified global shadowing (`let y := g in fun (g : Nat) => y`)
 #guard match hygFile "P112GlobalShadow"
@@ -1020,7 +1019,7 @@ private def advCoePushoutLetCapV1 : SModule := mustParseV1
   | .ok rep => rep.v1Report.decls.length == 4
   | .error _ => false
 
--- 55e. Emitted V1 text round-trips cleanly through `--v1-strict` and strict hint-cache revalidation
+-- 55e. Emitted V1 text round-trips cleanly through `checkCoreFiles` and strict hint revalidation
 private def p112EmitSrc : String :=
   "module P112Emit\n\
    def g : Nat := 2\n\

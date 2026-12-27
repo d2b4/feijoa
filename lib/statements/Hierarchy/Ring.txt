@@ -1,0 +1,114 @@
+-- Statements of Hierarchy.Ring as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Hierarchy.Ring
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Group
+
+def IsSemiRing.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> U u
+
+def IsSemiRing_mk.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (semiring_plus_monoid : El (((IsCommutativeMonoid.{u} A) plus) z)) -> Pi (semiring_mult_monoid : El (((IsMonoid.{u} A) mult) o)) -> Pi (semiring_distr_l : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult x) ((plus y) z0)) ((plus ((mult x) y)) ((mult x) z0))) -> Pi (semiring_distr_r : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult ((plus x) y)) z0) ((plus ((mult x) z0)) ((mult y) z0))) -> Pi (semiring_absorb_l : Pi (x : El A) -> PathP (_. El A) ((mult z) x) z) -> Pi (semiring_absorb_r : Pi (x : El A) -> PathP (_. El A) ((mult x) z) z) -> El (((((IsSemiRing.{u} A) plus) mult) z) o)
+
+def IsSemiRing_semiring_plus_monoid.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> El (((IsCommutativeMonoid.{u} A) plus) z)
+
+def IsSemiRing_semiring_mult_monoid.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> El (((IsMonoid.{u} A) mult) o)
+
+def IsSemiRing_semiring_distr_l.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult x) ((plus y) z0)) ((plus ((mult x) y)) ((mult x) z0))
+
+def IsSemiRing_semiring_distr_r.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult ((plus x) y)) z0) ((plus ((mult x) z0)) ((mult y) z0))
+
+def IsSemiRing_semiring_absorb_l.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> Pi (x : El A) -> PathP (_. El A) ((mult z) x) z
+
+def IsSemiRing_semiring_absorb_r.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> Pi (x : El A) -> PathP (_. El A) ((mult x) z) z
+
+theorem ishprop_issemiring.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> El (isProp.{u} (((((IsSemiRing.{u} A) plus) mult) z) o))
+
+def IsRing.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> U u
+
+def IsRing_mk.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (ring_plus_group : El ((((IsAbGroup.{u} A) plus) z) neg)) -> Pi (ring_mult_monoid : El (((IsMonoid.{u} A) mult) o)) -> Pi (ring_distr_l : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult x) ((plus y) z0)) ((plus ((mult x) y)) ((mult x) z0))) -> Pi (ring_distr_r : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult ((plus x) y)) z0) ((plus ((mult x) z0)) ((mult y) z0))) -> El ((((((IsRing.{u} A) plus) mult) z) o) neg)
+
+def IsRing_ring_plus_group.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> El ((((IsAbGroup.{u} A) plus) z) neg)
+
+def IsRing_ring_mult_monoid.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> El (((IsMonoid.{u} A) mult) o)
+
+def IsRing_ring_distr_l.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult x) ((plus y) z0)) ((plus ((mult x) y)) ((mult x) z0))
+
+def IsRing_ring_distr_r.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult ((plus x) y)) z0) ((plus ((mult x) z0)) ((mult y) z0))
+
+theorem ishprop_isring.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> El (isProp.{u} ((((((IsRing.{u} A) plus) mult) z) o) neg))
+
+theorem ring_mult_0_l.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> PathP (_. El A) ((mult z) x) z
+
+theorem ring_mult_0_r.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> PathP (_. El A) ((mult x) z) z
+
+def issemiring_isring.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> El (((((IsSemiRing.{u} A) plus) mult) z) o)
+
+theorem ring_neg_mult_l.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((mult (neg x)) y) (neg ((mult x) y))
+
+theorem ring_neg_mult_r.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((mult x) (neg y)) (neg ((mult x) y))
+
+def ring_neg_neg.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> PathP (_. El A) (neg (neg x)) x
+
+def IsCommutativeRing.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> U u
+
+def IsCommutativeRing_mk.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (toIsRing : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (cring_mult_comm : Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((mult x) y) ((mult y) x)) -> El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)
+
+def IsCommutativeRing_toIsRing.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> El ((((((IsRing.{u} A) plus) mult) z) o) neg)
+
+def IsCommutativeRing_cring_mult_comm.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((mult x) y) ((mult y) x)
+
+theorem ishprop_iscommutativering.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> El (isProp.{u} ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg))
+
+def iscommutativemonoid_mult_iscommutativering.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (C : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> El (((IsCommutativeMonoid.{u} A) mult) o)
+
+theorem cring_mult_interchange.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (C : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (a : El A) -> Pi (b : El A) -> Pi (c : El A) -> Pi (d : El A) -> PathP (_. El A) ((mult ((mult a) b)) ((mult c) d)) ((mult ((mult a) c)) ((mult b) d))
+
+def IsIntegralDomain.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> U u
+
+def IsIntegralDomain_mk.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (toIsCommutativeRing : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (intdom_nontrivial : Pi (_ : PathP (_. El A) o z) -> Empty) -> Pi (intdom_zero_product : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : PathP (_. El A) ((mult x) y) z) -> Trunc (Sum (PathP (_. El A) x z) (PathP (_. El A) y z))) -> El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)
+
+def IsIntegralDomain_toIsCommutativeRing.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)
+
+def IsIntegralDomain_intdom_nontrivial.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (_ : PathP (_. El A) o z) -> Empty
+
+def IsIntegralDomain_intdom_zero_product.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : PathP (_. El A) ((mult x) y) z) -> Trunc (Sum (PathP (_. El A) x z) (PathP (_. El A) y z))
+
+theorem ishprop_isintegraldomain.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> El (isProp.{u} ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg))
+
+theorem intdom_mult_cancel_l.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (D : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (a : El A) -> Pi (b : El A) -> Pi (nx : Pi (_ : PathP (_. El A) x z) -> Empty) -> Pi (e : PathP (_. El A) ((mult x) a) ((mult x) b)) -> PathP (_. El A) a b
+
+theorem intdom_mult_cancel_r.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (D : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (a : El A) -> Pi (b : El A) -> Pi (nx : Pi (_ : PathP (_. El A) x z) -> Empty) -> Pi (e : PathP (_. El A) ((mult a) x) ((mult b) x)) -> PathP (_. El A) a b
+
+theorem intdom_zero_product_l.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (D : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (nx : Pi (_ : PathP (_. El A) x z) -> Empty) -> Pi (p : PathP (_. El A) ((mult x) y) z) -> PathP (_. El A) y z
+
+theorem intdom_zero_product_r.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (D : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (ny : Pi (_ : PathP (_. El A) y z) -> Empty) -> Pi (p : PathP (_. El A) ((mult x) y) z) -> PathP (_. El A) x z
+
+def plus_bool_or : El (Plus.{0} (cBool 0))
+
+def mult_bool_and : El (Mult.{0} (cBool 0))
+
+def zero_bool_false : El (Zero.{0} (cBool 0))
+
+def one_bool_true : El (One.{0} (cBool 0))
+
+theorem issemiring_bool_or_and : El (((((IsSemiRing.{0} (cBool 0)) plus_bool_or) mult_bool_and) zero_bool_false) one_bool_true)
+
+def plus_bool_xor : El (Plus.{0} (cBool 0))
+
+def mult_bool_and_prime : El (Mult.{0} (cBool 0))
+
+def zero_bool : El (Zero.{0} (cBool 0))
+
+def one_bool : El (One.{0} (cBool 0))
+
+def neg_bool : El (Neg.{0} (cBool 0))
+
+def iscommutativering_bool : El ((((((IsCommutativeRing.{0} (cBool 0)) plus_bool_xor) mult_bool_and_prime) zero_bool) one_bool) neg_bool)
+
+def isintegraldomain_bool : El ((((((IsIntegralDomain.{0} (cBool 0)) plus_bool_xor) mult_bool_and_prime) zero_bool) one_bool) neg_bool)
+
+theorem bool_ring_neg_one : PathP (_. El (cBool 0)) (neg_bool true) true

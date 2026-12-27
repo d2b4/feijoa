@@ -1,6 +1,6 @@
 # Library ledger
 
-One row per module under `lib/` (conventions in [README.md](README.md)). `scripts/verify_lib.py` (`bash scripts/verify-lib.sh`) requires exactly one row per module, a filled `Reviewed` column, and a matching kernel-checked `V1` statement snapshot under `lib/statements/` (regenerated with `--update-statements`); the other columns are for the pilot report. Line counts exclude blank and comment lines; `ms/decl` is the gate's measurement, best of three (`python3 scripts/verify_lib.py --bench`) unless the row says otherwise; `Defects` names entries in [docs/capability-map.md §4](../docs/capability-map.md#4-open-defects).
+One row per module under `lib/` (conventions in [README.md](README.md)). `scripts/verify_lib.py` (`bash scripts/verify-lib.sh`) requires exactly one row per module, a filled `Reviewed` column, and reviewed statement text that matches what the module prints under `lib/statements/` (regenerated with `--update-statements`); the other columns are for the pilot report. Line counts exclude blank and comment lines; `ms/decl` is the gate's measurement, best of three (`python3 scripts/verify_lib.py --bench`) unless the row says otherwise; `Defects` names entries in [docs/capability-map.md §4](../docs/capability-map.md#4-open-defects).
 
 | Module | Origin | Upstream source | License | Rocq lines | Feijoa lines | Decls | ms/decl | Defects | Reviewed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

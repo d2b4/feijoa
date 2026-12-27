@@ -1,0 +1,58 @@
+-- Statements of Numbers.CutsModel as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Numbers.CutsModel
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.LatticeOfOrder
+import Hierarchy.ConstructiveField
+import Hierarchy.ConstructiveOrderedField
+import Hierarchy.ClassicalOrderedField
+import Hierarchy.CompleteField
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.Cuts
+import Numbers.CutsAdd
+import Numbers.CutsMult
+import Numbers.CutsOrder
+import Numbers.CutsOrderAlg
+import Numbers.CutsRing
+import Numbers.CutsApart
+import Numbers.CutsApartRing
+import Numbers.CutsMinMax
+import Numbers.CutsInv
+import Numbers.CutsConstructiveField
+import Numbers.CutsField
+import Numbers.CutsComplete
+
+def excluded_middle_lower : Pi (lem : El ExcludedMiddle.{1}) -> El ExcludedMiddle.{0}
+
+def isarchimedeanfield_cut_lt_or_eq : Pi (lem : El ExcludedMiddle.{1}) -> El (((((((((IsArchimedeanField.{1, 1, 0} (cSigma (lower : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (upper : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (cut_lower_inhabited : cTrunc (cSigma (q : Numbers.Rationals.Q) * fst (lower q))) * cSigma (cut_upper_inhabited : cTrunc (cSigma (r : Numbers.Rationals.Q) * fst (upper r))) * cSigma (cut_lower_rounded : cPi (q : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (lower q)) -> cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) * cPi (_ : cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) -> fst (lower q)) * cSigma (cut_upper_rounded : cPi (r : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (upper r)) -> cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) * cPi (_ : cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) -> fst (upper r)) * cSigma (cut_disjoint : cPi (q : Numbers.Rationals.Q) -> cPi (_ : fst (lower q)) -> cPi (_ : fst (upper q)) -> cEmpty 1) * cPi (q : Numbers.Rationals.Q) -> cPi (r : Numbers.Rationals.Q) -> cPi (_ : (Numbers.RationalsOrder.lt_Q q) r) -> cTrunc (cSum (fst (lower q)) (fst (upper r))))) plus_cut) mult_cut) zero_cut) one_cut) neg_cut) (inv_cut (excluded_middle_lower lem))) ((lt_or_eq.{1, 0} (cSigma (lower : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (upper : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (cut_lower_inhabited : cTrunc (cSigma (q : Numbers.Rationals.Q) * fst (lower q))) * cSigma (cut_upper_inhabited : cTrunc (cSigma (r : Numbers.Rationals.Q) * fst (upper r))) * cSigma (cut_lower_rounded : cPi (q : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (lower q)) -> cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) * cPi (_ : cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) -> fst (lower q)) * cSigma (cut_upper_rounded : cPi (r : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (upper r)) -> cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) * cPi (_ : cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) -> fst (upper r)) * cSigma (cut_disjoint : cPi (q : Numbers.Rationals.Q) -> cPi (_ : fst (lower q)) -> cPi (_ : fst (upper q)) -> cEmpty 1) * cPi (q : Numbers.Rationals.Q) -> cPi (r : Numbers.Rationals.Q) -> cPi (_ : (Numbers.RationalsOrder.lt_Q q) r) -> cTrunc (cSum (fst (lower q)) (fst (upper r))))) lt_cut)) lt_cut)
+
+theorem cut_lt_or_eq_refl : El ((((lt_or_eq.{1, 0} (cSigma (lower : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (upper : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (cut_lower_inhabited : cTrunc (cSigma (q : Numbers.Rationals.Q) * fst (lower q))) * cSigma (cut_upper_inhabited : cTrunc (cSigma (r : Numbers.Rationals.Q) * fst (upper r))) * cSigma (cut_lower_rounded : cPi (q : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (lower q)) -> cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) * cPi (_ : cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) -> fst (lower q)) * cSigma (cut_upper_rounded : cPi (r : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (upper r)) -> cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) * cPi (_ : cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) -> fst (upper r)) * cSigma (cut_disjoint : cPi (q : Numbers.Rationals.Q) -> cPi (_ : fst (lower q)) -> cPi (_ : fst (upper q)) -> cEmpty 1) * cPi (q : Numbers.Rationals.Q) -> cPi (r : Numbers.Rationals.Q) -> cPi (_ : (Numbers.RationalsOrder.lt_Q q) r) -> cTrunc (cSum (fst (lower q)) (fst (upper r))))) lt_cut) zero_cut) zero_cut)
+
+def cut_complete_pred : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (_ : Trunc (Sigma (m : El Cut) * El ((((is_upper_bound_pred.{1, 0, 0} (cSigma (lower : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (upper : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (cut_lower_inhabited : cTrunc (cSigma (q : Numbers.Rationals.Q) * fst (lower q))) * cSigma (cut_upper_inhabited : cTrunc (cSigma (r : Numbers.Rationals.Q) * fst (upper r))) * cSigma (cut_lower_rounded : cPi (q : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (lower q)) -> cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) * cPi (_ : cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) -> fst (lower q)) * cSigma (cut_upper_rounded : cPi (r : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (upper r)) -> cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) * cPi (_ : cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) -> fst (upper r)) * cSigma (cut_disjoint : cPi (q : Numbers.Rationals.Q) -> cPi (_ : fst (lower q)) -> cPi (_ : fst (upper q)) -> cEmpty 1) * cPi (q : Numbers.Rationals.Q) -> cPi (r : Numbers.Rationals.Q) -> cPi (_ : (Numbers.RationalsOrder.lt_Q q) r) -> cTrunc (cSum (fst (lower q)) (fst (upper r))))) le_cut) E) m))) -> Pi (_ : Trunc (Sigma (x : El Cut) * El (fst (E x)))) -> Sigma (m : El Cut) * El ((((is_lub_pred.{1, 0, 0} (cSigma (lower : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (upper : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (cut_lower_inhabited : cTrunc (cSigma (q : Numbers.Rationals.Q) * fst (lower q))) * cSigma (cut_upper_inhabited : cTrunc (cSigma (r : Numbers.Rationals.Q) * fst (upper r))) * cSigma (cut_lower_rounded : cPi (q : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (lower q)) -> cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) * cPi (_ : cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) -> fst (lower q)) * cSigma (cut_upper_rounded : cPi (r : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (upper r)) -> cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) * cPi (_ : cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) -> fst (upper r)) * cSigma (cut_disjoint : cPi (q : Numbers.Rationals.Q) -> cPi (_ : fst (lower q)) -> cPi (_ : fst (upper q)) -> cEmpty 1) * cPi (q : Numbers.Rationals.Q) -> cPi (r : Numbers.Rationals.Q) -> cPi (_ : (Numbers.RationalsOrder.lt_Q q) r) -> cTrunc (cSum (fst (lower q)) (fst (upper r))))) le_cut) E) m)
+
+def iscompletefield_cut : Pi (lem : El ExcludedMiddle.{1}) -> El (((((((((IsCompleteField.{1, 0, 0, 0} (cSigma (lower : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (upper : cPi (_ : Numbers.Rationals.Q) -> Foundations.Equiv.HProp.{0}) * cSigma (cut_lower_inhabited : cTrunc (cSigma (q : Numbers.Rationals.Q) * fst (lower q))) * cSigma (cut_upper_inhabited : cTrunc (cSigma (r : Numbers.Rationals.Q) * fst (upper r))) * cSigma (cut_lower_rounded : cPi (q : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (lower q)) -> cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) * cPi (_ : cTrunc (cSigma (r : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (lower r))) -> fst (lower q)) * cSigma (cut_upper_rounded : cPi (r : Numbers.Rationals.Q) -> cSigma (_ : cPi (_ : fst (upper r)) -> cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) * cPi (_ : cTrunc (cSigma (q : Numbers.Rationals.Q) * cSigma (_ : (Numbers.RationalsOrder.lt_Q q) r) * fst (upper q))) -> fst (upper r)) * cSigma (cut_disjoint : cPi (q : Numbers.Rationals.Q) -> cPi (_ : fst (lower q)) -> cPi (_ : fst (upper q)) -> cEmpty 1) * cPi (q : Numbers.Rationals.Q) -> cPi (r : Numbers.Rationals.Q) -> cPi (_ : (Numbers.RationalsOrder.lt_Q q) r) -> cTrunc (cSum (fst (lower q)) (fst (upper r))))) plus_cut) mult_cut) zero_cut) one_cut) neg_cut) (inv_cut (excluded_middle_lower lem))) le_cut) lt_cut)
+
+def cuts_model : Pi (lem : El ExcludedMiddle.{1}) -> El RealsModel.{1, 0, 0}
+
+theorem cuts_model_carrier : Pi (lem : El ExcludedMiddle.{1}) -> PathP (_. U 1) (Hierarchy.CompleteField.RealsModel_reals_carrier.{1, 0, 0} (cuts_model lem)) Cut
+
+theorem cuts_model_zero : Pi (lem : El ExcludedMiddle.{1}) -> PathP (_. El (Hierarchy.CompleteField.RealsModel_reals_carrier.{1, 0, 0} (cuts_model lem))) (Hierarchy.CompleteField.RealsModel_reals_zero.{1, 0, 0} (cuts_model lem)) zero_cut

@@ -1,0 +1,61 @@
+-- Statements of Hierarchy.PseudoOrderedRing as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Hierarchy.PseudoOrderedRing
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.PseudoOrder
+
+def IsPseudoOrderedRing.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> U (max u (max a (max v w)))
+
+def IsPseudoOrderedRing_mk.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (pseudo_ordered_ring_apartring : El (((((((IsApartRing.{u, a} A) plus) mult) z) o) neg) apRel)) -> Pi (pseudo_ordered_ring_order : El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)) -> Pi (pseudo_ordered_ring_plus_lt_l : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (_ : El ((lt y) z0)) -> El ((lt ((plus x) y)) ((plus x) z0))) -> Pi (pseudo_ordered_ring_mult_pos : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((lt z) x)) -> Pi (_ : El ((lt z) y)) -> El ((lt z) ((mult x) y))) -> El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)
+
+def IsPseudoOrderedRing_pseudo_ordered_ring_apartring.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> El (((((((IsApartRing.{u, a} A) plus) mult) z) o) neg) apRel)
+
+def IsPseudoOrderedRing_pseudo_ordered_ring_order.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> El ((((IsFullPseudoOrder.{u, a, v, w} A) apRel) le) lt)
+
+def IsPseudoOrderedRing_pseudo_ordered_ring_plus_lt_l.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (_ : El ((lt y) z0)) -> El ((lt ((plus x) y)) ((plus x) z0))
+
+def IsPseudoOrderedRing_pseudo_ordered_ring_mult_pos.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (self : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((lt z) x)) -> Pi (_ : El ((lt z) y)) -> El ((lt z) ((mult x) y))
+
+theorem ishprop_ispseudoorderedring.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> El (isProp.{max u (max a (max v w))} (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt))
+
+theorem pseudo_plus_lt_r.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((lt x) y)) -> El ((lt ((plus x) z0)) ((plus y) z0))
+
+theorem pseudo_plus_lt_cancel_l.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((lt ((plus x) y)) ((plus x) z0))) -> El ((lt y) z0)
+
+theorem pseudo_lt_plus_pos.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (d : El A) -> Pi (p : El ((lt z) d)) -> El ((lt x) ((plus x) d))
+
+theorem pseudo_plus_le_l.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((le y) z0)) -> El ((le ((plus x) y)) ((plus x) z0))
+
+theorem pseudo_lt_neg.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt x) y)) -> El ((lt (neg y)) (neg x))
+
+theorem pseudo_lt_neg_cancel.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : El ((lt (neg y)) (neg x))) -> El ((lt x) y)
+
+theorem pseudo_neg_pos.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (p : El ((lt x) z)) -> El ((lt z) (neg x))
+
+theorem pseudo_pos_neg.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (p : El ((lt z) x)) -> El ((lt (neg x)) z)
+
+theorem pseudo_lt_minus_pos.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((lt x) y)) -> El ((lt z) ((plus y) (neg x)))) * Pi (_ : El ((lt z) ((plus y) (neg x)))) -> El ((lt x) y)
+
+theorem pseudo_mult_lt_l.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((lt z) x)) -> Pi (q : El ((lt y) z0)) -> El ((lt ((mult x) y)) ((mult x) z0))
+
+theorem pseudo_mult_lt_r.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> Pi (p : El ((lt z) x)) -> Pi (q : El ((lt y) z0)) -> El ((lt ((mult y) x)) ((mult z0) x))
+
+theorem pos_of_apart_nonneg.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (d : El ((apRel x) z)) -> Pi (h : El ((le z) x)) -> El ((lt z) x)
+
+theorem pseudo_mult_nonneg.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (hx : El ((le z) x)) -> Pi (hy : El ((le z) y)) -> El ((le z) ((mult x) y))
+
+theorem pseudo_square_nonneg.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (x : El A) -> El ((le z) ((mult x) x))
+
+theorem pseudo_zero_le_one.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> El ((le z) o)
+
+theorem pseudo_zero_lt_one.{u, a, v, w} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, a} A)) -> Pi (le : El (Le.{u, v} A)) -> Pi (lt : El (Lt.{u, w} A)) -> Pi (PR : El (((((((((IsPseudoOrderedRing.{u, a, v, w} A) plus) mult) z) o) neg) apRel) le) lt)) -> Pi (h : El ((apRel o) z)) -> El ((lt z) o)

@@ -1,0 +1,38 @@
+-- Statements of Numbers.NatArithmetic as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Numbers.NatArithmetic
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+theorem nataddsub_comm_ineq_lemma : Pi (n : Nat) -> Pi (m : Nat) -> El ((leq ((sub (succ n)) m)) (succ ((sub n) m)))
+
+theorem nataddsub_comm_ineq : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> El ((leq ((sub ((add n) k)) m)) ((add ((sub n) m)) k))
+
+theorem i_lt_n_sum_m : Pi (n : Nat) -> Pi (m : Nat) -> Pi (i : Nat) -> Pi (_ : El ((lt i) ((sub n) m))) -> El ((leq m) n)
+
+theorem predeqminus1 : Pi (n : Nat) -> PathP (_. Nat) ((sub n) 1) (pred n)
+
+theorem pred_equiv : Pi (k : Nat) -> Pi (n : Nat) -> Pi (_ : El ((lt k) n)) -> El ((lt k) (succ (pred n)))
+
+theorem n_leq_pred_Sn : Pi (n : Nat) -> El ((leq n) (succ (pred n)))
+
+theorem leq_implies_pred_lt : Pi (i : Nat) -> Pi (n : Nat) -> Pi (k : Nat) -> Pi (_ : El ((lt i) n)) -> Pi (_ : El ((leq n) k)) -> El ((lt (pred n)) k)
+
+theorem pred_lt_implies_leq : Pi (n : Nat) -> Pi (k : Nat) -> Pi (_ : El ((lt (pred n)) k)) -> El ((leq n) k)
+
+theorem lt_implies_pred_geq : Pi (i : Nat) -> Pi (j : Nat) -> Pi (_ : El ((lt i) j)) -> El ((leq i) (pred j))
+
+theorem j_geq_0_lt_implies_pred_geq : Pi (i : Nat) -> Pi (j : Nat) -> Pi (k : Nat) -> Pi (_ : El ((lt i) j)) -> Pi (_ : El ((leq (succ k)) j)) -> El ((leq k) (pred j))
+
+theorem pred_gt_implies_lt : Pi (i : Nat) -> Pi (j : Nat) -> Pi (_ : El ((lt i) (pred j))) -> El ((lt (succ i)) j)
+
+theorem pred_preserves_lt_cases : Pi (n : Nat) -> Pi (i : Nat) -> Pi (_ : El ((lt i) n)) -> Pi (m : Nat) -> Pi (_ : El ((lt n) m)) -> El ((lt (pred n)) (pred m))
+
+theorem pred_preserves_lt : Pi (i : Nat) -> Pi (n : Nat) -> Pi (p : El ((lt i) n)) -> Pi (m : Nat) -> Pi (_ : El ((lt n) m)) -> El ((lt (pred n)) (pred m))
+
+theorem sub_less_strict : Pi (n : Nat) -> Pi (k : Nat) -> Pi (_ : El ((lt zero) n)) -> Pi (_ : El ((lt zero) k)) -> El ((lt ((sub n) k)) n)
+
+theorem n_leq_m_n_leq_plus_m_k : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> Pi (_ : El ((leq n) m)) -> El ((leq n) ((add m) k))
+
+theorem ineq_sub_prime : Pi (n : Nat) -> Pi (k : Nat) -> Pi (_ : El ((lt k) n)) -> PathP (_. Nat) ((sub n) k) (succ ((sub n) (succ k)))

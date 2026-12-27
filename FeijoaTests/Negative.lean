@@ -626,7 +626,7 @@ example (fuel : Nat) :
 
 -- Finding 2 (`Conditional.witness`): an axiom appearing only inside an erased `PathP` field
 -- appears in `Conditional.witness`'s checked assumption ledger `[0]` (while `Conditional.clean`
--- has `[]`), so `Feijoa.CLI.extractFromFiles` rejects it by default (`ENTRY_HAS_ASSUMPTIONS`,
+-- has `[]`), so `feijoa extract` rejects it by default (`ENTRY_HAS_ASSUMPTIONS`,
 -- exercised end-to-end in `tests/extraction.sh`).
 private def condCharSrc : List Char :=
   String.toList

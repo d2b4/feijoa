@@ -1,0 +1,42 @@
+-- Statements of Numbers.CutsComplete as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Numbers.CutsComplete
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.Cuts
+import Numbers.CutsOrder
+
+def decide_prop.{u} : Pi (lem : El ExcludedMiddle.{u}) -> Pi (P : U u) -> Pi (hP : El (isProp.{u} P)) -> El HProp.{0}
+
+theorem decide_prop_in.{u} : Pi (lem : El ExcludedMiddle.{u}) -> Pi (P : U u) -> Pi (hP : El (isProp.{u} P)) -> Pi (_ : El P) -> El (fst (((decide_prop.{u} lem) P) hP))
+
+theorem decide_prop_out.{u} : Pi (lem : El ExcludedMiddle.{u}) -> Pi (P : U u) -> Pi (hP : El (isProp.{u} P)) -> Pi (_ : El (fst (((decide_prop.{u} lem) P) hP))) -> El P
+
+def is_upper_bound_cut : Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (m : El Cut) -> U 1
+
+def is_lub_cut : Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (m : El Cut) -> U 1
+
+def lub_lower : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (q : El Q) -> El HProp.{0}
+
+def lub_upper : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (r : El Q) -> El HProp.{0}
+
+def lub_cut : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (hb : Trunc (Sigma (m : El Cut) * El ((is_upper_bound_cut E) m))) -> Pi (hi : Trunc (Sigma (x : El Cut) * El (fst (E x)))) -> El Cut
+
+theorem lub_cut_is_lub : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (hb : Trunc (Sigma (m : El Cut) * El ((is_upper_bound_cut E) m))) -> Pi (hi : Trunc (Sigma (x : El Cut) * El (fst (E x)))) -> El ((is_lub_cut E) ((((lub_cut lem) E) hb) hi))
+
+theorem cut_completeness : Pi (lem : El ExcludedMiddle.{1}) -> Pi (E : Pi (_ : El Cut) -> El HProp.{0}) -> Pi (_ : Trunc (Sigma (m : El Cut) * El ((is_upper_bound_cut E) m))) -> Pi (_ : Trunc (Sigma (x : El Cut) * El (fst (E x)))) -> Sigma (m : El Cut) * El ((is_lub_cut E) m)
+
+theorem decide_prop_unit.{u} : Pi (lem : El ExcludedMiddle.{u}) -> El (fst (((decide_prop.{u} lem) (cUnit u)) isPropUnit))

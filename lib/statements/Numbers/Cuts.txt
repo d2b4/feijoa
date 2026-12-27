@@ -1,0 +1,69 @@
+-- Statements of Numbers.Cuts as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Numbers.Cuts
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+
+def Cut : U 1
+
+def Cut_mk : Pi (lower : Pi (_ : El Q) -> El HProp.{0}) -> Pi (upper : Pi (_ : El Q) -> El HProp.{0}) -> Pi (cut_lower_inhabited : Trunc (Sigma (q : El Q) * El (fst (lower q)))) -> Pi (cut_upper_inhabited : Trunc (Sigma (r : El Q) * El (fst (upper r)))) -> Pi (cut_lower_rounded : Pi (q : El Q) -> Sigma (_ : Pi (_ : El (fst (lower q))) -> Trunc (Sigma (r : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (lower r)))) * Pi (_ : Trunc (Sigma (r : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (lower r)))) -> El (fst (lower q))) -> Pi (cut_upper_rounded : Pi (r : El Q) -> Sigma (_ : Pi (_ : El (fst (upper r))) -> Trunc (Sigma (q : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (upper q)))) * Pi (_ : Trunc (Sigma (q : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst (upper q)))) -> El (fst (upper r))) -> Pi (cut_disjoint : Pi (q : El Q) -> Pi (_ : El (fst (lower q))) -> Pi (_ : El (fst (upper q))) -> Empty) -> Pi (cut_located : Pi (q : El Q) -> Pi (r : El Q) -> Pi (_ : El ((lt_Q q) r)) -> Trunc (Sum (El (fst (lower q))) (El (fst (upper r))))) -> El Cut
+
+def Cut_lower : Pi (self : El Cut) -> Pi (_ : El Q) -> El HProp.{0}
+
+def Cut_upper : Pi (self : El Cut) -> Pi (_ : El Q) -> El HProp.{0}
+
+def Cut_cut_lower_inhabited : Pi (self : El Cut) -> Trunc (Sigma (q : El Q) * El (fst ((fst self) q)))
+
+def Cut_cut_upper_inhabited : Pi (self : El Cut) -> Trunc (Sigma (r : El Q) * El (fst ((fst (snd self)) r)))
+
+def Cut_cut_lower_rounded : Pi (self : El Cut) -> Pi (q : El Q) -> Sigma (_ : Pi (_ : El (fst ((fst self) q))) -> Trunc (Sigma (r : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst ((fst self) r)))) * Pi (_ : Trunc (Sigma (r : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst ((fst self) r)))) -> El (fst ((fst self) q))
+
+def Cut_cut_upper_rounded : Pi (self : El Cut) -> Pi (r : El Q) -> Sigma (_ : Pi (_ : El (fst ((fst (snd self)) r))) -> Trunc (Sigma (q : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst ((fst (snd self)) q)))) * Pi (_ : Trunc (Sigma (q : El Q) * Sigma (_ : El ((lt_Q q) r)) * El (fst ((fst (snd self)) q)))) -> El (fst ((fst (snd self)) r))
+
+def Cut_cut_disjoint : Pi (self : El Cut) -> Pi (q : El Q) -> Pi (_ : El (fst ((fst self) q))) -> Pi (_ : El (fst ((fst (snd self)) q))) -> Empty
+
+def Cut_cut_located : Pi (self : El Cut) -> Pi (q : El Q) -> Pi (r : El Q) -> Pi (_ : El ((lt_Q q) r)) -> Trunc (Sum (El (fst ((fst self) q))) (El (fst ((fst (snd self)) r))))
+
+theorem lower_down : Pi (x : El Cut) -> Pi (q : El Q) -> Pi (r : El Q) -> Pi (_ : El ((lt_Q q) r)) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower x) r))) -> El (fst ((Numbers.Cuts.Cut_lower x) q))
+
+theorem upper_up : Pi (x : El Cut) -> Pi (q : El Q) -> Pi (r : El Q) -> Pi (_ : El ((lt_Q q) r)) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper x) q))) -> El (fst ((Numbers.Cuts.Cut_upper x) r))
+
+theorem lower_lt_upper : Pi (x : El Cut) -> Pi (q : El Q) -> Pi (r : El Q) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower x) q))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper x) r))) -> El ((lt_Q q) r)
+
+def CutRest : Pi (L : Pi (_ : El Q) -> El HProp.{0}) -> Pi (R : Pi (_ : El Q) -> El HProp.{0}) -> U 0
+
+theorem ishprop_cutrest : Pi (L : Pi (_ : El Q) -> El HProp.{0}) -> Pi (R : Pi (_ : El Q) -> El HProp.{0}) -> El (isProp.{0} ((CutRest L) R))
+
+theorem path_cut : Pi (x : El Cut) -> Pi (y : El Cut) -> Pi (_ : Pi (q : El Q) -> Sigma (_ : Pi (_ : El (fst ((Numbers.Cuts.Cut_lower x) q))) -> El (fst ((Numbers.Cuts.Cut_lower y) q))) * Pi (_ : El (fst ((Numbers.Cuts.Cut_lower y) q))) -> El (fst ((Numbers.Cuts.Cut_lower x) q))) -> Pi (_ : Pi (q : El Q) -> Sigma (_ : Pi (_ : El (fst ((Numbers.Cuts.Cut_upper x) q))) -> El (fst ((Numbers.Cuts.Cut_upper y) q))) * Pi (_ : El (fst ((Numbers.Cuts.Cut_upper y) q))) -> El (fst ((Numbers.Cuts.Cut_upper x) q))) -> PathP (_. El Cut) x y
+
+def issig_cut : El ((Equiv.{1, 1} (cSigma (L : cPi (_ : Q) -> HProp.{0}) * cSigma (R : cPi (_ : Q) -> HProp.{0}) * cSigma (_ : cTrunc (cSigma (q : Q) * fst (L q))) * cSigma (_ : cTrunc (cSigma (r : Q) * fst (R r))) * cSigma (_ : cPi (q : Q) -> cSigma (_ : cPi (_ : fst (L q)) -> cTrunc (cSigma (r : Q) * cSigma (_ : (lt_Q q) r) * fst (L r))) * cPi (_ : cTrunc (cSigma (r : Q) * cSigma (_ : (lt_Q q) r) * fst (L r))) -> fst (L q)) * cSigma (_ : cPi (r : Q) -> cSigma (_ : cPi (_ : fst (R r)) -> cTrunc (cSigma (q : Q) * cSigma (_ : (lt_Q q) r) * fst (R q))) * cPi (_ : cTrunc (cSigma (q : Q) * cSigma (_ : (lt_Q q) r) * fst (R q))) -> fst (R r)) * cSigma (_ : cPi (q : Q) -> cPi (_ : fst (L q)) -> cPi (_ : fst (R q)) -> cEmpty 1) * cPi (q : Q) -> cPi (r : Q) -> cPi (_ : (lt_Q q) r) -> cTrunc (cSum (fst (L q)) (fst (R r))))) Cut)
+
+def cut_iff : Pi (x : El Cut) -> Pi (y : El Cut) -> U 0
+
+theorem ishset_cut : El (isSet.{1} Cut)
+
+theorem Q_lt_minus_one : Pi (q : El Q) -> El ((lt_Q ((plus_Q q) (neg_Q one_Q))) q)
+
+theorem Q_lt_plus_one : Pi (q : El Q) -> El ((lt_Q q) ((plus_Q q) one_Q))
+
+def Q_cut : Pi (t : El Q) -> El Cut
+
+theorem Q_cut_lower_zero : El (fst ((Numbers.Cuts.Cut_lower (Q_cut one_Q)) zero_Q))
+
+theorem Q_cut_upper_zero : El (fst ((Numbers.Cuts.Cut_upper (Q_cut zero_Q)) one_Q))
+
+theorem Q_cut_lower_lt_upper : Pi (q : El Q) -> Pi (s : El Q) -> Pi (r : El Q) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_lower (Q_cut q)) s))) -> Pi (_ : El (fst ((Numbers.Cuts.Cut_upper (Q_cut q)) r))) -> El ((lt_Q s) r)

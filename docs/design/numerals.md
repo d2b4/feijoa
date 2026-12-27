@@ -35,7 +35,7 @@ From issue #9:
 
 1. Decimal literals in source, in both front ends and in `--emit-v1` output.
 2. A compact core representation: a literal is one node whatever its value, so terms, the
-   `.fjc` cache and diagnostics do not grow with the value.
+   printed core and diagnostics do not grow with the value.
 3. Arithmetic on literals bounded by something other than the size of the result:
    `nat_pow 2 10 = 1024` and the full `nat_pow_example` check at the default fuel.
 4. Kernel soundness and extraction adequacy are not weakened. Every theorem pinned in
@@ -261,7 +261,7 @@ a keyword or sit inside `.{…}`. So every previously accepted program parses to
 and `0`/`1` keep their meaning in those slots. A digit after an application spine was a parse
 error before; now it is an argument. Cofibrations hold dimensions too (`[i = 0 -> …]`), inside
 their own brackets. The verified parser's soundness theorem (`ParsesTokens`
-against the independent grammar in `Feijoa/Frontend/Grammar.lean`) gains the case.
+against the independent grammar of the core parser, removed 2026-12-27) gains the case.
 
 `SExpr.natLit n` resolves to `Tm.natLit n`. The printers (`--emit-v1`, diagnostics, goals)
 print a literal in decimal and leave `succ` chains as written.
@@ -296,7 +296,7 @@ print a literal in decimal and leave `succ` chains as written.
   recursive result over `2000000`; `coe` at `Nat` on `2000`; defined functions over literals
   (`mul 500 0`, `nat_pow 1 300`, `mul 32 32 = nat_pow 2 10`, `add 1500000 1`,
   `nat_pow 2 64`), and a literal argument against an expensive one under a function that
-  ignores it; `p @ 0`, `p @ 1`, `U 0` and `.{0}` unchanged, in `V2` and in the `--v1-strict`
+  ignores it; `p @ 0`, `p @ 1`, `U 0` and `.{0}` unchanged, in `V2` and in the (since removed) `--v1-strict`
   recheck; `2n` rejected as `UNEXPECTED_CHAR`; and a recursion that inspects its recursive
   result past `litBudget`, reported as `OUT_OF_FUEL` at the default fuel and accepted with more
   fuel.
@@ -309,7 +309,7 @@ print a literal in decimal and leave `succ` chains as written.
   `V1` lexer's token boundary (`Negative.lean`); acceptance, rejection, the dimension and level
   slots, a validator pair whose `V1` statement writes `succ 2` for the source's `3`, and the `V2`
   lexer's token boundary (`V2.lean` §48). The `V1` parser's slots are exercised by the
-  `--v1-strict` recheck of the emitted file in `tests/boundaries.sh`.
+  check of the printed literals in `tests/boundaries.sh`.
 - `Feijoa/Audit.lean`: `evalNatLit_sound` and `evalNatLit_mono` join the pins, and every
   existing pin keeps its statement.
 

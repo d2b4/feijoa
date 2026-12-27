@@ -1,0 +1,90 @@
+-- Statements of Hierarchy.Monoid as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Hierarchy.Monoid
+
+import Foundations.Prelude
+import Foundations.Equiv
+
+def IsSemiGroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> U u
+
+def IsSemiGroup_mk.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (sg_set : El (isSet.{u} A)) -> Pi (sg_assoc : Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> PathP (_. El A) ((op x) ((op y) z)) ((op ((op x) y)) z)) -> El ((IsSemiGroup.{u} A) op)
+
+def IsSemiGroup_sg_set.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (self : El ((IsSemiGroup.{u} A) op)) -> El (isSet.{u} A)
+
+def IsSemiGroup_sg_assoc.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (self : El ((IsSemiGroup.{u} A) op)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> PathP (_. El A) ((op x) ((op y) z)) ((op ((op x) y)) z)
+
+def IsCommutativeSemiGroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> U u
+
+def IsCommutativeSemiGroup_mk.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (toIsSemiGroup : El ((IsSemiGroup.{u} A) op)) -> Pi (comsg_comm : Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x)) -> El ((IsCommutativeSemiGroup.{u} A) op)
+
+def IsCommutativeSemiGroup_toIsSemiGroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (self : El ((IsCommutativeSemiGroup.{u} A) op)) -> El ((IsSemiGroup.{u} A) op)
+
+def IsCommutativeSemiGroup_comsg_comm.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (self : El ((IsCommutativeSemiGroup.{u} A) op)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x)
+
+theorem ishprop_issemigroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> El (isProp.{u} ((IsSemiGroup.{u} A) op))
+
+theorem ishprop_iscommutativesemigroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> El (isProp.{u} ((IsCommutativeSemiGroup.{u} A) op))
+
+def IsMonoid.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> U u
+
+def IsMonoid_mk.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (toIsSemiGroup : El ((IsSemiGroup.{u} A) op)) -> Pi (monoid_unit_l : Pi (x : El A) -> PathP (_. El A) ((op unit) x) x) -> Pi (monoid_unit_r : Pi (x : El A) -> PathP (_. El A) ((op x) unit) x) -> El (((IsMonoid.{u} A) op) unit)
+
+def IsMonoid_toIsSemiGroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (self : El (((IsMonoid.{u} A) op) unit)) -> El ((IsSemiGroup.{u} A) op)
+
+def IsMonoid_monoid_unit_l.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (self : El (((IsMonoid.{u} A) op) unit)) -> Pi (x : El A) -> PathP (_. El A) ((op unit) x) x
+
+def IsMonoid_monoid_unit_r.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (self : El (((IsMonoid.{u} A) op) unit)) -> Pi (x : El A) -> PathP (_. El A) ((op x) unit) x
+
+def IsCommutativeMonoid.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> U u
+
+def IsCommutativeMonoid_mk.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (toIsMonoid : El (((IsMonoid.{u} A) op) unit)) -> Pi (commonoid_comm : Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x)) -> El (((IsCommutativeMonoid.{u} A) op) unit)
+
+def IsCommutativeMonoid_toIsMonoid.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (self : El (((IsCommutativeMonoid.{u} A) op) unit)) -> El (((IsMonoid.{u} A) op) unit)
+
+def IsCommutativeMonoid_commonoid_comm.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (self : El (((IsCommutativeMonoid.{u} A) op) unit)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x)
+
+theorem ishprop_ismonoid.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> El (isProp.{u} (((IsMonoid.{u} A) op) unit))
+
+theorem ishprop_iscommutativemonoid.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> El (isProp.{u} (((IsCommutativeMonoid.{u} A) op) unit))
+
+def iscommutativesemigroup_iscommutativemonoid.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (M : El (((IsCommutativeMonoid.{u} A) op) unit)) -> El ((IsCommutativeSemiGroup.{u} A) op)
+
+theorem monoid_unit_unique.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (M : El (((IsMonoid.{u} A) op) unit)) -> Pi (e : El A) -> Pi (l : Pi (x : El A) -> PathP (_. El A) ((op e) x) x) -> Pi (r : Pi (x : El A) -> PathP (_. El A) ((op x) e) x) -> PathP (_. El A) e unit
+
+theorem commonoid_left_comm.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (M : El (((IsCommutativeMonoid.{u} A) op) unit)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> PathP (_. El A) ((op x) ((op y) z)) ((op y) ((op x) z))
+
+theorem commonoid_interchange.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (M : El (((IsCommutativeMonoid.{u} A) op) unit)) -> Pi (a : El A) -> Pi (b : El A) -> Pi (c : El A) -> Pi (d : El A) -> PathP (_. El A) ((op ((op a) b)) ((op c) d)) ((op ((op a) c)) ((op b) d))
+
+def IsGroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> U u
+
+def IsGroup_mk.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (toIsMonoid : El (((IsMonoid.{u} A) op) unit)) -> Pi (group_inv_l : Pi (x : El A) -> PathP (_. El A) ((op (inv x)) x) unit) -> Pi (group_inv_r : Pi (x : El A) -> PathP (_. El A) ((op x) (inv x)) unit) -> El ((((IsGroup.{u} A) op) unit) inv)
+
+def IsGroup_toIsMonoid.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (self : El ((((IsGroup.{u} A) op) unit) inv)) -> El (((IsMonoid.{u} A) op) unit)
+
+def IsGroup_group_inv_l.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (self : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> PathP (_. El A) ((op (inv x)) x) unit
+
+def IsGroup_group_inv_r.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (self : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> PathP (_. El A) ((op x) (inv x)) unit
+
+def IsAbGroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> U u
+
+def IsAbGroup_mk.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (toIsGroup : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (abgroup_comm : Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x)) -> El ((((IsAbGroup.{u} A) op) unit) inv)
+
+def IsAbGroup_toIsGroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (self : El ((((IsAbGroup.{u} A) op) unit) inv)) -> El ((((IsGroup.{u} A) op) unit) inv)
+
+def IsAbGroup_abgroup_comm.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (self : El ((((IsAbGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x)
+
+theorem ishprop_isgroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> El (isProp.{u} ((((IsGroup.{u} A) op) unit) inv))
+
+theorem ishprop_isabgroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> El (isProp.{u} ((((IsAbGroup.{u} A) op) unit) inv))
+
+def iscommutativemonoid_isabgroup.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsAbGroup.{u} A) op) unit) inv)) -> El (((IsCommutativeMonoid.{u} A) op) unit)
+
+def xorb : Pi (a : Bool) -> Pi (b : Bool) -> Bool
+
+theorem iscommutativemonoid_orb : El (((IsCommutativeMonoid.{0} (cBool 0)) orb) false)
+
+theorem iscommutativemonoid_andb : El (((IsCommutativeMonoid.{0} (cBool 0)) andb) true)
+
+def isabgroup_xorb : El ((((IsAbGroup.{0} (cBool 0)) xorb) false) (fun (b : El (cBool 0)) => b))
+
+theorem xorb_true_true : PathP (_. Bool) ((xorb true) true) false

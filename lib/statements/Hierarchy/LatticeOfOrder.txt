@@ -1,0 +1,56 @@
+-- Statements of Hierarchy.LatticeOfOrder as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Hierarchy.LatticeOfOrder
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Lattice
+
+def IsLatticeOrder.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> U (max u v)
+
+def IsLatticeOrder_mk.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (lattice_order_partial : El ((IsPartialOrder.{u, v} A) le)) -> Pi (meet_lb_l : Pi (x : El A) -> Pi (y : El A) -> El ((le ((meet x) y)) x)) -> Pi (meet_lb_r : Pi (x : El A) -> Pi (y : El A) -> El ((le ((meet x) y)) y)) -> Pi (meet_glb : Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (_ : El ((le z) x)) -> Pi (_ : El ((le z) y)) -> El ((le z) ((meet x) y))) -> Pi (join_ub_l : Pi (x : El A) -> Pi (y : El A) -> El ((le x) ((join x) y))) -> Pi (join_ub_r : Pi (x : El A) -> Pi (y : El A) -> El ((le y) ((join x) y))) -> Pi (join_lub : Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (_ : El ((le x) z)) -> Pi (_ : El ((le y) z)) -> El ((le ((join x) y)) z)) -> El ((((IsLatticeOrder.{u, v} A) le) meet) join)
+
+def IsLatticeOrder_lattice_order_partial.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (self : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> El ((IsPartialOrder.{u, v} A) le)
+
+def IsLatticeOrder_meet_lb_l.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (self : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> El ((le ((meet x) y)) x)
+
+def IsLatticeOrder_meet_lb_r.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (self : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> El ((le ((meet x) y)) y)
+
+def IsLatticeOrder_meet_glb.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (self : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (_ : El ((le z) x)) -> Pi (_ : El ((le z) y)) -> El ((le z) ((meet x) y))
+
+def IsLatticeOrder_join_ub_l.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (self : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> El ((le x) ((join x) y))
+
+def IsLatticeOrder_join_ub_r.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (self : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> El ((le y) ((join x) y))
+
+def IsLatticeOrder_join_lub.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (self : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (_ : El ((le x) z)) -> Pi (_ : El ((le y) z)) -> El ((le ((join x) y)) z)
+
+theorem ishprop_islatticeorder.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> El (isProp.{max u v} ((((IsLatticeOrder.{u, v} A) le) meet) join))
+
+theorem lo_meet_assoc.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (LO : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> PathP (_. El A) ((meet x) ((meet y) z)) ((meet ((meet x) y)) z)
+
+theorem lo_meet_comm.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (LO : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((meet x) y) ((meet y) x)
+
+theorem lo_join_assoc.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (LO : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> PathP (_. El A) ((join x) ((join y) z)) ((join ((join x) y)) z)
+
+theorem lo_join_comm.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (LO : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((join x) y) ((join y) x)
+
+theorem lo_meet_absorb.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (LO : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((meet x) ((join x) y)) x
+
+theorem lo_join_absorb.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (LO : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((join x) ((meet x) y)) x
+
+def islattice_latticeorder.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (LO : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> El (((IsLattice.{u} A) meet) join)
+
+theorem lo_le_iff_meet.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (LO : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((le x) y)) -> PathP (_. El A) ((meet x) y) x) * Pi (_ : PathP (_. El A) ((meet x) y) x) -> El ((le x) y)
+
+theorem lo_le_iff_join.{u, v} : Pi (A : U u) -> Pi (le : El (Le.{u, v} A)) -> Pi (meet : El (Meet.{u} A)) -> Pi (join : El (Join.{u} A)) -> Pi (LO : El ((((IsLatticeOrder.{u, v} A) le) meet) join)) -> Pi (x : El A) -> Pi (y : El A) -> Sigma (_ : Pi (_ : El ((le x) y)) -> PathP (_. El A) ((join x) y) y) * Pi (_ : PathP (_. El A) ((join x) y) y) -> El ((le x) y)
+
+def le_unit_prime_prime : El (Le.{0, 0} (cUnit 0))
+
+def meet_unit_prime_prime : El (Meet.{0} (cUnit 0))
+
+def join_unit_prime_prime : El (Join.{0} (cUnit 0))
+
+theorem islatticeorder_unit : El ((((IsLatticeOrder.{0, 0} (cUnit 0)) le_unit_prime_prime) meet_unit_prime_prime) join_unit_prime_prime)

@@ -1,0 +1,26 @@
+-- Statements of Combinatorics.NatPow as the kernel checked them, printed in the core language.
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Combinatorics.NatPow
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+theorem nat_pow_example : PathP (_. Sigma (_ : Nat) * Nat) (((nat_pow 3) 4, (nat_pow 2) 10) : Sigma (_ : Nat) * Nat) (81, 1024)
+
+theorem nat_pow_pos : Pi (n : Nat) -> Pi (k : Nat) -> Pi (hn : El ((lt zero) n)) -> El ((lt zero) ((nat_pow n) k))
+
+theorem nat_pow_le_exp : Pi (n : Nat) -> Pi (k : Nat) -> Pi (w : Nat) -> Pi (_ : El ((lt zero) n)) -> Pi (_ : El ((leq k) w)) -> El ((leq ((nat_pow n) k)) ((nat_pow n) w))
+
+theorem nat_pow_lt_base : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> Pi (h : El ((lt n) m)) -> El ((lt ((nat_pow n) (succ k))) ((nat_pow m) (succ k)))
+
+theorem nat_pow_lt_exp : Pi (n : Nat) -> Pi (i : Nat) -> Pi (j : Nat) -> Pi (hn : El ((lt 1) n)) -> Pi (h : El ((lt i) j)) -> El ((lt ((nat_pow n) i)) ((nat_pow n) j))
+
+theorem nat_le_pow : Pi (n : Nat) -> Pi (k : Nat) -> Pi (hk : El ((lt zero) k)) -> El ((leq n) ((nat_pow n) k))
+
+theorem nat_lt_pow : Pi (n : Nat) -> Pi (k : Nat) -> Pi (hn : El ((lt 1) n)) -> El ((lt k) ((nat_pow n) k))
+
+theorem nat_pow_two_pos : Pi (n : Nat) -> El ((lt zero) ((nat_pow 2) n))
+
+theorem nat_pow_two_lt : Pi (i : Nat) -> Pi (j : Nat) -> Pi (h : El ((lt i) j)) -> El ((lt ((nat_pow 2) i)) ((nat_pow 2) j))
+
+theorem nat_lt_pow_two : Pi (n : Nat) -> El ((lt n) ((nat_pow 2) n))
