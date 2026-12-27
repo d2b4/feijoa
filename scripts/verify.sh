@@ -1214,3 +1214,8 @@ echo "    OK: Shell scripts syntax-checked (scripts/*.sh, tests/*.sh)"
 bash scripts/verify-lib.sh --self-test
 
 echo "ALL VERIFICATION GATES PASSED."
+if [[ -n "${FEIJOA_BAZEL_ROOT:-}" ]]; then
+  echo "The build under test was made by Bazel."
+else
+  echo "The build under test was made by Lake, in .lake."
+fi

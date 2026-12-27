@@ -5,7 +5,7 @@
 # *property* that the earlier example-based tests did not state:
 #   D4/D5  renaming a bound variable never changes a verdict
 #   D7     every entry point that reports acceptance agrees with batch `feijoa check`
-#   #414   `check` and `check --goals` exit alike on every corpus file
+#   #414   `check` and `check --goals` exit alike on every corpus module
 #   D8     results do not depend on the working directory, the cache, or a bad LSP frame
 #   D9     the agent daemon refuses a socket directory it does not own
 #   D10    a wall-clock budget bounds what `--fuel` (a depth budget) cannot
@@ -291,52 +291,9 @@ assert ld("GBad.batch.json")["code"] == "NON_STRUCTURAL_RECURSION", ld("GBad.bat
 assert ld("GBad.goals.json")["code"] == "NON_STRUCTURAL_RECURSION", ld("GBad.goals.json")
 PY
 
-echo "  -> [#414] check and check --goals exit alike on every corpus file, and an accepted file has no goal"
-# Batch elaboration and the goal pass share `elabV2DeclDrained` (Feijoa/Frontend/V2/Elab.lean);
-# this keeps them in step on the whole corpus that scripts/compare-builds.py defines, where #375's
-# drift rejected 26 library modules under --goals alone.
-#
-# Both passes go through every module that a file imports, and what they say of a module depends only
-# on that module and its imports. So one file that imports all of lib/ answers for each library
-# module. Checking them one by one repeats their imports, which took 20 minutes on GitHub; that is
-# done only if either pass does not accept that one file, to find the module.
-python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#414: check and check --goals disagree on the corpus"
-import json, os, pathlib, runpy, subprocess, sys
-from concurrent.futures import ThreadPoolExecutor
-exe, scratch = sys.argv[1:]
-files = runpy.run_path("scripts/compare-builds.py")["corpus"]()
-lib = {".".join(pathlib.PurePath(f).relative_to("lib").with_suffix("").parts): f
-       for f in files if f.startswith("lib/")}
-others = [f for f in files if not f.startswith("lib/")]
-assert lib and others, "the corpus is empty"
-def check(flags, f):
-    r = subprocess.run([exe, "check", *flags, "--json", "--root", "lib", f], capture_output=True, text=True)
-    return r.returncode, (r.stdout or r.stderr).strip()
-def accepts_all(flags, f):
-    rc, out = check(flags, f)
-    if rc != 0:
-        return False
-    j = json.loads(out)
-    return j["status"] == "ok" and lib.keys() <= set(j["modules"])
-def disagreement(f):
-    (b, _), (g, out) = check([], f), check(["--goals"], f)
-    if b != g:
-        return f"{f}: check exit {b} but check --goals exit {g}: {out[:300]}"
-    if b == 0 and json.loads(out.splitlines()[-1]).get("status") != "ok":
-        return f"{f}: check accepts it but check --goals reports: {out[:300]}"
-everything = pathlib.Path(scratch, "All414.fj")
-everything.write_text("module All414\n\n" + "".join(f"import {m}\n" for m in lib))
-with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
-    together = [ex.submit(accepts_all, flags, str(everything)) for flags in ([], ["--goals"])]
-    bad = [d for d in ex.map(disagreement, others) if d]
-    if not all(t.result() for t in together):
-        print("     one by one: the library as a whole was not accepted", file=sys.stderr)
-        bad += [d for d in ex.map(disagreement, lib.values()) if d]
-for line in bad:
-    print(line, file=sys.stderr)
-print(f"     {len(files)} corpus files, {len(bad)} disagreements")
-sys.exit(1 if bad else 0)
-PY
+echo "  -> [#414] check and check --goals exit alike on every corpus module, and an accepted one has no goal"
+python3 tests/goal_pass_corpus.py --self-test || fail "#414: the corpus comparison misses a planted disagreement"
+python3 tests/goal_pass_corpus.py "$feijoa_bin" || fail "#414: check and check --goals disagree on the corpus"
 
 echo "  -> [#93] A character outside the BMP reaches the LSP intact: the same diagnostic as batch check"
 # The agent tools send JSON with Python's default ensure_ascii, so U+1D53D travels as the
