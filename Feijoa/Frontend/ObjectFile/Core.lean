@@ -3,11 +3,23 @@ import Feijoa.Frontend.ObjectFile.Format
 /-!
 # Core Files (`Feijoa.Frontend.ObjectFile.Core`)
 
-A core file (`.fjo`) holds one module in core, with its proofs and source positions.
-`encodeCore_ok` says that a file which was written reads back as the module it was written from.
+A core file (`.fjo`) holds one module in core, with its proofs and source positions, and digests of
+what it was made from. With these digests a check refuses a file that is out of date.
 -/
 
 namespace Feijoa.Frontend.ObjectFile
+
+/-- What a core file holds. A digest is the SHA-256 of a file. -/
+structure CoreFile where
+  module : SModule
+  /-- The digest of the module's source. -/
+  source : ByteArray
+  /-- The digest of the module's own interface file. -/
+  interface : ByteArray
+  /-- Every module that this one imports, directly or not, with the digest of the interface file
+      that it was elaborated against. -/
+  imports : List (ModName × ByteArray)
+  deriving DecidableEq
 
 /-! ## Writing -/
 
@@ -179,7 +191,13 @@ def emitDecl (d : SDecl) : Put Unit := do
   emit (← putExpr d.ty)
   emitList d.body.toList fun e => do emit (← putExpr e)
 
-def emitCore (m : SModule) : Put Unit := do
+def emitCore (f : CoreFile) : Put Unit := do
+  emitBytes f.source
+  emitBytes f.interface
+  emitList f.imports fun (n, digest) => do
+    emit (← putModName n)
+    emitBytes digest
+  let m := f.module
   emit (← putModName m.name)
   emitList m.imports fun (sp, n) => do
     emitSpan sp
@@ -354,33 +372,26 @@ def getDecl : Get SDecl := return {
   ty := ← getExpr
   body := ← getOption getExpr }
 
-def getCore : Get SModule := return {
+def getModule : Get SModule := return {
   name := ← getModName
   imports := ← getList (return (← getSpan, ← getModName))
   decls := ← getList getDecl }
 
-def decodeCore (b : ByteArray) : Except ReadErr SModule :=
+def getCore : Get CoreFile := return {
+  source := ← getBytes
+  interface := ← getBytes
+  imports := ← getList (return (← getModName, ← getBytes))
+  module := ← getModule }
+
+def decodeCore (b : ByteArray) : Except ReadErr CoreFile :=
   decode .core getCoreNode getCore b
 
-/-- The core file of a module. It is read back before it is returned, so that a mistake in this file
-    is an error here and never a wrong core file. -/
-def encodeCore (m : SModule) : Option ByteArray := do
-  let b ← encode .core (emitCore m)
+/-- The bytes of a core file. They are read back before they are returned, so that a mistake in this
+    file is an error here and never a wrong core file. -/
+def encodeCore (f : CoreFile) : Option ByteArray := do
+  let b ← encode .core (emitCore f)
   match decodeCore b with
-  | .ok m' => if m' = m then some b else none
+  | .ok f' => if f' = f then some b else none
   | .error _ => none
-
-theorem encodeCore_ok {m : SModule} {b : ByteArray} (h : encodeCore m = some b) :
-    decodeCore b = .ok m := by
-  simp only [encodeCore, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨b', _, h⟩ := h
-  split at h
-  · rename_i m' hm
-    split at h
-    · rename_i heq
-      cases h
-      rw [hm, heq]
-    · cases h
-  · cases h
 
 end Feijoa.Frontend.ObjectFile

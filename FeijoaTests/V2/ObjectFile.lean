@@ -73,16 +73,19 @@ private def moduleOf (types : List SExpr) (body : Option SExpr := none) : SModul
       { span := ⟨1, 2⟩, kind := .theoremDecl, name := nm 3, levelParams := [nm 4, nm 5]
         ty, body } }
 
-#guard everyExpr.all fun e => (encodeCore (moduleOf [e] (some e))).isSome
-#guard (encodeCore (moduleOf everyExpr)).isSome
+private def fileOf (m : SModule) : CoreFile :=
+  { module := m, source := ⟨#[1, 200]⟩, interface := ⟨#[3]⟩, imports := [([nm 2], ⟨#[4, 5]⟩), ([nm 3], .empty)] }
+
+#guard everyExpr.all fun e => (encodeCore (fileOf <| moduleOf [e] (some e))).isSome
+#guard (encodeCore (fileOf <| moduleOf everyExpr)).isSome
 #guard [SDeclKind.defDecl, .opaqueDecl, .theoremDecl, .axiomDecl].all fun kind =>
   let d : SDecl := { span := ⟨0, 0⟩, kind, name := nm 1, ty := .nat, body := none }
-  (encodeCore { moduleOf [] with decls := [d] }).isSome
+  (encodeCore (fileOf { moduleOf [] with decls := [d] })).isSome
 #guard ([.eq .zero (.var (nm 1)), .or (.eq .one .zero) (.eq .zero .one),
     .and (.eq .one .zero) (.eq .zero .one), .all (nm 1) (.eq .one .zero)] : List SCof).all fun φ =>
-  (encodeCore (moduleOf [.cGlue φ (ex 1) (ex 2) (ex 3)])).isSome
+  (encodeCore (fileOf <| moduleOf [.cGlue φ (ex 1) (ex 2) (ex 3)])).isSome
 #guard ([.nat 1000000, .lmax (.var (nm 1)) (.succ (.nat 0))] : List SLvl).all fun l =>
-  (encodeCore (moduleOf [.u l])).isSome
+  (encodeCore (fileOf <| moduleOf [.u l])).isSome
 
 private def everyTm : List ETm := [
   .leaf .empty, .leaf .unit, .leaf .bool, .leaf .nat, .leaf .s1, .leaf (.u (.lparam (nm 1))),
@@ -151,7 +154,7 @@ private def interfaceOf (types : List ETm) : Interface :=
 
 /-! ## A damaged file is refused -/
 
-private def small : ByteArray := (encodeCore (moduleOf [.pi (nm 1) .nat .nat])).getD .empty
+private def small : ByteArray := (encodeCore (fileOf <| moduleOf [.pi (nm 1) .nat .nat])).getD .empty
 
 private def refusal (b : ByteArray) : Option ReadErr :=
   match decodeCore b with
@@ -181,20 +184,20 @@ private abbrev Sources := List (String × String)
 private def sourceFiles (srcs : Sources) : ModName → Option (List Char) := fun mn =>
   (srcs.find? fun s => pathToModName s.1 == mn).map (·.2.toList)
 
-/-- Elaborate each module from its source and the stored interfaces of the ones before it. -/
-private def separately (srcs : Sources) : Option (List (SModule × Interface)) :=
+/-- The interface and core files of each module, made in this order from its source and the stored
+    interfaces of the ones before it. -/
+private def separately (srcs : Sources) : Option (List (ByteArray × ByteArray)) :=
   srcs.foldlM (init := []) fun done (_, src) => do
-    let interfaces ← done.mapM fun (_, i) => do (decodeInterface (← encodeInterface i)).toOption
-    let (core, i) ← (elaborate 128 interfaces src.toList).toOption
-    let stored ← (decodeCore (← encodeCore core)).toOption
-    some (done ++ [(stored, i)])
+    let interfaces ← done.mapM fun (i, _) => do some (← (decodeInterface i).toOption, sha256 i)
+    some (done ++ [← (objectFiles 128 interfaces src.toList).toOption])
+
+private def coresOf (files : List (ByteArray × ByteArray)) : ModName → Option CoreFile := fun mn =>
+  (files.filterMap fun (_, c) => (decodeCore c).toOption).find? (·.module.name == mn)
 
 /-- The report on `root` from its sources is the one from separately made core files. -/
 private def sameReport (srcs : Sources) (root : String) : Bool :=
-  let made := (separately srcs).getD []
-  let core := fun mn => (made.map (·.1)).find? (·.name == mn)
   match checkV2CharModules (sourceFiles srcs) (pathToModName root) 128,
-      checkFilesFromCore (sourceFiles srcs) core (pathToModName root) 128 with
+      checkFilesFromCore (sourceFiles srcs) (coresOf ((separately srcs).getD [])) (pathToModName root) 128 with
   | .ok a, .ok b =>
       decide (a.v1Report.modules = b.v1Report.modules) &&
         a.v1Report.decls.map (·.assumptions) == b.v1Report.decls.map (·.assumptions)
@@ -222,20 +225,20 @@ private def srcs : Sources := [
 #guard sameReport srcs "Root"
 #guard sameReport srcs "Client"
 
-private def pick (names : List String) : List Interface :=
-  let made := (separately srcs).getD []
-  names.filterMap fun n => (made.map (·.2)).find? (·.name == pathToModName n)
+private def pick (names : List String) : List (Interface × ByteArray) :=
+  let made := ((separately srcs).getD []).filterMap fun (i, _) =>
+    (decodeInterface i).toOption.map (·, sha256 i)
+  names.filterMap fun n => made.find? (·.1.name == pathToModName n)
 
 /-- What elaborating `Client` against these interfaces reports. -/
 private def clientVerdict (names : List String) : String :=
-  match elaborate 128 (pick names) ((srcs.lookup "Client").getD "").toList with
+  match objectFiles 128 (pick names) ((srcs.lookup "Client").getD "").toList with
   | .ok _ => "ok"
-  | .error e => (diagnosticOfElabErr e).code
+  | .error e => e.code
 
-/-- The core and the interface file of `Client`, elaborated against these interfaces. -/
-private def clientWith (names : List String) : Option (ByteArray × ByteArray) := do
-  let (core, i) ← (elaborate 128 (pick names) ((srcs.lookup "Client").getD "").toList).toOption
-  return (← encodeCore core, ← encodeInterface i)
+/-- The interface file and the core file of `Client`, elaborated against these interfaces. -/
+private def clientWith (names : List String) : Option (ByteArray × ByteArray) :=
+  (objectFiles 128 (pick names) ((srcs.lookup "Client").getD "").toList).toOption
 
 #guard clientVerdict ["Base", "Middle"] == "ok"
 #guard clientVerdict ["Unrelated", "Base", "Middle"] == "ok"
@@ -269,9 +272,8 @@ private def importing (m : String) (imports : List String) : Interface :=
 
 /-! ### What changes an interface file -/
 
-private def interfaceBytes (src : String) : Option ByteArray := do
-  let (_, i) ← (elaborate 128 [] src.toList).toOption
-  encodeInterface i
+private def interfaceBytes (src : String) : Option ByteArray :=
+  (objectFiles 128 [] src.toList).toOption.map Prod.fst
 
 private def original : String :=
   "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat n n := <_> n\n"
@@ -287,25 +289,72 @@ private def original : String :=
 #guard interfaceBytes original != interfaceBytes
   "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat zero zero := <_> zero\n"
 
+/-- The statement leaves out the argument `n` of `k`, and the proof has `n`. -/
+private def settledByProof (n : String) : String :=
+  "module M\naxiom k {n : Nat} (m : Nat) : Nat\n\
+    def same {A : U 0} (x : A) : Path A x x := <_> x\n\
+    theorem t : Path Nat (k zero) (k zero) := same (@k " ++ n ++ " zero)\n"
+
+-- So does a proof that settles an argument which the statement leaves out.
+#guard (interfaceBytes (settledByProof "zero")).isSome
+#guard interfaceBytes (settledByProof "zero") != interfaceBytes (settledByProof "(succ zero)")
+
 /-! ## Checking from core files -/
 
-/-- What a check of `original` reports when its core file was made from `src`. -/
-private def staleVerdict (src : Option String) : String :=
-  let core := fun (mn : ModName) => do
-    let (c, _) ← (elaborate 128 [] (← src).toList).toOption
-    if c.name == mn then some c else none
-  match checkFilesFromCore (sourceFiles [("M", original)]) core (pathToModName "M") 128 with
+/-- What a check of `now` reports when its core files were made from `before`. With `forged`, each
+    core file has the digests of an up-to-date one, so that only the matcher and the kernel are
+    left to notice. -/
+private def verdictFrom (before now : Sources) (root : String) (forged := false) : String :=
+  let old := coresOf ((separately before).getD [])
+  let new := coresOf ((separately now).getD [])
+  let core := fun mn =>
+    if forged then do some { ← new mn with module := (← old mn).module } else old mn
+  match checkFilesFromCore (sourceFiles now) core (pathToModName root) 128 with
   | .ok _ => "ok"
   | .error e => (diagnosticOfCoreCheckErr e).code
 
-#guard staleVerdict (some original) == "ok"
-#guard staleVerdict none == "MISSING_CORE_FILE"
+private def staleVerdict (src : String) (forged := false) : String :=
+  verdictFrom [("M", src)] [("M", original)] "M" forged
+
+#guard staleVerdict original == "ok"
+#guard staleVerdict original (forged := true) == "ok"
+#guard verdictFrom [] [("M", original)] "M" == "MISSING_CORE_FILE"
+
 -- Core made from a source with another statement, or with another `def` body.
-#guard staleVerdict (some
-  "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat zero zero := <_> zero\n")
-  == "V2_STMT_MISMATCH"
-#guard staleVerdict (some
-  "module M\ndef d : Nat := succ zero\ntheorem t (n : Nat) : Path Nat n n := <_> n\n")
-  == "V2_BODY_MISMATCH"
+private def otherStatement : String :=
+  "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat zero zero := <_> zero\n"
+private def otherBody : String :=
+  "module M\ndef d : Nat := succ zero\ntheorem t (n : Nat) : Path Nat n n := <_> n\n"
+#guard staleVerdict otherStatement == "STALE_CORE_FILE"
+#guard staleVerdict otherBody == "STALE_CORE_FILE"
+#guard staleVerdict otherStatement (forged := true) == "V2_STMT_MISMATCH"
+#guard staleVerdict otherBody (forged := true) == "V2_BODY_MISMATCH"
+
+-- The matcher and the kernel accept core with another proof. Only the digest tells that the present
+-- proof was never elaborated, so a source whose proof is wrong is refused for that reason.
+private def wrongProof : String :=
+  "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat n n := nothing\n"
+#guard verdictFrom [("M", original)] [("M", wrongProof)] "M" == "STALE_CORE_FILE"
+#guard (match checkFilesFromCore (sourceFiles [("M", wrongProof)])
+    (fun mn => do
+      let f ← coresOf ((separately [("M", original)]).getD []) mn
+      some { f with source := sourceDigest wrongProof.toList }) (pathToModName "M") 128 with
+  | .ok _ => true
+  | .error _ => false)
+
+-- When an import's interface changes, the core files of its importers are out of date. When only a
+-- proof changes in it, they are not.
+private def pair (base : String) : Sources :=
+  [("M", base), ("N", "module N\nimport M\ntheorem s : Path Nat d d := <_> d\n")]
+private def mixedVerdict (base : String) : String :=
+  let old := coresOf ((separately (pair original)).getD [])
+  let new := coresOf ((separately (pair base)).getD [])
+  let core := fun mn => if mn == pathToModName "N" then old mn else new mn
+  match checkFilesFromCore (sourceFiles (pair base)) core (pathToModName "N") 128 with
+  | .ok _ => "ok"
+  | .error e => (diagnosticOfCoreCheckErr e).code
+#guard mixedVerdict otherBody == "STALE_CORE_FILE"
+#guard mixedVerdict
+  "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat n n := <i> (<_> n) @ i\n" == "ok"
 
 end Feijoa.V2.Tests

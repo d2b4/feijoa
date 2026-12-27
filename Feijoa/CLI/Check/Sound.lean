@@ -6,6 +6,7 @@ namespace Feijoa.CLI
 open Feijoa.Syntax
 open Feijoa.Rules
 open Feijoa.Frontend
+open Feijoa.Frontend.ObjectFile (CoreFile)
 
 /-- **Top-Level Validated `V2` File-Checking Soundness Theorem (7 clauses, ADR-15, ADR-05):**
     Whenever `checkV2Files files root fuel = .ok report`:
@@ -47,10 +48,25 @@ theorem checkV2Files_sound
       subst hMap
       exact ⟨src, rfl, hP⟩
 
-private theorem core_of_mapM {core : ModName → Option SModule} :
+private theorem coreFor_ok {files : ModName → Option (List Char)} {core : ModName → Option CoreFile}
+    {m : ModName} {c : SModule} (h : coreFor files core m = .ok c) :
+    ∃ f, core m = some f ∧ f.module = c ∧ CoreCurrent files core m f := by
+  unfold coreFor at h
+  split at h
+  · cases h
+  · rename_i f hf
+    split at h
+    · rename_i hcur
+      cases h
+      exact ⟨f, hf, rfl, hcur⟩
+    · split at h <;> cases h
+
+private theorem core_of_mapM {files : ModName → Option (List Char)}
+    {core : ModName → Option CoreFile} :
     ∀ {env env' : V2.V2MetaEnv} {sources : List V2.V2Module} {cores : List SModule},
       V2.V2ModsMatch env sources cores env' →
-      sources.mapM (fun m => coreFor core m.name) = .ok cores → ∀ c ∈ cores, core c.name = some c
+      sources.mapM (fun m => coreFor files core m.name) = .ok cores →
+      ∀ c ∈ cores, ∃ f, core c.name = some f ∧ f.module = c ∧ CoreCurrent files core c.name f
   | _, _, _, _, .nil, _ => nofun
   | _, _, _, _, .cons (m1 := c) hm hrest, h => by
       rw [List.mapM_cons] at h
@@ -59,20 +75,16 @@ private theorem core_of_mapM {core : ModName → Option SModule} :
       cases h
       intro x hx
       rcases List.mem_cons.mp hx with rfl | hx
-      · unfold coreFor at hhead
-        split at hhead
-        · rename_i hc
-          cases hhead
-          rw [← hm.1]
-          exact hc
-        · cases hhead
+      · rw [← hm.1]
+        exact coreFor_ok hhead
       · exact core_of_mapM hrest htail x hx
 
 /-- **Soundness of the check that reads core files.** Whatever `core` holds, an accepted run
-    establishes the seven clauses of `V2.checkV2CharModules_sound`, and the core that it checked is
-    the one given. -/
+    establishes the seven clauses of `V2.checkV2CharModules_sound`. The core that it checked is the
+    one given, and every core file is up to date: its digests are those of the source in `files` and
+    of the interface files that its imports' core files were written with. -/
 theorem checkFilesFromCore_sound
-    {files : ModName → Option (List Char)} {core : ModName → Option SModule}
+    {files : ModName → Option (List Char)} {core : ModName → Option CoreFile}
     {root : ModName} {fuel : Nat} {report : V2.CheckV2Report}
     (h : checkFilesFromCore files core root fuel = .ok report) :
     V2.V2ModuleGraphValid files root report.v2Modules ∧
@@ -87,7 +99,8 @@ theorem checkFilesFromCore_sound
     SigWf report.v1Report.sig ∧
     (AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
      ∀ cd ∈ report.v1Report.decls, cd.assumptions = lookupAssumptions report.v1Report.ledger cd.declId) ∧
-    (∀ c ∈ report.v1Report.modules, core c.name = some c) := by
+    (∀ c ∈ report.v1Report.modules,
+      ∃ f, core c.name = some f ∧ f.module = c ∧ CoreCurrent files core c.name f) := by
   unfold checkFilesFromCore at h
   obtain ⟨sources, hLoad, h1⟩ := except_bind_ok h
   obtain ⟨cores, hCores, h2⟩ := except_bind_ok h1
@@ -101,24 +114,29 @@ theorem checkFilesFromCore_sound
   rw [← hModsEq] at hMatch hCov hElab hGiven
   exact ⟨hGraph, hParse, hMatch, hCov, hElab, hSig, hAssump, hGiven⟩
 
-private theorem mapM_core_of_match {core : ModName → Option SModule} :
+private theorem mapM_core_of_match {files : ModName → Option (List Char)}
+    {core : ModName → Option CoreFile} :
     ∀ {env env' : V2.V2MetaEnv} {sources : List V2.V2Module} {cores : List SModule},
-      V2.V2ModsMatch env sources cores env' → (∀ c ∈ cores, core c.name = some c) →
-      sources.mapM (fun m => coreFor core m.name) = .ok cores
+      V2.V2ModsMatch env sources cores env' →
+      (∀ c ∈ cores, ∃ f, core c.name = some f ∧ f.module = c ∧ CoreCurrent files core c.name f) →
+      sources.mapM (fun m => coreFor files core m.name) = .ok cores
   | _, _, _, _, .nil, _ => rfl
   | _, _, _, _, .cons (m1 := c) hm hrest, hc => by
-      have hhead := hc c (List.mem_cons_self ..)
+      obtain ⟨f, hf, hmod, hcur⟩ := hc c (List.mem_cons_self ..)
       have htail := mapM_core_of_match hrest fun c' h => hc c' (List.mem_cons_of_mem _ h)
-      rw [List.mapM_cons, htail, coreFor, hm.1, hhead]
+      rw [List.mapM_cons, htail, coreFor, hm.1, hf]
+      simp only [hcur, ite_true, hmod]
       rfl
 
 /-- **The check that reads core files agrees with a plain one.** If a check from source accepts, and
-    `core` holds the core that it checked, then the check that reads `core` gives the same report. -/
+    `core` holds the core that it checked in files that are up to date, then the check that reads
+    `core` gives the same report. -/
 theorem checkFilesFromCore_agrees
-    {files : ModName → Option (List Char)} {core : ModName → Option SModule}
+    {files : ModName → Option (List Char)} {core : ModName → Option CoreFile}
     {root : ModName} {fuel : Nat} {report : V2.CheckV2Report}
     (h : V2.checkV2CharModules files root fuel = .ok report)
-    (hCore : ∀ c ∈ report.v1Report.modules, core c.name = some c) :
+    (hCore : ∀ c ∈ report.v1Report.modules,
+      ∃ f, core c.name = some f ∧ f.module = c ∧ CoreCurrent files core c.name f) :
     checkFilesFromCore files core root fuel = .ok report := by
   unfold V2.checkV2CharModules at h
   obtain ⟨sources, hLoad, h1⟩ := except_bind_ok h

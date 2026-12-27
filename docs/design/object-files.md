@@ -35,7 +35,7 @@ The check runs the matcher and the kernel on every declaration of `M`, proofs in
 | File | Holds |
 | --- | --- |
 | **Interface file**, `M.fji` | What the elaborator needs in order to elaborate a module that imports `M`: the names of the modules that `M` imports directly, and for each declaration its type, universe parameters, kinds of argument and record fields, whether it is an instance, and the body of a `def` |
-| **Core file**, `M.fjo` | The whole module in core, with its proofs and its positions in the source |
+| **Core file**, `M.fjo` | The whole module in core, with its proofs and its positions in the source, and SHA-256 digests of what it was made from: `M`'s source, `M.fji`, and the interface file of each import |
 | **Checked interface**, `M.fjk` | What the matcher and the kernel need in order to check a module that imports `M`: the names of the modules that `M` imports directly, and for each declaration its kind (`def`, `opaque`, `theorem` or `axiom`), its statement in core, the body of a `def`, the facts that the matcher uses, and the axioms that it depends on |
 | **Check record**, `M.fjr` | Which files the check of `M` used: a digest of `M.fjk`, and one of the checked interface of each import |
 
@@ -43,7 +43,7 @@ An interface file and a checked interface leave out the proofs of theorems and t
 
 Two entries in these files are there because of what the others leave out. A theorem without its proof looks like an axiom, so a checked interface records each declaration's kind and the axioms behind it. And a step receives its imports as a set of files, so each file names its module's direct imports, from which the step works out the order in which to read them.
 
-This is what makes reuse effective. When someone changes a proof in `M`, `M` is elaborated and checked again, but its interface file stays the same, byte for byte. The modules that import `M` are therefore not elaborated again. The same holds for its checked interface, unless the new proof depends on different axioms, so they are not checked again either.
+This is what makes reuse effective. When someone changes a proof in `M`, `M` is elaborated and checked again, but its interface file stays the same, byte for byte, unless the statement leaves out an argument that [only the proof settles](#elaborating-modules-in-parallel). The modules that import `M` are therefore not elaborated again. The same holds for its checked interface, unless the new proof depends on different axioms, so they are not checked again either.
 
 ## When a step runs again
 
@@ -86,7 +86,9 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 
 **What the join does.** It computes the digest of every checked interface that it is given, and compares it with the digests in the check records. If they agree, each module was checked against the very interfaces that are being joined, which is the proof's assumption. The join also makes sure that no import is missing and that no module appears twice, and it lists the axioms. It checks no proof a second time. A build that gave some check an old version of an import fails here.
 
-**What stays trusted.** Feijoa trusts that two files with the same SHA-256 digest are the same. It trusts that a file with a valid checksum holds what a step wrote ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal) puts forged files out of scope). It also trusts that a core file is the elaborator's own output for the present source. The matcher cannot confirm that by itself, because it does not settle every term that an author left out ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225)).
+**What stays trusted.** Feijoa trusts that two files with the same SHA-256 digest are the same. It trusts that a file with a valid checksum holds what a step wrote ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal) puts forged files out of scope). And it trusts that the elaborator which wrote a core file belongs to the same version of Feijoa as the checker that reads it. Bazel makes sure of that, and the core file does not record it.
+
+**A core file that is out of date is refused.** The matcher cannot notice every old core file. It does not compare a theorem's proof, or the body of an opaque definition, with the source, and it does not settle every term that an author left out ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225)). Without the digests, `check --core` would accept a source whose proof had been broken since the core file was made. So the check compares the recorded digest of the source with the source, and the recorded digest of each import's interface file with the one in that import's own core file.
 
 **Checking from source stays the default.** `feijoa check` reads no object file unless an option asks for it, and `scripts/verify.sh` and the library gate keep using it that way.
 
@@ -100,7 +102,7 @@ A file has a format version, the kind of file, a length, the contents and a chec
 
 **Three things stay out of the files that later modules read:**
 
-- *Digests of the inputs.* With them, a file would change whenever an import's file changed, even if nothing else in it did, and every later step would run again. Bazel keeps its own record of the inputs. The digests that the join needs are in the check record, which no module's step reads. Where Feijoa manages the files itself, the digests are part of the file's name.
+- *Digests of the inputs.* With them, a file would change whenever an import's file changed, even if nothing else in it did, and every later step would run again. Bazel keeps its own record of the inputs. The digests that the join needs are in the check record, which no module's step reads. A core file does hold digests, but only of the interface files, so it does not change either when a proof in an import does. Where Feijoa manages the files itself, the digests are part of the file's name.
 - *The identity of the `feijoa` program.* Bazel tracks the program as an input, and elsewhere its digest is part of the file's name too. The format version must be increased whenever the format or the meaning of a file changes.
 - *Declaration numbers.* The kernel numbers declarations by position, and the same declaration has different positions in different checks. The files use names, and each step assigns its own numbers.
 

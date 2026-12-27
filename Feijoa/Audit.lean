@@ -2725,7 +2725,7 @@ example :
 -- source used, the same report.
 example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
-      {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.ObjectFile.CoreFile}
       {root : Feijoa.Frontend.ModName} {fuel : Nat}
       {report : Feijoa.Frontend.V2.CheckV2Report},
       Feijoa.CLI.checkFilesFromCore files core root fuel = .ok report →
@@ -2744,18 +2744,30 @@ example :
       (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
        ∀ cd ∈ report.v1Report.decls,
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) ∧
-      (∀ c ∈ report.v1Report.modules, core c.name = some c) :=
+      (∀ c ∈ report.v1Report.modules, ∃ f, core c.name = some f ∧ f.module = c ∧
+        Feijoa.CLI.CoreCurrent files core c.name f) :=
   @Feijoa.CLI.checkFilesFromCore_sound
 
 example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
-      {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.ObjectFile.CoreFile}
       {root : Feijoa.Frontend.ModName} {fuel : Nat}
       {report : Feijoa.Frontend.V2.CheckV2Report},
       Feijoa.Frontend.V2.checkV2CharModules files root fuel = .ok report →
-      (∀ c ∈ report.v1Report.modules, core c.name = some c) →
+      (∀ c ∈ report.v1Report.modules, ∃ f, core c.name = some f ∧ f.module = c ∧
+        Feijoa.CLI.CoreCurrent files core c.name f) →
       Feijoa.CLI.checkFilesFromCore files core root fuel = .ok report :=
   @Feijoa.CLI.checkFilesFromCore_agrees
+
+-- An up-to-date core file names the source in `files`, and for each import the interface file that
+-- the import's own core file was written with.
+example {files : Feijoa.Frontend.ModName → Option (List Char)}
+    {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.ObjectFile.CoreFile}
+    {m : Feijoa.Frontend.ModName} {f : Feijoa.Frontend.ObjectFile.CoreFile} :
+    Feijoa.CLI.CoreCurrent files core m f ↔
+      (files m).map (fun cs => Feijoa.CLI.sha256 (String.ofList cs).toUTF8) = some f.source ∧
+      ∀ i ∈ f.imports, (core i.1).map (·.interface) = some i.2 :=
+  Iff.rfl
 
 #print axioms Feijoa.CLI.checkV2Files_sound
 #print axioms Feijoa.CLI.checkFilesFromCore_sound

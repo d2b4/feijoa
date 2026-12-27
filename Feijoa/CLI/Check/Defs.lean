@@ -1,9 +1,12 @@
 import Feijoa.CLI.Diagnostics
+import Feijoa.CLI.Sha256
+import Feijoa.Frontend.ObjectFile.Core
 
 namespace Feijoa.CLI
 
 open Feijoa.Syntax
 open Feijoa.Frontend
+open Feijoa.Frontend.ObjectFile (CoreFile)
 
 
 /-- Dot-separated module identifier string, e.g. `"Examples.NatAdd"`. -/
@@ -31,22 +34,47 @@ inductive CoreCheckErr where
   | front (err : V2.V2FrontErr)
   /-- No core file was given for a module that the run needs. -/
   | noCore (mod : ModName)
+  /-- The core file of `mod` was made from another source, or against another interface file of
+      `imp`. -/
+  | outOfDate (mod : ModName) (imp : Option ModName)
 
-def coreFor (core : ModName → Option SModule) (m : ModName) : Except CoreCheckErr SModule :=
+/-- The digest by which a core file names the source that it was made from. -/
+def sourceDigest (cs : List Char) : ByteArray := sha256 (String.ofList cs).toUTF8
+
+/-- `f` was made from the source that `files` gives for `m`, and against the interface files that
+    the core files of its imports were written with. -/
+def CoreCurrent (files : ModName → Option (List Char)) (core : ModName → Option CoreFile)
+    (m : ModName) (f : CoreFile) : Prop :=
+  (files m).map sourceDigest = some f.source ∧
+  ∀ i ∈ f.imports, (core i.1).map (·.interface) = some i.2
+
+instance {files : ModName → Option (List Char)} {core : ModName → Option CoreFile} {m : ModName}
+    {f : CoreFile} : Decidable (CoreCurrent files core m f) :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
+/-- The core of `m`, if its core file is up to date. -/
+def coreFor (files : ModName → Option (List Char)) (core : ModName → Option CoreFile)
+    (m : ModName) : Except CoreCheckErr SModule :=
   match core m with
-  | some c => .ok c
   | none => .error (.noCore m)
+  | some f =>
+      if CoreCurrent files core m f then .ok f.module
+      else if (files m).map sourceDigest = some f.source then
+        .error (.outOfDate m ((f.imports.find? fun i =>
+          (core i.1).map (·.interface) ≠ some i.2).map Prod.fst))
+      else .error (.outOfDate m none)
 
 /-- `feijoa check --core`: the check of `V2.checkV2CharModules`, with the core of every module taken
     from `core` instead of from the elaborator. The sources are still read and compared with it.
 
-    The matcher does not fix every term that an author leaves out (issues #154, #225). So the caller
-    must give the core that `feijoa elaborate` made from these sources. -/
-def checkFilesFromCore (files : ModName → Option (List Char)) (core : ModName → Option SModule)
+    The matcher does not compare a theorem's proof or the body of an opaque definition with the
+    source, and does not settle every term that an author leaves out (issues #154, #225). So a core
+    file that is out of date is refused, even if the matcher and the kernel would accept it. -/
+def checkFilesFromCore (files : ModName → Option (List Char)) (core : ModName → Option CoreFile)
     (root : ModName) (fuel : Nat) : Except CoreCheckErr V2.CheckV2Report := do
   let sources ← (V2.loadV2ModuleGraph (fuel + 64) files root).mapError fun e =>
     .front (.parseOrGraph e)
-  let cores ← sources.mapM fun m => coreFor core m.name
+  let cores ← sources.mapM fun m => coreFor files core m.name
   let (env, rep) ← (V2.checkV2ValidatedModules fuel sources cores).mapError fun e =>
     .front (.certErr e)
   .ok { v2Modules := sources, metaEnv := env, v1Report := rep }

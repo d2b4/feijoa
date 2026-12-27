@@ -1,0 +1,9 @@
+# 2026-12-27 — Object Files: Out-of-date Core Files Are Refused
+
+- **Finding:** `feijoa check --core` accepted a source whose proof was wrong, if it was given the core file from before the proof was changed. The matcher compares statements and the bodies of `def`s with the source, but not proofs, and the old proof was right. `feijoa elaborate` had failed on the new source, but left the older core file where it was. A review by Claude Fable found this after #476 was merged. Bazel builds could not run into it, because they never pass a file made from other inputs.
+- **Change:** a core file records the SHA-256 digests of its source, of its own interface file and of the interface file of each import. The check compares the first with the source, and the last with the digests in the imports' core files. If one differs, it stops with `STALE_CORE_FILE`. A change to a proof does not make the core files of importers out of date, because they record interface files only.
+- **Also:** `feijoa elaborate` refuses to write over its source or over an interface file that it reads. Before, it replaced them.
+- **Proofs:** `checkFilesFromCore_sound` now also says that every core file was up to date, and `checkFilesFromCore_agrees` assumes it. Both still use only `[propext, Quot.sound]`. The theorem `encodeCore_ok` is gone: it used `Classical.choice`, which [ADR-05](../decisions.md) keeps out of the front end, and it said no more than the test in `encodeCore` that it was about.
+- **SHA-256 code:** `Feijoa/CLI/Sha256.lean` is the code that #458 removed with the disk cache, now used for this. The program has no other use of it.
+- **Not recorded:** the version of Feijoa that made the file. The format version changes only with the format.
+- **Replay:** `lake build FeijoaTests` and `bash tests/boundaries.sh`, section "Object files".
