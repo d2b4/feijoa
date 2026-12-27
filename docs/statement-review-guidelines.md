@@ -70,9 +70,9 @@ These questions are for three kinds of change:
 - to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, the meaning of an extracted program, and every definition that one of these is built from. A change to the program that the theorem is about, such as `checkV2ModsMatches`, is not one of these, because the theorem is proved again for the new program. A definition that both use, such as substitution, is one.
 - to the rules, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`
 
-**A separate agent answers them,** one that did not write the change and has no other task. If you review the whole pull request, do not answer them yourself. Your approval covers these entries only together with that agent's answer on the same commit. Everything below, up to section 5, speaks to that agent.
+**A separate agent answers them,** one that did not write the change and has no other task. If you review the whole pull request, do not answer them yourself: when your list has such an entry, ask for that agent. It posts its answer as a comment on the pull request and names the commit. Your approval covers these entries only together with that agent's answer on the same commit. Everything below, up to section 5, speaks to that agent.
 
-The owner decides what Feijoa promises. You decide whether a change keeps the promises: you accept it or ask the author for changes, and nobody asks the owner. So look at what somebody could rely on before and cannot rely on now, and not at which file changed.
+The owner decides what Feijoa promises. You decide whether a change keeps the promises: you accept it or ask the author for changes, and that question is not put to the owner. So look at what somebody could rely on before and cannot rely on now, and not at which file changed.
 
 The promises are in the [specification](design/specification.md) (the component table, the invariants, what each generated file guarantees, and what may be trusted) and the [quality goals](design/quality-goals.md). Read them as they stand on `main` without the pull request, which may have edited them. A decision of the owner is one that a document or an issue records with the owner named and a date, outside the pull request. If the pull request is the only record, ask the owner to confirm it.
 
@@ -86,7 +86,7 @@ For any other change, take these questions in order, and stop at the first that 
 
 **1. Is anything lost?** Nothing is lost if the old statement, with the definitions it had, follows from the new one, and there is no hidden loss. **Then you decide.** If the program changed too, read the old statement as a claim about the new program. For a changed definition, the test must hold for each theorem in `Audit.lean` that rests on it.
 
-Ask the author for a proof that Lean accepts on the pull request's last commit. It is not needed if the theorem only gained a conclusion, dropped a hypothesis or was renamed. Without a proof where one is needed, treat the change as a loss.
+This needs a proof that Lean accepts on the pull request's last commit. Ask the author for it or write it, and compile it yourself. It is not needed if the theorem only gained a conclusion, dropped a hypothesis or was renamed. Without a proof where one is needed, treat the change as a loss.
 
 A *hidden loss* is one that the theorem's text does not show:
 
