@@ -6,6 +6,10 @@
 # Like verify-cold.yml it starts from scratch, with no saved build, and it does
 # not run on pull requests, because each run spends the account's Actions
 # minutes. To check a branch: gh workflow run bazel.yml --ref <branch>
+#
+# On main it also fills the shared cache (bazel/README.md). It never reads the
+# cache: S3 deletes a file 30 days after it was written, so each run writes all
+# of them again. A branch has no access.
 name: bazel
 
 on:
@@ -24,6 +28,9 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    permissions:
+      contents: read
+      id-token: write # to take the AWS role below
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,5 +47,18 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/bin/bazel" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/bin/bazel"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # AWS gives this role to runs on main only. It reads and writes main's part of the cache.
+      - name: Get access to the shared cache
+        if: github.ref == 'refs/heads/main'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::752728847191:role/feijoa-cache-main
+          role-duration-seconds: 10800
+          aws-region: us-west-2
       - name: bazel test
-        run: bazel test --color=no --curses=no --show_progress_rate_limit=60 //...
+        env:
+          FEIJOA_CACHE: ${{ github.ref == 'refs/heads/main' && 'ci-main' || '' }}
+        run: >-
+          python3 bazel/cache/relay.py
+          bazel test --noremote_accept_cached
+          --color=no --curses=no --show_progress_rate_limit=60 //...
