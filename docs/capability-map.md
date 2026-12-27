@@ -87,4 +87,5 @@ These are boundaries of the current design, not defects. Each is owned by the li
 | Polymorphic entries and live runtime cubical operations are rejected at extraction. | [guide.md](guide.md#7-verified-program-extraction-feijoa-extract) |
 | An unannotated β-redex is derivable but uncheckable; kernel completeness is stated for annotated signatures. | [kernel.md](design/kernel.md) |
 | `Main.lean`, the LSP I/O loop, and `tools/` are unverified drivers around verified functions. | [design/README.md](design/README.md#trust-boundary-accounting) |
+| Whether a checked homotopy theorem is true of ordinary spaces is expected and not proved. Some injectivity rules fail in the known models of spaces, and no proof was found that they add no equations. | [model.md](design/model.md#what-the-model-says-about-spaces) |
 | No repository license file yet (#10); [compatibility.md](design/compatibility.md) states the compatibility policy. | [README.md](../README.md), [PLAN.md](../PLAN.md) |

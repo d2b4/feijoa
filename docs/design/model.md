@@ -52,6 +52,21 @@ Mainline `Feijoa/Model/` (modularized across `Presheaf.lean`, `Step.lean`, `Univ
 - **Why `M2.1` used a 0-dimensional PER (`CubicalPer.lean`, now retired):** In `F2`, closed 0-dimensional evaluation avoided open-dimension `step_dsubst` subtleties while covering `abort`, `split`, `com`, and `fhcom` on cube-constant type families.
 - **Why `M3.7` upgraded to the Kripke open-dimension cubical PER (`Universe.lean` + `Kan.lean`):** `F3` univalence (`El (ua negEquiv @ i)`) produces genuinely non-constant type lines over open dimension `i`, requiring Kripke open-dimension `CubPer d` with coherent expansion under all future cube substitutions `τ : DSub m k` and level-stratified `SemTyAt S l`.
 
+## What the model says about spaces
+
+This model shows that the rules are consistent and that closed data means what it should. It does not show that a homotopy theorem checked in Feijoa is true of ordinary spaces. For that, the types must be read as spaces, and the literature has such models for most of the rules.
+
+**What holds.** Feijoa's rules for functions, pairs, paths, `Glue`, univalent universes, `Bool` and `Nat`, apart from injectivity, follow a type theory that has a model classically equivalent to ordinary spaces ([Angiuli et al. 2021](../bibliography.md#angiuli-et-al-2021); [Cavallo and Sattler 2022](../bibliography.md#cavallo-and-sattler-2022) and [2026](../bibliography.md#cavallo-and-sattler-2026), Propositions 67 and 70). For `Bool` and `Nat`, composition in that model gives back the starting value, which satisfies Feijoa's rules for composing one constructor at a time. The same is expected, and not fully proved, for sums, lists, `Id` and the higher inductive types. The theorem `Ω(S¹) ≃ ℤ` uses the circle and a sum, so it is in the expected part.
+
+**What fails.** The [injectivity rules](rule-sheet.md#32-predicative-tarski-universes-decoding-and-lifts-adr-10) say that equal types have equal parts. In that model of spaces the rules for functions, pairs, paths and `Id` are false:
+
+- `Bool → Empty` and `Unit → Empty` are the same empty set, though `Bool` and `Unit` differ. `Σ Bool Empty` and `Σ Unit Empty` give the same example for pairs, and `Path Bool true false` and `Path Nat 0 1` for paths.
+- `Id Bool true false` and `Id Bool false true` are both empty too, so `id_inj_left` would force `true ≡ false`.
+
+Feijoa stays consistent, because its own model, described in this document, satisfies all these rules. To carry a checked theorem over to spaces, someone must also show that the injectivity rules add no new equations. [Sterling 2021](../bibliography.md#sterling-2021) shows it for function types in a smaller theory.
+
+The rule-by-rule comparison, with Agda files for suspension, pushout and `Id`, is `y2026/m12/d27/feijoa_foundations/theory/feijoa-and-spaces.md` in d2b4/danblick at commit `dc43c2357` on its `main`. It read Feijoa at `39bb2da`.
+
 ## Reference blueprint: `HEq`-coherent presheaf families (PoC 1)
 
 For reference (Route 2 in our `M3.7` evaluation, retained as a design option if `F4` HITs ever motivate a direct `Type`-valued presheaf model), [PoC 1](../experiments/poc1-presheaf-model.md) (`Feijoa/Experiments/PresheafModel.lean`, retired; replay at `50a425c`; `3.53 s`, `[propext, Quot.sound]`) established the `HEq`-coherent Cartesian presheaf family pattern below:
