@@ -1,0 +1,183 @@
+-- Ported from Quince: theories/Reals/Dedekind.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The real numbers as the Dedekind cuts: the type `R` and its operations. `R` is `Numbers.Cuts`'s
+-- `Cut`. Its sum, product, zero, one and negation are read off the pair `R_operations`, a
+-- `theorem`, so that they do not unfold to the cuts; `path_Rplus` to `path_Ropp` relate them to the
+-- cuts' operations. The strict order `Rlt` is the cuts' order in a one-field record, and `Rle` is
+-- "`<` or `=`". The commutative ring and the strictly ordered ring need no assumption; the inverse
+-- `Rinv`, with `Rinv 0 = 0`, and the Archimedean field `R_structure` take excluded middle.
+-- Quince cites the HoTT Book's section 11.2 (first edition) for the construction.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- the level `Numbers.CutsModel` needs, and `Univalence` is dropped (Feijoa proves it). `R` is in
+-- `U 1`, as Quince's is just above `Set`. Quince finds each cut operation by matching on the type of
+-- `R_cut_structure` (`Ltac`); here it is named. An operation class is a definition (ADR-19), so
+-- `Rplus` and the others have the operation classes as their types, and the instances `R_zero` to
+-- `R_le` are not repeated: the statements use the operations. Feijoa's one-field structure is its
+-- field's type, so `Rlt x y` is `R_cut_lt x y` by computation and `path_Rlt` is reflexivity;
+-- `Rlt_mk` and `Rlt_cut` are Quince's `Build_Rlt` and `Rlt_cut`. A structure at `R` names its carrier
+-- with `@`, because inference would find `R` unfolded to the record of a cut. `Rinv` comes before `R_structure`,
+-- whose type names it. `Lemma ... Qed` is `theorem`, `Definition` and `Defined` are `def`. The
+-- commands about Rocq's search and conversion (`Typeclasses Opaque`, `Arguments`, `Strategy`) have
+-- no counterpart.
+
+module Reals.Dedekind
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Logic
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+import Hierarchy.CompleteField
+import Hierarchy.LtOrEqOrderedRing
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Numbers.Cuts
+import Numbers.CutsOrder
+import Numbers.CutsRing
+import Numbers.CutsMinMax
+import Numbers.CutsConstructiveField
+import Numbers.CutsField
+import Numbers.CutsModel
+
+-- ============================================================================
+-- 1. The type and the operations
+-- ============================================================================
+
+def R : U 1 := Cut
+
+-- The cuts are an Archimedean field under "`<` or `=`".
+def R_cut_structure (lem : ExcludedMiddle.{1}) :
+    @IsArchimedeanField.{1, 1, 0} R plus_cut mult_cut zero_cut one_cut neg_cut
+      (inv_cut (excluded_middle_lower lem)) (@lt_or_eq.{1, 0} R lt_cut) lt_cut :=
+  isarchimedeanfield_cut_lt_or_eq lem
+
+def R_cut0 : R := zero_cut
+def R_cut1 : R := one_cut
+def R_cut_plus : R -> R -> R := plus_cut
+def R_cut_mult : R -> R -> R := mult_cut
+def R_cut_opp : R -> R := neg_cut
+
+-- The cuts' operations: sum, product, zero, one, negation.
+def R_operations_type : U 1 := ((((R -> R -> R) * (R -> R -> R)) * R) * R) * (R -> R)
+
+def R_cut_operations : R_operations_type := ((((R_cut_plus, R_cut_mult), R_cut0), R_cut1), R_cut_opp)
+
+-- A `theorem`, so that the operations read off it do not unfold. A proof that needs the cuts'
+-- definition moves along `path_R0` to `path_Ropp`.
+theorem R_operations : Sigma (ops : R_operations_type) * (ops = R_cut_operations) :=
+  (R_cut_operations, <i> R_cut_operations)
+
+def Rplus : Plus.{1} R := fst (fst (fst (fst (fst R_operations))))
+def Rmult : Mult.{1} R := snd (fst (fst (fst (fst R_operations))))
+def R0 : Zero.{1} R := snd (fst (fst (fst R_operations)))
+def R1 : One.{1} R := snd (fst (fst R_operations))
+def Ropp : Neg.{1} R := snd (fst R_operations)
+
+def path_Rplus : Rplus = R_cut_plus :=
+  ap.{1, 1} (fun (ops : R_operations_type) => fst (fst (fst (fst ops)))) (snd R_operations)
+
+def path_Rmult : Rmult = R_cut_mult :=
+  ap.{1, 1} (fun (ops : R_operations_type) => snd (fst (fst (fst ops)))) (snd R_operations)
+
+def path_R0 : R0 = R_cut0 :=
+  ap.{1, 1} (fun (ops : R_operations_type) => snd (fst (fst ops))) (snd R_operations)
+
+def path_R1 : R1 = R_cut1 :=
+  ap.{1, 1} (fun (ops : R_operations_type) => snd (fst ops)) (snd R_operations)
+
+def path_Ropp : Ropp = R_cut_opp :=
+  ap.{1, 1} (fun (ops : R_operations_type) => snd ops) (snd R_operations)
+
+-- The strict order of the cuts, in a record.
+def R_cut_lt : Lt.{1, 0} R := lt_cut
+
+structure Rlt (x y : R) : U 0 where
+  Rlt_cut : R_cut_lt x y
+end
+
+def equiv_Rlt (x y : R) : Equiv.{0, 0} (R_cut_lt x y) (Rlt x y) := idEquiv.{0} (R_cut_lt x y)
+
+def path_Rlt : Path (R -> R -> U 0) R_cut_lt Rlt := <i> R_cut_lt
+
+-- ============================================================================
+-- 2. The constructive structure
+-- ============================================================================
+
+-- The cuts' commutative ring at the operations of `R`.
+def R_cut_cring : @IsCommutativeRing.{1} R R_cut_plus R_cut_mult R_cut0 R_cut1 R_cut_opp :=
+  iscommutativering_cut
+
+-- Carried along the path of the operations.
+theorem R_cring_proof : @IsCommutativeRing.{1} R Rplus Rmult R0 R1 Ropp :=
+  transport.{1, 1}
+    (fun (ops : R_operations_type) =>
+      @IsCommutativeRing.{1} R (fst (fst (fst (fst ops)))) (snd (fst (fst (fst ops)))) (snd (fst (fst ops)))
+        (snd (fst ops)) (snd ops))
+    (sym.{1} (snd R_operations)) R_cut_cring
+
+-- The cuts' strictly ordered ring under "`<` or `=`", with no excluded middle.
+def R_cut_strict_ordered_ring :
+    @IsStrictOrderedRing.{1, 1, 0} R R_cut_plus R_cut_mult R_cut0 R_cut1 R_cut_opp (@lt_or_eq.{1, 0} R R_cut_lt)
+      R_cut_lt :=
+  isstrictorderedring_lt_or_eq.{1, 0, 0, 0} {{isconstructiveorderedfield_cut}}
+
+theorem R_strict_ordered_ring_proof :
+    @IsStrictOrderedRing.{1, 1, 0} R Rplus Rmult R0 R1 Ropp (@lt_or_eq.{1, 0} R Rlt) Rlt :=
+  transport.{1, 1}
+    (fun (ops : R_operations_type) =>
+      @IsStrictOrderedRing.{1, 1, 0} R (fst (fst (fst (fst ops)))) (snd (fst (fst (fst ops))))
+        (snd (fst (fst ops))) (snd (fst ops)) (snd ops) (@lt_or_eq.{1, 0} R R_cut_lt) R_cut_lt)
+    (sym.{1} (snd R_operations)) R_cut_strict_ordered_ring
+
+-- ============================================================================
+-- 3. The classical structure
+-- ============================================================================
+
+-- The inverse, with `Rinv 0 = 0`, decides the order.
+def Rinv (lem : ExcludedMiddle.{1}) : Inv.{1} R := inv_cut (excluded_middle_lower lem)
+
+-- The cuts' structure carried along the path of the operations, then along `path_Rlt`.
+def R_structure_operations (lem : ExcludedMiddle.{1}) :
+    @IsArchimedeanField.{1, 1, 0} R Rplus Rmult R0 R1 Ropp (Rinv lem) (@lt_or_eq.{1, 0} R R_cut_lt) R_cut_lt :=
+  transport.{1, 1}
+    (fun (ops : R_operations_type) =>
+      @IsArchimedeanField.{1, 1, 0} R (fst (fst (fst (fst ops)))) (snd (fst (fst (fst ops))))
+        (snd (fst (fst ops))) (snd (fst ops)) (snd ops) (Rinv lem) (@lt_or_eq.{1, 0} R R_cut_lt) R_cut_lt)
+    (sym.{1} (snd R_operations)) (R_cut_structure lem)
+
+def R_structure_open (lem : ExcludedMiddle.{1}) :
+    @IsArchimedeanField.{1, 1, 0} R Rplus Rmult R0 R1 Ropp (Rinv lem) (@lt_or_eq.{1, 0} R Rlt) Rlt :=
+  transport.{1, 1}
+    (fun (L : R -> R -> U 0) =>
+      @IsArchimedeanField.{1, 1, 0} R Rplus Rmult R0 R1 Ropp (Rinv lem) (@lt_or_eq.{1, 0} R L) L)
+    path_Rlt (R_structure_operations lem)
+
+-- The same structure as a `theorem`, so that its proofs and decisions do not unfold.
+theorem R_structure (lem : ExcludedMiddle.{1}) :
+    @IsArchimedeanField.{1, 1, 0} R Rplus Rmult R0 R1 Ropp (Rinv lem) (@lt_or_eq.{1, 0} R Rlt) Rlt :=
+  R_structure_open lem
+
+-- ============================================================================
+-- 4. The non-strict order
+-- ============================================================================
+
+def Rle : Le.{1, 1} R := fun (x y : R) => Sum (Rlt x y) (x = y)
+
+-- The sum of `R` is the cuts' sum, along its path and not by unfolding.
+theorem Rplus_cut (x y : R) : Rplus x y = plus_cut x y :=
+  ap.{1, 1} (fun (f : R -> R -> R) => f x y) path_Rplus
+
+theorem Rle_refl_zero : Rle R0 R0 := inr (<i> R0)
+
+def R_ishset : isSet.{1} R := ishset_cut
+
+def Rlt_ishprop (x y : R) : isProp.{0} (Rlt x y) := isPropTrunc.{0}
+
+-- `Rlt x y` and `x = y` are disjoint propositions.
+def Rle_ishprop (x y : R) : isProp.{1} (Rle x y) :=
+  isPropSum.{0, 1} (Rlt_ishprop x y) (R_ishset x y)
+    (fun (l : Rlt x y) (e : x = y) =>
+      cut_lt_irrefl x (transport.{1, 0} (fun (t : R) => R_cut_lt x t) (sym.{1} e) l.Rlt_cut))
