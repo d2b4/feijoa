@@ -23,7 +23,7 @@ We know of no other system that combines the three properties this needs (search
 
 | System | Univalence computes | The checker is proved correct | Programs are extracted with a proof |
 | --- | --- | --- | --- |
-| Lean 4 | No, its built-in equality contradicts univalence | A separate checker is proved consistent ([con-leche](bibliography.md#con-leche)). A proof of agreement with Lean's rules is partial ([Lean4Lean](bibliography.md#lean4lean)) | We know of no complete proof |
+| Lean 4 | No, its built-in equality contradicts univalence | A separate checker is proved consistent ([con-leche](bibliography.md#con-leche)). A proof of agreement with Lean's rules is partial ([Lean4Lean](bibliography.md#lean4lean)) | In part: [Peregrine](bibliography.md#peregrine) has a verified middle end, and its Lean input side is partially verified |
 | Rocq with Coq-HoTT | No, univalence is an axiom | Partly ([MetaRocq](bibliography.md#metarocq), which does not handle η) | Only programs without axioms, so none that uses univalence ([Forster et al.](bibliography.md#forster-sozeau-and-tabareau-2024)) |
 | [Cubical Agda](bibliography.md#cubical-agda) | Yes | No | No. A variant that erases univalence has a partial proof on paper ([Abel et al.](bibliography.md#abel-danielsson-and-vezzosi-2021)) |
 | Feijoa | Yes | Yes | To an intermediate program |
