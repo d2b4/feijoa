@@ -52,6 +52,16 @@ Mainline `Feijoa/Model/` (modularized across `Presheaf.lean`, `Step.lean`, `Univ
 - **Why `M2.1` used a 0-dimensional PER (`CubicalPer.lean`, now retired):** In `F2`, closed 0-dimensional evaluation avoided open-dimension `step_dsubst` subtleties while covering `abort`, `split`, `com`, and `fhcom` on cube-constant type families.
 - **Why `M3.7` upgraded to the Kripke open-dimension cubical PER (`Universe.lean` + `Kan.lean`):** `F3` univalence (`El (ua negEquiv @ i)`) produces genuinely non-constant type lines over open dimension `i`, requiring Kripke open-dimension `CubPer d` with coherent expansion under all future cube substitutions `τ : DSub m k` and level-stratified `SemTyAt S l`.
 
+## What the model says about spaces
+
+Nothing: this model shows that the rules are consistent and that closed data means what it should, not that a homotopy theorem checked in Feijoa is true of ordinary spaces. The literature gives most of that answer.
+
+Feijoa's rules for functions, pairs, paths, `Glue`, univalent universes, `Bool` and `Nat`, apart from injectivity, follow a type theory that has a model classically equivalent to ordinary spaces ([Angiuli et al. 2021](../bibliography.md#angiuli-et-al-2021); [Cavallo and Sattler 2022](../bibliography.md#cavallo-and-sattler-2022) and [2026](../bibliography.md#cavallo-and-sattler-2026), Propositions 67 and 70). The same is expected, and not fully proved, for sums, lists, `Id` and the higher inductive types. The theorem `Ω(S¹) ≃ ℤ` uses the circle and a sum, so it is in the expected part.
+
+The condition is the [injectivity rules](rule-sheet.md), which say that equal types have equal parts. Some of them fail in that model. `Bool → Empty` and `Unit → Empty` are the same empty set there, though `Bool` and `Unit` differ, and `Id Bool true false` and `Id Bool false true` would force `true ≡ false`. This does not affect Feijoa's consistency, because the model above satisfies the rules. To carry a checked theorem over to spaces, someone must also show that the rules add no new equations. [Sterling 2021](../bibliography.md#sterling-2021) shows it for function types in a smaller theory.
+
+The rule-by-rule comparison, with Agda files for suspension, pushout and `Id`, is in d2b4/danblick pull request 27 (`y2026/m12/d27/feijoa_foundations/theory/feijoa-and-spaces.md`), read against Feijoa at `39bb2da`.
+
 ## Reference blueprint: `HEq`-coherent presheaf families (PoC 1)
 
 For reference (Route 2 in our `M3.7` evaluation, retained as a design option if `F4` HITs ever motivate a direct `Type`-valued presheaf model), [PoC 1](../experiments/poc1-presheaf-model.md) (`Feijoa/Experiments/PresheafModel.lean`, retired; replay at `50a425c`; `3.53 s`, `[propext, Quot.sound]`) established the `HEq`-coherent Cartesian presheaf family pattern below:
