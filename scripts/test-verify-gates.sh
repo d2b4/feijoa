@@ -3,7 +3,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-source scripts/bazel-env.sh
+# Set in a Bazel test (bazel/gate_test.sh) and by scripts/verify.sh, whose build is used then.
+[[ -n "${FEIJOA_BUILD:-}" ]] || source scripts/bazel-env.sh
 
 python3 - <<'PY'
 import os, pathlib, re, shutil, subprocess, sys, tempfile
