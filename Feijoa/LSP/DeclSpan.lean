@@ -15,7 +15,7 @@ warm-path completeness theorem (`Feijoa.LSP.CompleteWarm`) covers moved declarat
 2. **Kernel checking (`checkModDecls`):** it reads the check state's symbols, signature and
    ledger, never the `SDecl` that `CheckedDecl.source` keeps, so check states equal up to those
    sources (`eraseStateSpans`) stay so (`checkModDecls_eraseSpans`).
-3. **Skeleton validation (`checkV2DeclsMatches`):** spans reach only errors
+3. **Validation (`checkV2DeclsMatches`):** spans reach only errors
    (`checkV2DeclsMatches_eraseSpans`).
 4. **`V2` elaboration (`elabV2Decls`):** `elabV2Decl` elaborates `d.eraseSpan` and puts the span
    back afterwards, so its result depends on the span only in the `SDecl`'s own span field
@@ -206,7 +206,7 @@ theorem checkModDecls_eraseSpans {fuel : Nat} {curMod : ModName} {impMods : List
       obtain ⟨st2', hC, hEq'⟩ := checkModDecls_eraseSpans hEq hSds.2 hRest
       exact ⟨st2', by simp only [hB, hC, bind, Except.bind], hEq'⟩
 
-/-! ## 3. Skeleton Validation -/
+/-! ## 3. Validation -/
 
 theorem checkV2DeclMatches_respan {fuel : Nat} {env : V2MetaEnv} {curMod : ModName}
     {ss : List V2ImportSpec} {d1 d2 : V2Decl} {sd1 sd2 : SDecl}
@@ -220,7 +220,7 @@ theorem checkV2DeclMatches_respan {fuel : Nat} {env : V2MetaEnv} {curMod : ModNa
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hSd
   exact h2
 
-/-- **Skeleton validation ignores declaration spans (issue #439).** -/
+/-- **Validation ignores declaration spans (issue #439).** -/
 theorem checkV2DeclsMatches_eraseSpans {fuel : Nat} {curMod : ModName} {ss : List V2ImportSpec} :
     ∀ {env envEnd : V2MetaEnv} {ds1 ds2 : List V2Decl} {sds1 sds2 : List SDecl},
       ds1.map V2Decl.eraseSpan = ds2.map V2Decl.eraseSpan →

@@ -26,7 +26,7 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 `import Mod`, `import Mod as Alias`, `import Mod (a, b)`, `import Mod as Alias (a, b)`, `import Mod hiding (a, b)`, `import Mod as Alias hiding (a, b)`, `import qualified Mod`, and `import qualified Mod as Alias`. Conflicting aliases are rejected at parse time, and misspelled names in `(a, b)` or `hiding (a, b)` are rejected statically with `UNKNOWN_IMPORT_NAME`.
 
 ```sh
-# Check a module and all transitive imports (default V2 certifying pipeline)
+# Check a module and all transitive imports (default V2 pipeline)
 .lake/build/bin/feijoa check --root lib examples/v2/LoopSpace.fj
 
 # Inspect open ?holes and unfinished `by { ... }` tactic goals (human or --json). NatList has none, so this

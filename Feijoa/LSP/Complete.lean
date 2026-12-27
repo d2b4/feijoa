@@ -23,7 +23,7 @@ namespace Feijoa.LSP
 open Feijoa.Syntax Feijoa.Rules Feijoa.Frontend Feijoa.Frontend.V2 Feijoa.CLI
 
 /-- **Completeness of `checkDeclsIncremental` (issue #205):** when the batch elaborator, the
-    skeleton validator and the kernel accept `ds` from one state, the incremental checker started
+    verified validator and the kernel accept `ds` from one state, the incremental checker started
     from the same state accepts every declaration and ends in the same globals, metadata
     environment and check state. -/
 theorem checkDeclsIncremental_complete {fuel : Nat} {curMod : ModName} {impSpecs : List V2ImportSpec} :
@@ -97,7 +97,7 @@ theorem elabV2ModulesAux_split {fuel : Nat} {rootMod : V2Module} :
       refine ⟨sm :: v1Deps, gDeps, smRoot, gEnd, ?_, hRoot, by rw [← h2, hEq]; rfl⟩
       simp only [elabDepModulesWithGlobals, hM, hDeps, bind, Except.bind]
 
-/-- Skeleton validation of module lists ending in one module splits into the prefix and that module. -/
+/-- Validation of module lists ending in one module splits into the prefix and that module. -/
 theorem checkV2ModsMatches_split {fuel : Nat} {m2 : V2Module} {m1 : SModule} :
     ∀ {env env2 : V2MetaEnv} {ms2 : List V2Module} {ms1 : List SModule},
       ms2.length = ms1.length →
@@ -142,7 +142,7 @@ theorem checkModList_split {fuel : Nat} {m : SModule} :
 
 /-- When `checkV2CharModules` accepts `root`, the module graph loads as `deps ++ [rootMod]`,
     `checkDepsPrefix` accepts the dependencies, the root's import names resolve, and the batch
-    elaborator, skeleton validator and kernel accept the root's declarations from the dependency
+    elaborator, verified validator and kernel accept the root's declarations from the dependency
     state. Both completeness paths start here (`checkV2CharModules_coldPath`, and the warm path in
     `Feijoa.LSP.CompleteWarm`). -/
 theorem checkV2CharModules_rootSteps {files : ModName → Option (List Char)} {root : ModName}
