@@ -1,0 +1,19 @@
+# 2026-12-27 — The check before a merge moves to Bazel
+
+This closes the trial that [verify.sh on a Bazel build](2026-12-27-verify-on-bazel.md) planned as "about 10 runs on `main`, then the owner's decision". The trial ended after 3 runs, because the owner decided earlier.
+
+- **Decision (owner, 2026-12-27):** asked whether to switch `verify.yml` to Bazel with the shared cache, to make the two long test scripts cached Bazel tests, and whether to wait for the 10 runs first, he answered "Go ahead with both and drop the wait", and then "Let's completely replace lake, we don't need it anymore". His reason was speed: slow checks on GitHub were "a major bottleneck". Two conditions stayed in place of the wait: a run of `verify.sh` on a Bazel build passes on GitHub, and the planted failures still fail for their stated reasons.
+- **Change:** [#482](https://github.com/d2b4/feijoa/pull/482) made `verify.yml` build with Bazel and deleted the trial workflow. [The specification](../design/specification.md#what-a-passing-merge-check-rests-on) says what a pass now rests on.
+- **What the trial showed:** three runs on `main` finished, and newer pushes cancelled seven. In all three, the 7 gates, which include the planted failures of `test-verify-gates.sh`, and `verify-lib.sh` passed. The comparison with Lake's compiled files ran in only one of them. In the other two the step succeeded with the warning "nothing was compared", because the release `saved-build` held no build of that commit.
+
+| Run | Commit | `verify.sh` | Compared with Lake |
+| --- | --- | --- | --- |
+| [52045318096](https://github.com/d2b4/feijoa/actions/runs/52045318096) | `5ae4c12` | 64 min 43 s, from scratch | no |
+| [52050996222](https://github.com/d2b4/feijoa/actions/runs/52050996222) | `3ade32c` | 38 min 24 s | 978 of 978 files identical, all 251 `.olean` files among them |
+| [52055636819](https://github.com/d2b4/feijoa/actions/runs/52055636819) | `2fe74e0` | 8 min 35 s | no |
+
+- **Why one comparison is enough here:** the gates test the build that Bazel made, so a pass doesn't depend on that build equalling Lake's. The comparison shows only that the move changed nothing else. Two earlier ones agree with it: [971 of 971 files](2026-12-26-bazel-prototype.md) of the prototype, and [every file outside `.olean`](2026-12-27-verify-on-bazel.md) on a machine where Lean itself writes some `.olean` files differently.
+- **Run time:** the whole `verify.yml` run took 12 min 38 s on the branch of #482 ([52056174785](https://github.com/d2b4/feijoa/actions/runs/52056174785)). With Lake it took 33 and 36 min in the two runs before the `[#414]` test section [got shorter](2026-12-27-goal-pass-corpus.md), and 11 min 27 s after, starting from a restored build of nearly the same sources. So the drop from 33 minutes comes from that section, not from Bazel. What the cache adds is that a check builds only what its branch changes: the trial workflow took 66 min from scratch and 28 min with the cache, both before that section got shorter.
+- **What would reverse it:** the weekly `verify-cold.yml`, which uses no cache, fails on a commit whose sources `verify.yml` passed; or a cached result turns out to be wrong. Then `verify.yml` should stop reading the cache until the cause is known. A difference from Lake outside `.olean` files would be a reason to keep Lake until it is explained.
+- **Remains:** `scripts/compare-lake-bazel.py` lost its only caller with the trial workflow. It stays for one more comparison by hand, just before Lake is deleted, and is deleted with it. [#486](https://github.com/d2b4/feijoa/pull/486) moves the commands in `docs/testing.md` and the test scripts that still call `lake` to Bazel.
+- **Replay:** `gh workflow run verify.yml --ref <branch>`. The trial workflow is `.github/workflows/verify-bazel.yml` at `c2757cf`.

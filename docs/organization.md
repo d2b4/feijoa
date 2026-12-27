@@ -89,7 +89,7 @@ feijoa/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
 │   ├── bazel.sh               # Downloads and runs the Bazel that .bazelversion pins
 │   ├── verify-bazel.sh        # Builds with Bazel for verify.sh, which starts it
-│   ├── compare-lake-bazel.py  # Compares the compiled files of a Lake build and a Bazel build
+│   ├── compare-lake-bazel.py  # Compares the compiled files of a Lake build and a Bazel build; run by hand, until Lake is deleted
 │   ├── prune-build.py         # Drops build outputs of deleted modules from a restored build (GitHub Actions)
 │   ├── verify_lib.py          # Library gate implementation (verify-lib.sh is a thin shim)
 │   ├── verify-lib.sh          # Library gate for lib/ (provenance, ledger review, default + --v1-strict recheck, pilot numbers); self-test runs in Gate [7/7]
@@ -106,6 +106,7 @@ feijoa/
 │   ├── extraction.sh          # End-to-end CLI, V1/V2, cache, LSP/MCP, --verify, prelude parity, and native C tests
 │   ├── boundaries.sh          # Boundary and parity tests (renaming invariance, verdict parity, roots, cache, LSP framing)
 │   ├── alpha_invariance.py    # Renaming invariance of the default pipeline
+│   ├── goal_parity.py         # `check` and `check --goals` agree on the corpus, with its own negative controls
 │   └── lsp_*_precedence.py    # LSP open-document and root precedence tests
 └── docs/
     ├── guide.md               # Author-facing handbook: V2 syntax, cubical primitives, tactics, LSP/MCP, Foundations.Prelude & extraction
