@@ -372,6 +372,9 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.decodeArgsChars_encodeArgsChars",
     # F1/F2/V2 CLI boundary
     "Feijoa.CLI.checkFiles_sound",
+    # `feijoa check --core`
+    "Feijoa.CLI.checkFilesFromCore_sound",
+    "Feijoa.CLI.checkFilesFromCore_agrees",
     "Feijoa.CLI.checkV2Files_sound",
     "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
     "Feijoa.CLI.extractFromFiles_sound",
@@ -501,6 +504,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
 PRODUCTION_ENTRY_THEOREMS = {
     "checkFiles": "Feijoa.CLI.checkFiles_sound",
     "checkV2Files": "Feijoa.CLI.checkV2Files_sound",
+    "checkFilesFromCore": "Feijoa.CLI.checkFilesFromCore_sound",
     # The trusted-cache checker has no soundness theorem by design (ADR-16, issue #57). Its pin
     # says it returns the verified checker's report whenever that one accepts.
     "checkV2FilesTrusted": "Feijoa.CLI.checkV2FilesTrusted_agrees",

@@ -3286,6 +3286,59 @@ assert per_slot <= INST_SLOT_CEILING, \
     f"instance slots (#409): {per_slot:.0f} allocations a slot from 16 to 64 slots exceeds {INST_SLOT_CEILING} ({inst})"
 PY
 
+echo "  -> Object files: elaborate one module at a time, then check from the core files"
+ob="$scratch/objects"
+mkdir -p "$ob/src" "$ob/out"
+printf 'module Base\n\naxiom ax : Nat\ndef twice (n : Nat) : Nat := succ (succ n)\n' > "$ob/src/Base.fj"
+printf 'module Middle\n\nimport Base\n\ndef four : Nat := twice (twice zero)\n' > "$ob/src/Middle.fj"
+printf 'module Client\n\nimport Middle\n\ntheorem t : Path Nat four 4 := <_> 4\ndef u : Nat := four\n' > "$ob/src/Client.fj"
+elaborate_object() { # module, then everything that it imports
+  local m=$1; shift
+  local args=()
+  local i
+  for i in "$@"; do args+=(--interface "$ob/out/$i.fji"); done
+  "$feijoa_bin" elaborate "${args[@]}" --write-interface "$ob/out/$m.fji" --write-core "$ob/out/$m.fjo" "$ob/src/$m.fj"
+}
+elaborate_object Base && elaborate_object Middle Base && elaborate_object Client Middle Base \
+  || fail "feijoa elaborate failed on an honest module"
+core=(--core "$ob/out/Base.fjo" --core "$ob/out/Middle.fjo" --core "$ob/out/Client.fjo")
+"$feijoa_bin" check --json "$ob/src/Client.fj" > "$ob/plain.json"
+"$feijoa_bin" check --json "${core[@]}" "$ob/src/Client.fj" > "$ob/core.json"
+cmp "$ob/plain.json" "$ob/core.json" || fail "a check from core files must give the report of a plain check"
+# The same inputs give the same bytes, and a changed proof leaves the interface file as it was.
+cp "$ob/out/Client.fji" "$ob/first.fji"; cp "$ob/out/Client.fjo" "$ob/first.fjo"
+elaborate_object Client Base Middle
+cmp "$ob/first.fji" "$ob/out/Client.fji" && cmp "$ob/first.fjo" "$ob/out/Client.fjo" \
+  || fail "elaborating twice must write the same bytes"
+sed -i 's/:= <_> 4/:= <i> (<_> 4) @ i/' "$ob/src/Client.fj"
+elaborate_object Client Base Middle
+cmp "$ob/first.fji" "$ob/out/Client.fji" || fail "a changed proof must not change the interface file"
+! cmp -s "$ob/first.fjo" "$ob/out/Client.fjo" || fail "a changed proof must change the core file"
+# Missing, stale and damaged files are refused, and nothing falls back to the source.
+expect_code 1 MISSING_CORE_FILE "check --core without an import's core file" -- check --json --core "$ob/out/Client.fjo" "$ob/src/Client.fj"
+expect_code 1 DUPLICATE_OBJECT_FILE "two core files for one module" -- check --json "${core[@]}" --core "$ob/out/Base.fjo" "$ob/src/Client.fj"
+expect_code 1 MISSING_INTERFACE "elaborate without an indirect import's interface" -- elaborate --json --interface "$ob/out/Middle.fji" "$ob/src/Client.fj"
+expect_code 2 IO_ERROR "a core file that is not there" -- check --json --core "$ob/out/None.fjo" "$ob/src/Client.fj"
+expect_code 2 BAD_OBJECT_FILE "an interface file in place of a core file" -- check --json --core "$ob/out/Base.fji" "$ob/src/Base.fj"
+expect_code 2 BAD_OBJECT_FILE "a source file in place of an interface file" -- elaborate --json --interface "$ob/src/Base.fj" "$ob/src/Middle.fj"
+python3 - "$ob/out/Base.fjo" "$ob/damaged.fjo" <<'PY'
+import pathlib, sys
+b = bytearray(pathlib.Path(sys.argv[1]).read_bytes())
+b[len(b) // 2] ^= 4
+pathlib.Path(sys.argv[2]).write_bytes(b)
+PY
+expect_code 2 BAD_OBJECT_FILE "a core file with one bit changed" -- check --json --core "$ob/damaged.fjo" "$ob/src/Base.fj"
+sed -i 's/succ (succ n)/succ n/' "$ob/src/Base.fj"
+expect_code 1 V2_BODY_MISMATCH "core made from an older source" -- check --json --core "$ob/out/Base.fjo" "$ob/src/Base.fj"
+expect_code 2 USAGE_ERROR "both outputs of elaborate in one file" -- elaborate --json --write-interface "$ob/out/Bad" --write-core "$ob/out/../out/Bad" "$ob/src/Base.fj"
+mkdir "$ob/out/dir"
+expect_code 2 IO_ERROR "an output of elaborate that cannot be written" -- elaborate --json --write-interface "$ob/out/Bad.fji" --write-core "$ob/out/dir" "$ob/src/Base.fj"
+expect_code 2 USAGE_ERROR "--core with --goals" -- check --json --core "$ob/out/Base.fjo" --goals "$ob/src/Base.fj"
+# A step that fails leaves no file, and touches none that is there.
+printf 'module Bad\n\ndef d : Nat := true\ndef e : Nat := nothing\n' > "$ob/src/Bad.fj"
+expect_code 1 "" "elaborate on a module that does not elaborate" -- elaborate --json --write-interface "$ob/out/Bad.fji" --write-core "$ob/out/Bad.fjo" "$ob/src/Bad.fj"
+[[ -z "$(find "$ob/out" -name 'Bad*' -o -name '*.tmp')" ]] || fail "a failed elaboration left a file"
+
 echo "  -> [#412] A Glue type over a 24-binder Pi type checks within 2 s (its old cost did not allocate, so no ladder sees it)"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#412 Glue time bound failed"
 import pathlib, subprocess, sys

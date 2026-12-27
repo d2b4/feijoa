@@ -87,9 +87,9 @@ People decide whether to trust a result by reading its statement in the source. 
 
 ## Generated files
 
-**Status:** draft for the owner (2026-12-27). Today Feijoa writes only the last two files in the table: `feijoa check` prints the report, which a build can save, and `feijoa extract` writes the program. The others belong to the [design for object files](object-files.md). The disk cache is left out, because the owner decided on 2026-12-26 to remove it.
+**Status:** draft for the owner (2026-12-27). `feijoa elaborate` writes interface files and core files, `feijoa check` prints the report, which a build can save, and `feijoa extract` writes the program. Checked interfaces and check records belong to the [design for object files](object-files.md) and do not exist yet. The disk cache is left out, because the owner decided on 2026-12-26 to remove it.
 
-A build runs Feijoa in steps, and each step writes files that later steps read. This section says what a reader may conclude from the fact that a file exists.
+A build runs Feijoa in steps, and each step writes files that later steps read. This section says what a reader may conclude from the fact that a file exists. It covers the files that Feijoa writes, and then [everything that the build makes and shares](#files-in-the-build-and-its-cache). A change to what a file guarantees MUST change this section in the same pull request.
 
 **No file stands in for a missing proof.** Feijoa MUST NOT accept a source until the matcher and the kernel have checked every declaration in it, proofs included. A build may use a module's statements and definitions before that module's proofs have been checked, or even elaborated, so that work on other modules can start. If one of those proofs then fails, Feijoa MUST NOT accept any source that includes the module, whatever other files the build has already written.
 
@@ -122,7 +122,43 @@ A build runs Feijoa in steps, and each step writes files that later steps read. 
 - the reported assumptions include every axiom that a declaration depends on through any import (invariant 3);
 - the matcher accepted every module against the same imports that it is joined with, which the check records show, and no module has a hole or a missing import (invariants 2 and 4).
 
-Until that is proved for the checker that runs, a full check MUST still run, and only it makes a source *checked*. This section MUST then change to say that a source whose modules all pass is checked, which is how invariant 5 will hold. Comparing the check records catches a build that checked a module against the wrong version of an import. Nothing catches a build that gives a step the wrong source, or storage that returns a wrong file as the right one. Those stay in what is trusted.
+Until that is proved for the checker that runs, a full check MUST still run, and only it makes a source *checked*. This section MUST then change to say that a source whose modules all pass is checked, which is how invariant 5 will hold. Comparing the check records catches a build that checked a module against the wrong version of an import. Nothing catches a build that gives a step the wrong source, or a cache with [a wrong record](#files-in-the-build-and-its-cache) of what a step made. Those stay in what is trusted.
+
+### Files in the build and its cache
+
+**Status:** the shared cache exists, and CI on `main` fills it. Lake still decides merges ([bazel/README.md](../../bazel/README.md)).
+
+The build also compiles Feijoa itself and runs its tests. It is made of *steps*: a step is one command with the exact files that it reads. Bazel keeps the files that a step made, and uses them again wherever the same command would run on the same files. Through a shared cache, other machines can use them too.
+
+**Does every file in the cache check? No.** A stored file shows that the step that made it succeeded, and nothing more. For many steps, success says nothing about proofs in `.fj` files. A core file in the cache is only what the elaborator proposed, and the kernel may still reject it.
+
+| File | What its existence guarantees | What it does not guarantee |
+| --- | --- | --- |
+| **Compiled Lean module** | Lean accepted the module, and Lean's kernel checked its proofs, given the compiled modules that it imports. | That it uses only the allowed axioms, or passes any other gate. Separate steps test those. Two machines may also produce slightly different bytes. |
+| **The `feijoa` program** | It was compiled from modules that Lean accepted, among them the proofs that the checker is sound. | That Lean's compiler, the C compiler and the linker translated those modules correctly. |
+| **Interface file, core file** (not yet made by the Bazel rules) | What the [table above](#generated-files) says: the elaborator succeeded. | That the module passes its check. |
+| **Checked interface, check record** (planned) | What the table above says: the module passes against its imports. | That its imports pass. |
+| **Check result of a `.fj` module** | A full check accepted the module and everything it imports, and they rest on no axiom except those that the module's build target allows. | Anything about modules that it does not import. |
+| **Passing test result** | The test ran on exactly these files and passed. | More than the test covers. |
+
+The report that a test writes is not a passing result. The report of a failed test can be in the cache too, and says that the test failed.
+
+**What is stored.** Bazel stores a step's files only if the step succeeded and made every file that it promised. It does so even if a later step fails. The cache can therefore hold a core file whose check failed, and files from a commit whose build failed as a whole. No file in the cache says that a commit passed `scripts/verify.sh`. Only a run of that script shows this.
+
+**What is checked on download.** The cache holds the files and, for each step, a record of which files it made. Bazel recomputes the SHA-256 digest of a file that it downloads, and if the digest is not the recorded one, it discards the file and runs the step again. It does not run the step to find out whether the record is true. The record is believed because of who was able to write it.
+
+**Who can write.** The cache has two areas, and AWS enforces who may use them. The owner, who administers the account, can change both.
+
+| Area | Written by | Read by | What a record in it is worth |
+| --- | --- | --- | --- |
+| `main/` | GitHub jobs that run on `main` | CI on every branch, and cloud workers | The step ran on `main` with that result, provided that GitHub, AWS and Bazel work and that the step declared every file it reads. The sandbox catches most undeclared files, not all. |
+| `workers/` | Cloud workers | Cloud workers only | Nothing is guaranteed. A worker can store any result for any step, including a wrong one. |
+
+- A check that decides a merge MUST NOT use a result that a worker wrote. On GitHub, AWS refuses it. A cloud worker that runs such a check is only told to read `main/` alone, and nothing enforces that. This is a gap.
+- Once a week, a run on `main` reads nothing from the cache and writes every result again. This replaces a wrong result for a step that has not changed since. It does not undo what was built from it.
+- A file that is missing or has expired is made again. It is never a reason to fail or to skip a check.
+
+The [design of the cache](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) gives the reasons and the details.
 
 ### What a passing merge check rests on
 
