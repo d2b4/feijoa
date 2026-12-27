@@ -15,7 +15,7 @@ This document specifies Feijoa's **Phase 7b (`V3`)** interactive tooling ([ADR-1
 1. **Only `feijoa check` decides:**
    Every batch run elaborates, validates and kernel-checks the sources it loads. It reads no stored result.
 2. **Verified in-memory incremental prefix reuse (`feijoa lsp`):**
-   Inside a long-lived `feijoa lsp` process, the server retains the actual in-memory Lean `CheckState` (`sig`, `syms`, `ledger`, `revDecls`, `nextId`), `V2MetaEnv`, and `List GlobalInfo` produced by prior runs of `checkModList` / `checkDeclList` in the same process. Resuming from a verified prefix (`checkSModules_resume_sound` / `checkDeclPrefix_resume_sound`) avoids re-checking unchanged imported modules (`Prelude.fj`, `UniversePoly.fj`) and unchanged leading declarations of the edited buffer—cutting tail-edit latency on 80–100-declaration files (`LoopSpace.fj`, `Identity.fj`) to interactive speeds while remaining backed by Lean soundness theorems.
+   Inside a long-lived `feijoa lsp` process, the server retains the actual in-memory Lean `CheckState` (`sig`, `syms`, `ledger`, `revDecls`), `V2MetaEnv`, and `List GlobalInfo` produced by prior runs of `checkModList` / `checkDeclList` in the same process. Resuming from a verified prefix (`checkSModules_resume_sound` / `checkDeclPrefix_resume_sound`) avoids re-checking unchanged imported modules (`Prelude.fj`, `UniversePoly.fj`) and unchanged leading declarations of the edited buffer—cutting tail-edit latency on 80–100-declaration files (`LoopSpace.fj`, `Identity.fj`) to interactive speeds while remaining backed by Lean soundness theorems.
 3. **Total code across all mainline layers (ADR-04, Gate `[5/7]`):**
    Every module under `Feijoa/CLI/` and `Feijoa/LSP/` obeys `scripts/verify.sh` Gate `[5/7]`: zero `partial`, `unsafe`, `sorry`, `admit`, `axiom`, `native_decide`, `implemented_by`, `extern`, `csimp`, or `opaque`. Pure JSON parsing uses explicit fuel; the stdio server loop in `Feijoa/LSP/IO.lean` uses Lean's total `IO` `repeat` loop (`forIn Lean.Loop.mk`).
 4. **Strict DAG placement (Gate `[5/7]`):**
@@ -51,7 +51,7 @@ No command calls these. The tests use them to put a chosen core module in front 
 
 ### 2.2 Verified Prefix Resumption (`Feijoa/Frontend/Resolve/Check.lean`)
 
-`Resolve.lean` checks declarations sequentially via `checkModDecls` / `checkModList` threading `CheckState` (`sig`, `syms`, `ledger`, `revDecls`, `nextId`) with invariant `StateInv mods st`. Exposing:
+`Resolve.lean` checks declarations sequentially via `checkModDecls` / `checkModList` threading `CheckState` (`sig`, `syms`, `ledger`, `revDecls`) with invariant `StateInv mods st`. Exposing:
 
 - Public `initCheckState`, `reportOfCheckState`, `checkModDeclsTrace` (`checkModDeclsTrace_end_eq`), `checkSModulesFrom`, and `checkDeclPrefixFrom`,
 - **`checkSModules_resume_sound` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`):** If checking a prefix `pref : List SModule` succeeds yielding `st₁`, and resuming `checkSModulesFrom pref suffix st₁ fuel` succeeds yielding `report`, then `checkSModules (pref ++ suffix) fuel = .ok report` with `SigWf report.sig`, exact 1-to-1 declaration coverage of `allSourceDecls (pref ++ suffix)`, `ElaboratesDecl`, and `AssumptionsSound`!

@@ -59,7 +59,7 @@ Key consequences and explicit specification boundaries of this theorem:
 | --- | --- | --- | --- | --- |
 | **1. Syntax & substitution** | `Feijoa.Syntax` | `subst_id`, `subst_comp`, `Ty.tsubst_dsubst_comm`/`Tm.tsubst_dsubst_comm` | Scoped dimension and term substitutions obey the algebraic laws required by all judgments | Yes (`F1+`) |
 | **2. Cofibration entailment** | `Feijoa.Kernel.Cof` | `entailsDec_sound` (and `entailsDec_complete`) | Every face entailment accepted by the checker follows from the Cartesian cofibration rules | Yes (`F2+`) |
-| **3. Evaluator & conversion** | `Feijoa.Kernel.Conv` | `whnfTy_sound`, `whnfTm_sound`, `convTy_sound`, `convTm_sound` | Every conversion accepted by `whnf`/NbE under `(S, Ψ, Φ, Γ)` is derivable in `TyEq` / `TmEq` | Yes (`F1+`) |
+| **3. Evaluator & conversion** | `Feijoa.Kernel.Conv` | `whnfTy_sound`, `whnfTm_sound`, `convTy_sound`, `convTm_sound` | Every conversion accepted by weak-head reduction and comparison under `(S, Ψ, Φ, Γ)` is derivable in `TyEq` / `TmEq` | Yes (`F1+`) |
 | **4. Kernel declaration check** | `Feijoa.Kernel.Check` | `checkDecl_sound` | Admitting a candidate declaration preserves `SigWf` and proves `HasType` of its body against its declared type | Yes (`F1+`) |
 | **5. Front-end correspondence** | `Feijoa.Frontend` | `loadV2ModuleGraph_sound`, `checkV2ModsMatches_sound`, `elabDecl_sound`, `checkSModules_sound` | The parsed modules come from the exact source strings, the core modules match them, and name resolution yields the core declarations, with a sound transitive assumption summary | Yes (`F1+`) |
 | **6. Top-level composition** | `Feijoa.CLI` | `checkV2Files_sound` | Composes Layers 1–5 into the end-to-end guarantee on the pure CLI entry point | Yes (`F1+`) |
