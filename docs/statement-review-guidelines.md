@@ -78,21 +78,23 @@ The promises are in the [specification](design/specification.md) (the component 
 
 **Always the owner's,** even if a theorem gets stronger:
 
-- a change to the rules or the built-in types, because every promise is stated in terms of them. The exception is a change with a proof, accepted by Lean, that the old and the new rules derive the same judgments. A comment or a paper that says so is not enough.
+- a change to the rules or the built-in types, because every promise is stated in terms of them. The exception is a change to the rules that leaves the types and terms as they are, with a proof that the old and the new rules derive the same judgments. A comment or a paper that says so is not enough.
 - a theorem that comes to rest on a further axiom of Lean
 - a change that settles one of the specification's [open questions](design/specification.md#open-questions), unless the owner has already answered it
+
+**A proof counts,** here and below, only if Lean accepts it and `#print axioms` shows nothing beyond the axioms that `scripts/verify.sh` allows for the theorems concerned. So it uses neither `sorry` nor `native_decide`.
 
 For any other change, take these questions in order, and stop at the first that gives the decision.
 
 **1. Is anything lost?** Nothing is lost if the old statement, with the definitions it had, follows from the new one, and there is no hidden loss. **Then you decide.** If the program changed too, read the old statement as a claim about the new program. For a changed definition, the test must hold for each theorem in `Audit.lean` that rests on it.
 
-This needs a proof that Lean accepts on the pull request's last commit. Ask the author for it or write it, and compile it yourself. It is not needed if the theorem only gained a conclusion, dropped a hypothesis or was renamed. Without a proof where one is needed, treat the change as a loss.
+This needs a proof, checked on the pull request's last commit. Ask the author for it or write it, and compile it yourself. It is not needed if the theorem only gained a conclusion, dropped a hypothesis or was renamed. Without a proof where one is needed, treat the change as a loss.
 
 A *hidden loss* is one that the theorem's text does not show:
 
 - **The matching relation accepts more,** and no proof shows that everything it newly accepts means what the source says.
 - **A source that uses new syntax can match two core terms with different meanings.** This widens the gap in invariant 2. A shorthand that matches exactly what its longer form matches widens nothing, but the hole `_` is not a longer form.
-- **A source that checks today would be refused, or would mean something else,** unless Feijoa read that source wrongly until now.
+- **A source that checks today would be refused, or would mean something else,** unless the specification, the documented grammar or a recorded decision shows that Feijoa read that source wrongly until now.
 
 **2. If something is lost, is the loss already settled?** For example, [#490](https://github.com/d2b4/feijoa/pull/490) made `checkFilesFromCore_agrees` speak only of core files that are up to date. The specification already said that a generated file "counts only for those exact inputs", so nobody had been promised anything about the others. A loss is settled in one of three ways:
 
@@ -119,7 +121,7 @@ Give the review a section "Changed statements" with:
 - the version of these guidelines that you followed. Run `git fetch origin main`, and compare `git show origin/main:docs/statement-review-guidelines.md` with the text you were given. If they differ, say so and follow the one on `main`. Then give the output of `git rev-parse origin/main:docs/statement-review-guidelines.md`.
 - how you made your list, and whether you ran the comparison yourself
 - each entry with your judgment and the argument for it. Entries that changed for one reason, such as all results that rest on one definition, can share a judgment if they use the definition in the same way, for example all as a hypothesis. If nothing changed, write "none" and how you know.
-- for theorems about Feijoa itself, a link to the separate agent's answer. That answer has one line that starts with `Decided without asking the owner:` and lists the entries that the agent decided, each with "nothing lost" or with what was lost and why that is settled. Before writing it, the agent searches the repository's pull requests for this phrase. If earlier losses touch the same promise, it judges them together with this one.
+- for theorems about Feijoa itself, a link to the separate agent's answer. That answer has one line that starts with `Decided without asking the owner:` and lists the entries that the agent decided, each with "nothing lost" or with what was lost and why that is settled. Before writing it, the agent searches the repository's pull requests for this phrase. If it cannot search them, it says so, and the pull request's reviewer searches. If earlier losses touch the same promise, it judges them together with this one.
 - your decision
 
 An approval without this section does not cover changed statements.
