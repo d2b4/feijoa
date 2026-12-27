@@ -15,7 +15,7 @@
 2. `def exported`, printed from the extracted `prog.ir` by `emitIRExpr` (`EmitLean.lean:119`).
 3. `def exportSig`, printed per program, and `def main`, fixed text (`EmitLean.lean:250–274`). `main` reads the arguments or standard input, decodes them, calls `evalArgs`, encodes the result and sets the exit code.
 
-The proved guarantee stops at `CoreIR`: `CLI.extractV2FromFiles_sound` (the default pipeline) and `CLI.extractFromFiles_sound` (`--v1-strict`) relate the source entry to `prog.ir` and pin `out.leanSource` to `emitLeanModuleWith`. Past that point the trusted base for one program is:
+The proved guarantee stops at `CoreIR`: `CLI.extractV2FromFiles_sound` relates the source entry to `prog.ir` and pins `out.leanSource` to `emitLeanModuleWith`. Past that point the trusted base for one program is:
 
 - the printers: `emitIRExpr` and `emitIRTy` for `exported`, and the wrapper text;
 - Lean's front end, which must elaborate that text into the terms the printer intended;

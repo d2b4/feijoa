@@ -575,7 +575,7 @@ private def libSrcChanged : String :=
     | none => false
   okDirect && okIndirect && okMissingLine
 
-/-! ## 17. JSON Codec, `ValidNumRaw`, `.fjc` Artifact & `trustedModulePaths` Boundary Tests (Issue #139) -/
+/-! ## 17. JSON Codec, `ValidNumRaw` Tests (Issue #139) -/
 
 #guard
   -- `ValidNumRaw` accepts valid fractional/scientific RFC 8259 numbers and rejects integers / malformed lexemes
@@ -596,68 +596,7 @@ private def libSrcChanged : String :=
     match parseJson sampleJson.render sampleJson.minFuel with
     | .ok parsed => parsed.render == sampleJson.render && parsed.getStr? "escaped" == some ctrlStr
     | .error _ => false
-  -- `CacheArtifact.parse?` inverts `CacheArtifact.render` including control-char escapes, imports, and decls
-  let validHex64 := String.ofList (List.replicate 64 'a')
-  let sampleArt : CacheArtifact := {
-    schemaVersion := cacheSchemaVersion
-    mode := "v2"
-    moduleName := "Foundations.Sample"
-    fuel := 1024
-    checkerId := validHex64
-    sourceHash := validHex64
-    importKeys := [("Foundations.Dep", validHex64)]
-    key := validHex64
-    v1Source := "(module Foundations.Sample)\n" ++ ctrlStr
-    declarations := [{
-      name := "sampleThm"
-      kind := "theorem"
-      levelParams := ["u", "v"]
-      declId := 7
-      line := 12
-      col := 1
-      assumptions := []
-    }]
-    payloadHash := ""
-  }
-  let signedArt := { sampleArt with payloadHash := sampleArt.computePayloadHash }
-  let sampleKey : ComputedModKey := {
-    mod := ["Foundations".toList, "Sample".toList]
-    modPath := "Foundations.Sample"
-    sourceHash := validHex64
-    importKeys := [("Foundations.Dep", validHex64)]
-    key := validHex64
-  }
-  let okArtRt :=
-    CacheArtifact.parse? signedArt.render == some signedArt &&
-    artifactMismatch "v2" 1024 validHex64 sampleKey signedArt == none &&
-    (artifactMismatch "v2" 1024 validHex64 sampleKey { signedArt with payloadHash := "tampered" }).isSome
-  -- `trustedModulePaths` rejects unidentified checkers and hit modules with untrusted direct imports
-  let kBase : ComputedModKey := {
-    mod := ["Base".toList], modPath := "Base", sourceHash := validHex64, importKeys := [], key := validHex64
-  }
-  let kGood : ComputedModKey := {
-    mod := ["Good".toList], modPath := "Good", sourceHash := validHex64,
-    importKeys := [("Base", validHex64)], key := validHex64
-  }
-  let kBlocked : ComputedModKey := {
-    mod := ["Blocked".toList], modPath := "Blocked", sourceHash := validHex64,
-    importKeys := [("Base", validHex64), ("MissDep", validHex64)], key := validHex64
-  }
-  let kDownstream : ComputedModKey := {
-    mod := ["Downstream".toList], modPath := "Downstream", sourceHash := validHex64,
-    importKeys := [("Blocked", validHex64)], key := validHex64
-  }
-  let res : CacheResolution := {
-    keys := [kBase, kGood, kBlocked, kDownstream]
-    hints := []
-    hitMods := ["Base", "Good", "Blocked", "Downstream"]
-    missMods := ["MissDep"]
-    tamperedMods := []
-  }
-  let okTrust :=
-    trustedModulePaths "unidentified-checker" res == [] &&
-    trustedModulePaths validHex64 res == ["Base", "Good"]
-  okNumWf && okJsonRt && okArtRt && okTrust
+  okNumWf && okJsonRt
 
 /-! ## 13. Span-Insensitive `V2ImportSpecs.beqNoSpan` & `V2Decl.beqNoSpan` Prefix Reuse (Issue #137) -/
 
@@ -775,7 +714,7 @@ private def clientChangedTactic : String :=
   let readC : String → String → Option String → Except Diagnostic String :=
     fun _ _ oc => match oc with | some c => .ok c | none => .error (ambiguousModuleDiag ["?".toList] "a" "b")
   let parseImps : String → List Feijoa.Frontend.ModName := fun s =>
-    match parseHeaderForLoader false s with
+    match parseHeaderForLoader s with
     | some (_, imps) => imps
     | none => []
   let mkUri : String → String := fun rp => "file://" ++ rp

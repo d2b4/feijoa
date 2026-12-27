@@ -1,8 +1,9 @@
-import Feijoa.Frontend.Resolve.Check.Defs
+import FeijoaTests.CoreText
 
 namespace Feijoa.Frontend.Tests
 
 open Feijoa.Frontend
+open Feijoa.CoreText
 
 set_option maxRecDepth 8192
 
@@ -28,7 +29,7 @@ private def natAddFiles : ModName → Option (List Char) := fun m =>
 
 -- Examples.NatAdd checks cleanly, covers both decls, and has zero assumptions.
 #guard
-    (match checkCharModules natAddFiles (modName ["Examples", "NatAdd"]) 64 with
+    (match checkCoreCharModules natAddFiles (modName ["Examples", "NatAdd"]) 64 with
      | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
      | .error _ => (0, 0, [])) = (1, 2, [[], []])
 
@@ -49,7 +50,7 @@ private def funextFiles : ModName → Option (List Char) := fun m =>
   if m = modName ["Examples", "Funext"] then some funextSrc else none
 
 #guard
-    (match checkCharModules funextFiles (modName ["Examples", "Funext"]) 64 with
+    (match checkCoreCharModules funextFiles (modName ["Examples", "Funext"]) 64 with
      | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
      | .error _ => (0, 0, [])) = (1, 1, [[]])
 
@@ -66,7 +67,7 @@ private def axiomLedgerFiles : ModName → Option (List Char) := fun m =>
   if m = modName ["Examples", "Assumps"] then some axiomLedgerSrc else none
 
 #guard
-    (match checkCharModules axiomLedgerFiles (modName ["Examples", "Assumps"]) 64 with
+    (match checkCoreCharModules axiomLedgerFiles (modName ["Examples", "Assumps"]) 64 with
      | .ok r => r.decls.map (fun d => d.assumptions)
      | .error _ => []) = [[0], [0], [0], []]
 
@@ -82,9 +83,21 @@ private def qualOkFiles : ModName → Option (List Char) := fun m =>
   else if m = modName ["C"] then some qualOkSrc
   else none
 
--- Kernel-checked witness (#54): `checkCharModules` accepts a three-module import graph.
+#guard
+    (match checkCoreCharModules qualOkFiles (modName ["C"]) 64 with
+     | .ok r => r.decls.length
+     | .error _ => 0) = 3
+
+private def natDef (x : String) (body : SExpr) : SDecl :=
+  { span := ⟨2, 1⟩, kind := .defDecl, name := x.toList, ty := .nat, body := some body }
+
+-- Kernel-checked witness (#54): `checkSModules` accepts the same three-module import graph.
 example :
-    (match checkCharModules qualOkFiles (modName ["C"]) 64 with
+    (match checkSModules
+        [{ name := modName ["A"], imports := [], decls := [natDef "foo" .zero] },
+         { name := modName ["B"], imports := [], decls := [natDef "foo" (.succ .zero)] },
+         { name := modName ["C"], imports := [(⟨1, 1⟩, modName ["A"]), (⟨1, 1⟩, modName ["B"])],
+           decls := [natDef "ok" (.qvar (modName ["A"]) "foo".toList)] }] 64 with
      | .ok r => r.decls.length
      | .error _ => 0) = 3 := by
   decide

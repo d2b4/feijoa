@@ -23,6 +23,14 @@ def v2TokSpan : List V2Tok → Span
   | t :: _ => t.span
   | [] => ⟨0, 0⟩
 
+/-- Predicate recognizing tokens that may begin an `Atom` in application position. -/
+def isAtomStart : TokKind → Bool
+  | .kwEmpty | .kwUnit | .kwBool | .kwNat | .kwS1
+  | .kwTt | .kwTrue | .kwFalse | .kwZero | .kwAbort | .kwNil | .kwBase
+  | .kwNorth | .kwSouth
+  | .natLit _ | .ident _ | .lparen => true
+  | _ => false
+
 def isV2AtomStart : V2TokKind → Bool
   | .v1 k => isAtomStart k || k == .atSign
   | .question => true
