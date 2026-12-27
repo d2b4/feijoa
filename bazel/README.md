@@ -27,6 +27,25 @@ build --disk_cache=~/.cache/feijoa-bazel
 
 Set it before the first build and leave it: adding or removing it later rebuilds everything once.
 
+## Shared cache
+
+**Not in use yet:** the bucket does not exist. [cache/relay.py](cache/relay.py) will let CI and cloud workers share finished steps through S3. Put it before the Bazel command:
+
+```sh
+FEIJOA_CACHE=worker python3 bazel/cache/relay.py bazel test --remote_download_outputs=minimal //...
+```
+
+| `FEIJOA_CACHE` | Reads | Writes |
+| --- | --- | --- |
+| `worker` | what CI on `main` and other workers built | the workers' area |
+| `ci-main` | what CI on `main` built | `main`'s area |
+| `read` | what CI on `main` built | nothing |
+| unset | nothing: the command runs unchanged | nothing |
+
+Before a merge, `verify.yml` must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits. Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
+
+The [design](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) in `danblick` has the reasons, the measurements and the AWS setup.
+
 ## How it works
 
 - **[lean/extensions.bzl](lean/extensions.bzl)** downloads the Lean release that `lean-toolchain` names, pinned by hash in [lean/versions.bzl](lean/versions.bzl). A Lean upgrade needs its hashes added there.
