@@ -67,7 +67,8 @@ theorem SigMaps.snoc {f : DeclId → DeclId} {S T : Sig} (h : SigMaps f S T) (hl
     exact ⟨d', Sig.lookup_snoc_of_some h1, h2⟩
 
 /-- A view still agrees with the library after the bodies of its opaque declarations are hidden,
-    and after any of its declarations are left out. -/
+    and after declarations are left off its end. A view that leaves out others gives the rest new
+    numbers, so it needs another `f`. -/
 theorem SigMaps.hide {f : DeclId → DeclId} {S S' T : Sig} (h : SigMaps f S T)
     (hS : ∀ c d', S'.lookup c = some d' → ∃ d, S.lookup c = some d ∧ d' = d.iface) :
     SigMaps f S' T := by

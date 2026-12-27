@@ -1,5 +1,6 @@
 import FeijoaTests.Negative
 import FeijoaTests.Core
+import FeijoaTests.Link
 import FeijoaTests.Frontend
 import FeijoaTests.Extract
 import FeijoaTests.Kan
