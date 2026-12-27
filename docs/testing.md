@@ -140,7 +140,7 @@ Comparisons whose types have no `DecidableEq` (codec results, `F0` boundary erro
 
 ## 7. Compare statements with an earlier version
 
-This lists what a branch changes in the statements of the library and the examples: declarations removed, statements and definitions changed, and the theorems and definitions whose own statement is the same but rests on something that changed. [Reviewing changed statements](design/statement-changes.md) says why that matters and [AGENTS.md](../AGENTS.md#changed-statements) when to run it. From the repository root:
+This lists what a branch changes in the statements of the library and the examples: declarations removed or added, statements and definitions changed, and the theorems and definitions whose own statement is the same but rests on something that changed. [Reviewing changed statements](design/statement-changes.md) says why that matters and [AGENTS.md](../AGENTS.md#changed-statements) when to run it. From the repository root:
 
 ```sh
 work=$(mktemp -d)
@@ -165,4 +165,4 @@ git worktree remove --force "$work/base" && rm -r "$work"
 
 With Bazel, build with `bash scripts/bazel.sh build //:feijoa` in both places, and set `feijoa=.bazel/bin/bin/feijoa`.
 
-If the branch changes nothing that `feijoa` is built from, skip the second build and copy the program into the same place in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text.
+If the branch changes nothing that `feijoa` is built from, skip the second build and copy the program into the same place in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. It says nothing about Lean, or about a proof that now uses an axiom; `feijoa check` prints the assumptions of each declaration.

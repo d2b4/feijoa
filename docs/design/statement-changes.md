@@ -25,11 +25,12 @@ A statement **rests on** every declaration named in it, on everything named in t
 
 Everything here applies to a `def` as well as to a `theorem`: many proved results of the library, such as equivalences, are `def`s so that they compute.
 
-The meaning of a theorem can change in five ways:
+The meaning of a theorem can change in six ways:
 
 | What changed | Where it shows |
 | --- | --- |
 | Its own text | In the diff, at the theorem |
+| What a name in it stands for, because a new declaration or a changed `import` took the name over | In the diff, but not at the theorem |
 | A definition that it rests on | In the diff, at the definition, which may be in another module |
 | What the elaborator fills in, such as an implicit argument | Only in the core, the explicit form that the kernel checks and `feijoa check --emit-v1` prints. A change to the elaborator can do this with no `.fj` file in the diff |
 | Its kind or its assumptions: a `theorem` becomes an `axiom`, or its proof now uses one | In the report of `feijoa check`. The library gate rejects any assumption |
@@ -52,7 +53,7 @@ Measured on `3ade32c`, and on the three commits on `main` that rewrote existing 
 - **The reviewer makes a list before reading the author's.** A reviewer who starts from the author's list checks what is on it, not what is missing.
 - **The list groups theorems under the definition that changed.** One judgment about `concat` then answers for every theorem on it, and nobody reads 656 theorems after an edit to `isProp`.
 - **"Same meaning" needs evidence.** The best evidence is a proof: keep the old definition under a temporary name, prove that the two are equal or equivalent, and put the proof in the pull request's description or in the library. Without one, say that it is a judgment.
-- **Somebody has to run the comparison** when a `.fj` file or the front end changes, because reading the diff is not enough: the third row of the table shows nowhere else, and in [a study of Mathlib](../bibliography.md#che-et-al-2026) following names in the source text missed 47 of 118 changed theorems. A reviewer without a build can rely on the author's output only after checking it against the diff.
+- **Somebody has to run the comparison** when a `.fj` file or the front end changes, because reading the diff is not enough: what the elaborator fills in shows nowhere else, and in [a study of Mathlib](../bibliography.md#che-et-al-2026) following names in the source text missed 47 of 118 changed theorems. A reviewer without a build can rely on the author's output only after checking it against the diff.
 
 ## An agent's review counts only with approved guidelines
 
@@ -60,9 +61,9 @@ The owner decided on 2026-12-27 that an agent's review can be enough for a chang
 
 **One text.** The guidelines are one file, [`docs/statement-review-guidelines.md`](../statement-review-guidelines.md). Whoever starts a reviewer puts that text in its instructions, or has it run `git show origin/main:docs/statement-review-guidelines.md`. A summary does not count. The text comes from `main`, because a pull request could change the copy on its own branch.
 
-**How we know which version the reviewer had.** Git gives each version of a file an identifier that changes with any edit, and `git rev-parse origin/main:docs/statement-review-guidelines.md` prints it. The review names the identifier, and whoever merges compares it with the one on `main`. If they differ, or if none is named, the approval does not count.
+**How we know which version the reviewer had.** Git gives each version of a file an identifier that changes with any edit, and `git rev-parse origin/main:docs/statement-review-guidelines.md` prints it. The reviewer compares the text it was given with the one on `main`, and names the identifier in the review. Whoever merges compares that with `main` again. If they differ, or if none is named, the approval does not count.
 
-This shows which text the review claims to follow. It does not show that the agent followed it, so the guidelines also ask for a judgment and an argument on each entry, which the person or agent that merges can read. A program that starts reviewers, such as the owner's runner, can give a stronger answer, because it can insert the text itself and record the identifier.
+This catches a reviewer that names an old version. It does not prove that the reviewer compared the texts, or that it followed them, so the guidelines also ask for a judgment and an argument on each entry, which the person or agent that merges can read. A program that starts reviewers, such as the owner's runner, can give a stronger answer, because it can insert the text itself and record the identifier.
 
 ### Who may change the guidelines
 

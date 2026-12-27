@@ -70,12 +70,12 @@ Read only the documents relevant to your task:
 
 A passing check shows that a proof establishes its statement. It does not show that the statement still says what people wanted. A theorem's meaning also changes when a definition it uses changes, directly or through other definitions, and then its own text stays the same and no check fails ([an example, and the reasons for these rules](docs/design/statement-changes.md)).
 
-These rules apply to a pull request that changes a `.fj` file, the parser, elaborator or matcher (`Feijoa/Frontend/`), or a Lean statement or definition that a theorem in `Feijoa/Audit.lean` rests on.
+These rules apply to a pull request that changes a `.fj` file, the parser, elaborator or matcher (`Feijoa/Frontend/`) or code that they import, or a Lean statement or definition that a theorem in `Feijoa/Audit.lean` rests on.
 
 **The author** adds a section "Changed statements" to the description:
 - List each existing theorem whose statement changed or that was removed or renamed, and each existing definition whose type or body changed, with the theorems and other results that rest on it. (Many results in `lib/` are `def`s.) For a long list, give the number and the most important ones.
 - For each entry, say what it said before, what it says now, whether that is the same, stronger, weaker or different, and why it changed.
-- If a `.fj` file or `Feijoa/Frontend/` changed, [run the comparison](docs/testing.md#7-compare-statements-with-an-earlier-version) on the final version and give its summary. If nothing changed, write "none" and how you know.
+- If a `.fj` file, `Feijoa/Frontend/` or code that it imports changed, [run the comparison](docs/testing.md#7-compare-statements-with-an-earlier-version) on the final version and give its summary. If nothing changed, write "none" and how you know.
 
 **The reviewer** follows the [guidelines for reviewing changed statements](docs/statement-review-guidelines.md) and writes the section that they ask for. An agent's review is enough (owner, 2026-12-27) if:
 - the agent did not write the change,

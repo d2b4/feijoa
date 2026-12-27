@@ -6,7 +6,8 @@
 
 Each argument is a directory that `feijoa check --emit-v1-dir` wrote. This is a measurement script,
 not a gate. It reads the printed core as text: a name stands for the declaration of its own module,
-or else for every imported declaration of that name, so it can list a theorem too many.
+or else for every imported declaration of that name, so it can list a theorem too many. A name that
+stands for another declaration than before counts as a change, although the printed text is the same.
 """
 import collections
 import pathlib
@@ -44,8 +45,8 @@ class Core:
         self._by_short = collections.defaultdict(list)
         for name in self.kind:
             self._by_short[name.rsplit(".", 1)[1]].append(name)
-        in_statement = {n: self._names(n, self.statement[n]) for n in self.kind}
-        in_body = {n: set() if k == "theorem" else self._names(n, self.body[n]) for n, k in self.kind.items()}
+        self.in_statement = in_statement = {n: self._names(n, self.statement[n]) for n in self.kind}
+        self.in_body = in_body = {n: set() if k == "theorem" else self._names(n, self.body[n]) for n, k in self.kind.items()}
         # What a statement rests on: the names in it, and the names in their statements and,
         # except for theorems, in their bodies.
         self.rests_on = {
@@ -81,10 +82,15 @@ def show(title, names):
 
 def compare(base, head):
     both = base.kind.keys() & head.kind.keys()
-    statement = {n for n in both if (base.kind[n], base.statement[n]) != (head.kind[n], head.statement[n])}
-    body = {n for n in both if head.kind[n] != "theorem" and base.body[n] != head.body[n]}
+
+    def differs(n, *parts):
+        return any(getattr(base, part)[n] != getattr(head, part)[n] for part in parts)
+
+    statement = {n for n in both if differs(n, "kind", "statement", "in_statement")}
+    body = {n for n in both if head.kind[n] != "theorem" and differs(n, "body", "in_body")}
     print(f"declarations: {len(base.kind)} before, {len(head.kind)} after")
     show("removed", base.kind.keys() - head.kind.keys())
+    show("added", head.kind.keys() - base.kind.keys())
     show("statement or kind changed", statement)
     show("definition body changed", body)
     indirect = {n: head.rests_on[n] & (statement | body) - {n} for n in both - statement}
