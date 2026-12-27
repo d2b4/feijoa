@@ -19,13 +19,13 @@ Feijoa uses the Cartesian cubical version of the theory ([Angiuli et al.](biblio
 
 ## Why build a new system
 
-We know of no other system that combines the three properties this needs:
+We know of no other system that combines the three properties this needs (searched on 2026-12-27):
 
 | System | Univalence computes | The checker is proved correct | Programs are extracted with a proof |
 | --- | --- | --- | --- |
-| Lean 4 | No, its built-in equality contradicts univalence | Partly ([Lean4Lean](bibliography.md#lean4lean)) | No |
-| Rocq with Coq-HoTT | No, univalence is an axiom | Partly ([MetaRocq](bibliography.md#metarocq), which does not handle η) | No |
-| [Cubical Agda](bibliography.md#cubical-agda) | Yes | No | No |
+| Lean 4 | No, its built-in equality contradicts univalence | A separate checker is proved consistent ([con-leche](bibliography.md#con-leche)). A proof of agreement with Lean's rules is partial ([Lean4Lean](bibliography.md#lean4lean)) | We know of no complete proof |
+| Rocq with Coq-HoTT | No, univalence is an axiom | Partly ([MetaRocq](bibliography.md#metarocq), which does not handle η) | Only programs without axioms, so none that uses univalence ([Forster et al.](bibliography.md#forster-sozeau-and-tabareau-2024)) |
+| [Cubical Agda](bibliography.md#cubical-agda) | Yes | No | No. A variant that erases univalence has a partial proof on paper ([Abel et al.](bibliography.md#abel-danielsson-and-vezzosi-2021)) |
 | Feijoa | Yes | Yes | To an intermediate program |
 
 Feijoa's extraction proof ends at an intermediate program, which Feijoa can run itself. A standalone native program also relies on a printer and a compiler that are not proved correct ([extraction](design/extraction.md)).
