@@ -1,0 +1,138 @@
+-- Ported from Quince: theories/Reals/Dist.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The distance `|x - y|` between two reals: it is a metric, two half steps make less than a whole
+-- one, a translation or a change of sign keeps it, and a multiple scales it. A small distance is the
+-- same as two bounds, and the distance of two products is bounded as the algebra of limits needs.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, `e / 2` is
+-- `Rmult e (Rinv lem (Rplus R1 R1))`, and `<->` is a pair of functions. `Definition` is `def`,
+-- `Qed` is `theorem`. `cring_paths` is `ring R_cring`, and `linarith` does the rearranging that
+-- Quince does by rewriting.
+
+module Reals.Dist
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+
+-- ============================================================================
+-- 1. `Rdist`, a metric
+-- ============================================================================
+
+def Rdist (lem : ExcludedMiddle.{1}) (x y : R) : R := Rabs lem (Rplus x (Ropp y))
+
+theorem Rdist_pos (lem : ExcludedMiddle.{1}) (x y : R) : Rle R0 (Rdist lem x y) := Rabs_pos lem (Rplus x (Ropp y))
+
+theorem Rdist_sym (lem : ExcludedMiddle.{1}) (x y : R) : Rdist lem x y = Rdist lem y x := Rabs_minus_sym lem x y
+
+theorem Rdist_eq (lem : ExcludedMiddle.{1}) (x : R) : Rdist lem x x = R0 :=
+  trans.{1} (ap.{1, 1} (Rabs lem) (Rplus_opp_r x)) (Rabs_R0 lem)
+
+theorem Rdist_refl (lem : ExcludedMiddle.{1}) (x y : R) :
+    (Rdist lem x y = R0 -> x = y) * (x = y -> Rdist lem x y = R0) :=
+  let p : x = Rplus (Rplus x (Ropp y)) y := by { ring R_cring } in
+  (fun e =>
+     trans.{1} p
+       (trans.{1} (ap.{1, 1} (fun (w : R) => Rplus w y) (Rabs_eq_0 lem (Rplus x (Ropp y)) e)) (Rplus_0_l y)),
+   fun e => trans.{1} (ap.{1, 1} (Rdist lem x) (sym.{1} e)) (Rdist_eq lem x))
+
+theorem Rdist_tri (lem : ExcludedMiddle.{1}) (x y w : R) :
+    Rle (Rdist lem x y) (Rplus (Rdist lem x w) (Rdist lem w y)) :=
+  let e : Rplus (Rplus x (Ropp w)) (Rplus w (Ropp y)) = Rplus x (Ropp y) := by { ring R_cring } in
+  Rle_rewrite_l (ap.{1, 1} (Rabs lem) e) (Rabs_triang lem (Rplus x (Ropp w)) (Rplus w (Ropp y)))
+
+theorem Rdist_plus (lem : ExcludedMiddle.{1}) (a b c d : R) :
+    Rle (Rdist lem (Rplus a c) (Rplus b d)) (Rplus (Rdist lem a b) (Rdist lem c d)) :=
+  let e : Rplus (Rplus a (Ropp b)) (Rplus c (Ropp d)) = Rplus (Rplus a c) (Ropp (Rplus b d)) :=
+    by { ring R_cring } in
+  Rle_rewrite_l (ap.{1, 1} (Rabs lem) e) (Rabs_triang lem (Rplus a (Ropp b)) (Rplus c (Ropp d)))
+
+theorem Rdist_mult_l (lem : ExcludedMiddle.{1}) (a b c : R) :
+    Rdist lem (Rmult a b) (Rmult a c) = Rmult (Rabs lem a) (Rdist lem b c) :=
+  let e : Rplus (Rmult a b) (Ropp (Rmult a c)) = Rmult a (Rplus b (Ropp c)) := by { ring R_cring } in
+  trans.{1} (ap.{1, 1} (Rabs lem) e) (Rabs_mult lem a (Rplus b (Ropp c)))
+
+theorem Rdist_opp (lem : ExcludedMiddle.{1}) (x y : R) : Rdist lem (Ropp x) (Ropp y) = Rdist lem x y :=
+  let e : Rplus (Ropp x) (Ropp (Ropp y)) = Ropp (Rplus x (Ropp y)) := by { ring R_cring } in
+  trans.{1} (ap.{1, 1} (Rabs lem) e) (Rabs_Ropp lem (Rplus x (Ropp y)))
+
+theorem Rdist_0_r (lem : ExcludedMiddle.{1}) (x : R) : Rdist lem x R0 = Rabs lem x :=
+  let e : Rplus x (Ropp R0) = x := by { ring R_cring } in
+  ap.{1, 1} (Rabs lem) e
+
+theorem Rdist_shift (lem : ExcludedMiddle.{1}) (c h : R) : Rdist lem (Rplus c h) c = Rdist lem h R0 :=
+  let e : Rplus (Rplus c h) (Ropp c) = Rplus h (Ropp R0) := by { ring R_cring } in
+  ap.{1, 1} (Rabs lem) e
+
+theorem Rdist_add_r (lem : ExcludedMiddle.{1}) (x a : R) : Rdist lem (Rplus x a) x = Rabs lem a :=
+  trans.{1} (Rdist_shift lem x a) (Rdist_0_r lem a)
+
+theorem Rdist_plus_same (lem : ExcludedMiddle.{1}) (x y w : R) : Rdist lem (Rplus x w) (Rplus y w) = Rdist lem x y :=
+  let e : Rplus (Rplus x w) (Ropp (Rplus y w)) = Rplus x (Ropp y) := by { ring R_cring } in
+  ap.{1, 1} (Rabs lem) e
+
+-- Two steps each shorter than `e / 2` make one shorter than `e`.
+theorem Rdist_halves (lem : ExcludedMiddle.{1}) (x y w e : R) :
+    Rlt (Rdist lem x y) (Rmult e (Rinv lem (Rplus R1 R1))) ->
+    Rlt (Rdist lem y w) (Rmult e (Rinv lem (Rplus R1 R1))) -> Rlt (Rdist lem x w) e :=
+  fun h1 h2 =>
+    let t : Rle (Rdist lem x w) (Rplus (Rdist lem x y) (Rdist lem y w)) := Rdist_tri lem x w y in
+    by { linarith (R_ordered_field lem) }
+
+-- ============================================================================
+-- 2. Two-sided bounds and products
+-- ============================================================================
+
+theorem Rdist_lt_bounds (lem : ExcludedMiddle.{1}) (x y e : R) :
+    Rlt (Rdist lem x y) e -> Rlt (Rplus y (Ropp e)) x * Rlt x (Rplus y e) :=
+  fun h =>
+    let b : Rlt (Rplus x (Ropp y)) e * Rlt (Ropp e) (Rplus x (Ropp y)) := Rabs_def2 lem (Rplus x (Ropp y)) e h in
+    let b1 : Rlt (Rplus x (Ropp y)) e := fst b in
+    let b2 : Rlt (Ropp e) (Rplus x (Ropp y)) := snd b in
+    let l : Rlt (Rplus y (Ropp e)) x := by { linarith (R_ordered_field lem) } in
+    let r : Rlt x (Rplus y e) := by { linarith (R_ordered_field lem) } in
+    (l, r)
+
+theorem Rdist_lt_of_bounds (lem : ExcludedMiddle.{1}) (x y e : R) :
+    Rlt (Rplus y (Ropp e)) x -> Rlt x (Rplus y e) -> Rlt (Rdist lem x y) e :=
+  fun h1 h2 =>
+    let a : Rlt (Rplus x (Ropp y)) e := by { linarith (R_ordered_field lem) } in
+    let b : Rlt (Ropp e) (Rplus x (Ropp y)) := by { linarith (R_ordered_field lem) } in
+    Rabs_def1 lem (Rplus x (Ropp y)) e a b
+
+theorem Rdist_le_of_bounds (lem : ExcludedMiddle.{1}) (x y e : R) :
+    Rle (Rplus y (Ropp e)) x -> Rle x (Rplus y e) -> Rle (Rdist lem x y) e :=
+  fun h1 h2 =>
+    let a : Rle (Ropp e) (Rplus x (Ropp y)) := by { linarith (R_ordered_field lem) } in
+    let b : Rle (Rplus x (Ropp y)) e := by { linarith (R_ordered_field lem) } in
+    Rabs_le lem (Rplus x (Ropp y)) e a b
+
+-- The distance of two products, as the algebra of limits splits it.
+theorem Rdist_mult_bound (lem : ExcludedMiddle.{1}) (a b c d : R) :
+    Rle (Rdist lem (Rmult a b) (Rmult c d))
+      (Rplus (Rmult (Rabs lem a) (Rdist lem b d)) (Rmult (Rabs lem d) (Rdist lem a c))) :=
+  let u : R := Rplus b (Ropp d) in
+  let v : R := Rplus a (Ropp c) in
+  let e : Rplus (Rmult a (Rplus b (Ropp d))) (Rmult d (Rplus a (Ropp c))) = Rplus (Rmult a b) (Ropp (Rmult c d)) :=
+    by { ring R_cring } in
+  Rle_rewrite_l (ap.{1, 1} (Rabs lem) e)
+    (Rle_rewrite_r (ap011.{1, 1, 1} Rplus (Rabs_mult lem a u) (Rabs_mult lem d v))
+      (Rabs_triang lem (Rmult a u) (Rmult d v)))
+
+-- ============================================================================
+-- 3. Example
+-- ============================================================================
+
+theorem Rdist_example (lem : ExcludedMiddle.{1}) : Rdist lem R1 R0 = R1 := trans.{1} (Rdist_0_r lem R1) (Rabs_R1 lem)
