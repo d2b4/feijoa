@@ -1,7 +1,7 @@
 # Runs the Bazel build (bazel/README.md) on main once a week: every Lean module,
 # the unit tests, the audits, a check of every .fj module of lib/ and examples/,
-# and buildifier. No other gate uses Bazel, so this is what notices when a change
-# to lakefile.toml, the toolchain or the sources has left it behind.
+# and buildifier. During its trial verify-bazel.yml also builds main, but only this
+# runs `bazel test //...`, and only this goes on after the trial.
 #
 # Like verify-cold.yml it starts from scratch, with no saved build, and it does
 # not run on pull requests, because each run spends the account's Actions
@@ -35,18 +35,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # After a change of .bazelversion, the hash here must change too.
-      - name: Install the pinned Bazel
-        env:
-          SHA256: f7d70d1e2a3d34957b5dfe9c6af5951d86067c3ae0da424bbd8418c01fad7685
-        run: |
-          version=$(cat .bazelversion)
-          mkdir -p "$RUNNER_TEMP/bin"
-          curl -sSfL -o "$RUNNER_TEMP/bin/bazel" \
-            "https://github.com/bazelbuild/bazel/releases/download/$version/bazel-$version-linux-x86_64"
-          echo "$SHA256  $RUNNER_TEMP/bin/bazel" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/bin/bazel"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       # AWS gives this role to runs on main only. It reads and writes main's part of the cache.
       - name: Get access to the shared cache
         if: github.ref == 'refs/heads/main'
@@ -60,7 +48,7 @@ jobs:
           FEIJOA_CACHE: ${{ github.ref == 'refs/heads/main' && 'ci-main' || '' }}
         run: >-
           python3 bazel/cache/relay.py
-          bazel test --noremote_accept_cached
+          bash scripts/bazel.sh test --noremote_accept_cached
           --profile="$RUNNER_TEMP/bazel-profile.gz" --noslim_profile
           --color=no --curses=no --show_progress_rate_limit=60 //...
       # On the run's page. A problem in these two steps does not fail the run.

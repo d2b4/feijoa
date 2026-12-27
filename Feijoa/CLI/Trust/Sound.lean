@@ -16,6 +16,7 @@ theorem assumeOneDecl_of_check {fuel : Nat} {curMod : ModName} {impMods : List M
     assumeOneDecl curMod impMods st sd = .ok st' := by
   unfold checkOneDecl at h
   unfold assumeOneDecl
+  rw [elabDecl_visibleSyms] at h ⊢
   split at h
   · cases h
   · rename_i hdup
