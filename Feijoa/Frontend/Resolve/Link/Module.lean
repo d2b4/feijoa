@@ -61,8 +61,8 @@ theorem _root_.Feijoa.Rules.SigMaps.lt {f : DeclId → DeclId} {S T : Sig} (h : 
   exact Sig.lookup_lt h1
 
 /-- One step of a module's check, added to the library. -/
-theorem checkOneDecl_link {f : DeclId → DeclId} {modsAll : List SModule} {fuel : Nat} {m : SModule}
-    (hm : m ∈ modsAll) {view view' lib : CheckState} {sd : SDecl} (hView : ViewOk view)
+theorem checkOneDecl_link {f : DeclId → DeclId} {modsAll : List CoreModule} {fuel : Nat} {m : CoreModule}
+    (hm : m ∈ modsAll) {view view' lib : CheckState} {sd : CoreDecl} (hView : ViewOk view)
     (hLib : StateInv modsAll lib) (hA : Agrees f m.name (m.imports.map Prod.snd) view lib)
     (h : checkOneDecl fuel m.name (m.imports.map Prod.snd) view sd = .ok view') :
     ∃ cd, view'.revDecls = cd :: view.revDecls ∧ cd.mod = m.name ∧ cd.source = sd ∧ ViewOk view' ∧
@@ -170,9 +170,9 @@ theorem checkOneDecl_link {f : DeclId → DeclId} {modsAll : List SModule} {fuel
 /-- **Adding a separately checked module.** If the checker accepted the declarations of `m` over the
     module's own view of its imports, and the library agrees with that view, then the library with
     those declarations added, renumbered, has every property that a check of all of it would show. -/
-theorem checkModDecls_link {f : DeclId → DeclId} {modsAll : List SModule} {fuel : Nat} {m : SModule}
+theorem checkModDecls_link {f : DeclId → DeclId} {modsAll : List CoreModule} {fuel : Nat} {m : CoreModule}
     (hm : m ∈ modsAll) :
-    ∀ {ds : List SDecl} {view view' lib : CheckState}, ViewOk view → StateInv modsAll lib →
+    ∀ {ds : List CoreDecl} {view view' lib : CheckState}, ViewOk view → StateInv modsAll lib →
       Agrees f m.name (m.imports.map Prod.snd) view lib →
       checkModDecls fuel m.name (m.imports.map Prod.snd) view ds = .ok view' →
       ∃ cds : List CheckedDecl, view'.revDecls = cds.reverse ++ view.revDecls ∧
@@ -196,10 +196,10 @@ theorem checkModDecls_link {f : DeclId → DeclId} {modsAll : List SModule} {fue
 
 /-- `Joins fuel modsAll lib ms lib'`: the modules `ms`, each accepted by a check over its own view of
     its imports, join onto the library `lib` one after the other and give `lib'`. -/
-inductive Joins (fuel : Nat) (modsAll : List SModule) :
-    CheckState → List SModule → CheckState → Prop where
+inductive Joins (fuel : Nat) (modsAll : List CoreModule) :
+    CheckState → List CoreModule → CheckState → Prop where
   | nil {lib} : Joins fuel modsAll lib [] lib
-  | cons {lib lib' : CheckState} {m : SModule} {ms : List SModule} {f : DeclId → DeclId}
+  | cons {lib lib' : CheckState} {m : CoreModule} {ms : List CoreModule} {f : DeclId → DeclId}
       {view view' : CheckState} {cds : List CheckedDecl} :
       m ∈ modsAll → ViewOk view →
       checkModDecls fuel m.name (m.imports.map Prod.snd) view m.decls = .ok view' →
@@ -218,7 +218,7 @@ theorem linkDecls_sources (f : DeclId → DeclId) :
       rw [linkDecls, List.foldl_cons, ← linkDecls, linkDecls_sources f cds]
       simp [linkDecl]
 
-theorem Joins.sound {fuel : Nat} {modsAll ms : List SModule} {lib lib' : CheckState}
+theorem Joins.sound {fuel : Nat} {modsAll ms : List CoreModule} {lib lib' : CheckState}
     (h : Joins fuel modsAll lib ms lib') (hLib : StateInv modsAll lib) :
     StateInv modsAll lib' ∧
       lib'.revDecls.reverse.map (fun cd => (cd.mod, cd.source)) =
@@ -235,9 +235,9 @@ theorem Joins.sound {fuel : Nat} {modsAll ms : List SModule} {lib lib' : CheckSt
 
 /-- **Joining separately checked modules.** If every module of `mods` was accepted by a check over
     its own view of its imports, and those views agree with the library that the modules join into,
-    then the joined library has the properties that `checkSModules_sound` states for a check of all
+    then the joined library has the properties that `checkCoreModules_sound` states for a check of all
     of `mods` in one run. -/
-theorem Joins.report_sound {fuel : Nat} {mods : List SModule} {lib : CheckState}
+theorem Joins.report_sound {fuel : Nat} {mods : List CoreModule} {lib : CheckState}
     (h : Joins fuel mods initCheckState mods lib) :
     let report := reportOfCheckState mods lib
     (report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls mods ∧
@@ -257,10 +257,10 @@ theorem Joins.report_sound {fuel : Nat} {mods : List SModule} {lib : CheckState}
   · exact ⟨hLook, hElab, hMod⟩
   · exact hAss
 
-/-- The joined library's names have the properties that `checkSModules_syms_sound` states for a
+/-- The joined library's names have the properties that `checkCoreModules_syms_sound` states for a
     check of all of `mods` in one run: no two entries of one module share a name, and each entry names its
     declaration. -/
-theorem Joins.report_syms_sound {fuel : Nat} {mods : List SModule} {lib : CheckState}
+theorem Joins.report_syms_sound {fuel : Nat} {mods : List CoreModule} {lib : CheckState}
     (h : Joins fuel mods initCheckState mods lib) :
     let report := reportOfCheckState mods lib
     (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧

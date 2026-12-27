@@ -4,14 +4,14 @@ import Feijoa.Frontend.Span
 # Tokens and Character Classes (`Feijoa.Frontend.Lexer`)
 
 The token kinds, keyword table and character-level helpers that the surface lexer
-(`Feijoa.Frontend.V2.Lexer`) and the core printer (`Feijoa.Frontend.V2.PrettyV1`) share.
+(`Feijoa.Frontend.Surface.Lexer`) and the core printer (`Feijoa.Frontend.Surface.PrettyCore`) share.
 
 All definitions stay strictly within `[propext]`.
 -/
 
 namespace Feijoa.Frontend
 
-/-- Token kinds for Fragments `F1`/`F2`/`F3` (`V1` annotated `.fj` grammar). -/
+/-- Token kinds for Fragments `F1`/`F2`/`F3` (core annotated `.fj` grammar). -/
 inductive TokKind where
   | kwModule | kwImport | kwDef | kwOpaque | kwTheorem | kwAxiom
   | kwEmpty | kwUnit | kwBool | kwNat | kwSum | kwPi | kwSigma | kwPathP
@@ -48,7 +48,7 @@ def isIdentStart (c : Char) : Bool :=
 def isIdentCont (c : Char) : Bool :=
   c.isAlphanum || c == '_'
 
-/-- Classify an identifier character list as a `V1` keyword or `.ident`.
+/-- Classify an identifier character list as a core keyword or `.ident`.
     Dispatches on the first character (and second character under `'c'`) so Lean's
     kernel reducer (`FeijoaTests/Frontend.lean`) avoids compiling a 93-arm flat `List Char`
     decision tree. -/

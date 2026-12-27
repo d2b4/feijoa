@@ -8,7 +8,7 @@ import FeijoaTests.F3
 import FeijoaTests.F4
 import FeijoaTests.F5
 import FeijoaTests.F6
-import FeijoaTests.V2
+import FeijoaTests.Surface
 import FeijoaTests.LSP
 import FeijoaTests.Sha256
 import FeijoaTests.AuditFixtures

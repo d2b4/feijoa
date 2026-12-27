@@ -48,7 +48,7 @@ mutual
   /-- Declarative elaboration of named core types into kernel types. -/
   inductive ElabTy (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
       (lctx : List Name) :
-      (dctx tctx : List Name) → SExpr → Ty dctx.length tctx.length → Prop where
+      (dctx tctx : List Name) → CoreExpr → Ty dctx.length tctx.length → Prop where
     | empty {dctx tctx} : ElabTy syms curMod impMods lctx dctx tctx .empty .empty
     | unit {dctx tctx} : ElabTy syms curMod impMods lctx dctx tctx .unit .unit
     | bool {dctx tctx} : ElabTy syms curMod impMods lctx dctx tctx .bool .bool
@@ -113,7 +113,7 @@ mutual
   /-- Declarative elaboration of named core terms into kernel terms. -/
   inductive ElabTm (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
       (lctx : List Name) :
-      (dctx tctx : List Name) → SExpr → Tm dctx.length tctx.length → Prop where
+      (dctx tctx : List Name) → CoreExpr → Tm dctx.length tctx.length → Prop where
     | var_local {dctx tctx x idx} :
         lookupLocal tctx x = some idx →
         ElabTm syms curMod impMods lctx dctx tctx (.var x []) (.var idx)
@@ -463,26 +463,26 @@ end
 /-- Declarative faithfulness of top-level declaration elaboration: binds the
     declaration's level parameters, statement type, and body/transparency kind. -/
 inductive ElaboratesDecl (syms : List SymEntry) (curMod : ModName) (impMods : List ModName) :
-    SDecl → Decl → Prop where
-  | defDecl {sd : SDecl} {sb : SExpr} {ty : Ty 0 0} {body : Tm 0 0} :
+    CoreDecl → Decl → Prop where
+  | defDecl {sd : CoreDecl} {sb : CoreExpr} {ty : Ty 0 0} {body : Tm 0 0} :
       sd.kind = .defDecl → sd.body = some sb →
       DistinctNames sd.levelParams →
       ElabTy syms curMod impMods sd.levelParams [] [] sd.ty ty →
       ElabTm syms curMod impMods sd.levelParams [] [] sb body →
       ElaboratesDecl syms curMod impMods sd ⟨ty, .defDecl body, sd.levelParams.length⟩
-  | opaqueDecl {sd : SDecl} {sb : SExpr} {ty : Ty 0 0} {body : Tm 0 0} :
+  | opaqueDecl {sd : CoreDecl} {sb : CoreExpr} {ty : Ty 0 0} {body : Tm 0 0} :
       sd.kind = .opaqueDecl → sd.body = some sb →
       DistinctNames sd.levelParams →
       ElabTy syms curMod impMods sd.levelParams [] [] sd.ty ty →
       ElabTm syms curMod impMods sd.levelParams [] [] sb body →
       ElaboratesDecl syms curMod impMods sd ⟨ty, .opaqueDecl body, sd.levelParams.length⟩
-  | theoremDecl {sd : SDecl} {sb : SExpr} {ty : Ty 0 0} {body : Tm 0 0} :
+  | theoremDecl {sd : CoreDecl} {sb : CoreExpr} {ty : Ty 0 0} {body : Tm 0 0} :
       sd.kind = .theoremDecl → sd.body = some sb →
       DistinctNames sd.levelParams →
       ElabTy syms curMod impMods sd.levelParams [] [] sd.ty ty →
       ElabTm syms curMod impMods sd.levelParams [] [] sb body →
       ElaboratesDecl syms curMod impMods sd ⟨ty, .opaqueDecl body, sd.levelParams.length⟩
-  | axiomDecl {sd : SDecl} {ty : Ty 0 0} :
+  | axiomDecl {sd : CoreDecl} {ty : Ty 0 0} :
       sd.kind = .axiomDecl → sd.body = none →
       DistinctNames sd.levelParams →
       ElabTy syms curMod impMods sd.levelParams [] [] sd.ty ty →
@@ -583,7 +583,7 @@ theorem checkDistinctNames_sound {sp : Span} :
 mutual
   theorem elabTy_sound {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
       {lctx : List Name} {sp : Span} {dctx tctx : List Name} :
-      ∀ {se : SExpr} {A : Ty dctx.length tctx.length},
+      ∀ {se : CoreExpr} {A : Ty dctx.length tctx.length},
         elabTy syms curMod impMods lctx sp dctx tctx se = .ok A →
         ElabTy syms curMod impMods lctx dctx tctx se A
     | .empty, _, h => by simp [elabTy] at h; subst h; exact .empty
@@ -701,7 +701,7 @@ mutual
 
   theorem elabTm_sound {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
       {lctx : List Name} {sp : Span} {dctx tctx : List Name} :
-      ∀ {se : SExpr} {t : Tm dctx.length tctx.length},
+      ∀ {se : CoreExpr} {t : Tm dctx.length tctx.length},
         elabTm syms curMod impMods lctx sp dctx tctx se = .ok t →
         ElabTm syms curMod impMods lctx dctx tctx se t
     | .var x sls, _, h => by
@@ -1203,7 +1203,7 @@ mutual
 end
 
 theorem elabDecl_sound {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
-    {sd : SDecl} {d : Decl}
+    {sd : CoreDecl} {d : Decl}
     (h : elabDecl syms curMod impMods sd = .ok d) :
     ElaboratesDecl syms curMod impMods sd d := by
   unfold elabDecl at h

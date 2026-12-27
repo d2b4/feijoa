@@ -88,7 +88,7 @@ def forbiddenCostConsts : List Name :=
     them, in the definition or its `_unary`/`_mutual` helper. -/
 def wellFoundedConsts : List Name := [``WellFounded.fix, ``WellFounded.Nat.fix]
 
-/-- Hot substitution, cofibration-entailment, name-comparison, V2 application-spine, structural
+/-- Hot substitution, cofibration-entailment, name-comparison, surface application-spine, structural
     equality and reduct roots that must stay free of every forbidden constant and of closure
     allocation in compiled IR. -/
 def strictCostRoots : List Name := [
@@ -123,11 +123,11 @@ def strictCostRoots : List Name := [
   `Feijoa.Syntax.coePushoutGlueReductFast, `Feijoa.Syntax.comPushoutReductFast,
   `Feijoa.Syntax.coePushoutFhcomReductFast,
   `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq,
-  `Feijoa.Frontend.V2.memName, `Feijoa.Frontend.V2.allowsImportName,
-  `Feijoa.Frontend.V2.collectV2App, `Feijoa.Frontend.V2.recLvlsMatch,
-  `Feijoa.Frontend.V2.matchRecArgs, `Feijoa.Frontend.V2.lookupLet,
-  `Feijoa.Frontend.V2.collectSApp, `Feijoa.Frontend.V2.lvlsMatch,
-  `Feijoa.Frontend.V2.implicitGlobalHead
+  `Feijoa.Frontend.Surface.memName, `Feijoa.Frontend.Surface.allowsImportName,
+  `Feijoa.Frontend.Surface.collectSurfaceApp, `Feijoa.Frontend.Surface.recLvlsMatch,
+  `Feijoa.Frontend.Surface.matchRecArgs, `Feijoa.Frontend.Surface.lookupLet,
+  `Feijoa.Frontend.Surface.collectSApp, `Feijoa.Frontend.Surface.lvlsMatch,
+  `Feijoa.Frontend.Surface.implicitGlobalHead
 ]
 
 /-- Compiled declarations reached from `strictCostRoots` that may call through a closure (`ap`),
@@ -181,7 +181,7 @@ def costRatchets : List CostRatchet := [
     roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
     allow := [] },
   { label := "ValidateApp"
-    roots := [`Feijoa.Frontend.V2.checkV2AppSpine]
+    roots := [`Feijoa.Frontend.Surface.checkSurfaceAppSpine]
     allow := [] },
   -- The extraction reducer (issue #124): no forbidden constant is left. The `coe*`/`com`/`fhcom`
   -- endpoint checks and the cofibration evaluator compare dimensions with the flat `Dim.beq`, the
@@ -912,10 +912,10 @@ def run (decls : List Decl) (allClosures : Bool := false) : Array Finding := Id.
 
 end CbvProbe
 
-/-- The default roots of `--cbv-probe`: the kernel's, the V2 validator's and the V2 elaborator's
+/-- The default roots of `--cbv-probe`: the kernel's, the surface validator's and the surface elaborator's
     entry points. -/
 def cbvProbeRoots : List Name :=
-  kernelCostRoots ++ [`Feijoa.Frontend.V2.checkV2ValidatedModules, `Feijoa.Frontend.V2.elabV2Modules]
+  kernelCostRoots ++ [`Feijoa.Frontend.Surface.checkSurfaceValidatedModules, `Feijoa.Frontend.Surface.elabSurfaceModules]
 
 /-- The default mode's findings from `cbvProbeRoots` on `main`, each declaration with its exact
     number of findings (issue #388). Pinned like the cost ratchets: a finding in another
@@ -926,7 +926,7 @@ def cbvProbeRoots : List Name :=
     - `Rules.cofNf`: `productNf (cofNf a) (cofNf b)` normalizes `b` even when `cofNf a = []`. One
       normal form that no other path redoes, so the waste is additive, not exponential. -/
 def cbvProbeAllow : List (String × Nat) :=
-  [("Feijoa.Frontend.V2.Linarith.polyOf", 1), ("Feijoa.Rules.cofNf", 1)]
+  [("Feijoa.Frontend.Surface.Linarith.polyOf", 1), ("Feijoa.Rules.cofNf", 1)]
 
 /-- What the call-by-value gate rejects in the default mode's findings `found`, given the pins
     `allow`: a pin given twice, findings in a declaration without a pin (each listed with its

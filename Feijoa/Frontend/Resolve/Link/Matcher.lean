@@ -1,5 +1,5 @@
-import Feijoa.Frontend.V2.Parser
-import Feijoa.Frontend.V2.Validate.Sound
+import Feijoa.Frontend.Surface.Parser
+import Feijoa.Frontend.Surface.Validate.Sound
 
 /-!
 # Joining separately checked modules: the matcher
@@ -20,36 +20,36 @@ declarations of a module share a name. `Joins.report_syms_sound` shows that for 
 names the matcher compares with the source's.
 -/
 
-namespace Feijoa.Frontend.V2
+namespace Feijoa.Frontend.Surface
 
 open Feijoa.Syntax Feijoa.Frontend
 
 /-- The modules that `m` reaches through imports, where `mods` says what each module imports. -/
-inductive Reaches (mods : List V2Module) (m : V2Module) : ModName → Prop where
+inductive Reaches (mods : List SurfaceModule) (m : SurfaceModule) : ModName → Prop where
   | direct {i} : i ∈ m.imports.map Prod.snd → Reaches mods m i
   | through {m' i} : m' ∈ mods → Reaches mods m m'.name → i ∈ m'.imports.map Prod.snd →
       Reaches mods m i
 
 /-- The entries `view` are those that `lib` has for the modules that `m` reaches. -/
-def EntriesAgree (mods : List V2Module) (m : V2Module) (view lib : V2MetaEnv) : Prop :=
+def EntriesAgree (mods : List SurfaceModule) (m : SurfaceModule) (view lib : SurfaceMetaEnv) : Prop :=
   ∀ e, e ∈ view ↔ e ∈ lib ∧ Reaches mods m e.mod
 
 /-- `MatchJoins fuel mods sources cores lib`: the matcher accepted each module of `sources` with its
     core in `cores`, over entries that agree with those of the modules joined before it, and `lib`
     has the entries of all of them. The last module joined comes first in each list. -/
-inductive MatchJoins (fuel : Nat) (mods : List V2Module) :
-    List V2Module → List SModule → V2MetaEnv → Prop where
+inductive MatchJoins (fuel : Nat) (mods : List SurfaceModule) :
+    List SurfaceModule → List CoreModule → SurfaceMetaEnv → Prop where
   | nil : MatchJoins fuel mods [] [] []
-  | cons {m : V2Module} {c : SModule} {ms : List V2Module} {cs : List SModule}
-      {view own lib : V2MetaEnv} :
+  | cons {m : SurfaceModule} {c : CoreModule} {ms : List SurfaceModule} {cs : List CoreModule}
+      {view own lib : SurfaceMetaEnv} :
       MatchJoins fuel mods ms cs lib →
       EntriesAgree mods m view lib →
-      checkV2ModMatches fuel view m c = .ok (own ++ view) →
+      checkSurfaceModMatches fuel view m c = .ok (own ++ view) →
       MatchJoins fuel mods (m :: ms) (c :: cs) (own ++ lib)
 
-theorem V2DeclsMatch.own {curMod : ModName} {specs : List V2ImportSpec} :
-    ∀ {env env' : V2MetaEnv} {ds2 : List V2Decl} {ds1 : List SDecl},
-      V2DeclsMatch curMod specs env ds2 ds1 env' →
+theorem SurfaceDeclsMatch.own {curMod : ModName} {specs : List SurfaceImportSpec} :
+    ∀ {env env' : SurfaceMetaEnv} {ds2 : List SurfaceDecl} {ds1 : List CoreDecl},
+      SurfaceDeclsMatch curMod specs env ds2 ds1 env' →
       ∃ own, env' = own ++ env ∧ (∀ e ∈ own, e.mod = curMod) ∧
         own.reverse.map (·.name) = ds2.map (·.name)
   | _, _, _, _, .nil => ⟨[], rfl, fun _ h => (nomatch h), rfl⟩
@@ -63,16 +63,16 @@ theorem V2DeclsMatch.own {curMod : ModName} {specs : List V2ImportSpec} :
       · rw [List.reverse_append, List.map_append, hnames]; rfl
 
 /-- Each module of the list, last one first, comes after its imports, and no two share a name. -/
-inductive ImportsFirst : List V2Module → Prop where
+inductive ImportsFirst : List SurfaceModule → Prop where
   | nil : ImportsFirst []
-  | cons {m : V2Module} {rest : List V2Module} :
+  | cons {m : SurfaceModule} {rest : List SurfaceModule} :
       (∀ r ∈ rest, r.name ≠ m.name) →
       (∀ i ∈ m.imports.map Prod.snd, ∃ r ∈ rest, r.name = i) →
       ImportsFirst rest → ImportsFirst (m :: rest)
 
 /-- The order in which the loader lists the modules is such an order. -/
-theorem V2RevTopoOk.importsFirst {files : ModName → Option (List Char)} :
-    ∀ {l : List V2Module}, V2RevTopoOk files l → ImportsFirst l
+theorem SurfaceRevTopoOk.importsFirst {files : ModName → Option (List Char)} :
+    ∀ {l : List SurfaceModule}, SurfaceRevTopoOk files l → ImportsFirst l
   | _, .nil => .nil
   | _, .cons _ hne himp hrest => .cons hne
       (fun _ hi => by
@@ -81,9 +81,9 @@ theorem V2RevTopoOk.importsFirst {files : ModName → Option (List Char)} :
 
 /-- In such a list a module reaches only modules that come before it. -/
 theorem ImportsFirst.reaches_mem :
-    ∀ {pre rest : List V2Module} {m : V2Module}, ImportsFirst (pre ++ m :: rest) →
+    ∀ {pre rest : List SurfaceModule} {m : SurfaceModule}, ImportsFirst (pre ++ m :: rest) →
       ∀ {n}, Reaches (pre ++ m :: rest) m n → ∃ r ∈ rest, r.name = n := by
-  have distinct : ∀ {l : List V2Module}, ImportsFirst l →
+  have distinct : ∀ {l : List SurfaceModule}, ImportsFirst l →
       ∀ a ∈ l, ∀ b ∈ l, a.name = b.name → a = b := by
     intro l hl
     induction hl with
@@ -95,7 +95,7 @@ theorem ImportsFirst.reaches_mem :
         · exact absurd hab.symm (hne b hb')
         · exact absurd hab (hne a ha')
         · exact ih a ha' b hb' hab
-  have closed : ∀ {l : List V2Module}, ImportsFirst l →
+  have closed : ∀ {l : List SurfaceModule}, ImportsFirst l →
       ∀ a ∈ l, ∀ i ∈ a.imports.map Prod.snd, ∃ r ∈ l, r.name = i := by
     intro l hl
     induction hl with
@@ -107,7 +107,7 @@ theorem ImportsFirst.reaches_mem :
           exact ⟨r, List.mem_cons_of_mem _ hr, hn⟩
         · obtain ⟨r, hr, hn⟩ := ih a ha i hi
           exact ⟨r, List.mem_cons_of_mem _ hr, hn⟩
-  have suffix : ∀ {pre l : List V2Module}, ImportsFirst (pre ++ l) → ImportsFirst l := by
+  have suffix : ∀ {pre l : List SurfaceModule}, ImportsFirst (pre ++ l) → ImportsFirst l := by
     intro pre
     induction pre with
     | nil => exact id
@@ -127,19 +127,19 @@ theorem ImportsFirst.reaches_mem :
     imports, then the matcher accepted every module over exactly the entries that the joined library
     has for the modules it reaches, and the library's entries for a module are the ones that this
     check gave its declarations. -/
-theorem MatchJoins.sound {fuel : Nat} {mods : List V2Module} {cores : List SModule} {lib : V2MetaEnv}
+theorem MatchJoins.sound {fuel : Nat} {mods : List SurfaceModule} {cores : List CoreModule} {lib : SurfaceMetaEnv}
     (hOrder : ImportsFirst mods) (h : MatchJoins fuel mods mods cores lib) :
     mods.length = cores.length ∧
     (∀ e ∈ lib, ∃ m ∈ mods, m.name = e.mod) ∧
     ∀ p ∈ mods.zip cores, ∃ view own,
       EntriesAgree mods p.1 view lib ∧
-      V2ModMatches view p.1 p.2 (own ++ view) ∧
+      SurfaceModMatches view p.1 p.2 (own ++ view) ∧
       (∀ e, e ∈ own ↔ e ∈ lib ∧ e.mod = p.1.name) ∧
       own.reverse.map (·.name) = p.1.decls.map (·.name) := by
   suffices H : ∀ {ms cs lib}, MatchJoins fuel mods ms cs lib → ∀ pre, mods = pre ++ ms →
       ms.length = cs.length ∧ (∀ e ∈ lib, ∃ m ∈ ms, m.name = e.mod) ∧
       ∀ p ∈ ms.zip cs, ∃ view own,
-        EntriesAgree mods p.1 view lib ∧ V2ModMatches view p.1 p.2 (own ++ view) ∧
+        EntriesAgree mods p.1 view lib ∧ SurfaceModMatches view p.1 p.2 (own ++ view) ∧
         (∀ e, e ∈ own ↔ e ∈ lib ∧ e.mod = p.1.name) ∧
         own.reverse.map (·.name) = p.1.decls.map (·.name) from H h [] rfl
   intro ms cs lib h
@@ -148,7 +148,7 @@ theorem MatchJoins.sound {fuel : Nat} {mods : List V2Module} {cores : List SModu
   | @cons m c ms cs view own lib hprev hA hchk ih =>
       intro pre hpre
       obtain ⟨hlen, hmods, hall⟩ := ih (pre ++ [m]) (by rw [hpre, List.append_assoc]; rfl)
-      have hM := checkV2ModMatches_sound hchk
+      have hM := checkSurfaceModMatches_sound hchk
       obtain ⟨own', heq, hown, hnames⟩ := hM.2.2.own
       obtain rfl := List.append_cancel_right heq
       have hOrder' := hOrder
@@ -200,4 +200,4 @@ theorem MatchJoins.sound {fuel : Nat} {mods : List V2Module} {cores : List SModu
             exact (List.mem_append.mp a).resolve_left fun ho =>
               hne p.1 hp1 (b.symm.trans (hown e ho))
 
-end Feijoa.Frontend.V2
+end Feijoa.Frontend.Surface

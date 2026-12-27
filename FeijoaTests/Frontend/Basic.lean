@@ -13,7 +13,7 @@ private def modName (parts : List String) : ModName :=
 private def natAddSrc : List Char :=
   String.toList
     "module Examples.NatAdd\n\
-     -- Worked V1 example from docs/design/language.md\n\
+     -- Worked core example from docs/design/language.md\n\
      def add : Pi (m : Nat) -> Pi (n : Nat) -> Nat :=\n\
        fun (m : Nat) =>\n\
          natRec (_. Pi (n : Nat) -> Nat)\n\
@@ -88,12 +88,12 @@ private def qualOkFiles : ModName → Option (List Char) := fun m =>
      | .ok r => r.decls.length
      | .error _ => 0) = 3
 
-private def natDef (x : String) (body : SExpr) : SDecl :=
+private def natDef (x : String) (body : CoreExpr) : CoreDecl :=
   { span := ⟨2, 1⟩, kind := .defDecl, name := x.toList, ty := .nat, body := some body }
 
--- Kernel-checked witness (#54): `checkSModules` accepts the same three-module import graph.
+-- Kernel-checked witness (#54): `checkCoreModules` accepts the same three-module import graph.
 example :
-    (match checkSModules
+    (match checkCoreModules
         [{ name := modName ["A"], imports := [], decls := [natDef "foo" .zero] },
          { name := modName ["B"], imports := [], decls := [natDef "foo" (.succ .zero)] },
          { name := modName ["C"], imports := [(⟨1, 1⟩, modName ["A"]), (⟨1, 1⟩, modName ["B"])],

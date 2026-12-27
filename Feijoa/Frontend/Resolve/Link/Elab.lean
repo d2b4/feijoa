@@ -66,7 +66,7 @@ theorem ResolvesQualGlobal.cmap (hs : SymsAgree f curMod impMods syms syms') {mo
 
 mutual
   theorem ElabTy.cmap (hs : SymsAgree f curMod impMods syms syms') {lctx : List Name} :
-      ∀ {dctx tctx : List Name} {se : SExpr} {A : Ty dctx.length tctx.length},
+      ∀ {dctx tctx : List Name} {se : CoreExpr} {A : Ty dctx.length tctx.length},
         ElabTy syms curMod impMods lctx dctx tctx se A →
         ElabTy syms' curMod impMods lctx dctx tctx se (A.cmap f)
     | _, _, _, _, .empty => .empty
@@ -89,7 +89,7 @@ mutual
     | _, _, _, _, .pushout h1 h2 h3 h4 h5 => .pushout (h1.cmap hs) (h2.cmap hs) (h3.cmap hs) (h4.cmap hs) (h5.cmap hs)
 
   theorem ElabTm.cmap (hs : SymsAgree f curMod impMods syms syms') {lctx : List Name} :
-      ∀ {dctx tctx : List Name} {se : SExpr} {t : Tm dctx.length tctx.length},
+      ∀ {dctx tctx : List Name} {se : CoreExpr} {t : Tm dctx.length tctx.length},
         ElabTm syms curMod impMods lctx dctx tctx se t →
         ElabTm syms' curMod impMods lctx dctx tctx se (t.cmap f)
     | _, _, _, _, .var_local h1 => .var_local h1
@@ -175,7 +175,7 @@ end
 
 /-- A declaration that elaborates to `d` in a module's own check elaborates to `d`, renumbered, in a
     library where the names it can refer to stand for the same declarations. -/
-theorem ElaboratesDecl.cmap (hs : SymsAgree f curMod impMods syms syms') {sd : SDecl} {d : Decl}
+theorem ElaboratesDecl.cmap (hs : SymsAgree f curMod impMods syms syms') {sd : CoreDecl} {d : Decl}
     (h : ElaboratesDecl syms curMod impMods sd d) :
     ElaboratesDecl syms' curMod impMods sd (d.cmap f) := by
   cases h with

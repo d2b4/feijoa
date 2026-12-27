@@ -10,58 +10,58 @@ does not see `D`'s entries, although `D` joins before it.
 
 namespace Feijoa.Frontend.Tests.LinkMatcher
 
-open Feijoa.Syntax Feijoa.Frontend Feijoa.Frontend.V2
+open Feijoa.Syntax Feijoa.Frontend Feijoa.Frontend.Surface
 
 private def sp : Span := ⟨0, 0⟩
 
-private def src (x : String) (params : List V2Param) (body : V2Expr) : V2Decl :=
+private def src (x : String) (params : List SurfaceParam) (body : SurfaceExpr) : SurfaceDecl :=
   { span := sp, kind := .defDecl, name := x.toList, params, retTy := .leaf .bool, body := some body }
 
-private def core (x : String) (ty body : SExpr) : SDecl :=
+private def core (x : String) (ty body : CoreExpr) : CoreDecl :=
   { span := sp, kind := .defDecl, name := x.toList, ty, body := some body }
 
 /-- `def a {b : Bool} (c : Bool) : Bool := c` -/
-def srcA : V2Module :=
+def srcA : SurfaceModule :=
   { name := [['A']], imports := []
     decls := [src "a" [⟨.implicit, ['b'], .leaf .bool⟩, ⟨.explicit, ['c'], .leaf .bool⟩]
       (.var ['c'])] }
 /-- `def d : Bool := true` -/
-def srcD : V2Module := { name := [['D']], imports := [], decls := [src "d" [] (.leaf .true)] }
+def srcD : SurfaceModule := { name := [['D']], imports := [], decls := [src "d" [] (.leaf .true)] }
 /-- `import A` and `def b : Bool := a false`, which leaves the argument for `{b : Bool}` out -/
-def srcB : V2Module :=
+def srcB : SurfaceModule :=
   { name := [['B']], imports := [(sp, [['A']])]
     decls := [src "b" [] (.app (.var ['a']) (.leaf .false))] }
 /-- `import B`, `import D`, `def c : Bool := b` and `def e : Bool := d` -/
-def srcC : V2Module :=
+def srcC : SurfaceModule :=
   { name := [['C']], imports := [(sp, [['B']]), (sp, [['D']])]
     decls := [src "c" [] (.var ['b']), src "e" [] (.var ['d'])] }
 
-def coreA : SModule :=
+def coreA : CoreModule :=
   ⟨[['A']], [], [core "a" (.pi ['b'] .bool (.pi ['c'] .bool .bool))
     (.lam ['b'] .bool (.lam ['c'] .bool (.var ['c'] [])))]⟩
-def coreD : SModule := ⟨[['D']], [], [core "d" .bool .true]⟩
-def coreB : SModule :=
+def coreD : CoreModule := ⟨[['D']], [], [core "d" .bool .true]⟩
+def coreB : CoreModule :=
   ⟨[['B']], srcB.imports, [core "b" .bool (.app (.app (.var ['a'] []) .true) .false)]⟩
-def coreC : SModule :=
+def coreC : CoreModule :=
   ⟨[['C']], srcC.imports, [core "c" .bool (.var ['b'] []), core "e" .bool (.var ['d'] [])]⟩
 
 /-- The modules, last one first. -/
-def sources : List V2Module := [srcC, srcB, srcD, srcA]
+def sources : List SurfaceModule := [srcC, srcB, srcD, srcA]
 
-def entryA : V2MetaEntry := { mod := [['A']], name := ['a'], modes := [.implicit, .explicit] }
-def entryD : V2MetaEntry := { mod := [['D']], name := ['d'], modes := [] }
-def entryB : V2MetaEntry := { mod := [['B']], name := ['b'], modes := [] }
-def entriesC : V2MetaEnv :=
+def entryA : SurfaceMetaEntry := { mod := [['A']], name := ['a'], modes := [.implicit, .explicit] }
+def entryD : SurfaceMetaEntry := { mod := [['D']], name := ['d'], modes := [] }
+def entryB : SurfaceMetaEntry := { mod := [['B']], name := ['b'], modes := [] }
+def entriesC : SurfaceMetaEnv :=
   [{ mod := [['C']], name := ['e'], modes := [] }, { mod := [['C']], name := ['c'], modes := [] }]
 
 /-- The entries that `C`'s check sees, in another order than the library's. -/
-def viewC : V2MetaEnv := [entryA, entryB, entryD]
+def viewC : SurfaceMetaEnv := [entryA, entryB, entryD]
 
 theorem order : ImportsFirst sources :=
   .cons (by decide) (by decide) <| .cons (by decide) (by decide) <|
     .cons (by decide) (by decide) <| .cons (by decide) (by decide) .nil
 
-theorem reaches_none {m : V2Module} (h : m.imports = []) {n : ModName} :
+theorem reaches_none {m : SurfaceModule} (h : m.imports = []) {n : ModName} :
     ¬ Reaches sources m n := by
   intro hr
   induction hr with
@@ -109,7 +109,7 @@ theorem agree_C : EntriesAgree sources srcC viewC [entryB, entryD, entryA] := by
       fun h => h.elim (.inr ∘ .inl) (·.elim (.inr ∘ .inr) .inl)⟩
   exact ⟨fun he => ⟨hmem.mp he, h e he⟩, fun he => hmem.mpr he.1⟩
 
-theorem agree_none {m : V2Module} (h : m.imports = []) (lib : V2MetaEnv) :
+theorem agree_none {m : SurfaceModule} (h : m.imports = []) (lib : SurfaceMetaEnv) :
     EntriesAgree sources m [] lib :=
   fun _ => ⟨fun he => (nomatch he), fun ⟨_, hr⟩ => absurd hr (reaches_none h)⟩
 
@@ -118,16 +118,16 @@ theorem joins : MatchJoins 64 sources sources [coreC, coreB, coreD, coreA]
   .cons (own := entriesC) (.cons (own := [entryB]) (.cons (own := [entryD]) (.cons (own := [entryA])
     .nil (agree_none rfl _) rfl) (agree_none rfl _) rfl) agree_B rfl) agree_C rfl
 
-example : ∀ p ∈ sources.zip [coreC, coreB, coreD, coreA], ∃ view env', V2ModMatches view p.1 p.2 env' :=
+example : ∀ p ∈ sources.zip [coreC, coreB, coreD, coreA], ∃ view env', SurfaceModMatches view p.1 p.2 env' :=
   fun p hp => let ⟨view, own, _, h, _⟩ := (joins.sound order).2.2 p hp; ⟨view, own ++ view, h⟩
 
 /-! ## Entries that do not agree with the library -/
 
 /-- An entry that calls the first argument of `a` explicit. With it the matcher would read
     `a false` differently, and reject `B`'s core. -/
-def wrongA : V2MetaEntry := { entryA with modes := [.explicit, .explicit] }
+def wrongA : SurfaceMetaEntry := { entryA with modes := [.explicit, .explicit] }
 
-#guard (checkV2ModMatches 64 [wrongA] srcB coreB).toOption.isNone
+#guard (checkSurfaceModMatches 64 [wrongA] srcB coreB).toOption.isNone
 
 example : ¬ EntriesAgree sources srcB [wrongA] [entryD, entryA] := fun h =>
   absurd ((h wrongA).mp (List.mem_singleton_self _)).1 (by decide)

@@ -151,12 +151,12 @@ private def getErrorCode? (j : JsonVal) : Option Int := do
 private def libUri : String := "file:///ws/LspLib.fj"
 private def clientUri : String := "file:///ws/LspClient.fj"
 
-private def libSrcV1 : String :=
+private def libSrcCore : String :=
   "module LspLib\n\n" ++
   "def addTwo (n : Nat) : Nat := succ (succ n)\n" ++
   "axiom myAx : Path Nat zero zero\n"
 
-private def clientSrcV1 : String :=
+private def clientSrcCore : String :=
   "module LspClient\n" ++
   "import LspLib\n\n" ++
   "def useLib (n : Nat) : Nat := addTwo n\n" ++
@@ -215,8 +215,8 @@ private def diagCount (out : List JsonVal) : Option Nat :=
 --     shifts, and first-decl edits
 #guard
   let st0 := mkInit (initServerState 128)
-  let (st1, outLib) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
-  let (st2, outCli) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcV1)
+  let (st1, outLib) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcCore)
+  let (st2, outCli) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcCore)
   let openClean := diagCount outLib == some 0 && diagCount outCli == some 0
   -- Tail edit on `thm3` reuses 1 dep mod and 3 leading decls, checking only 1 decl!
   let (st3, outTail) := handleMessage emptyDiskMap st2 (mkDidChange clientUri 2 clientSrcTailEdit)
@@ -237,7 +237,7 @@ private def diagCount (out : List JsonVal) : Option Nat :=
 
 -- 3a'. Issue #439: after a comment line moved every reused declaration, a later tail edit reuses
 --      the moved checkpoints and checks the document, and an elaboration error reports its
---      declaration's line (0-based 8), not the erased span `elabV2Decl` elaborates with.
+--      declaration's line (0-based 8), not the erased span `elabSurfaceDecl` elaborates with.
 private def clientSrcShiftTailEdit : String :=
   "module LspClient\n" ++
   "import LspLib\n\n" ++
@@ -268,7 +268,7 @@ private def firstDiagLine? (out : List JsonVal) : Option Int :=
 
 #guard
   let st0 := mkInit (initServerState 128)
-  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
+  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcCore)
   let (st2, _) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcTailEdit)
   let (st3, outShift) := handleMessage emptyDiskMap st2 (mkDidChange clientUri 2 clientSrcShiftLines)
   let (st4, outTail) := handleMessage emptyDiskMap st3 (mkDidChange clientUri 3 clientSrcShiftTailEdit)
@@ -287,8 +287,8 @@ private def firstDiagLine? (out : List JsonVal) : Option Int :=
 --     position on `feijoa/goals` is ignored, and the same notifications get no reply.
 #guard
   let st0 := mkInit (initServerState 128)
-  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
-  let (st2, outCli) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcV1)
+  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcCore)
+  let (st2, outCli) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcCore)
   let params : JsonVal := .obj [
     ("textDocument", .obj [("uri", .str clientUri)]),
     ("position", .obj [("line", .int 3), ("character", .int 32)])
@@ -326,7 +326,7 @@ private def clientWithOpenBy : String :=
 
 #guard
   let st0 := mkInit (initServerState 128)
-  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
+  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcCore)
   let (st2, outHole) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientWithCubicalHole)
   -- Publishes Information-severity (3) UNSOLVED_HOLE diagnostic
   let diagInfoOk := match outHole with
@@ -385,8 +385,8 @@ private def libSrcChanged : String :=
 
 #guard
   let st0 := mkInit (initServerState 128)
-  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
-  let (st2, _) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcV1)
+  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcCore)
+  let (st2, _) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcCore)
   -- Break `LspLib` mid-edit → `LspLib` gets error diagnostic, `lastGood` stays intact!
   let (st3, outBroken) := handleMessage emptyDiskMap st2 (mkDidChange libUri 2 libSrcBroken)
   let brokenHasErr := diagCount outBroken == some 1
@@ -397,7 +397,7 @@ private def libSrcChanged : String :=
   let (st5, outFixed) := handleMessage emptyDiskMap st4 (mkDidChange libUri 3 libSrcChanged)
   let fixedClean := diagCount outFixed == some 0
   -- Re-checking `LspClient` invalidates `modPrefixCache` (`reusedDepMods == 0`) and catches mismatch in `thm1`!
-  let (st6, outInvalidated) := handleMessage emptyDiskMap st5 (mkDidChange clientUri 3 clientSrcV1)
+  let (st6, outInvalidated) := handleMessage emptyDiskMap st5 (mkDidChange clientUri 3 clientSrcCore)
   let invalidatedCaught :=
     st6.lastStats.reusedDepMods == 0 &&
     diagCount outInvalidated == some 1
@@ -442,7 +442,7 @@ private def libSrcChanged : String :=
     "module A.def\n", "module def\n"
   ]
   headerCases.all (fun s =>
-    match Feijoa.Frontend.V2.parseV2Chars s.toList with
+    match Feijoa.Frontend.Surface.parseSurfaceChars s.toList with
     | .ok m =>
         let expected := modNameToPath m.name
         extractModulePathQuick s == some expected && headerModulePath s == some expected
@@ -598,11 +598,11 @@ private def libSrcChanged : String :=
     | .error _ => false
   okNumWf && okJsonRt
 
-/-! ## 13. Span-Insensitive `V2ImportSpecs.beqNoSpan` & `V2Decl.beqNoSpan` Prefix Reuse (Issue #137) -/
+/-! ## 13. Span-Insensitive `SurfaceImportSpecs.beqNoSpan` & `SurfaceDecl.beqNoSpan` Prefix Reuse (Issue #137) -/
 
 private def clientShiftAboveImport : String :=
   "module LspClient\n\n" ++
-  "-- extra comment above import shifting V2ImportSpec.span!\n\n" ++
+  "-- extra comment above import shifting SurfaceImportSpec.span!\n\n" ++
   "import LspLib\n\n" ++
   "def useLib (n : Nat) : Nat := addTwo n\n" ++
   "theorem thm1 : addTwo zero = succ (succ zero) := <i> succ (succ zero)\n" ++
@@ -627,10 +627,10 @@ private def clientChangedTactic : String :=
 
 #guard
   let st0 := mkInit (initServerState 128)
-  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
-  let (st2, outOpen) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcV1)
-  -- Positive: shifting lines above `import LspLib` (changing `V2ImportSpec.span`) AND inside `by { ... }`
-  -- still reuses ALL 4 declarations (`checkedDecls == 0`) via `V2ImportSpecs.beqNoSpan` + `V2Decl.beqNoSpan`!
+  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcCore)
+  let (st2, outOpen) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcCore)
+  -- Positive: shifting lines above `import LspLib` (changing `SurfaceImportSpec.span`) AND inside `by { ... }`
+  -- still reuses ALL 4 declarations (`checkedDecls == 0`) via `SurfaceImportSpecs.beqNoSpan` + `SurfaceDecl.beqNoSpan`!
   let (st3, outShiftImp) := handleMessage emptyDiskMap st2 (mkDidChange clientUri 2 clientShiftAboveImport)
   let shiftImpOk :=
     diagCount outOpen == some 0 &&
@@ -642,9 +642,9 @@ private def clientChangedTactic : String :=
   let filterInvalidatedOk :=
     diagCount outFilter == some 0 &&
     st4.lastStats == { reusedDepMods := 1, reusedDecls := 0, checkedDecls := 4, totalDecls := 4 }
-  -- Negative control 2: restoring `clientSrcV1` then changing the tactic inside `by { ... }` on `thm3`
+  -- Negative control 2: restoring `clientSrcCore` then changing the tactic inside `by { ... }` on `thm3`
   -- reuses the 3 leading declarations and re-checks `thm3` (`reusedDecls == 3`, `checkedDecls == 1`)!
-  let (st5, _) := handleMessage emptyDiskMap st4 (mkDidChange clientUri 4 clientSrcV1)
+  let (st5, _) := handleMessage emptyDiskMap st4 (mkDidChange clientUri 4 clientSrcCore)
   let (st6, outTac) := handleMessage emptyDiskMap st5 (mkDidChange clientUri 5 clientChangedTactic)
   let tacInvalidatedOk :=
     diagCount outTac == some 0 &&
@@ -655,7 +655,7 @@ private def clientChangedTactic : String :=
 
 #guard
   -- 1. Validator `fuel + 512` parity: at tiny kernel `fuel := 8`, a nested expression of depth > 8
-  --    checks in batch `checkV2CharModules` (which validates at `fuel + 512`) AND now also checks
+  --    checks in batch `checkSurfaceCharModules` (which validates at `fuel + 512`) AND now also checks
   --    identically in `feijoa lsp`'s `checkDepsPrefix` and `checkDeclsIncremental`!
   let deepDepSrc :=
     "module DeepDep\n" ++
