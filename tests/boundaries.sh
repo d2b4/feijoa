@@ -17,7 +17,7 @@
 #          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
 #   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
 #          by bounded, non-rising ratios over N, 2N and 4N on the workloads of #97, #98, #152, #249,
-#          #258, #301, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
+#          #258, #301, #493, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
 #          `extract --stats` counts do the same for #18's arity and a Q sum
 set -euo pipefail
 
@@ -2623,7 +2623,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity and Q"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity and Q"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
 
@@ -2844,6 +2844,20 @@ CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#249", w249, 10, 1), ("D17"
          ("#258", w258, 10, 1), ("#412t", w412t, 5, 2), ("#412q", w412q, 5, 2)]
 for name, wl, n, p in CASES:
     why = ladder(name, wl, n, p)
+    assert why is None, why
+
+# #493: the winding number of n loops is a coercion along n nested Glue types. The Glue rule copies
+# its tube, so while it kept a tube that no face reaches, each loop doubled the cost: the counts above
+# the module's own at 2, 4 and 8 loops were 383,781 -> 2,446,355 -> 46,949,083, and 20 loops ran out of
+# memory. They grow about quadratically now. The ladder stops at 8 loops, where the
+# defect already took 0.5 GB (1.5 GB for the inverse loops), so that a regression cannot exhaust memory.
+LOOPS = pathlib.Path("examples/v2/LoopSpace.fj").read_text()
+def w493(decode, side):
+    return lambda n: (LOOPS + (f"theorem w493 : winding ({decode} {n}) = {side} {n} := <_> {side} {n}\n" if n else ""),
+                      ["--root", "lib"], 0)
+for name, wl in (("#493p", w493("decodePos", "inl")), ("#493n", w493("decodeNeg", "inr"))):
+    base = allocations(name, wl, 0)
+    why = ladder_failure(name, [(n, allocations(name, wl, n) - base) for n in (2, 4, 8)], 2)
     assert why is None, why
 
 # 4. Negative controls. D10's blow n does 2^n work, and the counter must see it. A planted quadratic,

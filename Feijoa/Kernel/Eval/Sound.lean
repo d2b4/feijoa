@@ -422,6 +422,29 @@ private theorem whnf_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d
   let ⟨heq, ht'⟩ := ih hmid
   exact ⟨hstep.trans heq, ht'⟩
 
+/-- Replacing an unreachable tube by `abort` (`liveTube`) keeps the composition's premises and
+    its value (issue #493). -/
+private theorem com_liveTube {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {u : Tm (d + 1) n} {b : Tm d n}
+    (hA : TyWf S Φ.dshift Γ.dshift A)
+    (hu : HasType S (φ.dshift :: Φ.dshift) Γ.dshift u A)
+    (hb : HasType S Φ Γ b (A.dsubst1 r))
+    (hcap : TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (A.dsubst1 r)) :
+    HasType S (φ.dshift :: Φ.dshift) Γ.dshift (liveTube Φ φ u) A ∧
+      TmEq S (φ :: Φ) Γ ((liveTube Φ φ u).dsubst1 r) b (A.dsubst1 r) ∧
+      TmEq S Φ Γ (.com A r r' φ u b) (.com A r r' φ (liveTube Φ φ u) b) (A.dsubst1 r') := by
+  unfold liveTube
+  split
+  · next h =>
+      have hbot : CofEntails (φ :: Φ) .cbot := entailsDec_sound _ .cbot h
+      have hbot' : CofEntails (φ.dshift :: Φ.dshift) .cbot := hbot.dshift
+      have hab : HasType S (φ.dshift :: Φ.dshift) Γ.dshift .abort A := .abort hbot' (hA.faceCons _)
+      exact ⟨hab,
+        .absurd hbot (.abort hbot ((hA.dsubst1 r).faceCons _)) (hb.faceCons _),
+        .com_cong (.refl hA) (.refl r) (.refl r') (CofEq.refl Φ φ) (.absurd hbot' hu hab)
+          (.refl hb) hcap⟩
+  · exact ⟨hu, hcap, .refl (.com hA hu hb hcap)⟩
+
 private theorem com_sum_inl_bot_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A0 B0 : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {u : Tm (d + 1) n} {b b0 : Tm d n} {T : Ty d n}
     (hA0 : TyWf S Φ.dshift Γ.dshift A0) (hB0 : TyWf S Φ.dshift Γ.dshift B0)
@@ -2203,9 +2226,11 @@ mutual
               · next α T0 f0 B0 =>
                   cases hA' with
                   | glue hT0 hB0 hf0 =>
+                      obtain ⟨hv, hvcap, hlive⟩ :=
+                        com_liveTube (r' := r') (.glue hT0 hB0 hf0) hu' hb' hcap'
                       have hstep : TmEq S Φ Γ (.com (.glue α T0 f0 B0) r r' φ u b)
-                          (comGlueReduct α T0 f0 B0 r r' φ u b) T :=
-                        .conv (.com_glue hT0 hB0 hf0 hu' hb' hcap') hTyEq'
+                          (comGlueReduct α T0 f0 B0 r r' φ (liveTube Φ φ u) b) T :=
+                        .conv (hlive.trans (.com_glue hT0 hB0 hf0 hv hb' hvcap)) hTyEq'
                       exact whnf_step hSig (hComCong.trans hstep) (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
               · next a =>
                   cases h; exact ⟨hComCong, (hComCong.hasTypes hSig).2⟩
