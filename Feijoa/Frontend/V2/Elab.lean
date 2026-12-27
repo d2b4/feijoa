@@ -3698,9 +3698,11 @@ def importClosure (blocks : List ElabBlock) (imps : List ModName) : List Nat :=
 def globalsAt (blocks : List ElabBlock) (positions : List Nat) : List GlobalInfo :=
   let n := blocks.length
   positions.flatMap fun pos =>
-    match blocks[n - 1 - pos]? with
-    | some b => b.globals
-    | none => []
+    if pos < n then
+      match blocks[n - 1 - pos]? with
+      | some b => b.globals
+      | none => []
+    else []
 
 /-- The entries of all blocks. This is what the last module of a load sees, because the load
     contains only what that module imports, in the order of `importClosure`. -/
@@ -3753,10 +3755,9 @@ def elabV2ModulesWithHintsAux (fuel : Nat) (strict : Bool) (hints : ModName → 
     List ElabBlock → List V2Module → Except V2ElabErr (List SModule)
   | _, [] => .ok []
   | blocks, m :: ms => do
-      let elabSource := elabV2Block fuel blocks m
       let (sm, b) ←
         match hints m.name with
-        | none => elabSource
+        | none => elabV2Block fuel blocks m
         | some sm => do
             let impMods := m.imports.map Prod.snd
             let imports := importClosure blocks impMods
@@ -3769,7 +3770,7 @@ def elabV2ModulesWithHintsAux (fuel : Nat) (strict : Bool) (hints : ModName → 
                 .ok (sm, { name := m.name, imports, globals := globals'.take n })
             | none =>
                 if strict then .ok (sm, { name := m.name, imports, globals := [] })
-                else elabSource
+                else elabV2Block fuel blocks m
       let rest ← elabV2ModulesWithHintsAux fuel strict hints (b :: blocks) ms
       .ok (sm :: rest)
 

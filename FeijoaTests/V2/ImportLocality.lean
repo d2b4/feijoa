@@ -43,6 +43,38 @@ private def sameName : List (String × String) := [
 #guard sameCore sameName "Before" "Client"
 #guard sameCore sameName "After" "Client"
 
+/-! ### The same, when stored core stands in for some modules, and for `--goals` -/
+
+/-- `Client` in the load of `Before`, with the stored core of `Lib` and `Other` as hints. -/
+private def hintedClient (strict : Bool) : Option SModule := do
+  let lib ← coreOf sameName "Lib" "Lib"
+  let other ← coreOf sameName "Other" "Other"
+  let hints : ModName → Option SModule := fun mn => [lib, other].find? (·.name == mn)
+  let check := if strict then checkV2CharModulesWithHintsStrict else checkV2CharModulesWithHints
+  match check (files sameName) hints (pathToModName "Before") 128 with
+  | .ok rep => rep.v1Report.modules.find? (·.name == pathToModName "Client")
+  | .error _ => none
+
+#guard (coreOf sameName "Client" "Client").isSome
+#guard hintedClient false == coreOf sameName "Client" "Client"
+#guard hintedClient true == coreOf sameName "Client" "Client"
+
+/-- `sameName`, with a hole in `Client` whose type contains the `let`. -/
+private def sameNameHole : List (String × String) := sameName.map fun (n, src) =>
+  if n == "Client" then
+    (n, src ++ "theorem t (n : Nat) : \
+      PathP (_. Nat) (let x := twice n in g (twice x) (twice x)) (f n) := ?h\n")
+  else (n, src)
+
+/-- What `--goals` shows for the holes when `root` is loaded. -/
+private def goalsOf (root : String) : Option (List (List (Name × SExpr) × SExpr)) :=
+  match inspectV2CharGoals (files sameNameHole) (pathToModName root) 128 with
+  | .ok gs => some (gs.map fun g => (g.locals, g.target))
+  | .error _ => none
+
+#guard (goalsOf "Client").map (·.length) == some 1
+#guard goalsOf "Before" == goalsOf "Client"
+
 /-! ## Imports that the larger load reaches in another order
 
 `Client` imports `A` and then `B`, and `Root` loads `B` first. -/
