@@ -53,6 +53,7 @@ EMPTY = hashlib.sha256().hexdigest()
 TIMEOUT = 30  # seconds without progress on one request
 MAX_FAILURES = 5  # in a row; after that the network is not tried again
 CHUNK = 1 << 18
+MIN_JOBS = 16  # steps that Bazel handles at once, most of them downloads
 
 # Bazel's commands. The first of these words on a command line is the command.
 BUILDS = {"build", "coverage", "run", "test"}
@@ -300,7 +301,10 @@ class Server(ThreadingHTTPServer):
 
 
 def bazel_flags(port, write):
-    flags = [f"--remote_cache=http://127.0.0.1:{port}"]
+    # A download takes one of Bazel's jobs, of which there are otherwise as many as cores: two on GitHub.
+    # What runs here is still limited by the machine's cores and memory.
+    jobs = max(MIN_JOBS, os.cpu_count() or 1)
+    flags = [f"--remote_cache=http://127.0.0.1:{port}", f"--jobs={jobs}"]
     if not write:
         flags.append("--remote_upload_local_results=false")
     return flags
