@@ -581,22 +581,22 @@ theorem checkDepsPrefix_sound {fuel : Nat} {deps : List SurfaceModule}
     except_mapError_ok hValMap
   have hChk : checkModList fuel initCheckState coreDeps0 = .ok st0 :=
     except_mapError_ok hChkMap
-  have hSMods : checkCoreModules coreDeps0 fuel = .ok (reportOfCheckState coreDeps0 st0) := by
+  have hCoreMods : checkCoreModules coreDeps0 fuel = .ok (reportOfCheckState coreDeps0 st0) := by
     simp [checkCoreModules, hChk, bind, Except.bind]
-  have hSig : SigWf st0.sig := (checkCoreModules_sound hSMods).2.2.2.1
-  exact ⟨hVal, hChk, checkSurfaceModsMatches_sound hVal, hSMods, hSig⟩
+  have hSig : SigWf st0.sig := (checkCoreModules_sound hCoreMods).2.2.2.1
+  exact ⟨hVal, hChk, checkSurfaceModsMatches_sound hVal, hCoreMods, hSig⟩
 
 /-- Declarative validity of a sequence of `DeclCheckpoint`s starting from `(env, st)`. -/
 inductive CheckpointsValid (fuel : Nat) (curMod : ModName) (impSpecs : List SurfaceImportSpec) :
     SurfaceMetaEnv → CheckState → List DeclCheckpoint → SurfaceMetaEnv → CheckState → Prop where
   | nil {env st} : CheckpointsValid fuel curMod impSpecs env st [] env st
   | cons {env st ck cks envEnd stEnd} :
-      checkSurfaceDeclMatches (fuel + 512) env curMod impSpecs ck.surfaceDecl ck.sDecl = .ok () →
+      checkSurfaceDeclMatches (fuel + 512) env curMod impSpecs ck.surfaceDecl ck.coreDecl = .ok () →
       ck.metaEnvAfter =
         ({ mod := curMod, name := ck.surfaceDecl.name, modes := declModes ck.surfaceDecl,
            levelArity := ck.surfaceDecl.levelParams.length,
            structMeta? := ck.surfaceDecl.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs), isInstance := ck.surfaceDecl.isInstance } :: env) →
-      checkOneDecl fuel curMod (impSpecs.map (·.mod)) st ck.sDecl = .ok ck.checkStateAfter →
+      checkOneDecl fuel curMod (impSpecs.map (·.mod)) st ck.coreDecl = .ok ck.checkStateAfter →
       CheckpointsValid fuel curMod impSpecs ck.metaEnvAfter ck.checkStateAfter cks envEnd stEnd →
       CheckpointsValid fuel curMod impSpecs env st (ck :: cks) envEnd stEnd
 
@@ -617,7 +617,7 @@ theorem checkpointsValid_congr_specs {fuel : Nat} {curMod : ModName}
       CheckpointsValid fuel curMod ss2 env0 st0 cks envEnd stEnd
   | _, _, _, _, [], .nil => .nil
   | env0, _, st0, _, ck :: _, .cons hV hM hC hRest => by
-      have hSurface : checkSurfaceDeclMatches (fuel + 512) env0 curMod ss2 ck.surfaceDecl ck.sDecl = .ok () :=
+      have hSurface : checkSurfaceDeclMatches (fuel + 512) env0 curMod ss2 ck.surfaceDecl ck.coreDecl = .ok () :=
         checkSurfaceDeclMatches_congr hSpecs rfl hV
       have hM2 : ck.metaEnvAfter =
           ({ mod := curMod, name := ck.surfaceDecl.name, modes := declModes ck.surfaceDecl,
@@ -627,15 +627,15 @@ theorem checkpointsValid_congr_specs {fuel : Nat} {curMod : ModName}
         cases ck.surfaceDecl.structMeta? with
         | none => rfl
         | some sm => exact congrArg some (resolveStructMetaParentsSpecs_congr hSpecs sm)
-      have hC2 : checkOneDecl fuel curMod (ss2.map (·.mod)) st0 ck.sDecl = .ok ck.checkStateAfter := by
+      have hC2 : checkOneDecl fuel curMod (ss2.map (·.mod)) st0 ck.coreDecl = .ok ck.checkStateAfter := by
         rw [← impSpecs_mods_of_eraseSpan hSpecs]; exact hC
       exact .cons hSurface hM2 hC2 (checkpointsValid_congr_specs hSpecs hRest)
 
 theorem checkpointsValid_to_checks {fuel : Nat} {curMod : ModName} {impSpecs : List SurfaceImportSpec} :
     ∀ {env0 envEnd : SurfaceMetaEnv} {st0 stEnd : CheckState} {cks : List DeclCheckpoint},
       CheckpointsValid fuel curMod impSpecs env0 st0 cks envEnd stEnd →
-      checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs env0 (cks.map (·.surfaceDecl)) (cks.map (·.sDecl)) = .ok envEnd ∧
-      checkModDecls fuel curMod (impSpecs.map (·.mod)) st0 (cks.map (·.sDecl)) = .ok stEnd
+      checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs env0 (cks.map (·.surfaceDecl)) (cks.map (·.coreDecl)) = .ok envEnd ∧
+      checkModDecls fuel curMod (impSpecs.map (·.mod)) st0 (cks.map (·.coreDecl)) = .ok stEnd
   | _, _, _, _, [], .nil => ⟨rfl, rfl⟩
   | _, _, _, _, ck :: cks, .cons hV hM hC hRest => by
       obtain ⟨hVs, hCs⟩ := checkpointsValid_to_checks hRest
@@ -653,11 +653,11 @@ private theorem checkpointsValid_match_target {fuel : Nat} {curMod : ModName} {i
     ∀ {env0 envEnd : SurfaceMetaEnv} {st0 stEnd : CheckState} {cks : List DeclCheckpoint} {ds2 : List SurfaceDecl},
       CheckpointsValid fuel curMod impSpecs env0 st0 cks envEnd stEnd →
       ListRel2 (fun ck d => SurfaceDecl.beqNoSpan ck.surfaceDecl d = true) cks ds2 →
-      checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs env0 ds2 (cks.map (·.sDecl)) = .ok envEnd
+      checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs env0 ds2 (cks.map (·.coreDecl)) = .ok envEnd
   | _, _, _, _, [], [], .nil, .nil => rfl
   | env0, _, _, _, ck :: cks, d :: ds2, .cons hV hM _ hRest, .cons hBeq hF2 => by
       have hErase := SurfaceDecl.beqNoSpan_eq hBeq
-      have hVd : checkSurfaceDeclMatches (fuel + 512) env0 curMod impSpecs d ck.sDecl = .ok () :=
+      have hVd : checkSurfaceDeclMatches (fuel + 512) env0 curMod impSpecs d ck.coreDecl = .ok () :=
         checkSurfaceDeclMatches_congr rfl hErase hV
       have hTail := checkpointsValid_match_target hRest hF2
       have hMetaEq :
@@ -717,7 +717,7 @@ private theorem checkDeclsIncremental_spec (fuel : Nat) (curMod : ModName) (impS
                       levelArity := d.levelParams.length,
                       structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs metaEnv curMod impSpecs), isInstance := d.isInstance } :: metaEnv
                   let ck : DeclCheckpoint :=
-                    { surfaceDecl := d, sDecl := sd, globalsAfter := gi :: globals,
+                    { surfaceDecl := d, coreDecl := sd, globalsAfter := gi :: globals,
                       metaEnvAfter := metaEnv1, checkStateAfter := st1 }
                   have hStep : CheckpointsValid fuel curMod impSpecs metaEnv st [ck] metaEnv1 st1 :=
                     .cons hVal rfl hChk .nil
@@ -759,10 +759,10 @@ theorem checkDeclsIncremental_allOk_sound
     (hPrefChk : checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps prefCoreDecls = .ok stStart)
     (hIncr : checkDeclsIncremental fuel curMod impSpecs globalsStart metaEnvStart stStart tailSurfaceDecls [] =
       .allOk newCks globalsEnd metaEnvEnd stEnd) :
-    let curSMod : CoreModule :=
-      { name := rootMod.name, imports := rootMod.imports, decls := prefCoreDecls ++ newCks.map (·.sDecl) }
-    let fullRep := reportOfCheckState (coreDeps ++ [curSMod]) stEnd
-    checkSurfaceValidatedModules fuel (surfaceDeps ++ [rootMod]) (coreDeps ++ [curSMod]) = .ok (metaEnvEnd, fullRep) ∧
+    let curCoreMod : CoreModule :=
+      { name := rootMod.name, imports := rootMod.imports, decls := prefCoreDecls ++ newCks.map (·.coreDecl) }
+    let fullRep := reportOfCheckState (coreDeps ++ [curCoreMod]) stEnd
+    checkSurfaceValidatedModules fuel (surfaceDeps ++ [rootMod]) (coreDeps ++ [curCoreMod]) = .ok (metaEnvEnd, fullRep) ∧
     SurfaceModsMatch [] (surfaceDeps ++ [rootMod]) fullRep.modules metaEnvEnd ∧
     (fullRep.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls fullRep.modules ∧
      fullRep.sig.len = fullRep.decls.length) ∧
@@ -773,7 +773,7 @@ theorem checkDeclsIncremental_allOk_sound
     SigWf fullRep.sig ∧
     (AssumptionsSound fullRep.sig fullRep.ledger ∧
      ∀ cd ∈ fullRep.decls, cd.assumptions = lookupAssumptions fullRep.ledger cd.declId) := by
-  intro curSMod fullRep
+  intro curCoreMod fullRep
   have hSpec := checkDeclsIncremental_spec fuel curMod impSpecs globalsStart metaEnvStart metaEnvStart
     stStart stStart tailSurfaceDecls [] .nil
   rw [hIncr] at hSpec
@@ -781,29 +781,29 @@ theorem checkDeclsIncremental_allOk_sound
   simp only [List.reverse_nil, List.map_nil, List.nil_append] at hTailMap
   obtain ⟨hTailVal, hTailChk⟩ := checkpointsValid_to_checks hTailValid
   rw [hTailMap] at hTailVal
-  have hModVal : checkSurfaceModMatches (fuel + 512) metaEnvDeps rootMod curSMod = .ok metaEnvEnd := by
+  have hModVal : checkSurfaceModMatches (fuel + 512) metaEnvDeps rootMod curCoreMod = .ok metaEnvEnd := by
     unfold checkSurfaceModMatches
-    have hHdr : (modNameEq rootMod.name curSMod.name && decide (rootMod.imports = curSMod.imports)) = true := by
-      simp [curSMod, modNameEq_true_iff]
+    have hHdr : (modNameEq rootMod.name curCoreMod.name && decide (rootMod.imports = curCoreMod.imports)) = true := by
+      simp [curCoreMod, modNameEq_true_iff]
     rw [hHdr]
     simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     rw [hRootName, hRootSpecs, hSplit]
     exact checkSurfaceDeclsMatches_append hPrefVal hTailVal
-  have hAllVal : checkSurfaceModsMatches (fuel + 512) [] (surfaceDeps ++ [rootMod]) (coreDeps ++ [curSMod]) = .ok metaEnvEnd := by
+  have hAllVal : checkSurfaceModsMatches (fuel + 512) [] (surfaceDeps ++ [rootMod]) (coreDeps ++ [curCoreMod]) = .ok metaEnvEnd := by
     apply checkSurfaceModsMatches_append hDepsVal
     simp [checkSurfaceModsMatches, hModVal, bind, Except.bind]
-  have hResume : checkDeclPrefixFrom coreDeps curSMod prefCoreDecls (newCks.map (·.sDecl)) stStart fuel = .ok fullRep := by
+  have hResume : checkDeclPrefixFrom coreDeps curCoreMod prefCoreDecls (newCks.map (·.coreDecl)) stStart fuel = .ok fullRep := by
     unfold checkDeclPrefixFrom
-    have hCurImps : curSMod.imports.map Prod.snd = impSpecs.map (·.mod) := hRootImps.symm
-    have hCurName : curSMod.name = curMod := hRootName
+    have hCurImps : curCoreMod.imports.map Prod.snd = impSpecs.map (·.mod) := hRootImps.symm
+    have hCurName : curCoreMod.name = curMod := hRootName
     rw [hCurName, hCurImps, hTailChk]
-    simp [bind, Except.bind, curSMod, fullRep, hRootName]
-  have hPrefChk' : checkModDecls fuel curSMod.name (curSMod.imports.map Prod.snd) stDeps prefCoreDecls = .ok stStart := by
-    simpa [curSMod, hRootName, hRootImps] using hPrefChk
-  have hAllSMods : checkCoreModules (coreDeps ++ [curSMod]) fuel = .ok fullRep :=
+    simp [bind, Except.bind, curCoreMod, fullRep, hRootName]
+  have hPrefChk' : checkModDecls fuel curCoreMod.name (curCoreMod.imports.map Prod.snd) stDeps prefCoreDecls = .ok stStart := by
+    simpa [curCoreMod, hRootName, hRootImps] using hPrefChk
+  have hAllCoreMods : checkCoreModules (coreDeps ++ [curCoreMod]) fuel = .ok fullRep :=
     (checkDeclPrefix_resume_sound rfl hDepsChk hPrefChk' hResume).1
-  have hCert : checkSurfaceValidatedModules fuel (surfaceDeps ++ [rootMod]) (coreDeps ++ [curSMod]) = .ok (metaEnvEnd, fullRep) := by
-    simp [checkSurfaceValidatedModules, hAllVal, hAllSMods, Except.mapError, bind, Except.bind]
+  have hCert : checkSurfaceValidatedModules fuel (surfaceDeps ++ [rootMod]) (coreDeps ++ [curCoreMod]) = .ok (metaEnvEnd, fullRep) := by
+    simp [checkSurfaceValidatedModules, hAllVal, hAllCoreMods, Except.mapError, bind, Except.bind]
   obtain ⟨hMatch, hModsEq, hCov, hElab, hSig, hAssump⟩ := checkSurfaceValidatedModules_sound hCert
   rw [← hModsEq] at hMatch hCov hElab
   exact ⟨hCert, hMatch, hCov, hElab, hSig, hAssump⟩
@@ -1331,13 +1331,13 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                          hRootImpsEq.symm, hAllValid, checkpointsElab_append hPrevElab hIncrElab⟩
                       have hPrevTargetVal :
                           checkSurfaceDeclsMatches (st.fuel + 512) rootMod.name rootImpSpecs
-                            depEntry.metaEnv (rootMod.decls.take prevCks.length) (prevCks.map (·.sDecl)) =
+                            depEntry.metaEnv (rootMod.decls.take prevCks.length) (prevCks.map (·.coreDecl)) =
                           .ok metaEnvStart := by
                         rw [← hFuelAfter]
                         exact checkpointsValid_match_target hPrevValid hPrevF2
                       have hPrevChk :
                           checkModDecls st.fuel rootMod.name (rootImpSpecs.map (·.mod))
-                            depEntry.checkState (prevCks.map (·.sDecl)) =
+                            depEntry.checkState (prevCks.map (·.coreDecl)) =
                           .ok checkStateStart := by
                         rw [← hFuelAfter]
                         exact (checkpointsValid_to_checks hPrevValid).2
@@ -1349,15 +1349,15 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                       obtain ⟨hCert, hMatch, hCov, hElab, hSig, hAssump⟩ :=
                         checkDeclsIncremental_allOk_sound hDepsVal hDepsModList rfl rfl
                           hRootImpsEq hSplitDecls hPrevTargetVal hPrevChk hIncrFuel
-                      let curSMod : CoreModule :=
+                      let curCoreMod : CoreModule :=
                         { name := rootMod.name, imports := rootMod.imports,
-                          decls := (prevCks ++ newCks).map (·.sDecl) }
-                      have hCurSModEq :
+                          decls := (prevCks ++ newCks).map (·.coreDecl) }
+                      have hCurCoreModEq :
                           ({ name := rootMod.name, imports := rootMod.imports,
-                             decls := prevCks.map (·.sDecl) ++ newCks.map (·.sDecl) } : CoreModule) =
-                          curSMod := by
-                        simp [curSMod, List.map_append]
-                      rw [hCurSModEq] at hCert hMatch hCov hElab hSig hAssump
+                             decls := prevCks.map (·.coreDecl) ++ newCks.map (·.coreDecl) } : CoreModule) =
+                          curCoreMod := by
+                        simp [curCoreMod, List.map_append]
+                      rw [hCurCoreModEq] at hCert hMatch hCov hElab hSig hAssump
                       rw [← hModsEq] at hCert hMatch
                       have hGraphRoot :
                           SurfaceModuleGraphValid (filesToCharMap (effectiveFilesFor disk st uri version? text rootMod.name))
@@ -1372,12 +1372,12 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                           filesToCharMap (effectiveFilesFor disk st uri version? text rootMod.name) rootMod.name =
                             some text.toList := by
                         simp [filesToCharMap, effectiveFilesFor, buildEffectiveFiles]
-                      let fullRep := reportOfCheckState (depEntry.coreDeps ++ [curSMod]) stEnd
+                      let fullRep := reportOfCheckState (depEntry.coreDeps ++ [curCoreMod]) stEnd
                       have hSnapSound : AcceptedSnapshotSound
                           { uri := uri, version? := version?, text := text, modName? := some rootMod.name,
                             goals := [], diagnostics := [], checkedOk := true } :=
                           ⟨filesToCharMap (effectiveFilesFor disk st uri version? text rootMod.name),
-                           st.fuel, rootMod, surfaceMods, depEntry.coreDeps ++ [curSMod], metaEnvEnd, fullRep,
+                           st.fuel, rootMod, surfaceMods, depEntry.coreDeps ++ [curCoreMod], metaEnvEnd, fullRep,
                            rfl, rfl, rfl, hFilesSelf, hRootParse, hRootMem, hGraphRoot, hParseRoot,
                            hCert, hMatch, hCov, hElab, hSig, hAssump⟩
                       try dsimp only
@@ -1385,7 +1385,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                         upsertDeclPrefix_inv hInvAfterDeps.declCacheOk hDeclEntryInv,
                         upsertSnapshot_true_inv hInvAfterDeps.snapsOk hSnapSound⟩, ?_⟩
                       intro _
-                      exact ⟨rootMod, surfaceMods, depEntry.coreDeps ++ [curSMod], metaEnvEnd, fullRep,
+                      exact ⟨rootMod, surfaceMods, depEntry.coreDeps ++ [curCoreMod], metaEnvEnd, fullRep,
                         hRootParse, hRootMem, hGraphRoot, hParseRoot,
                         hCert, hMatch, hCov, hElab, hSig, hAssump⟩
 

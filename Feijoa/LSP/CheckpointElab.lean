@@ -12,7 +12,7 @@ same declaration gives.
 - `elabSurfaceDecl_specs_congr`: a successful `elabSurfaceDecl` depends on the import specs only up to
   spans. `elabSurfaceDeclDrained` passes the specs to the elaborator with their spans erased, so this
   follows by unfolding the top-level definitions.
-- `CheckpointsElab`: each checkpoint's `sDecl` and `globalsAfter` are what `elabSurfaceDecl` gives for
+- `CheckpointsElab`: each checkpoint's `coreDecl` and `globalsAfter` are what `elabSurfaceDecl` gives for
   its `surfaceDecl` from the globals the previous checkpoint ends in.
 - `checkDeclsIncremental_elab`: the checkpoints `checkDeclsIncremental` returns satisfy it.
 -/
@@ -102,13 +102,13 @@ theorem elabSurfaceDecl_specs_congr {fuel : Nat} {mod : ModName} {ss1 ss2 : List
 
 /-! ## 2. `CheckpointsElab` -/
 
-/-- Each checkpoint's `sDecl` and `globalsAfter` are what `elabSurfaceDecl` gives for its `surfaceDecl`
+/-- Each checkpoint's `coreDecl` and `globalsAfter` are what `elabSurfaceDecl` gives for its `surfaceDecl`
     from the globals the previous checkpoint ends in; the list runs from `g0` to `gEnd`. -/
 inductive CheckpointsElab (fuel : Nat) (curMod : ModName) (impSpecs : List SurfaceImportSpec) :
     List GlobalInfo → List DeclCheckpoint → List GlobalInfo → Prop where
   | nil {g} : CheckpointsElab fuel curMod impSpecs g [] g
   | cons {g ck cks gEnd} (gi : GlobalInfo) :
-      elabSurfaceDecl fuel curMod impSpecs g ck.surfaceDecl = .ok (ck.sDecl, gi) →
+      elabSurfaceDecl fuel curMod impSpecs g ck.surfaceDecl = .ok (ck.coreDecl, gi) →
       ck.globalsAfter = gi :: g →
       CheckpointsElab fuel curMod impSpecs ck.globalsAfter cks gEnd →
       CheckpointsElab fuel curMod impSpecs g (ck :: cks) gEnd
@@ -148,7 +148,7 @@ theorem checkpointsElab_prefix {fuel : Nat} {curMod : ModName} {impSpecs : List 
 theorem checkpointsElab_to_elab {fuel : Nat} {curMod : ModName} {impSpecs : List SurfaceImportSpec} :
     ∀ {g0 gEnd : List GlobalInfo} {cks : List DeclCheckpoint},
       CheckpointsElab fuel curMod impSpecs g0 cks gEnd →
-      elabSurfaceDecls fuel curMod impSpecs g0 (cks.map (·.surfaceDecl)) = .ok (cks.map (·.sDecl), gEnd)
+      elabSurfaceDecls fuel curMod impSpecs g0 (cks.map (·.surfaceDecl)) = .ok (cks.map (·.coreDecl), gEnd)
   | _, _, [], .nil => rfl
   | _, _, _ :: _, .cons gi hE hG hRest => by
       have ih := checkpointsElab_to_elab hRest

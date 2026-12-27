@@ -3663,10 +3663,10 @@ example :
       Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps prefCoreDecls = .ok stStart →
       Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs globalsStart metaEnvStart stStart tailSurfaceDecls [] =
         .allOk newCks globalsEnd metaEnvEnd stEnd →
-      let curSMod : Feijoa.Frontend.CoreModule :=
-        { name := rootMod.name, imports := rootMod.imports, decls := prefCoreDecls ++ newCks.map (·.sDecl) }
-      let fullRep := Feijoa.Frontend.reportOfCheckState (coreDeps ++ [curSMod]) stEnd
-      Feijoa.Frontend.Surface.checkSurfaceValidatedModules fuel (surfaceDeps ++ [rootMod]) (coreDeps ++ [curSMod]) =
+      let curCoreMod : Feijoa.Frontend.CoreModule :=
+        { name := rootMod.name, imports := rootMod.imports, decls := prefCoreDecls ++ newCks.map (·.coreDecl) }
+      let fullRep := Feijoa.Frontend.reportOfCheckState (coreDeps ++ [curCoreMod]) stEnd
+      Feijoa.Frontend.Surface.checkSurfaceValidatedModules fuel (surfaceDeps ++ [rootMod]) (coreDeps ++ [curCoreMod]) =
         .ok (metaEnvEnd, fullRep) ∧
       Feijoa.Frontend.Surface.SurfaceModsMatch [] (surfaceDeps ++ [rootMod]) fullRep.modules metaEnvEnd ∧
       (fullRep.decls.map (fun cd => (cd.mod, cd.source)) = Feijoa.Frontend.allSourceDecls fullRep.modules ∧
@@ -3888,8 +3888,8 @@ example :
       (t : Feijoa.Frontend.Surface.ETm) {dNames tNames : List Feijoa.Frontend.Name}
       {s : Feijoa.Frontend.CoreExpr},
       Feijoa.Frontend.Surface.etmToCoreExpr fuel mod decl sp st dNames tNames t = .ok s →
-      Feijoa.Frontend.Surface.sexprToETm dNames tNames s = some (t.emitNorm fuel st) :=
-  @Feijoa.Frontend.Surface.sexprToETm_etmToCoreExpr
+      Feijoa.Frontend.Surface.coreExprToETm dNames tNames s = some (t.emitNorm fuel st) :=
+  @Feijoa.Frontend.Surface.coreExprToETm_etmToCoreExpr
 
 example :
     ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {decl : Feijoa.Frontend.Name}
@@ -3918,7 +3918,7 @@ example :
   @Feijoa.Frontend.Surface.etmToCoreExpr_elabTm_binding
 
 #print axioms Feijoa.Frontend.Surface.lookupLocal_val_eq_lookupNameIdx
-#print axioms Feijoa.Frontend.Surface.sexprToETm_etmToCoreExpr
+#print axioms Feijoa.Frontend.Surface.coreExprToETm_etmToCoreExpr
 #print axioms Feijoa.Frontend.Surface.etmToCoreExpr_elabTy_binding
 #print axioms Feijoa.Frontend.Surface.etmToCoreExpr_elabTm_binding
 

@@ -693,8 +693,8 @@ private def i150DeepAppMod : CoreModule :=
 
 -- 66d. Reason-checked negative & positive controls for `#150` Bug B: a referenced `wildcardName`
 --      (`_`) binder is rejected by `etmToCoreExpr` with `.nameCapture _ _ _ ['_']` (since core
---      `lookupLocal` and `sexprToETm` never resolve `_`), whereas an unreferenced `_` binder
---      succeeds and round-trips via `sexprToETm` to the exact outer de Bruijn index.
+--      `lookupLocal` and `coreExprToETm` never resolve `_`), whereas an unreferenced `_` binder
+--      succeeds and round-trips via `coreExprToETm` to the exact outer de Bruijn index.
 #guard match etmToCoreExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) [] ["_".toList] (.lvar 0) with
   | .error (.nameCapture _ _ _ nm) => nm == ['_']
   | _ => false
@@ -702,7 +702,7 @@ private def i150DeepAppMod : CoreModule :=
   | .error (.nameCapture _ _ _ nm) => nm == ['_']
   | _ => false
 #guard match etmToCoreExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) [] ["_".toList, "x".toList] (.lvar 1) with
-  | .ok s => sexprToETm [] ["_".toList, "x".toList] s == some (.lvar 1)
+  | .ok s => coreExprToETm [] ["_".toList, "x".toList] s == some (.lvar 1)
   | .error _ => false
 end Issue150Tests
 

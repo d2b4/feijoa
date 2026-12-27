@@ -5,7 +5,7 @@ import Feijoa.Frontend.Resolve.Graph
 # Surface Elaboration IR Level, Lookup & Hint Round-Trip (`Feijoa.Frontend.Surface.ElabIR.HintSound`)
 
 Proves `slvlToELvl_toSLvl`, `lookupNameIdx_of_idxCaptureErr_none`,
-`lookupLocal_val_eq_lookupNameIdx`, `sexprToETm_etmToCoreExpr`, and
+`lookupLocal_val_eq_lookupNameIdx`, `coreExprToETm_etmToCoreExpr`, and
 `applyBinderModes_foldr_emitNorm` for issue `#150` (strictly `[propext, Quot.sound]`,
 zero `Classical.choice`).
 -/
@@ -303,9 +303,9 @@ theorem scofToECof_of_ecofToSCofChecked {mod : ModName} {decl : Name} {sp : Span
       injection h with hs; subst hs
       exact scofToECof_of_ecofCaptured_none hc
 
-/-! ## 4. `sexprToETm_etmToCoreExpr` & Hint `GlobalInfo` Reconstruction -/
+/-! ## 4. `coreExprToETm_etmToCoreExpr` & Hint `GlobalInfo` Reconstruction -/
 
-/-- Canonical `ELeaf` form produced by `etmToCoreExpr` followed by `sexprToETm`. -/
+/-- Canonical `ELeaf` form produced by `etmToCoreExpr` followed by `coreExprToETm`. -/
 def ELeaf.emitNorm (fuel : Nat) (st : ElabState) : ELeaf → ELeaf
   | .u l => .u (((zonkLvl fuel st l).getD l).norm)
   | .cEmpty l => .cEmpty (((zonkLvl fuel st l).getD l).norm)
@@ -317,7 +317,7 @@ def ELeaf.emitNorm (fuel : Nat) (st : ElabState) : ELeaf → ELeaf
   | .gvar m? nm ls => .gvar m? nm (ls.map fun l => ((zonkLvl fuel st l).getD l).norm)
   | other => other
 
-/-- Canonical `ETm` form produced by `etmToCoreExpr` followed by `sexprToETm`:
+/-- Canonical `ETm` form produced by `etmToCoreExpr` followed by `coreExprToETm`:
     every `.pi` binder mode becomes `.explicit` (since core `CoreExpr.pi` carries no `BinderMode`,
     restored on outer telescopes by `applyBinderModes`) and every `ELvl` is zonked and normalized. -/
 def ETm.emitNorm (fuel : Nat) (st : ElabState) : ETm → ETm
@@ -399,11 +399,11 @@ def ETm.emitNorm (fuel : Nat) (st : ElabState) : ETm → ETm
 def ETm.eraseBinderModes (t : ETm) : ETm :=
   t.emitNorm 0 {}
 
-private theorem sexprToETm_eleafToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp : Span}
+private theorem coreExprToETm_eleafToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp : Span}
     {st : ElabState} (dNames tNames : List Name) {k : ELeaf} {s : CoreExpr}
     (hNoUnqual : ∀ nm ls, k = .gvar none nm ls → hasNameEq nm tNames = false)
     (h : eleafToCoreExpr fuel mod decl sp st k = .ok s) :
-    sexprToETm dNames tNames s = some (.leaf (k.emitNorm fuel st)) := by
+    coreExprToETm dNames tNames s = some (.leaf (k.emitNorm fuel st)) := by
   cases k with
   | empty | unit | bool | nat | s1 | tt | true | false | zero | natLit _
   | nil | base | north | south | abort =>
@@ -412,14 +412,14 @@ private theorem sexprToETm_eleafToCoreExpr {fuel : Nat} {mod : ModName} {decl : 
       dsimp only [eleafToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sl, hsl, h1⟩ := except_bind_eq_ok h
       injection h1 with hs; subst hs
-      dsimp only [sexprToETm, ELeaf.emitNorm]
+      dsimp only [coreExprToETm, ELeaf.emitNorm]
       rw [slvlToELvl_elvlToSLvlZonked hsl]
   | cU l j =>
       dsimp only [eleafToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sl, hsl, h1⟩ := except_bind_eq_ok h
       obtain ⟨sj, hsj, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ELeaf.emitNorm]
+      dsimp only [coreExprToETm, ELeaf.emitNorm]
       rw [slvlToELvl_elvlToSLvlZonked hsl, slvlToELvl_elvlToSLvlZonked hsj]
   | gvar m? nm ls =>
       cases m? with
@@ -429,24 +429,24 @@ private theorem sexprToETm_eleafToCoreExpr {fuel : Nat} {mod : ModName} {decl : 
           dsimp only [eleafToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
           obtain ⟨sls, hsls, h1⟩ := except_bind_eq_ok h
           injection h1 with hs; subst hs
-          dsimp only [sexprToETm, ELeaf.emitNorm]
+          dsimp only [coreExprToETm, ELeaf.emitNorm]
           rw [hNone, (slvlToELvl_elvlsToSLvlsZonked hsls).1]
           cases sls <;> rfl
       | some m =>
           dsimp only [eleafToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
           obtain ⟨sls, hsls, h1⟩ := except_bind_eq_ok h
           injection h1 with hs; subst hs
-          dsimp only [sexprToETm, ELeaf.emitNorm]
+          dsimp only [coreExprToETm, ELeaf.emitNorm]
           rw [(slvlToELvl_elvlsToSLvlsZonked hsls).1]
 
 /-- **Hint-Reconstruction Round-Trip (`#150`, strictly `[propext, Quot.sound]`):**
-    Whenever `etmToCoreExpr fuel mod decl sp st dNames tNames t = .ok s`, `sexprToETm dNames tNames s`
+    Whenever `etmToCoreExpr fuel mod decl sp st dNames tNames t = .ok s`, `coreExprToETm dNames tNames s`
     succeeds and equals `some (t.emitNorm fuel st)` with zero preconditions on `dNames` or `tNames`. -/
-theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp : Span}
+theorem coreExprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp : Span}
     {st : ElabState} :
     ∀ (t : ETm) {dNames tNames : List Name} {s : CoreExpr},
       etmToCoreExpr fuel mod decl sp st dNames tNames t = .ok s →
-      sexprToETm dNames tNames s = some (t.emitNorm fuel st)
+      coreExprToETm dNames tNames s = some (t.emitNorm fuel st)
   | .leaf k, dNames, tNames, s, h => by
       cases k with
       | gvar m? nm ls =>
@@ -457,27 +457,27 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
               | true => rw [hHas] at h; cases h
               | false =>
                   rw [hHas] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
-                  exact sexprToETm_eleafToCoreExpr dNames tNames
+                  exact coreExprToETm_eleafToCoreExpr dNames tNames
                     (fun _ _ hEq => by injection hEq with _ hNm _; subst hNm; exact hHas) h
           | some m =>
-              exact sexprToETm_eleafToCoreExpr dNames tNames (fun _ _ hEq => by cases hEq) h
+              exact coreExprToETm_eleafToCoreExpr dNames tNames (fun _ _ hEq => by cases hEq) h
       | empty | unit | bool | nat | s1 | u _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cS1 _
       | cU _ _ | tt | true | false | zero | natLit _ | nil | base | north | south | abort =>
-          exact sexprToETm_eleafToCoreExpr dNames tNames (fun _ _ hEq => by cases hEq) h
+          exact coreExprToETm_eleafToCoreExpr dNames tNames (fun _ _ hEq => by cases hEq) h
   | .unOp op a, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sa, ha, h1⟩ := except_bind_eq_ok h
       injection h1 with hs; subst hs
-      have ihA := sexprToETm_etmToCoreExpr a ha
-      cases op <;> (dsimp only [eunOpToCoreExpr, sexprToETm, ETm.emitNorm]; rw [ihA]; rfl)
+      have ihA := coreExprToETm_etmToCoreExpr a ha
+      cases op <;> (dsimp only [eunOpToCoreExpr, coreExprToETm, ETm.emitNorm]; rw [ihA]; rfl)
   | .binOp op a b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sa, ha, h1⟩ := except_bind_eq_ok h
       obtain ⟨sb, hb, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      have ihA := sexprToETm_etmToCoreExpr a ha
-      have ihB := sexprToETm_etmToCoreExpr b hb
-      cases op <;> (dsimp only [ebinOpToCoreExpr, sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]; rw [ihA, ihB])
+      have ihA := coreExprToETm_etmToCoreExpr a ha
+      have ihB := coreExprToETm_etmToCoreExpr b hb
+      cases op <;> (dsimp only [ebinOpToCoreExpr, coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]; rw [ihA, ihB])
   | .lvar idx, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr] at h
       cases hCap : idxCaptureErr ['_', 'v'] tNames idx with
@@ -486,110 +486,110 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
           rw [hCap] at h
           injection h with hs; subst hs
           obtain ⟨_, hIdx⟩ := lookupNameIdx_of_idxCaptureErr_none hCap
-          dsimp only [sexprToETm, ETm.emitNorm]
+          dsimp only [coreExprToETm, ETm.emitNorm]
           rw [hIdx]
   | .loop r, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sr, hr, h1⟩ := except_bind_eq_ok h
       injection h1 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm]
+      dsimp only [coreExprToETm, ETm.emitNorm]
       rw [sdimToEDim_of_edimToSDimChecked hr]; rfl
   | .merid a r, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sa, ha, h1⟩ := except_bind_eq_ok h
       obtain ⟨sr, hr, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr a ha, sdimToEDim_of_edimToSDimChecked hr]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr a ha, sdimToEDim_of_edimToSDimChecked hr]
   | .squash x y r, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sx, hx, h1⟩ := except_bind_eq_ok h
       obtain ⟨sy, hy, h2⟩ := except_bind_eq_ok h1
       obtain ⟨sr, hr, h3⟩ := except_bind_eq_ok h2
       injection h3 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr x hx, sexprToETm_etmToCoreExpr y hy, sdimToEDim_of_edimToSDimChecked hr]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr x hx, coreExprToETm_etmToCoreExpr y hy, sdimToEDim_of_edimToSDimChecked hr]
   | .pi _ x A B, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
       obtain ⟨sB, hB, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr B hB]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr B hB]
   | .sigma x A B, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
       obtain ⟨sB, hB, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr B hB]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr B hB]
   | .pathP i A a0 a1, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
       obtain ⟨sa0, ha0, h2⟩ := except_bind_eq_ok h1
       obtain ⟨sa1, ha1, h3⟩ := except_bind_eq_ok h2
       injection h3 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr a0 ha0, sexprToETm_etmToCoreExpr a1 ha1]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr a0 ha0, coreExprToETm_etmToCoreExpr a1 ha1]
   | .cPi x a b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sa, ha, h1⟩ := except_bind_eq_ok h
       obtain ⟨sb, hb, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr a ha, sexprToETm_etmToCoreExpr b hb]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr a ha, coreExprToETm_etmToCoreExpr b hb]
   | .cSigma x a b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sa, ha, h1⟩ := except_bind_eq_ok h
       obtain ⟨sb, hb, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr a ha, sexprToETm_etmToCoreExpr b hb]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr a ha, coreExprToETm_etmToCoreExpr b hb]
   | .cPathP i a a0 a1, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sa, ha, h1⟩ := except_bind_eq_ok h
       obtain ⟨sa0, ha0, h2⟩ := except_bind_eq_ok h1
       obtain ⟨sa1, ha1, h3⟩ := except_bind_eq_ok h2
       injection h3 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr a ha, sexprToETm_etmToCoreExpr a0 ha0, sexprToETm_etmToCoreExpr a1 ha1]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr a ha, coreExprToETm_etmToCoreExpr a0 ha0, coreExprToETm_etmToCoreExpr a1 ha1]
   | .id A a0 a1, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
       obtain ⟨sa0, ha0, h2⟩ := except_bind_eq_ok h1
       obtain ⟨sa1, ha1, h3⟩ := except_bind_eq_ok h2
       injection h3 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr a0 ha0, sexprToETm_etmToCoreExpr a1 ha1]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr a0 ha0, coreExprToETm_etmToCoreExpr a1 ha1]
   | .cId a a0 a1, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sa, ha, h1⟩ := except_bind_eq_ok h
       obtain ⟨sa0, ha0, h2⟩ := except_bind_eq_ok h1
       obtain ⟨sa1, ha1, h3⟩ := except_bind_eq_ok h2
       injection h3 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr a ha, sexprToETm_etmToCoreExpr a0 ha0, sexprToETm_etmToCoreExpr a1 ha1]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr a ha, coreExprToETm_etmToCoreExpr a0 ha0, coreExprToETm_etmToCoreExpr a1 ha1]
   | .idIn φ p, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sφ, hφ, h1⟩ := except_bind_eq_ok h
       obtain ⟨sp', hp, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [scofToECof_of_ecofToSCofChecked hφ, sexprToETm_etmToCoreExpr p hp]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [scofToECof_of_ecofToSCofChecked hφ, coreExprToETm_etmToCoreExpr p hp]
   | .quot A x y R, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
       obtain ⟨sR, hR, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr R hR]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr R hR]
   | .cQuot a x y r, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sa, ha, h1⟩ := except_bind_eq_ok h
       obtain ⟨sr, hr, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr a ha, sexprToETm_etmToCoreExpr r hr]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr a ha, coreExprToETm_etmToCoreExpr r hr]
   | .quotEq a0 a1 rel r, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sa0, ha0, h1⟩ := except_bind_eq_ok h
@@ -597,9 +597,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨srel, hrel, h3⟩ := except_bind_eq_ok h2
       obtain ⟨sr, hr, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr a0 ha0, sexprToETm_etmToCoreExpr a1 ha1,
-          sexprToETm_etmToCoreExpr rel hrel, sdimToEDim_of_edimToSDimChecked hr]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr a0 ha0, coreExprToETm_etmToCoreExpr a1 ha1,
+          coreExprToETm_etmToCoreExpr rel hrel, sdimToEDim_of_edimToSDimChecked hr]
   | .quotTrunc x y p q r s', dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sx, hx, h1⟩ := except_bind_eq_ok h
@@ -609,9 +609,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sr, hr, h5⟩ := except_bind_eq_ok h4
       obtain ⟨ss, hss, h6⟩ := except_bind_eq_ok h5
       injection h6 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr x hx, sexprToETm_etmToCoreExpr y hy,
-          sexprToETm_etmToCoreExpr p hp, sexprToETm_etmToCoreExpr q hq,
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr x hx, coreExprToETm_etmToCoreExpr y hy,
+          coreExprToETm_etmToCoreExpr p hp, coreExprToETm_etmToCoreExpr q hq,
           sdimToEDim_of_edimToSDimChecked hr, sdimToEDim_of_edimToSDimChecked hss]
   | .pushout A B C f g, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
@@ -621,9 +621,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sf, hf, h4⟩ := except_bind_eq_ok h3
       obtain ⟨sg, hg, h5⟩ := except_bind_eq_ok h4
       injection h5 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr B hB, sexprToETm_etmToCoreExpr C hC,
-          sexprToETm_etmToCoreExpr f hf, sexprToETm_etmToCoreExpr g hg]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr B hB, coreExprToETm_etmToCoreExpr C hC,
+          coreExprToETm_etmToCoreExpr f hf, coreExprToETm_etmToCoreExpr g hg]
   | .cPushout a b c f g, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sa, ha, h1⟩ := except_bind_eq_ok h
@@ -632,9 +632,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sf, hf, h4⟩ := except_bind_eq_ok h3
       obtain ⟨sg, hg, h5⟩ := except_bind_eq_ok h4
       injection h5 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr a ha, sexprToETm_etmToCoreExpr b hb, sexprToETm_etmToCoreExpr c hc,
-          sexprToETm_etmToCoreExpr f hf, sexprToETm_etmToCoreExpr g hg]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr a ha, coreExprToETm_etmToCoreExpr b hb, coreExprToETm_etmToCoreExpr c hc,
+          coreExprToETm_etmToCoreExpr f hf, coreExprToETm_etmToCoreExpr g hg]
   | .glueP f g c r, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sf, hf, h1⟩ := except_bind_eq_ok h
@@ -642,29 +642,29 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sc, hc, h3⟩ := except_bind_eq_ok h2
       obtain ⟨sr, hr, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr f hf, sexprToETm_etmToCoreExpr g hg,
-          sexprToETm_etmToCoreExpr c hc, sdimToEDim_of_edimToSDimChecked hr]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr f hf, coreExprToETm_etmToCoreExpr g hg,
+          coreExprToETm_etmToCoreExpr c hc, sdimToEDim_of_edimToSDimChecked hr]
   | .lam x A body, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
       obtain ⟨sb, hb, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr body hb]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr body hb]
   | .plam i body, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sb, hb, h1⟩ := except_bind_eq_ok h
       injection h1 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr body hb]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr body hb]
   | .papp p r, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sp', hp, h1⟩ := except_bind_eq_ok h
       obtain ⟨sr, hr, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr p hp, sdimToEDim_of_edimToSDimChecked hr]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr p hp, sdimToEDim_of_edimToSDimChecked hr]
   | .split φ a ψ b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sφ, hφ, h1⟩ := except_bind_eq_ok h
@@ -672,9 +672,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sψ, hψ, h3⟩ := except_bind_eq_ok h2
       obtain ⟨sb, hb, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [scofToECof_of_ecofToSCofChecked hφ, sexprToETm_etmToCoreExpr a ha,
-          scofToECof_of_ecofToSCofChecked hψ, sexprToETm_etmToCoreExpr b hb]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [scofToECof_of_ecofToSCofChecked hφ, coreExprToETm_etmToCoreExpr a ha,
+          scofToECof_of_ecofToSCofChecked hψ, coreExprToETm_etmToCoreExpr b hb]
   | .glue φ T e B, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sφ, hφ, h1⟩ := except_bind_eq_ok h
@@ -682,9 +682,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨se, he, h3⟩ := except_bind_eq_ok h2
       obtain ⟨sB, hB, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [scofToECof_of_ecofToSCofChecked hφ, sexprToETm_etmToCoreExpr T hT,
-          sexprToETm_etmToCoreExpr e he, sexprToETm_etmToCoreExpr B hB]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [scofToECof_of_ecofToSCofChecked hφ, coreExprToETm_etmToCoreExpr T hT,
+          coreExprToETm_etmToCoreExpr e he, coreExprToETm_etmToCoreExpr B hB]
   | .cGlue φ a e b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sφ, hφ, h1⟩ := except_bind_eq_ok h
@@ -692,9 +692,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨se, he, h3⟩ := except_bind_eq_ok h2
       obtain ⟨sb, hb, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [scofToECof_of_ecofToSCofChecked hφ, sexprToETm_etmToCoreExpr a ha,
-          sexprToETm_etmToCoreExpr e he, sexprToETm_etmToCoreExpr b hb]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [scofToECof_of_ecofToSCofChecked hφ, coreExprToETm_etmToCoreExpr a ha,
+          coreExprToETm_etmToCoreExpr e he, coreExprToETm_etmToCoreExpr b hb]
   | .glueTm φ T e u B a, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sφ, hφ, h1⟩ := except_bind_eq_ok h
@@ -704,10 +704,10 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sB, hB, h5⟩ := except_bind_eq_ok h4
       obtain ⟨sa, ha, h6⟩ := except_bind_eq_ok h5
       injection h6 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [scofToECof_of_ecofToSCofChecked hφ, sexprToETm_etmToCoreExpr T hT,
-          sexprToETm_etmToCoreExpr e he, sexprToETm_etmToCoreExpr u hu,
-          sexprToETm_etmToCoreExpr B hB, sexprToETm_etmToCoreExpr a ha]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [scofToECof_of_ecofToSCofChecked hφ, coreExprToETm_etmToCoreExpr T hT,
+          coreExprToETm_etmToCoreExpr e he, coreExprToETm_etmToCoreExpr u hu,
+          coreExprToETm_etmToCoreExpr B hB, coreExprToETm_etmToCoreExpr a ha]
   | .unglue φ e B g, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sφ, hφ, h1⟩ := except_bind_eq_ok h
@@ -715,9 +715,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sB, hB, h3⟩ := except_bind_eq_ok h2
       obtain ⟨sg, hg, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [scofToECof_of_ecofToSCofChecked hφ, sexprToETm_etmToCoreExpr e he,
-          sexprToETm_etmToCoreExpr B hB, sexprToETm_etmToCoreExpr g hg]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [scofToECof_of_ecofToSCofChecked hφ, coreExprToETm_etmToCoreExpr e he,
+          coreExprToETm_etmToCoreExpr B hB, coreExprToETm_etmToCoreExpr g hg]
   | .com i A r r' φ j u b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
@@ -727,10 +727,10 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨su, hu, h5⟩ := except_bind_eq_ok h4
       obtain ⟨sb, hb, h6⟩ := except_bind_eq_ok h5
       injection h6 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
           sdimToEDim_of_edimToSDimChecked hr', scofToECof_of_ecofToSCofChecked hφ,
-          sexprToETm_etmToCoreExpr u hu, sexprToETm_etmToCoreExpr b hb]
+          coreExprToETm_etmToCoreExpr u hu, coreExprToETm_etmToCoreExpr b hb]
   | .fhcom A r r' φ j u b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
@@ -740,10 +740,10 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨su, hu, h5⟩ := except_bind_eq_ok h4
       obtain ⟨sb, hb, h6⟩ := except_bind_eq_ok h5
       injection h6 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
           sdimToEDim_of_edimToSDimChecked hr', scofToECof_of_ecofToSCofChecked hφ,
-          sexprToETm_etmToCoreExpr u hu, sexprToETm_etmToCoreExpr b hb]
+          coreExprToETm_etmToCoreExpr u hu, coreExprToETm_etmToCoreExpr b hb]
   | .coe i A r r' b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
@@ -751,9 +751,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sr', hr', h3⟩ := except_bind_eq_ok h2
       obtain ⟨sb, hb, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
-          sdimToEDim_of_edimToSDimChecked hr', sexprToETm_etmToCoreExpr b hb]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
+          sdimToEDim_of_edimToSDimChecked hr', coreExprToETm_etmToCoreExpr b hb]
   | .coeSusp i A r r' b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
@@ -761,9 +761,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sr', hr', h3⟩ := except_bind_eq_ok h2
       obtain ⟨sb, hb, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
-          sdimToEDim_of_edimToSDimChecked hr', sexprToETm_etmToCoreExpr b hb]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
+          sdimToEDim_of_edimToSDimChecked hr', coreExprToETm_etmToCoreExpr b hb]
   | .coeTrunc i A r r' b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
@@ -771,9 +771,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sr', hr', h3⟩ := except_bind_eq_ok h2
       obtain ⟨sb, hb, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
-          sdimToEDim_of_edimToSDimChecked hr', sexprToETm_etmToCoreExpr b hb]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
+          sdimToEDim_of_edimToSDimChecked hr', coreExprToETm_etmToCoreExpr b hb]
   | .coeId i A a0 a1 r r' b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
@@ -783,10 +783,10 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sr', hr', h5⟩ := except_bind_eq_ok h4
       obtain ⟨sb, hb, h6⟩ := except_bind_eq_ok h5
       injection h6 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr a0 ha0, sexprToETm_etmToCoreExpr a1 ha1,
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr a0 ha0, coreExprToETm_etmToCoreExpr a1 ha1,
           sdimToEDim_of_edimToSDimChecked hr, sdimToEDim_of_edimToSDimChecked hr',
-          sexprToETm_etmToCoreExpr b hb]
+          coreExprToETm_etmToCoreExpr b hb]
   | .coeQuot i A x y R r r' b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
@@ -795,10 +795,10 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sr', hr', h4⟩ := except_bind_eq_ok h3
       obtain ⟨sb, hb, h5⟩ := except_bind_eq_ok h4
       injection h5 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr R hR,
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr R hR,
           sdimToEDim_of_edimToSDimChecked hr, sdimToEDim_of_edimToSDimChecked hr',
-          sexprToETm_etmToCoreExpr b hb]
+          coreExprToETm_etmToCoreExpr b hb]
   | .coePushout i A B C f g r r' b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
@@ -810,11 +810,11 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sr', hr', h7⟩ := except_bind_eq_ok h6
       obtain ⟨sb, hb, h8⟩ := except_bind_eq_ok h7
       injection h8 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr B hB, sexprToETm_etmToCoreExpr C hC,
-          sexprToETm_etmToCoreExpr f hf, sexprToETm_etmToCoreExpr g hg,
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr B hB, coreExprToETm_etmToCoreExpr C hC,
+          coreExprToETm_etmToCoreExpr f hf, coreExprToETm_etmToCoreExpr g hg,
           sdimToEDim_of_edimToSDimChecked hr, sdimToEDim_of_edimToSDimChecked hr',
-          sexprToETm_etmToCoreExpr b hb]
+          coreExprToETm_etmToCoreExpr b hb]
   | .hcom A r r' φ j u b, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sA, hA, h1⟩ := except_bind_eq_ok h
@@ -824,17 +824,17 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨su, hu, h5⟩ := except_bind_eq_ok h4
       obtain ⟨sb, hb, h6⟩ := except_bind_eq_ok h5
       injection h6 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr A hA, sdimToEDim_of_edimToSDimChecked hr,
           sdimToEDim_of_edimToSDimChecked hr', scofToECof_of_ecofToSCofChecked hφ,
-          sexprToETm_etmToCoreExpr u hu, sexprToETm_etmToCoreExpr b hb]
+          coreExprToETm_etmToCoreExpr u hu, coreExprToETm_etmToCoreExpr b hb]
   | .emptyRec x C u, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sC, hC, h1⟩ := except_bind_eq_ok h
       obtain ⟨su, hu, h2⟩ := except_bind_eq_ok h1
       injection h2 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr C hC, sexprToETm_etmToCoreExpr u hu]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr C hC, coreExprToETm_etmToCoreExpr u hu]
   | .boolRec x C u u0 u1, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sC, hC, h1⟩ := except_bind_eq_ok h
@@ -842,9 +842,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨su0, hu0, h3⟩ := except_bind_eq_ok h2
       obtain ⟨su1, hu1, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr C hC, sexprToETm_etmToCoreExpr u hu,
-          sexprToETm_etmToCoreExpr u0 hu0, sexprToETm_etmToCoreExpr u1 hu1]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr C hC, coreExprToETm_etmToCoreExpr u hu,
+          coreExprToETm_etmToCoreExpr u0 hu0, coreExprToETm_etmToCoreExpr u1 hu1]
   | .natRec x C z k r s' u, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sC, hC, h1⟩ := except_bind_eq_ok h
@@ -852,9 +852,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨ss, hss, h3⟩ := except_bind_eq_ok h2
       obtain ⟨su, hu, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr C hC, sexprToETm_etmToCoreExpr z hz,
-          sexprToETm_etmToCoreExpr s' hss, sexprToETm_etmToCoreExpr u hu]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr C hC, coreExprToETm_etmToCoreExpr z hz,
+          coreExprToETm_etmToCoreExpr s' hss, coreExprToETm_etmToCoreExpr u hu]
   | .sumRec x C a u0 b v u, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sC, hC, h1⟩ := except_bind_eq_ok h
@@ -862,9 +862,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sv, hv, h3⟩ := except_bind_eq_ok h2
       obtain ⟨su, hu, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr C hC, sexprToETm_etmToCoreExpr u0 hu0,
-          sexprToETm_etmToCoreExpr v hv, sexprToETm_etmToCoreExpr u hu]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr C hC, coreExprToETm_etmToCoreExpr u0 hu0,
+          coreExprToETm_etmToCoreExpr v hv, coreExprToETm_etmToCoreExpr u hu]
   | .listRec x C z h' t' r col xs, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sC, hC, h1⟩ := except_bind_eq_ok h
@@ -872,9 +872,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨scol, hcol, h3⟩ := except_bind_eq_ok h2
       obtain ⟨sxs, hxs, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr C hC, sexprToETm_etmToCoreExpr z hz,
-          sexprToETm_etmToCoreExpr col hcol, sexprToETm_etmToCoreExpr xs hxs]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr C hC, coreExprToETm_etmToCoreExpr z hz,
+          coreExprToETm_etmToCoreExpr col hcol, coreExprToETm_etmToCoreExpr xs hxs]
   | .s1Rec x C b i l sc, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sC, hC, h1⟩ := except_bind_eq_ok h
@@ -882,9 +882,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sl, hl, h3⟩ := except_bind_eq_ok h2
       obtain ⟨ssc, hsc, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr C hC, sexprToETm_etmToCoreExpr b hb,
-          sexprToETm_etmToCoreExpr l hl, sexprToETm_etmToCoreExpr sc hsc]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr C hC, coreExprToETm_etmToCoreExpr b hb,
+          coreExprToETm_etmToCoreExpr l hl, coreExprToETm_etmToCoreExpr sc hsc]
   | .suspRec x C nT sT a i m sc, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sC, hC, h1⟩ := except_bind_eq_ok h
@@ -893,9 +893,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sm, hm, h4⟩ := except_bind_eq_ok h3
       obtain ⟨ssc, hsc, h5⟩ := except_bind_eq_ok h4
       injection h5 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr C hC, sexprToETm_etmToCoreExpr nT hn, sexprToETm_etmToCoreExpr sT hss,
-          sexprToETm_etmToCoreExpr m hm, sexprToETm_etmToCoreExpr sc hsc]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr C hC, coreExprToETm_etmToCoreExpr nT hn, coreExprToETm_etmToCoreExpr sT hss,
+          coreExprToETm_etmToCoreExpr m hm, coreExprToETm_etmToCoreExpr sc hsc]
   | .truncRec x C a f sq sc, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sC, hC, h1⟩ := except_bind_eq_ok h
@@ -903,9 +903,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨ssq, hsq, h3⟩ := except_bind_eq_ok h2
       obtain ⟨ssc, hsc, h4⟩ := except_bind_eq_ok h3
       injection h4 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr C hC, sexprToETm_etmToCoreExpr f hf,
-          sexprToETm_etmToCoreExpr sq hsq, sexprToETm_etmToCoreExpr sc hsc]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr C hC, coreExprToETm_etmToCoreExpr f hf,
+          coreExprToETm_etmToCoreExpr sq hsq, coreExprToETm_etmToCoreExpr sc hsc]
   | .idRec y p C A a0 d e, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sC, hC, h1⟩ := except_bind_eq_ok h
@@ -914,9 +914,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sd, hd, h4⟩ := except_bind_eq_ok h3
       obtain ⟨se, he, h5⟩ := except_bind_eq_ok h4
       injection h5 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr C hC, sexprToETm_etmToCoreExpr A hA, sexprToETm_etmToCoreExpr a0 ha0,
-          sexprToETm_etmToCoreExpr d hd, sexprToETm_etmToCoreExpr e he]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr C hC, coreExprToETm_etmToCoreExpr A hA, coreExprToETm_etmToCoreExpr a0 ha0,
+          coreExprToETm_etmToCoreExpr d hd, coreExprToETm_etmToCoreExpr e he]
   | .quotRec x C a f eq tr sc, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sC, hC, h1⟩ := except_bind_eq_ok h
@@ -925,9 +925,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨str, htr, h4⟩ := except_bind_eq_ok h3
       obtain ⟨ssc, hsc, h5⟩ := except_bind_eq_ok h4
       injection h5 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr C hC, sexprToETm_etmToCoreExpr f hf, sexprToETm_etmToCoreExpr eq heq,
-          sexprToETm_etmToCoreExpr tr htr, sexprToETm_etmToCoreExpr sc hsc]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr C hC, coreExprToETm_etmToCoreExpr f hf, coreExprToETm_etmToCoreExpr eq heq,
+          coreExprToETm_etmToCoreExpr tr htr, coreExprToETm_etmToCoreExpr sc hsc]
   | .pushoutRec x M a fl b fr cp i fg sc, dNames, tNames, s, h => by
       dsimp only [etmToCoreExpr, Bind.bind, Pure.pure, Except.pure] at h
       obtain ⟨sM, hM, h1⟩ := except_bind_eq_ok h
@@ -936,9 +936,9 @@ theorem sexprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp 
       obtain ⟨sfg, hfg, h4⟩ := except_bind_eq_ok h3
       obtain ⟨ssc, hsc, h5⟩ := except_bind_eq_ok h4
       injection h5 with hs; subst hs
-      dsimp only [sexprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
-      rw [sexprToETm_etmToCoreExpr M hM, sexprToETm_etmToCoreExpr fl hfl, sexprToETm_etmToCoreExpr fr hfr,
-          sexprToETm_etmToCoreExpr fg hfg, sexprToETm_etmToCoreExpr sc hsc]
+      dsimp only [coreExprToETm, ETm.emitNorm, Bind.bind, Option.bind, Pure.pure]
+      rw [coreExprToETm_etmToCoreExpr M hM, coreExprToETm_etmToCoreExpr fl hfl, coreExprToETm_etmToCoreExpr fr hfr,
+          coreExprToETm_etmToCoreExpr fg hfg, coreExprToETm_etmToCoreExpr sc hsc]
   | .emeta _ _ _, _, _, _, h => by
       cases h1 : st.sawFaceBlock <;> cases h2 : st.sawScopeEscape <;> simp [etmToCoreExpr, h1, h2] at h
 

@@ -4,7 +4,7 @@ import Feijoa.Frontend.Surface.ElabIR.Zonk
 # Surface Elaboration IR `ETm ↔ CoreExpr` Conversion (`Feijoa.Frontend.Surface.ElabIR.Emit`)
 
 Capture-avoiding `ETm → CoreExpr` emission (rejecting unsolved metavariables), display conversion,
-and `CoreExpr → ETm` global signature import (`sexprToETm`, `collectSurfaceGlobalInfos`, `globalInfosOfHint`).
+and `CoreExpr → ETm` global signature import (`coreExprToETm`, `collectSurfaceGlobalInfos`, `globalInfosOfHint`).
 -/
 
 namespace Feijoa.Frontend.Surface
@@ -544,7 +544,7 @@ def scofToECof (dNames : List Name) : SCof → Option ECof
 
 /-- Convert a canonical core `CoreExpr` back into `ETm` so cached core hints can populate
     `GlobalInfo` for downstream surface modules without re-elaborating unchanged dependencies. -/
-def sexprToETm (dNames tNames : List Name) : CoreExpr → Option ETm
+def coreExprToETm (dNames tNames : List Name) : CoreExpr → Option ETm
   | .empty => some (.leaf .empty)
   | .unit => some (.leaf .unit)
   | .bool => some (.leaf .bool)
@@ -572,162 +572,162 @@ def sexprToETm (dNames tNames : List Name) : CoreExpr → Option ETm
       | [], some idx => some (.lvar idx)
       | _, _ => some (.leaf (.gvar none nm (ls.map slvlToELvl)))
   | .qvar mod nm ls => some (.leaf (.gvar (some mod) nm (ls.map slvlToELvl)))
-  | .el a => (sexprToETm dNames tNames a).map (.unOp .el)
-  | .lift a => (sexprToETm dNames tNames a).map (.unOp .lift)
-  | .list a => (sexprToETm dNames tNames a).map (.unOp .list)
-  | .cList a => (sexprToETm dNames tNames a).map (.unOp .cList)
-  | .susp a => (sexprToETm dNames tNames a).map (.unOp .susp)
-  | .cSusp a => (sexprToETm dNames tNames a).map (.unOp .cSusp)
-  | .trunc a => (sexprToETm dNames tNames a).map (.unOp .trunc)
-  | .cTrunc a => (sexprToETm dNames tNames a).map (.unOp .cTrunc)
-  | .inTrunc a => (sexprToETm dNames tNames a).map (.unOp .inTrunc)
-  | .quotIn a => (sexprToETm dNames tNames a).map (.unOp .quotIn)
-  | .inlP a => (sexprToETm dNames tNames a).map (.unOp .inlP)
-  | .inrP a => (sexprToETm dNames tNames a).map (.unOp .inrP)
-  | .succ a => (sexprToETm dNames tNames a).map (.unOp .succ)
-  | .inl a => (sexprToETm dNames tNames a).map (.unOp .inl)
-  | .inr a => (sexprToETm dNames tNames a).map (.unOp .inr)
-  | .fst a => (sexprToETm dNames tNames a).map (.unOp .fst)
-  | .snd a => (sexprToETm dNames tNames a).map (.unOp .snd)
-  | .sum a b => do return .binOp .sum (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
-  | .cSum a b => do return .binOp .cSum (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
-  | .cons a b => do return .binOp .cons (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
-  | .pair a b => do return .binOp .pair (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
-  | .app a b => do return .binOp .app (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
-  | .ann a b => do return .binOp .ann (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
+  | .el a => (coreExprToETm dNames tNames a).map (.unOp .el)
+  | .lift a => (coreExprToETm dNames tNames a).map (.unOp .lift)
+  | .list a => (coreExprToETm dNames tNames a).map (.unOp .list)
+  | .cList a => (coreExprToETm dNames tNames a).map (.unOp .cList)
+  | .susp a => (coreExprToETm dNames tNames a).map (.unOp .susp)
+  | .cSusp a => (coreExprToETm dNames tNames a).map (.unOp .cSusp)
+  | .trunc a => (coreExprToETm dNames tNames a).map (.unOp .trunc)
+  | .cTrunc a => (coreExprToETm dNames tNames a).map (.unOp .cTrunc)
+  | .inTrunc a => (coreExprToETm dNames tNames a).map (.unOp .inTrunc)
+  | .quotIn a => (coreExprToETm dNames tNames a).map (.unOp .quotIn)
+  | .inlP a => (coreExprToETm dNames tNames a).map (.unOp .inlP)
+  | .inrP a => (coreExprToETm dNames tNames a).map (.unOp .inrP)
+  | .succ a => (coreExprToETm dNames tNames a).map (.unOp .succ)
+  | .inl a => (coreExprToETm dNames tNames a).map (.unOp .inl)
+  | .inr a => (coreExprToETm dNames tNames a).map (.unOp .inr)
+  | .fst a => (coreExprToETm dNames tNames a).map (.unOp .fst)
+  | .snd a => (coreExprToETm dNames tNames a).map (.unOp .snd)
+  | .sum a b => do return .binOp .sum (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames b)
+  | .cSum a b => do return .binOp .cSum (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames b)
+  | .cons a b => do return .binOp .cons (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames b)
+  | .pair a b => do return .binOp .pair (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames b)
+  | .app a b => do return .binOp .app (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames b)
+  | .ann a b => do return .binOp .ann (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames b)
   | .loop r => (sdimToEDim dNames r).map .loop
-  | .merid a r => do return .merid (← sexprToETm dNames tNames a) (← sdimToEDim dNames r)
-  | .squash x y r => do return .squash (← sexprToETm dNames tNames x) (← sexprToETm dNames tNames y) (← sdimToEDim dNames r)
-  | .pi x a b => do return .pi .explicit x (← sexprToETm dNames tNames a) (← sexprToETm dNames (x :: tNames) b)
-  | .sigma x a b => do return .sigma x (← sexprToETm dNames tNames a) (← sexprToETm dNames (x :: tNames) b)
+  | .merid a r => do return .merid (← coreExprToETm dNames tNames a) (← sdimToEDim dNames r)
+  | .squash x y r => do return .squash (← coreExprToETm dNames tNames x) (← coreExprToETm dNames tNames y) (← sdimToEDim dNames r)
+  | .pi x a b => do return .pi .explicit x (← coreExprToETm dNames tNames a) (← coreExprToETm dNames (x :: tNames) b)
+  | .sigma x a b => do return .sigma x (← coreExprToETm dNames tNames a) (← coreExprToETm dNames (x :: tNames) b)
   | .pathP i a a0 a1 => do
-      return .pathP i (← sexprToETm (i :: dNames) tNames a)
-        (← sexprToETm dNames tNames a0) (← sexprToETm dNames tNames a1)
-  | .cPi x a b => do return .cPi x (← sexprToETm dNames tNames a) (← sexprToETm dNames (x :: tNames) b)
-  | .cSigma x a b => do return .cSigma x (← sexprToETm dNames tNames a) (← sexprToETm dNames (x :: tNames) b)
+      return .pathP i (← coreExprToETm (i :: dNames) tNames a)
+        (← coreExprToETm dNames tNames a0) (← coreExprToETm dNames tNames a1)
+  | .cPi x a b => do return .cPi x (← coreExprToETm dNames tNames a) (← coreExprToETm dNames (x :: tNames) b)
+  | .cSigma x a b => do return .cSigma x (← coreExprToETm dNames tNames a) (← coreExprToETm dNames (x :: tNames) b)
   | .cPathP i a a0 a1 => do
-      return .cPathP i (← sexprToETm (i :: dNames) tNames a)
-        (← sexprToETm dNames tNames a0) (← sexprToETm dNames tNames a1)
+      return .cPathP i (← coreExprToETm (i :: dNames) tNames a)
+        (← coreExprToETm dNames tNames a0) (← coreExprToETm dNames tNames a1)
   | .id a a0 a1 => do
-      return .id (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames a0) (← sexprToETm dNames tNames a1)
+      return .id (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames a0) (← coreExprToETm dNames tNames a1)
   | .cId a a0 a1 => do
-      return .cId (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames a0) (← sexprToETm dNames tNames a1)
-  | .idIn φ p => do return .idIn (← scofToECof dNames φ) (← sexprToETm dNames tNames p)
+      return .cId (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames a0) (← coreExprToETm dNames tNames a1)
+  | .idIn φ p => do return .idIn (← scofToECof dNames φ) (← coreExprToETm dNames tNames p)
   | .quot a x y R => do
-      return .quot (← sexprToETm dNames tNames a) x y (← sexprToETm dNames (y :: x :: tNames) R)
+      return .quot (← coreExprToETm dNames tNames a) x y (← coreExprToETm dNames (y :: x :: tNames) R)
   | .cQuot a x y r => do
-      return .cQuot (← sexprToETm dNames tNames a) x y (← sexprToETm dNames (y :: x :: tNames) r)
+      return .cQuot (← coreExprToETm dNames tNames a) x y (← coreExprToETm dNames (y :: x :: tNames) r)
   | .quotEq a0 a1 rel r => do
-      return .quotEq (← sexprToETm dNames tNames a0) (← sexprToETm dNames tNames a1)
-        (← sexprToETm dNames tNames rel) (← sdimToEDim dNames r)
+      return .quotEq (← coreExprToETm dNames tNames a0) (← coreExprToETm dNames tNames a1)
+        (← coreExprToETm dNames tNames rel) (← sdimToEDim dNames r)
   | .quotTrunc x y p q r s => do
-      return .quotTrunc (← sexprToETm dNames tNames x) (← sexprToETm dNames tNames y)
-        (← sexprToETm dNames tNames p) (← sexprToETm dNames tNames q)
+      return .quotTrunc (← coreExprToETm dNames tNames x) (← coreExprToETm dNames tNames y)
+        (← coreExprToETm dNames tNames p) (← coreExprToETm dNames tNames q)
         (← sdimToEDim dNames r) (← sdimToEDim dNames s)
   | .pushout a b c f g => do
-      return .pushout (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
-        (← sexprToETm dNames tNames c) (← sexprToETm dNames tNames f) (← sexprToETm dNames tNames g)
+      return .pushout (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames b)
+        (← coreExprToETm dNames tNames c) (← coreExprToETm dNames tNames f) (← coreExprToETm dNames tNames g)
   | .cPushout a b c f g => do
-      return .cPushout (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
-        (← sexprToETm dNames tNames c) (← sexprToETm dNames tNames f) (← sexprToETm dNames tNames g)
+      return .cPushout (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames b)
+        (← coreExprToETm dNames tNames c) (← coreExprToETm dNames tNames f) (← coreExprToETm dNames tNames g)
   | .glueP f g c r => do
-      return .glueP (← sexprToETm dNames tNames f) (← sexprToETm dNames tNames g)
-        (← sexprToETm dNames tNames c) (← sdimToEDim dNames r)
-  | .lam x a b => do return .lam x (← sexprToETm dNames tNames a) (← sexprToETm dNames (x :: tNames) b)
-  | .plam i b => do return .plam i (← sexprToETm (i :: dNames) tNames b)
-  | .papp p r => do return .papp (← sexprToETm dNames tNames p) (← sdimToEDim dNames r)
+      return .glueP (← coreExprToETm dNames tNames f) (← coreExprToETm dNames tNames g)
+        (← coreExprToETm dNames tNames c) (← sdimToEDim dNames r)
+  | .lam x a b => do return .lam x (← coreExprToETm dNames tNames a) (← coreExprToETm dNames (x :: tNames) b)
+  | .plam i b => do return .plam i (← coreExprToETm (i :: dNames) tNames b)
+  | .papp p r => do return .papp (← coreExprToETm dNames tNames p) (← sdimToEDim dNames r)
   | .split φ t ψ u => do
-      return .split (← scofToECof dNames φ) (← sexprToETm dNames tNames t)
-        (← scofToECof dNames ψ) (← sexprToETm dNames tNames u)
+      return .split (← scofToECof dNames φ) (← coreExprToETm dNames tNames t)
+        (← scofToECof dNames ψ) (← coreExprToETm dNames tNames u)
   | .glue φ T e B => do
-      return .glue (← scofToECof dNames φ) (← sexprToETm dNames tNames T)
-        (← sexprToETm dNames tNames e) (← sexprToETm dNames tNames B)
+      return .glue (← scofToECof dNames φ) (← coreExprToETm dNames tNames T)
+        (← coreExprToETm dNames tNames e) (← coreExprToETm dNames tNames B)
   | .cGlue φ t e b => do
-      return .cGlue (← scofToECof dNames φ) (← sexprToETm dNames tNames t)
-        (← sexprToETm dNames tNames e) (← sexprToETm dNames tNames b)
+      return .cGlue (← scofToECof dNames φ) (← coreExprToETm dNames tNames t)
+        (← coreExprToETm dNames tNames e) (← coreExprToETm dNames tNames b)
   | .glueTm φ T e t B a => do
-      return .glueTm (← scofToECof dNames φ) (← sexprToETm dNames tNames T)
-        (← sexprToETm dNames tNames e) (← sexprToETm dNames tNames t)
-        (← sexprToETm dNames tNames B) (← sexprToETm dNames tNames a)
+      return .glueTm (← scofToECof dNames φ) (← coreExprToETm dNames tNames T)
+        (← coreExprToETm dNames tNames e) (← coreExprToETm dNames tNames t)
+        (← coreExprToETm dNames tNames B) (← coreExprToETm dNames tNames a)
   | .unglue φ e B g => do
-      return .unglue (← scofToECof dNames φ) (← sexprToETm dNames tNames e)
-        (← sexprToETm dNames tNames B) (← sexprToETm dNames tNames g)
+      return .unglue (← scofToECof dNames φ) (← coreExprToETm dNames tNames e)
+        (← coreExprToETm dNames tNames B) (← coreExprToETm dNames tNames g)
   | .com i A r r' φ j t b => do
-      return .com i (← sexprToETm (i :: dNames) tNames A)
+      return .com i (← coreExprToETm (i :: dNames) tNames A)
         (← sdimToEDim dNames r) (← sdimToEDim dNames r')
-        (← scofToECof dNames φ) j (← sexprToETm (j :: dNames) tNames t)
-        (← sexprToETm dNames tNames b)
+        (← scofToECof dNames φ) j (← coreExprToETm (j :: dNames) tNames t)
+        (← coreExprToETm dNames tNames b)
   | .fhcom A r r' φ j t b => do
-      return .fhcom (← sexprToETm dNames tNames A)
+      return .fhcom (← coreExprToETm dNames tNames A)
         (← sdimToEDim dNames r) (← sdimToEDim dNames r')
-        (← scofToECof dNames φ) j (← sexprToETm (j :: dNames) tNames t)
-        (← sexprToETm dNames tNames b)
+        (← scofToECof dNames φ) j (← coreExprToETm (j :: dNames) tNames t)
+        (← coreExprToETm dNames tNames b)
   | .coe i A r r' b => do
-      return .coe i (← sexprToETm (i :: dNames) tNames A)
-        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← sexprToETm dNames tNames b)
+      return .coe i (← coreExprToETm (i :: dNames) tNames A)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← coreExprToETm dNames tNames b)
   | .coeSusp i A r r' b => do
-      return .coeSusp i (← sexprToETm (i :: dNames) tNames A)
-        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← sexprToETm dNames tNames b)
+      return .coeSusp i (← coreExprToETm (i :: dNames) tNames A)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← coreExprToETm dNames tNames b)
   | .coeTrunc i A r r' b => do
-      return .coeTrunc i (← sexprToETm (i :: dNames) tNames A)
-        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← sexprToETm dNames tNames b)
+      return .coeTrunc i (← coreExprToETm (i :: dNames) tNames A)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← coreExprToETm dNames tNames b)
   | .coeId i A a0 a1 r r' b => do
-      return .coeId i (← sexprToETm (i :: dNames) tNames A)
-        (← sexprToETm (i :: dNames) tNames a0) (← sexprToETm (i :: dNames) tNames a1)
-        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← sexprToETm dNames tNames b)
+      return .coeId i (← coreExprToETm (i :: dNames) tNames A)
+        (← coreExprToETm (i :: dNames) tNames a0) (← coreExprToETm (i :: dNames) tNames a1)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← coreExprToETm dNames tNames b)
   | .coeQuot i A x y R r r' b => do
-      return .coeQuot i (← sexprToETm (i :: dNames) tNames A) x y
-        (← sexprToETm (i :: dNames) (y :: x :: tNames) R)
-        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← sexprToETm dNames tNames b)
+      return .coeQuot i (← coreExprToETm (i :: dNames) tNames A) x y
+        (← coreExprToETm (i :: dNames) (y :: x :: tNames) R)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← coreExprToETm dNames tNames b)
   | .coePushout i A B C f g r r' b => do
-      return .coePushout i (← sexprToETm (i :: dNames) tNames A) (← sexprToETm (i :: dNames) tNames B)
-        (← sexprToETm (i :: dNames) tNames C) (← sexprToETm (i :: dNames) tNames f)
-        (← sexprToETm (i :: dNames) tNames g)
-        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← sexprToETm dNames tNames b)
+      return .coePushout i (← coreExprToETm (i :: dNames) tNames A) (← coreExprToETm (i :: dNames) tNames B)
+        (← coreExprToETm (i :: dNames) tNames C) (← coreExprToETm (i :: dNames) tNames f)
+        (← coreExprToETm (i :: dNames) tNames g)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← coreExprToETm dNames tNames b)
   | .hcom A r r' φ j t b => do
-      return .hcom (← sexprToETm dNames tNames A)
+      return .hcom (← coreExprToETm dNames tNames A)
         (← sdimToEDim dNames r) (← sdimToEDim dNames r')
-        (← scofToECof dNames φ) j (← sexprToETm (j :: dNames) tNames t)
-        (← sexprToETm dNames tNames b)
+        (← scofToECof dNames φ) j (← coreExprToETm (j :: dNames) tNames t)
+        (← coreExprToETm dNames tNames b)
   | .emptyRec x C t => do
-      return .emptyRec x (← sexprToETm dNames (x :: tNames) C) (← sexprToETm dNames tNames t)
+      return .emptyRec x (← coreExprToETm dNames (x :: tNames) C) (← coreExprToETm dNames tNames t)
   | .boolRec x C t u0 u1 => do
-      return .boolRec x (← sexprToETm dNames (x :: tNames) C)
-        (← sexprToETm dNames tNames t) (← sexprToETm dNames tNames u0) (← sexprToETm dNames tNames u1)
+      return .boolRec x (← coreExprToETm dNames (x :: tNames) C)
+        (← coreExprToETm dNames tNames t) (← coreExprToETm dNames tNames u0) (← coreExprToETm dNames tNames u1)
   | .natRec x C z k r s t => do
-      return .natRec x (← sexprToETm dNames (x :: tNames) C)
-        (← sexprToETm dNames tNames z) k r (← sexprToETm dNames (r :: k :: tNames) s)
-        (← sexprToETm dNames tNames t)
+      return .natRec x (← coreExprToETm dNames (x :: tNames) C)
+        (← coreExprToETm dNames tNames z) k r (← coreExprToETm dNames (r :: k :: tNames) s)
+        (← coreExprToETm dNames tNames t)
   | .sumRec x C a u b v t => do
-      return .sumRec x (← sexprToETm dNames (x :: tNames) C)
-        a (← sexprToETm dNames (a :: tNames) u)
-        b (← sexprToETm dNames (b :: tNames) v) (← sexprToETm dNames tNames t)
+      return .sumRec x (← coreExprToETm dNames (x :: tNames) C)
+        a (← coreExprToETm dNames (a :: tNames) u)
+        b (← coreExprToETm dNames (b :: tNames) v) (← coreExprToETm dNames tNames t)
   | .listRec x C z h t r c xs => do
-      return .listRec x (← sexprToETm dNames (x :: tNames) C)
-        (← sexprToETm dNames tNames z) h t r (← sexprToETm dNames (r :: t :: h :: tNames) c)
-        (← sexprToETm dNames tNames xs)
+      return .listRec x (← coreExprToETm dNames (x :: tNames) C)
+        (← coreExprToETm dNames tNames z) h t r (← coreExprToETm dNames (r :: t :: h :: tNames) c)
+        (← coreExprToETm dNames tNames xs)
   | .s1Rec x C b i l sc => do
-      return .s1Rec x (← sexprToETm dNames (x :: tNames) C)
-        (← sexprToETm dNames tNames b) i (← sexprToETm (i :: dNames) tNames l) (← sexprToETm dNames tNames sc)
+      return .s1Rec x (← coreExprToETm dNames (x :: tNames) C)
+        (← coreExprToETm dNames tNames b) i (← coreExprToETm (i :: dNames) tNames l) (← coreExprToETm dNames tNames sc)
   | .suspRec x C nT sT a i m sc => do
-      return .suspRec x (← sexprToETm dNames (x :: tNames) C)
-        (← sexprToETm dNames tNames nT) (← sexprToETm dNames tNames sT)
-        a i (← sexprToETm (i :: dNames) (a :: tNames) m) (← sexprToETm dNames tNames sc)
+      return .suspRec x (← coreExprToETm dNames (x :: tNames) C)
+        (← coreExprToETm dNames tNames nT) (← coreExprToETm dNames tNames sT)
+        a i (← coreExprToETm (i :: dNames) (a :: tNames) m) (← coreExprToETm dNames tNames sc)
   | .truncRec x C a f sq sc => do
-      return .truncRec x (← sexprToETm dNames (x :: tNames) C)
-        a (← sexprToETm dNames (a :: tNames) f) (← sexprToETm dNames tNames sq) (← sexprToETm dNames tNames sc)
+      return .truncRec x (← coreExprToETm dNames (x :: tNames) C)
+        a (← coreExprToETm dNames (a :: tNames) f) (← coreExprToETm dNames tNames sq) (← coreExprToETm dNames tNames sc)
   | .idRec y p C A a0 d e => do
-      return .idRec y p (← sexprToETm dNames (p :: y :: tNames) C)
-        (← sexprToETm dNames tNames A) (← sexprToETm dNames tNames a0)
-        (← sexprToETm dNames tNames d) (← sexprToETm dNames tNames e)
+      return .idRec y p (← coreExprToETm dNames (p :: y :: tNames) C)
+        (← coreExprToETm dNames tNames A) (← coreExprToETm dNames tNames a0)
+        (← coreExprToETm dNames tNames d) (← coreExprToETm dNames tNames e)
   | .quotRec x C a f eq tr sc => do
-      return .quotRec x (← sexprToETm dNames (x :: tNames) C)
-        a (← sexprToETm dNames (a :: tNames) f) (← sexprToETm dNames tNames eq)
-        (← sexprToETm dNames tNames tr) (← sexprToETm dNames tNames sc)
+      return .quotRec x (← coreExprToETm dNames (x :: tNames) C)
+        a (← coreExprToETm dNames (a :: tNames) f) (← coreExprToETm dNames tNames eq)
+        (← coreExprToETm dNames tNames tr) (← coreExprToETm dNames tNames sc)
   | .pushoutRec x M a fl b fr cp i fg sc => do
-      return .pushoutRec x (← sexprToETm dNames (x :: tNames) M)
-        a (← sexprToETm dNames (a :: tNames) fl) b (← sexprToETm dNames (b :: tNames) fr)
-        cp i (← sexprToETm (i :: dNames) (cp :: tNames) fg) (← sexprToETm dNames tNames sc)
+      return .pushoutRec x (← coreExprToETm dNames (x :: tNames) M)
+        a (← coreExprToETm dNames (a :: tNames) fl) b (← coreExprToETm dNames (b :: tNames) fr)
+        cp i (← coreExprToETm (i :: dNames) (cp :: tNames) fg) (← coreExprToETm dNames tNames sc)
 
 /-- Annotate outer `ETm.pi` binder modes from a `SurfaceDecl`'s declared `BinderMode` list. -/
 def applyBinderModes : List BinderMode → ETm → ETm
@@ -743,12 +743,12 @@ def globalInfosOfHint (m : SurfaceModule) (sm : CoreModule) (globals : List Glob
     | acc, vd :: vds, sd :: sds =>
         if nameEq vd.name sd.name && decide (vd.kind = sd.kind) &&
            decide (vd.levelParams = sd.levelParams) then do
-          let tyRaw ← sexprToETm [] [] sd.ty
+          let tyRaw ← coreExprToETm [] [] sd.ty
           let modes := declModes vd
           let ty := applyBinderModes modes tyRaw
           let body? ←
             match sd.kind, sd.body with
-            | .defDecl, some b => (sexprToETm [] [] b).map some
+            | .defDecl, some b => (coreExprToETm [] [] b).map some
             | _, _ => some none
           let impSpecs := m.effectiveImportSpecs
           let gi : GlobalInfo :=

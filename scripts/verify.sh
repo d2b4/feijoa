@@ -452,7 +452,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.LSP.elabSurfaceDecls_eraseSpans",
     # Issue #150: ElabIR binder-hygiene / hint-reconstruction specs
     "Feijoa.Frontend.Surface.lookupLocal_val_eq_lookupNameIdx",
-    "Feijoa.Frontend.Surface.sexprToETm_etmToCoreExpr",
+    "Feijoa.Frontend.Surface.coreExprToETm_etmToCoreExpr",
     "Feijoa.Frontend.Surface.etmToCoreExpr_elabTy_binding",
     "Feijoa.Frontend.Surface.etmToCoreExpr_elabTm_binding",
     # Issue #221: per-document LSP transitive import resolution & batch parity

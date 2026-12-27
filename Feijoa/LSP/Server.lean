@@ -72,7 +72,7 @@ structure ModPrefixEntry where
 /-- One verified declaration checkpoint inside a module (backed by `checkDeclPrefix_resume_sound`). -/
 structure DeclCheckpoint where
   surfaceDecl : SurfaceDecl
-  sDecl : CoreDecl
+  coreDecl : CoreDecl
   globalsAfter : List GlobalInfo
   metaEnvAfter : SurfaceMetaEnv
   checkStateAfter : CheckState
@@ -252,7 +252,7 @@ def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : List Surfa
                   let globals1 := gi :: globals
                   let ck : DeclCheckpoint :=
                     { surfaceDecl := d
-                      sDecl := sd
+                      coreDecl := sd
                       globalsAfter := globals1
                       metaEnvAfter := metaEnv1
                       checkStateAfter := st1 }

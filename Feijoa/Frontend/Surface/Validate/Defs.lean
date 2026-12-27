@@ -264,145 +264,145 @@ def sCofHasDim (d : Name) : SCof → Bool
   | .all i a => !nameEq d i && sCofHasDim d a
 
 /-- Check whether dimension variable `d` occurs free in a canonical core `CoreExpr`. -/
-def sExprDimFree (d : Name) : CoreExpr → Bool
+def coreExprDimFree (d : Name) : CoreExpr → Bool
   | .empty | .unit | .bool | .nat | .var _ _ | .qvar _ _ _ | .tt | .true | .false
   | .zero | .natLit _ | .abort | .u _ | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .nil | .s1 | .cS1 _ | .base | .north | .south => false
   | .loop r => sDimHasVar d r
   | .succ a | .inl a | .inr a | .fst a | .snd a | .el a | .lift a
   | .list a | .cList a | .susp a | .cSusp a | .trunc a | .cTrunc a | .inTrunc a =>
-      sExprDimFree d a
+      coreExprDimFree d a
   | .sum a b | .pi _ a b | .sigma _ a b | .lam _ a b | .app a b | .pair a b
   | .ann a b | .cSum a b | .cPi _ a b | .cSigma _ a b | .cons a b | .emptyRec _ a b =>
-      sExprDimFree d a || sExprDimFree d b
+      coreExprDimFree d a || coreExprDimFree d b
   | .pathP i A a0 a1 | .cPathP i A a0 a1 =>
-      (!nameEq d i && sExprDimFree d A) || sExprDimFree d a0 || sExprDimFree d a1
-  | .plam i t => !nameEq d i && sExprDimFree d t
-  | .papp p r | .merid p r => sExprDimFree d p || sDimHasVar d r
-  | .squash x y r => sExprDimFree d x || sExprDimFree d y || sDimHasVar d r
-  | .split φ t ψ u => sCofHasDim d φ || sExprDimFree d t || sCofHasDim d ψ || sExprDimFree d u
+      (!nameEq d i && coreExprDimFree d A) || coreExprDimFree d a0 || coreExprDimFree d a1
+  | .plam i t => !nameEq d i && coreExprDimFree d t
+  | .papp p r | .merid p r => coreExprDimFree d p || sDimHasVar d r
+  | .squash x y r => coreExprDimFree d x || coreExprDimFree d y || sDimHasVar d r
+  | .split φ t ψ u => sCofHasDim d φ || coreExprDimFree d t || sCofHasDim d ψ || coreExprDimFree d u
   | .glue φ T e B | .cGlue φ T e B =>
-      sCofHasDim d φ || sExprDimFree d T || sExprDimFree d e || sExprDimFree d B
+      sCofHasDim d φ || coreExprDimFree d T || coreExprDimFree d e || coreExprDimFree d B
   | .glueTm φ T e t B a =>
-      sCofHasDim d φ || sExprDimFree d T || sExprDimFree d e ||
-      sExprDimFree d t || sExprDimFree d B || sExprDimFree d a
-  | .unglue φ e B g => sCofHasDim d φ || sExprDimFree d e || sExprDimFree d B || sExprDimFree d g
+      sCofHasDim d φ || coreExprDimFree d T || coreExprDimFree d e ||
+      coreExprDimFree d t || coreExprDimFree d B || coreExprDimFree d a
+  | .unglue φ e B g => sCofHasDim d φ || coreExprDimFree d e || coreExprDimFree d B || coreExprDimFree d g
   | .com i A r r' φ j t b =>
-      (!nameEq d i && sExprDimFree d A) || sDimHasVar d r || sDimHasVar d r' ||
-      sCofHasDim d φ || (!nameEq d j && sExprDimFree d t) || sExprDimFree d b
+      (!nameEq d i && coreExprDimFree d A) || sDimHasVar d r || sDimHasVar d r' ||
+      sCofHasDim d φ || (!nameEq d j && coreExprDimFree d t) || coreExprDimFree d b
   | .fhcom A r r' φ j t b | .hcom A r r' φ j t b =>
-      sExprDimFree d A || sDimHasVar d r || sDimHasVar d r' ||
-      sCofHasDim d φ || (!nameEq d j && sExprDimFree d t) || sExprDimFree d b
+      coreExprDimFree d A || sDimHasVar d r || sDimHasVar d r' ||
+      sCofHasDim d φ || (!nameEq d j && coreExprDimFree d t) || coreExprDimFree d b
   | .coe i A r r' b | .coeSusp i A r r' b | .coeTrunc i A r r' b =>
-      (!nameEq d i && sExprDimFree d A) || sDimHasVar d r || sDimHasVar d r' || sExprDimFree d b
+      (!nameEq d i && coreExprDimFree d A) || sDimHasVar d r || sDimHasVar d r' || coreExprDimFree d b
   | .boolRec _ C t u0 u1 | .natRec _ C t _ _ u0 u1 | .sumRec _ C _ t _ u0 u1
   | .listRec _ C t _ _ _ u0 u1 | .truncRec _ C _ t u0 u1 =>
-      sExprDimFree d C || sExprDimFree d t || sExprDimFree d u0 || sExprDimFree d u1
+      coreExprDimFree d C || coreExprDimFree d t || coreExprDimFree d u0 || coreExprDimFree d u1
   | .s1Rec _ C b i l sc =>
-      sExprDimFree d C || sExprDimFree d b || (!nameEq d i && sExprDimFree d l) || sExprDimFree d sc
+      coreExprDimFree d C || coreExprDimFree d b || (!nameEq d i && coreExprDimFree d l) || coreExprDimFree d sc
   | .suspRec _ C nT sT _ i m sc =>
-      sExprDimFree d C || sExprDimFree d nT || sExprDimFree d sT ||
-      (!nameEq d i && sExprDimFree d m) || sExprDimFree d sc
+      coreExprDimFree d C || coreExprDimFree d nT || coreExprDimFree d sT ||
+      (!nameEq d i && coreExprDimFree d m) || coreExprDimFree d sc
   | .id A a0 a1 | .cId A a0 a1 =>
-      sExprDimFree d A || sExprDimFree d a0 || sExprDimFree d a1
-  | .idIn φ p => sCofHasDim d φ || sExprDimFree d p
+      coreExprDimFree d A || coreExprDimFree d a0 || coreExprDimFree d a1
+  | .idIn φ p => sCofHasDim d φ || coreExprDimFree d p
   | .idRec _ _ C A a0 dT e =>
-      sExprDimFree d C || sExprDimFree d A || sExprDimFree d a0 || sExprDimFree d dT || sExprDimFree d e
+      coreExprDimFree d C || coreExprDimFree d A || coreExprDimFree d a0 || coreExprDimFree d dT || coreExprDimFree d e
   | .coeId i A a0 a1 r r' b =>
-      (!nameEq d i && (sExprDimFree d A || sExprDimFree d a0 || sExprDimFree d a1)) ||
-      sDimHasVar d r || sDimHasVar d r' || sExprDimFree d b
-  | .quot A _ _ R | .cQuot A _ _ R => sExprDimFree d A || sExprDimFree d R
-  | .quotIn a => sExprDimFree d a
+      (!nameEq d i && (coreExprDimFree d A || coreExprDimFree d a0 || coreExprDimFree d a1)) ||
+      sDimHasVar d r || sDimHasVar d r' || coreExprDimFree d b
+  | .quot A _ _ R | .cQuot A _ _ R => coreExprDimFree d A || coreExprDimFree d R
+  | .quotIn a => coreExprDimFree d a
   | .quotEq a0 a1 rel r =>
-      sExprDimFree d a0 || sExprDimFree d a1 || sExprDimFree d rel || sDimHasVar d r
+      coreExprDimFree d a0 || coreExprDimFree d a1 || coreExprDimFree d rel || sDimHasVar d r
   | .quotTrunc x y p q r s =>
-      sExprDimFree d x || sExprDimFree d y || sExprDimFree d p || sExprDimFree d q ||
+      coreExprDimFree d x || coreExprDimFree d y || coreExprDimFree d p || coreExprDimFree d q ||
       sDimHasVar d r || sDimHasVar d s
   | .quotRec _ C _ f eq tr sc =>
-      sExprDimFree d C || sExprDimFree d f || sExprDimFree d eq || sExprDimFree d tr || sExprDimFree d sc
+      coreExprDimFree d C || coreExprDimFree d f || coreExprDimFree d eq || coreExprDimFree d tr || coreExprDimFree d sc
   | .coeQuot i A _ _ R r r' b =>
-      (!nameEq d i && (sExprDimFree d A || sExprDimFree d R)) ||
-      sDimHasVar d r || sDimHasVar d r' || sExprDimFree d b
+      (!nameEq d i && (coreExprDimFree d A || coreExprDimFree d R)) ||
+      sDimHasVar d r || sDimHasVar d r' || coreExprDimFree d b
   | .pushout A B C f g | .cPushout A B C f g =>
-      sExprDimFree d A || sExprDimFree d B || sExprDimFree d C || sExprDimFree d f || sExprDimFree d g
-  | .inlP a | .inrP a => sExprDimFree d a
+      coreExprDimFree d A || coreExprDimFree d B || coreExprDimFree d C || coreExprDimFree d f || coreExprDimFree d g
+  | .inlP a | .inrP a => coreExprDimFree d a
   | .glueP f g c r =>
-      sExprDimFree d f || sExprDimFree d g || sExprDimFree d c || sDimHasVar d r
+      coreExprDimFree d f || coreExprDimFree d g || coreExprDimFree d c || sDimHasVar d r
   | .pushoutRec _ M _ fl _ fr _ i fg sc =>
-      sExprDimFree d M || sExprDimFree d fl || sExprDimFree d fr ||
-      (!nameEq d i && sExprDimFree d fg) || sExprDimFree d sc
+      coreExprDimFree d M || coreExprDimFree d fl || coreExprDimFree d fr ||
+      (!nameEq d i && coreExprDimFree d fg) || coreExprDimFree d sc
   | .coePushout i A B C f g r r' b =>
-      (!nameEq d i && (sExprDimFree d A || sExprDimFree d B || sExprDimFree d C ||
-        sExprDimFree d f || sExprDimFree d g)) ||
-      sDimHasVar d r || sDimHasVar d r' || sExprDimFree d b
+      (!nameEq d i && (coreExprDimFree d A || coreExprDimFree d B || coreExprDimFree d C ||
+        coreExprDimFree d f || coreExprDimFree d g)) ||
+      sDimHasVar d r || sDimHasVar d r' || coreExprDimFree d b
 
 /-- `true` iff dimension binder `i` does NOT occur free in `e` (enforcing non-dependent `Path`/`=`). -/
-def dimNotFreeIn (i : Name) (e : CoreExpr) : Bool := !sExprDimFree i e
+def dimNotFreeIn (i : Name) (e : CoreExpr) : Bool := !coreExprDimFree i e
 
 /-- Check whether term variable `v` occurs free in a canonical core `CoreExpr`. -/
-def sExprVarFree (v : Name) : CoreExpr → Bool
+def coreExprVarFree (v : Name) : CoreExpr → Bool
   | .var x _ => nameEq v x
   | .empty | .unit | .bool | .nat | .qvar _ _ _ | .tt | .true | .false | .zero | .natLit _
   | .abort | .u _ | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .nil | .s1 | .cS1 _ | .base | .loop _ | .north | .south => false
   | .succ a | .inl a | .inr a | .fst a | .snd a | .plam _ a | .papp a _
   | .el a | .lift a | .list a | .cList a | .susp a | .cSusp a | .merid a _
-  | .trunc a | .cTrunc a | .inTrunc a | .quotIn a | .inlP a | .inrP a => sExprVarFree v a
+  | .trunc a | .cTrunc a | .inTrunc a | .quotIn a | .inlP a | .inrP a => coreExprVarFree v a
   | .sum a b | .app a b | .pair a b | .split _ a _ b | .coe _ a _ _ b
   | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b | .squash a b _
-  | .ann a b | .cSum a b | .cons a b => sExprVarFree v a || sExprVarFree v b
+  | .ann a b | .cSum a b | .cons a b => coreExprVarFree v a || coreExprVarFree v b
   | .pi x a b | .sigma x a b | .lam x a b | .cPi x a b | .cSigma x a b =>
-      sExprVarFree v a || (!nameEq v x && sExprVarFree v b)
+      coreExprVarFree v a || (!nameEq v x && coreExprVarFree v b)
   | .quot a x y r | .cQuot a x y r =>
-      sExprVarFree v a || (!nameEq v x && !nameEq v y && sExprVarFree v r)
+      coreExprVarFree v a || (!nameEq v x && !nameEq v y && coreExprVarFree v r)
   | .pathP _ a b c | .cPathP _ a b c | .glue _ a b c | .cGlue _ a b c
   | .unglue _ a b c | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c
   | .quotEq a b c _ | .glueP a b c _ =>
-      sExprVarFree v a || sExprVarFree v b || sExprVarFree v c
+      coreExprVarFree v a || coreExprVarFree v b || coreExprVarFree v c
   | .glueTm _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
-      sExprVarFree v a || sExprVarFree v b || sExprVarFree v c || sExprVarFree v d || sExprVarFree v e
-  | .emptyRec x C t => (!nameEq v x && sExprVarFree v C) || sExprVarFree v t
+      coreExprVarFree v a || coreExprVarFree v b || coreExprVarFree v c || coreExprVarFree v d || coreExprVarFree v e
+  | .emptyRec x C t => (!nameEq v x && coreExprVarFree v C) || coreExprVarFree v t
   | .boolRec x C t u0 u1 =>
-      (!nameEq v x && sExprVarFree v C) || sExprVarFree v t || sExprVarFree v u0 || sExprVarFree v u1
+      (!nameEq v x && coreExprVarFree v C) || coreExprVarFree v t || coreExprVarFree v u0 || coreExprVarFree v u1
   | .natRec x C z k r s t =>
-      (!nameEq v x && sExprVarFree v C) || sExprVarFree v z ||
-      (!nameEq v k && !nameEq v r && sExprVarFree v s) || sExprVarFree v t
+      (!nameEq v x && coreExprVarFree v C) || coreExprVarFree v z ||
+      (!nameEq v k && !nameEq v r && coreExprVarFree v s) || coreExprVarFree v t
   | .sumRec x C a u b w t =>
-      (!nameEq v x && sExprVarFree v C) || (!nameEq v a && sExprVarFree v u) ||
-      (!nameEq v b && sExprVarFree v w) || sExprVarFree v t
+      (!nameEq v x && coreExprVarFree v C) || (!nameEq v a && coreExprVarFree v u) ||
+      (!nameEq v b && coreExprVarFree v w) || coreExprVarFree v t
   | .listRec x C z h t r c xs =>
-      (!nameEq v x && sExprVarFree v C) || sExprVarFree v z ||
-      (!nameEq v h && !nameEq v t && !nameEq v r && sExprVarFree v c) || sExprVarFree v xs
+      (!nameEq v x && coreExprVarFree v C) || coreExprVarFree v z ||
+      (!nameEq v h && !nameEq v t && !nameEq v r && coreExprVarFree v c) || coreExprVarFree v xs
   | .s1Rec x C b _ l sc =>
-      (!nameEq v x && sExprVarFree v C) || sExprVarFree v b || sExprVarFree v l || sExprVarFree v sc
+      (!nameEq v x && coreExprVarFree v C) || coreExprVarFree v b || coreExprVarFree v l || coreExprVarFree v sc
   | .suspRec x C nT sT a _ m sc =>
-      (!nameEq v x && sExprVarFree v C) || sExprVarFree v nT || sExprVarFree v sT ||
-      (!nameEq v a && sExprVarFree v m) || sExprVarFree v sc
+      (!nameEq v x && coreExprVarFree v C) || coreExprVarFree v nT || coreExprVarFree v sT ||
+      (!nameEq v a && coreExprVarFree v m) || coreExprVarFree v sc
   | .truncRec x C a f sq sc =>
-      (!nameEq v x && sExprVarFree v C) || (!nameEq v a && sExprVarFree v f) ||
-      sExprVarFree v sq || sExprVarFree v sc
+      (!nameEq v x && coreExprVarFree v C) || (!nameEq v a && coreExprVarFree v f) ||
+      coreExprVarFree v sq || coreExprVarFree v sc
   | .id A a0 a1 | .cId A a0 a1 =>
-      sExprVarFree v A || sExprVarFree v a0 || sExprVarFree v a1
-  | .idIn _ p => sExprVarFree v p
+      coreExprVarFree v A || coreExprVarFree v a0 || coreExprVarFree v a1
+  | .idIn _ p => coreExprVarFree v p
   | .idRec y p C A a0 dT e =>
-      (!nameEq v y && !nameEq v p && sExprVarFree v C) ||
-      sExprVarFree v A || sExprVarFree v a0 || sExprVarFree v dT || sExprVarFree v e
+      (!nameEq v y && !nameEq v p && coreExprVarFree v C) ||
+      coreExprVarFree v A || coreExprVarFree v a0 || coreExprVarFree v dT || coreExprVarFree v e
   | .coeId _ A a0 a1 _ _ b | .quotTrunc A a0 a1 b _ _ =>
-      sExprVarFree v A || sExprVarFree v a0 || sExprVarFree v a1 || sExprVarFree v b
+      coreExprVarFree v A || coreExprVarFree v a0 || coreExprVarFree v a1 || coreExprVarFree v b
   | .quotRec x C a f eq tr sc =>
-      (!nameEq v x && sExprVarFree v C) || (!nameEq v a && sExprVarFree v f) ||
-      sExprVarFree v eq || sExprVarFree v tr || sExprVarFree v sc
+      (!nameEq v x && coreExprVarFree v C) || (!nameEq v a && coreExprVarFree v f) ||
+      coreExprVarFree v eq || coreExprVarFree v tr || coreExprVarFree v sc
   | .coeQuot _ A x y R _ _ b =>
-      sExprVarFree v A || (!nameEq v x && !nameEq v y && sExprVarFree v R) || sExprVarFree v b
+      coreExprVarFree v A || (!nameEq v x && !nameEq v y && coreExprVarFree v R) || coreExprVarFree v b
   | .pushoutRec x M a fl b fr c _ fg sc =>
-      (!nameEq v x && sExprVarFree v M) || (!nameEq v a && sExprVarFree v fl) ||
-      (!nameEq v b && sExprVarFree v fr) || (!nameEq v c && sExprVarFree v fg) || sExprVarFree v sc
+      (!nameEq v x && coreExprVarFree v M) || (!nameEq v a && coreExprVarFree v fl) ||
+      (!nameEq v b && coreExprVarFree v fr) || (!nameEq v c && coreExprVarFree v fg) || coreExprVarFree v sc
   | .coePushout _ A B C f g _ _ b =>
-      sExprVarFree v A || sExprVarFree v B || sExprVarFree v C ||
-      sExprVarFree v f || sExprVarFree v g || sExprVarFree v b
+      coreExprVarFree v A || coreExprVarFree v B || coreExprVarFree v C ||
+      coreExprVarFree v f || coreExprVarFree v g || coreExprVarFree v b
 
 /-- `true` iff term binder `x` does NOT occur free in `e` (preventing `->`/`*` binder capture). -/
-def varNotFreeIn (x : Name) (e : CoreExpr) : Bool := !sExprVarFree x e
+def varNotFreeIn (x : Name) (e : CoreExpr) : Bool := !coreExprVarFree x e
 
 /-- `true` iff `v` occurs free in any `let`-bound RHS in `letEnv` (closing indirect zeta-capture
     attacks when elaborating wildcard binders `fun _ => body` into fresh names `_w<k>`). -/
