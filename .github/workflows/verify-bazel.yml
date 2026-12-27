@@ -1,0 +1,113 @@
+# The trial of step 2 of the move to Bazel: runs verify.sh on a Bazel build of
+# main (scripts/verify-bazel.sh) after a merge that verify.yml passed on a Lake
+# build, and compares the compiled files with Lake's.
+#
+# No merge waits for it. It stops by itself after about 10 runs on main, because
+# each run spends the account's Actions minutes; `gh workflow run
+# verify-bazel.yml --ref <branch>` still starts one by hand.
+name: verify-bazel
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**.lean"
+      - lakefile.toml
+      - lean-toolchain
+      - "bazel/**"
+      - "**/BUILD.bazel"
+      - MODULE.bazel
+      - .bazelrc
+      - .bazelversion
+      - "scripts/**"
+      - "tests/**"
+      - .github/workflows/verify-bazel.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# During a busy day a waiting run is replaced by the newest merge's.
+concurrency:
+  group: verify-bazel-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # to count this workflow's runs
+    outputs:
+      go: ${{ steps.count.outputs.go }}
+    steps:
+      - name: Is the trial still running?
+        id: count
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          go=true
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            # Runs cancelled while waiting did not test anything.
+            done=$(gh api -X GET "repos/$GH_REPO/actions/workflows/verify-bazel.yml/runs" \
+              -f branch=main -f event=push -f per_page=100 \
+              --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")] | length')
+            echo "$done earlier runs on main"
+            [ "$done" -lt 10 ] || go=false
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: trial
+    if: needs.trial.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only this workflow's runs on main write this cache (below).
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/bazel-disk
+          key: bazel-${{ runner.os }}-${{ hashFiles('lean-toolchain', '.bazelversion') }}-${{ github.sha }}
+          restore-keys: bazel-${{ runner.os }}-${{ hashFiles('lean-toolchain', '.bazelversion') }}-
+      # Every output is written out, for the comparison with Lake.
+      - name: Set up the disk cache
+        run: |
+          printf '%s\n' "common --disk_cache=$HOME/bazel-disk" \
+            'common --remote_download_outputs=all' > .bazelrc.user
+          touch "$RUNNER_TEMP/start"
+      - name: verify.sh on a Bazel build
+        run: /usr/bin/time -v bash scripts/verify-bazel.sh
+      - name: verify-lib.sh
+        run: FEIJOA_BIN="$PWD/.bazel/bin/lean_env.runfiles/_main/bin/feijoa" bash scripts/verify-lib.sh
+      # save-build.yml publishes the same commit's Lake build a few minutes after the merge.
+      - name: Compare the compiled files with Lake's
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          asset="feijoa-build-${GITHUB_SHA::12}.tar.xz"
+          if ! gh release download saved-build -p "$asset" -D "$RUNNER_TEMP"; then
+            echo "::warning::no $asset in the release saved-build, so nothing was compared"
+            exit 0
+          fi
+          mkdir "$RUNNER_TEMP/lake"
+          tar -xJf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP/lake"
+          python3 scripts/compare-lake-bazel.py "$RUNNER_TEMP/lake/.lake/build" .bazel/bin
+      # Bazel marks each entry that it uses, so the rest are left from older commits.
+      - name: Drop cache entries that this run did not use
+        if: github.ref == 'refs/heads/main'
+        run: |
+          bash scripts/bazel.sh shutdown
+          find ~/bazel-disk -type f ! -newer "$RUNNER_TEMP/start" -delete
+          du -sh ~/bazel-disk
+      - name: Save the disk cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/bazel-disk
+          key: bazel-${{ runner.os }}-${{ hashFiles('lean-toolchain', '.bazelversion') }}-${{ github.sha }}

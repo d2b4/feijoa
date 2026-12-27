@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Stands in for Lake while scripts/verify-bazel.sh runs scripts/verify.sh, so that the gates run
+# unchanged on a Bazel build. It takes the Lake commands that the gates use and has Bazel do the
+# building. Any other command is an error, so that a gate can't pass on something left undone.
+set -euo pipefail
+
+: "${FEIJOA_BAZEL_ROOT:?set by scripts/verify-bazel.sh}"
+lib="$FEIJOA_BAZEL_ROOT/.lake/build/lib/lean"
+
+bazel() {
+  local sub="$1"
+  shift
+  (cd "$FEIJOA_BAZEL_ROOT" && bash scripts/bazel.sh "$sub" --color=no --curses=no --noshow_progress "$@")
+}
+
+run_env() {
+  LEAN_PATH="$lib" LEAN_SYSROOT="$FEIJOA_LEAN_SYSROOT" "$@"
+}
+
+cmd="${1:-}"
+[[ $# -eq 0 ]] || shift
+case "$cmd" in
+  build)
+    [[ $# -gt 0 ]] || set -- Feijoa feijoa # defaultTargets in lakefile.toml
+    targets=()
+    for t in "$@"; do
+      [[ "$t" =~ ^[A-Za-z][A-Za-z0-9_.-]*(:exe)?$ ]] || { echo "lake stand-in: unsupported target '$t'" >&2; exit 97; }
+      targets+=("//:${t%:exe}")
+    done
+    bazel build "${targets[@]}"
+    ;;
+  test)
+    [[ $# -eq 0 ]] || { echo "lake stand-in: 'lake test' takes no arguments here" >&2; exit 97; }
+    bazel test //:unit_tests
+    ;;
+  env)
+    [[ $# -gt 0 ]] || { echo "lake stand-in: 'lake env' needs a command here" >&2; exit 97; }
+    run_env "$@"
+    ;;
+  exe)
+    name="${1:-}"
+    [[ "$name" =~ ^[A-Za-z][A-Za-z0-9_.-]*$ ]] || { echo "lake stand-in: no program '$name'" >&2; exit 97; }
+    shift
+    [[ -x "$FEIJOA_BAZEL_ROOT/.lake/build/bin/$name" ]] || { echo "lake stand-in: no program '$name'" >&2; exit 97; }
+    bazel build "//:$name" >&2
+    run_env "$FEIJOA_BAZEL_ROOT/.lake/build/bin/$name" "$@"
+    ;;
+  *)
+    echo "lake stand-in: unsupported command 'lake $cmd $*'" >&2
+    exit 97
+    ;;
+esac
