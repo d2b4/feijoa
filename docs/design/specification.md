@@ -168,7 +168,7 @@ The [design of the cache](https://github.com/d2b4/danblick/blob/main/y2026/m12/d
 - A pass of the tests in gate `[6/7]` is reused too. It says that they passed with this `feijoa` and these files. They also use the machine's own Python and shell tools, which Bazel does not track, so a change in those tools shows only in the weekly run.
 - The toolchain check, the warnings check, the axiom policy, the source scan, the environment audit, the document checks and the syntax check run again in every merge check. Their passes are never in the shared cache.
 - That a file is in the cache does not show that any commit passed the merge check. Only a run of the gates shows that.
-- The weekly run of `bazel.yml` MUST repeat the gates, and every step before them, without reading any cache. It writes its results to the cache, but its connection to the cache refuses every read. That is how a wrong result, or a step that reads a file it does not declare, would come to light.
+- `verify-cold.yml` MUST repeat the gates every week without any cache. That is how a wrong result, or a step that reads a file it does not declare, would come to light.
 
 ## What may be trusted
 

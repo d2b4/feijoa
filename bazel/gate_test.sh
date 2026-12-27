@@ -22,7 +22,7 @@ tar -chf - -T "$list" | tar -xf - -C "$repo"
 if [[ -s "$names" ]]; then
   (
     cd "$repo"
-    sed -n 's|/[^/]*$||p' "$names" | sort -u | tr '\n' '\0' | xargs -0 mkdir -p
+    sed -n 's|/[^/]*$||p' "$names" | sort -u | tr '\n' '\0' | xargs -0r mkdir -p
     tr '\n' '\0' < "$names" | xargs -0 touch
   )
 fi

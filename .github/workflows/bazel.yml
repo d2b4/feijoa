@@ -5,12 +5,8 @@
 # on main adds to it. So the run after a merge is what lets verify.yml reuse the
 # merged build. To check a branch: gh workflow run bazel.yml --ref <branch>
 #
-# The weekly run reuses nothing (issue #333), so it would show a wrong result that
-# stayed in the cache. Its cache mode, ci-main-fresh, cannot read. The run adds
-# //:weekly_tests, which elaborate the library from source in one load
-# (docs/testing.md §4). S3 deletes a file 30 days after it was written, and that
-# run writes all of them again. By hand:
-# gh workflow run bazel.yml --ref main -f from_scratch=true
+# The weekly run reuses nothing: S3 deletes a file 30 days after it was written,
+# so that run writes all of them again.
 name: bazel
 
 on:
@@ -18,13 +14,8 @@ on:
     branches: [main]
     paths-ignore: ["docs/**"]
   schedule:
-    - cron: "23 7 * * 1" # Mondays, 07:23 UTC
+    - cron: "23 7 * * 1" # Mondays, 07:23 UTC, after verify-cold.yml
   workflow_dispatch:
-    inputs:
-      from_scratch:
-        description: Reuse nothing, as the weekly run does
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -32,7 +23,7 @@ permissions:
 # On main a run finishes, so that the next one can reuse all of it. The weekly run has its own
 # group, because a merge would otherwise take its place in the queue.
 concurrency:
-  group: bazel-${{ github.ref }}-${{ github.event_name == 'schedule' || inputs.from_scratch }}
+  group: bazel-${{ github.ref }}-${{ github.event_name == 'schedule' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -48,9 +39,7 @@ jobs:
           persist-credentials: false
       # AWS gives the first role to runs on main only: it reads and writes main's part of the cache.
       # Any branch may have the second, which only reads it.
-      # The weekly run goes on without access, because it reads nothing. Its results are then not stored.
       - name: Get access to the shared cache
-        continue-on-error: ${{ github.event_name == 'schedule' || inputs.from_scratch == true }}
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::752728847191:role/${{ github.ref == 'refs/heads/main' && 'feijoa-cache-main' || 'feijoa-cache-branch' }}
@@ -58,13 +47,12 @@ jobs:
           aws-region: us-west-2
       - name: bazel test
         env:
-          FEIJOA_CACHE: ${{ github.ref != 'refs/heads/main' && 'read' || (github.event_name == 'schedule' || inputs.from_scratch) && 'ci-main-fresh' || 'ci-main' }}
-          REUSE: ${{ (github.event_name == 'schedule' || inputs.from_scratch) && '--noremote_accept_cached' || '--remote_accept_cached' }}
-          WEEKLY: ${{ (github.event_name == 'schedule' || inputs.from_scratch) && '//:weekly_tests' || '' }}
+          FEIJOA_CACHE: ${{ github.ref == 'refs/heads/main' && 'ci-main' || 'read' }}
+          REUSE: ${{ github.event_name == 'schedule' && '--noremote_accept_cached' || '--remote_accept_cached' }}
         run: >-
           bash scripts/bazel.sh test "$REUSE" --remote_download_outputs=minimal
           --profile="$RUNNER_TEMP/bazel-profile.gz" --noslim_profile
-          --color=no --curses=no --show_progress_rate_limit=60 //... $WEEKLY
+          --color=no --curses=no --show_progress_rate_limit=60 //...
       # On the run's page. A problem in these two steps does not fail the run.
       - name: Show what took the time
         if: ${{ !cancelled() }}

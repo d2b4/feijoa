@@ -386,7 +386,7 @@ gate_test(
     tags = ["manual"],
 )
 
-# What the weekly run of bazel.yml adds to //...
+# What the weekly run of verify-cold.yml adds to //...
 test_suite(
     name = "weekly_tests",
     tags = ["manual"],
