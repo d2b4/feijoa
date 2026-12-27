@@ -10,8 +10,9 @@ This document defines the overall system architecture, compares the candidate ch
 | --- | --- |
 | [Abstract specification](specification.md) | What Feijoa is for, what each component promises the others, its invariants and its open questions, all stated apart from the code. Read it before you make a design decision |
 | [Object theory rule sheet](rule-sheet.md) | Complete formal syntax, substitutions, and judgments for Fragment `F1`, plus exact staged extensions for `F2`–`F6b` |
-| [Cubical kernel](kernel.md) | Lean syntax representation, cofibration entailment, fuel-bounded NbE, bidirectional checker, and soundness-first proof layers |
-| [Lean cubical model](model.md) | Presheaf model of Cartesian cubes in Lean (`Type`-valued paths, `Prop`-valued laws), semantic consistency, and adequacy |
+| [Cubical kernel](kernel.md) | Lean syntax representation, cofibration entailment, fuel-bounded weak-head reduction and conversion, bidirectional checker, and soundness-first proof layers |
+| [Lean cubical model](model.md) | Model of the rules as partial equivalence relations over closed-term reduction, stratified by universe level; semantic consistency and adequacy |
+| [How Feijoa works, and what could go](how-it-works.md) | A short account drawn from the code, with the size, purpose and dependents of each part and the candidates for deletion |
 | [Language and proof development](language.md) | Staged `.fj` surface grammar (`V1` annotated core → `V2` elaborator/tactics → `V3` LSP), diagnostics, and module artifacts |
 | [`V2` elaborator](v2-elaborator.md) | `V2` ergonomic surface grammar, scoped cubical metavariables, Miller unification, `match`/recursion, HoTT `rewrite` tactics, `structure`/`section`/import controls, and a verified validator for statements and `def` bodies |
 | [`V3` interactive tooling & caching](v3-tooling.md) | Revalidated, content-addressed `.fjc` disk cache (`--cache-dir`, `feijoa cache gc`), Lean-verified incremental prefix resumption, and total LSP 3.17 server (`feijoa lsp`, `feijoa/goals`) |
@@ -53,7 +54,7 @@ flowchart LR
     Src[".fj Source Files\n(modules + imports)"]
     Parse["Parser & Resolver\n(Feijoa.Frontend)"]
     Elab["Elaborator\n(V1: verified direct;\nV2: untrusted, validated)"]
-    Kernel["Verified Cubical Kernel\n(Feijoa.Kernel)\nEntailment + NbE + Bidir Check"]
+    Kernel["Verified Cubical Kernel\n(Feijoa.Kernel)\nEntailment + Conversion + Bidir Check"]
     Sig["Checked Signature\n(Resolved Core + Assumptions\n+ Source Map)"]
     Model["Lean Cubical Model\n(Feijoa.Model)\nConsistency & Adequacy\n(proved once in Lean)"]
     Resid["Static Cubical Residualizer\n& CoreIR Lowering\n(Feijoa.Extract)"]
