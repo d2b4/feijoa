@@ -1,6 +1,8 @@
 """Runs a Bazel command with Feijoa's shared cache in S3.
 
-    FEIJOA_CACHE=worker python3 bazel/cache/relay.py bazel test //...
+    FEIJOA_CACHE=read python3 bazel/cache/relay.py bazel test //...
+
+scripts/bazel.sh does this by itself when FEIJOA_CACHE is set.
 
 Bazel ignores HTTPS_PROXY for its cache (bazelbuild/bazel#27715) and cannot sign S3 requests. So this
 listens on localhost for as long as the command runs, and passes Bazel's cache requests to S3.
@@ -340,11 +342,15 @@ def main(command, env=os.environ):
         print(f"FEIJOA_CACHE is {mode!r}, not one of {', '.join(ACCESS)}", file=sys.stderr)
         return 2
     read, write = ACCESS[mode]
+    # The command must not start a second relay.
+    child = {name: value for name, value in env.items() if name != "FEIJOA_CACHE"}
+    if with_flags(command, ["x"]) == command:  # such as `bazel info`, which uses no cache
+        return subprocess.call(command, env=child)
     store = Store(env.get("FEIJOA_CACHE_URL", URL), env)
     with Server(("127.0.0.1", 0), handler(store, read, write)) as server:
         threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
         try:
-            return subprocess.call(with_flags(command, bazel_flags(server.server_port, write)))
+            return subprocess.call(with_flags(command, bazel_flags(server.server_port, write)), env=child)
         finally:
             server.shutdown()
             print(summary(store.count), file=sys.stderr)

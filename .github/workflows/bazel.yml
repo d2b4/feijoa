@@ -7,9 +7,9 @@
 # not run on pull requests, because each run spends the account's Actions
 # minutes. To check a branch: gh workflow run bazel.yml --ref <branch>
 #
-# On main it also fills the shared cache (bazel/README.md). It never reads the
-# cache: S3 deletes a file 30 days after it was written, so each run writes all
-# of them again. A branch has no access.
+# A run reuses what main built from the shared cache (bazel/README.md), and a run
+# on main adds to it. The weekly run reuses nothing: S3 deletes a file 30 days
+# after it was written, so that run writes all of them again.
 name: bazel
 
 on:
@@ -35,18 +35,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # AWS gives this role to runs on main only. It reads and writes main's part of the cache.
+      # AWS gives the first role to runs on main only: it reads and writes main's part of the cache.
+      # Any branch may have the second, which only reads it.
       - name: Get access to the shared cache
-        if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: arn:aws:iam::752728847191:role/feijoa-cache-main
+          role-to-assume: arn:aws:iam::752728847191:role/${{ github.ref == 'refs/heads/main' && 'feijoa-cache-main' || 'feijoa-cache-branch' }}
           role-duration-seconds: 10800
           aws-region: us-west-2
       - name: bazel test
         env:
-          FEIJOA_CACHE: ${{ github.ref == 'refs/heads/main' && 'ci-main' || '' }}
+          FEIJOA_CACHE: ${{ github.ref == 'refs/heads/main' && 'ci-main' || 'read' }}
+          REUSE: ${{ github.event_name == 'schedule' && '--noremote_accept_cached' || '--remote_accept_cached' }}
         run: >-
-          python3 bazel/cache/relay.py
-          bash scripts/bazel.sh test --noremote_accept_cached
+          bash scripts/bazel.sh test "$REUSE" --remote_download_outputs=minimal
           --color=no --curses=no --show_progress_rate_limit=60 //...

@@ -45,4 +45,8 @@ if [[ ! -x "$dir/bazel" ]]; then
   mv -f -- "$tmp" "$dir/bazel"
   trap - EXIT
 fi
+# FEIJOA_CACHE turns on the shared cache (bazel/README.md).
+if [[ -n "${FEIJOA_CACHE:-}" ]]; then
+  exec python3 "$root/bazel/cache/relay.py" "$dir/bazel" "$@"
+fi
 exec "$dir/bazel" "$@"

@@ -267,7 +267,13 @@ class CommandTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(relay.main(command, {}), 3)
             self.assertEqual(relay.main(command, {"FEIJOA_CACHE": "read"}), 3)
+            self.assertEqual(relay.main([*command, "test"], {"FEIJOA_CACHE": "read"}), 3)
             self.assertEqual(relay.main(command, {"FEIJOA_CACHE": "typo"}), 2)
+
+    def test_the_command_gets_the_cache_and_not_the_mode(self):
+        check = "import os, sys; sys.exit('FEIJOA_CACHE' in os.environ or not sys.argv[2].startswith('--remote_cache='))"
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(relay.main([sys.executable, "-c", check, "test"], {"FEIJOA_CACHE": "read"}), 0)
 
 
 if __name__ == "__main__":
