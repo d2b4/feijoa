@@ -2,7 +2,7 @@
 
 This document lists the papers, theses, systems and standards that Feijoa's design draws on. Each entry gives the work's details, a stable link, and a line on what the work means for Feijoa, naming the decision, rule-sheet section or module it informs where there is one. Other documents cite a work by linking to its entry here, so a work's details live in one place. [Terminology](terminology.md) uses these works to choose Feijoa's names.
 
-An entry added after 2026-12-12 says how much of the work was read. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
+An entry added after 2026-12-12 says how much of the work was read. Where an entry gives a stored copy, the file is in Danblick's shared store, and `danblick-docs ensure sha256:<digest>` in that repository fetches it. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
 
 Entries are grouped by topic and ordered by year within a group. To add one, check its link and its details against the work or its publisher's record rather than from memory, give a DOI or arXiv identifier where one exists, and mark preprints and theses as such.
 
@@ -556,17 +556,23 @@ Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the sou
 
 ## Review and decisions
 
+### Lakatos 1963
+
+Imre Lakatos. *Proofs and Refutations (I).* The British Journal for the Philosophy of Science 14(53), pp. 1–25, 1963. [jstor.org](https://www.jstor.org/stable/685347)
+
+A dialogue on how mathematicians answer a counterexample to a proved conjecture. This first of four parts covers giving the conjecture up and "monsterbarring", in which a term is redefined until the counterexample no longer counts. It is why [a changed definition counts as a changed statement](design/statement-changes.md#who-decides-a-change-to-feijoas-own-theorems). Read: this part in full. The later parts, on restricting a conjecture and on making the failed step of the proof a condition, were not read. Stored copy: `sha256:dc2b40d37ea5d26058029eba4533613daf6e7bad54525d273eb6623feb02c193`.
+
 ### Liskov and Wing 1994
 
 Barbara H. Liskov and Jeannette M. Wing. *A Behavioral Notion of Subtyping.* ACM Transactions on Programming Languages and Systems 16(6), pp. 1811–1841, 1994. [Author's copy](https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf)
 
-A type may stand in for another if every property provable of the original holds of it: its methods ask for no more and give no less. It is the ground for asking whether the old statement follows from the new one, in [who decides a change to Feijoa's own theorems](design/statement-changes.md#who-decides-a-change-to-feijoas-own-theorems). Read: the subtype requirement on page 1812 and the rules for methods on page 1823.
+A type may stand in for another if every property provable of the original holds of it: its methods ask for no more and give no less. It is the ground for asking whether the old statement follows from the new one, in [who decides a change to Feijoa's own theorems](design/statement-changes.md#who-decides-a-change-to-feijoas-own-theorems). Read: the subtype requirement on page 1812 and the rules for methods on page 1823. Stored copy: `sha256:81558e904fbb8193a3f2251cacb1014bacb932f9e93ed1e5220046439396b651`.
 
 ### Aghion and Tirole 1997
 
 Philippe Aghion and Jean Tirole. *Formal and Real Authority in Organizations.* Journal of Political Economy 105(1), pp. 1–29, 1997. [doi:10.1086/262063](https://doi.org/10.1086/262063)
 
-A model of when a principal should hand a decision to an agent. One who is overloaded and less informed keeps the right to decide but approves what is proposed. It is a reason for [who decides a change to Feijoa's own theorems](design/statement-changes.md#who-decides-a-change-to-feijoas-own-theorems). It also describes an agent who needs no approval first, while the principal evaluates afterwards and can stop the work. Read: the abstract, the introduction and the sections on delegation, overload and contingent delegation.
+A model of when a principal should hand a decision to an agent. One who is overloaded and less informed keeps the right to decide but approves what is proposed. It is a reason for [who decides a change to Feijoa's own theorems](design/statement-changes.md#who-decides-a-change-to-feijoas-own-theorems). It also describes an agent who needs no approval first, while the principal evaluates afterwards and can stop the work. Read: the abstract, the introduction and the sections on delegation, overload and contingent delegation. Stored copy: `sha256:ffc6a9820d32232050465b51c71b413981359ae43d8c60c5d5add8ce53a5fb26`.
 
 ### NRC 1999
 
@@ -578,43 +584,43 @@ The revision of 10 CFR 50.59, which lists the effects that make a change to a nu
 
 Trevor Bench-Capon. *Value Based Argumentation Frameworks.* Preprint, 2002. [arXiv:cs/0207059](https://arxiv.org/abs/cs/0207059)
 
-Gives each argument in a dispute the value that it serves, and shows that some arguments are accepted however the values are ranked, while others depend on the ranking. The same section uses it to say when a choice needs anybody's ranking. Read: sections 1 to 3 and the conclusion.
+Gives each argument in a dispute the value that it serves, and shows that some arguments are accepted however the values are ranked, while others depend on the ranking. The same section uses it to say when a choice needs anybody's ranking. Read: sections 1 to 3 and the conclusion. Stored copy: `sha256:b83e249f1f4431e2a4a4124efd9af01d14170ca02c5beb4536251be4e4587b33`.
 
 ### Rust RFC 1122
 
 The Rust project. *Language Semver.* RFC 1122, begun 7 May 2015. [github.com/rust-lang/rfcs](https://github.com/rust-lang/rfcs/blob/master/text/1122-language-semver.md)
 
-Says when a release of Rust may break programs that compiled before: to fix unsoundness or a compiler bug, after measuring which published programs break, and with an error that says how to fix them. The same section takes from it that a forced weakening needs no further gain but does need a remedy. Read: the summary, the detailed design and the alternatives.
+Says when a release of Rust may break programs that compiled before: to fix unsoundness or a compiler bug, after measuring which published programs break, and with an error that says how to fix them. The same section takes from it that a forced weakening needs no further gain but does need a remedy. Read: the summary, the detailed design and the alternatives. Stored copy: `sha256:b137cb8c6d83bc5a592655d2228a0b15ec46c7fc472cd2550b352b68db1c37c1`.
 
 ### 10 CFR 50.12
 
 U.S. Nuclear Regulatory Commission. *Specific exemptions.* 10 CFR 50.12, 2025 edition. [govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title10-vol1/pdf/CFR-2025-title10-vol1-sec50-12.pdf)
 
-The grounds on which a nuclear plant may be exempted from a rule: no undue risk, and special circumstances such as a rule that does not serve its purpose in the case, or a benefit that compensates for the loss in safety. The same section takes its test for a weakened theorem from these grounds. Read: the whole section.
+The grounds on which a nuclear plant may be exempted from a rule: no undue risk, and special circumstances such as a rule that does not serve its purpose in the case, or a benefit that compensates for the loss in safety. The same section takes its test for a weakened theorem from these grounds. Read: the whole section. Stored copy: `sha256:6e4355c9c01ee0c535ced577f97a29340467b97aff972721ccd500bf35202ccf`.
 
 ### 14 CFR 21.21
 
 U.S. Federal Aviation Administration. *Issue of type certificate: normal, utility, acrobatic, commuter, and transport category aircraft.* 14 CFR 21.21, 2025 edition. [govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title14-vol1/pdf/CFR-2025-title14-vol1-sec21-21.pdf)
 
-An aircraft that does not comply with a provision is certified only if other factors give an equivalent level of safety. The same section takes from it that the remedy for a loss belongs to the change. Read: paragraph (b)(1).
+An aircraft that does not comply with a provision is certified only if other factors give an equivalent level of safety. The same section takes from it that the remedy for a loss belongs to the change. Read: paragraph (b)(1). Stored copy: `sha256:554fb1dd2f4f1751910a2473a16c603236dae487d0f258a38478f8876b59bb2d`.
 
 ### Christiano and Sciaraffa 2025
 
 Tom Christiano and Stefan Sciaraffa. *Authority.* Stanford Encyclopedia of Philosophy, revised 7 October 2025. [plato.stanford.edu](https://plato.stanford.edu/entries/authority/)
 
-A survey of what justifies authority. We use its account of Joseph Raz's service conception, with quotations from *The Morality of Freedom* (1986): an authority is justified where following it brings its subjects closer to the reasons that already apply to them. We did not read Raz's own text. Read: the passages on the normal justification, dependence and independence theses.
+A survey of what justifies authority. We use its account of Joseph Raz's service conception, with quotations from *The Morality of Freedom* (1986): an authority is justified where following it brings its subjects closer to the reasons that already apply to them. We did not read Raz's own text. Read: the passages on the normal justification, dependence and independence theses. Stored copy: `sha256:04cf5e4c95f6268d6f7a4bb4085956d8480f9347c071a4ee8f7bb39cd9f952de`.
 
 ### Letier and van Lamsweerde 2025
 
 Emmanuel Letier and Axel van Lamsweerde. *Obstacle Analysis in Requirements Engineering: Retrospective and Emerging Challenges.* IEEE Transactions on Software Engineering, 2025, invited paper for the journal's 50th anniversary. [doi:10.1109/TSE.2025.3534318](https://doi.org/10.1109/TSE.2025.3534318) · [authors' version](https://discovery.ucl.ac.uk/id/eprint/10204032/)
 
-The authors look back on their method for finding what can defeat a requirement and deciding what to do about it. Weakening the requirement is one of three ways to remove such an obstacle, and where one cannot be removed, new goals keep the critical purposes. The same section takes the lines on alternatives and remedy from it. Read: the section on resolving obstacles.
+The authors look back on their method for finding what can defeat a requirement and deciding what to do about it. Weakening the requirement is one of three ways to remove such an obstacle, and where one cannot be removed, new goals keep the critical purposes. The same section takes the lines on alternatives and remedy from it. Read: the section on resolving obstacles. Stored copy: `sha256:05c130df9c56bcfd462e95cfe4d918d308cd04b33d42817db9a9f5b8bcdafc4d`.
 
 ### Chaudhuri et al. 2026
 
 Swarat Chaudhuri, Andrew Ferraiuolo, Anton Kovsharov, Tej Chajed, Sam Schlesinger, Karn Seth, Jonathan Katz, Charles Sutton and Pushmeet Kohli. *Formally Verifying Signal's Security at the Machine-Code Level.* Preprint, 2026. [arXiv:2612.26424](https://arxiv.org/abs/2612.26424)
 
-Agents prove a Lean specification of Signal's library, and a separate agent that does not see their work decides each proposed change to the specification by three criteria: necessity, security preservation and minimality. Changes to what is trusted need a person's approval. It is the closest precedent for the same section. Read: every passage on amendments, and supplement S1.3.
+Agents prove a Lean specification of Signal's library, and a separate agent that does not see their work decides each proposed change to the specification by three criteria: necessity, security preservation and minimality. Changes to what is trusted need a person's approval. It is the closest precedent for the same section. Read: every passage on amendments, and supplement S1.3. Stored copy: `sha256:25f3382956919dd5839ed163f739d531f72ff2a8f359b321c9e8a3afe0c1c5a7`.
 
 ## Standards
 
