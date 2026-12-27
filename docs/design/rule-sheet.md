@@ -285,7 +285,7 @@ Dimension substitution `dsubst`, term renaming `tren`, and term substitution `ts
   - `pathP_inj_ty`: `PathP A₁ a₀ a₁ ≡ PathP A₂ b₀ b₁ ⇒ A₁⟨r/i⟩ ≡ A₂⟨r/i⟩` for any `r : Dim d`.
   - `u_pred_inj`, `u_succ_cong`: `U (l₁ + 1) ≡ U (l₂ + 1) ⇔ U l₁ ≡ U l₂`.
   - `list_inj` (`F4`): `List A₁ ≡ List A₂ ⇒ A₁ ≡ A₂`.
-  *(Feijoa's own model satisfies these rules: `Feijoa/Model/Interp/Main.lean`, via `semTyAt_*_inj`. The literature proves only the function-type rules admissible, and in a smaller theory: [Sterling and Angiuli 2021](../bibliography.md#sterling-and-angiuli-2021), Theorem 43, and [Sterling 2021](../bibliography.md#sterling-2021) §7.2.2. Models that read types as spaces need not satisfy them; see [What the model says about spaces](model.md#what-the-model-says-about-spaces).)*
+  *(Feijoa's own model satisfies these rules: `Feijoa/Model/Interp/Main.lean`, via `semTyAt_*_inj`. The works found state admissibility only for the function-type rules, and in a smaller theory: [Sterling and Angiuli 2021](../bibliography.md#sterling-and-angiuli-2021), Theorem 43, and [Sterling 2021](../bibliography.md#sterling-2021) §7.2.2. Models that read types as spaces need not satisfy them; see [What the model says about spaces](model.md#what-the-model-says-about-spaces).)*
 
 ### 3.3 Equivalences & `Glue` types (Angiuli et al. §2.11; Loquat `C2`–`C5`)
 

@@ -54,13 +54,18 @@ Mainline `Feijoa/Model/` (modularized across `Presheaf.lean`, `Step.lean`, `Univ
 
 ## What the model says about spaces
 
-Nothing: this model shows that the rules are consistent and that closed data means what it should, not that a homotopy theorem checked in Feijoa is true of ordinary spaces. The literature gives most of that answer.
+This model shows that the rules are consistent and that closed data means what it should. It does not show that a homotopy theorem checked in Feijoa is true of ordinary spaces. For that, the types must be read as spaces, and the literature has such models for most of the rules.
 
-Feijoa's rules for functions, pairs, paths, `Glue`, univalent universes, `Bool` and `Nat`, apart from injectivity, follow a type theory that has a model classically equivalent to ordinary spaces ([Angiuli et al. 2021](../bibliography.md#angiuli-et-al-2021); [Cavallo and Sattler 2022](../bibliography.md#cavallo-and-sattler-2022) and [2026](../bibliography.md#cavallo-and-sattler-2026), Propositions 67 and 70). The same is expected, and not fully proved, for sums, lists, `Id` and the higher inductive types. The theorem `Ω(S¹) ≃ ℤ` uses the circle and a sum, so it is in the expected part.
+**What holds.** Feijoa's rules for functions, pairs, paths, `Glue`, univalent universes, `Bool` and `Nat`, apart from injectivity, follow a type theory that has a model classically equivalent to ordinary spaces ([Angiuli et al. 2021](../bibliography.md#angiuli-et-al-2021); [Cavallo and Sattler 2022](../bibliography.md#cavallo-and-sattler-2022) and [2026](../bibliography.md#cavallo-and-sattler-2026), Propositions 67 and 70). For `Bool` and `Nat`, composition in that model gives back the starting value, which satisfies Feijoa's rules for composing one constructor at a time. The same is expected, and not fully proved, for sums, lists, `Id` and the higher inductive types. The theorem `Ω(S¹) ≃ ℤ` uses the circle and a sum, so it is in the expected part.
 
-The condition is the [injectivity rules](rule-sheet.md), which say that equal types have equal parts. Some of them fail in that model. `Bool → Empty` and `Unit → Empty` are the same empty set there, though `Bool` and `Unit` differ, and `Id Bool true false` and `Id Bool false true` would force `true ≡ false`. This does not affect Feijoa's consistency, because the model above satisfies the rules. To carry a checked theorem over to spaces, someone must also show that the rules add no new equations. [Sterling 2021](../bibliography.md#sterling-2021) shows it for function types in a smaller theory.
+**What fails.** The [injectivity rules](rule-sheet.md#32-predicative-tarski-universes-decoding-and-lifts-adr-10) say that equal types have equal parts. In that model of spaces the rules for functions, pairs, paths and `Id` are false:
 
-The rule-by-rule comparison, with Agda files for suspension, pushout and `Id`, is in d2b4/danblick pull request 27 (`y2026/m12/d27/feijoa_foundations/theory/feijoa-and-spaces.md`), read against Feijoa at `39bb2da`.
+- `Bool → Empty` and `Unit → Empty` are the same empty set, though `Bool` and `Unit` differ. `Σ Bool Empty` and `Σ Unit Empty` give the same example for pairs, and `Path Bool true false` and `Path Nat 0 1` for paths.
+- `Id Bool true false` and `Id Bool false true` are both empty too, so `id_inj_left` would force `true ≡ false`.
+
+Feijoa stays consistent, because its own model, described in this document, satisfies all these rules. To carry a checked theorem over to spaces, someone must also show that the injectivity rules add no new equations. [Sterling 2021](../bibliography.md#sterling-2021) shows it for function types in a smaller theory.
+
+The rule-by-rule comparison, with Agda files for suspension, pushout and `Id`, is `y2026/m12/d27/feijoa_foundations/theory/feijoa-and-spaces.md` in d2b4/danblick (d2b4/danblick#27, commit `5e39ad09f`). It read Feijoa at `39bb2da`.
 
 ## Reference blueprint: `HEq`-coherent presheaf families (PoC 1)
 

@@ -570,7 +570,7 @@ mutual
         TmEq S (φ1 :: Φ) Γ e1 e2 (equivTy T1 B1) →
         TyEq S Φ Γ (.glue φ1 T1 e1 B1) (.glue φ2 T2 e2 B2)
     -- Structural type-former injectivity rules. The model satisfies them (`semTyAt_*_inj`).
-    -- Sterling–Angiuli 2021 proves only the `Π` rules admissible, for a smaller theory.
+    -- Sterling–Angiuli 2021 states admissibility only for `Π`, in a smaller theory.
     | sum_inj_l {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 B1 A2 B2 : Ty d n} :
         TyEq S Φ Γ (.sum A1 B1) (.sum A2 B2) → TyEq S Φ Γ A1 A2
     | sum_inj_r {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 B1 A2 B2 : Ty d n} :

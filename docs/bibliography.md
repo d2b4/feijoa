@@ -66,13 +66,13 @@ Feijoa's object theory ([ADR-02](decisions.md#adr-02-cartesian-cubical-type-theo
 
 Jonathan Sterling and Carlo Angiuli. *Normalization for Cubical Type Theory.* LICS 2021, pp. 1–15, 2021. [doi:10.1109/LICS52264.2021.9470719](https://doi.org/10.1109/LICS52264.2021.9470719) · [arXiv:2101.11479](https://arxiv.org/abs/2101.11479)
 
-Proves normalization for Cartesian cubical type theory with functions, pairs, paths, `Glue` and the circle, without universes. Its Theorem 43 shows that injectivity of function types is admissible: adding the rule proves no new equations. [Sterling 2021](#sterling-2021) extends both. The result is the reason [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation) gives for choosing it. Feijoa's circle rules follow the constructors and eliminator in its §2 and Figure 2 ([rule sheet §9](design/rule-sheet.md#9-provenance-and-departures)); the paper leaves the Kan operations' computation rules to [Angiuli et al. 2021](#angiuli-et-al-2021). The [kernel design](design/kernel.md) treats full conversion completeness for Feijoa's kernel as equivalent to this result and keeps it separate from what Feijoa proves.
+Proves normalization for Cartesian cubical type theory with functions, pairs, paths, `Glue` and the circle, without universes. Its Theorem 43 shows that injectivity of function types is admissible: adding the rule proves no new equations. [Sterling 2021](#sterling-2021) extends both. The result is the reason [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation) gives for choosing it. Feijoa's circle rules follow the constructors and eliminator in its §2 and Figure 2 ([rule sheet §9](design/rule-sheet.md#9-provenance-and-departures)); the paper leaves the Kan operations' computation rules to [Angiuli et al. 2021](#angiuli-et-al-2021). The [kernel design](design/kernel.md) treats full conversion completeness for Feijoa's kernel as equivalent to this result and keeps it separate from what Feijoa proves. Read: the introduction and the statements about injectivity, in arXiv v2.
 
 ### Sterling 2021
 
 Jonathan Sterling. *First Steps in Synthetic Tait Computability: The Objective Metatheory of Cubical Type Theory.* PhD thesis, Carnegie Mellon University, technical report CMU-CS-21-142, October 2021. [PDF](https://csd.cs.cmu.edu/sites/default/files/phd-thesis/CMU-CS-21-142.pdf)
 
-Develops synthetic Tait computability and uses it to prove normalization of open terms for cubical type theory. Chapter 7 extends [Sterling and Angiuli 2021](#sterling-and-angiuli-2021) to univalent universes and to booleans with formal compositions, and §7.2.2 repeats the injectivity argument for function types. It does not cover Feijoa's numbers, sums, lists, `Id`, or higher inductive types other than the circle. [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation) cites it with [Sterling and Angiuli 2021](#sterling-and-angiuli-2021).
+Develops synthetic Tait computability and uses it to prove normalization of open terms for cubical type theory. Chapter 7 extends [Sterling and Angiuli 2021](#sterling-and-angiuli-2021) to univalent universes and to booleans with formal compositions, and §7.2.2 repeats the injectivity argument for function types. It does not cover Feijoa's numbers, sums, lists, `Id`, or higher inductive types other than the circle. [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation) cites it with [Sterling and Angiuli 2021](#sterling-and-angiuli-2021). Read: the openings of chapters 6 and 7, and §7.2.2.
 
 ### Coquand, Huber and Sattler 2022
 
@@ -82,7 +82,7 @@ Proves canonicity for cubical type theory, and homotopy canonicity (every natura
 
 ### Cavallo and Sattler 2022
 
-Evan Cavallo and Christian Sattler. *Relative elegance and cartesian cubes with one connection.* Preprint, 2022, accepted by the Canadian Journal of Mathematics. [doi:10.4153/S0008414X25101466](https://doi.org/10.4153/S0008414X25101466) · [arXiv:2211.14801](https://arxiv.org/abs/2211.14801)
+Evan Cavallo and Christian Sattler. *Relative elegance and cartesian cubes with one connection.* Canadian Journal of Mathematics (accepted; first posted 2022). [doi:10.4153/S0008414X25101466](https://doi.org/10.4153/S0008414X25101466) · [arXiv:2211.14801](https://arxiv.org/abs/2211.14801)
 
 Takes the model construction of [Angiuli et al. 2021](#angiuli-et-al-2021) over cubes with one extra operation, the larger of two coordinates, and proves that the result presents ordinary spaces, by a classical argument (Theorem 7.8). Feijoa's composition rule needs no change, so this is the model that [the note on spaces](design/model.md#what-the-model-says-about-spaces) relies on. Read: §1, Remark 4.25 and the statements of Theorems 4.34 and 7.8, in arXiv v6.
 
@@ -90,7 +90,7 @@ Takes the model construction of [Angiuli et al. 2021](#angiuli-et-al-2021) over 
 
 Steve Awodey, Evan Cavallo, Thierry Coquand, Emily Riehl and Christian Sattler. *The equivariant model structure on cartesian cubical sets.* Preprint, 2024. [arXiv:2406.18497](https://arxiv.org/abs/2406.18497)
 
-Gives a model of Cartesian cubical type theory that presents ordinary spaces, which the original model does not (§1.7.4). It bears on whether a homotopy theorem proved in Feijoa holds of ordinary spaces. [What the model says about spaces](design/model.md#what-the-model-says-about-spaces) compares it with Feijoa's rules, and prefers the model of [Cavallo and Sattler 2022](#cavallo-and-sattler-2022). Read: §§1.1–1.7 and Appendix A, in arXiv v3.
+Gives a model of Cartesian cubical type theory that presents ordinary spaces, which the original model does not (§1.7.4). It bears on whether a homotopy theorem proved in Feijoa holds of ordinary spaces. Feijoa cites the model of [Cavallo and Sattler 2022](#cavallo-and-sattler-2022) first, because this one adds a condition to the composition rule. The comparison linked from [What the model says about spaces](design/model.md#what-the-model-says-about-spaces) covers both. Read: §§1.1–1.7 and Appendix A, in arXiv v3.
 
 ### Cavallo and Sattler 2026
 
