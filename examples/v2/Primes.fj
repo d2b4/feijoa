@@ -1,8 +1,9 @@
 -- Two programs over the library's number theory, to extract and run: the greatest common divisor, and
 -- a prime above a given number. `prime_above n` is the least divisor from 2 on of `n! + 1`, Euclid's
 -- construction. The library's `prime_gt` (Combinatorics/InfinitePrimes) computes such a prime too, but
--- it carries proofs that contain transports, which extraction refuses. So the program here handles
--- numbers only, and `prime_above_spec` proves that its result is prime and larger than `n`.
+-- extraction refuses it with LIVE_CUBICAL_OP ("a type it must erase is not an F2 type"), probably for
+-- the transports in the proofs it carries. So the program here handles numbers only, and
+-- `prime_above_spec` proves that its result is prime and larger than `n`.
 
 module V2.Primes
 
