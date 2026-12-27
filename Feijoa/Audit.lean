@@ -2305,6 +2305,21 @@ example :
   @Feijoa.Frontend.V2.v2Matches_preserves_binding
 
 example :
+    ∀ {a b : Feijoa.Frontend.SLvl},
+      Feijoa.Frontend.V2.sLvlEqv a b = true ↔
+        ∀ ρ : Feijoa.Frontend.Name → Nat,
+          Feijoa.Frontend.V2.sLvlEval ρ a = Feijoa.Frontend.V2.sLvlEval ρ b :=
+  @Feijoa.Frontend.V2.sLvlEqv_iff
+
+example :
+    ∀ {lctx : List Feijoa.Frontend.Name} {a b : Feijoa.Frontend.SLvl}
+      {la lb : Feijoa.Syntax.Lvl},
+      Feijoa.Frontend.V2.sLvlEqv a b = true →
+      Feijoa.Frontend.ElabLvl lctx a la → Feijoa.Frontend.ElabLvl lctx b lb →
+      Feijoa.Syntax.Lvl.Eqv la lb :=
+  @Feijoa.Frontend.V2.sLvlEqv_elabLvl
+
+example :
     ∀ {fuel : Nat} {env env' : Feijoa.Frontend.V2.V2MetaEnv}
       {ms2 : List Feijoa.Frontend.V2.V2Module} {ms1 : List Feijoa.Frontend.SModule},
       Feijoa.Frontend.V2.checkV2ModsMatches fuel env ms2 ms1 = .ok env' →
@@ -2582,6 +2597,8 @@ example :
 #print axioms Feijoa.Frontend.V2.checkV2ModMatches_sound
 #print axioms Feijoa.Frontend.V2.checkV2ModsMatches_sound
 #print axioms Feijoa.Frontend.V2.v2Matches_preserves_binding
+#print axioms Feijoa.Frontend.V2.sLvlEqv_iff
+#print axioms Feijoa.Frontend.V2.sLvlEqv_elabLvl
 #print axioms Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding
 #print axioms Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta
 #print axioms Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding
