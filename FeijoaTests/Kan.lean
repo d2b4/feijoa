@@ -275,4 +275,60 @@ private def f2Sig : Sig :=
 #guard
     checkDecl 16 .nil ⟨.nat, .defDecl (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat))), 0⟩ = .ok ()
 
+/-! ## Compositions whose side computes only face by face (issue #494) -/
+
+/-- `i = 0 ∨ i = 1` for the dimension `i`. -/
+private def ends {d : Nat} (i : Dim d) : Cof d := .cor (.ceq i .zero) (.ceq i .one)
+
+/-- `split [i = 0 -> t | i = 1 -> u]`. -/
+private def atEnds {d n : Nat} (i : Dim d) (t u : Tm d n) : Tm d n :=
+  .split (.ceq i .zero) t (.ceq i .one) u
+
+-- The literal side is `1` on both faces, so the composition is `1`.
+#guard
+    whnfTm 8 true .nil (d := 1) (n := 0) [] .nil
+      (.fhcom .nat .zero .one (ends (.var 0)) (atEnds (.var 1) (.natLit 1) (.natLit 1)) (.natLit 1))
+      = .ok (.succ (.fhcom .nat .zero .one (ends (.var 0)) (.natLit 0) (.natLit 0)))
+
+-- `succ x` on one face and `succ y` on the other: the arguments are joined.
+#guard
+    whnfTm 8 true .nil (d := 1) (n := 3) [] (.snoc (.snoc (.snoc .nil .nat) .nat) .nat)
+      (.fhcom .nat .zero .one (ends (.var 0)) (atEnds (.var 1) (.succ (.var 0)) (.succ (.var 1)))
+        (.succ (.var 2)))
+      = .ok (.succ (.fhcom .nat .zero .one (ends (.var 0)) (atEnds (.var 1) (.var 0) (.var 1))
+          (.var 2)))
+
+-- A disjunct that cannot hold is skipped, on either side of the disjunction.
+#guard
+    whnfTm 8 true .nil (d := 1) (n := 1) [] (.snoc .nil .bool)
+      (.fhcom .bool .zero .one (.cor .cbot (ends (.var 0)))
+        (.split .cbot (.var 0) (ends (.var 1)) (atEnds (.var 1) .true .true)) .true)
+      = .ok .true
+#guard
+    whnfTm 8 true .nil (d := 1) (n := 1) [] (.snoc .nil .bool)
+      (.fhcom .bool .zero .one (.cor (ends (.var 0)) .cbot)
+        (.split (ends (.var 1)) (atEnds (.var 1) .true .true) .cbot (.var 0)) .true)
+      = .ok .true
+
+-- The composition stays as it is when one face gives no constructor, or the faces differ.
+#guard
+    let t : Tm 1 1 := .fhcom .bool .zero .one (ends (.var 0)) (atEnds (.var 1) .true (.var 0)) .true
+    whnfTm 8 true .nil [] (.snoc .nil .bool) t = .ok t
+#guard
+    let t : Tm 1 0 := .fhcom .bool .zero .one (ends (.var 0)) (atEnds (.var 1) .true .false) .true
+    whnfTm 8 true .nil [] .nil t = .ok t
+
+/-- `n` compositions, each the side of the next and each with a face of its own, around the
+    stuck path application `p @ k`. No face helps, so none should be tried: trying one at each
+    level takes `2 ^ n` steps. -/
+private def stuckNest (n : Nat) : (k d : Nat) → Dim d → Tm d 1
+  | 0, _, r => .papp (.var 0) r
+  | k + 1, d, r =>
+      let i : Dim d := if h : n - k - 1 + k < d then .var ⟨n - k - 1 + k, h⟩ else .zero
+      .fhcom .nat .zero r (ends i) (stuckNest n k (d + 1) (.var 0)) (.natLit 1)
+
+#guard
+    let t := stuckNest 40 40 40 .one
+    whnfTm 100 true .nil [] (.snoc .nil (.pathP .nat (.natLit 1) (.natLit 1))) t = .ok t
+
 end Feijoa.Kan.Tests
