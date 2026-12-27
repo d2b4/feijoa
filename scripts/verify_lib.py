@@ -163,6 +163,7 @@ def run_gate(
     bench_modules: Optional[Sequence[str]] = None,
     include_deferred: bool = False,
     capmap: pathlib.Path = REPO_ROOT / "docs" / "capability-map.md",
+    object_files: Optional[pathlib.Path] = None,
 ) -> int:
     if not (feijoa_bin.is_file() and os.access(feijoa_bin, os.X_OK)):
         print(f"verify-lib: feijoa binary not found at {feijoa_bin} (run bash scripts/bazel.sh build //:feijoa)", file=sys.stderr)
@@ -374,8 +375,22 @@ def run_gate(
                     f"module {all_mod}\n\n" + "".join(f"import {n}\n" for n in sorted(checked)),
                     encoding="utf-8",
                 )
-                rb, _ = run(["check", "--json", "--emit-v1-dir", str(mirror), "--root", str(lib), str(all_file)])
+                cores: List[str] = []
+                if object_files is not None:
+                    # The matcher and the kernel run on every module, as in a check from source.
+                    # `feijoa` refuses a core file that is missing or was not made from this source.
+                    all_core = str(stubs / f"{all_mod}.fjo")
+                    interfaces = [a for n in sorted(checked) for a in ("--interface", str(object_files / f"{n}.fji"))]
+                    re_, _ = run(["elaborate", *interfaces, "--write-core", all_core, str(all_file)])
+                    assert re_ is not None
+                    if re_.returncode != 0:
+                        err("OBJECT_FILES", f"cannot use the interface files in {object_files}: {re_.stderr.strip()}")
+                    cores = [a for n in sorted(checked) for a in ("--core", str(object_files / f"{n}.fjo"))]
+                    cores += ["--core", all_core]
+                rb, _ = run(["check", "--json", "--emit-v1-dir", str(mirror), *cores, "--root", str(lib), str(all_file)])
                 assert rb is not None
+                if object_files is not None and rb.returncode != 0:
+                    err("OBJECT_FILES", f"the check from the core files in {object_files} failed: {rb.stderr.strip()}")
                 if rb.returncode == 0:
                     try:
                         batch_rep = json.loads(rb.stdout)
@@ -592,6 +607,7 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
             cwd: Optional[pathlib.Path] = None,
             env_override: Optional[Dict[str, str]] = None,
             lib_arg: Optional[str] = None,
+            object_files: Optional[pathlib.Path] = None,
         ) -> subprocess.CompletedProcess[str]:
             cmd = [sys.executable, str(script_path)]
             if bench:
@@ -607,6 +623,8 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
                 cmd += ["--capmap", str(capmap)]
             if bin_override is not None:
                 cmd += ["--feijoa-bin", str(bin_override)]
+            if object_files is not None:
+                cmd += ["--object-files", str(object_files)]
             cmd.append(lib_arg if lib_arg is not None else str(d))
             env = dict(clean_env)
             if env_override:
@@ -927,6 +945,35 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         after = len(list(tmp_base.glob("feijoa-lib-core-*"))) + len(list(tmp_base.glob("feijoa-lib-stub-*")))
         assert after <= before, f"verify-lib self-test: leaked {after - before} temporary directories"
 
+        # --object-files: nothing is elaborated again, and what the files hold is still checked.
+        def elaborated(d: pathlib.Path) -> pathlib.Path:
+            objects = d.with_suffix(".objects")
+            objects.mkdir()
+            made: List[str] = []
+            for name in ["Pilot.Double", "Pilot.Own", "Lib"]:
+                subprocess.run([
+                    str(feijoa_bin), "elaborate", *made, "--write-interface", str(objects / f"{name}.fji"),
+                    "--write-core", str(objects / f"{name}.fjo"), str(d / (name.replace(".", "/") + ".fj")),
+                ], check=True)
+                made += ["--interface", str(objects / f"{name}.fji")]
+            return objects
+
+        d = mk()
+        object_lines = logged_runs(d, "object files", bin_override=logging_bin, object_files=elaborated(d))
+        assert [ln.split()[0] for ln in object_lines] == ["elaborate", "check"], object_lines
+        assert "VerifyLibAll" in object_lines[0] and object_lines[1].count("--core ") == lib_size(d) + 1, object_lines
+
+        d = mk(); objects = elaborated(d); (objects / "Pilot.Double.fjo").unlink()
+        expect_fail(d, "OBJECT_FILES", "a missing core file", needle="Pilot.Double.fjo", object_files=objects)
+        d = mk(); objects = elaborated(d); sub_file(d / "Pilot" / "Double.fj", "zero => zero", "zero => succ zero")
+        expect_fail(d, "OBJECT_FILES", "core files of an older source", needle="STALE_CORE_FILE", object_files=objects)
+        d = mk(); sub_file(d / "Pilot" / "Double.fj", ":= <i> succ (succ zero)", ":= <i> succ zero")
+        expect_fail(d, "CHECK", "a false theorem in the core files", needle="[OBJECT_FILES]", object_files=elaborated(d))
+        d = mk()
+        with (d / "Pilot" / "Own.fj").open("a", encoding="utf-8") as fh:
+            fh.write("\naxiom cheat : Path Nat zero (succ zero)\n")
+        expect_fail(d, "ASSUMPTIONS", "an axiom in the core files", object_files=elaborated(d))
+
         # --bench-module measures only the requested module(s) and rejects unknown module names
         d = mk()
         bm_out = expect_pass(d, "--bench-module measures only selected module", bench_modules=["Pilot.Double"])
@@ -951,6 +998,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--self-test", action="store_true", help="Run reason-checked positive/negative controls on fixtures")
     p.add_argument("--feijoa-bin", default=None, help="Path to compiled feijoa binary (default: $FEIJOA_BIN or .bazel/bin/bin/feijoa)")
     p.add_argument("--budget", type=float, default=None, help="Checking budget in seconds (default: $FEIJOA_LIB_BUDGET_S or 600)")
+    p.add_argument("--object-files", default=None, metavar="DIR",
+                   help="Take each module's elaboration from its object files <DIR>/<module>.fji and .fjo")
     p.add_argument("--capmap", default=None, help="Capability map path for deferral checks (default: docs/capability-map.md)")
     return p
 
@@ -985,6 +1034,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         bench_modules=args.bench_module,
         include_deferred=include_deferred,
         capmap=capmap,
+        object_files=resolve_caller_path(args.object_files, caller_cwd) if args.object_files else None,
     )
 
 

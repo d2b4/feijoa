@@ -3765,16 +3765,22 @@ def inspectV2DeclsGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSp
       let (more, globals') ← inspectV2DeclsGoals fuel mod impSpecs (gi :: globals) ds
       .ok (gs ++ more, globals')
 
+/-- The goals of one module, and the block that the goal pass makes of it. `elabV2Block` is the same
+    step of batch elaboration. -/
+def inspectV2BlockGoals (fuel : Nat) (blocks : List ElabBlock) (m : V2Module) :
+    Except V2ElabErr (List DisplayGoal × ElabBlock) := do
+  let impSpecs := m.effectiveImportSpecs
+  let imports := importClosure blocks (m.imports.map Prod.snd)
+  let globals := globalsAt blocks imports
+  checkImportSpecNames m.name globals impSpecs
+  let (gs, globals') ← inspectV2DeclsGoals fuel m.name impSpecs globals m.decls
+  .ok (gs, { name := m.name, imports, globals := globals'.take m.decls.length })
+
 def inspectV2ModulesGoalsAux (fuel : Nat) :
     List ElabBlock → List V2Module → Except V2ElabErr (List DisplayGoal)
   | _, [] => .ok []
   | blocks, m :: ms => do
-      let impSpecs := m.effectiveImportSpecs
-      let imports := importClosure blocks (m.imports.map Prod.snd)
-      let globals := globalsAt blocks imports
-      checkImportSpecNames m.name globals impSpecs
-      let (gs, globals') ← inspectV2DeclsGoals fuel m.name impSpecs globals m.decls
-      let b : ElabBlock := { name := m.name, imports, globals := globals'.take m.decls.length }
+      let (gs, b) ← inspectV2BlockGoals fuel blocks m
       let rest ← inspectV2ModulesGoalsAux fuel (b :: blocks) ms
       .ok (gs ++ rest)
 

@@ -1,0 +1,16 @@
+# 2026-12-27 — A library change elaborates each changed module once, not the whole library four times
+
+- **Why:** Bazel already elaborated each `.fj` module once and stored the result, but the tests did not use it. After any change to `lib/`, the library gate and `[#414]` in `tests/boundaries.sh` elaborated all of `lib/` from source four times, about 50 s each.
+- **Library gate:** `//:library_gate_test` passes the stored core files to `verify_lib.py` with the new option `--object-files`. The matcher and the kernel still run on every module, and `feijoa` refuses a core file that was not made from the source in front of it. `scripts/verify-lib.sh` still works from source by default, and `verify-cold.yml` runs it so every week.
+- **`[#414]`:** building an `fj_module` now also runs `fj-goals` ([tools/FjGoals.lean](../../tools/FjGoals.lean)), which runs the goal pass of `check --goals` on that one module. The pass must accept the module, find no goal, and give importers the same interface file as `feijoa elaborate`. Since the interfaces agree for every module, a pass over a module with all its imports sees the same as these separate runs. For this, the step for one module became a function of its own in `Elab.lean`, `inspectV2BlockGoals`.
+- **What `tests/goal_parity.py` still does:** it compares the exit codes of the two commands on the examples, except `LinarithCorpus` (40 s), and tests that `fj-goals` rejects what it should. No run compares the two commands on the whole library in one load any more.
+- **Run time** on a 4-core cloud worker:
+
+  | Test | Before | After |
+  | --- | ---: | ---: |
+  | `//:library_gate_test` | 53 s | 8 s |
+  | `//:boundaries_library_test` | 100 s | 16 s |
+
+  Elaborating, checking and comparing all 136 modules from nothing takes 78 s. After an edit, only the changed module and those that import it run again.
+- **Negative controls:** with the goal pass changed so that it no longer retries a declaration as `check` does (`elabWithSameHeadFallback`), the build fails on `Numbers.CutsBoxDecide`. The self-test of the library gate has five new runs: a missing core file, core files of an older source, a false theorem and an axiom in the core files are each refused for that reason, and a good run elaborates no library module.
+- **Replay:** `bash scripts/bazel.sh test //:library_gate_test //:library_gate_self_test //:boundaries_library_test //lib/... //examples/...`

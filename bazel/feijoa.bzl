@@ -60,8 +60,24 @@ def _fj_module_impl(ctx):
         mnemonic = "FeijoaCheck",
         progress_message = "Checking " + module,
     )
+
+    # `check --goals` agrees with the elaboration above. Building the target runs this too, and nothing
+    # waits for it.
+    goals = ctx.actions.declare_file(module + ".goals")
+    args = ctx.actions.args()
+    args.add_all([goals, ctx.file.src, interface])
+    args.add_all(imported)
+    ctx.actions.run(
+        executable = ctx.executable._goals,
+        arguments = [args],
+        inputs = depset([ctx.file.src, interface], transitive = [imported]),
+        outputs = [goals],
+        mnemonic = "FeijoaGoals",
+        progress_message = "Checking the goal pass on " + module,
+    )
     return [
         DefaultInfo(files = depset([report])),
+        OutputGroupInfo(_validation = depset([goals])),
         FjInfo(
             cores = cores,
             interfaces = depset([interface], transitive = [imported]),
@@ -92,6 +108,7 @@ module that rests on one says so. `fj_modules` declares these targets from the i
         "src": attr.label(allow_single_file = [".fj"], mandatory = True),
         "_check": attr.label(cfg = "target", default = "//:fj-check", executable = True),
         "_feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
+        "_goals": attr.label(cfg = "target", default = "//:fj-goals", executable = True),
     },
 )
 

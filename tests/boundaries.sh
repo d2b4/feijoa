@@ -306,10 +306,10 @@ assert ld("GBad.batch.json")["code"] == "NON_STRUCTURAL_RECURSION", ld("GBad.bat
 assert ld("GBad.goals.json")["code"] == "NON_STRUCTURAL_RECURSION", ld("GBad.goals.json")
 PY
 
-echo "  -> [#414] check and check --goals exit alike on every corpus module, and an accepted file has no goal"
+echo "  -> [#414] check and check --goals exit alike on the examples, an accepted file has no goal, and fj-goals finds a difference"
 # Reads lib/.
 # What this covers, and its negative controls: tests/goal_parity.py.
-python3 tests/goal_parity.py "$feijoa_bin" "$scratch" || fail "#414: check and check --goals disagree on the corpus"
+python3 tests/goal_parity.py "$feijoa_bin" "$FEIJOA_BUILD/bin/fj-goals" "$scratch" || fail "#414: check and check --goals disagree"
 
 echo "  -> [#93] A character outside the BMP reaches the LSP intact: the same diagnostic as batch check"
 # The agent tools send JSON with Python's default ensure_ascii, so U+1D53D travels as the

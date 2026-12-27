@@ -90,7 +90,7 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 
 **A core file that is out of date is refused.** The matcher cannot notice every old core file. It does not compare a theorem's proof, or the body of an opaque definition, with the source, and it does not settle every term that an author left out ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225)). Without the digests, `check --core` would accept a source whose proof had been broken since the core file was made. So the check compares the recorded digest of the source with the source, and the recorded digest of each import's interface file with the one in that import's own core file.
 
-**Checking from source stays the default.** `feijoa check` reads no object file unless an option asks for it, and `scripts/verify.sh` and the library gate keep using it that way.
+**Checking from source stays the default.** `feijoa check` reads no object file unless an option asks for it. The library gate asks for it in Bazel, where the core files already exist, and the matcher and the kernel then run on every module as they do from source. The weekly [`verify-cold.yml`](../../.github/workflows/verify-cold.yml) still runs that gate from source.
 
 ## The file format
 
