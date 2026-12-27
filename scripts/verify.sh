@@ -3,6 +3,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Bazel makes the build under test, unless Lake has left one here. scripts/verify-bazel.sh sets the
+# variable and calls this script again.
+if [[ -z "${FEIJOA_BAZEL_ROOT:-}" && ! -e .lake && ! -L .lake ]]; then
+  exec bash scripts/verify-bazel.sh
+fi
+
 echo "==> [1/7] Checking Lean toolchain matches lean-toolchain"
 expected_tc=$(tr -d '[:space:]' < lean-toolchain)
 expected_ver="${expected_tc##*:v}"

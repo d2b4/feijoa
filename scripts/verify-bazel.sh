@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Runs scripts/verify.sh, unchanged, on a Bazel build: the same gates, with Lake absent.
+# Builds with Bazel and runs the gates of scripts/verify.sh on the result, with Lake absent.
+# scripts/verify.sh starts this by itself in a checkout that has no .lake.
 #
 # The gates look for the build in .lake/build and call `lake`. So this builds with Bazel, links the
 # result into a .lake of its own, and puts bazel/lake/lake first on the PATH. It refuses to run where
 # Lake has a build, because it could not tell the two apart; use a separate worktree there.
-#
-# Lake's own run stays the check before a merge (docs/testing.md §4).
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -49,4 +48,3 @@ ln -s "$root/bazel/lake/lake" "$scratch/lake"
 export PATH="$scratch:$PATH"
 
 bash scripts/verify.sh
-echo "The build under test was made by Bazel."

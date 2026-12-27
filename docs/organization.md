@@ -63,7 +63,7 @@ feijoa/
 ├── PLAN.md                    # Phases, critical path, milestones, risk register
 ├── README.md                  # Front door: vision summary, quickstart, doc index
 ├── lakefile.toml              # Pinned Lake targets (Feijoa, FeijoaAudit, FeijoaCost, feijoa, feijoa-audit, FeijoaTests)
-├── MODULE.bazel, BUILD.bazel  # Prototype Bazel build beside Lake (bazel/README.md); bazel.yml runs it weekly, and verify-bazel.yml on main during the trial
+├── MODULE.bazel, BUILD.bazel  # Bazel build (bazel/README.md); the check before a merge uses it
 ├── bazel/                     # Its Lean rules (lean/) and rules that check and extract .fj modules (feijoa.bzl)
 ├── lean-toolchain             # Pinned Lean release (leanprover/lean4:v4.36.0)
 ├── Main.lean                  # Thin IO wrapper over Feijoa.LSP.IO / Feijoa.CLI.Defs
@@ -88,7 +88,7 @@ feijoa/
 ├── scripts/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
 │   ├── bazel.sh               # Downloads and runs the Bazel that .bazelversion pins
-│   ├── verify-bazel.sh        # Runs verify.sh, unchanged, on a Bazel build (trial)
+│   ├── verify-bazel.sh        # Builds with Bazel for verify.sh, which starts it
 │   ├── compare-lake-bazel.py  # Compares the compiled files of a Lake build and a Bazel build
 │   ├── prune-build.py         # Drops build outputs of deleted modules from a restored build (GitHub Actions)
 │   ├── verify_lib.py          # Library gate implementation (verify-lib.sh is a thin shim)

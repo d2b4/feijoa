@@ -1,6 +1,6 @@
 # Bazel build (prototype)
 
-This builds everything that Lake builds, from the same sources, with rules written for this repository. Lake stays the supported build and decides every merge. The owner has chosen to move to Bazel in steps; [scripts/verify-bazel.sh](../scripts/verify-bazel.sh) runs all of `scripts/verify.sh` on a Bazel build as a trial ([how](#running-verifysh-on-a-bazel-build)). The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
+This builds everything that Lake builds, from the same sources, with rules written for this repository. The check before a merge, `scripts/verify.sh`, runs on a Bazel build ([how](#running-verifysh-on-a-bazel-build)). The owner has decided to remove Lake, and only the cloud workers still build with it. The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
 
 ## Use
 
@@ -31,16 +31,16 @@ Set it before the first build and leave it: adding or removing it later rebuilds
 ## Running verify.sh on a Bazel build
 
 ```sh
-bash scripts/verify-bazel.sh   # in a checkout or worktree with no .lake
+bash scripts/verify.sh   # in a checkout or worktree with no .lake
 ```
 
-This builds with Bazel and then runs `scripts/verify.sh` as it stands. The gates expect a build in `.lake` and call `lake`, so the script links Bazel's outputs into a temporary `.lake` and puts [lake/lake](lake/lake) on the `PATH`. That stand-in has Bazel build what a gate asks Lake to build, and it fails on any Lake command that it does not know. [verify-bazel.yml](../.github/workflows/verify-bazel.yml) runs this on `main` after a merge, for about 10 merges, and compares the compiled files with Lake's ([compare-lake-bazel.py](../scripts/compare-lake-bazel.py)).
+Where there is no `.lake`, `scripts/verify.sh` starts [scripts/verify-bazel.sh](../scripts/verify-bazel.sh), which builds with Bazel and calls it again. The gates expect a build in `.lake` and call `lake`, so that script links Bazel's outputs into a temporary `.lake` and puts [lake/lake](lake/lake) on the `PATH`. That stand-in has Bazel build what a gate asks Lake to build, and it fails on any Lake command that it does not know.
 
 Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bin`. Bazel leaves out of `.bazel/bin` the files that it only found in a cache, and keeps there the outputs of deleted sources.
 
 ## Shared cache
 
-[cache/relay.py](cache/relay.py) lets CI and cloud workers share finished steps through S3. Runs of [bazel.yml](../.github/workflows/bazel.yml) and [verify-bazel.yml](../.github/workflows/verify-bazel.yml) on `main` fill it, and runs on any branch read it. S3 deletes a result 30 days after it was written, so the weekly run of `bazel.yml` reads nothing and writes everything again. `scripts/bazel.sh` starts it when `FEIJOA_CACHE` is set:
+[cache/relay.py](cache/relay.py) lets CI and cloud workers share finished steps through S3. Runs of [bazel.yml](../.github/workflows/bazel.yml) on `main` fill it, and runs on any branch read it. S3 deletes a result 30 days after it was written, so its weekly run reads nothing and writes everything again. `scripts/bazel.sh` starts it when `FEIJOA_CACHE` is set:
 
 ```sh
 FEIJOA_CACHE=worker bash scripts/bazel.sh test --remote_download_outputs=minimal //...
@@ -53,7 +53,7 @@ FEIJOA_CACHE=worker bash scripts/bazel.sh test --remote_download_outputs=minimal
 | `read` | what CI on `main` built | nothing |
 | unset | nothing: the command runs unchanged | nothing |
 
-Before a merge, `verify.yml` must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits. Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
+`verify.yml`, the check before a merge, must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits. Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
 
 The [design](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) in `danblick` has the reasons, the measurements and the AWS setup.
 
