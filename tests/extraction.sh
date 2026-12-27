@@ -3,10 +3,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Without a build in .lake, Bazel builds what this needs and runs this script again on it.
-if [[ "${1:-}" != "--list" && ! -e .lake && ! -L .lake ]]; then
+# Bazel builds what this needs and runs this script again on it (bazel/gate_test.sh). It sets
+# TEST_SRCDIR for every test.
+if [[ "${1:-}" != "--list" && -z "${TEST_SRCDIR:-}" ]]; then
   if [[ -n "${FEIJOA_BIN_OVERRIDE:-}" ]]; then
-    echo "ERROR: FEIJOA_BIN_OVERRIDE needs a build in .lake; without one this tests the program that Bazel builds" >&2
+    echo "ERROR: this tests the program that Bazel builds, not FEIJOA_BIN_OVERRIDE" >&2
     exit 2
   fi
   exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:extraction_test
@@ -66,16 +67,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-feijoa_bin="${FEIJOA_BIN_OVERRIDE:-$PWD/.lake/build/bin/feijoa}"
-if [[ "${FEIJOA_SKIP_BUILD:-0}" == "1" ]]; then
-  if [[ ! -x "$feijoa_bin" ]]; then
-    echo "ERROR: FEIJOA_SKIP_BUILD=1 but $feijoa_bin is not executable" >&2
-    exit 2
-  fi
-else
-  lake build feijoa:exe Feijoa.Extract
-fi
-lean_path=$(lake env sh -c 'printf "%s" "$LEAN_PATH"')
+feijoa_bin="$PWD/.bazel/bin/bin/feijoa"
+lean_path=${FEIJOA_BUILD:?set by bazel/gate_test.sh}
 jobs=$(nproc 2>/dev/null || echo 4)
 
 run_lean() {
@@ -943,7 +936,7 @@ if [[ "$rc_io_root" -ne 2 || "$rc_io_imp" -ne 2 ]]; then
   echo "ERROR: expected exit 2 for root/import directory I/O errors, got $rc_io_root / $rc_io_imp" >&2
   exit 1
 fi
-python3 - "$scratch/io_root_dir.json" "$scratch/io_imp_dir.json" ".lake/build/bin/feijoa" "$scratch" <<'PY'
+python3 - "$scratch/io_root_dir.json" "$scratch/io_imp_dir.json" ".bazel/bin/bin/feijoa" "$scratch" <<'PY'
 import json, os, subprocess, sys
 for path, needle in [(sys.argv[1], "D.fj"), (sys.argv[2], "D.fj")]:
     with open(path) as f:
@@ -2228,7 +2221,7 @@ if [[ "$rc_lsp_bad" -ne 2 ]]; then
   exit 1
 fi
 
-python3 - "$(pwd)/.lake/build/bin/feijoa" "$(pwd)/examples/v2" "$scratch" <<'PY'
+python3 - "$(pwd)/.bazel/bin/bin/feijoa" "$(pwd)/examples/v2" "$scratch" <<'PY'
 import json
 import os
 import subprocess
@@ -2632,7 +2625,7 @@ compile_native_parallel "$scratch" \
 )
 
 echo "  -> Testing Issue #18 FastSubst extraction scaling (24-arg type family & 24-arg erased polymorphism)"
-python3 - "$scratch" ".lake/build/bin/feijoa" <<'PY'
+python3 - "$scratch" ".bazel/bin/bin/feijoa" <<'PY'
 import json, pathlib, subprocess, sys, time
 
 scratch = pathlib.Path(sys.argv[1])
@@ -2881,6 +2874,21 @@ compile_native_parallel "$scratch" "${num_bins[@]}"
     fi
   done
 )
+
+echo "  -> The gcd and prime_above of examples/v2/Primes.fj, whose specifications are proved over lib/, run natively and under --run"
+run_cmds_parallel \
+  "'$feijoa_bin' extract --root lib examples/v2/Primes.fj --entry V2.Primes.gcd --output '$scratch/primes_gcd.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Primes.fj --entry V2.Primes.prime_above --output '$scratch/primes_prime_above.lean'"
+compile_native_parallel "$scratch" primes_gcd:primes_gcd.lean primes_prime_above:primes_prime_above.lean
+# 8! + 1 = 40321 = 61 * 661 and 5! + 1 = 121 = 11 * 11, so the results are not the next primes, 11 and 7.
+for row in 'gcd|[1071,462]|21' 'gcd|[0,7]|7' 'prime_above|[0]|2' 'prime_above|[5]|11' 'prime_above|[8]|61'; do
+  entry=${row%%|*}; rest=${row#*|}; input=${rest%%|*}; expected=${rest#*|}
+  got="$("$scratch/primes_$entry" "$input") $("$feijoa_bin" extract --root lib examples/v2/Primes.fj --entry "V2.Primes.$entry" --run "$input")"
+  if [[ "$got" != "$expected $expected" ]]; then
+    echo "ERROR: $entry on $input gave '$got' (native, --run); expected $expected" >&2
+    exit 1
+  fi
+done
 
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'

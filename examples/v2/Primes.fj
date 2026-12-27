@@ -1,0 +1,115 @@
+-- Two programs over the library's number theory, to extract and run: the greatest common divisor, and
+-- a prime above a given number. `prime_above n` is the least divisor from 2 on of `n! + 1`, Euclid's
+-- construction. The library's `prime_gt` (Combinatorics/InfinitePrimes) computes such a prime too, but
+-- it carries proofs that contain transports, which extraction refuses. So the program here handles
+-- numbers only, and `prime_above_spec` proves that its result is prime and larger than `n`.
+
+module V2.Primes
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Combinatorics.NatDivides
+import Combinatorics.NatDivModLaws
+import Combinatorics.NatGcd
+import Combinatorics.NatPrime
+import Combinatorics.PrimeDividesPrime
+import Combinatorics.Factorial
+
+-- 1. Greatest common divisor
+
+def gcd (n m : Nat) : Nat := nat_gcd n m
+
+theorem gcd_divides (n m : Nat) : NatDivides (gcd n m) n * NatDivides (gcd n m) m :=
+  nat_divides_l_gcd n m
+
+theorem gcd_greatest (n m p : Nat) (h1 : NatDivides p n) (h2 : NatDivides p m) : NatDivides p (gcd n m) :=
+  nat_divides_r_gcd n m p h1 h2
+
+-- 2. The least divisor from 2 on
+
+-- The first of `d, d + 1, ..., d + f` that divides `n`, or `d + f` if none of the others does.
+def least_divisor (f d n : Nat) : Nat :=
+  match f with
+  | zero => d
+  | succ f0 =>
+      match nat_mod n d with
+      | zero => d
+      | succ r => least_divisor f0 (succ d) n
+      end
+  end
+
+-- `p` is the least divisor of `n` that is at least 2.
+def IsLeastDivisor (n p : Nat) : U 0 :=
+  (lt 1 p * NatDivides p n) * (Pi (m : Nat) -> lt 1 m -> NatDivides m n -> leq p m)
+
+theorem least_divisor_spec (n f : Nat) : Pi (d : Nat) -> add f d = n -> lt 1 d ->
+    (Pi (m : Nat) -> lt 1 m -> NatDivides m n -> leq d m) -> IsLeastDivisor n (least_divisor f d n) :=
+  match f with
+  | zero => fun d e h1 low =>
+      ((h1, transport (fun (t : Nat) => NatDivides d t) e (nat_divides_refl d)), low)
+  | succ f0 => fun d e h1 low =>
+      let step : Pi (r : Nat) -> nat_mod n d = r ->
+          IsLeastDivisor n (match r with | zero => d | succ r0 => least_divisor f0 (succ d) n end) :=
+        fun r =>
+          match r with
+          | zero => fun p => ((h1, fst (nat_mod_iff_divides n d) p), low)
+          | succ r0 => fun p =>
+              least_divisor_spec n f0 (succ d) (trans (nat_add_succ_r f0 d) e) (leq_succ_r 2 d h1)
+                (fun m hm dm =>
+                  match leq_lt_or_eq d m (low m hm dm) with
+                  | inl l => l
+                  | inr q =>
+                      emptyRec _ (neq_nat_zero_succ r0
+                        (trans (sym (nat_mod_divides n d
+                                 (transport (fun (t : Nat) => NatDivides t n) (sym q) dm))) p))
+                  end)
+          end in
+      step (nat_mod n d) (<i> nat_mod n d)
+  end
+
+-- The least divisor from 2 on is prime: a divisor of it divides `n` too.
+theorem isprime_least_divisor (n p : Nat) (h : IsLeastDivisor n p) : IsPrime p :=
+  IsPrime_mk (fst (fst h))
+    (fun m =>
+      match m with
+      | zero => fun d0 => emptyRec _ (gt_zero_divides zero p d0 (leq_succ_l 1 p (fst (fst h))))
+      | succ m0 =>
+          match m0 with
+          | zero => fun d0 => inl (<i> 1)
+          | succ m1 => fun d0 =>
+              inr (leq_antisym (succ (succ m1)) p
+                (leq_divides (succ (succ m1)) p (leq_succ_l 1 p (fst (fst h))) d0)
+                (snd h (succ (succ m1)) tt (nat_divides_trans d0 (snd (fst h)))))
+          end
+      end)
+
+-- 3. A prime above a number
+
+def prime_above (n : Nat) : Nat := least_divisor (pred (factorial n)) 2 (succ (factorial n))
+
+theorem pred_add_two (k : Nat) : lt zero k -> add (pred k) 2 = succ k :=
+  match k with
+  | zero => fun h => emptyRec _ h
+  | succ k0 => fun h => nat_add_comm k0 2
+  end
+
+theorem prime_above_spec (n : Nat) : IsPrime (prime_above n) * lt n (prime_above n) :=
+  let s : IsLeastDivisor (succ (factorial n)) (prime_above n) :=
+    least_divisor_spec (succ (factorial n)) (pred (factorial n)) 2
+      (pred_add_two (factorial n) (lt_zero_factorial n)) tt (fun m hm dm => hm) in
+  let H : IsPrime (prime_above n) := isprime_least_divisor (succ (factorial n)) (prime_above n) s in
+  (H,
+   match leq_dichotomy (prime_above n) n with
+   | inl l =>
+       emptyRec _ (prime_not_divides_one (prime_above n, H)
+         (nat_divides_add_l (prime_above n) 1 (factorial n)
+           (nat_divides_factorial_factor (prime_above n) n (lt_zero_prime (prime_above n, H)) l)
+           (snd (fst s))))
+   | inr l => l
+   end)
+
+-- 4. Examples
+
+theorem gcd_48_36 : gcd 48 36 = 12 := <i> 12
+
+theorem prime_above_4 : prime_above 4 = 5 := <i> 5

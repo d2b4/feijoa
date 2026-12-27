@@ -23,10 +23,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Without a build in .lake, Bazel builds what this needs and runs this script again on it.
-if [[ "${1:-}" != "--list" && ! -e .lake && ! -L .lake ]]; then
+# Bazel builds what this needs and runs this script again on it (bazel/gate_test.sh). It sets
+# TEST_SRCDIR for every test.
+if [[ "${1:-}" != "--list" && -z "${TEST_SRCDIR:-}" ]]; then
   if [[ -n "${FEIJOA_BIN_OVERRIDE:-}" ]]; then
-    echo "ERROR: FEIJOA_BIN_OVERRIDE needs a build in .lake; without one this tests the program that Bazel builds" >&2
+    echo "ERROR: this tests the program that Bazel builds, not FEIJOA_BIN_OVERRIDE" >&2
     exit 2
   fi
   exec bash scripts/bazel.sh test --test_output=streamed "${@/#/--test_arg=}" //:boundaries_test
@@ -72,15 +73,7 @@ PY
 fi
 
 # BOUNDARIES_SLICE_PREAMBLE_START
-feijoa_bin="${FEIJOA_BIN_OVERRIDE:-$PWD/.lake/build/bin/feijoa}"
-if [[ "${FEIJOA_SKIP_BUILD:-0}" == "1" ]]; then
-  if [[ ! -x "$feijoa_bin" ]]; then
-    echo "ERROR: FEIJOA_SKIP_BUILD=1 but $feijoa_bin is not executable" >&2
-    exit 2
-  fi
-else
-  lake build feijoa:exe
-fi
+feijoa_bin="$PWD/.bazel/bin/bin/feijoa"
 scratch=$(mktemp -d)
 ctl_socks=()
 cleanup() {
@@ -114,8 +107,8 @@ bfilter_err=$(bash tests/boundaries.sh --filter "__no_such_section__" 2>&1)
 bfilter_rc=$?
 efilter_err=$(bash tests/extraction.sh --filter "__no_such_section__" 2>&1)
 efilter_rc=$?
-skip_err=$(FEIJOA_SKIP_BUILD=1 FEIJOA_BIN_OVERRIDE="$scratch/missing_feijoa" bash tests/extraction.sh --filter "F-5" 2>&1)
-skip_rc=$?
+override_err=$(env -u TEST_SRCDIR FEIJOA_BIN_OVERRIDE=/bin/true bash tests/extraction.sh --filter "F-5" 2>&1)
+override_rc=$?
 set -e
 [[ "$filter_rc" -eq 2 && "$filter_err" == *"matched 0 templates"* ]] || \
   fail "expected exit 2 ('matched 0 templates') from alpha_invariance.py --filter on unknown label, got rc=$filter_rc: $filter_err"
@@ -123,8 +116,8 @@ set -e
   fail "expected exit 2 ('matched 0 boundary sections') from boundaries.sh --filter on unknown label, got rc=$bfilter_rc: $bfilter_err"
 [[ "$efilter_rc" -eq 2 && "$efilter_err" == *"matched 0 extraction sections"* ]] || \
   fail "expected exit 2 ('matched 0 extraction sections') from extraction.sh --filter on unknown label, got rc=$efilter_rc: $efilter_err"
-[[ "$skip_rc" -eq 2 && "$skip_err" == *"FEIJOA_SKIP_BUILD=1"* ]] || \
-  fail "expected exit 2 from FEIJOA_SKIP_BUILD=1 with missing binary, got rc=$skip_rc: $skip_err"
+[[ "$override_rc" -eq 2 && "$override_err" == *"not FEIJOA_BIN_OVERRIDE"* ]] || \
+  fail "expected exit 2 from extraction.sh with FEIJOA_BIN_OVERRIDE, got rc=$override_rc: $override_err"
 
 echo "  -> [D4] NAME_CAPTURE is reported, with exit 1, when a dependent capture cannot be avoided"
 mkdir -p "$scratch/cap"
