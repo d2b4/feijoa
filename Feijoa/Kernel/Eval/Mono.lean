@@ -54,6 +54,26 @@ theorem synthNeutralTyWith_mono {d n : Nat} {w₁ w₂ : Ty d n → CheckOutcome
   | .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _ | .cQuot _ _
   | .inlP _ | .inrP _ | .glueP _ _ _ _ | .cPushout _ _ _ _ _ => .refl _
 
+theorem whnfFacesWith_mono {d n : Nat} {w₁ w₂ : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
+    (hw : ∀ Φ t, OutcomeLe (w₁ Φ t) (w₂ Φ t)) (k : DataKind) (Φ₀ Φ : FaceCtx d)
+    (u u' : Tm d n) :
+    ∀ (φ : Cof d), OutcomeLe (whnfFacesWith w₁ k Φ₀ Φ u u' φ) (whnfFacesWith w₂ k Φ₀ Φ u u' φ)
+  | .cor φ1 φ2 =>
+      .ite (whnfFacesWith_mono hw k Φ₀ Φ u u' φ2) <| .ite (whnfFacesWith_mono hw k Φ₀ Φ u u' φ1) <|
+        (whnfFacesWith_mono hw k Φ₀ Φ u u' φ1).bind fun
+          | none => .refl _
+          | some _ => (whnfFacesWith_mono hw k Φ₀ Φ u u' φ2).bind fun _ => .refl _
+  | .ceq _ _ | .cand _ _ | .call _ => .ite ((hw _ _).bind fun _ => .refl _) (.refl _)
+
+/-- `whnfSideWith` is monotone in its normalizer. -/
+theorem whnfSideWith_mono {d n : Nat} {w₁ w₂ : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
+    (hw : ∀ Φ t, OutcomeLe (w₁ Φ t) (w₂ Φ t)) (k : DataKind) (Φ : FaceCtx d) (u : Tm d n)
+    (φ : Cof d) : OutcomeLe (whnfSideWith w₁ k Φ u φ) (whnfSideWith w₂ k Φ u φ) :=
+  (hw _ _).bind fun _ => by
+    split
+    · exact .ite (.refl _) ((whnfFacesWith_mono hw k _ Φ u _ _).bind fun _ => .refl _)
+    · exact .refl _
+
 theorem whnf_mono (S : Sig) :
     ∀ (f₁ : Nat) {f₂ : Nat}, f₁ ≤ f₂ →
       (∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n),
@@ -272,10 +292,10 @@ theorem whnf_mono (S : Sig) :
                 refine (ihTm true Φ Γ b).bind fun b' => ?_
                 split
                 · refine .ite (ihTm u Φ Γ _) ?_
-                  refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
+                  refine (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
                   split <;> first | exact ihTm u Φ Γ _ | exact hfb
                 · refine .ite (ihTm u Φ Γ _) ?_
-                  refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
+                  refine (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
                   split <;> first | exact ihTm u Φ Γ _ | exact hfb
                 · exact hfb
             | .list A0 =>
@@ -290,10 +310,10 @@ theorem whnf_mono (S : Sig) :
                 refine (ihTm true Φ Γ b).bind fun b' => ?_
                 split
                 · refine .ite (.refl _) ?_
-                  refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
+                  refine (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
                   split <;> first | exact .refl _ | exact hfb
                 · refine .ite (ihTm u Φ Γ _) ?_
-                  refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
+                  refine (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
                   split <;> first | exact ihTm u Φ Γ _ | exact hfb
                 · exact hfb
         | .fhcom A r r' φ t1 b =>
@@ -303,34 +323,34 @@ theorem whnf_mono (S : Sig) :
             · refine (ihTm true Φ Γ b).bind fun b' => ?_
               split
               · refine .ite (.refl _) ?_
-                exact (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun _ => .refl _
+                exact (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun _ => .refl _
               · refine .ite (.refl _) ?_
-                exact (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun _ => .refl _
+                exact (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun _ => .refl _
               · exact .refl _
             · refine (ihTm true Φ Γ b).bind fun b' => ?_
               refine .ite (.refl _) ?_
               split
               · refine .ite (.refl _) ?_
-                exact (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun _ => .refl _
+                exact (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun _ => .refl _
               · refine .ite (ihTm u Φ Γ _) ?_
-                refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
+                refine (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
                 split <;> first | exact ihTm u Φ Γ _ | exact .refl _
               · exact .refl _
             · refine (ihTm true Φ Γ b).bind fun b' => ?_
               split
               · refine .ite (ihTm u Φ Γ _) ?_
-                refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
+                refine (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
                 split <;> first | exact ihTm u Φ Γ _ | exact .refl _
               · refine .ite (ihTm u Φ Γ _) ?_
-                refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
+                refine (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
                 split <;> first | exact ihTm u Φ Γ _ | exact .refl _
               · exact .refl _
             · refine (ihTm true Φ Γ b).bind fun b' => ?_
               split
               · refine .ite (.refl _) ?_
-                exact (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun _ => .refl _
+                exact (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun _ => .refl _
               · refine .ite (ihTm u Φ Γ _) ?_
-                refine (ihTm true (φ.dshiftFast :: Φ.dshiftFast) Γ.dshiftFast t1).bind fun u' => ?_
+                refine (whnfSideWith_mono (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
                 split <;> first | exact ihTm u Φ Γ _ | exact .refl _
               · exact .refl _
             · exact .refl _

@@ -63,6 +63,8 @@ EMPTY = hashlib.sha256().hexdigest()
 TIMEOUT = 30  # seconds without progress on one request
 MAX_FAILURES = 5  # in a row; after that the network is not tried again
 CHUNK = 1 << 18
+MIN_JOBS = 16  # steps that Bazel handles at once, most of them downloads
+MIN_JOBS_LINKED = 64  # the same with the storage API: the more steps, the more files share a request
 BATCH = 100  # files in one request to the storage API, each in up to two areas
 LARGEST = 500_000_000  # bytes in one upload that the storage API accepts
 WAITS = [0.5, 1, 2]  # seconds before asking the storage API again
@@ -427,11 +429,10 @@ class Server(ThreadingHTTPServer):
 
 
 def bazel_flags(port, write, linked=False):
-    flags = [f"--remote_cache=http://127.0.0.1:{port}"]
-    if linked:
-        # Bazel looks up one step per job. With more jobs, more files share a request to the storage API.
-        # It still runs only as many steps at once as this machine has room for.
-        flags.append("--jobs=64")
+    # A download takes one of Bazel's jobs, of which there are otherwise as many as cores: two on GitHub.
+    # What runs here is still limited by the machine's cores and memory.
+    jobs = max(MIN_JOBS_LINKED if linked else MIN_JOBS, os.cpu_count() or 1)
+    flags = [f"--remote_cache=http://127.0.0.1:{port}", f"--jobs={jobs}"]
     if not write:
         flags.append("--remote_upload_local_results=false")
     return flags

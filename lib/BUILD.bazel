@@ -14,6 +14,6 @@ fj_modules(
 # For the scripts of tests/, which read these files as they are.
 filegroup(
     name = "srcs",
-    srcs = glob(["**"]),
+    srcs = glob(["**/*.fj"]),
     visibility = ["//visibility:public"],
 )

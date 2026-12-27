@@ -27,6 +27,7 @@ lean_modules(
             "Feijoa.Model.Interp.Main",
             "Feijoa.Rules.Inversion.CtxCong",
             "Feijoa.Rules.Inversion.Presup",
+            "Feijoa.Rules.Stability.CMap",
             "Feijoa.Rules.Stability.DSubst",
             "Feijoa.Rules.Stability.LSubst",
             "Feijoa.Rules.Stability.TRen",

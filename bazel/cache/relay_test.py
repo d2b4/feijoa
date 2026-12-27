@@ -13,6 +13,7 @@ import threading
 import time
 import unittest
 import unittest.mock
+import unittest.mock
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -468,10 +469,21 @@ class CommandTest(unittest.TestCase):
             with self.subTest(url), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(relay.main([sys.executable, "-c", "", "test"], env), 2)
 
-    def test_more_steps_are_looked_up_together_with_the_storage_api(self):
+    def test_bazel_gets_more_jobs_than_a_small_machine_has_cores(self):
+        for cores, linked, jobs in (
+            (2, False, 16), (None, False, 16), (96, False, 96),
+            (2, True, 64), (None, True, 64), (96, True, 96),
+        ):
+            with self.subTest(cores=cores, linked=linked), unittest.mock.patch("os.cpu_count", return_value=cores):
+                flags = relay.bazel_flags(1, write=False, linked=linked)
+                self.assertEqual([flag for flag in flags if flag.startswith("--jobs=")], [f"--jobs={jobs}"])
+        # Bazel takes the last `--jobs`, so the user's must come after the relay's.
+        command = relay.with_flags(["bazel", "build", "--jobs=2", "//:x"], relay.bazel_flags(1, write=False))
+        self.assertEqual([word for word in command if word.startswith("--jobs=")][-1], "--jobs=2")
+        # The address of the storage API is what asks for the larger number.
         check = "import sys; sys.exit('--jobs=64' not in sys.argv)"
         env = {"FEIJOA_CACHE": "worker"}
-        with contextlib.redirect_stderr(io.StringIO()):
+        with contextlib.redirect_stderr(io.StringIO()), unittest.mock.patch("os.cpu_count", return_value=2):
             self.assertEqual(relay.main([sys.executable, "-c", check, "test"], env), 1)
             env["DANBLICK_STORAGE_API_URL"] = "https://api.example/"
             self.assertEqual(relay.main([sys.executable, "-c", check, "test"], env), 0)
