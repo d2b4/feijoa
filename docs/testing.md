@@ -139,3 +139,24 @@ Each checking pipeline keeps kernel-checked witnesses, marked `Kernel-checked wi
 | Extraction, `extractToIR` | `FeijoaTests/Extract.lean` (untouched by #54, all `rfl`) | live cubical operation, `FeijoaTests/Negative.lean`; non-data export type, `FeijoaTests/F5.lean` |
 
 Comparisons whose types have no `DecidableEq` (codec results, `F0` boundary errors, some extraction errors) cannot be `#guard`ed and stay `rfl`; they are cheap. A `#guard` fails the build when its expression is not `true`.
+
+## 7. Compare statements with an earlier version
+
+This lists what a branch changes in the statements of the library and the examples: declarations removed, statements and definitions changed, and the theorems whose text is the same but which rest on a changed definition. [Reviewing changed statements](design/statement-changes.md) says why that matters and [AGENTS.md](../AGENTS.md#changed-statements) when to run it. From the repository root:
+
+```sh
+work=$(mktemp -d)
+git worktree add --detach "$work/base" "$(git merge-base origin/main HEAD)"
+lake build feijoa && (cd "$work/base" && lake build feijoa)
+core() {   # core <checkout> <directory for its core>
+  (cd "$1" && for f in lib/Lib.fj examples/*.fj examples/v2/*.fj; do
+    .lake/build/bin/feijoa check --root lib --emit-v1-dir "$2" "$f" > /dev/null || echo "not accepted: $f" >&2
+  done)
+}
+core "$work/base" "$work/core-base" & core "$PWD" "$work/core-head" & wait
+python3 docs/experiments/statement-changes/compare_core.py "$work/core-base" "$work/core-head"
+diff -r "$work/core-base" "$work/core-head"   # the old and new text, proofs included
+git worktree remove --force "$work/base" && rm -r "$work"
+```
+
+If the branch changes nothing that `feijoa` is built from, skip the second build and copy `.lake/build/bin/feijoa` into the same place in the base. Printing the core takes about a minute for each version, and both run at once. A file that is not accepted is missing from the comparison, so fix it first. The list can name a theorem too many, because the script matches names as text.

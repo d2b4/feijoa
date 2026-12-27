@@ -440,6 +440,12 @@ The Lean developers. Lean 4.36.0 source: `Lean/CompactedRegion.lean`, `Lean/Envi
 
 How Lean stores checked modules in `.olean` files and loads them, and how `leanchecker` checks them again ([object files](design/object-files.md)). Read: the first file in full, the parts of the second that write a module, the start of the third, and the last in full.
 
+### Lean comparator
+
+Henrik Böving and the Lean developers. *Comparator.* Source repository at commit `865edc1`, and the command `lake comparator` of Lean 4.36.0, into which it was merged. [GitHub](https://github.com/leanprover/comparator/tree/865edc14486c3388e9225daa971da8e157488c3e)
+
+Judges a proof against a trusted statement: every declaration that the statement uses, directly or through others, must be the same in both versions ([reviewing changed statements](design/statement-changes.md)). Read: the README, the comparison code in `Comparator/Compare.lean`, and the help text of `lake comparator`.
+
 ### Mathlib
 
 The mathlib Community. *The Lean Mathematical Library.* CPP 2020, pp. 367–381, 2020. [doi:10.1145/3372885.3373824](https://doi.org/10.1145/3372885.3373824) · [GitHub](https://github.com/leanprover-community/mathlib4)
