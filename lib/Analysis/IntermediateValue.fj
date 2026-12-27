@@ -1,0 +1,188 @@
+-- Ported from Quince: theories/Analysis/IntermediateValue.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The intermediate value theorem: a function continuous on the interval from `a` to `b` takes every
+-- value between `f a` and `f b` at some point of it. The point is the least upper bound of the
+-- points where `f` is at most the value, and continuity there rules out both strict inequalities.
+-- The theorem gives the point itself, not only that one merely exists.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- so the point does not compute, and `Univalence` is dropped (Feijoa proves it). `x - y` is
+-- `Rplus x (Ropp y)`, and `x / 2` is `Rmult x (Rinv lem (Rplus R1 R1))`. Every `Lemma` and `Theorem`
+-- is closed by `Qed` in Quince, so a `theorem` here, as is the `Example`. Three declarations are not
+-- in Quince, where they are parts of the proof of `ivt_zero`: `nonpos_on`, the set whose bound is
+-- taken, and `ivt_not_neg` and `ivt_not_pos`, the two cases that continuity rules out.
+
+module Analysis.IntermediateValue
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Completeness
+import Reals.Derived
+import Reals.Inequalities
+import Reals.MinMax
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.Continuity
+import Analysis.ExtremeValue
+
+-- ============================================================================
+-- 1. Inequalities near a point
+-- ============================================================================
+
+theorem Rdist_lt_of_le_left (lem : ExcludedMiddle.{1}) (x c d : R) :
+    Rlt (Rplus c (Ropp d)) x -> Rle x c -> Rlt R0 d -> Rlt (Rdist lem x c) d :=
+  fun h1 h2 pd => Rdist_lt_of_bounds lem x c d h1 (Rle_lt_trans x c (Rplus c d) h2 (Rlt_plus_pos c d pd))
+
+theorem Rminus_half_lt (lem : ExcludedMiddle.{1}) (c d : R) :
+    Rlt R0 d -> Rlt (Rplus c (Ropp d)) (Rplus c (Ropp (Rmult d (Rinv lem (Rplus R1 R1))))) :=
+  fun h => by { linarith (R_ordered_field lem) }
+
+-- ============================================================================
+-- 2. The theorem at zero
+-- ============================================================================
+
+-- The points of the interval where `f` is at most zero; Quince names this set inside the proof.
+def nonpos_on (f : R -> R) (a b : R) : R -> HProp.{1} :=
+  fun x =>
+    ((Rle a x * Rle x b) * Rle (f x) R0,
+     isPropProd.{1, 1}
+       (isPropProd.{1, 1} (R_partial_order.preorder_mere a x) (R_partial_order.preorder_mere x b))
+       (R_partial_order.preorder_mere (f x) R0))
+
+-- The two halves of Quince's proof: the least upper bound `c` is not a point where `f` is negative,
+theorem ivt_not_neg (lem : ExcludedMiddle.{1}) (f : R -> R) (a b c : R) (fb : Rle R0 (f b))
+    (hc : continuity_pt lem f c) (h : is_lub.{1} (nonpos_on f a b) c) (ac : Rle a c) (cb : Rle c b) :
+    Rlt (f c) R0 -> Empty :=
+  fun neg =>
+    let e : R := Ropp (f c) in
+    truncRecProp.{1, 0} isPropEmpty
+      (fun (w : Sigma (d : R) *
+          (Rlt R0 d * (Pi (x : R) -> Rlt (Rdist lem x c) d -> Rlt (Rdist lem (f x) (f c)) e))) =>
+        let d : R := fst w in
+        let pd : Rlt R0 (fst w) := fst (snd w) in
+        let k : R := Rmult d (Rinv lem (Rplus R1 R1)) in
+        let t : R := Rmin lem b (Rplus c k) in
+        let lcb : Rlt c b :=
+          match cb return (_. Rlt c b) with
+          | inl l => l
+          | inr p => emptyRec _ (Rlt_not_le (f c) R0 neg (Rle_rewrite_r (ap.{1, 1} f (sym.{1} p)) fb))
+          end in
+        let ct : Rlt c t := Rmin_glb_lt lem b (Rplus c k) c lcb (Rlt_plus_pos c k (Rhalf_pos lem d pd)) in
+        let near_c : Rlt (Rdist lem t c) d :=
+          Rdist_lt_of_bounds lem t c d (Rlt_trans (Rplus c (Ropp d)) c t (Rminus_lt_self c d pd) ct)
+            (Rle_lt_trans t (Rplus c k) (Rplus c d) (Rmin_r lem b (Rplus c k))
+              (Rplus_lt_compat_l c k d (Rhalf_lt_self lem d pd))) in
+        let ft : Rlt (f t) R0 :=
+          Rlt_rewrite_r (Rplus_opp_r (f c)) (snd (Rdist_lt_bounds lem (f t) (f c) e (snd (snd w) t near_c))) in
+        Rlt_not_le c t ct
+          (fst h t ((Rle_trans a c t ac (Rlt_le_incl c t ct), Rmin_l lem b (Rplus c k)), Rlt_le_incl (f t) R0 ft)))
+      (continuity_pt_full lem f c hc e (Ropp_lt_0 (f c) neg))
+
+-- nor a point where `f` is positive.
+theorem ivt_not_pos (lem : ExcludedMiddle.{1}) (f : R -> R) (a b c : R) (hc : continuity_pt lem f c)
+    (h : is_lub.{1} (nonpos_on f a b) c) : Rlt R0 (f c) -> Empty :=
+  fun pos =>
+    truncRecProp.{1, 0} isPropEmpty
+      (fun (w : Sigma (d : R) *
+          (Rlt R0 d * (Pi (x : R) -> Rlt (Rdist lem x c) d -> Rlt (Rdist lem (f x) (f c)) (f c)))) =>
+        let d : R := fst w in
+        let pd : Rlt R0 (fst w) := fst (snd w) in
+        let k : R := Rmult d (Rinv lem (Rplus R1 R1)) in
+        let m : R := Rplus c (Ropp k) in
+        Rlt_not_le m c (Rminus_lt_self c k (Rhalf_pos lem d pd))
+          (snd h m (fun (x : R) (sx : fst (nonpos_on f a b x)) =>
+            match Rle_lt_dec lem x m return (_. Rle x m) with
+            | inl l => l
+            | inr l =>
+                let near_c : Rlt (Rdist lem x c) d :=
+                  Rdist_lt_of_le_left lem x c d (Rlt_trans (Rplus c (Ropp d)) m x (Rminus_half_lt lem c d pd) l)
+                    (fst h x sx) pd in
+                emptyRec _
+                  (Rlt_not_le R0 (f x)
+                    (Rlt_rewrite_l (Rplus_opp_r (f c))
+                      (fst (Rdist_lt_bounds lem (f x) (f c) (f c) (snd (snd w) x near_c))))
+                    (snd sx))
+            end)))
+      (continuity_pt_full lem f c hc (f c) pos)
+
+theorem ivt_zero (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (hab : Rle a b) (hc : continuous_on lem f a b)
+    (fa : Rle (f a) R0) (fb : Rle R0 (f b)) : Sigma (c : R) * ((Rle a c * Rle c b) * (f c = R0)) :=
+  let S : R -> HProp.{1} := nonpos_on f a b in
+  let Sa : fst (nonpos_on f a b a) := ((Rle_refl a, hab), fa) in
+  let r : Sigma (m : R) * is_lub.{1} S m :=
+    completeness.{1} lem lem S
+      (inTrunc (b, fun (x : R) (sx : fst (S x)) => snd (fst sx))) (inTrunc (a, Sa)) in
+  let c : R := fst r in
+  let ac : Rle a c := fst (snd r) a Sa in
+  let cb : Rle c b := snd (snd r) b (fun (x : R) (sx : fst (S x)) => snd (fst sx)) in
+  let cc : continuity_pt lem f c := hc c ac cb in
+  let z : f c = R0 :=
+    match Rlt_trichotomy lem (f c) R0 return (_. f c = R0) with
+    | inl s =>
+        match s return (_. f c = R0) with
+        | inl neg => emptyRec _ (ivt_not_neg lem f a b c fb cc (snd r) ac cb neg)
+        | inr e => e
+        end
+    | inr pos => emptyRec _ (ivt_not_pos lem f a b c cc (snd r) pos)
+    end in
+  (c, ((ac, cb), z))
+
+-- ============================================================================
+-- 3. Any intermediate value; decreasing functions
+-- ============================================================================
+
+theorem Rle_minus_0 (lem : ExcludedMiddle.{1}) (x y : R) : Rle x y -> Rle (Rplus x (Ropp y)) R0 :=
+  fun h => by { linarith (R_ordered_field lem) }
+
+theorem Rminus_0_le (lem : ExcludedMiddle.{1}) (x y : R) : Rle y x -> Rle R0 (Rplus x (Ropp y)) :=
+  fun h => by { linarith (R_ordered_field lem) }
+
+theorem ivt_value (lem : ExcludedMiddle.{1}) (f : R -> R) (a b y : R) (hab : Rle a b)
+    (hc : continuous_on lem f a b) (fa : Rle (f a) y) (fb : Rle y (f b)) :
+    Sigma (c : R) * ((Rle a c * Rle c b) * (f c = y)) :=
+  let r : Sigma (c : R) * ((Rle a c * Rle c b) * (Rplus (f c) (Ropp y) = R0)) :=
+    ivt_zero lem (fun x => Rplus (f x) (Ropp y)) a b hab
+      (fun x h1 h2 => continuity_pt_minus lem f (fun _ => y) x (hc x h1 h2) (continuity_pt_const lem y x))
+      (Rle_minus_0 lem (f a) y fa) (Rminus_0_le lem (f b) y fb) in
+  (fst r, (fst (snd r), group_eq_of_op_inv.{1} R_plus_group.toIsGroup (f (fst r)) y (snd (snd r))))
+
+-- A decreasing crossing: `f a >= y >= f b`.
+theorem ivt_value_rev (lem : ExcludedMiddle.{1}) (f : R -> R) (a b y : R) (hab : Rle a b)
+    (hc : continuous_on lem f a b) (fa : Rle y (f a)) (fb : Rle (f b) y) :
+    Sigma (c : R) * ((Rle a c * Rle c b) * (f c = y)) :=
+  let r : Sigma (c : R) * ((Rle a c * Rle c b) * (Ropp (f c) = Ropp y)) :=
+    ivt_value lem (fun x => Ropp (f x)) a b (Ropp y) hab
+      (fun x h1 h2 => continuity_pt_opp lem f x (hc x h1 h2))
+      (Ropp_le_contravar y (f a) fa) (Ropp_le_contravar (f b) y fb) in
+  (fst r,
+   (fst (snd r),
+    trans.{1} (sym.{1} (Ropp_involutive (f (fst r))))
+      (trans.{1} (ap.{1, 1} Ropp (snd (snd r))) (Ropp_involutive y))))
+
+-- ============================================================================
+-- 4. Examples
+-- ============================================================================
+
+-- The identity crosses zero between `-1` and `1` at zero.
+theorem ivt_zero_identity (lem : ExcludedMiddle.{1}) :
+    fst (ivt_zero lem (fun x => x) (Ropp R1) R1
+      (Rlt_le_incl (Ropp R1) R1 (Rlt_trans (Ropp R1) R0 R1 (Ropp_0_lt R1 Rlt_0_1) Rlt_0_1))
+      (fun x h1 h2 => continuity_pt_id lem x)
+      (Rlt_le_incl (Ropp R1) R0 (Ropp_0_lt R1 Rlt_0_1)) (Rlt_le_incl R0 R1 Rlt_0_1)) = R0 :=
+  snd (snd (ivt_zero lem (fun x => x) (Ropp R1) R1
+    (Rlt_le_incl (Ropp R1) R1 (Rlt_trans (Ropp R1) R0 R1 (Ropp_0_lt R1 Rlt_0_1) Rlt_0_1))
+    (fun x h1 h2 => continuity_pt_id lem x)
+    (Rlt_le_incl (Ropp R1) R0 (Ropp_0_lt R1 Rlt_0_1)) (Rlt_le_incl R0 R1 Rlt_0_1)))

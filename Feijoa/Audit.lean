@@ -2211,7 +2211,8 @@ example :
 
 No command relies on these theorems yet (docs/design/object-files.md, "What has to be proved").
 The relations that their hypotheses use, and the functions `linkAll` and `linkDecls`, are pinned
-with them. The renumbering `cmap` and the starting state `initCheckState` are not. -/
+with them. The renumbering `cmap`, the starting state `initCheckState` and the matcher's
+`SurfaceModMatches` are not. -/
 
 example :
     ∀ {T : Feijoa.Syntax.Sig} (ms : List Feijoa.Rules.SeparateModule),
@@ -2328,6 +2329,62 @@ example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {curMod : Feijoa.Fro
 #print axioms Feijoa.Rules.SigWf.linkAll
 #print axioms Feijoa.Frontend.Joins.report_sound
 #print axioms Feijoa.Frontend.Joins.report_syms_sound
+
+example :
+    ∀ {fuel : Nat} {mods : List Feijoa.Frontend.Surface.SurfaceModule}
+      {cores : List Feijoa.Frontend.CoreModule} {lib : Feijoa.Frontend.Surface.SurfaceMetaEnv},
+      Feijoa.Frontend.Surface.ImportsFirst mods →
+      Feijoa.Frontend.Surface.MatchJoins fuel mods mods cores lib →
+      mods.length = cores.length ∧
+      (∀ e ∈ lib, ∃ m ∈ mods, m.name = e.mod) ∧
+      ∀ p ∈ mods.zip cores, ∃ view own,
+        Feijoa.Frontend.Surface.EntriesAgree mods p.1 view lib ∧
+        Feijoa.Frontend.Surface.SurfaceModMatches view p.1 p.2 (own ++ view) ∧
+        (∀ e, e ∈ own ↔ e ∈ lib ∧ e.mod = p.1.name) ∧
+        own.reverse.map (·.name) = p.1.decls.map (·.name) :=
+  @Feijoa.Frontend.Surface.MatchJoins.sound
+
+example {mods : List Feijoa.Frontend.Surface.SurfaceModule} {m : Feijoa.Frontend.Surface.SurfaceModule}
+    {view lib : Feijoa.Frontend.Surface.SurfaceMetaEnv} :
+    Feijoa.Frontend.Surface.EntriesAgree mods m view lib ↔
+      ∀ e, e ∈ view ↔ e ∈ lib ∧ Feijoa.Frontend.Surface.Reaches mods m e.mod :=
+  Iff.rfl
+
+example {mods : List Feijoa.Frontend.Surface.SurfaceModule} {m : Feijoa.Frontend.Surface.SurfaceModule}
+    {n : Feijoa.Frontend.ModName} :
+    Feijoa.Frontend.Surface.Reaches mods m n ↔
+      n ∈ m.imports.map Prod.snd ∨
+      ∃ m' ∈ mods, Feijoa.Frontend.Surface.Reaches mods m m'.name ∧ n ∈ m'.imports.map Prod.snd :=
+  ⟨fun h => match h with
+    | .direct h => .inl h
+    | .through h1 h2 h3 => .inr ⟨_, h1, h2, h3⟩,
+   fun h => h.elim .direct fun ⟨_, h1, h2, h3⟩ => .through h1 h2 h3⟩
+
+example : Feijoa.Frontend.Surface.ImportsFirst [] := .nil
+
+example {m : Feijoa.Frontend.Surface.SurfaceModule} {rest : List Feijoa.Frontend.Surface.SurfaceModule} :
+    Feijoa.Frontend.Surface.ImportsFirst (m :: rest) ↔
+      (∀ r ∈ rest, r.name ≠ m.name) ∧
+      (∀ i ∈ m.imports.map Prod.snd, ∃ r ∈ rest, r.name = i) ∧
+      Feijoa.Frontend.Surface.ImportsFirst rest :=
+  ⟨fun h => match h with | .cons h1 h2 h3 => ⟨h1, h2, h3⟩, fun h => .cons h.1 h.2.1 h.2.2⟩
+
+example {fuel : Nat} {mods : List Feijoa.Frontend.Surface.SurfaceModule} :
+    Feijoa.Frontend.Surface.MatchJoins fuel mods [] [] [] :=
+  .nil
+
+example {fuel : Nat} {mods : List Feijoa.Frontend.Surface.SurfaceModule} {m : Feijoa.Frontend.Surface.SurfaceModule}
+    {c : Feijoa.Frontend.CoreModule} {ms : List Feijoa.Frontend.Surface.SurfaceModule}
+    {cs : List Feijoa.Frontend.CoreModule} {lib' : Feijoa.Frontend.Surface.SurfaceMetaEnv} :
+    Feijoa.Frontend.Surface.MatchJoins fuel mods (m :: ms) (c :: cs) lib' ↔
+      ∃ view own lib, lib' = own ++ lib ∧
+        Feijoa.Frontend.Surface.MatchJoins fuel mods ms cs lib ∧
+        Feijoa.Frontend.Surface.EntriesAgree mods m view lib ∧
+        Feijoa.Frontend.Surface.checkSurfaceModMatches fuel view m c = .ok (own ++ view) :=
+  ⟨fun h => match h with | .cons h1 h2 h3 => ⟨_, _, _, rfl, h1, h2, h3⟩,
+   fun ⟨_, _, _, he, h1, h2, h3⟩ => he ▸ .cons h1 h2 h3⟩
+
+#print axioms Feijoa.Frontend.Surface.MatchJoins.sound
 
 /-! ## Surface Front End (`Feijoa.Frontend.Surface`, ADR-15) -/
 

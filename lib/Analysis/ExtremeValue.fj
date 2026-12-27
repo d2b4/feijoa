@@ -1,0 +1,177 @@
+-- Ported from Quince: theories/Analysis/ExtremeValue.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Extreme values: a function continuous at every point of a closed interval is bounded there, and
+-- attains its maximum and its minimum. Boundedness is `interval_cover` with no condition on the
+-- bounds. For the maximum, if every value were below the supremum `M` of the values,
+-- `interval_cover` with the bounds below `M` would give a bound below `M`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `merely` is `Trunc`. `Definition` is `def`, `Qed`
+-- is `theorem`, and the `Example`, a term, is `theorem`. Four declarations are not in Quince, where
+-- they are parts of proofs: `image_on`, the set of values, with `image_on_in` and `image_on_le`,
+-- and `Rabs_le_of_bounds`.
+
+module Analysis.ExtremeValue
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Hierarchy.Orders
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Completeness
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.AbsTriangle
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.IntervalCover
+import Analysis.Continuity
+
+-- ============================================================================
+-- 1. Continuity on an interval
+-- ============================================================================
+
+def continuous_on (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) : U 1 :=
+  Pi (x : R) -> Rle a x -> Rle x b -> continuity_pt lem f x
+
+theorem continuous_on_const (lem : ExcludedMiddle.{1}) (c a b : R) : continuous_on lem (fun _ => c) a b :=
+  fun x h1 h2 => continuity_pt_const lem c x
+
+-- ============================================================================
+-- 2. Boundedness
+-- ============================================================================
+
+theorem continuity_ab_bound (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (hab : Rle a b)
+    (hc : continuous_on lem f a b) : Trunc (Sigma (B : R) * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (f y) B)) :=
+  let P : R -> U 0 := fun _ => Unit in
+  truncRecProp.{1, 1} isPropTrunc.{1}
+    (fun (w : Sigma (B : R) * (P B * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (f y) B))) =>
+      inTrunc (fst w, snd (snd w)))
+    (interval_cover.{0} lem lem P f a b (fun u v _ _ => tt) hab
+      (fun c h1 h2 =>
+        truncRecProp.{1, 1} isPropTrunc.{1}
+          (fun (w : Sigma (d : R) *
+              (Rlt R0 d * (Pi (x : R) -> Rlt (Rdist lem x c) d -> Rlt (Rdist lem (f x) (f c)) R1))) =>
+            let v : Sigma (B : R) * (P B * (Pi (y : R) -> Rlt (Rdist lem y c) (fst w) -> Rle (f y) B)) :=
+              (Rplus (f c) R1, (tt, fun (y : R) hy =>
+                Rlt_le_incl (f y) (Rplus (f c) R1) (snd (Rdist_lt_bounds lem (f y) (f c) R1 (snd (snd w) y hy))))) in
+            inTrunc (fst w, (fst (snd w), v)))
+          (continuity_pt_full lem f c (hc c h1 h2) R1 Rlt_0_1)))
+
+-- ============================================================================
+-- 3. The maximum and the minimum
+-- ============================================================================
+
+-- The values of `f` between `a` and `b`; Quince names this set inside the proof.
+def image_on (f : R -> R) (a b : R) : R -> HProp.{1} :=
+  fun t => (Trunc (Sigma (x : R) * ((Rle a x * Rle x b) * (t = f x))), isPropTrunc.{1})
+
+theorem image_on_in (f : R -> R) (a b x : R) (h1 : Rle a x) (h2 : Rle x b) : fst (image_on f a b (f x)) :=
+  let w : Sigma (t : R) * ((Rle a t * Rle t b) * (f x = f t)) := (x, ((h1, h2), <i> f x)) in
+  inTrunc w
+
+theorem image_on_le (f : R -> R) (a b B : R) (h : Pi (y : R) -> Rle a y -> Rle y b -> Rle (f y) B) :
+    Pi (t : R) -> fst (image_on f a b t) -> Rle t B :=
+  fun t =>
+    truncRecProp.{1, 1} (R_partial_order.preorder_mere t B)
+      (fun (w : Sigma (x : R) * ((Rle a x * Rle x b) * (t = f x))) =>
+        Rle_rewrite_l (sym.{1} (snd (snd w))) (h (fst w) (fst (fst (snd w))) (snd (fst (snd w)))))
+
+theorem continuity_ab_maj (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (hab : Rle a b)
+    (hc : continuous_on lem f a b) :
+    Trunc (Sigma (x : R) * ((Rle a x * Rle x b) * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (f y) (f x)))) :=
+  let hb : bound.{1} (image_on f a b) :=
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : Sigma (B : R) * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (f y) B)) =>
+        let v : Sigma (m : R) * is_upper_bound.{1} (image_on f a b) m :=
+          (fst w, image_on_le f a b (fst w) (snd w)) in
+        inTrunc v)
+      (continuity_ab_bound lem f a b hab hc) in
+  let r : Sigma (m : R) * is_lub.{1} (image_on f a b) m :=
+    completeness.{1} lem lem (image_on f a b) hb (inTrunc (f a, image_on_in f a b a (Rle_refl a) hab)) in
+  let M : R := fst r in
+  let ub : Pi (y : R) -> Rle a y -> Rle y b -> Rle (f y) M :=
+    fun y h1 h2 => fst (snd r) (f y) (image_on_in f a b y h1 h2) in
+  let P : R -> U 0 := fun B => Rlt B M in
+  match lem (Trunc (Sigma (x : R) * ((Rle a x * Rle x b) * (f x = M)))) isPropTrunc.{1}
+    return (_. Trunc (Sigma (x : R) *
+      ((Rle a x * Rle x b) * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (f y) (f x))))) with
+  | inl t =>
+      truncRecProp.{1, 1} isPropTrunc.{1}
+        (fun (w : Sigma (x : R) * ((Rle a x * Rle x b) * (f x = M))) =>
+          inTrunc (fst w, (fst (snd w), fun (y : R) h1 h2 => Rle_rewrite_r (sym.{1} (snd (snd w))) (ub y h1 h2))))
+        t
+  | inr n =>
+      let below : Pi (x : R) -> Rle a x -> Rle x b -> Rlt (f x) M :=
+        fun x h1 h2 =>
+          match ub x h1 h2 return (_. Rlt (f x) M) with
+          | inl l => l
+          | inr e => emptyRec _ (n (inTrunc (x, ((h1, h2), e))))
+          end in
+      truncRecProp.{1, 1} isPropTrunc.{1}
+        (fun (w : Sigma (B : R) * (P B * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (f y) B))) =>
+          emptyRec _
+            (Rlt_not_le (fst w) M (fst (snd w)) (snd (snd r) (fst w) (image_on_le f a b (fst w) (snd (snd w))))))
+        (interval_cover.{0} lem lem P f a b (fun u v => Rmax_lub_lt lem u v M) hab
+          (fun c h1 h2 =>
+            let g : R := Rplus M (Ropp (f c)) in
+            let e : R := Rmult g (Rinv lem (Rplus R1 R1)) in
+            let pg : Rlt R0 g := Rlt_minus_pos (f c) M (below c h1 h2) in
+            let pe : Rlt R0 e := Rhalf_pos lem g pg in
+            truncRecProp.{1, 1} isPropTrunc.{1}
+              (fun (w : Sigma (d : R) *
+                  (Rlt R0 d * (Pi (x : R) -> Rlt (Rdist lem x c) d -> Rlt (Rdist lem (f x) (f c)) e))) =>
+                let v : Sigma (B : R) * (P B * (Pi (y : R) -> Rlt (Rdist lem y c) (fst w) -> Rle (f y) B)) :=
+                  (Rplus (f c) e,
+                   (Rlt_rewrite_l (sym.{1} (Rhalf_mid lem M (f c))) (Rminus_lt_self M e pe),
+                    fun (y : R) hy =>
+                      Rlt_le_incl (f y) (Rplus (f c) e)
+                        (snd (Rdist_lt_bounds lem (f y) (f c) e (snd (snd w) y hy))))) in
+                inTrunc (fst w, (fst (snd w), v)))
+              (continuity_pt_full lem f c (hc c h1 h2) e pe)))
+  end
+
+theorem continuity_ab_min (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (hab : Rle a b)
+    (hc : continuous_on lem f a b) :
+    Trunc (Sigma (x : R) * ((Rle a x * Rle x b) * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (f x) (f y)))) :=
+  truncRecProp.{1, 1} isPropTrunc.{1}
+    (fun (w : Sigma (x : R) *
+        ((Rle a x * Rle x b) * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (Ropp (f y)) (Ropp (f x))))) =>
+      let x : R := fst w in
+      inTrunc (x, (fst (snd w), fun (y : R) h1 h2 =>
+        Rle_rewrite_l (Ropp_involutive (f x))
+          (Rle_rewrite_r (Ropp_involutive (f y)) (Ropp_le_contravar (Ropp (f y)) (Ropp (f x)) (snd (snd w) y h1 h2))))))
+    (continuity_ab_maj lem (fun x => Ropp (f x)) a b hab
+      (fun x h1 h2 => continuity_pt_opp lem f x (hc x h1 h2)))
+
+theorem Rabs_le_of_bounds (lem : ExcludedMiddle.{1}) (x l u : R) :
+    Rle l x -> Rle x u -> Rle (Rabs lem x) (Rplus (Rabs lem u) (Rabs lem l)) :=
+  fun hl hu =>
+    let a1 : Rle u (Rabs lem u) := Rle_abs lem u in
+    let a2 : Rle R0 (Rabs lem u) := Rabs_pos lem u in
+    let a3 : Rle R0 (Rabs lem l) := Rabs_pos lem l in
+    let a4 : Rle (Ropp (Rabs lem l)) l := Rabs_opp_le lem l in
+    let p : Rle (Ropp (Rplus (Rabs lem u) (Rabs lem l))) x := by { linarith (R_ordered_field lem) } in
+    let q : Rle x (Rplus (Rabs lem u) (Rabs lem l)) := by { linarith (R_ordered_field lem) } in
+    Rabs_le lem x (Rplus (Rabs lem u) (Rabs lem l)) p q
+
+theorem continuous_on_Rabs_bound (lem : ExcludedMiddle.{1}) (g : R -> R) (a b : R) (hab : Rle a b)
+    (hc : continuous_on lem g a b) :
+    Trunc (Sigma (B : R) * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (Rabs lem (g y)) B)) :=
+  truncRecProp.{1, 1} isPropTrunc.{1}
+    (fun (u : Sigma (B : R) * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (g y) B)) =>
+      truncRecProp.{1, 1} isPropTrunc.{1}
+        (fun (w : Sigma (x : R) * ((Rle a x * Rle x b) * (Pi (y : R) -> Rle a y -> Rle y b -> Rle (g x) (g y)))) =>
+          inTrunc (Rplus (Rabs lem (fst u)) (Rabs lem (g (fst w))), fun (y : R) h1 h2 =>
+            Rabs_le_of_bounds lem (g y) (g (fst w)) (fst u) (snd (snd w) y h1 h2) (snd u y h1 h2)))
+        (continuity_ab_min lem g a b hab hc))
+    (continuity_ab_bound lem g a b hab hc)
