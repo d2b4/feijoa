@@ -1,7 +1,6 @@
 import Feijoa.Frontend.Resolve.Check.Defs
 import Feijoa.Frontend.V2.Validate.Defs
 import Feijoa.Frontend.V2.Parser
-import Feijoa.Frontend.V2.PrettyV1
 import Feijoa.Frontend.V2.Elab
 
 namespace Feijoa.Frontend.V2
@@ -51,8 +50,7 @@ def checkV2CharModules (files : ModName → Option (List Char)) (root : ModName)
   .ok { v2Modules := v2Mods, metaEnv := env, v1Report := rep }
 
 /-- Hint-assisted `V2` validating checker (`V3`, ADR-16, strictly `[propext, Quot.sound]`):
-    accepts optional untrusted cached canonical `V1` `SModule` hints (e.g. from disk `.fjc`
-    artifacts) to skip `V2` elaboration while ALWAYS re-validating through `checkV2ValidatedModules`
+    accepts optional untrusted core `SModule` hints to skip `V2` elaboration while ALWAYS re-validating through `checkV2ValidatedModules`
     (`checkV2ModsMatches` + verified `checkSModules`). -/
 def checkV2CharModulesWithHints (files : ModName → Option (List Char))
     (hints : ModName → Option SModule) (root : ModName) (fuel : Nat) :
@@ -63,7 +61,7 @@ def checkV2CharModulesWithHints (files : ModName → Option (List Char))
   .ok { v2Modules := v2Mods, metaEnv := env, v1Report := rep }
 
 /-- Strict hint-assisted `V2` validating checker (never silently falls back on header-mismatched
-    hints, so `--strict-cache` and adversarial tests detect tampered `.fjc` payloads directly). -/
+    hints, so adversarial tests see a tampered hint rejected). No command calls it. -/
 def checkV2CharModulesWithHintsStrict (files : ModName → Option (List Char))
     (hints : ModName → Option SModule) (root : ModName) (fuel : Nat) :
     Except V2FrontErr CheckV2Report := do

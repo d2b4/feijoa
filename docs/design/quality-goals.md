@@ -17,9 +17,9 @@ The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, c
 
 | Goal | Status | Kept consistently? | Main gap |
 | --- | --- | --- | --- |
-| [Sound acceptance](#sound-acceptance) | Proved | Yes | `--trust-cache` skips checking, by design |
+| [Sound acceptance](#sound-acceptance) | Proved | Yes | The Lean toolchain, the lexer's definition and `IO` are trusted |
 | [Consistent logic](#consistent-logic) | Proved | Yes | Covers assumption-free signatures only |
-| [Faithful statements](#faithful-statements) | Proved for V1, partly for V2 | Mostly | The V2 validator does not pin down every inferred term |
+| [Faithful statements](#faithful-statements) | Partly proved | Mostly | The validator does not pin down every inferred term |
 | [Visible assumptions](#visible-assumptions) | Proved to omit none | Yes | That none is listed needlessly is only tested |
 | [Correct extracted programs](#correct-extracted-programs) | Proved to `CoreIR`, then gated | Mostly | The printer, the Lean compiler and the OS are trusted |
 | [One verdict on every route](#one-verdict-on-every-route) | Proved for the server core, gated for the tools | Yes | File loading in `IO` is only tested |
@@ -41,9 +41,9 @@ Two things are not goals: defence against forged local files ([ADR-23](../decisi
 
 ### Sound acceptance
 
-If `feijoa check` accepts a file, every declaration in it is derivable by the rules. `checkFiles_sound` (V1) and `checkV2Files_sound` (V2) prove this, and gate `[4/7]` requires a pinned theorem for every function through which `Main.lean` or the server accepts a file ([correctness](correctness.md)).
+If `feijoa check` accepts a file, every declaration in it is derivable by the rules. `checkV2Files_sound` proves this, and gate `[4/7]` requires a pinned theorem for every function through which `Main.lean` or the server accepts a file ([correctness](correctness.md)).
 
-The proof covers the checker's Lean source. The Lean kernel, compiler and runtime, the definition of the lexer, and the `IO` code in `Main.lean` are trusted ([trust boundary](README.md#trust-boundary-accounting)). `--trust-cache` accepts stored results without checking them and has no soundness theorem ([trusted cache](v3-tooling.md#33-trusted-cache---trust-cache-opt-in-issue-57)).
+The proof covers the checker's Lean source. The Lean kernel, compiler and runtime, the definition of the lexer, and the `IO` code in `Main.lean` are trusted ([trust boundary](README.md#trust-boundary-accounting)).
 
 ### Consistent logic
 
@@ -51,9 +51,9 @@ The rules cannot prove `Empty`, and closed terms of observable type have the exp
 
 ### Faithful statements
 
-What was checked should be what the author wrote. The owner made this an aim and not an absolute requirement, provided that the reader can see what was checked ([invariant 2](specification.md#invariants)). For V1 this is part of `checkFiles_sound`. For V2, a verified validator proves that the generated V1 has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
+What was checked should be what the author wrote. The owner made this an aim and not an absolute requirement, provided that the reader can see what was checked ([invariant 2](specification.md#invariants)). A verified validator proves that the generated core has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
 
-**Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-v1` prints the statement that was actually checked. The proposed repair is in [validator determinacy](validator-determinacy.md).
+**Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-v1` prints the statement that was actually checked. The printer is not verified: since [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) nothing proves that the printed text means what was checked. The proposed repair is in [validator determinacy](validator-determinacy.md).
 
 ### Visible assumptions
 
@@ -67,7 +67,7 @@ A standalone native program also trusts the Lean printer, `lean -c`, `leanc` and
 
 ### One verdict on every route
 
-Batch check, the server, the agent tools and the cache give the same answer, whatever the working directory or the names of bound variables. The server's verdict is proved sound and complete against a fresh check. `tests/boundaries.sh` covers the tools, renaming, search roots and cache. Loading files through `IO` is outside the theorems.
+Batch check, the server and the agent tools give the same answer, whatever the working directory or the names of bound variables. The server's verdict is proved sound and complete against a fresh check. `tests/boundaries.sh` covers the tools, renaming and search roots. Loading files through `IO` is outside the theorems.
 
 ## Usability of the checker
 
@@ -95,7 +95,7 @@ An error should say what is wrong, where, and what was expected there ([invarian
 
 ### Stable interfaces
 
-V2 syntax, flags, exit codes and JSON change only as the [compatibility policy](compatibility.md) allows. The core language V1 no longer has to stay stable. Exit-code properties of `check` are pinned theorems, and the test suites check the rest.
+V2 syntax, flags, exit codes and JSON change only as the [compatibility policy](compatibility.md) allows. The core language does not have to stay stable, and it has no text format to read back ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). Exit-code properties of `check` are pinned theorems, and the test suites check the rest.
 
 ## Speed
 
@@ -114,7 +114,7 @@ The step-count proofs that once covered part of the checker were retired on 2026
 
 **Gap.** Each ladder was added after a slowdown had been found, so the set follows past incidents, not the paths that cost most. The audit found no guard on these:
 
-- **V2 elaboration and validation as a share of the whole.** Checking the library through V2 costs about 4.3 times as much time as checking its emitted V1.
+- **V2 elaboration and validation as a share of the whole.** Checking the library through V2 cost about 4.3 times as much time as checking its emitted core on 2026-12-25. The command that made this comparison was removed with the core text format ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)).
 - **`ring`.** Reversing a sum of `n` distinct variables grows roughly as `n^3.5`. At 24 variables it takes 38 s.
 - **Structures with many fields.** Growth steepens past the cube of the field count. At 160 fields it takes 3.8 s. The library's widest structure has 9.
 - **Whole-library time.** Neither its time nor its allocation count is compared with an earlier value.
@@ -144,7 +144,7 @@ A gate should fail when the thing it guards breaks. `scripts/test-verify-gates.s
 
 ### Sound library
 
-Library modules must check without assumptions under both V2 and `--v1-strict`, record their provenance, and keep their reviewed statements. The library gate enforces this ([library guide](../../lib/README.md)).
+Library modules must check without assumptions, record their provenance, and keep their reviewed statements. The library gate enforces this ([library guide](../../lib/README.md)).
 
 ### Accurate documentation
 

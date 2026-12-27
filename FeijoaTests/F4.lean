@@ -1,5 +1,5 @@
 import Feijoa.Kernel
-import Feijoa.Frontend.Resolve.Check.Defs
+import FeijoaTests.CoreText
 import Feijoa.Extract.Residualize.EntryDefs
 import Feijoa.Model
 
@@ -154,7 +154,7 @@ private def listFrontSrc : String :=
 
 set_option maxRecDepth 8192 in
 #guard
-    (match Feijoa.Frontend.checkCharModules
+    (match Feijoa.CoreText.checkCoreCharModules
         (fun m => if m = ["ListSmoke".toList] then some listFrontSrc.toList else none)
         ["ListSmoke".toList] 64 with
      | .ok rep => rep.decls.length == 3
@@ -245,7 +245,7 @@ private def s1FrontSrc : String :=
 
 set_option maxRecDepth 8192 in
 #guard
-    (match Feijoa.Frontend.checkCharModules
+    (match Feijoa.CoreText.checkCoreCharModules
         (fun m => if m = ["S1Smoke".toList] then some s1FrontSrc.toList else none)
         ["S1Smoke".toList] 64 with
      | .ok rep => rep.decls.length == 4

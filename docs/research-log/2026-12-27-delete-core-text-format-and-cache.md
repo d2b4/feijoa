@@ -1,0 +1,6 @@
+# 2026-12-27 — Delete the Core Language's Text Format and the Disk Cache (ADR-27)
+
+- **Change:** under the owner's decision recorded as [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md), Feijoa no longer reads the core language (`V1`) and stores no checked module on disk. The record lists what went, what stayed and what was lost.
+- **No theorem that stays depended on the parser:** `Feijoa` and `Feijoa.Audit` build without it. 18 pins about removed functions left `Feijoa/Audit.lean`, and one was restated for `checkSModules` (`checkSModules_syms_sound`). The pin about `checkV2FilesWithHintsStrict` left later, when that wrapper moved to the tests.
+- **Tests:** the unit tests write core modules as text, so `FeijoaTests/CoreText.lean` reads that text by parsing it with the surface parser and translating each form one to one. Before the old parser was deleted, both read the same 318 files (the printed core of `lib/` and the examples, and the test modules): 0 differences.
+- **Library statements:** `lib/statements/` first became plain text compared character for character with what `--emit-v1` prints. The owner then dropped those files altogether ([#480](https://github.com/d2b4/feijoa/issues/480)), so none of that comparison is in the merged change. The gate still checks that each module prints and declares what the check reported.
