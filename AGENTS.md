@@ -39,6 +39,7 @@ Read only the documents relevant to your task:
 - **Fast layer-to-test routing & CLI/extraction test procedures:** [`docs/testing.md`](docs/testing.md)
 - **Architectural decisions and working assumptions (ADRs):** [`docs/decisions.md`](docs/decisions.md) (ADR-01 to ADR-23); ADR-24 on are files in [`docs/decisions/`](docs/decisions/README.md)
 - **Technical specifications:** [`docs/design/README.md`](docs/design/README.md) (routes to every design note, including `rule-sheet.md`, `kernel.md`, `correctness.md`, `extraction.md` and `v3-tooling.md`)
+- **Quality goals, and whether each is proved, gated or only measured:** [`docs/design/quality-goals.md`](docs/design/quality-goals.md)
 - **Works cited in the docs, and how to add one:** [`docs/bibliography.md`](docs/bibliography.md)
 - **Initial `F0` prototype record:** [`docs/prototype.md`](docs/prototype.md)
 - **Concluded phases (history, not current scope):** [`docs/plan-history.md`](docs/plan-history.md)
@@ -78,7 +79,7 @@ git diff --check
 
 ## Interactive `.fj` proof authoring via `feijoa lsp` (for agents)
 
-When authoring or debugging multi-declaration `.fj` files (e.g. `examples/v2/`), prefer the warm persistent LSP daemon or MCP bridge over cold batch `feijoa check --root lib` to reuse verified in-memory module and declaration prefixes (`~7–10 ms` tail checks vs. `~320–1,200 ms` cold checks; reported lines and columns are **1-based**):
+When authoring or debugging multi-declaration `.fj` files (e.g. `examples/v2/`), prefer the warm persistent LSP daemon or MCP bridge over cold batch `feijoa check --root lib` to reuse verified in-memory module and declaration prefixes (`~7–10 ms` tail checks on small files and 30–103 ms on three large library files, whose cold checks take 0.7–58 s: [measurements](docs/research-log/2026-12-25-quality-audit.md); reported lines and columns are **1-based**):
 
 ```sh
 # Persistent warm CLI daemon (auto-starts per workspace, auto-exits on idle or `stop`):
