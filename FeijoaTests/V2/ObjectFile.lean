@@ -239,6 +239,8 @@ private def clientVerdict (names : List String) : String :=
 #guard clientVerdict ["Middle"] == "MISSING_INTERFACE"
 #guard clientVerdict ["Middle", "Base"] == "MISSING_INTERFACE"
 #guard clientVerdict ["Base", "Base", "Middle"] == "DUPLICATE_OBJECT_FILE"
+-- Its own interface, which an importer could otherwise bring into its scope.
+#guard clientVerdict ["Base", "Middle", "Client"] == "IMPORT_CYCLE"
 
 /-! ### What changes an interface file -/
 

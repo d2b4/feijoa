@@ -3311,6 +3311,7 @@ PY
 expect_code 2 BAD_OBJECT_FILE "a core file with one bit changed" -- check --json --core "$ob/damaged.fjo" "$ob/src/Base.fj"
 sed -i 's/succ (succ n)/succ n/' "$ob/src/Base.fj"
 expect_code 1 V2_BODY_MISMATCH "core made from an older source" -- check --json --core "$ob/out/Base.fjo" "$ob/src/Base.fj"
+expect_code 2 USAGE_ERROR "both outputs of elaborate in one file" -- elaborate --json --write-interface "$ob/out/X" --write-core "$ob/out/X" "$ob/src/Base.fj"
 expect_code 2 USAGE_ERROR "--core with --goals" -- check --json --core "$ob/out/Base.fjo" --goals "$ob/src/Base.fj"
 # A step that fails leaves no file, and touches none that is there.
 printf 'module Bad\n\ndef d : Nat := true\ndef e : Nat := nothing\n' > "$ob/src/Bad.fj"

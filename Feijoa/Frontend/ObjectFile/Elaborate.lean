@@ -21,6 +21,8 @@ inductive ElabErr where
   | noInterface (importer imp : ModName)
   /-- Two interfaces of one module were given. -/
   | twoInterfaces (mod : ModName)
+  /-- The module being elaborated is among the interfaces given, perhaps in an older version. -/
+  | ownInterface (mod : ModName)
 
 private def checkImports (blocks : List ElabBlock) (m : ModName) (imports : List ModName) :
     Except ElabErr Unit :=
@@ -40,6 +42,7 @@ def elaborate (fuel : Nat) (interfaces : List Interface) (cs : List Char) :
   let m ← (parseV2Chars cs).mapError fun e => .parse (e.withEofSpan (eofSpan cs))
   let blocks ← blocksOf interfaces
   let imports := m.imports.map Prod.snd
+  if (findBlock m.name blocks).isSome then .error (.ownInterface m.name)
   checkImports blocks m.name imports
   let (core, block) ← (elabV2Block fuel blocks m).mapError .elab
   .ok (core, { name := m.name, imports, globals := block.globals })

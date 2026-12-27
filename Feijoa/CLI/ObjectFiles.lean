@@ -30,6 +30,8 @@ def diagnosticOfElabErr : ElabErr → Diagnostic
   | .noInterface m i => importError "MISSING_INTERFACE" m
       s!"there is no interface file for its import '{modNameToString i}'; pass one for every module that is imported, directly or not, and an import's before its importer's"
   | .twoInterfaces m => importError "DUPLICATE_OBJECT_FILE" m "two interface files hold this module"
+  | .ownInterface m => importError "IMPORT_CYCLE" m
+      "an interface file of this module was given to elaborate it; a module cannot import itself, directly or not"
 
 def diagnosticOfCoreCheckErr : CoreCheckErr → Diagnostic
   | .front e => diagnosticOfV2FrontErr e
@@ -81,7 +83,10 @@ structure ElaborateArgs where
   writeCore : Option System.FilePath := none
 
 def parseElaborateArgs (acc : ElaborateArgs) : List String → Except String ElaborateArgs
-  | [] => .ok { acc with interfaces := acc.interfaces.reverse }
+  | [] =>
+      if acc.writeCore.isSome && acc.writeCore == acc.writeInterface then
+        .error "--write-interface and --write-core name the same file"
+      else .ok { acc with interfaces := acc.interfaces.reverse }
   | "--json" :: rest => parseElaborateArgs { acc with json := true } rest
   | "--interface" :: f :: rest =>
       parseElaborateArgs { acc with interfaces := ⟨f⟩ :: acc.interfaces } rest
