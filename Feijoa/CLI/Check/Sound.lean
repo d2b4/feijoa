@@ -7,7 +7,7 @@ open Feijoa.Syntax
 open Feijoa.Rules
 open Feijoa.Frontend
 
-/-- **Top-Level Certifying `V2` File-Checking Soundness Theorem (7 clauses, ADR-15, ADR-05):**
+/-- **Top-Level Validated `V2` File-Checking Soundness Theorem (7 clauses, ADR-15, ADR-05):**
     Whenever `checkV2Files files root fuel = .ok report`:
     1. Reachable `V2` module graph is finite, acyclic, and rooted at `root` (`V2ModuleGraphValid`).
     2. Every module in `report.v2Modules` parses from its exact `String` source in `files` (`ParsesV2CharSource`).

@@ -114,7 +114,7 @@ theorem extractFromReport_sound
                           ⟨rfl, hNoPreSound⟩, rfl⟩
                         rw [hCdMod, hCdName]
 
-/-- **End-to-End Certifying `V2` File-to-CoreIR Extraction Soundness (11 clauses, ADR-15):**
+/-- **End-to-End Validated `V2` File-to-CoreIR Extraction Soundness (11 clauses, ADR-15):**
     Composes `checkV2Files_sound` and `extractFromReport_sound`, guaranteeing:
     1. Valid acyclic `V2` module graph rooted at `root` (`V2ModuleGraphValid`) parsed from `files` (`ParsesV2CharSource`),
     2. Verified `V2ModsMatch` (every declaration type skeleton AND every term-bodied

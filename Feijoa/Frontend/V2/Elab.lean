@@ -2697,7 +2697,7 @@ declared instances (`instance def`) without instance binders, and tier 3 the dec
 with instance binders, each premise filled with a tier-1 candidate (one level); both with their
 parent projections. A candidate matches when its type is headed by the slot's class, by name
 (`instOfClass`, issue #407), and unifies with the slot's type without postponing a constraint
-(rule 6), compared as a same-head guess is (`checkMetaFree`). A slot is filled when exactly one candidate matches, or when the
+(rule 6), compared as a first-order approximation is (`checkMetaFree`). A slot is filled when exactly one candidate matches, or when the
 matching candidates all have one type and that class has an `ishprop_*` proof; then a shortest
 one is taken, the first in context order on a tie (rule 8). The exception is two hypotheses that
 both match: they are not chosen between, as the note's `ishprop_*` proofs with `p q` require. A round can fill a slot whose type another fill determined.
@@ -3557,7 +3557,7 @@ def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (
       ty := fullTyS, body := bodyS? }
   .ok (sdecl, v2DeclGlobalInfo mod impSpecs globals d fullTyZ bodyZ?)
 
-/-- Elaborate with the same-head guess deferred (Issue #12); if that fails, elaborate again with
+/-- Elaborate with the first-order approximation deferred (Issue #12); if that fails, elaborate again with
     the guess made at once, as before #12 (`ElabState.eagerSameHead`). A declaration that the eager
     rule elaborates therefore never fails to elaborate for the deferral; the first error is reported
     when both fail, and `.outOfFuel` is reported as it is. Only elaboration errors are seen: the

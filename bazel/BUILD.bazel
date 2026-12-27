@@ -1,0 +1,32 @@
+load(":buildifier.bzl", "bazel_files")
+
+bazel_files()
+
+[
+    config_setting(
+        name = "{}_{}".format(os, cpu),
+        constraint_values = [
+            "@platforms//os:" + os,
+            "@platforms//cpu:" + cpu,
+        ],
+    )
+    for os in [
+        "linux",
+        "macos",
+    ]
+    for cpu in [
+        "x86_64",
+        "aarch64",
+    ]
+]
+
+alias(
+    name = "buildifier_binary",
+    actual = select({
+        ":linux_aarch64": "@buildifier_linux_aarch64//file",
+        ":linux_x86_64": "@buildifier_linux_x86_64//file",
+        ":macos_aarch64": "@buildifier_macos_aarch64//file",
+        ":macos_x86_64": "@buildifier_macos_x86_64//file",
+    }),
+    visibility = ["//visibility:public"],
+)

@@ -2207,7 +2207,7 @@ example :
 
 #print axioms Feijoa.Frontend.checkSModules_syms_sound
 
-/-! ## `V2` Certifying Ergonomic Front End (`Feijoa.Frontend.V2`, ADR-15) -/
+/-! ## `V2` Ergonomic Front End (`Feijoa.Frontend.V2`, ADR-15) -/
 
 example :
     ∀ {mods : List Feijoa.Frontend.SModule} {fuel : Nat}
@@ -2279,7 +2279,7 @@ example :
         Feijoa.Rules.TmEq S Φ Γ (.app (.ann (.lam A b) (.pi A B.tshift)) v) (b.tsubst1 v) B :=
   @Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta
 
--- Issue #98 (`PLAN.md` item 3): certifying `V2` validator acceptance and binding preservation for `letBetaAnn`.
+-- Issue #98 (`PLAN.md` item 3): verified `V2` validator acceptance and binding preservation for `letBetaAnn`.
 example :
     ∀ {fuel : Nat} {ctx : Feijoa.Frontend.V2.ValCtx} {x : Feijoa.Frontend.Name}
       {ty? : Option Feijoa.Frontend.V2.V2Expr} {e body : Feijoa.Frontend.V2.V2Expr}
@@ -2332,7 +2332,7 @@ example :
           (x, .blocked) :: Feijoa.Frontend.V2.letEnvBindDim i env) :=
   @Feijoa.Frontend.V2.v2DimOccurs_bound_self
 
--- Issue #252: certifying `V2` validator acceptance and binding preservation for zeta-`let` binding `<i> u` under outer `<i>`.
+-- Issue #252: verified `V2` validator acceptance and binding preservation for zeta-`let` binding `<i> u` under outer `<i>`.
 example :
     ∀ {fuel : Nat} {ctx : Feijoa.Frontend.V2.ValCtx} {x i : Feijoa.Frontend.Name}
       {ty? : Option Feijoa.Frontend.V2.V2Expr} {u body : Feijoa.Frontend.V2.V2Expr}

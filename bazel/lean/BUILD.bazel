@@ -1,0 +1,7 @@
+load("//bazel:buildifier.bzl", "bazel_files")
+
+package(default_visibility = ["//visibility:public"])
+
+toolchain_type(name = "toolchain_type")
+
+bazel_files()

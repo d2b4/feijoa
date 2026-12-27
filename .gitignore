@@ -21,3 +21,7 @@ __pycache__/
 .DS_Store
 *.swp
 *~
+
+# Links to outputs of the Bazel build (bazel/README.md), and one machine's settings for it
+.bazel/
+.bazelrc.user

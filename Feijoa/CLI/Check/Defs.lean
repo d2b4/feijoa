@@ -21,7 +21,7 @@ def modNameToPath (m : ModName) : ModulePath :=
 def filesToCharMap (files : ModulePath → Option String) : ModName → Option (List Char) :=
   fun m => (files (modNameToPath m)).map String.toList
 
-/-- Pure top-level multi-file certifying checker for `V2` ergonomic `.fj` modules. -/
+/-- Pure top-level multi-file validating checker for `V2` ergonomic `.fj` modules. -/
 def checkV2Files (files : ModulePath → Option String) (root : ModulePath) (fuel : Nat) :
     Except V2.V2FrontErr V2.CheckV2Report :=
   V2.checkV2CharModules (filesToCharMap files) (pathToModName root) fuel
@@ -39,7 +39,7 @@ def checkV2FilesWithHintsStrict (files : ModulePath → Option String)
     Except V2.V2FrontErr V2.CheckV2Report :=
   V2.checkV2CharModulesWithHintsStrict (filesToCharMap files) hints (pathToModName root) fuel
 
-/-- Pure top-level goal inspector for `feijoa check --goals` (non-certifying inspection pass). -/
+/-- Pure top-level goal inspector for `feijoa check --goals` (non-validating inspection pass). -/
 def inspectV2FileGoals (files : ModulePath → Option String) (root : ModulePath) (fuel : Nat) :
     Except V2.V2FrontErr (List V2.DisplayGoal) :=
   V2.inspectV2CharGoals (filesToCharMap files) (pathToModName root) fuel

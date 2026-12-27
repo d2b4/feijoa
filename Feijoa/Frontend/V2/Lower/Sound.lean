@@ -8,7 +8,7 @@ open Feijoa.Syntax
 open Feijoa.Rules
 open Feijoa.Frontend
 
-/-- **End-to-End Certifying `V2` Validation Soundness (strictly `[propext, Quot.sound]`):**
+/-- **End-to-End `V2` Validation Soundness (strictly `[propext, Quot.sound]`):**
     Composes `checkV2ModsMatches_sound` and `checkSModules_sound` so no untrusted elaborator,
     unifier, `match` compiler, or tactic can violate statement faithfulness, transparent-`def`
     body faithfulness, cubical typing (`SigWf`), or assumption tracking (`AssumptionsSound`). -/

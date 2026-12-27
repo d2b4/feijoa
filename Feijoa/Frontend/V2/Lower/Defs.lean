@@ -10,13 +10,13 @@ open Feijoa.Syntax
 open Feijoa.Frontend
 
 
-/-- Certifying error combining skeleton validation and verified `V1` resolution/kernel checking. -/
+/-- Error combining validation and verified `V1` resolution/kernel checking. -/
 inductive V2CertErr where
   | valErr (err : V2ValErr)
   | v1Err (err : FrontErr)
   deriving DecidableEq, Repr
 
-/-- **Mainline Certifying Validation Gate:**
+/-- **Mainline Validation Gate:**
     Regardless of how an untrusted `V2` elaborator produced `v1Mods`, `checkV2ValidatedModules`
     verifies (1) `checkV2ModsMatches` (statement skeleton on all decls + body skeleton on all
     term-bodied transparent `def`s + zero `?h` holes) and (2) unmodified mainline
@@ -40,7 +40,7 @@ structure CheckV2Report where
   metaEnv : V2MetaEnv
   v1Report : CheckCharReport
 
-/-- Top-level pure character-stream `V2` certifying checker (`[propext, Quot.sound]`):
+/-- Top-level pure character-stream `V2` validating checker (`[propext, Quot.sound]`):
     loads acyclic `V2` module graph → runs untrusted `V2 → V1` elaboration → verifies
     every module through `checkV2ValidatedModules` (`checkV2ModsMatches` + verified `checkSModules`). -/
 def checkV2CharModules (files : ModName → Option (List Char)) (root : ModName) (fuel : Nat) :
@@ -50,7 +50,7 @@ def checkV2CharModules (files : ModName → Option (List Char)) (root : ModName)
   let (env, rep) ← (checkV2ValidatedModules fuel v2Mods v1Mods).mapError V2FrontErr.certErr
   .ok { v2Modules := v2Mods, metaEnv := env, v1Report := rep }
 
-/-- Hint-assisted `V2` certifying checker (`V3`, ADR-16, strictly `[propext, Quot.sound]`):
+/-- Hint-assisted `V2` validating checker (`V3`, ADR-16, strictly `[propext, Quot.sound]`):
     accepts optional untrusted core `SModule` hints to skip `V2` elaboration while ALWAYS re-validating through `checkV2ValidatedModules`
     (`checkV2ModsMatches` + verified `checkSModules`). -/
 def checkV2CharModulesWithHints (files : ModName → Option (List Char))
@@ -61,7 +61,7 @@ def checkV2CharModulesWithHints (files : ModName → Option (List Char))
   let (env, rep) ← (checkV2ValidatedModules fuel v2Mods v1Mods).mapError V2FrontErr.certErr
   .ok { v2Modules := v2Mods, metaEnv := env, v1Report := rep }
 
-/-- Strict hint-assisted `V2` certifying checker (never silently falls back on header-mismatched
+/-- Strict hint-assisted `V2` validating checker (never silently falls back on header-mismatched
     hints, so adversarial tests see a tampered hint rejected). No command calls it. -/
 def checkV2CharModulesWithHintsStrict (files : ModName → Option (List Char))
     (hints : ModName → Option SModule) (root : ModName) (fuel : Nat) :

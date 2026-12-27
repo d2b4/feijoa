@@ -1,7 +1,7 @@
 import FeijoaTests.V2.Base
 import Feijoa.Frontend.V2.Binding.Defs
 
-/-! # `V2` Binder-Hygiene Red Team (`D4`/`D5`), `D12` Same-Head, Literals & Freshness (§46–§49) -/
+/-! # `V2` Binder-Hygiene Red Team (`D4`/`D5`), `D12` First-Order Approximation, Literals & Freshness (§46–§49) -/
 
 namespace Feijoa.V2.Tests
 
@@ -613,7 +613,7 @@ private def hygRecParamTyV1 : SModule := mustParseV1
   | .error (.elabErr (.unknownName _ _ _ _)) => true
   | _ => false
 
-/-! ## 47. Same-head argument rule (`M10.0u`, defect `D12`) -/
+/-! ## 47. First-order approximation (`M10.0u`, defect `D12`) -/
 
 -- When comparing two unfoldings gets stuck and both sides apply one transparent global, the
 -- unifier unifies the arguments instead (`unifySameHeadArgs?` in `Unify.lean`). Each case below
@@ -636,7 +636,7 @@ private def shAccepted (files : List (String × String)) (root : String) : Bool 
   | .error _ => false
 
 /-- `elabV2Decls` without the eager fallback (`elabV2Decl`): every declaration is elaborated with
-    the same-head guess deferred only. The fallback rescues any declaration the eager rule accepts,
+    the first-order approximation deferred only. The fallback rescues any declaration the eager rule accepts,
     so a case that `main` also accepts tests the deferred machinery only in this mode. -/
 private def shElabDeclsDeferred (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → List V2Decl → Except V2ElabErr (List SDecl × List GlobalInfo)

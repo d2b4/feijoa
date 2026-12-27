@@ -63,6 +63,8 @@ feijoa/
 ├── PLAN.md                    # Phases, critical path, milestones, risk register
 ├── README.md                  # Front door: vision summary, quickstart, doc index
 ├── lakefile.toml              # Pinned Lake targets (Feijoa, FeijoaAudit, FeijoaCost, feijoa, feijoa-audit, FeijoaTests)
+├── MODULE.bazel, BUILD.bazel  # Prototype Bazel build beside Lake (bazel/README.md); only the weekly bazel.yml workflow runs it
+├── bazel/                     # Its Lean rules (lean/) and rules that check and extract .fj modules (feijoa.bzl)
 ├── lean-toolchain             # Pinned Lean release (leanprover/lean4:v4.36.0)
 ├── Main.lean                  # Thin IO wrapper over Feijoa.LSP.IO / Feijoa.CLI.Defs
 ├── Feijoa.lean                # Library root exports
@@ -93,6 +95,7 @@ feijoa/
 │   └── bench.sh               # Reproducible checking, LSP, native C, and hot-loop univalence benchmark harness
 ├── tools/
 │   ├── EnvAudit.lean          # Compiled-environment, cost and optional kernel-replay audit (`feijoa-audit`, Issues #28 and #100)
+│   ├── FjCheck.lean           # `feijoa check` that rejects unlisted assumptions, for the Bazel build
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
 │   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls
 │   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (7 native tools over `feijoa lsp`)

@@ -12,7 +12,7 @@ import FeijoaTests.V2.InstanceDeclared
 import FeijoaTests.V2.InstanceClassName
 
 /-!
-# `V2` Certifying Front-End Unit & Negative Test Barrel (`FeijoaTests.V2`)
+# `V2` Front-End Unit & Negative Test Barrel (`FeijoaTests.V2`)
 
 Re-exports the modular `FeijoaTests.V2.{Core,Cache,Hygiene,Features,Recent}` shards
 so `lake build FeijoaTests.V2` checks all `V2` tests in parallel while individual

@@ -975,7 +975,7 @@ PY
   fi
 )
 
-echo "  -> Testing the certifying front end, --emit-v1 & its negatives (M5.1)"
+echo "  -> Testing the validated front end, --emit-v1 & its negatives (M5.1)"
 cat > "$scratch/V2CliSmoke.fj" <<'FJ'
 module Examples.V2CliSmoke
 def addPair (p : Nat * Nat) : Nat := fst p
@@ -1520,7 +1520,7 @@ with open(sys.argv[3]) as f:
 assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
 PY
 # Issue #12 (PR #277 review): after `apply foo`, `--goals` reports the goal the next tactic meets.
-# `foo (n : Nat) (h : P n)` against `P zero` leaves `n` to a deferred same-head guess; the goal
+# `foo (n : Nat) (h : P n)` against `P zero` leaves `n` to a deferred first-order approximation; the goal
 # reported is `h : P zero`, and `exact h` closes it (FeijoaTests/V2/Hygiene.lean §47n, ShN7).
 cat > "$scratch/V2GoalOrder.fj" <<'FJ'
 module V2GoalOrder

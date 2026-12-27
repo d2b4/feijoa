@@ -106,7 +106,7 @@ theorem checkpointsValid_prefix {fuel : Nat} {curMod : ModName} {impSpecs : List
     `pre ++ rest` run from the state after the dependencies `(globalsDeps, metaEnvDeps, stDeps)`
     through the validator and kernel (`CheckpointsValid`) and through elaboration
     (`CheckpointsElab`), under import specs `ss` equal to `impSpecs` up to spans; `DeclPrefixEntryInv`
-    gives both. Suppose the batch elaborator, skeleton validator and kernel accept `ds` from that
+    gives both. Suppose the batch elaborator, verified validator and kernel accept `ds` from that
     state, and `pre` holds the first `pre.length` declarations of `ds` up to their spans. Then
     `checkDeclsIncremental`, started from the state stored at the end of `pre` on the remaining
     declarations, accepts them and ends in the globals and metadata environment that batch ends
