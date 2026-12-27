@@ -544,17 +544,65 @@ Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the sou
 
 ## Review and decisions
 
+### Liskov and Wing 1994
+
+Barbara H. Liskov and Jeannette M. Wing. *A Behavioral Notion of Subtyping.* ACM Transactions on Programming Languages and Systems 16(6), pp. 1811–1841, 1994. [Author's copy](https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf)
+
+A type may stand in for another if every property provable of the original holds of it: its methods ask for no more and give no less. It is the ground for asking whether the old statement follows from the new one, in [who decides a change to Feijoa's own theorems](design/statement-changes.md#who-decides-a-change-to-feijoas-own-theorems). Read: the subtype requirement on page 1812 and the rules for methods on page 1823.
+
 ### Aghion and Tirole 1997
 
 Philippe Aghion and Jean Tirole. *Formal and Real Authority in Organizations.* Journal of Political Economy 105(1), pp. 1–29, 1997. [doi:10.1086/262063](https://doi.org/10.1086/262063)
 
-A model of when a principal should hand a decision to an agent. One who is overloaded and less informed keeps the right to decide but approves what is proposed. It is a reason for [who decides a change to Feijoa's own theorems](design/statement-changes.md#who-decides-a-change-to-feijoas-own-theorems). Read: the abstract, the introduction and the sections on delegation and overload.
+A model of when a principal should hand a decision to an agent. One who is overloaded and less informed keeps the right to decide but approves what is proposed. It is a reason for [who decides a change to Feijoa's own theorems](design/statement-changes.md#who-decides-a-change-to-feijoas-own-theorems). It also describes an agent who needs no approval first, while the principal evaluates afterwards and can stop the work. Read: the abstract, the introduction and the sections on delegation, overload and contingent delegation.
 
 ### NRC 1999
 
 U.S. Nuclear Regulatory Commission. *Changes, Tests, and Experiments.* 64 FR 53582, 4 October 1999. [govinfo.gov](https://www.govinfo.gov/content/pkg/FR-1999-10-04/html/99-25054.htm)
 
 The revision of 10 CFR 50.59, which lists the effects that make a change to a nuclear plant need approval first, and which began to allow minimal increases in risk. The same section takes the first idea and not the second. Read: the rule and the discussion of minimal increases, reporting and cumulative effect.
+
+### Bench-Capon 2002
+
+Trevor Bench-Capon. *Value Based Argumentation Frameworks.* Preprint, 2002. [arXiv:cs/0207059](https://arxiv.org/abs/cs/0207059)
+
+Gives each argument in a dispute the value that it serves, and shows that some arguments are accepted however the values are ranked, while others depend on the ranking. The same section uses it to say when a choice needs anybody's ranking. Read: sections 1 to 3 and the conclusion.
+
+### Rust RFC 1122
+
+The Rust project. *Language Semver.* RFC 1122, begun 7 May 2015. [github.com/rust-lang/rfcs](https://github.com/rust-lang/rfcs/blob/master/text/1122-language-semver.md)
+
+Says when a release of Rust may break programs that compiled before: to fix unsoundness or a compiler bug, after measuring which published programs break, and with an error that says how to fix them. The same section takes from it that a forced weakening needs no further gain but does need a remedy. Read: the summary, the detailed design and the alternatives.
+
+### 10 CFR 50.12
+
+U.S. Nuclear Regulatory Commission. *Specific exemptions.* 10 CFR 50.12, 2025 edition. [govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title10-vol1/pdf/CFR-2025-title10-vol1-sec50-12.pdf)
+
+The grounds on which a nuclear plant may be exempted from a rule: no undue risk, and special circumstances such as a rule that does not serve its purpose in the case, or a benefit that compensates for the loss in safety. The same section takes its test for a weakened theorem from these grounds. Read: the whole section.
+
+### 14 CFR 21.21
+
+U.S. Federal Aviation Administration. *Issue of type certificate: normal, utility, acrobatic, commuter, and transport category aircraft.* 14 CFR 21.21, 2025 edition. [govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title14-vol1/pdf/CFR-2025-title14-vol1-sec21-21.pdf)
+
+An aircraft that does not comply with a provision is certified only if other factors give an equivalent level of safety. The same section takes from it that the remedy for a loss belongs to the change. Read: paragraph (b)(1).
+
+### Christiano and Sciaraffa 2025
+
+Tom Christiano and Stefan Sciaraffa. *Authority.* Stanford Encyclopedia of Philosophy, revised 7 October 2025. [plato.stanford.edu](https://plato.stanford.edu/entries/authority/)
+
+A survey of what justifies authority. We use its account of Joseph Raz's service conception, with quotations from *The Morality of Freedom* (1986): an authority is justified where following it brings its subjects closer to the reasons that already apply to them. We did not read Raz's own text. Read: the passages on the normal justification, dependence and independence theses.
+
+### Letier and van Lamsweerde 2025
+
+Emmanuel Letier and Axel van Lamsweerde. *Obstacle Analysis in Requirements Engineering: Retrospective and Emerging Challenges.* IEEE Transactions on Software Engineering, 2025, invited paper for the journal's 50th anniversary. [doi:10.1109/TSE.2025.3534318](https://doi.org/10.1109/TSE.2025.3534318) · [authors' version](https://discovery.ucl.ac.uk/id/eprint/10204032/)
+
+The authors look back on their method for finding what can defeat a requirement and deciding what to do about it. Weakening the requirement is one of three ways to remove such an obstacle, and where one cannot be removed, new goals keep the critical purposes. The same section takes the lines on alternatives and remedy from it. Read: the section on resolving obstacles.
+
+### Chaudhuri et al. 2026
+
+Swarat Chaudhuri, Andrew Ferraiuolo, Anton Kovsharov, Tej Chajed, Sam Schlesinger, Karn Seth, Jonathan Katz, Charles Sutton and Pushmeet Kohli. *Formally Verifying Signal's Security at the Machine-Code Level.* Preprint, 2026. [arXiv:2612.26424](https://arxiv.org/abs/2612.26424)
+
+Agents prove a Lean specification of Signal's library, and a separate agent that does not see their work decides each proposed change to the specification by three criteria: necessity, security preservation and minimality. Changes to what is trusted need a person's approval. It is the closest precedent for the same section. Read: every passage on amendments, and supplement S1.3.
 
 ## Standards
 

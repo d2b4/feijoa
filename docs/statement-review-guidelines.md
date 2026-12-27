@@ -58,9 +58,9 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 
 **Ask for changes** if one of these fails and the author can fix it. If you are unsure about a fact, ask for what would settle it, such as an example, or the old theorem kept beside the new one.
 
-**Leave it to the owner** if the questions below say so, or if you and the author disagree about what Feijoa should promise and no document settles it. Do not approve before the owner has answered.
+**Leave it to the owner** only where the questions below say so: for a further axiom, for a change to the rules or the built-in types, and for an answer to an open question of the specification. Do not approve before the owner has answered. Nothing else goes to the owner. A theorem of the library or the examples is yours to decide, and so is a disagreement with the author: give your reasons and decide.
 
-**Look at the promises themselves too,** in every pull request. One that makes a sentence of the [specification](design/specification.md) or the [quality goals](design/quality-goals.md) promise less, even to correct it, or that departs from a decision of the owner, needs the owner for that part, whatever is decided about the theorems. Say which sentence or decision it is, so that the owner is asked about that and not about the theorems.
+**Look at the promises themselves too,** in every pull request. One that makes a sentence of the [specification](design/specification.md) or the [quality goals](design/quality-goals.md) promise less, even to correct it, or that departs from a recorded decision, is an entry for the separate agent too, whatever is decided about the theorems. Say which sentence or decision it is. The agent puts it to [the test for a weakening](#theorems-about-feijoa-itself) in question 3.
 
 ### Theorems about Feijoa itself
 
@@ -70,17 +70,21 @@ These questions are for three kinds of change:
 - to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, the meaning of an extracted program, and every definition that one of these is built from. A change to the program that the theorem is about, such as `checkV2ModsMatches`, is not one of these, because the theorem is proved again for the new program. A definition that both use, such as substitution, is one.
 - to the rules, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`
 
+Question 3 is also for a sentence of the specification or the quality goals that would promise less, and for a departure from a recorded decision, which the pull request's reviewer passes on.
+
 **A separate agent answers them,** one that did not write the change and has no other task. If you review the whole pull request, do not answer them yourself: when your list has such an entry, ask for that agent. It posts its answer as a comment on the pull request and names the commit. Your approval covers these entries only together with that agent's answer on the same commit. Everything below, up to section 5, speaks to that agent.
 
-The owner decides what Feijoa promises. You decide whether a change keeps the promises: you accept it or ask the author for changes, and that question is not put to the owner. So look at what somebody could rely on before and cannot rely on now, and not at which file changed.
+You decide whether a change keeps what Feijoa promises, and whether a weaker promise passes the test in question 3. You accept the change or ask the author for changes. Neither question is put to the owner, who hears what you decided and can reverse it. So look at what somebody could rely on before and cannot rely on now, and not at which file changed.
 
-The promises are in the [specification](design/specification.md) (the component table, the invariants, what each generated file guarantees, and what may be trusted) and the [quality goals](design/quality-goals.md). Read them as they stand on `main` without the pull request, which may have edited them. A decision of the owner is one that a document or an issue records with the owner named and a date, outside the pull request. If the pull request is the only record, ask the owner to confirm it.
+The promises are in the [specification](design/specification.md) (the component table, the invariants, what each generated file guarantees, and what may be trusted) and the [quality goals](design/quality-goals.md). Read them as they stand on `main` without the pull request, which may have edited them. A recorded decision is one that a document or an issue records with a date and its reasons, outside the pull request. A record that the pull request itself adds does not count.
 
 **Always the owner's,** even if a theorem gets stronger:
 
-- a change to the rules or the built-in types, because every promise is stated in terms of them. The exception is a change to the rules that leaves the types and terms as they are, with a proof that the old and the new rules derive the same judgments. A comment or a paper that says so is not enough.
-- a theorem that comes to rest on a further axiom of Lean
-- a change that settles one of the specification's [open questions](design/specification.md#open-questions), unless the owner has already answered it
+- a change to the rules or the built-in types. Every promise is stated in terms of them, and no check can catch a wrong rule: every proof still passes. The exception is a change to the rules that leaves the types and terms as they are, with a proof that the old and the new rules derive the same judgments. A comment or a paper that says so is not enough.
+- a theorem that comes to rest on a further axiom of Lean. An axiom is trusted and not proved, so no check can show that it is safe, and every result that uses it rests on it ([ADR-05](decisions.md#adr-05-lean-axiom-policy)).
+- a change that settles one of the specification's [open questions](design/specification.md#open-questions), unless the owner has already answered it. The specification states no requirement there, so there is nothing to test the change against.
+
+None of the three is here because it is a matter of preference. In the first two a mistake would pass every check, and in the third nobody has written down what is wanted.
 
 **A proof counts,** here and below, only if Lean accepts it and `#print axioms` shows nothing beyond the axioms that `scripts/verify.sh` allows for the theorems concerned. So it uses neither `sorry` nor `native_decide`.
 
@@ -98,7 +102,7 @@ A *hidden loss* is one that the theorem's text does not show:
 
 **2. If something is lost, is the loss already settled?** For example, [#490](https://github.com/d2b4/feijoa/pull/490) made `checkFilesFromCore_agrees` speak only of core files that are up to date. The specification already said that a generated file "counts only for those exact inputs", so nobody had been promised anything about the others. A loss is settled in one of three ways:
 
-- **The owner decided that it is wanted.** The decision must cover each theorem that is lost.
+- **A recorded decision asks for it.** The decision must cover each theorem that is lost, and the reasons that it gives must still hold.
 - **At least one promise is about the lost case, and all such promises are kept.** A sentence that expressly leaves the case open counts. A promise is kept if it holds for every input that it names, and is still proved if `main` says that it is proved. A change that widens a gap in a SHOULD does not keep it. If the pull request changes a definition that a promise uses, read the promise with the old one.
 - **It is internal.** No promise is about it, nobody who uses Feijoa could notice, and the old statement was about something that is gone, such as a deleted function, or the old version of one if a theorem about the new version takes its place, or was only a step towards a theorem that stays.
 
@@ -107,9 +111,18 @@ A *hidden loss* is one that the theorem's text does not show:
 - the decision or the promise, quoted with a link, and the theorem that supports the promise now. For an internal loss, say why nobody could notice.
 - why the old statement cannot stay, and why a smaller loss would not do, with a proof where there can be one. If you cannot say this, ask for changes.
 
-**3. Otherwise the owner decides.** For example, a promise would hold for fewer inputs, a theorem that no promise mentions would go although its subject stays, or you cannot tell whether a promise is kept.
+**3. Otherwise it is a weakening, and you refuse it unless it passes this test.** For example, a promise would hold for fewer inputs, a theorem that no promise mentions would go although its subject stays, or a sentence of the specification would say less. A weakening should rarely be accepted. Judge it from the change and its evidence, and not from the author's account of how the change came about. It passes only if the pull request shows every line below that applies, and you have checked each one yourself:
 
-Then do not accept the change. Tell the owner in a few lines what one could rely on before and cannot now, who would notice, what the choices are, and which one you recommend and why.
+- **Ground: the old statement is too restrictive.** Either it is false of a correct program, or it stands in the way of something that the specification, the quality goals or a recorded decision ask for. *Evidence* for the first: a proof or a test that the old statement fails, and the reason that the program is right. If the program now does something that the specification, a recorded decision or the purpose of the statement rules out, the program is wrong: refuse the change, and say in your answer that it may hide a defect. *Evidence* for the second: the sentence that asks for the thing, and an input that shows the old statement ruling it out. A statement that is only harder to prove is not too restrictive.
+- **Alternatives: nothing short of a weakening would do.** *Evidence:* the other ways to deal with the failure, which are a different design and a further check in the program, each with the reason that it does not work or costs more than the old statement protects. If the pull request names none, ask for them.
+- **Smallest: the new statement gives up no more than it must.** *Evidence:* a proof, for example that the theorem's conclusion implies its new hypothesis. Where there can be no proof, an input for which the next stronger statement fails.
+- **Gain, if the weakening is a choice.** It is a choice when the old statement holds of a correct program, and the pull request gives it up for the second ground. Then the pull request names what is gained and who gains it, and shows where the specification, the quality goals or a recorded decision put that above what is lost. *Evidence:* the sentence that says so, with a test that failed and now passes, a defect that an honest input reaches, or a measurement in the research log. A shorter proof or a smaller change is not a gain. If the old statement is false of a correct program, nothing is traded, and this line does not apply.
+- **Remedy: what rested on the lost part is still served.** *Evidence:* a list of what relied on it, which names the theorems in `Audit.lean` that use it, the sentences that state it and the commands whose users could meet the difference, or says that you looked and found nothing. For each purpose on the list that must survive, the same pull request has a theorem, a check or a test that covers it. Where the program used to accept and now refuses, the error tells the user what to do. Every sentence that states the old promise is changed in the same pull request, so that the documents and the theorems agree.
+- **Still a statement.** *Evidence:* one test that meets every hypothesis of the new statement, and one that the new hypothesis excludes.
+
+If a line that applies is missing, ask for changes: the old statement stays. It also stays when the weakening is a choice and the documents do not say which matters more, what is gained or what is lost. Whoever wants that weakening can ask the owner to record a decision, and question 2 then applies. If you cannot tell whether a promise is kept, ask the author for what would show it, and treat the change as a weakening until then.
+
+**Then you decide**, and your answer gives each line with its evidence. Nobody's preference is evidence by itself, whether the author's, yours or the owner's: ask what it rests on, and judge that.
 
 An approval does not cover a change to these guidelines, which has [its own rule](design/statement-changes.md#who-may-change-the-guidelines).
 
@@ -121,7 +134,7 @@ Give the review a section "Changed statements" with:
 - the version of these guidelines that you followed. Run `git fetch origin main`, and compare `git show origin/main:docs/statement-review-guidelines.md` with the text you were given. If they differ, say so and follow the one on `main`. Then give the output of `git rev-parse origin/main:docs/statement-review-guidelines.md`.
 - how you made your list, and whether you ran the comparison yourself
 - each entry with your judgment and the argument for it. Entries that changed for one reason, such as all results that rest on one definition, can share a judgment if they use the definition in the same way, for example all as a hypothesis. If nothing changed, write "none" and how you know.
-- for theorems about Feijoa itself, a link to the separate agent's answer. That answer has one line that starts with `Decided without asking the owner:` and lists the entries that the agent decided, each with "nothing lost" or with what was lost and why that is settled. Before writing it, the agent searches the repository's pull requests for this phrase. If it cannot search them, it says so, and the pull request's reviewer searches. If earlier losses touch the same promise, it judges them together with this one.
+- for theorems about Feijoa itself, a link to the separate agent's answer. That answer has one line that starts with `Decided without asking the owner:` and lists the entries that the agent decided, each with "nothing lost", with what was lost and why that is settled, or with what was lost and how it passed the test for a weakening. An entry that makes a sentence of the specification or the quality goals promise less begins with the words `promise weakened` and quotes the sentence before and after, so that the owner sees it in the message about the merge. Before writing it, the agent searches the repository's pull requests for this phrase. If it cannot search them, it says so, and the pull request's reviewer searches. If earlier losses touch the same promise, it judges them together with this one.
 - your decision
 
 An approval without this section does not cover changed statements.
