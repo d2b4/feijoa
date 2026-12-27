@@ -1,0 +1,211 @@
+-- Ported from Quince: theories/Analysis/FunctionLimits.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Limits of real functions at a point. `near x0 P` says that merely some positive `d` makes `P`
+-- true at every point other than `x0` within `d` of it, and `limit_pt f x0 l` that for every
+-- positive `eps`, `f` is within `eps` of `l` near `x0`. Constants and the identity have limits,
+-- limits respect sums, opposites, differences, scalars and products, and a limit is unique.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). The predicate of `near` may be at any level `p`,
+-- as in Quince. `merely` is `Trunc`, and `x <> x0` is `x = x0 -> Empty`. `Definition` is `def`,
+-- `Qed` and the `Example` are `theorem`. `near_rec` is not in Quince, where it is `Trunc_rec`
+-- followed by `intros [d [Hd H]]`.
+
+module Analysis.FunctionLimits
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Logic
+import Hierarchy.Orders
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+
+-- ============================================================================
+-- 1. Punctured neighbourhoods
+-- ============================================================================
+
+def near.{p} (lem : ExcludedMiddle.{1}) (x0 : R) (P : R -> U p) : U (max 1 p) :=
+  Trunc (Sigma (d : R) * (Rlt R0 d * (Pi (x : R) -> (x = x0 -> Empty) -> Rlt (Rdist lem x x0) d -> P x)))
+
+-- Using a neighbourhood to prove a proposition (`Trunc_rec` in Quince's proofs).
+theorem near_rec.{p, q} (lem : ExcludedMiddle.{1}) (x0 : R) (P : R -> U p) (B : U q) (hB : isProp.{q} B)
+    (h : Pi (d : R) -> Rlt R0 d -> (Pi (x : R) -> (x = x0 -> Empty) -> Rlt (Rdist lem x x0) d -> P x) -> B) :
+    near.{p} lem x0 P -> B :=
+  truncRecProp.{max 1 p, q} hB
+    (fun (w : Sigma (d : R) * (Rlt R0 d * (Pi (x : R) -> (x = x0 -> Empty) -> Rlt (Rdist lem x x0) d -> P x))) =>
+      h (fst w) (fst (snd w)) (snd (snd w)))
+
+theorem near_true.{p} (lem : ExcludedMiddle.{1}) (x0 : R) (P : R -> U p) : (Pi (x : R) -> P x) -> near.{p} lem x0 P :=
+  fun h => inTrunc (R1, (Rlt_0_1, fun (x : R) n hx => h x))
+
+theorem near_mono.{p, q} (lem : ExcludedMiddle.{1}) (x0 : R) (P : R -> U p) (Q : R -> U q) :
+    (Pi (x : R) -> P x -> Q x) -> near.{p} lem x0 P -> near.{q} lem x0 Q :=
+  fun h =>
+    near_rec.{p, max 1 q} lem x0 P (near.{q} lem x0 Q) isPropTrunc.{max 1 q}
+      (fun d hd hP => inTrunc (d, (hd, fun (x : R) n hx => h x (hP x n hx))))
+
+theorem near_and.{p, q} (lem : ExcludedMiddle.{1}) (x0 : R) (P : R -> U p) (Q : R -> U q) :
+    near.{p} lem x0 P -> near.{q} lem x0 Q -> near.{max p q} lem x0 (fun x => P x * Q x) :=
+  fun hp hq =>
+    near_rec.{p, max 1 (max p q)} lem x0 P (near.{max p q} lem x0 (fun x => P x * Q x)) isPropTrunc.{max 1 (max p q)}
+      (fun d1 hd1 h1 =>
+        near_rec.{q, max 1 (max p q)} lem x0 Q (near.{max p q} lem x0 (fun x => P x * Q x))
+          isPropTrunc.{max 1 (max p q)}
+          (fun d2 hd2 h2 =>
+            let d : R := Rmin lem d1 d2 in
+            inTrunc
+              (d,
+               (Rmin_pos lem d1 d2 hd1 hd2,
+                fun (x : R) n hx =>
+                  (h1 x n (Rlt_le_trans (Rdist lem x x0) d d1 hx (Rmin_l lem d1 d2)),
+                   h2 x n (Rlt_le_trans (Rdist lem x x0) d d2 hx (Rmin_r lem d1 d2))))))
+          hq)
+      hp
+
+-- ============================================================================
+-- 2. `limit_pt`; constants and the identity
+-- ============================================================================
+
+def limit_pt (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 l : R) : U 1 :=
+  Pi (eps : R) -> Rlt R0 eps -> near.{0} lem x0 (fun x => Rlt (Rdist lem (f x) l) eps)
+
+theorem ishprop_limit_pt (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 l : R) : isProp.{1} (limit_pt lem f x0 l) :=
+  let T : R -> U 1 := fun (eps : R) => near.{0} lem x0 (fun x => Rlt (Rdist lem (f x) l) eps) in
+  @isPropPi.{1, 1} R (fun (eps : R) => Rlt R0 eps -> T eps)
+    (fun (eps : R) => @isPropPi.{0, 1} (Rlt R0 eps) (fun _ => T eps) (fun _ => isPropTrunc.{1}))
+
+theorem limit_const (lem : ExcludedMiddle.{1}) (c x0 : R) : limit_pt lem (fun _ => c) x0 c :=
+  fun eps he =>
+    near_true.{0} lem x0 (fun _ => Rlt (Rdist lem c c) eps) (fun _ => Rlt_rewrite_l (sym.{1} (Rdist_eq lem c)) he)
+
+theorem limit_id (lem : ExcludedMiddle.{1}) (x0 : R) : limit_pt lem (fun x => x) x0 x0 :=
+  fun eps he => inTrunc (eps, (he, fun (x : R) n hx => hx))
+
+theorem limit_id_example (lem : ExcludedMiddle.{1}) : limit_pt lem (fun x => x) R0 R0 := limit_id lem R0
+
+theorem limit_ext (lem : ExcludedMiddle.{1}) (f g : R -> R) (x0 l : R) (h : Pi (x : R) -> f x = g x) :
+    limit_pt lem f x0 l -> limit_pt lem g x0 l :=
+  fun hf eps he =>
+    near_mono.{0, 0} lem x0 (fun x => Rlt (Rdist lem (f x) l) eps) (fun x => Rlt (Rdist lem (g x) l) eps)
+      (fun x hx => Rlt_rewrite_l (ap.{1, 1} (fun (w : R) => Rdist lem w l) (h x)) hx) (hf eps he)
+
+-- ============================================================================
+-- 3. Sums, opposites, differences, scalars
+-- ============================================================================
+
+theorem limit_plus (lem : ExcludedMiddle.{1}) (f g : R -> R) (x0 l m : R) :
+    limit_pt lem f x0 l -> limit_pt lem g x0 m -> limit_pt lem (fun x => Rplus (f x) (g x)) x0 (Rplus l m) :=
+  fun hf hg eps he =>
+    let k : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+    let F : R -> U 0 := fun x => Rlt (Rdist lem (f x) l) k in
+    let G : R -> U 0 := fun x => Rlt (Rdist lem (g x) m) k in
+    near_mono.{0, 0} lem x0 (fun x => F x * G x)
+      (fun x => Rlt (Rdist lem (Rplus (f x) (g x)) (Rplus l m)) eps)
+      (fun x h =>
+        Rle_lt_trans (Rdist lem (Rplus (f x) (g x)) (Rplus l m)) (Rplus (Rdist lem (f x) l) (Rdist lem (g x) m)) eps
+          (Rdist_plus lem (f x) l (g x) m)
+          (Rlt_rewrite_r (Rhalf_sum lem eps)
+            (Rplus_lt_compat (Rdist lem (f x) l) k (Rdist lem (g x) m) k (fst h) (snd h))))
+      (near_and.{0, 0} lem x0 F G (hf k (Rhalf_pos lem eps he)) (hg k (Rhalf_pos lem eps he)))
+
+theorem limit_opp (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 l : R) :
+    limit_pt lem f x0 l -> limit_pt lem (fun x => Ropp (f x)) x0 (Ropp l) :=
+  fun hf eps he =>
+    near_mono.{0, 0} lem x0 (fun x => Rlt (Rdist lem (f x) l) eps)
+      (fun x => Rlt (Rdist lem (Ropp (f x)) (Ropp l)) eps)
+      (fun x h => Rlt_rewrite_l (sym.{1} (Rdist_opp lem (f x) l)) h) (hf eps he)
+
+theorem limit_minus (lem : ExcludedMiddle.{1}) (f g : R -> R) (x0 l m : R) :
+    limit_pt lem f x0 l -> limit_pt lem g x0 m ->
+    limit_pt lem (fun x => Rplus (f x) (Ropp (g x))) x0 (Rplus l (Ropp m)) :=
+  fun hf hg => limit_plus lem f (fun x => Ropp (g x)) x0 l (Ropp m) hf (limit_opp lem g x0 m hg)
+
+theorem limit_scal (lem : ExcludedMiddle.{1}) (c : R) (f : R -> R) (x0 l : R) :
+    limit_pt lem f x0 l -> limit_pt lem (fun x => Rmult c (f x)) x0 (Rmult c l) :=
+  fun hf eps he =>
+    let M : R := Rplus (Rabs lem c) R1 in
+    let k : R := Rmult eps (Rinv lem M) in
+    near_mono.{0, 0} lem x0 (fun x => Rlt (Rdist lem (f x) l) k)
+      (fun x => Rlt (Rdist lem (Rmult c (f x)) (Rmult c l)) eps)
+      (fun x h =>
+        Rlt_rewrite_l (sym.{1} (Rdist_mult_l lem c (f x) l))
+          (Rmult_bound_lt lem M (Rabs lem c) (Rdist lem (f x) l) eps (Rabs_plus_1_pos lem c)
+            (Rlt_le_incl (Rabs lem c) M (Rlt_plus_pos (Rabs lem c) R1 Rlt_0_1)) (Rdist_pos lem (f x) l) h))
+      (hf k (Rdiv_pos lem eps M he (Rabs_plus_1_pos lem c)))
+
+-- ============================================================================
+-- 4. Local bounds and products
+-- ============================================================================
+
+theorem limit_bounded (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 l : R) :
+    limit_pt lem f x0 l -> near.{1} lem x0 (fun x => Rle (Rabs lem (f x)) (Rplus (Rabs lem l) R1)) :=
+  fun hf =>
+    near_mono.{0, 1} lem x0 (fun x => Rlt (Rdist lem (f x) l) R1)
+      (fun x => Rle (Rabs lem (f x)) (Rplus (Rabs lem l) R1)) (fun x => Rabs_near_le lem (f x) l) (hf R1 Rlt_0_1)
+
+theorem limit_mult (lem : ExcludedMiddle.{1}) (f g : R -> R) (x0 l m : R) :
+    limit_pt lem f x0 l -> limit_pt lem g x0 m -> limit_pt lem (fun x => Rmult (f x) (g x)) x0 (Rmult l m) :=
+  fun hf hg eps he =>
+    let k : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+    let M : R := Rplus (Rabs lem l) R1 in
+    let N : R := Rplus (Rabs lem m) R1 in
+    let hk : Rlt R0 k := Rhalf_pos lem eps he in
+    let B : R -> U 1 := fun x => Rle (Rabs lem (f x)) M in
+    let G : R -> U 0 := fun x => Rlt (Rdist lem (g x) m) (Rmult k (Rinv lem M)) in
+    let F : R -> U 0 := fun x => Rlt (Rdist lem (f x) l) (Rmult k (Rinv lem N)) in
+    near_mono.{1, 0} lem x0 (fun x => B x * (G x * F x))
+      (fun x => Rlt (Rdist lem (Rmult (f x) (g x)) (Rmult l m)) eps)
+      (fun x h =>
+        Rdist_mult_lt lem (f x) (g x) l m M eps (Rabs_plus_1_pos lem l) (fst h) (fst (snd h)) (snd (snd h)))
+      (near_and.{1, 0} lem x0 B (fun x => G x * F x) (limit_bounded lem f x0 l hf)
+        (near_and.{0, 0} lem x0 G F (hg (Rmult k (Rinv lem M)) (Rdiv_pos lem k M hk (Rabs_plus_1_pos lem l)))
+          (hf (Rmult k (Rinv lem N)) (Rdiv_pos lem k N hk (Rabs_plus_1_pos lem m)))))
+
+-- ============================================================================
+-- 5. Uniqueness of the limit
+-- ============================================================================
+
+-- Every punctured neighbourhood has a point.
+theorem near_point.{p} (lem : ExcludedMiddle.{1}) (x0 : R) (P : R -> U p) :
+    near.{p} lem x0 P -> Trunc (Sigma (x : R) * P x) :=
+  near_rec.{p, max 1 p} lem x0 P (Trunc (Sigma (x : R) * P x)) isPropTrunc.{max 1 p}
+    (fun d hd h =>
+      let k : R := Rmult d (Rinv lem (Rplus R1 R1)) in
+      let hk : Rlt R0 k := Rhalf_pos lem d hd in
+      let x : R := Rplus x0 k in
+      inTrunc
+        (x,
+         h x
+           (fun e =>
+             Rlt_irrefl x0 (Rlt_rewrite_r e (Rlt_plus_pos x0 k hk)))
+           (Rlt_rewrite_l
+             (sym.{1} (trans.{1} (Rdist_add_r lem x0 k) (Rabs_pos_eq lem k (Rlt_le_incl R0 k hk))))
+             (Rhalf_lt_self lem d hd))))
+
+theorem single_limit (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 l m : R) :
+    limit_pt lem f x0 l -> limit_pt lem f x0 m -> l = m :=
+  fun hl hm =>
+    cond_eq lem l m (fun (eps : R) (he : Rlt R0 eps) =>
+      let k : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+      let F : R -> U 0 := fun x => Rlt (Rdist lem (f x) l) k in
+      let G : R -> U 0 := fun x => Rlt (Rdist lem (f x) m) k in
+      truncRecProp.{1, 0} (R_strict_order.strict_order_mere (Rdist lem l m) eps)
+        (fun (w : Sigma (x : R) * (F x * G x)) =>
+          let y : R := f (fst w) in
+          Rle_lt_trans (Rdist lem l m) (Rplus (Rdist lem l y) (Rdist lem y m)) eps (Rdist_tri lem l m y)
+            (Rlt_rewrite_r (Rhalf_sum lem eps)
+              (Rplus_lt_compat (Rdist lem l y) k (Rdist lem y m) k
+                (Rlt_rewrite_l (Rdist_sym lem y l) (fst (snd w))) (snd (snd w)))))
+        (near_point.{0} lem x0 (fun x => F x * G x)
+          (near_and.{0, 0} lem x0 F G (hl k (Rhalf_pos lem eps he)) (hm k (Rhalf_pos lem eps he)))))

@@ -130,3 +130,4 @@ import Reals.Clamp
 import Analysis.Sequences
 import Analysis.IntervalCover
 import Analysis.LimitAlgebra
+import Analysis.FunctionLimits
