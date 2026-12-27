@@ -132,7 +132,7 @@ The owner chose both on 2026-12-26, and they were deleted on 2026-12-27. [ADR-27
 
 | Part | Freed, as estimated | Of those, run | What was lost |
 | --- | ---: | ---: | --- |
-| V1's text format: parser, grammar, `--v1-strict`, and the proof that printed V1 reads back the same | at most 10,600 | 1,660 | The independent recheck of V2 output, and any proof that printed V1 means what was checked. The library gate now compares reviewed statements as text |
+| V1's text format: parser, grammar, `--v1-strict`, and the proof that printed V1 reads back the same | at most 10,600 | 1,660 | The independent recheck of V2 output, and any proof that printed V1 means what was checked. The files in `lib/statements/`, which the core parser read, went at the same time ([#480](https://github.com/d2b4/feijoa/issues/480)) |
 | Disk cache | 1,000 | 640 | `--cache-dir` and `--trust-cache`. The cache saved time only when it skipped checking: 11 s against 64 s for the whole library, with no soundness theorem for such a run |
 
 Together they removed about 10,000 lines from `Feijoa/` and `Main.lean`.

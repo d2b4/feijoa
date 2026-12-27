@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Library gate for `lib/` (Phase 12, milestone M12.1; PLAN.md).
 
-Standalone Python rewrite of `scripts/verify-lib.sh` (Issue #11) with reviewed
-statement snapshots under `lib/statements/` (Issue #19).
+Standalone Python rewrite of `scripts/verify-lib.sh` (Issue #11).
 
 This gate is separate from `scripts/verify.sh`: the verified core never imports
 `lib/`, and a failure here is a finding about the library or the front end, not
@@ -14,13 +13,8 @@ about the verified core. For every module under the library directory it checks:
       "Reviewed" column is filled (not a placeholder);
   [3] default pipeline: `feijoa check --json` accepts the module with an empty
       assumption list on every declaration;
-  [4] statement snapshots: for every non-`Lib`, non-deferred module `M`, the committed
-      `statements/<relpath of M>.txt` is, character for character, what the gate
-      prints from `--emit-v1` now: the kind, name, universe parameters and type of
-      every declaration of `M`, in the core language the kernel checked. So a
-      statement cannot change without the change showing in a reviewed diff. The
-      declarations read from the printed text must be exactly those the check
-      reported, by kind and name;
+  [4] printing: `--emit-v1` prints every module, and the printed core declares
+      exactly what the check reported, by kind and name in order;
   [5] root module: `Lib.fj` imports every other module that is not deferred and
       is accepted.
 """
@@ -59,7 +53,7 @@ UNREVIEWED = {
 }
 
 EMITTED_DECL_RE = re.compile(
-    r"^(def|opaque|theorem|axiom)\s+([A-Za-z0-9_]+)(\.\{[^}]*\})?\s*:\s*(.+?)(?:\s*:=)?$"
+    r"^(def|opaque|theorem|axiom)\s+([A-Za-z0-9_]+)(?:\.\{[^}]*\})?\s*:"
 )
 
 
@@ -127,23 +121,18 @@ def own_decls(report: Dict[str, Any], name: str) -> List[Dict[str, Any]]:
     return [d for d in report.get("declarations", []) if d["name"].rsplit(".", 1)[0] == name]
 
 
-def emitted_decls(emitted: str) -> List[Tuple[str, str, str]]:
-    """`(kind, name, "kind name.{levels} : type")` for each declaration of a module as `--emit-v1`
-    prints it: each statement is one line, and the body starts on the next."""
-    out: List[Tuple[str, str, str]] = []
-    for ln in emitted.splitlines():
-        m = EMITTED_DECL_RE.match(ln)
-        if m:
-            kind, nm, lps, ty = m.groups()
-            out.append((kind, nm, f"{kind} {nm}{lps or ''} : {ty}"))
-    return out
+def emitted_decls(emitted: str) -> List[str]:
+    """`kind name` for each declaration of a module as `--emit-v1` prints it: each statement is one
+    line, and the body starts on the next."""
+    matches = (EMITTED_DECL_RE.match(ln) for ln in emitted.splitlines())
+    return [f"{m.group(1)} {m.group(2)}" for m in matches if m]
 
 
 def emitted_mismatch(emitted: str, name: str, report: Dict[str, Any]) -> Optional[str]:
     """`None` when the text printed for module `name` declares exactly what the check reported for
-    it, by kind and name in order. Otherwise the snapshot would leave out or invent a statement."""
+    it, by kind and name in order. Otherwise, what differs."""
     want = [f"{d['kind']} {d['name'].rsplit('.', 1)[1]}" for d in own_decls(report, name)]
-    got = [f"{kind} {nm}" for kind, nm, _ in emitted_decls(emitted)]
+    got = emitted_decls(emitted)
     if got == want:
         return None
     missing = sorted(set(want) - set(got))
@@ -151,21 +140,6 @@ def emitted_mismatch(emitted: str, name: str, report: Dict[str, Any]) -> Optiona
     if not missing and not extra:
         return "the same declarations in a different order or number"
     return f"missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'}"
-
-
-def snapshot_drift(committed: str, fresh: str) -> str:
-    """Which statements differ between two snapshot texts, for the gate's error message."""
-    old = {nm: line for _, nm, line in emitted_decls(committed)}
-    new = {nm: line for _, nm, line in emitted_decls(fresh)}
-    parts = [
-        f"{what}: {', '.join(names)}"
-        for what, names in [
-            ("changed", [n for n in new if n in old and old[n] != new[n]]),
-            ("not in the snapshot", [n for n in new if n not in old]),
-            ("only in the snapshot", [n for n in old if n not in new]),
-        ] if names
-    ]
-    return "; ".join(parts) or "the statements agree; the header, imports, order or layout differ"
 
 
 def open_defects(path: pathlib.Path) -> Dict[str, bool]:
@@ -181,21 +155,6 @@ def open_defects(path: pathlib.Path) -> Dict[str, bool]:
     return found
 
 
-def render_statement_snapshot(mod_name: str, emitted: str) -> str:
-    """The statement snapshot of `mod_name`, from the `--emit-v1` output of that module."""
-    parts = [
-        f"-- Statements of {mod_name} as the kernel checked them, printed in the core language.",
-        "-- Regenerate with: python3 scripts/verify_lib.py --update-statements",
-        f"module {mod_name}",
-    ]
-    imps = [ln for ln in emitted.splitlines() if ln.startswith("import ")]
-    if imps:
-        parts += ["", *imps]
-    for _, _, line in emitted_decls(emitted):
-        parts += ["", line]
-    return "\n".join(parts) + "\n"
-
-
 def run_gate(
     lib_dir: pathlib.Path,
     feijoa_bin: pathlib.Path,
@@ -204,7 +163,6 @@ def run_gate(
     bench_modules: Optional[Sequence[str]] = None,
     include_deferred: bool = False,
     capmap: pathlib.Path = REPO_ROOT / "docs" / "capability-map.md",
-    update_statements: bool = False,
 ) -> int:
     if not (feijoa_bin.is_file() and os.access(feijoa_bin, os.X_OK)):
         print(f"verify-lib: feijoa binary not found at {feijoa_bin} (run lake build)", file=sys.stderr)
@@ -215,7 +173,6 @@ def run_gate(
 
     lib = lib_dir.resolve()
     feijoa = str(feijoa_bin)
-    statements_dir = lib / "statements"
     start = time.monotonic()
     measure_s = 0.0
     errors: List[str] = []
@@ -246,11 +203,10 @@ def run_gate(
             measure_s += dt
         return r, dt
 
-    # Discover library `.fj` files (excluding hidden dirs and `statements/` snapshot dir).
+    # Discover library `.fj` files (excluding hidden dirs).
     files = sorted(
         p for p in lib.rglob("*.fj")
         if not any(part.startswith(".") for part in p.relative_to(lib).parts)
-        and p.relative_to(lib).parts[0] != "statements"
     )
     mods: Dict[str, Tuple[pathlib.Path, str, List[str]]] = {}
     for f in files:
@@ -361,17 +317,7 @@ def run_gate(
         if (include_deferred or n not in deferred) and n not in bad_importers
     }
 
-    # Check orphan statement snapshots before running feijoa.
-    if statements_dir.is_dir() and not update_statements:
-        for sf in sorted(statements_dir.rglob("*")):
-            if not sf.is_file() or any(part.startswith(".") for part in sf.relative_to(statements_dir).parts):
-                continue
-            s_rel = sf.relative_to(statements_dir)
-            s_mod = ".".join(s_rel.with_suffix("").parts)
-            if sf.suffix != ".txt" or s_mod == "Lib" or s_mod not in mods:
-                err("STATEMENTS", f"statements/{s_rel}: snapshot names no library module under lib/")
-
-    # [3] + [4] Default check, --emit-v1 and statement snapshots.
+    # [3] + [4] Default check and --emit-v1.
     stats: List[Tuple[str, int, int, Optional[float]]] = []
     try:
         with tempfile.TemporaryDirectory(prefix="feijoa-lib-core-") as mirror_dir, \
@@ -488,32 +434,13 @@ def run_gate(
                     ms = (own_ms(f, imps, dt * 1000) if own else 0.0) if want_bench else None
                     stats.append((name, code_lines(src), len(own), None if ms is None else (ms / len(own) if own else 0.0)))
 
-            # [4] Compare each committed snapshot with the one printed now, as text.
-            for name, (f, _, _) in sorted(checked.items()):
+            # [4] The printed core declares what the check reported.
+            for name in sorted(checked):
                 if name not in reports or name not in emitted_texts:
                     continue
                 mismatch = emitted_mismatch(emitted_texts[name], name, reports[name])
                 if mismatch:
                     err("EMIT_V1", f"{name}: --emit-v1 printed other declarations than the check reported ({mismatch})")
-                    continue
-                if name == "Lib":
-                    continue
-                rel = f.relative_to(lib).with_suffix(".txt")
-                snap_file = statements_dir / rel
-                fresh = render_statement_snapshot(name, emitted_texts[name])
-                if update_statements:
-                    snap_file.parent.mkdir(parents=True, exist_ok=True)
-                    snap_file.write_text(fresh, encoding="utf-8")
-                    continue
-                if not snap_file.exists():
-                    err("STATEMENTS", f"{name}: missing statement snapshot statements/{rel} "
-                                      f"(run python3 scripts/verify_lib.py --update-statements)")
-                    continue
-                committed = snap_file.read_text(encoding="utf-8")
-                if committed != fresh:
-                    err("STATEMENTS", f"{name}: statements/{rel} is not what the kernel checks now "
-                                      f"({snapshot_drift(committed, fresh)}); if the change is intended, run "
-                                      f"python3 scripts/verify_lib.py --update-statements and review the diff")
     except OverBudget as ob:
         where_p = pathlib.Path(str(ob))
         where = where_p.relative_to(lib) if where_p.is_relative_to(lib) else where_p.name
@@ -566,14 +493,6 @@ def _write_exec(path: pathlib.Path, content: str) -> pathlib.Path:
     return path
 
 
-def _snapshot_header(mod_name: str) -> str:
-    return (
-        f"-- Statements of {mod_name} as the kernel checked them, printed in the core language.\n"
-        "-- Regenerate with: python3 scripts/verify_lib.py --update-statements\n"
-        f"module {mod_name}\n"
-    )
-
-
 def _make_fixture(d: pathlib.Path, feijoa_bin: pathlib.Path) -> None:
     (d / "Pilot").mkdir(parents=True, exist_ok=True)
     (d / "Pilot" / "Double.fj").write_text(
@@ -606,18 +525,6 @@ def _make_fixture(d: pathlib.Path, feijoa_bin: pathlib.Path) -> None:
         "| `Pilot.Own` | written for Feijoa | none | none | 0 | 1 | 1 | 1 | none | fixture |\n",
         encoding="utf-8",
     )
-    # The matching statement snapshots for the baseline fixture, written by hand.
-    (d / "statements" / "Pilot").mkdir(parents=True, exist_ok=True)
-    (d / "statements" / "Pilot" / "Double.txt").write_text(
-        _snapshot_header("Pilot.Double")
-        + "\ndef double : Pi (n : Nat) -> Nat\n"
-        "\ntheorem doubleOne : PathP (_. Nat) (double (succ zero)) (succ (succ zero))\n",
-        encoding="utf-8",
-    )
-    (d / "statements" / "Pilot" / "Own.txt").write_text(
-        _snapshot_header("Pilot.Own") + "\nimport Pilot.Double\n\ndef four : Nat\n",
-        encoding="utf-8",
-    )
 
 
 def _add_deferred_fixture(d: pathlib.Path, dnn: str) -> None:
@@ -627,8 +534,6 @@ def _add_deferred_fixture(d: pathlib.Path, dnn: str) -> None:
         "def slow : Nat := zero\n",
         encoding="utf-8",
     )
-    (d / "statements" / "Pilot" / "Slow.txt").write_text(
-        _snapshot_header("Pilot.Slow") + "\ndef slow : Nat\n", encoding="utf-8")
     with (d / "LEDGER.md").open("a", encoding="utf-8") as fh:
         fh.write(f"| `Pilot.Slow` | written for Feijoa | none | none | 0 | 1 | 1 | 1 | deferred: `{dnn}` | fixture |\n")
     (d / "capmap.md").write_text(
@@ -641,15 +546,13 @@ def _add_deferred_fixture(d: pathlib.Path, dnn: str) -> None:
 
 
 def _add_extra_modules(d: pathlib.Path, k: int) -> None:
-    """Add `k` one-declaration modules `Pilot.ExtraN`, each with a ledger row, a statement
-    snapshot and an import in `Lib.fj`, so invocation counts can be compared across library sizes."""
+    """Add `k` one-declaration modules `Pilot.ExtraN`, each with a ledger row and an
+    import in `Lib.fj`, so invocation counts can be compared across library sizes."""
     for i in range(k):
         (d / "Pilot" / f"Extra{i}.fj").write_text(
             f"-- Origin: written for Feijoa (fixture)\n\nmodule Pilot.Extra{i}\n\ndef e{i} : Nat := zero\n",
             encoding="utf-8",
         )
-        (d / "statements" / "Pilot" / f"Extra{i}.txt").write_text(
-            _snapshot_header(f"Pilot.Extra{i}") + f"\ndef e{i} : Nat\n", encoding="utf-8")
         with (d / "LEDGER.md").open("a", encoding="utf-8") as fh:
             fh.write(f"| `Pilot.Extra{i}` | written for Feijoa | none | none | 0 | 1 | 1 | 1 | none | fixture |\n")
         with (d / "Lib.fj").open("a", encoding="utf-8") as fh:
@@ -686,7 +589,6 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
             bench_modules: Optional[Sequence[str]] = None,
             include_deferred: bool = False,
             capmap: Optional[pathlib.Path] = None,
-            update_statements: bool = False,
             cwd: Optional[pathlib.Path] = None,
             env_override: Optional[Dict[str, str]] = None,
             lib_arg: Optional[str] = None,
@@ -699,8 +601,6 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
                     cmd += ["--bench-module", bm]
             if include_deferred:
                 cmd.append("--include-deferred")
-            if update_statements:
-                cmd.append("--update-statements")
             if budget is not None:
                 cmd += ["--budget", str(budget)]
             if capmap is not None:
@@ -807,8 +707,7 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
                 f'sys.exit(subprocess.run(["{feijoa_bin}", *args]).returncode)\n',
             )
 
-        # The gate reads statements from the printed text, so text that declares anything other than
-        # what the check reported must fail before any snapshot is compared.
+        # Printed core that declares anything other than what the check reported must fail.
         for desc, transform, needle in [
             ("with an extra declaration", 'txt = txt + "\\ndef broken : Nat :=\\n  zero\\n"', "extra: def broken"),
             ("with every declaration dropped",
@@ -817,17 +716,12 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
             ("with a theorem turned into an axiom",
              'txt = re.sub(r"(?m)^theorem (\\w+) : (.*) :=\\n  .*$", r"axiom \\1 : \\2", txt)',
              "extra: axiom doubleOne"),
+            ("with two declarations swapped",
+             'txt = re.sub(r"(?s)(def double .*?)(theorem doubleOne .*)", r"\\2\\n\\1", txt)',
+             "in a different order"),
         ]:
             tampering = _mk_emit_tamper_wrapper("tampering-feijoa", transform)
             d = mk(); expect_fail(d, "EMIT_V1", f"printed core {desc}", needle=needle, bin_override=tampering)
-            # --update-statements must not record such text either.
-            d = mk(); expect_fail(d, "EMIT_V1", f"printed core {desc}, updating snapshots", needle=needle,
-                                  bin_override=tampering, update_statements=True)
-
-        # A printed type that differs is caught by the snapshot.
-        retyping = _mk_emit_tamper_wrapper("retyping-feijoa", 'txt = txt.replace("def four : Nat", "def four : Unit")')
-        d = mk(); expect_fail(d, "STATEMENTS", "a printed type that differs from the snapshot",
-                              needle="changed: four", bin_override=retyping)
 
         d = mk(); (d / "Sub").mkdir(); (d / "Sub" / "Lib.fj").write_text("module Lib\n\nimport Pilot.Double\n", encoding="utf-8")
         expect_fail(d, "DUPLICATE_MODULE", "a second file declaring module Lib")
@@ -941,7 +835,7 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
                 f"verify-lib self-test: negative control '{desc}' did not trip its bound ({len(lines)} runs, bound {bound})")
 
         def lib_size(d: pathlib.Path) -> int:
-            return sum(1 for p in d.rglob("*.fj") if p.relative_to(d).parts[0] != "statements")
+            return sum(1 for _ in d.rglob("*.fj"))
 
         # Fails the batch run (by its umbrella file's name), so the gate takes its per-module fallback.
         nobatch_bin = _write_exec(
@@ -992,8 +886,6 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         d = mk()
         (d / "pilot").mkdir()
         (d / "pilot" / "Lower.fj").write_text("-- Origin: written for Feijoa (fixture)\n\nmodule pilot.Lower\n\ndef one : Nat := succ zero\n", encoding="utf-8")
-        (d / "statements" / "pilot").mkdir(parents=True)
-        (d / "statements" / "pilot" / "Lower.txt").write_text(_snapshot_header("pilot.Lower") + "\ndef one : Nat\n", encoding="utf-8")
         with (d / "Lib.fj").open("a", encoding="utf-8") as fh:
             fh.write("import pilot.Lower\n")
         with (d / "LEDGER.md").open("a", encoding="utf-8") as fh:
@@ -1035,67 +927,6 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         after = len(list(tmp_base.glob("feijoa-lib-core-*"))) + len(list(tmp_base.glob("feijoa-lib-stub-*")))
         assert after <= before, f"verify-lib self-test: leaked {after - before} temporary directories"
 
-        # --- Issue #19 statement snapshot controls ---
-        d = mk(); (d / "statements" / "Pilot" / "Own.txt").unlink()
-        expect_fail(d, "STATEMENTS", "missing statement snapshot file", needle="missing statement snapshot statements/Pilot/Own.txt")
-
-        for ghost in ["Pilot/Ghost.txt", "Pilot/Own.fj"]:
-            d = mk()
-            (d / "statements" / ghost).write_text("module Ghost\n", encoding="utf-8")
-            expect_fail(d, "STATEMENTS", f"orphan statement snapshot file {ghost}", needle=f"statements/{ghost}")
-
-        # Statement drift: doubleOne changes meaning (double zero = zero instead of double 1 = 2).
-        d = mk()
-        sub_file(
-            d / "Pilot" / "Double.fj",
-            "theorem doubleOne : double (succ zero) = succ (succ zero) := <i> succ (succ zero)",
-            "theorem doubleOne : double zero = zero := <i> zero",
-        )
-        expect_fail(d, "STATEMENTS", "drifted statement", needle="changed: doubleOne")
-
-        # The comparison is textual: a restatement the kernel would call equal (a renamed binder, a
-        # decimal literal) also needs a reviewed snapshot change.
-        for desc, old, new, needle in [
-            ("a renamed binder", "def double (n : Nat) : Nat :=\n  match n with", "def double (m : Nat) : Nat :=\n  match m with", "changed: double"),
-            ("a decimal literal", "double (succ zero) = succ (succ zero) :=", "double (succ zero) = 2 :=", "changed: doubleOne"),
-        ]:
-            d = mk(); sub_file(d / "Pilot" / "Double.fj", old, new)
-            expect_fail(d, "STATEMENTS", f"a definitionally equal restatement with {desc}", needle=needle)
-
-        # A changed proof or definition body leaves the statements alone, so the snapshot still agrees.
-        d = mk(); sub_file(d / "Pilot" / "Own.fj", "double (double (succ zero))", "double (succ (succ zero))")
-        expect_pass(d, "a changed definition body with the same statement")
-
-        # A theorem that becomes a def is a change: it is no longer opaque to its users.
-        d = mk(); sub_file(d / "Pilot" / "Double.fj", "theorem doubleOne", "def doubleOne")
-        expect_fail(d, "STATEMENTS", "a theorem turned into a def", needle="changed: doubleOne")
-
-        d = mk()
-        with (d / "Pilot" / "Own.fj").open("a", encoding="utf-8") as fh:
-            fh.write("\ndef extra : Nat := zero\n")
-        expect_fail(d, "STATEMENTS", "new declaration missing from statement snapshot", needle="not in the snapshot: extra")
-
-        # Edits to the snapshot itself.
-        for desc, old, new, needle in [
-            ("states another type", "def four : Nat", "def four : Unit", "changed: four"),
-            ("states an axiom", "def four : Nat", "axiom four : Nat", "changed: four"),
-            ("has an extra declaration", "def four : Nat\n", "def four : Nat\n\ndef five : Nat\n", "only in the snapshot: five"),
-            ("has an indented declaration", "def four : Nat\n", "def four : Nat\n  def hidden : Nat\n", "layout differ"),
-            ("names another module", "module Pilot.Own", "module Pilot.Double", "header"),
-        ]:
-            d = mk(); sub_file(d / "statements" / "Pilot" / "Own.txt", old, new)
-            expect_fail(d, "STATEMENTS", f"a snapshot that {desc}", needle=needle)
-
-        # --update-statements regenerates snapshots so a drifted fixture passes again
-        d = mk()
-        sub_file(
-            d / "Pilot" / "Double.fj",
-            "theorem doubleOne : double (succ zero) = succ (succ zero) := <i> succ (succ zero)",
-            "theorem doubleOne : double zero = zero := <i> zero",
-        )
-        expect_pass(d, "--update-statements refreshes snapshot after intentional statement change", update_statements=True)
-        expect_pass(d, "refreshed snapshot passes normal gate")
-
         # --bench-module measures only the requested module(s) and rejects unknown module names
         d = mk()
         bm_out = expect_pass(d, "--bench-module measures only selected module", bench_modules=["Pilot.Double"])
@@ -1110,14 +941,13 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="verify_lib.py",
-        description="Library gate for lib/ (Phase 12, M12.1) with reviewed statement snapshots.",
+        description="Library gate for lib/ (Phase 12, M12.1).",
     )
     p.add_argument("lib_dir", nargs="?", default=None, help="Library directory to check (default: <repo>/lib)")
     p.add_argument("--bench", action="store_true", help="Also measure check time per declaration (best of three minus stub)")
     p.add_argument("--bench-module", action="append", default=None, metavar="MOD",
                    help="Measure check time per declaration only for MOD (repeatable; implies --bench)")
     p.add_argument("--include-deferred", action="store_true", help="Also check modules marked deferred in LEDGER.md")
-    p.add_argument("--update-statements", action="store_true", help="Rewrite lib/statements/ from --emit-v1; review the diff")
     p.add_argument("--self-test", action="store_true", help="Run reason-checked positive/negative controls on fixtures")
     p.add_argument("--feijoa-bin", default=None, help="Path to compiled feijoa binary (default: $FEIJOA_BIN or .lake/build/bin/feijoa)")
     p.add_argument("--budget", type=float, default=None, help="Checking budget in seconds (default: $FEIJOA_LIB_BUDGET_S or 600)")
@@ -1155,7 +985,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         bench_modules=args.bench_module,
         include_deferred=include_deferred,
         capmap=capmap,
-        update_statements=args.update_statements,
     )
 
 

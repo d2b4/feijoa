@@ -10,5 +10,5 @@
 - **What was lost:**
   - The library gate used to recheck every printed module through the second parser, without the surface front end. It now relies on the one pipeline, whose theorem ties the source text to what the kernel checked.
   - No theorem says that printed text matches the checked module. The printer refuses a module in which a name is not an identifier or a declaration's body does not fit its kind (`PrettyWf`). `FeijoaTests/V2/Recent.lean` §64b prints one expression of every form and reads it back with a small reader that only the tests have (`FeijoaTests/CoreText.lean`).
-  - The library's reviewed statements are compared as text, so a change of spelling that the kernel would call equal now needs a refreshed snapshot ([lib/README.md](../../lib/README.md#gate)).
+  - `lib/statements/` held each library module's statements as core text, which the removed parser read. The owner dropped those files separately, with no replacement ([#480](https://github.com/d2b4/feijoa/issues/480), [lib/README.md](../../lib/README.md#gate)).
 - **Revisit if:** another tool has to exchange core modules with Feijoa, or checking the library from its sources becomes too slow. Intermediate files, like a C compiler's object files, are being designed separately and would be a new decision, not a return of this cache.
