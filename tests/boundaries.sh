@@ -17,7 +17,7 @@
 #          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
 #   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
 #          by bounded, non-rising ratios over N, 2N and 4N on the workloads of #97, #98, #152, #249,
-#          #258, #301, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
+#          #258, #301, #493, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
 #          `extract --stats` counts do the same for #18's arity and a Q sum
 set -euo pipefail
 
@@ -2616,7 +2616,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity and Q"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity and Q"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
 
@@ -2839,6 +2839,20 @@ for name, wl, n, p in CASES:
     why = ladder(name, wl, n, p)
     assert why is None, why
 
+# #493: the winding number of n loops is a coercion along n nested Glue types. The Glue rule copies
+# its tube, so while it kept a tube that no face reaches, each loop doubled the cost: the counts above
+# the module's own at 2, 4 and 8 loops were 383,787 -> 2,446,361 -> 46,949,089, and 20 loops ran out of
+# memory. They grow about quadratically now. The ladder stops at 8 loops, where the
+# defect already took 0.5 GB (1.5 GB for the inverse loops), so that a regression cannot exhaust memory.
+LOOPS = pathlib.Path("examples/v2/LoopSpace.fj").read_text()
+def w493(decode, side):
+    return lambda n: (LOOPS + (f"theorem w493 : winding ({decode} {n}) = {side} {n} := <_> {side} {n}\n" if n else ""),
+                      ["--root", "lib"], 0)
+for name, wl in (("#493p", w493("decodePos", "inl")), ("#493n", w493("decodeNeg", "inr"))):
+    base = allocations(name, wl, 0)
+    why = ladder_failure(name, [(n, allocations(name, wl, n) - base) for n in (2, 4, 8)], 2)
+    assert why is None, why
+
 # 4. Negative controls. D10's blow n does 2^n work, and the counter must see it. A planted quadratic,
 # declared linear (p = 1), passes the N-vs-2N check this block ran before #365 at N = 32 but fails the
 # ladder on its 2N-to-4N ratio. blow declared with a loose bound (p = 5) stays under the ratio bound
@@ -2982,8 +2996,34 @@ b[len(b) // 2] ^= 4
 pathlib.Path(sys.argv[2]).write_bytes(b)
 PY
 expect_code 2 BAD_OBJECT_FILE "a core file with one bit changed" -- check --json --core "$ob/damaged.fjo" "$ob/src/Base.fj"
+python3 - "$ob/src/Base.fj" "$ob/out/Base.fjo" "$ob/out/Base.fji" <<'PY' || fail "a core file must record the SHA-256 digests of its source and its interface file"
+import hashlib, pathlib, sys
+source, core, interface = (pathlib.Path(p).read_bytes() for p in sys.argv[1:])
+assert all(hashlib.sha256(b).digest() in core for b in (source, interface))
+PY
 sed -i 's/succ (succ n)/succ n/' "$ob/src/Base.fj"
-expect_code 1 V2_BODY_MISMATCH "core made from an older source" -- check --json --core "$ob/out/Base.fjo" "$ob/src/Base.fj"
+expect_code 1 STALE_CORE_FILE "core made from an older source" -- check --json --core "$ob/out/Base.fjo" "$ob/src/Base.fj"
+# The matcher and the kernel would accept the old core here, because its proof was right.
+sed -i 's/<_> 4/nothing/' "$ob/src/Client.fj"
+expect_code 1 UNKNOWN_NAME "elaborate on a proof that was broken" -- elaborate --json --interface "$ob/out/Middle.fji" --interface "$ob/out/Base.fji" --write-core "$ob/out/Client.fjo" "$ob/src/Client.fj"
+sed -i 's/succ n$/succ (succ n)/' "$ob/src/Base.fj"
+expect_code 1 STALE_CORE_FILE "the core file of the proof before it was broken" -- check --json "${core[@]}" "$ob/src/Client.fj"
+sed -i 's/nothing/<_> 4/' "$ob/src/Client.fj"
+"$feijoa_bin" check "${core[@]}" "$ob/src/Client.fj" > /dev/null || fail "core files are up to date again once the sources are"
+sed -i 's/succ (succ n)/succ n/' "$ob/src/Base.fj"
+elaborate_object Base || fail "feijoa elaborate failed on an honest module"
+expect_code 1 STALE_CORE_FILE "core made against an older interface of an import" -- check --json "${core[@]}" "$ob/src/Middle.fj"
+# No output may replace a file that the command reads.
+ln -s "$ob/src/Middle.fj" "$ob/out/link.fj"
+cp "$ob/src/Middle.fj" "$ob/middle.before"
+cp "$ob/out/Base.fji" "$ob/base.before"
+expect_code 2 USAGE_ERROR "elaborate writing over its source" -- elaborate --json --interface "$ob/out/Base.fji" --write-core "$ob/out/../src/Middle.fj" "$ob/src/Middle.fj"
+expect_code 2 USAGE_ERROR "elaborate writing over the file that its source links to" -- elaborate --json --interface "$ob/out/Base.fji" --write-core "$ob/src/Middle.fj" "$ob/out/link.fj"
+ln -s "$ob/out/link.fj" "$ob/out/link2.fj"
+expect_code 2 USAGE_ERROR "elaborate writing over a link between its source and the file" -- elaborate --json --interface "$ob/out/Base.fji" --write-core "$ob/out/link.fj" "$ob/out/link2.fj"
+expect_code 2 USAGE_ERROR "elaborate writing over an interface that it reads" -- elaborate --json --interface "$ob/out/Base.fji" --write-interface "$ob/out/Base.fji" "$ob/src/Middle.fj"
+cmp "$ob/src/Middle.fj" "$ob/middle.before" && cmp "$ob/out/Base.fji" "$ob/base.before" \
+  || fail "a refused elaboration changed a file that it reads"
 expect_code 2 USAGE_ERROR "both outputs of elaborate in one file" -- elaborate --json --write-interface "$ob/out/Bad" --write-core "$ob/out/../out/Bad" "$ob/src/Base.fj"
 mkdir "$ob/out/dir"
 expect_code 2 IO_ERROR "an output of elaborate that cannot be written" -- elaborate --json --write-interface "$ob/out/Bad.fji" --write-core "$ob/out/dir" "$ob/src/Base.fj"

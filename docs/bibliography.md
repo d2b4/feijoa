@@ -66,13 +66,13 @@ Feijoa's object theory ([ADR-02](decisions.md#adr-02-cartesian-cubical-type-theo
 
 Jonathan Sterling and Carlo Angiuli. *Normalization for Cubical Type Theory.* LICS 2021, pp. 1–15, 2021. [doi:10.1109/LICS52264.2021.9470719](https://doi.org/10.1109/LICS52264.2021.9470719) · [arXiv:2101.11479](https://arxiv.org/abs/2101.11479)
 
-Proves normalization for Cartesian cubical type theory, the reason [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation) gives for choosing it. Feijoa's circle rules follow the constructors and eliminator in its §2 and Figure 2 ([rule sheet §9](design/rule-sheet.md#9-provenance-and-departures)); the paper leaves the Kan operations' computation rules to [Angiuli et al. 2021](#angiuli-et-al-2021). The [kernel design](design/kernel.md) treats full conversion completeness for Feijoa's kernel as equivalent to this result and keeps it separate from what Feijoa proves.
+Proves normalization for Cartesian cubical type theory with functions, pairs, paths, `Glue` and the circle, without universes. Its Theorem 43 shows that injectivity of function types is admissible: adding the rule proves no new equations. [Sterling 2021](#sterling-2021) extends both. The result is the reason [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation) gives for choosing it. Feijoa's circle rules follow the constructors and eliminator in its §2 and Figure 2 ([rule sheet §9](design/rule-sheet.md#9-provenance-and-departures)); the paper leaves the Kan operations' computation rules to [Angiuli et al. 2021](#angiuli-et-al-2021). The [kernel design](design/kernel.md) treats full conversion completeness for Feijoa's kernel as equivalent to this result and keeps it separate from what Feijoa proves. Read: the introduction and the statements about injectivity, in arXiv v2.
 
 ### Sterling 2021
 
 Jonathan Sterling. *First Steps in Synthetic Tait Computability: The Objective Metatheory of Cubical Type Theory.* PhD thesis, Carnegie Mellon University, technical report CMU-CS-21-142, October 2021. [PDF](https://csd.cs.cmu.edu/sites/default/files/phd-thesis/CMU-CS-21-142.pdf)
 
-Develops synthetic Tait computability and uses it to prove normalization of open terms for cubical type theory; [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation) cites it with [Sterling and Angiuli 2021](#sterling-and-angiuli-2021).
+Develops synthetic Tait computability and uses it to prove normalization of open terms for cubical type theory. Chapter 7 extends [Sterling and Angiuli 2021](#sterling-and-angiuli-2021) to univalent universes and to booleans with formal compositions, and §7.2.2 repeats the injectivity argument for function types. It does not cover Feijoa's numbers, sums, lists, `Id`, or higher inductive types other than the circle. [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation) cites it with [Sterling and Angiuli 2021](#sterling-and-angiuli-2021). Read: the openings of chapters 6 and 7, and §7.2.2.
 
 ### Coquand, Huber and Sattler 2022
 
@@ -80,11 +80,23 @@ Thierry Coquand, Simon Huber and Christian Sattler. *Canonicity and homotopy can
 
 Proves canonicity for cubical type theory, and homotopy canonicity (every natural number is path equal to a numeral) even without the equations that compute the path-lifting operation, both by sconing in a presheaf model.
 
+### Cavallo and Sattler 2022
+
+Evan Cavallo and Christian Sattler. *Relative elegance and cartesian cubes with one connection.* Canadian Journal of Mathematics (accepted; first posted 2022). [doi:10.4153/S0008414X25101466](https://doi.org/10.4153/S0008414X25101466) · [arXiv:2211.14801](https://arxiv.org/abs/2211.14801)
+
+Takes the model construction of [Angiuli et al. 2021](#angiuli-et-al-2021) over cubes with one extra operation, the larger of two coordinates, and proves that the result presents ordinary spaces, by a classical argument (Theorem 7.8). Feijoa's composition rule needs no change, so this is the model that [the note on spaces](design/model.md#what-the-model-says-about-spaces) relies on. Read: §1, Remark 4.25 and the statements of Theorems 4.34 and 7.8, in arXiv v6.
+
 ### Awodey et al. 2026
 
 Steve Awodey, Evan Cavallo, Thierry Coquand, Emily Riehl and Christian Sattler. *The equivariant model structure on cartesian cubical sets.* Advances in Mathematics 495, 110965, 2026. [doi:10.1016/j.aim.2026.110965](https://doi.org/10.1016/j.aim.2026.110965) · [arXiv:2406.18497](https://arxiv.org/abs/2406.18497)
 
-Gives a model of Cartesian cubical type theory that presents ordinary spaces, which the original model does not (§1.7.4). It bears on whether a homotopy theorem proved in Feijoa holds of ordinary spaces. Nobody has checked it against Feijoa's exact rules, which add a second identity type and several higher inductive types. Read: §§1.1–1.5 and 1.7.4 and Theorem 1.6.1, in arXiv v3.
+Gives a model of Cartesian cubical type theory that presents ordinary spaces, which the original model does not (§1.7.4). It bears on whether a homotopy theorem proved in Feijoa holds of ordinary spaces. Feijoa cites the model of [Cavallo and Sattler 2022](#cavallo-and-sattler-2022) first, because this one adds a condition to the composition rule. The comparison linked from [What the model says about spaces](design/model.md#what-the-model-says-about-spaces) covers both. Read: §§1.1–1.7 and Appendix A, in arXiv v3.
+
+### Cavallo and Sattler 2026
+
+Evan Cavallo and Christian Sattler. *Eliminating reversals from cubical type theories.* LICS 2026. [arXiv:2605.15080](https://arxiv.org/abs/2605.15080)
+
+Shows that a path-reversing operation proves nothing new, for cubical theories whose composition does not compute at each type. Feijoa has no reversal, and its composition does compute, so the theorem does not apply to it directly. Propositions 67 and 70 state the model of [Cavallo and Sattler 2022](#cavallo-and-sattler-2022) for the theory with computing composition. Read: abstract, §1.1 and those propositions.
 
 ## Higher inductive types, identity types and quotients
 
@@ -566,4 +578,4 @@ The protocol `feijoa lsp` implements ([`V3` tooling](design/v3-tooling.md)).
 
 National Institute of Standards and Technology. *Secure Hash Standard (SHS).* FIPS PUB 180-4, August 2015. [doi:10.6028/NIST.FIPS.180-4](https://doi.org/10.6028/NIST.FIPS.180-4)
 
-SHA-256, which keys Feijoa's checked-module cache.
+SHA-256, by which a [core file](design/object-files.md) names what it was made from.

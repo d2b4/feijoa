@@ -340,4 +340,14 @@ private def stuckNest (n : Nat) : (k d : Nat) → Dim d → Tm d 1
 #guard faceUnsticks (d := 2) (n := 2) [.ceq (.var 0) .zero] [.ceq (.var 1) .zero, .ceq (.var 0) .zero]
     (atEnds (.var 0) (atEnds (.var 1) (.var 0) (.var 1)) (.var 1)) = true
 
+-- The same for a path put at an endpoint, a composition and `unglue`: here `i = 0` is the face that
+-- was decided before, and `j = 0` the new one.
+#guard
+    let old : FaceCtx 2 := [.ceq (.var 0) .zero]
+    let new : FaceCtx 2 := .ceq (.var 1) .zero :: old
+    let on (φ : Cof 2) : List (Tm 2 1) :=
+      [.fhcom .nat .zero .one φ (.var 0) (.var 0), .unglue φ (.var 0) .nat (.var 0)]
+    (.papp (.var 0) (.var 1) :: on (.ceq (.var 1) .zero)).all (faceUnsticks old new) &&
+      !(.papp (.var 0) (.var 0) :: on (.ceq (.var 0) .zero)).any (faceUnsticks old new)
+
 end Feijoa.Kan.Tests

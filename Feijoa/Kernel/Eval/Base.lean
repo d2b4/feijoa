@@ -320,8 +320,8 @@ where
 
 /-- The constructor form of `u` on `φ`, found on each disjunct of `φ` and joined by `joinData`;
     `none` if some disjunct gives no constructor. `u'` is the stuck normal form of `u` on `Φ₀`, the
-    whole face before it was taken apart. Disjuncts that cannot hold are skipped: a boundary such as `i = 0 \/ j = 0` has one
-    after `i` is set to `1`. -/
+    whole face before it was taken apart. Disjuncts that cannot hold are skipped: a boundary such
+    as `i = 0 \/ j = 0` has one after `i` is set to `1`. -/
 def whnfFacesWith {d n : Nat} (w : FaceCtx d → Tm d n → CheckOutcome (Tm d n))
     (k : DataKind) (Φ₀ Φ : FaceCtx d) (u u' : Tm d n) : Cof d → CheckOutcome (Option (Tm d n))
   | .cor φ1 φ2 =>
@@ -350,6 +350,13 @@ def whnfSideWith {d n : Nat} (w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)
         if isDataIntro u' then .ok u'
         else (whnfFacesWith w k (.cor φ1 φ2 :: Φ) Φ u u' (.cor φ1 φ2)).bind fun v => .ok (v.getD u')
     | _ => .ok u'
+
+/-- The tube `u` of a composition on `φ`, or `abort` if `φ` cannot hold under `Φ`, as in every
+    `coe`. The `Glue` rule copies its tube twice into the tube of the composition in the base, so
+    without this a tube that no face can reach doubles in size with each nested `Glue`, and a
+    winding number takes time and memory exponential in the number of loops (issue #493). -/
+def liveTube {d n : Nat} (Φ : FaceCtx d) (φ : Cof d) (u : Tm (d + 1) n) : Tm (d + 1) n :=
+  if entailsDec d (φ :: Φ) .cbot then .abort else u
 
 /-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
 
@@ -696,7 +703,8 @@ mutual
                           | _ => fallback ()
                   | _ => fallback ()
             | .u _ => whnfTm fuel unfoldConst S Φ Γ (comUReductFast r r' φ u b)
-            | .glue α T0 f0 B0 => whnfTm fuel unfoldConst S Φ Γ (comGlueReductFast α T0 f0 B0 r r' φ u b)
+            | .glue α T0 f0 B0 =>
+                whnfTm fuel unfoldConst S Φ Γ (comGlueReductFast α T0 f0 B0 r r' φ (liveTube Φ φ u) b)
             | .el a => .ok (.com (.el a) r r' φ u b)
     | fuel + 1, unfoldConst, S, d, _, Φ, Γ, .fhcom A r r' φ u b =>
         if entailsDec d Φ (.ceq r r') then
