@@ -39,8 +39,7 @@ FEIJOA_LEAN_SYSROOT=$(bash scripts/bazel.sh run --noshow_progress --ui_event_fil
 [[ -x "$FEIJOA_LEAN_SYSROOT/bin/lean" ]] || { echo "ERROR: no Lean at '$FEIJOA_LEAN_SYSROOT'" >&2; exit 1; }
 export FEIJOA_LEAN_SYSROOT FEIJOA_BAZEL_ROOT="$root"
 # The gates also call `lean` directly, so the caller's own Lean settings must not reach them.
-export LEAN_SYSROOT="$FEIJOA_LEAN_SYSROOT"
-unset LEAN_PATH LEAN_SRC_PATH
+unset LEAN_SYSROOT LEAN_PATH LEAN_SRC_PATH
 
 # Only `lean` and `leanc`: the toolchain's bin/ has a real `lake` too.
 for tool in lean leanc; do
