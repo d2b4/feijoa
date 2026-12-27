@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Make small wrong edits to the library's definitions and see which ones no check notices.
 
-    python3 weaken_definitions.py list LIB CORE     # the possible edits, as JSON lines
+    python3 weaken_definitions.py list LIB CORE [RESULTS]   # the possible edits, as JSON lines
     python3 weaken_definitions.py run LIB FEIJOA EDITS OUT CAP JOBS   # until CAP edits of each definition are valid
     python3 weaken_definitions.py unproved CORE     # definitions that no declaration establishes
 
+With RESULTS, a file such as weaken_definitions_results.tsv, only the definitions in it are listed.
 LIB is a copy of lib/, CORE what `feijoa check --emit-v1-dir` printed for it. An edit changes one place in
 the body of one definition that at least one theorem rests on. No proof is changed. Each edit gets one verdict:
   invalid   the edited definition itself is not accepted, so nobody could merge it
-  caught    a later declaration of the library is not accepted
+  noticed   a later declaration of the library is not accepted
   timeout   checking a later part takes over 150 s; the whole library takes about 45 s
-  survives  the whole library is accepted
+  unnoticed the whole library is accepted
 """
 import concurrent.futures
 import json
@@ -153,7 +154,10 @@ def never_established(core_dir):
             for d in core.rests_on[name]:
                 under.setdefault(d, set()).add(name)
         for d in core._names(name, result_type(core.statement[name])):
-            if not name.startswith(d):   # its own constructor and projections
+            # Leave out the constructor and the projections that Feijoa makes for a structure. They are known only by
+            # their names, so any declaration whose name starts with the definition's name is left out. In the other
+            # direction, any mention of the definition in a result type counts as establishing it.
+            if not name.startswith(d):
                 given.setdefault(d, set()).add(name)
     types = [d for d in under if re.match(r"\(?U\b", result_type(core.statement[d])) and core.kind[d] == "def"]
     found = sorted(d for d in types if d not in given)
@@ -168,7 +172,8 @@ def result_type(statement):
     return text[start:end].strip()
 
 
-def listing(lib, core_dir):
+def listing(lib, core_dir, results=None):
+    only = results and {line.split("\t")[1] for line in open(results, encoding="utf-8")}
     core = Core(core_dir)
     under = {}
     for t, k in core.kind.items():
@@ -193,6 +198,9 @@ def listing(lib, core_dir):
             for op, new in edits(kind, text):
                 if new not in seen and new != text:
                     seen.add(new)
+                    if only and full not in only:
+                        n += 1   # an edit keeps its number
+                        continue
                     print(json.dumps(dict(id=n, file=str(rel), module=module, name=name, kind=kind, group=group,
                                           result=result[:80], theorems=theorems, op=op, first=i, last=j, new=new)))
                     n += 1
@@ -248,15 +256,15 @@ class Worker:
             path.write_text("\n".join(before + block + after), encoding="utf-8")
             ok, why = check(self.feijoa, self.root, path)
             if not ok:
-                return "timeout" if why == "timeout" else "caught", why
+                return "timeout" if why == "timeout" else "noticed", why
             users = self.dependents(e["module"])
             if users:
                 every = self.root.parent / "Every.fj"
                 every.write_text("module Every\n" + "".join(f"import {m}\n" for m in users), encoding="utf-8")
                 ok, why = check(self.feijoa, self.root, every)
                 if not ok:
-                    return "timeout" if why == "timeout" else "caught", why
-            return "survives", ""
+                    return "timeout" if why == "timeout" else "noticed", why
+            return "unnoticed", ""
         finally:
             shutil.copyfile(self.lib / e["file"], path)
 
@@ -298,7 +306,7 @@ def run(lib, feijoa, edits_file, out, cap, jobs):
                 if valid == cap or len(results) == 4 * cap:
                     break
                 verdict, why = w.run(e)
-                valid += verdict in ("caught", "survives")
+                valid += verdict in ("noticed", "unnoticed")
                 results.append(dict(e, verdict=verdict, why=why))
         finally:
             workers.put(w)
@@ -312,8 +320,8 @@ def run(lib, feijoa, edits_file, out, cap, jobs):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "list":
-        listing(sys.argv[2], sys.argv[3])
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "list":
+        listing(*sys.argv[2:])
     elif len(sys.argv) == 8 and sys.argv[1] == "run":
         run(*sys.argv[2:6], int(sys.argv[6]), int(sys.argv[7]))
     elif len(sys.argv) == 3 and sys.argv[1] == "unproved":

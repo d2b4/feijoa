@@ -8,7 +8,7 @@
 
 - **A report on each pull request looks like the best first step.** It does the mechanical part of the review, and the stricter alternatives need the same comparison.
 - **Theorems that test a definition are worth writing for a few definitions, not for all.** They are the only alternative that also finds a definition that was wrong from the start, and they need no new tool. But the library's own proofs already [notice nearly every small mistake](#the-proofs-notice-nearly-every-small-mistake) in a definition.
-- **The first view rests on few cases:** three merged changes and one that we made up. [What we do not know](#what-we-do-not-know-yet) lists the measurements that could overturn them.
+- **The first view rests on few cases:** three merged changes and one that we made up. [What we do not know](#what-we-do-not-know-yet) lists the measurements that could overturn it.
 
 ## What a good answer does
 
@@ -89,21 +89,25 @@ If the report left out definitions that are equal by computation, the first two 
 
 ### The proofs notice nearly every small mistake
 
-We made small wrong edits to the library's definitions, one at a time, and checked the whole library after each. An edit drops a hypothesis or a `Trunc`, empties a field, or swaps a name for a similar one, such as `isProp` for `isSet`, or `x` for `y`. No proof was edited.
+We made small wrong edits to 208 of the library's 875 definitions at `3ade32c`, one at a time, and checked the whole library after each. An edit drops a hypothesis or a `Trunc`, empties a field, exchanges two branches of a `match`, or swaps a name for a similar one, such as `isProp` for `isSet`, or `x` for `y`. No proof was edited.
 
-| Definitions | Tried | With an edit that Feijoa accepts by itself | Such edits | Noticed later |
-| --- | ---: | ---: | ---: | ---: |
-| That say what a term means, such as `isProp` or `IsSurjection` | 115 | 105 | 298 | 297 |
-| That compute something, such as `add` or `cut_plus` | 93 | 67 | 157 | 155 |
+We tried only definitions that a theorem rests on and that such an edit fits. There are two groups. A *definition of a type* says what a term means, such as `isProp` or `IsSurjection`. We tried all 115 of them. A *definition of a value* computes something, such as `add` or `cut_plus`. Of these there are 180, and we picked 93 by hand, leaving out those that are proofs.
 
-The 3 edits that nothing noticed only rename a bound variable. "Noticed" means that Feijoa rejects a later declaration, a theorem in 351 cases and a `def` in 101. So all 452 edits that changed a definition were noticed, 88% of them in the definition's own module. A proof uses a definition in detail, so it rarely fits another one.
+An edit is *valid* if Feijoa accepts the edited definition by itself. A valid edit is *noticed* if Feijoa then rejects a later declaration, and *unnoticed* if it accepts the whole library.
+
+| Definitions | Tried | With a valid edit | Valid edits | Noticed | Unnoticed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Of a type | 115 | 105 | 298 | 297 | 1 |
+| Of a value | 93 | 67 | 157 | 155 | 2 |
+
+The 3 unnoticed edits only rename a bound variable. So all 452 edits that changed a definition were noticed. The first declaration that Feijoa rejected was a theorem in 351 cases and a `def` in 101, and in 88% of the cases it was in the definition's own module. A proof uses a definition in detail, so it rarely fits another one.
 
 This says two things about the alternatives:
 
 - **An accident is not the main risk.** A definition gets weaker unnoticed when somebody also repairs the proofs, as in any deliberate rewrite, or picks a new version that the old proofs happen to fit, as in our `IsSurjection` example. A failing proof does not say whether the definition or the proof is wrong. That is where a report and a reviewer help. A test helps there too, because changing a test's statement is easy to see.
-- **Tests matter most where the library never shows that a definition holds for anything.** Of the 135 definitions of a type under a theorem, 9 are never the result of another declaration. Seven of these are relations, names for longer statements, or part of a definition that is established. The other two are properties that theorems only assume: `IsSurjection` and `is_mere_relation`. If such a property became too strong, or impossible, the theorems about it would say less, and no proof has to show an example. One test for each would notice that. It would be a theorem that gives an example, as in alternative 6.
+- **Tests matter most where the library never shows that a definition holds for anything.** We looked for each definition of a type in the result types of the library's other declarations. This covers all 135 that a theorem rests on, including 20 that none of our edits fits. For 9 of them no other declaration gives an element. Seven of these are relations, names for longer statements, or part of a definition that is established. The other two are properties that theorems only assume: `IsSurjection` and `is_mere_relation`. If such a property became too strong, or impossible, the theorems about it would say less, and no proof has to show an example. One test for each would notice that. It would be a theorem that gives an example, as in alternative 6.
 
-These numbers are for one small edit at a time, chosen by a program. The `IsSurjection` example is larger than any of them.
+These numbers are for one small edit at a time, chosen by a program, and at most 4 valid ones for each definition. The `IsSurjection` example is larger than any of them.
 
 ### The Lean theorems need a choice
 
