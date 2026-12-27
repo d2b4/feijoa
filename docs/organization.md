@@ -180,7 +180,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 - **Required charter:** Every PoC starts from an entry in [pocs.md](pocs.md) stating its question, measurable criteria, decision matrix, explicit omissions, and hard budget (max lines and sessions).
 - **Mandatory exit:** When a PoC finishes or hits its budget, the session writes a concise report in `docs/experiments/<poc_name>.md`, updates the gated ADR where it lives ([decisions.md](decisions.md) or its file in [decisions/](decisions/README.md)), and either:
   - **graduates** the winning design into mainline `Feijoa/` and deletes the experiment copy; or
-  - **commits** the experiment code under `Feijoa/Experiments/` at least once, records that commit in the report's `Replay` line, and only then deletes it. A spike that was never committed leaves a claim nobody can replay; the 2026-11-26 review found four such reports (PoC 8–11).
+  - **commits** the experiment code under `Feijoa/Experiments/` at least once and records a reachable `Replay` reference before deleting it. Because `main` accepts only squash merges, a branch commit that is deleted or reverted within the same pull request will not be in `main`'s history: either land the spike commit in its own merged pull request first, or name the pull request number and fetch ref (`git fetch origin pull/<N>/head`) alongside the commit SHA in the `Replay` line. A spike that cannot be retrieved leaves a claim nobody can replay; the 2026-11-26 review found four uncommitted reports (PoC 8–11), and #438 showed that a bare branch SHA (`0a02253`) is unreachable after squash-merging.
 
 ## Verification gates (`scripts/verify.sh`)
 
