@@ -266,6 +266,12 @@ The Agda team. *Agda.TypeChecking.Injectivity*, API documentation for Agda 2.9.0
 
 Describes "constructor headedness", "a property of functions defined by pattern matching" whose right-hand sides are all headed by distinct constructors; Agda's type checker records it in its injectivity module. [same-head unification](design/same-head-unification.md) §2 contrasts it with Feijoa's same-head rule.
 
+### Agda interface files
+
+The Agda team. *Interface files*, in the Agda user manual, and the modules `Agda.Interaction.Imports` and `Agda.TypeChecking.Serialise`, all at commit `153f16c`. [Manual source](https://github.com/agda/agda/blob/153f16c7496d2ea88f27288d1cb63a9c88b31ac3/doc/user-manual/tools/interface-files.rst) · [code](https://github.com/agda/agda/tree/153f16c7496d2ea88f27288d1cb63a9c88b31ac3/src/full/Agda)
+
+What an `.agdai` file stores and the hashes that decide whether Agda checks a module again ([object files](design/object-files.md)). Read: the manual page in full, and the parts of the two modules that load, validate and decode an interface.
+
 ### Type Checking in Lean 4
 
 Christopher A. Bailey, with contributions from the Lean community. *Type Checking in Lean 4.* Online book, undated, accessed 2026-12-12. [Book](https://ammkrn.github.io/type_checking_in_lean4/)
@@ -360,6 +366,18 @@ Junyoung Jang, Antoine Gaulin, Jason Z. S. Hu and Brigitte Pientka. *McTT: A Ver
 
 A kernel for Martin-Löf type theory verified in Rocq with normalization by evaluation, from which an OCaml checker is extracted.
 
+### Khan et al. 2026
+
+Jam Kabeer Ali Khan, Jinhao Tan and Bruno C. d. S. Oliveira. *Linking as Evaluation: Correct Separate Compilation via First-Class Environments.* Preprint, 2026. [arXiv:2611.04993](https://arxiv.org/abs/2611.04993)
+
+Calls separate compilation correct when a linked program behaves like the program formed by merging its sources, and proves this for a simply typed calculus in Lean 4. The source for the condition that a module's elaboration must not depend on what else is loaded ([object files](design/object-files.md)). Read: abstract, §1 and §2.2, in arXiv v1.
+
+### con-leche
+
+*con-leche*, a verified checker for Lean. Source repository, commit `ee811ae`. [Overview](https://github.com/leanprover/con-leche/blob/ee811aeff335ada2bad4725111e9693034ed49d8/OVERVIEW.md)
+
+Reads compiled Lean modules and checks them with a program proved correct in Lean. Its modular theorem combines runs on single modules, the model for a later step in which Feijoa would not check imports again ([object files](design/object-files.md)). Read: in the overview, the start of §0, the parts of §1 on runs and on the modular theorem, and the part of §2 on reading `.olean` files.
+
 ## Systems and libraries
 
 ### Lean 4
@@ -367,6 +385,12 @@ A kernel for Martin-Löf type theory verified in Rocq with normalization by eval
 Leonardo de Moura and Sebastian Ullrich. *The Lean 4 Theorem Prover and Programming Language.* CADE-28, LNCS, pp. 625–635, 2021. [doi:10.1007/978-3-030-79876-5_37](https://doi.org/10.1007/978-3-030-79876-5_37) · [lean-lang.org](https://lean-lang.org/)
 
 Feijoa's host and verification language ([ADR-01](decisions.md#adr-01-lean-4-as-host-and-verification-language)).
+
+### Lean compiled modules
+
+The Lean developers. Lean 4.36.0 source: `Lean/CompactedRegion.lean`, `Lean/Environment.lean`, `Lean/Replay.lean` and `LeanChecker.lean`. [GitHub](https://github.com/leanprover/lean4/tree/v4.36.0/src)
+
+How Lean stores checked modules in `.olean` files and loads them, and how `leanchecker` checks them again ([object files](design/object-files.md)). Read: the first file in full, the parts of the second that write a module, the start of the third, and the last in full.
 
 ### Mathlib
 
@@ -379,6 +403,12 @@ Lean's mathematics library, which Feijoa does not depend on ([ADR-12](decisions.
 The Rocq Prover. [rocq-prover.org](https://rocq-prover.org/)
 
 The proof assistant in which Loquat and Quince are written; `lib/`'s ports are of Quince's Rocq files.
+
+### Rocq compiled libraries
+
+The Rocq Prover developers. *The Rocq Prover commands*, in the reference manual, and `vernac/library.ml`, both at commit `3e800ca`. [Manual source](https://github.com/rocq-prover/rocq/blob/3e800caf0b3145ea62d022de123cf5a8ecde45dc/doc/sphinx/practical-tools/coq-commands.rst) · [code](https://github.com/rocq-prover/rocq/blob/3e800caf0b3145ea62d022de123cf5a8ecde45dc/vernac/library.ml)
+
+What `.vo`, `.vos` and `.vok` files hold, the digests that tie a library to those it was compiled against, and the separate checker `rocqchk` ([object files](design/object-files.md)). Read: the manual's sections on compiled interfaces and on `rocqchk`, and the parts of the code that save and load a library.
 
 ### Coq-HoTT
 

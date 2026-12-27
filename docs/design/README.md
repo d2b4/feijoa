@@ -20,6 +20,7 @@ This document defines the overall system architecture, compares the candidate ch
 | [Program extraction](extraction.md) | Static cubical residualization, typed `CoreIR`, self-certifying Lean emission, verified codecs, and computational univalence extraction |
 | [Numeric literals](numerals.md) | `Tm.natLit` (`M10.0n`): rules, model steps, the kernel's verified literal evaluator, extraction to `nLit`, and decimal syntax in `V1`/`V2` |
 | [Fast substitution & conversion dispatch](fast-subst.md) | `D17` (issue #2): verified zero-closure `FastSubst` (`shiftDT`, `Ctx.lookupFast`, `FastTSub`, `FastDSub`) proved equal to `Subst`, and direct mutual `convTy`/`convTm`/`convNeut` |
+| [Object files](object-files.md) | Proposal: store each module's elaborated core so that importing it skips elaboration but not checking; what loading trusts, how stale files are found, and what Bazel takes over |
 | [Compatibility policy](compatibility.md) | Stability rules for `.fj` (`V1`/`V2`) syntax, CLI subcommands & exit codes, JSON schemas (incl. module provenance `sources`), `.fjc`, and LSP 3.17 |
 | [Native trusted base](native-tcb.md) | Design note (#208) comparing four routes to shrink what a native extracted program trusts: proving the printer, per-program translation validation, a verified-compiler back end, and running the proved evaluator inside `feijoa` |
 | [Validator determinacy](validator-determinacy.md) | Design note (#154, #225): the free positions of `V2Matches`, a characterization theorem through an oracle-parameterized lowering, and nominal projections |
