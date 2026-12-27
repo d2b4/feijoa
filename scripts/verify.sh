@@ -347,6 +347,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.extractWith_sound",
     "Feijoa.Extract.extract_sound",
     "Feijoa.Extract.extractToIRWith_noPreconds_sound",
+    "Feijoa.Extract.CSteps.preserves",
     "Feijoa.Extract.decodeJsonChars_encodeJsonChars",
     "Feijoa.Extract.decodeArgsChars_encodeArgsChars",
     # F1/F2/V2 CLI boundary

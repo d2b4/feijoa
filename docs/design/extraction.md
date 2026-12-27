@@ -140,6 +140,7 @@ Five extraction soundness theorems (`extractToIRWith_sound_erased`, `extractToIR
      TmEq S [] .nil (applyArgs (.const entry []) xs_src) v_src es.output.toTy ∧
      Rep es.output v_src (evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host)
    ```
+   `BigEval` here, and `ExtRel` in the other theorems, say that the source term reaches its value by closed steps (`CSteps`). These include every step of the reducer's relation `TmRed`, and since #503 one that replaces the tube of a composition by `abort` when its face cannot hold (`TmRed.com_tube_bot`). The `TmEq` clause beside them, which says that the source term equals its value by the rules, does not depend on which steps there are, and neither do the `Bridge` theorems below. `CSteps.preserves`, also pinned, proves that every closed step is such an equality and keeps the type.
 3. **Unbounded JSON codec round-trips (`Feijoa.Extract.Codec`):**
    `decodeJsonChars_encodeJsonChars` and `decodeArgsChars_encodeArgsChars` prove round-trip correctness over `List Char` for all 6 `DataTy`s (`Unit`, `Bool`, `Nat`, `Pair`, `Sum`, `List`) and arbitrary argument lists directly over `Feijoa.Extract.Runtime`.
 4. **Top-level CLI composition (`Feijoa.CLI.extractV2FromFiles_sound` — 11 clauses — pinned in `Feijoa/Audit.lean`):**
