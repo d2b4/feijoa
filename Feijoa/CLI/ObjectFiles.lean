@@ -146,15 +146,14 @@ def objectFiles (fuel : Nat) (interfaces : List (Interface × ByteArray)) (cs : 
   let made ← (elaborate fuel (interfaces.map Prod.fst) cs).mapError diagnosticOfElabErr
   let defect : Diagnostic :=
     { importError "OBJECT_FILE_DEFECT" made.core.name
-        "its object files do not read back the same; this is a defect in feijoa" with
+        "its object files are incomplete or do not read back the same; this is a defect in feijoa" with
       stage := .cli, kind := .io }
   let some interface := encodeInterface made.interface | throw defect
+  let some imports := made.imports.mapM fun name => do
+      return (name, (← interfaces.find? (·.1.name == name)).2)
+    | throw defect
   let some core := encodeCore {
-      module := made.core
-      source := sourceDigest cs
-      interface := sha256 interface
-      imports := made.imports.filterMap fun name =>
-        (interfaces.find? (·.1.name == name)).map fun (_, digest) => (name, digest) }
+      module := made.core, source := sourceDigest cs, interface := sha256 interface, imports }
     | throw defect
   return (interface, core)
 

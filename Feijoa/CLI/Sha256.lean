@@ -6,7 +6,7 @@ name what they were made from (`Feijoa.Frontend.ObjectFile.Core`). Lean `4.36.0`
 its core library or in Lake, and mainline code may not bind a C implementation (Gate `[5/7]` bans
 the `extern` attribute), so it is written here.
 
-No proof rests on the digest. If it were computed wrongly, a check could use a core file that is out
+No proof uses any property of SHA-256. If the digest were computed wrongly, a check could use a core file that is out
 of date, and the matcher and the kernel would still check what that file holds.
 
 Tests: `FeijoaTests/Sha256.lean` has the FIPS 180-4 example vectors and digests of 132 inputs

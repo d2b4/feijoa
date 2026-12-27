@@ -82,7 +82,7 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 **What is not proved yet:**
 
 1. The same claim for the checker that runs, which also matches core with the source, looks up names and lists axioms.
-2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. Comparing the two over the whole library tests this. The rest of the agreement is proved: when the core files hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
+2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. Comparing the two over the whole library tests this. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
 
 **What the join does.** It computes the digest of every checked interface that it is given, and compares it with the digests in the check records. If they agree, each module was checked against the very interfaces that are being joined, which is the proof's assumption. The join also makes sure that no import is missing and that no module appears twice, and it lists the axioms. It checks no proof a second time. A build that gave some check an old version of an import fails here.
 
@@ -96,17 +96,17 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 
 A file has a format version, the kind of file, a length, the contents and a checksum. The contents are a table of terms. Each distinct term is stored once, and larger terms refer to the smaller ones by position.
 
-**Feijoa uses a format of its own.** The alternative was Lean's own memory format, which loads about as fast but needs `unsafe` code. A damaged file in that format can crash the program: in a test without a checksum, 60 copies each had one bit flipped, and 9 of them crashed it. Our own format stores the core of all 111 modules in 1.1 MB, against 7.1 MB in Lean's. The reader always terminates. The writer reads each file back and compares it before handing it over, so a mistake in the format code stops the step and never stores a wrong term.
+**Feijoa uses a format of its own.** The alternative was Lean's own memory format, which loads about as fast but needs `unsafe` code. A damaged file in that format can crash the program: in a test without a checksum, 60 copies each had one bit flipped, and 9 of them crashed it. Our own format stores the core of all 111 modules in 1.2 MB, against 7.1 MB in Lean's. The reader always terminates. The writer reads each file back and compares it before handing it over, so a mistake in the format code stops the step and never stores a wrong term.
 
 **A damaged file is refused.** The reader verifies the checksum before it uses the contents. Under Bazel the step then fails. It does not fall back to the source, because Bazel would not know that the result came from another input. Without Bazel, Feijoa ignores the file and makes it again.
 
-**Three things stay out of the files that later modules read:**
+**Three things stay out of interface files and checked interfaces,** the files that other modules' steps read in this design:
 
 - *Digests of the inputs.* With them, a file would change whenever an import's file changed, even if nothing else in it did, and every later step would run again. Bazel keeps its own record of the inputs. The digests that the join needs are in the check record, which no module's step reads. Where Feijoa manages the files itself, the digests are part of the file's name.
 - *The identity of the `feijoa` program.* Bazel tracks the program as an input, and elsewhere its digest is part of the file's name too. The format version must be increased whenever the format or the meaning of a file changes.
 - *Declaration numbers.* The kernel numbers declarations by position, and the same declaration has different positions in different checks. The files use names, and each step assigns its own numbers.
 
-**Core files do hold digests of their inputs**, of the module's source and of the interface files, so that the check can [refuse one that is out of date](#what-has-to-be-proved). They cause no extra work. No other module is elaborated from a core file, and a check that reads a core file reads the source too, so it runs again after any edit to the source in any case. A change to a proof in an import changes no interface file, so the core files of the modules that import it stay the same. The check record cannot hold these digests, because the check itself writes it, after it has read the core file. A separate file beside the core file could, but the check would have to read both, and nothing would run less often.
+**Core files do hold digests of their inputs**, of the module's source and of the interface files, so that the check can [refuse one that is out of date](#what-has-to-be-proved). They cause no extra work. No other module is elaborated from a core file. Today's full check does read the core files of all the imports, but it reads their sources too, so it runs again after any edit to one of them in any case ([measured](../research-log/2026-12-27-object-files-under-bazel.md)). A change to a proof in an import changes no interface file, so the core files of the modules that import it stay the same. The check record cannot hold these digests, because the check itself writes it, after it has read the core file. A separate file beside the core file could, but the check would have to read both, and nothing would run less often.
 
 ## Bazel
 

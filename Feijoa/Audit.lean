@@ -2721,8 +2721,8 @@ example :
           hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog :=
   @Feijoa.CLI.extractV2FromFiles_sound
 
--- `feijoa check --core`: sound whatever the core files hold, and with the core that a check from
--- source used, the same report.
+-- `feijoa check --core`: sound whatever the core files hold, and with up-to-date files that hold the
+-- core that a check from source used, the same report.
 example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
       {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.ObjectFile.CoreFile}
@@ -2759,8 +2759,8 @@ example :
       Feijoa.CLI.checkFilesFromCore files core root fuel = .ok report :=
   @Feijoa.CLI.checkFilesFromCore_agrees
 
--- An up-to-date core file names the source in `files`, and for each import the interface file that
--- the import's own core file was written with.
+-- An up-to-date core file names the source in `files`, and for each import that it lists, the
+-- interface file that the import's own core file was written with.
 example {files : Feijoa.Frontend.ModName → Option (List Char)}
     {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.ObjectFile.CoreFile}
     {m : Feijoa.Frontend.ModName} {f : Feijoa.Frontend.ObjectFile.CoreFile} :

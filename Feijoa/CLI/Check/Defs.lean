@@ -41,8 +41,9 @@ inductive CoreCheckErr where
 /-- The digest by which a core file names the source that it was made from. -/
 def sourceDigest (cs : List Char) : ByteArray := sha256 (String.ofList cs).toUTF8
 
-/-- `f` was made from the source that `files` gives for `m`, and against the interface files that
-    the core files of its imports were written with. -/
+/-- `f` was made from the source that `files` gives for `m`. And for each import that `f` lists, it
+    was made against the interface file that the import's own core file was written with. A file that
+    `feijoa elaborate` wrote lists every import, direct or not. -/
 def CoreCurrent (files : ModName → Option (List Char)) (core : ModName → Option CoreFile)
     (m : ModName) (f : CoreFile) : Prop :=
   (files m).map sourceDigest = some f.source ∧
