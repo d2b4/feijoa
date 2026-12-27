@@ -1,0 +1,234 @@
+-- Ported from Quince: theories/Combinatorics/NatGcd.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Nat.Division, lines 678-856, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The greatest common divisor of natural numbers: its values at 0 and 1, its divisibility
+-- characterisation and uniqueness, commutativity and associativity, positivity, and its invariance
+-- under adding a multiple or subtracting. Statements are Quince's, in its order. `nat_gcd` recurses
+-- on a bound (Foundations/Naturals), so the two proofs that Quince does by strong induction recurse
+-- on the bound instead, and `nat_gcd_succ_l` states the equation that is definitional in Rocq.
+
+module Combinatorics.NatGcd
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Combinatorics.NatDivides
+import Combinatorics.NatDivMod
+import Combinatorics.NatDivModLaws
+
+-- 1. Greatest common divisor
+
+theorem nat_gcd_upto_zero (b m : Nat) : nat_gcd_upto b zero m = m :=
+  match b with
+  | zero => <i> m
+  | succ b0 => <i> m
+  end
+
+-- Every bound that is at least `n` gives the same result.
+theorem nat_gcd_upto_irrel (b : Nat) : Pi (c n m : Nat) -> leq n b -> leq n c ->
+    nat_gcd_upto b n m = nat_gcd_upto c n m :=
+  match b with
+  | zero => fun c n =>
+      match n with
+      | zero => fun m h1 h2 => sym (nat_gcd_upto_zero c m)
+      | succ n0 => fun m h1 h2 => emptyRec _ h1
+      end
+  | succ b0 => fun c n =>
+      match n with
+      | zero => fun m h1 h2 => sym (nat_gcd_upto_zero c m)
+      | succ n0 => fun m =>
+          match c with
+          | zero => fun h1 h2 => emptyRec _ h2
+          | succ c0 => fun h1 h2 =>
+              let r : leq (nat_mod m (succ n0)) n0 := nat_mod_lt_r m (succ n0) tt in
+              nat_gcd_upto_irrel b0 c0 (nat_mod m (succ n0)) (succ n0)
+                (leq_trans (nat_mod m (succ n0)) n0 b0 r h1)
+                (leq_trans (nat_mod m (succ n0)) n0 c0 r h2)
+          end
+      end
+  end
+
+-- The equation by which Coq-HoTT defines `nat_gcd`.
+theorem nat_gcd_succ_l (n m : Nat) :
+    nat_gcd (succ n) m = nat_gcd (nat_mod m (succ n)) (succ n) :=
+  nat_gcd_upto_irrel n (nat_mod m (succ n)) (nat_mod m (succ n)) (succ n)
+    (nat_mod_lt_r m (succ n) tt) (leq_refl (nat_mod m (succ n)))
+
+-- The greatest common divisor of 0 and a number is the number itself.
+def nat_gcd_zero_l (n : Nat) : nat_gcd zero n = n := <i> n
+
+-- The greatest common divisor of a number and 0 is the number itself.
+theorem nat_gcd_zero_r (n : Nat) : nat_gcd n zero = n :=
+  match n with
+  | zero => <i> zero
+  | succ n0 =>
+      trans (ap (fun (t : Nat) => nat_gcd_upto n0 t (succ n0)) (nat_mod_zero_l (succ n0)))
+        (nat_gcd_upto_zero n0 (succ n0))
+  end
+
+-- The greatest common divisor of 1 and any number is 1.
+def nat_gcd_one_l (n : Nat) : nat_gcd 1 n = 1 := <i> 1
+
+-- The greatest common divisor of any number and 1 is 1.
+theorem nat_gcd_one_r (n : Nat) : nat_gcd n 1 = 1 :=
+  match n with
+  | zero => <i> 1
+  | succ n0 =>
+      match n0 with
+      | zero => <i> 1
+      | succ k =>
+          trans (ap (fun (t : Nat) => nat_gcd_upto (succ k) t (succ (succ k)))
+                  (nat_mod_lt (succ (succ k)) 1 tt))
+            (nat_gcd_upto_zero k 1)
+      end
+  end
+
+-- Idempotency.
+def nat_gcd_idem (n : Nat) : nat_gcd n n = n :=
+  match n with
+  | zero => <i> zero
+  | succ n0 =>
+      trans (ap (fun (t : Nat) => nat_gcd_upto n0 t (succ n0)) (nat_mod_cancel (succ n0)))
+        (nat_gcd_upto_zero n0 (succ n0))
+  end
+
+def nat_divides_l_gcd_upto (b : Nat) : Pi (n m : Nat) -> leq n b ->
+    NatDivides (nat_gcd_upto b n m) n * NatDivides (nat_gcd_upto b n m) m :=
+  match b with
+  | zero => fun n =>
+      match n with
+      | zero => fun m h => (nat_divides_zero_r m, nat_divides_refl m)
+      | succ n0 => fun m h => emptyRec _ h
+      end
+  | succ b0 => fun n =>
+      match n with
+      | zero => fun m h => (nat_divides_zero_r m, nat_divides_refl m)
+      | succ n0 => fun m h =>
+          let r : Nat := nat_mod m (succ n0) in
+          let g : Nat := nat_gcd_upto b0 r (succ n0) in
+          let d := nat_divides_l_gcd_upto b0 r (succ n0)
+                     (leq_trans r n0 b0 (nat_mod_lt_r m (succ n0) tt) h) in
+          (snd d,
+           transport (fun (t : Nat) => NatDivides g t) (sym (nat_div_mod_spec m (succ n0)))
+             (nat_divides_add g (mul (succ n0) (nat_div m (succ n0))) r
+               (nat_divides_mul_l (nat_div m (succ n0)) (snd d)) (fst d)))
+      end
+  end
+
+-- The greatest common divisor of `n` and `m` divides both `n` and `m`.
+def nat_divides_l_gcd (n m : Nat) : NatDivides (nat_gcd n m) n * NatDivides (nat_gcd n m) m :=
+  nat_divides_l_gcd_upto n n m (leq_refl n)
+
+-- The greatest common divisor of `n` and `m` divides `n`.
+def nat_divides_l_gcd_l (n m : Nat) : NatDivides (nat_gcd n m) n := fst (nat_divides_l_gcd n m)
+
+-- The greatest common divisor of `n` and `m` divides `m`.
+def divides_l_nat_gcd_r (n m : Nat) : NatDivides (nat_gcd n m) m := snd (nat_divides_l_gcd n m)
+
+def nat_divides_r_gcd_upto (b : Nat) : Pi (n m p : Nat) -> NatDivides p n -> NatDivides p m ->
+    NatDivides p (nat_gcd_upto b n m) :=
+  match b with
+  | zero => fun n m p h1 h2 => h2
+  | succ b0 => fun n =>
+      match n with
+      | zero => fun m p h1 h2 => h2
+      | succ n0 => fun m p h1 h2 =>
+          nat_divides_r_gcd_upto b0 (nat_mod m (succ n0)) (succ n0) p
+            (nat_divides_add_r p (mul (succ n0) (nat_div m (succ n0))) (nat_mod m (succ n0))
+              (nat_divides_mul_l (nat_div m (succ n0)) h1)
+              (transport (fun (t : Nat) => NatDivides p t) (nat_div_mod_spec m (succ n0)) h2))
+            h1
+      end
+  end
+
+-- Any common divisor of `n` and `m` divides the greatest common divisor of `n` and `m`. It is in
+-- that sense the greatest.
+def nat_divides_r_gcd (n m p : Nat) (h1 : NatDivides p n) (h2 : NatDivides p m) :
+    NatDivides p (nat_gcd n m) :=
+  nat_divides_r_gcd_upto n n m p h1 h2
+
+def nat_divides_r_iff_divides_r_gcd (n m p : Nat) :
+    (NatDivides p n * NatDivides p m -> NatDivides p (nat_gcd n m)) *
+    (NatDivides p (nat_gcd n m) -> NatDivides p n * NatDivides p m) :=
+  (fun h => nat_divides_r_gcd n m p (fst h) (snd h),
+   fun h => (nat_divides_trans h (nat_divides_l_gcd_l n m), nat_divides_trans h (divides_l_nat_gcd_r n m)))
+
+-- If `p` is divisible by all common divisors of `n` and `m`, and `p` is also a common divisor, then
+-- it is equal to the greatest common divisor.
+def nat_gcd_unique (n m p : Nat)
+    (H : Pi (q : Nat) -> NatDivides q n -> NatDivides q m -> NatDivides q p)
+    (h1 : NatDivides p n) (h2 : NatDivides p m) : nat_gcd n m = p :=
+  nat_divides_antisym (nat_gcd n m) p
+    (H (nat_gcd n m) (nat_divides_l_gcd_l n m) (divides_l_nat_gcd_r n m))
+    (nat_divides_r_gcd n m p h1 h2)
+
+-- As a corollary of uniqueness, the greatest common divisor is commutative.
+def nat_gcd_comm (n m : Nat) : nat_gcd n m = nat_gcd m n :=
+  nat_gcd_unique n m (nat_gcd m n) (fun q h1 h2 => nat_divides_r_gcd m n q h2 h1)
+    (divides_l_nat_gcd_r m n) (nat_divides_l_gcd_l m n)
+
+-- `nat_gcd` is associative.
+theorem nat_gcd_assoc (n m k : Nat) : nat_gcd n (nat_gcd m k) = nat_gcd (nat_gcd n m) k :=
+  let g : Nat := nat_gcd n m in
+  nat_gcd_unique n (nat_gcd m k) (nat_gcd g k)
+    (fun q h1 h2 =>
+      nat_divides_r_gcd g k q
+        (nat_divides_r_gcd n m q h1 (nat_divides_trans h2 (nat_divides_l_gcd_l m k)))
+        (nat_divides_trans h2 (divides_l_nat_gcd_r m k)))
+    (nat_divides_trans (nat_divides_l_gcd_l g k) (nat_divides_l_gcd_l n m))
+    (nat_divides_r_gcd m k (nat_gcd g k)
+      (nat_divides_trans (nat_divides_l_gcd_l g k) (divides_l_nat_gcd_r n m))
+      (divides_l_nat_gcd_r g k))
+
+-- Only 0 is divisible by 0.
+theorem nat_divides_zero_l {g n : Nat} (d : NatDivides g n) (h : g = zero) : n = zero :=
+  trans (sym (snd d)) (trans (ap (fun (t : Nat) => mul (fst d) t) h) (nat_mul_zero_r (fst d)))
+
+-- If `nat_gcd n m` is 0, then `n` must also be 0.
+theorem nat_gcd_is_zero_l (n m : Nat) (h : nat_gcd n m = zero) : n = zero :=
+  nat_divides_zero_l (nat_divides_l_gcd_l n m) h
+
+-- If `nat_gcd n m` is 0, then `m` must also be 0.
+theorem nat_gcd_is_zero_r (n m : Nat) (h : nat_gcd n m = zero) : m = zero :=
+  nat_divides_zero_l (divides_l_nat_gcd_r n m) h
+
+-- `nat_gcd n m` is 0 if and only if both `n` and `m` are 0.
+theorem nat_gcd_zero_iff_zero (n m : Nat) :
+    (nat_gcd n m = zero -> (n = zero) * (m = zero)) *
+    ((n = zero) * (m = zero) -> nat_gcd n m = zero) :=
+  (fun h => (nat_gcd_is_zero_l n m h, nat_gcd_is_zero_r n m h),
+   fun h => <i> nat_gcd ((fst h) @ i) ((snd h) @ i))
+
+-- `nat_gcd` is positive for positive inputs.
+theorem nat_gcd_pos (n m : Nat) (h1 : lt zero n) (h2 : lt zero m) : lt zero (nat_gcd n m) :=
+  gt_zero_divides (nat_gcd n m) n (nat_divides_l_gcd_l n m) h1
+
+theorem nat_gcd_l_add_r_mul (n m k : Nat) : nat_gcd (add n (mul k m)) m = nat_gcd n m :=
+  nat_gcd_unique (add n (mul k m)) m (nat_gcd n m)
+    (fun q h1 h2 =>
+      nat_divides_r_gcd n m q (nat_divides_add_l q n (mul k m) (nat_divides_mul_r k h2) h1) h2)
+    (nat_divides_add (nat_gcd n m) n (mul k m) (nat_divides_l_gcd_l n m)
+      (nat_divides_mul_r k (divides_l_nat_gcd_r n m)))
+    (divides_l_nat_gcd_r n m)
+
+theorem nat_gcd_r_add_r_mul (n m k : Nat) : nat_gcd n (add m (mul k n)) = nat_gcd n m :=
+  trans (nat_gcd_comm n (add m (mul k n))) (trans (nat_gcd_l_add_r_mul m n k) (nat_gcd_comm m n))
+
+theorem nat_gcd_l_add_r (n m : Nat) : nat_gcd (add n m) m = nat_gcd n m :=
+  trans (ap (fun (t : Nat) => nat_gcd (add n t) m) (sym (nat_mul_one_l m)))
+    (nat_gcd_l_add_r_mul n m 1)
+
+theorem nat_gcd_r_add_r (n m : Nat) : nat_gcd n (add m n) = nat_gcd n m :=
+  trans (nat_gcd_comm n (add m n)) (trans (nat_gcd_l_add_r m n) (nat_gcd_comm m n))
+
+theorem nat_gcd_l_sub (n m : Nat) (h : leq m n) : nat_gcd (sub n m) m = nat_gcd n m :=
+  trans (sym (nat_gcd_l_add_r (sub n m) m))
+    (ap (fun (t : Nat) => nat_gcd t m) (nat_add_sub_l_cancel m n h))
+
+theorem nat_gcd_r_sub (n m : Nat) (h : leq n m) : nat_gcd n (sub m n) = nat_gcd n m :=
+  trans (nat_gcd_comm n (sub m n)) (trans (nat_gcd_l_sub m n h) (nat_gcd_comm m n))
+
+-- 2. Examples
+
+theorem nat_gcd_twelve_eighteen : nat_gcd 12 18 = 6 := <i> 6
+
+theorem nat_gcd_comm_example : nat_gcd 12 18 = nat_gcd 18 12 := <i> 6
