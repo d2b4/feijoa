@@ -1,6 +1,6 @@
 # `M12.6`: analysis up to the intermediate value theorem from Quince
 
-- **Date:** 2026-12-27. **Commits:** the three steps are #523, #528 and the pull request that adds this report. **Quince:** `d2b4/quince` at `b351c18` (read-only).
+- **Date:** 2026-12-27. **Commits:** the three steps are #523, #528 and #531. **Quince:** `d2b4/quince` at `b351c18` (read-only).
 - **Replay:** every ported module has a row in [lib/LEDGER.md](../../lib/LEDGER.md) and a provenance header. `bash scripts/verify-lib.sh` checks the library. The `ms/decl` column was measured with a script that is not in the repository; the ledger's introduction says what it times.
 - **Plan:** [PLAN.md Phase 12](../../PLAN.md#phase-12-library-ported-from-quince-lib-m121m123-and-a-review), item 7. **Earlier stage:** [M12.5](m12-5-lists-finite-sets-primes.md).
 
@@ -12,7 +12,7 @@ The stage is complete, and no stop condition was met. Of the 24 Quince files, 23
 - **What it assumes:** excluded middle, as an explicit argument `lem` of each result that uses it. No declaration has an axiom. A result that takes `lem` does not run as a program, because nothing supplies that argument.
 - **Lines:** 2,172 Rocq lines became 2,523 Feijoa lines, **1.16** Feijoa lines per Rocq line.
 - **Statements:** 407 Quince declarations are ported and match their `--emit-core` forms. Ten are left out: they are instances that only name an operation, 8 in `Reals.Dedekind` and 2 in `Reals.MinMax`. The ledger rows list the differences in form and in which proofs unfold.
-- **Feijoa changes:** none. **Defects:** none filed, and nothing false was accepted. §4 names one diagnostic that says too little.
+- **Feijoa changes:** none. **Defects:** nothing false was accepted. §4 names one error message that says too little, which the review of #531 filed as d2b4/danblick#45.
 
 ## 1. Per-file numbers
 
@@ -76,7 +76,7 @@ Each row is one run on the same machine with the same `feijoa` program. Two runs
 - **`ring` and `linarith` work over the reals.** The operations are read off a pair whose proof is opaque, as in Quince, so the tactics and the kernel do not unfold them into cuts.
 - **The third step costs more lines than the first two (1.48 against 1.03).** Quince's proofs there open several truncated existence statements in one proof script. Here each needs an explicit `truncRecProp` with its type written out, and most of the stage's 17 helpers are parts of those proofs under a name.
 - **Results over any level of predicate take excluded middle twice.** Level variables are not cumulative, so `completeness`, `lub_approx` and `interval_cover` have one argument at the reals' level and one for the predicate, at `U p` or `U (max 1 p)`.
-- **A wrong level in a truncation gives an unhelpful error.** In a definition at `U 1`, `Nat` under a truncation is taken at level 1, and the eliminator applied at level 0 fails with a bare `TYPE_MISMATCH` that does not mention levels. Writing the eliminator at level 1 fixes it. No issue is filed.
+- **A wrong level in a truncation gives an unhelpful error.** `truncRecProp` at level 0 is rightly refused on the truncation of a type declared at `U 1`, such as `cv_index` in `Analysis.Sequences`. But the error is a bare `TYPE_MISMATCH` that does not mention levels. Writing the eliminator at level 1 fixes it. d2b4/danblick#45 tracks the message.
 - **An instance that Quince closes with `Qed` can unfold here.** A declared instance must be a definition. `Numbers.NatHierarchy` has five of these, and its ledger row names them.
 
 ## 5. What comes next

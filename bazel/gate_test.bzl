@@ -24,7 +24,11 @@ exec bash "{runner}" "{dist}" "{feijoa}" "{script}" "$@"
             transitive_files = depset(transitive = [
                 m[LeanInfo].all_files
                 for m in ctx.attr.modules
-            ] + [m[FjInfo].srcs for m in ctx.attr.fj_modules]),
+            ] + [m[FjInfo].srcs for m in ctx.attr.fj_modules] + [
+                files
+                for m in ctx.attr.fj_object_files
+                for files in [m[FjInfo].srcs, m[FjInfo].cores, m[FjInfo].interfaces, m[FjInfo].times]
+            ]),
         ),
     )]
 
@@ -32,7 +36,7 @@ gate_test = rule(
     implementation = _gate_test_impl,
     doc = """Passes when `script` exits with 0.
 
-The script runs in a copy of `data` and of the sources of `fj_modules`, with `feijoa` where Bazel
+The script runs in a copy of `data` and of the files of `fj_modules`, with `feijoa` where Bazel
 puts it, and `modules` in the folder FEIJOA_BUILD. It sees no other file of the repository, so a
 missing file fails the test instead of leaving a stale pass. It does use the machine's own python3
 and shell tools, which Bazel does not track; the weekly runs that reuse nothing cover those.""",
@@ -41,6 +45,10 @@ and shell tools, which Bazel does not track; the weekly runs that reuse nothing 
         "feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
         "fj_modules": attr.label_list(
             doc = "`.fj` modules that the script reads, with everything they import.",
+            providers = [FjInfo],
+        ),
+        "fj_object_files": attr.label_list(
+            doc = "As `fj_modules`, with the interface file, the core file and the elaboration time of each module beside them.",
             providers = [FjInfo],
         ),
         "modules": attr.label_list(doc = "Modules that the script imports.", providers = [LeanInfo]),

@@ -88,7 +88,7 @@ No part of `feijoa` relies on these theorems yet.
 **What is not proved yet:**
 
 1. That the files of real modules meet the assumptions: each view that a check reads is well-formed (`ViewOk`) and agrees with the library (`Agrees` and `EntriesAgree`).
-2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. Comparing the two over the whole library tests this. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
+2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. [`compare_library.py`](../experiments/object-files/compare_library.py) compared the two over the whole library once, on 2026-12-27, and no gate repeats that. The merge check runs the matcher and the kernel on core made from interface files, and the weekly run does the same from source. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
 3. That the matcher's answer for a module stays the same when it is also given the facts about loaded modules that the module does not reach, as in a full check. Without this proof, a source whose modules all pass could in principle still fail a full check. [The specification](specification.md#generated-files) says that this should not happen, but it is not one of the guarantees that have to be proved before the full check can stop.
 
 **What the join does.** It computes the digest of every checked interface that it is given, and compares it with the digests in the check records. If they agree, each module was checked against the very interfaces that are being joined, which is the proof's assumption. The join also makes sure that no import is missing and that no module appears twice, and it lists the axioms. It checks no proof a second time. A build that gave some check an old version of an import fails here.
@@ -97,7 +97,7 @@ No part of `feijoa` relies on these theorems yet.
 
 **A core file that is out of date is refused.** The matcher cannot notice every old core file. It does not compare a theorem's proof, or the body of an opaque definition, with the source, and it does not settle every term that an author left out ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225)). Without the digests, `check --core` would accept a source whose proof had been broken since the core file was made. So the check compares the recorded digest of the source with the source, and the recorded digest of each import's interface file with the one in that import's own core file.
 
-**Checking from source stays the default.** `feijoa check` reads no object file unless an option asks for it, and `scripts/verify.sh` and the library gate keep using it that way.
+**Checking from source stays the default.** `feijoa check` reads no object file unless an option asks for it. The library gate asks for it in Bazel, where the core files already exist, and the matcher and the kernel then run on every module as they do from source. The weekly [`verify-cold.yml`](../../.github/workflows/verify-cold.yml) still runs that gate from source.
 
 ## The file format
 

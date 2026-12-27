@@ -105,7 +105,7 @@ theorem Un_cv_shift (lem : ExcludedMiddle.{1}) (u : Nat -> R) (l : R) (k : Nat) 
     Un_cv lem u l -> Un_cv lem (fun n => u (add n k)) l :=
   Un_cv_subseq lem u l (fun n => add n k) (fun n => leq_add_r n k)
 
--- Coq-HoTT's `leq_moveL_nV`, which `lib/Foundations` does not have.
+-- Coq-HoTT's `leq_moveL_nV`, up to the order of the sum; `lib/Foundations` does not have it.
 theorem leq_sub_of_add (k : Nat) : Pi (n m : Nat) -> leq (add k m) n -> leq m (sub n k) :=
   match k with
   | zero => fun n m =>
