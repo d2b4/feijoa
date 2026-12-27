@@ -42,7 +42,7 @@ private def f6aFrontSrc : List Char :=
 private def f6aFrontFiles : ModName → Option (List Char) := fun m =>
   if m = modName ["Examples", "F6aSurface"] then some f6aFrontSrc else none
 
--- Full 10-declaration V1 F6a module and negative controls (`#guard` keeps `lake test` fast;
+-- Full 10-declaration V1 F6a module and negative controls (`#guard` keeps `//:unit_tests` fast;
 -- `checkSModules_sound` is proved generically in `Feijoa/Frontend/Resolve/Check.lean`).
 #guard
   (match checkCoreCharModules f6aFrontFiles (modName ["Examples", "F6aSurface"]) 64 with

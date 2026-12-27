@@ -110,7 +110,7 @@ A file has a format version, the kind of file, a length, the contents and a chec
 
 ## Bazel
 
-The owner is moving Feijoa's build from Lake to Bazel in steps. Merges are already checked on a Bazel build, and no workflow or worker builds with Lake any more ([bazel/README.md](../../bazel/README.md)). Object files change only the rules for `.fj` files.
+Bazel builds Feijoa and decides merges ([bazel/README.md](../../bazel/README.md)). Object files change only the rules for `.fj` files.
 
 **What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which used to check the module and its imports from source in one action. It elaborates the module from its imports' interface files, and then runs the full check on the core files of the module and its imports. The join and the checked interfaces will replace that full check. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#the-agent-server-and-extraction) can use core files.
 

@@ -160,17 +160,8 @@ def _env_audit_test_impl(ctx):
     exe = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.write(exe, """\
 #!/bin/sh
-# Without --module, feijoa-audit runs every check, but only on the build in .lake/build/lib/lean of
-# its working directory, where it also lists Feijoa/Cost. (With --module it skips the cost audit.)
-# So give it a directory where both are this test's compiled modules and sources.
-set -eu
-files=$PWD
-export LEAN_SYSROOT="$files/{sysroot}" LEAN_PATH=.lake/build/lib/lean
-cd "$(mktemp -d "$TEST_TMPDIR/audit.XXXXXX")"
-mkdir -p .lake/build/lib
-ln -s "$files" .lake/build/lib/lean
-ln -s "$files/Feijoa" Feijoa
-exec "$files/{audit}" "$@"
+export LEAN_SYSROOT="$PWD/{sysroot}" LEAN_PATH="$PWD"
+exec "{audit}" "$@"
 """.format(
         audit = ctx.executable._audit.short_path,
         sysroot = toolchain.dist.short_path,
@@ -178,7 +169,7 @@ exec "$files/{audit}" "$@"
     return [DefaultInfo(
         executable = exe,
         runfiles = ctx.runfiles(
-            [ctx.executable._audit, toolchain.dist] + ctx.files.cost_srcs,
+            [ctx.executable._audit, toolchain.dist],
             transitive_files = depset(transitive = [
                 m[LeanInfo].all_files
                 for m in ctx.attr.modules
@@ -190,7 +181,6 @@ env_audit_test = rule(
     implementation = _env_audit_test_impl,
     doc = "Runs `feijoa-audit` as gate [5/7] of scripts/verify.sh does.",
     attrs = {
-        "cost_srcs": attr.label_list(allow_files = [".lean"], mandatory = True),
         "modules": attr.label_list(mandatory = True, providers = [LeanInfo]),
         "_audit": attr.label(cfg = "target", default = "//:feijoa-audit", executable = True),
     },
