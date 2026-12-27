@@ -1,0 +1,149 @@
+-- Ported from Quince: theories/Combinatorics/Factorial.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Nat.Factorial, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Factorials of natural numbers: `factorial`, its positivity, its strict monotonicity from 1 on, and
+-- its divisibility: every positive `n <= m` divides `factorial m`, and `factorial n * factorial m`
+-- divides `factorial (n + m)`. Statements are Quince's, in its order.
+
+module Combinatorics.Factorial
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Combinatorics.NatDivides
+
+-- 1. The definition
+
+def factorial (n : Nat) : Nat :=
+  match n with
+  | zero => 1
+  | succ n0 => mul (succ n0) (factorial n0)
+  end
+
+-- The factorial of 0 is 1.
+def nat_factorial_zero : factorial zero = 1 := <i> 1
+
+-- The factorial of `n + 1` is `n + 1` times the factorial of `n`.
+def nat_factorial_succ (n : Nat) : factorial (succ n) = mul (succ n) (factorial n) :=
+  <i> factorial (succ n)
+
+-- A variant of `nat_factorial_succ` for a positive `n`.
+theorem nat_factorial_pred (n : Nat) : lt zero n -> factorial n = mul n (factorial (pred n)) :=
+  match n with
+  | zero => fun h => emptyRec _ h
+  | succ n0 => fun h => <i> factorial (succ n0)
+  end
+
+-- 2. Positivity and monotonicity
+
+-- Every factorial is positive.
+theorem lt_zero_factorial (n : Nat) : lt zero (factorial n) :=
+  match n with
+  | zero => tt
+  | succ n0 => lt_zero_add_l (factorial n0) (mul n0 (factorial n0)) (lt_zero_factorial n0)
+  end
+
+-- Except for `factorial 0 = factorial 1`, `factorial` is strictly monotone.
+theorem nat_factorial_strictly_monotone_succ (n : Nat) (h : lt zero n) :
+    lt (factorial n) (factorial (succ n)) :=
+  transport (fun (t : Nat) => lt t (factorial (succ n))) (nat_mul_one_l (factorial n))
+    (nat_mul_r_strictly_monotone (factorial n) (lt_zero_factorial n) 1 (succ n) h)
+
+theorem nat_factorial_strictly_monotone (n m : Nat) : lt zero n -> lt n m -> lt (factorial n) (factorial m) :=
+  match m with
+  | zero => fun h1 h2 => emptyRec _ h2
+  | succ m0 => fun h1 h2 =>
+      match leq_lt_or_eq n m0 h2 with
+      | inl l =>
+          lt_trans (factorial n) (factorial m0) (factorial (succ m0))
+            (nat_factorial_strictly_monotone n m0 h1 l)
+            (nat_factorial_strictly_monotone_succ m0 (lt_trans zero n m0 h1 l))
+      | inr e =>
+          transport (fun (t : Nat) => lt (factorial n) (factorial (succ t))) e
+            (nat_factorial_strictly_monotone_succ n h1)
+      end
+  end
+
+-- 3. Divisibility
+
+-- Every positive number at most `m` divides `factorial m`.
+def nat_divides_factorial_factor (n m : Nat) : lt zero n -> leq n m -> NatDivides n (factorial m) :=
+  match m with
+  | zero => fun h1 h2 => emptyRec _ (leq_trans 1 n zero h1 h2)
+  | succ m0 => fun h1 h2 =>
+      match leq_dichotomy n m0 with
+      | inl l => nat_divides_mul_r (succ m0) (nat_divides_factorial_factor n m0 h1 l)
+      | inr l =>
+          transport (fun (t : Nat) => NatDivides t (factorial (succ m0)))
+            (leq_antisym (succ m0) n l h2)
+            (nat_divides_mul_l_prime (succ m0) (factorial m0))
+      end
+  end
+
+-- `factorial` is monotone from `leq` to divisibility.
+def nat_divides_factorial_lt (n m : Nat) : leq n m -> NatDivides (factorial n) (factorial m) :=
+  match m with
+  | zero => fun h =>
+      transport (fun (t : Nat) => NatDivides (factorial t) 1) (leq_antisym zero n tt h)
+        (nat_divides_refl 1)
+  | succ m0 => fun h =>
+      match leq_dichotomy n m0 with
+      | inl l => nat_divides_mul_r (succ m0) (nat_divides_factorial_lt n m0 l)
+      | inr l =>
+          transport (fun (t : Nat) => NatDivides (factorial t) (factorial (succ m0)))
+            (leq_antisym (succ m0) n l h) (nat_divides_refl (factorial (succ m0)))
+      end
+  end
+
+-- The step of the next recursion: `n! * m!` divides `n * k!` when `n + m = k + 1`.
+def nat_divides_factorial_step (k n m : Nat)
+    (IH : Pi (a b : Nat) -> add a b = k -> NatDivides (mul (factorial a) (factorial b)) (factorial k)) :
+    add n m = succ k -> NatDivides (mul (factorial n) (factorial m)) (mul n (factorial k)) :=
+  match n with
+  | zero => fun p => nat_divides_zero_r (mul 1 (factorial m))
+  | succ a => fun p =>
+      transport (fun (t : Nat) => NatDivides t (mul (succ a) (factorial k)))
+        (sym (nat_mul_assoc (succ a) (factorial a) (factorial m)))
+        (nat_divides_mul_monotone (succ a) (succ a) (mul (factorial a) (factorial m)) (factorial k)
+          (nat_divides_refl (succ a)) (IH a m (path_nat_succ (add a m) k p)))
+  end
+
+def nat_divides_factorial_sum (k : Nat) : Pi (n m : Nat) -> add n m = k ->
+    NatDivides (mul (factorial n) (factorial m)) (factorial k) :=
+  match k with
+  | zero => fun n =>
+      match n with
+      | zero => fun m p =>
+          transport (fun (t : Nat) => NatDivides (mul 1 (factorial t)) 1) (sym p) (nat_divides_refl 1)
+      | succ n0 => fun m p => emptyRec _ (neq_nat_zero_succ (add n0 m) (sym p))
+      end
+  | succ k0 => fun n m p =>
+      let IH := nat_divides_factorial_sum k0 in
+      transport (fun (t : Nat) => NatDivides (mul (factorial n) (factorial m)) t)
+        (trans (sym (nat_dist_r n m (factorial k0))) (ap (fun (t : Nat) => mul t (factorial k0)) p))
+        (nat_divides_add (mul (factorial n) (factorial m)) (mul n (factorial k0)) (mul m (factorial k0))
+          (nat_divides_factorial_step k0 n m IH p)
+          (transport (fun (t : Nat) => NatDivides t (mul m (factorial k0)))
+            (nat_mul_comm (factorial m) (factorial n))
+            (nat_divides_factorial_step k0 m n IH (trans (nat_add_comm m n) p))))
+  end
+
+-- A product of factorials divides the factorial of the sum.
+def nat_divides_factorial_mul_factorial_add (n m : Nat) :
+    NatDivides (mul (factorial n) (factorial m)) (factorial (add n m)) :=
+  nat_divides_factorial_sum (add n m) n m (<i> add n m)
+
+-- The variant of `nat_divides_factorial_mul_factorial_add` that the binomial coefficients use.
+def nat_divides_factorial_mul_factorial_add_prime (n m : Nat) (h : leq m n) :
+    NatDivides (mul (factorial m) (factorial (sub n m))) (factorial n) :=
+  transport (fun (t : Nat) => NatDivides (mul (factorial m) (factorial (sub n m))) (factorial t))
+    (nat_add_sub_r_cancel m n h) (nat_divides_factorial_mul_factorial_add m (sub n m))
+
+-- 4. Examples
+
+theorem factorial_five : factorial 5 = 120 := <i> 120
+
+theorem factorial_four_lt_five : lt (factorial 4) (factorial 5) :=
+  nat_factorial_strictly_monotone 4 5 tt tt
+
+def factorial_three_divides_six : NatDivides (factorial 3) (factorial 6) :=
+  nat_divides_factorial_lt 3 6 tt

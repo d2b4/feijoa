@@ -613,7 +613,7 @@ theorem nat_mul_l_strictly_monotone (k : Nat) (hk : lt zero k) (n m : Nat) (h : 
     (transport (fun (x : Nat) => lt (mul n k) x) (nat_mul_comm m k)
       (nat_mul_r_strictly_monotone k hk n m h))
 
--- `def`s, because Bezout coefficients are computed through them.
+-- `def`s, because they decide: Bezout coefficients are computed through `nat_trichotomy`.
 def leq_dichotomy (m : Nat) : Pi (n : Nat) -> Sum (leq m n) (lt n m) :=
   match m with
   | zero => fun n => inl tt
@@ -645,3 +645,10 @@ def nat_trichotomy (m : Nat) : Pi (n : Nat) -> Sum (Sum (lt m n) (m = n)) (lt n 
           end
       end
   end
+
+-- ----------------------------------------------------------------------------
+-- 11. Transitivity of the strict order (for Combinatorics/NatComposite, Factorial and InfinitePrimes)
+-- ----------------------------------------------------------------------------
+
+theorem lt_trans (n m k : Nat) (h1 : lt n m) (h2 : lt m k) : lt n k :=
+  leq_trans (succ n) m k h1 (leq_succ_l m k h2)

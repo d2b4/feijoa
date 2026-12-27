@@ -117,7 +117,7 @@ When a document `M` changes (`didChange`):
 
 ### 4.5 Agent-Usable Bridges (`tools/`, Milestone `M7.6`)
 
-Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notifications) is awkward for shell-oriented coding agents because each shell tool call exits and discards the warm in-memory `modPrefixCache`/`declPrefixCache` (`~1.2 s` cold open vs. `~7 ms` incremental tail edit). Feijoa therefore provides **zero-dependency Python 3 stdlib** agent interfaces under `tools/` wrapping a persistent `.lake/build/bin/feijoa lsp` worker:
+Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notifications) is awkward for shell-oriented coding agents because each shell tool call exits and discards the warm in-memory `modPrefixCache`/`declPrefixCache` (`~1.2 s` cold open vs. `~7 ms` incremental tail edit). Feijoa therefore provides **zero-dependency Python 3 stdlib** agent interfaces under `tools/` wrapping a persistent `.bazel/bin/bin/feijoa lsp` worker:
 
 | File | Role |
 | --- | --- |

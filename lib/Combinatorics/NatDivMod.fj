@@ -60,7 +60,7 @@ theorem ishprop_nat_divides (n m : Nat) (h : lt zero n) : isProp.{0} (NatDivides
             (trans (snd x) (trans (sym (snd y)) (nat_mul_comm (fst y) n)))))))
 
 -- `x + 1 + y = x + (y + 1)` with a multiple of `y + 1` carried along.
-theorem nat_div_mod_carry (x y q : Nat) :
+def nat_div_mod_carry (x y q : Nat) :
     succ (add (add x (mul (succ y) q)) y) = add x (mul (succ y) (succ q)) :=
   sym (trans (ap (fun (t : Nat) => add x t)
           (trans (nat_mul_succ_r (succ y) q) (nat_add_comm (succ y) (mul (succ y) q))))

@@ -108,8 +108,7 @@ def _lean_module_impl(ctx):
     args.add("-i", ilean)
     args.add("-c", c)
     args.add("--setup", setup)
-    if ctx.attr.warnings_as_errors:
-        args.add("-DwarningAsError=true")
+    args.add("-DwarningAsError=true")
 
     log = []
     action = dict(
@@ -198,7 +197,6 @@ lean_module = rule(
             providers = [LeanInfo],
         ),
         "src": attr.label(allow_single_file = [".lean"], mandatory = True),
-        "warnings_as_errors": attr.bool(default = True),
     },
     toolchains = [LEAN_TOOLCHAIN],
 )
