@@ -2841,7 +2841,7 @@ for name, wl, n, p in CASES:
 
 # #493: the winding number of n loops is a coercion along n nested Glue types. The Glue rule copies
 # its tube, so while it kept a tube that no face reaches, each loop doubled the cost: the counts above
-# the module's own at 2, 4 and 8 loops were 383,781 -> 2,446,355 -> 46,949,083, and 20 loops ran out of
+# the module's own at 2, 4 and 8 loops were 383,787 -> 2,446,361 -> 46,949,089, and 20 loops ran out of
 # memory. They grow about quadratically now. The ladder stops at 8 loops, where the
 # defect already took 0.5 GB (1.5 GB for the inverse loops), so that a regression cannot exhaust memory.
 LOOPS = pathlib.Path("examples/v2/LoopSpace.fj").read_text()
