@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Zero-dependency Model Context Protocol (MCP) stdio server over `feijoa lsp`.
 
-Exposes 3 native tools backed by a persistent `.lake/build/bin/feijoa lsp` worker
+Exposes 3 native tools backed by a persistent `.bazel/bin/bin/feijoa lsp` worker
 so MCP-capable coding agents get sub-10 ms incremental proof checking, live cubical
 goals, and in-memory `try_edit`.
 

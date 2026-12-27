@@ -101,3 +101,13 @@ import Hierarchy.Fin
 import Hierarchy.FinTranspose
 import Hierarchy.FinEquiv
 import Hierarchy.FinSegments
+import Combinatorics.NatDivMod
+import Combinatorics.NatDivModLaws
+import Combinatorics.NatDivModCancel
+import Combinatorics.NatGcd
+import Combinatorics.NatBezoutLcm
+import Combinatorics.NatPrime
+import Combinatorics.NatComposite
+import Combinatorics.PrimeDividesPrime
+import Combinatorics.Factorial
+import Combinatorics.InfinitePrimes

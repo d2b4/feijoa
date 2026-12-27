@@ -1,6 +1,6 @@
 # Bazel build
 
-This builds everything that Lake builds, from the same sources, with rules written for this repository. The check before a merge, `scripts/verify.sh`, runs on a Bazel build ([how](#running-verifysh-on-a-bazel-build)). The owner has decided to remove Lake, and only the cloud workers still build with it. The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
+This is Feijoa's only build, with rules written for this repository. The check before a merge, `scripts/verify.sh`, runs on it ([how](#running-verifysh-on-a-bazel-build)). The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
 
 ## Use
 
@@ -11,10 +11,10 @@ bazel build //:feijoa                        # the program: .bazel/bin/bin/feijo
 bazel build //:Feijoa.Kernel.Conv            # one module and what it imports
 bazel test //...                             # everything: Lean, unit tests, audits, every .fj module of lib/ and examples/, extraction
 bazel build //examples:V2.LoopSpace          # check one .fj module; //lib:modules checks the library
-bazel test //:unit_tests                     # what `lake test` runs
+bazel test //:unit_tests                     # the FeijoaTests modules
 bazel run //:buildifier                      # format the Bazel files and fix lint; `bazel test //...` checks both
 bazel run //:feijoa -- check --root "$PWD/lib" "$PWD/examples/v2/LoopSpace.fj"
-bazel run //:lean_env -- lean "$PWD/Probe.lean"  # what `lake env lean` runs, with every module built
+bazel run //:lean_env -- lean "$PWD/Probe.lean"  # with every module built
 bazel build --output_groups=log //:Feijoa.Audit   # the #print axioms report: .bazel/bin/Feijoa/Audit.log
 bazel query 'rdeps(//:Feijoa + //:Main, //:Feijoa.Syntax.Cof)'  # the Lean modules that an edit can reach
 bazel query 'rdeps(//lib:all + //examples:all, //lib:Foundations.Logic)'  # the same for .fj modules
@@ -31,10 +31,10 @@ Set it before the first build and leave it: adding or removing it later rebuilds
 ## Running verify.sh on a Bazel build
 
 ```sh
-bash scripts/verify.sh   # in a checkout or worktree with no .lake
+bash scripts/verify.sh
 ```
 
-Where there is no `.lake`, `scripts/verify.sh` starts [scripts/verify-bazel.sh](../scripts/verify-bazel.sh), which builds with Bazel and calls it again. The gates expect a build in `.lake` and call `lake`, so that script links Bazel's outputs into a temporary `.lake` and puts [lake/lake](lake/lake) on the `PATH`. That stand-in has Bazel build what a gate asks Lake to build, and it fails on any Lake command that it does not know.
+The script sources [scripts/bazel-env.sh](../scripts/bazel-env.sh), which builds `//:lean_env` and sets `FEIJOA_BUILD` to the folder with the compiled modules and the programs.
 
 Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bin`. Bazel leaves out of `.bazel/bin` the files that it only found in a cache, and keeps there the outputs of deleted sources.
 
@@ -83,7 +83,7 @@ Three properties follow from that, and a change to the rules should keep them:
 
 1. **An edit stops spreading where Lean's output stops changing.** A `module` file receives only the public `.olean` of its imports. After an edit that leaves that file the same, such as a comment or a proof, its importers are not compiled again. An ordinary file reads its imports' private data and is.
 2. **A file that a module reads but does not declare is an error.** The sandbox hides it. `include_str` files are listed in `data` in the root [BUILD.bazel](../BUILD.bazel).
-3. **The outputs are Lake's.** The setup file and the compiler flags are those that Lake 5 passes, including the package name in native symbols.
+3. **The flags are those that Lake 5 passed**, including the package name in native symbols, so that measurements from before and after its removal can be compared. [All 953 compiled files were identical](../docs/research-log/2026-12-27-merge-checks-on-bazel.md) then. No test checks this any more.
 
 Every Lean module is compiled with warnings as errors, as gate `[2/7]` of `scripts/verify.sh` requires of the mainline targets.
 
@@ -105,7 +105,7 @@ A module that imports `V2.Demo` must allow the axiom too, and an entry that noth
 
 - Reuse of a checked import. `feijoa` checks a module's imports from source each time, so checking all 111 modules one by one takes 13 minutes of processor time, where `Lib.fj` alone takes one. Bazel only skips a module when nothing it imports has changed.
 - The `.fj` files outside `lib/` and `examples/`.
-- Targets for the gates that are Python inside `scripts/verify.sh` (the axiom policy, the source scan, the document checks) and for `scripts/verify-lib.sh`. `scripts/verify-bazel.sh` runs them on a Bazel build, but Bazel does not yet reuse their results.
+- Targets for the gates that are Python inside `scripts/verify.sh` (the axiom policy, the source scan, the document checks) and for `scripts/verify-lib.sh`. They run on Bazel's build, but Bazel does not yet reuse their results.
 - `feijoa-audit --replay`.
-- Lean plugins, precompiled modules and dependencies on other Lake packages. Feijoa uses none.
+- Lean plugins, precompiled modules and dependencies on Lake packages. Feijoa uses none.
 - A test on macOS or on ARM. The hashes and platforms are there, and nothing has run on them.

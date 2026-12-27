@@ -3,11 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Bazel makes the build under test, unless Lake has left one here. scripts/verify-bazel.sh sets the
-# variable and calls this script again.
-if [[ -z "${FEIJOA_BAZEL_ROOT:-}" && ! -e .lake && ! -L .lake ]]; then
-  exec bash scripts/verify-bazel.sh
-fi
+source scripts/bazel-env.sh
 
 echo "==> [1/7] Checking Lean toolchain matches lean-toolchain"
 expected_tc=$(tr -d '[:space:]' < lean-toolchain)
@@ -20,23 +16,23 @@ if [[ "$actual_ver" != *"version ${expected_ver},"* ]]; then
 fi
 echo "    OK: $actual_ver"
 
-echo "==> [2/7] Building mainline Lake targets (Feijoa, feijoa, FeijoaCost)"
-build_log=$(mktemp)
-trap 'rm -f -- "$build_log"' EXIT
-# One Lake run for the default targets and the cost proofs (issue #100), which are outside the
-# default targets but held to the same standard; one run shares the job pool (issue #332).
-lake build Feijoa feijoa FeijoaCost 2>&1 | tee "$build_log"
-if grep -E '(^| )warning:' "$build_log" >/dev/null; then
-  echo "ERROR: Mainline lake build emitted compiler warnings" >&2
-  exit 1
-fi
+echo "==> [2/7] Building the mainline targets (Feijoa, feijoa, FeijoaCost), with warnings as errors"
+bash scripts/bazel.sh build //:Feijoa //:feijoa //:FeijoaCost
+# Every compilation must have the option that makes a warning an error, or a warning would pass here.
+bash scripts/bazel.sh aquery 'mnemonic(LeanCompile, deps(//:lean_env))' 2> /dev/null | python3 -c '
+import re, sys
+actions = [a for a in re.split(r"(?m)^(?=action )", sys.stdin.read()) if "Mnemonic: LeanCompile" in a]
+lax = [a.splitlines()[0] for a in actions if "-DwarningAsError=true" not in a]
+if lax or not actions:
+    sys.exit(f"ERROR: {len(lax)} of {len(actions)} Lean compilations let warnings pass: {lax[:5]}")
+print(f"    OK: warnings are errors in all {len(actions)} Lean compilations")
+'
 
-echo "==> [3/7] Running unit and negative test suite (lake test)"
-lake test
+echo "==> [3/7] Running unit and negative test suite (//:unit_tests)"
+bash scripts/bazel.sh test //:unit_tests
 
 echo "==> [4/7] Building and auditing Feijoa/Audit.lean (#print axioms)"
-lake build FeijoaAudit
-audit_out=$(lake env lean Feijoa/Audit.lean 2>&1)
+audit_out=$(LEAN_PATH="$FEIJOA_BUILD" lean Feijoa/Audit.lean 2>&1)
 echo "$audit_out"
 python3 - "$audit_out" <<'PY'
 import pathlib, re, sys
@@ -833,7 +829,7 @@ set_option_re = re.compile(r'\bset_option\s+([A-Za-z0-9_.]+)')
 # the keywords; only the `@[...]` form is matched.
 raw_escape_re = re.compile(r'@\[[^\]\n]*\b(implemented_by|extern|csimp)\b')
 
-# Imports are read by Lean's own header parser (`lean --deps-json`, the one Lake uses to build the
+# Imports are read by Lean's own header parser (`lean --deps-json`, the one the build uses for the
 # import graph), not by a regex: before issue #332 a line regex saw only the first of
 # `import A import B` and none of a `module` file's `public import`, `meta import` or
 # `import all`. All files go to one `lean` call; a file Lean cannot read fails the gate.
@@ -924,15 +920,18 @@ if errors:
 
 print(f"    OK: Scanned {len(mainline_files)} mainline Lean files (0 hygiene/DAG violations)")
 PY
-lake build feijoa-audit >/dev/null
+feijoa_audit() { LEAN_PATH="$FEIJOA_BUILD" "$FEIJOA_BUILD/bin/feijoa-audit" "$@"; }
 if [ "${FEIJOA_AUDIT_REPLAY:-0}" = "1" ]; then
-    env_audit_out=$(lake exe feijoa-audit --replay)
+    env_audit_out=$(feijoa_audit --replay)
 else
-    env_audit_out=$(lake exe feijoa-audit)
+    env_audit_out=$(feijoa_audit)
 fi
 echo "$env_audit_out"
-python3 - --check-audit-coverage "$env_audit_out" <<'PY'
-import pathlib, re, sys, tomllib
+# The main module of each program, except the tools and the extracted demonstration.
+program_mains=$(bash scripts/bazel.sh query --noshow_progress \
+  'labels(main, kind(lean_binary, //:all) except set(//:feijoa-audit //:fj-check //:wind_pos3))' 2> /dev/null)
+python3 - --check-audit-coverage "$env_audit_out" "$program_mains" <<'PY'
+import json, pathlib, re, subprocess, sys
 
 audit_out = sys.argv[2]
 m = re.search(r'(?m)^\s*OK: Audited \d+ compiled constants in (.+?) \(0 violations\)\s*$', audit_out)
@@ -941,67 +940,36 @@ if not m:
     sys.exit(1)
 audited = {s.strip() for s in m.group(1).split(",") if s.strip()}
 
-lf = tomllib.loads(pathlib.Path("lakefile.toml").read_text(encoding="utf-8"))
-verify_sh = pathlib.Path("scripts/verify.sh").read_text(encoding="utf-8")
-default_targets = set(lf.get("defaultTargets", []))
-test_driver = lf.get("testDriver")
-# A target counts as built when a `lake build` line names it. The default targets count only when
-# some `lake build` line names no target at all, which is what builds them (issue #332).
-built_targets = set()
-for bm in re.finditer(r'(?m)^\s*lake\s+build\b([^\n#|;&]*)', verify_sh):
-    # Drop redirections (`2>&1`, `>/dev/null`, `> log`), which name files, not targets.
-    cmd_rest = re.sub(r'(?:^|(?<=\s))\d*[<>]+\s*\S*', '', bm.group(1))
-    named = [tok.split(":")[0] for tok in cmd_rest.split() if not tok.startswith("-")]
-    built_targets.update(named if named else default_targets)
+# It must load the roots of the mainline with the main module of each program, every cost module, and
+# through their imports every other module under Feijoa/ but the experiments, which nothing may import.
+def name(p: pathlib.Path) -> str:
+    return ".".join(p.with_suffix("").parts)
 
-def glob_modules(src_dir: pathlib.Path, pat: str) -> set[str]:
-    if pat.endswith(".+"):
-        prefix = pat[:-2]
-        d = src_dir.joinpath(*prefix.split("."))
-        if not d.is_dir():
-            return set()
-        return {
-            ".".join(f.relative_to(src_dir).with_suffix("").parts)
-            for f in d.rglob("*.lean") if f.is_file()
-        }
-    if pat.endswith(".*"):
-        prefix = pat[:-2]
-        mods = glob_modules(src_dir, prefix + ".+")
-        if src_dir.joinpath(*prefix.split(".")).with_suffix(".lean").is_file():
-            mods.add(prefix)
-        return mods
-    return {pat}
+programs = {label.split(":")[-1] for label in sys.argv[3].split()}
+if "Main" not in programs:
+    print(f"ENV AUDIT COVERAGE FAILED: Main is not among the main modules of the programs: {sorted(programs)}", file=sys.stderr)
+    sys.exit(1)
+roots = {"Feijoa", "Feijoa.Audit"} | programs
+sources = {name(p): p for p in sorted(pathlib.Path("Feijoa").rglob("*.lean")) if "Experiments" not in p.parts}
+cost = {m for m in sources if m.startswith("Feijoa.Cost.")}
+errors = [f"feijoa-audit default run did not load '{m}'" for m in sorted((roots | cost) - audited)]
+if not cost:
+    errors.append("found no module under Feijoa/Cost")
 
-errors = []
-for lib in lf.get("lean_lib", []):
-    name = lib["name"]
-    if name == test_driver:
-        continue
-    if name not in built_targets:
-        errors.append(f"lakefile.toml library '{name}' is not built in scripts/verify.sh")
-    src_dir = pathlib.Path(lib.get("srcDir", "."))
-    roots = lib.get("roots", [name])
-    globs = lib.get("globs")
-    expected = set()
-    if globs is not None:
-        for g in globs:
-            expected |= glob_modules(src_dir, g)
-    else:
-        expected |= set(roots)
-    if not expected:
-        errors.append(f"lakefile.toml library '{name}' resolved to 0 expected modules")
-    for mod in sorted(expected - audited):
-        errors.append(f"feijoa-audit default run did not load '{mod}' (from lakefile.toml library '{name}')")
-
-for exe in lf.get("lean_exe", []):
-    name = exe["name"]
-    if name == "feijoa-audit":
-        continue
-    if name not in built_targets:
-        errors.append(f"lakefile.toml executable '{name}' is not built in scripts/verify.sh")
-    root_mod = exe.get("root", name)
-    if root_mod not in audited:
-        errors.append(f"feijoa-audit default run did not load '{root_mod}' (from lakefile.toml executable '{name}')")
+sources |= {m: pathlib.Path(f"{m}.lean") for m in ("Feijoa", "Main")}
+names = list(sources)
+r = subprocess.run(["lean", "--deps-json", *map(str, sources.values())], capture_output=True, text=True)
+if r.returncode != 0:
+    print(f"ENV AUDIT COVERAGE FAILED: lean --deps-json (exit {r.returncode}):\n{r.stderr}", file=sys.stderr)
+    sys.exit(1)
+imports = {m: [i["module"] for i in res["result"]["imports"]] for m, res in zip(names, json.loads(r.stdout)["imports"], strict=True)}
+loaded, todo = set(), list(audited)
+while todo:
+    if (m := todo.pop()) not in loaded:
+        loaded.add(m)
+        todo += imports.get(m, [])
+errors += [f"feijoa-audit default run does not reach '{m}'; import it from Feijoa.lean" for m in sorted(sources.keys() - loaded)
+           if m not in cost and m not in roots]
 
 if errors:
     print("ENV AUDIT COVERAGE FAILED:", file=sys.stderr)
@@ -1011,17 +979,12 @@ if errors:
 PY
 # The call-by-value trap gate (#388): the probe's default-mode findings from the kernel, V2
 # validator and V2 elaborator roots must match the pinned `cbvProbeAllow` in tools/EnvAudit.lean.
-lake exe feijoa-audit --cbv-probe
+feijoa_audit --cbv-probe
 bash scripts/test-verify-gates.sh
 
 echo "==> [6/7] Running native extraction integration test (tests/extraction.sh) and boundary/parity tests (tests/boundaries.sh)"
-if [[ -n "${FEIJOA_BAZEL_ROOT:-}" ]]; then
-  # Bazel runs the same two scripts, or reuses a pass if none of their inputs changed since.
-  bash scripts/bazel.sh test --test_output=errors //:extraction_test //:boundaries_test
-else
-  bash tests/extraction.sh
-  bash tests/boundaries.sh
-fi
+# Bazel reuses a pass if no input of the script changed since.
+bash scripts/bazel.sh test --test_output=errors //:extraction_test //:boundaries_test
 
 echo "==> [7/7] Checking git diff hygiene, Markdown links/anchors, Python bridge syntax, and the library gate self-test"
 git diff --check
@@ -1073,7 +1036,7 @@ def collect_anchors(md_path: pathlib.Path):
 
 md_files = sorted(
     p for p in pathlib.Path(".").rglob("*.md")
-    if ".lake" not in p.parts and ".git" not in p.parts
+    if ".bazel" not in p.parts and ".git" not in p.parts
 )
 anchor_cache = {p.resolve(): collect_anchors(p) for p in md_files}
 errors = []
@@ -1149,6 +1112,30 @@ for n, places in sorted(adr_defs.items()):
     if len(places) > 1:
         errors.append(f"ADR-{n:02d} is defined more than once: {', '.join(places)}")
 
+# docs/design/surface-grammar.md lists the reserved words, which the two lexers define. A lexer arm
+# spells a word as the characters after a prefix: none, 'B' under `match rest with`, or 'c', 'B'
+# under `match rest2 with`.
+grammar = pathlib.Path("docs/design/surface-grammar.md")
+if grammar.is_file():
+    lexed, arms = set(), 0
+    for lexer in ("Feijoa/Frontend/Lexer.lean", "Feijoa/Frontend/V2/Lexer.lean"):
+        prefix = ""
+        for line in pathlib.Path(lexer).read_text(encoding='utf-8').splitlines():
+            m = re.match(r"\s*\| '(\w)' => match (rest2?) with", line)
+            if m:
+                prefix = ("c" if m.group(2) == "rest2" else "") + m.group(1)
+            arms += line.count("=> .kw")
+            for chars in re.findall(r"\[((?:'\w'(?:, )?)*)\] => \.kw", line):
+                lexed.add(prefix + "".join(re.findall(r"'(\w)'", chars)))
+    section = re.search(r'(?ms)^### Reserved keywords$(.*?)^#', grammar.read_text(encoding='utf-8'))
+    listed = set(re.findall(r'`(\w+)`', section.group(1))) if section else set()
+    if len(lexed) != arms or not lexed:
+        errors.append(f"{grammar}: read {len(lexed)} reserved words from {arms} lexer arms; update this check to the lexers' layout")
+    for w in sorted(lexed - listed):
+        errors.append(f"{grammar}: reserved word '{w}' of the lexers is not listed under 'Reserved keywords'")
+    for w in sorted(listed - lexed):
+        errors.append(f"{grammar}: '{w}' is listed under 'Reserved keywords' but no lexer reserves it")
+
 if errors:
     print("MARKDOWN LINK / ANCHOR AUDIT FAILED:", file=sys.stderr)
     for e in errors:
@@ -1160,18 +1147,12 @@ PY
 PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py scripts/*.py
 echo "    OK: Python scripts syntax-checked (tools/*.py, scripts/*.py)"
 # One at a time: bash reads only the first file it is given, and takes the others as arguments.
-for f in scripts/*.sh tests/*.sh bazel/*.sh bazel/lake/lake; do
+for f in scripts/*.sh tests/*.sh bazel/*.sh; do
   bash -n "$f"
 done
-echo "    OK: Shell scripts syntax-checked (scripts/*.sh, tests/*.sh, bazel/*.sh, bazel/lake/lake)"
+echo "    OK: Shell scripts syntax-checked (scripts/*.sh, tests/*.sh, bazel/*.sh)"
 # The library gate (scripts/verify_lib.py via scripts/verify-lib.sh) checks lib/ separately; its
 # self-test runs here so the gate keeps failing for the right reasons as the front end changes (M12.1).
 bash scripts/verify-lib.sh --self-test
 
-# A report of a run quotes its last lines, so they say which build was tested.
-if [[ -n "${FEIJOA_BAZEL_ROOT:-}" ]]; then
-  echo "Bazel made the build under test."
-else
-  echo "Lake made the build under test, in .lake."
-fi
 echo "ALL VERIFICATION GATES PASSED."

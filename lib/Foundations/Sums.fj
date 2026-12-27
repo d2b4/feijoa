@@ -1,6 +1,7 @@
 -- Origin: written for Feijoa in milestone M12.5. The equivalences of sum types and the
 -- decidability of sums and products that Quince's list files take from Coq-HoTT (`Types.Sum`,
--- `Types.Empty`, `Basics.Decidable`). Names follow Coq-HoTT; `'` is written `_prime`.
+-- `Types.Empty`, `Basics.Decidable`), and the paths in a sum and Hedberg's theorem that its finite set
+-- files take. Names follow Coq-HoTT; `'` is written `_prime`.
 
 module Foundations.Sums
 
@@ -195,6 +196,12 @@ def un_inl.{a, b} {A : U a} {B : U b} (s : Sum A B) : is_inl s -> A :=
   | inr y => fun e => emptyRec _ e
   end
 
+def un_inr.{a, b} {A : U a} {B : U b} (s : Sum A B) : is_inr s -> B :=
+  match s return (s0. is_inr s0 -> B) with
+  | inl x => fun e => emptyRec _ e
+  | inr y => fun w => y
+  end
+
 theorem inl_un_inl.{a, b} {A : U a} {B : U b} (s : Sum A B) :
     Pi (w : is_inl s) -> Path (Sum A B) (inl (un_inl s w)) s :=
   match s return (s0. Pi (w : is_inl s0) -> Path (Sum A B) (inl (un_inl s0 w)) s0) with
@@ -202,7 +209,7 @@ theorem inl_un_inl.{a, b} {A : U a} {B : U b} (s : Sum A B) :
   | inr y => fun e => emptyRec _ e
   end
 
--- An equivalence that sends left to left and right to right does so backwards too.
+-- If an equivalence sends right to right, its inverse sends left to left.
 theorem is_inl_equiv_inv.{a, a2, b, b2} {A : U a} {A2 : U a2} {B : U b} {B2 : U b2}
     (h : Equiv.{max a b, max a2 b2} (Sum A B) (Sum A2 B2))
     (Hb : Pi (y : B) -> is_inr (equivFun h (inr y))) (x : A2) : is_inl (equivInv h (inl x)) :=

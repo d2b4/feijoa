@@ -1,6 +1,6 @@
 # `V3` Interactive Tooling, Incremental Checking & LSP (`Feijoa/LSP/`)
 
-> **Status (2026-11-24):** **Implemented & verified (Phase 7b `M7.1`–`M7.6` concluded).** Built over the frozen `F1`–`F5c` core calculus (dependent paths, Cartesian cofibrations & Kan `com`, Tarski universes & `Glue`, `List`, `S¹`, `Susp A`, `Trunc A`, declaration-level universe polymorphism `Lvl`, and Swan's `Id` with strict `J`) with **zero modifications to `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**.
+> **Status:** implemented and verified. Phase 7b (`M7.1`–`M7.6`) concluded on 2026-11-24, and warm completeness (#416, #439) followed on 2026-12-20. Phase 7b was built over the frozen `F1`–`F5c` core calculus (dependent paths, Cartesian cofibrations & Kan `com`, Tarski universes & `Glue`, `List`, `S¹`, `Susp A`, `Trunc A`, declaration-level universe polymorphism `Lvl`, and Swan's `Id` with strict `J`) with **zero modifications to `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**.
 
 This document specifies Feijoa's **Phase 7b (`V3`)** interactive tooling ([ADR-16](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture)):
 
@@ -117,7 +117,7 @@ When a document `M` changes (`didChange`):
 
 ### 4.5 Agent-Usable Bridges (`tools/`, Milestone `M7.6`)
 
-Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notifications) is awkward for shell-oriented coding agents because each shell tool call exits and discards the warm in-memory `modPrefixCache`/`declPrefixCache` (`~1.2 s` cold open vs. `~7 ms` incremental tail edit). Feijoa therefore provides **zero-dependency Python 3 stdlib** agent interfaces under `tools/` wrapping a persistent `.lake/build/bin/feijoa lsp` worker:
+Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notifications) is awkward for shell-oriented coding agents because each shell tool call exits and discards the warm in-memory `modPrefixCache`/`declPrefixCache` (`~1.2 s` cold open vs. `~7 ms` incremental tail edit). Feijoa therefore provides **zero-dependency Python 3 stdlib** agent interfaces under `tools/` wrapping a persistent `.bazel/bin/bin/feijoa lsp` worker:
 
 | File | Role |
 | --- | --- |
@@ -135,7 +135,7 @@ Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notif
 | --- | --- | --- | --- |
 | Hint-assisted `V2` checking (`checkV2CharModulesWithHints_sound`) | **Yes** (exact 7 clauses) | `[propext, Quot.sound]` | Same TCB as `V2` (`parseV2Chars`); a hint can still choose the `V1` term at a projection, implicit argument or wildcard (#154, #225), so no command passes one |
 | Incremental prefix resumption (`checkSModules_resume_sound`, `checkDeclPrefix_resume_sound`) | **Yes** | `[propext, Quot.sound]` | Pure `CheckState` prefix composition proved equivalent to full-signature checking |
-| LSP incremental prefix checker (`Feijoa/LSP/{Server,BeqSound,Sound,Complete}.lean`) | **Yes** (`V2Decl.beqNoSpan_eq`, `checkDepsPrefix_sound`, `checkDeclsIncremental_allOk_sound`, `analyzeDocument_checkedOk_sound`, `handleMessage_checkedOk_sound`, `handleRawMessage_checkedOk_sound`, issue #138; cold completeness `analyzeDocument_checkedOk_complete_cold` over `checkV2CharModules_coldPath`, issue #205) | `[propext, Quot.sound]` for AST/prefix theorems; `Classical.choice` boundary allowlist for UTF-8 `String` / `JsonVal` server entry points, including the #205 `analyzeDocument` cold completeness theorem | Stdio framing/disk loop in `Feijoa/LSP/IO.lean` and interactive query formatting (`hover`, `definition`, `completion`); Gate `[4/7]` pins all accepting LSP entry points |
+| LSP incremental prefix checker (`Feijoa/LSP/{Server,BeqSound,Sound,CheckpointElab,Complete,DeclSpan,CompleteWarm}.lean`) | **Yes.** Soundness: `V2Decl.beqNoSpan_eq`, `checkDepsPrefix_sound`, `checkDeclsIncremental_allOk_sound`, `analyzeDocument_checkedOk_sound`, `handleMessage_checkedOk_sound`, `handleRawMessage_checkedOk_sound` (#138). Cold completeness: `analyzeDocument_checkedOk_complete_cold` over `checkV2CharModules_coldPath` (#205). Warm completeness: `checkDeclsIncremental_warm_complete` (#416), with declaration spans ignored (#439) | `[propext, Quot.sound]` for the AST, prefix and warm-core theorems; `Classical.choice` boundary allowlist for the `String` / `JsonVal` server entry points and the #205 cold theorem. The server-level warm theorem `analyzeDocument_checkedOk_complete` uses `Classical.choice` and is not pinned | The stdio and disk loop in `Feijoa/LSP/IO.lean` and the JSON formatting of `feijoa/goals` and `feijoa/stats`; Gate `[4/7]` pins all accepting LSP entry points |
 | Agent CLI daemon & MCP server (`tools/feijoa*.py`) | **No** (Python stdlib client shell over `feijoa lsp`) | N/A | Interactive convenience layer only; 100% outside the soundness TCB; batch checking & extraction remain governed by `feijoa check` / `feijoa extract` |
 
 ---

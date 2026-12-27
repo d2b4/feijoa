@@ -1,7 +1,7 @@
 # Verified Fast Substitution and Conversion Dispatch (`M10.0d`, issue #2, defect `D17`)
 
 This note specifies the verified kernel optimization that closes defect `D17`
-([capability map](../capability-map.md#4-open-defects), issue #2): eliminating the exponential
+([defect history](../defect-history.md), issue #2): eliminating the exponential
 checking cost on higher-path proofs without altering declarative syntax, rules, model semantics,
 or any previously pinned theorem statement.
 
