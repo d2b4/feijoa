@@ -77,7 +77,7 @@ A profile times whole modules. For the time inside one, use Lean's own profiler 
 - **[lean/defs.bzl](lean/defs.bzl)** has the rules. Each module is one target and one `lean` process, told exactly which files its imports may be read from.
 - **[buildifier.bzl](buildifier.bzl)** runs [buildifier](https://github.com/bazelbuild/buildtools), the Bazel project's formatter and linter, at the release pinned in `MODULE.bazel`. A new package must call `bazel_files()`, or the check fails to build.
 - **[fj_graph.bzl](fj_graph.bzl)** reads the `import` lines of the `.fj` files, so every module of `lib/` and `examples/` is a target, named as the module, that depends only on what it imports. A new file needs no edit.
-- **[feijoa.bzl](feijoa.bzl)** checks a `.fj` module (`fj_module`), and extracts an entry of one as a native program (`feijoa_binary`).
+- **[feijoa.bzl](feijoa.bzl)** elaborates a `.fj` module once and checks it from the stored result (`fj_module`), and extracts an entry of one as a native program (`feijoa_binary`).
 
 Three properties follow from that, and a change to the rules should keep them:
 
@@ -103,7 +103,7 @@ A module that imports `V2.Demo` must allow the axiom too, and an entry that noth
 
 ## What is missing
 
-- Reuse of a checked import. `feijoa` checks a module's imports from source each time, so checking all 111 modules one by one takes 13 minutes of processor time, where `Lib.fj` alone takes one. Bazel only skips a module when nothing it imports has changed.
+- Reuse of a checked import. Each module is elaborated once, but its check runs the matcher and the kernel on its imports again. So an edit to a proof elaborates one module again, but checks every module that imports it ([measurements](../docs/research-log/2026-12-27-object-files-under-bazel.md)). The [design](../docs/design/object-files.md) says what has to be proved before a check can skip its imports.
 - The `.fj` files outside `lib/` and `examples/`.
 - Targets for the gates that are Python inside `scripts/verify.sh` (the axiom policy, the source scan, the document checks) and for `scripts/verify-lib.sh`. They run on Bazel's build, but Bazel does not yet reuse their results.
 - `feijoa-audit --replay`.

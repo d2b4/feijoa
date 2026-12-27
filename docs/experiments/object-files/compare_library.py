@@ -1,6 +1,6 @@
 """Check a module twice, from source and through object files, and compare the results.
 
-Run from the repository root after `lake build feijoa`:
+Run from the repository root after `bash scripts/bazel.sh build //:feijoa`:
 
     python3 docs/experiments/object-files/compare_library.py [--jobs N] [--all | ROOT.fj]
 
@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 
-FEIJOA = ".lake/build/bin/feijoa"
+FEIJOA = ".bazel/bin/bin/feijoa"
 
 
 def header(path):

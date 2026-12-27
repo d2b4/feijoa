@@ -566,4 +566,4 @@ The protocol `feijoa lsp` implements ([`V3` tooling](design/v3-tooling.md)).
 
 National Institute of Standards and Technology. *Secure Hash Standard (SHS).* FIPS PUB 180-4, August 2015. [doi:10.6028/NIST.FIPS.180-4](https://doi.org/10.6028/NIST.FIPS.180-4)
 
-SHA-256, which keys Feijoa's checked-module cache.
+SHA-256, by which a [core file](design/object-files.md) names what it was made from.
