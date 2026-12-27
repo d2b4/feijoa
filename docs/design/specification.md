@@ -239,7 +239,7 @@ Until all of that is proved, a set of files from separate checks is not evidence
 
 - Nothing checks a cached result again when it is read. The merge check trusts it because only GitHub's runs on `main` can write what the check reads. `verify.yml` MUST NOT read what a cloud worker wrote.
 - A pass of the tests in gate `[6/7]` is reused too. It says that they passed with this `feijoa` and these files. They also use the machine's own Python and shell tools, which Bazel does not track, so a change in those tools shows only in the weekly run.
-- The toolchain check, the warnings check, the axiom policy, the source scan, the environment audit, the test that `feijoa` waits for its proofs, the document checks and the syntax check run again in every merge check. Their passes are never in the shared cache.
+- The toolchain check, the warnings check, the axiom policy, the source scan, the environment audit, the test that `feijoa` waits for its proofs, the document checks and the syntax check run again in every merge check. Their passes are never in the shared cache. The axiom policy reads the messages that Lean printed when it compiled `Feijoa/Audit.lean`, and that compile step is reused like any other.
 - That a file is in the cache does not show that any commit passed the merge check. Only a run of the gates shows that.
 - `verify-cold.yml` MUST repeat the gates every week without any cache. That is how a wrong result, or a step that reads a file it does not declare, would come to light.
 

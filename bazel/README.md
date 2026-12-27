@@ -117,6 +117,6 @@ A module that imports `Surface.Demo` must allow the axiom too, and an entry that
 
 - Reuse of a checked import. Each module is elaborated once, but its check runs the matcher and the kernel on its imports again. So an edit to a proof elaborates one module again, but checks every module that imports it ([measurements](../docs/research-log/2026-12-27-object-files-under-bazel.md)). The [design](../docs/design/object-files.md) says what has to be proved before a check can skip its imports.
 - The `.fj` files outside `lib/` and `examples/`.
-- A target for `feijoa-audit --replay`: `bazel test //:env_audit_test --test_arg=--replay` runs it.
+- A target for `feijoa-audit --replay`: `bazel test //:env_audit_test --test_arg=--replay` runs it, but the replay fails now ([danblick #47](https://github.com/d2b4/danblick/issues/47)).
 - Lean plugins, precompiled modules and dependencies on Lake packages. Feijoa uses none.
 - A test on macOS or on ARM. The hashes and platforms are there, and nothing has run on them.

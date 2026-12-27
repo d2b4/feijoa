@@ -9,10 +9,10 @@ import Lean.Meta.Basic
 
 This module pins the **exact Lean type signatures** of every headline theorem
 claimed in `docs/capability-map.md`, and prints their Lean axiom dependencies
-via `#print axioms` for mechanical inspection by `scripts/verify.sh`.
+via `#print axioms` for mechanical inspection by `scripts/gates/axioms.py`.
 
 - Any accidental weakening of a theorem statement fails elaboration here.
-- `scripts/verify.sh` mechanically enforces:
+- `scripts/gates/axioms.py` mechanically enforces:
   1. Zero `sorryAx`, `Lean.ofReduceBool`, or `Lean.trustCompiler` everywhere.
   2. Strictly `[propext, Quot.sound]` (zero `Classical.choice`) on every
      theorem in the constructive core (`Syntax`, `Rules`, `Kernel`, `F1 Model`,
