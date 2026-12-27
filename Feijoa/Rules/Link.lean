@@ -13,8 +13,9 @@ definitions are hidden. `SigWf.linkAll` shows that the joined library is well-fo
 module is well-formed over its view, and every view agrees with the library (`LinksFrom`).
 
 This is about the typing rules only. `Feijoa.Frontend.Resolve.Link.Module` covers name lookup, the
-kernel and the list of axioms. The matcher, which compares core with the source, is not covered
-yet, so `feijoa check` still checks a module's imports with it (docs/design/object-files.md).
+kernel and the list of axioms, and `Feijoa.Frontend.Resolve.Link.Matcher` covers the matcher, which
+compares core with the source. `feijoa check` does not rely on any of them yet: it still checks a
+module's imports (docs/design/object-files.md).
 -/
 
 namespace Feijoa.Syntax

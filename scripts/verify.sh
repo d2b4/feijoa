@@ -328,6 +328,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Rules.SigWf.linkAll",
     "Feijoa.Frontend.Joins.report_sound",
     "Feijoa.Frontend.Joins.report_syms_sound",
+    "Feijoa.Frontend.Surface.MatchJoins.sound",
     # Surface front end (ADR-15) & Hint-Assisted Checking
     "Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound",
     "Feijoa.Frontend.Surface.checkSurfaceModMatches_sound",
