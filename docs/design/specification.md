@@ -143,7 +143,7 @@ The build also compiles Feijoa itself and runs its tests. It is made of *steps*:
 
 The report that a test writes is not a passing result. The report of a failed test can be in the cache too, and says that the test failed.
 
-**What is stored.** Bazel stores a step's files only if the step succeeded and made every file that it promised. It does so even if a later step fails. The cache can therefore hold a core file whose check failed, and files from a commit whose build failed as a whole. No file in the cache says that a commit passed `scripts/verify.sh`. Only a run of that script shows this.
+**What is stored.** Bazel stores a step's files only if the step succeeded and made every file that it promised. It does so even if a later step fails. The cache can therefore hold a core file whose check failed, and files from a commit whose build failed as a whole. No file in the cache says that a commit passed every check. Only a run of `bazel test //...` shows this.
 
 **What is checked on download.** The cache holds the files and, for each step, a record of which files it made. Bazel recomputes the SHA-256 digest of a file that it downloads, and if the digest is not the recorded one, it discards the file and runs the step again. It does not run the step to find out whether the record is true. The record is believed because of who was able to write it.
 
@@ -162,12 +162,12 @@ The [design of the cache](https://github.com/d2b4/danblick/blob/main/y2026/m12/d
 
 ### What a passing merge check rests on
 
-`verify.yml` decides merges. It builds the exact commit with Bazel and runs every gate of [`scripts/verify.sh`](../../scripts/verify.sh). Bazel does not repeat a step, such as compiling a module or running a test, if the shared cache holds its result for the same command, input files and tools, the Lean toolchain included. So a pass means that every gate accepted this commit, on steps that succeeded either in that run or in an earlier GitHub run on `main`.
+`verify.yml` decides merges. It runs `bazel test //...` on the exact commit, which holds [every gate](../organization.md#verification-gates-scriptsverifysh). Bazel does not repeat a step, such as compiling a module or running a test, if the shared cache holds its result for the same command, input files and tools, the Lean toolchain included. So a pass means that every gate accepted this commit, on steps that succeeded either in that run or in an earlier GitHub run on `main`.
 
 - Nothing checks a cached result again when it is read. The merge check trusts it because only GitHub's runs on `main` can write what the check reads. `verify.yml` MUST NOT read what a cloud worker wrote.
-- A pass of the tests in gate `[6/7]` is reused too. It says that they passed with this `feijoa` and these files. They also use the machine's own Python and shell tools, which Bazel does not track, so a change in those tools shows only in the weekly run.
+- A pass of a gate is reused too. It says that the gate passed with this `feijoa` and these files. The gates also use the machine's own Python and shell tools, which Bazel does not track, so a change in those tools shows only in the weekly run.
 - That a file is in the cache does not show that any commit passed the merge check. Only a run of the gates shows that.
-- `verify-cold.yml` MUST repeat the gates every week without any cache. That is how a wrong result, or a step that reads a file it does not declare, would come to light.
+- The weekly run of `bazel.yml` MUST repeat every step without reading the cache. That is how a wrong result, or a step that reads a file it does not declare, would come to light.
 
 ## What may be trusted
 

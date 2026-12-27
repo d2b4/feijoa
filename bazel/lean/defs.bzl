@@ -5,6 +5,7 @@
 - `lean_library` names a set of modules.
 - `lean_binary` links the modules a `main` needs.
 - `lean_build_test` passes when its modules compile.
+- `lean_warnings_test` passes when every module is compiled with warnings as errors.
 - `lean_env` runs a command that finds `lean` and compiled modules.
 """
 
@@ -301,6 +302,42 @@ lean_build_test = rule(
     implementation = _lean_build_test_impl,
     doc = "Passes when its modules compile: for tests that Lean checks, such as `#guard`.",
     attrs = {"modules": attr.label_list(mandatory = True, providers = [LeanInfo])},
+    test = True,
+)
+
+_LaxInfo = provider(
+    doc = "Whether a module is compiled without the option that makes a warning an error.",
+    fields = ["lax"],
+)
+
+def _warnings_aspect_impl(target, _ctx):
+    compilations = [a for a in target.actions if a.mnemonic == "LeanCompile"]
+    strict = [a for a in compilations if "-DwarningAsError=true" in a.argv]
+    return [_LaxInfo(lax = not compilations or len(strict) < len(compilations))]
+
+_warnings_aspect = aspect(implementation = _warnings_aspect_impl)
+
+def _lean_warnings_test_impl(ctx):
+    lax = [str(m.label) for m in ctx.attr.modules if m[_LaxInfo].lax]
+    exe = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(exe, "#!/bin/sh\n" + (
+        "echo '{} of {} Lean modules let warnings pass: {}' >&2; exit 1\n".format(
+            len(lax),
+            len(ctx.attr.modules),
+            " ".join(lax[:5]),
+        ) if lax else ""
+    ), is_executable = True)
+    return [DefaultInfo(executable = exe)]
+
+lean_warnings_test = rule(
+    implementation = _lean_warnings_test_impl,
+    doc = "Passes when every one of `modules` is compiled with warnings as errors. It reads the commands and compiles nothing.",
+    attrs = {"modules": attr.label_list(
+        allow_empty = False,
+        aspects = [_warnings_aspect],
+        mandatory = True,
+        providers = [LeanInfo],
+    )},
     test = True,
 )
 

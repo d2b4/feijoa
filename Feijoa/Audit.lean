@@ -1001,7 +1001,7 @@ run_meta do
       pure (b.isAppOfArity ``rfl 2 || b.isAppOfArity ``Eq.refl 2)
     unless isRfl do
       throwError m!"{n} is not proved by rfl: the substitution no longer unfolds to the pinned shape"
-    -- Gate [4/7] requires this line for every name in `RFL_SHAPE_THEOREMS` (scripts/verify.sh).
+    -- Gate [4/7] requires this line for every name in `RFL_SHAPE_THEOREMS` (scripts/gates/axioms.py).
     logInfo m!"'{n}' is proved by rfl"
 
 -- Issue #327: `tyDown0` substitutes and compares; the proofs need only this.
