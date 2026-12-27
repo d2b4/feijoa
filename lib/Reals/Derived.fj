@@ -1,0 +1,98 @@
+-- Ported from Quince: theories/Reals/Derived.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The first consequences of the laws of `Reals.Laws`: the right unit and inverse laws of addition
+-- and the right unit law of multiplication; and for the non-strict order `Rle`, reflexivity,
+-- antisymmetry, transitivity, mixed transitivity with `Rlt`, the decision between `x <= y` and
+-- `y < x` under excluded middle, and compatibility with addition.
+--
+-- `Univalence` is dropped and `ExcludedMiddle` is the explicit first argument `lem` of
+-- `Rle_lt_dec`. `Reflexive` and the like are the definitions of `Foundations.Relations`. `Defined` is
+-- `def` and `Qed` is `theorem`, so `Rle_refl` and `Rle_lt_dec` compute, as in Quince.
+
+module Reals.Derived
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Relations
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+
+-- ============================================================================
+-- 1. Derived ring properties
+-- ============================================================================
+
+theorem Rplus_0_r (x : R) : Rplus x R0 = x := trans.{1} (Rplus_comm x R0) (Rplus_0_l x)
+
+theorem Rplus_opp_r (x : R) : Rplus x (Ropp x) = R0 := trans.{1} (Rplus_comm x (Ropp x)) (Rplus_opp_l x)
+
+theorem Rmult_1_r (x : R) : Rmult x R1 = x := trans.{1} (Rmult_comm x R1) (Rmult_1_l x)
+
+-- ============================================================================
+-- 2. Derived order properties
+-- ============================================================================
+
+-- `Rle` is a proposition by `Reals.Dedekind`'s `Rle_ishprop`.
+
+def Rle_refl : @Reflexive.{1, 1} R Rle := fun (x : R) => inr (<i> x)
+
+theorem Rlt_le_incl (x y : R) : Rlt x y -> Rle x y := fun h => inl h
+
+def Rle_lt_dec (lem : ExcludedMiddle.{1}) (x y : R) : Sum (Rle x y) (Rlt y x) :=
+  match Rlt_trichotomy lem x y with
+  | inl s => inl s
+  | inr g => inr g
+  end
+
+theorem Rle_antisym : @AntiSymmetric.{1, 1} R Rle :=
+  fun (x y : R) (p : Rle x y) (q : Rle y x) =>
+    match p return (_. x = y) with
+    | inl l =>
+        match q return (_. x = y) with
+        | inl m => emptyRec _ (Rlt_irrefl x (Rlt_trans x y x l m))
+        | inr f => sym.{1} f
+        end
+    | inr e => e
+    end
+
+theorem Rle_trans : @Transitive.{1, 1} R Rle :=
+  fun (x y w : R) (p : Rle x y) (q : Rle y w) =>
+    match p return (_. Rle x w) with
+    | inl l =>
+        match q return (_. Rle x w) with
+        | inl m => inl (Rlt_trans x y w l m)
+        | inr f => inl (transport.{1, 0} (fun (t : R) => Rlt x t) f l)
+        end
+    | inr e =>
+        match q return (_. Rle x w) with
+        | inl m => inl (transport.{1, 0} (fun (t : R) => Rlt t w) (sym.{1} e) m)
+        | inr f => inr (trans.{1} e f)
+        end
+    end
+
+theorem Rle_lt_trans (x y w : R) : Rle x y -> Rlt y w -> Rlt x w :=
+  le_lt_trans.{1, 1, 0} R_strict_ordered_ring x y w
+
+theorem Rlt_le_trans (x y w : R) : Rlt x y -> Rle y w -> Rlt x w :=
+  lt_le_trans.{1, 1, 0} R_strict_ordered_ring x y w
+
+theorem Rplus_le_compat_l (x y w : R) : Rle y w -> Rle (Rplus x y) (Rplus x w) :=
+  fun p =>
+    match p return (_. Rle (Rplus x y) (Rplus x w)) with
+    | inl l => inl (Rplus_lt_compat_l x y w l)
+    | inr e => inr (ap.{1, 1} (Rplus x) e)
+    end
+
+theorem Rplus_le_compat_r (x y w : R) : Rle x y -> Rle (Rplus x w) (Rplus y w) :=
+  ordered_ring_plus_le_r.{1, 1} R_ordered_ring x y w
+
+theorem Rle_plus_nonneg (x y : R) : Rle R0 y -> Rle x (Rplus x y) :=
+  fun hy => transport.{1, 1} (fun (t : R) => Rle t (Rplus x y)) (Rplus_0_r x) (Rplus_le_compat_l x R0 y hy)
+
+theorem Rplus_le_0_compat (x y : R) : Rle R0 x -> Rle R0 y -> Rle R0 (Rplus x y) :=
+  ordered_ring_plus_nonneg.{1, 1} R_ordered_ring x y
