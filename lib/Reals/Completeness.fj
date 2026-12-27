@@ -1,0 +1,67 @@
+-- Ported from Quince: theories/Reals/Completeness.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Completeness of the real numbers under excluded middle: every predicate `E : R -> HProp` that is
+-- merely bounded above and merely inhabited has a least upper bound, that of `Numbers.CutsModel`'s
+-- `cuts_model`.
+--
+-- `bound` and `completeness` are universe-polymorphic in the predicate, as Quince's are. The
+-- record `cuts_model` has least upper bounds of predicates in `HProp.{0}`; Rocq's is polymorphic
+-- there. A predicate about reals, such as `x = 0`, is in `HProp.{1}`, so `completeness` decides the
+-- predicate into `HProp.{0}` with `Numbers.CutsComplete`'s `decide_prop` and carries the bound back.
+-- Rocq's `ExcludedMiddle` serves every universe; here `lem` is excluded middle at `U 1`, for the
+-- cuts, and `lemp` at the predicate's level `p`, so that predicates about reals pass `lem` twice.
+-- `Univalence` is dropped. Quince's notations `is_upper_bound` and `is_lub` are definitions.
+-- `Definition` is `def`, `Qed` and the `Example` are `theorem`.
+
+module Reals.Completeness
+
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Hierarchy.CompleteField
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Numbers.CutsComplete
+import Numbers.CutsModel
+import Reals.Dedekind
+
+-- ============================================================================
+-- 1. Completeness
+-- ============================================================================
+
+-- The predicates of `Hierarchy.CompleteField`, at `R`.
+def is_upper_bound.{p} (E : R -> HProp.{p}) (m : R) : U (max 1 p) :=
+  is_upper_bound_pred.{1, 1, p} Rle E m
+
+def is_lub.{p} (E : R -> HProp.{p}) (m : R) : U (max 1 p) :=
+  is_lub_pred.{1, 1, p} Rle E m
+
+def bound.{p} (E : R -> HProp.{p}) : U (max 1 p) := Trunc (Sigma (m : R) * is_upper_bound.{p} E m)
+
+theorem completeness.{p} (lem : ExcludedMiddle.{1}) (lemp : ExcludedMiddle.{p}) (E : R -> HProp.{p}) :
+    bound.{p} E -> Trunc (Sigma (x : R) * fst (E x)) -> Sigma (m : R) * is_lub.{p} E m :=
+  fun hb hi =>
+    let D : R -> HProp.{0} := fun (x : R) => decide_prop.{p} lemp (fst (E x)) (snd (E x)) in
+    let into : Pi (x : R) -> fst (E x) -> fst (D x) :=
+      fun (x : R) => decide_prop_in.{p} lemp (fst (E x)) (snd (E x)) in
+    let out : Pi (x : R) -> fst (D x) -> fst (E x) :=
+      fun (x : R) => decide_prop_out.{p} lemp (fst (E x)) (snd (E x)) in
+    let r : Sigma (m : R) * is_lub.{0} D m :=
+      (cuts_model lem).reals_complete.complete_field_lub D
+        (truncRecProp.{max 1 p, 1} isPropTrunc.{1}
+          (fun (w : Sigma (m : R) * is_upper_bound.{p} E m) =>
+            inTrunc (fst w, fun (x : R) (h : fst (D x)) => snd w x (out x h))) hb)
+        (truncRecProp.{max 1 p, 1} isPropTrunc.{1}
+          (fun (w : Sigma (x : R) * fst (E x)) => inTrunc (fst w, into (fst w) (snd w))) hi) in
+    (fst r,
+     (fun (x : R) (h : fst (E x)) => fst (snd r) x (into x h),
+      fun (b : R) (h : is_upper_bound.{p} E b) =>
+        snd (snd r) b (fun (x : R) (k : fst (D x)) => h x (out x k))))
+
+-- The predicate of being `0`, and its least upper bound.
+def is_zero (x : R) : HProp.{1} := (x = R0, R_ishset x R0)
+
+theorem is_lub_is_zero : is_lub.{1} is_zero R0 :=
+  (fun (x : R) (p : x = R0) => inr p,
+   fun (b : R) (hb : is_upper_bound.{1} is_zero b) => hb R0 (<i> R0))
