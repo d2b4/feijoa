@@ -57,7 +57,7 @@ FEIJOA_CACHE=worker bash scripts/bazel.sh test --remote_download_outputs=minimal
 
 `verify.yml`, the check before a merge, must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits.
 
-A session whose network proxy cannot sign S3 requests, such as an Antigravity one, also needs `DANBLICK_STORAGE_API_URL`, the address of Danblick's [worker storage API](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/worker_storage_api/README.md). The relay then asks that API for S3 links, for many files at a time. Through it a worker can add files to the workers' area but not replace them.
+A session whose network proxy cannot sign S3 requests, such as an Antigravity one, also needs `DANBLICK_STORAGE_API_URL`, the address of Danblick's [worker storage API](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/worker_storage_api/README.md). The relay sends it `DANBLICK_STORAGE_API_TOKEN`, a placeholder that the session's proxy replaces with the real token. The relay then asks that API for S3 links, for many files at a time. Through it a worker can add files to the workers' area but not replace them.
 
 Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
 

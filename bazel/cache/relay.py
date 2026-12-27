@@ -19,7 +19,8 @@ there, and the network proxy signs again.
 
 DANBLICK_STORAGE_API_URL is for a worker whose proxy cannot sign, such as an Antigravity session. This then
 asks that API for a link to each file (danblick, y2026/m12/d27/worker_storage_api). The links can add files
-to the workers' area but not replace them. The session's proxy adds the token that the API requires.
+to the workers' area but not replace them. DANBLICK_STORAGE_API_TOKEN is sent to the API as the token. In a
+session it holds only a placeholder, which the proxy replaces with the real token.
 
 FEIJOA_CACHE_URL names another S3-style server, for tests.
 
@@ -135,8 +136,11 @@ class Links:
     files wanted next wait and then go together.
     """
 
-    def __init__(self, url, purpose, find):
+    def __init__(self, url, token, purpose, find):
         self.url = urllib.parse.urlsplit(url)
+        self.headers = {"Content-Type": "application/json"}
+        if token:
+            self.headers["Authorization"] = f"Bearer {token}"
         self.purpose = purpose
         self.find = find  # takes the API's answer and one of the files, and returns that file's link
         self.closed = False  # after a failure; the other route may still work
@@ -167,7 +171,7 @@ class Links:
             reused = self.connection is not None
             try:
                 self.connection = self.connection or connect(self.url)
-                self.connection.request("POST", self.url.path, body, {"Content-Type": "application/json"})
+                self.connection.request("POST", self.url.path, body, self.headers)
                 response = self.connection.getresponse()
                 answer = response.read()
                 if response.status == 200:
@@ -215,8 +219,9 @@ class Store:
 
     def __init__(self, url, env, api=None):
         self.url = urllib.parse.urlsplit(url)
-        self.downloads = Links(f"{api}/cache/download-urls", "reading", download_link) if api else None
-        self.uploads = Links(f"{api}/cache/upload-urls", "writing", upload_link) if api else None
+        token = env.get("DANBLICK_STORAGE_API_TOKEN", "").strip()
+        self.downloads = Links(f"{api}/cache/download-urls", token, "reading", download_link) if api else None
+        self.uploads = Links(f"{api}/cache/upload-urls", token, "writing", upload_link) if api else None
         self.env = env
         self.local = threading.local()
         self.lock = threading.Lock()
@@ -479,7 +484,7 @@ def main(command, env=os.environ):
     if with_flags(command, ["x"]) == command:  # such as `bazel info`, which uses no cache
         return subprocess.call(command, env=child)
     api = env.get("DANBLICK_STORAGE_API_URL", "").strip().rstrip("/")
-    # The session's proxy adds a token to these requests, so never send them in the clear.
+    # These requests carry a token, so never send them in the clear.
     parts = urllib.parse.urlsplit(api)
     local = (parts.scheme, parts.hostname) == ("http", "127.0.0.1")
     if api and not (local or parts.scheme == "https" and parts.hostname):

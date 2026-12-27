@@ -324,6 +324,10 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.checkSModules_syms_sound",
     "Feijoa.Frontend.checkSModules_resume_sound",
     "Feijoa.Frontend.checkDeclPrefix_resume_sound",
+    # Joining separately checked modules
+    "Feijoa.Rules.SigWf.linkAll",
+    "Feijoa.Frontend.Joins.report_sound",
+    "Feijoa.Frontend.Joins.report_syms_sound",
     # Surface front end (ADR-15) & Hint-Assisted Checking
     "Feijoa.Frontend.V2.loadV2ModuleGraph_sound",
     "Feijoa.Frontend.V2.checkV2ModMatches_sound",
