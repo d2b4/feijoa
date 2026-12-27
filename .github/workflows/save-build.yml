@@ -20,11 +20,6 @@
 # Only that job may write to the repository (owner, 2026-12-16), so it checks
 # nothing out and runs no file of the repository or of the build: it only
 # packs, uploads and deletes.
-#
-# The release holds the build twice: `feijoa-build-*`, the .lake directory, and
-# `feijoa-lake-cache-*`, the same outputs from Lake's artifact cache at under a
-# fifth of the size. Making the second needs Lake, so the first job does it.
-# Drop `feijoa-build-*` once feijoa-runner no longer offers it.
 name: save-build
 
 on:
@@ -58,7 +53,6 @@ jobs:
     outputs:
       key: ${{ steps.key.outputs.key }}
       artifact_id: ${{ steps.verified.outputs.artifact_id }}
-      lake_cache_key: ${{ steps.handed.outcome == 'success' && steps.packed.outputs.key || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,31 +114,6 @@ jobs:
         with:
           path: .lake
           key: ${{ steps.key.outputs.key }}
-      # After the save, so that nothing here can change or lose the saved build.
-      # The cache directory is new: what it holds comes only from this build. If
-      # this fails, the release keeps the archives of earlier commits.
-      - name: Pack the build from Lake's artifact cache
-        id: packed
-        continue-on-error: true
-        env:
-          LAKE_ARTIFACT_CACHE: 'true'
-          LAKE_CACHE_DIR: ${{ runner.temp }}/lake-cache
-        run: |
-          lake build -o "$RUNNER_TEMP/map.jsonl" Feijoa feijoa FeijoaCost FeijoaAudit feijoa-audit FeijoaTests \
-            > "$RUNNER_TEMP/pack.log" 2>&1 || { tail -50 "$RUNNER_TEMP/pack.log"; exit 1; }
-          mkdir lake-cache-asset
-          python3 scripts/pack-lake-cache.py "$RUNNER_TEMP/map.jsonl" \
-            "lake-cache-asset/feijoa-lake-cache-${GITHUB_SHA::12}.tgz"
-          echo "key=packed-lake-cache-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      # Its key must not start with `lake-`, which names the saved builds.
-      - name: Hand it to the publish job
-        id: handed
-        if: steps.packed.outcome == 'success'
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: lake-cache-asset
-          key: ${{ steps.packed.outputs.key }}
 
   publish:
     needs: save
@@ -153,7 +122,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write # to upload to the release; no other job has it
-      actions: write # only to delete the artifact the save job started from and the archive it handed over
+      actions: write # only to delete the artifact the save job started from
     steps:
       # From the cache, not a workflow artifact: artifacts count against the
       # account's artifact storage.
@@ -189,24 +158,3 @@ jobs:
         run: |
           gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID" ||
             echo "::warning::could not delete artifact $ARTIFACT_ID; it expires within a day"
-      # Last, so that a failure here leaves the steps above done.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: needs.save.outputs.lake_cache_key != ''
-        with:
-          path: lake-cache-asset
-          key: ${{ needs.save.outputs.lake_cache_key }}
-          fail-on-cache-miss: true
-      - name: Publish Lake's cache and keep the newest two
-        if: needs.save.outputs.lake_cache_key != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          KEY: ${{ needs.save.outputs.lake_cache_key }}
-        run: |
-          set -o pipefail
-          gh release upload saved-build "lake-cache-asset/feijoa-lake-cache-${GITHUB_SHA::12}.tgz" --clobber
-          gh api "repos/$GH_REPO/releases/tags/saved-build" \
-            --jq '.assets | map(select(.name | startswith("feijoa-lake-cache-"))) | sort_by(.created_at) | reverse | .[2:][].id' |
-            while read -r id; do gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"; done
-          gh api -X DELETE "repos/$GH_REPO/actions/caches?key=$KEY" > /dev/null ||
-            echo "::warning::could not delete the cache entry $KEY; GitHub drops it after 7 unused days"
