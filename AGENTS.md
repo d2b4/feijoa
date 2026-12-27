@@ -38,6 +38,7 @@ Read only the documents relevant to your task:
 
 - **What Feijoa must do, apart from its code:** [`docs/design/specification.md`](docs/design/specification.md). Read all of it before you make a design decision, and settle the decision in its terms before you open the code
 - **Author-facing `.fj` language, tactics, LSP/MCP & extraction handbook:** [`docs/guide.md`](docs/guide.md)
+- **How the code works, part by part, and what could be deleted:** [`docs/design/how-it-works.md`](docs/design/how-it-works.md)
 - **Vision, v1 working scope, and rationale:** [`docs/vision.md`](docs/vision.md)
 - **Research log and active open questions:** [`docs/research-log.md`](docs/research-log.md) (open questions and entries to 2026-12-17); new entries are files in [`docs/research-log/`](docs/research-log/README.md)
 - **Current status of fragments, subsystems, PoCs, and defects:** [`docs/capability-map.md`](docs/capability-map.md)
