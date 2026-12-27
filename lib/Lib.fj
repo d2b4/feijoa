@@ -105,3 +105,4 @@ import Combinatorics.NatDivMod
 import Combinatorics.NatDivModLaws
 import Combinatorics.NatDivModCancel
 import Combinatorics.NatGcd
+import Combinatorics.NatBezoutLcm

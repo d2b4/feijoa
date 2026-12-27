@@ -1,0 +1,229 @@
+-- Ported from Quince: theories/Combinatorics/NatBezoutLcm.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Nat.Division, lines 857-1043, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Bezout's identity for natural numbers (`NatBezout`: the greatest common divisor as a difference of
+-- multiples) and the least common multiple `nat_lcm`: its values at 0 and 1, its divisibility
+-- characterisation and uniqueness. Statements are Quince's, in its order. Quince's strong induction
+-- on `n + m` is a recursion on a bound of it, and `nat_bezout_comm` needs no case split on its first
+-- coefficient, because the general formula also gives `(0, 0)` when that is 0.
+
+module Combinatorics.NatBezoutLcm
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Combinatorics.NatDivides
+import Combinatorics.NatDivMod
+import Combinatorics.NatDivModLaws
+import Combinatorics.NatDivModCancel
+import Combinatorics.NatGcd
+
+-- 1. Bezout's identity
+
+-- The linear combination is written `a * n = d + b * m`, because the numbers are natural.
+def NatBezout (n m d : Nat) : U 0 :=
+  Sigma (a : Nat) * Sigma (b : Nat) * (mul a n = add d (mul b m))
+
+def nat_bezout_refl_l (n k : Nat) : NatBezout n k n := (1, (0, <i> add n zero))
+
+-- If `a * n = 1 + b * m`, then the greatest common divisor of `n` and `m` is 1.
+theorem nat_bezout_coprime (n m : Nat) (h : NatBezout n m 1) : nat_gcd n m = 1 :=
+  nat_gcd_unique n m 1
+    (fun q h1 h2 =>
+      nat_divides_add_l q 1 (mul (fst (snd h)) m) (nat_divides_mul_r (fst (snd h)) h2)
+        (transport (fun (t : Nat) => NatDivides q t) (snd (snd h)) (nat_divides_mul_r (fst h) h1)))
+    (nat_divides_one_l n) (nat_divides_one_l m)
+
+-- `d + (t - (d + x)) = t - x` when `d + x <= t`.
+theorem nat_add_sub_add (d x t : Nat) (h : leq (add d x) t) : add d (sub t (add d x)) = sub t x :=
+  nat_moveL_nV (add d (sub t (add d x))) t x
+    (trans (nat_add_assoc d (sub t (add d x)) x)
+      (trans (ap (fun (y : Nat) => add d y) (nat_add_comm (sub t (add d x)) x))
+        (trans (sym (nat_add_assoc d x (sub t (add d x))))
+          (nat_add_sub_r_cancel (add d x) t h))))
+
+def nat_bezout_comm (n m d : Nat) (hm : lt zero m) (h : NatBezout n m d) : NatBezout m n d :=
+  let a : Nat := fst h in
+  let b : Nat := fst (snd h) in
+  let t : Nat := mul (mul (mul m a) (succ b)) n in
+  -- `n * a * (b + 1) * m = m * a * (b + 1) * n`
+  let e : mul (mul (mul n a) (succ b)) m = t :=
+    trans (nat_mul_comm (mul (mul n a) (succ b)) m)
+      (trans (ap (fun (x : Nat) => mul m x)
+                (trans (nat_mul_assoc n a (succ b)) (nat_mul_comm n (mul a (succ b)))))
+        (trans (sym (nat_mul_assoc m (mul a (succ b)) n))
+          (ap (fun (x : Nat) => mul x n) (sym (nat_mul_assoc m a (succ b)))))) in
+  -- `a * n <= m * a * (b + 1) * n`, as `m` and `b + 1` are positive
+  let l : leq (mul a n) t :=
+    leq_mul_mono_l a (mul (mul m a) (succ b)) n
+      (leq_trans a (mul m a) (mul (mul m a) (succ b))
+        (transport (fun (x : Nat) => leq x (mul m a)) (nat_mul_one_l a) (leq_mul_mono_l 1 m a hm))
+        (transport (fun (x : Nat) => leq x (mul (mul m a) (succ b))) (nat_mul_one_r (mul m a))
+          (leq_mul_mono_r (mul m a) 1 (succ b) tt))) in
+  (sub (mul (mul n a) (succ b)) b,
+   (sub (mul (mul m a) (succ b)) a,
+    trans (nat_dist_sub_r (mul (mul n a) (succ b)) b m)
+      (trans (ap (fun (x : Nat) => sub x (mul b m)) e)
+        (trans (sym (nat_add_sub_add d (mul b m) t
+                  (transport (fun (x : Nat) => leq x t) (snd (snd h)) l)))
+          (ap (fun (x : Nat) => add d x)
+            (trans (ap (fun (x : Nat) => sub t x) (sym (snd (snd h))))
+              (sym (nat_dist_sub_r (mul (mul m a) (succ b)) a n))))))))
+
+-- The step of the recursion when `n < m`: coefficients for `n` and `m - n` give some for `n` and `m`.
+def nat_bezout_step (n m : Nat) (l : lt n m) (h : NatBezout n (sub m n) (nat_gcd n (sub m n))) :
+    NatBezout n m (nat_gcd n m) :=
+  let a : Nat := fst h in
+  let b : Nat := fst (snd h) in
+  let k : leq n m := leq_succ_l n m l in
+  (add a b,
+   (b,
+    trans (nat_dist_r a b n)
+      (trans (ap (fun (x : Nat) => add x (mul b n)) (snd (snd h)))
+        (trans (nat_add_assoc (nat_gcd n (sub m n)) (mul b (sub m n)) (mul b n))
+          (trans (ap (fun (x : Nat) => add (nat_gcd n (sub m n)) x)
+                    (trans (sym (nat_dist_l b (sub m n) n))
+                      (ap (fun (x : Nat) => mul b x) (nat_add_sub_l_cancel n m k))))
+            (ap (fun (x : Nat) => add x (mul b m)) (nat_gcd_r_sub n m k)))))))
+
+-- The case `m < n`, from the coefficients in the other direction.
+def nat_bezout_flip (n m : Nat) : lt zero n ->
+    (lt zero m -> NatBezout m n (nat_gcd m n)) -> NatBezout n m (nat_gcd n m) :=
+  match m with
+  | zero => fun hn rec =>
+      transport (fun (d : Nat) => NatBezout n zero d) (sym (nat_gcd_zero_r n)) (nat_bezout_refl_l n zero)
+  | succ m0 => fun hn rec =>
+      transport (fun (d : Nat) => NatBezout n (succ m0) d) (nat_gcd_comm (succ m0) n)
+        (nat_bezout_comm (succ m0) n (nat_gcd (succ m0) n) hn (rec tt))
+  end
+
+-- When `0 < n < m` and `n + m <= b + 1`, the sum `n + (m - n)` is at most `b`.
+theorem nat_bezout_bound (b n m : Nat) (hn : lt zero n) (l : lt n m) (h : leq (add n m) (succ b)) :
+    leq (add n (sub m n)) b :=
+  transport (fun (x : Nat) => leq x b) (sym (nat_add_sub_r_cancel n m (leq_succ_l n m l)))
+    (leq_trans (succ m) (add n m) (succ b) (leq_add_mono_r 1 n m hn) h)
+
+def nat_bezout_upto (b : Nat) : Pi (n m : Nat) -> leq (add n m) b -> lt zero n ->
+    NatBezout n m (nat_gcd n m) :=
+  match b with
+  | zero => fun n m h hn =>
+      emptyRec _ (leq_trans 1 (add n m) zero (lt_zero_add_l n m hn) h)
+  | succ b0 => fun n m h hn =>
+      match nat_trichotomy n m with
+      | inl s =>
+          match s with
+          | inl l =>
+              nat_bezout_step n m l
+                (nat_bezout_upto b0 n (sub m n) (nat_bezout_bound b0 n m hn l h) hn)
+          | inr p =>
+              transport (fun (x : Nat) => NatBezout n x (nat_gcd n x)) p
+                (transport (fun (d : Nat) => NatBezout n n d) (sym (nat_gcd_idem n))
+                  (nat_bezout_refl_l n n))
+          end
+      | inr l =>
+          nat_bezout_flip n m hn (fun hm =>
+            nat_bezout_step m n l
+              (nat_bezout_upto b0 m (sub n m)
+                (nat_bezout_bound b0 m n hm l
+                  (transport (fun (x : Nat) => leq x (succ b0)) (nat_add_comm n m) h))
+                hm))
+      end
+  end
+
+def nat_bezout_pos_l (n m : Nat) (hn : lt zero n) : NatBezout n m (nat_gcd n m) :=
+  nat_bezout_upto (add n m) n m (leq_refl (add n m)) hn
+
+-- For strictly positive numbers, we have Bezout's identity in both directions.
+def nat_bezout_pos (n m : Nat) (hn : lt zero n) (hm : lt zero m) :
+    NatBezout n m (nat_gcd n m) * NatBezout m n (nat_gcd n m) :=
+  (nat_bezout_pos_l n m hn, nat_bezout_comm n m (nat_gcd n m) hm (nat_bezout_pos_l n m hn))
+
+-- For arbitrary natural numbers, we have Bezout's identity in at least one direction.
+def nat_bezout (n m : Nat) : Sum (NatBezout n m (nat_gcd n m)) (NatBezout m n (nat_gcd n m)) :=
+  match n with
+  | zero => inr (nat_bezout_refl_l m zero)
+  | succ n0 => inl (nat_bezout_pos_l (succ n0) m tt)
+  end
+
+-- 2. Least common multiple
+
+-- The least common multiple is the smallest natural number divisible by both `n` and `m`.
+def nat_lcm (n m : Nat) : Nat := mul n (nat_div m (nat_gcd n m))
+
+-- The least common multiple of 0 and `n` is 0.
+def nat_lcm_zero_l (n : Nat) : nat_lcm zero n = zero := <i> zero
+
+-- The least common multiple of `n` and 0 is 0.
+theorem nat_lcm_zero_r (n : Nat) : nat_lcm n zero = zero :=
+  trans (ap (fun (t : Nat) => mul n t) (nat_div_zero_l (nat_gcd n zero))) (nat_mul_zero_r n)
+
+-- The least common multiple of 1 and `n` is `n`.
+theorem nat_lcm_one_l (n : Nat) : nat_lcm 1 n = n :=
+  trans (nat_mul_one_l (nat_div n 1)) (nat_div_one_r n)
+
+-- The least common multiple of `n` and 1 is `n`.
+theorem nat_lcm_one_r (n : Nat) : nat_lcm n 1 = n :=
+  trans (ap (fun (t : Nat) => mul n (nat_div 1 t)) (nat_gcd_one_r n)) (nat_mul_one_r n)
+
+-- Idempotency.
+theorem nat_lcm_idem (n : Nat) : nat_lcm n n = n :=
+  trans (ap (fun (t : Nat) => mul n (nat_div n t)) (nat_gcd_idem n))
+    (nat_mul_div_cancel_l n n (nat_divides_refl n))
+
+-- `n` divides the least common multiple of `n` and `m`.
+def nat_divides_r_lcm_l (n m : Nat) : NatDivides n (nat_lcm n m) :=
+  nat_divides_mul_l_prime n (nat_div m (nat_gcd n m))
+
+-- `m` divides the least common multiple of `n` and `m`.
+def nat_divides_r_lcm_r (n m : Nat) : NatDivides m (nat_lcm n m) :=
+  (nat_div n (nat_gcd n m),
+   trans (nat_div_mul_r n (nat_gcd n m) m (nat_divides_l_gcd_l n m))
+     (sym (nat_div_mul_l m (nat_gcd n m) n (divides_l_nat_gcd_r n m))))
+
+-- `n * m` divides `k * gcd n m` when `n` and `m` divide `k`, by Bezout's identity.
+def nat_divides_mul_gcd (n m k : Nat) (hn : lt zero n) (h1 : NatDivides n k) (h2 : NatDivides m k) :
+    NatDivides (mul n m) (mul k (nat_gcd n m)) :=
+  let z := nat_bezout_pos_l n m hn in
+  let a : Nat := fst z in
+  let b : Nat := fst (snd z) in
+  transport (fun (t : Nat) => NatDivides (mul n m) t)
+    (trans (sym (nat_dist_sub_l k (mul a n) (mul b m)))
+      (ap (fun (t : Nat) => mul k t)
+        (nat_moveR_nV (mul a n) (nat_gcd n m) (mul b m) (snd (snd z)))))
+    (nat_divides_sub (mul n m) (mul k (mul a n)) (mul k (mul b m))
+      (transport (fun (t : Nat) => NatDivides t (mul k (mul a n))) (nat_mul_comm m n)
+        (nat_divides_mul_monotone m k n (mul a n) h2 (nat_divides_mul_r_prime a n)))
+      (nat_divides_mul_monotone n k m (mul b m) h1 (nat_divides_mul_r_prime b m)))
+
+-- The least common multiple of `n` and `m` divides any multiple of `n` and `m`.
+def nat_divides_l_lcm (n m k : Nat) : NatDivides n k -> NatDivides m k -> NatDivides (nat_lcm n m) k :=
+  match n with
+  | zero => fun h1 h2 => h1
+  | succ n0 => fun h1 h2 =>
+      let g : Nat := nat_gcd (succ n0) m in
+      transport (fun (t : Nat) => NatDivides t k)
+        (sym (nat_div_mul_l m g (succ n0) (divides_l_nat_gcd_r (succ n0) m)))
+        (nat_divides_l_div (mul (succ n0) m) g k
+          (gt_zero_divides g (succ n0) (nat_divides_l_gcd_l (succ n0) m) tt)
+          (nat_divides_mul_l m (nat_divides_l_gcd_l (succ n0) m))
+          (nat_divides_mul_gcd (succ n0) m k tt h1 h2))
+  end
+
+def nat_divides_l_iff_divides_l_lcm (n m k : Nat) :
+    (NatDivides n k * NatDivides m k -> NatDivides (nat_lcm n m) k) *
+    (NatDivides (nat_lcm n m) k -> NatDivides n k * NatDivides m k) :=
+  (fun h => nat_divides_l_lcm n m k (fst h) (snd h),
+   fun h => (nat_divides_trans (nat_divides_r_lcm_l n m) h, nat_divides_trans (nat_divides_r_lcm_r n m) h))
+
+-- If `k` divides all common multiples of `n` and `m`, and `k` is also a common multiple, then it is
+-- equal to the least common multiple.
+theorem nat_lcm_unique (n m k : Nat)
+    (H : Pi (q : Nat) -> NatDivides n q -> NatDivides m q -> NatDivides k q)
+    (h1 : NatDivides n k) (h2 : NatDivides m k) : nat_lcm n m = k :=
+  nat_divides_antisym (nat_lcm n m) k (nat_divides_l_lcm n m k h1 h2)
+    (H (nat_lcm n m) (nat_divides_r_lcm_l n m) (nat_divides_r_lcm_r n m))
+
+-- 3. Examples
+
+theorem nat_lcm_four_six : nat_lcm 4 6 = 12 := <i> 12
+
+def nat_bezout_four_six : NatBezout 4 6 (nat_gcd 4 6) := (2, (1, <i> 8))
