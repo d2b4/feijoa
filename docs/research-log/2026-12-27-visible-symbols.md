@@ -3,7 +3,7 @@
 - **Finding:** resolving names took more time than the kernel when the library's core was checked. Every name lookup scanned the whole symbol table. Scanning only the entries that a declaration can refer to more than halves that time.
 - **Change:** `checkOneDecl` and `assumeOneDecl` pass `visibleSyms` to `elabDecl`: the entries of the declaration's own module and of its direct imports. `elabDecl_visibleSyms` proves that the result is the same, including the error.
 - **Proofs:** `#print axioms Feijoa.Frontend.elabDecl_visibleSyms` gives `[propext, Quot.sound]`.
-- **Run time** on the 1,801 declarations of `lib/Lib.fj` and everything it imports, each stage timed per declaration and summed, in one process on a 4-core cloud container. The code is `3cf8a9d` on base `7bfb249`, with Lean 4.36.0. Elaboration from source is not included.
+- **Run time** on the 1,801 declarations of `lib/Lib.fj` and everything it imports, each stage timed per declaration and summed, in one process on a 4-core cloud container. The code is `3cf8a9d` of [#466](https://github.com/d2b4/feijoa/pull/466) on base `7bfb249`, with Lean 4.36.0. Elaboration from source is not included.
 
   | Stage | All symbols | Visible symbols |
   | --- | ---: | ---: |
