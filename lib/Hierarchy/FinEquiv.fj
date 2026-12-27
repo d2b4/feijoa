@@ -1,0 +1,115 @@
+-- Ported from Quince: theories/Hierarchy/FinEquiv.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Finite.Fin, lines 244-368, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Equivalences between the canonical finite sets: one of `Fin (succ n)` and `Fin (succ m)` is
+-- uniquely a transposition after one of `Fin n` and `Fin m` that fixes the last element, so
+-- equivalent canonical finite sets have the same number of elements.
+
+module Hierarchy.FinEquiv
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Equiv
+import Foundations.Sums
+import Hierarchy.Fin
+import Hierarchy.FinTranspose
+
+-- 1. Equivalences between canonical finite sets
+
+-- The equivalence given by the image `k` of the last element and an equivalence of the rest.
+def fin_equiv (n m : Nat) (k : Fin (succ m)) (e : Equiv.{0, 0} (Fin n) (Fin m)) :
+    Equiv.{0, 0} (Fin (succ n)) (Fin (succ m)) :=
+  compEquiv.{0, 0, 0} (equiv_functor_sum_prime.{0, 0, 0, 0} e (idEquiv.{0} Unit))
+    (fin_transpose_last_with m k)
+
+def fin_equiv_prime (n m : Nat) (ke : Fin (succ m) * Equiv.{0, 0} (Fin n) (Fin m)) :
+    Equiv.{0, 0} (Fin (succ n)) (Fin (succ m)) :=
+  fin_equiv n m (fst ke) (snd ke)
+
+-- The transposition of `k` and the last element sends everything but `k` to the left.
+theorem is_inl_transpose (m : Nat) (k z : Fin (succ m)) (h : k = z -> Empty) :
+    is_inl (equivFun (fin_transpose_last_with m k) z) :=
+  (match z return (y. (k = y -> Empty) -> is_inl (equivFun (fin_transpose_last_with m k) y)) with
+   | inl j => fun nk =>
+       transport (fun (s : Fin (succ m)) => is_inl s) (sym (fin_transpose_last_with_rest m k j nk)) tt
+   | inr u => fun nk =>
+       transport (fun (s : Fin (succ m)) => is_inl s) (sym (fin_transpose_last_with_last m k))
+         ((match k return (y. (Path (Fin (succ m)) y (inr tt) -> Empty) -> is_inl y) with
+           | inl i => fun w => tt
+           | inr v => fun w => w (<t> inr tt)
+           end) nk)
+   end) h
+
+theorem fin_equiv_hfiber (n m : Nat) (e : Equiv.{0, 0} (Fin (succ n)) (Fin (succ m))) :
+    Sigma (kf : Fin (succ m) * Equiv.{0, 0} (Fin n) (Fin m)) *
+      Pi (x : Fin (succ n)) -> equivFun (fin_equiv_prime n m kf) x = equivFun e x :=
+  let k : Fin (succ m) := equivFun e (inr tt) in
+  let T : Fin (succ m) -> Fin (succ m) := equivFun (fin_transpose_last_with m k) in
+  let h : Equiv.{0, 0} (Fin (succ n)) (Fin (succ m)) := compEquiv.{0, 0, 0} e (fin_transpose_last_with m k) in
+  let Ha : Pi (x : Fin n) -> is_inl (equivFun h (inl x)) :=
+    fun x => is_inl_transpose m k (equivFun e (inl x)) (fun p => inr_ne_inl x tt (equiv_inj e p)) in
+  let Hb : Pi (y : Unit) -> is_inr (equivFun h (inr y)) :=
+    fun y => transport (fun (s : Fin (succ m)) => is_inr s) (sym (fin_transpose_last_with_with m k)) tt in
+  ((k, equiv_unfunctor_sum_l.{0, 0, 0, 0} h Ha Hb),
+   fun x =>
+     match x return (y. equivFun (fin_equiv_prime n m (k, equiv_unfunctor_sum_l.{0, 0, 0, 0} h Ha Hb)) y = equivFun e y) with
+     | inl a =>
+         trans (ap T (unfunctor_sum_l_beta (equivFun h) Ha a))
+           (fin_transpose_last_with_invol m k (equivFun e (inl a)))
+     | inr u => fin_transpose_last_with_last m k
+     end)
+
+def fin_equiv_inv (n m : Nat) (e : Equiv.{0, 0} (Fin (succ n)) (Fin (succ m))) :
+    Fin (succ m) * Equiv.{0, 0} (Fin n) (Fin m) :=
+  fst (fin_equiv_hfiber n m e)
+
+def fin_equiv_issect (n m : Nat) (e : Equiv.{0, 0} (Fin (succ n)) (Fin (succ m))) :
+    Pi (x : Fin (succ n)) -> equivFun (fin_equiv_prime n m (fin_equiv_inv n m e)) x = equivFun e x :=
+  snd (fin_equiv_hfiber n m e)
+
+theorem fin_equiv_inj_fst (n m : Nat) (k l : Fin (succ m)) (e f : Equiv.{0, 0} (Fin n) (Fin m))
+    (p : Pi (x : Fin (succ n)) -> equivFun (fin_equiv n m k e) x = equivFun (fin_equiv n m l f) x) : k = l :=
+  trans (sym (fin_transpose_last_with_last m k)) (trans (p (inr tt)) (fin_transpose_last_with_last m l))
+
+theorem fin_equiv_inj_snd (n m : Nat) (k l : Fin (succ m)) (e f : Equiv.{0, 0} (Fin n) (Fin m))
+    (p : Pi (x : Fin (succ n)) -> equivFun (fin_equiv n m k e) x = equivFun (fin_equiv n m l f) x)
+    (x : Fin n) : equivFun e x = equivFun f x :=
+  let q : l = k := sym (fin_equiv_inj_fst n m k l e f p) in
+  path_sum_inl (equiv_inj (fin_transpose_last_with m k)
+    (trans (p (inl x))
+      (ap (fun (j : Fin (succ m)) => equivFun (fin_transpose_last_with m j) (inl (equivFun f x))) q)))
+
+def isequiv_fin_equiv (n m : Nat) : isEquiv.{0, 0} (fin_equiv_prime n m) :=
+  isequiv_adjointify.{0, 0} (fin_equiv_prime n m) (fin_equiv_inv n m)
+    (fun e => equivPath.{0, 0} (funext (fin_equiv_issect n m e)))
+    (fun ke =>
+      let kf : Fin (succ m) * Equiv.{0, 0} (Fin n) (Fin m) := fin_equiv_inv n m (fin_equiv_prime n m ke) in
+      let p : Pi (x : Fin (succ n)) ->
+          equivFun (fin_equiv n m (fst kf) (snd kf)) x = equivFun (fin_equiv n m (fst ke) (snd ke)) x :=
+        fin_equiv_issect n m (fin_equiv_prime n m ke) in
+      <t> ((fin_equiv_inj_fst n m (fst kf) (fst ke) (snd kf) (snd ke) p) @ t,
+           (equivPath.{0, 0} (funext (fin_equiv_inj_snd n m (fst kf) (fst ke) (snd kf) (snd ke) p))) @ t))
+
+def equiv_fin_equiv (n m : Nat) :
+    Equiv.{0, 0} (Fin (succ m) * Equiv.{0, 0} (Fin n) (Fin m)) (Equiv.{0, 0} (Fin (succ n)) (Fin (succ m))) :=
+  (fin_equiv_prime n m, isequiv_fin_equiv n m)
+
+theorem nat_eq_fin_equiv (n : Nat) : Pi (m : Nat) -> Equiv.{0, 0} (Fin n) (Fin m) -> n = m :=
+  match n return (x. Pi (m : Nat) -> Equiv.{0, 0} (Fin x) (Fin m) -> x = m) with
+  | zero => fun m =>
+      match m return (y. Equiv.{0, 0} (Fin zero) (Fin y) -> zero = y) with
+      | zero => fun e => <t> zero
+      | succ j => fun e => emptyRec _ (equivInv e (inr tt))
+      end
+  | succ i => fun m =>
+      match m return (y. Equiv.{0, 0} (Fin (succ i)) (Fin y) -> succ i = y) with
+      | zero => fun e => emptyRec _ (equivFun e (inr tt))
+      | succ j => fun e => <t> succ ((nat_eq_fin_equiv i j (snd (fin_equiv_inv i j e))) @ t)
+      end
+  end
+
+-- 2. Examples
+
+theorem fin_equiv_example :
+    @fin_to_nat 2 (equivFun (fin_equiv 1 1 (@fin_zero 1) (idEquiv.{0} (Fin 1))) (@fin_last 1)) = 0 := <i> 0
