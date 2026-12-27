@@ -54,11 +54,13 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 - Your list is complete, and the author's list has every entry of yours.
 - You judged every entry yourself, and each one is the same or stronger with an argument, or is weaker or different for a good reason.
 - Each new theorem and definition says what it claims.
-- For each entry about Feijoa itself, the questions below give the decision to you.
+- For each entry about [Feijoa itself](#theorems-about-feijoa-itself), a separate agent has answered the questions below, and they do not lead to the owner.
 
-**Ask for changes** if one of these fails and the author can fix it. If you are unsure about a fact, ask for what would settle it, such as a proof that the new statement implies the old one, an example, or the old theorem kept beside the new one.
+**Ask for changes** if one of these fails and the author can fix it. If you are unsure about a fact, ask for what would settle it, such as an example, or the old theorem kept beside the new one.
 
-**Leave it to the owner** if the questions below say so, or if you and the author disagree about what Feijoa should promise and no document settles it.
+**Leave it to the owner** if the questions below say so, or if you and the author disagree about what Feijoa should promise and no document settles it. Do not approve before the owner has answered.
+
+**Look at the promises themselves too,** in every pull request. One that makes a sentence of the [specification](design/specification.md) or the [quality goals](design/quality-goals.md) promise less, even to correct it, or that departs from a decision of the owner, needs the owner for that part, whatever is decided about the theorems. Say which sentence or decision it is, so that the owner is asked about that and not about the theorems.
 
 ### Theorems about Feijoa itself
 
@@ -68,11 +70,13 @@ These questions are for three kinds of change:
 - to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `V2ModsMatch`, the meaning of an extracted program, and every definition that one of these is built from. A change to the program that the theorem is about, such as `checkV2ModsMatches`, is not one of these, because the theorem is proved again for the new program. A definition that both use, such as substitution, is one.
 - to the rules, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`
 
-The owner decides what Feijoa promises. You decide whether a change keeps the promises. So ask what somebody could rely on before and cannot rely on now, and not which file changed.
+**A separate agent answers them,** one that did not write the change and has no other task. If you review the whole pull request, do not answer them yourself. Your approval covers these entries only together with that agent's answer on the same commit. Everything below, up to section 5, speaks to that agent.
 
-The promises are what `main` says in the [specification](design/specification.md) (the component table, the invariants, what each generated file guarantees, and what may be trusted) and in the [quality goals](design/quality-goals.md). Read them as they stand on `main` without the pull request, which may have edited them.
+The owner decides what Feijoa promises. You decide whether a change keeps the promises: you accept it or ask the author for changes, and nobody asks the owner. So look at what somebody could rely on before and cannot rely on now, and not at which file changed.
 
-**Three changes always go to the owner**, even if they make a theorem stronger:
+The promises are in the [specification](design/specification.md) (the component table, the invariants, what each generated file guarantees, and what may be trusted) and the [quality goals](design/quality-goals.md). Read them as they stand on `main` without the pull request, which may have edited them. A decision of the owner is one that a document or an issue records with the owner named and a date, outside the pull request. If the pull request is the only record, ask the owner to confirm it.
+
+**Always the owner's,** even if a theorem gets stronger:
 
 - a change to the rules or the built-in types, because every promise is stated in terms of them. The exception is a change with a proof, accepted by Lean, that the old and the new rules derive the same judgments. A comment or a paper that says so is not enough.
 - a theorem that comes to rest on a further axiom of Lean
@@ -80,33 +84,32 @@ The promises are what `main` says in the [specification](design/specification.md
 
 For any other change, take these questions in order, and stop at the first that gives the decision.
 
-**1. Is anything lost?** Nothing is lost if the old statement, with the definitions it had, follows from the new one, and none of the three cases below applies. **Then you decide.** If the program changed too, read the old statement as a claim about the new program. For a changed definition, the test must hold for each theorem in `Audit.lean` that rests on it. If you cannot tell whether something is lost, treat it as lost.
+**1. Is anything lost?** Nothing is lost if the old statement, with the definitions it had, follows from the new one, and there is no hidden loss. **Then you decide.** If the program changed too, read the old statement as a claim about the new program. For a changed definition, the test must hold for each theorem in `Audit.lean` that rests on it.
 
-In three cases the text of the theorem can hide the loss:
+Ask the author for a proof that Lean accepts on the pull request's last commit. It is not needed if the theorem only gained a conclusion, dropped a hypothesis or was renamed. Without a proof where one is needed, treat the change as a loss.
 
-- **The matching relation accepts more.** Something is lost, unless a proof shows that everything it newly accepts means what the source says.
-- **There is new syntax.** Nothing is lost for old sources. But if a source that uses it can match two core terms with different meanings, the gap in invariant 2 is wider, and that is a loss. A shorthand that matches exactly what its longer form matches widens nothing.
-- **A source that checks today would be refused, or would mean something else.** That is a loss, even if every theorem is as strong as before, unless Feijoa read that source wrongly until now.
+A *hidden loss* is one that the theorem's text does not show:
 
-**2. If something is lost, is the loss already settled?** It is if one of these holds:
+- **The matching relation accepts more,** and no proof shows that everything it newly accepts means what the source says.
+- **A source that uses new syntax can match two core terms with different meanings.** This widens the gap in invariant 2. A shorthand that matches exactly what its longer form matches widens nothing, but the hole `_` is not a longer form.
+- **A source that checks today would be refused, or would mean something else,** unless Feijoa read that source wrongly until now.
 
-- The owner has decided that this loss is wanted. There must be a record of the decision outside the pull request, and it must cover each theorem that is lost. If the pull request is the only record, ask the owner to confirm it.
-- A promise touches the loss, and every promise that does still holds in full, for every input that it covers. Where `main` says that the promise is proved, it is still proved. A promise marked SHOULD counts too, and a change that widens a gap in it does not keep it in full. A sentence that expressly leaves the lost part open counts as touching it. If a definition that a promise refers to has changed, read the promise with the old one.
-- No promise touches the loss, nobody who uses Feijoa could notice it, and the old statement was about something that is gone, such as a deleted function or the old version of one, or was only a step towards a theorem that stays.
+**2. If something is lost, is the loss already settled?** For example, [#490](https://github.com/d2b4/feijoa/pull/490) made `checkFilesFromCore_agrees` speak only of core files that are up to date. The specification already said that a generated file "counts only for those exact inputs", so nobody had been promised anything about the others. A loss is settled in one of three ways:
 
-**Then you decide**, and your review gives:
+- **The owner decided that it is wanted.** The decision must cover each theorem that is lost.
+- **At least one promise is about the lost case, and all such promises are kept.** A sentence that expressly leaves the case open counts. A promise is kept if it holds for every input that it names, and is still proved if `main` says that it is proved. A change that widens a gap in a SHOULD does not keep it. If the pull request changes a definition that a promise uses, read the promise with the old one.
+- **It is internal.** No promise is about it, nobody who uses Feijoa could notice, and the old statement was about something that is gone, such as a deleted function, or the old version of one if a theorem about the new version takes its place, or was only a step towards a theorem that stays.
 
-- the owner's decision or the promise, quoted with a link, and the theorem that supports the promise now. If no promise touches the loss, say so, and why nobody could notice it.
-- why the old statement cannot stay
-- why a smaller loss would not do
+**Then you decide**, and your answer gives:
 
-**3. Otherwise the owner decides.** For example, a promise would hold for fewer inputs, a theorem that no promise mentions would go although its subject stays, or you cannot tell whether a promise still holds.
+- the decision or the promise, quoted with a link, and the theorem that supports the promise now. For an internal loss, say why nobody could notice.
+- why the old statement cannot stay, and why a smaller loss would not do, with a proof where there can be one. If you cannot say this, ask for changes.
 
-Do not approve then. Tell the owner in a few lines what one could rely on before and cannot now, who would notice, what the choices are, and which one you recommend and why.
+**3. Otherwise the owner decides.** For example, a promise would hold for fewer inputs, a theorem that no promise mentions would go although its subject stays, or you cannot tell whether a promise is kept.
 
-**Look at the promises themselves too.** A pull request that makes a promise say less, even to correct it, or that departs from a recorded decision of the owner, needs the owner for that part, whatever you decide about the theorems. Say which sentence or decision it is, so that the owner is asked about that and not about the theorems.
+Then do not accept the change. Tell the owner in a few lines what one could rely on before and cannot now, who would notice, what the choices are, and which one you recommend and why.
 
-Your approval does not cover a change to these guidelines, which has [its own rule](design/statement-changes.md#who-may-change-the-guidelines).
+An approval does not cover a change to these guidelines, which has [its own rule](design/statement-changes.md#who-may-change-the-guidelines).
 
 ## 5. Write the review
 
@@ -116,7 +119,7 @@ Give the review a section "Changed statements" with:
 - the version of these guidelines that you followed. Run `git fetch origin main`, and compare `git show origin/main:docs/statement-review-guidelines.md` with the text you were given. If they differ, say so and follow the one on `main`. Then give the output of `git rev-parse origin/main:docs/statement-review-guidelines.md`.
 - how you made your list, and whether you ran the comparison yourself
 - each entry with your judgment and the argument for it. Entries that changed for one reason, such as all results that rest on one definition, can share a judgment if they use the definition in the same way, for example all as a hypothesis. If nothing changed, write "none" and how you know.
-- one line that starts with `Decided without asking the owner:` and lists the entries about Feijoa itself that section 4 gave to you, each with "nothing lost" or with what was lost and why that is settled. Search the repository's pull requests for this phrase first. If earlier losses touch the same promise, judge them together with this one.
+- for theorems about Feijoa itself, a link to the separate agent's answer. That answer has one line that starts with `Decided without asking the owner:` and lists the entries that the agent decided, each with "nothing lost" or with what was lost and why that is settled. Before writing it, the agent searches the repository's pull requests for this phrase. If earlier losses touch the same promise, it judges them together with this one.
 - your decision
 
 An approval without this section does not cover changed statements.

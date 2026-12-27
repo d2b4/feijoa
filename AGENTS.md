@@ -83,7 +83,7 @@ These rules apply to a pull request that changes a `.fj` file, the parser, elabo
 - its review names their version, and whoever merges checks that `git rev-parse origin/main:docs/statement-review-guidelines.md` prints the same one, and
 - its review names the pull request's last commit. A later commit needs a new review.
 
-For a theorem about Feijoa itself, the guidelines ask three questions to find out whether the agent or the owner decides. The next report to the owner lists what agents decided: the new lines in reviews that start with `Decided without asking the owner:`. [Changing the guidelines](docs/design/statement-changes.md#who-may-change-the-guidelines) takes two approvals of the new wording.
+For a theorem about Feijoa itself, a separate agent answers three questions in the guidelines, which say whether it or the owner decides. Whoever merges the pull request copies that agent's line `Decided without asking the owner:` into the message that tells the owner about the merge. [Changing the guidelines](docs/design/statement-changes.md#who-may-change-the-guidelines) takes two approvals of the new wording.
 
 If the declaration belongs to a ported module, compare it with its source again and update its [ledger](lib/README.md#ledger) row.
 
