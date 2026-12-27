@@ -1,6 +1,6 @@
 # Bazel build
 
-This builds everything that Lake builds, from the same sources, with rules written for this repository. The check before a merge, `scripts/verify.sh`, runs on a Bazel build ([how](#running-verifysh-on-a-bazel-build)). The owner has decided to remove Lake, and only the cloud workers still build with it. The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
+This builds everything that Lake builds, from the same sources, with rules written for this repository. The check before a merge, `scripts/verify.sh`, runs on a Bazel build ([how](#running-verifysh-on-a-bazel-build)). The owner has decided to remove Lake, and nothing builds with it any more. The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
 
 ## Use
 
