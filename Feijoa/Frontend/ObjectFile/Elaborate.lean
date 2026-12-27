@@ -17,33 +17,49 @@ open Feijoa.Frontend.V2
 inductive ElabErr where
   | parse (err : FrontErr)
   | elab (err : V2ElabErr)
-  /-- `importer` needs the interface of `imp`, and it was not given, or not before `importer`'s. -/
+  /-- `importer` needs the interface of `imp`, and it was not given. -/
   | noInterface (importer imp : ModName)
   /-- Two interfaces of one module were given. -/
   | twoInterfaces (mod : ModName)
-  /-- The module being elaborated is among the interfaces given, perhaps in an older version. -/
-  | ownInterface (mod : ModName)
+  /-- The module imports itself, directly or through others. -/
+  | cycle (mod : ModName)
 
-private def checkImports (blocks : List ElabBlock) (m : ModName) (imports : List ModName) :
-    Except ElabErr Unit :=
-  imports.forM fun i => if (findBlock i blocks).isSome then .ok () else .error (.noInterface m i)
+private def noDuplicates : List Interface → Except ElabErr Unit
+  | [] => .ok ()
+  | i :: is => if is.any (·.name == i.name) then .error (.twoInterfaces i.name) else noDuplicates is
 
-/-- The blocks of `interfaces`, in which each module comes after the modules it imports. -/
-def blocksOf (interfaces : List Interface) : Except ElabErr (List ElabBlock) :=
-  interfaces.foldlM (init := []) fun blocks i => do
-    if (findBlock i.name blocks).isSome then .error (.twoInterfaces i.name)
-    checkImports blocks i.name i.imports
-    .ok ({ name := i.name, imports := importClosure blocks i.imports, globals := i.globals } ::
-      blocks)
+/-- Add the blocks of the modules in `imports`, which `importer` imports, to `blocks`, each after the
+    blocks of its own imports. This is the order in which a run from source loads them, so it does
+    not depend on the order of `interfaces`. The first argument bounds the length of a chain of
+    imports. -/
+private def addBlocks (interfaces : List Interface) :
+    Nat → ModName → List ModName → List ElabBlock → Except ElabErr (List ElabBlock)
+  | 0, importer, _, _ => .error (.cycle importer)
+  | k + 1, importer, imports, blocks =>
+      imports.foldlM (init := blocks) fun blocks name =>
+        if (findBlock name blocks).isSome then .ok blocks
+        else match interfaces.find? (·.name == name) with
+          | none => .error (.noInterface importer name)
+          | some i => do
+              let blocks ← addBlocks interfaces k name i.imports blocks
+              .ok ({ name, imports := importClosure blocks i.imports, globals := i.globals } :: blocks)
 
-/-- Elaborate the module with source `cs`. -/
+/-- The blocks of everything that a module `m` with these imports reads. Other interfaces are
+    ignored. -/
+def blocksOf (interfaces : List Interface) (m : ModName) (imports : List ModName) :
+    Except ElabErr (List ElabBlock) := do
+  noDuplicates interfaces
+  if imports.contains m then .error (.cycle m)
+  let blocks ← addBlocks interfaces (interfaces.length + 1) m imports []
+  if (findBlock m blocks).isSome then .error (.cycle m)
+  .ok blocks
+
+/-- Elaborate the module with source `cs`. The interfaces may come in any order. -/
 def elaborate (fuel : Nat) (interfaces : List Interface) (cs : List Char) :
     Except ElabErr (SModule × Interface) := do
   let m ← (parseV2Chars cs).mapError fun e => .parse (e.withEofSpan (eofSpan cs))
-  let blocks ← blocksOf interfaces
   let imports := m.imports.map Prod.snd
-  if (findBlock m.name blocks).isSome then .error (.ownInterface m.name)
-  checkImports blocks m.name imports
+  let blocks ← blocksOf interfaces m.name imports
   let (core, block) ← (elabV2Block fuel blocks m).mapError .elab
   .ok (core, { name := m.name, imports, globals := block.globals })
 

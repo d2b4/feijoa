@@ -3273,14 +3273,14 @@ mkdir -p "$ob/src" "$ob/out"
 printf 'module Base\n\naxiom ax : Nat\ndef twice (n : Nat) : Nat := succ (succ n)\n' > "$ob/src/Base.fj"
 printf 'module Middle\n\nimport Base\n\ndef four : Nat := twice (twice zero)\n' > "$ob/src/Middle.fj"
 printf 'module Client\n\nimport Middle\n\ntheorem t : Path Nat four 4 := <_> 4\ndef u : Nat := four\n' > "$ob/src/Client.fj"
-elaborate_object() { # module, then its imports with each import before its importers
+elaborate_object() { # module, then everything that it imports
   local m=$1; shift
   local args=()
   local i
   for i in "$@"; do args+=(--interface "$ob/out/$i.fji"); done
   "$feijoa_bin" elaborate "${args[@]}" --write-interface "$ob/out/$m.fji" --write-core "$ob/out/$m.fjo" "$ob/src/$m.fj"
 }
-elaborate_object Base && elaborate_object Middle Base && elaborate_object Client Base Middle \
+elaborate_object Base && elaborate_object Middle Base && elaborate_object Client Middle Base \
   || fail "feijoa elaborate failed on an honest module"
 core=(--core "$ob/out/Base.fjo" --core "$ob/out/Middle.fjo" --core "$ob/out/Client.fjo")
 "$feijoa_bin" check --json "$ob/src/Client.fj" > "$ob/plain.json"
@@ -3311,7 +3311,9 @@ PY
 expect_code 2 BAD_OBJECT_FILE "a core file with one bit changed" -- check --json --core "$ob/damaged.fjo" "$ob/src/Base.fj"
 sed -i 's/succ (succ n)/succ n/' "$ob/src/Base.fj"
 expect_code 1 V2_BODY_MISMATCH "core made from an older source" -- check --json --core "$ob/out/Base.fjo" "$ob/src/Base.fj"
-expect_code 2 USAGE_ERROR "both outputs of elaborate in one file" -- elaborate --json --write-interface "$ob/out/X" --write-core "$ob/out/X" "$ob/src/Base.fj"
+expect_code 2 USAGE_ERROR "both outputs of elaborate in one file" -- elaborate --json --write-interface "$ob/out/Bad" --write-core "$ob/out/../out/Bad" "$ob/src/Base.fj"
+mkdir "$ob/out/dir"
+expect_code 2 IO_ERROR "an output of elaborate that cannot be written" -- elaborate --json --write-interface "$ob/out/Bad.fji" --write-core "$ob/out/dir" "$ob/src/Base.fj"
 expect_code 2 USAGE_ERROR "--core with --goals" -- check --json --core "$ob/out/Base.fjo" --goals "$ob/src/Base.fj"
 # A step that fails leaves no file, and touches none that is there.
 printf 'module Bad\n\ndef d : Nat := true\ndef e : Nat := nothing\n' > "$ob/src/Bad.fj"

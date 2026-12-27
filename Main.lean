@@ -11,7 +11,7 @@ open Feijoa.LSP
 
 Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
 - `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>`
-- `feijoa check --core FILE... [--json] [--root DIR]... <file.fj>`
+- `feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>`
 - `feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>`
 - `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->`
@@ -43,7 +43,7 @@ private def usageText : String :=
   "Feijoa — Verified Cartesian Cubical Theorem Prover, Extractor & LSP Server (Fragments F1–F5c, V1/V2/V3)\n\n" ++
   "Usage:\n" ++
   "  feijoa check [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>\n" ++
-  "  feijoa check --core FILE... [--json] [--root DIR]... <file.fj>\n" ++
+  "  feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>\n" ++
   "  feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>\n" ++
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->\n" ++

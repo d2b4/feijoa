@@ -3,7 +3,7 @@
 - **Finding:** elaborating each of the library's 85 modules on its own, from its source and its imports' interface files, gives the same core and the same report as a check from source. Checking the library from the stored core takes 8 s instead of 54 s.
 - **Change:** `feijoa elaborate` writes a module's interface file and core file. `feijoa check --core` runs the full check, matcher and kernel included, on core files. A missing or damaged file is an error and never makes Feijoa read the source instead. The [design](../design/object-files.md) says what the files hold.
 - **Proofs:**
-  - `checkFilesFromCore_sound`: whatever the core files hold, an accepted run establishes the seven clauses of `checkV2CharModules_sound`. Axioms `[propext, Quot.sound]`.
+  - `checkFilesFromCore_sound`: whatever the core files hold, an accepted run establishes the seven clauses of `checkV2CharModules_sound`, and the core that was checked is the one in the files. Axioms `[propext, Quot.sound]`.
   - `checkFilesFromCore_agrees`: if the core files hold the core that an accepted check from source used, the report is the same. Axioms `[propext, Quot.sound]`.
   - `encodeCore_ok`: a core file that was written reads back as the module it was written from. It holds because `encodeCore` reads the file back and compares, and it also uses `Classical.choice`, through Lean's `HashMap`. It is not in the audited list. The interface file gets the same test, without a theorem.
 - **Measurements**, on a 4-core cloud container with Lean 4.36.0:

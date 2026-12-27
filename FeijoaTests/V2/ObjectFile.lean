@@ -232,15 +232,40 @@ private def clientVerdict (names : List String) : String :=
   | .ok _ => "ok"
   | .error e => (diagnosticOfElabErr e).code
 
+/-- The core and the interface file of `Client`, elaborated against these interfaces. -/
+private def clientWith (names : List String) : Option (ByteArray × ByteArray) := do
+  let (core, i) ← (elaborate 128 (pick names) ((srcs.lookup "Client").getD "").toList).toOption
+  return (← encodeCore core, ← encodeInterface i)
+
 #guard clientVerdict ["Base", "Middle"] == "ok"
 #guard clientVerdict ["Unrelated", "Base", "Middle"] == "ok"
 #guard clientVerdict ["Base"] == "MISSING_INTERFACE"
--- An indirect import is needed too, before the module that imports it.
+-- An indirect import is needed too. The order does not matter.
 #guard clientVerdict ["Middle"] == "MISSING_INTERFACE"
-#guard clientVerdict ["Middle", "Base"] == "MISSING_INTERFACE"
+#guard clientVerdict ["Middle", "Base"] == "ok"
+#guard (clientWith ["Middle", "Unrelated", "Base"]).isSome
+#guard clientWith ["Middle", "Unrelated", "Base"] == clientWith ["Base", "Middle"]
 #guard clientVerdict ["Base", "Base", "Middle"] == "DUPLICATE_OBJECT_FILE"
--- Its own interface, which an importer could otherwise bring into its scope.
-#guard clientVerdict ["Base", "Middle", "Client"] == "IMPORT_CYCLE"
+
+/-! A module that imports itself, directly or through interfaces made from other versions. -/
+
+private def cycleVerdict (interfaces : List Interface) (src : String) : String :=
+  match elaborate 128 interfaces src.toList with
+  | .ok _ => "ok"
+  | .error e => (diagnosticOfElabErr e).code
+
+private def importing (m : String) (imports : List String) : Interface :=
+  { name := pathToModName m, imports := imports.map pathToModName, globals := [] }
+
+#guard cycleVerdict [] "module M\nimport M\n" == "IMPORT_CYCLE"
+#guard cycleVerdict [importing "M" []] "module M\nimport M\n" == "IMPORT_CYCLE"
+#guard cycleVerdict [importing "A" ["M"], importing "M" []] "module M\nimport A\n" == "IMPORT_CYCLE"
+#guard cycleVerdict [importing "A" ["M"], importing "M" ["A"]] "module M\nimport A\n"
+  == "IMPORT_CYCLE"
+#guard cycleVerdict [importing "A" ["B"], importing "B" ["A"]] "module M\nimport A\n"
+  == "IMPORT_CYCLE"
+-- An interface that nothing asks for is ignored.
+#guard cycleVerdict [importing "M" []] "module M\n" == "ok"
 
 /-! ### What changes an interface file -/
 

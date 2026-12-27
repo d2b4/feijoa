@@ -42,7 +42,7 @@ The surface language `V2` ([`v2-elaborator.md`](v2-elaborator.md)) is a strict s
 | `feijoa extract [OPTIONS] --entry <Mod.name> <file.fj>` | Kernel-verify and extract `<Mod.name>` to standalone Lean 4 / native C (or `--verify` `rfl` certificate). With `--run <json-args\|->`, evaluate the extracted entry in process instead and print its result (§4.10, issue #216). |
 | `feijoa resolve [OPTIONS]` | Resolve one module (`--module <Mod>`) or query default roots (`--defaults`) through the exact resolver used by `check`/`extract`/`lsp`. |
 | `feijoa cache gc --cache-dir DIR [OPTIONS]` | Remove expired content-addressed cache objects, temporary files, checker memos, and legacy version-1 `.fjc` files. |
-| `feijoa check --core FILE... <file.fj>` | The same check, with the core of every module read from a [core file](object-files.md) instead of elaborated. Not stable yet. |
+| `feijoa check (--core FILE)... <file.fj>` | The same check, with the core of every module read from a [core file](object-files.md) instead of elaborated. Not stable yet. |
 | `feijoa elaborate [OPTIONS] <file.fj>` | Write the [object files](object-files.md) of one module. It checks nothing. Not stable yet. |
 | `feijoa lsp [OPTIONS]` | Run the persistent stdio JSON-RPC 2.0 / LSP 3.17 server. |
 

@@ -2851,7 +2851,8 @@ example :
       Feijoa.Rules.SigWf report.v1Report.sig ∧
       (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
        ∀ cd ∈ report.v1Report.decls,
-         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) ∧
+      (∀ c ∈ report.v1Report.modules, core c.name = some c) :=
   @Feijoa.CLI.checkFilesFromCore_sound
 
 example :

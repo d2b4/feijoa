@@ -18,9 +18,9 @@ Bytes 0 to 3 are `fjob`, byte 4 is `formatVersion`, byte 5 is the kind of file, 
 are the length of the payload. The last four bytes are the CRC-32 of everything before them. Both
 fixed-size numbers are little-endian.
 
-A reader accepts only what a writer of the same version can produce, up to bytes that agree by
-accident with the checksum. The checksum is there to notice damage. Forged files are out of scope
-(ADR-23).
+A reader refuses a file whose checksum is wrong, or whose payload does not describe a term. It does
+not test that a writer would have chosen the same bytes, for example the shortest form of a number.
+The checksum is there to notice damage. Forged files are out of scope (ADR-23).
 -/
 
 namespace Feijoa.Frontend.ObjectFile
@@ -202,6 +202,10 @@ def getNatAux (b : ByteArray) : Nat → Nat → Nat → Nat → Option (Nat × N
     if x < 128 then some (x, pos + 1) else getNatAux i.bytes (i.bytes.size - pos) pos 1 0
   else none
 
+/-- Read a node's tag. -/
+@[inline] def getTag : Get Nat := fun i pos =>
+  if h : pos < i.bytes.size then some (i.bytes[pos].toNat, pos + 1) else none
+
 /-- Read a number and give the earlier node at that position. -/
 @[inline] def getValue : Get Value := do
   let n ← getNat
@@ -238,7 +242,7 @@ def getNodesAux (getNode : Nat → Get Value) (b : ByteArray) :
     Nat → Array Value → Nat → Option (Array Value × Nat)
   | 0, values, pos => some (values, pos)
   | k + 1, values, pos => do
-      let (v, pos) ← (do getNode (← getNat) : Get Value) ⟨b, values⟩ pos
+      let (v, pos) ← (do getNode (← getTag) : Get Value) ⟨b, values⟩ pos
       getNodesAux getNode b k (values.push v) pos
 
 /-- Read a file: its table with `getNode`, which is given each node's tag, then its body. Every

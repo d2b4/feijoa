@@ -124,8 +124,30 @@ theorem checkV2FilesWithHintsStrict_sound
      ∀ cd ∈ report.v1Report.decls, cd.assumptions = lookupAssumptions report.v1Report.ledger cd.declId) :=
   V2.checkV2CharModulesWithHintsStrict_sound h
 
+private theorem core_of_mapM {core : ModName → Option SModule} :
+    ∀ {env env' : V2.V2MetaEnv} {sources : List V2.V2Module} {cores : List SModule},
+      V2.V2ModsMatch env sources cores env' →
+      sources.mapM (fun m => coreFor core m.name) = .ok cores → ∀ c ∈ cores, core c.name = some c
+  | _, _, _, _, .nil, _ => nofun
+  | _, _, _, _, .cons (m1 := c) hm hrest, h => by
+      rw [List.mapM_cons] at h
+      obtain ⟨c', hhead, h⟩ := except_bind_ok h
+      obtain ⟨cs', htail, h⟩ := except_bind_ok h
+      cases h
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · unfold coreFor at hhead
+        split at hhead
+        · rename_i hc
+          cases hhead
+          rw [← hm.1]
+          exact hc
+        · cases hhead
+      · exact core_of_mapM hrest htail x hx
+
 /-- **Soundness of the check that reads core files.** Whatever `core` holds, an accepted run
-    establishes the seven clauses of `V2.checkV2CharModules_sound`, and its core is the one given. -/
+    establishes the seven clauses of `V2.checkV2CharModules_sound`, and the core that it checked is
+    the one given. -/
 theorem checkFilesFromCore_sound
     {files : ModName → Option (List Char)} {core : ModName → Option SModule}
     {root : ModName} {fuel : Nat} {report : V2.CheckV2Report}
@@ -141,18 +163,20 @@ theorem checkFilesFromCore_sound
       (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
     SigWf report.v1Report.sig ∧
     (AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
-     ∀ cd ∈ report.v1Report.decls, cd.assumptions = lookupAssumptions report.v1Report.ledger cd.declId) := by
+     ∀ cd ∈ report.v1Report.decls, cd.assumptions = lookupAssumptions report.v1Report.ledger cd.declId) ∧
+    (∀ c ∈ report.v1Report.modules, core c.name = some c) := by
   unfold checkFilesFromCore at h
   obtain ⟨sources, hLoad, h1⟩ := except_bind_ok h
-  obtain ⟨cores, _, h2⟩ := except_bind_ok h1
+  obtain ⟨cores, hCores, h2⟩ := except_bind_ok h1
   obtain ⟨⟨env, rep⟩, hCert, h3⟩ := except_bind_ok h2
   simp only [Except.ok.injEq] at h3
   subst h3
   obtain ⟨hGraph, hParse⟩ := V2.loadV2ModuleGraph_sound (except_mapError_ok hLoad)
   obtain ⟨hMatch, hModsEq, hCov, hElab, hSig, hAssump⟩ :=
     V2.checkV2ValidatedModules_sound (except_mapError_ok hCert)
-  rw [← hModsEq] at hMatch hCov hElab
-  exact ⟨hGraph, hParse, hMatch, hCov, hElab, hSig, hAssump⟩
+  have hGiven := core_of_mapM hMatch hCores
+  rw [← hModsEq] at hMatch hCov hElab hGiven
+  exact ⟨hGraph, hParse, hMatch, hCov, hElab, hSig, hAssump, hGiven⟩
 
 private theorem mapM_core_of_match {core : ModName → Option SModule} :
     ∀ {env env' : V2.V2MetaEnv} {sources : List V2.V2Module} {cores : List SModule},

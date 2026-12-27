@@ -20,6 +20,9 @@ open Feijoa.Frontend.ObjectFile
 private def ioError (msg : String) : Diagnostic :=
   { severity := .error, stage := .cli, code := "IO_ERROR", message := msg, kind := .io }
 
+private def usageError (msg : String) : Diagnostic :=
+  { ioError msg with code := "USAGE_ERROR" }
+
 private def importError (code : String) (mod : ModName) (msg : String) : Diagnostic :=
   { severity := .error, stage := .imports, code, moduleName := some (modNameToString mod),
     message := msg }
@@ -28,10 +31,9 @@ def diagnosticOfElabErr : ElabErr → Diagnostic
   | .parse e => diagnosticOfFrontErr e
   | .elab e => diagnosticOfV2ElabErr e
   | .noInterface m i => importError "MISSING_INTERFACE" m
-      s!"there is no interface file for its import '{modNameToString i}'; pass one for every module that is imported, directly or not, and an import's before its importer's"
+      s!"there is no interface file for its import '{modNameToString i}'; pass one for every module that is imported, directly or not"
   | .twoInterfaces m => importError "DUPLICATE_OBJECT_FILE" m "two interface files hold this module"
-  | .ownInterface m => importError "IMPORT_CYCLE" m
-      "an interface file of this module was given to elaborate it; a module cannot import itself, directly or not"
+  | .cycle m => importError "IMPORT_CYCLE" m "this module imports itself, directly or through others"
 
 def diagnosticOfCoreCheckErr : CoreCheckErr → Diagnostic
   | .front e => diagnosticOfV2FrontErr e
@@ -64,14 +66,36 @@ def readCoreFiles (paths : List System.FilePath) :
     modules := m :: modules
   return fun name => modules.find? (modNameEq ·.name name)
 
-/-- Write files so that each one appears only when all of them are complete. -/
+/-- A name for the file that is the same however its directory is written. -/
+private def resolvedPath (path : System.FilePath) : IO System.FilePath := do
+  let dir ← IO.FS.realPath (path.parent.getD ".")
+  return dir / path.fileName.getD ""
+
+/-- Write files under temporary names and then rename them, so that no reader sees half a file. If
+    anything fails, none of them is left. -/
 private def writeObjectFiles (files : List (System.FilePath × ByteArray)) :
     ExceptT Diagnostic IO Unit := do
-  let temporary (path : System.FilePath) : System.FilePath := path.toString ++ ".tmp"
-  for (path, bytes) in files do
-    orIOError s!"write '{path}'" (IO.FS.writeBinFile (temporary path) bytes)
+  let pid ← IO.Process.getPID
+  let mut resolved : List System.FilePath := []
   for (path, _) in files do
-    orIOError s!"write '{path}'" (IO.FS.rename (temporary path) path)
+    let r ← orIOError s!"write '{path}'" (resolvedPath path)
+    if resolved.contains r then
+      throw (usageError "--write-interface and --write-core name the same file")
+    resolved := r :: resolved
+  let mut made : List System.FilePath := []
+  let failed (made : List System.FilePath) (path : System.FilePath) (e : IO.Error) :
+      ExceptT Diagnostic IO Unit := do
+    for f in made do
+      let _ ← (IO.FS.removeFile f).toBaseIO
+    throw (ioError s!"failed to write '{path}': {e}")
+  for (path, bytes) in files do
+    let temporary : System.FilePath := s!"{path}.{pid}-{made.length}.tmp"
+    made := made ++ [temporary]
+    if let .error e ← (IO.FS.writeBinFile temporary bytes).toBaseIO then failed made path e
+  for ((path, _), temporary) in files.zip made do
+    match ← (IO.FS.rename temporary path).toBaseIO with
+    | .ok () => made := path :: made
+    | .error e => failed made path e
 
 structure ElaborateArgs where
   fuel : Nat := 1024
@@ -83,10 +107,7 @@ structure ElaborateArgs where
   writeCore : Option System.FilePath := none
 
 def parseElaborateArgs (acc : ElaborateArgs) : List String → Except String ElaborateArgs
-  | [] =>
-      if acc.writeCore.isSome && acc.writeCore == acc.writeInterface then
-        .error "--write-interface and --write-core name the same file"
-      else .ok { acc with interfaces := acc.interfaces.reverse }
+  | [] => .ok { acc with interfaces := acc.interfaces.reverse }
   | "--json" :: rest => parseElaborateArgs { acc with json := true } rest
   | "--interface" :: f :: rest =>
       parseElaborateArgs { acc with interfaces := ⟨f⟩ :: acc.interfaces } rest
