@@ -128,7 +128,7 @@ lean_env(
 [
     gate_test(
         name = name + "_test",
-        timeout = "eternal",
+        timeout = "long",
         data = glob([
             "tests/**",
             "tools/*.py",

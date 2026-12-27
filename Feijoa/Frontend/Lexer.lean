@@ -1,18 +1,12 @@
 import Feijoa.Frontend.Span
 
 /-!
-# Total `V1` Lexer on `List Char` (`Feijoa.Frontend.Lexer`)
+# Tokens and Character Classes (`Feijoa.Frontend.Lexer`)
 
-Tokenizes `V1` `.fj` source character streams matching `docs/design/language.md`:
-- Module & declaration keywords: `module`, `import`, `def`, `opaque`, `theorem`, `axiom`.
-- `F1` type & term keywords: `Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Pi`, `Sigma`, `PathP`,
-  `fun`, `fst`, `snd`, `tt`, `true`, `false`, `zero`, `succ`, `inl`, `inr`,
-  `boolRec`, `natRec`, `sumRec`, `emptyRec`.
-- Dimension literals `0`, `1`; punctuation `(`, `)`, `:`, `:=`, `->`, `=>`, `*`, `,`, `.`, `<`, `>`, `@`.
-- `--` line comments and ASCII whitespace (`' '`, `'\t'`, `'\r'`, `'\n'`).
-- Preserves exact 1-based `(line, col)` spans on every token.
+The token kinds, keyword table and character-level helpers that the surface lexer
+(`Feijoa.Frontend.V2.Lexer`) and the core printer (`Feijoa.Frontend.V2.PrettyV1`) share.
 
-All definitions and proofs stay strictly within `[propext]`.
+All definitions stay strictly within `[propext]`.
 -/
 
 namespace Feijoa.Frontend
@@ -258,80 +252,5 @@ def dropLineComment : List Char → List Char
   | [] => []
   | '\n' :: cs => '\n' :: cs
   | _ :: cs => dropLineComment cs
-
-/-- Total fuel-bounded lexer loop over `List Char`. -/
-def lexLoop : Nat → Nat → Nat → List Char → List Tok → Except FrontErr (List Tok)
-  | 0, line, col, _ :: _, _ => .error (.lexFuelExhausted ⟨line, col⟩)
-  | _, _, _, [], acc => .ok acc.reverse
-  | fuel + 1, line, col, c :: cs, acc =>
-      match c with
-      | '\n' => lexLoop fuel (line + 1) 1 cs acc
-      | ' ' | '\t' | '\r' => lexLoop fuel line (col + 1) cs acc
-      | '-' =>
-          match cs with
-          | '-' :: rest => lexLoop fuel line (col + 2) (dropLineComment rest) acc
-          | '>' :: rest =>
-              lexLoop fuel line (col + 2) rest ({ kind := .arrow, span := ⟨line, col⟩ } :: acc)
-          | _ => .error (.unexpectedDash ⟨line, col⟩)
-      | ':' =>
-          match cs with
-          | '=' :: rest =>
-              lexLoop fuel line (col + 2) rest ({ kind := .colonEq, span := ⟨line, col⟩ } :: acc)
-          | _ =>
-              lexLoop fuel line (col + 1) cs ({ kind := .colon, span := ⟨line, col⟩ } :: acc)
-      | '=' =>
-          match cs with
-          | '>' :: rest =>
-              lexLoop fuel line (col + 2) rest ({ kind := .fatArrow, span := ⟨line, col⟩ } :: acc)
-          | _ =>
-              lexLoop fuel line (col + 1) cs ({ kind := .eqSign, span := ⟨line, col⟩ } :: acc)
-      | '\\' =>
-          match cs with
-          | '/' :: rest =>
-              lexLoop fuel line (col + 2) rest ({ kind := .orOp, span := ⟨line, col⟩ } :: acc)
-          | _ => .error (.unexpectedChar ⟨line, col⟩ '\\')
-      | '/' =>
-          match cs with
-          | '\\' :: rest =>
-              lexLoop fuel line (col + 2) rest ({ kind := .andOp, span := ⟨line, col⟩ } :: acc)
-          | _ => .error (.unexpectedChar ⟨line, col⟩ '/')
-      | '(' => lexLoop fuel line (col + 1) cs ({ kind := .lparen, span := ⟨line, col⟩ } :: acc)
-      | ')' => lexLoop fuel line (col + 1) cs ({ kind := .rparen, span := ⟨line, col⟩ } :: acc)
-      | '[' => lexLoop fuel line (col + 1) cs ({ kind := .lbracket, span := ⟨line, col⟩ } :: acc)
-      | ']' => lexLoop fuel line (col + 1) cs ({ kind := .rbracket, span := ⟨line, col⟩ } :: acc)
-      | '}' => lexLoop fuel line (col + 1) cs ({ kind := .rbrace, span := ⟨line, col⟩ } :: acc)
-      | '|' => lexLoop fuel line (col + 1) cs ({ kind := .pipe, span := ⟨line, col⟩ } :: acc)
-      | '*' => lexLoop fuel line (col + 1) cs ({ kind := .star, span := ⟨line, col⟩ } :: acc)
-      | ',' => lexLoop fuel line (col + 1) cs ({ kind := .comma, span := ⟨line, col⟩ } :: acc)
-      | '.' =>
-          match cs with
-          | '{' :: rest =>
-              lexLoop fuel line (col + 2) rest ({ kind := .dotLBrace, span := ⟨line, col⟩ } :: acc)
-          | _ =>
-              lexLoop fuel line (col + 1) cs ({ kind := .dot, span := ⟨line, col⟩ } :: acc)
-      | '<' => lexLoop fuel line (col + 1) cs ({ kind := .lt, span := ⟨line, col⟩ } :: acc)
-      | '>' => lexLoop fuel line (col + 1) cs ({ kind := .gt, span := ⟨line, col⟩ } :: acc)
-      | '@' => lexLoop fuel line (col + 1) cs ({ kind := .atSign, span := ⟨line, col⟩ } :: acc)
-      | _ =>
-          match digitVal c with
-          | some d =>
-              let (n, count, rest) := takeNatChars d 1 cs
-              -- A numeral ends at a token boundary (`M10.0n`): `2n` is an error, not `2` then `n`.
-              match rest with
-              | c' :: _ =>
-                  if isIdentCont c' then .error (.unexpectedChar ⟨line, col + count⟩ c')
-                  else lexLoop fuel line (col + count) rest ({ kind := .natLit n, span := ⟨line, col⟩ } :: acc)
-              | [] => lexLoop fuel line (col + count) rest ({ kind := .natLit n, span := ⟨line, col⟩ } :: acc)
-          | none =>
-              if isIdentStart c then
-                let (tail, rest) := takeIdentChars cs
-                let tok : Tok := { kind := keywordOrIdent (c :: tail), span := ⟨line, col⟩ }
-                lexLoop fuel line (col + 1 + tail.length) rest (tok :: acc)
-              else
-                .error (.unexpectedChar ⟨line, col⟩ c)
-
-/-- Total lexer entry point over a character stream. -/
-def lexChars (cs : List Char) : Except FrontErr (List Tok) :=
-  lexLoop (cs.length + 1) 1 1 cs []
 
 end Feijoa.Frontend

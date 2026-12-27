@@ -18,7 +18,7 @@ The [vision](../vision.md) asks for fast checking, so that agents can work on a 
 | The module was edited, and its imports have stored results | 0.31 s | 5.5 s | 10.6 s |
 | Nothing was edited | 0.19 s | 4.3 s | 7.8 s |
 
-The matcher, the resolver and the kernel run on every module in all three rows. The [research log](../research-log/2026-12-27-object-files.md) has the method behind every measurement in this document. Most come from throwaway prototypes.
+The matcher, the resolver and the kernel run on every module in all three rows. The [research log](../research-log/2026-12-27-object-files.md) has the method behind every measurement in this document. Most come from throwaway prototypes. A [second entry](../research-log/2026-12-27-object-file-commands.md) measures the commands that now exist.
 
 ## Steps and files
 
@@ -82,7 +82,7 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 **What is not proved yet:**
 
 1. The same claim for the checker that runs, which also matches core with the source, looks up names and lists axioms.
-2. That using stored files gives the report that a plain check from source would give, when each core file holds what the elaborator wrote for the present source. Comparing the two over the whole library tests this.
+2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. Comparing the two over the whole library tests this. The rest of the agreement is proved: when the core files hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
 
 **What the join does.** It computes the digest of every checked interface that it is given, and compares it with the digests in the check records. If they agree, each module was checked against the very interfaces that are being joined, which is the proof's assumption. The join also makes sure that no import is missing and that no module appears twice, and it lists the axioms. It checks no proof a second time. A build that gave some check an old version of an import fails here.
 
@@ -94,7 +94,7 @@ After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone ta
 
 A file has a format version, the kind of file, a length, the contents and a checksum. The contents are a table of terms. Each distinct term is stored once, and larger terms refer to the smaller ones by position.
 
-**Feijoa uses a format of its own.** The alternative was Lean's own memory format, which loads about as fast but needs `unsafe` code. A damaged file in that format can crash the program: in a test without a checksum, 60 copies each had one bit flipped, and 9 of them crashed it. A prototype of our own format stores the core of all 111 modules in 1.1 MB, against 7.1 MB in Lean's format, and loads the library's 85 modules in 16 ms. Its reader always terminates.
+**Feijoa uses a format of its own.** The alternative was Lean's own memory format, which loads about as fast but needs `unsafe` code. A damaged file in that format can crash the program: in a test without a checksum, 60 copies each had one bit flipped, and 9 of them crashed it. Our own format stores the core of all 111 modules in 1.1 MB, against 7.1 MB in Lean's. The reader always terminates. The writer reads each file back and compares it before handing it over, so a mistake in the format code stops the step and never stores a wrong term.
 
 **A damaged file is refused.** The reader verifies the checksum before it uses the contents. Under Bazel the step then fails. It does not fall back to the source, because Bazel would not know that the result came from another input. Without Bazel, Feijoa ignores the file and makes it again.
 
@@ -117,7 +117,7 @@ The owner is moving Feijoa's build from Lake to Bazel in steps. Lake still decid
 
 In that prototype, elaborating all 111 modules took 37 seconds on 4 processors. A second workspace that shared the cache took 8 seconds and ran no step again.
 
-**The commands** name every file they read or write. The full check reads sources and core files, and the join, which replaces it later, reads neither:
+**The commands** name every file they read or write. The first two exist. The full check reads sources and core files, and the join, which replaces it later, reads neither:
 
 ```sh
 feijoa elaborate M.fj --interface A.fji --write-interface M.fji --write-core M.fjo
@@ -126,7 +126,7 @@ feijoa check-module M.fj --core M.fjo --import A.fjk --write-checked M.fjk --wri
 feijoa join --module A.fjk A.fjr --module M.fjk M.fjr
 ```
 
-**The shared cache.** Machines can share finished steps through S3 ([how](../../bazel/README.md#shared-cache)). A check that decides a merge reads only what CI on `main` wrote. That rule matters more once the full check stops, because Feijoa then relies on a checked interface from the cache without repeating the work behind it. No proof about Feijoa can cover a cache that returns the wrong file. The weekly run on `main` reads nothing from the cache, so it can reveal such an error, though only afterwards.
+**The shared cache.** Machines can share finished steps through S3 ([how](../../bazel/README.md#shared-cache)). A check that decides a merge reads only what CI on `main` wrote. That rule matters more once the full check stops, because Feijoa then relies on a checked interface from the cache without repeating the work behind it. No proof about Feijoa can cover a cache with a wrong record of what a step made ([the specification](specification.md#files-in-the-build-and-its-cache) says what a cached file guarantees). The weekly run on `main` reads nothing from the cache, so it can reveal such an error, though only afterwards.
 
 **Without Bazel**, an option such as `feijoa check --objects DIR` would keep the files in `DIR`, each named by a digest of its inputs. Feijoa would write a file under a temporary name and then rename it, so that no reader sees half a file. Deleting the directory is always safe.
 
@@ -150,7 +150,7 @@ Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et
 
 1. Elaborate each module with only its imports visible. **Done** ([#459](https://github.com/d2b4/feijoa/pull/459)).
 2. Look names up faster. **Done** ([#466](https://github.com/d2b4/feijoa/pull/466)).
-3. Write and read interface files and core files, and add the `elaborate` command. Compare a check that uses them with a plain check over the whole library.
+3. Write and read interface files and core files, and add the `elaborate` command. Compare a check that uses them with a plain check over the whole library. **Done.**
 4. Use them in the Bazel rules, with a full check at the end.
 5. Add the proof about joining modules to the repository, and extend it to the checker that runs.
 6. Add checked interfaces, check records and the join. When the proof is complete, change [the specification](specification.md#generated-files) to say that a source whose modules all pass is checked. Only then does the full check stop.

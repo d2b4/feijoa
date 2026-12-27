@@ -1,7 +1,7 @@
 import Feijoa.Cubical
 import Feijoa.Rules.Judgments
 import Feijoa.Kernel.Check.Defs
-import Feijoa.Frontend.Resolve.Check.Defs
+import FeijoaTests.CoreText
 import Feijoa.Extract.Residualize.EntryDefs
 import Feijoa.CLI.Json.Defs
 
@@ -115,6 +115,7 @@ end KernelF1
 section FrontendF1
 
 open Feijoa.Frontend
+open Feijoa.CoreText
 
 private def modN (parts : List String) : ModName :=
   parts.map String.toList
@@ -123,34 +124,32 @@ private def singleFile (m : ModName) (src : String) : ModName → Option (List C
   fun k => if k = m then some src.toList else none
 
 -- Unexpected character fails lexing.
--- Kernel-checked witness (#54): `checkCharModules` rejects at the lexer.
-example :
-    (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := $") (modN ["Bad"]) 32 with
+#guard
+    (match checkCoreCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := $") (modN ["Bad"]) 32 with
      | .error (.inModule m (.unexpectedChar _ '$')) => m == modN ["Bad"]
-     | _ => false) = true := by
-  decide
+     | _ => false) = true
 
 -- Syntax error (missing `:=` before EOF) fails parsing.
 #guard
-    (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat zero") (modN ["Bad"]) 32 with
+    (match checkCoreCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat zero") (modN ["Bad"]) 32 with
      | .error (.inModule m (.unexpectedEof _)) => m == modN ["Bad"]
      | _ => false) = true
 
 -- Syntax error (unexpected token `)` in expression position) fails parsing.
 #guard
-    (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := )") (modN ["Bad"]) 32 with
+    (match checkCoreCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := )") (modN ["Bad"]) 32 with
      | .error (.inModule m (.expectedToken _)) => m == modN ["Bad"]
      | _ => false) = true
 
 -- Trailing garbage token after a valid declaration fails parsing.
 #guard
-    (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := zero\n)") (modN ["Bad"]) 32 with
+    (match checkCoreCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := zero\n)") (modN ["Bad"]) 32 with
      | .error (.inModule m (.expectedToken _)) => m == modN ["Bad"]
      | _ => false) = true
 
 -- `M10.0n`: in `V1` a numeral after an application spine is a literal argument (a parse error
 -- before), a literal equals `succ` of its predecessor, and `0`/`1` after `@` stay dimensions.
-#guard (match checkCharModules (singleFile (modN ["Lit"])
+#guard (match checkCoreCharModules (singleFile (modN ["Lit"])
     "module Lit\n\
      def f : Pi (n : Nat) -> Nat := fun (n : Nat) => n\n\
      theorem t : PathP (_. Nat) (f 3) (succ 2) := <i> 3\n\
@@ -160,26 +159,26 @@ example :
   | _ => false)
 
 -- A numeral ends at a token boundary: `2n` is a lexical error, not the arguments `2` and `n`.
-#guard (match checkCharModules (singleFile (modN ["Lit"]) "module Lit\ndef x : Nat := 2n")
+#guard (match checkCoreCharModules (singleFile (modN ["Lit"]) "module Lit\ndef x : Nat := 2n")
     (modN ["Lit"]) 32 with
   | .error (.inModule m (.unexpectedChar _ 'n')) => m == modN ["Lit"]
   | _ => false)
 
 -- A false literal equation is rejected by the kernel.
-#guard (match checkCharModules (singleFile (modN ["Lit"])
+#guard (match checkCoreCharModules (singleFile (modN ["Lit"])
     "module Lit\ntheorem t : PathP (_. Nat) (succ 2) 4 := <i> 4") (modN ["Lit"]) 32 with
   | .ok _ => false
   | _ => true)
 
 -- Missing imported module is rejected.
 #guard
-    (match checkCharModules (singleFile (modN ["A"]) "module A\nimport Missing\ndef x : Nat := zero") (modN ["A"]) 32 with
+    (match checkCoreCharModules (singleFile (modN ["A"]) "module A\nimport Missing\ndef x : Nat := zero") (modN ["A"]) 32 with
      | .error (.missingModule m) => m = modN ["Missing"]
      | _ => false) = true
 
 -- Module header name mismatch is rejected.
 #guard
-    (match checkCharModules (singleFile (modN ["A"]) "module B\ndef x : Nat := zero") (modN ["A"]) 32 with
+    (match checkCoreCharModules (singleFile (modN ["A"]) "module B\ndef x : Nat := zero") (modN ["A"]) 32 with
      | .error (.moduleNameMismatch e f) => e = modN ["A"] ∧ f = modN ["B"]
      | _ => false) = true
 
@@ -190,13 +189,13 @@ private def cycleFiles : ModName → Option (List Char) := fun m =>
   else none
 
 #guard
-    (match checkCharModules cycleFiles (modN ["A"]) 32 with
+    (match checkCoreCharModules cycleFiles (modN ["A"]) 32 with
      | .error (.importCycle m) => m = modN ["A"]
      | _ => false) = true
 
 -- Duplicate declaration in the same module is rejected.
 #guard
-    (match checkCharModules (singleFile (modN ["Dup"]) "module Dup\ndef x : Nat := zero\ndef x : Nat := zero") (modN ["Dup"]) 32 with
+    (match checkCoreCharModules (singleFile (modN ["Dup"]) "module Dup\ndef x : Nat := zero\ndef x : Nat := zero") (modN ["Dup"]) 32 with
      | .error (.duplicateDecl _ _ _) => true
      | _ => false) = true
 
@@ -208,33 +207,50 @@ private def ambigFiles : ModName → Option (List Char) := fun m =>
   else none
 
 #guard
-    (match checkCharModules ambigFiles (modN ["C"]) 32 with
+    (match checkCoreCharModules ambigFiles (modN ["C"]) 32 with
      | .error (.inModule m (.ambiguousName _ _)) => m == modN ["C"]
      | _ => false) = true
 
 -- Last declaration ill-typed MUST be rejected (guards against dropping trailing decls).
--- Kernel-checked witness (#54): `checkCharModules` rejects a kernel type error.
-example :
-    (match checkCharModules
+#guard
+    (match checkCoreCharModules
         (singleFile (modN ["LastBad"]) "module LastBad\ndef ok : Nat := zero\ndef bad : Nat := true")
         (modN ["LastBad"]) 32 with
+     | .error (.kernelError _ _ _ .typeMismatch) => true
+     | _ => false) = true
+
+private def oneModule (decls : List SDecl) : List SModule :=
+  [{ name := modN ["M"], imports := [], decls := decls }]
+
+-- Kernel-checked witness (#54): `checkSModules` rejects a kernel type error in the last declaration.
+example :
+    (match checkSModules (oneModule
+        [{ span := ⟨2, 1⟩, kind := .defDecl, name := "ok".toList, ty := .nat, body := some .zero },
+         { span := ⟨3, 1⟩, kind := .defDecl, name := "bad".toList, ty := .nat, body := some .true }]) 32 with
      | .error (.kernelError _ _ _ .typeMismatch) => true
      | _ => false) = true := by
   decide
 
 -- False path boundary in `.fj` source is rejected by the kernel.
--- Kernel-checked witness (#54): `checkCharModules` rejects a false path boundary.
-example :
-    (match checkCharModules
+#guard
+    (match checkCoreCharModules
         (singleFile (modN ["PathBad"]) "module PathBad\ntheorem bad : PathP (_. Nat) zero (succ zero) := <i> zero")
         (modN ["PathBad"]) 32 with
+     | .error (.kernelError _ _ _ .rightBoundaryMismatch) => true
+     | _ => false) = true
+
+-- Kernel-checked witness (#54): `checkSModules` rejects a false path boundary.
+example :
+    (match checkSModules (oneModule
+        [{ span := ⟨2, 1⟩, kind := .theoremDecl, name := "bad".toList,
+           ty := .pathP "_".toList .nat .zero (.succ .zero), body := some (.plam "i".toList .zero) }]) 32 with
      | .error (.kernelError _ _ _ .rightBoundaryMismatch) => true
      | _ => false) = true := by
   decide
 
 -- Fuel exhaustion in the kernel surfaces distinctly as `.kernelOutOfFuel`.
 #guard
-    (match checkCharModules
+    (match checkCoreCharModules
         (singleFile (modN ["FuelBad"]) "module FuelBad\ntheorem t : PathP (_. Nat) zero (succ zero) := <i> zero")
         (modN ["FuelBad"]) 0 with
      | .error (.kernelOutOfFuel _ _ _ .conv) => true
@@ -243,7 +259,7 @@ example :
 -- F2 front-end negative: uncovered `split` (`i = 0 \/ i = 1` in unrestricted `i`).
 set_option maxRecDepth 8192 in
 #guard
-    (match checkCharModules
+    (match checkCoreCharModules
         (singleFile (modN ["BadCover"])
           "module BadCover\ndef bad : PathP (_. Nat) zero zero := <i> split [i = 0 -> zero | i = 1 -> zero]")
         (modN ["BadCover"]) 32 with
@@ -253,7 +269,7 @@ set_option maxRecDepth 8192 in
 -- F2 front-end negative: incompatible overlapping `split` branches (`i = 0 /\ j = 0`).
 set_option maxRecDepth 8192 in
 #guard
-    (match checkCharModules
+    (match checkCoreCharModules
         (singleFile (modN ["BadOverlap"])
           "module BadOverlap\ndef bad : PathP (_. PathP (_. Nat) zero zero) (<i> zero) (<i> zero) :=\n\
            <i> <j> hcom Nat 0 1 [i = 0 \\/ j = 0 -> _. split [i = 0 -> zero | j = 0 -> succ zero]] zero")
@@ -264,7 +280,7 @@ set_option maxRecDepth 8192 in
 -- F2 front-end negative: mismatched `com` cap (`zero` vs `succ zero` under `i = 0`).
 set_option maxRecDepth 8192 in
 #guard
-    (match checkCharModules
+    (match checkCoreCharModules
         (singleFile (modN ["BadCap"])
           "module BadCap\ndef bad : PathP (_. Nat) zero zero :=\n\
            <i> hcom Nat 0 1 [i = 0 -> _. zero] (succ zero)")
@@ -274,7 +290,7 @@ set_option maxRecDepth 8192 in
 
 -- F2 front-end negative: `abort` in satisfiable (empty) face context.
 #guard
-    (match checkCharModules
+    (match checkCoreCharModules
         (singleFile (modN ["BadAbort"]) "module BadAbort\ndef bad : Nat := abort")
         (modN ["BadAbort"]) 32 with
      | .error (.kernelError _ _ _ .notInconsistent) => true
@@ -282,7 +298,7 @@ set_option maxRecDepth 8192 in
 
 -- F2 front-end negative: `fhcom` on non-discrete type (`Unit`).
 #guard
-    (match checkCharModules
+    (match checkCoreCharModules
         (singleFile (modN ["BadFhcom"])
           "module BadFhcom\ndef bad : Unit := fhcom Unit 0 1 [0 = 1 -> _. abort] tt")
         (modN ["BadFhcom"]) 32 with
@@ -295,6 +311,7 @@ namespace ExtractF1
 
 open Feijoa.Syntax
 open Feijoa.Frontend
+open Feijoa.CoreText
 open Feijoa.Extract
 
 private def modN (segs : List String) : ModName := segs.map String.toList
@@ -304,7 +321,7 @@ private def singleFile (m : ModName) (src : String) : ModName → Option (List C
 
 private def checkAndExtract (m : ModName) (src : String) (declId : DeclId) (fuel : Nat := 32) :
     Except ExtractErr ExportSig :=
-  match checkCharModules (singleFile m src) m 64 with
+  match checkCoreCharModules (singleFile m src) m 64 with
   | .error _ => .error (.unknownEntry declId)
   | .ok r =>
       match extractToIR fuel r.sig declId with
@@ -515,13 +532,14 @@ namespace ExtractF2
 
 open Feijoa.Syntax
 open Feijoa.Frontend
+open Feijoa.CoreText
 open Feijoa.Extract
 
 private def modN (segs : List String) : ModName := segs.map String.toList
 
 private def checkAndExtract (m : ModName) (src : String) (entry : DeclId)
     (extFuel : Nat := 64) : Except ExtractErr ExtractedProg :=
-  match checkCharModules (fun k => if k = m then some src.toList else none) m 64 with
+  match checkCoreCharModules (fun k => if k = m then some src.toList else none) m 64 with
   | .error _ => .error (.unknownEntry 9999)
   | .ok r => extractToIR extFuel r.sig entry
 
@@ -535,19 +553,35 @@ set_option maxRecDepth 8192 in
 
 -- Reject live `coe` along an abstract runtime universe path `p : PathP (_. U 0) (cNat 0) (cNat 0)`
 -- (rejected in both strict mode and `--lift-bool` mode).
--- Kernel-checked witness (#54): extraction rejects a live cubical operation.
 set_option maxRecDepth 8192 in
-example :
+#guard
     (match checkAndExtract (modN ["LiveCom"])
         "module LiveCom\ndef bad : Pi (p : PathP (_. U 0) (cNat 0) (cNat 0)) -> Pi (n : Nat) -> Nat := fun (p : PathP (_. U 0) (cNat 0) (cNat 0)) => fun (n : Nat) => coe (i. El (p @ i)) 0 1 n" 0 with
      | .error (.liveCubicalOp _) => true
-     | _ => false) = true := rfl
+     | _ => false) = true
+
+private def codePath : SExpr := .pathP "_".toList (.u 0) (.cNat 0) (.cNat 0)
+
+-- Kernel-checked witness (#54): extraction rejects the same live cubical operation.
+set_option maxRecDepth 8192 in
+example :
+    (match checkSModules [{ name := modN ["LiveCom"], imports := [], decls :=
+        [{ span := ⟨2, 1⟩, kind := .defDecl, name := "bad".toList
+           ty := .pi "p".toList codePath (.pi "n".toList .nat .nat)
+           body := some (.lam "p".toList codePath (.lam "n".toList .nat
+             (.coe "i".toList (.el (.papp (.var "p".toList) (.var "i".toList))) .zero .one
+               (.var "n".toList)))) }] }] 64 with
+     | .ok r =>
+         match extractToIR 64 r.sig 0 with
+         | .error (.liveCubicalOp _) => true
+         | _ => false
+     | .error _ => false) = true := rfl
 
 -- Reject live `coe` over a runtime `Bool`-branched universe path in strict mode (`liftBool = false`),
 -- and reject live `coe` over a runtime `Nat`-branched universe path even with `liftBool = true`.
 set_option maxRecDepth 8192 in
 #guard
-    (match checkCharModules
+    (match checkCoreCharModules
         (fun k => if k = modN ["DynBoolStrict"] then
           some "module DynBoolStrict\ndef bad : Pi (flag : Bool) -> Pi (n : Nat) -> Nat := fun (flag : Bool) => fun (n : Nat) => coe (i. El ((boolRec (_. PathP (_. U 0) (cNat 0) (cNat 0)) flag (<i> cNat 0) (<i> cNat 0)) @ i)) 0 1 n\n".toList
         else none) (modN ["DynBoolStrict"]) 64 with
@@ -559,7 +593,7 @@ set_option maxRecDepth 8192 in
 
 set_option maxRecDepth 8192 in
 #guard
-    (match checkCharModules
+    (match checkCoreCharModules
         (fun k => if k = modN ["DynNatLift"] then
           some "module DynNatLift\ndef bad : Pi (k : Nat) -> Pi (n : Nat) -> Nat := fun (k : Nat) => fun (n : Nat) => coe (i. El ((natRec (_. PathP (_. U 0) (cNat 0) (cNat 0)) (<i> cNat 0) (_ _. <i> cNat 0) k) @ i)) 0 1 n\n".toList
         else none) (modN ["DynNatLift"]) 64 with
@@ -592,7 +626,7 @@ example (fuel : Nat) :
 
 -- Finding 2 (`Conditional.witness`): an axiom appearing only inside an erased `PathP` field
 -- appears in `Conditional.witness`'s checked assumption ledger `[0]` (while `Conditional.clean`
--- has `[]`), so `Feijoa.CLI.extractFromFiles` rejects it by default (`ENTRY_HAS_ASSUMPTIONS`,
+-- has `[]`), so `feijoa extract` rejects it by default (`ENTRY_HAS_ASSUMPTIONS`,
 -- exercised end-to-end in `tests/extraction.sh`).
 private def condCharSrc : List Char :=
   String.toList
@@ -606,7 +640,7 @@ private def condCharFiles : Feijoa.Frontend.ModName → Option (List Char) := fu
 
 set_option maxRecDepth 8192 in
 #guard
-    (match Feijoa.Frontend.checkCharModules condCharFiles ["Conditional".toList] 64 with
+    (match Feijoa.CoreText.checkCoreCharModules condCharFiles ["Conditional".toList] 64 with
      | .ok r => r.decls.map (fun d => (d.source.name, d.assumptions))
      | .error _ => []) =
       [("premise".toList, [0]), ("witness".toList, [0]), ("clean".toList, [])]
@@ -750,10 +784,10 @@ example :
      | .outOfFuel _ => true
      | _ => false) = true
 
--- 9. `F3` `V1` Frontend + Kernel end-to-end negative checks (`checkCharModules`).
+-- 9. `F3` `V1` Frontend + Kernel end-to-end negative checks (`checkCoreCharModules`).
 private def f3FrontCheck (mod : String) (src : String) :
     Except Feijoa.Frontend.FrontErr Feijoa.Frontend.CheckCharReport :=
-  Feijoa.Frontend.checkCharModules
+  Feijoa.CoreText.checkCoreCharModules
     (fun m => if m = [mod.toList] then some src.toList else none)
     [mod.toList] 32
 
@@ -851,7 +885,7 @@ example :Feijoa.Extract.decodeJsonChars (.list .nat) "[] extra".toList = .error 
 -- 7. `M4.2` `V1` Frontend + Kernel negative checks for `List` / `listRec` / `cList`.
 private def listFrontCheck (mod : String) (src : String) :
     Except Feijoa.Frontend.FrontErr Feijoa.Frontend.CheckCharReport :=
-  Feijoa.Frontend.checkCharModules
+  Feijoa.CoreText.checkCoreCharModules
     (fun m => if m = [mod.toList] then some src.toList else none)
     [mod.toList] 32
 
@@ -924,7 +958,7 @@ private def badS1DimSrc : String :=
 
 set_option maxRecDepth 4096 in
 #guard
-    (match Feijoa.Frontend.checkCharModules
+    (match Feijoa.CoreText.checkCoreCharModules
         (fun m => if m = ["BadS1Dim".toList] then some badS1DimSrc.toList else none)
         ["BadS1Dim".toList] 32 with
      | .error (.inModule m (.unknownDimVar _ _)) => m == ["BadS1Dim".toList]
@@ -937,7 +971,7 @@ private def badS1PosSrc : String :=
 
 set_option maxRecDepth 4096 in
 #guard
-    (match Feijoa.Frontend.checkCharModules
+    (match Feijoa.CoreText.checkCoreCharModules
         (fun m => if m = ["BadS1Pos".toList] then some badS1PosSrc.toList else none)
         ["BadS1Pos".toList] 32 with
      | .error (.inModule m (.expectedType _)) => m == ["BadS1Pos".toList]

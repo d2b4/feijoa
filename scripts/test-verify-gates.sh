@@ -148,9 +148,9 @@ with tempfile.TemporaryDirectory() as tmp:
         expect_fail(run_gate4(troot, make_audit_out()),
                     f"Main.lean calls entry point '{sibling}' with no theorem in PRODUCTION_ENTRY_THEOREMS",
                     f"unpinned extract --run sibling {sibling}")
-    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesWithHintsStrict\n")
-    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'checkV2FilesWithHintsStrict'",
-                "verified cached check calls a hinted checker (#154, #225)")
+    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := V2.checkV2CharModulesWithHintsStrict\n")
+    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",
+                "the command line calls a hinted checker (#154, #225)")
     (troot / "Main.lean").write_text(orig_main + '\ndef planted (f : String) := (f == "--x", V2.checkV2CharModulesWithHintsStrict)\n')
     expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",
                 "hinted Char-level checker after a string holding --")
@@ -171,10 +171,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 2c. Gate [4/7] negative: the pin for a production or LSP entry point is removed from the audit file
     orig_audit0 = (troot / "Feijoa/Audit.lean").read_text()
-    assert "Feijoa.CLI.checkV2FilesTrusted files" in orig_audit0
+    assert "Feijoa.CLI.checkV2Files files" in orig_audit0
     (troot / "Feijoa/Audit.lean").write_text(
-        orig_audit0.replace("Feijoa.CLI.checkV2FilesTrusted files", "Feijoa.CLI.somethingElse files"))
-    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkV2FilesTrusted",
+        orig_audit0.replace("Feijoa.CLI.checkV2Files files", "Feijoa.CLI.somethingElse files"))
+    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkV2Files",
                 "production entry point without its own pin")
     assert "Feijoa.LSP.analyzeDocument disk" in orig_audit0
     (troot / "Feijoa/Audit.lean").write_text(
@@ -182,10 +182,10 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.LSP.analyzeDocument",
                 "LSP entry point without its own pin")
     # Every pin stating a property of `runExtracted` goes: the generic `runExtracted_ok` pin and the
-    # two composed with the extraction theorems (issue #386). `\b` keeps `runExtracted_ok` and the
-    # composed theorems' own names, which do not state a property of the function.
+    # one composed with the extraction theorem (issue #386). `\b` keeps `runExtracted_ok` and the
+    # composed theorem's own name, which do not state a property of the function.
     run_re = re.compile(r"Feijoa\.CLI\.runExtracted\b")
-    assert len(run_re.findall(orig_audit0)) >= 3
+    assert len(run_re.findall(orig_audit0)) >= 2
     (troot / "Feijoa/Audit.lean").write_text(run_re.sub("Feijoa.CLI.somethingElse", orig_audit0))
     expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.runExtracted",
                 "extract --run entry point without its own pin")
@@ -273,17 +273,6 @@ with tempfile.TemporaryDirectory() as tmp:
         "theorem ok'' : 0 = 0 := rfl\n"
     )
     expect_ok(run_gate5(troot), "Gate 5 baseline")
-
-    # 6b. Gate [5/7] negative: a verdict script (library gate, agent tools) that passes the
-    #     trust-cache flag would report a cached result as checked (issue #57).
-    for rel in ("scripts/verify_lib.py", "tools/feijoa-mcp.py"):
-        planted = troot / rel
-        planted.parent.mkdir(parents=True, exist_ok=True)
-        planted.write_text('cmd = ["feijoa", "check", "--cache-dir", d, "--trust' + '-cache", f]\n')
-        expect_fail(run_gate5(troot), "verdict script mentions", f"trust-cache flag in {rel}")
-        planted.write_text('cmd = ["feijoa", "check", "--cache-dir", d, f]\n')
-        expect_ok(run_gate5(troot), f"{rel} without the trust-cache flag")
-        planted.unlink()
 
     # 7. Gate [5/7] negative: every banned keyword / compiler escape hatch
     bad_snippets = [
@@ -810,6 +799,27 @@ with tempfile.TemporaryDirectory() as tmp:
     CHECKS[0] += 1
     assert r_sh.returncode != 0 and "unexpected end of file" in r_sh.stderr, \
         f"Gate 7 bash -n failed to reject shell syntax error (rc={r_sh.returncode}): {r_sh.stderr}"
+
+    # 11c. The gate's own loop reads every script, not only the first: it passes on good scripts, and
+    # rejects a syntax error in the last script of each directory it names.
+    sh_loop = re.search(r"^for f in scripts/\*\.sh .*?^done$", verify_src, flags=re.M | re.S)
+    assert sh_loop, "scripts/verify.sh no longer has the loop that syntax-checks shell scripts"
+    shroot = troot / "sh_loop"
+    sh_files = ["scripts/a.sh", "scripts/b.sh", "tests/a.sh", "tests/b.sh", "bazel/a.sh", "bazel/b.sh", "bazel/lake/lake"]
+    for name in sh_files:
+        (shroot / name).parent.mkdir(parents=True, exist_ok=True)
+        (shroot / name).write_text("true\n")
+    for broken in [None, "scripts/b.sh", "tests/b.sh", "bazel/b.sh", "bazel/lake/lake"]:
+        if broken:
+            (shroot / broken).write_text("if true; then\n")
+        r_loop = subprocess.run(["bash", "-e", "-c", sh_loop.group(0)], cwd=shroot, capture_output=True, text=True)
+        CHECKS[0] += 1
+        if broken:
+            assert r_loop.returncode != 0 and r_loop.stderr.startswith(f"{broken}: "), \
+                f"Gate 7 did not reject the syntax error in {broken} (rc={r_loop.returncode}): {r_loop.stderr}"
+            (shroot / broken).write_text("true\n")
+        else:
+            assert r_loop.returncode == 0, f"Gate 7 rejected good shell scripts: {r_loop.stderr}"
 
 # 12. Feijoa/Audit.lean's rfl check (issue #387), run as committed on fixtures in core Lean. Each
 # block below is the committed check with its name list replaced: the positive names must be logged

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible Feijoa (F1-F5c, V1/V2/V3) benchmark harness.
+# Reproducible Feijoa (F1-F5c) benchmark harness.
 # Usage:
 #   bash scripts/bench.sh                # default: WARMUP=1 RUNS=5 HOT_ITERS=20000000
 #   RUNS=15 HOT_ITERS=50000000 bash scripts/bench.sh
@@ -56,7 +56,6 @@ echo ""
 python3 - "$WARMUP" "$RUNS" "$HOT_ITERS" "$toolchain" "$scratch" "$feijoa_bin" <<'PY'
 import json
 import os
-import shutil
 import statistics
 import subprocess
 import sys
@@ -90,7 +89,7 @@ def bench_cmd(cmd, cwd=None, env=None):
         last_out = r.stdout
     return statistics.median(times), min(times), max(times), last_out
 
-print("==> 1. Compiled CLI `feijoa check --json` (V2 default vs. --v1-strict overhead: median ms)")
+print("==> 1. Compiled CLI `feijoa check --json` (median ms)")
 examples = [
     "examples/NatAdd.fj",
     "examples/Funext.fj",
@@ -102,48 +101,34 @@ examples = [
     "examples/BinNat.fj",
     "examples/Circle.fj",
 ]
-print(f"  {'File':<25} {'Mods':>4} {'Decls':>5} {'V1-strict (ms)':>15} {'V2 (ms)':>10} {'Ratio':>8}")
+print(f"  {'File':<25} {'Mods':>4} {'Decls':>5} {'Median (ms)':>12}")
 for ex in examples:
-    med1, _, _, out1 = bench_cmd([feijoa, "check", "--v1-strict", "--json", ex])
-    med2, _, _, out2 = bench_cmd([feijoa, "check", "--json", ex])
-    d1 = json.loads(out1.decode("utf-8"))
-    d2 = json.loads(out2.decode("utf-8"))
-    assert d1["status"] == "ok" and d2["status"] == "ok", (d1, d2)
-    assert len(d1["declarations"]) == len(d2["declarations"]), (ex, d1, d2)
-    assert all(decl["assumptions"] == [] for decl in d2["declarations"]), d2
-    ratio = med2 / med1 if med1 > 0 else 0.0
-    print(f"  {ex:<25} {len(d2['modules']):>4} {len(d2['declarations']):>5} {med1:>15.2f} {med2:>10.2f} {ratio:>7.3f}x")
+    med, _, _, out = bench_cmd([feijoa, "check", "--json", ex])
+    d = json.loads(out.decode("utf-8"))
+    assert d["status"] == "ok", d
+    assert all(decl["assumptions"] == [] for decl in d["declarations"]), d
+    print(f"  {ex:<25} {len(d['modules']):>4} {len(d['declarations']):>5} {med:>12.2f}")
 
-print("\n==> 1b. V2 Flagship Library (`examples/v2/` + `lib/Foundations/`, 10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id) & --emit-v1 -> --v1-strict")
-v2_dir = os.path.join(scratch, "v2_emitted")
-os.makedirs(v2_dir, exist_ok=True)
+print("\n==> 1b. V2 Flagship Library (`examples/v2/` + `lib/Foundations/`, 10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id)")
 v2_examples = [
-    ("lib/Foundations/Prelude.fj", "Prelude.fj"),
-    ("examples/v2/NatList.fj", "NatList.fj"),
-    ("examples/v2/LoopSpace.fj", "LoopSpace.fj"),
-    ("examples/v2/Suspension.fj", "Suspension.fj"),
-    ("examples/v2/Truncation.fj", "Truncation.fj"),
-    ("examples/v2/UniversePoly.fj", "UniversePoly.fj"),
-    ("examples/v2/Identity.fj", "Identity.fj"),
-    ("lib/Foundations/Equiv.fj", "Equiv.fj"),
-    ("examples/v2/Hedberg.fj", "Hedberg.fj"),
-    ("examples/v2/Hopf.fj", "Hopf.fj"),
+    "lib/Foundations/Prelude.fj",
+    "examples/v2/NatList.fj",
+    "examples/v2/LoopSpace.fj",
+    "examples/v2/Suspension.fj",
+    "examples/v2/Truncation.fj",
+    "examples/v2/UniversePoly.fj",
+    "examples/v2/Identity.fj",
+    "lib/Foundations/Equiv.fj",
+    "examples/v2/Hedberg.fj",
+    "examples/v2/Hopf.fj",
 ]
-print(f"  {'V2 File':<28} {'Mods':>4} {'Decls':>5} {'V2 med (ms)':>12} {'Emit->V1 (ms)':>14} {'V2/V1':>8}")
-for v2_src, emit_name in v2_examples:
+print(f"  {'V2 File':<28} {'Mods':>4} {'Decls':>5} {'Median (ms)':>12}")
+for v2_src in v2_examples:
     med_v2, _, _, out_v2 = bench_cmd([feijoa, "check", "--json", "--root", "lib", v2_src])
     d_v2 = json.loads(out_v2.decode("utf-8"))
     assert d_v2["status"] == "ok", d_v2
     assert all(decl["assumptions"] == [] for decl in d_v2["declarations"]), d_v2
-    r_emit = subprocess.run([feijoa, "check", "--emit-v1", "--root", "lib", v2_src], capture_output=True, check=True)
-    emit_path = os.path.join(v2_dir, emit_name)
-    with open(emit_path, "wb") as f:
-        f.write(r_emit.stdout)
-    med_v1, _, _, out_v1 = bench_cmd([feijoa, "check", "--v1-strict", "--json", "--root", v2_dir, emit_path])
-    d_v1 = json.loads(out_v1.decode("utf-8"))
-    assert d_v1["status"] == "ok" and len(d_v1["declarations"]) == len(d_v2["declarations"]), (v2_src, d_v1, d_v2)
-    r_v2v1 = med_v2 / med_v1 if med_v1 > 0 else 0.0
-    print(f"  {v2_src:<28} {len(d_v2['modules']):>4} {len(d_v2['declarations']):>5} {med_v2:>12.2f} {med_v1:>14.2f} {r_v2v1:>7.3f}x")
+    print(f"  {v2_src:<28} {len(d_v2['modules']):>4} {len(d_v2['declarations']):>5} {med_v2:>12.2f}")
 
 print("\n==> 2. Standalone zero-import native C extraction & execution (elapsed ms: median, min-max)")
 list_20k = json.dumps([list(range(20000))])
@@ -271,37 +256,8 @@ print(f"  notBool (direct):   median {dir_med:.3f} ns/call (range {min(direct_ns
 print(f"  negByUA (via ua):   median {ua_med:.3f} ns/call (range {min(ua_ns):.3f}-{max(ua_ns):.3f})")
 print(f"  ratio (ua/direct):  {ratio:.3f}x")
 
-print("\n==> 4. V3 Revalidated `.fjc` Disk Cache & Incremental `feijoa lsp` Tail-Edit Latency")
-print("  4a. Batch `feijoa check --cache-dir` (cold populate vs. warm run, which since 2026-12-04 re-checks the sources: median ms)")
-print(f"  {'V2 File':<28} {'Cold (ms)':>11} {'Warm .fjc (ms)':>15} {'Speedup':>9}")
-for v2_src in ["examples/v2/LoopSpace.fj", "examples/v2/Identity.fj"]:
-    tag = os.path.splitext(os.path.basename(v2_src))[0]
-    cold_times, warm_times = [], []
-    # Warmup once
-    cdir_w = os.path.join(scratch, f"cache_warm_{tag}")
-    os.makedirs(cdir_w, exist_ok=True)
-    subprocess.run([feijoa, "check", "--json", "--root", "lib", "--cache-dir", cdir_w, v2_src], capture_output=True, check=True)
-    subprocess.run([feijoa, "check", "--json", "--root", "lib", "--cache-dir", cdir_w, "--strict-cache", v2_src], capture_output=True, check=True)
-    for r_idx in range(runs):
-        cdir = os.path.join(scratch, f"cache_{tag}_{r_idx}")
-        os.makedirs(cdir, exist_ok=True)
-        # Seed the checker-identity memo: hashing the binary is paid once per build, not per
-        # cold populate, so it is left out of the cold timing (issue #57).
-        shutil.copytree(os.path.join(cdir_w, "checkers"), os.path.join(cdir, "checkers"), dirs_exist_ok=True)
-        t0 = time.perf_counter()
-        rc0 = subprocess.run([feijoa, "check", "--json", "--root", "lib", "--cache-dir", cdir, v2_src], capture_output=True)
-        cold_times.append((time.perf_counter() - t0) * 1000.0)
-        assert rc0.returncode == 0, rc0.stderr.decode(errors="replace")
-        t1 = time.perf_counter()
-        rc1 = subprocess.run([feijoa, "check", "--json", "--root", "lib", "--cache-dir", cdir, "--strict-cache", v2_src], capture_output=True)
-        warm_times.append((time.perf_counter() - t1) * 1000.0)
-        assert rc1.returncode == 0, rc1.stderr.decode(errors="replace")
-    c_med = statistics.median(cold_times)
-    w_med = statistics.median(warm_times)
-    sp = c_med / w_med if w_med > 0 else 0.0
-    print(f"  {v2_src:<28} {c_med:>11.2f} {w_med:>15.2f} {sp:>8.2f}x")
-
-print("\n  4b. Stdio `feijoa lsp` Incremental Tail-Edit Latency (didOpen cold vs. tail didChange: median ms)")
+print("\n==> 4. Incremental `feijoa lsp` Tail-Edit Latency")
+print("  (didOpen cold vs. tail didChange: median ms)")
 print(f"  {'V2 File':<28} {'Open (ms)':>11} {'Tail Edit (ms)':>15} {'Speedup':>9} {'Reused':>12}")
 
 def lsp_send(proc, obj):
@@ -485,30 +441,8 @@ def concat_pp_p.{u} {A : U u} {x y z w : A} (p : Id A x y) (q : Id A y z) (r : I
      p) z q w r
 """)
 pp_v2_med, pp_v2_min, _, _ = bench_cmd([feijoa, "check", pp_path])
-r_emit = subprocess.run([feijoa, "check", "--emit-v1", pp_path], capture_output=True, check=True)
-pp_v1 = f"{scratch}/PP.v1.fj"
-open(pp_v1, "wb").write(r_emit.stdout)
-pp_v1_med, pp_v1_min, _, _ = bench_cmd([feijoa, "check", "--v1-strict", pp_v1])
-print(f"  Probe/PP.fj (2-path concat_pp_p)        V2: {pp_v2_med:>7.1f} (best {pp_v2_min:>5.1f}) ms   V1-strict: {pp_v1_med:>7.1f} (best {pp_v1_min:>5.1f}) ms")
+print(f"  Probe/PP.fj (2-path concat_pp_p)        {pp_v2_med:>7.1f} (best {pp_v2_min:>5.1f}) ms")
 
 eh_v2_med, eh_v2_min, _, _ = bench_cmd([feijoa, "check", "--root", "lib", "lib/SyntheticHomotopy/EckmannHiltonSquares.fj"])
-eh_v1_root = os.path.join(scratch, "eh_v1")
-os.makedirs(os.path.join(eh_v1_root, "Foundations"), exist_ok=True)
-os.makedirs(os.path.join(eh_v1_root, "SyntheticHomotopy"), exist_ok=True)
-for mod_name, src_path, dst_path in [
-    ("Foundations.Identity", "lib/Foundations/Identity.fj", os.path.join(eh_v1_root, "Foundations", "Identity.fj")),
-    ("SyntheticHomotopy.EckmannHiltonSquares", "lib/SyntheticHomotopy/EckmannHiltonSquares.fj",
-     os.path.join(eh_v1_root, "SyntheticHomotopy", "EckmannHiltonSquares.fj")),
-]:
-    em = subprocess.run([feijoa, "check", "--root", "lib", "--emit-v1", src_path],
-                        capture_output=True, text=True, check=True)
-    marker = f"module {mod_name}\n"
-    idx = em.stdout.rfind(marker)
-    assert idx >= 0, f"missing {marker} in --emit-v1 output"
-    open(dst_path, "w").write(em.stdout[idx:])
-eh_v1_med, eh_v1_min, _, _ = bench_cmd([
-    feijoa, "check", "--v1-strict", "--root", eh_v1_root,
-    os.path.join(eh_v1_root, "SyntheticHomotopy", "EckmannHiltonSquares.fj"),
-])
-print(f"  EckmannHiltonSquares.fj (34 decls)      V2: {eh_v2_med:>7.1f} (best {eh_v2_min:>5.1f}) ms   V1-strict: {eh_v1_med:>7.1f} (best {eh_v1_min:>5.1f}) ms")
+print(f"  EckmannHiltonSquares.fj (34 decls)      {eh_v2_med:>7.1f} (best {eh_v2_min:>5.1f}) ms")
 PY

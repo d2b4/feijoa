@@ -34,7 +34,7 @@ On a 4-core cloud container with Lean 4.36.0, one run each unless noted. The exa
 - **Under Bazel 9.4.0's sandbox,** with files in Lean's memory format: elaborating 111 modules took 37 s, and rechecking each with its imports 27 s. A second workspace with the same disk cache took 8 s. After a proof edit in `Foundations.Logic`, one module was elaborated again, but 73 checks ran again in 35 s, because each check included its imports. Building again from nothing gave no different file.
 - **Imports without proofs.** All 111 modules passed the kernel when the theorems and opaque definitions of their imports, 1,355 of 2,690 declarations, were reduced to statements.
 - **Interfaces without proofs.** Each library module was elaborated twice, once as it is and once with every theorem and opaque definition turned into an axiom. The names, universe parameters, types, argument kinds and `def` bodies were compared. 84 of 85 were the same. `Foundations.Equiv` failed with an unsolved argument in `sym_refl`, and its time counts only up to there. Total work was 53.5 s as it is and 8.1 s without proofs. The longest chains, added up from the times per module, were 32.7 s and 3.6 s. With interfaces first and proofs after them, the longest chain would be 9.3 s, ending in `Numbers.CutsAdd`.
-- **Replay:** not retained. The commands of [`feijoa elaborate`](../design/object-files.md#bazel) will replace these prototypes, and their entry will say how to measure them.
+- **Replay:** not retained. The commands of [`feijoa elaborate`](../design/object-files.md#bazel) will replace these prototypes.
 
 ## A draft proof about joining modules
 

@@ -115,7 +115,7 @@ run_cmds_parallel() {
 }
 # EXTRACTION_SLICE_PREAMBLE_END
 
-echo "  -> Checking all checked V1 example modules via feijoa check"
+echo "  -> Checking the explicit example modules via feijoa check"
 "$feijoa_bin" check examples/NatAdd.fj
 "$feijoa_bin" check --json examples/NatAdd.fj | python3 -c '
 import json, sys
@@ -226,7 +226,7 @@ for path, code, decl, line, col in expected:
     assert d["span"]["line"] == line and d["span"]["col"] == col, d
 PY
 
-echo "  -> Verifying F3 V1 front-end syntax, positive check, and negative CLI diagnostics"
+echo "  -> Verifying F3 explicit syntax, positive check, and negative CLI diagnostics"
 cat > "$scratch/F3Smoke.fj" <<'FJ'
 module Examples.F3Smoke
 def ty0 : U 0 := cPi (x : cBool 0) -> cNat 0
@@ -302,7 +302,7 @@ for path, code, decl, line, col in expected:
     assert d["span"]["line"] == line and d["span"]["col"] == col, d
 PY
 
-echo "  -> Verifying F4 S1 V1 negative CLI diagnostic (PATH_BOUNDARY_MISMATCH)"
+echo "  -> Verifying F4 S1 negative CLI diagnostic (PATH_BOUNDARY_MISMATCH)"
 cat > "$scratch/BadS1Bdry.fj" <<'FJ'
 module Examples.BadS1Bdry
 def bad : Nat := s1Rec (_. Nat) zero (_. succ zero) base
@@ -647,7 +647,6 @@ run_parity extracted_reverse_nat "" examples/List.fj Examples.ListOps.reverseNat
 run_parity extracted_reverse_nat "" examples/List.fj Examples.ListOps.reverseNat '[[]]'
 run_parity extracted_flatten_nat "" examples/List.fj Examples.ListOps.flattenNat '[[[1, 2], [], [3, 4, 5]]]'
 run_parity extracted_wind_loop2 "" examples/Circle.fj Examples.Circle.windLoop2 '[]'
-run_parity extracted_wind_loop2 "--v1-strict" examples/Circle.fj Examples.Circle.windLoop2 '[]'
 run_parity extracted_wind_choice "" examples/Circle.fj Examples.Circle.windChoice '[false]'
 run_parity extracted_wind_inv_loop "" examples/Circle.fj Examples.Circle.windInvLoop '[]'
 # `--run -` reads the arguments from stdin, as the native binary does without an argument; a
@@ -841,13 +840,10 @@ assert d_cln["status"] == "ok" and d_cln["assumptions"] == [], d_cln
 PY
 # `--run` under --allow-erased-assumptions names the assumptions on stderr, as the Lean header and
 # the JSON report above do, and leaves stdout unchanged; an entry without assumptions warns nothing.
-for pipeline in "" "--v1-strict"; do
-  # shellcheck disable=SC2086
-  [[ "$(run_rc extract $pipeline --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --run '[]')" == 0 ]] \
-    && [[ "$(cat "$scratch/run_rc.out")" == 0 ]] \
-    && grep -F 'ERASED_ASSUMPTIONS' "$scratch/run_rc.err" | grep -F 'Conditional.premise' > /dev/null \
-    || { echo "ERROR: --run $pipeline --allow-erased-assumptions on Conditional.witness must print 0 and name Conditional.premise in an ERASED_ASSUMPTIONS warning" >&2; exit 1; }
-done
+[[ "$(run_rc extract --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --run '[]')" == 0 ]] \
+  && [[ "$(cat "$scratch/run_rc.out")" == 0 ]] \
+  && grep -F 'ERASED_ASSUMPTIONS' "$scratch/run_rc.err" | grep -F 'Conditional.premise' > /dev/null \
+  || { echo "ERROR: --run --allow-erased-assumptions on Conditional.witness must print 0 and name Conditional.premise in an ERASED_ASSUMPTIONS warning" >&2; exit 1; }
 [[ "$(run_rc extract --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.clean --run '[]')" == 0 && ! -s "$scratch/run_rc.err" ]] \
   || { echo "ERROR: --run --allow-erased-assumptions on Conditional.clean must print nothing on stderr" >&2; exit 1; }
 
@@ -988,11 +984,7 @@ PY
   fi
 )
 
-echo "  -> Testing V2 validated front end, --v1-strict, --emit-v1 round-trip & V2 negatives (M5.1)"
-for ex in examples/NatAdd.fj examples/Funext.fj examples/NatClient.fj examples/Path.fj examples/NatPaths.fj examples/Univalence.fj examples/BinNat.fj examples/List.fj examples/Circle.fj; do
-  "$feijoa_bin" check --v1-strict "$ex" > /dev/null
-done
-
+echo "  -> Testing the validated front end, --emit-v1 & its negatives (M5.1)"
 cat > "$scratch/V2CliSmoke.fj" <<'FJ'
 module Examples.V2CliSmoke
 def addPair (p : Nat * Nat) : Nat := fst p
@@ -1009,14 +1001,10 @@ assert len(d["declarations"]) == 4, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
-"$feijoa_bin" check --emit-v1 "$scratch/V2CliSmoke.fj" > "$scratch/V2CliSmoke_emitted_v1.fj"
-"$feijoa_bin" check --v1-strict --json "$scratch/V2CliSmoke_emitted_v1.fj" | python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-assert d["status"] == "ok", d
-assert d["modules"] == ["Examples.V2CliSmoke"], d
-assert len(d["declarations"]) == 4, d
-'
+"$feijoa_bin" check --emit-v1 "$scratch/V2CliSmoke.fj" > "$scratch/V2CliSmoke_core.txt"
+grep -qx 'module Examples.V2CliSmoke' "$scratch/V2CliSmoke_core.txt"
+[[ "$(grep -cE '^(def|theorem) ' "$scratch/V2CliSmoke_core.txt")" == 4 ]] \
+  || { echo "ERROR: --emit-v1 must print the four declarations of V2CliSmoke" >&2; exit 1; }
 
 cat > "$scratch/V2BadTacticDef.fj" <<'FJ'
 module Examples.V2BadTacticDef
@@ -1027,26 +1015,21 @@ module Examples.V2BadHole
 def bad (n : Nat) : Nat := ?todo
 FJ
 set +e
-"$feijoa_bin" check --v1-strict --json "$scratch/V2CliSmoke.fj" 2> "$scratch/v1_rejects_v2.json" > /dev/null
-rc_v1_rej=$?
 "$feijoa_bin" check --json "$scratch/V2BadTacticDef.fj" 2> "$scratch/v2_tac_def.json" > /dev/null
 rc_v2_tac=$?
 "$feijoa_bin" check --json "$scratch/V2BadHole.fj" 2> "$scratch/v2_hole.json" > /dev/null
 rc_v2_hole=$?
 set -e
-if [[ "$rc_v1_rej" -ne 1 || "$rc_v2_tac" -ne 1 || "$rc_v2_hole" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for V2/V1-strict negative CLI checks, got $rc_v1_rej / $rc_v2_tac / $rc_v2_hole" >&2
+if [[ "$rc_v2_tac" -ne 1 || "$rc_v2_hole" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for negative CLI checks, got $rc_v2_tac / $rc_v2_hole" >&2
   exit 1
 fi
-python3 - "$scratch/v1_rejects_v2.json" "$scratch/v2_tac_def.json" "$scratch/v2_hole.json" <<'PY'
+python3 - "$scratch/v2_tac_def.json" "$scratch/v2_hole.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
-    d1 = json.load(f)
-assert d1["status"] == "error" and d1["stage"] == "parse", d1
-with open(sys.argv[2]) as f:
     d2 = json.load(f)
 assert d2["status"] == "error" and d2["stage"] == "elab" and d2["code"] == "TACTIC_IN_TRANSPARENT_DEF", d2
-with open(sys.argv[3]) as f:
+with open(sys.argv[2]) as f:
     d3 = json.load(f)
 assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "UNSOLVED_HOLE", d3
 PY
@@ -1381,10 +1364,6 @@ assert len(d["declarations"]) == 9, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
-mkdir -p "$scratch/v2m52_v1"
-"$feijoa_bin" check --root "$scratch/v2m52" --emit-v1 "$scratch/v2m52/Lib.fj" > "$scratch/v2m52_v1/Lib.fj"
-"$feijoa_bin" check --root "$scratch/v2m52" --emit-v1 "$scratch/v2m52/Client.fj" > "$scratch/v2m52_v1/Client.fj"
-"$feijoa_bin" check --v1-strict --root "$scratch/v2m52_v1" "$scratch/v2m52_v1/Client.fj" > /dev/null
 
 cat > "$scratch/V2BadScope.fj" <<'FJ'
 module V2BadScope
@@ -1461,8 +1440,8 @@ run_lean "$scratch/VerifyV2CertAdd.lean"
   --entry V2MatchExtract.certAdd --output "$scratch/ExtractedV2CertAdd.lean"
 "$feijoa_bin" extract "$scratch/V2MatchExtract.fj" \
   --entry V2MatchExtract.appendNat --output "$scratch/ExtractedV2AppendNat.lean"
-"$feijoa_bin" extract --v1-strict examples/NatAdd.fj \
-  --entry Examples.NatAdd.add --output "$scratch/ExtractedV1StrictAdd.lean"
+"$feijoa_bin" extract examples/NatAdd.fj \
+  --entry Examples.NatAdd.add --output "$scratch/ExtractedNatAdd.lean"
 (
   cd "$scratch"
   unset LEAN_PATH LEAN_SRC_PATH
@@ -1513,8 +1492,6 @@ theorem add_comm (m n : Nat) : add m n = add n m := by {
 }
 FJ
 "$feijoa_bin" check --goals "$scratch/V2Tactics.fj" > /dev/null
-"$feijoa_bin" check --emit-v1 "$scratch/V2Tactics.fj" > "$scratch/V2Tactics_v1.fj"
-"$feijoa_bin" check --v1-strict "$scratch/V2Tactics_v1.fj" > /dev/null
 
 cat > "$scratch/V2GoalsWip.fj" <<'FJ'
 module V2GoalsWip
@@ -1578,7 +1555,7 @@ if targets != ["El (V2GoalOrder.P zero)"]:
     sys.exit(f"ERROR: --goals after 'apply foo' should report one goal 'El (V2GoalOrder.P zero)', got {targets}")
 PY
 
-echo "  -> Testing flagship examples/v2/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
+echo "  -> Testing flagship examples/v2/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts) & native C extraction"
 for v2ex in lib/Foundations/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj lib/Foundations/Equiv.fj examples/v2/Hedberg.fj examples/v2/Hopf.fj examples/v2/Quotient.fj examples/v2/Pushout.fj; do
   "$feijoa_bin" check --root lib --json "$v2ex" > "$scratch/v2_ex.json"
   python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
@@ -1688,44 +1665,7 @@ if sys.argv[2].endswith("Pushout.fj"):
     assert "V2.Pushouts.uaS1Pushout" in names and "V2.Pushouts.certPushoutBit" in names, names
     assert "V2.Pushouts.certPushoutBit_spec" in names and "V2.Pushouts.openPushoutBit" in names, names
 PY
-  # Category 8: `--v1-strict` must reject V2-only source cleanly (exit 1)
-  set +e
-  "$feijoa_bin" check --root lib --v1-strict "$v2ex" > /dev/null 2>&1
-  rc_strict=$?
-  set -e
-  if [[ "$rc_strict" -ne 1 ]]; then
-    echo "ERROR: expected --v1-strict to reject $v2ex with exit 1, got $rc_strict" >&2
-    exit 1
-  fi
 done
-
-# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 12 `examples/v2/` modules
-mkdir -p "$scratch/v2_emitted"
-run_cmds_parallel \
-  "'$feijoa_bin' check --root lib --emit-v1 lib/Foundations/Prelude.fj > '$scratch/v2_emitted/Prelude.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/NatList.fj > '$scratch/v2_emitted/NatList.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/LoopSpace.fj > '$scratch/v2_emitted/LoopSpace.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Suspension.fj > '$scratch/v2_emitted/Suspension.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Truncation.fj > '$scratch/v2_emitted/Truncation.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/UniversePoly.fj > '$scratch/v2_emitted/UniversePoly.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Identity.fj > '$scratch/v2_emitted/Identity.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 lib/Foundations/Equiv.fj > '$scratch/v2_emitted/Equiv.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Hedberg.fj > '$scratch/v2_emitted/Hedberg.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Hopf.fj > '$scratch/v2_emitted/Hopf.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Quotient.fj > '$scratch/v2_emitted/Quotient.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Pushout.fj > '$scratch/v2_emitted/Pushout.fj'"
-run_cmds_parallel \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/NatList.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/LoopSpace.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Suspension.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Truncation.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/UniversePoly.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Identity.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Equiv.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Hedberg.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Hopf.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Quotient.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Pushout.fj' > /dev/null"
 
 # Certified `V2` extraction (`--verify` kernel rfl + standalone native C execution)
 run_cmds_parallel \
@@ -1986,7 +1926,7 @@ with open(sys.argv[4]) as f:
 assert d4["status"] == "error" and d4["stage"] == "kernel" and d4["code"] == "PATH_BOUNDARY_MISMATCH", d4
 PY
 
-# Negative `M6.9` `F5b` universe-polymorphism CLI diagnostics (V2 + V1-strict + polymorphic extraction rejection)
+# Negative `M6.9` `F5b` universe-polymorphism CLI diagnostics (and polymorphic extraction rejection)
 cat > "$scratch/BadUnsolvedLvl.fj" <<'FJ'
 module BadUnsolvedLvl
 def phantom.{u} : Bool := true
@@ -2010,38 +1950,29 @@ set +e
 rc_ul=$?
 "$feijoa_bin" check --json "$scratch/BadDupLvl.fj" 2> "$scratch/bad_dup_lvl_v2.json" > /dev/null
 rc_dl2=$?
-"$feijoa_bin" check --v1-strict --json "$scratch/BadDupLvl.fj" 2> "$scratch/bad_dup_lvl_v1.json" > /dev/null
-rc_dl1=$?
 "$feijoa_bin" check --json "$scratch/BadUnknownLvl.fj" 2> "$scratch/bad_unk_lvl_v2.json" > /dev/null
 rc_uk2=$?
-"$feijoa_bin" check --v1-strict --json "$scratch/BadUnknownLvl.fj" 2> "$scratch/bad_unk_lvl_v1.json" > /dev/null
-rc_uk1=$?
 "$feijoa_bin" check --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v2.json" > /dev/null
 rc_ar2=$?
-"$feijoa_bin" check --v1-strict --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v1.json" > /dev/null
-rc_ar1=$?
 "$feijoa_bin" extract --root lib --json lib/Foundations/Prelude.fj --entry Foundations.Prelude.liftOut --output "$scratch/unused_poly.lean" 2> "$scratch/bad_poly_ext.json" > /dev/null
 rc_pe=$?
 set -e
-if [[ "$rc_ul" -ne 1 || "$rc_dl2" -ne 1 || "$rc_dl1" -ne 1 || "$rc_uk2" -ne 1 || "$rc_uk1" -ne 1 || "$rc_ar2" -ne 1 || "$rc_ar1" -ne 1 || "$rc_pe" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for F5b negative CLI diagnostics, got $rc_ul / $rc_dl2 / $rc_dl1 / $rc_uk2 / $rc_uk1 / $rc_ar2 / $rc_ar1 / $rc_pe" >&2
+if [[ "$rc_ul" -ne 1 || "$rc_dl2" -ne 1 || "$rc_uk2" -ne 1 || "$rc_ar2" -ne 1 || "$rc_pe" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for F5b negative CLI diagnostics, got $rc_ul / $rc_dl2 / $rc_uk2 / $rc_ar2 / $rc_pe" >&2
   exit 1
 fi
 python3 - \
   "$scratch/bad_unsolved_lvl.json" \
-  "$scratch/bad_dup_lvl_v2.json" "$scratch/bad_dup_lvl_v1.json" \
-  "$scratch/bad_unk_lvl_v2.json" "$scratch/bad_unk_lvl_v1.json" \
-  "$scratch/bad_ar_lvl_v2.json" "$scratch/bad_ar_lvl_v1.json" \
+  "$scratch/bad_dup_lvl_v2.json" \
+  "$scratch/bad_unk_lvl_v2.json" \
+  "$scratch/bad_ar_lvl_v2.json" \
   "$scratch/bad_poly_ext.json" <<'PY'
 import json, sys
 expected = [
     ("elab", "UNSOLVED_LEVEL_META"),
     ("elab", "DUPLICATE_LEVEL_PARAM"),
-    ("resolve", "DUPLICATE_LEVEL_PARAM"),
     ("elab", "UNKNOWN_LEVEL_VAR"),
-    ("resolve", "UNKNOWN_LEVEL_VAR"),
     ("elab", "LEVEL_ARITY_MISMATCH"),
-    ("kernel", "LEVEL_ARITY_MISMATCH"),
     ("extract", "NON_DATA_EXPORT_TYPE"),
 ]
 for path, (stage, code) in zip(sys.argv[1:], expected):
@@ -2050,7 +1981,7 @@ for path, (stage, code) in zip(sys.argv[1:], expected):
     assert d["status"] == "error" and d["stage"] == stage and d["code"] == code, (path, stage, code, d)
 PY
 
-# Negative `M6.14` `F5c` Swan's `Id` CLI diagnostics (`NOT_ID` & `BAD_ID_CONSTANT`, V2 + V1-strict)
+# Negative `M6.14` `F5c` Swan's `Id` CLI diagnostics (`NOT_ID` & `BAD_ID_CONSTANT`)
 cat > "$scratch/BadNotId.fj" <<'FJ'
 module BadNotId
 def bad : Nat := idIn [0 = 0] (<i> zero)
@@ -2062,25 +1993,19 @@ FJ
 set +e
 "$feijoa_bin" check --json "$scratch/BadNotId.fj" 2> "$scratch/bad_not_id_v2.json" > /dev/null
 rc_ni2=$?
-"$feijoa_bin" check --v1-strict --json "$scratch/BadNotId.fj" 2> "$scratch/bad_not_id_v1.json" > /dev/null
-rc_ni1=$?
 "$feijoa_bin" check --json "$scratch/BadIdConst.fj" 2> "$scratch/bad_id_const_v2.json" > /dev/null
 rc_ic2=$?
-"$feijoa_bin" check --v1-strict --json "$scratch/BadIdConst.fj" 2> "$scratch/bad_id_const_v1.json" > /dev/null
-rc_ic1=$?
 set -e
-if [[ "$rc_ni2" -ne 1 || "$rc_ni1" -ne 1 || "$rc_ic2" -ne 1 || "$rc_ic1" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for F5c negative CLI diagnostics, got $rc_ni2 / $rc_ni1 / $rc_ic2 / $rc_ic1" >&2
+if [[ "$rc_ni2" -ne 1 || "$rc_ic2" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for F5c negative CLI diagnostics, got $rc_ni2 / $rc_ic2" >&2
   exit 1
 fi
 python3 - \
-  "$scratch/bad_not_id_v2.json" "$scratch/bad_not_id_v1.json" \
-  "$scratch/bad_id_const_v2.json" "$scratch/bad_id_const_v1.json" <<'PY'
+  "$scratch/bad_not_id_v2.json" \
+  "$scratch/bad_id_const_v2.json" <<'PY'
 import json, sys
 expected = [
     ("elab", "NOT_ID"),
-    ("kernel", "NOT_ID"),
-    ("kernel", "BAD_ID_CONSTANT"),
     ("kernel", "BAD_ID_CONSTANT"),
 ]
 for path, (stage, code) in zip(sys.argv[1:], expected):
@@ -2225,16 +2150,9 @@ for tc in \
   "bad_cmd|bogus-subcmd --json" \
   "emit_v1_json|check --emit-v1 --json examples/NatAdd.fj" \
   "emit_v1_goals|check --emit-v1 --goals --json examples/NatAdd.fj" \
-  "v1_strict_goals|check --v1-strict --goals --json examples/NatAdd.fj" \
-  "strict_cache_no_dir|check --strict-cache --json examples/NatAdd.fj" \
-  "cache_v1_strict|check --cache-dir /tmp --v1-strict --json examples/NatAdd.fj" \
-  "cache_goals|check --cache-dir /tmp --goals --json examples/NatAdd.fj" \
-  "cache_no_sub|cache --json" \
-  "cache_gc_no_dir|cache gc --json" \
-  "cache_gc_bad_age|cache gc --cache-dir /tmp --max-age-days soon --json" \
-  "cache_gc_bad_flag|cache gc --cache-dir /tmp --bogus --json" \
-  "trust_cache_no_dir|check --trust-cache --json examples/NatAdd.fj" \
-  "extract_trust_cache|extract --cache-dir /tmp --trust-cache --json examples/NatAdd.fj --entry NatAdd.add"
+  "removed_v1_strict|check --v1-strict --json examples/NatAdd.fj" \
+  "removed_cache_dir|check --cache-dir /tmp --json examples/NatAdd.fj" \
+  "removed_cache_gc|cache gc --json"
 do
   label="${tc%%|*}"
   cmd_args="${tc#*|}"
@@ -2298,343 +2216,6 @@ for name in ["LetOnce", "LetAnn", "LetTwice", "LetSynth", "LetPair"]:
         assert code != "TIMEOUT", f"{name}: depth-{n} let chain hit the time budget (exponential let elaboration?)"
     assert r.returncode == 0, (name, r.returncode, r.stderr)
     assert json.loads(r.stdout)["modules"] == ["Foundations.Prelude", name], r.stdout
-PY
-
-echo "  -> Testing M7.3/#57 content-addressed .fjc disk cache (SHA-256 keys, --strict-cache, tampering, invalidation, coexisting versions, cache gc)"
-python3 - "$feijoa_bin" "$scratch" <<'PY'
-import glob, hashlib, json, os, subprocess, sys, time
-
-feijoa, scratch = sys.argv[1], sys.argv[2]
-ws = os.path.join(scratch, "cache_ws")
-cdir = os.path.join(scratch, "cache_dir")
-os.makedirs(ws, exist_ok=True)
-LIB = "module CacheLib\ndef inc (n : Nat) : Nat := succ n\ntheorem inc_zero : inc zero = succ zero := <i> succ zero\n"
-CLI = ("module CacheCli\nimport CacheLib\ndef inc2 (n : Nat) : Nat := inc (inc n)\n"
-       "theorem inc2_zero : inc2 zero = succ (succ zero) := <i> succ (succ zero)\n")
-lib_f, cli_f = os.path.join(ws, "CacheLib.fj"), os.path.join(ws, "CacheCli.fj")
-def write(p, s): open(p, "w").write(s)
-write(lib_f, LIB); write(cli_f, CLI)
-
-def check(*extra, strict=False):
-    cmd = [feijoa, "check", "--json", "--cache-dir", cdir, "--root", ws] + (["--strict-cache"] if strict else []) + list(extra) + [cli_f]
-    return subprocess.run(cmd, capture_output=True, text=True)
-
-def objects():
-    out = {}
-    for p in glob.glob(os.path.join(cdir, "objects", "*", "*.fjc")):
-        out.setdefault(json.load(open(p))["moduleName"], []).append(p)
-    return out
-
-def sha(b): return hashlib.sha256(b).hexdigest()
-
-def payload_hash(a):
-    fields = {k: a[k] for k in ["schemaVersion", "mode", "moduleName", "fuel", "checkerId", "sourceHash",
-                                "imports", "key", "v1Source", "declarations"]}
-    return sha(json.dumps(fields, separators=(",", ":"), ensure_ascii=False).encode())
-
-def module_key(a):
-    lines = [f"schema={a['schemaVersion']}", f"mode={a['mode']}", f"fuel={a['fuel']}", f"checker={a['checkerId']}",
-             f"module={a['moduleName']}", f"source={a['sourceHash']}"] + [f"import={i['module']}:{i['key']}" for i in a["imports"]]
-    return sha("".join(l + "\n" for l in lines).encode())
-
-# 1. A cold check stores one object per module under its key, and an independent recomputation
-#    (hashlib) agrees with every recorded digest: source bytes, binary, key and payload.
-r = check(); assert r.returncode == 0, r.stderr
-cold = r.stdout
-objs = objects()
-assert sorted(objs) == ["CacheCli", "CacheLib"] and all(len(v) == 1 for v in objs.values()), objs
-binary_id = sha(open(feijoa, "rb").read())
-for mod, (p,) in objs.items():
-    a = json.load(open(p))
-    assert a["schemaVersion"] == "feijoa-cache-v2", a["schemaVersion"]
-    assert os.path.basename(p) == a["key"] + ".fjc" and os.path.basename(os.path.dirname(p)) == a["key"][:2], p
-    assert a["sourceHash"] == sha(open(os.path.join(ws, mod + ".fj"), "rb").read()), mod
-    assert a["checkerId"] == binary_id, (a["checkerId"], binary_id)
-    assert a["key"] == module_key(a), mod
-    assert a["payloadHash"] == payload_hash(a), mod
-assert json.load(open(objs["CacheCli"][0]))["imports"][0]["key"] == json.load(open(objs["CacheLib"][0]))["key"]
-memos = glob.glob(os.path.join(cdir, "checkers", "*.id"))
-assert len(memos) == 1 and open(memos[0]).read().strip() == binary_id, memos
-
-# 2. A warm --strict-cache check hits and reports exactly what the cold check did.
-r = check(strict=True); assert r.returncode == 0 and r.stdout == cold, (r.returncode, r.stderr)
-
-lib_obj = objects()["CacheLib"][0]
-pristine = open(lib_obj).read()
-FAKE = ("module CacheLib\n"
-        "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => zero\n"
-        "theorem inc_zero : PathP (_. Nat) (inc zero) zero := <i> zero\n")
-
-def tamper(recompute_payload):
-    a = json.loads(pristine)
-    a["v1Source"] = FAKE
-    if recompute_payload:
-        a["payloadHash"] = payload_hash(a)
-    json.dump(a, open(lib_obj, "w"), separators=(",", ":"), ensure_ascii=False)
-
-def expect_tampered(why):
-    r = check(strict=True)
-    assert r.returncode == 1, (why, r.returncode, r.stdout, r.stderr)
-    d = json.loads(r.stderr)
-    assert d["stage"] == "cache" and d["code"] == "CACHE_TAMPERED", (why, d)
-    return d
-
-# 3. A changed payload whose payload hash was not updated is caught by the integrity check...
-tamper(recompute_payload=False)
-d = expect_tampered("payload hash")
-assert "payload hash" in d["message"], d
-# ... and without --strict-cache the check heals: same report, object rewritten.
-r = check(); assert r.returncode == 0 and r.stdout == cold, r.stderr
-r = check(strict=True); assert r.returncode == 0, r.stderr
-
-# 4. A kernel-valid forgery with a recomputed payload hash passes the integrity check. The verified
-#    check reads no hints, so it checks the sources, and the object differs from what it verified
-#    (issues #154, #225).
-tamper(recompute_payload=True)
-d = expect_tampered("forged payload")
-assert "differs from the one this check verified" in d["message"], d
-r = check(); assert r.returncode == 0 and r.stdout == cold, r.stderr
-
-# 5. A malformed object is reported as CACHE_TAMPERED under --strict-cache, and heals cleanly
-#    under default --cache-dir.
-open(lib_obj, "w").write('{ "schemaVersion": "feijoa-cache-v2", broken')
-d = expect_tampered("malformed json")
-assert "JSON parse" in d["message"], d
-r = check(); assert r.returncode == 0 and r.stdout == cold, r.stderr
-r = check(strict=True); assert r.returncode == 0, r.stderr
-
-# 6. Editing CacheLib changes its key and, through the import key, CacheCli's. The new versions are
-#    stored next to the old ones, and going back to the old sources hits the old objects.
-old_keys = {m: json.load(open(p[0]))["key"] for m, p in objects().items()}
-write(lib_f, LIB.replace("succ n", "succ (succ n)").replace("inc zero = succ zero := <i> succ zero",
-      "inc zero = succ (succ zero) := <i> succ (succ zero)"))
-r = check(); assert r.returncode == 1, r  # CacheCli's theorem is now false
-write(cli_f, CLI.replace("succ (succ zero) := <i> succ (succ zero)",
-      "succ (succ (succ (succ zero))) := <i> succ (succ (succ (succ zero)))"))
-r = check(); assert r.returncode == 0, r.stderr
-objs = objects()
-assert all(len(objs[m]) == 2 for m in ("CacheLib", "CacheCli")), objs
-new_keys = {m: json.load(open(p))["key"] for m, ps in objs.items() for p in ps if json.load(open(p))["key"] != old_keys[m]}
-assert set(new_keys) == {"CacheLib", "CacheCli"}, new_keys
-write(lib_f, LIB); write(cli_f, CLI)
-r = check(strict=True); assert r.returncode == 0 and r.stdout == cold, r.stderr
-assert all(len(objects()[m]) == 2 for m in ("CacheLib", "CacheCli"))
-
-# 7. feijoa cache gc: objects, memos and temporaries (including stray .clock-* and .id.tmp-*)
-#    older than the limit go, recent ones stay, and version-1 files are removed. A hit rewrites an
-#    object more than a day old, so the age gc sees is the time since last use: of four objects
-#    all made 40 days old, the two the next check uses are kept. A check afterwards still succeeds.
-old = time.time() - 40 * 86400
-for ps in objects().values():
-    for p in ps:
-        os.utime(p, (old, old))
-before = {p: open(p).read() for ps in objects().values() for p in ps}
-r = check(strict=True); assert r.returncode == 0 and r.stdout == cold, r.stderr
-for ps in objects().values():
-    for p in ps:
-        used = json.load(open(p))["key"] in old_keys.values()
-        assert (os.path.getmtime(p) > old + 86400) == used, (p, used)
-        assert json.loads(open(p).read()) == json.loads(before[p]), p
-tmp = objs["CacheLib"][0] + ".tmp-999"
-clock_root = os.path.join(cdir, ".clock-999")
-clock_objs = os.path.join(cdir, "objects", ".clock-999")
-memo_tmp = os.path.join(cdir, "checkers", "deadbeef.id.tmp-999")
-for stale_tmp in (tmp, clock_root, clock_objs, memo_tmp):
-    open(stale_tmp, "w").write("partial")
-    os.utime(stale_tmp, (old, old))
-open(os.path.join(cdir, "CacheLib.fjc"), "w").write("{}")
-r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", cdir, "--max-age-days", "30", "--json"], capture_output=True, text=True)
-assert r.returncode == 0, r.stderr
-g = json.loads(r.stdout)
-assert (g["status"], g["removedObjects"], g["keptObjects"], g["removedTemporary"], g["removedLegacy"]) == ("ok", 2, 2, 4, 1), g
-assert sorted(json.load(open(p))["key"] for ps in objects().values() for p in ps) == sorted(old_keys.values())
-for stale_tmp in (tmp, clock_root, clock_objs, memo_tmp):
-    assert not os.path.exists(stale_tmp), stale_tmp
-assert not os.path.exists(os.path.join(cdir, "CacheLib.fjc"))
-assert all(os.listdir(d) for d in glob.glob(os.path.join(cdir, "objects", "*"))), "empty shard directory left behind"
-r = check(strict=True); assert r.returncode == 0 and r.stdout == cold, r.stderr
-r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", os.path.join(scratch, "no_such_cache")], capture_output=True, text=True)
-assert r.returncode == 0 and "removed 0 object(s), kept 0" in r.stdout, (r.stdout, r.stderr)
-# A regular file passed as --cache-dir fails with exit 2 (IO_ERROR), not silent ok.
-reg_file = os.path.join(scratch, "not_a_cache_dir")
-open(reg_file, "w").write("not a dir")
-r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", reg_file, "--json"], capture_output=True, text=True)
-assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
-d = json.loads(r.stderr)
-assert d["stage"] == "cli" and d["code"] == "IO_ERROR", d
-# --max-age-days 0 empties the store; the next check rebuilds it.
-r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", cdir, "--max-age-days", "0", "--json"], capture_output=True, text=True)
-g = json.loads(r.stdout)
-assert r.returncode == 0 and (g["removedObjects"], g["keptObjects"], g["removedCheckerMemos"]) == (2, 0, 1), g
-r = check(); assert r.returncode == 0 and r.stdout == cold and sorted(objects()) == ["CacheCli", "CacheLib"], r.stderr
-PY
-
-echo "  -> Testing #57 step 2 --trust-cache (trusted hits, labels, partial trust, error fallback, skipped checks, other binaries)"
-python3 - "$(pwd)/.lake/build/bin/feijoa" "$scratch" <<'PY'
-import glob, hashlib, json, os, shutil, subprocess, sys
-
-feijoa, scratch = sys.argv[1], sys.argv[2]
-ws = os.path.join(scratch, "trust_ws")
-cdir = os.path.join(scratch, "trust_cache")
-os.makedirs(ws, exist_ok=True)
-SRC = {
-    "TrustLib": "module TrustLib\ndef inc (n : Nat) : Nat := succ n\ntheorem inc_zero : inc zero = succ zero := <i> succ zero\n",
-    "TrustMid": "module TrustMid\nimport TrustLib\ndef inc2 (n : Nat) : Nat := inc (inc n)\n"
-                "theorem inc2_zero : inc2 zero = succ (succ zero) := <i> succ (succ zero)\n",
-    "TrustCli": "module TrustCli\nimport TrustMid\ndef inc4 (n : Nat) : Nat := inc2 (inc2 n)\n"
-                "theorem inc4_zero : inc4 zero = succ (succ (succ (succ zero))) := <i> succ (succ (succ (succ zero)))\n",
-}
-path = {m: os.path.join(ws, m + ".fj") for m in SRC}
-def write_all(extra=None):
-    for m, s in SRC.items():
-        open(path[m], "w").write(s + ((extra or {}).get(m, "")))
-write_all()
-
-def run(*extra, binary=feijoa, cache=True):
-    cmd = [binary, "check", "--json", "--root", ws] + (["--cache-dir", cdir] if cache else []) + list(extra) + [path["TrustCli"]]
-    return subprocess.run(cmd, capture_output=True, text=True)
-
-def verdict(r):
-    """The report without the trust label, for comparison with a verified run."""
-    d = json.loads(r.stdout)
-    d.pop("trustedModules", None)
-    return d
-
-def objects():
-    out = {}
-    for p in glob.glob(os.path.join(cdir, "objects", "*", "*.fjc")):
-        out.setdefault(json.load(open(p))["moduleName"], []).append(p)
-    return out
-
-def sha(b): return hashlib.sha256(b).hexdigest()
-
-def payload_hash(a):
-    fields = {k: a[k] for k in ["schemaVersion", "mode", "moduleName", "fuel", "checkerId", "sourceHash",
-                                "imports", "key", "v1Source", "declarations"]}
-    return sha(json.dumps(fields, separators=(",", ":"), ensure_ascii=False).encode())
-
-# 1. Populate the cache with a verified run; without --trust-cache the report has no trust field.
-r = run(); assert r.returncode == 0, r.stderr
-cold = r.stdout
-assert "trustedModules" not in json.loads(cold)
-uncached = run(cache=False); assert uncached.returncode == 0 and uncached.stdout == cold, uncached.stderr
-
-# 2. Everything hits: all three modules are trusted, and the report is the verified one plus the label.
-r = run("--trust-cache"); assert r.returncode == 0, r.stderr
-d = json.loads(r.stdout)
-assert d["trustedModules"] == ["TrustLib", "TrustMid", "TrustCli"], d["trustedModules"]
-assert verdict(r) == json.loads(cold)
-# Human output says how many modules were checked and marks every trusted declaration.
-h = subprocess.run([feijoa, "check", "--root", ws, "--cache-dir", cdir, "--trust-cache", path["TrustCli"]],
-                   capture_output=True, text=True)
-lines = h.stdout.splitlines()
-assert h.returncode == 0 and lines[0].startswith("ok: checked 0 of 3 module(s), 6 declaration(s); trusted from the cache"), lines[0]
-assert "(--trust-cache): TrustLib, TrustMid, TrustCli" in lines[0], lines[0]
-assert all(l.endswith("[trusted]") for l in lines[1:]) and len(lines) == 7, lines
-
-# 3. An edited root is checked against the trusted imports; the result equals a verified run.
-#    (Each such run stores the root's new object, so every edit below is a fresh one.)
-write_all({"TrustCli": "def trustExtra : Nat := zero\n"})
-r = run("--trust-cache"); assert r.returncode == 0, r.stderr
-assert json.loads(r.stdout)["trustedModules"] == ["TrustLib", "TrustMid"], r.stdout
-v = run(cache=False); assert v.returncode == 0 and verdict(r) == json.loads(v.stdout)
-write_all({"TrustCli": "def trustExtra2 : Nat := zero\n"})
-h = subprocess.run([feijoa, "check", "--root", ws, "--cache-dir", cdir, "--trust-cache", path["TrustCli"]],
-                   capture_output=True, text=True)
-assert h.returncode == 0 and h.stdout.startswith("ok: checked 1 of 3 module(s)"), h.stdout.splitlines()[0]
-assert sum(l.endswith("[trusted]") for l in h.stdout.splitlines()) == 4, h.stdout
-
-# 4. An edited import changes every key above it: nothing it reaches is trusted, the edited files
-#    are checked, and the next run trusts the objects that run wrote.
-write_all({"TrustLib": "def libExtra : Nat := zero\n"})
-r = run("--trust-cache"); assert r.returncode == 0, r.stderr
-assert json.loads(r.stdout)["trustedModules"] == [], r.stdout
-r = run("--trust-cache"); assert r.returncode == 0, r.stderr
-assert json.loads(r.stdout)["trustedModules"] == ["TrustLib", "TrustMid", "TrustCli"], r.stdout
-
-# 5. A rejection never rests on the cache: when the trusted run fails, the verified check decides,
-#    and its diagnostic is exactly the one a run without any cache gives.
-write_all({"TrustCli": "def trustBad : Nat := Nat\n"})
-r = run("--trust-cache")
-v = run(cache=False)
-assert r.returncode == 1 and v.returncode == 1 and r.stderr == v.stderr and r.stdout == "", (r.returncode, r.stderr, v.stderr)
-
-# 6. A different --fuel is a different key: nothing is trusted on the first run.
-write_all()
-r = run("--trust-cache", "--fuel", "2048"); assert r.returncode == 0, r.stderr
-assert json.loads(r.stdout)["trustedModules"] == [], r.stdout
-
-# 7. A different checker binary is a different key. A byte appended to a copy of the binary gives
-#    it another SHA-256; it trusts nothing at first, then only the objects it wrote itself.
-other = os.path.join(scratch, "feijoa-other")
-shutil.copyfile(feijoa, other)
-with open(other, "ab") as f:
-    f.write(b"\0")
-os.chmod(other, 0o755)
-r = run("--trust-cache", binary=other); assert r.returncode == 0, r.stderr
-assert json.loads(r.stdout)["trustedModules"] == [], r.stdout
-r = run("--trust-cache", binary=other); assert r.returncode == 0, r.stderr
-assert json.loads(r.stdout)["trustedModules"] == ["TrustLib", "TrustMid", "TrustCli"], r.stdout
-ids = {json.load(open(p))["checkerId"] for ps in objects().values() for p in ps}
-assert sha(open(other, "rb").read()) in ids and sha(open(feijoa, "rb").read()) in ids, ids
-r = run("--trust-cache"); assert r.returncode == 0 and len(json.loads(r.stdout)["trustedModules"]) == 3, r.stdout
-
-# 8. Trusted modules really are not re-checked. A TrustLib object edited (payload hash recomputed)
-#    to hold an ill-typed proof of `inc_zero` (`<i> zero` is not a path from `inc zero` to
-#    `succ zero`):
-#    - --trust-cache accepts it, so the `[trusted]` label is truthful;
-#    - the verified cached check still re-checks: it rejects the object under --strict-cache and
-#      heals it otherwise.
-#    (An edited object with a different number of declarations from the source fails the trusted
-#    run, and the verified check decides, as in step 9.)
-FAKE = ("module TrustLib\n"
-        "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n"
-        "theorem inc_zero : PathP (_. Nat) (inc zero) (succ zero) := <i> zero\n")
-binary_id = sha(open(feijoa, "rb").read())
-# The object for TrustLib's current source, this binary and the default fuel. Step 4 left an older
-# version and step 6 a --fuel 2048 one, and which a glob lists first depends on the key hashes.
-lib_src_hash = sha(open(path["TrustLib"], "rb").read())
-def is_current_lib(p):
-    a = json.load(open(p))
-    return a["checkerId"] == binary_id and a["sourceHash"] == lib_src_hash and a["fuel"] == 1024
-lib_obj = next(p for p in objects()["TrustLib"] if is_current_lib(p))
-pristine = open(lib_obj).read()
-a = json.loads(pristine)
-a["v1Source"] = FAKE
-a["payloadHash"] = payload_hash(a)
-json.dump(a, open(lib_obj, "w"), separators=(",", ":"), ensure_ascii=False)
-r = run("--trust-cache"); assert r.returncode == 0, r.stderr
-d = json.loads(r.stdout)
-assert d["trustedModules"] == ["TrustLib", "TrustMid", "TrustCli"] and verdict(r) == json.loads(cold), d
-r = run("--strict-cache")
-d = json.loads(r.stderr)
-assert r.returncode == 1 and d["code"] == "CACHE_TAMPERED" and d["module"] == "TrustLib", (r.returncode, d)
-r = run(); assert r.returncode == 0 and r.stdout == cold, r.stderr
-assert json.loads(open(lib_obj).read())["v1Source"] != FAKE
-
-# 9. An edited import object that breaks the checked root: the trusted run fails, so the verified
-#    check decides; it checks the sources and heals the object.
-a = json.loads(open(lib_obj).read())
-a["v1Source"] = ("module TrustLib\n"
-                 "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => zero\n"
-                 "theorem inc_zero : PathP (_. Nat) (inc zero) zero := <i> zero\n")
-a["payloadHash"] = payload_hash(a)
-json.dump(a, open(lib_obj, "w"), separators=(",", ":"), ensure_ascii=False)
-write_all({"TrustCli": "def trustExtra9 : Nat := zero\n"})
-r = run("--trust-cache"); assert r.returncode == 0, r.stderr
-assert json.loads(r.stdout)["trustedModules"] == [], r.stdout
-assert "zero\ntheorem" not in json.loads(open(lib_obj).read())["v1Source"]
-write_all()
-
-# 10. --strict-cache still refuses a malformed object before anything is trusted.
-open(lib_obj, "w").write('{ "schemaVersion": "feijoa-cache-v2", broken')
-r = run("--trust-cache", "--strict-cache")
-assert r.returncode == 1 and json.loads(r.stderr)["code"] == "CACHE_TAMPERED", (r.returncode, r.stderr)
-
-# 11. Emitted V1 is evidence to re-check, so --trust-cache refuses to produce it.
-r = run("--trust-cache", "--emit-v1-dir", os.path.join(scratch, "trust_emit"))
-d = json.loads(r.stderr)
-assert r.returncode == 2 and d["code"] == "USAGE_ERROR" and "--trust-cache cannot be combined" in d["message"], (r.returncode, d)
 PY
 
 echo "  -> Testing M7.5 end-to-end stdio JSON-RPC 'feijoa lsp' server & negative protocol controls"
@@ -3007,74 +2588,6 @@ proc_old.stdin.close()
 assert proc_old.wait(timeout=10) == 0
 PY
 
-echo "  -> Testing self-review cache hardening (--strict-cache error attribution & ?h-in-theorem hint rejection)"
-python3 - "$(pwd)/.lake/build/bin/feijoa" "$scratch" <<'PY'
-import json, os, subprocess, sys
-
-feijoa_bin, scratch = sys.argv[1], sys.argv[2]
-ws = os.path.join(scratch, "strict_cache_ws")
-cdir = os.path.join(scratch, "strict_cache_dir")
-os.makedirs(ws, exist_ok=True)
-lib = os.path.join(ws, "ScLib.fj")
-cli = os.path.join(ws, "ScCli.fj")
-open(lib, "w").write("module ScLib\ndef x : Nat := zero\n")
-open(cli, "w").write("module ScCli\nimport ScLib\ndef y : Nat := x\n")
-
-# 1. Warm cache
-r1 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir, "--json", cli], capture_output=True, text=True)
-assert r1.returncode == 0, (r1.returncode, r1.stdout, r1.stderr)
-
-# 2. Introduce a normal user typo in uncached ScCli.fj (ScLib.fjc stays a valid hit):
-#    --strict-cache MUST report the real UNKNOWN_NAME error with span, NOT CACHE_TAMPERED!
-open(cli, "w").write("module ScCli\nimport ScLib\ndef y : Nat := doesNotExist\n")
-r2 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir, "--strict-cache", "--json", cli], capture_output=True, text=True)
-assert r2.returncode == 1, r2
-d2 = json.loads(r2.stderr)
-assert d2["stage"] == "elab" and d2["code"] == "UNKNOWN_NAME" and d2["span"] is not None, d2
-
-# 3. Forged .fjc artifact with matching sourceHash/artifactHash for `theorem bad : Nat := ?h`
-#    MUST be rejected under BOTH --strict-cache and default --cache-dir. Both report exactly what the
-#    uncached check reports, the source's own named hole (UNSOLVED_HOLE, issue #155): the verified
-#    cached check reads no object (issues #154, #225).
-hole_file = os.path.join(ws, "ScHole.fj")
-hole_src = "module ScHole\ntheorem bad : Nat := ?h\n"
-open(hole_file, "w").write("module ScHole\ntheorem bad : Nat := zero\n")
-cdir2 = os.path.join(scratch, "strict_cache_hole")
-r3 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--json", hole_file], capture_output=True, text=True)
-assert r3.returncode == 0, (r3.returncode, r3.stderr)
-# Forge a content-addressed artifact for the new source the way an attacker who knows the format
-# would: recompute the SHA-256 source hash, the key and the payload hash (Feijoa/CLI/Cache.lean),
-# and store the old, hole-free V1 under the new key.
-import glob, hashlib
-def sha(b): return hashlib.sha256(b).hexdigest()
-(old_path,) = glob.glob(os.path.join(cdir2, "objects", "*", "*.fjc"))
-art = json.load(open(old_path))
-open(hole_file, "w").write(hole_src)
-art["sourceHash"] = sha(hole_src.encode())
-key_lines = [f"schema={art['schemaVersion']}", f"mode={art['mode']}", f"fuel={art['fuel']}",
-             f"checker={art['checkerId']}", f"module={art['moduleName']}", f"source={art['sourceHash']}"]
-art["key"] = sha("".join(l + "\n" for l in key_lines).encode())
-fields = {k: art[k] for k in ["schemaVersion", "mode", "moduleName", "fuel", "checkerId", "sourceHash",
-                              "imports", "key", "v1Source", "declarations"]}
-art["payloadHash"] = sha(json.dumps(fields, separators=(",", ":"), ensure_ascii=False).encode())
-fjc_path = os.path.join(cdir2, "objects", art["key"][:2], art["key"] + ".fjc")
-os.makedirs(os.path.dirname(fjc_path), exist_ok=True)
-json.dump(art, open(fjc_path, "w"), separators=(",", ":"), ensure_ascii=False)
-
-r_plain = subprocess.run([feijoa_bin, "check", "--root", ws, "--json", hole_file], capture_output=True, text=True)
-assert r_plain.returncode == 1, (r_plain.returncode, r_plain.stdout, r_plain.stderr)
-d_plain = json.loads(r_plain.stderr)
-assert d_plain["code"] == "UNSOLVED_HOLE", d_plain
-
-r4 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--strict-cache", "--json", hole_file], capture_output=True, text=True)
-assert r4.returncode == 1, (r4.returncode, r4.stdout, r4.stderr)
-assert json.loads(r4.stderr) == d_plain, (r4.stderr, d_plain)
-
-r5 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--json", hole_file], capture_output=True, text=True)
-assert r5.returncode == 1, (r5.returncode, r5.stdout, r5.stderr)
-assert json.loads(r5.stderr) == d_plain, (r5.stderr, d_plain)
-PY
-
 echo "  -> Testing M10.0n numeric literals: a literal extracts to IRExpr.nLit and runs natively with host Nat"
 cat > "$scratch/Lits.fj" <<'FJ'
 module Lits
@@ -3244,19 +2757,11 @@ compile_native_parallel "$scratch" \
   fi
 )
 
-echo "  -> Testing M10.3 named structures (examples/v2/Algebra.fj: V2 check, --v1-strict isolation, --emit-v1-dir, --verify rfl, native C)"
+echo "  -> Testing M10.3 named structures (examples/v2/Algebra.fj: check, --emit-v1-dir, --verify rfl, native C)"
 "$feijoa_bin" check --root lib examples/v2/Algebra.fj > /dev/null
-set +e
-"$feijoa_bin" check --v1-strict --root lib examples/v2/Algebra.fj > /dev/null 2>&1
-rc_alg_v1strict=$?
-set -e
-if [[ "$rc_alg_v1strict" -eq 0 ]]; then
-  echo "ERROR: --v1-strict must reject V2 structure syntax in examples/v2/Algebra.fj" >&2
-  exit 1
-fi
 mkdir -p "$scratch/alg_v1"
 "$feijoa_bin" check --emit-v1-dir "$scratch/alg_v1" --root lib examples/v2/Algebra.fj > /dev/null
-"$feijoa_bin" check --v1-strict --root "$scratch/alg_v1" "$scratch/alg_v1/V2/Algebra.fj" > /dev/null
+[[ -s "$scratch/alg_v1/V2/Algebra.fj" ]] || { echo "ERROR: --emit-v1-dir wrote no V2/Algebra.fj" >&2; exit 1; }
 "$feijoa_bin" extract --root lib --verify examples/v2/Algebra.fj --entry V2.Algebra.certMonoidPow --output "$scratch/VerifyAlgPow.lean"
 "$feijoa_bin" extract --root lib --verify examples/v2/Algebra.fj --entry V2.Algebra.certMonoidMul --output "$scratch/VerifyAlgMul.lean"
 verify_lean_parallel "$scratch/VerifyAlgPow.lean" "$scratch/VerifyAlgMul.lean"
@@ -3377,7 +2882,7 @@ compile_native_parallel "$scratch" "${num_bins[@]}"
   done
 )
 
-echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field, in V2 and --v1-strict; usage errors without --json or --output"
+echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
 import json, pathlib, subprocess, sys
 
@@ -3397,10 +2902,9 @@ for extra in ([], ["--json"], ["--output", str(scratch / "u.lean")]):
 assert not (scratch / "u.lean").exists()
 
 # The output with --stats is the output without it plus "stats", on success (with and without
-# --verify, in both pipelines) and on an extraction error; the counts repeat exactly, also under
+# --verify) and on an extraction error; the counts repeat exactly, also under
 # --timeout-ms, and the extracted Lean source is the same file.
-cases = [("Examples.NatAdd.add", [], 0), ("Examples.NatAdd.add", ["--v1-strict"], 0),
-         ("Examples.NatAdd.add", ["--verify"], 0), ("Examples.NatAdd.nope", [], 1)]
+cases = [("Examples.NatAdd.add", [], 0), ("Examples.NatAdd.add", ["--verify"], 0), ("Examples.NatAdd.nope", [], 1)]
 for entry, mode, expect in cases:
     plain_out, stats_out = scratch / "plain.lean", scratch / "stats.lean"
     plain = extract(entry, "--json", *mode, "--output", str(plain_out))

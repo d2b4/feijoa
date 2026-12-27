@@ -51,19 +51,10 @@ if re.search(r'(?m)\bwarning:', out):
 
 # Theorems explicitly permitted to carry Lean 4.36.0 Init UTF-8 String Classical.choice (ADR-05).
 CLASSICAL_BOUNDARY_ALLOWLIST = {
-    "Feijoa.CLI.checkFiles_sound",
     "Feijoa.CLI.checkV2Files_sound",
-    # Same kind of String wrapper, for the hint-assisted checker (2026-11-26 review, defect D6); the
-    # trusted checker's agreement theorems refer to it
-    "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
-    # String wrappers of the trusted-cache checker's agreement theorems (issue #57)
-    "Feijoa.CLI.checkV2FilesTrusted_agrees",
-    "Feijoa.CLI.checkV2FilesTrusted_untrusted",
-    "Feijoa.CLI.extractFromFiles_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
-    # `feijoa extract --run` composed with the two theorems above; owner decision 2026-12-19 (issue #386)
+    # `feijoa extract --run` composed with the theorem above; owner decision 2026-12-19 (issue #386)
     "Feijoa.CLI.runExtracted_extractV2FromFiles_sound",
-    "Feijoa.CLI.runExtracted_extractFromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge (CLI String wrapper only)
     "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
     # LSP String/UTF-8 boundary theorems (Issues #24, #29, #138)
@@ -77,12 +68,8 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.LSP.handleRawMessage_checkedOk_sound",
     # Cold completeness of the server's checked verdict; owner decision 2026-12-18 (issue #205)
     "Feijoa.LSP.analyzeDocument_checkedOk_complete_cold",
-    # CLI JSON & .fjc cache String/UTF-8 codec & trust-boundary theorems (Issue #139)
+    # CLI JSON String/UTF-8 codec theorem (Issue #139)
     "Feijoa.CLI.parseJson_render",
-    "Feijoa.CLI.CacheArtifact.fromJson?_toJson",
-    "Feijoa.CLI.CacheArtifact.parse?_render",
-    "Feijoa.CLI.artifactMismatch_buildCacheArtifacts",
-    "Feijoa.CLI.trustedModulePaths_spec",
 }
 
 # Issue #387: the shape of the term substitution as definitional equations: binder cases of
@@ -336,16 +323,12 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Model.quot_parity_zero_ne_one",
     "Feijoa.Model.pushout_empty_inl_ne_inr",
     "Feijoa.Model.pushout_bool_loop_ne_refl",
-    # F1/F2 Frontend
-    "Feijoa.Frontend.parseModuleTokens_sound",
-    "Feijoa.Frontend.parseChars_sound",
-    "Feijoa.Frontend.loadModuleGraph_sound",
-    "Feijoa.Frontend.checkCharModules_sound",
-    "Feijoa.Frontend.checkCharModules_syms_sound",
+    # Checking core modules
     "Feijoa.Frontend.checkSModules_sound",
+    "Feijoa.Frontend.checkSModules_syms_sound",
     "Feijoa.Frontend.checkSModules_resume_sound",
     "Feijoa.Frontend.checkDeclPrefix_resume_sound",
-    # V2 Frontend (ADR-15) & V3 Hint-Assisted Cache Revalidation (ADR-16)
+    # V2 Frontend (ADR-15) & Hint-Assisted Checking
     "Feijoa.Frontend.V2.loadV2ModuleGraph_sound",
     "Feijoa.Frontend.V2.checkV2ModMatches_sound",
     "Feijoa.Frontend.V2.checkV2ModsMatches_sound",
@@ -360,7 +343,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.V2.checkV2ValidatedModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound",
-    # The strict hint-assisted checker (2026-11-26 review, defect D6), which `--cache-dir` ran until 2026-12-04
+    # The strict hint-assisted checker (2026-11-26 review, defect D6), which the tests run
     "Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict_sound",
     # F1/F2/F3 Extract
     "Feijoa.Extract.extractToIRWith_sound_erased",
@@ -371,24 +354,18 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.decodeJsonChars_encodeJsonChars",
     "Feijoa.Extract.decodeArgsChars_encodeArgsChars",
     # F1/F2/V2 CLI boundary
-    "Feijoa.CLI.checkFiles_sound",
     "Feijoa.CLI.checkV2Files_sound",
-    "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
-    "Feijoa.CLI.extractFromFiles_sound",
+    # `feijoa check --core`
+    "Feijoa.CLI.checkFilesFromCore_sound",
+    "Feijoa.CLI.checkFilesFromCore_agrees",
     "Feijoa.CLI.extractV2FromFiles_sound",
     # `feijoa extract --run` (issue #216): the in-process evaluation of an extracted entry
     "Feijoa.CLI.runExtracted_ok",
     # Issue #411: the pure part of every extracted program's `main`, which `evalExtracted` also runs
     "Feijoa.Extract.runExportedChars_ok",
     "Feijoa.Extract.runExportedChars_error",
-    # Issue #386: `runExtracted_ok` composed with the extraction theorems on the calls Main.lean makes
+    # Issue #386: `runExtracted_ok` composed with the extraction theorem on the call Main.lean makes
     "Feijoa.CLI.runExtracted_extractV2FromFiles_sound",
-    "Feijoa.CLI.runExtracted_extractFromFiles_sound",
-    # Trusted-cache checker (issue #57): agreement with the verified checker, not soundness
-    "Feijoa.CLI.checkV2CharModulesTrusted_agrees",
-    "Feijoa.CLI.checkV2CharModulesTrusted_untrusted",
-    "Feijoa.CLI.checkV2FilesTrusted_agrees",
-    "Feijoa.CLI.checkV2FilesTrusted_untrusted",
     # M9.4 End-to-End Semantic Extraction Bridge
     "Feijoa.Bridge.extractWith_semantic_adequacy",
     "Feijoa.Bridge.extractV2CharModules_semantic_adequacy",
@@ -442,12 +419,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.V2.resolveMetaUnqual_blocked_never_unique",
     "Feijoa.Frontend.V2.allowsImportName_all_qualified",
     "Feijoa.Frontend.V2.buildModAliasesChecked_consistent",
-    # CLI JSON round-trip & .fjc cache/trust-boundary specifications (Issue #139)
+    # CLI JSON round-trip (Issue #139)
     "Feijoa.CLI.parseJson_render",
-    "Feijoa.CLI.CacheArtifact.fromJson?_toJson",
-    "Feijoa.CLI.CacheArtifact.parse?_render",
-    "Feijoa.CLI.artifactMismatch_buildCacheArtifacts",
-    "Feijoa.CLI.trustedModulePaths_spec",
     # Stage 1 complete 0-dim cofibration satisfaction & refutation (Issue #147)
     "Feijoa.Extract.extCofEval0_sound",
     "Feijoa.Extract.extCofEval0_complete",
@@ -481,10 +454,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.LSP.checkV2DeclsMatches_eraseSpans",
     "Feijoa.LSP.elabV2Decl_respan",
     "Feijoa.LSP.elabV2Decls_eraseSpans",
-    # Issue #150: PrettyV1 parseChars round-trip & ElabIR binder-hygiene / hint-reconstruction specs
-    "Feijoa.Frontend.V2.lexChars_prettySModuleChars",
-    "Feijoa.Frontend.V2.parseChars_prettySModuleChars",
-    "Feijoa.Frontend.V2.prettySModuleCheckedChars_roundTrip",
+    # Issue #150: ElabIR binder-hygiene / hint-reconstruction specs
     "Feijoa.Frontend.V2.lookupLocal_val_eq_lookupNameIdx",
     "Feijoa.Frontend.V2.sexprToETm_etmToSExpr",
     "Feijoa.Frontend.V2.etmToSExpr_elabTy_binding",
@@ -497,24 +467,20 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem
 # about that exact function. The audit used to be keyed to a theorem inventory only, so it pinned
-# a sibling of the checker that `--cache-dir` actually runs (2026-11-26 review, defect D6).
+# a sibling of a checker that the command line actually ran (2026-11-26 review, defect D6).
 PRODUCTION_ENTRY_THEOREMS = {
-    "checkFiles": "Feijoa.CLI.checkFiles_sound",
     "checkV2Files": "Feijoa.CLI.checkV2Files_sound",
-    # The trusted-cache checker has no soundness theorem by design (ADR-16, issue #57). Its pin
-    # says it returns the verified checker's report whenever that one accepts.
-    "checkV2FilesTrusted": "Feijoa.CLI.checkV2FilesTrusted_agrees",
-    "extractFromFiles": "Feijoa.CLI.extractFromFiles_sound",
+    "checkFilesFromCore": "Feijoa.CLI.checkFilesFromCore_sound",
     "extractV2FromFiles": "Feijoa.CLI.extractV2FromFiles_sound",
     # `feijoa extract --run` (issue #216) prints this function's result with exit 0.
     "runExtracted": "Feijoa.CLI.runExtracted_ok",
 }
 # Entry points that never report acceptance on their own (goal display re-checks via checkV2Files).
 NON_ACCEPTING_ENTRY_POINTS = {"inspectV2FileGoals"}
-# Main.lean must not name a hinted checker (`checkV2FilesWithHints`, `checkV2FilesWithHintsStrict`,
-# `V2.checkV2CharModulesWithHints…`, …). A cached hint that passes the validator can still choose
-# what is checked (issues #154, #225), so the verified `--cache-dir` check reads no hints. The raw
-# source is searched, comments and strings included, so no spelling of the call escapes the rule.
+# Main.lean must not name a hinted checker (`V2.checkV2CharModulesWithHints`,
+# `V2.checkV2CharModulesWithHintsStrict`, …). A hint that passes the validator can still choose what is
+# checked (issues #154, #225). The raw source is searched, comments and strings included, so no
+# spelling of the call escapes the rule.
 HINTED_CHECKER_RE = re.compile(r'[A-Za-z0-9_.]*WithHints[A-Za-z0-9_]*')
 ENTRY_POINT_RE = re.compile(
     r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*|(?:run|eval)Extracted[A-Za-z0-9]*)\b'
@@ -584,7 +550,7 @@ else:
     main_src = main_path.read_text()
     main_code = "\n".join(l.split("--", 1)[0] for l in main_src.splitlines())
     for name in sorted(set(HINTED_CHECKER_RE.findall(main_src))):
-        errors.append(f"Main.lean names the hinted checker '{name}': a cached hint can choose what is checked "
+        errors.append(f"Main.lean names the hinted checker '{name}': a hint can choose what is checked "
                       "(issues #154, #225); the verified check calls checkV2Files")
     for fn in sorted(set(ENTRY_POINT_RE.findall(main_code))):
         if fn in NON_ACCEPTING_ENTRY_POINTS:
@@ -949,21 +915,6 @@ for lf in mainline_files:
         m = raw_escape_re.search(line)
         if m:
             errors.append(f"{lf}:{lineno}: escape hatch in raw text '{m.group(0).strip()}'")
-
-# The trust-cache flag of `feijoa check` counts cached modules as checked without checking them
-# (issue #57, ADR-16). A verdict this script, the library gate or the agent tools report must
-# never rest on it. The flag is spelled in two pieces here so that this file passes its own scan.
-TRUST_FLAG = "--trust" + "-cache"
-verdict_scripts = [pathlib.Path("scripts/verify.sh"), pathlib.Path("scripts/verify-lib.sh"),
-                   pathlib.Path("scripts/verify_lib.py")]
-if pathlib.Path("tools").is_dir():
-    verdict_scripts += sorted(pathlib.Path("tools").glob("*.py"))
-for vs in verdict_scripts:
-    if vs.is_file():
-        for lineno, line in enumerate(vs.read_text(encoding="utf-8").splitlines(), 1):
-            if TRUST_FLAG in line:
-                errors.append(f"{vs}:{lineno}: verdict script mentions {TRUST_FLAG}, which would let "
-                              "a cached result stand in for a check")
 
 if errors:
     print("HYGIENE / DAG SCAN FAILED:", file=sys.stderr)
