@@ -1,0 +1,166 @@
+-- Ported from Quince: theories/Hierarchy/FinTranspose.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Finite.Fin, lines 127-243, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Transpositions of the canonical finite sets: the swap of the last two elements, and the swap of
+-- the last element with any `k`, with its values and its being an involution.
+
+module Hierarchy.FinTranspose
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Equiv
+import Foundations.Sums
+import Hierarchy.Fin
+
+-- 1. Swapping the last two elements
+
+def fin_transpose_last_two (n : Nat) : Equiv.{0, 0} (Fin (succ (succ n))) (Fin (succ (succ n))) :=
+  compEquiv.{0, 0, 0} (equiv_sum_assoc.{0, 0, 0} (Fin n) Unit Unit)
+    (compEquiv.{0, 0, 0}
+      (equiv_functor_sum_prime.{0, 0, 0, 0} (idEquiv.{0} (Fin n)) (equiv_sum_symm.{0, 0} Unit Unit))
+      (equiv_inverse.{0, 0} (equiv_sum_assoc.{0, 0, 0} (Fin n) Unit Unit)))
+
+def fin_transpose_last_two_last (n : Nat) :
+    Path (Fin (succ (succ n))) (equivFun (fin_transpose_last_two n) (inr tt)) (inl (inr tt)) :=
+  <i> inl (inr tt)
+
+def fin_transpose_last_two_nextlast (n : Nat) :
+    Path (Fin (succ (succ n))) (equivFun (fin_transpose_last_two n) (inl (inr tt))) (inr tt) :=
+  <i> inr tt
+
+def fin_transpose_last_two_rest (n : Nat) (k : Fin n) :
+    Path (Fin (succ (succ n))) (equivFun (fin_transpose_last_two n) (inl (inl k))) (inl (inl k)) :=
+  <i> inl (inl k)
+
+-- 2. Swapping the last element with another
+
+def fin_transpose_last_with (n : Nat) :
+    Fin (succ n) -> Equiv.{0, 0} (Fin (succ n)) (Fin (succ n)) :=
+  match n return (x. Fin (succ x) -> Equiv.{0, 0} (Fin (succ x)) (Fin (succ x))) with
+  | zero => fun k =>
+      match k with
+      | inl e => emptyRec _ e
+      | inr u => idEquiv.{0} (Fin 1)
+      end
+  | succ m => fun k =>
+      match k with
+      | inl j =>
+          match j with
+          | inl i =>
+              compEquiv.{0, 0, 0} (fin_transpose_last_two m)
+                (compEquiv.{0, 0, 0}
+                  (equiv_functor_sum_prime.{0, 0, 0, 0} (fin_transpose_last_with m (inl i)) (idEquiv.{0} Unit))
+                  (fin_transpose_last_two m))
+          | inr u => fin_transpose_last_two m
+          end
+      | inr u => idEquiv.{0} (Fin (succ (succ m)))
+      end
+  end
+
+theorem fin_transpose_last_with_last (n : Nat) : Pi (k : Fin (succ n)) ->
+    Path (Fin (succ n)) (equivFun (fin_transpose_last_with n k) (inr tt)) k :=
+  match n return (x. Pi (k : Fin (succ x)) -> Path (Fin (succ x)) (equivFun (fin_transpose_last_with x k) (inr tt)) k) with
+  | zero => fun k =>
+      match k return (y. Path (Fin 1) (equivFun (fin_transpose_last_with zero y) (inr tt)) y) with
+      | inl e => emptyRec _ e
+      | inr u => <t> inr tt
+      end
+  | succ m => fun k =>
+      match k return (y. Path (Fin (succ (succ m))) (equivFun (fin_transpose_last_with (succ m) y) (inr tt)) y) with
+      | inl j =>
+          match j return (y. Path (Fin (succ (succ m))) (equivFun (fin_transpose_last_with (succ m) (inl y)) (inr tt)) (inl y)) with
+          | inl i =>
+              ap (fun (y : Fin (succ m)) => equivFun (fin_transpose_last_two m) (inl y))
+                (fin_transpose_last_with_last m (inl i))
+          | inr u => <t> inl (inr tt)
+          end
+      | inr u => <t> inr tt
+      end
+  end
+
+theorem fin_transpose_last_with_with (n : Nat) : Pi (k : Fin (succ n)) ->
+    Path (Fin (succ n)) (equivFun (fin_transpose_last_with n k) k) (inr tt) :=
+  match n return (x. Pi (k : Fin (succ x)) -> Path (Fin (succ x)) (equivFun (fin_transpose_last_with x k) k) (inr tt)) with
+  | zero => fun k =>
+      match k return (y. Path (Fin 1) (equivFun (fin_transpose_last_with zero y) y) (inr tt)) with
+      | inl e => emptyRec _ e
+      | inr u => <t> inr tt
+      end
+  | succ m => fun k =>
+      match k return (y. Path (Fin (succ (succ m))) (equivFun (fin_transpose_last_with (succ m) y) y) (inr tt)) with
+      | inl j =>
+          match j return (y. Path (Fin (succ (succ m))) (equivFun (fin_transpose_last_with (succ m) (inl y)) (inl y)) (inr tt)) with
+          | inl i =>
+              ap (fun (y : Fin (succ m)) => equivFun (fin_transpose_last_two m) (inl y))
+                (fin_transpose_last_with_with m (inl i))
+          | inr u => <t> inr tt
+          end
+      | inr u => <t> inr tt
+      end
+  end
+
+theorem fin_transpose_last_with_rest (n : Nat) : Pi (k : Fin (succ n)) (l : Fin n)
+    (notk : Path (Fin (succ n)) k (inl l) -> Empty) ->
+    Path (Fin (succ n)) (equivFun (fin_transpose_last_with n k) (inl l)) (inl l) :=
+  match n return (x. Pi (k : Fin (succ x)) (l : Fin x) (notk : Path (Fin (succ x)) k (inl l) -> Empty) ->
+      Path (Fin (succ x)) (equivFun (fin_transpose_last_with x k) (inl l)) (inl l)) with
+  | zero => fun k l => emptyRec _ l
+  | succ m => fun k l =>
+      match k return (y. (Path (Fin (succ (succ m))) y (inl l) -> Empty) ->
+          Path (Fin (succ (succ m))) (equivFun (fin_transpose_last_with (succ m) y) (inl l)) (inl l)) with
+      | inl j =>
+          match j return (y. (Path (Fin (succ (succ m))) (inl y) (inl l) -> Empty) ->
+              Path (Fin (succ (succ m))) (equivFun (fin_transpose_last_with (succ m) (inl y)) (inl l)) (inl l)) with
+          | inl i =>
+              match l return (y. (Path (Fin (succ (succ m))) (inl (inl i)) (inl y) -> Empty) ->
+                  Path (Fin (succ (succ m))) (equivFun (fin_transpose_last_with (succ m) (inl (inl i))) (inl y)) (inl y)) with
+              | inl h => fun notk =>
+                  ap (fun (y : Fin (succ m)) => equivFun (fin_transpose_last_two m) (inl y))
+                    (fin_transpose_last_with_rest m (inl i) h (fun p => notk (<t> inl (p @ t))))
+              | inr v => fun notk => <t> inl (inr tt)
+              end
+          | inr u =>
+              match l return (y. (Path (Fin (succ (succ m))) (inl (inr u)) (inl y) -> Empty) ->
+                  Path (Fin (succ (succ m))) (equivFun (fin_transpose_last_two m) (inl y)) (inl y)) with
+              | inl h => fun notk => <t> inl (inl h)
+              | inr v => fun notk => emptyRec _ (notk (<t> inl (inr tt)))
+              end
+          end
+      | inr u => fun notk => <t> inl l
+      end
+  end
+
+theorem fin_transpose_last_with_last_other (n : Nat) (k : Fin (succ n)) :
+    Path (Fin (succ n)) (equivFun (fin_transpose_last_with n (inr tt)) k) k :=
+  (match n return (x. Pi (l : Fin (succ x)) -> Path (Fin (succ x)) (equivFun (fin_transpose_last_with x (inr tt)) l) l) with
+  | zero => fun l => <t> l
+  | succ m => fun l => <t> l
+  end) k
+
+theorem fin_transpose_last_with_invol (n : Nat) (k l : Fin (succ n)) :
+    equivFun (fin_transpose_last_with n k) (equivFun (fin_transpose_last_with n k) l) = l :=
+  let T : Fin (succ n) -> Fin (succ n) := equivFun (fin_transpose_last_with n k) in
+  match l return (y. T (T y) = y) with
+  | inl j =>
+      match decidablepaths_fin (succ n) k (inl j) with
+      | inl p =>
+          trans (ap T (trans (ap T (sym p)) (fin_transpose_last_with_with n k)))
+            (trans (fin_transpose_last_with_last n k) p)
+      | inr np =>
+          let r : T (inl j) = inl j := fin_transpose_last_with_rest n k j np in
+          trans (ap T r) r
+      end
+  | inr u => trans (ap T (fin_transpose_last_with_last n k)) (fin_transpose_last_with_with n k)
+  end
+
+-- 3. Examples
+
+theorem fin_transpose_last_two_example :
+    @fin_to_nat 3 (equivFun (fin_transpose_last_two 1) (@fin_last 2)) = 1 := <i> 1
+
+theorem fin_transpose_last_with_example :
+    (@fin_to_nat 3 (equivFun (fin_transpose_last_with 2 (@fin_zero 2)) (@fin_last 2)) = 0) *
+    (@fin_to_nat 3 (equivFun (fin_transpose_last_with 2 (@fin_zero 2)) (@fin_zero 2)) = 2) *
+    (@fin_to_nat 3 (equivFun (fin_transpose_last_with 2 (@fin_zero 2)) (@fsucc 2 (@fin_zero 1))) = 1) :=
+  (<i> 0, (<i> 2, <i> 1))
