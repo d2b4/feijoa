@@ -9,7 +9,7 @@ This document defines the stability and evolution rules for Feijoa's author-faci
 Feijoa is currently pre-1.0 (`F1`–`F6b`, `V1`–`V3`). The compatibility contract below distinguishes **frozen interchange surfaces** (which external tools and archived proof artifacts rely on) from **additive ergonomic surfaces** (which may grow backwards-compatibly).
 
 - **Non-breaking (minor/patch) changes:** additive `.fj` `V2` syntax (contextual keywords or new declarations), new optional CLI flags with safe defaults, new additive JSON object fields, new diagnostic `code` strings, and performance improvements that preserve verdicts.
-- **Breaking changes:** removing or changing the meaning of a CLI flag or exit code, removing or renaming a documented JSON field, or changing a JSON field's type. Breaking changes require an explicit decision in [`docs/decisions.md`](../decisions.md) and (for versioned artifacts) a schema-version bump.
+- **Breaking changes:** removing or changing the meaning of a CLI flag or exit code, removing or renaming a documented JSON field, or changing a JSON field's type. Breaking changes require an explicit decision in [`docs/decisions.md`](../decisions.md) or [`docs/decisions/`](../decisions/README.md) and (for versioned artifacts) a schema-version bump.
 
 ---
 
@@ -17,7 +17,7 @@ Feijoa is currently pre-1.0 (`F1`–`F6b`, `V1`–`V3`). The compatibility contr
 
 ### 2.1 The Core Language (`V1`, `--v1-strict`)
 
-**No longer frozen.** On 2026-12-26 the owner decided that `V1` need not exist as a language for people or other tools to target, and that its stability is not a requirement ([specification](specification.md#out-of-scope)). The rules below describe how it works today. Nothing has been removed yet.
+**No longer frozen.** On 2026-12-26 the owner decided that `V1` need not exist as a language for people or other tools to target, and that its stability is not a requirement ([ADR-27](../decisions/adr-27-core-language-not-a-target.md), [specification](specification.md#out-of-scope)). The rules below describe how it works today. Nothing has been removed yet.
 
 The core language `V1` ([`language.md`](language.md)) has a **directly verified** checking pipeline for `F1`–`F6b` (`checkCharModules_sound`, pinned in [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean)).
 
@@ -25,10 +25,10 @@ The core language `V1` ([`language.md`](language.md)) has a **directly verified*
 
 ### 2.2 The Surface Language (`V2`, default)
 
-The surface language `V2` ([`v2-elaborator.md`](v2-elaborator.md)) is a strict superset of `V1` (modulo reserved `V2` keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
+The surface language `V2` ([`surface-grammar.md`](surface-grammar.md), [`v2-elaborator.md`](v2-elaborator.md)) is a strict superset of `V1` (modulo reserved `V2` keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
 
 - Prefer **contextual keywords** (e.g., `Path`, `qualified`, `as`, `hiding`) for new `V2` clauses so existing identifiers remain valid.
-- Every `V2` file accepted by batch `feijoa check` produces an equivalent verified `V1` signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`. One exception is open: `feijoa lsp` refuses to start when two `--root`s offer one module, even a module no checked file imports (#221).
+- Every `V2` file accepted by batch `feijoa check` produces an equivalent verified `V1` signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`.
 
 ---
 
@@ -180,7 +180,7 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 
 ### 4.8 `.fjc` Cache Artifacts & LSP 3.17
 
-- `.fjc` objects are stored content-addressed under `<cache-dir>/objects/<key[0:2]>/<key>.fjc` with an explicit `"schemaVersion"` string (currently `"feijoa-cache-v2"`). Any incompatible format change bumps `"schemaVersion"` (changing every Merkle key so older objects coexist without colliding; `feijoa cache gc` removes legacy version-1 `<cache-dir>/<Mod.Name>.fjc` files). Corrupted, unreadable, or tampered objects at a content-addressed key fail with `CACHE_TAMPERED` under `--strict-cache` and self-heal under default `--cache-dir`. Without `--trust-cache`, the check runs on the sources and reads no object as a hint (since 2026-12-04, #154, #225), so cache format changes never widen the TCB ([`v3-tooling.md`](v3-tooling.md)); a run under `--trust-cache` additionally trusts the objects it names in `trustedModules`.
+- **Disk cache slated for removal ([ADR-28](../decisions/adr-28-remove-disk-cache.md)):** On 2026-12-26 the owner decided to remove the `.fjc` disk cache (`--cache-dir`, `--trust-cache`, `feijoa cache gc`). Until the removal lands, `.fjc` objects are stored content-addressed under `<cache-dir>/objects/<key[0:2]>/<key>.fjc` with an explicit `"schemaVersion"` string (currently `"feijoa-cache-v2"`). Any incompatible format change bumps `"schemaVersion"` (changing every Merkle key so older objects coexist without colliding; `feijoa cache gc` removes legacy version-1 `<cache-dir>/<Mod.Name>.fjc` files). Corrupted, unreadable, or tampered objects at a content-addressed key fail with `CACHE_TAMPERED` under `--strict-cache` and self-heal under default `--cache-dir`. Without `--trust-cache`, the check runs on the sources and reads no object as a hint (since 2026-12-04, #154, #225), so cache format changes never widen the TCB ([`v3-tooling.md`](v3-tooling.md)); a run under `--trust-cache` additionally trusts the objects it names in `trustedModules`.
 - `feijoa lsp` conforms to LSP 3.17 framing (`Content-Length`, whose value must be ASCII decimal digits; since #207 a value such as `1_000`, which Lean's `String.toNat?` accepted, ends the session as a malformed length) and standard methods (`initialize`, `initialized`, `shutdown`, `exit`, `$/cancelRequest`, `textDocument/didOpen`, `didChange`, `didSave`, `didClose`) plus the custom requests `feijoa/goals` and `feijoa/stats`. It answers `hover`, `definition`, `completion` and `documentSymbol` with method-not-found (`-32601`), and `initialize` advertises none of them ([ADR-26](../decisions/adr-26-no-editor-features.md)).
 
 ### 4.9 `feijoa check --json --stats` (issue #125)

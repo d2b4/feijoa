@@ -14,7 +14,7 @@ This document separates the front end into three explicit stages so `feijoa chec
 
 ## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F6b` verified)
 
-The grammar below predates `F6`. The `F6a`/`F6b` forms (`Quot`, `cQuot`, `quotIn`, `quotEq`, `quotTrunc`, `quotRec`, `Pushout`, `cPushout`, `inlP`, `inrP`, `glueP`, `pushoutRec`) follow the same pattern; [rule-sheet.md §8](rule-sheet.md) states their rules, and `Feijoa/Frontend/Parser.lean` is authoritative for their syntax.
+For the **authoritative grammar of Feijoa's current surface language**, see [surface-grammar.md](surface-grammar.md). On 2026-12-26 the owner decided that `V1` is no longer a target language ([ADR-27](../decisions/adr-27-core-language-not-a-target.md)). The `V1` EBNF below predates `F6` (`Quot`/`Pushout`); [rule-sheet.md §8](rule-sheet.md) states the `F6` rules, and `Feijoa/Frontend/Parser.lean` is authoritative for `V1` syntax.
 
 `V1` prioritizes unambiguous LL(1) parsing and a small, auditable elaboration relation (`Feijoa/Frontend/Grammar.lean`). Every binder carries its type, eliminators name their motives explicitly, and syntax maps almost 1-to-1 to [rule-sheet.md](rule-sheet.md).
 

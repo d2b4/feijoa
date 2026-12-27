@@ -6,29 +6,39 @@ This document defines the overall system architecture, compares the candidate ch
 
 ## Design documents
 
+### Living specifications (kept current with the code)
+
 | Document | Responsibility |
 | --- | --- |
-| [Abstract specification](specification.md) | What Feijoa is for, what each component promises the others, its invariants and its open questions, all stated apart from the code. Read it before you make a design decision |
+| [Abstract specification](specification.md) | What Feijoa is for, what each component promises the others, its invariants, generated files, and its open questions, all stated apart from the code. Read it before you make a design decision |
 | [Object theory rule sheet](rule-sheet.md) | Complete formal syntax, substitutions, and judgments for Fragment `F1`, plus exact staged extensions for `F2`–`F6b` |
+| [Surface language grammar](surface-grammar.md) | Authoritative lexical rules and EBNF grammar for Feijoa's surface language (`.fj`), matching `Feijoa/Frontend/V2/{Lexer,Parser}.lean` |
 | [Cubical kernel](kernel.md) | Lean syntax representation, cofibration entailment, fuel-bounded weak-head reduction and conversion, bidirectional checker, and soundness-first proof layers |
 | [Lean cubical model](model.md) | Model of the rules as partial equivalence relations over closed-term reduction, stratified by universe level; semantic consistency and adequacy |
 | [How Feijoa works, and what could go](how-it-works.md) | A short account drawn from the code, with the size, purpose and dependents of each part and the candidates for deletion |
-| [Language and proof development](language.md) | Staged `.fj` surface grammar (`V1` annotated core → `V2` elaborator/tactics → `V3` LSP), diagnostics, and module artifacts |
-| [`V2` elaborator](v2-elaborator.md) | `V2` ergonomic surface grammar, scoped cubical metavariables, Miller unification, `match`/recursion, HoTT `rewrite` tactics, `structure`/`section`/import controls, and a verified validator for statements and `def` bodies |
-| [`V3` interactive tooling & caching](v3-tooling.md) | Revalidated, content-addressed `.fjc` disk cache (`--cache-dir`, `feijoa cache gc`), Lean-verified incremental prefix resumption, and total LSP 3.17 server (`feijoa lsp`, `feijoa/goals`) |
-| [First-order approximation in unification (#12)](same-head-unification.md) | The `M10.0u` rule placed in the unification literature, the split between principled solving and a deferred guess adopted for #12, what to prove in Lean, and the prototype measurements |
+| [Language and proof development](language.md) | Staged front-end overview (`V1` → `V2` → `V3`), core (`V1`) syntax notes, and structured diagnostics |
+| [`V2` elaborator](v2-elaborator.md) | Surface elaborator architecture, scoped cubical metavariables, Miller unification, `match`/recursion, HoTT `rewrite` tactics, `structure`/`section`/import controls, and the verified validator |
+| [`V3` interactive tooling & caching](v3-tooling.md) | Verified incremental prefix resumption, total LSP 3.17 agent server (`feijoa lsp`, `feijoa/goals`), and the `.fjc` disk cache (slated for removal, [ADR-28](../decisions/adr-28-remove-disk-cache.md)) |
 | [Correctness of the prover](correctness.md) | Layered Lean theorems culminating in `checkFiles` / `checkV2Files`, `#print axioms` audit contract, negative tests, and TCB accounting |
 | [Quality goals](quality-goals.md) | Each quality Feijoa tries to guarantee, such as soundness, checking speed and program speed; whether it is proved, gated, measured or only stated; and the known gaps |
-| [Program extraction](extraction.md) | Static cubical residualization, typed `CoreIR`, self-certifying Lean emission, verified codecs, and computational univalence extraction |
-| [Numeric literals](numerals.md) | `Tm.natLit` (`M10.0n`): rules, model steps, the kernel's verified literal evaluator, extraction to `nLit`, and decimal syntax in `V1`/`V2` |
-| [Fast substitution & conversion dispatch](fast-subst.md) | `D17` (issue #2): verified zero-closure `FastSubst` (`shiftDT`, `Ctx.lookupFast`, `FastTSub`, `FastDSub`) proved equal to `Subst`, and direct mutual `convTy`/`convTm`/`convNeut` |
-| [Compatibility policy](compatibility.md) | Stability rules for `.fj` (`V1`/`V2`) syntax, CLI subcommands & exit codes, JSON schemas (incl. module provenance `sources`), `.fjc`, and LSP 3.17 |
-| [Native trusted base](native-tcb.md) | Design note (#208) comparing four routes to shrink what a native extracted program trusts: proving the printer, per-program translation validation, a verified-compiler back end, and running the proved evaluator inside `feijoa` |
-| [Validator determinacy](validator-determinacy.md) | Design note (#154, #225): the free positions of `V2Matches`, a characterization theorem through an oracle-parameterized lowering, and nominal projections |
-| [Deterministic kernel step budget](step-budget.md) | Design note (`D10` follow-up) comparing depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |
-| [Ring and field automation](ring-automation.md) | Design note (PLAN item 3): a `V2` `ring` tactic that emits kernel-checked rewrite chains, with a spike measured on the identities Quince's Dedekind reals need |
-| [Linear arithmetic automation](linarith.md) | Design note (PLAN item 3, #313): a `V2` `linarith` priced by a certificate-search spike over the 138 goals Quince's Dedekind reals pass to `linarith` |
-| [Restricted instance arguments](instance-args.md) | Design note (ADR-19 step 2, #350): instance binders, methods and declared instances, the `V2ArgsMatch` slot rule and its theorem, with a spike over three `lib/Hierarchy` modules |
+| [Program extraction](extraction.md) | Static cubical residualization, typed `CoreIR`, self-certifying Lean emission, verified codecs, `Empty` erasure, `--run`, and computational univalence extraction |
+| [Compatibility policy](compatibility.md) | Stability rules for `.fj` syntax, CLI subcommands & exit codes, JSON schemas (incl. `sources`, `--stats`, `--run`), `.fjc`, and LSP 3.17 |
+
+### Point-in-time design notes & proposals
+
+These notes record the rationale, measurements, or trade-off comparisons for a specific feature or open question; they are not rewritten as general user manuals.
+
+| Document | Responsibility |
+| --- | --- |
+| [Numeric literals](numerals.md) | `Tm.natLit` (`M10.0n`): rules, model steps, the kernel's verified literal evaluator, extraction to `nLit`, and decimal syntax |
+| [Fast substitution & conversion dispatch](fast-subst.md) | `D17` (#2): verified zero-closure `FastSubst` (`shiftDT`, `Ctx.lookupFast`, `FastTSub`, `FastDSub`) proved equal to `Subst`, and direct mutual `convTy`/`convTm`/`convNeut` |
+| [First-order approximation in unification (#12)](same-head-unification.md) | The `M10.0u` rule placed in the unification literature, the split between principled solving and a deferred guess adopted for #12, what to prove in Lean, and prototype measurements |
+| [Ring and field automation](ring-automation.md) | Design note (PLAN item 3): a `V2` `ring` tactic that emits kernel-checked rewrite chains, with a spike measured on Quince's Dedekind-real identities |
+| [Linear arithmetic automation](linarith.md) | Design note (PLAN item 3, #313): a `V2` `linarith` tactic priced by a certificate-search spike over the 138 goals Quince's Dedekind reals pass to `linarith` |
+| [Restricted instance arguments](instance-args.md) | Design note (ADR-19, #350): instance binders, methods and declared instances, the `V2InstFill` slot rule and its theorem, with a spike over three `lib/Hierarchy` modules |
+| [Native trusted base](native-tcb.md) | Comparison (#208) of four routes to shrink what a native extracted program trusts: proving the printer, translation validation, a verified-compiler back end, and running `CoreIR` inside `feijoa` (`--run`, #216) |
+| [Validator determinacy](validator-determinacy.md) | Proposal (#154, #225): the free positions of `V2Matches`, a characterization theorem through an oracle-parameterized lowering, and nominal projections |
+| [Deterministic kernel step budget](step-budget.md) | Comparison (`D10` follow-up) of depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |
 
 ## Checking architecture comparison
 
@@ -43,9 +53,9 @@ Feijoa's early notes raised an architectural question (tracked in [ADR-03](../de
 | **Role of the Lean cubical model** | Proves object-logic consistency (`¬ ⊢ t : Empty`), semantic adequacy (`⟦Nat⟧(0) ≃ Nat`), and provides a semantic extraction spec | Same as A | Serves as the checker itself (requires reflection proof to match Feijoa syntax) |
 
 **Adopted architecture (validated across `F1`–`F6b`):** **Architecture A** drives mainline `feijoa check` and `feijoa extract`.
-- Soundness (`checkDecl_sound`, `checkSig_sound`) and Layer `L5` fuel monotonicity & annotated bidirectional completeness (`checkDecl_complete`, `checkSig_complete`, `canonSig_complete`) of the standalone fuel-bounded checker hold across `F1`–`F6b` (including declaration-level universe polymorphism `Lvl` / `U l`, `El`, `lift`, heterogeneous `cSum`/`cPi`/`cSigma`, `Glue`, `com` in `Glue`/`U l`, `List A`, `S¹`, `Susp A`, `Trunc A`, and Swan's `Id A a₀ a₁` with strict judgmental `J`) without waiting on a [Sterling–Angiuli](../bibliography.md#sterling-and-angiuli-2021) open conversion normalization proof ([kernel.md](kernel.md)).
-- `Feijoa/Model` ([model.md](model.md)) proves **semantic consistency, generalized open-level universe separation, univalent path disjointness, full recursive observable-type adequacy (`ObsTy` across arbitrary nested `Unit`/`Bool`/`Nat`/`Pair`/`Sum`/`List`), `S¹` failure of UIP for both `PathP` and Martin-Löf `Id`, constructive `π₂(S²) ≠ 0`, and `Trunc` non-splitting** across full `F1`–`F6b` (`consistency`, `bool_disjoint`, `nat_injective`, `sum_inl_inr_disjoint`, `list_nil_cons_disjoint`, `adequacy_obs`/`adequacy_obs_eq`, `adequacy_bool`/`nat`/`list`, `path_bool_disjoint`, `universe_level_disjoint`, `path_empty_bool_disjoint`, `circle_loop_ne_refl`, `circle_loop_refl_path_empty`, `susp_empty_north_ne_south`, `susp_s1_surf_ne_refl`, `susp_s1_surf_refl_path_empty`, `trunc_empty_empty`, `trunc_no_choice_bool`, `id_bool_disjoint`, `id_s1_not_uip` — all strictly `[propext, Quot.sound]`, Mathlib-free).
-- **Translation validation** drives `V2` (`Feijoa/Frontend/V2/`, extended through `F5c`): the untrusted total `V2` elaborator emits canonical `V1` `SModule` ASTs (with automatic level-metavariable inference, `.{u, v}` instantiation, and `Id` tactics/reification) validated against the caller's parsed `V2` source graph by the verified `loadV2ModuleGraph_sound` + the verified validator in `Validate.lean` (`checkV2ModsMatches_sound`) and checked by the verified `V1` kernel (`checkSModules`) without invoking Lean.
+- Soundness (`checkDecl_sound`, `checkSig_sound`) and Layer `L5` fuel monotonicity & annotated bidirectional completeness (`checkDecl_complete`, `checkSig_complete`, `canonSig_complete`) of the standalone fuel-bounded checker hold across `F1`–`F6b` (including declaration-level universe polymorphism `Lvl` / `U l`, `El`, `lift`, heterogeneous `cSum`/`cPi`/`cSigma`, `Glue`, `com` in `Glue`/`U l`, `List A`, `S¹`, `Susp A`, `Trunc A`, Swan's `Id A a₀ a₁` with strict judgmental `J`, `Quot A R`, and `Pushout A B C f g`) without waiting on a [Sterling–Angiuli](../bibliography.md#sterling-and-angiuli-2021) open conversion normalization proof ([kernel.md](kernel.md)).
+- `Feijoa/Model` ([model.md](model.md)) proves **semantic consistency, generalized open-level universe separation, univalent path disjointness, full recursive observable-type adequacy (`ObsTy` across arbitrary nested `Unit`/`Bool`/`Nat`/`Pair`/`Sum`/`List`), `S¹` failure of UIP for both `PathP` and Martin-Löf `Id`, constructive `π₂(S²) ≠ 0`, `Trunc` non-splitting, and `Quot`/`Pushout` separation** across full `F1`–`F6b` (all strictly `[propext, Quot.sound]`, Mathlib-free).
+- **Translation validation** drives `V2` (`Feijoa/Frontend/V2/`, across `F1`–`F6b`): the untrusted total `V2` elaborator emits canonical `V1` `SModule` ASTs (with automatic level-metavariable inference, `.{u, v}` instantiation, `Id`/`Quot`/`Pushout` elaboration, `structure`/`section`, and ADR-19 instance arguments) validated against the caller's parsed `V2` source graph by the verified `loadV2ModuleGraph_sound` + the verified validator in `Validate.lean` (`checkV2ModsMatches_sound`) and checked by the verified `V1` kernel (`checkSModules`) without invoking Lean.
 
 ## End-to-end dataflow
 
@@ -72,10 +82,10 @@ flowchart LR
 The CLI is a thin `IO` shell ([Main.lean](../../Main.lean)) around pure, total Lean functions in `Feijoa.CLI`:
 
 ```sh
-feijoa check   [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>
-feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]
+feijoa check   [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>
+feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--run '<json-args>'|'-'] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]
 feijoa lsp     [--root DIR]... [--fuel N] [--max-imports N]
-feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]
+feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]   # disk cache slated for removal (ADR-28)
 feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>
 feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--json]
 # check and extract also accept: --timeout-ms N   (wall-clock budget; exit 3, TIMEOUT)

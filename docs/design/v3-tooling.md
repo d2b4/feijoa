@@ -63,6 +63,8 @@ No command runs either of these today. The trusted cache (§3.3) runs only the s
 
 ## 3. Revalidated Disk Module Cache (`Feijoa/CLI/Cache.lean`)
 
+> **Slated for removal (2026-12-26):** The owner decided to remove the `.fjc` disk cache ([ADR-28](../decisions/adr-28-remove-disk-cache.md)). This section documents the current implementation until removal lands.
+
 ### 3.1 Content-Addressed Store (`feijoa-cache-v2`, issue #57)
 
 A module's **key** is the SHA-256 of its cache inputs, one line each (`computeModuleKey`):
@@ -306,7 +308,7 @@ Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notif
 | Incremental prefix resumption (`checkSModules_resume_sound`, `checkDeclPrefix_resume_sound`) | **Yes** | `[propext, Quot.sound]` | Pure `CheckState` prefix composition proved equivalent to full-signature checking |
 | Trusted-cache checker (`--trust-cache`, `Feijoa/CLI/Trust.lean`) | **No soundness theorem by design**; agreement with the hinted checker proved (`CLI.checkV2FilesTrusted_{agrees,untrusted}`) | `[propext, Quot.sound]` for the `Char`-level theorems; the `String` wrappers are on the `Classical.choice` boundary allowlist | Opt-in only. The modules in `trustedModules` are assumed to have been checked by an earlier run of the same binary on the same inputs (§3.3) |
 | Disk `.fjc` cache codec & SHA-256 keys (`Feijoa/CLI/Cache.lean`, `Feijoa/CLI/Sha256.lean`) | **Yes** (`parseJson_render`, `CacheArtifact.parse?_render`, `artifactMismatch_buildCacheArtifacts`, `trustedModulePaths_spec`, issue #139) | `Classical.choice` boundary allowlist (UTF-8 `String`) | Batch `--cache-dir` always re-runs verified `checkV2ValidatedModules` (`V2ModsMatch` + `SigWf`) |
-| LSP incremental prefix checker (`Feijoa/LSP/{Server,BeqSound,Sound,Complete}.lean`) | **Yes** (`V2Decl.beqNoSpan_eq`, `checkDepsPrefix_sound`, `checkDeclsIncremental_allOk_sound`, `analyzeDocument_checkedOk_sound`, `handleMessage_checkedOk_sound`, `handleRawMessage_checkedOk_sound`, issue #138; cold completeness `analyzeDocument_checkedOk_complete_cold` over `checkV2CharModules_coldPath`, issue #205) | `[propext, Quot.sound]` for AST/prefix theorems; `Classical.choice` boundary allowlist for UTF-8 `String` / `JsonVal` server entry points, including the #205 `analyzeDocument` cold completeness theorem | Stdio framing/disk loop in `Feijoa/LSP/IO.lean` and interactive query formatting (`hover`, `definition`, `completion`); Gate `[4/7]` pins all accepting LSP entry points |
+| LSP incremental prefix checker (`Feijoa/LSP/{Server,BeqSound,Sound,Complete}.lean`) | **Yes** (`V2Decl.beqNoSpan_eq`, `checkDepsPrefix_sound`, `checkDeclsIncremental_allOk_sound`, `analyzeDocument_checkedOk_sound`, `handleMessage_checkedOk_sound`, `handleRawMessage_checkedOk_sound`, issue #138; cold completeness `analyzeDocument_checkedOk_complete_cold` over `checkV2CharModules_coldPath`, issue #205) | `[propext, Quot.sound]` for AST/prefix theorems; `Classical.choice` boundary allowlist for UTF-8 `String` / `JsonVal` server entry points, including the #205 `analyzeDocument` cold completeness theorem | Stdio framing/disk loop in `Feijoa/LSP/IO.lean` and `feijoa/goals`/`feijoa/stats` JSON formatting; Gate `[4/7]` pins all accepting LSP entry points |
 | Agent CLI daemon & MCP server (`tools/feijoa*.py`) | **No** (Python stdlib client shell over `feijoa lsp`) | N/A | Interactive convenience layer only; 100% outside the soundness TCB; batch checking & extraction remain governed by `feijoa check` / `feijoa extract` |
 
 ---
