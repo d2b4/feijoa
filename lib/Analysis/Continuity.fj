@@ -1,0 +1,189 @@
+-- Ported from Quince: theories/Analysis/Continuity.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Continuity of real functions at a point: `continuity_pt f x0` is `limit_pt f x0 (f x0)`, so the
+-- algebra of continuous functions is the algebra of limits. The punctured neighbourhood can be
+-- filled in at `x0`, because equality of reals is decidable under excluded middle; composition and
+-- sequential continuity follow. Clamping, finite sums, and functions with a Lipschitz bound, even
+-- one only near the point, are continuous.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, and `merely` is
+-- `Trunc`. `Definition` is `def`, `Qed` and the `Example`s are `theorem`.
+
+module Analysis.Continuity
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Logic
+import Foundations.Naturals
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Hierarchy.RangeSum
+import Reals.Dedekind
+import Reals.Laws
+import Reals.Derived
+import Reals.Ring
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.Dist
+import Reals.Clamp
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Analysis.FunctionLimits
+
+-- ============================================================================
+-- 1. `continuity_pt` and its full-neighbourhood form
+-- ============================================================================
+
+def continuity_pt (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 : R) : U 1 := limit_pt lem f x0 (f x0)
+
+theorem continuity_pt_full (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 : R) :
+    continuity_pt lem f x0 ->
+    Pi (eps : R) -> Rlt R0 eps ->
+      Trunc (Sigma (d : R) * (Rlt R0 d * (Pi (x : R) -> Rlt (Rdist lem x x0) d -> Rlt (Rdist lem (f x) (f x0)) eps))) :=
+  fun hf eps he =>
+    near_rec.{0, 1} lem x0 (fun x => Rlt (Rdist lem (f x) (f x0)) eps)
+      (Trunc (Sigma (d : R) * (Rlt R0 d * (Pi (x : R) -> Rlt (Rdist lem x x0) d -> Rlt (Rdist lem (f x) (f x0)) eps))))
+      isPropTrunc.{1}
+      (fun d hd h =>
+        inTrunc (d, (hd, fun (x : R) hx =>
+          match R_decidable_paths lem x x0 return (_. Rlt (Rdist lem (f x) (f x0)) eps) with
+          | inl e =>
+              Rlt_rewrite_l (sym.{1} (snd (Rdist_refl lem (f x) (f x0)) (ap.{1, 1} f e))) he
+          | inr n => h x n hx
+          end)))
+      (hf eps he)
+
+theorem continuity_pt_of_full (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 : R) :
+    (Pi (eps : R) -> Rlt R0 eps ->
+      Trunc (Sigma (d : R) *
+        (Rlt R0 d * (Pi (x : R) -> Rlt (Rdist lem x x0) d -> Rlt (Rdist lem (f x) (f x0)) eps)))) ->
+    continuity_pt lem f x0 :=
+  fun h eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : Sigma (d : R) *
+          (Rlt R0 d * (Pi (x : R) -> Rlt (Rdist lem x x0) d -> Rlt (Rdist lem (f x) (f x0)) eps))) =>
+        let v : near.{0} lem x0 (fun x => Rlt (Rdist lem (f x) (f x0)) eps) :=
+          inTrunc (fst w, (fst (snd w), fun (x : R) n hx => snd (snd w) x hx)) in
+        v)
+      (h eps he)
+
+-- ============================================================================
+-- 2. The algebra of continuous functions
+-- ============================================================================
+
+theorem continuity_pt_const (lem : ExcludedMiddle.{1}) (c x0 : R) : continuity_pt lem (fun _ => c) x0 :=
+  limit_const lem c x0
+
+theorem continuity_pt_id (lem : ExcludedMiddle.{1}) (x0 : R) : continuity_pt lem (fun x => x) x0 := limit_id lem x0
+
+theorem continuity_pt_example (lem : ExcludedMiddle.{1}) : continuity_pt lem (fun _ => R1) R0 :=
+  continuity_pt_const lem R1 R0
+
+theorem continuity_pt_plus (lem : ExcludedMiddle.{1}) (f g : R -> R) (x0 : R) :
+    continuity_pt lem f x0 -> continuity_pt lem g x0 -> continuity_pt lem (fun x => Rplus (f x) (g x)) x0 :=
+  limit_plus lem f g x0 (f x0) (g x0)
+
+theorem continuity_pt_opp (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 : R) :
+    continuity_pt lem f x0 -> continuity_pt lem (fun x => Ropp (f x)) x0 :=
+  limit_opp lem f x0 (f x0)
+
+theorem continuity_pt_minus (lem : ExcludedMiddle.{1}) (f g : R -> R) (x0 : R) :
+    continuity_pt lem f x0 -> continuity_pt lem g x0 -> continuity_pt lem (fun x => Rplus (f x) (Ropp (g x))) x0 :=
+  limit_minus lem f g x0 (f x0) (g x0)
+
+theorem continuity_pt_scal (lem : ExcludedMiddle.{1}) (c : R) (f : R -> R) (x0 : R) :
+    continuity_pt lem f x0 -> continuity_pt lem (fun x => Rmult c (f x)) x0 :=
+  limit_scal lem c f x0 (f x0)
+
+theorem continuity_pt_mult (lem : ExcludedMiddle.{1}) (f g : R -> R) (x0 : R) :
+    continuity_pt lem f x0 -> continuity_pt lem g x0 -> continuity_pt lem (fun x => Rmult (f x) (g x)) x0 :=
+  limit_mult lem f g x0 (f x0) (g x0)
+
+-- Clamping does not increase distances (`clamp_dist`), so it is continuous.
+theorem continuity_pt_clamp (lem : ExcludedMiddle.{1}) (lo hi x0 : R) : continuity_pt lem (clamp lem lo hi) x0 :=
+  continuity_pt_of_full lem (clamp lem lo hi) x0
+    (fun eps he =>
+      inTrunc (eps, (he, fun (x : R) hx =>
+        Rle_lt_trans (Rdist lem (clamp lem lo hi x) (clamp lem lo hi x0)) (Rdist lem x x0) eps
+          (clamp_dist lem lo hi x x0) hx)))
+
+theorem continuity_pt_sum_range (lem : ExcludedMiddle.{1}) (f : Nat -> R -> R) (n : Nat) (x : R)
+    (h : Pi (k : Nat) -> continuity_pt lem (f k) x) :
+    continuity_pt lem (fun y => @sum_range.{1} R Rplus R0 (fun k => f k y) n) x :=
+  match n with
+  | zero => continuity_pt_const lem R0 x
+  | succ k =>
+      continuity_pt_plus lem (fun y => @sum_range.{1} R Rplus R0 (fun i => f i y) k) (f k) x
+        (continuity_pt_sum_range lem f k x h) (h k)
+  end
+
+-- ============================================================================
+-- 3. Composition and sequences
+-- ============================================================================
+
+theorem continuity_pt_comp (lem : ExcludedMiddle.{1}) (f g : R -> R) (x0 : R) :
+    continuity_pt lem f x0 -> continuity_pt lem g (f x0) -> continuity_pt lem (fun x => g (f x)) x0 :=
+  fun hf hg eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : Sigma (d : R) *
+          (Rlt R0 d * (Pi (y : R) -> Rlt (Rdist lem y (f x0)) d -> Rlt (Rdist lem (g y) (g (f x0))) eps))) =>
+        near_mono.{0, 0} lem x0 (fun x => Rlt (Rdist lem (f x) (f x0)) (fst w))
+          (fun x => Rlt (Rdist lem (g (f x)) (g (f x0))) eps) (fun x hx => snd (snd w) (f x) hx)
+          (hf (fst w) (fst (snd w))))
+      (continuity_pt_full lem g (f x0) hg eps he)
+
+theorem continuity_seq (lem : ExcludedMiddle.{1}) (f : R -> R) (u : Nat -> R) (x0 : R) :
+    continuity_pt lem f x0 -> Un_cv lem u x0 -> Un_cv lem (fun n => f (u n)) (f x0) :=
+  fun hf hu eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : Sigma (d : R) *
+          (Rlt R0 d * (Pi (y : R) -> Rlt (Rdist lem y x0) d -> Rlt (Rdist lem (f y) (f x0)) eps))) =>
+        truncRecProp.{1, 1} isPropTrunc.{1}
+          (fun (v : cv_index lem u x0 (fst w)) =>
+            inTrunc (fst v, fun (n : Nat) (hn : leq (fst v) n) => snd (snd w) (u n) (snd v n hn)))
+          (hu (fst w) (fst (snd w))))
+      (continuity_pt_full lem f x0 hf eps he)
+
+-- ============================================================================
+-- 4. Continuity from a Lipschitz bound
+-- ============================================================================
+
+-- A bound `|F x - F x0| <= K |x - x0|` for `|x - x0| <= 1` gives continuity at `x0`, with
+-- `d = min 1 (eps / (K + 1))`.
+theorem continuity_pt_of_near_lipschitz (lem : ExcludedMiddle.{1}) (F : R -> R) (x0 K : R) (hK : Rle R0 K)
+    (h : Pi (x : R) -> Rle (Rabs lem (Rplus x (Ropp x0))) R1 ->
+      Rle (Rabs lem (Rplus (F x) (Ropp (F x0)))) (Rmult K (Rabs lem (Rplus x (Ropp x0))))) :
+    continuity_pt lem F x0 :=
+  let M : R := Rplus K R1 in
+  let hM : Rlt R0 (Rplus K R1) := Rle_lt_trans R0 K (Rplus K R1) hK (Rlt_plus_pos K R1 Rlt_0_1) in
+  continuity_pt_of_full lem F x0
+    (fun eps he =>
+      let k : R := Rmult eps (Rinv lem M) in
+      inTrunc
+        (Rmin lem R1 k,
+         (Rmin_pos lem R1 k Rlt_0_1 (Rdiv_pos lem eps M he hM),
+          fun (x : R) hx =>
+            Rle_lt_trans (Rdist lem (F x) (F x0)) (Rmult K (Rdist lem x x0)) eps
+              (h x (Rlt_le_incl (Rdist lem x x0) R1
+                (Rlt_le_trans (Rdist lem x x0) (Rmin lem R1 k) R1 hx (Rmin_l lem R1 k))))
+              (Rmult_bound_lt lem M K (Rdist lem x x0) eps hM (Rlt_le_incl K M (Rlt_plus_pos K R1 Rlt_0_1))
+                (Rdist_pos lem x x0)
+                (Rlt_le_trans (Rdist lem x x0) (Rmin lem R1 k) k hx (Rmin_r lem R1 k))))))
+
+-- A Lipschitz function is continuous: the bound holds everywhere with `K = |beta|`.
+theorem continuity_pt_of_lipschitz (lem : ExcludedMiddle.{1}) (f : R -> R) (beta : R)
+    (hlip : Pi (u v : R) ->
+      Rle (Rabs lem (Rplus (f u) (Ropp (f v)))) (Rmult beta (Rabs lem (Rplus u (Ropp v))))) (x0 : R) :
+    continuity_pt lem f x0 :=
+  continuity_pt_of_near_lipschitz lem f x0 (Rabs lem beta) (Rabs_pos lem beta)
+    (fun x _ =>
+      let d : R := Rabs lem (Rplus x (Ropp x0)) in
+      Rle_trans (Rabs lem (Rplus (f x) (Ropp (f x0)))) (Rmult beta d) (Rmult (Rabs lem beta) d) (hlip x x0)
+        (Rmult_le_compat_r d beta (Rabs lem beta) (Rabs_pos lem (Rplus x (Ropp x0))) (Rle_abs lem beta)))
+
+theorem continuity_pt_of_lipschitz_id (lem : ExcludedMiddle.{1}) (x0 : R) : continuity_pt lem (fun x => x) x0 :=
+  continuity_pt_of_lipschitz lem (fun x => x) R1
+    (fun u v => inr (sym.{1} (Rmult_1_l (Rabs lem (Rplus u (Ropp v)))))) x0

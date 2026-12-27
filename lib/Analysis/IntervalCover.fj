@@ -1,0 +1,149 @@
+-- Ported from Quince: theories/Analysis/IntervalCover.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- From local to global bounds on a closed interval. A least upper bound of a predicate is
+-- approached by elements of the predicate. If near every point of the interval `f` is bounded by a
+-- bound of a class `P` closed under maximum, then `f` is bounded on the whole interval by a bound
+-- in `P`. `ExtremeValue` uses this with `P` trivial and with `P` the bounds below a given value.
+--
+-- Rocq's `ExcludedMiddle` serves every universe; here `lem` is excluded middle at `U 1`, for the
+-- reals, and `lemp` at `U (max 1 p)`, for the predicates, whose level is `p`. `Univalence` is
+-- dropped. `merely` is `Trunc`, and an `HProp` used as a type is `fst`. `Build_HProp T` is the pair
+-- of `T` and its proof of `isProp`, which Quince infers and `ishprop_covered` names here.
+-- `Definition` is `def`, `Qed` and the `Example` are `theorem`. `cover_step` is not in Quince
+-- either: it is a step inside the proof of `interval_cover` there.
+
+module Analysis.IntervalCover
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Equiv
+import Foundations.Logic
+import Hierarchy.Orders
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Completeness
+import Reals.Derived
+import Reals.Inequalities
+import Reals.MinMax
+import Reals.Dist
+import Analysis.Sequences
+
+-- ============================================================================
+-- 1. Least upper bounds are approached
+-- ============================================================================
+
+theorem lub_approx.{p} (lem : ExcludedMiddle.{1}) (lemp : ExcludedMiddle.{max 1 p}) (E : R -> HProp.{p}) (l eps : R) :
+    is_lub.{p} E l -> Rlt R0 eps -> Trunc (Sigma (x : R) * (fst (E x) * Rlt (Rplus l (Ropp eps)) x)) :=
+  fun h he =>
+    match lemp (Trunc (Sigma (x : R) * (fst (E x) * Rlt (Rplus l (Ropp eps)) x))) isPropTrunc.{max 1 p}
+      return (_. Trunc (Sigma (x : R) * (fst (E x) * Rlt (Rplus l (Ropp eps)) x))) with
+    | inl y => y
+    | inr n =>
+        emptyRec _
+          (Rlt_not_le (Rplus l (Ropp eps)) l (Rminus_lt_self l eps he)
+            (snd h (Rplus l (Ropp eps)) (fun (x : R) (ex : fst (E x)) =>
+              match Rle_lt_dec lem x (Rplus l (Ropp eps)) return (_. Rle x (Rplus l (Ropp eps))) with
+              | inl k => k
+              | inr k => emptyRec _ (n (inTrunc (x, (ex, k))))
+              end)))
+    end
+
+-- ============================================================================
+-- 2. Local bounds give a global bound
+-- ============================================================================
+
+def bounded_by.{p} (P : R -> U p) (f : R -> R) (a x : R) : U (max 1 p) :=
+  Trunc (Sigma (B : R) * (P B * (Pi (y : R) -> Rle a y -> Rle y x -> Rle (f y) B)))
+
+theorem ishprop_covered.{p} (P : R -> U p) (f : R -> R) (a b x : R) :
+    isProp.{max 1 p} ((Rle a x * Rle x b) * bounded_by.{p} P f a x) :=
+  isPropProd.{1, max 1 p}
+    (isPropProd.{1, 1} (R_partial_order.preorder_mere a x) (R_partial_order.preorder_mere x b))
+    isPropTrunc.{max 1 p}
+
+def covered.{p} (P : R -> U p) (f : R -> R) (a b x : R) : HProp.{max 1 p} :=
+  ((Rle a x * Rle x b) * bounded_by.{p} P f a x, ishprop_covered.{p} P f a b x)
+
+theorem covered_unfold.{p} (P : R -> U p) (f : R -> R) (a b x : R) :
+    Path HProp.{max 1 p} (covered.{p} P f a b x)
+      ((Rle a x * Rle x b) * bounded_by.{p} P f a x, ishprop_covered.{p} P f a b x) :=
+  <i> covered.{p} P f a b x
+
+-- One step of the covering (not in Quince, which has it inside the proof): a bound up to `x`, and a
+-- bound within `d` of `c`, where `c - d < x`, give a bound up to `c + d / 2` or `b`.
+theorem cover_step.{p} (lem : ExcludedMiddle.{1}) (P : R -> U p) (f : R -> R) (a b c d x : R)
+    (Pmax : Pi (u v : R) -> P u -> P v -> P (Rmax lem u v)) (hab : Rle a b) (ac : Rle a c) (pd : Rlt R0 d)
+    (cx : Rlt (Rplus c (Ropp d)) x)
+    (w0 : Sigma (B : R) * (P B * (Pi (y : R) -> Rle a y -> Rle y x -> Rle (f y) B)))
+    (w1 : Sigma (B : R) * (P B * (Pi (y : R) -> Rlt (Rdist lem y c) d -> Rle (f y) B))) :
+    fst (covered.{p} P f a b (Rmin lem b (Rplus c (Rmult d (Rinv lem (Rplus R1 R1)))))) :=
+  let e : R := Rplus c (Rmult d (Rinv lem (Rplus R1 R1))) in
+  let t : R := Rmin lem b e in
+  let B : R := Rmax lem (fst w0) (fst w1) in
+  let k : R := Rmult d (Rinv lem (Rplus R1 R1)) in
+  let ae : Rle a e := Rle_trans a c e ac (Rlt_le_incl c e (Rlt_plus_pos c k (Rhalf_pos lem d pd))) in
+  let ed : Rlt e (Rplus c d) := Rplus_lt_compat_l c k d (Rhalf_lt_self lem d pd) in
+  ((Rmin_glb lem b e a hab ae, Rmin_l lem b e),
+   inTrunc
+     (B,
+      (Pmax (fst w0) (fst w1) (fst (snd w0)) (fst (snd w1)),
+       fun (y : R) (h1 : Rle a y) (h2 : Rle y t) =>
+         match Rle_lt_dec lem y x return (_. Rle (f y) B) with
+         | inl yx => Rle_trans (f y) (fst w0) B (snd (snd w0) y h1 yx) (Rmax_l lem (fst w0) (fst w1))
+         | inr xy =>
+             Rle_trans (f y) (fst w1) B
+               (snd (snd w1) y
+                 (Rdist_lt_of_bounds lem y c d (Rlt_trans (Rplus c (Ropp d)) x y cx xy)
+                   (Rle_lt_trans y e (Rplus c d) (Rle_trans y t e h2 (Rmin_r lem b e)) ed)))
+               (Rmax_r lem (fst w0) (fst w1))
+         end)))
+
+theorem interval_cover.{p} (lem : ExcludedMiddle.{1}) (lemp : ExcludedMiddle.{max 1 p}) (P : R -> U p) (f : R -> R)
+    (a b : R) (Pmax : Pi (u v : R) -> P u -> P v -> P (Rmax lem u v)) (hab : Rle a b)
+    (loc : Pi (c : R) -> Rle a c -> Rle c b ->
+      Trunc (Sigma (d : R) * (Rlt R0 d *
+        (Sigma (B : R) * (P B * (Pi (y : R) -> Rlt (Rdist lem y c) d -> Rle (f y) B)))))) :
+    bounded_by.{p} P f a b :=
+  let S : R -> HProp.{max 1 p} := covered.{p} P f a b in
+  let Sa : fst (covered.{p} P f a b a) :=
+    ((Rle_refl a, hab),
+     truncRecProp.{max 1 p, max 1 p} isPropTrunc.{max 1 p}
+       (fun (w : Sigma (d : R) * (Rlt R0 d *
+            (Sigma (B : R) * (P B * (Pi (y : R) -> Rlt (Rdist lem y a) d -> Rle (f y) B))))) =>
+         let v := snd (snd w) in
+         inTrunc (fst v, (fst (snd v), fun (y : R) (h1 : Rle a y) (h2 : Rle y a) =>
+           snd (snd v) y
+             (Rlt_rewrite_l (sym.{1} (snd (Rdist_refl lem y a) (Rle_antisym y a h2 h1))) (fst (snd w))))))
+       (loc a (Rle_refl a) hab)) in
+  let r : Sigma (m : R) * is_lub.{max 1 p} S m :=
+    completeness.{max 1 p} lem lemp S
+      (inTrunc (b, fun (x : R) (sx : fst (S x)) => snd (fst sx))) (inTrunc (a, Sa)) in
+  let c : R := fst r in
+  let ac : Rle a (fst r) := fst (snd r) a Sa in
+  let cb : Rle (fst r) b := snd (snd r) b (fun (x : R) (sx : fst (S x)) => snd (fst sx)) in
+  truncRecProp.{max 1 p, max 1 p} isPropTrunc.{max 1 p}
+    (fun (w1 : Sigma (d : R) * (Rlt R0 d *
+        (Sigma (B : R) * (P B * (Pi (y : R) -> Rlt (Rdist lem y c) d -> Rle (f y) B))))) =>
+      let d : R := fst w1 in
+      let pd : Rlt R0 (fst w1) := fst (snd w1) in
+      truncRecProp.{max 1 p, max 1 p} isPropTrunc.{max 1 p}
+        (fun (w : Sigma (x : R) * (fst (S x) * Rlt (Rplus c (Ropp d)) x)) =>
+          truncRecProp.{max 1 p, max 1 p} isPropTrunc.{max 1 p}
+            (fun (w0 : Sigma (B : R) * (P B * (Pi (y : R) -> Rle a y -> Rle y (fst w) -> Rle (f y) B))) =>
+              let e : R := Rplus c (Rmult d (Rinv lem (Rplus R1 R1))) in
+              let St : fst (S (Rmin lem b e)) :=
+                cover_step.{p} lem P f a b c d (fst w) Pmax hab ac pd (snd (snd w)) w0 (snd (snd w1)) in
+              match Rle_lt_dec lem b e return (_. bounded_by.{p} P f a b) with
+              | inl h => snd (transport.{1, max 1 p} (fun (t : R) => fst (S t)) (Rmin_left lem b e h) St)
+              | inr h =>
+                  emptyRec _
+                    (Rlt_not_le c e (Rlt_plus_pos c (Rmult d (Rinv lem (Rplus R1 R1))) (Rhalf_pos lem d pd))
+                      (Rle_rewrite_l (Rmin_right lem b e (inl h)) (fst (snd r) (Rmin lem b e) St)))
+              end)
+            (snd (fst (snd w))))
+        (lub_approx.{max 1 p} lem lemp S c d (snd r) pd))
+    (loc c ac cb)
