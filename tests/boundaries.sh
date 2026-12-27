@@ -2394,7 +2394,7 @@ cases = [
     ("UnknownLvl", "def bad : U u := cBool 0\n", "UNKNOWN_LEVEL_VAR"),
     ("DupLvl", "def bad.{u, u} : U u := cBool u\n", "DUPLICATE_LEVEL_PARAM"),
     ("ExpType", "def bad : zero := zero\n", "EXPECTED_TYPE"),
-    ("ExpTerm", "def bad : Nat := Nat\n", "EXPECTED_TERM"),
+    ("ExpTerm", "def bad : Nat := Nat\n", "NOT_UNIVERSE"),
 ]
 
 for mod_name, body, want_code in cases:
@@ -2404,14 +2404,14 @@ for mod_name, body, want_code in cases:
     r_root = subprocess.run([feijoa, "check", "--json", str(dep)], capture_output=True, text=True)
     assert r_root.returncode == 1, (mod_name, r_root.returncode, r_root.stderr)
     d_root = json.loads(r_root.stderr)
-    assert d_root.get("stage") == "resolve" and d_root.get("code") == want_code and d_root.get("module") == mod_name, (mod_name, d_root)
+    assert d_root.get("stage") == "elab" and d_root.get("code") == want_code and d_root.get("module") == mod_name, (mod_name, d_root)
     # 2. Imported check reports module == mod_name (never null or the importer!)
     client = w / f"Client_{mod_name}.fj"
     client.write_text(f"module Client_{mod_name}\nimport {mod_name}\ndef z : Nat := zero\n")
     r_imp = subprocess.run([feijoa, "check", "--json", str(client)], capture_output=True, text=True)
     assert r_imp.returncode == 1, (mod_name, r_imp.returncode, r_imp.stderr)
     d_imp = json.loads(r_imp.stderr)
-    assert d_imp.get("stage") == "resolve" and d_imp.get("code") == want_code and d_imp.get("module") == mod_name, (mod_name, d_imp)
+    assert d_imp.get("stage") == "elab" and d_imp.get("code") == want_code and d_imp.get("module") == mod_name, (mod_name, d_imp)
 PY
 
 echo "  -> [#136] CLI.Json and Extract.Runtime nested-list codecs scale linearly without inner List.length scans"
