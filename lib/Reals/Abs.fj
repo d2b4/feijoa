@@ -6,9 +6,9 @@
 --
 -- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
 -- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, and `x <> 0` is
--- `x = R0 -> Empty`. `Definition` is `def`, `Qed` and the `Example` are `theorem`; the `Example`'s
--- name `Rabs_example` is ours. Quince proves each fact by matching on `Rle_lt_dec 0 x`; here
--- `Rabs_case`, which is not in Quince, makes that match once.
+-- `x = R0 -> Empty`. `Definition` is `def`, `Qed` and the `Example` are `theorem`. Quince proves
+-- each fact by matching on `Rle_lt_dec 0 x`; here `Rabs_case`, which is not in Quince, makes that
+-- match once.
 
 module Reals.Abs
 
