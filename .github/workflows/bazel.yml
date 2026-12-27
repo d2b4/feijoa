@@ -1,0 +1,44 @@
+# Runs the Bazel build (bazel/README.md) on main once a week: every Lean module,
+# the unit tests, the audits, a check of every .fj module of lib/ and examples/,
+# and buildifier. No other gate uses Bazel, so this is what notices when a change
+# to lakefile.toml, the toolchain or the sources has left it behind.
+#
+# Like verify-cold.yml it starts from scratch, with no saved build, and it does
+# not run on pull requests, because each run spends the account's Actions
+# minutes. To check a branch: gh workflow run bazel.yml --ref <branch>
+name: bazel
+
+on:
+  schedule:
+    - cron: "23 7 * * 1" # Mondays, 07:23 UTC, after verify-cold.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bazel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # After a change of .bazelversion, the hash here must change too.
+      - name: Install the pinned Bazel
+        env:
+          SHA256: f7d70d1e2a3d34957b5dfe9c6af5951d86067c3ae0da424bbd8418c01fad7685
+        run: |
+          version=$(cat .bazelversion)
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL -o "$RUNNER_TEMP/bin/bazel" \
+            "https://github.com/bazelbuild/bazel/releases/download/$version/bazel-$version-linux-x86_64"
+          echo "$SHA256  $RUNNER_TEMP/bin/bazel" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bin/bazel"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: bazel test
+        run: bazel test --color=no --curses=no --show_progress_rate_limit=60 //...

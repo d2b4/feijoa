@@ -93,6 +93,8 @@ A second job of `save-build.yml` publishes the same build in the prerelease `sav
 
 **Weekly check from scratch.** Every run above starts from an earlier build, so an output that Lake keeps reusing although it is wrong would go unseen. [`verify-cold.yml`](../.github/workflows/verify-cold.yml) runs `verify.sh` and `verify-lib.sh` on `main` every Monday without restoring any saved build, in about 41 minutes; `gh workflow run verify-cold.yml` starts it by hand.
 
+**Weekly Bazel build.** [`bazel.yml`](../.github/workflows/bazel.yml) runs `bazel test //...` ([bazel/README.md](../bazel/README.md)) on `main` every Monday from scratch, so that a change made only for Lake does not leave the Bazel build broken unseen. No merge waits for it.
+
 **Write access, owner's decision (2026-12-16).** That job has `contents: write`, the only job here that does, and `actions: write`, only to delete the artifact (issue #333). The owner approved it because the workflow runs only for `main`, the `Protect main` ruleset has no exceptions, and the job checks nothing out and runs nothing from the repository or the build. Keep it so: work that needs the repository's code belongs in the `save` job. Reconsider if its minutes or storage become a problem, or if cloud workers stop acting as the owner's account. It should add about 1.5 minutes after each saved build: on 2026-12-17 on 2 cores, reading the build back took 20 s and `xz -1` took 53 s for a 375 MB file. `zstd -3` took 5 s for 468 MB, if those minutes matter later.
 
 Measured on 2026-12-16 at `e7034b4` (2 cores, 7.6 GB, GitHub's job times): 41 min from scratch, and 4 min 42 s from a saved build with nothing to rebuild. A change to a low-level module rebuilds much of the tree and falls in between.

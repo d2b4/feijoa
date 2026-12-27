@@ -1,0 +1,71 @@
+"""Prototype Bazel build of Feijoa. See bazel/README.md."""
+
+module(name = "feijoa")
+
+bazel_dep(name = "platforms", version = "1.0.0")
+
+lean = use_extension("//bazel/lean:extensions.bzl", "lean")
+
+# The Lean version is the one Elan and Lake read.
+lean.toolchain(version_file = "//:lean-toolchain")
+
+# Root module -> source directory, as in lakefile.toml. A root `R` stands for `R.lean` and `R/**`.
+lean.graph(
+    name = "feijoa_modules",
+    roots = {
+        "EnvAudit": "tools",
+        "Feijoa": ".",
+        "FeijoaTests": ".",
+        "FjCheck": "tools",
+        "Main": ".",
+    },
+)
+use_repo(lean, "feijoa_modules", "lean_toolchains")
+
+register_toolchains("@lean_toolchains//:all")
+
+# The .fj modules of the library and the examples, a target each.
+fj = use_extension("//bazel:fj_graph.bzl", "fj")
+fj.graph(
+    name = "fj_modules",
+    # Snapshots that scripts/verify_lib.py checks against the V1 source that feijoa emits.
+    exclude = ["lib/statements"],
+    packages = [
+        "examples",
+        "lib",
+    ],
+)
+use_repo(fj, "fj_modules")
+
+# buildifier checks and formats the Bazel files (bazel/buildifier.bzl).
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+BUILDIFIER = "https://github.com/bazelbuild/buildtools/releases/download/v10.3.0/buildifier-"
+
+http_file(
+    name = "buildifier_linux_x86_64",
+    executable = True,
+    sha256 = "5593d3228f4b1d81a43d6f9672dccd9c09bb760352e5c990250475f03f541e0a",
+    url = BUILDIFIER + "linux-amd64",
+)
+
+http_file(
+    name = "buildifier_linux_aarch64",
+    executable = True,
+    sha256 = "fd1aac1714bd0beb9a905b780151e305ec550f0acf2e039677015f06703dea25",
+    url = BUILDIFIER + "linux-arm64",
+)
+
+http_file(
+    name = "buildifier_macos_x86_64",
+    executable = True,
+    sha256 = "3a1d2225c7f7c98a0056b854b6bb7dd284d26dc100f49ccdbbc3a68365fcf38c",
+    url = BUILDIFIER + "darwin-amd64",
+)
+
+http_file(
+    name = "buildifier_macos_aarch64",
+    executable = True,
+    sha256 = "acd6c073fe7fba522e01493d624bef9ce10fb9792fc49edf8447a8e17983b2ac",
+    url = BUILDIFIER + "darwin-arm64",
+)

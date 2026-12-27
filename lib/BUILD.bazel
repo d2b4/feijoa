@@ -1,0 +1,12 @@
+# A target for every module of the library, named as the module, with the files it imports as its only
+# dependencies. Building one checks it: bazel build //lib:Foundations.Prelude
+load("@fj_modules//:modules.bzl", "MODULES")
+load("//bazel:buildifier.bzl", "bazel_files")
+load("//bazel:feijoa.bzl", "fj_modules")
+
+bazel_files()
+
+fj_modules(
+    name = "modules",
+    modules = MODULES,
+)
