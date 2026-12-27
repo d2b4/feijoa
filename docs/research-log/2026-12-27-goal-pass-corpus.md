@@ -1,0 +1,6 @@
+# 2026-12-27 — The `[#414]` corpus check through one file
+
+- **Finding:** the `[#414]` section of `tests/boundaries.sh` took about 20 of the 33 and 36 minutes of the two latest `verify.yml` runs (52030100226 and 52032398798). It ran `feijoa check` and `feijoa check --goals` on each of 111 files, and each run also goes through everything that the file imports. As the library grew on 2026-12-20, the section went from 10 to 32 minutes.
+- **Change:** the 85 library files are checked through one generated file that imports them all. Both passes go through every module of that file's graph, and since #466 a module is elaborated from its own imports only, so the answer for each module is the same as when its file is checked alone. The 26 examples are still checked one by one. If either pass does not accept the generated file, or leaves out a library module, the library files are checked one by one as before, to name the module.
+- **Run time:** 2 min 8 s for the section on a 4-core cloud worker. On GitHub it has not been measured yet.
+- **Negative controls:** with a stand-in for `feijoa` that rejects one module under `--goals`, or reports a goal in it, the section fails and names that module. When the stand-in leaves a module out of its report, the section checks the files one by one.
