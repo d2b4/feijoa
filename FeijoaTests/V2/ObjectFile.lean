@@ -1,0 +1,284 @@
+import FeijoaTests.V2.Base
+import Feijoa.CLI.ObjectFiles
+
+/-! # Object Files
+
+What is written reads back, a damaged file is refused, and a module elaborated from its imports'
+interface files has the core that a run from source gives it. `tests/boundaries.sh` tests the
+commands. -/
+
+namespace Feijoa.V2.Tests
+
+open Feijoa.Frontend
+open Feijoa.Frontend.V2
+open Feijoa.Frontend.ObjectFile
+open Feijoa.CLI
+
+/-! ## Every constructor can be stored
+
+`encodeCore` and `encodeInterface` read back what they wrote and compare, so `isSome` is the whole
+test. Fields of one type differ from each other, so that two that were swapped would show. -/
+
+private def nm (i : Nat) : Name := ['x', Char.ofNat (0x3b1 + i)]
+private def ex (i : Nat) : SExpr := .natLit i
+private def tm (i : Nat) : ETm := .lvar i
+
+private def everyExpr : List SExpr := [
+  .empty, .unit, .bool, .nat, .sum (ex 1) (ex 2), .pi (nm 1) (ex 2) (ex 3),
+  .sigma (nm 1) (ex 2) (ex 3), .pathP (nm 1) (ex 2) (ex 3) (ex 4),
+  .var (nm 1) [.nat 2, .succ (.var (nm 2))],
+  .qvar [nm 1, nm 0] (nm 2) [.nat 3, .succ (.var (nm 3))], .emptyRec (nm 1) (ex 2) (ex 3), .tt,
+  .true, .false, .boolRec (nm 1) (ex 2) (ex 3) (ex 4) (ex 5), .zero, .succ (ex 1), .natLit 201,
+  .natRec (nm 1) (ex 2) (ex 3) (nm 4) (nm 5) (ex 6) (ex 7), .inl (ex 1), .inr (ex 1),
+  .sumRec (nm 1) (ex 2) (nm 3) (ex 4) (nm 5) (ex 6) (ex 7), .lam (nm 1) (ex 2) (ex 3),
+  .app (ex 1) (ex 2), .pair (ex 1) (ex 2), .fst (ex 1), .snd (ex 1), .plam (nm 1) (ex 2),
+  .papp (ex 1) (.var (nm 2)), .abort,
+  .split (.eq (.var (nm 1)) .one) (ex 2) (.eq (.var (nm 3)) .one) (ex 4),
+  .com (nm 1) (ex 2) (.var (nm 3)) (.var (nm 4)) (.eq (.var (nm 5)) .one) (nm 6) (ex 7) (ex 8),
+  .fhcom (ex 1) (.var (nm 2)) (.var (nm 3)) (.eq (.var (nm 4)) .one) (nm 5) (ex 6) (ex 7),
+  .coe (nm 1) (ex 2) (.var (nm 3)) (.var (nm 4)) (ex 5),
+  .hcom (ex 1) (.var (nm 2)) (.var (nm 3)) (.eq (.var (nm 4)) .one) (nm 5) (ex 6) (ex 7),
+  .ann (ex 1) (ex 2), .u (.var (nm 1)), .el (ex 1),
+  .glue (.eq (.var (nm 1)) .one) (ex 2) (ex 3) (ex 4), .cEmpty (.var (nm 1)),
+  .cUnit (.var (nm 1)), .cBool (.var (nm 1)), .cNat (.var (nm 1)),
+  .cU (.var (nm 1)) (.var (nm 2)), .cSum (ex 1) (ex 2), .cPi (nm 1) (ex 2) (ex 3),
+  .cSigma (nm 1) (ex 2) (ex 3), .cPathP (nm 1) (ex 2) (ex 3) (ex 4),
+  .cGlue (.eq (.var (nm 1)) .one) (ex 2) (ex 3) (ex 4), .lift (ex 1),
+  .glueTm (.eq (.var (nm 1)) .one) (ex 2) (ex 3) (ex 4) (ex 5) (ex 6),
+  .unglue (.eq (.var (nm 1)) .one) (ex 2) (ex 3) (ex 4), .list (ex 1), .cList (ex 1), .nil,
+  .cons (ex 1) (ex 2), .listRec (nm 1) (ex 2) (ex 3) (nm 4) (nm 5) (nm 6) (ex 7) (ex 8), .s1,
+  .cS1 (.var (nm 1)), .base, .loop (.var (nm 1)),
+  .s1Rec (nm 1) (ex 2) (ex 3) (nm 4) (ex 5) (ex 6), .susp (ex 1), .cSusp (ex 1), .north, .south,
+  .merid (ex 1) (.var (nm 2)), .suspRec (nm 1) (ex 2) (ex 3) (ex 4) (nm 5) (nm 6) (ex 7) (ex 8),
+  .coeSusp (nm 1) (ex 2) (.var (nm 3)) (.var (nm 4)) (ex 5), .trunc (ex 1), .cTrunc (ex 1),
+  .inTrunc (ex 1), .squash (ex 1) (ex 2) (.var (nm 3)),
+  .truncRec (nm 1) (ex 2) (nm 3) (ex 4) (ex 5) (ex 6),
+  .coeTrunc (nm 1) (ex 2) (.var (nm 3)) (.var (nm 4)) (ex 5), .id (ex 1) (ex 2) (ex 3),
+  .cId (ex 1) (ex 2) (ex 3), .idIn (.eq (.var (nm 1)) .one) (ex 2),
+  .idRec (nm 1) (nm 2) (ex 3) (ex 4) (ex 5) (ex 6) (ex 7),
+  .coeId (nm 1) (ex 2) (ex 3) (ex 4) (.var (nm 5)) (.var (nm 6)) (ex 7),
+  .quot (ex 1) (nm 2) (nm 3) (ex 4), .cQuot (ex 1) (nm 2) (nm 3) (ex 4), .quotIn (ex 1),
+  .quotEq (ex 1) (ex 2) (ex 3) (.var (nm 4)),
+  .quotTrunc (ex 1) (ex 2) (ex 3) (ex 4) (.var (nm 5)) (.var (nm 6)),
+  .quotRec (nm 1) (ex 2) (nm 3) (ex 4) (ex 5) (ex 6) (ex 7),
+  .coeQuot (nm 1) (ex 2) (nm 3) (nm 4) (ex 5) (.var (nm 6)) (.var (nm 7)) (ex 8),
+  .pushout (ex 1) (ex 2) (ex 3) (ex 4) (ex 5), .cPushout (ex 1) (ex 2) (ex 3) (ex 4) (ex 5),
+  .inlP (ex 1), .inrP (ex 1), .glueP (ex 1) (ex 2) (ex 3) (.var (nm 4)),
+  .pushoutRec (nm 1) (ex 2) (nm 3) (ex 4) (nm 5) (ex 6) (nm 7) (nm 8) (ex 9) (ex 10),
+  .coePushout (nm 1) (ex 2) (ex 3) (ex 4) (ex 5) (ex 6) (.var (nm 7)) (.var (nm 8)) (ex 9)]
+
+private def moduleOf (types : List SExpr) (body : Option SExpr := none) : SModule :=
+  { name := [nm 0, nm 1], imports := [(⟨3, 400⟩, [nm 2])]
+    decls := types.map fun ty =>
+      { span := ⟨1, 2⟩, kind := .theoremDecl, name := nm 3, levelParams := [nm 4, nm 5]
+        ty, body } }
+
+#guard everyExpr.all fun e => (encodeCore (moduleOf [e] (some e))).isSome
+#guard (encodeCore (moduleOf everyExpr)).isSome
+#guard [SDeclKind.defDecl, .opaqueDecl, .theoremDecl, .axiomDecl].all fun kind =>
+  let d : SDecl := { span := ⟨0, 0⟩, kind, name := nm 1, ty := .nat, body := none }
+  (encodeCore { moduleOf [] with decls := [d] }).isSome
+#guard ([.eq .zero (.var (nm 1)), .or (.eq .one .zero) (.eq .zero .one),
+    .and (.eq .one .zero) (.eq .zero .one), .all (nm 1) (.eq .one .zero)] : List SCof).all fun φ =>
+  (encodeCore (moduleOf [.cGlue φ (ex 1) (ex 2) (ex 3)])).isSome
+#guard ([.nat 1000000, .lmax (.var (nm 1)) (.succ (.nat 0))] : List SLvl).all fun l =>
+  (encodeCore (moduleOf [.u l])).isSome
+
+private def everyTm : List ETm := [
+  .leaf .empty, .leaf .unit, .leaf .bool, .leaf .nat, .leaf .s1, .leaf (.u (.lparam (nm 1))),
+  .leaf (.cEmpty (.lparam (nm 1))), .leaf (.cUnit (.lparam (nm 1))),
+  .leaf (.cBool (.lparam (nm 1))), .leaf (.cNat (.lparam (nm 1))), .leaf (.cS1 (.lparam (nm 1))),
+  .leaf (.cU (.lparam (nm 1)) (.lparam (nm 2))), .leaf .tt, .leaf .true, .leaf .false,
+  .leaf .zero, .leaf .nil, .leaf .base, .leaf .north, .leaf .south, .leaf .abort,
+  .leaf (.natLit 201), .leaf (.gvar (some [nm 1]) (nm 2) [.zero, .succ (.lparam (nm 3))]),
+  .leaf (.gvar none (nm 1) []), .unOp .el (tm 1), .unOp .lift (tm 1), .unOp .list (tm 1),
+  .unOp .cList (tm 1), .unOp .susp (tm 1), .unOp .cSusp (tm 1), .unOp .trunc (tm 1),
+  .unOp .cTrunc (tm 1), .unOp .inTrunc (tm 1), .unOp .quotIn (tm 1), .unOp .inlP (tm 1),
+  .unOp .inrP (tm 1), .unOp .succ (tm 1), .unOp .inl (tm 1), .unOp .inr (tm 1), .unOp .fst (tm 1),
+  .unOp .snd (tm 1), .binOp .sum (tm 1) (tm 2), .binOp .cSum (tm 1) (tm 2),
+  .binOp .cons (tm 1) (tm 2), .binOp .pair (tm 1) (tm 2), .binOp .app (tm 1) (tm 2),
+  .binOp .ann (tm 1) (tm 2), .lvar 201, .loop (.var 1), .merid (tm 1) (.var 2),
+  .squash (tm 1) (tm 2) (.var 3), .pi .implicit (nm 2) (tm 3) (tm 4), .sigma (nm 1) (tm 2) (tm 3),
+  .pathP (nm 1) (tm 2) (tm 3) (tm 4), .cPi (nm 1) (tm 2) (tm 3), .cSigma (nm 1) (tm 2) (tm 3),
+  .cPathP (nm 1) (tm 2) (tm 3) (tm 4), .id (tm 1) (tm 2) (tm 3), .cId (tm 1) (tm 2) (tm 3),
+  .idIn (.eq (.var 1) .one) (tm 2), .quot (tm 1) (nm 2) (nm 3) (tm 4),
+  .cQuot (tm 1) (nm 2) (nm 3) (tm 4), .quotEq (tm 1) (tm 2) (tm 3) (.var 4),
+  .quotTrunc (tm 1) (tm 2) (tm 3) (tm 4) (.var 5) (.var 6),
+  .pushout (tm 1) (tm 2) (tm 3) (tm 4) (tm 5), .cPushout (tm 1) (tm 2) (tm 3) (tm 4) (tm 5),
+  .glueP (tm 1) (tm 2) (tm 3) (.var 4), .lam (nm 1) (tm 2) (tm 3), .plam (nm 1) (tm 2),
+  .papp (tm 1) (.var 2), .split (.eq (.var 1) .one) (tm 2) (.eq (.var 3) .one) (tm 4),
+  .glue (.eq (.var 1) .one) (tm 2) (tm 3) (tm 4), .cGlue (.eq (.var 1) .one) (tm 2) (tm 3) (tm 4),
+  .glueTm (.eq (.var 1) .one) (tm 2) (tm 3) (tm 4) (tm 5) (tm 6),
+  .unglue (.eq (.var 1) .one) (tm 2) (tm 3) (tm 4),
+  .com (nm 1) (tm 2) (.var 3) (.var 4) (.eq (.var 5) .one) (nm 6) (tm 7) (tm 8),
+  .fhcom (tm 1) (.var 2) (.var 3) (.eq (.var 4) .one) (nm 5) (tm 6) (tm 7),
+  .coe (nm 1) (tm 2) (.var 3) (.var 4) (tm 5), .coeSusp (nm 1) (tm 2) (.var 3) (.var 4) (tm 5),
+  .coeTrunc (nm 1) (tm 2) (.var 3) (.var 4) (tm 5),
+  .coeId (nm 1) (tm 2) (tm 3) (tm 4) (.var 5) (.var 6) (tm 7),
+  .coeQuot (nm 1) (tm 2) (nm 3) (nm 4) (tm 5) (.var 6) (.var 7) (tm 8),
+  .coePushout (nm 1) (tm 2) (tm 3) (tm 4) (tm 5) (tm 6) (.var 7) (.var 8) (tm 9),
+  .hcom (tm 1) (.var 2) (.var 3) (.eq (.var 4) .one) (nm 5) (tm 6) (tm 7),
+  .emptyRec (nm 1) (tm 2) (tm 3), .boolRec (nm 1) (tm 2) (tm 3) (tm 4) (tm 5),
+  .natRec (nm 1) (tm 2) (tm 3) (nm 4) (nm 5) (tm 6) (tm 7),
+  .sumRec (nm 1) (tm 2) (nm 3) (tm 4) (nm 5) (tm 6) (tm 7),
+  .listRec (nm 1) (tm 2) (tm 3) (nm 4) (nm 5) (nm 6) (tm 7) (tm 8),
+  .s1Rec (nm 1) (tm 2) (tm 3) (nm 4) (tm 5) (tm 6),
+  .suspRec (nm 1) (tm 2) (tm 3) (tm 4) (nm 5) (nm 6) (tm 7) (tm 8),
+  .truncRec (nm 1) (tm 2) (nm 3) (tm 4) (tm 5) (tm 6),
+  .idRec (nm 1) (nm 2) (tm 3) (tm 4) (tm 5) (tm 6) (tm 7),
+  .quotRec (nm 1) (tm 2) (nm 3) (tm 4) (tm 5) (tm 6) (tm 7),
+  .pushoutRec (nm 1) (tm 2) (nm 3) (tm 4) (nm 5) (tm 6) (nm 7) (nm 8) (tm 9) (tm 10)]
+
+private def interfaceOf (types : List ETm) : Interface :=
+  { name := [nm 0, nm 1], imports := [[nm 2], [nm 3, nm 4]]
+    globals := types.map fun ty =>
+      { mod := [nm 0, nm 1], name := nm 5, levelParams := [nm 6], ty
+        modes := [.explicit, .implicit, .inst], body? := some ty, isInstance := true
+        structMeta? := some { paramCount := 2, ownFields := [nm 7, nm 8], parents := [
+          { fieldName := nm 1, parentMod? := some [nm 2], parentName := nm 3 },
+          { fieldName := nm 4, parentName := nm 5 }] } } }
+
+#guard everyTm.all fun t => (encodeInterface (interfaceOf [t])).isSome
+#guard (encodeInterface (interfaceOf everyTm)).isSome
+#guard ([.or (.eq .one .zero) (.eq .zero .one), .and (.eq .one .zero) (.eq .zero .one),
+    .all (.eq .one .zero)] : List ECof).all fun φ =>
+  (encodeInterface (interfaceOf [.idIn φ (tm 1)])).isSome
+#guard (encodeInterface (interfaceOf [.leaf (.u (.lmax (.succ .zero) .zero))])).isSome
+
+-- A term with an unsolved hole cannot be stored.
+#guard (encodeInterface (interfaceOf [.lam (nm 1) (tm 1) (.emeta 0 [] [])])).isNone
+#guard (encodeInterface (interfaceOf [.leaf (.u (.lmeta 0))])).isNone
+
+/-! ## A damaged file is refused -/
+
+private def small : ByteArray := (encodeCore (moduleOf [.pi (nm 1) .nat .nat])).getD .empty
+
+private def refusal (b : ByteArray) : Option ReadErr :=
+  match decodeCore b with
+  | .ok _ => none
+  | .error e => some e
+
+private def change (b : ByteArray) (i : Nat) (f : UInt8 → UInt8) : ByteArray :=
+  ⟨b.data.modify i f⟩
+
+#guard small.size > 40 && refusal small == none
+-- Any one byte, changed in one bit or in all of them.
+#guard (List.range small.size).all fun i =>
+  (refusal (change small i (· ^^^ 1))).isSome && (refusal (change small i (~~~ ·))).isSome
+-- Cut short anywhere, or with something after its end.
+#guard (List.range small.size).all fun n => (refusal (small.extract 0 n)).isSome
+#guard refusal (small.push 0) == some .damaged
+#guard refusal (change small 0 (· + 1)) == some .notObjectFile
+#guard refusal (change small 4 (· + 1)) == some (.otherVersion (formatVersion + 1))
+#guard refusal ((encodeInterface (interfaceOf [])).getD .empty) == some (.wrongKind .core)
+-- The checksum is CRC-32, by its standard check value.
+#guard crc32 "123456789".toUTF8 == 0xCBF43926
+
+/-! ## Elaborating against interfaces -/
+
+private abbrev Sources := List (String × String)
+
+private def sourceFiles (srcs : Sources) : ModName → Option (List Char) := fun mn =>
+  (srcs.find? fun s => pathToModName s.1 == mn).map (·.2.toList)
+
+/-- Elaborate each module from its source and the stored interfaces of the ones before it. -/
+private def separately (srcs : Sources) : Option (List (SModule × Interface)) :=
+  srcs.foldlM (init := []) fun done (_, src) => do
+    let interfaces ← done.mapM fun (_, i) => do (decodeInterface (← encodeInterface i)).toOption
+    let (core, i) ← (elaborate 128 interfaces src.toList).toOption
+    let stored ← (decodeCore (← encodeCore core)).toOption
+    some (done ++ [(stored, i)])
+
+/-- The report on `root` from its sources is the one from separately made core files. -/
+private def sameReport (srcs : Sources) (root : String) : Bool :=
+  let made := (separately srcs).getD []
+  let core := fun mn => (made.map (·.1)).find? (·.name == mn)
+  match checkV2CharModules (sourceFiles srcs) (pathToModName root) 128,
+      checkFilesFromCore (sourceFiles srcs) core (pathToModName root) 128 with
+  | .ok a, .ok b =>
+      decide (a.v1Report.modules = b.v1Report.modules) &&
+        a.v1Report.decls.map (·.assumptions) == b.v1Report.decls.map (·.assumptions)
+  | _, _ => false
+
+/-- `Client` uses a structure, an implicit argument and an axiom that it imports. `Unrelated` also
+    has a `twice`, which `Client` must not see. -/
+private def srcs : Sources := [
+  ("Base", "module Base\n\
+    structure Pointed (A : U 0) : U 0 where point : A end\n\
+    def idf.{u} {A : U u} (x : A) : A := x\n\
+    axiom ax : Nat\n\
+    def twice (n : Nat) : Nat := succ (succ n)\n\
+    theorem two : Path Nat (twice zero) (succ (succ zero)) := <_> succ (succ zero)\n"),
+  ("Unrelated", "module Unrelated\ndef twice (b : Bool) : Bool := b\n"),
+  ("Middle", "module Middle\nimport Base\n\
+    def get {A : U 0} (p : Pointed A) : A := idf p.point\n"),
+  ("Client", "module Client\nimport Middle\nimport Base\n\
+    def g (a b : Nat) : Nat := a\n\
+    def f (n : Nat) : Nat := let x := twice n in g (twice x) (twice x)\n\
+    def h : Nat := f ax\n\
+    def k {A : U 0} (p : Pointed A) : A := get p\n"),
+  ("Root", "module Root\nimport Unrelated\nimport Client\n")]
+
+#guard sameReport srcs "Root"
+#guard sameReport srcs "Client"
+
+private def pick (names : List String) : List Interface :=
+  let made := (separately srcs).getD []
+  names.filterMap fun n => (made.map (·.2)).find? (·.name == pathToModName n)
+
+/-- What elaborating `Client` against these interfaces reports. -/
+private def clientVerdict (names : List String) : String :=
+  match elaborate 128 (pick names) ((srcs.lookup "Client").getD "").toList with
+  | .ok _ => "ok"
+  | .error e => (diagnosticOfElabErr e).code
+
+#guard clientVerdict ["Base", "Middle"] == "ok"
+#guard clientVerdict ["Unrelated", "Base", "Middle"] == "ok"
+#guard clientVerdict ["Base"] == "MISSING_INTERFACE"
+-- An indirect import is needed too, before the module that imports it.
+#guard clientVerdict ["Middle"] == "MISSING_INTERFACE"
+#guard clientVerdict ["Middle", "Base"] == "MISSING_INTERFACE"
+#guard clientVerdict ["Base", "Base", "Middle"] == "DUPLICATE_OBJECT_FILE"
+
+/-! ### What changes an interface file -/
+
+private def interfaceBytes (src : String) : Option ByteArray := do
+  let (_, i) ← (elaborate 128 [] src.toList).toOption
+  encodeInterface i
+
+private def original : String :=
+  "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat n n := <_> n\n"
+
+#guard (interfaceBytes original).isSome
+-- A comment or another proof of the theorem does not.
+#guard interfaceBytes original == interfaceBytes ("-- a comment\n\n" ++ original)
+#guard interfaceBytes original == interfaceBytes
+  "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat n n := <i> (<_> n) @ i\n"
+-- The body of a `def` does, and so does a statement.
+#guard interfaceBytes original != interfaceBytes
+  "module M\ndef d : Nat := succ zero\ntheorem t (n : Nat) : Path Nat n n := <_> n\n"
+#guard interfaceBytes original != interfaceBytes
+  "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat zero zero := <_> zero\n"
+
+/-! ## Checking from core files -/
+
+/-- What a check of `original` reports when its core file was made from `src`. -/
+private def staleVerdict (src : Option String) : String :=
+  let core := fun (mn : ModName) => do
+    let (c, _) ← (elaborate 128 [] (← src).toList).toOption
+    if c.name == mn then some c else none
+  match checkFilesFromCore (sourceFiles [("M", original)]) core (pathToModName "M") 128 with
+  | .ok _ => "ok"
+  | .error e => (diagnosticOfCoreCheckErr e).code
+
+#guard staleVerdict (some original) == "ok"
+#guard staleVerdict none == "MISSING_CORE_FILE"
+-- Core made from a source with another statement, or with another `def` body.
+#guard staleVerdict (some
+  "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat zero zero := <_> zero\n")
+  == "V2_STMT_MISMATCH"
+#guard staleVerdict (some
+  "module M\ndef d : Nat := succ zero\ntheorem t (n : Nat) : Path Nat n n := <_> n\n")
+  == "V2_BODY_MISMATCH"
+
+end Feijoa.V2.Tests

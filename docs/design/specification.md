@@ -87,7 +87,7 @@ People decide whether to trust a result by reading its statement in the source. 
 
 ## Generated files
 
-**Status:** draft for the owner (2026-12-27). Today Feijoa writes only the last two files in the table: `feijoa check` prints the report, which a build can save, and `feijoa extract` writes the program. The others belong to the [design for object files](object-files.md). The disk cache is left out, because the owner decided on 2026-12-26 to remove it.
+**Status:** draft for the owner (2026-12-27). `feijoa elaborate` writes interface files and core files, `feijoa check` prints the report, which a build can save, and `feijoa extract` writes the program. Checked interfaces and check records belong to the [design for object files](object-files.md) and do not exist yet. The disk cache is left out, because the owner decided on 2026-12-26 to remove it.
 
 A build runs Feijoa in steps, and each step writes files that later steps read. This section says what a reader may conclude from the fact that a file exists.
 

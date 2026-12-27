@@ -42,6 +42,8 @@ The surface language `V2` ([`v2-elaborator.md`](v2-elaborator.md)) is a strict s
 | `feijoa extract [OPTIONS] --entry <Mod.name> <file.fj>` | Kernel-verify and extract `<Mod.name>` to standalone Lean 4 / native C (or `--verify` `rfl` certificate). With `--run <json-args\|->`, evaluate the extracted entry in process instead and print its result (§4.10, issue #216). |
 | `feijoa resolve [OPTIONS]` | Resolve one module (`--module <Mod>`) or query default roots (`--defaults`) through the exact resolver used by `check`/`extract`/`lsp`. |
 | `feijoa cache gc --cache-dir DIR [OPTIONS]` | Remove expired content-addressed cache objects, temporary files, checker memos, and legacy version-1 `.fjc` files. |
+| `feijoa check --core FILE... <file.fj>` | The same check, with the core of every module read from a [core file](object-files.md) instead of elaborated. Not stable yet. |
+| `feijoa elaborate [OPTIONS] <file.fj>` | Write the [object files](object-files.md) of one module. It checks nothing. Not stable yet. |
 | `feijoa lsp [OPTIONS]` | Run the persistent stdio JSON-RPC 2.0 / LSP 3.17 server. |
 
 ### 3.2 Exit Codes
@@ -51,8 +53,8 @@ Exit codes are part of the stable CLI contract. `feijoa check` computes its stat
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Command succeeded (`check` verified all modules with no open goals; `extract` wrote output; `resolve` found a unique offer or printed defaults; `lsp` shut down cleanly after `shutdown` + `exit`). |
-| `1` | Domain failure: lex/parse error, import resolution error (`MISSING_MODULE`, `AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, `IMPORT_CYCLE`, `UNKNOWN_IMPORT_NAME`), elaboration/validation error, open holes/goals (`UNSOLVED_HOLE`), kernel type error, extraction rejection, `extract --run` arguments that do not decode as the entry's inputs (`INVALID_RUN_INPUT`), `--strict-cache` tampering (`CACHE_TAMPERED`), or `lsp` `exit` without prior `shutdown`. |
-| `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination), host I/O error (`IO_ERROR`), or `--emit-v1`/`--emit-v1-dir` text that does not parse back to the checked module (`EMIT_V1_FAILED`, #150). |
+| `1` | Domain failure: lex/parse error, import resolution error (`MISSING_MODULE`, `AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, `IMPORT_CYCLE`, `UNKNOWN_IMPORT_NAME`), object files that are missing or given twice (`MISSING_CORE_FILE`, `MISSING_INTERFACE`, `DUPLICATE_OBJECT_FILE`), elaboration/validation error, open holes/goals (`UNSOLVED_HOLE`), kernel type error, extraction rejection, `extract --run` arguments that do not decode as the entry's inputs (`INVALID_RUN_INPUT`), `--strict-cache` tampering (`CACHE_TAMPERED`), or `lsp` `exit` without prior `shutdown`. |
+| `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination), host I/O error (`IO_ERROR`), an object file that is damaged, of another kind or of another format version (`BAD_OBJECT_FILE`), or `--emit-v1`/`--emit-v1-dir` text that does not parse back to the checked module (`EMIT_V1_FAILED`, #150). |
 | `3` | Resource bound exceeded: kernel/elaborator/extraction fuel exhaustion (`OUT_OF_FUEL`), import-loader exhaustion (`IMPORT_LIMIT_EXCEEDED` from `--max-imports`), or wall-clock expiry (`TIMEOUT` from `--timeout-ms`). |
 
 ---
