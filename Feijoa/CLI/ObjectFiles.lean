@@ -54,14 +54,18 @@ def orIOError {α : Type} (attempt : String) (act : IO α) : ExceptT Diagnostic 
   | .ok x => return x
   | .error e => throw (ioError s!"failed to {attempt}: {e}")
 
+def readObjectBytes (path : System.FilePath) : ExceptT Diagnostic IO ByteArray :=
+  orIOError s!"read '{path}'" (IO.FS.readBinFile path)
+
+def badObjectFile (path : String) (e : ReadErr) : Diagnostic :=
+  { ioError s!"cannot use '{path}': {e.describe}" with code := "BAD_OBJECT_FILE" }
+
 /-- Read an object file with `decode`. -/
 def readObjectFile {α : Type} (decode : ByteArray → Except ReadErr α)
     (path : System.FilePath) : ExceptT Diagnostic IO α := do
-  let bytes ← orIOError s!"read '{path}'" (IO.FS.readBinFile path)
-  match decode bytes with
+  match decode (← readObjectBytes path) with
   | .ok x => return x
-  | .error e =>
-      throw { ioError s!"cannot use '{path}': {e.describe}" with code := "BAD_OBJECT_FILE" }
+  | .error e => throw (badObjectFile path.toString e)
 
 /-- The modules that core files hold, by name. -/
 def readCoreFiles (paths : List System.FilePath) :

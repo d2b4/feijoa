@@ -8,6 +8,7 @@ import FeijoaTests.Surface.Hygiene
 import FeijoaTests.Surface.ImportLocality
 import FeijoaTests.Surface.ObjectFile
 import FeijoaTests.Surface.CheckedFile
+import FeijoaTests.Surface.Join
 import FeijoaTests.Surface.LevelEquality
 import FeijoaTests.Surface.Features
 import FeijoaTests.Surface.Recent

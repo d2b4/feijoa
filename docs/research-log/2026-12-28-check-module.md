@@ -11,4 +11,5 @@
 
 - The times include starting the program, reading and writing the files, and the digests. The checked interfaces and check records take 3.0 MB together.
 - **This is not yet a check of the library.** Nothing compares the records with each other, so a full check still runs.
+- **The format version stayed 2,** although the change gave the check record three more fields. No command had written a check record before, so no file with the old fields exists.
 - **Replay:** the first lines of the script say how.

@@ -6,8 +6,8 @@ import Feijoa.Frontend.ObjectFile.CheckModule
 
 Runs the matcher and the kernel on one module, over the checked interfaces of its imports, and writes
 the module's own checked interface and its check record. The imports are not checked: this command
-accepts a module that rests on a wrong import. Nothing puts such checks together yet, so
-`feijoa check` is still what says that a source is checked (`docs/design/object-files.md`).
+accepts a module that rests on a wrong import. `feijoa join` puts such checks together
+(`Feijoa.CLI.Join`, `docs/design/object-files.md`).
 -/
 
 namespace Feijoa.CLI
@@ -29,6 +29,10 @@ inductive CheckModuleErr where
 structure ModuleFiles where
   checked : ByteArray
   record : ByteArray
+
+/-- A checked interface, read from the bytes of its file, with their digest. -/
+def checkedInput (b : ByteArray) : Except ReadErr (CheckedFile × ByteArray) :=
+  (decodeChecked b).map (·, sha256 b)
 
 /-- Check the module with source `cs` and core file `core` over the checked interfaces `supplied`, each
     with the digest of its file. They may come in any order, and those that the module does not reach
@@ -140,7 +144,7 @@ def readModuleInputs (cfg : CheckModuleArgs) (file : System.FilePath) :
     | throw (usageError "missing --core for 'feijoa check-module'; feijoa elaborate writes the core file")
   let source ← orIOError s!"read '{file}'" (IO.FS.readFile file)
   let core ← readObjectFile decodeCore corePath
-  let supplied ← cfg.checked.mapM (readObjectFile fun b => (decodeChecked b).map (·, sha256 b))
+  let supplied ← cfg.checked.mapM (readObjectFile checkedInput)
   return { source := source.toList, core, supplied }
 
 /-- Write the files that were asked for. -/

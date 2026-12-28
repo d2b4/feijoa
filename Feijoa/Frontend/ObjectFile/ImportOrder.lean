@@ -24,9 +24,9 @@ private def noDuplicates : List α → Except ImportErr Unit
   | [] => .ok ()
   | f :: fs => if fs.any (name · == name f) then .error (.twice (name f)) else noDuplicates fs
 
-/-- Add the files of the modules in `needed`, which `importer` imports, to `found`, each after those
-    of its own imports, the last one first. The first argument bounds the length of a chain of
-    imports. -/
+/-- Add the files of the modules in `needed`, which `importer` imports, to the front of `found`, so
+    that each comes before those of its own imports in the list. The first argument bounds the length
+    of a chain of imports. -/
 private def addImports (files : List α) :
     Nat → ModName → List ModName → List α → Except ImportErr (List α)
   | 0, importer, _, _ => .error (.cycle importer)

@@ -4,9 +4,12 @@
     python3 docs/experiments/object-files/check_modules.py .bazel/bin/bin/feijoa OUT_DIR
 
 Every module reads the checked interfaces that the runs before it wrote, and each is checked twice,
-the second time with its files given in reverse, which must write the same bytes.
+the second time with its files given in reverse, which must write the same bytes. Then the script
+joins the checks of each module and its imports, and compares the report with that of a full check on
+the core files.
 """
 
+import json
 import pathlib
 import re
 import subprocess
@@ -57,3 +60,19 @@ for name, imports in reach.items():
 for seconds, name, size in sorted(times, reverse=True)[:5]:
     print(f"{seconds:6.2f} s  {name}")
 print(f"{sum(t[0] for t in times):6.2f} s  all {len(times)} modules, {sum(t[2] for t in times)} bytes")
+
+times = []
+for name, imports in reach.items():
+    files = [arg for i in [name] + imports for arg in ("--module", out / f"{i}.fjk", out / f"{i}.fjr")]
+    start = time.monotonic()
+    run = subprocess.run([feijoa, "join", "--json", *files, name], check=True, capture_output=True)
+    times.append((time.monotonic() - start, name))
+    cores = [arg for i in [name] + imports for arg in ("--core", f".bazel/bin/lib/{i}.fjo")]
+    full = subprocess.run([feijoa, "check", "--json", "--root", "lib", *cores, src[name][0]],
+                          check=True, capture_output=True)
+    report, full = ([(d["kind"], d["name"], sorted(d["assumptions"]))
+                     for d in json.loads(r.stdout)["declarations"]] for r in (run, full))
+    assert report == full, f"{name}: the join and the full check report differently"
+for seconds, name in sorted(times, reverse=True)[:5]:
+    print(f"{seconds:6.2f} s  join {name}")
+print(f"{sum(t[0] for t in times):6.2f} s  all {len(times)} joins, each reports what the full check does")
