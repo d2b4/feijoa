@@ -1,4 +1,5 @@
 import Feijoa.Frontend.Resolve.Link.Separate
+import Feijoa.Frontend.Resolve.Link.FastView
 import FeijoaTests.Frontend.Link
 
 /-!
@@ -87,6 +88,25 @@ example : viewOf [{ fileA with decls := fileA.decls.map ({ · with
     core := ⟨.unit, .defDecl (.const 7 []), 0⟩ }) }] = none := rfl
 -- The interfaces of all the modules fit together in the order in which the checks wrote them.
 #guard ((viewOf [fileA, fileB, fileC, fileE]).map (·.syms.length)) = some 5
+
+/-! ## The quick way to make a view
+
+`fastViewOf_eq` holds even if `fastViewOf` always falls back on `viewOf`. These tests look at
+`quickView`, which it tries first: it must make a view when the interfaces fit, which is then the
+right one (`fastAddInterfaces_eq`), and give up when they do not. -/
+
+#guard (quickView [fileA, fileB, fileC, fileE]).isSome
+#guard (quickView [fileB, fileA, fileC]).isSome
+#guard (quickView [fileC]).isNone
+#guard (quickView [fileA, fileC, fileB]).isNone
+#guard (quickView [fileA, fileA]).isNone
+#guard (quickView [fileB, fileA, { fileC with decls := fileC.decls.map ({ · with axioms := [7] }) }]).isNone
+-- `c` is number 2 in `C`'s interface and may not refer to number 3, which comes after it.
+#guard (quickView [fileB, fileA, { fileC with decls := fileC.decls.map ({ · with axioms := [3] }) }]).isNone
+
+-- A wrong table is refused: it gives no number, or the right one.
+#guard numberIn #[([['A']], ['a']), ([['B']], ['b'])]
+  (nameTable [([['B']], ['b']), ([['A']], ['a'])]) ([['A']], ['a']) = none
 
 /-- `C` cannot be checked before its imports. -/
 example (Fs : List CheckedInterface) : ¬ SeparateChecks 64 all [] [modC, modA, modB] Fs := by

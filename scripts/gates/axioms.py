@@ -298,6 +298,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Joins.report_sound",
     "Feijoa.Frontend.Joins.report_syms_sound",
     "Feijoa.Frontend.SeparateChecks.sound",
+    "Feijoa.Frontend.fastViewOf_eq",
     "Feijoa.Frontend.Surface.MatchJoins.sound",
     "Feijoa.Frontend.Surface.SeparateMatches.joins",
     "Feijoa.Frontend.ObjectFile.decodeChecked_encodeChecked",

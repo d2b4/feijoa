@@ -117,6 +117,22 @@ private def closedTerm (put : Put Nat) : Option ReadErr :=
 #guard closedTerm (putKTm (.zero : Tm 1 0)) == some .damaged
 #guard closedTerm (putKTy (.nat : Ty 0 0)) == some .damaged
 #guard closedTerm (node 24 [0, 0, 0]) == some .damaged
+-- A tag that no node has.
+#guard closedTerm (node 61 [0, 0, 0, 0, 0, 0, 0]) == some .damaged
+-- The last operator of each kind, and one more: a term without parts, a term with one, and a type
+-- without parts, as the type of a function's variable. Node 2 is the universe level zero.
+#guard closedTerm (do let l ← node 2 []; node 26 [0, 0, 15, l, l]) == none
+#guard closedTerm (do let l ← node 2 []; node 26 [0, 0, 16, l, l]) == some .damaged
+#guard closedTerm (do node 27 [0, 0, 12, ← putKTm (.zero : Tm 0 0)]) == none
+#guard closedTerm (do node 27 [0, 0, 13, ← putKTm (.zero : Tm 0 0)]) == some .damaged
+
+/-- A function whose variable has the type without parts number `op`. -/
+private def lamOver (op : Nat) : Put Nat := do
+  let A ← node 14 [0, 0, op, ← node 2 []]
+  node 37 [0, 0, A, ← putKTm (.var 0 : Tm 0 1)]
+
+#guard closedTerm (lamOver 5) == none
+#guard closedTerm (lamOver 6) == some .damaged
 
 -- A file that would not read back the same is not written.
 #guard (readsBack (fun _ => .ok 1) 2 .empty).isNone

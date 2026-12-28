@@ -2411,6 +2411,13 @@ example (F : Feijoa.Frontend.CheckedInterface) (view : Feijoa.Frontend.CheckStat
           fun view' => Feijoa.Frontend.addIfaceDecls F view' ds :=
   ⟨rfl, rfl⟩
 
+/-- The quick way to make a view gives the same one, and refuses the same interfaces. -/
+example : ∀ (Fs : List Feijoa.Frontend.CheckedInterface),
+    Feijoa.Frontend.fastViewOf Fs = Feijoa.Frontend.viewOf Fs :=
+  @Feijoa.Frontend.fastViewOf_eq
+
+#print axioms Feijoa.Frontend.fastViewOf_eq
+
 example (syms : List Feijoa.Frontend.SymEntry)
     (r : Feijoa.Frontend.ModName × Feijoa.Frontend.Name) :
     Feijoa.Frontend.findId syms r =

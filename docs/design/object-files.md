@@ -89,6 +89,8 @@ For the matcher's facts, `SeparateMatches.joins` in [`Link/SeparateMatcher.lean`
 
 It follows that the join can read the axioms of the whole library from the checked interfaces: a view made from all of them, in the order in which the checks wrote them, has every declaration of the library, with the axioms that the declaration rests on.
 
+Following `viewOf`'s definition step by step is slow, because it searches a list for every name. `fastViewOf` in [`Link/FastView.lean`](../../Feijoa/Frontend/Resolve/Link/FastView.lean) uses a hash table, and `fastViewOf_eq` proves that it gives the same view and refuses the same interfaces.
+
 A checked interface and a check record read back from their files as they were written (`decodeChecked_encodeChecked` and `decodeRecord_encodeRecord` in [`ObjectFile/Checked.lean`](../../Feijoa/Frontend/ObjectFile/Checked.lean)). The writer makes this true: it reads the bytes back and returns them only if the result is the same.
 
 No part of `feijoa` relies on these theorems yet.
@@ -172,7 +174,7 @@ Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et
 3. Write and read interface files and core files, and add the `elaborate` command. Compare a check that uses them with a plain check over the whole library. **Done.**
 4. Use them in the Bazel rules, with a full check of each module and its imports. **Done.**
 5. Add the proof about joining modules to the repository and extend it to the checker that runs (**done**). What is left to prove about the files comes with the join, in step 6. That the matcher answers the same in a full check is still open (item 3 of [the list](#what-has-to-be-proved)).
-6. Add checked interfaces, check records and the join. Their file format exists (**done**), and no command writes them yet. In a [prototype](../research-log/2026-12-27-checked-interface-files.md), all 132 library modules passed when each was checked over the files of its imports. Putting those files together took up to 8 s for one module, so that has to become faster first. When the proof is complete, change [the specification](specification.md#generated-files) to say that a source whose modules all pass is checked. Only then does the full check stop.
+6. Add checked interfaces, check records and the join. Their file format exists (**done**), and no command writes them yet. In a [prototype](../research-log/2026-12-27-checked-interface-files.md), all 132 library modules passed when each was checked over the files of its imports. Putting the view together from those files took at most [0.12 s](../research-log/2026-12-28-fast-views.md) for a module in one run. When the proof is complete, change [the specification](specification.md#generated-files) to say that a source whose modules all pass is checked. Only then does the full check stop.
 7. Fix `sym_refl`, and split elaboration into interfaces and proofs.
 8. Use the files in the agent server and in extraction.
 

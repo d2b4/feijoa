@@ -131,7 +131,8 @@ def putNat (b : ByteArray) (n : Nat) : ByteArray :=
   putNatAux (n.log2 / 7 + 1) b n
 
 structure Encoder where
-  /-- The position of each node written so far, by its bytes. -/
+  /-- The position of each node written so far, by its bytes. The empty table is written out, because
+      `∅` brings in `Classical.choice`. -/
   positions : Std.HashMap.Raw ByteArray Nat := ⟨⟨0, .replicate 8 .nil⟩⟩
   nodes : ByteArray := .empty
   body : ByteArray := .empty
@@ -285,5 +286,24 @@ def decode {α : Type} (kind : Kind) (getNode : Nat → Get Value) (getBody : Ge
   match result with
   | some x => .ok x
   | none => .error .damaged
+
+/-- `b`, if reading it gives `x` back. -/
+def readsBack {α : Type} [DecidableEq α] (read : ByteArray → Except ReadErr α) (x : α)
+    (b : ByteArray) : Option ByteArray :=
+  match read b with
+  | .ok y => if y = x then some b else none
+  | .error _ => none
+
+theorem readsBack_ok {α : Type} [DecidableEq α] {read : ByteArray → Except ReadErr α} {x : α}
+    {b b' : ByteArray} (h : readsBack read x b = some b') : read b' = .ok x := by
+  unfold readsBack at h
+  split at h
+  · rename_i y hy
+    split at h
+    · rename_i hyx
+      cases h
+      rw [hy, hyx]
+    · cases h
+  · cases h
 
 end Feijoa.Frontend.ObjectFile
