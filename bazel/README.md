@@ -41,7 +41,7 @@ A gate that is a script is a `gate_test` ([gate_test.bzl](gate_test.bzl)). It ru
 - **`tests/extraction.sh` and `tests/boundaries.sh`** are two tests each. `//:extraction_library_test` and `//:boundaries_library_test` run the sections marked `# Reads lib/.`, and `//:extraction_test` and `//:boundaries_test` run the others, without `lib/`. `bash tests/boundaries.sh --filter <label>` runs some sections only.
 - **`//:documents_test`** reads every Markdown file. A link may name any file, so it also gets the names of all files, but not their contents.
 - **`//:env_audit_test`** audits every `lean_binary` of the root package that `not_audited` does not name, so a new program is included without an edit.
-- **`//:proof_dependency_test`** asks Bazel whether `//:feijoa` depends on `//:Feijoa.Audit`, and looks for `//:feijoa-unproved` in every target of the root package.
+- **`//:proof_dependency_test`** fails if the step that links `//:feijoa` does not read `//:Feijoa.Audit`, or if any target of the root package uses `//:feijoa-unproved`. It looks at the build and compiles nothing.
 - **`//:weekly_tests`** elaborate the library from source again: `//:library_gate_source_test` and `//:goal_parity_whole_test`. Only the weekly [verify-cold.yml](../.github/workflows/verify-cold.yml) asks for them, so they are `manual`.
 
 Scripts that run outside Bazel, such as `scripts/bench.sh`, source [scripts/bazel-env.sh](../scripts/bazel-env.sh), which builds `//:lean_env` and sets `FEIJOA_BUILD` to the folder with the compiled modules and the programs. Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bin`. Bazel leaves out of `.bazel/bin` the files that it only found in a cache, and keeps there the outputs of deleted sources.

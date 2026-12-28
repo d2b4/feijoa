@@ -1,10 +1,10 @@
-import Feijoa.Frontend.Resolve.Link.Matcher
+import Feijoa.Frontend.Resolve.Link.SeparateMatcher
 
 /-!
 # Joining separately checked modules: an instance for the matcher
 
-`MatchJoins.sound` would say nothing if `MatchJoins` could never hold. Here it holds for four
-modules. `C` imports `B` and `D`, and reaches `A` through `B`. `B` does not reach `D`, so its check
+`MatchJoins.sound` would say nothing if `MatchJoins` could never hold, and `SeparateMatches.joins`
+nothing if `SeparateMatches` could not. Here both hold for four modules. `C` imports `B` and `D`, and reaches `A` through `B`. `B` does not reach `D`, so its check
 does not see `D`'s entries, although `D` joins before it.
 -/
 
@@ -139,5 +139,35 @@ example : ¬ EntriesAgree sources srcB [] [entryD, entryA] := fun h =>
 /-- `B`'s view if it also had the entry of `d`, which `B` does not reach. -/
 example : ¬ EntriesAgree sources srcB [entryD, entryA] [entryD, entryA] := fun h =>
   absurd (reaches_B ((h entryD).mp (by decide)).2) (by decide)
+
+/-! ## The same checks, with entries from the files of earlier checks -/
+
+def fileA : MatchInterface := ⟨[['A']], [], [entryA]⟩
+def fileD : MatchInterface := ⟨[['D']], [], [entryD]⟩
+def fileB : MatchInterface := ⟨[['B']], [[['A']]], [entryB]⟩
+def fileC : MatchInterface := ⟨[['C']], [[['B']], [['D']]], entriesC⟩
+
+theorem separate : SeparateMatches 64 sources [coreC, coreB, coreD, coreA]
+    [fileC, fileB, fileD, fileA] :=
+  .cons (used := [fileD, fileB, fileA]) (env := entriesC ++ [entryD, entryB, entryA])
+    (.cons (used := [fileA]) (env := [entryB, entryA])
+      (.cons (used := []) (env := [entryD])
+        (.cons (used := []) (env := [entryA]) .nil (by simp) rfl rfl) (by simp) rfl rfl)
+      (by simp) rfl rfl)
+    (by
+      intro F hF
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hF ⊢
+      exact hF.elim (.inr ∘ .inl) (·.elim .inl (.inr ∘ .inr)))
+    rfl rfl
+
+example : MatchJoins 64 sources sources [coreC, coreB, coreD, coreA]
+    (entriesC ++ [entryB, entryD, entryA]) :=
+  separate.joins order
+
+-- `C`'s check refuses files that lack `A`, which `C` reaches through `B`, or its import `D`.
+#guard !coversImports (srcC.imports.map Prod.snd) [fileD, fileB]
+#guard !coversImports (srcC.imports.map Prod.snd) [fileB, fileA]
+-- `B`'s check refuses the file of `D`, which `B` does not reach.
+#guard !coversImports (srcB.imports.map Prod.snd) [fileD, fileA]
 
 end Feijoa.Frontend.Tests.LinkMatcher

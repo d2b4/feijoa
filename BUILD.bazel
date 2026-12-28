@@ -6,8 +6,8 @@ load("@feijoa_modules//:modules.bzl", "MODULES")
 load("@fj_modules//:modules.bzl", FJ_MODULES = "MODULES")
 load("//bazel:buildifier.bzl", "buildifier_fix", "buildifier_test", "package_files")
 load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "output_test")
-load("//bazel:gate_test.bzl", "env_audit_gate", "gate_test", "proof_dependency_gate")
-load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_env", "lean_library", "lean_modules", "lean_warnings_test")
+load("//bazel:gate_test.bzl", "env_audit_gate", "gate_test")
+load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_env", "lean_library", "lean_modules", "lean_proof_dependency_test", "lean_warnings_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -178,12 +178,11 @@ env_audit_gate(
     tags = RUN_EACH_TIME,
 )
 
-proof_dependency_gate(
+lean_proof_dependency_test(
     name = "proof_dependency_test",
     size = "small",
-    program = "//:feijoa",
-    proofs = "//:Feijoa.Audit",
-    script = "scripts/gates/proof_dependency.sh",
+    program = ":feijoa",
+    proofs = ":Feijoa.Audit",
     tags = RUN_EACH_TIME,
     unproved = ":feijoa-unproved",
 )

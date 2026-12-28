@@ -6,6 +6,7 @@
 - `lean_binary` links the modules a `main` needs.
 - `lean_build_test` passes when its modules compile.
 - `lean_warnings_test` passes when every module is compiled with warnings as errors.
+- `lean_proof_dependency_test` passes when a program is linked only after Lean accepted its proofs.
 - `lean_env` runs a command that finds `lean` and compiled modules.
 """
 
@@ -346,6 +347,80 @@ lean_warnings_test = rule(
         providers = [LeanInfo],
     )},
     test = True,
+)
+
+_LinkInfo = provider(
+    doc = "What the step that links a program reads.",
+    fields = ["inputs"],
+)
+
+def _link_aspect_impl(target, _ctx):
+    links = [a.inputs for a in target.actions if a.mnemonic == "LeanLink"]
+    return [_LinkInfo(inputs = depset(transitive = links))]
+
+_link_aspect = aspect(implementation = _link_aspect_impl)
+
+def _lean_proof_dependency_test_impl(ctx):
+    proofs = ctx.attr.proofs[LeanInfo].direct.olean
+    errors = []
+    read = {f: None for f in ctx.attr.program[_LinkInfo].inputs.to_list()}
+    if not proofs or [f for f in proofs if f not in read]:
+        errors.append("{} is built without waiting for {}".format(ctx.attr.program.label, ctx.attr.proofs.label))
+
+    # The answer for this program must be no, which tests the question.
+    read = {f: None for f in ctx.attr.unproved[_LinkInfo].inputs.to_list()}
+    if not read or [f for f in proofs if f in read]:
+        errors.append("{} waits for {}".format(ctx.attr.unproved.label, ctx.attr.proofs.label))
+    if ctx.attr.users:
+        errors.append("these targets use {}: {}".format(ctx.attr.unproved.label, " ".join(ctx.attr.users)))
+    exe = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(exe, "#!/bin/sh\n" + "".join([
+        "echo 'PROOF DEPENDENCY FAILED: {}' >&2\n".format(e)
+        for e in errors
+    ]) + ("exit 1\n" if errors else ""), is_executable = True)
+    return [DefaultInfo(executable = exe)]
+
+_lean_proof_dependency_test = rule(
+    implementation = _lean_proof_dependency_test_impl,
+    attrs = {
+        "program": attr.label(aspects = [_link_aspect], mandatory = True),
+        "proofs": attr.label(mandatory = True, providers = [LeanInfo]),
+        "unproved": attr.label(aspects = [_link_aspect], mandatory = True),
+        "users": attr.string_list(doc = "The targets that use `unproved`."),
+    },
+    test = True,
+)
+
+def _lean_proof_dependency_test_macro_impl(name, visibility, unproved, **kwargs):
+    # Bazel writes a label of this package as ":name" here, however the BUILD file spells it.
+    label = "\":{}\"".format(unproved.name)
+    _lean_proof_dependency_test(
+        name = name,
+        unproved = unproved,
+        users = [
+            target
+            for target, attrs in native.existing_rules().items()
+            if any([label in repr(attrs[a]) for a in attrs])
+        ],
+        visibility = visibility,
+        **kwargs,
+    )
+
+lean_proof_dependency_test = macro(
+    implementation = _lean_proof_dependency_test_macro_impl,
+    doc = """Passes when the step that links `program` reads `proofs`, and nothing uses `unproved`.
+
+`unproved` is the same program without that wait, and private to its package. As a finalizer this runs
+after the rest of the BUILD file, so it sees every target of the package but those that finalizers make.
+Those are `gate_test`s, which refuse that program themselves. It reads the build and compiles nothing.""",
+    attrs = {
+        "program": attr.label(mandatory = True, configurable = False),
+        "proofs": attr.label(mandatory = True, configurable = False),
+        "size": attr.string(configurable = False),
+        "tags": attr.string_list(configurable = False),
+        "unproved": attr.label(mandatory = True, configurable = False),
+    },
+    finalizer = True,
 )
 
 def _lean_env_impl(ctx):

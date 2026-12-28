@@ -3,9 +3,9 @@
 
 Standalone Python rewrite of `scripts/verify-lib.sh` (Issue #11).
 
-This gate is separate from `scripts/verify.sh`: the verified core never imports
-`lib/`, and a failure here is a finding about the library or the front end, not
-about the verified core. For every module under the library directory it checks:
+`bazel test //...` runs this gate beside those of the verified core, but the two
+are separate: the verified core never imports `lib/`, and a failure here is a
+finding about the library or the front end, not about the verified core. For every module under the library directory it checks:
 
   [1] provenance: the file starts with a header naming its origin (Quince file
       and commit + upstream source & license, or written for Feijoa);

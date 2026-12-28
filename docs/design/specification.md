@@ -184,7 +184,7 @@ Bazel keeps the files that a step made, and uses them again wherever the same co
 
 The report that a test writes is not a passing result. The report of a failed test can be in the cache too, and says that the test failed.
 
-**What is stored.** Bazel stores a step's files only if the step succeeded and made every file that it promised. It does so even if a later step fails. The cache can therefore hold a core file whose check failed, and files from a commit whose build failed as a whole. No file in the cache says that a commit passed every check. Only a run of `bazel test //...` shows this.
+**What is stored.** Bazel stores a step's files only if the step succeeded and made every file that it promised. It does so even if a later step fails. The cache can therefore hold a core file whose check failed, and files from a commit whose build failed as a whole. No file in the cache says that a commit passed every gate. Only a run of `bazel test //...` shows this.
 
 **What is checked on download.** The cache holds the files and, for each step, a record of which files it made. Bazel recomputes the SHA-256 digest of a file that it downloads, and if the digest is not the recorded one, it discards the file and runs the step again. It does not run the step to find out whether the record is true. The record is believed because of who was able to write it.
 
@@ -219,21 +219,23 @@ A theorem removes doubt only about the first link. The theorems named here are i
 | **Core files that are up to date and hold what elaborating from source gives** | If a check from source accepts, this check gives the same report (invariant 5). | `checkFilesFromCore_agrees`. | Tested: that core files do hold this, on a small example at every merge check, and [over the whole library](../research-log/2026-12-27-object-file-commands.md) once, by hand. |
 | **An interface file or a core file alone** | That the elaborator accepted the module. Nothing about truth. | Nothing. | Tested: a damaged file is refused, and the same inputs give the same bytes. |
 | **An extracted program** | Its result is the value of the definition, up to the intermediate program ([gaps](#where-the-present-system-falls-short)). | `extractSurfaceFromFiles_sound`. | Tested: some native programs give the expected output. |
-| **Every checked interface and check record of a source** (planned) | The whole source would be checked, with no full check. | Not yet. See below. | It would rest on link 2 for every check, on link 3 for every file, and on digests. |
+| **Every checked interface and check record of a source** (planned) | The whole source would be checked, with no full check. | A part. See below. | It would rest on link 2 for every check, on link 3 for every file, and on digests. |
 
-**What is proved about separate checks.** If each module passed its own check over a view of its imports that agrees with the library that the modules join into, then the joined library has the guarantees of a full check. `SigWf.linkAll` shows it for the rules, `Joins.report_sound` and `Joins.report_syms_sound` for the kernel, the axioms and the names, and `MatchJoins.sound` for the matcher. **Not proved yet:**
+**What is proved about separate checks.** If each module passed its own check over a view of its imports that agrees with the library that the modules join into, then the joined library has the guarantees of a full check. `SigWf.linkAll` shows it for the rules, `Joins.report_sound` and `Joins.report_syms_sound` for the kernel, the axioms and the names, and `MatchJoins.sound` for the matcher. `SeparateChecks.sound` and `SeparateMatches.joins` show that a view made from the checked interfaces that earlier checks wrote does agree with that library, under the assumptions listed below. **Not proved yet:**
 
-- that a view made from the checked interfaces of earlier checks does agree with that library;
 - that a checked interface reads back from its file as it was written;
-- that comparing the digests in the check records shows that each check read the interfaces that the other checks wrote.
+- that the checks and the join establish everything else that these two theorems assume:
+  - each check read only interfaces that the other checks wrote, which the digests in the check records have to show;
+  - it read one for each module that its own module imports, and for the matcher exactly those of the modules that it reaches;
+  - no two modules have the same name, and each comes after its imports.
 
-Until all of that is proved, a set of files from separate checks is not evidence that a source is checked, and [the full check still runs](#generated-files). These three spell out item 1 of the [open proofs in the design of object files](object-files.md#what-has-to-be-proved). Items 2 and 3 there are about agreement with a run from source and with a full check, and are not part of this condition.
+Until all of that is proved, a set of files from separate checks is not evidence that a source is checked, and [the full check still runs](#generated-files). These two spell out item 1 of the [open proofs in the design of object files](object-files.md#what-has-to-be-proved). Items 2 and 3 there are about agreement with a run from source and with a full check, and are not part of this condition.
 
 **What stays trusted even then:** link 2, that Bazel ran each step on the files that it declares, that the records in the cache are true, that different files have different digests, and that nobody changed a source while the build read it. No theorem about Feijoa's checking functions covers these. The weekly builds without a cache would show a wrong record.
 
 ### What a passing merge check rests on
 
-**For now, merges do not wait for `verify.yml`.** GitHub can't start its jobs, so [a temporary rule](../testing.md#merging-while-github-cant-run-checks) lets a run on an agent's machine take its place: of the same gates, or of the documentation check alone if only Markdown changed. In that run, only a setting keeps out what a worker wrote to the cache. What follows describes `verify.yml`, which decides merges again once that rule ends.
+**For now, merges do not wait for `verify.yml`.** GitHub can't start its jobs, so [a temporary rule](../testing.md#merging-while-github-cant-run-checks) lets a run on an agent's machine take its place: of the same gates, or of the documentation check alone if only Markdown changed that no other gate reads. In that run, only a setting keeps out what a worker wrote to the cache. What follows describes `verify.yml`, which decides merges again once that rule ends.
 
 `verify.yml` decides merges. It runs `bazel test //...` on the exact commit, which holds [every gate](../organization.md#verification-gates-scriptsverifysh). Bazel does not repeat a step, such as compiling a module or running a test, if the shared cache holds its result for the same command, input files and tools, the Lean toolchain included. So a pass means that every gate accepted this commit, on steps that succeeded either in that run or in an earlier GitHub run on `main`.
 

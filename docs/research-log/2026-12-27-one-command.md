@@ -23,7 +23,7 @@
   - one module compiled without warnings as errors;
   - `partial` in a kernel file;
   - a module that nothing imports, and a new program at the end of `BUILD.bazel`;
-  - `//:feijoa` without its `proofs`, and an alias, a file group and a gate that use `//:feijoa-unproved`;
+  - `//:feijoa` without its `proofs`, a rule that ignores them, `//:feijoa-unproved` with them, and an alias and a file group that use it;
   - a wrong theorem count in the capability map;
   - dead links and a broken anchor, in `docs/` and in `lib/`;
   - syntax errors in `tools/`, `bazel/`, `tests/` and `scripts/gates/`.

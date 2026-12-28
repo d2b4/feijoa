@@ -774,21 +774,6 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             expect_fail(r, "does not match lean-toolchain", f"Gate 1 rejects Lean {version}")
 
-    # 11c. The build waits for the soundness proofs, and no target uses the program that does not.
-    waits = troot / "waits"
-    for content, users, error in [
-        ("//:Feijoa.Audit\n", [], None),
-        ("", [], "is built without waiting for //:Feijoa.Audit"),
-        ("//:Feijoa.Audit\n", [":shortcut"], "use //:feijoa-unproved: :shortcut"),
-    ]:
-        waits.write_text(content)
-        r = subprocess.run(["bash", gates / "proof_dependency.sh", waits.name, *users], cwd=troot,
-                           capture_output=True, text=True, env=dict(os.environ, FEIJOA_BUILD=str(troot)))
-        if error is None:
-            expect_ok(r, "proof dependency baseline")
-        else:
-            expect_fail(r, error, f"proof dependency: {error}")
-
 # 12. Feijoa/Audit.lean's rfl check (issue #387), run as committed on fixtures in core Lean. Each
 # block below is the committed check with its name list replaced: the positive names must be logged
 # as proved by rfl, and each negative must fail with its own error. An extensional proof (unfold, simp,
