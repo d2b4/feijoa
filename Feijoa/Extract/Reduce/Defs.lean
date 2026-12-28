@@ -57,6 +57,76 @@ def extCofEval0 (φ : Cof 0) : Bool :=
 def isRefutable0 (φ : Cof 0) : Bool :=
   entailsDec 0 [φ] .cbot
 
+/-! ## 1b. Dropping the tube of a composition on a face that cannot hold (issue #503) -/
+
+/-- Stands for the tube of a composition whose face cannot hold. It has every type under such a face.
+    It is not just `abort`, because a `coe` has `abort` for its tube from the start, and `whole` must
+    tell the two apart. -/
+@[match_pattern] abbrev droppedTube {d n : Nat} : Tm d n := .split .cbot .abort .cbot .abort
+
+/-- The tube `u` of a composition on `φ`, or `droppedTube` if `φ` cannot hold. The `Glue` rule copies
+    its tube twice, so a tube that is never used would double in size with each nested `Glue`. -/
+def extLiveTube {d n : Nat} (φ : Cof d) (u : Tm (d + 1) n) : Tm (d + 1) n :=
+  if entailsDec d [φ] .cbot then droppedTube else u
+
+mutual
+  /-- No `droppedTube` occurs in the type. Dropping tubes can make two different terms equal, so a rule
+      that compares terms also asks that no tube was dropped in them. To keep the test simple, it is
+      false for every `split` with `abort` in both branches. -/
+  def _root_.Feijoa.Syntax.Ty.whole {d n : Nat} : Ty d n → Bool
+    | .leaf _ => true
+    | .unOp _ A => A.whole
+    | .sum A B => A.whole && B.whole
+    | .binder _ A B => A.whole && B.whole
+    | .pathP A a0 a1 => A.whole && a0.whole && a1.whole
+    | .el a => a.whole
+    | .glue _ T e B => T.whole && e.whole && B.whole
+    | .id A a0 a1 => A.whole && a0.whole && a1.whole
+    | .quot A R => A.whole && R.whole
+    | .pushout A B C f g => A.whole && B.whole && C.whole && f.whole && g.whole
+
+  /-- No `droppedTube` occurs in the term (see `Ty.whole`). -/
+  def _root_.Feijoa.Syntax.Tm.whole {d n : Nat} : Tm d n → Bool
+    | .var _ => true
+    | .const _ _ => true
+    | .leaf _ => true
+    | .unOp _ t => t.whole
+    | .binOp _ a b => a.whole && b.whole
+    | .cBinder _ a b => a.whole && b.whole
+    | .dim1 _ t _ => t.whole
+    | .triDim1 _ a b c _ => a.whole && b.whole && c.whole
+    | .coeHit A _ _ b => A.whole && b.whole
+    | .emptyRec C t => C.whole && t.whole
+    | .boolRec C t u0 u1 => C.whole && t.whole && u0.whole && u1.whole
+    | .natRec C z s t => C.whole && z.whole && s.whole && t.whole
+    | .sumRec C u v t => C.whole && u.whole && v.whole && t.whole
+    | .lam A t => A.whole && t.whole
+    | .plam t => t.whole
+    | .split _ .abort _ .abort => false
+    | .split _ t _ u => t.whole && u.whole
+    | .com A _ _ _ t b => A.whole && t.whole && b.whole
+    | .fhcom A _ _ _ t b => A.whole && t.whole && b.whole
+    | .ann t A => t.whole && A.whole
+    | .cPathP a a0 a1 => a.whole && a0.whole && a1.whole
+    | .cGlue _ t e b => t.whole && e.whole && b.whole
+    | .glueTm _ T e B t a => T.whole && e.whole && B.whole && t.whole && a.whole
+    | .unglue _ e B g => e.whole && B.whole && g.whole
+    | .listRec C z c xs => C.whole && z.whole && c.whole && xs.whole
+    | .loop _ => true
+    | .s1Rec C b l x => C.whole && b.whole && l.whole && x.whole
+    | .suspRec C nT sT m x => C.whole && nT.whole && sT.whole && m.whole && x.whole
+    | .squash x y _ => x.whole && y.whole
+    | .truncRec C f sq x => C.whole && f.whole && sq.whole && x.whole
+    | .idIn _ p => p.whole
+    | .idRec A a0 C dT e => A.whole && a0.whole && C.whole && dT.whole && e.whole
+    | .cId a a0 a1 => a.whole && a0.whole && a1.whole
+    | .quotTrunc x y p q _ _ => x.whole && y.whole && p.whole && q.whole
+    | .quotRec C f eq tr x => C.whole && f.whole && eq.whole && tr.whole && x.whole
+    | .cQuot a r => a.whole && r.whole
+    | .pushoutRec M fl fr fg x => M.whole && fl.whole && fr.whole && fg.whole && x.whole
+    | .cPushout a b c f g => a.whole && b.whole && c.whole && f.whole && g.whole
+end
+
 /-! ## 2. Dimension & Binder Unshifting (`tryUnshiftTm0`, `tryUnshiftTyVar0`, for `--lift-bool`) -/
 
 /-- Certified dimension unshift: recovers `t0 : Tm 0 n` from `t : Tm 1 n` when `t` does not
@@ -352,7 +422,8 @@ mutual
           (extWhnfTm fuel S g).bind fun g' =>
             match g' with
             | .glueTm φ' _ e' B' _ a =>
-                if φ'.beqFast φ && e'.beqFast e && B'.beqFast B then extWhnfTm fuel S a
+                if φ'.beqFast φ && e'.beqFast e && B'.beqFast B && e.whole && B.whole then
+                  extWhnfTm fuel S a
                 else some (.unglue φ e B g')
             | _ => some (.unglue φ e B g')
     | fuel + 1, S, _, _, .com A r r' φ u b =>
@@ -362,7 +433,8 @@ mutual
           (extWhnfTy fuel S A).bind fun A' =>
             match A' with
             | .u _ => extWhnfTm fuel S (comUReductFast r r' φ u b)
-            | .glue α T e B => extWhnfTm fuel S (comGlueReductFast α T e B r r' φ u b)
+            | .glue α T e B =>
+                extWhnfTm fuel S (comGlueReductFast α T e B r r' φ (extLiveTube φ u) b)
             | .pi A1 B1 => extWhnfTm fuel S (comPiReductFast A1 B1 r r' φ u b)
             | .sigma A1 B1 => extWhnfTm fuel S (comSigmaReductFast A1 B1 r r' φ u b)
             | .s1 => extWhnfTm fuel S (.fhcom .s1 r r' φ u b)

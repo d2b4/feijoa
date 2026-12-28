@@ -34,6 +34,25 @@ theorem eraseShape_closedShift {d n : Nat} (A : Ty 0 0) :
   unfold Ty.closedShift
   rw [eraseShape_tren, eraseShape_dsubst]
 
+theorem TyFills.isF2Skeleton_eq {D : Prop} {d n : Nat} :
+    ∀ {A A' : Ty d n}, TyFills D A A' → A.isF2Skeleton = A'.isF2Skeleton
+  | _, _, .leaf | _, _, .pathP _ _ _ | _, _, .el _ | _, _, .glue _ _ _ | _, _, .id _ _ _
+  | _, _, .quot _ _ | _, _, .pushout _ _ _ _ _ => rfl
+  | _, _, .unOp (op := op) hA => by
+      cases op <;> simp [Ty.isF2Skeleton, hA.isF2Skeleton_eq]
+  | _, _, .sum hA hB | _, _, .binder hA hB => by
+      simp [Ty.isF2Skeleton, hA.isF2Skeleton_eq, hB.isF2Skeleton_eq]
+
+theorem TyFills.eraseShape_eq {D : Prop} {d n : Nat} :
+    ∀ {A A' : Ty d n}, TyFills D A A' → eraseShape A = eraseShape A'
+  | _, _, .leaf | _, _, .pathP _ _ _ | _, _, .el _ | _, _, .glue _ _ _ | _, _, .id _ _ _
+  | _, _, .quot _ _ | _, _, .pushout _ _ _ _ _ => rfl
+  | _, _, .unOp (op := op) hA => by
+      cases op <;> simp [eraseShape, hA.eraseShape_eq]
+  | _, _, .sum hA hB => by simp [eraseShape, hA.eraseShape_eq, hB.eraseShape_eq]
+  | _, _, .binder (op := op) hA hB => by
+      cases op <;> simp [eraseShape, hA.eraseShape_eq, hB.eraseShape_eq]
+
 theorem eraseTyOpt_dsubst {k d n : Nat} (σ : DSub k d) (A : Ty d n) :
     eraseTyOpt (A.dsubst σ) = eraseTyOpt A := by
   simp only [eraseTyOpt, eraseShape_dsubst]

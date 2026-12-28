@@ -18,7 +18,7 @@
 #   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
 #          by bounded, non-rising ratios over N, 2N and 4N on the workloads of #97, #98, #152, #249,
 #          #258, #301, #493, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
-#          `extract --stats` counts do the same for #18's arity and a Q sum
+#          `extract --stats` counts do the same for #18's arity, a Q sum and #503
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -2640,7 +2640,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity and Q"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity, Q and #503"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
@@ -2949,6 +2949,17 @@ with ThreadPoolExecutor(4) as pool:  # the counter counts per thread, so paralle
     qs = list(pool.map(lambda n: extract_allocations(f"XQ{n}", *xQ(n)), (0, 8, 16, 32)))
 why = ladder_failure("extract Q sum", [(n, a - qs[0]) for n, a in zip((8, 16, 32), qs[1:])], 2)
 assert why is None, why
+
+# #503: the extractor's own `Glue` rule doubled an unreachable tube at each nested composition, as the
+# kernel's did in #493. The entry is the winding number of n loops, counted above n = 0.
+def xWinding(decode, n):
+    return (LOOPS + f"def w503 : Sum Nat Nat := winding ({decode} {n})\n", "Surface.LoopSpace.w503", ["--root", "lib"])
+
+for tag, decode in (("p", "decodePos"), ("n", "decodeNeg")):
+    with ThreadPoolExecutor(4) as pool:
+        ws = list(pool.map(lambda n: extract_allocations(f"XW503{tag}{n}", *xWinding(decode, n)), (0, 2, 4, 8)))
+    why = ladder_failure(f"extract winding #503{tag}", [(n, a - ws[0]) for n, a in zip((2, 4, 8), ws[1:])], 2)
+    assert why is None, why
 
 # 6. Instance slots (#409): one declaration with n nested calls of a function with an instance
 # binder, so n slots, each filled from a hypothesis of a three-level structure hierarchy whose
