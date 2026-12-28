@@ -556,19 +556,6 @@ for rel_lsp in ("Feijoa/LSP/Server.lean", "Feijoa/LSP/IO.lean"):
         if not re.search(r'Feijoa\.LSP\.' + re.escape(fn) + r'\b', audit_src):
             errors.append(f"LSP entry point '{fn}': Feijoa/Audit.lean has no pin stating a property of Feijoa.LSP.{fn}")
 
-# The capability map repeats the headline count; keep it equal to the inventory (defect D11).
-cap_path = pathlib.Path("docs/capability-map.md")
-if not cap_path.exists():
-    errors.append("docs/capability-map.md not found: cannot check the stated headline theorem count")
-else:
-    stated = re.findall(r'`(\d+)/(\d+)` headline theorems', cap_path.read_text())
-    if not stated:
-        errors.append("docs/capability-map.md does not state '`N/N` headline theorems'")
-    for a, b in stated:
-        if int(a) != len(REQUIRED_THEOREMS) or int(b) != len(REQUIRED_THEOREMS):
-            errors.append(
-                f"docs/capability-map.md states {a}/{b} headline theorems; REQUIRED_THEOREMS has {len(REQUIRED_THEOREMS)}")
-
 for name, axioms in entries:
     for ax in axioms:
         if ax in banned_always:
@@ -586,7 +573,8 @@ if errors:
         print(f"  - {e}", file=sys.stderr)
     sys.exit(1)
 
-# "Headline theorems" are the REQUIRED_THEOREMS, the count docs/capability-map.md states; the
-# printed theorems are every `#print axioms` line, required or not (issue #310).
+# "Headline theorems" are the REQUIRED_THEOREMS. No document states their number, because every
+# pull request that adds a theorem would then edit the same line. The printed theorems are every
+# `#print axioms` line, required or not (issue #310).
 print(f"    OK: Audited {len(entries)} printed theorems ({len(REQUIRED_THEOREMS)} required headline theorems, "
       f"{len(pinned_set & printed_set)}/{len(printed_set)} signature-pinned, 0 forbidden axioms)")

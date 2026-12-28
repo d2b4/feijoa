@@ -93,12 +93,10 @@ def run_gate7(cwd):
 with tempfile.TemporaryDirectory() as tmp:
     troot = pathlib.Path(tmp)
     (troot / "Feijoa/LSP").mkdir(parents=True)
-    (troot / "docs").mkdir()
     shutil.copy2("Feijoa/Audit.lean", troot / "Feijoa/Audit.lean")
     shutil.copy2("Feijoa/LSP/Server.lean", troot / "Feijoa/LSP/Server.lean")
     shutil.copy2("Feijoa/LSP/IO.lean", troot / "Feijoa/LSP/IO.lean")
     shutil.copy2("Main.lean", troot / "Main.lean")
-    shutil.copy2("docs/capability-map.md", troot / "docs/capability-map.md")
 
     # 1. Gate [4/7] positive baseline
     expect_ok(run_gate4(troot, make_audit_out()), "Gate 4 baseline")
@@ -168,15 +166,6 @@ with tempfile.TemporaryDirectory() as tmp:
                 "extract --run entry point without its own pin")
     (troot / "Feijoa/Audit.lean").write_text(orig_audit0)
 
-    # 2d. Gate [4/7] negative: the capability map states a stale headline count
-    orig_cap = (troot / "docs/capability-map.md").read_text()
-    import re as _re
-    stale = _re.sub(r"`(\d+)/(\d+)` headline theorems", "`1/1` headline theorems", orig_cap)
-    assert stale != orig_cap, "capability map must state `N/N` headline theorems"
-    (troot / "docs/capability-map.md").write_text(stale)
-    expect_fail(run_gate4(troot, make_audit_out()), "states 1/1 headline theorems", "stale headline count")
-    (troot / "docs/capability-map.md").write_text(orig_cap)
-
     # 3. Gate [4/7] negative: unauthorized Classical.choice on non-allowlisted theorem
     r = run_gate4(
         troot,
@@ -222,8 +211,6 @@ with tempfile.TemporaryDirectory() as tmp:
     (troot / "Main.lean").write_text("import Feijoa\n")
     (troot / "Feijoa/LSP/Server.lean").unlink()
     (troot / "Feijoa/LSP/IO.lean").unlink()
-    (troot / "docs/capability-map.md").unlink()
-    (troot / "docs").rmdir()
     (troot / "Feijoa/Kernel").mkdir()
     (troot / "Feijoa/Model").mkdir()
     (troot / "Feijoa/CLI").mkdir()
