@@ -13,7 +13,7 @@ exec python3 -B "{}"
 
 python_test = rule(
     implementation = _python_test_impl,
-    doc = "Passes when `src` exits with 0. It runs the machine's own python3, as scripts/verify.sh does.",
+    doc = "Passes when `src` exits with 0. It runs the machine's own python3.",
     attrs = {
         "data": attr.label_list(allow_files = [".py"]),
         "src": attr.label(allow_single_file = [".py"], mandatory = True),

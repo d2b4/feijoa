@@ -217,7 +217,7 @@ exec "{audit}" "$@"
 
 env_audit_test = rule(
     implementation = _env_audit_test_impl,
-    doc = "Runs `feijoa-audit` as gate [5/7] of scripts/verify.sh does.",
+    doc = "Passes when `feijoa-audit` with these `args` accepts `modules`.",
     attrs = {
         "modules": attr.label_list(mandatory = True, providers = [LeanInfo]),
         "_audit": attr.label(cfg = "target", default = "//:feijoa-audit", executable = True),

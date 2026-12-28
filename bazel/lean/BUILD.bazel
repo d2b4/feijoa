@@ -1,7 +1,7 @@
-load("//bazel:buildifier.bzl", "bazel_files")
+load("//bazel:buildifier.bzl", "package_files")
 
 package(default_visibility = ["//visibility:public"])
 
 toolchain_type(name = "toolchain_type")
 
-bazel_files()
+package_files()

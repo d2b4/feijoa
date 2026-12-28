@@ -9,10 +9,10 @@ import Lean.Meta.Basic
 
 This module pins the **exact Lean type signatures** of every headline theorem
 claimed in `docs/capability-map.md`, and prints their Lean axiom dependencies
-via `#print axioms` for mechanical inspection by `scripts/verify.sh`.
+via `#print axioms` for mechanical inspection by `scripts/gates/axioms.py`.
 
 - Any accidental weakening of a theorem statement fails elaboration here.
-- `scripts/verify.sh` mechanically enforces:
+- `scripts/gates/axioms.py` mechanically enforces:
   1. Zero `sorryAx`, `Lean.ofReduceBool`, or `Lean.trustCompiler` everywhere.
   2. Strictly `[propext, Quot.sound]` (zero `Classical.choice`) on every
      theorem in the constructive core (`Syntax`, `Rules`, `Kernel`, `F1 Model`,
@@ -1001,7 +1001,7 @@ run_meta do
       pure (b.isAppOfArity ``rfl 2 || b.isAppOfArity ``Eq.refl 2)
     unless isRfl do
       throwError m!"{n} is not proved by rfl: the substitution no longer unfolds to the pinned shape"
-    -- Gate [4/7] requires this line for every name in `RFL_SHAPE_THEOREMS` (scripts/verify.sh).
+    -- Gate [4/7] requires this line for every name in `RFL_SHAPE_THEOREMS` (scripts/gates/axioms.py).
     logInfo m!"'{n}' is proved by rfl"
 
 -- Issue #327: `tyDown0` substitutes and compares; the proofs need only this.
@@ -2514,6 +2514,21 @@ example (need : List Feijoa.Frontend.ModName) (F : Feijoa.Frontend.Surface.Match
 
 #print axioms Feijoa.Frontend.Surface.MatchJoins.sound
 #print axioms Feijoa.Frontend.Surface.SeparateMatches.joins
+
+/-! The files of separate checks read back as they were written. Nothing writes them yet. -/
+
+example : ∀ {f : Feijoa.Frontend.ObjectFile.CheckedFile} {b : ByteArray},
+    Feijoa.Frontend.ObjectFile.encodeChecked f = some b →
+      Feijoa.Frontend.ObjectFile.decodeChecked b = .ok f :=
+  @Feijoa.Frontend.ObjectFile.decodeChecked_encodeChecked
+
+example : ∀ {r : Feijoa.Frontend.ObjectFile.CheckRecord} {b : ByteArray},
+    Feijoa.Frontend.ObjectFile.encodeRecord r = some b →
+      Feijoa.Frontend.ObjectFile.decodeRecord b = .ok r :=
+  @Feijoa.Frontend.ObjectFile.decodeRecord_encodeRecord
+
+#print axioms Feijoa.Frontend.ObjectFile.decodeChecked_encodeChecked
+#print axioms Feijoa.Frontend.ObjectFile.decodeRecord_encodeRecord
 
 /-! ## Surface Front End (`Feijoa.Frontend.Surface`, ADR-15) -/
 

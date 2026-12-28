@@ -4,10 +4,10 @@
 # dependencies come from the `import` lines, so a new or changed import needs no edit here.
 load("@feijoa_modules//:modules.bzl", "MODULES")
 load("@fj_modules//:modules.bzl", FJ_MODULES = "MODULES")
-load("//bazel:buildifier.bzl", "bazel_files", "buildifier_fix", "buildifier_test")
+load("//bazel:buildifier.bzl", "buildifier_fix", "buildifier_test", "package_files")
 load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "output_test")
-load("//bazel:gate_test.bzl", "gate_test")
-load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_env", "lean_library", "lean_modules")
+load("//bazel:gate_test.bzl", "env_audit_gate", "gate_test")
+load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_env", "lean_library", "lean_modules", "lean_proof_dependency_test", "lean_warnings_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -62,7 +62,7 @@ lean_binary(
 )
 
 # The same program without waiting for the proofs, for trying out a change to the checker. No target may
-# use it: it is private to this package, and gate [5/7] of scripts/verify.sh looks at this one.
+# use it: it is private to this package, and //:proof_dependency_test looks at this one.
 lean_binary(
     name = "feijoa-unproved",
     main = ":Main",
@@ -93,22 +93,133 @@ lean_build_test(
     modules = [":FeijoaTests"],
 )
 
-# The two runs of feijoa-audit in gate [5/7] of scripts/verify.sh.
-[
-    env_audit_test(
-        name = name,
-        args = args,
-        modules = [
-            "Feijoa",
-            "Feijoa.Audit",
-            "Main",
-        ] + COST,
-    )
-    for name, args in {
-        "cbv_probe_test": ["--cbv-probe"],
-        "env_audit_test": [],
-    }.items()
-]
+AUDITED = [
+    "Feijoa",
+    "Feijoa.Audit",
+    "Main",
+] + COST
+
+# The gates. docs/organization.md says what each checks, by the number in brackets.
+
+# These gates take seconds, and most use the machine's own Python and shell tools, which Bazel does not
+# track. So their passes stay out of the shared cache, and every merge check on GitHub runs them again.
+RUN_EACH_TIME = ["no-remote-cache"]
+
+# [1/7]
+gate_test(
+    name = "toolchain_test",
+    size = "small",
+    data = ["lean-toolchain"],
+    script = "scripts/gates/toolchain.sh",
+    tags = RUN_EACH_TIME,
+)
+
+# [2/7]
+lean_warnings_test(
+    name = "warnings_test",
+    size = "small",
+    modules = MODULES.keys(),
+    tags = RUN_EACH_TIME,
+)
+
+# [4/7]
+filegroup(
+    name = "audit_log",
+    srcs = ["Feijoa.Audit"],
+    output_group = "log",
+)
+
+gate_test(
+    name = "axioms_test",
+    size = "small",
+    args = ["$(rootpath :audit_log)"],
+    data = [
+        "Feijoa/Audit.lean",
+        "Feijoa/LSP/IO.lean",
+        "Feijoa/LSP/Server.lean",
+        "Main.lean",
+        "docs/capability-map.md",
+        ":audit_log",
+    ],
+    script = "scripts/gates/axioms.py",
+    tags = RUN_EACH_TIME,
+)
+
+# [5/7]
+gate_test(
+    name = "source_scan_test",
+    size = "small",
+    data = glob(["Feijoa/**/*.lean"]) + [
+        "Feijoa.lean",
+        "Main.lean",
+    ],
+    script = "scripts/gates/source_scan.py",
+    tags = RUN_EACH_TIME,
+)
+
+# A new program is audited unless it is named here: these are the tools and the extracted example.
+env_audit_gate(
+    name = "env_audit_test",
+    size = "medium",
+    data = glob(["Feijoa/**/*.lean"]) + [
+        "Feijoa.lean",
+        "Main.lean",
+        "scripts/gates/audit_coverage.py",
+        ":feijoa-audit",
+    ],
+    modules = AUDITED,
+    not_audited = [
+        "feijoa-audit",
+        "fj-check",
+        "fj-goals",
+        "wind_pos3",
+    ],
+    script = "scripts/gates/env_audit.sh",
+    tags = RUN_EACH_TIME,
+)
+
+lean_proof_dependency_test(
+    name = "proof_dependency_test",
+    size = "small",
+    program = ":feijoa",
+    proofs = ":Feijoa.Audit",
+    tags = RUN_EACH_TIME,
+    unproved = ":feijoa-unproved",
+)
+
+env_audit_test(
+    name = "cbv_probe_test",
+    args = ["--cbv-probe"],
+    modules = AUDITED,
+)
+
+# [7/7]
+gate_test(
+    name = "documents_test",
+    size = "small",
+    data = [
+        "Feijoa/Frontend/Lexer.lean",
+        "Feijoa/Frontend/Surface/Lexer.lean",
+        ":markdown_files",
+    ],
+    names = [":all_files"],
+    script = "scripts/gates/documents.py",
+    tags = RUN_EACH_TIME,
+)
+
+gate_test(
+    name = "syntax_test",
+    size = "small",
+    data = glob([
+        "scripts/*.py",
+        "scripts/*.sh",
+        "scripts/gates/*",
+        "tests/*.sh",
+        "tools/*.py",
+    ]) + ["//bazel:scripts"],
+    script = "scripts/gates/syntax.sh",
+    tags = RUN_EACH_TIME,
+)
 
 # README quick start, step 4: a program extracted from a checked proof, run on JSON input.
 feijoa_binary(
@@ -142,7 +253,7 @@ lean_env(
     ],
 )
 
-# Gate [6/7] of scripts/verify.sh. Each script is two tests, and only `library` sees lib/, so that a
+# [6/7]. Each script is two tests, and only `library` sees lib/, so that a
 # change there leaves the other one's pass in the cache.
 [
     gate_test(
@@ -156,6 +267,7 @@ lean_env(
             "tests/**",
             "tools/*.py",
         ]) + data + ["//examples:srcs"],
+        feijoa = ":feijoa",
         fj_modules = fj_modules,
         modules = modules,
         script = "tests/{}.sh".format(script),
@@ -208,7 +320,7 @@ lean_env(
     ]
 ]
 
-# Gates [4/7], [5/7] and [7/7] of scripts/verify.sh test themselves: each planted fault must be reported.
+# Gates [1/7], [4/7], [5/7] and [7/7] test themselves: each planted fault must be reported.
 gate_test(
     name = "verify_gates_test",
     timeout = "long",
@@ -219,31 +331,27 @@ gate_test(
         "Feijoa/LSP/Server.lean",
         "Main.lean",
         "docs/capability-map.md",
-        "scripts/verify.sh",
         ":feijoa-audit",
-    ],
-    modules = [
-        "Feijoa",
-        "Feijoa.Audit",
-        "FeijoaTests",
-        "Main",
-    ] + COST,
+    ] + glob(["scripts/gates/*"]),
+    modules = AUDITED + ["FeijoaTests"],
     script = "scripts/test-verify-gates.sh",
     # It runs an audit on every core.
     tags = ["cpu:4"],
 )
 
-# The library gate, scripts/verify-lib.sh, and its self-test.
+# The library gate, scripts/verify-lib.sh, on the elaborated modules and from source, and its self-test.
 [
     gate_test(
         name = name,
         timeout = "long",
         args = args,
         data = ["scripts/verify_lib.py"] + data,
+        feijoa = ":feijoa",
         fj_object_files = modules,
         script = "scripts/verify-lib.sh",
+        tags = tags,
     )
-    for name, args, data, modules in [
+    for name, args, data, modules, tags in [
         (
             "library_gate_test",
             [
@@ -256,17 +364,59 @@ gate_test(
                 "//lib:srcs",
             ],
             ["//lib:" + m for m in FJ_MODULES["lib"]],
+            [],
+        ),
+        (
+            "library_gate_source_test",
+            [],
+            [
+                "docs/capability-map.md",
+                "//lib:LEDGER.md",
+                "//lib:srcs",
+            ],
+            [],
+            # It repeats the elaboration, so only //:weekly_tests asks for it.
+            ["manual"],
         ),
         (
             "library_gate_self_test",
             ["--self-test"],
             [],
             [],
+            [],
         ),
     ]
 ]
 
-bazel_files()
+# `check` against `check --goals` on the whole library. In Bazel's usual run, fj-goals compares them on
+# each module instead.
+gate_test(
+    name = "goal_parity_whole_test",
+    timeout = "long",
+    args = [
+        "--whole",
+        ".bazel/bin/bin/feijoa",
+    ],
+    data = [
+        "//examples:srcs",
+        "//lib:srcs",
+    ],
+    feijoa = ":feijoa",
+    script = "tests/goal_parity.py",
+    tags = ["manual"],
+)
+
+# What the weekly run of verify-cold.yml adds to //...
+test_suite(
+    name = "weekly_tests",
+    tags = ["manual"],
+    tests = [
+        ":goal_parity_whole_test",
+        ":library_gate_source_test",
+    ],
+)
+
+package_files()
 
 buildifier_fix(
     name = "buildifier",

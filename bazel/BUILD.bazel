@@ -1,12 +1,18 @@
 load("//bazel/cache:python_test.bzl", "python_test")
-load(":buildifier.bzl", "bazel_files")
+load(":buildifier.bzl", "package_files")
 
-bazel_files()
+package_files()
 
 # For gate_test.bzl.
 exports_files([
     "gate_test.sh",
 ])
+
+filegroup(
+    name = "scripts",
+    srcs = glob(["*.sh"]),
+    visibility = ["//visibility:public"],
+)
 
 python_test(
     name = "profile_summary_test",

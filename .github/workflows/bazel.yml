@@ -1,6 +1,5 @@
-# Runs the Bazel build (bazel/README.md) on main after a merge and once a week:
-# every Lean module, the unit tests, the audits, the two test scripts of gate
-# [6/7], a check of every .fj module of lib/ and examples/, and buildifier.
+# Runs every check, `bazel test //...` (bazel/README.md), on main after a merge
+# and once a week.
 #
 # A run reuses what main built from the shared cache (bazel/README.md), and a run
 # on main adds to it. So the run after a merge is what lets verify.yml reuse the

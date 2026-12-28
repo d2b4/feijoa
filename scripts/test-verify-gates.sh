@@ -3,41 +3,16 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Set in a Bazel test (bazel/gate_test.sh) and by scripts/verify.sh, whose build is used then.
+# Set in a Bazel test (bazel/gate_test.sh).
 [[ -n "${FEIJOA_BUILD:-}" ]] || source scripts/bazel-env.sh
 
 python3 - <<'PY'
 import os, pathlib, re, shutil, subprocess, sys, tempfile
 
-verify_src = pathlib.Path("scripts/verify.sh").read_text()
-
-m_gate4 = re.search(
-    r'python3 - "\$audit_out" <<\'PY\'\n(.*?)\nPY\n',
-    verify_src,
-    flags=re.S,
-)
-m_gate5 = re.search(
-    r'python3 - <<\'PY\'\n(.*?)\nPY\n',
-    verify_src,
-    flags=re.S,
-)
-m_gate5_cov = re.search(
-    r'python3 - --check-audit-coverage "\$env_audit_out" "\$program_mains" <<\'PY\'\n(.*?)\nPY\n',
-    verify_src,
-    flags=re.S,
-)
-m_gate7 = re.search(
-    r'python3 - --check-docs <<\'PY\'\n(.*?)\nPY\n',
-    verify_src,
-    flags=re.S,
-)
-assert m_gate4 and m_gate5 and m_gate5_cov and m_gate7, "Could not extract Gate [4/7], [5/7], and [7/7] Python scripts from scripts/verify.sh"
-gate4_code = m_gate4.group(1)
-gate5_code = m_gate5.group(1)
-gate5_cov_code = m_gate5_cov.group(1)
-gate7_code = m_gate7.group(1)
+gates = pathlib.Path("scripts/gates").resolve()
 
 # Parse REQUIRED_THEOREMS and CLASSICAL_BOUNDARY_ALLOWLIST directly from Gate [4/7].
+gate4_code = (gates / "axioms.py").read_text()
 ns = {"re": re}
 sets_block = gate4_code.split("CLASSICAL_BOUNDARY_ALLOWLIST =", 1)[1].split("banned_always =", 1)[0]
 exec("CLASSICAL_BOUNDARY_ALLOWLIST =" + sets_block, ns)
@@ -80,8 +55,10 @@ def expect_fail(r, needle, label):
     assert needle in (r.stdout + r.stderr), f"{label}: gate failed without mentioning {needle!r}:\n{r.stdout}\n{r.stderr}"
 
 def run_gate4(cwd, audit_out):
+    log = cwd / "audit.log"
+    log.write_text(audit_out)
     return subprocess.run(
-        [sys.executable, "-c", gate4_code, audit_out],
+        [sys.executable, "-B", gates / "axioms.py", log],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -89,15 +66,17 @@ def run_gate4(cwd, audit_out):
 
 def run_gate5(cwd):
     return subprocess.run(
-        [sys.executable, "-c", gate5_code],
+        [sys.executable, "-B", gates / "source_scan.py"],
         cwd=cwd,
         capture_output=True,
         text=True,
     )
 
-def run_gate5_cov(cwd, env_audit_out, program_mains="//:Main"):
+def run_gate5_cov(cwd, env_audit_out, program_mains="Main"):
+    report = cwd / "audit.log"
+    report.write_text(env_audit_out)
     return subprocess.run(
-        [sys.executable, "-c", gate5_cov_code, "--check-audit-coverage", env_audit_out, program_mains],
+        [sys.executable, "-B", gates / "audit_coverage.py", report, program_mains],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -105,7 +84,7 @@ def run_gate5_cov(cwd, env_audit_out, program_mains="//:Main"):
 
 def run_gate7(cwd):
     return subprocess.run(
-        [sys.executable, "-c", gate7_code, "--check-docs"],
+        [sys.executable, "-B", gates / "documents.py"],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -660,7 +639,7 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate5_cov(cov_tree, "    OK: Cost audit: skipped\n"),
                 "could not parse audited module list",
                 "Gate 5 rejects missing feijoa-audit module summary line")
-    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods), "//:Main\n//:Main2"), "did not load 'Main2'",
+    expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods), "Main,Main2"), "did not load 'Main2'",
                 "Gate 5 rejects a second program that the audit does not load")
     expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods), ""), "Main is not among the main modules",
                 "Gate 5 rejects an empty list of programs")
@@ -762,47 +741,38 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "README.md").write_text(content)
         expect_fail(run_gate7(troot), needle, f"Markdown issue '{needle}'")
 
-    # 11. Gate [7/7] negative: py_compile rejects broken Python bridge syntax
-    bad_py = troot / "bad_bridge.py"
-    bad_py.write_text("def broken(:\n    pass\n")
-    r_py = subprocess.run(
-        [sys.executable, "-m", "py_compile", str(bad_py)],
-        cwd=troot,
-        env={"PYTHONDONTWRITEBYTECODE": "1"},
-        capture_output=True,
-        text=True,
-    )
-    CHECKS[0] += 1
-    assert r_py.returncode != 0, "Gate 7 py_compile failed to reject Python syntax error"
-
-    # 11b. Gate [7/7] negative: bash -n rejects broken shell script syntax
-    bad_sh = troot / "bad_script.sh"
-    bad_sh.write_text("if [[ 1 -eq 1 ]]; then\n  echo unclosed\n")
-    r_sh = subprocess.run(["bash", "-n", str(bad_sh)], cwd=troot, capture_output=True, text=True)
-    CHECKS[0] += 1
-    assert r_sh.returncode != 0 and "unexpected end of file" in r_sh.stderr, \
-        f"Gate 7 bash -n failed to reject shell syntax error (rc={r_sh.returncode}): {r_sh.stderr}"
-
-    # 11c. The gate's own loop reads every script, not only the first: it passes on good scripts, and
-    # rejects a syntax error in the last script of each directory it names.
-    sh_loop = re.search(r"^for f in scripts/\*\.sh .*?^done$", verify_src, flags=re.M | re.S)
-    assert sh_loop, "scripts/verify.sh no longer has the loop that syntax-checks shell scripts"
-    shroot = troot / "sh_loop"
-    sh_files = ["scripts/a.sh", "scripts/b.sh", "tests/a.sh", "tests/b.sh", "bazel/a.sh", "bazel/b.sh"]
-    for name in sh_files:
+    # 11. Gate [7/7]: the syntax check passes on good scripts, and rejects an error in the last script
+    # of each directory it names (`bash -n a.sh b.sh` would read only a.sh).
+    shroot = troot / "syntax"
+    good = {f"{d}/{n}.sh": "true\n" for d in ("scripts", "scripts/gates", "tests", "bazel") for n in "ab"}
+    good |= {f"{d}/{n}.py": "pass\n" for d in ("tools", "scripts", "scripts/gates") for n in "ab"}
+    for name, content in good.items():
         (shroot / name).parent.mkdir(parents=True, exist_ok=True)
-        (shroot / name).write_text("true\n")
-    for broken in [None, "scripts/b.sh", "tests/b.sh", "bazel/b.sh"]:
-        if broken:
-            (shroot / broken).write_text("if true; then\n")
-        r_loop = subprocess.run(["bash", "-e", "-c", sh_loop.group(0)], cwd=shroot, capture_output=True, text=True)
-        CHECKS[0] += 1
-        if broken:
-            assert r_loop.returncode != 0 and r_loop.stderr.startswith(f"{broken}: "), \
-                f"Gate 7 did not reject the syntax error in {broken} (rc={r_loop.returncode}): {r_loop.stderr}"
-            (shroot / broken).write_text("true\n")
+        (shroot / name).write_text(content)
+
+    def run_syntax():
+        return subprocess.run(["bash", gates / "syntax.sh"], cwd=shroot, capture_output=True, text=True)
+
+    expect_ok(run_syntax(), "Gate 7 syntax baseline")
+    for name, content in good.items():
+        if "/b." in name:
+            (shroot / name).write_text("if true; then\n" if name.endswith(".sh") else "def broken(:\n    pass\n")
+            expect_fail(run_syntax(), name, f"syntax error in {name}")
+            (shroot / name).write_text(content)
+
+    # 11b. Gate [1/7]: a release candidate of the pinned Lean is not the pinned Lean.
+    fake_lean = troot / "fake_lean/lean"
+    fake_lean.parent.mkdir()
+    (troot / "lean-toolchain").write_text("leanprover/lean4:v4.36.0\n")
+    for version, ok in [("4.36.0", True), ("4.36.0-rc1", False), ("4.36.1", False)]:
+        fake_lean.write_text(f"#!/bin/sh\necho 'Lean (version {version}, x86_64)'\n")
+        fake_lean.chmod(0o755)
+        r = subprocess.run(["bash", gates / "toolchain.sh"], cwd=troot, capture_output=True, text=True,
+                           env=dict(os.environ, PATH=f"{fake_lean.parent}:{os.environ['PATH']}"))
+        if ok:
+            expect_ok(r, f"Gate 1 accepts Lean {version}")
         else:
-            assert r_loop.returncode == 0, f"Gate 7 rejected good shell scripts: {r_loop.stderr}"
+            expect_fail(r, "does not match lean-toolchain", f"Gate 1 rejects Lean {version}")
 
 # 12. Feijoa/Audit.lean's rfl check (issue #387), run as committed on fixtures in core Lean. Each
 # block below is the committed check with its name list replaced: the positive names must be logged
@@ -853,7 +823,7 @@ for n, reason in rfl_bad.items():
 errs = re.findall(r'(?m)\berror:', out)
 assert len(errs) == len(rfl_bad), f"rfl check fixtures: expected {len(rfl_bad)} errors, got {len(errs)}:\n{out}"
 
-print(f"    OK: Gate [4/7], [5/7] & [7/7] self-tests passed ({CHECKS[0]} gate runs, each failure checked for its reason)")
+print(f"    OK: Gate [1/7], [4/7], [5/7] & [7/7] self-tests passed ({CHECKS[0]} gate runs, each failure checked for its reason)")
 PY
 
 # Cost audit (`feijoa-audit`, issue #100): each planted violation in FeijoaTests/AuditFixtures.lean

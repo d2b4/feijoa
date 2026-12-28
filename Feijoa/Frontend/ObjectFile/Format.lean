@@ -1,12 +1,12 @@
 import Feijoa.Frontend.AST
 import Feijoa.Frontend.Surface.ElabIR.Types
-import Std.Data.HashMap
+import Std.Data.HashMap.Raw
 
 /-!
 # The Format of Object Files (`Feijoa.Frontend.ObjectFile.Format`)
 
-What core files (`ObjectFile/Core.lean`) and interface files (`ObjectFile/Interface.lean`) have in
-common. `docs/design/object-files.md` explains the design.
+What core files (`ObjectFile/Core.lean`), interface files (`ObjectFile/Interface.lean`), and checked
+interfaces and check records (`ObjectFile/Checked.lean`) have in common. `docs/design/object-files.md` explains the design.
 
 A file is a header, a payload and a checksum. The payload is a table of nodes followed by a body.
 Each distinct term is one node: a tag byte, then numbers, which are literals or the positions of
@@ -21,6 +21,9 @@ fixed-size numbers are little-endian.
 A reader refuses a file whose checksum is wrong, or whose payload does not describe a term. It does
 not test that a writer would have chosen the same bytes, for example the shortest form of a number.
 The checksum is there to notice damage. Forged files are out of scope (ADR-23).
+
+The theorems that a file reads back mention this code, so it may not use `Classical.choice`. That is
+why it compares fixed-size numbers as `Nat`s and uses a `HashMap.Raw`.
 -/
 
 namespace Feijoa.Frontend.ObjectFile
@@ -29,22 +32,28 @@ open Feijoa.Frontend
 open Feijoa.Frontend.Surface
 
 /-- The version of the format. Increase it with every change to what a file holds or to a tag. The
-    tags follow the constructors of `CoreExpr`, `ETm` and the types inside them. -/
+    tags follow the constructors of `CoreExpr`, `ETm`, `Tm` and the types inside them. -/
 def formatVersion : UInt8 := 2
 
 /-- The kinds of object file. -/
 inductive Kind where
   | core
   | interface
+  | checked
+  | record
   deriving DecidableEq, Repr
 
 def Kind.code : Kind → UInt8
   | .core => 0
   | .interface => 1
+  | .checked => 2
+  | .record => 3
 
 def Kind.describe : Kind → String
   | .core => "a core file"
   | .interface => "an interface file"
+  | .checked => "a checked interface"
+  | .record => "a check record"
 
 /-- Why a file was refused. -/
 inductive ReadErr where
@@ -64,7 +73,7 @@ def ReadErr.describe : ReadErr → String
 
 /-- The remainders of CRC-32 for each byte (polynomial `0xEDB88320`, as in zlib and PNG). -/
 def crcTable : Vector UInt32 256 := Vector.ofFn fun i =>
-  let shift (c : UInt32) : UInt32 := if c &&& 1 == 1 then (c >>> 1) ^^^ 0xEDB88320 else c >>> 1
+  let shift (c : UInt32) : UInt32 := if (c &&& 1).toNat = 1 then (c >>> 1) ^^^ 0xEDB88320 else c >>> 1
   Nat.repeat shift 8 (UInt32.ofNat i.val)
 
 def crc32 (b : ByteArray) : UInt32 :=
@@ -97,13 +106,14 @@ def unwrap (kind : Kind) (b : ByteArray) : Except ReadErr ByteArray :=
   if b.extract 0 4 != magic then .error .notObjectFile
   else match b[4]?, b[5]? with
     | some version, some code =>
-        if version != formatVersion then .error (.otherVersion version)
-        else if code != kind.code then .error (.wrongKind kind)
+        if version.toNat ≠ formatVersion.toNat then .error (.otherVersion version)
+        else if code.toNat ≠ kind.code.toNat then .error (.wrongKind kind)
         else match getUInt32 b 6 with
           | none => .error .damaged
           | some size =>
               let stop := 10 + size.toNat
-              if b.size == stop + 4 && getUInt32 b stop == some (crc32 (b.extract 0 stop)) then
+              if b.size = stop + 4 ∧
+                  (getUInt32 b stop).map (·.toNat) = some (crc32 (b.extract 0 stop)).toNat then
                 .ok (b.extract 10 stop)
               else .error .damaged
     | _, _ => .error .damaged
@@ -122,7 +132,7 @@ def putNat (b : ByteArray) (n : Nat) : ByteArray :=
 
 structure Encoder where
   /-- The position of each node written so far, by its bytes. -/
-  positions : Std.HashMap ByteArray Nat := {}
+  positions : Std.HashMap.Raw ByteArray Nat := ⟨⟨0, .replicate 8 .nil⟩⟩
   nodes : ByteArray := .empty
   body : ByteArray := .empty
 
@@ -181,6 +191,12 @@ inductive Value where
   | ecof (φ : ECof)
   | leaf (k : ELeaf)
   | tm (t : ETm)
+  | klvl (l : Syntax.Lvl)
+  | klvls (ls : List Syntax.Lvl)
+  | kdim (d : Nat) (r : Syntax.Dim d)
+  | kcof (d : Nat) (φ : Syntax.Cof d)
+  | kty (d n : Nat) (A : Syntax.Ty d n)
+  | ktm (d n : Nat) (t : Syntax.Tm d n)
 
 structure Input where
   bytes : ByteArray

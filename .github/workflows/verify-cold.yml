@@ -1,5 +1,6 @@
-# Runs verify.sh and verify-lib.sh on main once a week from scratch, without
-# any saved build (issue #333).
+# Runs every check on main once a week from scratch, `bazel test //...` without any
+# saved build (issue #333), and //:weekly_tests, which elaborate the library from
+# source in one load.
 #
 # verify.yml takes finished steps from the shared cache, so a stale or wrong
 # output there would go unseen. This run uses no cache and catches that
@@ -26,9 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: verify.sh
-        run: /usr/bin/time -v bash scripts/verify.sh
-      - name: The library gate, scripts/verify-lib.sh
-        run: bash scripts/verify-lib.sh # from source: the Bazel test takes core files
-      - name: check and check --goals agree on the whole library
-        run: python3 tests/goal_parity.py --whole .bazel/bin/bin/feijoa
+      - name: bazel test
+        run: >-
+          bash scripts/bazel.sh test
+          --color=no --curses=no --show_progress_rate_limit=60 //... //:weekly_tests

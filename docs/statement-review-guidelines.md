@@ -66,7 +66,7 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 
 These questions are for three kinds of change:
 
-- to the statement of a theorem in `Feijoa/Audit.lean`, or the removal of such a theorem or of its entry in `scripts/verify.sh`
+- to the statement of a theorem in `Feijoa/Audit.lean`, or the removal of such a theorem or of its entry in `scripts/gates/axioms.py`
 - to a Lean definition that says what such a theorem promises. These are the grammar, a relation or a property in the theorem's hypotheses or conclusion, such as `SurfaceModsMatch`, the meaning of an extracted program, and every definition that one of these is built from. A change to the program that the theorem is about, such as `checkSurfaceModsMatches`, is not one of these, because the theorem is proved again for the new program. A definition that both use, such as substitution, is one.
 - to the rules, which are the definitions in `Feijoa/Rules/Judgments.lean` and `Feijoa/Rules/Cof.lean`, or to the built-in types and terms in `Feijoa/Syntax/Term.lean`
 
@@ -87,7 +87,7 @@ The promises are in the [specification](design/specification.md) (the component 
 
 None of the four is here because it is a matter of preference. The test below holds a new statement against the old one and against the documents. The rules and the axioms are what all of those are written in and rest on, so there is nothing further to hold a change to them against. In the third nobody has written down what is wanted, and the fourth is what every other change is tested against.
 
-**A proof counts,** here and below, only if Lean accepts it and `#print axioms` shows nothing beyond the axioms that `scripts/verify.sh` allows for the theorems concerned. So it uses neither `sorry` nor `native_decide`.
+**A proof counts,** here and below, only if Lean accepts it and `#print axioms` shows nothing beyond the axioms that `scripts/gates/axioms.py` allows for the theorems concerned. So it uses neither `sorry` nor `native_decide`.
 
 For any other change, take these questions in order, and stop at the first that gives the decision.
 
