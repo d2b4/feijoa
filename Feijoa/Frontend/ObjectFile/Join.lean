@@ -39,8 +39,8 @@ inductive JoinErr where
   | otherInterface (mod imp : ModName)
   /-- The check of `mod` ran with another `--fuel` than that of the root. -/
   | otherFuel (mod : ModName)
-  /-- The checked interfaces do not fit together. -/
-  | misfit
+  /-- The checked interfaces of `root` and of what it imports do not fit together. -/
+  | misfit (root : ModName)
   deriving DecidableEq
 
 /-- Test that the files of each module agree with those of the modules after it in the list, which
@@ -98,7 +98,7 @@ def joinChecks (root : ModName) (inputs : List JoinInput) : Except JoinErr JoinR
   let joined ← joinOrder root inputs
   testAgree ((joined.head?.map (·.record.fuel)).getD 0) joined
   match fastViewOf (joined.reverse.map (·.file.checked)) with
-  | none => .error .misfit
+  | none => .error (.misfit root)
   | some view =>
       .ok { modules := joined.reverse.map (·.name), decls := reportedDecls view }
 

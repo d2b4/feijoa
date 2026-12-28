@@ -20,22 +20,24 @@ open Feijoa.Frontend
 open Feijoa.Frontend.Surface
 open Feijoa.Frontend.ObjectFile
 
-/-- What the join reads from the files of one module. -/
-def joinInput (g : ModuleFiles) : Except ReadErr JoinInput := do
-  let file ← decodeChecked g.checked
-  let record ← decodeRecord g.record
+/-- What the join reads from the files of one module. An error says whether it is about the check
+    record. -/
+def joinInput (g : ModuleFiles) : Except (Bool × ReadErr) JoinInput := do
+  let file ← (decodeChecked g.checked).mapError (false, ·)
+  let record ← (decodeRecord g.record).mapError (true, ·)
   .ok { file, digest := sha256 g.checked, record }
 
 inductive JoinFilesErr where
-  /-- A file of the pair in this place, counted from 0, cannot be read. -/
-  | read (place : Nat) (err : ReadErr)
+  /-- The checked interface of the pair in this place, counted from 0, cannot be read, or with
+      `record` its check record. -/
+  | read (place : Nat) (record : Bool) (err : ReadErr)
   | join (err : JoinErr)
   deriving DecidableEq
 
 /-- Join the checks of `root` and of everything that it imports, given the files of each. They may
     come in any order, and those of other modules are ignored. -/
 def joinFiles (root : ModName) (pairs : List ModuleFiles) : Except JoinFilesErr JoinReport := do
-  let inputs ← pairs.zipIdx.mapM fun (g, i) => (joinInput g).mapError (.read i)
+  let inputs ← pairs.zipIdx.mapM fun (g, i) => (joinInput g).mapError fun (r, e) => .read i r e
   (joinChecks root inputs).mapError .join
 
 def diagnosticOfJoinErr : JoinErr → Diagnostic
@@ -49,7 +51,8 @@ def diagnosticOfJoinErr : JoinErr → Diagnostic
   | .otherInterface m i => diagnosticOfCoreCheckErr (.outOfDate m (some i))
   | .otherFuel m => importError "FUEL_MISMATCH" m
       "it was checked with another --fuel than the module that is reported on"
-  | .misfit => ioError "the checked interfaces do not fit together"
+  | .misfit m => importError "STALE_CHECKED_INTERFACE" m
+      "the checked interfaces of this module and its imports do not fit together; run feijoa check-module again on each of them, imports first"
 
 structure JoinArgs where
   json : Bool := false
@@ -74,9 +77,10 @@ def readJoinFiles (cfg : JoinArgs) : ExceptT Diagnostic IO (List ModuleFiles) :=
     return { checked := ← readObjectBytes checked, record := ← readObjectBytes record }
 
 def diagnosticOfJoinFilesErr (cfg : JoinArgs) : JoinFilesErr → Diagnostic
-  | .read i e =>
-      let paths := (cfg.modules[i]?).elim "" fun (checked, record) => s!"{checked}' or '{record}"
-      badObjectFile paths e
+  | .read i isRecord e =>
+      let path := (cfg.modules[i]?).elim "" fun (checked, record) =>
+        (if isRecord then record else checked).toString
+      badObjectFile path e
   | .join e => diagnosticOfJoinErr e
 
 private def qualified (x : ModName × Name) : String := s!"{modNameToString x.1}.{nameToString x.2}"
@@ -156,7 +160,7 @@ private theorem joinInput_ok {g : ModuleFiles} {i : JoinInput} (h : joinInput g 
   obtain ⟨f, hf, h⟩ := except_bind_ok h
   obtain ⟨r, hr, h⟩ := except_bind_ok h
   cases h
-  exact ⟨hf, hr, rfl⟩
+  exact ⟨except_mapError_ok hf, except_mapError_ok hr, rfl⟩
 
 private theorem known {files : ModName → Option (List Char)} {core : ModName → Option CoreFile}
     {pairs : List ModuleFiles} {runs : List CheckRun} {joined : List JoinInput}

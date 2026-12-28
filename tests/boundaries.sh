@@ -3119,10 +3119,15 @@ join_apart Client Client Middle
 expect_code 1 MISSING_INTERFACE "a join without an import" -- "${joined[@]}"
 join_apart Client Middle Base
 expect_code 1 MISSING_INTERFACE "a join without its root" -- "${joined[@]}"
+join_apart Base Base Client
+"$feijoa_bin" "${joined[@]}" > "$cm/base.json" || fail "feijoa join must ignore a module that its root does not reach"
+grep -q '"modules":\["Base"\]' "$cm/base.json" || fail "a join must report only on what its root reaches"
 join_apart Client Client Middle Base Base
 expect_code 1 DUPLICATE_OBJECT_FILE "a join with a module twice" -- "${joined[@]}"
 expect_code 1 STALE_CHECKED_INTERFACE "a join with the record of another module" -- join --json --module "$cm/out/Base.fjk" "$cm/out/Middle.fjr" Base
 expect_code 2 BAD_OBJECT_FILE "a join with the two files swapped" -- join --json --module "$cm/out/Base.fjr" "$cm/out/Base.fjk" Base
+expect_code 2 BAD_OBJECT_FILE "a join with a checked interface for a record" -- join --json --module "$cm/out/Base.fjk" "$cm/out/Middle.fjk" Base
+grep -q "cannot use '$cm/out/Middle.fjk'" "${mr:-$scratch}/last.err" || fail "a join must name the file that it cannot use"
 expect_code 2 USAGE_ERROR "a join without a root" -- join --json --module "$cm/out/Base.fjk" "$cm/out/Base.fjr"
 expect_code 2 USAGE_ERROR "a join with one file for a module" -- join --json Base --module "$cm/out/Base.fjk"
 "$feijoa_bin" check-module --fuel 1000 --core "$cm/out/Base.fjo" --write-checked "$cm/fuel.fjk" --write-record "$cm/fuel.fjr" "$cm/src/Base.fj" \

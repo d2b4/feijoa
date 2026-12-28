@@ -112,7 +112,9 @@ private def staleCore : Option (List ModuleFiles) := do
 
 -- A damaged file, or one of another kind. The error says which of the pairs it is in.
 #guard joinFiles root ((pick [(runs, "Client")]) ++ (pick [(runs, "Base")]).map fun g => { g with checked := g.record })
-  matches .error (.read 1 (.wrongKind _))
+  matches .error (.read 1 false (.wrongKind _))
+#guard joinFiles root ((pick [(runs, "Client")]) ++ (pick [(runs, "Base")]).map fun g => { g with record := g.checked })
+  matches .error (.read 1 true (.wrongKind _))
 
 -- Checks with different bounds on recursion.
 private def longer : List CheckRun := (runsOf (sources "id ax") 129).getD []

@@ -56,8 +56,8 @@ private def usageText : String :=
   "elaborate writes object files for one module and checks nothing. check --core takes the core of\n" ++
   "every module from the files given, one --core for each, and runs the full check on them.\n" ++
   "check-module checks one module over the checked interfaces of its imports, one --checked for each.\n" ++
-  "join tests that the separate checks of a module and its imports fit together, and reports on them.\n" ++
   "It does not check the imports, so only check says that a source is checked.\n" ++
+  "join tests that the separate checks of a module and its imports fit together, and reports on them.\n" ++
   "check and extract also accept --timeout-ms N (wall-clock budget; --fuel bounds depth, not time).\n" ++
   "Every --root DIR is asked for each import; one offer is used, and two roots offering different\n" ++
   "files for one module is an error (AMBIGUOUS_MODULE). The checked file's directory is asked only\n" ++

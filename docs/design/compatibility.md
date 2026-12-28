@@ -84,6 +84,8 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 - `sources`: object mapping each checked module name in `modules` to the canonical filesystem path (`realPath`) from which its source was loaded (`{}` only when rendered purely in-memory without filesystem provenance).
 - `declarations`: all checked declarations in topological order with `name`, `kind` (`"def" | "opaque" | "theorem" | "axiom"`), `declId` (integer), and `assumptions` (transitive `axiom` dependencies; `[]` means axiom-free).
 
+`feijoa join --json` prints an object with the same `status`, `modules` and `declarations`, but without `sources` and without the `declId` of a declaration. Like the command, it is not stable yet.
+
 ### 4.3 `feijoa check --goals --json` (exit `1` when goals remain, exit `0` with §4.2 when none remain and the file checks)
 
 ```json
