@@ -3252,7 +3252,8 @@ expect_code 0 "" "#544 annotations that agree after evaluation" -- check --json 
 # The closed value is still only what it computes to.
 { cat "$c544/Computes.fj"; echo 'theorem wrong : bit = false := <_> false'; } | sed '1s/.*/module Wrong/' > "$c544/Wrong.fj"
 expect_code 1 PATH_BOUNDARY_MISMATCH "#544 a closed Bool that is not false" -- check --json --root lib "$c544/Wrong.fj"
-# Documented limit: on a face that can hold, equivalences are normalized only at the head.
+# Documented limits: equivalences on a face that can hold, and terms inside a base type, are normalized
+# only at the head.
 cat > "$c544/Limit.fj" <<'FJ'
 module Limit
 import Foundations.Prelude
@@ -3267,6 +3268,20 @@ theorem below_the_head :
   <_> <i> true
 FJ
 expect_code 1 PATH_BOUNDARY_MISMATCH "#544 equivalences that differ below the head" -- check --json --root lib "$c544/Limit.fj"
+cat > "$c544/LimitPath.fj" <<'FJ'
+module LimitPath
+import Foundations.Prelude
+
+def there (A : U 0) (a : A) : coe (_. U 0) 0 1 A := coe (v. coe (_. U 0) 0 v A) 0 1 a
+def back (A : U 0) (b : coe (_. U 0) 0 1 A) : A := coe (v. coe (_. U 0) 0 v A) 1 0 b
+def ident (n : Nat) : Nat := n
+def loops (a : Nat) : U 0 := cPathP (_. cNat 0) a a
+theorem end_of_a_path :
+  back (loops 1) (coe (i. coe (_. U 0) 0 1 (loops (succ (ident 0)))) 0 1 (there (loops 1) (<_> 1)))
+    =[Path Nat 1 1] (<_> 1) :=
+  <_> <_> 1
+FJ
+expect_code 1 PATH_BOUNDARY_MISMATCH "#544 base types with an end that differs below the head" -- check --json --root lib "$c544/LimitPath.fj"
 # A loop carried along a constant line has winding number 1.
 { cat examples/surface/LoopSpace.fj; cat <<'FJ'
 def carry (p : base = base) : base = base :=
