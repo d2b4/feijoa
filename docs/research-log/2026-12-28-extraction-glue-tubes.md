@@ -1,4 +1,4 @@
-# 2026-12-27 — The Extractor Doubled an Unreachable Tube at Each Nested `Glue` (#503)
+# 2026-12-28 — The Extractor Doubled an Unreachable Tube at Each Nested `Glue` (#503)
 
 - **Cause:** the one [found in the kernel for #493](2026-12-27-nested-glue-tubes.md). The extractor has its own reducer (`extWhnfTm`) and its own lowering, and both apply the `Glue` rule `comGlueReduct`, which puts its tube into the next composition twice. In a `coe` no face reaches the tube, so nothing evaluates it, but it is still substituted into and doubles with each nested `Glue`.
 - **Change:** both places pass `extLiveTube φ u` to the `Glue` rule: the small term `droppedTube` if `φ` cannot hold, otherwise `u` unchanged. The kernel and the rules are as before.
@@ -16,7 +16,7 @@
 | `decodePos 20` | not run | 19,318,349 | not run | 0.43 s, 40 MB |
 | `decodeNeg 8` | 138,183,310 | 6,583,986 | 4.84 s, 1,007 MB | 0.17 s, 36 MB |
 
-- **Output unchanged:** over 26 files in `examples/`, all 1,161 entries tried gave the same output, messages and exit code before and after. 214 extracted and 947 were refused; with `--lift-bool`, 217 and 944. `Primes`, `FieldCorpus`, `RingCorpus`, `ExtractNumbers` and `LinarithCorpus` were left out because they are slow to check.
+- **Output unchanged:** `feijoa check --json` on 22 of the 27 files in `examples/` lists 569 different `def`s, 444 of them in `examples/` and the rest in the `lib/` modules they import. Extracting each one gave the same output, messages and exit code before and after: 116 extracted and 453 were refused; with `--lift-bool`, 117 and 452. `Primes`, `FieldCorpus`, `RingCorpus`, `ExtractNumbers` and `LinarithCorpus` were left out because they are slow to check.
 - **Ladder:** `tests/boundaries.sh` `[#125]` extracts the entry at 2, 4 and 8 loops in each direction, counted above 0 loops. `df21819` fails it: from 2 to 4 loops `decodePos` grows 6.4 times, against a bound of 5.
 - **What remains (#517):** the kernel still copies a tube whose face can hold. The `live` theorem in the #493 entry had no verdict there after 10 s with two loops. That was only the time limit: it ends in the same refusal as with one loop, `PATH_BOUNDARY_MISMATCH`. One run each:
 
