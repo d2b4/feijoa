@@ -300,6 +300,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.SeparateChecks.sound",
     "Feijoa.Frontend.Surface.MatchJoins.sound",
     "Feijoa.Frontend.Surface.SeparateMatches.joins",
+    "Feijoa.Frontend.ObjectFile.decodeChecked_encodeChecked",
+    "Feijoa.Frontend.ObjectFile.decodeRecord_encodeRecord",
     # Surface front end (ADR-15) & Hint-Assisted Checking
     "Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound",
     "Feijoa.Frontend.Surface.checkSurfaceModMatches_sound",

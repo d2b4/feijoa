@@ -221,15 +221,13 @@ A theorem removes doubt only about the first link. The theorems named here are i
 | **An extracted program** | Its result is the value of the definition, up to the intermediate program ([gaps](#where-the-present-system-falls-short)). | `extractSurfaceFromFiles_sound`. | Tested: some native programs give the expected output. |
 | **Every checked interface and check record of a source** (planned) | The whole source would be checked, with no full check. | A part. See below. | It would rest on link 2 for every check, on link 3 for every file, and on digests. |
 
-**What is proved about separate checks.** If each module passed its own check over a view of its imports that agrees with the library that the modules join into, then the joined library has the guarantees of a full check. `SigWf.linkAll` shows it for the rules, `Joins.report_sound` and `Joins.report_syms_sound` for the kernel, the axioms and the names, and `MatchJoins.sound` for the matcher. `SeparateChecks.sound` and `SeparateMatches.joins` show that a view made from the checked interfaces that earlier checks wrote does agree with that library, under the assumptions listed below. **Not proved yet:**
+**What is proved about separate checks.** If each module passed its own check over a view of its imports that agrees with the library that the modules join into, then the joined library has the guarantees of a full check. `SigWf.linkAll` shows it for the rules, `Joins.report_sound` and `Joins.report_syms_sound` for the kernel, the axioms and the names, and `MatchJoins.sound` for the matcher. `SeparateChecks.sound` and `SeparateMatches.joins` show that a view made from the checked interfaces that earlier checks wrote does agree with that library, under the assumptions listed below. A checked interface reads back from its file as it was written (`decodeChecked_encodeChecked`). **Not proved yet:** that the checks and the join establish everything that `SeparateChecks.sound` and `SeparateMatches.joins` assume:
 
-- that a checked interface reads back from its file as it was written;
-- that the checks and the join establish everything else that these two theorems assume:
-  - each check read only interfaces that the other checks wrote, which the digests in the check records have to show;
-  - it read one for each module that its own module imports, and for the matcher exactly those of the modules that it reaches;
-  - no two modules have the same name, and each comes after its imports.
+- each check read only interfaces that the other checks wrote, which the digests in the check records have to show;
+- it read one for each module that its own module imports, and for the matcher exactly those of the modules that it reaches;
+- no two modules have the same name, and each comes after its imports.
 
-Until all of that is proved, a set of files from separate checks is not evidence that a source is checked, and [the full check still runs](#generated-files). These two spell out item 1 of the [open proofs in the design of object files](object-files.md#what-has-to-be-proved). Items 2 and 3 there are about agreement with a run from source and with a full check, and are not part of this condition.
+Until that is proved, a set of files from separate checks is not evidence that a source is checked, and [the full check still runs](#generated-files). They are item 1 of the [open proofs in the design of object files](object-files.md#what-has-to-be-proved). Items 2 and 3 there are about agreement with a run from source and with a full check, and are not part of this condition.
 
 **What stays trusted even then:** link 2, that Bazel ran each step on the files that it declares, that the records in the cache are true, that different files have different digests, and that nobody changed a source while the build read it. No theorem about Feijoa's checking functions covers these. The weekly builds without a cache would show a wrong record.
 

@@ -1,4 +1,5 @@
 import Feijoa.Frontend.Resolve.Link.Module
+import Feijoa.Frontend.Resolve.Link.Interface
 import Feijoa.Frontend.Resolve.Link.Renumber
 
 /-!
@@ -73,22 +74,6 @@ namespace Feijoa.Frontend
 open Feijoa.Syntax Feijoa.Rules Feijoa.Kernel
 
 /-! ## Checked interfaces -/
-
-/-- What an importer's check needs to know of a declaration. `core` has no proof, and `axioms` are
-    the axioms that the declaration rests on. -/
-structure IfaceDecl where
-  name : Name
-  kind : SDeclKind
-  core : Decl
-  axioms : List DeclId
-
-/-- What the check of a module writes for the checks of its importers. The number `c` in it stands
-    for the `c`-th name of `refs`, which are declarations of other modules, and after those for the
-    module's own declarations in order. -/
-structure CheckedInterface where
-  name : ModName
-  refs : List (ModName × Name)
-  decls : List IfaceDecl
 
 /-- The names that the numbers in an interface stand for. -/
 def CheckedInterface.names (F : CheckedInterface) : List (ModName × Name) :=
