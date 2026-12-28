@@ -5,7 +5,7 @@ Since 2026-12-17 (#331) each dated trial, measurement or revised hypothesis is i
 **Why:** parallel pull requests all prepended to one list in `research-log.md` and kept colliding there. On #322 that cost two conflict-fix rounds and about 40 minutes. Separate files do not collide. What would change this: entries that need editing together more often than they are added.
 
 **Adding an entry:**
-- Name the file `YYYY-MM-DD-<slug>.md`, with the date of the trial and a short lowercase slug of letters, digits and hyphens, such as `2026-12-17-extwhnf-counted-sources.md`. Gate `[7/7]` of `scripts/verify.sh` checks the name.
+- Name the file `YYYY-MM-DD-<slug>.md`, with the date of the trial and a short lowercase slug of letters, digits and hyphens, such as `2026-12-17-extwhnf-counted-sources.md`. Gate `[7/7]` checks the name.
 - Start it with a level-1 heading of the same date and a title, such as `# 2026-12-17 — extWhnfTm as a Counted Source (#124)`, and keep the bullets the log has used: **Change**, **Proofs** (with the `#print axioms` output), **Audit**, **Run time**, **Replay**, as they apply.
 - Cite only commits that a fresh clone can fetch ([how](../organization.md#proof-of-concept-poc-lifecycle)).
 - Do not add the entry to an index, a table or `research-log.md`. A directory listing sorted by name is the chronological index.

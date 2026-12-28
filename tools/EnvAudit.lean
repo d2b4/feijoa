@@ -636,7 +636,7 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
 
 /-! ## Call-by-value trap probe (issue #366)
 
-A gate since #388: `verify.sh` runs `--cbv-probe` in its default mode, where the findings must
+A gate since #388: `//:cbv_probe_test` runs `--cbv-probe` in its default mode, where the findings must
 match `cbvProbeAllow` (see `cbvGateErrors`); `--cbv-all-closures` reports and exits `0`.
 Lean evaluates a `let` and a function argument before the call that may not need them. #249
 (`withLamExpected` took its synthesis result by value) was exponential this way, and no tick
@@ -1001,7 +1001,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   if mods.isEmpty then
     let some feijoaOlean ← (← searchPathRef.get).findWithExt "olean" `Feijoa
       | do
-          IO.eprintln "error: module Feijoa is not on the search path; set LEAN_PATH as scripts/verify.sh does, or pass --module"
+          IO.eprintln "error: module Feijoa is not on the search path; set LEAN_PATH as scripts/gates/env_audit.sh does, or pass --module"
           return 2
     let lib := feijoaOlean.parent.getD "."
     let some cost ← costModulesIn lib

@@ -9,7 +9,7 @@
 ```sh
 python3 scripts/verify_lib.py                     # check every module (bash scripts/verify-lib.sh is a thin shim)
 python3 scripts/verify_lib.py --bench             # the same, plus each module's check time per declaration
-python3 scripts/verify_lib.py --self-test         # reason-checked controls; scripts/verify.sh Gate [7/7] runs this
+python3 scripts/verify_lib.py --self-test         # reason-checked controls; //:library_gate_self_test runs this
 ```
 
 For every module the gate checks:

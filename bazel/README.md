@@ -1,6 +1,6 @@
 # Bazel build
 
-This is Feijoa's only build, with rules written for this repository. The check before a merge, `scripts/verify.sh`, runs on it ([how](#running-verifysh-on-a-bazel-build)). The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
+This is Feijoa's only build, with rules written for this repository. The check before a merge is `bazel test //...` ([how](#the-checks-as-bazel-tests)). The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
 
 ## Use
 
@@ -31,17 +31,20 @@ build --disk_cache=~/.cache/feijoa-bazel
 
 Set it before the first build and leave it: adding or removing it later rebuilds everything once.
 
-## Running verify.sh on a Bazel build
+## The checks as Bazel tests
 
-```sh
-bash scripts/verify.sh
-```
+`bazel test //...` is every check of the repository. `bash scripts/verify.sh` runs `git diff --check` and then this. [organization.md](../docs/organization.md#verification-gates-scriptsverifysh) lists the gates and their tests.
 
-The script sources [scripts/bazel-env.sh](../scripts/bazel-env.sh), which builds `//:lean_env` and sets `FEIJOA_BUILD` to the folder with the compiled modules and the programs.
+A gate that is a script is a `gate_test` ([gate_test.bzl](gate_test.bzl)). It runs in a copy of the files that [BUILD.bazel](../BUILD.bazel) declares for it, so a file that the script needs and that is not declared fails the test. A pass is reused until one of those files, or a compiled module that the script imports, changes. Some details:
 
-Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bin`. Bazel leaves out of `.bazel/bin` the files that it only found in a cache, and keeps there the outputs of deleted sources.
+- **The quick gates run in every merge check:** the toolchain version, warnings as errors, the axiom policy, the source scan, the environment audit, the test that `feijoa` waits for its proofs, the documents and the syntax of the scripts. The tag `no-remote-cache` keeps their passes out of the shared cache, so a pass is reused only on the machine that ran the test. Most of them use the machine's own Python and shell tools, which Bazel does not track.
+- **`tests/extraction.sh` and `tests/boundaries.sh`** are two tests each. `//:extraction_library_test` and `//:boundaries_library_test` run the sections marked `# Reads lib/.`, and `//:extraction_test` and `//:boundaries_test` run the others, without `lib/`. `bash tests/boundaries.sh --filter <label>` runs some sections only.
+- **`//:documents_test`** reads every Markdown file. A link may name any file, so it also gets the names of all files, but not their contents.
+- **`//:env_audit_test`** audits every `lean_binary` of the root package that `not_audited` does not name, so a new program is included without an edit.
+- **`//:proof_dependency_test`** fails if the step that links `//:feijoa` does not read `//:Feijoa.Audit`, or if any target of the root package uses `//:feijoa-unproved`. It looks at the build and compiles nothing.
+- **`//:weekly_tests`** elaborate the library from source again: `//:library_gate_source_test` and `//:goal_parity_whole_test`. Only the weekly [verify-cold.yml](../.github/workflows/verify-cold.yml) asks for them, so they are `manual`.
 
-Gate `[6/7]` is four Bazel tests. `tests/extraction.sh` and `tests/boundaries.sh` are two each: `//:extraction_library_test` and `//:boundaries_library_test` run the sections marked `# Reads lib/.`, and `//:extraction_test` and `//:boundaries_test` run the others, without `lib/`. Each test runs in a copy of the files that [BUILD.bazel](../BUILD.bazel) declares for it ([gate_test.bzl](gate_test.bzl)), so a file that the script needs and that is not declared fails the test. The gates' self-tests (`//:verify_gates_test`), the library gate (`//:library_gate_test`) and its self-test (`//:library_gate_self_test`) run in the same way. A pass is reused until one of those files, `feijoa` or a compiled module that the script imports changes. `bash tests/boundaries.sh --filter <label>` runs the same test on some sections only.
+Scripts that run outside Bazel, such as `scripts/bench.sh`, source [scripts/bazel-env.sh](../scripts/bazel-env.sh), which builds `//:lean_env` and sets `FEIJOA_BUILD` to the folder with the compiled modules and the programs. Take compiled modules from the runfiles of `//:lean_env` and not from `.bazel/bin`. Bazel leaves out of `.bazel/bin` the files that it only found in a cache, and keeps there the outputs of deleted sources.
 
 ## Shared cache
 
@@ -84,7 +87,7 @@ A profile times whole modules. For the time inside one, use Lean's own profiler 
 - **[lean/extensions.bzl](lean/extensions.bzl)** downloads the Lean release that `lean-toolchain` names, pinned by hash in [lean/versions.bzl](lean/versions.bzl). A Lean upgrade needs its hashes added there.
 - **[lean/graph.bzl](lean/graph.bzl)** runs `lean --deps-json` on every source and writes the import graph that the build uses. No BUILD file repeats an `import`, and a new file under `Feijoa/` or `FeijoaTests/` needs no edit.
 - **[lean/defs.bzl](lean/defs.bzl)** has the rules. Each module is one target and one `lean` process, told exactly which files its imports may be read from.
-- **[buildifier.bzl](buildifier.bzl)** runs [buildifier](https://github.com/bazelbuild/buildtools), the Bazel project's formatter and linter, at the release pinned in `MODULE.bazel`. A new package must call `bazel_files()`, or the check fails to build.
+- **[buildifier.bzl](buildifier.bzl)** runs [buildifier](https://github.com/bazelbuild/buildtools), the Bazel project's formatter and linter, at the release pinned in `MODULE.bazel`. A new package must call `package_files()`, or the check fails to build.
 - **[fj_graph.bzl](fj_graph.bzl)** reads the `import` lines of the `.fj` files, so every module of `lib/` and `examples/` is a target, named as the module, that depends only on what it imports. A new file needs no edit.
 - **[feijoa.bzl](feijoa.bzl)** elaborates a `.fj` module once and checks it from the stored result (`fj_module`), and compares the goal pass of `check --goals` with that result ([tools/FjGoals.lean](../tools/FjGoals.lean)). It also extracts an entry of a module as a native program (`feijoa_binary`).
 
@@ -94,7 +97,7 @@ Three properties follow from that, and a change to the rules should keep them:
 2. **A file that a module reads but does not declare is an error.** The sandbox hides it. `include_str` files are listed in `data` in the root [BUILD.bazel](../BUILD.bazel).
 3. **The flags are those that Lake 5 passed**, including the package name in native symbols, so that measurements from before and after its removal can be compared. [All 953 compiled files were identical](../docs/research-log/2026-12-27-merge-checks-on-bazel.md) then. No test checks this any more.
 
-Every Lean module is compiled with warnings as errors, as gate `[2/7]` of `scripts/verify.sh` requires of the mainline targets.
+Every Lean module is compiled with warnings as errors, and `//:warnings_test` fails if the option is missing for any of them.
 
 ## Assumptions
 
@@ -114,7 +117,6 @@ A module that imports `Surface.Demo` must allow the axiom too, and an entry that
 
 - Reuse of a checked import. Each module is elaborated once, but its check runs the matcher and the kernel on its imports again. So an edit to a proof elaborates one module again, but checks every module that imports it ([measurements](../docs/research-log/2026-12-27-object-files-under-bazel.md)). The [design](../docs/design/object-files.md) says what has to be proved before a check can skip its imports.
 - The `.fj` files outside `lib/` and `examples/`.
-- Targets for the gates that are Python inside `scripts/verify.sh`: the axiom policy, the source scan and the document checks. They run every time, in about 15 s together.
-- `feijoa-audit --replay`.
+- A target for `feijoa-audit --replay`: `bazel test //:env_audit_test --test_arg=--replay` runs it, but the replay fails now ([danblick #47](https://github.com/d2b4/danblick/issues/47)).
 - Lean plugins, precompiled modules and dependencies on Lake packages. Feijoa uses none.
 - A test on macOS or on ARM. The hashes and platforms are there, and nothing has run on them.
