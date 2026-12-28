@@ -82,8 +82,8 @@ These rules apply to a pull request that changes a `.fj` file, the parser, elabo
 **The reviewer** follows the [guidelines for reviewing changed statements](docs/statement-review-guidelines.md) and writes the section that they ask for. An agent's review is enough (owner, 2026-12-27) if:
 - the agent did not write the change,
 - it was given the guidelines word for word, as they are on `main` and not on the pull request's branch,
-- its review names their version, and whoever merges checks that `git rev-parse origin/main:docs/statement-review-guidelines.md` prints the same one, and
-- its review names the pull request's last commit. A later commit needs a new review.
+- its review names their version, and whoever merges checks that `git rev-parse origin/main:docs/statement-review-guidelines.md` prints the same one ([one exception](docs/testing.md#when-an-approval-carries-over), for a review that lists no entry), and
+- its review names the pull request's last commit. A later commit needs a new review, unless it only merges `main` and [the approval carries over](docs/testing.md#when-an-approval-carries-over).
 
 For a theorem about Feijoa itself, and for a sentence of the specification or the quality goals that would promise less, a separate agent answers three questions in the guidelines, which say whether it or the owner decides. Whoever merges the pull request copies that agent's line `Decided without asking the owner:` into the message that tells the owner about the merge. [Changing the guidelines](docs/design/statement-changes.md#who-may-change-the-guidelines) takes two approvals of the new wording, and the owner's as well if it sends fewer changes to the owner or changes who decides.
 
@@ -91,9 +91,9 @@ If the declaration belongs to a ported module, compare it with its source again 
 
 ## Build, benchmark, and verification commands
 
-On a pull request, start GitHub's `verify.yml` only after the reviews have approved the latest commit, with [one exception](docs/testing.md#when-to-run-verifyyml-on-a-pull-request). Reviewers do not wait for it. While GitHub can't run checks, [a temporary rule](docs/testing.md#merging-while-github-cant-run-checks) replaces its pass.
+On a pull request, start GitHub's `verify.yml` only after the reviews cover the latest commit, with [one exception](docs/testing.md#when-to-run-verifyyml-on-a-pull-request). Reviewers do not wait for it. While GitHub can't run checks, [a temporary rule](docs/testing.md#merging-while-github-cant-run-checks) replaces its pass.
 
-The author merges once both reviewers have approved the latest commit, and first considers one more update that takes up the remarks which the reviews list as not blocking. Danblick's [merge instructions](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/merge-instructions.md) give the steps.
+The author adds the label `review requested` when the latest commit is ready, because the reviewers look only at pull requests that carry it. The author merges once both reviewers have approved the latest commit, and first considers one more update that takes up the remarks which the reviews list as not blocking. An approval can [carry over](docs/testing.md#when-an-approval-carries-over) to a commit that only merges `main`. Danblick's [merge instructions](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/merge-instructions.md) give the steps.
 
 Run from the repository root (see [`docs/testing.md`](docs/testing.md) for fast per-layer iteration commands):
 

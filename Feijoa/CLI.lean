@@ -2,6 +2,7 @@ import Feijoa.CLI.Diagnostics
 import Feijoa.CLI.Json
 import Feijoa.CLI.Check
 import Feijoa.CLI.ObjectFiles
+import Feijoa.CLI.CheckModule
 import Feijoa.CLI.Import
 import Feijoa.CLI.Extract
 

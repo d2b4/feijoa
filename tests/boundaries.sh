@@ -3069,6 +3069,62 @@ printf 'module Bad\n\ndef d : Nat := true\ndef e : Nat := nothing\n' > "$ob/src/
 expect_code 1 "" "elaborate on a module that does not elaborate" -- elaborate --json --write-interface "$ob/out/Bad.fji" --write-core "$ob/out/Bad.fjo" "$ob/src/Bad.fj"
 [[ -z "$(find "$ob/out" -name 'Bad*' -o -name '*.tmp')" ]] || fail "a failed elaboration left a file"
 
+echo "  -> Object files: check one module over the checked interfaces of its imports"
+cm="$scratch/separate"
+mkdir -p "$cm/src" "$cm/out"
+printf 'module Base\n\naxiom ax : Nat\ndef twice (n : Nat) : Nat := succ (succ n)\ntheorem two : Nat := succ zero\n' > "$cm/src/Base.fj"
+printf 'module Middle\n\nimport Base\n\ndef four : Nat := twice (twice zero)\n' > "$cm/src/Middle.fj"
+printf 'module Client\n\nimport Middle\n\ntheorem t : Path Nat four 4 := <_> 4\n' > "$cm/src/Client.fj"
+elaborate_apart() { # module, then everything that it imports
+  local m=$1 i; shift
+  local args=()
+  for i in "$@"; do args+=(--interface "$cm/out/$i.fji"); done
+  "$feijoa_bin" elaborate "${args[@]}" --write-interface "$cm/out/$m.fji" --write-core "$cm/out/$m.fjo" "$cm/src/$m.fj"
+}
+check_apart() { # the same, for the check
+  local m=$1 i; shift
+  local args=()
+  for i in "$@"; do args+=(--checked "$cm/out/$i.fjk"); done
+  "$feijoa_bin" check-module --core "$cm/out/$m.fjo" "${args[@]}" --write-checked "$cm/out/$m.fjk" --write-record "$cm/out/$m.fjr" "$cm/src/$m.fj"
+}
+elaborate_apart Base && elaborate_apart Middle Base && elaborate_apart Client Middle Base \
+  || fail "feijoa elaborate failed on an honest module"
+check_apart Base && check_apart Middle Base && check_apart Client Middle Base \
+  || fail "feijoa check-module failed on an honest module"
+# The order of the options changes nothing, and a changed proof in an import reaches no other module.
+cp "$cm/out/Client.fjk" "$cm/first.fjk"; cp "$cm/out/Client.fjr" "$cm/first.fjr"; cp "$cm/out/Base.fjk" "$cm/base.fjk"
+sed -i 's/two : Nat := succ zero/two : Nat := succ (succ zero)/' "$cm/src/Base.fj"
+elaborate_apart Base && check_apart Base && check_apart Client Base Middle \
+  || fail "feijoa check-module failed after a changed proof"
+cmp "$cm/out/Base.fjk" "$cm/base.fjk" || fail "a changed proof must not change the checked interface"
+cmp "$cm/out/Client.fjk" "$cm/first.fjk" && cmp "$cm/out/Client.fjr" "$cm/first.fjr" \
+  || fail "checking twice must write the same bytes, in any order of --checked"
+python3 - "$cm/out" <<'PY' || fail "a check record must hold the digests of the files that the check wrote and read"
+import hashlib, pathlib, sys
+out = pathlib.Path(sys.argv[1])
+record = (out / "Client.fjr").read_bytes()
+for name in ("Client.fjk", "Middle.fjk", "Base.fjk", "Client.fji", "Middle.fji", "Base.fji"):
+    assert hashlib.sha256((out / name).read_bytes()).digest() in record, name
+PY
+client=(check-module --json --core "$cm/out/Client.fjo")
+expect_code 1 MISSING_INTERFACE "check-module without an indirect import" -- "${client[@]}" --checked "$cm/out/Middle.fjk" "$cm/src/Client.fj"
+expect_code 1 DUPLICATE_OBJECT_FILE "two checked interfaces of one module" -- "${client[@]}" --checked "$cm/out/Middle.fjk" --checked "$cm/out/Base.fjk" --checked "$cm/base.fjk" "$cm/src/Client.fj"
+expect_code 2 BAD_OBJECT_FILE "an interface file in place of a checked interface" -- "${client[@]}" --checked "$cm/out/Middle.fji" "$cm/src/Client.fj"
+expect_code 2 BAD_OBJECT_FILE "a check record in place of a checked interface" -- "${client[@]}" --checked "$cm/out/Middle.fjr" "$cm/src/Client.fj"
+expect_code 2 USAGE_ERROR "check-module without a core file" -- check-module --json "$cm/src/Base.fj"
+expect_code 2 USAGE_ERROR "check-module with two core files" -- "${client[@]}" --core "$cm/out/Base.fjo" "$cm/src/Client.fj"
+expect_code 2 USAGE_ERROR "check-module writing over a file that it reads" -- check-module --json --core "$cm/out/Base.fjo" --write-checked "$cm/out/Base.fjo" "$cm/src/Base.fj"
+expect_code 1 STALE_CORE_FILE "check-module with the core of another source" -- check-module --json --core "$cm/out/Middle.fjo" --checked "$cm/out/Base.fjk" "$cm/src/Client.fj"
+# `Middle`'s file refers to `Base.twice`, which this `Base` does not have.
+printf 'module Base\n\naxiom ax : Nat\n' > "$cm/src/Base.fj"
+elaborate_apart Base && check_apart Base || fail "feijoa check-module failed on an honest module"
+expect_code 1 STALE_CHECKED_INTERFACE "checked interfaces that do not fit together" -- "${client[@]}" --checked "$cm/out/Middle.fjk" --checked "$cm/out/Base.fjk" "$cm/src/Client.fj"
+# The elaborator lets this proof through, and the check must not. It leaves no file.
+printf 'module Bad\n\ntheorem two : Nat := true\n' > "$cm/src/Bad.fj"
+elaborate_apart Bad || fail "the elaborator refused a proof that the check is to refuse"
+expect_code 1 "" "check-module on a wrong proof" -- check-module --json --core "$cm/out/Bad.fjo" --write-checked "$cm/out/Bad.fjk" --write-record "$cm/out/Bad.fjr" "$cm/src/Bad.fj"
+[[ -z "$(find "$cm/out" -name 'Bad.fj[kr]' -o -name '*.tmp')" ]] || fail "a failed check left a file"
+
 echo "  -> [#412] A Glue type over a 24-binder Pi type checks within 2 s (its old cost did not allocate, so no ladder sees it)"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#412 Glue time bound failed"
