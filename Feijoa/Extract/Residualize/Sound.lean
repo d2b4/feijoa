@@ -2079,19 +2079,17 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               have hredG := extWhnfTm_red normFuel S hwh
               cases g' with
               | glueTm φ' T' e' B' u' a' =>
-                  cases hs : extSameGlueWith (fun A => extWhnfTy normFuel S A) normFuel φ e B φ' e' B' with
-                  | none => simp [hs] at hB
-                  | some ok =>
-                      cases ok with
-                      | false => simp [hs] at hB
-                      | true =>
-                          simp only [hs] at hB
-                          obtain ⟨hφe, he, C, hB1, hB2⟩ :=
-                            extSameGlueWith_red (fun h => extWhnfTy_red normFuel S h) hs
-                          have hred : TmRed S (.unglue φ e B g) a' :=
-                            (TmRed.unglue_step hredG).trans (.unglue_beta hφe he hB1 hB2)
-                          exact lowerSound_of_tmRed hSig ht_b hred
-                            (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
+                  by_cases hmatch : (φ' = φ && e' = e && B' = B) = true
+                  · simp only [hmatch, ↓reduceIte] at hB
+                    simp only [Bool.and_eq_true, decide_eq_true_eq] at hmatch
+                    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hmatch
+                    have hred : TmRed S (.unglue φ' e' B' g) a' :=
+                      (TmRed.unglue_step hredG).trans .unglue_beta
+                    exact lowerSound_of_tmRed hSig ht_b hred
+                      (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
+                  · have hmf : (decide (φ' = φ) && decide (e' = e) && decide (B' = B)) = false :=
+                      Bool.eq_false_iff.mpr hmatch
+                    simp [hmf] at hB
               | _ => cases hB
   | .nil =>
       cases exp_b with

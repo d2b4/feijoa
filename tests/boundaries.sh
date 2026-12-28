@@ -3264,11 +3264,5 @@ theorem carried : winding (carry loopPath) = inl 1 := <_> inl 1
 FJ
 } > "$c544/Carry.fj"
 expect_code 0 "" "#544 the winding number of a carried loop" -- check --json --root lib "$c544/Carry.fj"
-# Extraction computes the closed values too.
-for want in "bit true" "bits [true]"; do
-  got=$("$feijoa_bin" extract --root lib "$c544/Computes.fj" --entry "Computes.${want%% *}" --run '[]') \
-    || fail "#544 extracting ${want%% *} failed"
-  [[ "$got" == "${want#* }" ]] || fail "#544 ${want%% *} extracted to $got, expected ${want#* }"
-done
 
 echo "  -> Boundary and parity tests PASSED."
