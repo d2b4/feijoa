@@ -1,4 +1,5 @@
 import Feijoa.Frontend.Resolve.Link.Matcher
+import Feijoa.Frontend.Resolve.Link.Interface
 
 /-!
 # Separate matcher checks that read each other's entries
@@ -13,13 +14,6 @@ enough.
 namespace Feijoa.Frontend.Surface
 
 open Feijoa.Syntax Feijoa.Frontend
-
-/-- What the matcher's check of a module writes for the checks of its importers: the modules it
-    imports directly, and the entries of its declarations, the last one first. -/
-structure MatchInterface where
-  name : ModName
-  imports : List ModName
-  entries : SurfaceMetaEnv
 
 /-- Are `Fs` the interfaces of the modules `need` and of all that they reach? Each comes before
     those that it imports. -/

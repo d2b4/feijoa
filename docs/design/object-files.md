@@ -89,11 +89,13 @@ For the matcher's facts, `SeparateMatches.joins` in [`Link/SeparateMatcher.lean`
 
 It follows that the join can read the axioms of the whole library from the checked interfaces: a view made from all of them, in the order in which the checks wrote them, has every declaration of the library, with the axioms that the declaration rests on.
 
+A checked interface and a check record read back from their files as they were written (`decodeChecked_encodeChecked` and `decodeRecord_encodeRecord` in [`ObjectFile/Checked.lean`](../../Feijoa/Frontend/ObjectFile/Checked.lean)). The writer makes this true: it reads the bytes back and returns them only if the result is the same.
+
 No part of `feijoa` relies on these theorems yet.
 
 **What is not proved yet:**
 
-1. That a checked interface reads back from its file as it was written, and that the checks and the join establish everything that `SeparateChecks` and `SeparateMatches` assume. The comparison of digests has to show that each check read only interfaces that the other checks wrote. Other tests have to show that no two modules share a name, that they come in an order with imports first, and that each check read an interface for every module it imports directly, and for the matcher exactly those of the modules it reaches (`coversImports`). The files, and the programs that run these tests, do not exist yet.
+1. That the checks and the join establish everything that `SeparateChecks` and `SeparateMatches` assume. The comparison of digests has to show that each check read only interfaces that the other checks wrote. Other tests have to show that no two modules share a name, that they come in an order with imports first, and that each check read an interface for every module it imports directly, and for the matcher exactly those of the modules it reaches (`coversImports`). The programs that run these tests do not exist yet.
 2. That elaborating a module from its imports' interface files gives the core that a run from source gives it. [`compare_library.py`](../experiments/object-files/compare_library.py) compared the two over the whole library once, on 2026-12-27, and no gate repeats that. The merge check runs the matcher and the kernel on core made from interface files, and the weekly run does the same from source. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
 3. That the matcher's answer for a module stays the same when it is also given the facts about loaded modules that the module does not reach, as in a full check. Without this proof, a source whose modules all pass could in principle still fail a full check. [The specification](specification.md#generated-files) says that this should not happen, but it is not one of the guarantees that have to be proved before the full check can stop.
 
@@ -169,8 +171,8 @@ Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et
 2. Look names up faster. **Done** ([#466](https://github.com/d2b4/feijoa/pull/466)).
 3. Write and read interface files and core files, and add the `elaborate` command. Compare a check that uses them with a plain check over the whole library. **Done.**
 4. Use them in the Bazel rules, with a full check of each module and its imports. **Done.**
-5. Add the proof about joining modules to the repository and extend it to the checker that runs (**done**). The proofs about the files themselves come with the files, in step 6. That the matcher answers the same in a full check is still open (item 3 of [the list](#what-has-to-be-proved)).
-6. Add checked interfaces, check records and the join. When the proof is complete, change [the specification](specification.md#generated-files) to say that a source whose modules all pass is checked. Only then does the full check stop.
+5. Add the proof about joining modules to the repository and extend it to the checker that runs (**done**). What is left to prove about the files comes with the join, in step 6. That the matcher answers the same in a full check is still open (item 3 of [the list](#what-has-to-be-proved)).
+6. Add checked interfaces, check records and the join. Their file format exists (**done**), and no command writes them yet. In a [prototype](../research-log/2026-12-27-checked-interface-files.md), all 132 library modules passed when each was checked over the files of its imports. Putting those files together took up to 8 s for one module, so that has to become faster first. When the proof is complete, change [the specification](specification.md#generated-files) to say that a source whose modules all pass is checked. Only then does the full check stop.
 7. Fix `sym_refl`, and split elaboration into interfaces and proofs.
 8. Use the files in the agent server and in extraction.
 
