@@ -304,9 +304,9 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
               obtain ⟨hScA, hScB, hBodyTy⟩ := sigWf_lookup_def hSig hEntry
               have hAlnil : A.lsubst [] = A := ty_lmap_of_lvlScoped0 _ hScA
               have hBlnil : body.lsubst [] = body := tm_lmap_of_lvlScoped0 _ hScB
-              obtain ⟨hAA', _⟩ := (extNormTy_red fuel S hNormA).sound hSig (hBodyTy.tyWf hSig)
+              obtain ⟨hAA', _⟩ := extNormTy_sound hSig (.refl _) hNormA (hBodyTy.tyWf hSig)
               have hBodyTy' : HasType S [] .nil body A' := .conv hBodyTy hAA'
-              have hSound := lowerTm_sound hSig liftBool fuel hBodyTy'
+              have hSound := lowerTm_sound hSig liftBool fuel (.refl _) hBodyTy'
                 (fun _ h => by cases h; rfl) hLow
               have hRelBody := lowerRes_ir_extRelSh hSound hEx (γ := TSub.id) (ρ := ()) trivial
               rw [hSound.2.2.1 A' rfl hF2, Ty.tsubst_id, Tm.tsubst_id] at hRelBody

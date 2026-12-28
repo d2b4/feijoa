@@ -15,7 +15,7 @@
   Inverse loops (`decodeNeg 8`) went from 135,881,370 allocations and 1.5 GB to 6,556,939 and 70 MB.
 - **Proofs:** `com_liveTube` is a new private lemma, and `whnfTm_sound` keeps its statement. `#print axioms` gives `[propext, Quot.sound]` for `whnfTm_sound`, `checkSig_sound` and `checkSig_complete`, and the same for `com_liveTube`.
 - **What remains:**
-  - **Extraction (#503).** The extractor has its own reducer (`extWhnfTm`) and rule set with the same copying, and is unchanged: `feijoa extract` on `winding (decodePos n)` takes 3,377,665, 12,367,500 and 48,907,427 allocations at `n` = 4, 6 and 8.
+  - **Extraction (#503, [closed on 2026-12-28](2026-12-27-extraction-glue-tubes.md)).** The extractor has its own reducer (`extWhnfTm`) and rule set with the same copying, and is unchanged: `feijoa extract` on `winding (decodePos n)` takes 3,377,665, 12,367,500 and 48,907,427 allocations at `n` = 4, 6 and 8.
   - **A tube whose face can hold.** The `Glue` rule still copies it twice. The theorem below composes along `n` nested `Glue` types with such a tube. With one loop the kernel refuses it (`PATH_BOUNDARY_MISMATCH`) after about 8.0 million allocations; with two it had no verdict after 10 s, before and after this change. Neither the refusal nor the cost is traced, so the copying may not be the whole cause.
 
     ```text

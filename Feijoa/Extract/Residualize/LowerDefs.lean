@@ -444,7 +444,7 @@ where
                 | .u _ =>
                     lowerNext chain ec (comUReduct r r' φ t b) exp
                 | .el (.papp (.boolRec C scr p1 p2) (.var 0)) =>
-                    if liftBool && isRefutable0 φ then
+                    if liftBool && isRefutable0 φ && scr.whole && C.whole then
                       match tryUnshiftTm0 scr, tryUnshiftTyVar0 C with
                       | some scr0, some _ => do
                           let rScr ← lowerNext chain ec scr0 (some .bool)
@@ -492,7 +492,7 @@ where
           match extWhnfTm normFuel S g with
           | none => .error (.fuelExhausted chain)
           | some (.glueTm φ' _ e' B' _ a) =>
-              if φ' = φ && e' = e && B' = B then
+              if φ' = φ && e' = e && B' = B && e.whole && B.whole then
                 lowerNext chain ec a exp
               else
                 .error (.liveCubicalOp chain)

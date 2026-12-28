@@ -2973,16 +2973,6 @@ example :
               (Feijoa.Extract.evalArgs prog.sig.inputs prog.sig.output (prog.ir.eval ()) xs_host) :=
   @Feijoa.Extract.extractToIRWith_noPreconds_sound
 
--- Issue #503: `BigEval` and `ExtRel` say that a source term reaches its value by closed steps
--- (`CSteps`). Whatever steps that relation has, each one keeps the value and the type.
-example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
-      ∀ {t t' : Feijoa.Syntax.Tm 0 0} {T : Feijoa.Syntax.Ty 0 0},
-        Feijoa.Extract.CSteps S t t' →
-        Feijoa.Rules.HasType S [] .nil t T →
-        Feijoa.Rules.TmEq S [] .nil t t' T ∧ Feijoa.Rules.HasType S [] .nil t' T :=
-  @Feijoa.Extract.CSteps.preserves
-
 example :
     ∀ (D : Feijoa.Extract.DataTy) (v : Feijoa.Extract.HostTy D),
       Feijoa.Extract.decodeJsonChars D (Feijoa.Extract.encodeJsonChars D v) = .ok v :=
@@ -2998,7 +2988,6 @@ example :
 #print axioms Feijoa.Extract.extractWith_sound
 #print axioms Feijoa.Extract.extract_sound
 #print axioms Feijoa.Extract.extractToIRWith_noPreconds_sound
-#print axioms Feijoa.Extract.CSteps.preserves
 #print axioms Feijoa.Extract.decodeJsonChars_encodeJsonChars
 #print axioms Feijoa.Extract.decodeArgsChars_encodeArgsChars
 

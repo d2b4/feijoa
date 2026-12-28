@@ -1,20 +1,22 @@
 # 2026-12-27 — The Extractor Doubled an Unreachable Tube at Each Nested `Glue` (#503)
 
 - **Cause:** the one [found in the kernel for #493](2026-12-27-nested-glue-tubes.md). The extractor has its own reducer (`extWhnfTm`) and its own lowering, and both apply the `Glue` rule `comGlueReduct`, which puts its tube into the next composition twice. In a `coe` no face reaches the tube, so nothing evaluates it, but it is still substituted into and doubles with each nested `Glue`.
-- **Change:** both places pass `extLiveTube φ u` to the `Glue` rule: `abort` if `φ` cannot hold, otherwise `u` unchanged. `comGlueReduct` and the kernel are as before.
-- **Proofs:** the reduction relation `TmRed` has a new constructor, `com_glue_dead`: the `Glue` rule on a face that cannot hold, with `abort` for the tube. `TmRed.sound` proves that it keeps the value and the type, by `com_cong`, `absurd` and `com_glue`, and `TmRed.com_glue_live` proves that the extractor's step is either this one or the old one. The text of `extWhnfTm_red`, `lowerTmWith_sound` and `extractWith_sound` is unchanged, but the relation under their conclusions gained a rule (next bullet). `#print axioms` gives `[propext, Quot.sound]` for all five.
-- **Audit:** seven pinned theorems conclude with `BigEval`, `ExtRel` or `ExtRelSh`, which say by which closed steps (`CSteps`) a source term reaches its value. Every `TmRed` step is a closed step, so those steps now include the `Glue` step that drops a tube no face reaches, and the seven say slightly less than before: `extractToIRWith_sound_erased`, `extractToIR_sound_erased`, `extractWith_sound`, `extract_sound`, `extractToIRWith_noPreconds_sound`, `CLI.extractSurfaceFromFiles_sound` and `CLI.runExtracted_extractSurfaceFromFiles_sound`. The proof needs the new step, because the old relation had none that drops such a tube at `Glue`. A first version of the constructor dropped such a tube at every type. The extractor does not need that, so it was narrowed to `Glue`. Beside each use of the steps, the relations also state that the two terms are equal by the rules (`TmEq`), and that part does not depend on `TmRed`. `CSteps.preserves`, which proves that every closed step is such an equality and keeps the type, is now pinned too, and gate 4 requires it (`[propext, Quot.sound]`).
-- **Result:** `feijoa extract --json --stats --root lib` on `examples/surface/LoopSpace.fj` (`examples/v2/` at `df21819`) with `def w : Sum Nat Nat := winding (decodePos n)` appended, or `decodeNeg n`; one run each on a 4-core cloud machine. The cost now grows about quadratically.
+- **Change:** both places pass `extLiveTube φ u` to the `Glue` rule: the small term `droppedTube` if `φ` cannot hold, otherwise `u` unchanged. The kernel and the rules are as before.
+- **Terms that lost a tube are not compared:** dropping tubes can make two different terms equal. The extractor compares terms at `unglue` of `glueTm`, and `--lift-bool` asks whether a Bool depends on the dimension. Both now also require `whole`: no tube was dropped in the terms concerned. Without that check, `--lift-bool` accepts the entry `deadScr` in `tests/extraction.sh`, whose Bool has its only `i` in such a tube; `main` refuses it. A true comparison that fails `whole` is refused with `LIVE_CUBICAL_OP`, so an entry that `main` accepts could now be refused. None was found among the entries below.
+- **Statements:** the pinned theorems and the definitions they rest on are the same as before, among them `TmRed`, `CSteps`, `BigEval` and `ExtRel`.
+- **Proofs:** the reduction relation has no step that drops a tube, so the proofs follow two terms. `TmFills False t t'` (`Feijoa/Extract/Reduce/Fills/`) says that `t` is `t'` with each `droppedTube` replaced by some term. The program works on `t'`; `extWhnfTm_red` and `lowerTm_sound` show that `t` takes the matching steps of the old relation. At the start `t` and `t'` are the same term, so `extractWith_sound` keeps its statement. `#print axioms` gives `[propext, Quot.sound]`.
+- **Tried first:** a new constructor of `TmRed`, the `Glue` step on a face that cannot hold, with `abort` for the tube. The proof was short, but seven pinned theorems conclude with a relation built from `TmRed` and would have said slightly less.
+- **Result:** `feijoa extract --json --stats --root lib` on `examples/surface/LoopSpace.fj` with `def w : Sum Nat Nat := winding (decodePos n)` appended, or `decodeNeg n`; one run each on a 4-core cloud machine. The cost now grows about quadratically.
 
-| Entry | Allocations, `df21819` | Allocations, this change | Time and peak memory, `df21819` | Time and peak memory, this change |
+| Entry | Allocations, `5a19c29` | Allocations, this change | Time and peak memory, `5a19c29` | Time and peak memory, this change |
 | --- | --- | --- | --- | --- |
-| `decodePos 4` | 3,377,643 | 1,799,728 | 0.08 s, 33 MB | 0.05 s, 23 MB |
-| `decodePos 6` | 12,367,478 | 2,777,528 | 0.36 s, 98 MB | 0.07 s, 25 MB |
-| `decodePos 8` | 48,907,405 | 4,101,032 | 1.75 s, 274 MB | 0.10 s, 27 MB |
-| `decodePos 20` | not run | 19,301,841 | not run | 0.47 s, 41 MB |
-| `decodeNeg 8` | 138,181,762 | 6,572,682 | 4.95 s, 1,008 MB | 0.15 s, 36 MB |
+| `decodePos 4` | 3,379,191 | 1,804,268 | 0.08 s, 32 MB | 0.04 s, 22 MB |
+| `decodePos 6` | 12,369,026 | 2,783,564 | 0.33 s, 97 MB | 0.07 s, 24 MB |
+| `decodePos 8` | 48,908,953 | 4,108,564 | 2.35 s, 265 MB | 0.09 s, 27 MB |
+| `decodePos 20` | not run | 19,318,349 | not run | 0.43 s, 40 MB |
+| `decodeNeg 8` | 138,183,310 | 6,583,986 | 4.84 s, 1,007 MB | 0.17 s, 36 MB |
 
-- **Output unchanged:** the generated Lean file was the same before and after for 0 to 8 loops in both directions. Over 26 files in `examples/`, all 1,161 entries tried gave the same output, messages and exit code; 214 extracted and 947 were refused. `Primes`, `FieldCorpus`, `RingCorpus`, `ExtractNumbers` and `LinarithCorpus` were left out because they are slow to check.
+- **Output unchanged:** over 26 files in `examples/`, all 1,161 entries tried gave the same output, messages and exit code before and after. 214 extracted and 947 were refused; with `--lift-bool`, 217 and 944. `Primes`, `FieldCorpus`, `RingCorpus`, `ExtractNumbers` and `LinarithCorpus` were left out because they are slow to check.
 - **Ladder:** `tests/boundaries.sh` `[#125]` extracts the entry at 2, 4 and 8 loops in each direction, counted above 0 loops. `df21819` fails it: from 2 to 4 loops `decodePos` grows 6.4 times, against a bound of 5.
 - **What remains (#517):** the kernel still copies a tube whose face can hold. The `live` theorem in the #493 entry had no verdict there after 10 s with two loops. That was only the time limit: it ends in the same refusal as with one loop, `PATH_BOUNDARY_MISMATCH`. One run each:
 
