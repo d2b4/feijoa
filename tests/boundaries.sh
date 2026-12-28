@@ -3197,6 +3197,7 @@ FJ
 expect_code 1 PATH_BOUNDARY_MISMATCH "#494 a side that is a constructor on one face only" -- check --json --root lib "$c494/Stuck.fj"
 
 echo "  -> [#544] unglue computes on a glue term whose annotations are written differently, and stays stuck when they are different"
+# Reads lib/.
 c544="$scratch/c544"; mkdir -p "$c544"
 cat > "$c544/Computes.fj" <<'FJ'
 module Computes
