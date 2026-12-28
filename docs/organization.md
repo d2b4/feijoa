@@ -172,7 +172,7 @@ When starting a session without a specific user task, select the first actionabl
 3. **Implement and prove with total functions:** No `partial` in verified modules; no `sorry` in merged headline theorems.
 4. **Add negative tests alongside positive tests:** Every new typing check, boundary check, cofibration check, or export guard gets at least one test that must be *rejected*.
 5. **Audit:** Register any new headline theorem in `Feijoa/Audit.lean` and confirm its `#print axioms` output fits the axiom policy (ADR-05).
-6. **Verify and update state:** Run `bash scripts/verify.sh`, update the affected cells in [capability-map.md](capability-map.md), and record empirical findings in a new [research-log entry](research-log/README.md) and a new decision in a new [ADR file](decisions/README.md).
+6. **Verify and update state:** Run `bash scripts/verify.sh`, update the affected cells in [capability-map.md](capability-map.md), and record empirical findings in a new [research-log entry](research-log/README.md) and a decision in a new [ADR file](decisions/README.md) where the [guidelines for design documents](design-document-guidelines.md#which-changes-need-one) ask for one.
 
 ## Proof-of-concept (PoC) lifecycle
 
@@ -232,5 +232,5 @@ These working practices capture recurring Lean `4.36.0` and verification lessons
 
 Feijoa treats development process notes as **documented rationale and working preferences**, not permanent hard rules. Every preference states the problem it was introduced to prevent so a later session can tell whether the problem still applies—and propose an evidence-backed alternative when a better design emerges:
 
-- **Reversible engineering choices** (internal data structures, tactics, file splitting, diagnostic formatting, PoC designs): decide locally, test with code/measurements, and record the reasoning in a [research-log entry](research-log/README.md) and, for a decision, an [ADR](decisions/README.md).
+- **Reversible engineering choices** (internal data structures, tactics, file splitting, diagnostic formatting, PoC designs): decide locally, test with code/measurements, and record the reasoning in a [research-log entry](research-log/README.md) and in an [ADR](decisions/README.md) where the [guidelines for design documents](design-document-guidelines.md#which-changes-need-one) ask for one.
 - **High-leverage architectural preferences** (v1 scope, checking architecture ADR-03, Lean axiom budget ADR-05, adding Mathlib ADR-12, changing foundational type formers ADR-13, or any other change that [section 4 of the review guidelines](statement-review-guidelines.md#theorems-about-feijoa-itself) sends to the owner): proceed under explicit **working assumptions** during trials to gather empirical data, log trade-offs and alternatives clearly in a [research-log entry](research-log/README.md), and flag major boundary shifts for owner discussion before locking them into mainline `Feijoa/`.

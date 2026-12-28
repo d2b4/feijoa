@@ -29,6 +29,7 @@ We want every promise and every decision covered, not every file. A module needs
 | Adds or removes a part, or moves a responsibility from one part to another | The layout of the code, and the specification if a component changes |
 | Changes a command, an exit code, a JSON field or a file format | The compatibility policy, which also asks for an ADR if the change breaks something, or [object-files.md](design/object-files.md) for the files of a build |
 | Changes the build, or what a passing check shows | bazel/README.md or the [verification gates](organization.md#verification-gates-scriptsverifysh), and the specification if a [guarantee of the build](design/specification.md#what-a-bazel-build-guarantees) changes |
+| Adds, loosens or removes a limit on time, memory or size, changes whether a quality is proved, gated or only measured, or starts or stops measuring one | The [quality goals](design/quality-goals.md), and the specification if it promises the limit |
 | Starts a stage of the library | Its entry in [PLAN.md](../PLAN.md), which says why this mathematics comes next. A new convention goes in lib/README.md. A ported file needs only its ledger row |
 | Decides something [architecturally significant](bibliography.md#nygard-2011), which means that it affects "the structure, non-functional characteristics, dependencies, interfaces, or construction techniques", where there was a real alternative | An ADR |
 | Departs from an ADR, or from how the literature does it | A new ADR that supersedes the old one, or a revision of it. [Some ADRs](decisions.md) change only through the owner |
@@ -41,7 +42,6 @@ Removing something needs the same documents as adding it. A change can match sev
 - a refactoring that changes neither a promise nor a design that a document describes
 - a proof, a test, or a clearer error message
 - a speedup with the same results, unless it brings in an idea that the next person has to know before they can change the code safely
-
 - a choice with no real alternative. A document that only says how the code will be written is not worth its upkeep
 
 They still have to leave the existing documents true.
@@ -72,7 +72,7 @@ An ADR's fields hold these, with the last under "Revisit if". A living specifica
 
 - a decision in the table that no document covers
 - a document that the change makes false
-- a document that leaves out one of the five things, so that a reader could not tell why this design was chosen or what it does
+- a document that leaves out one of the five things, so that a reader could not tell why this design was chosen or what it does. A link to where the other things are said counts, and a living specification needs only the design and that link
 
 **These do not block it:**
 
@@ -97,8 +97,8 @@ Published advice and the rules of comparable projects agree on most of this, and
 
 We depart from them in three ways. In Rust, GHC and Rocq a group approves a proposal before the code is written, while here the document may arrive with the code, because the same reviewers read both. Rust and GHC leave most of the compiler's internals to a lighter process, and we ask for them to be covered, because the next author is usually an agent that has only the repository. "What evidence would change the decision" is Feijoa's own, from its [ADRs](decisions.md).
 
-**What we tried.** The session that wrote this compared the table with 15 merged pull requests, by looking at which documents each one changed and at parts of the text. It did not review any of them in full. Fourteen had a document in the place that the table names: #502, #505 and #507 update a living specification, #513, #516, #522, #530 and #535 update the design for object files, #514 and #525 follow ADR-29, #523, #528 and #531 have their stage in PLAN.md, and #526 updates `bazel/README.md`. The exception is [#499](https://github.com/d2b4/feijoa/pull/499), which replaced Lake by Bazel as the only build. The [research log](research-log/2026-12-27-lake-removed.md) records the owner's decision and its reason, and no ADR does.
+**What we tried.** The session that wrote this compared the table with 15 merged pull requests, by looking at which documents each one changed and at parts of the text. It did not review any of them in full. Fourteen had a document in the place that the table names: #502, #505 and #507 update a living specification, #513, #516, #522, #530 and #535 update the design for object files, #514 and #525 follow ADR-29, #523, #528 and #531 have their stage in PLAN.md, and #526 updates `bazel/README.md`. The exception is [#499](https://github.com/d2b4/feijoa/pull/499), which replaced Lake by Bazel as the only build. The [research log](research-log/2026-12-27-lake-removed.md) records the owner's decision and its reason, and no ADR does ([danblick issue 62](https://github.com/d2b4/danblick/issues/62)).
 
-**Who relies on this page.** Danblick's [prompt for reviewing pull requests](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/pull-request-review.md), which Fable and Antigravity follow, sends reviewers here and does not repeat the rules. So does the [brief](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/templates/pr-reviewer.txt) for the reviewer that Feijoa's runner starts. A pull request that renames this file or the review section "Design documents" needs a matching one in Danblick.
+**Who relies on this page.** Danblick's [prompt for reviewing pull requests](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/pull-request-review.md), which Fable and Antigravity follow, sends reviewers here and does not repeat the rules, from Danblick's [pull request 60](https://github.com/d2b4/danblick/pull/60) on. So does the [brief](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/templates/pr-reviewer.txt) for the reviewer that Feijoa's runner starts. A pull request that renames this file or the review section "Design documents" needs a matching one in Danblick.
 
-**What we do not know.** Nobody has reviewed a pull request with these guidelines yet, and none of the sources measures whether such a rule improves the code. Change the table if reviewers ask for documents that nobody uses, or if a decision that nobody can explain gets through.
+**What we do not know.** Nobody has reviewed a pull request with these guidelines yet, and none of the sources measures whether such a rule improves the code. The cost is a list of decisions in the review of every pull request, even one that needs no document, and we have not measured how long that takes. Change the table if reviewers ask for documents that nobody uses, or if a decision that nobody can explain gets through.
