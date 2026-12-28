@@ -91,6 +91,8 @@ If the declaration belongs to a ported module, compare it with its source again 
 
 On a pull request, start GitHub's `verify.yml` only after the reviews have approved the latest commit, with [one exception](docs/testing.md#when-to-run-verifyyml-on-a-pull-request). Reviewers do not wait for it. While GitHub can't run checks, [a temporary rule](docs/testing.md#merging-while-github-cant-run-checks) replaces its pass.
 
+The author merges once both reviewers have approved the latest commit, and first considers one more update that takes up the remarks which the reviews list as not blocking. Danblick's [merge instructions](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/merge-instructions.md) give the steps.
+
 Run from the repository root (see [`docs/testing.md`](docs/testing.md) for fast per-layer iteration commands):
 
 ```sh
