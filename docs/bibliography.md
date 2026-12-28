@@ -302,6 +302,12 @@ András Kovács. *elaboration-zoo.* Source repository. [GitHub](https://github.c
 
 A series of Haskell implementations of elaboration for dependently typed languages, focused on unification, inference and implicit arguments.
 
+### Agda Glue primitives
+
+The Agda team. *Agda.TypeChecking.Primitive.Cubical.Glue*, source of Agda 2.7.0.1. [GitHub](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Primitive/Cubical/Glue.hs)
+
+Implements `Glue`, `glue` and `unglue`. Its `unglue` of a `glue` term returns the base without comparing the annotations of the two, which [the kernel design](design/kernel.md#when-unglue-computes-on-glue) contrasts with Feijoa's comparison. Read: `prim_unglue'`.
+
 ### Agda injectivity analysis
 
 The Agda team. *Agda.TypeChecking.Injectivity*, API documentation for Agda 2.9.0. [Hackage](https://hackage.haskell.org/package/Agda-2.9.0/docs/Agda-TypeChecking-Injectivity.html)

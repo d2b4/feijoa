@@ -72,6 +72,43 @@ def tryUnshiftTyVar0 {d n : Nat} (C : Ty d (n + 1)) : Option (Ty d n) :=
 
 /-! ## 4. Fuel-Bounded Open Weak-Head & Type Normalizers (`extWhnfTy`, `extWhnfTm`, `extNormTy`) -/
 
+/-- Normalize a type and the types inside it, with `w` the weak-head normalizer. What is inside a
+    path, identity or `Glue` type stays as it is. -/
+def extAnnTyWith (w : {d n : Nat} → Ty d n → Option (Ty d n)) :
+    Nat → {d n : Nat} → Ty d n → Option (Ty d n)
+  | 0, _, _, _ => none
+  | fuel + 1, _, _, A =>
+      (w A).bind fun
+        | .unOp op A1 => (extAnnTyWith w fuel A1).bind fun A1' => some (.unOp op A1')
+        | .sum A1 B1 =>
+            (extAnnTyWith w fuel A1).bind fun A1' =>
+              (extAnnTyWith w fuel B1).bind fun B1' => some (.sum A1' B1')
+        | .binder op A1 B1 =>
+            (extAnnTyWith w fuel A1).bind fun A1' =>
+              (extAnnTyWith w fuel B1).bind fun B1' => some (.binder op A1' B1')
+        | .quot A1 R =>
+            (extAnnTyWith w fuel A1).bind fun A1' =>
+              (extAnnTyWith w fuel R).bind fun R' => some (.quot A1' R')
+        | .pushout A1 B1 C1 f g =>
+            (extAnnTyWith w fuel A1).bind fun A1' =>
+              (extAnnTyWith w fuel B1).bind fun B1' =>
+                (extAnnTyWith w fuel C1).bind fun C1' => some (.pushout A1' B1' C1' f g)
+        | A' => some A'
+
+/-- Whether an `unglue` with the annotations `φ`, `e`, `B` may compute on a `glueTm` with the
+    annotations `φ'`, `e'`, `B'` (issue #544). The base types are compared after evaluation, and the
+    equivalences only as written, unless the face cannot hold: then any two are equal. In a program
+    without dimension variables every face either holds or cannot hold. -/
+def extSameGlueWith (w : {d n : Nat} → Ty d n → Option (Ty d n)) (fuel : Nat) {d n : Nat}
+    (φ : Cof d) (e : Tm d n) (B : Ty d n) (φ' : Cof d) (e' : Tm d n) (B' : Ty d n) : Option Bool :=
+  if φ.beqFast φ' && e.beqFast e' && B.beqFast B' then some true
+  else if cofEqDec d [] φ φ' && (e.beqFast e' || entailsDec d [φ] .cbot) then
+    if B.beqFast B' then some true
+    else
+      (extAnnTyWith w fuel B).bind fun N =>
+        (extAnnTyWith w fuel B').bind fun N' => some (N.beqFast N')
+  else some false
+
 mutual
   /-- Fuel-bounded open type weak-head normalizer for Stage 1 extraction (zero `Kernel` imports).
       Decodes `El` on canonical universe codes + `lift`, and reduces `Glue` when `φ` holds statically. -/
@@ -352,8 +389,8 @@ mutual
           (extWhnfTm fuel S g).bind fun g' =>
             match g' with
             | .glueTm φ' _ e' B' _ a =>
-                if φ'.beqFast φ && e'.beqFast e && B'.beqFast B then extWhnfTm fuel S a
-                else some (.unglue φ e B g')
+                (extSameGlueWith (fun A => extWhnfTy fuel S A) fuel φ e B φ' e' B').bind fun ok =>
+                  if ok then extWhnfTm fuel S a else some (.unglue φ e B g')
             | _ => some (.unglue φ e B g')
     | fuel + 1, S, _, _, .com A r r' φ u b =>
         if Dim.beq r r' then extWhnfTm fuel S b

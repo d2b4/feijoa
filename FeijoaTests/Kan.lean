@@ -350,4 +350,49 @@ private def stuckNest (n : Nat) : (k d : Nat) → Dim d → Tm d 1
     (.papp (.var 0) (.var 1) :: on (.ceq (.var 1) .zero)).all (faceUnsticks old new) &&
       !(.papp (.var 0) (.var 0) :: on (.ceq (.var 0) .zero)).any (faceUnsticks old new)
 
+/-! ## `unglue` on a `glueTm` whose annotations are written differently (issue #544) -/
+
+/-- An `unglue` on a `glueTm` whose base is `false`, with the annotations of each. -/
+private def unglueOn {d : Nat} (φ φ' : Cof d) (e e' : Tm d 0) (B B' : Ty d 0) : Tm d 0 :=
+  .unglue φ e B (.glueTm φ' .unit e' B' .tt .false)
+
+private def unglues {d : Nat} (t : Tm d 0) : Bool := whnfTm 8 true .nil [] .nil t == .ok .false
+private def unglueStuck {d : Nat} (t : Tm d 0) : Bool := whnfTm 8 true .nil [] .nil t == .ok t
+
+/-- `Nat`, written as the decoding of a lifted code. -/
+private def natCode {d : Nat} : Ty d 0 := .el (.lift (.cNat 0))
+
+/-- `t`, written as a β-redex. -/
+private def redex {d : Nat} (t : Tm d 0) : Tm d 0 := .app (.ann (.lam (.var 0)) (.pi .unit .unit)) t
+
+/-- `i = 0`, for the dimension `i` of the terms below. -/
+private def at0 : Cof 1 := .ceq (.var 0) .zero
+
+-- The base types are compared after evaluation, at the head and inside.
+#guard unglues (d := 0) (unglueOn .cbot .cbot .tt .tt .nat natCode)
+#guard unglues (d := 0) (unglueOn .cbot .cbot .tt .tt (.list .nat) (.list natCode))
+#guard unglues (d := 0) (unglueOn .cbot .cbot .tt .tt (.pi .nat (.sum .bool .unit))
+  (.pi natCode (.sum .bool .unit)))
+#guard unglueStuck (d := 0) (unglueOn .cbot .cbot .tt .tt .nat .bool)
+#guard unglueStuck (d := 0) (unglueOn .cbot .cbot .tt .tt (.list .nat) (.list .bool))
+
+-- The faces are compared as formulas.
+#guard unglues (unglueOn at0 (.cand at0 at0) .tt .tt .nat .nat)
+#guard unglueStuck (unglueOn at0 (.ceq (.var 0) .one) .tt .tt .nat .nat)
+
+-- On a face that cannot hold, any two equivalences agree. On a live face they are compared after
+-- evaluation, on each disjunct.
+#guard unglues (d := 0) (unglueOn .cbot .cbot .tt .zero .nat .nat)
+#guard unglues (unglueOn at0 at0 .tt (redex .tt) .nat .nat)
+#guard unglueStuck (unglueOn at0 at0 .tt .zero .nat .nat)
+#guard unglues (unglueOn (ends (.var 0)) (ends (.var 0)) (atEnds (.var 0) .tt (redex .zero))
+  (atEnds (.var 0) (redex .tt) .zero) .nat .nat)
+#guard unglueStuck (unglueOn (ends (.var 0)) (ends (.var 0)) (atEnds (.var 0) .tt .zero)
+  (atEnds (.var 0) .tt .tt) .nat .nat)
+#guard unglues (unglueOn (.cor .cbot at0) (.cor .cbot at0) (.split .cbot .tt at0 .zero)
+  (.split .cbot .true at0 (redex .zero)) .nat .nat)
+
+-- Limit: equivalences on a live face are normalized only at the head.
+#guard unglueStuck (unglueOn at0 at0 (.pair .tt .tt) (.pair (redex .tt) .tt) .nat .nat)
+
 end Feijoa.Kan.Tests

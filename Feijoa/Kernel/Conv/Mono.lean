@@ -816,7 +816,9 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
     · exact .refl _
   · -- unglue
     split
-    · exact .ite ((hNeut Φ Γ _ _).bind fun _ => .refl _) (.refl _)
+    · refine (convAnd_mono (sameEquivWith_mono (fun Φ t => whnfTm_mono hle true S Φ Γ t) Φ _ _ _ _)
+        (.ite (.refl _) (hTy Φ Γ _ _))).bind fun _ => ?_
+      exact .ite ((hNeut Φ Γ _ _).bind fun _ => .refl _) (.refl _)
     · exact .refl _
   · -- non-neutral
     exact .refl _

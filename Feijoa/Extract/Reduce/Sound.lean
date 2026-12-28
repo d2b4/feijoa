@@ -433,8 +433,9 @@ mutual
         TmRed S g g' → TmRed S (.unglue φ e B g) (.unglue φ e B g')
     | unglue_face {d n : Nat} {φ : Cof d} {e g : Tm d n} {B : Ty d n} :
         extCofSatBool DSub.id φ = true → TmRed S (.unglue φ e B g) (.app (.fst e) g)
-    | unglue_beta {d n : Nat} {φ : Cof d} {T B : Ty d n} {e u a : Tm d n} :
-        TmRed S (.unglue φ e B (.glueTm φ T e B u a)) a
+    | unglue_beta {d n : Nat} {φ φ' : Cof d} {T B B' C : Ty d n} {e e' u a : Tm d n} :
+        CofEq [] φ φ' → (e = e' ∨ CofEntails [φ] .cbot) → TyRed S B C → TyRed S B' C →
+        TmRed S (.unglue φ e B (.glueTm φ' T e' B' u a)) a
     | com_ty_step {d n : Nat} {A A' : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
         {t : Tm (d + 1) n} {b : Tm d n} :
         TyRed S A A' → TmRed S (.com A r r' φ t b) (.com A' r r' φ t b)
@@ -1501,10 +1502,12 @@ mutual
         obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
         have hteq := (TmEq.unglue_face (extCofSatBool_id_sound hφ) hT0 hB he hg).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .unglue_beta =>
-        obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
-        obtain ⟨hT1, hB1, he1, hu1, ha1, hbd1, _⟩ := hg.inv_glueTm hSig
-        have hteq := (TmEq.unglue_beta hT1 hB1 he1 hu1 ha1 hbd1).conv hEq
+    | .unglue_beta hφ he hB1 hB2 =>
+        obtain ⟨_, _, hB, _, hg, _⟩ := ht.inv_unglue hSig
+        obtain ⟨_, hB', _⟩ := hg.inv_glueTm hSig
+        have hteq := TmEq.unglue_beta_of_joinable hSig hφ
+          ((TyRed.sound hSig hB1 hB).1.trans (TyRed.sound hSig hB2 hB').1.sym)
+          (he.elim (fun h => h ▸ .refl _) fun h => .of_bot hSig h _ _) ht
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .com_ty_step hAred =>
         obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
@@ -1898,7 +1901,8 @@ mutual
     | .glueTm_face hφ => exact .glueTm_face hφ
     | .unglue_step hr => exact .unglue_step (TmRed.tsubst hr γ)
     | .unglue_face hφ => exact .unglue_face hφ
-    | .unglue_beta => exact .unglue_beta
+    | .unglue_beta hφ he hB1 hB2 =>
+        exact .unglue_beta hφ (he.imp_left fun h => by rw [h]) (TyRed.tsubst hB1 γ) (TyRed.tsubst hB2 γ)
     | .com_ty_step hA => exact .com_ty_step (TyRed.tsubst hA (TSub.dshift γ))
     | .com_refl => exact .com_refl
     | .com_face hφ =>
@@ -2004,6 +2008,66 @@ set_option maxHeartbeats 400000 in
 local macro "ext_flat_simp" " at " h:ident : tactic => `(tactic|
   simp only [extCofSatIdBool_eq, Dim.beq_eq_decide, decide_eq_true_eq, Cof.beqFast_eq,
     Ty.beqFast_eq, Tm.beqFast_eq, Tm.lsubstFast_eq] at $h:ident)
+
+theorem extAnnTyWith_red {S : Sig} {w : {d n : Nat} → Ty d n → Option (Ty d n)}
+    (hw : ∀ {d n : Nat} {A A' : Ty d n}, w A = some A' → TyRed S A A') :
+    ∀ (fuel : Nat) {d n : Nat} {A N : Ty d n}, extAnnTyWith w fuel A = some N → TyRed S A N
+  | 0, _, _, _, _, h => nomatch h
+  | fuel + 1, _, _, A, N, h => by
+      have ih := @extAnnTyWith_red S _ hw fuel
+      simp only [extAnnTyWith] at h
+      obtain ⟨A', hA', h⟩ := option_bind_some h
+      refine (hw hA').trans ?_
+      split at h
+      · next op _ =>
+          obtain ⟨_, h1, h⟩ := option_bind_some h
+          cases h
+          cases op with
+          | list => exact .list (ih h1)
+          | susp => exact .susp (ih h1)
+          | trunc => exact .trunc (ih h1)
+      · obtain ⟨_, h1, h⟩ := option_bind_some h
+        obtain ⟨_, h2, h⟩ := option_bind_some h
+        cases h; exact .sum (ih h1) (ih h2)
+      · next op _ _ =>
+          obtain ⟨_, h1, h⟩ := option_bind_some h
+          obtain ⟨_, h2, h⟩ := option_bind_some h
+          cases h
+          cases op with
+          | pi => exact .pi (ih h1) (ih h2)
+          | sigma => exact .sigma (ih h1) (ih h2)
+      · obtain ⟨_, h1, h⟩ := option_bind_some h
+        obtain ⟨_, h2, h⟩ := option_bind_some h
+        cases h; exact .quot (ih h1) (ih h2)
+      · obtain ⟨_, h1, h⟩ := option_bind_some h
+        obtain ⟨_, h2, h⟩ := option_bind_some h
+        obtain ⟨_, h3, h⟩ := option_bind_some h
+        cases h; exact .pushout (ih h1) (ih h2) (ih h3) .refl .refl
+      · cases h; exact .refl
+
+/-- What `extSameGlueWith` accepts is what `TmRed.unglue_beta` asks for. -/
+theorem extSameGlueWith_red {S : Sig} {w : {d n : Nat} → Ty d n → Option (Ty d n)}
+    (hw : ∀ {d n : Nat} {A A' : Ty d n}, w A = some A' → TyRed S A A') {fuel : Nat} {d n : Nat}
+    {φ φ' : Cof d} {e e' : Tm d n} {B B' : Ty d n}
+    (h : extSameGlueWith w fuel φ e B φ' e' B' = some true) :
+    CofEq [] φ φ' ∧ (e = e' ∨ CofEntails [φ] .cbot) ∧ ∃ C, TyRed S B C ∧ TyRed S B' C := by
+  simp only [extSameGlueWith, Bool.and_eq_true, Bool.or_eq_true, Cof.beqFast_eq, Ty.beqFast_eq,
+    Tm.beqFast_eq, decide_eq_true_eq] at h
+  split at h
+  · next hs =>
+      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hs
+      exact ⟨CofEq.refl [] φ, .inl rfl, B, .refl, .refl⟩
+  · split at h
+    · next hs =>
+        refine ⟨cofEqDec_sound [] φ φ' hs.1, hs.2.imp_right (entailsDec_sound _ .cbot), ?_⟩
+        split at h
+        · next hB => exact ⟨B, .refl, hB ▸ .refl⟩
+        · obtain ⟨N, hN, h⟩ := option_bind_some h
+          obtain ⟨N', hN', h⟩ := option_bind_some h
+          injection h with h
+          cases of_decide_eq_true h
+          exact ⟨N, extAnnTyWith_red hw fuel hN, extAnnTyWith_red hw fuel hN'⟩
+    · cases h
 
 mutual
   theorem extWhnfTy_red (fuel : Nat) (S : Sig) {d n : Nat} {A A' : Ty d n}
@@ -2411,16 +2475,12 @@ mutual
             obtain ⟨g', hg, h1⟩ := option_bind_some h
             have hrg := TmRed.unglue_step (φ := φ) (e := e) (B := B) (extWhnfTm_red fuel S hg)
             split at h1
-            · rename_i φ' T' e' B' u' a'
-              by_cases hmatch : (φ' = φ && e' = e && B' = B) = true
-              · simp only [hmatch, ↓reduceIte] at h1
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at hmatch
-                obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hmatch
-                exact (hrg.trans .unglue_beta).trans (extWhnfTm_red fuel S h1)
-              · have hmf : (decide (φ' = φ) && decide (e' = e) && decide (B' = B)) = false :=
-                  Bool.eq_false_iff.mpr hmatch
-                simp only [hmf, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h1
-                subst h1; exact hrg
+            · obtain ⟨ok, hs, h2⟩ := option_bind_some h1
+              cases ok with
+              | true =>
+                  obtain ⟨hφ, he, C, hB1, hB2⟩ := extSameGlueWith_red (fun h => extWhnfTy_red fuel S h) hs
+                  exact (hrg.trans (.unglue_beta hφ he hB1 hB2)).trans (extWhnfTm_red fuel S h2)
+              | false => cases h2; exact hrg
             · cases h1; exact hrg
     | fuel + 1, .com A r r' φ u b =>
         simp only [extWhnfTm] at h; try ext_flat_simp at h; try unfold_reducts at h

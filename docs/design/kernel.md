@@ -65,7 +65,7 @@ Conversion checking compares two well-typed types or terms in their current sign
 
 ### `F3` (`U l`, `El`, `lift`, `Glue`), `F4` (`List A`, `S¹`, `L5`) & `F5` (`Susp A`, `Trunc A`) — verified
 - **`F3` type-head normalization (`whnfTy`, verified):** Exposes `Ty` heads by normalizing `El a` via `whnfTm` on `a` (decoding `El (cBool l) ↦ Bool`, `El (cPi a b) ↦ Pi (El a) (El b)`, `El (cGlue φ t e b) ↦ Glue φ (El t) e (El b)`, `El (lift a) ↦ El a`, `El (cU l j) ↦ U j`), and reducing `Glue φ T e B ↦ T` whenever `entailsDec d Φ φ = true`.
-- **`F3` term reduction & conversion (`whnfTm`, `convTy`, `convTm`, verified):** Adds `lift` commutation on codes, `cGlue`/`glueTm` face reductions under `Φ ⊢ φ`, `unglue` face & β-reduction, `com` in `Glue` (`comGlueReduct`, §2.11, with a tube that no face reaches replaced by `abort` first, [`liveTube`](../../Feijoa/Kernel/Eval/Base.lean)), `com` in `U l` (`comUReduct`, §2.12), `Glue` typed η, `U l` level equality, and stuck `El a ≡ El a'` fallback.
+- **`F3` term reduction & conversion (`whnfTm`, `convTy`, `convTm`, verified):** Adds `lift` commutation on codes, `cGlue`/`glueTm` face reductions under `Φ ⊢ φ`, `unglue` face & β-reduction ([when it computes](#when-unglue-computes-on-glue)), `com` in `Glue` (`comGlueReduct`, §2.11, with a tube that no face reaches replaced by `abort` first, [`liveTube`](../../Feijoa/Kernel/Eval/Base.lean)), `com` in `U l` (`comUReduct`, §2.12), `Glue` typed η, `U l` level equality, and stuck `El a ≡ El a'` fallback.
 - **`F4` extensions (`M4.1`, `M4.3`, verified):**
   - **`List A`:** `whnfTy` decodes `El (cList a) ↦ List (El a)`; `whnfTm` adds `listRec` β (`nil`/`cons`), `lift_cList`, `com_list_{nil,cons}`, and `fhcom_{nil,cons}`; `bidir` checks `nil`/`cons` against `List A`, synthesizes `cList` (`U l`) and `listRec`.
   - **Circle `S¹`:** `whnfTy` decodes `El (cS1 l) ↦ S1`; `whnfTm` adds `loop 0/1 ↦ base`, `s1Rec` on `base`/`loop r`/`fhcom .s1`, `lift_cS1`, and `com_s1 ↦ fhcom .s1`; `bidir` synthesizes `base`, `loop r`, `cS1 l`, and `s1Rec` (checking `l⟨0/i⟩ ≡ b` and `l⟨1/i⟩ ≡ b`).
@@ -80,6 +80,28 @@ Conversion checking compares two well-typed types or terms in their current sign
 - **Layer `L5` — Fuel Monotonicity & Annotated Bidirectional Completeness (`M4.5`, extended through `F5c`):**
   - **Fuel monotonicity (`Feijoa/Kernel/Complete.lean`):** Proved via `OutcomeLe` that decided `.ok` and `.error` outcomes of `whnfTy`, `whnfTm`, `convTy`, `convTm`, `checkTyWf`, `bidir`, `checkDecl`, and `checkSig` are preserved for every `fuel' ≥ fuel`.
   - **Annotated bidirectional completeness:** Defined inductive `BidirTyWf`, `BidirSynth`, `BidirCheck`, `BidirDecl`, `BidirSig` parameterized by algorithmic conversion (`ConvTyOk`/`ConvTmOk := ∃ f, conv* f ... = .ok true`), proved both **soundness** (`BidirSig_sound`) and **completeness / fuel sufficiency** (`checkDecl_complete`, `checkSig_complete`), proved direct conversion-free canonical β-normal completeness (`canonSig_complete`, including `CanonCheck.{idInBot,idInConst}` via `convTm_cbot` and `convTm_papp_plam_const`), and proved the formal unannotated β-redex counterexample (`unannotated_beta_redex_hasType` + `unannotated_beta_redex_uncheckable`). *(Full open cubical conversion completeness `TmEq → ConvTmOk` remains equivalent to [Sterling–Angiuli](../bibliography.md#sterling-and-angiuli-2021) normalization and is tracked honestly as separate from `L5`.)*
+
+### When `unglue` computes on `glue`
+
+The β-rule says that `unglue φ e B (glueTm φ T e B t a)` is `a`, with the same `φ`, `e` and `B` in both. A well-typed program can hold an `unglue` and a `glueTm` whose annotations are equal but written differently, because conversion changes the type between them. While the evaluator compared the annotations as written, such an `unglue` was stuck, and a closed `Bool` could be neither `true` nor `false` ([#544](https://github.com/d2b4/feijoa/issues/544)). `whnfTm` now compares them after evaluation (`sameGlueWith`), and `sameGlueWith_beta` proves that the `unglue` then equals `a`:
+
+- **Faces** are compared as formulas, with `cofEqDec`.
+- **Base types** are normalized, including the types inside them (`normTyWith`), and then compared as written. A term inside a type, such as the end of a path type, is normalized only at its head.
+- **Equivalences** are compared on each disjunct of the face: they agree if the disjunct cannot hold, or if both have the same weak-head normal form there. A term without free dimension variables has only faces that hold or cannot hold, and one that holds is reduced by the face rule first. So its equivalences are never what stops it.
+
+Conversion of two stuck `unglue` terms compares the faces and the equivalences in the same way, and the base types with `convTy`. The extractor has [its own comparison](extraction.md#annotations-of-unglue-and-glue).
+
+**Why compare at all.** The checker has already found that the two `Glue` types are equal. But the rules do not say that equal `Glue` types have equal parts, and without that the β-rule does not apply. The rules cannot say it for every face: where `φ` holds, `Glue φ T e B` is `T`, which says nothing about `B` or `e`. The two equivalences may also have different types as far as the checker knows, because `unglue` does not record `T`. The proof therefore asks for one term that equals each of them at its own type (`Joinable`, in [GlueAnnotations.lean](../../Feijoa/Rules/Inversion/GlueAnnotations.lean)).
+
+**What is still refused.** Some equal annotations are not recognized, and then a derivable equation is refused. On a face that can hold, `idEquiv Bool` and `((fun x => x), snd (idEquiv Bool))` differ below the head. Terms inside a base type have the same limit, and so do universe levels that are equal but written differently.
+
+**Alternatives.**
+- *Compute without comparing.* [Agda](../bibliography.md#agda-glue-primitives) does this: its `unglue` returns the base of any `glue` term and ignores the annotations. It would remove the limits above, but here no rule justifies the step, so `whnfTm_sound` could not be proved.
+- *Add a rule that equal `Glue` types have equal parts when the face cannot hold.* That would settle every closed term, including one whose base types differ inside a path type. But it changes the rules, the model would have to be shown to satisfy it, and none of the examples in the issue needs it.
+- *Compare with full conversion.* That would also remove most of the limits. Conversion calls the evaluator, so the two would have to be defined and proved together, which would rewrite most of their proofs.
+- *Leave it as a documented limit.* Then a closed `Bool` might not compute, which is what the kernel is for.
+
+What would change this choice: a program from the library that one of the remaining limits refuses. In the 132 modules of `lib/`, no `unglue` met a `glueTm` with annotations that were written differently (measured 2026-12-28).
 
 ## Bidirectional typechecking
 

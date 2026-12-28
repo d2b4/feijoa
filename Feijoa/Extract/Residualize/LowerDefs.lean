@@ -492,10 +492,10 @@ where
           match extWhnfTm normFuel S g with
           | none => .error (.fuelExhausted chain)
           | some (.glueTm φ' _ e' B' _ a) =>
-              if φ' = φ && e' = e && B' = B then
-                lowerNext chain ec a exp
-              else
-                .error (.liveCubicalOp chain)
+              match extSameGlueWith (fun A => extWhnfTy normFuel S A) normFuel φ e B φ' e' B' with
+              | none => .error (.fuelExhausted chain)
+              | some true => lowerNext chain ec a exp
+              | some false => .error (.liveCubicalOp chain)
           | some _ => .error (.liveCubicalOp chain)
     | .nil, some (.list A) => do
         let eA ← eraseCoreTy A

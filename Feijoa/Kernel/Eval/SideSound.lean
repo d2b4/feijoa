@@ -33,7 +33,7 @@ def DataKind.Fits {d n : Nat} : DataKind → Ty d n → Prop
   | .list, T => ∃ A, T = .list A
 
 /-- Two terms agree on `φ1 ∨ φ2` when they agree on each disjunct. -/
-private theorem tmEq_of_faces {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tmEq_of_faces {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {φ1 φ2 : Cof d} {t u : Tm d n} {A : Ty d n}
     (ht : HasType S (.cor φ1 φ2 :: Φ) Γ t A) (hu : HasType S (.cor φ1 φ2 :: Φ) Γ u A)
     (h1 : TmEq S (φ1 :: Φ) Γ t u A) (h2 : TmEq S (φ2 :: Φ) Γ t u A) :
@@ -42,18 +42,18 @@ private theorem tmEq_of_faces {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d
     (h2.faceCut (FaceEntails.tail _ _).cons)
 
 /-- A disjunct entails the disjunction. -/
-private theorem faceEntails_left {d : Nat} (Φ : FaceCtx d) (φ1 φ2 : Cof d) :
+theorem faceEntails_left {d : Nat} (Φ : FaceCtx d) (φ1 φ2 : Cof d) :
     FaceEntails (φ1 :: Φ) (.cor φ1 φ2 :: Φ)
   | _, .head _ => .or_l (.hyp (.head _))
   | _, .tail _ h => .hyp (.tail _ h)
 
-private theorem faceEntails_right {d : Nat} (Φ : FaceCtx d) (φ1 φ2 : Cof d) :
+theorem faceEntails_right {d : Nat} (Φ : FaceCtx d) (φ1 φ2 : Cof d) :
     FaceEntails (φ2 :: Φ) (.cor φ1 φ2 :: Φ)
   | _, .head _ => .or_r (.hyp (.head _))
   | _, .tail _ h => .hyp (.tail _ h)
 
 /-- `split φ1 a φ2 b` is well typed on `φ1 ∨ φ2`, and is `a` on `φ1` and `b` on `φ2`. -/
-private theorem split_faces {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem split_faces {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {φ1 φ2 : Cof d} {a b : Tm d n} {A : Ty d n} (hA : TyWf S (.cor φ1 φ2 :: Φ) Γ A)
     (ha : HasType S (φ1 :: Φ) Γ a A) (hb : HasType S (φ2 :: Φ) Γ b A)
     (hab : TmEq S (φ1 :: φ2 :: Φ) Γ a b A) :

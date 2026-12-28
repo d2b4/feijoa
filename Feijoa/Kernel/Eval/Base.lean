@@ -358,6 +358,82 @@ def whnfSideWith {d n : Nat} (w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)
 def liveTube {d n : Nat} (Φ : FaceCtx d) (φ : Cof d) (u : Tm (d + 1) n) : Tm (d + 1) n :=
   if entailsDec d (φ :: Φ) .cbot then .abort else u
 
+/-! ## 1c. Comparing the annotations of `unglue` and `glueTm` -/
+
+/-- Normalize a type and the types inside it, with `wTy` and `wTm` the weak-head normalizers. The
+    parts that are terms, such as the ends of a path type, are only normalized at the head. -/
+def normTyWith
+    (wTy : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n))
+    (wTm : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n)) :
+    Nat → {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)
+  | 0, _, _, _, _, _ => .outOfFuel .whnf
+  | fuel + 1, _, _, Φ, Γ, A =>
+      (wTy Φ Γ A).bind fun
+        | .unOp op A1 => (normTyWith wTy wTm fuel Φ Γ A1).bind fun A1' => .ok (.unOp op A1')
+        | .sum A1 B1 =>
+            (normTyWith wTy wTm fuel Φ Γ A1).bind fun A1' =>
+              (normTyWith wTy wTm fuel Φ Γ B1).bind fun B1' => .ok (.sum A1' B1')
+        | .binder op A1 B1 =>
+            (normTyWith wTy wTm fuel Φ Γ A1).bind fun A1' =>
+              (normTyWith wTy wTm fuel Φ (.snoc Γ A1) B1).bind fun B1' => .ok (.binder op A1' B1')
+        | .pathP A1 a0 a1 =>
+            (normTyWith wTy wTm fuel Φ.dshiftFast Γ.dshiftFast A1).bind fun A1' =>
+              (wTm Φ Γ a0).bind fun a0' => (wTm Φ Γ a1).bind fun a1' => .ok (.pathP A1' a0' a1')
+        | .id A1 a0 a1 =>
+            (normTyWith wTy wTm fuel Φ Γ A1).bind fun A1' =>
+              (wTm Φ Γ a0).bind fun a0' => (wTm Φ Γ a1).bind fun a1' => .ok (.id A1' a0' a1')
+        | .glue φ T e B =>
+            (normTyWith wTy wTm fuel (φ :: Φ) Γ T).bind fun T' =>
+              (wTm (φ :: Φ) Γ e).bind fun e' =>
+                (normTyWith wTy wTm fuel Φ Γ B).bind fun B' => .ok (.glue φ T' e' B')
+        | .quot A1 R =>
+            (normTyWith wTy wTm fuel Φ Γ A1).bind fun A1' =>
+              (normTyWith wTy wTm fuel Φ (.snoc (.snoc Γ A1) A1.tshiftFast) R).bind fun R' =>
+                .ok (.quot A1' R')
+        | .pushout A1 B1 C1 f g =>
+            (normTyWith wTy wTm fuel Φ Γ A1).bind fun A1' =>
+              (normTyWith wTy wTm fuel Φ Γ B1).bind fun B1' =>
+                (normTyWith wTy wTm fuel Φ Γ C1).bind fun C1' =>
+                  (wTm Φ Γ f).bind fun f' => (wTm Φ Γ g).bind fun g' =>
+                    .ok (.pushout A1' B1' C1' f' g')
+        | .leaf k => .ok (.leaf k)
+        | .el a => .ok (.el a)
+
+/-- Whether `e` and `e'` have the same weak-head normal form on each disjunct of the face `φ` that
+    can hold, with `w` the normalizer. On a face that cannot hold, any two terms are equal. -/
+def sameOnFace {d n : Nat} (w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)) (Φ : FaceCtx d)
+    (e e' : Tm d n) : Cof d → CheckOutcome Bool
+  | .cor φ1 φ2 =>
+      (sameOnFace w Φ e e' φ1).bind fun ok => if ok then sameOnFace w Φ e e' φ2 else .ok false
+  | φ =>
+      if entailsDec d (φ :: Φ) .cbot then .ok true
+      else (w (φ :: Φ) e).bind fun v => (w (φ :: Φ) e').bind fun v' => .ok (v.beqFast v')
+
+/-- Whether the faces `φ` and `φ'` are equal, and `e` and `e'` agree on them. -/
+def sameEquivWith {d n : Nat} (w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)) (Φ : FaceCtx d)
+    (φ : Cof d) (e : Tm d n) (φ' : Cof d) (e' : Tm d n) : CheckOutcome Bool :=
+  if cofEqDec d Φ φ φ' then if e = e' then .ok true else sameOnFace w Φ e e' φ else .ok false
+
+/-- Whether an `unglue` with the annotations `φ`, `e`, `B` may compute on a `glueTm` with the
+    annotations `φ'`, `e'`, `B'`: whether they agree after evaluation (issue #544). The types of the
+    two terms do not settle it, because the rules do not say that equal `Glue` types have equal
+    parts. A wrong `false` only leaves the `unglue` stuck. -/
+def sameGlueWith
+    (wTy : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n))
+    (wTm : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n)) (fuel : Nat)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
+    (φ : Cof d) (e : Tm d n) (B : Ty d n) (φ' : Cof d) (e' : Tm d n) (B' : Ty d n) :
+    CheckOutcome Bool :=
+  if φ = φ' ∧ e = e' ∧ B = B' then .ok true
+  else
+    (sameEquivWith (fun Φ' t => wTm Φ' Γ t) Φ φ e φ' e').bind fun ok =>
+      if ok then
+        if B = B' then .ok true
+        else
+          (normTyWith wTy wTm fuel Φ Γ B).bind fun N =>
+            (normTyWith wTy wTm fuel Φ Γ B').bind fun N' => .ok (N.beqFast N')
+      else .ok false
+
 /-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
 
 mutual
@@ -816,10 +892,9 @@ mutual
           (whnfTm fuel true S Φ Γ g).bind fun g' =>
             match g' with
             | .glueTm φ' _ e' B' _ a' =>
-                if φ = φ' ∧ e = e' ∧ B = B' then
-                  whnfTm fuel unfoldConst S Φ Γ a'
-                else
-                  .ok (.unglue φ e B g')
+                (sameGlueWith (fun Φ' Γ' A => whnfTy fuel S Φ' Γ' A)
+                  (fun Φ' Γ' t => whnfTm fuel true S Φ' Γ' t) fuel Φ Γ φ e B φ' e' B').bind fun ok =>
+                    if ok then whnfTm fuel unfoldConst S Φ Γ a' else .ok (.unglue φ e B g')
             | _ => .ok (.unglue φ e B g')
     | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .lift a =>
         (whnfTm fuel true S Φ Γ a).bind fun a' =>

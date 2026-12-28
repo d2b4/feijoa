@@ -74,6 +74,59 @@ theorem whnfSideWith_mono {d n : Nat} {w₁ w₂ : FaceCtx d → Tm d n → Chec
     · exact .ite (.refl _) ((whnfFacesWith_mono hw k _ Φ u _ _).bind fun _ => .refl _)
     · exact .refl _
 
+theorem normTyWith_mono
+    {wTy₁ wTy₂ : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)}
+    {wTm₁ wTm₂ : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n)}
+    (hTy : ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) A, OutcomeLe (wTy₁ Φ Γ A) (wTy₂ Φ Γ A))
+    (hTm : ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) t, OutcomeLe (wTm₁ Φ Γ t) (wTm₂ Φ Γ t)) :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ → ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n),
+      OutcomeLe (normTyWith wTy₁ wTm₁ f₁ Φ Γ A) (normTyWith wTy₂ wTm₂ f₂ Φ Γ A)
+  | 0, _, _, _, _, _, _, _ => trivial
+  | _ + 1, 0, hle, _, _, _, _, _ => absurd hle (Nat.not_succ_le_zero _)
+  | f₁ + 1, f₂ + 1, hle, _, _, Φ, Γ, A => by
+      have ih := @normTyWith_mono _ _ _ _ hTy hTm f₁ f₂ (Nat.le_of_succ_le_succ hle)
+      simp only [normTyWith]
+      refine (hTy Φ Γ A).bind fun A' => ?_
+      split
+      · exact (ih _ _ _).bind fun _ => .refl _
+      · exact (ih _ _ _).bind fun _ => (ih _ _ _).bind fun _ => .refl _
+      · exact (ih _ _ _).bind fun _ => (ih _ _ _).bind fun _ => .refl _
+      · exact (ih _ _ _).bind fun _ => (hTm _ _ _).bind fun _ => (hTm _ _ _).bind fun _ => .refl _
+      · exact (ih _ _ _).bind fun _ => (hTm _ _ _).bind fun _ => (hTm _ _ _).bind fun _ => .refl _
+      · exact (ih _ _ _).bind fun _ => (hTm _ _ _).bind fun _ => (ih _ _ _).bind fun _ => .refl _
+      · exact (ih _ _ _).bind fun _ => (ih _ _ _).bind fun _ => .refl _
+      · exact (ih _ _ _).bind fun _ => (ih _ _ _).bind fun _ => (ih _ _ _).bind fun _ =>
+          (hTm _ _ _).bind fun _ => (hTm _ _ _).bind fun _ => .refl _
+      · exact .refl _
+      · exact .refl _
+
+theorem sameOnFace_mono {d n : Nat} {w₁ w₂ : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
+    (hw : ∀ Φ t, OutcomeLe (w₁ Φ t) (w₂ Φ t)) (Φ : FaceCtx d) (e e' : Tm d n) :
+    ∀ (φ : Cof d), OutcomeLe (sameOnFace w₁ Φ e e' φ) (sameOnFace w₂ Φ e e' φ)
+  | .cor φ1 φ2 =>
+      (sameOnFace_mono hw Φ e e' φ1).bind fun _ => .ite (sameOnFace_mono hw Φ e e' φ2) (.refl _)
+  | .ceq _ _ | .cand _ _ | .call _ =>
+      .ite (.refl _) ((hw _ _).bind fun _ => (hw _ _).bind fun _ => .refl _)
+
+theorem sameEquivWith_mono {d n : Nat} {w₁ w₂ : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
+    (hw : ∀ Φ t, OutcomeLe (w₁ Φ t) (w₂ Φ t)) (Φ : FaceCtx d) (φ : Cof d) (e : Tm d n)
+    (φ' : Cof d) (e' : Tm d n) :
+    OutcomeLe (sameEquivWith w₁ Φ φ e φ' e') (sameEquivWith w₂ Φ φ e φ' e') :=
+  .ite (.ite (.refl _) (sameOnFace_mono hw Φ e e' φ)) (.refl _)
+
+theorem sameGlueWith_mono
+    {wTy₁ wTy₂ : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)}
+    {wTm₁ wTm₂ : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n)}
+    (hTy : ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) A, OutcomeLe (wTy₁ Φ Γ A) (wTy₂ Φ Γ A))
+    (hTm : ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) t, OutcomeLe (wTm₁ Φ Γ t) (wTm₂ Φ Γ t))
+    {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
+    (φ : Cof d) (e : Tm d n) (B : Ty d n) (φ' : Cof d) (e' : Tm d n) (B' : Ty d n) :
+    OutcomeLe (sameGlueWith wTy₁ wTm₁ f₁ Φ Γ φ e B φ' e' B')
+      (sameGlueWith wTy₂ wTm₂ f₂ Φ Γ φ e B φ' e' B') :=
+  .ite (.refl _) <| (sameEquivWith_mono (fun Φ t => hTm Φ Γ t) Φ φ e φ' e').bind fun _ =>
+    .ite (.ite (.refl _) ((normTyWith_mono hTy hTm hle Φ Γ B).bind fun _ =>
+      (normTyWith_mono hTy hTm hle Φ Γ B').bind fun _ => .refl _)) (.refl _)
+
 theorem whnf_mono (S : Sig) :
     ∀ (f₁ : Nat) {f₂ : Nat}, f₁ ≤ f₂ →
       (∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n),
@@ -365,7 +418,9 @@ theorem whnf_mono (S : Sig) :
             refine .ite (ihTm u Φ Γ _) ?_
             refine (ihTm true Φ Γ g).bind fun g' => ?_
             split
-            · exact .ite (ihTm u Φ Γ _) (.refl _)
+            · refine (sameGlueWith_mono (fun Φ Γ A => ihTy Φ Γ A) (fun Φ Γ t => ihTm true Φ Γ t)
+                (Nat.le_of_succ_le_succ hle) Φ Γ _ _ _ _ _ _).bind fun _ => ?_
+              exact .ite (ihTm u Φ Γ _) (.refl _)
             · exact .refl _
         | .lift a =>
             simp only [whnfTm]

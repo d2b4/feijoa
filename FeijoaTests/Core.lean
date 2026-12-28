@@ -545,11 +545,10 @@ private def wfComDep : Tm 0 1 :=
 -- `fhcom` at `Nat` with no face returns a literal cap whole.
 #guard whnfTm 8 true .nil (d := 0) [] .nil (.fhcom .nat .zero .one .cbot .abort (.natLit 5)) ==
   .ok (.natLit 5)
--- `unglue` reduces only when all three fields match the `glueTm`.
+-- `unglue` computes on a `glueTm` whose annotations agree after evaluation (issue #544); the
+-- rest of its tests are in `FeijoaTests/Kan.lean`.
 private def wfGlue (e : Tm 0 0) : Tm 0 0 := .glueTm .cbot .nat e .nat .zero (.succ .zero)
 #guard whnfTm 8 true .nil [] .nil (.unglue .cbot .zero .nat (wfGlue .zero)) == .ok (.succ .zero)
-#guard whnfTm 8 true .nil [] .nil (.unglue .cbot .zero .nat (wfGlue .tt)) ==
-  .ok (.unglue .cbot .zero .nat (wfGlue .tt))
 -- A path variable at endpoint `0` reduces to its boundary through neutral type synthesis.
 #guard whnfTm 8 true .nil [] wfPathCtx (.papp (.var 0) .zero) == .ok .zero
 -- δ-unfolding checks the level arity: right arity unfolds, wrong arity is stuck.
