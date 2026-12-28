@@ -717,6 +717,15 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate7(troot), "missing '- **Replay:**' line", "PoC report without replay line")
     (troot / "docs/experiments/poc2-noreplay.md").unlink()
 
+    # 9c. Gate [7/7]: only a record of past work states the number of headline theorems
+    counted = "# Counts\n\nOne pin for each of the `12/12` headline theorems.\n"
+    (troot / "docs/plan-history.md").write_text(counted)
+    expect_ok(run_gate7(troot), "Gate 7 headline count in a record of past work")
+    (troot / "docs/plan-history.md").unlink()
+    (troot / "docs/counts.md").write_text(counted)
+    expect_fail(run_gate7(troot), "docs/counts.md:3: states the number of headline theorems", "stated headline count")
+    (troot / "docs/counts.md").unlink()
+
     # 10. Gate [7/7] negative: dead relative link, broken same-file & cross-file anchors, out-of-repo escape
     md_bad_cases = [
         ("dead link target", "# Top Level\n\n[dead](docs/missing.md)\n"),
