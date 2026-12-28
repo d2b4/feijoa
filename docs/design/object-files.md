@@ -30,7 +30,7 @@ Three steps replace the single check. In this document, a module's *imports* are
 | **Check** module `M` | `M`'s source and core file, and its imports' checked interfaces | `M`'s checked interface and check record |
 | **Join** all modules | Every module's checked interface and check record | The report on the whole source |
 
-The check runs the matcher and the kernel on every declaration of `M`, proofs included. It takes the statements and definitions of `M`'s imports as given, because their own checks cover them. The join makes sure that all these separate checks were about the same modules. Until the Bazel rules use them, a *full check* takes the place of the last two steps: it reads every module's source and core file, and runs the matcher and the kernel on all of them.
+The check runs the matcher and the kernel on every declaration of `M`, proofs included. It takes the statements and definitions of `M`'s imports as given, because their own checks cover them. The join makes sure that all these separate checks were about the same modules. A *full check* does the work of the last two steps in one: it reads every module's source and core file, and runs the matcher and the kernel on all of them. The library gate still runs one.
 
 | File | Holds |
 | --- | --- |
@@ -47,7 +47,7 @@ This is what makes reuse effective. When someone changes a proof in `M`, `M` is 
 
 ## When a step runs again
 
-A step runs again when a file it reads, the `feijoa` program or a setting has changed, and at no other time. After a change to a proof that depends on the same axioms, that means elaborating and checking one module. The join does not run again, because neither the checked interface nor the check record has changed. For as long as the full check is needed, it does run again.
+A step runs again when a file it reads, the `feijoa` program or a setting has changed, and at no other time. After a change to a proof that depends on the same axioms, that means elaborating and checking one module. The join does not run again, because neither the checked interface nor the check record has changed ([measured](../research-log/2026-12-28-separate-checks-under-bazel.md)).
 
 The unit of change is a whole file. When a `def` changes, every module that imports it is elaborated again, including one that never mentions it. Smaller modules reduce this waste. Recording which declarations each module used would reduce it further. That is worth building only if measurements show that much work is wasted.
 
@@ -97,12 +97,10 @@ A checked interface and a check record read back from their files as they were w
 
 `feijoa join` tests that the separate checks fit together. `joinFiles_sound` in [`CLI/Join.lean`](../../Feijoa/CLI/Join.lean) proves the claim for it. If the check records come from accepted runs of `feijoa check-module`, and no two of the checked interfaces that those runs read or wrote are different files with the same digest, then the joined modules have the guarantees of a full check, except that the matcher saw only the facts about the modules that each module reaches. The report lists exactly their declarations and axioms. [The specification](specification.md#what-the-files-prove) gives the steps of the argument.
 
-No build relies on this yet.
-
 **What is not proved yet.** Neither of these is needed for the guarantees of a full check:
 
 1. That elaborating a module from its imports' interface files gives the core that a run from source gives it. [`compare_library.py`](../experiments/object-files/compare_library.py) compared the two over the whole library once, on 2026-12-27, and no gate repeats that. The merge check runs the matcher and the kernel on core made from interface files, and the weekly run does the same from source. The rest of the agreement is proved: when the core files are up to date and hold the core that a plain check used, a full check that reads them gives the same report (`checkFilesFromCore_agrees`).
-2. That the matcher's answer for a module stays the same when it is also given the facts about loaded modules that the module does not reach, as in a full check. Without this proof, a source whose modules all pass could in principle still fail a full check. [The specification](specification.md#generated-files) says that this should not happen, but it is not one of the guarantees that have to be proved before the full check can stop.
+2. That the matcher's answer for a module stays the same when it is also given the facts about loaded modules that the module does not reach, as in a full check. Without this proof, a source whose modules all pass could in principle still fail a full check. [The specification](specification.md#generated-files) says that this should not happen, but it is not one of the guarantees that the separate checks need.
 
 **What the join does.** It computes the digest of every checked interface that it is given, and compares it with the digests in the check records. If they agree, each module was checked against the very interfaces that are being joined. It also compares the digests of interface files in the records. The check of one module cannot tell that its core file was made against an old interface file of an import, because it does not read the import's core file. The join also makes sure that no import is missing, that no module appears twice and that every check had the same `--fuel`, and it lists the axioms. It ignores the files of modules that the root does not reach. It checks no proof a second time. A build that gave some check an old version of an import fails here.
 
@@ -128,13 +126,13 @@ A file has a format version, the kind of file, a length, the contents and a chec
 - *The identity of the `feijoa` program.* Bazel tracks the program as an input, and elsewhere its digest is part of the file's name too. The format version must be increased whenever the format or the meaning of a file changes.
 - *Declaration numbers.* The kernel numbers declarations by position, and the same declaration has different positions in different checks. The files use names, and each step assigns its own numbers.
 
-**Core files do hold digests of their inputs**, of the module's source and of the interface files, so that the check can [refuse one that is out of date](#what-has-to-be-proved). They cause no extra work. No other module is elaborated from a core file. Today's full check does read the core files of all the imports, but it reads their sources too, so it runs again after any edit to one of them in any case ([measured](../research-log/2026-12-27-object-files-under-bazel.md)). A change to a proof in an import changes no interface file, so the core files of the modules that import it stay the same. The check record cannot hold these digests, because the check itself writes it, after it has read the core file. A separate file beside the core file could, but the check would have to read both, and nothing would run less often.
+**Core files do hold digests of their inputs**, of the module's source and of the interface files, so that the check can [refuse one that is out of date](#what-has-to-be-proved). They cause no extra work. No other module is elaborated or checked from a core file. A change to a proof in an import changes no interface file, so the core files of the modules that import it stay the same. The check record cannot hold these digests, because the check itself writes it, after it has read the core file. A separate file beside the core file could, but the check would have to read both, and nothing would run less often.
 
 ## Bazel
 
 Bazel builds Feijoa and decides merges ([bazel/README.md](../../bazel/README.md)). Object files change only the rules for `.fj` files.
 
-**What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which used to check the module and its imports from source in one action. It elaborates the module from its imports' interface files, and then runs the full check on the core files of the module and its imports. The join and the checked interfaces will replace that full check. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#the-agent-server-and-extraction) can use core files.
+**What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which used to check the module and its imports from source in one action. It now elaborates the module from its imports' interface files, checks it over their checked interfaces, and joins its check with theirs. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#the-agent-server-and-extraction) can use core files.
 
 **What Bazel does.** It stores the files, decides which steps to run again, runs steps in parallel, and shares results between worktrees and machines. Two conditions have to hold:
 
@@ -143,7 +141,7 @@ Bazel builds Feijoa and decides merges ([bazel/README.md](../../bazel/README.md)
 
 In that prototype, elaborating all 111 modules took 37 seconds on 4 processors. A second workspace that shared the cache took 8 seconds and ran no step again.
 
-**The commands** name every file they read or write. All four exist, and the Bazel rules use the first two. The full check reads sources and core files, and the join, which replaces it later, reads neither:
+**The commands** name every file they read or write. The full check reads sources and core files, and the join reads neither:
 
 ```sh
 feijoa elaborate M.fj --interface A.fji --write-interface M.fji --write-core M.fjo
@@ -152,7 +150,7 @@ feijoa check-module M.fj --core M.fjo --checked A.fjk --write-checked M.fjk --wr
 feijoa join M --module A.fjk A.fjr --module M.fjk M.fjr
 ```
 
-**The shared cache.** Machines can share finished steps through S3 ([how](../../bazel/README.md#shared-cache)). A check that decides a merge reads only what CI on `main` wrote. That rule matters more once the full check stops, because Feijoa then relies on a checked interface from the cache without repeating the work behind it. No proof about Feijoa can cover a cache with a wrong record of what a step made ([the specification](specification.md#files-in-the-build-and-its-cache) says what a cached file guarantees). The weekly run on `main` reads nothing from the cache, so it can reveal such an error, though only afterwards.
+**The shared cache.** Machines can share finished steps through S3 ([how](../../bazel/README.md#shared-cache)). A check that decides a merge reads only what CI on `main` wrote. That rule matters more now than when each module had a full check, because Feijoa relies on a checked interface from the cache without repeating the work behind it. No proof about Feijoa can cover a cache with a wrong record of what a step made ([the specification](specification.md#files-in-the-build-and-its-cache) says what a cached file guarantees). The weekly run on `main` reads nothing from the cache, so it can reveal such an error, though only afterwards.
 
 **Without Bazel**, an option such as `feijoa check --objects DIR` would keep the files in `DIR`, each named by a digest of its inputs. Feijoa would write a file under a temporary name and then rename it, so that no reader sees half a file. Deleting the directory is always safe.
 
@@ -177,9 +175,9 @@ Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et
 1. Elaborate each module with only its imports visible. **Done** ([#459](https://github.com/d2b4/feijoa/pull/459)).
 2. Look names up faster. **Done** ([#466](https://github.com/d2b4/feijoa/pull/466)).
 3. Write and read interface files and core files, and add the `elaborate` command. Compare a check that uses them with a plain check over the whole library. **Done.**
-4. Use them in the Bazel rules, with a full check of each module and its imports. **Done.**
+4. Use them in the Bazel rules, with a full check of each module and its imports. **Done**, until step 6 replaced that check.
 5. Add the proof about joining modules to the repository and extend it to the checker that runs (**done**). That the matcher answers the same in a full check is still open (item 2 of [the list](#what-has-to-be-proved)).
-6. Add checked interfaces, check records and the join. `feijoa check-module` writes the first two (**done**), and all 132 library modules [pass with it](../research-log/2026-12-28-check-module.md), each checked over the files of its imports. `feijoa join` puts the checks together (**done**, with its proof), and [reports the same as a full check](../research-log/2026-12-28-join.md) on every library module. Next, use both in the Bazel rules in place of the full check, and change [the specification](specification.md#generated-files) in the same pull request to say that a source whose modules all pass is checked.
+6. Add checked interfaces, check records and the join. `feijoa check-module` writes the first two (**done**), and all 132 library modules [pass with it](../research-log/2026-12-28-check-module.md), each checked over the files of its imports. `feijoa join` puts the checks together (**done**, with its proof), and [reports the same as a full check](../research-log/2026-12-28-join.md) on every library module. The Bazel rules use both in place of the full check of each module (**done**), and [the specification](specification.md#generated-files) says that a source whose modules all pass, and whose checks join, is checked.
 7. Fix `sym_refl`, and split elaboration into interfaces and proofs.
 8. Use the files in the agent server and in extraction.
 

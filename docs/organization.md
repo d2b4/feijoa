@@ -96,7 +96,7 @@ feijoa/
 │   └── bench.sh               # Reproducible checking, LSP, native C, and hot-loop univalence benchmark harness
 ├── tools/
 │   ├── EnvAudit.lean          # Compiled-environment, cost and optional kernel-replay audit (`feijoa-audit`, Issues #28 and #100)
-│   ├── FjCheck.lean           # `feijoa check` that rejects unlisted assumptions, for the Bazel build
+│   ├── FjJoin.lean            # `feijoa join` that rejects unlisted assumptions, for the Bazel build
 │   ├── FjGoals.lean           # The goal pass agrees with elaboration on one module, for the Bazel build (#414)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
 │   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls

@@ -87,7 +87,7 @@ People decide whether to trust a result by reading its statement in the source. 
 
 ## Generated files
 
-**Status:** draft for the owner (2026-12-27). `feijoa elaborate` writes interface files and core files, `feijoa check` prints the report, which a build can save, and `feijoa extract` writes the program. `feijoa check-module` writes checked interfaces and check records, and `feijoa join` reads them. They belong to the [design for object files](object-files.md), and no build uses them yet. The disk cache is left out, because the owner decided on 2026-12-26 to remove it.
+**Status:** draft for the owner (2026-12-27). `feijoa elaborate` writes interface files and core files, `feijoa check` prints the report, which a build can save, and `feijoa extract` writes the program. `feijoa check-module` writes checked interfaces and check records, and `feijoa join` reads them. The Bazel build checks every module of `lib/` and `examples/` this way, and the library gate still runs a full check of `lib/`. The [design for object files](object-files.md) gives the reasons. The disk cache is left out, because the owner decided on 2026-12-26 to remove it.
 
 A build runs Feijoa in steps, and each step writes files that later steps read. This section says what a reader may conclude from those files:
 
@@ -121,17 +121,17 @@ A change to what a file guarantees MUST change this section in the same pull req
 | **Report of a full check** | The sources of a module and its imports, and optionally their core files | Acceptance: the matcher and the kernel ran on every declaration of every one of these modules, in this run. If the check read core files, each one was up to date: it was made from the present source, against the interface files that belong to the imports' core files. Invariants 1, 3 and 4 hold whatever the core files contained. Invariants 2 and 5 also rest on each core file holding what the elaborator of this version of Feijoa wrote, because the matcher does not compare a theorem's proof or an opaque body with the source. | That a statement says what its author meant ([what a reader can rely on](#what-a-reader-can-rely-on)). |
 | **Extracted program** | A module that passed a full check in the same run | Running it returns the value that the definition has (invariant 8). | What the [gaps above](#where-the-present-system-falls-short) list for native programs. |
 
-**Which results may be called checked.** Only a full check makes a source *checked*, *accepted* or *verified*. A module that has a checked interface *passes against its imports*. Feijoa and the build MUST use words that keep the two apart, which is how invariant 5 applies to files.
+**Which results may be called checked.** Two things make a source *checked*, *accepted* or *verified*: a full check, and an accepted join of accepted runs of `feijoa check-module` on that source, one for each module. A module that only has a checked interface *passes against its imports*. Feijoa and the build MUST use words that keep the two apart, which is how invariant 5 applies to files.
 
 **How the two relate.** If every module of a source passes against its imports, a full check of that source SHOULD accept it. If it does not, Feijoa has a defect.
 
-**When the full check can stop.** The owner decided on 2026-12-27 that a module's check takes its imports as given, and that no full check has to follow once this is proved correct. Each module's proofs are then checked once, by that module's own check, and not again for every module that imports it. The proof has to show that if every module of a source passes against its imports, a full check's guarantees hold for the whole source:
+**Why no full check has to follow the separate checks.** The owner decided on 2026-12-27 that a module's check takes its imports as given, and that no full check has to follow once this is proved correct. Each module's proofs are then checked once, by that module's own check, and not again for every module that imports it. `joinFiles_sound` [proves](#what-the-files-prove), for the checker that runs, that joined checks have a full check's guarantees for the whole source:
 
 - the declarations of all the modules, joined, are derivable (invariant 1);
 - the reported assumptions include every axiom that a declaration depends on through any import (invariant 3);
 - the matcher accepted every module against the same imports that it is joined with, which the check records show, and no module has a hole or a missing import (invariants 2 and 4).
 
-`joinFiles_sound` [proves this](#what-the-files-prove) for the checker that runs. The build does not use separate checks yet. Until it does, a full check MUST still run, and only it makes a source *checked*. The change that makes the build use them MUST change this section to say that a source whose modules all pass is checked, which is how invariant 5 will hold. Comparing the check records catches a build that checked a module against the wrong version of an import. Nothing catches a build that gives a step the wrong source, or a cache with [a wrong record](#files-in-the-build-and-its-cache) of what a step made. Those stay in what is trusted.
+**What the separate checks trust that a full check does not.** A full check repeats all the work, so a wrong file from an earlier step cannot make it accept a wrong proof. A join does not. It relies on every checked interface and check record coming from an accepted run. The join catches a build that checked a module against the wrong version of an import. Nothing catches a build that gives a check the wrong source, or a cache with [a wrong record](#files-in-the-build-and-its-cache) of what a check made. Those stay in what is trusted.
 
 ### What a Bazel build guarantees
 
@@ -145,10 +145,11 @@ Bazel builds Feijoa, runs its tests, and runs Feijoa on every `.fj` module of `l
 | --- | --- | --- |
 | **Compile a Lean module** | Lean accepted every module that it imports. | Tests, and the check of which axioms the proofs use. |
 | **Link `feijoa`** | Lean accepted every module that the program is built from, and the proofs that the checker is sound. | The check of which axioms those proofs use. |
-| **Elaborate a `.fj` module** | Every module that it imports, directly or not, has been elaborated. The step fails if it takes more than 600 s of processor time. | The checks of those modules. One of them may still fail. |
-| **Check a `.fj` module** | The module and all its imports have been elaborated. This is a full check, so it runs the matcher and the kernel on the imports again. | The imports' own checks. |
+| **Elaborate a `.fj` module** | Every module that it imports, directly or not, has been elaborated. The step fails if it takes more than 600 s of processor time. | The checks of those modules. One of them may still fail, and then this module is never checked. |
+| **Check a `.fj` module** (`feijoa check-module`) | The module has been elaborated, and all its imports have passed their own checks. The step runs the matcher and the kernel on this module alone. | The joins of those imports. |
+| **Join the checks of a `.fj` module and its imports** (`feijoa join`) | The module and all its imports have passed their own checks. The step fails if the checks do not fit together, or if anything rests on an axiom that the module's target does not allow. Only after it does the module have a *check result*. | The joins of its imports. |
 | **Compare the goal pass with the elaborator** (`check --goals`) | The module and all its imports have been elaborated. | The check of the module. No step waits for this one, but a build of the module's target fails if it fails. |
-| **Extract a program** | The check of its module succeeded. | Tests. |
+| **Extract a program** | The join of its module succeeded. | Tests. |
 | **Run a test** | Everything that the test declares has been built. | Other tests. |
 
 **`feijoa` exists only if Lean accepted the proofs that its checker is sound.** The program does not import those proofs. The build file therefore makes the link step wait for them, so a check result always comes from a program whose theorems Lean accepted. What only `scripts/verify.sh` tests in full is that the theorems rest on no forbidden axiom, and that every command that can report acceptance has its theorem. The target `//:feijoa-unproved` is the same program without the wait, for trying out a change to the checker. No other target uses it, and nothing vouches for what it accepts. `scripts/verify.sh` tests that, and that `feijoa` waits for the proofs.
@@ -162,7 +163,7 @@ Bazel builds Feijoa, runs its tests, and runs Feijoa on every `.fj` module of `l
 **What the build does not guarantee:**
 
 - *That a file in the output folder is up to date.* When a build stops at a failed step, the files of the steps after it stay as an earlier build left them. If an import no longer elaborates, the check result that the module got before is still in `.bazel/bin`. So a reader MUST go by the outcome of the build and not by the file: a file counts only if a build of its target succeeded on the present sources. That build also fails if the goal pass disagrees with the elaborator, even though the module passed its check.
-- *That a module's imports pass their own checks.* A check result names the axioms that the module and its imports rest on, and the target says which ones it allows. An import whose own target allows fewer can fail while the module passes.
+- *That the targets of a module's imports succeed.* The proofs of the imports have been checked. But an import's own target may allow fewer axioms, or fail in the goal pass, while the module's target succeeds.
 - *Anything about a target that was not asked for.* Building one module says nothing about the modules that import it.
 - *That the sources stayed the same while the build ran.* Bazel looks for this only before it stores a result in the shared cache.
 
@@ -179,8 +180,8 @@ Bazel keeps the files that a step made, and uses them again wherever the same co
 | **Compiled Lean module** | Lean accepted the module, and Lean's kernel checked its proofs, given the compiled modules that it imports. | That it uses only the allowed axioms, or passes any other gate. Separate steps test those. Two machines may also produce slightly different bytes. |
 | **The `feijoa` program** | It was compiled from modules that Lean accepted, and Lean also accepted [the proofs that the checker is sound](#what-a-bazel-build-guarantees). | That Lean's compiler, the C compiler and the linker translated those modules correctly. |
 | **Interface file, core file** | What the [table above](#generated-files) says: the elaborator succeeded. | That the module passes its check. |
-| **Checked interface, check record** (planned) | What the table above says: the module passes against its imports. | That its imports pass. |
-| **Check result of a `.fj` module** | A full check accepted the module and everything it imports, and they rest on no axiom except those that the module's build target allows. | Anything about modules that it does not import. The check reads core files that earlier steps made, so the table above says what also rests on those steps (*report of a full check*). |
+| **Checked interface, check record** | What the table above says: the module passes against its imports. | That its imports pass. |
+| **Check result of a `.fj` module** | The checks of the module and of everything it imports passed and fit together, and nothing in these modules rests on an axiom that the module's build target does not allow. So [they are accepted](#what-the-files-prove). | Anything about modules that it does not import. It rests on the records of the earlier steps, for the imports too. |
 | **Passing test result** | The test ran on exactly these files and passed. | More than the test covers. |
 
 The report that a test writes is not a passing result. The report of a failed test can be in the cache too, and says that the test failed.
@@ -214,7 +215,7 @@ A theorem removes doubt only about the first link. The theorems named here are i
 
 | The reader has | What follows | Proved in Lean | Tested or trusted |
 | --- | --- | --- | --- |
-| **A module's source, and a check result from a build that succeeded on it** | The module and its imports are accepted: every declaration of the source is there, the matcher accepted it, it is derivable, and the list includes every axiom that it rests on. | `checkFilesFromCore_sound`, whatever the core files held. | Trusted: links 2 and 3, and `fj-check`, the small program that compares the axioms with the allowed ones. |
+| **A module's source, and a check result from a build that succeeded on it** | The module and its imports are accepted: every declaration of the source is there, the matcher accepted it, it is derivable, and the list includes every axiom that it rests on. | `joinFiles_sound`, whatever the core files held. | Trusted: links 2 and 3 for the check of every one of these modules, the condition on digests [below](#what-the-files-prove), and `fj-join`, the small program that compares the axioms with the allowed ones. |
 | **The sources and core files of a module and its imports, and no check result** | Nothing yet. But running `feijoa check --core` on them decides, and who made the files does not matter for soundness. | The same theorem. | Trusted: link 2. |
 | **A core file that this check accepted** | It is up to date: it records the digest of the present source, and of each interface file that belongs to an import's core file. | The last part of the same theorem, about the digests. | Trusted: link 2, and that files with the same SHA-256 digest are the same. |
 | **Core files that are up to date and hold what elaborating from source gives** | If a check from source accepts, this check gives the same report (invariant 5). | `checkFilesFromCore_agrees`. | Tested: that core files do hold this, on a small example at every merge check, and [over the whole library](../research-log/2026-12-27-object-file-commands.md) once, by hand. |
@@ -230,7 +231,7 @@ A theorem removes doubt only about the first link. The theorems named here are i
 3. A view made from those interfaces agrees with the library that the modules join into (`SeparateChecks.sound` for the kernel and `SeparateMatches.joins` for the matcher).
 4. That library therefore has these guarantees. `SigWf.linkAll` shows it for the rules, `Joins.report_sound` and `Joins.report_syms_sound` for the kernel, the axioms and the names, and `MatchJoins.sound` for the matcher.
 
-The theorem speaks about runs, because the files alone cannot show that a run took place. A full check depends on one run of one program. A join depends on a run for every module, and on whoever kept the files in between. No build uses the join yet, so [the full check still runs](#generated-files).
+The theorem speaks about runs, because the files alone cannot show that a run took place. A full check depends on one run of one program. A join depends on a run for every module, and on whoever kept the files in between.
 
 **What stays trusted even then:** link 2, that Bazel ran each step on the files that it declares, that the records in the cache are true, that different files have different digests, and that nobody changed a source while the build read it. No theorem about Feijoa's checking functions covers these. The weekly builds without a cache would show a wrong record.
 
@@ -240,6 +241,7 @@ The theorem speaks about runs, because the files alone cannot show that a run to
 
 `verify.yml` decides merges. It runs `bazel test //...` on the exact commit, which holds [every gate](../organization.md#verification-gates-scriptsverifysh). Bazel does not repeat a step, such as compiling a module or running a test, if the shared cache holds its result for the same command, input files and tools, the Lean toolchain included. So a pass means that every gate accepted this commit, on steps that succeeded either in that run or in an earlier GitHub run on `main`.
 
+- The library gate still runs a full check of all of `lib/` in one run, on the core files, whenever one of them has changed. So for the library, a wrong checked interface in the cache cannot by itself make a wrong proof pass. The [guarantee of a check result](#files-in-the-build-and-its-cache) does not depend on this.
 - Nothing checks a cached result again when it is read. The merge check trusts it because only GitHub's runs on `main` can write what the check reads. `verify.yml` MUST NOT read what a cloud worker wrote.
 - A pass of the tests in gate `[6/7]` is reused too. It says that they passed with this `feijoa` and these files. They also use the machine's own Python and shell tools, which Bazel does not track, so a change in those tools shows only in the weekly run.
 - The toolchain check, the warnings check, the axiom policy, the source scan, the environment audit, the test that `feijoa` waits for its proofs, the document checks and the syntax check run again in every merge check. Their passes are never in the shared cache. The axiom policy reads the messages that Lean printed when it compiled `Feijoa/Audit.lean`, and that compile step is reused like any other.

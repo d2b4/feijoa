@@ -1,14 +1,14 @@
 import Lean.Data.Json
 
 /-!
-# A `feijoa check` That Rejects Unlisted Assumptions (`fj-check`)
+# A `feijoa join` That Rejects Unlisted Assumptions (`fj-join`)
 
-`feijoa check` accepts a file that declares or uses an `axiom` and lists the axiom under
+`feijoa join` accepts modules that declare or use an `axiom` and lists the axiom under
 `assumptions`: exit status 0 means "checked", not "proved outright". The Bazel build
 (`bazel/feijoa.bzl`) runs this program instead, which fails unless every assumption in the report
 is one that the caller allows. A report it cannot read is a failure too.
 
-Usage: `fj-check <feijoa> <output> <module> [--allow <axiom>]... -- <arguments of feijoa check>`
+Usage: `fj-join <feijoa> <output> <module> [--allow <axiom>]... -- <options of feijoa join>`
 -/
 
 open Lean
@@ -38,7 +38,7 @@ def parseReport (module text : String) : Except String (Array Decl) := do
 def parseAllowed : List String → Array String → Except String (Array String × Array String)
   | "--allow" :: name :: rest, allowed => parseAllowed rest (allowed.push name)
   | "--" :: rest, allowed => .ok (allowed, rest.toArray)
-  | _, _ => .error "usage: fj-check <feijoa> <output> <module> [--allow <axiom>]... -- <arguments>"
+  | _, _ => .error "usage: fj-join <feijoa> <output> <module> [--allow <axiom>]... -- <options>"
 
 /-- What is wrong with the assumptions of `decls`, given the allowed ones. -/
 def violations (decls : Array Decl) (allowed : Array String) : Array String :=
@@ -51,17 +51,17 @@ def violations (decls : Array Decl) (allowed : Array String) : Array String :=
 
 def main (args : List String) : IO UInt32 := do
   let feijoa :: output :: module :: rest := args
-    | IO.eprintln "error: fj-check needs a feijoa program, an output file and a module"; return 2
-  let (allowed, checkArgs) ← match parseAllowed rest #[] with
+    | IO.eprintln "error: fj-join needs a feijoa program, an output file and a module"; return 2
+  let (allowed, options) ← match parseAllowed rest #[] with
     | .ok r => pure r
     | .error e => IO.eprintln s!"error: {e}"; return 2
-  let run ← IO.Process.output { cmd := feijoa, args := #["check", "--json"] ++ checkArgs }
+  let run ← IO.Process.output { cmd := feijoa, args := #["join", "--json"] ++ options.push module }
   unless run.exitCode == 0 do
-    IO.eprintln s!"{run.stdout}{run.stderr}error: feijoa check failed on {module}"
+    IO.eprintln s!"{run.stdout}{run.stderr}error: feijoa join failed on {module}"
     return 1
   match parseReport module run.stdout with
   | .error e =>
-    IO.eprintln s!"error: cannot use the report of feijoa check on {module}: {e}"
+    IO.eprintln s!"error: cannot use the report of feijoa join on {module}: {e}"
     return 1
   | .ok decls =>
     let bad := violations decls allowed
