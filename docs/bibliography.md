@@ -474,6 +474,20 @@ Xujun Che, Depeng Xu, Jian Xiang and Taufiqua Khan. *ProofPatch: Reviewing Lean 
 
 A tool that records a reviewer's decision about a Lean statement together with fingerprints of the statement and of the definitions it depends on, and asks for a new review when one of them changes. One of the [alternatives for catching changed statements](design/statement-change-checks.md), which also uses its measurements. Read: §§1–9, without the appendix.
 
+## Temporal logic and fairness
+
+### Ruíz Barradas and Bert 2005
+
+Héctor Ruíz Barradas and Didier Bert. *A Fixpoint Semantics of Event Systems with and without Fairness Assumptions.* Research report RR 1081-L, LSR 21, LSR-IMAG, Grenoble, 2005. [arXiv:cs/0512082](https://arxiv.org/abs/cs/0512082)
+
+Restates UNITY's *leads to* for event systems, with its rules for a basic step, transitivity and disjunction (BRL, TRA and DSJ), and derives a basic step under weak fairness (WF0 and WF1). [`Temporal.LeadsTo`](../lib/Temporal/LeadsTo.fj) and [`Temporal.Fairness`](../lib/Temporal/Fairness.fj) prove the same rules for runs, where a property is a family of types over time. Read: the abstract, §2 and the start of §3. Stored copy: `sha256:4a46a78db0960a408278a572b9c638e09bc43c7db91f562b2413a419c678ca4b`.
+
+### van Glabbeek and Höfner 2019
+
+Rob van Glabbeek and Peter Höfner. *Progress, Justness and Fairness.* ACM Computing Surveys 52(4), article 69, 2019. [doi:10.1145/3329125](https://doi.org/10.1145/3329125) · [arXiv:1810.07414](https://arxiv.org/abs/1810.07414)
+
+Classifies the fairness assumptions of the literature. §4 defines weak fairness for a set of tasks: a task that stays enabled from some time on is performed again and again. [`Temporal.Fairness`](../lib/Temporal/Fairness.fj) takes one task for each participant. Read: §§3–4, the start of §13 and part of §16, in the arXiv version. Stored copy: `sha256:8f8f7a58ab446b9b2bf2183150c1a7358bb62a17d8a7cc2dad8fc78b326a154e`.
+
 ## Systems and libraries
 
 ### Lean 4

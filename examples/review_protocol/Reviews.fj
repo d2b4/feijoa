@@ -1,0 +1,282 @@
+-- How many reviews the protocol can cost: a quadratic bound for every version of the rules, and a linear
+-- one if authors take turns.
+
+module ReviewProtocol.Reviews
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Combinatorics.NatSum
+import Hierarchy.Lattice
+import ReviewProtocol.Model
+import ReviewProtocol.Tests
+import ReviewProtocol.Weights
+import ReviewProtocol.Steps
+import ReviewProtocol.Bounds
+import Temporal.Fairness
+
+-- 1. The totals at the start
+
+-- All refusals and optional updates.
+def total_extra (c : Setup) : Nat := nat_sum c.count c.extra
+
+theorem start_count (c : Setup) : open_count c.count (start c).prs = c.count :=
+  trans (nat_sum_const 1 c.count) (nat_mul_one_r c.count)
+
+theorem start_sum (c : Setup) (w : PR -> Nat) (k : Nat) (h : Pi (r : Nat) -> leq (w (fresh r)) (mul (succ r) k)) :
+    leq (nat_sum c.count (fun (j : Nat) => w ((start c).prs j))) (mul (add c.count (total_extra c)) k) :=
+  let ones : nat_sum c.count (fun (j : Nat) => add 1 (c.extra j)) = add c.count (total_extra c) :=
+    trans (nat_sum_add (fun (j : Nat) => 1) c.extra c.count)
+      (ap (fun (x : Nat) => add x (total_extra c)) (start_count c)) in
+  transport (fun (x : Nat) => leq (nat_sum c.count (fun (j : Nat) => w ((start c).prs j))) x)
+    (trans (nat_sum_mul_r (fun (j : Nat) => add 1 (c.extra j)) k c.count) (ap (fun (x : Nat) => mul x k) ones))
+    (nat_sum_leq (fun (j : Nat) => w ((start c).prs j)) (fun (j : Nat) => mul (add 1 (c.extra j)) k) c.count
+      (fun j hj => h (c.extra j)))
+
+theorem general_fresh (r : Nat) : leq (general (fresh r)) (mul (succ r) 2) :=
+  transport (fun (x : Nat) => leq x (mul r 2)) (sym (nat_add_zero_r (mul r 2))) (leq_refl (mul r 2))
+
+theorem linear_fresh (r : Nat) : leq (linear (fresh r)) (mul (succ r) 4) :=
+  transport (fun (x : Nat) => leq x (add 2 (mul r 4))) (nat_add_comm 2 (mul r 4)) (leq_refl (add 2 (mul r 4)))
+
+-- 2. Every version of the rules: at most `2 * (N + R) + N * (N - 1)` reviews, where `R` counts the refusals
+-- and the optional updates
+
+theorem move_cost (d v x : Nat) : add (add d v) x = add v (add d x) :=
+  trans (nat_add_assoc d v x) (nat_add_swap d v x)
+
+def GeneralBound (c : Setup) (s : State) : U 0 :=
+  leq (add s.reviews (total general 2 c.count s.prs)) (total general 2 c.count (start c).prs)
+
+theorem general_landed (p : PR) : general (set_landed p) = 0 := <k> 0
+
+theorem keeps_general (r : Rules) (c : Setup) : Keeps r c (fun (s : State) => Sound s * GeneralBound c s) :=
+  let b : Nat := total general 2 c.count (start c).prs in
+  keeps_given r c Sound (GeneralBound c) (keeps_sound r c)
+    (fun s i m hi ho hr hs a =>
+      let t : Nat -> PR := update s.prs i (after m (s.prs i)) in
+      transport (fun (x : Nat) => leq x b) (sym (move_cost (cost m) s.reviews (total general 2 c.count t)))
+        (leq_trans (add s.reviews (add (cost m) (total general 2 c.count t)))
+          (add s.reviews (total general 2 c.count s.prs)) b
+          (leq_add_mono_l s.reviews (add (cost m) (total general 2 c.count t)) (total general 2 c.count s.prs)
+            (total_change general 2 c.count s.prs i m (cost m) hi
+              (snd (fst (drops m (s.prs i) ho (sound_turn_ok (s.prs i) (hs i)))))))
+          a))
+    (fun s i hits hi hm hs a =>
+      let t : Nat -> PR := after_landing c i hits s.prs in
+      leq_trans (add s.reviews (total general 2 c.count t)) (add s.reviews (total general 2 c.count s.prs)) b
+        (leq_add_mono_l s.reviews (total general 2 c.count t) (total general 2 c.count s.prs)
+          (total_landing general 2 c s.prs i hits 0 hi (fst (land_facts r c s.prs i hm)) tt
+            (fun j hj ne => general_hit (andb (hits j) (c.conflicts i j)) (s.prs j))))
+        a)
+
+theorem start_sound (c : Setup) : Sound (start c) := fun j => <k> true
+
+-- However authors time their merges, landings and labels, and even if they merge by the labels.
+theorem reviews_quadratic (r : Rules) (c : Setup) (x : Nat -> State) (run : is_run (next r c) x)
+    (h0 : x 0 = start c) (n : Nat) :
+    leq (x n).reviews (add (mul (add c.count (total_extra c)) 2) (mul c.count (pred c.count))) :=
+  let b : Nat := total general 2 c.count (start c).prs in
+  let kept := keeps_run r c (fun (s : State) => Sound s * GeneralBound c s) (keeps_general r c) x run
+    (transport (fun (s : State) => Sound s * GeneralBound c s) (sym h0) (start_sound c, leq_refl b)) n in
+  let tri : mul (triangle (open_count c.count (start c).prs)) 2 = mul c.count (pred c.count) :=
+    trans (ap (fun (u : Nat) => mul (triangle u) 2) (start_count c)) (triangle_double c.count) in
+  leq_trans (x n).reviews (add (x n).reviews (total general 2 c.count (x n).prs))
+    (add (mul (add c.count (total_extra c)) 2) (mul c.count (pred c.count)))
+    (leq_add_r (x n).reviews (total general 2 c.count (x n).prs))
+    (leq_trans (add (x n).reviews (total general 2 c.count (x n).prs)) b
+      (add (mul (add c.count (total_extra c)) 2) (mul c.count (pred c.count)))
+      (snd kept)
+      (leq_add_mono (nat_sum c.count (fun (j : Nat) => general ((start c).prs j)))
+        (mul (add c.count (total_extra c)) 2) (mul (triangle (open_count c.count (start c).prs)) 2)
+        (mul c.count (pred c.count)) (start_sum c general 2 general_fresh)
+        (transport (fun (u : Nat) => leq (mul (triangle (open_count c.count (start c).prs)) 2) u) tri
+          (leq_refl (mul (triangle (open_count c.count (start c).prs)) 2)))))
+
+-- 3. If authors take turns, two open pull requests that conflict never both have their turn
+
+def Symmetric (c : Setup) : U 0 := Pi (i j : Nat) -> c.conflicts i j = c.conflicts j i
+
+def Apart (c : Setup) (s : State) : U 0 :=
+  Pi (i j : Nat) -> lt i c.count -> lt j c.count -> eqb j i = false -> c.conflicts i j = true ->
+    (s.prs i).landed = false -> (s.prs j).landed = false ->
+    (s.prs i).fixing = true -> (s.prs j).fixing = true -> Empty
+
+theorem keeps_apart (r : Rules) (c : Setup) (h1 : r.one_turn = true) (hs : Symmetric c) : Keeps r c (Apart c) :=
+  fun s e h a => event_cases r c s (Apart c)
+    (fun k m hk ho hr =>
+      let q : PR := after m (s.prs k) in
+      -- `k` does not have a turn next to `j` after the change
+      let new : Pi (j : Nat) -> lt j c.count -> eqb j k = false -> c.conflicts k j = true ->
+          (s.prs j).landed = false -> q.fixing = true -> (s.prs j).fixing = true -> Empty :=
+        fun j hj ne hc hl hq hf =>
+          match turn_given r c s.prs k m hr hq with
+          | inl old => a k j hk hj ne hc (open_not_landed m (s.prs k) ho) hl old hf
+          | inr g =>
+              let no : no_turn_over c s.prs k = true :=
+                transport (fun (b : Bool) => implb b (no_turn_over c s.prs k) = true) h1 (snd g) in
+              clash (s.prs j).fixing hf (no_turn_over_elim c s.prs k no j hj ne hc hl)
+          end in
+      fun i j hi hj ne hc =>
+        update_ind (fun (p : PR) => p.landed = false -> (update s.prs k q j).landed = false ->
+            p.fixing = true -> (update s.prs k q j).fixing = true -> Empty) s.prs k q i
+          (fun ei => update_ind (fun (p : PR) => q.landed = false -> p.landed = false ->
+              q.fixing = true -> p.fixing = true -> Empty) s.prs k q j
+            (fun ej => clash (eqb j i) (trans (ap (fun (x : Nat) => eqb j x) (trans (eqb_true i k ei)
+              (sym (eqb_true j k ej)))) (eqb_refl j)) ne)
+            (fun nj l1 l2 f1 f2 => new j hj nj (trans (ap (fun (x : Nat) => c.conflicts x j) (sym (eqb_true i k ei))) hc) l2 f1 f2))
+          (fun ni => update_ind (fun (p : PR) => (s.prs i).landed = false -> p.landed = false ->
+              (s.prs i).fixing = true -> p.fixing = true -> Empty) s.prs k q j
+            (fun ej l1 l2 f1 f2 => new i hi ni
+              (trans (hs k i) (trans (ap (fun (x : Nat) => c.conflicts i x) (sym (eqb_true j k ej))) hc)) l1 f2 f1)
+            (fun nj l1 l2 f1 f2 => a i j hi hj ne hc l1 l2 f1 f2)))
+    (fun k hits hk hm =>
+      -- a landing gives no turn and opens nothing
+      let t : Nat -> PR := after_landing c k hits s.prs in
+      let back : Pi (j : Nat) -> (t j).landed = false -> (t j).fixing = true ->
+          ((s.prs j).landed = false) * ((s.prs j).fixing = true) := fun j =>
+        update_ind (fun (p : PR) => p.landed = false -> p.fixing = true ->
+            ((s.prs j).landed = false) * ((s.prs j).fixing = true))
+          (fun (y : Nat) => hit (andb (hits y) (c.conflicts k y)) (s.prs y)) k (set_landed (s.prs k)) j
+          (fun ej l f => clash true (<z> true) l)
+          (fun nj l f => (l, snd (andb_true (negb (andb (hits j) (c.conflicts k j))) (s.prs j).fixing f))) in
+      fun i j hi hj ne hc l1 l2 f1 f2 =>
+        a i j hi hj ne hc (fst (back i l1 f1)) (fst (back j l2 f2)) (snd (back i l1 f1)) (snd (back j l2 f2)))
+    e h
+
+-- 4. If authors take turns, at most `4 * (N + R) - 2` reviews
+
+-- No pull request has landed, is stale, or has its turn. This lasts until the first landing.
+def untouched (p : PR) : U 0 := (p.landed = false) * ((p.stale = false) * (p.fixing = false))
+
+theorem untouched_after (m : Change) (p : PR) (ho : open_for m p = true) (a : untouched p) :
+    untouched (after m p) :=
+  (trans (landed_after m p) (fst a),
+   (match m return (m0. open_for m0 p = true -> ((after m0 p).stale = false) * ((after m0 p).fixing = false)) with
+    | inl x => fun h =>
+        let no : andb (snd x) p.fixing = false :=
+          andb_false_intro (snd x) p.fixing (fun e f => clash p.fixing f (snd (snd a))) in
+        let go : Pi (f : Bool) -> ((after (review f (snd x)) p).stale = false) * ((after (review f (snd x)) p).fixing = false) :=
+          fun f => match f with | true => (fst (snd a), no) | false => (fst (snd a), no) end in
+        go (fst x)
+    | inr c1 =>
+        match c1 with
+        | inl keep => fun h =>
+            clash p.stale (fst (andb_true p.stale (both_approved p)
+              (snd (andb_true (negb p.landed) (andb p.stale (both_approved p)) h)))) (fst (snd a))
+        | inr c2 =>
+            match c2 with
+            | inl fix_ => match fix_ with | true => fun h => snd a | false => fun h => snd a end
+            | inr ask => match ask with | true => fun h => snd a | false => fun h => (fst (snd a), <k> false) end
+            end
+        end
+    end) ho)
+
+def Untouched (s : State) : U 0 := Pi (j : Nat) -> untouched (s.prs j)
+
+-- The first landing is of a pull request that has not had its turn, which saves two reviews.
+def LinearBound (c : Setup) (s : State) : U 0 :=
+  let sum : Nat := add s.reviews (total linear 0 c.count s.prs) in
+  let b : Nat := total linear 0 c.count (start c).prs in
+  Sum (Untouched s * leq sum b) (leq (add 2 sum) b)
+
+def Turns (c : Setup) (s : State) : U 0 := Sound s * Apart c s
+
+theorem linear_landed (p : PR) : linear (set_landed p) = 0 := <k> 0
+
+theorem keeps_linear (r : Rules) (c : Setup) (h1 : r.one_turn = true) (h2 : r.wait_to_land = true)
+    (hs : Symmetric c) : Keeps r c (fun (s : State) => Turns c s * LinearBound c s) :=
+  let n : Nat := c.count in
+  let b : Nat := total linear 0 n (start c).prs in
+  keeps_given r c (Turns c) (LinearBound c)
+    (keeps_and r c Sound (Apart c) (keeps_sound r c) (keeps_apart r c h1 hs))
+    (fun s i m hi ho hr hj a =>
+      let t : Nat -> PR := update s.prs i (after m (s.prs i)) in
+      let new : Nat := add (add (cost m) s.reviews) (total linear 0 n t) in
+      let old : Nat := add s.reviews (total linear 0 n s.prs) in
+      let step : leq new old :=
+        transport (fun (x : Nat) => leq x old) (sym (move_cost (cost m) s.reviews (total linear 0 n t)))
+          (leq_add_mono_l s.reviews (add (cost m) (total linear 0 n t)) (total linear 0 n s.prs)
+            (total_change linear 0 n s.prs i m (cost m) hi
+              (snd (drops m (s.prs i) ho (sound_turn_ok (s.prs i) (fst hj i)))))) in
+      match a with
+      | inl u =>
+          inl (fun j => update_ind untouched s.prs i (after m (s.prs i)) j
+                (fun e => untouched_after m (s.prs i) ho (fst u i)) (fun e => fst u j),
+            leq_trans new old b step (snd u))
+      | inr l => inr (leq_trans (add 2 new) (add 2 old) b (leq_add_mono_l 2 new old step) l)
+      end)
+    (fun s i hits hi hm hj a =>
+      let t : Nat -> PR := after_landing c i hits s.prs in
+      let facts := land_facts r c s.prs i hm in
+      let before : may_go_before c s.prs i = true :=
+        transport (fun (x : Bool) => implb x (may_go_before c s.prs i) = true) h2 (snd (snd (snd (snd facts)))) in
+      -- a landing does not hit a pull request that has its turn
+      let miss : Pi (j : Nat) -> lt j n -> eqb j i = false ->
+          leq (linear (hit (andb (hits j) (c.conflicts i j)) (s.prs j)))
+            (add (linear (s.prs j)) (mul (unlanded (s.prs j)) 0)) := fun j hj1 ne =>
+        leq_trans (linear (hit (andb (hits j) (c.conflicts i j)) (s.prs j))) (linear (s.prs j))
+          (add (linear (s.prs j)) (mul (unlanded (s.prs j)) 0))
+          (linear_hit (andb (hits j) (c.conflicts i j)) (s.prs j) (fun e l =>
+            match bool_case (s.prs j).fixing with
+            | inl f =>
+                let hc : c.conflicts i j = true := snd (andb_true (hits j) (c.conflicts i j) e) in
+                emptyRec _ (snd hj i j hi hj1 ne hc (fst facts) l
+                  (may_go_before_elim c s.prs i before j hj1 ne hc l f) f)
+            | inr f => f
+            end))
+          (leq_add_r (linear (s.prs j)) (mul (unlanded (s.prs j)) 0)) in
+      let old : Nat := total linear 0 n s.prs in
+      let new : Nat := total linear 0 n t in
+      match a with
+      | inl u =>
+          let first : leq (add 2 new) old :=
+            total_landing linear 0 c s.prs i hits 2 hi (fst facts)
+              (linear_open (s.prs i) (fst facts) (snd (snd (fst u i)))) miss in
+          inr (leq_trans (add 2 (add s.reviews new)) (add s.reviews old) b
+            (transport (fun (x : Nat) => leq x (add s.reviews old)) (nat_add_swap s.reviews 2 new)
+              (leq_add_mono_l s.reviews (add 2 new) old first))
+            (snd u))
+      | inr l =>
+          inr (leq_trans (add 2 (add s.reviews new)) (add 2 (add s.reviews old)) b
+            (leq_add_mono_l 2 (add s.reviews new) (add s.reviews old)
+              (leq_add_mono_l s.reviews new old
+                (total_landing linear 0 c s.prs i hits 0 hi (fst facts) tt miss)))
+            l)
+      end)
+
+theorem start_linear (c : Setup) : Turns c (start c) * LinearBound c (start c) :=
+  ((start_sound c, fun i j hi hj ne hc l1 l2 f1 f2 => clash false f1 (<k> false)),
+   inl (fun j => (<k> false, (<k> false, <k> false)), leq_refl (total linear 0 c.count (start c).prs)))
+
+-- With `rules.one_turn` and `rules.wait_to_land`, and at least one pull request.
+theorem reviews_linear (r : Rules) (c : Setup) (h1 : r.one_turn = true) (h2 : r.wait_to_land = true)
+    (hs : Symmetric c) (hn : lt 0 c.count) (x : Nat -> State) (run : is_run (next r c) x)
+    (h0 : x 0 = start c) (n : Nat) :
+    leq (add 2 (x n).reviews) (mul (add c.count (total_extra c)) 4) :=
+  let s : State := x n in
+  let b : Nat := total linear 0 c.count (start c).prs in
+  let sum : Nat := nat_sum c.count (fun (j : Nat) => linear (s.prs j)) in
+  let tot : Nat := total linear 0 c.count s.prs in
+  let kept := keeps_run r c (fun (y : State) => Turns c y * LinearBound c y) (keeps_linear r c h1 h2 hs) x run
+    (transport (fun (y : State) => Turns c y * LinearBound c y) (sym h0) (start_linear c)) n in
+  let below : leq (add 2 s.reviews) b :=
+    match snd kept with
+    | inl u =>
+        let two : leq 2 tot :=
+          leq_trans 2 sum tot
+            (leq_trans 2 (linear (s.prs 0)) sum (linear_open (s.prs 0) (fst (fst u 0)) (snd (snd (fst u 0))))
+              (nat_sum_term (fun (j : Nat) => linear (s.prs j)) 0 c.count hn))
+            (leq_add_r sum (mul (triangle (open_count c.count s.prs)) 0)) in
+        leq_trans (add 2 s.reviews) (add s.reviews tot) b
+          (transport (fun (y : Nat) => leq y (add s.reviews tot)) (nat_add_comm s.reviews 2)
+            (leq_add_mono_l s.reviews 2 tot two))
+          (snd u)
+    | inr l =>
+        leq_trans (add 2 s.reviews) (add 2 (add s.reviews tot)) b (leq_add_r (add 2 s.reviews) tot) l
+    end in
+  leq_trans (add 2 s.reviews) b (mul (add c.count (total_extra c)) 4) below
+    (transport (fun (y : Nat) => leq y (mul (add c.count (total_extra c)) 4))
+      (sym (trans (ap (fun (z : Nat) => add (nat_sum c.count (fun (j : Nat) => linear ((start c).prs j))) z)
+          (nat_mul_zero_r (triangle (open_count c.count (start c).prs))))
+        (nat_add_zero_r (nat_sum c.count (fun (j : Nat) => linear ((start c).prs j))))))
+      (start_sum c linear 4 linear_fresh))

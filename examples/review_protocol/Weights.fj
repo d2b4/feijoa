@@ -1,0 +1,436 @@
+-- Three weights of a pull request. Every event of the protocol lowers `work`, and no event raises
+-- `general` or `linear` by more than the reviews it posts allow. Bounds.fj adds the weights up.
+
+module ReviewProtocol.Weights
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+import ReviewProtocol.Model
+import ReviewProtocol.Tests
+
+-- 1. The weights
+
+def bit (b : Bool) (x y : Nat) : Nat := match b with | true => x | false => y end
+
+-- Reviews that the latest commit still waits for.
+def wait (f a : Option Bool) : Nat := add (bit (waiting f) 1 0) (bit (waiting a) 1 0)
+
+-- `x` if a reviewer has refused, so that the author owes a fix or an answer.
+def owed (x : Nat) (f a : Option Bool) : Nat := bit (orb (refused f) (refused a)) x 0
+
+-- What is left to do: it bounds the number of events.
+def work (p : PR) : Nat :=
+  match p.landed with
+  | true => 0
+  | false =>
+      succ (add (wait p.review_f p.review_a) (add (owed 3 p.review_f p.review_a) (add (bit p.asked 0 1)
+        (add (mul p.rounds 4) (bit p.stale 4 0)))))
+  end
+
+-- Reviews still to come, if each landing may cost every open pull request two.
+def general (p : PR) : Nat :=
+  match p.landed with
+  | true => 0
+  | false =>
+      add (wait p.review_f p.review_a) (add (owed 2 p.review_f p.review_a)
+        (add (mul p.rounds 2) (bit p.stale 2 0)))
+  end
+
+-- Reviews still to come, if a conflict fix keeps its turn until it lands or is refused.
+def linear (p : PR) : Nat :=
+  match p.landed with
+  | true => 0
+  | false =>
+      add (wait p.review_f p.review_a) (add (owed 2 p.review_f p.review_a)
+        (add (mul p.rounds 4) (bit p.fixing 0 2)))
+  end
+
+-- 2. Arithmetic
+
+theorem leq_tail (d m y : Nat) : leq (add d (add m 0)) (add m (add d y)) :=
+  transport (fun (x : Nat) => leq x (add m (add d y))) (nat_add_swap m d 0)
+    (leq_add_mono_l m (add d 0) (add d y) (leq_add_mono_l d 0 y tt))
+
+theorem leq_turn (d m y : Nat) : leq (add m 2) (add d (succ (succ (add m y)))) :=
+  leq_trans (add m 2) (succ (succ (add m y))) (add d (succ (succ (add m y))))
+    (transport (fun (x : Nat) => leq x (succ (succ (add m y)))) (nat_add_comm 2 m) (leq_add_r m y))
+    (leq_add_l d (succ (succ (add m y))))
+
+theorem leq_bump (a b x : Nat) : leq (succ (add a (add b x))) (add a (add b (succ x))) :=
+  transport (fun (y : Nat) => leq (succ (add a (add b x))) y)
+    (sym (trans (ap (fun (y : Nat) => add a y) (nat_add_succ_r b x)) (nat_add_succ_r a (add b x))))
+    (leq_refl (add a (add b x)))
+
+-- 3. Each change that the rules may allow
+
+-- A stale pull request does not have its turn: `after` and `hit` keep this true.
+def turn_ok (p : PR) : U 0 := andb p.stale p.fixing = false
+
+def Drops (c : Change) (p : PR) : U 0 :=
+  open_for c p = true -> turn_ok p ->
+    ((lt (work (after c p)) (work p) * leq (add (cost c) (general (after c p))) (general p))
+      * leq (add (cost c) (linear (after c p))) (linear p))
+
+theorem drops_approve_f (k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops (review true true) (PR_mk false k f a lf la st fx r) :=
+  match k with
+  | true =>
+      match f with
+      | inl v => fun h t => absurd h
+      | inr u1 => fun h t =>
+          let x : Nat := add (mul r 4) (bit st 4 0) in
+          let y : Nat := add (mul r 2) (bit st 2 0) in
+          let z : Nat := add (mul r 4) (bit fx 0 2) in
+          match a with
+          | inl ok =>
+              match ok with
+              | true => ((leq_refl x, leq_refl y), leq_refl z)
+              | false => ((leq_refl x, leq_refl y), leq_refl z)
+              end
+          | inr u2 => ((leq_refl x, leq_refl y), leq_refl z)
+          end
+      end
+  | false => fun h t => absurd h
+  end
+
+theorem drops_approve_a (k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops (review false true) (PR_mk false k f a lf la st fx r) :=
+  match k with
+  | true =>
+      match a with
+      | inl v => fun h t => absurd h
+      | inr u1 => fun h t =>
+          let x : Nat := add (mul r 4) (bit st 4 0) in
+          let y : Nat := add (mul r 2) (bit st 2 0) in
+          let z : Nat := add (mul r 4) (bit fx 0 2) in
+          match f with
+          | inl ok =>
+              match ok with
+              | true => ((leq_refl x, leq_refl y), leq_refl z)
+              | false => ((leq_refl x, leq_refl y), leq_refl z)
+              end
+          | inr u2 => ((leq_refl x, leq_refl y), leq_refl z)
+          end
+      end
+  | false => fun h t => absurd h
+  end
+
+theorem drops_refuse_f (k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops (review true false) (PR_mk false k f a lf la st fx r) :=
+  match k with
+  | true =>
+      match f with
+      | inl v => fun h t => absurd h
+      | inr u1 =>
+          match r with
+          | zero => fun h t => absurd h
+          | succ q => fun h t =>
+              let x : Nat := add (mul q 4) (bit st 4 0) in
+              let y : Nat := add (mul q 2) (bit st 2 0) in
+              match a with
+              | inl ok =>
+                  match ok with
+                  | true => ((leq_add_l 1 x, leq_refl y), leq_turn 0 (mul q 4) (bit fx 0 2))
+                  | false => ((leq_add_l 4 x, leq_add_l 2 y), leq_turn 2 (mul q 4) (bit fx 0 2))
+                  end
+              | inr u2 => ((leq_add_l 1 x, leq_refl y), leq_turn 0 (mul q 4) (bit fx 0 2))
+              end
+          end
+      end
+  | false => fun h t => absurd h
+  end
+
+theorem drops_refuse_a (k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops (review false false) (PR_mk false k f a lf la st fx r) :=
+  match k with
+  | true =>
+      match a with
+      | inl v => fun h t => absurd h
+      | inr u1 =>
+          match r with
+          | zero => fun h t => absurd h
+          | succ q => fun h t =>
+              let x : Nat := add (mul q 4) (bit st 4 0) in
+              let y : Nat := add (mul q 2) (bit st 2 0) in
+              match f with
+              | inl ok =>
+                  match ok with
+                  | true => ((leq_add_l 1 x, leq_refl y), leq_turn 0 (mul q 4) (bit fx 0 2))
+                  | false => ((leq_add_l 4 x, leq_add_l 2 y), leq_turn 2 (mul q 4) (bit fx 0 2))
+                  end
+              | inr u2 => ((leq_add_l 1 x, leq_refl y), leq_turn 0 (mul q 4) (bit fx 0 2))
+              end
+          end
+      end
+  | false => fun h t => absurd h
+  end
+
+theorem drops_bring (keep k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops (bring keep) (PR_mk false k f a lf la st fx r) :=
+  match st with
+  | true =>
+      match f with
+      | inl ok =>
+          match ok with
+          | true =>
+              match a with
+              | inl ok2 =>
+                  match ok2 with
+                  | true =>
+                      match fx with
+                      | true => fun h t => absurd (sym t)
+                      | false => fun h t =>
+                          match keep with
+                          | true =>
+                              match k with
+                              | true => ((leq_tail 1 (mul r 4) 3, leq_tail 0 (mul r 2) 2), leq_tail 0 (mul r 4) 2)
+                              | false => ((leq_tail 1 (mul r 4) 3, leq_tail 0 (mul r 2) 2), leq_tail 0 (mul r 4) 2)
+                              end
+                          | false =>
+                              match k with
+                              | true => ((leq_tail 3 (mul r 4) 1, leq_tail 2 (mul r 2) 0), leq_tail 2 (mul r 4) 0)
+                              | false =>
+                                  ((leq_succ_r (add 3 (add (mul r 4) 0)) (add (mul r 4) 4) (leq_tail 3 (mul r 4) 1),
+                                    leq_tail 2 (mul r 2) 0), leq_tail 2 (mul r 4) 0)
+                              end
+                          end
+                      end
+                  | false => fun h t => absurd h
+                  end
+              | inr u1 => fun h t => absurd h
+              end
+          | false => fun h t => absurd h
+          end
+      | inr u2 => fun h t => absurd h
+      end
+  | false => fun h t => absurd h
+  end
+
+theorem drops_respond (fix k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops (respond fix) (PR_mk false k f a lf la st fx r) :=
+  let x : Nat := add (bit k 0 1) (add (mul r 4) (bit st 4 0)) in
+  let y : Nat := add (mul r 2) (bit st 2 0) in
+  let z : Nat := add (mul r 4) (bit fx 0 2) in
+  match f with
+  | inl ok =>
+      match ok with
+      | true =>
+          match a with
+          | inl ok2 =>
+              match ok2 with
+              | true => fun h t => absurd h
+              | false => fun h t =>
+                  match fix with
+                  | true => ((leq_refl x, leq_refl y), leq_refl z)
+                  | false => ((leq_add_l 1 x, leq_add_l 1 y), leq_add_l 1 z)
+                  end
+              end
+          | inr u1 => fun h t => absurd h
+          end
+      | false => fun h t =>
+          match a with
+          | inl ok2 =>
+              match ok2 with
+              | true =>
+                  match fix with
+                  | true => ((leq_refl x, leq_refl y), leq_refl z)
+                  | false => ((leq_add_l 1 x, leq_add_l 1 y), leq_add_l 1 z)
+                  end
+              | false =>
+                  match fix with
+                  | true => ((leq_refl x, leq_refl y), leq_refl z)
+                  | false => ((leq_refl x, leq_refl y), leq_refl z)
+                  end
+              end
+          | inr u2 =>
+              match fix with
+              | true => ((leq_add_l 1 x, leq_add_l 1 y), leq_add_l 1 z)
+              | false => ((leq_add_l 1 x, leq_add_l 1 y), leq_add_l 1 z)
+              end
+          end
+      end
+  | inr u =>
+      match a with
+      | inl ok2 =>
+          match ok2 with
+          | true => fun h t => absurd h
+          | false => fun h t =>
+              match fix with
+              | true => ((leq_add_l 1 x, leq_add_l 1 y), leq_add_l 1 z)
+              | false => ((leq_add_l 1 x, leq_add_l 1 y), leq_add_l 1 z)
+              end
+          end
+      | inr u2 => fun h t => absurd h
+      end
+  end
+
+theorem drops_ask (k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops (prepare true) (PR_mk false k f a lf la st fx r) :=
+  match k with
+  | true => fun h t => absurd h
+  | false => fun h t =>
+      ((leq_bump (wait f a) (owed 3 f a) (add (mul r 4) (bit st 4 0)), leq_refl (general (PR_mk false false f a lf la st fx r))),
+       leq_refl (linear (PR_mk false false f a lf la st fx r)))
+  end
+
+theorem drops_update (k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops (prepare false) (PR_mk false k f a lf la st fx r) :=
+  match f with
+  | inl ok =>
+      match ok with
+      | true =>
+          match a with
+          | inl ok2 =>
+              match ok2 with
+              | true =>
+                  match r with
+                  | zero => fun h t => absurd h
+                  | succ q => fun h t =>
+                      let x : Nat := add (mul q 4) (bit st 4 0) in
+                      let y : Nat := add (mul q 2) (bit st 2 0) in
+                      match k with
+                      | true => ((leq_refl x, leq_refl y), leq_turn 0 (mul q 4) (bit fx 0 2))
+                      | false => ((leq_add_l 1 x, leq_refl y), leq_turn 0 (mul q 4) (bit fx 0 2))
+                      end
+                  end
+              | false => fun h t => absurd h
+              end
+          | inr u1 => fun h t => absurd h
+          end
+      | false => fun h t => absurd h
+      end
+  | inr u2 => fun h t => absurd h
+  end
+
+theorem drops_review (f_ ok k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops (review f_ ok) (PR_mk false k f a lf la st fx r) :=
+  match f_ with
+  | true =>
+      match ok with
+      | true => drops_approve_f k f a lf la st fx r
+      | false => drops_refuse_f k f a lf la st fx r
+      end
+  | false =>
+      match ok with
+      | true => drops_approve_a k f a lf la st fx r
+      | false => drops_refuse_a k f a lf la st fx r
+      end
+  end
+
+theorem drops_open (c : Change) (k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops c (PR_mk false k f a lf la st fx r) :=
+  match c with
+  | inl x => drops_review (fst x) (snd x) k f a lf la st fx r
+  | inr c1 =>
+      match c1 with
+      | inl keep => drops_bring keep k f a lf la st fx r
+      | inr c2 =>
+          match c2 with
+          | inl fix_ => drops_respond fix_ k f a lf la st fx r
+          | inr ask =>
+              match ask with
+              | true => drops_ask k f a lf la st fx r
+              | false => drops_update k f a lf la st fx r
+              end
+          end
+      end
+  end
+
+theorem drops_any (c : Change) (landed k : Bool) (f a : Option Bool) (lf la st fx : Bool) (r : Nat) :
+    Drops c (PR_mk landed k f a lf la st fx r) :=
+  match landed with
+  | true => fun h t => absurd h
+  | false => drops_open c k f a lf la st fx r
+  end
+
+theorem drops (c : Change) (p : PR) : Drops c p :=
+  drops_any c p.landed p.asked p.review_f p.review_a p.label_f p.label_a p.stale p.fixing p.rounds
+
+-- 4. A landing: the pull request that lands weighs nothing afterwards, and one that it hits gains at most a
+-- fixed amount
+
+theorem work_open (p : PR) (h : p.landed = false) : leq 1 (work p) :=
+  transport (fun (b : Bool) =>
+      leq 1 (work (PR_mk b p.asked p.review_f p.review_a p.label_f p.label_a p.stale p.fixing p.rounds)))
+    (sym h) tt
+
+theorem linear_open (p : PR) (h : p.landed = false) (hf : p.fixing = false) : leq 2 (linear p) :=
+  let w : Nat := wait p.review_f p.review_a in
+  let o : Nat := owed 2 p.review_f p.review_a in
+  let q : Nat := mul p.rounds 4 in
+  transport (fun (b : Bool) =>
+      leq 2 (linear (PR_mk b p.asked p.review_f p.review_a p.label_f p.label_a p.stale p.fixing p.rounds)))
+    (sym h)
+    (transport (fun (b : Bool) => leq 2 (add w (add o (add q (bit b 0 2))))) (sym hf)
+      (leq_trans 2 (add o (add q 2)) (add w (add o (add q 2)))
+        (leq_trans 2 (add q 2) (add o (add q 2)) (leq_add_l q 2) (leq_add_l o (add q 2)))
+        (leq_add_l w (add o (add q 2)))))
+
+theorem leq_stale (h st : Bool) (x : Nat) : leq (bit (orb h st) x 0) (add (bit st x 0) x) :=
+  match h with
+  | true => leq_add_l (bit st x 0) x
+  | false => leq_add_r (bit st x 0) x
+  end
+
+-- If the last of three terms may rise by `x`, so may the sum.
+theorem leq_last (a b y z x : Nat) (h : leq z (add y x)) : leq (add a (add b z)) (add (add a (add b y)) x) :=
+  transport (fun (v : Nat) => leq (add a (add b z)) v)
+    (sym (trans (nat_add_assoc a (add b y) x) (ap (fun (v : Nat) => add a v) (nat_add_assoc b y x))))
+    (leq_add_mono_l a (add b z) (add b (add y x)) (leq_add_mono_l b z (add y x) h))
+
+theorem work_hit (h : Bool) (p : PR) : leq (work (hit h p)) (add (work p) (mul (bit p.landed 0 1) 4)) :=
+  let w : Nat := wait p.review_f p.review_a in
+  let o : Nat := owed 3 p.review_f p.review_a in
+  let q : Nat := mul p.rounds 4 in
+  let k : Nat := bit p.asked 0 1 in
+  let go : Pi (b : Bool) ->
+      leq (work (hit h (PR_mk b p.asked p.review_f p.review_a p.label_f p.label_a p.stale p.fixing p.rounds)))
+        (add (work (PR_mk b p.asked p.review_f p.review_a p.label_f p.label_a p.stale p.fixing p.rounds))
+          (mul (bit b 0 1) 4)) := fun b =>
+    match b with
+    | true => tt
+    | false =>
+        leq_last w o (add k (add q (bit p.stale 4 0))) (add k (add q (bit (orb h p.stale) 4 0))) 4
+          (leq_last k q (bit p.stale 4 0) (bit (orb h p.stale) 4 0) 4 (leq_stale h p.stale 4))
+    end in
+  go p.landed
+
+theorem general_hit (h : Bool) (p : PR) : leq (general (hit h p)) (add (general p) (mul (bit p.landed 0 1) 2)) :=
+  let w : Nat := wait p.review_f p.review_a in
+  let o : Nat := owed 2 p.review_f p.review_a in
+  let q : Nat := mul p.rounds 2 in
+  let go : Pi (b : Bool) ->
+      leq (general (hit h (PR_mk b p.asked p.review_f p.review_a p.label_f p.label_a p.stale p.fixing p.rounds)))
+        (add (general (PR_mk b p.asked p.review_f p.review_a p.label_f p.label_a p.stale p.fixing p.rounds))
+          (mul (bit b 0 1) 2)) := fun b =>
+    match b with
+    | true => tt
+    | false =>
+        leq_last w o (add q (bit p.stale 2 0)) (add q (bit (orb h p.stale) 2 0)) 2
+          (leq_last 0 q (bit p.stale 2 0) (bit (orb h p.stale) 2 0) 2 (leq_stale h p.stale 2))
+    end in
+  go p.landed
+
+-- `linear` does not rise if the pull request that is hit does not have its turn.
+theorem linear_hit (h : Bool) (p : PR) (hf : h = true -> p.landed = false -> p.fixing = false) :
+    leq (linear (hit h p)) (linear p) :=
+  match bool_case p.landed with
+  | inl e =>
+      let zero_at : Pi (q : PR) -> q.landed = true -> linear q = 0 := fun q e1 =>
+        ap (fun (b : Bool) =>
+          linear (PR_mk b q.asked q.review_f q.review_a q.label_f q.label_a q.stale q.fixing q.rounds)) e1 in
+      transport (fun (x : Nat) => leq x (linear p)) (sym (zero_at (hit h p) e)) tt
+  | inr e =>
+      match bool_case h with
+      | inl t =>
+          let same : andb (negb h) p.fixing = p.fixing :=
+            trans (ap (fun (b : Bool) => andb (negb b) p.fixing) t) (sym (hf t e)) in
+          transport (fun (b : Bool) =>
+              leq (linear (PR_mk p.landed p.asked p.review_f p.review_a p.label_f p.label_a (orb h p.stale) b p.rounds))
+                (linear p))
+            (sym same) (leq_refl (linear p))
+      | inr t =>
+          transport (fun (b : Bool) => leq (linear (hit b p)) (linear p)) (sym t) (leq_refl (linear p))
+      end
+  end

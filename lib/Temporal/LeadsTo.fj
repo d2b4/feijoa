@@ -1,0 +1,72 @@
+-- Origin: written for Feijoa. Quince has no temporal logic. The operators are those of linear temporal
+-- logic, read at a position of a run. `leads_to` and its rules are those of UNITY, as Ruiz Barradas and
+-- Bert restate them (2005, section 2.2, details in docs/bibliography.md).
+--
+-- A property of a run is a family of types over time, `A : Nat -> U u`: `A n` says that it holds at
+-- time `n`. For a run `s : Nat -> S` and a property `P` of states, that is `fun n => P (s n)`.
+-- "Eventually" is a `Sigma`, so a proof of it computes how long to wait.
+
+module Temporal.LeadsTo
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- 1. Operators
+
+-- `A` holds from time `n` on.
+def always.{u} (A : Nat -> U u) (n : Nat) : U u := Pi (k : Nat) -> A (add k n)
+
+-- `A` holds at time `n` or later.
+def eventually.{u} (A : Nat -> U u) (n : Nat) : U u := Sigma (k : Nat) * A (add k n)
+
+-- Whenever `A` holds, `B` holds then or later.
+def leads_to.{u, v} (A : Nat -> U u) (B : Nat -> U v) : U (max u v) := Pi (n : Nat) -> A n -> eventually.{v} B n
+
+def eventually_eventually.{u} (A : Nat -> U u) (n : Nat) (h : eventually.{u} (eventually.{u} A) n) :
+    eventually.{u} A n :=
+  (add (fst (snd h)) (fst h),
+   transport A (sym (nat_add_assoc (fst (snd h)) (fst h) n)) (snd (snd h)))
+
+-- 2. The rules of `leads_to`
+
+def leads_to_implies.{u, v} (A : Nat -> U u) (B : Nat -> U v) (f : Pi (n : Nat) -> A n -> B n) :
+    leads_to.{u, v} A B :=
+  fun n a => (0, f n a)
+
+-- Transitivity.
+def leads_to_trans.{u, v, w} (A : Nat -> U u) (B : Nat -> U v) (C : Nat -> U w)
+    (f : leads_to.{u, v} A B) (g : leads_to.{v, w} B C) : leads_to.{u, w} A C :=
+  fun n a =>
+    let b : eventually.{v} B n := f n a in
+    eventually_eventually.{w} C n (fst b, g (add (fst b) n) (snd b))
+
+-- Disjunction, over any index type.
+def leads_to_exists.{i, u, v} (I : U i) (A : I -> Nat -> U u) (B : Nat -> U v)
+    (f : Pi (x : I) -> leads_to.{u, v} (A x) B) :
+    leads_to.{max i u, v} (fun (n : Nat) => Sigma (x : I) * A x n) B :=
+  fun n a => f (fst a) n (snd a)
+
+-- Induction on a quantity `v` that falls until `B` holds. The bound `b` makes the recursion structural.
+def leads_to_below.{u, v} (A : Nat -> U u) (B : Nat -> U v) (m : Nat -> Nat)
+    (h : Pi (c : Nat) -> leads_to.{u, max u v}
+      (fun (n : Nat) => A n * (m n = c))
+      (fun (n : Nat) => Sum (B n) (A n * lt (m n) c)))
+    (b : Nat) : Pi (n : Nat) -> A n -> lt (m n) b -> eventually.{v} B n :=
+  match b with
+  | zero => fun n a l => emptyRec _ l
+  | succ b0 => fun n a l =>
+      let w := h (m n) n (a, <i> m n) in
+      match snd w with
+      | inl y => (fst w, y)
+      | inr y =>
+          eventually_eventually.{v} B n
+            (fst w, leads_to_below A B m h b0 (add (fst w) n) (fst y)
+              (lt_lt_leq_trans (m (add (fst w) n)) (m n) b0 (snd y) l))
+      end
+  end
+
+def leads_to_induction.{u, v} (A : Nat -> U u) (B : Nat -> U v) (m : Nat -> Nat)
+    (h : Pi (c : Nat) -> leads_to.{u, max u v}
+      (fun (n : Nat) => A n * (m n = c))
+      (fun (n : Nat) => Sum (B n) (A n * lt (m n) c))) : leads_to.{u, v} A B :=
+  fun n a => leads_to_below A B m h (succ (m n)) n a (leq_refl (m n))

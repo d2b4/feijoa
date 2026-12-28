@@ -1,0 +1,348 @@
+-- What an event does to a property of states, and the properties that every version of the rules keeps.
+
+module ReviewProtocol.Steps
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lattice
+import ReviewProtocol.Model
+import ReviewProtocol.Tests
+import Temporal.Fairness
+
+-- 1. Runs
+
+-- To show that every event keeps `I`, look at the two kinds of event.
+def Keeps (r : Rules) (c : Setup) (I : State -> U 0) : U 0 :=
+  Pi (s : State) (e : Event) -> allowed r c s e = true -> I s -> I (exec c e s)
+
+-- What holds after every allowed change and after every allowed landing holds after every allowed event.
+theorem event_cases (r : Rules) (c : Setup) (s : State) (A : State -> U 0)
+    (hchange : Pi (i : Nat) (m : Change) -> lt i c.count -> open_for m (s.prs i) = true ->
+      rules_allow r c s.prs i m = true ->
+      A (State_mk (update s.prs i (after m (s.prs i))) (add (cost m) s.reviews)))
+    (hland : Pi (i : Nat) (hits : Nat -> Bool) -> lt i c.count -> may_land r c s.prs i = true ->
+      A (State_mk (after_landing c i hits s.prs) s.reviews))
+    (e : Event) (h : allowed r c s e = true) : A (exec c e s) :=
+  let i : Nat := fst e in
+  let go : Pi (m : Move) -> allowed r c s (i, m) = true -> A (exec c (i, m) s) := fun m =>
+    match m with
+    | inl l => fun h =>
+        let w := andb_true (ltb i c.count) (andb (ltb (fst l) c.count) (may_land r c s.prs i)) h in
+        hland i (snd l) (ltb_lt i c.count (fst w))
+          (snd (andb_true (ltb (fst l) c.count) (may_land r c s.prs i) (snd w)))
+    | inr m1 => fun h =>
+        let w := andb_true (ltb i c.count) (andb (open_for m1 (s.prs i)) (rules_allow r c s.prs i m1)) h in
+        let v := andb_true (open_for m1 (s.prs i)) (rules_allow r c s.prs i m1) (snd w) in
+        hchange i m1 (ltb_lt i c.count (fst w)) (fst v) (snd v)
+    end in
+  go (snd e) h
+
+-- A property may rest on one that is already known to be kept.
+theorem keeps_given (r : Rules) (c : Setup) (J I : State -> U 0) (hJ : Keeps r c J)
+    (hchange : Pi (s : State) (i : Nat) (m : Change) -> lt i c.count -> open_for m (s.prs i) = true ->
+      rules_allow r c s.prs i m = true -> J s -> I s ->
+      I (State_mk (update s.prs i (after m (s.prs i))) (add (cost m) s.reviews)))
+    (hland : Pi (s : State) (i : Nat) (hits : Nat -> Bool) -> lt i c.count -> may_land r c s.prs i = true ->
+      J s -> I s -> I (State_mk (after_landing c i hits s.prs) s.reviews)) :
+    Keeps r c (fun (s : State) => J s * I s) :=
+  fun s e h a =>
+    (hJ s e h (fst a),
+     event_cases r c s I (fun i m hi ho hr => hchange s i m hi ho hr (fst a) (snd a))
+       (fun i hits hi hm => hland s i hits hi hm (fst a) (snd a)) e h)
+
+theorem keeps_and (r : Rules) (c : Setup) (J I : State -> U 0) (hJ : Keeps r c J) (hI : Keeps r c I) :
+    Keeps r c (fun (s : State) => J s * I s) :=
+  fun s e h a => (hJ s e h (fst a), hI s e h (snd a))
+
+theorem keeps_next (r : Rules) (c : Setup) (I : State -> U 0) (h : Keeps r c I) (w : Who) (s t : State)
+    (a : I s) (st : next r c w s t) : I t :=
+  transport I (sym (snd (snd (snd st)))) (h s (fst st) (fst (snd (snd st))) a)
+
+theorem keeps_run (r : Rules) (c : Setup) (I : State -> U 0) (h : Keeps r c I) (x : Nat -> State)
+    (run : is_run (next r c) x) (a : I (x 0)) (n : Nat) : I (x n) :=
+  match n with
+  | zero => a
+  | succ k =>
+      match run k with
+      | inl e => transport I (sym e) (keeps_run r c I h x run a k)
+      | inr st => keeps_next r c I h (fst st) (x k) (x (succ k)) (keeps_run r c I h x run a k) (snd st)
+      end
+  end
+
+-- 2. Looking up a pull request after an event
+
+theorem update_ind.{u} (P : PR -> U u) (s : Nat -> PR) (i : Nat) (p : PR) (j : Nat)
+    (h1 : eqb j i = true -> P p) (h2 : eqb j i = false -> P (s j)) : P (update s i p j) :=
+  let go : Pi (b : Bool) -> eqb j i = b -> P (match b with | true => p | false => s j end) := fun b =>
+    match b with
+    | true => h1
+    | false => h2
+    end in
+  go (eqb j i) (<k> eqb j i)
+
+-- A property of one pull request that a change and a hit keep holds of all of them.
+theorem keeps_each (r : Rules) (c : Setup) (Q : PR -> U 0)
+    (hafter : Pi (m : Change) (p : PR) -> open_for m p = true -> Q p -> Q (after m p))
+    (hhit : Pi (h : Bool) (p : PR) -> Q p -> Q (hit h p))
+    (hland : Pi (s : Nat -> PR) (i : Nat) -> may_land r c s i = true -> Q (s i) -> Q (set_landed (s i))) :
+    Keeps r c (fun (s : State) => Pi (j : Nat) -> Q (s.prs j)) :=
+  fun s e h a => event_cases r c s (fun (t : State) => Pi (j : Nat) -> Q (t.prs j))
+    (fun i m hi ho hr j =>
+      update_ind Q s.prs i (after m (s.prs i)) j (fun e => hafter m (s.prs i) ho (a i)) (fun e => a j))
+    (fun i hits hi hm j =>
+      update_ind Q (fun (k : Nat) => hit (andb (hits k) (c.conflicts i k)) (s.prs k)) i (set_landed (s.prs i)) j
+        (fun e => hland s.prs i hm (a i))
+        (fun e => hhit (andb (hits j) (c.conflicts i j)) (s.prs j) (a j)))
+    e h
+
+theorem landed_after (m : Change) (p : PR) : (after m p).landed = p.landed :=
+  match m with
+  | inl r =>
+      let go : Pi (f : Bool) -> (after (review f (snd r)) p).landed = p.landed := fun f =>
+        match f with | true => <k> p.landed | false => <k> p.landed end in
+      go (fst r)
+  | inr c1 =>
+      match c1 with
+      | inl keep => match keep with | true => <k> p.landed | false => <k> p.landed end
+      | inr c2 =>
+          match c2 with
+          | inl fix_ => match fix_ with | true => <k> p.landed | false => <k> p.landed end
+          | inr ask => match ask with | true => <k> p.landed | false => <k> p.landed end
+          end
+      end
+  end
+
+-- 3. What holds of every pull request in every state that a run reaches
+
+-- A stale pull request does not have its turn; a refused one does not have it either; and one without the
+-- label has no reviews on its latest commit and does not have its turn.
+def sound (p : PR) : Bool :=
+  andb (negb (andb p.stale p.fixing))
+    (andb (implb p.fixing (negb (orb (refused p.review_f) (refused p.review_a))))
+      (orb p.asked (andb (andb (waiting p.review_f) (waiting p.review_a)) (negb p.fixing))))
+
+-- Every combination of the fields that `sound` and `open_for` look at. The labels do not matter, and of
+-- `rounds` only whether it is zero.
+def every_pr (lf la : Bool) (r : Nat) (P : PR -> Bool) : Bool :=
+  every (fun (landed : Bool) => every (fun (asked : Bool) => every_answer (fun (f : Option Bool) =>
+    every_answer (fun (a : Option Bool) => every (fun (st : Bool) => every (fun (fx : Bool) =>
+      P (PR_mk landed asked f a lf la st fx r)))))))
+
+theorem every_pr_elim (P : PR -> Bool) (p : PR) (h : every_pr p.label_f p.label_a p.rounds P = true) : P p = true :=
+  let q : Bool -> Bool -> Option Bool -> Option Bool -> Bool -> Bool -> PR := fun landed asked f a st fx =>
+    PR_mk landed asked f a p.label_f p.label_a st fx p.rounds in
+  let h1 := every_elim (fun (landed : Bool) => every (fun (asked : Bool) => every_answer (fun (f : Option Bool) =>
+    every_answer (fun (a : Option Bool) => every (fun (st : Bool) => every (fun (fx : Bool) =>
+      P (q landed asked f a st fx))))))) h p.landed in
+  let h2 := every_elim (fun (asked : Bool) => every_answer (fun (f : Option Bool) =>
+    every_answer (fun (a : Option Bool) => every (fun (st : Bool) => every (fun (fx : Bool) =>
+      P (q p.landed asked f a st fx)))))) h1 p.asked in
+  let h3 := every_answer_elim (fun (f : Option Bool) =>
+    every_answer (fun (a : Option Bool) => every (fun (st : Bool) => every (fun (fx : Bool) =>
+      P (q p.landed p.asked f a st fx))))) h2 p.review_f in
+  let h4 := every_answer_elim (fun (a : Option Bool) => every (fun (st : Bool) => every (fun (fx : Bool) =>
+      P (q p.landed p.asked p.review_f a st fx)))) h3 p.review_a in
+  let h5 := every_elim (fun (st : Bool) => every (fun (fx : Bool) =>
+      P (q p.landed p.asked p.review_f p.review_a st fx))) h4 p.stale in
+  every_elim (fun (fx : Bool) => P (q p.landed p.asked p.review_f p.review_a p.stale fx)) h5 p.fixing
+
+def sound_after_at (m : Change) (p : PR) : Bool :=
+  implb (andb (open_for m p) (sound p)) (sound (after m p))
+
+theorem sound_after_review_tested (f ok lf la : Bool) (r : Nat) :
+    every_pr lf la r (sound_after_at (review f ok)) = true :=
+  match f with
+  | true =>
+      match ok with
+      | true => <k> true
+      | false => match r with | zero => <k> true | succ q => <k> true end
+      end
+  | false =>
+      match ok with
+      | true => <k> true
+      | false => match r with | zero => <k> true | succ q => <k> true end
+      end
+  end
+
+theorem sound_after_tested (m : Change) (lf la : Bool) (r : Nat) :
+    every_pr lf la r (sound_after_at m) = true :=
+  match m with
+  | inl x => sound_after_review_tested (fst x) (snd x) lf la r
+  | inr c1 =>
+      match c1 with
+      | inl keep => match keep with | true => <k> true | false => <k> true end
+      | inr c2 =>
+          match c2 with
+          | inl fix_ => match fix_ with | true => <k> true | false => <k> true end
+          | inr ask =>
+              match ask with
+              | true => <k> true
+              | false => match r with | zero => <k> true | succ q => <k> true end
+              end
+          end
+      end
+  end
+
+theorem sound_after (m : Change) (p : PR) (ho : open_for m p = true) (h : sound p = true) :
+    sound (after m p) = true :=
+  fst (implb_impl (andb (open_for m p) (sound p)) (sound (after m p)))
+    (every_pr_elim (sound_after_at m) p (sound_after_tested m p.label_f p.label_a p.rounds))
+    (snd (andb_true_iff (open_for m p) (sound p)) (ho, h))
+
+theorem sound_hit (h : Bool) (p : PR) (a : sound p = true) : sound (hit h p) = true :=
+  let tested : every_pr p.label_f p.label_a p.rounds (fun (q : PR) => implb (sound q) (sound (hit h q))) = true :=
+    match h with | true => <k> true | false => <k> true end in
+  fst (implb_impl (sound p) (sound (hit h p)))
+    (every_pr_elim (fun (q : PR) => implb (sound q) (sound (hit h q))) p tested) a
+
+def Sound (s : State) : U 0 := Pi (j : Nat) -> sound (s.prs j) = true
+
+theorem keeps_sound (r : Rules) (c : Setup) : Keeps r c Sound :=
+  keeps_each r c (fun (p : PR) => sound p = true) sound_after sound_hit (fun s i h a => a)
+
+-- A pull request that has its turn carries the label, and is not refused.
+theorem sound_fixing (p : PR) (h : sound p = true) (hf : p.fixing = true) :
+    (p.asked = true) * (orb (refused p.review_f) (refused p.review_a) = false) :=
+  let no : Bool := orb (refused p.review_f) (refused p.review_a) in
+  let idle : Bool := andb (waiting p.review_f) (waiting p.review_a) in
+  let w := andb_true (implb p.fixing (negb no)) (orb p.asked (andb idle (negb p.fixing)))
+    (snd (andb_true (negb (andb p.stale p.fixing))
+      (andb (implb p.fixing (negb no)) (orb p.asked (andb idle (negb p.fixing)))) h)) in
+  (match orb_case p.asked (andb idle (negb p.fixing)) (snd w) with
+   | inl e => e
+   | inr e => clash p.fixing hf (negb_true p.fixing (snd (andb_true idle (negb p.fixing) e)))
+   end,
+   negb_true no (fst (implb_impl p.fixing (negb no)) (fst w) hf))
+
+-- 4. What the rules tell about an event that they allow
+
+theorem open_not_landed (m : Change) (p : PR) (ho : open_for m p = true) : p.landed = false :=
+  match bool_case p.landed with
+  | inl e =>
+      absurd (trans (sym (ap (fun (b : Bool) =>
+        open_for m (PR_mk b p.asked p.review_f p.review_a p.label_f p.label_a p.stale p.fixing p.rounds)) e)) ho)
+  | inr e => e
+  end
+
+-- The five conditions for landing.
+def LandFacts (r : Rules) (c : Setup) (s : Nat -> PR) (i : Nat) : U 0 :=
+  ((s i).landed = false) *
+    (((match r.by_labels with | true => andb (s i).label_f (s i).label_a | false => both_approved (s i) end) = true) *
+      (((s i).stale = false) * ((deps_landed c s i = true) * (implb r.wait_to_land (may_go_before c s i) = true))))
+
+theorem land_facts (r : Rules) (c : Setup) (s : Nat -> PR) (i : Nat) (h : may_land r c s i = true) :
+    LandFacts r c s i :=
+  let ok : Bool := match r.by_labels with | true => andb (s i).label_f (s i).label_a | false => both_approved (s i) end in
+  let deps : Bool := deps_landed c s i in
+  let turns : Bool := implb r.wait_to_land (may_go_before c s i) in
+  let h1 := andb_true (negb (s i).landed) (andb ok (andb (negb (s i).stale) (andb deps turns))) h in
+  let h2 := andb_true ok (andb (negb (s i).stale) (andb deps turns)) (snd h1) in
+  let h3 := andb_true (negb (s i).stale) (andb deps turns) (snd h2) in
+  (negb_true (s i).landed (fst h1), (fst h2, (negb_true (s i).stale (fst h3), andb_true deps turns (snd h3))))
+
+theorem land_facts_intro (r : Rules) (c : Setup) (s : Nat -> PR) (i : Nat) (h : LandFacts r c s i) :
+    may_land r c s i = true :=
+  let both : Pi (a b : Bool) -> a = true -> b = true -> andb a b = true := fun a b p q => ap011 andb p q in
+  let ok : Bool := match r.by_labels with | true => andb (s i).label_f (s i).label_a | false => both_approved (s i) end in
+  let deps : Bool := deps_landed c s i in
+  let turns : Bool := implb r.wait_to_land (may_go_before c s i) in
+  let rest := snd (snd h) in
+  both (negb (s i).landed) (andb ok (andb (negb (s i).stale) (andb deps turns))) (ap negb (fst h))
+    (both ok (andb (negb (s i).stale) (andb deps turns)) (fst (snd h))
+      (both (negb (s i).stale) (andb deps turns) (ap negb (fst rest))
+        (both deps turns (fst (snd rest)) (snd (snd rest)))))
+
+theorem deps_landed_elim (c : Setup) (s : Nat -> PR) (i : Nat) (h : deps_landed c s i = true) (j : Nat)
+    (hj : lt j c.count) (hd : c.depends i j = true) : (s j).landed = true :=
+  fst (implb_impl (c.depends i j) (s j).landed)
+    (all_below_elim c.count (fun (k : Nat) => implb (c.depends i k) (s k).landed) h j hj) hd
+
+theorem deps_landed_intro (c : Setup) (s : Nat -> PR) (i : Nat)
+    (h : Pi (j : Nat) -> lt j c.count -> c.depends i j = true -> (s j).landed = true) : deps_landed c s i = true :=
+  all_below_intro c.count (fun (k : Nat) => implb (c.depends i k) (s k).landed)
+    (fun j hj => snd (implb_impl (c.depends i j) (s j).landed) (h j hj))
+
+-- `j` does not have a turn that `i` has to respect.
+theorem no_turn_over_elim (c : Setup) (s : Nat -> PR) (i : Nat) (h : no_turn_over c s i = true) (j : Nat)
+    (hj : lt j c.count) (ne : eqb j i = false) (hc : c.conflicts i j = true) (ho : (s j).landed = false) :
+    (s j).fixing = false :=
+  match bool_case (s j).fixing with
+  | inl e =>
+      clash (has_turn_over c s i j)
+        (ap011 andb (ap negb ne) (ap011 andb hc (ap011 andb (ap negb ho) e)))
+        (negb_true (has_turn_over c s i j)
+          (all_below_elim c.count (fun (k : Nat) => negb (has_turn_over c s i k)) h j hj))
+  | inr e => e
+  end
+
+theorem may_go_before_elim (c : Setup) (s : Nat -> PR) (i : Nat) (h : may_go_before c s i = true) (j : Nat)
+    (hj : lt j c.count) (ne : eqb j i = false) (hc : c.conflicts i j = true) (ho : (s j).landed = false)
+    (hf : (s j).fixing = true) : (s i).fixing = true :=
+  let w := fst (implb_impl (has_turn_over c s i j) (andb (s i).fixing (ltb i j)))
+    (all_below_elim c.count (fun (k : Nat) => implb (has_turn_over c s i k) (andb (s i).fixing (ltb i k))) h j hj)
+    (ap011 andb (ap negb ne) (ap011 andb hc (ap011 andb (ap negb ho) hf))) in
+  fst (andb_true (s i).fixing (ltb i j) w)
+
+theorem may_go_before_intro (c : Setup) (s : Nat -> PR) (i : Nat)
+    (h : Pi (j : Nat) -> lt j c.count -> eqb j i = false -> (s j).landed = false -> (s j).fixing = true ->
+      ((s i).fixing = true) * lt i j) : may_go_before c s i = true :=
+  all_below_intro c.count (fun (k : Nat) => implb (has_turn_over c s i k) (andb (s i).fixing (ltb i k)))
+    (fun j hj => snd (implb_impl (has_turn_over c s i j) (andb (s i).fixing (ltb i j))) (fun e =>
+      let e1 := andb_true (negb (eqb j i)) (andb (c.conflicts i j) (andb (negb (s j).landed) (s j).fixing)) e in
+      let e2 := andb_true (c.conflicts i j) (andb (negb (s j).landed) (s j).fixing) (snd e1) in
+      let e3 := andb_true (negb (s j).landed) (s j).fixing (snd e2) in
+      let w := h j hj (negb_true (eqb j i) (fst e1)) (negb_true (s j).landed (fst e3)) (snd e3) in
+      ap011 andb (fst w) (lt_ltb i j (snd w))))
+
+theorem no_turn_over_intro (c : Setup) (s : Nat -> PR) (i : Nat)
+    (h : Pi (j : Nat) -> lt j c.count -> (s j).landed = false -> (s j).fixing = false) :
+    no_turn_over c s i = true :=
+  all_below_intro c.count (fun (k : Nat) => negb (has_turn_over c s i k)) (fun j hj =>
+    match bool_case (has_turn_over c s i j) with
+    | inl e =>
+        let e1 := andb_true (negb (eqb j i)) (andb (c.conflicts i j) (andb (negb (s j).landed) (s j).fixing)) e in
+        let e2 := andb_true (c.conflicts i j) (andb (negb (s j).landed) (s j).fixing) (snd e1) in
+        let e3 := andb_true (negb (s j).landed) (s j).fixing (snd e2) in
+        clash (s j).fixing (snd e3) (h j hj (negb_true (s j).landed (fst e3)))
+    | inr e => ap negb e
+    end)
+
+-- A change gives a turn only by bringing in `main`, which has two conditions.
+theorem turn_given (r : Rules) (c : Setup) (s : Nat -> PR) (i : Nat) (m : Change) :
+    rules_allow r c s i m = true -> (after m (s i)).fixing = true ->
+      Sum ((s i).fixing = true)
+        ((implb r.deps_first (deps_landed c s i) = true) * (implb r.one_turn (no_turn_over c s i) = true)) :=
+  match m with
+  | inl x =>
+      let go : Pi (f : Bool) -> (after (review f (snd x)) (s i)).fixing = true -> (s i).fixing = true := fun f =>
+        match f with
+        | true => fun e => snd (andb_true (snd x) (s i).fixing e)
+        | false => fun e => snd (andb_true (snd x) (s i).fixing e)
+        end in
+      fun hr e => inl (go (fst x) e)
+  | inr c1 =>
+      match c1 with
+      | inl keep => fun hr e =>
+          inr (andb_true (implb r.deps_first (deps_landed c s i)) (implb r.one_turn (no_turn_over c s i)) hr)
+      | inr c2 =>
+          match c2 with
+          | inl fix_ => match fix_ with | true => fun hr e => inl e | false => fun hr e => inl e end
+          | inr ask => match ask with | true => fun hr e => inl e | false => fun hr e => absurd e end
+          end
+      end
+  end
+
+-- 5. Nothing lands without both approvals, if merging goes by the reviews and not by the labels
+
+def Reviewed (s : State) : U 0 := Pi (j : Nat) -> (s.prs j).landed = true -> both_approved (s.prs j) = true
+
+theorem keeps_reviewed (r : Rules) (c : Setup) (hr : r.by_labels = false) : Keeps r c Reviewed :=
+  keeps_each r c (fun (p : PR) => p.landed = true -> both_approved p = true)
+    (fun m p ho a e => clash p.landed (trans (sym (landed_after m p)) e) (open_not_landed m p ho))
+    (fun h p a => a)
+    (fun s i h a e =>
+      transport (fun (b : Bool) =>
+          (match b with | true => andb (s i).label_f (s i).label_a | false => both_approved (s i) end) = true)
+        hr (fst (snd (land_facts r c s i h))))

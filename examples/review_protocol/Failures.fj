@@ -1,0 +1,179 @@
+-- Runs that show why the rules and the assumptions are there. Each is a list of events that Feijoa replays.
+
+module ReviewProtocol.Failures
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import ReviewProtocol.Model
+import ReviewProtocol.Tests
+import ReviewProtocol.Steps
+import ReviewProtocol.Replay
+import Temporal.Fairness
+
+def everyone (w : Who) : Bool := true
+def never (i j : Nat) : Bool := false
+def always_ (i j : Nat) : Bool := true
+
+-- 1. The rules of 2026-12-28 can deadlock, with three pull requests that all conflict, of which 2 depends on 1.
+-- 0 lands. 2 brings in `main` before 1 does. Now 1 lets 2 land first, and 2 cannot land before 1.
+
+def three : Setup := Setup_mk 3 always_ (fun (i j : Nat) => andb (eqb i 2) (eqb j 1)) (fun (i : Nat) => 0)
+
+def three_events : List Event :=
+  app (concat 3 ready) (cons (merge 0) (again 2))
+
+theorem deadlock_2026_12_28 :
+    EndsIn rules_2026_12_28 three (On everyone)
+      (fun (s : State) => ((s.prs 1).landed = false) * ((s.prs 2).landed = false)) :=
+  ends_in rules_2026_12_28 three (On everyone)
+    (fun (s : State) => ((s.prs 1).landed = false) * ((s.prs 2).landed = false)) three_events
+    (<k> true)
+    (stuck_tested rules_2026_12_28 three everyone (replay three three_events (start three)) (<k> true))
+    (<k> false, <k> false)
+
+-- 2. The rules of 2026-12-28 can cost more than `4 * N - 2` reviews. Each of `0, ..., m - 1` conflicts with
+-- each of `m, ..., 2 * m - 1`. The first half lands one by one, and each landing sends all of the second
+-- half, which have brought in `main`, back for two more reviews.
+
+def xorb (a b : Bool) : Bool := match a with | true => negb b | false => b end
+
+def halves (m : Nat) : Setup :=
+  Setup_mk (add m m) (fun (i j : Nat) => xorb (ltb i m) (ltb j m)) never (fun (i : Nat) => 0)
+
+def halves_events (m : Nat) : List Event :=
+  app (concat (add m m) ready)
+    (app (concat m (fun (i : Nat) => cons (merge i) (concat m (fun (j : Nat) => again (add m j)))))
+      (concat m (fun (j : Nat) => cons (merge (add m j)) nil)))
+
+-- Four pull requests: 16 reviews, and not at most 14. Ten: 70, and not at most 38.
+theorem reviews_of_four : (legal rules_2026_12_28 (halves 2) (halves_events 2) (start (halves 2)) = true) *
+    ((replay (halves 2) (halves_events 2) (start (halves 2))).reviews = 16) := (<k> true, <k> 16)
+
+theorem reviews_of_ten : (legal rules_2026_12_28 (halves 5) (halves_events 5) (start (halves 5)) = true) *
+    ((replay (halves 5) (halves_events 5) (start (halves 5))).reviews = 70) := (<k> true, <k> 70)
+
+-- With turns that others respect, the same pull requests cost `4 * N - 2`, and everything lands. So the
+-- bound of Reviews.fj is exact here, and its assumptions and those of Progress.fj can hold together.
+def turns_events (m : Nat) : List Event :=
+  app (concat (add m m) ready)
+    (cons (merge 0)
+      (app (concat m (fun (j : Nat) => again (add m j)))
+        (app (concat m (fun (j : Nat) => cons (merge (add m j)) nil))
+          (concat (pred m) (fun (i : Nat) => app (again (succ i)) (cons (merge (succ i)) nil))))))
+
+def Finished (c : Setup) (n : Nat) (s : State) : U 0 :=
+  (all_below c.count (fun (i : Nat) => (s.prs i).landed) = true) * (s.reviews = n)
+
+theorem four_with_turns : EndsIn (repaired true) (halves 2) (On everyone) (Finished (halves 2) 14) :=
+  ends_in (repaired true) (halves 2) (On everyone) (Finished (halves 2) 14) (turns_events 2) (<k> true)
+    (stuck_tested (repaired true) (halves 2) everyone
+      (replay (halves 2) (turns_events 2) (start (halves 2))) (<k> true))
+    (<k> true, <k> 14)
+
+theorem ten_with_turns : (legal (repaired true) (halves 5) (turns_events 5) (start (halves 5)) = true) *
+    Finished (halves 5) 38 (replay (halves 5) (turns_events 5) (start (halves 5))) :=
+  (<k> true, (<k> true, <k> 38))
+
+-- 3. If nobody knows that the label is needed, nothing ever happens, whatever the other rules are.
+theorem without_the_label (deps_first one_turn wait_to_land : Bool) (c : Setup) :
+    EndsIn (Rules_mk false deps_first one_turn wait_to_land false) c (On everyone)
+      (fun (s : State) => Pi (i : Nat) -> (s.prs i).landed = false) :=
+  let r : Rules := Rules_mk false deps_first one_turn wait_to_land false in
+  ends_in r c (On everyone) (fun (s : State) => Pi (i : Nat) -> (s.prs i).landed = false) nil (<k> true)
+    (stuck_intro r c everyone (start c) (fun i hi => <k> false)
+      (fun i m hi => every_change_elim (change_blocked r c everyone (start c) i) (<k> true) m))
+    (fun i => <k> false)
+
+-- 4. If authors merge by the approval labels, which stay on after a new commit, a commit lands that neither
+-- reviewer has read.
+
+def one (rounds : Nat) : Setup := Setup_mk 1 never never (fun (i : Nat) => rounds)
+
+def label_events : List Event := app (ready 0) (cons (0, change (prepare false)) (cons (merge 0) nil))
+
+theorem merged_by_a_stale_label :
+    EndsIn (Rules_mk true true true true true) (one 1) (On everyone)
+      (fun (s : State) => ((s.prs 0).landed = true) *
+        (((s.prs 0).review_f = none) * ((s.prs 0).review_a = none))) :=
+  let r : Rules := Rules_mk true true true true true in
+  ends_in r (one 1) (On everyone)
+    (fun (s : State) => ((s.prs 0).landed = true) *
+      (((s.prs 0).review_f = none) * ((s.prs 0).review_a = none)))
+    label_events (<k> true)
+    (stuck_tested r (one 1) everyone (replay (one 1) label_events (start (one 1))) (<k> true))
+    (<k> true, (<k> none, <k> none))
+
+-- 5. If one reviewer stops, a pull request waits forever, although its author and the other keep working.
+
+def without_f (w : Who) : Bool := match w with | inl i => true | inr f => negb f end
+
+theorem reviewer_stops (one_turn : Bool) :
+    EndsIn (repaired one_turn) (one 0) (On without_f) (fun (s : State) => (s.prs 0).landed = false) :=
+  let es : List Event := cons (ask 0) (cons (approve false 0) nil) in
+  ends_in (repaired one_turn) (one 0) (On without_f) (fun (s : State) => (s.prs 0).landed = false) es (<k> true)
+    (stuck_tested (repaired one_turn) (one 0) without_f (replay (one 0) es (start (one 0))) (<k> true))
+    (<k> false)
+
+-- 6. Two pull requests that wait for each other never land, whatever the rules are and whoever works.
+theorem circle_never_lands (r : Rules) (c : Setup) (a b : Nat) (ha : lt a c.count) (hb : lt b c.count)
+    (ab : c.depends a b = true) (ba : c.depends b a = true) (x : Nat -> State) (run : is_run (next r c) x)
+    (h0 : x 0 = start c) (n : Nat) : (((x n).prs a).landed = false) * (((x n).prs b).landed = false) :=
+  let P : State -> U 0 := fun s => ((s.prs a).landed = false) * ((s.prs b).landed = false) in
+  -- `k` is open after an event if `k` was open and waits for `l`, which was open too
+  let open_change : Pi (s : State) (i : Nat) (m : Change) (k : Nat) -> (s.prs k).landed = false ->
+      (update s.prs i (after m (s.prs i)) k).landed = false := fun s i m k h =>
+    update_ind (fun (p : PR) => p.landed = false) s.prs i (after m (s.prs i)) k
+      (fun e => trans (landed_after m (s.prs i)) (trans (ap (fun (y : Nat) => (s.prs y).landed) (sym (eqb_true k i e))) h))
+      (fun e => h) in
+  let open_land : Pi (s : State) (i : Nat) (hits : Nat -> Bool) (k l : Nat) -> may_land r c s.prs i = true ->
+      lt l c.count -> c.depends k l = true -> (s.prs k).landed = false -> (s.prs l).landed = false ->
+      (after_landing c i hits s.prs k).landed = false := fun s i hits k l hm hl kl hk hol =>
+    update_ind (fun (p : PR) => p.landed = false)
+      (fun (y : Nat) => hit (andb (hits y) (c.conflicts i y)) (s.prs y)) i (set_landed (s.prs i)) k
+      (fun e => clash (s.prs l).landed
+        (deps_landed_elim c s.prs i (fst (snd (snd (snd (land_facts r c s.prs i hm))))) l hl
+          (trans (ap (fun (y : Nat) => c.depends y l) (sym (eqb_true k i e))) kl)) hol)
+      (fun e => hk) in
+  let kept : Keeps r c P := fun s e h p =>
+    event_cases r c s P
+      (fun i m hi ho hr => (open_change s i m a (fst p), open_change s i m b (snd p)))
+      (fun i hits hi hm => (open_land s i hits a b hm hb ab (fst p) (snd p),
+        open_land s i hits b a hm ha ba (snd p) (fst p))) e h in
+  keeps_run r c P kept x run (transport P (sym h0) (<k> false, <k> false)) n
+
+-- 7. A reviewer who refuses again and again costs a review each time, so no bound leaves out the refusals.
+
+def refuse_f : Event := (0, change (review true false))
+def answer : Event := (0, change (respond false))
+
+def disagree (k : Nat) : List Event :=
+  match k with
+  | zero => nil
+  | succ j => cons refuse_f (cons answer (disagree j))
+  end
+
+theorem disagree_from (r : Rules) (n k : Nat) :
+    Pi (s : State) -> s.prs 0 = PR_mk false true none none false false false false k ->
+      (legal r (one n) (disagree k) s = true) * ((replay (one n) (disagree k) s).reviews = add k s.reviews) :=
+  match k with
+  | zero => fun s h => (<z> true, <z> s.reviews)
+  | succ j => fun s h =>
+      let c : Setup := one n in
+      let s1 : State := exec c refuse_f s in
+      let s2 : State := exec c answer s1 in
+      let ok1 : allowed r c s refuse_f = true :=
+        ap (fun (p : PR) => andb (open_for (review true false) p) true) h in
+      let ok2 : allowed r c s1 answer = true :=
+        ap (fun (p : PR) => andb (open_for (respond false) (after (review true false) p)) true) h in
+      let rest := disagree_from r n j s2 (ap (fun (p : PR) => after (respond false) (after (review true false) p)) h) in
+      (ap011 andb ok1 (ap011 andb ok2 (fst rest)), trans (snd rest) (nat_add_succ_r j s.reviews))
+  end
+
+theorem disagreement (r : Rules) (ha : r.asks = true) (k : Nat) :
+    (legal r (one k) (cons (ask 0) (disagree k)) (start (one k)) = true) *
+      ((replay (one k) (cons (ask 0) (disagree k)) (start (one k))).reviews = k) :=
+  let w := disagree_from r k k (exec (one k) (ask 0) (start (one k)))
+    (<z> PR_mk false true none none false false false false k) in
+  (ap011 andb ha (fst w), trans (snd w) (nat_add_zero_r k))

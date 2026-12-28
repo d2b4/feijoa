@@ -1,0 +1,136 @@
+-- Facts about the computable tests of Model.fj, and proof by trying every case.
+
+module ReviewProtocol.Tests
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lattice
+import ReviewProtocol.Model
+
+def absurd.{u} {A : U u} (e : false = true) : A := emptyRec _ (false_ne_true e)
+
+def bool_case (b : Bool) : Sum (b = true) (b = false) :=
+  match b with
+  | true => inl (<i> true)
+  | false => inr (<i> false)
+  end
+
+-- `h : b = true` and `e : b = false` cannot both hold.
+def clash.{u} {A : U u} (b : Bool) (h : b = true) (e : b = false) : A := absurd (trans (sym e) h)
+
+theorem negb_true (b : Bool) : negb b = true -> b = false :=
+  match b with
+  | true => fun h => absurd h
+  | false => fun h => <i> false
+  end
+
+theorem andb_false_intro (a b : Bool) (h : a = true -> b = true -> Empty) : andb a b = false :=
+  match bool_case (andb a b) with
+  | inl e => emptyRec _ (h (fst (andb_true a b e)) (snd (andb_true a b e)))
+  | inr e => e
+  end
+
+-- 1. Numbers
+
+theorem eqb_true (i : Nat) : Pi (j : Nat) -> eqb i j = true -> i = j :=
+  match i with
+  | zero => fun j => match j with | zero => fun h => <k> 0 | succ j0 => fun h => absurd h end
+  | succ i0 => fun j =>
+      match j with
+      | zero => fun h => absurd h
+      | succ j0 => fun h => ap (fun (x : Nat) => succ x) (eqb_true i0 j0 h)
+      end
+  end
+
+theorem eqb_refl (i : Nat) : eqb i i = true :=
+  match i with
+  | zero => <k> true
+  | succ i0 => eqb_refl i0
+  end
+
+theorem eqb_sym (i : Nat) : Pi (j : Nat) -> eqb i j = eqb j i :=
+  match i with
+  | zero => fun j => match j with | zero => <k> true | succ j0 => <k> false end
+  | succ i0 => fun j => match j with | zero => <k> false | succ j0 => eqb_sym i0 j0 end
+  end
+
+theorem ltb_lt (i : Nat) : Pi (j : Nat) -> ltb i j = true -> lt i j :=
+  match i with
+  | zero => fun j => match j with | zero => fun h => absurd h | succ j0 => fun h => tt end
+  | succ i0 => fun j => match j with | zero => fun h => absurd h | succ j0 => ltb_lt i0 j0 end
+  end
+
+theorem lt_ltb (i : Nat) : Pi (j : Nat) -> lt i j -> ltb i j = true :=
+  match i with
+  | zero => fun j => match j with | zero => fun h => emptyRec _ h | succ j0 => fun h => <k> true end
+  | succ i0 => fun j => match j with | zero => fun h => emptyRec _ h | succ j0 => lt_ltb i0 j0 end
+  end
+
+-- 2. Bounded search
+
+theorem all_below_elim (n : Nat) (p : Nat -> Bool) : all_below n p = true ->
+    Pi (i : Nat) -> lt i n -> p i = true :=
+  match n with
+  | zero => fun h i l => emptyRec _ l
+  | succ k => fun h i l =>
+      let w := andb_true (p k) (all_below k p) h in
+      match leq_lt_or_eq i k l with
+      | inl m => all_below_elim k p (snd w) i m
+      | inr e => trans (ap p e) (fst w)
+      end
+  end
+
+theorem all_below_intro (n : Nat) (p : Nat -> Bool) : (Pi (i : Nat) -> lt i n -> p i = true) ->
+    all_below n p = true :=
+  match n with
+  | zero => fun h => <k> true
+  | succ k => fun h =>
+      snd (andb_true_iff (p k) (all_below k p))
+        (h k (leq_refl k), all_below_intro k p (fun i l => h i (leq_succ_r (succ i) k l)))
+  end
+
+-- The least number below `n` that passes the test, if there is one.
+def Least (n : Nat) (p : Nat -> Bool) : U 0 :=
+  Sum (Pi (i : Nat) -> lt i n -> p i = false)
+    (Sigma (i : Nat) * (lt i n * ((p i = true) * (Pi (j : Nat) -> lt j i -> p j = false))))
+
+def least (n : Nat) (p : Nat -> Bool) : Least n p :=
+  match n with
+  | zero => inl (fun i l => emptyRec _ l)
+  | succ k =>
+      match least k p with
+      | inl none_ =>
+          match bool_case (p k) with
+          | inl e => inr (k, (leq_refl k, (e, none_)))
+          | inr e => inl (fun i l =>
+              match leq_lt_or_eq i k l with
+              | inl m => none_ i m
+              | inr q => trans (ap p q) e
+              end)
+          end
+      | inr w => inr (fst w, (leq_succ_r (succ (fst w)) k (fst (snd w)), snd (snd w)))
+      end
+  end
+
+-- 3. Trying every case. `every P` runs `P` on both Booleans, and `every_answer P` on the three states of a
+-- review slot. A claim about finitely many cases is then proved by evaluating it.
+
+def every (P : Bool -> Bool) : Bool := andb (P true) (P false)
+
+theorem every_elim (P : Bool -> Bool) (h : every P = true) (b : Bool) : P b = true :=
+  match b with
+  | true => fst (andb_true (P true) (P false) h)
+  | false => snd (andb_true (P true) (P false) h)
+  end
+
+def every_answer (P : Option Bool -> Bool) : Bool := andb (P none) (every (fun (b : Bool) => P (some b)))
+
+theorem every_answer_elim (P : Option Bool -> Bool) (h : every_answer P = true) (x : Option Bool) :
+    P x = true :=
+  let w := andb_true (P none) (every (fun (b : Bool) => P (some b))) h in
+  match x with
+  | inl b => every_elim (fun (b0 : Bool) => P (some b0)) (snd w) b
+  | inr u => fst w
+  end

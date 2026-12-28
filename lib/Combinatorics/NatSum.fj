@@ -1,0 +1,108 @@
+-- Origin: written for Feijoa. Finite sums of natural numbers over `0, ..., n - 1`. Quince's sums
+-- (`Combinatorics/FiniteSum.v`, and `Hierarchy.RangeSum` here) are over a group or a ring, which the
+-- natural numbers are not.
+
+module Combinatorics.NatSum
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+def nat_sum (n : Nat) (f : Nat -> Nat) : Nat :=
+  match n with
+  | zero => 0
+  | succ k => add (f k) (nat_sum k f)
+  end
+
+theorem nat_sum_leq (f g : Nat -> Nat) (n : Nat) : (Pi (i : Nat) -> lt i n -> leq (f i) (g i)) ->
+    leq (nat_sum n f) (nat_sum n g) :=
+  match n with
+  | zero => fun h => tt
+  | succ k => fun h =>
+      leq_add_mono (f k) (g k) (nat_sum k f) (nat_sum k g) (h k (leq_refl k))
+        (nat_sum_leq f g k (fun i l => h i (leq_succ_r (succ i) k l)))
+  end
+
+-- If one term drops by `d` and no other rises, the sum drops by `d`.
+theorem nat_sum_drop (f g : Nat -> Nat) (d i : Nat) (hi : leq (add d (f i)) (g i)) (n : Nat) :
+    lt i n -> (Pi (j : Nat) -> lt j n -> leq (f j) (g j)) ->
+    leq (add d (nat_sum n f)) (nat_sum n g) :=
+  match n with
+  | zero => fun l h => emptyRec _ l
+  | succ k => fun l h =>
+      let below : Pi (j : Nat) -> lt j k -> leq (f j) (g j) := fun j m => h j (leq_succ_r (succ j) k m) in
+      match leq_lt_or_eq i k l with
+      | inl m =>
+          transport (fun (x : Nat) => leq x (add (g k) (nat_sum k g))) (nat_add_swap (f k) d (nat_sum k f))
+            (leq_add_mono (f k) (g k) (add d (nat_sum k f)) (nat_sum k g) (h k (leq_refl k))
+              (nat_sum_drop f g d i hi k m below))
+      | inr e =>
+          transport (fun (x : Nat) => leq x (add (g k) (nat_sum k g))) (nat_add_assoc d (f k) (nat_sum k f))
+            (leq_add_mono (add d (f k)) (g k) (nat_sum k f) (nat_sum k g)
+              (transport (fun (x : Nat) => leq (add d (f x)) (g x)) e hi)
+              (nat_sum_leq f g k below))
+      end
+  end
+
+theorem nat_sum_term (f : Nat -> Nat) (i n : Nat) (l : lt i n) : leq (f i) (nat_sum n f) :=
+  leq_trans (f i) (add (f i) (nat_sum n (fun (j : Nat) => 0))) (nat_sum n f)
+    (leq_add_r (f i) (nat_sum n (fun (j : Nat) => 0)))
+    (nat_sum_drop (fun (j : Nat) => 0) f (f i) i
+      (transport (fun (x : Nat) => leq x (f i)) (sym (nat_add_zero_r (f i))) (leq_refl (f i)))
+      n l (fun j m => tt))
+
+theorem nat_add_interchange (a b c d : Nat) : add (add a b) (add c d) = add (add a c) (add b d) :=
+  trans (nat_add_assoc a b (add c d))
+    (trans (ap (fun (x : Nat) => add a x) (nat_add_swap b c d)) (sym (nat_add_assoc a c (add b d))))
+
+theorem nat_sum_add (f g : Nat -> Nat) (n : Nat) :
+    nat_sum n (fun (i : Nat) => add (f i) (g i)) = add (nat_sum n f) (nat_sum n g) :=
+  match n with
+  | zero => <i> 0
+  | succ k =>
+      trans (ap (fun (x : Nat) => add (add (f k) (g k)) x) (nat_sum_add f g k))
+        (nat_add_interchange (f k) (g k) (nat_sum k f) (nat_sum k g))
+  end
+
+theorem nat_sum_mul_r (f : Nat -> Nat) (c n : Nat) :
+    nat_sum n (fun (i : Nat) => mul (f i) c) = mul (nat_sum n f) c :=
+  match n with
+  | zero => <i> 0
+  | succ k =>
+      trans (ap (fun (x : Nat) => add (mul (f k) c) x) (nat_sum_mul_r f c k))
+        (sym (nat_dist_r (f k) (nat_sum k f) c))
+  end
+
+theorem nat_sum_const (c n : Nat) : nat_sum n (fun (i : Nat) => c) = mul n c :=
+  match n with
+  | zero => <i> 0
+  | succ k => ap (fun (x : Nat) => add c x) (nat_sum_const c k)
+  end
+
+-- `0 + 1 + ... + (n - 1)`, twice of which is `n * (n - 1)`.
+def triangle (n : Nat) : Nat := nat_sum n (fun (i : Nat) => i)
+
+theorem triangle_leq (n : Nat) : Pi (m : Nat) -> leq n m -> leq (triangle n) (triangle m) :=
+  match n with
+  | zero => fun m l => tt
+  | succ k => fun m =>
+      match m with
+      | zero => fun l => emptyRec _ l
+      | succ j => fun l => leq_add_mono k j (triangle k) (triangle j) l (triangle_leq k j l)
+      end
+  end
+
+theorem triangle_step (k : Nat) : add (mul k 2) (mul k (pred k)) = mul (succ k) k :=
+  match k with
+  | zero => <i> 0
+  | succ j =>
+      -- `k * 2 + k * j = k * (2 + j) = k + k * k` for `k = j + 1`
+      trans (sym (nat_dist_l (succ j) 2 j)) (nat_mul_succ_r (succ j) (succ j))
+  end
+
+theorem triangle_double (n : Nat) : mul (triangle n) 2 = mul n (pred n) :=
+  match n with
+  | zero => <i> 0
+  | succ k =>
+      trans (nat_dist_r k (triangle k) 2)
+        (trans (ap (fun (x : Nat) => add (mul k 2) x) (triangle_double k)) (triangle_step k))
+  end

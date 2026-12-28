@@ -1,0 +1,50 @@
+-- The results in one place, for the rules `repaired one_turn` of Model.fj. README.md explains them.
+
+module ReviewProtocol.Protocol
+
+import Foundations.Prelude
+import Foundations.Naturals
+import ReviewProtocol.Model
+import ReviewProtocol.Steps
+import ReviewProtocol.Reviews
+import ReviewProtocol.Progress
+import Temporal.LeadsTo
+import Temporal.Fairness
+
+-- `x` is a run of the protocol from the start.
+def Run (r : Rules) (c : Setup) (x : Nat -> State) : U 0 := is_run (next r c) x * (x 0 = start c)
+
+theorem live_repaired (one_turn : Bool) : Live (repaired one_turn) := Live_mk (<i> true) (<i> true) (<i> false)
+
+-- 1. Nothing lands without both approvals on its latest commit.
+theorem nothing_lands_unread (one_turn : Bool) (c : Setup) (x : Nat -> State) (h : Run (repaired one_turn) c x)
+    (n j : Nat) (hj : ((x n).prs j).landed = true) : both_approved ((x n).prs j) = true :=
+  keeps_run (repaired one_turn) c Reviewed (keeps_reviewed (repaired one_turn) c (<i> false)) x (fst h)
+    (transport Reviewed (sym (snd h)) (fun k e => emptyRec _ (true_ne_false (sym e)))) n j hj
+
+-- 2. If the reviewers and all authors keep working, everything lands.
+theorem all_land (one_turn : Bool) (c : Setup) (ac : Acyclic c) (x : Nat -> State) (h : Run (repaired one_turn) c x)
+    (fair : fair_run (next (repaired one_turn) c) (Helps (fun (j : Nat) => true)) x) :
+    eventually (always (fun (n : Nat) => AllLanded c (fun (j : Nat) => true) (x n))) 0 :=
+  everything_lands (repaired one_turn) c (live_repaired one_turn) ac (fun (j : Nat) => true)
+    (fun i j hi hj w d => <k> true) x (fst h) (snd h) fair
+
+-- 3. If only the authors in `W` keep working, all of `W` lands, provided that `W` contains everything that
+-- it depends on.
+theorem some_land (one_turn : Bool) (c : Setup) (ac : Acyclic c) (W : Nat -> Bool) (cl : Closed c W)
+    (x : Nat -> State) (h : Run (repaired one_turn) c x)
+    (fair : fair_run (next (repaired one_turn) c) (Helps W) x) :
+    eventually (always (fun (n : Nat) => AllLanded c W (x n))) 0 :=
+  everything_lands (repaired one_turn) c (live_repaired one_turn) ac W cl x (fst h) (snd h) fair
+
+-- 4. If authors see each other's turns, `N` pull requests cost at most `4 * (N + R) - 2` reviews, where `R`
+-- counts the refusals and the optional updates.
+theorem linear_reviews (c : Setup) (hs : Symmetric c) (hn : lt 0 c.count) (x : Nat -> State)
+    (h : Run (repaired true) c x) (n : Nat) :
+    leq (add 2 (x n).reviews) (mul (add c.count (total_extra c)) 4) :=
+  reviews_linear (repaired true) c (<i> true) (<i> true) hs hn x (fst h) (snd h) n
+
+-- 5. If they do not always see them, at most `2 * (N + R) + N * (N - 1)`.
+theorem quadratic_reviews (c : Setup) (x : Nat -> State) (h : Run (repaired false) c x) (n : Nat) :
+    leq (x n).reviews (add (mul (add c.count (total_extra c)) 2) (mul c.count (pred c.count))) :=
+  reviews_quadratic (repaired false) c x (fst h) (snd h) n
