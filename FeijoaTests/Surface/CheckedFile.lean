@@ -1,8 +1,5 @@
 import FeijoaTests.Surface.Base
-import Feijoa.CLI.ObjectFiles
-import Feijoa.Frontend.ObjectFile.Checked
-import Feijoa.Frontend.Resolve.Link.Separate
-import Feijoa.Frontend.Resolve.Link.SeparateMatcher
+import Feijoa.CLI.CheckModule
 
 /-! # Checked Interfaces and Check Records
 
@@ -87,7 +84,8 @@ private def fileWith (ty : Ty 0 0) (kind : DeclKind) : CheckedFile where
     decls := f.checked.decls.map ({ · with kind }) } }).isSome
 
 private def record : CheckRecord :=
-  { name := [nm 0, nm 1], written := ⟨#[1, 200]⟩, read := [([nm 2], ⟨#[3]⟩), ([nm 3], .empty)] }
+  { name := [nm 0, nm 1], fuel := 300, interface := ⟨#[7]⟩, imports := [([nm 2], ⟨#[8, 9]⟩)]
+    written := ⟨#[1, 200]⟩, read := [([nm 2], ⟨#[3]⟩), ([nm 3], .empty)] }
 #guard (encodeRecord record).isSome
 
 /-! ## What is refused -/
@@ -140,40 +138,20 @@ private def lamOver (op : Nat) : Put Nat := do
 
 /-! ## Checking modules over the files of their imports -/
 
-/-- The files of the modules that `need` reaches, each before those that it imports. `files` has the
-    last module first. -/
-private def reached : List ModName → List CheckedFile → List CheckedFile
-  | _, [] => []
-  | need, f :: fs =>
-      if need.contains f.checked.name then f :: reached (need ++ f.imports) fs else reached need fs
-
-/-- Check the module with source `src` over the files of its imports, and give its own. The core is
-    `core`, made by the elaborator. -/
-private def checkAlone (files : List CheckedFile) (src : String) (core : CoreModule) :
-    Option ByteArray := do
-  let m ← (parseSurfaceChars src.toList).toOption
-  let imports := m.imports.map Prod.snd
-  let used := reached imports files
-  guard (coversImports imports (used.map (·.matcher)))
-  let view ← viewOf (used.reverse.map (·.checked))
-  let state ← (checkModDecls 128 core.name (core.imports.map Prod.snd) view core.decls).toOption
-  let known := entriesOf (used.map (·.matcher))
-  let env ← (checkSurfaceModMatches 128 known m core).toOption
-  let own := matchInterfaceOf m known.length env
-  encodeChecked {
-    checked := interfaceOf m.name view.sig.len state, imports := own.imports, entries := own.entries }
-
-/-- The checked interface files of the modules `srcs`, each made from the files before it. The last
-    comes first. -/
-private def filesOf (srcs : List String) : Option (List ByteArray) := do
+/-- What `feijoa check-module` writes for the modules `srcs`, each checked over the files of those
+    before it. The last comes first. `order` rearranges the files that each check is given. -/
+private def filesOf (srcs : List String)
+    (order : List (CheckedFile × ByteArray) → List (CheckedFile × ByteArray) := id) :
+    Option (List ModuleFiles) := do
   let mut interfaces : List (Interface × ByteArray) := []
-  let mut files : List ByteArray := []
+  let mut files : List ModuleFiles := []
   for src in srcs do
     let (i, c) ← (objectFiles 128 interfaces src.toList).toOption
     interfaces := (← (decodeInterface i).toOption, sha256 i) :: interfaces
     let core ← (decodeCore c).toOption
-    let read ← files.mapM fun b => (decodeChecked b).toOption
-    files := (← checkAlone read src core.module) :: files
+    let read ← files.mapM fun f =>
+      return (← (decodeChecked f.checked).toOption, sha256 f.checked)
+    files := (← (checkModule 128 src.toList core (order read)).toOption) :: files
   return files
 
 private def base (proof : String) : String :=
@@ -189,8 +167,11 @@ private def client : String :=
     def k {A : U 0} (p : Pointed A) : A := get p\n\
     theorem rests : Nat := idf two\n"
 
-private def made (proof : String) : List ByteArray :=
-  (filesOf [base proof, "module Unrelated\ndef two : Bool := true\n", middle, client]).getD []
+private def all (proof : String) : List String :=
+  [base proof, "module Unrelated\ndef two : Bool := true\n", middle, client]
+
+private def written (proof : String) : List ModuleFiles := (filesOf (all proof)).getD []
+private def made (proof : String) : List ByteArray := (written proof).map (·.checked)
 
 #guard (made "succ zero").length == 4
 -- A file has the axioms behind each declaration, and no proof.
@@ -203,6 +184,16 @@ private def axiomsOf (files : List ByteArray) (x : String) : Option (List (ModNa
 -- Another proof leaves every file as it was, unless it rests on other axioms.
 #guard made "succ zero" == made "succ (succ zero)"
 #guard (made "succ zero").getLast? != (made "ax").getLast?
+-- The files do not depend on the order in which a check is given those of the imports.
+#guard ((filesOf (all "ax") List.reverse).getD []).map (fun f => (f.checked, f.record)) ==
+  (written "ax").map fun f => (f.checked, f.record)
+-- A record names what the check read, the last import first, without the unrelated module, and holds
+-- the digests of the files that were written.
+#guard ((written "ax").head?.bind fun f => (decodeRecord f.record).toOption).map (·.read) ==
+  some [(pathToModName "Middle", sha256 ((made "ax")[1]?.getD .empty)),
+    (pathToModName "Base", sha256 ((made "ax")[3]?.getD .empty))]
+#guard (written "ax").all fun f =>
+  (decodeRecord f.record).toOption.map (·.written) == some (sha256 f.checked)
 -- A proof that the kernel or the matcher refuses gives no file.
 #guard (filesOf [base "true"]).isNone
 

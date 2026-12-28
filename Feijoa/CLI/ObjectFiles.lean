@@ -17,23 +17,27 @@ namespace Feijoa.CLI
 open Feijoa.Frontend
 open Feijoa.Frontend.ObjectFile
 
-private def ioError (msg : String) : Diagnostic :=
+def ioError (msg : String) : Diagnostic :=
   { severity := .error, stage := .cli, code := "IO_ERROR", message := msg, kind := .io }
 
-private def usageError (msg : String) : Diagnostic :=
+def usageError (msg : String) : Diagnostic :=
   { ioError msg with code := "USAGE_ERROR" }
 
-private def importError (code : String) (mod : ModName) (msg : String) : Diagnostic :=
+def importError (code : String) (mod : ModName) (msg : String) : Diagnostic :=
   { severity := .error, stage := .imports, code, moduleName := some (modNameToString mod),
     message := msg }
+
+/-- `kind` says which files the command was given. -/
+def diagnosticOfImportErr (kind : String) : ImportErr → Diagnostic
+  | .missing m i => importError "MISSING_INTERFACE" m
+      s!"there is no {kind} file for its import '{modNameToString i}'; pass one for every module that is imported, directly or not"
+  | .twice m => importError "DUPLICATE_OBJECT_FILE" m s!"two {kind} files hold this module"
+  | .cycle m => importError "IMPORT_CYCLE" m "this module imports itself, directly or through others"
 
 def diagnosticOfElabErr : ElabErr → Diagnostic
   | .parse e => diagnosticOfFrontErr e
   | .elab e => diagnosticOfSurfaceElabErr e
-  | .noInterface m i => importError "MISSING_INTERFACE" m
-      s!"there is no interface file for its import '{modNameToString i}'; pass one for every module that is imported, directly or not"
-  | .twoInterfaces m => importError "DUPLICATE_OBJECT_FILE" m "two interface files hold this module"
-  | .cycle m => importError "IMPORT_CYCLE" m "this module imports itself, directly or through others"
+  | .imports e => diagnosticOfImportErr "interface" e
 
 def diagnosticOfCoreCheckErr : CoreCheckErr → Diagnostic
   | .front e => diagnosticOfSurfaceFrontErr e
@@ -45,13 +49,13 @@ def diagnosticOfCoreCheckErr : CoreCheckErr → Diagnostic
       s!"its core file was made against another version of the interface of '{modNameToString i}'; run feijoa elaborate on this module again"
 
 /-- Run `act`. If it fails, the diagnostic says what was attempted. -/
-private def orIOError {α : Type} (attempt : String) (act : IO α) : ExceptT Diagnostic IO α := do
+def orIOError {α : Type} (attempt : String) (act : IO α) : ExceptT Diagnostic IO α := do
   match ← act.toBaseIO with
   | .ok x => return x
   | .error e => throw (ioError s!"failed to {attempt}: {e}")
 
 /-- Read an object file with `decode`. -/
-private def readObjectFile {α : Type} (decode : ByteArray → Except ReadErr α)
+def readObjectFile {α : Type} (decode : ByteArray → Except ReadErr α)
     (path : System.FilePath) : ExceptT Diagnostic IO α := do
   let bytes ← orIOError s!"read '{path}'" (IO.FS.readBinFile path)
   match decode bytes with
@@ -77,7 +81,7 @@ private def resolvedPath (path : System.FilePath) : IO System.FilePath := do
 
 /-- Write files under temporary names and then rename them, so that no reader sees half a file. If
     anything fails, none of them is left. No output may replace one of the files in `inputs`. -/
-private def writeObjectFiles (inputs : List System.FilePath)
+def writeObjectFiles (inputs : List System.FilePath)
     (files : List (System.FilePath × ByteArray)) : ExceptT Diagnostic IO Unit := do
   let pid ← IO.Process.getPID
   let mut read : List System.FilePath := []
@@ -89,7 +93,7 @@ private def writeObjectFiles (inputs : List System.FilePath)
   for (path, _) in files do
     let r ← orIOError s!"write '{path}'" (resolvedPath path)
     if resolved.contains r then
-      throw (usageError "--write-interface and --write-core name the same file")
+      throw (usageError "two outputs name the same file")
     -- An output that is a link to an input is refused too.
     let target := (← (IO.FS.realPath path).toBaseIO).toOption.getD r
     if read.contains r || read.contains target then

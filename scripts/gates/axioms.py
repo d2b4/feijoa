@@ -303,6 +303,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.SeparateMatches.joins",
     "Feijoa.Frontend.ObjectFile.decodeChecked_encodeChecked",
     "Feijoa.Frontend.ObjectFile.decodeRecord_encodeRecord",
+    "Feijoa.CLI.checkModule_sound",
     # Surface front end (ADR-15) & Hint-Assisted Checking
     "Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound",
     "Feijoa.Frontend.Surface.checkSurfaceModMatches_sound",
@@ -446,6 +447,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
 PRODUCTION_ENTRY_THEOREMS = {
     "checkSurfaceFiles": "Feijoa.CLI.checkSurfaceFiles_sound",
     "checkFilesFromCore": "Feijoa.CLI.checkFilesFromCore_sound",
+    # `feijoa check-module` exits 0 on one module, whose imports it does not check.
+    "checkModule": "Feijoa.CLI.checkModule_sound",
     "extractSurfaceFromFiles": "Feijoa.CLI.extractSurfaceFromFiles_sound",
     # `feijoa extract --run` (issue #216) prints this function's result with exit 0.
     "runExtracted": "Feijoa.CLI.runExtracted_ok",
@@ -458,7 +461,7 @@ NON_ACCEPTING_ENTRY_POINTS = {"inspectSurfaceFileGoals"}
 # spelling of the call escapes the rule.
 HINTED_CHECKER_RE = re.compile(r'[A-Za-z0-9_.]*WithHints[A-Za-z0-9_]*')
 ENTRY_POINT_RE = re.compile(
-    r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*|(?:run|eval)Extracted[A-Za-z0-9]*)\b'
+    r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*|checkModule|(?:run|eval)Extracted[A-Za-z0-9]*)\b'
 )
 
 # Every LSP server/IO checking or dispatch entry point in `Feijoa/LSP/{Server,IO}.lean`, mapped to

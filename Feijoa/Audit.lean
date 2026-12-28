@@ -2522,7 +2522,7 @@ example (need : List Feijoa.Frontend.ModName) (F : Feijoa.Frontend.Surface.Match
 #print axioms Feijoa.Frontend.Surface.MatchJoins.sound
 #print axioms Feijoa.Frontend.Surface.SeparateMatches.joins
 
-/-! The files of separate checks read back as they were written. Nothing writes them yet. -/
+/-! The files of separate checks read back as they were written. -/
 
 example : ∀ {f : Feijoa.Frontend.ObjectFile.CheckedFile} {b : ByteArray},
     Feijoa.Frontend.ObjectFile.encodeChecked f = some b →
@@ -3099,7 +3099,59 @@ example {files : Feijoa.Frontend.ModName → Option (List Char)}
       ∀ i ∈ f.imports, (core i.1).map (·.interface) = some i.2 :=
   Iff.rfl
 
+-- `feijoa check-module`: what an accepted run on one module establishes. It says nothing of the
+-- module's imports. `ModuleChecked` has the steps that `SeparateChecks` and `SeparateMatches` are
+-- made of.
+example :
+    ∀ {fuel : Nat} {cs : List Char} {core : Feijoa.Frontend.ObjectFile.CoreFile}
+      {supplied : List (Feijoa.Frontend.ObjectFile.CheckedFile × ByteArray)}
+      {files : Feijoa.CLI.ModuleFiles},
+      Feijoa.CLI.checkModule fuel cs core supplied = .ok files →
+      ∃ (m : Feijoa.Frontend.Surface.SurfaceModule)
+        (used : List (Feijoa.Frontend.ObjectFile.CheckedFile × ByteArray))
+        (f : Feijoa.Frontend.ObjectFile.CheckedFile),
+        Feijoa.Frontend.Surface.parseSurfaceChars cs = .ok m ∧
+        core.source = Feijoa.CLI.sourceDigest cs ∧
+        (∀ u ∈ used, u ∈ supplied) ∧
+        Feijoa.Frontend.ObjectFile.ModuleChecked fuel m core.module (used.map Prod.fst) f ∧
+        Feijoa.Frontend.ObjectFile.decodeChecked files.checked = .ok f ∧
+        Feijoa.Frontend.ObjectFile.decodeRecord files.record = .ok
+          { name := m.name, fuel, interface := core.interface, imports := core.imports
+            written := Feijoa.CLI.sha256 files.checked
+            read := used.map fun u => (u.1.checked.name, u.2) } :=
+  @Feijoa.CLI.checkModule_sound
+
+example {fuel : Nat} {m : Feijoa.Frontend.Surface.SurfaceModule} {c : Feijoa.Frontend.CoreModule}
+    {used : List Feijoa.Frontend.ObjectFile.CheckedFile} {f : Feijoa.Frontend.ObjectFile.CheckedFile} :
+    Feijoa.Frontend.ObjectFile.ModuleChecked fuel m c used f ↔
+      c.name = m.name ∧ c.imports = m.imports ∧
+      Feijoa.Frontend.Surface.coversImports (m.imports.map Prod.snd) (used.map (·.matcher)) = true ∧
+      (∃ env,
+        Feijoa.Frontend.Surface.checkSurfaceModMatches (fuel + 512)
+          (Feijoa.Frontend.Surface.entriesOf (used.map (·.matcher))) m c = .ok env ∧
+        f.matcher = Feijoa.Frontend.Surface.matchInterfaceOf m
+          (Feijoa.Frontend.Surface.entriesOf (used.map (·.matcher))).length env) ∧
+      ∃ view state,
+        Feijoa.Frontend.viewOf (used.reverse.map (·.checked)) = some view ∧
+        Feijoa.Frontend.checkModDecls fuel c.name (c.imports.map Prod.snd) view c.decls = .ok state ∧
+        f.checked = Feijoa.Frontend.interfaceOf c.name view.sig.len state :=
+  ⟨fun h => ⟨h.name, h.imports, h.covers, h.matcher, h.kernel⟩,
+   fun ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, h4, h5⟩⟩
+
+example (f : Feijoa.Frontend.ObjectFile.CheckedFile) :
+    f.matcher = { name := f.checked.name, imports := f.imports, entries := f.entries } := rfl
+
+example (Fs : List Feijoa.Frontend.Surface.MatchInterface) :
+    Feijoa.Frontend.Surface.entriesOf Fs = Fs.flatMap (·.entries) := rfl
+
+example (m : Feijoa.Frontend.Surface.SurfaceModule) (n : Nat)
+    (env : Feijoa.Frontend.Surface.SurfaceMetaEnv) :
+    Feijoa.Frontend.Surface.matchInterfaceOf m n env =
+      { name := m.name, imports := m.imports.map Prod.snd, entries := env.take (env.length - n) } :=
+  rfl
+
 #print axioms Feijoa.CLI.checkSurfaceFiles_sound
+#print axioms Feijoa.CLI.checkModule_sound
 #print axioms Feijoa.CLI.checkFilesFromCore_sound
 #print axioms Feijoa.CLI.checkFilesFromCore_agrees
 #print axioms Feijoa.CLI.extractSurfaceFromFiles_sound
