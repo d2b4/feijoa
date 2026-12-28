@@ -123,7 +123,7 @@ A tool cannot see the difference. Of the 202 commits on `main` from 2026-12-01 t
 
 The first needs only a script and some computer time.
 
-## Questions for the owner
+## Questions
 
 - **May an agent's judgment count** as the review of a changed statement? *Answered on 2026-12-27:* yes, if the agent is given [approved guidelines](statement-changes.md#an-agents-review-counts-only-with-approved-guidelines).
-- **Is a record of who accepted each statement worth having in itself?** If so, alternative 4 is the goal and the report a step towards it.
+- **Is a record of who accepted each statement worth having in itself?** If so, alternative 4 is the goal and the report a step towards it. No rule reserves this for the owner, so an agent settles it together with the choice, after the first measurement.
