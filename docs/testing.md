@@ -106,20 +106,37 @@ Measured on 2026-12-27 (2 cores, 7.6 GB, GitHub's job times), before `[#414]` in
 
 ### When to run `verify.yml` on a pull request
 
-**Run `verify.yml` last, once every review that the pull request needs has approved its latest commit.** Except under the [temporary rule below](#merging-while-github-cant-run-checks), a merge needs a pass on the exact commit, so a later commit makes an earlier run useless. On 2026-12-27, 24 of the 48 runs that started were overtaken that way: 15 were cancelled, and 9 passed on a commit that was then replaced. They took 237 of the 564 minutes spent on `verify.yml` that day, counted from GitHub's job times with each job rounded up to a whole minute.
+**Run `verify.yml` last, once every review that the pull request needs covers its latest commit.** Except under the [temporary rule below](#merging-while-github-cant-run-checks), a merge needs a pass on the exact commit, so a later commit makes an earlier run useless. On 2026-12-27, 24 of the 48 runs that started were overtaken that way: 15 were cancelled, and 9 passed on a commit that was then replaced. They took 237 of the 564 minutes spent on `verify.yml` that day, counted from GitHub's job times with each job rounded up to a whole minute.
 
 1. **Before the reviews,** test on your own machine with the commands above.
 2. **Reviewers approve without waiting for the run.** A review says what the reviewer checked. If a reviewer holds the approval until `verify.yml` passes, the author has to start the run too early. The merge still needs both the approvals and the pass, except under the temporary rule below.
-3. **Merge `main` into the branch only to resolve a conflict, or once the reviews have approved and the change needs something newer from `main`.** The merge is a new commit. The reviews must approve it like any other, and only then does the run start.
+3. **Merge `main` into the branch only after the reviews have approved,** and only if there is a conflict or the change needs something newer from `main`. The merge is a new commit. The run starts once the reviews have approved it too, or their approvals [carry over](#when-an-approval-carries-over).
 4. **If the run fails,** push the fix, get the reviews that the new commit needs, and run it again.
 
 **The exception:** run it earlier when GitHub's machine is what you need to test, as for a change to a workflow or to how CI reads the cache. Say so in the pull request.
 
 **The cost of this order** is that a failure which only `verify.yml` finds shows up after the reviews, and its fix may need another review. None of those 48 runs failed. Change the order if failures become so frequent that the repeated reviews cost more than the runs it saves.
 
+### When an approval carries over
+
+Each merge can put every other open pull request in conflict. If each of those conflicts needed new reviews, ten pull requests could cost about a hundred. So an approval covers the commit that the review names, and it also covers a later commit that only merges `main`, if both of these hold:
+
+- A script finds that the author wrote nothing in the merge. It is `approval_carries.py` in Danblick, and it has to answer `clean` or `kept`.
+- Nothing that landed on `main` since the approval could change the reviewer's decision. The author judges this and gives the reason in a comment on the pull request. A reviewer who disagrees says so there, and then the pull request needs a new review.
+
+Otherwise the new commit needs a new review. Danblick's [merge instructions](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/merge-instructions.md#carry-over) give the steps and the comment's text. The owner agreed to this exception on 2026-12-28. Where the rules below speak of the approved commit, they mean the latest one that both approvals cover.
+
+**For [changed statements](../AGENTS.md#changed-statements),** a separate agent's answer carries over with the approval that rests on it. But the approvals do not carry over, and the author asks for new reviews, in each of these cases:
+
+- **The pull request has an entry under "Changed statements",** and the merge brings in a new version of the [guidelines for reviewing them](statement-review-guidelines.md) or a change to a definition that a listed theorem rests on. The theorem may now say something else.
+- **The pull request changes those guidelines.** Both reviewers must have [approved the same final wording](design/statement-changes.md#who-may-change-the-guidelines), and a merge that changes the file gives it a version that neither has named. If the merge leaves the file's version as it was, this case does not apply.
+- **Both the pull request and the merged commits change what [the comparison](#7-compare-statements-with-an-earlier-version) reads:** a `.fj` file, `Feijoa/Frontend/` or code that it imports. The reviewers saw a comparison without the new files or the new front end. The approvals still carry over if the author runs the comparison again on the merge, it lists the same changes as before, and the comment gives its summary.
+
+A review that lists no entry may name an older version of the guidelines than the one on `main`, because it approved no changed statement. This holds only if the newer version does not add to what counts as an entry. If it does, ask for a new review.
+
 ### Merging while GitHub can't run checks
 
-**For now, a pull request merges once both reviewers, Fable and Antigravity, have approved its latest commit, without a pass of `verify.yml`.** Dan decided this on 2026-12-27 because of budget restrictions. GitHub had stopped starting the account's jobs that morning.
+**For now, a pull request merges once both reviewers, Fable and Antigravity, have approved its latest commit, or their approvals [carry over](#when-an-approval-carries-over) to it, without a pass of `verify.yml`.** Dan decided this on 2026-12-27 because of budget restrictions. GitHub had stopped starting the account's jobs that morning.
 
 **What this sets aside.** The specification says that [`verify.yml` decides merges, and that a check which decides a merge must not use a result that a worker wrote](design/specification.md#what-a-passing-merge-check-rests-on). Under this rule a run on an agent's machine takes its place, and only the setting `FEIJOA_CACHE=read` keeps a worker's result out of it. The check from scratch in step 3 is the remedy.
 
