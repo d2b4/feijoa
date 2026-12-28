@@ -80,7 +80,7 @@ These rules apply to a pull request that changes a `.fj` file, the parser, elabo
 **The reviewer** follows the [guidelines for reviewing changed statements](docs/statement-review-guidelines.md) and writes the section that they ask for. An agent's review is enough (owner, 2026-12-27) if:
 - the agent did not write the change,
 - it was given the guidelines word for word, as they are on `main` and not on the pull request's branch,
-- its review names their version, and whoever merges checks that `git rev-parse origin/main:docs/statement-review-guidelines.md` prints the same one, and
+- its review names their version, and whoever merges checks that `git rev-parse origin/main:docs/statement-review-guidelines.md` prints the same one ([one exception](docs/testing.md#when-an-approval-carries-over), for a review that lists no entry), and
 - its review names the pull request's last commit. A later commit needs a new review, unless it only merges `main` and [the approval carries over](docs/testing.md#when-an-approval-carries-over).
 
 For a theorem about Feijoa itself, and for a sentence of the specification or the quality goals that would promise less, a separate agent answers three questions in the guidelines, which say whether it or the owner decides. Whoever merges the pull request copies that agent's line `Decided without asking the owner:` into the message that tells the owner about the merge. [Changing the guidelines](docs/design/statement-changes.md#who-may-change-the-guidelines) takes two approvals of the new wording, and the owner's as well if it sends fewer changes to the owner or changes who decides.

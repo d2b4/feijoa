@@ -119,14 +119,20 @@ Measured on 2026-12-27 (2 cores, 7.6 GB, GitHub's job times), before `[#414]` in
 
 ### When an approval carries over
 
-An approval covers the commit that the review names. It also covers a later commit that only merges `main`, if both of these hold:
+Each merge can put every other open pull request in conflict. If each of those conflicts needed new reviews, ten pull requests could cost about a hundred. So an approval covers the commit that the review names, and it also covers a later commit that only merges `main`, if both of these hold:
 
 - A script finds that the author wrote nothing in the merge. It is `approval_carries.py` in Danblick, and it has to answer `clean` or `kept`.
-- Nothing that landed on `main` since the approval could change the reviewer's decision. The author judges this and gives the reason in a comment on the pull request.
+- Nothing that landed on `main` since the approval could change the reviewer's decision. The author judges this and gives the reason in a comment on the pull request. A reviewer who disagrees says so there, and then the pull request needs a new review.
 
 Otherwise the new commit needs a new review. Danblick's [merge instructions](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/merge-instructions.md#carry-over) give the steps and the comment's text. The owner agreed to this exception on 2026-12-28. Where the rules below speak of the approved commit, they mean the latest one that both approvals cover.
 
-**For [changed statements](../AGENTS.md#changed-statements),** a separate agent's answer carries over with the approval that rests on it. If the merge brings in a new version of the [guidelines for reviewing them](statement-review-guidelines.md), ask for a new review whenever the pull request has an entry under "Changed statements". Whoever merges still checks that the version named in the review is the one on `main`. If the merge brings in a change to a definition that a listed theorem rests on, ask for a new review too, because the theorem may now say something else.
+**For [changed statements](../AGENTS.md#changed-statements),** a separate agent's answer carries over with the approval that rests on it. But the approvals do not carry over, and the author asks for new reviews, in each of these cases:
+
+- **The pull request has an entry under "Changed statements",** and the merge brings in a new version of the [guidelines for reviewing them](statement-review-guidelines.md) or a change to a definition that a listed theorem rests on. The theorem may now say something else.
+- **The pull request changes those guidelines.** Both reviewers must have [approved the same final wording](design/statement-changes.md#who-may-change-the-guidelines), and a merge that changes the file gives it a version that neither has named. If the merge leaves the file's version as it was, this case does not apply.
+- **Both the pull request and the merged commits change what [the comparison](#7-compare-statements-with-an-earlier-version) reads:** a `.fj` file, `Feijoa/Frontend/` or code that it imports. The reviewers saw a comparison without the new files or the new front end. The approvals still carry over if the author runs the comparison again on the merge, it lists the same changes as before, and the comment gives its summary.
+
+A review that lists no entry may name an older version of the guidelines than the one on `main`, because it approved no changed statement. This holds only if the newer version does not add to what counts as an entry. If it does, ask for a new review.
 
 ### Merging while GitHub can't run checks
 
