@@ -7,7 +7,7 @@ import Feijoa.Frontend.Resolve.Link.Interface
 
 A checked interface (`.fjk`) holds what the matcher and the kernel need to know about a module to
 check one that imports it. A check record (`.fjr`) says which checked interfaces a check read, and
-which one it wrote. `docs/design/object-files.md` explains the design. No command writes them yet.
+which one it wrote. `feijoa check-module` writes both. `docs/design/object-files.md` explains the design.
 
 A term of the kernel's syntax belongs to a scope, `d` dimension variables and `n` term variables.
 Each node says its scope first, so the reader can tell that a term fits where it is used.
@@ -34,9 +34,17 @@ def CheckedFile.matcher (f : CheckedFile) : MatchInterface where
   imports := f.imports
   entries := f.entries
 
-/-- What a check record holds. A digest is the SHA-256 of a file. -/
+/-- What a check record holds, for the join to compare with the other modules' records and checked
+    interfaces. A digest is the SHA-256 of a file. -/
 structure CheckRecord where
   name : ModName
+  /-- The bound on recursion that the check ran with (`--fuel`). -/
+  fuel : Nat
+  /-- The digest of the interface file that was written with the module's core file, and those of the
+      interface files that the core was elaborated against. The core file records them. The check of
+      one module cannot compare them, because it reads no other core file. -/
+  interface : ByteArray
+  imports : List (ModName × ByteArray)
   /-- The digest of the checked interface that the check wrote. -/
   written : ByteArray
   /-- The modules whose checked interfaces the check read, in that order, with their digests. -/
@@ -220,12 +228,18 @@ def emitChecked (f : CheckedFile) : Put Unit := do
   emitList f.checked.decls emitIfaceDecl
   emitList f.entries emitEntry
 
-def emitRecord (r : CheckRecord) : Put Unit := do
-  emitModName r.name
-  emitBytes r.written
-  emitList r.read fun (m, digest) => do
+def emitDigests (l : List (ModName × ByteArray)) : Put Unit :=
+  emitList l fun (m, digest) => do
     emitModName m
     emitBytes digest
+
+def emitRecord (r : CheckRecord) : Put Unit := do
+  emitModName r.name
+  emit r.fuel
+  emitBytes r.interface
+  emitDigests r.imports
+  emitBytes r.written
+  emitDigests r.read
 
 /-! ## Reading -/
 
@@ -551,10 +565,15 @@ def getChecked : Get CheckedFile := do
   let decls ← getList getIfaceDecl
   return { checked := { name, refs, decls }, imports, entries := ← getList getEntry }
 
+def getDigests : Get (List (ModName × ByteArray)) := getList (return (← getModName, ← getBytes))
+
 def getRecord : Get CheckRecord := return {
   name := ← getModName
+  fuel := ← getNat
+  interface := ← getBytes
+  imports := ← getDigests
   written := ← getBytes
-  read := ← getList (return (← getModName, ← getBytes)) }
+  read := ← getDigests }
 
 def decodeChecked (b : ByteArray) : Except ReadErr CheckedFile :=
   decode .checked getCheckedNode getChecked b
