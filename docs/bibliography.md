@@ -622,11 +622,29 @@ Swarat Chaudhuri, Andrew Ferraiuolo, Anton Kovsharov, Tej Chajed, Sam Schlesinge
 
 Agents prove a Lean specification of Signal's library, and a separate agent that does not see their work decides each proposed change to the specification by three criteria: necessity, security preservation and minimality. Changes to what is trusted need a person's approval. It is the closest precedent for the same section. Read: every passage on amendments, and supplement S1.3. Stored copy: `sha256:25f3382956919dd5839ed163f739d531f72ff2a8f359b321c9e8a3afe0c1c5a7`.
 
+### Parnas and Clements 1986
+
+David L. Parnas and Paul C. Clements. *A Rational Design Process: How and Why to Fake It.* IEEE Transactions on Software Engineering SE-12(2), pp. 251–257, 1986. [doi:10.1109/TSE.1986.6312940](https://doi.org/10.1109/TSE.1986.6312940) · [authors' version](https://userweb.cs.txstate.edu/~rp31/papers/Fake_it.pdf)
+
+Nobody designs software in a rational order, the authors say, but its documents can be written and kept as if somebody had. They list the documents, the questions that each answers and the common faults. The [guidelines for design documents](design-document-guidelines.md#where-this-comes-from) take from it the aim, the record of rejected alternatives and the duty to correct what a change makes false. Read: all of the 12-page authors' version, not compared with the published one. Stored copy: `sha256:fa32030764533776e1f6dcdaf854bb54dcc277778d94a7c20f3e31cebb102a3d`.
+
+### Nygard 2011
+
+Michael Nygard. *Documenting Architecture Decisions.* Cognitect blog, 15 November 2011. [cognitect.com](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions)
+
+Proposes the architecture decision record: a page or two in the repository for each significant decision, with its context and consequences, kept and marked when a later one supersedes it. The same guidelines use its definition of a significant decision. Read: all of it. Stored copy: `sha256:01bdb22a561924b5eb072b501b530d14157d4a674561dac25cfff3197eb04faf`.
+
+### Ubl 2020
+
+Malte Ubl. *Design Docs at Google.* Industrial Empathy (the author's blog), 6 July 2020. [industrialempathy.com](https://www.industrialempathy.com/posts/design-docs-at-google/)
+
+Describes what design documents at Google contain, and when one is not worth writing: when the solution is not ambiguous, or when the document would be one of those that "are really implementation manuals". The same guidelines take that exemption from it. Read: all of the article, not the comments. Stored copy: `sha256:8f811692813338bb9c7fdbfd55f478e0eb2746749bf1e318149d8856fb690c5f`.
+
 ### Rust RFC process
 
 The Rust project. *Rust RFCs*, the description of the process and the template for a proposal, as of commit `8d54645`, read 2026-12-28. [Process](https://github.com/rust-lang/rfcs/blob/8d5464536b47165c6ddc2d51e5667a482b5c164a/README.md) · [template](https://github.com/rust-lang/rfcs/blob/8d5464536b47165c6ddc2d51e5667a482b5c164a/0000-template.md)
 
-Says which changes to Rust need a design proposal and which do not, and what a proposal contains. The [guidelines for design documents](design-document-guidelines.md#where-this-comes-from) take both lists from it. Read: the process up to "What the process is", the whole template, and the compiler team's [policy](https://github.com/rust-lang/rfcs/blob/8d5464536b47165c6ddc2d51e5667a482b5c164a/compiler_changes.md), which sends internal redesigns to a lighter process. Stored copies: process `sha256:de391941f6451a5189082276864ff437135c611483f62483f07c90b07352fb7d`, template `sha256:88423c4b1ad871fd97ab7a5480ae260984fa5ddcde05e05422f6ca1fc85df50f`.
+Says which changes to Rust need a design proposal and which do not, and what a proposal contains. The same guidelines take both lists from it. Read: the process up to "What the process is", the whole template, and the compiler team's [policy](https://github.com/rust-lang/rfcs/blob/8d5464536b47165c6ddc2d51e5667a482b5c164a/compiler_changes.md), which sends internal redesigns to a lighter process. Stored copies: process `sha256:de391941f6451a5189082276864ff437135c611483f62483f07c90b07352fb7d`, template `sha256:88423c4b1ad871fd97ab7a5480ae260984fa5ddcde05e05422f6ca1fc85df50f`.
 
 ### GHC proposals
 

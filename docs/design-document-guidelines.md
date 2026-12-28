@@ -6,11 +6,12 @@ A **design document** here is a file that says what a part of Feijoa promises, h
 
 ## What we aim for
 
-Somebody who has the documents, and neither the pull requests nor the author, can answer four questions about each part of Feijoa:
+Somebody who has the documents, and neither the pull requests nor the author, can answer five questions about each part of Feijoa:
 
 | Question | Where the answer belongs |
 | --- | --- |
 | What does it promise, and to whom? | The [specification](design/specification.md), with the exact form in the [rule sheet](design/rule-sheet.md), the [grammar](design/surface-grammar.md) or the [compatibility policy](design/compatibility.md) |
+| Which part is responsible, and what does it rest on? | The specification's [components](design/specification.md#components-and-their-promises), and the [layout of the code](organization.md#codebase-layout-and-dependency-direction) |
 | How does it keep the promise? | The part's living specification, such as [kernel.md](design/kernel.md) or [extraction.md](design/extraction.md) |
 | Why this way and not another? | An ADR for a decision, or a design note for a longer comparison |
 | How good must it be, and how do we know that it is? | The [quality goals](design/quality-goals.md) |
@@ -25,11 +26,12 @@ We want every promise and every decision covered, not every file. A module needs
 | Adds, changes or removes syntax, a tactic, or something the elaborator fills in | The grammar if the syntax changes, [elaborator.md](design/elaborator.md), the [guide](guide.md) for authors, and the reasons in an ADR or a design note |
 | Changes the rules or the built-in types | The rule sheet and an ADR. The [owner decides](statement-review-guidelines.md#theorems-about-feijoa-itself) |
 | Changes how the kernel, the matcher, the elaborator, the extractor or the server works, so that its living specification is no longer the whole story | That specification |
+| Adds or removes a part, or moves a responsibility from one part to another | The layout of the code, and the specification if a component changes |
 | Changes a command, an exit code, a JSON field or a file format | The compatibility policy, which also asks for an ADR if the change breaks something, or [object-files.md](design/object-files.md) for the files of a build |
 | Changes the build, or what a passing check shows | bazel/README.md or the [verification gates](organization.md#verification-gates-scriptsverifysh), and the specification if a [guarantee of the build](design/specification.md#what-a-bazel-build-guarantees) changes |
 | Starts a stage of the library | Its entry in [PLAN.md](../PLAN.md), which says why this mathematics comes next. A new convention goes in lib/README.md. A ported file needs only its ledger row |
-| Picks one of several real alternatives, where changing it later would mean redoing work that rests on it | An ADR |
-| Departs from an ADR, or from how the literature does it | A new ADR, or a revision of the old one. [Some ADRs](decisions.md) change only through the owner |
+| Decides something [architecturally significant](bibliography.md#nygard-2011), which means that it affects "the structure, non-functional characteristics, dependencies, interfaces, or construction techniques", where there was a real alternative | An ADR |
+| Departs from an ADR, or from how the literature does it | A new ADR that supersedes the old one, or a revision of it. [Some ADRs](decisions.md) change only through the owner |
 
 Removing something needs the same documents as adding it. A change can match several rows.
 
@@ -39,6 +41,8 @@ Removing something needs the same documents as adding it. A change can match sev
 - a refactoring that changes neither a promise nor a design that a document describes
 - a proof, a test, or a clearer error message
 - a speedup with the same results, unless it brings in an idea that the next person has to know before they can change the code safely
+
+- a choice with no real alternative. A document that only says how the code will be written is not worth its upkeep
 
 They still have to leave the existing documents true.
 
@@ -79,21 +83,22 @@ A missing document is for the author to write, and not a question for the owner.
 
 ## Where this comes from
 
-Comparable projects ask for a design document for some changes and exempt the rest. We follow them where they agree:
+Published advice and the rules of comparable projects agree on most of this, and we follow them where they do:
 
 | Rule | Source |
 | --- | --- |
-| Which changes need a document | [Rust](bibliography.md#rust-rfc-process) asks for one for any change to the language that is not a bug fix, for removing a feature and for large library additions. [GHC](bibliography.md#ghc-proposals) names changes to syntax or semantics, major changes that users can see and major features. |
-| Which need none | Rust exempts a refactoring that "changing shape does not change meaning" describes, and an improvement in a measurable quality such as speed. GHC exempts bug fixes and minor changes. |
-| What it says | The templates of Rust, GHC and [Rocq](bibliography.md#rocq-cep-0) all ask for the motivation, the detailed design, the drawbacks, the alternatives and the unresolved questions. |
-| The document comes no later than the code | Rocq: a proposal "is about the design, and has to happen before code is written", and is "finally used as a reference". |
+| The aim is a set of questions that the documents answer | [Parnas and Clements](bibliography.md#parnas-and-clements-1986) design each document "by stating the questions that it must answer", for the maintainers who come later. Their documents cover requirements, the responsibilities of the modules, their interfaces and their internal design, close to our first three questions. |
+| Which changes need a document | [Rust](bibliography.md#rust-rfc-process) asks for one for any change to the language that is not a bug fix, for removing a feature and for large library additions. [GHC](bibliography.md#ghc-proposals) names changes to syntax or semantics, major changes that users can see and major features. The row on significant decisions is [Nygard's](bibliography.md#nygard-2011), whose format our ADRs resemble. |
+| Which need none | Rust exempts a refactoring that "changing shape does not change meaning" describes, and an improvement in a measurable quality such as speed. GHC exempts bug fixes and minor changes. [Ubl](bibliography.md#ubl-2020) finds little value in a document when the solution is not ambiguous. |
+| What it says | The templates of Rust, GHC and [Rocq](bibliography.md#rocq-cep-0) all ask for the motivation, the detailed design, the drawbacks, the alternatives and the unresolved questions. Parnas and Clements record every alternative that they rejected, with the reason. |
+| The document comes no later than the code | Rocq: a proposal "is about the design, and has to happen before code is written", and is "finally used as a reference". Parnas and Clements count no decision as made until it is in the documents. |
 | Questions for judging the design | GHC asks for feedback on completeness, soundness, alternatives, costs and motivation. |
-| The reviewer checks that documents stay true | [Google's review guide](bibliography.md#google-code-review-guide): check that a change also updates the documentation, consider deleting what describes deleted code, and "if documentation is missing, ask for it". |
+| A change leaves no document false | Parnas and Clements: "If a change is made, all documentation that is invalidated must be changed." [Google's review guide](bibliography.md#google-code-review-guide) has the reviewer check it, and "if documentation is missing, ask for it". |
 
-We depart from them in three ways. A group approves their proposals before the code is written, while here the document may arrive with the code, because the same two reviewers read both. Rust and GHC leave most of the compiler's internals to a lighter process, and we ask for them to be covered, because the next author is usually an agent that has only the repository. "What evidence would change the decision" is Feijoa's own, from its [ADRs](decisions.md).
+We depart from them in three ways. In Rust, GHC and Rocq a group approves a proposal before the code is written, while here the document may arrive with the code, because the same reviewers read both. Rust and GHC leave most of the compiler's internals to a lighter process, and we ask for them to be covered, because the next author is usually an agent that has only the repository. "What evidence would change the decision" is Feijoa's own, from its [ADRs](decisions.md).
 
 **What we tried.** The session that wrote this compared the table with 15 merged pull requests, by looking at which documents each one changed and at parts of the text. It did not review any of them in full. Fourteen had a document in the place that the table names: #502, #505 and #507 update a living specification, #513, #516, #522, #530 and #535 update the design for object files, #514 and #525 follow ADR-29, #523, #528 and #531 have their stage in PLAN.md, and #526 updates `bazel/README.md`. The exception is [#499](https://github.com/d2b4/feijoa/pull/499), which replaced Lake by Bazel as the only build. The [research log](research-log/2026-12-27-lake-removed.md) records the owner's decision and its reason, and no ADR does.
 
-**Who relies on this page.** Danblick's [prompt for reviewing pull requests](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/pull-request-review.md), which Fable and Antigravity follow, sends reviewers here and does not repeat the rules. A pull request that renames this file or the review section "Design documents" needs a matching one in Danblick.
+**Who relies on this page.** Danblick's [prompt for reviewing pull requests](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/pull-request-review.md), which Fable and Antigravity follow, sends reviewers here and does not repeat the rules. So does the [brief](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/templates/pr-reviewer.txt) for the reviewer that Feijoa's runner starts. A pull request that renames this file or the review section "Design documents" needs a matching one in Danblick.
 
-**What we do not know.** We found three more works that bear on this and could not open them from the session that wrote this page: Parnas and Clements's *A Rational Design Process: How and Why to Fake It* (1986), Nygard's *Documenting Architecture Decisions* (2011) and Ubl's *Design Docs at Google*. Nothing above rests on them, and the four questions under [What we aim for](#what-we-aim-for) are our own arrangement of the documents that Feijoa already has. Nobody has reviewed a pull request with these guidelines yet, and none of the sources measures whether such a rule improves the code. Change the table if reviewers ask for documents that nobody uses, or if a decision that nobody can explain gets through.
+**What we do not know.** Nobody has reviewed a pull request with these guidelines yet, and none of the sources measures whether such a rule improves the code. Change the table if reviewers ask for documents that nobody uses, or if a decision that nobody can explain gets through.
