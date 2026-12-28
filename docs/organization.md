@@ -53,7 +53,7 @@ flowchart TD
     Bridge --> Tests
 ```
 
-Note that `Feijoa.Extract` imports only `Feijoa.Rules` (never `Feijoa.Kernel` or `Feijoa.Model`), `Feijoa.Model` is completely isolated from `Kernel`, `Frontend`, `Extract`, `CLI`, and `LSP`, and `Feijoa.Bridge` sits as a top-level leaf strictly above `Model` and `CLI` so the `CLI` and `LSP` *libraries* never import `Feijoa.Model`. Furthermore, executable modules along `Main.lean`'s import spine separate total runtime definitions (`*Defs`) from `Prop` soundness proofs (`*Sound`), while existing module paths re-export both as barrels for `Feijoa.lean` and `Feijoa/Audit.lean`—so `bash scripts/bazel.sh build //:feijoa` compiles neither `Model`, `Bridge`, `Cubical`, `Syntax/SubstLaws`, `Rules/{Judgments,Stability,Inversion}`, nor `Kernel`/`Extract`/`Frontend`/`CLI`/`LSP` soundness proofs (Issue #149).
+Note that `Feijoa.Extract` imports only `Feijoa.Rules` (never `Feijoa.Kernel` or `Feijoa.Model`), `Feijoa.Model` is completely isolated from `Kernel`, `Frontend`, `Extract`, `CLI`, and `LSP`, and `Feijoa.Bridge` sits as a top-level leaf strictly above `Model` and `CLI` so the `CLI` and `LSP` *libraries* never import `Feijoa.Model`. Furthermore, executable modules along `Main.lean`'s import spine separate total runtime definitions (`*Defs`) from `Prop` soundness proofs (`*Sound`), while existing module paths re-export both as barrels for `Feijoa.lean` and `Feijoa/Audit.lean`—so `bash scripts/bazel.sh build //:feijoa-unproved`, the program for trying out a change, compiles neither `Model`, `Bridge`, `Cubical`, `Syntax/SubstLaws`, `Rules/{Judgments,Stability,Inversion}`, nor `Kernel`/`Extract`/`Frontend`/`CLI`/`LSP` soundness proofs (Issue #149). `//:feijoa` is linked from the same modules, but only after Lean has accepted `Feijoa.Audit` and all the proofs that it states ([why](design/specification.md#what-a-bazel-build-guarantees)).
 
 ### Current directory structure
 
@@ -73,7 +73,7 @@ feijoa/
 │   ├── Rules/                 # Cof, CofDec/{Defs,Sound}, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst,CMap}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,QuotReduct,PushoutReduct,Presup}, Link
 │   ├── Kernel/                # Cof/{Defs} (re-exports Rules.CofDec), Outcome, Eval/{Base,Sound,Mono,Lit,LitBase,LitComplete}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check/{Defs,Sound}, Complete
 │   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id,Quot,Pushout}, Interp/{Base,Core,F3,Susp,Trunc,Id,Quot,QuotTy,QuotRec,Pushout,PushoutRec,Main}, Soundness, HitSoundness
-│   ├── Frontend/              # Core language (Span, Lexer, AST, Resolve/{Graph,Elab/{Defs,Sound,Visible},Check/{Defs,Sound},Link/{Elab,Assumptions,Module}}) & Surface/ (AST, Lexer, Section, Struct, Parser, PrettyCore, Validate/{Defs,LvlSound,Sound}, Binding/, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono,HintSound,EmitSound}, Unify, Tactic, Elab, Lower/{Defs,Sound}) & ObjectFile/ (Format, Core, Interface, Elaborate: stored modules, docs/design/object-files.md)
+│   ├── Frontend/              # Core language (Span, Lexer, AST, Resolve/{Graph,Elab/{Defs,Sound,Visible},Check/{Defs,Sound},Link/{Elab,Assumptions,Module,Renumber,Interface,View,FastView,Separate,Matcher,SeparateMatcher}}) & Surface/ (AST, Lexer, Section, Struct, Parser, PrettyCore, Validate/{Defs,LvlSound,Sound}, Binding/, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono,HintSound,EmitSound}, Unify, Tactic, Elab, Lower/{Defs,Sound}) & ObjectFile/ (Format, Core, Interface, Checked, Elaborate: stored modules, docs/design/object-files.md)
 │   ├── Extract/               # Runtime, CoreIR/{Defs,Sound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, ObjectFiles, Extract/{Defs,Sound}
 │   ├── LSP/                   # Protocol/{Defs,Sound}, Goals, Server, IO (+ IO/Sound), BeqSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
@@ -85,17 +85,19 @@ feijoa/
 ├── examples/                  # Checked .fj modules: fully explicit ones (NatAdd..Circle) & surface/ (modules over lib/Foundations: NatList, Hedberg, LoopSpace, Hopf, Suspension, Truncation, UniversePoly, Identity; checked with --root lib)
 ├── lib/                       # Library (Phase 12): Foundations/ (Prelude, Equiv), ports from Quince, Lib.fj root module, LEDGER.md, README.md; never imported by Feijoa/
 ├── scripts/
-│   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
+│   ├── verify.sh              # Every check: git diff --check, then bazel test //...
+│   ├── gates/                 # The gates that are scripts, one Bazel test each (axioms, source_scan, env_audit, documents, syntax, toolchain)
 │   ├── bazel.sh               # Downloads and runs the Bazel that .bazelversion pins
-│   ├── bazel-env.sh           # Sourced by verify.sh and others: builds what they need and says where it is
+│   ├── bazel-env.sh           # Sourced by bench.sh and test-verify-gates.sh: builds what they need and says where it is
 │   ├── verify_lib.py          # Library gate implementation (verify-lib.sh is a thin shim)
 │   ├── verify-lib.sh          # Library gate for lib/ (provenance, ledger review, default check, pilot numbers); self-test runs in Gate [7/7]
-│   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7], [5/7], and [7/7]
+│   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [1/7], [4/7], [5/7], and [7/7]
 │   ├── compare-builds.py      # Corpus verdicts, emitted core and checking time under several builds, first as baseline (#281)
 │   └── bench.sh               # Reproducible checking, LSP, native C, and hot-loop univalence benchmark harness
 ├── tools/
 │   ├── EnvAudit.lean          # Compiled-environment, cost and optional kernel-replay audit (`feijoa-audit`, Issues #28 and #100)
 │   ├── FjCheck.lean           # `feijoa check` that rejects unlisted assumptions, for the Bazel build
+│   ├── FjGoals.lean           # The goal pass agrees with elaboration on one module, for the Bazel build (#414)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
 │   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls
 │   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (3 tools over `feijoa lsp`)
@@ -103,7 +105,7 @@ feijoa/
 │   ├── extraction.sh          # End-to-end CLI, LSP/MCP, --verify, prelude parity, and native C tests
 │   ├── boundaries.sh          # Boundary and parity tests (renaming invariance, verdict parity, roots, LSP framing)
 │   ├── alpha_invariance.py    # Renaming invariance of the default pipeline
-│   ├── goal_parity.py         # `check` and `check --goals` agree on the corpus, with its own negative controls
+│   ├── goal_parity.py         # `check` and `check --goals` agree on the examples; negative controls for it and for tools/FjGoals.lean
 │   └── lsp_*_precedence.py    # LSP open-document and root precedence tests
 └── docs/
     ├── guide.md               # Author-facing handbook: surface syntax, cubical primitives, tactics, LSP/MCP, Foundations.Prelude & extraction
@@ -166,12 +168,12 @@ When starting a session without a specific user task, select the first actionabl
 
 ### Batch lifecycle
 
-1. **Check prerequisites:** Confirm which fragment (`F1`–`F4`) or PoC the batch targets and read the relevant section of `docs/design/` and `docs/decisions.md`.
+1. **Check prerequisites:** Confirm which fragment (`F1`–`F4`) or PoC the batch targets and read the relevant section of `docs/design/` and `docs/decisions.md`. The [guidelines for design documents](design-document-guidelines.md) say whether the batch needs a new document.
 2. **State before proving:** Write the exact Lean data types and theorem signatures first (matching `docs/design/correctness.md` or `docs/design/extraction.md`). Verify statements against the rule sheet before investing effort in proofs.
 3. **Implement and prove with total functions:** No `partial` in verified modules; no `sorry` in merged headline theorems.
 4. **Add negative tests alongside positive tests:** Every new typing check, boundary check, cofibration check, or export guard gets at least one test that must be *rejected*.
 5. **Audit:** Register any new headline theorem in `Feijoa/Audit.lean` and confirm its `#print axioms` output fits the axiom policy (ADR-05).
-6. **Verify and update state:** Run `bash scripts/verify.sh`, update the affected cells in [capability-map.md](capability-map.md), and record empirical findings in a new [research-log entry](research-log/README.md) and a new decision in a new [ADR file](decisions/README.md).
+6. **Verify and update state:** Run `bash scripts/verify.sh`, update the affected cells in [capability-map.md](capability-map.md), and record empirical findings in a new [research-log entry](research-log/README.md) and a decision in a new [ADR file](decisions/README.md) where the [guidelines for design documents](design-document-guidelines.md#which-changes-need-one) ask for one.
 
 ## Proof-of-concept (PoC) lifecycle
 
@@ -189,18 +191,31 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 
 ## Verification gates (`scripts/verify.sh`)
 
-[scripts/verify.sh](../scripts/verify.sh) is the active 7-gate verification command run before every commit on `main`:
+`bazel test //...` runs every gate, and [scripts/verify.sh](../scripts/verify.sh) is that command after a `git diff --check`. Run it before every commit on `main`. Each gate is one or more Bazel tests, so on one machine it runs again only when a file that it reads has changed ([how](../bazel/README.md#the-checks-as-bazel-tests)). [BUILD.bazel](../BUILD.bazel) names those files. The gates keep the numbers that they had as steps of one script:
 
-1. **Toolchain check (`[1/7]`):** Confirm active `lean --version` matches [lean-toolchain](../lean-toolchain).
-2. **Warning-free mainline build (`[2/7]`):** Bazel compiles mainline `Feijoa` and `feijoa` and the cost proofs, with every compiler warning an error. The gate checks that no compilation lacks that option.
+| Gate | Bazel tests | Script |
+| --- | --- | --- |
+| `[1/7]` | `//:toolchain_test` | `scripts/gates/toolchain.sh` |
+| `[2/7]` | `//:warnings_test` | `lean_warnings_test` in `bazel/lean/defs.bzl` |
+| `[3/7]` | `//:unit_tests` | |
+| `[4/7]` | `//:axioms_test` | `scripts/gates/axioms.py` |
+| `[5/7]` | `//:source_scan_test`, `//:env_audit_test`, `//:proof_dependency_test`, `//:cbv_probe_test`, `//:verify_gates_test` | `scripts/gates/source_scan.py`, `scripts/gates/env_audit.sh` with `audit_coverage.py`, `lean_proof_dependency_test` in `bazel/lean/defs.bzl`, `scripts/test-verify-gates.sh` |
+| `[6/7]` | `//:extraction_test`, `//:extraction_library_test`, `//:boundaries_test`, `//:boundaries_library_test` | `tests/extraction.sh`, `tests/boundaries.sh` |
+| `[7/7]` | `//:documents_test`, `//:syntax_test`, `//:library_gate_self_test` | `scripts/gates/documents.py`, `scripts/gates/syntax.sh`, `scripts/verify-lib.sh` |
+
+`bazel test //...` also runs the library gate (`//:library_gate_test`), a full check of every `.fj` module, and the tests of the build itself.
+
+1. **Toolchain check (`[1/7]`):** Confirm that the `lean` of the build is the one named in [lean-toolchain](../lean-toolchain).
+2. **Warning-free mainline build (`[2/7]`):** Bazel compiles every Lean module with every compiler warning an error. The gate checks that no compilation lacks that option.
 3. **Unit and negative tests (`[3/7]`):** `//:unit_tests` executes `FeijoaTests` and `FeijoaTests.Negative`, covering scope/syntax errors, false path boundaries, `F2` cofibrations (`i = 0 ∨ i = 1` rejection) and Kan systems, statement faithfulness, fuel exhaustion, JSON codec rejections, and `LIVE_CUBICAL_OP` / axiom-export rejections.
-4. **Axiom & signature audit (`[4/7]`):** Build and run [Feijoa/Audit.lean](../Feijoa/Audit.lean) and inspect `#print axioms` mechanically:
+4. **Axiom & signature audit (`[4/7]`):** Read what Lean prints when it compiles [Feijoa/Audit.lean](../Feijoa/Audit.lean), the `#print axioms` lines among it:
    - Every claimed headline theorem (`Feijoa/Audit.lean` holds the authoritative live count) appears with *both* an explicit `example : <type> :=` signature pin and a `#print axioms` check, validated against Gate `[4/7]`'s `REQUIRED_THEOREMS` inventory.
    - Zero occurrences of `sorryAx` everywhere, and no axiom outside the allowlist below. An axiom with a `_native` name component, which `native_decide` adds in Lean 4.36, is reported as native evaluation (issue #202).
    - Strictly `[propext, Quot.sound]` on all constructive core theorems; `Classical.choice` is rejected unless the theorem is on the explicit ADR-05 allowlist (the UTF-8 `String` CLI, Bridge and LSP wrappers and the JSON codec theorems listed in `CLASSICAL_BOUNDARY_ALLOWLIST`).
-5. **Source hygiene, DAG scan & gate self-tests (`[5/7]`):** Scan all mainline Lean files (stripping comments and string literals, but keeping the code inside an interpolated string's `{…}`, #36) to forbid `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `native_decide`, `implemented_by`, `extern`, `csimp`, `opaque`, the interpolated-string syntaxes whose string the scan cannot locate (`throwErrorAt`, `trace[…]`, `throwNamedError`, `interpolatedStr`, …), any `import Feijoa.Experiments`, and any inter-layer import edge violating the architecture DAG above (`ALLOWED_LAYER_IMPORTS`), then run [`scripts/test-verify-gates.sh`](../scripts/test-verify-gates.sh) to confirm Gates `[4/7]`, `[5/7]`, and `[7/7]` reject planted violations.
+5. **Source hygiene, DAG scan & gate self-tests (`[5/7]`):** Scan all mainline Lean files (stripping comments and string literals, but keeping the code inside an interpolated string's `{…}`, #36) to forbid `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `native_decide`, `implemented_by`, `extern`, `csimp`, `opaque`, the interpolated-string syntaxes whose string the scan cannot locate (`throwErrorAt`, `trace[…]`, `throwNamedError`, `interpolatedStr`, …), any `import Feijoa.Experiments`, and any inter-layer import edge violating the architecture DAG above (`ALLOWED_LAYER_IMPORTS`), then run [`scripts/test-verify-gates.sh`](../scripts/test-verify-gates.sh) to confirm Gates `[1/7]`, `[4/7]`, `[5/7]`, and `[7/7]` reject planted violations.
    - *Since issue #332:* the imports are read by Lean's own header parser (`lean --deps-json`), so a second import on one line and a `module` file's `public import`, `meta import` and `import all` are checked like any other import.
    - Gate `[5/7]` also checks that `feijoa-audit` loaded `Feijoa`, `Feijoa.Audit`, the main module of every program in `BUILD.bazel` except the tools, and every module under `Feijoa/Cost/`, and that their imports reach every other module under `Feijoa/` except `Feijoa/Experiments/`. So a module that nothing imports, or a new program that is not audited, fails the gate.
+   - Gate `[5/7]` asks Bazel whether the step that links `//:feijoa` still reads `Feijoa.Audit`, and looks for a target that uses `//:feijoa-unproved` ([why](design/specification.md#what-a-bazel-build-guarantees)).
    - *Since issue #202:* `feijoa-audit` rejects any compiled declaration (`Lean.IR`) in an audited module that calls a panicking function: one with a name component that contains `!` or `panic` in any case, or starts with `outOfBounds`. `xs[i]!` compiles to a call to `Array.get!InternalBorrowed`, and `panic!`, `assert!` and `Option.get!` to a `panic` call. A Lean panic prints a message and returns `default` instead of stopping. The compiled code is checked rather than the elaborated terms because types and proofs never run. *Since #332* it is read from the `.ir` file as well, where a Lean 4.36.0 `module` file keeps its compiled bodies (its `.olean` holds only `extern` stubs); the cost audit's IR walk reads the same code. `feijoa-audit` also names an axiom with a `_native` component as native evaluation.
    - *Since issue #100:* `feijoa-audit` also runs a **cost audit** on the compiled environment, skipping proofs.
      - In the closure of the hot substitution and name roots (`FastSubst`, `nameEq`, `modNameEq`), no Feijoa constant may use `Fin.cases`, `Fin.induction`, `decide` or well-founded recursion, nor the `Init` wrappers listed with them in `forbiddenCostConsts` (such as `Fin.lastCases`, and `==` through `instBEqOfDecidableEq`). The closure is not followed into `Init` or `Std`. The compiled code they reach (`Lean.IR`, helpers such as `_redArg` included) must not build closures (`pap`). They may call through a closure (`ap`) only at the one call through a general `DSub` in `FastDSub.applyDim`. Each declaration's number of `ap` nodes is pinned in `strictIrAllow`, so a new call fails the gate, and so does a stale entry. Like the closure, the IR walk stays within Feijoa's modules: call-site specializations compiled into a Feijoa module (`List.find?._at_…`) are inspected, whereas compiled code living in `Init` or `Std` (such as `List.findRev?TR._redArg`) is not.
@@ -211,9 +226,9 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
      - `scripts/test-verify-gates.sh` plants each violation in `FeijoaTests/AuditFixtures.lean` and checks the reason it is rejected.
      - Each command-line argument error of `feijoa-audit` carries a stable code, for example `error[RATCHET_ALLOW_NEEDS_ROOT]: …`, and the self-tests match the code rather than the wording. The errors about the build path (no module `Feijoa` on it, or no `Feijoa/Cost` in that build) keep plain `error:` messages. Each cross-flag rule has a theorem in `tools/EnvAudit.lean` saying that it fires on every configuration that meets its precondition and none of the earlier rules' (#203).
    - *Since `M10.0r`:* Gate `[4/7]` also maps every accepting entry point that `Main.lean` calls to a pinned theorem about that function (`PRODUCTION_ENTRY_THEOREMS`) and checks the headline count stated in the capability map. *Since #138:* it maps every entry point in `Feijoa/LSP/{Server,IO}.lean` the same way (`LSP_ENTRY_THEOREMS`). Gate `[5/7]`'s scanner lexes character literals (a `'"'` literal used to hide the text after it), also bans `+native`, `ofReduceBool`, `trustCompiler`, `lcProof`, `unsafeCast`, `bv_decide` and kernel-skipping options, allows only resource options (`maxHeartbeats`, `maxRecDepth`) in `set_option`, and matches `@[implemented_by|extern|csimp …]` in raw text as a second net. Its self-tests require each planted violation to fail *for its stated reason*.
-6. **CLI & native extraction integration tests (`[6/7]`):** Run [tests/extraction.sh](../tests/extraction.sh) to check all `examples/*.fj` and `examples/surface/*.fj` modules (including `--emit-core` and `--goals`), verify negative CLI diagnostics and exit codes (`1`/`2`/`3`), kernel-check `--verify` emissions (`exported_matches_ir := rfl`), compile standalone zero-import Lean files via `lean -c` and `leanc`, and execute the native binaries on unbounded JSON inputs. Both scripts are Bazel tests, and a pass is reused until one of their inputs changes ([bazel/README.md](../bazel/README.md#running-verifysh-on-a-bazel-build)).
+6. **CLI & native extraction integration tests (`[6/7]`):** Run [tests/extraction.sh](../tests/extraction.sh) to check all `examples/*.fj` and `examples/surface/*.fj` modules (including `--emit-core` and `--goals`), verify negative CLI diagnostics and exit codes (`1`/`2`/`3`), kernel-check `--verify` emissions (`exported_matches_ir := rfl`), compile standalone zero-import Lean files via `lean -c` and `leanc`, and execute the native binaries on unbounded JSON inputs.
    - *Since `M10.0r`:* also runs [tests/boundaries.sh](../tests/boundaries.sh): renaming invariance of the default pipeline (`tests/alpha_invariance.py`), verdict parity between batch check and the agent tools, working-directory independence, LSP frame desynchronization, socket-directory ownership and the `--timeout-ms` budget.
-7. **Diff hygiene, Markdown link/anchor audit & Python syntax (`[7/7]`):** `git diff --check` passes cleanly, all repository Markdown files (`*.md`, `docs/**/*.md`) have zero dead relative links, zero out-of-repo links, and zero broken `#section-anchor` references, and `PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py scripts/*.py` succeeds. It also runs `bash -n` over the shell scripts in `scripts/`, `tests/` and `bazel/` (#187) and the library gate's self-test, `bash scripts/verify-lib.sh --self-test`.
+7. **Diff hygiene, Markdown link/anchor audit & Python syntax (`[7/7]`):** `git diff --check` passes cleanly (in `verify.sh` only, because it compares with the last commit), all repository Markdown files (`*.md`, `docs/**/*.md`) have zero dead relative links, zero out-of-repo links, and zero broken `#section-anchor` references, and `PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py scripts/*.py scripts/gates/*.py` succeeds. It also runs `bash -n` over the shell scripts in `scripts/`, `scripts/gates/`, `tests/` and `bazel/` (#187) and the library gate's self-test, `bash scripts/verify-lib.sh --self-test`.
    - *Since `M10.0r`:* every `docs/experiments/poc*.md` must carry a `- **Replay:**` line naming the commit that holds the spike, or saying it was not retained.
 
 ## Lean 4 & Verification Workflow Preferences (Distilled from Phases 0–5)
@@ -230,5 +245,5 @@ These working practices capture recurring Lean `4.36.0` and verification lessons
 
 Feijoa treats development process notes as **documented rationale and working preferences**, not permanent hard rules. Every preference states the problem it was introduced to prevent so a later session can tell whether the problem still applies—and propose an evidence-backed alternative when a better design emerges:
 
-- **Reversible engineering choices** (internal data structures, tactics, file splitting, diagnostic formatting, PoC designs): decide locally, test with code/measurements, and record the reasoning in a [research-log entry](research-log/README.md) and, for a decision, an [ADR](decisions/README.md).
+- **Reversible engineering choices** (internal data structures, tactics, file splitting, diagnostic formatting, PoC designs): decide locally, test with code/measurements, and record the reasoning in a [research-log entry](research-log/README.md) and in an [ADR](decisions/README.md) where the [guidelines for design documents](design-document-guidelines.md#which-changes-need-one) ask for one.
 - **High-leverage architectural preferences** (v1 scope, checking architecture ADR-03, Lean axiom budget ADR-05, adding Mathlib ADR-12, changing foundational type formers ADR-13, or any other change that [section 4 of the review guidelines](statement-review-guidelines.md#theorems-about-feijoa-itself) sends to the owner): proceed under explicit **working assumptions** during trials to gather empirical data, log trade-offs and alternatives clearly in a [research-log entry](research-log/README.md), and flag major boundary shifts for owner discussion before locking them into mainline `Feijoa/`.

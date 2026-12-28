@@ -33,7 +33,7 @@ def Rabs (lem : ExcludedMiddle.{1}) (x : R) : R :=
   | inr _ => Ropp x
   end
 
--- The case analysis behind every proof below (not in Quince, which destructs the decision).
+-- The case analysis that the proofs below share (not in Quince, which destructs the decision).
 theorem Rabs_case.{p} (lem : ExcludedMiddle.{1}) (P : R -> U p) (x : R)
     (hp : Rle R0 x -> P x) (hn : Rlt x R0 -> P (Ropp x)) : P (Rabs lem x) :=
   match Rle_lt_dec lem R0 x return (d. P (match d return (_. R) with | inl _ => x | inr _ => Ropp x end)) with

@@ -3765,16 +3765,22 @@ def inspectSurfaceDeclsGoals (fuel : Nat) (mod : ModName) (impSpecs : List Surfa
       let (more, globals') ← inspectSurfaceDeclsGoals fuel mod impSpecs (gi :: globals) ds
       .ok (gs ++ more, globals')
 
+/-- The goals of one module, and the block that the goal pass makes of it. `elabSurfaceBlock` is the same
+    step of batch elaboration. -/
+def inspectSurfaceBlockGoals (fuel : Nat) (blocks : List ElabBlock) (m : SurfaceModule) :
+    Except SurfaceElabErr (List DisplayGoal × ElabBlock) := do
+  let impSpecs := m.effectiveImportSpecs
+  let imports := importClosure blocks (m.imports.map Prod.snd)
+  let globals := globalsAt blocks imports
+  checkImportSpecNames m.name globals impSpecs
+  let (gs, globals') ← inspectSurfaceDeclsGoals fuel m.name impSpecs globals m.decls
+  .ok (gs, { name := m.name, imports, globals := globals'.take m.decls.length })
+
 def inspectSurfaceModulesGoalsAux (fuel : Nat) :
     List ElabBlock → List SurfaceModule → Except SurfaceElabErr (List DisplayGoal)
   | _, [] => .ok []
   | blocks, m :: ms => do
-      let impSpecs := m.effectiveImportSpecs
-      let imports := importClosure blocks (m.imports.map Prod.snd)
-      let globals := globalsAt blocks imports
-      checkImportSpecNames m.name globals impSpecs
-      let (gs, globals') ← inspectSurfaceDeclsGoals fuel m.name impSpecs globals m.decls
-      let b : ElabBlock := { name := m.name, imports, globals := globals'.take m.decls.length }
+      let (gs, b) ← inspectSurfaceBlockGoals fuel blocks m
       let rest ← inspectSurfaceModulesGoalsAux fuel (b :: blocks) ms
       .ok (gs ++ rest)
 

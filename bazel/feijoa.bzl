@@ -12,8 +12,23 @@ FjInfo = provider(
         "roots": "The `--root` directories where `feijoa` finds these modules.",
         "src": "The module's own file.",
         "srcs": "The files of the module and of everything it imports.",
+        "times": "For each of the same modules, a file with the processor time that elaborating it took.",
     },
 )
+
+# Runs "$2" and what follows it, stops it after 600 s of processor time, and writes the user and system
+# time that it took, in seconds, to "$1".
+_TIMED = """\
+time=$1
+shift
+ulimit -t 600
+export LC_ALL=C TIMEFORMAT="%U %S"
+{ time "$@" 2>&3; } 3>&2 2> "$time" || {
+  status=$?
+  [ $status -lt 128 ] || echo "stopped by signal $((status - 128)). The limit is 600 s of processor time." >&2
+  exit $status
+}
+"""
 
 def _root_args(ctx, roots):
     args = ctx.actions.args()
@@ -28,17 +43,22 @@ def _fj_module_impl(ctx):
     report = ctx.actions.declare_file(module + ".checked")
     interface = ctx.actions.declare_file(module + ".fji")
     core = ctx.actions.declare_file(module + ".fjo")
+    time = ctx.actions.declare_file(module + ".time")
 
     imported = depset(transitive = [d.interfaces for d in deps])
     args = ctx.actions.args()
-    args.add_all(["elaborate", ctx.file.src])
+    args.add_all([time, ctx.executable._feijoa, "elaborate", ctx.file.src])
     args.add_all(imported, before_each = "--interface")
     args.add_all(["--write-interface", interface, "--write-core", core])
-    ctx.actions.run(
-        executable = ctx.executable._feijoa,
+
+    # The library gate counts the time towards its budget. A slower `feijoa` is another program, so it
+    # elaborates every module again and the times are its own.
+    ctx.actions.run_shell(
+        command = _TIMED,
         arguments = [args],
         inputs = depset([ctx.file.src], transitive = [imported]),
-        outputs = [interface, core],
+        outputs = [interface, core, time],
+        tools = [ctx.executable._feijoa],
         mnemonic = "FeijoaElaborate",
         progress_message = "Elaborating " + module,
     )
@@ -60,8 +80,24 @@ def _fj_module_impl(ctx):
         mnemonic = "FeijoaCheck",
         progress_message = "Checking " + module,
     )
+
+    # `check --goals` agrees with the elaboration above. Building the target runs this too, and nothing
+    # waits for it.
+    goals = ctx.actions.declare_file(module + ".goals")
+    args = ctx.actions.args()
+    args.add_all([goals, ctx.file.src, interface])
+    args.add_all(imported)
+    ctx.actions.run(
+        executable = ctx.executable._goals,
+        arguments = [args],
+        inputs = depset([ctx.file.src, interface], transitive = [imported]),
+        outputs = [goals],
+        mnemonic = "FeijoaGoals",
+        progress_message = "Checking the goal pass on " + module,
+    )
     return [
         DefaultInfo(files = depset([report])),
+        OutputGroupInfo(_validation = depset([goals])),
         FjInfo(
             cores = cores,
             interfaces = depset([interface], transitive = [imported]),
@@ -69,6 +105,7 @@ def _fj_module_impl(ctx):
             roots = roots,
             src = ctx.file.src,
             srcs = srcs,
+            times = depset([time], transitive = [d.times for d in deps]),
         ),
     ]
 
@@ -92,6 +129,7 @@ module that rests on one says so. `fj_modules` declares these targets from the i
         "src": attr.label(allow_single_file = [".fj"], mandatory = True),
         "_check": attr.label(cfg = "target", default = "//:fj-check", executable = True),
         "_feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
+        "_goals": attr.label(cfg = "target", default = "//:fj-goals", executable = True),
     },
 )
 
@@ -179,7 +217,7 @@ exec "{audit}" "$@"
 
 env_audit_test = rule(
     implementation = _env_audit_test_impl,
-    doc = "Runs `feijoa-audit` as gate [5/7] of scripts/verify.sh does.",
+    doc = "Passes when `feijoa-audit` with these `args` accepts `modules`.",
     attrs = {
         "modules": attr.label_list(mandatory = True, providers = [LeanInfo]),
         "_audit": attr.label(cfg = "target", default = "//:feijoa-audit", executable = True),

@@ -389,9 +389,6 @@ def decodeCore (b : ByteArray) : Except ReadErr CoreFile :=
 /-- The bytes of a core file. They are read back before they are returned, so that a mistake in this
     file is an error here and never a wrong core file. -/
 def encodeCore (f : CoreFile) : Option ByteArray := do
-  let b ← encode .core (emitCore f)
-  match decodeCore b with
-  | .ok f' => if f' = f then some b else none
-  | .error _ => none
+  readsBack decodeCore f (← encode .core (emitCore f))
 
 end Feijoa.Frontend.ObjectFile
