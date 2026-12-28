@@ -170,10 +170,9 @@ Which work comes next is chosen by its value to the product ([AGENTS.md](AGENTS.
 
 Where an issue presents reversible design options, the hypothesis rule in [AGENTS.md](AGENTS.md#how-to-read-our-docs-rationale-over-dogma) applies: take the option the evidence supports, record it, and test it.
 
-Questions for the owner, each with the rule that reserves it:
-- whether `analyzeDocument_checkedOk_complete` (#416) may join the `Classical.choice` allowlist (ADR-05);
+Questions that are ready for the owner are issues with the label [`needs-dan`](https://github.com/d2b4/feijoa/issues?q=is%3Aissue+is%3Aopen+label%3Aneeds-dan). Danblick's [Asking Dan for a decision](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/asking/README.md) says how to write, check and post one. These are the owner's too, but nobody has prepared them, and no work waits for them:
 - binder modes in types, #235's option 1, which changes a foundational type former ([organization.md](docs/organization.md#how-preferences-and-decisions-evolve));
-- the library stage after `M12.6`, for which the `M12.4` [report](docs/experiments/m12-4-dedekind-reals.md) recommends the constructive-reals files, and the open scope questions in [specification.md](docs/design/specification.md#open-questions) and [vision.md](docs/vision.md#open-questions);
+- the open questions in [specification.md](docs/design/specification.md#open-questions) and [vision.md](docs/vision.md#open-questions);
 - a repository license (#10), a commitment outside the repository.
 
 Decided rather than asked (2026-12-11): the library gate thresholds and the `OrderTheory` pilot's disposition (#10), and first-order approximation in the unifier (#12) name no reserving rule, so the session that takes each up decides it. The owner decided the kernel-evaluated checks (#54) on 2026-12-16: one kernel-checked witness per pipeline, the rest `#guard` ([testing.md §6](docs/testing.md#6-kernel-checked-tests-and-guard)).
