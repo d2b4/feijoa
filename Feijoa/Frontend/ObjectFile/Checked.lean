@@ -562,13 +562,6 @@ def decodeChecked (b : ByteArray) : Except ReadErr CheckedFile :=
 def decodeRecord (b : ByteArray) : Except ReadErr CheckRecord :=
   decode .record getCheckedNode getRecord b
 
-/-- `b`, if reading it gives `x` back. -/
-def readsBack {α : Type} [DecidableEq α] (read : ByteArray → Except ReadErr α) (x : α)
-    (b : ByteArray) : Option ByteArray :=
-  match read b with
-  | .ok y => if y = x then some b else none
-  | .error _ => none
-
 /-- The bytes of a checked interface. As with a core file, they are read back before they are
     returned. -/
 def encodeChecked (f : CheckedFile) : Option ByteArray := do
@@ -579,18 +572,6 @@ def encodeRecord (r : CheckRecord) : Option ByteArray := do
   readsBack decodeRecord r (← encode .record (emitRecord r))
 
 /-! ## What is written reads back -/
-
-theorem readsBack_ok {α : Type} [DecidableEq α] {read : ByteArray → Except ReadErr α} {x : α}
-    {b b' : ByteArray} (h : readsBack read x b = some b') : read b' = .ok x := by
-  unfold readsBack at h
-  split at h
-  · rename_i y hy
-    split at h
-    · rename_i hyx
-      cases h
-      rw [hy, hyx]
-    · cases h
-  · cases h
 
 /-- **A checked interface reads back as it was written.** -/
 theorem decodeChecked_encodeChecked {f : CheckedFile} {b : ByteArray}

@@ -1,12 +1,13 @@
 import Feijoa.Frontend.ObjectFile.Checked
 import Feijoa.Frontend.Resolve.Link.SeparateMatcher
 import Feijoa.Frontend.Resolve.Link.Separate
+import Feijoa.Frontend.Resolve.Link.FastView
 import Feijoa.Frontend.Surface.Parser
 import Feijoa.CLI.ObjectFiles
 
 /-! Checks every module given on the command line alone, over checked interfaces that it wrote for the
 modules before, and prints the time of each part. A prototype for docs/design/object-files.md; not
-built by Bazel. docs/research-log/2026-12-27-checked-interface-files.md says how to run it. -/
+built by Bazel. docs/research-log/2026-12-27-checked-interface-files.md says how to run it. It used `viewOf` then. -/
 
 open Feijoa Feijoa.CLI Feijoa.Frontend Feijoa.Frontend.Surface Feijoa.Frontend.ObjectFile
 
@@ -35,7 +36,7 @@ def main (args : List String) : IO UInt32 := do
         need := need ++ f.imports
     unless coversImports (m.imports.map Prod.snd) (used.map (·.matcher)) do throw (IO.userError s!"covers {src}")
     let t0 ← IO.monoMsNow
-    let some view := viewOf (used.reverse.map (·.checked)) | throw (IO.userError s!"view {src}")
+    let some view := fastViewOf (used.reverse.map (·.checked)) | throw (IO.userError s!"view {src}")
     let nv := view.sig.len
     let t1 ← IO.monoMsNow
     let st ← ex s!"kernel {src}" (checkModDecls 1024 c.module.name (c.module.imports.map Prod.snd) view c.module.decls)

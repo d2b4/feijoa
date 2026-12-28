@@ -7,6 +7,7 @@ import Feijoa.Model
 import Feijoa.Frontend
 import Feijoa.Frontend.Resolve.Link.Module
 import Feijoa.Frontend.Resolve.Link.Separate
+import Feijoa.Frontend.Resolve.Link.FastView
 import Feijoa.Frontend.Resolve.Link.Matcher
 import Feijoa.Frontend.Resolve.Link.SeparateMatcher
 import Feijoa.Frontend.ObjectFile.Checked
