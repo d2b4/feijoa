@@ -32,8 +32,8 @@ The working preferences that the owner set on 2026-11-26
 contradicts one reopens it.
 
 This file owns active scope, the risk register and the next step. It does not repeat live counts:
-[Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/verify.sh](scripts/verify.sh) own the theorem
-inventory, and [docs/capability-map.md](docs/capability-map.md) owns current state and open defects.
+[Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/gates/axioms.py](scripts/gates/axioms.py) own the
+theorem inventory, and [docs/capability-map.md](docs/capability-map.md) owns current state and open defects.
 
 **When to edit this file (since 2026-12-17, #331).** A feature or bug-fix pull request does not
 restate its progress here: its own description, its issue and a

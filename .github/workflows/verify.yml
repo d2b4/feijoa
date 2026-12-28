@@ -1,11 +1,11 @@
-# Runs Feijoa's verification gates, then the library gate for lib/, on a
-# GitHub machine (issue #6). A pull request merges only after this passes.
+# Runs every check, `bazel test //...`, on a GitHub machine (issue #6). A pull
+# request merges only after this passes.
 #
 # It starts only when asked, once per pull request just before its merge,
-# because each run spends the account's Actions minutes. Bazel makes the build,
-# and takes from the shared cache what CI on main has already built
-# (bazel/README.md). It only reads that cache, and it never reads what a worker
-# wrote: the role below allows neither.
+# because each run spends the account's Actions minutes. Bazel takes from the
+# shared cache what CI on main has already built and tested (bazel/README.md).
+# It only reads that cache, and it never reads what a worker wrote: the role
+# below allows neither.
 name: verify
 
 on:
@@ -25,8 +25,6 @@ jobs:
     permissions:
       contents: read
       id-token: write # to take the AWS role below
-    env:
-      FEIJOA_CACHE: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,7 +35,9 @@ jobs:
           role-to-assume: arn:aws:iam::752728847191:role/feijoa-cache-branch
           role-duration-seconds: 10800
           aws-region: us-west-2
-      - name: verify.sh
-        run: /usr/bin/time -v bash scripts/verify.sh
-      - name: The library gate, scripts/verify-lib.sh
-        run: bash scripts/bazel.sh test --test_output=errors //:library_gate_test
+      - name: bazel test
+        env:
+          FEIJOA_CACHE: read
+        run: >-
+          bash scripts/bazel.sh test --remote_download_outputs=minimal
+          --color=no --curses=no --show_progress_rate_limit=60 //...
