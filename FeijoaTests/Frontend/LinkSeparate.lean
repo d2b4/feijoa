@@ -91,23 +91,18 @@ example : viewOf [{ fileA with decls := fileA.decls.map ({ · with
 
 /-! ## The quick way to make a view
 
-`fastViewOf_eq` holds even if `fastViewOf` always falls back on `viewOf`. These tests look at the
-quick part alone: it must make a view itself when the interfaces fit, which is then the right one
-(`fastAddInterfaces_eq`), and give up when they do not. -/
+`fastViewOf_eq` holds even if `fastViewOf` always falls back on `viewOf`. These tests look at
+`quickView`, which it tries first: it must make a view when the interfaces fit, which is then the
+right one (`fastAddInterfaces_eq`), and give up when they do not. -/
 
-/-- What `fastViewOf` does before it falls back. -/
-def quick (Fs : List CheckedInterface) : Option CheckState :=
-  let names := allNames Fs
-  fastAddInterfaces (numberIn names.toArray (nameTable names)) initCheckState Fs
-
-#guard (quick [fileA, fileB, fileC, fileE]).isSome
-#guard (quick [fileB, fileA, fileC]).isSome
-#guard (quick [fileC]).isNone
-#guard (quick [fileA, fileC, fileB]).isNone
-#guard (quick [fileA, fileA]).isNone
-#guard (quick [fileB, fileA, { fileC with decls := fileC.decls.map ({ · with axioms := [7] }) }]).isNone
+#guard (quickView [fileA, fileB, fileC, fileE]).isSome
+#guard (quickView [fileB, fileA, fileC]).isSome
+#guard (quickView [fileC]).isNone
+#guard (quickView [fileA, fileC, fileB]).isNone
+#guard (quickView [fileA, fileA]).isNone
+#guard (quickView [fileB, fileA, { fileC with decls := fileC.decls.map ({ · with axioms := [7] }) }]).isNone
 -- `c` is number 2 in `C`'s interface and may not refer to number 3, which comes after it.
-#guard (quick [fileB, fileA, { fileC with decls := fileC.decls.map ({ · with axioms := [3] }) }]).isNone
+#guard (quickView [fileB, fileA, { fileC with decls := fileC.decls.map ({ · with axioms := [3] }) }]).isNone
 
 -- A wrong table is refused: it gives no number, or the right one.
 #guard numberIn #[([['A']], ['a']), ([['B']], ['b'])]

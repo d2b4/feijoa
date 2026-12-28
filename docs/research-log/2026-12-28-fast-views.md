@@ -1,4 +1,4 @@
-# 2026-12-28 — Views of imports are put together 50 times faster
+# 2026-12-28 — Views of imports are put together more than 50 times faster
 
 - **Question:** can a check put the checked interfaces of its imports together without the list searches that took [150.7 s over the library](2026-12-27-checked-interface-files.md), and still give the view that the proofs are about?
 - **Method:** `fastViewOf` finds the number of each name in a hash table, and accepts it only after finding that name at that place in an array. `fastViewOf_eq` proves that it gives what `viewOf` gives. The prototype [CheckAlone.lean](../experiments/object-files/CheckAlone.lean) ran on all 132 library modules again with `fastViewOf`, as one process on the same 4-core cloud worker. One run each.

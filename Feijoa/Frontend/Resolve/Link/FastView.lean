@@ -85,10 +85,14 @@ def fastAddInterfaces (number : ModName × Name → Option DeclId) :
           fastAddInterfaces number view' Fs
       else none
 
+/-- The view of the interfaces `Fs`, found with a table. It gives up if they do not fit together. -/
+def quickView (Fs : List CheckedInterface) : Option CheckState :=
+  let names := allNames Fs
+  fastAddInterfaces (numberIn names.toArray (nameTable names)) initCheckState Fs
+
 /-- `viewOf`, made faster. -/
 def fastViewOf (Fs : List CheckedInterface) : Option CheckState :=
-  let names := allNames Fs
-  match fastAddInterfaces (numberIn names.toArray (nameTable names)) initCheckState Fs with
+  match quickView Fs with
   | some view => some view
   | none => viewOf Fs
 
@@ -254,7 +258,6 @@ theorem fastAddInterfaces_eq {number : ModName × Name → Option DeclId}
     view at all. -/
 theorem fastViewOf_eq (Fs : List CheckedInterface) : fastViewOf Fs = viewOf Fs := by
   unfold fastViewOf
-  simp only
   split
   · rename_i view h
     exact (fastAddInterfaces_eq numberIn_inj
