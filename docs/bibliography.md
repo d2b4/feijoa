@@ -622,6 +622,30 @@ Swarat Chaudhuri, Andrew Ferraiuolo, Anton Kovsharov, Tej Chajed, Sam Schlesinge
 
 Agents prove a Lean specification of Signal's library, and a separate agent that does not see their work decides each proposed change to the specification by three criteria: necessity, security preservation and minimality. Changes to what is trusted need a person's approval. It is the closest precedent for the same section. Read: every passage on amendments, and supplement S1.3. Stored copy: `sha256:25f3382956919dd5839ed163f739d531f72ff2a8f359b321c9e8a3afe0c1c5a7`.
 
+### Rust RFC process
+
+The Rust project. *Rust RFCs*, the description of the process and the template for a proposal, as of commit `8d54645`, read 2026-12-28. [Process](https://github.com/rust-lang/rfcs/blob/8d5464536b47165c6ddc2d51e5667a482b5c164a/README.md) · [template](https://github.com/rust-lang/rfcs/blob/8d5464536b47165c6ddc2d51e5667a482b5c164a/0000-template.md)
+
+Says which changes to Rust need a design proposal and which do not, and what a proposal contains. The [guidelines for design documents](design-document-guidelines.md#where-this-comes-from) take both lists from it. Read: the process up to "What the process is", the whole template, and the compiler team's [policy](https://github.com/rust-lang/rfcs/blob/8d5464536b47165c6ddc2d51e5667a482b5c164a/compiler_changes.md), which sends internal redesigns to a lighter process. Stored copies: process `sha256:de391941f6451a5189082276864ff437135c611483f62483f07c90b07352fb7d`, template `sha256:88423c4b1ad871fd97ab7a5480ae260984fa5ddcde05e05422f6ca1fc85df50f`.
+
+### GHC proposals
+
+The GHC Steering Committee. *GHC Proposals*, the description of the process and the template for a proposal, as of commit `685feb5`, read 2026-12-28. [Process](https://github.com/ghc-proposals/ghc-proposals/blob/685feb59db52f74251ee5d9f78c14909f589e54f/README.rst) · [template](https://github.com/ghc-proposals/ghc-proposals/blob/685feb59db52f74251ee5d9f78c14909f589e54f/proposals/0000-template.rst)
+
+The Haskell compiler's counterpart of the [Rust RFC process](#rust-rfc-process). The same guidelines take from it the questions that a reviewer asks about a design. Read: "What is a proposal?", "How to amend an accepted proposal", "Discussion goals", and the template up to its implementation plan. Stored copies: process `sha256:9f7b48f63962fe6a95ff51e44e111f43b22497dcf5d8d0efa8deb19c32b458f2`, template `sha256:d3eac96188cdb189c4b8c7c6bfae90de041d58ad344df051ae703208fda5ba0a`.
+
+### Rocq CEP 0
+
+*CEP(es), Coq Enhancement Proposal.* The first of the Rocq prover's design proposals, 2016 to 2017; it names its author only as "Enrico". [github.com/rocq-prover/rfcs](https://github.com/rocq-prover/rfcs/blob/e6a893314665b59190f249597313b294530ef45d/text/000-coq-enhancement-proposal.md)
+
+Asks for a document that describes the design of a feature before anyone implements it and that serves as a reference afterwards. The same guidelines cite it for when a document is due. Read: all of it. Stored copy: `sha256:79464a3d07011f40e7ea389b74f2f901f92f06a759adfd765de44017d43f3b20`.
+
+### Google code review guide
+
+Google. *What to look for in a code review*, in Google Engineering Practices, as of commit `3bb3ec2`, read 2026-12-28. [github.com/google/eng-practices](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/looking-for.md)
+
+Lists what a reviewer checks. The same guidelines take from its section on documentation that a reviewer asks for what is missing and looks for what the change makes out of date. Read: all of it. Stored copy: `sha256:0a6643fc4ce2bc73e4d7a4ac01df694085adf9bd70cb499c5e8645dfd8c1f839`.
+
 ## Standards
 
 ### RFC 8259

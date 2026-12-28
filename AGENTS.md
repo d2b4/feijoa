@@ -48,6 +48,7 @@ Read only the documents relevant to your task:
 - **Fast layer-to-test routing & CLI/extraction test procedures:** [`docs/testing.md`](docs/testing.md)
 - **Architectural decisions and working assumptions (ADRs):** [`docs/decisions.md`](docs/decisions.md) (ADR-01 to ADR-23); ADR-24 on are files in [`docs/decisions/`](docs/decisions/README.md)
 - **Technical specifications:** [`docs/design/README.md`](docs/design/README.md) (routes to every design note, including `rule-sheet.md`, `kernel.md`, `correctness.md`, `extraction.md` and `agent-tooling.md`)
+- **Which changes need a design document, what it says, and how a reviewer checks it:** [`docs/design-document-guidelines.md`](docs/design-document-guidelines.md). Read it before you start a change that is more than a bug fix
 - **Quality goals, and whether each is proved, gated or only measured:** [`docs/design/quality-goals.md`](docs/design/quality-goals.md)
 - **Works cited in the docs, and how to add one:** [`docs/bibliography.md`](docs/bibliography.md)
 - **Feijoa's names for things, the literature's names, and how to choose one:** [`docs/terminology.md`](docs/terminology.md)

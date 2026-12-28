@@ -167,7 +167,7 @@ When starting a session without a specific user task, select the first actionabl
 
 ### Batch lifecycle
 
-1. **Check prerequisites:** Confirm which fragment (`F1`–`F4`) or PoC the batch targets and read the relevant section of `docs/design/` and `docs/decisions.md`.
+1. **Check prerequisites:** Confirm which fragment (`F1`–`F4`) or PoC the batch targets and read the relevant section of `docs/design/` and `docs/decisions.md`. The [guidelines for design documents](design-document-guidelines.md) say whether the batch needs a new document.
 2. **State before proving:** Write the exact Lean data types and theorem signatures first (matching `docs/design/correctness.md` or `docs/design/extraction.md`). Verify statements against the rule sheet before investing effort in proofs.
 3. **Implement and prove with total functions:** No `partial` in verified modules; no `sorry` in merged headline theorems.
 4. **Add negative tests alongside positive tests:** Every new typing check, boundary check, cofibration check, or export guard gets at least one test that must be *rejected*.
