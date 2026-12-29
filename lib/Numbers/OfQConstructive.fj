@@ -11,8 +11,8 @@
 --
 -- A `Context` instance of a class is an instance binder (ADR-19). `Qed` and an `Example` are
 -- `theorem`, a `Definition` with a term body is `def`, and `Funext` is dropped (proved in
--- Feijoa). The variables `a`, `b`, `c` of the quotient lemmas are `m`, `b`, `n`, since `a` is a
--- universe level here.
+-- Feijoa). In the quotient lemmas `a`, `c` are `m`, `n`, since `a` is a universe
+-- level here.
 
 module Numbers.OfQConstructive
 
@@ -98,9 +98,10 @@ section CofOfQ
 
   -- A quotient depends on its numerator and denominator, not on the proof that the denominator
   -- is apart from zero.
-  theorem cof_div_path (n n1 d d1 : A) (hd : apRel d z) (hd1 : apRel d1 z) (p : n = n1)
-      (q : d = d1) : mult n (rec d hd) = mult n1 (rec d1 hd1) :=
-    ap011.{u, u, u} mult p (field_recip_path.{u, a} {{COF.cof_field}} d d1 hd hd1 q)
+  theorem cof_div_path (m m_prime b b_prime : A) (hb : apRel b z) (hb_prime : apRel b_prime z)
+      (p : m = m_prime) (q : b = b_prime) :
+      mult m (rec b hb) = mult m_prime (rec b_prime hb_prime) :=
+    ap011.{u, u, u} mult p (field_recip_path.{u, a} {{COF.cof_field}} b b_prime hb hb_prime q)
 
   theorem cof_div_mult_div (m b n d : A) (hb : apRel b z) (hd : apRel d z)
       (hbd : apRel (mult b d) z) :

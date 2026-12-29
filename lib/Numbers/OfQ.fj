@@ -250,7 +250,7 @@ theorem frac_int_pred (x : Int) :
     (trans
       (ap (fun t => mult_int t (mult_int one_int one_int)) (sym (int_add_pred_l int_zero x))) e)
 
-theorem Q_of_int_frac (n : Int) : of_int.{0} plus_Q zero_Q one_Q neg_Q n = frac n one_int tt :=
+theorem Q_of_int_frac (z : Int) : of_int.{0} plus_Q zero_Q one_Q neg_Q z = frac z one_int tt :=
   let R := iscommutativering_Q.toIsRing in
   int_ind_succ_pred.{0}
     (fun x => of_int.{0} plus_Q zero_Q one_Q neg_Q x = frac x one_int tt)
@@ -258,7 +258,7 @@ theorem Q_of_int_frac (n : Int) : of_int.{0} plus_Q zero_Q one_Q neg_Q n = frac 
     (fun x h => trans (of_int_succ.{0} R x) (trans (ap (plus_Q one_Q) h) (sym (frac_int_succ x))))
     (fun x h =>
       trans (of_int_pred.{0} R x) (trans (ap (plus_Q (neg_Q one_Q)) h) (sym (frac_int_pred x))))
-    n
+    z
 
 section Agreement
   universe u v w

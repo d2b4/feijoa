@@ -118,48 +118,44 @@ theorem upper_plus_Q_cut (x : Cut) (e q : Q) :
 -- 3. Rational cuts as a ring map
 -- ============================================================================
 
-theorem Q_neg_lt_swap (s q : Q) (p : lt_Q s (neg_Q q)) : lt_Q q (neg_Q s) :=
-  by { linarith isorderedfield_Q }
-
-theorem Q_lt_neg_swap (s q : Q) (p : lt_Q (neg_Q q) s) : lt_Q (neg_Q s) q :=
-  by { linarith isorderedfield_Q }
-
 theorem Q_cut_neg (q : Q) : Q_cut (neg_Q q) = cut_neg (Q_cut q) :=
   path_cut (Q_cut (neg_Q q)) (cut_neg (Q_cut q))
     (fun s =>
-      (Q_neg_lt_swap s q,
+      (fun (p : lt_Q s (neg_Q q)) =>
+         let k : lt_Q q (neg_Q s) := by { linarith isorderedfield_Q } in k,
        fun (p : lt_Q q (neg_Q s)) =>
          let k : lt_Q s (neg_Q q) := by { linarith isorderedfield_Q } in k))
     (fun s =>
-      (Q_lt_neg_swap s q,
+      (fun (p : lt_Q (neg_Q q) s) =>
+         let k : lt_Q (neg_Q s) q := by { linarith isorderedfield_Q } in k,
        fun (p : lt_Q (neg_Q s) q) =>
          let k : lt_Q (neg_Q q) s := by { linarith isorderedfield_Q } in k))
 
 -- A product lies between the corner products of any box around its factors, so it is neither
 -- above nor below all of them.
-theorem Q_cut_mult (r s : Q) : Q_cut (mult_Q r s) = cut_mult (Q_cut r) (Q_cut s) :=
-  cut_eq_sep (Q_cut (mult_Q r s)) (cut_mult (Q_cut r) (Q_cut s))
+theorem Q_cut_mult (a b : Q) : Q_cut (mult_Q a b) = cut_mult (Q_cut a) (Q_cut b) :=
+  cut_eq_sep (Q_cut (mult_Q a b)) (cut_mult (Q_cut a) (Q_cut b))
     (fun q l u =>
       truncRecProp.{0, 0} isPropEmpty
-        (fun (w : Sigma (B : Box (Q_cut r) (Q_cut s)) *
+        (fun (w : Sigma (B : Box (Q_cut a) (Q_cut b)) *
             corners_lt q B.box_a B.box_b B.box_c B.box_d) =>
           let B := fst w in
           Q_lt_irrefl q
-            (Q_lt_trans q (mult_Q r s) q l
-              (above_point q B.box_a B.box_b B.box_c B.box_d r s (snd w)
-                (Q_lt_le B.box_a r B.box_la) (Q_lt_le r B.box_b B.box_ub)
-                (Q_lt_le B.box_c s B.box_lc) (Q_lt_le s B.box_d B.box_ud))))
+            (Q_lt_trans q (mult_Q a b) q l
+              (above_point q B.box_a B.box_b B.box_c B.box_d a b (snd w)
+                (Q_lt_le B.box_a a B.box_la) (Q_lt_le a B.box_b B.box_ub)
+                (Q_lt_le B.box_c b B.box_lc) (Q_lt_le b B.box_d B.box_ud))))
         u)
     (fun q l u =>
       truncRecProp.{0, 0} isPropEmpty
-        (fun (w : Sigma (B : Box (Q_cut r) (Q_cut s)) *
+        (fun (w : Sigma (B : Box (Q_cut a) (Q_cut b)) *
             corners_gt q B.box_a B.box_b B.box_c B.box_d) =>
           let B := fst w in
           Q_lt_irrefl q
-            (Q_lt_trans q (mult_Q r s) q
-              (below_point q B.box_a B.box_b B.box_c B.box_d r s (snd w)
-                (Q_lt_le B.box_a r B.box_la) (Q_lt_le r B.box_b B.box_ub)
-                (Q_lt_le B.box_c s B.box_lc) (Q_lt_le s B.box_d B.box_ud)) u))
+            (Q_lt_trans q (mult_Q a b) q
+              (below_point q B.box_a B.box_b B.box_c B.box_d a b (snd w)
+                (Q_lt_le B.box_a a B.box_la) (Q_lt_le a B.box_b B.box_ub)
+                (Q_lt_le B.box_c b B.box_lc) (Q_lt_le b B.box_d B.box_ud)) u))
         l)
 
 theorem of_int_cut (n : Int) :

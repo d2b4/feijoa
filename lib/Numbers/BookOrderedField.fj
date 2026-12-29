@@ -14,7 +14,8 @@
 -- A `Context` instance of a class is an instance binder (ADR-19) and the operations of
 -- `IsBookOrderedField` are explicit arguments, as for the other structures. `<->` is the pair of
 -- the two implications. `Qed` and an `Example` are `theorem`, and `Funext` is dropped (proved in
--- Feijoa). `isbookorderedfield_cof`, an instance in Quince, is a `theorem` that uses name.
+-- Feijoa). `isbookorderedfield_cof`, an instance in Quince, is a `theorem` used by
+-- name.
 
 module Numbers.BookOrderedField
 
