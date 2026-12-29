@@ -295,9 +295,62 @@ private def settledByProof (n : String) : String :=
     def same {A : U 0} (x : A) : Path A x x := <_> x\n\
     theorem t : Path Nat (k zero) (k zero) := same (@k " ++ n ++ " zero)\n"
 
--- So does a proof that settles an argument which the statement leaves out.
+-- So does a proof that settles an argument which the statement leaves out. The build refuses such a
+-- statement (`fromStatements` below).
 #guard (interfaceBytes (settledByProof "zero")).isSome
 #guard interfaceBytes (settledByProof "zero") != interfaceBytes (settledByProof "(succ zero)")
+
+/-! ### An interface made without proofs -/
+
+private def filesOf (names : List String) (src : String) (same : Option ByteArray := none) :
+    Except Diagnostic (ByteArray × ByteArray) := do
+  objectFiles 128 (pick names) src.toList (same.bind fun b => (decodeInterface b).toOption)
+
+private def fromStatements (names : List String) (src : String) : Except Diagnostic ByteArray :=
+  statementsFile 128 ((pick names).map Prod.fst) src.toList
+
+/-- Made without proofs, the interface file has the bytes that the full elaboration gives it. The full
+    elaboration accepts it, and makes the core that it makes on its own. -/
+private def statementsSuffice (names : List String) (src : String) : Bool :=
+  match filesOf names src, fromStatements names src with
+  | .ok made, .ok early =>
+      made.1 == early && (filesOf names src early).toOption == some made
+  | _, _ => false
+
+#guard statementsSuffice [] ((srcs.lookup "Base").getD "")
+#guard statementsSuffice ["Base"] ((srcs.lookup "Middle").getD "")
+#guard statementsSuffice ["Base", "Middle"] ((srcs.lookup "Client").getD "")
+#guard statementsSuffice [] original
+#guard statementsSuffice [] "module M\nopaque o : Nat := zero\ndef d : Nat := o\n"
+
+private def codeOf {α : Type} : Except Diagnostic α → String
+  | .ok _ => "ok"
+  | .error e => e.code
+
+-- A wrong proof does not stop the interface, but the module's own elaboration fails.
+private def unknownProof : String := "module M\ntheorem t : Path Nat zero zero := nothing\n"
+#guard codeOf (fromStatements [] unknownProof) == "ok"
+#guard codeOf (filesOf [] unknownProof (fromStatements [] unknownProof).toOption) == "UNKNOWN_NAME"
+-- A wrong `def` stops both, because importers see its body.
+#guard codeOf (fromStatements [] "module M\ndef d : Nat := nothing\n") == "UNKNOWN_NAME"
+-- A statement that leaves an argument to its proof has to write it out.
+#guard codeOf (fromStatements [] (settledByProof "zero")) == "UNSOLVED_META"
+
+/-- What the full elaboration of `original` says to the interface of another source. -/
+private def comparedWith (src : String) : String :=
+  match fromStatements [] src with
+  | .error e => e.code
+  | .ok early => match filesOf [] original early with
+    | .ok _ => "ok"
+    | .error e => s!"{e.code} {e.declaration.getD "-"}"
+
+#guard comparedWith original == "ok"
+#guard comparedWith "module M\ndef d : Nat := succ zero\ntheorem t (n : Nat) : Path Nat n n := <_> n\n"
+  == "INTERFACE_MISMATCH M.d"
+#guard comparedWith "module M\ndef d : Nat := zero\ntheorem t (n : Nat) : Path Nat zero zero := <_> zero\n"
+  == "INTERFACE_MISMATCH M.t"
+#guard comparedWith "module M\ndef d : Nat := zero\n" == "INTERFACE_MISMATCH -"
+#guard comparedWith (original.replace "module M" "module N") != "ok"
 
 /-! ## Checking from core files -/
 

@@ -88,7 +88,7 @@ theorem idToPath_pathToId.{u} {A : U u} {a b : A} (p : a = b) :
     0 1 (<_> (<i> a))
 
 -- 4. Polymorphic `qinvToEquiv.{u, v}` (via strict `J`!) & `Id A a b ≃ PathP (_. A) a b`
-theorem sym_refl.{u} {A : U u} {x : A} : sym.{u} (<i> x) = (<i> x) :=
+theorem sym_refl.{u} {A : U u} {x : A} : @sym.{u} A x x (<i> x) = (<i> x) :=
   @sym.{u} (cPathP (_. A) x x) (<i> x) (sym.{u} (<i> x))
     (<k> <i> hcom A 0 k [i = 0 \/ i = 1 -> _. split [i = 0 -> x | i = 1 -> x]] x)
 
