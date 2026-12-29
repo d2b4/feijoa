@@ -26,7 +26,7 @@ The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, c
 | [Accepting correct input](#accepting-correct-input) | Proved for annotated core, gated for the surface language | Partly | Library work keeps finding valid surface code that is rejected |
 | [Bounded checking](#bounded-checking) | Proved to terminate, time limit gated | Mostly | No limit on work that is the same on every machine |
 | [Checker efficiency](#checker-efficiency) | Gated on past incidents | Partly | Elaboration, `ring`, wide structures and whole-library time |
-| [Speed of extracted programs](#speed-of-extracted-programs) | Measured | No | No target, and no gate |
+| [Speed of extracted programs](#speed-of-extracted-programs) | Measured, memory gated for four programs | No | No target, and no gate on time |
 | [Fast answers for agents](#fast-answers-for-agents) | Reuse gated, time measured | Partly | No gate on time, and large library files take far longer than the quoted figure |
 | [Useful errors](#useful-errors) | Gated on chosen cases | Mostly | Some codes are untested, and some kernel errors do not locate the term |
 | [Stable interfaces](#stable-interfaces) | Gated | Yes | |
@@ -123,11 +123,11 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-No document sets a target, and the vision leaves proofs about running time open. `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures.
+No document sets a target, and the vision leaves proofs about running time open. `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gate is on the memory of four programs, below.
 
 Two facts matter to a user:
 
-- **Library `Nat` arithmetic is binary where the extractor recognizes it** (#568). Addition, multiplication, subtraction and comparison take time in proportion to the number of digits or better. Other recursions, such as division and minimum, take time in proportion to the value ([which ones](extraction.md#folds-over-nat-568)). `tests/extraction.sh` runs four such programs on large numbers in 4 GB of address space.
+- **Library `Nat` arithmetic is binary where the extractor recognizes it** (#568). Addition, multiplication, subtraction and comparison take time that depends on the number of digits, not on the value. Other recursions, such as division and minimum, take time in proportion to the value ([which ones](extraction.md#folds-over-nat-568)). `tests/extraction.sh` runs four such programs on large numbers in 4 GB of address space.
 - **`leanc` does not optimize unless told to.** Adding `-O3` made the longer programs 6 to 16 times faster. The [recipe](../testing.md#3-standalone-compilation--native-verification-recipe) now says so.
 
 ## Engineering

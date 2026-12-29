@@ -61,7 +61,7 @@ Tracked in [pocs.md](pocs.md). Update state to `in-progress`, `concluded (<link 
 
 ## 4. Open defects
 
-This table lists **currently open, narrowed, or partially mitigated** defects. Closed defects (`D1`–`D9`, `D11`–`D19`, `#98`, `#221`, `#230`, `#252`, `#258`, `#261`, `#427`, `#428`, `#432`, `#471`, `#473`, `#493`, `#503`, `#544`) are archived with their regression checks in [defect-history.md](defect-history.md).
+This table lists **currently open, narrowed, or partially mitigated** defects. Closed defects (`D1`–`D9`, `D11`–`D19`, `#98`, `#221`, `#230`, `#252`, `#258`, `#261`, `#427`, `#428`, `#432`, `#471`, `#473`, `#493`, `#503`, `#544`, `#562`, `#568`) are archived with their regression checks in [defect-history.md](defect-history.md).
 
 | Defect | Who is affected, and how | State | Regression check / Notes |
 | --- | --- | --- | --- |
