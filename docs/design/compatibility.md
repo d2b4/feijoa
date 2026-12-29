@@ -38,6 +38,7 @@ The surface language ([`surface-grammar.md`](surface-grammar.md), [`elaborator.m
 | `feijoa check (--core FILE)... <file.fj>` | The same check, with the core of every module read from a [core file](object-files.md) instead of elaborated. Not stable yet. |
 | `feijoa elaborate [OPTIONS] <file.fj>` | Write the [object files](object-files.md) of one module. It checks nothing. Not stable yet. |
 | `feijoa check-module --core FILE [OPTIONS] <file.fj>` | Check one module over the [checked interfaces](object-files.md) of its imports, and write its own and a check record. It does not check the imports, so a pass does not make the source *checked*. Not stable yet. |
+| `feijoa join (--module CHECKED RECORD)... <Module.Name>` | Test that the [separate checks](object-files.md) of a module and of everything that it imports fit together, and report the declarations with their axioms. It checks no proof. Not stable yet. |
 | `feijoa extract [OPTIONS] --entry <Mod.name> <file.fj>` | Kernel-verify and extract `<Mod.name>` to standalone Lean 4 / native C (or `--verify` `rfl` certificate). With `--run <json-args\|->`, evaluate the extracted entry in process instead and print its result (§4.10, issue #216). |
 | `feijoa resolve [OPTIONS]` | Resolve one module (`--module <Mod>`) or query default roots (`--defaults`) through the exact resolver used by `check`/`extract`/`lsp`. |
 | `feijoa lsp [OPTIONS]` | Run the persistent stdio JSON-RPC 2.0 / LSP 3.17 server. |
@@ -49,7 +50,7 @@ Exit codes are part of the stable CLI contract. `feijoa check` computes its stat
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Command succeeded (`check` verified all modules with no open goals; `extract` wrote output; `resolve` found a unique offer or printed defaults; `lsp` shut down cleanly after `shutdown` + `exit`). |
-| `1` | Domain failure: lex/parse error, import resolution error (`MISSING_MODULE`, `AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, `IMPORT_CYCLE`, `UNKNOWN_IMPORT_NAME`), object files that are missing, out of date or given twice (`MISSING_CORE_FILE`, `MISSING_INTERFACE`, `STALE_CORE_FILE`, `STALE_CHECKED_INTERFACE`, `DUPLICATE_OBJECT_FILE`), elaboration/validation error, open holes/goals (`UNSOLVED_HOLE`), kernel type error, extraction rejection, `extract --run` arguments that do not decode as the entry's inputs (`INVALID_RUN_INPUT`), or `lsp` `exit` without prior `shutdown`. |
+| `1` | Domain failure: lex/parse error, import resolution error (`MISSING_MODULE`, `AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, `IMPORT_CYCLE`, `UNKNOWN_IMPORT_NAME`), object files that are missing, out of date or given twice (`MISSING_CORE_FILE`, `MISSING_INTERFACE`, `STALE_CORE_FILE`, `STALE_CHECKED_INTERFACE`, `DUPLICATE_OBJECT_FILE`), separate checks with different `--fuel` (`FUEL_MISMATCH`), elaboration/validation error, open holes/goals (`UNSOLVED_HOLE`), kernel type error, extraction rejection, `extract --run` arguments that do not decode as the entry's inputs (`INVALID_RUN_INPUT`), or `lsp` `exit` without prior `shutdown`. |
 | `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination), host I/O error (`IO_ERROR`), an object file that is damaged, of another kind or of another format version (`BAD_OBJECT_FILE`), an object file that would not read back the same (`OBJECT_FILE_DEFECT`), or a module that `--emit-core`/`--emit-core-dir` cannot print faithfully (`EMIT_CORE_FAILED`, #150). |
 | `3` | Resource bound exceeded: kernel/elaborator/extraction fuel exhaustion (`OUT_OF_FUEL`), import-loader exhaustion (`IMPORT_LIMIT_EXCEEDED` from `--max-imports`), or wall-clock expiry (`TIMEOUT` from `--timeout-ms`). |
 
@@ -82,6 +83,8 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 - `modules`: checked module names in topological order (imports before importers).
 - `sources`: object mapping each checked module name in `modules` to the canonical filesystem path (`realPath`) from which its source was loaded (`{}` only when rendered purely in-memory without filesystem provenance).
 - `declarations`: all checked declarations in topological order with `name`, `kind` (`"def" | "opaque" | "theorem" | "axiom"`), `declId` (integer), and `assumptions` (transitive `axiom` dependencies; `[]` means axiom-free).
+
+`feijoa join --json` prints an object with the same `status`, `modules` and `declarations`, but without `sources` and without the `declId` of a declaration. Like the command, it is not stable yet.
 
 ### 4.3 `feijoa check --goals --json` (exit `1` when goals remain, exit `0` with §4.2 when none remain and the file checks)
 

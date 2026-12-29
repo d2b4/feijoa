@@ -2,6 +2,7 @@ import Feijoa.LSP.IO
 import Feijoa.CLI.Extract.Run
 import Feijoa.CLI.ObjectFiles
 import Feijoa.CLI.CheckModule
+import Feijoa.CLI.Join
 
 open Feijoa.Frontend
 open Feijoa.CLI
@@ -15,12 +16,13 @@ Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, a
 - `feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>`
 - `feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>`
 - `feijoa check-module --core FILE [--checked FILE]... [--write-checked FILE] [--write-record FILE] [--fuel N] [--json] <file.fj>`
+- `feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->`
 - `feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]`
 
-`elaborate`, `check --core` and `check-module` work with object files (`docs/design/object-files.md`).
-`check-module` checks one module and not its imports.
+`elaborate`, `check --core`, `check-module` and `join` work with object files (`docs/design/object-files.md`).
+`check-module` checks one module and not its imports. `join` tests that such checks fit together.
 
 `check` and `extract` also accept `--timeout-ms N`, a wall-clock budget for the whole command.
 `--fuel` bounds recursion depth, not total work, so it does not bound time.
@@ -44,6 +46,7 @@ private def usageText : String :=
   "  feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>\n" ++
   "  feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>\n" ++
   "  feijoa check-module --core FILE [--checked FILE]... [--write-checked FILE] [--write-record FILE] [--fuel N] [--json] <file.fj>\n" ++
+  "  feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->\n" ++
   "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
@@ -54,6 +57,7 @@ private def usageText : String :=
   "every module from the files given, one --core for each, and runs the full check on them.\n" ++
   "check-module checks one module over the checked interfaces of its imports, one --checked for each.\n" ++
   "It does not check the imports, so only check says that a source is checked.\n" ++
+  "join tests that the separate checks of a module and its imports fit together, and reports on them.\n" ++
   "check and extract also accept --timeout-ms N (wall-clock budget; --fuel bounds depth, not time).\n" ++
   "Every --root DIR is asked for each import; one offer is used, and two roots offering different\n" ++
   "files for one module is an error (AMBIGUOUS_MODULE). The checked file's directory is asked only\n" ++
@@ -638,6 +642,23 @@ private def checkModuleCommand (args : List String) : IO UInt32 := do
                   | .ok () => return 0
                   | .error d => emitDiag cfg.json d
 
+private def joinCommand (args : List String) : IO UInt32 := do
+  match parseJoinArgs {} args with
+  | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
+  | .ok cfg =>
+      match cfg.root with
+      | none => emitDiag cfg.json (usageDiag "missing <Module.Name> argument for 'feijoa join'")
+      | some root =>
+          match ← (readJoinFiles cfg).run with
+          | .error d => emitDiag cfg.json d
+          | .ok pairs =>
+              match joinFiles root pairs with
+              | .error e => emitDiag cfg.json (diagnosticOfJoinFilesErr cfg e)
+              | .ok report =>
+                  IO.println (if cfg.json then renderJoinReportJson report
+                    else renderJoinReportHuman report)
+                  return 0
+
 /-- Split `--timeout-ms N` out of a `check`/`extract` argument list. -/
 private def takeTimeout : List String → Except String (Option Nat × List String)
   | [] => .ok (none, [])
@@ -726,7 +747,8 @@ def main (args : List String) : IO UInt32 := do
   | "extract" :: rest => runWithTimeout statusExits rest runExtract
   | "elaborate" :: rest => elaborateCommand rest
   | "check-module" :: rest => checkModuleCommand rest
+  | "join" :: rest => joinCommand rest
   | "lsp" :: rest => runLsp rest
   | "resolve" :: rest => runResolve rest
   | cmd :: rest =>
-      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'check-module', 'elaborate', 'extract', 'lsp', or 'resolve')")
+      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'check-module', 'elaborate', 'extract', 'join', 'lsp', or 'resolve')")

@@ -3069,7 +3069,7 @@ printf 'module Bad\n\ndef d : Nat := true\ndef e : Nat := nothing\n' > "$ob/src/
 expect_code 1 "" "elaborate on a module that does not elaborate" -- elaborate --json --write-interface "$ob/out/Bad.fji" --write-core "$ob/out/Bad.fjo" "$ob/src/Bad.fj"
 [[ -z "$(find "$ob/out" -name 'Bad*' -o -name '*.tmp')" ]] || fail "a failed elaboration left a file"
 
-echo "  -> Object files: check one module over the checked interfaces of its imports"
+echo "  -> Object files: check one module over the checked interfaces of its imports, and join such checks"
 cm="$scratch/separate"
 mkdir -p "$cm/src" "$cm/out"
 printf 'module Base\n\naxiom ax : Nat\ndef twice (n : Nat) : Nat := succ (succ n)\ntheorem two : Nat := succ zero\n' > "$cm/src/Base.fj"
@@ -3106,6 +3106,54 @@ record = (out / "Client.fjr").read_bytes()
 for name in ("Client.fjk", "Middle.fjk", "Base.fjk", "Client.fji", "Middle.fji", "Base.fji"):
     assert hashlib.sha256((out / name).read_bytes()).digest() in record, name
 PY
+# A join of these checks.
+join_apart() { # root, then the modules whose files are given
+  local root=$1 i; shift
+  joined=(join --json)
+  for i in "$@"; do joined+=(--module "$cm/out/$i.fjk" "$cm/out/$i.fjr"); done
+  joined+=("$root")
+}
+join_apart Client Base Client Middle
+"$feijoa_bin" "${joined[@]}" > "$cm/joined.json" || fail "feijoa join refused checks that fit together"
+"$feijoa_bin" check --json "$cm/src/Client.fj" > "$cm/full.json" || fail "feijoa check failed on an honest module"
+python3 - "$cm/joined.json" "$cm/full.json" <<'PY' || fail "a join must report what a full check does"
+import json, sys
+joined, full = (json.load(open(p)) for p in sys.argv[1:])
+assert joined["status"] == full["status"] == "ok" and joined["modules"] == full["modules"]
+assert joined["declarations"] == [{k: d[k] for k in ("name", "kind", "assumptions")}
+                                  for d in full["declarations"]]
+assert any(d["assumptions"] == ["Base.ax"] for d in joined["declarations"])
+PY
+"$feijoa_bin" join --module "$cm/out/Base.fjk" "$cm/out/Base.fjr" Base | grep -q "axiom Base.ax (assumptions: \[Base.ax\])" \
+  || fail "feijoa join must print the axioms"
+join_apart Client Client Middle
+expect_code 1 MISSING_INTERFACE "a join without an import" -- "${joined[@]}"
+join_apart Client Middle Base
+expect_code 1 MISSING_INTERFACE "a join without its root" -- "${joined[@]}"
+join_apart Base Base Client
+"$feijoa_bin" "${joined[@]}" > "$cm/base.json" || fail "feijoa join must ignore a module that its root does not reach"
+grep -q '"modules":\["Base"\]' "$cm/base.json" || fail "a join must report only on what its root reaches"
+join_apart Client Client Middle Base Base
+expect_code 1 DUPLICATE_OBJECT_FILE "a join with a module twice" -- "${joined[@]}"
+expect_code 1 STALE_CHECKED_INTERFACE "a join with the record of another module" -- join --json --module "$cm/out/Base.fjk" "$cm/out/Middle.fjr" Base
+expect_code 2 BAD_OBJECT_FILE "a join with the two files swapped" -- join --json --module "$cm/out/Base.fjr" "$cm/out/Base.fjk" Base
+expect_code 2 BAD_OBJECT_FILE "a join with a checked interface for a record" -- join --json --module "$cm/out/Base.fjk" "$cm/out/Middle.fjk" Base
+grep -q "cannot use '$cm/out/Middle.fjk'" "${mr:-$scratch}/last.err" || fail "a join must name the file that it cannot use"
+expect_code 2 USAGE_ERROR "a join without a root" -- join --json --module "$cm/out/Base.fjk" "$cm/out/Base.fjr"
+expect_code 2 USAGE_ERROR "a join with one file for a module" -- join --json Base --module "$cm/out/Base.fjk"
+"$feijoa_bin" check-module --fuel 1000 --core "$cm/out/Base.fjo" --write-checked "$cm/fuel.fjk" --write-record "$cm/fuel.fjr" "$cm/src/Base.fj" \
+  || fail "feijoa check-module failed with another --fuel"
+join_apart Client Client Middle
+expect_code 1 FUEL_MISMATCH "a join of checks with different --fuel" -- "${joined[@]}" --module "$cm/fuel.fjk" "$cm/fuel.fjr"
+# `Base` gets another definition of `twice` and is checked again. `Middle` and `Client` are not.
+cp -r "$cm" "$cm.stale"
+sed -i 's/:= succ (succ n)/:= succ n/' "$cm.stale/src/Base.fj"
+"$feijoa_bin" elaborate --write-interface "$cm.stale/out/Base.fji" --write-core "$cm.stale/out/Base.fjo" "$cm.stale/src/Base.fj" &&
+  "$feijoa_bin" check-module --core "$cm.stale/out/Base.fjo" --write-checked "$cm.stale/out/Base.fjk" --write-record "$cm.stale/out/Base.fjr" "$cm.stale/src/Base.fj" \
+  || fail "feijoa check-module failed on an honest module"
+join_apart Client Client Middle Base
+expect_code 1 STALE_CHECKED_INTERFACE "a join after one import changed" -- "${joined[@]//$cm\/out/$cm.stale/out}"
+# What check-module refuses.
 client=(check-module --json --core "$cm/out/Client.fjo")
 expect_code 1 MISSING_INTERFACE "check-module without an indirect import" -- "${client[@]}" --checked "$cm/out/Middle.fjk" "$cm/src/Client.fj"
 expect_code 1 DUPLICATE_OBJECT_FILE "two checked interfaces of one module" -- "${client[@]}" --checked "$cm/out/Middle.fjk" --checked "$cm/out/Base.fjk" --checked "$cm/base.fjk" "$cm/src/Client.fj"
