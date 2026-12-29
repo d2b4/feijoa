@@ -1,6 +1,6 @@
 # `M12.7`: the constructive reals from Quince
 
-- **Date:** 2026-12-29. **Commits:** the three steps are #STEP1, #STEP2 and #STEP3; #563 holds the test that came first. **Quince:** `d2b4/quince` at `b351c18` (read-only).
+- **Date:** 2026-12-29. **Commits:** the three steps are #567, #571 and #STEP3; #563 holds the test that came first, and #569 the fix of the extractor. **Quince:** `d2b4/quince` at `b351c18` (read-only).
 - **Replay:** every ported module has a row in [lib/LEDGER.md](../../lib/LEDGER.md) and a provenance header. `bash scripts/verify-lib.sh` checks the library. The `ms/decl` column was measured with a script that is not in the repository; the ledger's introduction says what it times.
 - **Plan:** [PLAN.md Phase 12](../../PLAN.md#phase-12-library-ported-from-quince-lib-m121m123-and-a-review), item 8, and issue #561. **Earlier stage:** [M12.6](m12-6-analysis-intermediate-value.md).
 
@@ -13,7 +13,7 @@ The stage is complete, and no stop condition was met. All 15 Quince files are po
 - **What it makes possible:** limits of sequences of reals without excluded middle, and Quince's files on locators, the extra data by which a real number gives its digits. Before the port, [a test](../research-log/2026-12-29-digits-of-sqrt-two.md) showed that an extracted program prints correct digits of √2 from a cut. It ran out of memory after three decimals. The cause was in the extractor, and since [its fix](../research-log/2026-12-29-folds-over-nat.md) (#568) the program prints a thousand.
 - **Lines:** 1,500 Rocq lines became 2,687 Feijoa lines, **1.79** Feijoa lines per Rocq line.
 - **Statements:** 255 Quince declarations are ported and match Quince's statements. Four local ones are left out, because the port does not need them: `decidablepaths_F` twice, `int_succ_plus` and `int_pred_plus`. The ledger rows list the differences in form and in which proofs unfold.
-- **Feijoa changes:** none. **Defects:** nothing false was accepted. §4 names three that the stage found, each with its own issue.
+- **Feijoa changes:** the 15 files needed none. #569 changed the extractor, for the digits of √2. **Defects:** nothing false was accepted. §4 names three that the stage found, each with its own issue.
 
 ## 1. Per-file numbers
 
@@ -67,7 +67,7 @@ Each row is one run on the same machine with the same `feijoa` program, and `Mod
 - **This stage costs more lines than the two before it (1.79 against 1.16 in `M12.6`).** Two causes stand out. Quince finds the operations and the ordered field by instance search, and here a lemma about a general field writes them out. And Quince calls `linarith` in the middle of a proof about limits, where here each inequality is a lemma about rationals: 35 of the 49 helpers are facts of rational arithmetic.
 - **Small `linarith` goals are fast.** `linarith` reads every hypothesis in scope. Stating each inequality of `Numbers.CutsConstructiveReals` with only the hypotheses it needs cut that file's time from 429 to 174 ms for each declaration. It is still the slowest file of the stage.
 - **A structure as an implicit argument is filled in unfolded ([#566](https://github.com/d2b4/feijoa/issues/566)).** The library then refuses `x.lower`, or names a declaration from a module that the file does not import. Writing the structure out, as in `@Approximation.{1, 0} Cut closeness_cut`, avoids it.
-- **Two smaller defects.** A tactic in a `let` of a `def` gives a misleading error ([#564](https://github.com/d2b4/feijoa/issues/564)), and an extracted program with a certain `if` does not compile in Lean ([#562](https://github.com/d2b4/feijoa/issues/562)).
+- **Two smaller defects.** A tactic in a `let` of a `def` gives a misleading error ([#564](https://github.com/d2b4/feijoa/issues/564)), and an extracted program with a certain `if` did not compile in Lean ([#562](https://github.com/d2b4/feijoa/issues/562), fixed in #569).
 
 ## 5. What comes next
 
