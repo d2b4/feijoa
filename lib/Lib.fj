@@ -137,3 +137,4 @@ import Analysis.IntermediateValue
 import Combinatorics.NatSum
 import Temporal.LeadsTo
 import Temporal.Fairness
+import Hierarchy.Power
