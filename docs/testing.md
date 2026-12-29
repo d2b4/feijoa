@@ -132,7 +132,7 @@ Otherwise the new commit needs a new review. Danblick's [merge instructions](htt
 - **The pull request changes those guidelines.** Both reviewers must have [approved the same final wording](design/statement-changes.md#who-may-change-the-guidelines), and a merge that changes the file gives it a version that neither has named. If the merge leaves the file's version as it was, this case does not apply.
 - **Both the pull request and the merged commits change what [the comparison](#7-compare-statements-with-an-earlier-version) reads:** a `.fj` file, `Feijoa/Frontend/` or code that it imports. The reviewers saw a comparison without the new files or the new front end. The approvals still carry over if the author runs the comparison again on the merge, it lists the same changes as before, and the comment gives its summary.
 
-A review that lists no entry may name an older version of the guidelines than the one on `main`, because it approved no changed statement. This holds only if the newer version does not add to what counts as an entry. If it does, ask for a new review.
+A review that lists no entry may name an older version of the guidelines than the one on `main`, because it approved no changed statement. This holds only if the newer version changes neither what counts as an entry nor how the list is made. If it does, ask for a new review.
 
 ### Merging while GitHub can't run checks
 
@@ -163,7 +163,7 @@ The review found eight defects in code that passed all seven gates, 635 Lean-che
 | Result depended on the working directory; an unwritable cache failed a valid check (the cache was removed on 2026-12-27); a bad frame desynchronized the server (`D8`) | Tests ran from the repository root with writable scratch directories and well-formed frames followed by nothing. | **Independence from the environment:** the same command gives the same verdict from another directory; after a bad frame the server says so and stops. | `tests/boundaries.sh` |
 | Predictable socket directory accepted without an ownership check (`D9`) | No test supplied a hostile environment. | **Refusal:** a symlinked or foreign directory is rejected; an owned one is tightened to `0700`. | `tests/boundaries.sh` |
 | Time not bounded by `--fuel` (`D10`) | Benchmarks measured the shipped examples; no input was chosen to be expensive. | **A budget that bounds time exists and is honoured;** the two expensive workloads are recorded. | `tests/boundaries.sh`; `scripts/bench.sh` |
-| Stale counts and unreplayable evidence (`D11`) | Documents were checked for dead links only. | **Stated counts equal computed counts, or are not stated;** each PoC report says whether it can be replayed. | Gates `[4/7]` and `[7/7]` |
+| Stale counts and unreplayable evidence (`D11`) | Documents were checked for dead links only. | **Stated counts equal computed counts, or are not stated;** each PoC report says whether it can be replayed. | Gate `[7/7]`, which also rejects a current document that states the number of headline theorems |
 
 Three habits follow for new work:
 
