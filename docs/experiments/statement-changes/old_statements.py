@@ -5,10 +5,14 @@ had before. Run from the repository root, after `bash scripts/bazel.sh build //:
     python3 -I docs/experiments/statement-changes/old_statements.py BASE_COMMIT OUTPUT_DIR LEAN
 
 It writes Old.lean, whose namespace Feijoa.Old holds the text of BASE_COMMIT, and has LEAN check it.
-A name that the text needs and that this script forgot to copy would refer to the new definition. For
-the evaluator, conversion and the checker of one declaration, that is an error, because each now needs
-an instance of GlueCmp. The definitions built on `checkDecl` do not need one, so part 2b lists them by
-hand. This is a script for one change, not a gate: the constructors of #544 are written into it."""
+At its end Old.lean checks this script too, by following each definition to those that it is built from:
+
+- No copy may be built from the new evaluator, so a name that the script forgot to copy is an error.
+- Each relation in Feijoa that is built from the new evaluator must have a copy.
+
+The script then lists the statements of Audit.lean that mention such a relation and are not proved in
+the old words. This is a script for one change, not a gate: the constructors of #544 are written into it.
+"""
 import os, re, subprocess, sys
 
 base, out, lean = sys.argv[1:]
@@ -47,7 +51,18 @@ front = [part(defs2, "def checkOneDecl", "\n/-- Check all declarations"),
          part(defs2, "def checkModDecls ", "\n/-- Check a topologically"),
          part(show("Frontend/Resolve/Link/Module"), "inductive Joins ", "\ntheorem"),
          part(show("Frontend/Resolve/Link/Separate"), "inductive SeparateChecks ", "\n/-- The library"),
-         part(show("Frontend/ObjectFile/CheckModule"), "structure ModuleChecked ", "\ntheorem")]
+         part(show("Frontend/ObjectFile/CheckModule"), "structure ModuleChecked ", "\ntheorem"),
+         part(defs2, "def checkModList ", "\n/-- Build a"),
+         part(defs2, "def checkCoreModules ", "\n/-- Resume")]
+
+# 2c. The check of a file, and the relations that the language server keeps about its state.
+lsp = show("LSP/Sound")
+server = [part(show("Frontend/Surface/Lower/Defs"), "def checkSurfaceValidatedModules ", "\n/-- Unified"),
+          part(show("LSP/Server"), "def checkDepsPrefix ", "\n/-- Longest"),
+          part(lsp, "inductive CheckpointsValid ", "\ntheorem"),
+          part(lsp, "def ModPrefixEntryInv ", "\ntheorem"),
+          part(lsp, "private theorem upsertSnapshot_false_inv ", "\nprivate theorem"),
+          part(lsp, "theorem recordPreCheckDiagnostic_preserves_inv ", "\n/-- **End-to-End")]
 
 # 3. Each derivation over the old relation gives one over the new, constructor by constructor.
 fam = dict(BidirTyWf="tyWf", BidirSynth="synth", BidirCheck="check", WhnfTyOk="whnfOk",
@@ -162,7 +177,7 @@ theorem checkDecl_accepts {{fuel : Nat}} {{S : Sig}} {{d : Decl}} (h : Old.check
 '''
 fronts = '''
 section
-open Feijoa.Frontend Feijoa.Frontend.ObjectFile Feijoa.Frontend.Surface
+open Feijoa.Frontend Feijoa.Frontend.ObjectFile Feijoa.Frontend.Surface Feijoa.LSP
 
 theorem checkOneDecl_accepts {fuel : Nat} {c : ModName} {is : List ModName} {st st' : CheckState}
     {sd : CoreDecl} (h : Old.checkOneDecl fuel c is st sd = .ok st') :
@@ -211,6 +226,60 @@ theorem moduleChecked {fuel : Nat} {m : SurfaceModule} {c : CoreModule} {used : 
     ObjectFile.ModuleChecked fuel m c used f :=
   ⟨h.name, h.imports, h.covers, h.matcher,
     let ⟨v, st, h1, h2, h3⟩ := h.kernel; ⟨v, st, h1, checkModDecls_accepts h2, h3⟩⟩
+
+theorem checkModList_accepts {fuel : Nat} :
+    ∀ {ms : List CoreModule} {st st' : CheckState}, Old.checkModList fuel st ms = .ok st' →
+      Frontend.checkModList fuel st ms = .ok st'
+  | [], _, _, h => h
+  | m :: ms, st, st', h => by
+      simp only [Old.checkModList] at h
+      obtain ⟨st1, h1, h2⟩ := except_bind_ok h
+      simp only [Frontend.checkModList, checkModDecls_accepts h1, bind, Except.bind]
+      exact checkModList_accepts h2
+
+/-- A file that the check accepted is still accepted, with the same fuel and the same report. -/
+theorem checkSurfaceValidatedModules_accepts {fuel : Nat} {ms : List SurfaceModule}
+    {cs : List CoreModule} {r : SurfaceMetaEnv × CheckCharReport}
+    (h : Old.checkSurfaceValidatedModules fuel ms cs = .ok r) :
+    Surface.checkSurfaceValidatedModules fuel ms cs = .ok r := by
+  obtain ⟨env, h1, h⟩ := except_bind_ok h
+  obtain ⟨rep, h2, h⟩ := except_bind_ok h
+  obtain ⟨st, h3, h2⟩ := except_bind_ok (except_mapError_ok h2)
+  simp only [Surface.checkSurfaceValidatedModules, h1, Frontend.checkCoreModules,
+    checkModList_accepts h3, bind, Except.bind]
+  cases h2
+  exact h
+
+theorem checkDepsPrefix_accepts {fuel : Nat} {ms : List SurfaceModule}
+    {r : List CoreModule × SurfaceMetaEnv × List GlobalInfo × CheckState}
+    (h : Old.checkDepsPrefix fuel ms = .ok r) : LSP.checkDepsPrefix fuel ms = .ok r := by
+  obtain ⟨⟨cs, gs⟩, h1, h⟩ := except_bind_ok h
+  obtain ⟨env, h2, h⟩ := except_bind_ok h
+  obtain ⟨st, h3, h⟩ := except_bind_ok h
+  simp only [LSP.checkDepsPrefix, h1, h2, checkModList_accepts (except_mapError_ok h3), bind,
+    Except.bind]
+  exact h
+
+theorem checkpointsValid {fuel : Nat} {c : ModName} {is : List SurfaceImportSpec}
+    {env env' : SurfaceMetaEnv} {st st' : CheckState} {cks : List DeclCheckpoint}
+    (h : Old.CheckpointsValid fuel c is env st cks env' st') :
+    LSP.CheckpointsValid fuel c is env st cks env' st' := by
+  induction h with
+  | nil => exact .nil
+  | cons h1 h2 h3 _ ih => exact .cons h1 h2 (checkOneDecl_accepts h3) ih
+
+theorem acceptedSnapshotSound {s : DocSnapshot} (h : Old.AcceptedSnapshotSound s) :
+    LSP.AcceptedSnapshotSound s :=
+  let ⟨files, fuel, m, ms, cs, env, r, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := h
+  ⟨files, fuel, m, ms, cs, env, r, h1, h2, h3, h4, h5, h6, h7, h8,
+    checkSurfaceValidatedModules_accepts h9, h10⟩
+
+theorem serverStateInv {st : ServerState} (h : Old.ServerStateInv st) : LSP.ServerStateInv st where
+  modCacheOk e he := let ⟨h1, h2⟩ := h.modCacheOk e he; ⟨h1, checkDepsPrefix_accepts h2⟩
+  declCacheOk e he :=
+    let ⟨a, b, c, d, f, g, i, j, h1, h2, h3, h4, h5⟩ := h.declCacheOk e he
+    ⟨a, b, c, d, f, g, i, j, h1, checkDepsPrefix_accepts h2, h3, checkpointsValid h4, h5⟩
+  snapsOk s hs hOk := acceptedSnapshotSound (h.snapsOk s hs hOk)
 end
 '''
 
@@ -240,34 +309,85 @@ special = {
     "checkSig_complete": "intro S h\n  exact N (bidirSig h)",
     "BidirSig_sound": "intro S h\n  exact N (bidirSig h)",
     "report_sound": "intro fuel mods lib h\n  exact N (joins h)",
-    "report_syms_sound": "intro fuel mods lib h\n  exact N (joins h)"}
+    "report_syms_sound": "intro fuel mods lib h\n  exact N (joins h)",
+    "analyzeDocument_checkedOk_complete_cold":
+        "intro disk st uri version? text root r h\n  exact N (serverStateInv h)",
+    "checkDeclsIncremental_warm_complete":
+        "intros\n  rename_i h1 h2 h3 h4 h5 h6 h7\n  exact N (checkpointsValid h1) h2 h3 h4 h5 h6 h7",
+    "recordPreCheckDiagnostic_preserves_inv": "exact @Old.recordPreCheckDiagnostic_preserves_inv"}
 names = [n for d in defs + rels for n in re.findall(r"^ *(?:def|abbrev|inductive) (\w+)", d, flags=re.M)]
 names = [n for n in names if n not in ("checkDecl", "checkSig", "checkSigAux", "litBudget")]
-stmts = []
+names += ["Joins", "SeparateChecks", "ModuleChecked", "CheckpointsValid", "AcceptedSnapshotSound",
+          "ModPrefixEntryInv", "DeclPrefixEntryInv", "ServerStateInv"]
+copied = re.compile(r"Feijoa\.(?:\w+\.)*(" + "|".join(names) + r")(?![\w.])")
 targets = changed + ["Feijoa.Kernel." + n for n in ("checkDecl_complete", "checkSig_complete", "BidirSig_sound")]
 targets += ["Feijoa.Frontend.Joins.report_sound", "Feijoa.Frontend.Joins.report_syms_sound"]
+targets += ["Feijoa.LSP." + n for n in ("analyzeDocument_checkedOk_complete_cold",
+            "checkDeclsIncremental_warm_complete", "recordPreCheckDiagnostic_preserves_inv")]
+stmts = []
 for k in targets:
     n = k.split(".")[-1]
-    st = re.sub(r"Feijoa\.(?:Kernel|Bridge)\.(" + "|".join(names) + r")\b", r"Feijoa.Old.\1", old[k])
-    st = st.replace("Feijoa.Frontend.Joins ", "Feijoa.Old.Joins ")
     pf = re.sub(r"\bN\b", k, special.get(n, "kernel_exact @N .asWritten"))
-    stmts.append(f"theorem {n} :\n    {st} := by\n  {pf}")
-maps = ["checkDecl_accepts", "checkModDecls_accepts", "joins", "separateChecks", "moduleChecked"]
-report = "\n".join(f"#print axioms Old.{n}" for n in maps + [k.split(".")[-1] for k in targets])
+    stmts.append(f"theorem {n}_old :\n    {copied.sub(r'Feijoa.Old.\1', old[k])} := by\n  {pf}")
+maps = ["checkDecl_accepts", "checkModDecls_accepts", "checkSurfaceValidatedModules_accepts", "joins",
+        "separateChecks", "moduleChecked", "checkpointsValid", "acceptedSnapshotSound", "serverStateInv"]
+report = "\n".join(f"#print axioms Old.{n}" for n in maps + [k.split(".")[-1] + "_old" for k in targets])
+
+# 5. The checks of this script. The first runs before any proof, which may mention both versions.
+copies_ok = """
+partial def closure (env : Environment) (todo : List Name) (seen : NameSet) : NameSet :=
+  match todo with
+  | [] => seen
+  | n :: todo =>
+    if seen.contains n then closure env todo seen else
+      match env.find? n with
+      | none => closure env todo seen
+      | some c =>
+        let uses := c.type.getUsedConstants ++ (c.value?.map (·.getUsedConstants)).getD #[]
+        let ctors := if let .inductInfo i := c then i.ctors else []
+        closure env (uses.toList ++ ctors ++ todo) (seen.insert n)
+
+/-- Whether the definition `n` is built from the new evaluator. -/
+def isNew (env : Environment) (n : Name) : Bool := (closure env [n] {}).contains ``Kernel.GlueCmp
+
+def isDefinition : ConstantInfo → Bool
+  | .thmInfo _ | .ctorInfo _ | .recInfo _ => false
+  | _ => true
+
+run_meta do
+  let env ← getEnv
+  for (n, c) in env.constants.toList do
+    if (`Feijoa.Old).isPrefixOf n && isDefinition c && isNew env n then
+      logError m!"{n} is built from the new evaluator"
+"""
+relations_ok = """
+set_option maxHeartbeats 0 in
+run_meta do
+  let env ← getEnv
+  let mut relations : Nat := 0
+  for (n, c) in env.constants.toList do
+    if (`Feijoa).isPrefixOf n && !(`Feijoa.Old).isPrefixOf n && !n.isInternal && isDefinition c then
+      let .str _ last := n | continue
+      if last != "below" && (← forallTelescopeReducing c.type fun _ b => return b.isProp) && isNew env n then
+        relations := relations + 1
+        unless env.contains (`Feijoa.Old ++ .mkSimple last) do logError m!"{n} has no copy"
+  logInfo m!"{relations} relations are built from the evaluator"
+"""
 
 os.makedirs(out, exist_ok=True)
 path = os.path.join(out, "Old.lean")
 with open(path, "w") as f:
-    f.write("import Lean\nimport Feijoa.Kernel.Complete\nimport Feijoa.Kernel.Eval.LitComplete\n"
-            "import Feijoa.Kernel.Conv.CodeComplete\nimport Feijoa.Bridge.ExtractSim\n"
-            "import Feijoa.Frontend.ObjectFile.CheckModule\n"
-            "import Feijoa.Frontend.Resolve.Link.Separate\n"
-            "namespace Feijoa.Old\nopen Feijoa.Syntax Feijoa.Rules Feijoa.Kernel Feijoa.Bridge\n\n"
-            + "\n\n".join(defs + rels)
+    f.write("import Lean\nimport Feijoa.Audit\nnamespace Feijoa.Old\n"
+            "open Feijoa.Syntax Feijoa.Rules Feijoa.Kernel Feijoa.Bridge\n\n" + "\n\n".join(defs + rels)
             + "\n\nsection\nopen Feijoa.Frontend Feijoa.Frontend.ObjectFile Feijoa.Frontend.Surface\n\n"
-            + "\n\n".join(front) + "\nend\n\nopen Lean Elab Meta\n" + proofs + fronts + "\n"
-            + "\n\n".join(stmts) + "\n\n" + report + "\nend Feijoa.Old\n")
+            + "\n\n".join(front) + "\n\nopen Feijoa.LSP Feijoa.CLI\n\n" + "\n\n".join(server)
+            + "\nend\n\nopen Lean Elab Meta\n" + copies_ok + proofs + fronts + "\n"
+            + "\n\n".join(stmts) + "\n\n" + report + "\n" + relations_ok + "\nend Feijoa.Old\n")
 r = subprocess.run([lean, path], env=dict(os.environ, LEAN_PATH=os.path.abspath(".bazel/bin")),
                    capture_output=True, text=True)
 print(re.sub(r",\s+", ", ", r.stdout + r.stderr), end="")
+rest = [re.findall(r"Feijoa[\w.₀-₉]+", k + " " + copied.search(old[k]).group(0))[0]
+        for k in old if k not in targets and copied.search(old[k])]
+print(f"Statements with such a relation that are not proved in the old words: {', '.join(rest)}")
 print(f"{len(changed)} statements changed, {len(targets)} proved; lean exited with {r.returncode}")
+sys.exit(r.returncode)
