@@ -24,7 +24,7 @@ Two things make the difference. Numbers remove the guards about names. Writing t
 | The library: 140 modules, 2,874 declarations, statements and `def` bodies | all accepted |
 | The same, with the bodies of theorems that are not written wholly with `by` | 127 refused. Each of the 127 contains a `by { … }` inside its text, which no comparison with core can follow. Today no theorem body is compared. |
 | The files in `examples/` | all accepted, with the same exception |
-| The 36 pairs of text and core in `FeijoaTests/Surface/Hygiene.lean` | today's verdict on 34. The other two (`d15AccRenameCore`, `d15MotClashBadCore`) are core that means the right thing with other names beside the binders, so accepting them is correct. |
+| 223 pairs of text and core in `FeijoaTests/Surface/`, 151 of them wrong on purpose | today's verdict on 220. The other three (`d15AccRenameCore`, `d15MotClashBadCore`, `advPushoutRecBinderCore`) are core that means the right thing with other names beside the binders, so accepting them is correct. |
 | The first trial's 11 correct programs | all accepted, two of which Feijoa refuses today with `NAME_CAPTURE` |
 | The first trial's wrong core | all refused |
 | Time to compare the library | 2.2 s against 1.3 s for today's validator, one run each. Elaborating the library took 82 s in the same run. |
@@ -45,4 +45,6 @@ Reading declarations without their module was not tested: the test wrote a modul
 - The comparison can try more than one way at each step, so some input could make it slow. None in the library does.
 - 397 lines of rules still have to be right. A test on the library shows that they accept what they should. What they must refuse rests on the pairs and on review.
 
-**Replay:** the files are in Danblick's store as `sha256:787840f26c156366bfcaa54b3018295303643b3eba074dd5c9efb1eb5b911966`, with a README.
+**Now in the tree:** the rules, tidied, are in [`Validate/Numbered.lean`](../../Feijoa/Frontend/Surface/Validate/Numbered.lean) ([ADR-31](../decisions/adr-31-numbered-core-variables.md)). The tidied version was run on the library and on the pairs again, with the same results. The program that chooses names is not in the tree yet.
+
+**Replay:** the files of the trial are in Danblick's store as `sha256:787840f26c156366bfcaa54b3018295303643b3eba074dd5c9efb1eb5b911966`, with a README.

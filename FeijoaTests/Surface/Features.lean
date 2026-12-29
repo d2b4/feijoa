@@ -892,7 +892,7 @@ private def advPushoutRecBinderCore : CoreModule := mustParseCore
    def P : U 0 := cPushout (cUnit 0) (cUnit 0) (cBool 0) c1 c1\n\
    def f : Pi (x : El P) -> Unit := fun (x : El P) => pushoutRec (_. Unit) (a. tt) (b. tt) (d i. tt) x\n"
 #guard coreChecksOk advPushoutRecBinderCore
-#guard hygVerdict advPushoutRecBinderSurface advPushoutRecBinderCore == 1
+#guard onlyBinderNamesDiffer advPushoutRecBinderSurface advPushoutRecBinderCore
 
 -- 54c.8 Tampered `coePushout` swapping `r` and `r'` (`0 1` -> `1 0`)
 private def advCoePushoutDirSurface : SurfaceModule := mustParseSurface

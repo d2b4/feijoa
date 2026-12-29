@@ -1,10 +1,11 @@
 import Feijoa.CLI.Defs
 import FeijoaTests.CoreText
+import Feijoa.Frontend.Surface.Validate.Numbered
 
 /-!
 # Shared Helpers for Modular Surface Front-End Test Shards (`FeijoaTests.Surface.Base`)
 
-Imports `Feijoa.CLI.Defs` and `FeijoaTests.CoreText` only (`0` `*Sound` proof modules) so runtime surface / `CLI` edits
+Imports `Feijoa.CLI.Defs`, `FeijoaTests.CoreText` and `Validate.Numbered` only (`0` `*Sound` proof modules) so runtime surface / `CLI` edits
 rebuild targeted `FeijoaTests.Surface.*` shards without waiting on `Prop` soundness proofs.
 -/
 
@@ -61,6 +62,46 @@ def coreChecksOk (m : CoreModule) : Bool :=
   match checkCoreModules [m] 64 with
   | .ok _ => true
   | .error _ => false
+
+/-- What the rules for core with numbered variables (`Validate.Numbered`, ADR-31) say about these modules:
+    0 accepted, 1 a body differs, 2 a statement differs, 3 not core that can be read with numbers. -/
+def numberedVerdict (texts : List SurfaceModule) (cores : List CoreModule) : Nat := Id.run do
+  let mut env : SurfaceMetaEnv := []
+  for (m, k) in texts.zip cores do
+    if m.decls.length != k.decls.length then return 3
+    for (d, c) in m.decls.zip k.decls do
+      let G : Numbered.Globals := ⟨d.name, d.levelParams, m.name, m.effectiveImportSpecs, env⟩
+      let some ty := coreExprToETm [] [] c.ty | return 3
+      if !(d.kind == c.kind && d.name == c.name && d.levelParams == c.levelParams &&
+          Numbered.check G 300 {} (d.params.foldr (fun p r => .pi p.mode p.name p.ty r) d.retTy) ty) then return 2
+      if d.kind == .defDecl then
+        let some e := d.body | return 1
+        let some t := c.body.bind (coreExprToETm [] []) | return 1
+        if e.isByTactics || !Numbered.checkBody G 300 { c := {}, left := d.params } e t then return 1
+      env := { mod := m.name, name := d.name, modes := declModes d, levelArity := d.levelParams.length,
+               structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs env m.name m.effectiveImportSpecs),
+               isInstance := d.isInstance } :: env
+  return 0
+
+/-- Core differs from the text only in the name beside a binder. Today's validator refuses the body. With
+    numbers that name means nothing, so the new rules accept it. -/
+def onlyBinderNamesDiffer (text : SurfaceModule) (core : CoreModule) : Bool :=
+  numberedVerdict [text] [core] == 0 && match Feijoa.Frontend.Surface.checkSurfaceValidatedModules 64 [text] [core] with
+    | .error (.valErr (.bodyMismatch ..)) => true
+    | _ => false
+
+/-- Today's validator, which this hides on purpose, so that every test that hands it a pair of text and
+    core also asks the rules for numbered variables. If the two disagree, the answer is
+    `moduleCountMismatch`, which no test expects. -/
+def checkSurfaceValidatedModules (fuel : Nat) (texts : List SurfaceModule) (cores : List CoreModule) :
+    Except SurfaceCertErr (SurfaceMetaEnv × CheckCharReport) :=
+  let today := Feijoa.Frontend.Surface.checkSurfaceValidatedModules fuel texts cores
+  let want? := match today with
+    | .ok _ => some 0
+    | .error (.valErr (.bodyMismatch ..)) => some 1
+    | .error (.valErr (.stmtMismatch ..)) => some 2
+    | .error _ => none
+  if want?.all (· == numberedVerdict texts cores) then today else .error (.valErr .moduleCountMismatch)
 
 def hygVerdict (v2 : SurfaceModule) (v1 : CoreModule) : Nat :=
   match checkSurfaceValidatedModules 64 [v2] [v1] with

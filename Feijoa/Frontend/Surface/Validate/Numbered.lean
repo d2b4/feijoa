@@ -1,0 +1,628 @@
+import Feijoa.Frontend.Surface.Validate.Defs
+import Feijoa.Frontend.Surface.ElabIR.Ops
+
+/-!
+# Comparing the author's text with core that has numbered variables (`Feijoa.Frontend.Surface.Numbered`)
+
+ADR-31, step 1. These rules are meant to replace `SurfaceMatches` and the rest of `Validate/`. Until the
+elaborator's result and the object files have numbers too, only the tests use them.
+
+The kernel checks core. This file says when core is what the author wrote: `Matches` for expressions and
+`Body` for the body of a declaration. Core is the elaborator's `ETm`, in which a bound variable is the
+number of binders between it and its own.
+
+- **The rules are the tables** `same`, `branches`, `args`, `call`, `selfCall`, `projs`, `ways`,
+  `recursion` and `bodyWays`. `ways G c e t` lists the ways in which the core term `t` can say the text
+  `e`. A way is a list of smaller comparisons that must all hold.
+- **`Matches` has one rule:** some way holds. `check` tries the ways, so the two share the tables, and
+  the proofs at the end say that they agree. A mistake in a table is a mistake in both. Read the tables.
+- **Names** are looked up in `Ctx.scope`, a list of what the author's names stand for. A core binder that
+  the author did not write only moves the numbers (`Ctx.skip`), so it cannot capture a name.
+-/
+
+namespace Feijoa.Frontend.Surface.Numbered
+open Feijoa.Frontend Feijoa.Frontend.Surface
+
+/-- What a name in the author's text stands for. -/
+inductive Entry where
+  /-- A binder of core. `lvl` counts the term binders outside it. -/
+  | var (x : Name) (lvl : Nat)
+  /-- The same for a dimension. -/
+  | dim (i : Name) (lvl : Nat)
+  /-- A `let` that core replaced by its value. `e` is read in the scope after this entry. -/
+  | val (x : Name) (e : SurfaceExpr)
+  /-- The name of what a `match` is on, inside a branch: there it is `t`, such as `succ k`. `vars` is the
+      number of term binders around `t`. -/
+  | con (x : Name) (t : ETm) (vars : Nat)
+  /-- Inside a recursive `match`: the declaration applied to exactly the variables `exp` (or, written
+      `@f`, `all`) is the induction hypothesis `ih`. -/
+  | self (exp : Option (List Nat)) (all : List Nat) (ih : Nat)
+
+/-- Where a comparison stands: the names in scope, and how many term and dimension binders core has here. -/
+structure Ctx where
+  scope : List Entry := []
+  vars : Nat := 0
+  dims : Nat := 0
+
+/-- The declaration being checked, and what it can see. -/
+structure Globals where
+  self : Name
+  lvls : List Name
+  mod : ModName
+  specs : List SurfaceImportSpec
+  env : SurfaceMetaEnv
+
+/-- One smaller comparison: text and core, in a scope. -/
+abbrev Goal := Ctx × SurfaceExpr × ETm
+
+namespace Ctx
+def bind (c : Ctx) (x : Name) : Ctx := { c with scope := .var x c.vars :: c.scope, vars := c.vars + 1 }
+def bindDim (c : Ctx) (i : Name) : Ctx := { c with scope := .dim i c.dims :: c.scope, dims := c.dims + 1 }
+/-- A core binder that the author did not write. -/
+def skip (c : Ctx) : Ctx := { c with vars := c.vars + 1 }
+def skipDim (c : Ctx) : Ctx := { c with dims := c.dims + 1 }
+def add (c : Ctx) (e : Entry) : Ctx := { c with scope := e :: c.scope }
+def back (c : Ctx) (s : List Entry) : Ctx := { c with scope := s }
+end Ctx
+
+/-! ## Names -/
+
+/-- The innermost entry for a term name, and the scope after it. `_` names nothing. -/
+def find (x : Name) : List Entry → Option (Entry × List Entry)
+  | [] => none
+  | e :: s =>
+      let hit := match e with | .var y _ | .val y _ | .con y _ _ => nameEq x y && !nameEq x wildcardName | _ => false
+      if hit then some (e, s) else find x s
+
+/-- The innermost dimension binder of that name. -/
+def findDim (i : Name) : List Entry → Option Nat
+  | [] => none
+  | .dim j l :: s => if nameEq i j && !nameEq i wildcardName then some l else findDim i s
+  | _ :: s => findDim i s
+
+/-- The recursion that the nearest enclosing `match` allows. -/
+def findSelf : List Entry → Option (Option (List Nat) × List Nat × Nat)
+  | [] => none
+  | .self e a ih :: _ => some (e, a, ih)
+  | _ :: s => findSelf s
+
+/-- The binder that a plain name stands for. -/
+def levelOf (c : Ctx) : SurfaceExpr → Option Nat
+  | .var x none | .noImpVar x none => match find x c.scope with | some (.var _ l, _) => some l | _ => none
+  | _ => none
+
+/-- The name `x` stands for the variable `n` of core. -/
+def varOk (c : Ctx) (x : Name) (n : Nat) : Bool :=
+  match find x c.scope with | some (.var _ l, _) => n < c.vars && l == c.vars - 1 - n | _ => false
+
+/-- The head of an application in core, and its arguments. -/
+def spine : ETm → List ETm → ETm × List ETm
+  | .binOp .app f u, acc => spine f (u :: acc)
+  | t, acc => (t, acc)
+
+def lvlOk (l : SLvl) (l' : ELvl) : Bool := sLvlEqv l l'.toSLvlDisplay
+def lvlsOk (arity : Nat) (ls? : Option (List SLvl)) (ls' : List ELvl) : Bool :=
+  lvlsMatch false arity ls? (ls'.map (·.toSLvlDisplay))
+
+def visible (G : Globals) (g : Name) : LookupOutcome SurfaceMetaEntry :=
+  resolveVisibleUnqual (·.mod) (·.name) G.env G.mod G.specs g
+
+/-- The declaration that a name in the text stands for, if no binder in scope has that name. The
+    declaration itself is not one: it is reached only through `Entry.self`. -/
+def global (G : Globals) (c : Ctx) : SurfaceExpr → Option (SurfaceMetaEntry × Option (List SLvl) × List BinderMode)
+  | .var g ls? | .noImpVar g ls? =>
+      if (find g c.scope).isSome || nameEq g G.self then none else
+      (visible G g).hit?.map fun e => (e, ls?, e.modes)
+  | .qvar m g ls? | .noImpQVar m g ls? =>
+      (findEntryModName (·.mod) (·.name) m g G.env).map fun e => (e, ls?, e.modes)
+  | _ => none
+
+def noImp : SurfaceExpr → Bool | .noImpVar .. | .noImpQVar .. => true | _ => false
+
+/-- The core reference `m? g` is to the declaration `e`. Without a module it means what `g` means here. -/
+def refersTo (G : Globals) (m? : Option ModName) (g : Name) (e : SurfaceMetaEntry) : Bool :=
+  nameEq g e.name && match m? with
+    | some m => modNameEq m e.mod
+    | none => (visible G g).hit?.any (modNameEq ·.mod e.mod)
+
+/-! ## Dimensions, faces and constants -/
+
+def dimOk (c : Ctx) : SDim → EDim → Bool
+  | .zero, .zero | .one, .one => true
+  | .var i, .var n => findDim i c.scope == some (c.dims - 1 - n) && n < c.dims
+  | _, _ => false
+
+def cofOk (c : Ctx) : SCof → ECof → Bool
+  | .eq r s, .eq r' s' => dimOk c r r' && dimOk c s s'
+  | .or a b, .or a' b' | .and a b, .and a' b' => cofOk c a a' && cofOk c b b'
+  | .all i a, .all a' => cofOk (c.bindDim i) a a'
+  | _, _ => false
+
+def leafOk (c : Ctx) : SurfaceLeaf → ETm → Bool
+  | .loop r, .loop r' => dimOk c r r'
+  | k, .leaf k' => match k, k' with
+    | .empty, .empty | .unit, .unit | .bool, .bool | .nat, .nat | .s1, .s1 | .tt, .tt | .true, .true
+    | .false, .false | .zero, .zero | .nil, .nil | .base, .base | .north, .north | .south, .south
+    | .abort, .abort | .empty, .cEmpty _ | .unit, .cUnit _ | .bool, .cBool _ | .nat, .cNat _ | .s1, .cS1 _ => true
+    | .u l, .u l' | .u l, .cU _ l' | .cEmpty l, .cEmpty l' | .cUnit l, .cUnit l' | .cBool l, .cBool l'
+    | .cNat l, .cNat l' | .cS1 l, .cS1 l' => lvlOk l l'
+    | .cU l j, .cU l' j' => lvlOk l l' && lvlOk j j'
+    | .natLit a, .natLit b => a == b
+    | _, _ => false
+  | _, _ => false
+
+def unOk : SurfaceUnOp → EUnOp → Bool
+  | .el, .el | .lift, .lift | .list, .list | .list, .cList | .cList, .cList | .susp, .susp | .susp, .cSusp
+  | .cSusp, .cSusp | .trunc, .trunc | .trunc, .cTrunc | .cTrunc, .cTrunc | .inTrunc, .inTrunc
+  | .quotIn, .quotIn | .inlP, .inlP | .inrP, .inrP | .succ, .succ | .inl, .inl | .inr, .inr | .fst, .fst
+  | .snd, .snd => true
+  | _, _ => false
+
+def binOk : SurfaceBinOp → EBinOp → Bool
+  | .sum, .sum | .sum, .cSum | .cSum, .cSum | .cons, .cons | .pair, .pair | .ann, .ann => true
+  | _, _ => false
+
+/-- The line `A` does not use its dimension. -/
+def dimUnused (A : ETm) : Bool := ((A.dsubst1 0 .zero).dshift 0).beq A
+
+/-! ## The same form on both sides -/
+
+def given (b : Bool) (gs : List Goal) : Option (List Goal) := if b then some gs else none
+
+/-- A part that the author may leave out. -/
+def opt (c : Ctx) (A? : Option SurfaceExpr) (A' : ETm) : List Goal := A?.toList.map (c, ·, A')
+/-- A motive that the author may leave out. -/
+def mot (c : Ctx) (m? : Option (Name × SurfaceExpr)) (C' : ETm) : List Goal :=
+  m?.toList.map fun m => (c.bind m.1, m.2, C')
+
+/-- `match`: the branches against the parts of the recursor. The author does not name the induction
+    hypothesis, so it is skipped. -/
+def branches (c : Ctx) (n : SurfaceExpr) (m? : Option (Name × SurfaceExpr)) :
+    List (SurfacePat × SurfaceExpr) → ETm → Option (List Goal)
+  | [], .emptyRec _ C n' => some (mot c m? C ++ [(c, n, n')])
+  | [(.pTrue, t), (.pFalse, f)], .boolRec _ C n' t' f' => some (mot c m? C ++ [(c, n, n'), (c, t, t'), (c, f, f')])
+  | [(.pZero, z), (.pSucc k, s)], .natRec _ C z' _ _ s' n' =>
+      some (mot c m? C ++ [(c, n, n'), (c, z, z'), ((c.bind k).skip, s, s')])
+  | [(.pInl a, u), (.pInr b, v)], .sumRec _ C _ u' _ v' n' =>
+      some (mot c m? C ++ [(c, n, n'), (c.bind a, u, u'), (c.bind b, v, v')])
+  | [(.pNil, z), (.pCons h t, s)], .listRec _ C z' _ _ _ s' n' =>
+      some (mot c m? C ++ [(c, n, n'), (c, z, z'), (((c.bind h).bind t).skip, s, s')])
+  | [(.pBase, b), (.pLoop i, l)], .s1Rec _ C b' _ l' n' =>
+      some (mot c m? C ++ [(c, n, n'), (c, b, b'), (c.bindDim i, l, l')])
+  | [(.pNorth, p), (.pSouth, q), (.pMerid a i, m)], .suspRec _ C p' q' _ _ m' n' =>
+      some (mot c m? C ++ [(c, n, n'), (c, p, p'), (c, q, q'), ((c.bind a).bindDim i, m, m')])
+  | [(.pInTrunc a, f), (.pSquash, q)], .truncRec _ C _ f' q' n' =>
+      some (mot c m? C ++ [(c, n, n'), (c.bind a, f, f'), (c, q, q')])
+  | _, _ => none
+
+/-- The text and the core have the same form at the top: what is left to compare. -/
+def same (c : Ctx) : SurfaceExpr → ETm → Option (List Goal)
+  | .hole none => fun _ => some []
+  | .leaf k => fun t => given (leafOk c k t) []
+  | .unOp (.papp r) a => fun | .papp a' r' => given (dimOk c r r') [(c, a, a')] | _ => none
+  | .unOp (.merid r) a => fun | .merid a' r' => given (dimOk c r r') [(c, a, a')] | _ => none
+  | .unOp (.idIn φ) a => fun | .idIn φ' a' => given (cofOk c φ φ') [(c, a, a')] | _ => none
+  | .unOp o a => fun | .unOp o' a' => given (unOk o o') [(c, a, a')] | _ => none
+  | .binOp (.squash r) a b => fun | .squash a' b' r' => given (dimOk c r r') [(c, a, a'), (c, b, b')] | _ => none
+  | .binOp o a b => fun | .binOp o' a' b' => given (binOk o o') [(c, a, a'), (c, b, b')] | _ => none
+  | .var x none | .noImpVar x none => fun | .lvar n => given (varOk c x n) [] | _ => none
+  -- Types
+  | .pi _ x A B => fun | .pi _ _ A' B' | .cPi _ A' B' => some [(c, A, A'), (c.bind x, B, B')] | _ => none
+  | .cPi x A B => fun | .cPi _ A' B' => some [(c, A, A'), (c.bind x, B, B')] | _ => none
+  | .sigma x A B => fun | .sigma _ A' B' | .cSigma _ A' B' => some [(c, A, A'), (c.bind x, B, B')] | _ => none
+  | .cSigma x A B => fun | .cSigma _ A' B' => some [(c, A, A'), (c.bind x, B, B')] | _ => none
+  | .arrow A B => fun
+    | .pi _ _ A' B' | .cPi _ A' B' => given (B'.countVar 0 == 0) [(c, A, A'), (c.skip, B, B')] | _ => none
+  | .prod A B => fun
+    | .sigma _ A' B' | .cSigma _ A' B' => given (B'.countVar 0 == 0) [(c, A, A'), (c.skip, B, B')] | _ => none
+  | .pathP i A a b => fun
+    | .pathP _ A' a' b' | .cPathP _ A' a' b' => some [(c.bindDim i, A, A'), (c, a, a'), (c, b, b')] | _ => none
+  | .cPathP i A a b => fun | .cPathP _ A' a' b' => some [(c.bindDim i, A, A'), (c, a, a'), (c, b, b')] | _ => none
+  | .path A a b => fun
+    | .pathP _ A' a' b' | .cPathP _ A' a' b' => given (dimUnused A') [(c.skipDim, A, A'), (c, a, a'), (c, b, b')]
+    | _ => none
+  | .eqPath a b => fun
+    | .pathP _ A' a' b' | .cPathP _ A' a' b' => given (dimUnused A') [(c, a, a'), (c, b, b')] | _ => none
+  | .id A a b => fun | .id A' a' b' | .cId A' a' b' => some [(c, A, A'), (c, a, a'), (c, b, b')] | _ => none
+  | .cId A a b => fun | .cId A' a' b' => some [(c, A, A'), (c, a, a'), (c, b, b')] | _ => none
+  | .quot A x y R => fun
+    | .quot A' _ _ R' | .cQuot A' _ _ R' => some [(c, A, A'), ((c.bind x).bind y, R, R')] | _ => none
+  | .cQuot A x y R => fun | .cQuot A' _ _ R' => some [(c, A, A'), ((c.bind x).bind y, R, R')] | _ => none
+  | .pushout A B C f g => fun
+    | .pushout A' B' C' f' g' | .cPushout A' B' C' f' g' =>
+        some [(c, A, A'), (c, B, B'), (c, C, C'), (c, f, f'), (c, g, g')]
+    | _ => none
+  | .cPushout A B C f g => fun
+    | .cPushout A' B' C' f' g' => some [(c, A, A'), (c, B, B'), (c, C, C'), (c, f, f'), (c, g, g')] | _ => none
+  | .glue φ T e B => fun
+    | .glue φ' T' e' B' => given (cofOk c φ φ') [(c, T, T'), (c, e, e'), (c, B, B')] | _ => none
+  | .cGlue φ T e B => fun
+    | .cGlue φ' T' e' B' => given (cofOk c φ φ') [(c, T, T'), (c, e, e'), (c, B, B')] | _ => none
+  -- Terms
+  | .lam x A? b => fun | .lam _ A' b' => some (opt c A? A' ++ [(c.bind x, b, b')]) | _ => none
+  | .plam i b => fun | .plam _ b' => some [(c.bindDim i, b, b')] | _ => none
+  | .letIn x T? e b => fun
+    | .binOp .app (.lam _ A' b') e' | .binOp .app (.binOp .ann (.lam _ A' b') _) e' =>
+        some (opt c T? A' ++ [(c, e, e'), (c.bind x, b, b')])
+    | _ => none
+  | .quotEq a b s r => fun
+    | .quotEq a' b' s' r' => given (dimOk c r r') [(c, a, a'), (c, b, b'), (c, s, s')] | _ => none
+  | .quotTrunc a b p q r s => fun
+    | .quotTrunc a' b' p' q' r' s' =>
+        given (dimOk c r r' && dimOk c s s') [(c, a, a'), (c, b, b'), (c, p, p'), (c, q, q')]
+    | _ => none
+  | .glueP f? g? a r => fun
+    | .glueP f' g' a' r' => given (dimOk c r r') (opt c f? f' ++ opt c g? g' ++ [(c, a, a')]) | _ => none
+  | .glueTm φ T e t B a => fun
+    | .glueTm φ' T' e' t' B' a' =>
+        given (cofOk c φ φ') [(c, T, T'), (c, e, e'), (c, t, t'), (c, B, B'), (c, a, a')]
+    | _ => none
+  | .unglue φ e B g => fun
+    | .unglue φ' e' B' g' => given (cofOk c φ φ') [(c, e, e'), (c, B, B'), (c, g, g')] | _ => none
+  | .split φ t ψ u => fun
+    | .split φ' t' ψ' u' => given (cofOk c φ φ' && cofOk c ψ ψ') [(c, t, t'), (c, u, u')] | _ => none
+  -- Moving along a line
+  | .com i A r s φ j t b => fun
+    | .com _ A' r' s' φ' _ t' b' =>
+        given (dimOk c r r' && dimOk c s s' && cofOk c φ φ') [(c.bindDim i, A, A'), (c.bindDim j, t, t'), (c, b, b')]
+    | _ => none
+  | .hcom A r s φ j t b => fun
+    | .hcom A' r' s' φ' _ t' b' =>
+        given (dimOk c r r' && dimOk c s s' && cofOk c φ φ') [(c, A, A'), (c.bindDim j, t, t'), (c, b, b')]
+    | _ => none
+  | .fhcom A r s φ j t b => fun
+    | .fhcom A' r' s' φ' _ t' b' =>
+        given (dimOk c r r' && dimOk c s s' && cofOk c φ φ') [(c, A, A'), (c.bindDim j, t, t'), (c, b, b')]
+    | _ => none
+  | .coe i A r s b => fun
+    | .coe _ A' r' s' b' => given (dimOk c r r' && dimOk c s s') [(c.bindDim i, A, A'), (c, b, b')] | _ => none
+  | .coeSusp i A r s b => fun
+    | .coeSusp _ A' r' s' b' => given (dimOk c r r' && dimOk c s s') [(c.bindDim i, A, A'), (c, b, b')] | _ => none
+  | .coeTrunc i A r s b => fun
+    | .coeTrunc _ A' r' s' b' => given (dimOk c r r' && dimOk c s s') [(c.bindDim i, A, A'), (c, b, b')] | _ => none
+  | .coeId i A x y r s b => fun
+    | .coeId _ A' x' y' r' s' b' => let d := c.bindDim i
+        given (dimOk c r r' && dimOk c s s') [(d, A, A'), (d, x, x'), (d, y, y'), (c, b, b')]
+    | _ => none
+  | .coeQuot i A x y R r s b => fun
+    | .coeQuot _ A' _ _ R' r' s' b' => let d := c.bindDim i
+        given (dimOk c r r' && dimOk c s s') [(d, A, A'), ((d.bind x).bind y, R, R'), (c, b, b')]
+    | _ => none
+  | .coePushout i A B C f g r s b => fun
+    | .coePushout _ A' B' C' f' g' r' s' b' => let d := c.bindDim i
+        given (dimOk c r r' && dimOk c s s')
+          [(d, A, A'), (d, B, B'), (d, C, C'), (d, f, f'), (d, g, g'), (c, b, b')]
+    | _ => none
+  -- Recursors
+  | .emptyRec m? n => fun | .emptyRec _ C n' => some (mot c m? C ++ [(c, n, n')]) | _ => none
+  | .boolRec m? n t f => fun
+    | .boolRec _ C n' t' f' => some (mot c m? C ++ [(c, n, n'), (c, t, t'), (c, f, f')]) | _ => none
+  | .natRec m? z k r s n => fun
+    | .natRec _ C z' _ _ s' n' => some (mot c m? C ++ [(c, z, z'), ((c.bind k).bind r, s, s'), (c, n, n')])
+    | _ => none
+  | .sumRec m? a u b v n => fun
+    | .sumRec _ C _ u' _ v' n' => some (mot c m? C ++ [(c.bind a, u, u'), (c.bind b, v, v'), (c, n, n')])
+    | _ => none
+  | .listRec m? z h t r s n => fun
+    | .listRec _ C z' _ _ _ s' n' =>
+        some (mot c m? C ++ [(c, z, z'), (((c.bind h).bind t).bind r, s, s'), (c, n, n')])
+    | _ => none
+  | .s1Rec m? b i l n => fun
+    | .s1Rec _ C b' _ l' n' => some (mot c m? C ++ [(c, b, b'), (c.bindDim i, l, l'), (c, n, n')]) | _ => none
+  | .suspRec m? p q a i m n => fun
+    | .suspRec _ C p' q' _ _ m' n' =>
+        some (mot c m? C ++ [(c, p, p'), (c, q, q'), ((c.bind a).bindDim i, m, m'), (c, n, n')])
+    | _ => none
+  | .truncRec m? a f q n => fun
+    | .truncRec _ C _ f' q' n' => some (mot c m? C ++ [(c.bind a, f, f'), (c, q, q'), (c, n, n')]) | _ => none
+  | .idRec y p C A a d n => fun
+    | .idRec _ _ C' A' a' d' n' =>
+        some [((c.bind y).bind p, C, C'), (c, A, A'), (c, a, a'), (c, d, d'), (c, n, n')]
+    | _ => none
+  | .quotRec m? a f q s n => fun
+    | .quotRec _ C _ f' q' s' n' =>
+        some (mot c m? C ++ [(c.bind a, f, f'), (c, q, q'), (c, s, s'), (c, n, n')])
+    | _ => none
+  | .pushoutRec m? a u b v k i w n => fun
+    | .pushoutRec _ C _ u' _ v' _ _ w' n' =>
+        some (mot c m? C ++ [(c.bind a, u, u'), (c.bind b, v, v'), ((c.bind k).bindDim i, w, w'), (c, n, n')])
+    | _ => none
+  | .matchExpr n m? bs => branches c n m? bs
+  | _ => fun _ => none
+
+/-! ## Arguments that the author leaves out -/
+
+/-- A structure's projection applied to its parameters and a structure: its name, and the structure. -/
+def projStep (G : Globals) (t : ETm) : Option (ModName × Name × ETm) :=
+  match spine t [] with
+  | (.leaf (.gvar m? p _), ts) =>
+      let m := m?.getD G.mod
+      if projStepArity? G.env m p == some ts.length then ts.getLast?.map (m, p, ·) else none
+  | _ => none
+
+/-- `t` may fill an instance argument that the author left out: a variable that the author bound, a
+    projection of such a term, or a declared instance applied to such terms. The kernel checks its type. -/
+def instOk (G : Globals) (c : Ctx) : Nat → ETm → Bool
+  | 0, _ => false
+  | _ + 1, .lvar n => n < c.vars && c.scope.any fun | .var _ l => l == c.vars - 1 - n | _ => false
+  | fuel + 1, t =>
+      match projStep G t, spine t [] with
+      | some (_, _, s), _ => instOk G c fuel s
+      | none, (.leaf (.gvar m? g _), ts) =>
+          match findEntryModName (·.mod) (·.name) (m?.getD G.mod) g G.env with
+          | some e => e.isInstance && e.modes.length == ts.length && (e.modes.zip ts).all fun
+              | (.implicit, _) => true | (.inst, a) => instOk G c fuel a | (.explicit, _) => false
+          | none => false
+      | _, _ => false
+
+/-- The author's arguments against the arguments in core, for binders of the given modes. -/
+def args (G : Globals) (c : Ctx) : List BinderMode → List SurfaceExpr → List ETm → Option (List Goal)
+  | _, [], [] => some []
+  | .implicit :: ms, as, _ :: ts => args G c ms as ts
+  | .inst :: ms, .unOp .instArg a :: as, t :: ts => ((c, a, t) :: ·) <$> args G c ms as ts
+  | .inst :: ms, as, t :: ts => if instOk G c instFillFuel t then args G c ms as ts else none
+  | .explicit :: ms, a :: as, t :: ts => ((c, a, t) :: ·) <$> args G c ms as ts
+  | [], a :: as, t :: ts => ((c, a, t) :: ·) <$> args G c [] as ts
+  | _, _, _ => none
+
+/-- A name applied to arguments. A name that nothing claims may be a method: a field of one structure. -/
+def call (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : Option (List Goal) :=
+  let (f, as) := collectSurfaceApp e
+  match spine t [] with
+  | (.leaf (.gvar m? g ls'), ts) =>
+      match global G c f with
+      | some (d, ls?, ms) =>
+          if refersTo G m? g d && lvlsOk d.levelArity ls? ls' then args G c (if noImp f then [] else ms) as ts else none
+      | none => match f with
+        | .var x ls? =>
+            if (find x c.scope).isSome || nameEq x G.self ||
+              (visible G x).isPresent then none else do
+            let (m, s) ← resolveMethod G.env G.mod (G.specs.map (·.mod)) x
+            let d ← findEntryModName (·.mod) (·.name) m (structProjName s x) G.env
+            let k ← projStepArity? G.env m d.name
+            if refersTo G m? g d && k ≤ ts.length && lvlsOk d.levelArity ls? ls' then
+              args G c (methodModes (k - 1) d.modes) as ts else none
+        | _ => none
+  | _ => none
+
+/-- The recursive call that the induction hypothesis answers. -/
+def selfCall (G : Globals) (c : Ctx) (e : SurfaceExpr) : ETm → Option (List Goal)
+  | .lvar n =>
+      let (f, as) := collectSurfaceApp e
+      let is := fun g ls? (want : List Nat) ih => nameEq g G.self && (find g c.scope).isNone &&
+        recLvlsMatch G.lvls ls? && n < c.vars && ih == c.vars - 1 - n && as.map (levelOf c) == want.map some
+      match f, findSelf c.scope with
+      | .var g ls?, some (some want, _, ih) => given (is g ls? want ih) []
+      | .noImpVar g ls?, some (_, want, ih) => given (is g ls? want ih) []
+      | _, _ => none
+  | _ => none
+
+/-- `e.f`, against each projection that `t` ends in. `done` lists the projections passed so far. -/
+def projs (G : Globals) (c : Ctx) (e : SurfaceExpr) (f : Name) :
+    Nat → List (ModName × Name) → ETm → List (List Goal)
+  | 0, _, _ => []
+  | fuel + 1, done, t =>
+      match projStep G t with
+      | none => []
+      | some (m, p, s) =>
+          let path := (m, p) :: done
+          let here : Bool := match findStructOfProj G.env m p with
+            | some (sm, sn) => resolveStructField G.env G.mod (G.specs.map (·.mod)) sm sn f = .ok path
+            | none => false
+          (if here then [[(c, e, s)]] else []) ++ projs G c e f fuel path s
+
+/-! ## The comparison -/
+
+/-- What can be compared in more ways than one, or is not visible in the form of the text. -/
+def ways (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : List (List Goal) :=
+  (same c e t).toList ++ (call G c e t).toList ++ (selfCall G c e t).toList ++
+  -- An application of anything but a declaration that leaves arguments out
+  (match e, t with
+   | .app f u, .binOp .app f' u' =>
+       if (call G c e t).isNone && (global G c (collectSurfaceApp f).1).all fun d =>
+           noImp (collectSurfaceApp f).1 || d.2.2.all (· == .explicit)
+       then [[(c, f, f'), (c, u, u')]] else []
+   -- `(a : T)` applied to arguments that `T` leaves out
+   | .binOp .ann a T, t => match spine t [] with
+       | (.binOp .ann a' T', ts) =>
+           if ts.length == leadingImplicits (extractRetModes T) && !ts.isEmpty then [[(c, a, a'), (c, T, T')]] else []
+       | _ => []
+   | .proj e f, t => projs G c e f (G.env.length + 2) [] t
+   -- A `let` that core replaced by its value
+   | .letIn x T? e b, t => if surfaceVarFree x b then [[(c.add (.val x (letRhsExpr T? e)), b, t)]] else []
+   | .var x none, t => match find x c.scope with 
+       | some (.val _ e, s) => [[(c.back s, e, t)]]
+       | some (.con _ t' v, _) => if v ≤ c.vars && (t'.tshift 0 (c.vars - v)).beq t then [[]] else []
+       | _ => []
+   | _, _ => []) ++
+  -- What only core has
+  (match t with
+   | .unOp .el t | .unOp .lift t | .binOp .ann t _ => [[(c, e, t)]]
+   | _ => [])
+
+/-- The core term `t` says what the author wrote as `e`, in scope `c`. -/
+inductive Matches (G : Globals) : Ctx → SurfaceExpr → ETm → Prop where
+  | way {c e t gs} : gs ∈ ways G c e t → (∀ g ∈ gs, Matches G g.1 g.2.1 g.2.2) → Matches G c e t
+
+/-! ## Bodies: parameters, and recursion by `match` -/
+
+/-- Where the comparison of a body stands: the parameters passed, those to come, and the values of the
+    `let`s kept as redexes, each with the number of binders around it. -/
+structure At where
+  c : Ctx
+  done : List (BinderMode × Nat) := []
+  vals : List (Nat × ETm) := []
+  left : List SurfaceParam
+
+/-- What is under `n` binders: function types if `ty`, else functions. -/
+def under (ty : Bool) : Nat → ETm → Option ETm
+  | 0, t => some t
+  | n + 1, .pi _ _ _ t => if ty then under ty n t else none
+  | n + 1, .lam _ _ t => if ty then none else under ty n t
+  | _, _ => none
+
+/-- The entries of parameters whose first core binder has level `v`, innermost first. -/
+def tele (v : Nat) : List SurfaceParam → List Entry
+  | [] => []
+  | p :: ps => tele (v + 1) ps ++ [.var p.name v]
+
+/-- The motive, which core takes over the parameters `ps` after the scrutinee. In core its variable is
+    outside `ps`; in the text it is inside, so its entry comes first. -/
+def sufMot (c : Ctx) (ps : List SurfaceParam) (m? : Option (Name × SurfaceExpr)) (C' : ETm) : Option (List Goal) :=
+  match m? with
+  | none => some []
+  | some (x, C) => (under true ps.length C').map fun C' =>
+      [({ c with scope := .var x c.vars :: tele (c.vars + 1) ps ++ c.scope, vars := c.vars + 1 + ps.length }, C, C')]
+
+/-- A branch over `k` new binders, before the parameters `ps`. `es` are the names that the branch adds, and
+    in it `n` means `t`, which has `v` binders around it. -/
+def branch (c : Ctx) (ps : List SurfaceParam) (n : Name) (k : Nat) (t : ETm) (v : Nat) (es : List Entry)
+    (b : SurfaceExpr) (b' : ETm) : Option Goal :=
+  (under false ps.length b').map fun b' =>
+    ({ c with scope := es ++ .con n t v :: tele (c.vars + k) ps ++ c.scope, vars := c.vars + k + ps.length }, b, b')
+
+/-- The induction hypothesis `ih` answers the call in which `r` takes the place of the parameter `l`. -/
+def selfEntry (done : List (BinderMode × Nat)) (l r ih : Nat) : Entry :=
+  let at' := fun (qs : List (BinderMode × Nat)) => qs.map fun p => if p.2 == l then r else p.2
+  let exp := done.filter (·.1 == .explicit)
+  .self (if exp.any (·.2 == l) then some (at' exp) else none) (at' done) ih
+
+/-- The parameter `l` that the `match` is on occurs in none of these terms, each under the given number
+    of binders. Otherwise the induction hypothesis is not the recursive call. -/
+def avoids (l : Nat) (ts : List (Nat × ETm)) : Bool := ts.all fun t => t.1 ≤ l || t.2.countVar (t.1 - 1 - l) == 0
+
+/-- A body that is a `match` on a parameter, with recursive calls. -/
+def recursion (a : At) : SurfaceExpr → ETm → Option (List Goal)
+  | .matchExpr (.var n none) m? bs, t => do
+      let c := a.c; let v := c.vars; let ps := a.left
+      let l ← levelOf (c.back (tele v ps ++ c.scope)) (.var n none)
+      if !(ps.all (·.mode == .explicit) && a.done.any (·.2 == l)) then none else
+      match bs, t with
+      | [(.pZero, z), (.pSucc k, s)], .natRec _ C z' _ _ s' n' =>
+          if !avoids l ((v + 1, C) :: (v, z') :: (v + 2, s') :: a.vals) then none else
+          return (← sufMot c ps m? C) ++ [(c, .var n none, n'), ← branch c ps n 0 (.leaf .zero) v [] z z',
+            ← branch c ps n 2 (.unOp .succ (.lvar 0)) (v + 1) [selfEntry a.done l v (v + 1), .var k v] s s']
+      | [(.pNil, z), (.pCons h r, s)], .listRec _ C z' _ _ _ s' n' =>
+          if !avoids l ((v + 1, C) :: (v, z') :: (v + 3, s') :: a.vals) then none else
+          return (← sufMot c ps m? C) ++ [(c, .var n none, n'), ← branch c ps n 0 (.leaf .nil) v [] z z',
+            ← branch c ps n 3 (.binOp .cons (.lvar 1) (.lvar 0)) (v + 2)
+                [selfEntry a.done l (v + 1) (v + 2), .var r (v + 1), .var h v] s s']
+      | _, _ => none
+  | _, _ => none
+
+/-- The ways to compare a body: comparisons that must hold, and what is left of the body. -/
+def bodyWays (a : At) (e : SurfaceExpr) (t : ETm) : List (List Goal × Option (At × SurfaceExpr × ETm)) :=
+  ((recursion a e t).toList.map (·, none)) ++
+  (match a.left, e, t with
+   | p :: ps, e, .lam _ A' t =>
+       let a' := { a with c := a.c.bind p.name, done := a.done ++ [(p.mode, a.c.vars)], left := ps }
+       [([(a.c, p.ty, A')], some (a', e, t))]
+   | [], .letIn x T? e b, t =>
+       (match t with
+        | .binOp .app (.lam _ A' b') e' | .binOp .app (.binOp .ann (.lam _ A' b') _) e' =>
+            let a' := { a with c := a.c.bind x, vals := (a.c.vars, e') :: a.vals }
+            [(opt a.c T? A' ++ [(a.c, e, e')], some (a', b, b'))]
+        | _ => []) ++
+       (if surfaceVarFree x b then [([], some ({ a with c := a.c.add (.val x (letRhsExpr T? e)) }, b, t))] else [])
+   | _, _, _ => []) ++
+  (if a.left.isEmpty then [([(a.c, e, t)], none)] else []) ++
+  (match t with
+   | .unOp .el t | .unOp .lift t | .binOp .ann t _ => [([], some (a, e, t))]
+   | _ => [])
+
+/-- The core term `t` is the body `e` of a declaration. -/
+inductive Body (G : Globals) : At → SurfaceExpr → ETm → Prop where
+  | last {a e t gs} : (gs, none) ∈ bodyWays a e t → (∀ g ∈ gs, Matches G g.1 g.2.1 g.2.2) → Body G a e t
+  | step {a e t gs a' e' t'} : (gs, some (a', e', t')) ∈ bodyWays a e t →
+      (∀ g ∈ gs, Matches G g.1 g.2.1 g.2.2) → Body G a' e' t' → Body G a e t
+
+/-! ## The checker, and its proof -/
+
+/-- Whether `t` says `e`. `fuel` bounds how deep the comparison goes. -/
+def check (G : Globals) : Nat → Ctx → SurfaceExpr → ETm → Bool
+  | 0, _, _, _ => false
+  | fuel + 1, c, e, t => (ways G c e t).any fun gs => gs.all fun g => check G fuel g.1 g.2.1 g.2.2
+
+/-- Whether `t` is the body `e`. -/
+def checkBody (G : Globals) : Nat → At → SurfaceExpr → ETm → Bool
+  | 0, _, _, _ => false
+  | fuel + 1, a, e, t => (bodyWays a e t).any fun w =>
+      w.1.all (fun g => check G fuel g.1 g.2.1 g.2.2) &&
+      match w.2 with | none => true | some (a, e, t) => checkBody G fuel a e t
+
+theorem check_sound {G : Globals} : ∀ fuel c e t, check G fuel c e t = true → Matches G c e t
+  | 0, _, _, _, h => nomatch h
+  | fuel + 1, _, _, _, h =>
+      let ⟨_, hm, ha⟩ := List.any_eq_true.mp h
+      .way hm fun g hg => check_sound fuel _ _ _ (List.all_eq_true.mp ha g hg)
+
+theorem checkBody_sound {G : Globals} : ∀ fuel a e t, checkBody G fuel a e t = true → Body G a e t
+  | 0, _, _, _, h => nomatch h
+  | fuel + 1, a, e, t, h => by
+      let ⟨(gs, r), hm, ha⟩ := List.any_eq_true.mp h
+      have ha := (Bool.and_eq_true _ _).mp ha
+      have hg := fun g hg => check_sound fuel _ _ _ (List.all_eq_true.mp ha.1 g hg)
+      match r, hm, ha.2 with
+      | none, hm, _ => exact .last hm hg
+      | some (_, _, _), hm, h2 => exact .step hm hg (checkBody_sound fuel _ _ _ h2)
+
+/-- The converse: with enough fuel, the checker accepts everything that the relation allows. -/
+theorem check_mono {G : Globals} : ∀ n m c e t, n ≤ m → check G n c e t = true → check G m c e t = true
+  | 0, _, _, _, _, _, h => nomatch h
+  | n + 1, 0, _, _, _, hn, _ => absurd hn (Nat.not_succ_le_zero n)
+  | n + 1, m + 1, _, _, _, hn, h =>
+      let ⟨_, hm, ha⟩ := List.any_eq_true.mp h
+      List.any_eq_true.mpr ⟨_, hm, List.all_eq_true.mpr fun g hg =>
+        check_mono n m _ _ _ (Nat.le_of_succ_le_succ hn) (List.all_eq_true.mp ha g hg)⟩
+
+theorem check_complete {G : Globals} {c e t} (h : Matches G c e t) : ∃ n, check G n c e t = true := by
+  induction h with
+  | @way c e t gs hm hs ih =>
+      have : ∃ n, ∀ g ∈ gs, check G n g.1 g.2.1 g.2.2 = true := by
+        clear hm
+        induction gs with
+        | nil => exact ⟨0, fun _ h => nomatch h⟩
+        | cons g gs ihs =>
+            obtain ⟨n, hn⟩ := ih g (List.mem_cons_self ..)
+            obtain ⟨m, hm⟩ := ihs (fun g h => hs g (List.mem_cons_of_mem _ h))
+              fun g h => ih g (List.mem_cons_of_mem _ h)
+            refine ⟨max n m, fun g' hg' => ?_⟩
+            rcases List.mem_cons.mp hg' with rfl | h
+            · exact check_mono _ _ _ _ _ (Nat.le_max_left ..) hn
+            · exact check_mono _ _ _ _ _ (Nat.le_max_right ..) (hm g' h)
+      obtain ⟨n, hn⟩ := this
+      exact ⟨n + 1, List.any_eq_true.mpr ⟨gs, hm, List.all_eq_true.mpr hn⟩⟩
+
+theorem selfCall_bound {G : Globals} {c x n v} (hx : find x c.scope = some v) :
+    selfCall G c (.var x none) (.lvar n) = none := by
+  unfold selfCall
+  simp only [collectSurfaceApp, collectSurfaceAppAux]
+  cases findSelf c.scope with
+  | none => rfl
+  | some v =>
+      obtain ⟨want, all, ih⟩ := v
+      cases want with
+      | none => rfl
+      | some w => simp only [hx, Option.isNone_some, Bool.and_false, Bool.false_and, given]; rfl
+
+/-- A name that a binder in scope has can only mean that binder. This is what the theorems about preserving
+    binding (`Binding.lean`) say for core with names. -/
+theorem var_keeps_binder {G : Globals} {c x y l s n} (h : Matches G c (.var x none) (.lvar n))
+    (hx : find x c.scope = some (.var y l, s)) : n < c.vars ∧ l = c.vars - 1 - n := by
+  cases h with
+  | way hm _ =>
+    have hv : varOk c x n = (decide (n < c.vars) && l == c.vars - 1 - n) := by simp only [varOk, hx]
+    cases hb : varOk c x n with
+    | true =>
+        have ⟨h1, h2⟩ := (Bool.and_eq_true _ _).mp (hv.symm.trans hb)
+        exact ⟨of_decide_eq_true h1, Nat.eq_of_beq_eq_true h2⟩
+    | false =>
+        have hs : same c (.var x none) (.lvar n) = none := by
+          show given (varOk c x n) [] = none
+          rw [hb]; rfl
+        have hw : ways G c (.var x none) (.lvar n) = [] := by
+          simp only [ways, hs, selfCall_bound hx, hx]; rfl
+        rw [hw] at hm
+        exact nomatch hm
+
+end Feijoa.Frontend.Surface.Numbered

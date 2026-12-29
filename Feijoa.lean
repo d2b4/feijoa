@@ -4,6 +4,7 @@ import Feijoa.Rules.Link
 import Feijoa.Kernel
 import Feijoa.Model
 import Feijoa.Frontend
+import Feijoa.Frontend.Surface.Validate.Numbered
 import Feijoa.Frontend.Resolve.Link.Module
 import Feijoa.Frontend.Resolve.Link.Separate
 import Feijoa.Frontend.Resolve.Link.FastView

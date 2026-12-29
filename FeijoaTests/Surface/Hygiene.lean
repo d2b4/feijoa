@@ -1630,7 +1630,7 @@ private def d15AccRenameCore : CoreModule := mustParseCore
 #guard coreChecksOk d15AccGoodCore && coreChecksOk d15AccDropUpdCore && coreChecksOk d15AccRenameCore
 #guard hygVerdict d15AccSurface d15AccGoodCore == 0
 #guard hygVerdict d15AccSurface d15AccDropUpdCore == 1
-#guard hygVerdict d15AccSurface d15AccRenameCore == 1
+#guard onlyBinderNamesDiffer d15AccSurface d15AccRenameCore
 
 private def d15SwapSurface : SurfaceModule := mustParseSurface
   "module D15Swap\n\
@@ -1652,6 +1652,6 @@ private def d15MotClashBadCore : CoreModule := mustParseCore
    def f : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
      fun (n : Nat) => natRec (m. Pi (m : Nat) -> Nat) (fun (m : Nat) => m) (k ih. fun (m : Nat) => ih (succ m)) n\n"
 #guard coreChecksOk d15MotClashBadCore
-#guard hygVerdict d15MotClashSurface d15MotClashBadCore == 1
+#guard onlyBinderNamesDiffer d15MotClashSurface d15MotClashBadCore
 
 end Feijoa.Surface.Tests
