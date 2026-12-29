@@ -1,0 +1,258 @@
+-- Ported from Quince: theories/Numbers/BookOrderedField.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The ordered fields of the HoTT Book's Definition 11.2.7 (first edition, p. 380), and every
+-- constructive ordered field one of them. `IsBookOrderedField` is the Book's list, one field per
+-- clause: (i) a commutative ring; (ii) `x` is invertible exactly when `x # 0`; (iii) a lattice for
+-- `<=`, minimum and maximum; (iv) `<` transitive, irreflexive and weakly linear; (v) `#`
+-- irreflexive, symmetric and cotransitive; (vi) `<=` the negation of the flipped `<`, `#` the
+-- disjunction of the two strict orders, mixed transitivity, addition and multiplication against
+-- the orders, a positive sum having a positive summand, and `0 < 1`. As in Quince, a disjunction
+-- is the mere one, "invertible" in (ii) is an untruncated `y` with `x y = 1`, and the conjunction
+-- `x <= y` and `0 <= z` is two hypotheses. The rationals are the example.
+--
+-- A `Context` instance of a class is an instance binder (ADR-19) and the operations of
+-- `IsBookOrderedField` are explicit arguments, as for the other structures. `<->` is the pair of
+-- the two implications. `Qed` and an `Example` are `theorem`, and `Funext` is dropped (proved in
+-- Feijoa). `isbookorderedfield_cof`, an instance in Quince, is a `theorem` that uses name.
+
+module Numbers.BookOrderedField
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.LatticeOfOrder
+import Hierarchy.ConstructiveOrderedField
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsMinMax
+import Numbers.RationalsConstructive
+
+-- ============================================================================
+-- 1. The Book's ordered fields
+-- ============================================================================
+
+-- Definition 11.2.7, clause by clause; the Book's `#` is `apRel`.
+structure IsBookOrderedField.{u, a, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, a} A) (le : Le.{u, v} A) (lt : Lt.{u, w} A) (meet : Meet.{u} A)
+    (join : Join.{u} A) : U (max u (max a (max v w))) where
+  bof_set : isSet.{u} A;
+  bof_le_mere : Pi (x y : A) -> isProp.{v} (le x y);
+  bof_lt_mere : Pi (x y : A) -> isProp.{w} (lt x y);
+  bof_apart_mere : Pi (x y : A) -> isProp.{a} (apRel x y);
+  -- (i)
+  bof_cring : IsCommutativeRing.{u} plus mult z o neg;
+  -- (ii)
+  bof_invertible_iff_apart :
+    Pi (x : A) -> ((Sigma (y : A) * (mult x y = o)) -> apRel x z) *
+      (apRel x z -> Sigma (y : A) * (mult x y = o));
+  -- (iii)
+  bof_lattice : IsLatticeOrder.{u, v} le meet join;
+  -- (iv)
+  bof_lt_trans : Pi (x y t : A) -> lt x y -> lt y t -> lt x t;
+  bof_lt_irrefl : Pi (x : A) -> lt x x -> Empty;
+  bof_lt_weakly_linear : Pi (x y t : A) -> lt x y -> Trunc (Sum (lt x t) (lt t y));
+  -- (v)
+  bof_apart_irrefl : Pi (x : A) -> apRel x x -> Empty;
+  bof_apart_symm : Pi (x y : A) -> apRel x y -> apRel y x;
+  bof_apart_cotrans : Pi (x y t : A) -> apRel x y -> Trunc (Sum (apRel x t) (apRel y t));
+  -- (vi)
+  bof_le_iff_not_lt : Pi (x y : A) -> (le x y -> lt y x -> Empty) * ((lt y x -> Empty) -> le x y);
+  bof_apart_iff_lt :
+    Pi (x y : A) -> (apRel x y -> Trunc (Sum (lt x y) (lt y x))) *
+      (Trunc (Sum (lt x y) (lt y x)) -> apRel x y);
+  bof_le_iff_plus :
+    Pi (x y t : A) -> (le x y -> le (plus x t) (plus y t)) * (le (plus x t) (plus y t) -> le x y);
+  bof_lt_iff_plus :
+    Pi (x y t : A) -> (lt x y -> lt (plus x t) (plus y t)) * (lt (plus x t) (plus y t) -> lt x y);
+  bof_pos_plus : Pi (x y : A) -> lt z (plus x y) -> Trunc (Sum (lt z x) (lt z y));
+  bof_lt_le_trans : Pi (x y t : A) -> lt x y -> le y t -> lt x t;
+  bof_le_lt_trans : Pi (x y t : A) -> le x y -> lt y t -> lt x t;
+  bof_le_mult : Pi (x y t : A) -> le x y -> le z t -> le (mult x t) (mult y t);
+  bof_lt_iff_mult :
+    Pi (x y t : A) -> lt z t ->
+      (lt x y -> lt (mult x t) (mult y t)) * (lt (mult x t) (mult y t) -> lt x y);
+  bof_zero_lt_one : lt z o
+end
+
+-- ============================================================================
+-- 2. Its clauses in a constructive ordered field
+-- ============================================================================
+
+section BookClauses
+  universe u a v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, a} A} {rec : Recip.{u, a} A z apRel}
+    {le : Le.{u, v} A} {lt : Lt.{u, w} A} {meet : Meet.{u} A} {join : Join.{u} A}
+    [COF : IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join]
+  include COF
+
+  -- Clause (ii): an element with an inverse is apart from `0`, since `x y # 0` gives `x # 0`;
+  -- the reciprocal is the inverse.
+  theorem cof_invertible_iff_apart (x : A) :
+      ((Sigma (y : A) * (mult x y = o)) -> apRel x z) *
+        (apRel x z -> Sigma (y : A) * (mult x y = o)) :=
+    (fun r =>
+       mult_apart_zero_l.{u, a} COF.cof_field.field_apartring x (fst r)
+         (transport.{u, a} (fun t => apRel t z) (sym.{u} (snd r)) COF.cof_field.field_nontrivial),
+     fun d => (rec x d, COF.cof_field.field_mult_recip x d))
+
+  -- Clause (iv), weak linearity, is the pseudo-order's cotransitivity.
+  theorem cof_lt_weakly_linear (x y t : A) (p : lt x y) : Trunc (Sum (lt x t) (lt t y)) :=
+    COF.cof_ring_order.pseudo_ordered_ring_order.fullpseudo_pseudo.pseudo_order_cotrans x y p t
+
+  -- Clause (v), cotransitivity, in the Book's orientation.
+  theorem cof_apart_cotrans (x y t : A) (d : apRel x y) : Trunc (Sum (apRel x t) (apRel y t)) :=
+    let AP := COF.cof_field.field_apartring.apartring_apart in
+    truncRecProp.{a, a} isPropTrunc.{a}
+      (fun (s : Sum (apRel x t) (apRel t y)) =>
+        match s return (_. Trunc (Sum (apRel x t) (apRel y t))) with
+        | inl l => inTrunc (inl l)
+        | inr r => inTrunc (inr (AP.apart_symmetric t y r))
+        end)
+      (AP.apart_cotransitive x y d t)
+
+  theorem cof_apart_iff_lt (x y : A) :
+      (apRel x y -> Trunc (Sum (lt x y) (lt y x))) *
+        (Trunc (Sum (lt x y) (lt y x)) -> apRel x y) :=
+    let PO := COF.cof_ring_order.pseudo_ordered_ring_order.fullpseudo_pseudo in
+    (fun d => inTrunc (fst (PO.pseudo_order_apart_iff x y) d),
+     truncRecProp.{w, a} (PO.pseudo_order_apart.apart_mere x y)
+       (snd (PO.pseudo_order_apart_iff x y)))
+
+  theorem cof_plus_lt_cancel_r (x y t : A) (p : lt (plus x t) (plus y t)) : lt x y :=
+    let G := COF.cof_field.field_cring.ring_plus_group in
+    pseudo_plus_lt_cancel_l.{u, a, v, w} {{COF.cof_ring_order}} t x y
+      (transport.{u, w} (fun s => lt s (plus t y)) (G.abgroup_comm x t)
+        (transport.{u, w} (fun s => lt (plus x t) s) (G.abgroup_comm y t) p))
+
+  theorem cof_le_iff_plus (x y t : A) :
+      (le x y -> le (plus x t) (plus y t)) * (le (plus x t) (plus y t) -> le x y) :=
+    let FP := COF.cof_ring_order.pseudo_ordered_ring_order in
+    (fun p =>
+       snd (FP.le_iff_not_lt_flip (plus x t) (plus y t))
+         (fun q => fst (FP.le_iff_not_lt_flip x y) p
+           (cof_plus_lt_cancel_r.{u, a, v, w} {{COF}} y x t q)),
+     fun p =>
+       snd (FP.le_iff_not_lt_flip x y)
+         (fun q => fst (FP.le_iff_not_lt_flip (plus x t) (plus y t)) p
+           (pseudo_plus_lt_r.{u, a, v, w} {{COF.cof_ring_order}} y x t q)))
+
+  theorem cof_lt_iff_plus (x y t : A) :
+      (lt x y -> lt (plus x t) (plus y t)) * (lt (plus x t) (plus y t) -> lt x y) :=
+    (pseudo_plus_lt_r.{u, a, v, w} {{COF.cof_ring_order}} x y t,
+     cof_plus_lt_cancel_r.{u, a, v, w} {{COF}} x y t)
+
+  -- A positive sum has a positive summand: cotransitivity at `x`.
+  theorem cof_pos_plus (x y : A) (p : lt z (plus x y)) : Trunc (Sum (lt z x) (lt z y)) :=
+    truncRecProp.{w, w} isPropTrunc.{w}
+      (fun (s : Sum (lt z x) (lt x (plus x y))) =>
+        match s return (_. Trunc (Sum (lt z x) (lt z y))) with
+        | inl l => inTrunc (inl l)
+        | inr q =>
+            inTrunc (inr (pseudo_plus_lt_cancel_l.{u, a, v, w} {{COF.cof_ring_order}} x z y
+              (transport.{u, w} (fun t => lt t (plus x y))
+                (sym.{u} (COF.cof_field.field_cring.ring_plus_group.monoid_unit_r x)) q)))
+        end)
+      (cof_lt_weakly_linear.{u, a, v, w} {{COF}} z (plus x y) x p)
+
+  -- Multiplication by a positive element reflects `<`: `x t # y t` gives `x # y`, and `y < x`
+  -- would give `y t < x t`.
+  theorem cof_mult_lt_cancel_r (x y t : A) (pt : lt z t) (p : lt (mult x t) (mult y t)) :
+      lt x y :=
+    let PR := COF.cof_ring_order in
+    let PO := PR.pseudo_ordered_ring_order.fullpseudo_pseudo in
+    let d : apRel x y :=
+      apart_mult_cancel_r.{u, a} COF.cof_field.field_apartring x y t
+        (lt_apart.{u, a, w} {{PO}} (mult x t) (mult y t) p) in
+    match apart_total_lt.{u, a, w} {{PO}} x y d with
+    | inl q => q
+    | inr q =>
+        emptyRec _ (PO.pseudo_order_antisym (mult x t) (mult y t)
+          (p, pseudo_mult_lt_r.{u, a, v, w} {{PR}} t y x pt q))
+    end
+
+  -- Multiplication by a nonnegative element preserves `<=`: from `y t < x t`, `(x - y) t` is
+  -- positive, so `t # 0` and `t` is positive, and then `y < x` against `x <= y`.
+  theorem cof_le_mult (x y t : A) (p : le x y) (ht : le z t) : le (mult x t) (mult y t) :=
+    let PR := COF.cof_ring_order in
+    let FP := PR.pseudo_ordered_ring_order in
+    let R := COF.cof_field.field_cring.toIsRing in
+    let s : A := mult (plus x (neg y)) t in
+    snd (FP.le_iff_not_lt_flip (mult x t) (mult y t))
+      (fun q =>
+        let d : lt z s :=
+          transport.{u, w} (fun r => lt z r)
+            (sym.{u} (trans.{u} (R.ring_distr_r x (neg y) t)
+              (ap.{u, u} (plus (mult x t)) (ring_neg_mult_l.{u} R y t))))
+            (fst (pseudo_lt_minus_pos.{u, a, v, w} {{PR}} (mult y t) (mult x t)) q) in
+        let pt : lt z t :=
+          pos_of_apart_nonneg.{u, a, v, w} {{PR}} t
+            (mult_apart_zero_r.{u, a} COF.cof_field.field_apartring (plus x (neg y)) t
+              (lt_apart_flip.{u, a, w} {{FP.fullpseudo_pseudo}} z s d)) ht in
+        fst (FP.le_iff_not_lt_flip x y) p (cof_mult_lt_cancel_r.{u, a, v, w} {{COF}} y x t pt q))
+
+  theorem cof_lt_iff_mult (x y t : A) (pt : lt z t) :
+      (lt x y -> lt (mult x t) (mult y t)) * (lt (mult x t) (mult y t) -> lt x y) :=
+    (pseudo_mult_lt_r.{u, a, v, w} {{COF.cof_ring_order}} t x y pt,
+     cof_mult_lt_cancel_r.{u, a, v, w} {{COF}} x y t pt)
+end BookClauses
+
+-- ============================================================================
+-- 3. Every constructive ordered field is one
+-- ============================================================================
+
+theorem isbookorderedfield_cof.{u, a, v, w} {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A}
+    {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A} {apRel : Apart.{u, a} A}
+    {rec : Recip.{u, a} A z apRel} {le : Le.{u, v} A} {lt : Lt.{u, w} A} {meet : Meet.{u} A}
+    {join : Join.{u} A}
+    [COF : IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join] :
+    IsBookOrderedField.{u, a, v, w} plus mult z o neg apRel le lt meet join :=
+  let FP := COF.cof_ring_order.pseudo_ordered_ring_order in
+  let PO := FP.fullpseudo_pseudo in
+  let AP := COF.cof_field.field_apartring.apartring_apart in
+  IsBookOrderedField_mk
+    COF.cof_field.field_cring.ring_plus_group.sg_set
+    FP.fullpseudo_le_mere
+    PO.pseudo_order_mere
+    AP.apart_mere
+    COF.cof_field.field_cring
+    (cof_invertible_iff_apart.{u, a, v, w} {{COF}})
+    COF.cof_lattice_order
+    (isstrictorder_pseudoorder.{u, a, w} {{PO}}).strict_order_transitive
+    (fun x p => PO.pseudo_order_antisym x x (p, p))
+    (cof_lt_weakly_linear.{u, a, v, w} {{COF}})
+    AP.apart_irreflexive
+    AP.apart_symmetric
+    (cof_apart_cotrans.{u, a, v, w} {{COF}})
+    FP.le_iff_not_lt_flip
+    (cof_apart_iff_lt.{u, a, v, w} {{COF}})
+    (cof_le_iff_plus.{u, a, v, w} {{COF}})
+    (cof_lt_iff_plus.{u, a, v, w} {{COF}})
+    (cof_pos_plus.{u, a, v, w} {{COF}})
+    (pseudo_lt_le_trans.{u, a, v, w} {{FP}})
+    (pseudo_le_lt_trans.{u, a, v, w} {{FP}})
+    (cof_le_mult.{u, a, v, w} {{COF}})
+    (cof_lt_iff_mult.{u, a, v, w} {{COF}})
+    (cof_zero_lt_one.{u, a, v, w} {{COF}})
+
+-- ============================================================================
+-- 4. The rationals
+-- ============================================================================
+
+-- The rationals are an ordered field in the Book's sense.
+theorem isbookorderedfield_Q :
+    IsBookOrderedField.{0, 0, 0, 0} plus_Q mult_Q zero_Q one_Q neg_Q apart_Q le_Q lt_Q Q_meet
+      Q_join :=
+  isbookorderedfield_cof.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}}
