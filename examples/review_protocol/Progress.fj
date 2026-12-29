@@ -1,0 +1,329 @@
+-- The protocol does not get stuck: every pull request lands whose author keeps working and which depends
+-- only on such pull requests. The other authors may stop at any time, even while it is their turn.
+
+module ReviewProtocol.Progress
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lattice
+import ReviewProtocol.Model
+import ReviewProtocol.Tests
+import ReviewProtocol.Weights
+import ReviewProtocol.Steps
+import ReviewProtocol.Bounds
+import Temporal.LeadsTo
+import Temporal.Fairness
+
+-- 1. A pull request that has its turn waits for no dependency
+
+def Ready (c : Setup) (s : State) : U 0 :=
+  Pi (i j : Nat) -> lt j c.count -> c.depends i j = true -> (s.prs i).fixing = true -> (s.prs j).landed = true
+
+theorem keeps_ready (r : Rules) (c : Setup) (hd : r.deps_first = true) : Keeps r c (Ready c) :=
+  fun s e h a => event_cases r c s (Ready c)
+    (fun k m hk ho hr =>
+      let q : PR := after m (s.prs k) in
+      let stays : Pi (j : Nat) -> (s.prs j).landed = true -> (update s.prs k q j).landed = true := fun j l =>
+        update_ind (fun (p : PR) => p.landed = true) s.prs k q j
+          (fun ej => trans (landed_after m (s.prs k)) (trans (ap (fun (x : Nat) => (s.prs x).landed) (sym (eqb_true j k ej))) l))
+          (fun nj => l) in
+      fun i j hj dep => update_ind (fun (p : PR) => p.fixing = true -> (update s.prs k q j).landed = true) s.prs k q i
+        (fun ei f =>
+          let dep_k : c.depends k j = true := trans (ap (fun (x : Nat) => c.depends x j) (sym (eqb_true i k ei))) dep in
+          match turn_given r c s.prs k m hr f with
+          | inl old => stays j (a k j hj dep_k old)
+          | inr g =>
+              stays j (deps_landed_elim c s.prs k
+                (transport (fun (b : Bool) => implb b (deps_landed c s.prs k) = true) hd (fst g)) j hj dep_k)
+          end)
+        (fun ni f => stays j (a i j hj dep f)))
+    (fun k hits hk hm =>
+      let s1 : Nat -> PR := fun (y : Nat) => hit (andb (hits y) (c.conflicts k y)) (s.prs y) in
+      let stays : Pi (j : Nat) -> (s.prs j).landed = true -> (after_landing c k hits s.prs j).landed = true := fun j l =>
+        update_ind (fun (p : PR) => p.landed = true) s1 k (set_landed (s.prs k)) j (fun ej => <z> true) (fun nj => l) in
+      fun i j hj dep => update_ind (fun (p : PR) => p.fixing = true -> (after_landing c k hits s.prs j).landed = true)
+        s1 k (set_landed (s.prs k)) i
+        (fun ei f => stays j (a k j hj (trans (ap (fun (x : Nat) => c.depends x j) (sym (eqb_true i k ei))) dep) f))
+        (fun ni f =>
+          stays j (a i j hj dep (snd (andb_true (negb (andb (hits i) (c.conflicts k i))) (s.prs i).fixing f)))))
+    e h
+
+-- 2. Every event lowers the work that is left
+
+theorem work_landed (p : PR) : work (set_landed p) = 0 := <k> 0
+
+theorem work_falls (r : Rules) (c : Setup) (s : State) (hs : Sound s) (e : Event) (h : allowed r c s e = true) :
+    lt (total work 4 c.count (exec c e s).prs) (total work 4 c.count s.prs) :=
+  event_cases r c s (fun (t : State) => lt (total work 4 c.count t.prs) (total work 4 c.count s.prs))
+    (fun i m hi ho hr =>
+      total_change work 4 c.count s.prs i m 1 hi
+        (fst (fst (drops m (s.prs i) ho (sound_turn_ok (s.prs i) (hs i))))))
+    (fun i hits hi hm =>
+      let l := fst (land_facts r c s.prs i hm) in
+      total_landing work 4 c s.prs i hits 1 hi l (work_open (s.prs i) l)
+        (fun j hj ne => work_hit (andb (hits j) (c.conflicts i j)) (s.prs j)))
+    e h
+
+-- 3. Somebody can act
+
+-- The reviewers, and the authors in `W`.
+def Helps (W : Nat -> Bool) (w : Who) : U 0 := match w with | inl i => W i = true | inr f => Unit end
+
+def CanAct (r : Rules) (c : Setup) (W : Nat -> Bool) (s : State) : U 0 :=
+  Sigma (w : Who) * (Helps W w * (Sigma (t : State) * next r c w s t))
+
+theorem can_do (r : Rules) (c : Setup) (W : Nat -> Bool) (s : State) (e : Event) (hw : Helps W (who_does e))
+    (h : allowed r c s e = true) : CanAct r c W s :=
+  (who_does e, (hw, (exec c e s, (e, (<z> who_does e, (h, <z> exec c e s))))))
+
+theorem can_change (r : Rules) (c : Setup) (W : Nat -> Bool) (s : State) (i : Nat) (m : Change)
+    (hw : Helps W (who_does (i, change m))) (hi : lt i c.count) (ho : open_for m (s.prs i) = true)
+    (hr : rules_allow r c s.prs i m = true) : CanAct r c W s :=
+  can_do r c W s (i, change m) hw (ap011 andb (lt_ltb i c.count hi) (ap011 andb ho hr))
+
+-- Any working author can merge a pull request that may land.
+theorem can_land (r : Rules) (c : Setup) (W : Nat -> Bool) (s : State) (i a : Nat) (ha : lt a c.count)
+    (wa : W a = true) (hi : lt i c.count) (h : LandFacts r c s.prs i) : CanAct r c W s :=
+  can_do r c W s (i, land a (fun (j : Nat) => true)) wa
+    (ap011 andb (lt_ltb i c.count hi) (ap011 andb (lt_ltb a c.count ha) (land_facts_intro r c s.prs i h)))
+
+def answer_case (x : Option Bool) : Sum (waiting x = true) (Sum (approved x = true) (refused x = true)) :=
+  match x with
+  | inl ok => match ok with | true => inr (inl (<z> true)) | false => inr (inr (<z> true)) end
+  | inr u => inl (<z> true)
+  end
+
+theorem orb_true_r (b : Bool) : orb b true = true := match b with | true => <z> true | false => <z> true end
+
+-- Once an open pull request carries the label, a reviewer can act, or both have approved, or one refused.
+theorem review_next (r : Rules) (c : Setup) (W : Nat -> Bool) (s : State) (i : Nat) (hi : lt i c.count)
+    (hl : (s.prs i).landed = false) (hq : (s.prs i).asked = true) :
+    Sum (CanAct r c W s) (Sum (both_approved (s.prs i) = true)
+      (orb (refused (s.prs i).review_f) (refused (s.prs i).review_a) = true)) :=
+  match answer_case (s.prs i).review_f with
+  | inl w =>
+      inl (can_change r c W s i (review true true) tt hi
+        (ap011 andb (ap negb hl) (ap011 andb hq (ap (fun (b : Bool) => andb b true) w))) (<z> true))
+  | inr f =>
+      match answer_case (s.prs i).review_a with
+      | inl w =>
+          inl (can_change r c W s i (review false true) tt hi
+            (ap011 andb (ap negb hl) (ap011 andb hq (ap (fun (b : Bool) => andb b true) w))) (<z> true))
+      | inr a =>
+          match f with
+          | inl f1 =>
+              match a with
+              | inl a1 => inr (inl (ap011 andb f1 a1))
+              | inr a2 => inr (inr (trans (ap (orb (refused (s.prs i).review_f)) a2) (orb_true_r (refused (s.prs i).review_f))))
+              end
+          | inr f2 => inr (inr (ap (fun (b : Bool) => orb b (refused (s.prs i).review_a)) f2))
+          end
+      end
+  end
+
+-- 4. The assumptions, and the theorem that the protocol is never stuck
+
+-- The rules that progress needs. The others may be anything.
+structure Live (r : Rules) : U 0 where
+  live_asks : r.asks = true;
+  live_deps : r.deps_first = true;
+  live_reviews : r.by_labels = false
+end
+
+-- No dependencies go round in a circle: each pull request has a rank above the ranks of those that it
+-- depends on. Its own number has nothing to do with it, so an older one may depend on a newer one.
+def Acyclic (c : Setup) : U 0 :=
+  Sigma (rank : Nat -> Nat) *
+    (Pi (i j : Nat) -> lt i c.count -> lt j c.count -> c.depends i j = true -> lt (rank j) (rank i))
+
+-- What a pull request of `W` depends on is in `W`.
+def Closed (c : Setup) (W : Nat -> Bool) : U 0 :=
+  Pi (i j : Nat) -> lt i c.count -> lt j c.count -> W i = true -> c.depends i j = true -> W j = true
+
+def AllLanded (c : Setup) (W : Nat -> Bool) (s : State) : U 0 :=
+  Pi (i : Nat) -> lt i c.count -> W i = true -> (s.prs i).landed = true
+
+theorem live_approved (r : Rules) (hr : Live r) (p : PR) (h : both_approved p = true) :
+    (match r.by_labels with | true => andb p.label_f p.label_a | false => both_approved p end) = true :=
+  transport (fun (b : Bool) => (match b with | true => andb p.label_f p.label_a | false => both_approved p end) = true)
+    (sym hr.live_reviews) h
+
+-- `i` has its turn, and no smaller number has: a reviewer can act, or it can land.
+theorem turn_acts (r : Rules) (c : Setup) (hr : Live r) (W : Nat -> Bool) (s : State) (hs : Sound s)
+    (hd : Ready c s) (a : Nat) (ha : lt a c.count) (wa : W a = true) (i : Nat) (hi : lt i c.count)
+    (hl : (s.prs i).landed = false) (hf : (s.prs i).fixing = true)
+    (first : Pi (j : Nat) -> lt j i -> andb (negb (s.prs j).landed) (s.prs j).fixing = false) : CanAct r c W s :=
+  let g := sound_fixing (s.prs i) (hs i) hf in
+  match review_next r c W s i hi hl (fst g) with
+  | inl act => act
+  | inr done =>
+      match done with
+      | inl ok =>
+          let fresh_ : (s.prs i).stale = false :=
+            match bool_case (s.prs i).stale with
+            | inl e => clash (andb (s.prs i).stale (s.prs i).fixing) (ap011 andb e hf) (sound_turn_ok (s.prs i) (hs i))
+            | inr e => e
+            end in
+          let turn : may_go_before c s.prs i = true :=
+            may_go_before_intro c s.prs i (fun j hj ne lj fj =>
+              (hf,
+               match nat_trichotomy i j with
+               | inl near =>
+                   match near with
+                   | inl l => l
+                   | inr e => clash (eqb j i) (trans (ap (fun (x : Nat) => eqb j x) e) (eqb_refl j)) ne
+                   end
+               | inr l =>
+                   clash (andb (negb (s.prs j).landed) (s.prs j).fixing) (ap011 andb (ap negb lj) fj) (first j l)
+               end)) in
+          can_land r c W s i a ha wa hi
+            (hl, (live_approved r hr (s.prs i) ok,
+              (fresh_, (deps_landed_intro c s.prs i (fun j hj dep => hd i j hj dep hf),
+                snd (implb_impl r.wait_to_land (may_go_before c s.prs i)) (fun e => turn)))))
+      | inr no => clash (orb (refused (s.prs i).review_f) (refused (s.prs i).review_a)) no (snd g)
+      end
+  end
+
+-- `i` is an open pull request of `W`, and everything that it depends on has landed.
+def Next (c : Setup) (W : Nat -> Bool) (s : State) (i : Nat) : U 0 :=
+  lt i c.count * ((W i = true) * (((s.prs i).landed = false) * (deps_landed c s.prs i = true)))
+
+-- From an open pull request of `W`, follow open dependencies down until there are none. `b` bounds the rank.
+def find_next (c : Setup) (ac : Acyclic c) (W : Nat -> Bool) (cl : Closed c W) (s : State) (b : Nat) :
+    Pi (i : Nat) -> lt (fst ac i) b -> lt i c.count -> W i = true -> (s.prs i).landed = false ->
+      Sigma (j : Nat) * Next c W s j :=
+  match b with
+  | zero => fun i hb hi wi hl => emptyRec _ hb
+  | succ b0 => fun i hb hi wi hl =>
+      match least c.count (fun (j : Nat) => andb (c.depends i j) (negb (s.prs j).landed)) with
+      | inl none_ =>
+          (i, (hi, (wi, (hl, deps_landed_intro c s.prs i (fun j hj dep =>
+            match bool_case (s.prs j).landed with
+            | inl e => e
+            | inr e =>
+                clash (andb (c.depends i j) (negb (s.prs j).landed)) (ap011 andb dep (ap negb e)) (none_ j hj)
+            end)))))
+      | inr f =>
+          let j : Nat := fst f in
+          let hj : lt j c.count := fst (snd f) in
+          let w := andb_true (c.depends i j) (negb (s.prs j).landed) (fst (snd (snd f))) in
+          find_next c ac W cl s b0 j
+            (leq_trans (succ (fst ac j)) (fst ac i) b0 (snd ac i j hi hj (fst w)) hb)
+            hj (cl i j hi hj wi (fst w)) (negb_true (s.prs j).landed (snd w))
+      end
+  end
+
+-- Nobody has a turn, and `i` waits for no dependency: a reviewer or its author can act.
+theorem first_acts (r : Rules) (c : Setup) (hr : Live r) (W : Nat -> Bool) (s : State) (i : Nat)
+    (next_ : Next c W s i)
+    (calm : Pi (j : Nat) -> lt j c.count -> (s.prs j).landed = false -> (s.prs j).fixing = false) :
+    CanAct r c W s :=
+  let hi : lt i c.count := fst next_ in
+  let wi : W i = true := fst (snd next_) in
+  let hl : (s.prs i).landed = false := fst (snd (snd next_)) in
+  let deps : deps_landed c s.prs i = true := snd (snd (snd next_)) in
+  match bool_case (s.prs i).asked with
+  | inl asked =>
+      match review_next r c W s i hi hl asked with
+      | inl act => act
+      | inr done =>
+          match done with
+          | inl ok =>
+              match bool_case (s.prs i).stale with
+              | inl st =>
+                  can_change r c W s i (bring true) wi hi (ap011 andb (ap negb hl) (ap011 andb st ok))
+                    (ap011 andb (snd (implb_impl r.deps_first (deps_landed c s.prs i)) (fun e => deps))
+                      (snd (implb_impl r.one_turn (no_turn_over c s.prs i))
+                        (fun e => no_turn_over_intro c s.prs i calm)))
+              | inr st =>
+                  can_land r c W s i i hi wi hi
+                    (hl, (live_approved r hr (s.prs i) ok, (st, (deps,
+                      snd (implb_impl r.wait_to_land (may_go_before c s.prs i)) (fun e =>
+                        may_go_before_intro c s.prs i (fun j hj ne lj fj =>
+                          clash (s.prs j).fixing fj (calm j hj lj)))))))
+              end
+          | inr no =>
+              can_change r c W s i (respond true) wi hi (ap011 andb (ap negb hl) no) (<z> true)
+          end
+      end
+  | inr quiet =>
+      can_change r c W s i (prepare true) wi hi (ap011 andb (ap negb hl) (ap negb quiet)) hr.live_asks
+  end
+
+theorem never_stuck (r : Rules) (c : Setup) (hr : Live r) (ac : Acyclic c) (W : Nat -> Bool) (cl : Closed c W)
+    (s : State) (inv : Sound s * Ready c s) : Sum (AllLanded c W s) (CanAct r c W s) :=
+  match least c.count (fun (j : Nat) => andb (W j) (negb (s.prs j).landed)) with
+  | inl all =>
+      inl (fun i hi wi =>
+        match bool_case (s.prs i).landed with
+        | inl e => e
+        | inr e => clash (andb (W i) (negb (s.prs i).landed)) (ap011 andb wi (ap negb e)) (all i hi)
+        end)
+  | inr f =>
+      let i : Nat := fst f in
+      let hi : lt i c.count := fst (snd f) in
+      let open_i := andb_true (W i) (negb (s.prs i).landed) (fst (snd (snd f))) in
+      match least c.count (fun (j : Nat) => andb (negb (s.prs j).landed) (s.prs j).fixing) with
+      | inl calm =>
+          let found := find_next c ac W cl s (succ (fst ac i)) i (leq_refl (fst ac i)) hi (fst open_i)
+            (negb_true (s.prs i).landed (snd open_i)) in
+          inr (first_acts r c hr W s (fst found) (snd found)
+            (fun j hj lj =>
+              match bool_case (s.prs j).fixing with
+              | inl e => clash (andb (negb (s.prs j).landed) (s.prs j).fixing) (ap011 andb (ap negb lj) e) (calm j hj)
+              | inr e => e
+              end))
+      | inr t =>
+          let turn := andb_true (negb (s.prs (fst t)).landed) (s.prs (fst t)).fixing (fst (snd (snd t))) in
+          inr (turn_acts r c hr W s (fst inv) (snd inv) i hi (fst open_i) (fst t) (fst (snd t))
+            (negb_true (s.prs (fst t)).landed (fst turn)) (snd turn) (snd (snd (snd t))))
+      end
+  end
+
+-- 5. Runs
+
+theorem keeps_ready_sound (r : Rules) (c : Setup) (hr : Live r) :
+    Keeps r c (fun (s : State) => Sound s * Ready c s) :=
+  keeps_and r c Sound (Ready c) (keeps_sound r c) (keeps_ready r c hr.live_deps)
+
+theorem start_inv (c : Setup) : Sound (start c) * Ready c (start c) :=
+  (fun j => <z> true, fun i j hj dep f => absurd f)
+
+-- No deadlock: at every time of every run, all of `W` has landed, or a reviewer or an author in `W` can act.
+theorem no_deadlock (r : Rules) (c : Setup) (hr : Live r) (ac : Acyclic c) (W : Nat -> Bool) (cl : Closed c W)
+    (x : Nat -> State) (run : is_run (next r c) x) (h0 : x 0 = start c) (n : Nat) :
+    Sum (AllLanded c W (x n)) (CanAct r c W (x n)) :=
+  never_stuck r c hr ac W cl (x n)
+    (keeps_run r c (fun (s : State) => Sound s * Ready c s) (keeps_ready_sound r c hr) x run
+      (transport (fun (s : State) => Sound s * Ready c s) (sym h0) (start_inv c)) n)
+
+theorem keeps_all_landed (r : Rules) (c : Setup) (W : Nat -> Bool) : Keeps r c (AllLanded c W) :=
+  fun s e h a => event_cases r c s (AllLanded c W)
+    (fun k m hk ho hr i hi wi =>
+      update_ind (fun (p : PR) => p.landed = true) s.prs k (after m (s.prs k)) i
+        (fun ei => trans (landed_after m (s.prs k)) (trans (ap (fun (y : Nat) => (s.prs y).landed) (sym (eqb_true i k ei))) (a i hi wi)))
+        (fun ni => a i hi wi))
+    (fun k hits hk hm i hi wi =>
+      update_ind (fun (p : PR) => p.landed = true)
+        (fun (y : Nat) => hit (andb (hits y) (c.conflicts k y)) (s.prs y)) k (set_landed (s.prs k)) i
+        (fun ei => <z> true) (fun ni => a i hi wi))
+    e h
+
+-- If the reviewers and the authors in `W` keep working, there is a time from which on all of `W` has landed.
+theorem everything_lands (r : Rules) (c : Setup) (hr : Live r) (ac : Acyclic c) (W : Nat -> Bool)
+    (cl : Closed c W) (x : Nat -> State) (run : is_run (next r c) x) (h0 : x 0 = start c)
+    (fair : fair_run (next r c) (Helps W) x) :
+    eventually (always (fun (n : Nat) => AllLanded c W (x n))) 0 :=
+  let Inv : State -> U 0 := fun s => Sound s * Ready c s in
+  let k := fair_run_reaches.{0, 0, 0} (next r c) (Helps W) Inv (AllLanded c W) (fun (s : State) => total work 4 c.count s.prs)
+    (fun (w : Who) (s t : State) a st => keeps_next r c Inv (keeps_ready_sound r c hr) w s t a st)
+    (fun (w : Who) (s t : State) a st =>
+      transport (fun (y : State) => lt (total work 4 c.count y.prs) (total work 4 c.count s.prs))
+        (sym (snd (snd (snd st)))) (work_falls r c s (fst a) (fst st) (fst (snd (snd st)))))
+    (never_stuck r c hr ac W cl) x run fair 0
+    (transport Inv (sym h0) (start_inv c)) in
+  let k0 : Nat := add (fst k) 0 in
+  (fst k, keeps_run r c (AllLanded c W) (keeps_all_landed r c W) (fun (m : Nat) => x (add m k0))
+    (fun m => run (add m k0)) (snd k))

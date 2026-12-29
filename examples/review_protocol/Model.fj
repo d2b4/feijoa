@@ -1,0 +1,280 @@
+-- A model of the review protocol of this repository and of Danblick. Danblick's merge instructions
+-- (y2026/m12/d27/feijoa_foundations/review/merge-instructions.md) and its prompt for reviewers say what
+-- authors and reviewers do. README.md in this directory explains the model, what it leaves out, and what
+-- the theorems say.
+
+module ReviewProtocol.Model
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+
+-- 1. Computable tests on numbers
+
+def eqb (i : Nat) : Nat -> Bool :=
+  match i with
+  | zero => fun j => match j with | zero => true | succ _ => false end
+  | succ i0 => fun j => match j with | zero => false | succ j0 => eqb i0 j0 end
+  end
+
+def ltb (i : Nat) : Nat -> Bool :=
+  match i with
+  | zero => fun j => match j with | zero => false | succ _ => true end
+  | succ i0 => fun j => match j with | zero => false | succ j0 => ltb i0 j0 end
+  end
+
+-- `p` holds of each of `0, ..., n - 1`.
+def all_below (n : Nat) (p : Nat -> Bool) : Bool :=
+  match n with
+  | zero => true
+  | succ k => andb (p k) (all_below k p)
+  end
+
+-- 2. States
+
+-- One pull request. A review slot is `none` until the reviewer has answered on the latest commit, and
+-- then `some true` (approved) or `some false` (refused).
+structure PR : U 0 where
+  landed : Bool;
+  -- it carries the label `review requested`
+  asked : Bool;
+  -- the two reviewers' answers on the latest commit, F's and A's
+  review_f : Option Bool;
+  review_a : Option Bool;
+  -- the two approval labels, which stay on when a new commit arrives
+  label_f : Bool;
+  label_a : Bool;
+  -- it must bring in `main` before it can land, for example because it conflicts
+  stale : Bool;
+  -- it has brought in `main` and has the next turn to land before those that conflict with it
+  fixing : Bool;
+  -- how many more refusals and optional updates there will be
+  rounds : Nat
+end
+
+structure State : U 0 where
+  prs : Nat -> PR;
+  -- reviews posted so far
+  reviews : Nat
+end
+
+-- 3. What stays fixed during a run
+
+-- The pull requests are `0, ..., count - 1`.
+structure Setup : U 0 where
+  count : Nat;
+  conflicts : Nat -> Nat -> Bool;
+  -- `depends i j`: `i` may land only after `j`
+  depends : Nat -> Nat -> Bool;
+  -- the refusals and optional updates of each
+  extra : Nat -> Nat
+end
+
+-- Rules that a version of the protocol has or lacks.
+structure Rules : U 0 where
+  -- authors know that they have to add the label
+  asks : Bool;
+  -- bring in `main` only after everything that the pull request depends on has landed
+  deps_first : Bool;
+  -- do not bring in `main` while a conflicting pull request has its turn
+  one_turn : Bool;
+  -- do not land either while a conflicting pull request has its turn
+  wait_to_land : Bool;
+  -- go by the approval labels and not by the reviews when merging
+  by_labels : Bool
+end
+
+-- 4. Events
+
+-- What can happen to one pull request without touching the others.
+--   review f ok   reviewer F (`f` true) or A approves or refuses
+--   bring keep    the author merges `main` into it, and the approvals carry over (`keep`) or not
+--   respond fix   the author pushes a fix, or answers the review without a new commit
+--   prepare ask   the author adds the label (`ask`), or pushes an optional update
+def Change : U 0 := Sum (Bool * Bool) (Sum Bool (Sum Bool Bool))
+
+def review (f ok : Bool) : Change := inl (f, ok)
+def bring (keep : Bool) : Change := inr (inl keep)
+def respond (fix : Bool) : Change := inr (inr (inl fix))
+def prepare (ask : Bool) : Change := inr (inr (inr ask))
+
+-- `land by hits`: author `by` merges it, and every `j` with `hits j` that conflicts with it must now
+-- bring in `main`.
+def Move : U 0 := Sum (Nat * (Nat -> Bool)) Change
+
+def land (by_ : Nat) (hits : Nat -> Bool) : Move := inl (by_, hits)
+def change (c : Change) : Move := inr c
+
+-- A move of one pull request.
+def Event : U 0 := Nat * Move
+
+-- 5. What an event does
+
+def clear_refusal (x : Option Bool) : Option Bool :=
+  match x with
+  | inl ok => match ok with | true => some true | false => none end
+  | inr _ => none
+  end
+
+-- A refused or updated conflict fix gives up its turn.
+def after (c : Change) (p : PR) : PR :=
+  match c with
+  | inl r =>
+      let turn : Bool := andb (snd r) p.fixing in
+      let left : Nat := match snd r with | true => p.rounds | false => pred p.rounds end in
+      match fst r with
+      | true => PR_mk p.landed p.asked (some (snd r)) p.review_a (snd r) p.label_a p.stale turn left
+      | false => PR_mk p.landed p.asked p.review_f (some (snd r)) p.label_f (snd r) p.stale turn left
+      end
+  | inr c1 =>
+      match c1 with
+      | inl keep =>
+          match keep with
+          | true => PR_mk p.landed p.asked p.review_f p.review_a p.label_f p.label_a false true p.rounds
+          | false => PR_mk p.landed true none none p.label_f p.label_a false true p.rounds
+          end
+      | inr c2 =>
+          match c2 with
+          | inl fix =>
+              match fix with
+              | true => PR_mk p.landed p.asked none none p.label_f p.label_a p.stale p.fixing p.rounds
+              | false =>
+                  PR_mk p.landed p.asked (clear_refusal p.review_f) (clear_refusal p.review_a)
+                    p.label_f p.label_a p.stale p.fixing p.rounds
+              end
+          | inr ask =>
+              match ask with
+              | true => PR_mk p.landed true p.review_f p.review_a p.label_f p.label_a p.stale p.fixing p.rounds
+              | false => PR_mk p.landed false none none p.label_f p.label_a p.stale false (pred p.rounds)
+              end
+          end
+      end
+  end
+
+def cost (c : Change) : Nat := match c with | inl _ => 1 | inr _ => 0 end
+
+def set_landed (p : PR) : PR :=
+  PR_mk true p.asked p.review_f p.review_a p.label_f p.label_a p.stale p.fixing p.rounds
+
+-- A landing that hits a pull request makes it stale and takes its turn away.
+def hit (h : Bool) (p : PR) : PR :=
+  PR_mk p.landed p.asked p.review_f p.review_a p.label_f p.label_a (orb h p.stale) (andb (negb h) p.fixing) p.rounds
+
+def update (s : Nat -> PR) (i : Nat) (p : PR) (j : Nat) : PR :=
+  match eqb j i with
+  | true => p
+  | false => s j
+  end
+
+def after_landing (c : Setup) (i : Nat) (hits : Nat -> Bool) (s : Nat -> PR) : Nat -> PR :=
+  update (fun (j : Nat) => hit (andb (hits j) (c.conflicts i j)) (s j)) i (set_landed (s i))
+
+def exec (c : Setup) (e : Event) (s : State) : State :=
+  match snd e with
+  | inl l => State_mk (after_landing c (fst e) (snd l) s.prs) s.reviews
+  | inr m => State_mk (update s.prs (fst e) (after m (s.prs (fst e)))) (add (cost m) s.reviews)
+  end
+
+-- 6. When the rules allow it
+
+def approved (x : Option Bool) : Bool := match x with | inl ok => ok | inr _ => false end
+def refused (x : Option Bool) : Bool := match x with | inl ok => negb ok | inr _ => false end
+def waiting (x : Option Bool) : Bool := match x with | inl _ => false | inr _ => true end
+def positive (n : Nat) : Bool := match n with | zero => false | succ _ => true end
+
+def both_approved (p : PR) : Bool := andb (approved p.review_f) (approved p.review_a)
+
+-- The part that looks at the pull request itself.
+def open_for (c : Change) (p : PR) : Bool :=
+  andb (negb p.landed)
+    (match c with
+     | inl r =>
+         andb p.asked
+           (andb (waiting (match fst r with | true => p.review_f | false => p.review_a end))
+             (orb (snd r) (positive p.rounds)))
+     | inr c1 =>
+         match c1 with
+         | inl keep => andb p.stale (both_approved p)
+         | inr c2 =>
+             match c2 with
+             | inl fix => orb (refused p.review_f) (refused p.review_a)
+             | inr ask =>
+                 match ask with
+                 | true => negb p.asked
+                 | false => andb (both_approved p) (positive p.rounds)
+                 end
+             end
+         end
+     end)
+
+-- Everything that `i` depends on has landed.
+def deps_landed (c : Setup) (s : Nat -> PR) (i : Nat) : Bool :=
+  all_below c.count (fun (j : Nat) => implb (c.depends i j) (s j).landed)
+
+-- `j` conflicts with `i`, is open, and has its turn.
+def has_turn_over (c : Setup) (s : Nat -> PR) (i j : Nat) : Bool :=
+  andb (negb (eqb j i)) (andb (c.conflicts i j) (andb (negb (s j).landed) (s j).fixing))
+
+def no_turn_over (c : Setup) (s : Nat -> PR) (i : Nat) : Bool :=
+  all_below c.count (fun (j : Nat) => negb (has_turn_over c s i j))
+
+-- Of two that both have their turn, the lower number lands first.
+def may_go_before (c : Setup) (s : Nat -> PR) (i : Nat) : Bool :=
+  all_below c.count (fun (j : Nat) => implb (has_turn_over c s i j) (andb (s i).fixing (ltb i j)))
+
+-- The part that looks at the rules and at the other pull requests.
+def rules_allow (r : Rules) (c : Setup) (s : Nat -> PR) (i : Nat) (m : Change) : Bool :=
+  match m with
+  | inl _ => true
+  | inr c1 =>
+      match c1 with
+      | inl keep => andb (implb r.deps_first (deps_landed c s i)) (implb r.one_turn (no_turn_over c s i))
+      | inr c2 =>
+          match c2 with
+          | inl _ => true
+          | inr ask => match ask with | true => r.asks | false => true end
+          end
+      end
+  end
+
+def may_land (r : Rules) (c : Setup) (s : Nat -> PR) (i : Nat) : Bool :=
+  andb (negb (s i).landed)
+    (andb (match r.by_labels with | true => andb (s i).label_f (s i).label_a | false => both_approved (s i) end)
+      (andb (negb (s i).stale)
+        (andb (deps_landed c s i) (implb r.wait_to_land (may_go_before c s i)))))
+
+def allowed (r : Rules) (c : Setup) (s : State) (e : Event) : Bool :=
+  andb (ltb (fst e) c.count)
+    (match snd e with
+     | inl l => andb (ltb (fst l) c.count) (may_land r c s.prs (fst e))
+     | inr m => andb (open_for m (s.prs (fst e))) (rules_allow r c s.prs (fst e) m)
+     end)
+
+-- 7. Participants and steps
+
+-- An author, by the number of their pull request, or a reviewer: F is `true` and A is `false`.
+def Who : U 0 := Sum Nat Bool
+
+def who_does (e : Event) : Who :=
+  match snd e with
+  | inl l => inl (fst l)
+  | inr m => match m with | inl r => inr (fst r) | inr _ => inl (fst e) end
+  end
+
+-- Participant `w` can take the protocol from `s` to `t`.
+def next (r : Rules) (c : Setup) (w : Who) (s t : State) : U 0 :=
+  Sigma (e : Event) * ((who_does e = w) * ((allowed r c s e = true) * (t = exec c e s)))
+
+-- At the start nobody has asked for a review, and nothing conflicts with `main`.
+def fresh (n : Nat) : PR := PR_mk false false none none false false false false n
+
+def start (c : Setup) : State := State_mk (fun (i : Nat) => fresh (c.extra i)) 0
+
+-- 8. Versions of the rules
+
+-- As Danblick's merge instructions stood on 2026-12-28.
+def rules_2026_12_28 : Rules := Rules_mk true false true false false
+
+-- With the changes that the theorems need. `one_turn` is a parameter: it is false if authors who bring in
+-- `main` at the same moment do not see each other.
+def repaired (one_turn : Bool) : Rules := Rules_mk true true one_turn true false

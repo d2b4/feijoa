@@ -82,8 +82,8 @@ feijoa/
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, F6, Link, Surface/{Base,Core,Hints,Hygiene,Features,Recent}, LSP, Sha256) & Negative.lean suites, the test-only core reader (CoreText), and the audit fixtures (AuditFixtures)
-├── examples/                  # Checked .fj modules: fully explicit ones (NatAdd..Circle) & surface/ (modules over lib/Foundations: NatList, Hedberg, LoopSpace, Hopf, Suspension, Truncation, UniversePoly, Identity; checked with --root lib)
-├── lib/                       # Library (Phase 12): Foundations/ (Prelude, Equiv), ports from Quince, Lib.fj root module, LEDGER.md, README.md; never imported by Feijoa/
+├── examples/                  # Checked .fj modules: fully explicit ones (NatAdd..Circle) & surface/ (modules over lib/Foundations: NatList, Hedberg, LoopSpace, Hopf, Suspension, Truncation, UniversePoly, Identity; checked with --root lib) & review_protocol/ (a model of the review protocol, with proofs that it does not get stuck)
+├── lib/                       # Library (Phase 12): Foundations/ (Prelude, Equiv), ports from Quince, modules written for Feijoa such as Temporal/, Lib.fj root module, LEDGER.md, README.md; never imported by Feijoa/
 ├── scripts/
 │   ├── verify.sh              # Every check: git diff --check, then bazel test //...
 │   ├── gates/                 # The gates that are scripts, one Bazel test each (axioms, source_scan, env_audit, documents, syntax, toolchain)

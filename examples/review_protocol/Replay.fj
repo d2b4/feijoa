@@ -1,0 +1,190 @@
+-- Runs given by a list of events. A list that the rules allow, and after which the participants that keep
+-- working can do nothing, is a fair run: a counterexample is then a list that Feijoa replays.
+
+module ReviewProtocol.Replay
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Lattice
+import Hierarchy.Lists
+import ReviewProtocol.Model
+import ReviewProtocol.Tests
+import Temporal.LeadsTo
+import Temporal.Fairness
+
+-- 1. Replaying a list of events
+
+def replay (c : Setup) (es : List Event) (s : State) : State :=
+  match es with
+  | nil => s
+  | cons e es0 => replay c es0 (exec c e s)
+  end
+
+-- Each event is allowed when its time comes.
+def legal (r : Rules) (c : Setup) (es : List Event) (s : State) : Bool :=
+  match es with
+  | nil => true
+  | cons e es0 => andb (allowed r c s e) (legal r c es0 (exec c e s))
+  end
+
+-- The state at time `n`. After the last event nothing more happens.
+def trace (c : Setup) (es : List Event) (s : State) (n : Nat) : State :=
+  match es with
+  | nil => s
+  | cons e es0 => match n with | zero => s | succ m => trace c es0 (exec c e s) m end
+  end
+
+theorem trace_zero (c : Setup) (es : List Event) (s : State) : trace c es s 0 = s :=
+  match es with
+  | nil => <k> s
+  | cons e es0 => <k> s
+  end
+
+theorem trace_run (r : Rules) (c : Setup) (es : List Event) :
+    Pi (s : State) -> legal r c es s = true -> is_run (next r c) (trace c es s) :=
+  match es with
+  | nil => fun s h n => inl (<k> s)
+  | cons e es0 => fun s h n =>
+      let w := andb_true (allowed r c s e) (legal r c es0 (exec c e s)) h in
+      match n with
+      | zero => inr (who_does e, (e, (<k> who_does e, (fst w, trace_zero c es0 (exec c e s)))))
+      | succ m => trace_run r c es0 (exec c e s) (snd w) m
+      end
+  end
+
+theorem trace_end (c : Setup) (es : List Event) :
+    Pi (s : State) (k : Nat) -> trace c es s (add k (length es)) = replay c es s :=
+  match es with
+  | nil => fun s k => <z> s
+  | cons e es0 => fun s k =>
+      trans (ap (fun (n : Nat) => trace c (cons e es0) s n) (nat_add_succ_r k (length es0)))
+        (trace_end c es0 (exec c e s) k)
+  end
+
+-- 2. States in which nobody that keeps working can act
+
+-- `works` says who keeps working.
+def Stuck (r : Rules) (c : Setup) (works : Who -> U 0) (s : State) : U 0 :=
+  Pi (e : Event) -> works (who_does e) -> allowed r c s e = false
+
+theorem trace_fair (r : Rules) (c : Setup) (works : Who -> U 0) (es : List Event) (s : State)
+    (h : Stuck r c works (replay c es s)) : fair_run (next r c) works (trace c es s) :=
+  fun w hw n =>
+    let l : Nat := length es in
+    -- at time `l + n` the list is over
+    let over : trace c es s (add l n) = replay c es s :=
+      trans (ap (trace c es s) (nat_add_comm l n)) (trace_end c es s n) in
+    (l, inr (fun en =>
+      let e : Event := fst (snd en) in
+      let does : who_does e = w := fst (snd (snd en)) in
+      let ok : allowed r c (trace c es s (add l n)) e = true := fst (snd (snd (snd en))) in
+      true_ne_false (trans (sym (trans (ap (fun (t : State) => allowed r c t e) (sym over)) ok))
+        (h e (transport works (sym does) hw)))))
+
+-- A fair run that ends in `s1`, where the participants in `works` can do nothing.
+def EndsIn (r : Rules) (c : Setup) (works : Who -> U 0) (P : State -> U 0) : U 0 :=
+  Sigma (x : Nat -> State) * (is_run (next r c) x * ((x 0 = start c) * (fair_run (next r c) works x *
+    eventually (always (fun (n : Nat) => P (x n))) 0)))
+
+theorem ends_in (r : Rules) (c : Setup) (works : Who -> U 0) (P : State -> U 0) (es : List Event)
+    (hl : legal r c es (start c) = true) (hs : Stuck r c works (replay c es (start c)))
+    (hp : P (replay c es (start c))) : EndsIn r c works P :=
+  let x : Nat -> State := trace c es (start c) in
+  (x, (trace_run r c es (start c) hl, (trace_zero c es (start c), (trace_fair r c works es (start c) hs,
+    (length es, fun k =>
+      transport P (sym (trans (ap (fun (n : Nat) => x (add k n)) (nat_add_zero_r (length es)))
+        (trace_end c es (start c) k))) hp)))))
+
+-- 3. Testing for that by evaluation
+
+def every_change (P : Change -> Bool) : Bool :=
+  andb (every (fun (f : Bool) => every (fun (ok : Bool) => P (review f ok))))
+    (andb (every (fun (keep : Bool) => P (bring keep)))
+      (andb (every (fun (fix_ : Bool) => P (respond fix_))) (every (fun (a : Bool) => P (prepare a)))))
+
+theorem every_change_elim (P : Change -> Bool) (h : every_change P = true) (m : Change) : P m = true :=
+  let a := every (fun (f : Bool) => every (fun (ok : Bool) => P (review f ok))) in
+  let b := every (fun (keep : Bool) => P (bring keep)) in
+  let d := every (fun (fix_ : Bool) => P (respond fix_)) in
+  let e := every (fun (x : Bool) => P (prepare x)) in
+  let h1 := andb_true a (andb b (andb d e)) h in
+  let h2 := andb_true b (andb d e) (snd h1) in
+  let h3 := andb_true d e (snd h2) in
+  match m with
+  | inl x =>
+      every_elim (fun (ok : Bool) => P (review (fst x) ok))
+        (every_elim (fun (f : Bool) => every (fun (ok : Bool) => P (review f ok))) (fst h1) (fst x)) (snd x)
+  | inr c1 =>
+      match c1 with
+      | inl keep => every_elim (fun (y : Bool) => P (bring y)) (fst h2) keep
+      | inr c2 =>
+          match c2 with
+          | inl fix_ => every_elim (fun (y : Bool) => P (respond y)) (fst h3) fix_
+          | inr x => every_elim (fun (y : Bool) => P (prepare y)) (snd h3) x
+          end
+      end
+  end
+
+-- `on w`: participant `w` keeps working.
+def On (on : Who -> Bool) (w : Who) : U 0 := on w = true
+
+def change_blocked (r : Rules) (c : Setup) (on : Who -> Bool) (s : State) (i : Nat) (m : Change) : Bool :=
+  implb (on (who_does (i, change m))) (negb (andb (open_for m (s.prs i)) (rules_allow r c s.prs i m)))
+
+theorem stuck_intro (r : Rules) (c : Setup) (on : Who -> Bool) (s : State)
+    (hland : Pi (i : Nat) -> lt i c.count -> may_land r c s.prs i = false)
+    (hchange : Pi (i : Nat) (m : Change) -> lt i c.count -> change_blocked r c on s i m = true) :
+    Stuck r c (On on) s :=
+  fun e hw =>
+    let i : Nat := fst e in
+    let go : Pi (m : Move) -> on (who_does (i, m)) = true -> allowed r c s (i, m) = false := fun m =>
+      match m with
+      | inl l => fun hw1 =>
+          let by_ok : Bool := ltb (fst l) c.count in
+          let lands : Bool := may_land r c s.prs i in
+          andb_false_intro (ltb i c.count) (andb by_ok lands) (fun a b =>
+            clash lands (snd (andb_true by_ok lands b)) (hland i (ltb_lt i c.count a)))
+      | inr m1 => fun hw1 =>
+          let ok : Bool := andb (open_for m1 (s.prs i)) (rules_allow r c s.prs i m1) in
+          andb_false_intro (ltb i c.count) ok (fun a b =>
+            clash ok b (negb_true ok (fst (implb_impl (on (who_does (i, change m1))) (negb ok))
+              (hchange i m1 (ltb_lt i c.count a)) hw1)))
+      end in
+    go (snd e) hw
+
+def stuck_test (r : Rules) (c : Setup) (on : Who -> Bool) (s : State) : Bool :=
+  all_below c.count (fun (i : Nat) =>
+    andb (negb (may_land r c s.prs i)) (every_change (change_blocked r c on s i)))
+
+theorem stuck_tested (r : Rules) (c : Setup) (on : Who -> Bool) (s : State)
+    (h : stuck_test r c on s = true) : Stuck r c (On on) s :=
+  let at_ : Pi (i : Nat) -> lt i c.count ->
+      (negb (may_land r c s.prs i) = true) * (every_change (change_blocked r c on s i) = true) := fun i hi =>
+    andb_true (negb (may_land r c s.prs i)) (every_change (change_blocked r c on s i))
+      (all_below_elim c.count (fun (k : Nat) =>
+        andb (negb (may_land r c s.prs k)) (every_change (change_blocked r c on s k))) h i hi) in
+  stuck_intro r c on s (fun i hi => negb_true (may_land r c s.prs i) (fst (at_ i hi)))
+    (fun i m hi => every_change_elim (change_blocked r c on s i) (snd (at_ i hi)) m)
+
+-- 4. Lists of events
+
+-- `f 0`, then `f 1`, up to `f (n - 1)`.
+def concat (n : Nat) (f : Nat -> List Event) : List Event :=
+  match n with
+  | zero => nil
+  | succ k => app (concat k f) (f k)
+  end
+
+def everything : Nat -> Bool := fun j => true
+
+def ask (i : Nat) : Event := (i, change (prepare true))
+def approve (f : Bool) (i : Nat) : Event := (i, change (review f true))
+def merge (i : Nat) : Event := (i, land i everything)
+
+-- Both reviewers approve.
+def approvals (i : Nat) : List Event := cons (approve true i) (cons (approve false i) nil)
+-- The author asks, and both approve.
+def ready (i : Nat) : List Event := cons (ask i) (approvals i)
+-- The author brings in `main`, the approvals do not carry over, and both approve again.
+def again (i : Nat) : List Event := cons (i, change (bring false)) (approvals i)

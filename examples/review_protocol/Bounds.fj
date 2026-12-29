@@ -1,0 +1,115 @@
+-- The weights of Weights.fj, added up over all pull requests, and the two bounds on the number of reviews.
+
+module ReviewProtocol.Bounds
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Combinatorics.NatSum
+import Hierarchy.Lattice
+import ReviewProtocol.Model
+import ReviewProtocol.Tests
+import ReviewProtocol.Weights
+import ReviewProtocol.Steps
+
+-- 1. The total of a weight
+
+theorem sound_turn_ok (p : PR) (h : sound p = true) : turn_ok p :=
+  negb_true (andb p.stale p.fixing) (fst (andb_true (negb (andb p.stale p.fixing))
+    (andb (implb p.fixing (negb (orb (refused p.review_f) (refused p.review_a))))
+      (orb p.asked (andb (andb (waiting p.review_f) (waiting p.review_a)) (negb p.fixing)))) h))
+
+def unlanded (p : PR) : Nat := bit p.landed 0 1
+
+def open_count (n : Nat) (s : Nat -> PR) : Nat := nat_sum n (fun (j : Nat) => unlanded (s j))
+
+-- When the first of `u` open pull requests lands, it can hit `u - 1` others, the next one `u - 2`, and so
+-- on. If a hit adds `k` to the weight `w`, all landings to come add at most `k * triangle u`.
+def total (w : PR -> Nat) (k n : Nat) (s : Nat -> PR) : Nat :=
+  add (nat_sum n (fun (j : Nat) => w (s j))) (mul (triangle (open_count n s)) k)
+
+theorem leq_mul_l (k a b : Nat) (h : leq a b) : leq (mul a k) (mul b k) :=
+  transport (fun (x : Nat) => leq x (mul b k)) (nat_mul_comm k a)
+    (transport (fun (x : Nat) => leq (mul k a) x) (nat_mul_comm k b) (leq_mul_mono_r k a b h))
+
+-- A change of one pull request that lowers its weight by `d` lowers the total by `d`.
+theorem total_change (w : PR -> Nat) (k n : Nat) (s : Nat -> PR) (i : Nat) (m : Change) (d : Nat)
+    (hi : lt i n) (h : leq (add d (w (after m (s i)))) (w (s i))) :
+    leq (add d (total w k n (update s i (after m (s i))))) (total w k n s) :=
+  let p : PR := after m (s i) in
+  let t : Nat -> PR := update s i p in
+  let sum_t : Nat := nat_sum n (fun (j : Nat) => w (t j)) in
+  let tri_t : Nat := mul (triangle (open_count n t)) k in
+  let sums : leq (add d sum_t) (nat_sum n (fun (j : Nat) => w (s j))) :=
+    nat_sum_drop (fun (j : Nat) => w (t j)) (fun (j : Nat) => w (s j)) d i
+      (update_ind (fun (q : PR) => leq (add d (w q)) (w (s i))) s i p i (fun e => h)
+        (fun e => clash (eqb i i) (eqb_refl i) e))
+      n hi
+      (fun j hj => update_ind (fun (q : PR) => leq (w q) (w (s j))) s i p j
+        (fun e => transport (fun (x : Nat) => leq (w p) (w (s x))) (sym (eqb_true j i e))
+          (leq_trans (w p) (add d (w p)) (w (s i)) (leq_add_l d (w p)) h))
+        (fun e => leq_refl (w (s j)))) in
+  let counts : leq (open_count n t) (open_count n s) :=
+    nat_sum_leq (fun (j : Nat) => unlanded (t j)) (fun (j : Nat) => unlanded (s j)) n
+      (fun j hj => update_ind (fun (q : PR) => leq (unlanded q) (unlanded (s j))) s i p j
+        (fun e => transport (fun (x : Nat) => leq (unlanded p) (unlanded (s x))) (sym (eqb_true j i e))
+          (transport (fun (b : Bool) => leq (unlanded p) (bit b 0 1)) (landed_after m (s i)) (leq_refl (unlanded p))))
+        (fun e => leq_refl (unlanded (s j)))) in
+  transport (fun (x : Nat) => leq x (total w k n s)) (nat_add_assoc d sum_t tri_t)
+    (leq_add_mono (add d sum_t) (nat_sum n (fun (j : Nat) => w (s j))) tri_t
+      (mul (triangle (open_count n s)) k) sums
+      (leq_mul_l k (triangle (open_count n t)) (triangle (open_count n s))
+        (triangle_leq (open_count n t) (open_count n s) counts)))
+
+-- So does a landing of `a` that lowers the weight of `a` by `d` and adds at most `k` to each other.
+theorem total_landing (w : PR -> Nat) (k : Nat) (c : Setup) (s : Nat -> PR) (a : Nat) (hits : Nat -> Bool)
+    (d : Nat) (hi : lt a c.count) (ho : (s a).landed = false)
+    (h : leq (add d (w (set_landed (s a)))) (w (s a)))
+    (hh : Pi (j : Nat) -> lt j c.count -> eqb j a = false ->
+      leq (w (hit (andb (hits j) (c.conflicts a j)) (s j))) (add (w (s j)) (mul (unlanded (s j)) k))) :
+    leq (add d (total w k c.count (after_landing c a hits s))) (total w k c.count s) :=
+  let n : Nat := c.count in
+  let p : PR := set_landed (s a) in
+  let s1 : Nat -> PR := fun (j : Nat) => hit (andb (hits j) (c.conflicts a j)) (s j) in
+  let t : Nat -> PR := update s1 a p in
+  let u : Nat := open_count n t in
+  let sum_s : Nat := nat_sum n (fun (j : Nat) => w (s j)) in
+  let sum_t : Nat := nat_sum n (fun (j : Nat) => w (t j)) in
+  let g : Nat -> Nat := fun (j : Nat) => add (w (s j)) (mul (unlanded (t j)) k) in
+  let sums : leq (add d sum_t) (nat_sum n g) :=
+    nat_sum_drop (fun (j : Nat) => w (t j)) g d a
+      (update_ind (fun (q : PR) => leq (add d (w q)) (add (w (s a)) (mul (unlanded q) k))) s1 a p a
+        (fun e => leq_trans (add d (w p)) (w (s a)) (add (w (s a)) (mul (unlanded p) k)) h
+          (leq_add_r (w (s a)) (mul (unlanded p) k)))
+        (fun e => clash (eqb a a) (eqb_refl a) e))
+      n hi
+      (fun j hj => update_ind (fun (q : PR) => leq (w q) (add (w (s j)) (mul (unlanded q) k))) s1 a p j
+        (fun e => transport (fun (x : Nat) => leq (w p) (add (w (s x)) (mul (unlanded p) k))) (sym (eqb_true j a e))
+          (leq_trans (w p) (w (s a)) (add (w (s a)) (mul (unlanded p) k))
+            (leq_trans (w p) (add d (w p)) (w (s a)) (leq_add_l d (w p)) h)
+            (leq_add_r (w (s a)) (mul (unlanded p) k))))
+        (fun e => hh j hj e)) in
+  let parts : nat_sum n g = add sum_s (mul u k) :=
+    trans (nat_sum_add (fun (j : Nat) => w (s j)) (fun (j : Nat) => mul (unlanded (t j)) k) n)
+      (ap (fun (x : Nat) => add sum_s x) (nat_sum_mul_r (fun (j : Nat) => unlanded (t j)) k n)) in
+  let counts : lt u (open_count n s) :=
+    nat_sum_drop (fun (j : Nat) => unlanded (t j)) (fun (j : Nat) => unlanded (s j)) 1 a
+      (update_ind (fun (q : PR) => leq (add 1 (unlanded q)) (unlanded (s a))) s1 a p a
+        (fun e => transport (fun (b : Bool) => leq 1 (bit b 0 1)) (sym ho) tt)
+        (fun e => clash (eqb a a) (eqb_refl a) e))
+      n hi
+      (fun j hj => update_ind (fun (q : PR) => leq (unlanded q) (unlanded (s j))) s1 a p j
+        (fun e => tt) (fun e => leq_refl (unlanded (s j)))) in
+  let tri_t : Nat := mul (triangle u) k in
+  -- `d + (sum_t + tri_t) <= (sum_s + u * k) + tri_t = sum_s + triangle (u + 1) * k`
+  let step1 : leq (add d (add sum_t tri_t)) (add (add sum_s (mul u k)) tri_t) :=
+    transport (fun (x : Nat) => leq x (add (add sum_s (mul u k)) tri_t)) (nat_add_assoc d sum_t tri_t)
+      (leq_add_mono (add d sum_t) (add sum_s (mul u k)) tri_t tri_t
+        (transport (fun (x : Nat) => leq (add d sum_t) x) parts sums) (leq_refl tri_t)) in
+  let regroup : add (add sum_s (mul u k)) tri_t = add sum_s (mul (triangle (succ u)) k) :=
+    trans (nat_add_assoc sum_s (mul u k) tri_t)
+      (ap (fun (x : Nat) => add sum_s x) (sym (nat_dist_r u (triangle u) k))) in
+  leq_trans (add d (add sum_t tri_t)) (add sum_s (mul (triangle (succ u)) k)) (total w k n s)
+    (transport (fun (x : Nat) => leq (add d (add sum_t tri_t)) x) regroup step1)
+    (leq_add_mono_l sum_s (mul (triangle (succ u)) k) (mul (triangle (open_count n s)) k)
+      (leq_mul_l k (triangle (succ u)) (triangle (open_count n s))
+        (triangle_leq (succ u) (open_count n s) counts)))

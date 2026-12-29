@@ -1,0 +1,139 @@
+-- Origin: written for Feijoa. Quince has no temporal logic. Sources, with the details in
+-- docs/bibliography.md: weak fairness is van Glabbeek and Hoefner's (2019, section 4), with one task for
+-- each participant. `leads_to_fair` is the rule by which Ruiz Barradas and Bert (2005, section 2.2, WF0 and
+-- WF1) prove a basic step under weak fairness. `fair_run_reaches` combines it with induction.
+
+module Temporal.Fairness
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Truncation
+import Temporal.LeadsTo
+
+-- 1. Weak fairness
+
+-- `act n`: the task is performed in the step from time `n`. `en n`: it could be performed then. Again
+-- and again, the task is performed or cannot be performed.
+def weakly_fair.{u, v} (act : Nat -> U u) (en : Nat -> U v) : U (max u v) :=
+  Pi (n : Nat) -> eventually.{max u v} (fun (m : Nat) => Sum (act m) (en m -> Empty)) n
+
+-- The usual definition: a task that stays enabled is performed. It says less without excluded middle,
+-- because it gives no time by which the task is performed or disabled.
+def weakly_fair_usual.{u, v} (act : Nat -> U u) (en : Nat -> U v) : U (max u v) :=
+  Pi (n : Nat) -> always.{v} en n -> eventually.{u} act n
+
+def weakly_fair_to_usual.{u, v} (act : Nat -> U u) (en : Nat -> U v) (h : weakly_fair.{u, v} act en) :
+    weakly_fair_usual.{u, v} act en :=
+  fun n e =>
+    let w := h n in
+    match snd w with
+    | inl a => (fst w, a)
+    | inr d => emptyRec _ (d (e (fst w)))
+    end
+
+-- With excluded middle the usual definition gives the first one back, up to truncation.
+theorem weakly_fair_of_usual.{u, v} (lem : ExcludedMiddle.{max u v}) (lemv : ExcludedMiddle.{v})
+    (act : Nat -> U u) (en : Nat -> U v) (hen : Pi (m : Nat) -> isProp.{v} (en m))
+    (h : weakly_fair_usual.{u, v} act en) (n : Nat) :
+    Trunc (eventually.{max u v} (fun (m : Nat) => Sum (act m) (en m -> Empty)) n) :=
+  match lem (Trunc (eventually.{max u v} (fun (m : Nat) => Sum (act m) (en m -> Empty)) n))
+      isPropTrunc.{max u v} with
+  | inl t => t
+  | inr no =>
+      let stays : always.{v} en n := fun k =>
+        match lemv (en (add k n)) (hen (add k n)) with
+        | inl e => e
+        | inr d => emptyRec _ (no (inTrunc (k, inr d)))
+        end in
+      let w := h n stays in
+      emptyRec _ (no (inTrunc (fst w, inl (snd w))))
+  end
+
+-- 2. The basic rule: `p` persists until `q`, the task leads from `p` to `q`, and `p` enables the task
+
+def persists_until.{u, v} (p : Nat -> U u) (q : Nat -> U v)
+    (h : Pi (n : Nat) -> p n -> Sum (p (succ n)) (q (succ n))) (n : Nat) (a : p n) (k : Nat) :
+    Sum (p (add k n)) (eventually.{v} q n) :=
+  match k with
+  | zero => inl a
+  | succ j =>
+      match persists_until p q h n a j with
+      | inl b =>
+          match h (add j n) b with
+          | inl c => inl c
+          | inr d => inr (succ j, d)
+          end
+      | inr e => inr e
+      end
+  end
+
+def leads_to_fair.{u, v, a, e} (p : Nat -> U u) (q : Nat -> U v) (act : Nat -> U a) (en : Nat -> U e)
+    (fair : weakly_fair.{a, e} act en)
+    (hstep : Pi (n : Nat) -> p n -> Sum (p (succ n)) (q (succ n)))
+    (hact : Pi (n : Nat) -> p n -> act n -> q (succ n))
+    (hen : Pi (n : Nat) -> p n -> en n) : leads_to.{u, v} p q :=
+  fun n h =>
+    let w := fair n in
+    match persists_until p q hstep n h (fst w) with
+    | inl b =>
+        match snd w with
+        | inl c => (succ (fst w), hact (add (fst w) n) b c)
+        | inr d => emptyRec _ (d (hen (add (fst w) n) b))
+        end
+    | inr y => y
+    end
+
+-- 3. Systems of participants
+
+-- `next w x y` says that participant `w` can take the system from state `x` to state `y`.
+-- At each time nothing happens, or some participant takes a step.
+def is_run.{s, t, i} {S : U s} {W : U t} (next : W -> S -> S -> U i)
+    (r : Nat -> S) : U (max s (max t i)) :=
+  Pi (n : Nat) -> Sum (r (succ n) = r n) (Sigma (w : W) * next w (r n) (r (succ n)))
+
+-- Each participant in `works` that has something to do eventually does something. Nothing is said of
+-- the others, who may stop at any time.
+def fair_run.{s, t, i} {S : U s} {W : U t} (next : W -> S -> S -> U i) (works : W -> U i)
+    (r : Nat -> S) : U (max s (max t i)) :=
+  Pi (w : W) -> works w -> weakly_fair.{i, max s i} (fun (n : Nat) => next w (r n) (r (succ n)))
+    (fun (n : Nat) => Sigma (y : S) * next w (r n) y)
+
+-- If every step keeps `inv` and lowers `m`, and wherever `goal` fails some participant in `works` can
+-- act, then every fair run reaches `goal`.
+def fair_run_reaches.{s, t, i} {S : U s} {W : U t} (next : W -> S -> S -> U i) (works : W -> U i)
+    (inv : S -> U i) (goal : S -> U i) (m : S -> Nat)
+    (hinv : Pi (w : W) (x y : S) -> inv x -> next w x y -> inv y)
+    (hm : Pi (w : W) (x y : S) -> inv x -> next w x y -> lt (m y) (m x))
+    (hgo : Pi (x : S) -> inv x -> Sum (goal x) (Sigma (w : W) * (works w * (Sigma (y : S) * next w x y))))
+    (r : Nat -> S) (hr : is_run next r) (hf : fair_run next works r) :
+    leads_to.{i, i} (fun (n : Nat) => inv (r n)) (fun (n : Nat) => goal (r n)) :=
+  leads_to_induction.{i, i} (fun (n : Nat) => inv (r n)) (fun (n : Nat) => goal (r n)) (fun (n : Nat) => m (r n))
+    (fun c n a =>
+      match hgo (r n) (fst a) with
+      | inl g => (0, inl g)
+      | inr en =>
+          let w : W := fst en in
+          leads_to_fair.{s, i, i, max s i}
+            (fun (k : Nat) => r k = r n)
+            (fun (k : Nat) => Sum (goal (r k)) (inv (r k) * lt (m (r k)) c))
+            (fun (k : Nat) => next w (r k) (r (succ k)))
+            (fun (k : Nat) => Sigma (y : S) * next w (r k) y)
+            (hf w (fst (snd en)))
+            (fun k e =>
+              match hr k with
+              | inl same => inl (trans same e)
+              | inr st =>
+                  let ik : inv (r k) := transport inv (sym e) (fst a) in
+                  inr (inr (hinv (fst st) (r k) (r (succ k)) ik (snd st),
+                    transport (fun (z : Nat) => lt (m (r (succ k))) z) (trans (ap m e) (snd a))
+                      (hm (fst st) (r k) (r (succ k)) ik (snd st))))
+              end)
+            (fun k e st =>
+              let ik : inv (r k) := transport inv (sym e) (fst a) in
+              inr (hinv w (r k) (r (succ k)) ik st,
+                transport (fun (z : Nat) => lt (m (r (succ k))) z) (trans (ap m e) (snd a))
+                  (hm w (r k) (r (succ k)) ik st)))
+            (fun k e => transport (fun (x : S) => Sigma (y : S) * next w x y) (sym e) (snd (snd en)))
+            n (<j> r n)
+      end)

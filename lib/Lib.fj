@@ -134,3 +134,6 @@ import Analysis.FunctionLimits
 import Analysis.Continuity
 import Analysis.ExtremeValue
 import Analysis.IntermediateValue
+import Combinatorics.NatSum
+import Temporal.LeadsTo
+import Temporal.Fairness
