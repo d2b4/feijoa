@@ -99,6 +99,20 @@ print(f"  {'total':24} {sum(every.values()):7} {sum(runs.values()):7}")
 print("Reached by neither the binary nor a pinned theorem:", lost(set(CONST) - LIVE, LIVE))
 
 
+print("Lines behind each guarantee")
+for theorem in ("checkSig_sound", "checkSurfaceFiles_sound", "Model.consistency",
+                "extractSurfaceFromFiles_semantic_adequacy", "handleRawMessage_checkedOk_sound",
+                "joinFiles_sound"):
+    print(f"  {theorem:42} {count(lines(reach([n for n in PINNED if n.endswith('.' + theorem)]))):7}")
+print("Lines that run in the surface front end, per part")
+surface = collections.Counter()
+for m, s in lines(RUNS).items():
+    if m.startswith("Feijoa.Frontend.Surface."):
+        surface[m.split(".")[3]] += len(s)
+for k, v in surface.most_common():
+    print(f"  {k:24} {v:7}")
+
+
 def within(*modules):
     pre = ["Feijoa." + m for m in modules]
     return lambda n: any(CONST[n][0] == p or CONST[n][0].startswith(p + ".") for p in pre)

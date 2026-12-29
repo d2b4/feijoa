@@ -222,7 +222,7 @@ Restricts the occurrences of function variables so that higher-order unification
 
 Healfdene Goguen, Conor McBride and James McKinna. *Eliminating Dependent Pattern Matching.* In *Algebra, Meaning, and Computation*, LNCS, pp. 521–540, 2006. [doi:10.1007/11780274_27](https://doi.org/10.1007/11780274_27)
 
-Translates dependent pattern matching into a type theory whose datatypes have only elimination constants; Feijoa's elaborator likewise compiles `match` and structural recursion to the core eliminators ([language design](design/language.md)).
+Translates dependent pattern matching into a type theory whose datatypes have only elimination constants; Feijoa's elaborator likewise compiles `match` and structural recursion to the core eliminators ([elaborator](design/elaborator.md)).
 
 ### Norell 2007
 

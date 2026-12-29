@@ -252,7 +252,7 @@ These are recommendations. The only deletions decided so far are the two under [
 - **Scripts:** [`Dump.lean` and `measure.py`](../experiments/design-review/measure.py) compute the numbers about dependencies in a minute. The [log entry](../research-log/2026-12-29-design-review.md) says how to run them.
 - **Dependencies** come from the compiled `.olean` files of `Feijoa`, `Feijoa.Audit` and `Main`: 41,794 constants, each with the constants its type and body mention.
 - **Lines** come from each declaration's source range. The ranges cover 161,167 lines of `Feijoa/` and `Main.lean` without `Audit.lean`; blank lines, module comments and headers make up the rest. The "Lines" column of the parts table counts whole files.
-- **Runs** means reachable from `Main` without passing through a theorem. It includes some proofs written inside definitions.
+- **Runs** means reachable from `Main` without passing through a theorem. It includes some proofs written inside definitions. The scripts do not print two numbers that rest on it: the 1,800 lines for resolving names, and the sizes of single files that nothing reaches.
 - **Freed** means no longer reachable from `Main`, or from any pinned name that stays. For a type former and for extraction, a pinned theorem that uses the part counts as lost. For the other rows, only the theorems about the part itself do.
 - **Type former lines** count declarations whose names mention the former. They leave out its cases inside shared proofs, so they are lower bounds. The version of 2026-12-25 also counted whole files, so its figures were larger.
 - **Library use** was counted in the sources of all 135 modules, and Quince's in its 3,566 `.v` files at `2646818`.
