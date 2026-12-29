@@ -1,0 +1,238 @@
+-- Ported from Quince: theories/Numbers/Premetric.v at b351c18
+-- Upstream source: Coq-HoTT HoTT.Classes.theory.premetric (the classes, approximations, limits, section cauchy), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Premetric spaces: a closeness relation `within e x y`, "x is within e of y", for each positive
+-- rational `e`, that is a proposition, reflexive, symmetric, separated, triangular and rounded. A
+-- premetric space is a set. Cauchy approximations, their limits, and Cauchy completeness; a
+-- constant approximation converges to its value; closeness at `e` gives closeness at any larger
+-- `d`; a Cauchy approximation has at most one limit; and closeness passes through approximations
+-- to their limits.
+--
+-- `Closeness` is a definition, as the operation classes are, and `within` names the relation a
+-- declaration is about. Quince's classes with one field are definitions and `IsPreMetric` is a
+-- structure; a `Context` instance is an explicit argument. `Qed` and an `Example` are `theorem`,
+-- and a `Definition` with a term body is `def`. `merely` is `Trunc`, `<->` is the pair of the two
+-- implications, and `Funext` is dropped (proved in Feijoa). The coercion from an approximation to
+-- its function is the field `approximate`.
+
+module Numbers.Premetric
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QPos
+
+-- ============================================================================
+-- 1. The classes
+-- ============================================================================
+
+def Closeness.{u, v} (A : U u) : U (max u (succ v)) := Qpos -> A -> A -> U v
+
+def IsSeparated.{u, v} {A : U u} (within : Closeness.{u, v} A) : U (max u v) :=
+  Pi (x y : A) -> (Pi (e : Qpos) -> within e x y) -> x = y
+
+def IsTriangular.{u, v} {A : U u} (within : Closeness.{u, v} A) : U (max u v) :=
+  Pi (x y t : A) (e d : Qpos) -> within e x y -> within d y t -> within (qpos_plus e d) x t
+
+def IsRounded.{u, v} {A : U u} (within : Closeness.{u, v} A) : U (max u v) :=
+  Pi (e : Qpos) (x y : A) ->
+    (within e x y ->
+      Trunc (Sigma (d : Qpos) * Sigma (d1 : Qpos) * ((e = qpos_plus d d1) * within d x y))) *
+    (Trunc (Sigma (d : Qpos) * Sigma (d1 : Qpos) * ((e = qpos_plus d d1) * within d x y)) ->
+      within e x y)
+
+structure IsPreMetric.{u, v} {A : U u} (within : Closeness.{u, v} A) : U (max u v) where
+  premetric_mere : Pi (e : Qpos) (x y : A) -> isProp.{v} (within e x y);
+  premetric_refl : Pi (e : Qpos) (x : A) -> within e x x;
+  premetric_symm : Pi (e : Qpos) (x y : A) -> within e x y -> within e y x;
+  premetric_separated : IsSeparated.{u, v} within;
+  premetric_triangular : IsTriangular.{u, v} within;
+  premetric_rounded : IsRounded.{u, v} within
+end
+
+-- ============================================================================
+-- 2. A premetric space is a set
+-- ============================================================================
+
+theorem ishset_premetric.{u, v} {A : U u} {within : Closeness.{u, v} A}
+    (PM : IsPreMetric.{u, v} within) : isSet.{u} A :=
+  ishset_hrel_subpaths.{u, v}
+    (fun (x y : A) => Pi (e : Qpos) -> within e x y)
+    (fun x e => PM.premetric_refl e x)
+    (fun x y => @isPropPi.{0, v} Qpos (fun e => within e x y) (fun e => PM.premetric_mere e x y))
+    PM.premetric_separated
+
+-- ============================================================================
+-- 3. Cauchy approximations, limits and completeness
+-- ============================================================================
+
+structure Approximation.{u, v} {A : U u} (within : Closeness.{u, v} A) : U (max u v) where
+  approximate : Qpos -> A;
+  approx_within : Pi (d e : Qpos) -> within (qpos_plus d e) (approximate d) (approximate e)
+end
+
+-- An approximation is determined by its values.
+theorem path_approximation.{u, v} {A : U u} {within : Closeness.{u, v} A}
+    (hm : Pi (e : Qpos) (x y : A) -> isProp.{v} (within e x y))
+    (x y : Approximation.{u, v} within) (p : x.approximate = y.approximate) : x = y :=
+  let B : (Qpos -> A) -> U v :=
+    fun f => Pi (d e : Qpos) -> within (qpos_plus d e) (f d) (f e) in
+  let hB : Pi (f : Qpos -> A) -> isProp.{v} (B f) :=
+    fun f =>
+      @isPropPi.{0, v} Qpos (fun d => Pi (e : Qpos) -> within (qpos_plus d e) (f d) (f e))
+        (fun d => @isPropPi.{0, v} Qpos (fun e => within (qpos_plus d e) (f d) (f e))
+          (fun e => hm (qpos_plus d e) (f d) (f e))) in
+  let q : Path (Sigma (f : Qpos -> A) * B f) (x.approximate, x.approx_within)
+      (y.approximate, y.approx_within) :=
+    @path_sigma_hprop.{u, v} (Qpos -> A) B hB (x.approximate, x.approx_within)
+      (y.approximate, y.approx_within) p in
+  <i> @Approximation_mk.{u, v} A within (fst (q @ i)) (snd (q @ i))
+
+def IsApproxLimit.{u, v} {A : U u} {within : Closeness.{u, v} A}
+    (x : Approximation.{u, v} within) (l : A) : U v :=
+  Pi (e d : Qpos) -> within (qpos_plus e d) (x.approximate d) l
+
+def Lim.{u, v} {A : U u} (within : Closeness.{u, v} A) : U (max u v) :=
+  Approximation.{u, v} within -> A
+
+def IsCauchyComplete.{u, v} {A : U u} (within : Closeness.{u, v} A) (lim : Lim.{u, v} within) :
+    U (max u v) :=
+  Pi (x : Approximation.{u, v} within) -> IsApproxLimit.{u, v} x (lim x)
+
+-- The constant approximation, in a reflexive closeness.
+def const_approximation.{u, v} {A : U u} {within : Closeness.{u, v} A}
+    (PM : IsPreMetric.{u, v} within) (a : A) : Approximation.{u, v} within :=
+  @Approximation_mk.{u, v} A within (fun _ => a) (fun d e => PM.premetric_refl (qpos_plus d e) a)
+
+def approx_limit_const.{u, v} {A : U u} {within : Closeness.{u, v} A}
+    (PM : IsPreMetric.{u, v} within) (a : A) :
+    IsApproxLimit.{u, v} (const_approximation.{u, v} PM a) a :=
+  fun e d => PM.premetric_refl (qpos_plus e d) a
+
+theorem const_approximation_value.{u, v} {A : U u} {within : Closeness.{u, v} A}
+    (PM : IsPreMetric.{u, v} within) (a : A) (e : Qpos) :
+    (const_approximation.{u, v} PM a).approximate e = a :=
+  <i> a
+
+-- ============================================================================
+-- 4. Rounded closeness grows with its index
+-- ============================================================================
+
+section Rounded
+  universe u v
+  variable {A : U u} {within : Closeness.{u, v} A} (RD : IsRounded.{u, v} within)
+  include RD
+
+  theorem within_plus (d d1 : Qpos) (x y : A) (xi : within d x y) :
+      within (qpos_plus d d1) x y :=
+    snd (RD (qpos_plus d d1) x y) (inTrunc (d, (d1, (<i> qpos_plus d d1, xi))))
+
+  theorem within_le (e : Qpos) (x y : A) (xi : within e x y) (d : Qpos)
+      (p : le_Q (fst e) (fst d)) : within d x y :=
+    match Q_le_lt_dec (fst d) (fst e) with
+    | inl q =>
+        transport.{0, v} (fun t => within t x y)
+          (@path_qpos e d (Q_le_antisym (fst e) (fst d) p q)) xi
+    | inr q =>
+        let c := qpos_diff (fst e) (fst d) q in
+        transport.{0, v} (fun t => within t x y)
+          (@path_qpos (qpos_plus e c) d (sym (qpos_diff_pr (fst e) (fst d) q)))
+          (within_plus.{u, v} RD e c x y xi)
+    end
+end Rounded
+
+-- ============================================================================
+-- 5. Limits are unique, and closeness through limits
+-- ============================================================================
+
+theorem qpos_quarters (e : Qpos) :
+    qpos_plus (qpos_plus (qpos_half (qpos_half e)) (qpos_half (qpos_half e)))
+      (qpos_plus (qpos_half (qpos_half e)) (qpos_half (qpos_half e))) = e :=
+  let h := qpos_half e in
+  trans (ap (fun t => qpos_plus t t) (sym (qpos_split2 h))) (sym (qpos_split2 e))
+
+section Limits
+  universe u v
+  variable {A : U u} {within : Closeness.{u, v} A} (PM : IsPreMetric.{u, v} within)
+  include PM
+
+  theorem approx_limit_unique (x : Approximation.{u, v} within) (l1 l2 : A)
+      (E1 : IsApproxLimit.{u, v} x l1) (E2 : IsApproxLimit.{u, v} x l2) : l1 = l2 :=
+    PM.premetric_separated l1 l2
+      (fun e =>
+        let q := qpos_half (qpos_half e) in
+        let xq : A := x.approximate q in
+        let qq := qpos_plus q q in
+        transport.{0, v} (fun t => within t l1 l2) (qpos_quarters e)
+          (PM.premetric_triangular l1 xq l2 qq qq (PM.premetric_symm qq xq l1 (E1 q q)) (E2 q q)))
+
+  -- So having a limit is a proposition.
+  theorem ishprop_approx_limit (x : Approximation.{u, v} within) :
+      isProp.{max u v} (Sigma (l : A) * IsApproxLimit.{u, v} x l) :=
+    fun p q =>
+      @path_sigma_hprop.{u, v} A (fun l => IsApproxLimit.{u, v} x l)
+        (fun l =>
+          @isPropPi.{0, v} Qpos
+            (fun e => Pi (d : Qpos) -> within (qpos_plus e d) (x.approximate d) l)
+            (fun e => @isPropPi.{0, v} Qpos
+              (fun d => within (qpos_plus e d) (x.approximate d) l)
+              (fun d => PM.premetric_mere (qpos_plus e d) (x.approximate d) l)))
+        p q (approx_limit_unique.{u, v} PM x (fst p) (fst q) (snd p) (snd q))
+
+  theorem within_through_approx0 (y : Approximation.{u, v} within) (ly : A)
+      (E1 : IsApproxLimit.{u, v} y ly) (x : A) (e d : Qpos) (xi : within e x (y.approximate d)) :
+      within (qpos_plus e d) x ly :=
+    let yd : A := y.approximate d in
+    truncRecProp.{v, v} (PM.premetric_mere (qpos_plus e d) x ly)
+      (fun (m : Sigma (d0 : Qpos) * Sigma (d1 : Qpos) *
+          ((e = qpos_plus d0 d1) * within d0 x yd)) =>
+        let d0 := fst m in
+        let d1 := fst (snd m) in
+        let He := fst (snd (snd m)) in
+        transport.{0, v} (fun t => within t x ly)
+          (trans (qpos_plus_assoc d0 d1 d) (ap (fun t => qpos_plus t d) (sym He)))
+          (PM.premetric_triangular x yd ly d0 (qpos_plus d1 d) (snd (snd (snd m))) (E1 d1 d)))
+      (fst (PM.premetric_rounded e x yd) xi)
+
+  theorem within_through_approx {lim : Lim.{u, v} within} (C : IsCauchyComplete.{u, v} within lim)
+      (x : A) (y : Approximation.{u, v} within) (e d : Qpos) (xi : within e x (y.approximate d)) :
+      within (qpos_plus e d) x (lim y) :=
+    within_through_approx0.{u, v} PM y (lim y) (C y) x e d xi
+
+  theorem within_lim_lim {lim : Lim.{u, v} within} (C : IsCauchyComplete.{u, v} within lim)
+      (x y : Approximation.{u, v} within) (e d n e1 : Qpos)
+      (He : e = qpos_plus (qpos_plus d n) e1)
+      (xi : within e1 (x.approximate d) (y.approximate n)) : within e (lim x) (lim y) :=
+    let xd : A := x.approximate d in
+    let yn : A := y.approximate n in
+    let ed := qpos_plus e1 d in
+    let r : plus_Q (plus_Q (fst e1) (fst d)) (fst n) = plus_Q (plus_Q (fst d) (fst n)) (fst e1) :=
+      by { ring iscommutativering_Q } in
+    transport.{0, v} (fun t => within t (lim x) (lim y))
+      (trans (@path_qpos (qpos_plus ed n) (qpos_plus (qpos_plus d n) e1) r) (sym He))
+      (within_through_approx.{u, v} PM C (lim x) y ed n
+        (PM.premetric_symm ed yn (lim x)
+          (within_through_approx.{u, v} PM C yn x e1 d (PM.premetric_symm e1 xd yn xi))))
+
+  theorem lim_same_distance {lim : Lim.{u, v} within} (C : IsCauchyComplete.{u, v} within lim)
+      (x y : Approximation.{u, v} within) (e : Qpos)
+      (E : Pi (d n : Qpos) -> within (qpos_plus e d) (x.approximate n) (y.approximate n))
+      (d : Qpos) : within (qpos_plus e d) (lim x) (lim y) :=
+    let c := qpos_third d in
+    let s : Q := fst c in
+    let r : plus_Q (fst e) (plus_Q (plus_Q s s) s) = plus_Q (plus_Q s s) (plus_Q (fst e) s) :=
+      by { ring iscommutativering_Q } in
+    within_lim_lim.{u, v} PM C x y (qpos_plus e d) c c (qpos_plus e c)
+      (@path_qpos (qpos_plus e d) (qpos_plus (qpos_plus c c) (qpos_plus e c))
+        (trans (ap (fun (t : Qpos) => plus_Q (fst e) (fst t)) (qpos_split3 d)) r))
+      (E c c)
+end Limits
