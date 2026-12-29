@@ -2953,7 +2953,8 @@ fi
 echo "  -> The digits of the root of 2 and of rationals from cuts of lib/ (#543)"
 # Reads lib/.
 "$feijoa_bin" extract --root lib examples/surface/SqrtTwo.fj --entry Surface.SqrtTwo.sqrt2_digits --output "$scratch/digits_sqrt2.lean" > /dev/null
-compile_native_parallel "$scratch" digits_sqrt2:digits_sqrt2.lean
+"$feijoa_bin" extract --root lib examples/surface/Digits.fj --entry Surface.Digits.ratio_digits --output "$scratch/digits_ratio.lean" > /dev/null
+compile_native_parallel "$scratch" digits_sqrt2:digits_sqrt2.lean digits_ratio:digits_ratio.lean
 # The last two would need memory for 2 * 10^8 and for 2 * 10^200 functions without the specialization of
 # #568. The hundred decimals are those of the integer square root of 2 * 10^200.
 digits100=$(python3 -c 'from math import isqrt; print(isqrt(2 * 10**200))')
@@ -2964,12 +2965,12 @@ for row in '[0]|1' '[1]|14' '[2]|141' '[3]|1414' '[4]|14142' "[100]|$digits100";
     exit 1
   fi
 done
-# Only under --run: Lean refuses the program that is written for ratio_digits (#562).
+# Its program has an `if` on a boolean computed by cases on a `Sum`, which Lean once refused (#562).
 # 7/4 gives 174: the digits are right to within 2 units in the last place, and 1.74 < 7/4 < 1.76.
 for row in '[22,6,3,2]|314' '[7,3,1,2]|174'; do
-  got="$("$feijoa_bin" extract --root lib examples/surface/Digits.fj --entry Surface.Digits.ratio_digits --run "${row%%|*}")"
-  if [[ "$got" != "${row#*|}" ]]; then
-    echo "ERROR: ratio_digits on ${row%%|*} gave '$got'; expected ${row#*|}" >&2
+  got="$("$scratch/digits_ratio" "${row%%|*}") $("$feijoa_bin" extract --root lib examples/surface/Digits.fj --entry Surface.Digits.ratio_digits --run "${row%%|*}")"
+  if [[ "$got" != "${row#*|} ${row#*|}" ]]; then
+    echo "ERROR: ratio_digits on ${row%%|*} gave '$got' (native, --run); expected ${row#*|}" >&2
     exit 1
   fi
 done

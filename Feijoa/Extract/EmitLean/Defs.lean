@@ -253,7 +253,7 @@ def emitIRExprSpec (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames �
   | .natOp o a b =>
       s!"({emitNatOp o} {emitIRExprSpec depth names a} {emitIRExprSpec depth names b})"
   | .ite c t e =>
-      s!"(if {emitIRExprSpec depth names c} then {emitIRExprSpec depth names t} else {emitIRExprSpec depth names e})"
+      s!"(if ({emitIRExprSpec depth names c} : Bool) then {emitIRExprSpec depth names t} else {emitIRExprSpec depth names e})"
   | .natCase z s n =>
       let vk := freshVarName depth
       let ez := emitIRExprSpec depth names z
@@ -320,7 +320,8 @@ def emitIRExprSpec (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames �
       let eb := emitIRExprSpec (depth + 1) (.cons vx names) body
       s!"(let {vx} : {emitIRTySpec A0} := {ee}; {eb})"
 
-/-- Linear-time difference-list accumulator for `emitIRExpr` (#151). -/
+/-- Linear-time difference-list accumulator for `emitIRExpr` (#151). The condition of an `if` carries its
+    type, because Lean would otherwise elaborate a `casesOn` there as a proposition (#562). -/
 def emitIRExprAcc (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames Γ) :
     IRExpr Γ A → List String → List String
   | .var m, k => lookupVarName names m :: k
@@ -333,8 +334,8 @@ def emitIRExprAcc (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames Γ
       "(" :: emitNatOp o :: " " :: emitIRExprAcc depth names a
         (" " :: emitIRExprAcc depth names b (")" :: k))
   | .ite c t e, k =>
-      "(if " :: emitIRExprAcc depth names c
-        (" then " :: emitIRExprAcc depth names t
+      "(if (" :: emitIRExprAcc depth names c
+        (" : Bool) then " :: emitIRExprAcc depth names t
           (" else " :: emitIRExprAcc depth names e (")" :: k)))
   | .natCase z s n, k =>
       let vk := freshVarName depth
