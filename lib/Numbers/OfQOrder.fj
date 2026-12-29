@@ -1,0 +1,221 @@
+-- Ported from Quince: theories/Numbers/OfQOrder.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The order under `of_Q`: the map of the rationals into an ordered field is strictly monotone,
+-- preserves and reflects both orders, and is injective; into `Q` itself it is the identity.
+-- Strict monotonicity is a sign computation on fractions, and the rest follows by the trichotomy
+-- of `Q`. Quince takes the statement list from Mathlib's `Rat.cast` lemmas.
+--
+-- Each section's `Context` instance is an explicit structure argument. `Qed` and an `Example` are
+-- `theorem`; `merely` is `Trunc`. `of_Q_lt` is by induction on the two quotients instead of
+-- through `Q_merely_frac`, and `of_Q_id` by the uniqueness of quotients. Quince's local instance
+-- `decidablepaths_F` is not needed.
+
+module Numbers.OfQOrder
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Integers
+import Foundations.Quotient
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.DecField
+import Hierarchy.RingTactic
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Numbers.Int
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.OfInt
+import Numbers.OfQ
+
+-- ============================================================================
+-- 1. Every rational merely is a fraction
+-- ============================================================================
+
+theorem Q_merely_frac (x : Q) : Trunc (Sigma (q : Frac) * (of_frac q = x)) :=
+  Quotient_ind_hprop.{0, 0, 0} frac_eq
+    (fun x0 => Trunc (Sigma (q : Frac) * (of_frac q = x0)))
+    (fun x0 => isPropTrunc.{0})
+    (fun (q : Frac) => inTrunc (q, <i> of_frac q))
+    x
+
+section OfQOrder
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
+  include OF
+
+  -- ==========================================================================
+  -- 2. Strict monotonicity
+  -- ==========================================================================
+
+  -- The difference of two fractions in the field is the image of `frac_diff` over the product of
+  -- the denominators.
+  theorem frac_to_field_sub (q r : Frac) :
+      plus (frac_to_field.{u} plus mult z o neg inv r)
+          (neg (frac_to_field.{u} plus mult z o neg inv q)) =
+        mult (of_int.{u} plus z o neg (frac_diff q r))
+          (mult (inv (of_int.{u} plus z o neg q.frac_den))
+            (inv (of_int.{u} plus z o neg r.frac_den))) :=
+    let F := OF.ordered_field_decfield in
+    let R := F.toIsCommutativeRing.toIsRing in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    let a := q.frac_num in
+    let b := q.frac_den in
+    let c := r.frac_num in
+    let d := r.frac_den in
+    trans.{u}
+      (div_sub_div.{u} F (f a) (f b) (f c) (f d) (of_int_den_ne_zero.{u, v, w} OF q)
+        (of_int_den_ne_zero.{u, v, w} OF r))
+      (ap.{u, u} (fun t => mult t (mult (inv (f b)) (inv (f d))))
+        (sym.{u} (trans.{u} (of_int_sub.{u} R (mult_int c b) (mult_int a d))
+          (ap011.{u, u, u} (fun s t => plus s (neg t)) (of_int_mul.{u} R c b)
+            (of_int_mul.{u} R a d)))))
+
+  theorem of_Q_lt (x y : Q) : lt_Q x y -> lt (of_Q.{u, v, w} OF x) (of_Q.{u, v, w} OF y) :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let hm := SOR.strict_ordered_ring_strict_order.strict_order_mere in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    let g : Q -> A := of_Q.{u, v, w} OF in
+    let di : Pi (q : Frac) -> lt z (inv (f q.frac_den)) :=
+      fun q => inv_pos.{u, v, w} OF (f q.frac_den)
+        (of_int_pos.{u, v, w} SOR q.frac_den q.frac_den_pos) in
+    Quotient_ind2_hprop.{0, 0, w} frac_eq
+      (fun x0 y0 => lt_Q x0 y0 -> lt (g x0) (g y0))
+      (fun x0 y0 => @isPropPi.{0, w} (lt_Q x0 y0) (fun _ => lt (g x0) (g y0))
+        (fun _ => hm (g x0) (g y0)))
+      (fun (q r : Frac) p =>
+        lt_of_sub_pos.{u, v, w} SOR (g (of_frac q)) (g (of_frac r))
+          (transport.{u, w} (fun t => lt z t) (sym.{u} (frac_to_field_sub.{u, v, w} OF q r))
+            (strict_ordered_ring_mult_pos.{u, v, w} SOR (f (frac_diff q r))
+              (mult (inv (f q.frac_den)) (inv (f r.frac_den)))
+              (of_int_pos.{u, v, w} SOR (frac_diff q r) (int_pos_of_b (frac_diff q r) p))
+              (strict_ordered_ring_mult_pos.{u, v, w} SOR (inv (f q.frac_den))
+                (inv (f r.frac_den)) (di q) (di r)))))
+      x y
+
+  -- ==========================================================================
+  -- 3. The orders and injectivity
+  -- ==========================================================================
+
+  theorem of_Q_lt_reflect (x y : Q) (p : lt (of_Q.{u, v, w} OF x) (of_Q.{u, v, w} OF y)) :
+      lt_Q x y :=
+    let SO := OF.ordered_field_strict_ordered_ring.strict_ordered_ring_strict_order in
+    let g : Q -> A := of_Q.{u, v, w} OF in
+    match Q_trichotomy x y with
+    | inl s =>
+        match s with
+        | inl l => l
+        | inr e =>
+            emptyRec _ (SO.strict_order_irreflexive (g y)
+              (transport.{0, w} (fun t => lt (g t) (g y)) e p))
+        end
+    | inr l =>
+        emptyRec _ (SO.strict_order_irreflexive (g x)
+          (SO.strict_order_transitive (g x) (g y) (g x) p (of_Q_lt.{u, v, w} OF y x l)))
+    end
+
+  theorem of_Q_le (x y : Q) (p : le_Q x y) :
+      le (of_Q.{u, v, w} OF x) (of_Q.{u, v, w} OF y) :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let PO := SOR.strict_ordered_ring_ordered_ring.ordered_ring_partial_order in
+    let g : Q -> A := of_Q.{u, v, w} OF in
+    match Q_trichotomy x y with
+    | inl s =>
+        match s with
+        | inl l => strict_ordered_ring_lt_le.{u, v, w} SOR (g x) (g y) (of_Q_lt.{u, v, w} OF x y l)
+        | inr e => transport.{0, v} (fun t => le (g x) (g t)) e (PO.preorder_reflexive (g x))
+        end
+    | inr l =>
+        emptyRec _ (strict_ordered_ring_lt_not_le.{0, 0, 0} isstrictorderedring_Q y x l p)
+    end
+
+  theorem of_Q_le_reflect (x y : Q) (p : le (of_Q.{u, v, w} OF x) (of_Q.{u, v, w} OF y)) :
+      le_Q x y :=
+    let g : Q -> A := of_Q.{u, v, w} OF in
+    match Q_trichotomy x y with
+    | inl s =>
+        match s with
+        | inl l => strict_ordered_ring_lt_le.{0, 0, 0} isstrictorderedring_Q x y l
+        | inr e => transport (fun t => le_Q x t) e (Q_le_refl x)
+        end
+    | inr l =>
+        emptyRec _
+          (strict_ordered_ring_lt_not_le.{u, v, w} OF.ordered_field_strict_ordered_ring (g y) (g x)
+            (of_Q_lt.{u, v, w} OF y x l) p)
+    end
+
+  theorem of_Q_inj (x y : Q) (e : of_Q.{u, v, w} OF x = of_Q.{u, v, w} OF y) : x = y :=
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let g : Q -> A := of_Q.{u, v, w} OF in
+    match Q_trichotomy x y with
+    | inl s =>
+        match s with
+        | inl l => emptyRec _ (ne_of_lt.{u, v, w} SOR (g x) (g y) (of_Q_lt.{u, v, w} OF x y l) e)
+        | inr p => p
+        end
+    | inr l =>
+        emptyRec _
+          (ne_of_lt.{u, v, w} SOR (g y) (g x) (of_Q_lt.{u, v, w} OF y x l) (sym.{u} e))
+    end
+end OfQOrder
+
+-- ============================================================================
+-- 4. The identity on `Q`
+-- ============================================================================
+
+theorem of_Q_id (x : Q) : of_Q.{0, 0, 0} isorderedfield_Q x = x :=
+  let f : Int -> Q := of_int.{0} plus_Q zero_Q one_Q neg_Q in
+  Quotient_ind_hprop.{0, 0, 0} frac_eq
+    (fun x0 => of_Q.{0, 0, 0} isorderedfield_Q x0 = x0)
+    (fun x0 => ishset_Q (of_Q.{0, 0, 0} isorderedfield_Q x0) x0)
+    (fun (q : Frac) =>
+      let n := q.frac_num in
+      let d := q.frac_den in
+      let e : mult_int (mult_int d n) one_int = mult_int n (mult_int one_int d) :=
+        by { ring iscommutativering_int } in
+      let e1 : mult_Q (frac d one_int tt) (of_frac q) = frac n one_int tt :=
+        @qglue.{0, 0} Frac frac_eq (frac_mult (Frac_mk d one_int tt) q) (Frac_mk n one_int tt) e in
+      sym (decfield_div_unique.{0} isdecfield_Q (f d) (f n) (of_frac q)
+        (of_int_den_ne_zero.{0, 0, 0} isorderedfield_Q q)
+        (trans (ap (fun t => mult_Q t (of_frac q)) (Q_of_int_frac d))
+          (trans e1 (sym (Q_of_int_frac n))))))
+    x
+
+theorem of_Q_Q_half :
+    Q_eqb (of_Q.{0, 0, 0} isorderedfield_Q (frac (int_of_nat 1) (int_of_nat 2) tt))
+      (frac (int_of_nat 1) (int_of_nat 2) tt) = true :=
+  <i> true
+
+theorem of_Q_Q_neg_two_thirds :
+    Q_eqb (of_Q.{0, 0, 0} isorderedfield_Q (frac (neg_int (int_of_nat 2)) (int_of_nat 3) tt))
+      (frac (neg_int (int_of_nat 2)) (int_of_nat 3) tt) = true :=
+  <i> true
+
+-- Trichotomy decides paths, and `x <= y` against `y < x`; in Quince neither decision reduces on
+-- `Q`, so the two examples use the decisions instead of computing them.
+theorem ordered_field_decidable_paths_Q :
+    frac (int_of_nat 1) (int_of_nat 2) tt = frac (int_of_nat 1) (int_of_nat 3) tt -> Empty :=
+  match ordered_field_decidable_paths.{0, 0, 0} isorderedfield_Q
+      (frac (int_of_nat 1) (int_of_nat 2) tt) (frac (int_of_nat 1) (int_of_nat 3) tt) with
+  | inl e => fun _ => true_ne_false (sym (Q_eqb_paths e))
+  | inr n => n
+  end
+
+theorem le_lt_dec_Q :
+    le_Q (frac (int_of_nat 1) (int_of_nat 3) tt) (frac (int_of_nat 1) (int_of_nat 2) tt) :=
+  match le_lt_dec.{0, 0, 0} isorderedfield_Q
+      (frac (int_of_nat 1) (int_of_nat 3) tt) (frac (int_of_nat 1) (int_of_nat 2) tt) with
+  | inl l => l
+  | inr g => emptyRec _ (false_ne_true g)
+  end

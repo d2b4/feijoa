@@ -1,0 +1,361 @@
+-- Ported from Quince: theories/Numbers/OfQConstructive.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The rationals in any constructive ordered field. `cof_of_Q` sends the class of a fraction
+-- `n / d` to `of_int n` times the reciprocal of `of_int d`, which is positive and so apart from
+-- zero. The map preserves zero, one, addition, negation, subtraction and multiplication, sends
+-- positive rationals to positive elements, and only those, and preserves and reflects `<` and
+-- preserves `<=`. On an ordered field with decidable trichotomy, made constructive by
+-- `isconstructiveorderedfield_decidable`, it is `of_Q`. The statement that every such field
+-- contains `Q` is the HoTT Book's (section 11.2, before Theorem 11.2.8).
+--
+-- A `Context` instance of a class is an instance binder (ADR-19). `Qed` and an `Example` are
+-- `theorem`, a `Definition` with a term body is `def`, and `Funext` is dropped (proved in
+-- Feijoa). In the quotient lemmas `a`, `c` are `m`, `n`, since `a` is a universe
+-- level here.
+
+module Numbers.OfQConstructive
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.ConstructiveField
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.ConstructiveOrderedField
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.DecidablePseudoOrder
+import Numbers.Int
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsMinMax
+import Numbers.RationalsConstructive
+import Numbers.OfInt
+import Numbers.OfQ
+import Numbers.OfQOrder
+
+-- ============================================================================
+-- 1. Positive integers in a pseudo-ordered ring
+-- ============================================================================
+
+section PositiveIntegers
+  universe u a v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, a} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    [PR : IsPseudoOrderedRing.{u, a, v, w} plus mult z o neg apRel le lt]
+  include PR
+
+  theorem pseudo_plus_pos (x y : A) (p : lt z x) (q : lt z y) : lt z (plus x y) :=
+    let G := PR.pseudo_ordered_ring_apartring.apartring_ring.ring_plus_group in
+    let SO := isstrictorder_pseudoorder.{u, a, w}
+      {{PR.pseudo_ordered_ring_order.fullpseudo_pseudo}} in
+    SO.strict_order_transitive z x (plus x y) p
+      (transport.{u, w} (fun t => lt t (plus x y)) (G.monoid_unit_r x)
+        (PR.pseudo_ordered_ring_plus_lt_l x z y q))
+
+  theorem pseudo_of_nat_pos (h : apRel o z) (n : Nat) : lt z (of_nat.{u} plus z o (succ n)) :=
+    let G := PR.pseudo_ordered_ring_apartring.apartring_ring.ring_plus_group in
+    let l := pseudo_zero_lt_one.{u, a, v, w} {{PR}} h in
+    match n with
+    | zero => transport.{u, w} (fun t => lt z t) (sym.{u} (G.monoid_unit_r o)) l
+    | succ k =>
+        pseudo_plus_pos.{u, a, v, w} {{PR}} o (of_nat.{u} plus z o (succ k)) l
+          (pseudo_of_nat_pos.{u, a, v, w} h k)
+    end
+
+  theorem pseudo_of_int_pos (h : apRel o z) (x : Int) (p : int_pos x) :
+      lt z (of_int.{u} plus z o neg x) :=
+    let r := int_pos_to_nat x p in
+    transport.{0, w} (fun t => lt z (of_int.{u} plus z o neg t)) (snd r)
+      (pseudo_of_nat_pos.{u, a, v, w} {{PR}} h (fst r))
+end PositiveIntegers
+
+section CofOfQ
+  universe u a v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, a} A} {rec : Recip.{u, a} A z apRel}
+    {le : Le.{u, v} A} {lt : Lt.{u, w} A} {meet : Meet.{u} A} {join : Join.{u} A}
+    [COF : IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join]
+  include COF
+
+  -- ==========================================================================
+  -- 2. Quotients in a constructive field
+  -- ==========================================================================
+
+  -- A quotient depends on its numerator and denominator, not on the proof that the denominator
+  -- is apart from zero.
+  theorem cof_div_path (m m_prime b b_prime : A) (hb : apRel b z) (hb_prime : apRel b_prime z)
+      (p : m = m_prime) (q : b = b_prime) :
+      mult m (rec b hb) = mult m_prime (rec b_prime hb_prime) :=
+    ap011.{u, u, u} mult p (field_recip_path.{u, a} {{COF.cof_field}} b b_prime hb hb_prime q)
+
+  theorem cof_div_mult_div (m b n d : A) (hb : apRel b z) (hd : apRel d z)
+      (hbd : apRel (mult b d) z) :
+      mult (mult m (rec b hb)) (mult n (rec d hd)) = mult (mult m n) (rec (mult b d) hbd) :=
+    trans.{u} (cring_mult_interchange.{u} COF.cof_field.field_cring m (rec b hb) n (rec d hd))
+      (ap.{u, u} (mult (mult m n))
+        (sym.{u} (field_recip_mult.{u, a} {{COF.cof_field}} b d hb hd hbd)))
+
+  theorem cof_div_scale (m b d : A) (hb : apRel b z) (hd : apRel d z)
+      (hbd : apRel (mult b d) z) :
+      mult m (rec b hb) = mult (mult m d) (rec (mult b d) hbd) :=
+    let q : A := mult m (rec b hb) in
+    trans.{u} (sym.{u} (COF.cof_field.field_cring.ring_mult_monoid.monoid_unit_r q))
+      (trans.{u} (ap.{u, u} (mult q) (sym.{u} (field_recip_r.{u, a} {{COF.cof_field}} d hd)))
+        (cof_div_mult_div.{u, a, v, w} {{COF}} m b d d hb hd hbd))
+
+  theorem cof_div_plus_div (m b n d : A) (hb : apRel b z) (hd : apRel d z)
+      (hbd : apRel (mult b d) z) :
+      plus (mult m (rec b hb)) (mult n (rec d hd)) =
+        mult (plus (mult m d) (mult n b)) (rec (mult b d) hbd) :=
+    let C := COF.cof_field.field_cring in
+    let hdb := field_mult_apart_zero.{u, a} {{COF.cof_field}} d b hd hb in
+    trans.{u}
+      (ap011.{u, u, u} plus (cof_div_scale.{u, a, v, w} {{COF}} m b d hb hd hbd)
+        (trans.{u} (cof_div_scale.{u, a, v, w} {{COF}} n d b hd hb hdb)
+          (cof_div_path.{u, a, v, w} {{COF}} (mult n b) (mult n b) (mult d b) (mult b d) hdb hbd
+            (<i> mult n b) (C.cring_mult_comm d b))))
+      (sym.{u} (C.ring_distr_r (mult m d) (mult n b) (rec (mult b d) hbd)))
+
+  -- ==========================================================================
+  -- 3. `cof_of_Q` and the ring-map laws
+  -- ==========================================================================
+
+  theorem cof_of_int_den_pos (q : Frac) : lt z (of_int.{u} plus z o neg q.frac_den) :=
+    pseudo_of_int_pos.{u, a, v, w} {{COF.cof_ring_order}} COF.cof_field.field_nontrivial
+      q.frac_den q.frac_den_pos
+
+  def cof_of_int_den_apart (q : Frac) : apRel (of_int.{u} plus z o neg q.frac_den) z :=
+    lt_apart_flip.{u, a, w}
+      {{COF.cof_ring_order.pseudo_ordered_ring_order.fullpseudo_pseudo}} z
+      (of_int.{u} plus z o neg q.frac_den) (cof_of_int_den_pos.{u, a, v, w} {{COF}} q)
+
+  def cof_frac_to_field (q : Frac) : A :=
+    mult (of_int.{u} plus z o neg q.frac_num)
+      (rec (of_int.{u} plus z o neg q.frac_den) (cof_of_int_den_apart.{u, a, v, w} {{COF}} q))
+
+  theorem cof_frac_to_field_respect (q r : Frac) (e : frac_eq q r) :
+      cof_frac_to_field.{u, a, v, w} {{COF}} q = cof_frac_to_field.{u, a, v, w} {{COF}} r :=
+    let R := COF.cof_field.field_cring.toIsRing in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    snd (field_equal_quotients.{u, a} {{COF.cof_field}} (f q.frac_num) (f q.frac_den)
+        (f r.frac_num) (f r.frac_den) (cof_of_int_den_apart.{u, a, v, w} {{COF}} q)
+        (cof_of_int_den_apart.{u, a, v, w} {{COF}} r))
+      (trans.{u} (sym.{u} (of_int_mul.{u} R q.frac_num r.frac_den))
+        (trans.{u} (ap.{0, u} f e) (of_int_mul.{u} R r.frac_num q.frac_den)))
+
+  def cof_of_Q : Q -> A :=
+    Quotient_rec.{0, 0, u} frac_eq A COF.cof_field.field_cring.ring_plus_group.sg_set
+      (cof_frac_to_field.{u, a, v, w} {{COF}}) (cof_frac_to_field_respect.{u, a, v, w} {{COF}})
+
+  def cof_of_Q_frac (n d : Int) (p : int_pos d) :
+      cof_of_Q.{u, a, v, w} {{COF}} (frac n d p) =
+        mult (of_int.{u} plus z o neg n)
+          (rec (of_int.{u} plus z o neg d)
+            (cof_of_int_den_apart.{u, a, v, w} {{COF}} (Frac_mk n d p))) :=
+    <i> cof_frac_to_field.{u, a, v, w} {{COF}} (Frac_mk n d p)
+
+  theorem cof_of_Q_zero : cof_of_Q.{u, a, v, w} {{COF}} zero_Q = z :=
+    ring_mult_0_l.{u} COF.cof_field.field_cring.toIsRing
+      (rec (of_int.{u} plus z o neg one_int)
+        (cof_of_int_den_apart.{u, a, v, w} {{COF}} frac_zero))
+
+  theorem cof_of_Q_one : cof_of_Q.{u, a, v, w} {{COF}} one_Q = o :=
+    let e := of_int_one.{u} COF.cof_field.field_cring.toIsRing in
+    let f1 : A := of_int.{u} plus z o neg one_int in
+    let h := COF.cof_field.field_nontrivial in
+    trans.{u}
+      (cof_div_path.{u, a, v, w} {{COF}} f1 o f1 o
+        (cof_of_int_den_apart.{u, a, v, w} {{COF}} frac_one) h e e)
+      (field_recip_r.{u, a} {{COF.cof_field}} o h)
+
+  theorem cof_of_Q_plus (x y : Q) :
+      cof_of_Q.{u, a, v, w} {{COF}} (plus_Q x y) =
+        plus (cof_of_Q.{u, a, v, w} {{COF}} x) (cof_of_Q.{u, a, v, w} {{COF}} y) :=
+    let C := COF.cof_field.field_cring in
+    let R := C.toIsRing in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
+    Quotient_ind2_hprop.{0, 0, u} frac_eq
+      (fun x0 y0 => g (plus_Q x0 y0) = plus (g x0) (g y0))
+      (fun x0 y0 => C.ring_plus_group.sg_set (g (plus_Q x0 y0)) (plus (g x0) (g y0)))
+      (fun (q r : Frac) =>
+        let m := q.frac_num in
+        let b := q.frac_den in
+        let n := r.frac_num in
+        let d := r.frac_den in
+        let hb := cof_of_int_den_apart.{u, a, v, w} {{COF}} q in
+        let hd := cof_of_int_den_apart.{u, a, v, w} {{COF}} r in
+        let hbd := field_mult_apart_zero.{u, a} {{COF.cof_field}} (f b) (f d) hb hd in
+        trans.{u}
+          (cof_div_path.{u, a, v, w} {{COF}} (f (plus_int (mult_int m d) (mult_int n b)))
+            (plus (mult (f m) (f d)) (mult (f n) (f b))) (f (mult_int b d)) (mult (f b) (f d))
+            (cof_of_int_den_apart.{u, a, v, w} {{COF}} (frac_plus q r)) hbd
+            (trans.{u} (of_int_add.{u} R (mult_int m d) (mult_int n b))
+              (ap011.{u, u, u} plus (of_int_mul.{u} R m d) (of_int_mul.{u} R n b)))
+            (of_int_mul.{u} R b d))
+          (sym.{u} (cof_div_plus_div.{u, a, v, w} {{COF}} (f m) (f b) (f n) (f d) hb hd hbd)))
+      x y
+
+  theorem cof_of_Q_mult (x y : Q) :
+      cof_of_Q.{u, a, v, w} {{COF}} (mult_Q x y) =
+        mult (cof_of_Q.{u, a, v, w} {{COF}} x) (cof_of_Q.{u, a, v, w} {{COF}} y) :=
+    let C := COF.cof_field.field_cring in
+    let R := C.toIsRing in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
+    Quotient_ind2_hprop.{0, 0, u} frac_eq
+      (fun x0 y0 => g (mult_Q x0 y0) = mult (g x0) (g y0))
+      (fun x0 y0 => C.ring_plus_group.sg_set (g (mult_Q x0 y0)) (mult (g x0) (g y0)))
+      (fun (q r : Frac) =>
+        let m := q.frac_num in
+        let b := q.frac_den in
+        let n := r.frac_num in
+        let d := r.frac_den in
+        let hb := cof_of_int_den_apart.{u, a, v, w} {{COF}} q in
+        let hd := cof_of_int_den_apart.{u, a, v, w} {{COF}} r in
+        let hbd := field_mult_apart_zero.{u, a} {{COF.cof_field}} (f b) (f d) hb hd in
+        trans.{u}
+          (cof_div_path.{u, a, v, w} {{COF}} (f (mult_int m n)) (mult (f m) (f n))
+            (f (mult_int b d)) (mult (f b) (f d))
+            (cof_of_int_den_apart.{u, a, v, w} {{COF}} (frac_mult q r)) hbd
+            (of_int_mul.{u} R m n) (of_int_mul.{u} R b d))
+          (sym.{u} (cof_div_mult_div.{u, a, v, w} {{COF}} (f m) (f b) (f n) (f d) hb hd hbd)))
+      x y
+
+  theorem cof_of_Q_neg (x : Q) :
+      cof_of_Q.{u, a, v, w} {{COF}} (neg_Q x) = neg (cof_of_Q.{u, a, v, w} {{COF}} x) :=
+    let C := COF.cof_field.field_cring in
+    let R := C.toIsRing in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
+    Quotient_ind_hprop.{0, 0, u} frac_eq
+      (fun x0 => g (neg_Q x0) = neg (g x0))
+      (fun x0 => C.ring_plus_group.sg_set (g (neg_Q x0)) (neg (g x0)))
+      (fun (q : Frac) =>
+        let n := q.frac_num in
+        let d := q.frac_den in
+        let hd := cof_of_int_den_apart.{u, a, v, w} {{COF}} q in
+        trans.{u}
+          (cof_div_path.{u, a, v, w} {{COF}} (f (neg_int n)) (neg (f n)) (f d) (f d)
+            (cof_of_int_den_apart.{u, a, v, w} {{COF}} (frac_neg q)) hd
+            (of_int_neg.{u} R n) (<i> f d))
+          (ring_neg_mult_l.{u} R (f n) (rec (f d) hd)))
+      x
+
+  theorem cof_of_Q_sub (x y : Q) :
+      cof_of_Q.{u, a, v, w} {{COF}} (plus_Q x (neg_Q y)) =
+        plus (cof_of_Q.{u, a, v, w} {{COF}} x) (neg (cof_of_Q.{u, a, v, w} {{COF}} y)) :=
+    trans.{u} (cof_of_Q_plus.{u, a, v, w} {{COF}} x (neg_Q y))
+      (ap.{u, u} (plus (cof_of_Q.{u, a, v, w} {{COF}} x)) (cof_of_Q_neg.{u, a, v, w} {{COF}} y))
+
+  -- ==========================================================================
+  -- 4. Order
+  -- ==========================================================================
+
+  theorem cof_of_Q_pos (x : Q) : lt_Q zero_Q x -> lt z (cof_of_Q.{u, a, v, w} {{COF}} x) :=
+    let PR := COF.cof_ring_order in
+    let hm := PR.pseudo_ordered_ring_order.fullpseudo_pseudo.pseudo_order_mere in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
+    Quotient_ind_hprop.{0, 0, w} frac_eq
+      (fun x0 => lt_Q zero_Q x0 -> lt z (g x0))
+      (fun x0 => @isPropPi.{0, w} (lt_Q zero_Q x0) (fun _ => lt z (g x0)) (fun _ => hm z (g x0)))
+      (fun (q : Frac) p =>
+        let hd := cof_of_int_den_apart.{u, a, v, w} {{COF}} q in
+        PR.pseudo_ordered_ring_mult_pos (f q.frac_num) (rec (f q.frac_den) hd)
+          (pseudo_of_int_pos.{u, a, v, w} {{PR}} COF.cof_field.field_nontrivial q.frac_num
+            (int_pos_of_b q.frac_num (trans (ap int_pos_b (sym (frac_diff_zero_l q))) p)))
+          (cof_recip_pos.{u, a, v, w} {{COF}} (f q.frac_den) hd
+            (cof_of_int_den_pos.{u, a, v, w} {{COF}} q)))
+      x
+
+  theorem cof_of_Q_lt (x y : Q) (p : lt_Q x y) :
+      lt (cof_of_Q.{u, a, v, w} {{COF}} x) (cof_of_Q.{u, a, v, w} {{COF}} y) :=
+    let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
+    snd (pseudo_lt_minus_pos.{u, a, v, w} {{COF.cof_ring_order}} (g x) (g y))
+      (transport.{u, w} (fun t => lt z t) (cof_of_Q_sub.{u, a, v, w} {{COF}} y x)
+        (cof_of_Q_pos.{u, a, v, w} {{COF}} (plus_Q y (neg_Q x))
+          (sub_pos_of_lt.{0, 0, 0} isstrictorderedring_Q x y p)))
+
+  theorem cof_of_Q_pos_reflect (q : Q) (p : lt z (cof_of_Q.{u, a, v, w} {{COF}} q)) :
+      lt_Q zero_Q q :=
+    let PO := COF.cof_ring_order.pseudo_ordered_ring_order.fullpseudo_pseudo in
+    let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
+    let e0 := cof_of_Q_zero.{u, a, v, w} {{COF}} in
+    match Q_trichotomy zero_Q q with
+    | inl s =>
+        match s with
+        | inl l => l
+        | inr e =>
+            let n : lt z z :=
+              transport.{u, w} (fun t => lt z t) (trans.{u} (ap.{0, u} g (sym e)) e0) p in
+            emptyRec _ (PO.pseudo_order_antisym z z (n, n))
+        end
+    | inr l =>
+        emptyRec _ (PO.pseudo_order_antisym z (g q)
+          (p, transport.{u, w} (fun t => lt (g q) t) e0
+            (cof_of_Q_lt.{u, a, v, w} {{COF}} q zero_Q l)))
+    end
+
+  theorem cof_of_Q_lt_reflect (x y : Q)
+      (p : lt (cof_of_Q.{u, a, v, w} {{COF}} x) (cof_of_Q.{u, a, v, w} {{COF}} y)) : lt_Q x y :=
+    let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
+    lt_of_sub_pos.{0, 0, 0} isstrictorderedring_Q x y
+      (cof_of_Q_pos_reflect.{u, a, v, w} {{COF}} (plus_Q y (neg_Q x))
+        (transport.{u, w} (fun t => lt z t) (sym.{u} (cof_of_Q_sub.{u, a, v, w} {{COF}} y x))
+          (fst (pseudo_lt_minus_pos.{u, a, v, w} {{COF.cof_ring_order}} (g x) (g y)) p)))
+
+  theorem cof_of_Q_le (x y : Q) (p : le_Q x y) :
+      le (cof_of_Q.{u, a, v, w} {{COF}} x) (cof_of_Q.{u, a, v, w} {{COF}} y) :=
+    not_lt_le_flip.{u, a, v, w} {{COF.cof_ring_order.pseudo_ordered_ring_order}}
+      (cof_of_Q.{u, a, v, w} {{COF}} x) (cof_of_Q.{u, a, v, w} {{COF}} y)
+      (fun q => Q_lt_not_le y x (cof_of_Q_lt_reflect.{u, a, v, w} {{COF}} y x q) p)
+end CofOfQ
+
+-- ============================================================================
+-- 5. Agreement with `of_Q`
+-- ============================================================================
+
+-- On an ordered field with decidable trichotomy, seen as a constructive one, `cof_of_Q` is
+-- `of_Q`: both send a fraction to the same quotient.
+theorem cof_of_Q_decidable.{u, v, w} {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A}
+    {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A} {inv : Inv.{u} A} {le : Le.{u, v} A}
+    {lt : Lt.{u, w} A} [OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt]
+    (decA : DecidablePaths.{u} A) (x : Q) :
+    cof_of_Q.{u, u, v, w} {{isconstructiveorderedfield_decidable.{u, v, w} {{OF}} decA}} x =
+      of_Q.{u, v, w} OF x :=
+  let g : Q -> A :=
+    cof_of_Q.{u, u, v, w} {{isconstructiveorderedfield_decidable.{u, v, w} {{OF}} decA}} in
+  Quotient_ind_hprop.{0, 0, u} frac_eq
+    (fun x0 => g x0 = of_Q.{u, v, w} OF x0)
+    (fun x0 => OF.ordered_field_decfield.ring_plus_group.sg_set (g x0) (of_Q.{u, v, w} OF x0))
+    (fun (q : Frac) => <i> frac_to_field.{u} plus mult z o neg inv q)
+    x
+
+-- At `Q` the map computes: the fraction `-2 / 3` goes to itself.
+theorem cof_of_Q_Q_neg_two_thirds :
+    Q_eqb
+      (cof_of_Q.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}}
+        (frac (neg_int (int_of_nat 2)) (int_of_nat 3) tt))
+      (frac (neg_int (int_of_nat 2)) (int_of_nat 3) tt) = true :=
+  <i> true
+
+-- At `Q` it is the identity.
+theorem cof_of_Q_Q (x : Q) :
+    cof_of_Q.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} x = x :=
+  trans (cof_of_Q_decidable.{0, 0, 0} {{isorderedfield_Q}} decidablepaths_Q x) (of_Q_id x)

@@ -1,0 +1,188 @@
+-- Ported from Quince: theories/Numbers/CutsRationals.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The rationals inside the Dedekind cuts. A rational `q` is lower for a cut exactly when its
+-- rational cut lies below the cut, and upper exactly when it lies above (the HoTT Book's Lemma
+-- 11.2.2, section 11.2.1, p. 379); adding a rational cut shifts both predicates; and `Q_cut`
+-- preserves negation, products and the integers, so with `Q_cut_plus` of `Numbers.CutsRing` it
+-- is a ring map. No excluded middle is used.
+--
+-- `Qed` and an `Example` with a proof are `theorem`; `<->` is the pair of the two implications,
+-- `x - y` is `plus_Q x (neg_Q y)`, and `merely` is `Trunc`. `Univalence` is dropped (proved in
+-- Feijoa). `Q_cut_mult` uses `above_point` and `below_point` of `Numbers.CutsSep` where Quince
+-- decides between the corners again, and the shifts of a rational are `Q_shift_l` and `Q_shift_r`.
+
+module Numbers.CutsRationals
+
+import Foundations.Prelude
+import Foundations.Integers
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Int
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsMinMax
+import Numbers.OfInt
+import Numbers.Cuts
+import Numbers.CutsAdd
+import Numbers.CutsBox
+import Numbers.CutsMult
+import Numbers.CutsSep
+import Numbers.CutsOrder
+import Numbers.CutsRing
+
+-- ============================================================================
+-- 1. Rationals below and above a cut
+-- ============================================================================
+
+-- The HoTT Book's Lemma 11.2.2.
+theorem lower_iff_Q_cut_lt (x : Cut) (c : Q) :
+    (fst (x.lower c) -> cut_lt (Q_cut c) x) * (cut_lt (Q_cut c) x -> fst (x.lower c)) :=
+  (fun l => fst (x.cut_lower_rounded c) l,
+   truncRecProp.{0, 0} (snd (x.lower c))
+     (fun (w : Sigma (r : Q) * (fst ((Q_cut c).upper r) * fst (x.lower r))) =>
+       lower_down x c (fst w) (fst (snd w)) (snd (snd w))))
+
+theorem upper_iff_lt_Q_cut (x : Cut) (c : Q) :
+    (fst (x.upper c) -> cut_lt x (Q_cut c)) * (cut_lt x (Q_cut c) -> fst (x.upper c)) :=
+  (fun u =>
+     truncRecProp.{0, 0} isPropTrunc.{0}
+       (fun (w : Sigma (r : Q) * (lt_Q r c * fst (x.upper r))) =>
+         inTrunc (fst w, (snd (snd w), fst (snd w))))
+       (fst (x.cut_upper_rounded c) u),
+   truncRecProp.{0, 0} (snd (x.upper c))
+     (fun (w : Sigma (r : Q) * (fst (x.upper r) * fst ((Q_cut c).lower r))) =>
+       upper_up x (fst w) c (snd (snd w)) (fst (snd w))))
+
+-- ============================================================================
+-- 2. Adding a rational cut
+-- ============================================================================
+
+theorem Q_shift_l (q e r s : Q) (p : lt_Q s e) (h : q = plus_Q r s) : lt_Q (plus_Q q (neg_Q e)) r :=
+  by { linarith isorderedfield_Q }
+
+theorem Q_shift_r (q e r s : Q) (p : lt_Q e s) (h : q = plus_Q r s) : lt_Q r (plus_Q q (neg_Q e)) :=
+  by { linarith isorderedfield_Q }
+
+theorem lower_plus_Q_cut (x : Cut) (e q : Q) :
+    (fst ((cut_plus x (Q_cut e)).lower q) -> fst (x.lower (plus_Q q (neg_Q e)))) *
+      (fst (x.lower (plus_Q q (neg_Q e))) -> fst ((cut_plus x (Q_cut e)).lower q)) :=
+  let t : Q := plus_Q q (neg_Q e) in
+  (truncRecProp.{0, 0} (snd (x.lower t))
+     (fun (w : Sigma (r : Q) * (Sigma (s : Q) *
+         ((fst (x.lower r) * fst ((Q_cut e).lower s)) * (q = plus_Q r s)))) =>
+       let c := snd (snd w) in
+       lower_down x t (fst w) (Q_shift_l q e (fst w) (fst (snd w)) (snd (fst c)) (snd c))
+         (fst (fst c))),
+   fun l =>
+     truncRecProp.{0, 0} (snd ((cut_plus x (Q_cut e)).lower q))
+       (fun (w : Sigma (r : Q) * (lt_Q t r * fst (x.lower r))) =>
+         let r : Q := fst w in
+         let p : lt_Q (plus_Q q (neg_Q e)) r := fst (snd w) in
+         let k : lt_Q (plus_Q q (neg_Q r)) e := by { linarith isorderedfield_Q } in
+         let h : plus_Q r (plus_Q q (neg_Q r)) = q := by { ring iscommutativering_Q } in
+         transport (fun s => fst (sumset x.lower (Q_cut e).lower s)) h
+           (sumset_in x.lower (Q_cut e).lower r (plus_Q q (neg_Q r)) (snd (snd w)) k))
+       (fst (x.cut_lower_rounded t) l))
+
+theorem upper_plus_Q_cut (x : Cut) (e q : Q) :
+    (fst ((cut_plus x (Q_cut e)).upper q) -> fst (x.upper (plus_Q q (neg_Q e)))) *
+      (fst (x.upper (plus_Q q (neg_Q e))) -> fst ((cut_plus x (Q_cut e)).upper q)) :=
+  let t : Q := plus_Q q (neg_Q e) in
+  (truncRecProp.{0, 0} (snd (x.upper t))
+     (fun (w : Sigma (r : Q) * (Sigma (s : Q) *
+         ((fst (x.upper r) * fst ((Q_cut e).upper s)) * (q = plus_Q r s)))) =>
+       let c := snd (snd w) in
+       upper_up x (fst w) t (Q_shift_r q e (fst w) (fst (snd w)) (snd (fst c)) (snd c))
+         (fst (fst c))),
+   fun u =>
+     truncRecProp.{0, 0} (snd ((cut_plus x (Q_cut e)).upper q))
+       (fun (w : Sigma (r : Q) * (lt_Q r t * fst (x.upper r))) =>
+         let r : Q := fst w in
+         let p : lt_Q r (plus_Q q (neg_Q e)) := fst (snd w) in
+         let k : lt_Q e (plus_Q q (neg_Q r)) := by { linarith isorderedfield_Q } in
+         let h : plus_Q r (plus_Q q (neg_Q r)) = q := by { ring iscommutativering_Q } in
+         transport (fun s => fst (sumset x.upper (Q_cut e).upper s)) h
+           (sumset_in x.upper (Q_cut e).upper r (plus_Q q (neg_Q r)) (snd (snd w)) k))
+       (fst (x.cut_upper_rounded t) u))
+
+-- ============================================================================
+-- 3. Rational cuts as a ring map
+-- ============================================================================
+
+theorem Q_cut_neg (q : Q) : Q_cut (neg_Q q) = cut_neg (Q_cut q) :=
+  path_cut (Q_cut (neg_Q q)) (cut_neg (Q_cut q))
+    (fun s =>
+      (fun (p : lt_Q s (neg_Q q)) =>
+         let k : lt_Q q (neg_Q s) := by { linarith isorderedfield_Q } in k,
+       fun (p : lt_Q q (neg_Q s)) =>
+         let k : lt_Q s (neg_Q q) := by { linarith isorderedfield_Q } in k))
+    (fun s =>
+      (fun (p : lt_Q (neg_Q q) s) =>
+         let k : lt_Q (neg_Q s) q := by { linarith isorderedfield_Q } in k,
+       fun (p : lt_Q (neg_Q s) q) =>
+         let k : lt_Q (neg_Q q) s := by { linarith isorderedfield_Q } in k))
+
+-- A product lies between the corner products of any box around its factors, so it is neither
+-- above nor below all of them.
+theorem Q_cut_mult (a b : Q) : Q_cut (mult_Q a b) = cut_mult (Q_cut a) (Q_cut b) :=
+  cut_eq_sep (Q_cut (mult_Q a b)) (cut_mult (Q_cut a) (Q_cut b))
+    (fun q l u =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w : Sigma (B : Box (Q_cut a) (Q_cut b)) *
+            corners_lt q B.box_a B.box_b B.box_c B.box_d) =>
+          let B := fst w in
+          Q_lt_irrefl q
+            (Q_lt_trans q (mult_Q a b) q l
+              (above_point q B.box_a B.box_b B.box_c B.box_d a b (snd w)
+                (Q_lt_le B.box_a a B.box_la) (Q_lt_le a B.box_b B.box_ub)
+                (Q_lt_le B.box_c b B.box_lc) (Q_lt_le b B.box_d B.box_ud))))
+        u)
+    (fun q l u =>
+      truncRecProp.{0, 0} isPropEmpty
+        (fun (w : Sigma (B : Box (Q_cut a) (Q_cut b)) *
+            corners_gt q B.box_a B.box_b B.box_c B.box_d) =>
+          let B := fst w in
+          Q_lt_irrefl q
+            (Q_lt_trans q (mult_Q a b) q
+              (below_point q B.box_a B.box_b B.box_c B.box_d a b (snd w)
+                (Q_lt_le B.box_a a B.box_la) (Q_lt_le a B.box_b B.box_ub)
+                (Q_lt_le B.box_c b B.box_lc) (Q_lt_le b B.box_d B.box_ud)) u))
+        l)
+
+theorem of_int_cut (n : Int) :
+    of_int.{1} plus_cut zero_cut one_cut neg_cut n =
+      Q_cut (of_int.{0} plus_Q zero_Q one_Q neg_Q n) :=
+  match n with
+  | inl k =>
+      trans.{1} (ap.{1, 1} cut_neg (of_nat_cut (succ k)))
+        (sym.{1} (Q_cut_neg (of_nat.{0} plus_Q zero_Q one_Q (succ k))))
+  | inr s =>
+      match s with
+      | inl t => <i> cut_zero
+      | inr k => of_nat_cut (succ k)
+      end
+  end
+
+-- ============================================================================
+-- 4. Examples
+-- ============================================================================
+
+-- Two is upper for the cut of one, so the cut of one lies below it.
+theorem Q_cut_one_below_two : cut_lt (Q_cut one_Q) (Q_cut (plus_Q one_Q one_Q)) :=
+  fst (upper_iff_lt_Q_cut (Q_cut one_Q) (plus_Q one_Q one_Q)) (<i> true)
+
+-- Shifting the cut of zero by one puts `1/2` below it.
+theorem lower_plus_Q_cut_half :
+    fst ((cut_plus (Q_cut zero_Q) (Q_cut one_Q)).lower
+      (mult_Q one_Q (inv_Q (plus_Q one_Q one_Q)))) :=
+  snd (lower_plus_Q_cut (Q_cut zero_Q) one_Q (mult_Q one_Q (inv_Q (plus_Q one_Q one_Q))))
+    (<i> true)

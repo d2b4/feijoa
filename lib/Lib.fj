@@ -142,3 +142,8 @@ import Hierarchy.DecField
 import Numbers.OfInt
 import Numbers.RationalsConstructive
 import Numbers.QPos
+import Numbers.OfQ
+import Numbers.OfQOrder
+import Numbers.OfQConstructive
+import Numbers.BookOrderedField
+import Numbers.CutsRationals
