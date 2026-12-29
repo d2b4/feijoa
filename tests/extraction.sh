@@ -2950,6 +2950,27 @@ if got="$("$feijoa_bin" extract --root lib lib/Combinatorics/InfinitePrimes.fj -
   exit 1
 fi
 
+echo "  -> The digits of the root of 2 and of rationals from cuts of lib/ (#543)"
+# Reads lib/.
+"$feijoa_bin" extract --root lib examples/surface/SqrtTwo.fj --entry Surface.SqrtTwo.sqrt2_digits --output "$scratch/digits_sqrt2.lean" > /dev/null
+compile_native_parallel "$scratch" digits_sqrt2:digits_sqrt2.lean
+for row in '[0]|1' '[1]|14' '[2]|141' '[3]|1414'; do
+  got="$("$scratch/digits_sqrt2" "${row%%|*}")"
+  if [[ "$got" != "${row#*|}" ]]; then
+    echo "ERROR: native sqrt2_digits on ${row%%|*} gave '$got'; expected ${row#*|}" >&2
+    exit 1
+  fi
+done
+# Only under --run: Lean refuses the program that is written for ratio_digits (#562).
+# 7/4 gives 174: the digits are right to within 2 units in the last place, and 1.74 < 7/4 < 1.76.
+for row in '[22,6,3,2]|314' '[7,3,1,2]|174'; do
+  got="$("$feijoa_bin" extract --root lib examples/surface/Digits.fj --entry Surface.Digits.ratio_digits --run "${row%%|*}")"
+  if [[ "$got" != "${row#*|}" ]]; then
+    echo "ERROR: ratio_digits on ${row%%|*} gave '$got'; expected ${row#*|}" >&2
+    exit 1
+  fi
+done
+
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
 import json, pathlib, subprocess, sys

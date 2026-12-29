@@ -1,0 +1,258 @@
+module Surface.SqrtTwo
+
+-- The square root of 2 as a Dedekind cut of `Numbers.Cuts`, and a program that prints its decimal
+-- digits (issue #543). A rational q is below the root when q < 0 or q * q < 2, and above it when
+-- 0 < q and 2 < q * q. Both tests are booleans, so the cut has a locator that computes
+-- (`sqrt2_locator`), and `Surface.Digits` turns that into digits. `sqrt2_digits_spec` proves
+-- that the root lies between m / 10^n and (m + 2) / 10^n for the printed m. No axiom and no
+-- excluded middle is used.
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Integers
+import Foundations.Truncation
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+import Hierarchy.LinarithTactic
+import Numbers.Int
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsMinMax
+import Numbers.RationalsTactic
+import Numbers.Cuts
+import Surface.Digits
+
+-- 1. The two tests, and a rational between q and the root
+
+def sqrt2_below (q : Q) : Bool := orb (Q_ltb q zero_Q) (Q_ltb (mult_Q q q) Q_two)
+def sqrt2_above (r : Q) : Bool := andb (Q_ltb zero_Q r) (Q_ltb Q_two (mult_Q r r))
+
+theorem orb_case (a b : Bool) : orb a b = true -> Sum (a = true) (b = true) :=
+  match a return (a0. orb a0 b = true -> Sum (a0 = true) (b = true)) with
+  | true => fun _ => inl (<i> true)
+  | false => fun e => inr e
+  end
+
+theorem orb_l (a b : Bool) (e : a = true) : orb a b = true :=
+  transport (fun (w : Bool) => orb w b = true) (sym e) (<i> true)
+
+theorem orb_r (a b : Bool) : b = true -> orb a b = true :=
+  match a return (a0. b = true -> orb a0 b = true) with
+  | true => fun _ => <i> true
+  | false => fun e => e
+  end
+
+theorem andb_case (a b : Bool) : andb a b = true -> (a = true) * (b = true) :=
+  match a return (a0. andb a0 b = true -> (a0 = true) * (b = true)) with
+  | true => fun e => (<i> true, e)
+  | false => fun e => emptyRec _ (false_ne_true e)
+  end
+
+theorem andb_intro (a b : Bool) (e : a = true) (e1 : b = true) : andb a b = true :=
+  transport (fun (w : Bool) => andb w b = true) (sym e) e1
+
+-- The better approximation 2 - 2 / (q + 2), which lies between q and the root of 2.
+def sqrt2_next (q : Q) : Q :=
+  plus_Q (plus_Q one_Q one_Q) (neg_Q (mult_Q (plus_Q one_Q one_Q) (inv_Q (plus_Q q (plus_Q one_Q one_Q)))))
+
+theorem lt_mult_pos (x y : Q) (p : lt_Q zero_Q x) (p1 : lt_Q zero_Q y) : lt_Q zero_Q (mult_Q x y) :=
+  let e : mult_Q x zero_Q = zero_Q := by { ring iscommutativering_Q } in
+  Q_lt_rewrite_l e (Q_mult_lt_l x zero_Q y p p1)
+
+-- With i = 1 / (q + 2): the product (q + 2) * i is 1, and i is positive.
+theorem sqrt2_i (q : Q) (h : le_Q zero_Q q) :
+    (mult_Q (plus_Q q (plus_Q one_Q one_Q)) (inv_Q (plus_Q q (plus_Q one_Q one_Q))) = one_Q) *
+    lt_Q zero_Q (inv_Q (plus_Q q (plus_Q one_Q one_Q))) :=
+  let p : lt_Q zero_Q (plus_Q q (plus_Q one_Q one_Q)) := by { linarith isorderedfield_Q } in
+  let n : Path Q (plus_Q q (plus_Q one_Q one_Q)) zero_Q -> Empty := Q_pos_ne_zero _ p in
+  let e : mult_Q (plus_Q q (plus_Q one_Q one_Q)) (inv_Q (plus_Q q (plus_Q one_Q one_Q))) = one_Q :=
+    by { ring isdecfield_Q, n } in
+  (e, Q_inv_pos _ p)
+
+-- Rational identities used below, for any i with (q + 2) * i = 1.
+theorem sqrt2_ids (q i : Q) (e : mult_Q (plus_Q q (plus_Q one_Q one_Q)) i = one_Q) :
+    (mult_Q q i = plus_Q one_Q (neg_Q (plus_Q i i))) *
+    ((mult_Q (mult_Q q q) i = mult_Q q (plus_Q one_Q (neg_Q (plus_Q i i)))) *
+    (mult_Q (mult_Q q q) (mult_Q i i) =
+      mult_Q (plus_Q one_Q (neg_Q (plus_Q i i))) (plus_Q one_Q (neg_Q (plus_Q i i))))) :=
+  let e1 : mult_Q q i = plus_Q one_Q (neg_Q (plus_Q i i)) := by { linarith isorderedfield_Q } in
+  let a : mult_Q (mult_Q q q) i = mult_Q q (mult_Q q i) := by { ring iscommutativering_Q } in
+  let b : mult_Q (mult_Q q q) (mult_Q i i) = mult_Q (mult_Q q i) (mult_Q q i) := by { ring iscommutativering_Q } in
+  (e1, (trans a (ap (fun (w : Q) => mult_Q q w) e1), trans b (ap (fun (w : Q) => mult_Q w w) e1)))
+
+-- The inequalities behind the approximation, each from only the facts that it needs.
+theorem next_gt (q i : Q) (e1 : mult_Q q i = plus_Q one_Q (neg_Q (plus_Q i i)))
+    (e : mult_Q (mult_Q q q) i = mult_Q q (plus_Q one_Q (neg_Q (plus_Q i i))))
+    (p : lt_Q zero_Q (mult_Q (plus_Q (plus_Q one_Q one_Q) (neg_Q (mult_Q q q))) i)) :
+    lt_Q q (plus_Q (plus_Q one_Q one_Q) (neg_Q (mult_Q (plus_Q one_Q one_Q) i))) :=
+  by { linarith isorderedfield_Q }
+
+theorem next_lt (q i : Q) (e1 : mult_Q q i = plus_Q one_Q (neg_Q (plus_Q i i)))
+    (e : mult_Q (mult_Q q q) i = mult_Q q (plus_Q one_Q (neg_Q (plus_Q i i))))
+    (p : lt_Q zero_Q (mult_Q (plus_Q (mult_Q q q) (neg_Q (plus_Q one_Q one_Q))) i)) :
+    lt_Q (plus_Q (plus_Q one_Q one_Q) (neg_Q (mult_Q (plus_Q one_Q one_Q) i))) q :=
+  by { linarith isorderedfield_Q }
+
+theorem next_square_lt (s i : Q)
+    (e : mult_Q s (mult_Q i i) =
+      mult_Q (plus_Q one_Q (neg_Q (plus_Q i i))) (plus_Q one_Q (neg_Q (plus_Q i i))))
+    (p : lt_Q zero_Q (mult_Q (plus_Q (plus_Q one_Q one_Q) (neg_Q s)) (mult_Q i i))) :
+    lt_Q
+      (mult_Q (plus_Q (plus_Q one_Q one_Q) (neg_Q (mult_Q (plus_Q one_Q one_Q) i)))
+        (plus_Q (plus_Q one_Q one_Q) (neg_Q (mult_Q (plus_Q one_Q one_Q) i))))
+      (plus_Q one_Q one_Q) :=
+  by { linarith isorderedfield_Q }
+
+theorem next_square_gt (s i : Q)
+    (e : mult_Q s (mult_Q i i) =
+      mult_Q (plus_Q one_Q (neg_Q (plus_Q i i))) (plus_Q one_Q (neg_Q (plus_Q i i))))
+    (p : lt_Q zero_Q (mult_Q (plus_Q s (neg_Q (plus_Q one_Q one_Q))) (mult_Q i i))) :
+    lt_Q (plus_Q one_Q one_Q)
+      (mult_Q (plus_Q (plus_Q one_Q one_Q) (neg_Q (mult_Q (plus_Q one_Q one_Q) i)))
+        (plus_Q (plus_Q one_Q one_Q) (neg_Q (mult_Q (plus_Q one_Q one_Q) i)))) :=
+  by { linarith isorderedfield_Q }
+
+theorem next_pos (q i : Q) (e : mult_Q (plus_Q q (plus_Q one_Q one_Q)) i = one_Q)
+    (p : lt_Q zero_Q (mult_Q q i)) :
+    lt_Q zero_Q (plus_Q (plus_Q one_Q one_Q) (neg_Q (mult_Q (plus_Q one_Q one_Q) i))) :=
+  by { linarith isorderedfield_Q }
+
+theorem sub_pos (x y : Q) (p : lt_Q x y) : lt_Q zero_Q (plus_Q y (neg_Q x)) :=
+  by { linarith isorderedfield_Q }
+
+theorem next_up (q : Q) (h : le_Q zero_Q q) (l : lt_Q (mult_Q q q) (plus_Q one_Q one_Q)) :
+    lt_Q q (sqrt2_next q) * lt_Q (mult_Q (sqrt2_next q) (sqrt2_next q)) (plus_Q one_Q one_Q) :=
+  let ei := sqrt2_i q h in
+  let i := inv_Q (plus_Q q (plus_Q one_Q one_Q)) in
+  let ids := sqrt2_ids q i (fst ei) in
+  let s := sub_pos _ _ l in
+  (next_gt q i (fst ids) (fst (snd ids)) (lt_mult_pos _ _ s (snd ei)),
+   next_square_lt (mult_Q q q) i (snd (snd ids)) (lt_mult_pos _ _ s (lt_mult_pos _ _ (snd ei) (snd ei))))
+
+theorem next_down (q : Q) (h : lt_Q zero_Q q) (l : lt_Q (plus_Q one_Q one_Q) (mult_Q q q)) :
+    lt_Q (sqrt2_next q) q * (lt_Q zero_Q (sqrt2_next q) *
+      lt_Q (plus_Q one_Q one_Q) (mult_Q (sqrt2_next q) (sqrt2_next q))) :=
+  let ei := sqrt2_i q (Q_lt_le _ _ h) in
+  let i := inv_Q (plus_Q q (plus_Q one_Q one_Q)) in
+  let ids := sqrt2_ids q i (fst ei) in
+  let s := sub_pos _ _ l in
+  (next_lt q i (fst ids) (fst (snd ids)) (lt_mult_pos _ _ s (snd ei)),
+   (next_pos q i (fst ei) (lt_mult_pos _ _ h (snd ei)),
+    next_square_gt (mult_Q q q) i (snd (snd ids)) (lt_mult_pos _ _ s (lt_mult_pos _ _ (snd ei) (snd ei)))))
+
+-- Squares are increasing on the non-negative rationals.
+theorem square_lt (q r : Q) (h : le_Q zero_Q q) (p : lt_Q q r) : lt_Q (mult_Q q q) (mult_Q r r) :=
+  let pr : lt_Q zero_Q r := Q_le_lt_trans _ _ _ h p in
+  let a := Q_mult_le_l q q r h (Q_lt_le _ _ p) in
+  let b := Q_mult_lt_r r q r pr p in
+  Q_le_lt_trans _ _ _ a b
+
+theorem below_neg (q : Q) (h : lt_Q q zero_Q) : sqrt2_below q = true :=
+  orb_l (Q_ltb q zero_Q) (Q_ltb (mult_Q q q) Q_two) h
+
+theorem below_square (q : Q) (h : lt_Q (mult_Q q q) Q_two) : sqrt2_below q = true :=
+  orb_r (Q_ltb q zero_Q) (Q_ltb (mult_Q q q) Q_two) h
+
+theorem above_square (r : Q) (h : lt_Q zero_Q r) (h1 : lt_Q Q_two (mult_Q r r)) : sqrt2_above r = true :=
+  andb_intro (Q_ltb zero_Q r) (Q_ltb Q_two (mult_Q r r)) h h1
+
+theorem below_down (q r : Q) (p : lt_Q q r) (l : sqrt2_below r = true) : sqrt2_below q = true :=
+  match Q_le_lt_dec zero_Q q with
+  | inl h =>
+      let s : lt_Q (mult_Q q q) Q_two :=
+        match orb_case (Q_ltb r zero_Q) (Q_ltb (mult_Q r r) Q_two) l with
+        | inl n => emptyRec _ (Q_lt_irrefl _ (Q_lt_trans _ _ _ n (Q_le_lt_trans _ _ _ h p)))
+        | inr s0 => Q_lt_trans _ _ _ (square_lt q r h p) s0
+        end in
+      below_square q s
+  | inr n => below_neg q n
+  end
+
+theorem above_up (q r : Q) (p : lt_Q q r) (l : sqrt2_above q = true) : sqrt2_above r = true :=
+  let c := andb_case (Q_ltb zero_Q q) (Q_ltb Q_two (mult_Q q q)) l in
+  above_square r (Q_lt_trans _ _ _ (fst c) p)
+    (Q_lt_trans _ _ _ (snd c) (square_lt q r (Q_lt_le _ _ (fst c)) p))
+
+theorem below_round (q : Q) (l : sqrt2_below q = true) :
+    Trunc (Sigma (r : Q) * (lt_Q q r * (sqrt2_below r = true))) :=
+  match Q_le_lt_dec zero_Q q with
+  | inl h =>
+      match orb_case (Q_ltb q zero_Q) (Q_ltb (mult_Q q q) Q_two) l with
+      | inl n => inTrunc (zero_Q, (n, <i> true))
+      | inr s =>
+          let u := next_up q h s in
+          inTrunc (sqrt2_next q, (fst u, below_square (sqrt2_next q) (snd u)))
+      end
+  | inr n => inTrunc (zero_Q, (n, <i> true))
+  end
+
+theorem above_round (r : Q) (l : sqrt2_above r = true) :
+    Trunc (Sigma (q : Q) * (lt_Q q r * (sqrt2_above q = true))) :=
+  let c := andb_case (Q_ltb zero_Q r) (Q_ltb Q_two (mult_Q r r)) l in
+  let u := next_down r (fst c) (snd c) in
+  inTrunc (sqrt2_next r, (fst u, above_square (sqrt2_next r) (fst (snd u)) (snd (snd u))))
+
+theorem sqrt2_disjoint (q : Q) (l : sqrt2_below q = true) (u : sqrt2_above q = true) : Empty :=
+  let c := andb_case (Q_ltb zero_Q q) (Q_ltb Q_two (mult_Q q q)) u in
+  match orb_case (Q_ltb q zero_Q) (Q_ltb (mult_Q q q) Q_two) l with
+  | inl n => Q_lt_irrefl _ (Q_lt_trans _ _ _ n (fst c))
+  | inr s => Q_lt_irrefl _ (Q_lt_trans _ _ _ s (snd c))
+  end
+
+-- A rational that is not below the root of 2 has every larger rational above it.
+theorem above_of_not_below (q r : Q) (p : lt_Q q r) (n : sqrt2_below q = true -> Empty) :
+    sqrt2_above r = true :=
+  let h : le_Q zero_Q q :=
+    match Q_le_lt_dec zero_Q q with | inl h => h | inr m => emptyRec _ (n (below_neg q m)) end in
+  let s : le_Q Q_two (mult_Q q q) :=
+    match Q_le_lt_dec Q_two (mult_Q q q) with | inl h1 => h1 | inr m => emptyRec _ (n (below_square q m)) end in
+  above_square r (Q_le_lt_trans _ _ _ h p) (Q_le_lt_trans _ _ _ s (square_lt q r h p))
+
+-- 2. The cut, whose proof of locatedness is a function that computes
+
+def sqrt2_locate (q r : Q) (p : lt_Q q r) : Sum (sqrt2_below q = true) (sqrt2_above r = true) :=
+  (match sqrt2_below q
+     return (b. ((b = true -> Empty) -> sqrt2_above r = true) -> Sum (b = true) (sqrt2_above r = true)) with
+   | true => fun _ => inl (<i> true)
+   | false => fun f => inr (f false_ne_true)
+   end) (above_of_not_below q r p)
+
+def sqrt2 : Cut :=
+  Cut_mk
+    (fun (q : Q) => (sqrt2_below q = true, isSetBool (sqrt2_below q) true))
+    (fun (r : Q) => (sqrt2_above r = true, isSetBool (sqrt2_above r) true))
+    (inTrunc (one_Q, <i> true))
+    (inTrunc (Q_two, <i> true))
+    (fun (q : Q) =>
+      (below_round q,
+       truncRecProp.{0, 0} (isSetBool (sqrt2_below q) true)
+         (fun (w : Sigma (r : Q) * (lt_Q q r * (sqrt2_below r = true))) => below_down q (fst w) (fst (snd w)) (snd (snd w)))))
+    (fun (r : Q) =>
+      (above_round r,
+       truncRecProp.{0, 0} (isSetBool (sqrt2_above r) true)
+         (fun (w : Sigma (q : Q) * (lt_Q q r * (sqrt2_above q = true))) => above_up (fst w) r (fst (snd w)) (snd (snd w)))))
+    sqrt2_disjoint
+    (fun (q r : Q) (p : lt_Q q r) => inTrunc (sqrt2_locate q r p))
+
+-- 3. The digits
+
+def sqrt2_locator : Locator sqrt2 := sqrt2_locate
+
+-- The decimal digits of the root of 2 to n places, as one number.
+def sqrt2_digits (n : Nat) : Nat := digits sqrt2 sqrt2_locator 1 0 n
+
+theorem sqrt2_digits_spec (n : Nat) : Within sqrt2 n (sqrt2_digits n) :=
+  digits_spec sqrt2 sqrt2_locator 1 0 (<i> true) (<i> true) n
+
+theorem sqrt2_digits_1 : sqrt2_digits 1 = 14 := <i> 14
