@@ -1,0 +1,88 @@
+-- Ported from Quince: theories/Numbers/RationalsConstructive.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The rationals as a constructive ordered field: an ordered field with decidable trichotomy and
+-- the apartness `x <> y`, with `Q_min` and `Q_max`, is an instance of
+-- `Hierarchy.ConstructiveOrderedField` through `Hierarchy.DecidablePseudoOrder`. Its reciprocal
+-- `recip_Q` is the total inverse of `Q`. Back through `Hierarchy.ClassicalOrderedField`, with `<`
+-- decided by computation, the inverse and the trichotomy compute.
+--
+-- `Funext` is dropped (proved in Feijoa). A `Definition` with a term body is `def` and an
+-- `Example` is `theorem`. Decidable paths and the decision of `x < y`, which Rocq finds as
+-- instances, are the explicit arguments `decidablepaths_Q` and `Q_lt_dec`. The numerals `2` and
+-- `3` of `Q` are `1 + 1` and `1 + (1 + 1)` (`Hierarchy/Notations.v`).
+
+module Numbers.RationalsConstructive
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Integers
+import Hierarchy.Operations
+import Hierarchy.Apartness
+import Hierarchy.Field
+import Hierarchy.ConstructiveOrderedField
+import Hierarchy.DecidablePseudoOrder
+import Hierarchy.ClassicalOrderedField
+import Numbers.Int
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsMinMax
+
+-- ============================================================================
+-- 1. The constructive ordered field
+-- ============================================================================
+
+-- The reciprocal of the field is the total inverse, which ignores the apartness proof.
+def recip_Q : Recip.{0, 0} Q zero_Q apart_Q := @recip_of_inv.{0, 0} Q zero_Q apart_Q inv_Q
+
+theorem recip_Q_two_thirds (a : apart_Q (frac (int_of_nat 2) (int_of_nat 3) tt) zero_Q) :
+    recip_Q (frac (int_of_nat 2) (int_of_nat 3) tt) a = frac (int_of_nat 3) (int_of_nat 2) tt :=
+  <i> frac (int_of_nat 3) (int_of_nat 2) tt
+
+instance def isconstructiveorderedfield_Q :
+    IsConstructiveOrderedField.{0, 0, 0, 0} plus_Q mult_Q zero_Q one_Q neg_Q apart_Q recip_Q
+      le_Q lt_Q Q_meet Q_join :=
+  isconstructiveorderedfield_decidable.{0, 0, 0} {{isorderedfield_Q}} decidablepaths_Q
+
+def Q_lt_dec (x y : Q) : Decidable.{0} (lt_Q x y) := bool_dec_paths (Q_ltb x y) true
+
+-- The lemmas of the constructive hierarchy apply to `Q`.
+theorem Q_cof_half (x : Q) :
+    plus_Q (mult_Q x (inv_Q (plus_Q one_Q one_Q))) (mult_Q x (inv_Q (plus_Q one_Q one_Q))) = x :=
+  cof_half_plus_half.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} x
+
+-- Half of `3` computes to `3 / 2`.
+theorem Q_cof_half_three :
+    Q_eqb
+      (cof_half.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} (plus_Q one_Q (plus_Q one_Q one_Q)))
+      (frac (int_of_nat 3) (int_of_nat 2) tt) = true :=
+  <i> true
+
+-- ============================================================================
+-- 2. Back to an ordered field
+-- ============================================================================
+
+-- The inverse of the constructive ordered field decides the apartness from `<`, and the inverse
+-- of `2` computes to `1 / 2`.
+theorem Q_inv_of_recip_two :
+    Q_eqb
+      (inv_of_recip.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} Q_lt_dec (plus_Q one_Q one_Q))
+      (frac (int_of_nat 1) (int_of_nat 2) tt) = true :=
+  <i> true
+
+theorem Q_inv_of_recip_zero :
+    Q_eqb (inv_of_recip.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} Q_lt_dec zero_Q) zero_Q =
+      true :=
+  <i> true
+
+-- Trichotomy decides `1 < 2`.
+theorem Q_trichotomy_dec_lt_one_two :
+    (match trichotomy_dec_lt.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} Q_lt_dec one_Q
+         (plus_Q one_Q one_Q) return (_. Bool) with
+     | inl s => match s return (_. Bool) with | inl _ => true | inr _ => false end
+     | inr _ => false
+     end) = true :=
+  <i> true
