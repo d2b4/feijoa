@@ -129,7 +129,7 @@ The third way to meet Ground was added on 2026-12-28. It lets the separate agent
 | A change that must not pass | What stops it |
 | --- | --- |
 | The relation gains a step between any two terms that are equal by the rules, so "reaches by steps" says no more than "equals" | The definition may gain only steps that the program can take |
-| `BigEval` is dropped from `extractWith_sound`, because the equality beside it already gives the value | The theorem has to go on saying that steps reach the result |
+| `BigEval` is dropped from `extractWith_sound`, because the equality beside it already gives the value | The theorem has to go on saying that steps reach the result. (ADR-30 later dropped `BigEval` by a recorded decision of the owner, under question 2) |
 | `Feijoa.Model.EvalObs`, which says what value a term has, gains a step | The promised result cannot be stated without it |
 | `SurfaceModsMatch` accepts more core for a source | The same: it says what the source means |
 | A theorem covers fewer inputs, as in [#490](https://github.com/d2b4/feijoa/pull/490) | The result has to follow for every input that the old statement covered |

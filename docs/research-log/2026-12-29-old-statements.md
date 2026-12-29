@@ -27,7 +27,7 @@
   | 2 | 1,399,003,782 allocations | 2,797,126,970 allocations |
 
 - **Run time:** about 50 s for the script on a 4-core cloud worker, after the build.
-- **Replay:** from the root of a checkout with the change of #544:
+- **Replay:** from the root of a checkout of `a2c4ff1`, the commit with the kernel part of #544. Later commits delete relations that the script needs ([ADR-30](../decisions/adr-30-one-evaluator.md)):
 
   ```bash
   bash scripts/bazel.sh build --remote_download_outputs=all //:FeijoaAudit
