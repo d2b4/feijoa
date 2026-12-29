@@ -91,9 +91,12 @@ The β-rule says that `unglue φ e B (glueTm φ T e B t a)` is `a`, with the sam
 
 Conversion of two stuck `unglue` terms compares the faces and the equivalences in the same way, and the base types with `convTy`.
 
-**Two ways, one after the other.** `checkDecl` first checks a declaration with the annotations compared as written, and only if that fails, a second time with the comparison above. Both ways are one program with a parameter, `GlueCmp`, and the theorems hold for either. A declaration that checked before #544 still checks, because the first way is the old checker. With the second way alone nobody could show that. It evaluates annotations that the old checker left alone, so it would have to be proved that evaluating a well-typed term always ends, and no theorem here says so.
+**Two ways, one after the other.** `checkDecl` first checks a declaration with the annotations compared as written, and only if that fails, a second time with the comparison above. Both ways are one program with a parameter, `GlueCmp`, and the theorems hold for either. A declaration that checked before #544 still checks, because the first way is the old checker: [a script](../research-log/2026-12-29-old-statements.md) has Lean prove it. With the second way alone nobody could show that. It evaluates annotations that the old checker left alone, so it would have to be proved that evaluating a well-typed term always ends, and no theorem here says so.
 
-If the first way runs out of fuel and the second finds an error, `checkDecl` reports that it ran out of fuel. The first way might still accept with more fuel, and more fuel must never change an answer (`checkDecl_mono`).
+If neither way accepts, `checkDecl` answers as follows:
+
+- *Both find an error:* it reports the error of the second way.
+- *One of them or both run out of fuel:* it reports that it ran out of fuel. With more fuel that way might still accept, and more fuel must never change an answer (`checkDecl_mono`).
 
 **Costs.**
 - *A declaration that the first way accepts* costs what it did before. `feijoa check --json --stats --root lib lib/Lib.fj` makes 1,832,275,613 allocations with and without this change (measured 2026-12-29).
