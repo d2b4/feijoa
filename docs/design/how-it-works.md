@@ -116,7 +116,7 @@ So a type former needs a case in every version and in every induction over terms
 | Proofs about the elaborator's internal form (`ElabIR/{Sound,HintSound,EmitSound,Mono}`) | 3,100 | 0 | Nothing about soundness, since elaborator output is checked anyway |
 | Declarations nothing reaches | up to 2,100 | 0 | Nothing pinned. Check the tests first, and keep `LSP/CompleteWarm`, which is left unpinned on purpose. The largest are in `Model/Step` (236 lines) and `Syntax/Lvl` (190) |
 | Bounds on elaborator output (`Cost/`) | 1,000 | 0 | Theorems that no command and no other proof uses |
-| First prototype (`Cubical.lean`) and `Model/Presheaf.lean` | 300 | 0 | Two early experiments, which the kernel and the model replaced |
+| First prototype (`Cubical.lean`) and `Model/Presheaf.lean` | 140 | 0 | Two early experiments, which the kernel and the model replaced |
 | Server completeness (`Complete`, `CompleteWarm`, `DeclSpan`, `CheckpointElab`) | 600 | 0 | The proof that the server accepts whatever `check` accepts. Most of those files also carry its soundness, which stays |
 | `feijoa extract --lift-bool` | not measured | some | One example (`dynUA` in `examples/Univalence.fj`) and its tests |
 
