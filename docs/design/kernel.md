@@ -2,7 +2,7 @@
 
 The kernel (`Feijoa/Syntax`, `Feijoa/Rules`, `Feijoa/Kernel`) decides whether an explicit candidate declaration extends a checked signature according to the rules in [rule-sheet.md](rule-sheet.md). It is the trusted algorithmic core of `feijoa check`, and its declarative specification (`Feijoa/Rules`) fixes the meaning of terms for both the [cubical model](model.md) and the [extractor](extraction.md).
 
-This document defines the Lean syntax representation choices, the cofibration entailment engine, the fuel-bounded evaluator and bidirectional checker, and the soundness-first proof strategy. It does not define the surface language (see [language.md](language.md)) or file-level source correspondence (see [correctness.md](correctness.md)).
+This document defines the Lean syntax representation choices, the cofibration entailment engine, the fuel-bounded evaluator and bidirectional checker, and the soundness-first proof strategy. It does not define the surface language (see [surface-grammar.md](surface-grammar.md)) or file-level source correspondence (see [correctness.md](correctness.md)).
 
 ## Lean implementation constraints
 

@@ -1,0 +1,4 @@
+module PushoutPoint
+import Foundations.Prelude
+theorem pushoutPoint (P : Path (U 0) Nat Nat) :
+  (coePushout (i. Unit, Unit, El (P @ i), fun _ => tt, fun _ => tt) 0 1 (inlP tt)) =[Pushout Unit Unit Nat (fun _ => tt) (fun _ => tt)] (inlP tt) := <i> inlP tt

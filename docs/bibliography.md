@@ -136,11 +136,17 @@ Andrew W. Swan. *Separating Path and Identity Types in Presheaf Models of Unival
 
 Gives counterexamples showing that in a range of presheaf models path types cannot also be identity types, and discusses the regularity condition on Kan operations that would make them so. Feijoa's rule sheet refers to "Swan's regularity collision" where it removes push-through rules for discrete types ([ADR-09](decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection)).
 
+### van Doorn, von Raumer and Buchholtz 2017
+
+Floris van Doorn, Jakob von Raumer and Ulrik Buchholtz. *Homotopy Type Theory in Lean.* ITP 2017, LNCS 10499, 2017. [doi:10.1007/978-3-319-66107-0_30](https://doi.org/10.1007/978-3-319-66107-0_30) · [arXiv:1704.06781](https://arxiv.org/abs/1704.06781)
+
+A homotopy type theory library for Lean 2, whose kernel has two higher inductive types, truncations and quotients. Pushouts are defined from quotients, and suspensions, the circle and spheres from pushouts (§5), which [How Feijoa works](design/how-it-works.md#suspensions-from-pushouts) compares with Feijoa. We read §2.1 and §5 of the arXiv version (v2). Stored copy: `sha256:b4e07f22c1643e40a278868f4185cc18fbc7810bd66583b930d4a7fd67fb8875`.
+
 ### Coquand, Huber and Mörtberg 2018
 
 Thierry Coquand, Simon Huber and Anders Mörtberg. *On Higher Inductive Types in Cubical Type Theory.* LICS 2018, pp. 255–264, 2018. [doi:10.1145/3209108.3209197](https://doi.org/10.1145/3209108.3209197) · [arXiv:1802.01170](https://arxiv.org/abs/1802.01170)
 
-Adds spheres, the torus, suspensions, truncations and pushouts to cubical type theory, with judgmental computation rules for every constructor and a constructive semantics. Feijoa has the circle, suspensions, truncations and pushouts as built-in types.
+Adds spheres, the torus, suspensions, truncations and pushouts to cubical type theory, with judgmental computation rules for every constructor and a constructive semantics. Feijoa has the circle, suspensions, truncations and pushouts as built-in types. Suspensions and pushouts are separate types there, and §§3.3.3–3.4 say why transport is less direct on a pushout ([comparison](design/how-it-works.md#suspensions-from-pushouts)). For that we read §§2.2–2.3 and 3.3.3–3.4. Stored copy: `sha256:00ee7520c832afe3430e472fd07925f7c042b7695c74649e57790d4f91b574e6`.
 
 ### Cavallo and Harper 2019
 
@@ -222,7 +228,7 @@ Restricts the occurrences of function variables so that higher-order unification
 
 Healfdene Goguen, Conor McBride and James McKinna. *Eliminating Dependent Pattern Matching.* In *Algebra, Meaning, and Computation*, LNCS, pp. 521–540, 2006. [doi:10.1007/11780274_27](https://doi.org/10.1007/11780274_27)
 
-Translates dependent pattern matching into a type theory whose datatypes have only elimination constants; Feijoa's elaborator likewise compiles `match` and structural recursion to the core eliminators ([language design](design/language.md)).
+Translates dependent pattern matching into a type theory whose datatypes have only elimination constants; Feijoa's elaborator likewise compiles `match` and structural recursion to the core eliminators ([elaborator](design/elaborator.md)).
 
 ### Norell 2007
 
@@ -271,6 +277,12 @@ The journal version of [Ziliani and Sozeau 2015](#ziliani-and-sozeau-2015), cite
 Andreas Abel, Joakim Öhman and Andrea Vezzosi. *Decidability of Conversion for Type Theory in Type Theory.* Proceedings of the ACM on Programming Languages 2(POPL), pp. 1–29, 2018. [doi:10.1145/3158111](https://doi.org/10.1145/3158111)
 
 A conversion-checking algorithm for a dependent type theory with one universe, natural numbers and η for Π, formalized and proved correct in Agda; background for Feijoa's verified kernel ([kernel design](design/kernel.md)).
+
+### Charguéraud 2012
+
+Arthur Charguéraud. *The Locally Nameless Representation.* Journal of Automated Reasoning 49(3), pp. 363–408, 2012. [doi:10.1007/s10817-011-9225-2](https://doi.org/10.1007/s10817-011-9225-2)
+
+Compares ways to represent bound variables: names, numbers, and numbers for bound variables with names for free ones. §8.1 says which provers use the last, and since when. [How Feijoa works](design/how-it-works.md#names-in-core) relies on it. We read §§1–2 and 8.1. Stored copy: `sha256:e8957e90e3e89c41663726dbd8262e82624098d2ad8db5464cc6f5b5c802313c`.
 
 ### Ferreira and Pientka 2014
 
@@ -390,6 +402,12 @@ A typeclass resolution procedure that uses tabling to avoid exponential time on 
 
 ## Verified checkers, extraction and compilation
 
+### Pollack 1998
+
+Robert Pollack. *How to Believe a Machine-Checked Proof.* In G. Sambin and J. Smith (eds.), Twenty-Five Years of Constructive Type Theory, Oxford University Press, 1998. Earlier version: [BRICS report RS-97-18](https://brics.dk/RS/97/18), 1997.
+
+Splits believing a formal proof into two questions: is it a proof, and is the statement the one that was meant? The second needs a simple and explained relation between the text that people read and what the checker stores (§3.1), which is the reason for Feijoa's [validator](design/how-it-works.md#names-in-core). We read §§1.1 and 3.1–3.2, and the passage on representations of binding. Stored copy: `sha256:b6554925296b55b03ab465ba635e3c926416ceb3017734996a3f8fd70be097a8`.
+
 ### Pnueli, Siegel and Singerman 1998
 
 Amir Pnueli, Michael Siegel and Eli Singerman. *Translation Validation.* TACAS 1998, LNCS 1384, pp. 151–166, 1998. [doi:10.1007/BFb0054170](https://doi.org/10.1007/BFb0054170)
@@ -401,6 +419,12 @@ Presents checking each run of a translator instead of proving the translator cor
 Henk Barendregt and Freek Wiedijk. *The challenge of computer mathematics.* Philosophical Transactions of the Royal Society A 363(1835), pp. 2351–2375, 2005. [doi:10.1098/rsta.2005.1650](https://doi.org/10.1098/rsta.2005.1650) · [author's copy](https://cs.ru.nl/~freek/pubs/rspaper.pdf)
 
 A survey of what formalised mathematics had achieved by 2005 and what it still needed. Its §3 says when a proof assistant satisfies the [de Bruijn criterion](terminology.md#de-bruijn-criterion). Read: in full, in the author's copy.
+
+### Harrison 2006
+
+John Harrison. *Towards self-verification of HOL Light.* IJCAR 2006, LNCS 4130, pp. 177–191, 2006. [doi:10.1007/11814771_17](https://doi.org/10.1007/11814771_17) · [author's copy](https://www.cl.cam.ac.uk/~jrh13/papers/holhol.pdf)
+
+HOL Light keeps names for bound variables in its kernel. §3 says that almost all implementation bugs in it and in other versions of HOL "have involved variable renaming". [How Feijoa works](design/how-it-works.md#names-in-core) uses it as the counterexample to numbers. We read §§1–3. Stored copy: `sha256:58fe5eff3d1bf5ac36f6c976e60183964c695016c7e61376e95ec15313928a9d`. The substitution code we read is `fusion.ml` at commit `c5a0d88` ([stored with the other sources](#sources-on-bound-variables-and-suspensions)).
 
 ### Leroy 2009
 
@@ -580,6 +604,12 @@ Andrea Vezzosi, Anders Mörtberg and Andreas Abel. *Cubical Agda: A dependently 
 
 Extends Agda with univalence and higher inductive types. [Vision](vision.md) compares it with Feijoa: it computes with univalence, and its kernel and compiler are unverified.
 
+### Idris 2
+
+Edwin Brady. *Idris 2: Quantitative Type Theory in Practice.* ECOOP 2021, LIPIcs 194, 9:1–9:26, 2021. [doi:10.4230/LIPIcs.ECOOP.2021.9](https://doi.org/10.4230/LIPIcs.ECOOP.2021.9) · [GitHub](https://github.com/idris-lang/Idris2)
+
+A dependently typed language written in itself. A bound variable in its core is a number with a proof of which name in scope it stands for ([comparison](design/how-it-works.md#names-in-core)). We read `src/Core/TT/Var.idr` and the declaration of terms in `Term.idr` at commit `8a3ddca`, and not the paper.
+
 ### cooltt
 
 RedPRL. *cooltt.* Source repository. [GitHub](https://github.com/RedPRL/cooltt)
@@ -597,6 +627,10 @@ Feijoa's sibling: mechanized metatheory of Cartesian cubical type systems in Roc
 Quince. Private repository. [GitHub](https://github.com/d2b4/quince)
 
 Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the source of most `lib/` ports ([library ledger](../lib/LEDGER.md)).
+
+### Sources on bound variables and suspensions
+
+The files that [How Feijoa works](design/how-it-works.md#names-in-core) compares were read on 2026-12-29, in the parts that its links point to: [Rocq](#rocq) `3e800ca`, [Lean 4](#lean-4) `54c9df4`, [Agda](#agda-core-language) `153f16c`, [Idris 2](#idris-2) `8a3ddca`, [cooltt](#cooltt) `b39bf29`, HOL Light `c5a0d88`, [MetaRocq](#metarocq) `2301883`, [Coq-HoTT](#coq-hott) `8716247`, [agda-unimath](#agda-unimath) `86c8c81`, Lean 2 `8072fdf` and [agda/cubical](#cubical-agda) `374ed76`. Stored copy of the files, except Lean's `TermElabM.lean`: `sha256:e9e7bf0fc9990eb759d8892af848c169bcd8365d42b1e15a3cee999f8f9b2cfe`.
 
 ## Review and decisions
 

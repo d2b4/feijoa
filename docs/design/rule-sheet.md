@@ -285,6 +285,7 @@ Dimension substitution `dsubst`, term renaming `tren`, and term substitution `ts
   - `pathP_inj_ty`: `PathP A₁ a₀ a₁ ≡ PathP A₂ b₀ b₁ ⇒ A₁⟨r/i⟩ ≡ A₂⟨r/i⟩` for any `r : Dim d`.
   - `u_pred_inj`, `u_succ_cong`: `U (l₁ + 1) ≡ U (l₂ + 1) ⇔ U l₁ ≡ U l₂`.
   - `list_inj` (`F4`): `List A₁ ≡ List A₂ ⇒ A₁ ≡ A₂`.
+  - The rules for `Susp`, `Trunc`, `Id`, `Quot` and `Pushout` are in §5, §7 and §8, with each type former.
   *(Feijoa's own model satisfies these rules: `Feijoa/Model/Interp/Main.lean`, via `semTyAt_*_inj`. The works found state admissibility only for the function-type rules, and in a smaller theory: [Sterling and Angiuli 2021](../bibliography.md#sterling-and-angiuli-2021), Theorem 43, and [Sterling 2021](../bibliography.md#sterling-2021) §7.2.2. Models that read types as spaces need not satisfy them; see [What the model says about spaces](model.md#what-the-model-says-about-spaces).)*
 
 ### 3.3 Equivalences & `Glue` types (Angiuli et al. §2.11; Loquat `C2`–`C5`)
@@ -541,6 +542,7 @@ Fragment `F6` adds the two foundational colimit/quotient HITs required for Quinc
   - `Tm.cQuot (a : Tm d n) (r : Tm d (n + 2)) : Tm d n`
 - **Formation, Introduction & Boundaries (`TyWf.quot`, `HasType.{quotIn,quotEq,quotTrunc}`):**
   - `A type`, `x : A, y : A ⊢ R type ⟹ Quot A R type`.
+  - Injectivity: `TyEq.quot_inj_A`: `Quot A₁ R₁ ≡ Quot A₂ R₂ ⟹ A₁ ≡ A₂`. `TyEq.quot_inj_R`: given also `a₀, a₁ : A₁`, `R₁[a₀, a₁] ≡ R₂[a₀, a₁]`.
   - `a : A ⟹ quotIn a : Quot A R`.
   - `a₀, a₁ : A`, `rel : R[a₀, a₁]`, `r : 𝕀 ⟹ quotEq a₀ a₁ rel r : Quot A R`, with `quotEq a₀ a₁ rel 0 ≡ quotIn a₀` and `quotEq a₀ a₁ rel 1 ≡ quotIn a₁`.
   - `x, y : Quot A R`, `p, q : PathP (_. Quot A R) x y`, `r, s : 𝕀 ⟹ quotTrunc x y p q r s : Quot A R`, with all four boundaries `r = 0 ↦ p @ s`, `r = 1 ↦ q @ s`, `s = 0 ↦ x`, `s = 1 ↦ y` (deterministic priority in `Step`: `r = 0/1` first, `s = 0/1` guarded by `r ≠ 0 ∧ r ≠ 1`).
@@ -563,6 +565,9 @@ Fragment `F6` adds the two foundational colimit/quotient HITs required for Quinc
   - `Tm.pushoutRec (C : Ty d (n + 1)) (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1)) (x : Tm d n)` (with `fg⟨0⟩ ≡ fl[f c]`, `fg⟨1⟩ ≡ fr[g c]`, and `fhcom` reduction matching `suspRec`).
   - `Tm.coePushout (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (b : Tm d n)` (via unified `Tm.coeHit`) computing via `inlP (coe A ...)`, `inrP (coe B ...)`, Cavallo–Harper's 1-`fhcom` `coePushoutGlueReduct` on `glueP _ _ c s`, and structural push-through on `fhcom`.
   - `Tm.cPushout (a b c f g : Tm d n) : U (lmax l₁ (lmax l₂ l₃))` with `El (cPushout a b c f g) ≡ Pushout (El a) (El b) (El c) f g`.
+- **Injectivity,** from `Pushout A₁ B₁ C₁ f₁ g₁ ≡ Pushout A₂ B₂ C₂ f₂ g₂`:
+  - `TyEq.pushout_inj_A`, `pushout_inj_B`, `pushout_inj_C`: `A₁ ≡ A₂`, `B₁ ≡ B₂` and `C₁ ≡ C₂`.
+  - `TmEq.pushout_inj_f`, `pushout_inj_g`: `f₁ ≡ f₂ : C₁ → A₁` and `g₁ ≡ g₂ : C₁ → B₁`.
 
 ---
 

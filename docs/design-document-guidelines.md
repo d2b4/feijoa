@@ -32,6 +32,7 @@ We want every promise and every decision covered, not every file. A module needs
 | Adds, loosens or removes a limit on time, memory or size, changes whether a quality is proved, gated or only measured, or starts or stops measuring one | The [quality goals](design/quality-goals.md), and the specification if it promises the limit |
 | Starts a stage of the library | Its entry in [PLAN.md](../PLAN.md), which says why this mathematics comes next. A new convention goes in lib/README.md. A ported file needs only its ledger row |
 | Decides something [architecturally significant](bibliography.md#nygard-2011), which means that it affects "the structure, non-functional characteristics, dependencies, interfaces, or construction techniques", where there was a real alternative | An ADR |
+| Proposes or recommends a different design, or reports a trial of one, without changing the code | The note that makes the proposal, with the [five things](#what-the-document-must-say) below. The comparison with the literature and other systems comes before the trial, because it can change what is worth trying |
 | Departs from an ADR, or from how the literature does it | A new ADR that supersedes the old one, or a revision of it. [Some ADRs](decisions.md) change only through the owner |
 
 Removing something needs the same documents as adding it. A change can match several rows.
@@ -54,7 +55,7 @@ A reader needs these five things about a design. A small decision may take a sen
 
 1. **The problem,** and which goal or user it serves.
 2. **The design,** precisely enough to predict what happens in the corner cases, and what it does not promise.
-3. **The alternatives,** with the reason against each. Doing nothing is one of them. Say what the literature or a comparable system does, as [Build on existing work](../AGENTS.md#how-to-read-our-docs-rationale-over-dogma) asks.
+3. **The alternatives,** with the reason against each. Doing nothing is one of them. Say how the literature and comparable systems solve the problem, with links to what you read, and say what the design adopts from them, adapts or does differently, and why. If you found nothing, say where you looked. [Build on existing work](../AGENTS.md#how-to-read-our-docs-rationale-over-dogma) says how to search and what to record. The owner asked for this in every design proposal (2026-12-29).
 4. **The costs,** such as a larger gate, slower checking, or something that users can no longer do.
 5. **What is open,** and what evidence would change the decision.
 
@@ -72,6 +73,7 @@ An ADR's fields hold these, with the last under "Revisit if". A living specifica
 
 - a decision in the table that no document covers
 - a document that the change makes false
+- a design or a proposal that does not say how the literature and comparable systems solve the problem, or where the author looked. One sentence is enough for a small design, and so is a link to an ADR or a note that says it
 - a document that leaves out one of the five things, so that a reader could not tell why this design was chosen or what it does. A link to where the other things are said counts, and a living specification needs only the design and that link
 
 **These do not block it:**
@@ -99,6 +101,8 @@ We depart from them in three ways. In Rust, GHC and Rocq a group approves a prop
 
 **What we tried.** The session that wrote this compared the table with 15 merged pull requests, by looking at which documents each one changed and at parts of the text. It did not review any of them in full. Fourteen had a document in the place that the table names: #502, #505 and #507 update a living specification, #513, #516, #522, #530 and #535 update the design for object files, #514 and #525 follow ADR-29, #523, #528 and #531 have their stage in PLAN.md, and #526 updates `bazel/README.md`. The exception is [#499](https://github.com/d2b4/feijoa/pull/499), which replaced Lake by Bazel as the only build. The [research log](research-log/2026-12-27-lake-removed.md) records the owner's decision and its reason, and no ADR does ([danblick issue 62](https://github.com/d2b4/danblick/issues/62)).
 
+**Where it failed.** On 2026-12-29 a session recommended numbers for the bound variables of core, and then tried them, without saying that Rocq, Lean and Agda already work that way. The rule to search was in AGENTS.md and in item 3 above. But the table listed only changes, and the recommendation was one section of a report that changed no code, so neither the author nor the two reviewers applied it ([pull request 565](https://github.com/d2b4/feijoa/pull/565)). The owner noticed. The row on proposals and the matching line under "These block the pull request" are from that day.
+
 **Who relies on this page.** Danblick's [prompt for reviewing pull requests](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/pull-request-review.md), which Fable and Antigravity follow, sends reviewers here and does not repeat the rules, from Danblick's [pull request 60](https://github.com/d2b4/danblick/pull/60) on. So does the [brief](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/templates/pr-reviewer.txt) for the reviewer that Feijoa's runner starts. A pull request that renames this file or the review section "Design documents" needs a matching one in Danblick.
 
-**What we do not know.** Nobody has reviewed a pull request with these guidelines yet, and none of the sources measures whether such a rule improves the code. The cost is a list of decisions in the review of every pull request, even one that needs no document, and we have not measured how long that takes. Change the table if reviewers ask for documents that nobody uses, or if a decision that nobody can explain gets through.
+**What we do not know.** None of the sources measures whether such a rule improves the code. The cost is a list of decisions in the review of every pull request, even one that needs no document, and we have not measured how long that takes. Change the table if reviewers ask for documents that nobody uses, or if a decision that nobody can explain gets through.

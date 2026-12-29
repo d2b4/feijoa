@@ -1,0 +1,4 @@
+module SuspMeridian
+import Foundations.Prelude
+theorem suspMeridian (P : Path (U 0) Nat Nat) (a : Nat) :
+  (<j> coeSusp (i. El (P @ i)) 0 1 (merid a j)) =[Path (Susp Nat) north south] (<j> merid (coe (i. El (P @ i)) 0 1 a) j) := <k> <j> merid (coe (i. El (P @ i)) 0 1 a) j

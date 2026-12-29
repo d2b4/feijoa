@@ -1,0 +1,4 @@
+module PushoutMeridian
+import Foundations.Prelude
+theorem pushoutMeridian (P : Path (U 0) Nat Nat) (a : Nat) :
+  (<j> coePushout (i. Unit, Unit, El (P @ i), fun _ => tt, fun _ => tt) 0 1 (glueP a j)) =[Path (Pushout Unit Unit Nat (fun _ => tt) (fun _ => tt)) (inlP tt) (inrP tt)] (<j> glueP (coe (i. El (P @ i)) 0 1 a) j) := <k> <j> glueP (coe (i. El (P @ i)) 0 1 a) j
