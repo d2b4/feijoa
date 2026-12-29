@@ -334,7 +334,10 @@ private def unknownProof : String := "module M\ntheorem t : Path Nat zero zero :
 -- A wrong `def` stops both, because importers see its body.
 #guard codeOf (fromStatements [] "module M\ndef d : Nat := nothing\n") == "UNKNOWN_NAME"
 -- A statement that leaves an argument to its proof has to write it out.
-#guard codeOf (fromStatements [] (settledByProof "zero")) == "UNSOLVED_META"
+#guard match fromStatements [] (settledByProof "zero") with
+  | .ok _ => false
+  | .error e => e.code == "UNSOLVED_META" &&
+      (e.message.splitOn "a statement must write out what only its proof determines").length == 2
 
 /-- What the full elaboration of `original` says to the interface of another source. -/
 private def comparedWith (src : String) : String :=

@@ -7,8 +7,8 @@ import Feijoa.CLI.ObjectFiles
 module in the same way, except that the goal pass records open goals where the other fails. This runs
 the goal pass on one module, given the interface file that `feijoa elaborate` wrote for it. It fails if the
 pass rejects the module, reports a goal, or gives importers another interface. The interface file may have
-been written without the proofs (`--statements`). If one of them is wrong, both this and the module's
-elaboration fail.
+been written without the proofs (`--statements`), so run this only after `feijoa elaborate` has accepted the
+whole module. Otherwise a wrong proof looks like a disagreement between the two.
 
 The Bazel build (`bazel/feijoa.bzl`) runs it on every module of the library and the examples. Since the
 interfaces agree module by module, the goal pass over a module with all its imports should see what it

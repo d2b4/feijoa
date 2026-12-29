@@ -137,7 +137,8 @@ def _fj_module_impl(ctx):
     )
 
     # `check --goals` agrees with the elaboration above. Building the target runs this too, and nothing
-    # waits for it.
+    # waits for it. It does not read the core file, but waits for it, so that a wrong proof fails the
+    # elaboration and is not reported as a disagreement.
     goals = ctx.actions.declare_file(module + ".goals")
     args = ctx.actions.args()
     args.add_all([goals, ctx.file.src, interface])
@@ -145,7 +146,7 @@ def _fj_module_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._goals,
         arguments = [args],
-        inputs = depset([ctx.file.src, interface], transitive = [imported]),
+        inputs = depset([ctx.file.src, interface, core], transitive = [imported]),
         outputs = [goals],
         mnemonic = "FeijoaGoals",
         progress_message = "Checking the goal pass on " + module,
