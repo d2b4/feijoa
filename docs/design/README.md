@@ -89,6 +89,7 @@ feijoa check   [--emit-core] [--emit-core-dir DIR] [--goals] [--fuel N] [--max-i
 feijoa check   (--core FILE)... [--json] [--root DIR]... <file.fj>
 feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>
 feijoa check-module --core FILE [--checked FILE]... [--write-checked FILE] [--write-record FILE] [--fuel N] [--json] <file.fj>
+feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>
 feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]
 feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->
 feijoa lsp     [--root DIR]... [--fuel N] [--max-imports N]

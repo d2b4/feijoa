@@ -12,6 +12,7 @@ import Feijoa.Frontend.Resolve.Link.Matcher
 import Feijoa.Frontend.Resolve.Link.SeparateMatcher
 import Feijoa.Frontend.ObjectFile.Checked
 import Feijoa.Frontend.ObjectFile.CheckModule
+import Feijoa.Frontend.ObjectFile.Join
 import Feijoa.Extract
 import Feijoa.CLI
 import Feijoa.LSP

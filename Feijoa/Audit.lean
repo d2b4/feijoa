@@ -3139,8 +3139,81 @@ example (m : Feijoa.Frontend.Surface.SurfaceModule) (n : Nat)
       { name := m.name, imports := m.imports.map Prod.snd, entries := env.take (env.length - n) } :=
   rfl
 
+-- `feijoa join`: what an accepted join establishes, if the check records come from accepted runs of
+-- `feijoa check-module` on the sources in `files` and the core files in `core`, and no two of the
+-- checked interfaces involved are different files with one digest. The clauses are those of
+-- `checkFilesFromCore_sound`, except that the matcher saw the entries of the modules that a module
+-- reaches and no others, and that the last clause ties the names in the report to the library.
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.ObjectFile.CoreFile}
+      {root : Feijoa.Frontend.ModName} {pairs : List Feijoa.CLI.ModuleFiles}
+      {report : Feijoa.Frontend.ObjectFile.JoinReport} {runs : List Feijoa.CLI.CheckRun},
+      Feijoa.CLI.joinFiles root pairs = .ok report →
+      (∀ g ∈ pairs, ∃ r ∈ runs, r.files.record = g.record ∧ r.Accepted files core) →
+      Feijoa.CLI.NoCollision
+        (pairs.map (·.checked) ++ runs.flatMap fun r => r.files.checked :: r.read) →
+      ∃ (sources : List Feijoa.Frontend.Surface.SurfaceModule)
+        (entries : Feijoa.Frontend.Surface.SurfaceMetaEnv) (rep : Feijoa.Frontend.CheckCharReport),
+        Feijoa.Frontend.Surface.SurfaceModuleGraphValid files root sources ∧
+        (sources.length = rep.modules.length ∧
+          ∀ p ∈ sources.zip rep.modules, ∃ view own,
+            Feijoa.Frontend.Surface.EntriesAgree sources p.1 view entries ∧
+            Feijoa.Frontend.Surface.SurfaceModMatches view p.1 p.2 (own ++ view) ∧
+            ∀ e, e ∈ own ↔ e ∈ entries ∧ e.mod = p.1.name) ∧
+        (rep.decls.map (fun cd => (cd.mod, cd.source)) =
+            Feijoa.Frontend.allSourceDecls rep.modules ∧
+          rep.sig.len = rep.decls.length ∧
+          ∀ a ∈ rep.decls, ∀ b ∈ rep.decls, a.mod = b.mod → a.source.name = b.source.name →
+            a.declId = b.declId) ∧
+        (∀ cd ∈ rep.decls,
+          rep.sig.lookup cd.declId = some cd.core ∧
+          Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+          (∃ m ∈ rep.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+        Feijoa.Rules.SigWf rep.sig ∧
+        (Feijoa.Frontend.AssumptionsSound rep.sig rep.ledger ∧
+          ∀ cd ∈ rep.decls,
+            cd.assumptions = Feijoa.Frontend.lookupAssumptions rep.ledger cd.declId) ∧
+        (∀ c ∈ rep.modules, ∃ f, core c.name = some f ∧ f.module = c ∧
+          Feijoa.CLI.CoreCurrent files core c.name f) ∧
+        (report.modules = sources.map (·.name) ∧
+          (∀ cd ∈ rep.decls, ∃ d ∈ report.decls, d.Describes rep.decls cd) ∧
+          ∀ d ∈ report.decls, ∃ cd ∈ rep.decls, d.Describes rep.decls cd) :=
+  @Feijoa.CLI.joinFiles_sound
+
+-- The run was given checked interfaces that read back from the files in `r.read`, each with the
+-- digest of its file. It accepted, and wrote `r.files`.
+example {files : Feijoa.Frontend.ModName → Option (List Char)}
+    {core : Feijoa.Frontend.ModName → Option Feijoa.Frontend.ObjectFile.CoreFile}
+    {r : Feijoa.CLI.CheckRun} :
+    r.Accepted files core ↔
+      (∀ m, Feijoa.Frontend.Surface.parseSurfaceChars r.source = .ok m →
+        files m.name = some r.source) ∧
+      core r.core.module.name = some r.core ∧
+      ∃ supplied, (∀ u ∈ supplied, ∃ b ∈ r.read, Feijoa.CLI.checkedInput b = .ok u) ∧
+        Feijoa.CLI.checkModule r.fuel r.source r.core supplied = .ok r.files :=
+  ⟨fun h => ⟨h.source, h.core, h.accepted⟩, fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3⟩⟩
+
+example (b : ByteArray) :
+    Feijoa.CLI.checkedInput b =
+      (Feijoa.Frontend.ObjectFile.decodeChecked b).map fun f => (f, Feijoa.CLI.sha256 b) := rfl
+
+example (bs : List ByteArray) :
+    Feijoa.CLI.NoCollision bs ↔
+      ∀ a ∈ bs, ∀ b ∈ bs, Feijoa.CLI.sha256 a = Feijoa.CLI.sha256 b → a = b := Iff.rfl
+
+-- What a line of the report says about a declaration: its module, name and kind, and the names of
+-- exactly the axioms that the library records for it.
+example (decls : List Feijoa.Frontend.CheckedDecl) (d : Feijoa.Frontend.ObjectFile.ReportedDecl)
+    (cd : Feijoa.Frontend.CheckedDecl) :
+    d.Describes decls cd ↔
+      d.mod = cd.mod ∧ d.name = cd.source.name ∧ d.kind = cd.source.kind ∧
+      ∀ a, a ∈ d.axioms ↔
+        ∃ b ∈ decls, b.declId ∈ cd.assumptions ∧ (b.mod, b.source.name) = a := Iff.rfl
+
 #print axioms Feijoa.CLI.checkSurfaceFiles_sound
 #print axioms Feijoa.CLI.checkModule_sound
+#print axioms Feijoa.CLI.joinFiles_sound
 #print axioms Feijoa.CLI.checkFilesFromCore_sound
 #print axioms Feijoa.CLI.checkFilesFromCore_agrees
 #print axioms Feijoa.CLI.extractSurfaceFromFiles_sound

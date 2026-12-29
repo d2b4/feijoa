@@ -192,6 +192,18 @@ inductive SeparateChecks (fuel : Nat) (modsAll : List CoreModule) :
       SeparateChecks fuel modsAll (interfaceOf m.name view.sig.len view' :: Fs) ms Fs' →
       SeparateChecks fuel modsAll Fs (m :: ms) Fs'
 
+/-- One more check, of a module that comes after the others. -/
+theorem SeparateChecks.snoc {fuel : Nat} {modsAll : List CoreModule}
+    {Fs Fs' used : List CheckedInterface} {ms : List CoreModule} {m : CoreModule}
+    {view view' : CheckState} (h : SeparateChecks fuel modsAll Fs ms Fs') (hm : m ∈ modsAll)
+    (hnew : ∀ F ∈ Fs', F.name ≠ m.name) (hused : ∀ F ∈ used, F ∈ Fs')
+    (himp : ∀ i ∈ m.imports.map Prod.snd, ∃ F ∈ used, F.name = i) (hview : viewOf used = some view)
+    (hchk : checkModDecls fuel m.name (m.imports.map Prod.snd) view m.decls = .ok view') :
+    SeparateChecks fuel modsAll Fs (ms ++ [m]) (interfaceOf m.name view.sig.len view' :: Fs') := by
+  induction h with
+  | nil => exact .cons hm hnew hused himp hview hchk .nil
+  | cons h1 h2 h3 h4 h5 h6 _ ih => exact .cons h1 h2 h3 h4 h5 h6 (ih hnew hused)
+
 /-- The library `lib` has what the interfaces `Fs` say, and nothing from other modules. -/
 structure Holds (modsAll : List CoreModule) (lib : CheckState) (Fs : List CheckedInterface) :
     Prop where
