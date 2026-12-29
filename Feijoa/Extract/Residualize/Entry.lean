@@ -275,7 +275,7 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
     {A : Ty 0 0} {body : Tm 0 0} {prog : ExtractedProg}
     (hEntry : S.lookup entry = some ⟨A, .defDecl body, 0⟩)
     (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
-    ∃ A', extNormTy fuel S A = some A' ∧
+    ∃ A', extNormTy fuel S .nil A = some A' ∧
       A'.isF2Skeleton = true ∧
       prog.shape = eraseShape A' ∧
       prog.shape.toIR = some prog.sig.toIRTy ∧
@@ -283,7 +283,7 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
       ExtRelSh S A (.const entry []) prog.shape (some prog.sig.toIRTy) (prog.ir.eval ()) := by
   unfold extractToIRWith at hExt
   rw [hEntry] at hExt; dsimp only at hExt
-  cases hNormA : extNormTy fuel S A with
+  cases hNormA : extNormTy fuel S .nil A with
   | none => rw [hNormA] at hExt; cases hExt
   | some A' =>
       rw [hNormA] at hExt; dsimp only at hExt
@@ -304,9 +304,9 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
               obtain ⟨hScA, hScB, hBodyTy⟩ := sigWf_lookup_def hSig hEntry
               have hAlnil : A.lsubst [] = A := ty_lmap_of_lvlScoped0 _ hScA
               have hBlnil : body.lsubst [] = body := tm_lmap_of_lvlScoped0 _ hScB
-              obtain ⟨hAA', _⟩ := extNormTy_sound hSig (.refl _) hNormA (hBodyTy.tyWf hSig)
+              obtain ⟨hAA', _⟩ := extNormTy_sound hSig hNormA (hBodyTy.tyWf hSig)
               have hBodyTy' : HasType S [] .nil body A' := .conv hBodyTy hAA'
-              have hSound := lowerTm_sound hSig liftBool fuel (.refl _) hBodyTy'
+              have hSound := lowerTm_sound hSig liftBool fuel hBodyTy'
                 (fun _ h => by cases h; rfl) hLow
               have hRelBody := lowerRes_ir_extRelSh hSound hEx (γ := TSub.id) (ρ := ()) trivial
               rw [hSound.2.2.1 A' rfl hF2, Ty.tsubst_id, Tm.tsubst_id] at hRelBody
@@ -320,9 +320,7 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
                   TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry rfl
                 rw [hBlnil, hAlnil, tm_closedShift_zero, ty_closedShift_zero] at h0; exact h0
               have hdelta' : TmEq S [] .nil (.const entry []) body A' := .conv hdelta hAA'
-              have hstep : CStep S (.const entry []) body := by
-                rw [← hBlnil]; exact .const_def hEntry rfl
-              have hRelA' := ExtRelSh.expand hSig hcTy' (.single hstep) hdelta' hRelBody
+              have hRelA' := ExtRelSh.expand hSig hcTy' hdelta' hRelBody
               have hRelA := ExtRelSh.conv hAA'.sym hRelA'
               rw [← hShEq] at hRelA' hRelA
               rw [hEqIR] at hToIR
@@ -722,12 +720,11 @@ theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclI
       ∀ (xs_host : HostArgs es.inputs) (xs_src : SrcArgs es.inputs),
         RepArgs xs_src xs_host →
         ∃ (v_src : Tm 0 0),
-          BigEval S es.output (applyArgs (.const entry []) xs_src) v_src ∧
           TmEq S [] .nil (applyArgs (.const entry []) xs_src) v_src es.output.toTy ∧
           Rep es.output v_src
             (evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) := by
   have hF2Core : es.toCoreTy.isF2Skeleton = true := isF2Skeleton_toCoreTyAux es.output es.inputs
-  have hNormId : extNormTy fuel S es.toCoreTy = some es.toCoreTy := extNormTy_id_of_f2 fuel S hF2Core
+  have hNormId : extNormTy fuel S .nil es.toCoreTy = some es.toCoreTy := extNormTy_id_of_f2 fuel S .nil hF2Core
   obtain ⟨A', hNormA', _, hShEq, _, _, hErased⟩ := extractToIRWith_sound_sh hSig hEntry hExt
   rw [hNormId] at hNormA'; injection hNormA' with hA'eq; subst hA'eq
   have hSigEq : prog.sig = es := by
@@ -790,9 +787,9 @@ theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclI
       subst hSigEq
       rw [hShEq, ExportSig.toCoreTy, eraseShape_toCoreTyAux] at hErased
       have hOutRel := extRelSh_applyArgs hSig psig.inputs psig.output xs_src xs_host hErased hRep
-      obtain ⟨hBig, hTmEq, hRepOut⟩ := ExtRelSh.toData hSig psig.output hOutRel
+      obtain ⟨hTmEq, hRepOut⟩ := ExtRelSh.toData hSig psig.output hOutRel
       exact ⟨psig.output.reify (evalArgs psig.inputs psig.output (pir.eval ()) xs_host),
-        hBig, hTmEq, hRepOut⟩
+        hTmEq, hRepOut⟩
 
 /-- **Headline Extraction Correctness Theorem (`extract_sound`, strictly `[propext, Quot.sound]`):**
     For any well-formed signature `S` and checked entry declaration `entry` whose type
@@ -800,12 +797,13 @@ theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclI
     with `prog.sig = es`, then for **all** post-compilation host inputs `xs_host : HostArgs es.inputs`
     and canonical source inputs `xs_src` with `RepArgs xs_src xs_host`, there exists a canonical
     source value `v_src` such that:
-    1. Strictly `defDecl`-only operational evaluation terminates:
-       `BigEval S es.output (applyArgs (.const entry) xs_src) v_src`.
-    2. Judgmental equality holds in `Feijoa.Rules`:
+    1. Judgmental equality holds in `Feijoa.Rules`:
        `TmEq S [] .nil (applyArgs (.const entry) xs_src) v_src es.output.toTy`.
-    3. Target `CoreIR` evaluation agrees with `v_src` via
-       `Rep es.output v_src (evalArgs ... (prog.ir.eval ()) xs_host)`. -/
+    2. Target `CoreIR` evaluation agrees with `v_src` via
+       `Rep es.output v_src (evalArgs ... (prog.ir.eval ()) xs_host)`.
+
+    `Feijoa.Bridge.extractWith_semantic_adequacy` adds, for a signature without assumptions, that
+    the applied entry reaches `v_src` by evaluation. -/
 theorem extract_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId}
     {es : ExportSig} {body : Tm 0 0} {prog : ExtractedProg}
     (hEntry : S.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩)
@@ -814,7 +812,6 @@ theorem extract_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId}
       ∀ (xs_host : HostArgs es.inputs) (xs_src : SrcArgs es.inputs),
         RepArgs xs_src xs_host →
         ∃ (v_src : Tm 0 0),
-          BigEval S es.output (applyArgs (.const entry []) xs_src) v_src ∧
           TmEq S [] .nil (applyArgs (.const entry []) xs_src) v_src es.output.toTy ∧
           Rep es.output v_src
             (evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) :=

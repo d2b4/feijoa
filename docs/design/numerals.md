@@ -226,13 +226,10 @@ case. The literal evaluator itself was later proved complete on the `LitEval` fr
 ## 7. Extraction (`Feijoa/Extract`)
 
 `CoreIR` already has `IRExpr.nLit : Nat → IRExpr Γ .nat`, run with host `Nat` arithmetic in
-emitted code. Residualization maps `natLit k` to `nLit k`. The closed step relation `CStep`
-gains the two steps of §5, and `ExtRel` at `Nat`, stated with the unary `reifyNat`, is met by
-`natLit k` because `natLit k` evaluates to `reifyNat k` by those steps (`BigEval.natLit`,
-`natLit_tmEq_reifyNat`). The extraction reducer `extWhnfTm`, which residualization applies to
-types, function heads and projection scrutinees, treats a literal as a value and steps `natRec`
-on one as `whnfTm` does (`TmRed.natRec_natLit_zero`, `TmRed.natRec_natLit_succ`, sound by the
-equations of §4 under `natRec_cong`). A type family over a literal therefore reduces to a
+emitted code. Residualization maps `natLit k` to `nLit k`. `ExtRel` at `Nat`, stated
+with the unary `reifyNat`, is met by `natLit k` because the two are equal
+(`natLit_tmEq_reifyNat`). Residualization evaluates types, function heads and projection scrutinees
+with `whnfTm`, which treats a literal as a value and computes `natRec` on it. A type family over a literal therefore reduces to a
 skeleton: `Tup 2` erases to `Nat × (Nat × Unit)`, as `Tup (succ (succ zero))` does. A `natRec`
 over a literal in data position is residualized to a host-`Nat` fold over `nLit k`.
 `extract_sound` and the `Codec` round-trip keep their statements, and `Codec` and `EmitLean`

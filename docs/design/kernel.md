@@ -104,7 +104,7 @@ If neither way accepts, `checkDecl` answers as follows:
 - *The second way* normalizes both base types, and evaluates both equivalences on each disjunct of the face that can hold. It does so only where the annotations differ as written.
 - *The proofs* carry the parameter as an instance argument, so that most of them do not mention it.
 
-The extractor still compares all three as written, so it refuses some values that the kernel computes ([open defect #544](../capability-map.md#4-open-defects)).
+The extractor uses the same evaluator, always with the comparison above.
 
 **Why compare at all.** The checker has already found that the two `Glue` types are equal. But the rules do not say that equal `Glue` types have equal parts, and without that the β-rule does not apply. The rules cannot say it for every face: where `φ` holds, `Glue φ T e B` is `T`, which says nothing about `B` or `e`. The two equivalences may also have different types as far as the checker knows, because `unglue` does not record `T`. The proof therefore asks for one term that equals each of them at its own type (`Joinable`, in [GlueAnnotations.lean](../../Feijoa/Rules/Inversion/GlueAnnotations.lean)).
 

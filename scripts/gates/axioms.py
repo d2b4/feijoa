@@ -366,11 +366,6 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.CLI.resolveImport_ambiguous_iff",
     "Feijoa.CLI.resolveImport_root_order_indep",
     "Feijoa.CLI.resolveImport_fallback_only_when_no_root_offers",
-    # Extraction-vs-kernel weak-head simulation specifications (Issue #15)
-    "Feijoa.Bridge.whnfTm_sim_extWhnfTm",
-    "Feijoa.Bridge.whnfTy_sim_extWhnfTy",
-    "Feijoa.Bridge.kernF2Norm_extNormTy",
-    "Feijoa.Bridge.whnfTy_f2_extNormTy",
     # Literal evaluator & conversion hook completeness (M10.0n, Issue #14)
     "Feijoa.Kernel.litAll_complete",
     "Feijoa.Kernel.evalNatLit_complete",

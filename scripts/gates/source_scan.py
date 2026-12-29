@@ -181,7 +181,7 @@ ALLOWED_LAYER_IMPORTS = {
     "Rules":    {"Syntax", "Rules"},
     "Kernel":   {"Syntax", "Rules", "Kernel"},
     "Model":    {"Syntax", "Rules", "Model"},
-    "Extract":  {"Syntax", "Rules", "Extract"},
+    "Extract":  {"Syntax", "Rules", "Kernel", "Extract"},
     "Frontend": {"Syntax", "Rules", "Kernel", "Frontend"},
     "CLI":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI"},
     "LSP":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI", "LSP"},

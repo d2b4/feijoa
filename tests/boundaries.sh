@@ -3297,8 +3297,12 @@ theorem neutral : Pi (g : Glue [0 = 1 -> (Bool, e)] Bool) ->
   fun g => <_> unglue [0 = 1 -> e] Bool g
 FJ
 expect_code 0 "" "#544 annotations that agree after evaluation" -- check --json --root lib "$c544/Computes.fj"
-# The extractor still compares the annotations as they are written.
-expect_code 1 LIVE_CUBICAL_OP "#544 extraction of the closed Bool" -- extract --json --root lib --entry Computes.bit "$c544/Computes.fj" -o "$c544/bit.lean"
+# The extractor computes them too. Its programs return the values that the kernel computes.
+for entry in "bit true" "bits [true]"; do
+  got=$("$feijoa_bin" extract --root lib "$c544/Computes.fj" --entry "Computes.${entry%% *}" --run '[]' 2>&1) \
+    || fail "#544 the extractor refused ${entry%% *}: $got"
+  [[ "$got" == "${entry#* }" ]] || fail "#544 ${entry%% *} extracted to $got, not ${entry#* }"
+done
 # The closed value is still only what it computes to.
 { cat "$c544/Computes.fj"; echo 'theorem wrong : bit = false := <_> false'; } | sed '1s/.*/module Wrong/' > "$c544/Wrong.fj"
 expect_code 1 PATH_BOUNDARY_MISMATCH "#544 a closed Bool that is not false" -- check --json --root lib "$c544/Wrong.fj"

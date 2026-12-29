@@ -37,7 +37,7 @@ flowchart TD
     Syntax --> Rules
     Rules --> Kernel
     Rules --> Model
-    Rules --> Extract
+    Kernel --> Extract
     Kernel --> Frontend
     Frontend --> CLI
     Extract --> CLI
@@ -53,7 +53,7 @@ flowchart TD
     Bridge --> Tests
 ```
 
-Note that `Feijoa.Extract` imports only `Feijoa.Rules` (never `Feijoa.Kernel` or `Feijoa.Model`), `Feijoa.Model` is completely isolated from `Kernel`, `Frontend`, `Extract`, `CLI`, and `LSP`, and `Feijoa.Bridge` sits as a top-level leaf strictly above `Model` and `CLI` so the `CLI` and `LSP` *libraries* never import `Feijoa.Model`. Furthermore, executable modules along `Main.lean`'s import spine separate total runtime definitions (`*Defs`) from `Prop` soundness proofs (`*Sound`), while existing module paths re-export both as barrels for `Feijoa.lean` and `Feijoa/Audit.lean`—so `bash scripts/bazel.sh build //:feijoa-unproved`, the program for trying out a change, compiles neither `Model`, `Bridge`, `Cubical`, `Syntax/SubstLaws`, `Rules/{Judgments,Stability,Inversion}`, nor `Kernel`/`Extract`/`Frontend`/`CLI`/`LSP` soundness proofs (Issue #149). `//:feijoa` is linked from the same modules, but only after Lean has accepted `Feijoa.Audit` and all the proofs that it states ([why](design/specification.md#what-a-bazel-build-guarantees)).
+Note that `Feijoa.Extract` imports `Feijoa.Kernel` for its evaluator ([ADR-30](decisions/adr-30-one-evaluator.md)) and never `Feijoa.Model`, `Feijoa.Model` is completely isolated from `Kernel`, `Frontend`, `Extract`, `CLI`, and `LSP`, and `Feijoa.Bridge` sits as a top-level leaf strictly above `Model` and `CLI` so the `CLI` and `LSP` *libraries* never import `Feijoa.Model`. Furthermore, executable modules along `Main.lean`'s import spine separate total runtime definitions (`*Defs`) from `Prop` soundness proofs (`*Sound`), while existing module paths re-export both as barrels for `Feijoa.lean` and `Feijoa/Audit.lean`—so `bash scripts/bazel.sh build //:feijoa-unproved`, the program for trying out a change, compiles neither `Model`, `Bridge`, `Cubical`, `Syntax/SubstLaws`, `Rules/{Judgments,Stability,Inversion}`, nor `Kernel`/`Extract`/`Frontend`/`CLI`/`LSP` soundness proofs (Issue #149). `//:feijoa` is linked from the same modules, but only after Lean has accepted `Feijoa.Audit` and all the proofs that it states ([why](design/specification.md#what-a-bazel-build-guarantees)).
 
 ### Current directory structure
 
@@ -69,12 +69,12 @@ feijoa/
 ├── Feijoa.lean                # Library root exports
 ├── Feijoa/
 │   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
-│   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst/{Defs,Fast,Sound}, FastSubst/{Defs,Sound,Shape,Reducts,ReductsSound}, TermEq, CMap
+│   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst/{Defs,Sound}, FastSubst/{Defs,Sound,Shape,Reducts,ReductsSound}, TermEq, CMap
 │   ├── Rules/                 # Cof, CofDec/{Defs,Sound}, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst,CMap}, Inversion/{CtxCong,KanReduct,GlueReduct,GlueAnnotations,HitReduct,QuotReduct,PushoutReduct,Presup}, Link
 │   ├── Kernel/                # Cof/{Defs} (re-exports Rules.CofDec), Outcome, Eval/{Base,GlueSound,Sound,Mono,Lit,LitBase,LitComplete}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check/{Defs,Sound}, Complete
 │   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id,Quot,Pushout}, Interp/{Base,Core,F3,Susp,Trunc,Id,Quot,QuotTy,QuotRec,Pushout,PushoutRec,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # Core language (Span, Lexer, AST, Resolve/{Graph,Elab/{Defs,Sound,Visible},Check/{Defs,Sound},Link/{Elab,Assumptions,Module,Renumber,Interface,View,FastView,Separate,Matcher,SeparateMatcher}}) & Surface/ (AST, Lexer, Section, Struct, Parser, PrettyCore, Validate/{Defs,LvlSound,Sound}, Binding/, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono,HintSound,EmitSound}, Unify, Tactic, Elab, Lower/{Defs,Sound}) & ObjectFile/ (Format, Core, Interface, Checked, ImportOrder, Elaborate, CheckModule, Join: stored modules, docs/design/object-files.md)
-│   ├── Extract/               # Runtime, CoreIR/{Defs,Sound}, Reduce/{Defs,Sound,Fills,Whnf}, Residualize/{BaseDefs,Base,ExtRel,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}
+│   ├── Extract/               # Runtime, CoreIR/{Defs,Sound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, ObjectFiles, CheckModule, Join, Extract/{Defs,Sound}
 │   ├── LSP/                   # Protocol/{Defs,Sound}, Goals, Server, IO (+ IO/Sound), BeqSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)

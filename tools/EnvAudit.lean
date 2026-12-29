@@ -98,10 +98,9 @@ def strictCostRoots : List Name := [
   `Feijoa.Syntax.Tm.dsubstFastAt, `Feijoa.Syntax.Ty.dsubstFastAt, `Feijoa.Syntax.Ctx.dsubstFast,
   `Feijoa.Rules.cofSolveFast, `Feijoa.Rules.entailsFast, `Feijoa.Rules.entailsDec, `Feijoa.Rules.cofEqDec,
   `Feijoa.Extract.extCofSatIdBool,
-  -- The extraction reducer's helpers, structural equality, level instantiation and the HIT and
-  -- cubical reducts, plain code since #363 (they were counted sources before).
+  -- The evaluator's helpers, structural equality and the HIT and cubical reducts, plain code since #363 (they were counted sources before).
   `Feijoa.Syntax.Cof.beqFast, `Feijoa.Syntax.Ty.beqFast, `Feijoa.Syntax.Tm.beqFast,
-  `Feijoa.Syntax.Tm.lsubstFast, `Feijoa.Syntax.Tm.closedShiftFast, `Feijoa.Syntax.Sig.lookup,
+  `Feijoa.Syntax.Tm.closedShiftFast, `Feijoa.Syntax.Sig.lookup,
   `Feijoa.Syntax.peelApps, `Feijoa.Syntax.mkApps, `Feijoa.Syntax.betaSpineStep,
   `Feijoa.Syntax.Tm.hcomFast, `Feijoa.Syntax.comPiReductFast, `Feijoa.Syntax.comSigmaReductFast,
   `Feijoa.Syntax.comPathPReductFast, `Feijoa.Syntax.fhcomFillFast,
@@ -183,10 +182,8 @@ def costRatchets : List CostRatchet := [
   { label := "ValidateApp"
     roots := [`Feijoa.Frontend.Surface.checkSurfaceAppSpine]
     allow := [] },
-  -- The extraction reducer (issue #124): no forbidden constant is left. The `coe*`/`com`/`fhcom`
-  -- endpoint checks and the cofibration evaluator compare dimensions with the flat `Dim.beq`, the
-  -- `unglue` check compares with the structural equality `{Cof,Ty,Tm}.beqFast`, and no
-  -- `Fin.cases` helper remains (issue #125).
+  -- The extractor's calls to the kernel's evaluator, with the normalization of types around them
+  -- (ADR-30).
   { label := "ExtractReduce"
     roots := [`Feijoa.Extract.extWhnfTm, `Feijoa.Extract.extNormTy]
     allow := [] },

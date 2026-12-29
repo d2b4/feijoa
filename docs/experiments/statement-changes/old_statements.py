@@ -11,7 +11,8 @@ At its end Old.lean checks this script too, by following each definition to thos
 - Each relation in Feijoa that is built from the new evaluator must have a copy.
 
 The script then lists the statements of Audit.lean that mention such a relation and are not proved in
-the old words. This is a script for one change, not a gate: the constructors of #544 are written into it.
+the old words. This is a script for one change, not a gate: the constructors of #544 are written into it. It runs on
+the tree of #552 (a2c4ff1). ADR-30 has since removed a definition that it expects.
 """
 import os, re, subprocess, sys
 

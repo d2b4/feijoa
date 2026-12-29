@@ -19,12 +19,10 @@ lean_modules(
     # Measured peaks of 1 to 4 GB, on Lean 4.36.0; the other modules stay under 1 GB.
     memory = dict(
         [(m, "4g") for m in [
-            "Feijoa.Extract.Reduce.Whnf",
             "Feijoa.Model.Universe.SemTy",
             "Feijoa.Rules.Judgments",
             "Feijoa.Rules.Stability.SigFace",
         ]] + [(m, "2g") for m in [
-            "Feijoa.Extract.Reduce.Fills.Sound",
             "Feijoa.Extract.Residualize.Sound",
             "Feijoa.Frontend.Surface.ElabIR.EmitSound",
             "Feijoa.Kernel.Complete",

@@ -8,10 +8,9 @@ public import Feijoa.Syntax.FastSubst.Defs
 # Zero-Closure HIT & Cubical Reducts (`Feijoa.Syntax.FastSubst.Reducts`, issues #124/#125)
 
 `FastSubst` twins of the `com*Reduct`/`coe*Reduct`/`quot*Reduct`/`*RecFhcomReduct` reducts and
-eliminator premise types of `Feijoa.Syntax.Subst`, for the kernel (`Whnf`, `Conv`) and the
-extraction reducer. Each twin builds the same term as its declarative counterpart, but through
-the defunctionalized `shiftDT`/`tsubstFast`/`dsubstFast` passes instead of the `Fin.cases`-based
-`DSub`/`TRen`/`TSub` helpers (`D17`, issue #100).
+eliminator premise types of `Feijoa.Syntax.Subst`, for the kernel (`Whnf`, `Conv`). Each twin
+builds the same term as its declarative counterpart, but through the defunctionalized `shiftDT`/
+`tsubstFast`/`dsubstFast` passes instead of the `Fin.cases`-based `DSub`/`TRen`/`TSub` helpers (`D17`, issue #100).
 
 Each is plain code: a pass whose result is used twice is bound once with `let` and so runs once.
 `Feijoa.Syntax.FastSubst.ReductsSound` proves each twin equal to its counterpart (`*Fast_eq`), so
