@@ -6,6 +6,9 @@ import Feijoa.Model
 # Fragment `F5` (`Susp A` & `Trunc A`) Kernel, Model, Completeness & Extraction Tests (`FeijoaTests.F5`)
 -/
 
+-- The guards below compare the annotations of `unglue` and `glueTm` after evaluation (`GlueCmp`).
+attribute [local instance] Feijoa.Kernel.GlueCmp.evaluated
+
 namespace Feijoa.F5.Tests
 
 open Feijoa.Syntax

@@ -525,6 +525,8 @@ private theorem unfoldConstHeadOnce_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
   | .pushoutRec _ _ _ _ _, _, _, _, _, h | .cPushout _ _ _ _ _, _, _, _, _, h => by
       cases h
 
+variable [cmp : GlueCmp]
+
 private theorem convTyDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {cty : ConvTyFn} {ctm : ConvTmFn} {cneut : ConvNeutFn}
     (ihTy : ConvTySound S cty) (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :

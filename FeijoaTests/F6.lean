@@ -6,6 +6,9 @@ import Feijoa.Model
 # Fragment `F6` (`F6a` Set Quotients `Quot A R` & `F6b` Homotopy Pushouts `Pushout A B C f g`) Tests (`FeijoaTests.F6`)
 -/
 
+-- The guards below compare the annotations of `unglue` and `glueTm` after evaluation (`GlueCmp`).
+attribute [local instance] Feijoa.Kernel.GlueCmp.evaluated
+
 namespace Feijoa.F6.Tests
 
 open Feijoa.Syntax

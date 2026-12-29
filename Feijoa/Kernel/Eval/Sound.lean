@@ -3,7 +3,7 @@ import Feijoa.Syntax.FastSubst
 import Feijoa.Syntax.LvlSubst
 import Feijoa.Kernel.Cof
 import Feijoa.Kernel.Eval.Base
-import Feijoa.Kernel.Eval.SideSound
+import Feijoa.Kernel.Eval.GlueSound
 
 namespace Feijoa.Kernel
 
@@ -743,6 +743,8 @@ private theorem fhcom_cons_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fac
   have hcaph := TmEq.cons_inj_head hSig hcapCons
   have hcapt := TmEq.cons_inj_tail hSig hcapCons
   exact .conv (.fhcom_cons hA0 hu huh hut huEq hb hbh hbt hbEq hcap hcaph hcapt) hTyEq
+
+variable [cmp : GlueCmp]
 
 set_option maxHeartbeats 400000 in
 mutual
@@ -2477,14 +2479,11 @@ mutual
               .conv (.unglue_cong (CofEq.refl Φ φ) hU (.refl hB) (.refl he) hgEq) hTyEq
             split at h
             · next φ' U' e' B' u' a' =>
-                split at h
-                · next hmatch =>
-                    rcases hmatch with ⟨rfl, rfl, rfl⟩
-                    obtain ⟨hU', hB', he', hu', ha', hbd', _⟩ := hg'.inv_glueTm hSig
-                    have hBeta : TmEq S Φ Γ (.unglue φ e B (.glueTm φ U' e B u' a')) a' T :=
-                      .conv (.unglue_beta hU' hB' he' hu' ha' hbd') hTyEq
-                    exact whnf_step hSig (hCong.trans hBeta)
-                      (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+                obtain ⟨hBeta, h⟩ | h := ifSameGlue_beta hSig
+                  (fun hA h => whnfTy_sound hSig fuel hA h)
+                  (fun hm h => whnfTm_sound hSig fuel true hm h) h (hCong.hasTypes hSig).2
+                · exact whnf_step hSig (hCong.trans hBeta)
+                    (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
                 · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
             · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .lift a =>

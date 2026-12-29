@@ -22,6 +22,10 @@ namespace Feijoa.Kernel
 
 open Feijoa.Syntax
 
+section Algorithms
+
+variable [cmp : GlueCmp]
+
 /-! ## 1. Big-Step Literal Evaluation Specification (`LitEval` / `LitSteps`) -/
 
 mutual
@@ -65,6 +69,8 @@ mutual
 end
 
 /-! ## 2. Substitution Constancy for Ignored-Variable Shortcut (`litRec`) -/
+
+end Algorithms
 
 private theorem tm_tshift_inj {d n : Nat} {t1 t2 : Tm d n} (h : t1.tshift = t2.tshift) :
     t1 = t2 := by
@@ -336,6 +342,8 @@ private theorem litAdd_add (j k : Nat) (o : LitResult) :
             Option.some.injEq, Prod.mk.injEq, and_true]
           exact Nat.add_assoc p.1 k j
 
+variable [cmp : GlueCmp]
+
 private theorem litStep_succ (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (ev : Nat → Tm d n → LitResult) (b : Nat) (t : Tm d n) :
     litStep fuel S Φ Γ ev b (.succ t) = litAdd 1 (litStep fuel S Φ Γ ev b t) := by
@@ -390,7 +398,7 @@ private theorem litSteps_last {S : Sig} {s : Tm 0 2} :
       ∃ rk dlast ilast,
         dlast ≤ d ∧ ilast ≤ i ∧
         LitEval S (s.tsubst2 (.natLit (idx + k)) (.natLit rk)) v dlast ilast
-  | 0, idx, r, v, _, _, @LitSteps.succ _ _ _ _ _ _ _ ds is _ _ hstep (.zero _ _ _) => by
+  | 0, idx, r, v, _, _, @LitSteps.succ _ _ _ _ _ _ _ _ ds is _ _ hstep (.zero _ _ _) => by
       refine ⟨r, ds, is, Nat.le_max_left _ _, by omega, ?_⟩
       simpa using hstep
   | k + 1, idx, r, v, _, _, .succ _ hrest => by
@@ -411,7 +419,7 @@ private theorem litIter_complete_of_ev {S : Sig} {f : Nat} {ev : Nat → Tm 0 0 
         ∃ b', budget - i ≤ b' ∧ litIter ev s k idx r budget = .ok (some (v, b'))
   | _, _, _, _, _, _, .zero _ _ _, budget, _, _ =>
       ⟨budget, Nat.sub_le _ _, rfl⟩
-  | _, _, _, _, _, _, @LitSteps.succ _ _ k idx r r1 v ds is drest irest hstep hrest,
+  | _, _, _, _, _, _, @LitSteps.succ _ _ _ k idx r r1 v ds is drest irest hstep hrest,
       budget, hfuel, hbud => by
       obtain ⟨b0, rfl⟩ : ∃ b0, budget = b0 + 1 := ⟨budget - 1, by omega⟩
       have hds : ds ≤ f := Nat.le_trans (Nat.le_max_left _ _) hfuel
@@ -467,7 +475,7 @@ private theorem litStep_complete_of_ih {S : Sig} {f : Nat}
       simp only [litAll, litStep, peelSucc, ↓reduceIte, litHead, hwh',
         CheckOutcome.bind, Tm.tsubst1Fast_eq]
       exact heval
-  | _, _, _, _, @LitEval.natRec _ z m s cnt r0 v dm im dz iz dsteps isteps hm hz hsteps,
+  | _, _, _, _, @LitEval.natRec _ _ z m s cnt r0 v dm im dz iz dsteps isteps hm hz hsteps,
       budget, hfuel, hbud => by
       have hdm : dm ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_of_succ_le_succ hfuel)
       have hdz : dz ≤ f := Nat.le_trans (Nat.le_max_left _ _)

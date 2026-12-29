@@ -5,6 +5,9 @@ import Feijoa.Model
 
 /-! ## Fragment `F4` (`M4.1`) Tests: Built-in Polymorphic `List A` (Core, Kernel & Model) -/
 
+-- The guards below compare the annotations of `unglue` and `glueTm` after evaluation (`GlueCmp`).
+attribute [local instance] Feijoa.Kernel.GlueCmp.evaluated
+
 namespace Feijoa.List.Tests
 
 open Feijoa.Syntax

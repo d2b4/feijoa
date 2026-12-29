@@ -1,5 +1,8 @@
 import Feijoa.Kernel
 
+-- The guards below compare the annotations of `unglue` and `glueTm` after evaluation (`GlueCmp`).
+attribute [local instance] Feijoa.Kernel.GlueCmp.evaluated
+
 namespace Feijoa.Cof.Tests
 
 open Feijoa.Syntax
@@ -349,5 +352,67 @@ private def stuckNest (n : Nat) : (k d : Nat) → Dim d → Tm d 1
       [.fhcom .nat .zero .one φ (.var 0) (.var 0), .unglue φ (.var 0) .nat (.var 0)]
     (.papp (.var 0) (.var 1) :: on (.ceq (.var 1) .zero)).all (faceUnsticks old new) &&
       !(.papp (.var 0) (.var 0) :: on (.ceq (.var 0) .zero)).any (faceUnsticks old new)
+
+/-! ## `unglue` on a `glueTm` whose annotations are written differently (issue #544) -/
+
+/-- An `unglue` on a `glueTm` whose base is `false`, with the annotations of each. -/
+private def unglueOn {d : Nat} (φ φ' : Cof d) (e e' : Tm d 0) (B B' : Ty d 0) : Tm d 0 :=
+  .unglue φ e B (.glueTm φ' .unit e' B' .tt .false)
+
+private def unglues {d : Nat} (t : Tm d 0) : Bool := whnfTm 8 true .nil [] .nil t == .ok .false
+private def unglueStuck {d : Nat} (t : Tm d 0) : Bool := whnfTm 8 true .nil [] .nil t == .ok t
+
+/-- `Nat`, written as the decoding of a lifted code. -/
+private def natCode {d : Nat} : Ty d 0 := .el (.lift (.cNat 0))
+
+/-- `t`, written as a β-redex. -/
+private def redex {d : Nat} (t : Tm d 0) : Tm d 0 := .app (.lam .unit (.var 0)) t
+
+/-- `i = 0`, for the dimension `i` of the terms below. -/
+private def at0 : Cof 1 := .ceq (.var 0) .zero
+
+-- The base types are compared after evaluation, at the head and inside.
+#guard unglues (d := 0) (unglueOn .cbot .cbot .tt .tt .nat natCode)
+#guard unglues (d := 0) (unglueOn .cbot .cbot .tt .tt (.list .nat) (.list natCode))
+#guard unglues (d := 0) (unglueOn .cbot .cbot .tt .tt (.pi .nat (.sum .bool .unit))
+  (.pi natCode (.sum .bool .unit)))
+#guard unglueStuck (d := 0) (unglueOn .cbot .cbot .tt .tt .nat .bool)
+#guard unglueStuck (d := 0) (unglueOn .cbot .cbot .tt .tt (.list .nat) (.list .bool))
+
+-- The faces are compared as formulas.
+#guard unglues (d := 1) (unglueOn at0 (.cand at0 at0) .tt .tt .nat .nat)
+#guard unglueStuck (d := 1) (unglueOn at0 (.ceq (.var 0) .one) .tt .tt .nat .nat)
+
+-- On a face that cannot hold, any two equivalences agree. On a live face they are compared after
+-- evaluation, on each disjunct.
+#guard unglues (d := 0) (unglueOn .cbot .cbot .tt .zero .nat .nat)
+#guard unglues (d := 1) (unglueOn at0 at0 .tt (redex .tt) .nat .nat)
+#guard unglueStuck (d := 1) (unglueOn at0 at0 .tt .zero .nat .nat)
+#guard unglues (d := 1) (unglueOn (ends (.var 0)) (ends (.var 0))
+  (atEnds (.var 0) .tt (redex .zero))
+  (atEnds (.var 0) (redex .tt) .zero) .nat .nat)
+#guard unglueStuck (d := 1) (unglueOn (ends (.var 0)) (ends (.var 0)) (atEnds (.var 0) .tt .zero)
+  (atEnds (.var 0) .tt .tt) .nat .nat)
+#guard unglues (d := 1) (unglueOn (.cor .cbot at0) (.cor .cbot at0) (.split .cbot .tt at0 .zero)
+  (.split .cbot .true at0 (redex .zero)) .nat .nat)
+
+-- Compared as they are written, only the same annotations agree.
+#guard whnfTm (cmp := .asWritten) 8 true .nil (d := 0) [] .nil
+  (unglueOn .cbot .cbot .tt .tt .nat .nat) == .ok .false
+#guard whnfTm (cmp := .asWritten) 8 true .nil (d := 0) [] .nil
+  (unglueOn .cbot .cbot .tt .tt .nat natCode) == .ok (unglueOn .cbot .cbot .tt .tt .nat natCode)
+
+-- `checkDecl` accepts what either way accepts. If the first way runs out of fuel, it does not
+-- report the error of the second.
+#guard CheckOutcome.orElse (.ok ()) (fun _ => .error .notPi) == .ok ()
+#guard CheckOutcome.orElse (.error .notPi) (fun _ => .ok ()) == .ok ()
+#guard CheckOutcome.orElse (.error .notPi) (fun _ => .error .notNat) == .error .notNat
+#guard CheckOutcome.orElse (.outOfFuel .whnf) (fun _ => .ok ()) == .ok ()
+#guard CheckOutcome.orElse (.outOfFuel .whnf) (fun _ => .error .notNat) == .outOfFuel .whnf
+
+-- Limit: equivalences on a live face are normalized only at the head.
+#guard unglueStuck (d := 1) (unglueOn at0 at0 (.pair .tt .tt) (.pair (redex .tt) .tt) .nat .nat)
+-- Limit: universe levels are compared as they are written.
+#guard unglueStuck (d := 0) (unglueOn .cbot .cbot .tt .tt (.u .zero) (.u (.lmax .zero .zero)))
 
 end Feijoa.Kan.Tests

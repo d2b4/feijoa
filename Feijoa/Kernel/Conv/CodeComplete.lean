@@ -101,17 +101,17 @@ private theorem codeRedN_ofN {S : Sig} {d n : Nat} {l : Lvl} {k : Nat} {a c : Tm
   | snd_pair _ ih => exact .snd_pair ih
   | const_def hlook hl _ ih => exact .const_def hlook hl ih
 
-private theorem groundCode_whnfTm {S : Sig} {d n : Nat} {Γ : Ctx d n} {l : Lvl} {c : Tm d n}
+private theorem groundCode_whnfTm [GlueCmp] {S : Sig} {d n : Nat} {Γ : Ctx d n} {l : Lvl} {c : Tm d n}
     (hc : GroundCode l c) (unfoldDefs : Bool) (fuel : Nat) :
     whnfTm (fuel + 1) unfoldDefs S [] Γ c = .ok c := by
   cases hc <;> rfl
 
-private theorem groundCode_inferCodeLvlExact {S : Sig} {d n : Nat} {Γ : Ctx d n}
+private theorem groundCode_inferCodeLvlExact [GlueCmp] {S : Sig} {d n : Nat} {Γ : Ctx d n}
     {l : Lvl} {c : Tm d n} (hc : GroundCode l c) (fuel : Nat) :
     inferCodeLvlExact fuel S [] Γ c = .ok (some l) := by
   cases fuel <;> cases hc <;> rfl
 
-private theorem groundCode_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n}
+private theorem groundCode_inferCodeLvl [GlueCmp] {S : Sig} {d n : Nat} {Γ : Ctx d n}
     {l : Lvl} {c : Tm d n} (hc : GroundCode l c) (fuel : Nat) :
     inferCodeLvl fuel S [] Γ c = .ok (some l) := by
   cases hc <;> rfl
@@ -146,6 +146,8 @@ private theorem groundCode_sameFastHead_false_right {d n : Nat} {l : Lvl} {t c :
   | dim1 op _ _ => cases op <;> rfl
   | coeHit A _ _ _ => cases A with | unOp op _ => cases op <;> rfl | _ => rfl
   | _ => rfl
+
+variable [cmp : GlueCmp]
 
 private theorem codeBetaProjRed_whnfTm {S : Sig} {d n : Nat} {Γ : Ctx d n}
     {l : Lvl} {a c : Tm d n} (h : CodeBetaProjRed S l a c) :
@@ -294,6 +296,7 @@ private theorem codeBetaProjRed_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n
             CheckOutcome.bind, whnfTy]
           exact congrArg (CheckOutcome.ok ∘ some) hl
 
+omit cmp in
 private theorem codeRedN_stripLazyHead {S : Sig} {d n : Nat} {l : Lvl} {k : Nat} {a c : Tm d n}
     (h : CodeRedN S l k a c) : ∃ k', k' ≤ k ∧ CodeRedN S l k' (stripLazyHead [] a) c := by
   cases h with
@@ -321,6 +324,7 @@ private theorem codeRedN_stripLazyHead {S : Sig} {d n : Nat} {l : Lvl} {k : Nat}
   | const_def hlook hl hred =>
       exact ⟨_, Nat.le_refl _, CodeRedN.const_def hlook hl hred⟩
 
+omit cmp in
 private theorem codeBetaProjRed_sameFastHead_false {S : Sig} {d n : Nat} {l : Lvl}
     {a1 a2 c : Tm d n} (h1 : CodeBetaProjRed S l a1 c) (h2 : CodeBetaProjRed S l a2 c)
     (hne : a1 ≠ a2) : sameFastHead a1 a2 = false := by
@@ -463,15 +467,19 @@ private theorem codeBetaProjRed_convTm {S : Sig} {d n : Nat} {Γ : Ctx d n}
   obtain ⟨k2, hk2⟩ := codeBetaProjRed_toN h2
   exact codeRedN_convTm (k1 + k2) (Nat.le_refl _) hk1 hk2
 
+omit cmp in
 private theorem lvl_eqDec_refl (l : Lvl) : l.eqDec l = true :=
   (Lvl.eqDec_iff l l).mpr (fun _ => rfl)
 
+omit cmp in
 private theorem stripLazyHead_cPi {d n : Nat} (Φ : FaceCtx d) (a : Tm d n) (b : Tm d (n + 1)) :
     stripLazyHead Φ (.cPi a b) = .cPi a b := rfl
 
+omit cmp in
 private theorem sameFastHead_cPi {d n : Nat} (a1 a2 : Tm d n) (b1 b2 : Tm d (n + 1)) :
     sameFastHead (.cPi a1 b1) (.cPi a2 b2) = false := rfl
 
+omit cmp in
 private theorem unfoldConstHeadOnce_cPi (S : Sig) {d n : Nat} (a : Tm d n) (b : Tm d (n + 1)) :
     unfoldConstHeadOnce S (.cPi a b) = none := rfl
 

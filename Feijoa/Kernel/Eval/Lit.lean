@@ -200,6 +200,10 @@ theorem litRec_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ
           exact h1.trans (h2.trans (hev hbody h))
         · exact litRecIter_sound hev hC hz hs h
 
+section Algorithms
+
+variable [cmp : GlueCmp]
+
 theorem litHead_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d}
     {Γ : Ctx d n} {ev : Nat → Tm d n → LitResult} (hev : LitSound S Φ Γ ev) :
     LitSound S Φ Γ (litHead fuel S Φ Γ ev) := by
@@ -323,6 +327,8 @@ theorem evalNatLit_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {d n : Nat} {Φ
 
 /-! ## 3. Fuel monotonicity -/
 
+end Algorithms
+
 /-- `o₂` refines `o₁`: the same decided answer, with at least as much budget left. -/
 def LitLe : LitResult → LitResult → Prop
   | .outOfFuel _, _ => True
@@ -406,6 +412,10 @@ theorem litRec_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (he
             s.tsubst2 (.natLit k) (.natLit 0)
         · simp only [hind, ↓reduceIte]; exact hev _ hb
         · simp only [hind, ↓reduceIte]; exact litRecIter_mono hev z s (k + 1) hb
+
+section Algorithms
+
+variable [cmp : GlueCmp]
 
 theorem litHead_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat} (Φ : FaceCtx d)
     (Γ : Ctx d n) {ev₁ ev₂ : Nat → Tm d n → LitResult} (hev : LitMono ev₁ ev₂) :
@@ -508,5 +518,7 @@ theorem evalNatLit_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n :
           intro h
           obtain ⟨b', _, h⟩ := h
           rw [h]; exact OutcomeLe.refl _
+
+end Algorithms
 
 end Feijoa.Kernel

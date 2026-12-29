@@ -13,6 +13,9 @@ judgmental-vs-extensional separation, type errors, fuel exhaustion, statement
 faithfulness, and unsafe export rejection (`docs/design/correctness.md`).
 -/
 
+-- The guards below compare the annotations of `unglue` and `glueTm` after evaluation (`GlueCmp`).
+attribute [local instance] Feijoa.Kernel.GlueCmp.evaluated
+
 namespace FeijoaTests.Negative
 
 open Feijoa

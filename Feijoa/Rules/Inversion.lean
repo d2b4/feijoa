@@ -7,6 +7,7 @@ public import Feijoa.Rules.Inversion.HitReduct
 public import Feijoa.Rules.Inversion.QuotReduct
 public import Feijoa.Rules.Inversion.PushoutReduct
 public import Feijoa.Rules.Inversion.Presup
+public import Feijoa.Rules.Inversion.GlueAnnotations
 
 @[expose] public section
 
@@ -21,4 +22,5 @@ Re-export barrel for modular inversion and presupposition proofs:
 - `Inversion.QuotReduct`: `F6a` Set Quotient (`Quot A R`) reduct typing & congruence presupposition helpers.
 - `Inversion.PushoutReduct`: `F6b` Homotopy Pushout (`Pushout A B C f g`) reduct typing & congruence presupposition helpers.
 - `Inversion.Presup`: full presupposition (`SigWf S → ...`), type injectivity & term typing inversion.
+- `Inversion.GlueAnnotations`: `unglue` and `glueTm` whose annotations differ as written.
 -/

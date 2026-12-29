@@ -3207,4 +3207,90 @@ theorem stuck : Pi (p : Path Nat 1 1) ->
 FJ
 expect_code 1 PATH_BOUNDARY_MISMATCH "#494 a side that is a constructor on one face only" -- check --json --root lib "$c494/Stuck.fj"
 
+echo "  -> [#544] unglue computes on a glue term whose annotations are written differently, and stays stuck when they are different"
+# Reads lib/.
+c544="$scratch/c544"; mkdir -p "$c544"
+cat > "$c544/Computes.fj" <<'FJ'
+module Computes
+import Foundations.Prelude
+
+def same (X : U 0) : U 0 := X
+
+-- into and out of the copy of `A` that a constant line in `U 0` gives
+def there (A : U 0) (a : A) : coe (_. U 0) 0 1 A := coe (v. coe (_. U 0) 0 v A) 0 1 a
+def back (A : U 0) (b : coe (_. U 0) 0 1 A) : A := coe (v. coe (_. U 0) 0 v A) 1 0 b
+
+-- the middle `coe` writes the type with `same`, so the base types differ as written
+def bit : Bool :=
+  back (cBool 0) (coe (i. coe (_. U 0) 0 1 (same (cBool 0))) 0 1 (there (cBool 0) true))
+theorem bit_true : bit = true := <_> true
+
+-- they differ inside a type
+def bits : List Bool :=
+  back (cList (cBool 0)) (coe (i. coe (_. U 0) 0 1 (cList (same (cBool 0)))) 0 1
+    (there (cList (cBool 0)) (cons true nil)))
+theorem bits_true : bits = cons true nil := <_> cons true nil
+
+-- the equivalences differ, on the two sides of a disjunction
+def e : Equiv.{0, 0} Bool Bool := idEquiv.{0} Bool
+def e2 : Equiv.{0, 0} Bool Bool :=
+  (fun (x : Equiv.{0, 0} Bool Bool) => x : Equiv.{0, 0} Bool Bool -> Equiv.{0, 0} Bool Bool) (idEquiv.{0} Bool)
+theorem equivs :
+  Path (Path Bool true true)
+    (<i> unglue [i = 0 \/ i = 1 -> split [i = 0 -> e2 | i = 1 -> e]] Bool
+      ((glue [i = 0 \/ i = 1 -> (Bool, split [i = 0 -> e | i = 1 -> e2], true)] Bool true
+          : Glue [i = 0 \/ i = 1 -> (Bool, split [i = 0 -> e | i = 1 -> e2])] Bool)
+        : Glue [i = 0 \/ i = 1 -> (Bool, split [i = 0 -> e2 | i = 1 -> e])] Bool)) (<i> true) :=
+  <_> <i> true
+
+-- two stuck `unglue` terms
+theorem neutral : Pi (g : Glue [0 = 1 -> (Bool, e)] Bool) ->
+  Path Bool (unglue [0 = 1 -> e] Bool g) (unglue [0 = 1 -> e2] Bool g) :=
+  fun g => <_> unglue [0 = 1 -> e] Bool g
+FJ
+expect_code 0 "" "#544 annotations that agree after evaluation" -- check --json --root lib "$c544/Computes.fj"
+# The extractor still compares the annotations as they are written.
+expect_code 1 LIVE_CUBICAL_OP "#544 extraction of the closed Bool" -- extract --json --root lib --entry Computes.bit "$c544/Computes.fj" -o "$c544/bit.lean"
+# The closed value is still only what it computes to.
+{ cat "$c544/Computes.fj"; echo 'theorem wrong : bit = false := <_> false'; } | sed '1s/.*/module Wrong/' > "$c544/Wrong.fj"
+expect_code 1 PATH_BOUNDARY_MISMATCH "#544 a closed Bool that is not false" -- check --json --root lib "$c544/Wrong.fj"
+# Documented limits: equivalences on a face that can hold, and terms inside a base type, are normalized
+# only at the head.
+cat > "$c544/Limit.fj" <<'FJ'
+module Limit
+import Foundations.Prelude
+
+def e : Equiv.{0, 0} Bool Bool := idEquiv.{0} Bool
+def e2 : Equiv.{0, 0} Bool Bool := ((fun x => x), snd (idEquiv.{0} Bool))
+theorem below_the_head :
+  Path (Path Bool true true)
+    (<i> unglue [i = 0 -> e2] Bool
+      ((glue [i = 0 -> (Bool, e, true)] Bool true : Glue [i = 0 -> (Bool, e)] Bool)
+        : Glue [i = 0 -> (Bool, e2)] Bool)) (<i> true) :=
+  <_> <i> true
+FJ
+expect_code 1 PATH_BOUNDARY_MISMATCH "#544 equivalences that differ below the head" -- check --json --root lib "$c544/Limit.fj"
+cat > "$c544/LimitPath.fj" <<'FJ'
+module LimitPath
+import Foundations.Prelude
+
+def there (A : U 0) (a : A) : coe (_. U 0) 0 1 A := coe (v. coe (_. U 0) 0 v A) 0 1 a
+def back (A : U 0) (b : coe (_. U 0) 0 1 A) : A := coe (v. coe (_. U 0) 0 v A) 1 0 b
+def ident (n : Nat) : Nat := n
+def loops (a : Nat) : U 0 := cPathP (_. cNat 0) a a
+theorem end_of_a_path :
+  back (loops 1) (coe (i. coe (_. U 0) 0 1 (loops (succ (ident 0)))) 0 1 (there (loops 1) (<_> 1)))
+    =[Path Nat 1 1] (<_> 1) :=
+  <_> <_> 1
+FJ
+expect_code 1 PATH_BOUNDARY_MISMATCH "#544 base types with an end that differs below the head" -- check --json --root lib "$c544/LimitPath.fj"
+# A loop carried along a constant line has winding number 1.
+{ cat examples/surface/LoopSpace.fj; cat <<'FJ'
+def carry (p : base = base) : base = base :=
+  <i> hcom S1 0 1 [i = 0 \/ i = 1 -> k. coe (_. S1) k 1 base] (coe (_. S1) 0 1 (p @ i))
+theorem carried : winding (carry loopPath) = inl 1 := <_> inl 1
+FJ
+} > "$c544/Carry.fj"
+expect_code 0 "" "#544 the winding number of a carried loop" -- check --json --root lib "$c544/Carry.fj"
+
 echo "  -> Boundary and parity tests PASSED."

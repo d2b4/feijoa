@@ -4,6 +4,9 @@ import Feijoa.Model
 
 /-! ## Fragment `F3` Tests: Predicative Tarski Universes, `Glue`, and Computational Univalence -/
 
+-- The guards below compare the annotations of `unglue` and `glueTm` after evaluation (`GlueCmp`).
+attribute [local instance] Feijoa.Kernel.GlueCmp.evaluated
+
 namespace Feijoa.F3.Tests
 
 open Feijoa.Syntax

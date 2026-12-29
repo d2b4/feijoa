@@ -496,6 +496,8 @@ private theorem betaSpineStep_of_not_lam {d n : Nat} {head : Tm d n} {args : Lis
       · next A b => exact False.elim (hnl A b rfl)
       · rfl
 
+variable [cmp : GlueCmp]
+
 private theorem whnfTm_noKan_and_val :
     ∀ (fuel : Nat) {S : Sig} {n : Nat} {Γ : Ctx 0 n} {t v : Tm 0 n},
       NoKanSig S → NoKanTm t → whnfTm fuel true S [] Γ t = .ok v →
@@ -1352,7 +1354,7 @@ private theorem kernF2Norm_extNormTy_ge :
             rcases hAtom with rfl | rfl | rfl | rfl | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial
           have hsim := whnfTy_sim_extWhnfTy (fuel' + 1) hS hA hw' hcan
           exact extNormTy_succ_atom fuel' S hf2 hsim hAtom
-  | S, _, Γ, A, _, _, hS, hA, @KernF2Norm.sum _ _ _ _ A1 A2 B1 B2 f0 f1 f2 hw h1 h2, fuel', hle => by
+  | S, _, Γ, A, _, _, hS, hA, @KernF2Norm.sum _ _ _ _ _ A1 A2 B1 B2 f0 f1 f2 hw h1 h2, fuel', hle => by
       cases hf2 : A.isF2Skeleton with
       | true =>
           rw [extNormTy_id_of_f2 _ _ hf2, kernF2Norm_eq_of_isF2 hf2 (.sum hw h1 h2)]
@@ -1371,7 +1373,7 @@ private theorem kernF2Norm_extNormTy_ge :
               have ih2 := kernF2Norm_extNormTy_ge hS hnk.2 h2 hf2'
               rw [extNormTy_succ_of_false k S hf2, hsim]
               simp only [Option.bind, ih1, ih2]
-  | S, _, Γ, A, _, _, hS, hA, @KernF2Norm.pi _ _ _ _ A1 B1 A2 B2 f0 f1 f2 hw h1 h2, fuel', hle => by
+  | S, _, Γ, A, _, _, hS, hA, @KernF2Norm.pi _ _ _ _ _ A1 B1 A2 B2 f0 f1 f2 hw h1 h2, fuel', hle => by
       cases hf2 : A.isF2Skeleton with
       | true =>
           rw [extNormTy_id_of_f2 _ _ hf2, kernF2Norm_eq_of_isF2 hf2 (.pi hw h1 h2)]
@@ -1390,7 +1392,7 @@ private theorem kernF2Norm_extNormTy_ge :
               have ih2 := kernF2Norm_extNormTy_ge hS hnk.2 h2 hf2'
               rw [extNormTy_succ_of_false k S hf2, hsim]
               simp only [Option.bind, ih1, ih2]
-  | S, _, Γ, A, _, _, hS, hA, @KernF2Norm.sigma _ _ _ _ A1 B1 A2 B2 f0 f1 f2 hw h1 h2, fuel', hle => by
+  | S, _, Γ, A, _, _, hS, hA, @KernF2Norm.sigma _ _ _ _ _ A1 B1 A2 B2 f0 f1 f2 hw h1 h2, fuel', hle => by
       cases hf2 : A.isF2Skeleton with
       | true =>
           rw [extNormTy_id_of_f2 _ _ hf2, kernF2Norm_eq_of_isF2 hf2 (.sigma hw h1 h2)]
@@ -1409,7 +1411,7 @@ private theorem kernF2Norm_extNormTy_ge :
               have ih2 := kernF2Norm_extNormTy_ge hS hnk.2 h2 hf2'
               rw [extNormTy_succ_of_false k S hf2, hsim]
               simp only [Option.bind, ih1, ih2]
-  | S, _, Γ, A, _, _, hS, hA, @KernF2Norm.list _ _ _ _ A1 B1 f0 f1 hw h1, fuel', hle => by
+  | S, _, Γ, A, _, _, hS, hA, @KernF2Norm.list _ _ _ _ _ A1 B1 f0 f1 hw h1, fuel', hle => by
       cases hf2 : A.isF2Skeleton with
       | true =>
           rw [extNormTy_id_of_f2 _ _ hf2, kernF2Norm_eq_of_isF2 hf2 (.list hw h1)]

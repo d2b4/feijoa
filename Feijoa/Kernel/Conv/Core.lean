@@ -37,6 +37,8 @@ namespace Feijoa.Kernel
 
 open Feijoa.Syntax
 
+variable [cmp : GlueCmp]
+
 /-! ## Callback-Factored Conversion Helpers -/
 
 abbrev ConvTyFn := {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → Ty d n → CheckOutcome Bool
@@ -527,11 +529,23 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
   | .unglue φ1 e1 B1 g1 =>
       match u with
       | .unglue φ2 e2 B2 g2 =>
-          if φ1 = φ2 ∧ e1 = e2 ∧ B1 = B2 then
-            (cneut Φ Γ g1 g2).bind fun
-              | some _ => .ok (some B1)
-              | none => .ok none
-          else .ok none
+          match cmp with
+          | .asWritten =>
+              if φ1 = φ2 ∧ e1 = e2 ∧ B1 = B2 then
+                (cneut Φ Γ g1 g2).bind fun
+                  | some _ => .ok (some B1)
+                  | none => .ok none
+              else .ok none
+          | .evaluated =>
+              let checks :=
+                convAnd (sameEquivWith (fun Φ' t => whnfTm fuel true S Φ' Γ t) Φ φ1 e1 φ2 e2) fun _ =>
+                  if B1 = B2 then .ok true else cty Φ Γ B1 B2
+              checks.bind fun ok =>
+                if ok then
+                  (cneut Φ Γ g1 g2).bind fun
+                    | some _ => .ok (some B1)
+                    | none => .ok none
+                else .ok none
       | _ => .ok none
   | _ => .ok none
 
