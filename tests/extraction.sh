@@ -2953,20 +2953,46 @@ fi
 echo "  -> The digits of the root of 2 and of rationals from cuts of lib/ (#543)"
 # Reads lib/.
 "$feijoa_bin" extract --root lib examples/surface/SqrtTwo.fj --entry Surface.SqrtTwo.sqrt2_digits --output "$scratch/digits_sqrt2.lean" > /dev/null
-compile_native_parallel "$scratch" digits_sqrt2:digits_sqrt2.lean
-for row in '[0]|1' '[1]|14' '[2]|141' '[3]|1414'; do
+"$feijoa_bin" extract --root lib examples/surface/Digits.fj --entry Surface.Digits.ratio_digits --output "$scratch/digits_ratio.lean" > /dev/null
+compile_native_parallel "$scratch" digits_sqrt2:digits_sqrt2.lean digits_ratio:digits_ratio.lean
+# The last two would need memory for 2 * 10^8 and for 2 * 10^200 functions without the specialization of
+# #568. The hundred decimals are those of the integer square root of 2 * 10^200.
+digits100=$(python3 -c 'from math import isqrt; print(isqrt(2 * 10**200))')
+for row in '[0]|1' '[1]|14' '[2]|141' '[3]|1414' '[4]|14142' "[100]|$digits100"; do
   got="$("$scratch/digits_sqrt2" "${row%%|*}")"
   if [[ "$got" != "${row#*|}" ]]; then
     echo "ERROR: native sqrt2_digits on ${row%%|*} gave '$got'; expected ${row#*|}" >&2
     exit 1
   fi
 done
-# Only under --run: Lean refuses the program that is written for ratio_digits (#562).
+# Its program has an `if` on a boolean computed by cases on a `Sum`, which Lean once refused (#562).
 # 7/4 gives 174: the digits are right to within 2 units in the last place, and 1.74 < 7/4 < 1.76.
 for row in '[22,6,3,2]|314' '[7,3,1,2]|174'; do
-  got="$("$feijoa_bin" extract --root lib examples/surface/Digits.fj --entry Surface.Digits.ratio_digits --run "${row%%|*}")"
-  if [[ "$got" != "${row#*|}" ]]; then
-    echo "ERROR: ratio_digits on ${row%%|*} gave '$got'; expected ${row#*|}" >&2
+  got="$("$scratch/digits_ratio" "${row%%|*}") $("$feijoa_bin" extract --root lib examples/surface/Digits.fj --entry Surface.Digits.ratio_digits --run "${row%%|*}")"
+  if [[ "$got" != "${row#*|} ${row#*|}" ]]; then
+    echo "ERROR: ratio_digits on ${row%%|*} gave '$got' (native, --run); expected ${row#*|}" >&2
+    exit 1
+  fi
+done
+
+echo "  -> Recursions on two numbers over lib/ run in little memory on large numbers (#568)"
+# Reads lib/.
+run_cmds_parallel \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.mul_sub --output '$scratch/big_mul_sub.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.same --output '$scratch/big_same.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.least --output '$scratch/big_least.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.quotient --output '$scratch/big_quotient.lean'"
+compile_native_parallel "$scratch" big_mul_sub:big_mul_sub.lean big_same:big_same.lean big_least:big_least.lean big_quotient:big_quotient.lean
+# Each runs in 4 GB of address space, most of which a native program reserves when it starts. Run from the
+# bottom up, `least` and `quotient` would build 10^8 and 4 * 10^7 functions and fail. By counting, `mul_sub`
+# and the first row of `least` would take 10^40 and 10^20 steps.
+for row in 'mul_sub|[100000000000000000000,100000000000000000000,1]|9999999999999999999999999999999999999999' \
+  'mul_sub|[2,3,10]|0' 'same|[100000000000000000000,100000000000000000000]|true' 'same|[100000000000000000000,3]|false' \
+  'least|[100000000000000000000,100000000000000000001]|100000000000000000000' 'least|[100000000,3]|3' 'least|[3,100000000]|3' 'quotient|[40000000,7]|5714285' 'quotient|[7,0]|0'; do
+  entry=${row%%|*}; rest=${row#*|}; input=${rest%%|*}; expected=${rest#*|}
+  got="$(ulimit -v 4000000; "$scratch/big_$entry" "$input")" || got="exit $?"
+  if [[ "$got" != "$expected" ]]; then
+    echo "ERROR: native $entry on $input gave '$got'; expected $expected" >&2
     exit 1
   fi
 done

@@ -1,0 +1,22 @@
+-- Programs over the library's `Nat` that run on large numbers. Each library function below recurses on
+-- its first argument and counts the second one down with it. Extraction runs such a recursion from the
+-- top down, or replaces it with binary arithmetic (docs/design/extraction.md, "Folds over Nat").
+
+module Surface.BigNumbers
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- a * b - c, cut off at zero
+def mul_sub (a b c : Nat) : Nat := sub (mul a b) c
+
+-- Whether a and b are equal, by the library's decision
+def same (a b : Nat) : Bool :=
+  match nat_dec_paths a b with
+  | inl _ => true
+  | inr _ => false
+  end
+
+def least (a b : Nat) : Nat := nat_min a b
+
+def quotient (a b : Nat) : Nat := nat_div a b

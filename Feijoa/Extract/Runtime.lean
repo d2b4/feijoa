@@ -2,8 +2,8 @@
 # Standalone Verified Extraction Runtime (`Feijoa/Extract/Runtime.lean`)
 
 Zero-import runtime definitions shared verbatim between:
-1. Verified proofs in `Feijoa.Extract.CoreIR` (`natFoldHost_zero`/`succ`,
-   `listFoldHost_nil`/`cons`, `IRExpr.eval`, `eval_optCase`) and
+1. Verified proofs in `Feijoa.Extract.CoreIR` (`natFoldHost_zero`/`succ`, `natFoldFunHost_eq`,
+   `listFoldHost_nil`/`cons`, `IRExpr.eval`, `eval_optCase`, `eval_optNat`) and
    `Feijoa.Extract.Codec` (`decodeJsonChars_encodeJsonChars`,
    `decodeArgsChars_encodeArgsChars`).
 2. Standalone zero-import Lean emission in `Feijoa.Extract.EmitLean`
@@ -99,6 +99,14 @@ def natFoldLoop {α : Type} (s : Nat → α → α) : Nat → Nat → α → α
 /-- Structural natural-number recursion combinator for `CoreIR` & emitted Lean code. -/
 def natFoldHost {α : Type} (z : α) (s : Nat → α → α) (n : Nat) : α :=
   natFoldLoop s n 0 z
+
+/-- `natFoldHost` for a fold whose value is a function: start at `n` and go down, calling the recursive
+    result only where the step calls it. `natFoldHost` starts at `0` and has to build all `n` functions,
+    one inside the other, before the first call. This one holds one at a time when each step ends with
+    the recursive call, and stops as soon as a step does not make it. -/
+@[specialize] def natFoldFunHost {α β : Type} (z : α → β) (s : Nat → (α → β) → α → β) : Nat → α → β
+  | 0, a => z a
+  | k + 1, a => s k (natFoldFunHost z s k) a
 
 /-- Tail-recursive list suffix reversal (`O(n)` time, `O(1)` stack in compiled C). -/
 def revSuffixes {α : Type} : List α → List (α × List α) → List (α × List α)

@@ -69,7 +69,7 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool := 
               | some es => do
                   let res ← lowerTm liftBool fuel S [entry] .nil body (some A')
                   let ir ← expectIR es.toIRTy res
-                  .ok { sig := es, shape := sh, ir := ir.optCase }
+                  .ok { sig := es, shape := sh, ir := ir.optCase.optNat }
 
 /-- Top-level Stage 1 extractor (strict mode, `liftBool = false`). -/
 def extractToIR (fuel : Nat) (S : Sig) (entry : DeclId) : Except ExtractErr ExtractedProg :=

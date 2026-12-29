@@ -186,6 +186,12 @@ Antonius J. C. Hurkens. *A simplification of Girard's paradox.* TLCA 1995, LNCS,
 
 Hurkens simplifies Girard's paradox. Feijoa's [negative tests](../FeijoaTests/Negative.lean) check that the kernel rejects a universe typed by itself and dependent products assigned too low a universe level; they do not encode the paradox itself.
 
+### Krebbers and Spitters 2013
+
+Robbert Krebbers and Bas Spitters. *Type Classes for Efficient Exact Real Arithmetic in Coq.* Logical Methods in Computer Science 9(1:01), pp. 1–27, 2013. [doi:10.2168/LMCS-9(1:01)2013](https://doi.org/10.2168/LMCS-9%281:01%292013) · [arXiv:1106.3448](https://arxiv.org/abs/1106.3448)
+
+Exact real numbers in Coq over an interface for the rationals underneath, whose fast implementations made the basic operations 100 times faster than an earlier library's. A comparison for the [arithmetic of extracted programs](design/extraction.md#folds-over-nat-568). Read: the abstract, in arXiv version 3. Stored copy: `sha256:8b63d3112aab03642d5c514ae5147efc7f904f0fab511ccc40a5ab22873ccd85`.
+
 ### Booij 2021
 
 Auke B. Booij. *Extensional Constructive Real Analysis via Locators.* Mathematical Structures in Computer Science 31, pp. 64–88, 2021. [doi:10.1017/S0960129520000171](https://doi.org/10.1017/S0960129520000171) · [arXiv:1805.06781](https://arxiv.org/abs/1805.06781)
@@ -485,6 +491,30 @@ The compiler evaluates types with the elaborator's evaluator (`Meta.whnfD` and `
 The Rocq development team. The extraction plugin of Rocq 9.1.1, `plugins/extraction/extraction.ml`, with `pretyping/reductionops.ml` and `kernel/conversion.ml`. [Source pages](https://ocaml.org/p/rocq-runtime/9.1.1/doc/index.html)
 
 Extraction evaluates types with `Reductionops`, the elaborator's evaluator, and the kernel has its own, `CClosure` ([ADR-30](decisions/adr-30-one-evaluator.md)). Read: the imports of the three files and their calls to an evaluator. Stored copies: `sha256:372fdc479de4459ffb20f3445f03781a7f4e98dc580735a76ed25e32412fcc19`, `sha256:f5ee7a3e886aed3f6480fbaacd96fcca27b5ad8e86d2883d28f647289deb1a07` and `sha256:8070a57fe05096e9ca306d0710ac74d8829d6c3af20b800c1246deb5810067ef`.
+
+### Rocq extraction of nat
+
+The Rocq development team. `ExtrOcamlNatInt.v` of the Rocq standard library 9.1.0. [Source](https://github.com/rocq-prover/stdlib/blob/V9.1.0/theories/extraction/ExtrOcamlNatInt.v)
+
+Maps `nat` to OCaml's `int`, with uncertified replacements for named functions, and says that the mapping alone does not change the complexity of a function: the first of the ways that Feijoa's [folds over `Nat`](design/extraction.md#folds-over-nat-568) are compared with. Read: the file. Stored copy: `sha256:5f732282e25788f8786ae811980fcea4dbf964b60d217ba7b2f464eb97ecccaa`.
+
+### Lean 4 natural numbers
+
+The Lean developers. The type `Nat` of Lean 4.36.0, in `Init/Prelude.lean`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Init/Prelude.lean)
+
+The kernel and the compiler treat `Nat` specially and use binary numbers for it, and an attribute on each arithmetic function names the C function that replaces it ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the comment on `Nat` and the attributes on its functions. Stored copy: `sha256:4e328f8f9ab8c511907489e361c418d0d0ea31759d33863f166536c4f827133e`.
+
+### Agda built-in naturals
+
+The Agda team. *Built-ins,* in the user manual of Agda 2.8.0. [Source](https://github.com/agda/agda/blob/v2.8.0/doc/user-manual/language/built-ins.lagda.rst)
+
+A pragma binds a user's definition to a primitive such as `NATPLUS`, and the primitive computes on closed terms ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the section on natural numbers. Stored copy: `sha256:9a248fdfdb3160e9fc05a50bfd6ef03bbdcc0000c0d432163e5918b6472036f5`.
+
+### Idris 2 naturals
+
+The Idris developers. *Builtins,* in the documentation of Idris 2 0.8.0, and `Compiler/Opts/Constructor.idr` of the compiler. [Documentation source](https://github.com/idris-lang/Idris2/blob/v0.8.0/docs/source/reference/builtins.rst) · [Compiler source](https://github.com/idris-lang/Idris2/blob/v0.8.0/src/Compiler/Opts/Constructor.idr)
+
+Types of the shape of the natural numbers become integers, conversions are recognized by the shape of their definition, and five arithmetic functions are replaced by name ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the documentation page and the list `natHack`. Stored copies: `sha256:413f297e47db7e0812580752a0467d4d6054c6038cb080c6fbe7cc0be9c05613` and `sha256:542fc5a337fa63fd595c2ec80de2e715e5e20b985c2e6c0a5f37cc7270ddeb02`.
 
 ### McTT
 
