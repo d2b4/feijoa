@@ -7,7 +7,7 @@ Pull requests here and in Danblick land under a protocol: two reviewers must bot
 The rules as written on 2026-12-28 had two problems ([Failures.fj](Failures.fj)):
 
 1. **They could deadlock.** Take three pull requests that all conflict, of which 2 depends on 1. Number 0 lands. The author of 2 brings in `main` first, so the author of 1 must let 2 land first. But 2 may not land before 1 (`deadlock_2026_12_28`).
-2. **They could cost a quadratic number of reviews.** Take ten pull requests, where each of the first five conflicts with each of the last five. Land the first five one at a time, and each landing sends the last five back for two reviews each. That makes 70 reviews (`reviews_of_ten`). The merge instructions counted 38 for ten, where all ten conflict.
+2. **They could cost a quadratic number of reviews.** Take ten pull requests, where each of the first five conflicts with each of the last five. Land the first five one at a time, and each landing sends the last five back for two reviews each. That makes 70 reviews (`reviews_of_ten`). The merge instructions count 38 for ten, where all ten conflict.
 
 Two changes repair them, and the merge instructions have both since 2026-12-29:
 
@@ -40,7 +40,8 @@ With both, [Protocol.fj](Protocol.fj) proves:
 
 - **Approvals that carry over.** An author who brings in `main` may keep the approvals or lose them. The model does not say which, so the theorems hold for every answer of the script that decides it.
 - **Landing.** Each landing may put any of the open pull requests that conflict with it in conflict with `main`, and no others.
-- **Asking again.** After a refusal, the author's fix and the request for new reviews are two events. Since [Danblick pull request 80](https://github.com/d2b4/danblick/pull/80) the label `review requested` stays on after a refusal, and a new commit or an answer is the request. So the second event stands for that commit or answer, and `without_the_label` is about an author who never adds the label.
+- **Asking for reviews.** Adding the label `review requested` is an event of its own, at the start and after an optional update, which takes the label off. After a refusal the label stays on, as the merge instructions say since [Danblick pull request 80](https://github.com/d2b4/danblick/pull/80), so the reviewers can look again as soon as the author has pushed a fix or answered. `without_the_label` is about an author who never adds the label.
+- **Answering a refusal.** The model lets the author respond as soon as one reviewer has refused. Since [Danblick pull request 82](https://github.com/d2b4/danblick/pull/82) the instructions have the author first wait for the other review, for up to 60 minutes. That only delays an event, and the theorems do not depend on when the author responds.
 - **Letting another land first.** The instructions of 2026-12-28 said this of a pull request that "is waiting for a review of its own conflict". The model takes it to last until that pull request lands. Read to the letter, the wait ends with the approval. Then the deadlock turns into a second merge of `main`, which those instructions also forbade.
 - **An absent author.** Any working author may merge an approved pull request, as step 4 of the instructions allows. That is why nobody waits for an author who stops during their turn.
 
@@ -66,4 +67,4 @@ for f in Protocol Failures; do .bazel/bin/bin/feijoa check --root lib examples/r
 
 **Sources.** The rules for *leads to* are UNITY's, from [Ruíz Barradas and Bert](../../docs/bibliography.md#ruíz-barradas-and-bert-2005), and weak fairness is from [van Glabbeek and Höfner](../../docs/bibliography.md#van-glabbeek-and-höfner-2019). On 2026-12-28 we searched the web for formal models of merge queues and of code review. The results named two merge queues modelled in TLA+: Mergify's ["How We Formally Verified Our Merge Queue with TLA+ (and Found Bugs That Tests Missed)"](https://mergify.com/blog/how-we-formally-verified-our-merge-queue-with-tla-plus) and Aviator's ["Modeling a merge queue with TLA+"](https://www.aviator.co/blog/merge-queue-tla/). We could not open either page, so we know them only from the search summaries. We found no model of reviews that expire.
 
-**What would change it.** A new version of the merge instructions needs a new look at the rules here, and nothing checks that the two agree. They were last compared on 2026-12-29, with the version of pull request 88.
+**What would change it.** A new version of the merge instructions needs a new look at the rules here, and nothing checks that the two agree. They were last compared on 2026-12-29, with the version of Danblick pull request 82, which landed after 88.
