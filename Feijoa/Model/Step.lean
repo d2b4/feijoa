@@ -14,7 +14,7 @@ Defines:
    plus `split`, `fhcom`, `com` across all 10 type formers including `comGlueReduct`
    and `comUReduct`, `cGlue`, `glueTm`, `unglue`, `El`, `lift`, and `Glue` face rules).
 3. Mutual determinism (`step_det`, `tyStep_det`), confluence (`steps_det_nf`,
-   `tySteps_det_nf`), signature monotonicity, evaluation-context congruences, and
+   `tySteps_det_nf`), evaluation-context congruences, and
    open-dimension canonical natural evaluation `EvalNatK`.
 
 All proofs stay strictly within `[propext, Quot.sound]`.
@@ -1453,7 +1453,7 @@ theorem tySteps_nf_eq {S : Sig} {d : Nat} {V W : Ty d 0}
   | refl => rfl
   | head hs _ => exact False.elim (hnf _ hs)
 
-/-! ## 4. Signature Monotonicity & Multi-Step Evaluation-Context Congruences -/
+/-! ## 4. Multi-Step Evaluation-Context Congruences -/
 
 theorem steps_emptyRec {S : Sig} {d : Nat} {C : Ty d 1} {t t' : Tm d 0}
     (h : Steps S t t') : Steps S (.emptyRec C t) (.emptyRec C t') := by

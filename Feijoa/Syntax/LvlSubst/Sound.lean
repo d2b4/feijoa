@@ -7,11 +7,7 @@ public import Feijoa.Syntax.LvlSubst.Defs
 
 namespace Feijoa.Syntax
 
-/-! ## Algebraic Laws (`lmap_id`, `lmap_comp`, Commutation with `dsubst`/`tren`/`tsubst`) -/
-
-private theorem list_map_lmap_id : ∀ ls : List Lvl, ls.map (Lvl.lmap .lvar) = ls
-  | [] => rfl
-  | l :: ls => by simp only [List.map, Lvl.lmap_id, list_map_lmap_id ls]
+/-! ## Algebraic Laws (`lmap_comp`, Commutation with `dsubst`/`tren`/`tsubst`) -/
 
 private theorem list_map_lmap_comp (g f : Nat → Lvl) :
     ∀ ls : List Lvl, (ls.map (Lvl.lmap f)).map (Lvl.lmap g) = ls.map (Lvl.lmap (fun i => (f i).lmap g))

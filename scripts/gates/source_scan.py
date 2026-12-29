@@ -176,7 +176,6 @@ for p in sorted(pathlib.Path("Feijoa").rglob("*.lean")):
 
 # Layer DAG contract (docs/organization.md): allowed imported layers per owning layer.
 ALLOWED_LAYER_IMPORTS = {
-    "Cubical":  {"Cubical"},
     "Syntax":   {"Syntax"},
     "Rules":    {"Syntax", "Rules"},
     "Kernel":   {"Syntax", "Rules", "Kernel"},

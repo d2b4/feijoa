@@ -33,7 +33,7 @@ The third row was found from the dependencies that [`Dump.lean`](../experiments/
 | `Feijoa/Cost/` | 1,432 | [ADR-25](../decisions/adr-25-retire-monadtick.md) records the owner's decision that the proofs about the size of the elaborator's output stay |
 | The theorems about `ElabIR` | about 3,100 | Their subject is still there. The [guidelines](../statement-review-guidelines.md#theorems-about-feijoa-itself) call the removal of such a theorem a weakening, and it would not pass their test: the theorems are neither false nor in the way. |
 | `LSP/CompleteWarm.lean` | | Left unpinned on purpose |
-| Theorems that nothing uses but that say something useful, such as `adequacy_unit` and `inferType_complete` | | They are short, and they record a fact |
+| Theorems that nothing uses but that say something useful, such as `adequacy_unit` and `inferType_complete` | | They are short, and they say something about a whole judgment or a whole check: which values a type has, or that the checker finds every type that the rules of inference give. A fact about one inner function went if nothing used it, such as `whnfTyOk_det` or `lvlsMatch_true_iff`. This line is a judgment, and Git keeps what went. |
 
 <a id="suspensions-as-pushouts"></a>
 
@@ -49,10 +49,12 @@ def Sus.{u} (A : U u) : U u := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)
 | --- | --- |
 | `examples/surface/Suspension.fj`, 37 declarations | all accepted. `coeSuspNegMerid` needed a longer proof, because it used the equation that a pushout has only up to a path. `match` does not cover pushouts, so the file uses `pushoutRec`. |
 | `examples/surface/Hopf.fj`, 22 declarations, including `surfMerid_ne_refl` | all accepted after renaming only |
-| Time to check | `Suspension.fj` 0.09 s against 0.03 s, `Hopf.fj` 0.22 s against 0.17 s, one run each |
-| Coercing along a meridian 0 to 8 times in a row, down to a `Bool` | the right answer each time. Eight coercions took about 0.40 s against 0.02 s. |
+| Time to check, rewritten against original | `Suspension.fj` 0.035 s against 0.031 s, `Hopf.fj` 0.149 s against 0.134 s |
+| Coercing along a meridian 0 to 8 times in a row, down to a `Bool` | the right answer each time. Eight coercions along a line that computes (`g` in the stored script) took 0.41 s against 0.03 s, and along a constant line (`c`) 0.29 s against 0.02 s. |
 
-**Decided:** files in `lib/` define a suspension this way. Quince does the same (`theories/Hierarchy/Suspension.v`), so its statements carry over, and such files need no change if the built-in type goes.
+Each time is the median of 20 runs of `feijoa check --root lib <file>`, original and rewritten in turn, after one run that is not counted. An earlier version of this page gave one run each and showed a threefold difference for `Suspension.fj`, which was noise.
+
+**Decided:** files in `lib/` define a suspension this way. Quince does the same (`theories/Hierarchy/Suspension.v`), so its statements carry over, and such files need no change if the built-in type goes. The [conventions of `lib/`](../../lib/README.md#layout-and-names) say so.
 
 **Not decided:** whether to remove the built-in type. That changes which types are built in, which only the owner decides. In `Feijoa/` and `Main.lean`, 2,763 lines name it, and three theorems of the model are about it: `susp_empty_north_ne_south`, `susp_s1_surf_ne_refl` and `susp_s1_surf_refl_path_empty`. They would have to be proved again for pushouts, or go.
 
