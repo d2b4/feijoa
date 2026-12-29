@@ -1,0 +1,257 @@
+-- Ported from Quince: theories/Numbers/QPos.v at b351c18
+-- Upstream source: Coq-HoTT HoTT.Classes.theory.rationals (`Q+` and its lemmas), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The positive rationals `Qpos`, the index set of closeness in a premetric space: a positive
+-- rational is determined by its value, so `Qpos` is a set; sums, products, halves, thirds and
+-- quotients of positive rationals are positive, as are the difference of `q < r` and the minimum
+-- and maximum of two; any two positive rationals have a common positive part; and `1 / (n + 1)`
+-- is below any positive rational for some `n`.
+--
+-- `Qed` and an `Example` are `theorem`; a `Definition` or `Instance` with a term body is `def`.
+-- `d.1` and `d.2` are `fst d` and `snd d`, `x / y` is `mult_Q x (inv_Q y)`, `merely` is `Trunc`,
+-- and `of_nat` into `Q` is `of_nat.{0} plus_Q zero_Q one_Q`. `cring_paths`, `cfield_paths` and
+-- `linarith` are Feijoa's `ring` and `linarith`. The rational arithmetic of four proofs is a lemma
+-- of its own (`Q_split2`, `Q_split3`, `Q_half_lt`, `Q_recip_succ_lt`), which keeps the hypotheses
+-- that `linarith` searches few.
+
+module Numbers.QPos
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.Integers
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+import Hierarchy.LinarithTactic
+import Numbers.Int
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.RationalsArchimedean
+
+-- ============================================================================
+-- 1. The positive rationals, and paths between them
+-- ============================================================================
+
+def Qpos : U 0 := Sigma (e : Q) * lt_Q zero_Q e
+
+-- A positive rational is determined by its value.
+def path_qpos {d e : Qpos} (p : fst d = fst e) : d = e :=
+  @path_sigma_hprop.{0, 0} Q (fun x => lt_Q zero_Q x) (fun x => ishprop_lt_Q zero_Q x) d e p
+
+def ishset_qpos : isSet.{0} Qpos :=
+  @isSetSigmaProp.{0, 0} Q (fun x => lt_Q zero_Q x) ishset_Q (fun x => ishprop_lt_Q zero_Q x)
+
+-- ============================================================================
+-- 2. Sums, products and their laws
+-- ============================================================================
+
+def qpos_plus (d e : Qpos) : Qpos :=
+  (plus_Q (fst d) (fst e),
+   plus_pos_nonneg.{0, 0, 0} isstrictorderedring_Q (fst d) (fst e) (snd d)
+     (strict_ordered_ring_lt_le.{0, 0, 0} isstrictorderedring_Q zero_Q (fst e) (snd e)))
+
+theorem qpos_plus_Q :
+    Q_eqb
+      (fst (qpos_plus (frac (int_of_nat 1) (int_of_nat 2) tt, <i> true)
+                      (frac (int_of_nat 1) (int_of_nat 3) tt, <i> true)))
+      (plus_Q (frac (int_of_nat 1) (int_of_nat 2) tt) (frac (int_of_nat 1) (int_of_nat 3) tt)) =
+      true :=
+  <i> true
+
+def qpos_one : Qpos := (one_Q, isstrictorderedring_Q.strict_ordered_ring_zero_lt_one)
+
+def qpos_mult (d e : Qpos) : Qpos :=
+  (mult_Q (fst d) (fst e),
+   strict_ordered_ring_mult_pos.{0, 0, 0} isstrictorderedring_Q (fst d) (fst e) (snd d) (snd e))
+
+theorem qpos_mult_Q :
+    Q_eqb
+      (fst (qpos_mult (frac (int_of_nat 1) (int_of_nat 2) tt, <i> true)
+                      (frac (int_of_nat 2) (int_of_nat 3) tt, <i> true)))
+      (frac (int_of_nat 1) (int_of_nat 3) tt) = true :=
+  <i> true
+
+theorem qpos_plus_comm (d e : Qpos) : qpos_plus d e = qpos_plus e d :=
+  @path_qpos (qpos_plus d e) (qpos_plus e d) (Q_plus_comm (fst d) (fst e))
+
+theorem qpos_plus_assoc (c d e : Qpos) :
+    qpos_plus c (qpos_plus d e) = qpos_plus (qpos_plus c d) e :=
+  @path_qpos (qpos_plus c (qpos_plus d e)) (qpos_plus (qpos_plus c d) e)
+    (Q_plus_assoc (fst c) (fst d) (fst e))
+
+-- ============================================================================
+-- 3. Halves, thirds and quotients
+-- ============================================================================
+
+def Q_three : Q := plus_Q (plus_Q one_Q one_Q) one_Q
+
+theorem Q_three_pos : lt_Q zero_Q Q_three := <i> true
+
+def qpos_half (e : Qpos) : Qpos :=
+  (mult_Q (fst e) (inv_Q Q_two),
+   strict_ordered_ring_mult_pos.{0, 0, 0} isstrictorderedring_Q (fst e) (inv_Q Q_two)
+     (snd e) Q_half_pos)
+
+def qpos_third (e : Qpos) : Qpos :=
+  (mult_Q (fst e) (inv_Q Q_three),
+   strict_ordered_ring_mult_pos.{0, 0, 0} isstrictorderedring_Q (fst e) (inv_Q Q_three)
+     (snd e) (Q_inv_pos Q_three Q_three_pos))
+
+theorem qpos_half_Q :
+    Q_eqb (fst (qpos_half (frac (int_of_nat 1) (int_of_nat 2) tt, <i> true)))
+      (frac (int_of_nat 1) (int_of_nat 4) tt) = true :=
+  <i> true
+
+theorem qpos_third_Q :
+    Q_eqb (fst (qpos_third (frac (int_of_nat 1) (int_of_nat 2) tt, <i> true)))
+      (frac (int_of_nat 1) (int_of_nat 6) tt) = true :=
+  <i> true
+
+theorem Q_split2 (x : Q) :
+    x = plus_Q (mult_Q x (inv_Q Q_two)) (mult_Q x (inv_Q Q_two)) :=
+  let e : x =
+      plus_Q (mult_Q x (inv_Q (plus_Q one_Q one_Q))) (mult_Q x (inv_Q (plus_Q one_Q one_Q))) :=
+    by { linarith isorderedfield_Q } in
+  e
+
+theorem qpos_split2 (e : Qpos) : e = qpos_plus (qpos_half e) (qpos_half e) :=
+  @path_qpos e (qpos_plus (qpos_half e) (qpos_half e)) (Q_split2 (fst e))
+
+theorem Q_split3 (x : Q) :
+    x = plus_Q (plus_Q (mult_Q x (inv_Q Q_three)) (mult_Q x (inv_Q Q_three)))
+          (mult_Q x (inv_Q Q_three)) :=
+  let e : x =
+      plus_Q
+        (plus_Q (mult_Q x (inv_Q (plus_Q (plus_Q one_Q one_Q) one_Q)))
+          (mult_Q x (inv_Q (plus_Q (plus_Q one_Q one_Q) one_Q))))
+        (mult_Q x (inv_Q (plus_Q (plus_Q one_Q one_Q) one_Q))) :=
+    by { linarith isorderedfield_Q } in
+  e
+
+theorem qpos_split3 (e : Qpos) :
+    e = qpos_plus (qpos_plus (qpos_third e) (qpos_third e)) (qpos_third e) :=
+  @path_qpos e (qpos_plus (qpos_plus (qpos_third e) (qpos_third e)) (qpos_third e))
+    (Q_split3 (fst e))
+
+-- The quotient `e / l`, with `l (e / l) = e`.
+def qpos_div (e l : Qpos) : Qpos :=
+  (mult_Q (fst e) (inv_Q (fst l)),
+   strict_ordered_ring_mult_pos.{0, 0, 0} isstrictorderedring_Q (fst e) (inv_Q (fst l))
+     (snd e) (Q_inv_pos (fst l) (snd l)))
+
+theorem qpos_div_Q :
+    Q_eqb
+      (fst (qpos_div (frac (int_of_nat 1) (int_of_nat 2) tt, <i> true)
+                     (frac (int_of_nat 2) (int_of_nat 3) tt, <i> true)))
+      (frac (int_of_nat 3) (int_of_nat 4) tt) = true :=
+  <i> true
+
+theorem qpos_mult_div (l e : Qpos) : qpos_mult l (qpos_div e l) = e :=
+  let h := Q_pos_ne_zero (fst l) (snd l) in
+  let p : mult_Q (fst l) (mult_Q (fst e) (inv_Q (fst l))) = fst e :=
+    by { ring isdecfield_Q, h } in
+  @path_qpos (qpos_mult l (qpos_div e l)) e p
+
+-- ============================================================================
+-- 4. Differences, minima, maxima and common parts
+-- ============================================================================
+
+def qpos_diff (q r : Q) (p : lt_Q q r) : Qpos :=
+  (plus_Q r (neg_Q q), sub_pos_of_lt.{0, 0, 0} isstrictorderedring_Q q r p)
+
+theorem qpos_diff_pr (q r : Q) (p : lt_Q q r) : r = plus_Q q (fst (qpos_diff q r p)) :=
+  let e : r = plus_Q q (plus_Q r (neg_Q q)) := by { ring iscommutativering_Q } in
+  e
+
+theorem qpos_diff_Q :
+    Q_eqb
+      (fst (qpos_diff (frac (int_of_nat 1) (int_of_nat 3) tt)
+                      (frac (int_of_nat 1) (int_of_nat 2) tt) (<i> true)))
+      (frac (int_of_nat 1) (int_of_nat 6) tt) = true :=
+  <i> true
+
+def qpos_min (d e : Qpos) : Qpos :=
+  (Q_min (fst d) (fst e), Q_lt_min zero_Q (fst d) (fst e) (snd d) (snd e))
+
+-- In Quince `Q_min` decides by an opaque comparison, so its value is an inequality.
+theorem qpos_min_le (d e : Qpos) : le_Q (fst (qpos_min d e)) (fst d) :=
+  Q_min_le_l (fst d) (fst e)
+
+def qpos_max (d e : Qpos) : Qpos :=
+  (Q_max (fst d) (fst e),
+   Q_lt_le_trans zero_Q (fst d) (Q_max (fst d) (fst e)) (snd d) (Q_le_max_l (fst d) (fst e)))
+
+theorem qpos_max_ge (d e : Qpos) : le_Q (fst e) (fst (qpos_max d e)) :=
+  Q_le_max_r (fst d) (fst e)
+
+theorem Q_half_lt (x : Q) (h : lt_Q zero_Q x) : lt_Q (mult_Q x (inv_Q Q_two)) x :=
+  let e : lt_Q (mult_Q x (inv_Q (plus_Q one_Q one_Q))) x := by { linarith isorderedfield_Q } in
+  e
+
+-- Any two positive rationals are a common positive part plus a positive rest.
+theorem qpos_lt_min (a b : Qpos) :
+    Sigma (c : Qpos) * Sigma (ca : Qpos) * Sigma (cb : Qpos) *
+      ((a = qpos_plus c ca) * (b = qpos_plus c cb)) :=
+  let c := qpos_half (qpos_min a b) in
+  let pc := Q_half_lt (Q_min (fst a) (fst b)) (snd (qpos_min a b)) in
+  let pa : lt_Q (fst c) (fst a) :=
+    Q_lt_le_trans (fst c) (Q_min (fst a) (fst b)) (fst a) pc (Q_min_le_l (fst a) (fst b)) in
+  let pb : lt_Q (fst c) (fst b) :=
+    Q_lt_le_trans (fst c) (Q_min (fst a) (fst b)) (fst b) pc (Q_min_le_r (fst a) (fst b)) in
+  let ca := qpos_diff (fst c) (fst a) pa in
+  let cb := qpos_diff (fst c) (fst b) pb in
+  (c, (ca, (cb,
+    (@path_qpos a (qpos_plus c ca) (qpos_diff_pr (fst c) (fst a) pa),
+     @path_qpos b (qpos_plus c cb) (qpos_diff_pr (fst c) (fst b) pb)))))
+
+-- ============================================================================
+-- 5. Reciprocals of successors
+-- ============================================================================
+
+-- `1 / (n + 1)`.
+def qpos_recip_succ (n : Nat) : Qpos :=
+  qpos_div qpos_one
+    (of_nat.{0} plus_Q zero_Q one_Q (succ n), of_nat_pos.{0, 0, 0} isstrictorderedring_Q n)
+
+theorem qpos_recip_succ_two :
+    Q_eqb (fst (qpos_recip_succ 2)) (frac (int_of_nat 1) (int_of_nat 3) tt) = true :=
+  <i> true
+
+-- With `m` for `of_nat m` and `d` for `1 / (m + 1)`: from `(1 + m) d = 1` and `1 < m e`,
+-- `e <= d` is impossible.
+theorem Q_recip_succ_lt (m d e : Q) (hm : lt_Q zero_Q (plus_Q one_Q m)) (pe : lt_Q zero_Q e)
+    (h : mult_Q (plus_Q one_Q m) d = one_Q) (hme : lt_Q one_Q (mult_Q m e)) : lt_Q d e :=
+  match Q_le_lt_dec e d with
+  | inl g =>
+      let k : le_Q (mult_Q (plus_Q one_Q m) e) (mult_Q (plus_Q one_Q m) d) :=
+        Q_mult_le_l (plus_Q one_Q m) e d (Q_lt_le zero_Q (plus_Q one_Q m) hm) g in
+      by { linarith isorderedfield_Q }
+  | inr l => l
+  end
+
+-- If `1 < m e`, then `1 / (m + 1) < e`.
+theorem qpos_recip_succ_lt (e : Q) (pe : lt_Q zero_Q e) :
+    Trunc (Sigma (n : Nat) * lt_Q (fst (qpos_recip_succ n)) e) :=
+  truncRecProp.{0, 0} isPropTrunc.{0}
+    (fun (r : Sigma (m : Nat) * lt_Q one_Q (mult_Q (of_nat.{0} plus_Q zero_Q one_Q m) e)) =>
+      let m := fst r in
+      let q : Q := of_nat.{0} plus_Q zero_Q one_Q m in
+      let hq := of_nat_pos.{0, 0, 0} isstrictorderedring_Q m in
+      inTrunc
+        (m,
+         Q_recip_succ_lt q (fst (qpos_recip_succ m)) e hq pe
+           (ap (fun (w : Qpos) => fst w) (qpos_mult_div (plus_Q one_Q q, hq) qpos_one)) (snd r)))
+    (Q_archimedean_scaled one_Q e pe)
