@@ -306,25 +306,12 @@ private def f3ExtractSig : Sig :=
 #guard Feijoa.Extract.isRefutable0 (.ceq .zero .zero) = false
 #guard Feijoa.Extract.isRefutable0 (.call (.ceq (.var 0) (.var 0))) = false
 
--- Issue #503: `extLiveTube` drops the tube of a composition only when its face cannot hold. A face
--- that holds for some value of a dimension keeps its tube.
+-- Issue #503: the `Glue` rule leaves out the tube of a composition only when its face cannot hold. A
+-- face that holds for some value of a dimension keeps its tube.
 #guard ([.cbot, .cand (.ceq (.var 0) .zero) (.ceq (.var 0) .one), .call (.ceq (.var 0) .zero)]
-  : List (Cof 1)).all fun φ => Feijoa.Extract.extLiveTube φ (n := 0) .tt == Feijoa.Extract.droppedTube
+  : List (Cof 1)).all fun φ => Feijoa.Kernel.liveTube [] φ (n := 0) .tt == .abort
 #guard ([.ctop, .ceq (.var 0) .zero, .cor .cbot (.ceq (.var 0) .one)]
-  : List (Cof 1)).all fun φ => Feijoa.Extract.extLiveTube φ (n := 0) .tt == .tt
--- The reducer compares the two equivalences of `unglue` and `glueTm` only when neither has a dropped
--- tube. `whole` finds a dropped tube at any depth, in terms and in types. An `abort` from the source, alone
--- or in one branch of a split, is not a dropped tube.
-#guard ([.pair .tt Feijoa.Extract.droppedTube, .lam (.el Feijoa.Extract.droppedTube) .tt,
-  .com .bool .zero .one .cbot Feijoa.Extract.droppedTube .true] : List (Tm 0 0)).all (!·.whole)
-#guard ([.abort, .com .bool .zero .one .cbot .abort .true, .split .ctop .tt .cbot .abort]
-  : List (Tm 0 0)).all (·.whole)
-#guard (Feijoa.Extract.extWhnfTm 5 f3ExtractSig (.unglue .cbot Feijoa.Extract.droppedTube .bool
-    (.glueTm .cbot .bool Feijoa.Extract.droppedTube .bool .tt .true) : Tm 0 0)) ==
-  some (.unglue .cbot Feijoa.Extract.droppedTube .bool
-    (.glueTm .cbot .bool Feijoa.Extract.droppedTube .bool .tt .true))
-#guard Feijoa.Extract.extWhnfTm 5 f3ExtractSig (.unglue .cbot .tt .bool
-    (.glueTm .cbot .bool .tt .bool .tt .true) : Tm 0 0) == some .true
+  : List (Cof 1)).all fun φ => Feijoa.Kernel.liveTube [] φ (n := 0) .tt == .tt
 
 -- Issue #124: `extCofSatIdBool` compares dimensions
 -- with the flat `Dim.beq`, which agrees with `decide` on every pair, and short-circuits `∨`/`∧`.

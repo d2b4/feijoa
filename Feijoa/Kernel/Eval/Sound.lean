@@ -414,7 +414,7 @@ private theorem whnf_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d
 
 /-- Replacing an unreachable tube by `abort` (`liveTube`) keeps the composition's premises and
     its value (issue #493). -/
-private theorem com_liveTube {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem com_liveTube {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {u : Tm (d + 1) n} {b : Tm d n}
     (hA : TyWf S Φ.dshift Γ.dshift A)
     (hu : HasType S (φ.dshift :: Φ.dshift) Γ.dshift u A)

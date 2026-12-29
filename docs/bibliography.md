@@ -448,7 +448,7 @@ The compiler and the conversion checker call the same evaluator, `Agda.TypeCheck
 
 The Lean developers. The compiler of Lean 4.36.0, `Lean.Compiler.LCNF`, with `Lean.Environment`. [Source](https://github.com/leanprover/lean4/tree/v4.36.0/src/Lean/Compiler/LCNF)
 
-The compiler evaluates types with the elaborator's `Meta.whnf`, and the kernel has its own evaluator ([ADR-30](decisions/adr-30-one-evaluator.md)). Read: the calls to an evaluator in `ToLCNF.lean` and `Types.lean`, and the comments on the kernel's interface in `Environment.lean`. Stored copies: `sha256:361561e3430c1cff09ea14b089ec2bf6007c29ea0c1d3fc247d12c8853f4a96e`, `sha256:66faec7a6974d2ab29b302a06ceed44d5af1c40f009ac700a088eec6c1f8d0ae` and `sha256:e7b97a029388b84c3f69c58e8df9e30064415e34a863781e1843e8c6c15e0e8f`.
+The compiler evaluates types with the elaborator's evaluator (`Meta.whnfD` and `Meta.whnf`), and the kernel has its own evaluator ([ADR-30](decisions/adr-30-one-evaluator.md)). Read: the calls to an evaluator in `ToLCNF.lean` and `Types.lean`, and the comments on the kernel's interface in `Environment.lean`. Stored copies: `sha256:361561e3430c1cff09ea14b089ec2bf6007c29ea0c1d3fc247d12c8853f4a96e`, `sha256:66faec7a6974d2ab29b302a06ceed44d5af1c40f009ac700a088eec6c1f8d0ae` and `sha256:e7b97a029388b84c3f69c58e8df9e30064415e34a863781e1843e8c6c15e0e8f`.
 
 ### Rocq extraction
 

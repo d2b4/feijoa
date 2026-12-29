@@ -88,7 +88,7 @@ The second and third together are the core claim: accepted files follow the rule
 
 ## Why a type former costs so much
 
-The reduction behaviour of the theory is written four times: as rules (`Rules/Judgments.lean`), in the kernel's reducer (`Kernel/Eval`), in the extraction reducer (`Extract/Reduce`), and in the model's step relation (`Model/Step.lean`). Substitution has its two versions on top of that. Each version is an independent object that proofs compare with another.
+The reduction behaviour of the theory is written three times: as rules (`Rules/Judgments.lean`), in the kernel's evaluator (`Kernel/Eval`), which the extractor uses too, and in the model's step relation (`Model/Step.lean`). Substitution has its two versions on top of that. Each version is an independent object that proofs compare with another.
 
 So a type former needs a case in every version and in every induction over terms or rules. The eliminator of suspensions, `suspRec`, is named in 73 files. Deleting a type former shrinks every later change to the kernel, which is worth more than its line count.
 

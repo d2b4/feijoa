@@ -1,6 +1,5 @@
 import Feijoa.Model
 import Feijoa.CLI
-import Feijoa.Bridge.ExtractSim
 
 /-!
 # End-to-End Semantic Extraction Bridge (`Feijoa.Bridge`)
@@ -130,7 +129,7 @@ theorem extractWith_semantic_adequacy {S : Sig} (hAF : AssumptionFree S) (hSig :
           w = hostToObs es.output outHost := by
   obtain ⟨hSigEq, hAll⟩ := extractWith_sound hSig hEntry hExt
   refine ⟨hSigEq, fun xs_host xs_src hRep => ?_⟩
-  obtain ⟨v_src, _, hTmEq, hRepOut⟩ := hAll xs_host xs_src hRep
+  obtain ⟨v_src, hTmEq, hRepOut⟩ := hAll xs_host xs_src hRep
   rw [← dataTyToObs_toTy es.output] at hTmEq
   obtain ⟨v, hEvalApp, hEvalVal⟩ := adequacy_obs_eq hAF hSig (dataTyToObs es.output) hTmEq
   have hValObs := rep_evalObs (S := S) hRepOut

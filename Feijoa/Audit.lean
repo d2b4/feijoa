@@ -1011,12 +1011,7 @@ example :
       Feijoa.Kernel.tyDown0 A = some A0 → A0.dshift = A :=
   @Feijoa.Kernel.dshift_tyDown0
 
--- Issue #124 (row 2): the extraction reducer's closure-free level instantiation and the `unglue`
--- check's structural equality are the declarative operations.
-
-example :
-    ∀ {d n : Nat} (ls : List Feijoa.Syntax.Lvl) (t : Feijoa.Syntax.Tm d n), t.lsubstFast ls = t.lsubst ls :=
-  @Feijoa.Syntax.Tm.lsubstFast_eq
+-- Issue #124 (row 2): the structural equality that the evaluator uses is equality.
 
 example : ∀ {d : Nat} (a b : Feijoa.Syntax.Cof d), a.beqFast b = decide (a = b) :=
   @Feijoa.Syntax.Cof.beqFast_eq
@@ -1310,7 +1305,6 @@ example :
 #print axioms Feijoa.Syntax.Tm.shiftDT_pushoutRec
 #print axioms Feijoa.Syntax.Tm.shiftDT_cPushout
 #print axioms Feijoa.Kernel.dshift_tyDown0
-#print axioms Feijoa.Syntax.Tm.lsubstFast_eq
 #print axioms Feijoa.Syntax.Cof.beqFast_eq
 #print axioms Feijoa.Syntax.Ty.beqFast_eq
 #print axioms Feijoa.Syntax.Tm.beqFast_eq
@@ -1330,8 +1324,7 @@ example :
 
 /-! ### Issue #125: the HIT & cubical reducts off `Fin.cases`
 
-The kernel (`Whnf`, `Conv`) and the extraction reducer build every `com`/`coe`/`quot`/HIT reduct
-and eliminator premise type through `Feijoa.Syntax.FastSubst.Reducts`. Each zero-closure twin equals
+The kernel (`Whnf`, `Conv`) builds every `com`/`coe`/`quot`/HIT reduct and eliminator premise type through `Feijoa.Syntax.FastSubst.Reducts`. Each zero-closure twin equals
 the declarative reduct of `Feijoa.Syntax.Subst`, which stays the specification. -/
 
 section
@@ -2928,8 +2921,6 @@ example :
             (xs_src : Feijoa.Extract.SrcArgs es.inputs),
             Feijoa.Extract.RepArgs xs_src xs_host →
             ∃ (v_src : Feijoa.Syntax.Tm 0 0),
-              Feijoa.Extract.BigEval S es.output
-                (Feijoa.Extract.applyArgs (.const entry []) xs_src) v_src ∧
               Feijoa.Rules.TmEq S [] .nil
                 (Feijoa.Extract.applyArgs (.const entry []) xs_src) v_src es.output.toTy ∧
               Feijoa.Extract.Rep es.output v_src
@@ -2947,8 +2938,6 @@ example :
             (xs_src : Feijoa.Extract.SrcArgs es.inputs),
             Feijoa.Extract.RepArgs xs_src xs_host →
             ∃ (v_src : Feijoa.Syntax.Tm 0 0),
-              Feijoa.Extract.BigEval S es.output
-                (Feijoa.Extract.applyArgs (.const entry []) xs_src) v_src ∧
               Feijoa.Rules.TmEq S [] .nil
                 (Feijoa.Extract.applyArgs (.const entry []) xs_src) v_src es.output.toTy ∧
               Feijoa.Extract.Rep es.output v_src
@@ -3628,45 +3617,6 @@ example :
 #print axioms Feijoa.CLI.resolveImport_ambiguous_iff
 #print axioms Feijoa.CLI.resolveImport_root_order_indep
 #print axioms Feijoa.CLI.resolveImport_fallback_only_when_no_root_offers
-
-/-! ## Extraction-vs-Kernel Weak-Head Simulation Specifications (Issue #15) -/
-
-example :
-    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
-      {t v : Feijoa.Syntax.Tm 0 n},
-      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTm t →
-      Feijoa.Kernel.whnfTm fuel true S [] Γ t = .ok v → Feijoa.Bridge.IsCanonTm v →
-      Feijoa.Extract.extWhnfTm fuel S t = some v :=
-  @Feijoa.Bridge.whnfTm_sim_extWhnfTm
-
-example :
-    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
-      {A B : Feijoa.Syntax.Ty 0 n},
-      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
-      Feijoa.Kernel.whnfTy fuel S [] Γ A = .ok B → Feijoa.Bridge.IsCanonTy B →
-      Feijoa.Extract.extWhnfTy fuel S A = some B :=
-  @Feijoa.Bridge.whnfTy_sim_extWhnfTy
-
-example :
-    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
-      {A B : Feijoa.Syntax.Ty 0 n} {fuel : Nat},
-      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
-      Feijoa.Bridge.KernF2Norm S Γ A B fuel →
-      Feijoa.Extract.extNormTy (fuel + 1) S A = some B ∧ B.isF2Skeleton = true :=
-  @Feijoa.Bridge.kernF2Norm_extNormTy
-
-example :
-    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
-      {A B : Feijoa.Syntax.Ty 0 n},
-      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
-      Feijoa.Kernel.whnfTy fuel S [] Γ A = .ok B → B.isF2Skeleton = true →
-      Feijoa.Extract.extNormTy (fuel + 2) S A = some B :=
-  @Feijoa.Bridge.whnfTy_f2_extNormTy
-
-#print axioms Feijoa.Bridge.whnfTm_sim_extWhnfTm
-#print axioms Feijoa.Bridge.whnfTy_sim_extWhnfTy
-#print axioms Feijoa.Bridge.kernF2Norm_extNormTy
-#print axioms Feijoa.Bridge.whnfTy_f2_extNormTy
 
 /-! ## Literal Evaluator & Conversion Hook Completeness (`M10.0n`, Issue #14) -/
 

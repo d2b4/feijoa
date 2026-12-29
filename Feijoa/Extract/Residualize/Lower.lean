@@ -71,41 +71,22 @@ theorem finishLower_sound {S : Sig} (hSig : SigWf S)
         · simp [heq] at h1
       · simp [hSh] at h1
 
-/-- The result may have the type `C[u']` instead of `C[u]`, if `u'` is `u` with dropped tubes. -/
-theorem LowerSound.retype1 {S : Sig} (hSig : SigWf S) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
-    {ec : ECtx n Γ irΓ} {t u u' : Tm 0 n} {T_true A : Ty 0 n} {C : Ty 0 (n + 1)}
-    {e : Option IRTy} {x : OptIRExpr irΓ e}
-    (hC : TyWf S [] (.snoc Γ A) C) (hu : HasType S [] Γ u A) (hf : TmFills False u u')
-    (h : LowerSound S ec t T_true none ⟨C.tsubst1 u, e, x⟩) :
-    LowerSound S ec t T_true none ⟨C.tsubst1 u', e, x⟩ := by
-  obtain ⟨hIr, hTy, _, hRel⟩ := h
-  have hEq : TyEq S [] Γ (C.tsubst1 u) (C.tsubst1 u') :=
-    .tsubst1_cong hu.ctxWf hC hu (hu.fills_closed hSig hf)
-  refine ⟨?_, hEq.sym.trans hTy, (fun _ h _ => nomatch h), fun γ ρ hρ => ?_⟩
-  · rw [hIr, eraseTyOpt_tsubst1, eraseTyOpt_tsubst1]
-  · have hRel := ExtRelSh.conv (hEq.tsubst .nil hρ.subValid) (hRel γ ρ hρ)
-    rw [eraseShape_tsubst1] at hRel ⊢
-    exact hRel
-
 theorem _root_.Feijoa.Rules.TyEq.dsubst1_closed {S : Sig} {n : Nat} {Γ : Ctx 0 n} {A B : Ty 1 n}
     (h : TyEq S [] Γ.dshift A B) (q : Dim 0) : TyEq S [] Γ (A.dsubst1 q) (B.dsubst1 q) := by
   have h0 := h.dsubst (DSub.single q)
   simp only [Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id] at h0
   exact h0
 
-theorem lowerSound_of_tmRed {S : Sig} (hSig : SigWf S)
+/-- It is enough to lower a term that `t` equals. -/
+theorem lowerSound_of_tmEq {S : Sig} (hSig : SigWf S)
     {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} {ec : ECtx n Γ irΓ}
     {t t' : Tm 0 n} {T_true : Ty 0 n} {exp : Option (Ty 0 n)} {res : LowerRes n irΓ}
-    (ht : HasType S [] Γ t T_true) (hred : TmRed S t t')
-    (hS : LowerSound S ec t' T_true exp res) :
+    (heq : TmEq S [] Γ t t' T_true) (hS : LowerSound S ec t' T_true exp res) :
     LowerSound S ec t T_true exp res := by
   obtain ⟨hIr, hRTy, hRExp, hRRel⟩ := hS
   refine ⟨hIr, hRTy, hRExp, fun γ ρ hρ => ?_⟩
-  have hOrigTy : HasType S [] .nil (t.tsubst γ) (res.ty.tsubst γ) :=
-    (HasType.conv ht hRTy.sym).tsubst .nil hρ.subValid
-  have hStep : CStep S (t.tsubst γ) (t'.tsubst γ) := .red (hred.tsubst γ)
-  obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hOrigTy
-  exact ExtRelSh.expand hSig hOrigTy (.single hStep) hTmEq (hRRel γ ρ hρ)
+  have h := (heq.conv hRTy.sym).tsubst .nil hρ.subValid
+  exact ExtRelSh.expand hSig (h.hasTypes hSig).1 h (hRRel γ ρ hρ)
 
 theorem tyEq_closedShift {S : Sig} {d n : Nat} {Γ : Ctx d n}
     {A B : Ty 0 0} (hΓ : CtxWf S [] Γ) (h : TyEq S [] .nil A B) :

@@ -8,8 +8,8 @@ public import Feijoa.Syntax.FastSubst.Defs
 # Structural equality (`Feijoa.Syntax.TermEq`, issue #124)
 
 `{Lvl,Cof,Ty,Tm}.beqFast` decide syntactic equality of levels, cofibrations, types and terms. The
-extraction reducer's `unglue` check and the kernel's `tyDown0` compare with them in place of the
-derived `DecidableEq` instances, whose `decide` the `Whnf` and `ExtractReduce` cost ratchets forbid.
+kernel's evaluator compares with them, in its `unglue` check and in `tyDown0`, in place of the
+derived `DecidableEq` instances, whose `decide` the cost ratchets forbid.
 
 Each function dispatches on its first argument and then matches the second (a 1-level outer
 dispatch, AGENTS.md preference 8), and it compares a node's constant-time fields (operators,

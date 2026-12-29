@@ -2,6 +2,7 @@ import Feijoa.Rules.CofDec
 import Feijoa.Rules.Inversion
 import Feijoa.Syntax.FastSubst
 import Feijoa.Syntax.LvlSubst
+import Feijoa.Kernel.Eval.Sound
 import Feijoa.Extract.Reduce.Defs
 
 namespace Feijoa.Extract
@@ -105,1848 +106,240 @@ theorem tryUnshiftTyVar0_sound {d n : Nat} {C : Ty d (n + 1)} {C0 : Ty d n}
     subst h; exact heq
   · simp [heq] at h
 
-/-! ## 3. Open `defDecl`-Only Reduction (`TyRed`, `TmRed`) -/
+/-! ## 3. The kernel's evaluator gives equal terms and types -/
 
-mutual
-  /-- Open `defDecl`-only type reduction at arbitrary `(d, n)` under `Φ = []`. -/
-  inductive TyRed (S : Sig) : {d n : Nat} → Ty d n → Ty d n → Prop where
-    | refl {d n : Nat} {A : Ty d n} : TyRed S A A
-    | trans {d n : Nat} {A B C : Ty d n} : TyRed S A B → TyRed S B C → TyRed S A C
-    | sum {d n : Nat} {A A' B B' : Ty d n} :
-        TyRed S A A' → TyRed S B B' → TyRed S (.sum A B) (.sum A' B')
-    | pi {d n : Nat} {A A' : Ty d n} {B B' : Ty d (n + 1)} :
-        TyRed S A A' → TyRed S B B' → TyRed S (.pi A B) (.pi A' B')
-    | sigma {d n : Nat} {A A' : Ty d n} {B B' : Ty d (n + 1)} :
-        TyRed S A A' → TyRed S B B' → TyRed S (.sigma A B) (.sigma A' B')
-    | list {d n : Nat} {A A' : Ty d n} :
-        TyRed S A A' → TyRed S (.list A) (.list A')
-    | susp {d n : Nat} {A A' : Ty d n} :
-        TyRed S A A' → TyRed S (.susp A) (.susp A')
-    | trunc {d n : Nat} {A A' : Ty d n} :
-        TyRed S A A' → TyRed S (.trunc A) (.trunc A')
-    | quot {d n : Nat} {A A' : Ty d n} {R R' : Ty d (n + 2)} :
-        TyRed S A A' → TyRed S R R' → TyRed S (.quot A R) (.quot A' R')
-    | pushout {d n : Nat} {A A' B B' C C' : Ty d n} {f f' g g' : Tm d n} :
-        TyRed S A A' → TyRed S B B' → TyRed S C C' →
-        TmRed S f f' → TmRed S g g' →
-        TyRed S (.pushout A B C f g) (.pushout A' B' C' f' g')
-    | el_cong {d n : Nat} {a a' : Tm d n} :
-        TmRed S a a' → TyRed S (.el a) (.el a')
-    | el_cEmpty {d n : Nat} {l : Lvl} : TyRed S (d := d) (n := n) (.el (.cEmpty l)) .empty
-    | el_cUnit {d n : Nat} {l : Lvl} : TyRed S (d := d) (n := n) (.el (.cUnit l)) .unit
-    | el_cBool {d n : Nat} {l : Lvl} : TyRed S (d := d) (n := n) (.el (.cBool l)) .bool
-    | el_cNat {d n : Nat} {l : Lvl} : TyRed S (d := d) (n := n) (.el (.cNat l)) .nat
-    | el_cU {d n : Nat} {l j : Lvl} : TyRed S (d := d) (n := n) (.el (.cU l j)) (.u j)
-    | el_cSum {d n : Nat} {a b : Tm d n} :
-        TyRed S (.el (.cSum a b)) (.sum (.el a) (.el b))
-    | el_cPi {d n : Nat} {a : Tm d n} {b : Tm d (n + 1)} :
-        TyRed S (.el (.cPi a b)) (.pi (.el a) (.el b))
-    | el_cSigma {d n : Nat} {a : Tm d n} {b : Tm d (n + 1)} :
-        TyRed S (.el (.cSigma a b)) (.sigma (.el a) (.el b))
-    | el_cPathP {d n : Nat} {a : Tm (d + 1) n} {a0 a1 : Tm d n} :
-        TyRed S (.el (.cPathP a a0 a1)) (.pathP (.el a) a0 a1)
-    | el_cGlue {d n : Nat} {φ : Cof d} {t e b : Tm d n} :
-        TyRed S (.el (.cGlue φ t e b)) (.glue φ (.el t) e (.el b))
-    | el_cList {d n : Nat} {a : Tm d n} :
-        TyRed S (.el (.cList a)) (.list (.el a))
-    | el_cS1 {d n : Nat} {l : Lvl} :
-        TyRed S (d := d) (n := n) (.el (.cS1 l)) .s1
-    | el_cSusp {d n : Nat} {a : Tm d n} :
-        TyRed S (.el (.cSusp a)) (.susp (.el a))
-    | el_cTrunc {d n : Nat} {a : Tm d n} :
-        TyRed S (.el (.cTrunc a)) (.trunc (.el a))
-    | el_cId {d n : Nat} {a a0 a1 : Tm d n} :
-        TyRed S (.el (.cId a a0 a1)) (.id (.el a) a0 a1)
-    | el_cQuot {d n : Nat} {a : Tm d n} {r : Tm d (n + 2)} :
-        TyRed S (.el (.cQuot a r)) (.quot (.el a) (.el r))
-    | el_cPushout {d n : Nat} {a b c f g : Tm d n} :
-        TyRed S (.el (.cPushout a b c f g)) (.pushout (.el a) (.el b) (.el c) f g)
-    | el_lift {d n : Nat} {a : Tm d n} :
-        TyRed S (.el (.lift a)) (.el a)
-    | glue_face {d n : Nat} {φ : Cof d} {T B : Ty d n} {e : Tm d n} :
-        extCofSatBool DSub.id φ = true → TyRed S (.glue φ T e B) T
+open Feijoa.Kernel
 
-  /-- Open `defDecl`-only term weak-head reduction at arbitrary `(d, n)` under `Φ = []`.
-      Strictly unfolds only transparent `defDecl` entries; never unfolds `opaqueDecl` or `axiomDecl`. -/
-  inductive TmRed (S : Sig) : {d n : Nat} → Tm d n → Tm d n → Prop where
-    | refl {d n : Nat} {t : Tm d n} : TmRed S t t
-    | trans {d n : Nat} {t1 t2 t3 : Tm d n} : TmRed S t1 t2 → TmRed S t2 t3 → TmRed S t1 t3
-    | const_def {d n : Nat} {c : DeclId} {ls : List Lvl} {A : Ty 0 0} {body : Tm 0 0} {u : Nat} :
-        S.lookup c = some ⟨A, .defDecl body, u⟩ → ls.length = u →
-        TmRed S (d := d) (n := n) (.const c ls) (body.lsubst ls).closedShift
-    | ann_beta {d n : Nat} {t : Tm d n} {A : Ty d n} : TmRed S (.ann t A) t
-    | app_step {d n : Nat} {f f' u : Tm d n} : TmRed S f f' → TmRed S (.app f u) (.app f' u)
-    | pi_beta {d n : Nat} {A : Ty d n} {body : Tm d (n + 1)} {u : Tm d n} :
-        TmRed S (.app (.lam A body) u) (body.tsubst1 u)
-    | fst_step {d n : Nat} {p p' : Tm d n} : TmRed S p p' → TmRed S (.fst p) (.fst p')
-    | sigma_fst {d n : Nat} {a b : Tm d n} : TmRed S (.fst (.pair a b)) a
-    | snd_step {d n : Nat} {p p' : Tm d n} : TmRed S p p' → TmRed S (.snd p) (.snd p')
-    | sigma_snd {d n : Nat} {a b : Tm d n} : TmRed S (.snd (.pair a b)) b
-    | papp_step {d n : Nat} {p p' : Tm d n} {r : Dim d} : TmRed S p p' → TmRed S (.papp p r) (.papp p' r)
-    | papp_plam {d n : Nat} {body : Tm (d + 1) n} {r : Dim d} :
-        TmRed S (.papp (.plam body) r) (body.dsubst1 r)
-    | boolRec_step {d n : Nat} {C : Ty d (n + 1)} {s s' u0 u1 : Tm d n} :
-        TmRed S s s' → TmRed S (.boolRec C s u0 u1) (.boolRec C s' u0 u1)
-    | boolRec_true {d n : Nat} {C : Ty d (n + 1)} {u0 u1 : Tm d n} :
-        TmRed S (.boolRec C .true u0 u1) u0
-    | boolRec_false {d n : Nat} {C : Ty d (n + 1)} {u0 u1 : Tm d n} :
-        TmRed S (.boolRec C .false u0 u1) u1
-    | natRec_step {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} {s s' : Tm d n} :
-        TmRed S s s' → TmRed S (.natRec C z step s) (.natRec C z step s')
-    | natRec_zero {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} :
-        TmRed S (.natRec C z step .zero) z
-    | natRec_succ {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} {k : Tm d n} :
-        TmRed S (.natRec C z step (.succ k)) (step.tsubst2 k (.natRec C z step k))
-    | natRec_natLit_zero {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} :
-        TmRed S (.natRec C z step (.natLit 0)) z
-    | natRec_natLit_succ {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} {k : Nat} :
-        TmRed S (.natRec C z step (.natLit (k + 1)))
-          (step.tsubst2 (.natLit k) (.natRec C z step (.natLit k)))
-    | sumRec_step {d n : Nat} {C : Ty d (n + 1)} {u v : Tm d (n + 1)} {s s' : Tm d n} :
-        TmRed S s s' → TmRed S (.sumRec C u v s) (.sumRec C u v s')
-    | sumRec_inl {d n : Nat} {C : Ty d (n + 1)} {u v : Tm d (n + 1)} {a : Tm d n} :
-        TmRed S (.sumRec C u v (.inl a)) (u.tsubst1 a)
-    | sumRec_inr {d n : Nat} {C : Ty d (n + 1)} {u v : Tm d (n + 1)} {b : Tm d n} :
-        TmRed S (.sumRec C u v (.inr b)) (v.tsubst1 b)
-    | listRec_step {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {c : Tm d (n + 3)} {xs xs' : Tm d n} :
-        TmRed S xs xs' → TmRed S (.listRec C z c xs) (.listRec C z c xs')
-    | listRec_nil {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {c : Tm d (n + 3)} :
-        TmRed S (.listRec C z c .nil) z
-    | listRec_cons {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {c : Tm d (n + 3)} {h t : Tm d n} :
-        TmRed S (.listRec C z c (.cons h t)) (c.tsubst3 h t (.listRec C z c t))
-    | loop_zero {d n : Nat} : TmRed S (d := d) (n := n) (.loop .zero) .base
-    | loop_one {d n : Nat} : TmRed S (d := d) (n := n) (.loop .one) .base
-    | s1Rec_step {d n : Nat} {C : Ty d (n + 1)} {b : Tm d n} {l : Tm (d + 1) n} {x x' : Tm d n} :
-        TmRed S x x' → TmRed S (.s1Rec C b l x) (.s1Rec C b l x')
-    | s1Rec_base {d n : Nat} {C : Ty d (n + 1)} {b : Tm d n} {l : Tm (d + 1) n} :
-        TmRed S (.s1Rec C b l .base) b
-    | s1Rec_loop {d n : Nat} {C : Ty d (n + 1)} {b : Tm d n} {l : Tm (d + 1) n} {r : Dim d} :
-        TmRed S (.s1Rec C b l (.loop r)) (l.dsubst1 r)
-    | s1Rec_fhcom {d n : Nat} {C : Ty d (n + 1)} {b : Tm d n} {l : Tm (d + 1) n}
-        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {a : Tm d n} :
-        TmRed S (.s1Rec C b l (.fhcom .s1 r r' φ t a)) (s1RecFhcomReduct C b l r r' φ t a)
-    | merid_zero {d n : Nat} {a : Tm d n} : TmRed S (.merid a .zero) .north
-    | merid_one {d n : Nat} {a : Tm d n} : TmRed S (.merid a .one) .south
-    | suspRec_step {d n : Nat} {C : Ty d (n + 1)} {nTerm sTerm : Tm d n} {m : Tm (d + 1) (n + 1)} {x x' : Tm d n} :
-        TmRed S x x' → TmRed S (.suspRec C nTerm sTerm m x) (.suspRec C nTerm sTerm m x')
-    | suspRec_north {d n : Nat} {C : Ty d (n + 1)} {nTerm sTerm : Tm d n} {m : Tm (d + 1) (n + 1)} :
-        TmRed S (.suspRec C nTerm sTerm m .north) nTerm
-    | suspRec_south {d n : Nat} {C : Ty d (n + 1)} {nTerm sTerm : Tm d n} {m : Tm (d + 1) (n + 1)} :
-        TmRed S (.suspRec C nTerm sTerm m .south) sTerm
-    | suspRec_merid {d n : Nat} {C : Ty d (n + 1)} {nTerm sTerm : Tm d n} {m : Tm (d + 1) (n + 1)}
-        {a : Tm d n} {r : Dim d} :
-        TmRed S (.suspRec C nTerm sTerm m (.merid a r)) ((m.dsubst1 r).tsubst1 a)
-    | suspRec_fhcom {d n : Nat} {A0 : Ty d n} {C : Ty d (n + 1)} {nTerm sTerm : Tm d n}
-        {m : Tm (d + 1) (n + 1)} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {a : Tm d n} :
-        TmRed S (.suspRec C nTerm sTerm m (.fhcom (.susp A0) r r' φ t a))
-          (suspRecFhcomReduct A0 C nTerm sTerm m r r' φ t a)
-    | coeSusp_refl {d n : Nat} {A : Ty (d + 1) n} {r : Dim d} {b : Tm d n} :
-        TmRed S (.coeSusp A r r b) b
-    | coeSusp_step {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {b b' : Tm d n} :
-        TmRed S b b' → TmRed S (.coeSusp A r r' b) (.coeSusp A r r' b')
-    | coeSusp_north {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} :
-        TmRed S (.coeSusp A r r' .north) .north
-    | coeSusp_south {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} :
-        TmRed S (.coeSusp A r r' .south) .south
-    | coeSusp_merid {d n : Nat} {A : Ty (d + 1) n} {r r' s : Dim d} {a : Tm d n} :
-        TmRed S (.coeSusp A r r' (.merid a s)) (.merid (Tm.coe A r r' a) s)
-    | coeSusp_fhcom {d n : Nat} {A : Ty (d + 1) n} {A0 : Ty d n} {r r' s s' : Dim d}
-        {ψ : Cof d} {v : Tm (d + 1) n} {c : Tm d n} :
-        TmRed S (.coeSusp A r r' (.fhcom (.susp A0) s s' ψ v c))
-          (coeSuspFhcomReduct A r r' s s' ψ v c)
-    | squash_zero {d n : Nat} {x y : Tm d n} : TmRed S (.squash x y .zero) x
-    | squash_one {d n : Nat} {x y : Tm d n} : TmRed S (.squash x y .one) y
-    | truncRec_step {d n : Nat} {C : Ty d (n + 1)} {f : Tm d (n + 1)} {sq : Tm d n} {x x' : Tm d n} :
-        TmRed S x x' → TmRed S (.truncRec C f sq x) (.truncRec C f sq x')
-    | truncRec_inTrunc {d n : Nat} {C : Ty d (n + 1)} {f : Tm d (n + 1)} {sq a : Tm d n} :
-        TmRed S (.truncRec C f sq (.inTrunc a)) (f.tsubst1 a)
-    | truncRec_squash {d n : Nat} {C : Ty d (n + 1)} {f : Tm d (n + 1)} {sq x y : Tm d n} {r : Dim d} :
-        TmRed S (.truncRec C f sq (.squash x y r)) (truncRecSquashReduct C f sq x y r)
-    | truncRec_fhcom {d n : Nat} {A0 : Ty d n} {C : Ty d (n + 1)} {f : Tm d (n + 1)} {sq : Tm d n}
-        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {a : Tm d n} :
-        TmRed S (.truncRec C f sq (.fhcom (.trunc A0) r r' φ t a))
-          (truncRecFhcomReduct A0 C f sq r r' φ t a)
-    | coeTrunc_refl {d n : Nat} {A : Ty (d + 1) n} {r : Dim d} {b : Tm d n} :
-        TmRed S (.coeTrunc A r r b) b
-    | coeTrunc_step {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {b b' : Tm d n} :
-        TmRed S b b' → TmRed S (.coeTrunc A r r' b) (.coeTrunc A r r' b')
-    | coeTrunc_inTrunc {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {a : Tm d n} :
-        TmRed S (.coeTrunc A r r' (.inTrunc a)) (.inTrunc (Tm.coe A r r' a))
-    | coeTrunc_squash {d n : Nat} {A : Ty (d + 1) n} {r r' s : Dim d} {x y : Tm d n} :
-        TmRed S (.coeTrunc A r r' (.squash x y s))
-          (.squash (.coeTrunc A r r' x) (.coeTrunc A r r' y) s)
-    | coeTrunc_fhcom {d n : Nat} {A : Ty (d + 1) n} {A0 : Ty d n} {r r' s s' : Dim d}
-        {ψ : Cof d} {v : Tm (d + 1) n} {c : Tm d n} :
-        TmRed S (.coeTrunc A r r' (.fhcom (.trunc A0) s s' ψ v c))
-          (coeTruncFhcomReduct A r r' s s' ψ v c)
-    | idRec_step {d n : Nat} {A : Ty d n} {a0 : Tm d n} {C : Ty d (n + 2)} {dTerm e e' : Tm d n} :
-        TmRed S e e' → TmRed S (.idRec A a0 C dTerm e) (.idRec A a0 C dTerm e')
-    | idRec_idIn {d n : Nat} {A : Ty d n} {a0 : Tm d n} {C : Ty d (n + 2)} {dTerm p : Tm d n}
-        {φ : Cof d} :
-        TmRed S (.idRec A a0 C dTerm (.idIn φ p)) (idRecIdInReduct A a0 C dTerm φ p)
-    | idRec_fhcom {d n : Nat} {A A0 : Ty d n} {a0 a0' a1' : Tm d n} {C : Ty d (n + 2)}
-        {dTerm : Tm d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {a : Tm d n} :
-        TmRed S (.idRec A a0 C dTerm (.fhcom (.id A0 a0' a1') r r' φ t a))
-          (idRecFhcomReduct A a0 a1' C dTerm r r' φ t a)
-    | coeId_refl {d n : Nat} {A : Ty (d + 1) n} {a0 a1 : Tm (d + 1) n} {r : Dim d} {b : Tm d n} :
-        TmRed S (.coeId A a0 a1 r r b) b
-    | coeId_step {d n : Nat} {A : Ty (d + 1) n} {a0 a1 : Tm (d + 1) n} {r r' : Dim d} {b b' : Tm d n} :
-        TmRed S b b' → TmRed S (.coeId A a0 a1 r r' b) (.coeId A a0 a1 r r' b')
-    | coeId_idIn {d n : Nat} {A : Ty (d + 1) n} {a0 a1 : Tm (d + 1) n} {r r' : Dim d}
-        {φ : Cof d} {p : Tm d n} :
-        TmRed S (.coeId A a0 a1 r r' (.idIn φ p)) (coeIdIdInReduct A a0 a1 r r' φ p)
-    | coeId_fhcom {d n : Nat} {A : Ty (d + 1) n} {a0 a1 : Tm (d + 1) n}
-        {A0 : Ty d n} {a0' a1' : Tm d n} {r r' s s' : Dim d}
-        {ψ : Cof d} {v : Tm (d + 1) n} {c : Tm d n} :
-        TmRed S (.coeId A a0 a1 r r' (.fhcom (.id A0 a0' a1') s s' ψ v c))
-          (coeIdFhcomReduct A a0 a1 r r' s s' ψ v c)
-    | quotEq_zero {d n : Nat} {a0 a1 rel : Tm d n} :
-        TmRed S (.quotEq a0 a1 rel .zero) (.quotIn a0)
-    | quotEq_one {d n : Nat} {a0 a1 rel : Tm d n} :
-        TmRed S (.quotEq a0 a1 rel .one) (.quotIn a1)
-    | quotTrunc_r0 {d n : Nat} {x y p q : Tm d n} {s : Dim d} :
-        TmRed S (.quotTrunc x y p q .zero s) (.papp p s)
-    | quotTrunc_r1 {d n : Nat} {x y p q : Tm d n} {s : Dim d} :
-        TmRed S (.quotTrunc x y p q .one s) (.papp q s)
-    | quotTrunc_s0 {d n : Nat} {x y p q : Tm d n} {r : Dim d} :
-        TmRed S (.quotTrunc x y p q r .zero) x
-    | quotTrunc_s1 {d n : Nat} {x y p q : Tm d n} {r : Dim d} :
-        TmRed S (.quotTrunc x y p q r .one) y
-    | quotRec_step {d n : Nat} {C : Ty d (n + 1)} {f : Tm d (n + 1)} {eq tr x x' : Tm d n} :
-        TmRed S x x' → TmRed S (.quotRec C f eq tr x) (.quotRec C f eq tr x')
-    | quotRec_quotIn {d n : Nat} {C : Ty d (n + 1)} {f : Tm d (n + 1)} {eq tr a : Tm d n} :
-        TmRed S (.quotRec C f eq tr (.quotIn a)) (f.tsubst1 a)
-    | quotRec_quotEq {d n : Nat} {C : Ty d (n + 1)} {f : Tm d (n + 1)} {eq tr a0 a1 rel : Tm d n}
-        {r : Dim d} :
-        TmRed S (.quotRec C f eq tr (.quotEq a0 a1 rel r)) (quotRecEqReduct eq a0 a1 rel r)
-    | quotRec_quotTrunc {d n : Nat} {C : Ty d (n + 1)} {f : Tm d (n + 1)} {eq tr x y p q : Tm d n}
-        {r s : Dim d} :
-        TmRed S (.quotRec C f eq tr (.quotTrunc x y p q r s))
-          (quotRecTruncReduct C f eq tr x y p q r s)
-    | quotRec_fhcom {d n : Nat} {A0 : Ty d n} {R0 : Ty d (n + 2)} {C : Ty d (n + 1)}
-        {f : Tm d (n + 1)} {eq tr : Tm d n} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {a : Tm d n} :
-        TmRed S (.quotRec C f eq tr (.fhcom (.quot A0 R0) r r' φ t a))
-          (quotRecFhcomReduct A0 R0 C f eq tr r r' φ t a)
-    | coeQuot_refl {d n : Nat} {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r : Dim d} {b : Tm d n} :
-        TmRed S (.coeQuot A R r r b) b
-    | coeQuot_step {d n : Nat} {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r r' : Dim d}
-        {b b' : Tm d n} :
-        TmRed S b b' → TmRed S (.coeQuot A R r r' b) (.coeQuot A R r r' b')
-    | coeQuot_quotIn {d n : Nat} {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r r' : Dim d}
-        {a : Tm d n} :
-        TmRed S (.coeQuot A R r r' (.quotIn a)) (.quotIn (Tm.coe A r r' a))
-    | coeQuot_quotEq {d n : Nat} {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r r' s : Dim d}
-        {a0 a1 rel : Tm d n} :
-        TmRed S (.coeQuot A R r r' (.quotEq a0 a1 rel s))
-          (coeQuotEqReduct A R r r' a0 a1 rel s)
-    | coeQuot_quotTrunc {d n : Nat} {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)}
-        {t0 t1 r s : Dim d} {x y p q : Tm d n} :
-        TmRed S (.coeQuot A R t0 t1 (.quotTrunc x y p q r s))
-          (coeQuotTruncReduct A R t0 t1 x y p q r s)
-    | coeQuot_fhcom {d n : Nat} {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)}
-        {A0 : Ty d n} {R0 : Ty d (n + 2)} {r r' s s' : Dim d}
-        {ψ : Cof d} {v : Tm (d + 1) n} {c : Tm d n} :
-        TmRed S (.coeQuot A R r r' (.fhcom (.quot A0 R0) s s' ψ v c))
-          (coeQuotFhcomReduct A R r r' s s' ψ v c)
-    | glueP_zero {d n : Nat} {f g c : Tm d n} :
-        TmRed S (.glueP f g c .zero) (.inlP (.app f c))
-    | glueP_one {d n : Nat} {f g c : Tm d n} :
-        TmRed S (.glueP f g c .one) (.inrP (.app g c))
-    | pushoutRec_step {d n : Nat} {M : Ty d (n + 1)} {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)}
-        {x x' : Tm d n} :
-        TmRed S x x' → TmRed S (.pushoutRec M fl fr fg x) (.pushoutRec M fl fr fg x')
-    | pushoutRec_inlP {d n : Nat} {M : Ty d (n + 1)} {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)}
-        {a : Tm d n} :
-        TmRed S (.pushoutRec M fl fr fg (.inlP a)) (fl.tsubst1 a)
-    | pushoutRec_inrP {d n : Nat} {M : Ty d (n + 1)} {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)}
-        {b : Tm d n} :
-        TmRed S (.pushoutRec M fl fr fg (.inrP b)) (fr.tsubst1 b)
-    | pushoutRec_glueP {d n : Nat} {M : Ty d (n + 1)} {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)}
-        {f g c : Tm d n} {r : Dim d} :
-        TmRed S (.pushoutRec M fl fr fg (.glueP f g c r)) ((fg.dsubst1 r).tsubst1 c)
-    | pushoutRec_fhcom {d n : Nat} {A0 B0 C0 : Ty d n} {f0 g0 : Tm d n} {M : Ty d (n + 1)}
-        {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {a : Tm d n} :
-        TmRed S (.pushoutRec M fl fr fg (.fhcom (.pushout A0 B0 C0 f0 g0) r r' φ t a))
-          (pushoutRecFhcomReduct A0 B0 C0 f0 g0 M fl fr fg r r' φ t a)
-    | coePushout_refl {d n : Nat} {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n}
-        {r : Dim d} {b : Tm d n} :
-        TmRed S (.coePushout A B C f g r r b) b
-    | coePushout_step {d n : Nat} {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n}
-        {r r' : Dim d} {b b' : Tm d n} :
-        TmRed S b b' → TmRed S (.coePushout A B C f g r r' b) (.coePushout A B C f g r r' b')
-    | coePushout_inlP {d n : Nat} {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n}
-        {r r' : Dim d} {a : Tm d n} :
-        TmRed S (.coePushout A B C f g r r' (.inlP a)) (.inlP (Tm.coe A r r' a))
-    | coePushout_inrP {d n : Nat} {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n}
-        {r r' : Dim d} {b : Tm d n} :
-        TmRed S (.coePushout A B C f g r r' (.inrP b)) (.inrP (Tm.coe B r r' b))
-    | coePushout_glueP {d n : Nat} {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n}
-        {f0 g0 c : Tm d n} {r r' s : Dim d} :
-        TmRed S (.coePushout A B C f g r r' (.glueP f0 g0 c s))
-          (coePushoutGlueReduct A B C f g r r' c s)
-    | coePushout_fhcom {d n : Nat} {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n}
-        {A0 B0 C0 : Ty d n} {f0 g0 : Tm d n} {r r' s s' : Dim d}
-        {ψ : Cof d} {v : Tm (d + 1) n} {c : Tm d n} :
-        TmRed S (.coePushout A B C f g r r' (.fhcom (.pushout A0 B0 C0 f0 g0) s s' ψ v c))
-          (coePushoutFhcomReduct A B C f g r r' s s' ψ v c)
-    | split_l {d n : Nat} {φ ψ : Cof d} {t u : Tm d n} :
-        extCofSatBool DSub.id φ = true → TmRed S (.split φ t ψ u) t
-    | split_r {d n : Nat} {φ ψ : Cof d} {t u : Tm d n} :
-        extCofSatBool DSub.id ψ = true → TmRed S (.split φ t ψ u) u
-    | lift_step {d n : Nat} {a a' : Tm d n} : TmRed S a a' → TmRed S (.lift a) (.lift a')
-    | lift_cEmpty {d n : Nat} {l : Lvl} : TmRed S (d := d) (n := n) (.lift (.cEmpty l)) (.cEmpty (.succ l))
-    | lift_cUnit {d n : Nat} {l : Lvl} : TmRed S (d := d) (n := n) (.lift (.cUnit l)) (.cUnit (.succ l))
-    | lift_cBool {d n : Nat} {l : Lvl} : TmRed S (d := d) (n := n) (.lift (.cBool l)) (.cBool (.succ l))
-    | lift_cNat {d n : Nat} {l : Lvl} : TmRed S (d := d) (n := n) (.lift (.cNat l)) (.cNat (.succ l))
-    | lift_cU {d n : Nat} {l j : Lvl} : TmRed S (d := d) (n := n) (.lift (.cU l j)) (.cU (.succ l) j)
-    | lift_cSum {d n : Nat} {a b : Tm d n} :
-        TmRed S (.lift (.cSum a b)) (.cSum (.lift a) (.lift b))
-    | lift_cPi {d n : Nat} {a : Tm d n} {b : Tm d (n + 1)} :
-        TmRed S (.lift (.cPi a b)) (.cPi (.lift a) (.lift b))
-    | lift_cSigma {d n : Nat} {a : Tm d n} {b : Tm d (n + 1)} :
-        TmRed S (.lift (.cSigma a b)) (.cSigma (.lift a) (.lift b))
-    | lift_cPathP {d n : Nat} {a : Tm (d + 1) n} {a0 a1 : Tm d n} :
-        TmRed S (.lift (.cPathP a a0 a1)) (.cPathP (.lift a) a0 a1)
-    | lift_cGlue {d n : Nat} {φ : Cof d} {t e b : Tm d n} :
-        TmRed S (.lift (.cGlue φ t e b)) (.cGlue φ (.lift t) e (.lift b))
-    | lift_cList {d n : Nat} {a : Tm d n} :
-        TmRed S (.lift (.cList a)) (.cList (.lift a))
-    | lift_cS1 {d n : Nat} {l : Lvl} :
-        TmRed S (d := d) (n := n) (.lift (.cS1 l)) (.cS1 (.succ l))
-    | lift_cSusp {d n : Nat} {a : Tm d n} :
-        TmRed S (.lift (.cSusp a)) (.cSusp (.lift a))
-    | lift_cTrunc {d n : Nat} {a : Tm d n} :
-        TmRed S (.lift (.cTrunc a)) (.cTrunc (.lift a))
-    | lift_cId {d n : Nat} {a a0 a1 : Tm d n} :
-        TmRed S (.lift (.cId a a0 a1)) (.cId (.lift a) a0 a1)
-    | lift_cQuot {d n : Nat} {a : Tm d n} {r : Tm d (n + 2)} :
-        TmRed S (.lift (.cQuot a r)) (.cQuot (.lift a) (.lift r))
-    | lift_cPushout {d n : Nat} {a b c f g : Tm d n} :
-        TmRed S (.lift (.cPushout a b c f g)) (.cPushout (.lift a) (.lift b) (.lift c) f g)
-    | cGlue_face {d n : Nat} {φ : Cof d} {t e b : Tm d n} :
-        extCofSatBool DSub.id φ = true → TmRed S (.cGlue φ t e b) t
-    | glueTm_face {d n : Nat} {φ : Cof d} {T B : Ty d n} {e u a : Tm d n} :
-        extCofSatBool DSub.id φ = true → TmRed S (.glueTm φ T e B u a) u
-    | unglue_step {d n : Nat} {φ : Cof d} {e g g' : Tm d n} {B : Ty d n} :
-        TmRed S g g' → TmRed S (.unglue φ e B g) (.unglue φ e B g')
-    | unglue_face {d n : Nat} {φ : Cof d} {e g : Tm d n} {B : Ty d n} :
-        extCofSatBool DSub.id φ = true → TmRed S (.unglue φ e B g) (.app (.fst e) g)
-    | unglue_beta {d n : Nat} {φ : Cof d} {T B : Ty d n} {e u a : Tm d n} :
-        TmRed S (.unglue φ e B (.glueTm φ T e B u a)) a
-    | com_ty_step {d n : Nat} {A A' : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        TyRed S A A' → TmRed S (.com A r r' φ t b) (.com A' r r' φ t b)
-    | com_refl {d n : Nat} {A : Ty (d + 1) n} {r : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com A r r φ t b) b
-    | com_face {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        extCofSatBool DSub.id φ = true → TmRed S (.com A r r' φ t b) (t.dsubst1 r')
-    | com_u {d n : Nat} {l : Lvl} {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com (.u l) r r' α t b) (comUReduct r r' α t b)
-    | com_glue {d n : Nat} {α : Cof (d + 1)} {T B : Ty (d + 1) n} {e : Tm (d + 1) n}
-        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com (.glue α T e B) r r' φ t b) (comGlueReduct α T e B r r' φ t b)
-    | com_pi {d n : Nat} {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
-        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com (.pi A B) r r' φ t b) (comPiReduct A B r r' φ t b)
-    | com_sigma {d n : Nat} {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
-        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com (.sigma A B) r r' φ t b) (comSigmaReduct A B r r' φ t b)
-    | com_s1 {d n : Nat} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com .s1 r r' φ t b) (.fhcom .s1 r r' φ t b)
-    | com_susp {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com (.susp A) r r' φ t b) (comSuspReduct A r r' φ t b)
-    | com_trunc {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com (.trunc A) r r' φ t b) (comTruncReduct A r r' φ t b)
-    | com_id {d n : Nat} {A : Ty (d + 1) n} {a0 a1 : Tm (d + 1) n} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com (.id A a0 a1) r r' φ t b) (comIdReduct A a0 a1 r r' φ t b)
-    | com_quot {d n : Nat} {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com (.quot A R) r r' φ t b) (comQuotReduct A R r r' φ t b)
-    | com_pushout {d n : Nat} {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.com (.pushout A B C f g) r r' φ t b) (comPushoutReduct A B C f g r r' φ t b)
-    | fhcom_refl {d n : Nat} {A : Ty d n} {r : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        TmRed S (.fhcom A r r φ t b) b
-    | fhcom_face {d n : Nat} {A : Ty d n} {r r' : Dim d} {φ : Cof d}
-        {t : Tm (d + 1) n} {b : Tm d n} :
-        extCofSatBool DSub.id φ = true → TmRed S (.fhcom A r r' φ t b) (t.dsubst1 r')
-end
+theorem extWhnfTm_sound {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d n} {t t' : Tm d n}
+    {T : Ty d n} (ht : HasType S [] Γ t T) (h : extWhnfTm fuel S Γ t = some t') :
+    TmEq S [] Γ t t' T ∧ HasType S [] Γ t' T := by
+  unfold extWhnfTm at h
+  split at h
+  · next hw => cases h; exact whnfTm_sound (cmp := .evaluated) hSig fuel true ht hw
+  · cases h
 
-/-! ### 3a. Soundness of `TyRed` / `TmRed` (`TyEq` / `TmEq` + Subject Reduction) -/
+theorem extWhnfTy_sound {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d n} {A A' : Ty d n}
+    (hA : TyWf S [] Γ A) (h : extWhnfTy fuel S Γ A = some A') :
+    TyEq S [] Γ A A' ∧ TyWf S [] Γ A' := by
+  unfold extWhnfTy at h
+  split at h
+  · next hw => cases h; exact whnfTy_sound (cmp := .evaluated) hSig fuel hA hw
+  · cases h
 
-private theorem tyWf_inv_sum' {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} :
-    TyWf S Φ Γ (.sum A B) → TyWf S Φ Γ A ∧ TyWf S Φ Γ B
-  | .sum hA hB => ⟨hA, hB⟩
+/-- An `unglue` computes on a `glueTm` whose annotations `extSameGlue` accepts. -/
+theorem extSameGlue_beta {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d n} {φ φ' : Cof d}
+    {e e' t a : Tm d n} {U B B' T : Ty d n} (h : extSameGlue fuel S Γ φ e B φ' e' B' = some true)
+    (ht : HasType S [] Γ (.unglue φ e B (.glueTm φ' U e' B' t a)) T) :
+    TmEq S [] Γ (.unglue φ e B (.glueTm φ' U e' B' t a)) a T := by
+  unfold extSameGlue at h
+  split at h
+  · next hw =>
+      cases h
+      exact sameGlueWith_beta hSig (fun hA h => whnfTy_sound (cmp := .evaluated) hSig fuel hA h)
+        (fun ht h => whnfTm_sound (cmp := .evaluated) hSig fuel true ht h) hw ht
+  · cases h
 
-private theorem tyWf_inv_pi' {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {A : Ty d n} {B : Ty d (n + 1)} :
-    TyWf S Φ Γ (.pi A B) → TyWf S Φ Γ A ∧ TyWf S Φ (.snoc Γ A) B
-  | .pi hA hB => ⟨hA, hB⟩
+theorem extNormTy_id_of_f2 (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) {A : Ty d n}
+    (hf2 : A.isF2Skeleton = true) : extNormTy fuel S Γ A = some A := by
+  simp [extNormTy, hf2]
 
-private theorem tyWf_inv_sigma' {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {A : Ty d n} {B : Ty d (n + 1)} :
-    TyWf S Φ Γ (.sigma A B) → TyWf S Φ Γ A ∧ TyWf S Φ (.snoc Γ A) B
-  | .sigma hA hB => ⟨hA, hB⟩
+private theorem extNormTyAux_sound {S : Sig} (hSig : SigWf S) : ∀ (fuel : Nat) {d n : Nat}
+    {Γ : Ctx d n} {A A' : Ty d n}, TyWf S [] Γ A → extNormTyAux fuel S Γ A = some A' →
+    TyEq S [] Γ A A'
+  | 0, _, _, _, _, _, _, h => nomatch h
+  | fuel + 1, _, _, _, A, A', hA, h => by
+      simp only [extNormTyAux] at h
+      split at h
+      · cases h; exact .refl hA
+      · obtain ⟨W, hW, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨hAW, hWwf⟩ := extWhnfTy_sound hSig hA hW
+        refine hAW.trans ?_
+        split at h
+        · cases hWwf with | sum h1 h2 =>
+          obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨B2, hB2, h⟩ := Option.bind_eq_some_iff.mp h
+          cases h
+          exact .sum (extNormTyAux_sound hSig fuel h1 hB1) (extNormTyAux_sound hSig fuel h2 hB2)
+        · cases hWwf with | pi h1 h2 =>
+          obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨B2, hB2, h⟩ := Option.bind_eq_some_iff.mp h
+          cases h
+          exact .pi h1 (extNormTyAux_sound hSig fuel h1 hB1) (extNormTyAux_sound hSig fuel h2 hB2)
+        · cases hWwf with | sigma h1 h2 =>
+          obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨B2, hB2, h⟩ := Option.bind_eq_some_iff.mp h
+          cases h
+          exact .sigma h1 (extNormTyAux_sound hSig fuel h1 hB1)
+            (extNormTyAux_sound hSig fuel h2 hB2)
+        · obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
+          cases h
+          exact .list (extNormTyAux_sound hSig fuel hWwf.inv_list hB1)
+        · cases h; exact .refl hWwf
 
-set_option maxHeartbeats 800000 in
-mutual
-  theorem TyRed.sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Γ : Ctx d n}
-      {A A' : Ty d n} (hred : TyRed S A A') (hA : TyWf S [] Γ A) :
-      TyEq S [] Γ A A' ∧ TyWf S [] Γ A' := by
-    match hred with
-    | .refl => exact ⟨.refl hA, hA⟩
-    | .trans h1 h2 =>
-        obtain ⟨he1, hB⟩ := TyRed.sound hSig h1 hA
-        obtain ⟨he2, hC⟩ := TyRed.sound hSig h2 hB
-        exact ⟨he1.trans he2, hC⟩
-    | .sum h1 h2 =>
-        obtain ⟨hA1, hA2⟩ := tyWf_inv_sum' hA
-        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
-        obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hA2
-        have hEq := TyEq.sum he1 he2
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .pi h1 h2 =>
-        obtain ⟨hA1, hB1⟩ := tyWf_inv_pi' hA
-        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
-        obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hB1
-        have hEq := TyEq.pi hA1 he1 he2
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .sigma h1 h2 =>
-        obtain ⟨hA1, hB1⟩ := tyWf_inv_sigma' hA
-        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
-        obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hB1
-        have hEq := TyEq.sigma hA1 he1 he2
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .list h1 =>
-        have hA1 := hA.inv_list
-        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
-        have hEq := TyEq.list he1
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .susp h1 =>
-        have hA1 := hA.inv_susp
-        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
-        have hEq := TyEq.susp he1
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .trunc h1 =>
-        have hA1 := hA.inv_trunc
-        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
-        have hEq := TyEq.trunc he1
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .quot h1 h2 =>
-        obtain ⟨hA1, hR1⟩ := hA.inv_quot
-        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
-        obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hR1
-        have hEq := TyEq.quot hA1 he1 he2
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .pushout h1 h2 h3 h4 h5 =>
-        obtain ⟨hA1, hB1, hC1, hf1, hg1⟩ := hA.inv_pushout
-        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
-        obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hB1
-        obtain ⟨he3, _⟩ := TyRed.sound hSig h3 hC1
-        obtain ⟨he4, _⟩ := TmRed.sound hSig h4 hf1
-        obtain ⟨he5, _⟩ := TmRed.sound hSig h5 hg1
-        have hEq := TyEq.pushout he1 he2 he3 he4 he5
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cong hr =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨hae, _⟩ := TmRed.sound hSig hr ha
-        have hEq := TyEq.el_cong hae
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cEmpty (l := l0) =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        have hEq := TyEq.el_cEmpty l0 ha.ctxWf
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cUnit (l := l0) =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        have hEq := TyEq.el_cUnit l0 ha.ctxWf
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cBool (l := l0) =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        have hEq := TyEq.el_cBool l0 ha.ctxWf
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cNat (l := l0) =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        have hEq := TyEq.el_cNat l0 ha.ctxWf
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cU =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨hjl, _⟩ := ha.inv_cU hSig
-        have hEq := TyEq.el_cU hjl ha.ctxWf
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cSum =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l1, l2, hx, hy, _⟩ := ha.inv_cSum hSig
-        have hEq := TyEq.el_cSum hx hy
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cPi =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l1, l2, hx, hy, _⟩ := ha.inv_cPi hSig
-        have hEq := TyEq.el_cPi hx hy
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cSigma =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l1, l2, hx, hy, _⟩ := ha.inv_cSigma hSig
-        have hEq := TyEq.el_cSigma hx hy
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cPathP =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l', hx, h0, h1, _⟩ := ha.inv_cPathP hSig
-        have hEq := TyEq.el_cPathP hx h0 h1
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cGlue =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l', ht, hb, he, _⟩ := ha.inv_cGlue hSig
-        have hEq := TyEq.el_cGlue ht hb he
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cList =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l', hx, _⟩ := ha.inv_cList hSig
-        have hEq := TyEq.el_cList hx
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cS1 (l := l') =>
-        have hEq := TyEq.el_cS1 l' hA.ctxWf
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cSusp =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l', hx, _⟩ := ha.inv_cSusp hSig
-        have hEq := TyEq.el_cSusp hx
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cTrunc =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l', hx, _⟩ := ha.inv_cTrunc hSig
-        have hEq := TyEq.el_cTrunc hx
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cId =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l', hx, h0, h1, _⟩ := ha.inv_cId hSig
-        have hEq := TyEq.el_cId hx h0 h1
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cQuot =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l1, l2, hx, hr, _⟩ := ha.inv_cQuot hSig
-        have hEq := TyEq.el_cQuot hx hr
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_cPushout =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l1, l2, l3, hx, hy, hz, hf, hg, _⟩ := ha.inv_cPushout hSig
-        have hEq := TyEq.el_cPushout hx hy hz hf hg
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .el_lift =>
-        obtain ⟨l, ha⟩ := hA.inv_el
-        obtain ⟨l', hx, _⟩ := ha.inv_lift hSig
-        have hEq := TyEq.el_lift hx
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-    | .glue_face hφ =>
-        obtain ⟨hT, hB, he⟩ := hA.inv_glue
-        have hEq := TyEq.glue_face (extCofSatBool_id_sound hφ) hT hB he
-        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+theorem extNormTy_sound {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d n} {A A' : Ty d n}
+    (h : extNormTy fuel S Γ A = some A') (hA : TyWf S [] Γ A) :
+    TyEq S [] Γ A A' ∧ TyWf S [] Γ A' := by
+  have hEq : TyEq S [] Γ A A' := by
+    unfold extNormTy at h
+    split at h
+    · cases h; exact .refl hA
+    · exact extNormTyAux_sound hSig fuel hA h
+  exact ⟨hEq, (hEq.tyWfs hSig).2⟩
 
-  theorem TmRed.sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Γ : Ctx d n}
-      {t t' : Tm d n} {T : Ty d n} (hred : TmRed S t t') (ht : HasType S [] Γ t T) :
-      TmEq S [] Γ t t' T ∧ HasType S [] Γ t' T := by
-    match hred with
-    | .refl => exact ⟨.refl ht, ht⟩
-    | .trans h1 h2 =>
-        obtain ⟨he1, ht2⟩ := TmRed.sound hSig h1 ht
-        obtain ⟨he2, ht3⟩ := TmRed.sound hSig h2 ht2
-        exact ⟨he1.trans he2, ht3⟩
-    | .const_def hc hlen =>
-        obtain ⟨decl, hc', _, hEq⟩ := ht.inv_const hSig
-        rw [hc] at hc'; injection hc' with hd; subst hd
-        have hteq := (TmEq.const_delta ht.ctxWf hc hlen).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .ann_beta =>
-        obtain ⟨hA, ht', hEq⟩ := ht.inv_ann hSig
-        have hteq := (TmEq.ann_beta hA ht').conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .app_step hr =>
-        obtain ⟨A, B, hf, hu, hEq⟩ := ht.inv_app hSig
-        obtain ⟨hfe, _⟩ := TmRed.sound hSig hr hf
-        have hteq := (TmEq.app_cong hfe (.refl hu)).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .pi_beta =>
-        obtain ⟨A, B, hf, hu, hEq⟩ := ht.inv_app hSig
-        obtain ⟨B', hA', hbody, hpi⟩ := hf.inv_lam hSig
-        obtain ⟨hA'A, hB'B⟩ := hpi.pi_inj hSig
-        have hu' : HasType S [] Γ _ _ := .conv hu hA'A.sym
-        have hbeta := TmEq.pi_beta hA' hbody hu'
-        have hBsub := hB'B.tsubst1 ht.ctxWf hu'
-        have hteq := (hbeta.conv hBsub).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .fst_step hr =>
-        obtain ⟨A, B, hp, hEq⟩ := ht.inv_fst hSig
-        obtain ⟨hpe, _⟩ := TmRed.sound hSig hr hp
-        have hteq := (TmEq.fst_cong hpe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .sigma_fst =>
-        obtain ⟨A, B, hp, hEq⟩ := ht.inv_fst hSig
-        obtain ⟨A', B', hA', hB', ht1, ht2, hsig⟩ := hp.inv_pair hSig
-        obtain ⟨hA'A, _⟩ := hsig.sigma_inj hSig
-        have hteq := ((TmEq.sigma_fst_beta hA' hB' ht1 ht2).conv hA'A).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .snd_step hr =>
-        obtain ⟨A, B, hp, hEq⟩ := ht.inv_snd hSig
-        obtain ⟨hpe, _⟩ := TmRed.sound hSig hr hp
-        have hteq := (TmEq.snd_cong hpe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .sigma_snd =>
-        obtain ⟨A, B, hp, hEq⟩ := ht.inv_snd hSig
-        obtain ⟨A', B', hA', hB', ht1, ht2, hsig⟩ := hp.inv_pair hSig
-        obtain ⟨hA'A, hB'B⟩ := hsig.sigma_inj hSig
-        have hbeta := TmEq.sigma_snd_beta hA' hB' ht1 ht2
-        have hBsub1 := hB'B.tsubst1 ht.ctxWf ht1
-        have hBwf := (tyWf_inv_sigma' (hp.tyWf hSig)).2
-        have hfstEq := (TmEq.sigma_fst_beta hA' hB' ht1 ht2).conv hA'A
-        have hBsub2 := (TyEq.tsubst1_cong ht.ctxWf hBwf (.fst hp) hfstEq).sym
-        have hteq := ((hbeta.conv hBsub1).conv hBsub2).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .papp_step hr =>
-        obtain ⟨A, a0, a1, hp, hEq⟩ := ht.inv_papp hSig
-        obtain ⟨hpe, _⟩ := TmRed.sound hSig hr hp
-        have hteq := (TmEq.papp_cong hpe (.refl _)).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .papp_plam (r := r0) =>
-        obtain ⟨A, a0, a1, hp, hEq⟩ := ht.inv_papp hSig
-        obtain ⟨A', a0', a1', hA', hbody, h0, h1, hpath⟩ := hp.inv_plam hSig
-        have hA'A := hpath.pathP_inj hSig
-        have hbeta := TmEq.papp_plam r0 hA' hbody h0 h1
-        have hteq := (hbeta.conv (hA'A.dsubst1 r0)).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .boolRec_step hr =>
-        obtain ⟨hC, hscr, h0, h1, hEq⟩ := ht.inv_boolRec hSig
-        obtain ⟨hse, _⟩ := TmRed.sound hSig hr hscr
-        have hteq := (TmEq.boolRec_cong (.refl hC) hse (.refl h0) (.refl h1)).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .boolRec_true =>
-        obtain ⟨hC, _, h0, h1, hEq⟩ := ht.inv_boolRec hSig
-        have hteq := (TmEq.boolRec_true hC h0 h1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .boolRec_false =>
-        obtain ⟨hC, _, h0, h1, hEq⟩ := ht.inv_boolRec hSig
-        have hteq := (TmEq.boolRec_false hC h0 h1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .natRec_step hr =>
-        obtain ⟨hC, hz, hs, hscr, hEq⟩ := ht.inv_natRec hSig
-        obtain ⟨hse, _⟩ := TmRed.sound hSig hr hscr
-        have hteq := (TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hs) hse).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .natRec_zero =>
-        obtain ⟨hC, hz, hs, _, hEq⟩ := ht.inv_natRec hSig
-        have hteq := (TmEq.natRec_zero hC hz hs).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .natRec_succ =>
-        obtain ⟨hC, hz, hs, hscr, hEq⟩ := ht.inv_natRec hSig
-        obtain ⟨hk, _⟩ := hscr.inv_succ hSig
-        have hteq := (TmEq.natRec_succ hC hz hs hk).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .natRec_natLit_zero =>
-        -- `natLit 0` is `zero` under `natRec_cong`, then the β rule (`M10.0n`)
-        obtain ⟨hC, hz, hs, hscr, hEq⟩ := ht.inv_natRec hSig
-        have hΓ := hscr.ctxWf
-        have hLit := TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hs) (.natLit_zero hΓ)
-        have hCz :=
-          (TyEq.tsubst1_cong hΓ hC (.natLit 0 hΓ) (.natLit_zero hΓ)).sym
-        have hteq := (hLit.trans ((TmEq.natRec_zero hC hz hs).conv hCz)).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .natRec_natLit_succ (k := k) =>
-        obtain ⟨hC, hz, hs, hscr, hEq⟩ := ht.inv_natRec hSig
-        have hΓ := hscr.ctxWf
-        have hLit := TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hs) (.natLit_succ k hΓ)
-        have hCs :=
-          (TyEq.tsubst1_cong hΓ hC (.natLit (k + 1) hΓ) (.natLit_succ k hΓ)).sym
-        have hteq := (hLit.trans ((TmEq.natRec_succ hC hz hs (.natLit k hΓ)).conv hCs)).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .sumRec_step hr =>
-        obtain ⟨A, B, hA, hB, hC, hu, hv, hscr, hEq⟩ := ht.inv_sumRec hSig
-        obtain ⟨hse, _⟩ := TmRed.sound hSig hr hscr
-        have hteq := (TmEq.sumRec_cong hA hB (.refl hC) (.refl hu) (.refl hv) hse).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .sumRec_inl =>
-        obtain ⟨A, B, hA, hB, hC, hu, hv, hscr, hEq⟩ := ht.inv_sumRec hSig
-        obtain ⟨_, _, _, _, ha, hsum⟩ := hscr.inv_inl hSig
-        have hteq := (TmEq.sumRec_inl hA hB hC hu hv (.conv ha (hsum.sum_inj hSig).1)).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .sumRec_inr =>
-        obtain ⟨A, B, hA, hB, hC, hu, hv, hscr, hEq⟩ := ht.inv_sumRec hSig
-        obtain ⟨_, _, _, _, hb, hsum⟩ := hscr.inv_inr hSig
-        have hteq := (TmEq.sumRec_inr hA hB hC hu hv (.conv hb (hsum.sum_inj hSig).2)).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .listRec_step hr =>
-        obtain ⟨A, hA, hC, hz, hc, hscr, hEq⟩ := ht.inv_listRec hSig
-        obtain ⟨hse, _⟩ := TmRed.sound hSig hr hscr
-        have hteq := (TmEq.listRec_cong hA hC (.refl hC) (.refl hz) (.refl hc) hse).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .listRec_nil =>
-        obtain ⟨A, hA, hC, hz, hc, _, hEq⟩ := ht.inv_listRec hSig
-        have hteq := (TmEq.listRec_nil hA hC hz hc).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .listRec_cons =>
-        obtain ⟨A, hA, hC, hz, hc, hscr, hEq⟩ := ht.inv_listRec hSig
-        obtain ⟨_, _, hh, htl, hlist⟩ := hscr.inv_cons hSig
-        have hteq := (TmEq.listRec_cons hA hC hz hc (.conv hh hlist.list_inj) (.conv htl hlist)).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .loop_zero =>
-        have hEq := ht.inv_loop hSig
-        have hteq := (TmEq.loop_zero ht.ctxWf).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .loop_one =>
-        have hEq := ht.inv_loop hSig
-        have hteq := (TmEq.loop_one ht.ctxWf).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .s1Rec_step hr =>
-        obtain ⟨hC, hb, hl, hl0, hl1, hx, hEq⟩ := ht.inv_s1Rec hSig
-        obtain ⟨hxe, _⟩ := TmRed.sound hSig hr hx
-        have hteq := (TmEq.s1Rec_cong hC (.refl hC) (.refl hb) (.refl hl) hl0 hl1 hxe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .s1Rec_base =>
-        obtain ⟨hC, hb, hl, hl0, hl1, _, hEq⟩ := ht.inv_s1Rec hSig
-        have hteq := (TmEq.s1Rec_base hC hb hl hl0 hl1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .s1Rec_loop =>
-        obtain ⟨hC, hb, hl, hl0, hl1, _, hEq⟩ := ht.inv_s1Rec hSig
-        have hteq := (TmEq.s1Rec_loop _ hC hb hl hl0 hl1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .s1Rec_fhcom =>
-        obtain ⟨hC, hb, hl, hl0, hl1, hx, hEq⟩ := ht.inv_s1Rec hSig
-        obtain ⟨_, _, ht1, ha1, hbd1, _⟩ := hx.inv_fhcom hSig
-        have hteq := (TmEq.s1Rec_fhcom hC hb hl hl0 hl1 ht1 ha1 hbd1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .merid_zero =>
-        obtain ⟨A, _, ha, hEq⟩ := ht.inv_merid hSig
-        have hteq := (TmEq.merid_zero ha).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .merid_one =>
-        obtain ⟨A, _, ha, hEq⟩ := ht.inv_merid hSig
-        have hteq := (TmEq.merid_one ha).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .suspRec_step hr =>
-        obtain ⟨A, hA, hC, hn, hs, hm, hm0, hm1, hx, hEq⟩ := ht.inv_suspRec hSig
-        obtain ⟨hxe, _⟩ := TmRed.sound hSig hr hx
-        have hteq := (TmEq.suspRec_cong hA hC (.refl hC) (.refl hn) (.refl hs) (.refl hm) hm0 hm1 hxe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .suspRec_north =>
-        obtain ⟨A, hA, hC, hn, hs, hm, hm0, hm1, _, hEq⟩ := ht.inv_suspRec hSig
-        have hteq := (TmEq.suspRec_north hA hC hn hs hm hm0 hm1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .suspRec_south =>
-        obtain ⟨A, hA, hC, hn, hs, hm, hm0, hm1, _, hEq⟩ := ht.inv_suspRec hSig
-        have hteq := (TmEq.suspRec_south hA hC hn hs hm hm0 hm1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .suspRec_merid =>
-        obtain ⟨A, hA, hC, hn, hs, hm, hm0, hm1, hx, hEq⟩ := ht.inv_suspRec hSig
-        obtain ⟨A0, _, ha0, hSuspEq⟩ := hx.inv_merid hSig
-        have ha : HasType S [] _ _ A := .conv ha0 hSuspEq.susp_inj
-        have hteq := (TmEq.suspRec_merid _ hA hC hn hs hm hm0 hm1 ha).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .suspRec_fhcom =>
-        obtain ⟨A, hA, hC, hn, hs, hm, hm0, hm1, hx, hEq⟩ := ht.inv_suspRec hSig
-        obtain ⟨_, hSuspA0, ht1, ha1, hbd1, hSuspEq⟩ := hx.inv_fhcom hSig
-        have hA0 := hSuspA0.inv_susp
-        have hA0A := hSuspEq.susp_inj
-        have hC0 := hC.ctxConv1 (.susp hA0) hSuspEq
-        have hm' := hm.ctxConv1 hA0.dshift hA0A.dshift
-        have hm0' := hm0.ctxConv1 hA0 hA0A
-        have hm1' := hm1.ctxConv1 hA0 hA0A
-        have hteq := (TmEq.suspRec_fhcom hA0 hC0 hn hs hm' hm0' hm1' ht1 ha1 hbd1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeSusp_refl =>
-        obtain ⟨hA, hb, hEq⟩ := ht.inv_coeSusp hSig
-        have hteq := (TmEq.coeSusp_refl (.refl _) hA hb).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeSusp_step hr =>
-        obtain ⟨hA, hb, hEq⟩ := ht.inv_coeSusp hSig
-        obtain ⟨hbe, _⟩ := TmRed.sound hSig hr hb
-        have hteq := (TmEq.coeSusp_cong (.refl hA) (.refl _) (.refl _) hbe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeSusp_north (r := r0) =>
-        obtain ⟨hA, _, hEq⟩ := ht.inv_coeSusp hSig
-        have hteq := (TmEq.coeSusp_north (r := r0) hA).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeSusp_south (r := r0) =>
-        obtain ⟨hA, _, hEq⟩ := ht.inv_coeSusp hSig
-        have hteq := (TmEq.coeSusp_south (r := r0) hA).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeSusp_merid (s := s0) =>
-        obtain ⟨hA, hb, hEq⟩ := ht.inv_coeSusp hSig
-        obtain ⟨A0, _, ha0, hSuspEq⟩ := hb.inv_merid hSig
-        have ha := HasType.conv ha0 hSuspEq.susp_inj
-        have hteq := (TmEq.coeSusp_merid (s := s0) hA ha).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeSusp_fhcom (A := A1) (A0 := A0) (r := r0) (r' := r'0) (s := s0) (s' := s'0) (ψ := ψ0) (v := v0) (c := c0) =>
-        obtain ⟨hA, hb, hEq⟩ := ht.inv_coeSusp hSig
-        obtain ⟨_, _, hv, hc, hbd, hSuspEq⟩ := hb.inv_fhcom hSig
-        have hfhEq : TmEq S [] _ (.fhcom (.susp A0) s0 s'0 ψ0 v0 c0)
-            (.fhcom (.susp (A1.dsubst1 r0)) s0 s'0 ψ0 v0 c0) (.susp (A1.dsubst1 r0)) :=
-          .conv (.fhcom_cong rfl rfl hSuspEq (.refl s0) (.refl s'0) ⟨.head [] _, .head [] _⟩
-            (.refl hv) (.refl hc) hbd) hSuspEq
-        have hstep1 := TmEq.coeSusp_cong (.refl hA) (.refl r0) (.refl r'0) hfhEq
-        have hv' : HasType S [ψ0.dshift] _ v0 (Ty.susp (A1.dsubst1 r0)).dshift :=
-          .conv hv (hSuspEq.dshift.faceCons _)
-        have hc' : HasType S [] _ c0 (.susp (A1.dsubst1 r0)) := .conv hc hSuspEq
-        have hbd' : TmEq S [ψ0] _ (v0.dsubst1 s0) c0 (.susp (A1.dsubst1 r0)) := .conv hbd (hSuspEq.faceCons _)
-        have hstep2 := TmEq.coeSusp_fhcom (r' := r'0) (s' := s'0) hA hv' hc' hbd'
-        have hteq := (hstep1.trans hstep2).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .squash_zero =>
-        obtain ⟨A, _, hx, hy, hEq⟩ := ht.inv_squash hSig
-        have hteq := (TmEq.squash_zero hx hy).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .squash_one =>
-        obtain ⟨A, _, hx, hy, hEq⟩ := ht.inv_squash hSig
-        have hteq := (TmEq.squash_one hx hy).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .truncRec_step hr =>
-        obtain ⟨A, hA, hC, hf, hsq, hx, hEq⟩ := ht.inv_truncRec hSig
-        obtain ⟨hxe, _⟩ := TmRed.sound hSig hr hx
-        have hteq := (TmEq.truncRec_cong hA hC (.refl hC) (.refl hf) (.refl hsq) hxe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .truncRec_inTrunc =>
-        obtain ⟨A, hA, hC, hf, hsq, hx, hEq⟩ := ht.inv_truncRec hSig
-        obtain ⟨A0, _, ha0, hTruncEq⟩ := hx.inv_inTrunc hSig
-        have ha : HasType S [] _ _ A := .conv ha0 hTruncEq.trunc_inj
-        have hteq := (TmEq.truncRec_inTrunc hA hC hf hsq ha).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .truncRec_squash =>
-        obtain ⟨A, hA, hC, hf, hsq, hx, hEq⟩ := ht.inv_truncRec hSig
-        obtain ⟨A0, _, hx0, hy0, hTruncEq⟩ := hx.inv_squash hSig
-        have hx0' : HasType S [] _ _ (.trunc A) := .conv hx0 hTruncEq
-        have hy0' : HasType S [] _ _ (.trunc A) := .conv hy0 hTruncEq
-        have hteq := (TmEq.truncRec_squash _ hA hC hf hsq hx0' hy0').conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .truncRec_fhcom (A0 := A0) =>
-        obtain ⟨A, hA, hC, hf, hsq, hx, hEq⟩ := ht.inv_truncRec hSig
-        obtain ⟨_, hTruncA0, ht1, ha1, hbd1, hTruncEq⟩ := hx.inv_fhcom hSig
-        have hA0 := hTruncA0.inv_trunc
-        have hA0A := hTruncEq.trunc_inj
-        have hC0 := hC.ctxConv1 (.trunc hA0) hTruncEq
-        have hf' := hf.ctxConv1 hA0 hA0A
-        have hsq' : HasType S [] _ _ (truncSqTy A0 _) :=
-          .conv hsq (truncSqTy_tyEq hA0 hA0A hC0 (.refl hC0)).sym
-        have hteq := (TmEq.truncRec_fhcom hA0 hC0 hf' hsq' ht1 ha1 hbd1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeTrunc_refl =>
-        obtain ⟨hA, hb, hEq⟩ := ht.inv_coeTrunc hSig
-        have hteq := (TmEq.coeTrunc_refl (.refl _) hA hb).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeTrunc_step hr =>
-        obtain ⟨hA, hb, hEq⟩ := ht.inv_coeTrunc hSig
-        obtain ⟨hbe, _⟩ := TmRed.sound hSig hr hb
-        have hteq := (TmEq.coeTrunc_cong (.refl hA) (.refl _) (.refl _) hbe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeTrunc_inTrunc =>
-        obtain ⟨hA, hb, hEq⟩ := ht.inv_coeTrunc hSig
-        obtain ⟨A0, _, ha0, hTruncEq⟩ := hb.inv_inTrunc hSig
-        have ha := HasType.conv ha0 hTruncEq.trunc_inj
-        have hteq := (TmEq.coeTrunc_inTrunc hA ha).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeTrunc_squash (s := s0) =>
-        obtain ⟨hA, hb, hEq⟩ := ht.inv_coeTrunc hSig
-        obtain ⟨A0, _, hx0, hy0, hTruncEq⟩ := hb.inv_squash hSig
-        have hx := HasType.conv hx0 hTruncEq
-        have hy := HasType.conv hy0 hTruncEq
-        have hteq := (TmEq.coeTrunc_squash (s := s0) hA hx hy).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeTrunc_fhcom (A := A1) (A0 := A0) (r := r0) (r' := r'0) (s := s0) (s' := s'0) (ψ := ψ0) (v := v0) (c := c0) =>
-        obtain ⟨hA, hb, hEq⟩ := ht.inv_coeTrunc hSig
-        obtain ⟨_, _, hv, hc, hbd, hTruncEq⟩ := hb.inv_fhcom hSig
-        have hfhEq : TmEq S [] _ (.fhcom (.trunc A0) s0 s'0 ψ0 v0 c0)
-            (.fhcom (.trunc (A1.dsubst1 r0)) s0 s'0 ψ0 v0 c0) (.trunc (A1.dsubst1 r0)) :=
-          .conv (.fhcom_cong rfl rfl hTruncEq (.refl s0) (.refl s'0) ⟨.head [] _, .head [] _⟩
-            (.refl hv) (.refl hc) hbd) hTruncEq
-        have hstep1 := TmEq.coeTrunc_cong (.refl hA) (.refl r0) (.refl r'0) hfhEq
-        have hv' : HasType S [ψ0.dshift] _ v0 (Ty.trunc (A1.dsubst1 r0)).dshift :=
-          .conv hv (hTruncEq.dshift.faceCons _)
-        have hc' : HasType S [] _ c0 (.trunc (A1.dsubst1 r0)) := .conv hc hTruncEq
-        have hbd' : TmEq S [ψ0] _ (v0.dsubst1 s0) c0 (.trunc (A1.dsubst1 r0)) := .conv hbd (hTruncEq.faceCons _)
-        have hstep2 := TmEq.coeTrunc_fhcom (r' := r'0) (s' := s'0) hA hv' hc' hbd'
-        have hteq := (hstep1.trans hstep2).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .idRec_step hr =>
-        obtain ⟨a1, hA, ha0, hC, hd, he, hEq⟩ := ht.inv_idRec hSig
-        obtain ⟨hee, _⟩ := TmRed.sound hSig hr he
-        have hteq := (TmEq.idRec_cong hA (.refl hA) ha0 (.refl ha0) hC (.refl hC) (.refl hd) hee).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .idRec_idIn (A := A) (a0 := a0) =>
-        obtain ⟨a1, hA, ha0, hC, hd, he, hEq⟩ := ht.inv_idRec hSig
-        obtain ⟨A', a0', a1', hA', ha0', ha1', hp', hconst', hIdEq⟩ := he.inv_idIn hSig
-        have hAA' : TyEq S [] _ A' A := hIdEq.id_inj_ty
-        have ha0Eq : TmEq S [] _ a0' a0 A' := .id_inj_left hIdEq
-        have ha1Eq : TmEq S [] _ a1' a1 A' := .id_inj_right hIdEq
-        have ha1 : HasType S [] _ a1 A := (ha1Eq.hasTypes hSig).2.conv hAA'
-        have hPathEq : TyEq S [] _ (.pathP A'.dshift a0' a1') (.pathP A.dshift a0 a1) :=
-          .pathP hAA'.dshift (by rw [Ty.dsubst1_dshift]; exact ha0Eq) (by rw [Ty.dsubst1_dshift]; exact ha1Eq)
-        have hp : HasType S [] _ _ (.pathP A.dshift a0 a1) := .conv hp' hPathEq
-        have hconst : TmEq S _ _ (.papp _ (.var 0)) a0.dshift A.dshift :=
-          (hconst'.trans (ha0Eq.dshift.faceCons _)).conv (hAA'.dshift.faceCons _)
-        have hteq := (TmEq.idRec_idIn hA ha0 ha1 hC hd hp hconst).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .idRec_fhcom (A := A) (A0 := A0) (a0 := a0) (a0' := a0') (a1' := a1') (C := C) (dTerm := dTerm)
-        (r := r0) (r' := r'0) (φ := φ0) (t := t0) (a := a_0) =>
-        obtain ⟨a1, hA, ha0, hC, hd, he, hEq⟩ := ht.inv_idRec hSig
-        obtain ⟨_, hId0, ht1, ha_1, hbd1, hIdEq⟩ := he.inv_fhcom hSig
-        obtain ⟨hA0, ha0', ha1'⟩ := hId0.inv_id
-        have hAA0 : TyEq S [] _ A0 A := hIdEq.id_inj_ty
-        have ha0Eq : TmEq S [] _ a0' a0 A0 := .id_inj_left hIdEq
-        have ha1Eq : TmEq S [] _ a1' a1 A0 := .id_inj_right hIdEq
-        have ha1'A : HasType S [] _ a1' A := .conv ha1' hAA0
-        have ha1EqA : TmEq S [] _ a1' a1 A := .conv ha1Eq hAA0
-        have hId0ToA : TyEq S [] _ (.id A0 a0' a1') (.id A a0 a1') :=
-          .id hAA0 ha0Eq (.refl ha1')
-        have hIdATo1 : TyEq S [] _ (.id A a0 a1') (.id A a0 a1) :=
-          .id (.refl hA) (.refl ha0) ha1EqA
-        have hfhEq1 : TmEq S [] _ (.fhcom (.id A0 a0' a1') r0 r'0 φ0 t0 a_0)
-            (.fhcom (.id A a0 a1') r0 r'0 φ0 t0 a_0) (.id A a0 a1') :=
-          .conv (.fhcom_cong rfl rfl hId0ToA (.refl r0) (.refl r'0) ⟨.head [] _, .head [] _⟩
-            (.refl ht1) (.refl ha_1) hbd1) hId0ToA
-        have hfhEq2 : TmEq S [] _ (.fhcom (.id A a0 a1') r0 r'0 φ0 t0 a_0)
-            (.fhcom (.id A0 a0' a1') r0 r'0 φ0 t0 a_0) (.id A a0 a1) :=
-          (TmEq.conv hfhEq1 hIdATo1).sym
-        have hstep1 := TmEq.idRec_cong hA (.refl hA) ha0 (.refl ha0) hC (.refl hC) (.refl hd)
-          (.conv hfhEq1 hIdATo1)
-        have ht1' : HasType S [φ0.dshift] _ t0 (.id A.dshift a0.dshift a1'.dshift) :=
-          .conv ht1 (hId0ToA.dshift.faceCons _)
-        have ha_1' : HasType S [] _ a_0 (.id A a0 a1') := .conv ha_1 hId0ToA
-        have hbd1' : TmEq S [φ0] _ (t0.dsubst1 r0) a_0 (.id A a0 a1') :=
-          .conv hbd1 (hId0ToA.faceCons _)
-        have hstep2 : TmEq S [] _ (.idRec A a0 C dTerm (.fhcom (.id A a0 a1') r0 r'0 φ0 t0 a_0))
-            (idRecFhcomReduct A a0 a1' C dTerm r0 r'0 φ0 t0 a_0)
-            (C.tsubst2 a1' (.fhcom (.id A a0 a1') r0 r'0 φ0 t0 a_0)) :=
-          TmEq.idRec_fhcom hA ha0 ha1'A hC hd ht1' ha_1' hbd1'
-        have hCTyEq : TyEq S [] _
-            (C.tsubst2 a1' (.fhcom (.id A a0 a1') r0 r'0 φ0 t0 a_0))
-            (C.tsubst2 a1 (.fhcom (.id A0 a0' a1') r0 r'0 φ0 t0 a_0)) :=
-          TyEq.tsubst2_cong ht.ctxWf hC ha1'A
-            (by rw [ty_id_motive_tsubst1]; exact .fhcom rfl (.id hA ha0 ha1'A) ht1' ha_1' hbd1')
-            ha1EqA (by rw [ty_id_motive_tsubst1]; exact .conv hfhEq2 hIdATo1.sym)
-        have hteq := (hstep1.trans (hstep2.conv hCTyEq)).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeId_refl =>
-        obtain ⟨hA, ha0, ha1, hb, hEq⟩ := ht.inv_coeId hSig
-        have hteq := (TmEq.coeId_refl (.refl _) hA ha0 ha1 hb).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeId_step hr =>
-        obtain ⟨hA, ha0, ha1, hb, hEq⟩ := ht.inv_coeId hSig
-        obtain ⟨hbe, _⟩ := TmRed.sound hSig hr hb
-        have hteq := (TmEq.coeId_cong (.refl hA) (.refl ha0) (.refl ha1) (.refl _) (.refl _) hbe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeId_idIn =>
-        obtain ⟨hA, ha0, ha1, hb, hEq⟩ := ht.inv_coeId hSig
-        obtain ⟨A', a0', a1', _, _, _, hp', hconst', hIdEq⟩ := hb.inv_idIn hSig
-        have hAA' : TyEq S [] _ A' _ := hIdEq.id_inj_ty
-        have ha0Eq : TmEq S [] _ a0' _ A' := .id_inj_left hIdEq
-        have ha1Eq : TmEq S [] _ a1' _ A' := .id_inj_right hIdEq
-        have hPathEq : TyEq S [] _ (.pathP A'.dshift a0' a1') (.pathP _ _ _) :=
-          .pathP hAA'.dshift (by rw [Ty.dsubst1_dshift]; exact ha0Eq) (by rw [Ty.dsubst1_dshift]; exact ha1Eq)
-        have hp : HasType S [] _ _ (.pathP _ _ _) := .conv hp' hPathEq
-        have hconst : TmEq S _ _ (.papp _ (.var 0)) _ _ :=
-          (hconst'.trans (ha0Eq.dshift.faceCons _)).conv (hAA'.dshift.faceCons _)
-        have hteq := (TmEq.coeId_idIn hA ha0 ha1 hp hconst).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeId_fhcom (A := A1) (a0 := a0_1) (a1 := a1_1) (A0 := A0) (a0' := a0') (a1' := a1')
-        (r := r0) (r' := r'0) (s := s0) (s' := s'0) (ψ := ψ0) (v := v0) (c := c0) =>
-        obtain ⟨hA, ha0, ha1, hb, hEq⟩ := ht.inv_coeId hSig
-        obtain ⟨_, _, hv, hc, hbd, hIdEq⟩ := hb.inv_fhcom hSig
-        have hfhEq : TmEq S [] _ (.fhcom (.id A0 a0' a1') s0 s'0 ψ0 v0 c0)
-            (.fhcom (.id (A1.dsubst1 r0) (a0_1.dsubst1 r0) (a1_1.dsubst1 r0)) s0 s'0 ψ0 v0 c0)
-            (.id (A1.dsubst1 r0) (a0_1.dsubst1 r0) (a1_1.dsubst1 r0)) :=
-          .conv (.fhcom_cong rfl rfl hIdEq (.refl s0) (.refl s'0) ⟨.head [] _, .head [] _⟩
-            (.refl hv) (.refl hc) hbd) hIdEq
-        have hstep1 := TmEq.coeId_cong (.refl hA) (.refl ha0) (.refl ha1) (.refl r0) (.refl r'0) hfhEq
-        have hv' : HasType S [ψ0.dshift] _ v0 (.id (A1.dsubst1 r0).dshift (a0_1.dsubst1 r0).dshift (a1_1.dsubst1 r0).dshift) :=
-          .conv hv (hIdEq.dshift.faceCons _)
-        have hc' : HasType S [] _ c0 (.id (A1.dsubst1 r0) (a0_1.dsubst1 r0) (a1_1.dsubst1 r0)) := .conv hc hIdEq
-        have hbd' : TmEq S [ψ0] _ (v0.dsubst1 s0) c0 (.id (A1.dsubst1 r0) (a0_1.dsubst1 r0) (a1_1.dsubst1 r0)) :=
-          .conv hbd (hIdEq.faceCons _)
-        have hstep2 := TmEq.coeId_fhcom (r' := r'0) (s' := s'0) hA ha0 ha1 hv' hc' hbd'
-        have hteq := (hstep1.trans hstep2).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotEq_zero =>
-        obtain ⟨A, R, hA, hR, ha0, ha1, hrel, hEq⟩ := ht.inv_quotEq hSig
-        have hteq := (TmEq.quotEq_zero hA hR ha0 ha1 hrel).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotEq_one =>
-        obtain ⟨A, R, hA, hR, ha0, ha1, hrel, hEq⟩ := ht.inv_quotEq hSig
-        have hteq := (TmEq.quotEq_one hA hR ha0 ha1 hrel).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotTrunc_r0 (s := s0) =>
-        obtain ⟨A, R, _, _, hx, hy, hp, hq, hEq⟩ := ht.inv_quotTrunc hSig
-        have hteq := (TmEq.quotTrunc_r0 s0 hx hy hp hq).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotTrunc_r1 (s := s0) =>
-        obtain ⟨A, R, _, _, hx, hy, hp, hq, hEq⟩ := ht.inv_quotTrunc hSig
-        have hteq := (TmEq.quotTrunc_r1 s0 hx hy hp hq).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotTrunc_s0 (r := r0) =>
-        obtain ⟨A, R, _, _, hx, hy, hp, hq, hEq⟩ := ht.inv_quotTrunc hSig
-        have hteq := (TmEq.quotTrunc_s0 r0 hx hy hp hq).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotTrunc_s1 (r := r0) =>
-        obtain ⟨A, R, _, _, hx, hy, hp, hq, hEq⟩ := ht.inv_quotTrunc hSig
-        have hteq := (TmEq.quotTrunc_s1 r0 hx hy hp hq).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotRec_step hr =>
-        obtain ⟨A, R, hA, hR, hC, hf, heq, htr, hx, hEq⟩ := ht.inv_quotRec hSig
-        obtain ⟨hxe, _⟩ := TmRed.sound hSig hr hx
-        have hteq := (TmEq.quotRec_cong hA hR hC (.refl hC) (.refl hf) (.refl heq) (.refl htr) hxe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotRec_quotIn =>
-        obtain ⟨A, R, hA, hR, hC, hf, heq, htr, hx, hEq⟩ := ht.inv_quotRec hSig
-        obtain ⟨A0, R0, _, _, ha0, hQEq⟩ := hx.inv_quotIn hSig
-        have ha : HasType S [] _ _ A := .conv ha0 (TyEq.quot_inj_A hQEq)
-        have hteq := (TmEq.quotRec_quotIn hA hR hC hf heq htr ha).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotRec_quotEq (r := r0) =>
-        obtain ⟨A, R, hA, hR, hC, hf, heq, htr, hx, hEq⟩ := ht.inv_quotRec hSig
-        obtain ⟨A0, R0, _, _, ha0, ha1, hrel, hQEq⟩ := hx.inv_quotEq hSig
-        have hA0A := TyEq.quot_inj_A hQEq
-        have ha0' : HasType S [] _ _ A := .conv ha0 hA0A
-        have ha1' : HasType S [] _ _ A := .conv ha1 hA0A
-        have hrel' : HasType S [] _ _ (R.tsubst2 _ _) := .conv hrel (TyEq.quot_inj_R hQEq ha0 ha1)
-        have hteq := (TmEq.quotRec_quotEq r0 hA hR hC hf heq htr ha0' ha1' hrel').conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotRec_quotTrunc (r := r0) (s := s0) =>
-        obtain ⟨A, R, hA, hR, hC, hf, heq, htr, hx, hEq⟩ := ht.inv_quotRec hSig
-        obtain ⟨A0, R0, _, _, hx0, hy0, hp0, hq0, hQEq⟩ := hx.inv_quotTrunc hSig
-        have hx0' : HasType S [] _ _ (.quot A R) := .conv hx0 hQEq
-        have hy0' : HasType S [] _ _ (.quot A R) := .conv hy0 hQEq
-        have hPathEq : TyEq S [] _ (.pathP (Ty.quot A0 R0).dshift _ _) (.pathP (Ty.quot A R).dshift _ _) :=
-          .pathP hQEq.dshift (by rw [Ty.dsubst1_dshift]; exact .refl hx0) (by rw [Ty.dsubst1_dshift]; exact .refl hy0)
-        have hp0' : HasType S [] _ _ (.pathP (Ty.quot A R).dshift _ _) := .conv hp0 hPathEq
-        have hq0' : HasType S [] _ _ (.pathP (Ty.quot A R).dshift _ _) := .conv hq0 hPathEq
-        have hteq := (TmEq.quotRec_quotTrunc r0 s0 hA hR hC hf heq htr hx0' hy0' hp0' hq0').conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .quotRec_fhcom (A0 := A0) (R0 := R0) (C := C) (f := f) (eq := eq) (tr := tr)
-        (r := r0) (r' := r'0) (φ := φ0) (t := t0) (a := a0) =>
-        obtain ⟨A, R, hA, hR, hC, hf, heq, htr, hx, hEq⟩ := ht.inv_quotRec hSig
-        obtain ⟨_, _, ht1, ha1, hbd1, hQEq⟩ := hx.inv_fhcom hSig
-        have hfhEq : TmEq S [] Γ (.fhcom (.quot A0 R0) r0 r'0 φ0 t0 a0)
-            (.fhcom (.quot A R) r0 r'0 φ0 t0 a0) (.quot A R) :=
-          .conv (.fhcom_cong rfl rfl hQEq (.refl r0) (.refl r'0) ⟨.head [] _, .head [] _⟩
-            (.refl ht1) (.refl ha1) hbd1) hQEq
-        have hstep1 := TmEq.quotRec_cong hA hR hC (.refl hC) (.refl hf) (.refl heq) (.refl htr) hfhEq
-        have ht1' : HasType S [φ0.dshift] Γ.dshift t0 (Ty.quot A R).dshift := .conv ht1 (hQEq.dshift.faceCons _)
-        have ha1' : HasType S [] Γ a0 (.quot A R) := .conv ha1 hQEq
-        have hbd1' : TmEq S [φ0] Γ (t0.dsubst1 r0) a0 (.quot A R) := .conv hbd1 (hQEq.faceCons _)
-        have hstep2 := TmEq.quotRec_fhcom (r' := r'0) hA hR hC hf heq htr ht1' ha1' hbd1'
-        obtain ⟨_, hComT, hComB, hComCap, _⟩ := (hstep2.hasTypes hSig).2.inv_com hSig
-        have ht_wk1 : HasType S [φ0.dshift.dshift] Γ.dshift.dshift
-            (t0.dsubst DSub.wk1) (Ty.quot A R).dshift.dshift := by
-          have h := ht1'.dsubst DSub.wk1
-          change HasType S (FaceCtx.dsubst DSub.wk1 (φ0.dshift :: FaceCtx.dshift []))
-            (Ctx.dsubst DSub.wk1 Γ.dshift) (t0.dsubst DSub.wk1) (Ty.dsubst DSub.wk1 (Ty.quot A R).dshift) at h
-          rw [faceCtx_wk1_dshift_cons, ctx_wk1_dshift, ty_wk1_dshift] at h
-          exact h
-        have hcap_wk1 : TmEq S [φ0.dshift] Γ.dshift
-            ((t0.dsubst DSub.wk1).dsubst1 r0.dshift) a0.dshift (Ty.quot A R).dshift := by
-          rw [tm_single_dshift_wk1]; exact hbd1'.dshift
-        have hFillEq : TmEq S [] Γ.dshift (fhcomFill (.quot A R) r0 φ0 t0 a0)
-            (fhcomFill (.quot A0 R0) r0 φ0 t0 a0) (Ty.quot A R).dshift :=
-          .fhcom_cong rfl rfl hQEq.dshift.sym (.refl _) (.refl _) ⟨.head [] _, .head [] _⟩
-            (.refl ht_wk1) (.refl ha1'.dshift) hcap_wk1
-        have hComTyEq : TyEq S [] Γ.dshift
-            (C.dshift.tsubst1 (fhcomFill (.quot A R) r0 φ0 t0 a0))
-            (C.dshift.tsubst1 (fhcomFill (.quot A0 R0) r0 φ0 t0 a0)) :=
-          TyEq.tsubst1_cong ht.ctxWf.dshift hC.dshift (hFillEq.hasTypes hSig).1 hFillEq
-        have hstep3 : TmEq S [] Γ
-            (quotRecFhcomReduct A R C f eq tr r0 r'0 φ0 t0 a0)
-            (quotRecFhcomReduct A0 R0 C f eq tr r0 r'0 φ0 t0 a0)
-            ((C.dshift.tsubst1 (fhcomFill (.quot A R) r0 φ0 t0 a0)).dsubst1 r'0) :=
-          TmEq.com_cong hComTyEq (.refl r0) (.refl r'0) ⟨.head [] _, .head [] _⟩
-            (.refl hComT) (.refl hComB) hComCap
-        have hRedTy : ((C.dshift.tsubst1 (fhcomFill (.quot A R) r0 φ0 t0 a0)).dsubst1 r'0) =
-            C.tsubst1 (.fhcom (.quot A R) r0 r'0 φ0 t0 a0) := by
-          simp only [ty_tsubst1_dsubst1, Ty.dsubst1_dshift, fhcomFill_dsubst1]
-        rw [hRedTy] at hstep3
-        have hCTyEq : TyEq S [] Γ
-            (C.tsubst1 (.fhcom (.quot A R) r0 r'0 φ0 t0 a0))
-            (C.tsubst1 (.fhcom (.quot A0 R0) r0 r'0 φ0 t0 a0)) :=
-          TyEq.tsubst1_cong ht.ctxWf hC (hfhEq.hasTypes hSig).2 hfhEq.sym
-        have hteq := ((hstep1.trans ((hstep2.trans hstep3).conv hCTyEq))).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeQuot_refl =>
-        obtain ⟨hA, hR, hb, hEq⟩ := ht.inv_coeQuot hSig
-        have hteq := (TmEq.coeQuot_refl (.refl _) hA hR hb).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeQuot_step hr =>
-        obtain ⟨hA, hR, hb, hEq⟩ := ht.inv_coeQuot hSig
-        obtain ⟨hbe, _⟩ := TmRed.sound hSig hr hb
-        have hteq := (TmEq.coeQuot_cong hA (.refl hA) (.refl hR) (.refl _) (.refl _) hbe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeQuot_quotIn =>
-        obtain ⟨hA, hR, hb, hEq⟩ := ht.inv_coeQuot hSig
-        obtain ⟨A0, R0, _, _, ha0, hQEq⟩ := hb.inv_quotIn hSig
-        have ha := HasType.conv ha0 (TyEq.quot_inj_A hQEq)
-        have hteq := (TmEq.coeQuot_quotIn hA hR ha).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeQuot_quotEq (s := s0) =>
-        obtain ⟨hA, hR, hb, hEq⟩ := ht.inv_coeQuot hSig
-        obtain ⟨A0, R0, _, _, ha0, ha1, hrel, hQEq⟩ := hb.inv_quotEq hSig
-        have hA0A := TyEq.quot_inj_A hQEq
-        have ha0' := HasType.conv ha0 hA0A
-        have ha1' := HasType.conv ha1 hA0A
-        have hrel' := HasType.conv hrel (TyEq.quot_inj_R hQEq ha0 ha1)
-        have hteq := (TmEq.coeQuot_quotEq (s := s0) hA hR ha0' ha1' hrel').conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeQuot_quotTrunc (r := r0) (s := s0) =>
-        obtain ⟨hA, hR, hb, hEq⟩ := ht.inv_coeQuot hSig
-        obtain ⟨A0, R0, _, _, hx0, hy0, hp0, hq0, hQEq⟩ := hb.inv_quotTrunc hSig
-        have hx0' := HasType.conv hx0 hQEq
-        have hy0' := HasType.conv hy0 hQEq
-        have hPathEq : TyEq S [] _ (.pathP (Ty.quot A0 R0).dshift _ _) (.pathP (Ty.quot _ _).dshift _ _) :=
-          .pathP hQEq.dshift (by rw [Ty.dsubst1_dshift]; exact .refl hx0) (by rw [Ty.dsubst1_dshift]; exact .refl hy0)
-        have hp0' := HasType.conv hp0 hPathEq
-        have hq0' := HasType.conv hq0 hPathEq
-        have hteq := (TmEq.coeQuot_quotTrunc (r := r0) (s := s0) hA hR hx0' hy0' hp0' hq0').conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coeQuot_fhcom (A := A1) (R := R1) (A0 := A0) (R0 := R0)
-        (r := r0) (r' := r'0) (s := s0) (s' := s'0) (ψ := ψ0) (v := v0) (c := c0) =>
-        obtain ⟨hA, hR, hb, hEq⟩ := ht.inv_coeQuot hSig
-        obtain ⟨_, _, hv, hc, hbd, hQEq⟩ := hb.inv_fhcom hSig
-        have hfhEq : TmEq S [] _ (.fhcom (.quot A0 R0) s0 s'0 ψ0 v0 c0)
-            (.fhcom (.quot (A1.dsubst1 r0) (R1.dsubst1 r0)) s0 s'0 ψ0 v0 c0)
-            (.quot (A1.dsubst1 r0) (R1.dsubst1 r0)) :=
-          .conv (.fhcom_cong rfl rfl hQEq (.refl s0) (.refl s'0) ⟨.head [] _, .head [] _⟩
-            (.refl hv) (.refl hc) hbd) hQEq
-        have hstep1 := TmEq.coeQuot_cong hA (.refl hA) (.refl hR) (.refl r0) (.refl r'0) hfhEq
-        have hv' : HasType S [ψ0.dshift] _ v0 (Ty.quot (A1.dsubst1 r0) (R1.dsubst1 r0)).dshift :=
-          .conv hv (hQEq.dshift.faceCons _)
-        have hc' : HasType S [] _ c0 (.quot (A1.dsubst1 r0) (R1.dsubst1 r0)) := .conv hc hQEq
-        have hbd' : TmEq S [ψ0] _ (v0.dsubst1 s0) c0 (.quot (A1.dsubst1 r0) (R1.dsubst1 r0)) :=
-          .conv hbd (hQEq.faceCons _)
-        have hstep2 := TmEq.coeQuot_fhcom (r' := r'0) (s' := s'0) hA hR hv' hc' hbd'
-        have hteq := (hstep1.trans hstep2).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .glueP_zero =>
-        obtain ⟨A, B, C, hA, hB, hC, hf, hg, hc, hEq⟩ := ht.inv_glueP hSig
-        have hteq := (TmEq.glueP_zero hA hB hC hf hg hc).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .glueP_one =>
-        obtain ⟨A, B, C, hA, hB, hC, hf, hg, hc, hEq⟩ := ht.inv_glueP hSig
-        have hteq := (TmEq.glueP_one hA hB hC hf hg hc).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .pushoutRec_step hr =>
-        obtain ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, hEq⟩ := ht.inv_pushoutRec hSig
-        obtain ⟨hxe, _⟩ := TmRed.sound hSig hr hx
-        have hteq := (TmEq.pushoutRec_cong hA hB hC hf hg hM (.refl hM) (.refl hfl) (.refl hfr) (.refl hfg) hfg0 hfg1 hxe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .pushoutRec_inlP =>
-        obtain ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, hEq⟩ := ht.inv_pushoutRec hSig
-        obtain ⟨A0, B0, C0, f0, g0, _, _, _, _, _, ha0, hPEq⟩ := hx.inv_inlP hSig
-        have ha : HasType S [] _ _ A := .conv ha0 (TyEq.pushout_inj_A hPEq)
-        have hteq := (TmEq.pushoutRec_inlP hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ha).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .pushoutRec_inrP =>
-        obtain ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, hEq⟩ := ht.inv_pushoutRec hSig
-        obtain ⟨A0, B0, C0, f0, g0, _, _, _, _, _, hb0, hPEq⟩ := hx.inv_inrP hSig
-        have hb : HasType S [] _ _ B := .conv hb0 (TyEq.pushout_inj_B hPEq)
-        have hteq := (TmEq.pushoutRec_inrP hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hb).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .pushoutRec_glueP (M := M) (f := f0) (g := g0) (c := c0) (r := r0) =>
-        obtain ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, hEq⟩ := ht.inv_pushoutRec hSig
-        obtain ⟨A0, B0, C0, _, _, _, _, _, hc0, hPEq⟩ := hx.inv_glueP hSig
-        have hA0A := TyEq.pushout_inj_A hPEq
-        have hB0B := TyEq.pushout_inj_B hPEq
-        have hC0C := TyEq.pushout_inj_C hPEq
-        have hPiCA : TyEq S [] Γ (.pi C0 A0.tshift) (.pi C A.tshift) :=
-          .pi (hC0C.tyWfs hSig).1 hC0C (hA0A.tshift ht.ctxWf (hC0C.tyWfs hSig).1)
-        have hPiCB : TyEq S [] Γ (.pi C0 B0.tshift) (.pi C B.tshift) :=
-          .pi (hC0C.tyWfs hSig).1 hC0C (hB0B.tshift ht.ctxWf (hC0C.tyWfs hSig).1)
-        have hff : TmEq S [] Γ f0 f (.pi C A.tshift) := .conv (TmEq.pushout_inj_f hPEq) hPiCA
-        have hgg : TmEq S [] Γ g0 g (.pi C B.tshift) := .conv (TmEq.pushout_inj_g hPEq) hPiCB
-        have hc : HasType S [] Γ c0 C := .conv hc0 hC0C
-        have hGlueEq : TmEq S [] Γ (.glueP f0 g0 c0 r0) (.glueP f g c0 r0) (.pushout A B C f g) :=
-          .conv (.glueP_cong hA hB hC hff hgg (.refl hc) (.refl r0))
-            (.pushout (.refl hA) (.refl hB) (.refl hC) hff hgg)
-        have hstep1 := TmEq.pushoutRec_cong hA hB hC hf hg hM (.refl hM) (.refl hfl) (.refl hfr) (.refl hfg) hfg0 hfg1 hGlueEq
-        have hMGlue : TyEq S [] Γ (M.tsubst1 (.glueP f g c0 r0)) (M.tsubst1 (.glueP f0 g0 c0 r0)) :=
-          TyEq.tsubst1_cong ht.ctxWf hM (hGlueEq.hasTypes hSig).2 hGlueEq.sym
-        have hstep2 := (TmEq.pushoutRec_glueP r0 hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hc).conv hMGlue
-        have hteq := (hstep1.trans hstep2).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .pushoutRec_fhcom (A0 := A0) (B0 := B0) (C0 := C0) (f0 := f0) (g0 := g0)
-        (M := M) (fl := fl) (fr := fr) (fg := fg) (r := r0) (r' := r'0) (φ := φ0) (t := t0) (a := a0) =>
-        obtain ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, hEq⟩ := ht.inv_pushoutRec hSig
-        obtain ⟨_, _, ht1, ha1, hbd1, hPEq⟩ := hx.inv_fhcom hSig
-        have hfhEq : TmEq S [] Γ (.fhcom (.pushout A0 B0 C0 f0 g0) r0 r'0 φ0 t0 a0)
-            (.fhcom (.pushout A B C f g) r0 r'0 φ0 t0 a0) (.pushout A B C f g) :=
-          .conv (.fhcom_cong rfl rfl hPEq (.refl r0) (.refl r'0) ⟨.head [] _, .head [] _⟩
-            (.refl ht1) (.refl ha1) hbd1) hPEq
-        have hstep1 := TmEq.pushoutRec_cong hA hB hC hf hg hM (.refl hM) (.refl hfl) (.refl hfr) (.refl hfg) hfg0 hfg1 hfhEq
-        have ht1' : HasType S [φ0.dshift] Γ.dshift t0 (Ty.pushout A B C f g).dshift := .conv ht1 (hPEq.dshift.faceCons _)
-        have ha1' : HasType S [] Γ a0 (.pushout A B C f g) := .conv ha1 hPEq
-        have hbd1' : TmEq S [φ0] Γ (t0.dsubst1 r0) a0 (.pushout A B C f g) := .conv hbd1 (hPEq.faceCons _)
-        have hstep2 := TmEq.pushoutRec_fhcom (r' := r'0) hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ht1' ha1' hbd1'
-        obtain ⟨_, hComT, hComB, hComCap, _⟩ := (hstep2.hasTypes hSig).2.inv_com hSig
-        have ht_wk1 : HasType S [φ0.dshift.dshift] Γ.dshift.dshift
-            (t0.dsubst DSub.wk1) (Ty.pushout A B C f g).dshift.dshift := by
-          have h := ht1'.dsubst DSub.wk1
-          change HasType S (FaceCtx.dsubst DSub.wk1 (φ0.dshift :: FaceCtx.dshift []))
-            (Ctx.dsubst DSub.wk1 Γ.dshift) (t0.dsubst DSub.wk1) (Ty.dsubst DSub.wk1 (Ty.pushout A B C f g).dshift) at h
-          rw [faceCtx_wk1_dshift_cons, ctx_wk1_dshift, ty_wk1_dshift] at h
-          exact h
-        have hcap_wk1 : TmEq S [φ0.dshift] Γ.dshift
-            ((t0.dsubst DSub.wk1).dsubst1 r0.dshift) a0.dshift (Ty.pushout A B C f g).dshift := by
-          rw [tm_single_dshift_wk1]; exact hbd1'.dshift
-        have hFillEq : TmEq S [] Γ.dshift (fhcomFill (.pushout A B C f g) r0 φ0 t0 a0)
-            (fhcomFill (.pushout A0 B0 C0 f0 g0) r0 φ0 t0 a0) (Ty.pushout A B C f g).dshift :=
-          .fhcom_cong rfl rfl hPEq.dshift.sym (.refl _) (.refl _) ⟨.head [] _, .head [] _⟩
-            (.refl ht_wk1) (.refl ha1'.dshift) hcap_wk1
-        have hComTyEq : TyEq S [] Γ.dshift
-            (M.dshift.tsubst1 (fhcomFill (.pushout A B C f g) r0 φ0 t0 a0))
-            (M.dshift.tsubst1 (fhcomFill (.pushout A0 B0 C0 f0 g0) r0 φ0 t0 a0)) :=
-          TyEq.tsubst1_cong ht.ctxWf.dshift hM.dshift (hFillEq.hasTypes hSig).1 hFillEq
-        have hstep3 : TmEq S [] Γ
-            (pushoutRecFhcomReduct A B C f g M fl fr fg r0 r'0 φ0 t0 a0)
-            (pushoutRecFhcomReduct A0 B0 C0 f0 g0 M fl fr fg r0 r'0 φ0 t0 a0)
-            ((M.dshift.tsubst1 (fhcomFill (.pushout A B C f g) r0 φ0 t0 a0)).dsubst1 r'0) :=
-          TmEq.com_cong hComTyEq (.refl r0) (.refl r'0) ⟨.head [] _, .head [] _⟩
-            (.refl hComT) (.refl hComB) hComCap
-        have hRedTy : ((M.dshift.tsubst1 (fhcomFill (.pushout A B C f g) r0 φ0 t0 a0)).dsubst1 r'0) =
-            M.tsubst1 (.fhcom (.pushout A B C f g) r0 r'0 φ0 t0 a0) := by
-          simp only [ty_tsubst1_dsubst1, Ty.dsubst1_dshift, fhcomFill_dsubst1]
-        rw [hRedTy] at hstep3
-        have hMTyEq : TyEq S [] Γ
-            (M.tsubst1 (.fhcom (.pushout A B C f g) r0 r'0 φ0 t0 a0))
-            (M.tsubst1 (.fhcom (.pushout A0 B0 C0 f0 g0) r0 r'0 φ0 t0 a0)) :=
-          TyEq.tsubst1_cong ht.ctxWf hM (hfhEq.hasTypes hSig).2 hfhEq.sym
-        have hteq := ((hstep1.trans ((hstep2.trans hstep3).conv hMTyEq))).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coePushout_refl =>
-        obtain ⟨hA, hB, hC, hf, hg, hb, hEq⟩ := ht.inv_coePushout hSig
-        have hteq := (TmEq.coePushout_refl (.refl _) hA hB hC hf hg hb).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coePushout_step hr =>
-        obtain ⟨hA, hB, hC, hf, hg, hb, hEq⟩ := ht.inv_coePushout hSig
-        obtain ⟨hbe, _⟩ := TmRed.sound hSig hr hb
-        have hteq := (TmEq.coePushout_cong (.refl hA) (.refl hB) (.refl hC) (.refl hf) (.refl hg) (.refl _) (.refl _) hbe).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coePushout_inlP =>
-        obtain ⟨hA, hB, hC, hf, hg, hb, hEq⟩ := ht.inv_coePushout hSig
-        obtain ⟨A0, B0, C0, f0, g0, _, _, _, _, _, ha0, hPEq⟩ := hb.inv_inlP hSig
-        have ha := HasType.conv ha0 (TyEq.pushout_inj_A hPEq)
-        have hteq := (TmEq.coePushout_inlP hA hB hC hf hg ha).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coePushout_inrP =>
-        obtain ⟨hA, hB, hC, hf, hg, hb, hEq⟩ := ht.inv_coePushout hSig
-        obtain ⟨A0, B0, C0, f0, g0, _, _, _, _, _, hb0, hPEq⟩ := hb.inv_inrP hSig
-        have hb' := HasType.conv hb0 (TyEq.pushout_inj_B hPEq)
-        have hteq := (TmEq.coePushout_inrP hA hB hC hf hg hb').conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coePushout_glueP (A := A1) (B := B1) (C := C1) (f := f1) (g := g1)
-        (f0 := f0) (g0 := g0) (c := c0) (r := r0) (r' := r'0) (s := s0) =>
-        obtain ⟨hA, hB, hC, hf, hg, hb, hEq⟩ := ht.inv_coePushout hSig
-        obtain ⟨A0, B0, C0, _, _, _, _, _, hc0, hPEq⟩ := hb.inv_glueP hSig
-        have hA0A := TyEq.pushout_inj_A hPEq
-        have hB0B := TyEq.pushout_inj_B hPEq
-        have hC0C := TyEq.pushout_inj_C hPEq
-        have hPiCA : TyEq S [] Γ (.pi C0 A0.tshift) (.pi (C1.dsubst1 r0) (A1.dsubst1 r0).tshift) :=
-          .pi (hC0C.tyWfs hSig).1 hC0C (hA0A.tshift ht.ctxWf (hC0C.tyWfs hSig).1)
-        have hPiCB : TyEq S [] Γ (.pi C0 B0.tshift) (.pi (C1.dsubst1 r0) (B1.dsubst1 r0).tshift) :=
-          .pi (hC0C.tyWfs hSig).1 hC0C (hB0B.tshift ht.ctxWf (hC0C.tyWfs hSig).1)
-        have hff : TmEq S [] Γ f0 (f1.dsubst1 r0) (.pi (C1.dsubst1 r0) (A1.dsubst1 r0).tshift) :=
-          .conv (TmEq.pushout_inj_f hPEq) hPiCA
-        have hgg : TmEq S [] Γ g0 (g1.dsubst1 r0) (.pi (C1.dsubst1 r0) (B1.dsubst1 r0).tshift) :=
-          .conv (TmEq.pushout_inj_g hPEq) hPiCB
-        have hc : HasType S [] Γ c0 (C1.dsubst1 r0) := .conv hc0 hC0C
-        have hGlueEq : TmEq S [] Γ (.glueP f0 g0 c0 s0) (.glueP (f1.dsubst1 r0) (g1.dsubst1 r0) c0 s0)
-            (.pushout (A1.dsubst1 r0) (B1.dsubst1 r0) (C1.dsubst1 r0) (f1.dsubst1 r0) (g1.dsubst1 r0)) :=
-          .conv (.glueP_cong (hA.dsubst1 r0) (hB.dsubst1 r0) (hC.dsubst1 r0) hff hgg (.refl hc) (.refl s0))
-            (.pushout (.refl (hA.dsubst1 r0)) (.refl (hB.dsubst1 r0)) (.refl (hC.dsubst1 r0)) hff hgg)
-        have hstep1 := TmEq.coePushout_cong (.refl hA) (.refl hB) (.refl hC) (.refl hf) (.refl hg) (.refl r0) (.refl r'0) hGlueEq
-        have hstep2 := TmEq.coePushout_glueP (r' := r'0) (s := s0) hA hB hC hf hg hc
-        have hteq := (hstep1.trans hstep2).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .coePushout_fhcom (A := A1) (B := B1) (C := C1) (f := f1) (g := g1)
-        (A0 := A0) (B0 := B0) (C0 := C0) (f0 := f0) (g0 := g0)
-        (r := r0) (r' := r'0) (s := s0) (s' := s'0) (ψ := ψ0) (v := v0) (c := c0) =>
-        obtain ⟨hA, hB, hC, hf, hg, hb, hEq⟩ := ht.inv_coePushout hSig
-        obtain ⟨_, _, hv, hc, hbd, hPEq⟩ := hb.inv_fhcom hSig
-        have hfhEq : TmEq S [] _ (.fhcom (.pushout A0 B0 C0 f0 g0) s0 s'0 ψ0 v0 c0)
-            (.fhcom (.pushout (A1.dsubst1 r0) (B1.dsubst1 r0) (C1.dsubst1 r0) (f1.dsubst1 r0) (g1.dsubst1 r0)) s0 s'0 ψ0 v0 c0)
-            (.pushout (A1.dsubst1 r0) (B1.dsubst1 r0) (C1.dsubst1 r0) (f1.dsubst1 r0) (g1.dsubst1 r0)) :=
-          .conv (.fhcom_cong rfl rfl hPEq (.refl s0) (.refl s'0) ⟨.head [] _, .head [] _⟩
-            (.refl hv) (.refl hc) hbd) hPEq
-        have hstep1 := TmEq.coePushout_cong (.refl hA) (.refl hB) (.refl hC) (.refl hf) (.refl hg) (.refl r0) (.refl r'0) hfhEq
-        have hv' : HasType S [ψ0.dshift] _ v0
-            (Ty.pushout (A1.dsubst1 r0) (B1.dsubst1 r0) (C1.dsubst1 r0) (f1.dsubst1 r0) (g1.dsubst1 r0)).dshift :=
-          .conv hv (hPEq.dshift.faceCons _)
-        have hc' : HasType S [] _ c0
-            (.pushout (A1.dsubst1 r0) (B1.dsubst1 r0) (C1.dsubst1 r0) (f1.dsubst1 r0) (g1.dsubst1 r0)) := .conv hc hPEq
-        have hbd' : TmEq S [ψ0] _ (v0.dsubst1 s0) c0
-            (.pushout (A1.dsubst1 r0) (B1.dsubst1 r0) (C1.dsubst1 r0) (f1.dsubst1 r0) (g1.dsubst1 r0)) :=
-          .conv hbd (hPEq.faceCons _)
-        have hstep2 := TmEq.coePushout_fhcom (r' := r'0) (s' := s'0) hA hB hC hf hg hv' hc' hbd'
-        have hteq := (hstep1.trans hstep2).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .split_l hφ =>
-        obtain ⟨_, hTwf, ht1, hu1, hov⟩ := ht.inv_split hSig
-        have hteq := TmEq.split_l (extCofSatBool_id_sound hφ) hTwf ht1 hu1 hov
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .split_r hψ =>
-        obtain ⟨_, hTwf, ht1, hu1, hov⟩ := ht.inv_split hSig
-        have hteq := TmEq.split_r (extCofSatBool_id_sound hψ) hTwf ht1 hu1 hov
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_step hr =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨hae, _⟩ := TmRed.sound hSig hr ha
-        have hteq := (TmEq.lift_cong hae).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cEmpty (l := l0) =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        have hU := ha.inv_cEmpty hSig
-        have hteq := (TmEq.lift_cEmpty l0 ha.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cUnit (l := l0) =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        have hU := ha.inv_cUnit hSig
-        have hteq := (TmEq.lift_cUnit l0 ha.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cBool (l := l0) =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        have hU := ha.inv_cBool hSig
-        have hteq := (TmEq.lift_cBool l0 ha.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cNat (l := l0) =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        have hU := ha.inv_cNat hSig
-        have hteq := (TmEq.lift_cNat l0 ha.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cU =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨hjl, hU⟩ := ha.inv_cU hSig
-        have hteq := (TmEq.lift_cU hjl ha.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cSum =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l1, l2, hx, hy, hU⟩ := ha.inv_cSum hSig
-        have hteq := (TmEq.lift_cSum hx hy).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cPi =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l1, l2, hx, hy, hU⟩ := ha.inv_cPi hSig
-        have hteq := (TmEq.lift_cPi hx hy).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cSigma =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l1, l2, hx, hy, hU⟩ := ha.inv_cSigma hSig
-        have hteq := (TmEq.lift_cSigma hx hy).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cPathP =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l', hx, h0, h1, hU⟩ := ha.inv_cPathP hSig
-        have hteq := (TmEq.lift_cPathP hx h0 h1).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cGlue =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l', ht1, hb1, he1, hU⟩ := ha.inv_cGlue hSig
-        have hteq := (TmEq.lift_cGlue ht1 hb1 he1).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cList =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l', hx, hU⟩ := ha.inv_cList hSig
-        have hteq := (TmEq.lift_cList hx).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cS1 (l := l') =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        have hU := ha.inv_cS1 hSig
-        have hteq := (TmEq.lift_cS1 l' ht.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cSusp =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l', hx, hU⟩ := ha.inv_cSusp hSig
-        have hteq := (TmEq.lift_cSusp hx).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cTrunc =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l', hx, hU⟩ := ha.inv_cTrunc hSig
-        have hteq := (TmEq.lift_cTrunc hx).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cId =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l', hx, h0, h1, hU⟩ := ha.inv_cId hSig
-        have hteq := (TmEq.lift_cId hx h0 h1).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cQuot =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l1, l2, hx, hr, hU⟩ := ha.inv_cQuot hSig
-        have hteq := (TmEq.lift_cQuot hx hr).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .lift_cPushout =>
-        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
-        obtain ⟨l1, l2, l3, hx, hy, hz, hf, hg, hU⟩ := ha.inv_cPushout hSig
-        have hteq := (TmEq.lift_cPushout hx hy hz hf hg).conv ((TyEq.u_succ_cong hU).trans hEq)
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .cGlue_face hφ =>
-        obtain ⟨l, ht1, hb1, he1, hEq⟩ := ht.inv_cGlue hSig
-        have hteq := (TmEq.cGlue_face (extCofSatBool_id_sound hφ) ht1 hb1 he1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .glueTm_face hφ =>
-        obtain ⟨hT, hB, he, hu, ha, hbd, hEq⟩ := ht.inv_glueTm hSig
-        have hteq := (TmEq.glueTm_face (extCofSatBool_id_sound hφ) hT hB he hu ha hbd).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .unglue_step hr =>
-        obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
-        obtain ⟨hge, _⟩ := TmRed.sound hSig hr hg
-        have hteq := (TmEq.unglue_cong ⟨.head [] _, .head [] _⟩ hT0 (.refl hB) (.refl he) hge).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .unglue_face hφ =>
-        obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
-        have hteq := (TmEq.unglue_face (extCofSatBool_id_sound hφ) hT0 hB he hg).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .unglue_beta =>
-        obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
-        obtain ⟨hT1, hB1, he1, hu1, ha1, hbd1, _⟩ := hg.inv_glueTm hSig
-        have hteq := (TmEq.unglue_beta hT1 hB1 he1 hu1 ha1 hbd1).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_ty_step hAred =>
-        obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        obtain ⟨hAA', _⟩ := TyRed.sound hSig hAred hAwf
-        have hteq := (TmEq.com_cong hAA' (.refl _) (.refl _)
-          ⟨.head [] _, .head [] _⟩ (.refl ht1) (.refl hb) hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_refl =>
-        obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        have hteq := (TmEq.com_refl (.refl _) hAwf ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_face hφ =>
-        obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        have hteq := (TmEq.com_face (extCofSatBool_id_sound hφ) hAwf ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_u (r' := r'0) =>
-        obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        have hteq := (TmEq.com_u (r' := r'0) ht.ctxWf ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_glue =>
-        obtain ⟨hGlue, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        obtain ⟨hT, hB, he⟩ := hGlue.inv_glue
-        have hteq := (TmEq.com_glue hT hB he ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_pi =>
-        obtain ⟨hPi, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        obtain ⟨hA1, hB1⟩ := tyWf_inv_pi' hPi
-        have hteq := (TmEq.com_pi hA1 hB1 ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_sigma =>
-        obtain ⟨hSigTy, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        obtain ⟨hA1, hB1⟩ := tyWf_inv_sigma' hSigTy
-        have hteq := (TmEq.com_sigma hA1 hB1 ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_s1 (r' := r'0) =>
-        obtain ⟨_, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        have hteq := (TmEq.com_fhcom (A := .s1) (r' := r'0) rfl (.s1 ht.ctxWf) ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_susp =>
-        obtain ⟨hSusp, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        have hA1 := hSusp.inv_susp
-        have hteq := (TmEq.com_susp hA1 ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_trunc =>
-        obtain ⟨hTrunc, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        have hA1 := hTrunc.inv_trunc
-        have hteq := (TmEq.com_trunc hA1 ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_id =>
-        obtain ⟨hId, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        obtain ⟨hA1, ha0, ha1⟩ := hId.inv_id
-        have hteq := (TmEq.com_id hA1 ha0 ha1 ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_quot =>
-        obtain ⟨hQuot, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        obtain ⟨hA1, hR1⟩ := hQuot.inv_quot
-        have hteq := (TmEq.com_quot hA1 hR1 ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .com_pushout =>
-        obtain ⟨hPush, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        obtain ⟨hA1, hB1, hC1, hf1, hg1⟩ := hPush.inv_pushout
-        have hteq := (TmEq.com_pushout hA1 hB1 hC1 hf1 hg1 ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .fhcom_refl =>
-        obtain ⟨hDisc, hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_fhcom hSig
-        have hteq := (TmEq.fhcom_refl hDisc (.refl _) hAwf ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-    | .fhcom_face (r' := r'0) hφ =>
-        obtain ⟨hDisc, hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_fhcom hSig
-        have hteq := (TmEq.fhcom_face (r' := r'0) hDisc (extCofSatBool_id_sound hφ) hAwf ht1 hb hcap).conv hEq
-        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
-end
+/-! ## 4. The rewritings that lowering does itself
 
-/-! ### 3b. Parallel Term-Substitution Closure (`TyRed.tsubst`, `TmRed.tsubst`) -/
+Lowering takes some redexes apart without evaluating them, so that it can go on with their parts.
+Each of these rewritings is an equality of the rules. -/
 
-private theorem tm_closedShift_tsubst {d m n : Nat} (t : Tm 0 0) (γ : TSub d m n) :
-    (t.closedShift (d := d) (n := n)).tsubst γ = t.closedShift (d := d) (n := m) := by
-  unfold Tm.closedShift
-  rw [Tm.tsubst_tren]
-  have hcomp : (fun i : Fin 0 => γ (TRen.closed i)) = TSub.ofRen TRen.closed :=
-    funext (fun i => Fin.elim0 i)
-  rw [hcomp, Tm.tsubst_ofRen]
+section Rewriting
 
-private theorem tm_tsubst1_tsubst' {d m n : Nat} (t : Tm d (n + 1)) (u : Tm d n) (γ : TSub d m n) :
-    (t.tsubst1 u).tsubst γ = (t.tsubst (TSub.lift γ)).tsubst1 (u.tsubst γ) := by
-  rw [Tm.tsubst1, Tm.tsubst1, Tm.tsubst_comp, Tm.tsubst_comp]
-  congr 1; funext x
-  refine Fin.cases rfl (fun j => ?_) x
-  simp only [TSub.comp, TSub.single, TSub.lift, Fin.cases_succ, Tm.tsubst, Tm.tsubst_tren]
-  exact (Tm.tsubst_id (γ j)).symm
+variable {S : Sig} (hSig : SigWf S) {d n : Nat} {Γ : Ctx d n} {T : Ty d n}
 
-private theorem tm_tsubst2_tsubst' {d m n : Nat} (s : Tm d (n + 2)) (u1 u0 : Tm d n) (γ : TSub d m n) :
-    (s.tsubst2 u1 u0).tsubst γ = (s.tsubst (TSub.lift2 γ)).tsubst2 (u1.tsubst γ) (u0.tsubst γ) := by
-  rw [Tm.tsubst2, Tm.tsubst2, Tm.tsubst_comp, Tm.tsubst_comp]
-  congr 1; funext x
-  refine Fin.cases rfl (fun y => ?_) x
-  refine Fin.cases rfl (fun j => ?_) y
-  simp only [TSub.comp, TSub.lift2, TSub.lift, Fin.cases_succ, Tm.tsubst_tren, Tm.tren_comp]
-  exact (Tm.tsubst_id (γ j)).symm
+include hSig
 
-private theorem tm_tsubst3_tsubst' {d m n : Nat} (s : Tm d (n + 3)) (u2 u1 u0 : Tm d n) (γ : TSub d m n) :
-    (s.tsubst3 u2 u1 u0).tsubst γ =
-      (s.tsubst (TSub.lift3 γ)).tsubst3 (u2.tsubst γ) (u1.tsubst γ) (u0.tsubst γ) := by
-  rw [Tm.tsubst3, Tm.tsubst3, Tm.tsubst_comp, Tm.tsubst_comp]
-  congr 1; funext x
-  refine Fin.cases rfl (fun y => ?_) x
-  refine Fin.cases rfl (fun z => ?_) y
-  refine Fin.cases rfl (fun j => ?_) z
-  simp only [TSub.comp, TSub.lift3, TSub.lift2, TSub.lift, Fin.cases_succ, Tm.tsubst_tren, Tm.tren_comp]
-  exact (Tm.tsubst_id (γ j)).symm
+theorem tmEq_app_lam {A : Ty d n} {b : Tm d (n + 1)} {u : Tm d n}
+    (ht : HasType S [] Γ (.app (.lam A b) u) T) :
+    TmEq S [] Γ (.app (.lam A b) u) (b.tsubst1 u) T := by
+  obtain ⟨A0, B, hf, hu, hEq⟩ := ht.inv_app hSig
+  obtain ⟨B', hA', hbody, hpi⟩ := hf.inv_lam hSig
+  obtain ⟨hA'A, hB'B⟩ := hpi.pi_inj hSig
+  have hu' : HasType S [] Γ u A := .conv hu hA'A.sym
+  exact ((TmEq.pi_beta hA' hbody hu').conv (hB'B.tsubst1 ht.ctxWf hu')).conv hEq
 
-private theorem tm_dsubst1_tsubst' {d m n : Nat} (t : Tm (d + 1) n) (r : Dim d) (γ : TSub d m n) :
-    (t.dsubst1 r).tsubst γ = (t.tsubst (TSub.dshift γ)).dsubst1 r := by
-  rw [Tm.dsubst1, Tm.dsubst1, Tm.tsubst_dsubst_comm]
-  congr 1; funext x
-  simp only [TSub.dsubst, TSub.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id]
+theorem tmEq_app_fun {f f' u : Tm d n} (ht : HasType S [] Γ (.app f u) T)
+    (hf : ∀ {A}, HasType S [] Γ f A → TmEq S [] Γ f f' A) :
+    TmEq S [] Γ (.app f u) (.app f' u) T := by
+  obtain ⟨A, B, hfTy, hu, hEq⟩ := ht.inv_app hSig
+  exact (TmEq.app_cong (hf hfTy) (.refl hu)).conv hEq
 
-mutual
-  theorem TyRed.tsubst {S : Sig} {d m n : Nat} {A A' : Ty d n}
-      (h : TyRed S A A') (γ : TSub d m n) : TyRed S (A.tsubst γ) (A'.tsubst γ) := by
-    match h with
-    | .refl => exact .refl
-    | .trans h1 h2 => exact .trans (TyRed.tsubst h1 γ) (TyRed.tsubst h2 γ)
-    | .sum h1 h2 => exact .sum (TyRed.tsubst h1 γ) (TyRed.tsubst h2 γ)
-    | .pi h1 h2 => exact .pi (TyRed.tsubst h1 γ) (TyRed.tsubst h2 (TSub.lift γ))
-    | .sigma h1 h2 => exact .sigma (TyRed.tsubst h1 γ) (TyRed.tsubst h2 (TSub.lift γ))
-    | .list h1 => exact .list (TyRed.tsubst h1 γ)
-    | .susp h1 => exact .susp (TyRed.tsubst h1 γ)
-    | .trunc h1 => exact .trunc (TyRed.tsubst h1 γ)
-    | .quot h1 h2 => exact .quot (TyRed.tsubst h1 γ) (TyRed.tsubst h2 (TSub.lift2 γ))
-    | .pushout h1 h2 h3 h4 h5 =>
-        exact .pushout (TyRed.tsubst h1 γ) (TyRed.tsubst h2 γ) (TyRed.tsubst h3 γ)
-          (TmRed.tsubst h4 γ) (TmRed.tsubst h5 γ)
-    | .el_cong hr => exact .el_cong (TmRed.tsubst hr γ)
-    | .el_cEmpty => exact .el_cEmpty
-    | .el_cUnit => exact .el_cUnit
-    | .el_cBool => exact .el_cBool
-    | .el_cNat => exact .el_cNat
-    | .el_cU => exact .el_cU
-    | .el_cSum => exact .el_cSum
-    | .el_cPi => exact .el_cPi
-    | .el_cSigma => exact .el_cSigma
-    | .el_cPathP => exact .el_cPathP
-    | .el_cGlue => exact .el_cGlue
-    | .el_cList => exact .el_cList
-    | .el_cS1 => exact .el_cS1
-    | .el_cSusp => exact .el_cSusp
-    | .el_cTrunc => exact .el_cTrunc
-    | .el_cId => exact .el_cId
-    | .el_cQuot => exact .el_cQuot
-    | .el_cPushout => exact .el_cPushout
-    | .el_lift => exact .el_lift
-    | .glue_face hφ => exact .glue_face hφ
+theorem tmEq_fst {p p' : Tm d n} (ht : HasType S [] Γ (.fst p) T)
+    (hp : ∀ {A}, HasType S [] Γ p A → TmEq S [] Γ p p' A) :
+    TmEq S [] Γ (.fst p) (.fst p') T := by
+  obtain ⟨A, B, hpTy, hEq⟩ := ht.inv_fst hSig
+  exact (TmEq.fst_cong (hp hpTy)).conv hEq
 
-  theorem TmRed.tsubst {S : Sig} {d m n : Nat} {t t' : Tm d n}
-      (h : TmRed S t t') (γ : TSub d m n) : TmRed S (t.tsubst γ) (t'.tsubst γ) := by
-    match h with
-    | .refl => exact .refl
-    | .trans h1 h2 => exact .trans (TmRed.tsubst h1 γ) (TmRed.tsubst h2 γ)
-    | .const_def hc hlen =>
-        simp only [Tm.tsubst]
-        rw [tm_closedShift_tsubst]
-        exact .const_def hc hlen
-    | .ann_beta => exact .ann_beta
-    | .app_step hr => exact .app_step (TmRed.tsubst hr γ)
-    | .pi_beta =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst1_tsubst']
-        exact .pi_beta
-    | .fst_step hr => exact .fst_step (TmRed.tsubst hr γ)
-    | .sigma_fst => exact .sigma_fst
-    | .snd_step hr => exact .snd_step (TmRed.tsubst hr γ)
-    | .sigma_snd => exact .sigma_snd
-    | .papp_step hr => exact .papp_step (TmRed.tsubst hr γ)
-    | .papp_plam =>
-        simp only [Tm.tsubst]
-        rw [tm_dsubst1_tsubst']
-        exact .papp_plam
-    | .boolRec_step hr => exact .boolRec_step (TmRed.tsubst hr γ)
-    | .boolRec_true => exact .boolRec_true
-    | .boolRec_false => exact .boolRec_false
-    | .natRec_step hr => exact .natRec_step (TmRed.tsubst hr γ)
-    | .natRec_zero => exact .natRec_zero
-    | .natRec_succ =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst2_tsubst']
-        exact .natRec_succ
-    | .natRec_natLit_zero => exact .natRec_natLit_zero
-    | .natRec_natLit_succ =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst2_tsubst']
-        exact .natRec_natLit_succ
-    | .sumRec_step hr => exact .sumRec_step (TmRed.tsubst hr γ)
-    | .sumRec_inl =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst1_tsubst']
-        exact .sumRec_inl
-    | .sumRec_inr =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst1_tsubst']
-        exact .sumRec_inr
-    | .listRec_step hr => exact .listRec_step (TmRed.tsubst hr γ)
-    | .listRec_nil => exact .listRec_nil
-    | .listRec_cons =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst3_tsubst']
-        exact .listRec_cons
-    | .loop_zero => exact .loop_zero
-    | .loop_one => exact .loop_one
-    | .s1Rec_step hr => exact .s1Rec_step (TmRed.tsubst hr γ)
-    | .s1Rec_base => exact .s1Rec_base
-    | .s1Rec_loop =>
-        simp only [Tm.tsubst]
-        rw [tm_dsubst1_tsubst']
-        exact .s1Rec_loop
-    | .s1Rec_fhcom =>
-        simp only [Tm.tsubst]
-        rw [s1RecFhcomReduct_tsubst]
-        exact .s1Rec_fhcom
-    | .merid_zero => exact .merid_zero
-    | .merid_one => exact .merid_one
-    | .suspRec_step hr => exact .suspRec_step (TmRed.tsubst hr γ)
-    | .suspRec_north => exact .suspRec_north
-    | .suspRec_south => exact .suspRec_south
-    | .suspRec_merid =>
-        simp only [Tm.tsubst]
-        have hL : TSub.dshift (TSub.lift γ) = TSub.lift (TSub.dshift γ) := by
-          funext x; refine Fin.cases rfl (fun j => ?_) x
-          simp only [TSub.dshift, TSub.dsubst, TSub.lift, Fin.cases_succ, Tm.dsubst_tren_comm]
-        rw [tm_tsubst1_tsubst', tm_dsubst1_tsubst', hL]
-        exact .suspRec_merid
-    | .suspRec_fhcom =>
-        simp only [Tm.tsubst]
-        rw [suspRecFhcomReduct_tsubst]
-        exact .suspRec_fhcom
-    | .coeSusp_refl => exact .coeSusp_refl
-    | .coeSusp_step hr => exact .coeSusp_step (TmRed.tsubst hr γ)
-    | .coeSusp_north => exact .coeSusp_north
-    | .coeSusp_south => exact .coeSusp_south
-    | .coeSusp_merid =>
-        simp only [Tm.coe, Tm.tsubst]
-        exact .coeSusp_merid
-    | .coeSusp_fhcom =>
-        simp only [Tm.tsubst]
-        rw [coeSuspFhcomReduct_tsubst]
-        exact .coeSusp_fhcom
-    | .squash_zero => exact .squash_zero
-    | .squash_one => exact .squash_one
-    | .truncRec_step hr => exact .truncRec_step (TmRed.tsubst hr γ)
-    | .truncRec_inTrunc =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst1_tsubst']
-        exact .truncRec_inTrunc
-    | .truncRec_squash =>
-        simp only [Tm.tsubst]
-        rw [truncRecSquashReduct_tsubst]
-        exact .truncRec_squash
-    | .truncRec_fhcom (A0 := A0) =>
-        simp only [Tm.tsubst]
-        rw [truncRecFhcomReduct_tsubst]
-        exact .truncRec_fhcom
-    | .coeTrunc_refl => exact .coeTrunc_refl
-    | .coeTrunc_step hr => exact .coeTrunc_step (TmRed.tsubst hr γ)
-    | .coeTrunc_inTrunc =>
-        simp only [Tm.coe, Tm.tsubst]
-        exact .coeTrunc_inTrunc
-    | .coeTrunc_squash => exact .coeTrunc_squash
-    | .coeTrunc_fhcom =>
-        simp only [Tm.tsubst]
-        rw [coeTruncFhcomReduct_tsubst]
-        exact .coeTrunc_fhcom
-    | .idRec_step hr => exact .idRec_step (TmRed.tsubst hr γ)
-    | .idRec_idIn =>
-        simp only [Tm.tsubst]
-        rw [idRecIdInReduct_tsubst]
-        exact .idRec_idIn
-    | .idRec_fhcom =>
-        simp only [Tm.tsubst]
-        rw [idRecFhcomReduct_tsubst]
-        exact .idRec_fhcom
-    | .coeId_refl => exact .coeId_refl
-    | .coeId_step hr => exact .coeId_step (TmRed.tsubst hr γ)
-    | .coeId_idIn =>
-        simp only [Tm.tsubst]
-        rw [coeIdIdInReduct_tsubst]
-        exact .coeId_idIn
-    | .coeId_fhcom =>
-        simp only [Tm.tsubst]
-        rw [coeIdFhcomReduct_tsubst]
-        exact .coeId_fhcom
-    | .quotEq_zero => exact .quotEq_zero
-    | .quotEq_one => exact .quotEq_one
-    | .quotTrunc_r0 => exact .quotTrunc_r0
-    | .quotTrunc_r1 => exact .quotTrunc_r1
-    | .quotTrunc_s0 => exact .quotTrunc_s0
-    | .quotTrunc_s1 => exact .quotTrunc_s1
-    | .quotRec_step hr => exact .quotRec_step (TmRed.tsubst hr γ)
-    | .quotRec_quotIn =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst1_tsubst']
-        exact .quotRec_quotIn
-    | .quotRec_quotEq =>
-        simp only [Tm.tsubst]
-        rw [quotRecEqReduct_tsubst]
-        exact .quotRec_quotEq
-    | .quotRec_quotTrunc =>
-        simp only [Tm.tsubst]
-        rw [quotRecTruncReduct_tsubst]
-        exact .quotRec_quotTrunc
-    | .quotRec_fhcom =>
-        simp only [Tm.tsubst]
-        rw [quotRecFhcomReduct_tsubst]
-        exact .quotRec_fhcom
-    | .coeQuot_refl => exact .coeQuot_refl
-    | .coeQuot_step hr => exact .coeQuot_step (TmRed.tsubst hr γ)
-    | .coeQuot_quotIn =>
-        simp only [Tm.coe, Tm.tsubst]
-        exact .coeQuot_quotIn
-    | .coeQuot_quotEq =>
-        simp only [Tm.tsubst]
-        rw [coeQuotEqReduct_tsubst]
-        exact .coeQuot_quotEq
-    | .coeQuot_quotTrunc =>
-        simp only [Tm.tsubst]
-        rw [coeQuotTruncReduct_tsubst]
-        exact .coeQuot_quotTrunc
-    | .coeQuot_fhcom =>
-        simp only [Tm.tsubst]
-        rw [coeQuotFhcomReduct_tsubst]
-        exact .coeQuot_fhcom
-    | .glueP_zero => exact .glueP_zero
-    | .glueP_one => exact .glueP_one
-    | .pushoutRec_step hr => exact .pushoutRec_step (TmRed.tsubst hr γ)
-    | .pushoutRec_inlP =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst1_tsubst']
-        exact .pushoutRec_inlP
-    | .pushoutRec_inrP =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst1_tsubst']
-        exact .pushoutRec_inrP
-    | .pushoutRec_glueP =>
-        simp only [Tm.tsubst]
-        rw [tm_tsubst1_tsubst', tm_dsubst1_tsubst']
-        have hL : TSub.dshift (TSub.lift γ) = TSub.lift (TSub.dshift γ) := by
-          funext x; refine Fin.cases rfl (fun j => ?_) x
-          simp only [TSub.dshift, TSub.dsubst, TSub.lift, Fin.cases_succ, Tm.dsubst_tren_comm]
-        rw [hL]
-        exact .pushoutRec_glueP
-    | .pushoutRec_fhcom =>
-        simp only [Tm.tsubst]
-        rw [pushoutRecFhcomReduct_tsubst]
-        exact .pushoutRec_fhcom
-    | .coePushout_refl => exact .coePushout_refl
-    | .coePushout_step hr => exact .coePushout_step (TmRed.tsubst hr γ)
-    | .coePushout_inlP =>
-        simp only [Tm.coe, Tm.tsubst]
-        exact .coePushout_inlP
-    | .coePushout_inrP =>
-        simp only [Tm.coe, Tm.tsubst]
-        exact .coePushout_inrP
-    | .coePushout_glueP =>
-        simp only [Tm.tsubst]
-        rw [coePushoutGlueReduct_tsubst]
-        exact .coePushout_glueP
-    | .coePushout_fhcom =>
-        simp only [Tm.tsubst]
-        rw [coePushoutFhcomReduct_tsubst]
-        exact .coePushout_fhcom
-    | .split_l hφ => exact .split_l hφ
-    | .split_r hψ => exact .split_r hψ
-    | .lift_step hr => exact .lift_step (TmRed.tsubst hr γ)
-    | .lift_cEmpty => exact .lift_cEmpty
-    | .lift_cUnit => exact .lift_cUnit
-    | .lift_cBool => exact .lift_cBool
-    | .lift_cNat => exact .lift_cNat
-    | .lift_cU => exact .lift_cU
-    | .lift_cSum => exact .lift_cSum
-    | .lift_cPi => exact .lift_cPi
-    | .lift_cSigma => exact .lift_cSigma
-    | .lift_cPathP => exact .lift_cPathP
-    | .lift_cGlue => exact .lift_cGlue
-    | .lift_cList => exact .lift_cList
-    | .lift_cS1 => exact .lift_cS1
-    | .lift_cSusp => exact .lift_cSusp
-    | .lift_cTrunc => exact .lift_cTrunc
-    | .lift_cId => exact .lift_cId
-    | .lift_cQuot => exact .lift_cQuot
-    | .lift_cPushout => exact .lift_cPushout
-    | .cGlue_face hφ => exact .cGlue_face hφ
-    | .glueTm_face hφ => exact .glueTm_face hφ
-    | .unglue_step hr => exact .unglue_step (TmRed.tsubst hr γ)
-    | .unglue_face hφ => exact .unglue_face hφ
-    | .unglue_beta => exact .unglue_beta
-    | .com_ty_step hA => exact .com_ty_step (TyRed.tsubst hA (TSub.dshift γ))
-    | .com_refl => exact .com_refl
-    | .com_face hφ =>
-        simp only [Tm.tsubst]
-        rw [tm_dsubst1_tsubst']
-        exact .com_face hφ
-    | .com_u =>
-        simp only [Tm.tsubst]
-        rw [comUReduct_tsubst]
-        exact .com_u
-    | .com_glue =>
-        simp only [Tm.tsubst]
-        rw [comGlueReduct_tsubst]
-        exact .com_glue
-    | .com_pi =>
-        simp only [Tm.tsubst]
-        rw [comPiReduct_tsubst]
-        exact .com_pi
-    | .com_sigma =>
-        simp only [Tm.tsubst]
-        rw [comSigmaReduct_tsubst]
-        exact .com_sigma
-    | .com_s1 => exact .com_s1
-    | .com_susp =>
-        simp only [Tm.tsubst]
-        rw [comSuspReduct_tsubst]
-        exact .com_susp
-    | .com_trunc =>
-        simp only [Tm.tsubst]
-        rw [comTruncReduct_tsubst]
-        exact .com_trunc
-    | .com_id =>
-        simp only [Tm.tsubst]
-        rw [comIdReduct_tsubst]
-        exact .com_id
-    | .com_quot =>
-        simp only [Tm.tsubst]
-        rw [comQuotReduct_tsubst]
-        exact .com_quot
-    | .com_pushout =>
-        simp only [Tm.tsubst]
-        rw [comPushoutReduct_tsubst]
-        exact .com_pushout
-    | .fhcom_refl => exact .fhcom_refl
-    | .fhcom_face hφ =>
-        simp only [Tm.tsubst]
-        rw [tm_dsubst1_tsubst']
-        exact .fhcom_face hφ
-end
+theorem tmEq_snd {p p' : Tm d n} (ht : HasType S [] Γ (.snd p) T)
+    (hp : ∀ {A}, HasType S [] Γ p A → TmEq S [] Γ p p' A) :
+    TmEq S [] Γ (.snd p) (.snd p') T := by
+  obtain ⟨A, B, hpTy, hEq⟩ := ht.inv_snd hSig
+  exact (TmEq.snd_cong (hp hpTy)).conv hEq
+
+theorem tmEq_fst_pair {a b : Tm d n} (ht : HasType S [] Γ (.fst (.pair a b)) T) :
+    TmEq S [] Γ (.fst (.pair a b)) a T := by
+  obtain ⟨A, B, hp, hEq⟩ := ht.inv_fst hSig
+  obtain ⟨A', B', hA', hB', ht1, ht2, hsig⟩ := hp.inv_pair hSig
+  obtain ⟨hA'A, _⟩ := hsig.sigma_inj hSig
+  exact ((TmEq.sigma_fst_beta hA' hB' ht1 ht2).conv hA'A).conv hEq
+
+theorem tmEq_snd_pair {a b : Tm d n} (ht : HasType S [] Γ (.snd (.pair a b)) T) :
+    TmEq S [] Γ (.snd (.pair a b)) b T := by
+  obtain ⟨A, B, hp, hEq⟩ := ht.inv_snd hSig
+  obtain ⟨A', B', hA', hB', ht1, ht2, hsig⟩ := hp.inv_pair hSig
+  obtain ⟨hA'A, hB'B⟩ := hsig.sigma_inj hSig
+  have hBwf : TyWf S [] (.snoc Γ A) B := by cases hp.tyWf hSig with | sigma _ h => exact h
+  have hfst := (TmEq.sigma_fst_beta hA' hB' ht1 ht2).conv hA'A
+  exact (((TmEq.sigma_snd_beta hA' hB' ht1 ht2).conv (hB'B.tsubst1 ht.ctxWf ht1)).conv
+    (TyEq.tsubst1_cong ht.ctxWf hBwf (.fst hp) hfst).sym).conv hEq
+
+theorem tmEq_papp {p p' : Tm d n} {r : Dim d} (ht : HasType S [] Γ (.papp p r) T)
+    (hp : ∀ {A}, HasType S [] Γ p A → TmEq S [] Γ p p' A) :
+    TmEq S [] Γ (.papp p r) (.papp p' r) T := by
+  obtain ⟨A, a0, a1, hpTy, hEq⟩ := ht.inv_papp hSig
+  exact (TmEq.papp_cong (hp hpTy) (.refl _)).conv hEq
+
+theorem tmEq_unglue {φ : Cof d} {B : Ty d n} {e g g' : Tm d n}
+    (ht : HasType S [] Γ (.unglue φ e B g) T)
+    (hg : ∀ {A}, HasType S [] Γ g A → TmEq S [] Γ g g' A) :
+    TmEq S [] Γ (.unglue φ e B g) (.unglue φ e B g') T := by
+  obtain ⟨T0, hT0, hB, he, hgTy, hEq⟩ := ht.inv_unglue hSig
+  exact (TmEq.unglue_cong (CofEq.refl [] φ) hT0 (.refl hB) (.refl he) (hg hgTy)).conv hEq
+
+theorem tmEq_papp_plam {b : Tm (d + 1) n} {r : Dim d} (ht : HasType S [] Γ (.papp (.plam b) r) T) :
+    TmEq S [] Γ (.papp (.plam b) r) (b.dsubst1 r) T := by
+  obtain ⟨A, a0, a1, hp, hEq⟩ := ht.inv_papp hSig
+  obtain ⟨A', a0', a1', hA', hbody, h0, h1, hpath⟩ := hp.inv_plam hSig
+  exact ((TmEq.papp_plam r hA' hbody h0 h1).conv ((hpath.pathP_inj hSig).dsubst1 r)).conv hEq
+
+theorem tmEq_split_l {φ ψ : Cof d} {t u : Tm d n} (hφ : CofEntails [] φ)
+    (ht : HasType S [] Γ (.split φ t ψ u) T) : TmEq S [] Γ (.split φ t ψ u) t T := by
+  obtain ⟨_, hT, ht1, hu1, hov⟩ := ht.inv_split hSig
+  exact .split_l hφ hT ht1 hu1 hov
+
+theorem tmEq_split_r {φ ψ : Cof d} {t u : Tm d n} (hψ : CofEntails [] ψ)
+    (ht : HasType S [] Γ (.split φ t ψ u) T) : TmEq S [] Γ (.split φ t ψ u) u T := by
+  obtain ⟨_, hT, ht1, hu1, hov⟩ := ht.inv_split hSig
+  exact .split_r hψ hT ht1 hu1 hov
+
+theorem tmEq_glueTm_face {φ : Cof d} {A B : Ty d n} {e t a : Tm d n} (hφ : CofEntails [] φ)
+    (ht : HasType S [] Γ (.glueTm φ A e B t a) T) : TmEq S [] Γ (.glueTm φ A e B t a) t T := by
+  obtain ⟨hA, hB, he, h1, h2, h3, hEq⟩ := ht.inv_glueTm hSig
+  exact (TmEq.glueTm_face hφ hA hB he h1 h2 h3).conv hEq
+
+theorem tmEq_unglue_face {φ : Cof d} {B : Ty d n} {e g : Tm d n} (hφ : CofEntails [] φ)
+    (ht : HasType S [] Γ (.unglue φ e B g) T) :
+    TmEq S [] Γ (.unglue φ e B g) (.app (.fst e) g) T := by
+  obtain ⟨_, hA, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
+  exact (TmEq.unglue_face hφ hA hB he hg).conv hEq
+
+/-- A composition may be taken along an equal line. -/
+theorem tmEq_com_line {A A' : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n}
+    {b : Tm d n} (hA : TyWf S [] Γ.dshift A → TyEq S [] Γ.dshift A A')
+    (ht : HasType S [] Γ (.com A r r' φ t b) T) :
+    TmEq S [] Γ (.com A r r' φ t b) (.com A' r r' φ t b) T := by
+  obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+  exact (TmEq.com_cong (hA hAwf) (.refl _) (.refl _) (CofEq.refl [] φ) (.refl ht1) (.refl hb)
+    hcap).conv hEq
+
+theorem tmEq_com_refl {A : Ty (d + 1) n} {r : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
+    (ht : HasType S [] Γ (.com A r r φ t b) T) : TmEq S [] Γ (.com A r r φ t b) b T := by
+  obtain ⟨hA, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+  exact (TmEq.com_refl (.refl r) hA ht1 hb hcap).conv hEq
+
+theorem tmEq_com_face {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
+    (hφ : CofEntails [] φ) (ht : HasType S [] Γ (.com A r r' φ t b) T) :
+    TmEq S [] Γ (.com A r r' φ t b) (t.dsubst1 r') T := by
+  obtain ⟨hA, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+  exact (TmEq.com_face hφ hA ht1 hb hcap).conv hEq
+
+theorem tmEq_com_u {l : Lvl} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
+    (ht : HasType S [] Γ (.com (.u l) r r' φ t b) T) :
+    TmEq S [] Γ (.com (.u l) r r' φ t b) (comUReduct r r' φ t b) T := by
+  obtain ⟨_, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+  exact (TmEq.com_u (r' := r') ht.ctxWf ht1 hb hcap).conv hEq
+
+theorem tmEq_com_pi {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)} {r r' : Dim d} {φ : Cof d}
+    {t : Tm (d + 1) n} {b : Tm d n} (ht : HasType S [] Γ (.com (.pi A B) r r' φ t b) T) :
+    TmEq S [] Γ (.com (.pi A B) r r' φ t b) (comPiReduct A B r r' φ t b) T := by
+  obtain ⟨hPi, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+  cases hPi with | pi hA hB => exact (TmEq.com_pi hA hB ht1 hb hcap).conv hEq
+
+theorem tmEq_com_sigma {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)} {r r' : Dim d} {φ : Cof d}
+    {t : Tm (d + 1) n} {b : Tm d n} (ht : HasType S [] Γ (.com (.sigma A B) r r' φ t b) T) :
+    TmEq S [] Γ (.com (.sigma A B) r r' φ t b) (comSigmaReduct A B r r' φ t b) T := by
+  obtain ⟨hSi, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+  cases hSi with | sigma hA hB => exact (TmEq.com_sigma hA hB ht1 hb hcap).conv hEq
+
+/-- The `Glue` rule, after dropping a tube that no face can reach (`liveTube`). -/
+theorem tmEq_com_glue {α φ : Cof _} {A B : Ty (d + 1) n} {e : Tm (d + 1) n} {r r' : Dim d}
+    {t : Tm (d + 1) n} {b : Tm d n} (ht : HasType S [] Γ (.com (.glue α A e B) r r' φ t b) T) :
+    TmEq S [] Γ (.com (.glue α A e B) r r' φ t b)
+      (comGlueReduct α A e B r r' φ (liveTube [] φ t) b) T := by
+  obtain ⟨hGlue, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+  obtain ⟨ht1', hcap', hLive⟩ := com_liveTube (r' := r') hGlue ht1 hb hcap
+  obtain ⟨hA, hB, he⟩ := hGlue.inv_glue
+  exact (hLive.trans (TmEq.com_glue hA hB he ht1' hb hcap')).conv hEq
+
+theorem tmEq_fhcom_refl {A : Ty d n} {r : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
+    (ht : HasType S [] Γ (.fhcom A r r φ t b) T) : TmEq S [] Γ (.fhcom A r r φ t b) b T := by
+  obtain ⟨hd, hA, ht1, hb, hcap, hEq⟩ := ht.inv_fhcom hSig
+  exact (TmEq.fhcom_refl hd (.refl r) hA ht1 hb hcap).conv hEq
+
+theorem tmEq_fhcom_face {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
+    (hφ : CofEntails [] φ) (ht : HasType S [] Γ (.fhcom A r r' φ t b) T) :
+    TmEq S [] Γ (.fhcom A r r' φ t b) (t.dsubst1 r') T := by
+  obtain ⟨hd, hA, ht1, hb, hcap, hEq⟩ := ht.inv_fhcom hSig
+  exact (TmEq.fhcom_face (r' := r') hd hφ hA ht1 hb hcap).conv hEq
+
+end Rewriting
 
 end Feijoa.Extract

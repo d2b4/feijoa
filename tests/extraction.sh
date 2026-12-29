@@ -800,9 +800,9 @@ module Examples.LiveComExport
 def bad : Pi (p : PathP (_. U 0) (cNat 0) (cNat 0)) -> Pi (n : Nat) -> Nat :=
   fun (p : PathP (_. U 0) (cNat 0) (cNat 0)) => fun (n : Nat) => coe (i. El (p @ i)) 0 1 n
 FJ
-# #503: the extractor drops the tube of a composition whose face `0 = 1` cannot hold. Here the tube has
-# the only `i` in the Bool that chooses the path. So a dropped tube must not make `--lift-bool` treat
-# that Bool as independent of `i`.
+# #503: the tube of this composition has the only `i` in the Bool that chooses the path, and its face
+# `0 = 1` cannot hold. The evaluator computes the composition from its base, so the Bool is `not flag`
+# and does not depend on `i`. `--lift-bool` then splits on `flag`, and the program is `xor`.
 cp examples/Univalence.fj "$scratch/DeadScr.fj"
 cat >> "$scratch/DeadScr.fj" <<'FJ'
 
@@ -828,16 +828,14 @@ rc_dyn_strict=$?
 rc_dyn_nat=$?
 "$feijoa_bin" extract --json examples/Circle.fj --entry Examples.Circle.winding 2> "$scratch/live_s1.json" > /dev/null
 rc_live_s1=$?
-"$feijoa_bin" extract --json --lift-bool "$scratch/DeadScr.fj" --entry Examples.Univalence.deadScr 2> "$scratch/dead_scr.json" > /dev/null
-rc_dead_scr=$?
 set -e
-if [[ "$rc_ax_def" -ne 1 || "$rc_ax_live" -ne 1 || "$rc_cond_def" -ne 1 || "$rc_live" -ne 1 || "$rc_dyn_strict" -ne 1 || "$rc_dyn_nat" -ne 1 || "$rc_live_s1" -ne 1 || "$rc_dead_scr" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for axiom/live-cubical exports, got $rc_ax_def / $rc_ax_live / $rc_cond_def / $rc_live / $rc_dyn_strict / $rc_dyn_nat / $rc_live_s1 / $rc_dead_scr" >&2
+if [[ "$rc_ax_def" -ne 1 || "$rc_ax_live" -ne 1 || "$rc_cond_def" -ne 1 || "$rc_live" -ne 1 || "$rc_dyn_strict" -ne 1 || "$rc_dyn_nat" -ne 1 || "$rc_live_s1" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for axiom/live-cubical exports, got $rc_ax_def / $rc_ax_live / $rc_cond_def / $rc_live / $rc_dyn_strict / $rc_dyn_nat / $rc_live_s1" >&2
   exit 1
 fi
 "$feijoa_bin" extract --json --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --output "$scratch/CondWitness.lean" > "$scratch/cond_optin.json"
 "$feijoa_bin" extract --json "$scratch/Conditional.fj" --entry Conditional.clean --output "$scratch/CondClean.lean" > "$scratch/cond_clean.json"
-python3 - "$scratch/ax_def.json" "$scratch/ax_live.json" "$scratch/cond_def.json" "$scratch/live_com.json" "$scratch/dyn_strict.json" "$scratch/dyn_nat_lift.json" "$scratch/live_s1.json" "$scratch/dead_scr.json" "$scratch/cond_optin.json" "$scratch/cond_clean.json" <<'PY'
+python3 - "$scratch/ax_def.json" "$scratch/ax_live.json" "$scratch/cond_def.json" "$scratch/live_com.json" "$scratch/dyn_strict.json" "$scratch/dyn_nat_lift.json" "$scratch/live_s1.json" "$scratch/cond_optin.json" "$scratch/cond_clean.json" <<'PY'
 import json, sys
 for path, code in [
     (sys.argv[1], "ENTRY_HAS_ASSUMPTIONS"),
@@ -847,20 +845,32 @@ for path, code in [
     (sys.argv[5], "LIVE_CUBICAL_OP"),
     (sys.argv[6], "LIVE_CUBICAL_OP"),
     (sys.argv[7], "LIVE_CUBICAL_OP"),
-    (sys.argv[8], "LIVE_CUBICAL_OP"),
 ]:
     with open(path) as f:
         d = json.load(f)
     assert d["status"] == "error", d
     assert d["stage"] == "extract", d
     assert d["code"] == code, d
-with open(sys.argv[9]) as f:
+with open(sys.argv[8]) as f:
     d_opt = json.load(f)
 assert d_opt["status"] == "ok" and d_opt["assumptions"] == ["Conditional.premise"], d_opt
-with open(sys.argv[10]) as f:
+with open(sys.argv[9]) as f:
     d_cln = json.load(f)
 assert d_cln["status"] == "ok" and d_cln["assumptions"] == [], d_cln
 PY
+for row in "[true,true] false" "[true,false] true" "[false,true] true" "[false,false] false"; do
+  [[ "$(run_rc extract --lift-bool "$scratch/DeadScr.fj" --entry Examples.Univalence.deadScr --run "${row% *}")" == 0 && "$(cat "$scratch/run_rc.out")" == "${row#* }" ]] \
+    || { echo "ERROR: deadScr on ${row% *} must run to ${row#* }:" >&2; cat "$scratch/run_rc.out" "$scratch/run_rc.err" >&2; exit 1; }
+done
+# The kernel's evaluator also computes a composition at a data type, which can stand in a type. The
+# extractor had its own evaluator before, which stopped there, so it refused this entry.
+cat > "$scratch/DataCom.fj" <<'FJ'
+module DataCom
+def fam (b : Bool) : U 0 := boolRec (_. U 0) b (cNat 0) (cBool 0)
+def comFam : fam (coe (_. Bool) 0 1 true) := 3
+FJ
+[[ "$(run_rc extract "$scratch/DataCom.fj" --entry DataCom.comFam --run '[]')" == 0 && "$(cat "$scratch/run_rc.out")" == 3 ]] \
+  || { echo "ERROR: DataCom.comFam must extract and run to 3:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
 # `--run` under --allow-erased-assumptions names the assumptions on stderr, as the Lean header and
 # the JSON report above do, and leaves stdout unchanged; an entry without assumptions warns nothing.
 [[ "$(run_rc extract --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --run '[]')" == 0 ]] \
