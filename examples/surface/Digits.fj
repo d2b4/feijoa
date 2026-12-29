@@ -1,0 +1,147 @@
+module Surface.Digits
+
+-- Decimal digits of a real number (issue #543). A cut alone cannot give them, because it only says
+-- that one of "q is below x" and "r is above x" merely holds. A locator chooses one of the two for each
+-- q < r. The definition and the method are Booij's (docs/bibliography.md#booij-2021, Definition 3.1.1 and
+-- the proof of Theorem 3.9.5): from (m, m + 2) / 10^n around x, a few questions to the locator lead to such
+-- an interval that is ten times narrower. `digits_spec` proves the result right. Each m is a natural
+-- number here, where the paper has signed digits, so x must be positive.
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Integers
+import Foundations.Quotient
+import Foundations.Logic
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Int
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Numbers.Cuts
+import Numbers.RationalsOrderedField
+import Numbers.RationalsMinMax
+
+-- 1. Locators
+
+def Locator (x : Cut) : U 0 :=
+  Pi (q r : Q) -> lt_Q q r -> Sum (fst (x.lower q)) (fst (x.upper r))
+
+-- 2. The decimal grid: `grid n m` is m / 10^n
+
+-- 10^n - 1
+def nines (n : Nat) : Nat :=
+  match n with
+  | zero => zero
+  | succ n0 => add 9 (mul 10 (nines n0))
+  end
+
+def grid (n m : Nat) : Q := frac (int_of_nat m) (posS (nines n)) tt
+
+theorem int_of_succ (m : Nat) : int_of_nat (succ m) = plus_int one_int (int_of_nat m) :=
+  sym (trans (int_add_1_l (int_of_nat m)) (int_nat_succ m))
+
+theorem grid_step (n m : Nat) : lt_Q (grid n m) (grid n (succ m)) :=
+  let c : Pi (x y d : Int) -> x = plus_int one_int y ->
+      plus_int (mult_int x d) (neg_int (mult_int y d)) = d :=
+    fun x y d e =>
+      let a : plus_int (mult_int (plus_int one_int y) d) (neg_int (mult_int y d)) = d :=
+        by { ring iscommutativering_int } in
+      trans (ap (fun (w : Int) => plus_int (mult_int w d) (neg_int (mult_int y d))) e) a in
+  int_pos_to_b _
+    (transport int_pos (sym (c (int_of_nat (succ m)) (int_of_nat m) (posS (nines n)) (int_of_succ m))) tt)
+
+theorem grid_scale (n m : Nat) : grid n m = grid (succ n) (mul 10 m) :=
+  let ten : Int := posS 9 in
+  let c : Pi (x d t : Int) ->
+      mult_int x (plus_int t (mult_int t d)) = mult_int (mult_int t x) (plus_int one_int d) :=
+    fun x d t => by { ring iscommutativering_int } in
+  let d1 : posS (nines (succ n)) = plus_int ten (mult_int ten (int_of_nat (nines n))) :=
+    trans (int_nat_add 10 (mul 10 (nines n)))
+      (ap (fun (w : Int) => plus_int ten w) (int_nat_mul 10 (nines n))) in
+  @qglue.{0, 0} Frac frac_eq
+    (Frac_mk (int_of_nat m) (posS (nines n)) tt)
+    (Frac_mk (int_of_nat (mul 10 m)) (posS (nines (succ n))) tt)
+    (trans (ap (fun (w : Int) => mult_int (int_of_nat m) w) d1)
+      (trans (c (int_of_nat m) (int_of_nat (nines n)) ten)
+        (ap011.{0, 0, 0} mult_int (sym (int_nat_mul 10 m)) (sym (int_of_succ (nines n))))))
+
+-- 3. The digits
+
+-- From an m with m / 10^n below x, climb while the locator says that the next grid point is below x.
+def climb (x : Cut) (l : Locator x) (n f m : Nat) : Nat :=
+  match f with
+  | zero => m
+  | succ f0 =>
+      match l (grid n (succ m)) (grid n (succ (succ m))) (grid_step n (succ m)) with
+      | inl _ => climb x l n f0 (succ m)
+      | inr _ => m
+      end
+  end
+
+-- x to n decimal places, times 10^n, for an x between a and a + f + 2.
+def digits (x : Cut) (l : Locator x) (a f n : Nat) : Nat :=
+  match n with
+  | zero => climb x l zero f a
+  | succ n0 => climb x l (succ n0) 18 (mul 10 (digits x l a f n0))
+  end
+
+-- 4. The digits are right: x lies between m / 10^n and (m + 2) / 10^n.
+
+def Within (x : Cut) (n m : Nat) : U 0 :=
+  fst (x.lower (grid n m)) * fst (x.upper (grid n (succ (succ m))))
+
+theorem climb_spec (x : Cut) (l : Locator x) (n f : Nat) : Pi (m : Nat) ->
+    fst (x.lower (grid n m)) -> fst (x.upper (grid n (add f (succ (succ m))))) ->
+    Within x n (climb x l n f m) :=
+  match f with
+  | zero => fun m lo up => (lo, up)
+  | succ f0 => fun m lo up =>
+      match l (grid n (succ m)) (grid n (succ (succ m))) (grid_step n (succ m))
+        return (s. Within x n (match s with | inl b => climb x l n f0 (succ m) | inr b => m end)) with
+      | inl lo1 =>
+          climb_spec x l n f0 (succ m) lo1
+            (transport (fun (t : Nat) => fst (x.upper (grid n t))) (sym (nat_add_succ_r f0 (succ (succ m)))) up)
+      | inr up1 => (lo, up1)
+      end
+  end
+
+theorem twenty (k : Nat) : mul 10 (succ (succ k)) = add 18 (succ (succ (mul 10 k))) :=
+  trans (nat_mul_comm 10 (succ (succ k)))
+    (trans (ap (fun (w : Nat) => add 20 w) (nat_mul_comm k 10))
+      (sym (trans (nat_add_succ_r 18 (succ (mul 10 k))) (ap (fun (w : Nat) => succ w) (nat_add_succ_r 18 (mul 10 k))))))
+
+theorem digits_spec (x : Cut) (l : Locator x) (a f : Nat)
+    (lo : fst (x.lower (grid zero a))) (up : fst (x.upper (grid zero (add f (succ (succ a)))))) (n : Nat) :
+    Within x n (digits x l a f n) :=
+  match n with
+  | zero => climb_spec x l zero f a lo up
+  | succ n0 =>
+      let ih := digits_spec x l a f lo up n0 in
+      let k := digits x l a f n0 in
+      climb_spec x l (succ n0) 18 (mul 10 k)
+        (transport (fun (w : Q) => fst (x.lower w)) (grid_scale n0 k) (fst ih))
+        (transport (fun (t : Nat) => fst (x.upper (grid (succ n0) t))) (twenty k)
+          (transport (fun (w : Q) => fst (x.upper w)) (grid_scale n0 (succ (succ k))) (snd ih)))
+  end
+
+-- 5. Rational numbers, as `Numbers.Cuts` makes them into cuts
+
+-- The locator of a rational t: compare q with t. It reads the answer off a boolean, because
+-- extraction refuses `Q_trichotomy`, whose impossible case is an `emptyRec` into a sum.
+def rational_locator (t : Q) : Locator (Q_cut t) :=
+  fun q r p =>
+    (match Q_ltb q t return (b. ((b = true -> Empty) -> lt_Q t r) -> Sum (b = true) (lt_Q t r)) with
+     | true => fun _ => inl (<i> true)
+     | false => fun f => inr (f false_ne_true)
+     end)
+    (fun n =>
+      match Q_le_lt_dec t q with
+      | inl h => Q_le_lt_trans t q r h p
+      | inr l => emptyRec _ (n l)
+      end)
+
+-- a / (b + 1) to n decimal places, times 10^n, for a k with k < a / (b + 1) < k + 2.
+def ratio_digits (a b k n : Nat) : Nat :=
+  digits (Q_cut (frac (int_of_nat a) (posS b) tt)) (rational_locator (frac (int_of_nat a) (posS b) tt)) k 0 n
