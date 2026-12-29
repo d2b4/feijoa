@@ -11,7 +11,7 @@ Proves constructively (`[propext, Quot.sound]` max, zero `Classical.choice`):
    no generated `_v<d'>` (`depth ≤ d'`) shadows any outer variable, and all variables in
    scope map to pairwise-distinct names.
 3. `emitIRExpr_allSubenvsFresh`: `emitIRExpr` maintains `EnvNames.FreshBelow` across every
-   1-, 2-, and 3-binder extension (`natCase`, `natFold`, `sumCase`, `listCase`, `listFold`,
+   1-, 2-, and 3-binder extension (`natCase`, `natFold`, `natFoldFun`, `sumCase`, `listCase`, `listFold`,
    `lam`, `letIn`), starting from `EnvNames.FreshBelow 0 .nil` at `emitLeanModuleWith`.
 4. `emitIRExpr_eq_spec` & `emitIRExprAST_eq_spec`: the linear-time difference-list emitters
    produce the exact character-for-character strings of `emitIRExprSpec` and `emitIRExprASTSpec`.
@@ -169,7 +169,15 @@ def AllSubenvsFresh (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames 
       AllSubenvsFresh depth names z ∧
       AllSubenvsFresh (depth + 2) (.cons vih (.cons vk names)) s ∧
       AllSubenvsFresh depth names n
-  | .pair a b | .cons a b | .app a b =>
+  | .natFoldFun z s n =>
+      let vk := freshVarName depth
+      let vih := freshVarName (depth + 1)
+      let va := freshVarName (depth + 2)
+      EnvNames.FreshBelow depth names ∧
+      AllSubenvsFresh depth names z ∧
+      AllSubenvsFresh (depth + 3) (.cons va (.cons vih (.cons vk names))) s ∧
+      AllSubenvsFresh depth names n
+  | .natOp _ a b | .pair a b | .cons a b | .app a b =>
       EnvNames.FreshBelow depth names ∧
       AllSubenvsFresh depth names a ∧ AllSubenvsFresh depth names b
   | .sumCase u v s =>
@@ -218,14 +226,14 @@ theorem emitIRExpr_allSubenvsFresh {depth : Nat} {Γ : List IRTy} {A : IRTy}
   | natFold _ _ _ ihz ihs ihn =>
       exact ⟨h, ihz h,
         ihs (.cons (Nat.lt_succ_self (depth + 1)) (.cons (Nat.lt_succ_self depth) h)), ihn h⟩
-  | pair _ _ iha ihb | cons _ _ iha ihb | app _ _ iha ihb => exact ⟨h, iha h, ihb h⟩
+  | natOp _ _ _ iha ihb | pair _ _ iha ihb | cons _ _ iha ihb | app _ _ iha ihb => exact ⟨h, iha h, ihb h⟩
   | sumCase _ _ _ ihu ihv ihs =>
       exact ⟨h, ihu (.cons (Nat.lt_succ_self depth) h),
         ihv (.cons (Nat.lt_succ_self depth) h), ihs h⟩
   | listCase _ _ _ ihz ihc ihxs =>
       exact ⟨h, ihz h,
         ihc (.cons (Nat.lt_succ_self (depth + 1)) (.cons (Nat.lt_succ_self depth) h)), ihxs h⟩
-  | listFold _ _ _ ihz ihc ihxs =>
+  | natFoldFun _ _ _ ihz ihc ihxs | listFold _ _ _ ihz ihc ihxs =>
       exact ⟨h, ihz h,
         ihc (.cons (Nat.lt_succ_self (depth + 2))
           (.cons (Nat.lt_succ_self (depth + 1)) (.cons (Nat.lt_succ_self depth) h))),
@@ -322,12 +330,12 @@ private theorem emitIRExprASTAcc_eq {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A
       intro k
       dsimp only [emitIRExprASTAcc, emitIRExprASTSpec, toString]
       simp only [string_join_cons, ihe, String.append_assoc]
-  | ite _ _ _ ih1 ih2 ih3 | natCase _ _ _ ih1 ih2 ih3 | natFold _ _ _ ih1 ih2 ih3
+  | ite _ _ _ ih1 ih2 ih3 | natCase _ _ _ ih1 ih2 ih3 | natFold _ _ _ ih1 ih2 ih3 | natFoldFun _ _ _ ih1 ih2 ih3
   | listCase _ _ _ ih1 ih2 ih3 | listFold _ _ _ ih1 ih2 ih3 | sumCase _ _ _ ih1 ih2 ih3 =>
       intro k
       dsimp only [emitIRExprASTAcc, emitIRExprASTSpec, toString]
       simp only [string_join_cons, emitIRTyASTAcc_eq, ih1, ih2, ih3, String.append_assoc]
-  | pair _ _ ih1 ih2 | cons _ _ ih1 ih2 | app _ _ ih1 ih2 | letIn _ _ ih1 ih2 =>
+  | natOp _ _ _ ih1 ih2 | pair _ _ ih1 ih2 | cons _ _ ih1 ih2 | app _ _ ih1 ih2 | letIn _ _ ih1 ih2 =>
       intro k
       dsimp only [emitIRExprASTAcc, emitIRExprASTSpec, toString]
       simp only [string_join_cons, emitIRTyASTAcc_eq, ih1, ih2, String.append_assoc]
@@ -362,11 +370,11 @@ private theorem emitIRExprAcc_eq {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
       intro depth names k
       dsimp only [emitIRExprAcc, emitIRExprSpec, toString]
       simp only [string_join_cons, emitIRTyAcc_eq, ih1, String.append_assoc]
-  | pair _ _ ih1 ih2 | cons _ _ ih1 ih2 | app _ _ ih1 ih2 | letIn _ _ ih1 ih2 =>
+  | natOp _ _ _ ih1 ih2 | pair _ _ ih1 ih2 | cons _ _ ih1 ih2 | app _ _ ih1 ih2 | letIn _ _ ih1 ih2 =>
       intro depth names k
       dsimp only [emitIRExprAcc, emitIRExprSpec, toString]
       simp only [string_join_cons, emitIRTyAcc_eq, ih1, ih2, String.append_assoc]
-  | ite _ _ _ ih1 ih2 ih3 | natCase _ _ _ ih1 ih2 ih3 | natFold _ _ _ ih1 ih2 ih3
+  | ite _ _ _ ih1 ih2 ih3 | natCase _ _ _ ih1 ih2 ih3 | natFold _ _ _ ih1 ih2 ih3 | natFoldFun _ _ _ ih1 ih2 ih3
   | sumCase _ _ _ ih1 ih2 ih3 | listCase _ _ _ ih1 ih2 ih3 | listFold _ _ _ ih1 ih2 ih3 =>
       intro depth names k
       dsimp only [emitIRExprAcc, emitIRExprSpec, toString]

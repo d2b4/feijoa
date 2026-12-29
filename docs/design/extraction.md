@@ -83,8 +83,10 @@ Given a checked closed export `entry` in signature `S` (`extractToIRWith fuel S 
 IRTy   ::= unit | bool | nat | pair IRTy IRTy | sum IRTy IRTy | arr IRTy IRTy
          | list IRTy                              (* F4 *)
 IRExpr ::= var m | unitLit | bLit b | nLit n | succ e
+         | natOp o a b                            (* o = add, sub or mul on Lean's binary Nat, via optNat *)
          | ite c t f
          | natFold z s n                          (* tail-recursive natFoldHost: O(1) stack in C *)
+         | natFoldFun z s n                       (* a fold to functions, run from n down, via optNat *)
          | natCase z s n                          (* M9.3 verified O(1) non-recursive Nat.casesOn via optCase *)
          | pair a b | fst p | snd p | inl a | inr b
          | sumCase u v s
@@ -95,6 +97,45 @@ IRExpr ::= var m | unitLit | bLit b | nLit n | succ e
 ```
 
 Because `CoreIR` allows only structural folds (`natFold` backed by tail-recursive `natFoldLoop` / `natFoldHost`, and `listFold`), non-recursive `O(1)` case splits (`natCase`/`listCase` via built-in `Nat.casesOn`/`List.casesOn`, specialized automatically by the verified pass `IRExpr.optCase` + `IRExpr.eval_optCase` strictly within `[propext, Quot.sound]` to eliminate exponential blowup on simultaneous-recursion extractions such as `Surface.Hedberg.certDecEqNat`), and simply typed β-normalizing functions, **every well-typed `CoreIR` expression terminates on all inputs by structural recursion**, with a tiny total evaluator `IRExpr.eval`.
+
+#### Folds over `Nat` (#568)
+
+**The problem.** A library function of two numbers usually recurses on the first and has a function of the second as its value. `pos_sub` in `Foundations.Integers`, which every comparison of integers uses, is one, and so are `sub`, `nat_dec_paths`, `nat_min` and `nat_div`. `natFold` starts at 0, so it builds one closure for each unit of the first number before it looks at the second. Comparing two numbers near 2 · 10⁸, for the fourth decimal of √2, took 8.9 GB and ended in a stack overflow.
+
+**What the extractor does.** After `optCase`, the pass `IRExpr.optNat` rewrites these folds, from the inside out:
+
+| The step of the fold | Result |
+| --- | --- |
+| `succ ih` | `natOp add`: the number of steps plus the starting value |
+| `a + ih` or `ih + a`, where `a` uses neither `ih` nor the counter | `natOp mul`, then `natOp add` unless the starting value is the literal 0 |
+| `fun b => match b with \| zero => u \| succ b' => ih b'`, where `u` does not use `ih` | Two `natOp sub`, which say how far apart the numbers are, and one case split |
+| the same with `succ (ih b')`, as in `nat_min` | The same with one `natOp add` in each branch, for the steps that were counted |
+| any other `fun a => ...` | `natFoldFun`, which starts at `n` and makes the recursive call only where the step makes it |
+
+Two small rewrites let these shapes appear: applying a function that only does one operation becomes the operation, and a case split that puts a `Sum Unit Unit` together again is dropped, since that is what erasing the proofs of a decision leaves in `nat_dec_paths`. `IRExpr.eval_optNat` (`[propext, Quot.sound]`) proves that the pass keeps the value of every expression, so the extraction theorems keep their statements. The emitted program calls `Nat.add`, `Nat.sub` and `Nat.mul`, whose compiled form was already trusted with the Lean compiler.
+
+**What it does not do.**
+
+- `natFoldFun` takes one step at a time. `nat_div 1000000000 3` takes 1.8 s, and 9 MB, because each step ends with the recursive call. A step that does work after the call still needs stack in proportion to the smaller number. Under `extract --run` that is more stack than before the pass: a minimum that adds two at each step ran on 3,000,000 twice and now overflows the stack, though it still runs on 2,000,000 twice ([log](../research-log/2026-12-29-folds-over-nat.md)). The compiled program needs less memory than before.
+- A step that is not written as a `fun` keeps its fold. It may compute something once and use it in every call, and running it from the top could compute it once for each call.
+- `nat_pow` multiplies once for each unit of the exponent. Folds over lists are unchanged, and a function that recurses on two lists at once still builds a closure for each element.
+- The kernel does not use this. Its [literal evaluator](numerals.md#62-the-literal-evaluator) has a closed form for steps that add a constant to the recursive result and for steps that ignore it, and none for multiplication or comparison.
+
+**What others do.** Every system we looked at represents numbers in binary and replaces the arithmetic functions:
+
+- Rocq leaves it to the user. The library file [`ExtrOcamlNatInt`](../bibliography.md#rocq-extraction-of-nat) maps `nat` to OCaml's `int` with "efficient (but uncertified)" replacements for named functions, and warns that the mapping alone "does not change the complexity of functions".
+- [Lean](../bibliography.md#lean-4-natural-numbers) and [Agda](../bibliography.md#agda-built-in-naturals) replace named functions, in Agda those that the user binds with a pragma.
+- [Idris 2](../bibliography.md#idris-2-naturals) replaces its own `plus`, `mult`, `minus`, `equalNat` and `compareNat` by name, and recognizes conversions between `Nat` and `Integer` by the shape of their definition.
+- For exact real numbers, [Krebbers and Spitters](../bibliography.md#krebbers-and-spitters-2013) made the operations 100 times faster with rationals over fast integers, which they write as a separate implementation behind an interface.
+
+**Alternatives.**
+
+- *Bind library names to operations,* as those systems do. It is simpler, and a library's `add` would be fast however it is written. But the extractor would depend on names in `lib/`, and each binding would need a proof about that definition. `optNat` recognizes the shape, as the kernel's literal evaluator does, and one proof covers every definition. The cost is that a definition of another shape stays slow without a warning.
+- *Write the integers of `lib/` in binary.* That would help the kernel too. It changes statements ported from Quince, and unary programs in other libraries would keep the problem.
+- *Only run folds to functions from the top.* That bounds the memory, but the fourth decimal of √2 would take 14 s and each further one 100 times longer.
+- *Document the limit.* The owner asked on 2026-12-29 for the cause to be fixed.
+
+**What would change this:** a program people want whose recursion has none of these shapes. A binding from names to operations could then be added beside the pass. [Measurements](../research-log/2026-12-29-folds-over-nat.md).
 
 ### Stage 3: Dual-mode Lean emission & exact trust boundary (`Feijoa/Extract/EmitLean.lean`)
 
