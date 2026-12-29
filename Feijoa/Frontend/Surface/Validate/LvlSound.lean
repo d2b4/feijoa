@@ -74,21 +74,6 @@ theorem sLvlEqv_iff {a b : SLvl} :
         rw [eval_sLvlToLvl, eval_sLvlToLvl]
         exact h _
 
-/-- `sLvlListEqv` accepts exactly the lists that are equal level by level. -/
-theorem sLvlListEqv_iff : ∀ {as bs : List SLvl}, sLvlListEqv as bs = true ↔
-    ∀ ρ : Name → Nat, as.map (sLvlEval ρ) = bs.map (sLvlEval ρ)
-  | [], [] => ⟨fun _ _ => rfl, fun _ => rfl⟩
-  | [], _ :: _ => ⟨(fun h => nomatch h), (fun h => nomatch h (fun _ => 0))⟩
-  | _ :: _, [] => ⟨(fun h => nomatch h), (fun h => nomatch h (fun _ => 0))⟩
-  | a :: as, b :: bs => by
-      have hstep : sLvlListEqv (a :: as) (b :: bs) = true ↔
-          sLvlEqv a b = true ∧ sLvlListEqv as bs = true := by
-        simp only [sLvlListEqv]
-        cases sLvlEqv a b <;> simp
-      rw [hstep, sLvlEqv_iff, sLvlListEqv_iff]
-      simp only [List.map_cons, List.cons.injEq]
-      exact ⟨fun ⟨h1, h2⟩ ρ => ⟨h1 ρ, h2 ρ⟩, fun h => ⟨fun ρ => (h ρ).1, fun ρ => (h ρ).2⟩⟩
-
 /-- Elaboration preserves the value of a level. -/
 private theorem eval_of_elabLvl {lctx : List Name} (σ : Nat → Nat) {sl : SLvl} {l : Lvl}
     (h : ElabLvl lctx sl l) :

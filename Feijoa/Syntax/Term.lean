@@ -347,12 +347,6 @@ theorem nil_appendList_toList (S : Sig) : nil.appendList S.decls.toList = S := b
   cases S with | mk arr =>
     cases arr with | mk l => rfl
 
-theorem appendList_append (acc : Sig) (ds₁ ds₂ : List Decl) :
-    acc.appendList (ds₁ ++ ds₂) = (acc.appendList ds₁).appendList ds₂ := by
-  induction ds₁ generalizing acc with
-  | nil => rfl
-  | cons d ds ih => exact ih (acc.snoc d)
-
 end Sig
 
 /-! ## Local Term Contexts (`Ctx`) -/

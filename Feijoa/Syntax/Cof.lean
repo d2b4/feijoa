@@ -178,11 +178,4 @@ theorem FaceCtx.dshift_dsubst {k d : Nat} (σ : DSub k d) (Φ : FaceCtx d) :
   simp only [List.map_map]
   congr 1; funext φ; exact Cof.dsubst_dshift σ φ
 
-theorem FaceCtx.dsubst1_dshift {d : Nat} (r : Dim d) (Φ : FaceCtx d) :
-    Φ.dshift.dsubst1 r = Φ := by
-  rw [FaceCtx.dsubst1, FaceCtx.dshift, FaceCtx.dsubst, List.map_map]
-  have h : (Cof.dsubst (DSub.single r) ∘ Cof.dshift) = id := by
-    funext φ; exact Cof.dsubst1_dshift r φ
-  rw [h, List.map_id]
-
 end Feijoa.Syntax

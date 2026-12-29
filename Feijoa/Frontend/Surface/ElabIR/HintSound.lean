@@ -5,8 +5,7 @@ import Feijoa.Frontend.Resolve.Graph
 # Surface Elaboration IR Level, Lookup & Hint Round-Trip (`Feijoa.Frontend.Surface.ElabIR.HintSound`)
 
 Proves `slvlToELvl_toSLvl`, `lookupNameIdx_of_idxCaptureErr_none`,
-`lookupLocal_val_eq_lookupNameIdx`, `coreExprToETm_etmToCoreExpr`, and
-`applyBinderModes_foldr_emitNorm` for issue `#150` (strictly `[propext, Quot.sound]`,
+`lookupLocal_val_eq_lookupNameIdx` and `coreExprToETm_etmToCoreExpr` for issue `#150` (strictly `[propext, Quot.sound]`,
 zero `Classical.choice`).
 -/
 
@@ -394,10 +393,6 @@ def ETm.emitNorm (fuel : Nat) (st : ElabState) : ETm → ETm
   | .pushoutRec x M a fl b fr cp i fg sc =>
       .pushoutRec x (M.emitNorm fuel st) a (fl.emitNorm fuel st) b (fr.emitNorm fuel st) cp i (fg.emitNorm fuel st) (sc.emitNorm fuel st)
   | .emeta mid ds ts => .emeta mid ds ts
-
-/-- Erase `.pi` binder modes to `.explicit` without touching universe levels. -/
-def ETm.eraseBinderModes (t : ETm) : ETm :=
-  t.emitNorm 0 {}
 
 private theorem coreExprToETm_eleafToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {sp : Span}
     {st : ElabState} (dNames tNames : List Name) {k : ELeaf} {s : CoreExpr}
@@ -941,49 +936,5 @@ theorem coreExprToETm_etmToCoreExpr {fuel : Nat} {mod : ModName} {decl : Name} {
           coreExprToETm_etmToCoreExpr fg hfg, coreExprToETm_etmToCoreExpr sc hsc]
   | .emeta _ _ _, _, _, _, h => by
       cases h1 : st.sawFaceBlock <;> cases h2 : st.sawScopeEscape <;> simp [etmToCoreExpr, h1, h2] at h
-
-/-- `l` is level-meta-free and normalized (`l.norm = l`), as produced by `zonkLvl`. -/
-def ELvl.IsNorm (l : ELvl) : Prop :=
-  l.hasAnyMeta = false ∧ l.norm = l
-
-private theorem zonkLvlStep_of_noMeta (expand : ELvl → BudgetRes ELvl) (st : ElabState) :
-    ∀ (l : ELvl), l.hasAnyMeta = false → zonkLvlStep expand st l = .ok l.norm
-  | .zero, _ => rfl
-  | .lparam _, _ => rfl
-  | .lmeta _, h => by cases h
-  | .succ a, h => by
-      dsimp only [ELvl.hasAnyMeta] at h
-      dsimp only [zonkLvlStep, ELvl.norm]
-      rw [zonkLvlStep_of_noMeta expand st a h]; rfl
-  | .lmax a b, h => by
-      simp only [ELvl.hasAnyMeta, Bool.or_eq_false_iff] at h
-      dsimp only [zonkLvlStep, ELvl.norm]
-      rw [zonkLvlStep_of_noMeta expand st a h.1, zonkLvlStep_of_noMeta expand st b h.2]; rfl
-
-theorem zonkLvl_getD_norm_of_isNorm (fuel : Nat) (st : ElabState) {l : ELvl} (h : l.IsNorm) :
-    ((zonkLvl fuel st l).getD l).norm = l := by
-  have hZ : zonkLvl fuel st l = .ok l := by
-    cases fuel with
-    | zero =>
-        dsimp only [zonkLvl]
-        rw [zonkLvlStep_of_noMeta _ st l h.1, h.2]
-        exact congrArg BudgetRes.ok h.2
-    | succ f =>
-        dsimp only [zonkLvl]
-        rw [zonkLvlStep_of_noMeta _ st l h.1, h.2]
-        exact congrArg BudgetRes.ok h.2
-  rw [hZ]; exact h.2
-
-/-- On outer `Pi` telescopes (`globalInfosOfHint`), `applyBinderModes` restores the exact declared
-    `BinderMode`s after `emitNorm` erases `.pi` modes to `.explicit` (`#150`). -/
-theorem applyBinderModes_foldr_emitNorm (fuel : Nat) (st : ElabState) :
-    ∀ (params : List (BinderMode × Name × ETm)) (ret : ETm),
-      applyBinderModes (params.map Prod.fst)
-        ((params.foldr (fun (m, x, A) acc => ETm.pi m x A acc) ret).emitNorm fuel st) =
-      params.foldr (fun (m, x, A) acc => ETm.pi m x (A.emitNorm fuel st) acc) (ret.emitNorm fuel st)
-  | [], _ => rfl
-  | (m, x, A) :: rest, ret => by
-      simp only [List.map_cons, List.foldr_cons, ETm.emitNorm, applyBinderModes]
-      rw [applyBinderModes_foldr_emitNorm fuel st rest ret]
 
 end Feijoa.Frontend.Surface

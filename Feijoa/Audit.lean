@@ -23,30 +23,6 @@ via `#print axioms` for mechanical inspection by `scripts/gates/axioms.py`.
 
 namespace Feijoa.Audit
 
-/-! ## Fragment `F0` (Boolean Path Prototype — Baseline) -/
-
-example :
-    ∀ {p d k : Nat} (e : Feijoa.Cubical.Expr p d) (dims : Fin d → Feijoa.Cubical.Dim k)
-      (input : Bool) (paths : Fin p → Feijoa.Cubical.Dim k → Bool),
-      (e.reduce dims).eval input paths =
-        e.interpret ⟨id, fun t y n => if t then y else n⟩ input paths dims :=
-  @Feijoa.Cubical.Expr.reduce_correct
-
-example :
-    ∀ (checked : Feijoa.Cubical.Checked) (b : Bool),
-      checked.program.evalLine b .zero = checked.program.left.evalClosed b ∧
-      checked.program.evalLine b .one = checked.program.right.evalClosed b :=
-  @Feijoa.Cubical.Checked.endpoints_correct
-
-example :
-    ∀ (checked : Feijoa.Cubical.Checked) (input : Bool),
-      checked.extract.run input = checked.eval input :=
-  @Feijoa.Cubical.Checked.extract_correct
-
-#print axioms Feijoa.Cubical.Expr.reduce_correct
-#print axioms Feijoa.Cubical.Checked.endpoints_correct
-#print axioms Feijoa.Cubical.Checked.extract_correct
-
 /-! ## Fragment `F1`/`F2` — Layer 1: Dual-Scope Syntax & Substitution Algebra -/
 
 example :
@@ -1951,10 +1927,6 @@ example :
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 4: Mathlib-Free Stratified Cubical PER Model, Consistency & Adequacy -/
 
 example :
-    ∃ l1 l2 : (Feijoa.Model.Psh.line Feijoa.Model.Psh.dim).obj 0, l1 ≠ l2 :=
-  Feijoa.Model.pathLine_nontrivial
-
-example :
     ∀ {S : Feijoa.Syntax.Sig},
       Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S → Feijoa.Model.SigOk S S :=
   @Feijoa.Model.sigWf_sound
@@ -2155,7 +2127,6 @@ example :
             (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0)))) :=
   @Feijoa.Model.pushout_bool_loop_ne_refl
 
-#print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
 #print axioms Feijoa.Model.consistency
 #print axioms Feijoa.Model.bool_disjoint

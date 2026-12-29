@@ -797,15 +797,6 @@ def ConvTyOk (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty d n
 def ConvTmOk (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : Prop :=
   ∃ fuel, convTm fuel S Φ Γ t u A = .ok true
 
-theorem whnfTyOk_det {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A₁ A₂ : Ty d n}
-    (h₁ : WhnfTyOk S Φ Γ A A₁) (h₂ : WhnfTyOk S Φ Γ A A₂) : A₁ = A₂ := by
-  rcases h₁ with ⟨f₁, hf₁⟩
-  rcases h₂ with ⟨f₂, hf₂⟩
-  have h1' := whnfTy_mono_ok (Nat.le_max_left f₁ f₂) hf₁
-  have h2' := whnfTy_mono_ok (Nat.le_max_right f₁ f₂) hf₂
-  rw [h1'] at h2'
-  cases h2'; rfl
-
 theorem convTyOk_refl (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n) :
     ConvTyOk S Φ Γ A A :=
   ⟨1, convTy_refl 0 S Φ Γ A⟩

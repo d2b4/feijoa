@@ -30,12 +30,6 @@ theorem FaceEntails.empty {d : Nat} (Φ : FaceCtx d) : FaceEntails Φ [] :=
 theorem FaceEntails.tail {d : Nat} (Φ : FaceCtx d) (φ : Cof d) : FaceEntails (φ :: Φ) Φ :=
   fun _ h => .hyp (List.mem_cons_of_mem _ h)
 
-theorem FaceEntails.cut1 {d : Nat} {Φ : FaceCtx d} {φ : Cof d} (hφ : CofEntails Φ φ) :
-    FaceEntails Φ (φ :: Φ) := fun ψ hψ => by
-  cases hψ with
-  | head => exact hφ
-  | tail _ ht => exact .hyp ht
-
 theorem faceCtx_dsubst1_dshift {d : Nat} (r : Dim d) (Φ : FaceCtx d) :
     Φ.dshift.dsubst (DSub.single r) = Φ := by
   induction Φ with
@@ -720,22 +714,6 @@ theorem SigWf.lookup_def_hasType : ∀ {S : Sig} {c : DeclId} {A : Ty 0 0} {body
       by_cases hc : c = S.len
       · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h
       · rw [Sig.lookup_snoc_of_ne hc] at h; exact (hS.lookup_def_hasType h).sigWeaken (SigPrefix.snoc S _)
-
-theorem SigWf.lookup_lvlScoped : ∀ {S : Sig} {c : DeclId} {decl : Decl},
-    SigWf S → S.lookup c = some decl → decl.lvlScoped = true
-  | _, _, _, .nil, h => by simp [Sig.lookup_nil] at h
-  | _, c, _, .defDecl (S := S) hS hAs hBs _ _, h => by
-      by_cases hc : c = S.len
-      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h; simp [Decl.lvlScoped, hAs, hBs]
-      · rw [Sig.lookup_snoc_of_ne hc] at h; exact hS.lookup_lvlScoped h
-  | _, c, _, .opaqueDecl (S := S) hS hAs hBs _ _, h => by
-      by_cases hc : c = S.len
-      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h; simp [Decl.lvlScoped, hAs, hBs]
-      · rw [Sig.lookup_snoc_of_ne hc] at h; exact hS.lookup_lvlScoped h
-  | _, c, _, .axiomDecl (S := S) hS hAs _, h => by
-      by_cases hc : c = S.len
-      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h; simp [Decl.lvlScoped, hAs]
-      · rw [Sig.lookup_snoc_of_ne hc] at h; exact hS.lookup_lvlScoped h
 
 /-! ## 3. Face-Context Cut & Weakening (`faceCut`, `faceWeaken`, `faceCons`) -/
 

@@ -109,8 +109,6 @@ feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--jso
   - **Default mode:** zero-import standalone Lean source (embedding the zero-import verified `Feijoa/Extract/Runtime.lean` verbatim via `include_str`) compiled directly with `unset LEAN_PATH LEAN_SRC_PATH && lean -c && leanc` into a relocatable native binary reading JSON args from argv or stdin.
   - **`--verify` mode:** imports `Feijoa.Extract.{CoreIR, Codec}` and adds `theorem exported_matches_ir : exported = IRExpr.eval exportedIR () := by kernel_rfl` (an `Eq.refl` only the kernel checks, #261), checked by `lean` ([recipe](../testing.md#3-standalone-compilation--native-verification-recipe)) to confirm that the two printed Lean expressions (`exported` and `exportedIR`) agree. *(Because both are printed from the same in-memory `prog.ir` inside `emitLeanModuleWith`, independent source-to-`exportedIR` replay and the expression printer remain in the emitter TCB.)*
 
-Note: `Feijoa/Cubical.lean` (`F0`) remains intact as an audited library baseline; `Main.lean` drives the `F1`–`F6b` CLI above.
-
 ## Central interface: the checked signature
 
 The checker hands every later step a **checked signature**. It is the `CheckCharReport` of `Feijoa/Frontend/Resolve/Check/Defs.lean`: the core modules, the checked declarations, the symbol table, the kernel's signature (`Sig`) and the ledger of assumptions. `CheckSurfaceReport` adds the surface modules that it came from.
@@ -147,7 +145,7 @@ Every claim Feijoa makes distinguishes what Lean's kernel proves from what remai
 
 Feijoa grew through cumulative fragments on one codebase ([PLAN.md](../../PLAN.md), [capability-map.md](../capability-map.md)):
 
-1. **`F0` (Baseline prototype):** Single named Boolean path, dimension substitution, 2-row table extraction ([prototype.md](../prototype.md)).
+1. **`F0` (first prototype, retired):** Single named Boolean path, dimension substitution, 2-row table extraction ([prototype.md](../prototype.md)).
 2. **`F1` (Dependent Path Core — verified):** Multi-file `.fj` modules, global signatures, `Empty`/`Unit`/`Bool`/`Nat`/`Sum`, `Π` (βη), `Σ` (βη), dependent `PathP`, unbounded `Nat` extraction, end-to-end `checkSurfaceFiles_sound`.
 3. **`F2` (Cartesian Cofibrations & Kan Composition — verified):** Cofibrations (`=, ∨, ∧, ∀`), sound+complete entailment decider, `abort`, `split`, dependent `com` and Cohen `fhcom` for all `F1` formers, face-aware kernel, Mathlib-free 0-dimensional cubical PER model, static `com`/`coe`/`fhcom`/`split` (including dependent `coe`) extraction, checked `examples/Path.fj` and `examples/NatPaths.fj`.
 4. **`F3` (Universes, `Glue` & Computational Univalence — verified):** Predicative Tarski universes `U l` with `El` and lifts, `Glue`/`glueTm`/`unglue`, `com` in `Glue` and `U l`, full `F3` Mathlib-free stratified open-dimension cubical PER model (`consistency`, `adequacy_bool`/`nat`, `universe_level_disjoint`, `path_empty_bool_disjoint` strictly in `[propext, Quot.sound]`), verified `examples/Univalence.fj` (`ua`, `negByUA`, `dynUA`) and `examples/BinNat.fj` (`natAddViaParity`, 45 decls across 3 modules, `assumptions: []`), verified static cubical residualization (`extractWith_sound`) compiling `negByUA` (`0.894×` direct `notBool` via reproducible `scripts/bench.sh`) and `natAddViaParity` to standalone native C binaries, plus opt-in `--lift-bool`.

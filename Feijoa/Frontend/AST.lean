@@ -139,17 +139,6 @@ inductive CoreExpr where
   | coePushout (i : Name) (A B C f g : CoreExpr) (r r' : SDim) (b : CoreExpr)
   deriving DecidableEq, Repr
 
-/-- Helper building `.var x lvls` or `.qvar mod x lvls` from a first segment and dot-separated tail. -/
-def mkQualExprAux (revMod : List Name) (curr : Name) (lvls : List SLvl) : List Name → CoreExpr
-  | [] =>
-      match revMod with
-      | [] => .var curr lvls
-      | _ => .qvar revMod.reverse curr lvls
-  | next :: rest => mkQualExprAux (curr :: revMod) next lvls rest
-
-def mkQualExpr (first : Name) (rest : List Name) (lvls : List SLvl := []) : CoreExpr :=
-  mkQualExprAux [] first lvls rest
-
 /-- Core declaration kinds (`def`, `opaque`, `theorem`, `axiom`). -/
 inductive SDeclKind where
   | defDecl

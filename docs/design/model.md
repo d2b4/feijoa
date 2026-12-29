@@ -19,25 +19,22 @@ Therefore, Feijoa keeps the **syntactic derivation** (`HasType` / `checkDecl`) a
 
 ## Implemented `F1`–`F6b` model core (`Feijoa/Model/`, Mathlib-free, `[propext, Quot.sound]`)
 
-Mainline `Feijoa/Model/` (modularized across `Presheaf.lean`, `Step.lean`, `Universe/*`, `Kan/*`, `Interp/*`, `Soundness.lean`, and `HitSoundness.lean` on Lean `Init` alone, zero `Classical.choice`, zero `sorry`) proves full `F1`–`F6b` semantic soundness, consistency, open-level universe separation, univalent path disjointness, ground `Bool`/`Nat`/`List Nat` adequacy, `S¹` `¬ UIP` (for both `PathP` and Martin-Löf `Id`), constructive `π₂(S²) ≠ 0`, `Susp Empty` pole separation, and `Trunc` non-splitting via a stratified Kripke open-dimension Cartesian cubical PER architecture (Route 1):
+Mainline `Feijoa/Model/` (modularized across `Step.lean`, `Universe/*`, `Kan/*`, `Interp/*`, `Soundness.lean`, and `HitSoundness.lean` on Lean `Init` alone, zero `Classical.choice`, zero `sorry`) proves full `F1`–`F6b` semantic soundness, consistency, open-level universe separation, univalent path disjointness, ground `Bool`/`Nat`/`List Nat` adequacy, `S¹` `¬ UIP` (for both `PathP` and Martin-Löf `Id`), constructive `π₂(S²) ≠ 0`, `Susp Empty` pole separation, and `Trunc` non-splitting via a stratified Kripke open-dimension Cartesian cubical PER architecture (Route 1):
 
-1. **Non-degenerate `Type`-valued Cartesian cubical presheaves (`Feijoa/Model/Presheaf.lean`):**
-   - Defines `Psh` over Cartesian cube substitutions `DSub k d` (weakening, endpoints, diagonals) and `Psh.line` in Lean `Type` (never `Prop`).
-   - Proves `pathLine_nontrivial` and `pathLine_endpoints_nontrivial`, witnessing that Cartesian cubical lines in Lean `Type` do not collapse under proof irrelevance.
-2. **Deterministic open-dimension weak-head semantics (`Feijoa/Model/Step.lean`):**
+1. **Deterministic open-dimension weak-head semantics (`Feijoa/Model/Step.lean`):**
    - Defines deterministic weak-head reduction `Step`/`Steps` on dimension-open, term-closed `Tm d 0`, unfolding both `defDecl` and `opaqueDecl` and stepping β/ι, `split`, `com`, `fhcom`, `El`/`lift`, `Glue`/`glueTm`/`unglue`, `List`, `S¹`, `Susp`, `Trunc`, Swan's `Id`/`coeId`/`idRec`, set quotients, homotopy pushouts, and numeric literals (`Step.natLit_zero`, `Step.natLit_succ`).
    - Retains `steps_det_nf`, `steps_nf_eq`, and `step_dsubst` stability cleanly (with face-guarded `split`/`com`/`Glue` terms handled uniformly by coherent expansion under all future cube substitutions `τ : DSub m k` inside `CubPer`).
-3. **Stratified Tarski cubical PER universe hierarchy (`Feijoa/Model/Universe/`):**
+2. **Stratified Tarski cubical PER universe hierarchy (`Feijoa/Model/Universe/`):**
    - Represents every semantic type at cube dimension `d` as a `CubPer d` (`rel : ∀ {k}, DSub k d → Tm k 0 → Tm k 0 → Prop`) satisfying `PerValid` (symmetry, transitivity, restriction along `DSub`, and coherent weak-head expansion).
    - Stratifies `SemTyAt S l A1 A2 R` inductively by universe level `l : Nat`, interpreting `Empty`, `Unit`, `Bool`, `Nat` (`NatPerN`), `Sum`, `List` (`ListPerN`), `Π`, `Σ`, `PathP`, `U j` (`j < l`), `El a`, `Glue φ T e B` (`EquivPer`), `S¹` (`S1Per`), `Susp A` (`SuspPer`), `Trunc A` (`TruncPer`), and `Id A a₀ a₁` (`IdPer`).
    - Defines `ElPer`, `SplitTyPer`, and `SplitElPer` purely constructively in `Prop` (avoiding `Classical.choice` completely), and proves uniqueness (`semTyAt_unique_left`/`mid`/`right`), monotonicity (`semTyAt_mono`), restriction (`semTyAt_dsubst`), and structural injectivity for every type former.
-4. **Uniform Kan composition & fibrancy (`Feijoa/Model/Kan/`):**
+3. **Uniform Kan composition & fibrancy (`Feijoa/Model/Kan/`):**
    - Proves uniform `semTyAt_com` and `semTyAt_fhcom` across the entire stratified universe hierarchy (`Base`, `PiSigmaPath`, `Glue`, `Universe`, `Susp`, `Trunc`, `Id`, `Quot`, `Pushout`, `Equations`), strictly within `[propext, Quot.sound]`.
    - Enforces Swan-regularity soundness on open `fhcom`: removing the 4 redundant discrete `*_fhcom` eliminator push-through rules (`emptyRec_fhcom`, `boolRec_fhcom`, `natRec_fhcom`, `sumRec_fhcom`) eliminated an open-dimension regularity collision while preserving all constructor-matching reductions.
-5. **Full `F1`–`F6b` semantic interpretation & ambient signature induction (`Feijoa/Model/Interp/`):**
+4. **Full `F1`–`F6b` semantic interpretation & ambient signature induction (`Feijoa/Model/Interp/`):**
    - Proves mutual structural soundness over all declarative judgment constructors (`interp_ctxWf`, `interp_tyWf`, `interp_hasType`, `interp_tyEq`, `interp_tmEq`) against a fixed ambient signature `S_top` (`SigPrefix S S_top`, `SigOk S_top S`) via binary ground `eval0` level instantiation, followed by `sigWf_ok` and `sigWf_sound : AssumptionFree S → SigWf S → SigOk S S`.
-6. **Headline consistency, disjointness, adequacy & HIT/Id theorems (`Feijoa/Model/Soundness.lean` & `Feijoa/Model/HitSoundness.lean`; pinned in `Feijoa/Audit.lean`, strictly `[propext, Quot.sound]`):**
-   - `Feijoa.Model.pathLine_nontrivial`, `Feijoa.Model.sigWf_sound`
+5. **Headline consistency, disjointness, adequacy & HIT/Id theorems (`Feijoa/Model/Soundness.lean` & `Feijoa/Model/HitSoundness.lean`; pinned in `Feijoa/Audit.lean`, strictly `[propext, Quot.sound]`):**
+   - `Feijoa.Model.sigWf_sound`
    - `Feijoa.Model.consistency`: `AssumptionFree S → SigWf S → ∀ t, ¬ HasType S [] .nil t .empty`
    - `Feijoa.Model.bool_disjoint` & `Feijoa.Model.nat_injective`
    - `Feijoa.Model.adequacy_{bool,nat,list}` & `adequacy_{nat,list}_eq` & `list_nil_cons_disjoint` (`adequacy_bool_eq` is proved but not pinned), and the observable-type adequacy theorems `adequacy_obs`, `adequacy_obs_eq`; `sum_inl_inr_disjoint`; and the `F6` separations `quot_parity_zero_ne_one`, `quot_empty_rel_disjoint`, `pushout_empty_inl_ne_inr`, `pushout_bool_loop_ne_refl`

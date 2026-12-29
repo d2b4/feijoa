@@ -67,51 +67,6 @@ theorem dsub_lift_lift_wk1 {m k : Nat} (τ : DSub m k) :
   · simp only [DSub.comp, DSub.wk1, DSub.lift, DSub.shift, Fin.cases_succ, Dim.subst]
     cases τ j <;> rfl
 
-/-- Dimension substitution identity: `DSub.comp (DSub.lift (DSub.lift τ)) DSub.swap01 = DSub.comp DSub.swap01 (DSub.lift (DSub.lift τ))`. -/
-theorem dsub_lift_lift_swap01 {m k : Nat} (τ : DSub m k) :
-    DSub.comp (DSub.lift (DSub.lift τ)) DSub.swap01 = DSub.comp DSub.swap01 (DSub.lift (DSub.lift τ)) := by
-  funext i
-  refine Fin.cases ?_ (fun j => ?_) i
-  · rfl
-  · refine Fin.cases ?_ (fun l => ?_) j
-    · rfl
-    · simp only [DSub.comp, DSub.swap01, DSub.lift, DSub.shift, Fin.cases_succ, Dim.subst]
-      cases τ l <;> rfl
-
-/-- `DSub.comp (DSub.single r) (DSub.comp (DSub.lift (DSub.single s)) DSub.swap01) = DSub.comp (DSub.single s) (DSub.lift (DSub.single r))`. -/
-theorem dsub_single_lift_single_swap01 {k : Nat} (r s : Dim k) :
-    DSub.comp (DSub.single r) (DSub.comp (DSub.lift (DSub.single s)) DSub.swap01) =
-    DSub.comp (DSub.single s) (DSub.lift (DSub.single r)) := by
-  funext i
-  refine Fin.cases ?_ (fun j => ?_) i
-  · simp only [DSub.comp, DSub.single, DSub.lift, DSub.swap01, Fin.cases_zero, Dim.subst]
-    cases s <;> rfl
-  · refine Fin.cases ?_ (fun l => ?_) j
-    · simp only [DSub.comp, DSub.single, DSub.lift, DSub.swap01, Fin.cases_succ, Fin.cases_zero, Dim.subst]
-      cases r <;> rfl
-    · simp [DSub.comp, DSub.single, DSub.lift, DSub.swap01, DSub.shift, Dim.subst]
-
-/-- `DSub.comp (DSub.single r) (DSub.comp (DSub.lift (dsubExt τ s)) DSub.swap01) = dsubExt (dsubExt τ r) s`. -/
-theorem dsub_comp_single_lift_single_dsubst {m k : Nat} (τ : DSub m k) (s : Dim m) (r : Dim m) :
-    DSub.comp (DSub.single r) (DSub.comp (DSub.lift (dsubExt τ s)) DSub.swap01) =
-    dsubExt (dsubExt τ r) s := by
-  funext i
-  refine Fin.cases ?_ (fun j => ?_) i
-  · simp only [dsubExt, DSub.comp, DSub.single, DSub.lift, DSub.swap01, Fin.cases_zero, Dim.subst]
-    cases s <;> rfl
-  · refine Fin.cases ?_ (fun l => ?_) j
-    · simp only [dsubExt, DSub.comp, DSub.single, DSub.lift, DSub.swap01, Fin.cases_succ, Fin.cases_zero, Dim.subst]
-      cases r <;> rfl
-    · simp only [dsubExt, DSub.comp, DSub.single, DSub.lift, DSub.swap01, Fin.cases_succ, Dim.subst]
-      cases τ l <;> rfl
-
-/-- `DSub.comp (DSub.lift (dsubExt τ s)) DSub.swap01` applied to `DSub.single r` matches `dsubExt (DSub.comp (DSub.single r) (DSub.lift τ)) s`. -/
-theorem dsub_swap01_ext {m k : Nat} (τ : DSub m k) (s r : Dim m) :
-    DSub.comp (DSub.single r) (DSub.comp (DSub.lift (dsubExt τ s)) DSub.swap01) =
-    DSub.comp (DSub.single s) (DSub.lift (DSub.comp (DSub.single r) (DSub.lift τ))) := by
-  rw [dsub_comp_single_lift_single_dsubst, ← dsubExt_id, dsubExt_comp_lift, DSub.id_comp,
-    ← dsubExt_id, dsubExt_comp_lift, DSub.id_comp]
-
 /-- Every cube map `ρ : DSub p (k + 1)` factors as `dsubExt (DSub.comp ρ DSub.shift) (ρ 0)`. -/
 theorem dsub_eta_ext {p k : Nat} (ρ : DSub p (k + 1)) :
     dsubExt (DSub.comp ρ DSub.shift) (ρ 0) = ρ := by
@@ -125,14 +80,6 @@ theorem dsub_eta_ext {p k : Nat} (ρ : DSub p (k + 1)) :
 theorem dsub_factor_lift {p k : Nat} (ρ : DSub p (k + 1)) :
     DSub.comp (DSub.single (ρ 0)) (DSub.lift (DSub.comp ρ DSub.shift)) = ρ := by
   rw [← dsubExt_id, dsubExt_comp_lift, DSub.id_comp, dsub_eta_ext]
-
-/-- Substitution of a 1-free-variable type with `TSub.replace0 back` followed by `tsubst1 u`. -/
-theorem ty_tsubst_replace0_tsubst1 {d : Nat} (B : Ty d 1) (back : Tm d 1) (u : Tm d 0) :
-    (B.tsubst (TSub.replace0 back)).tsubst1 u = B.tsubst1 (back.tsubst1 u) := by
-  rw [Ty.tsubst1, Ty.tsubst_comp, Ty.tsubst1]
-  congr 1; funext x
-  refine Fin.cases ?_ (fun y => Fin.elim0 y) x
-  simp [TSub.comp, TSub.single, TSub.replace0, Tm.tsubst1]
 
 /-- Substitution of `B.tsubst (TSub.replace0 back)` by `TSub.dshift (TSub.single u)`. -/
 theorem ty_tsubst_replace0_dshift_single {d : Nat} (B : Ty (d + 1) 1) (back : Tm (d + 1) 1) (u : Tm d 0) :
@@ -152,12 +99,6 @@ theorem tsub_dshift_single {d : Nat} (u : Tm d 0) :
   funext x
   refine Fin.cases ?_ (fun y => Fin.elim0 y) x
   rfl
-
-/-- `(t.tshift).tsubst1 u = t` (already `Tm.tsubst1_tshift`), and lifted over `dshift`:
-    `(t.tshift).tsubst (TSub.single u.dshift) = t` for `t : Tm (d + 1) 0`. -/
-theorem tm_tshift_tsubst_single {d : Nat} (t : Tm d 0) (u : Tm d 0) :
-    t.tshift.tsubst (TSub.single u) = t :=
-  Tm.tsubst1_tshift t u
 
 /-- A pair of equal semantic types `(T1, T2, R)` at level `l`, dimension `d` is `KanTy` if
     dependent Kan composition `com` preserves `R` along every cube line `σ : DSub (k + 1) d`
