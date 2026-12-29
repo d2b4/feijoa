@@ -180,6 +180,12 @@ Antonius J. C. Hurkens. *A simplification of Girard's paradox.* TLCA 1995, LNCS,
 
 Hurkens simplifies Girard's paradox. Feijoa's [negative tests](../FeijoaTests/Negative.lean) check that the kernel rejects a universe typed by itself and dependent products assigned too low a universe level; they do not encode the paradox itself.
 
+### Booij 2021
+
+Auke B. Booij. *Extensional Constructive Real Analysis via Locators.* Mathematical Structures in Computer Science 31, pp. 64–88, 2021. [doi:10.1017/S0960129520000171](https://doi.org/10.1017/S0960129520000171) · [arXiv:1805.06781](https://arxiv.org/abs/1805.06781)
+
+A locator for a real number `x` chooses, for rationals `q < r`, one of `q < x` and `x < r`. A cut only says that one of them holds, so it gives no digits (§1, Definition 3.1.1). From a locator the proof of Theorem 3.9.5 computes a signed-digit representation, and [Digits.fj](../examples/surface/Digits.fj) follows it to print √2. We read §1, §3.1 and §3.9 of the arXiv version (v5). Stored copy: `sha256:eba767a4e7a6d86ee67c2d082746187665e4f8c1b9dc6b1ff14af353da6b66ff`.
+
 ### Kovács 2022
 
 András Kovács. *Generalized Universe Hierarchies and First-Class Universe Levels.* CSL 2022, LIPIcs 216, 28:1–28:17, 2022. [doi:10.4230/LIPIcs.CSL.2022.28](https://doi.org/10.4230/LIPIcs.CSL.2022.28) · [arXiv:2103.00223](https://arxiv.org/abs/2103.00223)
@@ -191,12 +197,6 @@ Syntax and semantics for cumulative universe hierarchies over any well-founded o
 Marc Bezem, Thierry Coquand, Peter Dybjer and Martín Escardó. *Type Theory with Explicit Universe Polymorphism.* TYPES 2022, LIPIcs 269, 13:1–13:16, 2023. [doi:10.4230/LIPIcs.TYPES.2022.13](https://doi.org/10.4230/LIPIcs.TYPES.2022.13) · [arXiv:2212.03284](https://arxiv.org/abs/2212.03284)
 
 Universe polymorphism with level expressions built from level variables by successor and supremum, constraints between levels, and products over levels and constraints; background for Feijoa's `.{u, v}` levels, which also use successor and maximum ([ADR-10](decisions.md#adr-10-predicative-tarski-universes-with-level-indexed-codes-explicit-lifts--declaration-level-polymorphism)).
-
-### Booij 2021
-
-Auke B. Booij. *Extensional Constructive Real Analysis via Locators.* Mathematical Structures in Computer Science 31, pp. 64–88, 2021. [doi:10.1017/S0960129520000171](https://doi.org/10.1017/S0960129520000171) · [arXiv:1805.06781](https://arxiv.org/abs/1805.06781)
-
-A locator for a real number `x` chooses, for rationals `q < r`, one of `q < x` and `x < r`. A cut only says that one of them holds, so it gives no digits (§1, Definition 3.1.1). From a locator the proof of Theorem 3.9.5 computes a signed-digit representation, and [Digits.fj](../examples/surface/Digits.fj) follows it to print √2. We read §1, §3.1 and §3.9 of the arXiv version (v5). Stored copy: `sha256:eba767a4e7a6d86ee67c2d082746187665e4f8c1b9dc6b1ff14af353da6b66ff`.
 
 ## Checking, normalization and elaboration
 

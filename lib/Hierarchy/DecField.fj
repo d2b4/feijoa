@@ -1,0 +1,159 @@
+-- Ported from Quince: theories/Hierarchy/DecField.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Inverses in a decidable field. The inverse of a nonzero `y` is a two-sided inverse and the
+-- only one. So the inverse of a nonzero element is nonzero and inverting twice gives it back, a
+-- product of nonzero elements is nonzero with the product of their inverses as its inverse, a
+-- power of a nonzero element is nonzero with the power of its inverse as its inverse, and
+-- `u (b / u) = b` with `b / u` the only solution of `u x = b`. With decidable paths, the elements
+-- with `y y = 1` are `1` and `-1`. Quince takes the statement list from Coq-HoTT and Mathlib.
+--
+-- The `Context` instance is an explicit structure argument `F`, as in `Hierarchy.Field`, and
+-- `b / u` is `mult b (inv u)`. `Defined` is `def`; `Qed` and an `Example` are `theorem`. The
+-- rewriting by ring laws is Feijoa's `ring` where Quince applies the laws one by one.
+
+module Hierarchy.DecField
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Logic
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.Power
+import Hierarchy.RingTactic
+
+section DecFieldInverse
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A}
+    (F : IsDecField.{u} plus mult z o neg inv)
+  include F
+
+  -- ==========================================================================
+  -- 1. Inverses
+  -- ==========================================================================
+
+  theorem decfield_inv_l (y : A) (ny : y = z -> Empty) : mult (inv y) y = o :=
+    trans.{u} (F.cring_mult_comm (inv y) y) (F.decfield_mult_inv y ny)
+
+  -- Dividing by a nonzero `d` undoes multiplying by it, and is the only way to.
+  theorem decfield_div_cancel (d b : A) (h : d = z -> Empty) : mult d (mult b (inv d)) = b :=
+    let e : mult d (mult b (inv d)) = mult (mult d (inv d)) b :=
+      by { ring F.toIsCommutativeRing } in
+    trans.{u} e
+      (trans.{u} (ap.{u, u} (fun w => mult w b) (F.decfield_mult_inv d h))
+        (F.ring_mult_monoid.monoid_unit_l b))
+
+  theorem decfield_div_unique (d b x : A) (h : d = z -> Empty) (e : mult d x = b) :
+      x = mult b (inv d) :=
+    let e1 : mult (mult (inv d) d) x = mult (mult d x) (inv d) :=
+      by { ring F.toIsCommutativeRing } in
+    trans.{u} (sym.{u} (F.ring_mult_monoid.monoid_unit_l x))
+      (trans.{u} (ap.{u, u} (fun w => mult w x) (sym.{u} (decfield_inv_l.{u} F d h)))
+        (trans.{u} e1 (ap.{u, u} (fun w => mult w (inv d)) e)))
+
+  theorem decfield_mult_one_nonzero (y x : A) (e : mult x y = o) : y = z -> Empty :=
+    fun w =>
+      F.decfield_nontrivial
+        (trans.{u} (sym.{u} e)
+          (trans.{u} (ap.{u, u} (mult x) w)
+            (ring_mult_0_r.{u} F.toIsCommutativeRing.toIsRing x)))
+
+  theorem decfield_inv_unique (y x : A) (e : mult x y = o) : inv y = x :=
+    let M := F.ring_mult_monoid in
+    trans.{u} (sym.{u} (M.monoid_unit_l (inv y)))
+      (trans.{u} (ap.{u, u} (fun w => mult w (inv y)) (sym.{u} e))
+        (trans.{u} (sym.{u} (M.sg_assoc x y (inv y)))
+          (trans.{u}
+            (ap.{u, u} (mult x)
+              (F.decfield_mult_inv y (decfield_mult_one_nonzero.{u} F y x e)))
+            (M.monoid_unit_r x))))
+
+  theorem decfield_inv_nonzero (y : A) (ny : y = z -> Empty) : inv y = z -> Empty :=
+    decfield_mult_one_nonzero.{u} F (inv y) y (F.decfield_mult_inv y ny)
+
+  theorem decfield_inv_inv (y : A) (ny : y = z -> Empty) : inv (inv y) = y :=
+    decfield_inv_unique.{u} F (inv y) y (F.decfield_mult_inv y ny)
+
+  theorem decfield_inv_mult_cancel (x y : A) (nx : x = z -> Empty) (ny : y = z -> Empty) :
+      mult (mult (inv x) (inv y)) (mult x y) = o :=
+    trans.{u} (cring_mult_interchange.{u} F.toIsCommutativeRing (inv x) (inv y) x y)
+      (trans.{u} (ap011.{u, u, u} mult (decfield_inv_l.{u} F x nx) (decfield_inv_l.{u} F y ny))
+        (F.ring_mult_monoid.monoid_unit_r o))
+
+  theorem decfield_mult_nonzero (x y : A) (nx : x = z -> Empty) (ny : y = z -> Empty) :
+      mult x y = z -> Empty :=
+    decfield_mult_one_nonzero.{u} F (mult x y) (mult (inv x) (inv y))
+      (decfield_inv_mult_cancel.{u} F x y nx ny)
+
+  theorem decfield_inv_mult (x y : A) (nx : x = z -> Empty) (ny : y = z -> Empty) :
+      inv (mult x y) = mult (inv x) (inv y) :=
+    decfield_inv_unique.{u} F (mult x y) (mult (inv x) (inv y))
+      (decfield_inv_mult_cancel.{u} F x y nx ny)
+
+  theorem decfield_inv_one : inv o = o :=
+    decfield_inv_unique.{u} F o o (F.ring_mult_monoid.monoid_unit_l o)
+
+  theorem npow_nonzero (x : A) (hx : x = z -> Empty) (m : Nat) :
+      npow.{u} mult o x m = z -> Empty :=
+    match m with
+    | zero => F.decfield_nontrivial
+    | succ k => decfield_mult_nonzero.{u} F x (npow.{u} mult o x k) hx (npow_nonzero.{u} F x hx k)
+    end
+
+  theorem decfield_inv_npow (x : A) (hx : x = z -> Empty) (k : Nat) :
+      inv (npow.{u} mult o x k) = npow.{u} mult o (inv x) k :=
+    let CM := iscommutativemonoid_mult_iscommutativering.{u} F.toIsCommutativeRing in
+    decfield_inv_unique.{u} F (npow.{u} mult o x k) (npow.{u} mult o (inv x) k)
+      (trans.{u} (sym.{u} (npow_mult_distrib.{u} CM (inv x) x k))
+        (trans.{u} (ap.{u, u} (fun w => npow.{u} mult o w k) (decfield_inv_l.{u} F x hx))
+          (npow_one_l.{u} F.ring_mult_monoid k)))
+
+  theorem decfield_neg_one_nonzero : neg o = z -> Empty :=
+    fun e =>
+      F.decfield_nontrivial
+        (trans.{u} (sym.{u} (ring_neg_neg.{u} F.toIsCommutativeRing.toIsRing o))
+          (trans.{u} (ap.{u, u} neg e) (group_inv_unit.{u} F.ring_plus_group.toIsGroup)))
+
+  -- ==========================================================================
+  -- 2. The square roots of one
+  -- ==========================================================================
+
+  theorem decfield_square_one_product (y : A) (e : mult y y = o) :
+      mult (plus y (neg o)) (plus y o) = z :=
+    let e1 : mult (plus y (neg o)) (plus y o) = plus (mult y y) (neg o) :=
+      by { ring F.toIsCommutativeRing } in
+    trans.{u} e1
+      (trans.{u} (ap.{u, u} (fun w => plus w (neg o)) e) (F.ring_plus_group.group_inv_r o))
+
+  -- This computes: the example below reduces through it.
+  def decfield_square_one (decA : DecidablePaths.{u} A) (y : A) (e : mult y y = o) :
+      Sum (y = o) (y = neg o) :=
+    match decfield_zero_product_dec.{u} F decA (plus y (neg o)) (plus y o)
+        (decfield_square_one_product.{u} F y e) with
+    | inl a => inl (group_eq_of_op_inv.{u} F.ring_plus_group.toIsGroup y o a)
+    | inr a =>
+        inr
+          (group_inv_unique.{u} F.ring_plus_group.toIsGroup o y
+            (trans.{u} (F.ring_plus_group.abgroup_comm o y) a))
+    end
+end DecFieldInverse
+
+-- ============================================================================
+-- 3. Examples
+-- ============================================================================
+
+-- In the two-element field one is its own inverse, and the only square root of one is one,
+-- which is also `-1`.
+theorem decfield_inv_one_bool : inv_bool true = true := decfield_inv_one.{0} isdecfield_bool
+
+theorem decfield_square_one_bool :
+    (match decfield_square_one.{0} isdecfield_bool bool_dec_paths true (<i> true)
+       return (_. Bool) with
+     | inl _ => true
+     | inr _ => false
+     end) = true :=
+  <i> true

@@ -137,3 +137,8 @@ import Analysis.IntermediateValue
 import Combinatorics.NatSum
 import Temporal.LeadsTo
 import Temporal.Fairness
+import Hierarchy.Power
+import Hierarchy.DecField
+import Numbers.OfInt
+import Numbers.RationalsConstructive
+import Numbers.QPos

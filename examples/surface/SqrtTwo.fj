@@ -18,6 +18,7 @@ import Hierarchy.Ring
 import Hierarchy.Field
 import Hierarchy.OrderedRing
 import Hierarchy.OrderedField
+import Hierarchy.Lattice
 import Hierarchy.RingTactic
 import Hierarchy.FieldTactic
 import Hierarchy.LinarithTactic
@@ -38,12 +39,6 @@ import Surface.Digits
 def sqrt2_below (q : Q) : Bool := orb (Q_ltb q zero_Q) (Q_ltb (mult_Q q q) Q_two)
 def sqrt2_above (r : Q) : Bool := andb (Q_ltb zero_Q r) (Q_ltb Q_two (mult_Q r r))
 
-theorem orb_case (a b : Bool) : orb a b = true -> Sum (a = true) (b = true) :=
-  match a return (a0. orb a0 b = true -> Sum (a0 = true) (b = true)) with
-  | true => fun _ => inl (<i> true)
-  | false => fun e => inr e
-  end
-
 theorem orb_l (a b : Bool) (e : a = true) : orb a b = true :=
   transport (fun (w : Bool) => orb w b = true) (sym e) (<i> true)
 
@@ -51,12 +46,6 @@ theorem orb_r (a b : Bool) : b = true -> orb a b = true :=
   match a return (a0. b = true -> orb a0 b = true) with
   | true => fun _ => <i> true
   | false => fun e => e
-  end
-
-theorem andb_case (a b : Bool) : andb a b = true -> (a = true) * (b = true) :=
-  match a return (a0. andb a0 b = true -> (a0 = true) * (b = true)) with
-  | true => fun e => (<i> true, e)
-  | false => fun e => emptyRec _ (false_ne_true e)
   end
 
 theorem andb_intro (a b : Bool) (e : a = true) (e1 : b = true) : andb a b = true :=
@@ -180,7 +169,7 @@ theorem below_down (q r : Q) (p : lt_Q q r) (l : sqrt2_below r = true) : sqrt2_b
   end
 
 theorem above_up (q r : Q) (p : lt_Q q r) (l : sqrt2_above q = true) : sqrt2_above r = true :=
-  let c := andb_case (Q_ltb zero_Q q) (Q_ltb Q_two (mult_Q q q)) l in
+  let c := andb_true (Q_ltb zero_Q q) (Q_ltb Q_two (mult_Q q q)) l in
   above_square r (Q_lt_trans _ _ _ (fst c) p)
     (Q_lt_trans _ _ _ (snd c) (square_lt q r (Q_lt_le _ _ (fst c)) p))
 
@@ -199,12 +188,12 @@ theorem below_round (q : Q) (l : sqrt2_below q = true) :
 
 theorem above_round (r : Q) (l : sqrt2_above r = true) :
     Trunc (Sigma (q : Q) * (lt_Q q r * (sqrt2_above q = true))) :=
-  let c := andb_case (Q_ltb zero_Q r) (Q_ltb Q_two (mult_Q r r)) l in
+  let c := andb_true (Q_ltb zero_Q r) (Q_ltb Q_two (mult_Q r r)) l in
   let u := next_down r (fst c) (snd c) in
   inTrunc (sqrt2_next r, (fst u, above_square (sqrt2_next r) (fst (snd u)) (snd (snd u))))
 
 theorem sqrt2_disjoint (q : Q) (l : sqrt2_below q = true) (u : sqrt2_above q = true) : Empty :=
-  let c := andb_case (Q_ltb zero_Q q) (Q_ltb Q_two (mult_Q q q)) u in
+  let c := andb_true (Q_ltb zero_Q q) (Q_ltb Q_two (mult_Q q q)) u in
   match orb_case (Q_ltb q zero_Q) (Q_ltb (mult_Q q q) Q_two) l with
   | inl n => Q_lt_irrefl _ (Q_lt_trans _ _ _ n (fst c))
   | inr s => Q_lt_irrefl _ (Q_lt_trans _ _ _ s (snd c))

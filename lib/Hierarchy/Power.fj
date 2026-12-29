@@ -1,0 +1,208 @@
+-- Ported from Quince: theories/Hierarchy/Power.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Natural-number powers in a type with a multiplication and a one: `npow mult o x n` is `x`
+-- multiplied `n` times. A map preserving products and one preserves powers. The laws: zero and
+-- successor exponents, the unit, addition and multiplication of exponents under a monoid, and for
+-- commuting `x` and `y` the powers commuting and the power of the product; their case of a
+-- commutative monoid; the powers of zero under a semiring; non-negativity under an ordered ring
+-- and positivity under a strictly ordered ring. Quince takes the statement shapes from Mathlib.
+--
+-- The operations are explicit arguments of `npow`, and each section's `Context` instance is an
+-- explicit structure argument, as in `Hierarchy.RangeSum`. A `Definition` with a term body is
+-- `def`, `Qed` and an `Example` are `theorem`.
+
+module Hierarchy.Power
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+
+-- ============================================================================
+-- 1. `npow`
+-- ============================================================================
+
+def npow.{u} {A : U u} (mult : Mult.{u} A) (o : One.{u} A) (x : A) (n : Nat) : A :=
+  match n with
+  | zero => o
+  | succ k => mult x (npow.{u} mult o x k)
+  end
+
+-- A map that preserves products and one preserves powers; no law of either side is needed.
+theorem npow_map.{u, v} {A : U u} {B : U v} (mult : Mult.{u} A) (o : One.{u} A)
+    (multB : Mult.{v} B) (oB : One.{v} B) (f : A -> B)
+    (hm : Pi (x y : A) -> f (mult x y) = multB (f x) (f y)) (h1 : f o = oB) (x : A) (n : Nat) :
+    f (npow.{u} mult o x n) = npow.{v} multB oB (f x) n :=
+  match n with
+  | zero => h1
+  | succ k =>
+      trans.{v} (hm x (npow.{u} mult o x k))
+        (ap.{v, v} (multB (f x)) (npow_map.{u, v} mult o multB oB f hm h1 x k))
+  end
+
+-- ============================================================================
+-- 2. Laws under a monoid
+-- ============================================================================
+
+-- The first two laws hold by definition and need no monoid.
+def npow_zero.{u} {A : U u} (mult : Mult.{u} A) (o : One.{u} A) (x : A) :
+    npow.{u} mult o x 0 = o :=
+  <i> o
+
+def npow_succ.{u} {A : U u} (mult : Mult.{u} A) (o : One.{u} A) (x : A) (n : Nat) :
+    npow.{u} mult o x (succ n) = mult x (npow.{u} mult o x n) :=
+  <i> mult x (npow.{u} mult o x n)
+
+section PowerMonoid
+  universe u
+  variable {A : U u} {mult : Mult.{u} A} {o : One.{u} A} (M : IsMonoid.{u} mult o)
+  include M
+
+  theorem npow_one_r (x : A) : npow.{u} mult o x 1 = x := M.monoid_unit_r x
+
+  theorem npow_one_l (n : Nat) : npow.{u} mult o o n = o :=
+    match n with
+    | zero => <i> o
+    | succ k => trans.{u} (M.monoid_unit_l (npow.{u} mult o o k)) (npow_one_l.{u} M k)
+    end
+
+  -- The factor may be peeled on the right as well.
+  theorem npow_succ_r (x : A) (n : Nat) :
+      npow.{u} mult o x (succ n) = mult (npow.{u} mult o x n) x :=
+    match n with
+    | zero => trans.{u} (M.monoid_unit_r x) (sym.{u} (M.monoid_unit_l x))
+    | succ k =>
+        trans.{u} (ap.{u, u} (mult x) (npow_succ_r.{u} M x k))
+          (M.sg_assoc x (npow.{u} mult o x k) x)
+    end
+
+  theorem npow_add (x : A) (m n : Nat) :
+      npow.{u} mult o x (add m n) = mult (npow.{u} mult o x m) (npow.{u} mult o x n) :=
+    match m with
+    | zero => sym.{u} (M.monoid_unit_l (npow.{u} mult o x n))
+    | succ k =>
+        trans.{u} (ap.{u, u} (mult x) (npow_add.{u} M x k n))
+          (M.sg_assoc x (npow.{u} mult o x k) (npow.{u} mult o x n))
+    end
+
+  theorem npow_mul (x : A) (m n : Nat) :
+      npow.{u} mult o x (mul m n) = npow.{u} mult o (npow.{u} mult o x n) m :=
+    match m with
+    | zero => <i> o
+    | succ k =>
+        trans.{u} (npow_add.{u} M x n (mul k n))
+          (ap.{u, u} (mult (npow.{u} mult o x n)) (npow_mul.{u} M x k n))
+    end
+
+  -- Powers of commuting elements commute, and the power of their product is the product of
+  -- their powers.
+  theorem commute_pow_r (x y : A) (c : mult x y = mult y x) (n : Nat) :
+      mult x (npow.{u} mult o y n) = mult (npow.{u} mult o y n) x :=
+    match n with
+    | zero => trans.{u} (M.monoid_unit_r x) (sym.{u} (M.monoid_unit_l x))
+    | succ k =>
+        let p : A := npow.{u} mult o y k in
+        trans.{u} (M.sg_assoc x y p)
+          (trans.{u} (ap.{u, u} (fun w => mult w p) c)
+            (trans.{u} (sym.{u} (M.sg_assoc y x p))
+              (trans.{u} (ap.{u, u} (mult y) (commute_pow_r.{u} M x y c k)) (M.sg_assoc y p x))))
+    end
+
+  theorem commute_pow (x y : A) (c : mult x y = mult y x) (i j : Nat) :
+      mult (npow.{u} mult o x i) (npow.{u} mult o y j) =
+        mult (npow.{u} mult o y j) (npow.{u} mult o x i) :=
+    commute_pow_r.{u} M (npow.{u} mult o x i) y
+      (sym.{u} (commute_pow_r.{u} M y x (sym.{u} c) i)) j
+
+  theorem pow_op_commute (x y : A) (c : mult x y = mult y x) (n : Nat) :
+      npow.{u} mult o (mult x y) n = mult (npow.{u} mult o x n) (npow.{u} mult o y n) :=
+    match n with
+    | zero => sym.{u} (M.monoid_unit_l o)
+    | succ k =>
+        let p : A := npow.{u} mult o x k in
+        let q : A := npow.{u} mult o y k in
+        trans.{u} (ap.{u, u} (mult (mult x y)) (pow_op_commute.{u} M x y c k))
+          (trans.{u} (sym.{u} (M.sg_assoc x y (mult p q)))
+            (trans.{u}
+              (ap.{u, u} (mult x)
+                (trans.{u} (M.sg_assoc y p q)
+                  (trans.{u}
+                    (ap.{u, u} (fun w => mult w q) (commute_pow_r.{u} M y x (sym.{u} c) k))
+                    (sym.{u} (M.sg_assoc p y q)))))
+              (M.sg_assoc x p (mult y q))))
+    end
+end PowerMonoid
+
+-- ============================================================================
+-- 3. Laws under a commutative monoid
+-- ============================================================================
+
+section PowerCommutativeMonoid
+  universe u
+  variable {A : U u} {mult : Mult.{u} A} {o : One.{u} A} (M : IsCommutativeMonoid.{u} mult o)
+  include M
+
+  theorem npow_mult_distrib (x y : A) (n : Nat) :
+      npow.{u} mult o (mult x y) n = mult (npow.{u} mult o x n) (npow.{u} mult o y n) :=
+    pow_op_commute.{u} M.toIsMonoid x y (M.commonoid_comm x y) n
+
+  theorem npow_comm (x y : A) (n : Nat) :
+      mult x (npow.{u} mult o y n) = mult (npow.{u} mult o y n) x :=
+    commute_pow_r.{u} M.toIsMonoid x y (M.commonoid_comm x y) n
+end PowerCommutativeMonoid
+
+-- ============================================================================
+-- 4. Laws under the semiring and ordered-ring structures
+-- ============================================================================
+
+theorem npow_zero_l.{u} {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A}
+    {o : One.{u} A} (SR : IsSemiRing.{u} plus mult z o) (n : Nat) :
+    npow.{u} mult o z (succ n) = z :=
+  SR.semiring_absorb_l (npow.{u} mult o z n)
+
+theorem npow_nonneg.{u, v} {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A}
+    {o : One.{u} A} {neg : Neg.{u} A} {le : Le.{u, v} A}
+    (OR : IsOrderedRing.{u, v} plus mult z o neg le) (x : A) (n : Nat) (p : le z x) :
+    le z (npow.{u} mult o x n) :=
+  match n with
+  | zero => OR.ordered_ring_zero_le_one
+  | succ k =>
+      OR.ordered_ring_mult_nonneg x (npow.{u} mult o x k) p (npow_nonneg.{u, v} OR x k p)
+  end
+
+theorem npow_pos.{u, v, w} {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A}
+    {o : One.{u} A} {neg : Neg.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    (SOR : IsStrictOrderedRing.{u, v, w} plus mult z o neg le lt) (x : A) (n : Nat)
+    (p : lt z x) : lt z (npow.{u} mult o x n) :=
+  match n with
+  | zero => SOR.strict_ordered_ring_zero_lt_one
+  | succ k =>
+      strict_ordered_ring_mult_pos.{u, v, w} SOR x (npow.{u} mult o x k) p
+        (npow_pos.{u, v, w} SOR x k p)
+  end
+
+-- ============================================================================
+-- 5. Examples on the Booleans
+-- ============================================================================
+
+theorem npow_bool_true : npow.{0} mult_bool_and_prime one_bool true 3 = true := <i> true
+
+theorem npow_bool_false : npow.{0} mult_bool_and_prime one_bool false 2 = false := <i> false
+
+theorem npow_bool_zero : npow.{0} mult_bool_and_prime one_bool false 0 = true := <i> true
+
+-- De Morgan: negation takes conjunction and `true` to disjunction and `false`, so it takes
+-- powers under `andb` to powers under `orb`.
+theorem npow_map_negb (x : Bool) (n : Nat) :
+    negb (npow.{0} mult_bool_and_prime one_bool x n) = npow.{0} orb false (negb x) n :=
+  npow_map.{0, 0} mult_bool_and_prime one_bool orb false negb
+    (fun a b =>
+      match a with
+      | true => <i> negb b
+      | false => <i> true
+      end)
+    (<i> false) x n
