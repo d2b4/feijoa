@@ -1,0 +1,167 @@
+-- Ported from Quince: theories/Numbers/PremetricQ.v at b351c18
+-- Upstream source: Coq-HoTT HoTT.Classes.theory.premetric (`Q_close` and the rationals' premetric instance), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The rationals are a premetric space: `q` is within `e` of `r` when `- e < q - r < e`. The
+-- relation is a proposition, reflexive, symmetric, separated, triangular and rounded; rounded by
+-- taking, for `q` within `e` of `r`, the index halfway between the larger of `q - r` and `r - q`
+-- and `e`.
+--
+-- `Qed` and an `Example` are `theorem`; `closeness_Q` is a definition, as the operation instances
+-- are. `x - y` is `plus_Q x (neg_Q y)`. Each rational inequality is a lemma of its own (their names
+-- start with `Q_close` and `Q_round`), which keeps the hypotheses that `linarith` searches few.
+
+module Numbers.PremetricQ
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Integers
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Int
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.QPos
+import Numbers.Premetric
+
+-- ============================================================================
+-- 1. Closeness on `Q`
+-- ============================================================================
+
+def closeness_Q : Closeness.{0, 0} Q :=
+  fun e q r =>
+    lt_Q (neg_Q (fst e)) (plus_Q q (neg_Q r)) * lt_Q (plus_Q q (neg_Q r)) (fst e)
+
+theorem within_Q_example :
+    closeness_Q (frac (int_of_nat 1) (int_of_nat 2) tt, <i> true)
+      (frac (int_of_nat 1) (int_of_nat 3) tt) (frac (int_of_nat 1) (int_of_nat 4) tt) :=
+  (<i> true, <i> true)
+
+-- ============================================================================
+-- 2. `Q` is a premetric space
+-- ============================================================================
+
+theorem Q_close_refl_l (e q : Q) (h : lt_Q zero_Q e) : lt_Q (neg_Q e) (plus_Q q (neg_Q q)) :=
+  by { linarith isorderedfield_Q }
+
+theorem Q_close_refl_r (e q : Q) (h : lt_Q zero_Q e) : lt_Q (plus_Q q (neg_Q q)) e :=
+  by { linarith isorderedfield_Q }
+
+theorem within_Q_refl (e : Qpos) (q : Q) : closeness_Q e q q :=
+  (Q_close_refl_l (fst e) q (snd e), Q_close_refl_r (fst e) q (snd e))
+
+theorem Q_close_symm_l (e q r : Q) (h : lt_Q (plus_Q q (neg_Q r)) e) :
+    lt_Q (neg_Q e) (plus_Q r (neg_Q q)) :=
+  by { linarith isorderedfield_Q }
+
+theorem Q_close_symm_r (e q r : Q) (h : lt_Q (neg_Q e) (plus_Q q (neg_Q r))) :
+    lt_Q (plus_Q r (neg_Q q)) e :=
+  by { linarith isorderedfield_Q }
+
+theorem within_Q_symm (e : Qpos) (q r : Q) (c : closeness_Q e q r) : closeness_Q e r q :=
+  (Q_close_symm_l (fst e) q r (snd c), Q_close_symm_r (fst e) q r (fst c))
+
+theorem Q_close_triangular_l (e d q r s : Q) (h1 : lt_Q (neg_Q e) (plus_Q q (neg_Q r)))
+    (h2 : lt_Q (neg_Q d) (plus_Q r (neg_Q s))) :
+    lt_Q (neg_Q (plus_Q e d)) (plus_Q q (neg_Q s)) :=
+  by { linarith isorderedfield_Q }
+
+theorem Q_close_triangular_r (e d q r s : Q) (h1 : lt_Q (plus_Q q (neg_Q r)) e)
+    (h2 : lt_Q (plus_Q r (neg_Q s)) d) : lt_Q (plus_Q q (neg_Q s)) (plus_Q e d) :=
+  by { linarith isorderedfield_Q }
+
+theorem istriangular_Q : IsTriangular.{0, 0} closeness_Q :=
+  fun q r s e d c1 c2 =>
+    (Q_close_triangular_l (fst e) (fst d) q r s (fst c1) (fst c2),
+     Q_close_triangular_r (fst e) (fst d) q r s (snd c1) (snd c2))
+
+theorem Q_close_apart_l (q r : Q) (l : lt_Q q r)
+    (h : lt_Q (neg_Q (plus_Q r (neg_Q q))) (plus_Q q (neg_Q r))) : Empty :=
+  by { linarith isorderedfield_Q }
+
+theorem isseparated_Q : IsSeparated.{0, 0} closeness_Q :=
+  fun q r E =>
+    match isorderedfield_Q.ordered_field_trichotomy q r with
+    | inl s =>
+        match s with
+        | inl l => emptyRec _ (Q_close_apart_l q r l (fst (E (qpos_diff q r l))))
+        | inr p => p
+        end
+    | inr l => emptyRec _ (Q_lt_irrefl (plus_Q q (neg_Q r)) (snd (E (qpos_diff r q l))))
+    end
+
+-- The steps of roundedness: with `m` the larger of `q - r` and `r - q`, so `m < e`, the index is
+-- `h = (m + e) / 2`.
+theorem Q_round_pos (q r m e : Q) (m1 : le_Q (plus_Q q (neg_Q r)) m)
+    (m2 : le_Q (plus_Q r (neg_Q q)) m) (m3 : lt_Q m e) : lt_Q zero_Q (Q_mid m e) :=
+  let k : lt_Q zero_Q (mult_Q (plus_Q m e) (inv_Q (plus_Q one_Q one_Q))) :=
+    by { linarith isorderedfield_Q } in
+  k
+
+theorem Q_round_l (q r m h : Q) (m2 : le_Q (plus_Q r (neg_Q q)) m) (p : lt_Q m h) :
+    lt_Q (neg_Q h) (plus_Q q (neg_Q r)) :=
+  by { linarith isorderedfield_Q }
+
+theorem Q_round_up_l (d d1 x : Q) (h : lt_Q zero_Q d1) (p : lt_Q (neg_Q d) x) :
+    lt_Q (neg_Q (plus_Q d d1)) x :=
+  by { linarith isorderedfield_Q }
+
+theorem Q_round_up_r (d d1 x : Q) (h : lt_Q zero_Q d1) (p : lt_Q x d) : lt_Q x (plus_Q d d1) :=
+  by { linarith isorderedfield_Q }
+
+theorem isrounded_Q : IsRounded.{0, 0} closeness_Q :=
+  fun e q r =>
+    (fun c =>
+       let x : Q := plus_Q q (neg_Q r) in
+       let y : Q := plus_Q r (neg_Q q) in
+       let m : Q := Q_max x y in
+       let m1 := Q_le_max_l x y in
+       let m2 := Q_le_max_r x y in
+       let m3 : lt_Q m (fst e) :=
+         Q_max_lt (fst e) x y (snd c) (Q_close_symm_r (fst e) q r (fst c)) in
+       let h : Q := Q_mid m (fst e) in
+       let l1 : lt_Q m h := Q_mid_lt_l m (fst e) m3 in
+       let l2 : lt_Q h (fst e) := Q_mid_lt_r m (fst e) m3 in
+       let d : Qpos := (h, Q_round_pos q r m (fst e) m1 m2 m3) in
+       let d1 := qpos_diff h (fst e) l2 in
+       inTrunc
+         (d, (d1,
+           (@path_qpos e (qpos_plus d d1) (qpos_diff_pr h (fst e) l2),
+            (Q_round_l q r m h m2 l1, Q_le_lt_trans x m h m1 l1)))),
+     truncRecProp.{0, 0}
+       (isPropProd.{0, 0} (ishprop_lt_Q (neg_Q (fst e)) (plus_Q q (neg_Q r)))
+         (ishprop_lt_Q (plus_Q q (neg_Q r)) (fst e)))
+       (fun (w : Sigma (d : Qpos) * Sigma (d1 : Qpos) *
+           ((e = qpos_plus d d1) * closeness_Q d q r)) =>
+         let d := fst w in
+         let d1 := fst (snd w) in
+         let c := snd (snd (snd w)) in
+         let x : Q := plus_Q q (neg_Q r) in
+         transport (fun t => closeness_Q t q r) (sym (fst (snd (snd w))))
+           (Q_round_up_l (fst d) (fst d1) x (snd d1) (fst c),
+            Q_round_up_r (fst d) (fst d1) x (snd d1) (snd c))))
+
+theorem ispremetric_Q : IsPreMetric.{0, 0} closeness_Q :=
+  IsPreMetric_mk
+    (fun e q r =>
+      isPropProd.{0, 0} (ishprop_lt_Q (neg_Q (fst e)) (plus_Q q (neg_Q r)))
+        (ishprop_lt_Q (plus_Q q (neg_Q r)) (fst e)))
+    within_Q_refl
+    within_Q_symm
+    isseparated_Q
+    istriangular_Q
+    isrounded_Q
+
+-- The constant approximation has its value as limit.
+theorem isapproxlimit_const_Q (q : Q) :
+    IsApproxLimit.{0, 0} (const_approximation.{0, 0} ispremetric_Q q) q :=
+  fun e d => within_Q_refl (qpos_plus e d) q
