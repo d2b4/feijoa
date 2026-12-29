@@ -144,3 +144,4 @@ import Numbers.RationalsConstructive
 import Numbers.QPos
 import Numbers.OfQ
 import Numbers.OfQOrder
+import Numbers.OfQConstructive
