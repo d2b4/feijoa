@@ -238,42 +238,6 @@ private theorem binOpUnwrap_dimFree {j : Name} {op : SurfaceBinOp} {v1 a' b' : C
                   fun h => by simp [coreExprDimFree, h],
                   fun _ hr hrj => by cases hr; simp [coreExprDimFree, hrj]⟩))
 
-private theorem lift_var_congr {t1 t1' : List (Name × CoreTag)} {x : Name} {tag : CoreTag}
-    (h : ∀ y, nameEq y x = false → resolveCore t1 y = resolveCore t1' y) :
-    ∀ y, resolveCore ((x, tag) :: t1) y = resolveCore ((x, tag) :: t1') y := by
-  intro y
-  cases hxy : nameEq y x with
-  | true =>
-      have hyx := nameEq_true_iff.mp hxy; subst hyx
-      cases hw : nameEq y wildcardName with
-      | true =>
-          have hyw := nameEq_true_iff.mp hw; subst hyw
-          rw [resolveCore_wildcard, resolveCore_wildcard]
-      | false =>
-          rw [resolveCore_cons_eq hw, resolveCore_cons_eq hw]
-  | false =>
-      have hne := nameEq_false_iff.mp hxy
-      rw [resolveCore_cons_ne hne, resolveCore_cons_ne hne]
-      exact h y hxy
-
-private theorem lift_ih_congr {t1 t1' : List (Name × CoreTag)} {x : Name} {tag : CoreTag}
-    (h : ∀ y, nameEq y x = false → resolveCoreRecIH t1 y = resolveCoreRecIH t1' y) :
-    ∀ y, resolveCoreRecIH ((x, tag) :: t1) y = resolveCoreRecIH ((x, tag) :: t1') y := by
-  intro y
-  cases hxy : nameEq y x with
-  | true =>
-      have hyx := nameEq_true_iff.mp hxy; subst hyx
-      cases hw : nameEq y wildcardName with
-      | true =>
-          have hyw := nameEq_true_iff.mp hw; subst hyw
-          rw [resolveCoreRecIH_wildcard, resolveCoreRecIH_wildcard]
-      | false =>
-          rw [resolveCoreRecIH_cons_eq hw, resolveCoreRecIH_cons_eq hw]
-  | false =>
-      have hne := nameEq_false_iff.mp hxy
-      rw [resolveCoreRecIH_cons_ne hne, resolveCoreRecIH_cons_ne hne]
-      exact h y hxy
-
 private theorem lift_var_congr_free {t1 t1' : List (Name × CoreTag)} {x : Name} {tag : CoreTag} {body' : CoreExpr}
     (h : ∀ y, (!nameEq y x && coreExprVarFree y body') = true → resolveCore t1 y = resolveCore t1' y) :
     ∀ y, coreExprVarFree y body' = true → resolveCore ((x, tag) :: t1) y = resolveCore ((x, tag) :: t1') y := by
@@ -1878,6 +1842,5 @@ theorem bindingPreserved_weakenCoreDim {rec? d2 d1 t2 t1 i e v1}
   intro j hj
   have hne : j ≠ i := by intro heq; subst heq; rw [hNotFree] at hj; cases hj
   exact (resolveCore_cons_ne hne).symm
-
 
 end Feijoa.Frontend.Surface

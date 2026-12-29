@@ -24,7 +24,7 @@ flowchart TD
     Syntax["Feijoa.Syntax\n(Dim, Cof, Term, Subst, SubstLaws)"]
     Rules["Feijoa.Rules\n(CofEntails, Judgments, Stability, Inversion)"]
     Kernel["Feijoa.Kernel\n(Cof decider, Outcome, Eval, Conv, Check, Complete)"]
-    Model["Feijoa.Model\n(Presheaf, Step, Universe, Kan, Interp, Soundness)"]
+    Model["Feijoa.Model\n(Step, Universe, Kan, Interp, Soundness)"]
     Frontend["Feijoa.Frontend\n(Span, Lexer, AST, Resolve)"]
     Extract["Feijoa.Extract\n(CoreIR, Reduce, Residualize, Codec, EmitLean)"]
     CLI["Feijoa.CLI / Main\n(Diagnostics, Json, Check, Extract + thin IO driver)"]
@@ -68,11 +68,10 @@ feijoa/
 ├── Main.lean                  # Thin IO wrapper over Feijoa.LSP.IO / Feijoa.CLI.Defs
 ├── Feijoa.lean                # Library root exports
 ├── Feijoa/
-│   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
 │   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst/{Defs,Sound}, FastSubst/{Defs,Sound,Shape,Reducts,ReductsSound}, TermEq, CMap
 │   ├── Rules/                 # Cof, CofDec/{Defs,Sound}, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst,CMap}, Inversion/{CtxCong,KanReduct,GlueReduct,GlueAnnotations,HitReduct,QuotReduct,PushoutReduct,Presup}, Link
 │   ├── Kernel/                # Cof/{Defs} (re-exports Rules.CofDec), Outcome, Eval/{Base,GlueSound,SideSound,Sound,Mono,Lit,LitBase,LitComplete}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check/{Defs,Sound}, Complete
-│   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id,Quot,Pushout}, Interp/{Base,Core,F3,Susp,Trunc,Id,Quot,QuotTy,QuotRec,Pushout,PushoutRec,Main}, Soundness, HitSoundness
+│   ├── Model/                 # Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id,Quot,Pushout}, Interp/{Base,Core,F3,Susp,Trunc,Id,Quot,QuotTy,QuotRec,Pushout,PushoutRec,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # Core language (Span, Lexer, AST, Resolve/{Graph,Elab/{Defs,Sound,Visible},Check/{Defs,Sound},Link/{Elab,Assumptions,Module,Renumber,Interface,View,FastView,Separate,Matcher,SeparateMatcher}}) & Surface/ (AST, Lexer, Section, Struct, Parser, PrettyCore, Validate/{Defs,LvlSound,Sound}, Binding/, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono,HintSound,EmitSound}, Infer, Unify, RingNorm, Linarith, Tactic, Elab, Lower/{Defs,Sound}; what each one does: docs/design/elaborator.md §2.1) & ObjectFile/ (Format, Core, Interface, Checked, ImportOrder, Elaborate, CheckModule, Join: stored modules, docs/design/object-files.md)
 │   ├── Extract/               # Runtime, CoreIR/{Defs,Sound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}, RunExported, KernelRfl
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, ObjectFiles, CheckModule, Join, Extract/{Defs,Sound,Run,RunSound}
@@ -119,12 +118,12 @@ feijoa/
     ├── organization.md        # This file: layout, workflow, verification, decision evolution
     ├── decisions.md           # Status labels and ADR-01 through ADR-23 with their summary table
     ├── decisions/             # One file per ADR from ADR-24 on (`adr-NN-<slug>.md`)
-    ├── prototype.md           # Record of the F0 Boolean path prototype
+    ├── prototype.md           # Record of F0, the first prototype (history)
     ├── experiments/           # Write-ups of concluded PoCs 1–11; each has a `Replay` line saying whether its code is in Git history
     └── design/                # Technical specifications; design/README.md routes to every note
 ```
 
-Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F6b` CLI (`feijoa check` / `feijoa extract`). PoC 1–7 trial code under `Feijoa/Experiments/` is retained in Git history (in the tree at `50a425c`, removed by `901d640`). The spikes for PoC 8–11 were compiled outside the repository and never committed, so their reports are project reports that cannot be replayed; each report's `Replay` line says which case applies, and Gate `[7/7]` requires that line.
+Note: PoC 1–7 trial code under `Feijoa/Experiments/` is retained in Git history (in the tree at `50a425c`, removed by `901d640`). The spikes for PoC 8–11 were compiled outside the repository and never committed, so their reports are project reports that cannot be replayed; each report's `Replay` line says which case applies, and Gate `[7/7]` requires that line.
 
 ## Workstreams and ownership
 

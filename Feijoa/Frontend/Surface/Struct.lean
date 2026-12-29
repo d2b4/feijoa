@@ -272,21 +272,6 @@ theorem pickFreshSelfName_fresh (avoid : List Name) :
   apply pickSelfLoop_not_mem
   exact Nat.lt_succ_of_le (List.length_filter_le _ _)
 
-theorem pickFreshSelfName_ne_wildcard (avoid : List Name) :
-    pickFreshSelfName avoid ≠ wildcardName := by
-  unfold pickFreshSelfName
-  have aux : ∀ fuel k, pickSelfLoop avoid fuel k ≠ wildcardName := by
-    intro fuel
-    induction fuel with
-    | zero => intro k; exact selfCandName_ne_wildcard k
-    | succ fuel ih =>
-        intro k
-        simp only [pickSelfLoop]
-        split
-        · exact ih (k + 1)
-        · exact selfCandName_ne_wildcard k
-  exact aux _ _
-
 /-! ## 2. Collecting All Names and Capture-Free Field Substitution -/
 
 /-- Collect every term identifier occurring (free or bound) in a `SurfaceExpr` in linear time (#148). -/

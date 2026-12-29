@@ -17,20 +17,6 @@ def DataTy.toTy {d n : Nat} : DataTy → Ty d n
   | .sum A B => .sum A.toTy B.toTy
   | .list A => .list A.toTy
 
-theorem DataTy.toTy_dsubst {k d n : Nat} (σ : DSub k d) :
-    ∀ (D : DataTy), (D.toTy (d := d) (n := n)).dsubst σ = D.toTy
-  | .unit | .bool | .nat => rfl
-  | .pair A B => by simp [toTy, Ty.dsubst, toTy_dsubst σ A, toTy_dsubst σ B]
-  | .sum A B => by simp [toTy, Ty.dsubst, toTy_dsubst σ A, toTy_dsubst σ B]
-  | .list A => by simp [toTy, Ty.dsubst, toTy_dsubst σ A]
-
-theorem DataTy.toTy_tren {d m n : Nat} (ρ : TRen m n) :
-    ∀ (D : DataTy), (D.toTy (d := d) (n := n)).tren ρ = D.toTy
-  | .unit | .bool | .nat => rfl
-  | .pair A B => by simp [toTy, Ty.tren, toTy_tren ρ A, toTy_tren (TRen.lift ρ) B]
-  | .sum A B => by simp [toTy, Ty.tren, toTy_tren ρ A, toTy_tren ρ B]
-  | .list A => by simp [toTy, Ty.tren, toTy_tren ρ A]
-
 theorem DataTy.toTy_tsubst {d m n : Nat} (γ : TSub d m n) :
     ∀ (D : DataTy), (D.toTy (d := d) (n := n)).tsubst γ = D.toTy
   | .unit | .bool | .nat => rfl
@@ -514,6 +500,5 @@ theorem IRExpr.eval_optCase {Γ : List IRTy} {A : IRTy} :
   | .letIn e body, ρ => by
       simp only [optCase, eval, eval_optCase e ρ]
       exact eval_optCase body (e.eval ρ, ρ)
-
 
 end Feijoa.Extract

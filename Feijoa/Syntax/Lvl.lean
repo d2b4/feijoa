@@ -133,37 +133,9 @@ theorem eval_mono {ρ₁ ρ₂ : Nat → Nat} (h : ∀ i, ρ₁ i ≤ ρ₂ i) :
        Nat.le_trans (eval_mono h b) (Nat.le_max_right _ _)⟩
   | .lvar i => h i
 
-theorem eval_eq_of_inScope {u : Nat} {ρ₁ ρ₂ : Nat → Nat} (h : ∀ i, i < u → ρ₁ i = ρ₂ i)
-    (l : Lvl) : l.inScope u = true → l.eval ρ₁ = l.eval ρ₂ := by
-  induction l with
-  | zero => intro _; rfl
-  | succ l ih => intro hs; exact congrArg (· + 1) (ih hs)
-  | lmax a b iha ihb =>
-      intro hs
-      simp only [inScope, Bool.and_eq_true] at hs
-      simp only [eval, iha hs.1, ihb hs.2]
-  | lvar i =>
-      intro hs
-      simp only [inScope, decide_eq_true_eq] at hs
-      exact h i hs
-
 theorem inScope_ofNat (u : Nat) : ∀ n : Nat, (ofNat n).inScope u = true
   | 0 => rfl
   | n + 1 => inScope_ofNat u n
-
-theorem inScope_mono {u₁ u₂ : Nat} (hle : u₁ ≤ u₂) (l : Lvl) :
-    l.inScope u₁ = true → l.inScope u₂ = true := by
-  induction l with
-  | zero => intro _; rfl
-  | succ l ih => exact ih
-  | lmax a b iha ihb =>
-      intro hs
-      simp only [inScope, Bool.and_eq_true] at hs ⊢
-      exact ⟨iha hs.1, ihb hs.2⟩
-  | lvar i =>
-      intro hs
-      simp only [inScope, decide_eq_true_eq] at hs ⊢
-      exact Nat.lt_of_lt_of_le hs hle
 
 theorem inScope_lmap {u k : Nat} {f : Nat → Lvl}
     (hf : ∀ i, i < u → (f i).inScope k = true) (l : Lvl) :
@@ -671,40 +643,6 @@ theorem eval0_lmap_ext {f₁ f₂ : Nat → Lvl} (hf : ∀ i, (f₁ i).eval0 = (
     funext hf
   rw [hfn]
   exact hl _
-
-theorem eval0_lmap_lt {f₁ f₂ : Nat → Lvl} (hf : ∀ i, (f₁ i).eval0 = (f₂ i).eval0)
-    {j l : Lvl} (hlt : Lt j l) :
-    (j.lmap f₁).eval0 < (l.lmap f₂).eval0 := by
-  have heq : (l.lmap f₁).eval0 = (l.lmap f₂).eval0 := eval0_lmap_ext hf (.refl l)
-  rw [← heq]
-  simp only [eval0, eval_lmap]
-  exact hlt _
-
-theorem GroundPair.comp_list {f₁ f₂ : Nat → Lvl} (hf : GroundPair f₁ f₂)
-    {ls₁ ls₂ : List Lvl} (hls : ListEqv ls₁ ls₂) :
-    GroundPair (fun i => (ls₁.getD i .zero).lmap f₁) (fun i => (ls₂.getD i .zero).lmap f₂) := by
-  have hg1 : ∀ l : Lvl, (l.lmap f₁).inScope 0 = true := fun l => by
-    induction l with
-    | zero => rfl
-    | succ l ih => exact ih
-    | lmax a b iha ihb => simp only [lmap, inScope, iha, ihb, Bool.and_self]
-    | lvar i => exact (hf i).1
-  have hg2 : ∀ l : Lvl, (l.lmap f₂).inScope 0 = true := fun l => by
-    induction l with
-    | zero => rfl
-    | succ l ih => exact ih
-    | lmax a b iha ihb => simp only [lmap, inScope, iha, ihb, Bool.and_self]
-    | lvar i => exact (hf i).2.1
-  have hext : ∀ i, ((ls₁.getD i .zero).lmap f₁).eval0 = ((ls₂.getD i .zero).lmap f₂).eval0 := by
-    induction hls with
-    | nil => intro _; rfl
-    | @cons a b as bs hab _ ih =>
-        intro i
-        cases i with
-        | zero => exact eval0_lmap_ext (fun j => (hf j).2.2) hab
-        | succ j => exact ih j
-  intro i
-  exact ⟨hg1 _, hg2 _, hext i⟩
 
 end Lvl
 

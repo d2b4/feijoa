@@ -184,7 +184,7 @@ Each checking pipeline keeps kernel-checked witnesses, marked `Kernel-checked wi
 | Kernel, `checkSig` with `checkSig_sound` | `listSig_wf`, with the model corollaries applied to it, `FeijoaTests/F4.lean` | — (rejection is covered by the rows above) |
 | Extraction, `extractToIR` | `FeijoaTests/Extract.lean` (untouched by #54, all `rfl`) | live cubical operation, `FeijoaTests/Negative.lean`; non-data export type, `FeijoaTests/F5.lean` |
 
-Comparisons whose types have no `DecidableEq` (codec results, `F0` boundary errors, some extraction errors) cannot be `#guard`ed and stay `rfl`; they are cheap. A `#guard` fails the build when its expression is not `true`.
+Comparisons whose types have no `DecidableEq` (codec results, some extraction errors) cannot be `#guard`ed and stay `rfl`; they are cheap. A `#guard` fails the build when its expression is not `true`.
 
 ## 7. Compare statements with an earlier version
 

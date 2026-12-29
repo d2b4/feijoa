@@ -3591,17 +3591,6 @@ def elabSurfaceDecls (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImport
       let (more, globals') ← elabSurfaceDecls fuel mod impSpecs (gi :: globals) ds
       .ok (sd :: more, globals')
 
-/-- Elaborate declarations while recording the `List GlobalInfo` snapshot after each
-    declaration (for the agent server's incremental declaration-prefix caching). -/
-def elabSurfaceDeclsTrace (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec) :
-    List GlobalInfo → List SurfaceDecl → Except SurfaceElabErr (List (CoreDecl × List GlobalInfo) × List GlobalInfo)
-  | globals, [] => .ok ([], globals)
-  | globals, d :: ds => do
-      let (sd, gi) ← elabSurfaceDecl fuel mod impSpecs globals d
-      let globals1 := gi :: globals
-      let (more, globals') ← elabSurfaceDeclsTrace fuel mod impSpecs globals1 ds
-      .ok ((sd, globals1) :: more, globals')
-
 def elabSurfaceModule (fuel : Nat) (globals : List GlobalInfo) (m : SurfaceModule) :
     Except SurfaceElabErr (CoreModule × List GlobalInfo) := do
   let impSpecs := m.effectiveImportSpecs

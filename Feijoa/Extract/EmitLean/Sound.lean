@@ -96,13 +96,6 @@ inductive EnvNames.FreshBelow : Nat → {Γ : List IRTy} → EnvNames Γ → Pro
       (hk : k < bound) (hrest : EnvNames.FreshBelow k rest) :
       EnvNames.FreshBelow bound (.cons (A := A) (freshVarName k) rest)
 
-theorem EnvNames.FreshBelow.mono {b1 b2 : Nat} {Γ : List IRTy} {names : EnvNames Γ}
-    (h : EnvNames.FreshBelow b1 names) (hle : b1 ≤ b2) :
-    EnvNames.FreshBelow b2 names := by
-  cases h with
-  | nil => exact .nil
-  | cons hk hrest => exact .cons (Nat.lt_of_lt_of_le hk hle) hrest
-
 theorem lookupVarName_exists_lt {bound : Nat} {Γ : List IRTy} {A : IRTy}
     {names : EnvNames Γ} (h : EnvNames.FreshBelow bound names) (m : IRMem Γ A) :
     ∃ k, k < bound ∧ lookupVarName names m = freshVarName k := by

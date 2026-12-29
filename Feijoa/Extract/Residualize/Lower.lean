@@ -71,12 +71,6 @@ theorem finishLower_sound {S : Sig} (hSig : SigWf S)
         · simp [heq] at h1
       · simp [hSh] at h1
 
-theorem _root_.Feijoa.Rules.TyEq.dsubst1_closed {S : Sig} {n : Nat} {Γ : Ctx 0 n} {A B : Ty 1 n}
-    (h : TyEq S [] Γ.dshift A B) (q : Dim 0) : TyEq S [] Γ (A.dsubst1 q) (B.dsubst1 q) := by
-  have h0 := h.dsubst (DSub.single q)
-  simp only [Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id] at h0
-  exact h0
-
 /-- It is enough to lower a term that `t` equals. -/
 theorem lowerSound_of_tmEq {S : Sig} (hSig : SigWf S)
     {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} {ec : ECtx n Γ irΓ}
@@ -111,6 +105,5 @@ theorem extRelSh_erased {S : Sig} {n : Nat} {A : Ty 0 0} {B : Ty 0 n} {t : Tm 0 
     (hEr : eraseTyOpt B = none) (ht : HasType S [] .nil t A) :
     ExtRelSh S A t (eraseShape B) none () := by
   rw [eraseShape_eq_erased_of_toIR_none hEr]; exact ht
-
 
 end Feijoa.Extract

@@ -1,4 +1,3 @@
-import Feijoa.Model.Presheaf
 import Feijoa.Model.Step
 import Feijoa.Model.Universe
 import Feijoa.Model.Kan

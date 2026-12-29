@@ -1395,15 +1395,6 @@ theorem ty_tsubst_inrSub_cons {d m n : Nat} (C : Ty d (n + 1))
     Tm.tsubst, Tm.tsubst_tren]
   exact (Tm.tsubst_id (γ j)).symm
 
-theorem tm_tsubst_tsubst1 {d m n : Nat} (t : Tm d (n + 1)) (u : Tm d n) (γ : TSub d m n) :
-    (t.tsubst1 u).tsubst γ = (t.tsubst (TSub.lift γ)).tsubst1 (u.tsubst γ) := by
-  rw [Tm.tsubst1, Tm.tsubst1, Tm.tsubst_comp, Tm.tsubst_comp]
-  congr 1
-  funext x
-  refine Fin.cases rfl (fun j => ?_) x
-  simp only [TSub.comp, TSub.single, TSub.lift, Fin.cases_succ, Tm.tsubst, Tm.tsubst_tren]
-  exact (Tm.tsubst_id (γ j)).symm
-
 theorem ty_tsubst_tsubst1 {d m n : Nat} (A : Ty d (n + 1)) (u : Tm d n) (γ : TSub d m n) :
     (A.tsubst1 u).tsubst γ = (A.tsubst (TSub.lift γ)).tsubst1 (u.tsubst γ) := by
   rw [Ty.tsubst1, Ty.tsubst1, Ty.tsubst_comp, Ty.tsubst_comp]
@@ -1477,6 +1468,5 @@ theorem SubExtRel.lookup_sound {S : Sig} :
       cases hL : ec'.lookup ⟨k, Nat.lt_of_succ_lt_succ hk⟩ with
       | erased hE => rw [hL] at ih; exact ih
       | kept T hE m => rw [hL] at ih; exact ih
-
 
 end Feijoa.Extract

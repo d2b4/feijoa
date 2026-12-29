@@ -196,14 +196,6 @@ theorem PerValid.coh_exp_left {S : Sig} {d : Nat} {R : CubPer d} (hR : PerValid 
     obtain ⟨u1, hs1, hr1⟩ := hexp τ
     exact ⟨u1, t2.dsubst τ, hs1, .refl, hr1, hR.res τ (hR.refl_right h')⟩)
 
-theorem PerValid.coh_exp_right {S : Sig} {d : Nat} {R : CubPer d} (hR : PerValid S R)
-    {k : Nat} {ψ : DSub k d} {t1 t2 t2' : Tm k 0}
-    (h' : R.rel ψ t1 t2')
-    (hexp : ∀ {m : Nat} (τ : DSub m k), ∃ u2 : Tm m 0,
-      Steps S (t2.dsubst τ) u2 ∧ R.rel (DSub.comp τ ψ) u2 (t2'.dsubst τ)) :
-    R.rel ψ t1 t2 :=
-  hR.sym (hR.coh_exp_left (hR.sym h') hexp)
-
 theorem PerValid.coh_exp_step_left {S : Sig} {d : Nat} {R : CubPer d} (hR : PerValid S R)
     {k : Nat} {ψ : DSub k d} {t1 t1' t2 : Tm k 0}
     (h' : R.rel ψ t1' t2)
@@ -3371,6 +3363,5 @@ theorem gluePer_eq {S : Sig} {d : Nat} {φ1 φ2 : Cof d} {e1 e2 : Tm d 0}
         have hEv := perValid_equiv (hT _ hτ1) (hB.res_valid (DSub.comp τ (DSub.comp σ ψ)))
         have h0 := hEv.trans (heb τ hτ1) (he _ hτ1)
         rwa [hRT _ hτ1] at h0
-
 
 end Feijoa.Model

@@ -442,10 +442,4 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
     "  Feijoa.Extract.exportedMain exportSig exported args\n"
   header ++ verifyBlock ++ sigBlock
 
-/-- Backwards-compatible wrapper emitting a module with decoded precondition metadata. -/
-def emitLeanModule (entryLabel : String) (verify : Bool) (prog : ExtractedProg) : String :=
-  emitLeanModuleWith
-    { entry := entryLabel, hasErasedInputPreconds := prog.hasErasedInputPreconds }
-    verify prog
-
 end Feijoa.Extract

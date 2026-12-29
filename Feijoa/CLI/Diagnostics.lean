@@ -43,14 +43,6 @@ def fuelStageToString : FuelStage → String
   | .conv => "conversion"
   | .check => "typecheck"
 
-/-- Parse a dot-separated module name (`"Examples.NatAdd"`). Rejects empty segments. -/
-def parseModNameString (s : String) : Option ModName :=
-  if s.isEmpty then none
-  else
-    let parts := s.splitOn "."
-    if parts.any String.isEmpty then none
-    else some (parts.map String.toList)
-
 /-- Parse a fully qualified declaration entry (`"Examples.NatAdd.add"`). -/
 def parseQualifiedEntry (s : String) : Option (ModName × Name) :=
   if s.isEmpty then none

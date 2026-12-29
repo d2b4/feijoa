@@ -19,66 +19,6 @@ private theorem list_map_lmap_comp (g f : Nat → Lvl) :
   | l :: ls => by simp only [List.map, Lvl.lmap_comp, list_map_lmap_comp g f ls]
 
 mutual
-  theorem Ty.lmap_id {d n : Nat} : (A : Ty d n) → A.lmap .lvar = A
-    | .empty | .unit | .bool | .nat | .s1 => rfl
-    | .sum A B => by simp only [Ty.lmap, A.lmap_id, B.lmap_id]
-    | .pi A B => by simp only [Ty.lmap, A.lmap_id, B.lmap_id]
-    | .sigma A B => by simp only [Ty.lmap, A.lmap_id, B.lmap_id]
-    | .pathP A a0 a1 => by simp only [Ty.lmap, A.lmap_id, a0.lmap_id, a1.lmap_id]
-    | .u l => by simp only [Ty.lmap, Lvl.lmap_id]
-    | .el a => by simp only [Ty.lmap, a.lmap_id]
-    | .glue _ T e B => by simp only [Ty.lmap, T.lmap_id, e.lmap_id, B.lmap_id]
-    | .list A | .susp A | .trunc A => by simp only [Ty.lmap, A.lmap_id]
-    | .id A a0 a1 => by simp only [Ty.lmap, A.lmap_id, a0.lmap_id, a1.lmap_id]
-    | .quot A R => by simp only [Ty.lmap, A.lmap_id, R.lmap_id]
-    | .pushout A B C f0 g0 => by
-        simp only [Ty.lmap, A.lmap_id, B.lmap_id, C.lmap_id, f0.lmap_id, g0.lmap_id]
-
-  theorem Tm.lmap_id {d n : Nat} : (t : Tm d n) → t.lmap .lvar = t
-    | .var _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _
-    | .north | .south => rfl
-    | .const _ ls => by simp only [Tm.lmap, list_map_lmap_id]
-    | .emptyRec C t => by simp only [Tm.lmap, C.lmap_id, t.lmap_id]
-    | .boolRec C t u0 u1 => by simp only [Tm.lmap, C.lmap_id, t.lmap_id, u0.lmap_id, u1.lmap_id]
-    | .succ t | .inl t | .inr t | .fst t | .snd t | .plam t | .papp t _
-    | .lift t | .cList t | .merid t _ | .cSusp t | .inTrunc t | .cTrunc t | .quotIn t
-    | .inlP t | .inrP t => by
-        simp only [Tm.lmap, t.lmap_id]
-    | .natRec C z s t => by simp only [Tm.lmap, C.lmap_id, z.lmap_id, s.lmap_id, t.lmap_id]
-    | .sumRec C u v t => by simp only [Tm.lmap, C.lmap_id, u.lmap_id, v.lmap_id, t.lmap_id]
-    | .lam A t => by simp only [Tm.lmap, A.lmap_id, t.lmap_id]
-    | .app f u | .pair f u | .split _ f _ u | .cSum f u | .cPi f u | .cSigma f u
-    | .cons f u | .squash f u _ | .cQuot f u => by simp only [Tm.lmap, f.lmap_id, u.lmap_id]
-    | .com A _ _ _ t b | .fhcom A _ _ _ t b => by simp only [Tm.lmap, A.lmap_id, t.lmap_id, b.lmap_id]
-    | .ann t A => by simp only [Tm.lmap, t.lmap_id, A.lmap_id]
-    | .cEmpty l | .cUnit l | .cBool l | .cNat l | .cS1 l => by simp only [Tm.lmap, Lvl.lmap_id]
-    | .cU l j => by simp only [Tm.lmap, Lvl.lmap_id]
-    | .cPathP a a0 a1 => by simp only [Tm.lmap, a.lmap_id, a0.lmap_id, a1.lmap_id]
-    | .cGlue _ t e b => by simp only [Tm.lmap, t.lmap_id, e.lmap_id, b.lmap_id]
-    | .glueTm _ T e B t a => by
-        simp only [Tm.lmap, T.lmap_id, e.lmap_id, B.lmap_id, t.lmap_id, a.lmap_id]
-    | .unglue _ e B g => by simp only [Tm.lmap, e.lmap_id, B.lmap_id, g.lmap_id]
-    | .listRec C z c xs => by simp only [Tm.lmap, C.lmap_id, z.lmap_id, c.lmap_id, xs.lmap_id]
-    | .s1Rec C b l x => by simp only [Tm.lmap, C.lmap_id, b.lmap_id, l.lmap_id, x.lmap_id]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.lmap, C.lmap_id, nTerm.lmap_id, sTerm.lmap_id, m.lmap_id, x.lmap_id]
-    | .coeHit A _ _ b => by simp only [Tm.lmap, A.lmap_id, b.lmap_id]
-    | .truncRec C f sq x => by simp only [Tm.lmap, C.lmap_id, f.lmap_id, sq.lmap_id, x.lmap_id]
-    | .idIn _ p => by simp only [Tm.lmap, p.lmap_id]
-    | .idRec A a0 C dTerm e => by
-        simp only [Tm.lmap, A.lmap_id, a0.lmap_id, C.lmap_id, dTerm.lmap_id, e.lmap_id]
-    | .cId a a0 a1 => by simp only [Tm.lmap, a.lmap_id, a0.lmap_id, a1.lmap_id]
-    | .quotEq a0 a1 rel _ | .glueP a0 a1 rel _ => by simp only [Tm.lmap, a0.lmap_id, a1.lmap_id, rel.lmap_id]
-    | .quotTrunc x y p q _ _ => by simp only [Tm.lmap, x.lmap_id, y.lmap_id, p.lmap_id, q.lmap_id]
-    | .quotRec C f eq tr x => by
-        simp only [Tm.lmap, C.lmap_id, f.lmap_id, eq.lmap_id, tr.lmap_id, x.lmap_id]
-    | .pushoutRec M fl fr fg x => by
-        simp only [Tm.lmap, M.lmap_id, fl.lmap_id, fr.lmap_id, fg.lmap_id, x.lmap_id]
-    | .cPushout a b c f0 g0 => by
-        simp only [Tm.lmap, a.lmap_id, b.lmap_id, c.lmap_id, f0.lmap_id, g0.lmap_id]
-end
-
-mutual
   theorem Ty.lmap_comp {d n : Nat} (g f : Nat → Lvl) :
       (A : Ty d n) → (A.lmap f).lmap g = A.lmap (fun i => (f i).lmap g)
     | .empty | .unit | .bool | .nat | .s1 => rfl
@@ -139,20 +79,6 @@ mutual
     | .cPushout a b c f0 g0 => by
         simp only [Tm.lmap, a.lmap_comp, b.lmap_comp, c.lmap_comp, f0.lmap_comp, g0.lmap_comp]
 end
-
-theorem Ty.lmap_lsubst {d n : Nat} (f : Nat → Lvl) (ls : List Lvl) (A : Ty d n) :
-    (A.lsubst ls).lmap f = A.lsubst (ls.map (Lvl.lmap f)) := by
-  rw [Ty.lsubst, Ty.lsubst, Ty.lmap_comp]
-  have hfn : (fun i => (ls.getD i .zero).lmap f) = (fun i => (ls.map (Lvl.lmap f)).getD i .zero) := by
-    funext i; simp only [List.getD, List.getElem?_map]; cases ls[i]? <;> rfl
-  rw [hfn]
-
-theorem Tm.lmap_lsubst {d n : Nat} (f : Nat → Lvl) (ls : List Lvl) (t : Tm d n) :
-    (t.lsubst ls).lmap f = t.lsubst (ls.map (Lvl.lmap f)) := by
-  rw [Tm.lsubst, Tm.lsubst, Tm.lmap_comp]
-  have hfn : (fun i => (ls.getD i .zero).lmap f) = (fun i => (ls.map (Lvl.lmap f)).getD i .zero) := by
-    funext i; simp only [List.getD, List.getElem?_map]; cases ls[i]? <;> rfl
-  rw [hfn]
 
 mutual
   theorem Ty.dsubst_lmap_comm {k d n : Nat} (σ : DSub k d) (f : Nat → Lvl) :

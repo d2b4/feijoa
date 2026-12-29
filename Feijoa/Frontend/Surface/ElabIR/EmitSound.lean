@@ -503,30 +503,6 @@ mutual
           (.pushoutRec x eM a efl b efr cp i efg esc) (.pushoutRec cM cfl cfr cfg csc)
 end
 
-theorem ETmMatchesTm.lvar_eq {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
-    {d n idx : Nat} {tm : Tm d n}
-    (h : ETmMatchesTm syms curMod impMods d n (.lvar idx) tm) :
-    ∃ hLt : idx < n, tm = .var ⟨idx, hLt⟩ := by
-  cases h with
-  | lvar hLt => exact ⟨hLt, rfl⟩
-
-theorem ETmMatchesTm.unqual_global_eq {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
-    {d n : Nat} {nm : Name} {els : List ELvl} {tm : Tm d n}
-    (h : ETmMatchesTm syms curMod impMods d n (.leaf (.gvar none nm els)) tm) :
-    ∃ c cls, tm = .const c cls ∧ ResolvesGlobal syms curMod impMods nm c ∧ cls.length = els.length := by
-  cases h with
-  | gvar_unqual hRes hLen => exact ⟨_, _, rfl, hRes, hLen⟩
-
-theorem ETmMatchesTm.emeta_false {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
-    {d n mid : Nat} {ds : List EDim} {ts : List ETm} {tm : Tm d n} :
-    ¬ ETmMatchesTm syms curMod impMods d n (.emeta mid ds ts) tm :=
-  nofun
-
-theorem ETmMatchesTy.emeta_false {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
-    {d n mid : Nat} {ds : List EDim} {ts : List ETm} {ty : Ty d n} :
-    ¬ ETmMatchesTy syms curMod impMods d n (.emeta mid ds ts) ty :=
-  nofun
-
 private def isElabTyHead : CoreExpr → Bool
   | .empty | .unit | .bool | .nat | .sum .. | .pi .. | .sigma .. | .pathP ..
   | .u _ | .el _ | .glue .. | .list _ | .s1 | .susp _ | .trunc _ | .id ..

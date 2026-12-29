@@ -38,13 +38,6 @@ theorem cofEntails_bot_down {d : Nat} {Φ : FaceCtx d} {φ : Cof d}
   rw [hΦ] at h1
   exact h1
 
-theorem faceEntails_of_entails {d : Nat} {Φ : FaceCtx d} {φ : Cof d}
-    (h : CofEntails Φ φ) : FaceEntails Φ (φ :: Φ) := by
-  intro χ hm
-  cases hm with
-  | head => exact h
-  | tail _ h' => exact .hyp h'
-
 
 theorem decodeIfF3Ty_sound {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {wTy : Ty d n → CheckOutcome (Ty d n)}
@@ -2590,6 +2583,5 @@ mutual
       | .cPushout _ _ _ _ _ =>
           intro ht h; cases h; exact ⟨.refl ht, ht⟩
 end
-
 
 end Feijoa.Kernel

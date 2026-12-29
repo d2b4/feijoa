@@ -12,9 +12,9 @@ for `Susp`/`Trunc`/`Id` corollaries):
 - `bool_disjoint`: `¬ TmEq S [] .nil .true .false .bool`
 - `nat_injective`: `TmEq S [] .nil (ofNat m) (ofNat n) .nat → m = n`
 - `adequacy_bool` & `adequacy_bool_eq`: every closed `Bool` term evaluates to a unique
-  canonical Lean `Bool` (`(Psh.bool).obj 0`)
+  canonical Lean `Bool`
 - `adequacy_nat` & `adequacy_nat_eq`: every closed `Nat` term evaluates to a unique
-  canonical Lean `Nat` (`(Psh.nat).obj 0`)
+  canonical Lean `Nat`
 - `adequacy_list`, `adequacy_list_eq` & `list_nil_cons_disjoint`
 - `sum_inl_inr_disjoint`: `¬ TmEq S [] .nil (.inl a) (.inr b) (.sum A B)`
 - `ObsTy`, `EvalObs`, `evalObs_det`, `evalObs_ofHost`, `adequacy_obs`, `adequacy_obs_eq`,
@@ -43,12 +43,12 @@ def ofNat {d n : Nat} : Nat → Tm d n
   | 0 => .zero
   | m + 1 => .succ (ofNat m)
 
-/-- Closed `Bool` term `t` evaluates in `S` to a canonical boolean in `(Psh.bool).obj 0`. -/
-def EvalBool (S : Sig) (t : Tm 0 0) (b : (Psh.bool).obj 0) : Prop :=
+/-- Closed `Bool` term `t` evaluates in `S` to the boolean `b`. -/
+def EvalBool (S : Sig) (t : Tm 0 0) (b : Bool) : Prop :=
   Steps S t (ofBool b)
 
-/-- Closed `Nat` term `t` evaluates in `S` to a canonical natural number in `(Psh.nat).obj 0`. -/
-def EvalNat (S : Sig) (t : Tm 0 0) : (Psh.nat).obj 0 → Prop
+/-- Closed `Nat` term `t` evaluates in `S` to a natural number. -/
+def EvalNat (S : Sig) (t : Tm 0 0) : Nat → Prop
   | 0 => Steps S t .zero
   | n + 1 => ∃ u : Tm 0 0, Steps S t (.succ u) ∧ EvalNat S u n
 

@@ -108,6 +108,6 @@ Fragments `F1`–`F6b`, the surface front end, agent tooling, and Phase 8 harden
 | [Decisions](docs/decisions.md) | Architectural decision records (ADRs), each a working hypothesis with what would change it |
 | [PoC program](docs/pocs.md) | The concluded architectural PoCs, each stating whether its spike can be replayed |
 | [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to every technical spec ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [elaborator](docs/design/elaborator.md), [agent tooling/LSP](docs/design/agent-tooling.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
-| [Prototype notes](docs/prototype.md) | Record of the retained `F0` Boolean path prototype (`Feijoa/Cubical.lean`) |
+| [Prototype notes](docs/prototype.md) | Record of `F0`, the first prototype, whose code was deleted on 2026-12-29 |
 | [Bibliography](docs/bibliography.md) | Papers, theses, systems and standards behind Feijoa's design, each with what it informs |
 | [Terminology](docs/terminology.md) | Feijoa's names for its concepts, matched to the names the literature uses |
