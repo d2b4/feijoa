@@ -584,6 +584,22 @@ private theorem natFoldHost_descend {β : Type} (z u : Nat → β) (s : Nat → 
       | zero => exact h0 k _
       | succ b' => rw [h1, ih b', Nat.succ_sub_succ, Nat.succ_sub_succ]
 
+private theorem natFoldHost_descendSucc (z u : Nat → Nat) (s : Nat → (Nat → Nat) → Nat → Nat)
+    (h0 : ∀ k ih, s k ih 0 = u k) (h1 : ∀ k ih b, s k ih (b + 1) = ih b + 1) (n : Nat) :
+    ∀ b : Nat, natFoldHost z s n b = Nat.rec (n + z (b - n)) (fun k _ => b + u k) (n - b) := by
+  induction n with
+  | zero => intro b; rw [natFoldHost_zero, Nat.zero_sub, Nat.sub_zero]; exact (Nat.zero_add _).symm
+  | succ k ih =>
+      intro b
+      rw [natFoldHost_succ]
+      cases b with
+      | zero => exact (h0 k _).trans (Nat.zero_add _).symm
+      | succ b' =>
+          rw [h1, ih b', Nat.succ_sub_succ, Nat.succ_sub_succ]
+          cases k - b' with
+          | zero => exact (Nat.succ_add _ _).symm
+          | succ j => exact (Nat.succ_add _ _).symm
+
 theorem IRExpr.eval_mulAdd {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ) :
     (mulAdd n a z).eval ρ = n.eval ρ * a.eval ρ + z.eval ρ := by
   unfold mulAdd
@@ -655,12 +671,46 @@ theorem IRExpr.eval_descend? {Γ : List IRTy} {B : IRTy} {z e : IRExpr Γ (.arr 
     | zero => exact congrFun (eval_weaken1 z (n.eval ρ) ρ) _
     | succ k => exact eval_rename _ u' (fun m => by cases m <;> rfl)
 
+theorem IRExpr.eval_descendSucc? {Γ : List IRTy} {z e : IRExpr Γ (.arr .nat .nat)}
+    {s : IRExpr (.nat :: .arr .nat .nat :: .nat :: Γ) .nat} {n : IRExpr Γ .nat}
+    (h : descendSucc? z s n = some e) (ρ : EnvIR Γ) :
+    e.eval ρ = natFoldHost (z.eval ρ) (fun k ih b => s.eval (b, ih, k, ρ)) (n.eval ρ) := by
+  unfold descendSucc? at h
+  split at h
+  · cases h
+  rename_i u t m hparts
+  split at h
+  case isFalse => cases h
+  case isTrue htm =>
+    split at h
+    · cases h
+    rename_i u' hu
+    cases h
+    obtain ⟨rfl, rfl⟩ := htm
+    cases natCaseParts?_some hparts
+    funext b
+    have hs : ∀ (k b : Nat) (ih : Nat → Nat), u.eval (b, ih, k, ρ) = u'.eval (k, ρ) :=
+      fun k b ih => (eval_prename (IRPRen.drop01 (Γ := .nat :: Γ) (X := .nat) (Y := .arr .nat .nat)) u
+        (drop01_ok (Γ := .nat :: Γ) (X := .nat) (Y := .arr .nat .nat) b ih (k, ρ)) hu).symm
+    refine Eq.trans ?_ (natFoldHost_descendSucc (z.eval ρ) (fun k => u'.eval (k, ρ)) _
+      (fun k ih => hs k 0 ih) (fun _ _ _ => rfl) (n.eval ρ) b).symm
+    simp only [eval, EnvIR.get, NatOp.eval]
+    change Nat.rec (motive := fun _ => Nat) _ _ (n.eval ρ - b) = _
+    cases n.eval ρ - b with
+    | zero => exact congrArg (n.eval ρ + ·) (congrFun (eval_weaken1 z (n.eval ρ) ρ) _)
+    | succ k => exact congrArg (b + ·) (eval_rename _ u' (fun m => by cases m <;> rfl))
+
 theorem IRExpr.eval_foldFun {Γ : List IRTy} {A B : IRTy} (z : IRExpr Γ (.arr A B))
     (s : IRExpr (A :: .arr A B :: .nat :: Γ) B) (n : IRExpr Γ .nat) (ρ : EnvIR Γ) :
     (foldFun z s n).eval ρ =
       natFoldHost (z.eval ρ) (fun k ih a => s.eval (a, ih, k, ρ)) (n.eval ρ) := by
   unfold foldFun
   split
+  · split
+    · rename_i h; exact eval_descend? h ρ
+    · split
+      · rename_i h; exact eval_descendSucc? h ρ
+      · exact natFoldFunHost_eq _ _ _
   · split
     · rename_i h; exact eval_descend? h ρ
     · exact natFoldFunHost_eq _ _ _

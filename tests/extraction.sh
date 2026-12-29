@@ -2984,11 +2984,11 @@ run_cmds_parallel \
   "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.quotient --output '$scratch/big_quotient.lean'"
 compile_native_parallel "$scratch" big_mul_sub:big_mul_sub.lean big_same:big_same.lean big_least:big_least.lean big_quotient:big_quotient.lean
 # Each runs in 4 GB of address space, most of which a native program reserves when it starts. Run from the
-# bottom up, `least` and `quotient` would build 10^8 and 4 * 10^7 functions and fail, and `mul_sub` would
-# count to 10^40.
+# bottom up, `least` and `quotient` would build 10^8 and 4 * 10^7 functions and fail. By counting, `mul_sub`
+# and the first row of `least` would take 10^40 and 10^20 steps.
 for row in 'mul_sub|[100000000000000000000,100000000000000000000,1]|9999999999999999999999999999999999999999' \
   'mul_sub|[2,3,10]|0' 'same|[100000000000000000000,100000000000000000000]|true' 'same|[100000000000000000000,3]|false' \
-  'least|[100000000,3]|3' 'least|[3,100000000]|3' 'quotient|[40000000,7]|5714285' 'quotient|[7,0]|0'; do
+  'least|[100000000000000000000,100000000000000000001]|100000000000000000000' 'least|[100000000,3]|3' 'least|[3,100000000]|3' 'quotient|[40000000,7]|5714285' 'quotient|[7,0]|0'; do
   entry=${row%%|*}; rest=${row#*|}; input=${rest%%|*}; expected=${rest#*|}
   got="$(ulimit -v 4000000; "$scratch/big_$entry" "$input")" || got="exit $?"
   if [[ "$got" != "$expected" ]]; then

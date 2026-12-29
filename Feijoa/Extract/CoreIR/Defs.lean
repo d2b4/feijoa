@@ -278,8 +278,8 @@ Feijoa's `Nat` has only `zero` and `succ`, so a library adds, multiplies and com
 counting, and a function of two numbers often recurses on the first with a function of the second as its
 value. `optNat` makes two changes that `optCase` does not:
 
-- Three shapes of counting become one operation on Lean's `Nat`, which is binary at run time
-  (`foldNat`, `descend?`).
+- Shapes of counting become a few operations on Lean's `Nat`, which is binary at run time
+  (`foldNat`, `descend?`, `descendSucc?`).
 - Any other fold to functions whose step is a `lam` runs from `n` down (`natFoldFunHost`).
 
 It looks at the shape of a recursion and not at names, so it works for any definition of these shapes. -/
@@ -344,14 +344,42 @@ def IRExpr.descend? {Γ : List IRTy} {B : IRTy} (z : IRExpr Γ (.arr .nat B))
               (.natOp .sub (.var (.there (.there .here))) (.var .here))))))
       else none
 
+/-- `descend?` for a step that also adds one each time it counts down, as a minimum does:
+    `fun b => match b with | zero => u k | succ b' => succ (ih b')`. The fold is `n + z (b - n)` when
+    `n ≤ b`, and `b + u (n - b - 1)` otherwise. -/
+def IRExpr.descendSucc? {Γ : List IRTy} (z : IRExpr Γ (.arr .nat .nat))
+    (s : IRExpr (.nat :: .arr .nat .nat :: .nat :: Γ) .nat) (n : IRExpr Γ .nat) :
+    Option (IRExpr Γ (.arr .nat .nat)) :=
+  match s.natCaseParts? with
+  | none => none
+  | some (u, t, m) =>
+      if t = .succ (.app (.var (.there (.there .here))) (.var .here)) ∧ m = .var .here then
+        match u.prename IRPRen.drop01 with
+        | none => none
+        | some u' =>
+            some (.letIn n (.letIn z.weaken1 (.lam (.natCase
+              (.natOp .add (.var (.there (.there .here)))
+                (.app (.var (.there .here)) (.natOp .sub (.var .here) (.var (.there (.there .here))))))
+              (.natOp .add (.var (.there .here))
+                (u'.rename (IRRen.lift (fun m => .there (.there (.there m))))))
+              (.natOp .sub (.var (.there (.there .here))) (.var .here))))))
+      else none
+
 /-- A fold to functions whose step is a `lam` with body `s`. -/
-def IRExpr.foldFun {Γ : List IRTy} {B : IRTy} : {A : IRTy} → IRExpr Γ (.arr A B) →
+def IRExpr.foldFun {Γ : List IRTy} : {A B : IRTy} → IRExpr Γ (.arr A B) →
     IRExpr (A :: .arr A B :: .nat :: Γ) B → IRExpr Γ .nat → IRExpr Γ (.arr A B)
-  | .nat, z, s, n =>
+  | .nat, .nat, z, s, n =>
+      match descend? z s n with
+      | some e => e
+      | none =>
+          match descendSucc? z s n with
+          | some e => e
+          | none => .natFoldFun z s n
+  | .nat, _, z, s, n =>
       match descend? z s n with
       | some e => e
       | none => .natFoldFun z s n
-  | _, z, s, n => .natFoldFun z s n
+  | _, _, z, s, n => .natFoldFun z s n
 
 /-- `natFold`, or a faster expression that computes the same. -/
 def IRExpr.foldOpt {Γ : List IRTy} : {A : IRTy} →

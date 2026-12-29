@@ -19,11 +19,19 @@
 | --- | --- | --- | --- |
 | `nat_dec_paths` | 10⁷ and 10⁷ | 0.6 s, 1.0 GB | under 0.01 s, 9 MB |
 | `nat_min` | 10⁹ and 3 | killed, over 12 GB | under 0.01 s, 9 MB |
-| `nat_min` | 10⁷ and 10⁷ | 0.7 s, 1.0 GB | 0.2 s, 321 MB |
+| `nat_min` | 10⁷ and 10⁷ | 0.7 s, 1.0 GB | under 0.01 s, 9 MB |
 | `nat_div` | 10⁹ by 3 | killed, over 12 GB | 1.8 s, 9 MB |
 
+- **What got worse:** a recursion that does work after its call, run inside `feijoa`. A review of #569 found it with `nat_min`, whose step `succ (ih b')` is now one of the recognized shapes. A minimum that adds two at each step still shows it, on two equal numbers. "Before" is `main` at `9fb4007`.
+
+| Equal inputs | `--run`, before | `--run`, after | Compiled, before | Compiled, after |
+| --- | --- | --- | --- | --- |
+| 2,000,000 | 644 MB | 893 MB | | |
+| 3,000,000 | 957 MB | stack overflow | 314 MB | 103 MB |
+| 10,000,000 | stack overflow | not run | 1.0 GB | 322 MB |
+
 - **Also fixed (#562):** Lean refused a program with an `if` on a boolean computed by a case split, because it read the condition as a proposition. The new case splits on `Nat.sub` made that happen in `Surface.Hedberg.certDecEqListNat`. The printer now writes the condition's type, and `ratio_digits` compiles.
-- **Each half alone:** running folds from the top, without the arithmetic, prints the fourth decimal in 14 s and 9 MB. The arithmetic alone leaves `nat_min` and `nat_div` as they were.
+- **Each half alone:** running folds from the top, without the arithmetic, prints the fourth decimal in 14 s and 9 MB. The arithmetic alone leaves `nat_div` as it was.
 - **`@[specialize]` matters:** without it on `natFoldFunHost`, Lean calls the step through a closure, and `nat_div` on 10⁷ and 10⁷ overflows the stack. With it, Lean compiles the recursion to a loop, also without `-O3`.
 - **Run time:** measured once each on a 4-core cloud worker with 15 GB, with programs compiled by `leanc -O3`.
 - **Replay:** `feijoa extract --root lib examples/surface/SqrtTwo.fj --entry Surface.SqrtTwo.sqrt2_digits --run '[100]'`, and the entries of [BigNumbers.fj](../../examples/surface/BigNumbers.fj). `tests/extraction.sh` compiles both.

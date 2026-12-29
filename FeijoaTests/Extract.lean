@@ -420,19 +420,32 @@ private def subIR := (twoNats (.succ (.var (.there (.there .here))))
 #guard !(emitIRExprAST subIR).contains "Fold"
 #guard [(7, 3), (3, 7), (5, 5), (0, 2), (2, 0)].map (fun (a, b) => subIR.eval () a b) = [4, 0, 0, 0, 2]
 
--- `nat_min`: the step does more than recurse, so it stays a recursion, and runs from the top down.
+-- `nat_min`: the step also adds one each time, so the count is added at the end. The second guard has a
+-- maximum, whose other branch uses the counter.
 private def minIR := (twoNats (.nLit 0)
   (.succ (.app (.var (.there (.there .here))) (.var .here)))).optNat
-#guard (emitIRExprAST minIR).contains "IRExpr.natFoldFun"
+#guard !(emitIRExprAST minIR).contains "Fold"
 #guard [(7, 3), (3, 7), (5, 5), (0, 2), (2, 0)].map (fun (a, b) => minIR.eval () a b) = [3, 3, 5, 0, 0]
+private def maxIR := (IRExpr.lam (Γ := []) (.natFold (.lam (.var .here)) (.lam (.natCase
+  (.succ (.var (.there (.there .here))))
+  (.succ (.app (.var (.there (.there .here))) (.var .here))) (.var .here))) (.var .here))).optNat
+#guard !(emitIRExprAST maxIR).contains "Fold"
+#guard [(7, 3), (3, 7), (5, 5), (0, 2), (2, 0)].map (fun (a, b) => maxIR.eval () a b) = [7, 7, 5, 2, 2]
+
+-- A step that adds two each time stays a recursion, and runs from the top down.
+private def minTwiceIR := (twoNats (.nLit 0)
+  (.succ (.succ (.app (.var (.there (.there .here))) (.var .here))))).optNat
+#guard (emitIRExprAST minTwiceIR).contains "IRExpr.natFoldFun"
+#guard [(7, 3), (3, 7), (5, 5), (0, 2), (2, 0)].map (fun (a, b) => minTwiceIR.eval () a b) =
+  [6, 6, 10, 0, 0]
 
 -- A step that is not a `lam` may compute something before it returns its function, so it stays as it is.
 #guard (IRExpr.natFold (Γ := []) (A := NN) (.lam (.var .here)) (.var .here) (.nLit 5)).optNat =
   .natFold (.lam (.var .here)) (.var .here) (.nLit 5)
 
 -- The two new forms print as terms that `eval` agrees with by `rfl`, as `--verify` needs.
-#guard emitIRExpr 0 .nil minIR = emitIRExprSpec 0 .nil minIR
-#guard emitIRExprAST minIR = emitIRExprASTSpec minIR
+#guard emitIRExpr 0 .nil minTwiceIR = emitIRExprSpec 0 .nil minTwiceIR
+#guard emitIRExprAST minTwiceIR = emitIRExprASTSpec minTwiceIR
 example :
     (fun (a : Nat) => Feijoa.Extract.natFoldFunHost (fun (b : Nat) => b)
       (fun (_ : Nat) (ih : Nat → Nat) (b : Nat) => Nat.sub (ih b) (1 : Nat)) a) =
