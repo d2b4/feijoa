@@ -1,15 +1,15 @@
 # The review protocol, as a program with proofs
 
-Pull requests here and in Danblick land under a protocol: two reviewers must both approve the latest commit, and authors follow Danblick's [merge instructions](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/merge-instructions.md). This example models that protocol and proves what it guarantees. It also replays runs in which the rules of 2026-12-28 go wrong. Nothing here is extracted, and no tool uses the model.
+Pull requests here and in Danblick land under a protocol: two reviewers must both approve the latest commit, and authors follow Danblick's [merge instructions](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/merge-instructions.md). This example models that protocol and proves what it guarantees. It also replays runs in which the rules as they stood on 2026-12-28 go wrong. [Danblick pull request 88](https://github.com/d2b4/danblick/pull/88) has since repaired them, as proposed here. Nothing here is extracted, and no tool uses the model.
 
 ## What it shows
 
-The rules as written on 2026-12-28 have two problems ([Failures.fj](Failures.fj)):
+The rules as written on 2026-12-28 had two problems ([Failures.fj](Failures.fj)):
 
-1. **They can deadlock.** Take three pull requests that all conflict, of which 2 depends on 1. Number 0 lands. The author of 2 brings in `main` first, so the author of 1 must let 2 land first. But 2 may not land before 1 (`deadlock_2026_12_28`).
-2. **They can cost a quadratic number of reviews.** Take ten pull requests, where each of the first five conflicts with each of the last five. Land the first five one at a time, and each landing sends the last five back for two reviews each. That makes 70 reviews (`reviews_of_ten`). The merge instructions count 38 for ten, where all ten conflict.
+1. **They could deadlock.** Take three pull requests that all conflict, of which 2 depends on 1. Number 0 lands. The author of 2 brings in `main` first, so the author of 1 must let 2 land first. But 2 may not land before 1 (`deadlock_2026_12_28`).
+2. **They could cost a quadratic number of reviews.** Take ten pull requests, where each of the first five conflicts with each of the last five. Land the first five one at a time, and each landing sends the last five back for two reviews each. That makes 70 reviews (`reviews_of_ten`). The merge instructions count 38 for ten, where all ten conflict.
 
-Two changes repair them:
+Two changes repair them, and the merge instructions have both since 2026-12-29:
 
 - **Bring in `main` only after everything that the pull request depends on has landed.** This alone removes the deadlock.
 - **A pull request that has brought in `main` has its turn.** Until the turn ends, those that conflict with it neither bring in `main` nor land. The turn ends when the pull request lands, when a reviewer refuses it, when its author pushes an optional update, or when another landing makes it conflict again. If two have their turn at once, the lower number lands first.
@@ -40,7 +40,9 @@ With both, [Protocol.fj](Protocol.fj) proves:
 
 - **Approvals that carry over.** An author who brings in `main` may keep the approvals or lose them. The model does not say which, so the theorems hold for every answer of the script that decides it.
 - **Landing.** Each landing may put any of the open pull requests that conflict with it in conflict with `main`, and no others.
-- **Letting another land first.** The instructions say this of a pull request that "is waiting for a review of its own conflict". The model takes it to last until that pull request lands. Read to the letter, the wait ends with the approval. Then the deadlock turns into a second merge of `main`, which the instructions also forbid.
+- **Asking for reviews.** Adding the label `review requested` is an event of its own, at the start and after an optional update, which takes the label off. After a refusal the label stays on, as the merge instructions say since [Danblick pull request 80](https://github.com/d2b4/danblick/pull/80), so the reviewers can look again as soon as the author has pushed a fix or answered. `without_the_label` is about an author who never adds the label.
+- **Answering a refusal.** The model lets the author respond as soon as one reviewer has refused. Since [Danblick pull request 82](https://github.com/d2b4/danblick/pull/82) the instructions have the author first wait for the other review, for up to 60 minutes. That only delays an event, and the theorems do not depend on when the author responds.
+- **Letting another land first.** The instructions of 2026-12-28 said this of a pull request that "is waiting for a review of its own conflict". The model takes it to last until that pull request lands. Read to the letter, the wait ends with the approval. Then the deadlock turns into a second merge of `main`, which those instructions also forbade.
 - **An absent author.** Any working author may merge an approved pull request, as step 4 of the instructions allows. That is why nobody waits for an author who stops during their turn.
 
 It leaves out time, the text of the reviews, failing checks, closed pull requests, and how a reviewer claims a pull request before reviewing it.
@@ -63,6 +65,6 @@ for f in Protocol Failures; do .bazel/bin/bin/feijoa check --root lib examples/r
 
 **Temporal logic as types over time.** `leads_to` and fairness are ordinary definitions about functions from `Nat`, not a logic of their own with a syntax. That is enough for "eventually", which is all that this example needs. A proof with many nested temporal operators might justify more.
 
-**Sources.** The rules for *leads to* are UNITY's, from [Ruíz Barradas and Bert](../../docs/bibliography.md#ruíz-barradas-and-bert-2005), and weak fairness is from [van Glabbeek and Höfner](../../docs/bibliography.md#van-glabbeek-and-höfner-2019). On 2026-12-28 we searched the web for formal models of merge queues and of code review. The results named two merge queues modelled in TLA+, by Mergify and Aviator. We could not open their pages, so we know them only from the search summaries. We found no model of reviews that expire.
+**Sources.** The rules for *leads to* are UNITY's, from [Ruíz Barradas and Bert](../../docs/bibliography.md#ruíz-barradas-and-bert-2005), and weak fairness is from [van Glabbeek and Höfner](../../docs/bibliography.md#van-glabbeek-and-höfner-2019). On 2026-12-28 we searched the web for formal models of merge queues and of code review. The results named two merge queues modelled in TLA+: Mergify's ["How We Formally Verified Our Merge Queue with TLA+ (and Found Bugs That Tests Missed)"](https://mergify.com/blog/how-we-formally-verified-our-merge-queue-with-tla-plus) and Aviator's ["Modeling a merge queue with TLA+"](https://www.aviator.co/blog/merge-queue-tla/). We could not open either page, so we know them only from the search summaries. We found no model of reviews that expire.
 
-**What would change it.** A new version of the merge instructions needs a new look at the rules here, and nothing checks that the two agree.
+**What would change it.** A new version of the merge instructions needs a new look at the rules here, and nothing checks that the two agree. They were last compared on 2026-12-29, with the version of Danblick pull request 82, which landed after 88.
