@@ -360,6 +360,16 @@ def liveTube {d n : Nat} (Φ : FaceCtx d) (φ : Cof d) (u : Tm (d + 1) n) : Tm (
 
 /-! ## 1c. Comparing the annotations of `unglue` and `glueTm` -/
 
+/-- How evaluation and conversion compare the annotations of `unglue` and `glueTm`. `checkDecl` checks
+    a declaration with the first way, and if that fails, with the second (issue #544;
+    `docs/design/kernel.md`, "When `unglue` computes on `glue`"). It is an instance argument, so that
+    the functions and theorems that only pass it on need not name it. -/
+class inductive GlueCmp where
+  /-- They must be written the same way. -/
+  | asWritten
+  /-- They must agree after evaluation. -/
+  | evaluated
+
 /-- Normalize a type and the types inside it, with `wTy` and `wTm` the weak-head normalizers. The
     parts that are terms, such as the ends of a path type, are only normalized at the head. -/
 def normTyWith
@@ -434,7 +444,21 @@ def sameGlueWith
             (normTyWith wTy wTm fuel Φ Γ B').bind fun N' => .ok (N.beqFast N')
       else .ok false
 
+/-- Go on with `yes` if the annotations agree in the way that `cmp` asks for, and with `no` if not. -/
+def ifSameGlue [cmp : GlueCmp] {α : Type}
+    (wTy : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n))
+    (wTm : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n)) (fuel : Nat)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
+    (φ : Cof d) (e : Tm d n) (B : Ty d n) (φ' : Cof d) (e' : Tm d n) (B' : Ty d n)
+    (yes no : Unit → CheckOutcome α) : CheckOutcome α :=
+  match cmp with
+  | .asWritten => if φ = φ' ∧ e = e' ∧ B = B' then yes () else no ()
+  | .evaluated =>
+      (sameGlueWith wTy wTm fuel Φ Γ φ e B φ' e' B').bind fun ok => if ok then yes () else no ()
+
 /-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
+
+variable [cmp : GlueCmp]
 
 mutual
   /-- Fuel-bounded face-aware weak-head normalizer for `F3` types.
@@ -892,9 +916,9 @@ mutual
           (whnfTm fuel true S Φ Γ g).bind fun g' =>
             match g' with
             | .glueTm φ' _ e' B' _ a' =>
-                (sameGlueWith (fun Φ' Γ' A => whnfTy fuel S Φ' Γ' A)
-                  (fun Φ' Γ' t => whnfTm fuel true S Φ' Γ' t) fuel Φ Γ φ e B φ' e' B').bind fun ok =>
-                    if ok then whnfTm fuel unfoldConst S Φ Γ a' else .ok (.unglue φ e B g')
+                ifSameGlue (fun Φ' Γ' A => whnfTy fuel S Φ' Γ' A)
+                  (fun Φ' Γ' t => whnfTm fuel true S Φ' Γ' t) fuel Φ Γ φ e B φ' e' B'
+                  (fun _ => whnfTm fuel unfoldConst S Φ Γ a') (fun _ => .ok (.unglue φ e B g'))
             | _ => .ok (.unglue φ e B g')
     | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .lift a =>
         (whnfTm fuel true S Φ Γ a).bind fun a' =>

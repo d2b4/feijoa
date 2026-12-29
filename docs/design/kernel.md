@@ -79,17 +79,29 @@ Conversion checking compares two well-typed types or terms in their current sign
 - **Phase 7a `Conv.lean` speedup (`740ef43`):** Zero-fuel `stripLazyHead` (stripping `.ann`, reflexive `com`/`fhcom`, 1-step head β), head-first `sameFastHead` neutral comparison, and higher-`DeclId` 1-step δ-unfolding (`unfoldConstHeadOnce`) dropped `examples/surface/LoopSpace.fj` (`Ω¹(S¹) ≃ ℤ`) from `1,216 ms` to `~140 ms` (`8.72×`) with zero edits to `Eval.lean` or `Complete.lean`.
 - **Layer `L5` — Fuel Monotonicity & Annotated Bidirectional Completeness (`M4.5`, extended through `F5c`):**
   - **Fuel monotonicity (`Feijoa/Kernel/Complete.lean`):** Proved via `OutcomeLe` that decided `.ok` and `.error` outcomes of `whnfTy`, `whnfTm`, `convTy`, `convTm`, `checkTyWf`, `bidir`, `checkDecl`, and `checkSig` are preserved for every `fuel' ≥ fuel`.
-  - **Annotated bidirectional completeness:** Defined inductive `BidirTyWf`, `BidirSynth`, `BidirCheck`, `BidirDecl`, `BidirSig` parameterized by algorithmic conversion (`ConvTyOk`/`ConvTmOk := ∃ f, conv* f ... = .ok true`), proved both **soundness** (`BidirSig_sound`) and **completeness / fuel sufficiency** (`checkDecl_complete`, `checkSig_complete`), proved direct conversion-free canonical β-normal completeness (`canonSig_complete`, including `CanonCheck.{idInBot,idInConst}` via `convTm_cbot` and `convTm_papp_plam_const`), and proved the formal unannotated β-redex counterexample (`unannotated_beta_redex_hasType` + `unannotated_beta_redex_uncheckable`). *(Full open cubical conversion completeness `TmEq → ConvTmOk` remains equivalent to [Sterling–Angiuli](../bibliography.md#sterling-and-angiuli-2021) normalization and is tracked honestly as separate from `L5`.)*
+  - **Annotated bidirectional completeness:** Defined inductive `BidirTyWf`, `BidirSynth`, `BidirCheck`, `BidirDecl`, `BidirSig` parameterized by algorithmic conversion (`ConvTyOk`/`ConvTmOk := ∃ f, conv* f ... = .ok true`). A `BidirDecl` derivation may use either [way of comparing `glue` annotations](#when-unglue-computes-on-glue). Proved both **soundness** (`BidirSig_sound`) and **completeness / fuel sufficiency** (`checkDecl_complete`, `checkSig_complete`), proved direct conversion-free canonical β-normal completeness (`canonSig_complete`, including `CanonCheck.{idInBot,idInConst}` via `convTm_cbot` and `convTm_papp_plam_const`), and proved the formal unannotated β-redex counterexample (`unannotated_beta_redex_hasType` + `unannotated_beta_redex_uncheckable`). *(Full open cubical conversion completeness `TmEq → ConvTmOk` remains equivalent to [Sterling–Angiuli](../bibliography.md#sterling-and-angiuli-2021) normalization and is tracked honestly as separate from `L5`.)*
 
 ### When `unglue` computes on `glue`
 
-The β-rule says that `unglue φ e B (glueTm φ T e B t a)` is `a`, with the same `φ`, `e` and `B` in both. A well-typed program can hold an `unglue` and a `glueTm` whose annotations are equal but written differently, because conversion changes the type between them. While the evaluator compared the annotations as written, such an `unglue` was stuck, and a closed `Bool` could be neither `true` nor `false` ([#544](https://github.com/d2b4/feijoa/issues/544)). `whnfTm` now compares them after evaluation (`sameGlueWith`), and `sameGlueWith_beta` proves that the `unglue` then equals `a`:
+The β-rule says that `unglue φ e B (glueTm φ T e B t a)` is `a`, with the same `φ`, `e` and `B` in both. A well-typed program can hold an `unglue` and a `glueTm` whose annotations are equal but written differently, because conversion changes the type between them. While the evaluator compared the annotations as written, such an `unglue` was stuck, and a closed `Bool` could be neither `true` nor `false` ([#544](https://github.com/d2b4/feijoa/issues/544)). The kernel can now compare them after evaluation (`sameGlueWith`), and `sameGlueWith_beta` proves that the `unglue` then equals `a`:
 
 - **Faces** are compared as formulas, with `cofEqDec`.
 - **Base types** are normalized, including the types inside them (`normTyWith`), and then compared as written. A term inside a type, such as the end of a path type, is normalized only at its head.
 - **Equivalences** are compared on each disjunct of the face: they agree if the disjunct cannot hold, or if both have the same weak-head normal form there. A term without free dimension variables has only faces that hold or cannot hold, and one that holds is reduced by the face rule first. So its equivalences are never what stops it.
 
-Conversion of two stuck `unglue` terms compares the faces and the equivalences in the same way, and the base types with `convTy`. The extractor still compares all three as written, so it refuses some values that the kernel computes ([open defect #544](../capability-map.md#4-open-defects)).
+Conversion of two stuck `unglue` terms compares the faces and the equivalences in the same way, and the base types with `convTy`.
+
+**Two ways, one after the other.** `checkDecl` first checks a declaration with the annotations compared as written, and only if that fails, a second time with the comparison above. Both ways are one program with a parameter, `GlueCmp`, and the theorems hold for either. A declaration that checked before #544 still checks, because the first way is the old checker. With the second way alone nobody could show that. It evaluates annotations that the old checker left alone, so it would have to be proved that evaluating a well-typed term always ends, and no theorem here says so.
+
+If the first way runs out of fuel and the second finds an error, `checkDecl` reports that it ran out of fuel. The first way might still accept with more fuel, and more fuel must never change an answer (`checkDecl_mono`).
+
+**Costs.**
+- *A declaration that the first way accepts* costs what it did before. `feijoa check --json --stats --root lib lib/Lib.fj` makes 1,832,275,613 allocations with and without this change (measured 2026-12-29).
+- *A declaration that the first way refuses* is checked twice, so an error takes up to about twice as long to appear, and more if the second way evaluates much. The declarations before it are not checked again.
+- *The second way* normalizes both base types, and evaluates both equivalences on each disjunct of the face that can hold. It does so only where the annotations differ as written.
+- *The proofs* carry the parameter as an instance argument, so that most of them do not mention it.
+
+The extractor still compares all three as written, so it refuses some values that the kernel computes ([open defect #544](../capability-map.md#4-open-defects)).
 
 **Why compare at all.** The checker has already found that the two `Glue` types are equal. But the rules do not say that equal `Glue` types have equal parts, and without that the β-rule does not apply. The rules cannot say it for every face: where `φ` holds, `Glue φ T e B` is `T`, which says nothing about `B` or `e`. The two equivalences may also have different types as far as the checker knows, because `unglue` does not record `T`. The proof therefore asks for one term that equals each of them at its own type (`Joinable`, in [GlueAnnotations.lean](../../Feijoa/Rules/Inversion/GlueAnnotations.lean)).
 
@@ -103,9 +115,10 @@ Conversion of two stuck `unglue` terms compares the faces and the equivalences i
 - *Compute without comparing.* [Agda](../bibliography.md#agda-glue-primitives) does this: its `unglue` returns the base of any `glue` term and ignores the annotations. It would remove the limits above, but here no rule justifies the step, so `whnfTm_sound` could not be proved.
 - *Add a rule that equal `Glue` types have equal parts when the face cannot hold.* That would also settle the closed terms that are still stuck. But it changes the rules, the model would have to be shown to satisfy it, and none of the examples in the issue needs it.
 - *Compare with full conversion.* That would also remove most of the limits. Conversion calls the evaluator, so the two would have to be defined and proved together, which would rewrite most of their proofs.
-- *Leave it as a documented limit.* Then a closed `Bool` might not compute, which is what the kernel is for.
+- *Compare only after evaluation.* The checker would be simpler and never check anything twice. But the completeness theorems (`checkDecl_complete`, `checkSig_complete`) would then speak of other derivations than before, and nothing would show that the old ones are among them (see "Two ways").
+- *Leave it as a documented limit.* Then a closed `Bool` might not compute, and computing such a term is what the kernel is for.
 
-What would change this choice: a program from the library that one of the remaining limits refuses. In the 132 modules of `lib/`, no `unglue` met a `glueTm` with annotations that were written differently (measured 2026-12-28).
+What would change this choice: a program from the library that one of the remaining limits refuses. The 132 modules of `lib/` do not even need the second way: `main` at `06c9549`, which only compares annotations as written, accepts them all (checked 2026-12-29). A proof that evaluation ends on well-typed terms would make the first way unnecessary.
 
 ## Bidirectional typechecking
 
@@ -118,7 +131,7 @@ The executable checker splits into:
   - For `com` and `split`: check pairwise overlap compatibility under combined faces (`Φ, φ, ψ`) and cap compatibility under `(Φ, φ)` at `r`.
   - For `glue φ t a` against `Glue φ' T e B`: check `cofEqDec d Φ φ φ'`, check `t : T` under `(Φ, φ)`, check `a : B` under `Φ`, and check boundary `app (fst e) t ≡ a : B` under `(Φ, φ)` (returning `.error .badGlueBoundary` on mismatch).
   - Fallthrough from `checkType` to `inferType` calls `convTy` on the synthesized and expected types.
-- `checkDecl (fuel) (S) (D) : CheckOutcome Unit` — checks well-formedness of `D.type` in empty `(·, ·, ·)`, checks `D.body` (unless `assumption`), and validates appending `D` to `S`.
+- `checkDecl (fuel) (S) (D) : CheckOutcome Unit` — checks well-formedness of `D.type` in empty `(·, ·, ·)`, checks `D.body` (unless `assumption`), and validates appending `D` to `S`. If this fails, it tries once more with [another comparison of `glue` annotations](#when-unglue-computes-on-glue).
 
 - **Bidirectional annotation discipline (important for L5 completeness):** Checking-only introductions (`pair`, `inl`, `inr`, `plam`, `split`, `abort`, `glue`) do **not** synthesize types in `inferType`. Consequently, an unannotated β-redex such as `fst (pair zero zero)` is declaratively derivable (`HasType`) yet rejected by `checkDecl` with `.error .cannotInfer` for *every* `fuel : Nat`; adding an explicit annotation (`fst ((zero, zero) : Sigma (x : Nat) * Nat)`) checks immediately. Any L5 completeness theorem must therefore quantify over a formally specified **bidirectional well-annotated fragment** (or pair declarative derivations with an annotation-inserting elaboration theorem).
 

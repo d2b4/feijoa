@@ -6,7 +6,9 @@ namespace Feijoa.Kernel
 open Feijoa.Syntax
 open Feijoa.Rules
 
-private theorem finish_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
+section Algorithms
+
+private theorem finish_sound [GlueCmp] {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {inferred T : Ty d n}
     (expected : Option (Ty d n))
     (hExp : ∀ E, expected = some E → TyWf S Φ Γ E)
@@ -187,6 +189,8 @@ private theorem subValid_quotInSub {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : 
 private theorem bind_congr_eq {α β : Type} {o₁ o₂ : CheckOutcome α} {f₁ f₂ : α → CheckOutcome β}
     (ho : o₁ = o₂) (hf : ∀ x, f₁ x = f₂ x) : o₁.bind f₁ = o₂.bind f₂ := by
   rw [ho]; cases o₂ <;> simp only [CheckOutcome.bind, hf]
+
+variable [cmp : GlueCmp]
 
 private theorem checkTyWfStep_congr
     {f₁ f₂ : ∀ {d n : Nat}, FaceCtx d → Ctx d n → Ty d n → CheckOutcome Unit}
@@ -634,9 +638,11 @@ private theorem bidirStep_congr
         · rfl
       · rfl
 
+omit cmp in
 private theorem tyDepth_pos {d n : Nat} (A : Ty d n) : 0 < tyDepth A := by
   cases A <;> dsimp only [tyDepth] <;> omega
 
+omit cmp in
 private theorem tmDepth_pos {d n : Nat} (t : Tm d n) : 0 < tmDepth t := by
   cases t <;> dsimp only [tmDepth] <;> omega
 
@@ -698,6 +704,7 @@ theorem bidir_unfold (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : C
         (fun Φ' Γ' B hB => (checkAll_ge fuel S k).1 Φ' Γ' B (tyDepth B) (by omega) (Nat.le_refl _))
         (fun Φ' Γ' t' e' ht' => (checkAll_ge fuel S k).2 Φ' Γ' t' e' (tmDepth t') (by omega) (Nat.le_refl _))
 
+end Algorithms
 
 theorem checkSigAux_append (fuel : Nat) (acc : Sig) (ds₁ ds₂ : List Decl) :
     checkSigAux fuel acc (ds₁ ++ ds₂) =
@@ -732,6 +739,10 @@ theorem checkSig_snoc (fuel : Nat) (S : Sig) (d : Decl) :
   | outOfFuel st => rfl
 
 /-! ## Soundness Proofs -/
+
+section Algorithms
+
+variable [cmp : GlueCmp]
 
 mutual
   theorem checkTyWf_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat}
@@ -2311,9 +2322,9 @@ theorem checkType_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat}
   rw [heq A rfl] at ht
   exact ht
 
-theorem checkDecl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) (d : Decl)
-    (h : checkDecl fuel S d = .ok ()) : SigWf (S.snoc d) := by
-  simp only [checkDecl] at h
+theorem checkDeclWith_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) (d : Decl)
+    (h : checkDeclWith fuel S d = .ok ()) : SigWf (S.snoc d) := by
+  simp only [checkDeclWith] at h
   cases hsc : d.lvlScoped with
   | false => simp only [hsc, Bool.not_false, ↓reduceIte] at h; cases h
   | true =>
@@ -2332,6 +2343,23 @@ theorem checkDecl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) (d : Decl)
           | axiomDecl =>
               simp only [Decl.lvlScoped, Bool.and_true] at hsc
               exact .axiomDecl hSig hsc hTy
+
+end Algorithms
+
+theorem CheckOutcome.orElse_ok {o₁ : CheckOutcome Unit} {o₂ : Unit → CheckOutcome Unit}
+    (h : o₁.orElse o₂ = .ok ()) : o₁ = .ok () ∨ o₂ () = .ok () := by
+  unfold CheckOutcome.orElse at h
+  split at h
+  · exact .inl rfl
+  · exact .inr h
+  · split at h
+    · next h₂ => exact .inr h₂
+    · cases h
+
+theorem checkDecl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) (d : Decl)
+    (h : checkDecl fuel S d = .ok ()) : SigWf (S.snoc d) :=
+  (CheckOutcome.orElse_ok h).elim (checkDeclWith_sound (cmp := _) hSig fuel d)
+    (checkDeclWith_sound (cmp := _) hSig fuel d)
 
 theorem checkSigAux_sound (fuel : Nat) :
     ∀ {ds : List Decl} {acc : Sig},

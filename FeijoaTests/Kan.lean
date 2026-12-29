@@ -1,5 +1,8 @@
 import Feijoa.Kernel
 
+-- The guards below compare the annotations of `unglue` and `glueTm` after evaluation (`GlueCmp`).
+attribute [local instance] Feijoa.Kernel.GlueCmp.evaluated
+
 namespace Feijoa.Cof.Tests
 
 open Feijoa.Syntax
@@ -393,7 +396,23 @@ private def at0 : Cof 1 := .ceq (.var 0) .zero
 #guard unglues (d := 1) (unglueOn (.cor .cbot at0) (.cor .cbot at0) (.split .cbot .tt at0 .zero)
   (.split .cbot .true at0 (redex .zero)) .nat .nat)
 
+-- Compared as they are written, only the same annotations agree.
+#guard whnfTm (cmp := .asWritten) 8 true .nil (d := 0) [] .nil
+  (unglueOn .cbot .cbot .tt .tt .nat .nat) == .ok .false
+#guard whnfTm (cmp := .asWritten) 8 true .nil (d := 0) [] .nil
+  (unglueOn .cbot .cbot .tt .tt .nat natCode) == .ok (unglueOn .cbot .cbot .tt .tt .nat natCode)
+
+-- `checkDecl` accepts what either way accepts. If the first way runs out of fuel, it does not
+-- report the error of the second.
+#guard CheckOutcome.orElse (.ok ()) (fun _ => .error .notPi) == .ok ()
+#guard CheckOutcome.orElse (.error .notPi) (fun _ => .ok ()) == .ok ()
+#guard CheckOutcome.orElse (.error .notPi) (fun _ => .error .notNat) == .error .notNat
+#guard CheckOutcome.orElse (.outOfFuel .whnf) (fun _ => .ok ()) == .ok ()
+#guard CheckOutcome.orElse (.outOfFuel .whnf) (fun _ => .error .notNat) == .outOfFuel .whnf
+
 -- Limit: equivalences on a live face are normalized only at the head.
 #guard unglueStuck (d := 1) (unglueOn at0 at0 (.pair .tt .tt) (.pair (redex .tt) .tt) .nat .nat)
+-- Limit: universe levels are compared as they are written.
+#guard unglueStuck (d := 0) (unglueOn .cbot .cbot .tt .tt (.u .zero) (.u (.lmax .zero .zero)))
 
 end Feijoa.Kan.Tests

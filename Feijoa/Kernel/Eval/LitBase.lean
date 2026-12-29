@@ -15,6 +15,8 @@ namespace Feijoa.Kernel
 open Feijoa.Syntax
 open Feijoa.Rules
 
+variable [cmp : GlueCmp]
+
 /-! ## 1. The evaluator -/
 
 /-- `succ` applied `j` times. -/

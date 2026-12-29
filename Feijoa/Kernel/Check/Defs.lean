@@ -4,6 +4,10 @@ namespace Feijoa.Kernel
 
 open Feijoa.Syntax
 
+section Algorithms
+
+variable [cmp : GlueCmp]
+
 /-! ## Helpers -/
 
 /-- Finalize a synthesized type against an optional expected type via `convTy`. -/
@@ -693,8 +697,9 @@ def checkType (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (A : Ty d n) : CheckOutcome Unit :=
   (bidir fuel S Φ Γ t (some A)).map fun _ => ()
 
-/-- Check a single global declaration `d` against an already verified signature `S`. -/
-def checkDecl (fuel : Nat) (S : Sig) (d : Decl) : CheckOutcome Unit :=
+/-- Check a single global declaration `d` against an already verified signature `S`, with one way of
+    comparing the annotations of `unglue` and `glueTm`. -/
+def checkDeclWith (fuel : Nat) (S : Sig) (d : Decl) : CheckOutcome Unit :=
   if !d.lvlScoped then .error .unboundLevelVar
   else
     (checkTyWf fuel S [] .nil d.ty).bind fun _ =>
@@ -702,6 +707,27 @@ def checkDecl (fuel : Nat) (S : Sig) (d : Decl) : CheckOutcome Unit :=
       | .defDecl body => checkType fuel S [] .nil body d.ty
       | .opaqueDecl body => checkType fuel S [] .nil body d.ty
       | .axiomDecl => .ok ()
+
+end Algorithms
+
+/-- The first outcome if it is `ok`, and otherwise the second. If the first ran out of fuel, a refusal
+    by the second does not count, because the first may still accept with more fuel. -/
+def CheckOutcome.orElse (o₁ : CheckOutcome Unit) (o₂ : Unit → CheckOutcome Unit) :
+    CheckOutcome Unit :=
+  match o₁ with
+  | .ok _ => .ok ()
+  | .error _ => o₂ ()
+  | .outOfFuel s =>
+      match o₂ () with
+      | .ok _ => .ok ()
+      | _ => .outOfFuel s
+
+/-- Check a single global declaration `d` against an already verified signature `S`: first with the
+    annotations of `unglue` and `glueTm` compared as they are written, and if that fails, after
+    evaluation. Whatever the first way accepts is accepted at the cost of that way alone, and the
+    second way need not accept it. -/
+def checkDecl (fuel : Nat) (S : Sig) (d : Decl) : CheckOutcome Unit :=
+  (checkDeclWith (cmp := .asWritten) fuel S d).orElse fun _ => checkDeclWith (cmp := .evaluated) fuel S d
 
 /-- Verify a chronological list of declarations against an accumulator signature `acc`. -/
 def checkSigAux (fuel : Nat) (acc : Sig) : List Decl → CheckOutcome Unit

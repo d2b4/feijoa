@@ -1733,7 +1733,7 @@ example :
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 3: Verified Fuel-Bounded Kernel -/
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d}
         {Γ : Feijoa.Syntax.Ctx d n} {A A' : Feijoa.Syntax.Ty d n},
         Feijoa.Rules.TyWf S Φ Γ A →
@@ -1742,7 +1742,7 @@ example :
   @Feijoa.Kernel.whnfTy_sound
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ (fuel : Nat) (unfoldConst : Bool) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d}
         {Γ : Feijoa.Syntax.Ctx d n} {t t' : Feijoa.Syntax.Tm d n} {T : Feijoa.Syntax.Ty d n},
         Feijoa.Rules.HasType S Φ Γ t T →
@@ -1751,7 +1751,7 @@ example :
   @Feijoa.Kernel.whnfTm_sound
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
         {A B : Feijoa.Syntax.Ty d n},
         Feijoa.Rules.TyWf S Φ Γ A → Feijoa.Rules.TyWf S Φ Γ B →
@@ -1760,7 +1760,7 @@ example :
   @Feijoa.Kernel.convTy_sound
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
         {t u : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
         Feijoa.Rules.HasType S Φ Γ t A → Feijoa.Rules.HasType S Φ Γ u A →
@@ -1769,7 +1769,7 @@ example :
   @Feijoa.Kernel.convTm_sound
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n},
         Feijoa.Rules.CtxWf S Φ Γ →
         ∀ (A : Feijoa.Syntax.Ty d n),
@@ -1777,7 +1777,7 @@ example :
   @Feijoa.Kernel.checkTyWf_sound
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n},
         Feijoa.Rules.CtxWf S Φ Γ →
         ∀ {t : Feijoa.Syntax.Tm d n} {T : Feijoa.Syntax.Ty d n},
@@ -1785,7 +1785,7 @@ example :
   @Feijoa.Kernel.inferType_sound
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n},
         Feijoa.Rules.CtxWf S Φ Γ →
         ∀ {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
@@ -1818,7 +1818,7 @@ example :
 /-! ## Layer `L5`: Fuel Monotonicity & Annotated Bidirectional Completeness -/
 
 example :
-    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+    ∀ [Feijoa.Kernel.GlueCmp] {f₁ f₂ : Nat}, f₁ ≤ f₂ →
       ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
         (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (A : Feijoa.Syntax.Ty d n),
         Feijoa.Kernel.OutcomeLe
@@ -1827,7 +1827,7 @@ example :
   @Feijoa.Kernel.whnfTy_mono
 
 example :
-    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+    ∀ [Feijoa.Kernel.GlueCmp] {f₁ f₂ : Nat}, f₁ ≤ f₂ →
       ∀ (u : Bool) (S : Feijoa.Syntax.Sig) {d n : Nat}
         (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n),
         Feijoa.Kernel.OutcomeLe
@@ -1836,7 +1836,7 @@ example :
   @Feijoa.Kernel.whnfTm_mono
 
 example :
-    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+    ∀ [Feijoa.Kernel.GlueCmp] {f₁ f₂ : Nat}, f₁ ≤ f₂ →
       ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
         (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (A B : Feijoa.Syntax.Ty d n),
         Feijoa.Kernel.OutcomeLe
@@ -1845,7 +1845,7 @@ example :
   @Feijoa.Kernel.convTy_mono
 
 example :
-    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+    ∀ [Feijoa.Kernel.GlueCmp] {f₁ f₂ : Nat}, f₁ ≤ f₂ →
       ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
         (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
         (t u : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
@@ -1864,7 +1864,7 @@ example :
 
 -- `M10.0n`: the literal evaluator used by conversion at `Nat` is sound and fuel-monotone.
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ {fuel : Nat} {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
         {t : Feijoa.Syntax.Tm d n} {r : Nat},
         Feijoa.Rules.HasType S Φ Γ t .nat →
@@ -1873,7 +1873,7 @@ example :
   @Feijoa.Kernel.evalNatLit_sound
 
 example :
-    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+    ∀ [Feijoa.Kernel.GlueCmp] {f₁ f₂ : Nat}, f₁ ≤ f₂ →
       ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
         (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n),
         Feijoa.Kernel.OutcomeLe
@@ -1909,14 +1909,14 @@ example :
   Feijoa.Kernel.unannotated_beta_redex_hasType
 
 example :
-    ∀ (fuel : Nat),
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat),
       Feijoa.Kernel.checkType fuel .nil (d := 0) [] .nil (.fst (.pair .zero .zero)) .nat =
         .error .cannotInfer :=
   Feijoa.Kernel.unannotated_beta_redex_uncheckable
 
 -- `D16` (Issue #4): declarative completeness of kernel conversion for β/projection/δ redexes inside `cPi` codes.
 example :
-    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig} {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
       {l1 l2 : Feijoa.Syntax.Lvl} {a1 a2 cA : Feijoa.Syntax.Tm d n}
       {b1 b2 cB : Feijoa.Syntax.Tm d (n + 1)},
       Feijoa.Kernel.CodeBetaProjRed S l1 a1 cA →
@@ -1928,7 +1928,7 @@ example :
   @Feijoa.Kernel.convTm_cPi_codeRed_complete
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig} {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
       {l1 l2 : Feijoa.Syntax.Lvl} {a1 a2 cA : Feijoa.Syntax.Tm d n}
       {b1 b2 cB : Feijoa.Syntax.Tm d (n + 1)},
       Feijoa.Kernel.CodeBetaProjRed S l1 a1 cA →
@@ -3632,7 +3632,7 @@ example :
 /-! ## Extraction-vs-Kernel Weak-Head Simulation Specifications (Issue #15) -/
 
 example :
-    ∀ (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
       {t v : Feijoa.Syntax.Tm 0 n},
       Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTm t →
       Feijoa.Kernel.whnfTm fuel true S [] Γ t = .ok v → Feijoa.Bridge.IsCanonTm v →
@@ -3640,7 +3640,7 @@ example :
   @Feijoa.Bridge.whnfTm_sim_extWhnfTm
 
 example :
-    ∀ (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
       {A B : Feijoa.Syntax.Ty 0 n},
       Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
       Feijoa.Kernel.whnfTy fuel S [] Γ A = .ok B → Feijoa.Bridge.IsCanonTy B →
@@ -3648,7 +3648,7 @@ example :
   @Feijoa.Bridge.whnfTy_sim_extWhnfTy
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
       {A B : Feijoa.Syntax.Ty 0 n} {fuel : Nat},
       Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
       Feijoa.Bridge.KernF2Norm S Γ A B fuel →
@@ -3656,7 +3656,7 @@ example :
   @Feijoa.Bridge.kernF2Norm_extNormTy
 
 example :
-    ∀ (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
       {A B : Feijoa.Syntax.Ty 0 n},
       Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
       Feijoa.Kernel.whnfTy fuel S [] Γ A = .ok B → B.isF2Skeleton = true →
@@ -3671,21 +3671,21 @@ example :
 /-! ## Literal Evaluator & Conversion Hook Completeness (`M10.0n`, Issue #14) -/
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig} {t : Feijoa.Syntax.Tm 0 0} {v d i : Nat},
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig} {t : Feijoa.Syntax.Tm 0 0} {v d i : Nat},
       Feijoa.Kernel.LitEval S t v d i →
       ∀ {fuel budget : Nat}, d ≤ fuel → i ≤ budget →
         ∃ b', Feijoa.Kernel.litAll S [] .nil fuel budget t = .ok (some (v, b')) :=
   @Feijoa.Kernel.litAll_complete
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig} {t : Feijoa.Syntax.Tm 0 0} {v d i : Nat},
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig} {t : Feijoa.Syntax.Tm 0 0} {v d i : Nat},
       Feijoa.Kernel.LitEval S t v d i →
       ∀ {fuel : Nat}, d ≤ fuel → i ≤ Feijoa.Kernel.litBudget fuel →
         Feijoa.Kernel.evalNatLit fuel S [] .nil t = .ok (some v) :=
   @Feijoa.Kernel.evalNatLit_complete
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig} {t u : Feijoa.Syntax.Tm 0 0} {a b dt it du iu : Nat},
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig} {t u : Feijoa.Syntax.Tm 0 0} {a b dt it du iu : Nat},
       Feijoa.Kernel.LitEval S t a dt it →
       Feijoa.Kernel.LitEval S u b du iu →
       (Feijoa.Kernel.hasLitArg t = true ∨ Feijoa.Kernel.hasLitArg u = true) →
@@ -3696,7 +3696,7 @@ example :
   @Feijoa.Kernel.convNatLit_complete
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig} {ctm : Feijoa.Kernel.ConvTmFn} {cneut : Feijoa.Kernel.ConvNeutFn}
+    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig} {ctm : Feijoa.Kernel.ConvTmFn} {cneut : Feijoa.Kernel.ConvNeutFn}
       {t u : Feijoa.Syntax.Tm 0 0} {a b dt it du iu : Nat},
       Feijoa.Kernel.LitEval S t a dt it →
       Feijoa.Kernel.LitEval S u b du iu →

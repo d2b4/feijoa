@@ -181,4 +181,24 @@ theorem sameGlueWith_beta {S : Sig} (hSig : SigWf S)
           cases of_decide_eq_true h
           exact (normTyWith_sound hTy hTm fuel hB hN).trans (normTyWith_sound hTy hTm fuel hB' hN').sym
 
+/-- If `ifSameGlue` takes the branch `yes`, then the `unglue` computes on the `glueTm`. -/
+theorem ifSameGlue_beta [cmp : GlueCmp] {α : Type} {S : Sig} (hSig : SigWf S)
+    {wTy : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)}
+    {wTm : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n)}
+    (hTy : WhnfTySound S wTy) (hTm : WhnfTmSound S wTm) {fuel : Nat}
+    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {φ φ' : Cof d} {e e' t a : Tm d n} {U B B' T : Ty d n}
+    {yes no : Unit → CheckOutcome α} {r : α}
+    (h : ifSameGlue wTy wTm fuel Φ Γ φ e B φ' e' B' yes no = .ok r)
+    (ht : HasType S Φ Γ (.unglue φ e B (.glueTm φ' U e' B' t a)) T) :
+    (TmEq S Φ Γ (.unglue φ e B (.glueTm φ' U e' B' t a)) a T ∧ yes () = .ok r) ∨ no () = .ok r := by
+  unfold ifSameGlue at h
+  split at h
+  · split at h
+    · next hs => exact .inl ⟨sameGlueWith_beta hSig hTy hTm (fuel := fuel) (ite_eq_left hs) ht, h⟩
+    · exact .inr h
+  · obtain ⟨ok, hs, h⟩ := CheckOutcome.bind_ok h
+    cases ok with
+    | true => exact .inl ⟨sameGlueWith_beta hSig hTy hTm hs ht, h⟩
+    | false => exact .inr h
+
 end Feijoa.Kernel

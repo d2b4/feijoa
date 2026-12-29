@@ -127,6 +127,24 @@ theorem sameGlueWith_mono
     .ite (.ite (.refl _) ((normTyWith_mono hTy hTm hle Φ Γ B).bind fun _ =>
       (normTyWith_mono hTy hTm hle Φ Γ B').bind fun _ => .refl _)) (.refl _)
 
+theorem ifSameGlue_mono [cmp : GlueCmp] {α : Type}
+    {wTy₁ wTy₂ : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)}
+    {wTm₁ wTm₂ : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n)}
+    (hTy : ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) A, OutcomeLe (wTy₁ Φ Γ A) (wTy₂ Φ Γ A))
+    (hTm : ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) t, OutcomeLe (wTm₁ Φ Γ t) (wTm₂ Φ Γ t))
+    {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
+    (φ : Cof d) (e : Tm d n) (B : Ty d n) (φ' : Cof d) (e' : Tm d n) (B' : Ty d n)
+    {yes₁ no₁ yes₂ no₂ : Unit → CheckOutcome α}
+    (hYes : OutcomeLe (yes₁ ()) (yes₂ ())) (hNo : OutcomeLe (no₁ ()) (no₂ ())) :
+    OutcomeLe (ifSameGlue wTy₁ wTm₁ f₁ Φ Γ φ e B φ' e' B' yes₁ no₁)
+      (ifSameGlue wTy₂ wTm₂ f₂ Φ Γ φ e B φ' e' B' yes₂ no₂) := by
+  cases cmp with
+  | asWritten => exact .ite hYes hNo
+  | evaluated =>
+      exact (sameGlueWith_mono hTy hTm hle Φ Γ φ e B φ' e' B').bind fun _ => .ite hYes hNo
+
+variable [cmp : GlueCmp]
+
 theorem whnf_mono (S : Sig) :
     ∀ (f₁ : Nat) {f₂ : Nat}, f₁ ≤ f₂ →
       (∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n),
@@ -418,9 +436,8 @@ theorem whnf_mono (S : Sig) :
             refine .ite (ihTm u Φ Γ _) ?_
             refine (ihTm true Φ Γ g).bind fun g' => ?_
             split
-            · refine (sameGlueWith_mono (fun Φ Γ A => ihTy Φ Γ A) (fun Φ Γ t => ihTm true Φ Γ t)
-                (Nat.le_of_succ_le_succ hle) Φ Γ _ _ _ _ _ _).bind fun _ => ?_
-              exact .ite (ihTm u Φ Γ _) (.refl _)
+            · exact ifSameGlue_mono (fun Φ Γ A => ihTy Φ Γ A) (fun Φ Γ t => ihTm true Φ Γ t)
+                (Nat.le_of_succ_le_succ hle) Φ Γ _ _ _ _ _ _ (ihTm u Φ Γ _) (.refl _)
             · exact .refl _
         | .lift a =>
             simp only [whnfTm]

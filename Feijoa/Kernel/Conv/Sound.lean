@@ -291,6 +291,8 @@ private theorem convNeutCoeHitStep_sound {S : Sig} (hSig : SigWf S)
             exact ⟨.coePushout_cong hAEq hBEq hCEq hfEq hgEq hr hr' hbEq, hT1, hP12r'.trans hT2⟩
       · cases h
 
+variable [cmp : GlueCmp]
+
 private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {cty : ConvTyFn} {ctm : ConvTmFn} {cneut : ConvNeutFn}
     (ihTy : ConvTySound S cty) (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :
@@ -1192,27 +1194,42 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     next φ1 e1 B1 g1 =>
     split at h
     · next φ2 e2 B2 g2 =>
-      obtain ⟨ok, hc, h⟩ := CheckOutcome.bind_ok h
-      cases ok with
-      | false => cases h
-      | true =>
-        obtain ⟨hsame, hBok⟩ := convAnd_true hc
-        obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
-        cases res with
-        | none => cases h
-        | some Tg =>
-            cases h
-            obtain ⟨U1, hU1, hB1, he1, hg1, hT1⟩ := ht.inv_unglue hSig
-            obtain ⟨U2, hU2, hB2, he2, hg2, hT2⟩ := hu.inv_unglue hSig
-            obtain ⟨hgEq, hTg1, _⟩ := ihNeut hg1 hg2 hr
-            obtain ⟨hφ, hj⟩ := sameEquivWith_sound hSig (Γ := Γ)
-              (fun hm h => whnfTm_sound hSig fuel true hm h) hsame
-            have hB : TyEq S Φ Γ T0 B2 := by
-              split at hBok
-              · next hs => exact hs ▸ .refl hB1
-              · exact ihTy hB1 hB2 hBok
-            exact ⟨.unglue_cong_of_joinable hSig hφ hB hj hU1 he1 hU2 he2 (.conv hgEq hTg1) hg2,
-              hT1, hB.trans hT2⟩
+      split at h
+      · split at h
+        · next hmatch =>
+          rcases hmatch with ⟨rfl, rfl, rfl⟩
+          obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
+          cases res with
+          | none => cases h
+          | some Tg =>
+              cases h
+              obtain ⟨U1, hU1, hB1, he1, hg1, hT1⟩ := ht.inv_unglue hSig
+              obtain ⟨U2, _, _, _, hg2, hT2⟩ := hu.inv_unglue hSig
+              obtain ⟨hgEq, hTg1, _⟩ := ihNeut hg1 hg2 hr
+              exact ⟨.unglue_cong (CofEq.refl Φ φ1) hU1 (.refl hB1) (.refl he1) (.conv hgEq hTg1),
+                hT1, hT2⟩
+        · cases h
+      · obtain ⟨ok, hc, h⟩ := CheckOutcome.bind_ok h
+        cases ok with
+        | false => cases h
+        | true =>
+          obtain ⟨hsame, hBok⟩ := convAnd_true hc
+          obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
+          cases res with
+          | none => cases h
+          | some Tg =>
+              cases h
+              obtain ⟨U1, hU1, hB1, he1, hg1, hT1⟩ := ht.inv_unglue hSig
+              obtain ⟨U2, hU2, hB2, he2, hg2, hT2⟩ := hu.inv_unglue hSig
+              obtain ⟨hgEq, hTg1, _⟩ := ihNeut hg1 hg2 hr
+              obtain ⟨hφ, hj⟩ := sameEquivWith_sound hSig (Γ := Γ)
+                (fun hm h => whnfTm_sound (cmp := .evaluated) hSig fuel true hm h) hsame
+              have hB : TyEq S Φ Γ T0 B2 := by
+                split at hBok
+                · next hs => exact hs ▸ .refl hB1
+                · exact ihTy hB1 hB2 hBok
+              exact ⟨.unglue_cong_of_joinable hSig hφ hB hj hU1 he1 hU2 he2 (.conv hgEq hTg1) hg2,
+                hT1, hB.trans hT2⟩
     · cases h
   · -- non-neutral
     cases h

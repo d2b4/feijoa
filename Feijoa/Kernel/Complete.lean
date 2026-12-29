@@ -40,6 +40,10 @@ open Feijoa.Rules
 
 /-! ## 1. Checker Fuel Monotonicity -/
 
+section Algorithms
+
+variable [cmp : GlueCmp]
+
 theorem finish_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (expected : Option (Ty d n)) (inferred : Ty d n) :
     OutcomeLe (finish f₁ S Φ Γ expected inferred) (finish f₂ S Φ Γ expected inferred) := by
@@ -49,6 +53,7 @@ theorem finish_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat
       simp only [finish]
       exact (convTy_mono hle S Φ Γ inferred E).bind fun _ => .refl _
 
+omit cmp in
 theorem mapMismatchToLevel_mono {α : Type} {o₁ o₂ : CheckOutcome α}
     (h : OutcomeLe o₁ o₂) :
     OutcomeLe (mapMismatchToLevel o₁) (mapMismatchToLevel o₂) := by
@@ -700,26 +705,15 @@ theorem checkType_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : 
     OutcomeLe (checkType f₁ S Φ Γ t A) (checkType f₂ S Φ Γ t A) :=
   (bidir_mono hle S Φ Γ t (some A)).map _
 
-theorem checkDecl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) (d : Decl) :
-    OutcomeLe (checkDecl f₁ S d) (checkDecl f₂ S d) := by
-  simp only [checkDecl]
+theorem checkDeclWith_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) (d : Decl) :
+    OutcomeLe (checkDeclWith f₁ S d) (checkDeclWith f₂ S d) := by
+  simp only [checkDeclWith]
   refine .ite (.refl _) ?_
   refine (checkTyWf_mono hle S [] .nil d.ty).bind fun _ => ?_
   cases d.kind with
   | defDecl body => exact checkType_mono hle S [] .nil body d.ty
   | opaqueDecl body => exact checkType_mono hle S [] .nil body d.ty
   | axiomDecl => exact .refl _
-
-theorem checkSigAux_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) :
-    ∀ (acc : Sig) (ds : List Decl),
-      OutcomeLe (checkSigAux f₁ acc ds) (checkSigAux f₂ acc ds)
-  | _, [] => .refl _
-  | acc, d :: ds =>
-      (checkDecl_mono hle acc d).bind fun _ => checkSigAux_mono hle (acc.snoc d) ds
-
-theorem checkSig_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) :
-    OutcomeLe (checkSig f₁ S) (checkSig f₂ S) :=
-  checkSigAux_mono hle .nil S.decls.toList
 
 theorem checkTyWf_mono_ok {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {S : Sig} {d n : Nat}
     {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
@@ -741,6 +735,41 @@ theorem checkType_mono_ok {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {S : Sig} {d n
     (h : checkType f₁ S Φ Γ t A = .ok ()) : checkType f₂ S Φ Γ t A = .ok () :=
   (checkType_mono hle S Φ Γ t A).ok_eq h
 
+theorem checkDeclWith_mono_ok {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {S : Sig} {d : Decl}
+    (h : checkDeclWith f₁ S d = .ok ()) : checkDeclWith f₂ S d = .ok () :=
+  (checkDeclWith_mono hle S d).ok_eq h
+
+end Algorithms
+
+theorem OutcomeLe.orElse {o₁ o₂ : CheckOutcome Unit} {p₁ p₂ : Unit → CheckOutcome Unit}
+    (ho : OutcomeLe o₁ o₂) (hp : OutcomeLe (p₁ ()) (p₂ ())) :
+    OutcomeLe (o₁.orElse p₁) (o₂.orElse p₂) := by
+  cases o₁ with
+  | ok _ => rw [ho.ok_eq rfl]; exact .refl _
+  | error e => rw [ho.error_eq rfl]; exact hp
+  | outOfFuel s =>
+      simp only [CheckOutcome.orElse]
+      split
+      · next h₁ =>
+        have h₂ := hp.ok_eq h₁
+        cases o₂ <;> simp only [h₂, OutcomeLe]
+      · trivial
+
+theorem checkDecl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) (d : Decl) :
+    OutcomeLe (checkDecl f₁ S d) (checkDecl f₂ S d) :=
+  .orElse (checkDeclWith_mono (cmp := _) hle S d) (checkDeclWith_mono (cmp := _) hle S d)
+
+theorem checkSigAux_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) :
+    ∀ (acc : Sig) (ds : List Decl),
+      OutcomeLe (checkSigAux f₁ acc ds) (checkSigAux f₂ acc ds)
+  | _, [] => .refl _
+  | acc, d :: ds =>
+      (checkDecl_mono hle acc d).bind fun _ => checkSigAux_mono hle (acc.snoc d) ds
+
+theorem checkSig_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) :
+    OutcomeLe (checkSig f₁ S) (checkSig f₂ S) :=
+  checkSigAux_mono hle .nil S.decls.toList
+
 theorem checkDecl_mono_ok {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {S : Sig} {d : Decl}
     (h : checkDecl f₁ S d = .ok ()) : checkDecl f₂ S d = .ok () :=
   (checkDecl_mono hle S d).ok_eq h
@@ -748,6 +777,10 @@ theorem checkDecl_mono_ok {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {S : Sig} {d :
 theorem checkSig_mono_ok {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {S : Sig}
     (h : checkSig f₁ S = .ok ()) : checkSig f₂ S = .ok () :=
   (checkSig_mono hle S).ok_eq h
+
+section Algorithms
+
+variable [cmp : GlueCmp]
 
 /-! ## 2. Fuel-Free Algorithmic Predicates (`WhnfTyOk`, `ConvTyOk`, `ConvTmOk`) -/
 
@@ -1818,21 +1851,24 @@ mutual
         BidirCheck S Φ Γ t E
 end
 
-/-- Fuel-free bidirectional declaration well-formedness. -/
+end Algorithms
+
+/-- Fuel-free bidirectional declaration well-formedness. A derivation may compare the annotations of `unglue` and
+    `glueTm` in either way, but in the same way throughout the declaration. -/
 inductive BidirDecl (S : Sig) : Decl → Prop where
-  | defDecl {ty : Ty 0 0} {body : Tm 0 0} {u : Nat} :
+  | defDecl [GlueCmp] {ty : Ty 0 0} {body : Tm 0 0} {u : Nat} :
       ty.lvlScoped u = true →
       body.lvlScoped u = true →
       BidirTyWf S [] .nil ty →
       BidirCheck S [] .nil body ty →
       BidirDecl S ⟨ty, .defDecl body, u⟩
-  | opaqueDecl {ty : Ty 0 0} {body : Tm 0 0} {u : Nat} :
+  | opaqueDecl [GlueCmp] {ty : Ty 0 0} {body : Tm 0 0} {u : Nat} :
       ty.lvlScoped u = true →
       body.lvlScoped u = true →
       BidirTyWf S [] .nil ty →
       BidirCheck S [] .nil body ty →
       BidirDecl S ⟨ty, .opaqueDecl body, u⟩
-  | axiomDecl {ty : Ty 0 0} {u : Nat} :
+  | axiomDecl [GlueCmp] {ty : Ty 0 0} {u : Nat} :
       ty.lvlScoped u = true →
       BidirTyWf S [] .nil ty →
       BidirDecl S ⟨ty, .axiomDecl, u⟩
@@ -1858,6 +1894,10 @@ private theorem cofEqDec_of_cofEq {d : Nat} {Φ : FaceCtx d} {φ ψ : Cof d}
     (h : CofEq Φ φ ψ) : cofEqDec d Φ φ ψ = true := by
   simp only [Feijoa.Rules.cofEqDec_def, Bool.and_eq_true]
   exact ⟨entailsDec_of_cofEntails h.1, entailsDec_of_cofEntails h.2⟩
+
+section Algorithms
+
+variable [cmp : GlueCmp]
 
 mutual
   private theorem bidirTyWf_complete {S : Sig} :
@@ -2759,43 +2799,6 @@ theorem checkType_complete {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   obtain ⟨f, hf⟩ := bidirCheck_complete h
   exact ⟨f, by simp [checkType, CheckOutcome.map, hf]⟩
 
-theorem checkDecl_complete {S : Sig} {d : Decl} (h : BidirDecl S d) :
-    ∃ fuel, checkDecl fuel S d = .ok () := by
-  cases h with
-  | defDecl htySc hbodySc hTy hBody =>
-      obtain ⟨f1, hf1⟩ := checkTyWf_complete hTy
-      obtain ⟨f2, hf2⟩ := checkType_complete hBody
-      refine ⟨max f1 f2, ?_⟩
-      simp only [checkDecl, Decl.lvlScoped, htySc, hbodySc, Bool.and_self,
-        Bool.not_true, Bool.false_eq_true, ite_false, CheckOutcome.bind,
-        checkTyWf_mono_ok (Nat.le_max_left f1 f2) hf1,
-        checkType_mono_ok (Nat.le_max_right f1 f2) hf2]
-  | opaqueDecl htySc hbodySc hTy hBody =>
-      obtain ⟨f1, hf1⟩ := checkTyWf_complete hTy
-      obtain ⟨f2, hf2⟩ := checkType_complete hBody
-      refine ⟨max f1 f2, ?_⟩
-      simp only [checkDecl, Decl.lvlScoped, htySc, hbodySc, Bool.and_self,
-        Bool.not_true, Bool.false_eq_true, ite_false, CheckOutcome.bind,
-        checkTyWf_mono_ok (Nat.le_max_left f1 f2) hf1,
-        checkType_mono_ok (Nat.le_max_right f1 f2) hf2]
-  | axiomDecl htySc hTy =>
-      obtain ⟨f1, hf1⟩ := checkTyWf_complete hTy
-      exact ⟨f1, by simp only [checkDecl, Decl.lvlScoped, htySc, Bool.and_true,
-        Bool.not_true, Bool.false_eq_true, ite_false, CheckOutcome.bind, hf1]⟩
-
-theorem checkSig_complete {S : Sig} (h : BidirSig S) :
-    ∃ fuel, checkSig fuel S = .ok () := by
-  induction h with
-  | nil => exact ⟨0, checkSig_nil 0⟩
-  | snoc _ hd ih =>
-      obtain ⟨f1, hf1⟩ := ih
-      obtain ⟨f2, hf2⟩ := checkDecl_complete hd
-      refine ⟨max f1 f2, ?_⟩
-      rw [checkSig_snoc]
-      simp only [CheckOutcome.bind,
-        checkSig_mono_ok (Nat.le_max_left f1 f2) hf1,
-        checkDecl_mono_ok (Nat.le_max_right f1 f2) hf2]
-
 theorem BidirTyWf_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} (hΓ : CtxWf S Φ Γ) (h : BidirTyWf S Φ Γ A) : TyWf S Φ Γ A := by
   obtain ⟨f, hf⟩ := checkTyWf_complete h
@@ -2811,6 +2814,57 @@ theorem BidirCheck_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d}
     (h : BidirCheck S Φ Γ t E) : HasType S Φ Γ t E := by
   obtain ⟨f, hf⟩ := checkType_complete h
   exact checkType_sound hSig f hΓ hE hf
+
+end Algorithms
+
+/-- `checkDecl` accepts whatever either way of comparing accepts, with the same fuel. -/
+theorem checkDecl_of_with [cmp : GlueCmp] {fuel : Nat} {S : Sig} {d : Decl}
+    (h : checkDeclWith fuel S d = .ok ()) : checkDecl fuel S d = .ok () := by
+  unfold checkDecl
+  cases cmp with
+  | asWritten => rw [h]; rfl
+  | evaluated =>
+      cases checkDeclWith (cmp := .asWritten) fuel S d <;> simp only [CheckOutcome.orElse, h]
+
+theorem checkDecl_complete {S : Sig} {d : Decl} (h : BidirDecl S d) :
+    ∃ fuel, checkDecl fuel S d = .ok () := by
+  suffices h : ∃ cmp : GlueCmp, ∃ fuel, checkDeclWith fuel S d = .ok () by
+    obtain ⟨_, f, hf⟩ := h
+    exact ⟨f, checkDecl_of_with hf⟩
+  cases h with
+  | @defDecl cmp _ _ _ htySc hbodySc hTy hBody =>
+      obtain ⟨f1, hf1⟩ := checkTyWf_complete hTy
+      obtain ⟨f2, hf2⟩ := checkType_complete hBody
+      refine ⟨cmp, max f1 f2, ?_⟩
+      simp only [checkDeclWith, Decl.lvlScoped, htySc, hbodySc, Bool.and_self,
+        Bool.not_true, Bool.false_eq_true, ite_false, CheckOutcome.bind,
+        checkTyWf_mono_ok (Nat.le_max_left f1 f2) hf1,
+        checkType_mono_ok (Nat.le_max_right f1 f2) hf2]
+  | @opaqueDecl cmp _ _ _ htySc hbodySc hTy hBody =>
+      obtain ⟨f1, hf1⟩ := checkTyWf_complete hTy
+      obtain ⟨f2, hf2⟩ := checkType_complete hBody
+      refine ⟨cmp, max f1 f2, ?_⟩
+      simp only [checkDeclWith, Decl.lvlScoped, htySc, hbodySc, Bool.and_self,
+        Bool.not_true, Bool.false_eq_true, ite_false, CheckOutcome.bind,
+        checkTyWf_mono_ok (Nat.le_max_left f1 f2) hf1,
+        checkType_mono_ok (Nat.le_max_right f1 f2) hf2]
+  | @axiomDecl cmp _ _ htySc hTy =>
+      obtain ⟨f1, hf1⟩ := checkTyWf_complete hTy
+      exact ⟨cmp, f1, by simp only [checkDeclWith, Decl.lvlScoped, htySc, Bool.and_true,
+        Bool.not_true, Bool.false_eq_true, ite_false, CheckOutcome.bind, hf1]⟩
+
+theorem checkSig_complete {S : Sig} (h : BidirSig S) :
+    ∃ fuel, checkSig fuel S = .ok () := by
+  induction h with
+  | nil => exact ⟨0, checkSig_nil 0⟩
+  | snoc _ hd ih =>
+      obtain ⟨f1, hf1⟩ := ih
+      obtain ⟨f2, hf2⟩ := checkDecl_complete hd
+      refine ⟨max f1 f2, ?_⟩
+      rw [checkSig_snoc]
+      simp only [CheckOutcome.bind,
+        checkSig_mono_ok (Nat.le_max_left f1 f2) hf1,
+        checkDecl_mono_ok (Nat.le_max_right f1 f2) hf2]
 
 theorem BidirDecl_sound {S : Sig} (hSig : SigWf S) {d : Decl} (h : BidirDecl S d) :
     SigWf (S.snoc d) := by
@@ -3207,7 +3261,7 @@ inductive CanonSig : Sig → Prop where
   | snoc {S : Sig} {d : Decl} : CanonSig S → CanonDecl S d → CanonSig (S.snoc d)
 
 mutual
-  theorem canonTy_to_bidir {S : Sig} :
+  theorem canonTy_to_bidir [GlueCmp] {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n},
         CanonTy S Φ Γ A → BidirTyWf S Φ Γ A
     | _, _, _, _, _, .empty => .empty
@@ -3231,7 +3285,7 @@ mutual
         .pushout (canonTy_to_bidir hA) (canonTy_to_bidir hB) (canonTy_to_bidir hC)
           (canonCheck_to_bidir hf) (canonCheck_to_bidir hg)
 
-  theorem canonSynth_to_bidir {S : Sig} :
+  theorem canonSynth_to_bidir [GlueCmp] {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
         CanonSynth S Φ Γ t A → BidirSynth S Φ Γ t A
     | _, _, _, _, _, _, .var x => .var x
@@ -3347,7 +3401,7 @@ mutual
           (canonSynth_to_bidir hc) (whnfTyOk_u S _ _ _)
           (canonCheck_to_bidir hf) (canonCheck_to_bidir hg)
 
-  theorem canonCheck_to_bidir {S : Sig} :
+  theorem canonCheck_to_bidir [GlueCmp] {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {E : Ty d n},
         CanonCheck S Φ Γ t E → BidirCheck S Φ Γ t E
     | _, _, _, _, _, _, .inl ht => .inl (whnfTyOk_sum S _ _ _ _) (canonCheck_to_bidir ht)
@@ -3401,6 +3455,7 @@ mutual
 end
 
 theorem canonDecl_to_bidir {S : Sig} {d : Decl} (h : CanonDecl S d) : BidirDecl S d := by
+  letI : GlueCmp := .asWritten
   cases h with
   | defDecl htySc hbodySc hTy hB =>
       exact .defDecl htySc hbodySc (canonTy_to_bidir hTy) (canonCheck_to_bidir hB)
@@ -3430,13 +3485,13 @@ theorem unannotated_beta_redex_hasType :
 /-- Yet the bidirectional checker rejects the unannotated β-redex `fst (pair zero zero)`
     with `.error .cannotInfer` for *every* `fuel : Nat` (establishing why `L5` completeness
     must quantify over annotated bidirectional derivations rather than raw `HasType`). -/
-theorem unannotated_beta_redex_uncheckable (fuel : Nat) :
+theorem unannotated_beta_redex_uncheckable [GlueCmp] (fuel : Nat) :
     checkType fuel .nil (d := 0) [] .nil (.fst (.pair .zero .zero)) .nat =
       .error .cannotInfer := by
   rfl
 
 /-- Adding an explicit type annotation restores bidirectional checkability. -/
-theorem annotated_beta_redex_checkable :
+theorem annotated_beta_redex_checkable [GlueCmp] :
     ∃ fuel,
       checkType fuel .nil (d := 0) [] .nil
         (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat))) .nat = .ok () :=

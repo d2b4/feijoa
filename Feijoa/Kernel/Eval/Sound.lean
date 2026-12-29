@@ -744,6 +744,8 @@ private theorem fhcom_cons_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fac
   have hcapt := TmEq.cons_inj_tail hSig hcapCons
   exact .conv (.fhcom_cons hA0 hu huh hut huEq hb hbh hbt hbEq hcap hcaph hcapt) hTyEq
 
+variable [cmp : GlueCmp]
+
 set_option maxHeartbeats 400000 in
 mutual
   theorem whnfTy_sound {S : Sig} (hSig : SigWf S) :
@@ -2477,14 +2479,12 @@ mutual
               .conv (.unglue_cong (CofEq.refl Φ φ) hU (.refl hB) (.refl he) hgEq) hTyEq
             split at h
             · next φ' U' e' B' u' a' =>
-                obtain ⟨ok, hsame, h⟩ := CheckOutcome.bind_ok h
-                cases ok with
-                | true =>
-                    exact whnf_step hSig (hCong.trans (sameGlueWith_beta hSig
-                        (fun hA h => whnfTy_sound hSig fuel hA h)
-                        (fun hm h => whnfTm_sound hSig fuel true hm h) hsame (hCong.hasTypes hSig).2))
-                      (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
-                | false => cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
+                obtain ⟨hBeta, h⟩ | h := ifSameGlue_beta hSig
+                  (fun hA h => whnfTy_sound hSig fuel hA h)
+                  (fun hm h => whnfTm_sound hSig fuel true hm h) h (hCong.hasTypes hSig).2
+                · exact whnf_step hSig (hCong.trans hBeta)
+                    (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+                · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
             · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .lift a =>
           intro ht h

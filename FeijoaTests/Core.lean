@@ -15,6 +15,9 @@ example : (Term.lam (.lam (.app (.var 1) (.var 0)))).isScoped 0 = true := rfl
 example : (Term.lam (.app (.var 1) (.var 0))).isScoped 0 = false := rfl
 example : (Term.lam (.app (.var 0) (.var 1))).isScoped 0 = false := rfl
 
+-- The guards below compare the annotations of `unglue` and `glueTm` after evaluation (`GlueCmp`).
+attribute [local instance] Feijoa.Kernel.GlueCmp.evaluated
+
 namespace Feijoa.Cubical.Tests
 
 -- The inner binder receives zero. The path application refers to the outer

@@ -6,6 +6,8 @@ namespace Feijoa.Kernel
 open Feijoa.Syntax
 open Feijoa.Rules
 
+variable [cmp : GlueCmp]
+
 /-! ## Fuel Monotonicity & Fast Syntactic Reflexivity -/
 
 theorem convTy_refl (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
@@ -21,6 +23,7 @@ def noLazyHead {d n : Nat} : Tm d n → Bool
   | .ann _ _ | .com _ _ _ _ _ _ | .fhcom _ _ _ _ _ _ | .app _ _ | .fst _ | .snd _ | .papp _ _ => false
   | _ => true
 
+omit cmp in
 private theorem noLazyHead_dsubst {d' d n : Nat} (θ : DSub d' d) :
     ∀ {t : Tm d n}, noLazyHead t = true → noLazyHead (t.dsubst θ) = true
   | .ann _ _, h | .com _ _ _ _ _ _, h | .fhcom _ _ _ _ _ _, h => by cases h
@@ -37,6 +40,7 @@ private theorem noLazyHead_dsubst {d' d n : Nat} (θ : DSub d' d) :
   | .quotRec _ _ _ _ _, _ | .cQuot _ _, _
   | .pushoutRec _ _ _ _ _, _ | .cPushout _ _ _ _ _, _ => rfl
 
+omit cmp in
 private theorem stripLazyHead_eq_self {d n : Nat} (Φ : FaceCtx d) :
     ∀ {t : Tm d n}, noLazyHead t = true → stripLazyHead Φ t = t
   | .ann _ _, h | .com _ _ _ _ _ _, h | .fhcom _ _ _ _ _ _, h => by cases h
@@ -53,6 +57,7 @@ private theorem stripLazyHead_eq_self {d n : Nat} (Φ : FaceCtx d) :
   | .quotRec _ _ _ _ _, _ | .cQuot _ _, _
   | .pushoutRec _ _ _ _ _, _ | .cPushout _ _ _ _ _, _ => rfl
 
+omit cmp in
 private theorem convBranches_ok_true {α : Type} {f : α → CheckOutcome Bool}
     (hf : ∀ x, f x = .ok true) : ∀ xs : List α, convBranches xs f = .ok true
   | [] => rfl
@@ -68,6 +73,7 @@ theorem convTm_cbot (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ct
   · simp only [List.isEmpty, Bool.false_eq_true, ↓reduceIte]
     rfl
 
+omit cmp in
 private theorem dsubst_const_path_app {d' d n : Nat} (a0 : Tm d n) (θ : DSub d' (d + 1)) :
     ((a0.dshift.dsubst (DSub.lift DSub.shift)).dsubst (DSub.lift θ)).dsubst1 (θ 0) =
       a0.dshift.dsubst θ := by
@@ -116,6 +122,7 @@ theorem convTm_papp_plam_const (S : Sig) {d n : Nat} (Φ : FaceCtx (d + 1)) (Γ 
       · simp only [List.isEmpty_nil, ↓reduceIte]
         exact hdirect (Γ.dsubst θ) θ (A.dsubst θ)
 
+omit cmp in
 private theorem convAnd_mono {a₁ a₂ b₁ b₂ : CheckOutcome Bool}
     (ha : OutcomeLe a₁ a₂) (hb : OutcomeLe b₁ b₂) :
     OutcomeLe (convAnd a₁ fun _ => b₁) (convAnd a₂ fun _ => b₂) := by
@@ -124,12 +131,14 @@ private theorem convAnd_mono {a₁ a₂ b₁ b₂ : CheckOutcome Bool}
   · exact .refl _
   · exact hb
 
+omit cmp in
 private theorem convBranches_mono {α : Type} {f₁ f₂ : α → CheckOutcome Bool}
     (hf : ∀ x, OutcomeLe (f₁ x) (f₂ x)) :
     ∀ xs : List α, OutcomeLe (convBranches xs f₁) (convBranches xs f₂)
   | [] => .refl _
   | x :: xs => convAnd_mono (hf x) (convBranches_mono hf xs)
 
+omit cmp in
 private theorem convNeutBool_mono {c₁ c₂ : ConvNeutFn}
     (hc : ∀ {d n} Φ Γ (t u : Tm d n), OutcomeLe (c₁ Φ Γ t u) (c₂ Φ Γ t u))
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) :
@@ -604,6 +613,7 @@ private theorem convTyDirect_mono (tryFast : Bool) {f₁ f₂ : Nat} (hle : f₁
     exact .ite (.refl _) hCoreNF
   · exact hCore
 
+omit cmp in
 private theorem convNeutCoeHitStep_mono
     {cty₁ cty₂ : ConvTyFn} {ctm₁ ctm₂ : ConvTmFn}
     (hTy : ∀ {d n} Φ Γ (A B : Ty d n), OutcomeLe (cty₁ Φ Γ A B) (cty₂ Φ Γ A B))
@@ -816,9 +826,13 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
     · exact .refl _
   · -- unglue
     split
-    · refine (convAnd_mono (sameEquivWith_mono (fun Φ t => whnfTm_mono hle true S Φ Γ t) Φ _ _ _ _)
-        (.ite (.refl _) (hTy Φ Γ _ _))).bind fun _ => ?_
-      exact .ite ((hNeut Φ Γ _ _).bind fun _ => .refl _) (.refl _)
+    · cases cmp with
+      | asWritten => exact .ite ((hNeut Φ Γ _ _).bind fun _ => .refl _) (.refl _)
+      | evaluated =>
+        refine (convAnd_mono
+          (sameEquivWith_mono (fun Φ t => whnfTm_mono (cmp := .evaluated) hle true S Φ Γ t) Φ _ _ _ _)
+          (.ite (.refl _) (hTy Φ Γ _ _))).bind fun _ => ?_
+        exact .ite ((hNeut Φ Γ _ _).bind fun _ => .refl _) (.refl _)
     · exact .refl _
   · -- non-neutral
     exact .refl _
