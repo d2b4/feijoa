@@ -150,9 +150,9 @@ Library modules must check without assumptions, record their provenance, and kee
 
 Gate `[7/7]` checks links, anchors, log names and the headline count. It cannot check a sentence. The audit found stale performance claims in `PLAN.md` and `AGENTS.md`, and corrected them.
 
-## Proposals for the owner
+## Proposals
 
-None of these is decided. They are ordered by how much of the gap each closes for its cost.
+None of these is decided. They are ordered by how much of the gap each closes for its cost. An agent can take up 1, 2 or 4 without asking the owner: each adds a check or a goal, weakens no promise, and can be reverted. Proposals 3 and 5 are the owner's, because 3 says what Feijoa promises its users and 5 changes what a merge needs. No work waits for either.
 
 1. **Record the library's allocation count and fail when it rises by more than a set percentage.** The count repeats exactly for one build, whatever the machine's load, and a margin would absorb a compiler change. The library already exercises the surface language, `ring` and `linarith`. This one check would cover most of the unguarded cost.
 2. **Add ladders for `ring` and for structure width.** Both can be written with the existing generator. Decide first whether the present growth is acceptable, because a ladder would lock it in.

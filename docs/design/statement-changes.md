@@ -177,4 +177,4 @@ GitHub does not enforce this. Agents act through the owner's account, so a rule 
 
 ## What could be added
 
-Tools could take over part of this work, and a definition can have tests of its own. [Catching changed statements](statement-change-checks.md) compares the alternatives for [#484](https://github.com/d2b4/feijoa/issues/484). The owner has not chosen one.
+Tools could take over part of this work, and a definition can have tests of its own. [Catching changed statements](statement-change-checks.md) compares the alternatives for [#484](https://github.com/d2b4/feijoa/issues/484). No alternative has been chosen. An agent can choose one step at a time, as that document's status says.
