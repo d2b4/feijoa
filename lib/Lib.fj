@@ -138,3 +138,4 @@ import Combinatorics.NatSum
 import Temporal.LeadsTo
 import Temporal.Fairness
 import Hierarchy.Power
+import Hierarchy.DecField
