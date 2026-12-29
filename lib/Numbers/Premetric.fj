@@ -13,7 +13,8 @@
 -- structure; a `Context` instance is an explicit argument. `Qed` and an `Example` are `theorem`,
 -- and a `Definition` with a term body is `def`. `merely` is `Trunc`, `<->` is the pair of the two
 -- implications, and `Funext` is dropped (proved in Feijoa). The coercion from an approximation to
--- its function is the field `approximate`.
+-- its function is the field `approximate`. Quince's elements `u`, `v`, `w` are `x`, `y`, `t`, since
+-- `u` and `v` are universe levels here.
 
 module Numbers.Premetric
 
@@ -46,8 +47,10 @@ def IsTriangular.{u, v} {A : U u} (within : Closeness.{u, v} A) : U (max u v) :=
 def IsRounded.{u, v} {A : U u} (within : Closeness.{u, v} A) : U (max u v) :=
   Pi (e : Qpos) (x y : A) ->
     (within e x y ->
-      Trunc (Sigma (d : Qpos) * Sigma (d1 : Qpos) * ((e = qpos_plus d d1) * within d x y))) *
-    (Trunc (Sigma (d : Qpos) * Sigma (d1 : Qpos) * ((e = qpos_plus d d1) * within d x y)) ->
+      Trunc (Sigma (d : Qpos) * Sigma (d_prime : Qpos) *
+        ((e = qpos_plus d d_prime) * within d x y))) *
+    (Trunc (Sigma (d : Qpos) * Sigma (d_prime : Qpos) *
+        ((e = qpos_plus d d_prime) * within d x y)) ->
       within e x y)
 
 structure IsPreMetric.{u, v} {A : U u} (within : Closeness.{u, v} A) : U (max u v) where
@@ -132,9 +135,9 @@ section Rounded
   variable {A : U u} {within : Closeness.{u, v} A} (RD : IsRounded.{u, v} within)
   include RD
 
-  theorem within_plus (d d1 : Qpos) (x y : A) (xi : within d x y) :
-      within (qpos_plus d d1) x y :=
-    snd (RD (qpos_plus d d1) x y) (inTrunc (d, (d1, (<i> qpos_plus d d1, xi))))
+  theorem within_plus (d d_prime : Qpos) (x y : A) (xi : within d x y) :
+      within (qpos_plus d d_prime) x y :=
+    snd (RD (qpos_plus d d_prime) x y) (inTrunc (d, (d_prime, (<i> qpos_plus d d_prime, xi))))
 
   theorem within_le (e : Qpos) (x y : A) (xi : within e x y) (d : Qpos)
       (p : le_Q (fst e) (fst d)) : within d x y :=
@@ -209,19 +212,20 @@ section Limits
     within_through_approx0.{u, v} PM y (lim y) (C y) x e d xi
 
   theorem within_lim_lim {lim : Lim.{u, v} within} (C : IsCauchyComplete.{u, v} within lim)
-      (x y : Approximation.{u, v} within) (e d n e1 : Qpos)
-      (He : e = qpos_plus (qpos_plus d n) e1)
-      (xi : within e1 (x.approximate d) (y.approximate n)) : within e (lim x) (lim y) :=
+      (x y : Approximation.{u, v} within) (e d n e_prime : Qpos)
+      (He : e = qpos_plus (qpos_plus d n) e_prime)
+      (xi : within e_prime (x.approximate d) (y.approximate n)) : within e (lim x) (lim y) :=
     let xd : A := x.approximate d in
     let yn : A := y.approximate n in
-    let ed := qpos_plus e1 d in
-    let r : plus_Q (plus_Q (fst e1) (fst d)) (fst n) = plus_Q (plus_Q (fst d) (fst n)) (fst e1) :=
+    let ed := qpos_plus e_prime d in
+    let r : plus_Q (plus_Q (fst e_prime) (fst d)) (fst n) =
+        plus_Q (plus_Q (fst d) (fst n)) (fst e_prime) :=
       by { ring iscommutativering_Q } in
     transport.{0, v} (fun t => within t (lim x) (lim y))
-      (trans (@path_qpos (qpos_plus ed n) (qpos_plus (qpos_plus d n) e1) r) (sym He))
+      (trans (@path_qpos (qpos_plus ed n) (qpos_plus (qpos_plus d n) e_prime) r) (sym He))
       (within_through_approx.{u, v} PM C (lim x) y ed n
         (PM.premetric_symm ed yn (lim x)
-          (within_through_approx.{u, v} PM C yn x e1 d (PM.premetric_symm e1 xd yn xi))))
+          (within_through_approx.{u, v} PM C yn x e_prime d (PM.premetric_symm e_prime xd yn xi))))
 
   theorem lim_same_distance {lim : Lim.{u, v} within} (C : IsCauchyComplete.{u, v} within lim)
       (x y : Approximation.{u, v} within) (e : Qpos)

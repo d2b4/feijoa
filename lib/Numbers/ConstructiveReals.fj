@@ -14,7 +14,9 @@
 -- binder (ADR-19); the operations of `IsConstructiveReals` are explicit arguments. `Qed` and an
 -- `Example` are `theorem`, a `Definition` or `Instance` with a term body is `def`, `merely` is
 -- `Trunc`, `<->` is the pair of the two implications, and `Funext` is dropped (proved in Feijoa).
--- Quince's elements `a`, `b` are `x`, `y`, since `a` is a universe level here.
+-- Quince's elements `a`, `b` are `x`, `y`, since `a` is a universe level here, and so the `x` of
+-- `lt_plus_of_sub_lt` and `sub_lt_of_lt_plus` is `t`; `u`, `v`, `w` of `close_triangular_lt` are
+-- `x`, `y`, `t` for the same reason.
 
 module Numbers.ConstructiveReals
 
@@ -159,8 +161,8 @@ section Closeness
   -- `e`; the larger of `q1`, `q2` and `e / 2` is a smaller index at which they are close.
   theorem close_rounded (arch : IsCofArchimedean.{u, a, v, w} {{COF}}) (e : Qpos) (x y : A)
       (c : close.{u, a, v, w} {{COF}} (fst e) x y) :
-      Trunc (Sigma (d : Qpos) * Sigma (d1 : Qpos) *
-        ((e = qpos_plus d d1) * close.{u, a, v, w} {{COF}} (fst d) x y)) :=
+      Trunc (Sigma (d : Qpos) * Sigma (d_prime : Qpos) *
+        ((e = qpos_plus d d_prime) * close.{u, a, v, w} {{COF}} (fst d) x y)) :=
     let FP := COF.cof_ring_order.pseudo_ordered_ring_order in
     let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
     let ge : A := g (fst e) in
@@ -189,9 +191,9 @@ section Closeness
                   (cof_of_Q_lt_reflect.{u, a, v, w} {{COF}} q2 (fst e) (snd (snd r2))))
                 (Q_half_lt (fst e) (snd e)) in
             let d : Qpos := (m, mpos) in
-            let d1 := qpos_diff m (fst e) me in
+            let d_prime := qpos_diff m (fst e) me in
             inTrunc
-              (d, (d1, (@path_qpos e (qpos_plus d d1) (qpos_diff_pr m (fst e) me),
+              (d, (d_prime, (@path_qpos e (qpos_plus d d_prime) (qpos_diff_pr m (fst e) me),
                 (lt_plus_of_sub_lt.{u, a, v, w} {{COF}} x y (g m)
                    (below s q1 m (fst (snd r1)) (Q_le_trans q1 k m (Q_le_max_l q1 q2) km)),
                  lt_plus_of_sub_lt.{u, a, v, w} {{COF}} y x (g m)
@@ -222,15 +224,15 @@ section Closeness
       (fun e x y =>
         (close_rounded.{u, a, v, w} {{COF}} arch e x y,
          truncRecProp.{w, w} (hm e x y)
-           (fun (r : Sigma (d : Qpos) * Sigma (d1 : Qpos) *
-               ((e = qpos_plus d d1) * close.{u, a, v, w} {{COF}} (fst d) x y)) =>
+           (fun (r : Sigma (d : Qpos) * Sigma (d_prime : Qpos) *
+               ((e = qpos_plus d d_prime) * close.{u, a, v, w} {{COF}} (fst d) x y)) =>
              let d := fst r in
-             let d1 := fst (snd r) in
+             let d_prime := fst (snd r) in
              transport.{0, w} (fun (t : Qpos) => close.{u, a, v, w} {{COF}} (fst t) x y)
                (sym (fst (snd (snd r))))
-               (close_mono.{u, a, v, w} {{COF}} (fst d) (plus_Q (fst d) (fst d1)) x y
-                 (strict_ordered_ring_lt_plus_pos.{0, 0, 0} isstrictorderedring_Q (fst d) (fst d1)
-                   (snd d1))
+               (close_mono.{u, a, v, w} {{COF}} (fst d) (plus_Q (fst d) (fst d_prime)) x y
+                 (strict_ordered_ring_lt_plus_pos.{0, 0, 0} isstrictorderedring_Q (fst d)
+                   (fst d_prime) (snd d_prime))
                  (snd (snd (snd r)))))))
 end Closeness
 
@@ -336,19 +338,19 @@ theorem Q_lt_of_close (e x y : Q) (p : lt_Q (neg_Q e) (plus_Q x (neg_Q y)))
   let r : lt_Q y (plus_Q x e) := by { linarith isorderedfield_Q } in
   (l, r)
 
--- At `Q` the closeness of the ordered field is `Numbers.PremetricQ`'s: `x < y + e` and
--- `y < x + e` exactly when `- e < x - y < e`.
-theorem within_cof_Q (e : Qpos) (x y : Q) :
-    (closeness_cof.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} e x y -> closeness_Q e x y) *
-      (closeness_Q e x y -> closeness_cof.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} e x y) :=
+-- At `Q` the closeness of the ordered field is `Numbers.PremetricQ`'s: `q < r + e` and
+-- `r < q + e` exactly when `- e < q - r < e`.
+theorem within_cof_Q (e : Qpos) (q r : Q) :
+    (closeness_cof.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} e q r -> closeness_Q e q r) *
+      (closeness_Q e q r -> closeness_cof.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} e q r) :=
   let h := cof_of_Q_Q (fst e) in
   (fun c =>
-     Q_close_of_lt (fst e) x y (transport (fun t => lt_Q x (plus_Q y t)) h (fst c))
-       (transport (fun t => lt_Q y (plus_Q x t)) h (snd c)),
+     Q_close_of_lt (fst e) q r (transport (fun t => lt_Q q (plus_Q r t)) h (fst c))
+       (transport (fun t => lt_Q r (plus_Q q t)) h (snd c)),
    fun c =>
-     let r := Q_lt_of_close (fst e) x y (fst c) (snd c) in
-     (transport (fun t => lt_Q x (plus_Q y t)) (sym h) (fst r),
-      transport (fun t => lt_Q y (plus_Q x t)) (sym h) (snd r)))
+     let s := Q_lt_of_close (fst e) q r (fst c) (snd c) in
+     (transport (fun t => lt_Q q (plus_Q r t)) (sym h) (fst s),
+      transport (fun t => lt_Q r (plus_Q q t)) (sym h) (snd s)))
 
 -- The constant approximation at `1/3` converges to `1/3`.
 theorem approx_limit_const_Q :
