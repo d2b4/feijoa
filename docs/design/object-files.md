@@ -8,13 +8,13 @@ This document covers the files, the steps that write them, what has to be proved
 
 ## The problem
 
-Today, checking a module means processing everything it imports again, from source. Of the 54 to 58 seconds that this takes for the whole library, the elaborator uses 46 to 50. The elaborator turns the text that authors write into [core](specification.md#concepts), the explicit language that the kernel checks. The parts that make a result trustworthy take the other 8 seconds: the [matcher](../terminology.md#translation-validation-with-a-verified-validator), which compares core with the source, the resolver, which looks up names, and the kernel.
+`feijoa check` processes everything that a module imports again, from source. The build did the same before it used object files, and the times here are from then. Of the 54 to 58 seconds that this takes for the whole library, the elaborator uses 46 to 50. The elaborator turns the text that authors write into [core](specification.md#concepts), the explicit language that the kernel checks. The parts that make a result trustworthy take the other 8 seconds: the [matcher](../terminology.md#translation-validation-with-a-verified-validator), which compares core with the source, the resolver, which looks up names, and the kernel.
 
 The [vision](../vision.md) asks for fast checking, so that agents can work on a growing library. Stored results would help most when little has changed. These times are for checking one library module with all its imports. They are sums of times measured per module, and leave out `Lib`, which imports every other module:
 
 | Situation | Median | Slowest tenth starts at | Slowest |
 | --- | ---: | ---: | ---: |
-| Today | 0.83 s | 30.6 s | 52.6 s |
+| `feijoa check` | 0.83 s | 30.6 s | 52.6 s |
 | The module was edited, and its imports have stored results | 0.31 s | 5.5 s | 10.6 s |
 | Nothing was edited | 0.19 s | 4.3 s | 7.8 s |
 

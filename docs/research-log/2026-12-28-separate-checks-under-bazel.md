@@ -2,7 +2,7 @@
 
 - **Finding:** after a comment or a proof is edited, Bazel elaborates and checks only the edited module. No other module is checked, and no join runs.
 - **Change:** `fj_module` in [`bazel/feijoa.bzl`](../../bazel/feijoa.bzl) runs `feijoa check-module` on each module and `feijoa join` on its check and those of its imports. Before, it ran a full check of the module and its imports.
-- **An edit to `lib/Foundations/Logic.fj`**, which 118 of the 159 modules of `lib/` and `examples/` import, directly or not. One run each on a 4-core cloud worker with Bazel 9.4.0:
+- **An edit to `lib/Foundations/Logic.fj`**, which 118 of the 159 modules of `lib/` and `examples/` import, directly or not. The `.fj` files are those of `6aa2b27`; #553 has added modules since, so a replay on a later commit counts more. One run each on a 4-core cloud worker with Bazel 9.4.0:
 
   | Edit | Checks before | Checks and joins now | Time before | Time now |
   | --- | ---: | ---: | ---: | ---: |

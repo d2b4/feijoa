@@ -203,7 +203,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 | `[6/7]` | `//:extraction_test`, `//:extraction_library_test`, `//:boundaries_test`, `//:boundaries_library_test` | `tests/extraction.sh`, `tests/boundaries.sh` |
 | `[7/7]` | `//:documents_test`, `//:syntax_test`, `//:library_gate_self_test` | `scripts/gates/documents.py`, `scripts/gates/syntax.sh`, `scripts/verify-lib.sh` |
 
-`bazel test //...` also runs the library gate (`//:library_gate_test`), a full check of every `.fj` module, and the tests of the build itself.
+`bazel test //...` also runs the library gate (`//:library_gate_test`, a full check of `lib/`), checks every `.fj` module of `lib/` and `examples/` once and joins the checks, and runs the tests of the build itself.
 
 1. **Toolchain check (`[1/7]`):** Confirm that the `lean` of the build is the one named in [lean-toolchain](../lean-toolchain).
 2. **Warning-free mainline build (`[2/7]`):** Bazel compiles every Lean module with every compiler warning an error. The gate checks that no compilation lacks that option.
