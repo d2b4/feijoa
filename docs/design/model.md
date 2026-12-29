@@ -36,7 +36,7 @@ Mainline `Feijoa/Model/` (modularized across `Presheaf.lean`, `Step.lean`, `Univ
    - Enforces Swan-regularity soundness on open `fhcom`: removing the 4 redundant discrete `*_fhcom` eliminator push-through rules (`emptyRec_fhcom`, `boolRec_fhcom`, `natRec_fhcom`, `sumRec_fhcom`) eliminated an open-dimension regularity collision while preserving all constructor-matching reductions.
 5. **Full `F1`–`F6b` semantic interpretation & ambient signature induction (`Feijoa/Model/Interp/`):**
    - Proves mutual structural soundness over all declarative judgment constructors (`interp_ctxWf`, `interp_tyWf`, `interp_hasType`, `interp_tyEq`, `interp_tmEq`) against a fixed ambient signature `S_top` (`SigPrefix S S_top`, `SigOk S_top S`) via binary ground `eval0` level instantiation, followed by `sigWf_ok` and `sigWf_sound : AssumptionFree S → SigWf S → SigOk S S`.
-6. **Headline consistency, disjointness, adequacy & HIT/Id theorems (`Feijoa/Model/Soundness.lean` & `Feijoa/Model/HitSoundness.lean`; all `23` model theorems pinned in `Feijoa/Audit.lean`, strictly `[propext, Quot.sound]`):**
+6. **Headline consistency, disjointness, adequacy & HIT/Id theorems (`Feijoa/Model/Soundness.lean` & `Feijoa/Model/HitSoundness.lean`; pinned in `Feijoa/Audit.lean`, strictly `[propext, Quot.sound]`):**
    - `Feijoa.Model.pathLine_nontrivial`, `Feijoa.Model.sigWf_sound`
    - `Feijoa.Model.consistency`: `AssumptionFree S → SigWf S → ∀ t, ¬ HasType S [] .nil t .empty`
    - `Feijoa.Model.bool_disjoint` & `Feijoa.Model.nat_injective`
@@ -181,7 +181,7 @@ PoC 1 ([report](../experiments/poc1-presheaf-model.md)) empirically measured whi
 - **Selected & verified architecture (`M3.7`, 2026-11-23):** **Route 1 (Mathlib-free Kripke open-dimension cubical PER)** succeeded completely across full `F3` (`U l`, `El`, `lift`, `Glue`, `glue`, `unglue`, `com_glue` §2.11, `com_u` §2.12, `fhcom`, `split`, `abort`, `PathP`, `Π`/`Σ` βη), retiring the temporary `f3 : Bool` / `SigWfF2` staging and `CubicalPer.lean`.
   - Neither Route 2 (`HEq` presheaf rewrite) nor Route 3 (optional Mathlib `FeijoaModel` package, ADR-12) was needed—the entire `Feijoa/Model/` stack stays 100% Mathlib-free on Lean `Init` alone.
 - **Axiom accounting (audited in `Feijoa/Audit.lean` & `scripts/gates/axioms.py`):**
-  - **All 23 audited `Feijoa.Model.*` theorems** in `Feijoa/Audit.lean` depend **strictly on `[propext, Quot.sound]`** — zero `Classical.choice`, zero `sorryAx`, zero native-evaluation axioms.
+  - **All audited `Feijoa.Model.*` theorems** in `Feijoa/Audit.lean` depend **strictly on `[propext, Quot.sound]`** — zero `Classical.choice`, zero `sorryAx`, zero native-evaluation axioms.
   - Constructive `Prop`-based `ElPer`, `SplitTyPer`, and `SplitElPer` eliminated every potential `Classical.choice` dependency inside `Universe/*` and `Kan/*`, keeping `CLASSICAL_BOUNDARY_ALLOWLIST` strictly restricted to the UTF-8 `String` boundary wrappers listed in `scripts/gates/axioms.py` (none of them in `Feijoa/Model/`).
   - Layer isolation remains mechanically enforced by Gate `[5/7]`: `Feijoa.Model` imports only `{Syntax, Rules, Model}` and is never imported by `Kernel`, `Frontend`, `Extract`, or `CLI`.
 - **Completed `F4` extensions (`M4.0`, `M4.1`, `M4.3`, all verified 2026-11-23):**

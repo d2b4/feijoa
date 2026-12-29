@@ -16,10 +16,11 @@ This document defines the overall system architecture, compares the candidate ch
 | [Cubical kernel](kernel.md) | Lean syntax representation, cofibration entailment, fuel-bounded weak-head reduction and conversion, bidirectional checker, and soundness-first proof layers |
 | [Lean cubical model](model.md) | Model of the rules as partial equivalence relations over closed-term reduction, stratified by universe level; semantic consistency and adequacy |
 | [How Feijoa works, and what could go](how-it-works.md) | A short account drawn from the code, with the size, purpose and dependents of each part and the candidates for deletion |
-| [Elaborator](elaborator.md) | Surface elaborator architecture, scoped cubical metavariables, Miller unification, `match`/recursion, HoTT `rewrite` tactics, `structure`/`section`/import controls, and the verified validator |
+| [Elaborator](elaborator.md) | A map of the surface front end's code, the elaborator's architecture, scoped cubical metavariables, Miller unification, `match`/recursion, HoTT `rewrite` tactics, `structure`/`section`/import controls, and the verified validator |
 | [Agent tooling](agent-tooling.md) | Verified incremental prefix resumption and the total LSP 3.17 server for agents (`feijoa lsp`, `feijoa/goals`) |
 | [Correctness of the prover](correctness.md) | Layered Lean theorems culminating in `checkSurfaceFiles`, `#print axioms` audit contract, negative tests, and TCB accounting |
 | [Quality goals](quality-goals.md) | Each quality Feijoa tries to guarantee, such as soundness, checking speed and program speed; whether it is proved, gated, measured or only stated; and the known gaps |
+| [The core language](language.md) | The grammar of the text that `--emit-core` prints, and the steps from a source file to the kernel |
 | [Program extraction](extraction.md) | Static cubical residualization, typed `CoreIR`, self-certifying Lean emission, verified codecs, `Empty` erasure, `--run`, and computational univalence extraction |
 | [Compatibility policy](compatibility.md) | Stability rules for `.fj` syntax, CLI subcommands & exit codes, JSON schemas (incl. `sources`, `--stats`, `--run`), and LSP 3.17 |
 
@@ -29,8 +30,7 @@ Each of these records the reasons, measurements or alternatives for one feature 
 
 | Document | Responsibility |
 | --- | --- |
-| [Language and proof development](language.md) | Overview of the front-end stages, the grammar of the printed core language (written before `F6`), and structured diagnostics |
-| [Object files](object-files.md) | Design, being built: the files each step of a build writes for a module, when a step runs again, what must be proved before imports need no recheck, module boundaries, and the Bazel rules |
+| [Object files](object-files.md) | Design, used by the Bazel build and with one step left: the files each step of a build writes for a module, when a step runs again, what must be proved before imports need no recheck, module boundaries, and the Bazel rules |
 | [Reviewing changed statements](statement-changes.md) | What counts as a changed statement, why a check cannot judge one, and the reasons for the review rules in AGENTS.md |
 | [Catching changed statements: the alternatives](statement-change-checks.md) | Draft evaluation (#484) of what to add to those rules: a report, a check, records of review, pinned statements, or theorems that test a definition |
 | [Numeric literals](numerals.md) | `Tm.natLit` (`M10.0n`): rules, model steps, the kernel's verified literal evaluator, extraction to `nLit`, and decimal syntax |
@@ -65,8 +65,10 @@ Feijoa's early notes raised an architectural question (tracked in [ADR-03](../de
 ```mermaid
 flowchart LR
     Src[".fj Source Files\n(modules + imports)"]
-    Parse["Parser & Resolver\n(Feijoa.Frontend)"]
-    Elab["Elaborator\n(core: verified direct;\nsurface: untrusted, validated)"]
+    Parse["Parser\n(Feijoa.Frontend.Surface)"]
+    Elab["Elaborator and tactics\n(untrusted)"]
+    Val["Validator\n(does the core match\nthe source?)"]
+    Res["Resolver\n(names to indices)"]
     Kernel["Verified Cubical Kernel\n(Feijoa.Kernel)\nEntailment + Conversion + Bidir Check"]
     Sig["Checked Signature\n(Resolved Core + Assumptions\n+ Source Map)"]
     Model["Lean Cubical Model\n(Feijoa.Model)\nConsistency & Adequacy\n(proved once in Lean)"]
@@ -74,7 +76,8 @@ flowchart LR
     Emit["Self-Certifying Lean Emitter\n+ Verified Codecs"]
     Bin["Standalone Native Binary\n(compiled via pinned lean/leanc)"]
 
-    Src --> Parse --> Elab --> Kernel --> Sig
+    Src --> Parse --> Elab --> Val --> Res --> Kernel --> Sig
+    Parse --> Val
     Kernel -. "soundness proved\nagainst Feijoa.Rules" .-> Model
     Sig -->|"feijoa check:\nreport + diagnostics"| User["Author / Agent"]
     Sig -->|"feijoa extract"| Resid --> Emit --> Bin
@@ -110,18 +113,18 @@ Note: `Feijoa/Cubical.lean` (`F0`) remains intact as an audited library baseline
 
 ## Central interface: the checked signature
 
-Every subsystem communicates through one central data structure: a **checked signature** (`CheckedSig`).
+The checker hands every later step a **checked signature**. It is the `CheckCharReport` of `Feijoa/Frontend/Resolve/Check/Defs.lean`: the core modules, the checked declarations, the symbol table, the kernel's signature (`Sig`) and the ledger of assumptions. `CheckSurfaceReport` adds the surface modules that it came from.
 
-A signature is an ordered list of resolved declarations. Each declaration carries:
-- **Global identity:** module path + resolved declaration name + unique ordinal index (plus original user spelling and source span for diagnostics).
+The declarations are in the order they were checked. Each `CheckedDecl` carries:
+- **Global identity:** the module (`mod`), the position in the signature (`declId`), and the core declaration it was checked from (`source`), which holds the name and the source span.
 - **Kind (`DeclKind`):**
-  - `transparent` (`def`): checked body exposed to kernel δ-unfolding and to extraction.
-  - `opaque` (`theorem` / `opaque def`): checked body hidden from kernel conversion; extraction may access an `opaque def` only when explicitly permitted by export policy, while `theorem` bodies are proof-only.
-  - `assumption` (`axiom`): well-formed type with no body; tracked transitively in every dependent declaration's assumption summary.
+  - `defDecl` (`def`): checked body exposed to kernel δ-unfolding and to extraction.
+  - `opaqueDecl` (`theorem` / `opaque`): checked body hidden from kernel conversion. Extraction refuses an entry whose running code reaches one (`DEPENDS_ON_OPAQUE`).
+  - `axiomDecl` (`axiom`): well-formed type with no body; tracked transitively in every dependent declaration's assumption summary.
 - **Explicit core type** and (for non-assumptions) **explicit core body**, both in Feijoa's canonical core syntax.
-- **Transitive assumption set:** conservative superset of all `assumption` declarations reachable from the declaration's type and body, including through opaque declarations.
+- **Transitive assumption set:** conservative superset of all `axiom` declarations reachable from the declaration's type and body, including through opaque declarations.
 
-Keeping one explicit core representation inside `CheckedSig` keeps the elaborator out of the trusted base: untrusted future elaborators, tactics, and caches all submit candidates to the same verified kernel, and the extractor compiles the exact body the theorem concerns.
+Because this holds explicit core, the elaborator and the tactics stay out of the trusted base. They submit candidates to one verified kernel, and the extractor compiles the exact body that the kernel checked.
 
 ## Trust boundary accounting
 

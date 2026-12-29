@@ -19,7 +19,7 @@ Feijoa answers both problems with **static cubical residualization into a first-
 
 ### Supported observable interfaces (v1)
 
-An export names a closed checked declaration `f : A → B` (or multi-argument curried function `A₁ → … → Aₖ → B`) in a `CheckedSig`. Every exported input and output type must belong to the observable data grammar:
+An export names a closed checked declaration `f : A → B` (or multi-argument curried function `A₁ → … → Aₖ → B`) in a [checked signature](README.md#central-interface-the-checked-signature). Every exported input and output type must belong to the observable data grammar:
 
 ```text
 DataTy ::= Unit | Bool | Nat | Pair DataTy DataTy | Sum DataTy DataTy | List DataTy
@@ -31,7 +31,7 @@ DataTy ::= Unit | Bool | Nat | Pair DataTy DataTy | Sum DataTy DataTy | List Dat
 
 For each observable type `D : DataTy`, Feijoa defines:
 - A Lean runtime type `HostTy D` (`Unit`, `Bool`, `Nat`, `HostTy A × HostTy B`, `HostTy A ⊕ HostTy B`, `List (HostTy A)`). Note that `Nat` keeps unbounded mathematical range (executed natively on Lean's GMP-backed `Nat`, never silently truncated to machine integers unless a bounded wrapper is explicitly proved).
-- An inductive representation relation `Rep D (v_src : CoreVal) (v_host : HostTy D) : Prop`, defined structurally by constructors (`zero ↔ 0`, `succ n ↔ k + 1`, `true ↔ true`, etc.).
+- An inductive representation relation `Rep D (v_src : Tm 0 0) (v_host : HostTy D) : Prop`, defined structurally by constructors (`zero ↔ 0`, `succ n ↔ k + 1`, `true ↔ true`, etc.).
 - Total JSON encoder/decoder functions `encodeJsonChars D` and `decodeJsonChars D` enforcing strict [RFC 8259](../bibliography.md#rfc-8259) §6 unsigned natural numbers (rejecting leading zeros such as `00` and `[03, 09]` consistently in both `Codec.lean` and the standalone emitter prelude), with proved round-trip theorems `decodeJsonChars_encodeJsonChars` and `decodeArgsChars_encodeArgsChars`.
 
 ### Export admissibility checks
@@ -46,7 +46,7 @@ Before compiling `entry`, `Feijoa.Extract` lowers `entry`'s body and rejects (wi
 
 ```mermaid
 flowchart LR
-    Checked["Checked Feijoa Core\n(f : A → B in CheckedSig)"]
+    Checked["Checked Feijoa Core\n(f : A → B in a checked signature)"]
     Resid["Stage 1: Static Cubical Residualizer\n(symbolic input x : A;\nnormalize PathP, com, Glue, ua,\ninline/specialize higher-order args)"]
     IR["Stage 2: Typed CoreIR\n(algebraic data, first-order defs,\nlet-sharing, match, structural rec;\nzero cubical primitives)"]
     Emit["Stage 3: Self-Certifying Lean Emitter\n(emits def exported +\nJSON CLI wrapper; with --verify,\na Lean-checked agreement theorem)"]

@@ -1,0 +1,7 @@
+module PushoutMeridianPath
+import Foundations.Prelude
+
+-- The rule that `PushoutMeridian.fj` cannot prove by reflexivity holds as a path.
+theorem pushoutMeridianPath (P : Path (U 0) Nat Nat) (a : Nat) :
+  (<j> coePushout (i. Unit, Unit, El (P @ i), fun _ => tt, fun _ => tt) 0 1 (glueP a j)) =[Path (Pushout Unit Unit Nat (fun _ => tt) (fun _ => tt)) (inlP tt) (inrP tt)] (<j> glueP (coe (i. El (P @ i)) 0 1 a) j) :=
+  coe (k. (<j> coePushout (i. Unit, Unit, El (P @ i), fun _ => tt, fun _ => tt) 0 k (glueP a j)) =[Path (Pushout Unit Unit (El (P @ k)) (fun _ => tt) (fun _ => tt)) (inlP tt) (inrP tt)] (<j> glueP (coe (i. El (P @ i)) 0 k a) j)) 0 1 (<_> <j> glueP a j)

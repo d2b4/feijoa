@@ -1,0 +1,3 @@
+module Capture
+-- Refused with NAME_CAPTURE. It is accepted when the `a` bound by `fun` is called `b`.
+theorem g (a : Bool) : Pi (b : Bool) -> Path Bool a a := let y := a in fun (a : Bool) => <i> y

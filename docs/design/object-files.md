@@ -1,6 +1,6 @@
 # Object Files: Reusing the Work Done on a Module
 
-**Status:** being built. The owner made the [decisions](#decisions) at the end of this document on 2026-12-27. The rest is a proposal, including the names of files and commands. [Order of work](#order-of-work) says what is done.
+**Status:** in use by the Bazel build. The agent server and extraction do not read the files yet. The owner made the [decisions](#decisions) at the end of this document on 2026-12-27. [Order of work](#order-of-work) says what is done.
 
 Feijoa will write what it learns about each module to files. A later build then repeats a step only when something that the step reads has changed. No proof is skipped: a source is accepted only after the matcher and the kernel have checked every declaration in it, proofs included.
 

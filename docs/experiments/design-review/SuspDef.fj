@@ -1,0 +1,21 @@
+module SuspDef
+import Foundations.Prelude
+
+def Sus.{u} (A : U u) : U u := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)
+def nth.{u} {A : U u} : Sus.{u} A := inlP tt
+def sth.{u} {A : U u} : Sus.{u} A := inrP tt
+def mer.{u} {A : U u} (a : A) : Path (Sus.{u} A) (@nth.{u} A) (@sth.{u} A) := <i> glueP a i
+
+def susRec.{u, v} {A : U u} (C : Sus.{u} A -> U v) (n : C (@nth.{u} A)) (s : C (@sth.{u} A))
+  (m : Pi (a : A) -> PathP (i. C ((@mer.{u} A a) @ i)) n s) (x : Sus.{u} A) : C x :=
+  pushoutRec (z. C z) (_. n) (_. s) (a i. (m a) @ i) x
+
+theorem recN.{u, v} {A : U u} (C : Sus.{u} A -> U v) (n : C (@nth.{u} A)) (s : C (@sth.{u} A))
+  (m : Pi (a : A) -> PathP (i. C ((@mer.{u} A a) @ i)) n s) :
+  Path (C (@nth.{u} A)) (susRec.{u, v} C n s m (@nth.{u} A)) n := <i> n
+theorem recS.{u, v} {A : U u} (C : Sus.{u} A -> U v) (n : C (@nth.{u} A)) (s : C (@sth.{u} A))
+  (m : Pi (a : A) -> PathP (i. C ((@mer.{u} A a) @ i)) n s) :
+  Path (C (@sth.{u} A)) (susRec.{u, v} C n s m (@sth.{u} A)) s := <i> s
+theorem recM.{u, v} {A : U u} (C : Sus.{u} A -> U v) (n : C (@nth.{u} A)) (s : C (@sth.{u} A))
+  (m : Pi (a : A) -> PathP (i. C ((@mer.{u} A a) @ i)) n s) (a : A) :
+  Path (PathP (i. C ((@mer.{u} A a) @ i)) n s) (<i> susRec.{u, v} C n s m ((@mer.{u} A a) @ i)) (m a) := <j> m a
