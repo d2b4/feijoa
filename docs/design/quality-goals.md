@@ -127,7 +127,7 @@ No document sets a target, and the vision leaves proofs about running time open.
 
 Two facts matter to a user:
 
-- **Library `Nat` arithmetic is binary where the extractor recognizes it** (#568). Addition, multiplication, subtraction, minimum and comparison take time that depends on the number of digits, not on the value. Other recursions, such as division and powers, take time in proportion to the value ([which ones](extraction.md#folds-over-nat-568)). `tests/extraction.sh` runs four such programs on large numbers in 4 GB of address space.
+- **Library `Nat` arithmetic is binary where the extractor recognizes it** (#568). Addition, multiplication, subtraction, minimum and comparison take time that depends on the number of digits, not on the value. Other recursions, such as division and powers, take time in proportion to the value ([which ones](extraction.md#folds-over-nat-568)). `tests/extraction.sh` runs four programs over the library's `Nat` on large numbers in 4 GB of address space.
 - **`leanc` does not optimize unless told to.** Adding `-O3` made the longer programs 6 to 16 times faster. The [recipe](../testing.md#3-standalone-compilation--native-verification-recipe) now says so.
 
 ## Engineering
