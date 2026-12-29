@@ -436,7 +436,25 @@ A complete typechecker for Lean 4 written in Lean, with a proof of correctness f
 
 Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM 72(1), pp. 1–74, 2025. [doi:10.1145/3706056](https://doi.org/10.1145/3706056) · [GitHub](https://github.com/MetaRocq/metarocq)
 
-A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq.
+A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`).
+
+### Agda compiler
+
+The Agda team. The compiler of Agda 2.8.0, `Agda.Compiler`, with `Agda.TypeChecking.Conversion`. [Hackage](https://hackage.haskell.org/package/Agda-2.8.0)
+
+The compiler and the conversion checker call the same evaluator, `Agda.TypeChecking.Reduce` ([ADR-30](decisions/adr-30-one-evaluator.md)). Read: the imports of these modules, their calls to the evaluator, and how the backends refuse `--cubical`. Stored copy: `sha256:86841907e78a5aafcf57b09edb7d50036f7de1b2217c8b58e2c57d6004969ba0`.
+
+### Lean 4 compiler
+
+The Lean developers. The compiler of Lean 4.36.0, `Lean.Compiler.LCNF`, with `Lean.Environment`. [Source](https://github.com/leanprover/lean4/tree/v4.36.0/src/Lean/Compiler/LCNF)
+
+The compiler evaluates types with the elaborator's `Meta.whnf`, and the kernel has its own evaluator ([ADR-30](decisions/adr-30-one-evaluator.md)). Read: the calls to an evaluator in `ToLCNF.lean` and `Types.lean`, and the comments on the kernel's interface in `Environment.lean`. Stored copies: `sha256:361561e3430c1cff09ea14b089ec2bf6007c29ea0c1d3fc247d12c8853f4a96e`, `sha256:66faec7a6974d2ab29b302a06ceed44d5af1c40f009ac700a088eec6c1f8d0ae` and `sha256:e7b97a029388b84c3f69c58e8df9e30064415e34a863781e1843e8c6c15e0e8f`.
+
+### Rocq extraction
+
+The Rocq development team. The extraction plugin of Rocq 9.1.1, `plugins/extraction/extraction.ml`, with `pretyping/reductionops.ml` and `kernel/conversion.ml`. [Source pages](https://ocaml.org/p/rocq-runtime/9.1.1/doc/index.html)
+
+Extraction evaluates types with `Reductionops`, the elaborator's evaluator, and the kernel has its own, `CClosure` ([ADR-30](decisions/adr-30-one-evaluator.md)). Read: the imports of the three files and their calls to an evaluator. Stored copies: `sha256:372fdc479de4459ffb20f3445f03781a7f4e98dc580735a76ed25e32412fcc19`, `sha256:f5ee7a3e886aed3f6480fbaacd96fcca27b5ad8e86d2883d28f647289deb1a07` and `sha256:8070a57fe05096e9ca306d0710ac74d8829d6c3af20b800c1246deb5810067ef`.
 
 ### McTT
 
