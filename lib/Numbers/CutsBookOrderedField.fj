@@ -3,7 +3,7 @@
 --
 -- The Dedekind cuts form an ordered Archimedean field in the HoTT Book's sense (Theorem 11.2.8,
 -- p. 381): `IsBookOrderedField` of `Numbers.BookOrderedField` at `Cut`, with a rational strictly
--- between any two cuts one below the other. Archimedean is `IsCofArchimedean` of
+-- between any two cuts `x < y`. Archimedean is `IsCofArchimedean` of
 -- `Numbers.ConstructiveReals`, through the embedding `cof_of_Q` of the rationals that every such
 -- field has; `Numbers.CutsConstructiveReals` proves it (`iscofarchimedean_cut`).
 --

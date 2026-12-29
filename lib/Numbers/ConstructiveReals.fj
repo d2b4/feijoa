@@ -5,7 +5,7 @@
 -- every Cauchy approximation has a limit, with no decidable trichotomy. Two elements are
 -- `e`-close when each is below the other plus `e`; at a positive rational this is the closeness
 -- `closeness_cof` of a premetric space (`Numbers.Premetric`). A field is Archimedean when a
--- rational lies strictly between any two elements one below the other, and an Archimedean field is
+-- rational lies strictly between any two elements `x < y`, and an Archimedean field is
 -- a premetric space. So a Cauchy approximation has at most one limit, and being the constructive
 -- reals is a property. The rationals are Archimedean, and there the closeness is
 -- `Numbers.PremetricQ`'s. The notions are the HoTT Book's (sections 11.2 and 11.3.4).
