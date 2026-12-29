@@ -382,6 +382,64 @@ example :
     IRExpr.eval listFoldOrderIR () :=
   rfl
 
+/-! ### Specialization of folds over `Nat` (issue #568)
+
+`optNat` by shape, with a twin beside each shape that must stay a fold. `eval_optNat` proves that the value
+never changes, so these check only which expressions it produces. -/
+
+private abbrev NN : IRTy := .arr .nat .nat
+
+-- `add`: the step `succ ih` becomes a sum. The step `succ k`, on the counter, does not.
+#guard (IRExpr.natFold (Γ := [.nat]) (.var .here) (.succ (.var .here)) (.nLit 5)).optNat =
+  .natOp .add (.nLit 5) (.var .here)
+#guard (IRExpr.natFold (Γ := [.nat]) (.var .here) (.succ (.var (.there .here))) (.nLit 5)).optNat =
+  .natFold (.var .here) (.succ (.var (.there .here))) (.nLit 5)
+
+-- `mul`: a sum in the step becomes a product, through the function `add` applied to both arguments, and
+-- on either side of the sum. A summand that uses the counter does not.
+#guard (IRExpr.natFold (Γ := [.nat]) (.nLit 0)
+    (.app (.app (.lam (.lam (.natFold (.var .here) (.succ (.var .here)) (.var (.there .here)))))
+      (.var (.there (.there .here)))) (.var .here)) (.nLit 5)).optNat =
+  .natOp .mul (.nLit 5) (.var .here)
+#guard (IRExpr.natFold (Γ := [.nat]) (.nLit 2)
+    (.natOp .add (.var .here) (.var (.there (.there .here)))) (.nLit 5)).optNat =
+  .natOp .add (.natOp .mul (.nLit 5) (.var .here)) (.nLit 2)
+#guard (IRExpr.natFold (Γ := [.nat]) (.nLit 0)
+    (.natOp .add (.var (.there .here)) (.var .here)) (.nLit 5)).optNat =
+  .natFold (.nLit 0) (.natOp .add (.var (.there .here)) (.var .here)) (.nLit 5)
+
+/-- `fun a b => match a, b with | 0, _ => 0 | succ k, 0 => u | succ k, succ j => t`, where `u` may use the
+    counter `k`, and `t` also the recursive result, which is a function of `j`. -/
+private def twoNats (u : IRExpr [.nat, NN, .nat, .nat] .nat)
+    (t : IRExpr [.nat, .nat, NN, .nat, .nat] .nat) : IRExpr [] (.arr .nat NN) :=
+  .lam (.natFold (.lam (.nLit 0)) (.lam (.natCase u t (.var .here))) (.var .here))
+
+-- `sub`: the numbers are counted down together, so no fold is left, and the result is right on both sides.
+private def subIR := (twoNats (.succ (.var (.there (.there .here))))
+  (.app (.var (.there (.there .here))) (.var .here))).optNat
+#guard !(emitIRExprAST subIR).contains "Fold"
+#guard [(7, 3), (3, 7), (5, 5), (0, 2), (2, 0)].map (fun (a, b) => subIR.eval () a b) = [4, 0, 0, 0, 2]
+
+-- `nat_min`: the step does more than recurse, so it stays a recursion, and runs from the top down.
+private def minIR := (twoNats (.nLit 0)
+  (.succ (.app (.var (.there (.there .here))) (.var .here)))).optNat
+#guard (emitIRExprAST minIR).contains "IRExpr.natFoldFun"
+#guard [(7, 3), (3, 7), (5, 5), (0, 2), (2, 0)].map (fun (a, b) => minIR.eval () a b) = [3, 3, 5, 0, 0]
+
+-- A step that is not a `lam` may compute something before it returns its function, so it stays as it is.
+#guard (IRExpr.natFold (Γ := []) (A := NN) (.lam (.var .here)) (.var .here) (.nLit 5)).optNat =
+  .natFold (.lam (.var .here)) (.var .here) (.nLit 5)
+
+-- The two new forms print as terms that `eval` agrees with by `rfl`, as `--verify` needs.
+#guard emitIRExpr 0 .nil minIR = emitIRExprSpec 0 .nil minIR
+#guard emitIRExprAST minIR = emitIRExprASTSpec minIR
+example :
+    (fun (a : Nat) => Feijoa.Extract.natFoldFunHost (fun (b : Nat) => b)
+      (fun (_ : Nat) (ih : Nat → Nat) (b : Nat) => Nat.sub (ih b) (1 : Nat)) a) =
+    IRExpr.eval (IRExpr.lam (Γ := []) (.natFoldFun (.lam (.var .here))
+      (.natOp .sub (.app (.var (.there .here)) (.var .here)) (.nLit 1)) (.var .here))) () :=
+  rfl
+
 /-! ### Structural equality and the evaluator (issue #124, row 2)
 
 The evaluator compares the annotations of `unglue` and `glueTm` with `{Ty,Tm}.beqFast`. Each positive guard has a negative twin that differs in one field the

@@ -127,7 +127,7 @@ No document sets a target, and the vision leaves proofs about running time open.
 
 Two facts matter to a user:
 
-- **Library `Nat` arithmetic takes time proportional to the value**, not to its number of digits, because addition is a loop of successors. Evaluating `add 100000000 1` takes 0.5 s in an optimized build. The checker has a fast path for literals; extracted code does not.
+- **Library `Nat` arithmetic is binary where the extractor recognizes it** (#568). Addition, multiplication, subtraction and comparison take time in proportion to the number of digits or better. Other recursions, such as division and minimum, take time in proportion to the value ([which ones](extraction.md#folds-over-nat-568)). `tests/extraction.sh` runs four such programs on large numbers in 4 GB of address space.
 - **`leanc` does not optimize unless told to.** Adding `-O3` made the longer programs 6 to 16 times faster. The [recipe](../testing.md#3-standalone-compilation--native-verification-recipe) now says so.
 
 ## Engineering
@@ -156,7 +156,7 @@ None of these is decided. They are ordered by how much of the gap each closes fo
 
 1. **Record the library's allocation count and fail when it rises by more than a set percentage.** The count repeats exactly for one build, whatever the machine's load, and a margin would absorb a compiler change. The library already exercises the surface language, `ring` and `linarith`. This one check would cover most of the unguarded cost.
 2. **Add ladders for `ring` and for structure width.** Both can be written with the existing generator. Decide first whether the present growth is acceptable, because a ladder would lock it in.
-3. **Say what speed extracted programs should have.** "No promise" is a valid answer and would settle the row. If there is a promise, begin with `Nat` arithmetic and the compiler flag.
+3. **Say what speed extracted programs should have.** "No promise" is a valid answer and would settle the row. If there is a promise, begin with the recursions over `Nat` that are still unary and the compiler flag.
 4. **Set a time goal for an agent's edit on a library file.** Without one, 100 ms is neither good nor bad.
 5. **Require the `verify` check on GitHub,** if the runner's own rule is not considered enough.
 

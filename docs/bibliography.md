@@ -186,6 +186,12 @@ Auke B. Booij. *Extensional Constructive Real Analysis via Locators.* Mathematic
 
 A locator for a real number `x` chooses, for rationals `q < r`, one of `q < x` and `x < r`. A cut only says that one of them holds, so it gives no digits (§1, Definition 3.1.1). From a locator the proof of Theorem 3.9.5 computes a signed-digit representation, and [Digits.fj](../examples/surface/Digits.fj) follows it to print √2. We read §1, §3.1 and §3.9 of the arXiv version (v5). Stored copy: `sha256:eba767a4e7a6d86ee67c2d082746187665e4f8c1b9dc6b1ff14af353da6b66ff`.
 
+### Krebbers and Spitters 2013
+
+Robbert Krebbers and Bas Spitters. *Type Classes for Efficient Exact Real Arithmetic in Coq.* Logical Methods in Computer Science 9(1:01), pp. 1–27, 2013. [doi:10.2168/LMCS-9(1:01)2013](https://doi.org/10.2168/LMCS-9%281:01%292013) · [arXiv:1106.3448](https://arxiv.org/abs/1106.3448)
+
+Exact real numbers in Coq over an interface for the rationals underneath, whose fast implementations made the basic operations 100 times faster than an earlier library's. A comparison for the [arithmetic of extracted programs](design/extraction.md#folds-over-nat-568). Read: the abstract.
+
 ### Kovács 2022
 
 András Kovács. *Generalized Universe Hierarchies and First-Class Universe Levels.* CSL 2022, LIPIcs 216, 28:1–28:17, 2022. [doi:10.4230/LIPIcs.CSL.2022.28](https://doi.org/10.4230/LIPIcs.CSL.2022.28) · [arXiv:2103.00223](https://arxiv.org/abs/2103.00223)
@@ -461,6 +467,30 @@ The compiler evaluates types with the elaborator's evaluator (`Meta.whnfD` and `
 The Rocq development team. The extraction plugin of Rocq 9.1.1, `plugins/extraction/extraction.ml`, with `pretyping/reductionops.ml` and `kernel/conversion.ml`. [Source pages](https://ocaml.org/p/rocq-runtime/9.1.1/doc/index.html)
 
 Extraction evaluates types with `Reductionops`, the elaborator's evaluator, and the kernel has its own, `CClosure` ([ADR-30](decisions/adr-30-one-evaluator.md)). Read: the imports of the three files and their calls to an evaluator. Stored copies: `sha256:372fdc479de4459ffb20f3445f03781a7f4e98dc580735a76ed25e32412fcc19`, `sha256:f5ee7a3e886aed3f6480fbaacd96fcca27b5ad8e86d2883d28f647289deb1a07` and `sha256:8070a57fe05096e9ca306d0710ac74d8829d6c3af20b800c1246deb5810067ef`.
+
+### Rocq extraction of nat
+
+The Rocq development team. `ExtrOcamlNatInt.v` of the Rocq standard library. [Source](https://github.com/rocq-prover/stdlib/blob/master/theories/extraction/ExtrOcamlNatInt.v)
+
+Maps `nat` to OCaml's `int`, with uncertified replacements for named functions, and says that the mapping alone does not change the complexity of a function: the first of the ways that Feijoa's [folds over `Nat`](design/extraction.md#folds-over-nat-568) are compared with. Read: the file, on the `master` branch on 2026-12-29.
+
+### Lean 4 natural numbers
+
+The Lean developers. The type `Nat` of Lean 4.36.0, in `Init/Prelude.lean`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Init/Prelude.lean)
+
+The kernel and the compiler treat `Nat` specially and use binary numbers for it, and an attribute on each arithmetic function names the C function that replaces it ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the comment on `Nat` and the attributes on its functions.
+
+### Agda built-in naturals
+
+The Agda team. *Built-ins,* in the Agda user manual. [Source](https://github.com/agda/agda/blob/master/doc/user-manual/language/built-ins.lagda.rst)
+
+A pragma binds a user's definition to a primitive such as `NATPLUS`, and the primitive computes on closed terms ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the section on natural numbers, on the `master` branch on 2026-12-29.
+
+### Idris 2 naturals
+
+The Idris developers. *Builtins,* in the Idris 2 documentation, and `Compiler/Opts/Constructor.idr` of the compiler. [Documentation source](https://github.com/idris-lang/Idris2/blob/main/docs/source/reference/builtins.rst) · [Compiler source](https://github.com/idris-lang/Idris2/blob/main/src/Compiler/Opts/Constructor.idr)
+
+Types of the shape of the natural numbers become integers, conversions are recognized by the shape of their definition, and five arithmetic functions are replaced by name ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the documentation page and the list `natHack`, on the `main` branch on 2026-12-29.
 
 ### McTT
 

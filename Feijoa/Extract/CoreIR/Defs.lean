@@ -19,6 +19,17 @@ def EnvIR.get {Γ : List IRTy} {A : IRTy} : IRMem Γ A → EnvIR Γ → A.denote
   | .here, (a, _) => a
   | .there m, (_, ρ) => EnvIR.get m ρ
 
+/-- The operations that compiled Lean runs on big integers in binary, instead of counting. -/
+inductive NatOp where
+  | add | sub | mul
+  deriving DecidableEq, Repr
+
+/-- What each operation computes. `sub` stops at zero. -/
+def NatOp.eval : NatOp → Nat → Nat → Nat
+  | .add => Nat.add
+  | .sub => Nat.sub
+  | .mul => Nat.mul
+
 /-- Intrinsically typed `CoreIR` expressions for Fragments `F1`–`F4`. -/
 inductive IRExpr : List IRTy → IRTy → Type where
   | var {Γ : List IRTy} {A : IRTy} : IRMem Γ A → IRExpr Γ A
@@ -26,12 +37,17 @@ inductive IRExpr : List IRTy → IRTy → Type where
   | bLit {Γ : List IRTy} : Bool → IRExpr Γ .bool
   | nLit {Γ : List IRTy} : Nat → IRExpr Γ .nat
   | succ {Γ : List IRTy} : IRExpr Γ .nat → IRExpr Γ .nat
+  | natOp {Γ : List IRTy} : NatOp → IRExpr Γ .nat → IRExpr Γ .nat → IRExpr Γ .nat
   | ite {Γ : List IRTy} {A : IRTy} :
       IRExpr Γ .bool → IRExpr Γ A → IRExpr Γ A → IRExpr Γ A
   | natCase {Γ : List IRTy} {A : IRTy} :
       IRExpr Γ A → IRExpr (.nat :: Γ) A → IRExpr Γ .nat → IRExpr Γ A
   | natFold {Γ : List IRTy} {A : IRTy} :
       IRExpr Γ A → IRExpr (A :: .nat :: Γ) A → IRExpr Γ .nat → IRExpr Γ A
+  /-- A `natFold` to functions whose step is a `lam`. The body has the argument, the recursive result and
+      the counter. -/
+  | natFoldFun {Γ : List IRTy} {A B : IRTy} :
+      IRExpr Γ (.arr A B) → IRExpr (A :: .arr A B :: .nat :: Γ) B → IRExpr Γ .nat → IRExpr Γ (.arr A B)
   | pair {Γ : List IRTy} {A B : IRTy} :
       IRExpr Γ A → IRExpr Γ B → IRExpr Γ (.pair A B)
   | fst {Γ : List IRTy} {A B : IRTy} :
@@ -66,9 +82,12 @@ def IRExpr.eval {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → EnvIR Γ → A.den
   | .bLit b, _ => b
   | .nLit n, _ => n
   | .succ e, ρ => Nat.succ (e.eval ρ)
+  | .natOp o a b, ρ => o.eval (a.eval ρ) (b.eval ρ)
   | .ite c t e, ρ => if c.eval ρ then t.eval ρ else e.eval ρ
   | .natCase z s n, ρ => Nat.casesOn (n.eval ρ) (z.eval ρ) (fun k => s.eval (k, ρ))
   | .natFold z s n, ρ => natFoldHost (z.eval ρ) (fun k ih => s.eval (ih, k, ρ)) (n.eval ρ)
+  | .natFoldFun z s n, ρ =>
+      natFoldFunHost (z.eval ρ) (fun k ih a => s.eval (a, ih, k, ρ)) (n.eval ρ)
   | .pair a b, ρ => (a.eval ρ, b.eval ρ)
   | .fst p, ρ => (p.eval ρ).1
   | .snd p, ρ => (p.eval ρ).2
@@ -99,9 +118,12 @@ def IRExpr.rename {Δ Γ : List IRTy} {A : IRTy} (r : IRRen Δ Γ) : IRExpr Γ A
   | .bLit b => .bLit b
   | .nLit n => .nLit n
   | .succ e => .succ (e.rename r)
+  | .natOp o a b => .natOp o (a.rename r) (b.rename r)
   | .ite c t e => .ite (c.rename r) (t.rename r) (e.rename r)
   | .natCase z s n => .natCase (z.rename r) (s.rename r.lift) (n.rename r)
   | .natFold z s n => .natFold (z.rename r) (s.rename (IRRen.lift (IRRen.lift r))) (n.rename r)
+  | .natFoldFun z s n =>
+      .natFoldFun (z.rename r) (s.rename (IRRen.lift (IRRen.lift (IRRen.lift r)))) (n.rename r)
   | .pair a b => .pair (a.rename r) (b.rename r)
   | .fst p => .fst (p.rename r)
   | .snd p => .snd (p.rename r)
@@ -160,6 +182,9 @@ def IRExpr.prename {Δ Γ : List IRTy} {A : IRTy} (r : IRPRen Δ Γ) : IRExpr Γ
   | .bLit b => some (.bLit b)
   | .nLit n => some (.nLit n)
   | .succ e => optMap .succ (e.prename r)
+  | .natOp o a b =>
+      optBind (a.prename r) fun a' =>
+      optMap (IRExpr.natOp o a') (b.prename r)
   | .ite c t e =>
       optBind (c.prename r) fun c' =>
       optBind (t.prename r) fun t' =>
@@ -172,6 +197,10 @@ def IRExpr.prename {Δ Γ : List IRTy} {A : IRTy} (r : IRPRen Δ Γ) : IRExpr Γ
       optBind (z.prename r) fun z' =>
       optBind (s.prename (IRPRen.lift (IRPRen.lift r))) fun s' =>
       optMap (IRExpr.natFold z' s') (n.prename r)
+  | .natFoldFun z s n =>
+      optBind (z.prename r) fun z' =>
+      optBind (s.prename (IRPRen.lift (IRPRen.lift (IRPRen.lift r)))) fun s' =>
+      optMap (IRExpr.natFoldFun z' s') (n.prename r)
   | .pair a b =>
       optBind (a.prename r) fun a' =>
       optMap (IRExpr.pair a') (b.prename r)
@@ -212,6 +241,7 @@ def IRExpr.optCase {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
   | .bLit b => .bLit b
   | .nLit n => .nLit n
   | .succ e => .succ e.optCase
+  | .natOp o a b => .natOp o a.optCase b.optCase
   | .ite c t e => .ite c.optCase t.optCase e.optCase
   | .natCase z s n => .natCase z.optCase s.optCase n.optCase
   | .natFold z s n =>
@@ -221,6 +251,7 @@ def IRExpr.optCase {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
       match s'.prename IRPRen.drop0 with
       | some s'' => .natCase z' s'' n'
       | none => .natFold z' s' n'
+  | .natFoldFun z s n => .natFoldFun z.optCase s.optCase n.optCase
   | .pair a b => .pair a.optCase b.optCase
   | .fst p => .fst p.optCase
   | .snd p => .snd p.optCase
@@ -241,5 +272,159 @@ def IRExpr.optCase {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
   | .app f u => .app f.optCase u.optCase
   | .letIn e body => .letIn e.optCase body.optCase
 
+/-! ## 7. Verified Specialization of Folds over `Nat` (`optNat`)
+
+Feijoa's `Nat` has only `zero` and `succ`, so a library adds, multiplies and compares numbers by
+counting, and a function of two numbers often recurses on the first with a function of the second as its
+value. `optNat` makes two changes that `optCase` does not:
+
+- Three shapes of counting become one operation on Lean's `Nat`, which is binary at run time
+  (`foldNat`, `descend?`).
+- Any other fold to functions whose step is a `lam` runs from `n` down (`natFoldFunHost`).
+
+It looks at the shape of a recursion and not at names, so it works for any definition of these shapes. -/
+
+/-- Partial renaming that drops binders `0` and `1`, failing iff one of them is used. -/
+def IRPRen.drop01 {Γ : List IRTy} {X Y : IRTy} : IRPRen Γ (X :: Y :: Γ)
+  | _, .here => none
+  | _, .there .here => none
+  | _, .there (.there m) => some m
+
+/-- `n * a + z`, without the sum when `z` is the literal `0`. -/
+def IRExpr.mulAdd {Γ : List IRTy} (n a z : IRExpr Γ .nat) : IRExpr Γ .nat :=
+  match z with
+  | .nLit 0 => .natOp .mul n a
+  | z => .natOp .add (.natOp .mul n a) z
+
+/-- A fold to `Nat`, when it adds.
+    - The step `succ ih` counts up from `z`, so the fold is `n + z`.
+    - The step `a + ih` or `ih + a`, for an `a` that uses neither `ih` nor the counter, adds `a` each
+      time, so the fold is `n * a + z`. -/
+def IRExpr.foldNat {Γ : List IRTy} (z : IRExpr Γ .nat) (s : IRExpr (.nat :: .nat :: Γ) .nat)
+    (n : IRExpr Γ .nat) : IRExpr Γ .nat :=
+  match s with
+  | .succ (.var .here) => .natOp .add n z
+  | .natOp .add a (.var .here) =>
+      match a.prename IRPRen.drop01 with
+      | some a' => mulAdd n a' z
+      | none => .natFold z s n
+  | .natOp .add (.var .here) a =>
+      match a.prename IRPRen.drop01 with
+      | some a' => mulAdd n a' z
+      | none => .natFold z s n
+  | s => .natFold z s n
+
+/-- The body of a `lam`. -/
+def IRExpr.lamBody? {Γ : List IRTy} {A B : IRTy} : IRExpr Γ (.arr A B) → Option (IRExpr (A :: Γ) B)
+  | .lam body => some body
+  | _ => none
+
+/-- The two branches and the scrutinee of a `natCase`. -/
+def IRExpr.natCaseParts? {Γ : List IRTy} {A : IRTy} :
+    IRExpr Γ A → Option (IRExpr Γ A × IRExpr (.nat :: Γ) A × IRExpr Γ .nat)
+  | .natCase z s n => some (z, s, n)
+  | _ => none
+
+/-- A fold to `Nat → B`, when it counts its scrutinee `n` and its argument `b` down together, one from
+    each at every step: `fun b => match b with | zero => u k | succ b' => ih b'`. The fold is `z` at
+    `b - n` when `n ≤ b`, and `u` at `n - b - 1` otherwise. `s` is the body of the step. -/
+def IRExpr.descend? {Γ : List IRTy} {B : IRTy} (z : IRExpr Γ (.arr .nat B))
+    (s : IRExpr (.nat :: .arr .nat B :: .nat :: Γ) B) (n : IRExpr Γ .nat) :
+    Option (IRExpr Γ (.arr .nat B)) :=
+  match s.natCaseParts? with
+  | none => none
+  | some (u, t, m) =>
+      if t = .app (.var (.there (.there .here))) (.var .here) ∧ m = .var .here then
+        match u.prename IRPRen.drop01 with
+        | none => none
+        | some u' =>
+            some (.letIn n (.letIn z.weaken1 (.lam (.natCase
+              (.app (.var (.there .here)) (.natOp .sub (.var .here) (.var (.there (.there .here)))))
+              (u'.rename (IRRen.lift (fun m => .there (.there (.there m)))))
+              (.natOp .sub (.var (.there (.there .here))) (.var .here))))))
+      else none
+
+/-- A fold to functions whose step is a `lam` with body `s`. -/
+def IRExpr.foldFun {Γ : List IRTy} {B : IRTy} : {A : IRTy} → IRExpr Γ (.arr A B) →
+    IRExpr (A :: .arr A B :: .nat :: Γ) B → IRExpr Γ .nat → IRExpr Γ (.arr A B)
+  | .nat, z, s, n =>
+      match descend? z s n with
+      | some e => e
+      | none => .natFoldFun z s n
+  | _, z, s, n => .natFoldFun z s n
+
+/-- `natFold`, or a faster expression that computes the same. -/
+def IRExpr.foldOpt {Γ : List IRTy} : {A : IRTy} →
+    IRExpr Γ A → IRExpr (A :: .nat :: Γ) A → IRExpr Γ .nat → IRExpr Γ A
+  | .nat, z, s, n => foldNat z s n
+  | .arr _ _, z, s, n =>
+      match s.lamBody? with
+      | some body => foldFun z body n
+      | none => .natFold z s n
+  | _, z, s, n => .natFold z s n
+
+/-- The function that applies one operation to its two arguments. A library's `add` becomes
+    `natOpFun .add` once its fold is gone. -/
+def IRExpr.natOpFun {Γ : List IRTy} (o : NatOp) : IRExpr Γ (.arr .nat (.arr .nat .nat)) :=
+  .lam (.lam (.natOp o (.var (.there .here)) (.var .here)))
+
+/-- The operation that a function applies, if it is a `natOpFun`. -/
+def IRExpr.natOpFun? {Γ : List IRTy} (f : IRExpr Γ (.arr .nat (.arr .nat .nat))) : Option NatOp :=
+  if f = natOpFun .add then some .add
+  else if f = natOpFun .mul then some .mul
+  else if f = natOpFun .sub then some .sub
+  else none
+
+/-- `app f b` for an `f` from `Nat` to `Nat`, or the operation itself when `f` is a `natOpFun` with its
+    first argument. -/
+def IRExpr.appNat {Γ : List IRTy} (f : IRExpr Γ (.arr .nat .nat)) (b : IRExpr Γ .nat) :
+    IRExpr Γ .nat :=
+  match f with
+  | @IRExpr.app _ .nat _ g a =>
+      match g.natOpFun? with
+      | some o => .natOp o a b
+      | none => .app (.app g a) b
+  | f => .app f b
+
+/-- `app`, or the operation that computes the same. -/
+def IRExpr.appOpt {Γ : List IRTy} : {A B : IRTy} → IRExpr Γ (.arr A B) → IRExpr Γ A → IRExpr Γ B
+  | .nat, .nat, f, b => appNat f b
+  | _, _, f, b => .app f b
+
+/-- `sumCase u v s`, or `s` when the branches only put it together again. Erasing the proofs of a
+    decision leaves a `Sum Unit Unit`, and a recursion that passes the decision on rebuilds it at every
+    step (`nat_dec_paths` in `lib/`). Without that, its recursive call is one that `descend?` reads. -/
+def IRExpr.sumCaseOpt {Γ : List IRTy} : {A B C : IRTy} →
+    IRExpr (A :: Γ) C → IRExpr (B :: Γ) C → IRExpr Γ (.sum A B) → IRExpr Γ C
+  | .unit, .unit, .sum .unit .unit, u, v, s =>
+      if u = .inl .unitLit ∧ v = .inr .unitLit then s else .sumCase u v s
+  | _, _, _, u, v, s => .sumCase u v s
+
+/-- Specialize the folds over `Nat`, from the inside out, so that a product is found once the sum in its
+    step has been. -/
+def IRExpr.optNat {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
+  | .var m => .var m
+  | .unitLit => .unitLit
+  | .bLit b => .bLit b
+  | .nLit n => .nLit n
+  | .succ e => .succ e.optNat
+  | .natOp o a b => .natOp o a.optNat b.optNat
+  | .ite c t e => .ite c.optNat t.optNat e.optNat
+  | .natCase z s n => .natCase z.optNat s.optNat n.optNat
+  | .natFold z s n => foldOpt z.optNat s.optNat n.optNat
+  | .natFoldFun z s n => .natFoldFun z.optNat s.optNat n.optNat
+  | .pair a b => .pair a.optNat b.optNat
+  | .fst p => .fst p.optNat
+  | .snd p => .snd p.optNat
+  | .inl a => .inl a.optNat
+  | .inr b => .inr b.optNat
+  | .sumCase u v s => sumCaseOpt u.optNat v.optNat s.optNat
+  | .nil => .nil
+  | .cons h t => .cons h.optNat t.optNat
+  | .listCase z c xs => .listCase z.optNat c.optNat xs.optNat
+  | .listFold z c xs => .listFold z.optNat c.optNat xs.optNat
+  | .lam body => .lam body.optNat
+  | .app f u => appOpt f.optNat u.optNat
+  | .letIn e body => .letIn e.optNat body.optNat
 
 end Feijoa.Extract
