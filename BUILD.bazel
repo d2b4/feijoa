@@ -76,10 +76,10 @@ lean_binary(
     support_interpreter = True,
 )
 
-# Runs `feijoa check` for the fj_module targets of //lib and //examples.
+# Runs `feijoa join` for the fj_module targets of //lib and //examples.
 lean_binary(
-    name = "fj-check",
-    main = ":FjCheck",
+    name = "fj-join",
+    main = ":FjJoin",
 )
 
 # Compares `check --goals` with `check` on them, a module at a time.
@@ -170,7 +170,7 @@ env_audit_gate(
     modules = AUDITED,
     not_audited = [
         "feijoa-audit",
-        "fj-check",
+        "fj-join",
         "fj-goals",
         "wind_pos3",
     ],

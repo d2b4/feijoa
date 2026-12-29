@@ -6,9 +6,12 @@ load("//bazel/lean:toolchain.bzl", "LEAN_TOOLCHAIN")
 FjInfo = provider(
     doc = "A `.fj` module with everything it imports.",
     fields = {
+        "checked": "The checked interfaces of the module and of everything it imports.",
+        "checks": "For each of the same modules, a struct of its checked interface and its check record.",
         "cores": "The core files of the module and of everything it imports.",
         "interfaces": "The interface files of the same modules.",
-        "report": "The declarations that its check accepted, with their assumptions.",
+        "records": "The check records of the same modules.",
+        "report": "The declarations of the same modules, with their assumptions. It exists only if all of them passed.",
         "roots": "The `--root` directories where `feijoa` finds these modules.",
         "src": "The module's own file.",
         "srcs": "The files of the module and of everything it imports.",
@@ -34,6 +37,9 @@ def _root_args(ctx, roots):
     args = ctx.actions.args()
     args.add_all(roots, before_each = "--root")
     return args
+
+def _check_args(check):
+    return ["--module", check.checked.path, check.record.path]
 
 def _fj_module_impl(ctx):
     deps = [d[FjInfo] for d in ctx.attr.deps]
@@ -63,22 +69,44 @@ def _fj_module_impl(ctx):
         progress_message = "Elaborating " + module,
     )
 
-    # A full check: the matcher and the kernel run on the module and on everything it imports.
-    cores = depset([core], transitive = [d.cores for d in deps])
-    core_args = ctx.actions.args()
-    core_args.add_all(cores, before_each = "--core")
+    # The matcher and the kernel run on this module, and take what the checks of its imports wrote as
+    # given. Those checks have to pass before this one can start.
+    checked = ctx.actions.declare_file(module + ".fjk")
+    record = ctx.actions.declare_file(module + ".fjr")
+    imported_checked = depset(transitive = [d.checked for d in deps])
+    args = ctx.actions.args()
+    args.add_all(["check-module", "--core", core])
+    args.add_all(imported_checked, before_each = "--checked")
+    args.add_all(["--write-checked", checked, "--write-record", record, ctx.file.src])
+    ctx.actions.run(
+        executable = ctx.executable._feijoa,
+        arguments = [args],
+        inputs = depset([ctx.file.src, core], transitive = [imported_checked]),
+        outputs = [checked, record],
+        mnemonic = "FeijoaCheck",
+        progress_message = "Checking " + module,
+    )
+
+    # The separate checks of the module and of everything it imports have to fit together.
+    checks = depset(
+        [struct(checked = checked, record = record)],
+        transitive = [d.checks for d in deps],
+    )
+    all_checked = depset([checked], transitive = [imported_checked])
+    records = depset([record], transitive = [d.records for d in deps])
     args = ctx.actions.args()
     args.add_all([ctx.executable._feijoa, report, module])
     args.add_all(ctx.attr.allowed_assumptions, before_each = "--allow")
     args.add("--")
+    args.add_all(checks, map_each = _check_args)
     ctx.actions.run(
-        executable = ctx.executable._check,
-        arguments = [args, _root_args(ctx, roots), core_args, ctx.file.src.path],
-        inputs = depset(transitive = [srcs, cores]),
+        executable = ctx.executable._join,
+        arguments = [args],
+        inputs = depset(transitive = [all_checked, records]),
         outputs = [report],
         tools = [ctx.executable._feijoa],
-        mnemonic = "FeijoaCheck",
-        progress_message = "Checking " + module,
+        mnemonic = "FeijoaJoin",
+        progress_message = "Joining the checks of " + module,
     )
 
     # `check --goals` agrees with the elaboration above. Building the target runs this too, and nothing
@@ -99,8 +127,11 @@ def _fj_module_impl(ctx):
         DefaultInfo(files = depset([report])),
         OutputGroupInfo(_validation = depset([goals])),
         FjInfo(
-            cores = cores,
+            checked = all_checked,
+            checks = checks,
+            cores = depset([core], transitive = [d.cores for d in deps]),
             interfaces = depset([interface], transitive = [imported]),
+            records = records,
             report = report,
             roots = roots,
             src = ctx.file.src,
@@ -111,11 +142,12 @@ def _fj_module_impl(ctx):
 
 fj_module = rule(
     implementation = _fj_module_impl,
-    doc = """Elaborates one `.fj` module with `feijoa elaborate`, and checks it with `feijoa check --core`.
+    doc = """Elaborates one `.fj` module with `feijoa elaborate`, checks it with `feijoa check-module`, and
+joins its check with those of its imports with `feijoa join`.
 
-The target fails to build if the check fails, or if any declaration of the module or of its imports
-rests on an axiom that `allowed_assumptions` does not name. An allowed axiom is not inherited: each
-module that rests on one says so. `fj_modules` declares these targets from the import graph.""",
+The target fails to build if the check of the module or of an import fails, or if any declaration of
+the module or of its imports rests on an axiom that `allowed_assumptions` does not name. An allowed
+axiom is not inherited: each module that rests on one says so. `fj_modules` declares these targets from the import graph.""",
     attrs = {
         "allowed_assumptions": attr.string_list(
             doc = "Full names of axioms, such as Surface.Demo.choice. One that nothing uses is an error.",
@@ -127,9 +159,9 @@ module that rests on one says so. `fj_modules` declares these targets from the i
             mandatory = True,
         ),
         "src": attr.label(allow_single_file = [".fj"], mandatory = True),
-        "_check": attr.label(cfg = "target", default = "//:fj-check", executable = True),
         "_feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
         "_goals": attr.label(cfg = "target", default = "//:fj-goals", executable = True),
+        "_join": attr.label(cfg = "target", default = "//:fj-join", executable = True),
     },
 )
 

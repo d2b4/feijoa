@@ -40,7 +40,7 @@ flowchart TD
 
 `--emit-core` prints the result of step 2. `--goals` stops at the open holes.
 
-**`feijoa elaborate`** does steps 1 and 2 for one module, and writes two files: the module's core, and an *interface file* with what a module that imports it needs. It reads its imports' interface files instead of their sources. **`feijoa check --core`** takes the core from such files instead of doing step 2, and then runs steps 3 to 5 on every module as usual. The design is in [object-files.md](object-files.md).
+**`feijoa elaborate`** does steps 1 and 2 for one module, and writes two files: the module's core, and an *interface file* with what a module that imports it needs. It reads its imports' interface files instead of their sources. **`feijoa check --core`** takes the core from such files instead of doing step 2, and then runs steps 3 to 5 on every module as usual. **`feijoa check-module`** runs them on one module alone, over what the checks of its imports wrote, and **`feijoa join`** tests that such checks fit together. The Bazel build uses these two. The design is in [object-files.md](object-files.md).
 
 **`feijoa extract`** first runs the same check. It rejects an entry that depends on an axiom, normalizes the types, erases paths, and evaluates the cubical operations away. If one is left that depends on run-time data, it fails with `LIVE_CUBICAL_OP`. What remains is `CoreIR`, a small typed language of functions, pairs, sums, naturals and lists. `--run` evaluates it inside the binary. Otherwise `EmitLean` prints a Lean program to compile.
 
