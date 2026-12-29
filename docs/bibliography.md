@@ -478,9 +478,9 @@ A tool that records a reviewer's decision about a Lean statement together with f
 
 ### Ruíz Barradas and Bert 2005
 
-Héctor Ruíz Barradas and Didier Bert. *A Fixpoint Semantics of Event Systems with and without Fairness Assumptions.* Research report RR 1081-L, LSR 21, LSR-IMAG, Grenoble, 2005. [arXiv:cs/0512082](https://arxiv.org/abs/cs/0512082)
+Héctor Ruíz Barradas and Didier Bert. *A Fixpoint Semantics of Event Systems with and without Fairness Assumptions.* Research report RR 1081-I, LSR 21, LSR-IMAG, Grenoble, 2005. [arXiv:cs/0512082](https://arxiv.org/abs/cs/0512082)
 
-Restates UNITY's *leads to* for event systems, with its rules for a basic step, transitivity and disjunction (BRL, TRA and DSJ), and derives a basic step under weak fairness (WF0 and WF1). [`Temporal.LeadsTo`](../lib/Temporal/LeadsTo.fj) and [`Temporal.Fairness`](../lib/Temporal/Fairness.fj) prove the same rules for runs, where a property is a family of types over time. Read: the abstract, §2 and the start of §3. Stored copy: `sha256:4a46a78db0960a408278a572b9c638e09bc43c7db91f562b2413a419c678ca4b`.
+Restates UNITY's *leads to* for event systems, with its rules for a basic step, transitivity and disjunction (BRL, TRA and DSJ), and restates, from an earlier paper by the same authors, conditions that suffice for a basic step under weak fairness (WF0 and WF1). [`Temporal.LeadsTo`](../lib/Temporal/LeadsTo.fj) and [`Temporal.Fairness`](../lib/Temporal/Fairness.fj) prove the same rules for runs, where a property is a family of types over time. Read: the abstract, §2 and the start of §3. Stored copy: `sha256:4a46a78db0960a408278a572b9c638e09bc43c7db91f562b2413a419c678ca4b`.
 
 ### van Glabbeek and Höfner 2019
 

@@ -132,9 +132,11 @@ structure Live (r : Rules) : U 0 where
   live_reviews : r.by_labels = false
 end
 
--- Dependencies point to smaller numbers, so that none goes round in a circle.
+-- No dependencies go round in a circle: each pull request has a rank above the ranks of those that it
+-- depends on. Its own number has nothing to do with it, so an older one may depend on a newer one.
 def Acyclic (c : Setup) : U 0 :=
-  Pi (i j : Nat) -> lt i c.count -> lt j c.count -> c.depends i j = true -> lt j i
+  Sigma (rank : Nat -> Nat) *
+    (Pi (i j : Nat) -> lt i c.count -> lt j c.count -> c.depends i j = true -> lt (rank j) (rank i))
 
 -- What a pull request of `W` depends on is in `W`.
 def Closed (c : Setup) (W : Nat -> Bool) : U 0 :=
@@ -184,19 +186,44 @@ theorem turn_acts (r : Rules) (c : Setup) (hr : Live r) (W : Nat -> Bool) (s : S
       end
   end
 
--- Nobody has a turn, and `i` is the first of `W` that has not landed: a reviewer or its author can act.
-theorem first_acts (r : Rules) (c : Setup) (hr : Live r) (ac : Acyclic c) (W : Nat -> Bool) (cl : Closed c W)
-    (s : State) (i : Nat) (hi : lt i c.count) (wi : W i = true) (hl : (s.prs i).landed = false)
-    (first : Pi (j : Nat) -> lt j i -> andb (W j) (negb (s.prs j).landed) = false)
-    (calm : Pi (j : Nat) -> lt j c.count -> (s.prs j).landed = false -> (s.prs j).fixing = false) : CanAct r c W s :=
-  let deps : deps_landed c s.prs i = true :=
-    deps_landed_intro c s.prs i (fun j hj dep =>
-      match bool_case (s.prs j).landed with
-      | inl e => e
-      | inr e =>
-          clash (andb (W j) (negb (s.prs j).landed)) (ap011 andb (cl i j hi hj wi dep) (ap negb e))
-            (first j (ac i j hi hj dep))
-      end) in
+-- `i` is an open pull request of `W`, and everything that it depends on has landed.
+def Next (c : Setup) (W : Nat -> Bool) (s : State) (i : Nat) : U 0 :=
+  lt i c.count * ((W i = true) * (((s.prs i).landed = false) * (deps_landed c s.prs i = true)))
+
+-- From an open pull request of `W`, follow open dependencies down until there are none. `b` bounds the rank.
+def find_next (c : Setup) (ac : Acyclic c) (W : Nat -> Bool) (cl : Closed c W) (s : State) (b : Nat) :
+    Pi (i : Nat) -> lt (fst ac i) b -> lt i c.count -> W i = true -> (s.prs i).landed = false ->
+      Sigma (j : Nat) * Next c W s j :=
+  match b with
+  | zero => fun i hb hi wi hl => emptyRec _ hb
+  | succ b0 => fun i hb hi wi hl =>
+      match least c.count (fun (j : Nat) => andb (c.depends i j) (negb (s.prs j).landed)) with
+      | inl none_ =>
+          (i, (hi, (wi, (hl, deps_landed_intro c s.prs i (fun j hj dep =>
+            match bool_case (s.prs j).landed with
+            | inl e => e
+            | inr e =>
+                clash (andb (c.depends i j) (negb (s.prs j).landed)) (ap011 andb dep (ap negb e)) (none_ j hj)
+            end)))))
+      | inr f =>
+          let j : Nat := fst f in
+          let hj : lt j c.count := fst (snd f) in
+          let w := andb_true (c.depends i j) (negb (s.prs j).landed) (fst (snd (snd f))) in
+          find_next c ac W cl s b0 j
+            (leq_trans (succ (fst ac j)) (fst ac i) b0 (snd ac i j hi hj (fst w)) hb)
+            hj (cl i j hi hj wi (fst w)) (negb_true (s.prs j).landed (snd w))
+      end
+  end
+
+-- Nobody has a turn, and `i` waits for no dependency: a reviewer or its author can act.
+theorem first_acts (r : Rules) (c : Setup) (hr : Live r) (W : Nat -> Bool) (s : State) (i : Nat)
+    (next_ : Next c W s i)
+    (calm : Pi (j : Nat) -> lt j c.count -> (s.prs j).landed = false -> (s.prs j).fixing = false) :
+    CanAct r c W s :=
+  let hi : lt i c.count := fst next_ in
+  let wi : W i = true := fst (snd next_) in
+  let hl : (s.prs i).landed = false := fst (snd (snd next_)) in
+  let deps : deps_landed c s.prs i = true := snd (snd (snd next_)) in
   match bool_case (s.prs i).asked with
   | inl asked =>
       match review_next r c W s i hi hl asked with
@@ -240,8 +267,9 @@ theorem never_stuck (r : Rules) (c : Setup) (hr : Live r) (ac : Acyclic c) (W : 
       let open_i := andb_true (W i) (negb (s.prs i).landed) (fst (snd (snd f))) in
       match least c.count (fun (j : Nat) => andb (negb (s.prs j).landed) (s.prs j).fixing) with
       | inl calm =>
-          inr (first_acts r c hr ac W cl s i hi (fst open_i) (negb_true (s.prs i).landed (snd open_i))
-            (snd (snd (snd f)))
+          let found := find_next c ac W cl s (succ (fst ac i)) i (leq_refl (fst ac i)) hi (fst open_i)
+            (negb_true (s.prs i).landed (snd open_i)) in
+          inr (first_acts r c hr W s (fst found) (snd found)
             (fun j hj lj =>
               match bool_case (s.prs j).fixing with
               | inl e => clash (andb (negb (s.prs j).landed) (s.prs j).fixing) (ap011 andb (ap negb lj) e) (calm j hj)

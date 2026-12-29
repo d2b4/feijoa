@@ -28,10 +28,10 @@ With both, [Protocol.fj](Protocol.fj) proves:
 
 ## What the theorems assume
 
-- **Each reviewer, and each author who counts as working, keeps working.** Whoever can do something eventually does something, or can no longer do it (*weak fairness*). `reviewer_stops` shows that one reviewer who stops blocks everything. This has happened, so a run that looks for waiting pull requests at fixed times serves the assumption better than an event that can be lost.
-- **Dependencies do not go round in a circle.** `circle_never_lands` shows two pull requests that wait for each other forever.
+- **Each reviewer, and each author who counts as working, keeps working.** Whoever can do something eventually does something, or can no longer do it (*weak fairness*). `reviewer_stops` shows that one reviewer who stops blocks everything. This has happened: on [pull request 535](https://github.com/d2b4/feijoa/pull/535#pullrequestreview-6533832085) one reviewer answered a new commit after 20 hours. So a run that looks for waiting pull requests at fixed times serves the assumption better than an event that can be lost.
+- **Dependencies do not go round in a circle.** The theorems ask for a rank for each pull request, higher than the ranks of those it depends on. Without a circle there always is one, such as the length of the longest chain of dependencies. An older pull request may depend on a newer one. `circle_never_lands` shows two pull requests that wait for each other forever.
 - **Each pull request has finitely many refusals and optional updates.** The model fixes the number beforehand and does not say what ends a disagreement. `disagreement` shows a run with a review for each refusal, so `R` cannot be left out of the bound.
-- **The pull requests, their conflicts and their dependencies are fixed at the start.** The bound counts the pull requests of one batch.
+- **The pull requests, their conflicts and their dependencies are fixed at the start.** The bound counts the pull requests of one batch. `linear_reviews` also asks that there is at least one, and that if one conflicts with another, the other conflicts with it.
 - **Authors know that they must add the label `review requested`,** and merge by the reviews and not by the approval labels. `without_the_label` and `merged_by_a_stale_label` show what goes wrong otherwise.
 
 ## The model
@@ -63,6 +63,6 @@ for f in Protocol Failures; do .bazel/bin/bin/feijoa check --root lib examples/r
 
 **Temporal logic as types over time.** `leads_to` and fairness are ordinary definitions about functions from `Nat`, not a logic of their own with a syntax. That is enough for "eventually", which is all that this example needs. A proof with many nested temporal operators might justify more.
 
-**Sources.** The rules for *leads to* are UNITY's, from [Ruíz Barradas and Bert](../../docs/bibliography.md#ruíz-barradas-and-bert-2005), and weak fairness is from [van Glabbeek and Höfner](../../docs/bibliography.md#van-glabbeek-and-höfner-2019). Searches for other models found merge queues written in TLA+, by companies that sell them, whose pages we could not open. They found no model of reviews that expire.
+**Sources.** The rules for *leads to* are UNITY's, from [Ruíz Barradas and Bert](../../docs/bibliography.md#ruíz-barradas-and-bert-2005), and weak fairness is from [van Glabbeek and Höfner](../../docs/bibliography.md#van-glabbeek-and-höfner-2019). On 2026-12-28 we searched the web for formal models of merge queues and of code review. The results named two merge queues modelled in TLA+, by Mergify and Aviator. We could not open their pages, so we know them only from the search summaries. We found no model of reviews that expire.
 
 **What would change it.** A new version of the merge instructions needs a new look at the rules here, and nothing checks that the two agree.
