@@ -1,0 +1,266 @@
+-- Ported from Quince: theories/Numbers/OfInt.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The integers in any ring: `of_int` by the sign, its laws (it preserves zero, one, addition,
+-- negation, multiplication and subtraction, and agrees with `of_nat`), the identity on `Int`, and
+-- into a strictly ordered ring positive on positive integers, strictly monotone, order-reflecting
+-- and injective. Quince takes the statement list from Coq-HoTT and Mathlib's `Int.cast`.
+--
+-- The operations are explicit arguments of `of_int`, as of `of_nat`, and each section's `Context`
+-- instance is an explicit structure argument. A `Definition` with a term body is `def`, `Qed` and
+-- an `Example` are `theorem`. Quince's `Local Lemma plus_neg_plus` is an ordinary declaration
+-- here. `int_ind_succ_pred` replaces Coq-HoTT's `Int_ind`, and `x - y` is `plus x (neg y)`.
+
+module Numbers.OfInt
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Integers
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Numbers.Int
+import Numbers.IntOrder
+
+-- ============================================================================
+-- 1. The integers in a ring
+-- ============================================================================
+
+def of_int.{u} {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (x : Int) : A :=
+  match x with
+  | inl n => neg (of_nat.{u} plus z o (succ n))
+  | inr s =>
+      match s with
+      | inl _ => z
+      | inr n => of_nat.{u} plus z o (succ n)
+      end
+  end
+
+theorem of_int_int_neg_three :
+    of_int.{0} plus_int zero_int one_int neg_int (negS 2) = negS 2 := <i> negS 2
+
+theorem of_int_int_two :
+    of_int.{0} plus_int zero_int one_int neg_int (posS 1) = posS 1 := <i> posS 1
+
+-- What holds at zero and passes to the successor and to the predecessor holds everywhere.
+theorem int_ind_succ_pred.{u} (P : Int -> U u) (p0 : P int_zero)
+    (ps : Pi (x : Int) -> P x -> P (int_succ x)) (pp : Pi (x : Int) -> P x -> P (int_pred x))
+    (x : Int) : P x :=
+  let pos : Pi (n : Nat) -> P (posS n) :=
+    fun n => natRec (m. P (posS m)) (ps int_zero p0) (m h. ps (posS m) h) n in
+  let negative : Pi (n : Nat) -> P (negS n) :=
+    fun n => natRec (m. P (negS m)) (pp int_zero p0) (m h. pp (negS m) h) n in
+  match x with
+  | inl n => negative n
+  | inr s =>
+      match s with
+      | inl _ => p0
+      | inr n => pos n
+      end
+  end
+
+def of_int_zero.{u} {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A) (o : One.{u} A)
+    (neg : Neg.{u} A) : of_int.{u} plus z o neg zero_int = z :=
+  <i> z
+
+section OfIntRing
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} (R : IsRing.{u} plus mult z o neg)
+  include R
+
+  theorem plus_neg_plus (x a : A) : plus x (neg (plus x a)) = neg a :=
+    let G := R.ring_plus_group in
+    trans.{u} (ap.{u, u} (plus x) (abgroup_inv_op.{u} G x a))
+      (trans.{u} (G.sg_assoc x (neg x) (neg a))
+        (trans.{u} (ap.{u, u} (fun w => plus w (neg a)) (G.group_inv_r x))
+          (G.monoid_unit_l (neg a))))
+
+  theorem of_int_succ (x : Int) :
+      of_int.{u} plus z o neg (int_succ x) = plus o (of_int.{u} plus z o neg x) :=
+    match x with
+    | inl n =>
+        match n with
+        | zero =>
+            sym.{u} (trans.{u} (plus_neg_plus.{u} R o z)
+              (group_inv_unit.{u} R.ring_plus_group.toIsGroup))
+        | succ k => sym.{u} (plus_neg_plus.{u} R o (of_nat.{u} plus z o (succ k)))
+        end
+    | inr s =>
+        match s with
+        | inl _ => <i> plus o z
+        | inr n => <i> plus o (of_nat.{u} plus z o (succ n))
+        end
+    end
+
+  theorem of_int_pred (x : Int) :
+      of_int.{u} plus z o neg (int_pred x) = plus (neg o) (of_int.{u} plus z o neg x) :=
+    let G := R.ring_plus_group in
+    match x with
+    | inl n => abgroup_inv_op.{u} G o (of_nat.{u} plus z o (succ n))
+    | inr s =>
+        match s with
+        | inl t => trans.{u} (ap.{u, u} neg (G.monoid_unit_r o)) (sym.{u} (G.monoid_unit_r (neg o)))
+        | inr n =>
+            match n with
+            | zero => sym.{u} (group_inv_op_cancel_l.{u} G.toIsGroup o z)
+            | succ k =>
+                sym.{u} (group_inv_op_cancel_l.{u} G.toIsGroup o (of_nat.{u} plus z o (succ k)))
+            end
+        end
+    end
+
+  -- ==========================================================================
+  -- 2. The ring-map laws
+  -- ==========================================================================
+
+  def of_int_one : of_int.{u} plus z o neg one_int = o := R.ring_plus_group.monoid_unit_r o
+
+  theorem of_int_add (x y : Int) :
+      of_int.{u} plus z o neg (plus_int x y) =
+        plus (of_int.{u} plus z o neg x) (of_int.{u} plus z o neg y) :=
+    let G := R.ring_plus_group in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    int_ind_succ_pred.{u} (fun w => f (int_add w y) = plus (f w) (f y))
+      (sym.{u} (G.monoid_unit_l (f y)))
+      (fun w h =>
+        trans.{u} (ap.{0, u} f (int_add_succ_l w y))
+          (trans.{u} (of_int_succ.{u} R (int_add w y))
+            (trans.{u} (ap.{u, u} (plus o) h)
+              (trans.{u} (G.sg_assoc o (f w) (f y))
+                (ap.{u, u} (fun t => plus t (f y)) (sym.{u} (of_int_succ.{u} R w)))))))
+      (fun w h =>
+        trans.{u} (ap.{0, u} f (int_add_pred_l w y))
+          (trans.{u} (of_int_pred.{u} R (int_add w y))
+            (trans.{u} (ap.{u, u} (plus (neg o)) h)
+              (trans.{u} (G.sg_assoc (neg o) (f w) (f y))
+                (ap.{u, u} (fun t => plus t (f y)) (sym.{u} (of_int_pred.{u} R w)))))))
+      x
+
+  theorem of_int_neg (x : Int) :
+      of_int.{u} plus z o neg (neg_int x) = neg (of_int.{u} plus z o neg x) :=
+    let G := R.ring_plus_group.toIsGroup in
+    match x with
+    | inl n => sym.{u} (group_inv_inv.{u} G (of_nat.{u} plus z o (succ n)))
+    | inr s =>
+        match s with
+        | inl t => sym.{u} (group_inv_unit.{u} G)
+        | inr n => <i> neg (of_nat.{u} plus z o (succ n))
+        end
+    end
+
+  theorem of_int_mul (x y : Int) :
+      of_int.{u} plus z o neg (mult_int x y) =
+        mult (of_int.{u} plus z o neg x) (of_int.{u} plus z o neg y) :=
+    let M := R.ring_mult_monoid in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    int_ind_succ_pred.{u} (fun w => f (int_mul w y) = mult (f w) (f y))
+      (sym.{u} (ring_mult_0_l.{u} R (f y)))
+      (fun w h =>
+        trans.{u} (ap.{0, u} f (int_mul_succ_l w y))
+          (trans.{u} (of_int_add.{u} R y (int_mul w y))
+            (trans.{u} (ap011.{u, u, u} plus (sym.{u} (M.monoid_unit_l (f y))) h)
+              (trans.{u} (sym.{u} (R.ring_distr_r o (f w) (f y)))
+                (ap.{u, u} (fun t => mult t (f y)) (sym.{u} (of_int_succ.{u} R w)))))))
+      (fun w h =>
+        trans.{u} (ap.{0, u} f (int_mul_pred_l w y))
+          (trans.{u} (of_int_add.{u} R (int_neg y) (int_mul w y))
+            (trans.{u}
+              (ap011.{u, u, u} plus
+                (trans.{u} (of_int_neg.{u} R y)
+                  (sym.{u} (trans.{u} (ring_neg_mult_l.{u} R o (f y))
+                    (ap.{u, u} neg (M.monoid_unit_l (f y))))))
+                h)
+              (trans.{u} (sym.{u} (R.ring_distr_r (neg o) (f w) (f y)))
+                (ap.{u, u} (fun t => mult t (f y)) (sym.{u} (of_int_pred.{u} R w)))))))
+      x
+
+  theorem of_int_sub (x y : Int) :
+      of_int.{u} plus z o neg (plus_int x (neg_int y)) =
+        plus (of_int.{u} plus z o neg x) (neg (of_int.{u} plus z o neg y)) :=
+    trans.{u} (of_int_add.{u} R x (neg_int y))
+      (ap.{u, u} (plus (of_int.{u} plus z o neg x)) (of_int_neg.{u} R y))
+end OfIntRing
+
+-- ============================================================================
+-- 3. Agreement with `of_nat`
+-- ============================================================================
+
+def of_int_of_nat.{u} {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A) (o : One.{u} A)
+    (neg : Neg.{u} A) (n : Nat) :
+    of_int.{u} plus z o neg (int_of_nat n) = of_nat.{u} plus z o n :=
+  match n with
+  | zero => <i> z
+  | succ k => <i> of_nat.{u} plus z o (succ k)
+  end
+
+theorem of_int_id (x : Int) : of_int.{0} plus_int zero_int one_int neg_int x = x :=
+  match x with
+  | inl n => ap int_neg (of_nat_int (succ n))
+  | inr s =>
+      match s with
+      | inl _ => <i> int_zero
+      | inr n => of_nat_int (succ n)
+      end
+  end
+
+-- ============================================================================
+-- 4. Order
+-- ============================================================================
+
+section OfIntOrder
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    (SOR : IsStrictOrderedRing.{u, v, w} plus mult z o neg le lt)
+  include SOR
+
+  theorem of_int_pos (x : Int) (p : int_pos x) : lt z (of_int.{u} plus z o neg x) :=
+    let r := int_pos_to_nat x p in
+    transport.{0, w} (fun t => lt z (of_int.{u} plus z o neg t)) (snd r)
+      (of_nat_pos.{u, v, w} SOR (fst r))
+
+  theorem of_int_lt (x y : Int) (p : lt_int x y) :
+      lt (of_int.{u} plus z o neg x) (of_int.{u} plus z o neg y) :=
+    lt_of_sub_pos.{u, v, w} SOR (of_int.{u} plus z o neg x) (of_int.{u} plus z o neg y)
+      (transport.{u, w} (fun t => lt z t)
+        (of_int_sub.{u} SOR.strict_ordered_ring_ordered_ring.ordered_ring_ring y x)
+        (of_int_pos.{u, v, w} SOR (plus_int y (neg_int x)) p))
+
+  theorem of_int_lt_reflect (x y : Int)
+      (p : lt (of_int.{u} plus z o neg x) (of_int.{u} plus z o neg y)) : lt_int x y :=
+    let SO := SOR.strict_ordered_ring_strict_order in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    match int_trichotomy x y with
+    | inl s =>
+        match s with
+        | inl l => l
+        | inr e =>
+            emptyRec _ (SO.strict_order_irreflexive (f y)
+              (transport.{0, w} (fun t => lt (f t) (f y)) e p))
+        end
+    | inr g =>
+        emptyRec _ (SO.strict_order_irreflexive (f x)
+          (SO.strict_order_transitive (f x) (f y) (f x) p (of_int_lt.{u, v, w} SOR y x g)))
+    end
+
+  theorem of_int_inj (x y : Int)
+      (e : of_int.{u} plus z o neg x = of_int.{u} plus z o neg y) : x = y :=
+    let f : Int -> A := of_int.{u} plus z o neg in
+    match int_trichotomy x y with
+    | inl s =>
+        match s with
+        | inl l =>
+            emptyRec _ (ne_of_lt.{u, v, w} SOR (f x) (f y) (of_int_lt.{u, v, w} SOR x y l) e)
+        | inr p => p
+        end
+    | inr g =>
+        emptyRec _
+          (ne_of_lt.{u, v, w} SOR (f y) (f x) (of_int_lt.{u, v, w} SOR y x g) (sym.{u} e))
+    end
+end OfIntOrder
