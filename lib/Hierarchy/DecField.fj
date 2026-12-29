@@ -5,11 +5,11 @@
 -- only one. So the inverse of a nonzero element is nonzero and inverting twice gives it back, a
 -- product of nonzero elements is nonzero with the product of their inverses as its inverse, a
 -- power of a nonzero element is nonzero with the power of its inverse as its inverse, and
--- `u (b / u) = b` with `b / u` the only solution of `u x = b`. With decidable paths, the elements
+-- `d (b / d) = b` with `b / d` the only solution of `d x = b`. With decidable paths, the elements
 -- with `y y = 1` are `1` and `-1`. Quince takes the statement list from Coq-HoTT and Mathlib.
 --
 -- The `Context` instance is an explicit structure argument `F`, as in `Hierarchy.Field`, and
--- `b / u` is `mult b (inv u)`. `Defined` is `def`; `Qed` and an `Example` are `theorem`. The
+-- `b / d` is `mult b (inv d)`. `Defined` is `def`; `Qed` and an `Example` are `theorem`. The
 -- rewriting by ring laws is Feijoa's `ring` where Quince applies the laws one by one.
 
 module Hierarchy.DecField
