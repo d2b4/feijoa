@@ -8,7 +8,7 @@
 
 The stage is complete, and no stop condition was met. All 15 Quince files are ported.
 
-- **What is proved:** the Dedekind cuts are the constructive reals (`isconstructivereals_cut`, in [lib/Numbers/CutsConstructiveReals.fj](../../lib/Numbers/CutsConstructiveReals.fj)). They form an ordered field in which a rational lies strictly between any two elements one below the other, and every Cauchy approximation has a limit. They are also an ordered Archimedean field in the HoTT Book's sense, its Theorem 11.2.8 (`cut_book_ordered_archimedean`).
+- **What is proved:** the Dedekind cuts are the constructive reals (`isconstructivereals_cut`, in [lib/Numbers/CutsConstructiveReals.fj](../../lib/Numbers/CutsConstructiveReals.fj)). They form an ordered field in which a rational lies strictly between any two elements `x < y`, and every Cauchy approximation has a limit. They are also an ordered Archimedean field in the HoTT Book's sense, its Theorem 11.2.8 (`cut_book_ordered_archimedean`).
 - **What it assumes:** nothing. No declaration has an axiom, and none takes excluded middle, unlike the analysis of `M12.6`.
 - **What it makes possible:** limits of sequences of reals without excluded middle, and Quince's files on locators, the extra data by which a real number gives its digits. Before the port, [a test](../research-log/2026-12-29-digits-of-sqrt-two.md) showed that an extracted program prints correct digits of √2 from a cut. It ran out of memory after three decimals. The cause was in the extractor, and since [its fix](../research-log/2026-12-29-folds-over-nat.md) (#568) the program prints a thousand.
 - **Lines:** 1,500 Rocq lines became 2,689 Feijoa lines, **1.79** Feijoa lines per Rocq line.
@@ -64,9 +64,9 @@ Each row is one run on the same machine with the same `feijoa` program, #569 inc
 
 ## 4. What the port showed
 
-- **This stage costs more lines than the two before it (1.79 against 1.16 in `M12.6`).** Two causes stand out. Quince finds the operations and the ordered field by instance search, and here a lemma about a general field writes them out. And Quince calls `linarith` in the middle of a proof about limits, where here each inequality is a lemma about rationals: 33 of the 47 helpers are facts of rational arithmetic.
+- **This stage costs more lines than the two before it (1.79 against 1.16 in `M12.6`).** Two causes stand out. Quince finds the operations and the ordered field by instance search, and here a lemma about a general field writes them out. And Quince calls `linarith` in the middle of a proof about limits, where here each inequality is a lemma about rationals: 34 of the 47 helpers are facts of rational arithmetic (4 in step 1, 2 in step 2 and 28 in step 3).
 - **Small `linarith` goals are fast.** `linarith` reads every hypothesis in scope. Stating each inequality of `Numbers.CutsConstructiveReals` with only the hypotheses it needs cut that file's time from 429 to 174 ms for each declaration. It is still the slowest file of the stage.
-- **A structure as an implicit argument is filled in unfolded ([#566](https://github.com/d2b4/feijoa/issues/566)).** The library then refuses `x.lower`, or names a declaration from a module that the file does not import. Writing the structure out, as in `@Approximation.{1, 0} Cut closeness_cut`, avoids it.
+- **A structure as an implicit argument is filled in unfolded ([#566](https://github.com/d2b4/feijoa/issues/566)).** The library then refuses `x.lower`, or names a declaration from a module that the file does not import. Writing the structure out, as in `@Approximation.{1, 0} Cut closeness_cut`, avoids it. Both open defects have a row in the [capability map](../capability-map.md#4-open-defects).
 - **Two smaller defects.** A tactic in a `let` of a `def` gives a misleading error ([#564](https://github.com/d2b4/feijoa/issues/564)), and an extracted program with a certain `if` did not compile in Lean ([#562](https://github.com/d2b4/feijoa/issues/562), fixed in #569).
 
 ## 5. What comes next
