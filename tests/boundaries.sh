@@ -3064,6 +3064,24 @@ expect_code 2 USAGE_ERROR "both outputs of elaborate in one file" -- elaborate -
 mkdir "$ob/out/dir"
 expect_code 2 IO_ERROR "an output of elaborate that cannot be written" -- elaborate --json --write-interface "$ob/out/Bad.fji" --write-core "$ob/out/dir" "$ob/src/Base.fj"
 expect_code 2 USAGE_ERROR "--core with --goals" -- check --json --core "$ob/out/Base.fjo" --goals "$ob/src/Base.fj"
+# The interface file can be made without the proofs. The full elaboration then tests that it is the same.
+bases=(--interface "$ob/out/Middle.fji" --interface "$ob/out/Base.fji")
+elaborate_object Middle Base && elaborate_object Client Middle Base || fail "feijoa elaborate failed on an honest module"
+"$feijoa_bin" elaborate --statements "${bases[@]}" --write-interface "$ob/out/Early.fji" "$ob/src/Client.fj" \
+  && cmp "$ob/out/Early.fji" "$ob/out/Client.fji" || fail "--statements must write the interface file of the full elaboration"
+"$feijoa_bin" elaborate "${bases[@]}" --same-interface "$ob/out/Early.fji" --write-core "$ob/out/Early.fjo" "$ob/src/Client.fj" \
+  && cmp "$ob/out/Early.fjo" "$ob/out/Client.fjo" || fail "--same-interface must not change the core file"
+rm "$ob/out/Early.fjo"
+sed 's/<_> 4/nothing/' "$ob/src/Client.fj" > "$ob/src/Wrong.fj"
+"$feijoa_bin" elaborate --statements "${bases[@]}" --write-interface "$ob/out/Wrong.fji" "$ob/src/Wrong.fj" \
+  && cmp "$ob/out/Wrong.fji" "$ob/out/Early.fji" || fail "a wrong proof must not change what --statements writes"
+expect_code 1 UNKNOWN_NAME "a wrong proof whose interface was written before" -- elaborate --json "${bases[@]}" --same-interface "$ob/out/Wrong.fji" --write-core "$ob/out/Early.fjo" "$ob/src/Wrong.fj"
+sed 's/u : Nat := four/u : Nat := zero/' "$ob/src/Client.fj" > "$ob/src/Other.fj"
+expect_code 1 INTERFACE_MISMATCH "the interface of another version of the source" -- elaborate --json "${bases[@]}" --same-interface "$ob/out/Early.fji" --write-core "$ob/out/Early.fjo" "$ob/src/Other.fj"
+[[ ! -e "$ob/out/Early.fjo" ]] || fail "a refused elaboration left a core file"
+expect_code 2 USAGE_ERROR "--statements with --write-core" -- elaborate --json --statements "${bases[@]}" --write-core "$ob/out/Early.fjo" "$ob/src/Client.fj"
+expect_code 2 USAGE_ERROR "--statements with --same-interface" -- elaborate --json --statements "${bases[@]}" --same-interface "$ob/out/Early.fji" "$ob/src/Client.fj"
+expect_code 2 USAGE_ERROR "elaborate writing over the interface that it compares with" -- elaborate --json "${bases[@]}" --same-interface "$ob/out/Early.fji" --write-interface "$ob/out/Early.fji" "$ob/src/Client.fj"
 # A step that fails leaves no file, and touches none that is there.
 printf 'module Bad\n\ndef d : Nat := true\ndef e : Nat := nothing\n' > "$ob/src/Bad.fj"
 expect_code 1 "" "elaborate on a module that does not elaborate" -- elaborate --json --write-interface "$ob/out/Bad.fji" --write-core "$ob/out/Bad.fjo" "$ob/src/Bad.fj"

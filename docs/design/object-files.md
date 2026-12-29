@@ -26,7 +26,7 @@ Three steps replace the single check. In this document, a module's *imports* are
 
 | Step | Reads | Writes |
 | --- | --- | --- |
-| **Elaborate** module `M` | `M`'s source, and its imports' interface files | `M`'s interface file and core file |
+| **Elaborate** module `M` | `M`'s source, and its imports' interface files | `M`'s interface file and core file, the first [before any proof is elaborated](#elaborating-modules-in-parallel) |
 | **Check** module `M` | `M`'s source and core file, and its imports' checked interfaces | `M`'s checked interface and check record |
 | **Join** all modules | Every module's checked interface and check record | The report on the whole source |
 
@@ -43,7 +43,7 @@ An interface file and a checked interface leave out the proofs of theorems and t
 
 Two entries in these files are there because of what the others leave out. A theorem without its proof looks like an axiom, so a checked interface records each declaration's kind and the axioms behind it. And a step receives its imports as a set of files, so each file names its module's direct imports, from which the step works out the order in which to read them.
 
-This is what makes reuse effective. When someone changes a proof in `M`, `M` is elaborated and checked again, but its interface file stays the same, byte for byte, unless the statement leaves out an argument that [only the proof settles](#elaborating-modules-in-parallel). The modules that import `M` are therefore not elaborated again. The same holds for its checked interface, unless the new proof depends on different axioms, so they are not checked again either.
+This is what makes reuse effective. When someone changes a proof in `M`, `M` is elaborated and checked again, but its interface file stays the same, byte for byte, because the build [makes it without the proofs](#elaborating-modules-in-parallel). The modules that import `M` are therefore not elaborated again. The same holds for its checked interface, unless the new proof depends on different axioms, so they are not checked again either.
 
 ## When a step runs again
 
@@ -53,25 +53,27 @@ The unit of change is a whole file. When a `def` changes, every module that impo
 
 ## Elaborating modules in parallel
 
-**The problem.** Nothing can be elaborated before its imports' interface files exist. In the library, modules that wait for each other form a chain that takes 33 of the 54 seconds of elaboration, so extra processors cannot bring the time below 33 seconds.
+**The problem.** Nothing can be elaborated before its imports' interface files exist. If one step wrote both files of a module, modules that wait for each other would form a chain that takes 30 of the 66 seconds of elaboration in the library and the examples. Extra processors could not bring the time below 30 seconds.
 
-**The proposal** is to write the interface file before elaborating any proof, in two steps:
+**The solution** is to write the interface file before elaborating any proof, in two steps:
 
-1. **Interface:** elaborate the statements and the `def` bodies of `M`, and write `M.fji`. Modules that import `M` can start now.
-2. **Proofs:** elaborate all of `M`, proofs included, compare the interface that results with `M.fji`, and write `M.fjo`. If the two interfaces differ, the step fails.
+1. **Interface** (`feijoa elaborate --statements`): elaborate the statements and the `def` bodies of `M`, and write `M.fji`. Modules that import `M` can start now.
+2. **Proofs** (`feijoa elaborate --same-interface M.fji`): elaborate all of `M`, proofs included, compare the interface that results with `M.fji`, and write `M.fjo`. If the two interfaces differ, the step fails.
 
 Every proof is still elaborated and then checked. If a proof in `M` is wrong, the second step or the check of `M` fails. `M` then has no checked interface, so no module that imports `M` can be checked, and the join cannot run. The modules that import `M` may already have been elaborated by then. That wastes time and accepts nothing.
 
-| Elaborating the 85 library modules | Total work | Longest chain |
+| Elaborating the 172 modules of the library and the examples | Total work | Longest chain |
 | --- | ---: | ---: |
-| One step per module | 54 s | 33 s |
-| Two steps per module | 62 s | 9 s |
+| One step per module | 66 s | 30 s |
+| Two steps per module | 76 s | 17 s |
 
-The chains are sums of times measured per module, not the times of a parallel run. The 8 seconds of extra work come from elaborating statements twice.
+The chains are sums of times measured per module, not the times of a parallel run. The 10 seconds of extra work come from elaborating statements twice. The gain therefore depends on idle processors: [with four, the library builds faster after a change to a module that most others import, and a build of every target takes as long as before](../research-log/2026-12-29-interfaces-before-proofs.md).
 
-**The condition** is that a statement has the same meaning without its proof. For 84 of the 85 modules, the interface made without proofs was the same as the full one. The exception is `sym_refl` in `Foundations.Equiv`: its statement leaves out an argument that the elaborator can infer only from the proof. The author has to write such an argument out.
+**Why the second step repeats the statements.** It could read them from `M.fji` and elaborate only the proofs. But a proof can settle an argument that its statement leaves out, and `feijoa check` elaborates the two together. Repeating the statements keeps one way of elaborating a module, and lets the step compare the results.
 
-After this, the slowest single module sets the limit. `Numbers.CutsAdd` alone takes 7 seconds, so the next gain is to split it or to make its proofs faster.
+**The condition** is that a statement has the same meaning without its proof. The author has to write out an argument that the elaborator can infer only from the proof. Two of the 172 modules had such a statement, `sym_refl` in `Foundations.Equiv` and its copy in `Surface.Identity`, and both now write the argument out. For every other module, the interface made without proofs was the same as the full one. `feijoa check` still accepts a statement that breaks the condition. The build does not, and the error says what to do. It does not fall back to one step for such a module, because then the modules that import it would wait again without anyone noticing, and there would be a second way to build a module.
+
+After this, the slowest single module sets the limit. `Surface.LinarithCorpus`, an example, takes 17 seconds alone. In the library the slowest is `Numbers.CutsAdd`, at 5 seconds. The next gain is to split such modules or to make their proofs faster.
 
 ## What has to be proved
 
@@ -132,7 +134,7 @@ A file has a format version, the kind of file, a length, the contents and a chec
 
 Bazel builds Feijoa and decides merges ([bazel/README.md](../../bazel/README.md)). Object files change only the rules for `.fj` files.
 
-**What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which used to check the module and its imports from source in one action. It now elaborates the module from its imports' interface files, checks it over their checked interfaces, and joins its check with theirs. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#the-agent-server-and-extraction) can use core files.
+**What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which used to check the module and its imports from source in one action. It now writes the module's interface file, elaborates the module from its imports' interface files, checks it over their checked interfaces, and joins its check with theirs. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#the-agent-server-and-extraction) can use core files.
 
 **What Bazel does.** It stores the files, decides which steps to run again, runs steps in parallel, and shares results between worktrees and machines. Two conditions have to hold:
 
@@ -144,7 +146,8 @@ In that prototype, elaborating all 111 modules took 37 seconds on 4 processors. 
 **The commands** name every file they read or write. The full check reads sources and core files, and the join reads neither:
 
 ```sh
-feijoa elaborate M.fj --interface A.fji --write-interface M.fji --write-core M.fjo
+feijoa elaborate --statements M.fj --interface A.fji --write-interface M.fji
+feijoa elaborate M.fj --interface A.fji --same-interface M.fji --write-core M.fjo
 feijoa check M.fj --root DIR --core A.fjo --core M.fjo
 feijoa check-module M.fj --core M.fjo --checked A.fjk --write-checked M.fjk --write-record M.fjr
 feijoa join M --module A.fjk A.fjr --module M.fjk M.fjr
@@ -178,7 +181,7 @@ Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et
 4. Use them in the Bazel rules, with a full check of each module and its imports. **Done**, until step 6 replaced that check.
 5. Add the proof about joining modules to the repository and extend it to the checker that runs (**done**). That the matcher answers the same in a full check is still open (item 2 of [the list](#what-has-to-be-proved)).
 6. Add checked interfaces, check records and the join. `feijoa check-module` writes the first two (**done**), and all 132 library modules [pass with it](../research-log/2026-12-28-check-module.md), each checked over the files of its imports. `feijoa join` puts the checks together (**done**, with its proof), and [reports the same as a full check](../research-log/2026-12-28-join.md) on every library module. The Bazel rules use both in place of the full check of each module (**done**), and [the specification](specification.md#generated-files) says that a source whose modules all pass, and whose checks join, is checked.
-7. Fix `sym_refl`, and split elaboration into interfaces and proofs.
+7. Split elaboration into interfaces and proofs. **Done**: the Bazel rules write each interface file first.
 8. Use the files in the agent server and in extraction.
 
 Making the slowest proofs faster is separate work that would help even a first check, which object files cannot. Thirty of the 1,801 declarations take two thirds of the time.

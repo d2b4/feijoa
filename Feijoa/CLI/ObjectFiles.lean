@@ -124,12 +124,19 @@ structure ElaborateArgs where
   json : Bool := false
   file : Option System.FilePath := none
   interfaces : List System.FilePath := []
+  /-- Elaborate only what importers see, without any proof. -/
+  statements : Bool := false
+  /-- The interface file that a run with `statements` wrote for this module. -/
+  sameInterface : Option System.FilePath := none
   writeInterface : Option System.FilePath := none
   writeCore : Option System.FilePath := none
 
 def parseElaborateArgs (acc : ElaborateArgs) : List String → Except String ElaborateArgs
   | [] => .ok { acc with interfaces := acc.interfaces.reverse }
   | "--json" :: rest => parseElaborateArgs { acc with json := true } rest
+  | "--statements" :: rest => parseElaborateArgs { acc with statements := true } rest
+  | "--same-interface" :: f :: rest =>
+      parseElaborateArgs { acc with sameInterface := some ⟨f⟩ } rest
   | "--interface" :: f :: rest =>
       parseElaborateArgs { acc with interfaces := ⟨f⟩ :: acc.interfaces } rest
   | "--write-interface" :: f :: rest =>
@@ -140,22 +147,50 @@ def parseElaborateArgs (acc : ElaborateArgs) : List String → Except String Ela
       | some n => parseElaborateArgs { acc with fuel := n } rest
       | none => .error s!"invalid --fuel value '{n}' (expected non-negative integer)"
   | arg :: rest =>
-      if ["--interface", "--write-interface", "--write-core", "--fuel"].contains arg then
+      if ["--interface", "--same-interface", "--write-interface", "--write-core", "--fuel"].contains arg then
         .error s!"missing argument for {arg}"
       else if arg.startsWith "-" then
         .error s!"unknown option '{arg}' for 'feijoa elaborate'"
       else if acc.file.isSome then .error s!"unexpected extra positional argument '{arg}'"
       else parseElaborateArgs { acc with file := some ⟨arg⟩ } rest
 
+private def objectFileDefect (m : ModName) : Diagnostic :=
+  { importError "OBJECT_FILE_DEFECT" m
+      "its object files are incomplete or do not read back the same; this is a defect in feijoa" with
+    stage := .cli, kind := .io }
+
+/-- The interface file of the module with source `cs`, made without elaborating any proof. -/
+def statementsFile (fuel : Nat) (interfaces : List Interface) (cs : List Char) :
+    Except Diagnostic ByteArray := do
+  let interface ← (elaborateStatements fuel interfaces cs).mapError fun e =>
+    let d := diagnosticOfElabErr e
+    if d.code = "UNSOLVED_META" || d.code = "UNSOLVED_LEVEL_META" then
+      { d with message := d.message ++
+          "; --statements does not elaborate proofs, so a statement must write out what only its proof determines" }
+    else d
+  match encodeInterface interface with
+  | some b => .ok b
+  | none => .error (objectFileDefect interface.name)
+
+/-- Why `made`, the interface of a module elaborated with its proofs, is not `first`, which was made without them. -/
+def interfaceMismatch (first made : Interface) : Diagnostic :=
+  let differs := (first.globals.reverse.zip made.globals.reverse).find? fun (x, y) => !sameGlobal x y
+  match differs with
+  | some (_, d) =>
+      { importError "INTERFACE_MISMATCH" made.name
+          "the file given with --same-interface has another statement or definition here; either it was made from another version of the source, or the statement leaves out an argument that its proof determines, and has to write it out" with
+        declaration := some s!"{modNameToString d.mod}.{nameToString d.name}" }
+  | none => importError "INTERFACE_MISMATCH" made.name
+      "the file given with --same-interface belongs to another module or another version of the source"
+
 /-- The interface file and the core file of the module with source `cs`, elaborated against these
-    interfaces, each given with the digest of its file. -/
-def objectFiles (fuel : Nat) (interfaces : List (Interface × ByteArray)) (cs : List Char) :
-    Except Diagnostic (ByteArray × ByteArray) := do
+    interfaces, each given with the digest of its file. With `same`, the interface must be this one. -/
+def objectFiles (fuel : Nat) (interfaces : List (Interface × ByteArray)) (cs : List Char)
+    (same : Option Interface := none) : Except Diagnostic (ByteArray × ByteArray) := do
   let made ← (elaborate fuel (interfaces.map Prod.fst) cs).mapError diagnosticOfElabErr
-  let defect : Diagnostic :=
-    { importError "OBJECT_FILE_DEFECT" made.core.name
-        "its object files are incomplete or do not read back the same; this is a defect in feijoa" with
-      stage := .cli, kind := .io }
+  if let some first := same then
+    unless first.same made.interface do throw (interfaceMismatch first made.interface)
+  let defect := objectFileDefect made.core.name
   let some interface := encodeInterface made.interface | throw defect
   let some imports := made.imports.mapM fun name => do
       return (name, (← interfaces.find? (·.1.name == name)).2)
@@ -168,11 +203,18 @@ def objectFiles (fuel : Nat) (interfaces : List (Interface × ByteArray)) (cs : 
 /-- `feijoa elaborate`: elaborate one module against its imports' interface files, and write what
     was asked for. Nothing is checked here. -/
 def runElaborate (cfg : ElaborateArgs) (file : System.FilePath) : ExceptT Diagnostic IO Unit := do
+  if cfg.statements && (cfg.writeCore.isSome || cfg.sameInterface.isSome) then
+    throw (usageError "--statements elaborates no proof, so it takes neither --write-core nor --same-interface")
   let source ← orIOError s!"read '{file}'" (IO.FS.readFile file)
   let interfaces ← cfg.interfaces.mapM
     (readObjectFile fun b => (decodeInterface b).map (·, sha256 b))
-  let (interface, core) ← objectFiles cfg.fuel interfaces source.toList
-  writeObjectFiles (file :: cfg.interfaces) <|
-    (cfg.writeInterface.map (·, interface)).toList ++ (cfg.writeCore.map (·, core)).toList
+  let outputs ← if cfg.statements then do
+      let interface ← statementsFile cfg.fuel (interfaces.map Prod.fst) source.toList
+      pure (cfg.writeInterface.map (·, interface)).toList
+    else do
+      let same ← cfg.sameInterface.mapM (readObjectFile decodeInterface)
+      let (interface, core) ← objectFiles cfg.fuel interfaces source.toList same
+      pure <| (cfg.writeInterface.map (·, interface)).toList ++ (cfg.writeCore.map (·, core)).toList
+  writeObjectFiles (file :: cfg.interfaces ++ cfg.sameInterface.toList) outputs
 
 end Feijoa.CLI

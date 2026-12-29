@@ -255,7 +255,7 @@ def certCompNeg (b : Bool) : Sigma (r : Bool) * (r = b) :=
 def isEquiv.{u, v} {A : U u} {B : U v} (f : A -> B) : U (max u v) :=
   cPi (y : B) -> isContr.{max u v} (hfiber.{u, v} A B f y)
 
-theorem sym_refl.{u} {A : U u} {x : A} : sym.{u} (<i> x) = (<i> x) :=
+theorem sym_refl.{u} {A : U u} {x : A} : @sym.{u} A x x (<i> x) = (<i> x) :=
   @sym.{u} (cPathP (_. A) x x) (<i> x) (sym.{u} (<i> x))
     (<k> <i> hcom A 0 k [i = 0 \/ i = 1 -> _. split [i = 0 -> x | i = 1 -> x]] x)
 

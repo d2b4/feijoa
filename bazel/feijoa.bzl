@@ -33,6 +33,16 @@ export LC_ALL=C TIMEFORMAT="%U %S"
 }
 """
 
+# Runs its arguments with the same limit.
+_LIMITED = """\
+ulimit -t 600
+"$@" || {
+  status=$?
+  [ $status -lt 128 ] || echo "stopped by signal $((status - 128)). The limit is 600 s of processor time." >&2
+  exit $status
+}
+"""
+
 def _root_args(ctx, roots):
     args = ctx.actions.args()
     args.add_all(roots, before_each = "--root")
@@ -51,19 +61,36 @@ def _fj_module_impl(ctx):
     core = ctx.actions.declare_file(module + ".fjo")
     time = ctx.actions.declare_file(module + ".time")
 
+    # What importers see is made first, from the statements and definitions alone. Modules that import
+    # this one can then be elaborated while its proofs are.
     imported = depset(transitive = [d.interfaces for d in deps])
+    args = ctx.actions.args()
+    args.add_all([ctx.executable._feijoa, "elaborate", "--statements", ctx.file.src])
+    args.add_all(imported, before_each = "--interface")
+    args.add_all(["--write-interface", interface])
+    ctx.actions.run_shell(
+        command = _LIMITED,
+        arguments = [args],
+        inputs = depset([ctx.file.src], transitive = [imported]),
+        outputs = [interface],
+        tools = [ctx.executable._feijoa],
+        mnemonic = "FeijoaInterface",
+        progress_message = "Elaborating the statements of " + module,
+    )
+
+    # The whole module, proofs included. It fails if the proofs change what importers see.
     args = ctx.actions.args()
     args.add_all([time, ctx.executable._feijoa, "elaborate", ctx.file.src])
     args.add_all(imported, before_each = "--interface")
-    args.add_all(["--write-interface", interface, "--write-core", core])
+    args.add_all(["--same-interface", interface, "--write-core", core])
 
     # The library gate counts the time towards its budget. A slower `feijoa` is another program, so it
     # elaborates every module again and the times are its own.
     ctx.actions.run_shell(
         command = _TIMED,
         arguments = [args],
-        inputs = depset([ctx.file.src], transitive = [imported]),
-        outputs = [interface, core, time],
+        inputs = depset([ctx.file.src, interface], transitive = [imported]),
+        outputs = [core, time],
         tools = [ctx.executable._feijoa],
         mnemonic = "FeijoaElaborate",
         progress_message = "Elaborating " + module,
@@ -110,7 +137,8 @@ def _fj_module_impl(ctx):
     )
 
     # `check --goals` agrees with the elaboration above. Building the target runs this too, and nothing
-    # waits for it.
+    # waits for it. It does not read the core file, but waits for it, so that a wrong proof fails the
+    # elaboration and is not reported as a disagreement.
     goals = ctx.actions.declare_file(module + ".goals")
     args = ctx.actions.args()
     args.add_all([goals, ctx.file.src, interface])
@@ -118,7 +146,7 @@ def _fj_module_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._goals,
         arguments = [args],
-        inputs = depset([ctx.file.src, interface], transitive = [imported]),
+        inputs = depset([ctx.file.src, interface, core], transitive = [imported]),
         outputs = [goals],
         mnemonic = "FeijoaGoals",
         progress_message = "Checking the goal pass on " + module,
@@ -142,7 +170,8 @@ def _fj_module_impl(ctx):
 
 fj_module = rule(
     implementation = _fj_module_impl,
-    doc = """Elaborates one `.fj` module with `feijoa elaborate`, checks it with `feijoa check-module`, and
+    doc = """Writes the interface of one `.fj` module with `feijoa elaborate --statements`, elaborates the whole
+module with `feijoa elaborate`, checks it with `feijoa check-module`, and
 joins its check with those of its imports with `feijoa join`.
 
 The target fails to build if the check of the module or of an import fails, or if any declaration of

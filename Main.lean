@@ -14,7 +14,8 @@ open Feijoa.LSP
 Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
 - `feijoa check [--emit-core] [--goals] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>`
 - `feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>`
-- `feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>`
+- `feijoa elaborate [--interface FILE]... [--same-interface FILE] [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>`
+- `feijoa elaborate --statements [--interface FILE]... [--write-interface FILE] [--fuel N] [--json] <file.fj>`
 - `feijoa check-module --core FILE [--checked FILE]... [--write-checked FILE] [--write-record FILE] [--fuel N] [--json] <file.fj>`
 - `feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
@@ -44,7 +45,8 @@ private def usageText : String :=
   "Usage:\n" ++
   "  feijoa check [--emit-core] [--emit-core-dir DIR] [--goals] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>\n" ++
   "  feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>\n" ++
-  "  feijoa elaborate [--interface FILE]... [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>\n" ++
+  "  feijoa elaborate [--interface FILE]... [--same-interface FILE] [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>\n" ++
+  "  feijoa elaborate --statements [--interface FILE]... [--write-interface FILE] [--fuel N] [--json] <file.fj>\n" ++
   "  feijoa check-module --core FILE [--checked FILE]... [--write-checked FILE] [--write-record FILE] [--fuel N] [--json] <file.fj>\n" ++
   "  feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
@@ -53,8 +55,10 @@ private def usageText : String :=
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
   "  feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--json]\n" ++
   "  feijoa --help\n\n" ++
-  "elaborate writes object files for one module and checks nothing. check --core takes the core of\n" ++
-  "every module from the files given, one --core for each, and runs the full check on them.\n" ++
+  "elaborate writes object files for one module and checks nothing. With --statements it skips the\n" ++
+  "proofs and writes only the interface file. --same-interface tests that a file written that way is\n" ++
+  "the interface that the module has with its proofs. check --core takes the core of every module from\n" ++
+  "the files given, one --core for each, and runs the full check on them.\n" ++
   "check-module checks one module over the checked interfaces of its imports, one --checked for each.\n" ++
   "It does not check the imports, so only check says that a source is checked.\n" ++
   "join tests that the separate checks of a module and its imports fit together, and reports on them.\n" ++
