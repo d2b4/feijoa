@@ -16,13 +16,16 @@ lean_modules(
     data = {"Feijoa.Extract.EmitLean.Defs": ["Feijoa/Extract/Runtime.lean"]},
     # Its `#print axioms` lines, about 540: bazel build --output_groups=log //:Feijoa.Audit
     log = ["Feijoa.Audit"],
-    # Measured peaks of 1 to 3 GB, on Lean 4.36.0; the other modules stay under 1 GB.
+    # Measured peaks of 1 to 4 GB, on Lean 4.36.0; the other modules stay under 1 GB.
     memory = dict(
         [(m, "4g") for m in [
+            "Feijoa.Extract.Reduce.Whnf",
             "Feijoa.Model.Universe.SemTy",
             "Feijoa.Rules.Judgments",
             "Feijoa.Rules.Stability.SigFace",
         ]] + [(m, "2g") for m in [
+            "Feijoa.Extract.Reduce.Fills.Sound",
+            "Feijoa.Extract.Residualize.Sound",
             "Feijoa.Frontend.Surface.ElabIR.EmitSound",
             "Feijoa.Kernel.Complete",
             "Feijoa.Model.Interp.Main",
@@ -138,7 +141,6 @@ gate_test(
         "Feijoa/LSP/IO.lean",
         "Feijoa/LSP/Server.lean",
         "Main.lean",
-        "docs/capability-map.md",
         ":audit_log",
     ],
     script = "scripts/gates/axioms.py",
@@ -330,7 +332,6 @@ gate_test(
         "Feijoa/LSP/IO.lean",
         "Feijoa/LSP/Server.lean",
         "Main.lean",
-        "docs/capability-map.md",
         ":feijoa-audit",
     ] + glob(["scripts/gates/*"]),
     modules = AUDITED + ["FeijoaTests"],

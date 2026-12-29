@@ -1,5 +1,6 @@
-"""Checks the links, anchors, file names and numbering of the documents, and the reserved words that
-the grammar document lists. Run it from the repository root. As a Bazel test this is //:documents_test.
+"""Checks the links, anchors, file names and numbering of the documents, the reserved words that the
+grammar document lists, and that no current document states the number of headline theorems. Run it
+from the repository root. As a Bazel test this is //:documents_test.
 """
 
 import pathlib, re, sys, urllib.parse
@@ -93,6 +94,17 @@ for md in md_files:
 for poc in sorted(pathlib.Path("docs/experiments").glob("poc*.md")) if pathlib.Path("docs/experiments").is_dir() else []:
     if not re.search(r'(?m)^- \*\*Replay:\*\*', poc.read_text(encoding='utf-8')):
         errors.append(f"{poc}: missing '- **Replay:**' line (commit holding the spike, or 'not retained')")
+
+# A document about the current state does not state the number of headline theorems. It would go
+# stale (defect D11), and every pull request that adds a theorem would have to change the same line.
+# Gate [4/7] prints the number. Records of past work keep the number they had.
+history = re.compile(r'docs/(research-log|plan-history|defect-history|decisions|experiments)\b')
+headline_count = re.compile(r'\d[`*]* (?:[\w-]+ )?headline (?:theorems|declarations)')
+for md in md_files:
+    if not history.match(md.as_posix()):
+        for lineno, line in enumerate(md.read_text(encoding='utf-8').splitlines(), 1):
+            if headline_count.search(line):
+                errors.append(f"{md}:{lineno}: states the number of headline theorems, which goes stale")
 
 # Since #331 a new research-log entry or ADR is its own file, with no shared list or summary table
 # for two pull requests to collide on. So nothing else stops two of them from taking one ADR number:

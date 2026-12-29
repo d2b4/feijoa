@@ -800,6 +800,19 @@ module Examples.LiveComExport
 def bad : Pi (p : PathP (_. U 0) (cNat 0) (cNat 0)) -> Pi (n : Nat) -> Nat :=
   fun (p : PathP (_. U 0) (cNat 0) (cNat 0)) => fun (n : Nat) => coe (i. El (p @ i)) 0 1 n
 FJ
+# #503: the extractor drops the tube of a composition whose face `0 = 1` cannot hold. Here the tube has
+# the only `i` in the Bool that chooses the path. So a dropped tube must not make `--lift-bool` treat
+# that Bool as independent of `i`.
+cp examples/Univalence.fj "$scratch/DeadScr.fj"
+cat >> "$scratch/DeadScr.fj" <<'FJ'
+
+def deadScr : Pi (flag : Bool) -> Pi (b : Bool) -> Bool :=
+  fun (flag : Bool) =>
+  fun (b : Bool) =>
+    coe (i. El ((boolRec (_. PathP (_. U 0) (cBool 0) (cBool 0))
+      (com (k. El (uaNeg @ k)) 0 1 [0 = 1 -> k. (<_> true) @ i] flag)
+      (ua (cBool 0) (cBool 0) (idEquiv (cBool 0))) uaNeg) @ i)) 0 1 b
+FJ
 set +e
 "$feijoa_bin" extract --json "$scratch/AxExport.fj" --entry Examples.AxExport.bad 2> "$scratch/ax_def.json" > /dev/null
 rc_ax_def=$?
@@ -815,14 +828,16 @@ rc_dyn_strict=$?
 rc_dyn_nat=$?
 "$feijoa_bin" extract --json examples/Circle.fj --entry Examples.Circle.winding 2> "$scratch/live_s1.json" > /dev/null
 rc_live_s1=$?
+"$feijoa_bin" extract --json --lift-bool "$scratch/DeadScr.fj" --entry Examples.Univalence.deadScr 2> "$scratch/dead_scr.json" > /dev/null
+rc_dead_scr=$?
 set -e
-if [[ "$rc_ax_def" -ne 1 || "$rc_ax_live" -ne 1 || "$rc_cond_def" -ne 1 || "$rc_live" -ne 1 || "$rc_dyn_strict" -ne 1 || "$rc_dyn_nat" -ne 1 || "$rc_live_s1" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for axiom/live-cubical exports, got $rc_ax_def / $rc_ax_live / $rc_cond_def / $rc_live / $rc_dyn_strict / $rc_dyn_nat / $rc_live_s1" >&2
+if [[ "$rc_ax_def" -ne 1 || "$rc_ax_live" -ne 1 || "$rc_cond_def" -ne 1 || "$rc_live" -ne 1 || "$rc_dyn_strict" -ne 1 || "$rc_dyn_nat" -ne 1 || "$rc_live_s1" -ne 1 || "$rc_dead_scr" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for axiom/live-cubical exports, got $rc_ax_def / $rc_ax_live / $rc_cond_def / $rc_live / $rc_dyn_strict / $rc_dyn_nat / $rc_live_s1 / $rc_dead_scr" >&2
   exit 1
 fi
 "$feijoa_bin" extract --json --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --output "$scratch/CondWitness.lean" > "$scratch/cond_optin.json"
 "$feijoa_bin" extract --json "$scratch/Conditional.fj" --entry Conditional.clean --output "$scratch/CondClean.lean" > "$scratch/cond_clean.json"
-python3 - "$scratch/ax_def.json" "$scratch/ax_live.json" "$scratch/cond_def.json" "$scratch/live_com.json" "$scratch/dyn_strict.json" "$scratch/dyn_nat_lift.json" "$scratch/live_s1.json" "$scratch/cond_optin.json" "$scratch/cond_clean.json" <<'PY'
+python3 - "$scratch/ax_def.json" "$scratch/ax_live.json" "$scratch/cond_def.json" "$scratch/live_com.json" "$scratch/dyn_strict.json" "$scratch/dyn_nat_lift.json" "$scratch/live_s1.json" "$scratch/dead_scr.json" "$scratch/cond_optin.json" "$scratch/cond_clean.json" <<'PY'
 import json, sys
 for path, code in [
     (sys.argv[1], "ENTRY_HAS_ASSUMPTIONS"),
@@ -832,16 +847,17 @@ for path, code in [
     (sys.argv[5], "LIVE_CUBICAL_OP"),
     (sys.argv[6], "LIVE_CUBICAL_OP"),
     (sys.argv[7], "LIVE_CUBICAL_OP"),
+    (sys.argv[8], "LIVE_CUBICAL_OP"),
 ]:
     with open(path) as f:
         d = json.load(f)
     assert d["status"] == "error", d
     assert d["stage"] == "extract", d
     assert d["code"] == code, d
-with open(sys.argv[8]) as f:
+with open(sys.argv[9]) as f:
     d_opt = json.load(f)
 assert d_opt["status"] == "ok" and d_opt["assumptions"] == ["Conditional.premise"], d_opt
-with open(sys.argv[9]) as f:
+with open(sys.argv[10]) as f:
     d_cln = json.load(f)
 assert d_cln["status"] == "ok" and d_cln["assumptions"] == [], d_cln
 PY

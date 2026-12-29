@@ -1,6 +1,6 @@
 # Catching Changed Statements: the Alternatives
 
-**Status:** first draft, 2026-12-27, for [#484](https://github.com/d2b4/feijoa/issues/484). Nothing here is decided or being built. The owner chooses, and this document then records the choice and its reasons.
+**Status:** first draft, 2026-12-27, for [#484](https://github.com/d2b4/feijoa/issues/484). Nothing here is decided or being built. No rule reserves the choice for the owner, so an agent can make it one step at a time under Danblick's [Settling a question without Dan](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/settling-a-question.md), beginning with the first measurement under [What we do not know yet](#what-we-do-not-know-yet). This document then records the choice and its reasons. Alternative 5 stays with the owner, because it would make the owner approve changes.
 
 **The question.** A theorem can come to say something weaker while its own text stays the same, because a definition that it rests on changed. [Reviewing changed statements](statement-changes.md) gives an example that every check passes, says what "rests on" means, and explains the review rules in [AGENTS.md](../../AGENTS.md#changed-statements) and the [guidelines for reviewers](../statement-review-guidelines.md). This document asks what to add to those rules, if anything.
 
@@ -123,7 +123,7 @@ A tool cannot see the difference. Of the 202 commits on `main` from 2026-12-01 t
 
 The first needs only a script and some computer time.
 
-## Questions for the owner
+## Questions
 
 - **May an agent's judgment count** as the review of a changed statement? *Answered on 2026-12-27:* yes, if the agent is given [approved guidelines](statement-changes.md#an-agents-review-counts-only-with-approved-guidelines).
-- **Is a record of who accepted each statement worth having in itself?** If so, alternative 4 is the goal and the report a step towards it.
+- **Is a record of who accepted each statement worth having in itself?** If so, alternative 4 is the goal and the report a step towards it. No rule reserves this for the owner, so an agent settles it together with the choice, after the first measurement.
