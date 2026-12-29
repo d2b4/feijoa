@@ -143,6 +143,33 @@ private def advOtherMod : CoreModule :=
   tamperDecl t2Slot "(((useMag (cNat 0)) InstDecl.first) Other.magFirst) x"
 #guard hygVerdict declSurface advOtherMod == 1
 
+-- The same for the rules for numbered variables, when some other module has loaded `Other`: `Here` finds the
+-- instance for `Bool` there, and without the import its core is refused.
+private def instMods : List SurfaceModule :=
+  [declSurface,
+   mustParseSurface "module Other\nimport InstDecl\ndef firstB (x y : Bool) : Bool := x\n\
+     instance def magFirstB : InstDecl.IsMag firstB := InstDecl.IsMag_mk (fun x => <i> x)\n",
+   mustParseSurface "module Here\nimport InstDecl\nimport Other\ndef g (x : Bool) : Bool := InstDecl.useMag x\n"]
+private def instVerdict (texts : List SurfaceModule) : Option Nat :=
+  match elabSurfaceModules 1024 instMods with
+  | .ok cores => some (numberedVerdict texts cores)
+  | .error _ => none
+#guard instVerdict instMods == some 0
+#guard instVerdict (instMods.map fun m => if m.name == mkMod "Here" then
+  { m with imports := m.imports.take 1, importSpecs := m.importSpecs.take 1 } else m) == some 1
+
+-- And for a structure's projection.
+private def seesProj (specs : List SurfaceImportSpec) : Bool :=
+  let env : SurfaceMetaEnv := declSurface.decls.foldl (init := []) fun env d =>
+    { mod := declSurface.name, name := d.name, modes := declModes d, levelArity := d.levelParams.length,
+      structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs env declSurface.name []), isInstance := d.isInstance } :: env
+  let proj : ETm := .binOp .app (.binOp .app (.binOp .app
+    (.leaf (.gvar (some declSurface.name) (mkName "IsCo_co_l"))) (.lvar 2)) (.lvar 1)) (.lvar 0)
+  (Numbered.projStep ⟨mkName "g", [], mkMod "Here", specs, env⟩ proj).isSome
+#guard seesProj ((mustParseSurface "module Here\nimport InstDecl\n").effectiveImportSpecs)
+#guard !seesProj []
+
+
 /-! ## Elaborator -/
 
 private def declPrelude : String :=

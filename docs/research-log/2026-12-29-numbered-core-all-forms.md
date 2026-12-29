@@ -12,7 +12,7 @@ The text is compared with the elaborator's own term type (`ETm`), which already 
 | --- | ---: | ---: |
 | The rules: what a reader has to trust | 524 | 397 |
 | The checker | 655 | 8 |
-| The proof that the checker obeys the rules | 1,359 | 41, which also prove the converse |
+| The proof that the checker obeys the rules | 1,359 | 41, which also prove the converse for expressions |
 | Helpers about names, levels, imports and structures | 429 | reuses those about levels, imports and structures |
 
 Two things make the difference. Numbers remove the guards about names. Writing the rules once removes the checker and most of its proof, and that part would be possible with names too. The proof that names keep their binder (`Binding/` and `Binding.lean`, 5,700 lines) is not in the table. The trial needs none of it.
@@ -45,6 +45,6 @@ Reading declarations without their module was not tested: the test wrote a modul
 - The comparison can try more than one way at each step, so some input could make it slow. None in the library does.
 - 397 lines of rules still have to be right. A test on the library shows that they accept what they should. What they must refuse rests on the pairs and on review.
 
-**Now in the tree:** the rules, tidied, are in [`Validate/Numbered.lean`](../../Feijoa/Frontend/Surface/Validate/Numbered.lean) ([ADR-31](../decisions/adr-31-numbered-core-variables.md)). The tidied version was run on the library and on the pairs again, with the same results. The program that chooses names is not in the tree yet.
+**Now in the tree:** the rules, tidied, are in [`Validate/Numbered.lean`](../../Feijoa/Frontend/Surface/Validate/Numbered.lean) ([ADR-31](../decisions/adr-31-numbered-core-variables.md)). The tidied version was run on the library and on the pairs again, with the same results, and it also proves the converse for bodies. Review found that the trial's rules let an instance or a projection come from a module that the declaration's module does not import, which today's rules refuse. The resolver refuses such core anyway. The version in the tree refuses it too, and still accepts the library and the examples. The program that chooses names is not in the tree yet. When it is, Feijoa will [read the names back](../decisions/adr-31-numbered-core-variables.md) before it shows core, so the test above becomes a check on every run.
 
 **Replay:** the files of the trial are in Danblick's store as `sha256:787840f26c156366bfcaa54b3018295303643b3eba074dd5c9efb1eb5b911966`, with a README.

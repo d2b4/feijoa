@@ -9,7 +9,7 @@ elaborator's result and the object files have numbers too, only the tests use th
 
 The kernel checks core. This file says when core is what the author wrote: `Matches` for expressions and
 `Body` for the body of a declaration. Core is the elaborator's `ETm`, in which a bound variable is the
-number of binders between it and its own.
+number of binders between it and its own (a de Bruijn index).
 
 - **The rules are the tables** `same`, `branches`, `args`, `call`, `selfCall`, `projs`, `ways`,
   `recursion` and `bodyWays`. `ways G c e t` lists the ways in which the core term `t` can say the text
@@ -332,16 +332,20 @@ def same (c : Ctx) : SurfaceExpr → ETm → Option (List Goal)
 
 /-! ## Arguments that the author leaves out -/
 
-/-- A structure's projection applied to its parameters and a structure: its name, and the structure. -/
+/-- Whether the declaration's module is `m` or imports it. -/
+def sees (G : Globals) (m : ModName) : Bool := modNameEq m G.mod || memMod m (G.specs.map (·.mod))
+
+/-- The projection of a structure from a module in sight, applied to its parameters and a structure: its
+    name, and the structure. -/
 def projStep (G : Globals) (t : ETm) : Option (ModName × Name × ETm) :=
   match spine t [] with
   | (.leaf (.gvar m? p _), ts) =>
       let m := m?.getD G.mod
-      if projStepArity? G.env m p == some ts.length then ts.getLast?.map (m, p, ·) else none
+      if sees G m && projStepArity? G.env m p == some ts.length then ts.getLast?.map (m, p, ·) else none
   | _ => none
 
 /-- `t` may fill an instance argument that the author left out: a variable that the author bound, a
-    projection of such a term, or a declared instance applied to such terms. The kernel checks its type. -/
+    projection of such a term, or an instance declared in a module in sight and applied to such terms. The kernel checks its type. -/
 def instOk (G : Globals) (c : Ctx) : Nat → ETm → Bool
   | 0, _ => false
   | _ + 1, .lvar n => n < c.vars && c.scope.any fun | .var _ l => l == c.vars - 1 - n | _ => false
@@ -349,8 +353,9 @@ def instOk (G : Globals) (c : Ctx) : Nat → ETm → Bool
       match projStep G t, spine t [] with
       | some (_, _, s), _ => instOk G c fuel s
       | none, (.leaf (.gvar m? g _), ts) =>
-          match findEntryModName (·.mod) (·.name) (m?.getD G.mod) g G.env with
-          | some e => e.isInstance && e.modes.length == ts.length && (e.modes.zip ts).all fun
+          let m := m?.getD G.mod
+          match findEntryModName (·.mod) (·.name) m g G.env with
+          | some e => sees G m && e.isInstance && e.modes.length == ts.length && (e.modes.zip ts).all fun
               | (.implicit, _) => true | (.inst, a) => instOk G c fuel a | (.explicit, _) => false
           | none => false
       | _, _ => false
@@ -430,7 +435,7 @@ def ways (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : List (List Goal) 
    | .proj e f, t => projs G c e f (G.env.length + 2) [] t
    -- A `let` that core replaced by its value
    | .letIn x T? e b, t => if surfaceVarFree x b then [[(c.add (.val x (letRhsExpr T? e)), b, t)]] else []
-   | .var x none, t => match find x c.scope with 
+   | .var x none, t => match find x c.scope with
        | some (.val _ e, s) => [[(c.back s, e, t)]]
        | some (.con _ t' v, _) => if v ≤ c.vars && (t'.tshift 0 (c.vars - v)).beq t then [[]] else []
        | _ => []
@@ -566,7 +571,8 @@ theorem checkBody_sound {G : Globals} : ∀ fuel a e t, checkBody G fuel a e t =
       | none, hm, _ => exact .last hm hg
       | some (_, _, _), hm, h2 => exact .step hm hg (checkBody_sound fuel _ _ _ h2)
 
-/-- The converse: with enough fuel, the checker accepts everything that the relation allows. -/
+/-! The converse: with enough fuel, the checker accepts everything that the relations allow. -/
+
 theorem check_mono {G : Globals} : ∀ n m c e t, n ≤ m → check G n c e t = true → check G m c e t = true
   | 0, _, _, _, _, _, h => nomatch h
   | n + 1, 0, _, _, _, hn, _ => absurd hn (Nat.not_succ_le_zero n)
@@ -575,23 +581,47 @@ theorem check_mono {G : Globals} : ∀ n m c e t, n ≤ m → check G n c e t = 
       List.any_eq_true.mpr ⟨_, hm, List.all_eq_true.mpr fun g hg =>
         check_mono n m _ _ _ (Nat.le_of_succ_le_succ hn) (List.all_eq_true.mp ha g hg)⟩
 
+private theorem enough {G : Globals} : ∀ {gs : List Goal},
+    (∀ g ∈ gs, ∃ n, check G n g.1 g.2.1 g.2.2 = true) → ∃ n, gs.all (fun g => check G n g.1 g.2.1 g.2.2) = true
+  | [], _ => ⟨0, rfl⟩
+  | g :: _, h =>
+      let ⟨n, hn⟩ := h g (List.mem_cons_self ..)
+      let ⟨m, hm⟩ := enough fun g hg => h g (List.mem_cons_of_mem _ hg)
+      ⟨max n m, List.all_eq_true.mpr fun _ hg => match List.mem_cons.mp hg with
+        | .inl e => e ▸ check_mono _ _ _ _ _ (Nat.le_max_left ..) hn
+        | .inr hg => check_mono _ _ _ _ _ (Nat.le_max_right ..) (List.all_eq_true.mp hm _ hg)⟩
+
 theorem check_complete {G : Globals} {c e t} (h : Matches G c e t) : ∃ n, check G n c e t = true := by
   induction h with
-  | @way c e t gs hm hs ih =>
-      have : ∃ n, ∀ g ∈ gs, check G n g.1 g.2.1 g.2.2 = true := by
-        clear hm
-        induction gs with
-        | nil => exact ⟨0, fun _ h => nomatch h⟩
-        | cons g gs ihs =>
-            obtain ⟨n, hn⟩ := ih g (List.mem_cons_self ..)
-            obtain ⟨m, hm⟩ := ihs (fun g h => hs g (List.mem_cons_of_mem _ h))
-              fun g h => ih g (List.mem_cons_of_mem _ h)
-            refine ⟨max n m, fun g' hg' => ?_⟩
-            rcases List.mem_cons.mp hg' with rfl | h
-            · exact check_mono _ _ _ _ _ (Nat.le_max_left ..) hn
-            · exact check_mono _ _ _ _ _ (Nat.le_max_right ..) (hm g' h)
-      obtain ⟨n, hn⟩ := this
-      exact ⟨n + 1, List.any_eq_true.mpr ⟨gs, hm, List.all_eq_true.mpr hn⟩⟩
+  | way hm _ ih =>
+      obtain ⟨n, hn⟩ := enough ih
+      exact ⟨n + 1, List.any_eq_true.mpr ⟨_, hm, hn⟩⟩
+
+theorem checkBody_mono {G : Globals} : ∀ n m a e t, n ≤ m → checkBody G n a e t = true → checkBody G m a e t = true
+  | 0, _, _, _, _, _, h => nomatch h
+  | n + 1, 0, _, _, _, hn, _ => absurd hn (Nat.not_succ_le_zero n)
+  | n + 1, m + 1, _, _, _, hn, h => by
+      have hn := Nat.le_of_succ_le_succ hn
+      let ⟨(gs, r), hm, ha⟩ := List.any_eq_true.mp h
+      have ⟨h1, h2⟩ := (Bool.and_eq_true _ _).mp ha
+      refine List.any_eq_true.mpr ⟨_, hm, (Bool.and_eq_true _ _).mpr ⟨?_, ?_⟩⟩
+      · exact List.all_eq_true.mpr fun g hg => check_mono n m _ _ _ hn (List.all_eq_true.mp h1 g hg)
+      · match r, h2 with
+        | none, _ => rfl
+        | some _, h2 => exact checkBody_mono n m _ _ _ hn h2
+
+theorem checkBody_complete {G : Globals} {a e t} (h : Body G a e t) : ∃ n, checkBody G n a e t = true := by
+  induction h with
+  | last hm hs =>
+      obtain ⟨n, hn⟩ := enough fun g hg => check_complete (hs g hg)
+      exact ⟨n + 1, List.any_eq_true.mpr ⟨_, hm, (Bool.and_eq_true _ _).mpr ⟨hn, rfl⟩⟩⟩
+  | step hm hs _ ih =>
+      obtain ⟨n, hn⟩ := enough fun g hg => check_complete (hs g hg)
+      obtain ⟨m, hb⟩ := ih
+      refine ⟨max n m + 1, List.any_eq_true.mpr ⟨_, hm, (Bool.and_eq_true _ _).mpr ⟨?_, ?_⟩⟩⟩
+      · exact List.all_eq_true.mpr fun g hg =>
+          check_mono _ _ _ _ _ (Nat.le_max_left ..) (List.all_eq_true.mp hn g hg)
+      · exact checkBody_mono _ _ _ _ _ (Nat.le_max_right ..) hb
 
 theorem selfCall_bound {G : Globals} {c x n v} (hx : find x c.scope = some v) :
     selfCall G c (.var x none) (.lvar n) = none := by
