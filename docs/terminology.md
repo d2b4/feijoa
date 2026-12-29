@@ -68,4 +68,4 @@ So all of these use "core" in this sense, and the name for the other half varies
 Neither of these has been compared with the literature. Check one when your work touches it, and move it to an entry above.
 
 - **Residualization**, for how the extractor removes cubical operations before a program runs. Compare the literature on partial evaluation.
-- **Binder hygiene**, for the rules that stop elaboration from capturing an author's variable. Compare the literature on macro hygiene.
+- **Binder hygiene**, for the rules that stop elaboration from capturing an author's variable. Compare the literature on macro hygiene. [How Feijoa works](design/how-it-works.md#names-in-core) compares how other provers avoid capture, but not this name.

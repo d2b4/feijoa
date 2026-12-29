@@ -182,11 +182,32 @@ Names were needed while core was a language that people could write. Since [ADR-
     let y := a in fun (a : Bool) => <i> y
   ```
 
-**The proposal.** Give core numbers for its bound variables, and keep the author's names beside the binders for printing. References to declarations stay qualified names, so object files stay independent of each other. The validator then carries a list that says which number each source name stands for. A one-sided binder shifts the numbers and cannot capture anything, so its guard goes away.
+**What other systems do.** The five provers for dependent types that we looked at all store a bound variable in core as a number, and keep the author's name on the binder. We read these source files on 2026-12-29:
 
-**What is known about it.** ADR-17 weighed this as "validate resolved terms", and chose names because numbers needed a second resolver, whose correctness would have had to be proved. That reason is weaker now: the list in the validator does that work, and core no longer has a text form. ADR-17 also says that one more capture found by a review would count as evidence for this alternative, and the eight bugs of #16 were found after it. The answer then was to keep names and write the proof in `Binding/`.
+| System | A bound variable in core | From text to core | From core to text | `let` in core |
+| --- | --- | --- | --- | --- |
+| [Rocq](../bibliography.md#rocq) | a number ([`Rel`](https://github.com/rocq-prover/rocq/blob/3e800ca/kernel/constr.mli#L242)) | names are resolved in a [stage between the text and core](https://github.com/rocq-prover/rocq/blob/3e800ca/pretyping/glob_term.mli) | [numbers become names](https://github.com/rocq-prover/rocq/blob/3e800ca/pretyping/detyping.mli), and names in use are avoided | yes |
+| [Lean 4](../bibliography.md#lean-4) | a number ([`bvar`](https://github.com/leanprover/lean4/blob/54c9df4/src/Lean/Expr.lean#L338)); a unique identifier while its body is being worked on | [during elaboration](https://github.com/leanprover/lean4/blob/54c9df4/src/Lean/Elab/Term/TermElabM.lean#L1907) | an [unused name](https://github.com/leanprover/lean4/blob/54c9df4/src/Lean/PrettyPrinter/Delaborator/Basic.lean#L286) is chosen | yes |
+| [Agda](../bibliography.md#agda-core-language) | a number ([`Var`](https://github.com/agda/agda/blob/153f16c/src/full/Agda/Syntax/Internal.hs)) | names are resolved in a [scope check](https://github.com/agda/agda/blob/153f16c/src/full/Agda/Syntax/Abstract.hs) before type checking | a [name that nothing shadows](https://github.com/agda/agda/blob/153f16c/src/full/Agda/Syntax/Translation/AbstractToConcrete.hs) is chosen | [no](https://github.com/agda/agda/blob/153f16c/doc/user-manual/language/let-and-where.lagda.rst): it is replaced by its value, as in Feijoa |
+| [Idris 2](../bibliography.md#idris-2) | a number, with a [proof of which name in scope it stands for](https://github.com/idris-lang/Idris2/blob/8a3ddca/src/Core/TT/Var.idr) | not looked at | not looked at | yes |
+| [cooltt](../bibliography.md#cooltt) | a number ([`Var`](https://github.com/RedPRL/cooltt/blob/b39bf29/src/core/SyntaxData.ml)) | [during elaboration](https://github.com/RedPRL/cooltt/blob/b39bf29/src/core/RefineEnv.ml#L61) | names are chosen while printing | yes |
+| [HOL Light](../bibliography.md#harrison-2006), not a dependent type theory | a name, and [substitution renames binders](https://github.com/jrh13/hol-light/blob/c5a0d88/fusion.ml#L350) to avoid capture | not looked at | not looked at | no |
 
-**What is not known.** Nobody has tried it. It changes `SurfaceMatches` and `ElaboratesDecl`, which say what Feijoa promises, so the changed statements need the [review for changed statements](../statement-review-guidelines.md). The validator's soundness proof, the proof about separate checks, the format of core files and the tests' reader of core text change too. The hardest case is probably a `let` that is replaced by its value: the value then stands under more binders than where it was written, so the relation must shift it. A trial should start there, with `fun`, application, `let` and `match` on `Nat` only, and stop if the new relation is not clearly shorter than the old one for those forms.
+[Charguéraud](../bibliography.md#charguéraud-2012) traces this use of numbers through Coq, LEGO, Isabelle and HOL 4 back to implementations of the 1980s (§8.1), and gives the reason: terms that differ only in names become the same term, so nothing has to be renamed. The cost is that numbers shift when a term moves under a binder (§2.3). [Harrison](../bibliography.md#harrison-2006), the author of HOL Light, reports that almost all implementation bugs in it and in other versions of HOL "have involved variable renaming" (§3). Feijoa's record is the same: `D4`, `D5` and #16.
+
+What Feijoa adds is the check of finished core against the author's text. [Pollack](../bibliography.md#pollack-1998) gives the reason for wanting one: if we do not understand how the text and the checker's own representation are related, "nothing the proof checker says can be believed" (§3.1). We found no such check in the files we read for these provers, and did not search their other files for one. The nearest match is in [MetaRocq](../bibliography.md#metarocq). It proves that a program with numbers and its version with names evaluate alike (`eval_to_eval_named_full`), and the relation [`represents`](https://github.com/MetaRocq/metarocq/blob/2301883/theories/Erasure/EWcbvEvalNamed.v#L309) says when a named program and a numbered one are the same. It carries a list of the names in scope, in which the position of a name is its number, and an environment that maps other names to values.
+
+**The proposal.** Use the standard design, and adapt MetaRocq's relation:
+
+- **Adopt:** numbers for the bound variables of core, the author's names beside the binders, and names chosen again when core is printed. A name that would clash is changed, as Rocq, Lean and Agda do, where Feijoa now refuses the program. References to declarations stay qualified names, so object files stay independent of each other.
+- **Adapt:** the validator carries a list that says which number each source name stands for, as `represents` does. A one-sided binder shifts the numbers and cannot capture anything, so its guard goes away. Two things differ from MetaRocq. The author leaves arguments out, so core has parts with no source. And a `let` name can stand for a term with variables of its own, which must be shifted when it is used under more binders. MetaRocq's names stand for values without free variables, so it needs no shift.
+- **Not proposed:** a `let` in core, which four of the five provers have. It would make the `let` rule simple, but it adds a term former to the kernel, the model and extraction. Agda does without one, at the price that a `let` shares no work.
+
+**Why Feijoa does it differently today.** ADR-17 weighed this as "validate resolved terms", and chose names because numbers needed a second resolver, whose correctness would have had to be proved. It did not compare other systems. Its reason is weaker now: the list in the validator does that work, and core no longer has a text form. ADR-17 also says that one more capture found by a review would count as evidence for this alternative, and the eight bugs of #16 were found after it. The answer then was to keep names and write the proof in `Binding/`.
+
+**What a trial showed.** On 2026-12-29 the rules were written with numbers for functions, application, implicit arguments, `let`, `match` on `Nat` and simple paths ([log](../research-log/2026-12-29-design-review.md#trial-of-core-with-numbers)). They take 85 lines where today's take 209 for the same forms. They accept all 223 declarations that use only these forms in the 61 library modules tried, and they accept the theorem above. One condition on recursion stays, because it is not about names.
+
+**What is not known.** The trial left out the other data types, structures, composition and universe levels. Nobody has measured what it takes to print names again and to move the object files, the resolver and the tests to numbers. The change touches `SurfaceMatches` and `ElaboratesDecl`, which say what Feijoa promises, so the changed statements need the [review for changed statements](../statement-review-guidelines.md). The validator's soundness proof and the proof about separate checks change too.
 
 ## Suspensions from pushouts
 
@@ -198,15 +219,30 @@ def Sus.{u} (A : U u) : U u := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)
 
 A trial on 2026-12-29 defined the points, the meridian and the recursor this way ([log](../research-log/2026-12-29-design-review.md)). The recursor computes exactly on both points and on the meridian. Coercion computes exactly on the points. It does not compute exactly on the meridian: for the primitive type `coeSusp` of `merid a j` equals `merid (coe a) j` by reflexivity. For the pushout Feijoa refuses that proof, and a path between the two sides has a one-line proof.
 
+**What other systems do.** We read these on 2026-12-29:
+
+| Library | Suspension | Equation for a function on a meridian |
+| --- | --- | --- |
+| [Coq-HoTT](https://github.com/HoTT/Coq-HoTT/blob/8716247/theories/Homotopy/Suspension.v#L21) | the pushout, "not having to assume any new HITs" | a path |
+| [agda-unimath](https://github.com/UniMath/agda-unimath/blob/86c8c81/src/synthetic-homotopy-theory/suspensions-of-types.lagda.md#L71) | the pushout | a path |
+| [Lean 2 HoTT](https://github.com/leanprover/lean2/blob/8072fdf/hott/homotopy/susp.hlean) ([paper](../bibliography.md#van-doorn-von-raumer-and-buchholtz-2017), §5) | the pushout, which is itself built from one quotient type | a path |
+| [cubical](https://github.com/agda/cubical/blob/374ed76/Cubical/HITs/Susp/Base.agda#L24), for Cubical Agda | its own type, [proved equivalent](https://github.com/agda/cubical/blob/374ed76/Cubical/HITs/Pushout/Base.agda#L60) to the pushout | exact |
+| [Coquand, Huber and Mörtberg](../bibliography.md#coquand-huber-and-mörtberg-2018) §3.3 | its own type, beside pushouts | exact |
+| [cooltt](../bibliography.md#cooltt) | none; the circle is its only higher inductive type | |
+
+So defining it is common, but the three libraries that do so had no exact equation to lose: whatever they prove about a meridian holds up to a path in any case. In the two cubical systems it has its own type. That costs Cubical Agda little, because users declare such types there, while each one costs Feijoa rules and proofs in the kernel.
+
+The literature also explains the lost equation. In Coquand, Huber and Mörtberg, transport takes a meridian to a meridian, but on a pushout's `push` it has to correct the endpoints with a composition (§3.3.5). They note that for types with simple endpoints, "like suspensions and propositional truncation, but not pushouts", the correction can be left out, and that the two results are then equal "up to a Path" (§3.4). Feijoa's `glueP` has the same correction ([rule sheet](rule-sheet.md) §8). So the loss is expected, and not a defect of the trial.
+
 So the primitive buys one exact equation, at a price of at least 3,000 lines and a case in every proof about the rules. The circle is different. The suspension of `Bool` is equivalent to it, but has two meridians instead of one loop, so the exact rule for `loop` would be lost, and the winding numbers in `examples/Circle.fj` compute by that rule. Keep the circle.
 
 ## Recommendation
 
 In this order:
 
-1. **Try core with numbers.** It would shorten the trusted specification, rule out by construction a kind of bug that has let false theorems check, and accept more programs. Do a small trial first, and write an ADR if it succeeds.
-2. **Delete what costs little to lose:** the proofs about `ElabIR`, `Cost/`, `Cubical.lean`, `Model/Presheaf.lean` and the declarations nothing reaches, about 6,000 lines together. If the trial succeeds, two of the `ElabIR` files go in any case.
-3. **Decide on suspensions before stage 2 of the library plan.** Library files written over the primitive would have to change later. Only the owner decides which types are built in.
+1. **Give core numbers for its bound variables, as other provers do.** It would shorten the trusted specification, rule out by construction a kind of bug that has let false theorems check, and accept more programs. The small trial succeeded. The next step is an ADR that replaces ADR-17, with the comparison above, and it is the owner's decision because the promise changes.
+2. **Delete what costs little to lose:** the proofs about `ElabIR`, `Cost/`, `Cubical.lean`, `Model/Presheaf.lean` and the declarations nothing reaches, about 6,000 lines together. If core gets numbers, two of the `ElabIR` files go in any case.
+3. **Decide on suspensions before stage 2 of the library plan.** Library files written over the primitive would have to change later. The practice of other systems does not settle it: the question is whether one exact equation is worth a built-in type. Only the owner decides which types are built in.
 4. **Leave the rest.** The model, the kernel's soundness and the separate checks are large, but each carries a guarantee that nothing else gives.
 
 These are recommendations. The only deletions decided so far are the two under [Already gone](#already-gone).

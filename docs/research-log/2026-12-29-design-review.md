@@ -20,7 +20,7 @@
   | [`PushoutMeridianPath.fj`](../experiments/design-review/PushoutMeridianPath.fj) | The same equation, proved by a path | accepted |
   | [`SuspMeridian.fj`](../experiments/design-review/SuspMeridian.fj) | The refused claim, for the primitive suspension | accepted |
 
-- **Not tried:** core with numbers instead of names, any deletion, and rewriting the suspension examples over pushouts.
+- **Not tried:** any deletion, and rewriting the suspension examples over pushouts.
 - **Replay:** after `bash scripts/bazel.sh build //:Feijoa //:feijoa`, from the root of the repository:
 
   ```sh
@@ -28,3 +28,19 @@
   python3 docs/experiments/design-review/measure.py deps.tsv
   .bazel/bin/bin/feijoa check --root lib docs/experiments/design-review/SuspDef.fj   # and the other files
   ```
+
+## Trial of core with numbers
+
+Run later the same day, on the same base. The validator's rules were written again for core with numbered variables, with a checker and a proof that the checker accepts only what the rules allow. The covered forms are functions, application, implicit arguments, `let`, `match` on `Nat` with recursion, and simple paths. Nothing in Feijoa was changed, and the files are not in this repository. A copy is in Danblick's store as `sha256:a5df2e44a0844f4a88661c6bc0e4bf3e3874bbf40feb4e11f176bbdb52f440b1`, with a README that says how to run it.
+
+| Checked | Result |
+| --- | --- |
+| Length of the rules, for the same forms, without comments and blank lines | 85 lines, against 209 today. Of the 209, 37 are near-copies that could be merged without numbers. |
+| Length of the definitions they rest on | 90 lines, against 143 |
+| The 36 pairs of text and core in `FeijoaTests/Surface/Hygiene.lean` | the same verdict on 34. The other two are right core under another label, which the trial accepts. Pairs about lists and sums are refused because the trial does not cover them. |
+| 11 correct programs written for the trial | all accepted; today's elaborator refuses two of them |
+| 61 of the 135 library modules | 223 of 1,517 declarations use only covered forms, and all 223 are accepted. The whole library did not finish in 10 minutes in Lean's interpreter. |
+
+The first version of the rules was wrong twice. It accepted a recursive call on a number that a `let` had renamed, which the existing tests caught. It also put later parameters inside a pattern's names, which none of the 36 pairs showed; the trial's own tests now have a pair for it.
+
+The trial came before the comparison with other systems. The owner asked for that comparison (2026-12-29), and it is now in [How Feijoa works](../design/how-it-works.md#names-in-core). The relation in the trial turned out to resemble one that MetaRocq already had.
