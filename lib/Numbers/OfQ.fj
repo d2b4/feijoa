@@ -1,0 +1,279 @@
+-- Ported from Quince: theories/Numbers/OfQ.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The rationals in any ordered field: `of_Q` sends the class of a fraction `n / d` to
+-- `of_int n / of_int d`, well defined because a positive denominator goes to a nonzero element.
+-- It preserves zero, one, addition, negation, subtraction, multiplication and inverses, and
+-- agrees with `of_int` and `of_nat`. The order is `Numbers.OfQOrder`. Quince takes the statement
+-- list from Coq-HoTT and Mathlib's `Rat.cast`.
+--
+-- Each section's `Context` instance is an explicit structure argument. A `Definition` with a term
+-- body is `def` and `Qed` is `theorem`; `a / b` is `mult a (inv b)`. The fraction identities are
+-- by Feijoa's `ring` where Quince chains the field's laws. Three local declarations of Quince
+-- have no counterpart: the instance `decidablepaths_F` is not needed, and `int_succ_plus` and
+-- `int_pred_plus` are `int_add_1_l` and a case of `int_add_pred_l`.
+
+module Numbers.OfQ
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.DecField
+import Hierarchy.RingTactic
+import Hierarchy.FieldTactic
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Numbers.Int
+import Numbers.IntOrder
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.OfInt
+
+-- ============================================================================
+-- 1. Fraction identities in a decidable field
+-- ============================================================================
+
+section FractionIdentities
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} (F : IsDecField.{u} plus mult z o neg inv)
+  include F
+
+  theorem frac_cancel (a b d : A) (hd : d = z -> Empty) :
+      mult (mult a d) (mult (inv b) (inv d)) = mult a (inv b) :=
+    by { ring F, hd }
+
+  theorem div_cross (a b c d : A) (hb : b = z -> Empty) (hd : d = z -> Empty)
+      (e : mult a d = mult c b) : mult a (inv b) = mult c (inv d) :=
+    let e1 : mult d (mult a (inv b)) = mult (mult a d) (inv b) := by { ring F } in
+    let e2 : mult (mult c b) (inv b) = c := by { ring F, hb } in
+    decfield_div_unique.{u} F d c (mult a (inv b)) hd
+      (trans.{u} e1 (trans.{u} (ap.{u, u} (fun w => mult w (inv b)) e) e2))
+
+  theorem div_one (a : A) : mult a (inv o) = a :=
+    trans.{u} (ap.{u, u} (mult a) (decfield_inv_one.{u} F)) (F.ring_mult_monoid.monoid_unit_r a)
+
+  theorem zero_div (b : A) : mult z (inv b) = z :=
+    ring_mult_0_l.{u} F.toIsCommutativeRing.toIsRing (inv b)
+
+  theorem div_plus_div (a b c d : A) (hb : b = z -> Empty) (hd : d = z -> Empty) :
+      mult (plus (mult a d) (mult c b)) (inv (mult b d)) =
+        plus (mult a (inv b)) (mult c (inv d)) :=
+    let e : mult (plus (mult a d) (mult c b)) (mult (inv b) (inv d)) =
+        plus (mult a (inv b)) (mult c (inv d)) := by { ring F, hb, hd } in
+    trans.{u}
+      (ap.{u, u} (mult (plus (mult a d) (mult c b))) (decfield_inv_mult.{u} F b d hb hd)) e
+
+  theorem div_mult_div (a b c d : A) (hb : b = z -> Empty) (hd : d = z -> Empty) :
+      mult (mult a c) (inv (mult b d)) = mult (mult a (inv b)) (mult c (inv d)) :=
+    trans.{u} (ap.{u, u} (mult (mult a c)) (decfield_inv_mult.{u} F b d hb hd))
+      (cring_mult_interchange.{u} F.toIsCommutativeRing a c (inv b) (inv d))
+
+  theorem neg_div (a b : A) : mult (neg a) (inv b) = neg (mult a (inv b)) :=
+    ring_neg_mult_l.{u} F.toIsCommutativeRing.toIsRing a (inv b)
+
+  theorem div_sub_div (a b c d : A) (hb : b = z -> Empty) (hd : d = z -> Empty) :
+      plus (mult c (inv d)) (neg (mult a (inv b))) =
+        mult (plus (mult c b) (neg (mult a d))) (mult (inv b) (inv d)) :=
+    by { ring F, hb, hd }
+
+  -- The right inverse of an element is its inverse.
+  theorem inv_of_mult_one (a b : A) (e : mult a b = o) : b = inv a :=
+    sym.{u} (decfield_inv_unique.{u} F a b (trans.{u} (F.cring_mult_comm b a) e))
+end FractionIdentities
+
+-- ============================================================================
+-- 2. The rationals in an ordered field
+-- ============================================================================
+
+def frac_to_field.{u} {A : U u} (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A)
+    (o : One.{u} A) (neg : Neg.{u} A) (inv : Inv.{u} A) (q : Frac) : A :=
+  mult (of_int.{u} plus z o neg q.frac_num) (inv (of_int.{u} plus z o neg q.frac_den))
+
+section OfQ
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
+  include OF
+
+  theorem of_int_den_ne_zero (q : Frac) : of_int.{u} plus z o neg q.frac_den = z -> Empty :=
+    fun e =>
+      let SOR := OF.ordered_field_strict_ordered_ring in
+      ne_of_lt.{u, v, w} SOR z (of_int.{u} plus z o neg q.frac_den)
+        (of_int_pos.{u, v, w} SOR q.frac_den q.frac_den_pos) (sym.{u} e)
+
+  theorem frac_to_field_respect (q r : Frac) (e : frac_eq q r) :
+      frac_to_field.{u} plus mult z o neg inv q = frac_to_field.{u} plus mult z o neg inv r :=
+    let F := OF.ordered_field_decfield in
+    let R := F.toIsCommutativeRing.toIsRing in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    div_cross.{u} F (f q.frac_num) (f q.frac_den) (f r.frac_num) (f r.frac_den)
+      (of_int_den_ne_zero.{u, v, w} OF q) (of_int_den_ne_zero.{u, v, w} OF r)
+      (trans.{u} (sym.{u} (of_int_mul.{u} R q.frac_num r.frac_den))
+        (trans.{u} (ap.{0, u} f e) (of_int_mul.{u} R r.frac_num q.frac_den)))
+
+  def of_Q : Q -> A :=
+    Quotient_rec.{0, 0, u} frac_eq A OF.ordered_field_decfield.ring_plus_group.sg_set
+      (frac_to_field.{u} plus mult z o neg inv) (frac_to_field_respect.{u, v, w} OF)
+
+  def of_Q_frac (n d : Int) (p : int_pos d) :
+      of_Q.{u, v, w} OF (frac n d p) =
+        mult (of_int.{u} plus z o neg n) (inv (of_int.{u} plus z o neg d)) :=
+    <i> mult (of_int.{u} plus z o neg n) (inv (of_int.{u} plus z o neg d))
+
+  -- ==========================================================================
+  -- 3. The ring-map laws
+  -- ==========================================================================
+
+  theorem of_Q_zero : of_Q.{u, v, w} OF zero_Q = z :=
+    zero_div.{u} OF.ordered_field_decfield (of_int.{u} plus z o neg one_int)
+
+  theorem of_Q_one : of_Q.{u, v, w} OF one_Q = o :=
+    let F := OF.ordered_field_decfield in
+    let e := of_int_one.{u} F.toIsCommutativeRing.toIsRing in
+    trans.{u} (ap.{u, u} (fun t => mult t (inv t)) e) (div_one.{u} F o)
+
+  theorem of_Q_plus (x y : Q) :
+      of_Q.{u, v, w} OF (plus_Q x y) = plus (of_Q.{u, v, w} OF x) (of_Q.{u, v, w} OF y) :=
+    let F := OF.ordered_field_decfield in
+    let R := F.toIsCommutativeRing.toIsRing in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    let g : Q -> A := of_Q.{u, v, w} OF in
+    Quotient_ind2_hprop.{0, 0, u} frac_eq
+      (fun x0 y0 => g (plus_Q x0 y0) = plus (g x0) (g y0))
+      (fun x0 y0 => F.ring_plus_group.sg_set (g (plus_Q x0 y0)) (plus (g x0) (g y0)))
+      (fun (q r : Frac) =>
+        let a := q.frac_num in
+        let b := q.frac_den in
+        let c := r.frac_num in
+        let d := r.frac_den in
+        trans.{u}
+          (ap011.{u, u, u} (fun s t => mult s (inv t))
+            (trans.{u} (of_int_add.{u} R (mult_int a d) (mult_int c b))
+              (ap011.{u, u, u} plus (of_int_mul.{u} R a d) (of_int_mul.{u} R c b)))
+            (of_int_mul.{u} R b d))
+          (div_plus_div.{u} F (f a) (f b) (f c) (f d) (of_int_den_ne_zero.{u, v, w} OF q)
+            (of_int_den_ne_zero.{u, v, w} OF r)))
+      x y
+
+  theorem of_Q_mult (x y : Q) :
+      of_Q.{u, v, w} OF (mult_Q x y) = mult (of_Q.{u, v, w} OF x) (of_Q.{u, v, w} OF y) :=
+    let F := OF.ordered_field_decfield in
+    let R := F.toIsCommutativeRing.toIsRing in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    let g : Q -> A := of_Q.{u, v, w} OF in
+    Quotient_ind2_hprop.{0, 0, u} frac_eq
+      (fun x0 y0 => g (mult_Q x0 y0) = mult (g x0) (g y0))
+      (fun x0 y0 => F.ring_plus_group.sg_set (g (mult_Q x0 y0)) (mult (g x0) (g y0)))
+      (fun (q r : Frac) =>
+        trans.{u}
+          (ap011.{u, u, u} (fun s t => mult s (inv t)) (of_int_mul.{u} R q.frac_num r.frac_num)
+            (of_int_mul.{u} R q.frac_den r.frac_den))
+          (div_mult_div.{u} F (f q.frac_num) (f q.frac_den) (f r.frac_num) (f r.frac_den)
+            (of_int_den_ne_zero.{u, v, w} OF q) (of_int_den_ne_zero.{u, v, w} OF r)))
+      x y
+
+  theorem of_Q_neg (x : Q) : of_Q.{u, v, w} OF (neg_Q x) = neg (of_Q.{u, v, w} OF x) :=
+    let F := OF.ordered_field_decfield in
+    let f : Int -> A := of_int.{u} plus z o neg in
+    let g : Q -> A := of_Q.{u, v, w} OF in
+    Quotient_ind_hprop.{0, 0, u} frac_eq
+      (fun x0 => g (neg_Q x0) = neg (g x0))
+      (fun x0 => F.ring_plus_group.sg_set (g (neg_Q x0)) (neg (g x0)))
+      (fun (q : Frac) =>
+        trans.{u}
+          (ap.{u, u} (fun s => mult s (inv (f q.frac_den)))
+            (of_int_neg.{u} F.toIsCommutativeRing.toIsRing q.frac_num))
+          (neg_div.{u} F (f q.frac_num) (f q.frac_den)))
+      x
+
+  theorem of_Q_sub (x y : Q) :
+      of_Q.{u, v, w} OF (plus_Q x (neg_Q y)) =
+        plus (of_Q.{u, v, w} OF x) (neg (of_Q.{u, v, w} OF y)) :=
+    trans.{u} (of_Q_plus.{u, v, w} OF x (neg_Q y))
+      (ap.{u, u} (plus (of_Q.{u, v, w} OF x)) (of_Q_neg.{u, v, w} OF y))
+
+  theorem of_Q_inv (x : Q) : of_Q.{u, v, w} OF (inv_Q x) = inv (of_Q.{u, v, w} OF x) :=
+    let F := OF.ordered_field_decfield in
+    let g : Q -> A := of_Q.{u, v, w} OF in
+    match decidablepaths_Q x zero_Q with
+    | inl e =>
+        let e0 : g x = z := trans.{u} (ap.{0, u} g e) (of_Q_zero.{u, v, w} OF) in
+        trans.{u}
+          (trans.{u} (ap.{0, u} g (trans (ap inv_Q e) isdecfield_Q.decfield_inv_0))
+            (of_Q_zero.{u, v, w} OF))
+          (sym.{u} (trans.{u} (ap.{u, u} inv e0) F.decfield_inv_0))
+    | inr nx =>
+        inv_of_mult_one.{u} F (g x) (g (inv_Q x))
+          (trans.{u} (sym.{u} (of_Q_mult.{u, v, w} OF x (inv_Q x)))
+            (trans.{u} (ap.{0, u} g (Q_mult_inv x nx)) (of_Q_one.{u, v, w} OF)))
+    end
+
+  -- ==========================================================================
+  -- 4. Agreement with `of_int` and `of_nat`
+  -- ==========================================================================
+
+  theorem of_Q_frac_one (n : Int) :
+      of_Q.{u, v, w} OF (frac n one_int tt) = of_int.{u} plus z o neg n :=
+    let F := OF.ordered_field_decfield in
+    trans.{u}
+      (ap.{u, u} (fun t => mult (of_int.{u} plus z o neg n) (inv t))
+        (of_int_one.{u} F.toIsCommutativeRing.toIsRing))
+      (div_one.{u} F (of_int.{u} plus z o neg n))
+end OfQ
+
+-- The integers in `Q` are the fractions over one.
+theorem frac_int_succ (x : Int) :
+    frac (int_succ x) one_int tt = plus_Q one_Q (frac x one_int tt) :=
+  let e : mult_int (plus_int one_int x) (mult_int one_int one_int) =
+      mult_int (plus_int (mult_int one_int one_int) (mult_int x one_int)) one_int :=
+    by { ring iscommutativering_int } in
+  @qglue.{0, 0} Frac frac_eq (Frac_mk (int_succ x) one_int tt)
+    (frac_plus frac_one (Frac_mk x one_int tt))
+    (trans (ap (fun t => mult_int t (mult_int one_int one_int)) (sym (int_add_1_l x))) e)
+
+theorem frac_int_pred (x : Int) :
+    frac (int_pred x) one_int tt = plus_Q (neg_Q one_Q) (frac x one_int tt) :=
+  let e : mult_int (plus_int (neg_int one_int) x) (mult_int one_int one_int) =
+      mult_int (plus_int (mult_int (neg_int one_int) one_int) (mult_int x one_int)) one_int :=
+    by { ring iscommutativering_int } in
+  @qglue.{0, 0} Frac frac_eq (Frac_mk (int_pred x) one_int tt)
+    (frac_plus (frac_neg frac_one) (Frac_mk x one_int tt))
+    (trans
+      (ap (fun t => mult_int t (mult_int one_int one_int)) (sym (int_add_pred_l int_zero x))) e)
+
+theorem Q_of_int_frac (n : Int) : of_int.{0} plus_Q zero_Q one_Q neg_Q n = frac n one_int tt :=
+  let R := iscommutativering_Q.toIsRing in
+  int_ind_succ_pred.{0}
+    (fun x => of_int.{0} plus_Q zero_Q one_Q neg_Q x = frac x one_int tt)
+    (<i> zero_Q)
+    (fun x h => trans (of_int_succ.{0} R x) (trans (ap (plus_Q one_Q) h) (sym (frac_int_succ x))))
+    (fun x h =>
+      trans (of_int_pred.{0} R x) (trans (ap (plus_Q (neg_Q one_Q)) h) (sym (frac_int_pred x))))
+    n
+
+section Agreement
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
+  include OF
+
+  theorem of_Q_of_int (n : Int) :
+      of_Q.{u, v, w} OF (of_int.{0} plus_Q zero_Q one_Q neg_Q n) = of_int.{u} plus z o neg n :=
+    trans.{u} (ap.{0, u} (of_Q.{u, v, w} OF) (Q_of_int_frac n)) (of_Q_frac_one.{u, v, w} OF n)
+
+  theorem of_Q_of_nat (n : Nat) :
+      of_Q.{u, v, w} OF (of_nat.{0} plus_Q zero_Q one_Q n) = of_nat.{u} plus z o n :=
+    trans.{u}
+      (ap.{0, u} (of_Q.{u, v, w} OF) (sym (of_int_of_nat.{0} plus_Q zero_Q one_Q neg_Q n)))
+      (trans.{u} (of_Q_of_int.{u, v, w} OF (int_of_nat n)) (of_int_of_nat.{u} plus z o neg n))
+end Agreement
