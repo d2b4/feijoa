@@ -31,7 +31,9 @@
 
 ## Trial of core with numbers
 
-Run later the same day, on the same base. The validator's rules were written again for core with numbered variables, with a checker and a proof that the checker accepts only what the rules allow. The covered forms are functions, application, implicit arguments, `let`, `match` on `Nat` with recursion, and simple paths. Nothing in Feijoa was changed, and the files are not in this repository. A copy is in Danblick's store as `sha256:a5df2e44a0844f4a88661c6bc0e4bf3e3874bbf40feb4e11f176bbdb52f440b1`, with a README that says how to run it.
+Run later the same day, on the same base. The validator's rules were written again for core with numbered variables, with a checker and a proof that the checker accepts only what the rules allow. The covered forms are functions, application, implicit arguments, `let`, `match` on `Nat` with recursion, and simple paths. The proof has no `sorry`. `#print axioms` gives `propext`, `Classical.choice` and `Quot.sound` for it. Feijoa rejects `Classical.choice` in a theorem that is not on [ADR-05](../decisions.md#adr-05-lean-axiom-policy)'s list of exceptions, so a real version would have to do without it, and nobody has shown that yet.
+
+Nothing in Feijoa was changed. The files are not in this repository, because they are a prototype that would have to follow each change to the elaborator's terms to keep compiling. A copy is in Danblick's store as `sha256:a5df2e44a0844f4a88661c6bc0e4bf3e3874bbf40feb4e11f176bbdb52f440b1`, with a README that says how to run it.
 
 | Checked | Result |
 | --- | --- |
