@@ -1,7 +1,8 @@
 """How long an extractor takes for deeply nested programs, for docs/design/finite-types-in-programs.md:
 python3 refusals.py PROGRAM... It writes programs with 6, 12 and 24 levels around one of three functions: `bad` cannot be
 extracted, and `fins` and `slots`, which have an argument whose type is a recursion on `n`, can be for a known `n`. It
-prints the seconds for each program, or `over 20`, where it was stopped. It checks the result of a run."""
+prints the seconds for each program, or `over 20`, where it was stopped. It checks the result of a run.
+Then it prints what each program gives for `ORDER`, where a value that cannot be translated may not be needed."""
 import os, subprocess, sys, tempfile, time
 
 LEVELS = (6, 12, 24)
@@ -38,6 +39,9 @@ def module(base, n):
           "def twice (n : Nat) : Nat := " + "".join(f"let x{i} := sub {f'x{i - 1} x{i - 1}' if i else 'n n'} in " for i in range(n)) + f"{base} x{n - 1}"]
     return "\n".join(s + [f"def {e}At3 : Nat := {e} 3" for e in SHAPES]) + "\n"
 
+ORDER = {"let n := bad 3 in fins n": "4", "let n := bad 2 in add (fins n) 5": "8", "fins (bad 3)": "4",
+         "let n := bad 3 in add (fins n) n": None}  # None: must be refused
+
 def value(shape, n):
     return {"same": 3 + n, "chain": 3 + n, "both": 2 * (3 + n), "pairs": 3, "args": 3 * 2 ** n, "lets": 3 + n, "twice": 0}[shape]
 
@@ -59,3 +63,11 @@ for base, at in (("bad", ""), ("fins", ""), ("slots", ""), ("fins", "At3"), ("sl
                 except subprocess.TimeoutExpired: row.append("over 20")
                 except AssertionError: row.append("refused" if at and r.returncode == 1 else "WRONG")
         print(f"| `{base}`, `{shape}`, {'at 3' if at else 'refused'} | " + " | ".join(row) + " |", flush=True)
+print("\n| Program | " + " | ".join(os.path.basename(p) for p in sys.argv[1:]) + " |")
+for text, right in ORDER.items():
+    with open(f"{tmp}/Nested.fj", "w") as f: f.write(module("bad", 1) + f"def order : Nat := {text}\n")
+    row = []
+    for prog in sys.argv[1:]:
+        r = subprocess.run([prog, "extract", f"{tmp}/Nested.fj", "--entry", "Nested.order", "--run", "[]"], capture_output=True, text=True, timeout=20)
+        row.append("refused" if r.returncode == 1 else r.stdout.strip() if r.stdout.strip() == right else "WRONG")
+    print(f"| `{text}` | " + " | ".join(row) + " |")

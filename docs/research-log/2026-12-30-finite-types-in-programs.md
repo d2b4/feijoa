@@ -90,7 +90,17 @@ Times to run, compiled with `leanc -O3`, best of three for the short ones. `lean
 
 - **A first version had a limit** in place of the list, and refused a program after 1,000 failed attempts. It refused six functions that pass a 3 on to a sum over `Fin n`, which `main` extracts ([#632](https://github.com/d2b4/feijoa/issues/632)). The program of that issue takes 18.17 s on `main` with 12 functions, and 0.03 s with the list, also with 16.
 - **Single programs,** `main` and list: `refused14` 0.88 and 0.01 s, `refused16` 3.48 and 0.01 s, and `nat_divides_l_lcm` of the library 11.5 and 0.4 s. All three are refused by both.
-- **The slow case that is left** is `twice`, extracted. At 16 and 20 levels it takes 0.9 and 9 s with the list. In all of seven samples of the call stack at 20 levels, `whnfTm` was running, the evaluator that the checker uses too. `feijoa check` of the same values, written as definitions with a theorem about the last, takes 0.02, 0.10 and 0.31 s at 12, 14 and 16 levels. An earlier version of the patch translated the value of a `let` before the body and took 4.2 s at 16.
+- **The slow case that is left** is `twice`, extracted. At 16 and 20 levels it takes 0.9 and 9 s with the list. In all of seven samples of the call stack at 20 levels, `whnfTm` was running, the evaluator that the checker uses too. `feijoa check` of the same values, written as definitions with a theorem about the last, takes 0.02, 0.10 and 0.31 s at 12, 14 and 16 levels. An earlier version of the patch translated the value of a `let` before the body and took 4.2 s at 16. The review of [PR 625](https://github.com/d2b4/feijoa/pull/625) added the trial of PR 633 to the patch: 20 levels took 14.58 s, and 8.94 s without it. [#636](https://github.com/d2b4/feijoa/issues/636) holds this case.
+- **Programs that are newly extracted,** because a value is translated after the body. The review of PR 625 found them. `bad` cannot be translated, and `fins` needs a known number:
+
+  | Program | `main` | list |
+  | --- | --- | --- |
+  | `let n := bad 3 in fins n` | refused | 4 |
+  | `let n := bad 2 in add (fins n) 5` | refused | 8 |
+  | `fins (bad 3)` | refused | 4 |
+  | `let n := bad 3 in add (fins n) n` | refused | refused |
+
+  In our build of the later steps, where `Fin n` is a number, all four are refused again.
 - **Programs with and without the list,** by `compare.py` on 648af6a: of 1,497 definitions, both versions refuse the same 1,246, with the same error codes, and give the same text for the other 251. Left out were 712 that are only reachable through files that take over 0.6 s to check. The number of definitions differs from run to run, because it depends on the load of the machine.
 - **What this does not show:** that the changed extractor is correct, or that no program becomes slower.
 - **Replay** in about two minutes with a warm build. `Types.lean` alone takes seconds:
