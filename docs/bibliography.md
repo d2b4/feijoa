@@ -716,6 +716,72 @@ Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the sou
 
 The files that [How Feijoa works](design/how-it-works.md#names-in-core) compares were read on 2026-12-29, in the parts that its links point to: [Rocq](#rocq) `3e800ca`, [Lean 4](#lean-4) `54c9df4`, [Agda](#agda-core-language) `153f16c`, [Idris 2](#idris-2) `8a3ddca`, [cooltt](#cooltt) `b39bf29`, HOL Light `c5a0d88`, [MetaRocq](#metarocq) `2301883`, [Coq-HoTT](#coq-hott) `8716247`, [agda-unimath](#agda-unimath) `86c8c81`, Lean 2 `8072fdf` and [agda/cubical](#cubical-agda) `374ed76`. Stored copy of the files, except Lean's `TermElabM.lean`: `sha256:e9e7bf0fc9990eb759d8892af848c169bcd8365d42b1e15a3cee999f8f9b2cfe`.
 
+### Lammich and Lochbihler 2010
+
+Peter Lammich and Andreas Lochbihler. *The Isabelle Collections Framework.* ITP 2010, LNCS 6172, pp. 339–354, 2010. [doi:10.1007/978-3-642-14052-5_24](https://doi.org/10.1007/978-3-642-14052-5_24) · [authors' copy](https://pp.ipd.kit.edu/uploads/publikationen/lammich10itp.pdf)
+
+Verified sets and maps behind abstract types, with a function from each implementation to a mathematical set or map, and algorithms written once for all of them. The [library of programming constructs](design/program-library.md) takes its shape from this design. Read: the paper's design and evaluation. Stored: `sha256:97f169dfbbf032627c319e6161f6f22950ab3024c4a0eaf7d78dcde50e6b556d`.
+
+### Polikarpova et al. 2015
+
+Nadia Polikarpova, Julian Tschannen and Carlo A. Furia. *A Fully Verified Container Library.* FM 2015, LNCS 9109, pp. 414–434, 2015. [doi:10.1007/978-3-319-19249-9_26](https://doi.org/10.1007/978-3-319-19249-9_26)
+
+EiffelBase2: 46 classes whose contracts speak of a mathematical model, and about 2,000 lines of client code, most of it verified, that tests the contracts. Compared in the [library of programming constructs](design/program-library.md#what-others-do). Read: the abstract, the design and the evaluation. Stored: `sha256:56c0416c28e6b8ce4becbbf233df9452c760b30a8211803544dea6ce0d00cdc2`.
+
+### Disselkoen et al. 2024
+
+Craig Disselkoen, Aaron Eline, Shaobo He, Kyle Headley, Michael Hicks, Kesha Hietala, John Kastner, Anwar Mamat, Matt McCutchen, Neha Rungta, Bhakti Shah, Emina Torlak and Andrew Wells. *How We Built Cedar: A Verification-Guided Approach.* FSE Companion 2024, pp. 351–357, 2024. [doi:10.1145/3663529.3663854](https://doi.org/10.1145/3663529.3663854) · [arXiv:2407.01688](https://arxiv.org/abs/2407.01688)
+
+A Lean model with proofs, compared with the production program in Rust on random inputs. It is a reason to keep a simple implementation that runs ([library of programming constructs](design/program-library.md#what-others-do)). Read in full, except the lists of bugs. Stored: `sha256:6d5a07ad49be965efa9db56b35b045b21acadf3c85818f717ab9e729536cda27`.
+
+### Vero 2026
+
+Zhe Ye, Hantao Lou, Yuechun Sun, Peiyang Song, Zhengxu Yan, Timothe Kasriel, Qingyang Zhang, Kaiyu Yang, Soonho Kong, Jingxuan He and Dawn Song. *Vero: Can AI Agents Build Formally Verified Software Repositories?* [arXiv:2608.13522](https://arxiv.org/abs/2608.13522), version 2, 2026.
+
+A benchmark of 43 modules from real repositories, each with a specification in Lean. The order of entries in the [library of programming constructs](design/program-library.md#the-problem) rests on two sortings of its one-line descriptions. Read: the abstract, the introduction and the table of modules. Stored: `sha256:6499a6c1c9f7b8b8bd6559ed6a6857d05330610ee5ae6dc04ed7dc6c3e5aad83`.
+
+### Lean maps and sets
+
+The Lean developers. *Maps and Sets*, in the Lean Language Reference, accessed 2026-12-30, and `Std.Data.ExtHashMap.Basic` at commit `67213c7`. [Manual](https://lean-lang.org/doc/reference/latest/Basic-Types/Maps-and-Sets/) · [code](https://github.com/leanprover/lean4/blob/67213c7801874adb382e3bc79551f8fe7c1dad95/src/Std/Data/ExtHashMap/Basic.lean)
+
+Verified hash and tree maps as concrete types, and extensional variants as quotients ([comparison](design/program-library.md#what-others-do)). Read: the chapter's introduction, and what it says of the extensional types. Stored: `sha256:2df9059597dc677c0d4d2dec7e5fa8ab57d18f4d580bfda030ef52bdd9c27ed4` (manual), `sha256:7fd6ba490503b0a8fdb9ffa202343ec0af14a03fe2760f026104a48b82a88966` (code).
+
+### Rocq finite map interface
+
+The Rocq developers. `FSets/FMapInterface.v`, in Rocq's Stdlib at commit `831c10c`. [Code](https://github.com/rocq-prover/stdlib/blob/831c10c485ec5f7c7ac12aeab35dc281733e75af/theories/FSets/FMapInterface.v)
+
+Module types for finite maps, with and without ordered keys, and a note on three notions of equal maps ([comparison](design/program-library.md#what-others-do)). Read: the introduction, the signature without order and the part on equality. Stored: `sha256:e4565b3239a4dd7ddf5dc80faacbbcadde161dad8eafcd60bc333ae7ef28e93a`.
+
+### std++
+
+The std++ developers. `fin_maps.v` and `gmap.v`, in std++ at commit `eff4b49`. [Interface](https://gitlab.mpi-sws.org/iris/stdpp/-/blob/eff4b496d1348770770ff262b8a9dff3f89592b7/stdpp/fin_maps.v) · [implementation](https://gitlab.mpi-sws.org/iris/stdpp/-/blob/eff4b496d1348770770ff262b8a9dff3f89592b7/stdpp/gmap.v)
+
+A Rocq library whose class `FinMap` states finite maps by operations and laws, one of them that maps with equal look-ups are equal ([comparison](design/program-library.md#what-others-do)). Read: the class, and the opening comment and type of `gmap.v`. Stored: `sha256:d51ae791679736197275e7c4f8d73d3a498eab9412722da1a2f0d190d4283afe` and `sha256:09b97b7f5b81aeb54c7adc01f3aa7187d5af02d9ebc815b1f8c8313a19d08565`.
+
+### Agda standard library maps
+
+The Agda community. `Data.Tree.AVL.Map` and its `Membership.Propositional.Properties`, in the Agda standard library at commit `131fe88`. [Map](https://github.com/agda/agda-stdlib/blob/131fe88672a38f3ec6157852856a6f02174a09b4/src/Data/Tree/AVL/Map.agda) · [lemmas](https://github.com/agda/agda-stdlib/blob/131fe88672a38f3ec6157852856a6f02174a09b4/src/Data/Tree/AVL/Map/Membership/Propositional/Properties.agda)
+
+Maps as balanced trees, with lemmas about membership after insertion and about look-up ([comparison](design/program-library.md#what-others-do)). Read: the types in both files. Stored: `sha256:ad274362f487ab94bca6e9e640a85b8e44f36b9890375c500055415dde7050fd` and `sha256:778a1634fb6c31ead7e3fc48b5704db7952205ea6013f9cd58627427f4f54ba3`.
+
+### Angiuli, Cavallo, Mörtberg and Zeuner 2021
+
+Carlo Angiuli, Evan Cavallo, Anders Mörtberg and Max Zeuner. *Internalizing Representation Independence with Univalence.* Proceedings of the ACM on Programming Languages 5(POPL), 2021. [doi:10.1145/3434293](https://doi.org/10.1145/3434293) · [arXiv:2009.05547](https://arxiv.org/abs/2009.05547)
+
+Quotients two related implementations at once, so that univalence makes them equal, with multisets as lists and as association lists for an example ([comparison](design/program-library.md#what-others-do)). Read: the abstract and Example 5.5. Stored: `sha256:5c9f4e4d3a88c1f1950a7e653f84aefda7391d38dea6809439621caf34e67115`.
+
+### Lammich 2013
+
+Peter Lammich. *Automatic Data Refinement.* ITP 2013, LNCS 7998, pp. 84–99, 2013. [doi:10.1007/978-3-642-39634-2_9](https://doi.org/10.1007/978-3-642-39634-2_9)
+
+The Autoref tool for Isabelle, which turns algorithms over abstract sets and maps into ones over concrete structures and produces the refinement theorem ([alternatives](design/program-library.md#alternatives)). Read: the abstract only, as quoted by others. Not stored, because the author's site refused the download.
+
+### Rattle 2026
+
+Anthropic. *Rattle*, with the proof assistant *AnTT*. Research preview at commit `3237c14`, December 2026. [GitHub](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
+
+A language like Rust whose contracts are proved in an implementation of Cartesian cubical type theory. Its libraries of containers and solvers are compared in the [library of programming constructs](design/program-library.md#what-others-do). Read: the page on the AnTT library in large part, and the first half of four other pages. Not built or run. Stored copies of those five: the README `sha256:61596a24d46996fc17ba10efa5f6b038f067bca02e87d85172e8d25eb0a310a3`, AnTT `sha256:51cd880cec13b9324d743c44c464a8f9e66330e3201f7aada09bb134c6c13619`, its library `sha256:44dd9ba9ca8dab8662f93d536edfdf0942db49a4d41b06bf4ef7ef88880ac798`, zlib `sha256:4012cb5f55604541d8547c745186b41791cc4fcab4e8f0387937cef520af08cd` and the example compiler `sha256:34815d9e6c52932fa4899fe7600d4d364bf6549abca11ca0099ea1210393d623`.
+
 ## Review and decisions
 
 ### Lakatos 1963
