@@ -4,7 +4,9 @@
 - **Base:** `1322fb8`. Nothing in Feijoa was changed.
 - **Files:** [`docs/experiments/program-cost/`](../experiments/program-cost/run.py). `CountSteps.lean` evaluates a `CoreIR` program and counts its steps. `Quote.lean` writes the same count as a Feijoa function. `Queue`, `Robin` and `Merge` are the programs, and `AnswersBound`, `RobinBound` and `MergeBound` the proofs about them. `Steps` and `QueueSteps` are what a library could hold.
 - **Proofs:** `answers_bound`, `robin_bound` and `merge_bound` check with no assumptions, in 1.1, 5.0 and 1.4 s with their imports.
-- **The two counts agree** on six inputs. `Quote.lean` is not proved.
+- **The two counts agree** on six inputs. `Quote.lean`, which writes the Feijoa function, is not proved.
+- **Proved in Lean,** in `Tie.lean`: the count is itself a `CoreIR` program (`eval_count`, with `propext` and `Quot.sound`), and it returns the program's own result (`steps_same`, with `propext`). The first review of the proposal asked what ties the generated function to the count. These are two of the [three statements](../design/program-cost.md#what-ties-a-bound-to-the-program) that do.
+- **The kernel does not see that two orders of adding are equal.** We printed that `CoreIR` program form by form as Feijoa text and asked for the equation with the function of `Quote.lean`, for all inputs. Feijoa accepted the text and refused the equation for all three programs, with `PATH_BOUNDARY_MISMATCH`. The printer is not kept.
 
 Steps, and native instructions counted by callgrind (`leanc -O3`, with about 2.9 million for start-up). The steps repeat exactly between runs, and the instructions to within about 0.1%.
 
@@ -23,9 +25,9 @@ Steps, and native instructions counted by callgrind (`leanc -O3`, with about 2.9
 
 - **Found:** [#591](https://github.com/d2b4/feijoa/issues/591), [#592](https://github.com/d2b4/feijoa/issues/592) and [#593](https://github.com/d2b4/feijoa/issues/593). `mergeDNat` is the merge that Danblick's [first drafts](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md) prove to make at most `2n - 1` comparisons. Its times there, 0.07 s for 500 items and 0.59 s for 2,000, already grew faster than the size, and nobody remarked on it.
 - **A wrong count is refused.** Our first equation for the queue was off by one step, and one for the merge added up the same total in another order. Feijoa refused both with `PATH_BOUNDARY_MISMATCH`. The second shows that `parts` has to follow the shape of the generated function and not only its value.
-- **Running a generated function is slow.** `extract --run` on it took 5 to 16 s for small inputs. One run of the scheduler's, on 20 turns, was stopped after a minute or more. The count in Lean has no such trouble.
+- **Running a generated function is slow.** `extract --run` on it took 5 to 16 s for small inputs. For the scheduler with two jobs the reviewer measured 4.7 s for 4 turns, 12.4 s for 10 and more than 120 s for 12. Writing `bnd` with a `let` changed nothing there or in our repetition with 4 and 10 turns, so the cause is #593. The count in Lean has no such trouble.
 - **What this does not show:** that the generated function always agrees with the count, or that the count's result is always the program's. No larger program was tried, no other author has tried it, and no change to the extractor has been made while proofs like these existed.
-- **Replay** in under a minute with a warm build, and valgrind installed for the last column:
+- **Replay** in about a minute with a warm build, and valgrind installed for the last column:
 
   ```sh
   bash scripts/bazel.sh build //:feijoa

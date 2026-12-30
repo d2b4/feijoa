@@ -1,10 +1,11 @@
-"""Reruns the experiment of docs/design/program-cost.md, in under a minute with a warm build:
+"""Reruns the experiment of docs/design/program-cost.md, in about a minute with a warm build:
 
     bash scripts/bazel.sh build //:feijoa
     bash scripts/bazel.sh run //:lean_env -- python3 $PWD/docs/experiments/program-cost/run.py $PWD /tmp/program-cost
 
-It proves the two theorems of Tie.lean. For each entry it extracts the program, writes its steps function in Feijoa (S_<entry>.fj), checks the proofs
-about it, compares that function with the count in Lean, and measures steps and native instructions.
+It checks the two theorems of Tie.lean. For each entry it extracts the program, writes its steps function in
+Feijoa (S_<entry>.fj), checks the proofs about it, compares that function with the count in Lean, and measures
+steps and native instructions.
 The last part needs valgrind and prints `-` without it."""
 import concurrent.futures as cf, json, os, pathlib, re, shutil, subprocess, sys
 
@@ -23,8 +24,8 @@ def run(*cmd, env=env, check=True, **kw):
 
 for f in [*here.glob('*.fj'), *here.glob('*.lean')]:
     shutil.copy(f, work)
-for m in ('CountSteps', 'Quote', 'Tie'):
-    print(run('lean', '-o', f'{m}.olean', f'{m}.lean').stdout, end='')  # Tie prints its theorems' axioms
+for m in ('CountSteps', 'Quote'):
+    run('lean', '-o', f'{m}.olean', f'{m}.lean')
 
 up = lambda n: list(range(n))
 jobs = [[1, 3], [2, 0], [3, 9], [4, 20], [5, 2]]
@@ -93,10 +94,12 @@ def agree(entry, args):  # running the steps function takes up to 20 s, because 
     return f'{entry} {json.dumps(args)}: both counts give {json.loads(out)[0]}'
 
 with cf.ThreadPoolExecutor(os.cpu_count()) as ex:
+    tie = ex.submit(run, 'lean', 'Tie.lean')  # prints the axioms of its theorems
     list(ex.map(prepare, SIZES))
     checks = [ex.submit(bound, e) for e in PROVED] + [ex.submit(agree, e, a) for e in PROVED for a in PROVED[e][1]]
     todo = [(e, a) for e in SIZES for a in SIZES[e]]
     counted, native = ex.map(lambda t: steps(*t), todo), ex.map(lambda t: instructions(*t), todo)
+    print(tie.result().stdout, end='')
     for c in checks: print(c.result(), flush=True)
     for (e, a), s, n in zip(todo, counted, native):
         text = json.dumps(a, separators=(',', ':'))
