@@ -54,7 +54,7 @@ The trial patched `main` at `1322fb8`. Times are native, the fastest of three, o
 
 ## The costs
 
-- **Stack.** The present loop needs none. A recursion that does work after its call now needs some for each step. Native programs overflowed between ten and thirty million steps. `feijoa extract --run` overflowed between one and three million, even for a plain search. #568 accepted the same cost for some folds over numbers.
+- **Stack.** The present loop needs none. A recursion that does work after its call now needs some for each step. Native programs overflowed between ten and thirty million steps. `feijoa extract --run` overflowed between one and three million. A plain search, which does no work after its call, still finished there at three million, with ten times the memory, and overflowed at ten million. #568 accepted the same cost for some folds over numbers.
 - **Time and memory where little is saved.** If only the last step can do without the result, the pass saves one call and slows all the others. The count in the table took 2.4 times as long and forty times the memory.
 - **Code.** About 480 lines, half of them proof. Each new construct of `CoreIR` will need a case in the pass, and `listFoldFun` needs one in every pass there is.
 - **The emitted text.** Lean refused some programs of the trial until the printer put the condition of an `if` under `id`. No proof covers that, so the tests have to compile such programs.
@@ -69,14 +69,14 @@ We compare them on one thing: when is a recursive result computed, if the step u
 | System | When it is computed | How, and what we take from it |
 | --- | --- | --- |
 | [Lean](../bibliography.md#lean-recursive-definitions) | Where the author wrote the call | It compiles the recursive definition and not the recursor, which it makes only for the kernel. Not open to us: Feijoa's theorem starts from the checked core term, which has only folds |
-| Rocq | Where the author wrote the call. This is our inference from the language, not tested | Recursion and case analysis are separate constructs in its core. The same reason rules it out |
+| Rocq | Where the author wrote the call. A definition by `nat_rect` or `list_rect`, extracted to OCaml, should compute it before the step, as Feijoa does. Both are our inference from the language, not tested | Recursion and case analysis are separate constructs in its core. The same reason rules it out |
 | [Epigram](../bibliography.md#brady-2005) | When it is used | Its programs also reach the compiler as eliminators. The target is lazy. We adapt the idea and keep a strict target |
 | [AnTT](../bibliography.md#antt-evaluator) | When it is used | A cubical prover whose core has eliminators and no other recursion, so the closest to ours. Its evaluator puts each recursive result off until something asks. That is trusted code. Our pass does the same before the program is printed, with a proof |
 | [Mathlib](../bibliography.md#mathlib-compile_inductive) | Not checked. Its documentation says only that base cases are computed first | It compiles recursors directly, to work around Lean's refusal. It is a separate command, and its generated code is trusted. We take nothing from it |
 
 **The theory says that a loop alone is not enough.** Colson showed in 1991 that no primitive recursive algorithm finds the smaller of two numbers in a number of steps close to that number, and with Fredholm in 1998 that Gödel's System T, evaluated call by value, cannot either. `CoreIR` without `natFoldFun` is close to that language. We read this in [Crolard and others](../bibliography.md#crolard-et-al-2005) and could not get the originals. [Downen and Ariola](../bibliography.md#downen-and-ariola-2021) explain what helps: a recursion that starts at the top and can stop.
 
-**Moving a `let` into a branch is an old idea.** [Peyton Jones, Partain and Santos](../bibliography.md#peyton-jones-partain-and-santos-1996) call it floating inwards. They also never move a binding into a function. [PureCake](../bibliography.md#kanabar-et-al-2023) had to treat programs that may not end. Every `CoreIR` program ends, so our proof needs no such care. Lean's own compiler has such a pass, `floatLetIn`, but a loop hides the recursive call from it.
+**Moving a `let` into a branch is an old idea.** [Peyton Jones, Partain and Santos](../bibliography.md#peyton-jones-partain-and-santos-1996) call it floating inwards. They also never move a binding into a function. [PureCake](../bibliography.md#kanabar-et-al-2023) had to treat programs that may not end. Every `CoreIR` program ends, so our proof needs no such care. Lean's own compiler has such a pass, [`floatLetIn`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Compiler/LCNF/FloatLetIn.lean), but a loop hides the recursive call from it.
 
 We found no published account of this pass for eliminators and a strict target. The search was brief.
 
@@ -85,7 +85,7 @@ We found no published account of this pass for eliminators and a strict target. 
 | Alternative | Why not |
 | --- | --- |
 | Do nothing, and tell authors to add a dummy argument | Each author has to know. An agent that does not ships an exponential program, and the merge with a dummy argument is still quadratic |
-| Change only the runtime: write the loop as a plain recursion, and let Lean's compiler move the call into its branch | A few lines and a short proof. In a trial it repaired the textbook merge (0.070 s) and not the one that names its result first. Speed would rest on what Lean's compiler happens to do, and every fold would lose its loop. Take this if the pass proves too costly to keep |
+| Change only the runtime: write the loop as a plain recursion, and let Lean's compiler move the call into its branch | A few lines and a short proof. When a reviewer tried it, it repaired the textbook merge (0.070 s) and not the one that names its result first. That program was not kept, so repeat the test before relying on it. Speed would rest on what Lean's compiler happens to do, and every fold would lose its loop. Take this if the pass proves too costly to keep |
 | Delay every recursive result, with Lean's `Thunk` or as AnTT does | It covers more cases, such as a value that several branches use. A simple version pays for a delayed value at each step of every fold, and AnTT avoids part of that by more analysis. Not measured here |
 | Keep the loop and let it stop early | It suits a search. It does not help a merge, which chooses between two recursions |
 | Extend `optNat` to lists only, which is all that #592 asks for | It repairs the merge with the dummy argument. The textbook merge stays exponential |

@@ -578,7 +578,7 @@ A tool that records a reviewer's decision about a Lean statement together with f
 
 ### Peyton Jones, Partain and Santos 1996
 
-Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindings to give faster programs.* ICFP 1996. [Authors' copy](https://www.microsoft.com/en-us/research/wp-content/uploads/1996/05/float.pdf)
+Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindings to give faster programs.* ICFP 1996. [doi:10.1145/232627.232630](https://doi.org/10.1145/232627.232630) · [Authors' copy](https://www.microsoft.com/en-us/research/wp-content/uploads/1996/05/float.pdf)
 
 Moves `let` bindings inwards to the branch that uses them, and outwards from functions, in a compiler for a lazy language, with measurements. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: the parts on floating inwards. Stored copy: `sha256:1a514b986073e8c0544880e8b37702b8a6216fbb75c70dbf49453de2c659c052`.
 
@@ -602,7 +602,7 @@ Compares how recursion runs under call by value, from the base case up, and unde
 
 ### Kanabar et al. 2023
 
-Hrutvik Kanabar, Samuel Vivien, Oskar Abrahamsson, Magnus O. Myreen, Michael Norrish, Johannes Åman Pohjola and Riccardo Zanetti. *PureCake: A Verified Compiler for a Lazy Functional Language.* PLDI 2023. [Authors' copy](https://cakeml.org/pldi23-purecake.pdf)
+Hrutvik Kanabar, Samuel Vivien, Oskar Abrahamsson, Magnus O. Myreen, Michael Norrish, Johannes Åman Pohjola and Riccardo Zanetti. *PureCake: A Verified Compiler for a Lazy Functional Language.* Proceedings of the ACM on Programming Languages 7 (PLDI), 2023. [doi:10.1145/3591259](https://doi.org/10.1145/3591259) · [Authors' copy](https://cakeml.org/pldi23-purecake.pdf)
 
 A verified compiler that includes strictness analysis, the opposite move to ours, for programs that may not end. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: the parts on demand analysis and its proof. Stored copy: `sha256:311ea31cde4e9bcbd381123bb2152ac1e575d9df42d15ab96858f4c4aca1cd7e`.
 
