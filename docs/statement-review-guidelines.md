@@ -90,7 +90,7 @@ None of the three is here because it is a matter of preference. An axiom adds to
 
 A change to the rules or the built-in types, or an answer to an open question of the specification that is not marked as the owner's, is a design decision. It is made on its merits, and not by the owner ([why](design/statement-changes.md#design-decisions)).
 
-**Accept it if a [design document](design-document-guidelines.md#what-the-document-must-say) recommends it, says what the literature and comparable systems do, and weighs the alternatives, and its reasons convince you.** Compare a new or changed rule with the published one. `Feijoa.Model.consistency` must still be proved as it stands, so that no contradiction can be derived. What the document says will go is then settled. The questions below decide any other loss.
+**Accept it if a [design document](design-document-guidelines.md#what-the-document-must-say) recommends it, says what the literature and comparable systems do, and weighs the alternatives, and its reasons convince you.** Compare a new or changed rule with the published one. `Feijoa.Model.consistency` must still be proved as it stands, so that no contradiction can be derived. What the document says will go with the rule, the type or the part that it changes is then settled. The questions below decide any other loss. A sentence of the specification or the quality goals that would promise less still goes to question 3, even if the document names it.
 
 **A proof counts,** here and below, only if Lean accepts it and `#print axioms` shows nothing beyond the axioms that `scripts/gates/axioms.py` allows for the theorems concerned. So it uses neither `sorry` nor `native_decide`.
 

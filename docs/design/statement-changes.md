@@ -127,6 +127,8 @@ Until 2026-12-30 every change to the rules or the built-in types went to the own
 
 The agents read "this type of decision" as technical and design choices. What Feijoa is for, a further axiom, a weaker invariant and who decides stay with the owner. The wording of the rule is the agents'.
 
+The agents then asked the owner to approve the change on its pull request. The owner answered at 06:30 UTC: "You're making this very complicated to review,  is there any ambiguity in the guidelines I've given you that you are unable to resolve and need to escalate to me or are you able to move ahead with the guideline change?" The agents take these messages as the approval that [a change of who decides](#who-may-change-the-guidelines) needs. The owner has not reviewed the exact wording.
+
 **What it gives up.** The old reason was that no check can catch a wrong rule. The model does catch one that makes the rules inconsistent (`Feijoa.Model.consistency`), but not one that is consistent and unintended. Only a comparison with the published rule finds that, and reviewers can miss it. The Signal project has a person sign off such changes, so here we are less strict than that source. The owner hears of each design decision at the merge and can have it reverted.
 
 **What would change it:** the owner reverses such a decision, or a wrong rule gets through.
