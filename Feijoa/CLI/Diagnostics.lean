@@ -191,8 +191,6 @@ def kernelErrorInfo : KernelError → String × String
       ("NOT_SUM", "expected a disjoint sum type (Sum)")
   | .notList =>
       ("NOT_LIST", "expected a list type (List)")
-  | .notSusp =>
-      ("NOT_SUSP", "expected a suspension type (Susp)")
   | .notTrunc =>
       ("NOT_TRUNC", "expected a propositional truncation type (Trunc)")
   | .notId =>
@@ -228,7 +226,7 @@ def kernelErrorInfo : KernelError → String × String
   | .badCap =>
       ("BAD_CAP", "composition tube does not match cap at start endpoint")
   | .notDiscreteType =>
-      ("NOT_DISCRETE_TYPE", "fhcom requires an fhcom-eligible head type (Empty, Bool, Nat, Sum, List, S1, Susp, Trunc, or Id)")
+      ("NOT_DISCRETE_TYPE", "fhcom requires an fhcom-eligible head type (Empty, Bool, Nat, Sum, List, S1, Trunc, or Id)")
   | .cofMismatch =>
       ("COF_MISMATCH", "cofibration formulas are not equivalent under face context")
   | .notUniverse =>
@@ -528,12 +526,6 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "NOT_LIST",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"expected a list type (List) during elaboration of '{dStr}'" }
-  | .expectedSusp mod decl sp =>
-      let mStr := modNameToString mod
-      let dStr := s!"{mStr}.{nameToString decl}"
-      { severity := .error, stage := .elab, code := "NOT_SUSP",
-        moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expected a suspension type (Susp) during elaboration of '{dStr}'" }
   | .expectedTrunc mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

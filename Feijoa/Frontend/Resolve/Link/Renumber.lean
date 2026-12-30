@@ -27,7 +27,6 @@ mutual
     | .glue _ T e B => by simp only [Ty.cmap, T.cmap_cmap, e.cmap_cmap, B.cmap_cmap]
     | .list A => by simp only [Ty.cmap, A.cmap_cmap]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.cmap, A.cmap_cmap]
     | .trunc A => by simp only [Ty.cmap, A.cmap_cmap]
     | .id A a0 a1 => by simp only [Ty.cmap, A.cmap_cmap, a0.cmap_cmap, a1.cmap_cmap]
     | .quot A R => by simp only [Ty.cmap, A.cmap_cmap, R.cmap_cmap]
@@ -86,13 +85,7 @@ mutual
     | .loop _ => rfl
     | .s1Rec C b l x => by simp only [Tm.cmap, C.cmap_cmap, b.cmap_cmap, l.cmap_cmap, x.cmap_cmap]
     | .cS1 _ => rfl
-    | .north => rfl
-    | .south => rfl
-    | .merid a _ => by simp only [Tm.cmap, a.cmap_cmap]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.cmap, C.cmap_cmap, nTerm.cmap_cmap, sTerm.cmap_cmap, m.cmap_cmap, x.cmap_cmap]
     | .coeHit A _ _ b => by simp only [Tm.cmap, A.cmap_cmap, b.cmap_cmap]
-    | .cSusp a => by simp only [Tm.cmap, a.cmap_cmap]
     | .inTrunc a => by simp only [Tm.cmap, a.cmap_cmap]
     | .squash x y _ => by simp only [Tm.cmap, x.cmap_cmap, y.cmap_cmap]
     | .truncRec C fn sq x => by
@@ -134,7 +127,6 @@ mutual
     | .glue _ T e B => by simp only [Ty.cmap, T.cmap_id, e.cmap_id, B.cmap_id]
     | .list A => by simp only [Ty.cmap, A.cmap_id]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.cmap, A.cmap_id]
     | .trunc A => by simp only [Ty.cmap, A.cmap_id]
     | .id A a0 a1 => by simp only [Ty.cmap, A.cmap_id, a0.cmap_id, a1.cmap_id]
     | .quot A R => by simp only [Ty.cmap, A.cmap_id, R.cmap_id]
@@ -191,13 +183,7 @@ mutual
     | .loop _ => rfl
     | .s1Rec C b l x => by simp only [Tm.cmap, C.cmap_id, b.cmap_id, l.cmap_id, x.cmap_id]
     | .cS1 _ => rfl
-    | .north => rfl
-    | .south => rfl
-    | .merid a _ => by simp only [Tm.cmap, a.cmap_id]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.cmap, C.cmap_id, nTerm.cmap_id, sTerm.cmap_id, m.cmap_id, x.cmap_id]
     | .coeHit A _ _ b => by simp only [Tm.cmap, A.cmap_id, b.cmap_id]
-    | .cSusp a => by simp only [Tm.cmap, a.cmap_id]
     | .inTrunc a => by simp only [Tm.cmap, a.cmap_id]
     | .squash x y _ => by simp only [Tm.cmap, x.cmap_id, y.cmap_id]
     | .truncRec C fn sq x => by simp only [Tm.cmap, C.cmap_id, fn.cmap_id, sq.cmap_id, x.cmap_id]
@@ -247,7 +233,6 @@ mutual
         simp only [Ty.cmap, T.cmap_congr hc.1.1, e.cmap_congr hc.1.2, B.cmap_congr hc.2]
     | .list A, hc => by simp only [Ty.cmap, A.cmap_congr hc]
     | .s1, _ => rfl
-    | .susp A, hc => by simp only [Ty.cmap, A.cmap_congr hc]
     | .trunc A, hc => by simp only [Ty.cmap, A.cmap_congr hc]
     | .id A a0 a1, hc => by
         simp only [tyDeps, List.forall_mem_append] at hc
@@ -357,17 +342,9 @@ mutual
         simp only [Tm.cmap, C.cmap_congr hc.1.1.1, b.cmap_congr hc.1.1.2, l.cmap_congr hc.1.2,
           x.cmap_congr hc.2]
     | .cS1 _, _ => rfl
-    | .north, _ => rfl
-    | .south, _ => rfl
-    | .merid a _, hc => by simp only [Tm.cmap, a.cmap_congr hc]
-    | .suspRec C nTerm sTerm m x, hc => by
-        simp only [tmDeps, List.forall_mem_append] at hc
-        simp only [Tm.cmap, C.cmap_congr hc.1.1.1.1, nTerm.cmap_congr hc.1.1.1.2,
-          sTerm.cmap_congr hc.1.1.2, m.cmap_congr hc.1.2, x.cmap_congr hc.2]
     | .coeHit A _ _ b, hc => by
         simp only [tmDeps, List.forall_mem_append] at hc
         simp only [Tm.cmap, A.cmap_congr hc.1, b.cmap_congr hc.2]
-    | .cSusp a, hc => by simp only [Tm.cmap, a.cmap_congr hc]
     | .inTrunc a, hc => by simp only [Tm.cmap, a.cmap_congr hc]
     | .squash x y _, hc => by
         simp only [tmDeps, List.forall_mem_append] at hc

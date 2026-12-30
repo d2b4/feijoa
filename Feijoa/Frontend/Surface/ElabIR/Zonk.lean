@@ -239,7 +239,6 @@ mutual
     | .leaf l => (l.zonk lvlFuel st).map .leaf
     | .lvar idx => .ok (.lvar idx)
     | .loop r => .ok (.loop r)
-    | .merid a r => (zonkStep expand lvlFuel st a).map fun a' => .merid a' r
     | .squash x y r => do
         return .squash (← zonkStep expand lvlFuel st x) (← zonkStep expand lvlFuel st y) r
     | .unOp op a => (zonkStep expand lvlFuel st a).map (.unOp op)
@@ -301,8 +300,6 @@ mutual
         return .fhcom (← zonkStep expand lvlFuel st A) r r' φ j (← zonkStep expand lvlFuel st u) (← zonkStep expand lvlFuel st b)
     | .coe i A r r' b => do
         return .coe i (← zonkStep expand lvlFuel st A) r r' (← zonkStep expand lvlFuel st b)
-    | .coeSusp i A r r' b => do
-        return .coeSusp i (← zonkStep expand lvlFuel st A) r r' (← zonkStep expand lvlFuel st b)
     | .coeTrunc i A r r' b => do
         return .coeTrunc i (← zonkStep expand lvlFuel st A) r r' (← zonkStep expand lvlFuel st b)
     | .coeId i A a0 a1 r r' b => do
@@ -328,9 +325,6 @@ mutual
           (← zonkStep expand lvlFuel st col) (← zonkStep expand lvlFuel st xs)
     | .s1Rec x C b i l sc => do
         return .s1Rec x (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st b) i (← zonkStep expand lvlFuel st l) (← zonkStep expand lvlFuel st sc)
-    | .suspRec x C nT sT a i m sc => do
-        return .suspRec x (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st nT) (← zonkStep expand lvlFuel st sT) a i
-          (← zonkStep expand lvlFuel st m) (← zonkStep expand lvlFuel st sc)
     | .truncRec x C a f sq sc => do
         return .truncRec x (← zonkStep expand lvlFuel st C) a (← zonkStep expand lvlFuel st f) (← zonkStep expand lvlFuel st sq) (← zonkStep expand lvlFuel st sc)
     | .idRec y p C A a0 d e => do

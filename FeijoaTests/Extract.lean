@@ -478,7 +478,7 @@ private def eqVariants : List (Tm 1 1) := [
   .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ .zero)))
     (.natLit 0) .nat (.papp (.var 0) (.var 0)) (.const 3 [.lvar 1, .zero]),
   .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ .zero)))
-    (.var 0) .nat (.merid (.var 0) (.var 0)) (.const 3 [.lvar 1, .zero]),
+    (.var 0) .nat (.squash (.var 0) (.var 0) (.var 0)) (.const 3 [.lvar 1, .zero]),
   .glueTm (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) (.u (.lmax (.lvar 0) (.succ .zero)))
     (.var 0) .bool (.papp (.var 0) (.var 0)) (.const 3 [.lvar 1, .zero])]
 
@@ -510,10 +510,10 @@ private def unglueOf {d : Nat} (φ φ' : Cof d) (e e' : Tm d 0) (B B' : Ty d 0) 
   let t : Tm 1 0 := unglueOf (.ceq (.var 0) .zero) (.ceq (.var 0) .zero) .tt .zero .nat .nat
   extWhnfTm 8 Sig.nil .nil t == some t
 
--- Equal endpoints reduce `coe` on a `Susp` to its argument; distinct ones leave it stuck.
-#guard extWhnfTm 8 Sig.nil .nil (Tm.coeSusp (d := 1) (n := 0) .nat (.var 0) (.var 0) .tt) == some .tt
-#guard extWhnfTm 8 Sig.nil .nil (Tm.coeSusp (d := 1) (n := 0) .nat (.var 0) .one .tt) ==
-  some (Tm.coeSusp .nat (.var 0) .one .tt)
+-- Equal endpoints reduce `coe` on a `Trunc` to its argument; distinct ones leave it stuck.
+#guard extWhnfTm 8 Sig.nil .nil (Tm.coeTrunc (d := 1) (n := 0) .nat (.var 0) (.var 0) .tt) == some .tt
+#guard extWhnfTm 8 Sig.nil .nil (Tm.coeTrunc (d := 1) (n := 0) .nat (.var 0) .one .tt) ==
+  some (Tm.coeTrunc .nat (.var 0) .one .tt)
 
 /-- Unfolding a constant instantiates its body's level variables from the instance list. -/
 private def lvlSig : Sig :=

@@ -75,7 +75,6 @@ mutual
         simp only [Ty.dsubst, Cof.dsubst_id, T.dsubst_id, e.dsubst_id, B.dsubst_id]
     | .list A => by simp only [Ty.dsubst, A.dsubst_id]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.dsubst, A.dsubst_id]
     | .trunc A => by simp only [Ty.dsubst, A.dsubst_id]
     | .id A a0 a1 => by simp only [Ty.dsubst, A.dsubst_id, a0.dsubst_id, a1.dsubst_id]
     | .quot A R => by simp only [Ty.dsubst, A.dsubst_id, R.dsubst_id]
@@ -138,13 +137,8 @@ mutual
     | .base | .cS1 _ => rfl
     | .loop r => by simp only [Tm.dsubst, Dim.subst_id]
     | .s1Rec C b l x => by simp only [Tm.dsubst, DSub.lift_id, C.dsubst_id, b.dsubst_id, l.dsubst_id, x.dsubst_id]
-    | .north | .south => rfl
-    | .merid a r => by simp only [Tm.dsubst, a.dsubst_id, Dim.subst_id]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.dsubst, DSub.lift_id, C.dsubst_id, nTerm.dsubst_id, sTerm.dsubst_id, m.dsubst_id, x.dsubst_id]
     | .coeHit A r r' b => by
         simp only [Tm.dsubst, DSub.lift_id, A.dsubst_id, Dim.subst_id, b.dsubst_id]
-    | .cSusp a => by simp only [Tm.dsubst, a.dsubst_id]
     | .inTrunc a => by simp only [Tm.dsubst, a.dsubst_id]
     | .squash x y r => by simp only [Tm.dsubst, x.dsubst_id, y.dsubst_id, Dim.subst_id]
     | .truncRec C f sq x => by
@@ -190,7 +184,6 @@ mutual
         simp only [Ty.dsubst, Cof.dsubst_comp, T.dsubst_comp, e.dsubst_comp, B.dsubst_comp]
     | .list A => by simp only [Ty.dsubst, A.dsubst_comp]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.dsubst, A.dsubst_comp]
     | .trunc A => by simp only [Ty.dsubst, A.dsubst_comp]
     | .id A a0 a1 => by simp only [Ty.dsubst, A.dsubst_comp, a0.dsubst_comp, a1.dsubst_comp]
     | .quot A R => by simp only [Ty.dsubst, A.dsubst_comp, R.dsubst_comp]
@@ -254,13 +247,8 @@ mutual
     | .base | .cS1 _ => rfl
     | .loop r => by simp only [Tm.dsubst, Dim.subst_comp]
     | .s1Rec C b l x => by simp only [Tm.dsubst, DSub.lift_comp, C.dsubst_comp, b.dsubst_comp, l.dsubst_comp, x.dsubst_comp]
-    | .north | .south => rfl
-    | .merid a r => by simp only [Tm.dsubst, a.dsubst_comp, Dim.subst_comp]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.dsubst, DSub.lift_comp, C.dsubst_comp, nTerm.dsubst_comp, sTerm.dsubst_comp, m.dsubst_comp, x.dsubst_comp]
     | .coeHit A r r' b => by
         simp only [Tm.dsubst, DSub.lift_comp, A.dsubst_comp, Dim.subst_comp, b.dsubst_comp]
-    | .cSusp a => by simp only [Tm.dsubst, a.dsubst_comp]
     | .inTrunc a => by simp only [Tm.dsubst, a.dsubst_comp]
     | .squash x y r => by simp only [Tm.dsubst, x.dsubst_comp, y.dsubst_comp, Dim.subst_comp]
     | .truncRec C f sq x => by
@@ -306,7 +294,6 @@ mutual
     | .glue _ T e B => by simp only [Ty.tren, T.tren_id, e.tren_id, B.tren_id]
     | .list A => by simp only [Ty.tren, A.tren_id]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.tren, A.tren_id]
     | .trunc A => by simp only [Ty.tren, A.tren_id]
     | .id A a0 a1 => by simp only [Ty.tren, A.tren_id, a0.tren_id, a1.tren_id]
     | .quot A R => by simp only [Ty.tren, TRen.lift2_id, A.tren_id, R.tren_id]
@@ -360,12 +347,7 @@ mutual
     | .cList a => by simp only [Tm.tren, a.tren_id]
     | .base | .loop _ | .cS1 _ => rfl
     | .s1Rec C b l x => by simp only [Tm.tren, TRen.lift_id, C.tren_id, b.tren_id, l.tren_id, x.tren_id]
-    | .north | .south => rfl
-    | .merid a _ => by simp only [Tm.tren, a.tren_id]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.tren, TRen.lift_id, C.tren_id, nTerm.tren_id, sTerm.tren_id, m.tren_id, x.tren_id]
     | .coeHit A _ _ b => by simp only [Tm.tren, A.tren_id, b.tren_id]
-    | .cSusp a => by simp only [Tm.tren, a.tren_id]
     | .inTrunc a => by simp only [Tm.tren, a.tren_id]
     | .squash x y _ => by simp only [Tm.tren, x.tren_id, y.tren_id]
     | .truncRec C f sq x => by
@@ -406,7 +388,6 @@ mutual
     | .glue _ T e B => by simp only [Ty.tren, T.tren_comp, e.tren_comp, B.tren_comp]
     | .list A => by simp only [Ty.tren, A.tren_comp]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.tren, A.tren_comp]
     | .trunc A => by simp only [Ty.tren, A.tren_comp]
     | .id A a0 a1 => by simp only [Ty.tren, A.tren_comp, a0.tren_comp, a1.tren_comp]
     | .quot A R => by simp only [Ty.tren, A.tren_comp, R.tren_comp, TRen.lift2_comp]
@@ -461,12 +442,7 @@ mutual
     | .cList a => by simp only [Tm.tren, a.tren_comp]
     | .base | .loop _ | .cS1 _ => rfl
     | .s1Rec C b l x => by simp only [Tm.tren, TRen.lift_comp, C.tren_comp, b.tren_comp, l.tren_comp, x.tren_comp]
-    | .north | .south => rfl
-    | .merid a _ => by simp only [Tm.tren, a.tren_comp]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.tren, TRen.lift_comp, C.tren_comp, nTerm.tren_comp, sTerm.tren_comp, m.tren_comp, x.tren_comp]
     | .coeHit A _ _ b => by simp only [Tm.tren, A.tren_comp, b.tren_comp]
-    | .cSusp a => by simp only [Tm.tren, a.tren_comp]
     | .inTrunc a => by simp only [Tm.tren, a.tren_comp]
     | .squash x y _ => by simp only [Tm.tren, x.tren_comp, y.tren_comp]
     | .truncRec C f sq x => by
@@ -510,7 +486,6 @@ mutual
         simp only [Ty.tren, Ty.dsubst, T.dsubst_tren_comm, e.dsubst_tren_comm, B.dsubst_tren_comm]
     | .list A => by simp only [Ty.tren, Ty.dsubst, A.dsubst_tren_comm]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.tren, Ty.dsubst, A.dsubst_tren_comm]
     | .trunc A => by simp only [Ty.tren, Ty.dsubst, A.dsubst_tren_comm]
     | .id A a0 a1 => by
         simp only [Ty.tren, Ty.dsubst, A.dsubst_tren_comm, a0.dsubst_tren_comm, a1.dsubst_tren_comm]
@@ -576,13 +551,7 @@ mutual
     | .cList a => by simp only [Tm.tren, Tm.dsubst, a.dsubst_tren_comm]
     | .base | .loop _ | .cS1 _ => rfl
     | .s1Rec C b l x => by simp only [Tm.tren, Tm.dsubst, C.dsubst_tren_comm, b.dsubst_tren_comm, l.dsubst_tren_comm, x.dsubst_tren_comm]
-    | .north | .south => rfl
-    | .merid a _ => by simp only [Tm.tren, Tm.dsubst, a.dsubst_tren_comm]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.tren, Tm.dsubst, C.dsubst_tren_comm, nTerm.dsubst_tren_comm, sTerm.dsubst_tren_comm,
-          m.dsubst_tren_comm, x.dsubst_tren_comm]
     | .coeHit A _ _ b => by simp only [Tm.tren, Tm.dsubst, A.dsubst_tren_comm, b.dsubst_tren_comm]
-    | .cSusp a => by simp only [Tm.tren, Tm.dsubst, a.dsubst_tren_comm]
     | .inTrunc a => by simp only [Tm.tren, Tm.dsubst, a.dsubst_tren_comm]
     | .squash x y _ => by simp only [Tm.tren, Tm.dsubst, x.dsubst_tren_comm, y.dsubst_tren_comm]
     | .truncRec C f sq x => by
@@ -686,7 +655,6 @@ mutual
     | .glue _ T e B => by simp only [Ty.tsubst, T.tsubst_id, e.tsubst_id, B.tsubst_id]
     | .list A => by simp only [Ty.tsubst, A.tsubst_id]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.tsubst, A.tsubst_id]
     | .trunc A => by simp only [Ty.tsubst, A.tsubst_id]
     | .id A a0 a1 => by simp only [Ty.tsubst, A.tsubst_id, a0.tsubst_id, a1.tsubst_id]
     | .quot A R => by simp only [Ty.tsubst, TSub.lift2_id, A.tsubst_id, R.tsubst_id]
@@ -743,12 +711,7 @@ mutual
     | .cList a => by simp only [Tm.tsubst, a.tsubst_id]
     | .base | .loop _ | .cS1 _ => rfl
     | .s1Rec C b l x => by simp only [Tm.tsubst, TSub.lift_id, TSub.dshift_id, C.tsubst_id, b.tsubst_id, l.tsubst_id, x.tsubst_id]
-    | .north | .south => rfl
-    | .merid a _ => by simp only [Tm.tsubst, a.tsubst_id]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.tsubst, TSub.lift_id, TSub.dshift_id, C.tsubst_id, nTerm.tsubst_id, sTerm.tsubst_id, m.tsubst_id, x.tsubst_id]
     | .coeHit A _ _ b => by simp only [Tm.tsubst, TSub.dshift_id, A.tsubst_id, b.tsubst_id]
-    | .cSusp a => by simp only [Tm.tsubst, a.tsubst_id]
     | .inTrunc a => by simp only [Tm.tsubst, a.tsubst_id]
     | .squash x y _ => by simp only [Tm.tsubst, x.tsubst_id, y.tsubst_id]
     | .truncRec C f sq x => by
@@ -797,7 +760,6 @@ mutual
         simp only [Ty.tsubst, Ty.dsubst, T.tsubst_dsubst_comm, e.tsubst_dsubst_comm, B.tsubst_dsubst_comm]
     | .list A => by simp only [Ty.tsubst, Ty.dsubst, A.tsubst_dsubst_comm]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.tsubst, Ty.dsubst, A.tsubst_dsubst_comm]
     | .trunc A => by simp only [Ty.tsubst, Ty.dsubst, A.tsubst_dsubst_comm]
     | .id A a0 a1 => by
         simp only [Ty.tsubst, Ty.dsubst, A.tsubst_dsubst_comm, a0.tsubst_dsubst_comm, a1.tsubst_dsubst_comm]
@@ -873,14 +835,8 @@ mutual
     | .cList a => by simp only [Tm.tsubst, Tm.dsubst, a.tsubst_dsubst_comm]
     | .base | .loop _ | .cS1 _ => rfl
     | .s1Rec C b l x => by simp only [Tm.tsubst, Tm.dsubst, C.tsubst_dsubst_comm, b.tsubst_dsubst_comm, l.tsubst_dsubst_comm, x.tsubst_dsubst_comm, TSub.dsubst_lift, TSub.dsubst_dshift]
-    | .north | .south => rfl
-    | .merid a _ => by simp only [Tm.tsubst, Tm.dsubst, a.tsubst_dsubst_comm]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.tsubst, Tm.dsubst, C.tsubst_dsubst_comm, nTerm.tsubst_dsubst_comm, sTerm.tsubst_dsubst_comm,
-          m.tsubst_dsubst_comm, x.tsubst_dsubst_comm, TSub.dsubst_lift, TSub.dsubst_dshift]
     | .coeHit A _ _ b => by
         simp only [Tm.tsubst, Tm.dsubst, A.tsubst_dsubst_comm, b.tsubst_dsubst_comm, TSub.dsubst_dshift]
-    | .cSusp a => by simp only [Tm.tsubst, Tm.dsubst, a.tsubst_dsubst_comm]
     | .inTrunc a => by simp only [Tm.tsubst, Tm.dsubst, a.tsubst_dsubst_comm]
     | .squash x y _ => by simp only [Tm.tsubst, Tm.dsubst, x.tsubst_dsubst_comm, y.tsubst_dsubst_comm]
     | .truncRec C f sq x => by
@@ -936,7 +892,6 @@ mutual
         simp only [Ty.tsubst, Ty.tren, T.tsubst_ofRen, e.tsubst_ofRen, B.tsubst_ofRen]
     | .list A => by simp only [Ty.tsubst, Ty.tren, A.tsubst_ofRen]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.tsubst, Ty.tren, A.tsubst_ofRen]
     | .trunc A => by simp only [Ty.tsubst, Ty.tren, A.tsubst_ofRen]
     | .id A a0 a1 => by simp only [Ty.tsubst, Ty.tren, A.tsubst_ofRen, a0.tsubst_ofRen, a1.tsubst_ofRen]
     | .quot A R => by simp only [Ty.tsubst, Ty.tren, ← TSub.ofRen_lift2, A.tsubst_ofRen, R.tsubst_ofRen]
@@ -1005,14 +960,8 @@ mutual
     | .s1Rec C b l x => by
         simp only [Tm.tsubst, Tm.tren, ← TSub.ofRen_lift, TSub.ofRen_dshift,
           C.tsubst_ofRen, b.tsubst_ofRen, l.tsubst_ofRen, x.tsubst_ofRen]
-    | .north | .south => rfl
-    | .merid a _ => by simp only [Tm.tsubst, Tm.tren, a.tsubst_ofRen]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.tsubst, Tm.tren, ← TSub.ofRen_lift, TSub.ofRen_dshift,
-          C.tsubst_ofRen, nTerm.tsubst_ofRen, sTerm.tsubst_ofRen, m.tsubst_ofRen, x.tsubst_ofRen]
     | .coeHit A _ _ b => by
         simp only [Tm.tsubst, Tm.tren, TSub.ofRen_dshift, A.tsubst_ofRen, b.tsubst_ofRen]
-    | .cSusp a => by simp only [Tm.tsubst, Tm.tren, a.tsubst_ofRen]
     | .inTrunc a => by simp only [Tm.tsubst, Tm.tren, a.tsubst_ofRen]
     | .squash x y _ => by simp only [Tm.tsubst, Tm.tren, x.tsubst_ofRen, y.tsubst_ofRen]
     | .truncRec C f sq x => by
@@ -1104,7 +1053,6 @@ mutual
         simp only [Ty.tren, Ty.tsubst, T.tsubst_tren, e.tsubst_tren, B.tsubst_tren]
     | .list A => by simp only [Ty.tren, Ty.tsubst, A.tsubst_tren]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.tren, Ty.tsubst, A.tsubst_tren]
     | .trunc A => by simp only [Ty.tren, Ty.tsubst, A.tsubst_tren]
     | .id A a0 a1 => by simp only [Ty.tren, Ty.tsubst, A.tsubst_tren, a0.tsubst_tren, a1.tsubst_tren]
     | .quot A R => by simp only [Ty.tren, Ty.tsubst, A.tsubst_tren, R.tsubst_tren, TSub.lift2_comp_ren]
@@ -1171,14 +1119,8 @@ mutual
     | .cList a => by simp only [Tm.tren, Tm.tsubst, a.tsubst_tren]
     | .base | .loop _ | .cS1 _ => rfl
     | .s1Rec C b l x => by simp only [Tm.tren, Tm.tsubst, C.tsubst_tren, b.tsubst_tren, l.tsubst_tren, x.tsubst_tren, TSub.lift_comp_ren, TSub.dshift_comp_ren]
-    | .north | .south => rfl
-    | .merid a _ => by simp only [Tm.tren, Tm.tsubst, a.tsubst_tren]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.tren, Tm.tsubst, C.tsubst_tren, nTerm.tsubst_tren, sTerm.tsubst_tren,
-          m.tsubst_tren, x.tsubst_tren, TSub.lift_comp_ren, TSub.dshift_comp_ren]
     | .coeHit A _ _ b => by
         simp only [Tm.tren, Tm.tsubst, A.tsubst_tren, b.tsubst_tren, TSub.dshift_comp_ren]
-    | .cSusp a => by simp only [Tm.tren, Tm.tsubst, a.tsubst_tren]
     | .inTrunc a => by simp only [Tm.tren, Tm.tsubst, a.tsubst_tren]
     | .squash x y _ => by simp only [Tm.tren, Tm.tsubst, x.tsubst_tren, y.tsubst_tren]
     | .truncRec C f sq x => by
@@ -1230,7 +1172,6 @@ mutual
         simp only [Ty.tsubst, Ty.tren, T.tren_tsubst, e.tren_tsubst, B.tren_tsubst]
     | .list A => by simp only [Ty.tsubst, Ty.tren, A.tren_tsubst]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.tsubst, Ty.tren, A.tren_tsubst]
     | .trunc A => by simp only [Ty.tsubst, Ty.tren, A.tren_tsubst]
     | .id A a0 a1 => by simp only [Ty.tsubst, Ty.tren, A.tren_tsubst, a0.tren_tsubst, a1.tren_tsubst]
     | .quot A R => by simp only [Ty.tsubst, Ty.tren, A.tren_tsubst, R.tren_tsubst, TSub.ren_comp_lift2]
@@ -1297,14 +1238,8 @@ mutual
     | .cList a => by simp only [Tm.tsubst, Tm.tren, a.tren_tsubst]
     | .base | .loop _ | .cS1 _ => rfl
     | .s1Rec C b l x => by simp only [Tm.tsubst, Tm.tren, C.tren_tsubst, b.tren_tsubst, l.tren_tsubst, x.tren_tsubst, TSub.ren_comp_lift, TSub.ren_comp_dshift]
-    | .north | .south => rfl
-    | .merid a _ => by simp only [Tm.tsubst, Tm.tren, a.tren_tsubst]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.tsubst, Tm.tren, C.tren_tsubst, nTerm.tren_tsubst, sTerm.tren_tsubst,
-          m.tren_tsubst, x.tren_tsubst, TSub.ren_comp_lift, TSub.ren_comp_dshift]
     | .coeHit A _ _ b => by
         simp only [Tm.tsubst, Tm.tren, A.tren_tsubst, b.tren_tsubst, TSub.ren_comp_dshift]
-    | .cSusp a => by simp only [Tm.tsubst, Tm.tren, a.tren_tsubst]
     | .inTrunc a => by simp only [Tm.tsubst, Tm.tren, a.tren_tsubst]
     | .squash x y _ => by simp only [Tm.tsubst, Tm.tren, x.tren_tsubst, y.tren_tsubst]
     | .truncRec C f sq x => by
@@ -1545,7 +1480,6 @@ mutual
         simp only [Ty.tsubst, T.tsubst_comp, e.tsubst_comp, B.tsubst_comp]
     | .list A => by simp only [Ty.tsubst, A.tsubst_comp]
     | .s1 => rfl
-    | .susp A => by simp only [Ty.tsubst, A.tsubst_comp]
     | .trunc A => by simp only [Ty.tsubst, A.tsubst_comp]
     | .id A a0 a1 => by simp only [Ty.tsubst, A.tsubst_comp, a0.tsubst_comp, a1.tsubst_comp]
     | .quot A R => by simp only [Ty.tsubst, A.tsubst_comp, R.tsubst_comp, TSub.lift2_comp]
@@ -1608,13 +1542,7 @@ mutual
     | .cList a => by simp only [Tm.tsubst, a.tsubst_comp]
     | .base | .loop _ | .cS1 _ => rfl
     | .s1Rec C b l x => by simp only [Tm.tsubst, TSub.lift_comp, TSub.dshift_comp, C.tsubst_comp, b.tsubst_comp, l.tsubst_comp, x.tsubst_comp]
-    | .north | .south => rfl
-    | .merid a _ => by simp only [Tm.tsubst, a.tsubst_comp]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.tsubst, TSub.lift_comp, TSub.dshift_comp, C.tsubst_comp, nTerm.tsubst_comp, sTerm.tsubst_comp,
-          m.tsubst_comp, x.tsubst_comp]
     | .coeHit A _ _ b => by simp only [Tm.tsubst, TSub.dshift_comp, A.tsubst_comp, b.tsubst_comp]
-    | .cSusp a => by simp only [Tm.tsubst, a.tsubst_comp]
     | .inTrunc a => by simp only [Tm.tsubst, a.tsubst_comp]
     | .squash x y _ => by simp only [Tm.tsubst, x.tsubst_comp, y.tsubst_comp]
     | .truncRec C f sq x => by
@@ -1938,38 +1866,38 @@ end Ctx
 @[simp] theorem Ty.isDiscreteHead_dsubst {k d n : Nat} (σ : DSub k d) :
     (A : Ty d n) → (A.dsubst σ).isDiscreteHead = A.isDiscreteHead
   | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _ | .pathP _ _ _
-  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
 
 @[simp] theorem Ty.isDiscreteHead_tren {d m n : Nat} (ρ : TRen m n) :
     (A : Ty d n) → (A.tren ρ).isDiscreteHead = A.isDiscreteHead
   | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _ | .pathP _ _ _
-  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
 
 @[simp] theorem Ty.isDiscreteHead_tsubst {d m n : Nat} (γ : TSub d m n) :
     (A : Ty d n) → (A.tsubst γ).isDiscreteHead = A.isDiscreteHead
   | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _ | .pathP _ _ _
-  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
 
 @[simp] theorem Ty.hasFhcom_dsubst {k d n : Nat} (σ : DSub k d) :
     (A : Ty d n) → (A.dsubst σ).hasFhcom = A.hasFhcom
   | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _ | .pathP _ _ _
-  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
 
 @[simp] theorem Ty.hasFhcom_tren {d m n : Nat} (ρ : TRen m n) :
     (A : Ty d n) → (A.tren ρ).hasFhcom = A.hasFhcom
   | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _ | .pathP _ _ _
-  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
 
 @[simp] theorem Ty.hasFhcom_tsubst {d m n : Nat} (γ : TSub d m n) :
     (A : Ty d n) → (A.tsubst γ).hasFhcom = A.hasFhcom
   | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _ | .pathP _ _ _
-  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
 
 theorem Ty.hasFhcom_of_isDiscreteHead {d n : Nat} : {A : Ty d n} → A.isDiscreteHead = true →
     A.hasFhcom = true
   | .empty, _ | .bool, _ | .nat, _ | .sum _ _, _ | .list _, _ | .s1, _ => rfl
   | .unit, h | .pi _ _, h | .sigma _ _, h | .pathP _ _ _, h | .u _, h | .el _, h
-  | .glue _ _ _ _, h | .susp _, h | .trunc _, h | .id _ _ _, h | .quot _ _, h | .pushout _ _ _ _ _, h => nomatch h
+  | .glue _ _ _ _, h | .trunc _, h | .id _ _ _, h | .quot _ _, h | .pushout _ _ _ _ _, h => nomatch h
 
 @[simp] theorem Ty.isF2Skeleton_tsubst {d m n : Nat} (γ : TSub d m n) :
     (A : Ty d n) → (A.tsubst γ).isF2Skeleton = A.isF2Skeleton
@@ -1977,7 +1905,7 @@ theorem Ty.hasFhcom_of_isDiscreteHead {d n : Nat} : {A : Ty d n} → A.isDiscret
   | .sum A B | .pi A B | .sigma A B => by
       simp only [Ty.tsubst, Ty.isF2Skeleton, A.isF2Skeleton_tsubst, B.isF2Skeleton_tsubst]
   | .list A => by simp only [Ty.tsubst, Ty.isF2Skeleton, A.isF2Skeleton_tsubst]
-  | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
 
 theorem TSub.replace0_dsubst {k d n : Nat} (σ : DSub k d) (u : Tm d (n + 1)) :
     TSub.dsubst σ (TSub.replace0 u) = TSub.replace0 (u.dsubst σ) := by
@@ -2413,58 +2341,7 @@ theorem comUReduct_tsubst {d m n : Nat} (γ : TSub d m n)
   simp only [comUReduct, Tm.coe, Tm.tsubst, Ty.tsubst, isEquivTy_tsubst, idEquiv_tsubst,
     Tm.dsubst1_tsubst, ← Ty.dshift_tsubst, tsub_dshift_lift, hT1, hT2, h0, h0']
 
-/-! ## Fragment `F5` `Susp` Substitution & Reduct Lemmas -/
-
-theorem TSub.suspMerid_dsubst_lift {k d n : Nat} (σ : DSub k d) :
-    TSub.dsubst (DSub.lift σ) (TSub.suspMerid (d := d) (n := n)) = TSub.suspMerid := by
-  funext x; refine Fin.cases rfl (fun _ => rfl) x
-
-theorem TSub.suspMerid_lift {d m n : Nat} (γ : TSub (d + 1) m n) :
-    TSub.comp (TSub.lift γ) TSub.suspMerid = TSub.comp TSub.suspMerid (TSub.lift γ) := by
-  funext x
-  refine Fin.cases rfl (fun j => ?_) x
-  change (γ j).tren TRen.shift = ((γ j).tren TRen.shift).tsubst TSub.suspMerid
-  rw [Tm.tsubst_tren]
-  have h : (fun z : Fin m => TSub.suspMerid (d := d) (n := m) (TRen.shift z)) = TSub.ofRen TRen.shift := by
-    funext z; rfl
-  rw [h, Tm.tsubst_ofRen]
-
-theorem TSub.suspMerid_ren {d m n : Nat} (ρ : TRen m n) :
-    (fun x => (TSub.suspMerid (d := d) (n := n) x).tren (TRen.lift ρ)) =
-    (fun x => TSub.suspMerid (d := d) (n := m) (TRen.lift ρ x)) := by
-  funext x; refine Fin.cases rfl (fun _ => rfl) x
-
-theorem Ty.suspMerid_dsubst {k d n : Nat} (σ : DSub k d) (C : Ty d (n + 1)) :
-    (C.dshift.tsubst TSub.suspMerid).dsubst (DSub.lift σ) =
-      (C.dsubst σ).dshift.tsubst TSub.suspMerid := by
-  simp only [Ty.tsubst_dsubst_comm, TSub.suspMerid_dsubst_lift, Ty.dshift_dsubst]
-
-theorem Ty.suspMerid_tren {d m n : Nat} (ρ : TRen m n) (C : Ty d (n + 1)) :
-    (C.dshift.tsubst TSub.suspMerid).tren (TRen.lift ρ) =
-      (C.tren (TRen.lift ρ)).dshift.tsubst TSub.suspMerid := by
-  simp only [Ty.tren_tsubst, Ty.tsubst_tren, TSub.suspMerid_ren, Ty.dsubst_tren_comm]
-
-theorem Ty.suspMerid_tsubst {d m n : Nat} (γ : TSub d m n) (C : Ty d (n + 1)) :
-    (C.dshift.tsubst TSub.suspMerid).tsubst (TSub.lift (TSub.dshift γ)) =
-      (C.tsubst (TSub.lift γ)).dshift.tsubst TSub.suspMerid := by
-  simp only [Ty.tsubst_comp, TSub.suspMerid_lift]
-  rw [← Ty.tsubst_comp, ← tsub_dshift_lift, ← Ty.dshift_tsubst]
-
-theorem Ty.suspMerid_dsubst1_tsubst1 {d n : Nat} (C : Ty d (n + 1)) (a : Tm d n) (r : Dim d) :
-    ((C.dshift.tsubst TSub.suspMerid).dsubst1 r).tsubst1 a = C.tsubst1 (.merid a r) := by
-  simp only [Ty.dsubst1, Ty.tsubst1, Ty.tsubst_dsubst_comm, Ty.dsubst_comp, DSub.single_shift,
-    Ty.dsubst_id, Ty.tsubst_comp]
-  congr 1
-  funext x
-  refine Fin.cases rfl (fun _ => rfl) x
-
-theorem Ty.suspMerid_dsubst1_eq {d n : Nat} (C : Ty d (n + 1)) (r : Dim d) :
-    (C.dshift.tsubst TSub.suspMerid).dsubst1 r =
-      C.tsubst (TSub.replace0 (.merid (.var 0) r)) := by
-  simp only [Ty.dsubst1, Ty.tsubst_dsubst_comm, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id]
-  congr 1
-  funext x
-  refine Fin.cases rfl (fun _ => rfl) x
+/-! ## Shifts of an Instantiated Type -/
 
 theorem Ty.tshift_tsubst1_closed_tm {d n : Nat} (C : Ty d (n + 1)) (v : Tm d n) :
     (C.tsubst1 v).tshift = C.tsubst (TSub.replace0 v.tshift) := by
@@ -2472,89 +2349,6 @@ theorem Ty.tshift_tsubst1_closed_tm {d n : Nat} (C : Ty d (n + 1)) (v : Tm d n) 
   congr 1
   funext x
   refine Fin.cases rfl (fun _ => rfl) x
-
-theorem suspRecFhcomReduct_dsubst {k d n : Nat} (σ : DSub k d)
-    (A : Ty d n) (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1))
-    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
-    (suspRecFhcomReduct A C nTerm sTerm m r r' φ t a).dsubst σ =
-      suspRecFhcomReduct (A.dsubst σ) (C.dsubst σ) (nTerm.dsubst σ) (sTerm.dsubst σ)
-        (m.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (φ.dsubst σ)
-        (t.dsubst (DSub.lift σ)) (a.dsubst σ) := by
-  simp only [suspRecFhcomReduct, Tm.dsubst, Ty.tsubst1_dsubst, Ty.dshift_dsubst,
-    fhcomFill_dsubst, Tm.dsubst_comp, DSub.lift_wk1]
-  rfl
-
-theorem suspRecFhcomReduct_tren {d m n : Nat} (ρ : TRen m n)
-    (A : Ty d n) (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (mTerm : Tm (d + 1) (n + 1))
-    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
-    (suspRecFhcomReduct A C nTerm sTerm mTerm r r' φ t a).tren ρ =
-      suspRecFhcomReduct (A.tren ρ) (C.tren (TRen.lift ρ)) (nTerm.tren ρ) (sTerm.tren ρ)
-        (mTerm.tren (TRen.lift ρ)) r r' φ (t.tren ρ) (a.tren ρ) := by
-  simp only [suspRecFhcomReduct, Tm.tren, Ty.tren, Ty.tsubst1_tren, Ty.dsubst_tren_comm,
-    Tm.dsubst_tren_comm, fhcomFill_tren]
-
-theorem suspRecFhcomReduct_tsubst {d m n : Nat} (γ : TSub d m n)
-    (A : Ty d n) (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (mTerm : Tm (d + 1) (n + 1))
-    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
-    (suspRecFhcomReduct A C nTerm sTerm mTerm r r' φ t a).tsubst γ =
-      suspRecFhcomReduct (A.tsubst γ) (C.tsubst (TSub.lift γ)) (nTerm.tsubst γ) (sTerm.tsubst γ)
-        (mTerm.tsubst (TSub.lift (TSub.dshift γ))) r r' φ (t.tsubst (TSub.dshift γ)) (a.tsubst γ) := by
-  have hW : TSub.dsubst DSub.wk1 (TSub.lift (TSub.dshift γ)) =
-      TSub.lift (TSub.dshift (TSub.dshift γ)) := by
-    funext x; refine Fin.cases rfl (fun j => ?_) x
-    simp only [TSub.dsubst, TSub.dshift, TSub.lift, Fin.cases_succ, Tm.dsubst_tren_comm, Tm.dsubst_comp]
-    congr 2
-  simp only [suspRecFhcomReduct, Tm.tsubst, Ty.tsubst1_tsubst, fhcomFill_tsubst,
-    Ty.tsubst_dsubst_comm, Tm.tsubst_dsubst_comm, Ty.tsubst]
-  rw [hW, ← tsub_dshift_lift]
-  rfl
-
-theorem comSuspReduct_dsubst {k d n : Nat} (σ : DSub k d)
-    (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n) :
-    (comSuspReduct A r r' φ u b).dsubst σ =
-      comSuspReduct (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (φ.dsubst σ)
-        (u.dsubst (DSub.lift σ)) (b.dsubst σ) := by
-  simp only [comSuspReduct, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.single_lift,
-    DSub.lift_wk1, Dim.dshift_subst, Dim.subst_var]
-  rfl
-
-theorem comSuspReduct_tren {d m n : Nat} (ρ : TRen m n)
-    (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n) :
-    (comSuspReduct A r r' φ u b).tren ρ =
-      comSuspReduct (A.tren ρ) r r' φ (u.tren ρ) (b.tren ρ) := by
-  simp only [comSuspReduct, Tm.tren, Ty.tren, Ty.dsubst_tren_comm]
-
-theorem comSuspReduct_tsubst {d m n : Nat} (γ : TSub d m n)
-    (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n) :
-    (comSuspReduct A r r' φ u b).tsubst γ =
-      comSuspReduct (A.tsubst (TSub.dshift γ)) r r' φ (u.tsubst (TSub.dshift γ)) (b.tsubst γ) := by
-  have hS : TSub.dsubst (DSub.single r') (TSub.dshift γ) = γ := by
-    funext x; simp only [TSub.dsubst, TSub.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id]
-  simp only [comSuspReduct, Tm.tsubst, Ty.tsubst, Ty.tsubst_dsubst_comm, hS,
-    tsub_dsubst_wk1_dshift]
-
-theorem coeSuspFhcomReduct_dsubst {k d n : Nat} (σ : DSub k d)
-    (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n) :
-    (coeSuspFhcomReduct A r r' s s' ψ v c).dsubst σ =
-      coeSuspFhcomReduct (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ)
-        (s.subst σ) (s'.subst σ) (ψ.dsubst σ) (v.dsubst (DSub.lift σ)) (c.dsubst σ) := by
-  simp only [coeSuspFhcomReduct, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.single_lift,
-    DSub.lift_wk1, Dim.dshift_subst]
-
-theorem coeSuspFhcomReduct_tren {d m n : Nat} (ρ : TRen m n)
-    (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n) :
-    (coeSuspFhcomReduct A r r' s s' ψ v c).tren ρ =
-      coeSuspFhcomReduct (A.tren ρ) r r' s s' ψ (v.tren ρ) (c.tren ρ) := by
-  simp only [coeSuspFhcomReduct, Tm.tren, Ty.tren, Ty.dsubst_tren_comm]
-
-theorem coeSuspFhcomReduct_tsubst {d m n : Nat} (γ : TSub d m n)
-    (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n) :
-    (coeSuspFhcomReduct A r r' s s' ψ v c).tsubst γ =
-      coeSuspFhcomReduct (A.tsubst (TSub.dshift γ)) r r' s s' ψ (v.tsubst (TSub.dshift γ)) (c.tsubst γ) := by
-  have hS : TSub.dsubst (DSub.single r') (TSub.dshift γ) = γ := by
-    funext x; simp only [TSub.dsubst, TSub.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id]
-  simp only [coeSuspFhcomReduct, Tm.tsubst, Ty.tsubst, Ty.tsubst_dsubst_comm, hS,
-    tsub_dsubst_wk1_dshift]
 
 /-! ## Fragment `F5` `Trunc` Substitution & Reduct Lemmas -/
 

@@ -121,7 +121,7 @@ private theorem eleaf_zonk_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (st : El
       simp only [ELeaf.zonk] at h ⊢
       obtain ⟨ls', hls, rfl⟩ := BudgetRes.map_ok h
       rw [BudgetRes.seqList_mono (zonkLvl_mono hle st) ls ls' hls]; rfl
-  | empty | unit | bool | nat | s1 | tt | true | false | zero | natLit _ | nil | base | north | south | abort =>
+  | empty | unit | bool | nat | s1 | tt | true | false | zero | natLit _ | nil | base | abort =>
       exact h
 
 private theorem stepBind_mono {α β : Type} {r₁ r₂ : BudgetRes α} {g₁ g₂ : α → BudgetRes β} {b : β}
@@ -139,13 +139,13 @@ private theorem zonkStep_mono {e₁ e₂ : ETm → BudgetRes ETm} {lf₁ lf₂ :
       obtain ⟨l', hl, rfl⟩ := BudgetRes.map_ok h
       rw [eleaf_zonk_mono hlf st l l' hl]; rfl
   | .lvar _, _, h | .loop _, _, h => by simp only [zonkStep] at h ⊢; exact h
-  | .merid a _, _, h | .unOp _ a, _, h | .idIn _ a, _, h | .plam _ a, _, h | .papp a _, _, h => by
+  | .unOp _ a, _, h | .idIn _ a, _, h | .plam _ a, _, h | .papp a _, _, h => by
       simp only [zonkStep] at h ⊢
       obtain ⟨a', ha, rfl⟩ := BudgetRes.map_ok h
       rw [zonkStep_mono he hlf st a a' ha]; rfl
   | .squash x y _, _, h | .binOp _ x y, _, h | .pi _ _ x y, _, h | .sigma _ x y, _, h
   | .cPi _ x y, _, h | .cSigma _ x y, _, h | .lam _ x y, _, h | .split _ x _ y, _, h
-  | .coe _ x _ _ y, _, h | .coeSusp _ x _ _ y, _, h | .coeTrunc _ x _ _ y, _, h
+  | .coe _ x _ _ y, _, h | .coeTrunc _ x _ _ y, _, h
   | .quot x _ _ y, _, h | .cQuot x _ _ y, _, h
   | .emptyRec _ x y, _, h => by
       simp only [zonkStep, bind, pure] at h ⊢
@@ -172,7 +172,6 @@ private theorem zonkStep_mono {e₁ e₂ : ETm → BudgetRes ETm} {lf₁ lf₂ :
   | .glueTm _ u w x y z, _, h
   | .pushout u w x y z, _, h
   | .cPushout u w x y z, _, h
-  | .suspRec _ u w x _ _ y z, _, h
   | .idRec _ _ u w x y z, _, h
   | .quotRec _ u _ w x y z, _, h
   | .pushoutRec _ u _ w _ x _ _ y z, _, h => by
@@ -400,30 +399,6 @@ theorem eWhnf_mono :
               | _ => exact h2
           | loop r => exact ih _ v h2
           | _ => exact h2
-      | merid a r => exact h
-      | suspRec x C nT sT a i m sc =>
-          dsimp only at h ⊢
-          obtain ⟨sc', hsc', h2⟩ := BudgetRes.bind_ok h
-          rw [ih sc sc' hsc']; dsimp only [BudgetRes.bind]
-          cases sc' with
-          | leaf lf =>
-              cases lf with
-              | north => exact ih nT v h2
-              | south => exact ih sT v h2
-              | _ => exact h2
-          | merid u r => exact ih _ v h2
-          | _ => exact h2
-      | coeSusp i A r r' b =>
-          dsimp only at h ⊢
-          cases heq : (r == r')
-          · rw [heq] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
-            obtain ⟨b', hb', h2⟩ := BudgetRes.bind_ok h
-            rw [ih b b' hb']; dsimp only [BudgetRes.bind]
-            cases b' with
-            | merid a s => exact ih _ v h2
-            | leaf lf => cases lf <;> exact h2
-            | _ => exact h2
-          · rw [heq] at h; simp only [↓reduceIte] at h ⊢; exact ih b v h
       | squash x y r =>
           dsimp only at h ⊢
           cases r with

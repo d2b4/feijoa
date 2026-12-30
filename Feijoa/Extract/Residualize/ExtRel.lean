@@ -620,7 +620,7 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
           | some _ => exact False.elim hrel
       | unOp op A1 =>
           cases op with
-          | susp | trunc => simp [Ty.isF2Skeleton] at hf2
+          | trunc => simp [Ty.isF2Skeleton] at hf2
           | list =>
               have hA1 := hA.inv_list
               have hle1 : shSize (eraseShape A1) ≤ k := by simp [eraseShape, shSize] at hle; omega
@@ -1192,7 +1192,7 @@ theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
           | _ => exact False.elim hrel
   | unOp op A1 =>
     cases op with
-    | susp | trunc =>
+    | trunc =>
       cases e with
       | none => exact hfhTy
       | some _ => exact False.elim hrel

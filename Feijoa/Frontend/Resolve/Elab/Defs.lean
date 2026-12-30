@@ -107,9 +107,6 @@ mutual
         let A ← elabTy syms curMod impMods lctx sp d n sA
         .ok (.list A)
     | .leaf .s1 => .ok .s1
-    | .unOp .susp sA => do
-        let A ← elabTy syms curMod impMods lctx sp d n sA
-        .ok (.susp A)
     | .unOp .trunc sA => do
         let A ← elabTy syms curMod impMods lctx sp d n sA
         .ok (.trunc A)
@@ -329,28 +326,6 @@ mutual
         let l ← elabTm syms curMod impMods lctx sp (d + 1) n sl
         let x' ← elabTm syms curMod impMods lctx sp d n sx
         .ok (.s1Rec C b l x')
-    | .unOp .cSusp sa => do
-        let a ← elabTm syms curMod impMods lctx sp d n sa
-        .ok (.cSusp a)
-    | .leaf .north => .ok .north
-    | .leaf .south => .ok .south
-    | .merid sa sr => do
-        let a ← elabTm syms curMod impMods lctx sp d n sa
-        let r ← elabDim d sp sr
-        .ok (.merid a r)
-    | .suspRec _ sC sn ss _ _ sm sx => do
-        let C ← elabTy syms curMod impMods lctx sp d (n + 1) sC
-        let nT ← elabTm syms curMod impMods lctx sp d n sn
-        let sT ← elabTm syms curMod impMods lctx sp d n ss
-        let m ← elabTm syms curMod impMods lctx sp (d + 1) (n + 1) sm
-        let x' ← elabTm syms curMod impMods lctx sp d n sx
-        .ok (.suspRec C nT sT m x')
-    | .coeSusp _ sA sr sr' sb => do
-        let A ← elabTy syms curMod impMods lctx sp (d + 1) n sA
-        let r ← elabDim d sp sr
-        let r' ← elabDim d sp sr'
-        let b ← elabTm syms curMod impMods lctx sp d n sb
-        .ok (.coeSusp A r r' b)
     | .unOp .cTrunc sa => do
         let a ← elabTm syms curMod impMods lctx sp d n sa
         .ok (.cTrunc a)
