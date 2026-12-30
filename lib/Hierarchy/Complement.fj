@@ -1,0 +1,63 @@
+-- Ported from Quince: theories/Hierarchy/Complement.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.Lattice.Complement, commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, adapted in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Complements in a bounded lattice: `y` is a complement of `x` when their join is the top and their
+-- meet the bottom. Complements need not be unique in a general bounded lattice, so `complement x` is
+-- a type; uniqueness under distributivity is in `Hierarchy.DistributiveLattice`.
+
+module Hierarchy.Complement
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Lattice
+import Hierarchy.BoundedLattice
+
+-- 1. Complements
+
+def is_complement.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) (top : Top.{u} A) (bot : Bot.{u} A)
+    (x y : A) : U u :=
+  (join x y = top) * (meet x y = bot)
+
+section Complement
+  universe u
+  variable {A : U u} {meet : Meet.{u} A} {join : Join.{u} A} {top : Top.{u} A} {bot : Bot.{u} A}
+
+  theorem ishprop_is_complement [B : IsBoundedLattice.{u} meet join top bot] (x y : A) :
+      isProp.{u} (is_complement.{u} meet join top bot x y) :=
+    let hs : isSet.{u} A := B.bounded_lattice_lattice.lattice_meet_semilattice.meet_set in
+    isPropProd.{u, u} (hs (join x y) top) (hs (meet x y) bot)
+
+  theorem is_complement_symm [B : IsBoundedLattice.{u} meet join top bot] (x y : A) :
+      is_complement.{u} meet join top bot x y -> is_complement.{u} meet join top bot y x :=
+    fun H => (trans (join_comm y x) (fst H), trans (meet_comm y x) (snd H))
+end Complement
+
+-- The type of complements of `x`.
+def complement.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) (top : Top.{u} A) (bot : Bot.{u} A)
+    (x : A) : U u :=
+  Sigma (y : A) * is_complement.{u} meet join top bot x y
+
+section ComplementFields
+  universe u
+  variable {A : U u} {meet : Meet.{u} A} {join : Join.{u} A} {top : Top.{u} A} {bot : Bot.{u} A} {x : A}
+
+  def complement_element (y : complement.{u} meet join top bot x) : A := fst y
+
+  def complement_top (y : complement.{u} meet join top bot x) : join x (fst y) = top := fst (snd y)
+
+  def complement_bottom (y : complement.{u} meet join top bot x) : meet x (fst y) = bot := snd (snd y)
+end ComplementFields
+
+-- 2. Negation complements Bool
+
+def bool_complement (b : Bool) : complement.{0} meet_bool join_bool top_bool bot_bool b :=
+  (negb b,
+   match b return (c. is_complement.{0} meet_bool join_bool top_bool bot_bool c (negb c)) with
+   | true => (<i> true, <i> false)
+   | false => (<i> true, <i> false)
+   end)
+
+theorem bool_complement_true :
+    @complement_element.{0} Bool meet_bool join_bool top_bool bot_bool true (bool_complement true) = false :=
+  <i> false
