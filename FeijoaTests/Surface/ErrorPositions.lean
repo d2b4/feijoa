@@ -114,6 +114,16 @@ conversion test finds the first that is false. -/
   "4:5 PATH_BOUNDARY_MISMATCH this path is 'm' at its end 0, where 'n' is expected"
 #guard errorAt "theorem a (n m : Nat) (p : n = m) : m = n :=\n  <j> p @ j\n" ==
   "3:7 PATH_BOUNDARY_MISMATCH this path is 'p @ 0' at its end 0, where 'm' is expected"
+-- The type written for the variable of a `fun`: the error is about the variable, and not the `fun`.
+#guard errorAt "def a (n : Nat) : Nat :=\n  let f : Nat -> Nat := fun (b : Bool) => zero in f n\n" ==
+  "3:25 TYPE_MISMATCH the variable 'b' has type 'Bool', where 'Nat' is expected"
+-- A type given by a code is shown as the type: `Bool`, and not `El (cBool 0)`.
+#guard errorAt "def id.{u} {A : U u} (x : A) : A := x\ndef f (n : Nat) (b : Bool) : Nat := n\n\
+    def a (n : Nat) : Nat := f (id n) (id n)\n" ==
+  "4:39 TYPE_MISMATCH this has type 'Nat', where 'Bool' is expected"
+#guard errorAt "def id.{u} {A : U u} (x : A) : A := x\ndef f (n : Nat) (g : Nat -> Nat) : Nat := n\n\
+    def a (n : Nat) (g : Nat -> Bool) : Nat := f n (id g)\n" ==
+  "4:52 TYPE_MISMATCH this has type 'Pi (_ : Nat) -> Bool', where 'Pi (_ : Nat) -> Nat' is expected"
 -- Computation does not hide a mistake, nor does it make one: `add 1 n` is `succ n`, and not `n`.
 #guard errorAt "theorem a (n : Nat) : succ n = n :=\n  let q : succ n = succ n := <i> succ n in\n  q\n" ==
   "4:3 TYPE_MISMATCH this has type 'PathP (_. Nat) (succ n) (succ n)', where 'PathP (_. Nat) (succ n) n' is expected"

@@ -805,6 +805,7 @@ def diagnosticOfSurfaceFrontErr : Surface.SurfaceFrontErr → Diagnostic
               | none => ""
             let what := if x == ['_'] then "placeholder" else "implicit argument"
             s!"the {what} '{nameToString x}'{of_}{is_} has type '{found}', where '{expected}' is expected"
+        | .binder x, _ => s!"the variable '{nameToString x}' has type '{found}', where '{expected}' is expected"
         | .expr, true => s!"this has type '{found}', where '{expected}' is expected"
         | .expr, false => s!"this is '{found}', where '{expected}' is expected"
       { d with span := some eq.span, message }

@@ -82,13 +82,43 @@ def ElabEq.holds? (fuel : Nat) (st : CheckState) (syms : List SymEntry) (mod : M
         | .ok r => some (r, false)
         | _ => none
 
+/-- The type `El c`, written without codes as far as `c` shows: `Nat` for `El (cNat 0)`. -/
+def decodeForDisplay : ETm → ETm
+  | .leaf (.cEmpty _) => .leaf .empty
+  | .leaf (.cUnit _) => .leaf .unit
+  | .leaf (.cBool _) => .leaf .bool
+  | .leaf (.cNat _) => .leaf .nat
+  | .leaf (.cS1 _) => .leaf .s1
+  | .leaf (.cU _ l) => .leaf (.u l)
+  | .unOp .cList a => .unOp .list (decodeForDisplay a)
+  | .unOp .cTrunc a => .unOp .trunc (decodeForDisplay a)
+  | .unOp .lift a => decodeForDisplay a
+  | .binOp .cSum a b => .binOp .sum (decodeForDisplay a) (decodeForDisplay b)
+  | .cPi x a b => .pi .explicit x (decodeForDisplay a) (decodeForDisplay b)
+  | .cSigma x a b => .sigma x (decodeForDisplay a) (decodeForDisplay b)
+  | .cPathP i a a0 a1 => .pathP i (decodeForDisplay a) a0 a1
+  | c => .unOp .el c
+
+/-- `t` with the types in it that are given by codes written without them, so that a message does not
+    show `El (cNat 0)` where `Nat` is meant and the two are equal. A term that is no type stays. -/
+def typeForDisplay : ETm → ETm
+  | .unOp .el c => decodeForDisplay c
+  | .unOp .list A => .unOp .list (typeForDisplay A)
+  | .unOp .trunc A => .unOp .trunc (typeForDisplay A)
+  | .binOp .sum A B => .binOp .sum (typeForDisplay A) (typeForDisplay B)
+  | .pi m x A B => .pi m x (typeForDisplay A) (typeForDisplay B)
+  | .sigma x A B => .sigma x (typeForDisplay A) (typeForDisplay B)
+  | .pathP i A a0 a1 => .pathP i (typeForDisplay A) a0 a1
+  | t => t
+
 /-- The first of `eqs` that is false. -/
 def firstFalseEq (fuel : Nat) (globals : List GlobalInfo) (st : CheckState) (syms : List SymEntry)
     (mod : ModName) (impMods : List ModName) (levelParams : List Name) (est : ElabState) :
     List ElabEq → Option FalseEq
   | [] => none
   | e :: es =>
-      let show_ (t : ETm) := etmToCoreExprDisplay est e.dctx (e.lctx.map (·.name)) t
+      let show_ (t : ETm) :=
+        etmToCoreExprDisplay est e.dctx (e.lctx.map (·.name)) (typeForDisplay ((zonk fuel est t).getD t))
       -- The type of an omitted argument is only known now that the argument is.
       let (e?, arg?) := match e.subject with
         | .omitted .. =>

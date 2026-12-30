@@ -102,6 +102,8 @@ def MetaOrigin.updateFrom (first : Nat) (f : MetaOrigin → MetaOrigin) :
 inductive EqSubject where
   /-- The type of an expression, or a term that a tactic compares. -/
   | expr
+  /-- The type written for the variable `x` of a `fun`. -/
+  | binder (x : Name)
   /-- The end of a path, 0 or 1. -/
   | pathEnd (n : Nat)
   /-- The type of what was found for the omitted argument `arg` of `fn?`, or for a `_`. -/
@@ -296,10 +298,10 @@ def freshMeta (st : ElabState) (d : Nat) (Φ : List ECof) (n : Nat) (ty? : Optio
 
 /-- Record an equation (`ElabEq`), in a located copy only. -/
 def ElabState.relyOn (st : ElabState) (span : Span) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
-    (found expected : ETm) : ElabState :=
+    (found expected : ETm) (subject : EqSubject := .expr) : ElabState :=
   match st.places? with
   | none => st
-  | some p => { st with places? := some (p.relyOn span d Φ lctx found expected) }
+  | some p => { st with places? := some (p.relyOn span d Φ lctx found expected subject) }
 
 /-- Record that `body`, under one more dimension variable, goes from `a0` to `a1`. -/
 def ElabState.relyOnEnds (st : ElabState) (span : Span) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)

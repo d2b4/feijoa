@@ -632,7 +632,7 @@ def ElabEnv.whnf (env : ElabEnv) (st : ElabState) (lctx : List LocalEntry) (t : 
   (eWhnf env.fuel env.globals env.mod env.impMods st lctx t).toExcept env.mod env.decl env.span
 
 def ElabEnv.unify (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
-    (st : ElabState) (a b : ETm) : Except SurfaceElabErr ElabState :=
+    (st : ElabState) (a b : ETm) (subject : EqSubject := .expr) : Except SurfaceElabErr ElabState :=
   match st.places? with
   | none =>
       Feijoa.Frontend.Surface.unify env.fuel env.mod env.decl env.span env.levelParams
@@ -640,7 +640,7 @@ def ElabEnv.unify (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalE
   | some _ =>
       describeMetaIn st false <|
         Feijoa.Frontend.Surface.unify env.fuel env.mod env.decl env.span env.levelParams
-          env.globals env.mod env.impMods d Φ lctx (st.relyOn env.span d Φ lctx a b) a b
+          env.globals env.mod env.impMods d Φ lctx (st.relyOn env.span d Φ lctx a b subject) a b
 
 def ElabEnv.zonk (env : ElabEnv) (st : ElabState) (t : ETm) : Except SurfaceElabErr ETm :=
   (Feijoa.Frontend.Surface.zonk env.fuel st t).toExcept env.mod env.decl env.span
@@ -1893,7 +1893,7 @@ mutual
                       match A? with
                       | some A => do
                           let (stA, A') ← elabSurfaceType fuel env dctx Φ lctx st A
-                          let stU ← env.unify dctx.length Φ lctx stA A' expA
+                          let stU ← env.unify dctx.length Φ lctx stA A' expA (.binder x)
                           .ok (stU, A')
                       | none => .ok (st, expA)
                     let (st2, b', _) ←

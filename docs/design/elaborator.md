@@ -266,7 +266,7 @@ feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-
 
 ### Where an error is
 
-An elaboration error points at the innermost name, application, tactic or other expression whose elaboration failed. An omitted argument that was not found points at the function it was omitted from. An error of the kernel about two types that differ points at the expression that has the wrong one, and shows both.
+An elaboration error points at the innermost name, application, tactic or other expression whose elaboration failed. An omitted argument that was not found points at the function it was omitted from. An error of the kernel about two types that differ points at the expression that has the wrong one, and shows both, except in `feijoa check-module` and where no equation is found to be false ([below](#when-the-kernel-refuses-a-declaration)).
 
 **A failed declaration is elaborated a second time, with positions.** The parser gives each declaration a function, `SurfaceDecl.located`, that parses the source again and wraps each expression in a mark, `SurfaceUnOp.at`. When a declaration fails, `locateElabErr` elaborates that copy, and the elaborator keeps the position of the innermost mark in `ElabEnv.span`. It records with each new metavariable the place, the argument and the function (`MetaOrigin`).
 
@@ -277,7 +277,9 @@ An elaboration error points at the innermost name, application, tactic or other 
 
 **Alternatives.** Lean, Rocq and Agda store the place and the reason with each metavariable all the time ([sources](../bibliography.md#sources-on-error-positions)), and their syntax trees carry positions. Doing that here would put a position into every term that the matcher and its proofs read, and into what the server compares to use an elaboration again after an edit. The second run keeps both as they were. Its cost is one more parse of the module and one more elaboration of a declaration that is wrong.
 
-**When the kernel refuses a declaration.** The elaborator compares two types only as far as it needs to fill in what was omitted, and leaves the rest to the kernel. But core has no positions, so the kernel can only name the declaration. So `explainDecl` elaborates the declaration again, from its copy with positions, and records each equation that the elaborator relied on, with its place: the type that an expression has and the one its context expects, and the ends of a path. The kernel's own conversion test then goes through these equations, and the error shows the first that is false.
+#### When the kernel refuses a declaration
+
+The elaborator compares two types only as far as it needs to fill in what was omitted, and leaves the rest to the kernel. But core has no positions, so the kernel can only name the declaration. So `explainDecl` elaborates the declaration again, from its copy with positions, and records each equation that the elaborator relied on, with its place: the type that an expression has and the one its context expects, and the ends of a path. The kernel's own conversion test then goes through these equations, and the error shows the first that is false.
 
 - **The verdict and the code of the error stay the kernel's.** An explanation changes the place and the message only. If no equation is false, or the test can't tell, the error stays as it was.
 - **Only errors about types or terms that differ are explained** (`isMismatch`). Others have a cause of their own, such as `BAD_OVERLAP` for branches that disagree, and a false equation would hide it.
