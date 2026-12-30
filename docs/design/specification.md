@@ -280,7 +280,7 @@ A part of Feijoa that serves no promise here is either a candidate for deletion 
 
 ## Open questions
 
-The vision has [open questions](../vision.md#open-questions) of its own about what Feijoa should become. The questions here are about parts it already has, where the vision does not settle whether they are needed. Until a question is answered, leave the present behaviour as it is: neither extend it nor delete it. A design proposal and its reviews answer a question, or a part of one, [as the review guidelines say](../statement-review-guidelines.md#design-decisions-that-a-proposal-settles). Its pull request writes the answer here. Question 4 is the owner's, because it asks what Feijoa is for.
+The vision has [open questions](../vision.md#open-questions) of its own about what Feijoa should become. The questions here are about parts it already has, where the vision does not settle whether they are needed. Until a question is answered, leave the present behaviour as it is: neither extend it nor delete it. A design proposal and its reviews answer a question, or a part of one, [as the review guidelines say](../statement-review-guidelines.md#design-decisions). Its pull request writes the answer here. Question 4 is the owner's, because it asks what Feijoa is for.
 
 1. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle, suspensions and pushouts appear only in examples and tests. Are they wanted for later mathematics, or to show what the theory can do?
 2. **Are two notions of equality needed?** Paths are the primary one. There is also a second identity type, whose eliminator computes strictly, and one small part of the library uses it.

@@ -24,7 +24,7 @@ We want every promise and every decision covered, not every file. A module needs
 | --- | --- |
 | Changes what a component promises, an invariant, or what a generated file guarantees | The specification |
 | Adds, changes or removes syntax, a tactic, or something the elaborator fills in | The grammar if the syntax changes, [elaborator.md](design/elaborator.md), the [guide](guide.md) for authors, and the reasons in an ADR or a design note |
-| Changes the rules or the built-in types | The rule sheet, a proposal and an ADR. The [review guidelines](statement-review-guidelines.md#design-decisions-that-a-proposal-settles) say what else it must show |
+| Changes the rules or the built-in types | The rule sheet, a proposal and an ADR. The [review guidelines](statement-review-guidelines.md#design-decisions) say what else it must show |
 | Changes how the kernel, the matcher, the elaborator, the extractor or the server works, so that its living specification is no longer the whole story | That specification |
 | Adds or removes a part, or moves a responsibility from one part to another | The layout of the code, and the specification if a component changes |
 | Changes a command, an exit code, a JSON field or a file format | The compatibility policy, which also asks for an ADR if the change breaks something, or [object-files.md](design/object-files.md) for the files of a build |
@@ -132,7 +132,7 @@ Asking once with the proposal was right, because the statement guidelines of tha
 - **A change to the built-in types.** The reason given is that no check can catch a wrong rule. A change that only takes a type out adds no rule, so this reason does not reach it.
 - **A change that settles one of the specification's open questions.** The [first of them](design/specification.md#open-questions) asks which built-in types are essential and names suspensions. Until the owner answered, the specification said, the present behaviour was neither extended nor deleted. The reason given is that nobody has written down what is wanted. That does reach a removal.
 
-So the second rule alone was enough to need the owner's answer, and a message that named it would have told the owner why. The same day the owner asked for the rules to change, because such a decision "should be based on merits and analysis rather than escalation to me". A proposal now [settles both kinds of change](design/statement-changes.md#design-decisions-that-a-proposal-settles).
+So the second rule alone was enough to need the owner's answer, and a message that named it would have told the owner why. The same day the owner asked for the rules to change, because such a decision "should be based on merits and analysis rather than escalation to me". A proposal now [settles both kinds of change](design/statement-changes.md#design-decisions).
 
 **Who relies on this page.** Danblick's [prompt for reviewing pull requests](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/pull-request-review.md), which Fable and Antigravity follow, sends reviewers here and does not repeat the rules, from Danblick's [pull request 60](https://github.com/d2b4/danblick/pull/60) on. So does the [brief](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/templates/pr-reviewer.txt) for the reviewer that Feijoa's runner starts. A pull request that renames this file or the review section "Design documents" needs a matching one in Danblick.
 
