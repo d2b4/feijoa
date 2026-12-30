@@ -6,8 +6,9 @@
 -- of propositions is finite, with the cardinality of the type the sum of the cardinalities of the
 -- classes.
 --
--- The classes of a relation on `Fin n` are counted one point at a time (`quot_card`): the last point
--- adds a class if it is related to no earlier one.
+-- Two answers are computed by a search through `Fin n`, so that they run as programs: whether a value is
+-- in an image (`decidable_sigma_fin`), and the number of classes of a relation (`quot_card`). The last
+-- point adds a class if it is related to no earlier one.
 
 module Combinatorics.FiniteSubset
 
@@ -28,6 +29,33 @@ import Combinatorics.FiniteSigma
 
 -- 1. Finite subsets
 
+-- Whether a decidable family over `Fin n` has an element: a search from the last point down. The
+-- decisions below use it, because it is a loop. Reading the answer off a cardinality instead builds
+-- an equivalence with a standard finite type for each question.
+def decidable_sigma_succ.{v} {m : Nat} (P : Fin (succ m) -> U v) (d : Decidable.{v} (P (inr tt)))
+    (e : Decidable.{v} (Sigma (x : Fin m) * P (inl x))) : Decidable.{v} (Sigma (x : Fin (succ m)) * P x) :=
+  match d with
+  | inl p => inl (inr tt, p)
+  | inr np =>
+      match e with
+      | inl w => inl (inl (fst w), snd w)
+      | inr nw => inr (fun w =>
+          (match fst w return (x. P x -> Empty) with
+           | inl x => fun p => nw (x, p)
+           | inr u => fun p => np p
+           end) (snd w))
+      end
+  end
+
+def decidable_sigma_fin.{v} (n : Nat) :
+    Pi (P : Fin n -> U v) -> (Pi (x : Fin n) -> Decidable.{v} (P x)) -> Decidable.{v} (Sigma (x : Fin n) * P x) :=
+  match n return (k. Pi (P : Fin k -> U v) -> (Pi (x : Fin k) -> Decidable.{v} (P x)) ->
+      Decidable.{v} (Sigma (x : Fin k) * P x)) with
+  | zero => fun P dP => inr (fun w => fst w)
+  | succ m => fun P dP =>
+      @decidable_sigma_succ.{v} m P (dP (inr tt)) (decidable_sigma_fin.{v} m (fun x => P (inl x)) (fun x => dP (inl x)))
+  end
+
 def finite_detachable_subset.{u, v} {X : U u} [fX : Finite.{u} X] (P : X -> U v)
     (hP : Pi (x : X) -> isProp.{v} (P x)) (dP : Pi (x : X) -> Decidable.{v} (P x)) :
     Finite.{max u v} (Sigma (x : X) * P x) :=
@@ -36,7 +64,14 @@ def finite_detachable_subset.{u, v} {X : U u} [fX : Finite.{u} X] (P : X -> U v)
 -- An embedding between finite types has detachable image.
 def detachable_image_finite.{u, v} {X : U u} {Y : U v} [fX : Finite.{u} X] [fY : Finite.{v} Y] (f : X -> Y)
     (i : IsEmbedding.{u, v} f) (y : Y) : Decidable.{max u v} (hfiber.{u, v} X Y f y) :=
-  decidable_finite_hprop.{max u v} (hfiber.{u, v} X Y f y) (i y) {{finite_hfiber.{u, v} f y}}
+  truncRecProp (isPropDecidable.{max u v} (i y))
+    (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+      decidable_iff.{v, max u v}
+        (fun (w : Sigma (k : Fin (fcard X)) * f (equivInv e k) = y) => (equivInv e (fst w), snd w))
+        (fun (w : hfiber.{u, v} X Y f y) => (equivFun e (fst w), trans (ap f (equivRet e (fst w))) (snd w)))
+        (decidable_sigma_fin.{v} (fcard X) (fun k => f (equivInv e k) = y)
+          (fun k => @decidablepaths_finite.{v} Y fY (f (equivInv e k)) y)))
+    (merely_equiv_fin X)
 
 def detachable_finite_subset.{u, v} {X : U u} [fX : Finite.{u} X] (P : X -> U v)
     (hP : Pi (x : X) -> isProp.{v} (P x)) (Pf : Finite.{max u v} (Sigma (x : X) * P x)) :
@@ -48,29 +83,56 @@ def detachable_finite_subset.{u, v} {X : U u} [fX : Finite.{u} X] (P : X -> U v)
 
 -- 2. Quotients by decidable equivalence relations
 
--- Whether the last point is related to an earlier one.
-def decidable_old.{v} (n : Nat) (R : Fin (succ n) -> Fin (succ n) -> U v) (hR : is_mere_relation.{0, v} R)
-    (Rd : Pi (x y : Fin (succ n)) -> Decidable.{v} (R x y)) :
-    Decidable.{v} (Trunc (Sigma (x : Fin n) * R (inl x) (inr tt))) :=
-  decidable_merely_finite.{v} (Sigma (x : Fin n) * R (inl x) (inr tt))
-    {{@finite_detachable_subset.{0, v} (Fin n) (@finite_fin n) (fun (x : Fin n) => R (inl x) (inr tt))
-      (fun x => hR (inl x) (inr tt)) (fun x => Rd (inl x) (inr tt))}}
-
-def quot_step.{v} {P : U v} (d : Decidable.{v} P) (m : Nat) : Nat :=
-  match d with
-  | inl p => m
-  | inr np => succ m
+-- The same search as `decidable_sigma_fin`, with nothing but the answer.
+def any_fin (n : Nat) : (Fin n -> Bool) -> Bool :=
+  match n return (k. (Fin k -> Bool) -> Bool) with
+  | zero => fun p => false
+  | succ m => fun p =>
+      match p (inr tt) with
+      | true => true
+      | false => any_fin m (fun x => p (inl x))
+      end
   end
 
--- The number of classes of a relation on `Fin n`.
-def quot_card.{v} (n : Nat) :
-    Pi (R : Fin n -> Fin n -> U v) -> is_mere_relation.{0, v} R -> (Pi (x y : Fin n) -> Decidable.{v} (R x y)) -> Nat :=
-  match n return (k. Pi (R : Fin k -> Fin k -> U v) -> is_mere_relation.{0, v} R ->
-      (Pi (x y : Fin k) -> Decidable.{v} (R x y)) -> Nat) with
-  | zero => fun R hR Rd => 0
-  | succ k => fun R hR Rd =>
-      quot_step.{v} (decidable_old.{v} k R hR Rd)
-        (quot_card.{v} k (fun x y => R (inl x) (inl y)) (fun x y => hR (inl x) (inl y)) (fun x y => Rd (inl x) (inl y)))
+theorem decBool_sigma_succ.{v} {m : Nat} (P : Fin (succ m) -> U v) (d : Decidable.{v} (P (inr tt)))
+    (e : Decidable.{v} (Sigma (x : Fin m) * P (inl x))) :
+    decBool (@decidable_sigma_succ.{v} m P d e) = (match decBool d with | true => true | false => decBool e end) :=
+  match d return (c. decBool (@decidable_sigma_succ.{v} m P c e) = (match decBool c with | true => true | false => decBool e end)) with
+  | inl p => <i> true
+  | inr np =>
+      match e return (c. decBool (@decidable_sigma_succ.{v} m P (inr np) c) = decBool c) with
+      | inl w => <i> true
+      | inr nw => <i> false
+      end
+  end
+
+theorem any_fin_decidable.{v} (n : Nat) :
+    Pi (P : Fin n -> U v) (dP : Pi (x : Fin n) -> Decidable.{v} (P x)) ->
+      decBool (decidable_sigma_fin.{v} n P dP) = any_fin n (fun x => decBool (dP x)) :=
+  match n return (k. Pi (P : Fin k -> U v) (dP : Pi (x : Fin k) -> Decidable.{v} (P x)) ->
+      decBool (decidable_sigma_fin.{v} k P dP) = any_fin k (fun x => decBool (dP x))) with
+  | zero => fun P dP => <i> false
+  | succ m => fun P dP =>
+      trans (@decBool_sigma_succ.{v} m P (dP (inr tt)) (decidable_sigma_fin.{v} m (fun x => P (inl x)) (fun x => dP (inl x))))
+        (<i> match decBool (dP (inr tt)) with
+             | true => true
+             | false => (any_fin_decidable.{v} m (fun x => P (inl x)) (fun x => dP (inl x))) @ i
+             end)
+  end
+
+def quot_step (b : Bool) (m : Nat) : Nat :=
+  match b with
+  | true => m
+  | false => succ m
+  end
+
+-- The number of classes of a decidable relation on `Fin n`. It computes with truth values only, so
+-- that it runs as a program: extraction can't erase the propositions in a decision of a relation.
+def quot_card (n : Nat) : (Fin n -> Fin n -> Bool) -> Nat :=
+  match n return (k. (Fin k -> Fin k -> Bool) -> Nat) with
+  | zero => fun r => 0
+  | succ k => fun r =>
+      quot_step (any_fin k (fun x => r (inl x) (inr tt))) (quot_card k (fun x y => r (inl x) (inl y)))
   end
 
 section LastPoint
@@ -96,15 +158,15 @@ section LastPoint
     | inr t => class_of.{0, v} R (inr tt)
     end
 
-  theorem new_not_old (np : Trunc (Sigma (x : Fin n) * R (inl x) (inr tt)) -> Empty)
+  theorem new_not_old (np : (Sigma (x : Fin n) * R (inl x) (inr tt)) -> Empty)
       (q : Quotient.{0, v} (fun (x y : Fin n) => R (inl x) (inl y))) :
       quotient_pb.{0, 0, v} R (fun (x : Fin n) => ((inl x) : Fin (succ n))) q = class_of.{0, v} R (inr tt) -> Empty :=
     Quotient_ind_hprop.{0, v, v} (fun (x y : Fin n) => R (inl x) (inl y))
       (fun q => quotient_pb.{0, 0, v} R (fun (x : Fin n) => ((inl x) : Fin (succ n))) q = class_of.{0, v} R (inr tt) -> Empty)
       (fun q h k => <i> fun e => (isPropEmpty (h e) (k e)) @ i)
-      (fun a e => np (inTrunc (a, related_quotient_paths.{0, v} R hR Rt Rs Rr (inl a) (inr tt) e))) q
+      (fun a e => np (a, related_quotient_paths.{0, v} R hR Rt Rs Rr (inl a) (inr tt) e)) q
 
-  theorem isinj_quotient_new (np : Trunc (Sigma (x : Fin n) * R (inl x) (inr tt)) -> Empty) :
+  theorem isinj_quotient_new (np : (Sigma (x : Fin n) * R (inl x) (inr tt)) -> Empty) :
       IsInjective.{v, v} (quotient_new n R hR Rr Rt Rs) :=
     fun s t =>
       match s return (a. quotient_new n R hR Rr Rt Rs a = quotient_new n R hR Rr Rt Rs t -> a = t) with
@@ -133,21 +195,19 @@ section LastPoint
          | inr t => inTrunc (inr tt, <i> class_of.{0, v} R (inr tt))
          end))
 
-  def equiv_quotient_new (np : Trunc (Sigma (x : Fin n) * R (inl x) (inr tt)) -> Empty) :
+  def equiv_quotient_new (np : (Sigma (x : Fin n) * R (inl x) (inr tt)) -> Empty) :
       Equiv.{v, v} (Sum (Quotient.{0, v} (fun (x y : Fin n) => R (inl x) (inl y))) Unit) (Quotient.{0, v} R) :=
     equiv_surj_emb.{v, v} (quotient_new n R hR Rr Rt Rs) (issurj_quotient_new n R hR Rr Rt Rs)
       (isembedding_isinj_hset.{v, v} (ishset_quotient.{0, v} R) (quotient_new n R hR Rr Rt Rs)
         (isinj_quotient_new n R hR Rr Rt Rs np))
 
-  def enum_quot_step (d : Decidable.{v} (Trunc (Sigma (x : Fin n) * R (inl x) (inr tt)))) (m : Nat)
+  def enum_quot_step (d : Decidable.{v} (Sigma (x : Fin n) * R (inl x) (inr tt))) (m : Nat)
       (e : Trunc (Equiv.{v, 0} (Quotient.{0, v} (fun (x y : Fin n) => R (inl x) (inl y))) (Fin m))) :
-      Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (quot_step.{v} d m))) :=
-    match d return (c. Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (quot_step.{v} c m)))) with
-    | inl p =>
-        truncRecProp isPropTrunc
-          (fun (w : Sigma (x : Fin n) * R (inl x) (inr tt)) =>
-            Trunc_functor (fun (f : Equiv.{v, 0} (Quotient.{0, v} (fun (x y : Fin n) => R (inl x) (inl y))) (Fin m)) =>
-              compEquiv.{v, v, 0} (equiv_inverse.{v, v} (equiv_quotient_old n R hR Rr Rt Rs w)) f) e) p
+      Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (quot_step (decBool d) m))) :=
+    match d return (c. Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (quot_step (decBool c) m)))) with
+    | inl w =>
+        Trunc_functor (fun (f : Equiv.{v, 0} (Quotient.{0, v} (fun (x y : Fin n) => R (inl x) (inl y))) (Fin m)) =>
+          compEquiv.{v, v, 0} (equiv_inverse.{v, v} (equiv_quotient_old n R hR Rr Rt Rs w)) f) e
     | inr np =>
         Trunc_functor (fun (f : Equiv.{v, 0} (Quotient.{0, v} (fun (x y : Fin n) => R (inl x) (inl y))) (Fin m)) =>
           compEquiv.{v, v, 0} (equiv_inverse.{v, v} (equiv_quotient_new n R hR Rr Rt Rs np))
@@ -158,19 +218,22 @@ end LastPoint
 def enum_quotient_fin.{v} (n : Nat) :
     Pi (R : Fin n -> Fin n -> U v) (hR : is_mere_relation.{0, v} R) (Rr : Reflexive.{0, v} R)
       (Rt : Transitive.{0, v} R) (Rs : Symmetric.{0, v} R) (Rd : Pi (x y : Fin n) -> Decidable.{v} (R x y)) ->
-      Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (quot_card.{v} n R hR Rd))) :=
+      Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (quot_card n (fun x y => decBool (Rd x y))))) :=
   match n return (k. Pi (R : Fin k -> Fin k -> U v) (hR : is_mere_relation.{0, v} R) (Rr : Reflexive.{0, v} R)
       (Rt : Transitive.{0, v} R) (Rs : Symmetric.{0, v} R) (Rd : Pi (x y : Fin k) -> Decidable.{v} (R x y)) ->
-      Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (quot_card.{v} k R hR Rd)))) with
+      Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (quot_card k (fun x y => decBool (Rd x y)))))) with
   | zero => fun R hR Rr Rt Rs Rd =>
       let f : Quotient.{0, v} R -> Empty :=
         Quotient_rec.{0, v, 0} R Empty (isSetOfIsProp isPropEmpty) (fun (x : Fin 0) => x) (fun a b r => emptyRec _ a) in
       inTrunc (propEquiv.{v, 0} (fun p q => emptyRec _ (f p)) isPropEmpty f (fun e => emptyRec _ e))
   | succ k => fun R hR Rr Rt Rs Rd =>
-      enum_quot_step.{v} k R hR Rr Rt Rs (decidable_old.{v} k R hR Rd)
-        (quot_card.{v} k (fun x y => R (inl x) (inl y)) (fun x y => hR (inl x) (inl y)) (fun x y => Rd (inl x) (inl y)))
-        (enum_quotient_fin.{v} k (fun x y => R (inl x) (inl y)) (fun x y => hR (inl x) (inl y)) (fun x => Rr (inl x))
-          (fun x y z => Rt (inl x) (inl y) (inl z)) (fun x y => Rs (inl x) (inl y)) (fun x y => Rd (inl x) (inl y)))
+      transport.{0, v} (fun (b : Bool) => Trunc (Equiv.{v, 0} (Quotient.{0, v} R)
+          (Fin (quot_step b (quot_card k (fun x y => decBool (Rd (inl x) (inl y))))))))
+        (any_fin_decidable.{v} k (fun x => R (inl x) (inr tt)) (fun x => Rd (inl x) (inr tt)))
+        (enum_quot_step.{v} k R hR Rr Rt Rs (decidable_sigma_fin.{v} k (fun x => R (inl x) (inr tt)) (fun x => Rd (inl x) (inr tt)))
+          (quot_card k (fun x y => decBool (Rd (inl x) (inl y))))
+          (enum_quotient_fin.{v} k (fun x y => R (inl x) (inl y)) (fun x y => hR (inl x) (inl y)) (fun x => Rr (inl x))
+            (fun x y z => Rt (inl x) (inl y) (inl z)) (fun x y => Rs (inl x) (inl y)) (fun x y => Rd (inl x) (inl y))))
   end
 
 section DecidableQuotients
@@ -189,7 +252,7 @@ section DecidableQuotients
           (equiv_quotient_pb.{0, u, v} R hR Rt Rs Rr g
             (fun (b : X) => inTrunc (equivFun e b, transport.{u, v} (fun (a : X) => R a b) (sym (equivRet e b)) (Rr b))))
           (Finite_mk
-            (quot_card.{v} (fcard X) (fun x y => R (g x) (g y)) (fun x y => hR (g x) (g y)) (fun x y => Rd (g x) (g y)))
+            (quot_card (fcard X) (fun x y => decBool (Rd (g x) (g y))))
             (enum_quotient_fin.{v} (fcard X) (fun x y => R (g x) (g y)) (fun x y => hR (g x) (g y)) (fun x => Rr (g x))
               (fun x y z => Rt (g x) (g y) (g z)) (fun x y => Rs (g x) (g y)) (fun x y => Rd (g x) (g y)))))
       (merely_equiv_fin X)
