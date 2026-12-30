@@ -374,7 +374,8 @@ def describeMeta (r : Surface.MetaRef) : String :=
       let ty := match r.ty? with
         | some t => s!" : {Surface.prettyCoreExpr t}"
         | none => ""
-      s!"the implicit argument '{nameToString x}{ty}'{fn}"
+      let what := if x == ['_'] then "placeholder" else "implicit argument"
+      s!"the {what} '{nameToString x}{ty}'{fn}"
 
 def diagnosticOfSurfaceValErr : Surface.SurfaceValErr → Diagnostic
   | .stmtMismatch mod decl sp =>

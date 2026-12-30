@@ -91,7 +91,7 @@ An agent should see the result of an edit quickly. `feijoa lsp` rechecks from th
 
 An error should say what is wrong, where, and what was expected there ([invariant 11](specification.md#invariants)). It should also carry a stable code. Codes, spans and JSON shape are tested on chosen failures.
 
-**Gap.** At least 15 of 114 diagnostic codes are named in no test, by code or by the error constructor behind them. Kernel errors on generated terms can also omit the failing subterm; #432 had to be found by bisection. They point at the whole declaration, and a type mismatch does not say which types differ (d2b4/danblick#45). In a trial with 320 mistakes in library files, the kernel reported 82 ([log](../research-log/2026-12-30-error-positions.md)).
+**Gap.** At least 15 of 114 diagnostic codes are named in no test, by code or by the error constructor behind them. Kernel errors on generated terms can also omit the failing subterm; #432 had to be found by bisection.
 
 ### Stable interfaces
 

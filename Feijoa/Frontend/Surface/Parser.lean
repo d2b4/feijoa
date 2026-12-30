@@ -849,11 +849,11 @@ mutual
             let (arg, rem1) ← parseSurfaceExpr fuel rest
             let rem2 ← expectSurfaceTok .rbrace rem1
             let rem3 ← expectSurfaceTok .rbrace rem2
-            parseSurfaceAppTail fuel (.app acc.unmark (.unOp .instArg arg)) rem3
+            parseSurfaceAppTail fuel (.app (if loc then acc.unmark else acc) (.unOp .instArg arg)) rem3
         | t :: _ =>
             if isSurfaceAtomStart t.kind then do
               let (arg, rem1) ← parseSurfaceAtom fuel ts
-              parseSurfaceAppTail fuel (.app acc.unmark arg) rem1
+              parseSurfaceAppTail fuel (.app (if loc then acc.unmark else acc) arg) rem1
             else .ok (acc, ts)
         | [] => .ok (acc, [])
 
@@ -861,7 +861,7 @@ mutual
   def parseSurfaceProjTail : Nat → SurfaceExpr → List SurfaceTok → Except FrontErr (SurfaceExpr × List SurfaceTok)
     | 0, _, ts => .error (.parseFuelExhausted (surfaceTokSpan ts))
     | fuel + 1, acc, { kind := .v1 .dot, .. } :: { kind := .v1 (.ident f), .. } :: rest =>
-        parseSurfaceProjTail fuel (.proj acc.unmark f) rest
+        parseSurfaceProjTail fuel (.proj (if loc then acc.unmark else acc) f) rest
     | _ + 1, acc, ts => .ok (acc, ts)
 
   /-- Atomic core + surface expression (with postfix `.field` projections). -/
@@ -923,7 +923,7 @@ end
 /-! ## 3. Declaration, Structure, Module & Multi-Module Graph Loader -/
 
 private def extractStructParentHead : SurfaceExpr → Option (Option ModName × Name)
-  | .app f _ | .unOp (.at _) f => extractStructParentHead f
+  | .app f _ => extractStructParentHead f
   | .var nm _ | .noImpVar nm _ => some (none, nm)
   | .qvar mod nm _ | .noImpQVar mod nm _ => some (some mod, nm)
   | _ => none
@@ -936,12 +936,12 @@ private def parseSurfaceStructParents : Nat → List SurfaceTok → Except Front
         match ts with
         | { kind := .v1 (.ident fn), .. } :: { kind := .v1 .colon, .. } :: rest => do
             let (pTy, r1) ← parseSurfaceExpr loc fuel rest
-            match extractStructParentHead pTy with
+            match extractStructParentHead (if loc then pTy.unmark else pTy) with
             | some (pm?, pn) => .ok ({ span := sp, fieldName := fn, parentMod? := pm?, parentName := pn, ty := pTy }, r1)
             | none => .error (.expectedIdent sp)
         | _ => do
             let (pTy, r1) ← parseSurfaceExpr loc fuel ts
-            match extractStructParentHead pTy with
+            match extractStructParentHead (if loc then pTy.unmark else pTy) with
             | some (pm?, pn) =>
                 .ok ({ span := sp, fieldName := defaultParentFieldName pn, parentMod? := pm?, parentName := pn, ty := pTy }, r1)
             | none => .error (.expectedIdent sp)

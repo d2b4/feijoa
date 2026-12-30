@@ -61,6 +61,19 @@ private def paths : String :=
    would have to depend on a term or dimension variable that is bound after it; supply it explicitly \
    or use '@'"
 
+-- A `_` has a type, unless that is not known either, and no function.
+#guard errorAt "def k {A : U 0} (x : A) (y : Nat) : A := x\ndef a (n : Nat) : Nat :=\n  let r := k n _ in\n  n\n" ==
+  "4:16 UNSOLVED_META could not determine the placeholder '_ : Nat' in 'T.a'; supply an explicit annotation or use '@'"
+#guard errorAt "def a (n : Nat) : Nat :=\n  let r := _ in\n  n\n" ==
+  "3:12 UNSOLVED_META could not determine the placeholder '_' in 'T.a'; supply an explicit annotation or use '@'"
+
+/-! ## A universe level, and an argument that would need a face -/
+
+#guard errorAt "def k.{u} (n : Nat) : Nat := n\ndef a (n : Nat) : Nat :=\n  succ (k n)\n" ==
+  "4:9 UNSOLVED_LEVEL_META could not determine a universe level of 'k' in 'T.a'; supply an explicit '.{...}' level instantiation"
+#guard errorAt "def reflN {x : Nat} : Path Nat x x := <i> x\ndef a : Path Nat zero zero :=\n  let m : Nat := _ in\n  <i> hcom Nat 0 1 [i = 0 -> _. (reflN : Path Nat m zero) @ i] zero\n" ==
+  "4:18 META_FACE_ESCAPE could not determine the placeholder '_ : Nat' in 'T.a': it is constrained only under a stronger face than the one it was made under; supply it explicitly or use '@'"
+
 /-! ## An instance argument that was not found -/
 
 #guard codeAt "structure Pointed (A : U 0) : U 0 where\n  pt : A\nend\ndef get {A : U 0} [P : Pointed A] (x : A) : A := P.pt\ndef a (n : Nat) : Nat :=\n  succ\n    (get n)\n" ==
@@ -84,6 +97,9 @@ private def paths : String :=
 #guard codeAt "section S\n  variable (n : Nat)\n  include n\n  def a : Nat := zero\n  def b : Nat :=\n    succ foo\nend S\n" ==
   "7:10 UNKNOWN_NAME"
 #guard codeAt "structure S : U 0 where\n  x : Nat;\n  y : foo\nend\n" == "4:7 UNKNOWN_NAME"
+-- The parents of a structure are read from the copy too.
+#guard codeAt "structure S (A : U 0) : U 0 where\n  x : A\nend\nstructure R (A : U 0) : U 0 extends S A, s2 : (S Nat) where\n  y : foo\nend\n" ==
+  "6:7 UNKNOWN_NAME"
 
 /-! ## The copy with positions -/
 

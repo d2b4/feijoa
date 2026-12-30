@@ -571,8 +571,10 @@ def SurfaceElabErr.describeMeta (st : ElabState) (move : Bool) (e : SurfaceElabE
         | none => e
         | some (_, o) =>
             let ty? := (lookupMeta st r.id).bind (·.ty?)
-            -- The type is shown only for a named parameter, whose context is recorded.
-            let ty? := if o.arg?.isSome then ty?.map (etmToCoreExprDisplay st [] o.ctx) else none
+            -- The type is shown only where the context is recorded, and if something is known of it.
+            let ty? := match o.arg?, ty?.map fun t => (zonk 16 st t).getD t with
+              | none, _ | _, some (.emeta ..) => none
+              | _, ty? => ty?.map (etmToCoreExprDisplay st [] o.ctx)
             mk (place o sp) { r with arg? := o.arg?, fn? := o.fn?, ty? }
       match e with
       | .unsolvedMeta m d sp r => term (.unsolvedMeta m d) sp r

@@ -131,7 +131,7 @@ inductive LinarithFailure where
     are known once the declaration is elaborated from its located copy (`ElabState.places?`). -/
 structure MetaRef where
   id : Nat
-  /-- The implicit parameter that it stands for. -/
+  /-- The implicit parameter that it stands for, or `_` for one that is written as `_`. -/
   arg? : Option Name := none
   /-- The function whose implicit parameter or universe level it is. -/
   fn? : Option Name := none

@@ -84,7 +84,7 @@ structure InstSlot where
 /-- Where a metavariable was made, and what for. -/
 structure MetaOrigin where
   span : Span
-  /-- The implicit parameter it was inserted for, when there is one. -/
+  /-- The implicit parameter it was inserted for, or `_`, when there is one. -/
   arg? : Option Name := none
   /-- The function that has this parameter, or whose universe level it is. -/
   fn? : Option Name := none
@@ -268,6 +268,11 @@ def ElabState.nameMeta (st : ElabState) (id : Nat) (arg : Name) (fn? : Option Na
   | some p =>
       { st with places? := some { p with
           metas := MetaOrigin.updateFrom id ({ · with arg? := some arg, fn?, ctx }) p.metas } }
+
+/-- Say that the metavariable `id`, the last one made, stands for a `_` with the variables `lctx` in
+    scope. -/
+def ElabState.nameHole (st : ElabState) (id : Nat) (lctx : List LocalEntry) : ElabState :=
+  if st.places?.isSome then st.nameMeta id ['_'] none (lctx.map (·.name)) else st
 
 /-- Say that the level metavariables from `first` on are universe levels of `fn`. -/
 def ElabState.nameLvls (st : ElabState) (first : Nat) (fn : Name) : ElabState :=

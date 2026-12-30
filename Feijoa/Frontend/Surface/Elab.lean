@@ -1157,7 +1157,7 @@ mutual
             .ok (st3, .glue φ' T' e'' B')
         | .hole none =>
             let (st1, m) := freshMeta st dctx.length Φ lctx.length
-            .ok (st1, m)
+            .ok (st1.nameHole st.nextId lctx, m)
         | .hole (some h) =>
             if st.allowHoles then
               let (st1, m) := freshMeta st dctx.length Φ lctx.length none
@@ -1224,6 +1224,7 @@ mutual
               | none => freshMeta st dctx.length Φ lctx.length none
             let id := st1.nextId
             let (st2, m) := freshMeta st1 dctx.length Φ lctx.length (some targetTy)
+            let st2 := st2.nameHole st.nextId lctx
             if st.allowHoles then
               let g : OpenGoal :=
                 { metaId := id, mod := env.mod, decl := env.decl, span := env.span,
