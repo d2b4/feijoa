@@ -780,7 +780,7 @@ The Autoref tool for Isabelle, which turns algorithms over abstract sets and map
 
 Anthropic. *Rattle*, with the proof assistant *AnTT*. Research preview at commit `3237c14`, December 2026. [GitHub](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
 
-A language like Rust whose contracts are proved in an implementation of Cartesian cubical type theory. Its libraries of containers and solvers are compared in the [library of programming constructs](design/program-library.md#what-others-do). Read: the page on the AnTT library in large part, and the first half of four other pages. Not built or run.
+A language like Rust whose contracts are proved in an implementation of Cartesian cubical type theory. Its libraries of containers and solvers are compared in the [library of programming constructs](design/program-library.md#what-others-do). Read: the page on the AnTT library in large part, and the first half of four other pages. Not built or run. Stored copies of those five: the README `sha256:61596a24d46996fc17ba10efa5f6b038f067bca02e87d85172e8d25eb0a310a3`, AnTT `sha256:51cd880cec13b9324d743c44c464a8f9e66330e3201f7aada09bb134c6c13619`, its library `sha256:44dd9ba9ca8dab8662f93d536edfdf0942db49a4d41b06bf4ef7ef88880ac798`, zlib `sha256:4012cb5f55604541d8547c745186b41791cc4fcab4e8f0387937cef520af08cd` and the example compiler `sha256:34815d9e6c52932fa4899fe7600d4d364bf6549abca11ca0099ea1210393d623`.
 
 ## Review and decisions
 
