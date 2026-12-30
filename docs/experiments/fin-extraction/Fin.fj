@@ -1,0 +1,112 @@
+module Fin
+
+-- The programs of docs/design/finite-types-in-programs.md. The type with n elements, by recursion on n,
+-- is written as in Coq-HoTT and in lib/Hierarchy/Fin.fj.
+def Fin (n : Nat) : U 0 :=
+  match n with
+  | zero => Empty
+  | succ k => Sum (Fin k) Unit
+  end
+
+def add (n m : Nat) : Nat := match n with | zero => m | succ k => succ (add k m) end
+def mul (n m : Nat) : Nat := match n with | zero => zero | succ k => add m (mul k m) end
+
+-- The sum of c over Fin n.
+def total (n : Nat) : (Fin n -> Nat) -> Nat :=
+  match n return (k. (Fin k -> Nat) -> Nat) with
+  | zero => fun c => 0
+  | succ k => fun c => add (total k (fun x => c (inl x))) (c (inr tt))
+  end
+
+-- The number of an element, counted from 0.
+def toNat (n : Nat) : Fin n -> Nat :=
+  match n return (k. Fin k -> Nat) with
+  | zero => fun e => emptyRec _ e
+  | succ m => fun x => match x with | inl y => toNat m y | inr u => m end
+  end
+
+def eqn (n : Nat) : Nat -> Bool :=
+  match n with
+  | zero => fun m => match m with | zero => true | succ k => false end
+  | succ k => fun m => match m with | zero => false | succ j => eqn k j end
+  end
+
+-- Whether p holds somewhere on Fin n.
+def find (n : Nat) : (Fin n -> Bool) -> Bool :=
+  match n return (k. (Fin k -> Bool) -> Bool) with
+  | zero => fun p => false
+  | succ m => fun p => match p (inr tt) with | true => true | false => find m (fun x => p (inl x)) end
+  end
+
+-- Whether a sequence has a repeated value: each item is compared with those before it.
+def repeats (n : Nat) : (Fin n -> Nat) -> Bool :=
+  match n return (k. (Fin k -> Nat) -> Bool) with
+  | zero => fun f => false
+  | succ m => fun f => match find m (fun x => eqn (f (inl x)) (f (inr tt))) with
+     | true => true
+     | false => repeats m (fun x => f (inl x)) end
+  end
+
+def square (n : Nat) (x : Fin n) : Nat := mul (toNat n x) (toNat n x)
+
+-- A sum and a search with n as an input. No value repeats, so the search never stops early.
+def sum_squares (n : Nat) : Nat := total n (square n)
+def repeat_squares (n : Nat) : Bool := repeats n (square n)
+
+-- The same search with values in Fin (succ n).
+def ofNat (n k : Nat) : Fin (succ n) :=
+  match n return (m. Fin (succ m)) with
+  | zero => inr tt
+  | succ m => match eqn k (succ m) with | true => inr tt | false => inl (ofNat m k) end
+  end
+def eqFin (n : Nat) : Fin n -> Fin n -> Bool :=
+  match n return (k. Fin k -> Fin k -> Bool) with
+  | zero => fun x y => emptyRec _ x
+  | succ m => fun x y => match x with
+     | inl a => match y with | inl b => eqFin m a b | inr u => false end
+     | inr u => match y with | inl b => false | inr v => true end end
+  end
+def repeatsFin (n m : Nat) : (Fin n -> Fin m) -> Bool :=
+  match n return (k. (Fin k -> Fin m) -> Bool) with
+  | zero => fun f => false
+  | succ k => fun f => match find k (fun x => eqFin m (f (inl x)) (f (inr tt))) with
+     | true => true
+     | false => repeatsFin k m (fun x => f (inl x)) end
+  end
+def repeat_fin (n : Nat) : Bool := repeatsFin n (succ n) (fun x => ofNat n (toNat n x))
+
+-- #615: a number in the source.
+def ones (n : Nat) : Nat := total n (fun x => 1)
+def ones10 : Nat := total 10 (fun x => 1)
+def ones100 : Nat := total 100 (fun x => 1)
+def ones1000 : Nat := total 1000 (fun x => 1)
+
+-- Controls: the same recursion with a function on Nat, and with a family that is Nat in every case.
+def totalNat (n : Nat) : (Nat -> Nat) -> Nat :=
+  match n with
+  | zero => fun c => 0
+  | succ k => fun c => add (totalNat k (fun x => c (succ x))) (c 0)
+  end
+def control_nat (n : Nat) : Nat := totalNat n (fun x => 1)
+def control_nat1000 : Nat := totalNat 1000 (fun x => 1)
+def Slot (n : Nat) : U 0 := match n with | zero => Nat | succ k => Nat end
+def totalSlot (n : Nat) : (Slot n -> Nat) -> Nat :=
+  match n return (k. (Slot k -> Nat) -> Nat) with
+  | zero => fun c => 0
+  | succ k => fun c => add (totalSlot k (fun x => 1)) (c 0)
+  end
+def control_slot (n : Nat) : Nat := totalSlot n (fun x => 1)
+
+-- #617: a program that is refused, in which each level is tried twice.
+def Dec (A : U 0) : U 0 := Sum A (A -> Empty)
+def yes (n : Nat) : Dec (Trunc (Fin (succ n))) := inl (inTrunc (inr tt))
+def step (P : U 0) (d : Dec P) (m : Nat) : Nat := match d with | inl p => succ m | inr np => m end
+def count (n : Nat) : (Fin n -> Nat) -> Nat :=
+  match n return (k. (Fin k -> Nat) -> Nat) with
+  | zero => fun f => 0
+  | succ k => fun f => step (Trunc (Fin (succ k))) (yes k) (count k (fun x => f (inl x)))
+  end
+def refused12 : Nat := count 12 (fun x => 1)
+def refused14 : Nat := count 14 (fun x => 1)
+def refused16 : Nat := count 16 (fun x => 1)
+def refused18 : Nat := count 18 (fun x => 1)
