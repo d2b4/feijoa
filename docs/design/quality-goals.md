@@ -75,7 +75,7 @@ Batch check, the server and the agent tools give the same answer, whatever the w
 
 Correct input should be accepted. Kernel completeness is proved for annotated core terms, along with the fact that more fuel never changes an answer. For the surface language there is no theorem, because elaboration is a search. Tests pin the forms known to work.
 
-**Gap.** Writing library code keeps finding valid surface code that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few recursive definitions, and a few uses of an instance argument, because a bound variable reuses a name ([what is left](elaborator.md#binder-hygiene-defects-d4d5)). These failures cost an author time but never admit a wrong proof.
+**Gap.** Writing library code keeps finding valid surface code that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few recursive definitions because a bound variable reuses a name ([what is left](elaborator.md#binder-hygiene-defects-d4d5)). These failures cost an author time but never admit a wrong proof.
 
 ### Bounded checking
 

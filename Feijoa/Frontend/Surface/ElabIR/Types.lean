@@ -138,7 +138,6 @@ inductive SurfaceElabErr where
   | levelArityMismatch (mod : ModName) (decl : Name) (span : Span) (name : Name) (expected found : Nat)
   | metaScopeEscape (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
   | metaFaceEscape (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
-  | nameCapture (mod : ModName) (decl : Name) (span : Span) (name : Name)
   | tacticInTransparentDef (mod : ModName) (decl : Name) (span : Span)
   | unknownName (mod : ModName) (decl : Name) (span : Span) (name : Name)
   | unknownQualName (mod : ModName) (decl : Name) (span : Span) (qmod : ModName) (name : Name)

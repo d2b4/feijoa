@@ -957,10 +957,10 @@ private def advCoePushoutLetCapCore : CoreModule := mustParseCore
   | .error (.certErr (.coreErr (.kernelError _ _ _ .typeMismatch))) => true
   | _ => false
 
--- 55. Phase 11.2: Non-dependent `let` under a shadowing binder lowered to capture-avoiding beta-redex
---     Covers unqualified global shadowing, outer type-variable shadowing in the Pi annotation,
---     Nat/Sum/List pattern binder shadowing, root `let` above a recursive `match`, and `--emit-core`
---     round-trip through `checkCoreFiles`.
+-- 55. A `let` whose value names something that a binder below hides. Core has the outer thing under that
+--     binder, which numbers tell apart (ADR-31). Covers unqualified global shadowing, outer
+--     type-variable shadowing, Nat/Sum/List pattern binder shadowing, root `let` above a recursive
+--     `match`, and `--emit-core` round-trip through `checkCoreFiles`.
 
 -- 55a. Unqualified global shadowing (`let y := g in fun (g : Nat) => y`)
 #guard match hygFile "P112GlobalShadow"
@@ -978,7 +978,7 @@ private def advCoePushoutLetCapCore : CoreModule := mustParseCore
   | .error (.certErr (.coreErr _)) => true
   | _ => false
 
--- 55b. Outer type-variable shadowing (`let T := x in x` where `bodyTy = T` uses fresh Pi binder)
+-- 55b. Outer type-variable shadowing (`let T := x in x` where the body's type is the outer `T`)
 #guard match hygFile "P112TypeVarShadow"
     "module P112TypeVarShadow\n\
      def f (T : U 0) (x : T) : T := let T := x in x\n\
