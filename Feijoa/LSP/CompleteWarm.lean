@@ -239,10 +239,10 @@ theorem analyzeDocument_checkedOk_complete {disk : WorkspaceDiskMap} {st : Serve
   have hDepsParsed := depSourcesParsed_of_all_parse
     (effFiles := effectiveFilesFor disk st uri version? text rootMod.name) deps
     (fun m hm => hAllParse m (List.mem_append_left _ hm))
-  obtain ⟨entry, stAfter, n, hRes, hCore, hMeta, hGlob, hSt, hFuel, hDecl⟩ :=
+  obtain ⟨entry, stAfter, n, k, hRes, hCore, hMeta, hGlob, hSt, hFuel, hDecl, hInvAfter⟩ :=
     resolveDepsPrefix_complete
       (stOpen := { st with openDocs := upsertOpenDoc st.openDocs ({ uri, version?, text, modName? := some rootMod.name } : OpenDoc) })
-      hInv.modCacheOk hDepsParsed hDepsChk
+      ⟨hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, hInv.snapsOk⟩ hDepsParsed hDepsChk
   have hTail : ∃ pre g m s cks stE,
       lookupDeclPrefix stAfter entry
         (deps.map fun dm => (dm.name, (effectiveFilesFor disk st uri version? text rootMod.name
@@ -259,13 +259,14 @@ theorem analyzeDocument_checkedOk_complete {disk : WorkspaceDiskMap} {st : Serve
       have hModEq : hit.mod = rootMod.name := modNameEq_true_iff.mp hMod
       have hFuelEq : hit.fuel = st.fuel := hFuelHit.trans hFuel
       obtain ⟨rest, hRest⟩ := matchDeclPrefix_prefix hit.checkpoints rootMod.decls
-      obtain ⟨surfaceDeps0, coreDeps0, metaEnv0, globals0, stDeps0, envEnd0, stEnd0, gEnd0,
+      obtain ⟨surfaceDeps0, coreDeps0, metaEnv0, stDeps0, envEnd0, stEnd0, gEnd0,
         hParsed0, hChk0, _, hCV, hCE⟩ := hInv.declCacheOk hit hMem
       rw [hSrc] at hParsed0
       rw [depSourcesParsed_det hParsed0 hDepsParsed, hFuelEq, hDepsChk] at hChk0
       simp only [Except.ok.injEq, Prod.mk.injEq] at hChk0
-      obtain ⟨_, rfl, rfl, rfl⟩ := hChk0
+      obtain ⟨_, rfl, hGlobals0, rfl⟩ := hChk0
       rw [hFuelEq, hModEq, hRest] at hCV hCE
+      rw [← hGlobals0] at hCE
       obtain ⟨cks, stE, hI, _⟩ := checkDeclsIncremental_warm_complete hCV hCE hSpecs hElab hVal hChk
         (matchDeclPrefix_eraseSpan hit.checkpoints rootMod.decls)
       refine ⟨_, _, _, _, cks, stE, hEq, ?_⟩
@@ -276,7 +277,9 @@ theorem analyzeDocument_checkedOk_complete {disk : WorkspaceDiskMap} {st : Serve
   simp only [hParse]
   simp only [hLoad, List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
     List.singleton_append, List.reverse_reverse]
-  simp only [hRes, hGlob, hNames, hLDP, hFuel, hIncr]
+  have hKnown := fun ds => checkDeclsKnown_lookup (ds := ds) hInvAfter hLDP
+  rw [hFuel] at hKnown
+  simp only [hRes, hGlob, hNames, hLDP, hFuel, hKnown, hIncr]
   simp [findSnapshot, upsertSnapshot]
 
 end Feijoa.LSP

@@ -1,3 +1,4 @@
+import Feijoa.LSP.ElabMemo
 import Feijoa.LSP.Goals
 
 /-!
@@ -15,6 +16,9 @@ Pure, total (zero `IO`, zero `partial`) LSP 3.17 server state machine for `feijo
   checkpoints across unchanged leading `SurfaceDecl`s within the active document (backed by
   `checkDeclPrefix_resume_sound`), including incremental goal inspection on open `?h` holes
   and unfinished `by { ... }` tactic blocks.
+- **Kept elaborations** (`elabMemo`, `checkDeclsKnown`) for when an import changes: every import and
+  declaration is then validated and kernel-checked again, but elaborated only if it changed or the
+  entries that it sees did (`docs/design/object-files.md`, "The agent server").
 - Full LSP 3.17 lifecycle enforcement (`-32700`, `-32600`, `-32601`, `-32602`, `-32002`,
   `shutdown`/`exit` exit codes `0`/`1`).
 -/
@@ -84,12 +88,20 @@ structure DeclPrefixEntry where
   impMods : List ModName
   impSpecs : List SurfaceImportSpec := []
   fuel : Nat
+  /-- The entries of all its imports, which the first declaration was elaborated against. -/
+  globalsDeps : List GlobalInfo
   checkpoints : List DeclCheckpoint
 
 /-- Incremental cache reuse statistics from the most recent document analysis. -/
 structure AnalysisStats where
+  /-- Imports whose elaboration and check were used again. All of them or none. -/
   reusedDepMods : Nat := 0
+  /-- Imports whose elaboration was used again. It counts those of `reusedDepMods` too. -/
+  reusedDepElabs : Nat := 0
   reusedDecls : Nat := 0
+  /-- Declarations of the module itself whose elaboration was used again. It counts those of
+      `reusedDecls` too, and any that this check did not reach because of an error before them. -/
+  reusedDeclElabs : Nat := 0
   checkedDecls : Nat := 0
   totalDecls : Nat := 0
   deriving DecidableEq, Repr
@@ -97,7 +109,9 @@ structure AnalysisStats where
 def AnalysisStats.toJson (s : AnalysisStats) : JsonVal :=
   .obj [
     ("reusedDepMods", .int s.reusedDepMods),
+    ("reusedDepElabs", .int s.reusedDepElabs),
     ("reusedDecls", .int s.reusedDecls),
+    ("reusedDeclElabs", .int s.reusedDeclElabs),
     ("checkedDecls", .int s.checkedDecls),
     ("totalDecls", .int s.totalDecls)
   ]
@@ -113,6 +127,8 @@ structure ServerState where
   docSnapshots : List DocSnapshot := []
   lastGood : List GoodModSnapshot := []
   modPrefixCache : List ModPrefixEntry := []
+  /-- The latest elaboration of each import (`Feijoa.LSP.ElabMemo`). -/
+  elabMemo : List ElabMemo := []
   declPrefixCache : List DeclPrefixEntry := []
   lastStats : AnalysisStats := {}
   /-- When `true` (set by `runLspServer`), imports are resolved per-document via the unified
@@ -195,23 +211,20 @@ def effectiveFilesFor (disk : WorkspaceDiskMap) (st : ServerState) (uri : String
     { st with openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? := some rootModName } }
   buildEffectiveFiles disk stOpen (modNameToPath rootModName) text
 
-/-- Elaborate a topological list of dependency modules, and return what a module that imports them
-    all sees. -/
-def elabDepModulesWithGlobals (fuel : Nat) :
-    List ElabBlock → List SurfaceModule → Except SurfaceElabErr (List CoreModule × List GlobalInfo)
-  | blocks, [] => .ok ([], allGlobals blocks)
-  | blocks, m :: ms => do
-      let (sm, b) ← elabSurfaceBlock fuel blocks m
-      let (rest, globalsEnd) ← elabDepModulesWithGlobals fuel (b :: blocks) ms
-      .ok (sm :: rest, globalsEnd)
-
-/-- Check dependency modules (`deps`) end-to-end and return verified `(coreDeps, metaEnv, globals, checkState)`. -/
-def checkDepsPrefix (fuel : Nat) (deps : List SurfaceModule) :
+/-- Check elaborated dependency modules against their source and in the kernel, and return the
+    verified `(coreDeps, metaEnv, globals, checkState)`. An elaboration error passes through. -/
+def checkElabDeps (fuel : Nat) (deps : List SurfaceModule)
+    (elaborated : Except SurfaceElabErr (List CoreModule × List GlobalInfo)) :
     Except SurfaceFrontErr (List CoreModule × SurfaceMetaEnv × List GlobalInfo × CheckState) := do
-  let (coreDeps, globalsDeps) ← (elabDepModulesWithGlobals fuel [] deps).mapError SurfaceFrontErr.elabErr
+  let (coreDeps, globalsDeps) ← elaborated.mapError SurfaceFrontErr.elabErr
   let metaEnvDeps ← (checkSurfaceModsMatches (fuel + 512) [] deps coreDeps).mapError (fun e => SurfaceFrontErr.certErr (.valErr e))
   let stDeps ← (checkModList fuel initCheckState coreDeps).mapError (fun e => SurfaceFrontErr.certErr (.coreErr e))
   .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps)
+
+/-- Check dependency modules (`deps`) end-to-end and return verified `(coreDeps, metaEnv, globals, checkState)`. -/
+def checkDepsPrefix (fuel : Nat) (deps : List SurfaceModule) :
+    Except SurfaceFrontErr (List CoreModule × SurfaceMetaEnv × List GlobalInfo × CheckState) :=
+  checkElabDeps fuel deps (elabDepModulesWithGlobals fuel [] deps)
 
 /-- Longest leading prefix of cached `DeclCheckpoint`s matching `decls` by span-insensitive AST. -/
 def matchDeclPrefix : List DeclCheckpoint → List SurfaceDecl → List DeclCheckpoint
@@ -258,6 +271,53 @@ def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : List Surfa
                       checkStateAfter := st1 }
                   checkDeclsIncremental fuel curMod impSpecs globals1 metaEnv1 st1 rest (ck :: revCks)
 
+/-- `elabSurfaceDecl` that takes the answer from `known` when its first checkpoint holds the same
+    declaration up to its position. It also returns the checkpoints for the declarations after it:
+    none once a declaration differs. -/
+def elabDeclKnown (fuel : Nat) (curMod : ModName) (impSpecs : List SurfaceImportSpec)
+    (globals : List GlobalInfo) (known : List DeclCheckpoint) (d : SurfaceDecl) :
+    List DeclCheckpoint × Except SurfaceElabErr (CoreDecl × GlobalInfo) :=
+  match known with
+  | [] => ([], elabSurfaceDecl fuel curMod impSpecs globals d)
+  | ck :: known =>
+      match SurfaceDecl.beqNoSpan ck.surfaceDecl d, ck.globalsAfter with
+      | true, gi :: _ => (known, .ok ({ ck.coreDecl with span := d.span }, gi))
+      | _, _ => ([], elabSurfaceDecl fuel curMod impSpecs globals d)
+
+/-- `checkDeclsIncremental` that takes elaborations from `known`, the checkpoints of an earlier
+    check whose imports showed the same entries. The validator and the kernel still check every
+    declaration, because what they read of the imports may have changed.
+    `Feijoa.LSP.CheckpointElab` proves that the outcome is the same. -/
+def checkDeclsKnown (fuel : Nat) (curMod : ModName) (impSpecs : List SurfaceImportSpec) :
+    List DeclCheckpoint → List GlobalInfo → SurfaceMetaEnv → CheckState → List SurfaceDecl →
+    List DeclCheckpoint → IncrDeclOutcome
+  | _, globals, metaEnv, st, [], revCks =>
+      .allOk revCks.reverse globals metaEnv st
+  | known, globals, metaEnv, st, d :: rest, revCks =>
+      match elabDeclKnown fuel curMod impSpecs globals known d with
+      | (_, .error e) =>
+          .failed revCks.reverse globals st (d :: rest) (.elabErr e)
+      | (known, .ok (sd, gi)) =>
+          match checkSurfaceDeclMatches (fuel + 512) metaEnv curMod impSpecs d sd with
+          | .error ve =>
+              .failed revCks.reverse globals st (d :: rest) (.certErr (.valErr ve))
+          | .ok () =>
+              let metaEnv1 : SurfaceMetaEnv :=
+                { mod := curMod, name := d.name, modes := declModes d, levelArity := d.levelParams.length,
+                  structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs metaEnv curMod impSpecs), isInstance := d.isInstance } :: metaEnv
+              match checkOneDecl fuel curMod (impSpecs.map (·.mod)) st sd with
+              | .error fe =>
+                  .failed revCks.reverse globals st (d :: rest) (.certErr (.coreErr fe))
+              | .ok st1 =>
+                  let globals1 := gi :: globals
+                  let ck : DeclCheckpoint :=
+                    { surfaceDecl := d
+                      coreDecl := sd
+                      globalsAfter := globals1
+                      metaEnvAfter := metaEnv1
+                      checkStateAfter := st1 }
+                  checkDeclsKnown fuel curMod impSpecs known globals1 metaEnv1 st1 rest (ck :: revCks)
+
 private def isHoleOrOpenGoalErr : SurfaceFrontErr → Bool
   | .elabErr (.unsolvedHole _ _ _ _) => true
   -- A named hole that later tactics close (issue #155): later declarations' goals still show.
@@ -295,20 +355,27 @@ private def placeForeignDiag (m : SurfaceModule) (d : Diagnostic) : Diagnostic :
 
 /-! ## 3. Core Incremental Document Analysis -/
 
-/-- Look up or compute the verified dependency-module prefix state for `deps` (`depSources`). -/
+/-- Look up or compute the verified dependency-module prefix state for `deps` (`depSources`). The
+    returned state keeps the imports elaborated on the way, also when one of them fails. The last
+    two numbers count the imports whose check was used again and those whose elaboration was. An error
+    comes with the second count. -/
 def resolveDepsPrefix (stOpen : ServerState) (depSources : List (ModName × String))
     (deps : List SurfaceModule) :
-    Except SurfaceFrontErr (ModPrefixEntry × ServerState × Nat) :=
+    ServerState × Except (SurfaceFrontErr × Nat) (ModPrefixEntry × Nat × Nat) :=
   match stOpen.modPrefixCache.find? (fun e => e.depSources == depSources && e.fuel == stOpen.fuel) with
   | some hit =>
-      .ok (hit, stOpen, deps.length)
-  | none => do
-      let (coreDeps, metaEnvDeps, globalsDeps, stDeps) ← checkDepsPrefix stOpen.fuel deps
-      let entry : ModPrefixEntry :=
-        { depSources := depSources, surfaceDeps := deps, fuel := stOpen.fuel, coreDeps := coreDeps,
-          metaEnv := metaEnvDeps, globals := globalsDeps, checkState := stDeps }
-      let stCached := { stOpen with modPrefixCache := upsertModPrefix stOpen.modPrefixCache entry }
-      .ok (entry, stCached, 0)
+      (stOpen, .ok (hit, deps.length, deps.length))
+  | none =>
+      let (memo, usedElabs, elaborated) := elabDepModulesMemo stOpen.fuel stOpen.elabMemo [] deps
+      let stElab := { stOpen with elabMemo := memo }
+      match checkElabDeps stOpen.fuel deps elaborated with
+      | .error err => (stElab, .error (err, usedElabs))
+      | .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps) =>
+          let entry : ModPrefixEntry :=
+            { depSources := depSources, surfaceDeps := deps, fuel := stOpen.fuel, coreDeps := coreDeps,
+              metaEnv := metaEnvDeps, globals := globalsDeps, checkState := stDeps }
+          ({ stElab with modPrefixCache := upsertModPrefix stOpen.modPrefixCache entry },
+            .ok (entry, 0, usedElabs))
 
 /-- Look up the longest matching declaration prefix in `stAfterDeps.declPrefixCache` for `rootMod`. -/
 def lookupDeclPrefix (stAfterDeps : ServerState) (depEntry : ModPrefixEntry)
@@ -330,6 +397,25 @@ def lookupDeclPrefix (stAfterDeps : ServerState) (depEntry : ModPrefixEntry)
     | some ck => (ck.globalsAfter, ck.metaEnvAfter, ck.checkStateAfter)
     | none => (depEntry.globals, depEntry.metaEnv, depEntry.checkState)
   (prevCks, globalsStart, metaEnvStart, checkStateStart)
+
+/-- The stored checkpoints of `rootMod` whose elaboration still holds although an import changed: the
+    entries of its imports are the same, and so are its leading declarations. -/
+def lookupKnownElabs (st : ServerState) (depEntry : ModPrefixEntry) (rootMod : SurfaceModule) :
+    List DeclCheckpoint :=
+  match st.declPrefixCache.find? (fun e =>
+      modNameEq e.mod rootMod.name && e.fuel == st.fuel &&
+      SurfaceImportSpecs.beqNoSpan e.impSpecs rootMod.effectiveImportSpecs &&
+      sameGlobals e.globalsDeps depEntry.globals) with
+  | some hit => matchDeclPrefix hit.checkpoints rootMod.decls
+  | none => []
+
+/-- The elaborations to use after the reused checkpoints `prevCks`. If there are any, the imports have
+    not changed, and what follows them is new. -/
+def knownElabs (st : ServerState) (depEntry : ModPrefixEntry) (rootMod : SurfaceModule)
+    (prevCks : List DeclCheckpoint) : List DeclCheckpoint :=
+  match prevCks with
+  | [] => lookupKnownElabs st depEntry rootMod
+  | _ :: _ => []
 
 /-- Analyze one open document incrementally, updating `docSnapshots`, `lastGood`,
     `modPrefixCache`, `declPrefixCache`, and `lastStats`, and returning the
@@ -375,17 +461,17 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
             deps.map fun dm => (dm.name, (effFiles (modNameToPath dm.name)).getD "")
           -- Step A: Module-prefix cache lookup for unchanged dependencies
           match resolveDepsPrefix stOpen depSources deps with
-          | .error ferr =>
+          | (stAfterDeps, .error (ferr, reusedDepElabs)) =>
               let diag := lspDiagOfCli (placeForeignDiag rootMod (diagnosticOfSurfaceFrontErr ferr))
               let snap : DocSnapshot :=
                 { uri := uri, version? := version?, text := text, modName? := some rootMod.name,
                   goals := [], diagnostics := [diag], checkedOk := false }
               let st1 :=
-                { stOpen with
-                  docSnapshots := upsertSnapshot stOpen.docSnapshots snap
-                  lastStats := { reusedDepMods := 0, reusedDecls := 0, checkedDecls := 0, totalDecls := rootMod.decls.length } }
+                { stAfterDeps with
+                  docSnapshots := upsertSnapshot stAfterDeps.docSnapshots snap
+                  lastStats := { reusedDepMods := 0, reusedDepElabs, reusedDecls := 0, checkedDecls := 0, totalDecls := rootMod.decls.length } }
               (st1, [publishDiagnosticsNotif uri version? [diag]])
-          | .ok (depEntry, stAfterDeps, reusedDepMods) =>
+          | (stAfterDeps, .ok (depEntry, reusedDepMods, reusedDepElabs)) =>
               -- Step B: Validate import spec names & look up declaration-prefix cache within `rootMod`
               let rootImps := rootMod.imports.map Prod.snd
               let rootImpSpecs := rootMod.effectiveImportSpecs
@@ -398,7 +484,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let stDone :=
                     { stAfterDeps with
                       docSnapshots := upsertSnapshot stAfterDeps.docSnapshots snap
-                      lastStats := { reusedDepMods := reusedDepMods, reusedDecls := 0, checkedDecls := 0, totalDecls := rootMod.decls.length } }
+                      lastStats := { reusedDepMods, reusedDepElabs, reusedDecls := 0, checkedDecls := 0, totalDecls := rootMod.decls.length } }
                   (stDone, [publishDiagnosticsNotif uri version? [diag]])
               | .ok () =>
               let (prevCks, globalsStart, metaEnvStart, checkStateStart) :=
@@ -406,20 +492,24 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
               let reusedDecls := prevCks.length
               let tailSurfaceDecls := rootMod.decls.drop reusedDecls
               -- Step C: Incrementally elaborate, validate, and kernel-check `tailSurfaceDecls`
-              match checkDeclsIncremental stAfterDeps.fuel rootMod.name rootImpSpecs
+              let known := knownElabs stAfterDeps depEntry rootMod prevCks
+              match checkDeclsKnown stAfterDeps.fuel rootMod.name rootImpSpecs known
                   globalsStart metaEnvStart checkStateStart tailSurfaceDecls [] with
               | .allOk newCks _ _ _ =>
                   let allCks := prevCks ++ newCks
                   let declCacheEntry : DeclPrefixEntry :=
                     { mod := rootMod.name, depSources := depSources, impMods := rootImps,
-                      impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel, checkpoints := allCks }
+                      impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel,
+                      globalsDeps := depEntry.globals, checkpoints := allCks }
                   let goodEntry : GoodModSnapshot := { mod := rootMod.name, uri := uri, text := text }
                   let snap : DocSnapshot :=
                     { uri := uri, version? := version?, text := text, modName? := some rootMod.name,
                       goals := [], diagnostics := [], checkedOk := true }
                   let stats : AnalysisStats :=
                     { reusedDepMods := reusedDepMods
+                      reusedDepElabs := reusedDepElabs
                       reusedDecls := reusedDecls
+                      reusedDeclElabs := reusedDecls + known.length
                       checkedDecls := tailSurfaceDecls.length
                       totalDecls := rootMod.decls.length }
                   let stDone :=
@@ -433,10 +523,13 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let validCks := prevCks ++ okPrefixCks
                   let declCacheEntry : DeclPrefixEntry :=
                     { mod := rootMod.name, depSources := depSources, impMods := rootImps,
-                      impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel, checkpoints := validCks }
+                      impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel,
+                      globalsDeps := depEntry.globals, checkpoints := validCks }
                   let stats : AnalysisStats :=
                     { reusedDepMods := reusedDepMods
+                      reusedDepElabs := reusedDepElabs
                       reusedDecls := reusedDecls
+                      reusedDeclElabs := reusedDecls + known.length
                       checkedDecls := okPrefixCks.length + 1
                       totalDecls := rootMod.decls.length }
                   -- Collect live cubical goals when failing on `?h` holes or unfinished `by { ... }`

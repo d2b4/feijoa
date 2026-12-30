@@ -63,6 +63,12 @@ So all of these use "core" in this sense, and the name for the other half varies
 
 **How Feijoa differs:** Agda's interface file stands for a checked module. Feijoa's interface file leaves proofs out and says nothing about checking. Only the checked interface says that a module was checked, and then only against its imports. "Object file" is Dan's word, taken from C.
 
+## Early cutoff
+
+**Use:** *early cutoff* when a step runs again, gives the same result as before, and the steps that depend on it are therefore not repeated.
+
+**Sources:** the name is from [Mokhov, Mitchell and Peyton Jones](bibliography.md#mokhov-mitchell-and-peyton-jones-2020), §2.3. [Salsa](bibliography.md#salsa) calls its version "backdating".
+
 ## Names not yet checked
 
 Neither of these has been compared with the literature. Check one when your work touches it, and move it to an entry above.

@@ -1,6 +1,6 @@
 # Object Files: Reusing the Work Done on a Module
 
-**Status:** in use by the Bazel build. The agent server and extraction do not read the files yet. The owner made the [decisions](#decisions) at the end of this document on 2026-12-27. [Order of work](#order-of-work) says what is done.
+**Status:** in use by the Bazel build. The agent server and extraction do not read the files. The [agent server](#the-agent-server) keeps elaborations in memory instead, and reading the files is proposed as its next step. The owner made the [decisions](#decisions) at the end of this document on 2026-12-27. [Order of work](#order-of-work) says what is done.
 
 Feijoa will write what it learns about each module to files. A later build then repeats a step only when something that the step reads has changed. No proof is skipped: a source is accepted only after the matcher and the kernel have checked every declaration in it, proofs included.
 
@@ -134,7 +134,7 @@ A file has a format version, the kind of file, a length, the contents and a chec
 
 Bazel builds Feijoa and decides merges ([bazel/README.md](../../bazel/README.md)). Object files change only the rules for `.fj` files.
 
-**What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which used to check the module and its imports from source in one action. It now writes the module's interface file, elaborates the module from its imports' interface files, checks it over their checked interfaces, and joins its check with theirs. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#the-agent-server-and-extraction) can use core files.
+**What changes in the rules.** Each module of `lib/` and `examples/` already has a Bazel target, `fj_module` in [feijoa.bzl](../../bazel/feijoa.bzl), which used to check the module and its imports from source in one action. It now writes the module's interface file, elaborates the module from its imports' interface files, checks it over their checked interfaces, and joins its check with theirs. The import graph and the list of allowed axioms work as before. `feijoa_binary`, which extracts programs, keeps reading the source until [extraction](#extraction) can use core files.
 
 **What Bazel does.** It stores the files, decides which steps to run again, runs steps in parallel, and shares results between worktrees and machines. Two conditions have to hold:
 
@@ -157,11 +157,67 @@ feijoa join M --module A.fjk A.fjr --module M.fjk M.fjr
 
 **Without Bazel**, an option such as `feijoa check --objects DIR` would keep the files in `DIR`, each named by a digest of its inputs. Feijoa would write a file under a temporary name and then rename it, so that no reader sees half a file. Deleting the directory is always safe.
 
-## The agent server and extraction
+## The agent server
 
-**Agent server.** `feijoa lsp` keeps checked imports in memory, but an edit to one import makes it check all of them again. Interface files and core files would spare it from elaborating them, and would shorten a cold start. If it still runs the matcher and the kernel on every import, the theorem that the server is sound keeps holding, because it does not depend on the elaborator. The theorems that it agrees with a plain check would also need a proof, [still missing](#what-has-to-be-proved), that elaborating from interface files gives the same core as elaborating from source. If the server also reads checked interfaces, and so does not check the imports itself, its soundness needs the other missing proofs too.
+**The problem.** Agents check their work with [`feijoa lsp`](agent-tooling.md), which stays running and keeps what it has checked in memory. After an edit in the open module it checks only from the edited declaration on. But an edit to an import made it elaborate and check every import again, and then the open module. For `Numbers.CutsAdd`, which has 42 imports, that took 10 seconds, as long as the first check, even if the edit was a comment. The [measurements](../research-log/2026-12-30-server-keeps-elaborations.md) show that four fifths of this was elaboration. The matcher and the kernel took under 2 seconds.
 
-**Extraction.** `feijoa extract` checks the source before it extracts, and could take core from the same files. Its end-to-end theorem describes a run from source, so it needs the proof about elaborating from interface files too. It can keep reading the source at first.
+There are two things to improve, a check after an import changed and the first check of a session, and each has its own step.
+
+### Step 1: keep elaborations in memory
+
+**What it does.** The server keeps the elaboration of each import, together with everything that the elaboration depended on: the bound on recursion, the parsed module with its source positions, and the entries of the modules that it reaches, which are what an interface file holds. It uses the result again when all three are the same. The open module is treated likewise. If its imports still show the same entries, the server takes the elaboration of its declarations from the last check, up to the first one that differs.
+
+So the work depends on what the edit changed:
+
+| Edit in an import | Elaborated again |
+| --- | --- |
+| A comment after its last declaration | Nothing |
+| A comment or line above a declaration, or another proof | That import |
+| A statement, or the body of a `def`, or a new declaration | That import, the modules that import it, directly or not, and the open module |
+| A mistake that the elaborator reports | That import. The elaborations of all other modules are kept |
+
+**The matcher and the kernel still check every import**, and every declaration of the open module, whenever an import has changed. No verdict rests on a stored one from before the edit.
+
+**What is proved.** The server gives the verdict, and the error, that it would give if it elaborated everything again: `elabDepModulesMemo_eq` for the imports and `checkDeclsKnown_eq` for the open module. Both have a condition, that the stored elaborations are what the elaborator gave, and `ServerStateInv` includes it. The server starts with nothing stored, and every message keeps the invariant. The theorems that its verdict is sound, and the same as a fresh check's, therefore hold as before, without a new assumption.
+
+**What it does not do.** It keeps one elaboration for each module name, the latest, and at most 512 of them. Beyond that it drops the oldest, so that a long session cannot grow without end. A change to one entry of an import elaborates every module that reaches it, including one that does not use that entry. And it does nothing for the first check of a session.
+
+### Step 2: read the files that Bazel made
+
+*Proposed, not built.* With an option that names a directory of object files, the server would take a module's elaboration from its core file and interface file when it has none in memory. The matcher and the kernel would run on it as in step 1, so a wrong file could not make the server accept a wrong proof. Today `feijoa check` takes 1.6 to 1.9 seconds on `Numbers.CutsAdd` with core files for the module and all its imports, against 10 from source ([compare_library.py](../experiments/object-files/compare_library.py) measures both). About 4 of the remaining seconds that the server needs are the open module's own elaboration, so a first check would take about 6 seconds if that module has been edited since the build, and under 2 if it has not.
+
+A file would count only if its digests fit: that of the module's source, and those of its imports' interface files. A module without such a file would be elaborated, as outside Bazel in general.
+
+**What is open:**
+
+- **Files from an older `feijoa`.** Under Bazel this cannot happen, because the program is an input of the step. A server that reads `.bazel/bin` can find files that an earlier version made. They could make it reject what `feijoa check` accepts. The files hold no digest of the program, and the owner decided against computing one on each run ([decisions](#decisions)). One way out is that the tool which starts the server lets Bazel bring the files up to date first.
+- **What to claim.** That the server accepts whatever a fresh check accepts would hold only if the files hold what this elaborator gives. The invariant would have to assume that of each file, or the server would have to elaborate a module after all when a check that used files fails.
+- **Getting the files.** With the shared cache, Bazel does not download files that no one asked for. The server's tool would have to ask for them.
+
+The next version of this section has to settle these before the code is written.
+
+### Alternatives
+
+- **Do nothing.** Agents change imports often while they build up a theory, and the wait grows with the library.
+- **Files only, without step 1.** The files of a module are out of date as soon as somebody edits it, so an edit to an import would still elaborate it and, without a comparison of the entries, every module after it.
+- **Skip the check of the imports as well,** by reading checked interfaces. It would save the 1 to 2 seconds that remain. The verdict would then rest on files instead of on a check in the same process, which is a large price for an interactive tool. We would think again if those seconds grew to dominate.
+- **Compare digests instead of the entries themselves.** A check that uses a stored elaboration for everything takes about as long as one from core files, which compares no entries, so a digest would save little. It would also add the assumption that no two modules have the same one.
+- **Record which entries a module uses,** and elaborate it again only if one of those changed. This would help after a new `def`, the slow case that is left (7.7 seconds). It needs a proof that elaboration depends on nothing else, and the elaborator's searches look at all the entries that they are given. It is worth trying if new definitions in imports turn out to be common.
+
+### What comparable systems do
+
+- **Build systems** call this [early cutoff](../terminology.md#early-cutoff): a step whose result did not change does not cause the steps after it to run. [Mokhov, Mitchell and Peyton Jones](../bibliography.md#mokhov-mitchell-and-peyton-jones-2020) describe it, and call a store that holds results together with the hashes of their direct inputs *constructive traces*. Step 1 is such a store, with the inputs themselves in place of hashes. They also show that comparing only the first inputs, here the source texts, rules early cutoff out. That is how the server compared imports before.
+- **[Salsa](../bibliography.md#salsa)**, a library for incremental compilers written in Rust, does the same for functions inside one program. It numbers the revisions of its inputs, and keeps the old number for a result that comes out the same. We compare the values, because a proof about equal values is simpler than one about revision numbers.
+- **[rocq-lsp](../bibliography.md#rocq-lsp)** stores the result of each command under the command, without its position, and the state before it. Our stored declarations work like that. It reads imports from compiled `.vo` files, so it leaves an edited import to the build. Its README announces a store on disk for a future release.
+- **[Lean](../bibliography.md#lean-language-server)** loads imports only from compiled files. An edit to an import reaches a file that is open after the user has saved it and asked for a refresh, which builds the import and starts the file's process again. We don't adopt the manual step, because an agent wants the verdict on the sources as they are.
+
+### Costs
+
+`ServerState` has one more store. For the open module and 42 imports the process used 184 MB after seven checks, against 212 MB before the change. The likely reason is that the versions of the imports now share what they have in common, which we have not measured. The change adds about 900 lines to `Feijoa/LSP/`, over half of them for the 52 cases of the proof that elaborator terms which compare equal are equal. A change to the elaborator's term type now has to extend that proof.
+
+## Extraction
+
+`feijoa extract` checks the source before it extracts, and could take core from the same files. Its end-to-end theorem describes a run from source, so it needs a proof that elaborating from interface files gives the same core. It can keep reading the source for now.
 
 ## What other systems do
 
@@ -182,7 +238,8 @@ Two works address when this is correct. [Khan et al.](../bibliography.md#khan-et
 5. Add the proof about joining modules to the repository and extend it to the checker that runs (**done**). That the matcher answers the same in a full check is still open (item 2 of [the list](#what-has-to-be-proved)).
 6. Add checked interfaces, check records and the join. `feijoa check-module` writes the first two (**done**), and all 132 library modules [pass with it](../research-log/2026-12-28-check-module.md), each checked over the files of its imports. `feijoa join` puts the checks together (**done**, with its proof), and [reports the same as a full check](../research-log/2026-12-28-join.md) on every library module. The Bazel rules use both in place of the full check of each module (**done**), and [the specification](specification.md#generated-files) says that a source whose modules all pass, and whose checks join, is checked.
 7. Split elaboration into interfaces and proofs. **Done**: the Bazel rules write each interface file first.
-8. Use the files in the agent server and in extraction.
+8. Make the agent server faster in two steps: [keep elaborations in memory](#step-1-keep-elaborations-in-memory) (**done**), then [read the files](#step-2-read-the-files-that-bazel-made).
+9. Use the files in extraction.
 
 Making the slowest proofs faster is separate work that would help even a first check, which object files cannot. Thirty of the 1,801 declarations take two thirds of the time.
 

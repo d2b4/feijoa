@@ -19,7 +19,7 @@ warm-path completeness theorem (`Feijoa.LSP.CompleteWarm`) covers moved declarat
    (`checkSurfaceDeclsMatches_eraseSpans`).
 4. **Surface elaboration (`elabSurfaceDecls`):** `elabSurfaceDecl` elaborates `d.eraseSpan` and puts the span
    back afterwards, so its result depends on the span only in the `CoreDecl`'s own span field
-   (`elabSurfaceDecl_respan`, `elabSurfaceDecls_eraseSpans`).
+   (`elabSurfaceDecl_respan` in `CheckpointElab`, `elabSurfaceDecls_eraseSpans`).
 
 Every theorem here prints `[propext, Quot.sound]` or less.
 -/
@@ -251,27 +251,6 @@ theorem checkSurfaceDeclsMatches_eraseSpans {fuel : Nat} {curMod : ModName} {ss 
       exact hRest'
 
 /-! ## 4. Surface Elaboration -/
-
-/-- **Surface elaboration ignores the declaration span (issue #439):** if `elabSurfaceDecl` accepts `d`,
-    it accepts every declaration equal to `d` up to its span, with the same `CoreDecl` up to that
-    span and the same globals entry. `elabSurfaceDecl` elaborates `d.eraseSpan`, so this holds by
-    construction. -/
-theorem elabSurfaceDecl_respan {fuel : Nat} {mod : ModName} {ss : List SurfaceImportSpec}
-    {globals : List GlobalInfo} {d1 d2 : SurfaceDecl} {sd : CoreDecl} {gi : GlobalInfo}
-    (hDecl : d1.eraseSpan = d2.eraseSpan)
-    (h : elabSurfaceDecl fuel mod ss globals d1 = .ok (sd, gi)) :
-    elabSurfaceDecl fuel mod ss globals d2 = .ok ({ sd with span := d2.span }, gi) := by
-  unfold elabSurfaceDecl at h ⊢
-  rw [← hDecl]
-  cases hRun : elabWithSameHeadFallback
-      (fun eager => elabSurfaceDeclCore fuel mod ss globals d1.eraseSpan eager) with
-  | error e => rw [hRun] at h; cases h
-  | ok v =>
-      rw [hRun] at h
-      obtain ⟨sd0, gi0⟩ := v
-      simp only [Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      rfl
 
 /-- `elabSurfaceDecls` on declarations equal up to their spans gives the same globals and `CoreDecl`s
     equal up to their spans. -/

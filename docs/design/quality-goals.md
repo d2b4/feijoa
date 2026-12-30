@@ -83,9 +83,9 @@ A check always ends, and running out of resources is never reported as a type er
 
 ### Fast answers for agents
 
-An agent should see the result of an edit quickly. `feijoa lsp` rechecks from the first changed declaration, and tests assert how many declarations were reused. No gate measures time. `scripts/bench.sh` times two small examples.
+An agent should see the result of an edit quickly. `feijoa lsp` rechecks from the first changed declaration, and tests assert how many declarations were reused. After an edit to an import it checks all imports again, but elaborates only what [the edit can affect](object-files.md#the-agent-server), and tests assert how many elaborations were used again. No gate measures time. `scripts/bench.sh` times two small examples, and [a script](../experiments/object-files/server_times.py) times edits to an import.
 
-**Gap.** The often-quoted 7–10 ms holds for those examples. On three library files a tail edit took 30–103 ms. First opening the largest took 58 s, because opening performs a full check. An edit near the top of a file costs whatever its later declarations cost.
+**Gap.** The often-quoted 7–10 ms holds for those examples. On three library files a tail edit took 30–103 ms. First opening the largest took 58 s, because opening performs a full check. An edit near the top of a file costs whatever its later declarations cost. After an edit to an import, `Numbers.CutsAdd`, which has 42 imports, takes 1.7 to 2 s if the import's statements stay the same, and 7.7 s after a new `def` ([log](../research-log/2026-12-30-server-keeps-elaborations.md)). The first check of that module takes about 10 s, and [a proposal](object-files.md#step-2-read-the-files-that-bazel-made) to shorten it is open.
 
 ### Useful errors
 

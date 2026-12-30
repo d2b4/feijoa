@@ -592,6 +592,30 @@ Henrik Böving and the Lean developers. *Comparator.* Source repository at commi
 
 Judges a proof against a trusted statement: every declaration that the statement uses, directly or through others, must be the same in both versions ([catching changed statements](design/statement-change-checks.md)). Read: the README, the comparison code in `Comparator/Compare.lean`, and the help text of `lake comparator`.
 
+### Mokhov, Mitchell and Peyton Jones 2020
+
+Andrey Mokhov, Neil Mitchell and Simon Peyton Jones. *Build Systems à la Carte: Theory and Practice.* Journal of Functional Programming 30, e11, 2020. [doi:10.1017/S0956796820000088](https://doi.org/10.1017/S0956796820000088)
+
+Takes build systems apart into a way to order the steps and a way to decide which to run again. The source for [early cutoff](terminology.md#early-cutoff) and for the comparison in the design of the [agent server](design/object-files.md#what-comparable-systems-do). Read: §2.3 and §5.1 to §5.4, in the authors' manuscript of 4 February 2020. Stored copy: `sha256:4e59a833a67ef51a6e8b8d1cc685e20cfdcd052ebcbae8dd421f82f49dd156eb`.
+
+### Salsa
+
+The Salsa developers. *The "red-green" algorithm*, in the Salsa book, at commit `004d04c`. [Source](https://github.com/salsa-rs/salsa/blob/004d04cc8b1639c89ce3ee3d1c5566b5d72c52d6/book/src/reference/algorithm.md)
+
+How a Rust library for incremental computation decides which functions to run again ([agent server](design/object-files.md#what-comparable-systems-do)). Read: that chapter in full. Stored copy: `sha256:99e8587ebe96a813dd91c2be8420ca40b364aa3eea7a567ff58e38afab2403e0`.
+
+### rocq-lsp
+
+Emilio J. Gallego Arias and contributors. *rocq-lsp* (formerly coq-lsp), at commit `b98a091`. [README](https://github.com/ejgallego/coq-lsp/blob/b98a0916cef179589e6d327237bd636cb3c22f95/README.md) · [`fleche/memo.ml`](https://github.com/ejgallego/coq-lsp/blob/b98a0916cef179589e6d327237bd636cb3c22f95/fleche/memo.ml)
+
+A language server for Rocq that keeps the result of each command ([agent server](design/object-files.md#what-comparable-systems-do)). Read: the README's section on incremental checking, and what `memo.ml` compares to find a stored result. Stored copies: README `sha256:fbd0bf2032e2d32cb09c7c795dddac0038cc204b15be0146c5df7d423b0aca82`, `memo.ml` `sha256:361c4ae3eba8498bdbe84bb3e52849d09988d747ff500224f528e0f83fbdc365`.
+
+### Lean language server
+
+The Lean developers. *Lean Language Server*, the README in `src/Lean/Server/` of Lean 4.36.0. [GitHub](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Server/README.md)
+
+How the server treats a file whose import changes ([agent server](design/object-files.md#what-comparable-systems-do)). Read: from the description of the watchdog process to that of the worker processes. The file is part of the Lean release that the build pins.
+
 ### Mathlib
 
 The mathlib Community. *The Lean Mathematical Library.* CPP 2020, pp. 367–381, 2020. [doi:10.1145/3372885.3373824](https://doi.org/10.1145/3372885.3373824) · [GitHub](https://github.com/leanprover-community/mathlib4)

@@ -4182,6 +4182,33 @@ example :
         Feijoa.LSP.eraseStateSpans stEnd' = Feijoa.LSP.eraseStateSpans stEnd :=
   @Feijoa.LSP.checkDeclsIncremental_warm_complete
 
+/-! After an import changes, elaborations kept from the last check give the same outcome as
+    elaborating everything again -/
+
+example : Feijoa.LSP.ElabMemoInv = fun e =>
+    ∃ globals', Feijoa.Frontend.Surface.elabSurfaceModule e.fuel e.seen e.surface = .ok (e.core, globals') ∧
+      e.added = globals'.take e.surface.decls.length := rfl
+
+example :
+    ∀ {fuel : Nat} {memo : List Feijoa.LSP.ElabMemo} {blocks : List Feijoa.Frontend.Surface.ElabBlock}
+      {mods : List Feijoa.Frontend.Surface.SurfaceModule},
+      (∀ e ∈ memo, Feijoa.LSP.ElabMemoInv e) →
+      (∀ e ∈ (Feijoa.LSP.elabDepModulesMemo fuel memo blocks mods).1, Feijoa.LSP.ElabMemoInv e) ∧
+        (Feijoa.LSP.elabDepModulesMemo fuel memo blocks mods).2.2 =
+          Feijoa.LSP.elabDepModulesWithGlobals fuel blocks mods :=
+  @Feijoa.LSP.elabDepModulesMemo_eq
+
+example :
+    ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName}
+      {impSpecs : List Feijoa.Frontend.Surface.SurfaceImportSpec} {known : List Feijoa.LSP.DeclCheckpoint}
+      {globals gEnd : List Feijoa.Frontend.Surface.GlobalInfo} {metaEnv : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+      {st : Feijoa.Frontend.CheckState} {ds : List Feijoa.Frontend.Surface.SurfaceDecl}
+      {revCks : List Feijoa.LSP.DeclCheckpoint},
+      Feijoa.LSP.CheckpointsElab fuel curMod impSpecs globals known gEnd →
+      Feijoa.LSP.checkDeclsKnown fuel curMod impSpecs known globals metaEnv st ds revCks =
+        Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs globals metaEnv st ds revCks :=
+  @Feijoa.LSP.checkDeclsKnown_eq
+
 /-! Issue #439: checking ignores declaration spans, so reused checkpoints of moved declarations
     agree with batch -/
 
@@ -4245,6 +4272,8 @@ example :
 #print axioms Feijoa.LSP.checkSurfaceCharModules_coldPath
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_complete_cold
 #print axioms Feijoa.LSP.checkDeclsIncremental_warm_complete
+#print axioms Feijoa.LSP.elabDepModulesMemo_eq
+#print axioms Feijoa.LSP.checkDeclsKnown_eq
 #print axioms Feijoa.LSP.elabDecl_respan
 #print axioms Feijoa.LSP.checkModDecls_eraseSpans
 #print axioms Feijoa.LSP.checkSurfaceDeclsMatches_eraseSpans
