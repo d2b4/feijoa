@@ -165,3 +165,4 @@ import SyntheticHomotopy.CircleUniversalCover
 import SyntheticHomotopy.CircleFundamentalGroup
 import Foundations.Equivalences
 import Foundations.TruncModality
+import Hierarchy.FinNat
