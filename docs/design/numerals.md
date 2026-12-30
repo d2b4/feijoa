@@ -222,7 +222,10 @@ The name plays no part, and a definition that differs in any place is unrolled
   For the quotient the definition counts `u` and `y` down, but no further than `x` goes. So
   `litArith` gives up on them when they have over 4,096 binary digits more than `x`, and the
   definition decides. Without these rules one call would take a few milliseconds more, and a recursion
-  that passes such a number along would take them at each step.
+  that passes such a number along would take them at each step. One cost remains. When `litArith`
+  gives up, it may have computed a part of the arguments already, and the definition computes that
+  part again. The limits above bound this work for each call, and it does not count against the
+  budget.
 - **Nothing is lost.** The evaluator can also run without closed forms (`LitWay.unrolled`), and
   whatever it finds then, it finds with them and the same fuel (`evalNatLit_closed`). The same holds
   for the comparison of terms and types (`convTm_closed`, `convTy_closed`), and `checkDecl` accepts

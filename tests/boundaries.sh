@@ -684,7 +684,8 @@ FJ
 timeout 20 "$feijoa_bin" check --root lib "$lit/Closed.fj" > /dev/null || fail "arithmetic on literals must need no fuel per unit (#594)"
 # The closed forms need numbers. The definitions look only at the heads, so these arguments must go on
 # being skipped at the default fuel: `lazy 2000000` would run out of fuel, and `big` would take some
-# milliseconds each time, which a recursion repeats.
+# milliseconds each time, which a recursion repeats. In `failing` an argument that is used is not
+# arithmetic, so the definition computes the call after `litArith` gives up.
 cat > "$lit/Lazy.fj" <<'FJ'
 module Lazy
 
