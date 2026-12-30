@@ -576,6 +576,54 @@ Xujun Che, Depeng Xu, Jian Xiang and Taufiqua Khan. *ProofPatch: Reviewing Lean 
 
 A tool that records a reviewer's decision about a Lean statement together with fingerprints of the statement and of the definitions it depends on, and asks for a new review when one of them changes. One of the [alternatives for catching changed statements](design/statement-change-checks.md), which also uses its measurements. Read: §§1–9, without the appendix.
 
+### Peyton Jones, Partain and Santos 1996
+
+Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindings to give faster programs.* ICFP 1996. [Authors' copy](https://www.microsoft.com/en-us/research/wp-content/uploads/1996/05/float.pdf)
+
+Moves `let` bindings inwards to the branch that uses them, and outwards from functions, in a compiler for a lazy language, with measurements. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: the parts on floating inwards. Stored copy: `sha256:1a514b986073e8c0544880e8b37702b8a6216fbb75c70dbf49453de2c659c052`.
+
+### Brady 2005
+
+Edwin Brady. *Practical Implementation of a Dependently Typed Functional Programming Language.* PhD thesis, Durham University, 2005. [Thesis](https://etheses.durham.ac.uk/id/eprint/2800/)
+
+Compiles programs that were elaborated to elimination rules, as Feijoa's are, to a lazy target. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: the parts on compiling elimination rules and on evaluation order. Stored copy: `sha256:9642c767d7040101a670f875c8823fae88e1050fce4d346116f35f6d002565f3`.
+
+### Crolard et al. 2005
+
+Tristan Crolard, Samuel Lacas and Pierre Valarcher. *On the expressive power of the Loop language.* Abstract, NWPT 2005. [Authors' copy](https://deptinfo.cnam.fr/~crolardt/publications/abstract-NWPT05.pdf)
+
+Reports and generalizes the results of Colson (1991) and of Colson and Fredholm (1998): neither primitive recursion nor System T evaluated call by value can compute the minimum of two numbers in the time that it should take. We could not get those two papers. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: all of the abstract. Stored copy: `sha256:7009dd44b968f931c8bf7ae45309fa48660347c937191512a61b5bdc1ff1f7e5`.
+
+### Downen and Ariola 2021
+
+Paul Downen and Zena M. Ariola. *Classical (Co)Recursion: Mechanics.* Preprint, 2021. [arXiv:2103.08521](https://arxiv.org/abs/2103.08521)
+
+Compares how recursion runs under call by value, from the base case up, and under call by name, from the top with a chance to stop early. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: the parts on recursion. Stored copy: `sha256:90d7df896287a38fd1f3b17d7a8bd817bdeb4013ca42daab3539c9b27f161c00`.
+
+### Kanabar et al. 2023
+
+Hrutvik Kanabar et al. *PureCake: A Verified Compiler for a Lazy Functional Language.* PLDI 2023. [Authors' copy](https://cakeml.org/pldi23-purecake.pdf)
+
+A verified compiler that includes strictness analysis, the opposite move to ours, for programs that may not end. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: the parts on demand analysis and its proof. Stored copy: `sha256:311ea31cde4e9bcbd381123bb2152ac1e575d9df42d15ab96858f4c4aca1cd7e`.
+
+### Lean recursive definitions
+
+The Lean developers. *The Lean Language Reference*, "Recursive Definitions", as served 2026-12-30. [Page](https://lean-lang.org/doc/reference/latest/Definitions/Recursive-Definitions/)
+
+Says that the kernel gets a definition by recursors while the compiler gets the recursive one. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: the introduction and the part on structural recursion. Stored copy: `sha256:4cbe2c42821caf925986ae8c61d96af81607520dd3c11431cc50b400e587e5cf`.
+
+### Mathlib compile_inductive
+
+The Mathlib community. *Mathlib/Util/CompileInductive.lean*, as served 2026-12-30. [Source](https://github.com/leanprover-community/mathlib4/blob/master/Mathlib/Util/CompileInductive.lean)
+
+A command that compiles recursors, with a warning that base cases are evaluated eagerly. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: its documentation. Stored copy: `sha256:fe4bd8be8eebf2351a855ecb930304df5717b63a32116e8131729da0a0cd267f`.
+
+### AnTT evaluator
+
+Anthropic. *AnTT*, the cubical prover published with Rattle, as of commit `3237c14`, read 2026-12-30. [Evaluator](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt/kernels/judge/src/force.rs) · [notes on the kernel](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt/docs/kernel/judge.md)
+
+Its core has eliminators and no other recursion, and its evaluator puts recursive results off until they are used. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: the notes, and the parts of the evaluator on eliminators. Stored copies: evaluator `sha256:183538032335363e83c972bdce8b0710360b41298dfd3f0bb2ec5636d43b8208`, notes `sha256:2212b5d1c92a12fe90941c372ce931847f5cd7459568fbef860d5b558d23e552`.
+
 ## Temporal logic and fairness
 
 ### Ruíz Barradas and Bert 2005

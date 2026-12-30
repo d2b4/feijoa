@@ -118,7 +118,7 @@ Two small rewrites let these shapes appear: applying a function that only does o
 
 - `natFoldFun` takes one step at a time. `nat_div 1000000000 3` takes 1.8 s, and 9 MB, because each step ends with the recursive call. A step that does work after the call still needs stack in proportion to the smaller number. Under `extract --run` that is more stack than before the pass: a minimum that adds two at each step ran on 3,000,000 twice and now overflows the stack, though it still runs on 2,000,000 twice ([log](../research-log/2026-12-29-folds-over-nat.md)). The compiled program needs less memory than before.
 - A step that is not written as a `fun` keeps its fold. It may compute something once and use it in every call, and running it from the top could compute it once for each call.
-- `nat_pow` multiplies once for each unit of the exponent. Folds over lists are unchanged, and a function that recurses on two lists at once still builds a closure for each element.
+- `nat_pow` multiplies once for each unit of the exponent. Folds over lists are unchanged, and a function that recurses on two lists at once still builds a closure for each element. [ADR-35](../decisions/adr-35-recursion-on-demand.md) decides to change both, and is not built yet.
 - The kernel does not use this. Its [literal evaluator](numerals.md#62-the-literal-evaluator) has a closed form for steps that add a constant to the recursive result and for steps that ignore it, and none for multiplication or comparison.
 
 **What others do.** Every system we looked at represents numbers in binary and replaces the arithmetic functions:

@@ -42,6 +42,7 @@ Each of these records the reasons, measurements or alternatives for one feature 
 | [Native trusted base](native-tcb.md) | Comparison (#208) of four routes to shrink what a native extracted program trusts: proving the printer, translation validation, a verified-compiler back end, and running `CoreIR` inside `feijoa` (`--run`, #216) |
 | [Validator determinacy](validator-determinacy.md) | Proposal (#154, #225): the free positions of `SurfaceMatches`, a characterization theorem through an oracle-parameterized lowering, and nominal projections |
 | [Higher inductive types](higher-inductive-types.md) | Proposal. [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) takes up its recommendations. The options it compares: keep the built-in suspension, define it from pushouts, use one graph quotient, or let authors declare such types, with how other systems do it and what each choice costs |
+| [Recursion on demand](recursion-on-demand.md) | Proposal, adopted by [ADR-35](../decisions/adr-35-recursion-on-demand.md) and not built yet: an extractor pass that computes a recursive result only in the branches that use it, with a trial, its costs and how other systems do it |
 | [Deterministic kernel step budget](step-budget.md) | Comparison (`D10` follow-up) of depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |
 
 ## Checking architecture comparison
