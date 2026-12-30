@@ -39,6 +39,8 @@ theorem squares_agree (n : Nat) : squares_spec n = squares n :=
 -- The same sum over `Fin n` for a number in the source.
 def squares_100 : Nat := squares_spec 100
 def squares_300 : Nat := squares_spec 300
+-- This one needs `--fuel 100000000`.
+def squares_1000 : Nat := squares_spec 1000
 
 -- A place where the sequence of remainders 0, 1, ..., n, 0, 1, ... repeats, in `Fin (succ n)`.
 def repeated_in (n : Nat) : Nat := fst (@finite_enumeration_repeats.{0} (Fin (succ n)) finite_fin (fun k => @fin_nat n k))

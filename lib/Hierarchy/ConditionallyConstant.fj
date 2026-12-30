@@ -108,6 +108,6 @@ def cconst_wconst_hset.{u, v} {X : U u} {Y : U v} (f : X -> Y) (Ys : isSet.{v} Y
 
 -- 3. Examples
 
-theorem fixedby_const_true : FixedBy (fun (b : Bool) => true) := (true, <i> true)
+def fixedby_const_true : FixedBy (fun (b : Bool) => true) := (true, <i> true)
 
 theorem cconst_const_value (y : Bool) (u : Trunc Unit) : fst (@cconst_const.{0, 0} Unit Bool y) u = y := <i> y
