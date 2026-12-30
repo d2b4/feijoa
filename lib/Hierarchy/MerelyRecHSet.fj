@@ -1,0 +1,76 @@
+-- Ported from Quince: theories/Hierarchy/MerelyRecHSet.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Truncations.Constant, from line 139 to the end, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Maps out of the propositional truncation into a set. A weakly constant function `X -> Y` into a
+-- set extends to `Trunc X -> Y`, and the extension computes on `inTrunc x`. So a map out of `A` that
+-- respects the fibres of a surjection `A -> B` factors through it.
+
+module Hierarchy.MerelyRecHSet
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Hierarchy.ConditionallyConstant
+
+-- 1. Maps out of `Trunc X` into a set
+
+def merely_rec_hset.{u, v} {X : U u} {Y : U v} (f : X -> Y) (Ys : isSet.{v} Y) (wc : WeaklyConstant.{u, v} f) :
+    Trunc X -> Y :=
+  fst (cconst_wconst_hset f Ys wc)
+
+def merely_rec_hset_beta.{u, v} {X : U u} {Y : U v} (f : X -> Y) (Ys : isSet.{v} Y) (wc : WeaklyConstant.{u, v} f)
+    (x : X) : merely_rec_hset f Ys wc (inTrunc x) = f x :=
+  <i> f x
+
+-- It is enough that `Y` is a set once `X` has a point.
+def cconst_wconst_hset_if_domain.{u, v} {X : U u} {Y : U v} (f : X -> Y) (Ys : X -> isSet.{v} Y)
+    (wc : WeaklyConstant.{u, v} f) : ConditionallyConstant.{u, v} f :=
+  cconst_wconst_hset_if_merely_domain f (truncRecProp isPropIsSet Ys) wc
+
+def merely_rec_hset_if_domain.{u, v} {X : U u} {Y : U v} (f : X -> Y) (Ys : X -> isSet.{v} Y)
+    (wc : WeaklyConstant.{u, v} f) : Trunc X -> Y :=
+  fst (cconst_wconst_hset_if_domain f Ys wc)
+
+def equiv_merely_rec_hset_if_domain.{u, v} (X : U u) (Y : U v) (Ys : X -> isSet.{v} Y) :
+    Equiv.{max u v, max u v} (Sigma (f : X -> Y) * WeaklyConstant.{u, v} f) (Trunc X -> Y) :=
+  qinvToEquiv.{max u v, max u v}
+    (fun (w : Sigma (f : X -> Y) * WeaklyConstant.{u, v} f) => merely_rec_hset_if_domain (fst w) Ys (snd w))
+    (fun (g : Trunc X -> Y) => (fun x => g (inTrunc x), fun x y => ap g (isPropTrunc (inTrunc x) (inTrunc y))))
+    (fun g => <i> fun t =>
+      ((let r : Trunc X -> Y := merely_rec_hset_if_domain (fun x => g (inTrunc x)) Ys
+            (fun x y => ap g (isPropTrunc (inTrunc x) (inTrunc y))) in
+        truncRecProp (truncRecProp isPropIsSet Ys t (r t) (g t))
+          (fun (x : X) => trans (ap r (isPropTrunc t (inTrunc x))) (ap g (isPropTrunc (inTrunc x) t))) t) :
+        merely_rec_hset_if_domain (fun x => g (inTrunc x)) Ys (fun x y => ap g (isPropTrunc (inTrunc x) (inTrunc y))) t = g t) @ i)
+    (fun w => <i> (fst w, fun x y =>
+      (Ys x (fst w x) (fst w y)
+        (ap (merely_rec_hset_if_domain (fst w) Ys (snd w)) (isPropTrunc (inTrunc x) (inTrunc y))) (snd w x y)) @ i))
+
+-- 2. Factoring through a surjection
+
+section SurjectiveFactor
+  universe u v w
+  variable {A : U u} {B : U v} {C : U w} (hC : isSet.{w} C) (f : A -> C) (g : A -> B)
+    (resp : Pi (x y : A) -> g x = g y -> f x = f y)
+  include hC f g resp
+
+  -- `f` is weakly constant on each fibre of `g`, so it factors through the truncation of the fibre.
+  def surjective_factor_aux (b : B) : Trunc (hfiber.{u, v} A B g b) -> C :=
+    merely_rec_hset.{max u v, w} (fun (w : hfiber.{u, v} A B g b) => f (fst w)) hC
+      (fun p q => resp (fst p) (fst q) (trans (snd p) (sym (snd q))))
+
+  def surjective_factor (S : IsSurjection.{u, v} g) (b : B) : C :=
+    surjective_factor_aux hC f g resp b (fst (S b))
+
+  theorem surjective_factor_factors (S : IsSurjection.{u, v} g) (a : A) : surjective_factor hC f g resp S (g a) = f a :=
+    ap (surjective_factor_aux hC f g resp (g a)) (snd (S (g a)) (inTrunc (a, <i> g a)))
+end SurjectiveFactor
+
+-- 3. Examples
+
+theorem merely_rec_hset_unit :
+    merely_rec_hset.{0, 0} (fun (x : Unit) => true) isSetBool (fun x y => <i> true) (inTrunc tt) = true := <i> true
+
+theorem surjective_factor_idmap (b : Bool) :
+    surjective_factor.{0, 0, 0} isSetBool (fun (x : Bool) => x) (fun (x : Bool) => x) (fun x y p => p)
+      (fun c => build_issurj.{0, 0} (fun (x : Bool) => x) c (inTrunc (c, <i> c))) b = b := <i> b

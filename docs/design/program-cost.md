@@ -15,7 +15,7 @@
 
 People will write their own programs in Feijoa and build on its library. Today they can prove what a program computes and can say nothing about what it costs. The sponsor asked for a way to prove the efficiency of programs, as a facility that applies to users' programs and not only to our examples (2026-12-30).
 
-A proof that counts the wrong thing is worse than none. We found one of our own. Danblick's [first drafts](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md) contain a merge of two sorted lists, written to repair one that takes exponential time. A correct proof says that it makes at most `2n - 1` comparisons for two lists of `n`. It takes quadratic time:
+A proof that counts the wrong thing is worse than none. We found one of our own. Our first drafts of certified programs, which are not public, contain a merge of two sorted lists, written to repair one that takes exponential time. A correct proof says that it makes at most `2n - 1` comparisons for two lists of `n`. It takes quadratic time:
 
 | Two lists of | Comparisons proved | Steps of the extracted program | Native instructions |
 | ---: | ---: | ---: | ---: |
@@ -26,7 +26,7 @@ A proof that counts the wrong thing is worse than none. We found one of our own.
 
 About 2.9 million of the instructions are start-up. The cause was in the extractor, which turned the recursion into a loop that visits the whole second list for each item of the first. That is [repaired](extraction.md#folds-that-stop-early-592-599) (#592), and two lists of 20,000 now take 0.04 s. No count of comparisons shows that, and neither does reading the source.
 
-The extractor also loses sharing. A value that the author computes once with `let` can be computed again at each use, and with nested pairs the number of copies doubles at each level ([#593](https://github.com/d2b4/feijoa/issues/593)). A cost read off the author's text would have been wrong for both reasons, and is still wrong for the second.
+Sharing is also lost, in two ways ([#593](https://github.com/d2b4/feijoa/issues/593)). The elaborator puts the value of a `let` in the place of each use that it calls dependent, as it does under `snd` and in the first part of a pair. So a pair of which both parts are used is computed twice, and with nested pairs the number of copies doubles at each level. The extractor does the same with a `let` that builds a pair, when `fst` or `snd` reads that pair. In both, if the use is in a function, each call computes the value again. A cost read off the author's text would have been wrong for both reasons, and is still wrong for the second.
 
 ## The design
 
@@ -63,7 +63,7 @@ What this promises, and what it does not:
 
    The kernel checks this like any other theorem.
 
-**The bound must be in terms of the size of the input,** with numbers written out, and may not repeat the program's own recursion. Feijoa's earlier attempt to count steps in its own checker ([design](https://github.com/d2b4/danblick/blob/main/y2026/m08/d14/theorem_prover/feijoa-certified-efficiency-design.md)) had a bound that restated the code, and it was proved while the code took exponential time ([ADR-25](../decisions/adr-25-retire-monadtick.md)). Reviewers check this. The measured steps stand beside the bound, so a loose bound shows.
+**The bound must be in terms of the size of the input,** with numbers written out, and may not repeat the program's own recursion. Feijoa's earlier attempt to count steps in its own checker had a bound that restated the code, and it was proved while the code took exponential time ([ADR-25](../decisions/adr-25-retire-monadtick.md)). Reviewers check this. The measured steps stand beside the bound, so a loose bound shows.
 
 ### What the library provides
 

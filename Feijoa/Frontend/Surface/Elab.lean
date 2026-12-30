@@ -11,7 +11,7 @@ Untrusted total surface-to-core elaborator (`M5.2`, ADR-15):
   type position, general recursive `reifyCode` for type formers under `U l`, and
   multi-step `lift^k` for `U j` under `U l` (`j < l`).
 - Dual `let` lowering: annotated sharing beta-redex when non-dependent and used `≥ 2`
-  times, definitional zeta-expansion otherwise (validated via `letBetaAnn`/`letZeta`).
+  times or where it can run again, definitional zeta-expansion otherwise (validated via `letBetaAnn`/`letZeta`).
 - Optional eliminator motives (`emptyRec _`, `boolRec _`, `natRec _`, `sumRec _`,
   `listRec _`, `s1Rec _`) with depth-indexed `_m<depth>` motive inference.
 - 100% coverage of all `F1`–`F4` core constructs (`abort`, `split`, `coe`, `hcom`, `com`,
@@ -343,197 +343,6 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let c := ETm.countVarList ts target
       { count := c, depUse := c > 0, ty? := none }
 
-/-- Collect free dimension names (relative to `dctx` at binder depth `dDepth`) from an `EDim`. -/
-private def collectFreeDimNames (dctx : List Name) (dDepth : Nat) : EDim → List Name
-  | .var i =>
-      if i >= dDepth then
-        match dctx[i - dDepth]? with
-        | some nm => [nm]
-        | none => []
-      else []
-  | _ => []
-
-/-- Collect free dimension names from an `ECof`. -/
-private def collectFreeCofDimNames (dctx : List Name) (dDepth : Nat) : ECof → List Name
-  | .eq r s => collectFreeDimNames dctx dDepth r ++ collectFreeDimNames dctx dDepth s
-  | .or a b | .and a b =>
-      collectFreeCofDimNames dctx dDepth a ++ collectFreeCofDimNames dctx dDepth b
-  | .all a => collectFreeCofDimNames dctx (dDepth + 1) a
-
-/-- Collect `(freeTermNames, freeDimNames)` of an `ETm` relative to `(dctx, lctx)` at
-    binder depths `(dDepth, tDepth)`, including globals (both unqualified and those
-    auto-qualified from unqualified surface `.var` by surface import controls, where `Validate.lean`
-    still sees the unqualified surface name and blocks zeta-expansion under a shadowing binder). -/
-private def collectFreeNamesAux (dctx : List Name) (lctx : List LocalEntry)
-    (dDepth tDepth : Nat) : ETm → List Name × List Name :=
-  let merge (p q : List Name × List Name) : List Name × List Name := (p.1 ++ q.1, p.2 ++ q.2)
-  let rec go (dd td : Nat) : ETm → List Name × List Name
-    | .leaf (.gvar _ nm _) => ([nm], [])
-    | .leaf _ => ([], [])
-    | .unOp _ a => go dd td a
-    | .binOp _ a b => merge (go dd td a) (go dd td b)
-    | .lvar idx =>
-        if idx >= td then
-          match lctx[idx - td]? with
-          | some e => ([e.name], [])
-          | none => ([], [])
-        else ([], [])
-    | .loop r => ([], collectFreeDimNames dctx dd r)
-    | .squash x y r => merge (merge (go dd td x) (go dd td y)) ([], collectFreeDimNames dctx dd r)
-    | .pi _ _ A B | .sigma _ A B | .cPi _ A B | .cSigma _ A B | .lam _ A B =>
-        merge (go dd td A) (go dd (td + 1) B)
-    | .pathP _ A a0 a1 | .cPathP _ A a0 a1 =>
-        merge (go (dd + 1) td A) (merge (go dd td a0) (go dd td a1))
-    | .id A a0 a1 | .cId A a0 a1 =>
-        merge (go dd td A) (merge (go dd td a0) (go dd td a1))
-    | .idIn φ p => merge ([], collectFreeCofDimNames dctx dd φ) (go dd td p)
-    | .quot A _ _ R | .cQuot A _ _ R => merge (go dd td A) (go dd (td + 2) R)
-    | .quotEq a0 a1 rel r =>
-        merge (merge (go dd td a0) (go dd td a1))
-          (merge (go dd td rel) ([], collectFreeDimNames dctx dd r))
-    | .quotTrunc x y p q r s =>
-        merge (merge (go dd td x) (go dd td y))
-          (merge (merge (go dd td p) (go dd td q))
-            ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd s))
-    | .pushout A B C f g | .cPushout A B C f g =>
-        merge (merge (go dd td A) (go dd td B))
-          (merge (go dd td C) (merge (go dd td f) (go dd td g)))
-    | .glueP f g c r =>
-        merge (merge (go dd td f) (go dd td g))
-          (merge (go dd td c) ([], collectFreeDimNames dctx dd r))
-    | .plam _ body => go (dd + 1) td body
-    | .papp p r => merge (go dd td p) ([], collectFreeDimNames dctx dd r)
-    | .split φ t ψ u =>
-        merge (merge ([], collectFreeCofDimNames dctx dd φ) (go dd td t))
-          (merge ([], collectFreeCofDimNames dctx dd ψ) (go dd td u))
-    | .glue φ T e B | .cGlue φ T e B | .unglue φ T e B =>
-        merge ([], collectFreeCofDimNames dctx dd φ)
-          (merge (go dd td T) (merge (go dd td e) (go dd td B)))
-    | .glueTm φ T e t B a =>
-        merge ([], collectFreeCofDimNames dctx dd φ)
-          (merge (merge (go dd td T) (go dd td e))
-            (merge (go dd td t) (merge (go dd td B) (go dd td a))))
-    | .com _ A r r' φ _ t b =>
-        merge (go (dd + 1) td A)
-          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r' ++
-                      collectFreeCofDimNames dctx dd φ)
-            (merge (go (dd + 1) td t) (go dd td b)))
-    | .fhcom A r r' φ _ t b | .hcom A r r' φ _ t b =>
-        merge (go dd td A)
-          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r' ++
-                      collectFreeCofDimNames dctx dd φ)
-            (merge (go (dd + 1) td t) (go dd td b)))
-    | .coe _ A r r' b | .coeTrunc _ A r r' b =>
-        merge (go (dd + 1) td A)
-          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r') (go dd td b))
-    | .coeId _ A a0 a1 r r' b =>
-        merge (merge (go (dd + 1) td A) (merge (go (dd + 1) td a0) (go (dd + 1) td a1)))
-          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r') (go dd td b))
-    | .coeQuot _ A _ _ R r r' b =>
-        merge (merge (go (dd + 1) td A) (go (dd + 1) (td + 2) R))
-          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r') (go dd td b))
-    | .coePushout _ A B C f g r r' b =>
-        merge (merge (merge (go (dd + 1) td A) (go (dd + 1) td B))
-          (merge (go (dd + 1) td C) (merge (go (dd + 1) td f) (go (dd + 1) td g))))
-          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r') (go dd td b))
-    | .emptyRec _ C u => merge (go dd (td + 1) C) (go dd td u)
-    | .boolRec _ C u u0 u1 =>
-        merge (merge (go dd (td + 1) C) (go dd td u)) (merge (go dd td u0) (go dd td u1))
-    | .natRec _ C z _ _ s u =>
-        merge (merge (go dd (td + 1) C) (go dd td z)) (merge (go dd (td + 2) s) (go dd td u))
-    | .sumRec _ C _ u0 _ v u =>
-        merge (merge (go dd (td + 1) C) (go dd (td + 1) u0)) (merge (go dd (td + 1) v) (go dd td u))
-    | .listRec _ C z _ _ _ c xs =>
-        merge (merge (go dd (td + 1) C) (go dd td z)) (merge (go dd (td + 3) c) (go dd td xs))
-    | .s1Rec _ C b _ l sc =>
-        merge (merge (go dd (td + 1) C) (go dd td b)) (merge (go (dd + 1) td l) (go dd td sc))
-    | .truncRec _ C _ f sq sc =>
-        merge (merge (go dd (td + 1) C) (go dd (td + 1) f)) (merge (go dd td sq) (go dd td sc))
-    | .idRec _ _ C A a0 d e =>
-        merge (merge (go dd (td + 2) C) (merge (go dd td A) (go dd td a0)))
-          (merge (go dd td d) (go dd td e))
-    | .quotRec _ C _ f eq tr sc =>
-        merge (merge (go dd (td + 1) C) (go dd (td + 1) f))
-          (merge (go dd td eq) (merge (go dd td tr) (go dd td sc)))
-    | .pushoutRec _ M _ fl _ fr _ _ fg sc =>
-        merge (merge (go dd (td + 1) M) (merge (go dd (td + 1) fl) (go dd (td + 1) fr)))
-          (merge (go (dd + 1) (td + 1) fg) (go dd td sc))
-    | .emeta _ ds ts =>
-        let dNms := ds.foldl (fun acc r => acc ++ collectFreeDimNames dctx dd r) []
-        ts.foldl (fun acc x => merge acc (go dd td x)) ([], dNms)
-  go dDepth tDepth
-
-/-- True iff `.lvar target` occurs inside `t` under a term binder in `shadowT` or a
-    dimension binder in `shadowD`. While core had names, substituting a right-hand side with
-    those free names there was refused as a capture. Core has numbers now, so this only decides
-    whether such a `let` stays a redex (ADR-31, step 3). -/
-private def usesVarUnderShadow (target : Nat) (shadowT shadowD : List Name)
-    (inShadow : Bool) : ETm → Bool :=
-  let hasT (n : Name) : Bool := shadowT.any (fun s => nameEq s n)
-  let hasD (n : Name) : Bool := shadowD.any (fun s => nameEq s n)
-  let rec go (tgt : Nat) (sh : Bool) : ETm → Bool
-    | .leaf _ | .loop _ => false
-    | .lvar idx => sh && idx == tgt
-    | .unOp _ a | .idIn _ a | .papp a _ => go tgt sh a
-    | .binOp _ a b | .squash a b _ | .split _ a _ b => go tgt sh a || go tgt sh b
-    | .pi _ x A B | .sigma x A B | .cPi x A B | .cSigma x A B | .lam x A B =>
-        go tgt sh A || go (tgt + 1) (sh || hasT x) B
-    | .pathP i A a0 a1 | .cPathP i A a0 a1 =>
-        go tgt (sh || hasD i) A || go tgt sh a0 || go tgt sh a1
-    | .id A a0 a1 | .cId A a0 a1 | .quotEq A a0 a1 _ | .glueP A a0 a1 _
-    | .glue _ A a0 a1 | .cGlue _ A a0 a1 | .unglue _ A a0 a1 =>
-        go tgt sh A || go tgt sh a0 || go tgt sh a1
-    | .quot A x y R | .cQuot A x y R =>
-        go tgt sh A || go (tgt + 2) (sh || hasT x || hasT y) R
-    | .quotTrunc x y p q _ _ =>
-        go tgt sh x || go tgt sh y || go tgt sh p || go tgt sh q
-    | .pushout A B C f g | .cPushout A B C f g | .glueTm _ A B C f g =>
-        go tgt sh A || go tgt sh B || go tgt sh C || go tgt sh f || go tgt sh g
-    | .plam i body => go tgt (sh || hasD i) body
-    | .com i A _ _ _ j t b =>
-        go tgt (sh || hasD i) A || go tgt (sh || hasD j) t || go tgt sh b
-    | .fhcom A _ _ _ j t b | .hcom A _ _ _ j t b =>
-        go tgt sh A || go tgt (sh || hasD j) t || go tgt sh b
-    | .coe i A _ _ b | .coeTrunc i A _ _ b =>
-        go tgt (sh || hasD i) A || go tgt sh b
-    | .coeId i A a0 a1 _ _ b =>
-        let shI := sh || hasD i
-        go tgt shI A || go tgt shI a0 || go tgt shI a1 || go tgt sh b
-    | .coeQuot i A x y R _ _ b =>
-        let shI := sh || hasD i
-        go tgt shI A || go (tgt + 2) (shI || hasT x || hasT y) R || go tgt sh b
-    | .coePushout i A B C f g _ _ b =>
-        let shI := sh || hasD i
-        go tgt shI A || go tgt shI B || go tgt shI C || go tgt shI f || go tgt shI g || go tgt sh b
-    | .emptyRec x C u => go (tgt + 1) (sh || hasT x) C || go tgt sh u
-    | .boolRec x C u u0 u1 =>
-        go (tgt + 1) (sh || hasT x) C || go tgt sh u || go tgt sh u0 || go tgt sh u1
-    | .natRec x C z k r s u =>
-        go (tgt + 1) (sh || hasT x) C || go tgt sh z ||
-        go (tgt + 2) (sh || hasT k || hasT r) s || go tgt sh u
-    | .sumRec x C a u0 b v u =>
-        go (tgt + 1) (sh || hasT x) C || go (tgt + 1) (sh || hasT a) u0 ||
-        go (tgt + 1) (sh || hasT b) v || go tgt sh u
-    | .listRec x C z h t r c xs =>
-        go (tgt + 1) (sh || hasT x) C || go tgt sh z ||
-        go (tgt + 3) (sh || hasT h || hasT t || hasT r) c || go tgt sh xs
-    | .s1Rec x C b i l sc =>
-        go (tgt + 1) (sh || hasT x) C || go tgt sh b || go tgt (sh || hasD i) l || go tgt sh sc
-    | .truncRec x C a f sq sc =>
-        go (tgt + 1) (sh || hasT x) C || go (tgt + 1) (sh || hasT a) f ||
-        go tgt sh sq || go tgt sh sc
-    | .idRec y p C A a0 d e =>
-        go (tgt + 2) (sh || hasT y || hasT p) C || go tgt sh A || go tgt sh a0 ||
-        go tgt sh d || go tgt sh e
-    | .quotRec x C a f eq tr sc =>
-        go (tgt + 1) (sh || hasT x) C || go (tgt + 1) (sh || hasT a) f ||
-        go tgt sh eq || go tgt sh tr || go tgt sh sc
-    | .pushoutRec x M a fl b fr c i fg sc =>
-        go (tgt + 1) (sh || hasT x) M || go (tgt + 1) (sh || hasT a) fl ||
-        go (tgt + 1) (sh || hasT b) fr || go (tgt + 1) (sh || hasT c || hasD i) fg || go tgt sh sc
-    | .emeta _ _ ts => ts.any (go tgt sh)
-  go target inShadow
-
 /-- True iff `t` is an unsolved type metavariable (`?m` or `El ?m`) waiting to be refined by a constructor. -/
 def isUnsolvedTypeMeta : ETm → Bool
   | .emeta _ _ _ => true
@@ -615,10 +424,15 @@ def ElabEnv.whnf (env : ElabEnv) (st : ElabState) (lctx : List LocalEntry) (t : 
   (eWhnf env.fuel env.globals env.mod env.impMods st lctx t).toExcept env.mod env.decl env.span
 
 def ElabEnv.unify (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
-    (st : ElabState) (a b : ETm) : Except SurfaceElabErr ElabState :=
-  describeMetaIn st false <|
-    Feijoa.Frontend.Surface.unify env.fuel env.mod env.decl env.span env.levelParams
-      env.globals env.mod env.impMods d Φ lctx st a b
+    (st : ElabState) (a b : ETm) (subject : EqSubject := .expr) : Except SurfaceElabErr ElabState :=
+  match st.places? with
+  | none =>
+      Feijoa.Frontend.Surface.unify env.fuel env.mod env.decl env.span env.levelParams
+        env.globals env.mod env.impMods d Φ lctx st a b
+  | some _ =>
+      describeMetaIn st false <|
+        Feijoa.Frontend.Surface.unify env.fuel env.mod env.decl env.span env.levelParams
+          env.globals env.mod env.impMods d Φ lctx (st.relyOn env.span d Φ lctx a b subject) a b
 
 def ElabEnv.zonk (env : ElabEnv) (st : ElabState) (t : ETm) : Except SurfaceElabErr ETm :=
   (Feijoa.Frontend.Surface.zonk env.fuel st t).toExcept env.mod env.decl env.span
@@ -656,7 +470,7 @@ def insertImplicits (fuel : Nat) (env : ElabEnv)
         | fuel + 1 =>
             let (st1, m) := freshMeta st d Φ lctx.length (some A)
             let st1 := if st1.places?.isSome then
-              st1.nameMeta st.nextId x (headName? lctx f) (lctx.map (·.name)) else st1
+              (st1.nameMeta st.nextId x (headName? lctx f) lctx).relyOnFound x (headName? lctx f) d Φ lctx m A else st1
             insertImplicits fuel env d Φ lctx st1 (.binOp .app f m) (B.tsubst1 0 m) none stopAtInst
     | .pi .inst x A B =>
         if stopAtInst then .ok (st, f, ty)
@@ -666,7 +480,7 @@ def insertImplicits (fuel : Nat) (env : ElabEnv)
           | fuel + 1 =>
               let (st1, m) := freshMeta st d Φ lctx.length (some A)
               let st1 := if st1.places?.isSome then
-                st1.nameMeta st.nextId x (headName? lctx f) (lctx.map (·.name)) else st1
+                (st1.nameMeta st.nextId x (headName? lctx f) lctx).relyOnFound x (headName? lctx f) d Φ lctx m A else st1
               let slot : InstSlot := { metaId := st.nextId, d := d, Φ := Φ, lctx := lctx }
               let st2 := { st1 with instSlots := slot :: st1.instSlots }
               insertImplicits fuel env d Φ lctx st2 (.binOp .app f m) (B.tsubst1 0 m) none
@@ -740,7 +554,11 @@ def propagateAppExpected (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List
                 -- `?x := add (fst (snd p, fst p)) …` from `ZRel (snd p, fst p) …` (`zNeg` in
                 -- `examples/surface/Quotient.fj`). Such a propagation is dropped too.
                 match env.zonk st1 res, env.zonk st1 expZ with
-                | .ok r, .ok e => if r.hasCheckRedex || e.hasCheckRedex then st else st1
+                | .ok r, .ok e =>
+                    if r.hasCheckRedex || e.hasCheckRedex then st
+                    -- The equations of a hint need not hold, so an error message can't rely on them.
+                    else { st1 with places? := st1.places?.map fun p =>
+                      { p with eqs := (st.places?.map (·.eqs)).getD [] } }
                 | _, _ => st
 
 def freshIhName (depth : Nat) : Name :=
@@ -834,6 +652,7 @@ def finishElab (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntr
           match ELvl.strictDiff? j l with
           | some k => .ok (st, applyLifts k tm, exp)
           | none => do
+              let st := st.relyOn env.span d Φ lctx ty exp
               let st1 ← (unifyLvl env.fuel env.levelParams st j l).toExcept env.mod env.decl env.span
               .ok (st1, tm, exp)
       | _, _ => do
@@ -981,9 +800,37 @@ def elabMethodHead? (env : ElabEnv) (lctx : List LocalEntry) (st : ElabState) (f
         | structs => .error (.ambiguousMethod env.mod env.decl env.span f structs)
     | _ => .ok none
 
+/-- Whether a use of `.lvar i` in `t` can run more than once each time that `t` runs: it is in the body of a
+    function, or in the step of a recursion over `Nat` or `List`. The body of a `let` that stayed a
+    β-redex runs once. The answer does not matter for uses that `scanVarUsage` calls dependent, because the
+    `let` is expanded for them anyway: those in types, path abstractions and cells, in the first part of a
+    pair, and in the branches of `s1Rec`, `quotRec` and `pushoutRec`, among others. So some of them are not
+    looked for. Nor are uses in the proofs that `truncRec` and `quotRec` carry, which do not run. -/
+def ETm.runsAgain (i : Nat) : ETm → Bool
+  | .binOp .app (.binOp .ann (.lam _ _ b) _) v => b.runsAgain (i + 1) || v.runsAgain i
+  | .binOp _ a b => a.runsAgain i || b.runsAgain i
+  | .unOp _ a => a.runsAgain i
+  | .lam _ _ b => b.countVar (i + 1) != 0
+  | .natRec _ _ z _ _ s n => z.runsAgain i || s.countVar (i + 2) != 0 || n.runsAgain i
+  | .listRec _ _ z _ _ _ s xs => z.runsAgain i || s.countVar (i + 3) != 0 || xs.runsAgain i
+  | .boolRec _ _ u a b => u.runsAgain i || a.runsAgain i || b.runsAgain i
+  | .sumRec _ _ _ a _ b u => a.runsAgain (i + 1) || b.runsAgain (i + 1) || u.runsAgain i
+  | .truncRec _ _ _ f _ u => f.runsAgain (i + 1) || u.runsAgain i
+  | .emptyRec _ _ u | .s1Rec _ _ _ _ _ u | .quotRec _ _ _ _ _ _ u
+  | .pushoutRec _ _ _ _ _ _ _ _ _ u | .idRec _ _ _ _ _ u _ => u.runsAgain i
+  | _ => false
+
+/-- A value that takes no steps to compute: a variable, a constant of the language, or a function. -/
+def ETm.isWorkFree : ETm → Bool
+  | .binOp .ann a _ => a.isWorkFree
+  | .leaf (.gvar ..) => false
+  | .lvar _ | .leaf _ | .lam .. => true
+  | _ => false
+
 /-- The tail of `.letIn` once the value and the body are elaborated (issues #97, #98, #100): zonk,
     then either keep the binding as a β-redex, sharing the value, or substitute the zonked value
-    into the zonked body. Returns the term and its type. `st1` is the state before the body was
+    into the zonked body. Substituting is for a dependent use, and for a single use that runs at most
+    once or costs nothing (issue #593). Returns the term and its type. `st1` is the state before the body was
     elaborated and `st2` the state after; `annotated` is whether the `let` had a type annotation. -/
 def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : List LocalEntry)
     (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
@@ -991,8 +838,9 @@ def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : Li
   -- Zonk before inspecting or substituting, into the body and into its type alike (issues #97, #98).
   -- Every metavariable allocated under this binder has it in its spine; zonking first removes solved
   -- metavariable spines so `scanVarUsage` judges actual uses of `x` in the elaborated term rather
-  -- than raw metavariable allocation (`st1` is kept in the signature for pinned #100 compatibility).
-  let _ := st1
+  -- than raw metavariable allocation (`st1` and `dctx` stay in the signature because pinned theorems (#100)
+  -- name them).
+  let _ := (st1, dctx)
   let zk (t : ETm) : ETm := match zonk fuel st2 t with | .ok z => z | .outOfFuel => t
   let AZ := zk A'
   let eValZ := zk eVal'
@@ -1006,13 +854,7 @@ def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : Li
   let canBeta :=
     !AZ.hasAnyMeta && !bodyTyZ.hasAnyMeta &&
     usesInTy == 0 && !uBody.depUse && synthTyClean
-  let wouldShadow :=
-    if uses == 1 && canBeta then
-      let (valFreeT, valFreeD) := collectFreeNamesAux dctx lctx 0 0 eValZ
-      if valFreeT.isEmpty && valFreeD.isEmpty then false
-      else usesVarUnderShadow 0 valFreeT valFreeD false bodyZ
-    else false
-  if (uses >= 2 || uses == 0 || wouldShadow) && canBeta then
+  if (uses != 1 || (bodyZ.runsAgain 0 && !eValZ.isWorkFree)) && canBeta then
     let piNm := pickFreshGenName freshMotiveName lctx globals [decl]
     (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal', retTy)
   else
@@ -1029,15 +871,15 @@ def unusedLetRedex (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x 
   (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal',
     expected?.getD (bodyTy.tsubst1 0 eVal'))
 
-/-- The state for elaborating an expression marked with the position `sp`. -/
-def ElabState.enterMark (st : ElabState) (sp : Span) : ElabState :=
-  { st with places? := some { st.places?.getD { cur := sp } with cur := sp } }
+/-- The state for elaborating an expression marked with the position `sp`, under the dimensions `dctx`. -/
+def ElabState.enterMark (st : ElabState) (sp : Span) (dctx : List Name) : ElabState :=
+  { st with places? := some { st.places?.getD { cur := sp } with cur := sp, dctx } }
 
 /-- The state after a marked expression, back at the position that `before` had. -/
 def ElabState.leaveMark (st before : ElabState) : ElabState :=
   match before.places? with
   | none => st
-  | some b => { st with places? := st.places?.map fun p => { p with cur := b.cur } }
+  | some b => { st with places? := st.places?.map fun p => { p with cur := b.cur, dctx := b.dctx } }
 
 mutual
   /-- Elaborate a `SurfaceExpr` in type position, automatically inserting `El` whenever a
@@ -1051,7 +893,7 @@ mutual
         match e with
         -- A position mark, in a located copy only: errors inside `e'` are at `sp`.
         | .unOp (.at sp) e' => do
-            let (st1, A) ← elabSurfaceType fuel { env with span := sp } dctx Φ lctx (st.enterMark sp) e'
+            let (st1, A) ← elabSurfaceType fuel { env with span := sp } dctx Φ lctx (st.enterMark sp dctx) e'
             .ok (st1.leaveMark st, A)
         | .leaf .empty => .ok (st, .leaf .empty)
         | .leaf .unit => .ok (st, .leaf .unit)
@@ -1137,7 +979,7 @@ mutual
             .ok (st3, .glue φ' T' e'' B')
         | .hole none =>
             let (st1, m) := freshMeta st dctx.length Φ lctx.length
-            .ok (st1.nameHole st.nextId lctx, m)
+            .ok (st1.nameMeta st.nextId ['_'] none lctx, m)
         | .hole (some h) =>
             if st.allowHoles then
               let (st1, m) := freshMeta st dctx.length Φ lctx.length none
@@ -1176,7 +1018,7 @@ mutual
         -- A position mark, in a located copy only: errors inside `e'` are at `sp`.
         | .unOp (.at sp) e' => do
             let (st1, tm, ty) ←
-              elabSurfaceTerm fuel { env0 with span := sp } dctx Φ lctx (st.enterMark sp) e' expected?
+              elabSurfaceTerm fuel { env0 with span := sp } dctx Φ lctx (st.enterMark sp dctx) e' expected?
             .ok (st1.leaveMark st, tm, ty)
         | _ =>
         env.shapeRetry lctx st expected? (fun st1 => elabSurfaceTerm fuel env0 dctx Φ lctx st1 e expected?) <|
@@ -1204,7 +1046,7 @@ mutual
               | none => freshMeta st dctx.length Φ lctx.length none
             let id := st1.nextId
             let (st2, m) := freshMeta st1 dctx.length Φ lctx.length (some targetTy)
-            let st2 := st2.nameHole st.nextId lctx
+            let st2 := (st2.nameMeta st.nextId ['_'] none lctx).relyOnFound ['_'] none dctx.length Φ lctx m targetTy
             if st.allowHoles then
               let g : OpenGoal :=
                 { metaId := id, mod := env.mod, decl := env.decl, span := env.span,
@@ -1817,7 +1659,7 @@ mutual
                       match A? with
                       | some A => do
                           let (stA, A') ← elabSurfaceType fuel env dctx Φ lctx st A
-                          let stU ← env.unify dctx.length Φ lctx stA A' expA
+                          let stU ← env.unify dctx.length Φ lctx stA A' expA (.binder x)
                           .ok (stU, A')
                       | none => .ok (st, expA)
                     let (st2, b', _) ←
@@ -1952,9 +1794,12 @@ mutual
             | some exp => do
                 let (st, expW) ← whnfNeed st exp
                 match expW with
-                | .pathP _ A _ _ => do
+                | .pathP _ A a0 a1 => do
                     let (st1, b', _) ←
                       elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st body (some A)
+                    -- Only the kernel compares the ends.
+                    let sp := match body with | .unOp (.at sp) _ => sp | _ => env.span
+                    let st1 := st1.relyOnEnds sp dctx.length Φ lctx b' a0 a1
                     .ok (st1, .plam i b', exp)
                 | _ =>
                     if isUnsolvedTypeMeta expW then do
@@ -2358,8 +2203,8 @@ mutual
                     | .ok chain => do
                         let (st2, tmOut, tyOut) ← applyStructProjChain env dctx.length Φ lctx chain st1 e' eTyFolded
                         fin st2 tmOut tyOut
-        -- Dual `let` lowering: annotated sharing/capture-avoiding beta-redex (non-dep &
-        -- used 0, >= 2, or under a binder shadowing a free name of the RHS) vs. zeta-expansion
+        -- Dual `let` lowering: annotated sharing beta-redex (non-dep, and used 0 or >= 2 times or
+        -- where it can run again) vs. zeta-expansion
         | .letIn x ty? eVal body => do
             let (st1, eVal', A') ←
               match ty? with
@@ -2564,14 +2409,13 @@ Nothing here is trusted: the validator admits a fill only through `Numbered.Inst
 def instSearchDepth : Nat := 8
 
 /-- A candidate: a term in the slot's context, its type, the structure heading it, the indices of
-    the hypotheses it is built from, and its depth: how many projections and instance applications
+    and its depth: how many projections and instance applications
     it applies. Only a hypothesis itself has depth 0. -/
 structure InstCand where
   tm : ETm
   ty : ETm
   sMod : ModName
   sName : Name
-  roots : List Nat
   depth : Nat
 
 /-- The name `ishprop_<lower-cased S>` of the proof that structure `S` is a proposition, as
@@ -2631,7 +2475,7 @@ private def instParentCands (env : ElabEnv) (slot : InstSlot) :
                     [(c.sMod, structProjName c.sName f)] st c.tm c.ty with
                 | .ok (st1, tm1, ty1) =>
                     match findFoldedStructHead env slot.lctx st1 ty1 with
-                    | .ok (some (m1, n1, _)) => (st1, acc ++ [{ tm := tm1, ty := ty1, sMod := m1, sName := n1, roots := c.roots, depth := c.depth + 1 }])
+                    | .ok (some (m1, n1, _)) => (st1, acc ++ [{ tm := tm1, ty := ty1, sMod := m1, sName := n1, depth := c.depth + 1 }])
                     | _ => (st, acc)
                 | .error _ => (st, acc)) (st, acc)
           | _, _ => (st, acc)
@@ -2645,9 +2489,7 @@ private def instParentCands (env : ElabEnv) (slot : InstSlot) :
 /-- Tier 1 for a slot, shortest projection path first: the hypotheses of the slot's context whose
     type is a structure, then their parent projections. A `let` and the recursion hypothesis of a
     `match` step (`LocalEntry.recHyp`, a binder the source never wrote) are not hypotheses. A
-    hypothesis that a later binder of the same name shadows is one: which candidates there are
-    does not depend on names, and a fill whose root is shadowed is a name capture
-    (`instRootShadowed`). -/
+    hypothesis that a later binder of the same name hides is one: names decide nothing here. -/
 private def instTier1 (env : ElabEnv) (slot : InstSlot) (st : ElabState) :
     ElabState × List InstCand :=
   let rec hyps : Nat → List LocalEntry → List InstCand
@@ -2657,27 +2499,13 @@ private def instTier1 (env : ElabEnv) (slot : InstSlot) (st : ElabState) :
           if le.val?.isNone && !le.recHyp then
             let ty := le.ty.tshift 0 (idx + 1)
             match findFoldedStructHead env slot.lctx st ty with
-            | .ok (some (m, n, _)) => [{ tm := .lvar idx, ty := ty, sMod := m, sName := n, roots := [idx], depth := 0 }]
+            | .ok (some (m, n, _)) => [{ tm := .lvar idx, ty := ty, sMod := m, sName := n, depth := 0 }]
             | _ => []
           else []
         here ++ hyps (idx + 1) rest
-  let roots := hyps 0 slot.lctx
-  let (st1, parents) := instParentCands env slot instSearchDepth st roots
-  (st1, roots ++ parents)
-
-/-- The name of the slot's local `root` when a later binder of the same name shadows it, so that the
-    author could not write a fill rooted there (`NAME_CAPTURE`). -/
-private def instRootShadowed (slot : InstSlot) (root : Nat) : Option Name :=
-  match slot.lctx[root]? with
-  | some le =>
-      match lookupLocalIdx le.name slot.lctx with
-      | some (j, _) => if j == root then none else some le.name
-      | none => some le.name
-  | none => none
-
-/-- The first of `roots` that `instRootShadowed` reports. -/
-private def instRootsShadowed (slot : InstSlot) (roots : List Nat) : Option Name :=
-  roots.findSome? (instRootShadowed slot)
+  let own := hyps 0 slot.lctx
+  let (st1, parents) := instParentCands env slot instSearchDepth st own
+  (st1, own ++ parents)
 
 /-- Fuel for walking a declared instance's binder telescope. -/
 def instBinderFuel : Nat := 64
@@ -2685,22 +2513,22 @@ def instBinderFuel : Nat := 64
 /-- The declared instance `f : ty` applied for a slot: a fresh metavariable at each implicit
     binder, and at each instance binder each tier-1 candidate of `t1` whose type unifies with the
     binder's without postponing a constraint, one level deep. Each result is the state, the term,
-    its type, the hypotheses it is built from, and the greatest depth among its premises. An
+    its type, and the greatest depth among its premises. An
     explicit binder ends the walk with no result: `instance def` admits none
     (`instanceDeclShape`), and the validator's `Numbered.instOk` neither. -/
 private def instApplyPremises (env : ElabEnv) (slot : InstSlot) (t1 : List InstCand) :
-    Nat → ElabState → ETm → ETm → List Nat → Nat → List (ElabState × ETm × ETm × List Nat × Nat)
-  | 0, _, _, _, _, _ => []
-  | fuel + 1, st, f, ty, roots, depth =>
+    Nat → ElabState → ETm → ETm → Nat → List (ElabState × ETm × ETm × Nat)
+  | 0, _, _, _, _ => []
+  | fuel + 1, st, f, ty, depth =>
     -- The class is reached before `whnf` would unfold it: a one-field structure is its field's
     -- type, which may be a `Pi`.
     match findFoldedStructHead env slot.lctx st ty with
-    | .ok (some _) => [(st, f, ty, roots, depth)]
+    | .ok (some _) => [(st, f, ty, depth)]
     | _ =>
       match env.whnf st slot.lctx ty with
       | .ok (.pi .implicit _ A B) =>
           let (st1, m) := freshMeta st slot.d slot.Φ slot.lctx.length (some A)
-          instApplyPremises env slot t1 fuel st1 (.binOp .app f m) (B.tsubst1 0 m) roots depth
+          instApplyPremises env slot t1 fuel st1 (.binOp .app f m) (B.tsubst1 0 m) depth
       | .ok (.pi .inst _ A B) =>
           -- Only a candidate of the premise's class is tried, as the spike's search did.
           let head? := match findFoldedStructHead env slot.lctx st A with
@@ -2716,11 +2544,11 @@ private def instApplyPremises (env : ElabEnv) (slot : InstSlot) (t1 : List InstC
             | .ok st1 =>
                 if st1.postponed.length == st.postponed.length then
                   instApplyPremises env slot t1 fuel st1 (.binOp .app f c.tm) (B.tsubst1 0 c.tm)
-                    (roots ++ c.roots) (max depth c.depth) ++ acc
+                    (max depth c.depth) ++ acc
                 else acc
             | .error _ => acc) []
       | .ok (.pi .explicit _ _ _) | .error _ => []
-      | .ok _ => [(st, f, ty, roots, depth)]
+      | .ok _ => [(st, f, ty, depth)]
 
 /-- Whether the binder modes contain an instance binder (a premise). -/
 private def hasInstMode : List BinderMode → Bool
@@ -2741,25 +2569,23 @@ private def instTierDeclared (env : ElabEnv) (slot : InstSlot) (t1 : List InstCa
       let (st1, ls) := freshLvlMetas st g.levelParams.length
       let ty0 := g.ty.lsubst (g.levelParams.zip ls)
       let fn0 := ETm.leaf (.gvar (some g.mod) g.name ls)
-      let applied := instApplyPremises env slot t1 instBinderFuel st1 fn0 ty0 [] 0
-      let cands := applied.foldr (fun (st2, tm, ty, roots, depth) acc2 =>
+      let applied := instApplyPremises env slot t1 instBinderFuel st1 fn0 ty0 0
+      let cands := applied.foldr (fun (st2, tm, ty, depth) acc2 =>
         match findFoldedStructHead env slot.lctx st2 ty with
         | .ok (some (m, n, _)) =>
             let base : InstCand :=
-              { tm := tm, ty := ty, sMod := m, sName := n, roots := roots, depth := depth + 1 }
+              { tm := tm, ty := ty, sMod := m, sName := n, depth := depth + 1 }
             let (st3, parents) := instParentCands env slot instSearchDepth st2 [base]
             (base, st3) :: parents.map (·, st3) ++ acc2
         | _ => acc2) []
       cands ++ acc
     else acc) []
 
-/-- What one attempt at a slot found. `captured x`: the fill chosen is rooted at the hypothesis
-    `x`, which a later binder of the same name shadows. -/
+/-- What one attempt at a slot found. -/
 inductive InstAttempt where
   | filled (st : ElabState)
   | none
   | ambiguous (cands : List InstCand)
-  | captured (x : Name)
 
 /-- The class heading a slot's goal: the structure `findFoldedStructHead` finds, or `none` when
     the goal is headed by no structure. -/
@@ -2804,16 +2630,12 @@ private def tryFillInstSlot (env : ElabEnv) (st : ElabState) (slot : InstSlot) (
         | [] => instMatches env slot goal cls? (instTierDeclared env slot cands true stC)
         | found2 => found2
     | _ => found1
-  -- Renaming an unrelated binder onto a hypothesis's name must change no verdict but to a name
-  -- capture (`tests/alpha_invariance.py`): shadowed hypotheses are candidates like the others,
-  -- and choosing one is a capture.
+  -- A hypothesis that a later binder of the same name hides is a candidate like the others: core has
+  -- numbers, so renaming a binder changes no verdict (`tests/alpha_invariance.py`).
   let commit (c : InstCand) (st1 : ElabState) : InstAttempt :=
-    match instRootsShadowed slot c.roots with
-    | some x => .captured x
-    | none =>
-        match zonk env.fuel st1 c.tm with
-        | .ok tm => .filled (solveMetaEntry st1 slot.metaId tm)
-        | .outOfFuel => .none
+    match zonk env.fuel st1 c.tm with
+    | .ok tm => .filled (solveMetaEntry st1 slot.metaId tm)
+    | .outOfFuel => .none
   match found with
   | [] => .none
   | [(c, st1)] => commit c st1
@@ -2873,7 +2695,7 @@ private def instArgsOkE (chk : ETm → Option Bool) : List BinderMode → List E
   | _, _ => false
 
 /-- Whether a slot's fill `t` has the shape `Numbered.InstFill` admits, mirrored on the elaborated term:
-    `some used` when it is a hypothesis no binder shadows, a declared projection of such a fill,
+    `some used` when it is a hypothesis, a declared projection of such a fill,
     or a declared instance applied to such fills at its instance binders, with `used` telling
     whether a declared instance occurs in it; `none` otherwise. -/
 private def instFillShapeE (env : ElabEnv) (slot : InstSlot) : Nat → ETm → Option Bool
@@ -2883,8 +2705,7 @@ private def instFillShapeE (env : ElabEnv) (slot : InstSlot) : Nat → ETm → O
       | .lvar i =>
           match slot.lctx[i]? with
           | some le =>
-              if le.val?.isNone && !le.recHyp && (instRootShadowed slot i).isNone then some false
-              else none
+              if le.val?.isNone && !le.recHyp then some false else none
           | none => none
       | _ =>
           let metaEnv := globalsToMetaEnv env.globals
@@ -2912,29 +2733,23 @@ private def instFillShapeE (env : ElabEnv) (slot : InstSlot) : Nat → ETm → O
               else none
           | _ => none
 
-/-- What a slot that unification solved holds: `none` when it is a tier-1 fill of a hypothesis no
-    binder shadows, `some (some x)` when it is one of the shadowed hypothesis `x`, and
-    `some none` when it is no candidate's path. -/
+/-- Whether a slot that unification solved holds something that is no candidate's path, and is not
+    built with a declared instance either. -/
 private def solvedInstSlotFault (env : ElabEnv) (filled : List Nat) (st : ElabState)
-    (slot : InstSlot) : Option (Option Name) :=
-  if filled.contains slot.metaId then none
+    (slot : InstSlot) : Bool :=
+  if filled.contains slot.metaId then false
   else
     match lookupMeta st slot.metaId with
     | some { sol := some t, .. } =>
         let tZ := match zonk env.fuel st t with | .ok z => z | .outOfFuel => t
         -- A fill built with a declared instance (tiers 2 and 3) is checked by its shape.
-        if instFillShapeE env slot env.fuel tZ == some true then none else
+        if instFillShapeE env slot env.fuel tZ == some true then false else
         match instFillPath env.fuel tZ with
-        | none => some none
+        | none => true
         | some path =>
             let (_, cands) := instTier1 env slot st
-            match cands.find? fun c => (instFillPath env.fuel c.tm).any (instPathEq path ·) with
-            | some c =>
-                match instRootsShadowed slot c.roots with
-                | some x => some (some x)
-                | none => none
-            | none => some none
-    | _ => none
+            !cands.any fun c => (instFillPath env.fuel c.tm).any (instPathEq path ·)
+    | _ => false
 
 /-- Where to report an error about an instance slot: at the term it was inserted for when a
     located copy is being elaborated (`locateElabErr`), and otherwise at the declaration. -/
@@ -2942,16 +2757,12 @@ private def slotSpan (env : ElabEnv) (st : ElabState) (slot : InstSlot) : Span :
   ((st.places?.bind fun p => p.metas.find? (·.1 == slot.metaId)).map (·.2.span)).getD env.span
 
 /-- A slot that unification solved, not the search, must still hold a tier-1 fill, a candidate's
-    path, or the validator rejects the body (`Numbered.InstFill`): report the first that does not, as a
-    name capture when its root is a shadowed hypothesis. -/
+    path, or the validator rejects the body (`Numbered.InstFill`): report the first that does not. -/
 private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabState) :
     Except SurfaceElabErr ElabState :=
-  let bad? := st.instSlots.reverse.findSome? fun slot =>
-    (solvedInstSlotFault env filled st slot).map (slot, ·)
-  match bad? with
+  match st.instSlots.reverse.find? (solvedInstSlotFault env filled st) with
   | none => .ok st
-  | some (slot, some x) => .error (.nameCapture env.mod env.decl (slotSpan env st slot) x)
-  | some (slot, none) =>
+  | some slot =>
       let dNames := List.replicate slot.d ['i']
       let tNames := slot.lctx.map (·.name)
       let zk (t : ETm) : ETm := match zonk env.fuel st t with | .ok z => z | .outOfFuel => t
@@ -2972,8 +2783,7 @@ private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabS
     solution must satisfy anyway. A fill of a hypothesis is typed as the tier-1 candidate with its
     path (#400); a fill built with a declared instance (tiers 2 and 3, the shape
     `instFillShapeE` admits) by `inferETmType?`, which reads its head's declared type (#404). A
-    slot whose solution is neither yet, or one rooted at a shadowed hypothesis, is left to
-    `checkSolvedInstSlots`. -/
+    slot whose solution is neither yet is left to `checkSolvedInstSlots`. -/
 private def typeSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabState) :
     Except SurfaceElabErr (List Nat × ElabState) :=
   st.instSlots.reverse.foldlM (fun (filled, st) slot =>
@@ -2994,17 +2804,14 @@ private def typeSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabSt
           | some path =>
               let (stC, cands) := instTier1 env slot st
               match cands.find? fun c => (instFillPath env.fuel c.tm).any (instPathEq path ·) with
-              | some c =>
-                  match instRootsShadowed slot c.roots with
-                  | some _ => .ok (filled, st)
-                  | none => do
-                      let st1 ← env.unify slot.d slot.Φ slot.lctx stC A c.ty
-                      .ok (slot.metaId :: filled, st1)
+              | some c => do
+                  let st1 ← env.unify slot.d slot.Φ slot.lctx stC A c.ty
+                  .ok (slot.metaId :: filled, st1)
               | none => .ok (filled, st)
       | _ => .ok (filled, st)) (filled, st)
 
 /-- Fill every open instance slot of `st` (ADR-19 tier 1), in rounds until a round fills none,
-    then report the first slot left open by a name capture, or else the first slot left open. `drain` settles postponed constraints after a round.
+    then report the first slot left open. `drain` settles postponed constraints after a round.
     `filled` lists the slots the search filled and those `typeSolvedInstSlots` typed; every other
     slot that ends up solved was solved by unification and is checked to hold a tier-1 fill
     (`checkSolvedInstSlots`). -/
@@ -3035,24 +2842,16 @@ def resolveInstSlotsAux (env : ElabEnv) (drain : ElabState → Except SurfaceEla
             | _ =>
                 match tryFillInstSlot env st slot (goalOf st slot) with
                 | .filled st' => (st', slot.metaId :: filled, fail?)
-                | .none => (st, filled, fail?.orElse fun _ => some (slot, Sum.inl ([] : List InstCand)))
-                | .ambiguous cs => (st, filled, fail?.orElse fun _ => some (slot, Sum.inl cs))
-                -- A captured slot is reported before an earlier missing or ambiguous one, which
-                -- may fail only because this slot was not filled: renaming an unused binder onto
-                -- a hypothesis's name must change no verdict but to a name capture.
-                | .captured x =>
-                    match fail? with
-                    | some (_, .inr _) => (st, filled, fail?)
-                    | _ => (st, filled, some (slot, Sum.inr x)))
-            (st, filled, (none : Option (InstSlot × Sum (List InstCand) Name)))
+                | .none => (st, filled, fail?.orElse fun _ => some (slot, []))
+                | .ambiguous cs => (st, filled, fail?.orElse fun _ => some (slot, cs)))
+            (st, filled, (none : Option (InstSlot × List InstCand)))
         if filled1.length != filled.length then
           let st2 ← drain st1
           resolveInstSlotsAux env drain rounds filled1 st2
         else
           match firstFail? with
           | none => checkSolvedInstSlots env filled1 st1
-          | some (slot, .inr x) => .error (.nameCapture env.mod env.decl (slotSpan env st1 slot) x)
-          | some (slot, .inl cs) =>
+          | some (slot, cs) =>
               let dNames := List.replicate slot.d ['i']
               let tNames := slot.lctx.map (·.name)
               let goalS := some (etmToCoreExprDisplay st1 dNames tNames (goalOf st1 slot))
@@ -3475,7 +3274,6 @@ def SurfaceElabErr.mapSpan (f : Span → Span) : SurfaceElabErr → SurfaceElabE
   | .levelArityMismatch a0 a1 sp a3 a4 a5 => .levelArityMismatch a0 a1 (f sp) a3 a4 a5
   | .metaScopeEscape a0 a1 sp a3 => .metaScopeEscape a0 a1 (f sp) a3
   | .metaFaceEscape a0 a1 sp a3 => .metaFaceEscape a0 a1 (f sp) a3
-  | .nameCapture a0 a1 sp a3 => .nameCapture a0 a1 (f sp) a3
   | .tacticInTransparentDef a0 a1 sp => .tacticInTransparentDef a0 a1 (f sp)
   | .unknownName a0 a1 sp a3 => .unknownName a0 a1 (f sp) a3
   | .unknownQualName a0 a1 sp a3 a4 => .unknownQualName a0 a1 (f sp) a3 a4
@@ -3633,7 +3431,7 @@ def elabSurfaceModules (fuel : Nat) (mods : List SurfaceModule) : Except Surface
 /-- Qualify newly added `GlobalInfo` entries reconstructed from a cached core hint module in
     declaration order so downstream modules can unfold transitive aliases even when cached
     upstream modules used unqualified names (`Issue #50`). -/
-private def qualifyHintEntries (curMod : ModName) (impMods : List ModName)
+def qualifyHintEntries (curMod : ModName) (impMods : List ModName)
     (baseGlobals : List GlobalInfo) (newEntriesRev : List GlobalInfo) : List GlobalInfo :=
   newEntriesRev.reverse.foldl
     (fun acc gi =>

@@ -8,13 +8,13 @@
 | --- | --- |
 | Small, and cheap to undo | Whoever does the work decides, and records it in a line |
 | A design in the [table of changes that need a document](design-document-guidelines.md#which-changes-need-one) | A [design document](design-document-guidelines.md#from-the-proposal-to-the-decision) and the usual reviews |
-| What Feijoa is for, a further axiom of Lean, or relaxing an [invariant](design/specification.md#invariants) | A design document and the usual reviews, which also ask [what these three need](statement-review-guidelines.md#design-decisions) |
+| What Feijoa is for, a further axiom of Lean, or relaxing an [invariant](design/specification.md#invariants) | A design document and the usual reviews. For an axiom or an invariant the document has to [show more](statement-review-guidelines.md#design-decisions) |
 | A theorem or a sentence of the specification would promise less | A separate agent applies [the test for a weakening](statement-review-guidelines.md#theorems-about-feijoa-itself) |
 | Something on [the sponsor's list](#what-the-sponsor-decides) | The sponsor |
 
 **A recorded decision stands while its reasons hold,** whoever made it. If a reason has failed, or new evidence outweighs it, propose a change and say which. A decision without a recorded reason stands until somebody gives a reason to change it.
 
-**Everybody can object,** before a merge or after it. An objection counts by its reasons. If it shows something that the decision missed, revert the change while little rests on it, and settle the question again.
+**Everybody can object,** before a merge or after it. A comment on the pull request [reports each merge](../AGENTS.md#changed-statements) that weakens a promise or changes what is trusted, and the sponsor gets the same message. An objection counts by its reasons. If it shows something that the decision missed, revert the change while little rests on it, and settle the question again.
 
 ## The sponsor
 

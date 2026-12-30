@@ -81,9 +81,9 @@ People decide whether to trust a result by reading its statement in the source. 
 ### Where the present system falls short
 
 - **Faithful (2).** When a source reads a field of a record, the matcher can accept a field of the same name from a different record type with the same layout, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154)). The matcher also does not always fix how many omitted arguments a name stands for ([#235](https://github.com/d2b4/feijoa/issues/235)). Open question 3 covers a third gap.
-- **Expansion is hygienic (7).** Feijoa refuses a few recursive definitions, and a few uses of an instance argument, because a bound variable reuses a name. This meets the MUST, because no meaning changes, but falls short of the SHOULD ([what is left](elaborator.md#binder-hygiene-defects-d4d5)).
+- **Expansion is hygienic (7).** Feijoa refuses a few recursive definitions because a bound variable reuses a name. This meets the MUST, because no meaning changes, but falls short of the SHOULD ([what is left](elaborator.md#binder-hygiene-defects-d4d5)).
 - **Programs agree with definitions (8).** The proof reaches as far as an intermediate program, which Feijoa can run itself. Anyone who runs a standalone native program must also trust the printer, the compiler and the operating system ([extraction](extraction.md)).
-- **Informative errors (11).** Some kernel errors about generated terms do not say which part of the term failed. An error from the elaborator says where it is ([how](elaborator.md#where-an-error-is)).
+- **Informative errors (11).** Some kernel errors about generated terms do not say which part of the term failed. An error from the elaborator says where it is. For most errors from the kernel about two types that differ, so do `feijoa check`, `feijoa extract` and the language server; `feijoa check-module` names only the declaration ([how, and the exceptions](elaborator.md#where-an-error-is)).
 
 ## Generated files
 
@@ -203,7 +203,7 @@ The report that a test writes is not a passing result. The report of a failed te
 - Once a week, a run on `main` reads nothing from the cache and writes every result again. This replaces a wrong result for a step that has not changed since. It does not undo what was built from it.
 - A file that is missing or has expired is made again. It is never a reason to fail or to skip a check.
 
-The [design of the cache](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) gives the reasons and the details.
+[bazel/README.md](../../bazel/README.md#shared-cache) says how it works. The design document with the reasons is not public.
 
 ### What the files prove
 
@@ -293,4 +293,4 @@ The vision has [open questions](../vision.md#open-questions) of its own about wh
 
 The [vision](../vision.md) says what Feijoa is for and why. The [rule sheet](rule-sheet.md) states the rules exactly. [Correctness](correctness.md) and [extraction](extraction.md) state the theorems behind the invariants. The [system architecture](README.md) leads to the design of each component.
 
-**When to change this document:** change it when the vision, a promise, an invariant or a boundary changes. A [design proposal](../statement-review-guidelines.md#design-decisions) decides a change to the vision and whether an invariant may be relaxed. Any other sentence here that would promise less goes through [the test for a weakening](../statement-review-guidelines.md#theorems-about-feijoa-itself), which a separate agent applies. What it decided is reported at the merge. A new feature, or a refactor that keeps the promises, leaves it alone. It gives no sizes, and it names theorems, modules and build targets only under [Generated files](#generated-files), where a reader needs to know which theorem stands behind which file. Whoever renames one of those updates this document.
+**When to change this document:** change it when the vision, a promise, an invariant or a boundary changes. A [design proposal](../statement-review-guidelines.md#design-decisions) decides a change to the vision and whether an invariant may be relaxed. Any other sentence here that would promise less goes through [the test for a weakening](../statement-review-guidelines.md#theorems-about-feijoa-itself), which a separate agent applies. What it decided is [reported at the merge](../../AGENTS.md#changed-statements), in public and to the sponsor, and anybody can object with reasons. A new feature, or a refactor that keeps the promises, leaves it alone. It gives no sizes, and it names theorems, modules and build targets only under [Generated files](#generated-files), where a reader needs to know which theorem stands behind which file. Whoever renames one of those updates this document.
