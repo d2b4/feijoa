@@ -412,7 +412,7 @@ def lookupKnownElabs (st : ServerState) (depEntry : ModPrefixEntry) (rootMod : S
   match st.declPrefixCache.find? (fun e =>
       modNameEq e.mod rootMod.name && e.fuel == st.fuel &&
       SurfaceImportSpecs.beqNoSpan e.impSpecs rootMod.effectiveImportSpecs &&
-      sameGlobals e.globalsDeps depEntry.globals) with
+      e.globalsDeps == depEntry.globals) with
   | some hit => matchDeclPrefix hit.checkpoints rootMod.decls
   | none => []
 

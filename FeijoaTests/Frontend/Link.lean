@@ -12,17 +12,17 @@ namespace Feijoa.Frontend.Tests.Link
 
 open Feijoa.Syntax Feijoa.Rules Feijoa.Frontend
 
-private def decl (k : SDeclKind) (x : String) (body : Option CoreExpr) : CoreDecl :=
-  { span := ⟨0, 0⟩, kind := k, name := x.toList, ty := .unit, body := body }
+private def decl (k : SDeclKind) (x : String) (body : Option Surface.ETm) : CoreDecl :=
+  { span := ⟨0, 0⟩, kind := k, name := x.toList, ty := .leaf .unit, body := body }
 
 /-- `theorem a : Unit := tt` -/
-def modA : CoreModule := ⟨[['A']], [], [decl .theoremDecl "a" (some .tt)]⟩
+def modA : CoreModule := ⟨[['A']], [], [decl .theoremDecl "a" (some (.leaf .tt))]⟩
 /-- `axiom b : Unit` -/
 def modB : CoreModule := ⟨[['B']], [], [decl .axiomDecl "b" none]⟩
 /-- `def c : Unit := b` and `theorem d : Unit := a` -/
 def modC : CoreModule :=
   ⟨[['C']], [(⟨0, 0⟩, [['B']]), (⟨0, 0⟩, [['A']])],
-   [decl .defDecl "c" (some (.var ['b'] [])), decl .theoremDecl "d" (some (.var ['a'] []))]⟩
+   [decl .defDecl "c" (some (.leaf (.gvar none ['b'] []))), decl .theoremDecl "d" (some (.leaf (.gvar none ['a'] [])))]⟩
 
 def mods : List CoreModule := [modA, modB, modC]
 
@@ -117,12 +117,12 @@ example : SigWf (reportOfCheckState mods libC).sig := joins.report_sound.2.2.1
 /-- `def T : U 0 := cUnit` -/
 def modT : CoreModule :=
   ⟨[['T']], [],
-   [{ span := ⟨0, 0⟩, kind := .defDecl, name := ['T'], ty := .u (.nat 0),
-      body := some (.cUnit (.nat 0)) }]⟩
+   [{ span := ⟨0, 0⟩, kind := .defDecl, name := ['T'], ty := .leaf (.u .zero),
+      body := some (.leaf (.cUnit .zero)) }]⟩
 /-- `axiom v : T`, whose type is declaration 0 for its own check and 1 in the library. -/
 def modV : CoreModule :=
   ⟨[['V']], [(⟨0, 0⟩, [['T']])],
-   [{ span := ⟨0, 0⟩, kind := .axiomDecl, name := ['v'], ty := .el (.var ['T'] []),
+   [{ span := ⟨0, 0⟩, kind := .axiomDecl, name := ['v'], ty := .unOp .el (.leaf (.gvar none ['T'] [])),
       body := none }]⟩
 
 def viewV : CheckState := linkDecls id initCheckState (accepted modT initCheckState)

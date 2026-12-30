@@ -26,7 +26,7 @@ The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, c
 | [Accepting correct input](#accepting-correct-input) | Proved for annotated core, gated for the surface language | Partly | Library work keeps finding valid surface code that is rejected |
 | [Bounded checking](#bounded-checking) | Proved to terminate, time limit gated | Mostly | No limit on work that is the same on every machine |
 | [Checker efficiency](#checker-efficiency) | Gated on past incidents | Partly | Elaboration, `ring`, wide structures and whole-library time |
-| [Speed of extracted programs](#speed-of-extracted-programs) | Measured, memory gated for four programs | No | No target, and no gate on time |
+| [Speed of extracted programs](#speed-of-extracted-programs) | Measured, memory gated for four programs | No | A yardstick for our own work. What to promise users is open ([proposal 3](#proposals)), and there is no gate on time |
 | [Fast answers for agents](#fast-answers-for-agents) | Reuse gated, time measured | Partly | No gate on time, and large library files take far longer than the quoted figure |
 | [Useful errors](#useful-errors) | Gated on chosen cases | Mostly | Some codes are untested, and some kernel errors do not locate the term |
 | [Stable interfaces](#stable-interfaces) | Gated | Yes | |
@@ -53,7 +53,7 @@ The rules cannot prove `Empty`, and closed terms of observable type have the exp
 
 What was checked should be what the author wrote. The owner made this an aim and not an absolute requirement, provided that the reader can see what was checked ([invariant 2](specification.md#invariants)). A verified validator proves that the generated core has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
 
-**Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-core` prints the statement that was actually checked. The printer is not verified: since [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) nothing proves that the printed text means what was checked. The proposed repair is in [validator determinacy](validator-determinacy.md).
+**Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-core` prints the statement that was actually checked. The printer is only partly verified. The names that it shows for bound variables are proved to read back as the core that was checked (`prettyCoreModuleChecked_named`, [ADR-31](../decisions/adr-31-numbered-core-variables.md)). Since [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) nothing proves the last step, from that tree with names to text. The proposed repair is in [validator determinacy](validator-determinacy.md).
 
 ### Visible assumptions
 
@@ -75,7 +75,7 @@ Batch check, the server and the agent tools give the same answer, whatever the w
 
 Correct input should be accepted. Kernel completeness is proved for annotated core terms, along with the fact that more fuel never changes an answer. For the surface language there is no theorem, because elaboration is a search. Tests pin the forms known to work.
 
-**Gap.** Writing library code keeps finding valid surface code that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few files because a bound variable reuses a name ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)). These failures cost an author time but never admit a wrong proof.
+**Gap.** Writing library code keeps finding valid surface code that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few recursive definitions, and a few uses of an instance argument, because a bound variable reuses a name ([what is left](elaborator.md#binder-hygiene-defects-d4d5)). These failures cost an author time but never admit a wrong proof.
 
 ### Bounded checking
 
@@ -124,7 +124,7 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-No document sets a target, and the vision leaves proofs about running time open. `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gate is on the memory of four programs, below.
+Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md) and not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the owner's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gate is on the memory of four programs, below.
 
 Two facts matter to a user:
 
@@ -157,7 +157,7 @@ None of these is decided. They are ordered by how much of the gap each closes fo
 
 1. **Record the library's allocation count and fail when it rises by more than a set percentage.** The count repeats exactly for one build, whatever the machine's load, and a margin would absorb a compiler change. The library already exercises the surface language, `ring` and `linarith`. This one check would cover most of the unguarded cost.
 2. **Add ladders for `ring` and for structure width.** Both can be written with the existing generator. Decide first whether the present growth is acceptable, because a ladder would lock it in.
-3. **Say what speed extracted programs should have.** "No promise" is a valid answer and would settle the row. If there is a promise, begin with the recursions over `Nat` that are still unary and the compiler flag.
+3. **Say what speed extracted programs should have.** "No promise" is a valid answer and would settle the row. [ADR-33](../decisions/adr-33-program-cost.md) lets each library program state its own cost, and makes no promise for programs in general. If there is a promise, begin with the recursions over `Nat` that are still unary and the compiler flag.
 4. **Set a time goal for an agent's edit on a library file.** Without one, 100 ms is neither good nor bad.
 5. **Require the `verify` check on GitHub,** if the runner's own rule is not considered enough.
 

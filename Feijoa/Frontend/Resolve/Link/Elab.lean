@@ -12,7 +12,7 @@ library (`ElaboratesDecl.cmap`).
 
 namespace Feijoa.Frontend
 
-open Feijoa.Syntax
+open Feijoa.Syntax Feijoa.Frontend.Surface
 
 /-- The modules whose names a declaration of `curMod` can refer to. -/
 def Visible (curMod : ModName) (impMods : List ModName) (m : ModName) : Prop :=
@@ -66,9 +66,9 @@ theorem ResolvesQualGlobal.cmap (hs : SymsAgree f curMod impMods syms syms') {mo
 
 mutual
   theorem ElabTy.cmap (hs : SymsAgree f curMod impMods syms syms') {lctx : List Name} :
-      ∀ {dctx tctx : List Name} {se : CoreExpr} {A : Ty dctx.length tctx.length},
-        ElabTy syms curMod impMods lctx dctx tctx se A →
-        ElabTy syms' curMod impMods lctx dctx tctx se (A.cmap f)
+      ∀ {d n : Nat} {se : ETm} {A : Ty d n},
+        ElabTy syms curMod impMods lctx d n se A →
+        ElabTy syms' curMod impMods lctx d n se (A.cmap f)
     | _, _, _, _, .empty => .empty
     | _, _, _, _, .unit => .unit
     | _, _, _, _, .bool => .bool
@@ -89,11 +89,11 @@ mutual
     | _, _, _, _, .pushout h1 h2 h3 h4 h5 => .pushout (h1.cmap hs) (h2.cmap hs) (h3.cmap hs) (h4.cmap hs) (h5.cmap hs)
 
   theorem ElabTm.cmap (hs : SymsAgree f curMod impMods syms syms') {lctx : List Name} :
-      ∀ {dctx tctx : List Name} {se : CoreExpr} {t : Tm dctx.length tctx.length},
-        ElabTm syms curMod impMods lctx dctx tctx se t →
-        ElabTm syms' curMod impMods lctx dctx tctx se (t.cmap f)
-    | _, _, _, _, .var_local h1 => .var_local h1
-    | _, _, _, _, .var_global h1 h2 h3 => .var_global h1 (h2.cmap hs) h3
+      ∀ {d n : Nat} {se : ETm} {t : Tm d n},
+        ElabTm syms curMod impMods lctx d n se t →
+        ElabTm syms' curMod impMods lctx d n se (t.cmap f)
+    | _, _, _, _, .var_local i => .var_local i
+    | _, _, _, _, .var_global h1 h2 => .var_global (h1.cmap hs) h2
     | _, _, _, _, .qvar h1 h2 => .qvar (h1.cmap hs) h2
     | _, _, _, _, .emptyRec h1 h2 => .emptyRec (h1.cmap hs) (h2.cmap hs)
     | _, _, _, _, .tt => .tt

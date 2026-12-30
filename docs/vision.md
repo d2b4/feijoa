@@ -44,7 +44,13 @@ The prover and the program framework share the same parts:
 
 **Mathematics.** The library in [`lib/`](../lib/README.md) should eventually replace Quince, a library of homotopy type theory in Rocq. Most of Quince has not been ported. Until Feijoa's library takes over, Quince stays the source of truth, and each ported file names the Quince file and commit it came from.
 
-**Certified programming constructs.** These are reusable parts for building programs, each with a proof of what it does. No such library exists yet. Feijoa has examples of extracted programs, and the arithmetic in `lib/` can be extracted.
+**Certified programming constructs.** This library is for people and agents who develop their own certified programs. It holds what their programs can reuse:
+
+- data structures and algorithms, each with a proof of what it does
+- facts about such structures and algorithms, for users' own proofs
+- general constructs and proof techniques that apply to users' programs
+
+Example programs show how to use these, and test whether they are any good. A collection of finished programs is not the aim. No such library exists yet. Feijoa has examples of extracted programs, and the arithmetic in `lib/` can be extracted.
 
 ## Who writes and who reads
 
@@ -68,13 +74,13 @@ People read the definitions, the statements and the reported assumptions to deci
 
 These are not settled, and no work should assume an answer.
 
-1. **What belongs in the library of programming constructs, and what should come first?** Candidates include data structures, algorithms, parsers and ways of combining programs.
+1. **What should come first in the library of programming constructs?** [The libraries](#the-libraries) says what belongs in it, and [ADR-34](decisions/adr-34-program-library.md) gives a first order, which later evidence may change.
 2. **Should authors be able to define their own inductive types?** Version 1 left this out, and authors choose from a fixed list of built-in types. Programs often need their own trees and syntax.
-3. **Should certified programs cover effects and running time?** Today a program is a pure function on simple data, and nothing is proved about its cost.
+3. **Should certified programs cover effects?** Today a program is a pure function on simple data. Running time is no longer part of this question: Dan asked on 2026-12-30 for a way to prove the efficiency of programs that also applies to users' own, and [a design](design/program-cost.md) says how. None of it is built yet.
 4. **What result would show how far certified programming can go?** The experiment has no stated measure yet.
 
 ## Where this came from
 
-Dan stated what Feijoa is, its place in the experiment and its relation to the libraries on 2026-12-26, and decided the same day that the library should eventually replace Quince. Dan added the goal of building on existing work, and placing Feijoa correctly within it, on the same day. On 2026-12-25 Dan said that agents are Feijoa's main authors. The rest is drawn from the repository's records.
+Dan stated what Feijoa is, its place in the experiment and its relation to the libraries on 2026-12-26, and decided the same day that the library should eventually replace Quince. Dan added the goal of building on existing work, and placing Feijoa correctly within it, on the same day. On 2026-12-30 Dan said what the library of programming constructs should hold, and that examples serve it; the wording here is an agent's. On 2026-12-25 Dan said that agents are Feijoa's main authors. The rest is drawn from the repository's records.
 
 The [previous version](https://github.com/d2b4/feijoa/blob/9863d65/docs/vision.md) of this document set the scope of version 1, which is finished.

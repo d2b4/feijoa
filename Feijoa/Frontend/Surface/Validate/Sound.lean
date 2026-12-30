@@ -3,8 +3,9 @@ import Feijoa.Frontend.Surface.Validate.LvlSound
 /-!
 # Soundness Specifications and Proofs for `Feijoa.Frontend.Surface.Validate` (`Validate/Sound.lean`)
 
-Contains the declarative skeleton-correspondence relations (`SurfaceMatches`, `SurfaceDeclMatches`,
-`SurfaceModMatches`, `SurfaceModsMatch`) and their constructive `[propext]` soundness proofs, isolated
+Unused since core has numbers, and removed by step 3 of ADR-31.
+
+Contains the declarative skeleton-correspondence relations (`SurfaceMatches`, `SurfaceParamsBodyMatch`) and their constructive `[propext]` soundness proofs, isolated
 from `Validate/Defs.lean` so `feijoa:exe` does not import validator proof terms (#148, #149).
 -/
 
@@ -627,7 +628,7 @@ theorem checkSurfaceInstFill_sound {ctx : ValCtx} :
           | cons l ls => exact hProj _ h
       | _ => exact hProj _ h
 
-/-! ## 3. Declarative Skeleton Correspondence (`SurfaceMatches`, `SurfaceDeclMatches`, `SurfaceModsMatch`) -/
+/-! ## 3. Declarative Skeleton Correspondence (`SurfaceMatches`) -/
 
 mutual
   inductive SurfaceMotiveMatch : ValCtx → Option (Name × SurfaceExpr) → Name → CoreExpr → Prop where
@@ -1162,50 +1163,6 @@ inductive SurfaceParamsBodyMatch : ValCtx → Option SelfDeclInfo → List Surfa
   | cons {ctx sd? p ps body A' body'} :
       SurfaceMatches ctx p.ty A' → SurfaceParamsBodyMatch (ctx.bindParam p.name) sd? ps body body' →
       SurfaceParamsBodyMatch ctx sd? (p :: ps) body (.lam p.name A' body')
-
-def SurfaceDeclMatches (env : SurfaceMetaEnv) (curMod : ModName) (impSpecs : List SurfaceImportSpec)
-    (d2 : SurfaceDecl) (d1 : CoreDecl) : Prop :=
-  let impMods := impSpecs.map (·.mod)
-  let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
-  let allParams := d2.params.map (·.name)
-  let tyCtx : ValCtx := ⟨env, curMod, impMods, impSpecs, [], [], none, d2.name⟩
-  let selfDecl? : Option SelfDeclInfo :=
-    if distinctNames allParams && !memName d2.name allParams then
-      some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
-    else none
-  d2.kind = d1.kind ∧ d2.name = d1.name ∧ d2.levelParams = d1.levelParams ∧
-  d2.hasNamedHole = false ∧
-  SurfaceParamsTyMatch tyCtx d2.params d2.retTy d1.ty ∧
-  match d2.kind with
-  | .axiomDecl => d2.body = none ∧ d1.body = none
-  | .defDecl =>
-      ∃ b2 b1, d2.body = some b2 ∧ d1.body = some b1 ∧
-        b2.isByTactics = false ∧ SurfaceParamsBodyMatch tyCtx selfDecl? d2.params b2 b1
-  | .opaqueDecl | .theoremDecl =>
-      ∃ _b2 _b1, d2.body = some _b2 ∧ d1.body = some _b1
-
-inductive SurfaceDeclsMatch (curMod : ModName) (impSpecs : List SurfaceImportSpec) :
-    SurfaceMetaEnv → List SurfaceDecl → List CoreDecl → SurfaceMetaEnv → Prop where
-  | nil {env} : SurfaceDeclsMatch curMod impSpecs env [] [] env
-  | cons {env env' d2 d1 ds2 ds1} :
-      SurfaceDeclMatches env curMod impSpecs d2 d1 →
-      SurfaceDeclsMatch curMod impSpecs
-        ({ mod := curMod, name := d2.name, modes := declModes d2,
-           levelArity := d2.levelParams.length,
-           structMeta? := d2.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs), isInstance := d2.isInstance } :: env)
-        ds2 ds1 env' →
-      SurfaceDeclsMatch curMod impSpecs env (d2 :: ds2) (d1 :: ds1) env'
-
-def SurfaceModMatches (env : SurfaceMetaEnv) (m2 : SurfaceModule) (m1 : CoreModule) (env' : SurfaceMetaEnv) : Prop :=
-  m2.name = m1.name ∧ m2.imports = m1.imports ∧
-  SurfaceDeclsMatch m2.name m2.effectiveImportSpecs env m2.decls m1.decls env'
-
-inductive SurfaceModsMatch : SurfaceMetaEnv → List SurfaceModule → List CoreModule → SurfaceMetaEnv → Prop where
-  | nil {env} : SurfaceModsMatch env [] [] env
-  | cons {env env1 env2 m2 m1 ms2 ms1} :
-      SurfaceModMatches env m2 m1 env1 →
-      SurfaceModsMatch env1 ms2 ms1 env2 →
-      SurfaceModsMatch env (m2 :: ms2) (m1 :: ms1) env2
 
 /-! ## 4. Total Factored Executable Validator & Soundness Proofs (`[propext]`) -/
 
@@ -2088,84 +2045,5 @@ theorem checkSurfaceParamsBody_sound {fuel : Nat} :
           cases sd? with
           | none => simp only [checkSurfaceParamsBody] at h; cases h
           | some sd => simp only [checkSurfaceParamsBody] at h; exact checkSurfaceBodyRecSuf_sound h
-
-
-theorem checkSurfaceDeclMatches_sound {fuel env curMod impSpecs d2 d1}
-    (h : checkSurfaceDeclMatches fuel env curMod impSpecs d2 d1 = .ok ()) :
-    SurfaceDeclMatches env curMod impSpecs d2 d1 := by
-  unfold checkSurfaceDeclMatches at h; dsimp only at h
-  cases hHdr : (d2.kind == d1.kind && nameEq d2.name d1.name && decide (d2.levelParams = d1.levelParams)) with
-  | false => rw [hHdr] at h; cases h
-  | true =>
-      rw [hHdr] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
-      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hHdr
-      cases hTy : checkSurfaceParamsTy fuel ⟨env, curMod, impSpecs.map (·.mod), impSpecs, [], [], none, d2.name⟩ d2.params d2.retTy d1.ty with
-      | false => rw [hTy] at h; cases h
-      | true =>
-          rw [hTy] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
-          cases hHole : d2.hasNamedHole with
-          | true => rw [hHole] at h; cases h
-          | false =>
-              rw [hHole] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
-              refine ⟨hHdr.1.1, nameEq_true_iff.mp hHdr.1.2, hHdr.2, hHole, checkSurfaceParamsTy_sound hTy, ?_⟩
-              cases hk : d2.kind with
-              | axiomDecl =>
-                  rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
-                  exact ⟨rfl, rfl⟩
-              | defDecl =>
-                  rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
-                  rename_i b2 b1; dsimp only at h
-                  cases ht : b2.isByTactics with
-                  | true => rw [ht] at h; cases h
-                  | false =>
-                      rw [ht] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
-                      let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
-                      let allParams := d2.params.map (·.name)
-                      let selfDecl? : Option SelfDeclInfo :=
-                        if distinctNames allParams && !memName d2.name allParams then
-                          some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
-                        else none
-                      cases hB : checkSurfaceParamsBody fuel ⟨env, curMod, impSpecs.map (·.mod), impSpecs, [], [], none, d2.name⟩ selfDecl? d2.params b2 b1 with
-                      | false => rw [hB] at h; cases h
-                      | true => exact ⟨b2, b1, rfl, rfl, ht, checkSurfaceParamsBody_sound hB⟩
-              | opaqueDecl =>
-                  rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
-                  exact ⟨_, _, rfl, rfl⟩
-              | theoremDecl =>
-                  rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
-                  exact ⟨_, _, rfl, rfl⟩
-
-
-theorem checkSurfaceDeclsMatches_sound {fuel curMod impSpecs} :
-    ∀ {env env' ds2 ds1}, checkSurfaceDeclsMatches fuel curMod impSpecs env ds2 ds1 = .ok env' →
-      SurfaceDeclsMatch curMod impSpecs env ds2 ds1 env'
-  | _, _, [], [], h => by simp only [checkSurfaceDeclsMatches, Except.ok.injEq] at h; subst h; exact .nil
-  | _, _, d2 :: ds2, d1 :: ds1, h => by
-      simp only [checkSurfaceDeclsMatches] at h
-      obtain ⟨u, hu, hrest⟩ := except_bind_ok h; cases u
-      exact .cons (checkSurfaceDeclMatches_sound hu) (checkSurfaceDeclsMatches_sound hrest)
-  | _, _, [], _ :: _, h | _, _, _ :: _, [], h => by simp only [checkSurfaceDeclsMatches] at h; cases h
-
-
-theorem checkSurfaceModMatches_sound {fuel env env' m2 m1}
-    (h : checkSurfaceModMatches fuel env m2 m1 = .ok env') : SurfaceModMatches env m2 m1 env' := by
-  unfold checkSurfaceModMatches at h
-  cases hHdr : (modNameEq m2.name m1.name && decide (m2.imports = m1.imports)) with
-  | false => rw [hHdr] at h; cases h
-  | true =>
-      rw [hHdr] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hHdr
-      exact ⟨modNameEq_true_iff.mp hHdr.1, hHdr.2, checkSurfaceDeclsMatches_sound h⟩
-
-
-theorem checkSurfaceModsMatches_sound {fuel} :
-    ∀ {env env' ms2 ms1}, checkSurfaceModsMatches fuel env ms2 ms1 = .ok env' →
-      SurfaceModsMatch env ms2 ms1 env'
-  | _, _, [], [], h => by simp only [checkSurfaceModsMatches, Except.ok.injEq] at h; subst h; exact .nil
-  | _, _, m2 :: ms2, m1 :: ms1, h => by
-      simp only [checkSurfaceModsMatches] at h
-      obtain ⟨env1, h1, h2⟩ := except_bind_ok h
-      exact .cons (checkSurfaceModMatches_sound h1) (checkSurfaceModsMatches_sound h2)
-  | _, _, [], _ :: _, h | _, _, _ :: _, [], h => by simp only [checkSurfaceModsMatches] at h; cases h
 
 end Feijoa.Frontend.Surface

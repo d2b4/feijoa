@@ -1,6 +1,6 @@
 # How Feijoa Works, and What Could Go
 
-This is a short account of the code as it stands, written so that the owner can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-29 at commit `12fd15f` and are not kept up to date; [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. An earlier version measured commit `e1bfae0` on 2026-12-25 ([#449](https://github.com/d2b4/feijoa/issues/449)), and two of the parts it listed are [already gone](#already-gone).
+This is a short account of the code as it stands, written so that the owner can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-29 at commit `12fd15f` and are not kept up to date. The text about core was updated on 2026-12-30, when core got numbered variables. [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. An earlier version measured commit `e1bfae0` on 2026-12-25 ([#449](https://github.com/d2b4/feijoa/issues/449)), and two of the parts it listed are [already gone](#already-gone).
 
 The [specification](specification.md) says what each component promises, and [quality goals](quality-goals.md) says how well each promise is kept. Authors write the *surface language*, and Feijoa translates it into the *core language* ([terminology](../terminology.md#surface-language-and-core-language)).
 
@@ -10,7 +10,7 @@ The [specification](specification.md) says what each component promises, and [qu
 - **There is almost no dead code.** Only about 2,100 lines are reached by neither the binary nor a theorem pinned in `Feijoa/Audit.lean`. Making the code much smaller means giving up a feature or a theorem.
 - **The largest part is the consistency proof.** `Feijoa/Model/` is 53,200 lines. The checker's soundness theorem says that accepted files follow the rules, and the model proves that the rules cannot prove `Empty`. Trusting an accepted theorem takes both. Like most of Feijoa it is proof, so it does its work when Feijoa is built, not when a command runs.
 - **Each type former is paid for in every layer.** The circle, suspensions and pushouts take at least 10,800 lines between them. No module of `lib/` uses any of the three yet, but the approved plan for the library reaches loop spaces next.
-- **Core has names only because it used to be a source language.** The elaborator works with numbered variables, turns them into names, and the resolver turns the names back into numbers. About 7,700 lines prove that nothing goes wrong on the way. [Names in core](#names-in-core) proposes to skip the detour.
+- **Core has numbered variables since 2026-12-30.** Before, the elaborator turned its numbers into names, and the resolver turned the names back into numbers. About 7,700 lines proved that nothing went wrong on the way. Most of them are still there and have no use any more. [Names in core](#names-in-core) has the reasons and what is left to do.
 - **There is one pipeline.** Core, the explicit language, is only the form that surface files elaborate into. Feijoa can print it but not read it. Until 2026-12-27 core was also a source language with its own parser.
 
 ## What happens to a file
@@ -22,7 +22,7 @@ flowchart TD
     Elab --> Core["Core syntax tree, every argument written out"]
     Core --> Val["Validate: does the core say what the source said?"]
     Load --> Val
-    Val --> Res["Resolve: names to core terms with de Bruijn indices"]
+    Val --> Res["Resolve: declaration names to numbers, and no holes"]
     Res --> Ker["Kernel: check the core term"]
     Ker --> Sig["Checked signature, with each declaration's axioms"]
     Sig --> Rep["check: report"]
@@ -36,7 +36,7 @@ flowchart TD
 1. **Load.** The parser reads the file and its imports. It expands `structure` and `section` as it goes, so later steps see only plain declarations.
 2. **Elaborate.** For each declaration, the elaborator creates unknowns for the missing arguments, solves them by unification, and runs the tactics. The result is a core declaration with nothing left implicit. No proof covers this step, because the next two check its output.
 3. **Validate.** The validator compares the core with the source. It compares every statement, and the body of every `def`. It does not compare the body of a `theorem`, since any proof the kernel accepts will do.
-4. **Resolve.** Names become numbered references into the signature and the local context.
+4. **Resolve.** The names of declarations and level parameters become numbers. A variable is a number already, and the resolver tests that a binder binds it. A term with a hole that the elaborator left open is refused.
 5. **Check.** The kernel checks types in two directions, inferring some and checking the rest. It compares terms by reducing them step by step to weak-head form. It splits on the open faces of the cube when the context has any. *Fuel* limits the depth of recursion; running out is its own outcome, never a type error.
 
 `--emit-core` prints the result of step 2. `--goals` stops at the open holes.
@@ -123,7 +123,7 @@ So a type former needs a case in every version and in every induction over terms
 | Candidate | Freed | Of those, run | What is lost |
 | --- | ---: | ---: | --- |
 | Kernel completeness (`Complete`, `CodeComplete`, `LitComplete`) | 4,600 | 0 | The proof that well-annotated terms are not wrongly rejected; the library and the tests would have to catch that |
-| The proof that the matcher keeps bindings (`Binding/`) | 5,700 | 0 | The proof that a name in accepted core means the same binder as in the source. Name capture let false theorems through before it ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)). Do not drop it alone; [Names in core](#names-in-core) would make it unnecessary |
+| The proof that the matcher keeps bindings (`Binding/`) | 5,700 | 0 | The proof that a name in accepted core means the same binder as in the source. Name capture let false theorems through before it ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)). Since core has numbers, nothing needs it, and the last step of [ADR-31](../decisions/adr-31-numbered-core-variables.md) removes it |
 | The proof that separate checks fit together (`Resolve/Link`) | 4,900 | 0 | What lets the Bazel build check each module once |
 
 ### Changes what Feijoa is
@@ -156,7 +156,7 @@ The first two together removed about 10,000 lines from `Feijoa/` and `Main.lean`
 An earlier version of this page recommended deleting these two as well.
 
 - **`Cost/`.** [ADR-25](../decisions/adr-25-retire-monadtick.md) records the owner's decision of 2026-12-19 that the proofs about the size of the elaborator's output stay. The recommendation had missed it.
-- **The theorems about `ElabIR`.** The code that they describe is still there, and no promise mentions them. The [guidelines for changed statements](../statement-review-guidelines.md#theorems-about-feijoa-itself) call the removal of such a theorem a weakening, and refuse it unless the theorem is too restrictive, which these are not. Those about printing names will go with the code that they describe, if core gets numbers.
+- **The theorems about `ElabIR`.** The code that they describe is still there, and no promise mentions them. The [guidelines for changed statements](../statement-review-guidelines.md#theorems-about-feijoa-itself) call the removal of such a theorem a weakening, and refuse it unless the theorem is too restrictive, which these are not. Those about giving core names (`EmitSound`, `HintSound`) go with the code that they describe, now that core has numbers. `EmitSound` is gone already.
 
 ### Should stay
 
@@ -167,6 +167,8 @@ An earlier version of this page recommended deleting these two as well.
 - **The server.** Feijoa is written mainly by agents, and this is their fast loop.
 
 ## Names in core
+
+**This is built,** since 2026-12-30, except that the old code is not removed yet ([ADR-31](../decisions/adr-31-numbered-core-variables.md)). Core is now the elaborator's own type `ETm`. The rest of this section is the case for the change as it was made the day before, so "today" in it means 2026-12-29.
 
 **The detour.** Inside the elaborator a bound variable is a number, and in the kernel it is a number too. Between them, core is a tree with names (`CoreExpr`):
 
@@ -215,7 +217,7 @@ What Feijoa adds is the check of finished core against the author's text. [Polla
 
 **A second trial covered every form,** on the same day ([log](../research-log/2026-12-29-numbered-core-all-forms.md)). It answers what the first one left open. The rules take 397 lines where today's take 524. Their proof does not use `Classical.choice`, which the first trial's did. They accept every statement and every `def` body in the library. Printed with names again, every type and body in the library reads back as the same term, and choosing the names takes 0.4 s for all of it.
 
-**What is not known.** Nobody has moved the object files, the resolver, the language server and the tests to numbers. The change touches `SurfaceMatches` and `ElaboratesDecl`, which say what Feijoa promises, so the changed statements need the [review for changed statements](../statement-review-guidelines.md). [ADR-31](../decisions/adr-31-numbered-core-variables.md) has the decision and the order of work.
+**What was not known** was the work of moving the object files, the resolver, the language server and the tests to numbers. The [log of that step](../research-log/2026-12-30-numbered-core-switch.md) has what it took and how the library was compared before and after.
 
 ## Suspensions from pushouts
 
@@ -252,7 +254,7 @@ In this order:
 
 1. **Give core numbers for its bound variables, as other provers do.** It would shorten the trusted specification, rule out by construction a kind of bug that has let false theorems check, and accept more programs. Two trials succeeded. The project's agents decided on 2026-12-29 to go ahead on the merits of the evidence above, and the owner has not reviewed that decision. [ADR-31](../decisions/adr-31-numbered-core-variables.md) records it and lists the steps. The new rules are written and tested beside today's, and nothing else uses them yet.
 2. **Delete what costs little to lose.** Done on 2026-12-29 for the prototype, the sketch of the model and the declarations nothing reached. [Two larger parts stay](#kept-after-a-second-look).
-3. **Define suspensions as pushouts in the library, and drop the built-in type.** The first half is decided: files in `lib/` define a suspension as a pushout, as Quince does, so that they need no change whatever happens to the built-in type. The second half is the owner's decision, because it changes which types are built in. The [proposal on higher inductive types](higher-inductive-types.md) sets out the options. The agents recommend it, and [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) says what it waits for. The examples already use pushouts.
+3. **Define suspensions as pushouts in the library, and drop the built-in type.** The first half is decided: files in `lib/` define a suspension as a pushout, as Quince does, so that they need no change whatever happens to the built-in type. The second half was decided on 2026-12-30, after the [proposal on higher inductive types](higher-inductive-types.md) had set out the options. [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) records it and says what the removal waits for. The examples already use pushouts.
 4. **Leave the rest.** The model, the kernel's soundness and the separate checks are large, but each carries a guarantee that nothing else gives.
 
 Apart from what this list calls decided or done, these are recommendations.

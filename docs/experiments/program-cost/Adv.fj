@@ -1,0 +1,20 @@
+module Adv
+import Foundations.Prelude
+import Foundations.Naturals
+-- numbers that grow: n squarings
+def squares (n : Nat) : Nat := match n with | zero => 3 | succ k => (fun (x : Nat) => mul x x) (squares k) end
+def digitsOf (n : Nat) : Bool := match sub (squares n) 5 with | zero => false | succ _ => true end
+def upto (n : Nat) : List Nat := match n with | zero => nil | succ k => cons k (upto k) end
+def len (l : List Nat) : Nat := match l with | nil => 0 | cons h t => succ (len t) end
+-- let of a pair, both parts used, nested
+def split1 (n : Nat) : Nat * Nat := (len (upto n), n)
+def lets (n : Nat) : Nat :=
+  let a : Nat * Nat := split1 n in
+  let b : Nat * Nat := split1 (add (fst a) (snd a)) in
+  let c : Nat * Nat := split1 (add (fst b) (snd b)) in
+  let d : Nat * Nat := split1 (add (fst c) (snd c)) in
+  add (fst d) (snd d)
+def one (n : Nat) : Nat := let a : Nat * Nat := split1 n in add (fst a) (snd a)
+-- the same with each pair passed to a function: the way round #593
+def addPair (a : Nat * Nat) : Nat := add (fst a) (snd a)
+def passed (n : Nat) : Nat := addPair (split1 (addPair (split1 (addPair (split1 (addPair (split1 n)))))))

@@ -537,31 +537,31 @@ run_cmd do
 #guard everyCoreForm.all fun e => readsBack
   { name := ["M150".toList], imports := []
     decls := [{ span := ⟨1, 1⟩, kind := .axiomDecl, name := "form".toList
-                levelParams := ["u".toList], ty := e, body := none }] }
+                levelParams := ["u".toList], ty := core (.plam "i".toList (.plam "j".toList e)), body := none }] }
 
 -- 64c. A binder named like a keyword and a variable named `a.b` would show a reader something
 -- else, so the printer refuses both.
 private def i150KeywordBinder : CoreModule :=
   { name := ["M150".toList], imports := []
     decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "f".toList
-                ty := .pi "fun".toList .nat .nat
-                body := some (.lam "fun".toList .nat (.var "fun".toList [])) }] }
+                ty := core (.pi "fun".toList .nat .nat)
+                body := some (core (.lam "fun".toList .nat (.var "fun".toList []))) }] }
 #guard match prettyCoreModuleChecked i150KeywordBinder with
   | .error _ => true
   | .ok _ => false
 #guard match prettyCoreModuleChecked
     { i150KeywordBinder with
       decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "f".toList
-                  ty := .pi "x".toList .nat .nat
-                  body := some (.lam "x".toList .nat (.var "a.b".toList [])) }] } with
+                  ty := core (.pi "x".toList .nat .nat)
+                  body := some (core (.lam "x".toList .nat (.var "a.b".toList []))) }] } with
   | .error msg => (msg.splitOn "cannot be printed faithfully").length == 2
   | .ok _ => false
 -- The same module with an ordinary binder name passes.
 #guard match prettyCoreModuleChecked
     { i150KeywordBinder with
       decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "f".toList
-                  ty := .pi "x".toList .nat .nat
-                  body := some (.lam "x".toList .nat (.var "x".toList [])) }] } with
+                  ty := core (.pi "x".toList .nat .nat)
+                  body := some (core (.lam "x".toList .nat (.var "x".toList []))) }] } with
   | .ok _ => true
   | .error _ => false
 
@@ -638,10 +638,10 @@ private def i150LvlParamMaxMod : CoreModule :=
   { name := ["M150Max".toList], imports := []
     decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "idMax".toList
                 levelParams := ["max".toList]
-                ty := .pi "A".toList (.u (.lmax (.var "max".toList) (.nat 0)))
-                        (.pi "x".toList (.el (.var "A".toList [])) (.el (.var "A".toList [])))
-                body := some (.lam "A".toList (.u (.lmax (.var "max".toList) (.nat 0)))
-                          (.lam "x".toList (.el (.var "A".toList [])) (.var "x".toList []))) }] }
+                ty := core (.pi "A".toList (.u (.lmax (.var "max".toList) (.nat 0)))
+                        (.pi "x".toList (.el (.var "A".toList [])) (.el (.var "A".toList []))))
+                body := some (core (.lam "A".toList (.u (.lmax (.var "max".toList) (.nat 0)))
+                          (.lam "x".toList (.el (.var "A".toList [])) (.var "x".toList [])))) }] }
 
 #guard PrettyWf i150LvlParamMaxMod == true
 #guard match prettyCoreModuleChecked i150LvlParamMaxMod with
@@ -667,10 +667,10 @@ private def mkLeftAppChain : Nat → CoreExpr → CoreExpr → CoreExpr
 private def i150DeepAppMod : CoreModule :=
   { name := ["M150Deep".toList], imports := []
     decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "deep".toList, levelParams := []
-                ty := .pi "f".toList (.pi "_x".toList .nat .nat) (.pi "x".toList .nat .nat)
-                body := some (.lam "f".toList (.pi "_x".toList .nat .nat)
+                ty := core (.pi "f".toList (.pi "_x".toList .nat .nat) (.pi "x".toList .nat .nat))
+                body := some (core (.lam "f".toList (.pi "_x".toList .nat .nat)
                           (.lam "x".toList .nat
-                            (mkLeftAppChain 24 (.var "f".toList []) (.var "x".toList [])))) }] }
+                            (mkLeftAppChain 24 (.var "f".toList []) (.var "x".toList []))))) }] }
 
 #guard PrettyWf i150DeepAppMod == true
 #guard match parseCoreChars (prettyCoreModuleChars i150DeepAppMod) with

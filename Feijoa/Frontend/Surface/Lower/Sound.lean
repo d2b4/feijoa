@@ -1,6 +1,6 @@
 import Feijoa.Frontend.Resolve.Check
 import Feijoa.Frontend.Surface.Lower.Defs
-import Feijoa.Frontend.Surface.Validate.Sound
+import Feijoa.Frontend.Surface.Validate.Decls
 
 namespace Feijoa.Frontend.Surface
 

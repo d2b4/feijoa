@@ -18,8 +18,8 @@ open Feijoa.Syntax Feijoa.Rules Feijoa.Frontend Feijoa.Frontend.Tests.Link
 /-- `theorem e : Unit := c` -/
 def modE : CoreModule :=
   ⟨[['E']], [(⟨0, 0⟩, [['C']])],
-   [{ span := ⟨0, 0⟩, kind := .theoremDecl, name := ['e'], ty := .unit,
-      body := some (.var ['c'] []) }]⟩
+   [{ span := ⟨0, 0⟩, kind := .theoremDecl, name := ['e'], ty := .leaf .unit,
+      body := some (.leaf (.gvar none ['c'] [])) }]⟩
 
 def all : List CoreModule := [modA, modB, modC, modE]
 

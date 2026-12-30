@@ -433,9 +433,9 @@ private def verdict (st : ServerState) : Option Bool := (findSnapshot st memoUri
 private def forged (change : CoreDecl → CoreDecl) : List ElabMemo :=
   bothEntries.map fun e => { e with core := { e.core with decls := e.core.decls.map change } }
 #guard verdict (withObjects (forged id) (memoBase "<i> two")) == some true
-#guard verdict (withObjects (forged fun d => { d with body := d.body.map fun _ => .zero })
+#guard verdict (withObjects (forged fun d => { d with body := d.body.map fun _ => .leaf .zero })
   (memoBase "<i> two")) == some false
-#guard verdict (withObjects (forged fun d => { d with ty := .unit }) (memoBase "<i> two")) == some false
+#guard verdict (withObjects (forged fun d => { d with ty := .leaf .unit }) (memoBase "<i> two")) == some false
 
 -- `ObjectsFaithful` holds of an entry with what the elaborator gives, and there is one.
 example {fuel : Nat} {m : SurfaceModule} {seen : List GlobalInfo} {core : CoreModule} {added : List GlobalInfo}
@@ -446,7 +446,7 @@ example {fuel : Nat} {m : SurfaceModule} {seen : List GlobalInfo} {core : CoreMo
   exact h
 #guard bothEntries.all fun e =>
   match elabModuleWith [] e.fuel e.seen e.surface with
-  | .ok (core, added) => decide (core = e.core) && sameGlobals added e.added
+  | .ok (core, added) => decide (core = e.core) && decide (added = e.added)
   | .error _ => false
 
 -- The assumptions of `ObjectsWritten` can hold: these files meet them.

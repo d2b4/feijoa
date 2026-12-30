@@ -41,15 +41,9 @@ def sameSurfaceModule (a b : SurfaceModule) : Bool :=
   a.name == b.name && a.imports == b.imports && a.importSpecs == b.importSpecs &&
     sameDecls a.decls b.decls
 
-/-- Whether two lists of entries are the same. -/
-def sameGlobals : List GlobalInfo → List GlobalInfo → Bool
-  | [], [] => true
-  | a :: as, b :: bs => sameGlobal a b && sameGlobals as bs
-  | _, _ => false
-
 /-- Whether `e` holds the elaboration of `m` with this fuel and these entries. -/
 def ElabMemo.holds (e : ElabMemo) (fuel : Nat) (seen : List GlobalInfo) (m : SurfaceModule) : Bool :=
-  e.fuel == fuel && sameSurfaceModule e.surface m && sameGlobals e.seen seen
+  e.fuel == fuel && sameSurfaceModule e.surface m && e.seen == seen
 
 /-- Elaborate a module that sees the entries `seen`, and return its core and the entries that it adds.
     An elaboration in `objects` that fits is used instead of elaborating. They are read from

@@ -1,0 +1,41 @@
+module QueueSteps
+import Foundations.Prelude
+import Foundations.Naturals
+import Steps
+
+-- What a library of queues could provide: the steps of `Queue.take`, for any type of item, and its bound.
+def revC {A : U 0} (xs : List A) : Nat * (List A -> Nat * List A) :=
+  listRec (_. Nat * (List A -> Nat * List A)) (0, fun (x : List A) => (1, x))
+    (h t th. tick 1 (bnd th (fun ih => (1, fun (x : List A) => tick 5 (ih (cons h x)))))) xs
+def pop {A : U 0} (d : A) (l : List A) : Nat * (A * (List A * List A)) :=
+  listRec (_. Nat * (A * (List A * List A))) (5, (d, ((nil : List A), (nil : List A)))) (h t th. (5, (h, (t, (nil : List A))))) l
+def takeC {A : U 0} (d : A) (f r : List A) : Nat * (A * (List A * List A)) :=
+  listRec (_. Nat * (A * (List A * List A)))
+    (tick 6 (bnd (tick 3 (revC r)) (fun g => bnd (g (nil : List A)) (fun l => pop d l))))
+    (h t th. (5, (h, (t, r)))) f
+def takeF {A : U 0} (d : A) : Nat * (List A -> Nat * (List A -> Nat * (A * (List A * List A)))) :=
+  (1, fun (x : List A) => (1, fun (y : List A) => tick 2 (takeC d x y)))
+
+-- The potential: seven steps for each item in the back list.
+def psi {A : U 0} (l : List A) : Nat := match l with | nil => 0 | cons _ t => add 7 (psi t) end
+theorem rev_arith (a b n : Nat) (h : leq (add a b) n) : leq (add (succ (add a 1)) (add 5 b)) (add 7 n) :=
+  transport (fun (z : Nat) => leq (succ z) (add 7 n)) (sym (trans (nat_add_assoc a 1 (add 5 b)) (nat_add_swap a 6 b))) h
+theorem rev_cost {A : U 0} (xs : List A) : Pi (y : List A) -> leq (add (fst (revC xs)) (fst (snd (revC xs) y))) (succ (psi xs)) :=
+  match xs with
+  | nil => fun y => tt
+  | cons h t => fun y => rev_arith (fst (revC t)) (fst (snd (revC t) (cons h y))) (succ (psi t)) (rev_cost t (cons h y))
+  end
+theorem pop_cost {A : U 0} (d : A) (l : List A) : add (fst (pop d l)) (psi (snd (snd (snd (pop d l))))) = 5 := match l with | nil => <i> 5 | cons h t => <i> 5 end
+theorem take_arith (a b p x n : Nat) (e : add p x = 5) (h : leq (add a b) (succ n)) : leq (add (add 6 (add (add 3 a) (add b p))) x) (add 15 n) :=
+  let e1 : add (add a (add b p)) x = add 5 (add a b) :=
+    trans (nat_add_assoc a (add b p) x) (trans (ap (fun (z : Nat) => add a z) (trans (nat_add_assoc b p x) (ap (fun (z : Nat) => add b z) e)))
+      (trans (sym (nat_add_assoc a b 5)) (nat_add_comm (add a b) 5))) in
+  transport (fun (z : Nat) => leq z (add 15 n)) (sym (ap (fun (z : Nat) => add 9 z) e1)) h
+-- Taking an item: its steps and the new potential are at most 15 and the old potential.
+theorem take_amortized {A : U 0} (d : A) (f r : List A) :
+  leq (add (fst (takeC d f r)) (psi (snd (snd (snd (takeC d f r)))))) (add 15 (psi r)) :=
+  match f with
+  | nil => take_arith (fst (revC r)) (fst (snd (revC r) nil)) (fst (pop d (snd (snd (revC r) nil))))
+      (psi (snd (snd (snd (pop d (snd (snd (revC r) nil))))))) (psi r) (pop_cost d (snd (snd (revC r) nil))) (rev_cost r nil)
+  | cons h t => leq_add_l 10 (psi r)
+  end

@@ -4,7 +4,7 @@ import Feijoa.Frontend.Resolve.Check.Defs
 
 namespace Feijoa.Frontend
 
-open Feijoa.Syntax
+open Feijoa.Syntax Feijoa.Frontend.Surface
 open Feijoa.Rules
 open Feijoa.Kernel
 
@@ -119,8 +119,8 @@ mutual
   private theorem elabTy_deps_lt {syms : List SymEntry} {curMod : ModName}
       {impMods : List ModName} {lctx : List Name} {bound : Nat}
       (hB : ∀ e ∈ syms, e.declId < bound) :
-      ∀ {dctx tctx : List Name} {se : CoreExpr} {A : Ty dctx.length tctx.length},
-        ElabTy syms curMod impMods lctx dctx tctx se A →
+      ∀ {d n : Nat} {se : ETm} {A : Ty d n},
+        ElabTy syms curMod impMods lctx d n se A →
         ∀ dep ∈ tyDeps A, dep < bound
     | _, _, _, _, .empty, _, h => nomatch h
     | _, _, _, _, .unit, _, h => nomatch h
@@ -182,11 +182,11 @@ mutual
   private theorem elabTm_deps_lt {syms : List SymEntry} {curMod : ModName}
       {impMods : List ModName} {lctx : List Name} {bound : Nat}
       (hB : ∀ e ∈ syms, e.declId < bound) :
-      ∀ {dctx tctx : List Name} {se : CoreExpr} {t : Tm dctx.length tctx.length},
-        ElabTm syms curMod impMods lctx dctx tctx se t →
+      ∀ {d n : Nat} {se : ETm} {t : Tm d n},
+        ElabTm syms curMod impMods lctx d n se t →
         ∀ dep ∈ tmDeps t, dep < bound
     | _, _, _, _, .var_local _, _, h => nomatch h
-    | _, _, _, _, .var_global _ hres _, dep, h => by
+    | _, _, _, _, .var_global hres _, dep, h => by
         simp only [tmDeps, List.mem_singleton] at h
         subst h
         obtain ⟨e, he, hc⟩ := hres.mem_syms
