@@ -45,9 +45,21 @@ Times to run, compiled with `leanc -O3`, best of three for the short ones. `lean
 
 - **Not in the script, run once:** `repeated_30` took 24.3 s to extract before and 2.5 s in the trial. The library's `repeated_in` as a native program takes 0.01 s at 100 and 2.12 s at 1,000, because `fin_nat` and `finnat_to_fin` count up from 0 for each element.
 - **A first version of the third pass missed equality tests** that stood behind a `let`, and `repeat_fin` stayed slow. It now looks through one.
-- **Other programs.** We extracted 562 definitions from files that check in under a second. 441 were refused by both versions, 63 gave the same text, 57 another text, and one, `NatClient.exfalso`, was newly accepted. 55 of the 57 gave equal values on the inputs tried, two of them (`Surface.NatList.flattenNat` and `BinNat.parityAdd`) in a run by hand. `Examples.ListOps.flattenNat` and `nat_div_mod` were not compared. The script for this is not kept.
+- **Other programs,** by `compare.py`, before (a0e30dd) and trial. Of 1,382 definitions, 1,131 were refused by both versions, 136 gave the same text, and 107 another text. 98 of the 107 gave equal values: 86 in the script's first run, and 12 by hand on inputs that the script has now too. `BinNat.parityAdd` and eight definitions of `examples/review_protocol` were not run. Newly accepted: `factorial_three_divides_six`, `nat_divides_factorial_mul_factorial_add`, `nat_divides_factorial_sum`, `divides_l_nat_gcd_r`, `nat_divides_l_gcd`, `nat_divides_l_gcd_l` and `NatClient.exfalso`. Newly refused: `Hierarchy.Fin.contr_fin1`, whose own type mentions `Fin 1`. Left out were 689 definitions.
 - **Not run on the trial:** the repository's tests and gates, which need the proofs. `Extract/Reduce/Sound.lean` and one check in `FeijoaTests/Negative.lean` do not build with it.
 - **Found:** [#623](https://github.com/d2b4/feijoa/issues/623). The checker computes a recursive result again at each use, so its time can double with each step. Deciding `repeated_in` by computation took 0.3, 1.1, 3.5 and 12 s at 11, 13, 15 and 17, and up to 11.2 GB.
+- **Refusals, tried after the trial.** `refusals.patch` is the limit of 1,000 failed attempts, without proofs, against `main` at `648af6a`. `refusals.py` writes programs in which a function that cannot be extracted stands inside 4 to 16 levels of calls, and times both extractors. `calls` is a chain of functions, `args` nests the call in arguments, and `pairs` takes parts of nested pairs:
+
+  | Program, levels | `main` | with the limit |
+  | --- | ---: | ---: |
+  | `calls`, 4, 8, 12, 16 | 0.02, 1.29 s, over 20 s, over 20 s | 0.01 s each |
+  | `args`, 4, 8, 12, 16 | 0.01, 0.03, 0.23, 3.54 s | 0.01 s each |
+  | `pairs`, 4, 8, 12, 16 | 0.01 s each | 0.01 s each |
+  | `refused14`, `refused16` | 0.96, 3.33 s | 0.01 s each |
+  | `nat_divides_l_lcm` of the library | 11.4 s | 0.6 s |
+
+- **Programs with and without the limit,** by `compare.py` on 648af6a. Of 1,528 definitions, both versions refuse the same 1,272, with the same error codes, and give the same text for the other 256. Left out were 681 that are only reachable through files that take over 0.6 s to check.
+- **The most attempts that an accepted definition needed** inside one attempt that failed, before a later one succeeded, is 7, in `examples/surface/Quotient.fj`. We printed that number from a build with a trace, on the branch of the fix for #593, over 264 accepted definitions. The trace is not kept.
 - **What this does not show:** that the changed extractor is correct, or that no program becomes slower.
 - **Replay** in about two minutes with a warm build. `Types.lean` alone takes seconds:
 
@@ -60,4 +72,7 @@ Times to run, compiled with `leanc -O3`, best of three for the short ones. `lean
   cd /tmp/before
   bash scripts/bazel.sh run //:lean_env -- lean $E/Types.lean
   bash scripts/bazel.sh run //:lean_env -- python3 $E/measure.py /tmp/lib621/lib /tmp/before.exe /tmp/trial.exe
+  python3 $E/compare.py /tmp/before /tmp/before.exe /tmp/trial.exe  # seven minutes
   ```
+
+  The limit on failed attempts is tried the same way: `git worktree add /tmp/main 648af6a` and `/tmp/limit`, `git -C /tmp/limit apply $E/refusals.patch`, a build of each, then `python3 $E/refusals.py` and `compare.py` with the two programs.

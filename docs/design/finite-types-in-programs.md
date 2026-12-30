@@ -9,7 +9,7 @@
 1. **An element of `Fin n` runs as its number,** counted from 0. The extractor recognizes the type by its definition, so authors change nothing.
 2. **Values that no program can look at are left out:** types, elements of `Empty`, and proofs whose type is computed by recursion.
 3. **Three passes over the extracted program** turn a recursion over `Fin n` into a loop.
-4. **An error says what could repair it,** so that a refusal takes no longer than a success.
+4. **The extractor gives up after 1,000 failed attempts,** so that a program that cannot be extracted is refused soon.
 
 In a trial, a sum over `Fin n` takes the time of an ordinary loop at 100,000, and searches for a repeated value take 4 to 8 times an ordinary program's time at 10,000. Today the extractor refuses all of them.
 
@@ -26,11 +26,11 @@ A sum over `Fin n` also recurses on `n`, and passes a function on `Fin k` to the
 
 - **If `n` is an input, the program is refused** with `LIVE_CUBICAL_OP` ([#589](https://github.com/d2b4/feijoa/issues/589)).
 - **If `n` is written in the source, extraction writes out every step** ([#615](https://github.com/d2b4/feijoa/issues/615)). A sum of ones over `Fin 1000` becomes 22 million characters. A search through 30 elements took 24 s to extract.
-- **A refusal can take exponential time** ([#617](https://github.com/d2b4/feijoa/issues/617)). Each further `let` in the refused program doubles it.
+- **A refusal can take exponential time** ([#617](https://github.com/d2b4/feijoa/issues/617)). Each further level of calls in the refused program multiplies it by two to four.
 
 **The first two have one cause.** The extractor has to know, for each value, which run-time type it has. `Fin k` with an unknown `k` is a recursion that cannot compute, so the extractor has no type for it. With a number in the source it falls back to computing the recursion, step by step, until no unknown `k` is left. With an input it cannot. We tested this: the same recursion with a function on `Nat` in place of `Fin k` extracts at constant size in both cases. The same recursion with a family that is stuck, but is `Nat` in both cases, is refused.
 
-The third has its own cause, described [below](#errors-that-say-what-could-repair-them).
+The third has its own cause, described [below](#giving-up-after-too-many-attempts).
 
 Authors now write a second program over `Nat` and prove that it agrees with the first. The [port of finite sums](https://github.com/d2b4/feijoa/issues/585) had to do this.
 
@@ -50,7 +50,10 @@ So passing from `Fin k` to `Fin (succ k)` costs nothing. This is also the number
 
 ### Values that no program looks at
 
-- **An element of `Empty`** never exists when a program without assumptions runs. The case `n = 0` of most functions on `Fin n` eliminates one. It becomes a default value of the result's type. Today it is refused with `UNSUPPORTED_EMPTY_TYPE`.
+- **An element of `Empty`** never exists when a program without assumptions runs. The case `n = 0` of most functions on `Fin n` eliminates one. It becomes a default value of the result's type. Today it is refused with `UNSUPPORTED_EMPTY_TYPE`. This replaces the [recommendation of #410](extraction.md#empty-refutations-and-decisions-410) to keep refusing it:
+  - That section names what would change it: a library entry that needs the case. Every library function by recursion on `Fin n` does, for `n = 0`.
+  - It gives two reasons for the refusal. An axiom could give `Empty` an element, also where `--allow-erased-assumptions` accepts the axiom. Here files with an axiom [extract as today](#what-does-not-change). And the proof needs the model's consistency, which the proofs will [import](#why-it-can-be-proved).
+  - It leaves to the owner whether the theorems about extraction may get consistency as a hypothesis. They get none, because consistency is a theorem, so that question does not arise.
 - **A type passed as an argument** has no use at run time and is dropped. If the general form of a function and its use at one type then disagree about what a value looks like, the extractor evaluates the function's body as it does today.
 - **A proof whose type is a recursion** in which every case is `Empty`, `Unit` or again such a type, such as `leq n m`, is dropped. With this, programs over `FinNat n`, the library's pairs of a number and a proof, also run with `n` as an input.
 
@@ -62,18 +65,19 @@ The number alone does not give a fast program. The recursion for a sum builds a 
 2. **Take out arguments that never change.** A recursion that passes the same function to every step becomes a function of the remaining arguments, which is a loop. This is the [static argument transformation](../terminology.md#static-argument-transformation).
 3. **Start a fold where it is first needed.** An equality test on numbers is a recursion that returns a function. When the number it waits for is known, it becomes a comparison.
 
-### Errors that say what could repair them
+### Giving up after too many attempts
 
-When the extractor cannot translate `let x := a in b`, it tries again with `a` put in for `x`, because that sometimes helps. If `b` contains another `let`, that one tries twice as well, and so on.
+When the extractor cannot translate a call `f a`, it tries again with `f` replaced by its definition. When it cannot translate `let x := a in b`, it tries again with `a` put in for `x`. Both help often. But if `f` calls `g` and `g` calls `h`, each of them is tried twice for each attempt at the function around it. A chain of 8 plain functions around a call that cannot be extracted takes 1.3 s to refuse, and a chain of 12 over 20 s.
 
-Instead, an error lists the variables whose value could have helped, and whether a missing type was the reason. The second attempt is made only when `x` is one of them or a type was missing. A program with 16 steps is then refused in 0.01 s instead of 3.24 s.
+Instead, an error counts the attempts that failed before it. After 1,000 failed attempts the extractor tries no other way and reports the first error that it met. The message then says that it gave up, because there may be another cause. The chain of 16 functions is then refused in 0.01 s.
 
 ### What does not change
 
 - **What an entry may be.** The type of the extracted definition itself follows today's rules. A definition whose own type is `Fin n` with `n` an input stays refused. One with `Fin 3` in its own type keeps its JSON form, so callers see no change. A definition with an input of type `Empty` stays refused.
 - **Programs with assumptions.** If the file, or one that it imports, declares an `axiom`, the extractor works as today. The number for an element of `Fin n` is right only if `Empty` has no elements, and an axiom could give it one. Nothing in the library declares one. The trial does not have this check yet.
 - **Other stuck types.** A type computed by recursion that is neither `Fin i` nor a proof stays refused.
-- **The theorems about extraction** keep their statements.
+
+**The theorems about extraction keep their text, and their meaning changes.** They are stated with a relation between a term and its run-time value. That relation gets a case for `Fin n`, and drops the proofs that are left out. So a value of `Fin 3` inside a program, today a nest of `Sum` constructors, is then promised to be a number. Steps 2 and 3 [below](#what-to-build) each list this as a changed statement.
 
 It promises no speed for programs in general. A program that counts up from 0 to find its element, as the library's `fin_nat` does, does that work at each use.
 
@@ -91,6 +95,16 @@ The [trial](../experiments/fin-extraction/trial.patch) changes the extractor of 
 | The same with `n` as an input | refused | 2.3 s |
 | A program with 16 steps that is refused | 3.24 s | 0.01 s |
 
+The trial repaired refusals in another way, by recording in each error which variables' values could help. That was too narrow: it left the chain of 12 functions at over 20 s. The [count](#giving-up-after-too-many-attempts) was tried after it, and separately:
+
+| Refused program | Before | With the count |
+| --- | ---: | ---: |
+| A chain of 8, 12 and 16 functions | 1.3 s, over 20 s, over 20 s | 0.01 s each |
+| A call nested 8, 12 and 16 deep in arguments | 0.03 s, 0.23 s, 3.5 s | 0.01 s each |
+| `nat_divides_l_lcm` of the library | 11.4 s | 0.6 s |
+
+The limit changes nothing else that we could find. We gave 1,528 definitions of the library and the examples to both versions. Both refuse the same 1,272, and give the same program for the other 256.
+
 **Running,** compiled with `leanc -O3`:
 
 | Program | Size | An ordinary loop | Trial | Trial without the passes |
@@ -104,7 +118,12 @@ The [trial](../experiments/fin-extraction/trial.patch) changes the extractor of 
 
 Lean itself, given the same recursive type and the same sum, takes 0.51 s at 10,000. With its own `Fin` and the same recursion it takes 0.17 s. Neither finishes 100,000 in 6 s.
 
-**Other programs keep their results.** We extracted 562 definitions of the library and the examples with both versions. Both refuse 441. Of the others, 63 give the same program and 57 another one. On every input that we tried, 55 of the 57 gave equal values. The other two, `Examples.ListOps.flattenNat` and `nat_div_mod`, were not compared. One definition is newly accepted, `NatClient.exfalso`, whose input has type `Empty`. The final version must refuse it, as said above. None is newly refused. Left out were 645 library definitions, which are only reachable through files that take over a second to check.
+**Other programs keep their results.** We gave 1,382 definitions of the library and the examples to both versions. Both refuse 1,131. They give the same program for 136 of the others, and another one for 107. Of those 107, 98 gave equal values on every input that we tried, and 9 were not run, because no input of the script fits them. Eight definitions change sides:
+
+- Seven are newly accepted. Six are functions about divisors, such as `nat_divides_l_gcd`. The seventh is `NatClient.exfalso`, whose input has type `Empty`. The final version must refuse it, as said above.
+- One is newly refused, `Hierarchy.Fin.contr_fin1`, because its own type mentions `Fin 1`. The trial does not yet keep the JSON form of such types, and the final version must.
+
+Left out were 689 definitions that are only reachable through files that take over 0.6 s to check.
 
 **The library's own search is still slow with `n` as an input:** 0.01 s at 100 and 2.1 s at 1,000. `fin_nat` and `finnat_to_fin` count up from 0 for each element. Versions that start from `n` take one step, and `ofNat` in the trial's programs is one.
 
@@ -121,7 +140,7 @@ Both rest on Feijoa's consistency theorem and on Lean's `propext` and `Quot.soun
 
 **So the proofs of extraction would import the model of the rules.** Today they do not, and the [layout of the code](../organization.md#codebase-layout-and-dependency-direction) says so. The reason given there is that the command line and the server stay independent of the model. The import would be in proof files only, and the extractor's own code would not depend on it. Building the proofs then waits for the model.
 
-Each of the passes needs a theorem that it keeps the value of a program, like the existing `eval_optNat`. The change to errors needs none, because the theorems are about successful extraction.
+Each of the passes needs a theorem that it keeps the value of a program, like the existing `eval_optNat`. The limit on attempts needs one line: if a second attempt succeeds, its result is what is returned. The theorems are about successful extraction, and say nothing about a refusal.
 
 **Untested:** how long these proofs are. The existing ones for a new run-time type are the best guide.
 
@@ -141,6 +160,8 @@ We compare them on what this design changes: how an element of a finite type run
 
 **So the number is the usual answer,** and we adopt it. We differ in how the system knows, because our type is a recursive function and not a declaration. Every system above that gets a number does it for a declared type. We found none that recognizes one computed by recursion, and Lean's compiler, given exactly our type, runs chains of constructors.
 
+**A limit on the work of a search is common.** Lean [stops looking for an instance](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Meta/SynthInstance.lean) after `synthInstance.maxHeartbeats` allocations, and says so. Our count does not depend on the machine either.
+
 **The second pass is known too.** [Santos](../bibliography.md#santos-1995) studied it for Haskell and found that it "does not seem to improve many programs" there. Here it matters more, because each unchanged function argument would otherwise become a chain of calls.
 
 ## The alternatives
@@ -154,6 +175,8 @@ We compare them on what this design changes: how an element of a finite type run
 | **Define `Fin n` in the library as a number and a proof,** as in Lean and MathComp | The extractor needs only to drop the proof. Most used elsewhere. | The 19 ported files of finite types and sums use that `Fin (succ n)` *is* `Fin n + 1`, by computation. With a pair it is only equivalent, and those proofs would be rewritten. Authors' own recursive types would stay refused. `FinNat n` is there for those who want the pair, and this design makes it run. |
 | **A built-in `Fin`** | The extractor and the checker could both be fast | New rules in the kernel, the model and their proofs, for a type that is definable |
 | **Representations declared by the author,** as Theocharis and Brady propose | Covers other types, such as vectors | New syntax, and a proof from each author, before the first sum runs. This design does not stand in its way. |
+| **For refusals: record what could help** in each error, and try again only then | The trial did this. It never gives up by a count. | Too narrow, as said above, and each case left out is a program that takes exponential time |
+| **For refusals: remember failed attempts,** as [tabled](../bibliography.md#selsam-ullrich-and-de-moura-2020) instance search does | No limit | The second attempt is at another term, with the argument put in, so a table would seldom match. It would also run through every proof about the extractor. |
 | **The number without the passes** | Half of the code | It misses the goal. The table above has the times. |
 
 ## The costs
@@ -161,15 +184,16 @@ We compare them on what this design changes: how an element of a finite type run
 - **About 650 more lines in the extractor,** and their proofs. The passes are about 370 of them.
 - **A special case for one type.** The recognizer has to follow if the library's definition changes. A test with the library's `Fin` will fail then.
 - **Proofs of extraction wait for the model,** as said above. A change to the model rebuilds them.
+- **The limit could refuse a program that would have succeeded** after more than 1,000 failed attempts inside one attempt. No definition that we tried and that is accepted needed more than 7. The message says when the limit was the reason, and one constant sets it.
 - **Errors change.** Some programs that were refused with one code get another, or are accepted.
-- **Programs change.** Of 120 definitions that both versions extracted, 57 got another program. Bounds proved on the [steps of extracted programs](program-cost.md) would have to be proved again. There are none in the library yet.
+- **Programs change.** Of 243 definitions that both versions extracted, 107 got another program. Bounds proved on the [steps of extracted programs](program-cost.md) would have to be proved again. There are none in the library yet.
 
 ## What to build
 
 After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same files. Each step is a pull request with its proofs.
 
-1. **Errors that say what could repair them.** Fixes #617.
-2. **Leave out types, elements of `Empty` and proofs computed by recursion.**
+1. **The limit on failed attempts.** Fixes #617.
+2. **Leave out types, elements of `Empty` and proofs computed by recursion.** The section on `Empty` in [extraction.md](extraction.md) is rewritten here.
 3. **An element of `Fin n` as a number.** Fixes #589, and the size in #615. [extraction.md](extraction.md) and the layout of the code change here.
 4. **The three passes,** with a test that a sum and two searches stay near an ordinary program at 1,000 and 10,000.
 5. **Library functions that start from `n`,** so that its own search is fast.
@@ -181,4 +205,5 @@ After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same 
 - **The length of the proofs.** If step 3 needs much more than an existing run-time type did, defining the library's `Fin` as a pair becomes the better choice, since it needs only step 2.
 - **Other families computed by recursion,** such as vectors as nested pairs. They stay refused. If authors ask for them, the untyped value is the first candidate.
 - **Entries whose own type is `Fin n` with `n` an input.** The program would have to check that the number it is given is below `n`.
-- **Whether the passes slow any program down.** We compared results for the 57 changed programs, and not their times.
+- **A general rule for proofs.** Danblick's [notes on extraction](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/extraction/README.md) ask how to prove it sound to leave out any type with at most one element. The proofs that step 2 leaves out are a small case of that.
+- **Whether the passes slow any program down.** We compared results for the changed programs, and not their times.

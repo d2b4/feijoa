@@ -1,0 +1,182 @@
+diff --git a/Feijoa/CLI/Diagnostics.lean b/Feijoa/CLI/Diagnostics.lean
+index d4c8740..54a9942 100644
+--- a/Feijoa/CLI/Diagnostics.lean
++++ b/Feijoa/CLI/Diagnostics.lean
+@@ -846,6 +846,9 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
+       { severity := .error, stage := .extract, code := "EXTRACT_IR_TYPE_MISMATCH",
+         declaration := some entryLabel,
+         message := s!"internal extraction error: CoreIR type mismatch in '{entryLabel}'" }
++  | .after _ err =>
++      let d := diagnosticOfExtractErr report entryLabel err
++      { d with message := d.message ++ s!" (the extractor gave up after {maxTries} failed attempts, so this may not be the only cause)" }
+ 
+ /-! ## 4. Rendering Diagnostics & Check Reports (Human & JSON) -/
+ 
+diff --git a/Feijoa/Extract/Residualize/BaseDefs.lean b/Feijoa/Extract/Residualize/BaseDefs.lean
+index 2ae6578..66fef09 100644
+--- a/Feijoa/Extract/Residualize/BaseDefs.lean
++++ b/Feijoa/Extract/Residualize/BaseDefs.lean
+@@ -24,8 +24,63 @@ inductive ExtractErr where
+   | expectedSum
+   | expectedList
+   | irTypeMismatch
++  /-- `e`, after `tries` second attempts that failed too (`ExtractErr.retry`). -/
++  | after (tries : Nat) (e : ExtractErr)
+   deriving DecidableEq, Repr
+ 
++/-- The error without the number of attempts. -/
++def ExtractErr.core : ExtractErr → ExtractErr
++  | .after _ e => e.core
++  | e => e
++
++/-- How many second attempts failed before this error. -/
++def ExtractErr.tries : ExtractErr → Nat
++  | .after n _ => n
++  | _ => 0
++
++/-- Whether the extractor met something that has no run-time form. -/
++def ExtractErr.isLive (e : ExtractErr) : Bool :=
++  match e.core with
++  | .liveCubicalOp _ => true
++  | _ => false
++
++/-- Whether evaluating the term further may avoid the error. -/
++def ExtractErr.mayReduce (e : ExtractErr) : Bool :=
++  match e.core with
++  | .liveCubicalOp _ | .cannotInfer | .irTypeMismatch | .expectedPi => true
++  | _ => false
++
++/-- How many second attempts may fail inside one attempt before the extractor gives up. -/
++def maxTries : Nat := 1000
++
++/-- A second attempt `again`, after a first one failed with `e`. Where attempts are nested, each level would double
++    their number, so a program that cannot be extracted would take exponential time to refuse (#617). So the errors
++    count the attempts. -/
++def ExtractErr.retry {α : Type} (e : ExtractErr) (again : Unit → Except ExtractErr α) : Except ExtractErr α :=
++  if e.tries < maxTries then
++    match again () with
++    | .ok r => .ok r
++    | .error e' => .error (.after (e.tries + e'.tries + 1) e'.core)
++  else .error e
++
++theorem ExtractErr.retry_ok {α : Type} {e : ExtractErr} {again : Unit → Except ExtractErr α} {r : α}
++    (h : e.retry again = .ok r) : again () = .ok r := by
++  unfold ExtractErr.retry at h
++  split at h
++  · split at h
++    · rename_i h'; rw [h', ← h]
++    · cases h
++  · cases h
++
++/-- The error to report: without the number of attempts, unless there were too many. -/
++def ExtractErr.final (e : ExtractErr) : ExtractErr :=
++  if e.tries < maxTries then e.core else e
++
++theorem mapError_ok {ε ε' α : Type} {f : ε → ε'} {x : Except ε α} {r : α} (h : x.mapError f = .ok r) : x = .ok r := by
++  cases x with
++  | ok a => simpa [Except.mapError] using h
++  | error e => cases h
++
+ /-- Erasure shape indexing the extraction logical relation `ExtRelSh`.
+     Each constructor determines an exact `Option IRTy` (`sh.toIR`) and is invariant
+     under arbitrary `F3` type conversions (`TyEq`) without relying on syntactic head
+diff --git a/Feijoa/Extract/Residualize/EntryDefs.lean b/Feijoa/Extract/Residualize/EntryDefs.lean
+index 80b8f4c..d2235ac 100644
+--- a/Feijoa/Extract/Residualize/EntryDefs.lean
++++ b/Feijoa/Extract/Residualize/EntryDefs.lean
+@@ -67,7 +67,7 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool :=
+               match irTyToExportSig T with
+               | none => .error .nonDataExportType
+               | some es => do
+-                  let res ← lowerTm liftBool fuel S [entry] .nil body (some A')
++                  let res ← (lowerTm liftBool fuel S [entry] .nil body (some A')).mapError .final
+                   let ir ← expectIR es.toIRTy res
+                   .ok { sig := es, shape := sh, ir := ir.optCase.optNat.optDemand }
+ 
+diff --git a/Feijoa/Extract/Residualize/LowerDefs.lean b/Feijoa/Extract/Residualize/LowerDefs.lean
+index 0d7bbdd..3378e0b 100644
+--- a/Feijoa/Extract/Residualize/LowerDefs.lean
++++ b/Feijoa/Extract/Residualize/LowerDefs.lean
+@@ -309,9 +309,10 @@ where
+                     | .ok ⟨rBty, some tB, .kept eB⟩ =>
+                         finishLower exp
+                           { ty := rBty.tsubst1Fast u, irTy := some tB, expr := .kept (.letIn irU eB) }
+-                    | .error .cannotInfer | .error (.liveCubicalOp _) =>
+-                        lowerNext chain ec (body.tsubst1Fast u) exp
+-                    | .error err => .error err
++                    | .error err =>
++                        if err.core = .cannotInfer || err.isLive then
++                          err.retry fun _ => lowerNext chain ec (body.tsubst1Fast u) exp
++                        else .error err
+                 | _ => lowerNext chain ec (body.tsubst1Fast u) exp
+         | _ =>
+             let appDirect : Except ExtractErr (LowerRes n irΓ) :=
+@@ -338,13 +339,14 @@ where
+               | .error err => .error err
+             match appDirect with
+             | .ok res => .ok res
+-            | .error (.liveCubicalOp _) | .error .cannotInfer | .error .irTypeMismatch | .error .expectedPi =>
+-                match extWhnfTm normFuel S Γ f with
+-                | none => .error (.fuelExhausted chain)
+-                | some f' =>
+-                    if f' = f then appDirect
+-                    else lowerNext chain ec (.app f' u) exp
+-            | .error err => .error err
++            | .error err =>
++                if err.mayReduce then
++                  match extWhnfTm normFuel S Γ f with
++                  | none => .error (.fuelExhausted chain)
++                  | some f' =>
++                      if f' = f then .error err
++                      else err.retry fun _ => lowerNext chain ec (.app f' u) exp
++                else .error err
+     | .pair u v, some (.sigma A B) => do
+         let eA ← eraseCoreTy A
+         let eB ← eraseCoreTy B
+@@ -386,10 +388,9 @@ where
+                         let irP ← expectIR (.pair tA tB) rP
+                         finishLower exp { ty := A, irTy := some tA, expr := .kept (.fst irP) }
+                 | _ => .error .expectedSigma
+-            | .error (.liveCubicalOp _) =>
+-                if p' = p then .error (.liveCubicalOp chain)
+-                else lowerNext chain ec (.fst p') exp
+-            | .error err => .error err
++            | .error err =>
++                if err.isLive && p' ≠ p then err.retry fun _ => lowerNext chain ec (.fst p') exp
++                else .error err
+     | .snd p, exp =>
+         match extWhnfTm normFuel S Γ p with
+         | none => .error (.fuelExhausted chain)
+@@ -410,10 +411,9 @@ where
+                         let irP ← expectIR (.pair tA tB) rP
+                         finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept (.snd irP) }
+                 | _ => .error .expectedSigma
+-            | .error (.liveCubicalOp _) =>
+-                if p' = p then .error (.liveCubicalOp chain)
+-                else lowerNext chain ec (.snd p') exp
+-            | .error err => .error err
++            | .error err =>
++                if err.isLive && p' ≠ p then err.retry fun _ => lowerNext chain ec (.snd p') exp
++                else .error err
+     | .plam _, _ => .error .cannotInfer
+     | .papp p r, exp =>
+         match p with
+@@ -541,7 +541,8 @@ where
+                 let rT ← lowerNext chain ec t (some (.list A))
+                 let irT ← expectIR (.list tA) rT
+                 .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) }
+-        | .error .cannotInfer => do
++        | .error err =>
++          if err.core = .cannotInfer then err.retry fun _ => do
+             let rT ← lowerNext chain ec t none
+             match rT.ty with
+             | .list A => do
+@@ -556,7 +557,7 @@ where
+                     let irT ← expectIR (.list tA) rT
+                     .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) }
+             | _ => .error .expectedList
+-        | .error err => .error err
++          else .error err
+     | .listRec C z c scr, exp =>
+         match extNormTy normFuel S Γ (C.tsubst1Fast scr) with
+         | none => .error (.fuelExhausted chain)
