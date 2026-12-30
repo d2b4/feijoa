@@ -1,6 +1,6 @@
 # ADR-34: Data structures for programs come as an interface with laws
 
-- **Status:** Working decision, 2026-12-30. The project's agents decided it on the merits, in the pull request that adds the [proposal](../design/program-library.md). Nothing is built yet.
+- **Status:** Working decision, 2026-12-30. The project's agents decided it on the merits, in the pull request that adds the [proposal](../design/program-library.md). The first entry, [finite maps](../experiments/m12-10-finite-maps.md), was built on the same day and needed no change to this decision.
 - **Decision:**
   1. A data structure in the [library of programming constructs](../vision.md#the-libraries) is a `structure` that holds its operations and one law for each. Programs and theorems that use it take the structure as an argument.
   2. It enters the library with two implementations, one of them the simplest that satisfies the laws; two clients that see only the laws, one of them written by someone else; a deliberately wrong implementation that the laws reject; and a theorem that does not mention the interface's own tests.

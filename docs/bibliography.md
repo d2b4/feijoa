@@ -904,6 +904,12 @@ The Lean developers. *Maps and Sets*, in the Lean Language Reference, accessed 2
 
 Verified hash and tree maps as concrete types, and extensional variants as quotients ([comparison](design/program-library.md#what-others-do)). Read: the chapter's introduction, and what it says of the extensional types. Stored: `sha256:2df9059597dc677c0d4d2dec7e5fa8ab57d18f4d580bfda030ef52bdd9c27ed4` (manual), `sha256:7fd6ba490503b0a8fdb9ffa202343ec0af14a03fe2760f026104a48b82a88966` (code).
 
+### Lean persistent hash map
+
+Leonardo de Moura. `Lean.Data.PersistentHashMap`, in Lean 4.36.0, commit `611c117`, 2019 and later. [Code](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/Lean/Data/PersistentHashMap.lean)
+
+A map as a tree over the digits of a hash, with 32 places in each node, at most seven levels, and a list of entries where hashes agree. `Programs.HashMap` has this shape with lists as nodes. Read: the types and constants at the start of the file. The idea is usually credited to Phil Bagwell's *Ideal Hash Trees*, EPFL, 2001 ([record](https://infoscience.epfl.ch/record/64398)), which we have not read.
+
 ### Rocq finite map interface
 
 The Rocq developers. `FSets/FMapInterface.v`, in Rocq's Stdlib at commit `831c10c`. [Code](https://github.com/rocq-prover/stdlib/blob/831c10c485ec5f7c7ac12aeab35dc281733e75af/theories/FSets/FMapInterface.v)
