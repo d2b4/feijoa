@@ -25,7 +25,7 @@ private def slotTyCode (name src : String) : String :=
   | .error (.elabErr (.instanceNotFound ..)) => "INSTANCE_NOT_FOUND"
   | .error (.elabErr (.instanceAmbiguous ..)) => "INSTANCE_AMBIGUOUS"
   | .error (.elabErr _) => "elab"
-  | .error (.certErr (.coreErr _)) => "kernel"
+  | .error (.certErr (.coreErr _)) | .error (.falseEq ..) => "kernel"
   | .error (.certErr (.valErr _)) => "validator"
   | .error (.parseOrGraph _) => "parse"
 

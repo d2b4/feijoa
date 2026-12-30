@@ -789,7 +789,7 @@ private def badSuspBdrySrc : String :=
   | .error (.elabErr (.expectedSusp _ _ _)) => true
   | _ => false
 
-#guard match checkSurfaceFiles (fun k => if k == "BadSuspBdry" then some badSuspBdrySrc else none) "BadSuspBdry" 64 with
+#guard match checkFiles (fun k => if k == "BadSuspBdry" then some badSuspBdrySrc else none) "BadSuspBdry" 64 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .rightBoundaryMismatch))) => true
   | _ => false
 
@@ -958,7 +958,7 @@ private def badTruncSqSrc : String :=
   | .error (.elabErr (.expectedTrunc _ _ _)) => true
   | _ => false
 
-#guard match checkSurfaceFiles (fun k => if k == "BadTruncSq" then some badTruncSqSrc else none) "BadTruncSq" 64 with
+#guard match checkFiles (fun k => if k == "BadTruncSq" then some badTruncSqSrc else none) "BadTruncSq" 64 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .leftBoundaryMismatch))) => true
   | _ => false
 
@@ -1402,7 +1402,7 @@ private def badIdConstSurfaceSrc : String :=
   "module BadIdConst\n\
    def bad : Id S1 base base := idIn [0 = 0] (<i> loop i)\n"
 
-#guard match checkSurfaceFiles (fun m => if m == "BadIdConst" then some badIdConstSurfaceSrc else none) "BadIdConst" 64 with
+#guard match checkFiles (fun m => if m == "BadIdConst" then some badIdConstSurfaceSrc else none) "BadIdConst" 64 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .badIdConstant))) => true
   | _ => false
 

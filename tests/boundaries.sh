@@ -2291,7 +2291,7 @@ try:
     r_c3 = s.check(str(w / "C3.fj"))
     assert not r_c3["ok"] and len(r_c3["diagnostics"]) == 1, r_c3
     d_c3 = r_c3["diagnostics"][0]
-    assert d_c3["line"] == 3 and d_c3["code"] == "TYPE_MISMATCH" and "in module Broken at 2:1:" in d_c3["message"], d_c3
+    assert d_c3["line"] == 3 and d_c3["code"] == "TYPE_MISMATCH" and "in module Broken at 2:18:" in d_c3["message"], d_c3
 
     r_el = s.check(str(w / "CElab.fj"))
     assert not r_el["ok"] and len(r_el["diagnostics"]) == 1, r_el
@@ -2301,7 +2301,7 @@ try:
     r_ind = s.check(str(w / "CIndirect.fj"))
     assert not r_ind["ok"] and len(r_ind["diagnostics"]) == 1, r_ind
     d_ind = r_ind["diagnostics"][0]
-    assert d_ind["line"] == 1 and d_ind["code"] == "TYPE_MISMATCH" and "in module Broken at 2:1:" in d_ind["message"], d_ind
+    assert d_ind["line"] == 1 and d_ind["code"] == "TYPE_MISMATCH" and "in module Broken at 2:18:" in d_ind["message"], d_ind
 
     r_miss = s.check(str(w / "CMissing.fj"))
     assert not r_miss["ok"] and len(r_miss["diagnostics"]) == 1, r_miss

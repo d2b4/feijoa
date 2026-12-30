@@ -72,13 +72,13 @@ private def indFiles (clientSrc : String) : String → Option String
 #guard match checkSurfaceFiles (indFiles "module IndClient\nimport IndTB\ndef bad : IndTA.Fn := fun x => x\n") "IndClient" 128 with
   | .error (.elabErr (.unknownQualName _ _ _ m nm)) => m == ["IndTA".toList] && nm == "Fn".toList
   | _ => false
-#guard match checkSurfaceFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.applyF (fun x => true)\n") "IndClient" 128 with
+#guard match checkFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.applyF (fun x => true)\n") "IndClient" 128 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .typeMismatch))) => true
   | _ => false
-#guard match checkSurfaceFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.usePt (<i> succ zero)\n") "IndClient" 128 with
+#guard match checkFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.usePt (<i> succ zero)\n") "IndClient" 128 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .leftBoundaryMismatch))) => true
   | _ => false
-#guard match checkSurfaceFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.usePr (true, zero)\n") "IndClient" 128 with
+#guard match checkFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.usePr (true, zero)\n") "IndClient" 128 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .typeMismatch))) => true
   | _ => false
 
@@ -133,7 +133,7 @@ private def m102QuotSurfaceSrc : String :=
 #guard match checkSurfaceFiles (fun m => if m == "BadQ4" then some "module BadQ4\ndef bad (n : Nat) : Unit := quotRec _ (_. tt) (fun a b r => <i> tt) (fun x y p q cx cy cp cq => <i> <j> tt) n\n" else none) "BadQ4" 64 with
   | .error (.elabErr (.expectedQuot _ _ _)) => true
   | _ => false
-#guard match checkSurfaceFiles (fun m => if m == "BadQ5" then some "module BadQ5\ndef bad : Path (Quot Bool (x y. Unit)) (quotIn true) (quotIn true) := <i> quotEq true false tt i\n" else none) "BadQ5" 64 with
+#guard match checkFiles (fun m => if m == "BadQ5" then some "module BadQ5\ndef bad : Path (Quot Bool (x y. Unit)) (quotIn true) (quotIn true) := <i> quotEq true false tt i\n" else none) "BadQ5" 64 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .rightBoundaryMismatch))) => true
   | _ => false
 
@@ -796,7 +796,7 @@ private def m104bPushoutSrc : String :=
   | .error (.elabErr (.expectedPushout _ _ _)) => true
   | _ => false
 
-#guard match checkSurfaceFiles (fun m => if m == "BadP5" then some
+#guard match checkFiles (fun m => if m == "BadP5" then some
     "module BadP5\ndef bad : Path (Pushout Bool Bool Unit (fun _ => true) (fun _ => false)) (inlP true) (inrP true) := <i> glueP tt i\n"
     else none) "BadP5" 64 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .rightBoundaryMismatch))) => true

@@ -296,6 +296,7 @@ def TacticCtx.zonk (ctx : TacticCtx) (st : ElabState) (t : ETm) : Except Surface
 
 def TacticCtx.unify (ctx : TacticCtx) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
     (st : ElabState) (lhs rhs : ETm) : Except SurfaceElabErr ElabState :=
+  let st := st.relyOn ctx.span d Φ lctx lhs rhs
   Feijoa.Frontend.Surface.unify ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods d Φ lctx st lhs rhs
 
 /-- Drain inside a tactic step. Deferred same-head pairs stay deferred (Issue #12): a later tactic
