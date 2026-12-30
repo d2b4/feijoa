@@ -184,7 +184,7 @@ Then run `python3 docs/experiments/same-head-12/run_probes.py <dir>` and, from t
 ## 7. Open questions for the owner
 
 1. Adopt (a)–(c) as the successor of the `M10.0u` rule, pending the measurements above? It changes when the rule commits, not whether it can.
-   **Answered (owner, 2026-12-12):** adopt on demand, (a) and (b), with §47g flipped to accepted and new tests, accepting the extra checking time in the Eckmann-Hilton files. The owner first planned three PRs (the spelling fix, the drain fix, the rule switch), then asked for one: "a single one would be better".
+   **Answered (owner, 2026-12-12):** adopt on demand, (a) and (b), with §47g flipped to accepted and new tests, accepting the extra checking time in the Eckmann-Hilton files. The owner first planned three PRs (the spelling fix, the drain fix, the rule switch), then asked for a single one instead.
 2. Is (c), naming the guess in diagnostics, wanted independently, even if the rule stays as it is?
    **Decided (session, 2026-12-12): not now.** No file in the corpus is rejected after a guess, and the one known way left to reach a wrong guess, an implicit needed before its deciding argument (§47l), already fails at the application with `NOT_PI`. Naming the guess needs the elaboration state on the error path (`SurfaceElabErr` carries none), and for a kernel rejection a record of the guesses in the check report. Revisit when a library port or a user reports a rejection traced to a guess.
 3. Is the solution-preservation proof of §5 worth a milestone of its own now, or later, once the guess step is separated?

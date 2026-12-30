@@ -359,13 +359,48 @@ def liveTube {d n : Nat} (Φ : FaceCtx d) (φ : Cof d) (u : Tm (d + 1) n) : Tm (
 
 /-- How evaluation and conversion compare the annotations of `unglue` and `glueTm`. `checkDecl` checks
     a declaration with the first way, and if that fails, with the second (issue #544;
-    `docs/design/kernel.md`, "When `unglue` computes on `glue`"). It is an instance argument, so that
-    the functions and theorems that only pass it on need not name it. -/
-class inductive GlueCmp where
+    `docs/design/kernel.md`, "When `unglue` computes on `glue`"). -/
+inductive GlueWay where
   /-- They must be written the same way. -/
   | asWritten
   /-- They must agree after evaluation. -/
   | evaluated
+
+/-- How the literal evaluator computes additions, products, powers, truncated subtractions and
+    divisions of numbers. `checkDecl` uses closed forms. The other way is kept to state that nothing
+    is lost: whatever a comparison accepts with it, it accepts with closed forms and the same fuel
+    (`Feijoa.Kernel.convTm_le`; `docs/design/numerals.md` §6.2). -/
+inductive LitWay where
+  /-- By their definitions, one step at a time. -/
+  | unrolled
+  /-- By the closed forms of `Feijoa.Kernel.Eval.LitBase`. -/
+  | closed
+
+/-- The two choices above. They are an instance argument, so that the functions and theorems that only
+    pass them on need not name them. -/
+class GlueCmp where
+  glue : GlueWay
+  lit : LitWay
+
+/-- Compare the annotations of `unglue` and `glueTm` as they are written. -/
+@[reducible] def GlueCmp.asWritten : GlueCmp := ⟨.asWritten, .closed⟩
+
+/-- Compare the annotations of `unglue` and `glueTm` after evaluation. -/
+@[reducible] def GlueCmp.evaluated : GlueCmp := ⟨.evaluated, .closed⟩
+
+/-- `c₁` and `c₂` compare annotations in the same way. Weak-head evaluation depends on nothing else. -/
+class GlueCmp.SameGlue (c₁ c₂ : GlueCmp) : Prop where
+  glue : c₁.glue = c₂.glue
+
+/-- `c₂` accepts at least what `c₁` accepts: they compare annotations in the same way, and `c₂` uses
+    closed forms if `c₁` does. An instance argument for the same reason as `GlueCmp`. -/
+class GlueCmp.Le (c₁ c₂ : GlueCmp) : Prop extends GlueCmp.SameGlue c₁ c₂ where
+  lit : c₁.lit = .closed → c₂.lit = .closed
+
+instance GlueCmp.Le.closed (g : GlueWay) : GlueCmp.Le ⟨g, .unrolled⟩ ⟨g, .closed⟩ :=
+  { glue := rfl, lit := fun _ => rfl }
+
+instance GlueCmp.Le.refl (c : GlueCmp) : GlueCmp.Le c c := { glue := rfl, lit := id }
 
 /-- Normalize a type and the types inside it, with `wTy` and `wTm` the weak-head normalizers. The
     parts that are terms, such as the ends of a path type, are only normalized at the head. -/
@@ -448,7 +483,7 @@ def ifSameGlue [cmp : GlueCmp] {α : Type}
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (φ : Cof d) (e : Tm d n) (B : Ty d n) (φ' : Cof d) (e' : Tm d n) (B' : Ty d n)
     (yes no : Unit → CheckOutcome α) : CheckOutcome α :=
-  match cmp with
+  match cmp.glue with
   | .asWritten => if φ = φ' ∧ e = e' ∧ B = B' then yes () else no ()
   | .evaluated =>
       (sameGlueWith wTy wTm fuel Φ Γ φ e B φ' e' B').bind fun ok => if ok then yes () else no ()

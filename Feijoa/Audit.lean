@@ -1776,6 +1776,42 @@ example :
           (Feijoa.Kernel.evalNatLit f₂ S Φ Γ t) :=
   @Feijoa.Kernel.evalNatLit_mono
 
+-- Computing with closed forms loses no answer that unrolling every operation gives, with the same
+-- fuel or more: for the literal evaluator, and for the comparison of terms and of types.
+example :
+    ∀ (g : Feijoa.Kernel.GlueWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
+        (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.evalNatLit (cmp := ⟨g, .unrolled⟩) f₁ S Φ Γ t)
+          (Feijoa.Kernel.evalNatLit (cmp := ⟨g, .closed⟩) f₂ S Φ Γ t) :=
+  @Feijoa.Kernel.evalNatLit_closed
+
+example :
+    ∀ (g : Feijoa.Kernel.GlueWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
+        (t u : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.convTm (cmp := ⟨g, .unrolled⟩) f₁ S Φ Γ t u A)
+          (Feijoa.Kernel.convTm (cmp := ⟨g, .closed⟩) f₂ S Φ Γ t u A) :=
+  @Feijoa.Kernel.convTm_closed
+
+example :
+    ∀ (g : Feijoa.Kernel.GlueWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
+        (A B : Feijoa.Syntax.Ty d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.convTy (cmp := ⟨g, .unrolled⟩) f₁ S Φ Γ A B)
+          (Feijoa.Kernel.convTy (cmp := ⟨g, .closed⟩) f₂ S Φ Γ A B) :=
+  @Feijoa.Kernel.convTy_closed
+
+-- What the check of a declaration accepts with either way of comparing annotations and either way of
+-- computing numbers, the check that runs accepts with the same fuel.
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {fuel : Nat} {S : Feijoa.Syntax.Sig} {d : Feijoa.Syntax.Decl},
+      Feijoa.Kernel.checkDeclWith fuel S d = .ok () → Feijoa.Kernel.checkDecl fuel S d = .ok () :=
+  @Feijoa.Kernel.checkDecl_of_with
+
 example :
     ∀ {S : Feijoa.Syntax.Sig} {d : Feijoa.Syntax.Decl},
       Feijoa.Kernel.BidirDecl S d →
@@ -1841,6 +1877,10 @@ example :
 #print axioms Feijoa.Kernel.checkSig_mono
 #print axioms Feijoa.Kernel.evalNatLit_sound
 #print axioms Feijoa.Kernel.evalNatLit_mono
+#print axioms Feijoa.Kernel.evalNatLit_closed
+#print axioms Feijoa.Kernel.convTm_closed
+#print axioms Feijoa.Kernel.convTy_closed
+#print axioms Feijoa.Kernel.checkDecl_of_with
 #print axioms Feijoa.Kernel.checkDecl_complete
 #print axioms Feijoa.Kernel.checkSig_complete
 #print axioms Feijoa.Kernel.BidirSig_sound

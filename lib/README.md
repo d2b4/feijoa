@@ -1,6 +1,6 @@
 # `lib/`: the library ported from Quince
 
-`lib/` holds mathematics written in Feijoa's surface language, ported from Quince (Rocq on Coq-HoTT) under Phase 12 of [PLAN.md](../PLAN.md). The verified core never imports it. The library should eventually replace Quince ([vision](../docs/vision.md#the-libraries)). Until it does, Quince stays in Rocq and stays the source of truth: a file here is a port of a Quince file at a named commit, or a file written for Feijoa, and says which.
+`lib/` holds mathematics written in Feijoa's surface language, ported from Quince (Rocq on Coq-HoTT) under Phase 12 of [PLAN.md](../PLAN.md), and [data structures for certified programs](#data-structures-for-programs). The verified core never imports it. The library should eventually replace Quince ([vision](../docs/vision.md#the-libraries)). Until it does, Quince stays in Rocq and stays the source of truth: a file here is a port of a Quince file at a named commit, or a file written for Feijoa, and says which.
 
 **State:** owned by the ledger and by `M12.1` in [PLAN.md](../PLAN.md). `Foundations/` holds the prelude and the equivalence module, moved from `examples/v2/`, now `examples/surface/` (`V2.Prelude` and `V2.Equiv` became `Foundations.Prelude` and `Foundations.Equiv`); they carry the h-level definitions (`isContr`, `isProp`, `isSet`, `HProp`, `HSet`) and are written for Feijoa, not ported.
 
@@ -49,6 +49,16 @@ It prints Feijoa lines and declarations for each module, and with `--bench` also
 - A statement does not leave out an argument that Feijoa can infer only from the proof, because the build elaborates the statements before the proofs. Write it with `@`, as `sym_refl` in [Foundations/Equiv.fj](Foundations/Equiv.fj) does. `feijoa check` accepts such a statement, but the build fails with `UNSOLVED_META`.
 - One module per file, with qualified references across files ([ADR-18](../docs/decisions.md#adr-18-no-ml-style-modules-or-functors-for-now)).
 - `Lib.fj` imports every module that is not deferred, so `feijoa check --root lib lib/Lib.fj` checks the whole library apart from those.
+
+## Data structures for programs
+
+`Programs/` holds data structures for people and agents who write certified programs ([ADR-34](../docs/decisions/adr-34-program-library.md)). They are written for Feijoa and follow these conventions:
+
+- The interface is a `structure` with the operations and their laws, such as `FiniteMap` in [Programs/FiniteMap.fj](Programs/FiniteMap.fj). A program or a theorem takes a value of it as an explicit argument, `(D : FiniteMap E)`, and calls `D.find`. An implementation is a value of the structure, such as `hash_map nat_keys nat_hash`, and only the entry that is extracted names one.
+- A field takes the type of the values as an explicit argument, `D.find V k m`, because Feijoa refuses an implicit argument there. The functions derived from the interface take it implicitly, `put D k v m`.
+- A test that a program branches on is a `Bool` with laws, not a decision that carries a proof. Use `nat_leqb` for `leq` ([#648](https://github.com/d2b4/feijoa/issues/648)), and a `KeyEq` for equal keys. [Programs/BoolTest.fj](Programs/BoolTest.fj) has the lemmas for proofs about them.
+- An operation goes through a recursive result once and calls the function it is given once. Reading the old value in two places doubled the time with each change in a trial.
+- The clients and the deliberately wrong implementations are in [`examples/finite_maps/`](../examples/finite_maps/README.md), and the growth of the running time is tested in `tests/extraction.sh`.
 
 ## Provenance header
 

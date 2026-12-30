@@ -1,0 +1,86 @@
+-- Origin: written for Feijoa. Booleans that a program branches on, and what a proof needs about them.
+--
+-- `nat_leqb m n` tests `leq m n`. An extracted program can use it, and cannot use `nat_leq_dec`, whose
+-- answer carries a proof of a type that is computed by recursion.
+
+module Programs.BoolTest
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+
+-- 1. Choosing between two values
+
+-- `cond b x y` is `x` if `b` is true and `y` if it is not.
+def cond.{u} {A : U u} (b : Bool) (x y : A) : A := match b with | true => x | false => y end
+
+theorem cond_true.{u} {A : U u} {b : Bool} (x y : A) (e : b = true) : cond b x y = x :=
+  <i> cond (e @ i) x y
+
+theorem cond_false.{u} {A : U u} {b : Bool} (x y : A) (e : b = false) : cond b x y = y :=
+  <i> cond (e @ i) x y
+
+theorem ap_cond.{u, v} {A : U u} {B : U v} (f : A -> B) (b : Bool) (x y : A) :
+    f (cond b x y) = cond b (f x) (f y) :=
+  match b return (b0. f (cond b0 x y) = cond b0 (f x) (f y)) with
+  | true => <i> f x
+  | false => <i> f y
+  end
+
+-- A Boolean is `false` if it cannot be `true`, and the other way round.
+theorem false_of_not {b : Bool} : (b = true -> Empty) -> b = false :=
+  match b return (b0. (b0 = true -> Empty) -> b0 = false) with
+  | true => fun h => emptyRec _ (h (<i> true))
+  | false => fun _ => <i> false
+  end
+
+theorem true_of_not {b : Bool} : (b = false -> Empty) -> b = true :=
+  match b return (b0. (b0 = false -> Empty) -> b0 = true) with
+  | true => fun _ => <i> true
+  | false => fun h => emptyRec _ (h (<i> false))
+  end
+
+-- 2. Conjunctions
+
+theorem andb_intro (a b : Bool) (p : a = true) (q : b = true) : andb a b = true :=
+  trans (<i> andb (p @ i) b) q
+
+theorem andb_left (a b : Bool) : andb a b = true -> a = true :=
+  match a return (a0. andb a0 b = true -> a0 = true) with
+  | true => fun _ => <i> true
+  | false => fun e => e
+  end
+
+theorem andb_right (a b : Bool) : andb a b = true -> b = true :=
+  match a return (a0. andb a0 b = true -> b = true) with
+  | true => fun e => e
+  | false => fun e => emptyRec _ (false_ne_true e)
+  end
+
+-- 3. Comparing numbers
+
+def nat_leqb (m : Nat) : Nat -> Bool :=
+  match m with
+  | zero => fun _ => true
+  | succ m0 => fun n => match n with | zero => false | succ n0 => nat_leqb m0 n0 end
+  end
+
+theorem nat_leqb_leq (m : Nat) : Pi (n : Nat) -> nat_leqb m n = true -> leq m n :=
+  match m with
+  | zero => fun _ _ => tt
+  | succ m0 => fun n =>
+      match n return (n0. nat_leqb (succ m0) n0 = true -> leq (succ m0) n0) with
+      | zero => fun e => false_ne_true e
+      | succ n0 => fun e => nat_leqb_leq m0 n0 e
+      end
+  end
+
+theorem leq_nat_leqb (m : Nat) : Pi (n : Nat) -> leq m n -> nat_leqb m n = true :=
+  match m with
+  | zero => fun _ _ => <i> true
+  | succ m0 => fun n =>
+      match n return (n0. leq (succ m0) n0 -> nat_leqb (succ m0) n0 = true) with
+      | zero => fun h => emptyRec _ h
+      | succ n0 => fun h => leq_nat_leqb m0 n0 h
+      end
+  end

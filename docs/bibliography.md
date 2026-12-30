@@ -568,7 +568,13 @@ Section 2.2 says why a value with a single use must not be moved into a function
 
 The Rocq development team. `Nat.v` of the core library of Rocq 9.1.1. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/theories/Corelib/Init/Nat.v)
 
-Defines division and remainder by `divmod`, one recursion on the dividend with two accumulators. Coq-HoTT's `nat_div_mod`, which `lib/` has ported, is the same recursion. The extractor recognizes its step ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: `divmod`, `div`, `modulo` and the comments on them. Stored copy: `sha256:aa616444db20a48256223c0a065731883ba105947ff13f1e63d4e6fc9e397666`.
+Defines division and remainder by `divmod`, one recursion on the dividend with two accumulators. Coq-HoTT's `nat_div_mod`, which `lib/` has ported, is the same recursion. The extractor recognizes its step ([folds over `Nat`](design/extraction.md#folds-over-nat-568)), and the checker the whole definition ([arithmetic on numerals](design/numerals.md#arithmetic-recognized-by-its-definition-594)). Read: `divmod`, `div`, `modulo` and the comments on them. Stored copy: `sha256:aa616444db20a48256223c0a065731883ba105947ff13f1e63d4e6fc9e397666`.
+
+### Rocq primitive integers
+
+The Rocq development team. *Primitive objects,* in the reference manual of Rocq 9.1.1. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/doc/sphinx/language/core/primitive.rst)
+
+63-bit machine integers are a type of their own, declared by axioms that `Print Assumptions` lists, and dedicated rules reduce their operations: the third way that Feijoa's [arithmetic on numerals](design/numerals.md#arithmetic-recognized-by-its-definition-594) is compared with. Read: the section on primitive integers. Stored copy: `sha256:f3f3230196defdea13b342a7e7a9da2ae68816980e93941346db87abf21f1cec`.
 
 ### Lean 4 natural numbers
 
@@ -903,6 +909,12 @@ A benchmark of 43 modules from real repositories, each with a specification in L
 The Lean developers. *Maps and Sets*, in the Lean Language Reference, accessed 2026-12-30, and `Std.Data.ExtHashMap.Basic` at commit `67213c7`. [Manual](https://lean-lang.org/doc/reference/latest/Basic-Types/Maps-and-Sets/) · [code](https://github.com/leanprover/lean4/blob/67213c7801874adb382e3bc79551f8fe7c1dad95/src/Std/Data/ExtHashMap/Basic.lean)
 
 Verified hash and tree maps as concrete types, and extensional variants as quotients ([comparison](design/program-library.md#what-others-do)). Read: the chapter's introduction, and what it says of the extensional types. Stored: `sha256:2df9059597dc677c0d4d2dec7e5fa8ab57d18f4d580bfda030ef52bdd9c27ed4` (manual), `sha256:7fd6ba490503b0a8fdb9ffa202343ec0af14a03fe2760f026104a48b82a88966` (code).
+
+### Lean persistent hash map
+
+Leonardo de Moura. `Lean.Data.PersistentHashMap`, in Lean 4.36.0, commit `611c117`, 2019 and later. [Code](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/Lean/Data/PersistentHashMap.lean)
+
+A map as a hash trie (also called a hash array mapped trie), a tree over the digits of a hash, with 32 places in each node, at most seven levels, and a pair of arrays, of keys and of values, where hashes agree. `Programs.HashMap` has this shape with lists in place of the arrays. Read: the types and constants at the start of the file, which is in the Lean release that this repository pins. The idea is usually credited to Phil Bagwell's *Ideal Hash Trees*, EPFL, 2001 ([record](https://infoscience.epfl.ch/record/64398)), which we have not read.
 
 ### Rocq finite map interface
 

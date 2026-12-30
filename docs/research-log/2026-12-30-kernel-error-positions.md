@@ -13,7 +13,7 @@
 
   The log before this one has 82 from the kernel, in the library of `cef4315`. Since then #597 added a theorem to `Foundations/Truncation.fj`, and the script now picks other mistakes. On the older library this change explains all 82 too, 72 on the line of the mistake.
 
-- **The program that started this** has a universe level that is too low. The first version did not explain it: levels are compared in a place of their own, and there the wrong level was that of an omitted argument, which no equation mentions. Now both are recorded. The error names the argument `A` of `truncRecProp`, and says that it has type `U 1` where `U 0` is expected.
+- **The program that started this,** `truncRecProp` in [ErrorPositions.lean](../../FeijoaTests/Surface/ErrorPositions.lean), has a universe level that is too low. The first version did not explain it: levels are compared in a place of their own, and there the wrong level was that of an omitted argument, which no equation mentions. Now both are recorded. The error names the argument `A` of `truncRecProp`, and says that it has type `U 1` where `U 0` is expected.
 - **Order matters.** When the omitted arguments were tested in their turn, five of the 82 errors on the older library moved from the wrong expression to an omitted argument that the mistake had changed. So they are tested last.
 - **Costs** of a declaration that is refused, on a 4-core cloud worker, processor time and peak memory. The first row is the median of four runs, the second one run:
 
