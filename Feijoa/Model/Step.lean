@@ -232,37 +232,6 @@ mutual
         (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (a : Tm d 0) :
         r ≠ r' → cofEvalId φ = false →
         Step S (.s1Rec C b l (.com .s1 r r' φ t a)) (s1RecFhcomReduct C b l r r' φ t a)
-    | merid_zero {d : Nat} (a : Tm d 0) : Step S (.merid a .zero) .north
-    | merid_one {d : Nat} (a : Tm d 0) : Step S (.merid a .one) .south
-    | suspRec_north {d : Nat} (C : Ty d 1) (nTerm sTerm : Tm d 0) (m : Tm (d + 1) 1) :
-        Step S (.suspRec C nTerm sTerm m .north) nTerm
-    | suspRec_south {d : Nat} (C : Ty d 1) (nTerm sTerm : Tm d 0) (m : Tm (d + 1) 1) :
-        Step S (.suspRec C nTerm sTerm m .south) sTerm
-    | suspRec_merid {d : Nat} (C : Ty d 1) (nTerm sTerm : Tm d 0) (m : Tm (d + 1) 1)
-        (a : Tm d 0) (i : Fin d) :
-        Step S (.suspRec C nTerm sTerm m (.merid a (.var i))) ((m.dsubst1 (.var i)).tsubst1 a)
-    | suspRec_fhcom {d : Nat} (A0 : Ty d 0) (C : Ty d 1) (nTerm sTerm : Tm d 0) (m : Tm (d + 1) 1)
-        (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (a : Tm d 0) :
-        r ≠ r' → cofEvalId φ = false →
-        Step S (.suspRec C nTerm sTerm m (.fhcom (.susp A0) r r' φ t a))
-          (suspRecFhcomReduct A0 C nTerm sTerm m r r' φ t a)
-    | coeSusp_refl {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) (b : Tm d 0) :
-        r = r' →
-        Step S (.coeSusp A r r' b) b
-    | coeSusp_north {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) :
-        r ≠ r' →
-        Step S (.coeSusp A r r' .north) .north
-    | coeSusp_south {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) :
-        r ≠ r' →
-        Step S (.coeSusp A r r' .south) .south
-    | coeSusp_merid {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) (a : Tm d 0) (i : Fin d) :
-        r ≠ r' →
-        Step S (.coeSusp A r r' (.merid a (.var i))) (.merid (Tm.coe A r r' a) (.var i))
-    | coeSusp_fhcom {d : Nat} (A : Ty (d + 1) 0) (A0 : Ty d 0) (r r' s s' : Dim d)
-        (ψ : Cof d) (v : Tm (d + 1) 0) (c : Tm d 0) :
-        r ≠ r' → s ≠ s' → cofEvalId ψ = false →
-        Step S (.coeSusp A r r' (.fhcom (.susp A0) s s' ψ v c))
-          (coeSuspFhcomReduct A r r' s s' ψ v c)
     | squash_zero {d : Nat} (x y : Tm d 0) : Step S (.squash x y .zero) x
     | squash_one {d : Nat} (x y : Tm d 0) : Step S (.squash x y .one) y
     | truncRec_inTrunc {d : Nat} (C : Ty d 1) (f : Tm d 1) (sq a : Tm d 0) :
@@ -432,16 +401,10 @@ mutual
         cofEvalId φ = false → Step S g g' →
         Step S (.unglue φ e B g) (.unglue φ e B g')
     -- Formal homogeneous composition: reduces to constant-line `com` on discrete/S1 heads;
-    -- on parameterized HIT heads (`Susp`, `Trunc`, `Id`, `Quot`, `Pushout`), `fhcom` is canonical unless `r = r'` or `φ = true`.
+    -- on parameterized HIT heads (`Trunc`, `Id`, `Quot`, `Pushout`), `fhcom` is canonical unless `r = r'` or `φ = true`.
     | fhcom_to_com {d : Nat} (A : Ty d 0) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
         A.isDiscreteHead = true →
         Step S (.fhcom A r r' φ t b) (.com A.dshift r r' φ t b)
-    | fhcom_susp_refl {d : Nat} (A : Ty d 0) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
-        r = r' →
-        Step S (.fhcom (.susp A) r r' φ t b) b
-    | fhcom_susp_face {d : Nat} (A : Ty d 0) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
-        r ≠ r' → cofEvalId φ = true →
-        Step S (.fhcom (.susp A) r r' φ t b) (t.dsubst1 r')
     | fhcom_trunc_refl {d : Nat} (A : Ty d 0) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
         r = r' →
         Step S (.fhcom (.trunc A) r r' φ t b) b
@@ -551,10 +514,6 @@ mutual
         (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
         r ≠ r' → cofEvalId φ = false → cofEvalId α = false →
         Step S (.com (.glue α T e B) r r' φ t b) (comGlueReduct α T e B r r' φ t b)
-    | com_susp {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) (φ : Cof d)
-        (t : Tm (d + 1) 0) (b : Tm d 0) :
-        r ≠ r' → cofEvalId φ = false →
-        Step S (.com (.susp A) r r' φ t b) (comSuspReduct A r r' φ t b)
     | com_trunc {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) (φ : Cof d)
         (t : Tm (d + 1) 0) (b : Tm d 0) :
         r ≠ r' → cofEvalId φ = false →
@@ -584,10 +543,6 @@ mutual
         Step S xs xs' → Step S (.listRec C z c xs) (.listRec C z c xs')
     | s1Rec_step {d : Nat} {C : Ty d 1} {b : Tm d 0} {l : Tm (d + 1) 0} {x x' : Tm d 0} :
         Step S x x' → Step S (.s1Rec C b l x) (.s1Rec C b l x')
-    | suspRec_step {d : Nat} {C : Ty d 1} {nTerm sTerm : Tm d 0} {m : Tm (d + 1) 1} {x x' : Tm d 0} :
-        Step S x x' → Step S (.suspRec C nTerm sTerm m x) (.suspRec C nTerm sTerm m x')
-    | coeSusp_step {d : Nat} {A : Ty (d + 1) 0} {r r' : Dim d} {b b' : Tm d 0} :
-        r ≠ r' → Step S b b' → Step S (.coeSusp A r r' b) (.coeSusp A r r' b')
     | truncRec_step {d : Nat} {C : Ty d 1} {f : Tm d 1} {sq : Tm d 0} {x x' : Tm d 0} :
         Step S x x' → Step S (.truncRec C f sq x) (.truncRec C f sq x')
     | coeTrunc_step {d : Nat} {A : Ty (d + 1) 0} {r r' : Dim d} {b b' : Tm d 0} :
@@ -632,7 +587,6 @@ mutual
         TyStep S (.el (.cGlue φ t e b)) (.glue φ (.el t) e (.el b))
     | el_cList {d : Nat} (a : Tm d 0) : TyStep S (.el (.cList a)) (.list (.el a))
     | el_cS1 {d : Nat} (l : Lvl) : TyStep S (d := d) (.el (.cS1 l)) .s1
-    | el_cSusp {d : Nat} (a : Tm d 0) : TyStep S (.el (.cSusp a)) (.susp (.el a))
     | el_cTrunc {d : Nat} (a : Tm d 0) : TyStep S (.el (.cTrunc a)) (.trunc (.el a))
     | el_cId {d : Nat} (a a0 a1 : Tm d 0) : TyStep S (.el (.cId a a0 a1)) (.id (.el a) a0 a1)
     | el_cQuot {d : Nat} (a : Tm d 0) (r : Tm d 2) : TyStep S (.el (.cQuot a r)) (.quot (.el a) (.el r))
@@ -712,11 +666,6 @@ private def stepDim1 {d : Nat} (op : TmDim1Op) (t : Tm d 0) (r : Dim d) (st : Op
       match st with
       | some t' => some (.papp t' r)
       | none => match t with | .plam body => some (body.dsubst1 r) | _ => none
-  | .merid =>
-      match r with
-      | .zero => some .north
-      | .one => some .south
-      | .var _ => none
 
 private def stepCoeHit {d : Nat} (C : Ty (d + 1) 0) (r r' : Dim d)
     (b : Tm d 0) (sb : Option (Tm d 0)) : Option (Tm d 0) :=
@@ -725,15 +674,6 @@ private def stepCoeHit {d : Nat} (C : Ty (d + 1) 0) (r r' : Dim d)
     | some b' => some (.coeHit C r r' b')
     | none =>
         match C with
-        | .unOp .susp A =>
-            match b with
-            | .leaf .north => some .north
-            | .leaf .south => some .south
-            | .dim1 .merid a (.var i) => some (.merid (Tm.coe A r r' a) (.var i))
-            | .fhcom (.unOp .susp _) s s' ψ v c =>
-                if s ≠ s' ∧ cofEvalId ψ = false then some (coeSuspFhcomReduct A r r' s s' ψ v c)
-                else none
-            | _ => none
         | .unOp .trunc A =>
             match b with
             | .unOp .inTrunc a => some (.inTrunc (Tm.coe A r r' a))
@@ -854,7 +794,6 @@ private def stepCom {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) (φ : Cof d)
         | .leaf (.u _) => some (comUReduct r r' φ t b)
         | .glue α T e B =>
             if cofEvalId α = false then some (comGlueReduct α T e B r r' φ t b) else none
-        | .unOp .susp A0 => some (comSuspReduct A0 r r' φ t b)
         | .unOp .trunc A0 => some (comTruncReduct A0 r r' φ t b)
         | .id A0 a0 a1 => some (comIdReduct A0 a0 a1 r r' φ t b)
         | .quot A0 R0 => some (comQuotReduct A0 R0 r r' φ t b)
@@ -865,7 +804,7 @@ private def stepFhcom {d : Nat} (A : Ty d 0) (r r' : Dim d) (φ : Cof d)
     (t : Tm (d + 1) 0) (b : Tm d 0) : Option (Tm d 0) :=
   if A.isDiscreteHead = true then some (.com A.dshift r r' φ t b)
   else match A with
-    | .unOp .susp _ | .unOp .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ =>
+    | .unOp .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ =>
         if r = r' then some b
         else if cofEvalId φ = true then some (t.dsubst1 r')
         else none
@@ -906,20 +845,6 @@ private def stepS1Rec {d : Nat} (C : Ty d 1) (b : Tm d 0) (l : Tm (d + 1) 0)
       | .loop (.var i) => some (l.dsubst1 (.var i))
       | .com (.leaf .s1) r r' φ t a =>
           if r ≠ r' ∧ cofEvalId φ = false then some (s1RecFhcomReduct C b l r r' φ t a)
-          else none
-      | _ => none
-
-private def stepSuspRec {d : Nat} (C : Ty d 1) (nTerm sTerm : Tm d 0) (m : Tm (d + 1) 1)
-    (x : Tm d 0) (sx : Option (Tm d 0)) : Option (Tm d 0) :=
-  match sx with
-  | some x' => some (.suspRec C nTerm sTerm m x')
-  | none =>
-      match x with
-      | .leaf .north => some nTerm
-      | .leaf .south => some sTerm
-      | .dim1 .merid a (.var i) => some ((m.dsubst1 (.var i)).tsubst1 a)
-      | .fhcom (.unOp .susp A0) r r' φ t a =>
-          if r ≠ r' ∧ cofEvalId φ = false then some (suspRecFhcomReduct A0 C nTerm sTerm m r r' φ t a)
           else none
       | _ => none
 
@@ -1022,7 +947,6 @@ private def tyStepEl {d : Nat} (a : Tm d 0) (sa : Option (Tm d 0)) : Option (Ty 
           if cofEvalId φ = false then some (.glue φ (.el t) e (.el b)) else none
       | .unOp .cList x => some (.list (.el x))
       | .leaf (.cS1 _) => some .s1
-      | .unOp .cSusp x => some (.susp (.el x))
       | .unOp .cTrunc x => some (.trunc (.el x))
       | .cId x x0 x1 => some (.id (.el x) x0 x1)
       | .cQuot x r => some (.quot (.el x) (.el r))
@@ -1061,7 +985,6 @@ mutual
     | _, .listRec C z c xs => stepListRec C z c xs (stepFn S xs)
     | _, .loop r => stepLoop r
     | _, .s1Rec C b l x => stepS1Rec C b l x (stepFn S x)
-    | _, .suspRec C nTerm sTerm m x => stepSuspRec C nTerm sTerm m x (stepFn S x)
     | _, .squash x y r => stepSquash x y r
     | _, .truncRec C f sq x => stepTruncRec C f sq x (stepFn S x)
     | _, .idIn _ _ => none
@@ -1083,11 +1006,6 @@ private theorem stepFn_com_s1_none {S : Sig} {d : Nat} {r r' : Dim d} {φ : Cof 
     {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) :
     stepFn S (.com .s1 r r' φ t a) = none := by
   simp [stepFn, stepCom, tyStepFn, hne, hφ]
-
-private theorem stepFn_fhcom_susp_none {S : Sig} {d : Nat} {A : Ty d 0} {r r' : Dim d} {φ : Cof d}
-    {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) :
-    stepFn S (.fhcom (.susp A) r r' φ t a) = none := by
-  simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
 
 private theorem stepFn_fhcom_trunc_none {S : Sig} {d : Nat} {A : Ty d 0} {r r' : Dim d} {φ : Cof d}
     {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) :
@@ -1134,19 +1052,6 @@ mutual
     | _, _, _, .s1Rec_loop _ _ _ _ => by simp [stepFn, stepS1Rec, stepLoop]
     | _, _, _, .s1Rec_com _ _ _ _ _ _ _ _ hne hφ => by
         simp [stepFn, stepS1Rec, stepFn_com_s1_none hne hφ, hne, hφ]
-    | _, _, _, .merid_zero _ => by simp [stepFn, stepDim1]
-    | _, _, _, .merid_one _ => by simp [stepFn, stepDim1]
-    | _, _, _, .suspRec_north _ _ _ _ => by simp [stepFn, stepSuspRec, stepLeaf]
-    | _, _, _, .suspRec_south _ _ _ _ => by simp [stepFn, stepSuspRec, stepLeaf]
-    | _, _, _, .suspRec_merid _ _ _ _ _ _ => by simp [stepFn, stepSuspRec, stepDim1]
-    | _, _, _, .suspRec_fhcom _ _ _ _ _ _ _ _ _ _ hne hφ => by
-        simp [stepFn, stepSuspRec, stepFn_fhcom_susp_none hne hφ, hne, hφ]
-    | _, _, _, .coeSusp_refl _ _ _ _ heq => by simp [stepFn, stepCoeHit, heq]
-    | _, _, _, .coeSusp_north _ _ _ hne => by simp [stepFn, stepCoeHit, stepLeaf, hne]
-    | _, _, _, .coeSusp_south _ _ _ hne => by simp [stepFn, stepCoeHit, stepLeaf, hne]
-    | _, _, _, .coeSusp_merid _ _ _ _ _ hne => by simp [stepFn, stepCoeHit, stepDim1, hne]
-    | _, _, _, .coeSusp_fhcom _ _ _ _ _ _ _ _ _ hne hs hψ => by
-        simp [stepFn, stepCoeHit, stepFn_fhcom_susp_none hs hψ, hne, hs, hψ]
     | _, _, _, .squash_zero _ _ => by simp [stepFn, stepSquash]
     | _, _, _, .squash_one _ _ => by simp [stepFn, stepSquash]
     | _, _, _, .truncRec_inTrunc _ _ _ _ => by simp [stepFn, stepTruncRec, stepUnOp]
@@ -1207,8 +1112,6 @@ mutual
     | _, _, _, .unglue_beta _ _ _ _ _ _ _ _ _ hφ hφ' => by simp [stepFn, stepUnglue, hφ, hφ']
     | _, _, _, .unglue_step hφ hs => by simp [stepFn, stepUnglue, hφ, step_sound_fn hs]
     | _, _, _, .fhcom_to_com _ _ _ _ _ _ hd => by simp [stepFn, stepFhcom, hd]
-    | _, _, _, .fhcom_susp_refl _ _ _ _ _ _ heq => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, heq]
-    | _, _, _, .fhcom_susp_face _ _ _ _ _ _ hne hφ => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
     | _, _, _, .fhcom_trunc_refl _ _ _ _ _ _ heq => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, heq]
     | _, _, _, .fhcom_trunc_face _ _ _ _ _ _ hne hφ => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
     | _, _, _, .fhcom_id_refl _ _ _ _ _ _ _ _ heq => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, heq]
@@ -1238,7 +1141,6 @@ mutual
     | _, _, _, .com_pathP _ _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
     | _, _, _, .com_u _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
     | _, _, _, .com_glue _ _ _ _ _ _ _ _ _ hne hφ hα => by simp [stepFn, stepCom, tyStepFn, hne, hφ, hα]
-    | _, _, _, .com_susp _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
     | _, _, _, .com_trunc _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
     | _, _, _, .com_id _ _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
     | _, _, _, .com_quot _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
@@ -1249,8 +1151,6 @@ mutual
     | _, _, _, .sumRec_step hs => by simp [stepFn, stepSumRec, step_sound_fn hs]
     | _, _, _, .listRec_step hs => by simp [stepFn, stepListRec, step_sound_fn hs]
     | _, _, _, .s1Rec_step hs => by simp [stepFn, stepS1Rec, step_sound_fn hs]
-    | _, _, _, .suspRec_step hs => by simp [stepFn, stepSuspRec, step_sound_fn hs]
-    | _, _, _, .coeSusp_step hne hs => by simp [stepFn, stepCoeHit, hne, step_sound_fn hs]
     | _, _, _, .truncRec_step hs => by simp [stepFn, stepTruncRec, step_sound_fn hs]
     | _, _, _, .coeTrunc_step hne hs => by simp [stepFn, stepCoeHit, hne, step_sound_fn hs]
     | _, _, _, .idRec_step hs => by simp [stepFn, stepIdRec, step_sound_fn hs]
@@ -1278,7 +1178,6 @@ mutual
     | _, _, _, .el_cGlue _ _ _ _ hφ => by simp [tyStepFn, tyStepEl, stepFn, hφ]
     | _, _, _, .el_cList _ => by simp [tyStepFn, tyStepEl, stepFn, stepUnOp]
     | _, _, _, .el_cS1 _ => by simp [tyStepFn, tyStepEl, stepFn, stepLeaf]
-    | _, _, _, .el_cSusp _ => by simp [tyStepFn, tyStepEl, stepFn, stepUnOp]
     | _, _, _, .el_cTrunc _ => by simp [tyStepFn, tyStepEl, stepFn, stepUnOp]
     | _, _, _, .el_cId _ _ _ => by simp [tyStepFn, tyStepEl, stepFn]
     | _, _, _, .el_cQuot _ _ => by simp [tyStepFn, tyStepEl, stepFn]
@@ -1338,15 +1237,6 @@ theorem not_step_com_s1 {S : Sig} {d : Nat} {r r' : Dim d} {φ : Cof d}
   not_step_of_fn_none (stepFn_com_s1_none hne hφ) v
 theorem not_tyStep_list {S : Sig} {d : Nat} {A : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.list A) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
 theorem not_tyStep_s1 {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S (d := d) .s1 W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
-theorem not_tyStep_susp {S : Sig} {d : Nat} {A : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.susp A) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
-theorem not_step_north {S : Sig} {d : Nat} (v : Tm d 0) : ¬ Step S (d := d) .north v := not_step_of_fn_none (by simp [stepFn, stepLeaf]) v
-theorem not_step_south {S : Sig} {d : Nat} (v : Tm d 0) : ¬ Step S (d := d) .south v := not_step_of_fn_none (by simp [stepFn, stepLeaf]) v
-theorem not_step_merid_var {S : Sig} {d : Nat} {a : Tm d 0} {i : Fin d} (v : Tm d 0) :
-    ¬ Step S (.merid a (.var i)) v := not_step_of_fn_none (by simp [stepFn, stepDim1]) v
-theorem not_step_fhcom_susp {S : Sig} {d : Nat} {A : Ty d 0} {r r' : Dim d} {φ : Cof d}
-    {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) (v : Tm d 0) :
-    ¬ Step S (.fhcom (.susp A) r r' φ t a) v :=
-  not_step_of_fn_none (stepFn_fhcom_susp_none hne hφ) v
 theorem not_tyStep_trunc {S : Sig} {d : Nat} {A : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.trunc A) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
 theorem not_step_inTrunc {S : Sig} {d : Nat} {a : Tm d 0} (v : Tm d 0) : ¬ Step S (.inTrunc a) v := not_step_of_fn_none (by simp [stepFn, stepUnOp]) v
 theorem not_step_squash_var {S : Sig} {d : Nat} {x y : Tm d 0} {i : Fin d} (v : Tm d 0) :
@@ -1478,14 +1368,6 @@ theorem steps_listRec {S : Sig} {d : Nat} {C : Ty d 1} {z : Tm d 0} {c : Tm d 3}
 theorem steps_s1Rec {S : Sig} {d : Nat} {C : Ty d 1} {b : Tm d 0} {l : Tm (d + 1) 0} {x x' : Tm d 0}
     (h : Steps S x x') : Steps S (.s1Rec C b l x) (.s1Rec C b l x') := by
   induction h with | refl => exact .refl | head hs _ ih => exact .head (.s1Rec_step hs) ih
-
-theorem steps_suspRec {S : Sig} {d : Nat} {C : Ty d 1} {nTerm sTerm : Tm d 0} {m : Tm (d + 1) 1} {x x' : Tm d 0}
-    (h : Steps S x x') : Steps S (.suspRec C nTerm sTerm m x) (.suspRec C nTerm sTerm m x') := by
-  induction h with | refl => exact .refl | head hs _ ih => exact .head (.suspRec_step hs) ih
-
-theorem steps_coeSusp {S : Sig} {d : Nat} {A : Ty (d + 1) 0} {r r' : Dim d} {b b' : Tm d 0}
-    (hne : r ≠ r') (h : Steps S b b') : Steps S (.coeSusp A r r' b) (.coeSusp A r r' b') := by
-  induction h with | refl => exact .refl | head hs _ ih => exact .head (.coeSusp_step hne hs) ih
 
 theorem steps_truncRec {S : Sig} {d : Nat} {C : Ty d 1} {f : Tm d 1} {sq : Tm d 0} {x x' : Tm d 0}
     (h : Steps S x x') : Steps S (.truncRec C f sq x) (.truncRec C f sq x') := by

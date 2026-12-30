@@ -52,8 +52,6 @@ def putLeaf : ELeaf → Put Nat
   | .zero => node 29 []
   | .nil => node 30 []
   | .base => node 31 []
-  | .north => node 32 []
-  | .south => node 33 []
   | .abort => node 34 []
   | .natLit k => node 35 [k]
   | .gvar none x ls => do node 36 [← putName x, ← putELvls ls]
@@ -64,8 +62,6 @@ def unOpCode : EUnOp → Nat
   | .lift => 1
   | .list => 2
   | .cList => 3
-  | .susp => 4
-  | .cSusp => 5
   | .trunc => 6
   | .cTrunc => 7
   | .inTrunc => 8
@@ -97,7 +93,6 @@ def putTm : ETm → Put Nat
   | .binOp op a b => do node 40 [binOpCode op, ← putTm a, ← putTm b]
   | .lvar idx => node 41 [idx]
   | .loop r => do node 42 [← putEDim r]
-  | .merid a r => do node 43 [← putTm a, ← putEDim r]
   | .squash x y r => do node 44 [← putTm x, ← putTm y, ← putEDim r]
   | .pi mode x A B => do node 45 [modeCode mode, ← putName x, ← putTm A, ← putTm B]
   | .sigma x A B => do node 46 [← putName x, ← putTm A, ← putTm B]
@@ -132,7 +127,6 @@ def putTm : ETm → Put Nat
       do node 70 [← putTm A, ← putEDim r, ← putEDim r', ← putECof φ, ← putName j, ← putTm t,
         ← putTm b]
   | .coe i A r r' b => do node 71 [← putName i, ← putTm A, ← putEDim r, ← putEDim r', ← putTm b]
-  | .coeSusp i A r r' b => do node 72 [← putName i, ← putTm A, ← putEDim r, ← putEDim r', ← putTm b]
   | .coeTrunc i A r r' b =>
       do node 73 [← putName i, ← putTm A, ← putEDim r, ← putEDim r', ← putTm b]
   | .coeId i A a0 a1 r r' b =>
@@ -158,9 +152,6 @@ def putTm : ETm → Put Nat
         ← putTm c, ← putTm xs]
   | .s1Rec x C b i l sc =>
       do node 83 [← putName x, ← putTm C, ← putTm b, ← putName i, ← putTm l, ← putTm sc]
-  | .suspRec x C nT sT a i m sc =>
-      do node 84 [← putName x, ← putTm C, ← putTm nT, ← putTm sT, ← putName a, ← putName i,
-        ← putTm m, ← putTm sc]
   | .truncRec x C a f sq sc =>
       do node 85 [← putName x, ← putTm C, ← putName a, ← putTm f, ← putTm sq, ← putTm sc]
   | .idRec y p C A a0 d e =>
@@ -205,8 +196,6 @@ def getUnOp : Get EUnOp := do
   | 1 => return .lift
   | 2 => return .list
   | 3 => return .cList
-  | 4 => return .susp
-  | 5 => return .cSusp
   | 6 => return .trunc
   | 7 => return .cTrunc
   | 8 => return .inTrunc
@@ -270,8 +259,6 @@ def getTermNode : Nat → Get Value
   | 29 => return .leaf .zero
   | 30 => return .leaf .nil
   | 31 => return .leaf .base
-  | 32 => return .leaf .north
-  | 33 => return .leaf .south
   | 34 => return .leaf .abort
   | 35 => return .leaf (.natLit (← getNat))
   | 36 => return .leaf (.gvar none (← getName) (← getELvls))
@@ -281,7 +268,6 @@ def getTermNode : Nat → Get Value
   | 40 => return .tm (.binOp (← getBinOp) (← getTm) (← getTm))
   | 41 => return .tm (.lvar (← getNat))
   | 42 => return .tm (.loop (← getEDim))
-  | 43 => return .tm (.merid (← getTm) (← getEDim))
   | 44 => return .tm (.squash (← getTm) (← getTm) (← getEDim))
   | 45 => return .tm (.pi (← getMode) (← getName) (← getTm) (← getTm))
   | 46 => return .tm (.sigma (← getName) (← getTm) (← getTm))
@@ -312,7 +298,6 @@ def getTermNode : Nat → Get Value
   | 70 => return .tm (.fhcom (← getTm) (← getEDim) (← getEDim) (← getECof) (← getName) (← getTm)
       (← getTm))
   | 71 => return .tm (.coe (← getName) (← getTm) (← getEDim) (← getEDim) (← getTm))
-  | 72 => return .tm (.coeSusp (← getName) (← getTm) (← getEDim) (← getEDim) (← getTm))
   | 73 => return .tm (.coeTrunc (← getName) (← getTm) (← getEDim) (← getEDim) (← getTm))
   | 74 => return .tm (.coeId (← getName) (← getTm) (← getTm) (← getTm) (← getEDim) (← getEDim)
       (← getTm))
@@ -331,8 +316,6 @@ def getTermNode : Nat → Get Value
   | 82 => return .tm (.listRec (← getName) (← getTm) (← getTm) (← getName) (← getName)
       (← getName) (← getTm) (← getTm))
   | 83 => return .tm (.s1Rec (← getName) (← getTm) (← getTm) (← getName) (← getTm) (← getTm))
-  | 84 => return .tm (.suspRec (← getName) (← getTm) (← getTm) (← getTm) (← getName) (← getName)
-      (← getTm) (← getTm))
   | 85 => return .tm (.truncRec (← getName) (← getTm) (← getName) (← getTm) (← getTm) (← getTm))
   | 86 => return .tm (.idRec (← getName) (← getName) (← getTm) (← getTm) (← getTm) (← getTm)
       (← getTm))

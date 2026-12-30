@@ -144,8 +144,7 @@ def leafOk (c : Ctx) : SurfaceLeaf → ETm → Bool
   | .loop r, .loop r' => dimOk c r r'
   | k, .leaf k' => match k, k' with
     | .empty, .empty | .unit, .unit | .bool, .bool | .nat, .nat | .s1, .s1 | .tt, .tt | .true, .true
-    | .false, .false | .zero, .zero | .nil, .nil | .base, .base | .north, .north | .south, .south
-    | .abort, .abort | .empty, .cEmpty _ | .unit, .cUnit _ | .bool, .cBool _ | .nat, .cNat _ | .s1, .cS1 _ => true
+    | .false, .false | .zero, .zero | .nil, .nil | .base, .base | .abort, .abort | .empty, .cEmpty _ | .unit, .cUnit _ | .bool, .cBool _ | .nat, .cNat _ | .s1, .cS1 _ => true
     | .u l, .u l' | .u l, .cU _ l' | .cEmpty l, .cEmpty l' | .cUnit l, .cUnit l' | .cBool l, .cBool l'
     | .cNat l, .cNat l' | .cS1 l, .cS1 l' => lvlOk l l'
     | .cU l j, .cU l' j' => lvlOk l l' && lvlOk j j'
@@ -154,8 +153,7 @@ def leafOk (c : Ctx) : SurfaceLeaf → ETm → Bool
   | _, _ => false
 
 def unOk : SurfaceUnOp → EUnOp → Bool
-  | .el, .el | .lift, .lift | .list, .list | .list, .cList | .cList, .cList | .susp, .susp | .susp, .cSusp
-  | .cSusp, .cSusp | .trunc, .trunc | .trunc, .cTrunc | .cTrunc, .cTrunc | .inTrunc, .inTrunc
+  | .el, .el | .lift, .lift | .list, .list | .list, .cList | .cList, .cList | .trunc, .trunc | .trunc, .cTrunc | .cTrunc, .cTrunc | .inTrunc, .inTrunc
   | .quotIn, .quotIn | .inlP, .inlP | .inrP, .inrP | .succ, .succ | .inl, .inl | .inr, .inr | .fst, .fst
   | .snd, .snd => true
   | _, _ => false
@@ -191,8 +189,6 @@ def branches (c : Ctx) (n : SurfaceExpr) (m? : Option (Name × SurfaceExpr)) :
       some (mot c m? C ++ [(c, n, n'), (c, z, z'), (((c.bind h).bind t).skip, s, s')])
   | [(.pBase, b), (.pLoop i, l)], .s1Rec _ C b' _ l' n' =>
       some (mot c m? C ++ [(c, n, n'), (c, b, b'), (c.bindDim i, l, l')])
-  | [(.pNorth, p), (.pSouth, q), (.pMerid a i, m)], .suspRec _ C p' q' _ _ m' n' =>
-      some (mot c m? C ++ [(c, n, n'), (c, p, p'), (c, q, q'), ((c.bind a).bindDim i, m, m')])
   | [(.pInTrunc a, f), (.pSquash, q)], .truncRec _ C _ f' q' n' =>
       some (mot c m? C ++ [(c, n, n'), (c.bind a, f, f'), (c, q, q')])
   | _, _ => none
@@ -202,7 +198,6 @@ def same (c : Ctx) : SurfaceExpr → ETm → Option (List Goal)
   | .hole none => fun _ => some []
   | .leaf k => fun t => given (leafOk c k t) []
   | .unOp (.papp r) a => fun | .papp a' r' => given (dimOk c r r') [(c, a, a')] | _ => none
-  | .unOp (.merid r) a => fun | .merid a' r' => given (dimOk c r r') [(c, a, a')] | _ => none
   | .unOp (.idIn φ) a => fun | .idIn φ' a' => given (cofOk c φ φ') [(c, a, a')] | _ => none
   | .unOp o a => fun | .unOp o' a' => given (unOk o o') [(c, a, a')] | _ => none
   | .binOp (.squash r) a b => fun | .squash a' b' r' => given (dimOk c r r') [(c, a, a'), (c, b, b')] | _ => none
@@ -278,8 +273,6 @@ def same (c : Ctx) : SurfaceExpr → ETm → Option (List Goal)
     | _ => none
   | .coe i A r s b => fun
     | .coe _ A' r' s' b' => given (dimOk c r r' && dimOk c s s') [(c.bindDim i, A, A'), (c, b, b')] | _ => none
-  | .coeSusp i A r s b => fun
-    | .coeSusp _ A' r' s' b' => given (dimOk c r r' && dimOk c s s') [(c.bindDim i, A, A'), (c, b, b')] | _ => none
   | .coeTrunc i A r s b => fun
     | .coeTrunc _ A' r' s' b' => given (dimOk c r r' && dimOk c s s') [(c.bindDim i, A, A'), (c, b, b')] | _ => none
   | .coeId i A x y r s b => fun
@@ -311,10 +304,6 @@ def same (c : Ctx) : SurfaceExpr → ETm → Option (List Goal)
     | _ => none
   | .s1Rec m? b i l n => fun
     | .s1Rec _ C b' _ l' n' => some (mot c m? C ++ [(c, b, b'), (c.bindDim i, l, l'), (c, n, n')]) | _ => none
-  | .suspRec m? p q a i m n => fun
-    | .suspRec _ C p' q' _ _ m' n' =>
-        some (mot c m? C ++ [(c, p, p'), (c, q, q'), ((c.bind a).bindDim i, m, m'), (c, n, n')])
-    | _ => none
   | .truncRec m? a f q n => fun
     | .truncRec _ C _ f' q' n' => some (mot c m? C ++ [(c.bind a, f, f'), (c, q, q'), (c, n, n')]) | _ => none
   | .idRec y p C A a d n => fun

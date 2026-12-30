@@ -41,9 +41,6 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
         | .leaf l => (.leaf l, 0)
         | .lvar i => (.lvar i, 0)
         | .loop r => (.loop r, 0)
-        | .merid a r =>
-            let (a', n) := go a
-            (.merid a' r, n)
         | .squash x y r =>
             let (x', n1) := go x
             let (y', n2) := go y
@@ -157,10 +154,6 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
             let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
             let (b', n2) := go b
             (.coe i A' r r' b', n1 + n2)
-        | .coeSusp i A r r' b =>
-            let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
-            let (b', n2) := go b
-            (.coeSusp i A' r r' b', n1 + n2)
         | .coeTrunc i A r r' b =>
             let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
             let (b', n2) := go b
@@ -221,13 +214,6 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
             let (l', n3) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl l
             let (sc', n4) := go sc
             (.s1Rec x C' b' i l' sc', n1 + n2 + n3 + n4)
-        | .suspRec x C nT sT a i m sc =>
-            let (C', n1) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl C
-            let (nT', n2) := go nT
-            let (sT', n3) := go sT
-            let (m', n4) := replaceSubtermAux fuel (dDepth + 1) (tDepth + 1) needle repl m
-            let (sc', n5) := go sc
-            (.suspRec x C' nT' sT' a i m' sc', n1 + n2 + n3 + n4 + n5)
         | .truncRec x C a f sq sc =>
             let (C', n1) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl C
             let (f', n2) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl f
@@ -296,6 +282,7 @@ def TacticCtx.zonk (ctx : TacticCtx) (st : ElabState) (t : ETm) : Except Surface
 
 def TacticCtx.unify (ctx : TacticCtx) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
     (st : ElabState) (lhs rhs : ETm) : Except SurfaceElabErr ElabState :=
+  let st := st.relyOn ctx.span d Φ lctx lhs rhs
   Feijoa.Frontend.Surface.unify ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods d Φ lctx st lhs rhs
 
 /-- Drain inside a tactic step. Deferred same-head pairs stay deferred (Issue #12): a later tactic
@@ -373,7 +360,7 @@ mutual
       motives/families constructed over `t` never pick a binder shadowed by an inner binder of `t`). -/
   def etmBinderNamesAux (acc : List Name) : ETm → List Name
     | .leaf _ | .lvar _ | .loop _ => acc
-    | .unOp _ a | .merid a _ | .idIn _ a | .papp a _ => etmBinderNamesAux acc a
+    | .unOp _ a | .idIn _ a | .papp a _ => etmBinderNamesAux acc a
     | .binOp _ a b | .squash a b _ | .split _ a _ b =>
         etmBinderNamesAux (etmBinderNamesAux acc a) b
     | .pi _ x A B | .sigma x A B | .cPi x A B | .cSigma x A B | .lam x A B =>
@@ -394,7 +381,7 @@ mutual
         etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (i :: j :: acc) A) t) b
     | .fhcom A _ _ _ j t b | .hcom A _ _ _ j t b =>
         etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (j :: acc) A) t) b
-    | .coe i A _ _ b | .coeSusp i A _ _ b | .coeTrunc i A _ _ b =>
+    | .coe i A _ _ b | .coeTrunc i A _ _ b =>
         etmBinderNamesAux (etmBinderNamesAux (i :: acc) A) b
     | .coeId i A a0 a1 _ _ b =>
         etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (i :: acc) A) a0) a1) b
@@ -415,9 +402,6 @@ mutual
         etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (x :: h :: t :: r :: acc) C) z) c) xs
     | .s1Rec x C b i l sc =>
         etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (x :: i :: acc) C) b) l) sc
-    | .suspRec x C nT sT a i m sc =>
-        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux
-          (etmBinderNamesAux (x :: a :: i :: acc) C) nT) sT) m) sc
     | .truncRec x C a f sq sc =>
         etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (x :: a :: acc) C) f) sq) sc
     | .idRec y p C A a0 d e =>
@@ -554,7 +538,6 @@ def ringTypeShape : ETm → Option Nat
   | .pushout .. => some 11
   | .binOp .sum _ _ => some 12
   | .unOp .list _ => some 13
-  | .unOp .susp _ => some 14
   | .unOp .trunc _ => some 15
   | _ => none
 
@@ -1002,16 +985,6 @@ def runOneTactic
               let (st2, ml, gl) :=
                 mkChildGoal ctx st1 (iNm :: g.dctx) (g.Φ.map (·.dshift 0 1)) (dshiftGoalLctx g.lctx) loopTy
               .ok (solveMetaEntry st2 g.metaId (.s1Rec mVar C mb iNm ml (.lvar idx)), [gb, gl])
-          | .unOp .susp A =>
-              let aNm := pickReadableTermBinder ['a'] ctx g
-              let iNm := pickReadableDimBinder ['i'] g
-              let (st1, mn, gn) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .north))
-              let (st2, ms, gs) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .south))
-              let meridCtx := { name := aNm, ty := A.dshift 0 1 } :: dshiftGoalLctx g.lctx
-              let meridTy := ((C.dshift 0 1).tshift 1 1).tsubst1 0 (.merid (.lvar 0) (.var 0))
-              let (st3, mm, gm) :=
-                mkChildGoal ctx st2 (iNm :: g.dctx) (g.Φ.map (·.dshift 0 1)) meridCtx meridTy
-              .ok (solveMetaEntry st3 g.metaId (.suspRec mVar C mn ms aNm iNm mm (.lvar idx)), [gn, gs, gm])
           | .unOp .trunc A =>
               let aNm := pickReadableTermBinder ['a'] ctx g
               let (st1, mf, gf) :=

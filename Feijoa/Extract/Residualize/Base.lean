@@ -10,7 +10,7 @@ open Feijoa.Rules
 
 theorem isF2Skeleton_tsubst {d m n : Nat} (γ : TSub d m n) :
     ∀ (A : Ty d n), (A.tsubst γ).isF2Skeleton = A.isF2Skeleton
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
   | .sum A B => by simp [Ty.tsubst, Ty.isF2Skeleton, isF2Skeleton_tsubst γ A, isF2Skeleton_tsubst γ B]
   | .pi A B | .sigma A B => by
       simp [Ty.tsubst, Ty.isF2Skeleton, isF2Skeleton_tsubst γ A, isF2Skeleton_tsubst (TSub.lift γ) B]
@@ -19,7 +19,7 @@ theorem isF2Skeleton_tsubst {d m n : Nat} (γ : TSub d m n) :
 
 theorem eraseShape_dsubst {k d n : Nat} (σ : DSub k d) :
     ∀ (A : Ty d n), eraseShape (A.dsubst σ) = eraseShape A
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
   | .sum A B | .sigma A B | .pi A B => by
       simp [Ty.dsubst, eraseShape, eraseShape_dsubst σ A, eraseShape_dsubst σ B]
   | .list A => by
@@ -175,7 +175,6 @@ theorem hasType_inv_ground {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _ | .cGlue _ _ _
   | .lift _ | .glueTm _ _ _ _ _ _ | .unglue _ _ _ _ | .nil _ | .cons _ _ | .listRec _ _ _ _ _ | .cList _
   | .base _ | .loop _ _ | .s1Rec _ _ _ _ _ _ | .cS1 _ _
-  | .north _ | .south _ | .merid _ _ | .suspRec _ _ _ _ _ _ _ _ | .coeSusp _ _ | .cSusp _
   | .inTrunc _ | .squash _ _ _ | .truncRec _ _ _ _ _ | .coeTrunc _ _ | .cTrunc _
   | .idIn _ _ _ _ _ | .idRec _ _ _ _ _ | .coeId _ _ _ _ | .cId _ _ _
   | .quotIn _ _ _ | .quotEq _ _ _ _ _ _ | .quotTrunc _ _ _ _ _ _ | .quotRec _ _ _ _ _ _ _ | .coeQuot _ _ _ | .cQuot _ _

@@ -746,10 +746,6 @@ theorem TyWf.inv_list {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A :
     TyWf S Φ Γ (.list A) → TyWf S Φ Γ A
   | .list hA => hA
 
-theorem TyWf.inv_susp {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
-    TyWf S Φ Γ (.susp A) → TyWf S Φ Γ A
-  | .susp hA => hA
-
 theorem TyWf.inv_trunc {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
     TyWf S Φ Γ (.trunc A) → TyWf S Φ Γ A
   | .trunc hA => hA

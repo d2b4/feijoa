@@ -253,7 +253,7 @@ and `isAtomStart` accepts a `NatLit` token, so `f 3 4` is an application.
 **Disambiguation.** The old grammar accepted a `NatLit` token only in a dimension slot (`0`,
 `1`) or a level slot (`U 0`, `cNat 0`, `.{0}`, `cU 0 1`). Each such slot asks for `Dim` or
 `Lvl`, never `Atom`, and none follows an application spine directly: dimensions follow `@`, a
-keyword, a closing parenthesis or a single atom (`merid a 0`, `squash x y 1`), and levels follow
+keyword, a closing parenthesis or a single atom (`glueP a 0`, `squash x y 1`), and levels follow
 a keyword or sit inside `.{…}`. So every previously accepted program parses to the same tree,
 and `0`/`1` keep their meaning in those slots. A digit after an application spine was a parse
 error before; now it is an argument. Cofibrations hold dimensions too (`[i = 0 -> …]`), inside

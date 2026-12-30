@@ -98,10 +98,40 @@ def MetaOrigin.updateFrom (first : Nat) (f : MetaOrigin → MetaOrigin) :
   | [] => []
   | (i, o) :: os => if first ≤ i then (i, f o) :: updateFrom first f os else (i, o) :: os
 
+/-- What an equation of elaboration is about (`ElabEq`). -/
+inductive EqSubject where
+  /-- The type of an expression, or a term that a tactic compares. -/
+  | expr
+  /-- The type written for the variable `x` of a `fun`. -/
+  | binder (x : Name)
+  /-- The end of a path, 0 or 1. -/
+  | pathEnd (n : Nat)
+  /-- The type of what was found for the omitted argument `arg` of `fn?`, or for a `_`. -/
+  | omitted (arg : Name) (fn? : Option Name)
+  deriving Repr
+
+/-- Two types or terms that elaboration took to be equal, and left to the kernel to compare. -/
+structure ElabEq where
+  span : Span
+  /-- The names of the dimension variables in scope, innermost first. -/
+  dctx : List Name
+  Φ : List ECof
+  lctx : List LocalEntry
+  /-- What the expression at `span` has: its type, or an end of its path. For an omitted argument it is
+      the argument, whose type is compared. -/
+  found : ETm
+  /-- What its context expects. -/
+  expected : ETm
+  subject : EqSubject := .expr
+
 /-- What elaboration of a located copy records for error messages. -/
 structure Places where
   /-- The position of the innermost marked expression that is being elaborated. -/
   cur : Span
+  /-- The dimension variables in scope there. -/
+  dctx : List Name := []
+  /-- The equations that elaboration relied on, newest first (`explainKernelErr`). -/
+  eqs : List ElabEq := []
   metas : List (Nat × MetaOrigin) := []
   lvls : List (Nat × MetaOrigin) := []
 
@@ -110,6 +140,13 @@ def Places.addMeta (p : Places) (id : Nat) : Places :=
 
 def Places.addLvl (p : Places) (id : Nat) : Places :=
   { p with lvls := (id, { span := p.cur }) :: p.lvls }
+
+/-- Record an equation in a located copy (`ElabEq`). -/
+def Places.relyOn (p : Places) (span : Span) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
+    (found expected : ETm) (subject : EqSubject := .expr) : Places :=
+  { p with eqs :=
+    { span, Φ, lctx, found, expected, subject
+      dctx := if p.dctx.length = d then p.dctx else List.replicate d ['i'] } :: p.eqs }
 
 /-- Mutable-threaded elaboration state for one declaration. -/
 structure ElabState where
@@ -259,20 +296,40 @@ def freshMeta (st : ElabState) (d : Nat) (Φ : List ECof) (n : Nat) (ty? : Optio
       metas := entry :: st.metas, nextId := id + 1
       places? := st.places?.map (·.addMeta id) }, .emeta id ds ts)
 
-/-- Say that the metavariable `id`, the last one made, stands for the implicit parameter `arg` of
-    the function `fn?`, with the variables `ctx` in scope. -/
-def ElabState.nameMeta (st : ElabState) (id : Nat) (arg : Name) (fn? : Option Name) (ctx : List Name) :
-    ElabState :=
+/-- Record an equation (`ElabEq`), in a located copy only. -/
+def ElabState.relyOn (st : ElabState) (span : Span) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
+    (found expected : ETm) (subject : EqSubject := .expr) : ElabState :=
+  match st.places? with
+  | none => st
+  | some p => { st with places? := some (p.relyOn span d Φ lctx found expected subject) }
+
+/-- Record that `body`, under one more dimension variable, goes from `a0` to `a1`. -/
+def ElabState.relyOnEnds (st : ElabState) (span : Span) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
+    (body a0 a1 : ETm) : ElabState :=
   match st.places? with
   | none => st
   | some p =>
+      let p := p.relyOn span d Φ lctx (body.dsubst1 0 .zero) a0 (.pathEnd 0)
+      { st with places? := some (p.relyOn span d Φ lctx (body.dsubst1 0 .one) a1 (.pathEnd 1)) }
+
+/-- Say that the metavariable `id`, the last one made, stands for the implicit parameter `arg` of
+    the function `fn?`, or for a `_`, with the variables `lctx` in scope. -/
+def ElabState.nameMeta (st : ElabState) (id : Nat) (arg : Name) (fn? : Option Name)
+    (lctx : List LocalEntry) : ElabState :=
+  match st.places? with
+  | none => st
+  | some p =>
+      let ctx := lctx.map (·.name)
       { st with places? := some { p with
           metas := MetaOrigin.updateFrom id ({ · with arg? := some arg, fn?, ctx }) p.metas } }
 
-/-- Say that the metavariable `id`, the last one made, stands for a `_` with the variables `lctx` in
-    scope. -/
-def ElabState.nameHole (st : ElabState) (id : Nat) (lctx : List LocalEntry) : ElabState :=
-  if st.places?.isSome then st.nameMeta id ['_'] none (lctx.map (·.name)) else st
+/-- Record that `m`, found for the implicit parameter `arg` of `fn?` or for a `_`, has to have the
+    type `A`. -/
+def ElabState.relyOnFound (st : ElabState) (arg : Name) (fn? : Option Name) (d : Nat) (Φ : List ECof)
+    (lctx : List LocalEntry) (m A : ETm) : ElabState :=
+  match st.places? with
+  | none => st
+  | some p => { st with places? := some (p.relyOn p.cur d Φ lctx m A (.omitted arg fn?)) }
 
 /-- Say that the level metavariables from `first` on are universe levels of `fn`. -/
 def ElabState.nameLvls (st : ElabState) (first : Nat) (fn : Name) : ElabState :=
@@ -299,7 +356,6 @@ mutual
     | .leaf l => (l.zonk lvlFuel st).map .leaf
     | .lvar idx => .ok (.lvar idx)
     | .loop r => .ok (.loop r)
-    | .merid a r => (zonkStep expand lvlFuel st a).map fun a' => .merid a' r
     | .squash x y r => do
         return .squash (← zonkStep expand lvlFuel st x) (← zonkStep expand lvlFuel st y) r
     | .unOp op a => (zonkStep expand lvlFuel st a).map (.unOp op)
@@ -361,8 +417,6 @@ mutual
         return .fhcom (← zonkStep expand lvlFuel st A) r r' φ j (← zonkStep expand lvlFuel st u) (← zonkStep expand lvlFuel st b)
     | .coe i A r r' b => do
         return .coe i (← zonkStep expand lvlFuel st A) r r' (← zonkStep expand lvlFuel st b)
-    | .coeSusp i A r r' b => do
-        return .coeSusp i (← zonkStep expand lvlFuel st A) r r' (← zonkStep expand lvlFuel st b)
     | .coeTrunc i A r r' b => do
         return .coeTrunc i (← zonkStep expand lvlFuel st A) r r' (← zonkStep expand lvlFuel st b)
     | .coeId i A a0 a1 r r' b => do
@@ -388,9 +442,6 @@ mutual
           (← zonkStep expand lvlFuel st col) (← zonkStep expand lvlFuel st xs)
     | .s1Rec x C b i l sc => do
         return .s1Rec x (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st b) i (← zonkStep expand lvlFuel st l) (← zonkStep expand lvlFuel st sc)
-    | .suspRec x C nT sT a i m sc => do
-        return .suspRec x (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st nT) (← zonkStep expand lvlFuel st sT) a i
-          (← zonkStep expand lvlFuel st m) (← zonkStep expand lvlFuel st sc)
     | .truncRec x C a f sq sc => do
         return .truncRec x (← zonkStep expand lvlFuel st C) a (← zonkStep expand lvlFuel st f) (← zonkStep expand lvlFuel st sq) (← zonkStep expand lvlFuel st sc)
     | .idRec y p C A a0 d e => do

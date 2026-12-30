@@ -107,9 +107,6 @@ theorem semTyAt_mono {S : Sig} {l1 l2 : Nat} (hle : l1 ≤ l2) {d : Nat}
       obtain ⟨_, _, hs1, hs2, _, ihA1, _, ihA2⟩ := hBr ψ
       exact .mk hs1 hs2 ihA1 ihA2)
     (fun h => .s1 h)
-    (fun hs10 hs20 _ ihA0 hBr => .susp hs10 hs20 ihA0 fun ψ => by
-      obtain ⟨_, _, hs1, hs2, _, ihA1, _, ihA2⟩ := hBr ψ
-      exact .mk hs1 hs2 ihA1 ihA2)
     (fun hs10 hs20 _ ihA0 hBr => .trunc hs10 hs20 ihA0 fun ψ => by
       obtain ⟨_, _, hs1, hs2, _, ihA1, _, ihA2⟩ := hBr ψ
       exact .mk hs1 hs2 ihA1 ihA2)
@@ -194,14 +191,6 @@ theorem semTyAt_list {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
     (hA : SemTyAt S l A1 A2 RA) :
     SemTyAt S l (.list A1) (.list A2) (ListPer S RA) :=
   .list .refl .refl hA fun ψ =>
-    .mk .refl .refl
-      (semTyAt_dsubst ψ (semTyAt_refl_left hA))
-      (semTyAt_dsubst ψ (semTyAt_refl_right hA))
-
-theorem semTyAt_susp {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
-    (hA : SemTyAt S l A1 A2 RA) :
-    SemTyAt S l (.susp A1) (.susp A2) (SuspPer S RA) :=
-  .susp .refl .refl hA fun ψ =>
     .mk .refl .refl
       (semTyAt_dsubst ψ (semTyAt_refl_left hA))
       (semTyAt_dsubst ψ (semTyAt_refl_right hA))
@@ -428,16 +417,6 @@ theorem semTyAt_list_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {R : CubPer d}
     cases tySteps_nf_eq hs20 not_tyStep_list
     exact ⟨_, hA0, rfl⟩
   | _ => sem_contra_l TySteps.refl not_tyStep_list
-
-theorem semTyAt_susp_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {R : CubPer d}
-    (h : SemTyAt S l (.susp A1) (.susp A2) R) :
-    ∃ RA : CubPer d, SemTyAt S l A1 A2 RA ∧ R = SuspPer S RA := by
-  cases h with
-  | susp hs10 hs20 hA0 _ =>
-    cases tySteps_nf_eq hs10 not_tyStep_susp
-    cases tySteps_nf_eq hs20 not_tyStep_susp
-    exact ⟨_, hA0, rfl⟩
-  | _ => sem_contra_l TySteps.refl not_tyStep_susp
 
 theorem semTyAt_trunc_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {R : CubPer d}
     (h : SemTyAt S l (.trunc A1) (.trunc A2) R) :

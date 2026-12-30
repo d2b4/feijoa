@@ -31,7 +31,6 @@ mutual
     | .binOp _ a b => a.size + b.size + 1
     | .lvar _ => 1
     | .loop _ => 1
-    | .merid a _ => a.size + 1
     | .squash x y _ => x.size + y.size + 1
     | .pi _ _ A B => A.size + B.size + 1
     | .sigma _ A B => A.size + B.size + 1
@@ -60,7 +59,6 @@ mutual
     | .com _ A _ _ _ _ t b => A.size + t.size + b.size + 1
     | .fhcom A _ _ _ _ t b => A.size + t.size + b.size + 1
     | .coe _ A _ _ b => A.size + b.size + 1
-    | .coeSusp _ A _ _ b => A.size + b.size + 1
     | .coeTrunc _ A _ _ b => A.size + b.size + 1
     | .coeId _ A a0 a1 _ _ b => A.size + a0.size + a1.size + b.size + 1
     | .coeQuot _ A _ _ R _ _ b => A.size + R.size + b.size + 1
@@ -72,7 +70,6 @@ mutual
     | .sumRec _ C _ u _ v t => C.size + u.size + v.size + t.size + 1
     | .listRec _ C z _ _ _ c xs => C.size + z.size + c.size + xs.size + 1
     | .s1Rec _ C b _ l sc => C.size + b.size + l.size + sc.size + 1
-    | .suspRec _ C nT sT _ _ m sc => C.size + nT.size + sT.size + m.size + sc.size + 1
     | .truncRec _ C _ f sq sc => C.size + f.size + sq.size + sc.size + 1
     | .idRec _ _ C A a0 d e => C.size + A.size + a0.size + d.size + e.size + 1
     | .quotRec _ C _ f eq tr sc => C.size + f.size + eq.size + tr.size + sc.size + 1

@@ -78,7 +78,6 @@ def checkTyWfStep
       (recTm (φ :: Φ) Γ e (some (equivTyFast T B))).map fun _ => ()
   | .list A => recTy Φ Γ A
   | .s1 => .ok ()
-  | .susp A => recTy Φ Γ A
   | .trunc A => recTy Φ Γ A
   | .id A a0 a1 =>
       (recTy Φ Γ A).bind fun _ =>
@@ -394,47 +393,6 @@ def bidirStep
               (recTm Φ Γ x (some .s1)).bind fun _ =>
               finish fuel S Φ Γ expected (C.tsubst1Fast x)
   | .cS1 l => finish fuel S Φ Γ expected (.u l)
-  | .north =>
-      withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
-          | .susp _ => .ok E
-          | _ => .error .notSusp
-  | .south =>
-      withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
-          | .susp _ => .ok E
-          | _ => .error .notSusp
-  | .merid a _ =>
-      withExpected expected fun E =>
-        (whnfTy fuel S Φ Γ E).bind fun
-          | .susp A => (recTm Φ Γ a (some A)).map fun _ => E
-          | _ => .error .notSusp
-  | .suspRec C nTerm sTerm m x =>
-      (recTm Φ Γ x none).bind fun Tx =>
-      (whnfTy fuel S Φ Γ Tx).bind fun
-        | .susp A =>
-            (recTy Φ (.snoc Γ (.susp A)) C).bind fun _ =>
-            (recTm Φ Γ nTerm (some (C.tsubst1Fast .north))).bind fun _ =>
-            (recTm Φ Γ sTerm (some (C.tsubst1Fast .south))).bind fun _ =>
-            (recTm Φ.dshiftFast (.snoc Γ.dshiftFast A.dshiftFast) m
-              (some (C.dshiftFast.tsubstFast .suspMerid))).bind fun _ =>
-            (convTm fuel S Φ (.snoc Γ A) (m.dsubst1Fast .zero) nTerm.tshiftFast (C.tsubst1Fast .north).tshiftFast).bind fun ok0 =>
-              if !ok0 then .error .leftBoundaryMismatch
-              else
-                (convTm fuel S Φ (.snoc Γ A) (m.dsubst1Fast .one) sTerm.tshiftFast (C.tsubst1Fast .south).tshiftFast).bind fun ok1 =>
-                  if !ok1 then .error .rightBoundaryMismatch
-                  else
-                    finish fuel S Φ Γ expected (C.tsubst1Fast x)
-        | _ => .error .notSusp
-  | .coeSusp A r r' b =>
-      (recTy Φ.dshiftFast Γ.dshiftFast A).bind fun _ =>
-      (recTm Φ Γ b (some (.susp (A.dsubst1Fast r)))).bind fun _ =>
-      finish fuel S Φ Γ expected (.susp (A.dsubst1Fast r'))
-  | .cSusp a =>
-      (recTm Φ Γ a none).bind fun Ta =>
-      (whnfTy fuel S Φ Γ Ta).bind fun
-        | .u l => finish fuel S Φ Γ expected (.u l)
-        | _ => .error .notUniverse
   | .inTrunc a =>
       withExpected expected fun E =>
         (whnfTy fuel S Φ Γ E).bind fun
@@ -654,7 +612,7 @@ mutual
         max (tmDepth x) (max (tmDepth y) (max (tmDepth p) (tmDepth q))) + 1
     | _, _, .glueTm _ U e B t a =>
         max (tyDepth U) (max (tyDepth B) (max (tmDepth e) (max (tmDepth t) (tmDepth a)))) + 1
-    | _, _, .suspRec C nTerm sTerm m x | _, _, .quotRec C nTerm sTerm m x
+    | _, _, .quotRec C nTerm sTerm m x
     | _, _, .pushoutRec C nTerm sTerm m x =>
         max (tyDepth C) (max (tmDepth nTerm) (max (tmDepth sTerm) (max (tmDepth m) (tmDepth x)))) + 1
     | _, _, .idRec A a0 C dTerm e =>

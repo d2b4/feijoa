@@ -27,7 +27,6 @@ def surfaceTokSpan : List SurfaceTok → Span
 def isAtomStart : TokKind → Bool
   | .kwEmpty | .kwUnit | .kwBool | .kwNat | .kwS1
   | .kwTt | .kwTrue | .kwFalse | .kwZero | .kwAbort | .kwNil | .kwBase
-  | .kwNorth | .kwSouth
   | .natLit _ | .ident _ | .lparen => true
   | _ => false
 
@@ -210,12 +209,6 @@ def parseSurfacePat : List SurfaceTok → Except FrontErr (SurfacePat × List Su
       .ok (.pCons h t, r2)
   | { kind := .v1 .kwBase, .. } :: rest => .ok (.pBase, rest)
   | { kind := .v1 .kwLoop, .. } :: rest => do let (i, r) ← expectSurfaceIdent rest; .ok (.pLoop i, r)
-  | { kind := .v1 .kwNorth, .. } :: rest => .ok (.pNorth, rest)
-  | { kind := .v1 .kwSouth, .. } :: rest => .ok (.pSouth, rest)
-  | { kind := .v1 .kwMerid, .. } :: rest => do
-      let (a, r1) ← expectSurfaceIdent rest
-      let (i, r2) ← expectSurfaceIdent r1
-      .ok (.pMerid a i, r2)
   | { kind := .v1 .kwInTrunc, .. } :: rest => do let (a, r) ← expectSurfaceIdent rest; .ok (.pInTrunc a, r)
   | { kind := .v1 .kwSquash, .. } :: rest => .ok (.pSquash, rest)
   | ts => .error (.expectedToken (surfaceTokSpan ts))
@@ -474,8 +467,6 @@ mutual
             .ok (.binOp .cSum a b, r2)
         | { kind := .v1 .kwList, .. } :: rest => do let (A, r) ← parseSurfaceAtom fuel rest; .ok (.unOp .list A, r)
         | { kind := .v1 .kwCList, .. } :: rest => do let (a, r) ← parseSurfaceAtom fuel rest; .ok (.unOp .cList a, r)
-        | { kind := .v1 .kwSusp, .. } :: rest => do let (A, r) ← parseSurfaceAtom fuel rest; .ok (.unOp .susp A, r)
-        | { kind := .v1 .kwCSusp, .. } :: rest => do let (a, r) ← parseSurfaceAtom fuel rest; .ok (.unOp .cSusp a, r)
         | { kind := .v1 .kwTrunc, .. } :: rest => do let (A, r) ← parseSurfaceAtom fuel rest; .ok (.unOp .trunc A, r)
         | { kind := .v1 .kwCTrunc, .. } :: rest => do let (a, r) ← parseSurfaceAtom fuel rest; .ok (.unOp .cTrunc a, r)
         | { kind := .v1 .kwId, .. } :: rest => do
@@ -620,9 +611,6 @@ mutual
             let (h, r1) ← parseSurfaceAtom fuel rest; let (t, r2) ← parseSurfaceAtom fuel r1
             .ok (.binOp .cons h t, r2)
         | { kind := .v1 .kwLoop, .. } :: rest => do let (d, r) ← parseSurfaceDim rest; .ok (.leaf (.loop d), r)
-        | { kind := .v1 .kwMerid, .. } :: rest => do
-            let (a, r1) ← parseSurfaceAtom fuel rest; let (d, r2) ← parseSurfaceDim r1
-            .ok (.unOp (.merid d) a, r2)
         | { kind := .v1 .kwInTrunc, .. } :: rest => do
             let (a, r) ← parseSurfaceAtom fuel rest
             .ok (.unOp .inTrunc a, r)
@@ -671,15 +659,6 @@ mutual
             let r5 ← expectCoreTok .dot r4; let (l, r6) ← parseSurfaceExpr fuel r5
             let r7 ← expectCoreTok .rparen r6; let (sc, r8) ← parseSurfaceAtom fuel r7
             .ok (.s1Rec m? b i l sc, r8)
-        | { kind := .v1 .kwSuspRec, .. } :: rest => do
-            let (m?, r1) ← parseSurfaceOptMotive fuel rest
-            let (nT, r2) ← parseSurfaceAtom fuel r1
-            let (sT, r3) ← parseSurfaceAtom fuel r2
-            let r4 ← expectCoreTok .lparen r3; let (a, r5) ← expectSurfaceIdent r4
-            let (i, r6) ← expectSurfaceIdent r5; let r7 ← expectCoreTok .dot r6
-            let (m, r8) ← parseSurfaceExpr fuel r7
-            let r9 ← expectCoreTok .rparen r8; let (sc, r10) ← parseSurfaceAtom fuel r9
-            .ok (.suspRec m? nT sT a i m sc, r10)
         | { kind := .v1 .kwTruncRec, .. } :: rest => do
             let (m?, r1) ← parseSurfaceOptMotive fuel rest
             let r2 ← expectCoreTok .lparen r1; let (a, r3) ← expectSurfaceIdent r2
@@ -749,13 +728,6 @@ mutual
             let (r, r6) ← parseSurfaceDim r5; let (r', r7) ← parseSurfaceDim r6
             let (b, r8) ← parseSurfaceAtom fuel r7
             .ok (.coe i A r r' b, r8)
-        | { kind := .v1 .kwCoeSusp, .. } :: rest => do
-            let r1 ← expectCoreTok .lparen rest; let (i, r2) ← expectSurfaceIdent r1
-            let r3 ← expectCoreTok .dot r2; let (A, r4) ← parseSurfaceExpr fuel r3
-            let r5 ← expectCoreTok .rparen r4
-            let (r, r6) ← parseSurfaceDim r5; let (r', r7) ← parseSurfaceDim r6
-            let (b, r8) ← parseSurfaceAtom fuel r7
-            .ok (.coeSusp i A r r' b, r8)
         | { kind := .v1 .kwCoeTrunc, .. } :: rest => do
             let r1 ← expectCoreTok .lparen rest; let (i, r2) ← expectSurfaceIdent r1
             let r3 ← expectCoreTok .dot r2; let (A, r4) ← parseSurfaceExpr fuel r3
@@ -883,8 +855,6 @@ mutual
           | { kind := .v1 .kwAbort, .. } :: rest => .ok (.leaf .abort, rest)
           | { kind := .v1 .kwNil, .. } :: rest => .ok (.leaf .nil, rest)
           | { kind := .v1 .kwBase, .. } :: rest => .ok (.leaf .base, rest)
-          | { kind := .v1 .kwNorth, .. } :: rest => .ok (.leaf .north, rest)
-          | { kind := .v1 .kwSouth, .. } :: rest => .ok (.leaf .south, rest)
           | { kind := .v1 (.ident ['_']), .. } :: rest => .ok (.hole none, rest)
           | { kind := .question, .. } :: rest => do
               let (h, r) ← expectSurfaceIdent rest; .ok (.hole (some h), r)

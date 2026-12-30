@@ -78,7 +78,7 @@ def checkFilesFromCore (files : ModName → Option (List Char)) (core : ModName 
     .front (.parseOrGraph e)
   let cores ← sources.mapM fun m => coreFor files core m.name
   let (env, rep) ← (Surface.checkSurfaceValidatedModules fuel sources cores).mapError fun e =>
-    .front (.certErr e)
+    .front (e.explain (Surface.explainKernelErr fuel sources cores))
   .ok { surfaceModules := sources, metaEnv := env, coreReport := rep }
 
 /-- Pure top-level goal inspector for `feijoa check --goals` (non-validating inspection pass). -/

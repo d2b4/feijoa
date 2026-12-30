@@ -25,7 +25,7 @@ mutual
     | .u _ => rfl
     | .el a => by simp only [Ty.cmap, tyDeps, a.deps_cmap]
     | .glue _ T e B => by simp only [Ty.cmap, tyDeps, List.map_append, T.deps_cmap, e.deps_cmap, B.deps_cmap]
-    | .list A | .susp A | .trunc A => by simp only [Ty.cmap, tyDeps, A.deps_cmap]
+    | .list A | .trunc A => by simp only [Ty.cmap, tyDeps, A.deps_cmap]
     | .id A a0 a1 => by simp only [Ty.cmap, tyDeps, List.map_append, A.deps_cmap, a0.deps_cmap, a1.deps_cmap]
     | .quot A R => by simp only [Ty.cmap, tyDeps, List.map_append, A.deps_cmap, R.deps_cmap]
     | .pushout A B C f0 g0 => by
@@ -33,13 +33,12 @@ mutual
 
   theorem Tm.deps_cmap {d n : Nat} (f : DeclId → DeclId) :
       (t : Tm d n) → tmDeps (t.cmap f) = (tmDeps t).map f
-    | .var _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _
-    | .north | .south => rfl
+    | .var _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _ => rfl
     | .const _ _ => rfl
     | .emptyRec C t => by simp only [Tm.cmap, tmDeps, List.map_append, C.deps_cmap, t.deps_cmap]
     | .boolRec C t u0 u1 => by simp only [Tm.cmap, tmDeps, List.map_append, C.deps_cmap, t.deps_cmap, u0.deps_cmap, u1.deps_cmap]
     | .succ t | .inl t | .inr t | .fst t | .snd t | .plam t | .papp t _
-    | .lift t | .cList t | .merid t _ | .cSusp t | .inTrunc t | .cTrunc t | .quotIn t
+    | .lift t | .cList t | .inTrunc t | .cTrunc t | .quotIn t
     | .inlP t | .inrP t => by
         simp only [Tm.cmap, tmDeps, t.deps_cmap]
     | .natRec C z s t => by simp only [Tm.cmap, tmDeps, List.map_append, C.deps_cmap, z.deps_cmap, s.deps_cmap, t.deps_cmap]
@@ -58,8 +57,6 @@ mutual
     | .unglue _ e B h => by simp only [Tm.cmap, tmDeps, List.map_append, e.deps_cmap, B.deps_cmap, h.deps_cmap]
     | .listRec C z c xs => by simp only [Tm.cmap, tmDeps, List.map_append, C.deps_cmap, z.deps_cmap, c.deps_cmap, xs.deps_cmap]
     | .s1Rec C b l x => by simp only [Tm.cmap, tmDeps, List.map_append, C.deps_cmap, b.deps_cmap, l.deps_cmap, x.deps_cmap]
-    | .suspRec C nTerm sTerm m x => by
-        simp only [Tm.cmap, tmDeps, List.map_append, C.deps_cmap, nTerm.deps_cmap, sTerm.deps_cmap, m.deps_cmap, x.deps_cmap]
     | .coeHit A _ _ b => by simp only [Tm.cmap, tmDeps, List.map_append, A.deps_cmap, b.deps_cmap]
     | .truncRec C fn sq x => by simp only [Tm.cmap, tmDeps, List.map_append, C.deps_cmap, fn.deps_cmap, sq.deps_cmap, x.deps_cmap]
     | .idIn _ p => by simp only [Tm.cmap, tmDeps, p.deps_cmap]

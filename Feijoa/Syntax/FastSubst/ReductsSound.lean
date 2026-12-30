@@ -58,22 +58,6 @@ theorem s1RecFhcomReductFast_eq {d n : Nat} (C : Ty d (n + 1)) (b : Tm d n) (l :
     s1RecFhcomReductFast C b l r r' φ t a = s1RecFhcomReduct C b l r r' φ t a := by
   simp only [s1RecFhcomReductFast, s1RecFhcomReduct, fhcomFillFast_eq] <;> fast_reduct_simp
 
-theorem suspRecFhcomReductFast_eq {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) (nTerm sTerm : Tm d n)
-    (m : Tm (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
-    suspRecFhcomReductFast A C nTerm sTerm m r r' φ t a =
-      suspRecFhcomReduct A C nTerm sTerm m r r' φ t a := by
-  simp only [suspRecFhcomReductFast, suspRecFhcomReduct, fhcomFillFast_eq] <;> fast_reduct_simp
-
-theorem comSuspReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d)
-    (u : Tm (d + 1) n) (b : Tm d n) :
-    comSuspReductFast A r r' φ u b = comSuspReduct A r r' φ u b := by
-  simp only [comSuspReductFast, comSuspReduct] <;> fast_reduct_simp
-
-theorem coeSuspFhcomReductFast_eq {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d)
-    (v : Tm (d + 1) n) (c : Tm d n) :
-    coeSuspFhcomReductFast A r r' s s' ψ v c = coeSuspFhcomReduct A r r' s s' ψ v c := by
-  simp only [coeSuspFhcomReductFast, coeSuspFhcomReduct] <;> fast_reduct_simp
-
 theorem truncSqTyFast_eq {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) :
     truncSqTyFast A C = truncSqTy A C := by
   simp only [truncSqTyFast, truncSqTy] <;> fast_reduct_simp
@@ -252,9 +236,6 @@ macro "unfold_reducts" loc:(Lean.Parser.Tactic.location)? : tactic =>
       Feijoa.Syntax.comPathPReductFast_eq,
       Feijoa.Syntax.fhcomFillFast_eq,
       Feijoa.Syntax.s1RecFhcomReductFast_eq,
-      Feijoa.Syntax.suspRecFhcomReductFast_eq,
-      Feijoa.Syntax.comSuspReductFast_eq,
-      Feijoa.Syntax.coeSuspFhcomReductFast_eq,
       Feijoa.Syntax.truncSqTyFast_eq,
       Feijoa.Syntax.truncRecFhcomReductFast_eq,
       Feijoa.Syntax.comTruncReductFast_eq,

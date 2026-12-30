@@ -48,7 +48,7 @@ def withNames (v d : Name) (t : ETm) : ETm :=
   let rec go : ETm → ETm
     | .leaf k => .leaf k | .lvar i => .lvar i | .loop r => .loop r
     | .unOp o a => .unOp o (go a) | .binOp o a b => .binOp o (go a) (go b)
-    | .merid a r => .merid (go a) r | .squash a b r => .squash (go a) (go b) r
+    | .squash a b r => .squash (go a) (go b) r
     | .pi m _ A B => .pi m v (go A) (go B) | .sigma _ A B => .sigma v (go A) (go B)
     | .cPi _ A B => .cPi v (go A) (go B) | .cSigma _ A B => .cSigma v (go A) (go B)
     | .lam _ A b => .lam v (go A) (go b) | .plam _ b => .plam d (go b) | .papp p r => .papp (go p) r
@@ -66,7 +66,7 @@ def withNames (v d : Name) (t : ETm) : ETm :=
     | .com _ A r s φ _ t b => .com d (go A) r s φ d (go t) (go b)
     | .hcom A r s φ _ t b => .hcom (go A) r s φ d (go t) (go b)
     | .fhcom A r s φ _ t b => .fhcom (go A) r s φ d (go t) (go b)
-    | .coe _ A r s b => .coe d (go A) r s (go b) | .coeSusp _ A r s b => .coeSusp d (go A) r s (go b)
+    | .coe _ A r s b => .coe d (go A) r s (go b)
     | .coeTrunc _ A r s b => .coeTrunc d (go A) r s (go b)
     | .coeId _ A x y r s b => .coeId d (go A) (go x) (go y) r s (go b)
     | .coeQuot _ A _ _ R r s b => .coeQuot d (go A) v v (go R) r s (go b)
@@ -77,7 +77,6 @@ def withNames (v d : Name) (t : ETm) : ETm :=
     | .sumRec _ C _ u _ w t => .sumRec v (go C) v (go u) v (go w) (go t)
     | .listRec _ C z _ _ _ c l => .listRec v (go C) (go z) v v v (go c) (go l)
     | .s1Rec _ C b _ l t => .s1Rec v (go C) (go b) d (go l) (go t)
-    | .suspRec _ C p q _ _ m t => .suspRec v (go C) (go p) (go q) v d (go m) (go t)
     | .truncRec _ C _ f q t => .truncRec v (go C) v (go f) (go q) (go t)
     | .idRec _ _ C A a e t => .idRec v v (go C) (go A) (go a) (go e) (go t)
     | .quotRec _ C _ f q s t => .quotRec v (go C) v (go f) (go q) (go s) (go t)

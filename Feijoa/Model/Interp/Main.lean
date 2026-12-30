@@ -1,4 +1,4 @@
-import Feijoa.Model.Interp.Susp
+import Feijoa.Model.Interp.F3
 import Feijoa.Model.Interp.Trunc
 import Feijoa.Model.Interp.Id
 import Feijoa.Model.Interp.QuotRec
@@ -82,9 +82,6 @@ mutual
       have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
       exact ⟨hΓ, tyEqOk_list hA'⟩
     | _, _, _, _, _, .s1 hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_s1⟩
-    | _, _, _, _, _, .susp hA => by
-      have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
-      exact ⟨hΓ, tyEqOk_susp hA'⟩
     | _, _, _, _, _, .trunc hA => by
       have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
       exact ⟨hΓ, tyEqOk_trunc hA'⟩
@@ -295,34 +292,6 @@ mutual
       have ⟨_, _, hx'⟩ := interp_hasType hPref hSigOk hx
       exact ⟨hΓ, tyOk_tsubst1 tyOk_s1 hC' hx', tmEqOk_s1Rec_cong hC' hb' hl' hl0' hl1' hx'⟩
     | _, _, _, _, _, _, .cS1 l hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u l, termOk_cS1 l⟩
-    | _, _, _, _, _, _, .north hA => by
-      have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
-      exact ⟨hΓ, tyEqOk_susp hA', termOk_north⟩
-    | _, _, _, _, _, _, .south hA => by
-      have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
-      exact ⟨hΓ, tyEqOk_susp hA', termOk_south⟩
-    | _, _, _, _, _, _, .merid r ha => by
-      have ⟨hΓ, hA', ha'⟩ := interp_hasType hPref hSigOk ha
-      exact ⟨hΓ, tyEqOk_susp hA', tmEqOk_merid_cong ha' (CofEntails.refl r)⟩
-    | _, _, _, _, _, _, .suspRec hA hC hn hs hm hm0 hm1 hx => by
-      have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
-      have ⟨_, hC'⟩ := interp_tyWf hPref hSigOk hC
-      have ⟨_, _, hn'⟩ := interp_hasType hPref hSigOk hn
-      have ⟨_, _, hs'⟩ := interp_hasType hPref hSigOk hs
-      have ⟨_, _, hm'⟩ := interp_hasType hPref hSigOk hm
-      have ⟨_, _, hm0'⟩ := interp_tmEq hPref hSigOk hm0
-      have ⟨_, _, hm1'⟩ := interp_tmEq hPref hSigOk hm1
-      have ⟨_, _, hx'⟩ := interp_hasType hPref hSigOk hx
-      exact ⟨hΓ, tyOk_tsubst1 (tyEqOk_susp hA') hC' hx',
-        tmEqOk_suspRec_cong hA' hC' hn' hs' hm' hm0' hm1' hx'⟩
-    | _, _, _, _, _, _, .coeSusp hA hb => by
-      have ⟨_, hA'⟩ := interp_tyWf hPref hSigOk hA
-      have ⟨hΓ, _, hb'⟩ := interp_hasType hPref hSigOk hb
-      exact ⟨hΓ, tyEqOk_susp (tyOk_dsubst1 _ hA'),
-        tmEqOk_coeSusp_cong hA' (CofEntails.refl _) (CofEntails.refl _) hb'⟩
-    | _, _, _, _, _, _, .cSusp ha => by
-      have ⟨hΓ, _, ha'⟩ := interp_hasType hPref hSigOk ha
-      exact ⟨hΓ, tyOk_u _, tmEqOk_cSusp_cong ha'⟩
     | _, _, _, _, _, _, .inTrunc ha => by
       have ⟨hΓ, hA', ha'⟩ := interp_hasType hPref hSigOk ha
       exact ⟨hΓ, tyEqOk_trunc hA', tmEqOk_inTrunc_cong ha'⟩
@@ -593,15 +562,6 @@ mutual
     | _, _, _, _, _, _, .list_inj h => by
       have ⟨hΓ, h'⟩ := interp_tyEq hPref hSigOk h
       exact ⟨hΓ, tyEqOk_list_inj h'⟩
-    | _, _, _, _, _, _, .susp hA => by
-      have ⟨hΓ, hA'⟩ := interp_tyEq hPref hSigOk hA
-      exact ⟨hΓ, tyEqOk_susp hA'⟩
-    | _, _, _, _, _, _, .el_cSusp ha => by
-      have ⟨hΓ, _, ha'⟩ := interp_hasType hPref hSigOk ha
-      exact ⟨hΓ, tyEqOk_el_cSusp ha'⟩
-    | _, _, _, _, _, _, .susp_inj h => by
-      have ⟨hΓ, h'⟩ := interp_tyEq hPref hSigOk h
-      exact ⟨hΓ, tyEqOk_susp_inj h'⟩
     | _, _, _, _, _, _, .trunc hA => by
       have ⟨hΓ, hA'⟩ := interp_tyEq hPref hSigOk hA
       exact ⟨hΓ, tyEqOk_trunc hA'⟩
@@ -1248,93 +1208,6 @@ mutual
       have ⟨_, _, hx'⟩ := interp_tmEq hPref hSigOk hx
       exact ⟨hΓ, tyOk_tsubst1 tyOk_s1 (tyEqOk_refl_left hC') (tmEqOk_refl_left hx'),
         tmEqOk_s1Rec_cong hC' hb' hl' hl0' hl1' hx'⟩
-    | _, _, _, _, _, _, _, .merid_zero ha => by
-      have ⟨hΓ, hA', _⟩ := interp_hasType hPref hSigOk ha
-      exact ⟨hΓ, tyEqOk_susp hA', tmEqOk_merid_zero⟩
-    | _, _, _, _, _, _, _, .merid_one ha => by
-      have ⟨hΓ, hA', _⟩ := interp_hasType hPref hSigOk ha
-      exact ⟨hΓ, tyEqOk_susp hA', tmEqOk_merid_one⟩
-    | _, _, _, _, _, _, _, .merid_cong ha hrr => by
-      have ⟨hΓ, hA', ha'⟩ := interp_tmEq hPref hSigOk ha
-      exact ⟨hΓ, tyEqOk_susp hA', tmEqOk_merid_cong ha' hrr⟩
-    | _, _, _, _, _, _, _, .suspRec_north _ _ hn _ _ _ _ => by
-      have ⟨hΓ, hCn, hn'⟩ := interp_hasType hPref hSigOk hn
-      exact ⟨hΓ, hCn, tmEqOk_suspRec_north hn'⟩
-    | _, _, _, _, _, _, _, .suspRec_south _ _ _ hs _ _ _ => by
-      have ⟨hΓ, hCs, hs'⟩ := interp_hasType hPref hSigOk hs
-      exact ⟨hΓ, hCs, tmEqOk_suspRec_south hs'⟩
-    | _, _, _, _, _, _, _, .suspRec_merid r hA hC _ _ hm hm0 hm1 ha => by
-      have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
-      have ⟨_, hC'⟩ := interp_tyWf hPref hSigOk hC
-      have ⟨_, _, hm'⟩ := interp_hasType hPref hSigOk hm
-      have ⟨_, _, hm0'⟩ := interp_tmEq hPref hSigOk hm0
-      have ⟨_, _, hm1'⟩ := interp_tmEq hPref hSigOk hm1
-      have ⟨_, _, ha'⟩ := interp_hasType hPref hSigOk ha
-      exact ⟨hΓ, tyOk_tsubst1 (tyEqOk_susp hA') hC' (tmEqOk_merid_cong ha' (CofEntails.refl r)),
-        tmEqOk_suspRec_merid r hA' hC' hm' hm0' hm1' ha'⟩
-    | _, _, _, _, _, _, _, .suspRec_fhcom hA hC hn hs hm hm0 hm1 ht ha hbd => by
-      have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
-      have ⟨_, hC'⟩ := interp_tyWf hPref hSigOk hC
-      have ⟨_, _, hn'⟩ := interp_hasType hPref hSigOk hn
-      have ⟨_, _, hs'⟩ := interp_hasType hPref hSigOk hs
-      have ⟨_, _, hm'⟩ := interp_hasType hPref hSigOk hm
-      have ⟨_, _, hm0'⟩ := interp_tmEq hPref hSigOk hm0
-      have ⟨_, _, hm1'⟩ := interp_tmEq hPref hSigOk hm1
-      have ⟨_, _, ht'⟩ := interp_hasType hPref hSigOk ht
-      have ⟨_, _, ha'⟩ := interp_hasType hPref hSigOk ha
-      have ⟨_, _, hbd'⟩ := interp_tmEq hPref hSigOk hbd
-      exact ⟨hΓ,
-        tyOk_tsubst1 (tyEqOk_susp hA') hC'
-          (tmEqOk_fhcom_cong rfl rfl (tyEqOk_susp hA') (CofEntails.refl _) (CofEntails.refl _)
-            ⟨CofEntails.head _ _, CofEntails.head _ _⟩ ht' ha' hbd'),
-        tmEqOk_suspRec_fhcom hA' hC' hn' hs' hm' hm0' hm1' ht' ha' hbd'⟩
-    | _, _, _, _, _, _, _, .suspRec_cong hA _ hC hn hs hm hm0 hm1 hx => by
-      have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
-      have ⟨_, hC'⟩ := interp_tyEq hPref hSigOk hC
-      have ⟨_, _, hn'⟩ := interp_tmEq hPref hSigOk hn
-      have ⟨_, _, hs'⟩ := interp_tmEq hPref hSigOk hs
-      have ⟨_, _, hm'⟩ := interp_tmEq hPref hSigOk hm
-      have ⟨_, _, hm0'⟩ := interp_tmEq hPref hSigOk hm0
-      have ⟨_, _, hm1'⟩ := interp_tmEq hPref hSigOk hm1
-      have ⟨_, _, hx'⟩ := interp_tmEq hPref hSigOk hx
-      exact ⟨hΓ, tyOk_tsubst1 (tyEqOk_susp hA') (tyEqOk_refl_left hC') (tmEqOk_refl_left hx'),
-        tmEqOk_suspRec_cong hA' hC' hn' hs' hm' hm0' hm1' hx'⟩
-    | _, _, _, _, _, _, _, .coeSusp_refl hrr hA hb => by
-      have ⟨_, hA'⟩ := interp_tyWf hPref hSigOk hA
-      have ⟨hΓ, _, hb'⟩ := interp_hasType hPref hSigOk hb
-      exact ⟨hΓ, tyEqOk_susp (tyOk_dsubst1 _ hA'), tmEqOk_coeSusp_refl hrr hA' hb'⟩
-    | _, _, _, _, _, _, _, .coeSusp_north hA => by
-      have ⟨hΓd, hA'⟩ := interp_tyWf hPref hSigOk hA
-      exact ⟨ctxOk_of_dshift hΓd, tyEqOk_susp (tyOk_dsubst1 _ hA'), tmEqOk_coeSusp_north hA'⟩
-    | _, _, _, _, _, _, _, .coeSusp_south hA => by
-      have ⟨hΓd, hA'⟩ := interp_tyWf hPref hSigOk hA
-      exact ⟨ctxOk_of_dshift hΓd, tyEqOk_susp (tyOk_dsubst1 _ hA'), tmEqOk_coeSusp_south hA'⟩
-    | _, _, _, _, _, _, _, .coeSusp_merid hA ha => by
-      have ⟨_, hA'⟩ := interp_tyWf hPref hSigOk hA
-      have ⟨hΓ, _, ha'⟩ := interp_hasType hPref hSigOk ha
-      exact ⟨hΓ, tyEqOk_susp (tyOk_dsubst1 _ hA'), tmEqOk_coeSusp_merid hA' ha'⟩
-    | _, _, _, _, _, _, _, .coeSusp_fhcom hA hv hc hbd => by
-      have ⟨_, hA'⟩ := interp_tyWf hPref hSigOk hA
-      have ⟨_, _, hv'⟩ := interp_hasType hPref hSigOk hv
-      have ⟨hΓ, _, hc'⟩ := interp_hasType hPref hSigOk hc
-      have ⟨_, _, hbd'⟩ := interp_tmEq hPref hSigOk hbd
-      exact ⟨hΓ, tyEqOk_susp (tyOk_dsubst1 _ hA'), tmEqOk_coeSusp_fhcom hA' hv' hc' hbd'⟩
-    | _, _, _, _, _, _, _, .coeSusp_cong hA hrr hrr' hb => by
-      have ⟨_, hA'⟩ := interp_tyEq hPref hSigOk hA
-      have ⟨hΓ, _, hb'⟩ := interp_tmEq hPref hSigOk hb
-      exact ⟨hΓ, tyEqOk_susp (tyOk_dsubst1 _ (tyEqOk_refl_left hA')), tmEqOk_coeSusp_cong hA' hrr hrr' hb'⟩
-    | _, _, _, _, _, _, _, .com_susp hA hu hb hbd => by
-      have ⟨_, hA'⟩ := interp_tyWf hPref hSigOk hA
-      have ⟨_, _, hu'⟩ := interp_hasType hPref hSigOk hu
-      have ⟨hΓ, _, hb'⟩ := interp_hasType hPref hSigOk hb
-      have ⟨_, _, hbd'⟩ := interp_tmEq hPref hSigOk hbd
-      exact ⟨hΓ, tyEqOk_susp (tyOk_dsubst1 _ hA'), tmEqOk_com_susp hA' hu' hb' hbd'⟩
-    | _, _, _, _, _, _, _, .lift_cSusp ha => by
-      have ⟨hΓ, _, ha'⟩ := interp_hasType hPref hSigOk ha
-      exact ⟨hΓ, tyOk_u _, tmEqOk_lift_cSusp ha'⟩
-    | _, _, _, _, _, _, _, .cSusp_cong ha => by
-      have ⟨hΓ, _, ha'⟩ := interp_tmEq hPref hSigOk ha
-      exact ⟨hΓ, tyOk_u _, tmEqOk_cSusp_cong ha'⟩
     | _, _, _, _, _, _, _, .inTrunc_cong ha => by
       have ⟨hΓ, hA', ha'⟩ := interp_tmEq hPref hSigOk ha
       exact ⟨hΓ, tyEqOk_trunc hA', tmEqOk_inTrunc_cong ha'⟩

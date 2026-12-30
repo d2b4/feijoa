@@ -171,3 +171,17 @@ import Hierarchy.Projective
 import Combinatorics.FiniteDecidable
 import Combinatorics.FiniteClosure
 import Combinatorics.FiniteSigma
+import Foundations.QuotientPaths
+import Combinatorics.FiniteSubset
+import Combinatorics.FiniteInjSurj
+import Hierarchy.LatticeOrder
+import Hierarchy.BoundedLattice
+import Hierarchy.Complement
+import Hierarchy.DistributiveLattice
+import Hierarchy.ConditionallyConstant
+import Hierarchy.MerelyRecHSet
+import Combinatorics.ListSum
+import Combinatorics.FinSumPermute
+import Combinatorics.FiniteSum
+import Combinatorics.FiniteSumRing
+import Combinatorics.FiniteSumTypes

@@ -733,7 +733,7 @@ private def libSrcChanged : String :=
         match snap.diagnostics with
         | [d] =>
             d.range.startPos.line == 2 && d.code == "TYPE_MISMATCH" &&
-            (d.message.splitOn "in module Broken at 2:1:").length > 1
+            (d.message.splitOn "in module Broken at 2:18: this has type 'Bool', where 'Nat' is expected").length > 1
         | _ => false
     | none => false
   let c4Src := "module C4\nimport Good\nimport Mid\ndef z : Nat := zero\n"
@@ -744,7 +744,7 @@ private def libSrcChanged : String :=
         match snap.diagnostics with
         | [d] =>
             d.range.startPos.line == 0 && d.code == "TYPE_MISMATCH" &&
-            (d.message.splitOn "in module Broken at 2:1:").length > 1
+            (d.message.splitOn "in module Broken at 2:18: this has type 'Bool', where 'Nat' is expected").length > 1
         | _ => false
     | none => false
   let c5Src := "module C5\nimport Good\nimport Missing\ndef z : Nat := zero\n"
@@ -759,6 +759,22 @@ private def libSrcChanged : String :=
         | _ => false
     | none => false
   okDirect && okIndirect && okMissingLine
+
+-- 13. A kernel error in the open file is at the wrong expression and has both types (danblick issue 45),
+-- also after an edit, when the declarations before it are used again without a check
+#guard
+  let src (body : String) := s!"module K\nimport Good\ndef a (n : Nat) : Nat := n\ndef b (n : Nat) : Nat :=\n  a ({body})\n"
+  let disk : WorkspaceDiskMap := fun mp =>
+    if mp == "Good" then some ("file:///ws/Good.fj", "module Good\ndef ok : Bool := true\n") else none
+  let diags (st : ServerState) : List (Nat × Nat × String) :=
+    match st.docSnapshots.find? (·.uri == "file:///ws/K.fj") with
+    | some snap => snap.diagnostics.map fun d => (d.range.startPos.line, d.range.startPos.character, d.message)
+    | none => []
+  let wrong := "this has type 'Bool', where 'Nat' is expected"
+  let (st1, _) := handleMessage disk (mkInit (initServerState 128)) (mkDidOpen "file:///ws/K.fj" 1 (src "ok"))
+  let (st2, _) := handleMessage disk st1 (mkDidChange "file:///ws/K.fj" 2 (src "a n"))
+  let (st3, _) := handleMessage disk st2 (mkDidChange "file:///ws/K.fj" 3 (src "a (a ok)"))
+  diags st1 == [(4, 5, wrong)] && diags st2 == [] && diags st3 == [(4, 10, wrong)]
 
 /-! ## 17. JSON Codec, `ValidNumRaw` Tests (Issue #139) -/
 

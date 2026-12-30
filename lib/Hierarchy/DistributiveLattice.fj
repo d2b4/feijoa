@@ -1,0 +1,108 @@
+-- Ported from Quince: theories/Hierarchy/DistributiveLattice.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.Lattice.Distributive, commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Distributive lattices: meet distributes over join, and consequently join over meet. In a bounded
+-- one complements are unique. `Bool` is distributive. `Funext` is dropped.
+
+module Hierarchy.DistributiveLattice
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Equivalences
+import Hierarchy.Operations
+import Hierarchy.Lattice
+import Hierarchy.BoundedLattice
+import Hierarchy.Complement
+
+-- 1. The class
+
+structure IsDistributiveLattice.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) : U u where
+  distributive_lattice_lattice : IsLattice.{u} meet join;
+  meet_join_distr_l : Pi (x y z : A) -> meet x (join y z) = join (meet x y) (meet x z)
+end
+
+def issig_isdistributivelattice.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) :
+    Equiv.{u, u}
+      (Sigma (_ : IsLattice.{u} meet join) * (Pi (x y z : A) -> meet x (join y z) = join (meet x y) (meet x z)))
+      (IsDistributiveLattice.{u} meet join) :=
+  qinvToEquiv.{u, u}
+    (fun (p : Sigma (_ : IsLattice.{u} meet join) *
+        (Pi (x y z : A) -> meet x (join y z) = join (meet x y) (meet x z))) =>
+      IsDistributiveLattice_mk (fst p) (snd p))
+    (fun (d : IsDistributiveLattice.{u} meet join) => (d.distributive_lattice_lattice, d.meet_join_distr_l))
+    (fun d => <i> d) (fun p => <i> p)
+
+theorem ishprop_isdistributivelattice.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) :
+    isProp.{u} (IsDistributiveLattice.{u} meet join) :=
+  fun p q =>
+    let hs : isSet.{u} A := p.distributive_lattice_lattice.lattice_meet_semilattice.meet_set in
+    <i> IsDistributiveLattice_mk
+      ((ishprop_islattice.{u} meet join p.distributive_lattice_lattice q.distributive_lattice_lattice) @ i)
+      (fun x y z =>
+        (hs (meet x (join y z)) (join (meet x y) (meet x z)) (p.meet_join_distr_l x y z) (q.meet_join_distr_l x y z)) @ i)
+
+-- 2. The four distributive laws and duality
+
+section DistributiveLaws
+  universe u
+  variable {A : U u} {meet : Meet.{u} A} {join : Join.{u} A} [D : IsDistributiveLattice.{u} meet join]
+  include D
+
+  theorem meet_join_distr_r (x y z : A) : meet (join x y) z = join (meet x z) (meet y z) :=
+    trans (meet_comm (join x y) z)
+      (trans (D.meet_join_distr_l z x y) (ap011 join (meet_comm z x) (meet_comm z y)))
+
+  theorem join_meet_distr_l (x y z : A) : join x (meet y z) = meet (join x y) (join x z) :=
+    sym (trans (D.meet_join_distr_l (join x y) x z)
+      (trans (ap011 join (trans (meet_comm (join x y) x) (meet_absorb x y)) (meet_join_distr_r x y z))
+        (trans (join_assoc x (meet x z) (meet y z)) (ap (fun (w : A) => join w (meet y z)) (join_absorb x z)))))
+
+  theorem join_meet_distr_r (x y z : A) : join (meet x y) z = meet (join x z) (join y z) :=
+    trans (join_comm (meet x y) z)
+      (trans (join_meet_distr_l z x y) (ap011 meet (join_comm z x) (join_comm z y)))
+
+  -- The dual of a distributive lattice is distributive.
+  def isdistributivelattice_dual : IsDistributiveLattice.{u} join meet :=
+    IsDistributiveLattice_mk islattice_dual join_meet_distr_l
+end DistributiveLaws
+
+-- 3. Complements are unique in a distributive bounded lattice
+
+section ComplementsUnique
+  universe u
+  variable {A : U u} {meet : Meet.{u} A} {join : Join.{u} A} {top : Top.{u} A} {bot : Bot.{u} A}
+    [B : IsBoundedLattice.{u} meet join top bot] [D : IsDistributiveLattice.{u} meet join]
+  include B D
+
+  -- If `y` and `z` are both complements of `x`, then `y` is the meet of `y` and `z`.
+  theorem meet_complements (x y z : A) :
+      is_complement.{u} meet join top bot x y -> is_complement.{u} meet join top bot x z -> meet y z = y :=
+    fun Hy Hz =>
+      sym (trans (sym (meet_top_r y)) (trans (ap (meet y) (sym (fst Hz)))
+        (trans (D.meet_join_distr_l y x z)
+          (trans (ap (fun (w : A) => join w (meet y z)) (trans (meet_comm y x) (snd Hy)))
+            (B.join_bot_l (meet y z))))))
+
+  theorem is_complement_unique (x y z : A) :
+      is_complement.{u} meet join top bot x y -> is_complement.{u} meet join top bot x z -> y = z :=
+    fun Hy Hz =>
+      trans (sym (meet_complements x y z Hy Hz)) (trans (meet_comm y z) (meet_complements x z y Hz Hy))
+
+  theorem ishprop_complement (x : A) : isProp.{u} (complement.{u} meet join top bot x) :=
+    @ishprop_sigma_disjoint.{u, u} A (is_complement.{u} meet join top bot x)
+      (fun (y : A) => ishprop_is_complement.{u} {{B}} x y)
+      (fun y z Hy Hz => is_complement_unique x y z Hy Hz)
+end ComplementsUnique
+
+-- 4. Bool is distributive
+
+def isdistributivelattice_bool : IsDistributiveLattice.{0} meet_bool join_bool :=
+  IsDistributiveLattice_mk islattice_bool
+    (fun x y z =>
+      match x return (x0. andb x0 (orb y z) = orb (andb x0 y) (andb x0 z)) with
+      | true => <i> orb y z
+      | false => <i> false
+      end)
+
+theorem isdistributivelattice_bool_computes :
+    isdistributivelattice_bool.meet_join_distr_l true false true = <i> true := <j> <i> true
