@@ -1,0 +1,403 @@
+-- Origin: written for Feijoa. A fast finite map, as a tree over the digits of a hash of the key.
+--
+-- `hash_map E H` writes the hash `H k` in base 16 and keeps the entry for `k` in the place that its
+-- five lowest digits name, so there are 1,048,576 places. Each inner node is a list of at most 16
+-- subtrees and each place a list of entries. A look-up goes down five levels and passes at most 15
+-- subtrees in each. `H` can be any function: a poor one puts many keys in one place, which costs time
+-- and never gives a wrong answer.
+--
+-- Lean's `PersistentHashMap` has the same shape: a tree over the digits of a hash, of limited depth,
+-- with a list of entries where hashes agree. Its nodes are arrays of 32. The nodes here are lists,
+-- because an extracted program has no arrays, and the depth is fixed, because the type is
+-- `List (List ... (List (K * V)))` and Feijoa has no type of trees of any depth that a program can use.
+
+module Programs.HashMap
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Foundations.Naturals
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+
+-- 1. Lists with a default after the end
+
+section Row
+universe u
+variable {A : U u} (z : A)
+-- `P n` holds of the `n`-th element, for every element.
+def row (l : List A) : (Nat -> A -> Bool) -> Bool :=
+  match l with
+  | nil => fun _ => true
+  | cons h t => fun P => andb (P zero h) (row t (fun n => P (succ n)))
+  end
+
+include z
+
+def at (l : List A) : Nat -> A :=
+  match l with
+  | nil => fun _ => z
+  | cons h t => fun n => match n with | zero => h | succ n0 => at z t n0 end
+  end
+
+-- `n` defaults and then `a`.
+def pad (a : A) (n : Nat) : List A :=
+  match n with | zero => cons a nil | succ n0 => cons z (pad z a n0) end
+
+-- Apply `g` at position `n`.
+def change (g : A -> A) (l : List A) : Nat -> List A :=
+  match l with
+  | nil => fun n => pad z (g z) n
+  | cons h t => fun n => match n with | zero => cons (g h) t | succ n0 => cons h (change z g t n0) end
+  end
+
+theorem at_pad (a : A) (n : Nat) : Pi (i : Nat) -> at z (pad z a n) i = cond (nat_eqb i n) a z :=
+  match n with
+  | zero => fun i => match i with | zero => <i> a | succ _ => <i> z end
+  | succ n0 => fun i => match i with | zero => <i> z | succ i0 => at_pad z a n0 i0 end
+  end
+
+theorem at_change (g : A -> A) (l : List A) :
+    Pi (n i : Nat) -> at z (change z g l n) i = cond (nat_eqb i n) (g (at z l i)) (at z l i) :=
+  match l with
+  | nil => fun n i => at_pad z (g z) n i
+  | cons h t => fun n i =>
+      match n return (n0. at z (change z g (cons h t) n0) i
+          = cond (nat_eqb i n0) (g (at z (cons h t) i)) (at z (cons h t) i)) with
+      | zero => match i with | zero => <i> g h | succ i0 => <i> at z t i0 end
+      | succ n0 => match i with | zero => <i> h | succ i0 => at_change z g t n0 i0 end
+      end
+  end
+
+theorem row_at (l : List A) : Pi (P : Nat -> A -> Bool) -> row l P = true ->
+    (Pi (n : Nat) -> P n z = true) -> Pi (n : Nat) -> P n (at z l n) = true :=
+  match l with
+  | nil => fun P _ d n => d n
+  | cons h t => fun P r d n =>
+      match n with
+      | zero => andb_left (P zero h) (row t (fun n => P (succ n))) r
+      | succ n0 => row_at z t (fun n => P (succ n)) (andb_right (P zero h) (row t (fun n => P (succ n))) r)
+          (fun n => d (succ n)) n0
+      end
+  end
+
+theorem row_pad (a : A) (n : Nat) : Pi (P : Nat -> A -> Bool) -> (Pi (i : Nat) -> P i z = true) ->
+    P n a = true -> row (pad z a n) P = true :=
+  match n with
+  | zero => fun P _ p => andb_intro (P zero a) true p (<i> true)
+  | succ n0 => fun P d p => andb_intro (P zero z) (row (pad z a n0) (fun n => P (succ n))) (d zero)
+      (row_pad z a n0 (fun n => P (succ n)) (fun n => d (succ n)) p)
+  end
+
+theorem row_change (g : A -> A) (l : List A) : Pi (n : Nat) -> Pi (P : Nat -> A -> Bool) ->
+    (Pi (i : Nat) -> P i z = true) -> (Pi (c : A) -> P n c = true -> P n (g c) = true) ->
+    row l P = true -> row (change z g l n) P = true :=
+  match l with
+  | nil => fun n P d s _ => row_pad z (g z) n P d (s z (d n))
+  | cons h t => fun n P d =>
+      match n return (n0. (Pi (c : A) -> P n0 c = true -> P n0 (g c) = true) ->
+          row (cons h t) P = true -> row (change z g (cons h t) n0) P = true) with
+      | zero => fun s r =>
+          andb_intro (P zero (g h)) (row t (fun n => P (succ n)))
+            (s h (andb_left (P zero h) (row t (fun n => P (succ n))) r))
+            (andb_right (P zero h) (row t (fun n => P (succ n))) r)
+      | succ n0 => fun s r =>
+          andb_intro (P zero h) (row (change z g t n0) (fun n => P (succ n)))
+            (andb_left (P zero h) (row t (fun n => P (succ n))) r)
+            (row_change z g t n0 (fun n => P (succ n)) (fun n => d (succ n)) s
+              (andb_right (P zero h) (row t (fun n => P (succ n))) r))
+      end
+  end
+end Row
+
+-- 2. The entries of all elements of a row
+
+section Gather
+variable {K V : U 0} (E : KeyEq K) {S : U 0} (es : S -> List (K * V))
+include es
+
+def gather (l : List S) : List (K * V) :=
+  match l with | nil => nil | cons c t => app (es c) (gather es t) end
+
+include E
+
+-- `P n c` ensures that no key is in the entries of `c`.
+theorem look_gather_none (j : K) (l : List S) : Pi (P : Nat -> S -> Bool) -> row l P = true ->
+    (Pi (n : Nat) -> Pi (c : S) -> P n c = true -> look E j (es c) = none) ->
+    look E j (gather es l) = none :=
+  match l with
+  | nil => fun _ _ _ => <i> none
+  | cons c t => fun P r a =>
+      trans (look_app E j (es c) (gather es t))
+        (trans (<i> or_else ((a zero c (andb_left (P zero c) (row t (fun n => P (succ n))) r)) @ i)
+                      (look E j (gather es t)))
+          (look_gather_none E es j t (fun n => P (succ n))
+            (andb_right (P zero c) (row t (fun n => P (succ n))) r) (fun n => a (succ n))))
+  end
+
+-- If the entries for `j` can only be in place `d`, look there.
+theorem look_gather (z : S) (j : K) (l : List S) : Pi (d : Nat) -> Pi (P : Nat -> S -> Bool) -> row l P = true ->
+    look E j (es z) = none ->
+    (Pi (n : Nat) -> Pi (c : S) -> P n c = true -> nat_eqb d n = false -> look E j (es c) = none) ->
+    look E j (gather es l) = look E j (es (at z l d)) :=
+  match l with
+  | nil => fun _ _ _ e _ => sym e
+  | cons c t => fun d P r e a =>
+      let p : P zero c = true := andb_left (P zero c) (row t (fun n => P (succ n))) r in
+      let q : row t (fun n => P (succ n)) = true := andb_right (P zero c) (row t (fun n => P (succ n))) r in
+      (match d return (d0. (Pi (n : Nat) -> Pi (c0 : S) -> P n c0 = true -> nat_eqb d0 n = false -> look E j (es c0) = none) ->
+          look E j (gather es (cons c t)) = look E j (es (at z (cons c t) d0))) with
+      | zero => fun a0 =>
+          trans (look_app E j (es c) (gather es t))
+            (trans (<i> or_else (look E j (es c))
+                 ((look_gather_none E es j t (fun n => P (succ n)) q (fun n c0 h => a0 (succ n) c0 h (<i> false))) @ i))
+              (or_else_none (look E j (es c))))
+      | succ d0 => fun a0 =>
+          trans (look_app E j (es c) (gather es t))
+            (trans (<i> or_else ((a0 zero c p (<i> false)) @ i) (look E j (gather es t)))
+              (look_gather E es z j t d0 (fun n => P (succ n)) q e (fun n => a0 (succ n))))
+      end) a
+  end
+
+-- Elements in different places share no key.
+def apart (P : Nat -> S -> Bool) : U 0 :=
+  Pi (m n : Nat) -> Pi (b c : S) -> P m b = true -> P n c = true -> nat_eqb m n = false ->
+    Pi (j : K) -> fresh E j (es b) = false -> look E j (es c) = none
+
+theorem once_gather (l : List S) : Pi (P : Nat -> S -> Bool) -> row l P = true ->
+    (Pi (n : Nat) -> Pi (c : S) -> P n c = true -> once E (es c) = true) -> apart E es P ->
+    once E (gather es l) = true :=
+  match l with
+  | nil => fun _ _ _ _ => <i> true
+  | cons c t => fun P r o a =>
+      let p : P zero c = true := andb_left (P zero c) (row t (fun n => P (succ n))) r in
+      let q : row t (fun n => P (succ n)) = true := andb_right (P zero c) (row t (fun n => P (succ n))) r in
+      once_app E (es c) (gather es t) (o zero c p)
+        (once_gather E es t (fun n => P (succ n)) q (fun n => o (succ n)) (fun m n => a (succ m) (succ n)))
+        (fun j f => look_gather_none E es j t (fun n => P (succ n)) q
+          (fun n b h => a zero (succ n) c b p h (<i> false) j f))
+  end
+end Gather
+
+-- 3. A tree whose operations get the hash of the key along with the key
+
+-- `ok` says that the tree is well formed. The laws ask for it, and for the right hash.
+structure Tree {K : U 0} (E : KeyEq K) (H : K -> Nat) : U 1 where
+  S : U 0 -> U 0;
+  start : Pi (V : U 0) -> S V;
+  look_up : Pi (V : U 0) -> Nat -> K -> S V -> Option V;
+  update : Pi (V : U 0) -> Nat -> K -> (Option V -> Option V) -> S V -> S V;
+  listing : Pi (V : U 0) -> S V -> List (K * V);
+  ok : Pi (V : U 0) -> S V -> Bool;
+  ok_start : Pi (V : U 0) -> ok V (start V) = true;
+  ok_update : Pi (V : U 0) -> Pi (k : K) -> Pi (f : Option V -> Option V) -> Pi (m : S V) ->
+    ok V m = true -> ok V (update V (H k) k f m) = true;
+  look_start : Pi (V : U 0) -> Pi (j : K) -> look_up V (H j) j (start V) = none;
+  look_update : Pi (V : U 0) -> Pi (j k : K) -> Pi (f : Option V -> Option V) -> Pi (m : S V) -> ok V m = true ->
+    look_up V (H j) j (update V (H k) k f m) = cond (E.eqb j k) (f (look_up V (H j) j m)) (look_up V (H j) j m);
+  look_listing : Pi (V : U 0) -> Pi (j : K) -> Pi (m : S V) -> ok V m = true ->
+    look E j (listing V m) = look_up V (H j) j m;
+  once_listing : Pi (V : U 0) -> Pi (m : S V) -> ok V m = true -> once E (listing V m) = true
+end
+
+-- A single place: a list of entries.
+def leaf {K : U 0} (E : KeyEq K) (H : K -> Nat) : Tree E H := Tree_mk
+  (fun V => List (K * V))
+  (fun V => nil)
+  (fun V _ k m => look E k m)
+  (fun V _ k f m => alter E k f m)
+  (fun V m => m)
+  (fun V m => once E m)
+  (fun V => <i> true)
+  (fun V k f m o => once_alter E k f m o)
+  (fun V j => <i> none)
+  (fun V j k f m o => look_alter E j k f m o)
+  (fun V j m _ => <i> look E j m)
+  (fun V m o => o)
+
+-- A test that holds of the key of every entry.
+def all_keys {K V : U 0} (p : K -> Bool) (l : List (K * V)) : Bool :=
+  match l with | nil => true | cons h t => andb (p (fst h)) (all_keys p t) end
+
+theorem all_keys_intro {K V : U 0} (E : KeyEq K) (p : K -> Bool) (l : List (K * V)) :
+    (Pi (j : K) -> fresh E j l = false -> p j = true) -> all_keys p l = true :=
+  match l with
+  | nil => fun _ => <i> true
+  | cons h t => fun a =>
+      andb_intro (p (fst h)) (all_keys p t)
+        (a (fst h) (<i> is_none (cond ((E.eqb_refl (fst h)) @ i) (some (snd h)) (look E (fst h) t))))
+        (all_keys_intro E p t (fun j f => a j (fresh_cons E j h t f)))
+  end
+
+theorem all_keys_at {K V : U 0} (E : KeyEq K) (p : K -> Bool) (j : K) (l : List (K * V)) :
+    all_keys p l = true -> fresh E j l = false -> p j = true :=
+  match l with
+  | nil => fun _ f => emptyRec _ (true_ne_false f)
+  | cons h t => fun a =>
+      (match E.eqb j (fst h) return (b. E.eqb j (fst h) = b ->
+          is_none (cond b (some (snd h)) (look E j t)) = false -> p j = true) with
+       | true => fun e _ => trans (<i> p ((E.eqb_path j (fst h) e) @ i)) (andb_left (p (fst h)) (all_keys p t) a)
+       | false => fun _ f => all_keys_at E p j t (andb_right (p (fst h)) (all_keys p t) a) f
+       end) (<i> E.eqb j (fst h))
+  end
+
+-- A node: a row of trees. The last digit of the hash in base `b` chooses one, and the other digits go on.
+def digit {K : U 0} (H : K -> Nat) (b : Nat) (k : K) : Nat := nat_mod (H k) b
+
+section Node
+variable {K : U 0} (E : KeyEq K) (H : K -> Nat) (b : Nat) (T : Tree E (fun k => nat_div (H k) b)) (V : U 0)
+include T V
+
+-- The tree `c` is well formed, and its keys belong in place `n`.
+def placed (n : Nat) (c : T.S V) : Bool :=
+  andb (T.ok V c) (all_keys (fun k => nat_eqb (digit H b k) n) (T.listing V c))
+
+theorem placed_ok (n : Nat) (c : T.S V) (p : placed E H b T V n c = true) : T.ok V c = true :=
+  andb_left (T.ok V c) (all_keys (fun k => nat_eqb (digit H b k) n) (T.listing V c)) p
+
+theorem placed_key (n : Nat) (c : T.S V) (p : placed E H b T V n c = true) (j : K)
+    (f : fresh E j (T.listing V c) = false) : nat_eqb (digit H b j) n = true :=
+  all_keys_at E (fun k => nat_eqb (digit H b k) n) j (T.listing V c)
+    (andb_right (T.ok V c) (all_keys (fun k => nat_eqb (digit H b k) n) (T.listing V c)) p) f
+
+-- A key that belongs in another place is not in the tree.
+theorem placed_away (n : Nat) (c : T.S V) (p : placed E H b T V n c = true) (j : K)
+    (e : nat_eqb (digit H b j) n = false) : look E j (T.listing V c) = none :=
+  is_none_path (look E j (T.listing V c))
+    (true_of_not (fun f => true_ne_false (trans (sym (placed_key E H b T V n c p j f)) e)))
+
+theorem look_listing_start (j : K) : look E j (T.listing V (T.start V)) = none :=
+  trans (T.look_listing V j (T.start V) (T.ok_start V)) (T.look_start V j)
+
+theorem placed_start (n : Nat) : placed E H b T V n (T.start V) = true :=
+  andb_intro (T.ok V (T.start V)) (all_keys (fun k => nat_eqb (digit H b k) n) (T.listing V (T.start V)))
+    (T.ok_start V)
+    (all_keys_intro E (fun k => nat_eqb (digit H b k) n) (T.listing V (T.start V))
+      (fun j f => emptyRec _ (true_ne_false (trans (<i> is_none ((sym (look_listing_start E H b T V j)) @ i)) f))))
+
+theorem placed_update (k : K) (f : Option V -> Option V) (c : T.S V)
+    (p : placed E H b T V (digit H b k) c = true) :
+    placed E H b T V (digit H b k) (T.update V (nat_div (H k) b) k f c) = true :=
+  let o : T.ok V c = true := placed_ok E H b T V (digit H b k) c p in
+  let c0 : T.S V := T.update V (nat_div (H k) b) k f c in
+  let o0 : T.ok V c0 = true := T.ok_update V k f c o in
+  let test : K -> Bool := fun j => nat_eqb (digit H b j) (digit H b k) in
+  andb_intro (T.ok V c0) (all_keys test (T.listing V c0)) o0
+    (all_keys_intro E test (T.listing V c0) (fun j n =>
+      let q : look E j (T.listing V c0) = cond (E.eqb j k) (f (look E j (T.listing V c))) (look E j (T.listing V c)) :=
+        trans (T.look_listing V j c0 o0) (trans (T.look_update V j k f c o)
+          (<i> cond (E.eqb j k) (f ((sym (T.look_listing V j c o)) @ i)) ((sym (T.look_listing V j c o)) @ i))) in
+      (match E.eqb j k return (b0. E.eqb j k = b0 ->
+          is_none (cond b0 (f (look E j (T.listing V c))) (look E j (T.listing V c))) = false -> test j = true) with
+       | true => fun e _ => trans (<i> test ((E.eqb_path j k e) @ i)) (nat_eqb_refl (digit H b k))
+       | false => fun _ n0 => placed_key E H b T V (digit H b k) c p j n0
+       end) (<i> E.eqb j k) (trans (<i> is_none ((sym q) @ i)) n)))
+
+def node_look (h : Nat) (k : K) (m : List (T.S V)) : Option V :=
+  T.look_up V (nat_div h b) k (at (T.start V) m (nat_mod h b))
+
+def node_update (h : Nat) (k : K) (f : Option V -> Option V) (m : List (T.S V)) : List (T.S V) :=
+  change (T.start V) (T.update V (nat_div h b) k f) m (nat_mod h b)
+
+def node_ok (m : List (T.S V)) : Bool := row m (placed E H b T V)
+
+theorem node_ok_update (k : K) (f : Option V -> Option V) (m : List (T.S V)) (o : node_ok E H b T V m = true) :
+    node_ok E H b T V (node_update E H b T V (H k) k f m) = true :=
+  row_change (T.start V) (T.update V (nat_div (H k) b) k f) m (digit H b k) (placed E H b T V)
+    (placed_start E H b T V) (placed_update E H b T V k f) o
+
+theorem node_at (j : K) (m : List (T.S V)) (o : node_ok E H b T V m = true) :
+    T.ok V (at (T.start V) m (digit H b j)) = true :=
+  placed_ok E H b T V (digit H b j) (at (T.start V) m (digit H b j))
+    (row_at (T.start V) m (placed E H b T V) o (placed_start E H b T V) (digit H b j))
+
+theorem node_look_update (j k : K) (f : Option V -> Option V) (m : List (T.S V)) (o : node_ok E H b T V m = true) :
+    node_look E H b T V (H j) j (node_update E H b T V (H k) k f m)
+      = cond (E.eqb j k) (f (node_look E H b T V (H j) j m)) (node_look E H b T V (H j) j m) :=
+  let c : T.S V := at (T.start V) m (digit H b j) in
+  let g : T.S V -> T.S V := T.update V (nat_div (H k) b) k f in
+  let r : Option V := T.look_up V (nat_div (H j) b) j c in
+  trans (<i> T.look_up V (nat_div (H j) b) j ((at_change (T.start V) g m (digit H b k) (digit H b j)) @ i))
+    ((match nat_eqb (digit H b j) (digit H b k) return (b0. nat_eqb (digit H b j) (digit H b k) = b0 ->
+        T.look_up V (nat_div (H j) b) j (cond b0 (g c) c) = cond (E.eqb j k) (f r) r) with
+      | true => fun _ => T.look_update V j k f c (node_at E H b T V j m o)
+      | false => fun e =>
+          let n : E.eqb j k = false := false_of_not (fun q => true_ne_false
+            (trans (sym (trans (<i> nat_eqb (digit H b ((E.eqb_path j k q) @ i)) (digit H b k)) (nat_eqb_refl (digit H b k)))) e)) in
+          <i> cond ((sym n) @ i) (f r) r
+      end) (<i> nat_eqb (digit H b j) (digit H b k)))
+
+def node_listing (m : List (T.S V)) : List (K * V) := gather (T.listing V) m
+
+theorem node_look_listing (j : K) (m : List (T.S V)) (o : node_ok E H b T V m = true) :
+    look E j (node_listing E H b T V m) = node_look E H b T V (H j) j m :=
+  trans (look_gather E (T.listing V) (T.start V) j m (digit H b j) (placed E H b T V) o
+      (look_listing_start E H b T V j) (fun n c p e => placed_away E H b T V n c p j e))
+    (T.look_listing V j (at (T.start V) m (digit H b j)) (node_at E H b T V j m o))
+
+theorem placed_apart : apart E (T.listing V) (placed E H b T V) :=
+  fun m n c d p q e j f =>
+    let r : digit H b j = m := nat_eqb_path (digit H b j) m (placed_key E H b T V m c p j f) in
+    placed_away E H b T V n d q j (trans (<i> nat_eqb (r @ i) n) e)
+
+theorem node_once (m : List (T.S V)) (o : node_ok E H b T V m = true) :
+    once E (node_listing E H b T V m) = true :=
+  once_gather E (T.listing V) m (placed E H b T V) o
+    (fun n c p => T.once_listing V c (placed_ok E H b T V n c p)) (placed_apart E H b T V)
+end Node
+
+def node {K : U 0} (E : KeyEq K) (H : K -> Nat) (b : Nat) (T : Tree E (fun k => nat_div (H k) b)) : Tree E H :=
+  Tree_mk
+    (fun V => List (T.S V))
+    (fun V => nil)
+    (node_look E H b T)
+    (node_update E H b T)
+    (node_listing E H b T)
+    (node_ok E H b T)
+    (fun V => <i> true)
+    (node_ok_update E H b T)
+    (fun V j => T.look_start V j)
+    (node_look_update E H b T)
+    (node_look_listing E H b T)
+    (node_once E H b T)
+
+-- 4. The map
+
+-- `d` levels of nodes with `b` places each.
+def tree {K : U 0} (E : KeyEq K) (b d : Nat) : Pi (H : K -> Nat) -> Tree E H :=
+  match d with
+  | zero => fun H => leaf E H
+  | succ d0 => fun H => node E H b (tree E b d0 (fun k => nat_div (H k) b))
+  end
+
+-- A tree with the proof that it is well formed. The program computes the hash of a key once.
+def map_of_tree {K : U 0} (E : KeyEq K) (H : K -> Nat) (T : Tree E H) : FiniteMap E := FiniteMap_mk
+  (fun V => Sigma (m : T.S V) * (T.ok V m = true))
+  (fun V => (T.start V, T.ok_start V))
+  (fun V k m => T.look_up V (H k) k (fst m))
+  (fun V k f m => (T.update V (H k) k f (fst m), T.ok_update V k f (fst m) (snd m)))
+  (fun V m => T.listing V (fst m))
+  (fun V j => T.look_start V j)
+  (fun V j k f m => T.look_update V j k f (fst m) (snd m))
+  (fun V j m => T.look_listing V j (fst m) (snd m))
+  (fun V m => T.once_listing V (fst m) (snd m))
+
+def hash_map {K : U 0} (E : KeyEq K) (H : K -> Nat) : FiniteMap E := map_of_tree E H (tree E 16 5 H)
+
+-- 5. Hashes of common keys, below the prime 1,048,573
+
+-- Keys that follow each other go to different places, and so do the multiples of a number, unless
+-- 1,048,573 divides it. The multiples of 1,048,573 all go to one place.
+def nat_hash (n : Nat) : Nat := nat_mod n 1048573
+
+def bool_hash (b : Bool) : Nat := match b with | true => 1 | false => 0 end
+
+def mix (m n : Nat) : Nat := nat_mod (add (mul 527861 m) n) 1048573
+
+def pair_hash {K L : U 0} (H : K -> Nat) (I : L -> Nat) (x : K * L) : Nat := mix (H (fst x)) (I (snd x))
+
+def list_hash {K : U 0} (H : K -> Nat) (l : List K) : Nat :=
+  match l with | nil => 0 | cons x t => mix (succ (list_hash H t)) (H x) end

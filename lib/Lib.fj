@@ -190,3 +190,4 @@ import Programs.KeyEq
 import Programs.AssocList
 import Programs.FiniteMap
 import Programs.ListMap
+import Programs.HashMap
