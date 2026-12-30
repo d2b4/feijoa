@@ -168,3 +168,4 @@ import Foundations.TruncModality
 import Hierarchy.FinNat
 import Combinatorics.FiniteType
 import Hierarchy.Projective
+import Combinatorics.FiniteDecidable
