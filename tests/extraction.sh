@@ -1698,7 +1698,8 @@ if sys.argv[2].endswith("Pushout.fj"):
     assert "Surface.Pushouts.pushoutToUnit_tac" in names and "Surface.Pushouts.coePushoutDisj_inl_true" in names, names
     assert "Surface.Pushouts.Join" in names and "Surface.Pushouts.Wedge" in names and "Surface.Pushouts.Cofib" in names, names
     assert "Surface.Pushouts.S3" in names and "Surface.Pushouts.s3Glue" in names, names
-    assert "Surface.Pushouts.pushoutEmptyEquivSum" in names and "Surface.Pushouts.certPushoutBit" in names, names
+    assert "Surface.Pushouts.pushoutEmptyEquivSum" in names and "Surface.Pushouts.suspEquivPushout" in names, names
+    assert "Surface.Pushouts.uaSuspPushout" in names and "Surface.Pushouts.certPushoutBit" in names, names
     assert "Surface.Pushouts.certPushoutBit_spec" in names and "Surface.Pushouts.openPushoutBit" in names, names
 PY
 done

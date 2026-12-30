@@ -378,6 +378,14 @@ theorem int_add_pred_l (x y : Int) : int_add (int_pred x) y = int_pred (int_add 
       (trans (int_neg_succ (int_neg (int_add x y)))
         (ap int_pred (int_neg_neg (int_add x y)))))
 
+theorem int_add_succ_r (x y : Int) : int_add x (int_succ y) = int_succ (int_add x y) :=
+  trans.{0} (int_add_comm x (int_succ y))
+    (trans.{0} (int_add_succ_l y x) (ap.{0, 0} int_succ (int_add_comm y x)))
+
+theorem int_add_pred_r (x y : Int) : int_add x (int_pred y) = int_pred (int_add x y) :=
+  trans.{0} (int_add_comm x (int_pred y))
+    (trans.{0} (int_add_pred_l y x) (ap.{0, 0} int_pred (int_add_comm y x)))
+
 theorem int_add_assoc_pos (n : Nat) :
     Pi (y z : Int) -> int_add (posS n) (int_add y z) = int_add (int_add (posS n) y) z :=
   match n with
