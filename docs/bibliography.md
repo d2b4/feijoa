@@ -490,13 +490,13 @@ An extraction pipeline from Coq (now Rocq) to OCaml, implemented and verified in
 
 Mario Carneiro. *Lean4Lean: Verifying a Typechecker for Lean, in Lean.* TYPES 2025, LIPIcs 384, pp. 2:1–2:23, 2026. [doi:10.4230/LIPIcs.TYPES.2025.2](https://doi.org/10.4230/LIPIcs.TYPES.2025.2) · [arXiv:2403.14064](https://arxiv.org/abs/2403.14064) (full version) · [GitHub](https://github.com/digama0/lean4lean)
 
-A complete typechecker for Lean 4 written in Lean, with a proof of correctness for parts of the kernel; the partial verification [vision](vision.md) lists for Lean 4.
+A complete typechecker for Lean 4 written in Lean, with a proof of correctness for parts of the kernel; the partial verification [vision](vision.md) lists for Lean 4. For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we read the tables of results in `Lean4Lean/TypeChecker.lean` at commit `d0d21c1`. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
 
 ### MetaRocq
 
 Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM 72(1), pp. 1–74, 2025. [doi:10.1145/3706056](https://doi.org/10.1145/3706056) · [GitHub](https://github.com/MetaRocq/metarocq)
 
-A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`).
+A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`). For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we searched `safechecker/theories/PCUICSafeReduce.v` on the branch `coq-8.20` and read its reduction machine (stored with [Lean's evaluator](#lean-4-kernel-evaluator)).
 
 ### Agda compiler
 
@@ -545,6 +545,24 @@ Moves a `let` inwards to the branch that uses it, and never into a function, in 
 The Rocq development team. `Nat.v` of the core library of Rocq 9.1.1. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/theories/Corelib/Init/Nat.v)
 
 Defines division and remainder by `divmod`, one recursion on the dividend with two accumulators. Coq-HoTT's `nat_div_mod`, which `lib/` has ported, is the same recursion. The extractor recognizes its step ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: `divmod`, `div`, `modulo` and the comments on them. Stored copy: `sha256:aa616444db20a48256223c0a065731883ba105947ff13f1e63d4e6fc9e397666`.
+
+### Lean 4 kernel evaluator
+
+The Lean developers. The kernel of Lean 4.36.0, `src/kernel/type_checker.cpp` and `instantiate.cpp`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/kernel/type_checker.cpp)
+
+Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables. The files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+
+### Rocq lazy reduction
+
+The Rocq development team. The kernel's lazy reduction in Rocq 9.1.1, `kernel/cClosure.ml`. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/kernel/cClosure.ml)
+
+Terms with delayed substitutions (`FCLOS`, `FLIFT`), which are overwritten with their result (`Zupdate`). The model for [ADR-36](decisions/adr-36-shared-evaluation.md), with Agda's. Read: the interface, and the parts of the code about sharing. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
+
+### Agda fast reduction
+
+The Agda team. `Agda.TypeChecking.Reduce.Fast` in Agda 2.8.0. [Source](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Reduce/Fast.hs)
+
+A "call-by-need environment machine with an implicit heap", used for reduction during checking ([comparison](design/shared-evaluation.md#what-others-do)). Read: the introduction, and the comments on the machine and its closures. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
 
 ### Lean 4 natural numbers
 
@@ -790,7 +808,19 @@ A checker for Cartesian cubical type theory that implements [Cavallo and Harper'
 
 RedPRL. *cooltt.* Source repository. [GitHub](https://github.com/RedPRL/cooltt)
 
-An implementation of normalization by evaluation and elaboration for Cartesian cubical type theory.
+An implementation of normalization by evaluation and elaboration for Cartesian cubical type theory. For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we read the parts of `src/core/Semantics.ml` about application and closures, at commit `b39bf29`. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
+
+### cctt
+
+András Kovács. *cctt.* Source repository, at commit `fa00f7d`. [README](https://github.com/AndrasKovacs/cctt/blob/fa00f7d6f743b4ec8d6bee57e83b2e95469c6694/README.md)
+
+A checker for a Cartesian cubical type theory, built for speed. Its notes explain why substitution for interval variables cannot be avoided and destroys sharing, and where laziness is needed ([comparison](design/shared-evaluation.md#what-others-do)). Read: the README's parts on evaluation. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
+
+### smalltt
+
+András Kovács. *smalltt.* Source repository, at commit `ea99b0f`. [README](https://github.com/AndrasKovacs/smalltt/blob/ea99b0f478e50dcb81ea19e40bfb4262339b22aa/README.md)
+
+A demonstration of fast elaboration with dependent types. Definitions are evaluated when needed and most arguments at once ([comparison](design/shared-evaluation.md#what-others-do)). Read: the section on strict and lazy evaluation. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
 
 ### Loquat
 

@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Time `feijoa check` on programs that use a recursive result more than once.
+
+    python3 measure.py OLD=/path/to/feijoa NEW=/path/to/other --sizes 20,200,1000,4000
+    python3 measure.py OLD=... NEW=... --search LIB --sizes 0,11,15,20
+
+The second form times a theorem about `finite_enumeration_repeats`, so LIB must be a copy of lib/ that
+has Combinatorics/FiniteInjSurj.fj. Size 0 is the time for the imports alone. Prints processor time and
+peak memory. A run is stopped after --limit seconds or at 9 GB.
+"""
+import argparse, concurrent.futures, pathlib, resource, subprocess, tempfile
+
+XOR = """def nxor (a b : Bool) : Bool :=
+  match a with
+  | true => (match b with | true => false | false => true end)
+  | false => b
+  end
+"""
+APPEND = """def app (xs ys : List Nat) : List Nat := match xs with | nil => ys | cons h t => cons h (app t ys) end
+"""
+PROGRAMS = {
+    # The recursive result, a truth value, used twice.
+    "twice": (XOR + "def f (n : Nat) : Bool := match n with | zero => true | succ k => nxor (f k) (f k) end\n",
+              lambda n: f"Path Bool (f {n}) false := <i> false"),
+    # The same through a function that uses its argument twice.
+    "function": (XOR + "def dbl (a : Bool) : Bool := nxor a a\n"
+                 "def f (n : Nat) : Bool := match n with | zero => true | succ k => dbl (f k) end\n",
+                 lambda n: f"Path Bool (f {n}) false := <i> false"),
+    # A pair whose parts are used several times.
+    "pair": (XOR + "def f (n : Nat) : Sigma (_ : Bool) * Bool := match n with | zero => (true, false)"
+             " | succ k => (snd (f k), nxor (fst (f k)) (snd (f k))) end\n",
+             lambda n: f"Path Bool (fst (f {3 * (n // 3)})) true := <i> true"),
+    # An accumulator that is used twice.
+    "accumulator": (XOR + "def f (n : Nat) : Bool -> Bool := match n return (k. Bool -> Bool) with"
+                    " | zero => fun a => a | succ k => fun a => f k (nxor a a) end\n",
+                    lambda n: f"Path Bool (f {n} true) false := <i> false"),
+    # Nothing is used twice, and the comparison reads a list of length n: quadratic by its nature.
+    "append": (APPEND + "def f (n : Nat) : List Nat := match n with | zero => nil | succ k => app (f k) (cons k nil) end\n"
+               "def len (xs : List Nat) : Nat := match xs with | nil => 0 | cons h t => succ (len t) end\n",
+               lambda n: f"Path Nat (len (f {n})) {n} := <i> {n}"),
+}
+SEARCH = """import Foundations.Naturals
+import Hierarchy.Fin
+import Hierarchy.FinSegments
+import Hierarchy.FinNat
+import Combinatorics.FiniteType
+import Combinatorics.FiniteDecidable
+import Combinatorics.FiniteInjSurj
+def repeated_in (n : Nat) : Nat :=
+  fst (@finite_enumeration_repeats.{0} (Fin (succ n)) finite_fin (fun k => @fin_nat n k))
+"""
+
+
+def limits():
+    resource.setrlimit(resource.RLIMIT_DATA, (9 << 30, 9 << 30))
+
+
+def run(program, name, size, fuel, limit, lib):
+    with tempfile.TemporaryDirectory() as d:
+        if lib:
+            text = SEARCH + (f"theorem t : Path Nat (repeated_in {size - 1}) 0 := <i> 0\n" if size else "")
+        else:
+            text = PROGRAMS[name][0] + f"theorem t : {PROGRAMS[name][1](size)}\n"
+        file = pathlib.Path(d, "T.fj")
+        file.write_text("module T\n" + text)
+        # `timeout` inside `time`: the other way round leaves the checker running.
+        command = ["/usr/bin/time", "-f", "@%U %M", "timeout", str(limit), program, "check"]
+        command += (["--root", lib] if lib else []) + (["--fuel", str(fuel)] if fuel else []) + [str(file)]
+        done = subprocess.run(command, capture_output=True, text=True, preexec_fn=limits)
+    output = done.stdout + done.stderr
+    seconds, kilobytes = output[output.rindex("@") + 1:].split()[:2]
+    if done.returncode == 124:
+        return f"over {limit} s"
+    answer = "accepted" if done.returncode == 0 else "OUT_OF_FUEL" if "OUT_OF_FUEL" in output else "refused or stopped"
+    return f"{seconds} s, {int(kilobytes) // 1024} MB, {answer}"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("programs", nargs="+", metavar="LABEL=PATH")
+    parser.add_argument("--sizes", default="20,200,1000,4000")
+    parser.add_argument("--fuel", type=int, help="default: the program's own, 1024")
+    parser.add_argument("--limit", type=int, default=8)
+    parser.add_argument("--search", metavar="LIB")
+    parser.add_argument("--jobs", type=int, default=3)
+    a = parser.parse_args()
+    lib = str(pathlib.Path(a.search).resolve()) if a.search else None
+    jobs = [(name, int(size), *p.split("=", 1)) for name in (["search"] if lib else PROGRAMS)
+            for size in a.sizes.split(",") for p in a.programs]
+    with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+        results = pool.map(lambda j: run(j[3], j[0], j[1], a.fuel, a.limit, lib), jobs)
+        for (name, size, label, _), result in zip(jobs, results):
+            print(f"{name:12}{size:6}  {label:8}{result}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
