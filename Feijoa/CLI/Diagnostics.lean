@@ -363,6 +363,20 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
         message := s!"kernel fuel exhausted during {fuelStageToString stage} of '{dStr}'",
         kind := .resource }
 
+/-- What the metavariable `r` stands for. -/
+def describeMeta (r : Surface.MetaRef) : String :=
+  match r.arg? with
+  | none => s!"implicit argument or placeholder (?_{r.id})"
+  | some x =>
+      let fn := match r.fn? with
+        | some f => s!" of '{nameToString f}'"
+        | none => ""
+      let ty := match r.ty? with
+        | some t => s!" : {Surface.prettyCoreExpr t}"
+        | none => ""
+      let what := if x == ['_'] then "placeholder" else "implicit argument"
+      s!"the {what} '{nameToString x}{ty}'{fn}"
+
 def diagnosticOfSurfaceValErr : Surface.SurfaceValErr → Diagnostic
   | .stmtMismatch mod decl sp =>
       let mStr := modNameToString mod
@@ -420,13 +434,16 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "UNSOLVED_META",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"could not determine implicit argument or placeholder (?_{id}) in '{dStr}'; supply an explicit annotation or use '@'" }
+        message := s!"could not determine {describeMeta id} in '{dStr}'; supply an explicit annotation or use '@'" }
   | .unsolvedLvlMeta mod decl sp id =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
+      let level := match id.fn? with
+        | some f => s!"a universe level of '{nameToString f}'"
+        | none => s!"universe level argument (?_u{id.id})"
       { severity := .error, stage := .elab, code := "UNSOLVED_LEVEL_META",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"could not determine universe level argument (?_u{id}) in '{dStr}'; supply an explicit '.\{...}' level instantiation" }
+        message := s!"could not determine {level} in '{dStr}'; supply an explicit '.\{...}' level instantiation" }
   | .unknownLevelVar mod decl sp name =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -450,13 +467,13 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "META_SCOPE_ESCAPE",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"metavariable (?_{id}) in '{dStr}' cannot depend on a locally bound term or dimension variable outside its creation scope" }
+        message := s!"could not determine {describeMeta id} in '{dStr}': it would have to depend on a term or dimension variable that is bound after it; supply it explicitly or use '@'" }
   | .metaFaceEscape mod decl sp id =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "META_FACE_ESCAPE",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"metavariable (?_{id}) in '{dStr}' is frozen under a stronger cubical face constraint than its creation face" }
+        message := s!"could not determine {describeMeta id} in '{dStr}': it is constrained only under a stronger face than the one it was made under; supply it explicitly or use '@'" }
   | .tacticInTransparentDef mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

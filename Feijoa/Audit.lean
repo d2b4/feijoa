@@ -2934,6 +2934,11 @@ example :
       Feijoa.Extract.decodeArgsChars ins (Feijoa.Extract.encodeArgsChars ins vs) = .ok vs :=
   @Feijoa.Extract.decodeArgsChars_encodeArgsChars
 
+/-- Numbers are printed in decimal: `encodeNatAux` puts down `n % 10` and goes on with `n / 10`. -/
+example :
+    ∀ n : Nat, Feijoa.Extract.encodeNatChars n = Feijoa.Extract.encodeNatAux (n + 1) n [] :=
+  Feijoa.Extract.encodeNatChars_eq
+
 #print axioms Feijoa.Extract.extractToIRWith_sound_erased
 #print axioms Feijoa.Extract.extractToIR_sound_erased
 #print axioms Feijoa.Extract.extractWith_sound
@@ -2941,6 +2946,7 @@ example :
 #print axioms Feijoa.Extract.extractToIRWith_noPreconds_sound
 #print axioms Feijoa.Extract.decodeJsonChars_encodeJsonChars
 #print axioms Feijoa.Extract.decodeArgsChars_encodeArgsChars
+#print axioms Feijoa.Extract.encodeNatChars_eq
 
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 7: Top-Level `String` File-Checking & Extraction CLI Boundary (ADR-05) -/
 

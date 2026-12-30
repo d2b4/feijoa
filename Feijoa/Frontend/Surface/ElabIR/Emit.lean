@@ -230,6 +230,41 @@ def ETm.show (lvl : ELvl → SLvl) (dNames tNames : List Name) : ETm → CoreExp
 def etmToCoreExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : CoreExpr :=
   ((zonk 16 st t).getD t).show (fun l => ((zonkLvl 16 st l).getD l).toSLvlDisplay) dNames tNames
 
+/-- An error about a metavariable with what `st` knows of it: the parameter it stands for and its
+    type. With `move`, the error also moves to where the metavariable was made; without it, the
+    error stays where unification met the metavariable. -/
+def SurfaceElabErr.describeMeta (st : ElabState) (move : Bool) (e : SurfaceElabErr) : SurfaceElabErr :=
+  match st.places? with
+  | none => e
+  | some p =>
+      let place (o : MetaOrigin) (sp : Span) : Span := if move then o.span else sp
+      let term (mk : Span → MetaRef → SurfaceElabErr) (sp : Span) (r : MetaRef) : SurfaceElabErr :=
+        match p.metas.find? (·.1 == r.id) with
+        | none => e
+        | some (_, o) =>
+            let ty? := (lookupMeta st r.id).bind (·.ty?)
+            -- The type is shown only where the context is recorded, and if something is known of it.
+            let ty? := match o.arg?, ty?.map fun t => (zonk 16 st t).getD t with
+              | none, _ | _, some (.emeta ..) => none
+              | _, ty? => ty?.map (etmToCoreExprDisplay st [] o.ctx)
+            mk (place o sp) { r with arg? := o.arg?, fn? := o.fn?, ty? }
+      match e with
+      | .unsolvedMeta m d sp r => term (.unsolvedMeta m d) sp r
+      | .metaScopeEscape m d sp r => term (.metaScopeEscape m d) sp r
+      | .metaFaceEscape m d sp r => term (.metaFaceEscape m d) sp r
+      | .unsolvedLvlMeta m d sp r =>
+          match p.lvls.find? (·.1 == r.id) with
+          | none => e
+          | some (_, o) => .unsolvedLvlMeta m d (place o sp) { r with fn? := o.fn? }
+      | _ => e
+
+/-- `r`, with an error described by `SurfaceElabErr.describeMeta`. -/
+def describeMetaIn {α : Type} (st : ElabState) (move : Bool) (r : Except SurfaceElabErr α) :
+    Except SurfaceElabErr α :=
+  match r with
+  | .ok a => .ok a
+  | .error e => .error (e.describeMeta st move)
+
 /-- Display-ready goal record returned by `inspectSurfaceCharGoals` (`feijoa check --goals`). -/
 structure DisplayGoal where
   mod : ModName

@@ -792,6 +792,8 @@ def runOneTactic
     | _ => do let (st1, _) ← ctx.whnfShape st g.lctx g.target; pure st1
   let g := { g with target := ← ctx.zonk st g.target }
   match tac with
+  -- `runTactics` reads a position itself.
+  | .at _ => .ok (st, [g])
   | .intro xs =>
       let (st1, g1) ← runIntroList ctx st g xs
       .ok (st1, [g1])
@@ -1500,6 +1502,10 @@ def runTactics
     (ctx : TacticCtx) (st : ElabState) (goals : List OpenGoal) :
     List SurfaceTactic → Except SurfaceElabErr (ElabState × List OpenGoal)
   | [] => .ok (st, goals)
+  -- In a located copy only: errors of the next tactic are at `sp`.
+  | .at sp :: rest =>
+      runTactics elabTermFn { ctx with span := sp }
+        { st with places? := st.places?.map ({ · with cur := sp }) } goals rest
   | tac :: rest => do
       let (st, goals) ← settleGoals ctx st goals
       match goals with

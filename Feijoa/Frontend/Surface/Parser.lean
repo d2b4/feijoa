@@ -220,6 +220,18 @@ def parseSurfacePat : List SurfaceTok → Except FrontErr (SurfacePat × List Su
   | { kind := .v1 .kwSquash, .. } :: rest => .ok (.pSquash, rest)
   | ts => .error (.expectedToken (surfaceTokSpan ts))
 
+section Located
+
+/-- `e`, marked with the position of the first token of `ts` when `loc` is set. -/
+private def mark (loc : Bool) (ts : List SurfaceTok) (e : SurfaceExpr) : SurfaceExpr :=
+  if loc then e.markAt (surfaceTokSpan ts) else e
+
+/- Whether to mark positions. The parse that is checked never does; `SurfaceDecl.located` parses
+    again with marks. A mark goes on every expression except the head of an application and the base
+    of a projection, whose shape the elaborator reads: the application or projection around it has
+    the same position. -/
+variable (loc : Bool)
+
 mutual
   /-- Top-level surface expression (`Arrow`, right-associative `A -> B`). -/
   def parseSurfaceExpr : Nat → List SurfaceTok → Except FrontErr (SurfaceExpr × List SurfaceTok)
@@ -229,8 +241,8 @@ mutual
         match rem1 with
         | { kind := .v1 .arrow, .. } :: rest => do
             let (rhs, rem2) ← parseSurfaceExpr fuel rest
-            .ok (.arrow lhs rhs, rem2)
-        | _ => .ok (lhs, rem1)
+            .ok (mark loc ts (.arrow lhs rhs), rem2)
+        | _ => .ok (mark loc ts lhs, rem1)
 
   /-- Right-associative non-dependent product `A * B`. -/
   def parseSurfaceProd : Nat → List SurfaceTok → Except FrontErr (SurfaceExpr × List SurfaceTok)
@@ -240,23 +252,24 @@ mutual
         match rem1 with
         | { kind := .v1 .star, .. } :: rest => do
             let (rhs, rem2) ← parseSurfaceProd fuel rest
-            .ok (.prod lhs rhs, rem2)
+            .ok (mark loc ts (.prod lhs rhs), rem2)
         | _ => .ok (lhs, rem1)
 
   /-- Non-associative path equality `a = b` or explicit-carrier `a =[A] b`. -/
   def parseSurfacePathEq : Nat → List SurfaceTok → Except FrontErr (SurfaceExpr × List SurfaceTok)
     | 0, ts => .error (.parseFuelExhausted (surfaceTokSpan ts))
     | fuel + 1, ts => do
-        let (lhs, rem1) ← parseSurfaceCore fuel ts
+        let (lhs0, rem1) ← parseSurfaceCore fuel ts
+        let lhs := mark loc ts lhs0
         match rem1 with
         | { kind := .v1 .eqSign, .. } :: { kind := .v1 .lbracket, .. } :: rest => do
             let (A, rem2) ← parseSurfaceExpr fuel rest
             let rem3 ← expectCoreTok .rbracket rem2
             let (rhs, rem4) ← parseSurfaceCore fuel rem3
-            .ok (.path A lhs rhs, rem4)
+            .ok (mark loc ts (.path A lhs (mark loc rem3 rhs)), rem4)
         | { kind := .v1 .eqSign, .. } :: rest => do
             let (rhs, rem2) ← parseSurfaceCore fuel rest
-            .ok (.eqPath lhs rhs, rem2)
+            .ok (mark loc ts (.eqPath lhs (mark loc rest rhs)), rem2)
         | _ => .ok (lhs, rem1)
 
   /-- Parse one parameter group `(x y : A)`, `{x y : A}` or the instance binder `[x y : A]`. -/
@@ -398,11 +411,12 @@ mutual
     | _ + 1, { kind := .rbrace, .. } :: rest => .ok ([], rest)
     | fuel + 1, ts => do
         let (tac, rem1) ← parseSurfaceTactic fuel ts
+        let withPos (tacs : List SurfaceTactic) := if loc then .at (surfaceTokSpan ts) :: tacs else tacs
         match rem1 with
         | { kind := .semicolon, .. } :: rest => do
             let (more, rem2) ← parseSurfaceTactics fuel rest
-            .ok (tac :: more, rem2)
-        | { kind := .rbrace, .. } :: rest => .ok ([tac], rest)
+            .ok (withPos (tac :: more), rem2)
+        | { kind := .rbrace, .. } :: rest => .ok (withPos [tac], rest)
         | _ => .error (.expectedToken (surfaceTokSpan rem1))
 
   /-- Prefix expressions and applications, core and surface. -/
@@ -835,11 +849,11 @@ mutual
             let (arg, rem1) ← parseSurfaceExpr fuel rest
             let rem2 ← expectSurfaceTok .rbrace rem1
             let rem3 ← expectSurfaceTok .rbrace rem2
-            parseSurfaceAppTail fuel (.app acc (.unOp .instArg arg)) rem3
+            parseSurfaceAppTail fuel (.app (if loc then acc.unmark else acc) (.unOp .instArg arg)) rem3
         | t :: _ =>
             if isSurfaceAtomStart t.kind then do
               let (arg, rem1) ← parseSurfaceAtom fuel ts
-              parseSurfaceAppTail fuel (.app acc arg) rem1
+              parseSurfaceAppTail fuel (.app (if loc then acc.unmark else acc) arg) rem1
             else .ok (acc, ts)
         | [] => .ok (acc, [])
 
@@ -847,7 +861,7 @@ mutual
   def parseSurfaceProjTail : Nat → SurfaceExpr → List SurfaceTok → Except FrontErr (SurfaceExpr × List SurfaceTok)
     | 0, _, ts => .error (.parseFuelExhausted (surfaceTokSpan ts))
     | fuel + 1, acc, { kind := .v1 .dot, .. } :: { kind := .v1 (.ident f), .. } :: rest =>
-        parseSurfaceProjTail fuel (.proj acc f) rest
+        parseSurfaceProjTail fuel (.proj (if loc then acc.unmark else acc) f) rest
     | _ + 1, acc, ts => .ok (acc, ts)
 
   /-- Atomic core + surface expression (with postfix `.field` projections). -/
@@ -902,7 +916,8 @@ mutual
               | { kind := .v1 .rparen, .. } :: r2 => .ok (e1, r2)
               | _ => .error (.expectedToken (surfaceTokSpan r1))
           | _ => .error (.expectedToken (surfaceTokSpan ts))
-        parseSurfaceProjTail fuel base rem
+        let (e, rem1) ← parseSurfaceProjTail fuel base rem
+        .ok (mark loc ts e, rem1)
 end
 
 /-! ## 3. Declaration, Structure, Module & Multi-Module Graph Loader -/
@@ -920,13 +935,13 @@ private def parseSurfaceStructParents : Nat → List SurfaceTok → Except Front
       let (p, r1) ←
         match ts with
         | { kind := .v1 (.ident fn), .. } :: { kind := .v1 .colon, .. } :: rest => do
-            let (pTy, r1) ← parseSurfaceExpr fuel rest
-            match extractStructParentHead pTy with
+            let (pTy, r1) ← parseSurfaceExpr loc fuel rest
+            match extractStructParentHead (if loc then pTy.unmark else pTy) with
             | some (pm?, pn) => .ok ({ span := sp, fieldName := fn, parentMod? := pm?, parentName := pn, ty := pTy }, r1)
             | none => .error (.expectedIdent sp)
         | _ => do
-            let (pTy, r1) ← parseSurfaceExpr fuel ts
-            match extractStructParentHead pTy with
+            let (pTy, r1) ← parseSurfaceExpr loc fuel ts
+            match extractStructParentHead (if loc then pTy.unmark else pTy) with
             | some (pm?, pn) =>
                 .ok ({ span := sp, fieldName := defaultParentFieldName pn, parentMod? := pm?, parentName := pn, ty := pTy }, r1)
             | none => .error (.expectedIdent sp)
@@ -943,7 +958,7 @@ private def parseSurfaceStructFields : Nat → List SurfaceTok → Except FrontE
       let sp := surfaceTokSpan ts
       let (fn, r1) ← expectSurfaceIdent ts
       let r2 ← expectCoreTok .colon r1
-      let (fty, r3) ← parseSurfaceExpr fuel r2
+      let (fty, r3) ← parseSurfaceExpr loc fuel r2
       let fld : SurfaceStructField := { span := sp, name := fn, ty := fty }
       match r3 with
       | { kind := .semicolon, .. } :: r4 => do
@@ -1135,11 +1150,11 @@ mutual
       (rest : List SurfaceTok) : Except FrontErr (SurfaceItem × List SurfaceTok) := do
     let (nm, r0) ← expectSurfaceIdent rest
     let (lps, r1) ← parseSurfaceOptLvlParams fuel r0
-    let (ps, r2) ← parseSurfaceParams fuel r1
+    let (ps, r2) ← parseSurfaceParams loc fuel r1
     let r3 ← expectCoreTok .colon r2
-    let (retTy, r4) ← parseSurfaceExpr fuel r3
+    let (retTy, r4) ← parseSurfaceExpr loc fuel r3
     let r5 ← expectCoreTok .colonEq r4
-    let (body, r6) ← parseSurfaceExpr fuel r5
+    let (body, r6) ← parseSurfaceExpr loc fuel r5
     .ok (.decl { span := sp, kind := kind, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
 
   /-- Parse one top-level or section-scoped `SurfaceItem` (`def`/`opaque`/`theorem`/`axiom`/`structure`/
@@ -1160,23 +1175,23 @@ mutual
         | { kind := .v1 .kwAxiom, span := sp } :: rest => do
             let (nm, r0) ← expectSurfaceIdent rest
             let (lps, r1) ← parseSurfaceOptLvlParams fuel r0
-            let (ps, r2) ← parseSurfaceParams fuel r1
+            let (ps, r2) ← parseSurfaceParams loc fuel r1
             let r3 ← expectCoreTok .colon r2
-            let (retTy, r4) ← parseSurfaceExpr fuel r3
+            let (retTy, r4) ← parseSurfaceExpr loc fuel r3
             .ok (.decl { span := sp, kind := .axiomDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := none }, r4)
         | { kind := .kwStructure, span := sp } :: rest => do
             let (nm, r0) ← expectSurfaceIdent rest
             let (lps, r1) ← parseSurfaceOptLvlParams fuel r0
-            let (ps, r2) ← parseSurfaceParams fuel r1
+            let (ps, r2) ← parseSurfaceParams loc fuel r1
             if hasInstParam ps then throw (.expectedToken (surfaceTokSpan r1))
             let r3 ← expectCoreTok .colon r2
-            let (retTy, r4) ← parseSurfaceExpr fuel r3
+            let (retTy, r4) ← parseSurfaceExpr loc fuel r3
             let (parents, r5) ←
               match r4 with
-              | { kind := .kwExtends, .. } :: r4' => parseSurfaceStructParents fuel r4'
+              | { kind := .kwExtends, .. } :: r4' => parseSurfaceStructParents loc fuel r4'
               | _ => .ok ([], r4)
             let r6 ← expectSurfaceTok .kwWhere r5
-            let (fields, r7) ← parseSurfaceStructFields fuel r6
+            let (fields, r7) ← parseSurfaceStructFields loc fuel r6
             let paramNames := ps.map (·.name)
             checkStructParamNames sp [] paramNames
             let allFieldNames := parents.map (·.fieldName) ++ fields.map (·.name)
@@ -1189,7 +1204,7 @@ mutual
             let (ns, r1) ← parseSurfaceIdentList1 fuel rest
             .ok (.universeDir sp ns, r1)
         | { kind := .kwVariable, span := sp } :: rest => do
-            let (ps, r1) ← parseSurfaceParams fuel rest
+            let (ps, r1) ← parseSurfaceParams loc fuel rest
             if ps.isEmpty then .error (.expectedToken sp)
             else .ok (.variableDir sp ps, r1)
         | { kind := .kwInclude, span := sp } :: rest => do
@@ -1237,12 +1252,13 @@ mutual
         .ok (it :: more, r2)
 end
 
+/-- The module that `ts` spells, with positions marked if `loc` is set. -/
 def parseSurfaceModuleTokens (ts : List SurfaceTok) : Except FrontErr SurfaceModule := do
   let fuel := ts.length * 4 + 64
   let r1 ← expectCoreTok .kwModule ts
   let (mname, r2) ← parseSurfaceModName fuel r1
   let (specs, r3) ← parseSurfaceImportSpecs fuel r2
-  let (items, r4) ← parseSurfaceItems fuel r3
+  let (items, r4) ← parseSurfaceItems loc fuel r3
   match r4 with
   | [] => do
       let modAliases ← buildModAliasesChecked mname specs
@@ -1251,9 +1267,39 @@ def parseSurfaceModuleTokens (ts : List SurfaceTok) : Except FrontErr SurfaceMod
       .ok { name := mname, imports := imps, importSpecs := specs, decls := decls }
   | t :: _ => .error (.trailingTokens t.span)
 
+end Located
+
+/-- `cs` in three bytes a character. A list of characters takes 24. -/
+def packChars (cs : List Char) : ByteArray :=
+  cs.foldl (fun b c => ((b.push c.toNat.toUInt8).push (c.toNat / 256).toUInt8).push (c.toNat / 65536).toUInt8)
+    (ByteArray.emptyWithCapacity (3 * cs.length))
+
+/-- The first `n` characters of `packChars cs`, followed by `acc`. -/
+def unpackChars (b : ByteArray) : (n : Nat) → (acc : List Char := []) → List Char
+  | 0, acc => acc
+  | n + 1, acc =>
+      let byte (i : Nat) : Nat := ((b[3 * n + i]?).getD 0).toNat
+      unpackChars b n (Char.ofNat (byte 0 + 256 * byte 1 + 65536 * byte 2) :: acc)
+
+/-- The module that the packed source `src` spells, with positions marked. -/
+def parseLocated (src : ByteArray) : Except FrontErr SurfaceModule := do
+  parseSurfaceModuleTokens true (← lexSurfaceChars (unpackChars src (src.size / 3)))
+
+/-- `decls`, the declarations from the `i`-th on of the module with the packed source `src`, each
+    with its located copy: the declaration at the same place in the parse with marks. -/
+def attachLocated (src : ByteArray) (i : Nat) : List SurfaceDecl → List SurfaceDecl
+  | [] => []
+  | d :: ds =>
+      { d with
+        located := fun _ =>
+          match parseLocated src with
+          | .ok m => m.decls[i]?.map fun e => { params := e.params, retTy := e.retTy, body := e.body }
+          | .error _ => none } :: attachLocated src (i + 1) ds
+
 def parseSurfaceChars (cs : List Char) : Except FrontErr SurfaceModule := do
   let toks ← lexSurfaceChars cs
-  parseSurfaceModuleTokens toks
+  let m ← parseSurfaceModuleTokens false toks
+  .ok { m with decls := attachLocated (packChars cs) 0 m.decls }
 
 def hasLoadedSurface (acc : List SurfaceModule) (mod : ModName) : Bool :=
   match acc with

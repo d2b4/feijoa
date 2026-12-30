@@ -87,12 +87,15 @@ IRExpr ::= var m | unitLit | bLit b | nLit n | succ e
          | ite c t f
          | natFold z s n                          (* tail-recursive natFoldHost: O(1) stack in C *)
          | natFoldFun z s n                       (* a fold to functions, run from n down, via optNat *)
+         | natFoldStop z s n                      (* a fold that stops where s does not need the rest, via optDemand *)
          | natCase z s n                          (* M9.3 verified O(1) non-recursive Nat.casesOn via optCase *)
          | pair a b | fst p | snd p | inl a | inr b
          | sumCase u v s
          | lam body | app f u                     (* internal higher-order; first-order DataTy at export boundary *)
          | letIn e1 e2                            (* F3 ANF sharing — verified *)
          | nil | cons h t | listFold z c l        (* F4 tail-recursive listFoldHost *)
+         | listFoldFun z c l                      (* a fold to functions, run from the front, via optDemand *)
+         | listFoldStop z c l                     (* a fold that stops where c does not need the rest, via optDemand *)
          | listCase z c l                         (* M9.3 verified O(1) non-recursive List.casesOn via optCase *)
 ```
 
@@ -108,23 +111,29 @@ Because `CoreIR` allows only structural folds (`natFold` backed by tail-recursiv
 | --- | --- |
 | `succ ih` | `natOp add`: the number of steps plus the starting value |
 | `a + ih` or `ih + a`, where `a` uses neither `ih` nor the counter | `natOp mul`, then `natOp add` unless the starting value is the literal 0 |
+| `a * ih` or `ih * a`, for such an `a` (#586) | `natOp pow`, then `natOp mul` unless the starting value is the literal 1 |
+| `fun y q u => match u with \| zero => ih y (succ q) y \| succ u' => ih y q u'`, the step of `nat_div_mod` (#586) | One `natOp div`, one `natOp mod`, and sums and differences around them |
 | `fun b => match b with \| zero => u \| succ b' => ih b'`, where `u` does not use `ih` | Two `natOp sub`, which say how far apart the numbers are, and one case split |
 | the same with `succ (ih b')`, as in `nat_min` | The same with one `natOp add` in each branch, for the steps that were counted |
 | any other `fun a => ...` | `natFoldFun`, which starts at `n` and makes the recursive call only where the step makes it |
 
-Two small rewrites let these shapes appear: applying a function that only does one operation becomes the operation, and a case split that puts a `Sum Unit Unit` together again is dropped, since that is what erasing the proofs of a decision leaves in `nat_dec_paths`. `IRExpr.eval_optNat` (`[propext, Quot.sound]`) proves that the pass keeps the value of every expression, so the extraction theorems keep their statements. The emitted program calls `Nat.add`, `Nat.sub` and `Nat.mul`, whose compiled form was already trusted with the Lean compiler.
+Two small rewrites let these shapes appear: applying a function that only does one operation becomes the operation, and a case split that puts a `Sum Unit Unit` together again is dropped, since that is what erasing the proofs of a decision leaves in `nat_dec_paths`. `IRExpr.eval_optNat` (`[propext, Quot.sound]`) proves that the pass keeps the value of every expression, so the extraction theorems keep their statements. The emitted program calls `Nat.add`, `Nat.sub`, `Nat.mul`, `Nat.div` and `Nat.mod`, whose compiled form was already trusted with the Lean compiler. A power is computed by squaring (`natPowHost` in `Runtime.lean`, with `natPowHost_eq`). The compiled `Nat.pow` stops the program when the exponent is 2³² or more, where the fold could still return: `0 * 2 ^ n` is `0`. For the same reason a power times a number that is `0` is not computed (`IRExpr.powMul`), and neither is a factor or a base that takes work when `n` is `0` (`IRExpr.repeated`).
+
+The step of `nat_div_mod` is that of Rocq's [`divmod`](../bibliography.md#rocq-division-of-naturals). It counts `u` down from `y`, and each time `u` runs out it adds one to the quotient `q`. After `n` steps the quotient is `q + (n + y - u) / (y + 1)`. Remainder, divisibility, greatest common divisor and least common multiple in `lib/` all run it, and Euclid's algorithm then takes a number of steps that depends on the number of digits.
 
 **What it does not do.**
 
-- `natFoldFun` takes one step at a time. `nat_div 1000000000 3` takes 1.8 s, and 9 MB, because each step ends with the recursive call. A step that does work after the call still needs stack in proportion to the smaller number. Under `extract --run` that is more stack than before the pass: a minimum that adds two at each step ran on 3,000,000 twice and now overflows the stack, though it still runs on 2,000,000 twice ([log](../research-log/2026-12-29-folds-over-nat.md)). The compiled program needs less memory than before.
+- `natFoldFun` takes one step at a time. A division written in another way than the library's, such as by repeated subtraction, takes one step for each unit of the quotient or more. A step that does work after the call still needs stack in proportion to the smaller number. Under `extract --run` that is more stack than before the pass: a minimum that adds two at each step ran on 3,000,000 twice and now overflows the stack, though it still runs on 2,000,000 twice ([log](../research-log/2026-12-29-folds-over-nat.md)). The compiled program needs less memory than before.
 - A step that is not written as a `fun` keeps its fold. It may compute something once and use it in every call, and running it from the top could compute it once for each call.
-- `nat_pow` multiplies once for each unit of the exponent. Folds over lists are unchanged, and a function that recurses on two lists at once still builds a closure for each element.
+- A power needs memory for all its digits. A program that uses only a part of them, such as the last three, still computes all.
+- Folds over lists have no closed forms. They stop early and start at the front, as [described below](#folds-that-stop-early-592-599).
+- A recursion whose result has only a few values, such as the parity of a number computed by `negb`, takes one step for each unit: 0.3 s for 10⁸. No function of `lib/` that extracts is of this kind.
 - The kernel does not use this. Its [literal evaluator](numerals.md#62-the-literal-evaluator) has a closed form for steps that add a constant to the recursive result and for steps that ignore it, and none for multiplication or comparison.
 
 **What others do.** Every system we looked at represents numbers in binary and replaces the arithmetic functions:
 
 - Rocq leaves it to the user. The library file [`ExtrOcamlNatInt`](../bibliography.md#rocq-extraction-of-nat) maps `nat` to OCaml's `int` with "efficient (but uncertified)" replacements for named functions, and warns that the mapping alone "does not change the complexity of functions".
-- [Lean](../bibliography.md#lean-4-natural-numbers) and [Agda](../bibliography.md#agda-built-in-naturals) replace named functions, in Agda those that the user binds with a pragma.
+- [Lean](../bibliography.md#lean-4-natural-numbers) and [Agda](../bibliography.md#agda-built-in-naturals) replace named functions, in Agda those that the user binds with a pragma. Agda first checks that the definition satisfies the equations of the operation, which is close to recognizing its shape. It has such a check for exactly this division (`NATDIVSUCAUX` and `NATMODSUCAUX`), and computes it with the same formula. Agda's binding of the function by name is what we do without.
 - [Idris 2](../bibliography.md#idris-2-naturals) replaces its own `plus`, `mult`, `minus`, `equalNat` and `compareNat` by name, and recognizes conversions between `Nat` and `Integer` by the shape of their definition.
 - For exact real numbers, [Krebbers and Spitters](../bibliography.md#krebbers-and-spitters-2013) made the operations 100 times faster with rationals over fast integers, which they write as a separate implementation behind an interface.
 
@@ -133,9 +142,62 @@ Two small rewrites let these shapes appear: applying a function that only does o
 - *Bind library names to operations,* as those systems do. It is simpler, and a library's `add` would be fast however it is written. But the extractor would depend on names in `lib/`, and each binding would need a proof about that definition. `optNat` recognizes the shape, as the kernel's literal evaluator does, and one proof covers every definition. The cost is that a definition of another shape stays slow without a warning.
 - *Write the integers of `lib/` in binary.* That would help the kernel too. It changes statements ported from Quince, and unary programs in other libraries would keep the problem.
 - *Only run folds to functions from the top.* That bounds the memory, but the fourth decimal of √2 would take 14 s and each further one 100 times longer.
-- *Document the limit.* The owner asked on 2026-12-29 for the cause to be fixed.
+- *Document the limit.* The owner asked on 2026-12-29 for the cause to be fixed, and on 2026-12-30 for such defects to be investigated without asking.
 
-**What would change this:** a program people want whose recursion has none of these shapes. A binding from names to operations could then be added beside the pass. [Measurements](../research-log/2026-12-29-folds-over-nat.md).
+**What would change this:** a program people want whose recursion has none of these shapes. A binding from names to operations could then be added beside the pass. Measurements: [the first shapes](../research-log/2026-12-29-folds-over-nat.md), [division and powers](../research-log/2026-12-30-division-powers-long-numbers.md).
+
+#### Folds that stop early (#592, #599)
+
+**The problem.** `listFold` starts at the end of the list and computes every recursive result before the step that may use it. That has two costs:
+
+- **Work that nobody needs.** An insertion into a sorted list visits all of it, even when the item belongs at the front. It is much worse when the recursive result is itself a call of an outer recursion. In the usual merge, the inner recursion on the second list has a branch that calls the merge of the rest of the first list. All of those merges ran, one for each suffix of the second list, so the time was exponential: two lists of ten took 3.6 million steps (#599).
+- **Work repeated at each call.** When the result of the fold is a function, each call of it went through the whole list, so a merge with the inner recursion delayed was quadratic (#592). Folds over `Nat` had the same problem (#568).
+
+**What the extractor does.** The last pass, `IRExpr.optDemand`, computes a value only where it is used. It works from the inside out, on `let`s and on two kinds of fold:
+
+- A `let` moves into the branches that use its value, if another branch does without it. The argument of a function that is written out counts as a `let`. So `orb a b` computes `b` only when `a` is false, and a merge stops early too if it picks its result through a helper function or names the recursive result before it compares. The value moves as it is when one place uses it or when it is small. When several places use a large one, the `let` binds a function that computes it, and each of them calls it, so the program does not grow. A value never moves into a `fun` or into the step of a fold, which may run many times.
+- A fold over a list to functions, whose step is a `lam`, becomes `listFoldFun` ([`optNat`](#folds-over-nat-568) already did the same for `Nat`). It starts at the front and makes the recursive call where the step makes it, as `natFoldFun` does.
+- For any other fold, over a list or a number, `IRExpr.early` splits the step at its case distinctions, conditionals and `let`s. A branch that does not use the recursive result gives its value and ends the fold. One whose result is the recursive one, as when a search goes on, says only that. Any other becomes a function from the recursive result (`FoldStep` in `Runtime.lean`). If there is a branch of the first kind, the fold becomes `natFoldStop` or `listFoldStop`. This goes down from the front, keeps the functions in a list, stops at the first step that has its value, and then applies the functions to it, the last one first.
+
+A fold where only the last step has no recursive result (`match t with | nil => ... | cons ...` on the rest of the list) keeps its loop, since stopping there saves nothing. So does a step that needs the recursive result to choose its branch.
+
+**Costs.** Neither `natFoldStop` nor `listFoldStop` uses more stack than the loop, because the functions wait in a list. A search keeps no function, so it needs no memory for its steps. Over numbers the list also has a limit. When a million functions wait, `natFoldStop` goes on without keeping them. It then goes up again from where it stopped and computes each of these steps a second time. A fold over a list holds one function for each item that it passes, which is less than the loop holds for it.
+
+| 300 million steps down to 0 | Loop | Keeping every function | Now |
+| --- | --- | --- | --- |
+| a search | 1.1 s, 9 MB | 4.2 s, 7.1 GB | 0.2 s, 9 MB |
+| counting the steps | 1.7 s, 9 MB | not run (712 MB for 30 million) | 0.9 s, 32 MB |
+
+**What is proved.** `natFoldStopHost_eq`, `listFoldStopHost_eq` and `listFoldFunHost_eq` say that the new runtime functions compute what `natFoldHost` and `listFoldHost` do, `IRExpr.eval_early` that the two forms of a step agree for every recursive result, `IRExpr.eval_sink` that a value may move, and `IRExpr.eval_optDemand` that the pass keeps the value of every expression (`[propext, Quot.sound]`). So the extraction theorems keep their statements.
+
+**What others do.**
+
+- [Lean](../bibliography.md#lean-4-structural-recursion) compiles a structural recursion from what the user wrote, with a direct recursive call at each place where there was one, and not from the recursor that its kernel checks. Rocq, Agda and Idris 2 also compile functions with recursive calls in them, so they never see this problem for a function that was written that way. Feijoa's core has only the recursor, and the extractor starts from core because the theorems are about core.
+- [Berger, Lawrence, Nordvall Forsberg and Seisenberger](../bibliography.md#berger-lawrence-nordvall-forsberg-and-seisenberger-2015) met it in Minlog, whose programs also use recursion operators and are evaluated eagerly: its general recursion computes the recursive call "regardless of whether it is going to be used or not". They translate to Haskell, where laziness avoids it, and report large gains in some cases.
+- GHC moves a `let` into the one branch that uses it, which [Peyton Jones, Partain and Santos](../bibliography.md#peyton-jones-partain-and-santos-1996) call floating inwards. As here, it never moves one into a function, because each call would compute the value again.
+
+**Alternatives.**
+
+- *Pass the recursive result as a delayed computation, as Haskell does.* A step that uses it twice would compute it twice, or the runtime would need a memory cell that CoreIR's evaluator does not have. The calls would also be nested on the stack.
+- *Turn each such fold into a function of a dummy argument, which calls itself where a branch needs the result.* A [trial](https://github.com/d2b4/danblick/pull/129) did this for the same defect, and the part of the pass that moves `let`s comes from it. Its folds have no list of waiting functions but nest on the stack: compiled programs overflowed between 10 and 30 million steps, and `extract --run` between one and three million. On its test programs ours is as fast, takes half the memory where it counts down, and does not overflow.
+- *Emit a recursive Lean function for each fold.* That is what a programmer would write. It needs stack in proportion to the length of the list wherever the call is not the last thing, and `IRExpr.eval` would no longer be the function that runs.
+- *Ask authors to delay the recursion themselves.* They would have to know how the extractor runs a fold, and the usual merge would stay exponential without a warning.
+
+**What it does not do.** A step that computes something large from the recursive result before it chooses a branch keeps its loop when two branches or more use that value. So does one where the branch that needs no recursive result is inside a pair.
+
+**What would change this:** a step that is slow to compute and waits more than a million times, so that computing it twice shows, or a program that people want whose step has one of the shapes in the last paragraph.
+
+#### Reading and printing long numbers (#586)
+
+**The problem.** A program reads its arguments and prints its result in decimal. One digit at a time, each digit multiplies or divides the whole number, so the time grows with the square of the number of digits. A number of 211,275 digits took 15 s to read and print.
+
+**The design.** `encodeNatChars` and `decodeNatPrefix` in `Runtime.lean` work on blocks of 16 digits, which fit a machine word. To print a longer number, `encodeSplit` divides by a power of ten near its middle and prints the two halves, the lower one with zeros in front. To read one, `digitsValueFast` joins neighbouring blocks until one number is left. The same number now takes 0.06 s. Short numbers take the same path as before: a list of a million numbers below a million takes 0.67 s, where it took 0.63 s.
+
+**What is proved.** `encodeNatChars_eq` and `decodeNatBlocks_eq` (`Codec.lean`, `[propext, Quot.sound]`) say that both directions agree with one digit at a time. The round-trip theorems below keep their statements.
+
+**What others do.** These are Algorithms 1.25 and 1.26 of [Brent and Zimmermann](../bibliography.md#brent-and-zimmermann-2010), the usual way to convert between bases in time close to that of a multiplication. Lean's own `Nat.repr` still divides by ten once for each digit of a large number, so calling it would not have helped.
+
+**Alternatives.** Larger blocks alone would divide the time by about 16 and leave it quadratic. Calling GMP's own conversion would need C code that no theorem covers.
 
 ### Stage 3: Dual-mode Lean emission & exact trust boundary (`Feijoa/Extract/EmitLean.lean`)
 
