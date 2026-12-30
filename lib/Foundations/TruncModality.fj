@@ -1,0 +1,100 @@
+-- Origin: written for Feijoa in milestone M12.9. The truncation levels with infinity added, which
+-- stand in for Coq-HoTT's modalities (`Modalities.Modality`) in Quince's `Hierarchy/Projective.v`.
+-- Quince quantifies over a modality `O` there to cover every truncation level, infinity included:
+-- its two uses are `purely`, for which every type is modal, and `Tr n`, for which the modal types
+-- are those of level `n`. `TruncModality` has these cases and no others. `In O A` says that `A` is
+-- modal; its closure under paths, sigma types and dependent functions is all that the port needs,
+-- so Coq-HoTT's reflector is not here.
+
+module Foundations.TruncModality
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Option
+import Foundations.TruncLevels
+
+-- 1. Truncation levels pass to paths, sigma types and dependent functions
+
+def isContrPaths.{u} {A : U u} (c : isContr.{u} A) (x y : A) : isContr.{u} (x = y) :=
+  (isPropOfIsContr c x y, isSetOfIsProp (isPropOfIsContr c) x y (isPropOfIsContr c x y))
+
+def istrunc_succ.{u} (n : trunc_index) : Pi (A : U u) -> IsTrunc.{u} n A -> IsTrunc.{u} (trunc_S n) A :=
+  match n return (m. Pi (A : U u) -> IsTrunc.{u} m A -> IsTrunc.{u} (trunc_S m) A) with
+  | zero => fun A c => isContrPaths.{u} c
+  | succ k => fun A h x y => istrunc_succ.{u} k (x = y) (h x y)
+  end
+
+def istrunc_paths.{u} (n : trunc_index) (A : U u) (h : IsTrunc.{u} n A) (x y : A) : IsTrunc.{u} n (x = y) :=
+  istrunc_succ.{u} n A h x y
+
+def istrunc_forall.{u, v} (n : trunc_index) :
+    Pi (A : U u) (P : A -> U v) -> (Pi (x : A) -> IsTrunc.{v} n (P x)) ->
+      IsTrunc.{max u v} n (Pi (x : A) -> P x) :=
+  match n return (m. Pi (A : U u) (P : A -> U v) -> (Pi (x : A) -> IsTrunc.{v} m (P x)) ->
+      IsTrunc.{max u v} m (Pi (x : A) -> P x)) with
+  | zero => fun A P h => (fun (x : A) => fst (h x), fun f => <i> fun (x : A) => (snd (h x) (f x)) @ i)
+  | succ k => fun A P h f g =>
+      istrunc_retract.{max u v, max u v} k (f = g) (Pi (x : A) -> f x = g x)
+        (fun (q : Pi (x : A) -> f x = g x) => <i> fun (x : A) => (q x) @ i,
+         (fun (e : f = g) => fun (x : A) => <i> (e @ i) x, fun e => <j> e))
+        (istrunc_forall.{u, v} k A (fun (x : A) => f x = g x) (fun (x : A) => h x (f x) (g x)))
+  end
+
+-- A path over `p` between points of types of level `succ n` has level `n`.
+def istrunc_pathover.{u, v} (n : trunc_index) {A : U u} (P : A -> U v)
+    (h : Pi (x : A) -> IsTrunc.{v} (trunc_S n) (P x)) {x y : A} (p : x = y) (a : P x) (b : P y) :
+    IsTrunc.{v} n (PathP (i. P (p @ i)) a b) :=
+  (coe (m. Pi (c : P (p @ m)) -> IsTrunc.{v} n (PathP (i. P (((conn0 p) @ m) @ i)) a c)) 0 1
+    (fun (c : P x) => h x a c)) b
+
+def istrunc_sigma.{u, v} (n : trunc_index) :
+    Pi (A : U u) (P : A -> U v) -> IsTrunc.{u} n A -> (Pi (x : A) -> IsTrunc.{v} n (P x)) ->
+      IsTrunc.{max u v} n (Sigma (x : A) * P x) :=
+  match n return (m. Pi (A : U u) (P : A -> U v) -> IsTrunc.{u} m A -> (Pi (x : A) -> IsTrunc.{v} m (P x)) ->
+      IsTrunc.{max u v} m (Sigma (x : A) * P x)) with
+  | zero => fun A P hA hP => isContrSigma.{u, v} hA hP
+  | succ k => fun A P hA hP s t =>
+      istrunc_retract.{max u v, max u v} k (s = t)
+        (Sigma (e : fst s = fst t) * PathP (i. P (e @ i)) (snd s) (snd t))
+        (fun (r : Sigma (e : fst s = fst t) * PathP (i. P (e @ i)) (snd s) (snd t)) =>
+           <i> ((fst r) @ i, (snd r) @ i),
+         (fun (e : s = t) => (<i> fst (e @ i), <i> snd (e @ i)), fun e => <j> e))
+        (istrunc_sigma.{u, v} k (fst s = fst t) (fun (e : fst s = fst t) => PathP (i. P (e @ i)) (snd s) (snd t))
+          (hA (fst s) (fst t)) (fun (e : fst s = fst t) => istrunc_pathover.{u, v} k P hP e (snd s) (snd t)))
+  end
+
+-- 2. The identity and the truncations as modalities
+
+def TruncModality : U 0 := Option.{0} trunc_index
+
+-- Every type is modal.
+def purely : TruncModality := none
+
+-- The modal types are those of level `n`.
+def Tr (n : trunc_index) : TruncModality := some n
+
+def In.{u} (O : TruncModality) (A : U u) : U u :=
+  match O return (o. U u) with
+  | inl n => IsTrunc.{u} n A
+  | inr a => Unit
+  end
+
+def in_paths.{u} (O : TruncModality) (A : U u) : In.{u} O A -> Pi (x y : A) -> In.{u} O (x = y) :=
+  match O return (o. In.{u} o A -> Pi (x y : A) -> In.{u} o (x = y)) with
+  | inl n => fun h x y => istrunc_paths.{u} n A h x y
+  | inr a => fun h x y => tt
+  end
+
+def in_sigma.{u, v} (O : TruncModality) (A : U u) (P : A -> U v) :
+    In.{u} O A -> (Pi (x : A) -> In.{v} O (P x)) -> In.{max u v} O (Sigma (x : A) * P x) :=
+  match O return (o. In.{u} o A -> (Pi (x : A) -> In.{v} o (P x)) -> In.{max u v} o (Sigma (x : A) * P x)) with
+  | inl n => fun hA hP => istrunc_sigma.{u, v} n A P hA hP
+  | inr a => fun hA hP => tt
+  end
+
+def in_forall.{u, v} (O : TruncModality) (A : U u) (P : A -> U v) :
+    (Pi (x : A) -> In.{v} O (P x)) -> In.{max u v} O (Pi (x : A) -> P x) :=
+  match O return (o. (Pi (x : A) -> In.{v} o (P x)) -> In.{max u v} o (Pi (x : A) -> P x)) with
+  | inl n => fun hP => istrunc_forall.{u, v} n A P hP
+  | inr a => fun hP => tt
+  end
