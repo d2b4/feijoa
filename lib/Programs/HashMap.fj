@@ -1,13 +1,13 @@
 -- Origin: written for Feijoa. A fast finite map, as a tree over the digits of a hash of the key.
 --
 -- `hash_map E H` writes the hash `H k` in base 16 and keeps the entry for `k` in the place that its
--- five lowest digits name, so there are 1,048,576 places. Each inner node is a list of at most 16
--- subtrees and each place a list of entries. A look-up goes down five levels and passes at most 15
--- subtrees in each. `H` can be any function: a poor one puts many keys in one place, which costs time
--- and never gives a wrong answer.
+-- five lowest digits name, so there are 1,048,576 places. With many more entries than that it gets
+-- slower. Each inner node is a list of at most 16 subtrees and each place a list of entries. A look-up
+-- goes down five levels and passes at most 15 subtrees in each. `H` can be any function: a poor one
+-- puts many keys in one place, which costs time and never gives a wrong answer.
 --
--- Lean's `PersistentHashMap` has the same shape: a tree over the digits of a hash, of limited depth,
--- with a list of entries where hashes agree. Its nodes are arrays of 32. The nodes here are lists,
+-- Such a tree is known as a hash trie or a hash array mapped trie. Lean's `PersistentHashMap` is one of
+-- limited depth, with arrays of 32 as nodes and arrays of entries where hashes agree. Here both are lists,
 -- because an extracted program has no arrays, and the depth is fixed, because the type is
 -- `List (List ... (List (K * V)))` and Feijoa has no type of trees of any depth that a program can use.
 
