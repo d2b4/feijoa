@@ -8,6 +8,7 @@ namespace Feijoa.Surface.Tests
 open Feijoa.Frontend
 open Feijoa.Frontend.Surface
 open Feijoa.CLI
+open Feijoa.CoreText (core)
 
 -- 46. Binder-hygiene red team (2026-11-26 full-repository review, defects `D4`/`D5`).
 --     Every pair below is kernel-valid core that computes or states something different from the
@@ -197,8 +198,8 @@ private def hygLetOkCore : CoreModule := mustParseCore
   | .error _ => false
 
 -- Phase 11.2: non-dependent `let` under a shadowing binder lowers to an annotated beta-redex
--- (accepted, computes outer `a`, rejects captured inner `a`), while dependent `let` still refuses
--- with `NAME_CAPTURE`.
+-- (accepted, computes outer `a`, rejects captured inner `a`). For a dependent `let` core has the outer
+-- `a` under the inner one, which numbers tell apart (ADR-31).
 #guard match hygFile "HygE4"
     "module HygE4\n\
      def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y\n\
@@ -216,13 +217,13 @@ private def hygLetOkCore : CoreModule := mustParseCore
 #guard match hygFile "HygE4Dep"
     "module HygE4Dep\n\
      def f (a : Bool) : Bool -> Path Bool a a := let y := a in fun (a : Bool) => <i> y\n" with
-  | .error (.elabErr (.nameCapture _ _ _ n)) => n == "a".toList
+  | .ok _ => true
   | _ => false
 
 #guard match hygFile "HygE5"
     "module HygE5\n\
      def g (p : Path Nat zero zero) : Path Nat zero zero := <i> let y := p @ i in ((<i> y) @ i)\n" with
-  | .error (.elabErr (.nameCapture _ _ _ n)) => n == "i".toList
+  | .ok _ => true
   | _ => false
 
 #guard match hygFile "HygE6"
@@ -236,8 +237,8 @@ private def hygLetOkCore : CoreModule := mustParseCore
 --      A flat `blocked` list erased `x` on the inner `let x := zero`, unblocking `y := x` whose
 --      outer `x := a` had already been captured by `fun (a : Nat)`. Scoped `LetSlot` keeps the
 --      outer `x` blocked in place; in Phase 11.2, the non-dependent surface term lowers to a
---      capture-avoiding beta-redex computing outer `a` while a dependent version still fails with
---      `NAME_CAPTURE`.
+--      capture-avoiding beta-redex computing outer `a`. The dependent version is accepted since core
+--      has numbers (ADR-31).
 private def hygTransZetaSurface : SurfaceModule := mustParseSurface
   "module HygTransZeta\n\
    def f (a : Nat) : Nat :=\n\
@@ -267,7 +268,7 @@ private def hygTransZetaCore : CoreModule := mustParseCore
     "module HygTransZetaDepE\n\
      def f (a : Nat) : Path Nat a a :=\n\
        let x := a in let y := x in (fun (a : Nat) => let x := zero in <i> y) zero\n" with
-  | .error (.elabErr (.nameCapture _ _ _ n)) => n == "a".toList
+  | .ok _ => true
   | _ => false
 
 -- 46j. Pattern binder shadowing a non-scrutinee parameter in recursive `match` (Issue #16, Bug B).
@@ -840,10 +841,10 @@ private def shDeepSurface (k : Nat) : SurfaceModule :=
        body := some (shNestSurface k (.leaf .zero)) }] }
 private def shDeepCore (k : Nat) (bottom : CoreExpr) : CoreModule :=
   { name := mkMod "Deep258", imports := [], decls :=
-    [{ span := ⟨1, 1⟩, kind := .defDecl, name := mkName "w", ty := .pi (mkName "x") .nat .nat,
-       body := some (.lam (mkName "x") .nat (.var (mkName "x") [])) },
-     { span := ⟨2, 1⟩, kind := .defDecl, name := mkName "t", ty := .nat,
-       body := some (shNestCore k bottom) }] }
+    [{ span := ⟨1, 1⟩, kind := .defDecl, name := mkName "w", ty := core (.pi (mkName "x") .nat .nat),
+       body := some (core (.lam (mkName "x") .nat (.var (mkName "x") []))) },
+     { span := ⟨2, 1⟩, kind := .defDecl, name := mkName "t", ty := core .nat,
+       body := some (core (shNestCore k bottom)) }] }
 #guard match checkSurfaceModMatches 128 [] (shDeepSurface 40) (shDeepCore 40 (.succ .zero)) with
   | .error (.bodyMismatch _ d _) => d == mkName "t"
   | _ => false
@@ -1131,8 +1132,8 @@ private def coreTamperedLitMod : CoreModule :=
       [{ span := ⟨1, 1⟩
          kind := .theoremDecl
          name := mkName "t"
-         ty := .pathP (mkName "_") .nat (.succ (.natLit 2)) (.succ (.natLit 2))
-         body := some (.plam (mkName "i") (.natLit 3)) }] }
+         ty := core (.pathP (mkName "_") .nat (.succ (.natLit 2)) (.succ (.natLit 2)))
+         body := some (core (.plam (mkName "i") (.natLit 3))) }] }
 
 example :
     checkSurfaceModMatches 64 [] surfaceLitMod coreTamperedLitMod =
@@ -1307,12 +1308,13 @@ private def scrutRep : String :=
    theorem tg : g 3 = 3 := <i> 3\n\
    theorem ts : s (cons 7 (cons 8 nil)) = 2 := <i> 2\n"
 
--- In a recursive branch, an inner binder named like a pattern binder would capture the
--- constructor form: refused.
+-- In a recursive branch, an inner binder named like a pattern binder does not capture the constructor
+-- form.
 #guard match scrutFile "ScrutCapture"
     "def c (n : Nat) : Nat :=\n\
-       match n with | zero => 0 | succ k => add ((fun (k : Nat) => n) 7) (c k) end\n" with
-  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+       match n with | zero => 0 | succ k => add ((fun (k : Nat) => n) 7) (c k) end\n\
+     theorem tc : c 2 = 3 := <i> 3\n" with
+  | .ok _ => true
   | _ => false
 
 -- PR #40 review. A non-recursive `match` keeps reading the scrutinee as the argument, as on `main`:
@@ -1630,7 +1632,7 @@ private def d15AccRenameCore : CoreModule := mustParseCore
 #guard coreChecksOk d15AccGoodCore && coreChecksOk d15AccDropUpdCore && coreChecksOk d15AccRenameCore
 #guard hygVerdict d15AccSurface d15AccGoodCore == 0
 #guard hygVerdict d15AccSurface d15AccDropUpdCore == 1
-#guard onlyBinderNamesDiffer d15AccSurface d15AccRenameCore
+#guard matchVerdict [d15AccSurface] [d15AccRenameCore] == 0
 
 private def d15SwapSurface : SurfaceModule := mustParseSurface
   "module D15Swap\n\
@@ -1652,6 +1654,6 @@ private def d15MotClashBadCore : CoreModule := mustParseCore
    def f : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
      fun (n : Nat) => natRec (m. Pi (m : Nat) -> Nat) (fun (m : Nat) => m) (k ih. fun (m : Nat) => ih (succ m)) n\n"
 #guard coreChecksOk d15MotClashBadCore
-#guard onlyBinderNamesDiffer d15MotClashSurface d15MotClashBadCore
+#guard matchVerdict [d15MotClashSurface] [d15MotClashBadCore] == 0
 
 end Feijoa.Surface.Tests

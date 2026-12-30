@@ -43,36 +43,6 @@ def ObjectsWritten (objects : List ElabMemo) : Prop :=
     ReadFrom files interfaces ∧ CoreWritten files sources c ∧ cs ∈ sources ∧
     elabOfObject interfaces c cs = some e
 
-private theorem encodeInterface_globals {i : Interface} {b : ByteArray} (h : encodeInterface i = some b) :
-    ∃ i', decodeInterface b = .ok i' ∧ i'.globals = i.globals := by
-  obtain ⟨b', _, h⟩ := Option.bind_eq_some_iff.mp h
-  split at h
-  · rename_i i' hi'
-    split at h
-    · rename_i hsame
-      cases h
-      refine ⟨i', hi', ?_⟩
-      simp only [Interface.same, Bool.and_eq_true] at hsame
-      have hzip : ∀ {as bs : List GlobalInfo}, (as.length == bs.length) = true →
-          ((as.zip bs).all fun (x, y) => sameGlobal x y) = true → as = bs := by
-        intro as
-        induction as with
-        | nil =>
-            intro bs hl _
-            cases bs with
-            | nil => rfl
-            | cons => cases hl
-        | cons a as ih =>
-            intro bs hl hall
-            cases bs with
-            | nil => cases hl
-            | cons b bs =>
-                simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hall
-                rw [sameGlobal_eq hall.1, ih hl hall.2]
-      exact hzip hsame.1.2 hsame.2
-    · cases h
-  · cases h
-
 /-- What a run of `feijoa elaborate` that wrote these two files consists of. -/
 private theorem objectFiles_ok {fuel : Nat} {given : List (Interface × ByteArray)} {cs : List Char}
     {same : Option Interface} {program ib cb : ByteArray}
@@ -175,12 +145,12 @@ theorem elabOfObject_faithful {files : List ByteArray} {sources : List (List Cha
   cases used_eq hcol hgiven hread (importsAmong_find hused) himports hused'
   obtain ⟨b, hb, hdec, hdig⟩ := fileOf_spec hread hown
   cases hcol ib hib b hb hdig
-  obtain ⟨i', hi', hglobals'⟩ := encodeInterface_globals hinterface
-  cases hdec.symm.trans hi'
+  obtain ⟨_, _, hinterface⟩ := Option.bind_eq_some_iff.mp hinterface
+  cases hdec.symm.trans (readsBack_ok hinterface)
   obtain ⟨⟨core, globals'⟩, hmod, hblock⟩ := except_bind_ok hblock
   cases hblock
   show (elabSurfaceModule _ _ _).map _ = _
-  rw [hmod, hglobals', hglobals]
+  rw [hmod, hglobals]
   rfl
 
 /-- **Files that `feijoa elaborate` wrote change no answer.** -/
@@ -196,4 +166,3 @@ theorem ObjectsWritten.nil : ObjectsWritten [] :=
   ⟨[], [], (fun _ h => nomatch h), (fun _ h => nomatch h), (fun _ h => nomatch h)⟩
 
 end Feijoa.LSP
-

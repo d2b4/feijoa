@@ -10,8 +10,8 @@ property directly instead of the rules:
     Renaming a bound variable consistently never changes the verdict.
 
 Each template carries a witness theorem that pins the *as-written* meaning, plus a twin with a
-false witness. For every candidate name the true twin must be accepted (or refused with the
-explicit `NAME_CAPTURE` diagnostic), and the false twin must never be accepted.
+false witness. For every candidate name the true twin must be accepted, or refused with
+`NAME_CAPTURE` where the template says so. The false twin must never be accepted.
 
 Usage: alpha_invariance.py <path-to-feijoa-binary> [--filter <label-substring>]
 """
@@ -189,16 +189,15 @@ TEMPLATES = [
      "def f (a : Nat) : Nat :=\n  let x := a in let y := x in (fun (X : Nat) => let x := zero in fst (y, x)) zero\n",
      f"theorem w : f ({TWO}) = {TWO} := <i> {TWO}\n",
      "theorem w : f (succ (succ zero)) = zero := <i> zero\n",
-     SHADOWING + GENERATED,
-     {"a"}),
+     SHADOWING + GENERATED),
     ("let-inside-rec-nat",
      "def f (X : Nat) (n : Nat) : Nat :=\n  match n with\n  | zero => X\n  | succ k => let ih := f X k in succ ih\n  end\n",
      f"theorem w : f (succ zero) (succ zero) = {TWO} := <i> {TWO}\n",
      "theorem w : f (succ zero) (succ zero) = succ zero := <i> succ zero\n"),
     # Issue #38: in a recursive branch the scrutinee is the branch's constructor form (`n` is
     # `succ X`, `xs` is `cons h X`). Renaming the pattern binder must not change that, and an inner
-    # binder named like it (`fun (X : Nat) => n` under `succ k`, with X = k) must be refused
-    # (NAME_CAPTURE) rather than capture the `k` in `succ k`.
+    # binder named like it (`fun (X : Nat) => n` under `succ k`, with X = k) must not capture the
+    # `k` in `succ k`.
     ("nat-match-rec-scrutinee",
      ADD_SRC + "def f (n : Nat) : Nat :=\n  match n with\n  | zero => n\n  | succ X => add n (f X)\n  end\n",
      "theorem w : f 2 = 3 := <i> 3\n",
@@ -208,8 +207,7 @@ TEMPLATES = [
      "  | succ k => add ((fun (X : Nat) => n) zero) (f k)\n  end\n",
      "theorem w : f 2 = 3 := <i> 3\n",
      "theorem w : f 2 = 2 := <i> 2\n",
-     NAMES + ["k"],
-     {"k"}),
+     NAMES + ["k"]),
     ("list-match-rec-scrutinee",
      ADD_SRC + "def len (ys : List Nat) : Nat :=\n  match ys with\n  | nil => zero\n  | cons a b => succ (len b)\n  end\n\n"
      "def f (xs : List Nat) : Nat :=\n  match xs with\n  | nil => len xs\n  | cons h X => add (len xs) (f X)\n  end\n",
@@ -281,14 +279,12 @@ TEMPLATES = [
      "    sc\n",
      f"theorem w : f ({TWO}) (quotIn zero) = quotIn ({TWO}) := <i> quotIn ({TWO})\n",
      "theorem w : f (succ (succ zero)) (quotIn zero) = quotIn zero := <i> quotIn zero\n",
-     NAMES,
-     {"r"}),
+     NAMES),
     ("shadow-let-under-quot",
      "def Q (a : Nat) : U 0 := let y := a in Quot Nat (b X. Path Nat b y)\n",
      "theorem w (a : Nat) : Path (Q a) (quotIn a) (quotIn zero) := <i> quotEq a zero (<j> a) i\n",
      "theorem w (a : Nat) : Path (Q a) (quotIn zero) (quotIn a) := <i> quotEq zero a (<j> a) i\n",
-     SHADOWING + GENERATED,
-     {"a"}),
+     SHADOWING + GENERATED),
     ("shadow-let-under-quot-rec",
      "def Q : U 0 := Quot Nat (u v. Empty)\n"
      "def f (a : Nat) (q : Q) : Q :=\n"
@@ -299,15 +295,13 @@ TEMPLATES = [
      "    q\n",
      f"theorem w : f ({TWO}) (quotIn zero) = quotIn ({TWO}) := <i> quotIn ({TWO})\n",
      "theorem w : f (succ (succ zero)) (quotIn zero) = quotIn zero := <i> quotIn zero\n",
-     SHADOWING + GENERATED,
-     {"a"}),
+     SHADOWING + GENERATED),
     ("shadow-let-under-coe-quot",
      "def f (a : Nat) (q : Quot Nat (b c. Path Nat b a)) : Quot Nat (b c. Path Nat b a) :=\n"
      "  let y := a in coeQuot (i. Nat, (b X. Path Nat b y)) 0 0 q\n",
      f"theorem w : f ({TWO}) (quotIn ({TWO})) = quotIn ({TWO}) := <i> quotIn ({TWO})\n",
      f"theorem w : f ({TWO}) (quotIn ({TWO})) = quotIn zero := <i> quotIn zero\n",
-     SHADOWING + GENERATED,
-     {"a"}),
+     SHADOWING + GENERATED),
     # M10.3 (Named Structures): `self` binder freshness, local shadowing of `S_field`,
     # inner binder in dependent structure field type, and zeta-`let` under `.field`.
     ("struct-param-named-self",
@@ -395,8 +389,7 @@ TEMPLATES = [
      "  let y := a in pushoutRec (_. Nat) (X. y) (b. y) (c i. y) sc\n",
      f"theorem w : f ({TWO}) (inlP zero) = ({TWO}) := <i> ({TWO})\n",
      f"theorem w : f ({TWO}) (inlP zero) = zero := <i> zero\n",
-     SHADOWING + GENERATED,
-     {"a"}),
+     SHADOWING + GENERATED),
     ("shadow-let-under-pushout-rec-glue",
      "def c0 : Bool -> Nat := fun _ => zero\n"
      "def P : U 0 := Pushout Nat Nat Bool c0 c0\n"
@@ -404,8 +397,7 @@ TEMPLATES = [
      "  let y := a in pushoutRec (_. Nat) (a0. y) (b0. y) (X j. y) sc\n",
      f"theorem w : f ({TWO}) (inlP zero) = ({TWO}) := <i> ({TWO})\n",
      f"theorem w : f ({TWO}) (inlP zero) = zero := <i> zero\n",
-     SHADOWING + GENERATED,
-     {"a"}),
+     SHADOWING + GENERATED),
     ("shadow-let-under-coe-pushout",
      "def P : U 0 := Pushout Nat Nat Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)\n"
      "def f (p : Path (U 0) Nat Nat) (sc : P) :\n"
@@ -416,8 +408,7 @@ TEMPLATES = [
      "      (coePushout (j. El (p @ j), El (p @ j), Empty, fun e => emptyRec _ e, fun e => emptyRec _ e) 0 i sc)\n",
      "theorem w : Path (Path P (inlP zero) (inlP zero)) (f (<i> Nat) (inlP zero)) (<i> inlP zero) := <j> <i> inlP zero\n",
      f"theorem w : Path (Path P (inlP zero) (inlP zero)) (f (<i> Nat) (inlP zero)) (<i> inlP ({TWO})) := <j> <i> inlP zero\n",
-     ["i", "j", "k", "_d0", "_m0", "plainName"],
-     {"i"}),
+     ["i", "j", "k", "_d0", "_m0", "plainName"]),
 
     # Phase 11.4: selective import disambiguation with local shadowing (`varQual` + `let` beta)
     ("p114_selective_import_shadow",

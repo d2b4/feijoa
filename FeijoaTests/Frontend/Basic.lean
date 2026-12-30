@@ -88,16 +88,16 @@ private def qualOkFiles : ModName → Option (List Char) := fun m =>
      | .ok r => r.decls.length
      | .error _ => 0) = 3
 
-private def natDef (x : String) (body : CoreExpr) : CoreDecl :=
-  { span := ⟨2, 1⟩, kind := .defDecl, name := x.toList, ty := .nat, body := some body }
+private def natDef (x : String) (body : Surface.ETm) : CoreDecl :=
+  { span := ⟨2, 1⟩, kind := .defDecl, name := x.toList, ty := .leaf .nat, body := some body }
 
 -- Kernel-checked witness (#54): `checkCoreModules` accepts the same three-module import graph.
 example :
     (match checkCoreModules
-        [{ name := modName ["A"], imports := [], decls := [natDef "foo" .zero] },
-         { name := modName ["B"], imports := [], decls := [natDef "foo" (.succ .zero)] },
+        [{ name := modName ["A"], imports := [], decls := [natDef "foo" (.leaf .zero)] },
+         { name := modName ["B"], imports := [], decls := [natDef "foo" (.unOp .succ (.leaf .zero))] },
          { name := modName ["C"], imports := [(⟨1, 1⟩, modName ["A"]), (⟨1, 1⟩, modName ["B"])],
-           decls := [natDef "ok" (.qvar (modName ["A"]) "foo".toList)] }] 64 with
+           decls := [natDef "ok" (.leaf (.gvar (some (modName ["A"])) "foo".toList []))] }] 64 with
      | .ok r => r.decls.length
      | .error _ => 0) = 3 := by
   decide

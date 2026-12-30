@@ -24,7 +24,7 @@ The core language ([`language.md`](language.md)) is the fully explicit form that
 The surface language ([`surface-grammar.md`](surface-grammar.md), [`elaborator.md`](elaborator.md)) is a superset of the core language's syntax (modulo reserved keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `instance`, `end`).
 
 - Prefer **contextual keywords** (e.g., `Path`, `qualified`, `as`, `hiding`) for new clauses so existing identifiers remain valid.
-- Every file accepted by batch `feijoa check` produces an equivalent verified core signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`.
+- Every file accepted by batch `feijoa check` produces an equivalent verified core signature validated by `Validate/`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`.
 
 ---
 

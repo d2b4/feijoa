@@ -324,9 +324,9 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
   | .conflictingImportAlias sp alias =>
       { severity := .error, stage := .imports, code := "CONFLICTING_IMPORT_ALIAS", span := some sp,
         message := s!"import alias '{modNameToString alias}' already names another module" }
-  | .unknownDimVar sp name =>
-      { severity := .error, stage := .resolve, code := "UNKNOWN_DIM_VAR", span := some sp,
-        message := s!"unknown dimension variable '{nameToString name}'" }
+  | .unboundVar sp =>
+      { severity := .error, stage := .resolve, code := "UNBOUND_VAR", span := some sp,
+        message := "core has a variable that no binder around it binds" }
   | .duplicateLevelParam sp name =>
       { severity := .error, stage := .resolve, code := "DUPLICATE_LEVEL_PARAM", span := some sp,
         message := s!"duplicate universe level parameter '{nameToString name}'" }

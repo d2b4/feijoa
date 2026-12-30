@@ -20,72 +20,7 @@ open Feijoa.CLI
 test. Fields of one type differ from each other, so that two that were swapped would show. -/
 
 private def nm (i : Nat) : Name := ['x', Char.ofNat (0x3b1 + i)]
-private def ex (i : Nat) : CoreExpr := .natLit i
 private def tm (i : Nat) : ETm := .lvar i
-
-private def everyExpr : List CoreExpr := [
-  .empty, .unit, .bool, .nat, .sum (ex 1) (ex 2), .pi (nm 1) (ex 2) (ex 3),
-  .sigma (nm 1) (ex 2) (ex 3), .pathP (nm 1) (ex 2) (ex 3) (ex 4),
-  .var (nm 1) [.nat 2, .succ (.var (nm 2))],
-  .qvar [nm 1, nm 0] (nm 2) [.nat 3, .succ (.var (nm 3))], .emptyRec (nm 1) (ex 2) (ex 3), .tt,
-  .true, .false, .boolRec (nm 1) (ex 2) (ex 3) (ex 4) (ex 5), .zero, .succ (ex 1), .natLit 201,
-  .natRec (nm 1) (ex 2) (ex 3) (nm 4) (nm 5) (ex 6) (ex 7), .inl (ex 1), .inr (ex 1),
-  .sumRec (nm 1) (ex 2) (nm 3) (ex 4) (nm 5) (ex 6) (ex 7), .lam (nm 1) (ex 2) (ex 3),
-  .app (ex 1) (ex 2), .pair (ex 1) (ex 2), .fst (ex 1), .snd (ex 1), .plam (nm 1) (ex 2),
-  .papp (ex 1) (.var (nm 2)), .abort,
-  .split (.eq (.var (nm 1)) .one) (ex 2) (.eq (.var (nm 3)) .one) (ex 4),
-  .com (nm 1) (ex 2) (.var (nm 3)) (.var (nm 4)) (.eq (.var (nm 5)) .one) (nm 6) (ex 7) (ex 8),
-  .fhcom (ex 1) (.var (nm 2)) (.var (nm 3)) (.eq (.var (nm 4)) .one) (nm 5) (ex 6) (ex 7),
-  .coe (nm 1) (ex 2) (.var (nm 3)) (.var (nm 4)) (ex 5),
-  .hcom (ex 1) (.var (nm 2)) (.var (nm 3)) (.eq (.var (nm 4)) .one) (nm 5) (ex 6) (ex 7),
-  .ann (ex 1) (ex 2), .u (.var (nm 1)), .el (ex 1),
-  .glue (.eq (.var (nm 1)) .one) (ex 2) (ex 3) (ex 4), .cEmpty (.var (nm 1)),
-  .cUnit (.var (nm 1)), .cBool (.var (nm 1)), .cNat (.var (nm 1)),
-  .cU (.var (nm 1)) (.var (nm 2)), .cSum (ex 1) (ex 2), .cPi (nm 1) (ex 2) (ex 3),
-  .cSigma (nm 1) (ex 2) (ex 3), .cPathP (nm 1) (ex 2) (ex 3) (ex 4),
-  .cGlue (.eq (.var (nm 1)) .one) (ex 2) (ex 3) (ex 4), .lift (ex 1),
-  .glueTm (.eq (.var (nm 1)) .one) (ex 2) (ex 3) (ex 4) (ex 5) (ex 6),
-  .unglue (.eq (.var (nm 1)) .one) (ex 2) (ex 3) (ex 4), .list (ex 1), .cList (ex 1), .nil,
-  .cons (ex 1) (ex 2), .listRec (nm 1) (ex 2) (ex 3) (nm 4) (nm 5) (nm 6) (ex 7) (ex 8), .s1,
-  .cS1 (.var (nm 1)), .base, .loop (.var (nm 1)),
-  .s1Rec (nm 1) (ex 2) (ex 3) (nm 4) (ex 5) (ex 6), .susp (ex 1), .cSusp (ex 1), .north, .south,
-  .merid (ex 1) (.var (nm 2)), .suspRec (nm 1) (ex 2) (ex 3) (ex 4) (nm 5) (nm 6) (ex 7) (ex 8),
-  .coeSusp (nm 1) (ex 2) (.var (nm 3)) (.var (nm 4)) (ex 5), .trunc (ex 1), .cTrunc (ex 1),
-  .inTrunc (ex 1), .squash (ex 1) (ex 2) (.var (nm 3)),
-  .truncRec (nm 1) (ex 2) (nm 3) (ex 4) (ex 5) (ex 6),
-  .coeTrunc (nm 1) (ex 2) (.var (nm 3)) (.var (nm 4)) (ex 5), .id (ex 1) (ex 2) (ex 3),
-  .cId (ex 1) (ex 2) (ex 3), .idIn (.eq (.var (nm 1)) .one) (ex 2),
-  .idRec (nm 1) (nm 2) (ex 3) (ex 4) (ex 5) (ex 6) (ex 7),
-  .coeId (nm 1) (ex 2) (ex 3) (ex 4) (.var (nm 5)) (.var (nm 6)) (ex 7),
-  .quot (ex 1) (nm 2) (nm 3) (ex 4), .cQuot (ex 1) (nm 2) (nm 3) (ex 4), .quotIn (ex 1),
-  .quotEq (ex 1) (ex 2) (ex 3) (.var (nm 4)),
-  .quotTrunc (ex 1) (ex 2) (ex 3) (ex 4) (.var (nm 5)) (.var (nm 6)),
-  .quotRec (nm 1) (ex 2) (nm 3) (ex 4) (ex 5) (ex 6) (ex 7),
-  .coeQuot (nm 1) (ex 2) (nm 3) (nm 4) (ex 5) (.var (nm 6)) (.var (nm 7)) (ex 8),
-  .pushout (ex 1) (ex 2) (ex 3) (ex 4) (ex 5), .cPushout (ex 1) (ex 2) (ex 3) (ex 4) (ex 5),
-  .inlP (ex 1), .inrP (ex 1), .glueP (ex 1) (ex 2) (ex 3) (.var (nm 4)),
-  .pushoutRec (nm 1) (ex 2) (nm 3) (ex 4) (nm 5) (ex 6) (nm 7) (nm 8) (ex 9) (ex 10),
-  .coePushout (nm 1) (ex 2) (ex 3) (ex 4) (ex 5) (ex 6) (.var (nm 7)) (.var (nm 8)) (ex 9)]
-
-private def moduleOf (types : List CoreExpr) (body : Option CoreExpr := none) : CoreModule :=
-  { name := [nm 0, nm 1], imports := [(⟨3, 400⟩, [nm 2])]
-    decls := types.map fun ty =>
-      { span := ⟨1, 2⟩, kind := .theoremDecl, name := nm 3, levelParams := [nm 4, nm 5]
-        ty, body } }
-
-private def fileOf (m : CoreModule) : CoreFile :=
-  { module := m, source := ⟨#[1, 200]⟩, interface := ⟨#[3]⟩, imports := [([nm 2], ⟨#[4, 5]⟩), ([nm 3], .empty)], program := ⟨#[6]⟩, fuel := 700 }
-
-#guard everyExpr.all fun e => (encodeCore (fileOf <| moduleOf [e] (some e))).isSome
-#guard (encodeCore (fileOf <| moduleOf everyExpr)).isSome
-#guard [SDeclKind.defDecl, .opaqueDecl, .theoremDecl, .axiomDecl].all fun kind =>
-  let d : CoreDecl := { span := ⟨0, 0⟩, kind, name := nm 1, ty := .nat, body := none }
-  (encodeCore (fileOf { moduleOf [] with decls := [d] })).isSome
-#guard ([.eq .zero (.var (nm 1)), .or (.eq .one .zero) (.eq .zero .one),
-    .and (.eq .one .zero) (.eq .zero .one), .all (nm 1) (.eq .one .zero)] : List SCof).all fun φ =>
-  (encodeCore (fileOf <| moduleOf [.cGlue φ (ex 1) (ex 2) (ex 3)])).isSome
-#guard ([.nat 1000000, .lmax (.var (nm 1)) (.succ (.nat 0))] : List SLvl).all fun l =>
-  (encodeCore (fileOf <| moduleOf [.u l])).isSome
 
 private def everyTm : List ETm := [
   .leaf .empty, .leaf .unit, .leaf .bool, .leaf .nat, .leaf .s1, .leaf (.u (.lparam (nm 1))),
@@ -132,6 +67,26 @@ private def everyTm : List ETm := [
   .quotRec (nm 1) (tm 2) (nm 3) (tm 4) (tm 5) (tm 6) (tm 7),
   .pushoutRec (nm 1) (tm 2) (nm 3) (tm 4) (nm 5) (tm 6) (nm 7) (nm 8) (tm 9) (tm 10)]
 
+/-- The levels and cofibrations that `everyTm` leaves out. -/
+private def moreTms : List ETm :=
+  [.leaf (.u (.lmax (.succ .zero) .zero)), .idIn (.or (.eq .one .zero) (.eq .zero .one)) (tm 1),
+   .idIn (.and (.eq .one .zero) (.eq .zero .one)) (tm 1), .idIn (.all (.eq .one .zero)) (tm 1)]
+
+private def moduleOf (types : List ETm) (body : Option ETm := none) : CoreModule :=
+  { name := [nm 0, nm 1], imports := [(⟨3, 400⟩, [nm 2])]
+    decls := types.map fun ty =>
+      { span := ⟨1, 2⟩, kind := .theoremDecl, name := nm 3, levelParams := [nm 4, nm 5]
+        ty, body } }
+
+private def fileOf (m : CoreModule) : CoreFile :=
+  { module := m, source := ⟨#[1, 200]⟩, interface := ⟨#[3]⟩, imports := [([nm 2], ⟨#[4, 5]⟩), ([nm 3], .empty)], program := ⟨#[6]⟩, fuel := 700 }
+
+#guard (everyTm ++ moreTms).all fun e => (encodeCore (fileOf <| moduleOf [e] (some e))).isSome
+#guard (encodeCore (fileOf <| moduleOf everyTm)).isSome
+#guard [SDeclKind.defDecl, .opaqueDecl, .theoremDecl, .axiomDecl].all fun kind =>
+  let d : CoreDecl := { span := ⟨0, 0⟩, kind, name := nm 1, ty := .leaf .nat, body := none }
+  (encodeCore (fileOf { moduleOf [] with decls := [d] })).isSome
+
 private def interfaceOf (types : List ETm) : Interface :=
   { name := [nm 0, nm 1], imports := [[nm 2], [nm 3, nm 4]]
     globals := types.map fun ty =>
@@ -141,20 +96,17 @@ private def interfaceOf (types : List ETm) : Interface :=
           { fieldName := nm 1, parentMod? := some [nm 2], parentName := nm 3 },
           { fieldName := nm 4, parentName := nm 5 }] } } }
 
-#guard everyTm.all fun t => (encodeInterface (interfaceOf [t])).isSome
+#guard (everyTm ++ moreTms).all fun t => (encodeInterface (interfaceOf [t])).isSome
 #guard (encodeInterface (interfaceOf everyTm)).isSome
-#guard ([.or (.eq .one .zero) (.eq .zero .one), .and (.eq .one .zero) (.eq .zero .one),
-    .all (.eq .one .zero)] : List ECof).all fun φ =>
-  (encodeInterface (interfaceOf [.idIn φ (tm 1)])).isSome
-#guard (encodeInterface (interfaceOf [.leaf (.u (.lmax (.succ .zero) .zero))])).isSome
 
 -- A term with an unsolved hole cannot be stored.
 #guard (encodeInterface (interfaceOf [.lam (nm 1) (tm 1) (.emeta 0 [] [])])).isNone
 #guard (encodeInterface (interfaceOf [.leaf (.u (.lmeta 0))])).isNone
+#guard (encodeCore (fileOf <| moduleOf [.lam (nm 1) (tm 1) (.emeta 0 [] [])])).isNone
 
 /-! ## A damaged file is refused -/
 
-private def small : ByteArray := (encodeCore (fileOf <| moduleOf [.pi (nm 1) .nat .nat])).getD .empty
+private def small : ByteArray := (encodeCore (fileOf <| moduleOf [.pi .explicit (nm 1) (.leaf .nat) (.leaf .nat)])).getD .empty
 
 private def refusal (b : ByteArray) : Option ReadErr :=
   match decodeCore b with

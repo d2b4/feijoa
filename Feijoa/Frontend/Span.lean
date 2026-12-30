@@ -58,7 +58,8 @@ inductive FrontErr where
   | sectionNameMismatch (span : Span) (opened : Option Name) (closed : Name)
   /-- `import … as alias` where `alias` already names a different module. -/
   | conflictingImportAlias (span : Span) (alias : ModName)
-  | unknownDimVar (span : Span) (name : Name)
+  /-- A number in core that stands for no binder. The elaborator writes none. -/
+  | unboundVar (span : Span)
   | unknownLevelVar (span : Span) (name : Name)
   | unknownName (span : Span) (name : Name)
   | unknownQualName (span : Span) (mod : ModName) (name : Name)
@@ -98,7 +99,7 @@ def FrontErr.withEofSpan (eof : Span) : FrontErr → FrontErr
   | .unclosedSection sp name => .unclosedSection (fx sp) name
   | .sectionNameMismatch sp opened closed => .sectionNameMismatch (fx sp) opened closed
   | .conflictingImportAlias sp alias => .conflictingImportAlias (fx sp) alias
-  | .unknownDimVar sp name => .unknownDimVar (fx sp) name
+  | .unboundVar sp => .unboundVar (fx sp)
   | .unknownLevelVar sp name => .unknownLevelVar (fx sp) name
   | .unknownName sp name => .unknownName (fx sp) name
   | .unknownQualName sp mod name => .unknownQualName (fx sp) mod name

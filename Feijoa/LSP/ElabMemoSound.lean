@@ -1,6 +1,5 @@
 import Feijoa.LSP.BeqSound
 import Feijoa.LSP.ElabMemo
-import Feijoa.LSP.EntryEq
 
 /-!
 # The Stored Elaborations Give the Same Answer (`Feijoa.LSP.ElabMemoSound`)
@@ -42,13 +41,6 @@ theorem sameSurfaceModule_eq {a b : SurfaceModule} (h : sameSurfaceModule a b = 
   obtain ⟨⟨⟨hn, hi⟩, hs⟩, hd⟩ := h
   rw [eq_of_beq hn, eq_of_beq hi, eq_of_beq hs, sameDecls_eq hd]
 
-theorem sameGlobals_eq : ∀ {as bs : List GlobalInfo}, sameGlobals as bs = true → as = bs
-  | [], [], _ => rfl
-  | [], _ :: _, h | _ :: _, [], h => Bool.noConfusion h
-  | a :: as, b :: bs, h => by
-      simp only [sameGlobals, Bool.and_eq_true] at h
-      rw [sameGlobal_eq h.1, sameGlobals_eq h.2]
-
 /-- What a stored elaboration holds is what elaborating its module gives. -/
 def ElabMemoInv (objects : List ElabMemo) (e : ElabMemo) : Prop :=
   elabModuleWith objects e.fuel e.seen e.surface = .ok (e.core, e.added)
@@ -59,7 +51,7 @@ def ObjectsFaithful (objects : List ElabMemo) : Prop := ∀ e ∈ objects, ElabM
 private theorem holds_eq {e : ElabMemo} {fuel : Nat} {seen : List GlobalInfo} {m : SurfaceModule}
     (h : e.holds fuel seen m = true) : e.fuel = fuel ∧ e.seen = seen ∧ e.surface = m := by
   simp only [ElabMemo.holds, Bool.and_eq_true] at h
-  exact ⟨nat_eq_of_beq h.1.1, sameGlobals_eq h.2, sameSurfaceModule_eq h.1.2⟩
+  exact ⟨Nat.eq_of_beq_eq_true h.1.1, eq_of_beq h.2, sameSurfaceModule_eq h.1.2⟩
 
 /-- Elaborations that the elaborator gives can be used instead of elaborating. -/
 theorem elabModuleWith_faithful {objects : List ElabMemo} (h : ObjectsFaithful objects) (fuel : Nat)
