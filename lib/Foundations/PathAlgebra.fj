@@ -1,0 +1,205 @@
+-- Origin: written for Feijoa in milestone M12.8. The algebra of `Path` that loop spaces need, which
+-- Quince's `SyntheticHomotopy` files take from Coq-HoTT's `Basics.PathGroupoids`: path induction
+-- with its computation rule up to a path, the conjugate of a loop, the Eckmann–Hilton argument, and
+-- paths between functions over a path. `Foundations.Identity` has the same algebra for Swan's `Id`,
+-- whose eliminator computes on `idpath`; here paths are `Path`, since loops of the circle, and the
+-- numbers read off them, are paths of that kind.
+
+module Foundations.PathAlgebra
+
+import Foundations.Prelude
+import Foundations.Equiv
+
+-- ============================================================================
+-- 1. Path induction
+-- ============================================================================
+
+def path_ind.{u, v} {A : U u} {x : A} (P : Pi (y : A) -> x = y -> U v) (d : P x (<i> x))
+    {y : A} (p : x = y) : P y p :=
+  coe (m. P (p @ m) ((conn0.{u} p) @ m)) 0 1 d
+
+-- The computation rule holds up to a path, because a path of `Sigma (y : A) * (x = y)` that
+-- starts and ends at `(x, <i> x)` is constant.
+theorem path_ind_beta.{u, v} {A : U u} {x : A} (P : Pi (y : A) -> x = y -> U v) (d : P x (<i> x)) :
+    @path_ind.{u, v} A x P d x (<i> x) = d :=
+  let S : U u := Sigma (y : A) * (x = y) in
+  let e : S := (x, <i> x) in
+  let c : isContr.{u} S := (e, fun (w : S) => <m> ((snd w) @ m, (conn0.{u} (snd w)) @ m)) in
+  let h : isSet.{u} S := isSetOfIsProp.{u} (isPropOfIsContr.{u} c) in
+  let Q : S -> U v := fun w => P (fst w) (snd w) in
+  let l : Path S e e := <m> (x, (@conn0.{u} A x x (<i> x)) @ m) in
+  let s : Path (Path S e e) l (<_> e) := h e e l (<_> e) in
+  let a : Path (Q e) (coe (m. Q (l @ m)) 0 1 d) (coe (_. Q e) 0 1 d) :=
+    <k> coe (m. Q ((s @ k) @ m)) 0 1 d in
+  let b : Path (Q e) (coe (_. Q e) 0 1 d) d := <i> coe (_. Q e) i 1 d in
+  trans.{v} a b
+
+-- ============================================================================
+-- 2. Conjugation by a path
+-- ============================================================================
+
+-- The loop `q` at `x`, carried along `e` to a loop at `y`.
+def conj.{u} {A : U u} {x y : A} (e : x = y) (q : x = x) : y = y :=
+  trans.{u} (sym.{u} e) (trans.{u} q e)
+
+theorem conj_refl.{u} {A : U u} {x : A} (q : x = x) : conj.{u} (<i> x) q = q :=
+  trans.{u}
+    (ap.{u, u} (fun (s : x = x) => trans.{u} s (trans.{u} q (<i> x))) (@sym_refl.{u} A x))
+    (trans.{u} (trans_refl_l.{u} (trans.{u} q (<i> x))) (trans_refl_r.{u} q))
+
+theorem conj_trans.{u} {A : U u} {x y : A} (e : x = y) (p q : x = x) :
+    conj.{u} e (trans.{u} p q) = trans.{u} (conj.{u} e p) (conj.{u} e q) :=
+  path_ind.{u, u}
+    (fun (z : A) (d : x = z) =>
+      conj.{u} d (trans.{u} p q) = trans.{u} (conj.{u} d p) (conj.{u} d q))
+    (trans.{u} (conj_refl.{u} (trans.{u} p q))
+      (sym.{u} (<i> trans.{u} ((conj_refl.{u} p) @ i) ((conj_refl.{u} q) @ i))))
+    e
+
+theorem conj_sym.{u} {A : U u} {x y : A} (e : x = y) (p : x = x) :
+    conj.{u} e (sym.{u} p) = sym.{u} (conj.{u} e p) :=
+  path_ind.{u, u}
+    (fun (z : A) (d : x = z) => conj.{u} d (sym.{u} p) = sym.{u} (conj.{u} d p))
+    (trans.{u} (conj_refl.{u} (sym.{u} p)) (<i> sym.{u} (sym.{u} (conj_refl.{u} p) @ i)))
+    e
+
+-- Conjugation keeps the constant loop. At a constant path this is `conj_refl`, by `path_ind_beta`.
+def conj_1.{u} {A : U u} {x y : A} (e : x = y) : conj.{u} e (<i> x) = (<i> y) :=
+  path_ind.{u, u} (fun (z : A) (d : x = z) => conj.{u} d (<i> x) = (<i> z))
+    (conj_refl.{u} (<i> x)) e
+
+theorem ap_sym.{u, v} {A : U u} {B : U v} (f : A -> B) {x y : A} (p : x = y) :
+    ap.{u, v} f (sym.{u} p) = sym.{v} (ap.{u, v} f p) :=
+  path_ind.{u, v}
+    (fun (z : A) (d : x = z) => ap.{u, v} f (sym.{u} d) = sym.{v} (ap.{u, v} f d))
+    (trans.{v} (ap.{u, v} (fun (r : x = x) => ap.{u, v} f r) (@sym_refl.{u} A x))
+      (sym.{v} (@sym_refl.{v} B (f x))))
+    p
+
+theorem trans_sym_r.{u} {A : U u} {x y : A} (p : x = y) : trans.{u} p (sym.{u} p) = (<i> x) :=
+  path_ind.{u, u} (fun (z : A) (d : x = z) => trans.{u} d (sym.{u} d) = (<i> x))
+    (trans.{u} (trans_refl_l.{u} (sym.{u} (<i> x))) (@sym_refl.{u} A x))
+    p
+
+theorem conj_sym_conj.{u} {A : U u} {x y : A} (e : x = y) (q : y = y) :
+    conj.{u} e (conj.{u} (sym.{u} e) q) = q :=
+  path_ind.{u, u}
+    (fun (z : A) (d : x = z) => Pi (r : z = z) -> conj.{u} d (conj.{u} (sym.{u} d) r) = r)
+    (fun (r : x = x) =>
+      trans.{u} (conj_refl.{u} (conj.{u} (sym.{u} (<i> x)) r))
+        (trans.{u} (<i> conj.{u} ((@sym_refl.{u} A x) @ i) r) (conj_refl.{u} r)))
+    e q
+
+theorem conj_conj.{u} {A : U u} {x y z : A} (e : x = y) (d : y = z) (q : x = x) :
+    conj.{u} (trans.{u} e d) q = conj.{u} d (conj.{u} e q) :=
+  path_ind.{u, u}
+    (fun (w : A) (k : y = w) => conj.{u} (trans.{u} e k) q = conj.{u} k (conj.{u} e q))
+    (trans.{u} (<i> conj.{u} ((trans_refl_r.{u} e) @ i) q)
+      (sym.{u} (conj_refl.{u} (conj.{u} e q))))
+    d
+
+theorem conj_conj_sym.{u} {A : U u} {x y : A} (d : x = y) (q : x = x) :
+    conj.{u} (sym.{u} d) (conj.{u} d q) = q :=
+  trans.{u} (sym.{u} (conj_conj.{u} d (sym.{u} d) q))
+    (trans.{u} (<i> conj.{u} ((trans_sym_r.{u} d) @ i) q) (conj_refl.{u} q))
+
+theorem ap_conj.{u, v} {A : U u} {B : U v} (f : A -> B) {x y : A} (e : x = y) (q : x = x) :
+    ap.{u, v} f (conj.{u} e q) = conj.{v} (ap.{u, v} f e) (ap.{u, v} f q) :=
+  path_ind.{u, v}
+    (fun (z : A) (d : x = z) =>
+      ap.{u, v} f (conj.{u} d q) = conj.{v} (ap.{u, v} f d) (ap.{u, v} f q))
+    (trans.{v} (<i> ap.{u, v} f ((conj_refl.{u} q) @ i))
+      (sym.{v} (conj_refl.{v} (ap.{u, v} f q))))
+    e
+
+-- A homotopy carries the action of one map on a loop to the action of the other.
+theorem conj_ap.{u, v} {A : U u} {B : U v} {f g : A -> B} (h : Pi (x : A) -> f x = g x) {x : A}
+    (p : x = x) : conj.{v} (h x) (ap.{u, v} f p) = ap.{u, v} g p :=
+  @path_ind.{max u v, v} (A -> B) f
+    (fun (k : A -> B) (H : f = k) => conj.{v} (<i> (H @ i) x) (ap.{u, v} f p) = ap.{u, v} k p)
+    (conj_refl.{v} (ap.{u, v} f p)) g (<i> fun (z : A) => (h z) @ i)
+
+-- ============================================================================
+-- 3. The Eckmann–Hilton argument
+-- ============================================================================
+
+-- The left unit law, defined by path induction so that at a constant path it is the right one.
+def left_unit.{u} {A : U u} {x y : A} (p : x = y) : trans.{u} (<i> x) p = p :=
+  path_ind.{u, u} (fun (z : A) (d : x = z) => trans.{u} (<i> x) d = d) (trans_refl_r.{u} (<i> x)) p
+
+theorem left_unit_refl.{u} {A : U u} (x : A) :
+    left_unit.{u} (<i> x) = @trans_refl_r.{u} A x x (<i> x) :=
+  path_ind_beta.{u, u} (fun (z : A) (d : x = z) => trans.{u} (<i> x) d = d)
+    (trans_refl_r.{u} (<i> x))
+
+-- The two ways around the square that a map of two arguments makes of two paths.
+theorem ap2_comm.{u, v, w} {A : U u} {B : U v} {C : U w} (F : A -> B -> C) {a c : A} {b d : B}
+    (p : a = c) (q : b = d) :
+    trans.{w} (ap.{u, w} (fun (e : A) => F e b) p) (ap.{v, w} (F c) q)
+      = trans.{w} (ap.{v, w} (F a) q) (ap.{u, w} (fun (e : A) => F e d) p) :=
+  path_ind.{u, w}
+    (fun (z : A) (r : a = z) =>
+      trans.{w} (ap.{u, w} (fun (e : A) => F e b) r) (ap.{v, w} (F z) q)
+        = trans.{w} (ap.{v, w} (F a) q) (ap.{u, w} (fun (e : A) => F e d) r))
+    (trans.{w} (trans_refl_l.{w} (ap.{v, w} (F a) q))
+      (sym.{w} (trans_refl_r.{w} (ap.{v, w} (F a) q))))
+    p
+
+theorem conj_whisker_l.{u} {A : U u} {x : A} (q : Path (x = x) (<i> x) (<i> x)) :
+    conj.{u} (@trans_refl_r.{u} A x x (<i> x)) (ap.{u, u} (@trans.{u} A x x x (<i> x)) q) = q :=
+  let f : x = x -> x = x := @trans.{u} A x x x (<i> x) in
+  let r : f (<i> x) = (<i> x) := @trans_refl_r.{u} A x x (<i> x) in
+  let l : f (<i> x) = (<i> x) := @left_unit.{u} A x x (<i> x) in
+  let e : r = l := sym.{u} (left_unit_refl.{u} x) in
+  let a : Path (Path (x = x) (<i> x) (<i> x)) (conj.{u} l (ap.{u, u} f q)) q :=
+    @conj_ap.{u, u} (x = x) (x = x) f (fun s => s) (fun s => @left_unit.{u} A x x s) (<i> x) q in
+  trans.{u} (<i> conj.{u} (e @ i) (ap.{u, u} f q)) a
+
+theorem conj_whisker_r.{u} {A : U u} {x : A} (p : Path (x = x) (<i> x) (<i> x)) :
+    conj.{u} (@trans_refl_r.{u} A x x (<i> x))
+      (ap.{u, u} (fun (s : x = x) => @trans.{u} A x x x s (<i> x)) p) = p :=
+  @conj_ap.{u, u} (x = x) (x = x) (fun s => @trans.{u} A x x x s (<i> x)) (fun s => s)
+    (fun s => @trans_refl_r.{u} A x x s) (<i> x) p
+
+theorem eckmann_hilton.{u} {A : U u} {x : A} (p q : Path (x = x) (<i> x) (<i> x)) :
+    trans.{u} p q = trans.{u} q p :=
+  let r : trans.{u} (<i> x) (<i> x) = (<i> x) := trans_refl_r.{u} (<i> x) in
+  let a := ap.{u, u} (fun (s : x = x) => @trans.{u} A x x x s (<i> x)) p in
+  let b := ap.{u, u} (@trans.{u} A x x x (<i> x)) q in
+  trans.{u}
+    (sym.{u} (<i> trans.{u} ((conj_whisker_r.{u} p) @ i) ((conj_whisker_l.{u} q) @ i)))
+    (trans.{u} (sym.{u} (conj_trans.{u} r a b))
+      (trans.{u}
+        (ap.{u, u} (conj.{u} r)
+          (ap2_comm.{u, u, u} (fun (s t : x = x) => trans.{u} s t) p q))
+        (trans.{u} (conj_trans.{u} r b a)
+          (<i> trans.{u} ((conj_whisker_l.{u} q) @ i) ((conj_whisker_r.{u} p) @ i)))))
+
+-- ============================================================================
+-- 4. Transport in a family of paths, and paths of functions over a path
+-- ============================================================================
+
+theorem transport_paths.{u} {A : U u} {x y z : A} (p : y = z) (q : x = y) :
+    transport.{u, u} (fun (w : A) => x = w) p q = trans.{u} q p :=
+  @path_ind.{u, u} A y
+    (fun (w : A) (d : y = w) => transport.{u, u} (fun (v : A) => x = v) d q = trans.{u} q d)
+    (trans.{u} (<i> coe (_. x = y) i 1 q) (sym.{u} (trans_refl_r.{u} q)))
+    z p
+
+-- Maps between the fibres of two families, over a path of the base.
+theorem path_over_fun.{u, v, w} {A : U u} (P : A -> U v) (Q : A -> U w) {x y : A} (p : x = y)
+    (f : P x -> Q x) (g : P y -> Q y)
+    (h : Pi (a : P x) -> transport.{u, w} Q p (f a) = g (transport.{u, v} P p a)) :
+    PathP (i. P (p @ i) -> Q (p @ i)) f g :=
+  @path_ind.{u, max v w} A x
+    (fun (z : A) (d : x = z) =>
+      Pi (k : P z -> Q z) ->
+        (Pi (a : P x) -> transport.{u, w} Q d (f a) = k (transport.{u, v} P d a)) ->
+        PathP (i. P (d @ i) -> Q (d @ i)) f k)
+    (fun (k : P x -> Q x)
+        (r : Pi (a : P x) ->
+          transport.{u, w} Q (<i> x) (f a) = k (transport.{u, v} P (<i> x) a)) =>
+      funext.{v, w} (fun a =>
+        trans.{w} (<i> coe (_. Q x) 0 i (f a))
+          (trans.{w} (r a) (<i> k (coe (_. P x) i 1 a)))))
+    y p g h
