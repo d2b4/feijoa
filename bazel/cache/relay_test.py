@@ -112,8 +112,8 @@ class ServerTest(unittest.TestCase):
         self.s3.refusal = b"<Error><Code>AccessDenied</Code></Error>"
         self.url = f"http://127.0.0.1:{self.s3.server_port}/bucket/v1"
 
-    def relay(self, mode, url=None, api=None, env=None):
-        store = relay.Store(url or self.url, env or {}, api)
+    def relay(self, mode, url=None, api=None, env=None, token=""):
+        store = relay.Store(url or self.url, env or {}, api, token)
         server = self.serve(relay.Server(("127.0.0.1", 0), relay.handler(store, *relay.ACCESS[mode])))
         server.store = store
         return server
@@ -280,8 +280,8 @@ class LinkTest(ServerTest):
         pause.start()
         self.addCleanup(pause.stop)
 
-    def linked(self, mode="worker", env=None):
-        server = self.relay(mode, api=f"http://127.0.0.1:{self.api.server_port}", env=env)
+    def linked(self, mode="worker", token=""):
+        server = self.relay(mode, api=f"http://127.0.0.1:{self.api.server_port}", token=token)
         for links in (server.store.downloads, server.store.uploads):
             self.addCleanup(lambda links=links: links.connection and links.connection.close())
         return server
@@ -298,12 +298,12 @@ class LinkTest(ServerTest):
         self.assertEqual(server.store.count["uploads"], 2)
 
     def test_the_token_goes_to_the_api_and_not_to_s3(self):
-        for env, sent in ({"OWNER_STORAGE_API_TOKEN": "placeholder\n"}, "Bearer placeholder"), ({}, None):
-            with self.subTest(env):
+        for token, sent in ("placeholder", "Bearer placeholder"), ("", None):
+            with self.subTest(token):
                 self.api.tokens.clear()
                 self.s3.tokens.clear()
                 self.s3.files.clear()
-                server = self.linked(env=env)
+                server = self.linked(token=token)
                 self.assertEqual(self.call(server, "PUT", body=b"x")[0], 200)
                 self.assertEqual(self.call(server, "GET"), (200, b"x"))
                 self.assertEqual(self.api.tokens, [sent, sent])
@@ -484,6 +484,25 @@ class CommandTest(unittest.TestCase):
             env = {"FEIJOA_CACHE": "worker", "OWNER_STORAGE_API_URL": url}
             with self.subTest(url), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(relay.main([sys.executable, "-c", "", "test"], env), 2)
+
+    def test_a_token_goes_only_to_the_address_with_the_same_prefix(self):
+        owner = {"OWNER_STORAGE_API_URL": " https://owner.example/ ", "OWNER_STORAGE_API_TOKEN": "placeholder\n"}
+        self.assertEqual(relay.storage_api(owner), ("https://owner.example", "placeholder"))
+        other = {**owner, "ACME_STORAGE_API_TOKEN": "acme", "ACME_STORAGE_API_URL": " "}
+        self.assertEqual(relay.storage_api(other), ("https://owner.example", "placeholder"))
+        del other["OWNER_STORAGE_API_TOKEN"]
+        self.assertEqual(relay.storage_api(other), ("https://owner.example", ""))
+        self.assertEqual(relay.storage_api({"OWNER_STORAGE_API_TOKEN": "placeholder"}), ("", ""))
+        plain = {"STORAGE_API_URL": "https://a.example", "STORAGE_API_TOKEN": "placeholder"}
+        self.assertEqual(relay.storage_api(plain), ("https://a.example", "placeholder"))
+
+    def test_two_storage_apis_stop_the_command(self):
+        for second in "ACME_STORAGE_API_URL", "OWNER_BLOB_STORAGE_API_URL":
+            env = {"FEIJOA_CACHE": "worker", "OWNER_STORAGE_API_URL": "https://a.example", second: "https://b.example"}
+            with self.subTest(second), contextlib.redirect_stderr(io.StringIO()) as printed:
+                self.assertEqual(relay.main([sys.executable, "-c", "", "test"], env), 2)
+                self.assertIn(second, printed.getvalue())
+                self.assertIn("OWNER_STORAGE_API_URL", printed.getvalue())
 
     def test_bazel_gets_more_jobs_than_a_small_machine_has_cores(self):
         for cores, linked, jobs in (
