@@ -34,8 +34,7 @@ private theorem noLazyHead_dsubst {d' d n : Nat} (θ : DSub d' d) :
   | .natRec _ _ _ _, _ | .sumRec _ _ _ _, _ | .lam _ _, _ | .plam _, _
   | .split _ _ _ _, _ | .cBinder _ _ _, _ | .triDim1 _ _ _ _ _, _ | .coeHit _ _ _ _, _
   | .cPathP _ _ _, _ | .cGlue _ _ _ _, _ | .glueTm _ _ _ _ _ _, _ | .unglue _ _ _ _, _
-  | .listRec _ _ _ _, _ | .loop _, _ | .s1Rec _ _ _ _, _ | .suspRec _ _ _ _ _, _
-  | .squash _ _ _, _ | .truncRec _ _ _ _, _ | .idIn _ _, _ | .idRec _ _ _ _ _, _
+  | .listRec _ _ _ _, _ | .loop _, _ | .s1Rec _ _ _ _, _ | .squash _ _ _, _ | .truncRec _ _ _ _, _ | .idIn _ _, _ | .idRec _ _ _ _ _, _
   | .cId _ _ _, _ | .quotTrunc _ _ _ _ _ _, _
   | .quotRec _ _ _ _ _, _ | .cQuot _ _, _
   | .pushoutRec _ _ _ _ _, _ | .cPushout _ _ _ _ _, _ => rfl
@@ -51,8 +50,7 @@ private theorem stripLazyHead_eq_self {d n : Nat} (Φ : FaceCtx d) :
   | .natRec _ _ _ _, _ | .sumRec _ _ _ _, _ | .lam _ _, _ | .plam _, _
   | .split _ _ _ _, _ | .cBinder _ _ _, _ | .triDim1 _ _ _ _ _, _ | .coeHit _ _ _ _, _
   | .cPathP _ _ _, _ | .cGlue _ _ _ _, _ | .glueTm _ _ _ _ _ _, _ | .unglue _ _ _ _, _
-  | .listRec _ _ _ _, _ | .loop _, _ | .s1Rec _ _ _ _, _ | .suspRec _ _ _ _ _, _
-  | .squash _ _ _, _ | .truncRec _ _ _ _, _ | .idIn _ _, _ | .idRec _ _ _ _ _, _
+  | .listRec _ _ _ _, _ | .loop _, _ | .s1Rec _ _ _ _, _ | .squash _ _ _, _ | .truncRec _ _ _ _, _ | .idIn _ _, _ | .idRec _ _ _ _ _, _
   | .cId _ _ _, _ | .quotTrunc _ _ _ _ _ _, _
   | .quotRec _ _ _ _ _, _ | .cQuot _ _, _
   | .pushoutRec _ _ _ _ _, _ | .cPushout _ _ _ _ _, _ => rfl
@@ -161,7 +159,7 @@ private theorem inferCodeLvlExactStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f�
   | _, _, Φ, Γ, .cPathP a _ _ => inferCodeLvlExactStep_mono hle S hrec Φ.dshiftFast Γ.dshiftFast a
   | _, _, Φ, Γ, .cGlue _ _ _ b => inferCodeLvlExactStep_mono hle S hrec Φ Γ b
   | _, _, Φ, Γ, .lift a => (inferCodeLvlExactStep_mono hle S hrec Φ Γ a).map _
-  | _, _, Φ, Γ, .cList a | _, _, Φ, Γ, .cSusp a | _, _, Φ, Γ, .cTrunc a
+  | _, _, Φ, Γ, .cList a | _, _, Φ, Γ, .cTrunc a
   | _, _, Φ, Γ, .cId a _ _ =>
       inferCodeLvlExactStep_mono hle S hrec Φ Γ a
   | _, _, Φ, Γ, .cPushout a b c _ _ =>
@@ -206,8 +204,7 @@ private theorem inferCodeLvlExactStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f�
   | _, _, Φ, Γ, .fhcom _ _ _ _ _ _ | _, _, Φ, Γ, .ann _ _ | _, _, Φ, Γ, .glueTm _ _ _ _ _ _
   | _, _, Φ, Γ, .unglue _ _ _ _ | _, _, Φ, Γ, .nil | _, _, Φ, Γ, .cons _ _
   | _, _, Φ, Γ, .listRec _ _ _ _ | _, _, Φ, Γ, .base | _, _, Φ, Γ, .loop _
-  | _, _, Φ, Γ, .s1Rec _ _ _ _ | _, _, Φ, Γ, .north | _, _, Φ, Γ, .south
-  | _, _, Φ, Γ, .merid _ _ | _, _, Φ, Γ, .suspRec _ _ _ _ _ | _, _, Φ, Γ, .coeHit _ _ _ _
+  | _, _, Φ, Γ, .s1Rec _ _ _ _ | _, _, Φ, Γ, .coeHit _ _ _ _
   | _, _, Φ, Γ, .inTrunc _ | _, _, Φ, Γ, .squash _ _ _ | _, _, Φ, Γ, .truncRec _ _ _ _
   | _, _, Φ, Γ, .idIn _ _ | _, _, Φ, Γ, .idRec _ _ _ _ _
   | _, _, Φ, Γ, .quotIn _ | _, _, Φ, Γ, .quotEq _ _ _ _ | _, _, Φ, Γ, .quotTrunc _ _ _ _ _ _
@@ -260,7 +257,7 @@ private theorem inferCodeLvl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
         | none => .refl _
         | some _ => (inferCodeLvl_mono hle S Φ Γ b).bind fun _ => .refl _
   | _, _, Φ, Γ, .lift a => (inferCodeLvl_mono hle S Φ Γ a).map _
-  | _, _, Φ, Γ, .cList a | _, _, Φ, Γ, .cSusp a | _, _, Φ, Γ, .cTrunc a
+  | _, _, Φ, Γ, .cList a | _, _, Φ, Γ, .cTrunc a
   | _, _, Φ, Γ, .cId a _ _ =>
       inferCodeLvl_mono hle S Φ Γ a
   | _, _, Φ, Γ, .cQuot a r =>
@@ -283,8 +280,7 @@ private theorem inferCodeLvl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
   | _, _, Φ, Γ, .fhcom _ _ _ _ _ _ | _, _, Φ, Γ, .ann _ _ | _, _, Φ, Γ, .glueTm _ _ _ _ _ _
   | _, _, Φ, Γ, .unglue _ _ _ _ | _, _, Φ, Γ, .nil | _, _, Φ, Γ, .cons _ _
   | _, _, Φ, Γ, .listRec _ _ _ _ | _, _, Φ, Γ, .base | _, _, Φ, Γ, .loop _
-  | _, _, Φ, Γ, .s1Rec _ _ _ _ | _, _, Φ, Γ, .north | _, _, Φ, Γ, .south
-  | _, _, Φ, Γ, .merid _ _ | _, _, Φ, Γ, .suspRec _ _ _ _ _ | _, _, Φ, Γ, .coeHit _ _ _ _
+  | _, _, Φ, Γ, .s1Rec _ _ _ _ | _, _, Φ, Γ, .coeHit _ _ _ _
   | _, _, Φ, Γ, .inTrunc _ | _, _, Φ, Γ, .squash _ _ _ | _, _, Φ, Γ, .truncRec _ _ _ _
   | _, _, Φ, Γ, .idIn _ _ | _, _, Φ, Γ, .idRec _ _ _ _ _
   | _, _, Φ, Γ, .quotIn _ | _, _, Φ, Γ, .quotEq _ _ _ _ | _, _, Φ, Γ, .quotTrunc _ _ _ _ _ _
@@ -373,10 +369,6 @@ private theorem convTmCanonCore_u_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (
       · next a2 => exact hTm Φ Γ a1 a2 (.u l)
       · exact hnb
   · split <;> first | exact .refl _ | exact hnb
-  · next a1 =>
-      split
-      · next a2 => exact hTm Φ Γ a1 a2 (.u l)
-      · exact hnb
   · next a1 =>
       split
       · next a2 => exact hTm Φ Γ a1 a2 (.u l)
@@ -484,15 +476,6 @@ private theorem convTmCanonCore_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S 
     · split <;> first | exact .refl _ | exact hnb
     · split <;> first | exact .refl _ | exact hnb
     · exact hnb
-  · -- susp
-    next A1 =>
-    split
-    · split <;> first | exact .refl _ | exact hnb
-    · split <;> first | exact .refl _ | exact hnb
-    · split
-      · exact .ite (hTm Φ Γ _ _ A1) (.refl _)
-      · exact hnb
-    · exact hnb
   · -- trunc
     next A1 =>
     split
@@ -574,7 +557,6 @@ private theorem convTyDirectCore_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S
   · exact convAnd_mono (hTy Φ Γ _ _) (hTy Φ Γ _ _)
   · exact hTy Φ Γ _ _
   · exact hTy Φ Γ _ _
-  · exact hTy Φ Γ _ _
   · exact convAnd_mono (hTy Φ Γ _ _) (convAnd_mono (hTm Φ Γ _ _ _) (hTm Φ Γ _ _ _))
   · exact convAnd_mono (hTy Φ Γ _ _) (hTy Φ (.snoc (.snoc Γ _) _) _ _)
   · exact convAnd_mono (hTy Φ Γ _ _) (convAnd_mono (hTy Φ Γ _ _)
@@ -625,7 +607,6 @@ private theorem convNeutCoeHitStep_mono
   dsimp only [convNeutCoeHitStep]
   refine .ite ?_ (.refl _)
   split
-  · exact (convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _) (hTm Φ Γ _ _ _)).bind fun _ => .refl _
   · exact (convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _) (hTm Φ Γ _ _ _)).bind fun _ => .refl _
   · exact (convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _)
       (convAnd_mono (hTm Φ.dshiftFast Γ.dshiftFast _ _ _)
@@ -738,20 +719,6 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
         (convAnd_mono (hTm Φ Γ _ _ _)
           (convAnd_mono (hTm Φ.dshiftFast Γ.dshiftFast _ _ _)
             (hTm Φ Γ _ _ .s1)))).bind fun _ => .refl _
-    · exact .refl _
-  · -- suspRec
-    split
-    · refine (hNeut Φ Γ _ _).bind fun o => ?_
-      cases o with
-      | none => exact .refl _
-      | some Ts =>
-          refine (whnfTy_mono hle S Φ Γ Ts).bind fun Ts' => ?_
-          split
-          · exact (convAnd_mono (hTy Φ (.snoc Γ _) _ _)
-              (convAnd_mono (hTm Φ Γ _ _ _)
-                (convAnd_mono (hTm Φ Γ _ _ _)
-                  (hTm Φ.dshiftFast (.snoc Γ.dshiftFast _) _ _ _)))).bind fun _ => .refl _
-          · exact .refl _
     · exact .refl _
   · -- truncRec
     split

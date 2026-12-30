@@ -174,7 +174,6 @@ specification in `Feijoa/Syntax/Subst.lean`:
      | listStep : FastTSub d (n + 3) (n + 1)
      | inlSub : FastTSub d (n + 1) (n + 1)
      | inrSub : FastTSub d (n + 1) (n + 1)
-     | suspMerid : FastTSub (d + 1) (n + 1) (n + 1)
      | inTruncSub : FastTSub d (n + 1) (n + 1)
      | quotInSub : FastTSub d (n + 1) (n + 1)
      | head (k : Nat) (u : Tm d (n + k + 1)) : FastTSub d (n + k + 1) (n + 1)  -- 0 ↦ u, x + 1 ↦ x + 1 + k

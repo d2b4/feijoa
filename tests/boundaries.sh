@@ -2296,7 +2296,7 @@ try:
     r_el = s.check(str(w / "CElab.fj"))
     assert not r_el["ok"] and len(r_el["diagnostics"]) == 1, r_el
     d_el = r_el["diagnostics"][0]
-    assert d_el["line"] == 3 and d_el["code"] == "UNKNOWN_NAME" and "in module BrokenElab at 2:1:" in d_el["message"], d_el
+    assert d_el["line"] == 3 and d_el["code"] == "UNKNOWN_NAME" and "in module BrokenElab at 2:18:" in d_el["message"], d_el
 
     r_ind = s.check(str(w / "CIndirect.fj"))
     assert not r_ind["ok"] and len(r_ind["diagnostics"]) == 1, r_ind

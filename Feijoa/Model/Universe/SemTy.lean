@@ -131,14 +131,6 @@ mutual
         (∀ {k : Nat} (ψ : DSub k d),
           TySteps S (T1.dsubst ψ) .s1 ∧ TySteps S (T2.dsubst ψ) .s1) →
         SemTyStep S Below T1 T2 (S1Per S)
-    | susp {d : Nat} {T1 T2 A10 A20 : Ty d 0} {RA : CubPer d} :
-        TySteps S T1 (.susp A10) →
-        TySteps S T2 (.susp A20) →
-        SemTyStep S Below A10 A20 RA →
-        (∀ {k : Nat} (ψ : DSub k d),
-          SuspBranch S Below (T1.dsubst ψ) (T2.dsubst ψ)
-            (A10.dsubst ψ) (A20.dsubst ψ) (RA.res ψ)) →
-        SemTyStep S Below T1 T2 (SuspPer S RA)
     | trunc {d : Nat} {T1 T2 A10 A20 : Ty d 0} {RA : CubPer d} :
         TySteps S T1 (.trunc A10) →
         TySteps S T2 (.trunc A20) →
@@ -254,13 +246,6 @@ mutual
         TySteps S T1 (.list A1) → TySteps S T2 (.list A2) →
         SemTyStep S Below A1 A10 RA → SemTyStep S Below A2 A20 RA →
         ListBranch S Below T1 T2 A10 A20 RA
-
-  inductive SuspBranch (S : Sig) {l : Nat} (Below : BelowPred l) :
-      {k : Nat} → Ty k 0 → Ty k 0 → Ty k 0 → Ty k 0 → CubPer k → Prop where
-    | mk {k : Nat} {T1 T2 A10 A20 A1 A2 : Ty k 0} {RA : CubPer k} :
-        TySteps S T1 (.susp A1) → TySteps S T2 (.susp A2) →
-        SemTyStep S Below A1 A10 RA → SemTyStep S Below A2 A20 RA →
-        SuspBranch S Below T1 T2 A10 A20 RA
 
   inductive TruncBranch (S : Sig) {l : Nat} (Below : BelowPred l) :
       {k : Nat} → Ty k 0 → Ty k 0 → Ty k 0 → Ty k 0 → CubPer k → Prop where
@@ -447,14 +432,6 @@ theorem SemTyStep.ind {S : Sig} {l : Nat} {Below : BelowPred l}
       (∀ {k : Nat} (ψ : DSub k d),
         TySteps S (T1.dsubst ψ) .s1 ∧ TySteps S (T2.dsubst ψ) .s1) →
       P T1 T2 (S1Per S))
-    (hsusp : ∀ {d : Nat} {T1 T2 A10 A20 : Ty d 0} {RA : CubPer d},
-      TySteps S T1 (.susp A10) → TySteps S T2 (.susp A20) →
-      SemTyStep S Below A10 A20 RA → P A10 A20 RA →
-      (∀ {k : Nat} (ψ : DSub k d), ∃ A1 A2,
-        TySteps S (T1.dsubst ψ) (.susp A1) ∧ TySteps S (T2.dsubst ψ) (.susp A2) ∧
-        SemTyStep S Below A1 (A10.dsubst ψ) (RA.res ψ) ∧ P A1 (A10.dsubst ψ) (RA.res ψ) ∧
-        SemTyStep S Below A2 (A20.dsubst ψ) (RA.res ψ) ∧ P A2 (A20.dsubst ψ) (RA.res ψ)) →
-      P T1 T2 (SuspPer S RA))
     (htrunc : ∀ {d : Nat} {T1 T2 A10 A20 : Ty d 0} {RA : CubPer d},
       TySteps S T1 (.trunc A10) → TySteps S T2 (.trunc A20) →
       SemTyStep S Below A10 A20 RA → P A10 A20 RA →
@@ -578,20 +555,16 @@ theorem SemTyStep.ind {S : Sig} {l : Nat} {Below : BelowPred l}
       SemTyStep S Below A1 A10 RA ∧ P A1 A10 RA ∧
       SemTyStep S Below A2 A20 RA ∧ P A2 A20 RA)
     (motive_8 := fun T1 T2 A10 A20 RA _ => ∃ A1 A2,
-      TySteps S T1 (.susp A1) ∧ TySteps S T2 (.susp A2) ∧
-      SemTyStep S Below A1 A10 RA ∧ P A1 A10 RA ∧
-      SemTyStep S Below A2 A20 RA ∧ P A2 A20 RA)
-    (motive_9 := fun T1 T2 A10 A20 RA _ => ∃ A1 A2,
       TySteps S T1 (.trunc A1) ∧ TySteps S T2 (.trunc A2) ∧
       SemTyStep S Below A1 A10 RA ∧ P A1 A10 RA ∧
       SemTyStep S Below A2 A20 RA ∧ P A2 A20 RA)
-    (motive_10 := fun T1 T2 A10 A20 a0 a1 RA _ => ∃ A1 A2 a0' a1' b0' b1',
+    (motive_9 := fun T1 T2 A10 A20 a0 a1 RA _ => ∃ A1 A2 a0' a1' b0' b1',
       TySteps S T1 (.id A1 a0' a1') ∧ TySteps S T2 (.id A2 b0' b1') ∧
       SemTyStep S Below A1 A10 RA ∧ P A1 A10 RA ∧
       SemTyStep S Below A2 A20 RA ∧ P A2 A20 RA ∧
       RA.rel DSub.id a0' a0 ∧ RA.rel DSub.id b0' a0 ∧
       RA.rel DSub.id a1' a1 ∧ RA.rel DSub.id b1' a1)
-    (motive_11 := fun T1 T2 A10 A20 R10 R20 RA RR _ => ∃ A1 A2 R1 R2,
+    (motive_10 := fun T1 T2 A10 A20 R10 R20 RA RR _ => ∃ A1 A2 R1 R2,
       TySteps S T1 (.quot A1 R1) ∧ TySteps S T2 (.quot A2 R2) ∧
       SemTyStep S Below A1 A10 RA ∧ P A1 A10 RA ∧
       SemTyStep S Below A2 A20 RA ∧ P A2 A20 RA ∧
@@ -601,7 +574,7 @@ theorem SemTyStep.ind {S : Sig} {l : Nat} {Below : BelowPred l}
       (∀ {m : Nat} (τ : DSub m _) {a0 a1 : Tm m 0}, RA.rel τ a0 a0 → RA.rel τ a1 a1 →
         SemTyStep S Below ((R2.dsubst τ).tsubst2 a0 a1) ((R20.dsubst τ).tsubst2 a0 a1) (RR.at τ a0 a1) ∧
         P ((R2.dsubst τ).tsubst2 a0 a1) ((R20.dsubst τ).tsubst2 a0 a1) (RR.at τ a0 a1)))
-    (motive_12 := fun T1 T2 A10 A20 B10 B20 C10 C20 f g RA RB RC _ => ∃ A1 A2 B1 B2 C1 C2 f1 g1 f2 g2,
+    (motive_11 := fun T1 T2 A10 A20 B10 B20 C10 C20 f g RA RB RC _ => ∃ A1 A2 B1 B2 C1 C2 f1 g1 f2 g2,
       TySteps S T1 (.pushout A1 B1 C1 f1 g1) ∧ TySteps S T2 (.pushout A2 B2 C2 f2 g2) ∧
       SemTyStep S Below A1 A10 RA ∧ P A1 A10 RA ∧
       SemTyStep S Below A2 A20 RA ∧ P A2 A20 RA ∧
@@ -629,7 +602,6 @@ theorem SemTyStep.ind {S : Sig} {l : Nat} {Below : BelowPred l}
         (fun ψ hψ => ⟨hF2 ψ hψ, ihF2 ψ hψ⟩) ihBody)
     (fun hs10 hs20 hA0 _ ihA0 ihBr => hlist hs10 hs20 hA0 ihA0 ihBr)
     (fun h => hs1 h)
-    (fun hs10 hs20 hA0 _ ihA0 ihBr => hsusp hs10 hs20 hA0 ihA0 ihBr)
     (fun hs10 hs20 hA0 _ ihA0 ihBr => htrunc hs10 hs20 hA0 ihA0 ihBr)
     (fun hs10 hs20 hA0 ha00 hb00 ha10 hb10 _ ihA0 ihBr =>
       hid hs10 hs20 hA0 ihA0 ha00 hb00 ha10 hb10 ihBr)
@@ -653,7 +625,6 @@ theorem SemTyStep.ind {S : Sig} {l : Nat} {Below : BelowPred l}
       ⟨_, _, _, _, _, _, _, _, hf1, hf2, hs1, hs2, hφ1, hφ2,
         fun τ hτ => ⟨hG1 τ hτ, ihG1 τ hτ⟩, fun τ hτ => ⟨hG2 τ hτ, ihG2 τ hτ⟩,
         hB1, ihB1, hB2, ihB2, he⟩)
-    (fun hs1 hs2 hA1 hA2 ihA1 ihA2 => ⟨_, _, hs1, hs2, hA1, ihA1, hA2, ihA2⟩)
     (fun hs1 hs2 hA1 hA2 ihA1 ihA2 => ⟨_, _, hs1, hs2, hA1, ihA1, hA2, ihA2⟩)
     (fun hs1 hs2 hA1 hA2 ihA1 ihA2 => ⟨_, _, hs1, hs2, hA1, ihA1, hA2, ihA2⟩)
     (fun hs1 hs2 hA1 hA2 ha0 hb0 ha1 hb1 ihA1 ihA2 =>
@@ -794,7 +765,6 @@ scoped macro "sem_contra_l" h1:term:max hnf:term:max : tactic =>
     | (cases tySteps_det_nf_glue $h1 (by assumption) $hnf (by assumption); done)
     | (cases tySteps_det_nf $h1 (by assumption) $hnf not_tyStep_list; done)
     | (cases tySteps_det_nf_all_l (fun {_} => .s1) $h1 (by assumption) $hnf not_tyStep_s1; done)
-    | (cases tySteps_det_nf $h1 (by assumption) $hnf not_tyStep_susp; done)
     | (cases tySteps_det_nf $h1 (by assumption) $hnf not_tyStep_trunc; done)
     | (cases tySteps_det_nf $h1 (by assumption) $hnf not_tyStep_id; done)
     | (cases tySteps_det_nf $h1 (by assumption) $hnf not_tyStep_quot; done)
@@ -816,7 +786,6 @@ scoped macro "sem_contra_r" h2:term:max hnf:term:max : tactic =>
     | (cases tySteps_det_nf_glue $h2 (by assumption) $hnf (by assumption); done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_list; done)
     | (cases tySteps_det_nf_all_r (fun {_} => .s1) $h2 (by assumption) $hnf not_tyStep_s1; done)
-    | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_susp; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_trunc; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_id; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_quot; done)
@@ -843,7 +812,7 @@ theorem semTyStep_core {S : Sig} {l : Nat} {Below : BelowPred l}
       (∀ {T3 : Ty d 0} {R2 : CubPer d}, SemTyStep S Below T2 T3 R2 → R = R2) ∧
       SemTyStep S Below T2 T1 R ∧
       (∀ {T3 : Ty d 0} {R2 : CubPer d}, SemTyStep S Below T2 T3 R2 → SemTyStep S Below T1 T3 R))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
   · -- empty
     intro d T1 T2 h
     have h1 := (h DSub.id).1; have h2 := (h DSub.id).2
@@ -1332,36 +1301,6 @@ theorem semTyStep_core {S : Sig} {l : Nat} {Below : BelowPred l}
     · intro T3 R2 h'; cases h' with
       | s1 h' => exact .s1 fun ψ => ⟨(h ψ).1, (h' ψ).2⟩
       | _ => sem_contra_l h2 not_tyStep_s1
-  · -- susp
-    intro d T1 T2 A10 A20 RA hs10 hs20 _ ihA0 hBr
-    refine ⟨perValid_susp ihA0.1, ?_, ?_, ?_, ?_, ?_⟩
-    · intro T3 R2 h'; cases h' with
-      | susp hs10' _ hA0' _ =>
-        cases tySteps_det_nf hs10 hs10' not_tyStep_susp not_tyStep_susp
-        rw [ihA0.2.1 hA0']
-      | _ => sem_contra_l hs10 not_tyStep_susp
-    · intro T3 R2 h'; cases h' with
-      | susp _ hs20' hA0' _ =>
-        cases tySteps_det_nf hs20 hs20' not_tyStep_susp not_tyStep_susp
-        rw [ihA0.2.2.1 hA0']
-      | _ => sem_contra_r hs20 not_tyStep_susp
-    · intro T3 R2 h'; cases h' with
-      | susp hs10' _ hA0' _ =>
-        cases tySteps_det_nf hs20 hs10' not_tyStep_susp not_tyStep_susp
-        rw [ihA0.2.2.2.1 hA0']
-      | _ => sem_contra_l hs20 not_tyStep_susp
-    · refine .susp hs20 hs10 ihA0.2.2.2.2.1 fun ψ => ?_
-      obtain ⟨_, _, hs1, hs2, hA1, _, hA2, _⟩ := hBr ψ
-      exact .mk hs2 hs1 hA2 hA1
-    · intro T3 R2 h'; cases h' with
-      | @susp _ _ _ _ _ RA2 hs20' hs30 hA0' hBr' =>
-        cases tySteps_det_nf hs20 hs20' not_tyStep_susp not_tyStep_susp
-        have eqA : RA = RA2 := ihA0.2.2.2.1 hA0'; subst eqA
-        refine .susp hs10 hs30 (ihA0.2.2.2.2.2 hA0') fun ψ => ?_
-        obtain ⟨_, _, hs1, _, hA1, _, _, _⟩ := hBr ψ
-        obtain ⟨_, hs3, _, hA3⟩ := hBr' ψ
-        exact .mk hs1 hs3 hA1 hA3
-      | _ => sem_contra_l hs20 not_tyStep_susp
   · -- trunc
     intro d T1 T2 A10 A20 RA hs10 hs20 _ ihA0 hBr
     refine ⟨perValid_trunc ihA0.1, ?_, ?_, ?_, ?_, ?_⟩
@@ -1561,7 +1500,7 @@ theorem semTyStep_dsubst {S : Sig} {l : Nat} {Below : BelowPred l}
   revert k σ
   refine SemTyStep.ind
     (fun {d} T1 T2 R => ∀ {k : Nat} (σ : DSub k d), SemTyStep S Below (T1.dsubst σ) (T2.dsubst σ) (R.res σ))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
   · intro _ _ _ h _ σ; rw [emptyPer_res]; exact .empty fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
   · intro _ _ _ h _ σ; rw [unitPer_res]; exact .unit fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
   · intro _ _ _ h _ σ; rw [boolPer_res]; exact .bool fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
@@ -1704,13 +1643,6 @@ theorem semTyStep_dsubst {S : Sig} {l : Nat} {Below : BelowPred l}
     exact .mk hs1 hs2 (trans hA1 (sym (ihA1σ τ))) (trans hA2 (sym (ihA2σ τ)))
   · intro _ _ _ h _ σ; rw [s1Per_res]; exact .s1 fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
   · intro _ _ _ _ _ _ _ _ _ ihA0 hBr _ σ
-    rw [suspPer_res]
-    obtain ⟨_, _, hs1σ, hs2σ, hA1σ, ihA1σ, hA2σ, ihA2σ⟩ := hBr σ
-    refine .susp hs1σ hs2σ (trans (trans hA1σ (ihA0 σ)) (sym hA2σ)) fun τ => ?_
-    obtain ⟨_, _, hs1, hs2, hA1, _, hA2, _⟩ := hBr (DSub.comp τ σ)
-    simp only [← Ty.dsubst_comp, ← CubPer.res_comp] at hs1 hs2 hA1 hA2
-    exact .mk hs1 hs2 (trans hA1 (sym (ihA1σ τ))) (trans hA2 (sym (ihA2σ τ)))
-  · intro _ _ _ _ _ _ _ _ _ ihA0 hBr _ σ
     rw [truncPer_res]
     obtain ⟨_, _, hs1σ, hs2σ, hA1σ, ihA1σ, hA2σ, ihA2σ⟩ := hBr σ
     refine .trunc hs1σ hs2σ (trans (trans hA1σ (ihA0 σ)) (sym hA2σ)) fun τ => ?_
@@ -1802,7 +1734,7 @@ theorem semTyStep_coh_exp {S : Sig} {l : Nat} {Below : BelowPred l}
         TySteps S (T1.dsubst ψ) U1 ∧ TySteps S (T2.dsubst ψ) U2 ∧
         SemTyStep S Below U1 (T1'.dsubst ψ) R1 ∧ SemTyStep S Below U2 (T2'.dsubst ψ) R2) →
       SemTyStep S Below T1 T2 R')
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h'
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h'
   · -- empty
     intro d T1' T2' h T1 T2 hexp
     refine .empty fun ψ => ?_
@@ -2193,34 +2125,6 @@ theorem semTyStep_coh_exp {S : Sig} {l : Nat} {Below : BelowPred l}
       | s1 h' => have h0 := (h' DSub.id).1; rwa [Ty.dsubst_id] at h0
       | _ => sem_contra_r ht2 not_tyStep_s1
     exact ⟨hs1.trans hu1, hs2.trans hu2⟩
-  · -- susp
-    intro d T1' T2' A10' A20' RA hs10' hs20' hA0' _ hBr' T1 T2 hexp
-    have hstep : ∀ {k : Nat} {U V A' : Ty k 0} {RA' RU : CubPer k},
-        TySteps S V (.susp A') →
-        SemTyStep S Below U V RU →
-        (∃ X, SemTyStep S Below A' X RA') →
-        ∃ A, TySteps S U (.susp A) ∧ SemTyStep S Below A A' RA' := by
-      intro k U V A' RA' RU hv huv ⟨X, hAX⟩
-      cases huv with
-      | susp hu hv' hA _ =>
-        cases tySteps_det_nf hv hv' not_tyStep_susp not_tyStep_susp
-        have eqA := (semTyStep_core hBP hA).2.2.2.1 hAX
-        rw [eqA] at hA
-        exact ⟨_, hu, hA⟩
-      | _ => sem_contra_r hv not_tyStep_susp
-    obtain ⟨U10, U20, _, _, hs1u0, hs2u0, h10, h20⟩ := hexp DSub.id
-    rw [Ty.dsubst_id] at hs1u0 hs2u0 h10 h20
-    obtain ⟨A10, hu10, hA10⟩ := hstep hs10' h10 ⟨_, hA0'⟩
-    obtain ⟨A20, hu20, hA20⟩ := hstep hs20' h20 ⟨_, sym hA0'⟩
-    refine .susp (hs1u0.trans hu10) (hs2u0.trans hu20)
-      (trans (trans hA10 hA0') (sym hA20)) fun ψ => ?_
-    obtain ⟨U1, U2, _, _, hs1, hs2, h1, h2⟩ := hexp ψ
-    obtain ⟨A1', A2', ht1, ht2, hA1', _, hA2', _⟩ := hBr' ψ
-    obtain ⟨A1, hu1, hA1⟩ := hstep ht1 h1 ⟨_, hA1'⟩
-    obtain ⟨A2, hu2, hA2⟩ := hstep ht2 h2 ⟨_, hA2'⟩
-    exact .mk (hs1.trans hu1) (hs2.trans hu2)
-      (trans (trans hA1 hA1') (sym (dsubst ψ hA10)))
-      (trans (trans hA2 hA2') (sym (dsubst ψ hA20)))
   · -- trunc
     intro d T1' T2' A10' A20' RA hs10' hs20' hA0' _ hBr' T1 T2 hexp
     have hstep : ∀ {k : Nat} {U V A' : Ty k 0} {RA' RU : CubPer k},

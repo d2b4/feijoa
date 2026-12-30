@@ -12,6 +12,7 @@ module Foundations.Equivalences
 import Foundations.Prelude
 import Foundations.Logic
 import Foundations.Equiv
+import Foundations.PathAlgebra
 import Foundations.Sums
 import Foundations.Truncation
 
@@ -265,12 +266,27 @@ def hfiber_fibration.{u, v} {A : U u} (P : A -> U v) (a : A) :
   qinvToEquiv.{v, max u v} (hfiber_pr1_in.{u, v} P a) (hfiber_pr1_out.{u, v} P a)
     (fun w => sym (hfiber_pr1_eta.{u, v} P a w)) (fun p => <k> coe (_. P a) k 1 p)
 
+-- A map that is onto and an embedding is an equivalence: Coq-HoTT's `isequiv_surj_emb`.
+def equiv_surj_emb.{u, v} {A : U u} {B : U v} (f : A -> B) (S : IsSurjection.{u, v} f)
+    (E : IsEmbedding.{u, v} f) : Equiv.{u, v} A B :=
+  (f, fun (y : B) =>
+    let c : hfiber.{u, v} A B f y := truncRecProp (E y) (fun (w : hfiber.{u, v} A B f y) => w) (fst (S y)) in
+    (c, E y c))
+
+-- Going along a fixed path first: Coq-HoTT's `equiv_concat_l`.
+def equiv_concat_l.{u} {A : U u} {x y : A} (p : x = y) (z : A) : Equiv.{u, u} (y = z) (x = z) :=
+  qinvToEquiv.{u, u} (fun (q : y = z) => trans p q) (fun (r : x = z) => trans (sym p) r)
+    (fun r => trans (sym (trans_assoc p (sym p) r)) (trans (ap (fun (q : x = x) => trans q r) (trans_sym_r p)) (trans_refl_l r)))
+    (fun q => trans (sym (trans_assoc (sym p) p q)) (trans (ap (fun (r : y = y) => trans r q) (trans_sym_l p)) (trans_refl_l q)))
+
 -- 6. Decidable paths and propositions
+
+theorem isPropDecidable.{u} {A : U u} (hA : isProp.{u} A) : isProp.{u} (Decidable.{u} A) :=
+  isPropSum.{u, u} hA (@isPropPi.{u, 0} A (fun _ => Empty) (fun _ => isPropEmpty)) (fun a n => n a)
 
 theorem isprop_decidablepaths.{u} (A : U u) : isProp.{u} (DecidablePaths.{u} A) :=
   fun d e => <i> fun a b =>
-    (isPropSum.{u, u} (isSet_decpaths.{u} d a b)
-      (@isPropPi.{u, 0} (a = b) (fun _ => Empty) (fun _ => isPropEmpty)) (fun p n => n p) (d a b) (e a b)) @ i
+    (isPropDecidable.{u} (isSet_decpaths.{u} d a b) (d a b) (e a b)) @ i
 
 def decidablepaths_equiv.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) (d : DecidablePaths.{v} B) :
     DecidablePaths.{u} A :=

@@ -136,7 +136,7 @@ Declaration kinds carry strict semantic roles:
 - **Binders & arrows:** `(x y : A)` declares explicit parameters; `{A : U u}` declares implicit parameters solved by face-monotonic Miller unification. Use `@name` to pass implicit arguments explicitly. Implicit and instance parameters are inserted wherever a call reaches them, also after its last explicit argument: with `def mk (n : Nat) {m : Nat} : m = m`, `mk zero` stands for `@mk zero _` (#408), unless the expected type is itself an implicit or instance `Pi`. An implicit that a hypothesis's type mentions inside a definition, such as `op` in `{op : Nat -> Nat -> Nat} (h : IsU op)`, is inferred from the argument written at that definition (`h : IsU add` gives `op := add`) when comparing the two unfoldings does not determine it. If the definition is not injective in that argument (two different arguments give equal unfoldings), a later argument may ask for a different value than the one inferred, and the kernel reports a type mismatch; pass the implicit with `@` in that case.
 - **Non-dependent shorthands:** `A -> B` (`Pi (_ : A) -> B`), `A * B` (`Sigma (_ : A) * B`), `Path A a b` (`PathP (_. A) a b`), `a =[A] b` (`Path A a b`), and `a = b` (inferred `Path _ a b`).
 - **Universe polymorphism (`.{u, v}`):** Declare universe parameters on any `def`/`theorem`/`opaque`/`axiom` using `.{u, v}`. Level expressions support `0`, `1`, `u`, `succ l`, and `max l1 l2`. Level arguments are inferred automatically when constrained by context, or passed explicitly as `ua.{1}`, `Equiv.{u, v}`, `Lift.{0, 1}`.
-- **Automatic `El`/`lift`/code coercion:** The elaborator automatically inserts `El`, `lift`, and universe code constructors (`cNat`, `cPi`, `cSigma`, `cPathP`, `cId`, `cSusp`, `cTrunc`, `cQuot`, `cPushout`, etc.) when bridging between types (`Ty`) and universe codes (`U l`). Inside explicit code-level telescopes like `Equiv`, writing `cPi`/`cSigma`/`cPathP` stays explicit and unambiguous.
+- **Automatic `El`/`lift`/code coercion:** The elaborator automatically inserts `El`, `lift`, and universe code constructors (`cNat`, `cPi`, `cSigma`, `cPathP`, `cId`, `cTrunc`, `cQuot`, `cPushout`, etc.) when bridging between types (`Ty`) and universe codes (`U l`). Inside explicit code-level telescopes like `Equiv`, writing `cPi`/`cSigma`/`cPathP` stays explicit and unambiguous.
 - **Local bindings:** `let x := e in body` or `let x : A := e in body` preserves sharing for non-dependent uses and expands cleanly when `x` appears in dependent types.
 - **Wildcards in `fun` and `intro`:** Unannotated and annotated lambdas accept wildcard `_` binders (`fun _ _ => <i> tt`, `fun x _ => emptyRec _ x`, `by { intro x _; ... }`), elaborated to binders that core shows as `_w<k>`. `_` in expression position remains a metavariable placeholder (`emptyRec _ e`).
 - **Named structures (`structure ... extends ... where ... end`) and `.field` projections:** Declare records and inheritance hierarchies over right-nested dependent `Σ` types with zero kernel changes (see [`examples/surface/Algebra.fj`](../examples/surface/Algebra.fj)). Each `structure S ... where f1 : A1; ... end` generates `S`, constructor `S_mk`, and projections `S_<field>` (plus parent projections `S_toParent` for `extends`); postfix `e.field` resolves through unambiguous parent chains and lowers to qualified `M.S_<field>` calls.
@@ -147,7 +147,7 @@ Declaration kinds carry strict semantic roles:
 
 ### Surface `match` & structural recursion
 
-`match scrut (return (x. C))? with ... end` elaborates to primitive eliminators across the inductive and HIT types (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`):
+`match scrut (return (x. C))? with ... end` elaborates to primitive eliminators across the inductive and HIT types (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Trunc`):
 
 ```text
 def append.{u} {A : U u} (xs ys : List A) : List A :=
@@ -182,16 +182,16 @@ A decimal numeral in term position is a `Nat` literal: `nat_pow 2 10 = 1024 := <
   - `coe (i. A) r r' b` transports `b : A[r/i]` to `A[r'/i]`.
   - `hcom A r r' [φ -> j. u] b` performs homogeneous composition in `A` from `r` to `r'` with tube `u` (matching `b` at `j = r` under `φ`).
   - `com (i. A) r r' [φ -> j. u] b` performs heterogeneous composition along line `i. A`.
-  - `fhcom A r r' [φ -> j. u] b` is the formal homogeneous filler head on discrete types and HITs (`Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Id`, `Quot`, `Pushout`).
+  - `fhcom A r r' [φ -> j. u] b` is the formal homogeneous filler head on discrete types and HITs (`Bool`, `Nat`, `Sum`, `List`, `S1`, `Trunc`, `Id`, `Quot`, `Pushout`).
 
 ### `Glue` and computational univalence (`ua`)
 
 `Glue [φ -> (T, e)] B`, `glue [φ -> (T, e, t)] B a`, and `unglue [φ -> e] B g` turn any contractible-fiber equivalence `e : Equiv.{u, u} A B` into a universe path `ua.{u} e : Path (U u) A B` (defined in `Foundations.Prelude`) that computes directly under `coe` with propositional β-law `uaBeta.{u}`.
 
-### Higher Inductive Types (`S1`, `Susp A`, `Trunc A`, `Quot A R`, `Pushout A B C f g`)
+### Higher Inductive Types (`S1`, `Trunc A`, `Quot A R`, `Pushout A B C f g`)
 
 - **Circle (`S1`):** Constructors `base`, `loop r` (with `loop 0 ≡ base`, `loop 1 ≡ base`); eliminate via `match x with | base => ... | loop i => ... end` or `s1Rec (x. C) b (i. l) x`.
-- **Suspension (`Susp A`):** Constructors `north`, `south`, `merid a r` (`merid a 0 ≡ north`, `merid a 1 ≡ south`); eliminate via `match x with | north => ... | south => ... | merid a i => ... end` or `suspRec`; transport across varying `A` uses `coeSusp`.
+- **Suspension:** Not built in. `Surface.Suspension` defines `Sus A := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)`, with poles `inlP tt` and `inrP tt` and the meridian `glueP a r`; eliminate via `pushoutRec` or the `cases x` tactic; transport across varying `A` uses `coePushout`.
 - **Propositional truncation (`Trunc A`):** Constructors `inTrunc a`, `squash x y r` (`squash x y 0 ≡ x`, `squash x y 1 ≡ y`); eliminate via `match x with | inTrunc a => ... | squash => fun x0 y0 u v => ... end` or `truncRec`; transport uses `coeTrunc`.
 - **Set Quotients (`Quot A (x y. R)`):** Constructors `quotIn a`, `quotEq a0 a1 rel r` (`quotEq a0 a1 rel 0 ≡ quotIn a0`, `1 ≡ quotIn a1`), `quotTrunc x y p q r s`; eliminate via `quotRec (z. C) (a. f) eq tr q` (or `quotRec _ ...` / `by { cases q; ... }`); transport uses `coeQuot (i. A, (x y. R)) r r' q`.
 - **Homotopy Pushouts (`Pushout A B C f g`):** Constructors `inlP a`, `inrP b`, and `glueP c r` (short 2-arg form auto-filling `f, g` from the expected `Pushout` type, or explicit `glueP f g c r`; `glueP f g c 0 ≡ inlP (f c)`, `1 ≡ inrP (g c)`); eliminate via `pushoutRec (z. C) (a. fl) (b. fr) (c i. fg) x` (or `pushoutRec _ ...` / `by { cases x; ... }`); transport uses `coePushout (i. A, B, C, f, g) r r' x`.
@@ -201,7 +201,7 @@ A decimal numeral in term position is a `Nat` literal: `nat_pow 2 10 = 1024 := <
 Feijoa provides Swan's cubical Martin-Löf identity type alongside `PathP`:
 
 - **Formation & introduction:** `Id A a0 a1` (code `cId a a0 a1`), `idIn [φ] p` (where `p : Path A a0 a1` must be judgmentally constant under `φ`). Reflexivity is `reflId.{u} := idIn [0 = 0] (<i> x)` in [`examples/surface/Identity.fj`](../examples/surface/Identity.fj).
-- **Elimination (`idRec` / `J`) & strict β:** `idRec (y q. C) A a0 d p` (wrapped as `J.{u, v}` in `Surface.Identity`) computes **strictly by `rfl`** on `reflId` even for non-regular motives (`S1`, `Susp`, `Trunc`, `U u`). `Id A a b` is equivalent to `Path A a b` (`Surface.Identity.idEquivPath`) and does **not** satisfy UIP (`Surface.Identity.loop_ne_refl_id`, plus semantic `Feijoa.Model.id_s1_not_uip`).
+- **Elimination (`idRec` / `J`) & strict β:** `idRec (y q. C) A a0 d p` (wrapped as `J.{u, v}` in `Surface.Identity`) computes **strictly by `rfl`** on `reflId` even for non-regular motives (`S1`, `Trunc`, `U u`). `Id A a b` is equivalent to `Path A a b` (`Surface.Identity.idEquivPath`) and does **not** satisfy UIP (`Surface.Identity.loop_ne_refl_id`, plus semantic `Feijoa.Model.id_s1_not_uip`).
 
 ---
 
@@ -221,7 +221,7 @@ Inside any `theorem` or `opaque` body, `by { t1; t2; ... }` runs a semicolon-sep
 | `trans m` | Splits `a = c` (or `Id A a c`) into subgoals `a = m` and `m = c` |
 | `ap f` / `cong f` | Reduces `f x = f y` (or `Id B (f x) (f y)`) to `x = y` (or `Id A x y`) |
 | `split` | Splits a `Sigma` / `*` goal into two subgoals |
-| `cases x` | Case-splits `x` on `Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Quot`, or `Pushout` |
+| `cases x` | Case-splits `x` on `Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Trunc`, `Quot`, or `Pushout` |
 | `induction x` | Like `cases x`, binding inductive hypothesis `ih` on recursive branches (`Nat`, `List`) |
 | `rewrite p` / `rewrite <- p` | Rewrites occurrences of the LHS (or RHS with `<-`) of `p : a = b` (via cubical `coe`) or `p : Id A a b` (via `idRec`) |
 | `ring C` | Closes `x = y` when it is an identity of commutative rings, for `C : IsCommutativeRing plus mult z o neg` and the carrier of `=` the ring's. Any subterm that is not one of the five operations applied to its arguments is an atom; a `let`-bound name is read as its value. The module imports `Hierarchy.RingTactic`, whose lemmas the emitted proof applies; the kernel checks that proof ([design](design/ring-automation.md)). `ring F, h1, ..., hk` does the same in a field, for `F : IsDecField plus mult z o neg inv`, where each `hj : Path A t z -> Empty` lets `inv t` cancel against `t` (also when `t` is a sum or product written the same way on both sides); it also needs `import Hierarchy.FieldTactic`, and it does not clear denominators |
@@ -272,13 +272,13 @@ All zero-assumption (`assumptions: []`) libraries form an acyclic graph rooted a
 - **[`examples/surface/Hopf.fj`](../examples/surface/Hopf.fj) (`Surface.Hopf`):** Cartesian cubical circle multiplication `mulS1 : S1 -> S1 -> S1` & `rotEquiv : S1 -> Equiv.{0, 0} S1 S1`, the **Hopf fibration `Hopf : Sus S1 -> U 0`** (`S¹ → TotalHopf → S²`) via `ua.{0}`, meridian transport (`hopfTransportMerid`), clutching monodromy around `surfMerid`, internal zero-assumption proofs of **`π₂(S²) ≠ 0` (`surfMerid_ne_refl`)** and **non-triviality of `Hopf` (`hopf_not_const`)**, and certified `certHopfWinding` (`+1`).
 - **[`examples/surface/Quotient.fj`](../examples/surface/Quotient.fj) (`Surface.Quotient`):** Set Quotients (`isSetQuot`, `quotRecSet`, `quotIndProp`, `quotMap`), `ParityQuot ≃ Bool`, quotient integers `ℤ := (Nat * Nat)/~` with abelian group laws, `zQuotEquivInt`, effectiveness `zQuot_effective`, and certified native C `certQuotParity`/`certZQuotDiff`.
 - **[`examples/surface/Algebra.fj`](../examples/surface/Algebra.fj) (`Surface.Algebra`):** Named `structure`/`extends`/`.field` hierarchies (`IsPreorder → IsPoset → IsLattice`, `IsSemigroup → IsMonoid → IsGroup → IsAbGroup → IsRing`, data-carrying `Poset`/`Magma`, distinct `natAddMonoid`/`natMulMonoid` on `Nat`) and certified native C `certMonoidPow`/`certMonoidMul`.
-- **[`examples/surface/Pushout.fj`](../examples/surface/Pushout.fj) (`Surface.Pushouts`):** Homotopy Pushouts (`Join`, `Wedge`, `Cofib`, `S³ := Join S¹ S¹`), `Pushout A B Empty ≃ Sum A B`, universe-polymorphic `Susp A ≃ Pushout Unit Unit A` for the built-in suspension, `coePushout` transport along `uaNeg`, and certified native C `certPushoutBit`.
+- **[`examples/surface/Pushout.fj`](../examples/surface/Pushout.fj) (`Surface.Pushouts`):** Homotopy Pushouts (`Join`, `Wedge`, `Cofib`, `S³ := Join S¹ S¹`), `Pushout A B Empty ≃ Sum A B`, `coePushout` transport along `uaNeg`, and certified native C `certPushoutBit`.
 
 ---
 
 ## 7. Verified Program Extraction (`feijoa extract`)
 
-`feijoa extract` checks your `.fj` program, statically residualizes all cubical operations (`com`, `coe`, `fhcom`, `Glue`, `ua`, `S1`, `Susp`, `Trunc`, `Id`/`J`, `Quot`, `Pushout`, monomorphized polymorphic helpers), erases `PathP`/`Id` proof fields, and emits either `--verify` Lean code or a zero-import standalone Lean/C executable.
+`feijoa extract` checks your `.fj` program, statically residualizes all cubical operations (`com`, `coe`, `fhcom`, `Glue`, `ua`, `S1`, `Trunc`, `Id`/`J`, `Quot`, `Pushout`, monomorphized polymorphic helpers), erases `PathP`/`Id` proof fields, and emits either `--verify` Lean code or a zero-import standalone Lean/C executable.
 
 ### Exportability rules
 
@@ -316,7 +316,7 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 
 | Diagnostic code | Typical cause | Fix |
 | --- | --- | --- |
-| `UNSOLVED_META` | Implicit argument or `_` was under-constrained | Add a type annotation `(e : T)` or pass implicits explicitly with `@f` |
+| `UNSOLVED_META` | Nothing in the declaration determines a `_` or an omitted argument; the error names the argument and points at the function | Add a type annotation `(e : T)` or pass implicits explicitly with `@f` |
 | `INSTANCE_NOT_FOUND` | No hypothesis in scope, no parent projection of one and no declared instance has the type of an instance slot `[R : C ...]` | Add an instance binder for the class, declare an `instance def`, or pass the instance with `f {{e}}` |
 | `INSTANCE_AMBIGUOUS` | Several candidates of the first tier with a match fit an instance slot: their types differ, the class has no `ishprop_*` proof, or two hypotheses of the class are in scope | Pass the intended one with `f {{e}}` |
 | `INSTANCE_DECL_SHAPE` | An `instance def` with an explicit binder, or whose type is not a structure | Make each premise an instance binder `[P : C ...]` and the type a class |
@@ -332,6 +332,6 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 | `NAME_CAPTURE` | In a recursive definition, a pattern variable, a `let` or an inner binder hides the function or a parameter from a recursive call. Or the only match for an instance argument is a hypothesis that an inner binder hides | Rename the shadowing binder (pattern variable, `let` binding, or inner `fun` variable) |
 | `SCRUTINEE_NEEDS_NAMED_BINDERS` | A recursive branch uses the matched variable, which there stands for `succ k` / `cons h t`, but a pattern binder is `_` or repeated | Name the pattern binders distinctly (`cons h t`) |
 | `NON_STRUCTURAL_RECURSION` | Recursive call does not decrease on `k`/`t`, `match` is not at the body root (outside top-level `let`), an implicit scrutinee was called without `@f`, an outer `let`/explicit motive mentions the scrutinee, or the declaration's own name appears other than in a self-call | Recurse strictly on `k`/`t` with fixed outer parameters, move the `match` to the root, write `@f`, keep the scrutinee out of outer `let`s and `return` motives, or qualify an imported name that equals the declaration's (`LibF.f`) |
-| `PATH_BOUNDARY_MISMATCH` | HIT/path endpoints (`loop`, `merid`, `squash`, `plam`) do not reduce to declared faces | Check endpoints at `0` and `1` (use `feijoa check --goals`) |
-| `LIVE_CUBICAL_OP` | Runtime-dependent `coe`/`com`/`hcom`/`s1Rec`/`suspRec`/`truncRec`/`idRec` reached extraction | Keep HIT/cubical operations static, or pass `--lift-bool` for finite `Bool`-indexed type paths |
+| `PATH_BOUNDARY_MISMATCH` | HIT/path endpoints (`loop`, `glueP`, `squash`, `plam`) do not reduce to declared faces | Check endpoints at `0` and `1` (use `feijoa check --goals`) |
+| `LIVE_CUBICAL_OP` | Runtime-dependent `coe`/`com`/`hcom`/`s1Rec`/`truncRec`/`idRec` reached extraction | Keep HIT/cubical operations static, or pass `--lift-bool` for finite `Bool`-indexed type paths |
 | `OUT_OF_FUEL` (exit `3`) | Kernel reduction budget exceeded | Raise `--fuel N` (default `1024`), or simplify deeply nested unfolding |

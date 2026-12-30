@@ -14,7 +14,7 @@ and dependent Kan `com`/`fhcom`, predicative Tarski universes `U l`/`El`/`lift`
 with declaration-level universe polymorphism (`Lvl`), `Glue`/`glueTm`/`unglue`,
 Angiuli et al. §§2.11–2.12 `com` in `Glue` and `U l`, structural type-former
 injectivity rules, built-in polymorphic `List A`, Circle HIT `S¹`, parameterized
-HITs (`Susp A`, `Trunc A`), and Swan's Martin-Löf identity type `Id` with strict `J`.
+HITs (pushouts, `Trunc A`), and Swan's Martin-Löf identity type `Id` with strict `J`.
 
 All rules include explicit well-formedness premises so signature weakening, face
 weakening/cut, dimension substitution (including diagonals), term renaming, and
@@ -111,8 +111,6 @@ mutual
         TyWf S Φ Γ A → TyWf S Φ Γ (.list A)
     | s1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
         CtxWf S Φ Γ → TyWf S Φ Γ .s1
-    | susp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
-        TyWf S Φ Γ A → TyWf S Φ Γ (.susp A)
     | trunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
         TyWf S Φ Γ A → TyWf S Φ Γ (.trunc A)
     -- F5c: Swan's Identity Type Id A a0 a1
@@ -313,31 +311,6 @@ mutual
         HasType S Φ Γ (.s1Rec C b l x) (C.tsubst1 x)
     | cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → HasType S Φ Γ (.cS1 l) (.u l)
-    -- F5: Suspension HIT Susp A
-    | north {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
-        TyWf S Φ Γ A → HasType S Φ Γ .north (.susp A)
-    | south {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
-        TyWf S Φ Γ A → HasType S Φ Γ .south (.susp A)
-    | merid {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a : Tm d n} (r : Dim d) :
-        HasType S Φ Γ a A → HasType S Φ Γ (.merid a r) (.susp A)
-    | suspRec {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
-        {C : Ty d (n + 1)} {nTerm sTerm : Tm d n} {m : Tm (d + 1) (n + 1)} {x : Tm d n} :
-        TyWf S Φ Γ A →
-        TyWf S Φ (.snoc Γ (.susp A)) C →
-        HasType S Φ Γ nTerm (C.tsubst1 .north) →
-        HasType S Φ Γ sTerm (C.tsubst1 .south) →
-        HasType S Φ.dshift (.snoc Γ.dshift A.dshift) m (C.dshift.tsubst TSub.suspMerid) →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .zero) nTerm.tshift (C.tsubst1 .north).tshift →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .one) sTerm.tshift (C.tsubst1 .south).tshift →
-        HasType S Φ Γ x (.susp A) →
-        HasType S Φ Γ (.suspRec C nTerm sTerm m x) (C.tsubst1 x)
-    | coeSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
-        {r r' : Dim d} {b : Tm d n} :
-        TyWf S Φ.dshift Γ.dshift A →
-        HasType S Φ Γ b (.susp (A.dsubst1 r)) →
-        HasType S Φ Γ (.coeSusp A r r' b) (.susp (A.dsubst1 r'))
-    | cSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
-        HasType S Φ Γ a (.u l) → HasType S Φ Γ (.cSusp a) (.u l)
     -- F5: Propositional Truncation HIT Trunc A
     | inTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a : Tm d n} :
         HasType S Φ Γ a A → HasType S Φ Γ (.inTrunc a) (.trunc A)
@@ -612,13 +585,6 @@ mutual
     -- F4: Circle HIT S1 Tarski decoding
     | el_cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → TyEq S Φ Γ (.el (.cS1 l)) .s1
-    -- F5: Suspension HIT Susp congruence, Tarski decoding, and injectivity
-    | susp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n} :
-        TyEq S Φ Γ A A' → TyEq S Φ Γ (.susp A) (.susp A')
-    | el_cSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
-        HasType S Φ Γ a (.u l) → TyEq S Φ Γ (.el (.cSusp a)) (.susp (.el a))
-    | susp_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 A2 : Ty d n} :
-        TyEq S Φ Γ (.susp A1) (.susp A2) → TyEq S Φ Γ A1 A2
     -- F5: Propositional Truncation HIT Trunc congruence, Tarski decoding, and injectivity
     | trunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n} :
         TyEq S Φ Γ A A' → TyEq S Φ Γ (.trunc A) (.trunc A')
@@ -1405,121 +1371,6 @@ mutual
         TmEq S Φ Γ (l.dsubst1 .one) b (C.tsubst1 .base) →
         TmEq S Φ Γ x x' .s1 →
         TmEq S Φ Γ (.s1Rec C b l x) (.s1Rec C' b' l' x') (C.tsubst1 x)
-    -- F5: Suspension HIT Susp boundaries, β/fhcom/coeSusp/com computation, lift, and congruences
-    | merid_zero {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a : Tm d n} :
-        HasType S Φ Γ a A → TmEq S Φ Γ (.merid a .zero) .north (.susp A)
-    | merid_one {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a : Tm d n} :
-        HasType S Φ Γ a A → TmEq S Φ Γ (.merid a .one) .south (.susp A)
-    | merid_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
-        {a a' : Tm d n} {r r' : Dim d} :
-        TmEq S Φ Γ a a' A → CofEntails Φ (.ceq r r') →
-        TmEq S Φ Γ (.merid a r) (.merid a' r') (.susp A)
-    | suspRec_north {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
-        {C : Ty d (n + 1)} {nTerm sTerm : Tm d n} {m : Tm (d + 1) (n + 1)} :
-        TyWf S Φ Γ A →
-        TyWf S Φ (.snoc Γ (.susp A)) C →
-        HasType S Φ Γ nTerm (C.tsubst1 .north) →
-        HasType S Φ Γ sTerm (C.tsubst1 .south) →
-        HasType S Φ.dshift (.snoc Γ.dshift A.dshift) m (C.dshift.tsubst TSub.suspMerid) →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .zero) nTerm.tshift (C.tsubst1 .north).tshift →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .one) sTerm.tshift (C.tsubst1 .south).tshift →
-        TmEq S Φ Γ (.suspRec C nTerm sTerm m .north) nTerm (C.tsubst1 .north)
-    | suspRec_south {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
-        {C : Ty d (n + 1)} {nTerm sTerm : Tm d n} {m : Tm (d + 1) (n + 1)} :
-        TyWf S Φ Γ A →
-        TyWf S Φ (.snoc Γ (.susp A)) C →
-        HasType S Φ Γ nTerm (C.tsubst1 .north) →
-        HasType S Φ Γ sTerm (C.tsubst1 .south) →
-        HasType S Φ.dshift (.snoc Γ.dshift A.dshift) m (C.dshift.tsubst TSub.suspMerid) →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .zero) nTerm.tshift (C.tsubst1 .north).tshift →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .one) sTerm.tshift (C.tsubst1 .south).tshift →
-        TmEq S Φ Γ (.suspRec C nTerm sTerm m .south) sTerm (C.tsubst1 .south)
-    | suspRec_merid {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
-        {C : Ty d (n + 1)} {nTerm sTerm : Tm d n} {m : Tm (d + 1) (n + 1)}
-        {a : Tm d n} (r : Dim d) :
-        TyWf S Φ Γ A →
-        TyWf S Φ (.snoc Γ (.susp A)) C →
-        HasType S Φ Γ nTerm (C.tsubst1 .north) →
-        HasType S Φ Γ sTerm (C.tsubst1 .south) →
-        HasType S Φ.dshift (.snoc Γ.dshift A.dshift) m (C.dshift.tsubst TSub.suspMerid) →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .zero) nTerm.tshift (C.tsubst1 .north).tshift →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .one) sTerm.tshift (C.tsubst1 .south).tshift →
-        HasType S Φ Γ a A →
-        TmEq S Φ Γ (.suspRec C nTerm sTerm m (.merid a r)) ((m.dsubst1 r).tsubst1 a) (C.tsubst1 (.merid a r))
-    | suspRec_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
-        {C : Ty d (n + 1)} {nTerm sTerm : Tm d n} {m : Tm (d + 1) (n + 1)}
-        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {a : Tm d n} :
-        TyWf S Φ Γ A →
-        TyWf S Φ (.snoc Γ (.susp A)) C →
-        HasType S Φ Γ nTerm (C.tsubst1 .north) →
-        HasType S Φ Γ sTerm (C.tsubst1 .south) →
-        HasType S Φ.dshift (.snoc Γ.dshift A.dshift) m (C.dshift.tsubst TSub.suspMerid) →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .zero) nTerm.tshift (C.tsubst1 .north).tshift →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .one) sTerm.tshift (C.tsubst1 .south).tshift →
-        HasType S (φ.dshift :: Φ.dshift) Γ.dshift t (.susp A.dshift) →
-        HasType S Φ Γ a (.susp A) →
-        TmEq S (φ :: Φ) Γ (t.dsubst1 r) a (.susp A) →
-        TmEq S Φ Γ (.suspRec C nTerm sTerm m (.fhcom (.susp A) r r' φ t a))
-          (suspRecFhcomReduct A C nTerm sTerm m r r' φ t a) (C.tsubst1 (.fhcom (.susp A) r r' φ t a))
-    | suspRec_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
-        {C C' : Ty d (n + 1)} {nTerm nTerm' sTerm sTerm' : Tm d n}
-        {m m' : Tm (d + 1) (n + 1)} {x x' : Tm d n} :
-        TyWf S Φ Γ A →
-        TyWf S Φ (.snoc Γ (.susp A)) C →
-        TyEq S Φ (.snoc Γ (.susp A)) C C' →
-        TmEq S Φ Γ nTerm nTerm' (C.tsubst1 .north) →
-        TmEq S Φ Γ sTerm sTerm' (C.tsubst1 .south) →
-        TmEq S Φ.dshift (.snoc Γ.dshift A.dshift) m m' (C.dshift.tsubst TSub.suspMerid) →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .zero) nTerm.tshift (C.tsubst1 .north).tshift →
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .one) sTerm.tshift (C.tsubst1 .south).tshift →
-        TmEq S Φ Γ x x' (.susp A) →
-        TmEq S Φ Γ (.suspRec C nTerm sTerm m x) (.suspRec C' nTerm' sTerm' m' x') (C.tsubst1 x)
-    | coeSusp_refl {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
-        {r r' : Dim d} {b : Tm d n} :
-        CofEntails Φ (.ceq r r') →
-        TyWf S Φ.dshift Γ.dshift A →
-        HasType S Φ Γ b (.susp (A.dsubst1 r)) →
-        TmEq S Φ Γ (.coeSusp A r r' b) b (.susp (A.dsubst1 r'))
-    | coeSusp_north {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
-        {r r' : Dim d} :
-        TyWf S Φ.dshift Γ.dshift A →
-        TmEq S Φ Γ (.coeSusp A r r' .north) .north (.susp (A.dsubst1 r'))
-    | coeSusp_south {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
-        {r r' : Dim d} :
-        TyWf S Φ.dshift Γ.dshift A →
-        TmEq S Φ Γ (.coeSusp A r r' .south) .south (.susp (A.dsubst1 r'))
-    | coeSusp_merid {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
-        {r r' s : Dim d} {a : Tm d n} :
-        TyWf S Φ.dshift Γ.dshift A →
-        HasType S Φ Γ a (A.dsubst1 r) →
-        TmEq S Φ Γ (.coeSusp A r r' (.merid a s)) (.merid (Tm.coe A r r' a) s) (.susp (A.dsubst1 r'))
-    | coeSusp_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
-        {r r' s s' : Dim d} {ψ : Cof d} {v : Tm (d + 1) n} {c : Tm d n} :
-        TyWf S Φ.dshift Γ.dshift A →
-        HasType S (ψ.dshift :: Φ.dshift) Γ.dshift v (.susp (A.dsubst1 r).dshift) →
-        HasType S Φ Γ c (.susp (A.dsubst1 r)) →
-        TmEq S (ψ :: Φ) Γ (v.dsubst1 s) c (.susp (A.dsubst1 r)) →
-        TmEq S Φ Γ (.coeSusp A r r' (.fhcom (.susp (A.dsubst1 r)) s s' ψ v c))
-          (coeSuspFhcomReduct A r r' s s' ψ v c) (.susp (A.dsubst1 r'))
-    | coeSusp_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty (d + 1) n}
-        {r1 r2 r1' r2' : Dim d} {b1 b2 : Tm d n} :
-        TyEq S Φ.dshift Γ.dshift A A' →
-        CofEntails Φ (.ceq r1 r2) →
-        CofEntails Φ (.ceq r1' r2') →
-        TmEq S Φ Γ b1 b2 (.susp (A.dsubst1 r1)) →
-        TmEq S Φ Γ (.coeSusp A r1 r1' b1) (.coeSusp A' r2 r2' b2) (.susp (A.dsubst1 r1'))
-    | com_susp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
-        {r r' : Dim d} {φ : Cof d} {u : Tm (d + 1) n} {b : Tm d n} :
-        TyWf S Φ.dshift Γ.dshift A →
-        HasType S (φ.dshift :: Φ.dshift) Γ.dshift u (.susp A) →
-        HasType S Φ Γ b (.susp (A.dsubst1 r)) →
-        TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (.susp (A.dsubst1 r)) →
-        TmEq S Φ Γ (.com (.susp A) r r' φ u b) (comSuspReduct A r r' φ u b) (.susp (A.dsubst1 r'))
-    | lift_cSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
-        HasType S Φ Γ a (.u l) →
-        TmEq S Φ Γ (.lift (.cSusp a)) (.cSusp (.lift a)) (.u (.succ l))
-    | cSusp_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a' : Tm d n} :
-        TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.cSusp a) (.cSusp a') (.u l)
     -- F5: Propositional Truncation HIT Trunc boundaries, β/fhcom/coeTrunc/com computation, lift, and congruences
     | inTrunc_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a a' : Tm d n} :
         TmEq S Φ Γ a a' A → TmEq S Φ Γ (.inTrunc a) (.inTrunc a') (.trunc A)

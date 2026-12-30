@@ -172,12 +172,6 @@ example :
   @Feijoa.Syntax.Tm.tsubstFastAt_s1Rec
 
 example :
-    ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C nTerm sTerm m x},
-      Tm.tsubstFastAt s dd td hd hn (.suspRec C nTerm sTerm m x) =
-        .suspRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (nTerm.tsubstFastAt s dd td hd hn) (sTerm.tsubstFastAt s dd td hd hn) (m.tsubstFastAt s (dd + 1) (td + 1) (eq_addk 1 hd) (eq_addk 1 hn)) (x.tsubstFastAt s dd td hd hn) :=
-  @Feijoa.Syntax.Tm.tsubstFastAt_suspRec
-
-example :
     ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A r r' b},
       Tm.tsubstFastAt s dd td hd hn (.coeHit A r r' b) =
         .coeHit (A.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) r r' (b.tsubstFastAt s dd td hd hn) :=
@@ -387,12 +381,6 @@ example :
       Ty.shiftDT dcut ddelta hd tcut tdelta hn .s1 =
         .s1 :=
   @Feijoa.Syntax.Ty.shiftDT_s1
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A},
-      Ty.shiftDT dcut ddelta hd tcut tdelta hn (.susp A) =
-        .susp (A.shiftDT dcut ddelta hd tcut tdelta hn) :=
-  @Feijoa.Syntax.Ty.shiftDT_susp
 
 example :
     ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A},
@@ -701,40 +689,10 @@ example :
   @Feijoa.Syntax.Tm.shiftDT_cS1
 
 example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
-      Tm.shiftDT dcut ddelta hd tcut tdelta hn .north =
-        .north :=
-  @Feijoa.Syntax.Tm.shiftDT_north
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n'),
-      Tm.shiftDT dcut ddelta hd tcut tdelta hn .south =
-        .south :=
-  @Feijoa.Syntax.Tm.shiftDT_south
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a r},
-      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.merid a r) =
-        .merid (a.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) :=
-  @Feijoa.Syntax.Tm.shiftDT_merid
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C nTerm sTerm m x},
-      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.suspRec C nTerm sTerm m x) =
-        .suspRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (nTerm.shiftDT dcut ddelta hd tcut tdelta hn) (sTerm.shiftDT dcut ddelta hd tcut tdelta hn) (m.shiftDT (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega)) (x.shiftDT dcut ddelta hd tcut tdelta hn) :=
-  @Feijoa.Syntax.Tm.shiftDT_suspRec
-
-example :
     ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A r r' b},
       Tm.shiftDT dcut ddelta hd tcut tdelta hn (.coeHit A r r' b) =
         .coeHit (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (b.shiftDT dcut ddelta hd tcut tdelta hn) :=
   @Feijoa.Syntax.Tm.shiftDT_coeHit
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a},
-      Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cSusp a) =
-        .cSusp (a.shiftDT dcut ddelta hd tcut tdelta hn) :=
-  @Feijoa.Syntax.Tm.shiftDT_cSusp
 
 example :
     ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a},
@@ -864,7 +822,6 @@ run_meta do
     ``Feijoa.Syntax.Tm.tsubstFastAt_cPathP,
     ``Feijoa.Syntax.Tm.tsubstFastAt_listRec,
     ``Feijoa.Syntax.Tm.tsubstFastAt_s1Rec,
-    ``Feijoa.Syntax.Tm.tsubstFastAt_suspRec,
     ``Feijoa.Syntax.Tm.tsubstFastAt_coeHit,
     ``Feijoa.Syntax.Tm.tsubstFastAt_truncRec,
     ``Feijoa.Syntax.Tm.tsubstFastAt_idRec,
@@ -897,7 +854,6 @@ run_meta do
     ``Feijoa.Syntax.Ty.shiftDT_glue,
     ``Feijoa.Syntax.Ty.shiftDT_list,
     ``Feijoa.Syntax.Ty.shiftDT_s1,
-    ``Feijoa.Syntax.Ty.shiftDT_susp,
     ``Feijoa.Syntax.Ty.shiftDT_trunc,
     ``Feijoa.Syntax.Ty.shiftDT_id,
     ``Feijoa.Syntax.Ty.shiftDT_quot,
@@ -949,12 +905,7 @@ run_meta do
     ``Feijoa.Syntax.Tm.shiftDT_loop,
     ``Feijoa.Syntax.Tm.shiftDT_s1Rec,
     ``Feijoa.Syntax.Tm.shiftDT_cS1,
-    ``Feijoa.Syntax.Tm.shiftDT_north,
-    ``Feijoa.Syntax.Tm.shiftDT_south,
-    ``Feijoa.Syntax.Tm.shiftDT_merid,
-    ``Feijoa.Syntax.Tm.shiftDT_suspRec,
     ``Feijoa.Syntax.Tm.shiftDT_coeHit,
-    ``Feijoa.Syntax.Tm.shiftDT_cSusp,
     ``Feijoa.Syntax.Tm.shiftDT_inTrunc,
     ``Feijoa.Syntax.Tm.shiftDT_squash,
     ``Feijoa.Syntax.Tm.shiftDT_truncRec,
@@ -1172,7 +1123,6 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubstFastAt_cPathP
 #print axioms Feijoa.Syntax.Tm.tsubstFastAt_listRec
 #print axioms Feijoa.Syntax.Tm.tsubstFastAt_s1Rec
-#print axioms Feijoa.Syntax.Tm.tsubstFastAt_suspRec
 #print axioms Feijoa.Syntax.Tm.tsubstFastAt_coeHit
 #print axioms Feijoa.Syntax.Tm.tsubstFastAt_truncRec
 #print axioms Feijoa.Syntax.Tm.tsubstFastAt_idRec
@@ -1205,7 +1155,6 @@ example :
 #print axioms Feijoa.Syntax.Ty.shiftDT_glue
 #print axioms Feijoa.Syntax.Ty.shiftDT_list
 #print axioms Feijoa.Syntax.Ty.shiftDT_s1
-#print axioms Feijoa.Syntax.Ty.shiftDT_susp
 #print axioms Feijoa.Syntax.Ty.shiftDT_trunc
 #print axioms Feijoa.Syntax.Ty.shiftDT_id
 #print axioms Feijoa.Syntax.Ty.shiftDT_quot
@@ -1257,12 +1206,7 @@ example :
 #print axioms Feijoa.Syntax.Tm.shiftDT_loop
 #print axioms Feijoa.Syntax.Tm.shiftDT_s1Rec
 #print axioms Feijoa.Syntax.Tm.shiftDT_cS1
-#print axioms Feijoa.Syntax.Tm.shiftDT_north
-#print axioms Feijoa.Syntax.Tm.shiftDT_south
-#print axioms Feijoa.Syntax.Tm.shiftDT_merid
-#print axioms Feijoa.Syntax.Tm.shiftDT_suspRec
 #print axioms Feijoa.Syntax.Tm.shiftDT_coeHit
-#print axioms Feijoa.Syntax.Tm.shiftDT_cSusp
 #print axioms Feijoa.Syntax.Tm.shiftDT_inTrunc
 #print axioms Feijoa.Syntax.Tm.shiftDT_squash
 #print axioms Feijoa.Syntax.Tm.shiftDT_truncRec
@@ -1363,21 +1307,6 @@ example :
     ∀ {d n : Nat} (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
       s1RecFhcomReductFast C b l r r' φ t a = s1RecFhcomReduct C b l r r' φ t a :=
   @Feijoa.Syntax.s1RecFhcomReductFast_eq
-
-example :
-    ∀ {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1)) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n),
-      suspRecFhcomReductFast A C nTerm sTerm m r r' φ t a = suspRecFhcomReduct A C nTerm sTerm m r r' φ t a :=
-  @Feijoa.Syntax.suspRecFhcomReductFast_eq
-
-example :
-    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n),
-      comSuspReductFast A r r' φ u b = comSuspReduct A r r' φ u b :=
-  @Feijoa.Syntax.comSuspReductFast_eq
-
-example :
-    ∀ {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n),
-      coeSuspFhcomReductFast A r r' s s' ψ v c = coeSuspFhcomReduct A r r' s s' ψ v c :=
-  @Feijoa.Syntax.coeSuspFhcomReductFast_eq
 
 example :
     ∀ {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)),
@@ -1582,9 +1511,6 @@ end
 #print axioms Feijoa.Syntax.comPathPReductFast_eq
 #print axioms Feijoa.Syntax.fhcomFillFast_eq
 #print axioms Feijoa.Syntax.s1RecFhcomReductFast_eq
-#print axioms Feijoa.Syntax.suspRecFhcomReductFast_eq
-#print axioms Feijoa.Syntax.comSuspReductFast_eq
-#print axioms Feijoa.Syntax.coeSuspFhcomReductFast_eq
 #print axioms Feijoa.Syntax.truncSqTyFast_eq
 #print axioms Feijoa.Syntax.truncRecFhcomReductFast_eq
 #print axioms Feijoa.Syntax.comTruncReductFast_eq
@@ -2020,7 +1946,8 @@ example :
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
-      ¬ Feijoa.Rules.TmEq S (d := 0) [] .nil .north .south (.susp .empty) :=
+      ¬ Feijoa.Rules.TmEq S (d := 0) [] .nil (.inlP .tt) (.inrP .tt)
+        (.pushout .unit .unit .empty (.lam .empty .tt) (.lam .empty .tt)) :=
   @Feijoa.Model.susp_empty_north_ne_south
 
 example :

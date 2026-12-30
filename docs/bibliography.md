@@ -152,13 +152,13 @@ A homotopy type theory library for Lean 2, whose kernel has two higher inductive
 
 Thierry Coquand, Simon Huber and Anders Mörtberg. *On Higher Inductive Types in Cubical Type Theory.* LICS 2018, pp. 255–264, 2018. [doi:10.1145/3209108.3209197](https://doi.org/10.1145/3209108.3209197) · [arXiv:1802.01170](https://arxiv.org/abs/1802.01170)
 
-Adds spheres, the torus, suspensions, truncations and pushouts to cubical type theory, with judgmental computation rules for every constructor and a constructive semantics. Feijoa has the circle, suspensions, truncations and pushouts as built-in types. Suspensions and pushouts are separate types there, and §§3.3.3–3.4 say why transport is less direct on a pushout ([comparison](design/how-it-works.md#suspensions-from-pushouts)). §3.2 and the end of §3.4 leave a general scheme to later work ([proposal](design/higher-inductive-types.md)). For that we read §§2.2–2.3, 3.2, 3.3.3–3.4 and 4. Stored copy: `sha256:00ee7520c832afe3430e472fd07925f7c042b7695c74649e57790d4f91b574e6`.
+Adds spheres, the torus, suspensions, truncations and pushouts to cubical type theory, with judgmental computation rules for every constructor and a constructive semantics. Feijoa has the circle, truncations and pushouts as built-in types, and defines suspensions from pushouts. Suspensions and pushouts are separate types there, and §§3.3.3–3.4 say why transport is less direct on a pushout ([comparison](design/how-it-works.md#suspensions-from-pushouts)). §3.2 and the end of §3.4 leave a general scheme to later work ([proposal](design/higher-inductive-types.md)). For that we read §§2.2–2.3, 3.2, 3.3.3–3.4 and 4. Stored copy: `sha256:00ee7520c832afe3430e472fd07925f7c042b7695c74649e57790d4f91b574e6`.
 
 ### Cavallo and Harper 2019
 
 Evan Cavallo and Robert Harper. *Higher inductive types in cubical computational type theory.* Proceedings of the ACM on Programming Languages 3(POPL), pp. 1–27, 2019. [doi:10.1145/3290314](https://doi.org/10.1145/3290314) · [arXiv:1801.01568](https://arxiv.org/abs/1801.01568) (as *Computational Higher Type Theory IV: Inductive Types*)
 
-A schema of cubical inductive types with parameters, covering pushouts and truncations among others. [Rule sheet §5](design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a) follows it, with [Angiuli et al. 2021](#angiuli-et-al-2021), for `Susp A` and `Trunc A`, and [PoC 11](experiments/poc11-f6-quot-pushout.md) cites its §3.2 and §4.2 for coercion in a pushout whose span maps vary: §3.2 shows that `coe` does not commute with function application and repairs the boundary with an `fhcom`, and §4.2 gives the general Kan operations. In arXiv v3 the general rule for coercion is in §6.3, and §9 compares ways to reduce such types to simpler ones; the [proposal on higher inductive types](design/higher-inductive-types.md) uses both. Stored copy of v3: `sha256:08809f5ede67cde3f6ec4efd05646a8c6f3dc7fd32a319339b746dcbd342e41a`.
+A schema of cubical inductive types with parameters, covering pushouts and truncations among others. [Rule sheet §5](design/rule-sheet.md#5-fragment-f5-propositional-truncation-trunc-a) follows it, with [Angiuli et al. 2021](#angiuli-et-al-2021), for `Trunc A`, and [PoC 11](experiments/poc11-f6-quot-pushout.md) cites its §3.2 and §4.2 for coercion in a pushout whose span maps vary: §3.2 shows that `coe` does not commute with function application and repairs the boundary with an `fhcom`, and §4.2 gives the general Kan operations. In arXiv v3 the general rule for coercion is in §6.3, and §9 compares ways to reduce such types to simpler ones; the [proposal on higher inductive types](design/higher-inductive-types.md) uses both. Stored copy of v3: `sha256:08809f5ede67cde3f6ec4efd05646a8c6f3dc7fd32a319339b746dcbd342e41a`.
 
 ### van Doorn 2018
 
@@ -803,6 +803,16 @@ Feijoa's sibling: mechanized metatheory of Cartesian cubical type systems in Roc
 Quince. Private repository. [GitHub](https://github.com/d2b4/quince)
 
 Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the source of most `lib/` ports ([library ledger](../lib/LEDGER.md)).
+
+### CPython parser
+
+The CPython developers. *Guide to the parser*, `InternalDocs/parser.md`, at tag `v3.14.0`. [Source](https://github.com/python/cpython/blob/v3.14.0/InternalDocs/parser.md)
+
+Describes a parser that looks for a precise error only in a second run, after the first has failed, so that correct programs do not pay for it. Feijoa finds the place of an elaboration error the same way ([where an error is](design/elaborator.md#where-an-error-is)). Read: the parts on `invalid_` rules and on syntax errors.
+
+### Sources on error positions
+
+How three provers record where an argument was left out, read on 2026-12-30 in the files named here only: [Lean 4](#lean-4) `v4.36.0`, [`TermElabM.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Elab/Term/TermElabM.lean) (`MVarErrorInfo`: the metavariable, the syntax and the kind of argument); [Rocq](#rocq) `V9.1.0`, [`evar_kinds.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/engine/evar_kinds.ml) (`ImplicitArg`: the function and the parameter) and [`himsg.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/vernac/himsg.ml), whose message, "the implicit parameter ... of ... whose type is ...", Feijoa's follows; Agda `v2.7.0.1`, [`MetaVars.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Monad/MetaVars.hs) (`createMetaInfo`: the source range). Stored copy, with CPython's file: `sha256:57d531b1eb49b1807d4ee1102db6f9b3b932d8221900d47081e91d0a4bcda7bf`.
 
 ### Sources on bound variables and suspensions
 

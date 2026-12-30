@@ -30,7 +30,8 @@ structure ElabMemo where
   added : List GlobalInfo
 
 /-- Whether two surface modules are the same, source positions included: the core module and the
-    error messages carry positions. -/
+    error messages carry positions. `SurfaceDecl.located` is a function and is not compared: only
+    an error reads it, and an elaboration with an error is not stored. -/
 def sameDecls : List SurfaceDecl → List SurfaceDecl → Bool
   | [], [] => true
   | a :: as, b :: bs => a.span == b.span && SurfaceDecl.beqNoSpan a b && sameDecls as bs

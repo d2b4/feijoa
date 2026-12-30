@@ -430,7 +430,6 @@ mutual
         exact .glue (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
     | _, _, _, _, _, .list hA, _, _, _ => fun hΔ hρ => .list (hA.tren hΔ hρ)
     | _, _, _, _, _, .s1 _, _, _, _ => fun hΔ _ => .s1 hΔ
-    | _, _, _, _, _, .susp hA, _, _, _ => fun hΔ hρ => .susp (hA.tren hΔ hρ)
     | _, _, _, _, _, .trunc hA, _, _, _ => fun hΔ hρ => .trunc (hA.tren hΔ hρ)
     | _, _, _, _, _, .id hA h0 h1, _, _, _ => fun hΔ hρ => .id (hA.tren hΔ hρ) (h0.tren hΔ hρ) (h1.tren hΔ hρ)
     | _, _, _, _, _, .quot (A := A0) hA hR, _, Δ, ρ => fun hΔ hρ => by
@@ -578,28 +577,6 @@ mutual
         have hl1' := hl1.tren hΔ hρ; rw [Tm.dsubst1_tren, Ty.tsubst1_tren] at hl1'
         exact .s1Rec hC' hb' hl' hl0' hl1' (hx.tren hΔ hρ)
     | _, _, _, _, _, _, .cS1 l _, _, _, _ => fun hΔ _ => .cS1 l hΔ
-    | _, _, _, _, _, _, .north hA, _, _, _ => fun hΔ hρ => .north (hA.tren hΔ hρ)
-    | _, _, _, _, _, _, .south hA, _, _, _ => fun hΔ hρ => .south (hA.tren hΔ hρ)
-    | _, _, _, _, _, _, .merid r ha, _, _, _ => fun hΔ hρ => .merid r (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, .suspRec (A := A0) hA hC hn hs hm hm0 hm1 hx, _, _, ρ => fun hΔ hρ => by
-        rw [Ty.tsubst1_tren]
-        have hA' := hA.tren hΔ hρ
-        have hC' := hC.tren (.snoc hΔ (.susp hA')) (hρ.lift (.susp A0))
-        have hn' := hn.tren hΔ hρ; rw [Ty.tsubst1_tren] at hn'
-        have hs' := hs.tren hΔ hρ; rw [Ty.tsubst1_tren] at hs'
-        have hm' := hm.tren (.snoc hΔ.dshift hA'.dshift) (by
-          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift A0.dshift)
-        rw [Ty.suspMerid_tren] at hm'
-        have hm0' := hm0.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm0'
-        have hm1' := hm1.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm1'
-        exact .suspRec hA' hC' hn' hs' hm' hm0' hm1' (hx.tren hΔ hρ)
-    | _, _, _, _, _, _, .coeSusp hA hb, _, _, ρ => fun hΔ hρ => by
-        simp only [Ty.tren, Ty.dsubst1_tren]
-        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
-        exact .coeSusp (hA.tren hΔ.dshift hρ.dshift) hb'
-    | _, _, _, _, _, _, .cSusp ha, _, _, _ => fun hΔ hρ => .cSusp (ha.tren hΔ hρ)
     | _, _, _, _, _, _, .inTrunc ha, _, _, _ => fun hΔ hρ => .inTrunc (ha.tren hΔ hρ)
     | _, _, _, _, _, _, .squash r hx hy, _, _, _ => fun hΔ hρ => .squash r (hx.tren hΔ hρ) (hy.tren hΔ hρ)
     | _, _, _, _, _, _, .truncRec (A := A0) hA hC hf hsq hx, _, _, ρ => fun hΔ hρ => by
@@ -797,9 +774,6 @@ mutual
     | _, _, _, _, _, _, .el_cList ha, _, _, _ => fun hΔ hρ => .el_cList (ha.tren hΔ hρ)
     | _, _, _, _, _, _, .list_inj h, _, _, _ => fun hΔ hρ => .list_inj (h.tren hΔ hρ)
     | _, _, _, _, _, _, .el_cS1 l _, _, _, _ => fun hΔ _ => .el_cS1 l hΔ
-    | _, _, _, _, _, _, .susp h, _, _, _ => fun hΔ hρ => .susp (h.tren hΔ hρ)
-    | _, _, _, _, _, _, .el_cSusp ha, _, _, _ => fun hΔ hρ => .el_cSusp (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, .susp_inj h, _, _, _ => fun hΔ hρ => .susp_inj (h.tren hΔ hρ)
     | _, _, _, _, _, _, .trunc h, _, _, _ => fun hΔ hρ => .trunc (h.tren hΔ hρ)
     | _, _, _, _, _, _, .el_cTrunc ha, _, _, _ => fun hΔ hρ => .el_cTrunc (ha.tren hΔ hρ)
     | _, _, _, _, _, _, .trunc_inj h, _, _, _ => fun hΔ hρ => .trunc_inj (h.tren hΔ hρ)
@@ -1259,120 +1233,6 @@ mutual
         have hl0_r := hl0.tren hΔ hρ; rw [Tm.dsubst1_tren, Ty.tsubst1_tren] at hl0_r
         have hl1_r := hl1.tren hΔ hρ; rw [Tm.dsubst1_tren, Ty.tsubst1_tren] at hl1_r
         exact .s1Rec_cong hCwf' hC' hb' hl' hl0_r hl1_r (hx.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .merid_zero ha, _, _, _ => fun hΔ hρ => .merid_zero (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .merid_one ha, _, _, _ => fun hΔ hρ => .merid_one (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .merid_cong ha hrr', _, _, _ => fun hΔ hρ => .merid_cong (ha.tren hΔ hρ) hrr'
-    | _, _, _, _, _, _, _, .suspRec_north (A := A0) hA hC hn hs hm hm0 hm1, _, _, ρ => fun hΔ hρ => by
-        rw [Ty.tsubst1_tren]
-        have hA' := hA.tren hΔ hρ
-        have hC' := hC.tren (.snoc hΔ (.susp hA')) (hρ.lift (.susp A0))
-        have hn' := hn.tren hΔ hρ; rw [Ty.tsubst1_tren] at hn'
-        have hs' := hs.tren hΔ hρ; rw [Ty.tsubst1_tren] at hs'
-        have hm' := hm.tren (.snoc hΔ.dshift hA'.dshift) (by
-          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift A0.dshift)
-        rw [Ty.suspMerid_tren] at hm'
-        have hm0' := hm0.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm0'
-        have hm1' := hm1.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm1'
-        exact .suspRec_north hA' hC' hn' hs' hm' hm0' hm1'
-    | _, _, _, _, _, _, _, .suspRec_south (A := A0) hA hC hn hs hm hm0 hm1, _, _, ρ => fun hΔ hρ => by
-        rw [Ty.tsubst1_tren]
-        have hA' := hA.tren hΔ hρ
-        have hC' := hC.tren (.snoc hΔ (.susp hA')) (hρ.lift (.susp A0))
-        have hn' := hn.tren hΔ hρ; rw [Ty.tsubst1_tren] at hn'
-        have hs' := hs.tren hΔ hρ; rw [Ty.tsubst1_tren] at hs'
-        have hm' := hm.tren (.snoc hΔ.dshift hA'.dshift) (by
-          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift A0.dshift)
-        rw [Ty.suspMerid_tren] at hm'
-        have hm0' := hm0.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm0'
-        have hm1' := hm1.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm1'
-        exact .suspRec_south hA' hC' hn' hs' hm' hm0' hm1'
-    | _, _, _, _, _, _, _, .suspRec_merid (A := A0) r hA hC hn hs hm hm0 hm1 ha, _, _, ρ => fun hΔ hρ => by
-        rw [Tm.tsubst1_tren, Tm.dsubst1_tren, Ty.tsubst1_tren]
-        have hA' := hA.tren hΔ hρ
-        have hC' := hC.tren (.snoc hΔ (.susp hA')) (hρ.lift (.susp A0))
-        have hn' := hn.tren hΔ hρ; rw [Ty.tsubst1_tren] at hn'
-        have hs' := hs.tren hΔ hρ; rw [Ty.tsubst1_tren] at hs'
-        have hm' := hm.tren (.snoc hΔ.dshift hA'.dshift) (by
-          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift A0.dshift)
-        rw [Ty.suspMerid_tren] at hm'
-        have hm0' := hm0.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm0'
-        have hm1' := hm1.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm1'
-        exact .suspRec_merid r hA' hC' hn' hs' hm' hm0' hm1' (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .suspRec_fhcom (A := A0) hA hC hn hs hm hm0 hm1 ht ha hcap, _, _, ρ => fun hΔ hρ => by
-        rw [suspRecFhcomReduct_tren, Ty.tsubst1_tren]
-        have hA' := hA.tren hΔ hρ
-        have hC' := hC.tren (.snoc hΔ (.susp hA')) (hρ.lift (.susp A0))
-        have hn' := hn.tren hΔ hρ; rw [Ty.tsubst1_tren] at hn'
-        have hs' := hs.tren hΔ hρ; rw [Ty.tsubst1_tren] at hs'
-        have hm' := hm.tren (.snoc hΔ.dshift hA'.dshift) (by
-          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift A0.dshift)
-        rw [Ty.suspMerid_tren] at hm'
-        have hm0' := hm0.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm0'
-        have hm1' := hm1.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm1'
-        have ht' := ht.tren (hΔ.dshift.faceCons _) hρ.dshift
-        rw [Ty.tren, ← Ty.dsubst_tren_comm] at ht'
-        have hcap' := hcap.tren (hΔ.faceCons _) hρ; rw [Tm.dsubst1_tren] at hcap'
-        exact .suspRec_fhcom hA' hC' hn' hs' hm' hm0' hm1' ht' (ha.tren hΔ hρ) hcap'
-    | _, _, _, _, _, _, _, .suspRec_cong (A := A0) hA hCwf hC hn hs hm hm0 hm1 hx, _, _, ρ => fun hΔ hρ => by
-        rw [Ty.tsubst1_tren]
-        have hA' := hA.tren hΔ hρ
-        have hCwf' := hCwf.tren (.snoc hΔ (.susp hA')) (hρ.lift (.susp A0))
-        have hC' := hC.tren (.snoc hΔ (.susp hA')) (hρ.lift (.susp A0))
-        have hn' := hn.tren hΔ hρ; rw [Ty.tsubst1_tren] at hn'
-        have hs' := hs.tren hΔ hρ; rw [Ty.tsubst1_tren] at hs'
-        have hm' := hm.tren (.snoc hΔ.dshift hA'.dshift) (by
-          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift A0.dshift)
-        rw [Ty.suspMerid_tren] at hm'
-        have hm0' := hm0.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm0'
-        have hm1' := hm1.tren (.snoc hΔ hA') (hρ.lift A0)
-        rw [Tm.dsubst1_tren, ← Tm.tshift_tren, ← Ty.tshift_tren, Ty.tsubst1_tren] at hm1'
-        exact .suspRec_cong hA' hCwf' hC' hn' hs' hm' hm0' hm1' (hx.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .coeSusp_refl hrr' hA hb, _, _, ρ => fun hΔ hρ => by
-        simp only [Ty.tren, Ty.dsubst1_tren]
-        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
-        exact .coeSusp_refl hrr' (hA.tren hΔ.dshift hρ.dshift) hb'
-    | _, _, _, _, _, _, _, .coeSusp_north hA, _, _, ρ => fun hΔ hρ => by
-        simp only [Ty.tren, Ty.dsubst1_tren]
-        exact .coeSusp_north (hA.tren hΔ.dshift hρ.dshift)
-    | _, _, _, _, _, _, _, .coeSusp_south hA, _, _, ρ => fun hΔ hρ => by
-        simp only [Ty.tren, Ty.dsubst1_tren]
-        exact .coeSusp_south (hA.tren hΔ.dshift hρ.dshift)
-    | _, _, _, _, _, _, _, .coeSusp_merid hA ha, _, _, ρ => fun hΔ hρ => by
-        simp only [Tm.tren, Tm.coe, Ty.tren, Ty.dsubst1_tren]
-        have ha' := ha.tren hΔ hρ; rw [Ty.dsubst1_tren] at ha'
-        exact .coeSusp_merid (hA.tren hΔ.dshift hρ.dshift) ha'
-    | _, _, _, _, _, _, _, .coeSusp_fhcom hA hv hc hcap, _, _, ρ => fun hΔ hρ => by
-        rw [coeSuspFhcomReduct_tren]
-        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
-        have hv' := hv.tren (hΔ.dshift.faceCons _) hρ.dshift
-        rw [Ty.tren, ← Ty.dsubst_tren_comm, Ty.dsubst1_tren] at hv'
-        have hc' := hc.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hc'
-        have hcap' := hcap.tren (hΔ.faceCons _) hρ
-        simp only [Tm.dsubst1_tren, Ty.tren, Ty.dsubst1_tren] at hcap'
-        exact .coeSusp_fhcom (hA.tren hΔ.dshift hρ.dshift) hv' hc' hcap'
-    | _, _, _, _, _, _, _, .coeSusp_cong hA hr hr' hb, _, _, ρ => fun hΔ hρ => by
-        simp only [Ty.tren, Ty.dsubst1_tren]
-        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
-        exact .coeSusp_cong (hA.tren hΔ.dshift hρ.dshift) hr hr' hb'
-    | _, _, _, _, _, _, _, .com_susp hA hu hb hcap, _, _, ρ => fun hΔ hρ => by
-        rw [comSuspReduct_tren]
-        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
-        have hu' := hu.tren (hΔ.dshift.faceCons _) hρ.dshift
-        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
-        have hcap' := hcap.tren (hΔ.faceCons _) hρ
-        simp only [Tm.dsubst1_tren, Ty.tren, Ty.dsubst1_tren] at hcap'
-        exact .com_susp (hA.tren hΔ.dshift hρ.dshift) hu' hb' hcap'
-    | _, _, _, _, _, _, _, .lift_cSusp ha, _, _, _ => fun hΔ hρ => .lift_cSusp (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .cSusp_cong ha, _, _, _ => fun hΔ hρ => .cSusp_cong (ha.tren hΔ hρ)
     | _, _, _, _, _, _, _, .inTrunc_cong ha, _, _, _ => fun hΔ hρ => .inTrunc_cong (ha.tren hΔ hρ)
     | _, _, _, _, _, _, _, .squash_zero hx hy, _, _, _ => fun hΔ hρ => .squash_zero (hx.tren hΔ hρ) (hy.tren hΔ hρ)
     | _, _, _, _, _, _, _, .squash_one hx hy, _, _, _ => fun hΔ hρ => .squash_one (hx.tren hΔ hρ) (hy.tren hΔ hρ)

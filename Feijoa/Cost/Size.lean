@@ -60,7 +60,6 @@ mutual
     | _, .listRec _ _ _ _ => by simp only [Tm.dsubst, Tm.size, Ty.size_dsubst, Tm.size_dsubst]
     | _, .loop _ => rfl
     | _, .s1Rec _ _ _ _ => by simp only [Tm.dsubst, Tm.size, Ty.size_dsubst, Tm.size_dsubst]
-    | _, .suspRec _ _ _ _ _ => by simp only [Tm.dsubst, Tm.size, Ty.size_dsubst, Tm.size_dsubst]
     | _, .squash _ _ _ => by simp only [Tm.dsubst, Tm.size, Tm.size_dsubst]
     | _, .truncRec _ _ _ _ => by simp only [Tm.dsubst, Tm.size, Ty.size_dsubst, Tm.size_dsubst]
     | _, .idIn _ _ => by simp only [Tm.dsubst, Tm.size, Tm.size_dsubst]
@@ -113,7 +112,6 @@ mutual
     | _, .listRec _ _ _ _ => by simp only [Tm.tren, Tm.size, Ty.size_tren, Tm.size_tren]
     | _, .loop _ => rfl
     | _, .s1Rec _ _ _ _ => by simp only [Tm.tren, Tm.size, Ty.size_tren, Tm.size_tren]
-    | _, .suspRec _ _ _ _ _ => by simp only [Tm.tren, Tm.size, Ty.size_tren, Tm.size_tren]
     | _, .squash _ _ _ => by simp only [Tm.tren, Tm.size, Tm.size_tren]
     | _, .truncRec _ _ _ _ => by simp only [Tm.tren, Tm.size, Ty.size_tren, Tm.size_tren]
     | _, .idIn _ _ => by simp only [Tm.tren, Tm.size, Tm.size_tren]
@@ -184,7 +182,6 @@ mutual
     | _, .listRec _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
     | _, .loop _ => rfl
     | _, .s1Rec _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
-    | _, .suspRec _ _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
     | _, .squash _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst]
     | _, .truncRec _ _ _ _ => by simp only [Tm.dsubst, Tm.cofSize, Ty.cofSize_dsubst, Tm.cofSize_dsubst]
     | _, .idIn _ _ => by simp only [Tm.dsubst, Tm.cofSize, Tm.cofSize_dsubst, Cof.size_dsubst]
@@ -237,7 +234,6 @@ mutual
     | _, .listRec _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
     | _, .loop _ => rfl
     | _, .s1Rec _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
-    | _, .suspRec _ _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
     | _, .squash _ _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
     | _, .truncRec _ _ _ _ => by simp only [Tm.tren, Tm.cofSize, Ty.cofSize_tren, Tm.cofSize_tren]
     | _, .idIn _ _ => by simp only [Tm.tren, Tm.cofSize, Tm.cofSize_tren]
@@ -506,14 +502,6 @@ mutual
         have h3 := Tm.size_tsubst_le hK γ hγ x
         simp only [Tm.tsubst, Tm.size, Nat.add_mul, Nat.one_mul]
         omega
-    | γ, hγ, .suspRec C nTerm sTerm m x => by
-        have h0 := Ty.size_tsubst_le hK (TSub.lift γ) (TSub.sizeLe_lift hK hγ) C
-        have h1 := Tm.size_tsubst_le hK γ hγ nTerm
-        have h2 := Tm.size_tsubst_le hK γ hγ sTerm
-        have h3 := Tm.size_tsubst_le hK (TSub.lift (TSub.dshift γ)) (TSub.sizeLe_lift hK (TSub.sizeLe_dshift hγ)) m
-        have h4 := Tm.size_tsubst_le hK γ hγ x
-        simp only [Tm.tsubst, Tm.size, Nat.add_mul, Nat.one_mul]
-        omega
     | γ, hγ, .squash x y _ => by
         have h0 := Tm.size_tsubst_le hK γ hγ x
         have h1 := Tm.size_tsubst_le hK γ hγ y
@@ -608,7 +596,6 @@ def FastTSub.sizeBound {d m n : Nat} : FastTSub d m n → Nat
   | .listStep => 3
   | .inlSub => 2
   | .inrSub => 2
-  | .suspMerid => 2
   | .inTruncSub => 2
   | .quotInSub => 2
   | .head _ u => u.size
@@ -676,10 +663,6 @@ theorem FastTSub.toTSub_sizeLe {d m n : Nat} (s : FastTSub d m n) :
       cases x using Fin.cases with
       | zero => simp only [FastTSub.toTSub, FastTSub.sizeBound, Tm.size, Fin.cases_zero, TSub.inrSub]; omega
       | succ _ => simp only [FastTSub.toTSub, FastTSub.sizeBound, Tm.size, Fin.cases_succ, TSub.inrSub]; omega
-  | suspMerid =>
-      cases x using Fin.cases with
-      | zero => simp only [FastTSub.toTSub, FastTSub.sizeBound, Tm.size, Fin.cases_zero, TSub.suspMerid]; omega
-      | succ _ => simp only [FastTSub.toTSub, FastTSub.sizeBound, Tm.size, Fin.cases_succ, TSub.suspMerid]; omega
   | inTruncSub =>
       cases x using Fin.cases with
       | zero => simp only [FastTSub.toTSub, FastTSub.sizeBound, Tm.size, Fin.cases_zero, TSub.inTruncSub]; omega

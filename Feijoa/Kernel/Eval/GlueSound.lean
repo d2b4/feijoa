@@ -45,7 +45,6 @@ theorem normTyWith_sound {S : Sig}
           cases h
           cases op with
           | list => exact .list (ih hwf.inv_list h1)
-          | susp => exact .susp (ih hwf.inv_susp h1)
           | trunc => exact .trunc (ih hwf.inv_trunc h1)
       · obtain ⟨A1', h1, h⟩ := CheckOutcome.bind_ok h
         obtain ⟨B1', h2, h⟩ := CheckOutcome.bind_ok h
