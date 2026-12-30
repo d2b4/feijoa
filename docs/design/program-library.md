@@ -85,7 +85,7 @@ These follow from how extraction works at `1322fb8`, and each can go when its ca
 
 - **No bound on time.** A timing test catches growth that is far off, on the sizes it runs. It proves nothing. An entry that claims a cost says so and proves it.
 - **No hiding.** A client can look inside `T.F` when it names one implementation. Only taking the interface as an argument stops it.
-- **No warning about large keys.** The code for a table doubles with each bit of the key. Eight bits took 5 to 9 seconds to extract, and ten did not finish in a minute. Nothing tells the author.
+- **No warning about large keys.** The code for a table doubles with each bit of the key. Eight bits took 5 to 9 seconds to extract, and ten took 55. Nothing tells the author.
 - **No list of keys.** A client cannot total a table or print it, because the laws do not say which keys there are. That needs a further interface with a list of keys and a law that it is complete.
 - **No fast map for every set of keys.** The map in the trial is correct for all keys. It is fast only when its function spreads them: 16,000 keys took 0.10 s below 2<sup>30</sup>, and 11.2 s when all were multiples of 256.
 

@@ -730,13 +730,13 @@ EiffelBase2: 46 classes whose contracts speak of a mathematical model, and about
 
 ### Disselkoen et al. 2024
 
-Craig Disselkoen and others. *How We Built Cedar: A Verification-Guided Approach.* FSE Companion 2024, pp. 351–357, 2024. [doi:10.1145/3663529.3663854](https://doi.org/10.1145/3663529.3663854) · [arXiv:2407.01688](https://arxiv.org/abs/2407.01688)
+Craig Disselkoen, Aaron Eline, Shaobo He, Kyle Headley, Michael Hicks, Kesha Hietala, John Kastner, Anwar Mamat, Matt McCutchen, Neha Rungta, Bhakti Shah, Emina Torlak and Andrew Wells. *How We Built Cedar: A Verification-Guided Approach.* FSE Companion 2024, pp. 351–357, 2024. [doi:10.1145/3663529.3663854](https://doi.org/10.1145/3663529.3663854) · [arXiv:2407.01688](https://arxiv.org/abs/2407.01688)
 
 A Lean model with proofs, compared with the production program in Rust on random inputs. It is a reason to keep a simple implementation that runs ([library of programming constructs](design/program-library.md#what-others-do)). Read in full, except the lists of bugs. Stored: `sha256:6d5a07ad49be965efa9db56b35b045b21acadf3c85818f717ab9e729536cda27`.
 
 ### Vero 2026
 
-Zhe Ye, Hantao Lou, Yuechun Sun and others. *Vero: Can AI Agents Build Formally Verified Software Repositories?* [arXiv:2608.13522](https://arxiv.org/abs/2608.13522), version 2, 2026.
+Zhe Ye, Hantao Lou, Yuechun Sun, Peiyang Song, Zhengxu Yan, Timothe Kasriel, Qingyang Zhang, Kaiyu Yang, Soonho Kong, Jingxuan He and Dawn Song. *Vero: Can AI Agents Build Formally Verified Software Repositories?* [arXiv:2608.13522](https://arxiv.org/abs/2608.13522), version 2, 2026.
 
 A benchmark of 43 modules from real repositories, each with a specification in Lean. The order of entries in the [library of programming constructs](design/program-library.md#the-problem) rests on two sortings of its one-line descriptions. Read: the abstract, the introduction and the table of modules. Stored: `sha256:6499a6c1c9f7b8b8bd6559ed6a6857d05330610ee5ae6dc04ed7dc6c3e5aad83`.
 
