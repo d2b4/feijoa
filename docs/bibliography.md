@@ -118,12 +118,6 @@ Daniel R. Licata and Michael Shulman. *Calculating the Fundamental Group of the 
 
 Formalizes in homotopy type theory the result that the fundamental group of the circle is the integers; [`examples/surface/LoopSpace.fj`](../examples/surface/LoopSpace.fj) proves both encode–decode round trips between `base = base` and the integers.
 
-### Ljungström and Mörtberg 2024
-
-Axel Ljungström and Anders Mörtberg. *Computational Synthetic Cohomology Theory in Homotopy Type Theory.* Preprint, 2024. [arXiv:2401.16336](https://arxiv.org/abs/2401.16336)
-
-Two pointed maps into a homogeneous type are equal as soon as the maps are equal (Lemma 26, which the paper attributes to Evan Cavallo). `path_pmap_loops` in [`lib/Foundations/Pointed.fj`](../lib/Foundations/Pointed.fj) is the case of loop spaces, and builds its loop from the same three paths. We read Lemma 26 with its proof and footnote in the arXiv version (v2). Stored copy: `sha256:e1abccacda36425d675fde078e6db1ac18eb93460b2a0af8500f2471d303bbf9`.
-
 ### Swan 2016
 
 Andrew Swan. *An algebraic weak factorisation system on 01-substitution sets: a constructive proof.* Journal of Logic and Analysis 8, 2016. [doi:10.4115/jla.2016.8.1](https://doi.org/10.4115/jla.2016.8.1)
@@ -141,6 +135,12 @@ Constructs identity types from very good path objects, with a proof for the [Bez
 Andrew W. Swan. *Separating Path and Identity Types in Presheaf Models of Univalent Type Theory.* Mathematical Structures in Computer Science 36, e25, 2026. [doi:10.1017/S0960129526100656](https://doi.org/10.1017/S0960129526100656) · [arXiv:1808.00920](https://arxiv.org/abs/1808.00920) (preprint, 2018)
 
 Gives counterexamples showing that in a range of presheaf models path types cannot also be identity types, and discusses the regularity condition on Kan operations that would make them so. Feijoa's rule sheet refers to "Swan's regularity collision" where it removes push-through rules for discrete types ([ADR-09](decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection)).
+
+### Rijke 2017
+
+Egbert Rijke. *The join construction.* Preprint, 2017. [arXiv:1701.07538](https://arxiv.org/abs/1701.07538)
+
+Defines truncation at every level (Theorem 7.1), and set quotients, in a univalent universe that has the natural numbers and is closed under homotopy coequalizers, without a type former for them. Feijoa has truncation only to propositions and to sets, so this is one way to the higher levels, which nobody has tried in it ([M12.8 report](experiments/m12-8-loop-spaces-homotopy-groups.md#5-what-the-stage-showed)). We read the abstract, and Theorem 7.1 with the start of its construction, in the arXiv version (v1). Stored copy: `sha256:f6d5c7327f4c21144e195cad9e769c0be3251624d652f05bc38fc4e390ad1fc1`.
 
 ### van Doorn, von Raumer and Buchholtz 2017
 
@@ -177,6 +177,12 @@ Proves, using classical logic, that two types each embedded in the other are equ
 Evan Cavallo. *Higher Inductive Types and Internal Parametricity for Cubical Type Theory.* PhD thesis, Carnegie Mellon University, technical report CMU-CS-21-100, February 2021. [PDF](https://www.csd.cs.cmu.edu/sites/default/files/phd-thesis/CMU-CS-21-100.pdf)
 
 Higher inductive types, as generalized quotients, and internal parametricity for cubical type theory; its higher inductive types extend the line of [Cavallo and Harper 2019](#cavallo-and-harper-2019).
+
+### Ljungström and Mörtberg 2024
+
+Axel Ljungström and Anders Mörtberg. *Computational Synthetic Cohomology Theory in Homotopy Type Theory.* Preprint, 2024. [arXiv:2401.16336](https://arxiv.org/abs/2401.16336)
+
+Two pointed maps into a homogeneous type are equal as soon as the maps are equal (Lemma 26, which the paper attributes to Evan Cavallo). `path_pmap_loops` in [`lib/Foundations/Pointed.fj`](../lib/Foundations/Pointed.fj) is the case of loop spaces, and builds its loop from the same three paths. Table 1 lists small numbers that a cubical prover should compute from cohomology classes, and which of them Cubical Agda does; [`examples/surface/ClosedNumbers.fj`](../examples/surface/ClosedNumbers.fj) computes those of its first row, for the circle ([M12.8 report](experiments/m12-8-loop-spaces-homotopy-groups.md#4-closed-numbers)). The paper also says that the original Brunerie number, the `n` with `π₄(S³) ≅ ℤ/nℤ`, had not been computed in any proof assistant where univalence computes (§6.1). We read Lemma 26 with its proof and footnote, §6.1, and §6.2 with the table, in the arXiv version (v2). Stored copy: `sha256:e1abccacda36425d675fde078e6db1ac18eb93460b2a0af8500f2471d303bbf9`.
 
 ## Type theory foundations
 

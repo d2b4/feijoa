@@ -1,0 +1,195 @@
+-- Origin: written for Feijoa in milestone M12.8. The parts of Coq-HoTT's `Spaces.Circle` that
+-- Quince's files use: the family over the circle whose fibre is `Int` and whose loop is the
+-- successor, and the proof that paths from `base` to `x` are the points of its fibre over `x`. The
+-- argument is that of the HoTT Book, section 8.1 (encode and decode). `winding` computes on
+-- concrete loops, so the maps it runs through are `def`s. `examples/surface/LoopSpace.fj` proves
+-- the same for the integers `Sum Nat Nat`, with fillers in place of the laws of paths.
+
+module Foundations.Circle
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Integers
+import Foundations.PathAlgebra
+
+-- ============================================================================
+-- 1. Induction on the circle into propositions
+-- ============================================================================
+
+def circle_loop : base = base := <i> loop i
+
+theorem Circle_ind_hprop.{u} (P : S1 -> U u) (hP : Pi (x : S1) -> isProp.{u} (P x)) (b : P base)
+    (x : S1) : P x :=
+  s1Rec (y. P y) b
+    (i. hcom (P (loop i)) 0 1
+      [i = 0 \/ i = 1 -> k. split
+        [ i = 0 -> b
+        | i = 1 -> (hP base (coe (j. P (loop j)) 0 1 b) b) @ k
+        ]]
+      (coe (j. P (loop j)) 0 i b))
+    x
+
+-- ============================================================================
+-- 2. The universal cover, and the winding number of a loop
+-- ============================================================================
+
+def int_succ_equiv : Equiv.{0, 0} Int Int :=
+  qinvToEquiv.{0, 0} int_succ int_pred int_succ_pred int_pred_succ
+
+-- Its fibre over `base` is `Int`, and going around the loop adds one.
+def Circle_code (x : S1) : U 0 :=
+  match x with
+  | base => Int
+  | loop i => (ua.{0} int_succ_equiv) @ i
+  end
+
+def Circle_encode (x : S1) (p : base = x) : Circle_code x :=
+  coe (i. Circle_code (p @ i)) 0 1 int_zero
+
+def winding (p : base = base) : Int := Circle_encode base p
+
+theorem transport_Circle_code_loop (z : Int) :
+    transport.{0, 0} Circle_code circle_loop z = int_succ z :=
+  sym.{0} (uaBeta.{0} int_succ_equiv z)
+
+theorem transport_Circle_code_loopV (z : Int) :
+    transport.{0, 0} Circle_code (sym.{0} circle_loop) z = int_pred z :=
+  let T : Int -> Int := transport.{0, 0} Circle_code circle_loop in
+  let S : Int -> Int := transport.{0, 0} Circle_code (sym.{0} circle_loop) in
+  let c : S (T (int_pred z)) = int_pred z :=
+    @path_ind.{0, 0} S1 base
+      (fun (y : S1) (q : base = y) => Pi (w : Int) ->
+        transport.{0, 0} Circle_code (sym.{0} q) (transport.{0, 0} Circle_code q w) = w)
+      (fun (w : Int) =>
+        let v : Int := coe (_. Int) 0 1 w in
+        let r : base = base := @sym.{0} S1 base base (<_> base) in
+        let e : r = (<_> base) := @sym_refl.{0} S1 base in
+        let a : transport.{0, 0} Circle_code r v = coe (_. Int) 0 1 v :=
+          <k> @transport.{0, 0} S1 Circle_code base base (e @ k) v in
+        let b : coe (_. Int) 0 1 v = v := <k> coe (_. Int) k 1 v in
+        let d : v = w := <k> coe (_. Int) k 1 w in
+        trans.{0} a (trans.{0} b d))
+      base circle_loop (int_pred z) in
+  trans.{0}
+    (<i> S ((sym.{0} (trans.{0} (transport_Circle_code_loop (int_pred z)) (int_succ_pred z))) @ i))
+    c
+
+theorem Circle_encode_pp {x y : S1} (p : base = x) (q : x = y) :
+    Circle_encode y (trans.{0} p q) = transport.{0, 0} Circle_code q (Circle_encode x p) :=
+  let c : Circle_code x := Circle_encode x p in
+  let a : Circle_encode x (trans.{0} p (<i> x)) = c :=
+    ap.{0, 0} (Circle_encode x) (trans_refl_r.{0} p) in
+  let b : c = transport.{0, 0} Circle_code (<i> x) c := <i> coe (_. Circle_code x) 0 i c in
+  @path_ind.{0, 0} S1 x
+    (fun (z : S1) (d : x = z) =>
+      Circle_encode z (@trans.{0} S1 base x z p d) = transport.{0, 0} Circle_code d c)
+    (trans.{0} a b) y q
+
+theorem winding_trans_loop (p : base = base) :
+    winding (trans.{0} p circle_loop) = int_succ (winding p) :=
+  trans.{0} (Circle_encode_pp p circle_loop) (transport_Circle_code_loop (winding p))
+
+theorem winding_trans_loop_inv (p : base = base) :
+    winding (trans.{0} p (sym.{0} circle_loop)) = int_pred (winding p) :=
+  trans.{0} (Circle_encode_pp p (sym.{0} circle_loop)) (transport_Circle_code_loopV (winding p))
+
+-- ============================================================================
+-- 3. The powers of the loop, and paths from `base`
+-- ============================================================================
+
+def loop_pos (n : Nat) : base = base :=
+  match n with
+  | zero => <_> base
+  | succ k => trans.{0} (loop_pos k) circle_loop
+  end
+
+def loop_neg (n : Nat) : base = base :=
+  match n with
+  | zero => <_> base
+  | succ k => trans.{0} (loop_neg k) (sym.{0} circle_loop)
+  end
+
+-- Coq-HoTT's `loopexp loop z`.
+def circle_loopexp (z : Int) : base = base :=
+  match z with
+  | inl n => loop_neg (succ n)
+  | inr s =>
+      match s with
+      | inl _ => <_> base
+      | inr n => loop_pos (succ n)
+      end
+  end
+
+theorem trans_loop_cancel (p : base = base) :
+    trans.{0} (trans.{0} p (sym.{0} circle_loop)) circle_loop = p :=
+  trans.{0} (trans_assoc.{0} p (sym.{0} circle_loop) circle_loop)
+    (trans.{0} (<i> trans.{0} p ((trans_sym_l.{0} circle_loop) @ i)) (trans_refl_r.{0} p))
+
+theorem circle_loopexp_succ (z : Int) :
+    trans.{0} (circle_loopexp z) circle_loop = circle_loopexp (int_succ z) :=
+  match z with
+  | inl n =>
+      match n with
+      | zero => trans_loop_cancel (<_> base)
+      | succ k => trans_loop_cancel (loop_neg (succ k))
+      end
+  | inr s =>
+      match s with
+      | inl _ => <_> loop_pos (succ zero)
+      | inr n => <_> loop_pos (succ (succ n))
+      end
+  end
+
+def Circle_decode (x : S1) : Circle_code x -> base = x :=
+  s1Rec (y. Circle_code y -> base = y) circle_loopexp
+    (i. (path_over_fun.{0, 0, 0} Circle_code (fun (y : S1) => base = y) circle_loop
+      circle_loopexp circle_loopexp
+      (fun (z : Int) =>
+        trans.{0} (transport_paths_r.{0} circle_loop (circle_loopexp z))
+          (trans.{0} (circle_loopexp_succ z)
+            (<k> circle_loopexp ((sym.{0} (transport_Circle_code_loop z)) @ k))))) @ i)
+    x
+
+theorem Circle_decode_encode (x : S1) (p : base = x) : Circle_decode x (Circle_encode x p) = p :=
+  @path_ind.{0, 0} S1 base
+    (fun (y : S1) (d : base = y) => Circle_decode y (Circle_encode y d) = d)
+    (<_> <_> base) x p
+
+theorem winding_loop_pos (n : Nat) : winding (loop_pos n) = int_of_nat n :=
+  match n with
+  | zero => <_> int_zero
+  | succ k =>
+      trans.{0} (winding_trans_loop (loop_pos k))
+        (trans.{0} (<i> int_succ ((winding_loop_pos k) @ i)) (int_nat_succ k))
+  end
+
+theorem winding_loop_neg (n : Nat) : winding (loop_neg (succ n)) = negS n :=
+  match n with
+  | zero => <_> negS zero
+  | succ k =>
+      trans.{0} (winding_trans_loop_inv (loop_neg (succ k)))
+        (<i> int_pred ((winding_loop_neg k) @ i))
+  end
+
+theorem winding_circle_loopexp (z : Int) : winding (circle_loopexp z) = z :=
+  match z with
+  | inl n => winding_loop_neg n
+  | inr s =>
+      match s with
+      | inl t => <_> int_zero
+      | inr n => winding_loop_pos (succ n)
+      end
+  end
+
+theorem ishset_Circle_code (x : S1) : isSet.{0} (Circle_code x) :=
+  Circle_ind_hprop.{0} (fun (y : S1) => isSet.{0} (Circle_code y))
+    (fun (y : S1) => @isPropIsSet.{0} (Circle_code y)) isSetInt x
+
+theorem Circle_encode_decode (x : S1) :
+    Pi (z : Circle_code x) -> Circle_encode x (Circle_decode x z) = z :=
+  Circle_ind_hprop.{0}
+    (fun (y : S1) => Pi (z : Circle_code y) -> Circle_encode y (Circle_decode y z) = z)
+    (fun (y : S1) => @isPropPi.{0, 0} (Circle_code y)
+      (fun (z : Circle_code y) => Circle_encode y (Circle_decode y z) = z)
+      (fun (z : Circle_code y) => ishset_Circle_code y (Circle_encode y (Circle_decode y z)) z))
+    winding_circle_loopexp x

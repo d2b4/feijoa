@@ -3363,4 +3363,35 @@ FJ
 } > "$c544/Carry.fj"
 expect_code 0 "" "#544 the winding number of a carried loop" -- check --json --root lib "$c544/Carry.fj"
 
+echo "  -> [M12.8] Numbers that come out of loops compute within a time limit, and a wrong number is refused"
+# Reads lib/.
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M12.8 closed numbers failed"
+import pathlib, re, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2]) / "m128" / "Surface"
+scratch.mkdir(parents=True, exist_ok=True)
+source = pathlib.Path("examples/surface/ClosedNumbers.fj")
+
+def check(path):
+    # About 4 s with every import checked from source, on the machine that this was written on.
+    return subprocess.run([feijoa, "check", "--root", "lib", "--timeout-ms", "30000", "--json", str(path)],
+                          capture_output=True, text=True, timeout=120)
+
+r = check(source)
+assert r.returncode == 0 and '"status":"ok"' in r.stdout, (r.returncode, r.stdout[-300:], r.stderr[-500:])
+text = source.read_text(encoding="utf-8")
+# Each number is stated and then given as the end of a constant path; the control changes both.
+for name, right, wrong in [("eightLoops", "int_of_nat 8", "int_of_nat 7"),
+                           ("h1_one_plus_one", "int_of_nat 2", "int_of_nat 1")]:
+    start = text.index(f"theorem {name} ")
+    stop = (text + "\n\n").index("\n\n", start)
+    changed, count = re.subn(rf"(= |<_> ){re.escape(right)}\b", rf"\g<1>{wrong}", text[start:stop])
+    assert count == 2, (name, count)
+    bad = scratch / "ClosedNumbers.fj"
+    bad.write_text(text[:start] + changed + text[stop:], encoding="utf-8")
+    r = check(bad)
+    assert r.returncode == 1 and '"code":"PATH_BOUNDARY_MISMATCH"' in r.stderr and name in r.stderr, \
+        (name, r.returncode, r.stderr[-500:])
+PY
+
 echo "  -> Boundary and parity tests PASSED."
