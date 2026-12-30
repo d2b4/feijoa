@@ -879,69 +879,72 @@ def ETm.lsubst (t : ETm) (sub : List (Name × ELvl)) : ETm :=
   if sub.isEmpty then t else t.lsubstGo sub
 
 mutual
-  def ETm.hasAnyLvlMetaList (ts : List ETm) : Bool :=
+  def ETm.anyLeafList (p : ELeaf → Bool) (ts : List ETm) : Bool :=
     match ts with
     | [] => false
-    | x :: xs => x.hasAnyLvlMeta || ETm.hasAnyLvlMetaList xs
+    | x :: xs => x.anyLeaf p || ETm.anyLeafList p xs
   termination_by structural ts
 
-  /-- Check whether `t` contains any unsolved `ELvl.lmeta`. -/
-  def ETm.hasAnyLvlMeta (t : ETm) : Bool :=
+  /-- Whether `p` holds of some leaf of `t`. -/
+  def ETm.anyLeaf (p : ELeaf → Bool) (t : ETm) : Bool :=
     match t with
-    | .leaf l => l.hasAnyLvlMeta
-    | .unOp _ a => a.hasAnyLvlMeta
-    | .binOp _ a b => a.hasAnyLvlMeta || b.hasAnyLvlMeta
+    | .leaf l => p l
+    | .unOp _ a => a.anyLeaf p
+    | .binOp _ a b => a.anyLeaf p || b.anyLeaf p
     | .lvar _ => false
     | .loop _ => false
-    | .merid a _ => a.hasAnyLvlMeta
-    | .squash x y _ => x.hasAnyLvlMeta || y.hasAnyLvlMeta
-    | .pi _ _ A B => A.hasAnyLvlMeta || B.hasAnyLvlMeta
-    | .sigma _ A B => A.hasAnyLvlMeta || B.hasAnyLvlMeta
-    | .pathP _ A a0 a1 => A.hasAnyLvlMeta || a0.hasAnyLvlMeta || a1.hasAnyLvlMeta
-    | .cPi _ a b => a.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .cSigma _ a b => a.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .cPathP _ a a0 a1 => a.hasAnyLvlMeta || a0.hasAnyLvlMeta || a1.hasAnyLvlMeta
-    | .id A a0 a1 => A.hasAnyLvlMeta || a0.hasAnyLvlMeta || a1.hasAnyLvlMeta
-    | .cId a a0 a1 => a.hasAnyLvlMeta || a0.hasAnyLvlMeta || a1.hasAnyLvlMeta
-    | .idIn _ p => p.hasAnyLvlMeta
-    | .quot A _ _ R => A.hasAnyLvlMeta || R.hasAnyLvlMeta
-    | .cQuot a _ _ r => a.hasAnyLvlMeta || r.hasAnyLvlMeta
-    | .quotEq a0 a1 rel _ => a0.hasAnyLvlMeta || a1.hasAnyLvlMeta || rel.hasAnyLvlMeta
-    | .quotTrunc x y p q _ _ => x.hasAnyLvlMeta || y.hasAnyLvlMeta || p.hasAnyLvlMeta || q.hasAnyLvlMeta
-    | .pushout A B C f g => A.hasAnyLvlMeta || B.hasAnyLvlMeta || C.hasAnyLvlMeta || f.hasAnyLvlMeta || g.hasAnyLvlMeta
-    | .cPushout a b c f g => a.hasAnyLvlMeta || b.hasAnyLvlMeta || c.hasAnyLvlMeta || f.hasAnyLvlMeta || g.hasAnyLvlMeta
-    | .glueP f g c _ => f.hasAnyLvlMeta || g.hasAnyLvlMeta || c.hasAnyLvlMeta
-    | .lam _ A body => A.hasAnyLvlMeta || body.hasAnyLvlMeta
-    | .plam _ body => body.hasAnyLvlMeta
-    | .papp p _ => p.hasAnyLvlMeta
-    | .split _ t _ u => t.hasAnyLvlMeta || u.hasAnyLvlMeta
-    | .glue _ T e B => T.hasAnyLvlMeta || e.hasAnyLvlMeta || B.hasAnyLvlMeta
-    | .cGlue _ t e b => t.hasAnyLvlMeta || e.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .glueTm _ T e t B a => T.hasAnyLvlMeta || e.hasAnyLvlMeta || t.hasAnyLvlMeta || B.hasAnyLvlMeta || a.hasAnyLvlMeta
-    | .unglue _ e B g => e.hasAnyLvlMeta || B.hasAnyLvlMeta || g.hasAnyLvlMeta
-    | .com _ A _ _ _ _ t b => A.hasAnyLvlMeta || t.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .fhcom A _ _ _ _ t b => A.hasAnyLvlMeta || t.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .coe _ A _ _ b => A.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .coeSusp _ A _ _ b => A.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .coeTrunc _ A _ _ b => A.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .coeId _ A a0 a1 _ _ b => A.hasAnyLvlMeta || a0.hasAnyLvlMeta || a1.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .coeQuot _ A _ _ R _ _ b => A.hasAnyLvlMeta || R.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .coePushout _ A B C f g _ _ b => A.hasAnyLvlMeta || B.hasAnyLvlMeta || C.hasAnyLvlMeta || f.hasAnyLvlMeta || g.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .hcom A _ _ _ _ t b => A.hasAnyLvlMeta || t.hasAnyLvlMeta || b.hasAnyLvlMeta
-    | .emptyRec _ C u => C.hasAnyLvlMeta || u.hasAnyLvlMeta
-    | .boolRec _ C u u0 u1 => C.hasAnyLvlMeta || u.hasAnyLvlMeta || u0.hasAnyLvlMeta || u1.hasAnyLvlMeta
-    | .natRec _ C z _ _ s u => C.hasAnyLvlMeta || z.hasAnyLvlMeta || s.hasAnyLvlMeta || u.hasAnyLvlMeta
-    | .sumRec _ C _ u0 _ v u => C.hasAnyLvlMeta || u0.hasAnyLvlMeta || v.hasAnyLvlMeta || u.hasAnyLvlMeta
-    | .listRec _ C z _ _ _ col xs => C.hasAnyLvlMeta || z.hasAnyLvlMeta || col.hasAnyLvlMeta || xs.hasAnyLvlMeta
-    | .s1Rec _ C b _ l sc => C.hasAnyLvlMeta || b.hasAnyLvlMeta || l.hasAnyLvlMeta || sc.hasAnyLvlMeta
-    | .suspRec _ C nT sT _ _ m sc => C.hasAnyLvlMeta || nT.hasAnyLvlMeta || sT.hasAnyLvlMeta || m.hasAnyLvlMeta || sc.hasAnyLvlMeta
-    | .truncRec _ C _ f sq sc => C.hasAnyLvlMeta || f.hasAnyLvlMeta || sq.hasAnyLvlMeta || sc.hasAnyLvlMeta
-    | .idRec _ _ C A a0 d e => C.hasAnyLvlMeta || A.hasAnyLvlMeta || a0.hasAnyLvlMeta || d.hasAnyLvlMeta || e.hasAnyLvlMeta
-    | .quotRec _ C _ f eq tr sc => C.hasAnyLvlMeta || f.hasAnyLvlMeta || eq.hasAnyLvlMeta || tr.hasAnyLvlMeta || sc.hasAnyLvlMeta
-    | .pushoutRec _ M _ fl _ fr _ _ fg sc => M.hasAnyLvlMeta || fl.hasAnyLvlMeta || fr.hasAnyLvlMeta || fg.hasAnyLvlMeta || sc.hasAnyLvlMeta
-    | .emeta _ _ ts => ETm.hasAnyLvlMetaList ts
+    | .merid a _ => a.anyLeaf p
+    | .squash x y _ => x.anyLeaf p || y.anyLeaf p
+    | .pi _ _ A B => A.anyLeaf p || B.anyLeaf p
+    | .sigma _ A B => A.anyLeaf p || B.anyLeaf p
+    | .pathP _ A a0 a1 => A.anyLeaf p || a0.anyLeaf p || a1.anyLeaf p
+    | .cPi _ a b => a.anyLeaf p || b.anyLeaf p
+    | .cSigma _ a b => a.anyLeaf p || b.anyLeaf p
+    | .cPathP _ a a0 a1 => a.anyLeaf p || a0.anyLeaf p || a1.anyLeaf p
+    | .id A a0 a1 => A.anyLeaf p || a0.anyLeaf p || a1.anyLeaf p
+    | .cId a a0 a1 => a.anyLeaf p || a0.anyLeaf p || a1.anyLeaf p
+    | .idIn _ a => a.anyLeaf p
+    | .quot A _ _ R => A.anyLeaf p || R.anyLeaf p
+    | .cQuot a _ _ r => a.anyLeaf p || r.anyLeaf p
+    | .quotEq a0 a1 rel _ => a0.anyLeaf p || a1.anyLeaf p || rel.anyLeaf p
+    | .quotTrunc x y a b _ _ => x.anyLeaf p || y.anyLeaf p || a.anyLeaf p || b.anyLeaf p
+    | .pushout A B C f g => A.anyLeaf p || B.anyLeaf p || C.anyLeaf p || f.anyLeaf p || g.anyLeaf p
+    | .cPushout a b c f g => a.anyLeaf p || b.anyLeaf p || c.anyLeaf p || f.anyLeaf p || g.anyLeaf p
+    | .glueP f g c _ => f.anyLeaf p || g.anyLeaf p || c.anyLeaf p
+    | .lam _ A body => A.anyLeaf p || body.anyLeaf p
+    | .plam _ body => body.anyLeaf p
+    | .papp a _ => a.anyLeaf p
+    | .split _ t _ u => t.anyLeaf p || u.anyLeaf p
+    | .glue _ T e B => T.anyLeaf p || e.anyLeaf p || B.anyLeaf p
+    | .cGlue _ t e b => t.anyLeaf p || e.anyLeaf p || b.anyLeaf p
+    | .glueTm _ T e t B a => T.anyLeaf p || e.anyLeaf p || t.anyLeaf p || B.anyLeaf p || a.anyLeaf p
+    | .unglue _ e B g => e.anyLeaf p || B.anyLeaf p || g.anyLeaf p
+    | .com _ A _ _ _ _ t b => A.anyLeaf p || t.anyLeaf p || b.anyLeaf p
+    | .fhcom A _ _ _ _ t b => A.anyLeaf p || t.anyLeaf p || b.anyLeaf p
+    | .coe _ A _ _ b => A.anyLeaf p || b.anyLeaf p
+    | .coeSusp _ A _ _ b => A.anyLeaf p || b.anyLeaf p
+    | .coeTrunc _ A _ _ b => A.anyLeaf p || b.anyLeaf p
+    | .coeId _ A a0 a1 _ _ b => A.anyLeaf p || a0.anyLeaf p || a1.anyLeaf p || b.anyLeaf p
+    | .coeQuot _ A _ _ R _ _ b => A.anyLeaf p || R.anyLeaf p || b.anyLeaf p
+    | .coePushout _ A B C f g _ _ b => A.anyLeaf p || B.anyLeaf p || C.anyLeaf p || f.anyLeaf p || g.anyLeaf p || b.anyLeaf p
+    | .hcom A _ _ _ _ t b => A.anyLeaf p || t.anyLeaf p || b.anyLeaf p
+    | .emptyRec _ C u => C.anyLeaf p || u.anyLeaf p
+    | .boolRec _ C u u0 u1 => C.anyLeaf p || u.anyLeaf p || u0.anyLeaf p || u1.anyLeaf p
+    | .natRec _ C z _ _ s u => C.anyLeaf p || z.anyLeaf p || s.anyLeaf p || u.anyLeaf p
+    | .sumRec _ C _ u0 _ v u => C.anyLeaf p || u0.anyLeaf p || v.anyLeaf p || u.anyLeaf p
+    | .listRec _ C z _ _ _ col xs => C.anyLeaf p || z.anyLeaf p || col.anyLeaf p || xs.anyLeaf p
+    | .s1Rec _ C b _ l sc => C.anyLeaf p || b.anyLeaf p || l.anyLeaf p || sc.anyLeaf p
+    | .suspRec _ C nT sT _ _ m sc => C.anyLeaf p || nT.anyLeaf p || sT.anyLeaf p || m.anyLeaf p || sc.anyLeaf p
+    | .truncRec _ C _ f sq sc => C.anyLeaf p || f.anyLeaf p || sq.anyLeaf p || sc.anyLeaf p
+    | .idRec _ _ C A a0 d e => C.anyLeaf p || A.anyLeaf p || a0.anyLeaf p || d.anyLeaf p || e.anyLeaf p
+    | .quotRec _ C _ f eq tr sc => C.anyLeaf p || f.anyLeaf p || eq.anyLeaf p || tr.anyLeaf p || sc.anyLeaf p
+    | .pushoutRec _ M _ fl _ fr _ _ fg sc => M.anyLeaf p || fl.anyLeaf p || fr.anyLeaf p || fg.anyLeaf p || sc.anyLeaf p
+    | .emeta _ _ ts => ETm.anyLeafList p ts
   termination_by structural t
 end
+
+/-- Check whether `t` contains any unsolved `ELvl.lmeta`. -/
+def ETm.hasAnyLvlMeta (t : ETm) : Bool := t.anyLeaf (·.hasAnyLvlMeta)
 
 /-- Substitute `inTrunc (lvar 0)` into motive `C` (matching `TSub.inTruncSub` in core syntax). -/
 def eInTruncSub (C : ETm) : ETm :=

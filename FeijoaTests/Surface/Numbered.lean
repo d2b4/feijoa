@@ -3,14 +3,16 @@ import FeijoaTests.Surface.Base
 /-!
 # The rules for core with numbered variables, on their own (`FeijoaTests.Surface.Numbered`)
 
-`Base.checkSurfaceValidatedModules` runs these rules on every pair of text and core in the other files.
-Here are pairs that today's validator refuses for the names beside the binders, right core or wrong.
+Pairs of text and core in which a binder hides another of the same name. The validator that read core
+with names refused them all, right core or wrong (ADR-31).
 -/
 
 namespace Feijoa.Surface.Tests
 
+open Feijoa.Frontend Feijoa.Frontend.Surface
+
 private def says (text core : String) : Bool :=
-  numberedVerdict [mustParseSurface ("module M\n" ++ text)] [mustParseCore ("module M\n" ++ core)] == 0
+  matchVerdict [mustParseSurface ("module M\n" ++ text)] [mustParseCore ("module M\n" ++ core)] == 0
 
 -- The pattern `m` hides the parameter `m`, which core binds inside the branch.
 private def hidesParam := "def f (n m : Nat) : Nat := match n with | zero => m | succ m => m end\n"
@@ -39,6 +41,65 @@ private def scrutineeCore (t : String) := s!"def f : Pi (n : Nat) -> Nat :=\n\
 #guard !says (scrutinee "n") (scrutineeCore "ih")
 #guard says (scrutinee "f k") (scrutineeCore "ih")
 #guard !says (scrutinee "f n") (scrutineeCore "ih")
+#guard !says (scrutinee "f k") (scrutineeCore "k")
+
+-- A bound variable is not the declaration of the same name.
+private def hidesDecl := "def b : Nat := zero\ndef f (b : Nat) : Nat := b\n"
+private def hidesDeclCore (x : String) := s!"def b : Nat := zero\ndef f : Pi (n : Nat) -> Nat := fun (n : Nat) => {x}\n"
+#guard says hidesDecl (hidesDeclCore "n")
+#guard !says hidesDecl (hidesDeclCore "b")
+
+-- With `@` too. And a name that no binder has is the declaration, not a variable.
+private def atBound := "def b : Nat := zero\ndef f (b : Nat) : Nat := @b\n"
+#guard says atBound (hidesDeclCore "n")
+#guard !says atBound (hidesDeclCore "b")
+private def freeName := "def b : Nat := zero\ndef f (a : Nat) : Nat := b\n"
+#guard says freeName (hidesDeclCore "b")
+#guard !says freeName (hidesDeclCore "n")
+
+-- A bound name that is applied is not the declaration of that name either.
+private def applied (e : String) := s!"def b (n : Nat) : Nat := n\ndef f (b : Nat -> Nat) (n : Nat) : Nat := {e} n\n"
+private def appliedCore (x : String) := s!"def b : Pi (n : Nat) -> Nat := fun (n : Nat) => n\n\
+  def f : Pi (g : Pi (_ : Nat) -> Nat) -> Pi (n : Nat) -> Nat := fun (g : Pi (_ : Nat) -> Nat) => fun (n : Nat) => {x} n\n"
+#guard says (applied "b") (appliedCore "g")
+#guard !says (applied "b") (appliedCore "b")
+#guard says (applied "@b") (appliedCore "g")
+#guard !says (applied "@b") (appliedCore "b")
+
+-- The induction hypothesis may be applied to what is left of the arguments.
+private def curried (e : String) := s!"def f (n : Nat) : Nat -> Nat := match n with | zero => fun (m : Nat) => m | succ k => fun (m : Nat) => {e} end\n"
+private def curriedCore (t : String) := s!"def f : Pi (n : Nat) -> Pi (_ : Nat) -> Nat :=\n\
+  fun (n : Nat) => natRec (x. Pi (_ : Nat) -> Nat) (fun (m : Nat) => m) (k ih. fun (m : Nat) => {t}) n\n"
+#guard says (curried "f k m") (curriedCore "(ih m)")
+#guard !says (curried "f k m") (curriedCore "(ih k)")
+#guard !says (curried "f m k") (curriedCore "(ih k)")
 #guard !says (scrutinee "k") (scrutineeCore "ih")
+
+/-! ## Names for a reader
+
+A name is kept unless it would mean another variable, or hide a declaration that is used under it. -/
+
+private def shown (text : String) : String :=
+  match elabSurfaceModules 1024 [mustParseSurface ("module M\n" ++ text)] with
+  | .ok ms => ((ms.getLast?.bind (·.decls.getLast?)).bind (·.body)).elim "no body" (prettyCoreExpr ·.named)
+  | .error _ => "not elaborated"
+
+#guard shown "def f (a : Bool) : Bool -> Bool := fun (a : Bool) => a\n" ==
+  "fun (a : Bool) => fun (a : Bool) => a"
+#guard shown "def f (a : Bool) : Bool -> Path Bool a a := let y := a in fun (a : Bool) => <i> y\n" ==
+  "fun (a : Bool) => fun (a1 : Bool) => <i> a"
+#guard shown "def f (p : Path Nat zero zero) : Path Nat zero zero := <i> let y := p @ i in ((<i> y) @ i)\n" ==
+  "fun (p : PathP (_. Nat) zero zero) => <i> (<i1> p @ i : PathP (i. Nat) (p @ i) (p @ i)) @ i"
+#guard shown "def b : Bool := true\ndef f : Bool -> Path Bool b b := let y := b in fun (b : Bool) => <i> y\n" ==
+  "fun (b1 : Bool) => <i> b"
+
+-- Two binders of one name, both used under a third: each new name differs from the names in scope.
+private def threeAs : ETm :=
+  .lam ['a'] (.leaf .nat) <| .lam ['a'] (.leaf .nat) <| .lam ['a'] (.leaf .nat) <|
+    .binOp .pair (.binOp .pair (.lvar 0) (.lvar 1)) (.lvar 2)
+#guard prettyCoreExpr threeAs.named == "fun (a : Nat) => fun (a1 : Nat) => fun (a2 : Nat) => ((a2, a1), a)"
+#guard threeAs.namedReadsBack
+-- A binder `_` that is used gets a name.
+#guard prettyCoreExpr (ETm.lam ['_'] (.leaf .nat) (.lvar 0)).named == "fun (x1 : Nat) => x1"
 
 end Feijoa.Surface.Tests

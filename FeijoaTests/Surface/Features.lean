@@ -225,7 +225,7 @@ private def advQuotLetCapCore : CoreModule := mustParseCore
 #guard match hygFile "AdvQuotLetCapE"
     "module AdvQuotLetCapE\n\
      def f (a : Nat) : U 0 := let v := a in Quot Nat (x a. Path Nat x v)\n" with
-  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | .ok _ => true
   | _ => false
 
 -- 51c.9 Adversarial zeta-`let` capture under `quotRec` point-branch binder `(a. f)` (100% kernel-valid!)
@@ -254,8 +254,8 @@ private def advQuotRecLetCapCore : CoreModule := mustParseCore
          q\n"
 #guard coreChecksOk advQuotRecLetCapCore
 #guard hygVerdict advQuotRecLetCapSurface advQuotRecLetCapCore == 1
--- Note: `emptyRec _ r`'s inferred motive `Path _ (quotIn v) (quotIn v)` depends on `v`, so this
--- `let` is genuinely dependent and still refuses with `NAME_CAPTURE`.
+-- Note: `emptyRec _ r`'s inferred motive `Path _ (quotIn v) (quotIn v)` depends on `v`, so core has
+-- `a` for `v` under the binder `a`. With numbers the two are different variables (ADR-31).
 #guard match hygFile "AdvQuotRecLetCapE"
     "module AdvQuotRecLetCapE\n\
      def f (a : Nat) (q : Quot Nat (x y. Empty)) : Quot Nat (x y. Empty) :=\n\
@@ -264,7 +264,7 @@ private def advQuotRecLetCapCore : CoreModule := mustParseCore
          (fun a0 a1 r => emptyRec _ r)\n\
          (fun x y p q2 cx cy cp cq => <i> <j> quotTrunc cx cy cp cq i j)\n\
          q\n" with
-  | .error (.elabErr (.nameCapture _ _ _ n)) => n == "a".toList
+  | .ok _ => true
   | _ => false
 
 -- 51c.10 Adversarial zeta-`let` capture under `coeQuot` binder `(i. A, (x y. R))` (100% kernel-valid!)
@@ -279,11 +279,12 @@ private def advCoeQuotLetCapCore : CoreModule := mustParseCore
        coeQuot (i. Nat, (x a. PathP (_. Nat) x a)) 0 0 q\n"
 #guard coreChecksOk advCoeQuotLetCapCore
 #guard hygVerdict advCoeQuotLetCapSurface advCoeQuotLetCapCore == 1
+-- Without capture, the text has the wrong type.
 #guard match hygFile "AdvCoeQuotLetCapE"
     "module AdvCoeQuotLetCapE\n\
      def f (a : Nat) (q : Quot Nat (x a. Path Nat x a)) : Quot Nat (x a. Path Nat x a) :=\n\
        let v := a in coeQuot (i. Nat, (x a. Path Nat x v)) 0 0 q\n" with
-  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | .error (.certErr (.coreErr (.kernelError _ _ _ .typeMismatch))) => true
   | _ => false
 
 /-! ## 52. Named Structures (`structure` / `extends` / `.field`) & Adversarial Validation (`M10.3`) -/
@@ -514,7 +515,7 @@ private def advProjLetCapCore : CoreModule := mustParseCore
 #guard match hygFile "AdvProjLetCapDepE"
     (advPairHeaderSurface "AdvProjLetCapDepE" ++
      "def f (p : Pair) : Pair -> Path Nat p.a p.a := let v := p in fun (p : Pair) => <i> v.a\n") with
-  | .error (.elabErr (.nameCapture _ _ _ n)) => n == "p".toList
+  | .ok _ => true
   | _ => false
 
 -- 52c.9 Adversarial local variable shadowing `Pair_a` (forged unqualified `Pair_a p` captured by param!)
@@ -892,7 +893,7 @@ private def advPushoutRecBinderCore : CoreModule := mustParseCore
    def P : U 0 := cPushout (cUnit 0) (cUnit 0) (cBool 0) c1 c1\n\
    def f : Pi (x : El P) -> Unit := fun (x : El P) => pushoutRec (_. Unit) (a. tt) (b. tt) (d i. tt) x\n"
 #guard coreChecksOk advPushoutRecBinderCore
-#guard onlyBinderNamesDiffer advPushoutRecBinderSurface advPushoutRecBinderCore
+#guard matchVerdict [advPushoutRecBinderSurface] [advPushoutRecBinderCore] == 0
 
 -- 54c.8 Tampered `coePushout` swapping `r` and `r'` (`0 1` -> `1 0`)
 private def advCoePushoutDirSurface : SurfaceModule := mustParseSurface
@@ -926,7 +927,7 @@ private def advPushoutRecLetCapCore : CoreModule := mustParseCore
     "module AdvPRecLetCapE\n\
      def f (a : Nat) (x : Pushout Nat Nat Unit (fun (_ : Unit) => a) (fun (_ : Unit) => a)) : Nat :=\n\
        let v := a in pushoutRec (_. Nat) (a. v) (b. v) (c i. v) x\n" with
-  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | .ok _ => true
   | _ => false
 
 -- 54c.10 Adversarial zeta-`let` capture under `coePushout` dimension binder `(i. ...)` (100% kernel-valid!)
@@ -946,13 +947,14 @@ private def advCoePushoutLetCapCore : CoreModule := mustParseCore
        <i> coePushout (i. El (p @ i), El (p @ i), Empty, fun (e : Empty) => emptyRec (_. El (p @ i)) e, fun (e : Empty) => emptyRec (_. El (p @ i)) e) 0 0 x\n"
 #guard coreChecksOk advCoePushoutLetCapCore
 #guard hygVerdict advCoePushoutLetCapSurface advCoePushoutLetCapCore == 1
+-- Without capture, the text has the wrong type.
 #guard match hygFile "AdvCoePLetCapE"
     "module AdvCoePLetCapE\n\
      def f (p : Path (U 0) Nat Nat) (x : Pushout Nat Nat Empty (fun (e : Empty) => emptyRec (_. Nat) e) (fun (e : Empty) => emptyRec (_. Nat) e)) :\n\
          Path (Pushout (p @ 0) (p @ 0) Empty (fun (e : Empty) => emptyRec (_. El (p @ 0)) e) (fun (e : Empty) => emptyRec (_. El (p @ 0)) e)) x x :=\n\
        <i> let T := p @ i in\n\
          coePushout (i. El T, El T, Empty, fun (e : Empty) => emptyRec (_. El T) e, fun (e : Empty) => emptyRec (_. El T) e) 0 0 x\n" with
-  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | .error (.certErr (.coreErr (.kernelError _ _ _ .typeMismatch))) => true
   | _ => false
 
 -- 55. Phase 11.2: Non-dependent `let` under a shadowing binder lowered to capture-avoiding beta-redex
@@ -1294,7 +1296,7 @@ private def letProbeReport? : Option CheckSurfaceReport :=
   | .ok rep => some rep
   | .error _ => none
 
-private def letProbeBody? (nm : String) : Option CoreExpr :=
+private def letProbeBody? (nm : String) : Option ETm :=
   letProbeReport?.bind fun rep =>
     ((rep.coreReport.modules.flatMap (·.decls)).find? (fun d => d.name == nm.toList)).bind (·.body)
 
@@ -1302,7 +1304,7 @@ private def letProbeBody? (nm : String) : Option CoreExpr :=
 -- No lambda binds `a` or `b` in `probeZeta`: both were substituted.
 private def letProbeMentions (nm pat : String) : Bool :=
   match letProbeBody? nm with
-  | some b => ((prettyCoreExpr b).splitOn pat).length > 1
+  | some b => ((prettyCoreExpr b.named).splitOn pat).length > 1
   | none => false
 
 #guard (letProbeBody? "probeZeta").isSome && !letProbeMentions "probeZeta" "fun (a" &&
@@ -1392,29 +1394,25 @@ private def letBoundDimReport? : Option CheckSurfaceReport :=
   | none => false
 
 -- Verify `plamSame` and `hitBoundSame` truly zeta-expanded `l` (no `fun (l` wrapper).
-private def letBoundDimBody? (nm : String) : Option CoreExpr :=
+private def letBoundDimBody? (nm : String) : Option ETm :=
   letBoundDimReport?.bind fun rep =>
     ((rep.coreReport.modules.flatMap (·.decls)).find? (fun d => d.name == nm.toList)).bind (·.body)
 
 #guard match letBoundDimBody? "plamSame", letBoundDimBody? "hitBoundSame" with
   | some b1, some b2 =>
-      ((prettyCoreExpr b1).splitOn "fun (l").length == 1 &&
-      ((prettyCoreExpr b2).splitOn "fun (l").length == 1
+      ((prettyCoreExpr b1.named).splitOn "fun (l").length == 1 &&
+      ((prettyCoreExpr b2.named).splitOn "fun (l").length == 1
   | _, _ => false
 
--- Negative control 1 (elaborator reason-checked): a FREE dimension `i` in a dependent zeta-`let`
--- (`<i> let p : S1 := loop i in <i> p` for `PathP (i. Path S1 (loop i) (loop i)) ...`) is refused
--- explicitly with `.elabErr (.nameCapture ... ['i'])`.
-private def letFreeDimCaptureSrc : String :=
-  "module LetFreeDimCap\n\
-   def bad : PathP (i. Path S1 (loop i) (loop i)) (<i> base) (<i> base) :=\n\
-     <i> let p : S1 := loop i in <i> p\n"
-
-#guard match checkSurfaceCharModules
-    (fun mn => if mn == pathToModName "LetFreeDimCap" then some letFreeDimCaptureSrc.toList else none)
-    (pathToModName "LetFreeDimCap") 512 with
-  | .error (.elabErr (.nameCapture _ _ _ nm)) => nm == ['i']
+-- A free dimension `i` in a dependent `let`, whose value core has under another binder `i`. `p` keeps the
+-- outer `i`: the two versions differ in which boundary is constant.
+private def letFreeDim (ty : String) : Bool :=
+  match hygFile "LetFreeDim" ("module LetFreeDim\n\
+     def f : " ++ ty ++ " := <i> let p : S1 := loop i in <i> p\n") with
+  | .ok _ => true
   | _ => false
+#guard letFreeDim "PathP (i. Path S1 (loop i) (loop i)) (<i> base) (<i> base)"
+#guard !letFreeDim "PathP (i. Path S1 base base) (<i> loop i) (<i> loop i)"
 
 -- Negative control 2 (validator defence-in-depth): even if an adversarial core witness presents
 -- `<i> <i> loop i` for `<i> let p := loop i in <i> p`, `checkSurfaceMatches` rejects it (`false`)

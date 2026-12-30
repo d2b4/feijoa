@@ -10,7 +10,7 @@ symbol table (`elabDecl_visibleSyms`), and each name lookup scans a much shorter
 
 namespace Feijoa.Frontend
 
-open Feijoa.Syntax
+open Feijoa.Syntax Feijoa.Frontend.Surface
 
 /-- The entries of `syms` that a declaration of `curMod` can refer to. -/
 def visibleSyms (syms : List SymEntry) (curMod : ModName) (impMods : List ModName) :
@@ -49,14 +49,24 @@ theorem resolveQualGlobal_visibleSyms (syms : List SymEntry) (curMod : ModName)
       exact hvis
 
 private theorem elabTyTm_visibleSyms (syms : List SymEntry) (curMod : ModName)
-    (impMods : List ModName) (lctx : List Name) (sp : Span) (se : CoreExpr) :
-    ∀ (dctx tctx : List Name),
-      elabTy (visibleSyms syms curMod impMods) curMod impMods lctx sp dctx tctx se =
-          elabTy syms curMod impMods lctx sp dctx tctx se ∧
-        elabTm (visibleSyms syms curMod impMods) curMod impMods lctx sp dctx tctx se =
-          elabTm syms curMod impMods lctx sp dctx tctx se := by
-  induction se <;> intro dctx tctx <;> constructor <;>
-    simp only [elabTy, elabTm, resolveGlobal_visibleSyms, resolveQualGlobal_visibleSyms, *]
+    (impMods : List ModName) (lctx : List Name) (sp : Span) (se : ETm) :
+    ∀ (d n : Nat),
+      elabTy (visibleSyms syms curMod impMods) curMod impMods lctx sp d n se =
+          elabTy syms curMod impMods lctx sp d n se ∧
+        elabTm (visibleSyms syms curMod impMods) curMod impMods lctx sp d n se =
+          elabTm syms curMod impMods lctx sp d n se := by
+  induction se using ETm.rec (motive_2 := fun _ => True) with
+  | nil | cons => trivial
+  | leaf k =>
+      intro d n
+      cases k with
+      | gvar m x ls => cases m <;> constructor <;>
+          simp only [elabTy, elabTm, resolveGlobal_visibleSyms, resolveQualGlobal_visibleSyms]
+      | _ => constructor <;> simp only [elabTy, elabTm]
+  | unOp op | binOp op =>
+      intro d n
+      cases op <;> constructor <;> simp only [elabTy, elabTm, *]
+  | _ => intro d n; constructor <;> simp only [elabTy, elabTm, *]
 
 /-- **Visible symbols suffice:** resolving a declaration against the entries it can refer to gives
     the same core declaration, or the same error, as resolving it against the whole table. -/
@@ -64,10 +74,10 @@ theorem elabDecl_visibleSyms (syms : List SymEntry) (curMod : ModName) (impMods 
     (sd : CoreDecl) :
     elabDecl (visibleSyms syms curMod impMods) curMod impMods sd =
       elabDecl syms curMod impMods sd := by
-  have hTy := fun dctx tctx se =>
-    (elabTyTm_visibleSyms syms curMod impMods sd.levelParams sd.span se dctx tctx).1
-  have hTm := fun dctx tctx se =>
-    (elabTyTm_visibleSyms syms curMod impMods sd.levelParams sd.span se dctx tctx).2
+  have hTy := fun d n se =>
+    (elabTyTm_visibleSyms syms curMod impMods sd.levelParams sd.span se d n).1
+  have hTm := fun d n se =>
+    (elabTyTm_visibleSyms syms curMod impMods sd.levelParams sd.span se d n).2
   simp only [elabDecl, hTy, hTm]
 
 end Feijoa.Frontend

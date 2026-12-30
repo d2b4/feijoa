@@ -89,7 +89,7 @@ private def f6aBadUnboundDimSrc : List Char :=
 #guard
   (match checkCoreCharModules (fun m => if m = modName ["Examples", "F6aBadDim"] then some f6aBadUnboundDimSrc else none)
       (modName ["Examples", "F6aBadDim"]) 32 with
-   | .error (.inModule m (.unknownDimVar _ _)) => m == modName ["Examples", "F6aBadDim"]
+   | .error (.inModule m (.unboundVar _)) => m == modName ["Examples", "F6aBadDim"]
    | _ => false)
 
 /-! ## Fragment `F6b` (`M10.4b`) Homotopy Pushouts Core Pipeline -/
@@ -170,7 +170,7 @@ private def f6bBadUnboundDimSrc : List Char :=
 #guard
   (match checkCoreCharModules (fun m => if m = modName ["Examples", "F6bBadDim"] then some f6bBadUnboundDimSrc else none)
       (modName ["Examples", "F6bBadDim"]) 32 with
-   | .error (.inModule m (.unknownDimVar _ _)) => m == modName ["Examples", "F6bBadDim"]
+   | .error (.inModule m (.unboundVar _)) => m == modName ["Examples", "F6bBadDim"]
    | _ => false)
 
 end Feijoa.Frontend.Tests

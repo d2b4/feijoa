@@ -260,7 +260,7 @@ error before; now it is an argument. Cofibrations hold dimensions too (`[i = 0 -
 their own brackets. The verified parser's soundness theorem (`ParsesTokens`
 against the independent grammar of the core parser, removed 2026-12-27) gains the case.
 
-`CoreExpr.natLit n` resolves to `Tm.natLit n`. The printers (`--emit-core`, diagnostics, goals)
+Core's `natLit n` resolves to `Tm.natLit n`. The printers (`--emit-core`, diagnostics, goals)
 print a literal in decimal and leave `succ` chains as written.
 
 ### 8.2 Surface
@@ -274,8 +274,8 @@ print a literal in decimal and leave `succ` chains as written.
   `zero`. `natLit (k+1)` against `succ u` unifies `natLit k` with `u` when `u` contains a
   metavariable. Otherwise the problem is meta-free and is postponed to the kernel, as every
   meta-free mismatch already is.
-- **Lowering and validation.** A literal lowers to `CoreExpr.natLit n`. `Validate.lean` relates
-  `SurfaceLeaf.natLit n` to `CoreExpr.natLit n` and nothing else, so the validator still rejects a
+- **Lowering and validation.** A literal in core is the leaf `ELeaf.natLit n`. The matcher (`leafOk` in
+  `Validate/Numbered.lean`) relates `SurfaceLeaf.natLit n` to that leaf and nothing else, so the validator still rejects a
   core statement whose numerals differ from the source (`3` against `succ 2` included).
   `checkSurfaceModsMatches_sound` keeps its statement.
 - **Not in this milestone:** literal patterns (`| 3 => …`), literals for other types, and

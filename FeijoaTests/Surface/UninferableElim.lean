@@ -25,7 +25,6 @@ private def uElimCode (src : String) : String :=
   | .error (.certErr (.coreErr (.kernelError _ _ _ .typeMismatch))) => "TYPE_MISMATCH"
   | .error (.certErr (.coreErr _)) => "kernel"
   | .error (.certErr (.valErr _)) => "validator"
-  | .error (.elabErr (.nameCapture ..)) => "NAME_CAPTURE"
   | .error (.elabErr _) => "elab"
   | .error (.parseOrGraph _) => "parse"
 
@@ -89,11 +88,10 @@ private def uElim (body : String) : String := uElimCode (uElimPrelude ++ body)
 
 /-! ## Binders of the same name
 
-The unfolded `Bind o` binds `k`. An annotated solution that mentions an outer `k` is still refused
-before it is printed under that binder, as without annotations. -/
+The unfolded `Bind o` binds `k`. An annotated solution under that binder may mention an outer `k`. -/
 
 #guard uElim "def t (k : Nat) (f : Bind (inl 0) -> Nat) : Nat := pe f\n" == "ok"
-#guard uElim "def t (k : Nat) (f : Bind (inl k) -> Nat) : Nat := pe f\n" == "NAME_CAPTURE"
+#guard uElim "def t (k : Nat) (f : Bind (inl k) -> Nat) : Nat := pe f\n" == "ok"
 #guard uElim "def t (n : Nat) (f : Bind (inl n) -> Nat) : Nat := pe f\n" == "ok"
 
 /-! ## Controls that checked before the fix -/

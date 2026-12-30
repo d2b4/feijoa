@@ -59,20 +59,21 @@ def eleafToCoreExpr (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span) (st :
   | .gvar (some m) nm ls => do
       return .qvar m nm (← elvlsToSLvlsZonked fuel mod decl sp st ls)
 
-def eleafToCoreExprDisplay (st : ElabState) : ELeaf → CoreExpr
+/-- `lvl` writes a level. -/
+def ELeaf.show (lvl : ELvl → SLvl) : ELeaf → CoreExpr
   | .empty => .empty | .unit => .unit | .bool => .bool | .nat => .nat | .s1 => .s1
-  | .u l => .u ((zonkLvl 16 st l).getD l).toSLvlDisplay
-  | .cEmpty l => .cEmpty ((zonkLvl 16 st l).getD l).toSLvlDisplay
-  | .cUnit l => .cUnit ((zonkLvl 16 st l).getD l).toSLvlDisplay
-  | .cBool l => .cBool ((zonkLvl 16 st l).getD l).toSLvlDisplay
-  | .cNat l => .cNat ((zonkLvl 16 st l).getD l).toSLvlDisplay
-  | .cS1 l => .cS1 ((zonkLvl 16 st l).getD l).toSLvlDisplay
-  | .cU l j => .cU ((zonkLvl 16 st l).getD l).toSLvlDisplay ((zonkLvl 16 st j).getD j).toSLvlDisplay
+  | .u l => .u (lvl l)
+  | .cEmpty l => .cEmpty (lvl l)
+  | .cUnit l => .cUnit (lvl l)
+  | .cBool l => .cBool (lvl l)
+  | .cNat l => .cNat (lvl l)
+  | .cS1 l => .cS1 (lvl l)
+  | .cU l j => .cU (lvl l) (lvl j)
   | .tt => .tt | .true => .true | .false => .false | .zero => .zero
   | .natLit k => .natLit k
   | .nil => .nil | .base => .base | .north => .north | .south => .south | .abort => .abort
-  | .gvar none nm ls => .var nm (ls.map fun l => ((zonkLvl 16 st l).getD l).toSLvlDisplay)
-  | .gvar (some m) nm ls => .qvar m nm (ls.map fun l => ((zonkLvl 16 st l).getD l).toSLvlDisplay)
+  | .gvar none nm ls => .var nm (ls.map lvl)
+  | .gvar (some m) nm ls => .qvar m nm (ls.map lvl)
 
 def eunOpToCoreExpr : EUnOp → CoreExpr → CoreExpr
   | .el, a => .el a | .lift, a => .lift a | .list, a => .list a | .cList, a => .cList a
@@ -89,6 +90,8 @@ def ebinOpToCoreExpr : EBinOp → CoreExpr → CoreExpr → CoreExpr
   | .app, a, b => .app a b | .ann, a, b => .ann a b
 
 /-! ### Emission hygiene (defect `D4` & `#150`)
+
+Unused since core has numbers (`ETm.toCore` below); step 3 of ADR-31 removes it.
 
 `ETm` refers to binders by de Bruijn index; canonical core `CoreExpr` refers to them by name and
 resolves a name to its **nearest** non-wildcard binder. Zeta-expanded `let`, solved implicit
@@ -383,104 +386,177 @@ def etmToCoreExpr (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span) (st : E
       else if st.sawScopeEscape then .error (.metaScopeEscape mod decl sp id)
       else .error (.unsolvedMeta mod decl sp id)
 
-/-- Display-only `ETm → CoreExpr` conversion for `--goals` and diagnostics (prints unsolved metas as `?_<id>`). -/
+/-! ### Names for readers
+
+Core has numbers for variables, and each binder keeps the author's name. A reader sees names, so a binder
+whose name would be read as another variable gets a new one here. -/
+
+/-- `x`, or a new name such as `x1` if a reader could take one variable for another: under the binder `x`,
+    a variable of the same name outside it (`scope`) is used, or a declaration of that name is (`isDecl`),
+    or the binder is `_` and is itself used. `used k` says whether the variable `k` is used under it. -/
+def showName (wild : Name) (scope : List Name) (x : Name) (used : Nat → Bool) (isDecl : Name → Bool) : Name :=
+  if (nameEq x wildcardName && used 0) || (scope.zipIdx.any fun p => nameEq p.1 x && used (p.2 + 1)) || isDecl x then
+    let base := if nameEq x wildcardName then wild else x
+    let rec go : Nat → Nat → Name
+      | 0, k => base ++ natToChars k
+      | fuel + 1, k => let y := base ++ natToChars k; if memName y scope || isDecl y then go fuel (k + 1) else y
+    go 1000 1
+  else x
+
+/-- The name to show for a term binder. `body` is under it and `k` binders inside it. -/
+def showVar (scope : List Name) (x : Name) (body : ETm) (k : Nat) : Name :=
+  showName ['x'] scope x (fun j => body.countVar (j + k) != 0)
+    fun y => body.anyLeaf fun | .gvar none g _ => nameEq g y | _ => false
+
+/-- The name to show for a dimension binder. A term uses a dimension if `0` and `1` for it differ. -/
+def showDim (scope : List Name) (i : Name) (bodies : List ETm) : Name :=
+  showName ['i'] scope i (fun j => bodies.any fun b => !(b.dsubst1 j .zero).beq (b.dsubst1 j .one)) fun _ => false
+
+/-- `t` with names, under binders that are shown as `dNames` and `tNames`. `lvl` writes a level. A
+    metavariable is shown as `?_<id>`. -/
+def ETm.show (lvl : ELvl → SLvl) (dNames tNames : List Name) : ETm → CoreExpr
+  | .leaf l => l.show lvl
+  | .unOp op a => eunOpToCoreExpr op (a.show lvl dNames tNames)
+  | .binOp op a b => ebinOpToCoreExpr op (a.show lvl dNames tNames) (b.show lvl dNames tNames)
+  | .lvar idx => .var (tNames.getD idx ['_', 'v'])
+  | .loop r => .loop (edimToSDim dNames r)
+  | .merid a r => .merid (a.show lvl dNames tNames) (edimToSDim dNames r)
+  | .squash x y r => .squash (x.show lvl dNames tNames) (y.show lvl dNames tNames) (edimToSDim dNames r)
+  | .pi _ x A B =>
+      let x := showVar tNames x B 0
+      .pi x (A.show lvl dNames tNames) (B.show lvl dNames (x :: tNames))
+  | .sigma x A B =>
+      let x := showVar tNames x B 0
+      .sigma x (A.show lvl dNames tNames) (B.show lvl dNames (x :: tNames))
+  | .pathP i A a0 a1 =>
+      let i := showDim dNames i [A]
+      .pathP i (A.show lvl (i :: dNames) tNames) (a0.show lvl dNames tNames) (a1.show lvl dNames tNames)
+  | .cPi x a b =>
+      let x := showVar tNames x b 0
+      .cPi x (a.show lvl dNames tNames) (b.show lvl dNames (x :: tNames))
+  | .cSigma x a b =>
+      let x := showVar tNames x b 0
+      .cSigma x (a.show lvl dNames tNames) (b.show lvl dNames (x :: tNames))
+  | .cPathP i a a0 a1 =>
+      let i := showDim dNames i [a]
+      .cPathP i (a.show lvl (i :: dNames) tNames) (a0.show lvl dNames tNames) (a1.show lvl dNames tNames)
+  | .id A a0 a1 => .id (A.show lvl dNames tNames) (a0.show lvl dNames tNames) (a1.show lvl dNames tNames)
+  | .cId a a0 a1 => .cId (a.show lvl dNames tNames) (a0.show lvl dNames tNames) (a1.show lvl dNames tNames)
+  | .idIn φ p => .idIn (ecofToSCof dNames φ) (p.show lvl dNames tNames)
+  | .quot A x y R =>
+      let x := showVar tNames x R 1; let y := showVar (x :: tNames) y R 0
+      .quot (A.show lvl dNames tNames) x y (R.show lvl dNames (y :: x :: tNames))
+  | .cQuot a x y r =>
+      let x := showVar tNames x r 1; let y := showVar (x :: tNames) y r 0
+      .cQuot (a.show lvl dNames tNames) x y (r.show lvl dNames (y :: x :: tNames))
+  | .quotEq a0 a1 rel r =>
+      .quotEq (a0.show lvl dNames tNames) (a1.show lvl dNames tNames) (rel.show lvl dNames tNames) (edimToSDim dNames r)
+  | .quotTrunc x y p q r s =>
+      .quotTrunc (x.show lvl dNames tNames) (y.show lvl dNames tNames) (p.show lvl dNames tNames) (q.show lvl dNames tNames)
+        (edimToSDim dNames r) (edimToSDim dNames s)
+  | .pushout A B C f g =>
+      .pushout (A.show lvl dNames tNames) (B.show lvl dNames tNames) (C.show lvl dNames tNames)
+        (f.show lvl dNames tNames) (g.show lvl dNames tNames)
+  | .cPushout a b c f g =>
+      .cPushout (a.show lvl dNames tNames) (b.show lvl dNames tNames) (c.show lvl dNames tNames)
+        (f.show lvl dNames tNames) (g.show lvl dNames tNames)
+  | .glueP f g c r =>
+      .glueP (f.show lvl dNames tNames) (g.show lvl dNames tNames) (c.show lvl dNames tNames) (edimToSDim dNames r)
+  | .lam x A b =>
+      let x := showVar tNames x b 0
+      .lam x (A.show lvl dNames tNames) (b.show lvl dNames (x :: tNames))
+  | .plam i b =>
+      let i := showDim dNames i [b]
+      .plam i (b.show lvl (i :: dNames) tNames)
+  | .papp p r => .papp (p.show lvl dNames tNames) (edimToSDim dNames r)
+  | .split φ a ψ b => .split (ecofToSCof dNames φ) (a.show lvl dNames tNames) (ecofToSCof dNames ψ) (b.show lvl dNames tNames)
+  | .glue φ T e B => .glue (ecofToSCof dNames φ) (T.show lvl dNames tNames) (e.show lvl dNames tNames) (B.show lvl dNames tNames)
+  | .cGlue φ a e b => .cGlue (ecofToSCof dNames φ) (a.show lvl dNames tNames) (e.show lvl dNames tNames) (b.show lvl dNames tNames)
+  | .glueTm φ T e u B a =>
+      .glueTm (ecofToSCof dNames φ) (T.show lvl dNames tNames) (e.show lvl dNames tNames)
+        (u.show lvl dNames tNames) (B.show lvl dNames tNames) (a.show lvl dNames tNames)
+  | .unglue φ e B g => .unglue (ecofToSCof dNames φ) (e.show lvl dNames tNames) (B.show lvl dNames tNames) (g.show lvl dNames tNames)
+  | .com i A r r' φ j u b =>
+      let i := showDim dNames i [A]; let j := showDim dNames j [u]
+      .com i (A.show lvl (i :: dNames) tNames) (edimToSDim dNames r) (edimToSDim dNames r')
+        (ecofToSCof dNames φ) j (u.show lvl (j :: dNames) tNames) (b.show lvl dNames tNames)
+  | .fhcom A r r' φ j u b =>
+      let j := showDim dNames j [u]
+      .fhcom (A.show lvl dNames tNames) (edimToSDim dNames r) (edimToSDim dNames r')
+        (ecofToSCof dNames φ) j (u.show lvl (j :: dNames) tNames) (b.show lvl dNames tNames)
+  | .coe i A r r' b =>
+      let i := showDim dNames i [A]
+      .coe i (A.show lvl (i :: dNames) tNames) (edimToSDim dNames r) (edimToSDim dNames r') (b.show lvl dNames tNames)
+  | .coeSusp i A r r' b =>
+      let i := showDim dNames i [A]
+      .coeSusp i (A.show lvl (i :: dNames) tNames) (edimToSDim dNames r) (edimToSDim dNames r') (b.show lvl dNames tNames)
+  | .coeTrunc i A r r' b =>
+      let i := showDim dNames i [A]
+      .coeTrunc i (A.show lvl (i :: dNames) tNames) (edimToSDim dNames r) (edimToSDim dNames r') (b.show lvl dNames tNames)
+  | .coeId i A a0 a1 r r' b =>
+      let i := showDim dNames i [A, a0, a1]
+      .coeId i (A.show lvl (i :: dNames) tNames) (a0.show lvl (i :: dNames) tNames) (a1.show lvl (i :: dNames) tNames)
+        (edimToSDim dNames r) (edimToSDim dNames r') (b.show lvl dNames tNames)
+  | .coeQuot i A x y R r r' b =>
+      let i := showDim dNames i [A, R]; let x := showVar tNames x R 1
+      let y := showVar (x :: tNames) y R 0
+      .coeQuot i (A.show lvl (i :: dNames) tNames) x y (R.show lvl (i :: dNames) (y :: x :: tNames))
+        (edimToSDim dNames r) (edimToSDim dNames r') (b.show lvl dNames tNames)
+  | .coePushout i A B C f g r r' b =>
+      let i := showDim dNames i [A, B, C, f, g]
+      .coePushout i (A.show lvl (i :: dNames) tNames) (B.show lvl (i :: dNames) tNames) (C.show lvl (i :: dNames) tNames)
+        (f.show lvl (i :: dNames) tNames) (g.show lvl (i :: dNames) tNames)
+        (edimToSDim dNames r) (edimToSDim dNames r') (b.show lvl dNames tNames)
+  | .hcom A r r' φ j u b =>
+      let j := showDim dNames j [u]
+      .hcom (A.show lvl dNames tNames) (edimToSDim dNames r) (edimToSDim dNames r')
+        (ecofToSCof dNames φ) j (u.show lvl (j :: dNames) tNames) (b.show lvl dNames tNames)
+  | .emptyRec x C u =>
+      let x := showVar tNames x C 0
+      .emptyRec x (C.show lvl dNames (x :: tNames)) (u.show lvl dNames tNames)
+  | .boolRec x C u u0 u1 =>
+      let x := showVar tNames x C 0
+      .boolRec x (C.show lvl dNames (x :: tNames)) (u.show lvl dNames tNames) (u0.show lvl dNames tNames) (u1.show lvl dNames tNames)
+  | .natRec x C z k r s u =>
+      let x := showVar tNames x C 0; let k := showVar tNames k s 1; let r := showVar (k :: tNames) r s 0
+      .natRec x (C.show lvl dNames (x :: tNames)) (z.show lvl dNames tNames) k r (s.show lvl dNames (r :: k :: tNames)) (u.show lvl dNames tNames)
+  | .sumRec x C a u0 b v u =>
+      let x := showVar tNames x C 0; let a := showVar tNames a u0 0; let b := showVar tNames b v 0
+      .sumRec x (C.show lvl dNames (x :: tNames)) a (u0.show lvl dNames (a :: tNames)) b (v.show lvl dNames (b :: tNames)) (u.show lvl dNames tNames)
+  | .listRec x C z h t' r col xs =>
+      let x := showVar tNames x C 0; let h := showVar tNames h col 2
+      let t' := showVar (h :: tNames) t' col 1; let r := showVar (t' :: h :: tNames) r col 0
+      .listRec x (C.show lvl dNames (x :: tNames)) (z.show lvl dNames tNames) h t' r
+        (col.show lvl dNames (r :: t' :: h :: tNames)) (xs.show lvl dNames tNames)
+  | .s1Rec x C b i l sc =>
+      let x := showVar tNames x C 0; let i := showDim dNames i [l]
+      .s1Rec x (C.show lvl dNames (x :: tNames)) (b.show lvl dNames tNames) i (l.show lvl (i :: dNames) tNames) (sc.show lvl dNames tNames)
+  | .suspRec x C nT sT a i m sc =>
+      let x := showVar tNames x C 0; let a := showVar tNames a m 0; let i := showDim dNames i [m]
+      .suspRec x (C.show lvl dNames (x :: tNames)) (nT.show lvl dNames tNames) (sT.show lvl dNames tNames)
+        a i (m.show lvl (i :: dNames) (a :: tNames)) (sc.show lvl dNames tNames)
+  | .truncRec x C a f sq sc =>
+      let x := showVar tNames x C 0; let a := showVar tNames a f 0
+      .truncRec x (C.show lvl dNames (x :: tNames)) a (f.show lvl dNames (a :: tNames))
+        (sq.show lvl dNames tNames) (sc.show lvl dNames tNames)
+  | .idRec y p C A a0 d e =>
+      let y := showVar tNames y C 1; let p := showVar (y :: tNames) p C 0
+      .idRec y p (C.show lvl dNames (p :: y :: tNames)) (A.show lvl dNames tNames)
+        (a0.show lvl dNames tNames) (d.show lvl dNames tNames) (e.show lvl dNames tNames)
+  | .quotRec x C a f eq tr sc =>
+      let x := showVar tNames x C 0; let a := showVar tNames a f 0
+      .quotRec x (C.show lvl dNames (x :: tNames)) a (f.show lvl dNames (a :: tNames))
+        (eq.show lvl dNames tNames) (tr.show lvl dNames tNames) (sc.show lvl dNames tNames)
+  | .pushoutRec x M a fl b fr cp i fg sc =>
+      let x := showVar tNames x M 0; let a := showVar tNames a fl 0; let b := showVar tNames b fr 0
+      let cp := showVar tNames cp fg 0; let i := showDim dNames i [fg]
+      .pushoutRec x (M.show lvl dNames (x :: tNames)) a (fl.show lvl dNames (a :: tNames))
+        b (fr.show lvl dNames (b :: tNames)) cp i (fg.show lvl (i :: dNames) (cp :: tNames)) (sc.show lvl dNames tNames)
+  | .emeta mid _ _ => .var ('?' :: '_' :: natToChars mid)
+
+/-- A term of a goal or an error message with names. What `st` has solved is filled in. -/
 def etmToCoreExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : CoreExpr :=
-  let rec go (dNames tNames : List Name) : ETm → CoreExpr
-    | .leaf l => eleafToCoreExprDisplay st l
-    | .unOp op a => eunOpToCoreExpr op (go dNames tNames a)
-    | .binOp op a b => ebinOpToCoreExpr op (go dNames tNames a) (go dNames tNames b)
-    | .lvar idx => .var (tNames.getD idx ['_', 'v'])
-    | .loop r => .loop (edimToSDim dNames r)
-    | .merid a r => .merid (go dNames tNames a) (edimToSDim dNames r)
-    | .squash x y r => .squash (go dNames tNames x) (go dNames tNames y) (edimToSDim dNames r)
-    | .pi _ x A B => .pi x (go dNames tNames A) (go dNames (x :: tNames) B)
-    | .sigma x A B => .sigma x (go dNames tNames A) (go dNames (x :: tNames) B)
-    | .pathP i A a0 a1 => .pathP i (go (i :: dNames) tNames A) (go dNames tNames a0) (go dNames tNames a1)
-    | .cPi x a b => .cPi x (go dNames tNames a) (go dNames (x :: tNames) b)
-    | .cSigma x a b => .cSigma x (go dNames tNames a) (go dNames (x :: tNames) b)
-    | .cPathP i a a0 a1 => .cPathP i (go (i :: dNames) tNames a) (go dNames tNames a0) (go dNames tNames a1)
-    | .id A a0 a1 => .id (go dNames tNames A) (go dNames tNames a0) (go dNames tNames a1)
-    | .cId a a0 a1 => .cId (go dNames tNames a) (go dNames tNames a0) (go dNames tNames a1)
-    | .idIn φ p => .idIn (ecofToSCof dNames φ) (go dNames tNames p)
-    | .quot A x y R => .quot (go dNames tNames A) x y (go dNames (y :: x :: tNames) R)
-    | .cQuot a x y r => .cQuot (go dNames tNames a) x y (go dNames (y :: x :: tNames) r)
-    | .quotEq a0 a1 rel r =>
-        .quotEq (go dNames tNames a0) (go dNames tNames a1) (go dNames tNames rel) (edimToSDim dNames r)
-    | .quotTrunc x y p q r s =>
-        .quotTrunc (go dNames tNames x) (go dNames tNames y) (go dNames tNames p) (go dNames tNames q)
-          (edimToSDim dNames r) (edimToSDim dNames s)
-    | .pushout A B C f g =>
-        .pushout (go dNames tNames A) (go dNames tNames B) (go dNames tNames C)
-          (go dNames tNames f) (go dNames tNames g)
-    | .cPushout a b c f g =>
-        .cPushout (go dNames tNames a) (go dNames tNames b) (go dNames tNames c)
-          (go dNames tNames f) (go dNames tNames g)
-    | .glueP f g c r =>
-        .glueP (go dNames tNames f) (go dNames tNames g) (go dNames tNames c) (edimToSDim dNames r)
-    | .lam x A b => .lam x (go dNames tNames A) (go dNames (x :: tNames) b)
-    | .plam i b => .plam i (go (i :: dNames) tNames b)
-    | .papp p r => .papp (go dNames tNames p) (edimToSDim dNames r)
-    | .split φ a ψ b => .split (ecofToSCof dNames φ) (go dNames tNames a) (ecofToSCof dNames ψ) (go dNames tNames b)
-    | .glue φ T e B => .glue (ecofToSCof dNames φ) (go dNames tNames T) (go dNames tNames e) (go dNames tNames B)
-    | .cGlue φ a e b => .cGlue (ecofToSCof dNames φ) (go dNames tNames a) (go dNames tNames e) (go dNames tNames b)
-    | .glueTm φ T e u B a =>
-        .glueTm (ecofToSCof dNames φ) (go dNames tNames T) (go dNames tNames e)
-          (go dNames tNames u) (go dNames tNames B) (go dNames tNames a)
-    | .unglue φ e B g => .unglue (ecofToSCof dNames φ) (go dNames tNames e) (go dNames tNames B) (go dNames tNames g)
-    | .com i A r r' φ j u b =>
-        .com i (go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
-          (ecofToSCof dNames φ) j (go (j :: dNames) tNames u) (go dNames tNames b)
-    | .fhcom A r r' φ j u b =>
-        .fhcom (go dNames tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
-          (ecofToSCof dNames φ) j (go (j :: dNames) tNames u) (go dNames tNames b)
-    | .coe i A r r' b =>
-        .coe i (go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (go dNames tNames b)
-    | .coeSusp i A r r' b =>
-        .coeSusp i (go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (go dNames tNames b)
-    | .coeTrunc i A r r' b =>
-        .coeTrunc i (go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (go dNames tNames b)
-    | .coeId i A a0 a1 r r' b =>
-        .coeId i (go (i :: dNames) tNames A) (go (i :: dNames) tNames a0) (go (i :: dNames) tNames a1)
-          (edimToSDim dNames r) (edimToSDim dNames r') (go dNames tNames b)
-    | .coeQuot i A x y R r r' b =>
-        .coeQuot i (go (i :: dNames) tNames A) x y (go (i :: dNames) (y :: x :: tNames) R)
-          (edimToSDim dNames r) (edimToSDim dNames r') (go dNames tNames b)
-    | .coePushout i A B C f g r r' b =>
-        .coePushout i (go (i :: dNames) tNames A) (go (i :: dNames) tNames B) (go (i :: dNames) tNames C)
-          (go (i :: dNames) tNames f) (go (i :: dNames) tNames g)
-          (edimToSDim dNames r) (edimToSDim dNames r') (go dNames tNames b)
-    | .hcom A r r' φ j u b =>
-        .hcom (go dNames tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
-          (ecofToSCof dNames φ) j (go (j :: dNames) tNames u) (go dNames tNames b)
-    | .emptyRec x C u => .emptyRec x (go dNames (x :: tNames) C) (go dNames tNames u)
-    | .boolRec x C u u0 u1 =>
-        .boolRec x (go dNames (x :: tNames) C) (go dNames tNames u) (go dNames tNames u0) (go dNames tNames u1)
-    | .natRec x C z k r s u =>
-        .natRec x (go dNames (x :: tNames) C) (go dNames tNames z) k r (go dNames (r :: k :: tNames) s) (go dNames tNames u)
-    | .sumRec x C a u0 b v u =>
-        .sumRec x (go dNames (x :: tNames) C) a (go dNames (a :: tNames) u0) b (go dNames (b :: tNames) v) (go dNames tNames u)
-    | .listRec x C z h t' r col xs =>
-        .listRec x (go dNames (x :: tNames) C) (go dNames tNames z) h t' r
-          (go dNames (r :: t' :: h :: tNames) col) (go dNames tNames xs)
-    | .s1Rec x C b i l sc =>
-        .s1Rec x (go dNames (x :: tNames) C) (go dNames tNames b) i (go (i :: dNames) tNames l) (go dNames tNames sc)
-    | .suspRec x C nT sT a i m sc =>
-        .suspRec x (go dNames (x :: tNames) C) (go dNames tNames nT) (go dNames tNames sT)
-          a i (go (i :: dNames) (a :: tNames) m) (go dNames tNames sc)
-    | .truncRec x C a f sq sc =>
-        .truncRec x (go dNames (x :: tNames) C) a (go dNames (a :: tNames) f)
-          (go dNames tNames sq) (go dNames tNames sc)
-    | .idRec y p C A a0 d e =>
-        .idRec y p (go dNames (p :: y :: tNames) C) (go dNames tNames A)
-          (go dNames tNames a0) (go dNames tNames d) (go dNames tNames e)
-    | .quotRec x C a f eq tr sc =>
-        .quotRec x (go dNames (x :: tNames) C) a (go dNames (a :: tNames) f)
-          (go dNames tNames eq) (go dNames tNames tr) (go dNames tNames sc)
-    | .pushoutRec x M a fl b fr cp i fg sc =>
-        .pushoutRec x (go dNames (x :: tNames) M) a (go dNames (a :: tNames) fl)
-          b (go dNames (b :: tNames) fr) cp i (go (i :: dNames) (cp :: tNames) fg) (go dNames tNames sc)
-    | .emeta id _ _ => .var ('?' :: '_' :: natToChars id)
-  go dNames tNames ((zonk 16 st t).getD t)
+  ((zonk 16 st t).getD t).show (fun l => ((zonkLvl 16 st l).getD l).toSLvlDisplay) dNames tNames
 
 /-- Display-ready goal record returned by `inspectSurfaceCharGoals` (`feijoa check --goals`). -/
 structure DisplayGoal where
@@ -743,13 +819,9 @@ def globalInfosOfHint (m : SurfaceModule) (sm : CoreModule) (globals : List Glob
     | acc, vd :: vds, sd :: sds =>
         if nameEq vd.name sd.name && decide (vd.kind = sd.kind) &&
            decide (vd.levelParams = sd.levelParams) then do
-          let tyRaw ← coreExprToETm [] [] sd.ty
           let modes := declModes vd
-          let ty := applyBinderModes modes tyRaw
-          let body? ←
-            match sd.kind, sd.body with
-            | .defDecl, some b => (coreExprToETm [] [] b).map some
-            | _, _ => some none
+          let ty := applyBinderModes modes sd.ty
+          let body? := match sd.kind with | .defDecl => sd.body | _ => none
           let impSpecs := m.effectiveImportSpecs
           let gi : GlobalInfo :=
             { mod := m.name, name := sd.name, levelParams := sd.levelParams,
@@ -763,5 +835,139 @@ def globalInfosOfHint (m : SurfaceModule) (sm : CoreModule) (globals : List Glob
     go globals m.decls sm.decls
   else none
 
+/-! ## 7. Core from the Elaborator's Terms -/
+
+/-- The first level metavariable in `l`. -/
+def ELvl.firstMeta? : ELvl → Option Nat
+  | .zero | .lparam _ => none
+  | .lmeta id => some id
+  | .succ l => l.firstMeta?
+  | .lmax a b => a.firstMeta?.orElse fun _ => b.firstMeta?
+
+/-- A level of core: normalized, without a metavariable. -/
+def ELvl.toCore (mod : ModName) (decl : Name) (sp : Span) (l : ELvl) : Except SurfaceElabErr ELvl :=
+  match l.norm.firstMeta? with
+  | some id => .error (.unsolvedLvlMeta mod decl sp id)
+  | none => .ok l.norm
+
+def ELeaf.toCore (mod : ModName) (decl : Name) (sp : Span) : ELeaf → Except SurfaceElabErr ELeaf
+  | .u l => return .u (← l.toCore mod decl sp)
+  | .cEmpty l => return .cEmpty (← l.toCore mod decl sp)
+  | .cUnit l => return .cUnit (← l.toCore mod decl sp)
+  | .cBool l => return .cBool (← l.toCore mod decl sp)
+  | .cNat l => return .cNat (← l.toCore mod decl sp)
+  | .cS1 l => return .cS1 (← l.toCore mod decl sp)
+  | .cU l j => return .cU (← l.toCore mod decl sp) (← j.toCore mod decl sp)
+  | .gvar m? nm ls => return .gvar m? nm (← ls.mapM (·.toCore mod decl sp))
+  | l => .ok l
+
+/-- Core from a zonked term. Core is the same tree without metavariables, so a metavariable that is left
+    is the error `metaFaceEscape`, `metaScopeEscape`, `unsolvedMeta` or `unsolvedLvlMeta`. Core has no
+    binder modes: each `Pi` is `.explicit`. -/
+def ETm.toCore (mod : ModName) (decl : Name) (sp : Span) (st : ElabState) : ETm → Except SurfaceElabErr ETm
+  | .leaf l => return .leaf (← l.toCore mod decl sp)
+  | .unOp op a => return .unOp op (← a.toCore mod decl sp st)
+  | .binOp op a b => return .binOp op (← a.toCore mod decl sp st) (← b.toCore mod decl sp st)
+  | .lvar idx => .ok (.lvar idx)
+  | .loop r => .ok (.loop r)
+  | .merid a r => return .merid (← a.toCore mod decl sp st) r
+  | .squash x y r => return .squash (← x.toCore mod decl sp st) (← y.toCore mod decl sp st) r
+  | .pi _ x A B => return .pi .explicit x (← A.toCore mod decl sp st) (← B.toCore mod decl sp st)
+  | .sigma x A B => return .sigma x (← A.toCore mod decl sp st) (← B.toCore mod decl sp st)
+  | .pathP i A a0 a1 => do
+      return .pathP i (← A.toCore mod decl sp st) (← a0.toCore mod decl sp st) (← a1.toCore mod decl sp st)
+  | .cPi x a b => return .cPi x (← a.toCore mod decl sp st) (← b.toCore mod decl sp st)
+  | .cSigma x a b => return .cSigma x (← a.toCore mod decl sp st) (← b.toCore mod decl sp st)
+  | .cPathP i a a0 a1 => do
+      return .cPathP i (← a.toCore mod decl sp st) (← a0.toCore mod decl sp st) (← a1.toCore mod decl sp st)
+  | .id A a0 a1 => do
+      return .id (← A.toCore mod decl sp st) (← a0.toCore mod decl sp st) (← a1.toCore mod decl sp st)
+  | .cId a a0 a1 => do
+      return .cId (← a.toCore mod decl sp st) (← a0.toCore mod decl sp st) (← a1.toCore mod decl sp st)
+  | .idIn φ p => return .idIn φ (← p.toCore mod decl sp st)
+  | .quot A x y R => return .quot (← A.toCore mod decl sp st) x y (← R.toCore mod decl sp st)
+  | .cQuot a x y r => return .cQuot (← a.toCore mod decl sp st) x y (← r.toCore mod decl sp st)
+  | .quotEq a0 a1 rel r => do
+      return .quotEq (← a0.toCore mod decl sp st) (← a1.toCore mod decl sp st) (← rel.toCore mod decl sp st) r
+  | .quotTrunc x y p q r s => do
+      return .quotTrunc (← x.toCore mod decl sp st) (← y.toCore mod decl sp st) (← p.toCore mod decl sp st)
+        (← q.toCore mod decl sp st) r s
+  | .pushout A B C f g => do
+      return .pushout (← A.toCore mod decl sp st) (← B.toCore mod decl sp st) (← C.toCore mod decl sp st)
+        (← f.toCore mod decl sp st) (← g.toCore mod decl sp st)
+  | .cPushout a b c f g => do
+      return .cPushout (← a.toCore mod decl sp st) (← b.toCore mod decl sp st) (← c.toCore mod decl sp st)
+        (← f.toCore mod decl sp st) (← g.toCore mod decl sp st)
+  | .glueP f g c r => do
+      return .glueP (← f.toCore mod decl sp st) (← g.toCore mod decl sp st) (← c.toCore mod decl sp st) r
+  | .lam x A b => return .lam x (← A.toCore mod decl sp st) (← b.toCore mod decl sp st)
+  | .plam i b => return .plam i (← b.toCore mod decl sp st)
+  | .papp p r => return .papp (← p.toCore mod decl sp st) r
+  | .split φ a ψ b => return .split φ (← a.toCore mod decl sp st) ψ (← b.toCore mod decl sp st)
+  | .glue φ T e B => do
+      return .glue φ (← T.toCore mod decl sp st) (← e.toCore mod decl sp st) (← B.toCore mod decl sp st)
+  | .cGlue φ a e b => do
+      return .cGlue φ (← a.toCore mod decl sp st) (← e.toCore mod decl sp st) (← b.toCore mod decl sp st)
+  | .glueTm φ T e u B a => do
+      return .glueTm φ (← T.toCore mod decl sp st) (← e.toCore mod decl sp st) (← u.toCore mod decl sp st)
+        (← B.toCore mod decl sp st) (← a.toCore mod decl sp st)
+  | .unglue φ e B g => do
+      return .unglue φ (← e.toCore mod decl sp st) (← B.toCore mod decl sp st) (← g.toCore mod decl sp st)
+  | .com i A r r' φ j u b => do
+      return .com i (← A.toCore mod decl sp st) r r' φ j (← u.toCore mod decl sp st)
+        (← b.toCore mod decl sp st)
+  | .fhcom A r r' φ j u b => do
+      return .fhcom (← A.toCore mod decl sp st) r r' φ j (← u.toCore mod decl sp st)
+        (← b.toCore mod decl sp st)
+  | .coe i A r r' b => return .coe i (← A.toCore mod decl sp st) r r' (← b.toCore mod decl sp st)
+  | .coeSusp i A r r' b => return .coeSusp i (← A.toCore mod decl sp st) r r' (← b.toCore mod decl sp st)
+  | .coeTrunc i A r r' b => return .coeTrunc i (← A.toCore mod decl sp st) r r' (← b.toCore mod decl sp st)
+  | .coeId i A a0 a1 r r' b => do
+      return .coeId i (← A.toCore mod decl sp st) (← a0.toCore mod decl sp st) (← a1.toCore mod decl sp st) r
+        r' (← b.toCore mod decl sp st)
+  | .coeQuot i A x y R r r' b => do
+      return .coeQuot i (← A.toCore mod decl sp st) x y (← R.toCore mod decl sp st) r r'
+        (← b.toCore mod decl sp st)
+  | .coePushout i A B C f g r r' b => do
+      return .coePushout i (← A.toCore mod decl sp st) (← B.toCore mod decl sp st) (← C.toCore mod decl sp st)
+        (← f.toCore mod decl sp st) (← g.toCore mod decl sp st) r r' (← b.toCore mod decl sp st)
+  | .hcom A r r' φ j u b => do
+      return .hcom (← A.toCore mod decl sp st) r r' φ j (← u.toCore mod decl sp st)
+        (← b.toCore mod decl sp st)
+  | .emptyRec x C u => return .emptyRec x (← C.toCore mod decl sp st) (← u.toCore mod decl sp st)
+  | .boolRec x C u u0 u1 => do
+      return .boolRec x (← C.toCore mod decl sp st) (← u.toCore mod decl sp st) (← u0.toCore mod decl sp st)
+        (← u1.toCore mod decl sp st)
+  | .natRec x C z k r s u => do
+      return .natRec x (← C.toCore mod decl sp st) (← z.toCore mod decl sp st) k r (← s.toCore mod decl sp st)
+        (← u.toCore mod decl sp st)
+  | .sumRec x C a u0 b v u => do
+      return .sumRec x (← C.toCore mod decl sp st) a (← u0.toCore mod decl sp st) b
+        (← v.toCore mod decl sp st) (← u.toCore mod decl sp st)
+  | .listRec x C z h t' r col xs => do
+      return .listRec x (← C.toCore mod decl sp st) (← z.toCore mod decl sp st) h t' r
+        (← col.toCore mod decl sp st) (← xs.toCore mod decl sp st)
+  | .s1Rec x C b i l sc => do
+      return .s1Rec x (← C.toCore mod decl sp st) (← b.toCore mod decl sp st) i (← l.toCore mod decl sp st)
+        (← sc.toCore mod decl sp st)
+  | .suspRec x C nT sT a i m sc => do
+      return .suspRec x (← C.toCore mod decl sp st) (← nT.toCore mod decl sp st) (← sT.toCore mod decl sp st)
+        a i (← m.toCore mod decl sp st) (← sc.toCore mod decl sp st)
+  | .truncRec x C a f sq sc => do
+      return .truncRec x (← C.toCore mod decl sp st) a (← f.toCore mod decl sp st)
+        (← sq.toCore mod decl sp st) (← sc.toCore mod decl sp st)
+  | .idRec y p C A a0 d e => do
+      return .idRec y p (← C.toCore mod decl sp st) (← A.toCore mod decl sp st) (← a0.toCore mod decl sp st)
+        (← d.toCore mod decl sp st) (← e.toCore mod decl sp st)
+  | .quotRec x C a f eq tr sc => do
+      return .quotRec x (← C.toCore mod decl sp st) a (← f.toCore mod decl sp st) (← eq.toCore mod decl sp st)
+        (← tr.toCore mod decl sp st) (← sc.toCore mod decl sp st)
+  | .pushoutRec x M a fl b fr cp i fg sc => do
+      return .pushoutRec x (← M.toCore mod decl sp st) a (← fl.toCore mod decl sp st) b
+        (← fr.toCore mod decl sp st) cp i (← fg.toCore mod decl sp st) (← sc.toCore mod decl sp st)
+  | .emeta mid _ _ =>
+      if st.sawFaceBlock then .error (.metaFaceEscape mod decl sp mid)
+      else if st.sawScopeEscape then .error (.metaScopeEscape mod decl sp mid)
+      else .error (.unsolvedMeta mod decl sp mid)
 
 end Feijoa.Frontend.Surface

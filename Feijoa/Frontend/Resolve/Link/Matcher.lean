@@ -1,5 +1,5 @@
 import Feijoa.Frontend.Surface.Parser
-import Feijoa.Frontend.Surface.Validate.Sound
+import Feijoa.Frontend.Surface.Validate.Decls
 
 /-!
 # Joining separately checked modules: the matcher

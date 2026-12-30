@@ -4,11 +4,12 @@ import Feijoa.Frontend.Surface.Binding.Congr
 /-!
 # Surface Binding-Structure Preservation Theorem (Issue #16)
 
-Proves that whenever the verified surface validator accepts `(surfaceMods, coreMods)`
-(`checkSurfaceModsMatches surfaceMods coreMods = true`), every variable, dimension,
-recursive self-call, and zeta-`let` reference in the elaborated core AST
+Unused since core has numbers, and removed by step 3 of ADR-31.
+
+Proves that whenever `SurfaceMatches` relates a text and core with names, every variable, dimension,
+recursive self-call, and zeta-`let` reference in the core
 resolves—via `Feijoa.Frontend.lookupLocal`—to the exact binding site
-corresponding to the surface source (`SurfaceModsBindingPreserved`).
+corresponding to the surface source (`BindingPreserved`).
 
 All proofs in this module and its submodules (`Binding/Defs.lean`,
 `Binding/Congr.lean`) stay within `[propext]`—no `Quot.sound`, no
@@ -2740,61 +2741,5 @@ private theorem surfaceParamsBodyMatch_preserves_binding_aux
                 · exact absurd rfl hne
                 · rcases hPrev q (memName_iff.mpr hqprev) hqw with ⟨pid, hpid, hres⟩
                   exact ⟨pid, by simp [lookupParamId, hqp, hpid], by rw [resolveSurfaceVar_cons_binder_ne hne]; exact hres⟩
-
-/-- Declaration-level binding preservation from `SurfaceDeclMatches`. -/
-theorem surfaceDeclMatches_preserves_binding {env curMod impMods d2 d1}
-    (h : SurfaceDeclMatches env curMod impMods d2 d1) :
-    SurfaceDeclBindingPreserved d2 d1 := by
-  dsimp only [SurfaceDeclMatches] at h
-  rcases h with ⟨_, _, _, _, hTy, hBody⟩
-  refine ⟨surfaceParamsTyMatch_preserves_binding_aux rfl nameOk_empty rfl hTy, ?_⟩
-  cases hk : d2.kind with
-  | defDecl =>
-      rw [hk] at hBody
-      rcases hBody with ⟨b2, b1, hb2, hb1, _, hPB⟩
-      refine ⟨b2, b1, hb2, hb1, surfaceParamsBodyMatch_preserves_binding_aux
-        (outerRhs := []) (prevParams := []) rfl nameOk_empty rfl ?_ hPB⟩
-      cases hOk : (distinctNames (d2.params.map (·.name)) && !memName d2.name (d2.params.map (·.name))) with
-      | false => simp
-      | true =>
-          simp only [↓reduceIte]
-          simp only [Bool.and_eq_true, Bool.not_eq_true'] at hOk
-          refine ⟨trivial, trivial, trivial, trivial, rfl, hOk.2, hOk.1, fun q hq => by simp [memName_nil] at hq,
-            fun q hq => hq.elim (fun h1 => by simp [memName_nil] at h1) id,
-            fun q hq => Or.inr hq,
-            fun q hq _ => by simp [memName_nil] at hq, fun q hq => memName_filter_map hq⟩
-  | axiomDecl | opaqueDecl | theoremDecl => trivial
-
-/-- Declaration-list binding preservation from `SurfaceDeclsMatch`. -/
-theorem surfaceDeclsMatch_preserves_binding {curMod impMods env ds2 ds1 env'}
-    (h : SurfaceDeclsMatch curMod impMods env ds2 ds1 env') :
-    SurfaceDeclsBindingPreserved ds2 ds1 := by
-  induction h with
-  | nil => exact .nil
-  | cons hd _ ih => exact .cons (surfaceDeclMatches_preserves_binding hd) ih
-
-/-- Module-level binding preservation from `SurfaceModMatches`. -/
-theorem surfaceModMatches_preserves_binding {env m2 m1 env'}
-    (h : SurfaceModMatches env m2 m1 env') :
-    SurfaceModBindingPreserved m2 m1 :=
-  surfaceDeclsMatch_preserves_binding h.2.2
-
-/-- Multi-module binding preservation from `SurfaceModsMatch`. -/
-theorem surfaceModsMatch_preserves_binding {env env' ms2 ms1}
-    (h : SurfaceModsMatch env ms2 ms1 env') :
-    SurfaceModsBindingPreserved ms2 ms1 := by
-  induction h with
-  | nil => exact .nil
-  | cons hm _ ih => exact .cons (surfaceModMatches_preserves_binding hm) ih
-
-/-- End-to-end executable-validator binding preservation (Issue #16):
-    whenever `checkSurfaceModsMatches` accepts a list of surface modules against canonical core modules,
-    every declaration type and transparent `def` body preserves all author bindings across
-    variables, shared/core-only binders, zeta-`let` expansions, and structural recursion,
-    resolved directly through `Feijoa.Frontend.lookupLocal`. -/
-theorem checkSurfaceModsMatches_preserves_binding {fuel env env' ms2 ms1}
-    (h : checkSurfaceModsMatches fuel env ms2 ms1 = .ok env') :
-    SurfaceModsBindingPreserved ms2 ms1 :=
-  surfaceModsMatch_preserves_binding (checkSurfaceModsMatches_sound h)
 
 end Feijoa.Frontend.Surface

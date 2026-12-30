@@ -1,5 +1,5 @@
 import Feijoa.Frontend.Resolve.Check.Defs
-import Feijoa.Frontend.Surface.Validate.Defs
+import Feijoa.Frontend.Surface.Validate.Decls
 import Feijoa.Frontend.Surface.Parser
 import Feijoa.Frontend.Surface.Elab
 
