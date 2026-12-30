@@ -1,0 +1,130 @@
+-- Origin: written for Feijoa. The test for equal keys that a finite map needs, with its two laws.
+--
+-- `eqb j k` is a Boolean, so a program can branch on it, and the laws say that it is `true` exactly
+-- when `j = k`. A map takes the test as an argument, so its operations cannot disagree about it.
+
+module Programs.KeyEq
+
+import Foundations.Prelude
+import Foundations.Logic
+import Programs.BoolTest
+
+structure KeyEq (K : U 0) : U 0 where
+  eqb : K -> K -> Bool;
+  eqb_refl : Pi (k : K) -> eqb k k = true;
+  eqb_path : Pi (j k : K) -> eqb j k = true -> j = k
+end
+
+-- 1. Facts about every test
+
+-- A test that says `false` is right too.
+theorem eqb_false {K : U 0} (E : KeyEq K) {j k : K} (e : E.eqb j k = false) (p : j = k) : Empty :=
+  true_ne_false (trans (sym (E.eqb_refl k)) (trans (<i> E.eqb ((sym p) @ i) k) e))
+
+theorem eqb_same {K : U 0} (E : KeyEq K) {j k : K} (p : j = k) : E.eqb j k = true :=
+  trans (<i> E.eqb (p @ i) k) (E.eqb_refl k)
+
+theorem eqb_sym_false {K : U 0} (E : KeyEq K) {j k : K} (e : E.eqb j k = false) : E.eqb k j = false :=
+  false_of_not (fun h => eqb_false E e (sym (E.eqb_path k j h)))
+
+-- With a test, equality of keys is decidable.
+def key_decide {K : U 0} (E : KeyEq K) : DecidablePaths.{0} K := fun j k =>
+  (match E.eqb j k return (b. E.eqb j k = b -> Decidable.{0} (Path K j k)) with
+   | true => fun e => inl (E.eqb_path j k e)
+   | false => fun e => inr (fun p => eqb_false E e p)
+   end) (<i> E.eqb j k)
+
+-- 2. Tests for common keys
+
+def nat_eqb (m : Nat) : Nat -> Bool :=
+  match m with
+  | zero => fun n => match n with | zero => true | succ _ => false end
+  | succ m0 => fun n => match n with | zero => false | succ n0 => nat_eqb m0 n0 end
+  end
+
+theorem nat_eqb_refl (n : Nat) : nat_eqb n n = true :=
+  match n with | zero => <i> true | succ n0 => nat_eqb_refl n0 end
+
+theorem nat_eqb_path (m : Nat) : Pi (n : Nat) -> nat_eqb m n = true -> m = n :=
+  match m with
+  | zero => fun n =>
+      match n return (n0. nat_eqb zero n0 = true -> zero = n0) with
+      | zero => fun _ => <i> zero
+      | succ _ => fun e => emptyRec _ (false_ne_true e)
+      end
+  | succ m0 => fun n =>
+      match n return (n0. nat_eqb (succ m0) n0 = true -> succ m0 = n0) with
+      | zero => fun e => emptyRec _ (false_ne_true e)
+      | succ n0 => fun e => <i> succ ((nat_eqb_path m0 n0 e) @ i)
+      end
+  end
+
+def nat_keys : KeyEq Nat := KeyEq_mk nat_eqb nat_eqb_refl nat_eqb_path
+
+def bool_eqb (a b : Bool) : Bool := match a with | true => b | false => notBool b end
+
+theorem bool_eqb_refl (a : Bool) : bool_eqb a a = true :=
+  match a with | true => <i> true | false => <i> true end
+
+theorem bool_eqb_path (a b : Bool) : bool_eqb a b = true -> a = b :=
+  match a return (a0. bool_eqb a0 b = true -> a0 = b) with
+  | true => fun e => sym e
+  | false => fun e => trans (<i> notBool ((sym e) @ i)) (notInvol b)
+  end
+
+def bool_keys : KeyEq Bool := KeyEq_mk bool_eqb bool_eqb_refl bool_eqb_path
+
+section Pairs
+variable {K L : U 0} (E : KeyEq K) (F : KeyEq L)
+include E F
+
+def pair_eqb (x y : K * L) : Bool := andb (E.eqb (fst x) (fst y)) (F.eqb (snd x) (snd y))
+
+theorem pair_eqb_refl (x : K * L) : pair_eqb E F x x = true :=
+  andb_intro (E.eqb (fst x) (fst x)) (F.eqb (snd x) (snd x)) (E.eqb_refl (fst x)) (F.eqb_refl (snd x))
+
+theorem pair_eqb_path (x y : K * L) (e : pair_eqb E F x y = true) : x = y :=
+  <i> ((E.eqb_path (fst x) (fst y) (andb_left (E.eqb (fst x) (fst y)) (F.eqb (snd x) (snd y)) e)) @ i,
+       (F.eqb_path (snd x) (snd y) (andb_right (E.eqb (fst x) (fst y)) (F.eqb (snd x) (snd y)) e)) @ i)
+
+def pair_keys : KeyEq (K * L) := KeyEq_mk (pair_eqb E F) (pair_eqb_refl E F) (pair_eqb_path E F)
+end Pairs
+
+section Lists
+variable {K : U 0} (E : KeyEq K)
+include E
+
+def list_eqb (l : List K) : List K -> Bool :=
+  match l with
+  | nil => fun m => match m with | nil => true | cons _ _ => false end
+  | cons x s => fun m =>
+      match m with
+      | nil => false
+      | cons y t => match E.eqb x y with | true => list_eqb E s t | false => false end
+      end
+  end
+
+theorem list_eqb_refl (l : List K) : list_eqb E l l = true :=
+  match l with
+  | nil => <i> true
+  | cons x s => andb_intro (E.eqb x x) (list_eqb E s s) (E.eqb_refl x) (list_eqb_refl E s)
+  end
+
+theorem list_eqb_path (l : List K) : Pi (m : List K) -> list_eqb E l m = true -> l = m :=
+  match l with
+  | nil => fun m =>
+      match m return (m0. list_eqb E nil m0 = true -> nil = m0) with
+      | nil => fun _ => <i> nil
+      | cons _ _ => fun e => emptyRec _ (false_ne_true e)
+      end
+  | cons x s => fun m =>
+      match m return (m0. list_eqb E (cons x s) m0 = true -> cons x s = m0) with
+      | nil => fun e => emptyRec _ (false_ne_true e)
+      | cons y t => fun e =>
+          <i> cons ((E.eqb_path x y (andb_left (E.eqb x y) (list_eqb E s t) e)) @ i)
+                ((list_eqb_path E s t (andb_right (E.eqb x y) (list_eqb E s t) e)) @ i)
+      end
+  end
+
+def list_keys : KeyEq (List K) := KeyEq_mk (list_eqb E) (list_eqb_refl E) (list_eqb_path E)
+end Lists
