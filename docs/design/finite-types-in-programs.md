@@ -225,5 +225,5 @@ After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same 
 - **The length of the proofs.** If step 3 needs much more than an existing run-time type did, defining the library's `Fin` as a pair becomes the better choice, since it needs only step 2.
 - **Other families computed by recursion,** such as vectors as nested pairs. They stay refused. If authors ask for them, the untyped value is the first candidate.
 - **Entries whose own type is `Fin n` with `n` an input.** The program would have to check that the number it is given is below `n`.
-- **A general rule for proofs.** Danblick's [notes on extraction](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/extraction/README.md) ask how to prove it sound to leave out any type with at most one element. The proofs that step 2 leaves out are a small case of that.
+- **A general rule for proofs.** We have no proof that it is sound to leave out any type with at most one element. The proofs that step 2 leaves out are a small case of that.
 - **Whether the passes slow any program down.** We compared results for the changed programs, and not their times.
