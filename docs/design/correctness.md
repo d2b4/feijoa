@@ -103,8 +103,8 @@ Soundness proofs catch bugs inside verified code, while negative tests catch bug
 
 | Category | Mandatory negative tests | Fragment & Status |
 | --- | --- | --- |
-| Scope & syntax | Out-of-scope term/dim variables, shadowed dimension binders, trailing tokens, import cycles, missing imports, ambiguous unqualified imports | `F0` / `F1` (**active**) |
-| Path boundaries | Left mismatch (`i = 0`), right mismatch (`i = 1`), extensional-only Boolean agreement (`if b then true else false` ≠ `b` judgmentally) | `F0` / `F1` (**active**) |
+| Scope & syntax | Out-of-scope term/dim variables, shadowed dimension binders, trailing tokens, import cycles, missing imports, ambiguous unqualified imports | `F1` (**active**) |
+| Path boundaries | Left mismatch (`i = 0`), right mismatch (`i = 1`), extensional-only Boolean agreement (`if b then true else false` ≠ `b` judgmentally) | `F1` (**active**) |
 | Statement faithfulness | File where the **last declaration** is ill-typed (`BadLast.fj`); tampered statement/type mismatch | `F1` (**active**) |
 | Fuel & import budgets | Deeply normalizing term or `com` cap check with small `--fuel` returns `.outOfFuel` (CLI exit `3`); exceeding `--max-imports` returns `IMPORT_LIMIT_EXCEEDED` (exit `3`, never `MISSING_MODULE`), while genuinely missing imports return `MISSING_MODULE` (exit `1`) | `F1` / `F2` (**active**) |
 | Cofibrations & Kan | Invalid cover `i = 0 ∨ i = 1` rejected in unrestricted `i`; uncovered `split`; non-agreeing system overlap (`BAD_OVERLAP`); diagonal cover/overlap mismatch; mismatched `com` cap (`BAD_CAP`); `abort` under satisfiable face; non-discrete `fhcom`; unannotated `fst (pair zero zero)` (`CANNOT_INFER`, also proved formally in `Complete.lean`) vs. annotated `fst ((zero, zero) : Sigma (x : Nat) * Nat)` | `F2` / `F4` (**active**) |

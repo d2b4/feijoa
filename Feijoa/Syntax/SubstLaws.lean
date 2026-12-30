@@ -1971,22 +1971,6 @@ theorem Ty.hasFhcom_of_isDiscreteHead {d n : Nat} : {A : Ty d n} → A.isDiscret
   | .unit, h | .pi _ _, h | .sigma _ _, h | .pathP _ _ _, h | .u _, h | .el _, h
   | .glue _ _ _ _, h | .susp _, h | .trunc _, h | .id _ _ _, h | .quot _ _, h | .pushout _ _ _ _ _, h => nomatch h
 
-@[simp] theorem Ty.isF2Skeleton_dsubst {k d n : Nat} (σ : DSub k d) :
-    (A : Ty d n) → (A.dsubst σ).isF2Skeleton = A.isF2Skeleton
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ => rfl
-  | .sum A B | .pi A B | .sigma A B => by
-      simp only [Ty.dsubst, Ty.isF2Skeleton, A.isF2Skeleton_dsubst, B.isF2Skeleton_dsubst]
-  | .list A => by simp only [Ty.dsubst, Ty.isF2Skeleton, A.isF2Skeleton_dsubst]
-  | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
-
-@[simp] theorem Ty.isF2Skeleton_tren {d m n : Nat} (ρ : TRen m n) :
-    (A : Ty d n) → (A.tren ρ).isF2Skeleton = A.isF2Skeleton
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ => rfl
-  | .sum A B | .pi A B | .sigma A B => by
-      simp only [Ty.tren, Ty.isF2Skeleton, A.isF2Skeleton_tren, B.isF2Skeleton_tren]
-  | .list A => by simp only [Ty.tren, Ty.isF2Skeleton, A.isF2Skeleton_tren]
-  | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
-
 @[simp] theorem Ty.isF2Skeleton_tsubst {d m n : Nat} (γ : TSub d m n) :
     (A : Ty d n) → (A.tsubst γ).isF2Skeleton = A.isF2Skeleton
   | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ => rfl

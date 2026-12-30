@@ -414,46 +414,6 @@ theorem sLvlEq_true_iff : ∀ {a b : SLvl}, sLvlEq a b = true ↔ a = b
             rw [ht] at h1; cases h1
           simp only [Bool.false_eq_true, SLvl.lmax.injEq, ha, false_and]
 
-theorem sLvlListLenEq_true_iff : ∀ {ls : List SLvl} {k : Nat},
-    sLvlListLenEq ls k = true ↔ ls.length = k
-  | [], 0 => ⟨fun _ => rfl, fun _ => rfl⟩
-  | [], _ + 1 => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
-  | _ :: _, 0 => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
-  | _ :: rest, k + 1 =>
-      ⟨fun h => congrArg (· + 1) ((sLvlListLenEq_true_iff (ls := rest) (k := k)).mp h),
-       fun h => (sLvlListLenEq_true_iff (ls := rest) (k := k)).mpr (Nat.add_right_cancel h)⟩
-
-theorem sLvlVarsEq_true_iff : ∀ {ls : List SLvl} {ps : List Name},
-    sLvlVarsEq ls ps = true ↔ ls = ps.map SLvl.var
-  | [], [] => ⟨fun _ => rfl, fun _ => rfl⟩
-  | [], _ :: _ => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
-  | _ :: _, [] => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
-  | .nat _ :: _, _ :: _ | .succ _ :: _, _ :: _ | .lmax _ _ :: _, _ :: _ =>
-      ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
-  | .var x :: ls, p :: ps => by
-      change (match nameEq x p with | true => sLvlVarsEq ls ps | false => false) = true ↔
-        SLvl.var x :: ls = SLvl.var p :: ps.map SLvl.var
-      cases h1 : nameEq x p with
-      | true =>
-          have hx := nameEq_true_iff.mp h1
-          subst hx
-          simp only [List.cons.injEq, true_and]
-          exact sLvlVarsEq_true_iff
-      | false =>
-          have hx : SLvl.var x ≠ SLvl.var p := fun hEq => by
-            injection hEq with hEq
-            subst hEq
-            have ht : nameEq x x = true := nameEq_true_iff.mpr rfl
-            rw [ht] at h1; cases h1
-          simp only [Bool.false_eq_true, List.cons.injEq, hx, false_and]
-
-theorem recLvlsMatch_true_iff {selfLvlParams : List Name} {surfaceLvls? : Option (List SLvl)} :
-    recLvlsMatch selfLvlParams surfaceLvls? = true ↔
-      (match surfaceLvls? with | none => True | some ls => ls = selfLvlParams.map SLvl.var) := by
-  cases surfaceLvls? with
-  | none => exact ⟨fun _ => trivial, fun _ => rfl⟩
-  | some ls => exact sLvlVarsEq_true_iff
-
 /-- Exact 1-to-1 structural self-call argument check: `surfaceArgs` must match `params` in length,
     passing `.var recVar none` at `scrutName` and `.var p none` unchanged at every other
     parameter slot (shared by `Validate` and `Elab`, `#148`, `#124`). -/

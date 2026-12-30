@@ -54,7 +54,7 @@ Read only the documents relevant to your task:
 - **Quality goals, and whether each is proved, gated or only measured:** [`docs/design/quality-goals.md`](docs/design/quality-goals.md)
 - **Works cited in the docs, and how to add one:** [`docs/bibliography.md`](docs/bibliography.md)
 - **Feijoa's names for things, the literature's names, and how to choose one:** [`docs/terminology.md`](docs/terminology.md)
-- **Initial `F0` prototype record:** [`docs/prototype.md`](docs/prototype.md)
+- **Record of the first prototype, `F0` (history):** [`docs/prototype.md`](docs/prototype.md)
 - **Concluded phases (history, not current scope):** [`docs/plan-history.md`](docs/plan-history.md)
 
 ## Current engineering preferences (with rationale)

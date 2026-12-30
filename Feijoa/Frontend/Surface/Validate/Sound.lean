@@ -28,39 +28,6 @@ open Feijoa.Frontend
 
 theorem collectSApp_eq (e : CoreExpr) : collectSApp e = collectSAppAux e [] := rfl
 
-theorem lvlsMatch_true_iff {isLocal : Bool} {arity : Nat}
-    {surfaceLvls? : Option (List SLvl)} {coreLvls : List SLvl} :
-    lvlsMatch isLocal arity surfaceLvls? coreLvls = true ↔
-      (if isLocal then surfaceLvls? = none ∧ coreLvls = []
-       else match surfaceLvls? with
-         | some ls =>
-             (∀ ρ : Name → Nat, ls.map (sLvlEval ρ) = coreLvls.map (sLvlEval ρ)) ∧
-               coreLvls.length = arity
-         | none => coreLvls.length = arity) := by
-  cases isLocal with
-  | true =>
-      cases surfaceLvls? <;> cases coreLvls <;> simp [lvlsMatch]
-  | false =>
-      cases surfaceLvls? with
-      | none => exact sLvlListLenEq_true_iff
-      | some ls =>
-          have h1 : lvlsMatch false arity (some ls) coreLvls =
-              (match sLvlListEqv ls coreLvls with
-               | true => sLvlListLenEq coreLvls arity
-               | false => false) := rfl
-          rw [h1]
-          cases hEq : sLvlListEqv ls coreLvls with
-          | true =>
-              have hls := sLvlListEqv_iff.mp hEq
-              dsimp only [Bool.false_eq_true, ↓reduceIte]
-              exact ⟨fun hLen => ⟨hls, sLvlListLenEq_true_iff.mp hLen⟩,
-                     fun ⟨_, hLen⟩ => sLvlListLenEq_true_iff.mpr hLen⟩
-          | false =>
-              dsimp only [Bool.false_eq_true, ↓reduceIte]
-              refine ⟨(fun h => nomatch h), fun ⟨hls, _⟩ => ?_⟩
-              rw [sLvlListEqv_iff.mpr hls] at hEq
-              cases hEq
-
 theorem lvlsMatchLazy_eq (isLocal : Bool) (arity : Unit → Nat)
     (surfaceLvls? : Option (List SLvl)) (coreLvls : List SLvl) :
     lvlsMatchLazy isLocal arity surfaceLvls? coreLvls = lvlsMatch isLocal (arity ()) surfaceLvls? coreLvls := by

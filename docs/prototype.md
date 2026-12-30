@@ -1,5 +1,7 @@
 # The first extraction prototype
 
+**History.** The prototype was `F0`, the first fragment. Its code, `Feijoa/Cubical.lean`, was deleted on 2026-12-29 because the kernel and the extractor had replaced it and nothing used it. It is in the tree at `9fb4007`. The text below is as it was written then.
+
 These notes record the design of Feijoa's first executable fragment. The [project plan](../PLAN.md) covers the full prover.
 
 Feijoa will implement a Cartesian cubical type theory in Lean 4. Its first extraction target is a unary Boolean function whose definition uses a checked path. Later, the same interface should run programs that transport data along a path between types. Such a transport can change the answer: transporting a Boolean along the univalence path induced by Boolean negation should flip it. Erasing every path would lose that computation.
@@ -20,7 +22,7 @@ Start with a single named homogeneous path in the discrete type Bool. A declarat
 2. Extract a reusable function from any checked declaration in the fragment. Prove in Lean that selecting the extracted row agrees with the source evaluator for every Boolean input. This theorem concerns Feijoa's evaluator and the table. Connecting the evaluator to the full cubical judgments requires additional metatheory.
 3. Give the example a reproducible command that emits standalone Lean source. Compile or execute the emitted code in a clean directory and check both results. Exercise the public extraction API with a different program too.
 
-**Implemented.** The [cubical module](../Feijoa/Cubical.lean) proves `Expr.reduce_correct` by induction over source expressions, `Checked.endpoints_correct` from the two accepted boundary equations, and `Checked.extract_correct` by splitting on the input Boolean. The first demo uses a dimension-constant line. Closed paths over Bool in this small syntax cannot exhibit the data-changing transport that motivates the broader core. `FeijoaTests/Core.lean` and `FeijoaTests/Negative.lean` check extraction and boundary rejection by `rfl`; no test compiles the emitted function.
+**Implemented.** The [cubical module](https://github.com/d2b4/feijoa/blob/9fb4007/Feijoa/Cubical.lean) proves `Expr.reduce_correct` by induction over source expressions, `Checked.endpoints_correct` from the two accepted boundary equations, and `Checked.extract_correct` by splitting on the input Boolean. The first demo uses a dimension-constant line. Closed paths over Bool in this small syntax cannot exhibit the data-changing transport that motivates the broader core. `FeijoaTests/Core.lean` and `FeijoaTests/Negative.lean` check extraction and boundary rejection by `rfl`; no test compiles the emitted function.
 
 ## Questions raised by the prototype
 

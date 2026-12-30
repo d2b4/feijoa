@@ -4,7 +4,7 @@ import Feijoa.Model.Kan.Trunc
 # Kan Fibrancy & Homogeneous Composition for Swan's Identity Type (`Feijoa.Model.Kan.Id`)
 
 Proves:
-- `idIn_ok`, `reflId_ok`
+- `reflId_ok`
 - `fhcom_id_ok`, `fhcom_id_refl_eq`, `fhcom_id_face_eq`
 - `fhcomFill_id_ok`, `fhcomFill_id_dsubst1`, `fhcomFill_id_at_r`, `fhcomFill_id_face`
 - `coeId_refl_eq`, `coeId_refl_res`, `coeIdIdInReduct_ok`, `coeId_idIn_eq`,
@@ -18,15 +18,6 @@ open Feijoa.Syntax
 open Feijoa.Rules
 
 /-! ## 1. Identity Constructors (`idIn`, `reflId`) -/
-
-theorem idIn_ok {S : Sig} {d k : Nat} {RA : CubPer d} {a0 a1 : Tm d 0}
-    {ψ : DSub k d} {φ1 φ2 : Cof k} {p1 p2 : Tm k 0}
-    (hφ : ∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 ↔ CofSat τ φ2)
-    (hp : (PathPPer RA.dshift a0 a1).rel ψ p1 p2)
-    (hconst : ∀ {m : Nat} (τ : DSub m k) (r : Dim m), CofSat τ φ1 →
-      RA.rel (DSub.comp τ ψ) (.papp (p1.dsubst τ) r) (a0.dsubst (DSub.comp τ ψ))) :
-    IdRel S RA a0 a1 ψ (.idIn φ1 p1) (.idIn φ2 p2) :=
-  .idIn hφ hp hconst
 
 theorem reflId_ok {S : Sig} {d k : Nat} {RA : CubPer d} (hAv : PerValid S RA)
     {a0 a1 : Tm d 0} {ψ : DSub k d} {x1 x2 : Tm k 0}
@@ -264,12 +255,6 @@ theorem coeId_refl_res {S : Sig} {d k m : Nat} {RA : CubPer d} (hAv : PerValid S
     (A := A.dsubst (DSub.lift ρ)) (u0 := u0.dsubst (DSub.lift ρ)) (u1 := u1.dsubst (DSub.lift ρ)) hrr
     (by rw [← dsub_comp_single_lift_eq, dsub_comp_single_lift_eq, hrr, ← dsub_comp_single_lift_eq]; exact hb)
   rwa [← dsub_comp_single_lift_eq] at h0
-
-private theorem dsub_comp_lift_wk1_shift {m k : Nat} (τ : DSub m (k + 1)) :
-    DSub.comp (DSub.lift τ) DSub.wk1 = DSub.lift (DSub.comp τ DSub.shift) := by
-  funext i
-  refine Fin.cases rfl (fun j => ?_) i
-  rfl
 
 private theorem dsub_single_r_dshift_wk1_comp {m k : Nat} (τ : DSub m (k + 1)) (r : Dim k) :
     DSub.comp τ (DSub.comp (DSub.single r.dshift) DSub.wk1) =

@@ -187,10 +187,6 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.CLI.CheckOutcome.exitCode_eq_two_iff",
     "Feijoa.CLI.CheckOutcome.exitCode_eq_three_iff",
     "Feijoa.CLI.CheckOutcome.ofDiag_exitCode",
-    # F0 baseline
-    "Feijoa.Cubical.Expr.reduce_correct",
-    "Feijoa.Cubical.Checked.endpoints_correct",
-    "Feijoa.Cubical.Checked.extract_correct",
     # F1/F2/F5b Syntax
     "Feijoa.Syntax.Ty.dsubst_id",
     "Feijoa.Syntax.Ty.dsubst_comp",
@@ -258,7 +254,6 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Kernel.convTm_cPi_codeRed_complete",
     "Feijoa.Kernel.convTy_el_cPi_codeRed_complete",
     # F1/F2/F3 Model
-    "Feijoa.Model.pathLine_nontrivial",
     "Feijoa.Model.sigWf_sound",
     "Feijoa.Model.consistency",
     "Feijoa.Model.bool_disjoint",

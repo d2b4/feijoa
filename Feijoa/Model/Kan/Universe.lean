@@ -1817,10 +1817,4 @@ theorem semTyAt_com_fhcom_eq {S : Sig} {l d : Nat} {A : Ty d 0} {RA : CubPer d}
   rw [← Ty.dshift_dsubst]
   exact Steps.single (.fhcom_to_com _ _ _ _ _ _ (by simpa only [Ty.isDiscreteHead_dsubst] using hd))
 
-/-- `idEquiv A` soundness for any semantic type `A1 ~ A2`. -/
-theorem semTyAt_idEquiv {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
-    (hA : SemTyAt S l A1 A2 RA) :
-    (EquivPer RA RA).rel DSub.id (idEquiv A1) (idEquiv A2) :=
-  idEquiv_ok hA (semTyAt_kanTy l hA)
-
 end Feijoa.Model

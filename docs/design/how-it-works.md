@@ -65,7 +65,7 @@ flowchart TD
 | `LSP/` | 5,986 | 1,250 | The server and proofs that its verdict matches `check` | Agents, through the Python tools |
 | `Model/` | 53,170 | 0 | A model of the rules, which proves them consistent | The claim that accepted theorems can be trusted; the proof in `Bridge.lean` |
 | `Bridge.lean` | 284 | 0 | Joins the model to extraction: the extracted value is the one the program means | The claim that extraction is correct from source to value |
-| `Cost/`, `Cubical.lean` | 1,622 | 0 | Bounds on elaborator output size; the first prototype | No other part |
+| `Cost/` | 1,432 | 0 | Bounds on elaborator output size | No other part |
 | `Audit.lean` | 4,400 | 0 | Pins theorem statements and the axioms they use | The gates |
 | `Main.lean` | 758 | 673 | Flags, files and exit codes | |
 
@@ -107,16 +107,14 @@ So a type former needs a case in every version and in every induction over terms
 
 ## What could go
 
-"Freed" counts lines that nothing else needs once the part is gone: neither the binary nor another pinned theorem. It is an estimate, and no cut has been tried. Rows overlap and cannot be added. [Already gone](#already-gone) lists what was deleted before this measurement.
+"Freed" counts lines that nothing else needs once the part is gone: neither the binary nor another pinned theorem. It is an estimate. The one cut tried so far freed less than its estimate ([log](../research-log/2026-12-29-deleting-unused-proofs.md)). Rows overlap and cannot be added. [Already gone](#already-gone) lists what was deleted.
 
 ### Costs little to lose
 
 | Candidate | Freed | Of those, run | What is lost |
 | --- | ---: | ---: | --- |
-| Proofs about the elaborator's internal form (`ElabIR/{Sound,HintSound,EmitSound,Mono}`) | 3,100 | 0 | Nothing about soundness, since elaborator output is checked anyway |
-| Declarations nothing reaches | up to 2,100 | 0 | Nothing pinned. Check the tests first, and keep `LSP/CompleteWarm`, which is left unpinned on purpose. The largest are in `Model/Step` (236 lines) and `Syntax/Lvl` (190) |
-| Bounds on elaborator output (`Cost/`) | 1,000 | 0 | Theorems that no command and no other proof uses |
-| First prototype (`Cubical.lean`) and `Model/Presheaf.lean` | 140 | 0 | Two early experiments, which the kernel and the model replaced |
+| Proofs about the elaborator's internal form (`ElabIR/{Sound,HintSound,EmitSound,Mono}`) | 3,100 | 0 | Nothing about soundness, since elaborator output is checked anyway. They stay for now ([why](#kept-after-a-second-look)) |
+| Bounds on elaborator output (`Cost/`) | 1,000 | 0 | Theorems that no command and no other proof uses. They stay by the owner's decision ([why](#kept-after-a-second-look)) |
 | Server completeness (`Complete`, `CompleteWarm`, `DeclSpan`, `CheckpointElab`) | 600 | 0 | The proof that the server accepts whatever `check` accepts. Most of those files also carry its soundness, which stays |
 | `feijoa extract --lift-bool` | not measured | some | One example (`dynUA` in `examples/Univalence.fj`) and its tests |
 
@@ -143,14 +141,22 @@ The tactics are not a candidate worth the trouble. `lib/` uses only `ring` and `
 
 ### Already gone
 
-The owner chose both on 2026-12-26, and they were deleted on 2026-12-27. [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) records the reasons.
+The owner chose the first two on 2026-12-26, and they were deleted on 2026-12-27. [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) records the reasons.
 
 | Part | Freed, as estimated | Of those, run | What was lost |
 | --- | ---: | ---: | --- |
 | Core's text format: parser, grammar, `--v1-strict`, and the proof that printed core reads back the same | at most 10,600 | 1,660 | The independent recheck of the elaborator's output, and any proof that printed core means what was checked. The files in `lib/statements/`, which the core parser read, went at the same time ([#480](https://github.com/d2b4/feijoa/issues/480)) |
 | Disk cache | 1,000 | 640 | `--cache-dir` and `--trust-cache`. The cache saved time only when it skipped checking: 11 s against 64 s for the whole library, with no soundness theorem for such a run |
+| First prototype (`Cubical.lean`), a first sketch of the model (`Model/Presheaf.lean`), and declarations that nothing reached | 1,250 | 0 | Four pinned theorems, about the prototype and the sketch only. Deleted on 2026-12-29 ([log](../research-log/2026-12-29-deleting-unused-proofs.md)) |
 
-Together they removed about 10,000 lines from `Feijoa/` and `Main.lean`.
+The first two together removed about 10,000 lines from `Feijoa/` and `Main.lean`.
+
+### Kept after a second look
+
+An earlier version of this page recommended deleting these two as well.
+
+- **`Cost/`.** [ADR-25](../decisions/adr-25-retire-monadtick.md) records the owner's decision of 2026-12-19 that the proofs about the size of the elaborator's output stay. The recommendation had missed it.
+- **The theorems about `ElabIR`.** The code that they describe is still there, and no promise mentions them. The [guidelines for changed statements](../statement-review-guidelines.md#theorems-about-feijoa-itself) call the removal of such a theorem a weakening, and refuse it unless the theorem is too restrictive, which these are not. Those about printing names will go with the code that they describe, if core gets numbers.
 
 ### Should stay
 
@@ -234,18 +240,20 @@ So defining it is common, but the three libraries that do so had no exact equati
 
 The literature also explains the lost equation. In Coquand, Huber and Mörtberg, transport takes a meridian to a meridian, but on a pushout's `push` it has to correct the endpoints with a composition (§3.3.5). They note that for types with simple endpoints, "like suspensions and propositional truncation, but not pushouts", the correction can be left out, and that the two results are then equal "up to a Path" (§3.4). Feijoa's `glueP` has the same correction ([rule sheet](rule-sheet.md) §8). So the loss is expected, and not a defect of the trial.
 
-So the primitive buys one exact equation, at a price of at least 3,000 lines and a case in every proof about the rules. The circle is different. The suspension of `Bool` is equivalent to it, but has two meridians instead of one loop, so the exact rule for `loop` would be lost, and the winding numbers in `examples/Circle.fj` compute by that rule. Keep the circle.
+**Rewriting the examples.** A second trial on 2026-12-29 rewrote `Suspension.fj` and `Hopf.fj` over the definition ([log](../research-log/2026-12-29-deleting-unused-proofs.md#suspensions-as-pushouts)). Feijoa accepts all of it, including the Hopf fibration and the proof that the sphere's surface is not constant. Of 59 declarations, one needed a longer proof: the one that used the lost equation. Running a program that coerces along a meridian again and again still gives the right answer, but more slowly: 0.41 s against 0.03 s for eight coercions.
+
+So the primitive buys one exact equation and faster coercion along a meridian, at a price of at least 3,000 lines and a case in every proof about the rules. The circle is different. The suspension of `Bool` is equivalent to it, but has two meridians instead of one loop, so the exact rule for `loop` would be lost, and the winding numbers in `examples/Circle.fj` compute by that rule. Keep the circle.
 
 ## Recommendation
 
 In this order:
 
-1. **Give core numbers for its bound variables, as other provers do.** It would shorten the trusted specification, rule out by construction a kind of bug that has let false theorems check, and accept more programs. The small trial succeeded. The next step is an ADR that replaces ADR-17, with the comparison above, and it is the owner's decision because the promise changes.
-2. **Delete what costs little to lose:** the proofs about `ElabIR`, `Cost/`, `Cubical.lean`, `Model/Presheaf.lean` and the declarations nothing reaches, about 6,000 lines together. If core gets numbers, two of the `ElabIR` files go in any case.
-3. **Decide on suspensions before stage 2 of the library plan.** Library files written over the primitive would have to change later. The practice of other systems does not settle it: the question is whether one exact equation is worth a built-in type. Only the owner decides which types are built in.
+1. **Give core numbers for its bound variables, as other provers do.** It would shorten the trusted specification, rule out by construction a kind of bug that has let false theorems check, and accept more programs. The small trial succeeded. The next step is an ADR that replaces ADR-17, with the comparison above, and then a pull request whose changed statements get the separate review. The project's agents decided on 2026-12-29 to go ahead on the merits of the evidence above. The owner has not reviewed that decision.
+2. **Delete what costs little to lose.** Done on 2026-12-29 for the prototype, the sketch of the model and the declarations nothing reached. [Two larger parts stay](#kept-after-a-second-look).
+3. **Define suspensions as pushouts in the library, and drop the built-in type.** The first half is decided: files in `lib/` define a suspension as a pushout, as Quince does, so that they need no change whatever happens to the built-in type. The second half is the owner's decision, because it changes which types are built in. The agents recommend it, because [every example could be rewritten](#suspensions-from-pushouts).
 4. **Leave the rest.** The model, the kernel's soundness and the separate checks are large, but each carries a guarantee that nothing else gives.
 
-These are recommendations. The only deletions decided so far are the two under [Already gone](#already-gone).
+Apart from what this list calls decided or done, these are recommendations.
 
 ## How the numbers were measured
 

@@ -175,10 +175,6 @@ inductive CoreEmitItem where
   | nlIndent
   deriving DecidableEq, Repr
 
-def CoreEmitItem.tok? : CoreEmitItem → Option TokKind
-  | .tok k => some k
-  | _ => none
-
 /-- Render a core `TokKind` to its exact canonical `List Char` (zero `String.toList`). -/
 def tokToChars : TokKind → List Char
   | .kwModule => ['m', 'o', 'd', 'u', 'l', 'e']
@@ -672,25 +668,8 @@ def prettyCoreModuleChars (m : CoreModule) : List Char :=
 
 /-! ## 4. Public `String` Entry Points (Byte-for-Byte Identical to Legacy `PrettyCore`) -/
 
-def ppName (n : Name) : String := String.ofList n
-
 def ppModName (m : ModName) : String :=
   String.ofList (renderEmitItems (ppModNameItemsAux m []))
-
-def ppSDim (r : SDim) : String :=
-  String.ofList (tokToChars (ppSDimItem r))
-
-def ppSLvlCore (wrap : Bool) (l : SLvl) : String :=
-  String.ofList (renderEmitItems (ppSLvlItemsAux wrap l []))
-
-def ppSLvlAtom (l : SLvl) : String := ppSLvlCore true l
-def ppSLvlExpr (l : SLvl) : String := ppSLvlCore false l
-
-def ppSLvlInst (ls : List SLvl) : String :=
-  String.ofList (renderEmitItems (ppSLvlInstItemsAux ls []))
-
-def ppSLvlParams (ps : List Name) : String :=
-  String.ofList (renderEmitItems (ppSLvlParamsItemsAux ps []))
 
 def ppSCof (φ : SCof) : String :=
   String.ofList (renderEmitItems (ppSCofItemsAux φ []))
@@ -700,9 +679,6 @@ def ppCoreExprCore (wrap : Bool) (e : CoreExpr) : String :=
 
 def prettyCoreExpr (e : CoreExpr) : String := ppCoreExprCore false e
 
-def prettyCoreDecl (d : CoreDecl) : String :=
-  String.ofList (renderEmitItems (ppCoreDeclItemsAux d []))
-
 def prettyCoreModule (m : CoreModule) : String :=
   String.ofList (prettyCoreModuleChars m)
 
@@ -711,8 +687,5 @@ def prettyCoreModule (m : CoreModule) : String :=
 def prettyCoreModuleChecked (m : CoreModule) : Except String String :=
   if PrettyWf m then .ok (prettyCoreModule m)
   else .error s!"module '{ppModName m.name}' cannot be printed faithfully: a name in it is not an identifier, or a declaration's body does not fit its kind"
-
-def prettyCoreModules (mods : List CoreModule) : String :=
-  String.intercalate "\n" (mods.map prettyCoreModule)
 
 end Feijoa.Frontend.Surface

@@ -1170,12 +1170,6 @@ theorem Ty.tsubst_spine_empty {d n : Nat} (A : Ty d n) :
     A.tsubst (TSub.spine #[] rfl) = A := by
   rw [TSub.spine_empty, Ty.tsubst_id]
 
-theorem Ty.tsubst_spine_push {d n k : Nat} (args : Array (Tm d n)) (hlen : args.size = k)
-    (u : Tm d n) (B : Ty d (n + k + 1)) :
-    (B.tsubst (TSub.lift (TSub.spine args hlen))).tsubst1 u =
-      B.tsubst (TSub.spine (k := k + 1) (args.push u) (by simp [hlen])) := by
-  simp only [Ty.tsubst1, Ty.tsubst_comp, TSub.spine_push]
-
 /-- Peel nested `.app` applications into `(head, args)` in left-to-right argument order. -/
 theorem mkApps_peelApps {d n : Nat} :
     ∀ (t : Tm d n) (acc : List (Tm d n)),

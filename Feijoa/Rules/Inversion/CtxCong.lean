@@ -1036,13 +1036,6 @@ theorem TyEq.tsubst1_cong {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     TyEq S Φ Γ (B.tsubst1 t) (B.tsubst1 t') :=
   hB.tsubst_cong hΓ (SubValid.single hΓ ht) (SubEq.single hΓ htt')
 
-theorem TmEq.tsubst1_cong {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {A : Ty d n} {B : Ty d (n + 1)} {f : Tm d (n + 1)} {t t' : Tm d n}
-    (hΓ : CtxWf S Φ Γ) (hf : HasType S Φ (.snoc Γ A) f B)
-    (ht : HasType S Φ Γ t A) (htt' : TmEq S Φ Γ t t' A) :
-    TmEq S Φ Γ (f.tsubst1 t) (f.tsubst1 t') (B.tsubst1 t) :=
-  hf.tsubst_cong hΓ (SubValid.single hΓ ht) (SubEq.single hΓ htt')
-
 theorem SubEq.pair2 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {B : Ty d (n + 1)} {u1 u1' u0 u0' : Tm d n}
     (hΓ : CtxWf S Φ Γ) (hu1 : TmEq S Φ Γ u1 u1' A) (hu0 : TmEq S Φ Γ u0 u0' (B.tsubst1 u1)) :

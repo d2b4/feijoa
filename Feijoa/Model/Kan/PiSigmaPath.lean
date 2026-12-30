@@ -29,12 +29,6 @@ theorem dsub_lift_comp_wk1 {m k : Nat} (ρ : DSub m (k + 1)) :
   · rfl
   · rfl
 
-/-- `DSub.comp (DSub.single r) (DSub.comp (DSub.lift ρ) DSub.wk1) = DSub.comp (DSub.single r) (DSub.lift (DSub.comp ρ DSub.shift))`. -/
-theorem dsub_single_lift_comp_wk1 {m k : Nat} (ρ : DSub m (k + 1)) (r : Dim m) :
-    DSub.comp (DSub.single r) (DSub.comp (DSub.lift ρ) DSub.wk1) =
-    DSub.comp (DSub.single r) (DSub.lift (DSub.comp ρ DSub.shift)) := by
-  rw [dsub_lift_comp_wk1]
-
 /-- `FamPer.at` commutes with restriction `CubPer.res`. -/
 theorem famPer_at_res {d k m : Nat} (RB : FamPer d) (ψ : DSub k d) (τ : DSub m k) (a : Tm k 0) :
     (RB.at ψ a).res τ = RB.at (DSub.comp τ ψ) (a.dsubst τ) := by
