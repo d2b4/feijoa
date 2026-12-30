@@ -56,7 +56,7 @@ theorem isgroup_pi1.{u} (X : PType.{u}) :
           SetTrunc_ind_hprop.{u, u} (fun a1 => op a1 (op b c) = op (op a1 b) c)
             (fun a1 => h (op a1 (op b c)) (op (op a1 b) c))
             (fun p =>
-              SetTrunc_ind_hprop.{u, u} 
+              SetTrunc_ind_hprop.{u, u}
                 (fun b1 => op (tr0.{u} p) (op b1 c) = op (op (tr0.{u} p) b1) c)
                 (fun b1 => h (op (tr0.{u} p) (op b1 c)) (op (op (tr0.{u} p) b1) c))
                 (fun q =>

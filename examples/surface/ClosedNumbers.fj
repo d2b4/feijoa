@@ -1,7 +1,8 @@
 -- Numbers that come out of loops, computed by the checker. Each theorem below is proved by a
 -- constant path, so the checker has to run the winding number, univalence included, until it
 -- reaches an integer. `tests/boundaries.sh` checks this file under a time limit. Closed numbers are
--- where cubical provers have been stuck: Brunerie's number is the best-known case.
+-- where cubical provers have been stuck: Brunerie's number is the best-known case (Ljungström and
+-- Mörtberg 2024, section 6, in docs/bibliography.md).
 
 module Surface.ClosedNumbers
 

@@ -193,4 +193,3 @@ theorem Circle_encode_decode (x : S1) :
       (fun (z : Circle_code y) => Circle_encode y (Circle_decode y z) = z)
       (fun (z : Circle_code y) => ishset_Circle_code y (Circle_encode y (Circle_decode y z)) z))
     winding_circle_loopexp x
-
