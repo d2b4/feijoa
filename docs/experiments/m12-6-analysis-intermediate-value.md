@@ -12,7 +12,7 @@ The stage is complete, and no stop condition was met. Of the 24 Quince files, 23
 - **What it assumes:** excluded middle, as an explicit argument `lem` of each result that uses it. No declaration has an axiom. A result that takes `lem` does not run as a program, because nothing supplies that argument.
 - **Lines:** 2,172 Rocq lines became 2,523 Feijoa lines, **1.16** Feijoa lines per Rocq line.
 - **Statements:** 407 Quince declarations are ported and match their `--emit-core` forms. Ten are left out: they are instances that only name an operation, 8 in `Reals.Dedekind` and 2 in `Reals.MinMax`. The ledger rows list the differences in form and in which proofs unfold.
-- **Feijoa changes:** none. **Defects:** nothing false was accepted. §4 names one error message that says too little, which the review of #531 filed as d2b4/danblick#45.
+- **Feijoa changes:** none. **Defects:** nothing false was accepted. §4 names one error message that says too little, which the review of #531 reported and #630 takes up.
 
 ## 1. Per-file numbers
 
@@ -76,7 +76,7 @@ Each row is one run on the same machine with the same `feijoa` program. Two runs
 - **`ring` and `linarith` work over the reals.** The operations are read off a pair whose proof is opaque, as in Quince, so the tactics and the kernel do not unfold them into cuts.
 - **The third step costs more lines than the first two (1.48 against 1.03).** Quince's proofs there open several truncated existence statements in one proof script. Here each needs an explicit `truncRecProp` with its type written out, and most of the stage's 17 helpers are parts of those proofs under a name.
 - **Results over any level of predicate take excluded middle twice.** Level variables are not cumulative, so `completeness`, `lub_approx` and `interval_cover` have one argument at the reals' level and one for the predicate, at `U p` or `U (max 1 p)`.
-- **A wrong level in a truncation gives an unhelpful error.** `truncRecProp` at level 0 is rightly refused on the truncation of a type declared at `U 1`, such as `cv_index` in `Analysis.Sequences`. But the error is a bare `TYPE_MISMATCH` that does not mention levels. Writing the eliminator at level 1 fixes it. d2b4/danblick#45 tracks the message.
+- **A wrong level in a truncation gives an unhelpful error.** `truncRecProp` at level 0 is rightly refused on the truncation of a type declared at `U 1`, such as `cv_index` in `Analysis.Sequences`. But the error is a bare `TYPE_MISMATCH` that does not mention levels. Writing the eliminator at level 1 fixes it. #630 takes up the message.
 - **An instance that Quince closes with `Qed` can unfold here.** A declared instance must be a definition. `Numbers.NatHierarchy` has five of these, and its ledger row names them.
 
 ## 5. What comes next

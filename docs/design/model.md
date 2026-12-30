@@ -62,7 +62,7 @@ This model shows that the rules are consistent and that closed data means what i
 
 Feijoa stays consistent, because its own model, described in this document, satisfies all these rules. To carry a checked theorem over to spaces, someone must also show that the injectivity rules add no new equations. [Sterling 2021](../bibliography.md#sterling-2021) shows it for function types in a smaller theory.
 
-The rule-by-rule comparison, with Agda files for suspension, pushout and `Id`, is `y2026/m12/d27/feijoa_foundations/theory/feijoa-and-spaces.md` in d2b4/danblick at commit `dc43c2357` on its `main`. It read Feijoa at `39bb2da`.
+This summarizes a comparison made rule by rule, with Agda files for suspension, pushout and `Id`. It read Feijoa at `39bb2da`, and it is not public.
 
 ## Reference blueprint: `HEq`-coherent presheaf families (PoC 1)
 
