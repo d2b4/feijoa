@@ -26,7 +26,7 @@ The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, c
 | [Accepting correct input](#accepting-correct-input) | Proved for annotated core, gated for the surface language | Partly | Library work keeps finding valid surface code that is rejected |
 | [Bounded checking](#bounded-checking) | Proved to terminate, time limit gated | Mostly | No limit on work that is the same on every machine |
 | [Checker efficiency](#checker-efficiency) | Gated on past incidents | Partly | Elaboration, `ring`, wide structures and whole-library time |
-| [Speed of extracted programs](#speed-of-extracted-programs) | Measured, memory gated for four programs | No | A yardstick for our own work, but no promise to users and no gate on time |
+| [Speed of extracted programs](#speed-of-extracted-programs) | Measured, memory gated for four programs | No | A yardstick for our own work. What to promise users is open ([proposal 3](#proposals)), and there is no gate on time |
 | [Fast answers for agents](#fast-answers-for-agents) | Reuse gated, time measured | Partly | No gate on time, and large library files take far longer than the quoted figure |
 | [Useful errors](#useful-errors) | Gated on chosen cases | Mostly | Some codes are untested, and some kernel errors do not locate the term |
 | [Stable interfaces](#stable-interfaces) | Gated | Yes | |
@@ -124,7 +124,7 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-Feijoa promises its users no speed here, and the vision leaves proofs about running time open. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the owner's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gate is on the memory of four programs, below.
+Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)), and the vision leaves proofs about running time open. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the owner's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gate is on the memory of four programs, below.
 
 Two facts matter to a user:
 
