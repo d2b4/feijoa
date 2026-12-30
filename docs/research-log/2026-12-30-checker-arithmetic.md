@@ -20,6 +20,7 @@
 
 - **What 0.05 s is:** the time to check `Foundations.Naturals` itself. An equation `0 = 0` over it takes the same.
 - **Repeated squaring** (`sq (k + 1) = sq k * sq k`) doubles the length of a number at each step. The size of a number counts against the budget, so it stops with `OUT_OF_FUEL` after 4.5 s at the default fuel.
-- **Not covered:** comparisons ([#595](https://github.com/d2b4/feijoa/issues/595)). `IsPrime 499` by its decision takes 11 s before and after. Reading a numeral of 200,000 digits takes 4.9 s, four times as long for each doubling of its length.
+- **Not covered:** comparisons ([#595](https://github.com/d2b4/feijoa/issues/595)). `IsPrime 499` by its decision takes 11 s before and after. Reading a numeral of 200,000 digits takes 4.9 s, four times as long for each doubling of its length ([#629](https://github.com/d2b4/feijoa/issues/629)).
+- **A first version refused correct input.** It computed the arguments of `sub` and `nat_div_mod` with the evaluator, also those that the definitions skip. The review found `sub (lazy 2000000) 3 = 0`, which `main` accepts and that version stopped with `OUT_OF_FUEL`. Closed forms are now used only for arguments that are arithmetic, and `evalNatLit_closed`, `convTm_closed` and `convTy_closed` prove that no answer is lost. The price is that `nat_mod (fact 6) 7` is unrolled again, as on `main` ([#635](https://github.com/d2b4/feijoa/issues/635)). The lesson: a change of evaluation order needs a proof against the old order, and tests with an argument that the old order skips.
 - **Run time:** measured once each on a 4-core cloud worker.
 - **Replay:** `tests/boundaries.sh`, block `[#594]`.

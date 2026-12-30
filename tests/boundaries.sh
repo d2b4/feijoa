@@ -678,15 +678,28 @@ theorem modBig : nat_mod 1000000007 9 = 8 := <i> 8
 theorem divZero : nat_div 1000000007 0 = 0 := <i> 0
 theorem modZero : nat_mod 1000000007 0 = 1000000007 := <i> 1000000007
 theorem gcdBig : nat_gcd 123456789012345678901234567890 98765432109876543210 = 90 := <i> 90
-def fact (n : Nat) : Nat :=
-  match n with
-  | zero => 1
-  | succ k => mul (succ k) (fact k)
-  end
--- 1009 is prime, so 1008! leaves 1008 (Wilson).
-theorem wilson : nat_mod (fact 1008) 1009 = 1008 := <i> 1008
+-- 1009 is prime, so 2 ^ 1008 leaves 1 (Fermat).
+theorem fermat : nat_mod (nat_pow 2 1008) 1009 = 1 := <i> 1
 FJ
 timeout 20 "$feijoa_bin" check --root lib "$lit/Closed.fj" > /dev/null || fail "arithmetic on literals must need no fuel per unit (#594)"
+# The closed forms need the numbers. The definitions look only at the heads, so these arguments, which
+# are never computed as a whole, must go on being skipped at the default fuel.
+cat > "$lit/Lazy.fj" <<'FJ'
+module Lazy
+
+import Foundations.Naturals
+
+def lazy (n : Nat) : Nat :=
+  match n with
+  | zero => 0
+  | succ k => (fun (m : Nat) => zero) (lazy k)
+  end
+theorem subLazy : sub (lazy 2000000) 3 = 0 := <i> 0
+theorem subLazySecond : sub 0 (lazy 2000000) = 0 := <i> 0
+theorem divLazy : fst (nat_div_mod 0 (lazy 2000000) 7 0) = 7 := <i> 7
+theorem mulLazy : mul 0 (lazy 2000000) = 0 := <i> 0
+FJ
+timeout 20 "$feijoa_bin" check --root lib "$lit/Lazy.fj" > /dev/null || fail "an argument that a definition skips must not be evaluated (#594)"
 # A wrong value is refused, by the code of a false path endpoint.
 for eq in 'mul 1000000007 998244353 = 998244359987710472 := <i> 998244359987710472' \
           'nat_div 1000000007 9 = 111111112 := <i> 111111112' \

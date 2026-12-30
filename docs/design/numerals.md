@@ -171,7 +171,7 @@ evalNatLit fuel S Φ Γ t    : CheckOutcome (Option Nat)           -- litAll at 
   application whose head is not a λ after `whnfTm`, and a constant that does not unfold, give
   `.ok none`.
 - **A call of truncated subtraction, or a part of a call of division with remainder** (#594), is
-  computed from the values of its arguments.
+  computed at once when its arguments are arithmetic (`litCall?`), and otherwise as an application.
 - Anything else is put in weak-head normal form with `whnfTm fuel` and examined once more.
   A neutral, a `natRec` whose motive is not `Nat`, or any non-numeral head gives `.ok none`.
 - Exhausting `fuel` or `budget` gives `.outOfFuel .whnf`.
@@ -185,7 +185,7 @@ space: a factorial takes one iteration for each unit of its argument, as an ordi
 
 The evaluator compares the body of a constant with the core of five definitions in
 `lib/Foundations/Naturals.fj`: `add`, `mul`, `sub` and `nat_div_mod`, and the step of `nat_pow`.
-The name plays no part, and a definition that differs in any place is unrolled as before
+The name plays no part, and a definition that differs in any place is unrolled
 (`addBody`, `mulBody`, `subBody` and `divModBody` in `Feijoa/Kernel/Eval/LitBase.lean`).
 `nat_div`, `nat_mod` and `nat_gcd` reach these through their own definitions.
 
@@ -202,13 +202,25 @@ The name plays no part, and a definition that differs in any place is unrolled a
 - **The budget also bounds the size of a number.** A closed form costs one unit, and one more for
   each 1,024 binary digits that it can add. So `nat_pow 2 1000000000000` stops with `OUT_OF_FUEL`
   before anything is computed. At the default fuel a result can have about 10⁹ binary digits.
-- **Completeness.** For `mul` and `nat_pow` the theorems hold for the same terms and budgets as
-  before: a closed form never costs more than the iterations that it replaces (`litSteps_litOp`).
-  For calls of `sub` the relation `LitEval` changed. It now evaluates both arguments, where it
-  unrolled the call by `whnfTm`. It also gained the two parts of a division, which it did not
-  cover.
+- **An argument that the definition skips is not computed.** `sub x y` is `0` as soon as the head of
+  `x` is `0`, however long it would take to find `x` in another way. So the closed form of a
+  difference or a quotient is used only when `litArith` finds the arguments from numerals, `succ`,
+  sums, products, powers, differences and quotients, with definitions of two numbers unfolded, in at
+  most 4,096 steps and 1,024 calls deep. The two limits do not depend on `--fuel`. Any other call goes
+  on by its definition.
+- **Nothing is lost.** The evaluator can also run without closed forms (`LitWay.unrolled`), and
+  whatever it finds then, it finds with them and the same fuel (`evalNatLit_closed`). The same holds
+  for the comparison of terms and types (`convTm_closed`, `convTy_closed`), and `checkDecl` accepts
+  what either way accepts (`checkDecl_of_with`). The proof shows that the definitions, unfolded by the
+  normalizer, go to the value of the closed form or run out of fuel (`Arith.whnf` in
+  `Feijoa/Kernel/Eval/LitArith.lean`, `Feijoa/Kernel/Eval/LitWay.lean`). A closed form never costs more
+  budget than the iterations that it replaces (`litIter_litOp`). The relation `LitEval` and the
+  completeness theorems about it did not change.
 - **What stays slow.** A step with the arguments in the other order (`add ih a`, `mul ih a`) is
-  iterated, at one cheap step for each unit. A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
+  iterated, at one cheap step for each unit. A difference or a quotient of a number that another
+  recursion computes, such as `nat_mod (fact 6) 7`, or of a number with more than about 2.7 · 10⁸
+  binary digits, is unrolled, a level of fuel for each unit
+  ([#635](https://github.com/d2b4/feijoa/issues/635)). A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
   into a type, a sum or a function and still takes a level of fuel for each unit
   ([#595](https://github.com/d2b4/feijoa/issues/595)). So does the elaborator, which has its own
   evaluator. A proof of a large inequality goes through a difference, which is computed at once:
@@ -218,9 +230,16 @@ The name plays no part, and a definition that differs in any place is unrolled a
 operations with GMP, and finds them by name. [Agda](../bibliography.md#agda-built-in-naturals) binds
 a user's function to a primitive with a pragma, after it has checked the equations of the operation.
 It has one for this very division (`NATDIVSUCAUX`). Both trust that the primitive agrees with the
-definition. Here a theorem says so.
+definition. Here a theorem says so. Rocq leaves its unary `nat` alone: `divmod` is an
+[ordinary recursion](../bibliography.md#rocq-division-of-naturals), and it offers
+[63-bit machine integers](../bibliography.md#rocq-primitive-integers) as a separate type whose
+operations are axioms.
 
-**Alternatives.** A pragma as in Agda would also reach definitions of another shape. But it adds
+**Alternatives.** The first version found the arguments of a difference or a quotient with the
+evaluator itself. It refused `sub (lazy 2000000) 3 = 0`, where `lazy n` has the head `0` after one step
+and takes `n` steps to compute, and the definition accepts it. To go back to the definition whenever
+the arguments run out of fuel needs a proof that both ways give the same number for every term, or
+more fuel could change an answer. `litArith` keeps that proof to arithmetic. A pragma as in Agda would also reach definitions of another shape. But it adds
 syntax and a declaration form to the trusted part, for definitions that `lib/` does not have.
 Unrolling a recursion into a function by iteration instead of lazily would remove the limit on depth
 and still take a step for each unit, so 10⁹ / 9 would stay out of reach.
@@ -347,8 +366,8 @@ print a literal in decimal and leave `succ` chains as written.
   result past `litBudget`, reported as `OUT_OF_FUEL` at the default fuel and accepted with more
   fuel.
 - `tests/boundaries.sh`, block `[#594]`: products, powers, differences, quotients, remainders and a
-  greatest common divisor of large literals at the default fuel, a false value for each kind, and
-  repeated powers past the budget.
+  greatest common divisor of large literals at the default fuel, arguments that the definitions skip,
+  a false value for each kind, and repeated powers past the budget.
 - `tests/extraction.sh`: certified entries computing `nat_pow 2 n` natively (`1024` at `n = 10`,
   `1` at the boundary `n = 0`), adding a literal above `2^64` (`2^64 + 1`), and returning a
   value of the type family `Tup 2`.
@@ -360,7 +379,8 @@ print a literal in decimal and leave `succ` chains as written.
   lexer's token boundary (`Surface.lean` §48). The core parser's slots are exercised by the
   check of the printed literals in `tests/boundaries.sh`.
 - `Feijoa/Audit.lean`: `evalNatLit_sound` and `evalNatLit_mono` join the pins, and every
-  existing pin keeps its statement.
+  existing pin keeps its statement. `evalNatLit_closed`, `convTm_closed` and `convTy_closed` joined
+  with #594.
 
 ## 10. Open questions and later stages
 

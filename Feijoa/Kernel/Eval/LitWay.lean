@@ -1,0 +1,718 @@
+import Feijoa.Kernel.Eval.Lit
+
+/-!
+# The Closed Forms Lose Nothing (`Feijoa.Kernel.Eval.LitWay`)
+
+The literal evaluator can compute arithmetic by its definitions, one step at a time (`LitWay.unrolled`),
+or by closed forms (`LitWay.closed`), which is what `checkDecl` uses. This file proves that the second
+way refines the first, with the same fuel:
+
+- `litAll_arith`: without closed forms, the evaluator reports the value of an arithmetic term
+  (`Arith`) or runs out of fuel or budget. It never reports another number and never gives up.
+- `litIter_litOp`: steps that apply an operation to a fixed number go to the closed form of the steps,
+  and take at least the budget that the closed form is charged.
+- `evalNatLit_le`: so an answer of the evaluator without closed forms is its answer with them.
+
+All proofs stay strictly within `[propext, Quot.sound]`.
+-/
+
+namespace Feijoa.Kernel
+
+open Feijoa.Syntax
+
+section LitWay
+
+variable {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+
+/-! ## 1. The budget only shrinks -/
+
+/-- `ev` leaves at most the budget that it was given. -/
+def LitSpends (ev : Nat → Tm d n → LitResult) : Prop :=
+  ∀ {b : Nat} {t : Tm d n} {v b' : Nat}, ev b t = .ok (some (v, b')) → b' ≤ b
+
+private theorem litAdd_ok {j : Nat} {o : LitResult} {v b' : Nat}
+    (h : litAdd j o = .ok (some (v, b'))) : ∃ w, o = .ok (some (w, b')) := by
+  obtain ⟨o', ho, hm⟩ := CheckOutcome.map_ok h
+  cases o' with
+  | none => cases hm
+  | some p =>
+      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hm
+      exact ⟨p.1, by rw [ho, ← hm.2]⟩
+
+private theorem litIter_spends {ev : Nat → Tm d n → LitResult} (hev : LitSpends ev)
+    {s : Tm d (n + 2)} : ∀ {k i r b v b' : Nat}, litIter ev s k i r b = .ok (some (v, b')) → b' ≤ b
+  | 0, _, _, _, _, _, h => by cases h; exact Nat.le_refl _
+  | _ + 1, _, _, 0, _, _, h => by cases h
+  | k + 1, i, r, b + 1, _, _, h => by
+      simp only [litIter] at h
+      split at h
+      · rename_i hstep
+        have h1 := hev hstep
+        have h2 := litIter_spends hev h
+        omega
+      all_goals cases h
+
+private theorem litRec_spends [cmp : GlueCmp] {ev : Nat → Tm d n → LitResult} (hev : LitSpends ev)
+    {z : Tm d n} {s : Tm d (n + 2)} {cnt b v b' : Nat}
+    (h : litRec S ev z s cnt b = .ok (some (v, b'))) : b' ≤ b := by
+  unfold litRec at h
+  split at h
+  · obtain ⟨_, h⟩ := litAdd_ok h; exact hev h
+  · split at h
+    · exact hev h
+    · dsimp only at h
+      split at h
+      · exact hev h
+      · split at h
+        · obtain ⟨_, _, hz, h⟩ := litThen_ok h
+          obtain ⟨_, _, ha, h⟩ := litThen_ok h
+          have h1 := hev hz
+          have h2 := hev ha
+          split at h
+          · cases h; omega
+          · cases h
+        · obtain ⟨o, hz, h⟩ := CheckOutcome.bind_ok h
+          cases o with
+          | none => cases h
+          | some p => exact Nat.le_trans (litIter_spends hev h) (hev hz)
+
+private theorem litHead_spends [cmp : GlueCmp] {ev : Nat → Tm d n → LitResult} (hev : LitSpends ev)
+    (f : Nat) : LitSpends (litHead f S Φ Γ ev) := by
+  intro b t v b' h
+  unfold litHead at h
+  split at h
+  · cases h; exact Nat.le_refl _
+  · cases h; exact Nat.le_refl _
+  · obtain ⟨o, hm, h⟩ := CheckOutcome.bind_ok h
+    cases o with
+    | none => cases h
+    | some p => exact Nat.le_trans (litRec_spends hev h) (hev hm)
+  · split at h
+    · split at h
+      · exact hev h
+      · cases h
+    · cases h
+  · exact hev h
+  · obtain ⟨_, _, h⟩ := CheckOutcome.bind_ok h
+    split at h
+    · exact hev h
+    · cases h
+  · obtain ⟨_, _, h⟩ := CheckOutcome.bind_ok h
+    split at h
+    · cases h; exact Nat.le_refl _
+    · cases h; exact Nat.le_refl _
+    · obtain ⟨_, h⟩ := litAdd_ok h; exact hev h
+    · cases h
+
+theorem litAll_spends [cmp : GlueCmp] : ∀ (f : Nat) {b : Nat} {t : Tm d n} {v b' : Nat},
+    litAll S Φ Γ f b t = .ok (some (v, b')) → b' ≤ b
+  | 0, _, _, _, _, h => by cases h
+  | f + 1, b, t, v, b', h => by
+      simp only [litAll, litStep] at h
+      have key : ∀ {t : Tm d n} {v b' : Nat}, (match litCall? S t with
+          | some v => .ok (some (v, b))
+          | none => litHead f S Φ Γ (litAll S Φ Γ f) b t) = CheckOutcome.ok (some (v, b')) →
+          b' ≤ b := by
+        intro t v b' h
+        split at h
+        · cases h; exact Nat.le_refl _
+        · exact litHead_spends (litAll_spends f) f h
+      split at h
+      · exact key h
+      · obtain ⟨_, h⟩ := litAdd_ok h; exact key h
+
+/-! ## 2. Arithmetic terms, without closed forms -/
+
+/-- `o` ran out of fuel or budget, or it is the value `v` with at least `c` of the budget `b` spent. -/
+abbrev LitIs (v b c : Nat) (o : LitResult) : Prop :=
+  OkOr (fun r => ∃ b', r = some (v, b') ∧ b' + c ≤ b) o
+
+theorem LitIs.add {v b c : Nat} {o : LitResult} (j : Nat) (h : LitIs v b c o) :
+    LitIs (v + j) b c (litAdd j o) := by
+  cases o with
+  | outOfFuel _ => trivial
+  | error _ => exact h
+  | ok o => obtain ⟨b', rfl, hb⟩ := h; exact ⟨b', rfl, hb⟩
+
+theorem LitIs.bind {v b c w e : Nat} {o : LitResult} {k : Option (Nat × Nat) → LitResult}
+    (h : LitIs v b c o) (hk : ∀ b', b' + c ≤ b → LitIs w b' e (k (some (v, b')))) :
+    LitIs w b (c + e) (o.bind k) := by
+  refine OkOr.bind h fun r hr => ?_
+  obtain ⟨b', rfl, hb⟩ := hr
+  have h2 := hk b' hb
+  revert h2
+  cases k (some (v, b')) with
+  | outOfFuel _ => exact id
+  | error _ => exact id
+  | ok o => rintro ⟨b'', rfl, hb'⟩; exact ⟨b'', rfl, by omega⟩
+
+theorem LitIs.weaken {v b b₂ c e : Nat} {o : LitResult} (h : LitIs v b c o) (hb : b ≤ b₂)
+    (he : e ≤ c) : LitIs v b₂ e o := by
+  cases o with
+  | outOfFuel _ => trivial
+  | error _ => exact h
+  | ok o => obtain ⟨b', rfl, hb'⟩ := h; exact ⟨b', rfl, by omega⟩
+
+/-- An evaluator that reports the values of arithmetic terms. -/
+def LitArithOk (S : Sig) (ev : Nat → Tm d n → LitResult) : Prop :=
+  ∀ (b : Nat) {t : Tm d n} {v : Nat}, Arith S t v → LitIs v b 0 (ev b t)
+
+/-- Steps that apply an operation to an arithmetic term go to the closed form, one unit of the budget
+    for each at least. -/
+theorem litIter_arith {ev : Nat → Tm d n → LitResult} (hev : LitArithOk S ev) {c : DeclId}
+    {ls : List Lvl} {op : LitOp} (hc : litOp? S c ls = some op) {a : Tm d n} {av : Nat}
+    (ha : Arith S a av) : ∀ (k i r b : Nat),
+      LitIs (op.iter av k r) b k
+        (litIter ev (.app (.app (.const c ls) a.tshift.tshift) (.var 0)) k i r b)
+  | 0, _, r, b => ⟨b, by rw [LitOp.iter_zero], Nat.le_refl b⟩
+  | _ + 1, _, _, 0 => trivial
+  | k + 1, i, r, b + 1 => by
+      have h1 := hev b (Arith.litOp hc ha (.natLit r))
+      simp only [litIter, Tm.tsubst2Fast_eq]
+      rw [litStepOp_tsubst2]
+      revert h1
+      cases ev b (.app (.app (.const c ls) a) (.natLit r)) with
+      | outOfFuel _ => exact fun _ => trivial
+      | error _ => exact False.elim
+      | ok o =>
+          rintro ⟨b', rfl, hb⟩
+          have h2 := litIter_arith hev hc ha k (i + 1) (op.eval av r) b'
+          rw [LitOp.iter_shift] at h2
+          dsimp only
+          revert h2
+          cases litIter ev (.app (.app (.const c ls) a.tshift.tshift) (.var 0)) k (i + 1)
+            (op.eval av r) b' with
+          | outOfFuel _ => exact id
+          | error _ => exact id
+          | ok o => rintro ⟨b'', rfl, hb'⟩; exact ⟨b'', rfl, by omega⟩
+
+private theorem litStepOp_not_add {c : DeclId} {ls : List Lvl} {a : Tm d (n + 2)} :
+    (peelSucc 0 (Tm.app (.app (.const c ls) a) (.var 0) : Tm d (n + 2))).2 ≠ .var 0 := by
+  intro h; cases h
+
+private theorem litStepOp_uses {c : DeclId} {ls : List Lvl} {a z : Tm d n} {s : Tm d (n + 2)}
+    {k : Nat} :
+    (Tm.app (.app (.const c ls) a.tshift.tshift) (.var 0) : Tm d (n + 2)).tsubst2 (.natLit k)
+      (.natRec .nat z s (.natLit k)) ≠
+    (Tm.app (.app (.const c ls) a.tshift.tshift) (.var 0) : Tm d (n + 2)).tsubst2 (.natLit k)
+      (.natLit 0) := by
+  rw [litStepOp_tsubst2, litStepOp_tsubst2]
+  intro h; cases h
+
+private theorem succIter_uses {z : Tm d n} {s : Tm d (n + 2)} {u w : Tm d n} :
+    ∀ c : Nat, (succIter c (.var 0) : Tm d (n + 2)).tsubst2 u (.natRec .nat z s w) ≠
+      (succIter c (.var 0) : Tm d (n + 2)).tsubst2 u (.natLit 0)
+  | 0 => fun h => by cases h
+  | c + 1 => fun h => by
+      rw [Tm.tsubst2, Tm.tsubst2, succIter, Tm.tsubst, Tm.tsubst] at h
+      injection h with _ _ _ h
+      exact succIter_uses c h
+
+section Unrolled
+
+variable [cmp : GlueCmp]
+
+/-- A recursion that applies an operation, over a numeral. -/
+theorem litRec_op {ev : Nat → Tm d n → LitResult} (hlit : cmp.lit = .unrolled)
+    (hev : LitArithOk S ev) {c : DeclId} {ls : List Lvl} {op : LitOp}
+    (hc : litOp? S c ls = some op) {z a : Tm d n} {r av : Nat} (hz : Arith S z r)
+    (ha : Arith S a av) (k b : Nat) :
+    LitIs (op.iter av k r) b k
+      (litRec S ev z (.app (.app (.const c ls) a.tshift.tshift) (.var 0)) k b) := by
+  unfold litRec
+  rw [ite_eq_right litStepOp_not_add]
+  cases k with
+  | zero => rw [LitOp.iter_zero]; exact hev b hz
+  | succ k =>
+      dsimp only
+      unfold_fast
+      have hne := litStepOp_uses (c := c) (ls := ls) (a := a) (z := z)
+        (s := .app (.app (.const c ls) a.tshift.tshift) (.var 0)) (k := k)
+      rw [Tm.tsubst2, Tm.tsubst2] at hne
+      rw [ite_eq_right hne, hlit]
+      have := (hev b hz).bind (k := fun
+        | none => .ok none
+        | some (r0, b1) => litIter ev (.app (.app (.const c ls) a.tshift.tshift) (.var 0)) (k + 1) 0
+            r0 b1) (fun b' _ => litIter_arith hev hc ha (k + 1) 0 r b')
+      rw [Nat.zero_add] at this
+      exact this
+
+omit cmp in
+private theorem succIter_arith : ∀ {i : Nat} {t : Tm d n} {v : Nat}, Arith S (succIter i t) v →
+    ∃ w, v = w + i ∧ Arith S t w
+  | 0, _, v, h => ⟨v, rfl, h⟩
+  | i + 1, t, v, h => by
+      cases h with
+      | succ h =>
+          obtain ⟨w, rfl, hw⟩ := succIter_arith h
+          exact ⟨w, by omega, hw⟩
+
+/-- One level of the evaluator without closed forms, at an arithmetic term. -/
+theorem litHead_arith (hlit : cmp.lit = .unrolled) (f : Nat) {ev : Nat → Tm d n → LitResult}
+    (hev : LitArithOk S ev) (b : Nat) {t : Tm d n} {v : Nat} (h : Arith S t v) :
+    LitIs v b 0 (litHead f S Φ Γ ev b t) := by
+  -- A recursion over a scrutinee with the value `k`.
+  have hrec : ∀ {z m : Tm d n} {s : Tm d (n + 2)} {k v : Nat}, Arith S m k →
+      (∀ b, LitIs v b 0 (litRec S ev z s k b)) →
+      LitIs v b 0 (litHead f S Φ Γ ev b (.natRec .nat z s m)) := by
+    intro z m s k v hm hk
+    exact (hev b hm).bind (k := fun
+      | none => .ok none
+      | some (cnt, b1) => litRec S ev z s cnt b1) (fun b' _ => hk b')
+  -- A function that normalizes to a λ.
+  have happ : ∀ {fn y : Tm d n} {v : Nat},
+      OkOr (fun t => ∃ A b, t = .lam A b ∧ Arith S (b.tsubst1 y) v) (whnfTm f true S Φ Γ fn) →
+      LitIs v b 0 (litHead f S Φ Γ ev b (.app fn y)) := by
+    intro fn y v hfn
+    refine OkOr.bind hfn fun t ht => ?_
+    obtain ⟨A, body, rfl, hb⟩ := ht
+    dsimp only
+    unfold_fast
+    exact hev b hb
+  -- Any other term: the evaluator normalizes it.
+  have hnf : ∀ {t : Tm d n} {v : Nat}, Arith S t v → LitIs v b 0
+      ((whnfTm f true S Φ Γ t).bind fun
+        | .natLit k => .ok (some (k, b))
+        | .zero => .ok (some (0, b))
+        | .succ u => litAdd 1 (ev b u)
+        | _ => .ok none) := by
+    intro t v h
+    refine OkOr.bind (h.whnf f) fun t ht => ?_
+    cases ht with
+    | natLit k => exact ⟨b, rfl, Nat.le_refl b⟩
+    | zero => exact ⟨b, rfl, Nat.le_refl b⟩
+    | succ hu => exact (hev b hu).add 1
+  cases h with
+  | natLit k => exact ⟨b, rfl, Nat.le_refl b⟩
+  | zero => exact ⟨b, rfl, Nat.le_refl b⟩
+  | succ h => exact hnf (.succ h)
+  | ann h => exact hev b h
+  | const hc h =>
+      obtain ⟨A, body, u, hlu, hlen, rfl⟩ := constBody_spec hc
+      simp only [litHead, hlu, hlen, ↓reduceIte, Tm.closedShiftFast_eq]
+      exact hev b h
+  | call2 hc hb h =>
+      refine happ ((whnfTm_const2_okOr hc hb _ f).imp fun t ht => ?_)
+      subst ht
+      exact ⟨_, _, rfl, by rw [tsubst_lift_single]; exact h⟩
+  | @recZero z m s r hm hz =>
+      refine hrec hm fun b => ?_
+      unfold litRec
+      split
+      · rw [Nat.mul_zero]; exact (hev b hz).add 0
+      · exact hev b hz
+  | @recSucc z m r k hm hz =>
+      refine hrec hm fun b => ?_
+      unfold litRec
+      have hadd : (peelSucc 0 (Tm.succ (.var 0) : Tm d (n + 2))).2 = .var 0 := rfl
+      rw [ite_eq_left hadd, show r + k = r + 1 * k by rw [Nat.one_mul]]
+      exact (hev b hz).add (1 * k)
+  | @recOp z m a s op r k av hop hm hz ha =>
+      refine hrec hm fun b => ?_
+      obtain ⟨c, ls, hc, rfl⟩ := litStepOp_spec hop
+      exact (litRec_op hlit hev hc hz ha k b).weaken (Nat.le_refl b) (Nat.zero_le _)
+  | @recLit z s k v hc h =>
+      refine hrec (.natLit (k + 1)) fun b => ?_
+      unfold litRec
+      split
+      · rename_i hadd
+        obtain ⟨i, _, hi⟩ := peelSucc_spec 0 s
+        rw [hadd] at hi
+        subst hi
+        exact absurd hc (succIter_uses i)
+      · dsimp only
+        unfold_fast
+        rw [Tm.tsubst2, Tm.tsubst2] at hc
+        rw [ite_eq_left hc]
+        exact hev b h
+  | sub hf hx hy => exact happ (whnfTm_subArg_lam hf hx hy f)
+  | divModFst hp hx hy hq hu => exact hnf (.divModFst hp hx hy hq hu)
+  | divModSnd hp hx hy hq hu => exact hnf (.divModSnd hp hx hy hq hu)
+  | subRec hx hy => exact happ (whnfTm_subRec_lam (fun g _ _ _ h => h.whnf g) hx hy)
+  | @subMatch x y xv yv hx hy =>
+      refine hrec hy fun b => ?_
+      unfold litRec
+      have hne : (peelSucc 0 (Tm.app (subRec x).tshift.tshift (.var 1) : Tm d (n + 2))).2 ≠
+          .var 0 := by intro h; cases h
+      rw [ite_eq_right hne]
+      cases yv with
+      | zero => exact hev b (.succ hx)
+      | succ w =>
+          dsimp only
+          unfold_fast
+          have h1 := fun v : Tm d n => subMatch_step x (.natLit w) v
+          simp only [Tm.tsubst2] at h1
+          rw [h1, h1, ite_eq_left rfl, Nat.add_sub_add_right]
+          exact hev b (.subRec hx (fun _ => .natLit w))
+
+/-- **Without closed forms, the evaluator goes to the value of an arithmetic term.** -/
+theorem litAll_arith (hlit : cmp.lit = .unrolled) :
+    ∀ f : Nat, LitArithOk S (litAll S Φ Γ f)
+  | 0 => fun _ _ _ _ => trivial
+  | f + 1 => @fun b t v h => by
+      have hev := litAll_arith hlit f
+      obtain ⟨i, hi, ht⟩ := peelSucc_spec 0 t
+      rw [← ht] at h
+      obtain ⟨w, rfl, hw⟩ := succIter_arith h
+      have hcall : litCall? S (peelSucc 0 t).2 = none := by unfold litCall?; rw [hlit]
+      have hhead := litHead_arith (Φ := Φ) (Γ := Γ) hlit f hev b hw
+      simp only [litAll, litStep, hcall]
+      rw [hi, Nat.zero_add]
+      split
+      · rename_i h0; subst h0; exact hhead
+      · exact hhead.add i
+
+end Unrolled
+
+/-! ## 3. Recognized steps, with and without closed forms -/
+
+theorem LitLe.value {o₁ o₂ : LitResult} {v b : Nat} (h : LitLe o₁ o₂) (h₁ : o₁ = .ok (some (v, b))) :
+    ∃ b', b ≤ b' ∧ o₂ = .ok (some (v, b')) := by subst h₁; exact h
+
+/-- What one step of an operation leaves, and what evaluating the operation's fixed number `a`
+    leaves: the same outcome, and the value of the step from the value of `a`. -/
+def StepLe (op : LitOp) (r e : Nat) (o oa : LitResult) : Prop :=
+  match o with
+  | .outOfFuel _ => True
+  | .error err => oa = .error err
+  | .ok none => oa = .ok none
+  | .ok (some (v, b')) => ∃ av b'', oa = .ok (some (av, b'')) ∧ v = op.eval av r ∧
+      b' + op.weight av ≤ b'' + e
+
+variable {c₁ c₂ : GlueCmp}
+
+/-- One step that applies a recognized operation, without closed forms, evaluates the fixed number. -/
+theorem litAll_step (hlit : c₁.lit = .unrolled) {ev₂ : Nat → Tm d n → LitResult} {f : Nat}
+    (hev : ∀ g, g ≤ f → LitMono (litAll (cmp := c₁) S Φ Γ g) ev₂) {c : DeclId} {ls : List Lvl}
+    {op : LitOp} (hc : litOp? S c ls = some op) (a : Tm d n) (r : Nat) {b b₂ : Nat} (hb : b ≤ b₂) :
+    StepLe op r 1 (litAll (cmp := c₁) S Φ Γ f b (.app (.app (.const c ls) a) (.natLit r))) (ev₂ b₂ a) := by
+  cases f with
+  | zero => trivial
+  | succ f =>
+  have hcall : ∀ t : Tm d n, litCall? (cmp := c₁) S t = none := fun t => by unfold litCall?; rw [hlit]
+  -- The recursion that the operation unfolds to, over the value of `a`.
+  have hrec : ∀ {z : Tm d n} {s : Tm d (n + 2)}, 
+      (∀ g cnt b, g < f → LitIs (op.eval cnt r) b (op.weight cnt - 1)
+        (litRec (cmp := c₁) S (litAll (cmp := c₁) S Φ Γ g) z s cnt b)) →
+      StepLe op r 1 (litAll (cmp := c₁) S Φ Γ f b (.natRec .nat z s a)) (ev₂ b₂ a) := by
+    intro z s hs
+    cases f with
+    | zero => trivial
+    | succ g =>
+        have h0 : litAll (cmp := c₁) S Φ Γ (g + 1) b (.natRec .nat z s a) =
+            (litAll (cmp := c₁) S Φ Γ g b a).bind fun
+              | none => .ok none
+              | some (cnt, b1) => litRec (cmp := c₁) S (litAll (cmp := c₁) S Φ Γ g) z s cnt b1 := by
+          have : (peelSucc 0 (Tm.natRec .nat z s a)) = (0, .natRec .nat z s a) := rfl
+          simp only [litAll, litStep, this, ↓reduceIte, hcall]
+          rfl
+        rw [h0]
+        have ha := hev g (by omega) a hb
+        revert ha
+        cases litAll (cmp := c₁) S Φ Γ g b a with
+        | outOfFuel _ => exact fun _ => trivial
+        | error e => exact id
+        | ok o =>
+            cases o with
+            | none => exact id
+            | some p =>
+                obtain ⟨cnt, b1⟩ := p
+                rintro ⟨b'', hb'', h2⟩
+                have h3 := hs g cnt b1 (Nat.lt_succ_self g)
+                simp only [CheckOutcome.bind]
+                revert h3
+                cases litRec (cmp := c₁) S (litAll (cmp := c₁) S Φ Γ g) z s cnt b1 with
+                | outOfFuel _ => exact fun _ => trivial
+                | error _ => exact False.elim
+                | ok o =>
+                    rintro ⟨b', rfl, hb'⟩
+                    have hw : 1 ≤ op.weight cnt := by cases op <;> simp [LitOp.weight]
+                    exact ⟨cnt, b'', h2, rfl, by omega⟩
+  -- The call unfolds to that recursion.
+  have hunf : ∀ {b0 : Tm 0 0} {t : Tm d (n + 2)}, constBody? S c ls = some b0 →
+      b0.closedShift = (.lam .nat (.lam .nat t) : Tm d n) →
+      StepLe op r 1 (litAll (cmp := c₁) S Φ Γ f b (t.tsubst2 a (.natLit r))) (ev₂ b₂ a) →
+      StepLe op r 1 (litAll (cmp := c₁) S Φ Γ (f + 1) b (.app (.app (.const c ls) a) (.natLit r)))
+        (ev₂ b₂ a) := by
+    intro b0 t hb0 hbs h
+    have h0 : litAll (cmp := c₁) S Φ Γ (f + 1) b (.app (.app (.const c ls) a) (.natLit r)) =
+        (whnfTm (cmp := c₁) f true S Φ Γ (.app (.const c ls) a)).bind fun
+          | .lam _ body => litAll (cmp := c₁) S Φ Γ f b (body.tsubst1Fast (.natLit r))
+          | _ => .ok none := by
+      have : (peelSucc 0 (Tm.app (.app (.const c ls) a) (.natLit r) : Tm d n)) =
+          (0, .app (.app (.const c ls) a) (.natLit r)) := rfl
+      simp only [litAll, litStep, this, ↓reduceIte, hcall]
+      rfl
+    rw [h0]
+    have hw := whnfTm_const2_okOr (cmp := c₁) (Φ := Φ) (Γ := Γ) hb0 hbs a f
+    revert hw
+    cases whnfTm (cmp := c₁) f true S Φ Γ (.app (.const c ls) a) with
+    | outOfFuel _ => exact fun _ => trivial
+    | error _ => exact False.elim
+    | ok t' =>
+        intro ht
+        simp only [OkOr] at ht
+        subst ht
+        simp only [CheckOutcome.bind]
+        unfold_fast
+        have := tsubst_lift_single t a (.natLit r)
+        rw [Tm.tsubst1] at this
+        rw [this]
+        exact h
+  have hc0 := hc
+  unfold litOp? at hc
+  split at hc
+  · rename_i h1
+    cases hc
+    refine hunf (t := .natRec .nat (.var 0) (.succ (.var 0)) (.var 1)) (isAddConst_spec h1) rfl ?_
+    refine hrec (z := .natLit r) (s := .succ (.var 0)) fun g cnt b _ => ?_
+    have hadd : (peelSucc 0 (Tm.succ (.var 0) : Tm d (n + 2))).2 = .var 0 := rfl
+    unfold litRec
+    rw [ite_eq_left hadd, show LitOp.eval .add cnt r = r + 1 * cnt by
+      simp only [LitOp.eval, Nat.one_mul, Nat.add_comm]]
+    exact (litAll_arith (cmp := c₁) hlit g b (.natLit r)).add (1 * cnt)
+  · split at hc
+    · rename_i h1
+      cases hc
+      obtain ⟨c', ls', hbody, hadd⟩ := isMulConst_spec h1
+      refine hunf (t := .natRec .nat .zero (.app (.app (.const c' ls') (.var 2)) (.var 0)) (.var 1))
+        hbody rfl ?_
+      have hadd' : litOp? S c' ls' = some .add := by simp only [litOp?, hadd, ↓reduceIte]
+      refine hrec (z := .zero) (s := .app (.app (.const c' ls') (Tm.natLit r).tshift.tshift) (.var 0))
+        fun g cnt b _ => ?_
+      have := litRec_op (cmp := c₁) hlit (fun b _ _ h => litAll_arith (Φ := Φ) (Γ := Γ) hlit g b h) hadd'
+        (z := .zero) .zero (.natLit r) cnt b
+      rw [show LitOp.eval .mul cnt r = LitOp.iter .add r cnt 0 by
+        simp only [LitOp.eval, LitOp.iter, Nat.zero_add, Nat.mul_comm]]
+      exact this
+    · cases hc
+
+/-- As `StepLe`, for `k` steps from `r`. -/
+def IterLe (op : LitOp) (k r : Nat) (o oa : LitResult) : Prop :=
+  match o with
+  | .outOfFuel _ => True
+  | .error err => oa = .error err
+  | .ok none => oa = .ok none
+  | .ok (some (v, b')) => ∃ av b'', oa = .ok (some (av, b'')) ∧ v = op.iter av k r ∧
+      b' + k * op.weight av ≤ b'' + 1
+
+/-- Steps that apply an operation to a fixed number go to the closed form of the steps, and take at
+    least the budget that the closed form is charged. -/
+theorem litIter_litOp {ev₁ ev₂ : Nat → Tm d n → LitResult} {c : DeclId} {ls : List Lvl} {op : LitOp}
+    {a : Tm d n}
+    (hstep : ∀ (r : Nat) {b b₂ : Nat}, b ≤ b₂ →
+      StepLe op r 1 (ev₁ b (.app (.app (.const c ls) a) (.natLit r))) (ev₂ b₂ a))
+    (hspend : LitSpends ev₂) (hself : LitMono ev₂ ev₂) :
+    ∀ (k i r b b₂ : Nat), b ≤ b₂ + 1 → IterLe op (k + 1) r
+      (litIter ev₁ (.app (.app (.const c ls) a.tshift.tshift) (.var 0)) (k + 1) i r b) (ev₂ b₂ a) := by
+  intro k
+  induction k with
+  | zero =>
+      intro i r b b₂ hb
+      cases b with
+      | zero => trivial
+      | succ b =>
+        have h1 := hstep r (Nat.le_of_succ_le_succ hb)
+        rw [litIter, Tm.tsubst2Fast_eq, litStepOp_tsubst2]
+        revert h1
+        cases ev₁ b (.app (.app (.const c ls) a) (.natLit r)) with
+        | outOfFuel _ => exact fun _ => trivial
+        | error _ => exact id
+        | ok o =>
+          cases o with
+          | none => exact id
+          | some p =>
+            obtain ⟨v1, b1⟩ := p
+            rintro ⟨av, b'', h2, rfl, hw⟩
+            dsimp only
+            exact ⟨av, b'', h2, by rw [LitOp.iter_succ, LitOp.iter_zero], by omega⟩
+  | succ k ih =>
+      intro i r b b₂ hb
+      cases b with
+      | zero => trivial
+      | succ b =>
+        have h1 := hstep r (Nat.le_of_succ_le_succ hb)
+        rw [litIter, Tm.tsubst2Fast_eq, litStepOp_tsubst2]
+        revert h1
+        cases ev₁ b (.app (.app (.const c ls) a) (.natLit r)) with
+        | outOfFuel _ => exact fun _ => trivial
+        | error _ => exact id
+        | ok o =>
+          cases o with
+          | none => exact id
+          | some p =>
+            obtain ⟨v1, b1⟩ := p
+            rintro ⟨av, b'', h2, rfl, hw⟩
+            dsimp only
+            cases b1 with
+            | zero => trivial
+            | succ b1 =>
+              have ih := ih (i + 1) (op.eval av r) (b1 + 1) b1
+                (Nat.le_refl _)
+              have hpos : 1 ≤ op.weight av := by cases op <;> simp [LitOp.weight]
+              have hle : b1 ≤ b₂ := by have := hspend h2; omega
+              have hm := hself a hle
+              revert ih
+              cases litIter ev₁ (.app (.app (.const c ls) a.tshift.tshift) (.var 0)) (k + 1) (i + 1)
+                (op.eval av r) (b1 + 1) with
+              | outOfFuel _ => exact fun _ => trivial
+              | error _ =>
+                  intro h; simp only [IterLe] at h
+                  rw [h, h2] at hm; cases hm
+              | ok o =>
+                cases o with
+                | none =>
+                    intro h; simp only [IterLe] at h
+                    rw [h, h2] at hm; cases hm
+                | some p =>
+                    obtain ⟨v, be⟩ := p
+                    rintro ⟨av', b3, h3, rfl, hw'⟩
+                    obtain ⟨b4, _, h4⟩ := hm.value h3
+                    rw [h2] at h4
+                    cases h4
+                    have := hspend h3
+                    refine ⟨av, b'', h2, LitOp.iter_shift op av (k + 1) r, ?_⟩
+                    rw [Nat.succ_mul (k + 1)]
+                    omega
+
+/-- A recursion into `Nat` over a numeral, with closed forms and without. -/
+theorem litRec_closed (h₁ : c₁.lit = .unrolled) (h₂ : c₂.lit = .closed)
+    {ev₂ : Nat → Tm d n → LitResult} {f : Nat}
+    (hev : ∀ g, g ≤ f → LitMono (litAll (cmp := c₁) S Φ Γ g) ev₂)
+    (hspend : LitSpends ev₂) (hself : LitMono ev₂ ev₂) (z : Tm d n) (s : Tm d (n + 2)) (cnt : Nat)
+    {b₁ b₂ : Nat} (hb : b₁ ≤ b₂) :
+    LitLe (litRec (cmp := c₁) S (litAll (cmp := c₁) S Φ Γ f) z s cnt b₁)
+      (litRec (cmp := c₂) S ev₂ z s cnt b₂) := by
+  have hf : LitMono (litAll (cmp := c₁) S Φ Γ f) ev₂ := hev f (Nat.le_refl f)
+  unfold litRec
+  by_cases hadd : (peelSucc 0 s).2 = .var 0
+  · simp only [hadd, ↓reduceIte]; exact LitLe.add _ (hf z hb)
+  · simp only [hadd, ↓reduceIte]
+    cases cnt with
+    | zero => exact hf z hb
+    | succ k =>
+        dsimp only
+        unfold_fast
+        by_cases hind : s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) =
+            s.tsubst2 (.natLit k) (.natLit 0)
+        · simp only [hind, ↓reduceIte]; exact hf _ hb
+        · simp only [hind, ↓reduceIte, h₁, h₂]
+          cases hop : litStepOp? S s with
+          | none => exact litRecIter_mono hf z s (k + 1) hb
+          | some p =>
+              obtain ⟨op, a⟩ := p
+              obtain ⟨c, ls, hc, rfl⟩ := litStepOp_spec hop
+              have hz := hf z hb
+              simp only [litRecIter, litOpIter, litThen]
+              revert hz
+              cases litAll (cmp := c₁) S Φ Γ f b₁ z with
+              | outOfFuel _ => exact fun _ => trivial
+              | error _ => intro h; simp only [LitLe] at h; rw [h]; rfl
+              | ok o =>
+                cases o with
+                | none => intro h; simp only [LitLe] at h; rw [h]; rfl
+                | some p =>
+                  obtain ⟨r0, d1⟩ := p
+                  rintro ⟨d2, hd, h⟩
+                  rw [h]
+                  simp only [CheckOutcome.bind]
+                  have hit := litIter_litOp (ev₁ := litAll (cmp := c₁) S Φ Γ f) (ev₂ := ev₂)
+                    (fun r _ _ hb => litAll_step h₁ hev hc a r hb) hspend hself k 0 r0 d1 d2 (by omega)
+                  revert hit
+                  cases litIter (litAll (cmp := c₁) S Φ Γ f)
+                    (.app (.app (.const c ls) a.tshift.tshift) (.var 0)) (k + 1) 0 r0 d1 with
+                  | outOfFuel _ => exact fun _ => trivial
+                  | error _ => intro h; simp only [IterLe] at h; rw [h]; rfl
+                  | ok o =>
+                    cases o with
+                    | none => intro h; simp only [IterLe] at h; rw [h]; rfl
+                    | some p =>
+                      obtain ⟨v, be⟩ := p
+                      rintro ⟨av, b'', h, rfl, hw⟩
+                      rw [h]
+                      have hcost : op.cost av (k + 1) ≤ (k + 1) * op.weight av - 1 := by
+                        unfold LitOp.cost; exact Nat.min_le_left _ _
+                      have hpos : 1 ≤ (k + 1) * op.weight av :=
+                        Nat.mul_pos (Nat.succ_pos k) (by cases op <;> simp [LitOp.weight])
+                      revert hw hcost hpos
+                      generalize (k + 1) * op.weight av = w
+                      intro hw hcost hpos
+                      dsimp only
+                      have hle : op.cost av (k + 1) ≤ b'' := by omega
+                      rw [ite_eq_left hle]
+                      exact ⟨b'' - op.cost av (k + 1), by omega, rfl⟩
+
+private theorem litAll_closed (hg : c₁.glue = c₂.glue) (h₁ : c₁.lit = .unrolled)
+    (h₂ : c₂.lit = .closed) : ∀ (f g f₂ : Nat), g ≤ f → g ≤ f₂ →
+      LitMono (litAll (cmp := c₁) S Φ Γ g) (litAll (cmp := c₂) S Φ Γ f₂)
+  | _, 0, _, _, _ => fun _ _ => trivial
+  | 0, _ + 1, _, h, _ => absurd h (Nat.not_succ_le_zero _)
+  | _, _ + 1, 0, _, h => absurd h (Nat.not_succ_le_zero _)
+  | f + 1, g + 1, f₂ + 1, hf, hle => by
+      have : GlueCmp.Le c₁ c₂ :=
+        { glue := hg, lit := fun h => by rw [h₁] at h; cases h }
+      have ih : ∀ g', g' ≤ g → LitMono (litAll (cmp := c₁) S Φ Γ g') (litAll (cmp := c₂) S Φ Γ f₂) :=
+        fun g' hg' => litAll_closed hg h₁ h₂ f g' f₂ (by omega) (by omega)
+      refine litStep_le (Nat.le_of_succ_le_succ hle) S Φ Γ (ih g (Nat.le_refl g))
+        (fun z s cnt _ _ hb => litRec_closed h₁ h₂ ih (fun h => litAll_spends (cmp := c₂) f₂ h)
+          (litAll_mono (cmp := c₂) S Φ Γ (Nat.le_refl f₂)) z s cnt hb)
+        (fun t b₁ _ hb => .inr ⟨by unfold litCall?; rw [h₁], fun v hv => ?_⟩)
+      have hok : LitArithOk S (litAll (cmp := c₁) S Φ Γ g) := litAll_arith (cmp := c₁) h₁ g
+      have h := litHead_arith (cmp := c₁) (Φ := Φ) (Γ := Γ) h₁ g hok b₁ (litCall_arith (cmp := c₂) hv)
+      revert h
+      cases litHead (cmp := c₁) g S Φ Γ (litAll (cmp := c₁) S Φ Γ g) b₁ t with
+      | outOfFuel _ => exact fun _ => trivial
+      | error _ => exact False.elim
+      | ok o => rintro ⟨b', rfl, hb'⟩; exact ⟨_, by omega, rfl⟩
+
+/-! ## 4. The evaluator -/
+
+/-- More fuel does not change an answer of the evaluator, and closed forms do not either. -/
+theorem litAll_le [hc : GlueCmp.Le c₁ c₂] {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) :
+    LitMono (litAll (cmp := c₁) S Φ Γ f₁) (litAll (cmp := c₂) S Φ Γ f₂) := by
+  have hg := hc.glue
+  have hl := hc.lit
+  clear hc
+  cases c₁ with
+  | mk g₁ l₁ =>
+  cases c₂ with
+  | mk g₂ l₂ =>
+  cases hg
+  cases l₁ <;> cases l₂
+  · exact fun {_ _} t h => litAll_mono (cmp := ⟨g₁, .unrolled⟩) S Φ Γ hle t h
+  · exact fun {_ _} t h => litAll_closed (c₁ := ⟨g₁, .unrolled⟩) (c₂ := ⟨g₁, .closed⟩) rfl rfl rfl f₁ f₁ f₂
+      (Nat.le_refl _) hle t h
+  · cases hl rfl
+  · exact fun {_ _} t h => litAll_mono (cmp := ⟨g₁, .closed⟩) S Φ Γ hle t h
+
+/-- **The closed forms lose nothing:** an answer of literal evaluation without them is its answer with
+    them, with the same fuel or more. -/
+theorem evalNatLit_le [GlueCmp.Le c₁ c₂] {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
+    OutcomeLe (evalNatLit (cmp := c₁) f₁ S Φ Γ t) (evalNatLit (cmp := c₂) f₂ S Φ Γ t) := by
+  unfold evalNatLit litBudget
+  have h := litAll_le (c₁ := c₁) (c₂ := c₂) (S := S) (Φ := Φ) (Γ := Γ) hle t
+    (Nat.mul_le_mul_right 1024 hle)
+  revert h
+  cases litAll (cmp := c₁) S Φ Γ f₁ (f₁ * 1024) t with
+  | outOfFuel _ => intro _; trivial
+  | error e => intro h; simp only [LitLe] at h; rw [h]; exact OutcomeLe.refl _
+  | ok o =>
+      cases o with
+      | none => intro h; simp only [LitLe] at h; rw [h]; exact OutcomeLe.refl _
+      | some p =>
+          obtain ⟨v, b⟩ := p
+          intro h
+          obtain ⟨b', _, h⟩ := h
+          rw [h]; exact OutcomeLe.refl _
+
+end LitWay
+
+/-- `evalNatLit_le` for the two ways of computing with numbers. -/
+theorem evalNatLit_closed (g : GlueWay) {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
+    OutcomeLe (evalNatLit (cmp := ⟨g, .unrolled⟩) f₁ S Φ Γ t)
+      (evalNatLit (cmp := ⟨g, .closed⟩) f₂ S Φ Γ t) :=
+  evalNatLit_le hle S Φ Γ t
+
+end Feijoa.Kernel

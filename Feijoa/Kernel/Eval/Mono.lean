@@ -127,7 +127,7 @@ theorem sameGlueWith_mono
     .ite (.ite (.refl _) ((normTyWith_mono hTy hTm hle Φ Γ B).bind fun _ =>
       (normTyWith_mono hTy hTm hle Φ Γ B').bind fun _ => .refl _)) (.refl _)
 
-theorem ifSameGlue_mono [cmp : GlueCmp] {α : Type}
+theorem ifSameGlue_mono {c₁ c₂ : GlueCmp} [hc : GlueCmp.SameGlue c₁ c₂] {α : Type}
     {wTy₁ wTy₂ : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)}
     {wTm₁ wTm₂ : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n)}
     (hTy : ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) A, OutcomeLe (wTy₁ Φ Γ A) (wTy₂ Φ Γ A))
@@ -136,25 +136,27 @@ theorem ifSameGlue_mono [cmp : GlueCmp] {α : Type}
     (φ : Cof d) (e : Tm d n) (B : Ty d n) (φ' : Cof d) (e' : Tm d n) (B' : Ty d n)
     {yes₁ no₁ yes₂ no₂ : Unit → CheckOutcome α}
     (hYes : OutcomeLe (yes₁ ()) (yes₂ ())) (hNo : OutcomeLe (no₁ ()) (no₂ ())) :
-    OutcomeLe (ifSameGlue wTy₁ wTm₁ f₁ Φ Γ φ e B φ' e' B' yes₁ no₁)
-      (ifSameGlue wTy₂ wTm₂ f₂ Φ Γ φ e B φ' e' B' yes₂ no₂) := by
-  cases cmp with
+    OutcomeLe (ifSameGlue (cmp := c₁) wTy₁ wTm₁ f₁ Φ Γ φ e B φ' e' B' yes₁ no₁)
+      (ifSameGlue (cmp := c₂) wTy₂ wTm₂ f₂ Φ Γ φ e B φ' e' B' yes₂ no₂) := by
+  unfold ifSameGlue
+  rw [hc.glue]
+  cases c₂.glue with
   | asWritten => exact .ite hYes hNo
   | evaluated =>
       exact (sameGlueWith_mono hTy hTm hle Φ Γ φ e B φ' e' B').bind fun _ => .ite hYes hNo
 
-variable [cmp : GlueCmp]
-
-theorem whnf_mono (S : Sig) :
+/-- More fuel does not change an answer of the normalizers, and neither does a way of comparing that
+    accepts at least as much. -/
+theorem whnf_le {c₁ c₂ : GlueCmp} [GlueCmp.SameGlue c₁ c₂] (S : Sig) :
     ∀ (f₁ : Nat) {f₂ : Nat}, f₁ ≤ f₂ →
       (∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n),
-        OutcomeLe (whnfTy f₁ S Φ Γ A) (whnfTy f₂ S Φ Γ A)) ∧
+        OutcomeLe (whnfTy (cmp := c₁) f₁ S Φ Γ A) (whnfTy (cmp := c₂) f₂ S Φ Γ A)) ∧
       (∀ (u : Bool) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n),
-        OutcomeLe (whnfTm f₁ u S Φ Γ t) (whnfTm f₂ u S Φ Γ t))
+        OutcomeLe (whnfTm (cmp := c₁) f₁ u S Φ Γ t) (whnfTm (cmp := c₂) f₂ u S Φ Γ t))
   | 0, _, _ => ⟨fun {_ _} _ _ _ => trivial, fun _ {_ _} _ _ _ => trivial⟩
   | f₁ + 1, 0, hle => absurd hle (Nat.not_succ_le_zero _)
   | f₁ + 1, f₂ + 1, hle => by
-      have ⟨ihTy, ihTm⟩ := whnf_mono S f₁ (Nat.le_of_succ_le_succ hle)
+      have ⟨ihTy, ihTm⟩ := whnf_le (c₁ := c₁) (c₂ := c₂) S f₁ (Nat.le_of_succ_le_succ hle)
       refine ⟨?_, ?_⟩
       · intro d n Φ Γ A
         match A with
@@ -203,32 +205,32 @@ theorem whnf_mono (S : Sig) :
             have hfb : ∀ q : Tm d n,
                 OutcomeLe
                   (if entailsDec d Φ (.ceq r .zero) then
-                    (synthNeutralTyWith (whnfTy f₁ S Φ Γ) S Γ q).bind fun
+                    (synthNeutralTyWith (whnfTy (cmp := c₁) f₁ S Φ Γ) S Γ q).bind fun
                       | some Tp =>
-                          (decodeIfF3Ty (whnfTy f₁ S Φ Γ) Tp).bind fun
-                            | .pathP _ a0 _ => whnfTm f₁ u S Φ Γ a0
+                          (decodeIfF3Ty (whnfTy (cmp := c₁) f₁ S Φ Γ) Tp).bind fun
+                            | .pathP _ a0 _ => whnfTm (cmp := c₁) f₁ u S Φ Γ a0
                             | _ => .ok (.papp q r)
                       | none => .ok (.papp q r)
                    else if entailsDec d Φ (.ceq r .one) then
-                    (synthNeutralTyWith (whnfTy f₁ S Φ Γ) S Γ q).bind fun
+                    (synthNeutralTyWith (whnfTy (cmp := c₁) f₁ S Φ Γ) S Γ q).bind fun
                       | some Tp =>
-                          (decodeIfF3Ty (whnfTy f₁ S Φ Γ) Tp).bind fun
-                            | .pathP _ _ a1 => whnfTm f₁ u S Φ Γ a1
+                          (decodeIfF3Ty (whnfTy (cmp := c₁) f₁ S Φ Γ) Tp).bind fun
+                            | .pathP _ _ a1 => whnfTm (cmp := c₁) f₁ u S Φ Γ a1
                             | _ => .ok (.papp q r)
                       | none => .ok (.papp q r)
                    else .ok (.papp q r))
                   (if entailsDec d Φ (.ceq r .zero) then
-                    (synthNeutralTyWith (whnfTy f₂ S Φ Γ) S Γ q).bind fun
+                    (synthNeutralTyWith (whnfTy (cmp := c₂) f₂ S Φ Γ) S Γ q).bind fun
                       | some Tp =>
-                          (decodeIfF3Ty (whnfTy f₂ S Φ Γ) Tp).bind fun
-                            | .pathP _ a0 _ => whnfTm f₂ u S Φ Γ a0
+                          (decodeIfF3Ty (whnfTy (cmp := c₂) f₂ S Φ Γ) Tp).bind fun
+                            | .pathP _ a0 _ => whnfTm (cmp := c₂) f₂ u S Φ Γ a0
                             | _ => .ok (.papp q r)
                       | none => .ok (.papp q r)
                    else if entailsDec d Φ (.ceq r .one) then
-                    (synthNeutralTyWith (whnfTy f₂ S Φ Γ) S Γ q).bind fun
+                    (synthNeutralTyWith (whnfTy (cmp := c₂) f₂ S Φ Γ) S Γ q).bind fun
                       | some Tp =>
-                          (decodeIfF3Ty (whnfTy f₂ S Φ Γ) Tp).bind fun
-                            | .pathP _ _ a1 => whnfTm f₂ u S Φ Γ a1
+                          (decodeIfF3Ty (whnfTy (cmp := c₂) f₂ S Φ Γ) Tp).bind fun
+                            | .pathP _ _ a1 => whnfTm (cmp := c₂) f₂ u S Φ Γ a1
                             | _ => .ok (.papp q r)
                       | none => .ok (.papp q r)
                    else .ok (.papp q r)) := by
@@ -354,10 +356,10 @@ theorem whnf_mono (S : Sig) :
             | .sum A0 B0 =>
                 have hfb : OutcomeLe
                     (match tyDown0 (.sum A0 B0) with
-                     | some (.sum A1 B1) => whnfTm f₁ u S Φ Γ (.fhcom (.sum A1 B1) r r' φ t1 b)
+                     | some (.sum A1 B1) => whnfTm (cmp := c₁) f₁ u S Φ Γ (.fhcom (.sum A1 B1) r r' φ t1 b)
                      | _ => .ok (.com (.sum A0 B0) r r' φ t1 b))
                     (match tyDown0 (.sum A0 B0) with
-                     | some (.sum A1 B1) => whnfTm f₂ u S Φ Γ (.fhcom (.sum A1 B1) r r' φ t1 b)
+                     | some (.sum A1 B1) => whnfTm (cmp := c₂) f₂ u S Φ Γ (.fhcom (.sum A1 B1) r r' φ t1 b)
                      | _ => .ok (.com (.sum A0 B0) r r' φ t1 b)) := by
                   split <;> first | exact ihTm u Φ Γ _ | exact .refl _
                 refine (ihTm true Φ Γ b).bind fun b' => ?_
@@ -372,10 +374,10 @@ theorem whnf_mono (S : Sig) :
             | .list A0 =>
                 have hfb : OutcomeLe
                     (match tyDown0 (.list A0) with
-                     | some (.list A1) => whnfTm f₁ u S Φ Γ (.fhcom (.list A1) r r' φ t1 b)
+                     | some (.list A1) => whnfTm (cmp := c₁) f₁ u S Φ Γ (.fhcom (.list A1) r r' φ t1 b)
                      | _ => .ok (.com (.list A0) r r' φ t1 b))
                     (match tyDown0 (.list A0) with
-                     | some (.list A1) => whnfTm f₂ u S Φ Γ (.fhcom (.list A1) r r' φ t1 b)
+                     | some (.list A1) => whnfTm (cmp := c₂) f₂ u S Φ Γ (.fhcom (.list A1) r r' φ t1 b)
                      | _ => .ok (.com (.list A0) r r' φ t1 b)) := by
                   split <;> first | exact ihTm u Φ Γ _ | exact .refl _
                 refine (ihTm true Φ Γ b).bind fun b' => ?_
@@ -452,15 +454,27 @@ theorem whnf_mono (S : Sig) :
         | .lam _ _ | .plam _ | .cPathP _ _ _ | .idIn _ _ | .cId _ _ _ | .cQuot _ _
         | .cPushout _ _ _ _ _ => exact .refl _
 
+theorem whnfTy_le {c₁ c₂ : GlueCmp} [GlueCmp.SameGlue c₁ c₂] {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n) :
+    OutcomeLe (whnfTy (cmp := c₁) f₁ S Φ Γ A) (whnfTy (cmp := c₂) f₂ S Φ Γ A) :=
+  (whnf_le S f₁ hle).1 Φ Γ A
+
+theorem whnfTm_le {c₁ c₂ : GlueCmp} [GlueCmp.SameGlue c₁ c₂] {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (u : Bool)
+    (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
+    OutcomeLe (whnfTm (cmp := c₁) f₁ u S Φ Γ t) (whnfTm (cmp := c₂) f₂ u S Φ Γ t) :=
+  (whnf_le S f₁ hle).2 u Φ Γ t
+
+variable [cmp : GlueCmp]
+
 theorem whnfTy_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n) :
     OutcomeLe (whnfTy f₁ S Φ Γ A) (whnfTy f₂ S Φ Γ A) :=
-  (whnf_mono S f₁ hle).1 Φ Γ A
+  (whnf_le S f₁ hle).1 Φ Γ A
 
 theorem whnfTm_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (u : Bool) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
     OutcomeLe (whnfTm f₁ u S Φ Γ t) (whnfTm f₂ u S Φ Γ t) :=
-  (whnf_mono S f₁ hle).2 u Φ Γ t
+  (whnf_le S f₁ hle).2 u Φ Γ t
 
 theorem whnfTy_mono_ok {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {S : Sig} {d n : Nat}
     {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n}
