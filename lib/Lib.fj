@@ -171,3 +171,4 @@ import Hierarchy.Projective
 import Combinatorics.FiniteDecidable
 import Combinatorics.FiniteClosure
 import Combinatorics.FiniteSigma
+import Foundations.QuotientPaths
