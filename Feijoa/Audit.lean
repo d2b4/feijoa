@@ -3204,6 +3204,21 @@ example :
 
 #print axioms Feijoa.CLI.runExtracted_ok
 
+-- ADR-33: `feijoa extract --run --steps` succeeds and fails as `--run` does and has the same result,
+-- and the count beside it is that of `IRExpr.runSteps` on the decoded arguments.
+example :
+    ∀ {α ε : Type} (progOf : α → Feijoa.Extract.ExtractedProg) (r : Except ε α) (input : List Char),
+      (Feijoa.CLI.runExtractedSteps progOf r input).map (fun o => (o.1, o.2.1)) =
+        Feijoa.CLI.runExtracted progOf r input ∧
+      ∀ {out : α} {s : List Char} {n : Nat},
+        Feijoa.CLI.runExtractedSteps progOf r input = .ok (out, s, n) →
+        ∃ vals : Feijoa.Extract.HostArgs (progOf out).sig.inputs,
+          Feijoa.Extract.decodeArgsChars (progOf out).sig.inputs input = .ok vals ∧
+          n = ((progOf out).ir.runSteps (progOf out).sig vals).1 :=
+  @Feijoa.CLI.runExtractedSteps_eq
+
+#print axioms Feijoa.CLI.runExtractedSteps_eq
+
 -- Issue #411: the pure part of every extracted program's `main`. The emitted `main` is one call to
 -- `exportedMain` (`Runtime.lean`, embedded verbatim), which runs `runExportedChars` on `exportSig`
 -- and `exported`; `evalExtracted` above runs it on `prog.ir.eval ()`. A success is the encoded

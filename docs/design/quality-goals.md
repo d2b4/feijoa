@@ -107,6 +107,7 @@ The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and s
 | --- | --- | --- |
 | Equations proved by `rfl` ([ADR-25](../decisions/adr-25-retire-monadtick.md)) | A change to the shape of fast substitution | Every other function |
 | Allocation ladders at `N`, `2N`, `4N` ([testing](../testing.md#allocation-ladders-issue-365)) | Steeper growth on the listed workloads | Other workloads, and time spent without allocating |
+| Step ladders at `N`, `2N`, `4N`, with a ceiling for each ([testing](../testing.md#step-ladders-adr-33)) | An extracted program that takes more steps than before, on the listed programs | Other programs, the cost of long numbers, and what one step costs in time |
 | Compiled-code audit and call-by-value gate ([ADR-24](../decisions/adr-24-cbv-trap-gate.md)) | Known slow constants, and arguments evaluated when they are not needed | Algorithmic growth |
 | Library gate budget of 600 s | A severalfold slowdown of the whole library | Anything smaller |
 | Limit of 30 s on ten numbers that come out of loops ([`ClosedNumbers.fj`](../../examples/surface/ClosedNumbers.fj), checked in `tests/boundaries.sh`) | A slowdown of about eight times in computing winding numbers, univalence included, since the check takes about 4 s | Anything smaller, and other computations with paths |
@@ -124,7 +125,7 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md) and not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the owner's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates are on nine programs over large numbers, on reading and printing one, on a merge, and on the memory of a search and a count, below.
+Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md), and `feijoa extract --run --steps` counts the steps of a run. Proving a bound is not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the owner's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates on time and memory are on nine programs over large numbers, on reading and printing one, on a merge, and on the memory of a search and a count, below. The step ladders gate the number of steps.
 
 Four facts matter to a user:
 

@@ -86,6 +86,18 @@ These run under Bazel, which exits with `3` for any failed test, also for a `--f
 
 On 2026-12-17 the block took about 3 s, up from 0.5 s with two points per case. Most of the difference is the four rational extractions, which run in parallel. Measurements: [research log](research-log/2026-12-17-allocation-ladders.md).
 
+### Step ladders (ADR-33)
+
+`//:steps_test` runs [`tests/steps.py`](../tests/steps.py), which counts the steps of eleven extracted programs with `feijoa extract --run --steps`, each at `N`, `2N` and `4N`. A program fails by the rule for the allocation ladders above, or when it takes more steps for each unit of `N^p` than its ceiling, about a quarter above the count when the ceiling was set. The ceiling is there because twice the steps at every size passes the first rule. Negative controls: a list reversed in quadratic time and declared linear, and a program with twice its steps.
+
+When a change to the extractor breaks a ceiling, find out why the program takes more steps before you raise it. When a change makes a program take much less, lower its ceiling. To add a program, put it in `examples/surface/StepCounts.fj` or use one from another example, and add a line to `CASES`. It takes about 5 s:
+
+```sh
+python3 tests/steps.py .bazel/bin/bin/feijoa
+```
+
+`FeijoaTests/Steps.lean` compares the count of each kind of expression with one made by hand. A new kind of `CoreIR` expression or loop in `Runtime.lean` needs a case in `Feijoa/Extract/CoreIR/Steps.lean` and a line there.
+
 ### On GitHub Actions
 
 [`verify.yml`](../.github/workflows/verify.yml) runs the same `bazel test //...` on a GitHub machine. It starts only when asked, because each run spends the account's Actions minutes:

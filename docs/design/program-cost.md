@@ -1,6 +1,6 @@
 # How a Program Should State and Prove What It Costs
 
-**Status:** proposal, 2026-12-30. [ADR-33](../decisions/adr-33-program-cost.md) adopts it. Nothing in Feijoa has changed yet, and [what to build](#what-to-build) gives the order.
+**Status:** proposal, 2026-12-30. [ADR-33](../decisions/adr-33-program-cost.md) adopts it. The first step of [what to build](#what-to-build) is built: Feijoa counts the steps of a run. It does not write the function that counts yet.
 
 **The question.** How should a certified program in Feijoa state and prove what it costs to run, so that the bound still means something for the extracted program? And how should each program show which claims are proved, which are only tested, and which nobody has made?
 
@@ -40,13 +40,13 @@ What this promises, and what it does not:
 - **It also bounds memory use from above.** Each operation builds at most a number of new cells that is fixed by the program, apart from the digits of numbers. So the steps bound what is allocated in total, though not what is live at once, and not the depth of the stack.
 - **It does not count the size of numbers.** Adding two numbers is one step, however many digits they have. Squaring a number 20 times takes 145 steps and 49 million instructions. So a claim about steps comes with a claim about the largest number, or says that there is none.
 - **One operation may not hide a long computation.** Addition, subtraction, multiplication and division qualify, because the result has at most one digit more than the two inputs together. A power does not: `2^n` has `n` digits. Since #586 power is an operation of `CoreIR`, computed by squaring. So it has to cost one step for each multiplication that it makes, about two for each binary digit of the exponent.
-- **A fold that stops early has to count what it runs.** Since #592 `CoreIR` has such folds. One over numbers computes a step twice when more than a million steps wait for a result, and both runs count.
+- **A fold that stops early has to count what it runs.** Since #592 `CoreIR` has such folds. The turns after the stop cost nothing. A step that waits for the recursive result costs one more when the result arrives. A fold over numbers computes a step twice when more than a million steps wait, and both runs count.
 - **It is not time.** In the programs that we measured on small numbers, one step took between about 20 and 280 native instructions. The proof stops at `CoreIR`, like the proofs that the program is [correct](extraction.md). Lean's compiler, its memory management and the reading and printing of data are trusted, and we measure them.
 
 ### What the author does
 
 1. **Write the program and prove it correct,** as today.
-2. **Ask for its steps on some inputs.** `feijoa extract --run` gets an option that prints them. The count is the same on every machine and in every run, so it can be a test: run growing inputs and compare. This is what "tested" means below, and it is where to begin, because it finds a quadratic program in a second.
+2. **Ask for its steps on some inputs.** `feijoa extract --run` prints them with the option `--steps` ([guide](../guide.md#counting-the-steps-of-a-run---steps)). The count is the same on every machine and in every run, so it can be a test: run growing inputs and compare. This is what "tested" means below, and it is where to begin, because it finds a quadratic program in a second.
 3. **Import the generated function.** For an entry `Queue.answers` the build writes a module with
 
    ```text
@@ -99,6 +99,8 @@ A bound is proved about a term of Feijoa. It is worth something only if that ter
 1. **The count is a program.** `IRExpr.count e` is another `CoreIR` program, and evaluating it gives exactly the count: `e.count.eval ρ = e.steps ρ` (`eval_count`).
 2. **The count returns the program's own result** beside the steps. For data the two are equal, and functions take equal arguments to equal results (`steps_same`).
 3. **Owed: every `CoreIR` program is the value of a core term.** A function `quote` turns a closed `CoreIR` program `c` of type `T` into a core term, and `ExtRel S ⌜T⌝ (quote c) (some T) (c.eval ())` holds, where `⌜T⌝` is the core type for `T`. `ExtRel` is the relation in which [extraction's own theorem](extraction.md) `extractToIR_sound_erased` is stated. That theorem goes from a core term to a program. This one goes back, by induction on `c`.
+
+The count that `--steps` prints has its own proof of the second statement, `IRExpr.runSteps_eq` in [`StepsSound.lean`](../../Feijoa/Extract/CoreIR/StepsSound.lean), for the kinds of expression that `CoreIR` has today. The files of the trial know only those of the commit before #606.
 
 Applied to `e.count`, the three say that for all inputs `quote e.count` equals the steps and the result. **So the theorems are about core terms and not about text.** The text that an author reads is elaborated like any other, and the build then has the kernel check that the result equals `quote e.count` by computation. An error of the printer or the elaborator is caught there, for each program.
 
@@ -187,7 +189,7 @@ Three things follow.
 
 Each step is useful without the next, and step 3 waits for step 2.
 
-1. **The count.** Move the Lean function that counts into `Feijoa/Extract`, print the steps with `extract --run`, and gate the growth of a few programs, among them the merge above.
+1. **The count. Built** ([log](../research-log/2026-12-30-step-counts.md)). `IRExpr.evalSteps` in [`Steps.lean`](../../Feijoa/Extract/CoreIR/Steps.lean) counts, `extract --run --steps` prints the count, and [`tests/steps.py`](../../tests/steps.py) gates the growth of eleven programs, among them the merge above. The function takes the count so far as an argument, so that long loops do not run out of stack. The trial's function, and the `count` of step 2, return the steps of each part instead. Step 2 has to prove that the two give the same total.
 2. **The generated function,** written by `feijoa extract` and by the Bazel build, with a definition for each loop. Move `count` and its two theorems from the trial into `Feijoa/Extract`, in the order that the text should have, and prove the [third statement](#what-ties-a-bound-to-the-program).
 3. **The library:** `tick`, `bnd` and the loop theorems, then a queue with its operations, their correctness and their bounds, and `lib/PROGRAMS.md` with its script. The queue is the first program with a row. **The library does not start to collect bounds before step 2 has its theorem or its fallback,** because the bounds are what would be costly to redo.
 4. **Arithmetic.** A tactic for inequalities on natural numbers. It would shorten every one of these proofs, and others in the library.

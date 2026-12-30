@@ -2814,7 +2814,8 @@ assert stats_of(missing, expect=1)["code"] == "MISSING_MODULE"
 
 # 3. Ladders. Each workload runs at N, 2N and 4N (issue #365). It fails if either doubling ratio
 # exceeds 1.25 * 2^p, or if the exponent rises: log2 of the second ratio exceeds log2 of the first by
-# more than RISE. A polynomial's ratio climbs towards 2^degree from below as lower-order terms fade
+# more than RISE (tests/growth.py). A polynomial's ratio climbs towards 2^degree from below as lower-order
+# terms fade
 # (by at most 0.40 in log2 on these workloads at the pinned N), while a 2^n term doubles its log2 at
 # every doubling, so a point at 4N exposes growth that a ratio bound at N alone hides. The bounds are
 # empirical ceilings at the pinned N, not the workloads' degrees: #97 and #98 grow at least cubically
@@ -2827,10 +2828,10 @@ assert stats_of(missing, expect=1)["code"] == "MISSING_MODULE"
 # motive's type alone does (each Path Nat n n looks n up through the context); while the checker built
 # truncSqTy, quotEqTy and quotSetTy with closures, n = 10 to 20 went 31,314 -> 2,169,758 (truncRec)
 # and 75,405 -> 8,551,956 (quotRec).
-import math
 from concurrent.futures import ThreadPoolExecutor
 
-RISE = 0.5
+sys.path.insert(0, "tests")
+from growth import ladder_failure
 
 def allocations(name, wl, n):
     src, args, expect = wl(n)
@@ -2838,19 +2839,6 @@ def allocations(name, wl, n):
     if expect == 1:
         assert out["code"] == "TYPE_MISMATCH", out
     return out["stats"]["allocations"]
-
-def ladder_failure(name, counts, p):
-    """Why the counts at N, 2N, 4N break the case's bound 1.25 * 2^p or rise in exponent, or None."""
-    (n, a1), (_, a2), (_, a4) = counts
-    bound = 1.25 * 2 ** p
-    for lo, hi, x, y in ((f"N={n}", "2N", a1, a2), ("2N", "4N", a2, a4)):
-        if y > bound * x:
-            return f"{name}: ratio {y / x:.2f} from {lo} to {hi} exceeds the bound {bound} ({x} -> {y})"
-    rise = math.log2(a4 / a2) - math.log2(a2 / a1)
-    if rise > RISE:
-        return (f"{name}: rising exponent, log2 of the ratio grew by {rise:.2f} > {RISE} "
-                f"({a2 / a1:.2f} then {a4 / a2:.2f}; {a1} -> {a2} -> {a4})")
-    return None
 
 def ladder(name, wl, n, p):
     return ladder_failure(name, [(n * k, allocations(name, wl, n * k)) for k in (1, 2, 4)], p)
