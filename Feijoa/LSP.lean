@@ -2,6 +2,8 @@ import Feijoa.LSP.Protocol
 import Feijoa.LSP.Goals
 import Feijoa.LSP.ElabMemo
 import Feijoa.LSP.Server
+import Feijoa.LSP.Objects
+import Feijoa.LSP.ObjectsSound
 import Feijoa.LSP.IO
 import Feijoa.LSP.IO.Sound
 import Feijoa.LSP.BeqSound
