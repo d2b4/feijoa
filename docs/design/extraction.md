@@ -128,7 +128,7 @@ The step of `nat_div_mod` is that of Rocq's [`divmod`](../bibliography.md#rocq-d
 - A power needs memory for all its digits. A program that uses only a part of them, such as the last three, still computes all.
 - Folds over lists have no closed forms. They stop early and start at the front, as [described below](#folds-that-stop-early-592-599).
 - A recursion whose result has only a few values, such as the parity of a number computed by `negb`, takes one step for each unit: 0.3 s for 10⁸. No function of `lib/` that extracts is of this kind.
-- The kernel does not use this. Its [literal evaluator](numerals.md#62-the-literal-evaluator) has a closed form for steps that add a constant to the recursive result and for steps that ignore it, and none for multiplication or comparison.
+- The kernel does not use this. Its [literal evaluator](numerals.md#62-the-literal-evaluator) recognizes fewer shapes: it has closed forms for the library's addition, multiplication, power, subtraction and division, and none for comparison or for a step with its arguments in the other order.
 
 **What others do.** Every system we looked at represents numbers in binary and replaces the arithmetic functions:
 

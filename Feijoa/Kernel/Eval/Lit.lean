@@ -1,6 +1,4 @@
-import Feijoa.Kernel.Eval.LitBase
-import Feijoa.Kernel.Eval.Sound
-import Feijoa.Kernel.Eval.Mono
+import Feijoa.Kernel.Eval.LitArith
 
 /-!
 # Verified Literal Evaluation Soundness & Monotonicity (`Feijoa.Kernel.Eval.Lit`, `M10.0n`)
@@ -20,6 +18,13 @@ open Feijoa.Syntax
 open Feijoa.Rules
 
 /-! ## 2. Soundness -/
+
+theorem litThen_ok {o : LitResult} {k : Nat → Nat → LitResult} {r : Nat × Nat}
+    (h : litThen o k = .ok (some r)) : ∃ v b, o = .ok (some (v, b)) ∧ k v b = .ok (some r) := by
+  obtain ⟨o', ho, h⟩ := CheckOutcome.bind_ok h
+  cases o' with
+  | none => cases h
+  | some p => exact ⟨p.1, p.2, ho, h⟩
 
 /-- An evaluator is sound when every value it reports is the term's value. -/
 def LitSound (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
@@ -153,11 +158,25 @@ theorem natRec_succIter_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceC
       rw [show r0 + c * (cnt + 1) = r0 + c * cnt + c by rw [Nat.mul_succ]; omega]
       exact h1.trans (h2.trans h3)
 
-theorem litRec_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem litOpIter_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {ev : Nat → Tm d n → LitResult} (hev : LitSound S Φ Γ ev) {z a : Tm d n} {s : Tm d (n + 2)}
+    {op : LitOp} (hop : litStepOp? S s = some (op, a))
+    (hz : HasType S Φ Γ z .nat) (hs : HasType S Φ (.snoc (.snoc Γ .nat) .nat) s .nat)
+    {cnt b r b' : Nat} (h : litOpIter ev op z a cnt b = .ok (some (r, b'))) :
+    TmEq S Φ Γ (.natRec .nat z s (.natLit cnt)) (.natLit r) .nat := by
+  obtain ⟨r0, b1, hz_ok, h⟩ := litThen_ok h
+  obtain ⟨av, b2, ha_ok, h⟩ := litThen_ok h
+  split at h
+  · cases h
+    exact natRec_litOp_sound hSig hop hz hs (hev hz hz_ok)
+      (hev (litStepOp_hasType hSig hop hz.ctxWf hs) ha_ok) cnt
+  · cases h
+
+theorem litRec_sound [cmp : GlueCmp] {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {ev : Nat → Tm d n → LitResult} (hev : LitSound S Φ Γ ev) {z : Tm d n} {s : Tm d (n + 2)}
     (hC : TyWf S Φ (.snoc Γ .nat) .nat)
     (hz : HasType S Φ Γ z .nat) (hs : HasType S Φ (.snoc (.snoc Γ .nat) .nat) s .nat)
-    {cnt b r b' : Nat} (h : litRec ev z s cnt b = .ok (some (r, b'))) :
+    {cnt b r b' : Nat} (h : litRec S ev z s cnt b = .ok (some (r, b'))) :
     TmEq S Φ Γ (.natRec .nat z s (.natLit cnt)) (.natLit r) .nat := by
   have hΓ := hz.ctxWf
   unfold litRec at h
@@ -198,7 +217,10 @@ theorem litRec_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ
           have hbody : HasType S Φ Γ (s.tsubst2 (.natLit k) (.natLit 0)) .nat :=
             HasType.tsubst2 (C := .nat) hΓ hs hk (.natLit 0 hΓ)
           exact h1.trans (h2.trans (hev hbody h))
-        · exact litRecIter_sound hev hC hz hs h
+        · split at h
+          · rename_i op a _ hop
+            exact litOpIter_sound hSig hev hop hz hs h
+          · exact litRecIter_sound hev hC hz hs h
 
 section Algorithms
 
@@ -277,6 +299,20 @@ theorem litHead_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : 
           exact ht1Eq.trans ((TmEq.succ_cong (hev hu hu_ok)).trans (TmEq.natLit_succ v hΓ).sym)
     · cases h
 
+/-- A call computed by its closed form, or the evaluator's own rules. -/
+theorem litCallHead_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d}
+    {Γ : Ctx d n} {ev : Nat → Tm d n → LitResult} (hev : LitSound S Φ Γ ev) {b : Nat} {t : Tm d n}
+    {r b' : Nat} (ht : HasType S Φ Γ t .nat)
+    (h : (match litCall? S t with
+      | some v => .ok (some (v, b))
+      | none => litHead fuel S Φ Γ ev b t) = CheckOutcome.ok (some (r, b'))) :
+    TmEq S Φ Γ t (.natLit r) .nat := by
+  split at h
+  · rename_i hv
+    cases h
+    exact (litCall_arith hv).sound hSig ht
+  · exact litHead_sound hSig fuel hev ht h
+
 theorem litStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d}
     {Γ : Ctx d n} {ev : Nat → Tm d n → LitResult} (hev : LitSound S Φ Γ ev) :
     LitSound S Φ Γ (litStep fuel S Φ Γ ev) := by
@@ -290,7 +326,7 @@ theorem litStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : 
     subst h0
     simp only [succIter] at hi2
     rw [hi2] at h
-    exact litHead_sound hSig fuel hev ht h
+    exact litCallHead_sound hSig fuel hev ht h
   unfold litAdd at h
   obtain ⟨o, hhead, hmap⟩ := CheckOutcome.map_ok h
   cases o with
@@ -301,7 +337,7 @@ theorem litStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : 
       obtain ⟨rfl, -⟩ := hmap
       rw [← hi2] at ht
       obtain ⟨hbase, hval⟩ := succIter_sound hSig i ht
-      have hv := litHead_sound hSig fuel hev hbase hhead
+      have hv := litCallHead_sound hSig fuel hev hbase hhead
       have := hval hv
       rw [hi2] at this
       rwa [hi1, Nat.zero_add]
@@ -354,6 +390,31 @@ theorem LitLe.add (j : Nat) {o₁ o₂ : LitResult} (h : LitLe o₁ o₂) :
           obtain ⟨b', hle, rfl⟩ := h
           exact ⟨b', hle, rfl⟩
 
+/-- Refinement of the sequel of an evaluation. -/
+theorem LitLe.andThen {o₁ o₂ : LitResult} {k₁ k₂ : Nat → Nat → LitResult} (h : LitLe o₁ o₂)
+    (hk : ∀ v {c₁ c₂ : Nat}, c₁ ≤ c₂ → LitLe (k₁ v c₁) (k₂ v c₂)) :
+    LitLe (litThen o₁ k₁) (litThen o₂ k₂) := by
+  unfold litThen
+  cases o₁ with
+  | outOfFuel _ => trivial
+  | error e => simp only [LitLe] at h; subst h; rfl
+  | ok o =>
+      cases o with
+      | none => simp only [LitLe] at h; subst h; rfl
+      | some p =>
+          obtain ⟨v, b⟩ := p
+          obtain ⟨b', hle, rfl⟩ := h
+          exact hk v hle
+
+theorem litOpIter_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (hev : LitMono ev₁ ev₂)
+    (op : LitOp) (z a : Tm d n) (cnt : Nat) {b₁ b₂ : Nat} (hb : b₁ ≤ b₂) :
+    LitLe (litOpIter ev₁ op z a cnt b₁) (litOpIter ev₂ op z a cnt b₂) := by
+  refine (hev z hb).andThen fun r _ _ hc => (hev a hc).andThen fun av c₁ c₂ hc => ?_
+  by_cases h : op.cost av cnt r ≤ c₁
+  · rw [ite_eq_left h, ite_eq_left (Nat.le_trans h hc)]
+    exact ⟨_, Nat.sub_le_sub_right hc _, rfl⟩
+  · rw [ite_eq_right h]; trivial
+
 theorem litIter_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (hev : LitMono ev₁ ev₂)
     (s : Tm d (n + 2)) :
     ∀ (k i r b₁ b₂ : Nat), b₁ ≤ b₂ → LitLe (litIter ev₁ s k i r b₁) (litIter ev₂ s k i r b₂)
@@ -396,9 +457,9 @@ theorem litRecIter_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult}
           rw [h]
           exact litIter_mono hev s cnt 0 r0 d1 d2 hd
 
-theorem litRec_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (hev : LitMono ev₁ ev₂)
-    (z : Tm d n) (s : Tm d (n + 2)) (cnt : Nat) {b₁ b₂ : Nat} (hb : b₁ ≤ b₂) :
-    LitLe (litRec ev₁ z s cnt b₁) (litRec ev₂ z s cnt b₂) := by
+theorem litRec_mono [cmp : GlueCmp] (S : Sig) {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult}
+    (hev : LitMono ev₁ ev₂) (z : Tm d n) (s : Tm d (n + 2)) (cnt : Nat) {b₁ b₂ : Nat}
+    (hb : b₁ ≤ b₂) : LitLe (litRec S ev₁ z s cnt b₁) (litRec S ev₂ z s cnt b₂) := by
   unfold litRec
   by_cases hadd : (peelSucc 0 s).2 = .var 0
   · simp only [hadd, ↓reduceIte]; exact LitLe.add _ (hev z hb)
@@ -411,15 +472,20 @@ theorem litRec_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (he
         by_cases hind : s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) =
             s.tsubst2 (.natLit k) (.natLit 0)
         · simp only [hind, ↓reduceIte]; exact hev _ hb
-        · simp only [hind, ↓reduceIte]; exact litRecIter_mono hev z s (k + 1) hb
+        · simp only [hind, ↓reduceIte]
+          split
+          · exact litOpIter_mono hev _ _ _ (k + 1) hb
+          · exact litRecIter_mono hev z s (k + 1) hb
 
 section Algorithms
 
-variable [cmp : GlueCmp]
-
-theorem litHead_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat} (Φ : FaceCtx d)
-    (Γ : Ctx d n) {ev₁ ev₂ : Nat → Tm d n → LitResult} (hev : LitMono ev₁ ev₂) :
-    LitMono (litHead f₁ S Φ Γ ev₁) (litHead f₂ S Φ Γ ev₂) := by
+/-- One level of the evaluator refines another if the levels below do and recursions do. -/
+theorem litHead_le {c₁ c₂ : GlueCmp} [GlueCmp.Le c₁ c₂] {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) {ev₁ ev₂ : Nat → Tm d n → LitResult}
+    (hev : LitMono ev₁ ev₂)
+    (hrec : ∀ (z : Tm d n) (s : Tm d (n + 2)) (cnt : Nat) {b₁ b₂ : Nat}, b₁ ≤ b₂ →
+      LitLe (litRec (cmp := c₁) S ev₁ z s cnt b₁) (litRec (cmp := c₂) S ev₂ z s cnt b₂)) :
+    LitMono (litHead (cmp := c₁) f₁ S Φ Γ ev₁) (litHead (cmp := c₂) f₂ S Φ Γ ev₂) := by
   intro b₁ b₂ t hb
   unfold litHead
   split
@@ -439,7 +505,7 @@ theorem litHead_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Na
             intro h
             obtain ⟨c2, hc, h⟩ := h
             rw [h]
-            exact litRec_mono hev z s cnt hc
+            exact hrec z s cnt hc
   · rename_i c ls
     cases S.lookup c with
     | none => rfl
@@ -455,9 +521,9 @@ theorem litHead_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Na
         | axiomDecl => rfl
   · exact hev _ hb
   · rename_i f a
-    have hw := whnfTm_mono hle true S Φ Γ f
+    have hw := whnfTm_le (c₁ := c₁) (c₂ := c₂) hle true S Φ Γ f
     revert hw
-    cases whnfTm f₁ true S Φ Γ f with
+    cases whnfTm (cmp := c₁) f₁ true S Φ Γ f with
     | outOfFuel _ => intro _; trivial
     | error e => intro h; simp only [OutcomeLe] at h; rw [h]; rfl
     | ok f' =>
@@ -468,9 +534,9 @@ theorem litHead_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Na
         split
         · exact hev _ hb
         · rfl
-  · have hw := whnfTm_mono hle true S Φ Γ t
+  · have hw := whnfTm_le (c₁ := c₁) (c₂ := c₂) hle true S Φ Γ t
     revert hw
-    cases whnfTm f₁ true S Φ Γ t with
+    cases whnfTm (cmp := c₁) f₁ true S Φ Γ t with
     | outOfFuel _ => intro _; trivial
     | error e => intro h; simp only [OutcomeLe] at h; rw [h]; rfl
     | ok t1 =>
@@ -484,21 +550,52 @@ theorem litHead_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Na
         · rename_i u; exact LitLe.add 1 (hev u hb)
         · rfl
 
-theorem litStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat} (Φ : FaceCtx d)
-    (Γ : Ctx d n) {ev₁ ev₂ : Nat → Tm d n → LitResult} (hev : LitMono ev₁ ev₂) :
-    LitMono (litStep f₁ S Φ Γ ev₁) (litStep f₂ S Φ Γ ev₂) := fun t hb => by
+/-- As `litHead_le`, for the whole step: calls computed by closed forms refine as well. -/
+theorem litStep_le {c₁ c₂ : GlueCmp} [GlueCmp.Le c₁ c₂] {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) {ev₁ ev₂ : Nat → Tm d n → LitResult}
+    (hev : LitMono ev₁ ev₂)
+    (hrec : ∀ (z : Tm d n) (s : Tm d (n + 2)) (cnt : Nat) {b₁ b₂ : Nat}, b₁ ≤ b₂ →
+      LitLe (litRec (cmp := c₁) S ev₁ z s cnt b₁) (litRec (cmp := c₂) S ev₂ z s cnt b₂))
+    (hcall : ∀ (t : Tm d n) {b₁ b₂ : Nat}, b₁ ≤ b₂ →
+      litCall? (cmp := c₁) S t = litCall? (cmp := c₂) S t ∨
+      litCall? (cmp := c₁) S t = none ∧ ∀ v, litCall? (cmp := c₂) S t = some v →
+        LitLe (litHead (cmp := c₁) f₁ S Φ Γ ev₁ b₁ t) (.ok (some (v, b₂)))) :
+    LitMono (litStep (cmp := c₁) f₁ S Φ Γ ev₁) (litStep (cmp := c₂) f₂ S Φ Γ ev₂) := by
+  intro b₁ b₂ t hb
+  have key : LitLe
+      (match litCall? (cmp := c₁) S (peelSucc 0 t).2 with
+        | some v => .ok (some (v, b₁))
+        | none => litHead (cmp := c₁) f₁ S Φ Γ ev₁ b₁ (peelSucc 0 t).2)
+      (match litCall? (cmp := c₂) S (peelSucc 0 t).2 with
+        | some v => .ok (some (v, b₂))
+        | none => litHead (cmp := c₂) f₂ S Φ Γ ev₂ b₂ (peelSucc 0 t).2) := by
+    have hhead := litHead_le (c₁ := c₁) (c₂ := c₂) hle S Φ Γ hev hrec (peelSucc 0 t).2 hb
+    rcases hcall (peelSucc 0 t).2 hb with h | ⟨h, hv⟩
+    · rw [h]
+      cases litCall? (cmp := c₂) S (peelSucc 0 t).2 with
+      | none => exact hhead
+      | some v => exact ⟨_, hb, rfl⟩
+    · rw [h]
+      cases h2 : litCall? (cmp := c₂) S (peelSucc 0 t).2 with
+      | none => exact hhead
+      | some v => exact hv v h2
   unfold litStep
   dsimp only
   by_cases h0 : (peelSucc 0 t).1 = 0
-  · simp only [h0, ↓reduceIte]; exact litHead_mono hle S Φ Γ hev _ hb
-  · simp only [h0, ↓reduceIte]; exact LitLe.add _ (litHead_mono hle S Φ Γ hev _ hb)
+  · simp only [h0, ↓reduceIte]; exact key
+  · simp only [h0, ↓reduceIte]; exact LitLe.add _ key
+
+variable [cmp : GlueCmp]
 
 theorem litAll_mono (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) :
     ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ → LitMono (litAll S Φ Γ f₁) (litAll S Φ Γ f₂)
   | 0, _, _ => fun _ _ => trivial
   | _ + 1, 0, hle => absurd hle (Nat.not_succ_le_zero _)
   | _ + 1, _ + 1, hle =>
-      litStep_mono (Nat.le_of_succ_le_succ hle) S Φ Γ (litAll_mono S Φ Γ (Nat.le_of_succ_le_succ hle))
+      have ih : LitMono (litAll S Φ Γ _) (litAll S Φ Γ _) :=
+        litAll_mono S Φ Γ (Nat.le_of_succ_le_succ hle)
+      litStep_le (Nat.le_of_succ_le_succ hle) S Φ Γ ih (fun z s cnt => litRec_mono S ih z s cnt)
+        (fun _ _ _ _ => .inl rfl)
 
 /-- **Literal evaluation is fuel-monotone** (`M10.0n`). -/
 theorem evalNatLit_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat} (Φ : FaceCtx d)

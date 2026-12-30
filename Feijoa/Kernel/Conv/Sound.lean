@@ -1138,7 +1138,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               obtain ⟨U2, hU2, hB2, he2, hg2, hT2⟩ := hu.inv_unglue hSig
               obtain ⟨hgEq, hTg1, _⟩ := ihNeut hg1 hg2 hr
               obtain ⟨hφ, hj⟩ := sameEquivWith_sound hSig (Γ := Γ)
-                (fun hm h => whnfTm_sound (cmp := .evaluated) hSig fuel true hm h) hsame
+                (fun hm h => whnfTm_sound hSig fuel true hm h) hsame
               have hB : TyEq S Φ Γ T0 B2 := by
                 split at hBok
                 · next hs => exact hs ▸ .refl hB1

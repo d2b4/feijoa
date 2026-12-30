@@ -1,4 +1,4 @@
-import Feijoa.Kernel.Eval.Lit
+import Feijoa.Kernel.Eval.LitWay
 import Feijoa.Kernel.Conv.Core
 
 /-!
@@ -10,7 +10,9 @@ and proves both complete on that fragment (`Issue #14`):
 
 - `litAll_complete`: every `LitEval S t v d i` derivation evaluates to `.ok (some (v, b'))`
   whenever `d ≤ fuel` and `i ≤ budget`, regardless of whether `litRec` takes the additive
-  closed form (`succ^c ih`), the ignored-result shortcut, or `litIter`.
+  closed form (`succ^c ih`), the ignored-result shortcut, or `litIter`. The proof is about the
+  evaluator that unrolls every operation (`LitWay.unrolled`); `litAll_le` carries the result to the
+  evaluator with closed forms.
 - `convNatLit_complete`: whenever both sides have `LitEval` derivations within `fuel` and
   `litBudget fuel`, and either side satisfies `hasLitArg`, `convNatLit` decides
   `.ok (decide (a = b))` without invoking the lazy fallback continuation `k`.
@@ -425,9 +427,13 @@ private theorem litIter_complete_of_ev {S : Sig} {f : Nat} {ev : Nat → Tm 0 0 
       simp only [litIter, Tm.tsubst2Fast_eq, hevalS]
       exact hevalR
 
+private theorem litCall?_unrolled (hun : cmp.lit = .unrolled) (S : Sig) {d n : Nat} (t : Tm d n) :
+    litCall? S t = none := by
+  unfold litCall?; rw [hun]
+
 /-- One fuel step of `litAll` completeness, given completeness `ih` at depth `f`.
     Only `.succ` recurses structurally on `LitEval`; all other constructors invoke `ih`. -/
-private theorem litStep_complete_of_ih {S : Sig} {f : Nat}
+private theorem litStep_complete_of_ih {S : Sig} {f : Nat} (hun : cmp.lit = .unrolled)
     (ih : ∀ {t : Tm 0 0} {v d i : Nat}, LitEval S t v d i →
       ∀ {b : Nat}, d ≤ f → i ≤ b →
         ∃ b', b - i ≤ b' ∧ litAll S [] .nil f b t = .ok (some (v, b'))) :
@@ -435,11 +441,13 @@ private theorem litStep_complete_of_ih {S : Sig} {f : Nat}
       ∀ {budget : Nat}, d ≤ f + 1 → i ≤ budget →
         ∃ b', budget - i ≤ b' ∧ litAll S [] .nil (f + 1) budget t = .ok (some (v, b'))
   | _, _, _, _, .natLit _, budget, _, _ =>
-      ⟨budget, Nat.sub_le _ _, rfl⟩
+      ⟨budget, Nat.sub_le _ _, by
+        simp only [litAll, litStep, peelSucc, ↓reduceIte, litCall?_unrolled hun, litHead]⟩
   | _, _, _, _, .zero, budget, _, _ =>
-      ⟨budget, Nat.sub_le _ _, rfl⟩
+      ⟨budget, Nat.sub_le _ _, by
+        simp only [litAll, litStep, peelSucc, ↓reduceIte, litCall?_unrolled hun, litHead]⟩
   | _, _, _, _, .succ ht, budget, hfuel, hbud => by
-      obtain ⟨b', hb', heval⟩ := litStep_complete_of_ih ih ht hfuel hbud
+      obtain ⟨b', hb', heval⟩ := litStep_complete_of_ih hun ih ht hfuel hbud
       refine ⟨b', hb', ?_⟩
       change litStep f S [] .nil (litAll S [] .nil f) budget (.succ _) = _
       rw [litStep_succ]
@@ -450,14 +458,14 @@ private theorem litStep_complete_of_ih {S : Sig} {f : Nat}
       have hdf : _ ≤ f := Nat.le_of_succ_le_succ hfuel
       obtain ⟨b', hb', heval⟩ := ih hbody hdf hbud
       refine ⟨b', hb', ?_⟩
-      simp only [litAll, litStep, peelSucc, ↓reduceIte, litHead, hlu, hlen,
+      simp only [litAll, litStep, peelSucc, ↓reduceIte, litCall?_unrolled hun, litHead, hlu, hlen,
         Tm.closedShiftFast_eq, Tm.closedShift_zero]
       exact heval
   | _, _, _, _, .ann he, budget, hfuel, hbud => by
       have hdf : _ ≤ f := Nat.le_of_succ_le_succ hfuel
       obtain ⟨b', hb', heval⟩ := ih he hdf hbud
       refine ⟨b', hb', ?_⟩
-      simp only [litAll, litStep, peelSucc, ↓reduceIte, litHead]
+      simp only [litAll, litStep, peelSucc, ↓reduceIte, litCall?_unrolled hun, litHead]
       exact heval
   | _, _, _, _, .app hwh hbody, budget, hfuel, hbud => by
       have hfw : _ ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_of_succ_le_succ hfuel)
@@ -465,7 +473,7 @@ private theorem litStep_complete_of_ih {S : Sig} {f : Nat}
       have hwh' := whnfTm_mono_ok hfw hwh
       obtain ⟨b', hb', heval⟩ := ih hbody hdf hbud
       refine ⟨b', hb', ?_⟩
-      simp only [litAll, litStep, peelSucc, ↓reduceIte, litHead, hwh',
+      simp only [litAll, litStep, peelSucc, ↓reduceIte, litCall?_unrolled hun, litHead, hwh',
         CheckOutcome.bind, Tm.tsubst1Fast_eq]
       exact heval
   | _, _, _, _, @LitEval.natRec _ _ z m s cnt r0 v dm im dz iz dsteps isteps hm hz hsteps,
@@ -477,7 +485,7 @@ private theorem litStep_complete_of_ih {S : Sig} {f : Nat}
         (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_of_succ_le_succ hfuel))
       have him : im ≤ budget := by omega
       obtain ⟨b1, hb1, hevalM⟩ := ih hm hdm him
-      simp only [litAll, litStep, peelSucc, ↓reduceIte, litHead, hevalM, CheckOutcome.bind]
+      simp only [litAll, litStep, peelSucc, ↓reduceIte, litCall?_unrolled hun, litHead, hevalM, CheckOutcome.bind]
       unfold litRec
       if hadd : (peelSucc 0 s).2 = .var 0 then
         simp only [hadd, ↓reduceIte]
@@ -520,7 +528,7 @@ private theorem litStep_complete_of_ih {S : Sig} {f : Nat}
               obtain ⟨b2, hb2, heval0⟩ := ih hlast hdlast' hilast'
               exact ⟨b2, by omega, heval0⟩
             else
-              simp only [hind, ↓reduceIte]
+              simp only [hind, ↓reduceIte, hun]
               unfold litRecIter
               have hiz : iz ≤ b1 := by omega
               obtain ⟨b2, hb2, hevalZ⟩ := ih hz hdz hiz
@@ -529,16 +537,54 @@ private theorem litStep_complete_of_ih {S : Sig} {f : Nat}
               obtain ⟨b3, hb3, hevalIt⟩ := litIter_complete_of_ev ih hsteps hds histeps
               exact ⟨b3, by omega, hevalIt⟩
 
-/-- Budget-tracking completeness of `litAll` on `LitEval` derivations:
-    evaluating `t` succeeds with value `v` and leaves at least `budget - i` budget. -/
-theorem litAll_complete_budget {S : Sig} :
+/-- `litAll_complete_budget` for the evaluator that unrolls every operation. -/
+private theorem litAll_complete_unrolled {S : Sig} (hun : cmp.lit = .unrolled) :
     ∀ {fuel : Nat} {t : Tm 0 0} {v d i : Nat}, LitEval S t v d i →
       ∀ {budget : Nat}, d ≤ fuel → i ≤ budget →
         ∃ b', budget - i ≤ b' ∧ litAll S [] .nil fuel budget t = .ok (some (v, b'))
   | 0, _, _, _, _, he, _, hfuel, _ =>
       False.elim (Nat.not_succ_le_zero 0 (Nat.le_trans (litEval_depth_pos he) hfuel))
   | f + 1, _, _, _, _, he, _, hfuel, hbud =>
-      litStep_complete_of_ih (fun {_ _ _ _} he' {_} hf hb => litAll_complete_budget (fuel := f) he' hf hb) he hfuel hbud
+      litStep_complete_of_ih hun (fun {_ _ _ _} he' {_} hf hb =>
+        litAll_complete_unrolled hun (fuel := f) he' hf hb) he hfuel hbud
+
+omit cmp in
+mutual
+  /-- The relation depends on the way of evaluating only through weak-head evaluation, which does not
+      depend on how numbers are computed. -/
+  private theorem LitEval.way {c₁ c₂ : GlueCmp} [GlueCmp.SameGlue c₁ c₂] {S : Sig} :
+      ∀ {t : Tm 0 0} {v d i : Nat}, LitEval (cmp := c₁) S t v d i → LitEval (cmp := c₂) S t v d i
+    | _, _, _, _, @LitEval.natLit .(c₁) _ k => LitEval.natLit (cmp := c₂) k
+    | _, _, _, _, @LitEval.zero .(c₁) _ => LitEval.zero (cmp := c₂)
+    | _, _, _, _, @LitEval.succ .(c₁) _ _ _ _ _ h => .succ h.way
+    | _, _, _, _, @LitEval.const .(c₁) _ _ _ _ _ _ _ _ _ hlu hlen h => .const hlu hlen h.way
+    | _, _, _, _, @LitEval.ann .(c₁) _ _ _ _ _ _ h => .ann h.way
+    | _, _, _, _, @LitEval.app .(c₁) _ _ _ _ _ _ _ _ _ hw h =>
+        .app ((whnfTm_le (c₁ := c₁) (c₂ := c₂) (Nat.le_refl _) true S [] .nil _).ok_eq hw) h.way
+    | _, _, _, _, @LitEval.natRec .(c₁) _ _ _ _ _ _ _ _ _ _ _ _ _ hm hz hs => .natRec hm.way hz.way hs.way
+
+  private theorem LitSteps.way {c₁ c₂ : GlueCmp} [GlueCmp.SameGlue c₁ c₂] {S : Sig} :
+      ∀ {s : Tm 0 2} {k idx r v d i : Nat}, LitSteps (cmp := c₁) S s k idx r v d i →
+        LitSteps (cmp := c₂) S s k idx r v d i
+    | _, _, _, _, _, _, _, @LitSteps.zero .(c₁) _ s idx r => LitSteps.zero (cmp := c₂) s idx r
+    | _, _, _, _, _, _, _, @LitSteps.succ .(c₁) _ _ _ _ _ _ _ _ _ _ _ h hs => .succ h.way hs.way
+end
+
+/-- Budget-tracking completeness of `litAll` on `LitEval` derivations:
+    evaluating `t` succeeds with value `v` and leaves at least `budget - i` budget. -/
+theorem litAll_complete_budget {S : Sig} {fuel : Nat} {t : Tm 0 0} {v d i : Nat}
+    (he : LitEval S t v d i) {budget : Nat} (hfuel : d ≤ fuel) (hbud : i ≤ budget) :
+    ∃ b', budget - i ≤ b' ∧ litAll S [] .nil fuel budget t = .ok (some (v, b')) := by
+  let c : GlueCmp := ⟨cmp.glue, .unrolled⟩
+  have hsame : GlueCmp.SameGlue cmp c := ⟨rfl⟩
+  have hc : GlueCmp.Le c cmp := { glue := rfl, lit := fun h => by cases h }
+  obtain ⟨b', hb', h⟩ := litAll_complete_unrolled (cmp := c) rfl
+    (LitEval.way (c₁ := cmp) (c₂ := c) he) hfuel hbud
+  have hle := litAll_le (c₁ := c) (c₂ := cmp) (S := S) (Φ := []) (Γ := .nil) (Nat.le_refl fuel) t
+    (Nat.le_refl budget)
+  rw [h] at hle
+  obtain ⟨b'', hb'', h⟩ := hle
+  exact ⟨b'', Nat.le_trans hb' hb'', h⟩
 
 /-- **Literal Evaluator Completeness (`[propext, Quot.sound]`, Issue #14):**
     Every closed `Nat` term with a `LitEval S t v d i` derivation evaluates via `litAll` to

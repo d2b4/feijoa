@@ -652,3 +652,22 @@ def nat_trichotomy (m : Nat) : Pi (n : Nat) -> Sum (Sum (lt m n) (m = n)) (lt n 
 
 theorem lt_trans (n m k : Nat) (h1 : lt n m) (h2 : lt m k) : lt n k :=
   leq_trans (succ n) m k h1 (leq_succ_l m k h2)
+
+-- ----------------------------------------------------------------------------
+-- 12. The order from a difference, for numbers too large to compare step by step
+-- ----------------------------------------------------------------------------
+
+-- `leq 998244353 1000000007` computes in as many steps as the smaller number has units, and the
+-- checker computes the difference at once: `leq_of_sub_zero 998244353 1000000007 (<i> 0)` (#595).
+theorem leq_of_sub_zero (n : Nat) : Pi (m : Nat) -> sub n m = zero -> leq n m :=
+  match n with
+  | zero => fun m _ => tt
+  | succ k => fun m =>
+      match m with
+      | zero => fun p => neq_nat_zero_succ k (sym p)
+      | succ j => fun p => leq_of_sub_zero k j p
+      end
+  end
+
+theorem lt_of_sub_zero (n m : Nat) (p : sub (succ n) m = zero) : lt n m :=
+  leq_of_sub_zero (succ n) m p

@@ -568,7 +568,13 @@ Section 2.2 says why a value with a single use must not be moved into a function
 
 The Rocq development team. `Nat.v` of the core library of Rocq 9.1.1. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/theories/Corelib/Init/Nat.v)
 
-Defines division and remainder by `divmod`, one recursion on the dividend with two accumulators. Coq-HoTT's `nat_div_mod`, which `lib/` has ported, is the same recursion. The extractor recognizes its step ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: `divmod`, `div`, `modulo` and the comments on them. Stored copy: `sha256:aa616444db20a48256223c0a065731883ba105947ff13f1e63d4e6fc9e397666`.
+Defines division and remainder by `divmod`, one recursion on the dividend with two accumulators. Coq-HoTT's `nat_div_mod`, which `lib/` has ported, is the same recursion. The extractor recognizes its step ([folds over `Nat`](design/extraction.md#folds-over-nat-568)), and the checker the whole definition ([arithmetic on numerals](design/numerals.md#arithmetic-recognized-by-its-definition-594)). Read: `divmod`, `div`, `modulo` and the comments on them. Stored copy: `sha256:aa616444db20a48256223c0a065731883ba105947ff13f1e63d4e6fc9e397666`.
+
+### Rocq primitive integers
+
+The Rocq development team. *Primitive objects,* in the reference manual of Rocq 9.1.1. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/doc/sphinx/language/core/primitive.rst)
+
+63-bit machine integers are a type of their own, declared by axioms that `Print Assumptions` lists, and dedicated rules reduce their operations: the third way that Feijoa's [arithmetic on numerals](design/numerals.md#arithmetic-recognized-by-its-definition-594) is compared with. Read: the section on primitive integers. Stored copy: `sha256:f3f3230196defdea13b342a7e7a9da2ae68816980e93941346db87abf21f1cec`.
 
 ### Lean 4 natural numbers
 
