@@ -83,13 +83,14 @@ def _fj_module_impl(ctx):
     args.add_all([time, ctx.executable._feijoa, "elaborate", ctx.file.src])
     args.add_all(imported, before_each = "--interface")
     args.add_all(["--same-interface", interface, "--write-core", core])
+    args.add_all(["--program-digest-file", ctx.file._feijoa_digest])
 
     # The library gate counts the time towards its budget. A slower `feijoa` is another program, so it
     # elaborates every module again and the times are its own.
     ctx.actions.run_shell(
         command = _TIMED,
         arguments = [args],
-        inputs = depset([ctx.file.src, interface], transitive = [imported]),
+        inputs = depset([ctx.file.src, interface, ctx.file._feijoa_digest], transitive = [imported]),
         outputs = [core, time],
         tools = [ctx.executable._feijoa],
         mnemonic = "FeijoaElaborate",
@@ -152,7 +153,9 @@ def _fj_module_impl(ctx):
         progress_message = "Checking the goal pass on " + module,
     )
     return [
-        DefaultInfo(files = depset([report])),
+        # The object files are here so that they are on disk after a build that finds them in the shared
+        # cache. `feijoa lsp --objects` reads them.
+        DefaultInfo(files = depset([report, interface, core])),
         OutputGroupInfo(_validation = depset([goals])),
         FjInfo(
             checked = all_checked,
@@ -189,6 +192,7 @@ axiom is not inherited: each module that rests on one says so. `fj_modules` decl
         ),
         "src": attr.label(allow_single_file = [".fj"], mandatory = True),
         "_feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
+        "_feijoa_digest": attr.label(allow_single_file = True, default = "//:feijoa-digest"),
         "_goals": attr.label(cfg = "target", default = "//:fj-goals", executable = True),
         "_join": attr.label(cfg = "target", default = "//:fj-join", executable = True),
     },

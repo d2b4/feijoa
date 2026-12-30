@@ -559,13 +559,13 @@ theorem checkSurfaceModsMatches_append {fuel : Nat} :
       exact checkSurfaceModsMatches_append hrest h2
 
 /-- **Soundness of `checkDepsPrefix` (`[propext, Quot.sound]`):**
-    Whenever `checkDepsPrefix fuel deps = .ok (coreDeps, metaEnv, globals, st)`,
+    Whenever `checkDepsPrefix objects fuel deps = .ok (coreDeps, metaEnv, globals, st)`,
     `deps` and `coreDeps` pass `checkSurfaceModsMatches (fuel + 512)` (`SurfaceModsMatch`) and
     `checkModList` (`checkCoreModules`, `SigWf st.sig`). -/
-theorem checkDepsPrefix_sound {fuel : Nat} {deps : List SurfaceModule}
+theorem checkDepsPrefix_sound {objects : List ElabMemo} {fuel : Nat} {deps : List SurfaceModule}
     {coreDeps : List CoreModule} {metaEnv : SurfaceMetaEnv}
     {globals : List GlobalInfo} {st : CheckState}
-    (h : checkDepsPrefix fuel deps = .ok (coreDeps, metaEnv, globals, st)) :
+    (h : checkDepsPrefix objects fuel deps = .ok (coreDeps, metaEnv, globals, st)) :
     checkSurfaceModsMatches (fuel + 512) [] deps coreDeps = .ok metaEnv ∧
     checkModList fuel initCheckState coreDeps = .ok st ∧
     SurfaceModsMatch [] deps coreDeps metaEnv ∧
@@ -586,6 +586,12 @@ theorem checkDepsPrefix_sound {fuel : Nat} {deps : List SurfaceModule}
     simp [checkCoreModules, hChk, bind, Except.bind]
   have hSig : SigWf st0.sig := (checkCoreModules_sound hCoreMods).2.2.2.1
   exact ⟨hVal, hChk, checkSurfaceModsMatches_sound hVal, hCoreMods, hSig⟩
+
+/-- With object files that hold what the elaborator gives, the imports' check answers as it does without. -/
+theorem checkDepsPrefix_faithful {objects : List ElabMemo} (h : ObjectsFaithful objects) (fuel : Nat)
+    (deps : List SurfaceModule) : checkDepsPrefix objects fuel deps = checkDepsPrefix [] fuel deps := by
+  unfold checkDepsPrefix
+  rw [elabDepModulesWithGlobals_faithful h]
 
 /-- Declarative validity of a sequence of `DeclCheckpoint`s starting from `(env, st)`. -/
 inductive CheckpointsValid (fuel : Nat) (curMod : ModName) (impSpecs : List SurfaceImportSpec) :
@@ -832,17 +838,17 @@ theorem depSourcesParsed_det {depSources : List (ModName × String)}
           rw [hdm, ih hf2]
 
 /-- Invariant for one cached `ModPrefixEntry` in `ServerState.modPrefixCache`. -/
-def ModPrefixEntryInv (e : ModPrefixEntry) : Prop :=
+def ModPrefixEntryInv (objects : List ElabMemo) (e : ModPrefixEntry) : Prop :=
   DepSourcesParsed e.depSources e.surfaceDeps ∧
-  checkDepsPrefix e.fuel e.surfaceDeps = .ok (e.coreDeps, e.metaEnv, e.globals, e.checkState)
+  checkDepsPrefix objects e.fuel e.surfaceDeps = .ok (e.coreDeps, e.metaEnv, e.globals, e.checkState)
 
 /-- Invariant for one cached `DeclPrefixEntry` in `ServerState.declPrefixCache`: its checkpoints
     run from the state after its dependencies, through the validator and kernel
     (`CheckpointsValid`) and through elaboration (`CheckpointsElab`, issue #416). -/
-def DeclPrefixEntryInv (e : DeclPrefixEntry) : Prop :=
+def DeclPrefixEntryInv (objects : List ElabMemo) (e : DeclPrefixEntry) : Prop :=
   ∃ surfaceDeps coreDeps metaEnvDeps stDeps metaEnvEnd stEnd globalsEnd,
     DepSourcesParsed e.depSources surfaceDeps ∧
-    checkDepsPrefix e.fuel surfaceDeps = .ok (coreDeps, metaEnvDeps, e.globalsDeps, stDeps) ∧
+    checkDepsPrefix objects e.fuel surfaceDeps = .ok (coreDeps, metaEnvDeps, e.globalsDeps, stDeps) ∧
     e.impMods = e.impSpecs.map (·.mod) ∧
     CheckpointsValid e.fuel e.mod e.impSpecs metaEnvDeps stDeps e.checkpoints metaEnvEnd stEnd ∧
     CheckpointsElab e.fuel e.mod e.impSpecs e.globalsDeps e.checkpoints globalsEnd
@@ -879,14 +885,26 @@ def AcceptedSnapshotSound (snap : DocSnapshot) : Prop :=
     1. Every entry in `modPrefixCache` satisfies `ModPrefixEntryInv`.
     2. Every entry in `elabMemo` satisfies `ElabMemoInv`.
     3. Every entry in `declPrefixCache` satisfies `DeclPrefixEntryInv`.
-    4. Every snapshot in `docSnapshots` with `checkedOk = true` satisfies `AcceptedSnapshotSound`. -/
-structure ServerStateInv (st : ServerState) : Prop where
-  modCacheOk : ∀ e ∈ st.modPrefixCache, ModPrefixEntryInv e
-  elabMemoOk : ∀ e ∈ st.elabMemo, ElabMemoInv e
-  declCacheOk : ∀ e ∈ st.declPrefixCache, DeclPrefixEntryInv e
+    4. Every snapshot in `docSnapshots` with `checkedOk = true` satisfies `AcceptedSnapshotSound`.
+    The object files that the server read are `objects`, and no message changes them. -/
+structure ServerStateInv (objects : List ElabMemo) (st : ServerState) : Prop where
+  objectsEq : st.objects = objects
+  modCacheOk : ∀ e ∈ st.modPrefixCache, ModPrefixEntryInv objects e
+  elabMemoOk : ∀ e ∈ st.elabMemo, ElabMemoInv objects e
+  declCacheOk : ∀ e ∈ st.declPrefixCache, DeclPrefixEntryInv objects e
   snapsOk : ∀ snap ∈ st.docSnapshots, snap.checkedOk = true → AcceptedSnapshotSound snap
 
-theorem initServerState_inv (fuel : Nat := 1024) : ServerStateInv (initServerState fuel) where
+theorem initServerState_inv (fuel : Nat := 1024) : ServerStateInv [] (initServerState fuel) where
+  objectsEq := rfl
+  modCacheOk := fun _ h => nomatch h
+  elabMemoOk := fun _ h => nomatch h
+  declCacheOk := fun _ h => nomatch h
+  snapsOk := fun _ h => nomatch h
+
+/-- The state in which `runLspServer` starts satisfies the invariant, whatever the object files hold. -/
+theorem startServerState_inv (fuel : Nat) (objects : List ElabMemo) :
+    ServerStateInv objects (startServerState fuel objects) where
+  objectsEq := rfl
   modCacheOk := fun _ h => nomatch h
   elabMemoOk := fun _ h => nomatch h
   declCacheOk := fun _ h => nomatch h
@@ -896,9 +914,9 @@ private theorem mem_take_sub {α : Type} {n : Nat} {x : α} {xs : List α}
     (h : x ∈ xs.take n) : x ∈ xs :=
   List.mem_of_mem_take h
 
-private theorem upsertModPrefix_inv {cache : List ModPrefixEntry} {e : ModPrefixEntry}
-    (hc : ∀ x ∈ cache, ModPrefixEntryInv x) (he : ModPrefixEntryInv e) :
-    ∀ x ∈ upsertModPrefix cache e, ModPrefixEntryInv x := by
+private theorem upsertModPrefix_inv {objects : List ElabMemo} {cache : List ModPrefixEntry} {e : ModPrefixEntry}
+    (hc : ∀ x ∈ cache, ModPrefixEntryInv objects x) (he : ModPrefixEntryInv objects e) :
+    ∀ x ∈ upsertModPrefix cache e, ModPrefixEntryInv objects x := by
   intro x hx
   unfold upsertModPrefix at hx
   have hx' := mem_take_sub hx
@@ -906,9 +924,9 @@ private theorem upsertModPrefix_inv {cache : List ModPrefixEntry} {e : ModPrefix
   | inl hEq => subst hEq; exact he
   | inr hFilt => exact hc x (List.mem_filter.mp hFilt).1
 
-private theorem upsertDeclPrefix_inv {cache : List DeclPrefixEntry} {e : DeclPrefixEntry}
-    (hc : ∀ x ∈ cache, DeclPrefixEntryInv x) (he : DeclPrefixEntryInv e) :
-    ∀ x ∈ upsertDeclPrefix cache e, DeclPrefixEntryInv x := by
+private theorem upsertDeclPrefix_inv {objects : List ElabMemo} {cache : List DeclPrefixEntry} {e : DeclPrefixEntry}
+    (hc : ∀ x ∈ cache, DeclPrefixEntryInv objects x) (he : DeclPrefixEntryInv objects e) :
+    ∀ x ∈ upsertDeclPrefix cache e, DeclPrefixEntryInv objects x := by
   intro x hx
   unfold upsertDeclPrefix at hx
   have hx' := mem_take_sub hx
@@ -1063,20 +1081,20 @@ private theorem matchDeclPrefix_spec {fuel : Nat} {curMod : ModName} {impSpecs :
                     exact .cons hBeq (ih ds hRest)
 
 /-- `recordPreCheckDiagnostic` always records `checkedOk = false` and preserves `ServerStateInv`. -/
-theorem recordPreCheckDiagnostic_preserves_inv {st : ServerState}
+theorem recordPreCheckDiagnostic_preserves_inv {objects : List ElabMemo} {st : ServerState}
     {uri : String} {version? : Option Nat} {text : String} {diag : Diagnostic}
-    (hInv : ServerStateInv st) :
+    (hInv : ServerStateInv objects st) :
     let out := recordPreCheckDiagnostic st uri version? text diag
-    ServerStateInv out.1 ∧
+    ServerStateInv objects out.1 ∧
     (findSnapshot out.1 uri).map (·.checkedOk) = some false := by
   unfold recordPreCheckDiagnostic
-  refine ⟨⟨hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, upsertSnapshot_false_inv hInv.snapsOk rfl⟩, ?_⟩
+  refine ⟨⟨hInv.objectsEq, hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, upsertSnapshot_false_inv hInv.snapsOk rfl⟩, ?_⟩
   simp [findSnapshot, upsertSnapshot]
 
 /-- The checkpoints that `lookupKnownElabs` returns are what elaborating their declarations from the
     imports' entries gives now. -/
-theorem lookupKnownElabs_elab {st : ServerState} {depEntry : ModPrefixEntry} {rootMod : SurfaceModule}
-    (hInv : ServerStateInv st) :
+theorem lookupKnownElabs_elab {objects : List ElabMemo} {st : ServerState} {depEntry : ModPrefixEntry} {rootMod : SurfaceModule}
+    (hInv : ServerStateInv objects st) :
     ∃ gEnd, CheckpointsElab st.fuel rootMod.name rootMod.effectiveImportSpecs depEntry.globals
       (lookupKnownElabs st depEntry rootMod) gEnd := by
   unfold lookupKnownElabs
@@ -1096,10 +1114,10 @@ theorem lookupKnownElabs_elab {st : ServerState} {depEntry : ModPrefixEntry} {ro
 
 /-- `analyzeDocument` checks the declarations with the elaborations that it kept, and the outcome is
     that of `checkDeclsIncremental`. -/
-theorem checkDeclsKnown_lookup {st : ServerState} {depEntry : ModPrefixEntry}
+theorem checkDeclsKnown_lookup {objects : List ElabMemo} {st : ServerState} {depEntry : ModPrefixEntry}
     {depSources : List (ModName × String)} {rootMod : SurfaceModule} {pre : List DeclCheckpoint}
     {globals : List GlobalInfo} {metaEnv : SurfaceMetaEnv} {checkState : CheckState}
-    {ds : List SurfaceDecl} (hInv : ServerStateInv st)
+    {ds : List SurfaceDecl} (hInv : ServerStateInv objects st)
     (hLookup : lookupDeclPrefix st depEntry depSources rootMod = (pre, globals, metaEnv, checkState)) :
     checkDeclsKnown st.fuel rootMod.name rootMod.effectiveImportSpecs
         (knownElabs st depEntry rootMod pre)
@@ -1119,13 +1137,13 @@ theorem checkDeclsKnown_lookup {st : ServerState} {depEntry : ModPrefixEntry}
 
 /-- Looking up or checking the imports keeps the state's invariant, whether or not they check, and
     what it returns on success is what `checkDepsPrefix` returns. -/
-theorem resolveDepsPrefix_inv {stOpen : ServerState} {depSources : List (ModName × String)}
-    {deps : List SurfaceModule} (hInv : ServerStateInv stOpen)
+theorem resolveDepsPrefix_inv {objects : List ElabMemo} {stOpen : ServerState} {depSources : List (ModName × String)}
+    {deps : List SurfaceModule} (hInv : ServerStateInv objects stOpen)
     (hParsed : DepSourcesParsed depSources deps) :
-    ServerStateInv (resolveDepsPrefix stOpen depSources deps).1 ∧
+    ServerStateInv objects (resolveDepsPrefix stOpen depSources deps).1 ∧
     (resolveDepsPrefix stOpen depSources deps).1.fuel = stOpen.fuel ∧
     ∀ entry n k, (resolveDepsPrefix stOpen depSources deps).2 = .ok (entry, n, k) →
-      checkDepsPrefix stOpen.fuel deps =
+      checkDepsPrefix objects stOpen.fuel deps =
         .ok (entry.coreDeps, entry.metaEnv, entry.globals, entry.checkState) := by
   unfold resolveDepsPrefix
   split
@@ -1142,11 +1160,11 @@ theorem resolveDepsPrefix_inv {stOpen : ServerState} {depSources : List (ModName
   · have hMemo := elabDepModulesMemo_eq (fuel := stOpen.fuel) (blocks := []) (mods := deps)
       hInv.elabMemoOk
     dsimp only
-    rw [hMemo.2]
+    rw [hInv.objectsEq, hMemo.2]
     split
-    · exact ⟨⟨hInv.modCacheOk, hMemo.1, hInv.declCacheOk, hInv.snapsOk⟩, rfl, fun _ _ _ h => nomatch h⟩
+    · exact ⟨⟨rfl, hInv.modCacheOk, hMemo.1, hInv.declCacheOk, hInv.snapsOk⟩, rfl, fun _ _ _ h => nomatch h⟩
     · next coreDeps metaEnvDeps globalsDeps stDeps hChk =>
-        refine ⟨⟨upsertModPrefix_inv hInv.modCacheOk ⟨hParsed, hChk⟩, hMemo.1, hInv.declCacheOk,
+        refine ⟨⟨rfl, upsertModPrefix_inv hInv.modCacheOk ⟨hParsed, hChk⟩, hMemo.1, hInv.declCacheOk,
           hInv.snapsOk⟩, rfl, ?_⟩
         intro entry n k h
         simp only [Except.ok.injEq, Prod.mk.injEq] at h
@@ -1160,11 +1178,11 @@ theorem resolveDepsPrefix_inv {stOpen : ServerState} {depSources : List (ModName
        and its `effectiveFilesFor` dependency map form a valid `SurfaceModuleGraphValid` graph and pass
        `checkSurfaceValidatedModules` (`SurfaceModsMatch`, `allSourceDecls`, `ElaboratesDecl`, `SigWf`,
        and `AssumptionsSound`). -/
-theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerState}
+theorem analyzeDocument_checkedOk_sound {objects : List ElabMemo} {disk : WorkspaceDiskMap} {st : ServerState}
     {uri : String} {version? : Option Nat} {text : String}
-    (hInv : ServerStateInv st) :
+    (hInv : ServerStateInv objects st) :
     let (st', _) := analyzeDocument disk st uri version? text
-    ServerStateInv st' ∧
+    ServerStateInv objects st' ∧
     ((findSnapshot st' uri).map (·.checkedOk) = some true →
       ∃ (rootMod : SurfaceModule) (surfaceMods : List SurfaceModule) (coreMods : List CoreModule)
         (metaEnv : SurfaceMetaEnv) (report : CheckCharReport),
@@ -1188,7 +1206,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
   cases hParse : parseSurfaceChars text.toList with
   | error ferr =>
       dsimp only
-      refine ⟨⟨hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, upsertSnapshot_false_inv hInv.snapsOk rfl⟩, ?_⟩
+      refine ⟨⟨hInv.objectsEq, hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, upsertSnapshot_false_inv hInv.snapsOk rfl⟩, ?_⟩
       intro hOk; simp [findSnapshot, upsertSnapshot] at hOk
   | ok parsedMod =>
       dsimp only
@@ -1196,7 +1214,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
       cases hGraph : loadSurfaceModuleGraph (st.fuel + 64) (filesToCharMap effFiles) parsedMod.name with
       | error ferr =>
           dsimp only
-          refine ⟨⟨hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, upsertSnapshot_false_inv hInv.snapsOk rfl⟩, ?_⟩
+          refine ⟨⟨hInv.objectsEq, hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, upsertSnapshot_false_inv hInv.snapsOk rfl⟩, ?_⟩
           intro hOk; simp [findSnapshot, upsertSnapshot] at hOk
       | ok surfaceMods =>
           dsimp only
@@ -1227,7 +1245,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
           let stOpen : ServerState :=
             { st with openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? := some parsedMod.name } }
           have hStep := resolveDepsPrefix_inv (stOpen := stOpen)
-            ⟨hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, hInv.snapsOk⟩ hCurDepParsed
+            ⟨hInv.objectsEq, hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, hInv.snapsOk⟩ hCurDepParsed
           rcases hDS : resolveDepsPrefix stOpen depSources deps with ⟨stAfterDeps, res⟩
           rw [hDS] at hStep
           obtain ⟨hInvAfterDeps, hFuelAfter, hOkStep⟩ := hStep
@@ -1235,13 +1253,13 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
           | error failed =>
               rcases failed with ⟨ferr, reusedDepElabs⟩
               try dsimp only
-              refine ⟨⟨hInvAfterDeps.modCacheOk, hInvAfterDeps.elabMemoOk, hInvAfterDeps.declCacheOk,
+              refine ⟨⟨hInvAfterDeps.objectsEq, hInvAfterDeps.modCacheOk, hInvAfterDeps.elabMemoOk, hInvAfterDeps.declCacheOk,
                 upsertSnapshot_false_inv hInvAfterDeps.snapsOk rfl⟩, ?_⟩
               intro hOk; simp [findSnapshot, upsertSnapshot] at hOk
           | ok triple =>
               rcases triple with ⟨depEntry, reusedDepMods, reusedDepElabs⟩
               try dsimp only
-              have hDepsChkOk : checkDepsPrefix st.fuel deps =
+              have hDepsChkOk : checkDepsPrefix objects st.fuel deps =
                   .ok (depEntry.coreDeps, depEntry.metaEnv, depEntry.globals, depEntry.checkState) :=
                 hOkStep _ _ _ rfl
               obtain ⟨hDepsVal, hDepsModList, _, _, _⟩ := checkDepsPrefix_sound hDepsChkOk
@@ -1252,7 +1270,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
               cases hImpNames : checkImportSpecNames rootMod.name depEntry.globals rootImpSpecs with
               | error iErr =>
                   try dsimp only
-                  refine ⟨⟨hInvAfterDeps.modCacheOk, hInvAfterDeps.elabMemoOk, hInvAfterDeps.declCacheOk,
+                  refine ⟨⟨hInvAfterDeps.objectsEq, hInvAfterDeps.modCacheOk, hInvAfterDeps.elabMemoOk, hInvAfterDeps.declCacheOk,
                     upsertSnapshot_false_inv hInvAfterDeps.snapsOk rfl⟩, ?_⟩
                   intro hOk; simp [findSnapshot, upsertSnapshot] at hOk
               | ok u =>
@@ -1358,7 +1376,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                       rw [hIncr] at hIncrSpec hIncrElab
                       obtain ⟨metaEnvFail, hOkPrefValid⟩ := hIncrSpec
                       have hAllPrefValid := checkpointsValid_append hPrevValid hOkPrefValid
-                      have hDeclEntryInv : DeclPrefixEntryInv
+                      have hDeclEntryInv : DeclPrefixEntryInv objects
                           { mod := rootMod.name, depSources := depSources, impMods := rootImps,
                             impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel,
                             globalsDeps := depEntry.globals,
@@ -1368,7 +1386,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                          by rw [hFuelAfter]; exact hDepsChkOk,
                          hRootImpsEq.symm, hAllPrefValid, checkpointsElab_append hPrevElab hIncrElab⟩
                       try dsimp only
-                      refine ⟨⟨hInvAfterDeps.modCacheOk, hInvAfterDeps.elabMemoOk,
+                      refine ⟨⟨hInvAfterDeps.objectsEq, hInvAfterDeps.modCacheOk, hInvAfterDeps.elabMemoOk,
                         upsertDeclPrefix_inv hInvAfterDeps.declCacheOk hDeclEntryInv,
                         upsertSnapshot_false_inv hInvAfterDeps.snapsOk rfl⟩, ?_⟩
                       intro hOk; simp [findSnapshot, upsertSnapshot] at hOk
@@ -1376,7 +1394,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                       rw [hIncr] at hIncrSpec hIncrElab
                       obtain ⟨hNewValid, _⟩ := hIncrSpec
                       have hAllValid := checkpointsValid_append hPrevValid hNewValid
-                      have hDeclEntryInv : DeclPrefixEntryInv
+                      have hDeclEntryInv : DeclPrefixEntryInv objects
                           { mod := rootMod.name, depSources := depSources, impMods := rootImps,
                             impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel,
                             globalsDeps := depEntry.globals,
@@ -1437,7 +1455,7 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
                            rfl, rfl, rfl, hFilesSelf, hRootParse, hRootMem, hGraphRoot, hParseRoot,
                            hCert, hMatch, hCov, hElab, hSig, hAssump⟩
                       try dsimp only
-                      refine ⟨⟨hInvAfterDeps.modCacheOk, hInvAfterDeps.elabMemoOk,
+                      refine ⟨⟨hInvAfterDeps.objectsEq, hInvAfterDeps.modCacheOk, hInvAfterDeps.elabMemoOk,
                         upsertDeclPrefix_inv hInvAfterDeps.declCacheOk hDeclEntryInv,
                         upsertSnapshot_true_inv hInvAfterDeps.snapsOk hSnapSound⟩, ?_⟩
                       intro _
@@ -1451,20 +1469,21 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
     `handleMessage` preserves `ServerStateInv`, so **every** snapshot in `st'.docSnapshots` with
     `checkedOk = true` satisfies `AcceptedSnapshotSound` (`SurfaceModuleGraphValid`, `SurfaceModsMatch`,
     `ElaboratesDecl`, `SigWf`, and `AssumptionsSound`). -/
-theorem handleMessage_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerState}
-    {msg : JsonVal} (hInv : ServerStateInv st) :
+theorem handleMessage_checkedOk_sound {objects : List ElabMemo} {disk : WorkspaceDiskMap} {st : ServerState}
+    {msg : JsonVal} (hInv : ServerStateInv objects st) :
     let (st', _) := handleMessage disk st msg
-    ServerStateInv st' ∧
+    ServerStateInv objects st' ∧
     (∀ snap ∈ st'.docSnapshots, snap.checkedOk = true → AcceptedSnapshotSound snap) := by
   have hSame : ∀ (s : ServerState),
+      s.objects = st.objects →
       s.modPrefixCache = st.modPrefixCache →
       s.elabMemo = st.elabMemo →
       s.declPrefixCache = st.declPrefixCache →
       s.docSnapshots = st.docSnapshots →
-      ServerStateInv s :=
-    fun s h1 h2 h3 h4 =>
-      ⟨h1 ▸ hInv.modCacheOk, h2 ▸ hInv.elabMemoOk, h3 ▸ hInv.declCacheOk, h4 ▸ hInv.snapsOk⟩
-  have hPres : ServerStateInv (handleMessage disk st msg).1 := by
+      ServerStateInv objects s :=
+    fun s h0 h1 h2 h3 h4 =>
+      ⟨h0.trans hInv.objectsEq, h1 ▸ hInv.modCacheOk, h2 ▸ hInv.elabMemoOk, h3 ▸ hInv.declCacheOk, h4 ▸ hInv.snapsOk⟩
+  have hPres : ServerStateInv objects (handleMessage disk st msg).1 := by
     unfold handleMessage
     split
     · -- JsonVal.obj
@@ -1473,15 +1492,15 @@ theorem handleMessage_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerStat
       · split <;> exact hInv
       · try dsimp only
         split
-        · exact hSame _ rfl rfl rfl rfl
+        · exact hSame _ rfl rfl rfl rfl rfl
         · split
           · split <;> exact hInv
           · split
             · split <;> exact hInv
             · split
-              · split <;> exact hSame _ rfl rfl rfl rfl
+              · split <;> exact hSame _ rfl rfl rfl rfl rfl
               · exact hInv
-              · split <;> exact hSame _ rfl rfl rfl rfl
+              · split <;> exact hSame _ rfl rfl rfl rfl rfl
               · -- didOpen
                 split
                 · split
@@ -1506,20 +1525,20 @@ theorem handleMessage_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerStat
                 · exact hInv
               · -- didClose
                 split
-                · refine ⟨hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, ?_⟩
+                · refine ⟨hInv.objectsEq, hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, ?_⟩
                   intro snap hMem hOk
                   exact hInv.snapsOk snap (List.mem_filter.mp hMem).1 hOk
                 · exact hInv
               all_goals
-                repeat (first | exact hInv | exact hSame _ rfl rfl rfl rfl | split)
+                repeat (first | exact hInv | exact hSame _ rfl rfl rfl rfl rfl | split)
     · exact hInv
   exact ⟨hPres, hPres.snapsOk⟩
 
 /-- `handleRawMessage` preserves `ServerStateInv` and `AcceptedSnapshotSound` on arbitrary inputs. -/
-theorem handleRawMessage_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerState}
-    {rawBody : String} (hInv : ServerStateInv st) :
+theorem handleRawMessage_checkedOk_sound {objects : List ElabMemo} {disk : WorkspaceDiskMap} {st : ServerState}
+    {rawBody : String} (hInv : ServerStateInv objects st) :
     let (st', _) := handleRawMessage disk st rawBody
-    ServerStateInv st' ∧
+    ServerStateInv objects st' ∧
     (∀ snap ∈ st'.docSnapshots, snap.checkedOk = true → AcceptedSnapshotSound snap) := by
   unfold handleRawMessage
   cases parseJson rawBody with

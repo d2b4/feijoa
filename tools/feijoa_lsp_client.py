@@ -6,6 +6,7 @@ Manages a persistent `.bazel/bin/bin/feijoa lsp` subprocess with:
 - Thread-safe request/response correlation and `publishDiagnostics` collection
 - Automatic workspace `.fj` mtime sync (propagating edits to imported modules)
 - 1-based line/column in reported diagnostics (converted from LSP 0-based)
+- The object files of a Bazel build, if there are any, for a faster first check
 - Speculative in-memory `try_edit` testing without modifying files on disk
 
 Trust boundary: sits 100% outside Feijoa's soundness TCB.
@@ -13,6 +14,7 @@ Trust boundary: sits 100% outside Feijoa's soundness TCB.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import select
@@ -98,6 +100,21 @@ def find_feijoa_binary(explicit: Optional[str] = None) -> str:
     raise FileNotFoundError(
         "feijoa binary not found; build it with `bash scripts/bazel.sh build //:feijoa` or set FEIJOA_BIN"
     )
+
+
+def object_file_flags(feijoa_bin: str) -> List[str]:
+    """The flags that let `feijoa lsp` read the object files which Bazel made of `lib/` and
+    `examples/`, so that it need not elaborate those modules. There are none unless the program is
+    one that Bazel built, because the files lie beside it.
+
+    The server skips a file that another program made. It knows its own files by the digest of the
+    program, computed here once for each server."""
+    outputs = Path(feijoa_bin).parent.parent
+    dirs = [d for d in (outputs / "lib", outputs / "examples") if any(d.glob("*.fjo"))]
+    if not dirs:
+        return []
+    digest = hashlib.sha256(Path(feijoa_bin).read_bytes()).hexdigest()
+    return ["--program-digest", digest] + [a for d in dirs for a in ("--objects", str(d))]
 
 
 def path_to_uri(path: str | Path) -> str:
@@ -247,6 +264,7 @@ class FeijoaLspSession:
                 "--max-imports",
                 str(self.max_imports),
             ]
+            cmd += object_file_flags(self.feijoa_bin)
             self._proc = subprocess.Popen(
                 cmd,
                 stdin=subprocess.PIPE,

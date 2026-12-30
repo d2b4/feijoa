@@ -1,7 +1,8 @@
 """Times `feijoa lsp` on one module after changes to an import, with the server's own counts.
 
 Works on a copy of `lib/`. Run it from the root of the repository, after `bash scripts/bazel.sh
-build //:feijoa`:
+build //lib/...`, whose files make the first check faster, or `build //:feijoa` for a check without
+them:
 
     python3 docs/experiments/object-files/server_times.py Numbers.CutsAdd Numbers.Rationals
 

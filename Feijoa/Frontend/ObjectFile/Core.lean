@@ -19,6 +19,11 @@ structure CoreFile where
   /-- Every module that this one imports, directly or not, with the digest of the interface file
       that it was elaborated against. -/
   imports : List (ModName × ByteArray)
+  /-- Which `feijoa` elaborated the module: the text that `--program-digest-file` gave, or nothing.
+      Only `feijoa lsp` reads it. Under Bazel the program is an input of every step. -/
+  program : ByteArray
+  /-- The bound on recursion that the module was elaborated with. -/
+  fuel : Nat
   deriving DecidableEq
 
 /-! ## Writing -/
@@ -197,6 +202,8 @@ def emitCore (f : CoreFile) : Put Unit := do
   emitList f.imports fun (n, digest) => do
     emit (← putModName n)
     emitBytes digest
+  emitBytes f.program
+  emit f.fuel
   let m := f.module
   emit (← putModName m.name)
   emitList m.imports fun (sp, n) => do
@@ -381,6 +388,8 @@ def getCore : Get CoreFile := return {
   source := ← getBytes
   interface := ← getBytes
   imports := ← getList (return (← getModName, ← getBytes))
+  program := ← getBytes
+  fuel := ← getNat
   module := ← getModule }
 
 def decodeCore (b : ByteArray) : Except ReadErr CoreFile :=

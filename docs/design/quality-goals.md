@@ -67,7 +67,7 @@ A standalone native program also trusts the Lean printer, `lean -c`, `leanc` and
 
 ### One verdict on every route
 
-Batch check, the server and the agent tools give the same answer, whatever the working directory or the names of bound variables. The server's verdict is proved sound and complete against a fresh check. `tests/boundaries.sh` covers the tools, renaming and search roots. Loading files through `IO` is outside the theorems.
+Batch check, the server and the agent tools give the same answer, whatever the working directory or the names of bound variables. The server's verdict is proved sound and complete against a fresh check. If the server reads [object files](object-files.md#step-2-read-the-files-that-bazel-made), completeness assumes that they hold what this elaborator gives. `tests/boundaries.sh` covers the tools, renaming and search roots. Loading files through `IO` is outside the theorems.
 
 ## Usability of the checker
 
@@ -83,9 +83,9 @@ A check always ends, and running out of resources is never reported as a type er
 
 ### Fast answers for agents
 
-An agent should see the result of an edit quickly. `feijoa lsp` rechecks from the first changed declaration, and tests assert how many declarations were reused. After an edit to an import it checks all imports again, but elaborates only what [the edit can affect](object-files.md#the-agent-server), and tests assert how many elaborations were used again. No gate measures time. `scripts/bench.sh` times two small examples, and [a script](../experiments/object-files/server_times.py) times edits to an import.
+An agent should see the result of an edit quickly. `feijoa lsp` rechecks from the first changed declaration, and tests assert how many declarations were reused. After an edit to an import it checks all imports again, but elaborates only what [the edit can affect](object-files.md#the-agent-server), and tests assert how many elaborations were used again. The first check uses the elaborations that Bazel left on disk, if the library has been built, and a test asserts that too. No gate measures time. `scripts/bench.sh` times two small examples, and [a script](../experiments/object-files/server_times.py) times a first check and edits to an import.
 
-**Gap.** The often-quoted 7–10 ms holds for those examples. On three library files a tail edit took 30–103 ms. First opening the largest took 58 s, because opening performs a full check. An edit near the top of a file costs whatever its later declarations cost. After an edit to an import, `Numbers.CutsAdd`, which has 42 imports, takes 1.7 to 2 s if the import's statements stay the same, and 7.7 s after a new `def` ([log](../research-log/2026-12-30-server-keeps-elaborations.md)). The first check of that module takes about 10 s, and [a proposal](object-files.md#step-2-read-the-files-that-bazel-made) to shorten it is open.
+**Gap.** The often-quoted 7–10 ms holds for those examples. On three library files a tail edit took 30–103 ms. First opening the largest took 58 s, because opening performs a full check. An edit near the top of a file costs whatever its later declarations cost. After an edit to an import, `Numbers.CutsAdd`, which has 42 imports, takes 1.7 to 2 s if the import's statements stay the same, and 7.7 s after a new `def` ([log](../research-log/2026-12-30-server-keeps-elaborations.md)). The first check of that module takes 5.4 s after a build of the library, and 6 s for `Analysis.IntermediateValue`, one of the largest ([log](../research-log/2026-12-30-server-reads-object-files.md)). Without that build it takes 8.5 and 39 s.
 
 ### Useful errors
 

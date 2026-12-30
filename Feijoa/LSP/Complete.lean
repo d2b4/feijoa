@@ -59,10 +59,10 @@ theorem checkDeclsIncremental_complete {fuel : Nat} {curMod : ModName} {impSpecs
 
 
 /-- The dependency elaborator returns one `CoreModule` per `SurfaceModule`. -/
-theorem elabDepModulesWithGlobals_length {fuel : Nat} :
+theorem elabDepModulesWithGlobals_length {objects : List ElabMemo} {fuel : Nat} :
     ∀ {blocks : List ElabBlock} {globalsEnd : List GlobalInfo} {deps : List SurfaceModule}
       {coreDeps : List CoreModule},
-      elabDepModulesWithGlobals fuel blocks deps = .ok (coreDeps, globalsEnd) →
+      elabDepModulesWithGlobals objects fuel blocks deps = .ok (coreDeps, globalsEnd) →
       deps.length = coreDeps.length
   | _, _, [], _, h => by
       simp only [elabDepModulesWithGlobals, Except.ok.injEq, Prod.mk.injEq] at h
@@ -81,7 +81,7 @@ theorem elabSurfaceModulesAux_split {fuel : Nat} {rootMod : SurfaceModule} :
     ∀ {blocks : List ElabBlock} {deps : List SurfaceModule} {coreMods : List CoreModule},
       elabSurfaceModulesAux fuel blocks (deps ++ [rootMod]) = .ok coreMods →
       ∃ coreDeps globalsDeps smRoot globalsEnd,
-        elabDepModulesWithGlobals fuel blocks deps = .ok (coreDeps, globalsDeps) ∧
+        elabDepModulesWithGlobals [] fuel blocks deps = .ok (coreDeps, globalsDeps) ∧
         elabSurfaceModule fuel globalsDeps rootMod = .ok (smRoot, globalsEnd) ∧
         coreMods = coreDeps ++ [smRoot]
   | blocks, [], coreMods, h => by
@@ -99,7 +99,11 @@ theorem elabSurfaceModulesAux_split {fuel : Nat} {rootMod : SurfaceModule} :
       simp only [Except.ok.injEq] at h2
       obtain ⟨coreDeps, gDeps, smRoot, gEnd, hDeps, hRoot, hEq⟩ := elabSurfaceModulesAux_split hRest
       refine ⟨sm :: coreDeps, gDeps, smRoot, gEnd, ?_, hRoot, by rw [← h2, hEq]; rfl⟩
-      simp only [elabDepModulesWithGlobals, hM, hDeps, bind, Except.bind]
+      obtain ⟨⟨sm', g'⟩, hElab, hBlock⟩ := except_bind_ok hM
+      simp only [Except.ok.injEq, Prod.mk.injEq] at hBlock
+      obtain ⟨rfl, rfl⟩ := hBlock
+      simp only [elabDepModulesWithGlobals, elabModuleWith, List.find?_nil, hElab, hDeps, Except.map,
+        bind, Except.bind]
 
 /-- Validation of module lists ending in one module splits into the prefix and that module. -/
 theorem checkSurfaceModsMatches_split {fuel : Nat} {m2 : SurfaceModule} {m1 : CoreModule} :
@@ -156,7 +160,7 @@ theorem checkSurfaceCharModules_rootSteps {files : ModName → Option (List Char
       (metaEnvDeps : SurfaceMetaEnv) (globalsDeps : List GlobalInfo) (stDeps : CheckState),
       loadSurfaceModuleGraph (fuel + 64) files root = .ok (deps ++ [rootMod]) ∧
       rootMod.name = root ∧
-      checkDepsPrefix fuel deps = .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps) ∧
+      checkDepsPrefix [] fuel deps = .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps) ∧
       checkImportSpecNames rootMod.name globalsDeps rootMod.effectiveImportSpecs = .ok () ∧
       ∃ sds globalsEnd metaEnvEnd stEnd,
         elabSurfaceDecls fuel rootMod.name rootMod.effectiveImportSpecs globalsDeps rootMod.decls =
@@ -217,7 +221,7 @@ theorem checkSurfaceCharModules_coldPath {files : ModName → Option (List Char)
       (metaEnvDeps : SurfaceMetaEnv) (globalsDeps : List GlobalInfo) (stDeps : CheckState),
       loadSurfaceModuleGraph (fuel + 64) files root = .ok (deps ++ [rootMod]) ∧
       rootMod.name = root ∧
-      checkDepsPrefix fuel deps = .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps) ∧
+      checkDepsPrefix [] fuel deps = .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps) ∧
       checkImportSpecNames rootMod.name globalsDeps rootMod.effectiveImportSpecs = .ok () ∧
       ∃ cks globalsEnd metaEnvEnd stEnd,
         checkDeclsIncremental fuel rootMod.name rootMod.effectiveImportSpecs
@@ -231,19 +235,19 @@ theorem checkSurfaceCharModules_coldPath {files : ModName → Option (List Char)
 
 /-- A module-prefix cache hit, and imports elaborated from the store, give the dependency state that
     checking all imports again computes, so `resolveDepsPrefix` succeeds whenever `checkDepsPrefix` does. -/
-theorem resolveDepsPrefix_complete {stOpen : ServerState}
+theorem resolveDepsPrefix_complete {objects : List ElabMemo} {stOpen : ServerState}
     {depSources : List (ModName × String)} {deps : List SurfaceModule}
     {coreDeps : List CoreModule} {metaEnvDeps : SurfaceMetaEnv} {globalsDeps : List GlobalInfo}
     {stDeps : CheckState}
-    (hInv : ServerStateInv stOpen)
+    (hInv : ServerStateInv objects stOpen)
     (hParsed : DepSourcesParsed depSources deps)
-    (hChk : checkDepsPrefix stOpen.fuel deps = .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps)) :
+    (hChk : checkDepsPrefix objects stOpen.fuel deps = .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps)) :
     ∃ entry stAfter n k,
       resolveDepsPrefix stOpen depSources deps = (stAfter, .ok (entry, n, k)) ∧
       entry.coreDeps = coreDeps ∧ entry.metaEnv = metaEnvDeps ∧ entry.globals = globalsDeps ∧
       entry.checkState = stDeps ∧
       stAfter.fuel = stOpen.fuel ∧ stAfter.declPrefixCache = stOpen.declPrefixCache ∧
-      ServerStateInv stAfter := by
+      ServerStateInv objects stAfter := by
   have hStep := resolveDepsPrefix_inv hInv hParsed
   have hDecl : (resolveDepsPrefix stOpen depSources deps).1.declPrefixCache = stOpen.declPrefixCache := by
     unfold resolveDepsPrefix
@@ -255,7 +259,7 @@ theorem resolveDepsPrefix_complete {stOpen : ServerState}
     split
     · exact ⟨_, rfl⟩
     · dsimp only
-      rw [(elabDepModulesMemo_eq hInv.elabMemoOk).2]
+      rw [hInv.objectsEq, (elabDepModulesMemo_eq hInv.elabMemoOk).2]
       rw [checkDepsPrefix] at hChk
       rw [hChk]
       exact ⟨_, rfl⟩
@@ -293,9 +297,9 @@ theorem lookupDeclPrefix_cold {st : ServerState} {depEntry : ModPrefixEntry}
     declaration-prefix entry for `root` holds a checkpoint, then `analyzeDocument` marks `uri`
     checked. `ServerStateInv` makes a module-prefix cache hit agree with the batch result. The
     cache is keyed by module name, not by URI, so "cold" is stated for the module. -/
-theorem analyzeDocument_checkedOk_complete_cold {disk : WorkspaceDiskMap} {st : ServerState}
+theorem analyzeDocument_checkedOk_complete_cold {objects : List ElabMemo} {disk : WorkspaceDiskMap} {st : ServerState}
     {uri : String} {version? : Option Nat} {text : String} {root : ModName} {r : CheckSurfaceReport}
-    (hInv : ServerStateInv st)
+    (hObjects : ObjectsFaithful objects) (hInv : ServerStateInv objects st)
     (hCold : ∀ e ∈ st.declPrefixCache, modNameEq e.mod root = true → e.checkpoints = [])
     (hBatch : checkSurfaceCharModules (filesToCharMap (effectiveFilesFor disk st uri version? text root))
       root st.fuel = .ok r) :
@@ -319,7 +323,7 @@ theorem analyzeDocument_checkedOk_complete_cold {disk : WorkspaceDiskMap} {st : 
   obtain ⟨entry, stAfter, n, k, hRes, hCore, hMeta, hGlob, hSt, hFuel, hDecl, hInvAfter⟩ :=
     resolveDepsPrefix_complete
       (stOpen := { st with openDocs := upsertOpenDoc st.openDocs ({ uri, version?, text, modName? := some rootMod.name } : OpenDoc) })
-      ⟨hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, hInv.snapsOk⟩ hDepsParsed hDepsChk
+      ⟨hInv.objectsEq, hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, hInv.snapsOk⟩ hDepsParsed (by rw [checkDepsPrefix_faithful hObjects]; exact hDepsChk)
   have hLDP : lookupDeclPrefix stAfter entry
       (deps.map fun dm => (dm.name, (effectiveFilesFor disk st uri version? text rootMod.name
         (modNameToPath dm.name)).getD "")) rootMod =

@@ -45,7 +45,7 @@ flowchart TD
 
 **`feijoa extract`** first runs steps 1 to 5, as `feijoa check` does. It rejects an entry that depends on an axiom, normalizes the types, erases paths, and evaluates the cubical operations away. If one is left that depends on run-time data, it fails with `LIVE_CUBICAL_OP`. What remains is `CoreIR`, a small typed language of functions, pairs, sums, naturals and lists. `--run` evaluates it inside the binary. Otherwise `EmitLean` prints a Lean program to compile.
 
-**`feijoa lsp`** keeps checked modules and declarations in memory. After an edit it elaborates, validates and checks only from the first changed declaration on. After an edit to an import it validates and checks all imports again, but elaborates only what [the edit can affect](object-files.md#the-agent-server). The Python tools `feijoa-lsp-ctl` and `feijoa-mcp` are thin clients of it, and they are how an agent gets fast answers.
+**`feijoa lsp`** keeps checked modules and declarations in memory. After an edit it elaborates, validates and checks only from the first changed declaration on. After an edit to an import it validates and checks all imports again, but elaborates only what [the edit can affect](object-files.md#the-agent-server). For the first check it takes the elaborations of the imports from the files of the [Bazel build](object-files.md#step-2-read-the-files-that-bazel-made), if there are any that fit. The Python tools `feijoa-lsp-ctl` and `feijoa-mcp` are thin clients of it, and they are how an agent gets fast answers.
 
 ## The parts
 

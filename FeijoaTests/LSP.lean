@@ -367,16 +367,88 @@ private def memoStep (st : ServerState) (disk : WorkspaceDiskMap) (text : String
 -- The hypotheses of `elabDepModulesMemo_eq` and `checkDeclsKnown_eq` hold of a store and of
 -- checkpoints that are not empty.
 private theorem handleMessage_inv {disk : WorkspaceDiskMap} {st : ServerState} {msg : JsonVal}
-    (h : ServerStateInv st) : ServerStateInv (handleMessage disk st msg).1 := by
+    {objects : List ElabMemo} (h : ServerStateInv objects st) :
+    ServerStateInv objects (handleMessage disk st msg).1 := by
   have hSound := handleMessage_checkedOk_sound (disk := disk) (msg := msg) h
   cases hm : handleMessage disk st msg
   rw [hm] at hSound
   exact hSound.1
-example : ServerStateInv memoSt := by
+example : ServerStateInv [] memoSt := by
   unfold memoSt mkInit
   exact handleMessage_inv (handleMessage_inv (initServerState_inv 128))
 #guard memoSt.elabMemo.length == 2
 #guard memoSt.declPrefixCache.map (·.checkpoints.length) == [2]
+
+-- 3a'''. Object files (`--objects`) spare the first check the elaboration of the imports.
+section Objects
+open Feijoa.Frontend (CoreDecl CoreModule)
+open Feijoa.Frontend.Surface (SurfaceModule GlobalInfo)
+open Feijoa.Frontend.ObjectFile
+
+private def fileInterface (b : ByteArray) : Option (Interface × ByteArray) :=
+  (decodeInterface b).toOption.map (·, sha256 b)
+
+/-- The interface file and the core file of a module, made against these interface files. -/
+private def filesOf (src : String) (imports : List ByteArray) : Option (ByteArray × ByteArray) := do
+  (objectFiles 128 (← imports.mapM fileInterface) src.toList).toOption
+
+private def baseFiles := (filesOf (memoBase "<i> two") []).getD default
+private def midFiles := (filesOf memoMid [baseFiles.1]).getD default
+
+/-- What the server takes from the core file `core` and these interface files for this source. -/
+private def entryOf (core : ByteArray) (interfaces : List ByteArray) (src : String) : Option ElabMemo := do
+  elabOfObject 128 (← interfaces.mapM fileInterface) (← (decodeCore core).toOption) src.toList
+
+private def bothEntries : List ElabMemo :=
+  [entryOf baseFiles.2 [midFiles.1, baseFiles.1] (memoBase "<i> two"),
+   entryOf midFiles.2 [midFiles.1, baseFiles.1] memoMid].filterMap id
+#guard bothEntries.length == 2
+
+-- A file is left out if the source has changed, if an interface file that it was made with is
+-- missing or has changed, or if its own has.
+#guard (entryOf midFiles.2 [midFiles.1, baseFiles.1] (memoMid ++ "-- a comment\n")).isNone
+#guard (entryOf midFiles.2 [midFiles.1] memoMid).isNone
+#guard
+  let changed := (filesOf "module MemoBase\ndef two : Nat := zero\n" []).getD default
+  (entryOf midFiles.2 [midFiles.1, changed.1] memoMid).isNone &&
+    (entryOf baseFiles.2 [changed.1] (memoBase "<i> two")).isNone
+
+private def withObjects (objects : List ElabMemo) (base : String) : ServerState :=
+  (handleMessage (memoDisk base) (mkInit (startServerState 128 objects)) (mkDidOpen memoUri 1 memoTop)).1
+private def verdict (st : ServerState) : Option Bool := (findSnapshot st memoUri).map (·.checkedOk)
+
+-- The first check elaborates no import, and checks them all.
+#guard
+  let st := withObjects bothEntries (memoBase "<i> two")
+  verdict st == some true &&
+  st.lastStats == { reusedDepElabs := 2, checkedDecls := 2, totalDecls := 2 }
+-- If an import has changed, its file is not used. That of its importer still is, because the entries
+-- are the same.
+#guard
+  let st := withObjects bothEntries (memoBase "by { rfl }")
+  verdict st == some true && st.lastStats.reusedDepElabs == 1
+
+-- A file with another proof, statement or definition than the source is found out by the check.
+private def forged (change : CoreDecl → CoreDecl) : List ElabMemo :=
+  bothEntries.map fun e => { e with core := { e.core with decls := e.core.decls.map change } }
+#guard verdict (withObjects (forged id) (memoBase "<i> two")) == some true
+#guard verdict (withObjects (forged fun d => { d with body := d.body.map fun _ => .zero })
+  (memoBase "<i> two")) == some false
+#guard verdict (withObjects (forged fun d => { d with ty := .unit }) (memoBase "<i> two")) == some false
+
+-- `ObjectsFaithful` holds of an entry with what the elaborator gives, and there is one.
+example {fuel : Nat} {m : SurfaceModule} {seen : List GlobalInfo} {core : CoreModule} {added : List GlobalInfo}
+    (h : elabModuleWith [] fuel seen m = .ok (core, added)) :
+    ObjectsFaithful [{ fuel, surface := m, seen, core, added }] := by
+  intro e he
+  cases List.mem_singleton.mp he
+  exact h
+#guard bothEntries.all fun e =>
+  match elabModuleWith [] e.fuel e.seen e.surface with
+  | .ok (core, added) => decide (core = e.core) && sameGlobals added e.added
+  | .error _ => false
+
+end Objects
 
 -- 3b. ADR-26: Feijoa has no text-editor features. On an open, checked document, each of the four
 --     editor requests answers method-not-found (`-32601`) and leaves the state as it was, a

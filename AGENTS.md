@@ -132,3 +132,5 @@ python3 tools/feijoa-mcp.py   # default: lib/ as the root, examples/surface sear
 ```
 
 `check` prints `ok` and exits `0` only when batch `feijoa check` with the same roots would accept the file (by default, `feijoa check --root lib <file>`); a file with an open goal prints `goals` and exits `1`. Batch soundness before committing still requires running `bash scripts/verify.sh` (`tools/` sits outside the soundness TCB).
+
+Run `bash scripts/bazel.sh build //lib/...` once before the first check. The server then takes the elaborations of the imports from the build's files, and the first check of a large module takes about 6 s instead of 39 ([design](docs/design/object-files.md#step-2-read-the-files-that-bazel-made)). Without them everything works, only slower. Files from another build of `feijoa` are ignored, so repeat the command after a change to the checker.

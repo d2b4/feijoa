@@ -1,4 +1,4 @@
-import Feijoa.LSP.Server
+import Feijoa.LSP.Objects
 
 /-!
 # Total Stdio JSON-RPC Transport & Per-Document Import Loader (`Feijoa.LSP.IO`)
@@ -21,12 +21,17 @@ namespace Feijoa.LSP
 open Feijoa.Frontend
 open Feijoa.Frontend.Surface
 open Feijoa.CLI
+open Feijoa.Frontend.ObjectFile
 
 /-- CLI configuration for `feijoa lsp`. -/
 structure LspConfig where
   rootDirs : List System.FilePath := []
   fuel : Nat := 1024
   maxFiles : Nat := 4096
+  /-- Directories with the interface files and core files that a build wrote. -/
+  objectDirs : List System.FilePath := []
+  /-- The digest of this program, as the core files name it. -/
+  programDigest : Option String := none
   deriving Repr
 
 /-! ## 1. Fast Module-Header Scanner & Per-Document Workspace Disk Loader -/
@@ -435,8 +440,37 @@ private def buildOpenOverlayIO (st : ServerState)
       overlay := (real, effText) :: overlay
   return overlay
 
+/-- The elaborations that the object files in `cfg.objectDirs` hold, for the sources in `cfg.rootDirs`.
+    A file that is damaged, out of date or from another `feijoa` is left out, because the server can
+    do without it. A directory that cannot be read is an error. -/
+def readObjects (cfg : LspConfig) : ExceptT Diagnostic IO (List ElabMemo) := do
+  let orNone {α : Type} (act : ExceptT Diagnostic IO α) : ExceptT Diagnostic IO (Option α) :=
+    tryCatch (some <$> act) fun _ => pure none
+  let mut cores : List CoreFile := []
+  let mut interfaces : List (Interface × ByteArray) := []
+  for dir in cfg.objectDirs do
+    for entry in ← orIOError s!"read '{dir}'" dir.readDir do
+      match entry.path.extension with
+      | some "fjo" =>
+          if let some c ← orNone (readObjectFile decodeCore entry.path) then
+            cores := c :: cores
+      | some "fji" =>
+          if let some i ← orNone (readObjectFile (fun b => (decodeInterface b).map (·, sha256 b)) entry.path) then
+            interfaces := i :: interfaces
+      | _ => pure ()
+  let program := (cfg.programDigest.getD "").toUTF8
+  let mut found : List ElabMemo := []
+  for c in cores do
+    if c.program == program && c.fuel == cfg.fuel then
+      for path in cfg.rootDirs.flatMap (candidatePathsIn · (modNameToString c.module.name)) do
+        if let some source ← orNone (orIOError "read a source" (IO.FS.readFile path)) then
+          if let some e := elabOfObject cfg.fuel interfaces c source.toList then
+            found := e :: found
+            break
+  return found
+
 /-- Run the total `feijoa lsp` stdio server loop until `exit` notification or stdin EOF. -/
-def runLspServer (cfg : LspConfig) : IO UInt32 := do
+def runLspServer (cfg : LspConfig) (objects : List ElabMemo := []) : IO UInt32 := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   -- Deduplicate `--root` directories by canonical realPath so one directory named twice
@@ -452,7 +486,7 @@ def runLspServer (cfg : LspConfig) : IO UInt32 := do
     rootsScanned := rootsScanned ++ [dir]
   let mut initRootDir? : Option System.FilePath := none
   let mut goodByReal : List (System.FilePath × String) := []
-  let mut st : ServerState := { initServerState cfg.fuel with useDiskResolution := true }
+  let mut st : ServerState := startServerState cfg.fuel objects
   repeat do
     if st.exited then break
     match ← readLspFrame stdin with
