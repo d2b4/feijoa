@@ -99,6 +99,29 @@ def lowerListBranch {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
         let ir0 ← expectIR T r
         .ok (ir0.rename (IRRen.lift (IRRen.lift (fun m => .there m))))
 
+/-- The type of a constant applied to arguments, from its declaration. -/
+def spineTy (S : Sig) {n : Nat} : Tm 0 n → Option (Ty 0 n)
+  | .const c ls => (S.lookup c).map fun decl => (decl.ty.lsubst ls).closedShiftFast
+  | .app f u =>
+      match spineTy S f with
+      | some (.pi _ B) => some (B.tsubst1Fast u)
+      | _ => none
+  | _ => none
+
+/-- `f'`, which is what `f` unfolds to, with the type that `f` has from its declaration. The body of a function
+    is a pair or an injection often enough, and these can be lowered only at a known type. Without the type the
+    argument would be substituted, and computed again at each use (#593). -/
+def withSpineTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (f f' : Tm 0 n) : Tm 0 n :=
+  match f' with
+  | .lam _ _ =>
+      match (spineTy S f).bind (extNormTy fuel S Γ) with
+      | some (.pi A B) =>
+          match eraseCoreTy A, eraseCoreTy B with
+          | .ok (some _), .ok (some _) => .ann f' (.pi A B)
+          | _, _ => f'
+      | _ => f'
+  | _ => f'
+
 /-- Lower a core term `t : Tm 0 n` structurally on `t`, performing `F3` type normalization,
     static `Glue`/`ua`/`com`/`Π`/`Σ` residualization, `IRExpr.letIn` β-sharing, and
     opt-in `--lift-bool` hoisting (`liftBool = true`), delegating recursive reductions
@@ -343,7 +366,7 @@ where
                 | none => .error (.fuelExhausted chain)
                 | some f' =>
                     if f' = f then appDirect
-                    else lowerNext chain ec (.app f' u) exp
+                    else lowerNext chain ec (.app (withSpineTy normFuel S Γ f f') u) exp
             | .error err => .error err
     | .pair u v, some (.sigma A B) => do
         let eA ← eraseCoreTy A
@@ -367,49 +390,58 @@ where
     | .pair _ _, some _ => .error .expectedSigma
     | .pair _ _, none => .error .cannotInfer
     | .fst p, exp =>
+        let projFst := fun (rP : LowerRes n irΓ) => show Except ExtractErr (LowerRes n irΓ) from
+          match rP.ty with
+          | .sigma A B => do
+              let eA ← eraseCoreTy A
+              let eB ← eraseCoreTy B
+              match eA, eB with
+              | none, _ => finishLower exp { ty := A, irTy := none, expr := .erased }
+              | some tA, none => do
+                  let irP ← expectIR tA rP
+                  finishLower exp { ty := A, irTy := some tA, expr := .kept irP }
+              | some tA, some tB => do
+                  let irP ← expectIR (.pair tA tB) rP
+                  finishLower exp { ty := A, irTy := some tA, expr := .kept (.fst irP) }
+          | _ => .error .expectedSigma
         match extWhnfTm normFuel S Γ p with
         | none => .error (.fuelExhausted chain)
-        | some (.pair a _) => lowerNext chain ec a exp
+        -- Taking the component out of the evaluated pair copies what the call shares (#593), so that comes second.
+        | some (.pair a _) =>
+            match lowerNext chain ec p none with
+            | .ok rP => projFst rP
+            | .error _ => lowerNext chain ec a exp
         | some p' =>
             match lowerNext chain ec p none with
-            | .ok rP =>
-                match rP.ty with
-                | .sigma A B => do
-                    let eA ← eraseCoreTy A
-                    let eB ← eraseCoreTy B
-                    match eA, eB with
-                    | none, _ => finishLower exp { ty := A, irTy := none, expr := .erased }
-                    | some tA, none => do
-                        let irP ← expectIR tA rP
-                        finishLower exp { ty := A, irTy := some tA, expr := .kept irP }
-                    | some tA, some tB => do
-                        let irP ← expectIR (.pair tA tB) rP
-                        finishLower exp { ty := A, irTy := some tA, expr := .kept (.fst irP) }
-                | _ => .error .expectedSigma
+            | .ok rP => projFst rP
             | .error (.liveCubicalOp _) =>
                 if p' = p then .error (.liveCubicalOp chain)
                 else lowerNext chain ec (.fst p') exp
             | .error err => .error err
     | .snd p, exp =>
+        let projSnd := fun (rP : LowerRes n irΓ) => show Except ExtractErr (LowerRes n irΓ) from
+          match rP.ty with
+          | .sigma A B => do
+              let eA ← eraseCoreTy A
+              let eB ← eraseCoreTy B
+              match eA, eB with
+              | _, none => finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := none, expr := .erased }
+              | none, some tB => do
+                  let irP ← expectIR tB rP
+                  finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept irP }
+              | some tA, some tB => do
+                  let irP ← expectIR (.pair tA tB) rP
+                  finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept (.snd irP) }
+          | _ => .error .expectedSigma
         match extWhnfTm normFuel S Γ p with
         | none => .error (.fuelExhausted chain)
-        | some (.pair _ b) => lowerNext chain ec b exp
+        | some (.pair _ b) =>
+            match lowerNext chain ec p none with
+            | .ok rP => projSnd rP
+            | .error _ => lowerNext chain ec b exp
         | some p' =>
             match lowerNext chain ec p none with
-            | .ok rP =>
-                match rP.ty with
-                | .sigma A B => do
-                    let eA ← eraseCoreTy A
-                    let eB ← eraseCoreTy B
-                    match eA, eB with
-                    | _, none => finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := none, expr := .erased }
-                    | none, some tB => do
-                        let irP ← expectIR tB rP
-                        finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept irP }
-                    | some tA, some tB => do
-                        let irP ← expectIR (.pair tA tB) rP
-                        finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept (.snd irP) }
-                | _ => .error .expectedSigma
+            | .ok rP => projSnd rP
             | .error (.liveCubicalOp _) =>
                 if p' = p then .error (.liveCubicalOp chain)
                 else lowerNext chain ec (.snd p') exp

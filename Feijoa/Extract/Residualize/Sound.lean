@@ -215,6 +215,43 @@ theorem liftBool_com_branch_hasType {S : Sig} (hSig : SigWf S)
   exact ⟨hscr0, .com hA1 ht1_1 hb1_1 hcap_1, .com hA2 ht1_2 hb1_2 hcap_2,
     hEqr'1.sym.trans hTyEq, hEqr'2.sym.trans hEqr'1⟩
 
+/-- The type from the declaration is the type of the term. -/
+theorem spineTy_sound {S : Sig} (hSig : SigWf S) {n : Nat} {Γ : Ctx 0 n} (f : Tm 0 n) :
+    ∀ {T P : Ty 0 n}, HasType S [] Γ f T → spineTy S f = some P → TyEq S [] Γ P T := by
+  fun_induction spineTy S f with
+  | case1 c ls =>
+      intro T P hf h
+      obtain ⟨decl, hl, _, hEq⟩ := hf.inv_const hSig
+      simp only [hl, Option.map_some, Option.some.injEq, Ty.closedShiftFast_eq] at h
+      exact h ▸ hEq
+  | case2 f u A B hs ih =>
+      intro T P hf h
+      obtain ⟨A0, B0, hf0, hu, hEq⟩ := hf.inv_app hSig
+      simp only [Option.some.injEq, Ty.tsubst1Fast_eq] at h
+      subst h
+      obtain ⟨hA, hB⟩ := (ih hf0 hs).pi_inj hSig
+      exact (hB.tsubst1 hf.ctxWf (.conv hu hA.sym)).trans hEq
+  | case3 => intro T P _ h; cases h
+  | case4 => intro T P _ h; cases h
+
+theorem tmEq_withSpineTy {S : Sig} (hSig : SigWf S) {fuel n : Nat} {Γ : Ctx 0 n} {f f' : Tm 0 n} {T : Ty 0 n}
+    (hf : HasType S [] Γ f T) (heq : TmEq S [] Γ f f' T) :
+    TmEq S [] Γ f (withSpineTy fuel S Γ f f') T := by
+  unfold withSpineTy
+  split
+  · split
+    · next A B hs =>
+        split
+        · obtain ⟨P, hP, hN⟩ := Option.bind_eq_some_iff.mp hs
+          have hPT := spineTy_sound hSig f hf hP
+          obtain ⟨hPA, hwf⟩ := extNormTy_sound hSig hN (hPT.tyWfs hSig).1
+          have hAT := hPA.sym.trans hPT
+          have hf' := HasType.conv (heq.hasTypes hSig).2 hAT.sym
+          exact heq.trans ((TmEq.ann_beta hwf hf').sym.conv hAT)
+        · exact heq
+    · exact heq
+  · exact heq
+
 set_option maxHeartbeats 400000 in
 /-- One step of the lowering is sound. -/
 theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
@@ -1201,7 +1238,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                | none => Except.error (ExtractErr.fuelExhausted chain)
                | some f' =>
                    if f' = f then appDirect
-                   else lowerNext chain ec (.app f' u) exp_b
+                   else lowerNext chain ec (.app (withSpineTy normFuel S Γ f f') u) exp_b
            | .error err => Except.error err) = .ok res →
           LowerSound S ec (.app f u) T_b exp_b res := by
         intro hG
@@ -1325,7 +1362,8 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                     by_cases hsame : f' = f
                     · simp [hsame] at hG
                     · simp only [hsame, ↓reduceIte] at hG
-                      exact hVia (tmEq_app_fun hSig ht_b fun hf => (extWhnfTm_sound hSig hf hwh).1) hG
+                      exact hVia (tmEq_app_fun hSig ht_b fun hf =>
+                        tmEq_withSpineTy hSig hf (extWhnfTm_sound hSig hf hwh).1) hG
             | unknownEntry _ | dependsOnAxiom _ _ | dependsOnOpaque _ _ | unsupportedEmptyType
             | erasedExportType | nonDataExportType | fuelExhausted _
             | expectedSigma | expectedSum | expectedList => cases hG
@@ -1602,8 +1640,12 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           | binOp op a b =>
               cases op with
               | pair =>
-                  have h1 := tmEq_fst hSig ht_b hpEq
-                  exact hVia (h1.trans (tmEq_fst_pair hSig (h1.hasTypes hSig).2)) hB
+                  cases hrP : lowerNext chain ec p none with
+                  | ok rP => exact hFstGeneral (by rw [hrP] at hB ⊢; exact hB)
+                  | error _ =>
+                      rw [hrP] at hB
+                      have h1 := tmEq_fst hSig ht_b hpEq
+                      exact hVia (h1.trans (tmEq_fst_pair hSig (h1.hasTypes hSig).2)) hB
               | _ => exact hFstGeneral hB
           | _ => exact hFstGeneral hB
   | .snd p =>
@@ -1720,8 +1762,12 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           | binOp op a b =>
               cases op with
               | pair =>
-                  have h1 := tmEq_snd hSig ht_b hpEq
-                  exact hVia (h1.trans (tmEq_snd_pair hSig (h1.hasTypes hSig).2)) hB
+                  cases hrP : lowerNext chain ec p none with
+                  | ok rP => exact hSndGeneral (by rw [hrP] at hB ⊢; exact hB)
+                  | error _ =>
+                      rw [hrP] at hB
+                      have h1 := tmEq_snd hSig ht_b hpEq
+                      exact hVia (h1.trans (tmEq_snd_pair hSig (h1.hasTypes hSig).2)) hB
               | _ => exact hSndGeneral hB
           | _ => exact hSndGeneral hB
   | .plam _ => simp [lowerTmWith.lowerBody] at hB

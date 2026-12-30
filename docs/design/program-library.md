@@ -77,7 +77,7 @@ end
 
 These follow from how extraction works at `1322fb8`, and each can go when its cause does.
 
-- Pass a slow value to a function instead of naming it with `let`, if you use it under `snd` or in the first part of a pair. The elaborator [calls these uses dependent](elaborator.md), and the value is [computed again](https://github.com/d2b4/feijoa/issues/593) at each use, and at each call if the use is in a `fun`. So a pair of which you need both parts is computed twice. The same happens when `fst` or `snd` reads a pair that a `let` builds, also if another definition builds it. There, pass the pair to a function that takes the part.
+- Name a slow value with `let` when you use it more than once. It is then [computed once](extraction.md#arguments-computed-once-593).
 - Do not call a recursive result in a branch that may not need it without delaying it, by making it a function of a dummy argument.
 - Do not transport between implementations in a program. The extractor refuses most of these.
 
@@ -189,5 +189,5 @@ std++ is the nearest in form: an interface of operations and laws as a value, in
 - **Does a program with several interfaces stay readable?** The first service that uses a queue, a map and a format together will show it. If its statements cannot be read, try instance arguments ([ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower)) before modules.
 - **Can a tree be fast?** An earlier study held balanced trees back because extracted recursion could not stop early. Recursion over a number now [can](https://github.com/d2b4/feijoa/issues/568). Feijoa still has no tree type whose subtrees can be reached in one step, and nobody has timed a tree since. Entry 3 starts with that trial, and its result bears on the vision's question about inductive types.
 - **Should maps be built in?** An array or a map in the extractor would be faster and would add to what has to be proved. Take it up when a real program is too slow with the map above, which gives the baseline.
-- **Should extraction name types and share `let`?** Both would remove limits reported here, and change no promise. [Issue 593](https://github.com/d2b4/feijoa/issues/593) covers the second.
+- **Should extraction name types?** It would remove a limit reported here, and change no promise.
 - **What would undo the design:** an entry whose client needs to know the implementation. Then its interface is wrong, or this way of writing interfaces is.

@@ -143,6 +143,42 @@ theorem IRExpr.eval_beta {Γ : List IRTy} {A B : IRTy} (f : IRExpr Γ (.arr A B)
 
 /-! ### Folds -/
 
+theorem IRExpr.eval_atEnds {A C : IRTy} {k : {Γ : List IRTy} → IRExpr Γ A → IRExpr Γ C} {K : A.denote → C.denote}
+    (hk : ∀ {Γ : List IRTy} (e : IRExpr Γ A) (ρ : EnvIR Γ), (k e).eval ρ = K (e.eval ρ)) :
+    ∀ {Γ : List IRTy} (e : IRExpr Γ A) (ρ : EnvIR Γ), (e.atEnds k).eval ρ = K (e.eval ρ) := by
+  intro Γ e
+  induction e with
+  | letIn e b _ ihb => intro ρ; rw [atEnds, eval_letAt]; exact ihb hk (e.eval ρ, ρ)
+  | ite c t e _ iht ihe =>
+      intro ρ; simp only [atEnds, eval]
+      cases c.eval ρ with
+      | true => exact iht hk ρ
+      | false => exact ihe hk ρ
+  | natCase z s n ihz ihs _ =>
+      intro ρ; simp only [atEnds, eval]
+      cases n.eval ρ with
+      | zero => exact ihz hk ρ
+      | succ j => exact ihs hk (j, ρ)
+  | sumCase u v s ihu ihv _ =>
+      intro ρ; simp only [atEnds, eval]
+      cases s.eval ρ with
+      | inl a => exact ihu hk (a, ρ)
+      | inr b => exact ihv hk (b, ρ)
+  | listCase z c xs ihz ihc _ =>
+      intro ρ; simp only [atEnds, eval]
+      cases xs.eval ρ with
+      | nil => exact ihz hk ρ
+      | cons h t => exact ihc hk (t, h, ρ)
+  | _ => intro ρ; exact hk _ ρ
+
+theorem IRExpr.eval_part1 {Γ : List IRTy} {A B : IRTy} (p : IRExpr Γ (.pair A B)) (ρ : EnvIR Γ) :
+    p.part1.eval ρ = (p.eval ρ).1 :=
+  eval_atEnds (k := fstOf) (K := Prod.fst) (fun e _ => by unfold fstOf; split <;> rfl) p ρ
+
+theorem IRExpr.eval_part2 {Γ : List IRTy} {A B : IRTy} (p : IRExpr Γ (.pair A B)) (ρ : EnvIR Γ) :
+    p.part2.eval ρ = (p.eval ρ).2 :=
+  eval_atEnds (k := sndOf) (K := Prod.snd) (fun e _ => by unfold sndOf; split <;> rfl) p ρ
+
 theorem IRExpr.eval_listFoldOpt {Γ : List IRTy} {A B : IRTy} (z : IRExpr Γ B)
     (c : IRExpr (B :: .list A :: A :: Γ) B) (xs : IRExpr Γ (.list A)) (ρ : EnvIR Γ) :
     (listFoldOpt z c xs).eval ρ = (IRExpr.listFold z c xs).eval ρ := by
@@ -297,8 +333,8 @@ theorem IRExpr.eval_optDemand {Γ : List IRTy} {A : IRTy} :
       simp only [optDemand, eval, eval_optDemand z ρ, eval_optDemand n ρ]
       congr 1; funext k ih a; exact eval_optDemand s (a, ih, k, ρ)
   | .pair a b, ρ => by simp only [optDemand, eval, eval_optDemand a ρ, eval_optDemand b ρ]
-  | .fst p, ρ => congrArg Prod.fst (eval_optDemand p ρ)
-  | .snd p, ρ => congrArg Prod.snd (eval_optDemand p ρ)
+  | .fst p, ρ => (eval_part1 _ ρ).trans (congrArg Prod.fst (eval_optDemand p ρ))
+  | .snd p, ρ => (eval_part2 _ ρ).trans (congrArg Prod.snd (eval_optDemand p ρ))
   | .inl a, ρ => congrArg Sum.inl (eval_optDemand a ρ)
   | .inr b, ρ => congrArg Sum.inr (eval_optDemand b ρ)
   | .sumCase u v s, ρ => by

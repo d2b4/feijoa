@@ -39,3 +39,23 @@ def map_nat (f : Nat -> Nat) (l : List Nat) : List Nat :=
 -- The one use of `h` is in a function that runs once for each item.
 def add_half (n : Nat) (l : List Nat) : List Nat :=
   let h : Nat := snd (halves n) in map_nat (fun b => add h b) l
+
+-- The next functions take any type and return a pair. An argument that is copied to each part of the pair is
+-- computed twice, also when no `let` is written.
+def tick {A : U 0} (m : Nat * A) : Nat * A := (succ (fst m), snd m)
+
+-- With a copy at each step, this makes 2^n calls.
+def count_up (n : Nat) : Nat -> Nat * Nat :=
+  match n with
+  | zero => fun a => (0, a)
+  | succ k => fun a => tick (count_up k (succ a))
+  end
+def count_from_zero (n : Nat) : Nat * Nat := count_up n 0
+
+-- One part of what a function returns
+def and_then {A B : U 0} (m : Nat * A) (k : A -> Nat * B) : Nat * B :=
+  let r : Nat * B := k (snd m) in (add (fst m) (fst r), snd r)
+def count_halves (n : Nat) : Nat := fst (and_then (halves n) (fun b => (b, b)))
+-- The other part, `halves n`, is not computed.
+def with_halves (n : Nat) : Nat * (Nat * Nat) := (n, halves n)
+def unused_part (n : Nat) : Nat := fst (with_halves n)

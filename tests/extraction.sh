@@ -3101,19 +3101,29 @@ PY
 echo "  -> A value bound by let is computed once for all its uses (#593)"
 # Reads lib/.
 "$feijoa_bin" extract --root lib examples/surface/LetSharing.fj --entry Surface.LetSharing.add_half --output "$scratch/let_add_half.lean" >/dev/null
+"$feijoa_bin" extract --root lib examples/surface/LetSharing.fj --entry Surface.LetSharing.count_halves --output "$scratch/let_count_halves.lean" >/dev/null
+"$feijoa_bin" extract --root lib examples/surface/LetSharing.fj --entry Surface.LetSharing.unused_part --output "$scratch/let_unused_part.lean" >/dev/null
 compile_native_parallel "$scratch" let_add_half:let_add_half.lean
 # `--run`, because Lean's compiler merges equal calls and so hides copies. With a copy for each use, `halve_often`
 # takes about two minutes here, and `add_half`, whose function would compute the half again for each of its items,
-# also about two. Each takes well under a second.
+# also about two. Each takes well under a second. `count_from_zero` made 2^n calls of its recursion. `count_halves`
+# computes `halves` in one place, and `unused_part` in none.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, subprocess, sys
 
 feijoa, scratch = sys.argv[1:]
 n, items = 200001, list(range(100000))
 half = (n + 1) // 2
-run = [feijoa, "extract", "--root", "lib", "examples/surface/LetSharing.fj", "--entry", "Surface.LetSharing.halve_often", "--run"]
+def run(entry):
+    return [feijoa, "extract", "--root", "lib", "examples/surface/LetSharing.fj", "--entry", f"Surface.LetSharing.{entry}", "--run"]
+for entry, folds in (("count_halves", 1), ("unused_part", 0)):
+    program = open(f"{scratch}/let_{entry}.lean").read().split("def exported :")[1]
+    if program.count("natFoldHost") != folds:
+        sys.exit(f"ERROR: {entry} computes its pair in {program.count('natFoldHost')} places and not in {folds}:\n{program[:900]}")
 for cmd, stdin, expected in (
-    (run + [f"[{n}]"], "", n),
+    (run("halve_often") + [f"[{n}]"], "", n),
+    (run("count_from_zero") + ["[2000]"], "", [2000, 2000]),
+    (run("count_halves") + ["[7]"], "", 7),
     ([f"{scratch}/let_add_half"], json.dumps([n, items]), [half + i for i in items]),
     ([f"{scratch}/let_add_half"], json.dumps([n, []]), []),
 ):
