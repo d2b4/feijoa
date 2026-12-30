@@ -89,6 +89,11 @@ mutual
         have h' : (SurfaceExpr.beq c1 c2 && SurfaceExprList.beq hs1 hs2) = true := h
         obtain ⟨hc, hh⟩ := Bool.and_eq_true _ _ |>.mp h'
         rw [SurfaceExpr.beq_eq c1 c2 hc, SurfaceExprList.beq_eq hs1 hs2 hh]
+    | .at sp1, t2, h => by
+        cases t2 <;> try exact Bool.noConfusion h
+        rename_i sp2
+        have h' : (sp1 == sp2) = true := h
+        rw [eq_of_beq h']
 
   theorem SurfaceExprList.beq_eq : ∀ (es1 es2 : List SurfaceExpr), SurfaceExprList.beq es1 es2 = true → es1 = es2
     | [], es2, h => by
@@ -663,8 +668,8 @@ theorem SurfaceParams.beq_eq : ∀ {ps1 ps2 : List SurfaceParam}, SurfaceParams.
 /-- Span-insensitive `SurfaceDecl.beqNoSpan` implies exact equality of span-erased declarations. -/
 theorem SurfaceDecl.beqNoSpan_eq {d1 d2 : SurfaceDecl} (h : SurfaceDecl.beqNoSpan d1 d2 = true) :
     d1.eraseSpan = d2.eraseSpan := by
-  cases d1 with | mk sp1 k1 nm1 lps1 ps1 ret1 b1 sm1 ii1 =>
-  cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 =>
+  cases d1 with | mk sp1 k1 nm1 lps1 ps1 ret1 b1 sm1 ii1 loc1 =>
+  cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 loc2 =>
   dsimp only [SurfaceDecl.beqNoSpan] at h
   obtain ⟨h6, hii⟩ := Bool.and_eq_true _ _ |>.mp h
   obtain ⟨h5, hsm⟩ := Bool.and_eq_true _ _ |>.mp h6

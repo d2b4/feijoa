@@ -313,7 +313,7 @@ private theorem lexSurfaceLoop_dot_head {fuel line col : Nat} {more : List Char}
 private theorem parseSurfaceModuleTail_no_dot {pfuel : Nat} {r2 : List SurfaceTok}
     {imps : List SurfaceImportSpec} {r3 : List SurfaceTok} {items : List SurfaceItem}
     (hImps : parseSurfaceImportSpecs pfuel r2 = .ok (imps, r3))
-    (hItems : parseSurfaceItems pfuel r3 = .ok (items, [])) :
+    (hItems : parseSurfaceItems false pfuel r3 = .ok (items, [])) :
     (∀ sp tail, r2 ≠ { kind := .v1 .dot, span := sp } :: tail) ∧
     (∀ sp tail, r2 ≠ { kind := .v1 .dotLBrace, span := sp } :: tail) := by
   constructor
@@ -574,7 +574,10 @@ theorem extractModulePathQuick_agrees_parseSurfaceChars (src : String) (m : Surf
     (h : parseSurfaceChars src.toList = .ok m) :
     extractModulePathQuick src = none ∨ extractModulePathQuick src = some (modNameToPath m.name) := by
   unfold parseSurfaceChars at h
-  obtain ⟨toks, hLex, hMod⟩ := except_bind_ok h
+  obtain ⟨toks, hLex, hAll⟩ := except_bind_ok h
+  obtain ⟨m0, hMod, hLocated⟩ := except_bind_ok hAll
+  injection hLocated with hLocated
+  subst hLocated
   unfold parseSurfaceModuleTokens at hMod
   obtain ⟨r1, hExpectMod, hMod1⟩ := except_bind_ok hMod
   obtain ⟨⟨mname, r2⟩, hModName, hMod2⟩ := except_bind_ok hMod1
