@@ -49,24 +49,22 @@ TEMPLATES = [
      f"theorem w : f {{{{Box_mk ({TWO})}}}} zero = {TWO} := <i> {TWO}\n",
      "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n"),
     # The body never names the inner binder, so renaming it onto the instance binder's name is
-    # ordinary shadowing: the only match is then a shadowed hypothesis, refused with NAME_CAPTURE.
+    # ordinary shadowing: the search still fills the slot with the hidden hypothesis.
     ("instance-shadowed-by-inner-binder",
      BOX_SRC + "def f [B0 : Box zero] (n : Nat) : Nat := (fun (X : Nat) => get) n\n",
      f"theorem w : f {{{{Box_mk ({TWO})}}}} zero = {TWO} := <i> {TWO}\n",
      "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n",
-     NAMES + SHADOWING + ["B0"],
-     {"B0"}),
+     NAMES + SHADOWING + ["B0"]),
     # Shadowed hypotheses are candidates like the others (review of #393). Two hypotheses whose
-    # parents both fit, with `ishprop_box` in scope (rule 8): the search takes `B1.toBox`, and
-    # renaming the unused inner binder onto `B1` is a capture, not a silent switch to `B0`.
+    # parents both fit, with `ishprop_box` in scope (rule 8): the search takes `B1.toBox`, also when
+    # the unused inner binder is renamed onto `B1`.
     ("instance-two-hyps-shadowed",
      BOX_SRC + "axiom ishprop_box (p q : Box zero) : p = q\n\n"
      "structure Big : U 0 extends Box zero where\n  big_x : Nat\nend\n\n"
      "def f [B0 : Big] [B1 : Big] (n : Nat) : Nat := (fun (X : Nat) => get) n\n",
      f"theorem w : f {{{{Big_mk (Box_mk zero) zero}}}} {{{{Big_mk (Box_mk ({TWO})) zero}}}} zero = {TWO} := <i> {TWO}\n",
      f"theorem w : f {{{{Big_mk (Box_mk zero) zero}}}} {{{{Big_mk (Box_mk ({TWO})) zero}}}} zero = zero := <i> zero\n",
-     NAMES + SHADOWING + ["B0", "B1"],
-     {"B1"}),
+     NAMES + SHADOWING + ["B0", "B1"]),
     # A slot that unification, not the search, solves with a hypothesis a pattern binder shadows.
     ("instance-solved-shadowed",
      BOX_SRC + "def wit [B : Box zero] : get {{B}} = B.box_val := <i> B.box_val\n\n"
@@ -74,19 +72,16 @@ TEMPLATES = [
      "  match n with\n  | zero => wit\n  | succ X => wit\n  end\n",
      f"theorem w : get {{{{Box_mk ({TWO})}}}} = {TWO} := u {{{{Box_mk ({TWO})}}}} zero\n",
      f"theorem w : get {{{{Box_mk ({TWO})}}}} = zero := u {{{{Box_mk ({TWO})}}}} zero\n",
-     NAMES + SHADOWING + ["B0"],
-     {"B0"}),
-    # A slot that fails only because a later slot was captured (review of #393): the capture is
-    # reported, not the earlier slot's `INSTANCE_AMBIGUOUS`.
-    ("instance-capture-reported-first",
+     NAMES + SHADOWING + ["B0"]),
+    # Two slots, of which the second settles the index of the first (review of #393).
+    ("instance-second-slot-first",
      "structure Box (n : Nat) : U 0 where\n  box_p : n = n\nend\n\n"
      "structure Tag (n : Nat) : U 0 where\n  tag_n : Nat;\n  tag_p : n = n\nend\n\n"
      "def both {n : Nat} [B : Box n] [T : Tag n] : Nat := succ (succ n)\n\n"
      "def f [P : Box zero] [Q : Box (succ zero)] [B0 : Tag zero] (m : Nat) : Nat := (fun (X : Nat) => both) m\n",
      f"theorem w : f {{{{Box_mk (<i> zero)}}}} {{{{Box_mk (<i> succ zero)}}}} {{{{Tag_mk zero (<i> zero)}}}} zero = {TWO} := <i> {TWO}\n",
      "theorem w : f {{Box_mk (<i> zero)}} {{Box_mk (<i> succ zero)}} {{Tag_mk zero (<i> zero)}} zero = zero := <i> zero\n",
-     NAMES + SHADOWING + ["B0"],
-     {"B0"}),
+     NAMES + SHADOWING + ["B0"]),
     # Methods (#384): `box_val` is the projection whose receiver is an instance slot, filled by
     # the slot's type, never by the renamed binder's name.
     ("instance-method",
@@ -97,18 +92,16 @@ TEMPLATES = [
      BOX_SRC + "def f [B0 : Box zero] (n : Nat) : Nat := (fun (X : Nat) => box_val) n\n",
      f"theorem w : f {{{{Box_mk ({TWO})}}}} zero = {TWO} := <i> {TWO}\n",
      "theorem w : f {{Box_mk (succ (succ zero))}} zero = zero := <i> zero\n",
-     NAMES + SHADOWING + ["B0"],
-     {"B0"}),
+     NAMES + SHADOWING + ["B0"]),
     # Declared instances (#385): the slot falls to tier 3, `boxOfCrate` applied to the premise
-    # `C0`; renaming the unused inner binder onto `C0` is a capture, as for a tier-1 fill.
+    # `C0`, also when the unused inner binder is renamed onto `C0`.
     ("instance-declared-shadowed-by-inner-binder",
      BOX_SRC + "structure Crate (n : Nat) : U 0 where\n  crate_val : Nat;\n  crate_two : Nat\nend\n\n"
      "instance def boxOfCrate [K : Crate zero] : Box zero := Box_mk K.crate_val\n\n"
      "def f [C0 : Crate zero] (n : Nat) : Nat := (fun (X : Nat) => get) n\n",
      f"theorem w : f {{{{Crate_mk ({TWO}) zero}}}} zero = {TWO} := <i> {TWO}\n",
      "theorem w : f {{Crate_mk (succ (succ zero)) zero}} zero = zero := <i> zero\n",
-     NAMES + SHADOWING + ["C0"],
-     {"C0"}),
+     NAMES + SHADOWING + ["C0"]),
     # ...and the renamed binder is the instance's own premise, which the search fills by its type.
     ("instance-declared-premise",
      BOX_SRC + "structure Crate (n : Nat) : U 0 where\n  crate_val : Nat;\n  crate_two : Nat\nend\n\n"

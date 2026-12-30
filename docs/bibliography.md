@@ -540,6 +540,12 @@ Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindin
 
 Moves a `let` inwards to the branch that uses it, and never into a function, in a compiler for a lazy language. Extracted programs do the same with a strict `let` ([folds that stop early](design/extraction.md#folds-that-stop-early-592-599)). Read: sections 1, 2 and 3.1. Stored copy: `sha256:1a514b986073e8c0544880e8b37702b8a6216fbb75c70dbf49453de2c659c052`.
 
+### Peyton Jones and Marlow 1999
+
+Simon Peyton Jones and Simon Marlow. *Secrets of the Glasgow Haskell Compiler Inliner.* Workshop on Implementing Declarative Languages, 1999. [authors' version](https://www.microsoft.com/en-us/research/wp-content/uploads/2002/07/inline.pdf) · journal version, 2002: [doi:10.1017/S0956796802004331](https://doi.org/10.1017/S0956796802004331)
+
+Section 2.2 says why a value with a single use must not be moved into a function: it is then computed at each call, and the program can become slower without bound. The elaborator follows this for `let` ([Elaborator choice](design/elaborator.md)). [GHC 9.12.1](https://github.com/ghc/ghc/blob/ghc-9.12.1-release/compiler/GHC/Core/Opt/Simplify/Utils.hs#L1515) makes the exception for constants and functions that Feijoa makes (`canInlineInLam`). Read, in the workshop version: section 2.2 and the kinds of occurrence that the paper tells apart. Stored copy: `sha256:1aa0cd530e4ca6c220782b8b5fc603b95e1004cc0a25eef6f946adb1918211a5`.
+
 ### Rocq division of naturals
 
 The Rocq development team. `Nat.v` of the core library of Rocq 9.1.1. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/theories/Corelib/Init/Nat.v)
@@ -819,6 +825,8 @@ Describes a parser that looks for a precise error only in a second run, after th
 ### Sources on error positions
 
 How three provers record where an argument was left out, read on 2026-12-30 in the files named here only: [Lean 4](#lean-4) `v4.36.0`, [`TermElabM.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Elab/Term/TermElabM.lean) (`MVarErrorInfo`: the metavariable, the syntax and the kind of argument); [Rocq](#rocq) `V9.1.0`, [`evar_kinds.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/engine/evar_kinds.ml) (`ImplicitArg`: the function and the parameter) and [`himsg.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/vernac/himsg.ml), whose message, "the implicit parameter ... of ... whose type is ...", Feijoa's follows; Agda `v2.7.0.1`, [`MetaVars.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Monad/MetaVars.hs) (`createMetaInfo`: the source range). Stored copy, with CPython's file: `sha256:57d531b1eb49b1807d4ee1102db6f9b3b932d8221900d47081e91d0a4bcda7bf`.
+
+How they report a type that differs from the expected one, in the same versions: Lean says "has type ... but is expected to have type ..." ([`Check.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Meta/Check.lean), `mkHasTypeButIsExpectedMsg`); Rocq says "The term ... has type ... while it is expected to have type ..." (`himsg.ml`); Agda shows the two that differ and then "when checking that the expression ... has type ..." ([`Errors.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Errors.hs), [`Call.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Pretty/Call.hs)). Stored copy of the files not in the first: `sha256:57f92e460dc4d37f42f0aa62b8399b56f3f9264ad721e22395d5c424c5a6a60a`.
 
 ### Sources on bound variables and suspensions
 

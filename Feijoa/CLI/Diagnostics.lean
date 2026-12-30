@@ -466,12 +466,6 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "META_SCOPE_ESCAPE",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"could not determine {describeMeta id} in '{dStr}': it would have to depend on a term or dimension variable that is bound after it; supply it explicitly or use '@'" }
-  | .nameCapture mod decl sp name =>
-      let mStr := modNameToString mod
-      let dStr := s!"{mStr}.{nameToString decl}"
-      { severity := .error, stage := .elab, code := "NAME_CAPTURE",
-        moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"elaborating '{dStr}' would refer to '{nameToString name}' under an inner binder of the same name, which would capture it; rename one of the two binders" }
   | .metaFaceEscape mod decl sp id =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -782,6 +776,25 @@ def diagnosticOfSurfaceFrontErr : Surface.SurfaceFrontErr → Diagnostic
   | .parseOrGraph e => diagnosticOfFrontErr e
   | .elabErr e => diagnosticOfSurfaceElabErr e
   | .certErr e => diagnosticOfSurfaceCertErr e
+  | .falseEq err eq =>
+      let d := diagnosticOfFrontErr err
+      let found := Surface.prettyCoreExpr eq.found
+      let expected := Surface.prettyCoreExpr eq.expected
+      let message := match eq.subject, eq.isType with
+        | .pathEnd n, _ => s!"this path is '{found}' at its end {n}, where '{expected}' is expected"
+        | .omitted x fn?, _ =>
+            let of_ := match fn? with
+              | some f => s!" of '{nameToString f}'"
+              | none => ""
+            let is_ := match eq.arg? with
+              | some a => s!" is '{Surface.prettyCoreExpr a}' here, and"
+              | none => ""
+            let what := if x == ['_'] then "placeholder" else "implicit argument"
+            s!"the {what} '{nameToString x}'{of_}{is_} has type '{found}', where '{expected}' is expected"
+        | .binder x, _ => s!"the variable '{nameToString x}' has type '{found}', where '{expected}' is expected"
+        | .expr, true => s!"this has type '{found}', where '{expected}' is expected"
+        | .expr, false => s!"this is '{found}', where '{expected}' is expected"
+      { d with span := some eq.span, message }
 
 def lookupDeclLabel (decls : List CheckedDecl) (id : DeclId) : String :=
   match decls.find? (fun d => d.declId == id) with

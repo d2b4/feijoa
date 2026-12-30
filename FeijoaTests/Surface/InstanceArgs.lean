@@ -256,8 +256,8 @@ private def instLetSrc : String :=
    def c [X : Box zero] (n : Nat) : Nat := let g := get in (fun (Y : Box zero) => g) (Box_mk n n)\n\
    def d [X : Box zero] (n : Nat) : Nat := let g := get in (fun (X : Box zero) => g) (Box_mk n n)\n"
 
-/-- The elaborator's own output for `instLetSrc` (`feijoa check --emit-core`). In `d` the elaborator
-    keeps the `let` as a redex, since expanding it would put `X` under the inner `X`. -/
+/-- Core for `instLetSrc`, as the elaborator wrote it until 2026-12-30. In `d` it keeps the `let` as a
+    redex. Now the elaborator expands that `let` too, and the matcher accepts both. -/
 private def instLetCore : String :=
   "module InstLet\n\
    def Box : Pi (n : Nat) -> U 0 :=\n\
@@ -442,7 +442,6 @@ private def instErrCode (body : String) : String :=
   | .error (.elabErr (.instBinderNotClass ..)) => "INSTANCE_BINDER_NOT_CLASS"
   | .error (.elabErr (.misplacedInstArg ..)) => "MISPLACED_INSTANCE_ARG"
   | .error (.elabErr (.instanceNotHypothesis ..)) => "INSTANCE_NOT_HYPOTHESIS"
-  | .error (.elabErr (.nameCapture ..)) => "NAME_CAPTURE"
   | .error (.parseOrGraph _) => "parse"
   | .error _ => "other"
 
@@ -476,14 +475,14 @@ private def diamond : String :=
   "MISPLACED_INSTANCE_ARG"
 #guard instErrCode "def ok {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A := @useMag A op M x\n" ==
   "ok"
--- The only hypothesis of the class is shadowed by an unrelated inner binder of its name: a name
--- capture, as for an implicit argument, so renaming `Y` to `M` changes no verdict silently.
+-- The only hypothesis of the class is hidden by an inner binder of its name. It still fills the slot, so
+-- renaming `Y` to `M` changes nothing.
 #guard instErrCode "def ok {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A :=\n\
     (fun (Y : Nat) => useMag x) zero\n" == "ok"
-#guard instErrCode "def bad {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A :=\n\
-    (fun (M : Nat) => useMag x) zero\n" == "NAME_CAPTURE"
-#guard instErrCode "def bad {A : U 0} {op : A -> A -> A} [M : IsMag op] (n : Nat) (x : A) : A :=\n\
-    match n with\n  | zero => x\n  | succ M => useMag x\n  end\n" == "NAME_CAPTURE"
+#guard instErrCode "def ok {A : U 0} {op : A -> A -> A} [M : IsMag op] (x : A) : A :=\n\
+    (fun (M : Nat) => useMag x) zero\n" == "ok"
+#guard instErrCode "def ok {A : U 0} {op : A -> A -> A} [M : IsMag op] (n : Nat) (x : A) : A :=\n\
+    match n with\n  | zero => x\n  | succ M => useMag x\n  end\n" == "ok"
 -- The recursion hypothesis of a `match` step is not a candidate: with no hypothesis of the class
 -- in the source, the slot is not filled with it.
 private def ihPrelude : String :=
@@ -521,11 +520,11 @@ private def solvedPrelude : String :=
 #guard ["X", "Y"].all fun y =>
   instErrCode (ihPrelude ++ "def a [X : Box zero] (n : Nat) : Nat := (fun (" ++ y ++
     " : Box zero) => get) (Box_mk n)\n") == "INSTANCE_AMBIGUOUS"
--- ...and a slot that unification solves with a shadowed hypothesis is a name capture.
+-- ...and a slot that unification solves with a shadowed hypothesis is admitted.
 #guard instErrCode (solvedPrelude ++ "def u [C : Box zero] (n : Nat) : get {{C}} = C.box_val :=\n\
     match n with\n  | zero => wit\n  | succ k => wit\n  end\n") == "ok"
 #guard instErrCode (solvedPrelude ++ "def u [C : Box zero] (n : Nat) : get {{C}} = C.box_val :=\n\
-    match n with\n  | zero => wit\n  | succ C => wit\n  end\n") == "NAME_CAPTURE"
+    match n with\n  | zero => wit\n  | succ C => wit\n  end\n") == "ok"
 #guard instErrCode "section S\n\
     variable {A : U 0} {op : A -> A -> A} [M : IsMag op]\n\
     include M\n\
