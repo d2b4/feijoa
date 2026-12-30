@@ -1,0 +1,194 @@
+-- Ported from Quince: theories/Combinatorics/FiniteSumRing.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The ring and order laws of finite sums. In a ring a constant factor comes out of a sum on either
+-- side, a sum of negatives is the negative of the sum, a difference of sums is the sum of the
+-- differences, and a sum of a constant is the constant times the number of terms. In an ordered ring
+-- sums are monotone, and a sum of non-negative terms is non-negative, bounds each of its terms, and
+-- is zero only when each term is. Each holds for `sum_fin` by induction on the length, and each but
+-- the difference for `fsum` at an enumeration. Quince takes the statement shapes from Mathlib
+-- (`Finset.mul_sum`, `Finset.sum_mul`, `Finset.sum_neg_distrib`, `Finset.sum_le_sum`,
+-- `Finset.sum_nonneg`, `Finset.single_le_sum`, `Finset.sum_eq_zero_iff_of_nonneg`).
+--
+-- `a - b` is `plus a (neg b)`. A sum over a finite type takes the commutative monoid of the ring's
+-- addition, `ring_sum_monoid R`.
+
+module Combinatorics.FiniteSumRing
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Naturals
+import Foundations.Truncation
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedSquares
+import Combinatorics.FiniteType
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+
+section FiniteSumRing
+  universe a u
+  variable {A : U a} {plus : Plus.{a} A} {mult : Mult.{a} A} {z : Zero.{a} A} {o : One.{a} A}
+    {neg : Neg.{a} A} (R : IsRing.{a} plus mult z o neg)
+  include R
+
+  def ring_sum_monoid : IsCommutativeMonoid.{a} plus z := iscommutativemonoid_isabgroup.{a} R.ring_plus_group
+
+  -- 1. Sums over `Fin n`
+
+  theorem sum_fin_mult_l (c : A) (n : Nat) (w : Fin n -> A) :
+      mult c (sum_fin plus z n w) = sum_fin plus z n (fun k => mult c (w k)) :=
+    sum_fin_hom plus z plus z (mult c) (ring_mult_0_r R c) (fun x y => R.ring_distr_l c x y) n w
+
+  theorem sum_fin_mult_r (c : A) (n : Nat) (w : Fin n -> A) :
+      mult (sum_fin plus z n w) c = sum_fin plus z n (fun k => mult (w k) c) :=
+    sum_fin_hom plus z plus z (fun x => mult x c) (ring_mult_0_l R c) (fun x y => R.ring_distr_r x y c) n w
+
+  theorem sum_fin_neg (n : Nat) (f : Fin n -> A) : sum_fin plus z n (fun k => neg (f k)) = neg (sum_fin plus z n f) :=
+    sym (sum_fin_hom plus z plus z neg (group_inv_unit R.ring_plus_group.toIsGroup)
+      (fun x y => trans (group_inv_op R.ring_plus_group.toIsGroup x y) (R.ring_plus_group.abgroup_comm (neg y) (neg x))) n f)
+
+  theorem sum_fin_minus (n : Nat) (f g : Fin n -> A) :
+      plus (sum_fin plus z n f) (neg (sum_fin plus z n g)) = sum_fin plus z n (fun k => plus (f k) (neg (g k))) :=
+    trans (ap (plus (sum_fin plus z n f)) (sym (sum_fin_neg R n g)))
+      (sym (sum_fin_plus plus z {{ring_sum_monoid R}} n f (fun k => neg (g k))))
+
+  theorem sum_fin_const (c : A) (n : Nat) : sum_fin plus z n (fun _ => c) = mult (of_nat plus z o n) c :=
+    match n return (m. sum_fin plus z m (fun _ => c) = mult (of_nat plus z o m) c) with
+    | zero => sym (ring_mult_0_l R c)
+    | succ m =>
+        trans (ap (fun w => plus w c) (sum_fin_const R c m))
+          (trans (R.ring_plus_group.abgroup_comm (mult (of_nat plus z o m) c) c)
+            (trans (ap (fun w => plus w (mult (of_nat plus z o m) c)) (sym (R.ring_mult_monoid.monoid_unit_l c)))
+              (sym (R.ring_distr_r o (of_nat plus z o m) c))))
+    end
+
+  -- 2. Sums over a finite type
+
+  theorem fsum_mult_l {X : U u} [fX : Finite.{u} X] (c : A) (f : X -> A) :
+      mult c (fsum plus z {{ring_sum_monoid R}} f) = fsum plus z {{ring_sum_monoid R}} (fun x => mult c (f x)) :=
+    fsum_hom plus z {{ring_sum_monoid R}} plus z {{ring_sum_monoid R}} (mult c) (ring_mult_0_r R c)
+      (fun x y => R.ring_distr_l c x y) f
+
+  theorem fsum_mult_r {X : U u} [fX : Finite.{u} X] (f : X -> A) (c : A) :
+      mult (fsum plus z {{ring_sum_monoid R}} f) c = fsum plus z {{ring_sum_monoid R}} (fun x => mult (f x) c) :=
+    fsum_hom plus z {{ring_sum_monoid R}} plus z {{ring_sum_monoid R}} (fun x => mult x c) (ring_mult_0_l R c)
+      (fun x y => R.ring_distr_r x y c) f
+
+  theorem fsum_neg {X : U u} [fX : Finite.{u} X] (f : X -> A) :
+      fsum plus z {{ring_sum_monoid R}} (fun x => neg (f x)) = neg (fsum plus z {{ring_sum_monoid R}} f) :=
+    sym (fsum_hom plus z {{ring_sum_monoid R}} plus z {{ring_sum_monoid R}} neg (group_inv_unit R.ring_plus_group.toIsGroup)
+      (fun x y => trans (group_inv_op R.ring_plus_group.toIsGroup x y) (R.ring_plus_group.abgroup_comm (neg y) (neg x))) f)
+
+  theorem fsum_const {X : U u} [fX : Finite.{u} X] (c : A) :
+      fsum plus z {{ring_sum_monoid R}} (fun (x : X) => c) = mult (of_nat plus z o (fcard X)) c :=
+    truncRecProp (R.ring_plus_group.sg_set (fsum plus z {{ring_sum_monoid R}} (fun (x : X) => c)) (mult (of_nat plus z o (fcard X)) c))
+      (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+        trans (fsum_enum plus z {{ring_sum_monoid R}} (fcard X) e (fun (x : X) => c)) (sum_fin_const R c (fcard X)))
+      (merely_equiv_fin X)
+end FiniteSumRing
+
+-- 3. Order laws
+
+section FiniteSumOrder
+  universe a l u
+  variable {A : U a} {plus : Plus.{a} A} {mult : Mult.{a} A} {z : Zero.{a} A} {o : One.{a} A}
+    {neg : Neg.{a} A} {le : Le.{a, l} A} (OR : IsOrderedRing.{a, l} plus mult z o neg le)
+  include OR
+
+  theorem sum_fin_le (n : Nat) : Pi (f g : Fin n -> A) (h : Pi (k : Fin n) -> le (f k) (g k)) ->
+      le (sum_fin plus z n f) (sum_fin plus z n g) :=
+    match n return (m. Pi (f g : Fin m -> A) (h : Pi (k : Fin m) -> le (f k) (g k)) ->
+        le (sum_fin plus z m f) (sum_fin plus z m g)) with
+    | zero => fun f g h => OR.ordered_ring_partial_order.preorder_reflexive z
+    | succ m => fun f g h =>
+        ordered_ring_plus_le OR (sum_fin plus z m (fun k => f (inl k))) (sum_fin plus z m (fun k => g (inl k)))
+          (f (inr tt)) (g (inr tt))
+          (sum_fin_le OR m (fun k => f (inl k)) (fun k => g (inl k)) (fun k => h (inl k))) (h (inr tt))
+    end
+
+  theorem sum_fin_nonneg (n : Nat) : Pi (f : Fin n -> A) (h : Pi (k : Fin n) -> le z (f k)) -> le z (sum_fin plus z n f) :=
+    match n return (m. Pi (f : Fin m -> A) (h : Pi (k : Fin m) -> le z (f k)) -> le z (sum_fin plus z m f)) with
+    | zero => fun f h => OR.ordered_ring_partial_order.preorder_reflexive z
+    | succ m => fun f h =>
+        ordered_ring_plus_nonneg OR (sum_fin plus z m (fun k => f (inl k))) (f (inr tt))
+          (sum_fin_nonneg OR m (fun k => f (inl k)) (fun k => h (inl k))) (h (inr tt))
+    end
+
+  theorem sum_fin_term_le (n : Nat) : Pi (f : Fin n -> A) (h : Pi (k : Fin n) -> le z (f k)) (j : Fin n) ->
+      le (f j) (sum_fin plus z n f) :=
+    match n return (m. Pi (f : Fin m -> A) (h : Pi (k : Fin m) -> le z (f k)) (j : Fin m) -> le (f j) (sum_fin plus z m f)) with
+    | zero => fun f h j => emptyRec _ j
+    | succ m => fun f h j =>
+        let s : A := sum_fin plus z m (fun k => f (inl k)) in
+        match j return (r. le (f r) (sum_fin plus z (succ m) f)) with
+        | inl r =>
+            transport (fun w => le w (plus s (f (inr tt)))) (OR.ordered_ring_ring.ring_plus_group.monoid_unit_r (f (inl r)))
+              (ordered_ring_plus_le OR (f (inl r)) s z (f (inr tt))
+                (sum_fin_term_le OR m (fun k => f (inl k)) (fun k => h (inl k)) r) (h (inr tt)))
+        | inr t =>
+            transport (fun w => le w (plus s (f (inr tt)))) (OR.ordered_ring_ring.ring_plus_group.monoid_unit_l (f (inr tt)))
+              (ordered_ring_plus_le OR z s (f (inr tt)) (f (inr tt))
+                (sum_fin_nonneg OR m (fun k => f (inl k)) (fun k => h (inl k)))
+                (OR.ordered_ring_partial_order.preorder_reflexive (f (inr tt))))
+        end
+    end
+
+  theorem sum_fin_nonneg_zero (n : Nat) : Pi (f : Fin n -> A) (h : Pi (k : Fin n) -> le z (f k))
+      (e : sum_fin plus z n f = z) (j : Fin n) -> f j = z :=
+    match n return (m. Pi (f : Fin m -> A) (h : Pi (k : Fin m) -> le z (f k)) (e : sum_fin plus z m f = z) (j : Fin m) -> f j = z) with
+    | zero => fun f h e j => emptyRec _ j
+    | succ m => fun f h e j =>
+        let s : A := sum_fin plus z m (fun k => f (inl k)) in
+        let hs : le z s := sum_fin_nonneg OR m (fun k => f (inl k)) (fun k => h (inl k)) in
+        match j return (r. f r = z) with
+        | inl r => sum_fin_nonneg_zero OR m (fun k => f (inl k)) (fun k => h (inl k))
+            (nonneg_plus_zero_l {{OR}} s (f (inr tt)) hs (h (inr tt)) e) r
+        | inr t => nonneg_plus_zero_r {{OR}} s (f (inr tt)) hs (h (inr tt)) e
+        end
+    end
+
+  theorem fsum_le {X : U u} [fX : Finite.{u} X] (f g : X -> A) (h : Pi (x : X) -> le (f x) (g x)) :
+      le (fsum plus z {{ring_sum_monoid OR.ordered_ring_ring}} f) (fsum plus z {{ring_sum_monoid OR.ordered_ring_ring}} g) :=
+    let M : IsCommutativeMonoid.{a} plus z := ring_sum_monoid OR.ordered_ring_ring in
+    truncRecProp (OR.ordered_ring_partial_order.preorder_mere (fsum plus z {{M}} f) (fsum plus z {{M}} g))
+      (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+        transport (fun w => le w (fsum plus z {{M}} g)) (sym (fsum_enum plus z {{M}} (fcard X) e f))
+          (transport (fun w => le (sum_along plus z (fcard X) f e) w) (sym (fsum_enum plus z {{M}} (fcard X) e g))
+            (sum_fin_le OR (fcard X) (fun k => f (equivInv e k)) (fun k => g (equivInv e k)) (fun k => h (equivInv e k)))))
+      (merely_equiv_fin X)
+
+  theorem fsum_nonneg {X : U u} [fX : Finite.{u} X] (f : X -> A) (h : Pi (x : X) -> le z (f x)) :
+      le z (fsum plus z {{ring_sum_monoid OR.ordered_ring_ring}} f) :=
+    let M : IsCommutativeMonoid.{a} plus z := ring_sum_monoid OR.ordered_ring_ring in
+    truncRecProp (OR.ordered_ring_partial_order.preorder_mere z (fsum plus z {{M}} f))
+      (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+        transport (fun w => le z w) (sym (fsum_enum plus z {{M}} (fcard X) e f))
+          (sum_fin_nonneg OR (fcard X) (fun k => f (equivInv e k)) (fun k => h (equivInv e k))))
+      (merely_equiv_fin X)
+
+  theorem fsum_term_le {X : U u} [fX : Finite.{u} X] (f : X -> A) (h : Pi (x : X) -> le z (f x)) (y : X) :
+      le (f y) (fsum plus z {{ring_sum_monoid OR.ordered_ring_ring}} f) :=
+    let M : IsCommutativeMonoid.{a} plus z := ring_sum_monoid OR.ordered_ring_ring in
+    truncRecProp (OR.ordered_ring_partial_order.preorder_mere (f y) (fsum plus z {{M}} f))
+      (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+        transport (fun w => le (f y) w) (sym (fsum_enum plus z {{M}} (fcard X) e f))
+          (transport (fun (x : X) => le (f x) (sum_along plus z (fcard X) f e)) (equivRet e y)
+            (sum_fin_term_le OR (fcard X) (fun k => f (equivInv e k)) (fun k => h (equivInv e k)) (equivFun e y))))
+      (merely_equiv_fin X)
+
+  theorem fsum_nonneg_zero {X : U u} [fX : Finite.{u} X] (f : X -> A) (h : Pi (x : X) -> le z (f x))
+      (q : fsum plus z {{ring_sum_monoid OR.ordered_ring_ring}} f = z) (y : X) : f y = z :=
+    let M : IsCommutativeMonoid.{a} plus z := ring_sum_monoid OR.ordered_ring_ring in
+    truncRecProp (M.sg_set (f y) z)
+      (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+        trans (ap f (sym (equivRet e y)))
+          (sum_fin_nonneg_zero OR (fcard X) (fun k => f (equivInv e k)) (fun k => h (equivInv e k))
+            (trans (sym (fsum_enum plus z {{M}} (fcard X) e f)) q) (equivFun e y)))
+      (merely_equiv_fin X)
+end FiniteSumOrder
