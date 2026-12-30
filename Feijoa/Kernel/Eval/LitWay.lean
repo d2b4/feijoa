@@ -391,7 +391,7 @@ theorem litAll_step (hlit : c₁.lit = .unrolled) {ev₂ : Nat → Tm d n → Li
   | succ f =>
   have hcall : ∀ t : Tm d n, litCall? (cmp := c₁) S t = none := fun t => by unfold litCall?; rw [hlit]
   -- The recursion that the operation unfolds to, over the value of `a`.
-  have hrec : ∀ {z : Tm d n} {s : Tm d (n + 2)}, 
+  have hrec : ∀ {z : Tm d n} {s : Tm d (n + 2)},
       (∀ g cnt b, g < f → LitIs (op.eval cnt r) b (op.weight cnt - 1)
         (litRec (cmp := c₁) S (litAll (cmp := c₁) S Φ Γ g) z s cnt b)) →
       StepLe op r 1 (litAll (cmp := c₁) S Φ Γ f b (.natRec .nat z s a)) (ev₂ b₂ a) := by
