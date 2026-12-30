@@ -1,0 +1,115 @@
+-- Ported from Quince: theories/Combinatorics/FiniteDecidable.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Finite.Finite, lines 148-232, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- What finiteness decides and provides: a finite type has decidable paths, a finite proposition is
+-- decidable, and so is whether any finite type is inhabited. Finite types satisfy an induction
+-- principle into propositions, from `Empty` and successors. A finite type has choice, so canonical
+-- finite sets are projective.
+
+module Combinatorics.FiniteDecidable
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Sums
+import Foundations.Truncation
+import Foundations.Equivalences
+import Foundations.TruncModality
+import Hierarchy.Fin
+import Hierarchy.Projective
+import Combinatorics.FiniteType
+
+-- 1. Decidability
+
+-- An instance in Quince; `DecidablePaths` is not a structure, so instance search does not cover it.
+
+def decidablepaths_finite.{u} (X : U u) [fX : Finite.{u} X] : DecidablePaths.{u} X :=
+  truncRecProp (isprop_decidablepaths.{u} X)
+    (fun (e : Equiv.{u, 0} X (Fin (fcard X))) => decidablepaths_equiv.{u, 0} e (decidablepaths_fin (fcard X)))
+    (merely_equiv_fin X)
+
+def decidable_hprop_card.{u} {X : U u} (hX : isProp.{u} X) (n : Nat) :
+    Trunc (Equiv.{u, 0} X (Fin n)) -> Decidable.{u} X :=
+  match n return (m. Trunc (Equiv.{u, 0} X (Fin m)) -> Decidable.{u} X) with
+  | zero => fun e =>
+      inr (fun (x : X) => truncRecProp isPropEmpty (fun (f : Equiv.{u, 0} X (Fin 0)) => equivFun f x) e)
+  | succ m => fun e => inl (truncRecProp hX (fun (f : Equiv.{u, 0} X (Fin (succ m))) => equivInv f (inr tt)) e)
+  end
+
+-- A finite type need not be decidable: that would select an element of every inhabited finite type
+-- uniformly, against univalence. A finite proposition is decidable.
+def decidable_finite_hprop.{u} (X : U u) (hX : isProp.{u} X) [fX : Finite.{u} X] : Decidable.{u} X :=
+  decidable_hprop_card.{u} hX (fcard X) (merely_equiv_fin X)
+
+def decidable_merely_finite.{u} (X : U u) [fX : Finite.{u} X] : Decidable.{u} (Trunc X) :=
+  decidable_finite_hprop.{u} (Trunc X) isPropTrunc {{finite_merely}}
+
+theorem merely_decidable_finite.{u} (X : U u) [fX : Finite.{u} X] : Trunc (Decidable.{u} X) :=
+  Trunc_functor
+    (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+      decidable_iff.{0, u} (equivInv e) (equivFun e) (decidable_fin (fcard X)))
+    (merely_equiv_fin X)
+
+-- 2. Induction over finite types
+
+theorem transport_finite.{u, v} (P : Pi (X : U u) -> Finite.{u} X -> U v) (X Y : U u) (e : Equiv.{u, u} X Y)
+    (fX : Finite.{u} X) (fY : Finite.{u} Y) (p : P X fX) : P Y fY :=
+  transport.{succ u, v} (fun (Z : Sigma (Z : U u) * Finite.{u} Z) => P (fst Z) (snd Z))
+    (@path_sigma_hprop.{succ u, u} (U u) (fun (Z : U u) => Finite.{u} Z) (fun Z => ishprop_finite.{u} Z)
+      (X, fX) (Y, fY) (ua.{u} e))
+    p
+
+def finite_ind_fin.{v} (P : Pi (X : U 0) -> Finite.{0} X -> U v) (f0 : P Empty finite_empty)
+    (fs : Pi (X : U 0) (fX : Finite.{0} X) -> P X fX -> P (Sum X Unit) (@finite_succ.{0} X fX)) (n : Nat) :
+    P (Fin n) (@finite_fin n) :=
+  match n return (m. P (Fin m) (@finite_fin m)) with
+  | zero => f0
+  | succ m =>
+      transport_finite.{0, v} P (Fin (succ m)) (Fin (succ m)) (idEquiv.{0} (Fin (succ m)))
+        (@finite_succ.{0} (Fin m) (@finite_fin m)) (@finite_fin (succ m))
+        (fs (Fin m) (@finite_fin m) (finite_ind_fin P f0 fs m))
+  end
+
+theorem finite_ind_hprop.{v} (P : Pi (X : U 0) -> Finite.{0} X -> U v)
+    (hP : Pi (X : U 0) (fX : Finite.{0} X) -> isProp.{v} (P X fX)) (f0 : P Empty finite_empty)
+    (fs : Pi (X : U 0) (fX : Finite.{0} X) -> P X fX -> P (Sum X Unit) (@finite_succ.{0} X fX))
+    (X : U 0) [fX : Finite.{0} X] : P X fX :=
+  truncRecProp (hP X fX)
+    (fun (e : Equiv.{0, 0} X (Fin (fcard X))) =>
+      transport_finite.{0, v} P (Fin (fcard X)) X (equiv_inverse.{0, 0} e) (@finite_fin (fcard X)) fX
+        (finite_ind_fin.{v} P f0 fs (fcard X)))
+    (merely_equiv_fin X)
+
+-- 3. Finite choice and projectivity
+
+def choice_fin.{w} (n : Nat) :
+    Pi (P : Fin n -> U w) -> (Pi (x : Fin n) -> Trunc (P x)) -> Trunc (Pi (x : Fin n) -> P x) :=
+  match n return (m. Pi (P : Fin m -> U w) -> (Pi (x : Fin m) -> Trunc (P x)) -> Trunc (Pi (x : Fin m) -> P x)) with
+  | zero => fun P f => inTrunc (fun (x : Fin 0) => emptyRec _ x)
+  | succ m => fun P f =>
+      truncRecProp isPropTrunc
+        (fun (g : Pi (x : Fin m) -> P (inl x)) =>
+          Trunc_functor
+            (fun (e : P (inr tt)) => equivFun (equiv_sum_ind.{0, 0, w} P) (g, equivFun (equiv_unit_ind.{w} (fun u => P (inr u))) e))
+            (f (inr tt)))
+        (choice_fin.{w} m (fun x => P (inl x)) (fun x => f (inl x)))
+  end
+
+theorem finite_choice.{u, w} {X : U u} [fX : Finite.{u} X] : HasChoice.{u, w} X :=
+  fun P oP f =>
+    truncRecProp isPropTrunc
+      (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+        Trunc_functor
+          (fun (g : Pi (x : Fin (fcard X)) -> P (equivInv e x)) =>
+            fun (x : X) => transport.{u, w} P (equivRet e x) (g (equivFun e x)))
+          (choice_fin.{w} (fcard X) (fun x => P (equivInv e x)) (fun x => f (equivInv e x))))
+      (merely_equiv_fin X)
+
+theorem isprojective_fin_n.{w} (n : Nat) : IsProjective.{0, w} (Fin n) :=
+  isoprojective_ochoice.{0, w} purely (Fin n) (@finite_choice.{0, w} (Fin n) (@finite_fin n))
+
+-- 4. Examples
+
+theorem decidable_merely_fin_example : decBool (decidable_merely_finite (Fin 2)) = true := <i> true
+
+theorem decidable_merely_empty_example : decBool (decidable_merely_finite Empty) = false := <i> false

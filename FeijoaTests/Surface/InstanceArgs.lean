@@ -2,8 +2,8 @@ import FeijoaTests.Surface.Base
 
 /-! # Instance arguments, stage 1 (ADR-19, issue #383)
 
-The validator admits an elaborator-filled instance slot only through `SurfaceInstFill`: a hypothesis in
-scope, or a declared structure projection of an admitted fill (`checkSurfaceInstFill_sound`). Each
+The validator admits an elaborator-filled instance slot only through `Numbered.InstFill`: a hypothesis in
+scope, or a declared structure projection of an admitted fill (`instOk_sound`). Each
 adversarial core below is kernel-valid (`coreChecksOk`), so its rejection is the validator's
 (`bodyMismatch`, verdict `1`), not the kernel's. The elaborator tests pin the error each misuse
 reports. -/
@@ -130,8 +130,8 @@ private def instArgAtExplicitCore : CoreModule :=
 /-! ## The recursion hypothesis of a `match` step is not a fill
 
 The step branch of a surface `match` on `Nat` or `List` binds a recursion hypothesis the source
-never wrote. The validator binds it with `ValCtx.bindRecHyp`, `.blocked` in `letEnv`, so
-`SurfaceInstFill` does not admit it under any name: a core body can neither fill a slot with it nor
+never wrote. The matcher only counts such a binder (`Ctx.skip`) and gives it no entry in the scope, so
+`InstFill` does not admit it under any name: a core body can neither fill a slot with it nor
 rename it onto a hypothesis of the source. Each tampered body below computes a different function
 from the source's and is kernel-valid. -/
 
@@ -203,7 +203,7 @@ private def advIhFill : CoreModule := tamperIh bStep "(k _ih2. ((Box_mk zero) (s
 private def advIhCapture : CoreModule := tamperIh bStep "(k X. ((Box_mk zero) (succ (get X))) zero)"
 #guard coreChecksOk advIhCapture
 #guard hygVerdict instIhSurface advIhCapture == 1
--- A structurally recursive step (`recBindersSafe`): the slot holds the recursion hypothesis.
+-- A structurally recursive step: the slot holds the recursion hypothesis.
 private def advIhRecFill : CoreModule :=
   tamperIh rStep "(k _ih2. ((Box_mk zero) (succ (get _ih2))) ((InstIh.Box_box_val zero) _ih2))"
 #guard coreChecksOk advIhRecFill
@@ -225,8 +225,8 @@ private def advIhListCapture : CoreModule := tamperIh blStep "(h t X. ((Box_mk z
 
 The validator checks a zeta-expanded `let`'s right-hand side at each use, under the binders between
 the `let` and the use. A fill there must be a hypothesis in scope where the `let` was written:
-`boundSinceLet` blocks the binders bound since, the recursion hypothesis of a `match` step and a
-`fun` binder alike. -/
+the matcher reads the right-hand side in the scope of the `let` (`Ctx.back`), without the binders
+bound since, the recursion hypothesis of a `match` step and a `fun` binder alike. -/
 
 private def instLetSrc : String :=
   "module InstLet\n\
@@ -325,8 +325,8 @@ private def advLetFunCapture : CoreModule := tamperLet dLetBody "(fun (X : El (B
 /-! ### Zeta-`let` chains
 
 A use that reaches a `let` through a second zeta-`let` (`let g := get in let h := g in ...`) checks
-`get`'s fill under the binders bound since `h` and since `g`. `boundSinceLet` keeps a `.bound`
-entry behind each binder it blocks, so the second lookup blocks it again (review of #393). -/
+`get`'s fill under the binders bound since `h` and since `g`. Each
+lookup goes back to the scope of its own `let` (review of #393). -/
 
 private def instLet2Src : String :=
   "module InstLet2\n\
@@ -413,10 +413,8 @@ private def advLet2IhListCapture : CoreModule := tamperLet2 blLet2Step "(hd t X.
 #guard coreChecksOk advLet2IhListCapture
 #guard hygVerdict instLet2Surface advLet2IhListCapture == 1
 
-/-- Positive control: `e` with every `let` expanded. Under `fun (z : Nat)` the zeta-`let` `X := z`
-    is blocked, and the outer instance binder `X` that `get`'s fill in `g` names is still admitted:
-    `boundSinceLet` drops a blocked zeta-`let`'s own entry, which binds no name `g` was written
-    under. -/
+/-- Positive control: `e` with every `let` expanded. The outer instance binder `X`
+    that `get`'s fill in `g` names is admitted, although a `let` named `X` stands between them. -/
 private def instLet2Expanded : CoreModule :=
   tamperLet2
     "(fun (g : Nat) => ((Box_mk zero) z) ((fun (z : Nat) => g) zero) : Pi (_m2 : Nat) -> El (Box zero)) (get X)"

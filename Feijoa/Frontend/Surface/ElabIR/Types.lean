@@ -363,19 +363,6 @@ def toCoreLvl? (lparams : List Name) : ELvl → Option Lvl
       (idxOf lparams 0).map .lvar
   | .lmeta _ => none
 
-/-- Convert a meta-free `ELvl` to canonical `SLvl`, rejecting any remaining level meta. -/
-def toSLvl (mod : ModName) (decl : Name) (sp : Span) (l : ELvl) : Except SurfaceElabErr SLvl :=
-  let rec go : ELvl → Except SurfaceElabErr SLvl
-    | .zero => .ok (.nat 0)
-    | .lparam x => .ok (.var x)
-    | .lmeta id => .error (.unsolvedLvlMeta mod decl sp id)
-    | .succ inner =>
-        match inner.peelSucc with
-        | (.zero, k) => .ok (.nat (k + 1))
-        | _ => do return .succ (← go inner)
-    | .lmax a b => do return .lmax (← go a) (← go b)
-  go l.norm
-
 /-- A level of core as text, unchanged. Core has no metavariable; one would become a name that no author can
     write. -/
 def toText : ELvl → SLvl

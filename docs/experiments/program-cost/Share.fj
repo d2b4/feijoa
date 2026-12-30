@@ -1,0 +1,15 @@
+module Share
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- a slow function: builds and measures a list
+def upto (n : Nat) : List Nat := match n with | zero => nil | succ k => cons k (upto k) end
+def len (l : List Nat) : Nat := match l with | nil => 0 | cons h t => succ (len t) end
+def heavy (n : Nat) : Nat := len (upto n)
+def g (n : Nat) : Nat -> Nat := let h : Nat := heavy n in fun b => add h b
+def mapN (f : Nat -> Nat) (l : List Nat) : List Nat := match l with | nil => nil | cons h t => cons (f h) (mapN f t) end
+def sumN (l : List Nat) : Nat := match l with | nil => 0 | cons h t => add h (sumN t) end
+-- heavy should run once
+def shared (n m : Nat) : Nat := let k : Nat -> Nat := g n in sumN (mapN k (upto m))
+-- and here once for each item
+def unshared (n m : Nat) : Nat := sumN (mapN (fun b => g n b) (upto m))

@@ -95,8 +95,8 @@ private def valuations : List (Name → Nat) :=
 
 -- The form the elaborator emits is accepted for the source.
 #guard (lvls 2).all fun l =>
-  match (ELvl.ofSLvl [] [] ⟨1, 1⟩ [['u'], ['v']] l).bind (ELvl.toSLvl [] [] ⟨1, 1⟩) with
-  | .ok l' => sLvlEqv l l' && sLvlEqv l' l
+  match (ELvl.ofSLvl [] [] ⟨1, 1⟩ [['u'], ['v']] l).bind (ELvl.toCore [] [] ⟨1, 1⟩) with
+  | .ok l' => sLvlEqv l l'.toText && sLvlEqv l'.toText l
   | .error _ => false
 
 private def evalLvl (ρ : Name → Nat) : SLvl → Nat

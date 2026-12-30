@@ -5,11 +5,10 @@ import Feijoa.Frontend.Surface.Lexer
 import Feijoa.Frontend.Surface.Parser
 import Feijoa.Frontend.Surface.PrettyCore
 import Feijoa.Frontend.Surface.Validate
-import Feijoa.Frontend.Surface.Binding
-import Feijoa.Frontend.Surface.Binding.LetShare
+import Feijoa.Frontend.Surface.Validate.LvlSound
+import Feijoa.Frontend.Surface.LetShare
 import Feijoa.Frontend.Surface.ElabIR
 import Feijoa.Frontend.Surface.ElabIR.Sound
-import Feijoa.Frontend.Surface.ElabIR.HintSound
 import Feijoa.Frontend.Surface.Infer
 import Feijoa.Frontend.Surface.Unify
 import Feijoa.Frontend.Surface.ElabIR.Mono

@@ -213,7 +213,7 @@ private def advCoeQuotEndCore : CoreModule := mustParseCore
 #guard coreChecksOk advCoeQuotEndCore
 #guard hygVerdict advCoeQuotEndSurface advCoeQuotEndCore == 1
 
--- 51c.8 Adversarial zeta-`let` capture under `Quot` 2-binder `(x y. R)` (must be blocked by `bindVar`)
+-- 51c.8 Adversarial zeta-`let` capture under `Quot` 2-binder `(x y. R)` (must be shadowed by `Ctx.bind`)
 private def advQuotLetCapSurface : SurfaceModule := mustParseSurface
   "module AdvQuotLetCap\n\
    def f (a : Nat) : U 0 := let v := a in Quot Nat (x a. Path Nat x v)\n"
@@ -549,7 +549,7 @@ private def advProjChainSkipCore : CoreModule := mustParseCore
 
 -- 52c.11 Issue #154: a projection swapped between two structures whose fields have the same types
 -- in the same order. Both elaborate to the same transparent `Σ`, so the kernel accepts the swap,
--- and `SurfaceMatches.proj` does not tie a projection to its receiver's structure. The `hygVerdict`
+-- and the matcher (`Numbered.projs`) does not tie a projection to its receiver's structure. The `hygVerdict`
 -- guard records that gap and flips when the validator checks projections against their receiver;
 -- the `coreChecksOk` guard shows the kernel accepts the forged module. No
 -- `feijoa` command reads hints, so none can be made to accept it.
@@ -1414,20 +1414,12 @@ private def letFreeDim (ty : String) : Bool :=
 #guard letFreeDim "PathP (i. Path S1 (loop i) (loop i)) (<i> base) (<i> base)"
 #guard !letFreeDim "PathP (i. Path S1 base base) (<i> loop i) (<i> loop i)"
 
--- Negative control 2 (validator defence-in-depth): even if an adversarial core witness presents
--- `<i> <i> loop i` for `<i> let p := loop i in <i> p`, `checkSurfaceMatches` rejects it (`false`)
--- because `surfaceDimOccurs ['i'] (.leaf (.loop (.var ['i']))) = true` blocks `p` under inner `<i>`.
-private def emptyValCtx252 : ValCtx :=
-  { metaEnv := [], curMod := [['M']], impMods := [], impSpecs := [],
-    tctx := [], letEnv := [], recCtx := none, declName := ['d'] }
-
-#guard !checkSurfaceMatches 32 emptyValCtx252
-  (.plam ['i'] (.letIn ['p'] none (.leaf (.loop (.var ['i']))) (.plam ['i'] (.var ['p'] none))))
-  (.plam ['i'] (.plam ['i'] (.loop (.var ['i']))))
-
--- Negative control 3 (non-bound subterms): free `i` in `PathP` or `coe` endpoints is NOT pruned.
-#guard surfaceDimOccurs ['i'] (.pathP ['i'] (.leaf .s1) (.leaf .base) (.leaf (.loop (.var ['i']))))
-#guard surfaceDimOccurs ['i'] (.coe ['i'] (.leaf .s1) (.var ['i']) .one (.leaf .base))
-#guard !surfaceDimOccurs ['i'] (.plam ['i'] (.leaf (.loop (.var ['i']))))
+-- Negative control 2: the matcher itself refuses core `<i> <i> loop i` for `<i> let p := loop i in <i> p`,
+-- where the author's `i` is the outer binder, and accepts core with that binder.
+private def letDimSurface252 : SurfaceExpr :=
+  .plam ['i'] (.letIn ['p'] none (.leaf (.loop (.var ['i']))) (.plam ['i'] (.var ['p'] none)))
+private def globals252 : Numbered.Globals := ⟨['d'], [], [['M']], [], []⟩
+#guard !Numbered.check globals252 32 {} letDimSurface252 (.plam ['i'] (.plam ['i'] (.loop (.var 0))))
+#guard Numbered.check globals252 32 {} letDimSurface252 (.plam ['i'] (.plam ['i'] (.loop (.var 1))))
 
 end Feijoa.Surface.Tests

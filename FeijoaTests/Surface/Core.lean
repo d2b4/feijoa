@@ -836,7 +836,7 @@ private def advSuspMeridCore : CoreModule := mustParseCore
   | _ => false
 
 -- 33d. Adversarial `M6.2`: zeta-shadowing bypass through `match ... | merid a i => ...` binder `a`
---      rejected by `Validate` (`ctx.bindVar a` MUST shadow outer `let a := true`)
+--      rejected by `Validate` (`Ctx.bind a` MUST shadow outer `let a := true`)
 private def advMatchSuspShadowSurface : SurfaceModule := mustParseSurface
   "module AdvMatchSuspShadow\n\
    def f (x : Susp Bool) : Susp Bool :=\n\
@@ -1005,7 +1005,7 @@ private def advTruncSquashCore : CoreModule := mustParseCore
   | _ => false
 
 -- 36d. Adversarial `M6.4`: zeta-shadowing bypass through `match ... | inTrunc a => ...` binder `a`
---      rejected by `Validate` (`ctx.bindVar a` MUST shadow outer `let a := true`)
+--      rejected by `Validate` (`Ctx.bind a` MUST shadow outer `let a := true`)
 private def advMatchTruncShadowSurface : SurfaceModule := mustParseSurface
   "module AdvMatchTruncShadow\n\
    def f (x : Trunc Bool) : Trunc Bool :=\n\

@@ -19,3 +19,9 @@ def truncRecProp.{u, v} {A : U u} {B : U v} (hB : isProp.{v} B) (f : A -> B) (x 
 
 def IsSurjection.{u, v} {A : U u} {B : U v} (f : A -> B) : U (max u v) :=
   Pi (b : B) -> isContr.{max u v} (Trunc (hfiber.{u, v} A B f b))
+
+-- A map is a surjection once each fiber is merely inhabited: Coq-HoTT's `BuildIsSurjection`, one
+-- point of the codomain at a time.
+def build_issurj.{u, v} {A : U u} {B : U v} (f : A -> B) (b : B) (h : Trunc (hfiber.{u, v} A B f b)) :
+    isContr.{max u v} (Trunc (hfiber.{u, v} A B f b)) :=
+  (h, fun y => isPropTrunc h y)

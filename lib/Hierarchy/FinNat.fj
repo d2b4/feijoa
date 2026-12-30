@@ -1,0 +1,180 @@
+-- Ported from Quince: theories/Hierarchy/FinNat.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Finite.FinNat, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The numbers below `n`, `FinNat n`, as a second form of the canonical finite sets: zero, successor,
+-- last element and inclusion; induction over `FinNat` with its computation rules; the maps between
+-- `Fin n` and `FinNat n`, and the equivalence they form.
+--
+-- `lt` computes on successors here, so `succ_finnat (x, h)` is `(succ x, h)` by computation. The
+-- induction principle therefore needs no transport, and its two computation rules hold by
+-- computation.
+
+module Hierarchy.FinNat
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Equiv
+import Hierarchy.Fin
+
+-- 1. The numbers below n
+
+def FinNat (n : Nat) : U 0 := Sigma (x : Nat) * lt x n
+
+theorem path_finnat {n : Nat} {u v : FinNat n} (p : fst u = fst v) : u = v :=
+  @path_sigma_hprop.{0, 0} Nat (fun (x : Nat) => lt x n) (fun x => isPropLeq (succ x) n) u v p
+
+def zero_finnat (n : Nat) : FinNat (succ n) := (0, tt)
+
+def succ_finnat {n : Nat} (u : FinNat n) : FinNat (succ n) := (succ (fst u), snd u)
+
+def path_succ_finnat {n : Nat} (x : Nat) (h : lt (succ x) (succ n)) :
+    @succ_finnat n (x, h) = (succ x, h) := <i> (succ x, h)
+
+def last_finnat (n : Nat) : FinNat (succ n) := (n, leq_refl (succ n))
+
+def incl_finnat {n : Nat} (u : FinNat n) : FinNat (succ n) :=
+  (fst u, leq_succ_r (succ (fst u)) n (snd u))
+
+def finnat_ind.{u} (P : Pi (n : Nat) -> FinNat n -> U u)
+    (z : Pi (n : Nat) -> P (succ n) (zero_finnat n))
+    (s : Pi (n : Nat) (u : FinNat n) -> P n u -> P (succ n) (succ_finnat u))
+    {n : Nat} : Pi (u : FinNat n) -> P n u :=
+  match n return (x. Pi (u : FinNat x) -> P x u) with
+  | zero => fun u => emptyRec _ (snd u)
+  | succ m => fun u =>
+      (match fst u return (y. Pi (h : lt y (succ m)) -> P (succ m) (y, h)) with
+       | zero => fun h => z m
+       | succ x => fun h => s m (x, h) (@finnat_ind.{u} P z s m (x, h))
+       end) (snd u)
+  end
+
+theorem finnat_ind_beta_zero.{u} (P : Pi (n : Nat) -> FinNat n -> U u)
+    (z : Pi (n : Nat) -> P (succ n) (zero_finnat n))
+    (s : Pi (n : Nat) (u : FinNat n) -> P n u -> P (succ n) (succ_finnat u)) (n : Nat) :
+    @finnat_ind.{u} P z s (succ n) (zero_finnat n) = z n := <i> z n
+
+theorem finnat_ind_beta_succ.{u} (P : Pi (n : Nat) -> FinNat n -> U u)
+    (z : Pi (n : Nat) -> P (succ n) (zero_finnat n))
+    (s : Pi (n : Nat) (u : FinNat n) -> P n u -> P (succ n) (succ_finnat u))
+    {n : Nat} (u : FinNat n) :
+    @finnat_ind.{u} P z s (succ n) (succ_finnat u) = s n u (@finnat_ind.{u} P z s n u) :=
+  <i> s n u (@finnat_ind.{u} P z s n u)
+
+def is_bounded_fin_to_nat {n : Nat} : Pi (k : Fin n) -> lt (@fin_to_nat n k) n :=
+  match n return (x. Pi (k : Fin x) -> lt (@fin_to_nat x k) x) with
+  | zero => fun k => emptyRec _ k
+  | succ m => fun k =>
+      match k return (y. lt (@fin_to_nat (succ m) y) (succ m)) with
+      | inl j => leq_succ_r (succ (@fin_to_nat m j)) m (@is_bounded_fin_to_nat m j)
+      | inr _ => leq_refl (succ m)
+      end
+  end
+
+def fin_to_finnat {n : Nat} (k : Fin n) : FinNat n := (@fin_to_nat n k, @is_bounded_fin_to_nat n k)
+
+-- 2. FinNat and Fin
+
+def path_fin_to_finnat_fin_incl_incl_finnat_fin_to_finnat {n : Nat} (k : Fin n) :
+    @fin_to_finnat (succ n) (@fin_incl n k) = incl_finnat (@fin_to_finnat n k) :=
+  <i> incl_finnat (@fin_to_finnat n k)
+
+def finnat_to_fin {n : Nat} : FinNat n -> Fin n :=
+  match n return (x. FinNat x -> Fin x) with
+  | zero => fun u => emptyRec _ (snd u)
+  | succ m => fun u =>
+      (match fst u return (y. lt y (succ m) -> Fin (succ m)) with
+       | zero => fun h => @fin_zero m
+       | succ x => fun h => @fsucc m (@finnat_to_fin m (x, h))
+       end) (snd u)
+  end
+
+theorem path_fin_to_finnat_fsucc {n : Nat} (k : Fin n) :
+    @fin_to_finnat (succ n) (@fsucc n k) = @succ_finnat n (@fin_to_finnat n k) :=
+  path_finnat (@path_nat_fsucc n k)
+
+theorem path_fin_to_finnat_fin_zero (n : Nat) :
+    @fin_to_finnat (succ n) (@fin_zero n) = zero_finnat n :=
+  path_finnat (@path_nat_fin_zero n)
+
+def path_finnat_to_fin_succ {n : Nat} (u : FinNat n) :
+    @finnat_to_fin (succ n) (@succ_finnat n u) = @fsucc n (@finnat_to_fin n u) :=
+  <i> @fsucc n (@finnat_to_fin n u)
+
+def path_finnat_to_fin_incl {n : Nat} : Pi (u : FinNat n) ->
+    @finnat_to_fin (succ n) (@incl_finnat n u) = @fin_incl n (@finnat_to_fin n u) :=
+  match n return (x. Pi (u : FinNat x) ->
+      @finnat_to_fin (succ x) (@incl_finnat x u) = @fin_incl x (@finnat_to_fin x u)) with
+  | zero => fun u => emptyRec _ (snd u)
+  | succ m => fun u =>
+      (match fst u return (y. Pi (h : lt y (succ m)) ->
+          @finnat_to_fin (succ (succ m)) (@incl_finnat (succ m) (y, h)) =
+            @fin_incl (succ m) (@finnat_to_fin (succ m) (y, h))) with
+       | zero => fun h => <i> @fin_incl (succ m) (@fin_zero m)
+       | succ x => fun h =>
+           ap (@fsucc (succ m))
+             (trans
+               (ap (@finnat_to_fin (succ m))
+                 (@path_finnat (succ m) (x, leq_succ_r (succ (succ x)) (succ m) h) (@incl_finnat m (x, h)) (<i> x)))
+               (@path_finnat_to_fin_incl m (x, h)))
+       end) (snd u)
+  end
+
+def path_finnat_to_fin_last (n : Nat) : @finnat_to_fin (succ n) (last_finnat n) = @fin_last n :=
+  match n return (x. @finnat_to_fin (succ x) (last_finnat x) = @fin_last x) with
+  | zero => <i> @fin_last 0
+  | succ m =>
+      ap (@fsucc (succ m))
+        (trans
+          (ap (@finnat_to_fin (succ m))
+            (@path_finnat (succ m) (m, leq_refl (succ (succ m))) (last_finnat m) (<i> m)))
+          (path_finnat_to_fin_last m))
+  end
+
+theorem path_finnat_to_fin_to_finnat {n : Nat} : Pi (u : FinNat n) ->
+    @fin_to_finnat n (@finnat_to_fin n u) = u :=
+  match n return (x. Pi (u : FinNat x) -> @fin_to_finnat x (@finnat_to_fin x u) = u) with
+  | zero => fun u => emptyRec _ (snd u)
+  | succ m => fun u =>
+      (match fst u return (y. Pi (h : lt y (succ m)) ->
+          Path (FinNat (succ m)) (@fin_to_finnat (succ m) (@finnat_to_fin (succ m) (y, h))) (y, h)) with
+       | zero => fun h => path_fin_to_finnat_fin_zero m
+       | succ x => fun h =>
+           trans (@path_fin_to_finnat_fsucc m (@finnat_to_fin m (x, h)))
+             (ap (@succ_finnat m) (@path_finnat_to_fin_to_finnat m (x, h)))
+       end) (snd u)
+  end
+
+def path_fin_to_finnat_to_fin {n : Nat} : Pi (k : Fin n) -> @finnat_to_fin n (@fin_to_finnat n k) = k :=
+  match n return (x. Pi (k : Fin x) -> @finnat_to_fin x (@fin_to_finnat x k) = k) with
+  | zero => fun k => emptyRec _ k
+  | succ m => fun k =>
+      match k return (y. Path (Fin (succ m)) (@finnat_to_fin (succ m) (@fin_to_finnat (succ m) y)) y) with
+      | inl j =>
+          trans (@path_finnat_to_fin_incl m (@fin_to_finnat m j))
+            (ap (@fin_incl m) (@path_fin_to_finnat_to_fin m j))
+      | inr _ => path_finnat_to_fin_last m
+      end
+  end
+
+def equiv_fin_finnat (n : Nat) : Equiv.{0, 0} (Fin n) (FinNat n) :=
+  qinvToEquiv.{0, 0} (@fin_to_finnat n) (@finnat_to_fin n) (@path_finnat_to_fin_to_finnat n)
+    (@path_fin_to_finnat_to_fin n)
+
+-- 3. Examples
+
+theorem finnat_example :
+    (fst (zero_finnat 2) = 0) * ((fst (@succ_finnat 2 (zero_finnat 1)) = 1) *
+      ((fst (last_finnat 2) = 2) * (fst (@incl_finnat 2 (last_finnat 1)) = 1))) :=
+  (<i> 0, (<i> 1, (<i> 2, <i> 1)))
+
+theorem finnat_ind_example :
+    @finnat_ind.{0} (fun _ _ => Nat) (fun _ => 0) (fun _ _ k => succ k) 3 (last_finnat 2) = 2 :=
+  <i> 2
+
+theorem equiv_fin_finnat_example :
+    (@fin_to_nat 3 (@finnat_to_fin 3 (last_finnat 2)) = 2) *
+      ((fst (@fin_to_finnat 3 (@fin_zero 2)) = 0) *
+        ((fst (equivFun (equiv_fin_finnat 3) (@fin_last 2)) = 2) *
+          (@fin_to_nat 3 (equivInv (equiv_fin_finnat 3)
+            (equivFun (equiv_fin_finnat 3) (@fsucc 2 (@fin_zero 1)))) = 1))) :=
+  (<i> 2, (<i> 0, (<i> 2, <i> 1)))
