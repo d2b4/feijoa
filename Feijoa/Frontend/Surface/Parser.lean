@@ -1278,7 +1278,7 @@ def packChars (cs : List Char) : ByteArray :=
 def unpackChars (b : ByteArray) : (n : Nat) → (acc : List Char := []) → List Char
   | 0, acc => acc
   | n + 1, acc =>
-      let byte (i : Nat) : Nat := (b.get! (3 * n + i)).toNat
+      let byte (i : Nat) : Nat := ((b[3 * n + i]?).getD 0).toNat
       unpackChars b n (Char.ofNat (byte 0 + 256 * byte 1 + 65536 * byte 2) :: acc)
 
 /-- The module that the packed source `src` spells, with positions marked. -/

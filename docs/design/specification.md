@@ -83,7 +83,7 @@ People decide whether to trust a result by reading its statement in the source. 
 - **Faithful (2).** When a source reads a field of a record, the matcher can accept a field of the same name from a different record type with the same layout, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154)). The matcher also does not always fix how many omitted arguments a name stands for ([#235](https://github.com/d2b4/feijoa/issues/235)). Open question 3 covers a third gap.
 - **Expansion is hygienic (7).** Feijoa refuses a few recursive definitions, and a few uses of an instance argument, because a bound variable reuses a name. This meets the MUST, because no meaning changes, but falls short of the SHOULD ([what is left](elaborator.md#binder-hygiene-defects-d4d5)).
 - **Programs agree with definitions (8).** The proof reaches as far as an intermediate program, which Feijoa can run itself. Anyone who runs a standalone native program must also trust the printer, the compiler and the operating system ([extraction](extraction.md)).
-- **Informative errors (11).** Some kernel errors about generated terms do not say which part of the term failed.
+- **Informative errors (11).** A kernel error names the declaration, and not which part of it failed (d2b4/danblick#45). An error from the elaborator says where it is ([how](elaborator.md#where-an-error-is)).
 
 ## Generated files
 

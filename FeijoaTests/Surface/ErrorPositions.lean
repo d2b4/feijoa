@@ -55,6 +55,17 @@ private def paths : String :=
   "5:12 UNSOLVED_META could not determine the implicit argument 'x : El (cNat 0)' of 'trans' in \
    'T.a'; supply an explicit annotation or use '@'"
 
+-- The argument would need `s`, which is bound after it (a term of the M12.8 port).
+#guard errorAt (paths ++ "def ap {A B : U 0} (f : A -> B) {x y : A} (p : x = y) : f x = f y :=\n  <i> f (p @ i)\ntheorem unit {A : U 0} {x y : A} (p : x = y) (q : trans p (<i> y) = p) : trans p (<i> y) = p := q\ndef a {A : U 0} {x y : A} (p : x = y) : trans (<i> x) p = p :=\n  ap (fun s => trans s _) (unit (<i> x) (<i> <j> x))\n") ==
+  "8:28 META_SCOPE_ESCAPE could not determine the implicit argument 'y : El A' of 'unit' in 'T.a': it \
+   would have to depend on a term or dimension variable that is bound after it; supply it explicitly \
+   or use '@'"
+
+/-! ## An instance argument that was not found -/
+
+#guard codeAt "structure Pointed (A : U 0) : U 0 where\n  pt : A\nend\ndef get {A : U 0} [P : Pointed A] (x : A) : A := P.pt\ndef a (n : Nat) : Nat :=\n  succ\n    (get n)\n" ==
+  "8:6 INSTANCE_NOT_FOUND"
+
 /-! ## Tactics -/
 
 #guard codeAt "theorem a (n m : Nat) (p : n = m) : m = n :=\n  by {\n    sym;\n    split;\n    exact p\n  }\n" ==
