@@ -150,13 +150,15 @@ private def instMods : List SurfaceModule :=
    mustParseSurface "module Other\nimport InstDecl\ndef firstB (x y : Bool) : Bool := x\n\
      instance def magFirstB : InstDecl.IsMag firstB := InstDecl.IsMag_mk (fun x => <i> x)\n",
    mustParseSurface "module Here\nimport InstDecl\nimport Other\ndef g (x : Bool) : Bool := InstDecl.useMag x\n"]
-private def instVerdict (texts : List SurfaceModule) : Option Nat :=
+private def instVerdict (imports : Nat) : Option Nat :=
   match elabSurfaceModules 1024 instMods with
-  | .ok cores => some (numberedVerdict texts cores)
+  | .ok cores => some <| matchVerdict
+      (instMods.map fun m => if m.name == mkMod "Here" then
+        { m with imports := m.imports.take imports, importSpecs := m.importSpecs.take imports } else m)
+      (cores.map fun m => if m.name == mkMod "Here" then { m with imports := m.imports.take imports } else m)
   | .error _ => none
-#guard instVerdict instMods == some 0
-#guard instVerdict (instMods.map fun m => if m.name == mkMod "Here" then
-  { m with imports := m.imports.take 1, importSpecs := m.importSpecs.take 1 } else m) == some 1
+#guard instVerdict 2 == some 0
+#guard instVerdict 1 == some 1
 
 -- And for a structure's projection.
 private def seesProj (specs : List SurfaceImportSpec) : Bool :=

@@ -53,7 +53,7 @@ The rules cannot prove `Empty`, and closed terms of observable type have the exp
 
 What was checked should be what the author wrote. The owner made this an aim and not an absolute requirement, provided that the reader can see what was checked ([invariant 2](specification.md#invariants)). A verified validator proves that the generated core has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
 
-**Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-core` prints the statement that was actually checked. The printer is not verified: since [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) nothing proves that the printed text means what was checked. The proposed repair is in [validator determinacy](validator-determinacy.md).
+**Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-core` prints the statement that was actually checked. The printer is only partly verified. The names that it shows for bound variables are proved to read back as the core that was checked (`prettyCoreModuleChecked_named`, [ADR-31](../decisions/adr-31-numbered-core-variables.md)). Since [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) nothing proves the last step, from that tree with names to text. The proposed repair is in [validator determinacy](validator-determinacy.md).
 
 ### Visible assumptions
 
@@ -75,7 +75,7 @@ Batch check, the server and the agent tools give the same answer, whatever the w
 
 Correct input should be accepted. Kernel completeness is proved for annotated core terms, along with the fact that more fuel never changes an answer. For the surface language there is no theorem, because elaboration is a search. Tests pin the forms known to work.
 
-**Gap.** Writing library code keeps finding valid surface code that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few files because a bound variable reuses a name ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)). These failures cost an author time but never admit a wrong proof.
+**Gap.** Writing library code keeps finding valid surface code that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few recursive definitions, and a few uses of an instance argument, because a bound variable reuses a name ([what is left](elaborator.md#binder-hygiene-defects-d4d5)). These failures cost an author time but never admit a wrong proof.
 
 ### Bounded checking
 

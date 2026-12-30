@@ -10,7 +10,6 @@ import Feijoa.Frontend.Surface.Binding.LetShare
 import Feijoa.Frontend.Surface.ElabIR
 import Feijoa.Frontend.Surface.ElabIR.Sound
 import Feijoa.Frontend.Surface.ElabIR.HintSound
-import Feijoa.Frontend.Surface.ElabIR.EmitSound
 import Feijoa.Frontend.Surface.Infer
 import Feijoa.Frontend.Surface.Unify
 import Feijoa.Frontend.Surface.ElabIR.Mono

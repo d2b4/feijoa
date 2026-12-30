@@ -203,8 +203,8 @@ private def oneModule (decls : List CoreDecl) : List CoreModule :=
 -- Kernel-checked witness (#54): `checkCoreModules` rejects a kernel type error in the last declaration.
 example :
     (match checkCoreModules (oneModule
-        [{ span := ⟨2, 1⟩, kind := .defDecl, name := "ok".toList, ty := .nat, body := some .zero },
-         { span := ⟨3, 1⟩, kind := .defDecl, name := "bad".toList, ty := .nat, body := some .true }]) 32 with
+        [{ span := ⟨2, 1⟩, kind := .defDecl, name := "ok".toList, ty := .leaf .nat, body := some (.leaf .zero) },
+         { span := ⟨3, 1⟩, kind := .defDecl, name := "bad".toList, ty := .leaf .nat, body := some (.leaf .true) }]) 32 with
      | .error (.kernelError _ _ _ .typeMismatch) => true
      | _ => false) = true := by
   decide
@@ -221,7 +221,8 @@ example :
 example :
     (match checkCoreModules (oneModule
         [{ span := ⟨2, 1⟩, kind := .theoremDecl, name := "bad".toList,
-           ty := .pathP "_".toList .nat .zero (.succ .zero), body := some (.plam "i".toList .zero) }]) 32 with
+           ty := .pathP "_".toList (.leaf .nat) (.leaf .zero) (.unOp .succ (.leaf .zero))
+           body := some (.plam "i".toList (.leaf .zero)) }]) 32 with
      | .error (.kernelError _ _ _ .rightBoundaryMismatch) => true
      | _ => false) = true := by
   decide
@@ -538,17 +539,17 @@ set_option maxRecDepth 8192 in
      | .error (.liveCubicalOp _) => true
      | _ => false) = true
 
-private def codePath : CoreExpr := .pathP "_".toList (.u 0) (.cNat 0) (.cNat 0)
+private def codePath : Surface.ETm :=
+  .pathP "_".toList (.leaf (.u .zero)) (.leaf (.cNat .zero)) (.leaf (.cNat .zero))
 
 -- Kernel-checked witness (#54): extraction rejects the same live cubical operation.
 set_option maxRecDepth 8192 in
 example :
     (match checkCoreModules [{ name := modN ["LiveCom"], imports := [], decls :=
         [{ span := ⟨2, 1⟩, kind := .defDecl, name := "bad".toList
-           ty := .pi "p".toList codePath (.pi "n".toList .nat .nat)
-           body := some (.lam "p".toList codePath (.lam "n".toList .nat
-             (.coe "i".toList (.el (.papp (.var "p".toList) (.var "i".toList))) .zero .one
-               (.var "n".toList)))) }] }] 64 with
+           ty := .pi .explicit "p".toList codePath (.pi .explicit "n".toList (.leaf .nat) (.leaf .nat))
+           body := some (.lam "p".toList codePath (.lam "n".toList (.leaf .nat)
+             (.coe "i".toList (.unOp .el (.papp (.lvar 1) (.var 0))) .zero .one (.lvar 0)))) }] }] 64 with
      | .ok r =>
          match extractToIR 64 r.sig 0 with
          | .error (.liveCubicalOp _) => true
@@ -939,7 +940,7 @@ set_option maxRecDepth 4096 in
     (match Feijoa.CoreText.checkCoreCharModules
         (fun m => if m = ["BadS1Dim".toList] then some badS1DimSrc.toList else none)
         ["BadS1Dim".toList] 32 with
-     | .error (.inModule m (.unknownDimVar _ _)) => m == ["BadS1Dim".toList]
+     | .error (.inModule m (.unboundVar _)) => m == ["BadS1Dim".toList]
      | _ => false) = true
 
 -- 7. The core front end rejects `S1` in term position and `base` in type position.

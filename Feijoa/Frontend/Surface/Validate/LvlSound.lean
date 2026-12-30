@@ -1,12 +1,12 @@
 import Feijoa.Frontend.Resolve.Elab.Sound
-import Feijoa.Frontend.Surface.Validate.Defs
+import Feijoa.Frontend.Surface.Validate.Numbered
 
 /-!
 # Correctness of the Validator's Level Comparison (`Validate/LvlSound.lean`)
 
 `sLvlEqv` accepts two surface levels exactly when they are equal for every value of their level
-parameters (`sLvlEqv_iff`), and elaborating such levels gives equal core levels
-(`sLvlEqv_elabLvl`).
+parameters (`sLvlEqv_iff`), so a level of core that `Numbered.lvlOk` accepts has the value of the author's
+level (`Numbered.lvlOk_elabLvl`).
 -/
 
 namespace Feijoa.Frontend.Surface
@@ -74,20 +74,29 @@ theorem sLvlEqv_iff {a b : SLvl} :
         rw [eval_sLvlToLvl, eval_sLvlToLvl]
         exact h _
 
-/-- Elaboration preserves the value of a level. -/
-private theorem eval_of_elabLvl {lctx : List Name} (σ : Nat → Nat) {sl : SLvl} {l : Lvl}
-    (h : ElabLvl lctx sl l) :
-    l.eval σ = sLvlEval (fun x => ((lookupLocal lctx x).map fun i => σ i.val).getD 0) sl := by
-  induction h with
-  | nat => exact Lvl.eval_ofNat σ _
-  | var hx => simp only [Lvl.eval, sLvlEval, hx, Option.map_some, Option.getD_some]
-  | succ _ ih => exact congrArg (· + 1) ih
-  | lmax _ _ iha ihb => simp only [Lvl.eval, sLvlEval, iha, ihb]
+theorem ELvl.eval_toText (ρ : Name → Nat) : ∀ l : ELvl, sLvlEval ρ l.toText = match l with
+    | .zero => 0
+    | .succ l => sLvlEval ρ l.toText + 1
+    | .lmax a b => max (sLvlEval ρ a.toText) (sLvlEval ρ b.toText)
+    | .lparam x => ρ x
+    | .lmeta _ => ρ ['?']
+  | .zero | .lmax .. | .lparam _ | .lmeta _ => rfl
+  | .succ l => by
+      simp only [ELvl.toText]
+      split
+      · rename_i h; simp only [h, sLvlEval]
+      · rfl
 
-/-- Levels that `sLvlEqv` accepts elaborate to equal core levels, under any level parameters. -/
-theorem sLvlEqv_elabLvl {lctx : List Name} {a b : SLvl} {la lb : Lvl}
-    (h : sLvlEqv a b = true) (ha : ElabLvl lctx a la) (hb : ElabLvl lctx b lb) :
-    Lvl.Eqv la lb := fun σ => by
-  rw [eval_of_elabLvl σ ha, eval_of_elabLvl σ hb, sLvlEqv_iff.mp h]
+/-- The value of the author's level is the value of the kernel's level that the resolver makes from a
+    level of core that `lvlOk` accepts beside it. `σ` gives the level parameters their values by number. -/
+theorem Numbered.lvlOk_elabLvl {lctx : List Name} {a : SLvl} {b : ELvl} {l : Lvl}
+    (h : Numbered.lvlOk a b = true) (hb : ElabLvl lctx b l) (σ : Nat → Nat) :
+    l.eval σ = sLvlEval (fun x => ((lookupLocal lctx x).map fun i => σ i.val).getD 0) a := by
+  rw [sLvlEqv_iff.mp h]; clear h
+  induction hb with
+  | zero => rfl
+  | var hx => simp only [Lvl.eval, ELvl.toText, sLvlEval, hx, Option.map_some, Option.getD_some]
+  | succ _ ih => rw [ELvl.eval_toText]; exact congrArg (· + 1) ih
+  | lmax _ _ iha ihb => simp only [Lvl.eval, ELvl.toText, sLvlEval, iha, ihb]
 
 end Feijoa.Frontend.Surface

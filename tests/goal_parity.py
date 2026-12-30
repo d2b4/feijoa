@@ -81,11 +81,11 @@ def self_test(feijoa, fj_goals, scratch):
 
     for name, imports in {"One": [], "Two": ["One"], "Same": []}.items():
         subprocess.run([feijoa, "elaborate", *(a for i in imports for a in ("--interface", root / f"{i}.fji")),
-                        "--write-interface", root / f"{name}.fji", root / f"{name}.fj"], check=True)
+                        "--write-interface", root / f"{name}.fji", "--write-core", root / f"{name}.fjo", root / f"{name}.fj"], check=True)
 
     def goals(source, own, *imports):
         r = subprocess.run([fj_goals, root / "out", root / f"{source}.fj",
-                            *(root / f"{i}.fji" for i in (own, *imports))], capture_output=True, text=True)
+                            root / f"{own}.fji", root / f"{own}.fjo", *(root / f"{i}.fji" for i in imports)], capture_output=True, text=True)
         return r.returncode, r.stderr
 
     assert (r := goals("Two", "Two", "One")) == (0, ""), r

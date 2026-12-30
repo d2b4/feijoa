@@ -26,6 +26,7 @@ structure GlobalInfo where
   structMeta? : Option SurfaceStructMeta := none
   /-- A declared instance (`SurfaceDecl.isInstance`), a tier-2 or tier-3 candidate (ADR-19). -/
   isInstance : Bool := false
+  deriving DecidableEq
 
 /-- Convert elaboration `GlobalInfo` list to `SurfaceMetaEnv` for shared `resolveStructField`. -/
 def globalsToMetaEnv (globals : List GlobalInfo) : SurfaceMetaEnv :=
