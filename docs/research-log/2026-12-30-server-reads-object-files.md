@@ -16,5 +16,5 @@
 - **Small modules start later.** The server reads the files of all 150 modules (2.7 MB) whatever it is going to check, which costs 0.3 s and about 40 MB. A session pays this once.
 - **The open module is what is left** of `Numbers.CutsAdd`: elaborating it alone takes 4.3 s ([earlier entry](2026-12-30-server-keeps-elaborations.md)).
 - **Edits to an import** work as before. In one session of [server_times.py](../experiments/object-files/server_times.py) on `Analysis.IntermediateValue`, with edits in `Reals.Inequalities`, a check took 5.7 s after a comment in the import, 8.2 s after a new `def` and 7.3 s after a mistake.
-- **Proofs:** `checkDepsPrefix_faithful` prints `[propext, Quot.sound]`.
-- **Replay:** `bash scripts/bazel.sh build //lib/...`, then `python3 docs/experiments/object-files/server_times.py Analysis.IntermediateValue Reals.Inequalities`. For the time without files, copy `.bazel/bin/bin/feijoa` to another folder and set `FEIJOA_BIN` to the copy, because the tools look for the files beside the program.
+- **Proofs:** `checkDepsPrefix_faithful` and `ObjectsWritten.faithful` print `[propext, Quot.sound]`.
+- **Replay:** `bash scripts/bazel.sh build //lib/...`, then `python3 docs/experiments/object-files/server_times.py Analysis.IntermediateValue Reals.Inequalities`. For the time without files, copy `.bazel/bin/bin/feijoa` to a folder of its own and run the same script with `FEIJOA_BIN` set to the copy, because the tools look for the files beside the program. Its first line then says `'reusedDepElabs': 0`.

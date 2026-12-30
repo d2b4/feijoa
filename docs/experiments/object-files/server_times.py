@@ -2,7 +2,7 @@
 
 Works on a copy of `lib/`. Run it from the root of the repository, after `bash scripts/bazel.sh
 build //lib/...`, whose files make the first check faster, or `build //:feijoa` for a check without
-them:
+them. `FEIJOA_BIN` names another program:
 
     python3 docs/experiments/object-files/server_times.py Numbers.CutsAdd Numbers.Rationals
 
@@ -10,6 +10,7 @@ The first name is the module to check, and the second one of its imports. Each s
 in the same session, so it starts from what the step before left in memory.
 """
 
+import os
 import pathlib
 import shutil
 import sys
@@ -29,7 +30,7 @@ def main(module: str, imported: str) -> None:
         def path(name: str) -> pathlib.Path:
             return lib / (name.replace(".", "/") + ".fj")
 
-        session = FeijoaLspSession(lib, feijoa_bin=str(ROOT / ".bazel/bin/bin/feijoa"))
+        session = FeijoaLspSession(lib, feijoa_bin=os.environ.get("FEIJOA_BIN") or str(ROOT / ".bazel/bin/bin/feijoa"))
 
         def step(what: str) -> None:
             start = time.time()

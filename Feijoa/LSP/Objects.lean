@@ -10,6 +10,8 @@ kernel-checks what the files hold like any other core, so a wrong file cannot ma
 statement that is not proved (`Feijoa.LSP.handleMessage_checkedOk_sound` holds for all files).
 
 `elabOfObject` turns the files of one module into an entry like those of `ServerState.elabMemo`.
+`Feijoa.LSP.ObjectsSound` proves that the entry is what the elaborator gives, if this `feijoa` wrote the
+core file.
 `docs/design/object-files.md`, "The agent server", has the design.
 -/
 
@@ -23,7 +25,7 @@ open Feijoa.CLI
 /-- What a core file and the interface files say the module with source `cs` elaborates to, or `none`
     if they are not for this source or do not belong together. Each interface comes with the digest
     of its file. -/
-def elabOfObject (fuel : Nat) (interfaces : List (Interface × ByteArray)) (c : CoreFile)
+def elabOfObject (interfaces : List (Interface × ByteArray)) (c : CoreFile)
     (cs : List Char) : Option ElabMemo := do
   guard (c.source = sourceDigest cs)
   let fileOf (m : ModName) (digest : ByteArray) : Option Interface :=
@@ -31,11 +33,9 @@ def elabOfObject (fuel : Nat) (interfaces : List (Interface × ByteArray)) (c : 
   let own ← fileOf c.module.name c.interface
   let used ← c.imports.mapM fun (m, digest) => fileOf m digest
   let surface ← (parseSurfaceChars cs).toOption
-  guard (surface.name = c.module.name)
-  let imports := surface.imports.map Prod.snd
-  let blocks ← (blocksOf used surface.name imports).toOption
+  let blocks := blocksFrom used
   some {
-    fuel, surface, core := c.module, added := own.globals
-    seen := globalsAt blocks (importClosure blocks imports) }
+    fuel := c.fuel, surface, core := c.module, added := own.globals
+    seen := globalsAt blocks (importClosure blocks (surface.imports.map Prod.snd)) }
 
 end Feijoa.LSP

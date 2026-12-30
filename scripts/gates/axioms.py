@@ -420,6 +420,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.LSP.checkDeclsKnown_eq",
     # Object files that hold what the elaborator gives change no answer about the imports
     "Feijoa.LSP.checkDepsPrefix_faithful",
+    # Files that `feijoa elaborate` wrote do hold that
+    "Feijoa.LSP.ObjectsWritten.faithful",
     # Issue #439: checking ignores declaration spans
     "Feijoa.LSP.elabDecl_respan",
     "Feijoa.LSP.checkModDecls_eraseSpans",

@@ -464,7 +464,7 @@ def readObjects (cfg : LspConfig) : ExceptT Diagnostic IO (List ElabMemo) := do
     if c.program == program && c.fuel == cfg.fuel then
       for path in cfg.rootDirs.flatMap (candidatePathsIn · (modNameToString c.module.name)) do
         if let some source ← orNone (orIOError "read a source" (IO.FS.readFile path)) then
-          if let some e := elabOfObject cfg.fuel interfaces c source.toList then
+          if let some e := elabOfObject interfaces c source.toList then
             found := e :: found
             break
   return found

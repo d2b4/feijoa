@@ -1,4 +1,5 @@
 import Feijoa.LSP.Sound
+import Feijoa.LSP.ObjectsSound
 
 /-!
 # Cold Completeness of `feijoa lsp`'s Checked Verdict (`Feijoa.LSP.Complete`, Issue #205)
@@ -299,7 +300,7 @@ theorem lookupDeclPrefix_cold {st : ServerState} {depEntry : ModPrefixEntry}
     cache is keyed by module name, not by URI, so "cold" is stated for the module. -/
 theorem analyzeDocument_checkedOk_complete_cold {objects : List ElabMemo} {disk : WorkspaceDiskMap} {st : ServerState}
     {uri : String} {version? : Option Nat} {text : String} {root : ModName} {r : CheckSurfaceReport}
-    (hObjects : ObjectsFaithful objects) (hInv : ServerStateInv objects st)
+    (hObjects : ObjectsWritten objects) (hInv : ServerStateInv objects st)
     (hCold : ∀ e ∈ st.declPrefixCache, modNameEq e.mod root = true → e.checkpoints = [])
     (hBatch : checkSurfaceCharModules (filesToCharMap (effectiveFilesFor disk st uri version? text root))
       root st.fuel = .ok r) :
@@ -323,7 +324,7 @@ theorem analyzeDocument_checkedOk_complete_cold {objects : List ElabMemo} {disk 
   obtain ⟨entry, stAfter, n, k, hRes, hCore, hMeta, hGlob, hSt, hFuel, hDecl, hInvAfter⟩ :=
     resolveDepsPrefix_complete
       (stOpen := { st with openDocs := upsertOpenDoc st.openDocs ({ uri, version?, text, modName? := some rootMod.name } : OpenDoc) })
-      ⟨hInv.objectsEq, hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, hInv.snapsOk⟩ hDepsParsed (by rw [checkDepsPrefix_faithful hObjects]; exact hDepsChk)
+      ⟨hInv.objectsEq, hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, hInv.snapsOk⟩ hDepsParsed (by rw [checkDepsPrefix_faithful hObjects.faithful]; exact hDepsChk)
   have hLDP : lookupDeclPrefix stAfter entry
       (deps.map fun dm => (dm.name, (effectiveFilesFor disk st uri version? text rootMod.name
         (modNameToPath dm.name)).getD "")) rootMod =

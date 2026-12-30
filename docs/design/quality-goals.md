@@ -67,7 +67,7 @@ A standalone native program also trusts the Lean printer, `lean -c`, `leanc` and
 
 ### One verdict on every route
 
-Batch check, the server and the agent tools give the same answer, whatever the working directory or the names of bound variables. The server's verdict is proved sound and complete against a fresh check. If the server reads [object files](object-files.md#step-2-read-the-files-that-bazel-made), completeness assumes that they hold what this elaborator gives. `tests/boundaries.sh` covers the tools, renaming and search roots. Loading files through `IO` is outside the theorems.
+Batch check, the server and the agent tools give the same answer, whatever the working directory or the names of bound variables. The server's verdict is proved sound and complete against a fresh check. `tests/boundaries.sh` covers the tools, renaming and search roots. Loading files through `IO` is outside the theorems.
 
 ## Usability of the checker
 

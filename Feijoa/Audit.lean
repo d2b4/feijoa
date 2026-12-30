@@ -4151,7 +4151,7 @@ example :
       {st : Feijoa.LSP.ServerState}
       {uri : String} {version? : Option Nat} {text : String} {root : Feijoa.Frontend.ModName}
       {r : Feijoa.Frontend.Surface.CheckSurfaceReport},
-      Feijoa.LSP.ObjectsFaithful objects →
+      Feijoa.LSP.ObjectsWritten objects →
       Feijoa.LSP.ServerStateInv objects st →
       (∀ e ∈ st.declPrefixCache, Feijoa.Frontend.modNameEq e.mod root = true → e.checkpoints = []) →
       Feijoa.Frontend.Surface.checkSurfaceCharModules
@@ -4225,6 +4225,35 @@ example :
       ∀ (fuel : Nat) (deps : List Feijoa.Frontend.Surface.SurfaceModule),
         Feijoa.LSP.checkDepsPrefix objects fuel deps = Feijoa.LSP.checkDepsPrefix [] fuel deps :=
   @Feijoa.LSP.checkDepsPrefix_faithful
+
+-- And they do hold it, if `feijoa elaborate` wrote them and no two different files or sources
+-- among those that it and the server read have the same digest.
+example :
+    ∀ {objects : List Feijoa.LSP.ElabMemo},
+      Feijoa.LSP.ObjectsWritten objects → Feijoa.LSP.ObjectsFaithful objects :=
+  @Feijoa.LSP.ObjectsWritten.faithful
+
+example : Feijoa.LSP.ObjectsWritten [] := Feijoa.LSP.ObjectsWritten.nil
+
+example (objects : List Feijoa.LSP.ElabMemo) :
+    Feijoa.LSP.ObjectsWritten objects ↔
+      ∃ files sources, Feijoa.CLI.NoCollision files ∧
+        (∀ a ∈ sources, ∀ b ∈ sources, Feijoa.CLI.sourceDigest a = Feijoa.CLI.sourceDigest b → a = b) ∧
+        ∀ e ∈ objects, ∃ interfaces c cs,
+        Feijoa.LSP.ReadFrom files interfaces ∧ Feijoa.LSP.CoreWritten files sources c ∧ cs ∈ sources ∧
+        Feijoa.LSP.elabOfObject interfaces c cs = some e := Iff.rfl
+
+example (files : List ByteArray) (sources : List (List Char)) (c : Feijoa.Frontend.ObjectFile.CoreFile) :
+    Feijoa.LSP.CoreWritten files sources c ↔
+      ∃ fuel interfaces cs same program interface core,
+        Feijoa.LSP.ReadFrom files interfaces ∧ cs ∈ sources ∧ interface ∈ files ∧
+        Feijoa.CLI.objectFiles fuel interfaces cs same program = .ok (interface, core) ∧
+        Feijoa.Frontend.ObjectFile.decodeCore core = .ok c := Iff.rfl
+
+example (files : List ByteArray) (interfaces : List (Feijoa.Frontend.ObjectFile.Interface × ByteArray)) :
+    Feijoa.LSP.ReadFrom files interfaces ↔
+      ∀ x ∈ interfaces, ∃ b ∈ files,
+        Feijoa.Frontend.ObjectFile.decodeInterface b = .ok x.1 ∧ x.2 = Feijoa.CLI.sha256 b := Iff.rfl
 
 example :
     ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName}
@@ -4303,6 +4332,7 @@ example :
 #print axioms Feijoa.LSP.elabDepModulesMemo_eq
 #print axioms Feijoa.LSP.checkDeclsKnown_eq
 #print axioms Feijoa.LSP.checkDepsPrefix_faithful
+#print axioms Feijoa.LSP.ObjectsWritten.faithful
 #print axioms Feijoa.LSP.elabDecl_respan
 #print axioms Feijoa.LSP.checkModDecls_eraseSpans
 #print axioms Feijoa.LSP.checkSurfaceDeclsMatches_eraseSpans

@@ -1,5 +1,6 @@
 import Feijoa.LSP.IO
 import Feijoa.CLI.Json.Sound
+import Feijoa.LSP.ObjectsSound
 import Feijoa.LSP.Sound
 
 /-!
@@ -397,7 +398,7 @@ private def midFiles := (filesOf memoMid [baseFiles.1]).getD default
 
 /-- What the server takes from the core file `core` and these interface files for this source. -/
 private def entryOf (core : ByteArray) (interfaces : List ByteArray) (src : String) : Option ElabMemo := do
-  elabOfObject 128 (← interfaces.mapM fileInterface) (← (decodeCore core).toOption) src.toList
+  elabOfObject (← interfaces.mapM fileInterface) (← (decodeCore core).toOption) src.toList
 
 private def bothEntries : List ElabMemo :=
   [entryOf baseFiles.2 [midFiles.1, baseFiles.1] (memoBase "<i> two"),
@@ -447,6 +448,22 @@ example {fuel : Nat} {m : SurfaceModule} {seen : List GlobalInfo} {core : CoreMo
   match elabModuleWith [] e.fuel e.seen e.surface with
   | .ok (core, added) => decide (core = e.core) && sameGlobals added e.added
   | .error _ => false
+
+-- The assumptions of `ObjectsWritten` can hold: these files meet them.
+example {interface core : ByteArray} {cs : List Char} {i : Interface} {c : CoreFile} {e : ElabMemo}
+    (hwritten : objectFiles 128 [] cs = .ok (interface, core)) (hcore : decodeCore core = .ok c)
+    (hinterface : decodeInterface interface = .ok i)
+    (he : elabOfObject [(i, sha256 interface)] c cs = some e) : ObjectsWritten [e] := by
+  refine ⟨[interface], [cs], fun a ha b hb _ => ?_, fun a ha b hb _ => ?_, fun e' he' => ?_⟩
+  · rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]
+  · rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]
+  cases List.mem_singleton.mp he'
+  refine ⟨_, c, cs, fun x hx => ?_, ?_, List.mem_cons_self, he⟩
+  · cases List.mem_singleton.mp hx
+    exact ⟨interface, List.mem_cons_self, hinterface, rfl⟩
+  · exact ⟨128, [], cs, none, .empty, interface, core, fun _ h => (nomatch h),
+      List.mem_cons_self, List.mem_cons_self, hwritten, hcore⟩
+#guard (entryOf baseFiles.2 [baseFiles.1] (memoBase "<i> two")).isSome
 
 end Objects
 

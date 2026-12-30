@@ -219,7 +219,7 @@ theorem matchDeclPrefix_eraseSpan :
     the cold theorem `analyzeDocument_checkedOk_complete_cold`. -/
 theorem analyzeDocument_checkedOk_complete {objects : List ElabMemo} {disk : WorkspaceDiskMap} {st : ServerState}
     {uri : String} {version? : Option Nat} {text : String} {root : ModName} {r : CheckSurfaceReport}
-    (hObjects : ObjectsFaithful objects) (hInv : ServerStateInv objects st)
+    (hObjects : ObjectsWritten objects) (hInv : ServerStateInv objects st)
     (hBatch : checkSurfaceCharModules (filesToCharMap (effectiveFilesFor disk st uri version? text root))
       root st.fuel = .ok r) :
     (findSnapshot (analyzeDocument disk st uri version? text).1 uri).map (·.checkedOk) = some true := by
@@ -242,7 +242,7 @@ theorem analyzeDocument_checkedOk_complete {objects : List ElabMemo} {disk : Wor
   obtain ⟨entry, stAfter, n, k, hRes, hCore, hMeta, hGlob, hSt, hFuel, hDecl, hInvAfter⟩ :=
     resolveDepsPrefix_complete
       (stOpen := { st with openDocs := upsertOpenDoc st.openDocs ({ uri, version?, text, modName? := some rootMod.name } : OpenDoc) })
-      ⟨hInv.objectsEq, hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, hInv.snapsOk⟩ hDepsParsed (by rw [checkDepsPrefix_faithful hObjects]; exact hDepsChk)
+      ⟨hInv.objectsEq, hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, hInv.snapsOk⟩ hDepsParsed (by rw [checkDepsPrefix_faithful hObjects.faithful]; exact hDepsChk)
   have hTail : ∃ pre g m s cks stE,
       lookupDeclPrefix stAfter entry
         (deps.map fun dm => (dm.name, (effectiveFilesFor disk st uri version? text rootMod.name
@@ -262,7 +262,7 @@ theorem analyzeDocument_checkedOk_complete {objects : List ElabMemo} {disk : Wor
       obtain ⟨surfaceDeps0, coreDeps0, metaEnv0, stDeps0, envEnd0, stEnd0, gEnd0,
         hParsed0, hChk0, _, hCV, hCE⟩ := hInv.declCacheOk hit hMem
       rw [hSrc] at hParsed0
-      rw [depSourcesParsed_det hParsed0 hDepsParsed, hFuelEq, checkDepsPrefix_faithful hObjects, hDepsChk] at hChk0
+      rw [depSourcesParsed_det hParsed0 hDepsParsed, hFuelEq, checkDepsPrefix_faithful hObjects.faithful, hDepsChk] at hChk0
       simp only [Except.ok.injEq, Prod.mk.injEq] at hChk0
       obtain ⟨_, rfl, hGlobals0, rfl⟩ := hChk0
       rw [hFuelEq, hModEq, hRest] at hCV hCE
