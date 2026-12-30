@@ -86,9 +86,6 @@ mutual
         ElabTy syms curMod impMods lctx d n (.unOp .list sA) (.list A)
     | s1 {d n} :
         ElabTy syms curMod impMods lctx d n (.leaf .s1) .s1
-    | susp {d n sA A} :
-        ElabTy syms curMod impMods lctx d n sA A →
-        ElabTy syms curMod impMods lctx d n (.unOp .susp sA) (.susp A)
     | trunc {d n sA A} :
         ElabTy syms curMod impMods lctx d n sA A →
         ElabTy syms curMod impMods lctx d n (.unOp .trunc sA) (.trunc A)
@@ -310,30 +307,6 @@ mutual
         ElabTm syms curMod impMods lctx (d + 1) n sl l →
         ElabTm syms curMod impMods lctx d n sx x' →
         ElabTm syms curMod impMods lctx d n (.s1Rec x sC sb i sl sx) (.s1Rec C b l x')
-    | cSusp {d n sa a} :
-        ElabTm syms curMod impMods lctx d n sa a →
-        ElabTm syms curMod impMods lctx d n (.unOp .cSusp sa) (.cSusp a)
-    | north {d n} :
-        ElabTm syms curMod impMods lctx d n (.leaf .north) .north
-    | south {d n} :
-        ElabTm syms curMod impMods lctx d n (.leaf .south) .south
-    | merid {d n sa sr a r} :
-        ElabTm syms curMod impMods lctx d n sa a →
-        ElabDim d sr r →
-        ElabTm syms curMod impMods lctx d n (.merid sa sr) (.merid a r)
-    | suspRec {d n x sC sn ss a i sm sx C nT sT m x'} :
-        ElabTy syms curMod impMods lctx d (n + 1) sC C →
-        ElabTm syms curMod impMods lctx d n sn nT →
-        ElabTm syms curMod impMods lctx d n ss sT →
-        ElabTm syms curMod impMods lctx (d + 1) (n + 1) sm m →
-        ElabTm syms curMod impMods lctx d n sx x' →
-        ElabTm syms curMod impMods lctx d n (.suspRec x sC sn ss a i sm sx) (.suspRec C nT sT m x')
-    | coeSusp {d n i sA sr sr' sb A r r' b} :
-        ElabTy syms curMod impMods lctx (d + 1) n sA A →
-        ElabDim d sr r →
-        ElabDim d sr' r' →
-        ElabTm syms curMod impMods lctx d n sb b →
-        ElabTm syms curMod impMods lctx d n (.coeSusp i sA sr sr' sb) (.coeSusp A r r' b)
     | cTrunc {d n sa a} :
         ElabTm syms curMod impMods lctx d n sa a →
         ElabTm syms curMod impMods lctx d n (.unOp .cTrunc sa) (.cTrunc a)
@@ -636,11 +609,6 @@ mutual
         injection h1 with hE; subst hE
         exact .list (elabTy_sound hA)
     | .leaf .s1, _, h => by simp [elabTy] at h; subst h; exact .s1
-    | .unOp .susp sA, _, h => by
-        simp only [elabTy] at h
-        obtain ⟨A, hA, h1⟩ := except_bind_ok h
-        injection h1 with hE; subst hE
-        exact .susp (elabTy_sound hA)
     | .unOp .trunc sA, _, h => by
         simp only [elabTy] at h
         obtain ⟨A, hA, h1⟩ := except_bind_ok h
@@ -683,8 +651,6 @@ mutual
     | .glueTm _ _ _ _ _ _, _, h | .unglue _ _ _ _, _, h
     | .leaf .nil, _, h | .binOp .cons _ _, _, h | .listRec _ _ _ _ _ _ _ _, _, h | .unOp .cList _, _, h
     | .leaf (.cS1 _), _, h | .leaf .base, _, h | .loop _, _, h | .s1Rec _ _ _ _ _ _, _, h
-    | .unOp .cSusp _, _, h | .leaf .north, _, h | .leaf .south, _, h | .merid _ _, _, h
-    | .suspRec _ _ _ _ _ _ _ _, _, h | .coeSusp _ _ _ _ _, _, h
     | .unOp .cTrunc _, _, h | .unOp .inTrunc _, _, h | .squash _ _ _, _, h
     | .truncRec _ _ _ _ _ _, _, h | .coeTrunc _ _ _ _ _, _, h
     | .cId _ _ _, _, h | .idIn _ _, _, h
@@ -987,38 +953,6 @@ mutual
         obtain ⟨x', hX, h4⟩ := except_bind_ok h3
         injection h4 with ht; subst ht
         exact .s1Rec (elabTy_sound hC) (elabTm_sound hB) (elabTm_sound hL) (elabTm_sound hX)
-    | .unOp .cSusp sa, _, h => by
-        simp only [elabTm] at h
-        obtain ⟨a, hA, h1⟩ := except_bind_ok h
-        injection h1 with ht; subst ht
-        exact .cSusp (elabTm_sound hA)
-    | .leaf .north, _, h => by
-        simp only [elabTm] at h; injection h with ht; subst ht; exact .north
-    | .leaf .south, _, h => by
-        simp only [elabTm] at h; injection h with ht; subst ht; exact .south
-    | .merid sa sr, _, h => by
-        simp only [elabTm] at h
-        obtain ⟨a, hA, h1⟩ := except_bind_ok h
-        obtain ⟨r, hR, h2⟩ := except_bind_ok h1
-        injection h2 with ht; subst ht
-        exact .merid (elabTm_sound hA) (elabDim_sound hR)
-    | .suspRec x sC sn ss a i sm sx, _, h => by
-        simp only [elabTm] at h
-        obtain ⟨C, hC, h1⟩ := except_bind_ok h
-        obtain ⟨nT, hN, h2⟩ := except_bind_ok h1
-        obtain ⟨sT, hS, h3⟩ := except_bind_ok h2
-        obtain ⟨m, hM, h4⟩ := except_bind_ok h3
-        obtain ⟨x', hX, h5⟩ := except_bind_ok h4
-        injection h5 with ht; subst ht
-        exact .suspRec (elabTy_sound hC) (elabTm_sound hN) (elabTm_sound hS) (elabTm_sound hM) (elabTm_sound hX)
-    | .coeSusp i sA sr sr' sb, _, h => by
-        simp only [elabTm] at h
-        obtain ⟨A, hA, h1⟩ := except_bind_ok h
-        obtain ⟨r, hR, h2⟩ := except_bind_ok h1
-        obtain ⟨r', hR', h3⟩ := except_bind_ok h2
-        obtain ⟨b, hB, h4⟩ := except_bind_ok h3
-        injection h4 with ht; subst ht
-        exact .coeSusp (elabTy_sound hA) (elabDim_sound hR) (elabDim_sound hR') (elabTm_sound hB)
     | .unOp .cTrunc sa, _, h => by
         simp only [elabTm] at h
         obtain ⟨a, hA, h1⟩ := except_bind_ok h
@@ -1189,7 +1123,7 @@ mutual
     | .emeta _ _ _, _, h | .leaf .empty, _, h | .leaf .unit, _, h | .leaf .bool, _, h | .leaf .nat, _, h
     | .binOp .sum _ _, _, h | .pi _ _ _ _, _, h | .sigma _ _ _, _, h | .pathP _ _ _ _, _, h
     | .leaf (.u _), _, h | .unOp .el _, _, h | .glue _ _ _ _, _, h | .unOp .list _, _, h | .leaf .s1, _, h
-    | .unOp .susp _, _, h | .unOp .trunc _, _, h | .id _ _ _, _, h | .quot _ _ _ _, _, h
+    | .unOp .trunc _, _, h | .id _ _ _, _, h | .quot _ _ _ _, _, h
     | .pushout _ _ _ _ _, _, h => by
         simp [elabTm] at h
 end

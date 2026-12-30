@@ -32,7 +32,7 @@ Expr        ::= Atom | Atom Atom | Atom "@" Dim
               (* types *)
               | "Pi" "(" Ident ":" Expr ")" "->" Expr | "Sigma" "(" Ident ":" Expr ")" "*" Expr
               | "PathP" "(" Ident "." Expr ")" Atom Atom | "Id" Atom Atom Atom
-              | "Sum" Atom Atom | "List" Atom | "Susp" Atom | "Trunc" Atom
+              | "Sum" Atom Atom | "List" Atom | "Trunc" Atom
               | "Quot" Atom "(" Ident Ident "." Expr ")" | "Pushout" Atom Atom Atom Atom Atom
               | "Glue" "[" Cof "->" "(" Expr "," Expr ")" "]" Atom
               | "U" LvlAtom | "El" Atom
@@ -42,13 +42,13 @@ Expr        ::= Atom | Atom Atom | Atom "@" Dim
               | "cU" LvlAtom LvlAtom | "lift" Atom
               | "cPi" "(" Ident ":" Expr ")" "->" Expr | "cSigma" "(" Ident ":" Expr ")" "*" Expr
               | "cPathP" "(" Ident "." Expr ")" Atom Atom | "cId" Atom Atom Atom
-              | "cSum" Atom Atom | "cList" Atom | "cSusp" Atom | "cTrunc" Atom
+              | "cSum" Atom Atom | "cList" Atom | "cTrunc" Atom
               | "cQuot" Atom "(" Ident Ident "." Expr ")" | "cPushout" Atom Atom Atom Atom Atom
               | "cGlue" "[" Cof "->" "(" Expr "," Expr ")" "]" Atom
 
               (* constructors and projections *)
               | "fst" Atom | "snd" Atom | "succ" Atom | "inl" Atom | "inr" Atom | "cons" Atom Atom
-              | "loop" Dim | "merid" Atom Dim | "inTrunc" Atom | "squash" Atom Atom Dim
+              | "loop" Dim | "inTrunc" Atom | "squash" Atom Atom Dim
               | "idIn" "[" Cof "]" Atom
               | "quotIn" Atom | "quotEq" Atom Atom Atom Dim | "quotTrunc" Atom Atom Atom Atom Dim Dim
               | "inlP" Atom | "inrP" Atom | "glueP" Atom Atom Atom Dim
@@ -62,7 +62,6 @@ Expr        ::= Atom | Atom Atom | Atom "@" Dim
               | "sumRec" "(" Ident "." Expr ")" "(" Ident "." Expr ")" "(" Ident "." Expr ")" Atom
               | "listRec" "(" Ident "." Expr ")" Atom "(" Ident Ident Ident "." Expr ")" Atom
               | "s1Rec" "(" Ident "." Expr ")" Atom "(" Ident "." Expr ")" Atom
-              | "suspRec" "(" Ident "." Expr ")" Atom Atom "(" Ident Ident "." Expr ")" Atom
               | "truncRec" "(" Ident "." Expr ")" "(" Ident "." Expr ")" Atom Atom
               | "idRec" "(" Ident Ident "." Expr ")" Atom Atom Atom Atom
               | "quotRec" "(" Ident "." Expr ")" "(" Ident "." Expr ")" Atom Atom Atom
@@ -74,14 +73,13 @@ Expr        ::= Atom | Atom Atom | Atom "@" Dim
               | "hcom" Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom
               | "fhcom" Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom
               | "coe" "(" Ident "." Expr ")" Dim Dim Atom
-              | "coeSusp" "(" Ident "." Expr ")" Dim Dim Atom
               | "coeTrunc" "(" Ident "." Expr ")" Dim Dim Atom
               | "coeId" "(" Ident "." Expr "," Expr "," Expr ")" Dim Dim Atom
               | "coeQuot" "(" Ident "." Expr "," "(" Ident Ident "." Expr ")" ")" Dim Dim Atom
               | "coePushout" "(" Ident "." Expr "," Expr "," Expr "," Expr "," Expr ")" Dim Dim Atom
 
 Atom        ::= "Empty" | "Unit" | "Bool" | "Nat" | "S1"
-              | "tt" | "true" | "false" | "zero" | "nil" | "base" | "north" | "south" | "abort"
+              | "tt" | "true" | "false" | "zero" | "nil" | "base" | "abort"
               | NatLit
               | ModName LevelInst?                                     (* a variable, or a declaration *)
               | "(" Expr "," Expr ")" | "(" Expr ":" Expr ")" | "(" Expr ")"

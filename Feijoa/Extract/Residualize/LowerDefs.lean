@@ -593,12 +593,6 @@ where
         | some t' =>
             if t' = .s1Rec C b l x then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
-    | .suspRec C nTerm sTerm m x, exp =>
-        match extWhnfTm normFuel S Γ (.suspRec C nTerm sTerm m x) with
-        | none => .error (.fuelExhausted chain)
-        | some t' =>
-            if t' = .suspRec C nTerm sTerm m x then .error (.liveCubicalOp chain)
-            else lowerNext chain ec t' exp
     | .truncRec C f sq x, exp =>
         match extWhnfTm normFuel S Γ (.truncRec C f sq x) with
         | none => .error (.fuelExhausted chain)
@@ -632,7 +626,6 @@ where
     | .cEmpty _, _ | .cUnit _, _ | .cBool _, _ | .cNat _, _ | .cU _ _, _
     | .cSum _ _, _ | .cPi _ _, _ | .cSigma _ _, _ | .cPathP _ _ _, _ | .cGlue _ _ _ _, _
     | .lift _, _ | .cList _, _ | .base, _ | .loop _, _ | .cS1 _, _
-    | .north, _ | .south, _ | .merid _ _, _ | .cSusp _, _
     | .inTrunc _, _ | .squash _ _ _, _ | .cTrunc _, _
     | .idIn _ _, _ | .cId _ _ _, _
     | .quotIn _, _ | .quotEq _ _ _ _, _ | .quotTrunc _ _ _ _ _ _, _ | .cQuot _ _, _

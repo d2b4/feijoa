@@ -1,6 +1,7 @@
 module SuspCoe
 import Foundations.Prelude
 
+-- Uses the built-in suspension, which ADR-32 removed. It needs a Feijoa from before pull request 624.
 -- Expected: refused. Only the dedicated `coeSusp` takes a meridian to a meridian exactly.
 -- The general `coe` leaves a composite around it.
 theorem suspCoe (P : Path (U 0) Nat Nat) (a : Nat) :

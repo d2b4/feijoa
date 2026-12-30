@@ -105,13 +105,6 @@ inductive CoreExpr where
   | base
   | loop (r : SDim)
   | s1Rec (x : Name) (C b : CoreExpr) (i : Name) (l scrut : CoreExpr)
-  | susp (A : CoreExpr)
-  | cSusp (a : CoreExpr)
-  | north
-  | south
-  | merid (a : CoreExpr) (r : SDim)
-  | suspRec (x : Name) (C nTerm sTerm : CoreExpr) (a i : Name) (m scrut : CoreExpr)
-  | coeSusp (i : Name) (A : CoreExpr) (r r' : SDim) (b : CoreExpr)
   | trunc (A : CoreExpr)
   | cTrunc (a : CoreExpr)
   | inTrunc (a : CoreExpr)

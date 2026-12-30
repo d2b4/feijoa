@@ -19,7 +19,6 @@ mutual
     | .sigma A B => tyDeps A ++ tyDeps B
     | .pathP A a0 a1 => tyDeps A ++ tmDeps a0 ++ tmDeps a1
     | .list A => tyDeps A
-    | .susp A => tyDeps A
     | .trunc A => tyDeps A
     | .id A a0 a1 => tyDeps A ++ tmDeps a0 ++ tmDeps a1
     | .quot A R => tyDeps A ++ tyDeps R
@@ -55,10 +54,6 @@ mutual
     | .cList a => tmDeps a
     | .base | .loop _ => []
     | .s1Rec C b l x => tyDeps C ++ tmDeps b ++ tmDeps l ++ tmDeps x
-    | .north | .south => []
-    | .merid a _ => tmDeps a
-    | .suspRec C nT sT m x => tyDeps C ++ tmDeps nT ++ tmDeps sT ++ tmDeps m ++ tmDeps x
-    | .cSusp a => tmDeps a
     | .inTrunc a => tmDeps a
     | .squash x y _ => tmDeps x ++ tmDeps y
     | .truncRec C f sq x => tyDeps C ++ tmDeps f ++ tmDeps sq ++ tmDeps x

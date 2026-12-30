@@ -89,7 +89,6 @@ example : nestedTy.tsubstFast .natStep = nestedTy.tsubst TSub.natStep := rfl
 example : nestedTy.tsubstFast .listStep = nestedTy.tsubst TSub.listStep := rfl
 example : nestedTy.tsubstFast .inlSub = nestedTy.tsubst TSub.inlSub := rfl
 example : nestedTy.tsubstFast .inrSub = nestedTy.tsubst TSub.inrSub := rfl
-example : nestedTy.tsubstFast .suspMerid = nestedTy.tsubst TSub.suspMerid := rfl
 example : nestedTy.tsubstFast .inTruncSub = nestedTy.tsubst TSub.inTruncSub := rfl
 example : nestedTy.tsubstFast .quotInSub = nestedTy.tsubst TSub.quotInSub := rfl
 
