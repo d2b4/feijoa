@@ -3098,6 +3098,69 @@ for entry, args, expected in (
     run(entry, args, expected)
 PY
 
+echo "  -> The finite maps of lib/Programs agree with Python, and their time grows no faster than it should (#649)"
+# Reads lib/.
+maps=(Runs.with_hash Runs.left_hash Runs.left_list Ledger.ledger_nat Distinct.distinct_words)
+extract_maps=() compile_maps=()
+for entry in "${maps[@]}"; do
+  extract_maps+=("'$feijoa_bin' extract --root lib --root examples/finite_maps examples/finite_maps/${entry%.*}.fj --entry MapExamples.$entry --output '$scratch/map_${entry#*.}.lean'")
+  compile_maps+=("map_${entry#*.}:map_${entry#*.}.lean")
+done
+run_cmds_parallel "${extract_maps[@]}"
+compile_native_parallel "$scratch" "${compile_maps[@]}"
+# Each program with 100,000 entries, transfers or words takes well under a second. With a map whose operations
+# take time in proportion to the number of entries, 100,000 entries take minutes. The keys that are multiples
+# of 256 would share a few places if the place were chosen by the lowest digits of the key itself.
+python3 - "$scratch" <<'PY'
+import json, random, subprocess, sys
+
+scratch, n, r = sys.argv[1], 100000, random.Random(1)
+
+def run(entry, args, expected, order=lambda answer: answer):
+    p = subprocess.run([f"{scratch}/map_{entry}"], input=json.dumps(args), capture_output=True, text=True, timeout=20)
+    if p.returncode != 0 or order(json.loads(p.stdout)) != expected:
+        sys.exit(f"ERROR: native {entry} on {str(args)[:200]} gave exit {p.returncode}, {p.stdout[:200]} "
+                 f"{p.stderr[:200]}; expected {str(expected)[:200]}")
+
+def left(entries, gone):
+    held, gone = dict(reversed(entries)), set(gone)  # the first entry of a key counts
+    return sorted([k, v] for k, v in held.items() if k not in gone)
+
+def ledger(accounts, moves):
+    held = {}
+    for k, v in accounts:
+        held[k] = held.get(k, 0) + v
+    for p, (q, a) in moves:
+        if a <= held.get(p, 0):
+            held[p] = held.get(p, 0) - a
+            held[q] = held.get(q, 0) + a
+    return sorted([k, v] for k, v in held.items())
+
+def distinct(words):
+    return [list(w) for w in dict.fromkeys(map(tuple, words))]
+
+for _ in range(40):
+    # Few keys. 1,048,573 is the modulus of the hash, so its multiples all share a place.
+    keys = [k * r.choice([1, 1048573, 2 ** 70]) for k in range(r.randrange(1, 12))]
+    entries = [[r.choice(keys), r.randrange(100)] for _ in range(r.randrange(20))]
+    gone = [r.choice(keys) for _ in range(r.randrange(6))]
+    for entry in ("left_hash", "left_list"):
+        run(entry, [entries, gone], left(entries, gone), sorted)
+    moves = [[r.choice(keys), [r.choice(keys), r.randrange(80)]] for _ in range(r.randrange(20))]
+    run("ledger_nat", [entries, moves], ledger(entries, moves), sorted)
+    words = [[r.randrange(3) for _ in range(r.randrange(4))] for _ in range(r.randrange(30))]
+    run("distinct_words", [words], distinct(words))
+
+run("with_hash", [n], n * (n - 1) // 2)
+entries, gone = [[256 * k, k] for k in range(n)], [512 * k for k in range(n // 2)]
+run("left_hash", [entries, gone], left(entries, gone), sorted)
+accounts = [[k, 100] for k in range(n)]
+moves = [[r.randrange(n), [r.randrange(n), r.randrange(150)]] for _ in range(n)]
+run("ledger_nat", [accounts, moves], ledger(accounts, moves), sorted)
+words = [[r.randrange(97, 123) for _ in range(4)] for _ in range(n)]
+run("distinct_words", [words], distinct(words))
+PY
+
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
 import json, pathlib, subprocess, sys
