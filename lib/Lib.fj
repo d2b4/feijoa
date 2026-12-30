@@ -155,3 +155,4 @@ import Numbers.CutsBookOrderedField
 import Foundations.PathAlgebra
 import Foundations.SetTruncation
 import Foundations.Pointed
+import SyntheticHomotopy.LoopsFunctor
