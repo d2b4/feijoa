@@ -13,7 +13,7 @@ The stage is complete, and no stop condition was met.
 - **What computes:** cardinalities, and sums over a range of any length (§4).
 - **What it makes possible:** when the stage was chosen, 1,349 of the Quince files not yet ported used `Combinatorics/FiniteSum`, directly or through other files. Linear algebra, probability and counting are among them.
 - **Lines:** 1,952 Rocq lines became 2,084 Feijoa lines, **1.07** Feijoa lines per Rocq line (1.43 in `M12.8`). Another 365 lines are modules written for Feijoa.
-- **Feijoa changes:** none were needed. **Defects:** nothing false was accepted. Two refusals of something right were found, #588 in the kernel and #589 in the extractor (§5).
+- **Feijoa changes:** none were needed. **Defects:** nothing false was accepted. Two refusals of something right were found, #588 in the kernel and #589 in the extractor (§5), and a slow program, d2b4/danblick#124 (§4).
 
 ## 1. What was ported, and what was not
 
@@ -82,9 +82,9 @@ Each line is one run of `feijoa extract --run` on [Programs.fj](m12-9-finite-sum
 | The same as `fsum` over `Fin n`, with `n` an input | refused, `LIVE_CUBICAL_OP` (#589) | |
 | A place where the sequence 0, 1, 2, 0, 1, 2, … in `Fin 3` repeats | 0 | < 1 s |
 
-**State with `fsum`, run with `sum_range`.** `fsum` has the laws, and does not depend on an order of the terms. It is a poor program: `Fin n` is a type computed from `n`, and extraction has no representation for a type computed from an input. `sum_range` runs in time linear in the length. `fsum_fin_range` proves that they are equal, for any function of the index, so a program can be written with the second and specified with the first; `squares_agree` in the file is an example. This is a way round, and #589 stays open.
+**State with `fsum`, run with `sum_range`.** `fsum` has the laws, and does not depend on an order of the terms. It is a poor program: `Fin n` is a type computed from `n`, and extraction has no representation for a type computed from an input. `sum_range` runs in time linear in the length. `fsum_fin_range` proves that they are equal, for any function of the index, so a program can be written with the second and specified with the first; `squares_agree` in the file is an example. This is a way round. Two defects stay open. #589 is the refusal when `n` is an input. d2b4/danblick#124 is the cost when `n` is a number in the source: a sum over `Fin n` takes time and memory quadratic in `n`, about 1 s and 0.4 GB for 1,000 terms with a larger `--fuel`, because an element of `Fin n` is a chain of up to `n` constructors. Both need a representation of `Fin n` at run time, as a number, for instance, and are worth deciding together before a stage of programs over finite types.
 
-**One cause was in the library and is fixed.** The function from `Fin n` to numbers was defined at `Fin 0` by `emptyRec`, which the extractor refuses when the result is data. So even `fsum` over `Fin 3` was refused. The three functions that did this now give 0 there.
+**One cause was in the library and is fixed.** The function from `Fin n` to numbers was defined at `Fin 0` by `emptyRec`, which the extractor refuses when the result is data. So even `fsum` over `Fin 3` was refused. The three functions that did this now give 0 there (#597).
 
 ## 5. What the stage showed
 
