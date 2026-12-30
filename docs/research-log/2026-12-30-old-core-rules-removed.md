@@ -57,4 +57,11 @@ Tests that proved facts about the old rules went with them. For two of them the 
 
 ## The cost audit
 
-`tools/EnvAudit.lean` counted the uses of slow comparisons (`decide`, `==`) in the old matcher's rule for applications. That entry went with the rule. The new matcher has such comparisons in 17 of its functions and helpers, mostly of binder numbers, and we did not put it in the audit. It takes 4% of the time that elaborating takes, and ADR-31 says to look again at a tenth.
+`tools/EnvAudit.lean` refuses slow comparisons (`decide`, `==` from a decidable equality) and well-founded recursion in chosen functions and all that they reach. It had two kinds of entries for the old matcher. Both now name the new one:
+
+| Entry for the old matcher | Now |
+| --- | --- |
+| `ValidateApp`: the rule for applications, `checkSurfaceAppSpine`, with nothing pinned | `Matcher`: all of the matcher, `Numbered.check` and `Numbered.checkBody`, with 17 functions pinned that use one of these |
+| Strict roots `lookupLet`, `collectSApp`, `lvlsMatch` and `implicitGlobalHead`, which must be free of them and must build no closure | `Numbered.find`, `Numbered.spine`, `Numbered.lvlsOk` and `Numbered.global`, which do the same four jobs |
+
+`feijoa-audit --cost-only` with these two roots and no pins printed the 17: 14 from `Numbered.check` and 3 more from `Numbered.checkBody`. Most compare the numbers of binders. A new slow comparison in the matcher fails the gate from now on. We did not replace the 17, because matching takes 4% of the time that elaborating takes. Between step 2 and this change the audit still watched the old matcher, which no longer ran.

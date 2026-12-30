@@ -4,7 +4,7 @@
 
 ## The gap
 
-`Validate.lean` relates an author's surface declaration to the core declaration the kernel checks (`SurfaceMatches`, `SurfaceModsMatch`). The relation's pinned theorems say what it preserves: the seven clauses of `checkSurfaceCharModules_sound` and binding structure (`surfaceMatches_preserves_binding`; for `Numbered.Matches`, the [theorems about names](elaborator.md#binder-hygiene-defects-d4d5)). No theorem says how much of the core side the source determines, and the answer is wrong in at least one place:
+`Validate.lean` relates an author's surface declaration to the core declaration the kernel checks (`SurfaceMatches`, `SurfaceModsMatch`). The relation's pinned theorems say what it preserves: the seven clauses of `checkSurfaceCharModules_sound` and what each name means (for `Numbered.Matches`, the [theorems about names](elaborator.md#binder-hygiene-defects-d4d5); before 2026-12-30, `surfaceMatches_preserves_binding`). No theorem says how much of the core side the source determines, and the answer is wrong in at least one place:
 - **#154.** `SurfaceMatches.proj` lets the core side pick any structure whose field has the right name and arity. Two structures with the same field types in the same order have convertible carriers, so the kernel accepts `Pair2_val` where the source means `Pair1_val`.
 - **#225.** At an implicit argument, any kernel-accepted term matches. When the types do not determine the argument, a forged cache hint chose it, and a source that batch rejects checked.
 
@@ -62,7 +62,7 @@ The projection row cannot be proved for the current rule, because `ValCtx` holds
    - #230 (done, 2026-12-06): the elaborator treats the declaration's own name as a self-call, and the validator rejects the import reading.
    - #231 (done for the direct spine, 2026-12-06): `noImpApp` excludes a global head with an implicit parameter. The reading through a bare or aliased global remains (#235).
 
-   #230 strengthened `nameMatchable` and #231 added a premise to `noImpApp`. Both keep `surfaceMatches_preserves_binding` and the checker's soundness proof, and each adds negative tests and theorems about the relation (`FeijoaTests/Surface.lean` §62, §63).
+   #230 strengthened `nameMatchable` and #231 added a premise to `noImpApp`. Both kept the theorem on binders of that time and the checker's soundness proof, and each added negative tests and theorems about the relation (`FeijoaTests/Surface.lean` §62, §63).
 3. **Nominal projections (#154's option 1), deferred.** `ValCtx` would record each binder's surface type, and `SurfaceMatches.proj` would require the receiver's structure. Measured exposure in the corpus is zero (above). It is worth its cost, several batches, when the library or a user has two visible structures with the same layout. A cheaper syntactic rule is not sound: a parameterized structure can match another's layout at one instantiation.
 4. **The characterization theorem (formulation above), on request.** Its content would be that the table is complete, which the review of this note audited rule by rule. It is built if the owner wants that pinned.
 5. **Hints, separately.** Since ADR-23 cached objects are trusted files, so reading them as hints again is a speed question (ADR-16, 2026-12-04 entry), not one for this note.

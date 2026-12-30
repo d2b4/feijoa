@@ -40,7 +40,7 @@ inductive SurfaceUnOp where
   | merid (r : SDim)
   | idIn (φ : SCof)
   /-- `{{e}}`: an explicit instance argument. It is not a core constructor: it occurs only as an
-      argument at an instance slot, where `SurfaceArgsMatch.consInst` matches `e` itself. -/
+      argument at an instance slot, where `Numbered.args` compares `e` itself. -/
   | instArg
   deriving DecidableEq, Repr
 
