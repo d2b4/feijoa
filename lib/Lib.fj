@@ -185,3 +185,4 @@ import Combinatorics.FinSumPermute
 import Combinatorics.FiniteSum
 import Combinatorics.FiniteSumRing
 import Combinatorics.FiniteSumTypes
+import Programs.BoolTest
