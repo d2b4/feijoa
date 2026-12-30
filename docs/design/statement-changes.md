@@ -123,7 +123,7 @@ Until 2026-12-30 every change to the rules or the built-in types went to the own
 **The owner asked for this** in the project's chat on 2026-12-30, after agents had asked more than once whether to take out the built-in suspension, which a [reviewed proposal](higher-inductive-types.md) already recommended. Paraphrased:
 
 - 06:10 UTC: The owner asked for help to change the rule that required the owner's special approval for this type of decision, because it should rest on merits and analysis and not on escalation to the owner.
-- 06:15 UTC: This decision was made after the agents had written a design document, established the standard proposal in the literature and considered alternatives thoroughly. It is fine to keep pushing for thought before conclusions, but most kinds of relevant analysis can be done without the owner's input.
+- 06:15 UTC: This decision was made after the agents had written a design document, established the standard proposal in the literature and considered alternatives thoroughly. It is fine to keep asking for thought before a conclusion is drawn, but most kinds of relevant analysis can be done without the owner's input.
 
 The agents read "this type of decision" as technical and design choices. What Feijoa is for, a further axiom, a weaker invariant and who decides stay with the owner. The wording of the rule is the agents'.
 
