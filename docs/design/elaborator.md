@@ -64,7 +64,7 @@ Paths are relative to `Feijoa/Frontend/Surface/`. A file uses only files in rows
 | `Elab` | Elaboration of types, terms, `let`, `match` and recursion, instance search, and the functions that run a declaration, a module and a list of modules | No |
 | `ElabIR/{Sound,Mono}`, `LetShare` | Proofs about zonking, about new names, and that a shared `let` equals its expansion. Nothing about soundness rests on them | Proof only |
 | `Lower/Defs`, `Lower/Sound` | Loading, elaborating, matching and checking as one function, `checkSurfaceCharModules`, and its soundness theorem | Proved |
-| `PrettyCore` | Prints core for `--emit-core`. It reads the names that it chose back into numbers first, and refuses if the result is not the core that was checked (`prettyCoreModuleChecked_named`) | Only by a reader of the output |
+| `PrettyCore` | Prints core for `--emit-core`. It reads the names that it chose back into numbers first, and refuses if the result is not the core that was checked (`prettyCoreModuleChecked_named`). It also writes the types in messages and goals, [as an author would](#how-a-message-writes-a-type) | Only by a reader of the output |
 
 `../ObjectFile/` runs the same functions on one module at a time ([object-files.md](object-files.md)).
 
@@ -287,6 +287,12 @@ The elaborator compares two types only as far as it needs to fill in what was om
 - **`check-module` does not explain.** It is given the checked interfaces of a module's imports, and not the interface files that the elaborator reads. `feijoa check` on the same file gives the explanation.
 
 **Alternatives.** Lean, Rocq and Agda compare the types while they elaborate, where the place is known, and their errors show both types too ([sources](../bibliography.md#sources-on-error-positions)). Feijoa's elaborator would then do for every correct declaration what the kernel does again right after it. Positions in core would let the kernel say where it failed, but would put them into the terms that its proofs are about. And the kernel often fails deep inside a term that the author did not write.
+
+#### How a message writes a type
+
+Error messages and goals write a type as an author would (`prettyForReader`), with the shorthands of the [guide](../guide.md): `add k zero = k`, where core has `PathP (_. Nat) ((add k) zero) k`. They also leave out what the elaborator adds, `El` and `lift`, and show a code such as `cNat 0` as its type `Nat`. `--emit-core` still prints all of core.
+
+**Shorter text can hide a difference:** `nil = nil` does not say which lists are meant. So if the two sides of an error would read the same, both are printed as core. Lean writes out more for the same reason, at the place of the difference only ([sources](../bibliography.md#sources-on-error-positions)). Feijoa's rule is simpler, and it does not notice a hidden difference beside a visible one.
 
 ---
 

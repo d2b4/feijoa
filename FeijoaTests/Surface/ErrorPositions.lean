@@ -52,12 +52,12 @@ private def paths : String :=
 /-! ## The argument that was not found (danblick issue 108) -/
 
 #guard errorAt (paths ++ "theorem a (n : Nat) : n = n :=\n  let r := trans (<i> n) (<i> n) in\n  <i> n\n") ==
-  "5:12 UNSOLVED_META could not determine the implicit argument 'x : El (cNat 0)' of 'trans' in \
+  "5:12 UNSOLVED_META could not determine the implicit argument 'x : Nat' of 'trans' in \
    'T.a'; supply an explicit annotation or use '@'"
 
 -- The argument would need `s`, which is bound after it (a term of the M12.8 port).
 #guard errorAt (paths ++ "def ap {A B : U 0} (f : A -> B) {x y : A} (p : x = y) : f x = f y :=\n  <i> f (p @ i)\ntheorem unit {A : U 0} {x y : A} (p : x = y) (q : trans p (<i> y) = p) : trans p (<i> y) = p := q\ndef a {A : U 0} {x y : A} (p : x = y) : trans (<i> x) p = p :=\n  ap (fun s => trans s _) (unit (<i> x) (<i> <j> x))\n") ==
-  "8:28 META_SCOPE_ESCAPE could not determine the implicit argument 'y : El A' of 'unit' in 'T.a': it \
+  "8:28 META_SCOPE_ESCAPE could not determine the implicit argument 'y : A' of 'unit' in 'T.a': it \
    would have to depend on a term or dimension variable that is bound after it; supply it explicitly \
    or use '@'"
 
@@ -123,10 +123,10 @@ conversion test finds the first that is false. -/
   "4:39 TYPE_MISMATCH this has type 'Nat', where 'Bool' is expected"
 #guard errorAt "def id.{u} {A : U u} (x : A) : A := x\ndef f (n : Nat) (g : Nat -> Nat) : Nat := n\n\
     def a (n : Nat) (g : Nat -> Bool) : Nat := f n (id g)\n" ==
-  "4:52 TYPE_MISMATCH this has type 'Pi (_ : Nat) -> Bool', where 'Pi (_ : Nat) -> Nat' is expected"
+  "4:52 TYPE_MISMATCH this has type 'Nat -> Bool', where 'Nat -> Nat' is expected"
 -- Computation does not hide a mistake, nor does it make one: `add 1 n` is `succ n`, and not `n`.
 #guard errorAt "theorem a (n : Nat) : succ n = n :=\n  let q : succ n = succ n := <i> succ n in\n  q\n" ==
-  "4:3 TYPE_MISMATCH this has type 'PathP (_. Nat) (succ n) (succ n)', where 'PathP (_. Nat) (succ n) n' is expected"
+  "4:3 TYPE_MISMATCH this has type 'succ n = succ n', where 'succ n = n' is expected"
 -- The equation mentions a `let` variable, whose value decides that it is false, and a local variable
 -- whose type mentions another.
 #guard codeAt "theorem a (A : U 0) (P : A -> U 0) (x y : A) (u : P x) : P y :=\n  let z : A := y in\n  let w : P z := u in\n  w\n" ==
@@ -145,19 +145,59 @@ conversion test finds the first that is false. -/
     theorem use0 (h : Trunc Idx) : Trunc Nat :=\n  \
     truncRecProp.{0, 0} isPropTrunc.{0} (fun (w : Idx) => inTrunc (fst w)) h\n" ==
   "11:3 TYPE_MISMATCH the implicit argument 'A' of 'truncRecProp' is \
-    'cSigma (N : cNat 1) * cPi (A : cU 1 0) -> cPi (_ : A) -> A' here, and has type 'U 1', where 'U 0' is expected"
+    'Sigma (N : Nat) * Pi (A : U 0) -> A -> A' here, and has type 'U 1', where 'U 0' is expected"
 -- The same for a `_`.
 #guard errorAt "def rec.{u} (A : U u) (f : Trunc A -> Nat) (t : Trunc A) : Nat := f t\n\
     def T : U 1 := Sigma (n : Nat) * (Pi (A : U 0) -> A -> A)\n\
     def a (h : Trunc T) : Nat :=\n  rec.{0} _ (fun (x : Trunc T) => zero) h\n" ==
   "5:11 TYPE_MISMATCH the placeholder '_' is \
-    'cSigma (n : cNat 1) * cPi (A : cU 1 0) -> cPi (_ : A) -> A' here, and has type 'U 1', where 'U 0' is expected"
+    'Sigma (n : Nat) * Pi (A : U 0) -> A -> A' here, and has type 'U 1', where 'U 0' is expected"
 -- Under a face, which decides the equation too.
 #guard codeAt "def a (n : Nat) : n = n :=\n  <i> hcom Nat 0 1 [(i = 0) \\/ (i = 1) -> j. n] true\n" ==
   "3:49 TYPE_MISMATCH"
 -- The errors about the parts of a composition have a cause of their own, and keep their message.
 #guard errorAt "def a (i0 : Nat) : zero = zero :=\n  <i> hcom Nat 0 1 [(i = 0) \\/ (0 = 0) -> _. split [(i = 0) -> zero | (0 = 0) -> succ zero]] zero\n" ==
   "2:1 BAD_OVERLAP split branches do not agree on overlap (phi /\\ psi)"
+
+/-! ## The text of types (`prettyForReader`)
+
+A message writes a type as an author would, with the shorthands of `docs/guide.md`. -/
+
+-- The examples of the proposal behind this text (issue 652): a branch, and a lemma without its argument.
+#guard errorAt "def add (m n : Nat) : Nat :=\n  match m with\n  | zero => n\n  | succ k => succ (add k n)\n  end\n\
+    theorem a (n : Nat) : add n zero = n :=\n  match n with\n  | zero => <i> zero\n  | succ k => a k\n  end\n" ==
+  "10:15 TYPE_MISMATCH this has type 'add k zero = k', where 'add (succ k) zero = succ k' is expected"
+#guard errorAt "theorem l (n : Nat) : n = n := <i> n\ntheorem a (n : Nat) : n = n :=\n  l\n" ==
+  "4:3 TYPE_MISMATCH this has type 'Pi (n : Nat) -> n = n', where 'n = n' is expected"
+-- The shorthand `nil = nil` hides which lists these are, so the message keeps the types of the ends.
+#guard errorAt "theorem a (p : nil =[List Nat] nil) : nil =[List Bool] nil :=\n  p\n" ==
+  "3:3 TYPE_MISMATCH this has type 'PathP (_. List Nat) nil nil', where 'PathP (_. List Bool) nil nil' is expected"
+
+section
+open Feijoa.Frontend
+private def x : CoreExpr := .var ['x'] []
+private def f : CoreExpr := .var ['f'] []
+private def w : Name := ['_']
+private def eq (a b : CoreExpr) : CoreExpr := .pathP w .nat a b
+
+#guard prettyForReader (.app (.app f x) (.app f x)) == "f x (f x)"
+#guard prettyForReader (.app (.lam ['x'] .nat x) x) == "(fun (x : Nat) => x) x"
+#guard prettyForReader (.pi w (.pi w .nat .nat) (.pi w .nat .nat)) == "(Nat -> Nat) -> Nat -> Nat"
+#guard prettyForReader (.pi w (eq x x) (eq x .zero)) == "(x = x) -> x = zero"
+#guard prettyForReader (.sigma w .nat (.pi w .nat .nat)) == "Nat * (Nat -> Nat)"
+#guard prettyForReader (eq (.lam ['x'] .nat x) f) == "(fun (x : Nat) => x) = f"
+#guard prettyForReader (.list (.pi w .nat .nat)) == "List (Nat -> Nat)"
+-- A binder that is used keeps its name, and a path between different types keeps its line of types.
+#guard prettyForReader (.pi ['x'] .nat (eq x x)) == "Pi (x : Nat) -> x = x"
+#guard prettyForReader (.pathP ['i'] (.app f (.papp x (.var ['i']))) x x) == "PathP (i. f (x @ i)) x x"
+-- `El`, `lift` and codes are what the elaborator adds. Without them, parentheses stay right.
+#guard prettyForReader (.el (.app f x)) == "f x"
+#guard prettyForReader (.list (.el x)) == "List x"
+#guard prettyForReader (.list (.el (.app f x))) == "List (f x)"
+#guard prettyForReader (.app f (.cPi w (.cNat (.nat 0)) (.lift (.cBool (.nat 0))))) == "f (Nat -> Bool)"
+-- `--emit-core` prints canonical core as before.
+#guard prettyCoreExpr (.pi w .nat (.el (.app (.app f x) x))) == "Pi (_ : Nat) -> El ((f x) x)"
+end
 
 /-! ## The copy with positions -/
 

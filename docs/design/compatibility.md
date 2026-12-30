@@ -101,7 +101,7 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
       "dims": ["i"],
       "faces": ["i = 0"],
       "locals": [{ "name": "x", "type": "Nat" }],
-      "target": "Path Nat x x"
+      "target": "x = x"
     }
   ]
 }

@@ -379,9 +379,27 @@ def isBareCoreAtom : CoreExpr → Bool
   | .nil | .base | .abort | .var _ _ | .qvar _ _ _ | .pair _ _ | .ann _ _ => true
   | _ => false
 
-/-- Structurally recursive difference-list canonical core expression item builder. -/
-def ppCoreExprItemsAux (wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem) : List CoreEmitItem :=
-  let needParen := wrap && !isBareCoreAtom e
+def isApp : CoreExpr → Bool
+  | .app _ _ => true
+  | _ => false
+
+/-- What needs no parentheses in the text for a reader, beyond `isBareCoreAtom`: a code that is shown as
+    the name of its type. `El` and `lift` are left out there, and what is under them decides. -/
+def isReaderAtom : CoreExpr → Bool
+  | .el _ | .lift _ | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cS1 _ => true
+  | _ => false
+
+/-- What can stand beside `=`, `->` and `*` without parentheses in the text for a reader. -/
+def isReaderOperand : CoreExpr → Bool
+  | .el a | .lift a => isReaderOperand a
+  | .app _ _ | .succ _ | .inl _ | .inr _ | .cons _ _ | .fst _ | .snd _ | .inTrunc _ | .quotIn _
+  | .u _ | .cU _ _ | .list _ | .cList _ | .sum _ _ | .cSum _ _ | .trunc _ | .cTrunc _ => true
+  | e => isBareCoreAtom e || isReaderAtom e
+
+/-- Structurally recursive difference-list core expression item builder. With `rd` it writes the text for a
+    reader of a message or a goal (`prettyForReader`), and without it canonical core. -/
+def ppCoreExprItemsAux (rd wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem) : List CoreEmitItem :=
+  let needParen := wrap && !isBareCoreAtom e && !(rd && isReaderAtom e)
   let tail := if needParen then .tok .rparen :: acc else acc
   let body : List CoreEmitItem :=
     match e with
@@ -391,50 +409,70 @@ def ppCoreExprItemsAux (wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem) : 
     | .nat => .tok .kwNat :: tail
     | .s1 => .tok .kwS1 :: tail
     | .u l => .tok .kwU :: .sp :: ppSLvlItemsAux true l tail
-    | .el a => .tok .kwEl :: .sp :: ppCoreExprItemsAux true a tail
-    | .lift a => .tok .kwLift :: .sp :: ppCoreExprItemsAux true a tail
-    | .sum A B => .tok .kwSum :: .sp :: ppCoreExprItemsAux true A (.sp :: ppCoreExprItemsAux true B tail)
-    | .list A => .tok .kwList :: .sp :: ppCoreExprItemsAux true A tail
+    | .el a => if rd then ppCoreExprItemsAux rd wrap a acc else .tok .kwEl :: .sp :: ppCoreExprItemsAux rd true a tail
+    | .lift a => if rd then ppCoreExprItemsAux rd wrap a acc else .tok .kwLift :: .sp :: ppCoreExprItemsAux rd true a tail
+    | .sum A B => .tok .kwSum :: .sp :: ppCoreExprItemsAux rd true A (.sp :: ppCoreExprItemsAux rd true B tail)
+    | .list A => .tok .kwList :: .sp :: ppCoreExprItemsAux rd true A tail
     | .pi x A B =>
-        .tok .kwPi :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
-          ppCoreExprItemsAux false A (.tok .rparen :: .sp :: .tok .arrow :: .sp :: ppCoreExprItemsAux false B tail)
+        if rd && nameEq x wildcardName then
+          ppCoreExprItemsAux rd (!isReaderOperand A) A (.sp :: .tok .arrow :: .sp :: ppCoreExprItemsAux rd false B tail)
+        else
+          .tok .kwPi :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
+            ppCoreExprItemsAux rd false A (.tok .rparen :: .sp :: .tok .arrow :: .sp :: ppCoreExprItemsAux rd false B tail)
     | .sigma x A B =>
-        .tok .kwSigma :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
-          ppCoreExprItemsAux false A (.tok .rparen :: .sp :: .tok .star :: .sp :: ppCoreExprItemsAux false B tail)
+        if rd && nameEq x wildcardName then
+          ppCoreExprItemsAux rd (!isReaderOperand A) A (.sp :: .tok .star :: .sp :: ppCoreExprItemsAux rd (!isReaderOperand B) B tail)
+        else
+          .tok .kwSigma :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
+            ppCoreExprItemsAux rd false A (.tok .rparen :: .sp :: .tok .star :: .sp :: ppCoreExprItemsAux rd false B tail)
     | .pathP i A a0 a1 =>
-        .tok .kwPathP :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false A (.tok .rparen :: .sp ::
-            ppCoreExprItemsAux true a0 (.sp :: ppCoreExprItemsAux true a1 tail))
+        if rd && nameEq i wildcardName then
+          ppCoreExprItemsAux rd (!isReaderOperand a0) a0 (.sp :: .tok .eqSign :: .sp ::
+            ppCoreExprItemsAux rd (!isReaderOperand a1) a1 tail)
+        else
+          .tok .kwPathP :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
+            ppCoreExprItemsAux rd false A (.tok .rparen :: .sp ::
+              ppCoreExprItemsAux rd true a0 (.sp :: ppCoreExprItemsAux rd true a1 tail))
     | .glue φ T e B =>
         .tok .kwGlue :: .sp :: .tok .lbracket ::
           ppSCofItemsAux φ (.sp :: .tok .arrow :: .sp :: .tok .lparen ::
-            ppCoreExprItemsAux false T (.tok .comma :: .sp ::
-              ppCoreExprItemsAux false e (.tok .rparen :: .tok .rbracket :: .sp ::
-                ppCoreExprItemsAux true B tail)))
-    | .cEmpty l => .tok .kwCEmpty :: .sp :: ppSLvlItemsAux true l tail
-    | .cUnit l => .tok .kwCUnit :: .sp :: ppSLvlItemsAux true l tail
-    | .cBool l => .tok .kwCBool :: .sp :: ppSLvlItemsAux true l tail
-    | .cNat l => .tok .kwCNat :: .sp :: ppSLvlItemsAux true l tail
-    | .cS1 l => .tok .kwCS1 :: .sp :: ppSLvlItemsAux true l tail
-    | .cU l j => .tok .kwCU :: .sp :: ppSLvlItemsAux true l (.sp :: ppSLvlItemsAux true j tail)
-    | .cSum a b => .tok .kwCSum :: .sp :: ppCoreExprItemsAux true a (.sp :: ppCoreExprItemsAux true b tail)
-    | .cList a => .tok .kwCList :: .sp :: ppCoreExprItemsAux true a tail
+            ppCoreExprItemsAux rd false T (.tok .comma :: .sp ::
+              ppCoreExprItemsAux rd false e (.tok .rparen :: .tok .rbracket :: .sp ::
+                ppCoreExprItemsAux rd true B tail)))
+    | .cEmpty l => if rd then .tok .kwEmpty :: tail else .tok .kwCEmpty :: .sp :: ppSLvlItemsAux true l tail
+    | .cUnit l => if rd then .tok .kwUnit :: tail else .tok .kwCUnit :: .sp :: ppSLvlItemsAux true l tail
+    | .cBool l => if rd then .tok .kwBool :: tail else .tok .kwCBool :: .sp :: ppSLvlItemsAux true l tail
+    | .cNat l => if rd then .tok .kwNat :: tail else .tok .kwCNat :: .sp :: ppSLvlItemsAux true l tail
+    | .cS1 l => if rd then .tok .kwS1 :: tail else .tok .kwCS1 :: .sp :: ppSLvlItemsAux true l tail
+    | .cU l j => if rd then .tok .kwU :: .sp :: ppSLvlItemsAux true j tail else .tok .kwCU :: .sp :: ppSLvlItemsAux true l (.sp :: ppSLvlItemsAux true j tail)
+    | .cSum a b => .tok (if rd then .kwSum else .kwCSum) :: .sp :: ppCoreExprItemsAux rd true a (.sp :: ppCoreExprItemsAux rd true b tail)
+    | .cList a => .tok (if rd then .kwList else .kwCList) :: .sp :: ppCoreExprItemsAux rd true a tail
     | .cPi x a b =>
-        .tok .kwCPi :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
-          ppCoreExprItemsAux false a (.tok .rparen :: .sp :: .tok .arrow :: .sp :: ppCoreExprItemsAux false b tail)
+        if rd && nameEq x wildcardName then
+          ppCoreExprItemsAux rd (!isReaderOperand a) a (.sp :: .tok .arrow :: .sp :: ppCoreExprItemsAux rd false b tail)
+        else
+          .tok (if rd then .kwPi else .kwCPi) :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
+            ppCoreExprItemsAux rd false a (.tok .rparen :: .sp :: .tok .arrow :: .sp :: ppCoreExprItemsAux rd false b tail)
     | .cSigma x a b =>
-        .tok .kwCSigma :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
-          ppCoreExprItemsAux false a (.tok .rparen :: .sp :: .tok .star :: .sp :: ppCoreExprItemsAux false b tail)
+        if rd && nameEq x wildcardName then
+          ppCoreExprItemsAux rd (!isReaderOperand a) a (.sp :: .tok .star :: .sp :: ppCoreExprItemsAux rd (!isReaderOperand b) b tail)
+        else
+          .tok (if rd then .kwSigma else .kwCSigma) :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
+            ppCoreExprItemsAux rd false a (.tok .rparen :: .sp :: .tok .star :: .sp :: ppCoreExprItemsAux rd false b tail)
     | .cPathP i a a0 a1 =>
-        .tok .kwCPathP :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false a (.tok .rparen :: .sp ::
-            ppCoreExprItemsAux true a0 (.sp :: ppCoreExprItemsAux true a1 tail))
+        if rd && nameEq i wildcardName then
+          ppCoreExprItemsAux rd (!isReaderOperand a0) a0 (.sp :: .tok .eqSign :: .sp ::
+            ppCoreExprItemsAux rd (!isReaderOperand a1) a1 tail)
+        else
+          .tok (if rd then .kwPathP else .kwCPathP) :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
+            ppCoreExprItemsAux rd false a (.tok .rparen :: .sp ::
+              ppCoreExprItemsAux rd true a0 (.sp :: ppCoreExprItemsAux rd true a1 tail))
     | .cGlue φ t e b =>
-        .tok .kwCGlue :: .sp :: .tok .lbracket ::
+        .tok (if rd then .kwGlue else .kwCGlue) :: .sp :: .tok .lbracket ::
           ppSCofItemsAux φ (.sp :: .tok .arrow :: .sp :: .tok .lparen ::
-            ppCoreExprItemsAux false t (.tok .comma :: .sp ::
-              ppCoreExprItemsAux false e (.tok .rparen :: .tok .rbracket :: .sp ::
-                ppCoreExprItemsAux true b tail)))
+            ppCoreExprItemsAux rd false t (.tok .comma :: .sp ::
+              ppCoreExprItemsAux rd false e (.tok .rparen :: .tok .rbracket :: .sp ::
+                ppCoreExprItemsAux rd true b tail)))
     | .var x ls => .tok (.ident x) :: ppSLvlInstItemsAux ls tail
     | .qvar m x ls => ppModNameItemsAux m (.tok .dot :: .tok (.ident x) :: ppSLvlInstItemsAux ls tail)
     | .tt => .tok .kwTt :: tail
@@ -445,185 +483,185 @@ def ppCoreExprItemsAux (wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem) : 
     | .nil => .tok .kwNil :: tail
     | .base => .tok .kwBase :: tail
     | .abort => .tok .kwAbort :: tail
-    | .succ t => .tok .kwSucc :: .sp :: ppCoreExprItemsAux true t tail
-    | .inl t => .tok .kwInl :: .sp :: ppCoreExprItemsAux true t tail
-    | .inr t => .tok .kwInr :: .sp :: ppCoreExprItemsAux true t tail
-    | .cons h t => .tok .kwCons :: .sp :: ppCoreExprItemsAux true h (.sp :: ppCoreExprItemsAux true t tail)
+    | .succ t => .tok .kwSucc :: .sp :: ppCoreExprItemsAux rd true t tail
+    | .inl t => .tok .kwInl :: .sp :: ppCoreExprItemsAux rd true t tail
+    | .inr t => .tok .kwInr :: .sp :: ppCoreExprItemsAux rd true t tail
+    | .cons h t => .tok .kwCons :: .sp :: ppCoreExprItemsAux rd true h (.sp :: ppCoreExprItemsAux rd true t tail)
     | .loop r => .tok .kwLoop :: .sp :: .tok (ppSDimItem r) :: tail
     | .lam x A b =>
         .tok .kwFun :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
-          ppCoreExprItemsAux false A (.tok .rparen :: .sp :: .tok .fatArrow :: .sp :: ppCoreExprItemsAux false b tail)
-    | .app f u => ppCoreExprItemsAux true f (.sp :: ppCoreExprItemsAux true u tail)
+          ppCoreExprItemsAux rd false A (.tok .rparen :: .sp :: .tok .fatArrow :: .sp :: ppCoreExprItemsAux rd false b tail)
+    | .app f u => ppCoreExprItemsAux rd (!(rd && isApp f)) f (.sp :: ppCoreExprItemsAux rd true u tail)
     | .pair a b =>
-        .tok .lparen :: ppCoreExprItemsAux false a (.tok .comma :: .sp :: ppCoreExprItemsAux false b (.tok .rparen :: tail))
-    | .fst p => .tok .kwFst :: .sp :: ppCoreExprItemsAux true p tail
-    | .snd p => .tok .kwSnd :: .sp :: ppCoreExprItemsAux true p tail
-    | .plam i t => .tok .lt :: .tok (.ident i) :: .tok .gt :: .sp :: ppCoreExprItemsAux false t tail
-    | .papp p r => ppCoreExprItemsAux true p (.sp :: .tok .atSign :: .sp :: .tok (ppSDimItem r) :: tail)
+        .tok .lparen :: ppCoreExprItemsAux rd false a (.tok .comma :: .sp :: ppCoreExprItemsAux rd false b (.tok .rparen :: tail))
+    | .fst p => .tok .kwFst :: .sp :: ppCoreExprItemsAux rd true p tail
+    | .snd p => .tok .kwSnd :: .sp :: ppCoreExprItemsAux rd true p tail
+    | .plam i t => .tok .lt :: .tok (.ident i) :: .tok .gt :: .sp :: ppCoreExprItemsAux rd false t tail
+    | .papp p r => ppCoreExprItemsAux rd true p (.sp :: .tok .atSign :: .sp :: .tok (ppSDimItem r) :: tail)
     | .ann t A =>
-        .tok .lparen :: ppCoreExprItemsAux false t (.sp :: .tok .colon :: .sp :: ppCoreExprItemsAux false A (.tok .rparen :: tail))
+        .tok .lparen :: ppCoreExprItemsAux rd false t (.sp :: .tok .colon :: .sp :: ppCoreExprItemsAux rd false A (.tok .rparen :: tail))
     | .split φ t ψ u =>
         .tok .kwSplit :: .sp :: .tok .lbracket ::
           ppSCofItemsAux φ (.sp :: .tok .arrow :: .sp ::
-            ppCoreExprItemsAux false t (.sp :: .tok .pipe :: .sp ::
+            ppCoreExprItemsAux rd false t (.sp :: .tok .pipe :: .sp ::
               ppSCofItemsAux ψ (.sp :: .tok .arrow :: .sp ::
-                ppCoreExprItemsAux false u (.tok .rbracket :: tail))))
+                ppCoreExprItemsAux rd false u (.tok .rbracket :: tail))))
     | .com i A r r' φ j t b =>
         .tok .kwCom :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false A (.tok .rparen :: .sp ::
+          ppCoreExprItemsAux rd false A (.tok .rparen :: .sp ::
             .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: .tok .lbracket ::
               ppSCofItemsAux φ (.sp :: .tok .arrow :: .sp :: .tok (.ident j) :: .tok .dot :: .sp ::
-                ppCoreExprItemsAux false t (.tok .rbracket :: .sp :: ppCoreExprItemsAux true b tail)))
+                ppCoreExprItemsAux rd false t (.tok .rbracket :: .sp :: ppCoreExprItemsAux rd true b tail)))
     | .fhcom A r r' φ j t b =>
-        .tok .kwFhcom :: .sp :: ppCoreExprItemsAux true A (.sp ::
+        .tok .kwFhcom :: .sp :: ppCoreExprItemsAux rd true A (.sp ::
           .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: .tok .lbracket ::
             ppSCofItemsAux φ (.sp :: .tok .arrow :: .sp :: .tok (.ident j) :: .tok .dot :: .sp ::
-              ppCoreExprItemsAux false t (.tok .rbracket :: .sp :: ppCoreExprItemsAux true b tail)))
+              ppCoreExprItemsAux rd false t (.tok .rbracket :: .sp :: ppCoreExprItemsAux rd true b tail)))
     | .coe i A r r' b =>
         .tok .kwCoe :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false A (.tok .rparen :: .sp ::
-            .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux true b tail)
+          ppCoreExprItemsAux rd false A (.tok .rparen :: .sp ::
+            .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux rd true b tail)
     | .hcom A r r' φ j t b =>
-        .tok .kwHcom :: .sp :: ppCoreExprItemsAux true A (.sp ::
+        .tok .kwHcom :: .sp :: ppCoreExprItemsAux rd true A (.sp ::
           .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: .tok .lbracket ::
             ppSCofItemsAux φ (.sp :: .tok .arrow :: .sp :: .tok (.ident j) :: .tok .dot :: .sp ::
-              ppCoreExprItemsAux false t (.tok .rbracket :: .sp :: ppCoreExprItemsAux true b tail)))
+              ppCoreExprItemsAux rd false t (.tok .rbracket :: .sp :: ppCoreExprItemsAux rd true b tail)))
     | .glueTm φ T e t B a =>
         .tok .kwGlueTm :: .sp :: .tok .lbracket ::
           ppSCofItemsAux φ (.sp :: .tok .arrow :: .sp :: .tok .lparen ::
-            ppCoreExprItemsAux false T (.tok .comma :: .sp ::
-              ppCoreExprItemsAux false e (.tok .comma :: .sp ::
-                ppCoreExprItemsAux false t (.tok .rparen :: .tok .rbracket :: .sp ::
-                  ppCoreExprItemsAux true B (.sp :: ppCoreExprItemsAux true a tail)))))
+            ppCoreExprItemsAux rd false T (.tok .comma :: .sp ::
+              ppCoreExprItemsAux rd false e (.tok .comma :: .sp ::
+                ppCoreExprItemsAux rd false t (.tok .rparen :: .tok .rbracket :: .sp ::
+                  ppCoreExprItemsAux rd true B (.sp :: ppCoreExprItemsAux rd true a tail)))))
     | .unglue φ e B g =>
         .tok .kwUnglue :: .sp :: .tok .lbracket ::
           ppSCofItemsAux φ (.sp :: .tok .arrow :: .sp ::
-            ppCoreExprItemsAux false e (.tok .rbracket :: .sp ::
-              ppCoreExprItemsAux true B (.sp :: ppCoreExprItemsAux true g tail)))
+            ppCoreExprItemsAux rd false e (.tok .rbracket :: .sp ::
+              ppCoreExprItemsAux rd true B (.sp :: ppCoreExprItemsAux rd true g tail)))
     | .emptyRec x C t =>
         .tok .kwEmptyRec :: .sp :: .tok .lparen :: .tok (.ident x) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false C (.tok .rparen :: .sp :: ppCoreExprItemsAux true t tail)
+          ppCoreExprItemsAux rd false C (.tok .rparen :: .sp :: ppCoreExprItemsAux rd true t tail)
     | .boolRec x C t u0 u1 =>
         .tok .kwBoolRec :: .sp :: .tok .lparen :: .tok (.ident x) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false C (.tok .rparen :: .sp ::
-            ppCoreExprItemsAux true t (.sp :: ppCoreExprItemsAux true u0 (.sp :: ppCoreExprItemsAux true u1 tail)))
+          ppCoreExprItemsAux rd false C (.tok .rparen :: .sp ::
+            ppCoreExprItemsAux rd true t (.sp :: ppCoreExprItemsAux rd true u0 (.sp :: ppCoreExprItemsAux rd true u1 tail)))
     | .natRec x C z k r s t =>
         .tok .kwNatRec :: .sp :: .tok .lparen :: .tok (.ident x) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false C (.tok .rparen :: .sp ::
-            ppCoreExprItemsAux true z (.sp :: .tok .lparen :: .tok (.ident k) :: .sp :: .tok (.ident r) :: .tok .dot :: .sp ::
-              ppCoreExprItemsAux false s (.tok .rparen :: .sp :: ppCoreExprItemsAux true t tail)))
+          ppCoreExprItemsAux rd false C (.tok .rparen :: .sp ::
+            ppCoreExprItemsAux rd true z (.sp :: .tok .lparen :: .tok (.ident k) :: .sp :: .tok (.ident r) :: .tok .dot :: .sp ::
+              ppCoreExprItemsAux rd false s (.tok .rparen :: .sp :: ppCoreExprItemsAux rd true t tail)))
     | .sumRec x C a u b v t =>
         .tok .kwSumRec :: .sp :: .tok .lparen :: .tok (.ident x) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false C (.tok .rparen :: .sp ::
+          ppCoreExprItemsAux rd false C (.tok .rparen :: .sp ::
             .tok .lparen :: .tok (.ident a) :: .tok .dot :: .sp ::
-              ppCoreExprItemsAux false u (.tok .rparen :: .sp ::
+              ppCoreExprItemsAux rd false u (.tok .rparen :: .sp ::
                 .tok .lparen :: .tok (.ident b) :: .tok .dot :: .sp ::
-                  ppCoreExprItemsAux false v (.tok .rparen :: .sp :: ppCoreExprItemsAux true t tail)))
+                  ppCoreExprItemsAux rd false v (.tok .rparen :: .sp :: ppCoreExprItemsAux rd true t tail)))
     | .listRec x C z h t r c xs =>
         .tok .kwListRec :: .sp :: .tok .lparen :: .tok (.ident x) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false C (.tok .rparen :: .sp ::
-            ppCoreExprItemsAux true z (.sp :: .tok .lparen ::
+          ppCoreExprItemsAux rd false C (.tok .rparen :: .sp ::
+            ppCoreExprItemsAux rd true z (.sp :: .tok .lparen ::
               .tok (.ident h) :: .sp :: .tok (.ident t) :: .sp :: .tok (.ident r) :: .tok .dot :: .sp ::
-                ppCoreExprItemsAux false c (.tok .rparen :: .sp :: ppCoreExprItemsAux true xs tail)))
+                ppCoreExprItemsAux rd false c (.tok .rparen :: .sp :: ppCoreExprItemsAux rd true xs tail)))
     | .s1Rec x C b i l sc =>
         .tok .kwS1Rec :: .sp :: .tok .lparen :: .tok (.ident x) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false C (.tok .rparen :: .sp ::
-            ppCoreExprItemsAux true b (.sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
-              ppCoreExprItemsAux false l (.tok .rparen :: .sp :: ppCoreExprItemsAux true sc tail)))
-    | .trunc A => .tok .kwTrunc :: .sp :: ppCoreExprItemsAux true A tail
-    | .cTrunc a => .tok .kwCTrunc :: .sp :: ppCoreExprItemsAux true a tail
-    | .inTrunc a => .tok .kwInTrunc :: .sp :: ppCoreExprItemsAux true a tail
+          ppCoreExprItemsAux rd false C (.tok .rparen :: .sp ::
+            ppCoreExprItemsAux rd true b (.sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
+              ppCoreExprItemsAux rd false l (.tok .rparen :: .sp :: ppCoreExprItemsAux rd true sc tail)))
+    | .trunc A => .tok .kwTrunc :: .sp :: ppCoreExprItemsAux rd true A tail
+    | .cTrunc a => .tok (if rd then .kwTrunc else .kwCTrunc) :: .sp :: ppCoreExprItemsAux rd true a tail
+    | .inTrunc a => .tok .kwInTrunc :: .sp :: ppCoreExprItemsAux rd true a tail
     | .squash x y r =>
-        .tok .kwSquash :: .sp :: ppCoreExprItemsAux true x (.sp ::
-          ppCoreExprItemsAux true y (.sp :: .tok (ppSDimItem r) :: tail))
+        .tok .kwSquash :: .sp :: ppCoreExprItemsAux rd true x (.sp ::
+          ppCoreExprItemsAux rd true y (.sp :: .tok (ppSDimItem r) :: tail))
     | .truncRec x C a f sq sc =>
         .tok .kwTruncRec :: .sp :: .tok .lparen :: .tok (.ident x) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false C (.tok .rparen :: .sp ::
+          ppCoreExprItemsAux rd false C (.tok .rparen :: .sp ::
             .tok .lparen :: .tok (.ident a) :: .tok .dot :: .sp ::
-              ppCoreExprItemsAux false f (.tok .rparen :: .sp ::
-                ppCoreExprItemsAux true sq (.sp :: ppCoreExprItemsAux true sc tail)))
+              ppCoreExprItemsAux rd false f (.tok .rparen :: .sp ::
+                ppCoreExprItemsAux rd true sq (.sp :: ppCoreExprItemsAux rd true sc tail)))
     | .coeTrunc i A r r' b =>
         .tok .kwCoeTrunc :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false A (.tok .rparen :: .sp ::
-            .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux true b tail)
+          ppCoreExprItemsAux rd false A (.tok .rparen :: .sp ::
+            .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux rd true b tail)
     | .id A a0 a1 =>
-        .tok .kwId :: .sp :: ppCoreExprItemsAux true A (.sp ::
-          ppCoreExprItemsAux true a0 (.sp :: ppCoreExprItemsAux true a1 tail))
+        .tok .kwId :: .sp :: ppCoreExprItemsAux rd true A (.sp ::
+          ppCoreExprItemsAux rd true a0 (.sp :: ppCoreExprItemsAux rd true a1 tail))
     | .cId a a0 a1 =>
-        .tok .kwCId :: .sp :: ppCoreExprItemsAux true a (.sp ::
-          ppCoreExprItemsAux true a0 (.sp :: ppCoreExprItemsAux true a1 tail))
+        .tok (if rd then .kwId else .kwCId) :: .sp :: ppCoreExprItemsAux rd true a (.sp ::
+          ppCoreExprItemsAux rd true a0 (.sp :: ppCoreExprItemsAux rd true a1 tail))
     | .idIn φ p =>
         .tok .kwIdIn :: .sp :: .tok .lbracket ::
-          ppSCofItemsAux φ (.tok .rbracket :: .sp :: ppCoreExprItemsAux true p tail)
+          ppSCofItemsAux φ (.tok .rbracket :: .sp :: ppCoreExprItemsAux rd true p tail)
     | .idRec y p C A a0 d e =>
         .tok .kwIdRec :: .sp :: .tok .lparen :: .tok (.ident y) :: .sp :: .tok (.ident p) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false C (.tok .rparen :: .sp ::
-            ppCoreExprItemsAux true A (.sp :: ppCoreExprItemsAux true a0 (.sp ::
-              ppCoreExprItemsAux true d (.sp :: ppCoreExprItemsAux true e tail))))
+          ppCoreExprItemsAux rd false C (.tok .rparen :: .sp ::
+            ppCoreExprItemsAux rd true A (.sp :: ppCoreExprItemsAux rd true a0 (.sp ::
+              ppCoreExprItemsAux rd true d (.sp :: ppCoreExprItemsAux rd true e tail))))
     | .coeId i A a0 a1 r r' b =>
         .tok .kwCoeId :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false A (.tok .comma :: .sp ::
-            ppCoreExprItemsAux false a0 (.tok .comma :: .sp ::
-              ppCoreExprItemsAux false a1 (.tok .rparen :: .sp ::
-                .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux true b tail)))
+          ppCoreExprItemsAux rd false A (.tok .comma :: .sp ::
+            ppCoreExprItemsAux rd false a0 (.tok .comma :: .sp ::
+              ppCoreExprItemsAux rd false a1 (.tok .rparen :: .sp ::
+                .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux rd true b tail)))
     | .quot A x y R =>
-        .tok .kwQuot :: .sp :: ppCoreExprItemsAux true A (.sp ::
+        .tok .kwQuot :: .sp :: ppCoreExprItemsAux rd true A (.sp ::
           .tok .lparen :: .tok (.ident x) :: .sp :: .tok (.ident y) :: .tok .dot :: .sp ::
-            ppCoreExprItemsAux false R (.tok .rparen :: tail))
+            ppCoreExprItemsAux rd false R (.tok .rparen :: tail))
     | .cQuot a x y r =>
-        .tok .kwCQuot :: .sp :: ppCoreExprItemsAux true a (.sp ::
+        .tok (if rd then .kwQuot else .kwCQuot) :: .sp :: ppCoreExprItemsAux rd true a (.sp ::
           .tok .lparen :: .tok (.ident x) :: .sp :: .tok (.ident y) :: .tok .dot :: .sp ::
-            ppCoreExprItemsAux false r (.tok .rparen :: tail))
-    | .quotIn a => .tok .kwQuotIn :: .sp :: ppCoreExprItemsAux true a tail
+            ppCoreExprItemsAux rd false r (.tok .rparen :: tail))
+    | .quotIn a => .tok .kwQuotIn :: .sp :: ppCoreExprItemsAux rd true a tail
     | .quotEq a0 a1 rel r =>
-        .tok .kwQuotEq :: .sp :: ppCoreExprItemsAux true a0 (.sp ::
-          ppCoreExprItemsAux true a1 (.sp :: ppCoreExprItemsAux true rel (.sp :: .tok (ppSDimItem r) :: tail)))
+        .tok .kwQuotEq :: .sp :: ppCoreExprItemsAux rd true a0 (.sp ::
+          ppCoreExprItemsAux rd true a1 (.sp :: ppCoreExprItemsAux rd true rel (.sp :: .tok (ppSDimItem r) :: tail)))
     | .quotTrunc x y p q r s =>
-        .tok .kwQuotTrunc :: .sp :: ppCoreExprItemsAux true x (.sp ::
-          ppCoreExprItemsAux true y (.sp :: ppCoreExprItemsAux true p (.sp ::
-            ppCoreExprItemsAux true q (.sp :: .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem s) :: tail))))
+        .tok .kwQuotTrunc :: .sp :: ppCoreExprItemsAux rd true x (.sp ::
+          ppCoreExprItemsAux rd true y (.sp :: ppCoreExprItemsAux rd true p (.sp ::
+            ppCoreExprItemsAux rd true q (.sp :: .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem s) :: tail))))
     | .quotRec x C a f eq tr sc =>
         .tok .kwQuotRec :: .sp :: .tok .lparen :: .tok (.ident x) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false C (.tok .rparen :: .sp ::
+          ppCoreExprItemsAux rd false C (.tok .rparen :: .sp ::
             .tok .lparen :: .tok (.ident a) :: .tok .dot :: .sp ::
-              ppCoreExprItemsAux false f (.tok .rparen :: .sp ::
-                ppCoreExprItemsAux true eq (.sp :: ppCoreExprItemsAux true tr (.sp :: ppCoreExprItemsAux true sc tail))))
+              ppCoreExprItemsAux rd false f (.tok .rparen :: .sp ::
+                ppCoreExprItemsAux rd true eq (.sp :: ppCoreExprItemsAux rd true tr (.sp :: ppCoreExprItemsAux rd true sc tail))))
     | .coeQuot i A x y R r r' b =>
         .tok .kwCoeQuot :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false A (.tok .comma :: .sp ::
+          ppCoreExprItemsAux rd false A (.tok .comma :: .sp ::
             .tok .lparen :: .tok (.ident x) :: .sp :: .tok (.ident y) :: .tok .dot :: .sp ::
-              ppCoreExprItemsAux false R (.tok .rparen :: .tok .rparen :: .sp ::
-                .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux true b tail))
+              ppCoreExprItemsAux rd false R (.tok .rparen :: .tok .rparen :: .sp ::
+                .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux rd true b tail))
     | .pushout A B C f g =>
-        .tok .kwPushout :: .sp :: ppCoreExprItemsAux true A (.sp ::
-          ppCoreExprItemsAux true B (.sp :: ppCoreExprItemsAux true C (.sp ::
-            ppCoreExprItemsAux true f (.sp :: ppCoreExprItemsAux true g tail))))
+        .tok .kwPushout :: .sp :: ppCoreExprItemsAux rd true A (.sp ::
+          ppCoreExprItemsAux rd true B (.sp :: ppCoreExprItemsAux rd true C (.sp ::
+            ppCoreExprItemsAux rd true f (.sp :: ppCoreExprItemsAux rd true g tail))))
     | .cPushout a b c f g =>
-        .tok .kwCPushout :: .sp :: ppCoreExprItemsAux true a (.sp ::
-          ppCoreExprItemsAux true b (.sp :: ppCoreExprItemsAux true c (.sp ::
-            ppCoreExprItemsAux true f (.sp :: ppCoreExprItemsAux true g tail))))
-    | .inlP a => .tok .kwInlP :: .sp :: ppCoreExprItemsAux true a tail
-    | .inrP b => .tok .kwInrP :: .sp :: ppCoreExprItemsAux true b tail
+        .tok (if rd then .kwPushout else .kwCPushout) :: .sp :: ppCoreExprItemsAux rd true a (.sp ::
+          ppCoreExprItemsAux rd true b (.sp :: ppCoreExprItemsAux rd true c (.sp ::
+            ppCoreExprItemsAux rd true f (.sp :: ppCoreExprItemsAux rd true g tail))))
+    | .inlP a => .tok .kwInlP :: .sp :: ppCoreExprItemsAux rd true a tail
+    | .inrP b => .tok .kwInrP :: .sp :: ppCoreExprItemsAux rd true b tail
     | .glueP f g c r =>
-        .tok .kwGlueP :: .sp :: ppCoreExprItemsAux true f (.sp ::
-          ppCoreExprItemsAux true g (.sp :: ppCoreExprItemsAux true c (.sp :: .tok (ppSDimItem r) :: tail)))
+        .tok .kwGlueP :: .sp :: ppCoreExprItemsAux rd true f (.sp ::
+          ppCoreExprItemsAux rd true g (.sp :: ppCoreExprItemsAux rd true c (.sp :: .tok (ppSDimItem r) :: tail)))
     | .pushoutRec x M a fl b fr c i fg sc =>
         .tok .kwPushoutRec :: .sp :: .tok .lparen :: .tok (.ident x) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false M (.tok .rparen :: .sp ::
+          ppCoreExprItemsAux rd false M (.tok .rparen :: .sp ::
             .tok .lparen :: .tok (.ident a) :: .tok .dot :: .sp ::
-              ppCoreExprItemsAux false fl (.tok .rparen :: .sp ::
+              ppCoreExprItemsAux rd false fl (.tok .rparen :: .sp ::
                 .tok .lparen :: .tok (.ident b) :: .tok .dot :: .sp ::
-                  ppCoreExprItemsAux false fr (.tok .rparen :: .sp ::
+                  ppCoreExprItemsAux rd false fr (.tok .rparen :: .sp ::
                     .tok .lparen :: .tok (.ident c) :: .sp :: .tok (.ident i) :: .tok .dot :: .sp ::
-                      ppCoreExprItemsAux false fg (.tok .rparen :: .sp :: ppCoreExprItemsAux true sc tail))))
+                      ppCoreExprItemsAux rd false fg (.tok .rparen :: .sp :: ppCoreExprItemsAux rd true sc tail))))
     | .coePushout i A B C f g r r' b =>
         .tok .kwCoePushout :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false A (.tok .comma :: .sp ::
-            ppCoreExprItemsAux false B (.tok .comma :: .sp ::
-              ppCoreExprItemsAux false C (.tok .comma :: .sp ::
-                ppCoreExprItemsAux false f (.tok .comma :: .sp ::
-                  ppCoreExprItemsAux false g (.tok .rparen :: .sp ::
-                    .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux true b tail)))))
+          ppCoreExprItemsAux rd false A (.tok .comma :: .sp ::
+            ppCoreExprItemsAux rd false B (.tok .comma :: .sp ::
+              ppCoreExprItemsAux rd false C (.tok .comma :: .sp ::
+                ppCoreExprItemsAux rd false f (.tok .comma :: .sp ::
+                  ppCoreExprItemsAux rd false g (.tok .rparen :: .sp ::
+                    .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux rd true b tail)))))
   if needParen then .tok .lparen :: body else body
 
 def declKindTok : SDeclKind → TokKind
@@ -636,9 +674,9 @@ def ppCoreDeclItemsAux (d : NamedDecl) (acc : List CoreEmitItem) : List CoreEmit
   let bodyTail : List CoreEmitItem :=
     match d.body with
     | none => acc
-    | some b => .sp :: .tok .colonEq :: .nlIndent :: ppCoreExprItemsAux false b acc
+    | some b => .sp :: .tok .colonEq :: .nlIndent :: ppCoreExprItemsAux false false b acc
   .tok (declKindTok d.kind) :: .sp :: .tok (.ident d.name) ::
-    ppSLvlParamsItemsAux d.levelParams (.sp :: .tok .colon :: .sp :: ppCoreExprItemsAux false d.ty bodyTail)
+    ppSLvlParamsItemsAux d.levelParams (.sp :: .tok .colon :: .sp :: ppCoreExprItemsAux false false d.ty bodyTail)
 
 def ppCoreDeclsItemsAux : List NamedDecl → List CoreEmitItem → List CoreEmitItem
   | [], acc => acc
@@ -671,9 +709,23 @@ def ppSCof (φ : SCof) : String :=
   String.ofList (renderEmitItems (ppSCofItemsAux φ []))
 
 def ppCoreExprCore (wrap : Bool) (e : CoreExpr) : String :=
-  String.ofList (renderEmitItems (ppCoreExprItemsAux wrap e []))
+  String.ofList (renderEmitItems (ppCoreExprItemsAux false wrap e []))
 
 def prettyCoreExpr (e : CoreExpr) : String := ppCoreExprCore false e
+
+/-- `e` as an author would write it, for messages and goals: `add n zero = n` where core has
+    `PathP (_. Nat) ((add n) zero) n`. It uses the shorthands `a = b`, `A -> B` and `A * B`, leaves out
+    `El` and `lift`, and shows a code as its type. So two different terms can get the same text;
+    `prettyPairForReader` is for a message about a difference. -/
+def prettyForReader (e : CoreExpr) : String :=
+  String.ofList (renderEmitItems (ppCoreExprItemsAux true false e []))
+
+/-- Two terms that differ, for a reader. If the short text hides the difference, such as the type of
+    the ends of a path or the level of a code, both are canonical core. -/
+def prettyPairForReader (a b : CoreExpr) : String × String :=
+  let a' := prettyForReader a
+  let b' := prettyForReader b
+  if a' == b' then (prettyCoreExpr a, prettyCoreExpr b) else (a', b')
 
 def prettyCoreModule (m : CoreModule) : String :=
   String.ofList (prettyCoreModuleChars m)
