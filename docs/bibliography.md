@@ -908,7 +908,7 @@ Verified hash and tree maps as concrete types, and extensional variants as quoti
 
 Leonardo de Moura. `Lean.Data.PersistentHashMap`, in Lean 4.36.0, commit `611c117`, 2019 and later. [Code](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/Lean/Data/PersistentHashMap.lean)
 
-A map as a tree over the digits of a hash, with 32 places in each node, at most seven levels, and a list of entries where hashes agree. `Programs.HashMap` has this shape with lists as nodes. Read: the types and constants at the start of the file. The idea is usually credited to Phil Bagwell's *Ideal Hash Trees*, EPFL, 2001 ([record](https://infoscience.epfl.ch/record/64398)), which we have not read.
+A map as a hash trie (also called a hash array mapped trie), a tree over the digits of a hash, with 32 places in each node, at most seven levels, and a pair of arrays, of keys and of values, where hashes agree. `Programs.HashMap` has this shape with lists in place of the arrays. Read: the types and constants at the start of the file, which is in the Lean release that this repository pins. The idea is usually credited to Phil Bagwell's *Ideal Hash Trees*, EPFL, 2001 ([record](https://infoscience.epfl.ch/record/64398)), which we have not read.
 
 ### Rocq finite map interface
 
