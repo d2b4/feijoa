@@ -24,9 +24,9 @@ A proof that counts the wrong thing is worse than none. We found one of our own.
 | 200 | 399 | 54,193 | 16.9 million |
 | 400 | 799 | 188,393 | 55.9 million |
 
-About 2.9 million of the instructions are start-up. The cause is in the extractor. It turns the recursion into a loop that visits the whole second list for each item of the first ([#592](https://github.com/d2b4/feijoa/issues/592)). No count of comparisons shows that, and neither does reading the source.
+About 2.9 million of the instructions are start-up. The cause was in the extractor, which turned the recursion into a loop that visits the whole second list for each item of the first. That is [repaired](extraction.md#folds-that-stop-early-592-599) (#592), and two lists of 20,000 now take 0.04 s. No count of comparisons shows that, and neither does reading the source.
 
-The extractor also loses sharing. A value that the author computes once with `let` can be computed again at each use, and with nested pairs the number of copies doubles at each level ([#593](https://github.com/d2b4/feijoa/issues/593)). A cost read off the author's text would be wrong for both reasons.
+The extractor also loses sharing. A value that the author computes once with `let` can be computed again at each use, and with nested pairs the number of copies doubles at each level ([#593](https://github.com/d2b4/feijoa/issues/593)). A cost read off the author's text would have been wrong for both reasons, and is still wrong for the second.
 
 ## The design
 
@@ -39,7 +39,8 @@ What this promises, and what it does not:
 - **It covers all of the program's work.** There is no list of things that are free.
 - **It also bounds memory use from above.** Each operation builds at most a number of new cells that is fixed by the program, apart from the digits of numbers. So the steps bound what is allocated in total, though not what is live at once, and not the depth of the stack.
 - **It does not count the size of numbers.** Adding two numbers is one step, however many digits they have. Squaring a number 20 times takes 145 steps and 49 million instructions. So a claim about steps comes with a claim about the largest number, or says that there is none.
-- **One operation may not hide a long computation.** Addition, subtraction, multiplication and division qualify, because the result has at most one digit more than the two inputs together. A power does not: `2^n` has `n` digits. If power becomes an operation of `CoreIR`, as planned for [#586](https://github.com/d2b4/feijoa/issues/586), it costs one step for each multiplication that it makes.
+- **One operation may not hide a long computation.** Addition, subtraction, multiplication and division qualify, because the result has at most one digit more than the two inputs together. A power does not: `2^n` has `n` digits. Since #586 power is an operation of `CoreIR`, computed by squaring. So it has to cost one step for each multiplication that it makes, about two for each binary digit of the exponent.
+- **A fold that stops early has to count what it runs.** Since #592 `CoreIR` has such folds. One over numbers computes a step twice when more than a million steps wait for a result, and both runs count.
 - **It is not time.** In the programs that we measured on small numbers, one step took between about 20 and 280 native instructions. The proof stops at `CoreIR`, like the proofs that the program is [correct](extraction.md). Lean's compiler, its memory management and the reading and printing of data are trusted, and we measure them.
 
 ### What the author does
@@ -128,7 +129,7 @@ For the queue of the trial the row would read:
 
 | Program | Result | Steps | Number sizes | Memory | Speed |
 | --- | --- | --- | --- | --- | --- |
-| `Queue.answers` | Not stated | Tested: `87n + 16`, proved for the generated function, which agrees with the count on two inputs | Not stated | Not stated | Not stated, because it does not compile yet ([#591](https://github.com/d2b4/feijoa/issues/591)) |
+| `Queue.answers` | Not stated | Tested: `87n + 16`, proved for the generated function, which agrees with the count on two inputs | Not stated | Not stated | Not stated. It did not compile when the trial ran ([#591](https://github.com/d2b4/feijoa/issues/591), since repaired) |
 
 **What a script checks:** every program has a row, no cell is empty, each theorem named exists, mentions the program or its generated function, and rests on no assumption, and each test named runs in a gate. **What only a reviewer can check:** that the theorem says what the cell says, and that the columns are the right questions. A claim that is missing from the table's columns is missing for every program, so a reviewer who notices one proposes a column.
 
@@ -166,7 +167,7 @@ Three things follow.
 | --- | --- | --- |
 | **Do nothing, and measure** | Free. It finds most slow programs. | No statement holds for all inputs. The step count still helps here, so it comes first in the plan. |
 | **The author places ticks** (Danielsson, `TimeM`, Findler) | Simple, and works today without any tool. The author can count only comparisons. | The count is a claim about the text. Both failures above pass it, and Feijoa's own drafts did. The program is also written in a monad, or twice. |
-| **Generate the count from the source** (Isabelle, Danner and Licata) | Shorter terms, closer to what the author wrote. Works for polymorphic functions. | Misses what the extractor does. Our merge would count as linear, and is quadratic. It could return if extraction kept the source's cost, with a proof. |
+| **Generate the count from the source** (Isabelle, Danner and Licata) | Shorter terms, closer to what the author wrote. Works for polymorphic functions. | Misses what the extractor does. Our merge would have counted as linear while it was quadratic. It could return if extraction kept the source's cost, with a proof. |
 | **A type theory with cost built in** (Calf) | The best language for bounds that compose, with abstraction built in | New rules in the kernel, the model and their proofs, and authors still place the ticks. It would not tie the count to extraction. Its main gain over plain pairs is that a program cannot tamper with its own cost (Calf §1.7.3), and nobody writes our counted functions by hand. |
 | **Types that carry credits, with inference** ([automatic amortized analysis](../bibliography.md#grodin-et-al-2026)) | Finds many bounds without a proof | It needs its own type system. As a tool that proposes a credit function it would fit on top of this design. |
 | **Separation logic with time credits** | Suits programs that change memory | Feijoa's programs have no memory to change. We read only Calf's account of it (§1.7.6). |
@@ -193,13 +194,13 @@ Each step is useful without the next, and step 3 waits for step 2.
 
 Until the tie is proved, in general or for the program in question, a cell for steps says "tested", even where the bound on the generated function is proved.
 
-[#591](https://github.com/d2b4/feijoa/issues/591), [#592](https://github.com/d2b4/feijoa/issues/592) and [#593](https://github.com/d2b4/feijoa/issues/593) are defects in extraction, and fixing them does not depend on this plan. The plan depends on them in two ways. Fixing them changes counts, so it is best done before many bounds exist. And #593 limits how far the generator can be tested.
+The trial found three defects in extraction. #591 and #592 are repaired, and [#593](https://github.com/d2b4/feijoa/issues/593) is open. Fixing it does not depend on this plan. The plan depends on it in two ways. The repair changes counts, so it is best done before many bounds exist. And #593 limits how far the generator can be tested.
 
 ## What is open
 
 - **Can the third statement be proved at a fair cost?** It is untried. The theorem in the other direction takes some thousands of lines, most of them about proofs and transports that extraction erases, and `quote` meets neither. If it cannot, the fallback decides whether this design is still worth its cost.
 - **Will `parts` stay easy for larger programs?** The largest one here is a 14-line program. If finding the pieces takes longer than proving the bound, generate from the source and prove that extraction keeps its cost.
-- **How often will a change to the extractor break proofs?** We have no data. If most changes do, bounds should be stated up to a constant factor that the author does not choose.
+- **How often will a change to the extractor break proofs?** The first change after the trial did (#586, #592). It added three kinds of fold and three operations, so the Lean files of the trial, which name each kind, do not compile any more, and the trial [reruns only on the commit before it](../experiments/program-cost/run.py). The proofs about the three programs were not tried again. If most changes do, bounds should be stated up to a constant factor that the author does not choose.
 - **Memory that is live at once, and the depth of the stack.** Neither is covered. The count could return the stack depth as well as the steps, in the same way.
 - **Bounds that depend on more than size,** such as the number of repeated items, are possible and untried. So are lower bounds.
 - **Effects.** This is about pure programs. [The vision](../vision.md#open-questions) leaves effects open.

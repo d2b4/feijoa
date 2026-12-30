@@ -220,6 +220,69 @@ theorem listFoldHost_cons {α β : Type} (z : β) (c : α → List α → β →
   rw [listFoldLoop_revSuffixes c t [(h, t)] z]
   rfl
 
+/-- Going through a list from the front computes what `listFoldHost` computes from its end. -/
+theorem listFoldFunHost_eq {α β γ : Type} (z : β → γ) (c : α → List α → (β → γ) → β → γ) :
+    ∀ xs, listFoldFunHost z c xs = listFoldHost z c xs
+  | [] => rfl
+  | h :: t => by rw [listFoldHost_cons, ← listFoldFunHost_eq z c t]; rfl
+
+private theorem natFoldStopTwice_eq {β : Type} (z : Unit → β) (s : Nat → FoldStep β) :
+    ∀ n up : Nat, natFoldStopTwice z s n up =
+      resumeLoop s up n
+        (natFoldHost (z ()) (fun k ih => resume (s k) ih) n)
+  | 0, _ => rfl
+  | k + 1, up => by
+      rw [natFoldHost_succ]
+      unfold natFoldStopTwice
+      cases h : s k with
+      | inl v => rfl
+      | inr o =>
+          refine (natFoldStopTwice_eq z s k (up + 1)).trans ?_
+          rw [resumeLoop, h]
+
+private theorem natFoldStopLoop_eq {β : Type} (z : Unit → β) (s : Nat → FoldStep β) :
+    ∀ (n room : Nat) (ks : List (β → β)),
+      natFoldStopLoop z s n room ks = unwind ks (natFoldHost (z ()) (fun k ih => resume (s k) ih) n)
+  | 0, _, _ => rfl
+  | k + 1, room, ks => by
+      rw [natFoldHost_succ]
+      unfold natFoldStopLoop
+      cases h : s k with
+      | inl v => rfl
+      | inr o =>
+          cases o with
+          | inl _ => exact natFoldStopLoop_eq z s k room ks
+          | inr f =>
+              cases room with
+              | zero =>
+                  refine congrArg (unwind ks) ((natFoldStopTwice_eq z s k 1).trans ?_)
+                  rw [resumeLoop, h]; rfl
+              | succ room => exact natFoldStopLoop_eq z s k room (f :: ks)
+
+/-- Stopping where a step does not need the recursive result computes what `natFoldHost` does. -/
+theorem natFoldStopHost_eq {β : Type} (z : Unit → β) (s : Nat → FoldStep β) (n : Nat) :
+    natFoldStopHost z s n = natFoldHost (z ()) (fun k ih => resume (s k) ih) n :=
+  natFoldStopLoop_eq z s n _ []
+
+private theorem listFoldStopLoop_eq {α β : Type} (z : Unit → β) (c : α → List α → FoldStep β) :
+    ∀ (xs : List α) (ks : List (β → β)),
+      listFoldStopLoop z c xs ks = unwind ks (listFoldHost (z ()) (fun h t ih => resume (c h t) ih) xs)
+  | [], _ => rfl
+  | h :: t, ks => by
+      rw [listFoldHost_cons]
+      unfold listFoldStopLoop
+      cases c h t with
+      | inl v => rfl
+      | inr o =>
+          cases o with
+          | inl _ => exact listFoldStopLoop_eq z c t ks
+          | inr f => exact listFoldStopLoop_eq z c t (f :: ks)
+
+/-- Stopping where a step does not need the recursive result computes what `listFoldHost` does. -/
+theorem listFoldStopHost_eq {α β : Type} (z : Unit → β) (c : α → List α → FoldStep β) (xs : List α) :
+    listFoldStopHost z c xs = listFoldHost (z ()) (fun h t ih => resume (c h t) ih) xs :=
+  listFoldStopLoop_eq z c xs []
+
 theorem IRExpr.eval_rename {Δ Γ : List IRTy} {A : IRTy} (r : IRRen Δ Γ)
     (e : IRExpr Γ A) {ρΔ : EnvIR Δ} {ρΓ : EnvIR Γ}
     (hρ : ∀ {B} (m : IRMem Γ B), EnvIR.get (r m) ρΔ = EnvIR.get m ρΓ) :
@@ -308,6 +371,42 @@ theorem IRExpr.eval_rename {Δ Γ : List IRTy} {A : IRTy} (r : IRRen Δ Γ)
               cases m with
               | here => rfl
               | there m => exact hρ m
+  | listFoldFun z c xs ihz ihc ihxs =>
+      simp only [rename, eval, ihz r hρ, ihxs r hρ]
+      congr 1
+      funext h t ih b
+      refine ihc (IRRen.lift (IRRen.lift (IRRen.lift (IRRen.lift r)))) ?_
+      intro B m
+      cases m with
+      | here => rfl
+      | there m =>
+          cases m with
+          | here => rfl
+          | there m =>
+              cases m with
+              | here => rfl
+              | there m =>
+                  cases m with
+                  | here => rfl
+                  | there m => exact hρ m
+  | natFoldStop z s n ihz ihs ihn =>
+      simp only [rename, eval, ihz r hρ, ihn r hρ]
+      congr 1
+      funext k
+      refine ihs r.lift ?_
+      intro B m; cases m with | here => rfl | there m => exact hρ m
+  | listFoldStop z c xs ihz ihc ihxs =>
+      simp only [rename, eval, ihz r hρ, ihxs r hρ]
+      congr 1
+      funext h t
+      refine ihc (IRRen.lift (IRRen.lift r)) ?_
+      intro B m
+      cases m with
+      | here => rfl
+      | there m =>
+          cases m with
+          | here => rfl
+          | there m => exact hρ m
   | lam body ihb =>
       simp only [rename, eval]
       funext x
@@ -340,7 +439,7 @@ private theorem optMap_some {α β : Type} {o : Option α} {f : α → β} {b : 
   | none => cases h
   | some a => cases h; exact ⟨a, rfl, rfl⟩
 
-private theorem pr_lift_ok {Δ Γ : List IRTy} {X : IRTy} {r : IRPRen Δ Γ}
+theorem pr_lift_ok {Δ Γ : List IRTy} {X : IRTy} {r : IRPRen Δ Γ}
     {ρΔ : EnvIR Δ} {ρΓ : EnvIR Γ}
     (hρ : ∀ {B} (m : IRMem Γ B) (m' : IRMem Δ B), r m = some m' → EnvIR.get m' ρΔ = EnvIR.get m ρΓ)
     (x : X.denote) :
@@ -445,6 +544,29 @@ theorem IRExpr.eval_prename {Δ Γ : List IRTy} {A : IRTy} (r : IRPRen Δ Γ)
       congr 1; funext hd tl ih
       exact ihc (IRPRen.lift (IRPRen.lift (IRPRen.lift r)))
         (pr_lift_ok (pr_lift_ok (X := .list _) (pr_lift_ok hρ hd) tl) ih) hc
+  | listFoldFun z c xs ihz ihc ihxs =>
+      obtain ⟨z', hz, h1⟩ := optBind_some he
+      obtain ⟨c', hc, h2⟩ := optBind_some h1
+      obtain ⟨xs', hxs, rfl⟩ := optMap_some h2
+      simp only [eval, ihz r hρ hz, ihxs r hρ hxs]
+      congr 1; funext hd tl ih b
+      exact ihc (IRPRen.lift (IRPRen.lift (IRPRen.lift (IRPRen.lift r))))
+        (pr_lift_ok (pr_lift_ok (X := .arr _ _)
+          (pr_lift_ok (X := .list _) (pr_lift_ok hρ hd) tl) ih) b) hc
+  | natFoldStop z s n ihz ihs ihn =>
+      obtain ⟨z', hz, h1⟩ := optBind_some he
+      obtain ⟨s', hs, h2⟩ := optBind_some h1
+      obtain ⟨n', hn, rfl⟩ := optMap_some h2
+      simp only [eval, ihz r hρ hz, ihn r hρ hn]
+      congr 1; funext k
+      exact ihs r.lift (pr_lift_ok (X := .nat) hρ k) hs
+  | listFoldStop z c xs ihz ihc ihxs =>
+      obtain ⟨z', hz, h1⟩ := optBind_some he
+      obtain ⟨c', hc, h2⟩ := optBind_some h1
+      obtain ⟨xs', hxs, rfl⟩ := optMap_some h2
+      simp only [eval, ihz r hρ hz, ihxs r hρ hxs]
+      congr 1; funext hd tl
+      exact ihc (IRPRen.lift (IRPRen.lift r)) (pr_lift_ok (X := .list _) (pr_lift_ok hρ hd) tl) hc
   | lam body ihb =>
       obtain ⟨body', hb, rfl⟩ := optMap_some he
       simp only [eval]; funext x
@@ -532,6 +654,15 @@ theorem IRExpr.eval_optCase {Γ : List IRTy} {A : IRTy} :
                 (fun m m' hm => by cases m with | here => cases hm | there m0 => cases hm; rfl)
                 hc
               rw [hEq, eval_optCase c]
+  | .listFoldFun z c xs, ρ => by
+      simp only [optCase, eval, eval_optCase z ρ, eval_optCase xs ρ]
+      congr 1; funext hd tl ih b; exact eval_optCase c (b, ih, tl, hd, ρ)
+  | .natFoldStop z s n, ρ => by
+      simp only [optCase, eval, eval_optCase z ρ, eval_optCase n ρ]
+      congr 1; funext k; exact eval_optCase s (k, ρ)
+  | .listFoldStop z c xs, ρ => by
+      simp only [optCase, eval, eval_optCase z ρ, eval_optCase xs ρ]
+      congr 1; funext hd tl; exact eval_optCase c (tl, hd, ρ)
   | .lam body, ρ => by
       simp only [optCase, eval]; funext x; exact eval_optCase body (x, ρ)
   | .app f u, ρ => by simp only [optCase, eval, eval_optCase f ρ, eval_optCase u ρ]
@@ -557,6 +688,55 @@ private theorem natFoldHost_repeat (z a n : Nat) :
   induction n with
   | zero => rw [natFoldHost_zero, Nat.zero_mul, Nat.zero_add]
   | succ k ih => rw [natFoldHost_succ, ih, Nat.succ_mul, Nat.add_comm (k * a) a, Nat.add_assoc]
+
+private theorem natFoldHost_pow (z a n : Nat) :
+    natFoldHost z (fun _ ih => a * ih) n = a ^ n * z := by
+  induction n with
+  | zero => rw [natFoldHost_zero, Nat.pow_zero, Nat.one_mul]
+  | succ k ih => rw [natFoldHost_succ, ih, Nat.pow_succ, Nat.mul_comm (a ^ k) a, Nat.mul_assoc]
+
+/-- What is left of the counter after `n` steps of `divModStep` from `u`. -/
+private def divModRest (n y u : Nat) : Nat :=
+  Nat.rec (u - n) (fun k _ => y - k % (y + 1)) (n - u)
+
+private theorem divModRest_le {n y u : Nat} (h : n ≤ u) : divModRest n y u = u - n := by
+  unfold divModRest; rw [Nat.sub_eq_zero_of_le h]; rfl
+
+private theorem divModRest_gt (k y u : Nat) : divModRest (u + k + 1) y u = y - k % (y + 1) := by
+  unfold divModRest; rw [show u + k + 1 - u = k + 1 by omega]
+
+private theorem natFoldHost_divMod {β : Type} (z : Nat → Nat → Nat → β)
+    (s : Nat → (Nat → Nat → Nat → β) → Nat → Nat → Nat → β)
+    (h0 : ∀ k ih y q, s k ih y q 0 = ih y (q + 1) y)
+    (h1 : ∀ k ih y q u, s k ih y q (u + 1) = ih y q u) (n : Nat) :
+    ∀ y q u : Nat, natFoldHost z s n y q u = z y (q + (n + y - u) / (y + 1)) (divModRest n y u) := by
+  induction n with
+  | zero =>
+      intro y q u
+      rw [natFoldHost_zero, divModRest_le (Nat.zero_le u), Nat.zero_add, Nat.sub_zero,
+        Nat.div_eq_of_lt (by omega), Nat.add_zero]
+  | succ n ih =>
+      intro y q u
+      rw [natFoldHost_succ]
+      cases u with
+      | succ u =>
+          rw [h1, ih, show n + 1 + y - (u + 1) = n + y - u by omega]
+          congr 1
+          by_cases h : n ≤ u
+          · rw [divModRest_le h, divModRest_le (Nat.succ_le_succ h), Nat.succ_sub_succ]
+          · obtain ⟨k, rfl⟩ : ∃ k, n = u + k + 1 := ⟨n - u - 1, by omega⟩
+            rw [divModRest_gt, show u + k + 1 + 1 = u + 1 + k + 1 by omega, divModRest_gt]
+      | zero =>
+          rw [h0, ih, Nat.sub_zero, Nat.add_sub_cancel, show n + 1 + y = n + (y + 1) by omega,
+            Nat.add_div_right n (Nat.succ_pos y), Nat.add_assoc, Nat.add_comm 1 (n / (y + 1))]
+          congr 1
+          have hz := divModRest_gt n y 0
+          rw [Nat.zero_add] at hz
+          rw [hz]
+          by_cases h : n ≤ y
+          · rw [divModRest_le h, Nat.mod_eq_of_lt (Nat.lt_succ_of_le h)]
+          · obtain ⟨k, rfl⟩ : ∃ k, n = y + k + 1 := ⟨n - y - 1, by omega⟩
+            rw [divModRest_gt, show y + k + 1 = k + (y + 1) by omega, Nat.add_mod_right]
 
 private theorem natFoldHost_descend {β : Type} (z u : Nat → β) (s : Nat → (Nat → β) → Nat → β)
     (h0 : ∀ k ih, s k ih 0 = u k) (h1 : ∀ k ih b, s k ih (b + 1) = ih b) (n : Nat) :
@@ -591,6 +771,71 @@ theorem IRExpr.eval_mulAdd {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR
   unfold mulAdd
   split <;> rfl
 
+theorem natPowLoop_eq (a : Nat) : ∀ fuel n : Nat, n < fuel → natPowLoop fuel a n = a ^ n
+  | 0, _, h => absurd h (Nat.not_lt_zero _)
+  | fuel + 1, n, h => by
+      rw [natPowLoop]
+      by_cases hn : n = 0
+      · rw [ite_eq_left hn, hn, Nat.pow_zero]
+      · simp only [ite_eq_right hn, natPowLoop_eq a fuel (n / 2) (by omega), ← Nat.pow_add, ← Nat.pow_succ]
+        split <;> congr 1 <;> omega
+
+/-- `natPowHost` is the power. -/
+theorem natPowHost_eq (a n : Nat) : natPowHost a n = a ^ n :=
+  natPowLoop_eq a _ n (Nat.lt_succ_self n)
+
+theorem IRExpr.eval_powMul {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ) :
+    (powMul n a z).eval ρ = a.eval ρ ^ n.eval ρ * z.eval ρ := by
+  unfold powMul
+  split
+  · exact (Nat.mul_zero _).symm
+  · exact (natPowHost_eq _ _).trans (Nat.mul_one _).symm
+  · exact congrArg (· * _) (natPowHost_eq _ _)
+  · simp only [eval, NatOp.eval, EnvIR.get, natPowHost_eq]
+    cases z.eval ρ with
+    | zero => exact (Nat.mul_zero _).symm
+    | succ k =>
+        dsimp only
+        rw [eval_weaken1 a (B := .nat) k ρ, eval_weaken1 n (B := .nat) k ρ]
+        rfl
+
+private theorem IRExpr.eval_repeated
+    {op : ∀ {Γ : List IRTy}, IRExpr Γ .nat → IRExpr Γ .nat → IRExpr Γ .nat → IRExpr Γ .nat}
+    {g : Nat → Nat → Nat → Nat}
+    (hop : ∀ {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ),
+      (op n a z).eval ρ = g (n.eval ρ) (a.eval ρ) (z.eval ρ))
+    (h0 : ∀ a z, g 0 a z = z) {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ) :
+    (repeated op n a z).eval ρ = g (n.eval ρ) (a.eval ρ) (z.eval ρ) := by
+  unfold repeated
+  split
+  · exact hop n a z ρ
+  · split
+    · simp only [eval]
+      cases n.eval ρ with
+      | zero => exact (h0 _ _).symm
+      | succ k =>
+          simp only [hop, eval, EnvIR.get]
+          rw [eval_weaken1 a (B := .nat) k ρ]
+    · rename_i hz
+      clear hz
+      simp only [eval]
+      rw [eval_weaken1 n (B := .nat) (z.eval ρ) ρ]
+      cases n.eval ρ with
+      | zero => exact (h0 _ _).symm
+      | succ k =>
+          simp only [hop, eval, EnvIR.get]
+          rw [eval_weaken1 a.weaken1 (B := .nat) k (z.eval ρ, ρ), eval_weaken1 a (B := .nat) (z.eval ρ) ρ]
+
+private theorem IRExpr.eval_repeated_mulAdd {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ) :
+    (repeated mulAdd n a z).eval ρ = n.eval ρ * a.eval ρ + z.eval ρ :=
+  eval_repeated (g := fun n a z => n * a + z) eval_mulAdd
+    (fun a z => by simp only [Nat.zero_mul, Nat.zero_add]) n a z ρ
+
+private theorem IRExpr.eval_repeated_powMul {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ) :
+    (repeated powMul n a z).eval ρ = a.eval ρ ^ n.eval ρ * z.eval ρ :=
+  eval_repeated (g := fun n a z => a ^ n * z) eval_powMul
+    (fun a z => by simp only [Nat.pow_zero, Nat.one_mul]) n a z ρ
+
 theorem IRExpr.eval_foldNat {Γ : List IRTy} (z : IRExpr Γ .nat)
     (s : IRExpr (.nat :: .nat :: Γ) .nat) (n : IRExpr Γ .nat) (ρ : EnvIR Γ) :
     (foldNat z s n).eval ρ = (IRExpr.natFold z s n).eval ρ := by
@@ -600,7 +845,7 @@ theorem IRExpr.eval_foldNat {Γ : List IRTy} (z : IRExpr Γ .nat)
   · rename_i a
     split
     · rename_i a' ha
-      refine (eval_mulAdd n a' z ρ).trans ((natFoldHost_repeat (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
+      refine (eval_repeated_mulAdd n a' z ρ).trans ((natFoldHost_repeat (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
       simp only [eval]
       congr 1; funext k ih
       rw [eval_prename IRPRen.drop01 a (drop01_ok (X := .nat) (Y := .nat) ih k ρ) ha]
@@ -609,15 +854,33 @@ theorem IRExpr.eval_foldNat {Γ : List IRTy} (z : IRExpr Γ .nat)
   · rename_i a _
     split
     · rename_i a' ha
-      refine (eval_mulAdd n a' z ρ).trans ((natFoldHost_repeat (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
+      refine (eval_repeated_mulAdd n a' z ρ).trans ((natFoldHost_repeat (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
       simp only [eval]
       congr 1; funext k ih
       rw [eval_prename IRPRen.drop01 a (drop01_ok (X := .nat) (Y := .nat) ih k ρ) ha]
       exact Nat.add_comm _ _
     · rfl
+  · rename_i a
+    split
+    · rename_i a' ha
+      refine (eval_repeated_powMul n a' z ρ).trans ((natFoldHost_pow (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
+      simp only [eval]
+      congr 1; funext k ih
+      rw [eval_prename IRPRen.drop01 a (drop01_ok (X := .nat) (Y := .nat) ih k ρ) ha]
+      rfl
+    · rfl
+  · rename_i a _
+    split
+    · rename_i a' ha
+      refine (eval_repeated_powMul n a' z ρ).trans ((natFoldHost_pow (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
+      simp only [eval]
+      congr 1; funext k ih
+      rw [eval_prename IRPRen.drop01 a (drop01_ok (X := .nat) (Y := .nat) ih k ρ) ha]
+      exact Nat.mul_comm _ _
+    · rfl
   · rfl
 
-private theorem lamBody?_some {Γ : List IRTy} {A B : IRTy} {e : IRExpr Γ (.arr A B)}
+theorem lamBody?_some {Γ : List IRTy} {A B : IRTy} {e : IRExpr Γ (.arr A B)}
     {body : IRExpr (A :: Γ) B} (h : e.lamBody? = some body) : e = .lam body := by
   cases e <;> cases h
   rfl
@@ -686,6 +949,15 @@ theorem IRExpr.eval_descendSucc? {Γ : List IRTy} {z e : IRExpr Γ (.arr .nat .n
     | zero => exact congrArg (n.eval ρ + ·) (congrFun (eval_weaken1 z (n.eval ρ) ρ) _)
     | succ k => exact congrArg (b + ·) (eval_rename _ u' (fun m => by cases m <;> rfl))
 
+theorem IRExpr.eval_divModFold {Γ : List IRTy} {B : IRTy}
+    (z : IRExpr Γ (.arr .nat (.arr .nat (.arr .nat B)))) (n : IRExpr Γ .nat) (ρ : EnvIR Γ) :
+    (divModFold z n).eval ρ =
+      natFoldHost (z.eval ρ) (fun k ih y => (divModStep (Γ := Γ) (B := B)).eval (y, ih, k, ρ))
+        (n.eval ρ) := by
+  funext y q u
+  rw [natFoldHost_divMod (z.eval ρ) _ (fun _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)]
+  exact congrFun (congrFun (congrFun (eval_weaken1 z (n.eval ρ) ρ) y) _) _
+
 theorem IRExpr.eval_foldFun {Γ : List IRTy} {A B : IRTy} (z : IRExpr Γ (.arr A B))
     (s : IRExpr (A :: .arr A B :: .nat :: Γ) B) (n : IRExpr Γ .nat) (ρ : EnvIR Γ) :
     (foldFun z s n).eval ρ =
@@ -696,6 +968,11 @@ theorem IRExpr.eval_foldFun {Γ : List IRTy} {A B : IRTy} (z : IRExpr Γ (.arr A
     · rename_i h; exact eval_descend? h ρ
     · split
       · rename_i h; exact eval_descendSucc? h ρ
+      · exact natFoldFunHost_eq _ _ _
+  · split
+    · rename_i h; subst h; exact eval_divModFold _ _ ρ
+    · split
+      · rename_i h; exact eval_descend? h ρ
       · exact natFoldFunHost_eq _ _ _
   · split
     · rename_i h; exact eval_descend? h ρ
@@ -717,6 +994,8 @@ theorem IRExpr.eval_foldOpt {Γ : List IRTy} {A : IRTy} (z : IRExpr Γ A)
 private theorem natOpFun?_some {Γ : List IRTy} {f : IRExpr Γ (.arr .nat (.arr .nat .nat))} {o : NatOp}
     (h : f.natOpFun? = some o) : f = .natOpFun o := by
   unfold IRExpr.natOpFun? at h
+  split at h
+  · cases h; assumption
   split at h
   · cases h; assumption
   split at h
@@ -796,6 +1075,15 @@ theorem IRExpr.eval_optNat {Γ : List IRTy} {A : IRTy} :
   | .listFold z c xs, ρ => by
       simp only [optNat, eval, eval_optNat z ρ, eval_optNat xs ρ]
       congr 1; funext hd tl ih; exact eval_optNat c (ih, tl, hd, ρ)
+  | .listFoldFun z c xs, ρ => by
+      simp only [optNat, eval, eval_optNat z ρ, eval_optNat xs ρ]
+      congr 1; funext hd tl ih b; exact eval_optNat c (b, ih, tl, hd, ρ)
+  | .natFoldStop z s n, ρ => by
+      simp only [optNat, eval, eval_optNat z ρ, eval_optNat n ρ]
+      congr 1; funext k; exact eval_optNat s (k, ρ)
+  | .listFoldStop z c xs, ρ => by
+      simp only [optNat, eval, eval_optNat z ρ, eval_optNat xs ρ]
+      congr 1; funext hd tl; exact eval_optNat c (tl, hd, ρ)
   | .lam body, ρ => by
       simp only [optNat, eval]; funext x; exact eval_optNat body (x, ρ)
   | .app f u, ρ => by

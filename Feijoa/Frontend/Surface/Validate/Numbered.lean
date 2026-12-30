@@ -1,4 +1,4 @@
-import Feijoa.Frontend.Surface.Validate.Defs
+import Feijoa.Frontend.Surface.Validate.Levels
 import Feijoa.Frontend.Surface.ElabIR.Ops
 
 /-!
@@ -101,8 +101,10 @@ def spine : ETm → List ETm → ETm × List ETm
 
 /-- The two levels are equal for every value of their parameters (`lvlOk_elabLvl`). -/
 def lvlOk (l : SLvl) (l' : ELvl) : Bool := sLvlEqv l l'.toText
+/-- The levels that an author writes after a name, if any, are those of core, and core has `arity` of them. -/
 def lvlsOk (arity : Nat) (ls? : Option (List SLvl)) (ls' : List ELvl) : Bool :=
-  lvlsMatch false arity ls? (ls'.map (·.toText))
+  let ls' := ls'.map (·.toText)
+  sLvlListLenEq ls' arity && match ls? with | some ls => sLvlListEqv ls ls' | none => true
 
 def visible (G : Globals) (g : Name) : LookupOutcome SurfaceMetaEntry :=
   resolveVisibleUnqual (·.mod) (·.name) G.env G.mod G.specs g
@@ -335,6 +337,27 @@ def same (c : Ctx) : SurfaceExpr → ETm → Option (List Goal)
 /-- Whether the declaration's module is `m` or imports it. -/
 def sees (G : Globals) (m : ModName) : Bool := modNameEq m G.mod || memMod m (G.specs.map (·.mod))
 
+/-- Check that a projection declaration's leading `k + 1` binder modes are `k` `.implicit`
+    structure parameters followed by one `.explicit` receiver (`self`), ignoring any trailing
+    function-type parameters of the projected field itself. -/
+def hasProjPrefixModes : Nat → List BinderMode → Bool
+  | 0, .explicit :: _ => true
+  | k + 1, .implicit :: rest => hasProjPrefixModes k rest
+  | _, _ => false
+
+/-- Expected total argument count (`paramCount + 1`: implicit structure params + explicit `self`)
+    for a declared structure projection `(pMod, pName)`, checking its leading binder modes. -/
+def projStepArity? (env : SurfaceMetaEnv) (pMod : ModName) (pName : Name) : Option Nat :=
+  match findStructOfProj env pMod pName with
+  | none => none
+  | some (sMod, sName) =>
+      match lookupStructMeta env sMod sName with
+      | none => none
+      | some sm =>
+          if hasProjPrefixModes sm.paramCount (lookupQualMetaModes env pMod pName) then
+            some (sm.paramCount + 1)
+          else none
+
 /-- The projection of a structure from a module in sight, applied to its parameters and a structure: its
     name, and the structure. -/
 def projStep (G : Globals) (t : ETm) : Option (ModName × Name × ETm) :=
@@ -343,6 +366,10 @@ def projStep (G : Globals) (t : ETm) : Option (ModName × Name × ETm) :=
       let m := m?.getD G.mod
       if sees G m && projStepArity? G.env m p == some ts.length then ts.getLast?.map (m, p, ·) else none
   | _ => none
+
+/-- Fuel for `instOk`: the longest chain of projections and instances that an instance argument may hold.
+    The elaborator's search stops at `instSearchDepth`, below it. -/
+def instFillFuel : Nat := 64
 
 /-- `t` may fill an instance argument that the author left out: a variable that the author bound, a
     projection of such a term, or an instance declared in a module in sight and applied to such terms. The kernel checks its type. -/
@@ -417,6 +444,17 @@ def projs (G : Globals) (c : Ctx) (e : SurfaceExpr) (f : Name) :
           (if here then [[(c, e, s)]] else []) ++ projs G c e f fuel path s
 
 /-! ## The comparison -/
+
+/-- The value of a `let`, with the type that the author gave it. -/
+def letRhsExpr (ty? : Option SurfaceExpr) (eVal : SurfaceExpr) : SurfaceExpr :=
+  match ty? with
+  | some T => .binOp .ann eVal T
+  | none => eVal
+
+/-- The number of leading implicit binders in a list of binder modes. -/
+def leadingImplicits : List BinderMode → Nat
+  | .implicit :: ms => leadingImplicits ms + 1
+  | _ => 0
 
 /-- What can be compared in more ways than one, or is not visible in the form of the text. -/
 def ways (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : List (List Goal) :=
@@ -1059,5 +1097,77 @@ theorem self_only_hypothesis {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm}
       · exact .el r
       · exact .lift r
       · exact .ann r
+
+/-! ## What fills an instance argument that the author left out -/
+
+mutual
+  /-- What `instOk` lets through (ADR-19): a hypothesis, which is a variable that the author bound; a
+      structure projection of such a term; or a declared instance applied to such terms. -/
+  inductive InstFill (G : Globals) (c : Ctx) : ETm → Prop where
+    | hyp {x l n} : .var x l ∈ c.scope → n < c.vars → l = c.vars - 1 - n → InstFill G c (.lvar n)
+    | proj {t m p s} : projStep G t = some (m, p, s) → InstFill G c s → InstFill G c t
+    | inst {t m? g ls ts d} : spine t [] = (.leaf (.gvar m? g ls), ts) → sees G (m?.getD G.mod) = true →
+        findEntryModName (·.mod) (·.name) (m?.getD G.mod) g G.env = some d → d.isInstance = true →
+        InstArgs G c d.modes ts → InstFill G c t
+  /-- One argument for each binder. The kernel's typing settles the implicit ones. -/
+  inductive InstArgs (G : Globals) (c : Ctx) : List BinderMode → List ETm → Prop where
+    | nil : InstArgs G c [] []
+    | implicit {ms a ts} : InstArgs G c ms ts → InstArgs G c (.implicit :: ms) (a :: ts)
+    | inst {ms a ts} : InstFill G c a → InstArgs G c ms ts → InstArgs G c (.inst :: ms) (a :: ts)
+end
+
+theorem instOk_sound {G : Globals} {c : Ctx} : ∀ {fuel t}, instOk G c fuel t = true → InstFill G c t
+  | 0, _, h => by cases h
+  | fuel + 1, t, h => by
+      have ih : ∀ t, instOk G c fuel t = true → InstFill G c t := fun _ => instOk_sound
+      have args : ∀ (ms : List BinderMode) (ts : List ETm), ms.length = ts.length →
+          ((ms.zip ts).all fun
+            | (.implicit, _) => true | (.inst, a) => instOk G c fuel a | (.explicit, _) => false) = true →
+          InstArgs G c ms ts := by
+        intro ms
+        induction ms with
+        | nil => intro ts hl _; cases ts with
+          | nil => exact .nil
+          | cons => cases hl
+        | cons m ms rec => intro ts hl ha; cases ts with
+          | nil => cases hl
+          | cons a ts =>
+              simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at ha
+              have r := rec ts (Nat.succ.inj hl) ha.2
+              cases m with
+              | implicit => exact .implicit r
+              | inst => exact .inst (ih a ha.1) r
+              | explicit => cases ha.1
+      unfold instOk at h
+      split at h
+      · cases h
+      · rename_i n
+        simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at h
+        obtain ⟨hn, e, he, hl⟩ := h
+        split at hl
+        · exact .hyp he hn (Nat.eq_of_beq_eq_true hl)
+        · cases hl
+      · rename_i he _
+        cases he; rename_i t _ _ _
+        cases hp : projStep G t with
+        | some p => rw [hp] at h; exact .proj hp (ih _ h)
+        | none =>
+            rw [hp] at h
+            cases hs : spine t [] with
+            | mk f ts =>
+                rw [hs] at h
+                cases f with
+                | leaf l =>
+                    cases l with
+                    | gvar m? g ls =>
+                        dsimp only at h
+                        cases hf : findEntryModName (·.mod) (·.name) (m?.getD G.mod) g G.env with
+                        | none => rw [hf] at h; cases h
+                        | some d =>
+                            rw [hf] at h
+                            simp only [Bool.and_eq_true] at h
+                            exact .inst hs h.1.1.1 hf h.1.1.2 (args _ _ (Nat.eq_of_beq_eq_true h.1.2) h.2)
+                    | _ => cases h
+                | _ => cases h
 
 end Feijoa.Frontend.Surface.Numbered

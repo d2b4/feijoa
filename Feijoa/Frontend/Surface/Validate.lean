@@ -1,3 +1,3 @@
-import Feijoa.Frontend.Surface.Validate.Defs
-import Feijoa.Frontend.Surface.Validate.Sound
+import Feijoa.Frontend.Surface.Validate.Levels
+import Feijoa.Frontend.Surface.Validate.Numbered
 import Feijoa.Frontend.Surface.Validate.Decls

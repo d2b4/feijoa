@@ -11,7 +11,7 @@
 
 `feijoa extract` without `--verify` writes one standalone `.lean` file, and `lean -c` then `leanc` compile it (`tests/extraction.sh:94`). The file has three parts (`Feijoa/Extract/EmitLean.lean`, `emitLeanModuleWith`):
 
-1. `Feijoa/Extract/Runtime.lean` embedded verbatim (344 lines). `CoreIR.lean` and `Codec.lean` prove the fold and JSON codec theorems about these exact definitions (extraction.md, Stage 3).
+1. `Feijoa/Extract/Runtime.lean` embedded verbatim. `CoreIR.lean` and `Codec.lean` prove the fold and JSON codec theorems about these exact definitions (extraction.md, Stage 3).
 2. `def exported`, printed from the extracted `prog.ir` by `emitIRExpr` (`EmitLean.lean:119`).
 3. `def exportSig`, printed per program, and `def main`, fixed text (`EmitLean.lean:250–274`). `main` reads the arguments or standard input, decodes them, calls `evalArgs`, encodes the result and sets the exit code.
 

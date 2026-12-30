@@ -22,6 +22,7 @@ import Numbers.RationalsOrder
 import Numbers.Cuts
 import Numbers.RationalsOrderedField
 import Numbers.RationalsMinMax
+import Combinatorics.NatPow
 
 -- 1. Locators
 
@@ -30,12 +31,15 @@ def Locator (x : Cut) : U 0 :=
 
 -- 2. The decimal grid: `grid n m` is m / 10^n
 
--- 10^n - 1
-def nines (n : Nat) : Nat :=
-  match n with
-  | zero => zero
-  | succ n0 => add 9 (mul 10 (nines n0))
-  end
+-- 10^n - 1. The locator is asked about ten times for each digit, each time with a new `nines n`, so a
+-- recursion on n here would make a program for n digits multiply n * n times.
+def nines (n : Nat) : Nat := pred (nat_pow 10 n)
+
+theorem nines_succ (n : Nat) : nines (succ n) = add 9 (mul 10 (nines n)) :=
+  (match nat_pow 10 n return (p. lt zero p -> pred (mul 10 p) = add 9 (mul 10 (pred p))) with
+   | zero => fun h => emptyRec _ h
+   | succ k => fun _ => ap pred (nat_mul_succ_r 10 k)
+   end) (nat_pow_pos 10 n tt)
 
 def grid (n m : Nat) : Q := frac (int_of_nat m) (posS (nines n)) tt
 
@@ -58,8 +62,8 @@ theorem grid_scale (n m : Nat) : grid n m = grid (succ n) (mul 10 m) :=
       mult_int x (plus_int t (mult_int t d)) = mult_int (mult_int t x) (plus_int one_int d) :=
     fun x d t => by { ring iscommutativering_int } in
   let d1 : posS (nines (succ n)) = plus_int ten (mult_int ten (int_of_nat (nines n))) :=
-    trans (int_nat_add 10 (mul 10 (nines n)))
-      (ap (fun (w : Int) => plus_int ten w) (int_nat_mul 10 (nines n))) in
+    trans (ap posS (nines_succ n)) (trans (int_nat_add 10 (mul 10 (nines n)))
+      (ap (fun (w : Int) => plus_int ten w) (int_nat_mul 10 (nines n)))) in
   @qglue.{0, 0} Frac frac_eq
     (Frac_mk (int_of_nat m) (posS (nines n)) tt)
     (Frac_mk (int_of_nat (mul 10 m)) (posS (nines (succ n))) tt)

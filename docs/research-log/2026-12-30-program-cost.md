@@ -29,7 +29,7 @@ Steps, and native instructions counted by callgrind (`leanc -O3`, with about 2.9
 - **A wrong count is refused.** Our first equation for the queue was off by one step, and one for the merge added up the same total in another order. Feijoa refused both with `PATH_BOUNDARY_MISMATCH`. The second shows that `parts` has to follow the shape of the generated function and not only its value.
 - **Running a generated function is slow.** `extract --run` on it took 5 to 16 s for small inputs. For the scheduler with two jobs the reviewer measured 4.7 s for 4 turns, 12.4 s for 10 and more than 120 s for 12. Writing `bnd` with a `let` changed nothing there or in our repetition with 4 and 10 turns, so the cause is #593. Writing the second part of `bnd` as a separate function, `sel (fst m) (k (snd m))` with `def sel {Y : U 0} (a : Nat) (r : Nat * Y) : Nat * Y := (add a (fst r), snd r)`, did not help either: 10 turns did not finish in 60 s. Why is not traced. The count in Lean has no such trouble.
 - **What this does not show:** that the generated function always agrees with the count, or that the count's result is always the program's. No larger program was tried, no other author has tried it, and no change to the extractor has been made while proofs like these existed.
-- **Replay** in about a minute with a warm build, and valgrind installed for the last column:
+- **Replay** on commit `540fbf4`, the last one whose `CoreIR` these files know, in about a minute with a warm build, and valgrind installed for the last column:
 
   ```sh
   bash scripts/bazel.sh build //:feijoa

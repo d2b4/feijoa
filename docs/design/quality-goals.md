@@ -1,6 +1,6 @@
 # Quality Goals and How Each Is Kept
 
-Feijoa's correctness goals are proved or gated almost everywhere. Its speed goals are not: checking speed is guarded only where a past incident added a test, and nothing guards the speed of extracted programs. This document lists the qualities the project tries to guarantee, what enforces each one, and where the enforcement stops. The [abstract specification](specification.md) says what must hold. This document says how well it is kept, and adds the goals about speed and engineering that the specification leaves out.
+Feijoa's correctness goals are proved or gated almost everywhere. Its speed goals are not: checking speed is guarded only where a past incident added a test, and the speed of extracted programs only where a defect was found. This document lists the qualities the project tries to guarantee, what enforces each one, and where the enforcement stops. The [abstract specification](specification.md) says what must hold. This document says how well it is kept, and adds the goals about speed and engineering that the specification leaves out.
 
 The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, commands and limits are in the [audit entry](../research-log/2026-12-25-quality-audit.md). Theorem statements, live counts and test lists stay in the documents linked from each section.
 
@@ -26,7 +26,7 @@ The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, c
 | [Accepting correct input](#accepting-correct-input) | Proved for annotated core, gated for the surface language | Partly | Library work keeps finding valid surface code that is rejected |
 | [Bounded checking](#bounded-checking) | Proved to terminate, time limit gated | Mostly | No limit on work that is the same on every machine |
 | [Checker efficiency](#checker-efficiency) | Gated on past incidents | Partly | Elaboration, `ring`, wide structures and whole-library time |
-| [Speed of extracted programs](#speed-of-extracted-programs) | Measured, memory gated for four programs | No | A yardstick for our own work. What to promise users is open ([proposal 3](#proposals)), and there is no gate on time |
+| [Speed of extracted programs](#speed-of-extracted-programs) | Measured, gated for programs on large numbers | Partly | A yardstick for our own work. What to promise users is open ([proposal 3](#proposals)), and there are gates only where a defect was found |
 | [Fast answers for agents](#fast-answers-for-agents) | Reuse gated, time measured | Partly | No gate on time, and large library files take far longer than the quoted figure |
 | [Useful errors](#useful-errors) | Gated on chosen cases | Mostly | Some codes are untested, and some kernel errors do not locate the term |
 | [Stable interfaces](#stable-interfaces) | Gated | Yes | |
@@ -124,11 +124,13 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md) and not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the owner's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gate is on the memory of four programs, below.
+Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md) and not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the owner's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates are on nine programs over large numbers, on reading and printing one, on a merge, and on the memory of a search and a count, below.
 
-Two facts matter to a user:
+Four facts matter to a user:
 
-- **Library `Nat` arithmetic is binary where the extractor recognizes it** (#568). Addition, multiplication, subtraction, minimum and comparison take time that depends on the number of digits, not on the value. Other recursions, such as division and powers, take time in proportion to the value ([which ones](extraction.md#folds-over-nat-568)). `tests/extraction.sh` runs four programs over the library's `Nat`, one of them a division, on large numbers in 4 GB of address space.
+- **Library `Nat` arithmetic is binary where the extractor recognizes it** (#568). Addition, multiplication, subtraction, minimum, comparison, division with remainder, greatest common divisor and powers take time that depends on the number of digits, not on the value (#568, #586). Some other recursions take time in proportion to the value ([which ones](extraction.md#folds-over-nat-568)). `tests/extraction.sh` runs nine programs over the library's `Nat` on large numbers, each in 4 GB of address space and within 60 s. By counting, most of them would never end.
+- **A recursion stops where its step needs no more** (#592, #599), as it does in an ordinary program ([how](extraction.md#folds-that-stop-early-592-599)). `tests/extraction.sh` gives a merge of two lists of 100,000 items 20 s, and it takes 0.15 s. Before, two lists of 100 would never have ended. It also gives a search and a count over 20 million numbers 150 MB each.
+- **Long numbers are read and printed fast** (#586): a number of 477,122 digits in well under a second. The same test gives this 20 s.
 - **`leanc` does not optimize unless told to.** Adding `-O3` made the longer programs 6 to 16 times faster. The [recipe](../testing.md#3-standalone-compilation--native-verification-recipe) now says so.
 
 ## Engineering
@@ -157,7 +159,7 @@ None of these is decided. They are ordered by how much of the gap each closes fo
 
 1. **Record the library's allocation count and fail when it rises by more than a set percentage.** The count repeats exactly for one build, whatever the machine's load, and a margin would absorb a compiler change. The library already exercises the surface language, `ring` and `linarith`. This one check would cover most of the unguarded cost.
 2. **Add ladders for `ring` and for structure width.** Both can be written with the existing generator. Decide first whether the present growth is acceptable, because a ladder would lock it in.
-3. **Say what speed extracted programs should have.** "No promise" is a valid answer and would settle the row. [ADR-33](../decisions/adr-33-program-cost.md) lets each library program state its own cost, and makes no promise for programs in general. If there is a promise, begin with the recursions over `Nat` that are still unary and the compiler flag.
+3. **Say what speed extracted programs should have.** "No promise" is a valid answer and would settle the row. [ADR-33](../decisions/adr-33-program-cost.md) lets each library program state its own cost, and makes no promise for programs in general. If there is a promise, begin with the compiler flag.
 4. **Set a time goal for an agent's edit on a library file.** Without one, 100 ms is neither good nor bad.
 5. **Require the `verify` check on GitHub,** if the runner's own rule is not considered enough.
 
