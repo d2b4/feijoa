@@ -21,14 +21,14 @@ A control that needs no build, and takes a few seconds:
 
 `print` writes a copy of Feijoa/Audit.lean in which each `example` is a theorem `Pin.pN`, and has
 LEAN (a `lean` of the repository's toolchain) check it against `.bazel/bin`. It takes about half a
-minute and 2.7 GB of memory. `compare` prints the pins that changed, went or came. It puts the changed pins in two groups:
+minute and 2.5 GB of memory. `compare` prints the pins that changed, went or came. It puts the changed pins in two groups:
 those that reach a relation (a definition or inductive type whose result is a `Prop`) that means
 something else, and those that reach only functions and types that changed. It exits with 1 if any
 pin changed, went or came. docs/testing.md, section 7, says how to read the result.
 
 This is an experiment, not a gate. It reads Lean only: section 7's other command covers `lib/`.
 """
-import collections, os, re, subprocess, sys, tempfile
+import collections, os, re, shutil, subprocess, sys, tempfile
 
 LEAN_CODE = r'''
 open Lean Meta
@@ -50,11 +50,20 @@ def nameless (n : Name) : Bool := isPin n || n.isInternalDetail
 
 def nameHash (n : Name) : UInt64 := if nameless n then 7 else hash n
 
-/-- The expression with each nameless constant replaced by its fingerprint, except those in `keep`. -/
-def anonymize (fp : NameMap UInt64) (e : Expr) (keep : List Name := []) : Expr :=
+/-- A name with a number that Lean counts up as it goes: a pin's, a matcher's such as `f.match_1`,
+a `casesOn` for some of a type's constructors, a proof or a `simp` lemma that Lean lifted out, or a
+name with macro scopes. The same source can get another such name in another build. A helper that
+Lean derives under a fixed name, such as `T._sizeOf_inst`, is not one. -/
+def numbered (n : Name) : Bool := isPin n || n.hasMacroScopes || match n with
+  | .str _ s => ["match_", "proof_", "_proof_", "_sparseCasesOn_", "_simp_"].any fun p => s.startsWith p
+  | _ => false
+
+/-- The expression with each constant that `p` holds for replaced by its fingerprint, except those in
+`keep`. -/
+def anonymize (fp : NameMap UInt64) (e : Expr) (keep : List Name := []) (p : Name → Bool := nameless) : Expr :=
   e.replace fun
     | .const n ls =>
-      if nameless n && !keep.contains n then some (.const (Name.mkNum `PinnedStatements.nameless (fp.find? n |>.getD 0).toNat) ls)
+      if p n && !keep.contains n then some (.const (Name.mkNum `PinnedStatements.nameless (fp.find? n |>.getD 0).toNat) ls)
       else none
     | _ => none
 
@@ -77,14 +86,15 @@ def exprsOf (env : Environment) (ci : ConstantInfo) : List Expr :=
       | _ => []
   | _ => [ci.type]
 
-/-- The fingerprint of a constant's own text. The constants in it are taken by name, and a nameless one
-by its own text in turn. So a change under the type that a `match` is over does not change the text of
-the definition with that `match`. -/
+/-- The fingerprint of a constant's own text. The constants in it are taken by name, and a numbered
+one by its own text in turn. So a change under the type that a `match` is over does not change the
+text of the definition with that `match`, and a change in a type does not change the text of the
+helpers that Lean derives for a type that holds it. -/
 partial def ownText (env : Environment) (n : Name) : M UInt64 := do
   if let some h := (← get).find? n then return h
   let some ci := env.find? n | return hash n
   if ci.isUnsafe || ci.isPartial then return hash n
-  let mut h : UInt64 := nameHash n
+  let mut h : UInt64 := if numbered n then 7 else hash n
   -- An inductive block is one text, and its members count by name inside it, as in `deep`.
   let mut block : List Name := []
   match ci with
@@ -100,8 +110,8 @@ partial def ownText (env : Environment) (n : Name) : M UInt64 := do
         return h
     for e in exprsOf env ci do
       for c in e.getUsedConstants do
-        if nameless c && !block.contains c then discard <| ownText env c
-      h := mixHash h (anonymize (← get) e block).hash
+        if numbered c && !block.contains c then discard <| ownText env c
+      h := mixHash h (anonymize (← get) e block numbered).hash
   modify (·.insert n h)
   return h
 
@@ -203,7 +213,10 @@ def fingerprints(lean, src, lean_path):
         open(path, "w").write(text + "\n" + LEAN_CODE)
         rows_path = os.path.join(tmp, "rows.txt")
         env = dict(os.environ, LEAN_PATH=lean_path, PINNED_STATEMENTS_OUT=rows_path)
-        run = subprocess.run([lean, path], capture_output=True, text=True, env=env)
+        # In `tmp`, so that Lean calls the module `PinnedStatements` wherever the script is run from.
+        # The module's name is part of each private name in it.
+        run = subprocess.run([shutil.which(lean) or os.path.abspath(lean), path], capture_output=True, text=True,
+                             env=env, cwd=tmp)
         rows = open(rows_path).read().splitlines() if os.path.exists(rows_path) else []
     pins = [l for l in rows if l.startswith("PIN ")]
     if run.returncode != 0 or len(pins) != len(lines):
@@ -234,6 +247,8 @@ def Free : Option Slot → Prop
   | some _ => False
 inductive Colour
   | red | green
+structure Box where
+  colour : Colour
 def Warm : Colour → Prop
   | .red => True
   | _ => False
@@ -260,7 +275,8 @@ def selftest(lean):
     wider: a number changes under the type that a relation matches on. The pin on that relation
     changes, and the only text that changed is the number's.
     more: a type gains a constructor. The pin on a relation that matches on the type changes, and
-    the relation counts as changed text, because Lean compiles its `match` anew.
+    the relation counts as changed text, because Lean compiles its `match` anew. A structure that
+    holds the type does not.
     Last, two pins apply one theorem to one statement and one of them changes: one pin changes."""
     variants = {
         "base": CONTROL,
@@ -322,7 +338,7 @@ def load(path):
 # Names that Lean makes for a definition. A change in one is reported under the definition.
 HELPER = re.compile(r"\.(match_\d+(_\d+)*|_?proof_\d+|eq_\d+|eq_def|eq_unfold|_sunfold|_unsafe_rec|_sizeOf_\d+|"
                     r"_sizeOf_inst|sizeOf_spec|injEq|inj|noConfusion|noConfusionType|casesOn|recOn|brecOn|"
-                    r"binductionOn|below|ibelow|ctorIdx|toCtorIdx|ctorElim|ctorElimType|elim|_[A-Za-z0-9_]+)"
+                    r"binductionOn|below|ibelow|below_\d+|brecOn_\d+|rec_\d+|match_on_same_ctor|ctorIdx|toCtorIdx|ctorElim|ctorElimType|elim|_[A-Za-z0-9_]+)"
                     r"(\.[A-Za-z0-9_]+)*$")
 
 
@@ -351,7 +367,7 @@ def match_pins(bpins, hpins):
 
 def definition_of(base, n):
     """The definition that a constructor, a recursor or a helper belongs to."""
-    short = HELPER.sub("", n)
+    short = HELPER.sub("", n.split("._@")[0])   # `._@` begins a name's macro scopes
     n = short if short in base else n
     return base[n].owner if n in base else n
 
@@ -439,8 +455,8 @@ def compare(base_path, head_path):
     rels = sorted({display(n) for n in own if base[n].sort == "prop" and base[n].kind in ("def", "ind")})
     unpinned = [n for n in rels if n not in reached]
     print("\nOwn text is the term that Lean made of a definition's source, with the constants in it taken by name."
-          "\nIt can change while the source stays the same: Lean compiles a `match` anew when the matched type "
-          "gains a constructor.")
+          "\nIt can change while the source stays the same: when a type gains a constructor, Lean compiles each "
+          "`match` over it anew.")
     print(f"\nRelations whose own text changed or went: {len(rels)}. No pin reaches {len(unpinned)} of them"
           + (":" if unpinned else "."))
     for n in unpinned:
