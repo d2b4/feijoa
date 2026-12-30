@@ -31,8 +31,8 @@ reals (`M12.7`, 2026-12-29) and homotopy groups (`M12.8`, 2026-12-30), the first
 that the owner let an agent work through, are complete as well
 ([report](docs/experiments/m12-7-constructive-reals.md),
 [report](docs/experiments/m12-8-loop-spaces-homotopy-groups.md)). The owner then let the agent go on
-for any number of stages (2026-12-29), and the third, finite types and finite sums (`M12.9`), is in
-progress.
+for any number of stages (2026-12-29), and the third, finite types and finite sums (`M12.9`), is
+complete ([report](docs/experiments/m12-9-finite-types-and-sums.md)).
 The working preferences that the owner set on 2026-11-26
 ([ADR-18 and ADR-19](docs/decisions.md)) are hypotheses under trial: a stage report that
 contradicts one reopens it.
@@ -156,7 +156,7 @@ The seven domains this phase listed before 2026-11-26 (foundations, order theory
 
 ## Immediate next step
 
-Phases 0–10 are complete on `main`. In Phase 12 the [stage-3 review](docs/experiments/stage-3-review.md) recommended holding the library's scope, and the owner lifted the hold for the Dedekind-reals pilot `M12.4` (#351, 2026-12-19; #405). The pilot is complete, and its [report](docs/experiments/m12-4-dedekind-reals.md) recommends porting the embedding and constructive-reals files next. The owner chose lists, finite sets and primes as the next stage (`M12.5`, 2026-12-26); its four steps, lists, finite sets, division and gcd, and primes, are ported. The owner approved analysis up to the intermediate value theorem as the stage after it (`M12.6`, 2026-12-27); its three steps, the real numbers, the inequalities, absolute value and distance over them, and the analysis, are ported ([report](docs/experiments/m12-6-analysis-intermediate-value.md)). On 2026-12-29 the owner approved a plan of three further stages; the first, the constructive reals (`M12.7`), is ported ([report](docs/experiments/m12-7-constructive-reals.md)), and so is the second, loop spaces and homotopy groups (`M12.8`, [report](docs/experiments/m12-8-loop-spaces-homotopy-groups.md)). The same day the owner lifted the limit of two stages. **Next:** the third stage, finite types and finite sums (`M12.9`), and then a stage of parts for certified programs.
+Phases 0–10 are complete on `main`. In Phase 12 the [stage-3 review](docs/experiments/stage-3-review.md) recommended holding the library's scope, and the owner lifted the hold for the Dedekind-reals pilot `M12.4` (#351, 2026-12-19; #405). The pilot is complete, and its [report](docs/experiments/m12-4-dedekind-reals.md) recommends porting the embedding and constructive-reals files next. The owner chose lists, finite sets and primes as the next stage (`M12.5`, 2026-12-26); its four steps, lists, finite sets, division and gcd, and primes, are ported. The owner approved analysis up to the intermediate value theorem as the stage after it (`M12.6`, 2026-12-27); its three steps, the real numbers, the inequalities, absolute value and distance over them, and the analysis, are ported ([report](docs/experiments/m12-6-analysis-intermediate-value.md)). On 2026-12-29 the owner approved a plan of three further stages; the first, the constructive reals (`M12.7`), is ported ([report](docs/experiments/m12-7-constructive-reals.md)), and so is the second, loop spaces and homotopy groups (`M12.8`, [report](docs/experiments/m12-8-loop-spaces-homotopy-groups.md)). The same day the owner lifted the limit of two stages. The third stage, finite types and finite sums (`M12.9`), is ported too ([report](docs/experiments/m12-9-finite-types-and-sums.md)). **Next:** a stage of parts for certified programs.
 
 **Owner direction (2026-12-04):** "You should be relying more and more on formal proofs of correctness, you should be spending more time trying to find ways to make things provable and less time dealing with bugs discovered by chance."
 
