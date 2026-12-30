@@ -1,0 +1,113 @@
+-- Ported from Quince: theories/Hierarchy/ConditionallyConstant.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Truncations.Constant, lines 1-138, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Weakly constant functions, the fixed points of a weakly constant endofunction, and conditionally
+-- constant functions, those that factor through the propositional truncation of their domain. A
+-- weakly constant function into a set is conditionally constant: it factors through its image, which
+-- is a proposition. The theorem on fixed points is due to Kraus, Escardó, Coquand and Altenkirch.
+
+module Hierarchy.ConditionallyConstant
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.Equivalences
+
+-- 1. Fixed points of weakly constant endofunctions
+
+-- Coq-HoTT's `WeaklyConstant` and `Collapsible`.
+def WeaklyConstant.{u, v} {X : U u} {Y : U v} (f : X -> Y) : U (max u v) := Pi (x y : X) -> f x = f y
+
+structure Collapsible.{u} (X : U u) : U u where
+  collapse : X -> X;
+  wconst_collapse : WeaklyConstant.{u, u} collapse
+end
+
+def fixed_at.{u} {X : U u} (f : X -> X) (x : X) : U u := f x = x
+
+def FixedBy.{u} {X : U u} (f : X -> X) : U u := Sigma (x : X) * fixed_at f x
+
+-- The two families are named because of d2b4/feijoa#588.
+def from_point.{u} {X : U u} (c x : X) : U u := c = x
+
+theorem ishprop_from_point.{u} {X : U u} (c : X) : isProp.{u} (Sigma (x : X) * from_point c x) :=
+  isPropOfIsContr ((c, <i> c), fun w => <i> ((snd w) @ i, (conn0 (snd w)) @ i))
+
+theorem ishprop_fix_wconst.{u} {X : U u} (f : X -> X) (wc : WeaklyConstant.{u, u} f) : isProp.{u} (FixedBy f) :=
+  fun a b =>
+    equivIsProp.{u, u}
+      (@equiv_functor_sigma_id.{u, u, u} X (from_point (f (fst a))) (fixed_at f)
+        (fun x => equiv_concat_l.{u} (wc x (fst a)) x))
+      (ishprop_from_point (f (fst a))) a b
+
+-- If `X` has a weakly constant endofunction `f`, then `FixedBy f` is equivalent to `Trunc X`.
+def equiv_fix_merely.{u} {X : U u} (f : X -> X) (wc : WeaklyConstant.{u, u} f) : Equiv.{u, u} (FixedBy f) (Trunc X) :=
+  propEquiv.{u, u} (ishprop_fix_wconst f wc) isPropTrunc (fun w => inTrunc (fst w))
+    (truncRecProp (ishprop_fix_wconst f wc) (fun (x : X) => ((f x, wc (f x) x) : FixedBy f)))
+
+-- A type is collapsible exactly when it has a map `Trunc X -> X`.
+def splitsupp_collapsible.{u} {X : U u} [C : Collapsible.{u} X] (t : Trunc X) : X :=
+  fst (equivInv (equiv_fix_merely C.collapse C.wconst_collapse) t)
+
+def collapsible_splitsupp.{u} {X : U u} (s : Trunc X -> X) : Collapsible.{u} X :=
+  Collapsible_mk (fun x => s (inTrunc x)) (fun x y => ap s (isPropTrunc (inTrunc x) (inTrunc y)))
+
+-- 2. Conditionally constant functions
+
+-- An extension of `f` along `inTrunc`.
+def ConditionallyConstant.{u, v} {X : U u} {Y : U v} (f : X -> Y) : U (max u v) :=
+  Sigma (g : Trunc X -> Y) * Pi (x : X) -> g (inTrunc x) = f x
+
+def cconst_const.{u, v} {X : U u} {Y : U v} (y : Y) : ConditionallyConstant.{u, v} (fun (x : X) => y) :=
+  (fun _ => y, fun x => <i> y)
+
+def equiv_cconst_from_merely.{u, v} (X : U u) (Y : U v) :
+    Equiv.{max u v, max u v} (Sigma (f : X -> Y) * ConditionallyConstant.{u, v} f) (Trunc X -> Y) :=
+  qinvToEquiv.{max u v, max u v} (fun (w : Sigma (f : X -> Y) * ConditionallyConstant.{u, v} f) => fst (snd w))
+    (fun (g : Trunc X -> Y) => (fun x => g (inTrunc x), (g, fun x => <i> g (inTrunc x))))
+    (fun g => <i> g)
+    (fun w => <i> (fun x => (snd (snd w) x) @ i, (fst (snd w), fun x => (conn0 (snd (snd w) x)) @ i)))
+
+-- A function that factors through a proposition is conditionally constant.
+def cconst_factors_hprop.{u, v, w} {X : U u} {Y : U v} (f : X -> Y) (P : U w) (hP : isProp.{w} P)
+    (g : X -> P) (h : P -> Y) (p : Pi (x : X) -> h (g x) = f x) : ConditionallyConstant.{u, v} f :=
+  (fun t => h (truncRecProp hP g t), p)
+
+-- So is one that factors through a type that is contractible as soon as `X` has a point.
+def cconst_factors_contr.{u, v, w} {X : U u} {Y : U v} (f : X -> Y) (P : U w) (Pc : X -> isContr.{w} P)
+    (g : X -> P) (h : P -> Y) (p : Pi (x : X) -> h (g x) = f x) : ConditionallyConstant.{u, v} f :=
+  (fun t => h (truncRecProp (truncRecProp isPropIsProp (fun (x : X) => isPropOfIsContr (Pc x)) t) g t), p)
+
+def cconst_wconst_collapsible.{u, v} {X : U u} {Y : U v} [C : Collapsible.{u} X] (f : X -> Y)
+    (wc : WeaklyConstant.{u, v} f) : ConditionallyConstant.{u, v} f :=
+  (fun t => f (splitsupp_collapsible t), fun x => wc (splitsupp_collapsible (inTrunc x)) x)
+
+-- The image, Coq-HoTT's `image (-1) f`.
+def image.{u, v} {X : U u} {Y : U v} (f : X -> Y) : U (max u v) := Sigma (y : Y) * Trunc (hfiber.{u, v} X Y f y)
+
+-- The image of a weakly constant function is a proposition if its codomain is a set once `X` has a point.
+theorem hprop_image_wconst_hset_if_merely_domain.{u, v} {X : U u} {Y : U v} (f : X -> Y)
+    (Ys : Trunc X -> isSet.{v} Y) (wc : WeaklyConstant.{u, v} f) : isProp.{max u v} (image.{u, v} f) :=
+  fun a b =>
+    @path_sigma_hprop.{v, max u v} Y (fun (y : Y) => Trunc (hfiber.{u, v} X Y f y)) (fun (y : Y) => isPropTrunc) a b
+      (let hY : isSet.{v} Y := Ys (Trunc_functor (fun (w : hfiber.{u, v} X Y f (fst a)) => fst w) (snd a)) in
+       truncRecProp (hY (fst a) (fst b))
+        (fun (w : hfiber.{u, v} X Y f (fst a)) =>
+          truncRecProp (hY (fst a) (fst b))
+            (fun (z : hfiber.{u, v} X Y f (fst b)) => trans (sym (snd w)) (trans (wc (fst w) (fst z)) (snd z))) (snd b))
+        (snd a))
+
+def cconst_wconst_hset_if_merely_domain.{u, v} {X : U u} {Y : U v} (f : X -> Y) (Ys : Trunc X -> isSet.{v} Y)
+    (wc : WeaklyConstant.{u, v} f) : ConditionallyConstant.{u, v} f :=
+  cconst_factors_hprop.{u, v, max u v} f (image.{u, v} f) (hprop_image_wconst_hset_if_merely_domain f Ys wc)
+    (fun x => (f x, inTrunc (x, <i> f x))) (fun w => fst w) (fun x => <i> f x)
+
+def cconst_wconst_hset.{u, v} {X : U u} {Y : U v} (f : X -> Y) (Ys : isSet.{v} Y) (wc : WeaklyConstant.{u, v} f) :
+    ConditionallyConstant.{u, v} f :=
+  cconst_wconst_hset_if_merely_domain f (fun _ => Ys) wc
+
+-- 3. Examples
+
+theorem fixedby_const_true : FixedBy (fun (b : Bool) => true) := (true, <i> true)
+
+theorem cconst_const_value (y : Bool) (u : Trunc Unit) : fst (@cconst_const.{0, 0} Unit Bool y) u = y := <i> y

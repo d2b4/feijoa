@@ -178,3 +178,4 @@ import Hierarchy.LatticeOrder
 import Hierarchy.BoundedLattice
 import Hierarchy.Complement
 import Hierarchy.DistributiveLattice
+import Hierarchy.ConditionallyConstant
