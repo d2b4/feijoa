@@ -1,6 +1,6 @@
 # Design Note: Shrinking What Native Extraction Trusts (#208)
 
-**Status:** Design note; sections 1 to 4 changed no code, and section 5 measures the code #216 added. **Recommendation:** run the proved `CoreIR` evaluator inside the `feijoa` binary first (route D), then move the `main` wrapper into the verified runtime and check the shipped file (route B). The owner adopted the first step on 2026-12-18; it is `feijoa extract --run` (#216), measured in section 5.
+**Status:** Design note; sections 1 to 4 changed no code, and section 5 measures the code #216 added. **Recommendation:** run the proved `CoreIR` evaluator inside the `feijoa` binary first (route D), then move the `main` wrapper into the verified runtime and check the shipped file (route B). The sponsor adopted the first step on 2026-12-18; it is `feijoa extract --run` (#216), measured in section 5.
 **Facts checked on:** `main` at `80a210b`. **Related:** [extraction.md](extraction.md) (Stage 3 and the trust boundary), #151.
 
 ---

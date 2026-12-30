@@ -1,0 +1,16 @@
+# ADR-37: Feijoa has a sponsor and no owner
+
+- **Status:** Working preference (2026-12-30). Dan asked for the change and chose two parts of it, the name "sponsor" and who decides the three choices below. The rest is an agent's design.
+- **Decision:** Nobody owns Feijoa. Dan is its sponsor, who gives guidance and provides resources, and is one stakeholder among others. [Who decides](../governance.md) is the living page. Three choices that were kept for the owner are now settled by a design document and the usual reviews: what Feijoa is for, a further axiom of Lean, and relaxing an invariant of the specification.
+- **What Dan asked for (a paraphrase):** Move away from the idea of an owner. Treat Feijoa as a decentralized project to which we contribute, where Dan gives guidance and provides resources for work in Dan's interest, and is not the only stakeholder. Asked who should decide the three choices, Dan chose a proposal and the reviews alone, over being told before the merge or having to agree.
+- **Rationale:** A decision that rests on recorded reasons can be checked and revised by anyone. One that rests on a person's say cannot, and it waits for that person. Agents had sent Dan questions that the documents already answered ([the account](../design/statement-changes.md#design-decisions)).
+- **How others do it:** The [Apache Software Foundation](../bibliography.md#apache-sponsorship) takes sponsorship and says that it buys no influence over a project, which is earned by contributing. [Rust](../bibliography.md#rust-governance) starts each major decision as a public request for comments, and has teams that decide. Feijoa takes the first idea for guidance and the second for proposals. It differs from both in one way that matters: its reviewers are agents that the sponsor runs, so the sponsor keeps the say over how merges are approved. We looked at no other project.
+- **Alternatives:**
+  - *Change the word and nothing else.* The rules would still send three kinds of decision to one person.
+  - *Keep Dan's agreement, or a chance to object first, for the three choices.* It is safer, because a wrong axiom or a relaxed invariant can reach every later theorem. Dan was offered both and declined them.
+  - *A steering group.* There are no other people to form one yet.
+- **Consequences:**
+  - No person outside the reviews checks a further axiom or a relaxed invariant. [Chaudhuri et al.](../bibliography.md#chaudhuri-et-al-2026) require a person's sign-off for a change to what is trusted, so Feijoa is less strict here than that precedent. In its place, the design document has to say more ([the guidelines](../statement-review-guidelines.md#design-decisions)), and the message about the merge names the change.
+  - A recorded decision of Dan's can be changed by a proposal that shows that its reasons no longer hold. Until now it changed only through Dan. This is an agent's reading of "guidance".
+  - The current rules say "sponsor". Dated records keep the word "owner", and [the page](../governance.md#older-records) says how to read it.
+- **Revisit if:** the project gains contributors whom the sponsor does not run, an axiom or a relaxed invariant gets through that turns out to be wrong, or Dan says that a decision taken this way should have been the sponsor's.

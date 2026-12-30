@@ -51,7 +51,7 @@ The rules cannot prove `Empty`, and closed terms of observable type have the exp
 
 ### Faithful statements
 
-What was checked should be what the author wrote. The owner made this an aim and not an absolute requirement, provided that the reader can see what was checked ([invariant 2](specification.md#invariants)). A verified validator proves that the generated core has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
+What was checked should be what the author wrote. The sponsor made this an aim and not an absolute requirement, provided that the reader can see what was checked ([invariant 2](specification.md#invariants)). A verified validator proves that the generated core has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
 
 **Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-core` prints the statement that was actually checked. The printer is only partly verified. The names that it shows for bound variables are proved to read back as the core that was checked (`prettyCoreModuleChecked_named`, [ADR-31](../decisions/adr-31-numbered-core-variables.md)). Since [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) nothing proves the last step, from that tree with names to text. The proposed repair is in [validator determinacy](validator-determinacy.md).
 
@@ -124,7 +124,7 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md) and not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the owner's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates are on nine programs over large numbers, on reading and printing one, on a merge, and on the memory of a search and a count, below.
+Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md) and not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the sponsor's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates are on nine programs over large numbers, on reading and printing one, on a merge, and on the memory of a search and a count, below.
 
 Four facts matter to a user:
 
@@ -155,7 +155,7 @@ Gate `[7/7]` checks links, anchors, log names and the headline count. It cannot 
 
 ## Proposals
 
-None of these is decided. They are ordered by how much of the gap each closes for its cost. An agent can take up 1, 2 or 4 without asking the owner: each adds a check or a goal, weakens no promise, and can be reverted. Proposals 3 and 5 are the owner's, because 3 says what Feijoa promises its users and 5 changes what a merge needs. No work waits for either.
+None of these is decided. They are ordered by how much of the gap each closes for its cost. An agent can take up 1, 2 or 4 without a design proposal: each adds a check or a goal, weakens no promise, and can be reverted. Proposal 3 needs one, because it says what Feijoa promises its users. Proposal 5 is [the sponsor's](../governance.md#what-the-sponsor-decides), because it changes what a merge needs. No work waits for either.
 
 1. **Record the library's allocation count and fail when it rises by more than a set percentage.** The count repeats exactly for one build, whatever the machine's load, and a margin would absorb a compiler change. The library already exercises the surface language, `ring` and `linarith`. This one check would cover most of the unguarded cost.
 2. **Add ladders for `ring` and for structure width.** Both can be written with the existing generator. Decide first whether the present growth is acceptable, because a ladder would lock it in.

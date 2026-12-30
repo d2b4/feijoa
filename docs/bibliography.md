@@ -952,6 +952,18 @@ Swarat Chaudhuri, Andrew Ferraiuolo, Anton Kovsharov, Tej Chajed, Sam Schlesinge
 
 Agents prove a Lean specification of Signal's library, and a separate agent that does not see their work decides each proposed change to the specification by three criteria: necessity, security preservation and minimality. Changes to what is trusted need a person's approval. It is the closest precedent for the same section. Read: every passage on amendments, and supplement S1.3. Stored copy: `sha256:25f3382956919dd5839ed163f739d531f72ff2a8f359b321c9e8a3afe0c1c5a7`.
 
+### Apache sponsorship
+
+Sally Khudairi. *The ASF @ 15: Sponsorship and Stewardship.* The Apache Software Foundation, 2014. [Blog post](https://news.apache.org/foundation/entry/the_asf_15_sponsorship_and)
+
+Says that sponsorship buys no influence over the Foundation or its projects, and that influence in a project is earned by contributing to it. [ADR-37](decisions/adr-37-no-owner.md) follows it on what a sponsor's guidance is worth. Read: the passage on sponsorship, through a page-reading tool. No copy is stored.
+
+### Rust governance
+
+The Rust project. *Governance.* [Web page](https://rust-lang.org/governance), read on 2026-12-30.
+
+Each major decision starts as a public request for comments, and teams have charge of the parts of the project. [ADR-37](decisions/adr-37-no-owner.md) compares Feijoa's design proposals with it. Read: the page, through a page-reading tool. No copy is stored.
+
 ### Parnas and Clements 1986
 
 David L. Parnas and Paul C. Clements. *A Rational Design Process: How and Why to Fake It.* IEEE Transactions on Software Engineering SE-12(2), pp. 251–257, 1986. [doi:10.1109/TSE.1986.6312940](https://doi.org/10.1109/TSE.1986.6312940) · [authors' version](https://userweb.cs.txstate.edu/~rp31/papers/Fake_it.pdf)

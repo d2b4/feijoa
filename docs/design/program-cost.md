@@ -13,7 +13,7 @@
 
 ## The problem
 
-People will write their own programs in Feijoa and build on its library. Today they can prove what a program computes and can say nothing about what it costs. The owner asked for a way to prove the efficiency of programs, as a facility that applies to users' programs and not only to our examples (2026-12-30).
+People will write their own programs in Feijoa and build on its library. Today they can prove what a program computes and can say nothing about what it costs. The sponsor asked for a way to prove the efficiency of programs, as a facility that applies to users' programs and not only to our examples (2026-12-30).
 
 A proof that counts the wrong thing is worse than none. We found one of our own. Danblick's [first drafts](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md) contain a merge of two sorted lists, written to repair one that takes exponential time. A correct proof says that it makes at most `2n - 1` comparisons for two lists of `n`. It takes quadratic time:
 

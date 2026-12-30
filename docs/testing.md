@@ -100,7 +100,7 @@ gh workflow run verify.yml --ref <branch>
 
 **Bazel tests on `main`.** [`bazel.yml`](../.github/workflows/bazel.yml) runs `bazel test //...` after each merge that changes more than documents, which also fills the shared cache. Its Monday run builds everything again. No merge waits for it.
 
-**Write access.** No workflow has write access to the repository: all three have `contents: read`. `verify.yml` and `bazel.yml` also have `id-token: write`, which they need to take their AWS roles. The owner's exception of 2026-12-16 was for the job that published Lake's build of `main`, and it ended with that job.
+**Write access.** No workflow has write access to the repository: all three have `contents: read`. `verify.yml` and `bazel.yml` also have `id-token: write`, which they need to take their AWS roles. The sponsor's exception of 2026-12-16 was for the job that published Lake's build of `main`, and it ended with that job.
 
 Measured on 2026-12-27 (2 cores, 7.6 GB, GitHub's job times), before `[#414]` in `tests/boundaries.sh` got 18 min shorter: 66 min from scratch ([run 52045318096](https://github.com/d2b4/feijoa/actions/runs/52045318096)), and 28 min with the shared cache and no Lean change ([run 52050018063](https://github.com/d2b4/feijoa/actions/runs/52050018063)), of which the build took 83 s. A change to a low-level module rebuilds much of the tree and falls in between.
 
@@ -124,7 +124,7 @@ Each merge can put every other open pull request in conflict. If each of those c
 - A script finds that the author wrote nothing in the merge. It is `approval_carries.py` in Danblick, and it has to answer `clean` or `kept`.
 - Nothing that landed on `main` since the approval could change the reviewer's decision. The author judges this and gives the reason in a comment on the pull request. A reviewer who disagrees says so there, and then the pull request needs a new review.
 
-Otherwise the new commit needs a new review. Danblick's [merge instructions](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/merge-instructions.md#carry-over) give the steps and the comment's text. The owner agreed to this exception on 2026-12-28. Where the rules below speak of the approved commit, they mean the latest one that both approvals cover.
+Otherwise the new commit needs a new review. Danblick's [merge instructions](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/merge-instructions.md#carry-over) give the steps and the comment's text. The sponsor agreed to this exception on 2026-12-28. Where the rules below speak of the approved commit, they mean the latest one that both approvals cover.
 
 **For [changed statements](../AGENTS.md#changed-statements),** a separate agent's answer carries over with the approval that rests on it. But the approvals do not carry over, and the author asks for new reviews, in each of these cases:
 
@@ -173,7 +173,7 @@ Three habits follow for new work:
 
 ## 6. Kernel-checked tests and `#guard`
 
-A test that proves a checker's result by `rfl` or `by decide` makes the kernel evaluate the checker, which cost about 324 s of every test build from scratch before #54 (measurements in the #54 pull request). Write a new evaluation test as `#guard`, which runs in Lean's interpreter and so trusts the compiler (owner decision on #54, 2026-12-16). The checkers' soundness theorems stay kernel-checked; only the worked examples moved.
+A test that proves a checker's result by `rfl` or `by decide` makes the kernel evaluate the checker, which cost about 324 s of every test build from scratch before #54 (measurements in the #54 pull request). Write a new evaluation test as `#guard`, which runs in Lean's interpreter and so trusts the compiler (sponsor's decision on #54, 2026-12-16). The checkers' soundness theorems stay kernel-checked; only the worked examples moved.
 
 Each checking pipeline keeps kernel-checked witnesses, marked `Kernel-checked witness (#54)` in the source; keep at least one accepted and one rejected case per pipeline when editing them:
 
