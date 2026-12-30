@@ -48,18 +48,50 @@ Times to run, compiled with `leanc -O3`, best of three for the short ones. `lean
 - **Other programs,** by `compare.py`, before (a0e30dd) and trial. Of 1,382 definitions, 1,131 were refused by both versions, 136 gave the same text, and 107 another text. 98 of the 107 gave equal values: 86 in the script's first run, and 12 by hand on inputs that the script has now too. `BinNat.parityAdd` and eight definitions of `examples/review_protocol` were not run. Newly accepted: `factorial_three_divides_six`, `nat_divides_factorial_mul_factorial_add`, `nat_divides_factorial_sum`, `divides_l_nat_gcd_r`, `nat_divides_l_gcd`, `nat_divides_l_gcd_l` and `NatClient.exfalso`. Newly refused: `Hierarchy.Fin.contr_fin1`, whose own type mentions `Fin 1`. Left out were 689 definitions.
 - **Not run on the trial:** the repository's tests and gates, which need the proofs. `Extract/Reduce/Sound.lean` and one check in `FeijoaTests/Negative.lean` do not build with it.
 - **Found:** [#623](https://github.com/d2b4/feijoa/issues/623). The checker computes a recursive result again at each use, so its time can double with each step. Deciding `repeated_in` by computation took 0.3, 1.1, 3.5 and 12 s at 11, 13, 15 and 17, and up to 11.2 GB.
-- **Refusals, tried after the trial.** `refusals.patch` is the limit of 1,000 failed attempts, without proofs, against `main` at `648af6a`. `refusals.py` writes programs in which a function that cannot be extracted stands inside 4 to 16 levels of calls, and times both extractors. `calls` is a chain of functions, `args` nests the call in arguments, and `pairs` takes parts of nested pairs:
+- **Nested programs, tried after the trial.** `refusals.patch` is the list of failures, without proofs, against `main` at `648af6a`. `refusals.py` writes programs with 6, 12 and 24 levels around one of three functions, and times both extractors. `bad` cannot be extracted. `fins` and `slots` can be for a known `n`. The table gives seconds, and each program was stopped after 20 s. The results of all runs were right.
 
-  | Program, levels | `main` | with the limit |
-  | --- | ---: | ---: |
-  | `calls`, 4, 8, 12, 16 | 0.02, 1.29 s, over 20 s, over 20 s | 0.01 s each |
-  | `args`, 4, 8, 12, 16 | 0.01, 0.03, 0.23, 3.54 s | 0.01 s each |
-  | `pairs`, 4, 8, 12, 16 | 0.01 s each | 0.01 s each |
-  | `refused14`, `refused16` | 0.96, 3.33 s | 0.01 s each |
-  | `nat_divides_l_lcm` of the library | 11.4 s | 0.6 s |
+  | Program | `main`, 6 | `main`, 12 | `main`, 24 | list, 6 | list, 12 | list, 24 |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | `bad`, `same`, refused | 0.11 | over 20 | over 20 | 0.03 | 0.02 | 0.02 |
+  | `bad`, `chain`, refused | 0.12 | over 20 | over 20 | 0.02 | 0.02 | 0.03 |
+  | `bad`, `both`, refused | 8.97 | over 20 | over 20 | 0.03 | 0.04 | 0.08 |
+  | `bad`, `pairs`, refused | 0.01 | 0.01 | 0.01 | 0.01 | 0.02 | 0.01 |
+  | `bad`, `args`, refused | 0.01 | 0.24 | over 20 | 0.01 | 0.01 | 0.01 |
+  | `bad`, `lets`, refused | 0.02 | 0.03 | 0.03 | 0.01 | 0.01 | 0.01 |
+  | `bad`, `twice`, refused | 0.13 | over 20 | over 20 | 0.01 | 0.01 | 0.01 |
+  | `fins`, `same`, refused | 0.09 | over 20 | over 20 | 0.01 | 0.01 | 0.02 |
+  | `fins`, `chain`, refused | 0.39 | over 20 | over 20 | 0.02 | 0.05 | 0.16 |
+  | `fins`, `both`, refused | over 20 | over 20 | over 20 | 0.03 | 0.07 | 0.89 |
+  | `fins`, `pairs`, refused | 0.01 | 0.01 | 0.01 | 0.02 | 0.02 | 0.02 |
+  | `fins`, `args`, refused | 0.01 | 0.19 | over 20 | 0.01 | 0.02 | 0.02 |
+  | `fins`, `lets`, refused | 0.08 | over 20 | over 20 | 0.01 | 0.01 | 0.03 |
+  | `fins`, `twice`, refused | 0.03 | 19.19 | over 20 | 0.02 | 0.01 | 0.02 |
+  | `slots`, `same`, refused | 0.10 | over 20 | over 20 | 0.01 | 0.02 | 0.01 |
+  | `slots`, `chain`, refused | 6.45 | over 20 | over 20 | 0.01 | 0.02 | 0.03 |
+  | `slots`, `both`, refused | over 20 | over 20 | over 20 | 0.04 | 0.05 | 0.08 |
+  | `slots`, `pairs`, refused | 0.02 | 0.02 | 0.02 | 0.01 | 0.02 | 0.02 |
+  | `slots`, `args`, refused | 0.04 | 0.32 | over 20 | 0.01 | 0.01 | 0.02 |
+  | `slots`, `lets`, refused | 1.90 | over 20 | over 20 | 0.01 | 0.03 | 0.05 |
+  | `slots`, `twice`, refused | 0.05 | 19.92 | over 20 | 0.01 | 0.02 | 0.03 |
+  | `fins`, `same`, at 3 | 0.27 | over 20 | over 20 | 0.01 | 0.01 | 0.01 |
+  | `fins`, `chain`, at 3 | 1.56 | over 20 | over 20 | 0.02 | 0.04 | 0.17 |
+  | `fins`, `both`, at 3 | over 20 | over 20 | over 20 | 0.04 | 0.11 | 0.93 |
+  | `fins`, `pairs`, at 3 | 0.01 | 0.01 | 0.01 | 0.01 | 0.02 | 0.03 |
+  | `fins`, `args`, at 3 | 0.01 | 0.35 | over 20 | 0.01 | 0.02 | 0.02 |
+  | `fins`, `lets`, at 3 | 0.17 | over 20 | over 20 | 0.01 | 0.02 | 0.04 |
+  | `fins`, `twice`, at 3 | 0.20 | over 20 | over 20 | 0.01 | 0.15 | over 20 |
+  | `slots`, `same`, at 3 | 0.23 | over 20 | over 20 | 0.02 | 0.01 | 0.02 |
+  | `slots`, `chain`, at 3 | 15.41 | over 20 | over 20 | 0.01 | 0.02 | 0.03 |
+  | `slots`, `both`, at 3 | over 20 | over 20 | over 20 | 0.02 | 0.03 | 0.10 |
+  | `slots`, `pairs`, at 3 | 0.01 | 0.02 | 0.02 | 0.01 | 0.01 | 0.02 |
+  | `slots`, `args`, at 3 | 0.03 | 0.68 | over 20 | 0.01 | 0.02 | 0.02 |
+  | `slots`, `lets`, at 3 | 3.90 | over 20 | over 20 | 0.02 | 0.03 | 0.06 |
+  | `slots`, `twice`, at 3 | 0.15 | over 20 | over 20 | 0.02 | 0.09 | over 20 |
 
-- **Programs with and without the limit,** by `compare.py` on 648af6a. Of 1,528 definitions, both versions refuse the same 1,272, with the same error codes, and give the same text for the other 256. Left out were 681 that are only reachable through files that take over 0.6 s to check.
-- **The most attempts that an accepted definition needed** inside one attempt that failed, before a later one succeeded, is 7, in `examples/surface/Quotient.fj`. We printed that number from a build with a trace, on the branch of the fix for #593, over 264 accepted definitions. The trace is not kept.
+- **A first version had a limit** in place of the list, and refused a program after 1,000 failed attempts. It refused six functions that pass a 3 on to a sum over `Fin n`, which `main` extracts ([#632](https://github.com/d2b4/feijoa/issues/632)). The program of that issue takes 18.17 s on `main` with 12 functions, and 0.03 s with the list, also with 16.
+- **Single programs,** `main` and list: `refused14` 0.88 and 0.01 s, `refused16` 3.48 and 0.01 s, and `nat_divides_l_lcm` of the library 11.5 and 0.4 s. All three are refused by both.
+- **The slow case that is left** is `twice`, extracted. At 16 and 20 levels it takes 0.9 and 9 s with the list. In all of seven samples of the call stack at 20 levels, `whnfTm` was running, the evaluator that the checker uses too. `feijoa check` of the same values, written as definitions with a theorem about the last, takes 0.02, 0.10 and 0.31 s at 12, 14 and 16 levels. An earlier version of the patch translated the value of a `let` before the body and took 4.2 s at 16.
+- **Programs with and without the list,** by `compare.py` on 648af6a: of 1,497 definitions, both versions refuse the same 1,246, with the same error codes, and give the same text for the other 251. Left out were 712 that are only reachable through files that take over 0.6 s to check. The number of definitions differs from run to run, because it depends on the load of the machine.
 - **What this does not show:** that the changed extractor is correct, or that no program becomes slower.
 - **Replay** in about two minutes with a warm build. `Types.lean` alone takes seconds:
 
@@ -75,4 +107,4 @@ Times to run, compiled with `leanc -O3`, best of three for the short ones. `lean
   python3 $E/compare.py /tmp/before /tmp/before.exe /tmp/trial.exe  # seven minutes
   ```
 
-  The limit on failed attempts is tried the same way: `git worktree add /tmp/main 648af6a` and `/tmp/limit`, `git -C /tmp/limit apply $E/refusals.patch`, a build of each, then `python3 $E/refusals.py` and `compare.py` with the two programs.
+  The list of failures is tried the same way: `git worktree add /tmp/main 648af6a` and `/tmp/list`, `git -C /tmp/list apply $E/refusals.patch`, a build of each, then `python3 $E/refusals.py` and `compare.py` with the two programs.

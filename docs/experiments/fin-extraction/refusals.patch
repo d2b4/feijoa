@@ -1,120 +1,627 @@
 diff --git a/Feijoa/CLI/Diagnostics.lean b/Feijoa/CLI/Diagnostics.lean
-index d4c8740..54a9942 100644
+index d4c8740..6517146 100644
 --- a/Feijoa/CLI/Diagnostics.lean
 +++ b/Feijoa/CLI/Diagnostics.lean
-@@ -846,6 +846,9 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
+@@ -846,6 +846,11 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
        { severity := .error, stage := .extract, code := "EXTRACT_IR_TYPE_MISMATCH",
          declaration := some entryLabel,
          message := s!"internal extraction error: CoreIR type mismatch in '{entryLabel}'" }
-+  | .after _ err =>
-+      let d := diagnosticOfExtractErr report entryLabel err
-+      { d with message := d.message ++ s!" (the extractor gave up after {maxTries} failed attempts, so this may not be the only cause)" }
++  | .tooMany =>
++      { severity := .error, stage := .extract, code := "EXTRACT_TOO_MANY_ATTEMPTS",
++        declaration := some entryLabel,
++        message := s!"internal extraction error: too many attempts in '{entryLabel}'" }
++  | .after _ err => diagnosticOfExtractErr report entryLabel err
  
  /-! ## 4. Rendering Diagnostics & Check Reports (Human & JSON) -/
  
 diff --git a/Feijoa/Extract/Residualize/BaseDefs.lean b/Feijoa/Extract/Residualize/BaseDefs.lean
-index 2ae6578..66fef09 100644
+index 2ae6578..2f0380c 100644
 --- a/Feijoa/Extract/Residualize/BaseDefs.lean
 +++ b/Feijoa/Extract/Residualize/BaseDefs.lean
-@@ -24,8 +24,63 @@ inductive ExtractErr where
+@@ -8,6 +8,69 @@ open Feijoa.Rules
+ 
+ /-! ## 1. Structured Extraction Errors & Type Erasure -/
+ 
++/-- Why a term cannot be translated as it stands, where evaluating a part of it can help. -/
++inductive Stuck where
++  | live (chain : List DeclId)
++  | cannotInfer
++  | irTypeMismatch
++  | expectedPi
++  deriving DecidableEq, Repr
++
++/-- A number for the outer nodes of the term, which stays the same under more binders. -/
++def _root_.Feijoa.Syntax.Tm.outlineTo {d n : Nat} : Nat → Tm d n → Nat
++  | 0, _ => 0
++  | k + 1, t =>
++      match t with
++      | .const c _ => mix 1 c 0
++      | .natLit m => mix 2 m 0
++      | .unOp _ a => mix 3 (a.outlineTo k) 0
++      | .binOp _ a b => mix 4 (a.outlineTo k) (b.outlineTo k)
++      | .lam _ b => mix 5 (b.outlineTo k) 0
++      | .ann a _ => mix 6 (a.outlineTo k) 0
++      | .natRec _ _ s a => mix 7 (s.outlineTo k) (a.outlineTo k)
++      | _ => 8
++where
++  mix (tag a b : Nat) : Nat := (tag + 31 * a + 1009 * b) % 1000000007
++
++def _root_.Feijoa.Syntax.Tm.outline {d n : Nat} (t : Tm d n) : Nat := t.outlineTo 6
++
++/-- The term under `k` more binders. -/
++def _root_.Feijoa.Syntax.Tm.under {m : Nat} : (k : Nat) → Tm 0 m → Tm 0 (m + k)
++  | 0, t => t
++  | k + 1, t => (t.under k).tshiftFast
++
++def _root_.Feijoa.Syntax.Ty.under {m : Nat} : (k : Nat) → Ty 0 m → Ty 0 (m + k)
++  | 0, A => A
++  | k + 1, A => (A.under k).tshiftFast
++
++/-- The context without its last `k` variables. -/
++def _root_.Feijoa.Syntax.Ctx.outer {m : Nat} : (k : Nat) → Ctx 0 (m + k) → Ctx 0 m
++  | 0, Γ => Γ
++  | k + 1, .snoc Γ _ => Γ.outer k
++
++/-- A term that could not be translated, with all that the result depends on. -/
++structure FailedTerm where
++  n : Nat
++  Γ : Ctx 0 n
++  t : Tm 0 n
++  expected : Option (Ty 0 n)
++  /-- Every `let` was replaced by its value (`Lets.inline`). -/
++  inline : Bool
++  why : Stuck
++  /-- `t.outline`, to pass over other terms quickly. -/
++  outline : Nat
++  deriving DecidableEq
++
++/-- What failed so far. A second attempt meets most of the same terms again, and looks them up here. Where attempts are
++    nested, repeating the work would double it at each level (#617, #632). -/
++structure Failed where
++  /-- Functions whose bodies cannot be translated. This does not depend on where the function is used. -/
++  consts : List (DeclId × List Lvl × Stuck) := []
++  terms : List FailedTerm := []
++  deriving DecidableEq
++
++instance : Append Failed := ⟨fun a b => { consts := a.consts ++ b.consts, terms := a.terms ++ b.terms }⟩
++
+ /-- Structured extraction failure reasons (zero `String` in verified core). -/
+ inductive ExtractErr where
+   | unknownEntry (c : DeclId)
+@@ -24,7 +87,151 @@ inductive ExtractErr where
    | expectedSum
    | expectedList
    | irTypeMismatch
-+  /-- `e`, after `tries` second attempts that failed too (`ExtractErr.retry`). -/
-+  | after (tries : Nat) (e : ExtractErr)
-   deriving DecidableEq, Repr
- 
-+/-- The error without the number of attempts. -/
+-  deriving DecidableEq, Repr
++  /-- Too many terms failed for `Lets.plain`. The entry point answers this with another way to search. -/
++  | tooMany
++  /-- `e`, with what else could not be translated before it. -/
++  | after (failed : Failed) (e : ExtractErr)
++  deriving DecidableEq
++
++/-- What to do with a `let` whose body cannot be translated for an unknown value. -/
++inductive Lets where
++  /-- Try with an unknown value, and then with the value. This is best for nearly every program, but where these
++      attempts are nested, their number can double at each level. After `maxFailed` failures the error is `.tooMany`,
++      and the translation starts again with `search`. -/
++  | plain
++  /-- First replace every `let` inside by its value, to find out whether values help at all. -/
++  | search
++  /-- The same, but this is known to help. -/
++  | helps
++  /-- Replace each `let` by its value at once. -/
++  | inline
++  deriving DecidableEq
++
++/-- What to do inside a body whose variables are unknown. -/
++def Lets.again : Lets → Lets
++  | .plain => .plain
++  | _ => .search
++
++/-- How many terms may fail before the translation starts again with `Lets.search`. -/
++def maxFailed : Nat := 1000
++
++/-- Where the extractor is, and what it has found out on the way. -/
++structure Trail where
++  /-- The functions that it went into, from the entry on. -/
++  chain : List DeclId
++  failed : Failed := {}
++  lets : Lets := .plain
++
++/-- The trail inside the body of the function `c`. -/
++def Trail.into (tr : Trail) (c : DeclId) : Trail := { tr with chain := tr.chain ++ [c], lets := tr.lets.again }
++
++/-- The error alone. -/
 +def ExtractErr.core : ExtractErr → ExtractErr
 +  | .after _ e => e.core
 +  | e => e
 +
-+/-- How many second attempts failed before this error. -/
-+def ExtractErr.tries : ExtractErr → Nat
-+  | .after n _ => n
-+  | _ => 0
++/-- What could not be translated before this error. -/
++def ExtractErr.failed : ExtractErr → Failed
++  | .after l _ => l
++  | _ => {}
++
++/-- Why the term is stuck, if evaluating a part of it can help. -/
++def ExtractErr.stuck? (e : ExtractErr) : Option Stuck :=
++  match e.core with
++  | .liveCubicalOp chain => some (.live chain)
++  | .cannotInfer => some .cannotInfer
++  | .irTypeMismatch => some .irTypeMismatch
++  | .expectedPi => some .expectedPi
++  | _ => none
++
++def Stuck.toErr : Stuck → ExtractErr
++  | .live chain => .liveCubicalOp chain
++  | .cannotInfer => .cannotInfer
++  | .irTypeMismatch => .irTypeMismatch
++  | .expectedPi => .expectedPi
 +
 +/-- Whether the extractor met something that has no run-time form. -/
 +def ExtractErr.isLive (e : ExtractErr) : Bool :=
-+  match e.core with
-+  | .liveCubicalOp _ => true
++  match e.stuck? with
++  | some (.live _) => true
 +  | _ => false
 +
-+/-- Whether evaluating the term further may avoid the error. -/
-+def ExtractErr.mayReduce (e : ExtractErr) : Bool :=
-+  match e.core with
-+  | .liveCubicalOp _ | .cannotInfer | .irTypeMismatch | .expectedPi => true
++/-- Whether the term may be translated for a known type, or with its value put in place of a variable. -/
++def ExtractErr.isLiveOrUntyped (e : ExtractErr) : Bool :=
++  match e.stuck? with
++  | some (.live _) | some .cannotInfer => true
 +  | _ => false
 +
-+/-- How many second attempts may fail inside one attempt before the extractor gives up. -/
-+def maxTries : Nat := 1000
++/-- Remember that the body of the function `c` cannot be translated. -/
++def ExtractErr.inBody (c : DeclId) (ls : List Lvl) (e : ExtractErr) : ExtractErr :=
++  match e.stuck? with
++  | some why => .after { e.failed with consts := (c, ls, why) :: e.failed.consts } e.core
++  | none => e
 +
-+/-- A second attempt `again`, after a first one failed with `e`. Where attempts are nested, each level would double
-+    their number, so a program that cannot be extracted would take exponential time to refuse (#617). So the errors
-+    count the attempts. -/
-+def ExtractErr.retry {α : Type} (e : ExtractErr) (again : Unit → Except ExtractErr α) : Except ExtractErr α :=
-+  if e.tries < maxTries then
-+    match again () with
-+    | .ok r => .ok r
-+    | .error e' => .error (.after (e.tries + e'.tries + 1) e'.core)
-+  else .error e
++/-- Remember that the term cannot be translated. -/
++def ExtractErr.inTerm (tr : Trail) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n))
++    (e : ExtractErr) : ExtractErr :=
++  match e.stuck? with
++  | some why => .after { e.failed with terms := ⟨n, Γ, t, expected, tr.lets = .inline, why, t.outline⟩ :: e.failed.terms } e.core
++  | none => e
 +
-+theorem ExtractErr.retry_ok {α : Type} {e : ExtractErr} {again : Unit → Except ExtractErr α} {r : α}
-+    (h : e.retry again = .ok r) : again () = .ok r := by
-+  unfold ExtractErr.retry at h
-+  split at h
-+  · split at h
-+    · rename_i h'; rw [h', ← h]
-+    · cases h
-+  · cases h
++/-- Whether this is the same failure, with `t` under any number of new binders. A term that fails with every `let`
++    replaced fails with a `let` too. -/
++def FailedTerm.isFor (f : FailedTerm) (inline : Bool) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) :
++    Bool :=
++  if h : f.n + (n - f.n) = n then
++    (f.inline || !inline) && decide ((h ▸ Γ).outer (n - f.n) = f.Γ) && decide (h ▸ f.t.under (n - f.n) = t) &&
++      decide (h ▸ f.expected.map (·.under (n - f.n)) = expected)
++  else false
 +
-+/-- The error to report: without the number of attempts, unless there were too many. -/
-+def ExtractErr.final (e : ExtractErr) : ExtractErr :=
-+  if e.tries < maxTries then e.core else e
++/-- Why this term failed before. -/
++def Trail.failure? (tr : Trail) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) : Option Stuck :=
++  match tr.failed.terms with
++  | [] => none
++  | terms =>
++      let outline := t.outline
++      (terms.find? fun f => f.outline == outline && f.isFor (tr.lets = .inline) Γ t expected).map (·.why)
++
++/-- A second attempt `again`, after a first one failed with `e`. It is told what failed. -/
++def ExtractErr.retry {α : Type} (tr : Trail) (e : ExtractErr) (again : Trail → Except ExtractErr α) :
++    Except ExtractErr α :=
++  let failed := e.failed ++ tr.failed
++  if tr.lets = .plain && failed.terms.length > maxFailed then .error .tooMany
++  else (again { tr with failed }).mapError fun e' => .after (e'.failed ++ e.failed) e'.core
++
++/-- A second attempt with a value in place of a variable. It first finds out whether values can help at all: with every
++    `let` replaced by its value there is only one way to go. If that fails, the lets inside need no search. -/
++def ExtractErr.putIn {α : Type} (tr : Trail) (e : ExtractErr) (again : Trail → Except ExtractErr α) :
++    Except ExtractErr α :=
++  match tr.lets with
++  | .search =>
++      match e.retry tr fun tr => again { tr with lets := .inline } with
++      | .error e' => .error e'
++      | .ok _ => e.retry tr fun tr => again { tr with lets := .helps }
++  | _ => e.retry tr again
 +
 +theorem mapError_ok {ε ε' α : Type} {f : ε → ε'} {x : Except ε α} {r : α} (h : x.mapError f = .ok r) : x = .ok r := by
 +  cases x with
 +  | ok a => simpa [Except.mapError] using h
 +  | error e => cases h
 +
++theorem ExtractErr.retry_ok {α : Type} {tr : Trail} {e : ExtractErr} {again : Trail → Except ExtractErr α} {r : α}
++    (h : e.retry tr again = .ok r) : ∃ tr', again tr' = .ok r := by
++  unfold ExtractErr.retry at h
++  dsimp only at h
++  split at h
++  · cases h
++  · exact ⟨_, mapError_ok h⟩
++
++theorem ExtractErr.putIn_ok {α : Type} {tr : Trail} {e : ExtractErr} {again : Trail → Except ExtractErr α} {r : α}
++    (h : e.putIn tr again = .ok r) : ∃ tr', again tr' = .ok r := by
++  unfold ExtractErr.putIn at h
++  split at h
++  · split at h
++    · cases h
++    · obtain ⟨tr', h'⟩ := retry_ok h
++      exact ⟨_, h'⟩
++  · exact retry_ok h
+ 
  /-- Erasure shape indexing the extraction logical relation `ExtRelSh`.
      Each constructor determines an exact `Option IRTy` (`sh.toIR`) and is invariant
-     under arbitrary `F3` type conversions (`TyEq`) without relying on syntactic head
 diff --git a/Feijoa/Extract/Residualize/EntryDefs.lean b/Feijoa/Extract/Residualize/EntryDefs.lean
-index 80b8f4c..d2235ac 100644
+index 80b8f4c..70b06e3 100644
 --- a/Feijoa/Extract/Residualize/EntryDefs.lean
 +++ b/Feijoa/Extract/Residualize/EntryDefs.lean
-@@ -67,7 +67,7 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool :=
+@@ -45,6 +45,16 @@ structure ExtractedProg where
+ def ExtractedProg.hasErasedInputPreconds (p : ExtractedProg) : Bool :=
+   p.shape.hasErasedInput
+ 
++/-- Lower the body of the entry. After too many failures it starts again with a search that takes longer on most programs,
++    but does not double with each level. -/
++def lowerEntry (liftBool : Bool) (fuel : Nat) (S : Sig) (entry : DeclId) (body : Tm 0 0) (A : Ty 0 0) :
++    Except ExtractErr (LowerRes 0 []) :=
++  match lowerTm liftBool fuel S { chain := [entry] } .nil body (some A) with
++  | .ok res => .ok res
++  | .error e =>
++      if e.core = .tooMany then lowerTm liftBool fuel S { chain := [entry], lets := .search } .nil body (some A)
++      else .error e
++
+ /-- Parameterized Stage 1 extractor: checks entry admissibility (`defDecl`, zero reachable
+     `axiomDecl` or `opaqueDecl`, monomorphic `levelParams = 0`), normalizes `F3` entry types
+     (`El`/static `Glue`), erases `PathP` proofs, verifies observable `ExportSig`, and lowers
+@@ -67,7 +77,7 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool :=
                match irTyToExportSig T with
                | none => .error .nonDataExportType
                | some es => do
 -                  let res ← lowerTm liftBool fuel S [entry] .nil body (some A')
-+                  let res ← (lowerTm liftBool fuel S [entry] .nil body (some A')).mapError .final
++                  let res ← (lowerEntry liftBool fuel S entry body A').mapError .core
                    let ir ← expectIR es.toIRTy res
                    .ok { sig := es, shape := sh, ir := ir.optCase.optNat.optDemand }
  
 diff --git a/Feijoa/Extract/Residualize/LowerDefs.lean b/Feijoa/Extract/Residualize/LowerDefs.lean
-index 0d7bbdd..3378e0b 100644
+index 0d7bbdd..3cf819d 100644
 --- a/Feijoa/Extract/Residualize/LowerDefs.lean
 +++ b/Feijoa/Extract/Residualize/LowerDefs.lean
-@@ -309,9 +309,10 @@ where
-                     | .ok ⟨rBty, some tB, .kept eB⟩ =>
+@@ -99,14 +99,101 @@ def lowerListBranch {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
+         let ir0 ← expectIR T r
+         .ok (ir0.rename (IRRen.lift (IRRen.lift (fun m => .there m))))
+ 
++/-- Whether the evaluated term waits for a variable. -/
++def _root_.Feijoa.Syntax.Tm.waits {d n : Nat} : Tm d n → Bool
++  | .var _ => true
++  | .app f _ | .fst f | .snd f | .papp f _ => f.waits
++  | .natRec _ _ _ t | .boolRec _ t _ _ | .sumRec _ _ _ t | .listRec _ _ _ t | .emptyRec _ t => t.waits
++  | _ => false
++
++/-- Whether the value of the term stays unknown, because it depends on a variable. -/
++def isUnknown (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) : Bool :=
++  match extWhnfTm fuel S Γ t with
++  | some t' => t'.waits
++  | none => false
++
++/-- Whether `f` is a function whose body cannot be translated for unknown arguments, with only such arguments. -/
++def isKnownToFail (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (failed : Failed) :
++    Tm 0 n → Bool
++  | .const c ls => failed.consts.any fun f => f.1 = c && f.2.1 = ls
++  | .app f u => isKnownToFail fuel S Γ failed f && isUnknown fuel S Γ u
++  | _ => false
++
++/-- Whether `f` is a call of a function that cannot be translated for unknown arguments. -/
++def callsFailed (failed : Failed) {n : Nat} : Tm 0 n → Bool
++  | .const c ls => failed.consts.any fun f => f.1 = c && f.2.1 = ls
++  | .app f _ => callsFailed failed f
++  | _ => false
++
++/-- Whether `f`, which could not be translated, is a function with a body that cannot be evaluated further. -/
++def isStuckFn (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (failed : Failed) : Tm 0 n → Bool
++  | .ann (.lam _ _) _ => true
++  | f => isKnownToFail fuel S Γ failed f
++
++/-- Lower `f u` after a first attempt failed with `err`, by evaluating `f`. The flag says that `f` itself failed. -/
++def evaluateFn (normFuel : Nat)
++    (lowerNext : Trail → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
++      ECtx n Γ irΓ → Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ))
++    (S : Sig) (tr : Trail) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} (ec : ECtx n Γ irΓ) (f u : Tm 0 n)
++    (exp : Option (Ty 0 n)) (inFn : Bool) (err : ExtractErr) : Except ExtractErr (LowerRes n irΓ) :=
++  if err.stuck?.isSome then
++    match extWhnfTm normFuel S Γ f with
++    | none => .error (.fuelExhausted tr.chain)
++    | some f' =>
++        if f' = f then .error err
++        else if inFn && (tr.lets = .inline || isStuckFn normFuel S Γ (err.failed ++ tr.failed) f) then
++          -- The body of `f` is stuck for an unknown argument, so only a known one can help.
++          if isUnknown normFuel S Γ u && tr.lets ≠ .inline then .error err
++          else
++            match f' with
++            | .lam _ body => err.putIn tr fun tr => lowerNext tr ec (body.tsubst1Fast u) exp
++            | _ => err.retry tr fun tr => lowerNext tr ec (.app f' u) exp
++        else err.retry tr fun tr => lowerNext tr ec (.app f' u) exp
++  else .error err
++
++/-- Lower `f u`, where `f` is not a lambda. -/
++def lowerApp (normFuel : Nat)
++    (lowerNext : Trail → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
++      ECtx n Γ irΓ → Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ))
++    (S : Sig) (tr : Trail) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} (ec : ECtx n Γ irΓ) (f u : Tm 0 n)
++    (exp : Option (Ty 0 n)) : Except ExtractErr (LowerRes n irΓ) :=
++  let evaluate := evaluateFn normFuel lowerNext S tr ec f u exp
++  let resF :=
++    if tr.lets = .inline && callsFailed tr.failed f || isKnownToFail normFuel S Γ tr.failed f then
++      .error (.liveCubicalOp tr.chain)
++    else lowerNext tr ec f none
++  match resF with
++  | .error err => evaluate true err
++  | .ok rF =>
++      match rF.ty with
++      | .pi A B =>
++          match eraseCoreTy A, eraseCoreTy B with
++          | .error err, _ | _, .error err => evaluate false err
++          | .ok _, .ok none => finishLower exp { ty := B.tsubst1Fast u, irTy := none, expr := .erased }
++          | .ok none, .ok (some tB) =>
++              match (do let irF ← expectIR tB rF
++                        finishLower exp { ty := B.tsubst1Fast u, irTy := some tB, expr := .kept irF }) with
++              | .error err => evaluate false err
++              | .ok res => .ok res
++          | .ok (some tA), .ok (some tB) => do
++              -- If `u` cannot be translated, to evaluate `f` does not help.
++              let rU ← lowerNext tr ec u (some A)
++              match (do let irF ← expectIR (.arr tA tB) rF
++                        let irU ← expectIR tA rU
++                        finishLower exp
++                          { ty := B.tsubst1Fast u, irTy := some tB, expr := .kept (.app irF irU) }) with
++              | .error err => evaluate false err
++              | .ok res => .ok res
++      | _ => evaluate false .expectedPi
++
+ /-- Lower a core term `t : Tm 0 n` structurally on `t`, performing `F3` type normalization,
+     static `Glue`/`ua`/`com`/`Π`/`Σ` residualization, `IRExpr.letIn` β-sharing, and
+     opt-in `--lift-bool` hoisting (`liftBool = true`), delegating recursive reductions
+     and `.const` unfolding to `lowerNext`. -/
+ def lowerTmWith (liftBool : Bool) (normFuel : Nat)
+-    (lowerNext : List DeclId → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
++    (lowerNext : Trail → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
+       ECtx n Γ irΓ → Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ))
+-    (S : Sig) (chain : List DeclId)
++    (S : Sig) (tr : Trail)
+     {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
+     (ec : ECtx n Γ irΓ) (t : Tm 0 n) (expected : Option (Ty 0 n)) :
+     Except ExtractErr (LowerRes n irΓ) :=
+@@ -114,7 +201,7 @@ def lowerTmWith (liftBool : Bool) (normFuel : Nat)
+   match expected with
+   | some E =>
+       match extNormTy normFuel S Γ E with
+-      | none => .error (.fuelExhausted chain)
++      | none => .error (.fuelExhausted tr.chain)
+       | some E' =>
+           match eraseCoreTy E' with
+           | .error err => .error err
+@@ -132,21 +219,24 @@ where
+     | .const c ls, exp =>
+         match S.lookup c with
+         | none => .error (.unknownEntry c)
+-        | some ⟨_, .axiomDecl, _⟩ => .error (.dependsOnAxiom (chain ++ [c]) c)
+-        | some ⟨_, .opaqueDecl _, _⟩ => .error (.dependsOnOpaque (chain ++ [c]) c)
++        | some ⟨_, .axiomDecl, _⟩ => .error (.dependsOnAxiom (tr.chain ++ [c]) c)
++        | some ⟨_, .opaqueDecl _, _⟩ => .error (.dependsOnOpaque (tr.chain ++ [c]) c)
+         | some ⟨A, .defDecl body, u⟩ =>
+             if ls.length = u then
+               let A_inst := A.lsubst ls
+               let body_inst := body.lsubst ls
+               match extNormTy normFuel S .nil A_inst with
+-              | none => .error (.fuelExhausted (chain ++ [c]))
++              | none => .error (.fuelExhausted (tr.chain ++ [c]))
+               | some A' =>
+                   match eraseCoreTy A' with
+                   | .error err => .error err
+                   | .ok none =>
+                       finishLower exp { ty := A'.closedShiftFast, irTy := none, expr := .erased }
+-                  | .ok (some _) => do
+-                      let res ← lowerNext (chain ++ [c]) .nil body_inst (some A')
++                  | .ok (some _) =>
++                    match tr.failed.consts.find? fun f => f.1 = c && f.2.1 = ls with
++                    | some f => .error f.2.2.toErr
++                    | none => do
++                      let res ← (lowerNext (tr.into c) .nil body_inst (some A')).mapError (.inBody c ls)
+                       finishLower exp
+                         { ty := A'.closedShiftFast, irTy := res.irTy, expr := res.expr.weakenClosed }
+             else
+@@ -160,41 +250,41 @@ where
+     | .false, exp => finishLower exp { ty := .bool, irTy := some .bool, expr := .kept (.bLit false) }
+     | .boolRec C scr u0 u1, exp =>
+         match extNormTy normFuel S (.snoc Γ .bool) C with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some C' => do
+             let eC ← eraseCoreTy C'
+             match eC with
+             | none => finishLower exp { ty := C'.tsubst1Fast scr, irTy := none, expr := .erased }
+             | some T => do
+-                let rScr ← lowerNext chain ec scr (some .bool)
++                let rScr ← lowerNext tr ec scr (some .bool)
+                 let irScr ← expectIR .bool rScr
+-                let r0 ← lowerNext chain ec u0 (some (C'.tsubst1Fast .true))
++                let r0 ← lowerNext tr ec u0 (some (C'.tsubst1Fast .true))
+                 let ir0 ← expectIR T r0
+-                let r1 ← lowerNext chain ec u1 (some (C'.tsubst1Fast .false))
++                let r1 ← lowerNext tr ec u1 (some (C'.tsubst1Fast .false))
+                 let ir1 ← expectIR T r1
+                 finishLower exp { ty := C'.tsubst1Fast scr, irTy := some T, expr := .kept (.ite irScr ir0 ir1) }
+     | .zero, exp => finishLower exp { ty := .nat, irTy := some .nat, expr := .kept (.nLit 0) }
+     | .natLit k, exp => finishLower exp { ty := .nat, irTy := some .nat, expr := .kept (.nLit k) }
+     | .succ u, exp => do
+-        let rU ← lowerNext chain ec u (some .nat)
++        let rU ← lowerNext tr ec u (some .nat)
+         let irU ← expectIR .nat rU
+         finishLower exp { ty := .nat, irTy := some .nat, expr := .kept (.succ irU) }
+     | .natRec C z s scr, exp =>
+         match extNormTy normFuel S (.snoc Γ .nat) C with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some C' =>
+             match hC : eraseCoreTy C' with
+             | .error err => .error err
+             | .ok none => finishLower exp { ty := C'.tsubst1Fast scr, irTy := none, expr := .erased }
+             | .ok (some T) => do
+-                let rScr ← lowerNext chain ec scr (some .nat)
++                let rScr ← lowerNext tr ec scr (some .nat)
+                 let irScr ← expectIR .nat rScr
+-                let rZ ← lowerNext chain ec z (some (C'.tsubst1Fast .zero))
++                let rZ ← lowerNext tr ec z (some (C'.tsubst1Fast .zero))
+                 let irZ ← expectIR T rZ
+                 let ec1 : ECtx (n + 1) (.snoc Γ .nat) (.nat :: irΓ) := .keep rfl ec
+                 let ec2 : ECtx (n + 2) (.snoc (.snoc Γ .nat) C') (T :: .nat :: irΓ) :=
+                   .keep (eraseCoreTy_ok_eq hC).symm ec1
+-                let rS ← lowerNext chain ec2 s (some (C'.tsubstFast .natStep))
++                let rS ← lowerNext tr ec2 s (some (C'.tsubstFast .natStep))
+                 let irS ← expectIR T rS
+                 finishLower exp
+                   { ty := C'.tsubst1Fast scr, irTy := some T, expr := .kept (.natFold irZ irS irScr) }
+@@ -205,7 +295,7 @@ where
+         match eA with
+         | none => .ok { ty := .sum A B, irTy := some (.sum .unit tB), expr := .kept (.inl .unitLit) }
+         | some tA => do
+-            let rU ← lowerNext chain ec u (some A)
++            let rU ← lowerNext tr ec u (some A)
+             let irU ← expectIR tA rU
+             .ok { ty := .sum A B, irTy := some (.sum tA tB), expr := .kept (.inl irU) }
+     | .inl _, some _ => .error .expectedSum
+@@ -217,7 +307,7 @@ where
+         match eB with
+         | none => .ok { ty := .sum A B, irTy := some (.sum tA .unit), expr := .kept (.inr .unitLit) }
+         | some tB => do
+-            let rV ← lowerNext chain ec v (some B)
++            let rV ← lowerNext tr ec v (some B)
+             let irV ← expectIR tB rV
+             .ok { ty := .sum A B, irTy := some (.sum tA tB), expr := .kept (.inr irV) }
+     | .inr _, some _ => .error .expectedSum
+@@ -226,17 +316,17 @@ where
+         -- The context of `C` holds the type of `scr`, which is known only once `scr` is lowered. If the
+         -- type of the whole term erases, `scr` need not be lowered at all.
+         match extNormTy normFuel S Γ (C.tsubst1Fast scr) with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some D => do
+             let eD ← eraseCoreTy D
+             match eD with
+             | none => finishLower exp { ty := D, irTy := none, expr := .erased }
+             | some _ => do
+-                let rScr ← lowerNext chain ec scr none
++                let rScr ← lowerNext tr ec scr none
+                 match rScr.ty with
+                 | .sum A B =>
+                     match extNormTy normFuel S (.snoc Γ (.sum A B)) C with
+-                    | none => .error (.fuelExhausted chain)
++                    | none => .error (.fuelExhausted tr.chain)
+                     | some C' => do
+                         let eC ← eraseCoreTy C'
+                         match eC with
+@@ -248,15 +338,15 @@ where
+                             | .ok eA, .ok eB => do
+                                 let irScr ← expectIR (.sum (eA.getD .unit) (eB.getD .unit)) rScr
+                                 let irU ← lowerSumBranch ec A eA (eraseCoreTy_ok_eq hA).symm T
+-                                  (fun ecA => lowerNext chain ecA u (some (C'.tsubstFast .inlSub)))
++                                  (fun ecA => lowerNext tr ecA u (some (C'.tsubstFast .inlSub)))
+                                 let irV ← lowerSumBranch ec B eB (eraseCoreTy_ok_eq hB).symm T
+-                                  (fun ecB => lowerNext chain ecB v (some (C'.tsubstFast .inrSub)))
++                                  (fun ecB => lowerNext tr ecB v (some (C'.tsubstFast .inrSub)))
+                                 finishLower exp
+                                   { ty := C'.tsubst1Fast scr, irTy := some T, expr := .kept (.sumCase irU irV irScr) }
+                 | _ => .error .expectedSum
+     | .lam A body, exp =>
+         match extNormTy normFuel S Γ A with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some A' =>
+             match hA : eraseCoreTy A' with
+             | .error err => .error err
+@@ -265,7 +355,7 @@ where
+                   .keep (eraseCoreTy_ok_eq hA).symm ec
+                 match exp with
+                 | some (.pi A0 B0) => do
+-                    let rB ← lowerNext chain ecA body (some B0)
++                    let rB ← lowerNext tr ecA body (some B0)
+                     let lamRes : LowerRes n irΓ :=
+                       match rB with
+                       | ⟨_, none, .erased⟩ => { ty := .pi A' B0, irTy := none, expr := .erased }
+@@ -274,7 +364,7 @@ where
+                     finishLower (some (.pi A0 B0)) lamRes
+                 | some _ => .error .expectedPi
+                 | none => do
+-                    let rB ← lowerNext chain ecA body none
++                    let rB ← lowerNext tr ecA body none
+                     match rB with
+                     | ⟨rBty, none, .erased⟩ => .ok { ty := .pi A' rBty, irTy := none, expr := .erased }
+                     | ⟨rBty, some tB, .kept eB⟩ =>
+@@ -284,183 +374,161 @@ where
+                   .drop (eraseCoreTy_ok_eq hA).symm ec
+                 match exp with
+                 | some (.pi A0 B0) => do
+-                    let rB ← lowerNext chain ecA body (some B0)
++                    let rB ← lowerNext tr ecA body (some B0)
+                     finishLower (some (.pi A0 B0))
+                       { ty := .pi A' B0, irTy := rB.irTy, expr := rB.expr }
+                 | some _ => .error .expectedPi
+                 | none => do
+-                    let rB ← lowerNext chain ecA body none
++                    let rB ← lowerNext tr ecA body none
+                     .ok { ty := .pi A' rB.ty, irTy := rB.irTy, expr := rB.expr }
+     | .app f u, exp =>
+         match f with
+         | .lam A body =>
+             match extNormTy normFuel S Γ A with
+-            | none => .error (.fuelExhausted chain)
++            | none => .error (.fuelExhausted tr.chain)
+             | some A' =>
+                 match hA : eraseCoreTy A' with
+-                | .ok (some tA) => do
+-                    let rU ← lowerNext chain ec u (some A')
+-                    let irU ← expectIR tA rU
++                | .ok (some tA) =>
+                     let ecA : ECtx (n + 1) (.snoc Γ A') (tA :: irΓ) :=
+                       .keep (eraseCoreTy_ok_eq hA).symm ec
+-                    match lowerNext chain ecA body none with
+-                    | .ok ⟨rBty, none, .erased⟩ =>
++                    -- The value comes after the body: where the body needs the value itself, the program does not compute it.
++                    match (if tr.lets = .inline then .error .cannotInfer else lowerNext { tr with lets := tr.lets.again } ecA body none) with
++                    | .ok ⟨rBty, none, .erased⟩ => do
++                        let rU ← lowerNext tr ec u (some A')
++                        let _ ← expectIR tA rU
+                         finishLower exp { ty := rBty.tsubst1Fast u, irTy := none, expr := .erased }
+-                    | .ok ⟨rBty, some tB, .kept eB⟩ =>
++                    | .ok ⟨rBty, some tB, .kept eB⟩ => do
++                        let rU ← lowerNext tr ec u (some A')
++                        let irU ← expectIR tA rU
                          finishLower exp
                            { ty := rBty.tsubst1Fast u, irTy := some tB, expr := .kept (.letIn irU eB) }
 -                    | .error .cannotInfer | .error (.liveCubicalOp _) =>
 -                        lowerNext chain ec (body.tsubst1Fast u) exp
 -                    | .error err => .error err
+-                | _ => lowerNext chain ec (body.tsubst1Fast u) exp
 +                    | .error err =>
-+                        if err.core = .cannotInfer || err.isLive then
-+                          err.retry fun _ => lowerNext chain ec (body.tsubst1Fast u) exp
++                        -- What is stuck on an unknown value stays stuck when that value is put in.
++                        if tr.lets = .inline then lowerNext tr ec (body.tsubst1Fast u) exp
++                        else if err.isLiveOrUntyped && !(err.isLive && isUnknown normFuel S Γ u) then
++                          err.putIn tr fun tr => lowerNext tr ec (body.tsubst1Fast u) exp
 +                        else .error err
-                 | _ => lowerNext chain ec (body.tsubst1Fast u) exp
++                | _ => lowerNext tr ec (body.tsubst1Fast u) exp
          | _ =>
-             let appDirect : Except ExtractErr (LowerRes n irΓ) :=
-@@ -338,13 +339,14 @@ where
-               | .error err => .error err
-             match appDirect with
-             | .ok res => .ok res
+-            let appDirect : Except ExtractErr (LowerRes n irΓ) :=
+-              match lowerNext chain ec f none with
+-              | .ok rF =>
+-                  match rF.ty with
+-                  | .pi A B => do
+-                      let eA ← eraseCoreTy A
+-                      let eB ← eraseCoreTy B
+-                      match eB with
+-                      | none => finishLower exp { ty := B.tsubst1Fast u, irTy := none, expr := .erased }
+-                      | some tB =>
+-                          match eA with
+-                          | none => do
+-                              let irF ← expectIR tB rF
+-                              finishLower exp { ty := B.tsubst1Fast u, irTy := some tB, expr := .kept irF }
+-                          | some tA => do
+-                              let irF ← expectIR (.arr tA tB) rF
+-                              let rU ← lowerNext chain ec u (some A)
+-                              let irU ← expectIR tA rU
+-                              finishLower exp
+-                                { ty := B.tsubst1Fast u, irTy := some tB, expr := .kept (.app irF irU) }
+-                  | _ => .error .expectedPi
+-              | .error err => .error err
+-            match appDirect with
+-            | .ok res => .ok res
 -            | .error (.liveCubicalOp _) | .error .cannotInfer | .error .irTypeMismatch | .error .expectedPi =>
 -                match extWhnfTm normFuel S Γ f with
 -                | none => .error (.fuelExhausted chain)
@@ -122,56 +629,304 @@ index 0d7bbdd..3378e0b 100644
 -                    if f' = f then appDirect
 -                    else lowerNext chain ec (.app f' u) exp
 -            | .error err => .error err
-+            | .error err =>
-+                if err.mayReduce then
-+                  match extWhnfTm normFuel S Γ f with
-+                  | none => .error (.fuelExhausted chain)
-+                  | some f' =>
-+                      if f' = f then .error err
-+                      else err.retry fun _ => lowerNext chain ec (.app f' u) exp
-+                else .error err
++            lowerApp normFuel lowerNext S tr ec f u exp
      | .pair u v, some (.sigma A B) => do
          let eA ← eraseCoreTy A
          let eB ← eraseCoreTy B
-@@ -386,10 +388,9 @@ where
-                         let irP ← expectIR (.pair tA tB) rP
-                         finishLower exp { ty := A, irTy := some tA, expr := .kept (.fst irP) }
-                 | _ => .error .expectedSigma
+         match eA, eB with
+         | none, none => .ok { ty := .sigma A B, irTy := none, expr := .erased }
+         | some tA, none => do
+-            let rU ← lowerNext chain ec u (some A)
++            let rU ← lowerNext tr ec u (some A)
+             let irU ← expectIR tA rU
+             .ok { ty := .sigma A B, irTy := some tA, expr := .kept irU }
+         | none, some tB => do
+-            let rV ← lowerNext chain ec v (some (B.tsubst1Fast u))
++            let rV ← lowerNext tr ec v (some (B.tsubst1Fast u))
+             let irV ← expectIR tB rV
+             .ok { ty := .sigma A B, irTy := some tB, expr := .kept irV }
+         | some tA, some tB => do
+-            let rU ← lowerNext chain ec u (some A)
++            let rU ← lowerNext tr ec u (some A)
+             let irU ← expectIR tA rU
+-            let rV ← lowerNext chain ec v (some (B.tsubst1Fast u))
++            let rV ← lowerNext tr ec v (some (B.tsubst1Fast u))
+             let irV ← expectIR tB rV
+             .ok { ty := .sigma A B, irTy := some (.pair tA tB), expr := .kept (.pair irU irV) }
+     | .pair _ _, some _ => .error .expectedSigma
+     | .pair _ _, none => .error .cannotInfer
+     | .fst p, exp =>
++        let projFst := fun (rP : LowerRes n irΓ) => show Except ExtractErr (LowerRes n irΓ) from
++          match rP.ty with
++          | .sigma A B => do
++              let eA ← eraseCoreTy A
++              let eB ← eraseCoreTy B
++              match eA, eB with
++              | none, _ => finishLower exp { ty := A, irTy := none, expr := .erased }
++              | some tA, none => do
++                  let irP ← expectIR tA rP
++                  finishLower exp { ty := A, irTy := some tA, expr := .kept irP }
++              | some tA, some tB => do
++                  let irP ← expectIR (.pair tA tB) rP
++                  finishLower exp { ty := A, irTy := some tA, expr := .kept (.fst irP) }
++          | _ => .error .expectedSigma
+         match extWhnfTm normFuel S Γ p with
+-        | none => .error (.fuelExhausted chain)
+-        | some (.pair a _) => lowerNext chain ec a exp
++        | none => .error (.fuelExhausted tr.chain)
++        | some (.pair a _) =>
++            lowerNext tr ec a exp
+         | some p' =>
+-            match lowerNext chain ec p none with
+-            | .ok rP =>
+-                match rP.ty with
+-                | .sigma A B => do
+-                    let eA ← eraseCoreTy A
+-                    let eB ← eraseCoreTy B
+-                    match eA, eB with
+-                    | none, _ => finishLower exp { ty := A, irTy := none, expr := .erased }
+-                    | some tA, none => do
+-                        let irP ← expectIR tA rP
+-                        finishLower exp { ty := A, irTy := some tA, expr := .kept irP }
+-                    | some tA, some tB => do
+-                        let irP ← expectIR (.pair tA tB) rP
+-                        finishLower exp { ty := A, irTy := some tA, expr := .kept (.fst irP) }
+-                | _ => .error .expectedSigma
 -            | .error (.liveCubicalOp _) =>
 -                if p' = p then .error (.liveCubicalOp chain)
 -                else lowerNext chain ec (.fst p') exp
 -            | .error err => .error err
++            match lowerNext tr ec p none with
++            | .ok rP => projFst rP
 +            | .error err =>
-+                if err.isLive && p' ≠ p then err.retry fun _ => lowerNext chain ec (.fst p') exp
++                if err.isLive && p' ≠ p then err.retry tr fun tr => lowerNext tr ec (.fst p') exp
 +                else .error err
      | .snd p, exp =>
++        let projSnd := fun (rP : LowerRes n irΓ) => show Except ExtractErr (LowerRes n irΓ) from
++          match rP.ty with
++          | .sigma A B => do
++              let eA ← eraseCoreTy A
++              let eB ← eraseCoreTy B
++              match eA, eB with
++              | _, none => finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := none, expr := .erased }
++              | none, some tB => do
++                  let irP ← expectIR tB rP
++                  finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept irP }
++              | some tA, some tB => do
++                  let irP ← expectIR (.pair tA tB) rP
++                  finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept (.snd irP) }
++          | _ => .error .expectedSigma
          match extWhnfTm normFuel S Γ p with
-         | none => .error (.fuelExhausted chain)
-@@ -410,10 +411,9 @@ where
-                         let irP ← expectIR (.pair tA tB) rP
-                         finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept (.snd irP) }
-                 | _ => .error .expectedSigma
+-        | none => .error (.fuelExhausted chain)
+-        | some (.pair _ b) => lowerNext chain ec b exp
++        | none => .error (.fuelExhausted tr.chain)
++        | some (.pair _ b) =>
++            lowerNext tr ec b exp
+         | some p' =>
+-            match lowerNext chain ec p none with
+-            | .ok rP =>
+-                match rP.ty with
+-                | .sigma A B => do
+-                    let eA ← eraseCoreTy A
+-                    let eB ← eraseCoreTy B
+-                    match eA, eB with
+-                    | _, none => finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := none, expr := .erased }
+-                    | none, some tB => do
+-                        let irP ← expectIR tB rP
+-                        finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept irP }
+-                    | some tA, some tB => do
+-                        let irP ← expectIR (.pair tA tB) rP
+-                        finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept (.snd irP) }
+-                | _ => .error .expectedSigma
 -            | .error (.liveCubicalOp _) =>
 -                if p' = p then .error (.liveCubicalOp chain)
 -                else lowerNext chain ec (.snd p') exp
 -            | .error err => .error err
++            match lowerNext tr ec p none with
++            | .ok rP => projSnd rP
 +            | .error err =>
-+                if err.isLive && p' ≠ p then err.retry fun _ => lowerNext chain ec (.snd p') exp
++                if err.isLive && p' ≠ p then err.retry tr fun tr => lowerNext tr ec (.snd p') exp
 +                else .error err
      | .plam _, _ => .error .cannotInfer
      | .papp p r, exp =>
          match p with
-@@ -541,7 +541,8 @@ where
-                 let rT ← lowerNext chain ec t (some (.list A))
+-        | .plam body => lowerNext chain ec (body.dsubst1Fast r) exp
++        | .plam body => lowerNext tr ec (body.dsubst1Fast r) exp
+         | _ =>
+             match extWhnfTm normFuel S Γ p with
+-            | none => .error (.fuelExhausted chain)
+-            | some (.plam body) => lowerNext chain ec (body.dsubst1Fast r) exp
+-            | some _ => .error (.liveCubicalOp chain)
+-    | .abort, _ => .error (.liveCubicalOp chain)
++            | none => .error (.fuelExhausted tr.chain)
++            | some (.plam body) => lowerNext tr ec (body.dsubst1Fast r) exp
++            | some _ => .error (.liveCubicalOp tr.chain)
++    | .abort, _ => .error (.liveCubicalOp tr.chain)
+     | .split φ t ψ u, exp =>
+         if extCofEval0 φ then
+-          lowerNext chain ec t exp
++          lowerNext tr ec t exp
+         else if extCofEval0 ψ then
+-          lowerNext chain ec u exp
++          lowerNext tr ec u exp
+         else
+-          .error (.liveCubicalOp chain)
++          .error (.liveCubicalOp tr.chain)
+     | .com A r r' φ t b, exp =>
+         if r = r' then
+-          lowerNext chain ec b exp
++          lowerNext tr ec b exp
+         else if extCofEval0 φ then
+-          lowerNext chain ec (t.dsubst1Fast r') exp
++          lowerNext tr ec (t.dsubst1Fast r') exp
+         else
+           match extNormTy normFuel S Γ.dshiftFast A with
+-          | none => .error (.fuelExhausted chain)
++          | none => .error (.fuelExhausted tr.chain)
+           | some A' =>
+               if isRefutable0 φ && A'.isF2Skeleton then do
+-                let rB ← lowerNext chain ec b (some (A'.dsubst1Fast r))
++                let rB ← lowerNext tr ec b (some (A'.dsubst1Fast r))
+                 finishLower exp { ty := A'.dsubst1Fast r', irTy := rB.irTy, expr := rB.expr }
+               else
+                 match A' with
+                 | .glue α T e B =>
+-                    lowerNext chain ec (comGlueReduct α T e B r r' φ (liveTube [] φ t) b) exp
++                    lowerNext tr ec (comGlueReduct α T e B r r' φ (liveTube [] φ t) b) exp
+                 | .pi A1 B1 =>
+-                    lowerNext chain ec (comPiReduct A1 B1 r r' φ t b) exp
++                    lowerNext tr ec (comPiReduct A1 B1 r r' φ t b) exp
+                 | .sigma A1 B1 =>
+-                    lowerNext chain ec (comSigmaReduct A1 B1 r r' φ t b) exp
++                    lowerNext tr ec (comSigmaReduct A1 B1 r r' φ t b) exp
+                 | .u _ =>
+-                    lowerNext chain ec (comUReduct r r' φ t b) exp
++                    lowerNext tr ec (comUReduct r r' φ t b) exp
+                 | .el (.papp (.boolRec C scr p1 p2) (.var 0)) =>
+                     if liftBool && isRefutable0 φ then
+                       match tryUnshiftTm0 scr, tryUnshiftTyVar0 C with
+                       | some scr0, some _ => do
+-                          let rScr ← lowerNext chain ec scr0 (some .bool)
++                          let rScr ← lowerNext tr ec scr0 (some .bool)
+                           let irScr ← expectIR .bool rScr
+-                          let r0 ← lowerNext chain ec (.com (.el (.papp p1 (.var 0))) r r' φ t b) exp
+-                          let r1 ← lowerNext chain ec (.com (.el (.papp p2 (.var 0))) r r' φ t b) (some r0.ty)
++                          let r0 ← lowerNext tr ec (.com (.el (.papp p1 (.var 0))) r r' φ t b) exp
++                          let r1 ← lowerNext tr ec (.com (.el (.papp p2 (.var 0))) r r' φ t b) (some r0.ty)
+                           match r0 with
+                           | ⟨r0ty, none, .erased⟩ =>
+                               finishLower exp { ty := r0ty, irTy := none, expr := .erased }
+@@ -470,43 +538,43 @@ where
+                                 finishLower exp { ty := r0ty, irTy := some T, expr := .kept (.ite irScr ir0 ir1) }
+                               else
+                                 .error .irTypeMismatch
+-                      | _, _ => .error (.liveCubicalOp chain)
++                      | _, _ => .error (.liveCubicalOp tr.chain)
+                     else
+-                      .error (.liveCubicalOp chain)
+-                | _ => .error (.liveCubicalOp chain)
++                      .error (.liveCubicalOp tr.chain)
++                | _ => .error (.liveCubicalOp tr.chain)
+     | .fhcom A r r' φ t b, exp =>
+         if r = r' then
+-          lowerNext chain ec b exp
++          lowerNext tr ec b exp
+         else if extCofEval0 φ then
+-          lowerNext chain ec (t.dsubst1Fast r') exp
++          lowerNext tr ec (t.dsubst1Fast r') exp
+         else if isRefutable0 φ && A.isF2Skeleton then do
+-          let rB ← lowerNext chain ec b (some A)
++          let rB ← lowerNext tr ec b (some A)
+           finishLower exp rB
+         else
+-          .error (.liveCubicalOp chain)
++          .error (.liveCubicalOp tr.chain)
+     | .ann u A, exp =>
+         match extNormTy normFuel S Γ A with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some A' => do
+-            let rU ← lowerNext chain ec u (some A')
++            let rU ← lowerNext tr ec u (some A')
+             finishLower exp rU
+     | .glueTm φ _ _ _ u _, exp =>
+         if extCofEval0 φ then
+-          lowerNext chain ec u exp
++          lowerNext tr ec u exp
+         else
+-          .error (.liveCubicalOp chain)
++          .error (.liveCubicalOp tr.chain)
+     | .unglue φ e B g, exp =>
+         if extCofEval0 φ then
+-          lowerNext chain ec (.app (.fst e) g) exp
++          lowerNext tr ec (.app (.fst e) g) exp
+         else
+           match extWhnfTm normFuel S Γ g with
+-          | none => .error (.fuelExhausted chain)
++          | none => .error (.fuelExhausted tr.chain)
+           | some (.glueTm φ' _ e' B' _ a) =>
+               match extSameGlue normFuel S Γ φ e B φ' e' B' with
+-              | none => .error (.fuelExhausted chain)
+-              | some true => lowerNext chain ec a exp
+-              | some false => .error (.liveCubicalOp chain)
+-          | some _ => .error (.liveCubicalOp chain)
++              | none => .error (.fuelExhausted tr.chain)
++              | some true => lowerNext tr ec a exp
++              | some false => .error (.liveCubicalOp tr.chain)
++          | some _ => .error (.liveCubicalOp tr.chain)
+     | .nil, some (.list A) => do
+         let eA ← eraseCoreTy A
+         .ok { ty := .list A, irTy := some (.list (eA.getD .unit)), expr := .kept .nil }
+@@ -516,33 +584,34 @@ where
+         let eA ← eraseCoreTy A
+         match eA with
+         | none => do
+-            let rT ← lowerNext chain ec t (some (.list A))
++            let rT ← lowerNext tr ec t (some (.list A))
+             let irT ← expectIR (.list .unit) rT
+             .ok { ty := .list A, irTy := some (.list .unit), expr := .kept (.cons .unitLit irT) }
+         | some tA => do
+-            let rH ← lowerNext chain ec h (some A)
++            let rH ← lowerNext tr ec h (some A)
+             let irH ← expectIR tA rH
+-            let rT ← lowerNext chain ec t (some (.list A))
++            let rT ← lowerNext tr ec t (some (.list A))
+             let irT ← expectIR (.list tA) rT
+             .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) }
+     | .cons _ _, some _ => .error .expectedList
+     | .cons h t, none =>
+-        match lowerNext chain ec h none with
++        match lowerNext tr ec h none with
+         | .ok rH => do
+             let A := rH.ty
+             let eA ← eraseCoreTy A
+             match eA with
+             | none => do
+-                let rT ← lowerNext chain ec t (some (.list A))
++                let rT ← lowerNext tr ec t (some (.list A))
+                 let irT ← expectIR (.list .unit) rT
+                 .ok { ty := .list A, irTy := some (.list .unit), expr := .kept (.cons .unitLit irT) }
+             | some tA => do
+                 let irH ← expectIR tA rH
+-                let rT ← lowerNext chain ec t (some (.list A))
++                let rT ← lowerNext tr ec t (some (.list A))
                  let irT ← expectIR (.list tA) rT
                  .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) }
 -        | .error .cannotInfer => do
+-            let rT ← lowerNext chain ec t none
 +        | .error err =>
-+          if err.core = .cannotInfer then err.retry fun _ => do
-             let rT ← lowerNext chain ec t none
++          if err.stuck? = some .cannotInfer then err.retry tr fun tr => do
++            let rT ← lowerNext tr ec t none
              match rT.ty with
              | .list A => do
-@@ -556,7 +557,7 @@ where
+                 let eA ← eraseCoreTy A
+@@ -551,25 +620,25 @@ where
+                     let irT ← expectIR (.list .unit) rT
+                     .ok { ty := .list A, irTy := some (.list .unit), expr := .kept (.cons .unitLit irT) }
+                 | some tA => do
+-                    let rH ← lowerNext chain ec h (some A)
++                    let rH ← lowerNext tr ec h (some A)
+                     let irH ← expectIR tA rH
                      let irT ← expectIR (.list tA) rT
                      .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) }
              | _ => .error .expectedList
@@ -179,4 +934,132 @@ index 0d7bbdd..3378e0b 100644
 +          else .error err
      | .listRec C z c scr, exp =>
          match extNormTy normFuel S Γ (C.tsubst1Fast scr) with
-         | none => .error (.fuelExhausted chain)
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some D => do
+             let eD ← eraseCoreTy D
+             match eD with
+             | none => finishLower exp { ty := D, irTy := none, expr := .erased }
+             | some _ => do
+-                let rScr ← lowerNext chain ec scr none
++                let rScr ← lowerNext tr ec scr none
+                 match rScr.ty with
+                 | .list A =>
+                     match extNormTy normFuel S (.snoc Γ (.list A)) C with
+-                    | none => .error (.fuelExhausted chain)
++                    | none => .error (.fuelExhausted tr.chain)
+                     | some C' =>
+                         match hC : eraseCoreTy C' with
+                         | .error err => .error err
+@@ -579,56 +648,56 @@ where
+                             | .error err => .error err
+                             | .ok eA => do
+                                 let irScr ← expectIR (.list (eA.getD .unit)) rScr
+-                                let rZ ← lowerNext chain ec z (some (C'.tsubst1Fast .nil))
++                                let rZ ← lowerNext tr ec z (some (C'.tsubst1Fast .nil))
+                                 let irZ ← expectIR T rZ
+                                 let irC ← lowerListBranch ec A C' eA (eraseCoreTy_ok_eq hA).symm T
+                                   (eraseCoreTy_ok_eq hC).symm
+-                                  (fun ecC => lowerNext chain ecC c (some (C'.tsubstFast .listStep)))
++                                  (fun ecC => lowerNext tr ecC c (some (C'.tsubstFast .listStep)))
+                                 finishLower exp
+                                   { ty := C'.tsubst1Fast scr, irTy := some T, expr := .kept (.listFold irZ irC irScr) }
+                 | _ => .error .expectedList
+     | .s1Rec C b l x, exp =>
+         match extWhnfTm normFuel S Γ (.s1Rec C b l x) with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some t' =>
+-            if t' = .s1Rec C b l x then .error (.liveCubicalOp chain)
+-            else lowerNext chain ec t' exp
++            if t' = .s1Rec C b l x then .error (.liveCubicalOp tr.chain)
++            else lowerNext tr ec t' exp
+     | .suspRec C nTerm sTerm m x, exp =>
+         match extWhnfTm normFuel S Γ (.suspRec C nTerm sTerm m x) with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some t' =>
+-            if t' = .suspRec C nTerm sTerm m x then .error (.liveCubicalOp chain)
+-            else lowerNext chain ec t' exp
++            if t' = .suspRec C nTerm sTerm m x then .error (.liveCubicalOp tr.chain)
++            else lowerNext tr ec t' exp
+     | .truncRec C f sq x, exp =>
+         match extWhnfTm normFuel S Γ (.truncRec C f sq x) with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some t' =>
+-            if t' = .truncRec C f sq x then .error (.liveCubicalOp chain)
+-            else lowerNext chain ec t' exp
++            if t' = .truncRec C f sq x then .error (.liveCubicalOp tr.chain)
++            else lowerNext tr ec t' exp
+     | .idRec A a0 C dTerm e, exp =>
+         match extWhnfTm normFuel S Γ (.idRec A a0 C dTerm e) with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some t' =>
+-            if t' = .idRec A a0 C dTerm e then .error (.liveCubicalOp chain)
+-            else lowerNext chain ec t' exp
+-    | .quotRec C f eq tr x, exp =>
+-        match extWhnfTm normFuel S Γ (.quotRec C f eq tr x) with
+-        | none => .error (.fuelExhausted chain)
++            if t' = .idRec A a0 C dTerm e then .error (.liveCubicalOp tr.chain)
++            else lowerNext tr ec t' exp
++    | .quotRec C f eq st x, exp =>
++        match extWhnfTm normFuel S Γ (.quotRec C f eq st x) with
++        | none => .error (.fuelExhausted tr.chain)
+         | some t' =>
+-            if t' = .quotRec C f eq tr x then .error (.liveCubicalOp chain)
+-            else lowerNext chain ec t' exp
++            if t' = .quotRec C f eq st x then .error (.liveCubicalOp tr.chain)
++            else lowerNext tr ec t' exp
+     | .pushoutRec M fl fr fg x, exp =>
+         match extWhnfTm normFuel S Γ (.pushoutRec M fl fr fg x) with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some t' =>
+-            if t' = .pushoutRec M fl fr fg x then .error (.liveCubicalOp chain)
+-            else lowerNext chain ec t' exp
++            if t' = .pushoutRec M fl fr fg x then .error (.liveCubicalOp tr.chain)
++            else lowerNext tr ec t' exp
+     | .coeHit A r r' b, exp =>
+         match extWhnfTm normFuel S Γ (.coeHit A r r' b) with
+-        | none => .error (.fuelExhausted chain)
++        | none => .error (.fuelExhausted tr.chain)
+         | some t' =>
+-            if t' = .coeHit A r r' b then .error (.liveCubicalOp chain)
+-            else lowerNext chain ec t' exp
++            if t' = .coeHit A r r' b then .error (.liveCubicalOp tr.chain)
++            else lowerNext tr ec t' exp
+     | .cEmpty _, _ | .cUnit _, _ | .cBool _, _ | .cNat _, _ | .cU _ _, _
+     | .cSum _ _, _ | .cPi _ _, _ | .cSigma _ _, _ | .cPathP _ _ _, _ | .cGlue _ _ _ _, _
+     | .lift _, _ | .cList _, _ | .base, _ | .loop _, _ | .cS1 _, _
+@@ -637,19 +706,19 @@ where
+     | .idIn _ _, _ | .cId _ _ _, _
+     | .quotIn _, _ | .quotEq _ _ _ _, _ | .quotTrunc _ _ _ _ _ _, _ | .cQuot _ _, _
+     | .inlP _, _ | .inrP _, _ | .glueP _ _ _ _, _ | .cPushout _ _ _ _ _, _ =>
+-        .error (.liveCubicalOp chain)
++        .error (.liveCubicalOp tr.chain)
+ 
+ /-- Fuel-bounded certified lowerer (`fuel` bounds transparent `.const` unfolding,
+     static cubical residualization, and `F3` type normalization; strictly lazy in `fuel`). -/
+-def lowerTm (liftBool : Bool := false) : Nat → Sig → List DeclId → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
++def lowerTm (liftBool : Bool := false) : Nat → Sig → Trail → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
+     ECtx n Γ irΓ → Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ)
+-  | 0, _, chain, _, _, _, _, _, _ => .error (.fuelExhausted chain)
+-  | fuel + 1, S, chain, _, _, _, ec, t, expected =>
+-      lowerTmWith liftBool (fuel + 1)
+-        (fun ch {_ _ _} ec' t' exp' => lowerTm liftBool fuel S ch ec' t' exp')
+-        S chain ec t expected
+-
+-
+-
++  | 0, _, tr, _, _, _, _, _, _ => .error (.fuelExhausted tr.chain)
++  | fuel + 1, S, tr, _, Γ, _, ec, t, expected =>
++      match tr.failure? Γ t expected with
++      | some why => .error why.toErr
++      | none =>
++          (lowerTmWith liftBool (fuel + 1)
++            (fun ch {_ _ _} ec' t' exp' => lowerTm liftBool fuel S ch ec' t' exp')
++            S tr ec t expected).mapError (.inTerm tr Γ t expected)
+ 
+ end Feijoa.Extract

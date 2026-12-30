@@ -422,7 +422,7 @@ A tutorial on canonical structures, the other instance mechanism ADR-19 compares
 
 Daniel Selsam, Sebastian Ullrich and Leonardo de Moura. *Tabled Typeclass Resolution.* Preprint, 2020. [arXiv:2001.04301](https://arxiv.org/abs/2001.04301)
 
-A typeclass resolution procedure that uses tabling to avoid exponential time on diamonds and divergence on cycles, implemented for Lean 4; the "tabled search" [ADR-19](decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower) would reconsider if one candidate per goal proves too weak.
+A typeclass resolution procedure that keeps a table from each subgoal to its solutions, so that a subgoal is solved once. Without the table, failing subgoals take time that is exponential in the height of a tower of diamonds, and a cycle does not end. It is implemented for Lean 4. The [list of failures](design/finite-types-in-programs.md#remembering-what-failed) in the proposal for finite types uses the idea for failures only. Read: the abstract and sections 1 and 3. It is also the "tabled search" that [ADR-19](decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower) would reconsider if one candidate per goal proves too weak.
 
 ## Verified checkers, extraction and compilation
 

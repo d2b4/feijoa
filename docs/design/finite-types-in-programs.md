@@ -9,7 +9,7 @@
 1. **An element of `Fin n` runs as its number,** counted from 0. The extractor recognizes the type by its definition, so authors change nothing.
 2. **Values that no program can look at are left out:** types, elements of `Empty`, and proofs whose type is computed by recursion.
 3. **Three passes over the extracted program** turn a recursion over `Fin n` into a loop.
-4. **The extractor gives up after 1,000 failed attempts,** so that a program that cannot be extracted is refused soon.
+4. **The extractor remembers what it could not translate,** so that deeply nested programs are extracted or refused soon.
 
 In a trial, a sum over `Fin n` takes the time of an ordinary loop at 100,000, and searches for a repeated value take 4 to 8 times an ordinary program's time at 10,000. Today the extractor refuses all of them.
 
@@ -26,11 +26,11 @@ A sum over `Fin n` also recurses on `n`, and passes a function on `Fin k` to the
 
 - **If `n` is an input, the program is refused** with `LIVE_CUBICAL_OP` ([#589](https://github.com/d2b4/feijoa/issues/589)).
 - **If `n` is written in the source, extraction writes out every step** ([#615](https://github.com/d2b4/feijoa/issues/615)). A sum of ones over `Fin 1000` becomes 22 million characters. A search through 30 elements took 24 s to extract.
-- **A refusal can take exponential time** ([#617](https://github.com/d2b4/feijoa/issues/617)). Each further level of calls in the refused program multiplies it by two to four.
+- **Deeply nested programs take exponential time,** both to refuse ([#617](https://github.com/d2b4/feijoa/issues/617)) and to extract ([#632](https://github.com/d2b4/feijoa/issues/632)). Each further level of calls multiplies it by two to four.
 
 **The first two have one cause.** The extractor has to know, for each value, which run-time type it has. `Fin k` with an unknown `k` is a recursion that cannot compute, so the extractor has no type for it. With a number in the source it falls back to computing the recursion, step by step, until no unknown `k` is left. With an input it cannot. We tested this: the same recursion with a function on `Nat` in place of `Fin k` extracts at constant size in both cases. The same recursion with a family that is stuck, but is `Nat` in both cases, is refused.
 
-The third has its own cause, described [below](#giving-up-after-too-many-attempts).
+The third has its own cause, described [below](#remembering-what-failed).
 
 Authors now write a second program over `Nat` and prove that it agrees with the first. The [port of finite sums](https://github.com/d2b4/feijoa/issues/585) had to do this.
 
@@ -65,11 +65,21 @@ The number alone does not give a fast program. The recursion for a sum builds a 
 2. **Take out arguments that never change.** A recursion that passes the same function to every step becomes a function of the remaining arguments, which is a loop. This is the [static argument transformation](../terminology.md#static-argument-transformation).
 3. **Start a fold where it is first needed.** An equality test on numbers is a recursion that returns a function. When the number it waits for is known, it becomes a comparison.
 
-### Giving up after too many attempts
+### Remembering what failed
 
-When the extractor cannot translate a call `f a`, it tries again with `f` replaced by its definition. When it cannot translate `let x := a in b`, it tries again with `a` put in for `x`. Both help often. But if `f` calls `g` and `g` calls `h`, each of them is tried twice for each attempt at the function around it. A chain of 8 plain functions around a call that cannot be extracted takes 1.3 s to refuse, and a chain of 12 over 20 s.
+When the extractor cannot translate a call `f a`, it tries again with `f` replaced by its definition. When it cannot translate `let x := a in b`, it tries again with `a` put in for `x`. Both help often. But if `f` calls `g` and `g` calls `h`, each of them is tried twice or more for each attempt at the function around it. A chain of 12 plain functions that passes a 3 on to a sum over `Fin n` takes 18 s to extract, and a chain around a call that cannot be extracted takes over 20 s to refuse.
 
-Instead, an error counts the attempts that failed before it. After 1,000 failed attempts the extractor tries no other way and reports the first error that it met. The message then says that it gave up, because there may be another cause. The chain of 16 functions is then refused in 0.01 s.
+So the extractor keeps a list of what it could not translate, and does not try it again:
+
+- **A function whose body failed** fails wherever it is used for an unknown argument.
+- **A term that failed** fails again in the same place, also under more binders.
+- **A body that is stuck on an unknown argument** stays stuck when another unknown value is put in. So then there is no second attempt.
+
+The value of a `let` is now translated after the body, because it is not needed if the body has to be evaluated with it.
+
+This is enough for nearly every program. But where each level of a program passes a changed argument on, such as `succ n`, the second attempts are at new terms, and the list does not match them. So after 1,000 failed terms the extractor starts over with a second way to search. Before it tries a value in a `let` or a call, it puts in all values at once. If that fails, no choice of values can help, and it stops there. This check costs more than it saves on ordinary programs, which is why it is not the first way.
+
+**Neither way refuses a program because of a count.** In both, the first attempt is the one that keeps values shared, as today.
 
 ### What does not change
 
@@ -95,15 +105,21 @@ The [trial](../experiments/fin-extraction/trial.patch) changes the extractor of 
 | The same with `n` as an input | refused | 2.3 s |
 | A program with 16 steps that is refused | 3.24 s | 0.01 s |
 
-The trial repaired refusals in another way, by recording in each error which variables' values could help. That was too narrow: it left the chain of 12 functions at over 20 s. The [count](#giving-up-after-too-many-attempts) was tried after it, and separately:
+The trial repaired refusals in another way, by recording in each error which variables' values could help. That was too narrow: it left the chain of 12 functions at over 20 s. The [list](#remembering-what-failed) was tried after it, and separately. These are the times for 6, 12 and 24 levels:
 
-| Refused program | Before | With the count |
-| --- | ---: | ---: |
-| A chain of 8, 12 and 16 functions | 1.3 s, over 20 s, over 20 s | 0.01 s each |
-| A call nested 8, 12 and 16 deep in arguments | 0.03 s, 0.23 s, 3.5 s | 0.01 s each |
-| `nat_divides_l_lcm` of the library | 11.4 s | 0.6 s |
+| Program | Extract: today at 6 and 12 | Extract: with the list at 12 and 24 | Refuse: today at 6 and 12 | Refuse: with the list at 12 and 24 |
+| --- | --- | --- | --- | --- |
+| Functions that pass `n` on | 0.27 s, over 20 s | 0.01 s, 0.02 s | 0.11 s, over 20 s | 0.02 s, 0.02 s |
+| Functions that pass `succ n` on | 15.41 s, over 20 s | 0.04 s, 0.17 s | 6.45 s, over 20 s | 0.05 s, 0.16 s |
+| The same with two arguments | over 20 s, over 20 s | 0.11 s, 0.93 s | over 20 s, over 20 s | 0.07 s, 0.89 s |
+| Calls inside arguments | 0.03 s, 0.68 s | 0.02 s, 0.02 s | 0.04 s, 0.32 s | 0.02 s, 0.02 s |
+| Nested `let`s | 3.90 s, over 20 s | 0.03 s, 0.06 s | 1.90 s, over 20 s | 0.03 s, 0.05 s |
+| Nested `let`s, each used twice | 0.20 s, over 20 s | 0.15 s, over 20 s | 0.13 s, over 20 s | 0.02 s, 0.03 s |
+| Functions that return pairs | 0.01 s, 0.02 s | 0.02 s, 0.03 s | 0.02 s, 0.02 s | 0.02 s, 0.02 s |
 
-The limit changes nothing else that we could find. We gave 1,528 definitions of the library and the examples to both versions. Both refuse the same 1,272, and give the same program for the other 256.
+Each time is the longest over two or three functions at the center. Calls inside arguments take over 20 s today at 24 levels. The one program that is still slow is explained under the [costs](#the-costs).
+
+The list changes no other result. Of 1,497 definitions of the library and the examples, both versions refuse the same 1,246, with the same error codes, and give the same program for the other 251.
 
 **Running,** compiled with `leanc -O3`:
 
@@ -140,7 +156,7 @@ Both rest on Feijoa's consistency theorem and on Lean's `propext` and `Quot.soun
 
 **So the proofs of extraction would import the model of the rules.** Today they do not, and the [layout of the code](../organization.md#codebase-layout-and-dependency-direction) says so. The reason given there is that the command line and the server stay independent of the model. The import would be in proof files only, and the extractor's own code would not depend on it. Building the proofs then waits for the model.
 
-Each of the passes needs a theorem that it keeps the value of a program, like the existing `eval_optNat`. The limit on attempts needs one line: if a second attempt succeeds, its result is what is returned. The theorems are about successful extraction, and say nothing about a refusal.
+Each of the passes needs a theorem that it keeps the value of a program, like the existing `eval_optNat`. The list of failures needs little: it can only turn an attempt into an error, and the theorems are about successful extraction. We have written this proof, on top of the open fix for [#593](https://github.com/d2b4/feijoa/issues/593), and the text of the theorems stays the same.
 
 **Untested:** how long these proofs are. The existing ones for a new run-time type are the best guide.
 
@@ -160,7 +176,7 @@ We compare them on what this design changes: how an element of a finite type run
 
 **So the number is the usual answer,** and we adopt it. We differ in how the system knows, because our type is a recursive function and not a declaration. Every system above that gets a number does it for a declared type. We found none that recognizes one computed by recursion, and Lean's compiler, given exactly our type, runs chains of constructors.
 
-**A limit on the work of a search is common.** Lean [stops looking for an instance](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Meta/SynthInstance.lean) after `synthInstance.maxHeartbeats` allocations, and says so. Our count does not depend on the machine either.
+**Remembering the results of a search is common.** Lean keeps a table of the problems that its search for an instance has met, so that it solves each of them [once](../bibliography.md#selsam-ullrich-and-de-moura-2020). That paper gives the same reason: a chain of diamonds takes exponential time without it. We keep only failures, because a success is used at once. Lean also [stops looking](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Meta/SynthInstance.lean) after `synthInstance.maxHeartbeats` allocations, and says so. We have no such limit.
 
 **The second pass is known too.** [Santos](../bibliography.md#santos-1995) studied it for Haskell and found that it "does not seem to improve many programs" there. Here it matters more, because each unchanged function argument would otherwise become a chain of calls.
 
@@ -175,16 +191,18 @@ We compare them on what this design changes: how an element of a finite type run
 | **Define `Fin n` in the library as a number and a proof,** as in Lean and MathComp | The extractor needs only to drop the proof. Most used elsewhere. | The 19 ported files of finite types and sums use that `Fin (succ n)` *is* `Fin n + 1`, by computation. With a pair it is only equivalent, and those proofs would be rewritten. Authors' own recursive types would stay refused. `FinNat n` is there for those who want the pair, and this design makes it run. |
 | **A built-in `Fin`** | The extractor and the checker could both be fast | New rules in the kernel, the model and their proofs, for a type that is definable |
 | **Representations declared by the author,** as Theocharis and Brady propose | Covers other types, such as vectors | New syntax, and a proof from each author, before the first sum runs. This design does not stand in its way. |
-| **For refusals: record what could help** in each error, and try again only then | The trial did this. It never gives up by a count. | Too narrow, as said above, and each case left out is a program that takes exponential time |
-| **For refusals: remember failed attempts,** as [tabled](../bibliography.md#selsam-ullrich-and-de-moura-2020) instance search does | No limit | The second attempt is at another term, with the argument put in, so a table would seldom match. It would also run through every proof about the extractor. |
+| **For nested programs: record what could help** in each error, and try again only then | The trial did this. It needs no list. | Too narrow, as said above, and each case left out is a program that takes exponential time |
+| **For nested programs: give up after a number of failed attempts** | A few lines, and every refusal is soon | It refuses working programs. With a limit of 1,000, an earlier version of this proposal, six plain functions that pass a 3 on to a sum over `Fin n` were refused. Today they are extracted in 0.04 s. |
+| **For nested programs: translate a `let` with its value at hand,** and look the value up only where evaluation is stuck | One attempt for each term, so nothing to remember | The proofs relate a body to its translation for every value of the variable. They would all have to be redone for a variable with a known value. This is the way to go if the list turns out to be too little. |
 | **The number without the passes** | Half of the code | It misses the goal. The table above has the times. |
 
 ## The costs
 
-- **About 650 more lines in the extractor,** and their proofs. The passes are about 370 of them.
+- **About 650 more lines in the extractor** for `Fin n`, and their proofs. The passes are about 370 of them.
 - **A special case for one type.** The recognizer has to follow if the library's definition changes. A test with the library's `Fin` will fail then.
 - **Proofs of extraction wait for the model,** as said above. A change to the model rebuilds them.
-- **The limit could refuse a program that would have succeeded** after more than 1,000 failed attempts inside one attempt. No definition that we tried and that is accepted needed more than 7. The message says when the limit was the reason, and one constant sets it.
+- **About 270 more lines for the list and the second way to search.** Comparing terms with the list takes time too, but only in programs in which an attempt failed.
+- **Some time still doubles with each level.** Take nested `let`s whose values are each used twice, as in `let y := sub x x in`, around a type that depends on the last one. With the list, 12 levels take 0.15 s, 16 take 0.9 s and 20 take 9 s. The extracted program is short. The time goes to the evaluator that the extractor shares with the checker, which computes a value again at each use. The checker takes exponential time on the same values. That is [#623](https://github.com/d2b4/feijoa/issues/623), and [PR 633](https://github.com/d2b4/feijoa/pull/633) proposes the repair for the checker. If its evaluator is not taken over by the extractor, this case needs its own.
 - **Errors change.** Some programs that were refused with one code get another, or are accepted.
 - **Programs change.** Of 243 definitions that both versions extracted, 107 got another program. Bounds proved on the [steps of extracted programs](program-cost.md) would have to be proved again. There are none in the library yet.
 
@@ -192,13 +210,13 @@ We compare them on what this design changes: how an element of a finite type run
 
 After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same files. Each step is a pull request with its proofs.
 
-1. **The limit on failed attempts.** Fixes #617.
+1. **The list of what failed.** Fixes #617 and #632.
 2. **Leave out types, elements of `Empty` and proofs computed by recursion.** The section on `Empty` in [extraction.md](extraction.md) is rewritten here.
 3. **An element of `Fin n` as a number.** Fixes #589, and the size in #615. [extraction.md](extraction.md) and the layout of the code change here.
 4. **The three passes,** with a test that a sum and two searches stay near an ordinary program at 1,000 and 10,000.
 5. **Library functions that start from `n`,** so that its own search is fast.
 
-**The checker is slow on these programs too.** Deciding `repeated_in 17` by computation took 12 s and 11 GB. That has another cause, in the kernel: it computes a recursive result again at each use ([#623](https://github.com/d2b4/feijoa/issues/623)). It needs its own proposal.
+**The checker is slow on these programs too.** Deciding `repeated_in 17` by computation took 12 s and 11 GB. That has another cause, in the kernel: it computes a recursive result again at each use ([#623](https://github.com/d2b4/feijoa/issues/623)). [PR 633](https://github.com/d2b4/feijoa/pull/633) proposes the repair.
 
 ## What is open
 
