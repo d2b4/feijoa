@@ -17,10 +17,11 @@ FEIJOA_CACHE says what this machine may do. AWS enforces the same limits:
 A request is signed when AWS credentials are in the environment. A Claude session has only placeholders
 there, and the network proxy signs again.
 
-DANBLICK_STORAGE_API_URL is for a worker whose proxy cannot sign, such as an Antigravity session. This then
-asks that API, which the owner runs, for a link to each file. The links can add files
-to the workers' area but not replace them. DANBLICK_STORAGE_API_TOKEN is sent to the API as the token. In a
-session it holds only a placeholder, which the proxy replaces with the real token.
+A variable whose name ends in STORAGE_API_URL is for a worker whose proxy cannot sign, such as an Antigravity
+session. This then asks that API, which the owner runs, for a link to each file. The links can add files to the
+workers' area but not replace them. The variable whose name ends in STORAGE_API_TOKEN is sent to the API as the
+token. In a session it holds only a placeholder, which the proxy replaces with the real token. The start of both
+names is up to the environment, because other tools of its owner read them too.
 
 FEIJOA_CACHE_URL names another S3-style server, for tests.
 
@@ -76,6 +77,11 @@ OTHERS = set(
     "analyze-profile aquery canonicalize-flags clean config cquery dump fetch help info license"
     " mobile-install mod print_action query shutdown sync vendor version".split()
 )
+
+
+def setting(env, ending):
+    """The variable whose name ends in `ending`, or "" if none is set. With several, the first by name."""
+    return next((env[name].strip() for name in sorted(env) if name.endswith(ending) and env[name].strip()), "")
 
 
 def sign(method, host, path, headers, env, now=None):
@@ -219,7 +225,7 @@ class Store:
 
     def __init__(self, url, env, api=None):
         self.url = urllib.parse.urlsplit(url)
-        token = env.get("DANBLICK_STORAGE_API_TOKEN", "").strip()
+        token = setting(env, "STORAGE_API_TOKEN")
         self.downloads = Links(f"{api}/cache/download-urls", token, "reading", download_link) if api else None
         self.uploads = Links(f"{api}/cache/upload-urls", token, "writing", upload_link) if api else None
         self.env = env
@@ -483,12 +489,12 @@ def main(command, env=os.environ):
     child = {name: value for name, value in env.items() if name != "FEIJOA_CACHE"}
     if with_flags(command, ["x"]) == command:  # such as `bazel info`, which uses no cache
         return subprocess.call(command, env=child)
-    api = env.get("DANBLICK_STORAGE_API_URL", "").strip().rstrip("/")
+    api = setting(env, "STORAGE_API_URL").rstrip("/")
     # These requests carry a token, so never send them in the clear.
     parts = urllib.parse.urlsplit(api)
     local = (parts.scheme, parts.hostname) == ("http", "127.0.0.1")
     if api and not (local or parts.scheme == "https" and parts.hostname):
-        print("DANBLICK_STORAGE_API_URL must start with https://", file=sys.stderr)
+        print("The address of the storage API must start with https://", file=sys.stderr)
         return 2
     store = Store(env.get("FEIJOA_CACHE_URL", LINKED_URL if api else URL), env, api)
     with Server(("127.0.0.1", 0), handler(store, read, write)) as server:

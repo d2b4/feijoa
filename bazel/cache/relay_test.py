@@ -298,7 +298,7 @@ class LinkTest(ServerTest):
         self.assertEqual(server.store.count["uploads"], 2)
 
     def test_the_token_goes_to_the_api_and_not_to_s3(self):
-        for env, sent in ({"DANBLICK_STORAGE_API_TOKEN": "placeholder\n"}, "Bearer placeholder"), ({}, None):
+        for env, sent in ({"OWNER_STORAGE_API_TOKEN": "placeholder\n"}, "Bearer placeholder"), ({}, None):
             with self.subTest(env):
                 self.api.tokens.clear()
                 self.s3.tokens.clear()
@@ -481,7 +481,7 @@ class CommandTest(unittest.TestCase):
 
     def test_the_storage_api_must_use_https(self):
         for url in ("http://api.example", "api.example", "https://", "http://127.0.0.1:80@api.example"):
-            env = {"FEIJOA_CACHE": "worker", "DANBLICK_STORAGE_API_URL": url}
+            env = {"FEIJOA_CACHE": "worker", "OWNER_STORAGE_API_URL": url}
             with self.subTest(url), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(relay.main([sys.executable, "-c", "", "test"], env), 2)
 
@@ -501,7 +501,7 @@ class CommandTest(unittest.TestCase):
         env = {"FEIJOA_CACHE": "worker"}
         with contextlib.redirect_stderr(io.StringIO()), unittest.mock.patch("os.cpu_count", return_value=2):
             self.assertEqual(relay.main([sys.executable, "-c", check, "test"], env), 1)
-            env["DANBLICK_STORAGE_API_URL"] = "https://api.example/"
+            env["OWNER_STORAGE_API_URL"] = "https://api.example/"
             self.assertEqual(relay.main([sys.executable, "-c", check, "test"], env), 0)
 
     def test_the_command_gets_the_cache_and_not_the_mode(self):
