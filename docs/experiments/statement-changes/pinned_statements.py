@@ -209,7 +209,8 @@ end Feijoa.Audit
 
 def selftest(lean):
     """A relation gains a constructor: the two pins that reach it change, and the third does not.
-    A pin is added before a pin with a `match` in its statement: no other pin changes."""
+    A pin is added before a pin with a `match` in its statement: no other pin changes.
+    Two pins apply one theorem to one statement and one of them changes: one pin changes, not both."""
     weaker = CONTROL.replace("  | step : Even n → Even (n+2)\n", "  | step : Even n → Even (n+2)\n  | one : Even 1\n")
     longer = CONTROL.replace("example : ∀ n : Nat, (match", "example : Feijoa.dbl 1 = 2 := rfl\nexample : ∀ n : Nat, (match")
     assert weaker != CONTROL and longer != CONTROL
@@ -224,6 +225,12 @@ def selftest(lean):
             print(f"{a} against {b}: same, changed, removed, added = {got}; expected {want}")
             if got != want:
                 sys.exit("selftest FAILED")
+    twins = [Pin("p1", "1", "Feijoa.t", "h1", "o1", []), Pin("p2", "2", "Feijoa.t", "h1", "o1", [])]
+    same, changed, lost, came = match_pins(twins, [twins[0], twins[1]._replace(hash="h2")])
+    got, want = (same, len(changed), len(lost), len(came)), (1, 1, 0, 0)
+    print(f"twin pins, one changed: same, changed, removed, added = {got}; expected {want}")
+    if got != want:
+        sys.exit("selftest FAILED")
     print("selftest passed")
 
 
@@ -262,9 +269,20 @@ def match_pins(bpins, hpins):
     cb, ch = collections.Counter(map(key, bpins)), collections.Counter(map(key, hpins))
     gone, new = cb - ch, ch - cb
     gone_names, new_names = {k[0] for k in gone}, {k[0] for k in new}
-    changed = [p for p in bpins if key(p) in gone and p.proved in new_names]
-    lost = [p for p in bpins if key(p) in gone and p.proved not in new_names]
-    came = [p for p in hpins if key(p) in new and p.proved not in gone_names]
+
+    def take(pins, left):
+        """As many pins per key as `left` counts, so that two pins with one key are not both taken for one."""
+        left, out = collections.Counter(left), []
+        for p in pins:
+            if left[key(p)] > 0:
+                left[key(p)] -= 1
+                out.append(p)
+        return out
+
+    went, arrived = take(bpins, gone), take(hpins, new)
+    changed = [p for p in went if p.proved in new_names]
+    lost = [p for p in went if p.proved not in new_names]
+    came = [p for p in arrived if p.proved not in gone_names]
     return sum((cb & ch).values()), changed, lost, came
 
 
