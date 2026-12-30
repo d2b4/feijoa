@@ -826,6 +826,12 @@ Google. *What to look for in a code review*, in Google Engineering Practices, as
 
 Lists what a reviewer checks. The same guidelines take from its section on documentation that a reviewer asks for what is missing and looks for what the change makes out of date. Read: all of it. Stored copy: `sha256:0a6643fc4ce2bc73e4d7a4ac01df694085adf9bd70cb499c5e8645dfd8c1f839`.
 
+### Gerrit review labels
+
+Gerrit Code Review. *Review Labels*, in the documentation of Gerrit 3.12.0. [Source](https://github.com/GerritCodeReview/gerrit/blob/v3.12.0/Documentation/config-labels.txt) · [published page](https://gerrit-review.googlesource.com/Documentation/config-labels.html)
+
+Says how a project sets, for each kind of vote, when a vote is copied to a new version of a change: a condition on what the new version changed, such as only the commit message, and on the vote. [Reviewing changed statements](design/statement-changes.md#a-later-commit-needs-a-fresh-answer) weighs the same idea for a separate agent's answer and does not adopt it. Read: the section `label.Label-Name.copyCondition`, in the source of 3.12.0. Stored copy, of the published page on 2026-12-29: `sha256:d61536a7a4b9fa50066078c9f91085ef78ae45cb35d030d79b721e7af94018e6`.
+
 ## Standards
 
 ### RFC 8259
