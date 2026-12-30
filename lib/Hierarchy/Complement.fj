@@ -44,9 +44,9 @@ section ComplementFields
 
   def complement_element (y : complement.{u} meet join top bot x) : A := fst y
 
-  def complement_top (y : complement.{u} meet join top bot x) : join x (fst y) = top := fst (snd y)
+  def complement_top (y : complement.{u} meet join top bot x) : join x (complement_element y) = top := fst (snd y)
 
-  def complement_bottom (y : complement.{u} meet join top bot x) : meet x (fst y) = bot := snd (snd y)
+  def complement_bottom (y : complement.{u} meet join top bot x) : meet x (complement_element y) = bot := snd (snd y)
 end ComplementFields
 
 -- 2. Negation complements Bool
