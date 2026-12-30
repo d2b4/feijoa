@@ -42,6 +42,10 @@ inductive SurfaceUnOp where
   /-- `{{e}}`: an explicit instance argument. It is not a core constructor: it occurs only as an
       argument at an instance slot, where `SurfaceArgsMatch.consInst` matches `e` itself. -/
   | instArg
+  /-- The position of the expression in the source. Only the located copy of a declaration has
+      these marks (`SurfaceDecl.located`), and only the elaborator reads that copy, to say where an
+      error is. The matcher has no rule for a mark, so it would refuse one. -/
+  | at (sp : Span)
   deriving DecidableEq, Repr
 
 /-- Binary pass-through core type/term constructors. -/
@@ -85,6 +89,8 @@ mutual
         ordered field `OF : IsOrderedField plus mult z o neg inv le lt` from the hypotheses in
         scope; `linarith OF, e1, ..., ek` also uses the terms `ej`. -/
     | linarith (OF : SurfaceExpr) (hyps : List SurfaceExpr)
+    /-- Not a tactic: the position of the next one, in a located copy only (`SurfaceUnOp.at`). -/
+    | at (sp : Span)
 
   /-- Factored surface expression (`~33` constructors vs. `66` unfactored). -/
   inductive SurfaceExpr where
@@ -176,6 +182,12 @@ structure SurfaceParam where
   name : Name
   ty : SurfaceExpr
 
+/-- The expressions of a declaration with their positions marked (`SurfaceUnOp.at`). -/
+structure SurfaceLocated where
+  params : List SurfaceParam
+  retTy : SurfaceExpr
+  body : Option SurfaceExpr
+
 /-- Top-level surface declaration. -/
 structure SurfaceDecl where
   span : Span
@@ -190,10 +202,26 @@ structure SurfaceDecl where
       an instance slot, whose binders are all implicit or instance ones and whose type is a class.
       The validator admits it at a slot only through `SurfaceInstFill.inst`. -/
   isInstance : Bool := false
+  /-- The same declaration with positions marked, or `none` where there is no source to read them
+      from. It is a function because only a declaration with an error needs it: calling it parses
+      the module once more (`parseLocated`). -/
+  located : Unit → Option SurfaceLocated := fun _ => none
 
 /-- Canonical span-erased copy of a `SurfaceDecl`. -/
 def SurfaceDecl.eraseSpan (d : SurfaceDecl) : SurfaceDecl :=
-  { d with span := ⟨0, 0⟩ }
+  { d with span := ⟨0, 0⟩, located := fun _ => none }
+
+/-- `e` without a position mark at its root. -/
+def SurfaceExpr.unmark : SurfaceExpr → SurfaceExpr
+  | .unOp (.at _) e => e
+  | e => e
+
+/-- `e` marked with the position `sp`, unless it has a mark, which is the more exact one:
+    the one inside the parentheses of `(e)`. -/
+def SurfaceExpr.markAt (sp : Span) (e : SurfaceExpr) : SurfaceExpr :=
+  match e with
+  | .unOp (.at _) _ => e
+  | _ => .unOp (.at sp) e
 
 /-- Whether `x` occurs in `ys`, compared with `nameEq` (stops at the first match). -/
 def memName (x : Name) : List Name → Bool
@@ -1544,6 +1572,7 @@ mutual
     | .rewrite r1 p1 => fun | .rewrite r2 p2 => r1 == r2 && SurfaceExpr.beq p1 p2 | _ => false
     | .ring c1 hs1 => fun | .ring c2 hs2 => SurfaceExpr.beq c1 c2 && SurfaceExprList.beq hs1 hs2 | _ => false
     | .linarith c1 hs1 => fun | .linarith c2 hs2 => SurfaceExpr.beq c1 c2 && SurfaceExprList.beq hs1 hs2 | _ => false
+    | .at sp1 => fun | .at sp2 => sp1 == sp2 | _ => false
 
   def SurfaceExprList.beq : List SurfaceExpr → List SurfaceExpr → Bool
     | [] => fun | [] => true | _ => false

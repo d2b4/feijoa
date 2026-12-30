@@ -22,7 +22,16 @@ open Feijoa.Frontend
 open Feijoa.Frontend.Surface
 open Feijoa.Frontend.ObjectFile
 
-theorem sameDecls_eq : ∀ {as bs : List SurfaceDecl}, sameDecls as bs = true → as = bs
+/-! ## Modules that differ only in how to find positions
+
+`sameSurfaceModule` compares everything but `SurfaceDecl.located`, a function. That function is read
+only for an error, and a stored elaboration has none, so the comparison is enough. -/
+
+/-- `d` without the function that finds positions inside it. -/
+def eraseLocated (d : SurfaceDecl) : SurfaceDecl := { d with located := fun _ => none }
+
+theorem sameDecls_eq : ∀ {as bs : List SurfaceDecl}, sameDecls as bs = true →
+    as.map eraseLocated = bs.map eraseLocated
   | [], [], _ => rfl
   | [], _ :: _, h | _ :: _, [], h => Bool.noConfusion h
   | a :: as, b :: bs, h => by
@@ -30,16 +39,88 @@ theorem sameDecls_eq : ∀ {as bs : List SurfaceDecl}, sameDecls as bs = true �
       obtain ⟨⟨hsp, hd⟩, hrest⟩ := h
       have hs := eq_of_beq hsp
       have he := SurfaceDecl.beqNoSpan_eq hd
-      rw [sameDecls_eq hrest]
+      rw [List.map_cons, List.map_cons, sameDecls_eq hrest]
       cases a; cases b
-      simp only [SurfaceDecl.eraseSpan, SurfaceDecl.mk.injEq] at he hs ⊢
+      simp only [SurfaceDecl.eraseSpan, SurfaceDecl.mk.injEq, eraseLocated] at he hs ⊢
       simp_all
 
-theorem sameSurfaceModule_eq {a b : SurfaceModule} (h : sameSurfaceModule a b = true) : a = b := by
-  cases a; cases b
+private theorem sameDecls_eraseLocated : ∀ (as bs : List SurfaceDecl),
+    sameDecls as bs = sameDecls as (bs.map eraseLocated)
+  | [], [] | [], _ :: _ | _ :: _, [] => rfl
+  | a :: as, b :: bs => by
+      simp only [List.map_cons, sameDecls, sameDecls_eraseLocated as bs]
+      rfl
+
+theorem sameSurfaceModule_eq {a b : SurfaceModule} (h : sameSurfaceModule a b = true) :
+    a.name = b.name ∧ a.imports = b.imports ∧ a.importSpecs = b.importSpecs ∧
+      a.decls.map eraseLocated = b.decls.map eraseLocated := by
   simp only [sameSurfaceModule, Bool.and_eq_true] at h
   obtain ⟨⟨⟨hn, hi⟩, hs⟩, hd⟩ := h
-  rw [eq_of_beq hn, eq_of_beq hi, eq_of_beq hs, sameDecls_eq hd]
+  exact ⟨eq_of_beq hn, eq_of_beq hi, eq_of_beq hs, sameDecls_eq hd⟩
+
+/-- Each module is the same as `b` when it is the same as `a`. -/
+private theorem sameSurfaceModule_right {a b : SurfaceModule} (h : sameSurfaceModule a b = true)
+    (x : SurfaceModule) : sameSurfaceModule x a = sameSurfaceModule x b := by
+  obtain ⟨hn, hi, hs, hd⟩ := sameSurfaceModule_eq h
+  simp only [sameSurfaceModule, hn, hi, hs]
+  rw [sameDecls_eraseLocated, hd, ← sameDecls_eraseLocated]
+
+private theorem elabSurfaceDecl_eraseLocated (fuel : Nat) (mod : ModName) (ss : List SurfaceImportSpec)
+    (g : List GlobalInfo) (d : SurfaceDecl) :
+    (elabSurfaceDecl fuel mod ss g d).toOption = (elabSurfaceDecl fuel mod ss g (eraseLocated d)).toOption := by
+  unfold elabSurfaceDecl
+  rw [show (eraseLocated d).eraseSpan = d.eraseSpan from rfl]
+  cases elabWithSameHeadFallback (fun eager => elabSurfaceDeclCore fuel mod ss g d.eraseSpan eager) <;> rfl
+
+private theorem ok_of_toOption {ε α : Type} {x y : Except ε α} {a : α}
+    (h : x.toOption = y.toOption) (hx : x = .ok a) : y = .ok a := by
+  subst hx
+  cases y with
+  | ok b => cases h; rfl
+  | error _ => cases h
+
+private theorem elabSurfaceDecls_ok_congr {fuel : Nat} {mod : ModName} {ss : List SurfaceImportSpec} :
+    ∀ {g : List GlobalInfo} {as bs : List SurfaceDecl} {r : List CoreDecl × List GlobalInfo},
+      as.map eraseLocated = bs.map eraseLocated →
+      elabSurfaceDecls fuel mod ss g as = .ok r → elabSurfaceDecls fuel mod ss g bs = .ok r
+  | _, [], [], _, _, h => h
+  | _, [], _ :: _, _, hd, _ => by cases hd
+  | _, _ :: _, [], _, hd, _ => by cases hd
+  | g, a :: as, b :: bs, _, hd, h => by
+      simp only [List.map_cons, List.cons.injEq] at hd
+      simp only [elabSurfaceDecls] at h ⊢
+      obtain ⟨⟨sd, gi⟩, hOne, h1⟩ := except_bind_ok h
+      obtain ⟨⟨more, g'⟩, hRest, h2⟩ := except_bind_ok h1
+      have hOne' : elabSurfaceDecl fuel mod ss g b = .ok (sd, gi) := by
+        refine ok_of_toOption ?_ hOne
+        rw [elabSurfaceDecl_eraseLocated, hd.1, ← elabSurfaceDecl_eraseLocated]
+      simp only [hOne', elabSurfaceDecls_ok_congr hd.2 hRest, bind, Except.bind]
+      exact h2
+
+private theorem elabModuleWith_ok_congr {objects : List ElabMemo} {fuel : Nat} {seen : List GlobalInfo}
+    {a b : SurfaceModule} {r : CoreModule × List GlobalInfo} (h : sameSurfaceModule a b = true)
+    (ha : elabModuleWith objects fuel seen a = .ok r) : elabModuleWith objects fuel seen b = .ok r := by
+  obtain ⟨hn, hi, hs, hd⟩ := sameSurfaceModule_eq h
+  have hl : a.decls.length = b.decls.length := by
+    simpa only [List.length_map] using congrArg List.length hd
+  have hh : (fun e : ElabMemo => e.holds fuel seen a) = fun e => e.holds fuel seen b := by
+    funext e
+    simp only [ElabMemo.holds, sameSurfaceModule_right h]
+  unfold elabModuleWith at ha ⊢
+  rw [← hh]
+  split at ha
+  · exact ha
+  · cases hm : elabSurfaceModule fuel seen a with
+    | error _ => rw [hm] at ha; cases ha
+    | ok p =>
+        rw [hm] at ha
+        suffices hb : elabSurfaceModule fuel seen b = .ok p by rw [hb, ← hl]; exact ha
+        unfold elabSurfaceModule at hm ⊢
+        simp only [SurfaceModule.effectiveImportSpecs, hn, hi, hs] at hm ⊢
+        obtain ⟨u, hc, h1⟩ := except_bind_ok hm
+        obtain ⟨⟨sds, g'⟩, hds, h2⟩ := except_bind_ok h1
+        simp only [hc, elabSurfaceDecls_ok_congr hd hds, bind, Except.bind]
+        exact h2
 
 /-- What a stored elaboration holds is what elaborating its module gives. -/
 def ElabMemoInv (objects : List ElabMemo) (e : ElabMemo) : Prop :=
@@ -49,9 +130,9 @@ def ElabMemoInv (objects : List ElabMemo) (e : ElabMemo) : Prop :=
 def ObjectsFaithful (objects : List ElabMemo) : Prop := ∀ e ∈ objects, ElabMemoInv [] e
 
 private theorem holds_eq {e : ElabMemo} {fuel : Nat} {seen : List GlobalInfo} {m : SurfaceModule}
-    (h : e.holds fuel seen m = true) : e.fuel = fuel ∧ e.seen = seen ∧ e.surface = m := by
+    (h : e.holds fuel seen m = true) : e.fuel = fuel ∧ e.seen = seen ∧ sameSurfaceModule e.surface m = true := by
   simp only [ElabMemo.holds, Bool.and_eq_true] at h
-  exact ⟨Nat.eq_of_beq_eq_true h.1.1, eq_of_beq h.2, sameSurfaceModule_eq h.1.2⟩
+  exact ⟨Nat.eq_of_beq_eq_true h.1.1, eq_of_beq h.2, h.1.2⟩
 
 /-- Elaborations that the elaborator gives can be used instead of elaborating. -/
 theorem elabModuleWith_faithful {objects : List ElabMemo} (h : ObjectsFaithful objects) (fuel : Nat)
@@ -62,8 +143,8 @@ theorem elabModuleWith_faithful {objects : List ElabMemo} (h : ObjectsFaithful o
   · next e hFind =>
       have he := h e (List.mem_of_find?_eq_some hFind)
       have hHolds := List.find?_some hFind
-      obtain ⟨rfl, rfl, rfl⟩ := holds_eq hHolds
-      exact he.symm
+      obtain ⟨rfl, rfl, hSame⟩ := holds_eq hHolds
+      exact (elabModuleWith_ok_congr hSame he).symm
   · rfl
 
 theorem elabDepModulesWithGlobals_faithful {objects : List ElabMemo} (h : ObjectsFaithful objects) {fuel : Nat} :
@@ -102,8 +183,8 @@ theorem elabDepModulesMemo_eq {objects : List ElabMemo} {fuel : Nat} :
             · have he := hMemo e (List.mem_of_find?_eq_some hFind)
               have hHolds := List.find?_some hFind
               obtain ⟨hf, hs, hm⟩ := holds_eq hHolds
-              rw [ElabMemoInv, hf, hs, hm] at he
-              exact he
+              rw [ElabMemoInv, hf, hs] at he
+              exact elabModuleWith_ok_congr hm he
             · simp only [elabModuleWith, hFind]
           have ih := elabDepModulesMemo_eq (objects := objects) (fuel := fuel) (mods := ms)
             (blocks := { name := m.name, imports := importClosure blocks (m.imports.map Prod.snd),

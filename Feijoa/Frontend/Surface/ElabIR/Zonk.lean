@@ -81,6 +81,29 @@ structure InstSlot where
   Φ : List ECof
   lctx : List LocalEntry
 
+/-- Where a metavariable was made, and what for. -/
+structure MetaOrigin where
+  span : Span
+  /-- The implicit parameter it was inserted for, when there is one. -/
+  arg? : Option Name := none
+  /-- The function that has this parameter, or whose universe level it is. -/
+  fn? : Option Name := none
+  /-- The names of the variables in scope, innermost first. -/
+  ctx : List Name := []
+
+/-- What elaboration of a located copy records for error messages. -/
+structure Places where
+  /-- The position of the innermost marked expression that is being elaborated. -/
+  cur : Span
+  metas : List (Nat × MetaOrigin) := []
+  lvls : List (Nat × MetaOrigin) := []
+
+def Places.addMeta (p : Places) (id : Nat) : Places :=
+  { p with metas := (id, { span := p.cur }) :: p.metas }
+
+def Places.addLvl (p : Places) (id : Nat) : Places :=
+  { p with lvls := (id, { span := p.cur }) :: p.lvls }
+
 /-- Mutable-threaded elaboration state for one declaration. -/
 structure ElabState where
   metas : List MetaEntry := []
@@ -106,6 +129,9 @@ structure ElabState where
   annotate : Bool := false
   /-- Instance slots inserted so far, newest first (ADR-19). -/
   instSlots : List InstSlot := []
+  /-- Positions for error messages: `none` until a mark is met (`SurfaceUnOp.at`), so a declaration
+      without an error is elaborated without them. No decision of the elaborator reads them. -/
+  places? : Option Places := none
 
 def lookupMeta (st : ElabState) (id : Nat) : Option MetaEntry :=
   st.metas.find? (·.id == id)
@@ -121,7 +147,9 @@ def solveLvlMeta (st : ElabState) (id : Nat) (sol : ELvl) : ElabState :=
 
 def freshLvlMeta (st : ElabState) : ElabState × Nat × ELvl :=
   let id := st.nextLvlId
-  ({ st with lvlMetas := (id, none) :: st.lvlMetas, nextLvlId := id + 1 }, id, .lmeta id)
+  ({ st with
+      lvlMetas := (id, none) :: st.lvlMetas, nextLvlId := id + 1
+      places? := st.places?.map (·.addLvl id) }, id, .lmeta id)
 
 def freshLvlMetas (st : ElabState) : Nat → ElabState × List ELvl
   | 0 => (st, [])
@@ -220,7 +248,27 @@ def freshMeta (st : ElabState) (d : Nat) (Φ : List ECof) (n : Nat) (ty? : Optio
   let ds := (List.range d).map EDim.var
   let ts := (List.range n).map ETm.lvar
   let entry : MetaEntry := { id := id, d := d, Φ := Φ, n := n, ty? := ty?, sol := none }
-  ({ st with metas := entry :: st.metas, nextId := id + 1 }, .emeta id ds ts)
+  ({ st with
+      metas := entry :: st.metas, nextId := id + 1
+      places? := st.places?.map (·.addMeta id) }, .emeta id ds ts)
+
+/-- Say that the metavariable `id`, the last one made, stands for the implicit parameter `arg` of
+    the function `fn?`, with the variables `ctx` in scope. -/
+def ElabState.nameMeta (st : ElabState) (id : Nat) (arg : Name) (fn? : Option Name) (ctx : List Name) :
+    ElabState :=
+  match st.places? with
+  | none => st
+  | some p =>
+      { st with places? := some { p with
+          metas := p.metas.map fun (i, o) => if i == id then (i, { o with arg? := some arg, fn?, ctx }) else (i, o) } }
+
+/-- Say that the level metavariables from `first` on are universe levels of `fn`. -/
+def ElabState.nameLvls (st : ElabState) (first : Nat) (fn : Name) : ElabState :=
+  match st.places? with
+  | none => st
+  | some p =>
+      { st with places? := some { p with
+          lvls := p.lvls.map fun (i, o) => if first ≤ i then (i, { o with fn? := some fn }) else (i, o) } }
 
 
 mutual

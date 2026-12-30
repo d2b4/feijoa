@@ -51,12 +51,12 @@ theorem checkSurfaceDeclMatches_congr {fuel : Nat} {env : SurfaceMetaEnv} {curMo
     (hDecl : d1.eraseSpan = d2.eraseSpan)
     (hOk : checkSurfaceDeclMatches fuel env curMod ss1 d1 sd = .ok ()) :
     checkSurfaceDeclMatches fuel env curMod ss2 d2 sd = .ok () := by
-  cases d1 with | mk sp1 k nm lps ps ret b sm ii =>
-  cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 =>
-  simp only [SurfaceDecl.eraseSpan, SurfaceDecl.mk.injEq, true_and] at hDecl
+  cases d1 with | mk sp1 k nm lps ps ret b sm ii loc1 =>
+  cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 loc2 =>
+  simp only [SurfaceDecl.eraseSpan, SurfaceDecl.mk.injEq, true_and, and_true] at hDecl
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hDecl
-  have hG : (⟨sp1, k, nm, lps, ps, ret, b, sm, ii⟩ : SurfaceDecl).globals env curMod ss1 =
-      (⟨sp2, k, nm, lps, ps, ret, b, sm, ii⟩ : SurfaceDecl).globals env curMod ss2 := by
+  have hG : (⟨sp1, k, nm, lps, ps, ret, b, sm, ii, loc1⟩ : SurfaceDecl).globals env curMod ss1 =
+      (⟨sp2, k, nm, lps, ps, ret, b, sm, ii, loc2⟩ : SurfaceDecl).globals env curMod ss2 := by
     simp only [SurfaceDecl.globals, hSpecs]
   unfold checkSurfaceDeclMatches at hOk ⊢
   dsimp only [SurfaceDecl.fullTy, SurfaceDecl.hasNamedHole] at hOk ⊢
@@ -224,10 +224,10 @@ private theorem checkpointsValid_match_target {fuel : Nat} {curMod : ModName} {i
           { mod := curMod, name := d.name, modes := declModes d,
             levelArity := d.levelParams.length,
             structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs env0 curMod impSpecs), isInstance := d.isInstance } := by
-        cases hck : ck.surfaceDecl with | mk sp1 k1 nm1 lps1 ps1 ret1 b1 sm1 ii1 =>
-        cases d with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 =>
+        cases hck : ck.surfaceDecl with | mk sp1 k1 nm1 lps1 ps1 ret1 b1 sm1 ii1 loc1 =>
+        cases d with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 loc2 =>
         rw [hck] at hErase
-        simp only [SurfaceDecl.eraseSpan, SurfaceDecl.mk.injEq, true_and] at hErase
+        simp only [SurfaceDecl.eraseSpan, SurfaceDecl.mk.injEq, true_and, and_true] at hErase
         obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hErase
         rfl
       rw [hM, hMetaEq] at hTail
@@ -508,7 +508,10 @@ theorem parseSurfaceChars_impMods {cs : List Char} {m : SurfaceModule}
     (h : ParsesSurfaceCharSource cs m) :
     m.effectiveImportSpecs.map (·.mod) = m.imports.map Prod.snd := by
   unfold ParsesSurfaceCharSource parseSurfaceChars at h
-  obtain ⟨toks, _, hMod⟩ := except_bind_ok h
+  obtain ⟨toks, _, hAll⟩ := except_bind_ok h
+  obtain ⟨m0, hMod, hLocated⟩ := except_bind_ok hAll
+  injection hLocated with hLocated
+  subst hLocated
   unfold parseSurfaceModuleTokens at hMod
   obtain ⟨r1, _, h1⟩ := except_bind_ok hMod
   obtain ⟨p2, _, h2⟩ := except_bind_ok h1; rcases p2 with ⟨mname, r2⟩
