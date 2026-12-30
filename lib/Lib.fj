@@ -177,3 +177,4 @@ import Combinatorics.FiniteInjSurj
 import Hierarchy.LatticeOrder
 import Hierarchy.BoundedLattice
 import Hierarchy.Complement
+import Hierarchy.DistributiveLattice
