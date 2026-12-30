@@ -1,6 +1,6 @@
 # `M12.9`: finite types and finite sums
 
-- **Date:** 2026-12-30. **Commits:** step 1 is #597; steps 2 and 3 are the pull requests after it, and step 3 adds this report. **Quince:** `d2b4/quince` at `b351c18` (read-only).
+- **Date:** 2026-12-30. **Commits:** step 1 is #597 and step 2 is #621. Step 3 is the pull request that adds this report. **Quince:** `d2b4/quince` at `b351c18` (read-only).
 - **Replay:** every module has a row in [lib/LEDGER.md](../../lib/LEDGER.md) and a provenance header. `bash scripts/verify-lib.sh` checks the library. [Programs.fj](m12-9-finite-sums/Programs.fj) holds the programs of §4. The `ms/decl` column was measured with a script that is not in the repository; the ledger's introduction says what it times.
 - **Plan:** [PLAN.md Phase 12](../../PLAN.md#phase-12-library-ported-from-quince-lib-m121m123-and-a-review), item 10, and issue #585. **Earlier stage:** [M12.8](m12-8-loop-spaces-homotopy-groups.md).
 
@@ -14,7 +14,7 @@ The stage is complete, and no stop condition was met.
 - **What computes:** cardinalities, and sums over a range of any length (§4).
 - **What it makes possible:** when the stage was chosen, 1,349 of the Quince files not yet ported used `Combinatorics/FiniteSum`, directly or through other files. Linear algebra, probability and counting are among them.
 - **Lines:** 1,952 Rocq lines became 2,138 Feijoa lines, **1.10** Feijoa lines per Rocq line (1.43 in `M12.8`). Another 366 lines are modules written for Feijoa.
-- **Feijoa changes:** none were needed. **Defects:** nothing false was accepted. Two refusals of something right were found, #588 in the kernel and #589 in the extractor (§5), a slow representation, #615 (§4), a refusal that takes exponential time, #617, and a goal pass that makes the library build refuse a correct module, #618.
+- **Feijoa changes:** none were needed. **Defects:** nothing false was accepted. Two refusals of something right were found, #588 in the kernel and #589 in the extractor (§5), a slow representation, #615 (§4), a refusal that takes exponential time, #617, a goal pass that makes the library build refuse a correct module, #618, and an extractor pass that makes some searches three to four times slower to compile, #631.
 
 ## 1. What was ported, and what was not
 
@@ -66,7 +66,7 @@ Line counts leave out blank and comment lines. `Decls` is the gate's count, whic
 | Feijoa lines per Rocq line, after five files | > 3 | 1.10; highest file 1.85 | no |
 | Files that need a Feijoa change before they can be stated | > 1 in 3 | 0 of 19 | no |
 | Library gate time | > 10 min | 90 s for 183 modules, with a build running beside it (70 s for 169 after step 1) | no |
-| A statement a reviewer cannot classify against its Quince original | any | @REV@ | no |
+| A statement a reviewer cannot classify against its Quince original | any | none; one review found four ledger rows that left out a difference (#621) | no |
 | The same step failed three times for the same reason | any | none | no |
 
 ## 4. Programs
@@ -84,12 +84,15 @@ Each line is one run of `feijoa extract --run` on [Programs.fj](m12-9-finite-sum
 | A place where the sequence 0, 1, …, 9, 0, 1, … in `Fin 10` repeats | 0 | < 1 s |
 | The same in `Fin 30` | 0 | 26 s, 2.1 GB |
 | Number of classes of the finest relation on `Fin 100` | 100 | < 1 s |
+| Number of classes of the full relation on `Fin 400`, with a larger `--fuel`, measured in the review of #621 | 1 | 28 s, 6.7 GB |
 
-**State with `fsum`, run with `sum_range`.** `fsum` has the laws, and does not depend on an order of the terms. It is a poor program: `Fin n` is a type computed from `n`, and extraction has no representation for a type computed from an input. `sum_range` runs in time linear in the length. `fsum_fin_range` proves that they are equal, for any function of the index, so a program can be written with the second and specified with the first; `squares_agree` in the file is an example. This is a way round. Two defects stay open. #589 is the refusal when `n` is an input. #615 is the cost when `n` is a number in the source: a sum over `Fin n` takes time and memory quadratic in `n`, about 1 s and 0.4 GB for 1,000 terms with a larger `--fuel`, because an element of `Fin n` is a chain of up to `n` constructors. Both need a representation of `Fin n` at run time, as a number, for instance, and are worth deciding together before a stage of programs over finite types.
+**State with `fsum`, run with `sum_range`.** `fsum` has the laws, and does not depend on an order of the terms. It is a poor program: `Fin n` is a type computed from `n`, and extraction has no representation for a type computed from an input. `sum_range` runs in time linear in the length. `fsum_fin_range` proves that they are equal, for any function of the index, so a program can be written with the second and specified with the first; `squares_agree` in the file is an example. This is a way round. Two defects stay open. #589 is the refusal when `n` is an input. #615 is the cost when `n` is a number in the source: a sum over `Fin n` takes time and memory quadratic in `n`, about 1 s and 0.4 GB for 1,000 terms with a larger `--fuel`, because the extractor unrolls the recursion and writes the type `Fin k` out at every step. Both need a representation of `Fin n` at run time, as a number, for instance, and are worth deciding together before a stage of programs over finite types.
 
 **One cause was in the library and is fixed.** The function from `Fin n` to numbers was defined at `Fin 0` by `emptyRec`, which the extractor refuses when the result is data. So even `fsum` over `Fin 3` was refused. The three functions that did this now give 0 there (#597).
 
 **Two proofs were too slow to run, and are now searches.** The first versions of step 2 followed Quince: to decide whether a value is in the image of a map, they counted its fibre, which builds an equivalence with some `Fin k` for each question. The proofs checked, and an example of size 1 computed. At size 10, finding two equal values took 27 s and 1 GB. Counting the classes of a relation was refused, after 32 s for 10 points and with no answer after 280 s for 20 (#617). Both now search `Fin n` directly, and the statements are the same. This cost 54 lines, and the two files also check two to three times faster. Only running the programs at larger sizes showed it.
+
+**A repair elsewhere made one of them slow again.** #606 landed while step 2 was in review. It makes most programs faster, but its last pass took three to four times as long to compile the count of classes (#631). Measuring the programs again after merging `main` showed it, and no test would have. The count now adds 0 or 1 to the recursive result instead of matching around it, which the pass handles in the time from before.
 
 ## 5. What the stage showed
 
