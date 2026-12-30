@@ -15,3 +15,6 @@ def lets (n : Nat) : Nat :=
   let d : Nat * Nat := split1 (add (fst c) (snd c)) in
   add (fst d) (snd d)
 def one (n : Nat) : Nat := let a : Nat * Nat := split1 n in add (fst a) (snd a)
+-- the same with each pair passed to a function: the way round #593
+def addPair (a : Nat * Nat) : Nat := add (fst a) (snd a)
+def passed (n : Nat) : Nat := addPair (split1 (addPair (split1 (addPair (split1 (addPair (split1 n)))))))

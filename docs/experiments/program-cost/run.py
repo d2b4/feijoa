@@ -38,6 +38,7 @@ SIZES = {  # entry: inputs that grow
     'Adv.digitsOf': [[n] for n in (4, 8, 12, 16, 20)],
     'Adv.one': [[n] for n in (20, 40, 80)],
     'Adv.lets': [[n] for n in (20, 40, 80)],
+    'Adv.passed': [[n] for n in (20, 40, 80)],
     'Share.shared': [[n, 20] for n in (50, 100, 200)],
     'Share.unshared': [[n, 20] for n in (50, 100, 200)],
 }

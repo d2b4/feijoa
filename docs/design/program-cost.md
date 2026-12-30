@@ -26,7 +26,7 @@ A proof that counts the wrong thing is worse than none. We found one of our own.
 
 About 2.9 million of the instructions are start-up. The cause is in the extractor. It turns the recursion into a loop that visits the whole second list for each item of the first ([#592](https://github.com/d2b4/feijoa/issues/592)). No count of comparisons shows that, and neither does reading the source.
 
-The extractor also loses sharing. A value that the author computes once with `let` can be computed again at each use, and nested pairs double the work each time ([#593](https://github.com/d2b4/feijoa/issues/593)). A cost read off the author's text would be wrong for both reasons.
+The extractor also loses sharing. A value that the author computes once with `let` can be computed again at each use, and with nested pairs the number of copies doubles at each level ([#593](https://github.com/d2b4/feijoa/issues/593)). A cost read off the author's text would be wrong for both reasons.
 
 ## The design
 
