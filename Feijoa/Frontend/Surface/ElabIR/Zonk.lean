@@ -81,6 +81,36 @@ structure InstSlot where
   Φ : List ECof
   lctx : List LocalEntry
 
+/-- Where a metavariable was made, and what for. -/
+structure MetaOrigin where
+  span : Span
+  /-- The implicit parameter it was inserted for, or `_`, when there is one. -/
+  arg? : Option Name := none
+  /-- The function that has this parameter, or whose universe level it is. -/
+  fn? : Option Name := none
+  /-- The names of the variables in scope, innermost first. -/
+  ctx : List Name := []
+
+/-- `os`, newest first, with `f` applied to the origin of each metavariable from `first` on. It stops
+    at the first older one, so naming each metavariable as it is made takes linear time in all. -/
+def MetaOrigin.updateFrom (first : Nat) (f : MetaOrigin → MetaOrigin) :
+    List (Nat × MetaOrigin) → List (Nat × MetaOrigin)
+  | [] => []
+  | (i, o) :: os => if first ≤ i then (i, f o) :: updateFrom first f os else (i, o) :: os
+
+/-- What elaboration of a located copy records for error messages. -/
+structure Places where
+  /-- The position of the innermost marked expression that is being elaborated. -/
+  cur : Span
+  metas : List (Nat × MetaOrigin) := []
+  lvls : List (Nat × MetaOrigin) := []
+
+def Places.addMeta (p : Places) (id : Nat) : Places :=
+  { p with metas := (id, { span := p.cur }) :: p.metas }
+
+def Places.addLvl (p : Places) (id : Nat) : Places :=
+  { p with lvls := (id, { span := p.cur }) :: p.lvls }
+
 /-- Mutable-threaded elaboration state for one declaration. -/
 structure ElabState where
   metas : List MetaEntry := []
@@ -106,6 +136,9 @@ structure ElabState where
   annotate : Bool := false
   /-- Instance slots inserted so far, newest first (ADR-19). -/
   instSlots : List InstSlot := []
+  /-- Positions for error messages: `none` until a mark is met (`SurfaceUnOp.at`), so a declaration
+      without an error is elaborated without them. No decision of the elaborator reads them. -/
+  places? : Option Places := none
 
 def lookupMeta (st : ElabState) (id : Nat) : Option MetaEntry :=
   st.metas.find? (·.id == id)
@@ -121,7 +154,9 @@ def solveLvlMeta (st : ElabState) (id : Nat) (sol : ELvl) : ElabState :=
 
 def freshLvlMeta (st : ElabState) : ElabState × Nat × ELvl :=
   let id := st.nextLvlId
-  ({ st with lvlMetas := (id, none) :: st.lvlMetas, nextLvlId := id + 1 }, id, .lmeta id)
+  ({ st with
+      lvlMetas := (id, none) :: st.lvlMetas, nextLvlId := id + 1
+      places? := st.places?.map (·.addLvl id) }, id, .lmeta id)
 
 def freshLvlMetas (st : ElabState) : Nat → ElabState × List ELvl
   | 0 => (st, [])
@@ -220,7 +255,32 @@ def freshMeta (st : ElabState) (d : Nat) (Φ : List ECof) (n : Nat) (ty? : Optio
   let ds := (List.range d).map EDim.var
   let ts := (List.range n).map ETm.lvar
   let entry : MetaEntry := { id := id, d := d, Φ := Φ, n := n, ty? := ty?, sol := none }
-  ({ st with metas := entry :: st.metas, nextId := id + 1 }, .emeta id ds ts)
+  ({ st with
+      metas := entry :: st.metas, nextId := id + 1
+      places? := st.places?.map (·.addMeta id) }, .emeta id ds ts)
+
+/-- Say that the metavariable `id`, the last one made, stands for the implicit parameter `arg` of
+    the function `fn?`, with the variables `ctx` in scope. -/
+def ElabState.nameMeta (st : ElabState) (id : Nat) (arg : Name) (fn? : Option Name) (ctx : List Name) :
+    ElabState :=
+  match st.places? with
+  | none => st
+  | some p =>
+      { st with places? := some { p with
+          metas := MetaOrigin.updateFrom id ({ · with arg? := some arg, fn?, ctx }) p.metas } }
+
+/-- Say that the metavariable `id`, the last one made, stands for a `_` with the variables `lctx` in
+    scope. -/
+def ElabState.nameHole (st : ElabState) (id : Nat) (lctx : List LocalEntry) : ElabState :=
+  if st.places?.isSome then st.nameMeta id ['_'] none (lctx.map (·.name)) else st
+
+/-- Say that the level metavariables from `first` on are universe levels of `fn`. -/
+def ElabState.nameLvls (st : ElabState) (first : Nat) (fn : Name) : ElabState :=
+  match st.places? with
+  | none => st
+  | some p =>
+      { st with places? := some { p with
+          lvls := MetaOrigin.updateFrom first ({ · with fn? := some fn }) p.lvls } }
 
 
 mutual

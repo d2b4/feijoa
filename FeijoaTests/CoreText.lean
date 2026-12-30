@@ -45,7 +45,7 @@ def coreOfUnOp (a : CoreExpr) : SurfaceUnOp → Option CoreExpr
   | .papp r => some (.papp a r)
   | .merid r => some (.merid a r)
   | .idIn φ => some (.idIn φ a)
-  | .instArg => none
+  | .instArg | .at _ => none
 
 def coreOfBinOp (a b : CoreExpr) : SurfaceBinOp → CoreExpr
   | .sum => .sum a b | .cSum => .cSum a b | .cons => .cons a b

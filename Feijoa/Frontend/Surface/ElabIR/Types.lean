@@ -127,17 +127,30 @@ inductive LinarithFailure where
   | proofFailed
   deriving DecidableEq, Repr
 
+/-- A metavariable in an error: its number, and what a reader can recognize it by. Those fields
+    are known once the declaration is elaborated from its located copy (`ElabState.places?`). -/
+structure MetaRef where
+  id : Nat
+  /-- The implicit parameter that it stands for, or `_` for one that is written as `_`. -/
+  arg? : Option Name := none
+  /-- The function whose implicit parameter or universe level it is. -/
+  fn? : Option Name := none
+  ty? : Option CoreExpr := none
+  deriving Repr
+
+instance : Coe Nat MetaRef := ⟨fun id => { id }⟩
+
 /-- Structured error kinds for type-directed surface elaboration (rendered in `CLI/Diagnostics.lean`). -/
 inductive SurfaceElabErr where
   | outOfFuel (mod : ModName) (decl : Name) (span : Span)
   | unsolvedHole (mod : ModName) (decl : Name) (span : Span) (hole : Name)
-  | unsolvedMeta (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
-  | unsolvedLvlMeta (mod : ModName) (decl : Name) (span : Span) (lvlId : Nat)
+  | unsolvedMeta (mod : ModName) (decl : Name) (span : Span) (metaId : MetaRef)
+  | unsolvedLvlMeta (mod : ModName) (decl : Name) (span : Span) (lvlId : MetaRef)
   | unknownLevelVar (mod : ModName) (decl : Name) (span : Span) (name : Name)
   | duplicateLevelParam (mod : ModName) (decl : Name) (span : Span) (name : Name)
   | levelArityMismatch (mod : ModName) (decl : Name) (span : Span) (name : Name) (expected found : Nat)
-  | metaScopeEscape (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
-  | metaFaceEscape (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
+  | metaScopeEscape (mod : ModName) (decl : Name) (span : Span) (metaId : MetaRef)
+  | metaFaceEscape (mod : ModName) (decl : Name) (span : Span) (metaId : MetaRef)
   | nameCapture (mod : ModName) (decl : Name) (span : Span) (name : Name)
   | tacticInTransparentDef (mod : ModName) (decl : Name) (span : Span)
   | unknownName (mod : ModName) (decl : Name) (span : Span) (name : Name)

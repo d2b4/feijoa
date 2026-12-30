@@ -588,6 +588,9 @@ structure ElabEnv where
   outerLetRhs : List SurfaceExpr := []
   recDisabledReason? : Option (Option (Name × Name) × NonStructuralReason) := none
   activeRec? : Option ActiveRec := none
+  /-- Set in the body of a transparent `def`, where no tactic block is allowed: the validator reads
+      the body against the source and has no rule for one. -/
+  transparentBody : Bool := false
 
 def ElabEnv.effectiveImpSpecs (env : ElabEnv) : List SurfaceImportSpec :=
   if env.impSpecs.isEmpty then
@@ -630,11 +633,19 @@ def ElabEnv.whnf (env : ElabEnv) (st : ElabState) (lctx : List LocalEntry) (t : 
 
 def ElabEnv.unify (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
     (st : ElabState) (a b : ETm) : Except SurfaceElabErr ElabState :=
-  Feijoa.Frontend.Surface.unify env.fuel env.mod env.decl env.span env.levelParams
-    env.globals env.mod env.impMods d Φ lctx st a b
+  describeMetaIn st false <|
+    Feijoa.Frontend.Surface.unify env.fuel env.mod env.decl env.span env.levelParams
+      env.globals env.mod env.impMods d Φ lctx st a b
 
 def ElabEnv.zonk (env : ElabEnv) (st : ElabState) (t : ETm) : Except SurfaceElabErr ETm :=
   (Feijoa.Frontend.Surface.zonk env.fuel st t).toExcept env.mod env.decl env.span
+
+/-- The name that the application spine `t` applies, for error messages. -/
+def headName? (lctx : List LocalEntry) (t : ETm) : Option Name :=
+  match (eAppSpine t []).1 with
+  | .leaf (.gvar _ nm _) => some nm
+  | .lvar i => (lctx[i]?).map (·.name)
+  | _ => none
 
 /-- Insert fresh scoped metavariables for leading `.implicit` and `.inst` `Pi` parameters of
     `f : ty`, unless `expected?` itself expects such a `Pi`. The metavariable of an `.inst`
@@ -656,19 +667,23 @@ def insertImplicits (fuel : Nat) (env : ElabEnv)
   if expIsImp then .ok (st, f, ty)
   else
     match ← env.whnf st lctx ty with
-    | .pi .implicit _ A B =>
+    | .pi .implicit x A B =>
         match fuel with
         | 0 => .error (.outOfFuel env.mod env.decl env.span)
         | fuel + 1 =>
             let (st1, m) := freshMeta st d Φ lctx.length (some A)
+            let st1 := if st1.places?.isSome then
+              st1.nameMeta st.nextId x (headName? lctx f) (lctx.map (·.name)) else st1
             insertImplicits fuel env d Φ lctx st1 (.binOp .app f m) (B.tsubst1 0 m) none stopAtInst
-    | .pi .inst _ A B =>
+    | .pi .inst x A B =>
         if stopAtInst then .ok (st, f, ty)
         else
           match fuel with
           | 0 => .error (.outOfFuel env.mod env.decl env.span)
           | fuel + 1 =>
               let (st1, m) := freshMeta st d Φ lctx.length (some A)
+              let st1 := if st1.places?.isSome then
+                st1.nameMeta st.nextId x (headName? lctx f) (lctx.map (·.name)) else st1
               let slot : InstSlot := { metaId := st.nextId, d := d, Φ := Φ, lctx := lctx }
               let st2 := { st1 with instSlots := slot :: st1.instSlots }
               insertImplicits fuel env d Φ lctx st2 (.binOp .app f m) (B.tsubst1 0 m) none
@@ -799,7 +814,7 @@ private def disabledRecReasonFor (env : ElabEnv) (params : List Name) (spArgs : 
   match env.recDisabledReason? with
   | some (none, r) => r
   | some (some (sn, recVar), r) =>
-      if matchRecArgs sn recVar params spArgs then r else .notPredecessor
+      if matchRecArgs sn recVar params (spArgs.map (·.unmark)) then r else .notPredecessor
   | none => .notPredecessor
 
 def elabSLvl (env : ElabEnv) (sl : SLvl) : Except SurfaceElabErr ELvl :=
@@ -818,6 +833,7 @@ def instGlobalLvls (env : ElabEnv) (st : ElabState) (g : GlobalInfo) (lvls? : Op
         .ok (st, els, g.ty.lsubst (g.levelParams.zip els))
   | none =>
       let (st1, els) := freshLvlMetas st g.levelParams.length
+      let st1 := st1.nameLvls st.nextLvlId g.name
       .ok (st1, els, g.ty.lsubst (g.levelParams.zip els))
 
 /-- Finish elaboration of a synthesized `(tm, ty)` against `expected?`:
@@ -1030,6 +1046,16 @@ def unusedLetRedex (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x 
   (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal',
     expected?.getD (bodyTy.tsubst1 0 eVal'))
 
+/-- The state for elaborating an expression marked with the position `sp`. -/
+def ElabState.enterMark (st : ElabState) (sp : Span) : ElabState :=
+  { st with places? := some { st.places?.getD { cur := sp } with cur := sp } }
+
+/-- The state after a marked expression, back at the position that `before` had. -/
+def ElabState.leaveMark (st before : ElabState) : ElabState :=
+  match before.places? with
+  | none => st
+  | some b => { st with places? := st.places?.map fun p => { p with cur := b.cur } }
+
 mutual
   /-- Elaborate a `SurfaceExpr` in type position, automatically inserting `El` whenever a
       `U l` code expression appears where a type is expected. -/
@@ -1040,6 +1066,10 @@ mutual
     | 0 => .error (.outOfFuel env.mod env.decl env.span)
     | fuel + 1 =>
         match e with
+        -- A position mark, in a located copy only: errors inside `e'` are at `sp`.
+        | .unOp (.at sp) e' => do
+            let (st1, A) ← elabSurfaceType fuel { env with span := sp } dctx Φ lctx (st.enterMark sp) e'
+            .ok (st1.leaveMark st, A)
         | .leaf .empty => .ok (st, .leaf .empty)
         | .leaf .unit => .ok (st, .leaf .unit)
         | .leaf .bool => .ok (st, .leaf .bool)
@@ -1127,7 +1157,7 @@ mutual
             .ok (st3, .glue φ' T' e'' B')
         | .hole none =>
             let (st1, m) := freshMeta st dctx.length Φ lctx.length
-            .ok (st1, m)
+            .ok (st1.nameHole st.nextId lctx, m)
         | .hole (some h) =>
             if st.allowHoles then
               let (st1, m) := freshMeta st dctx.length Φ lctx.length none
@@ -1162,10 +1192,17 @@ mutual
         let whnf (st0 : ElabState) (t : ETm) := env.whnf st0 lctx t
         let whnfNeed (st0 : ElabState) (t : ETm) := env.whnfNeed st0 lctx t
         let fin (st0 : ElabState) (tm ty : ETm) := finishElab env dctx.length Φ lctx st0 tm ty expected?
+        match e with
+        -- A position mark, in a located copy only: errors inside `e'` are at `sp`.
+        | .unOp (.at sp) e' => do
+            let (st1, tm, ty) ←
+              elabSurfaceTerm fuel { env0 with span := sp } dctx Φ lctx (st.enterMark sp) e' expected?
+            .ok (st1.leaveMark st, tm, ty)
+        | _ =>
         env.shapeRetry lctx st expected? (fun st1 => elabSurfaceTerm fuel env0 dctx Φ lctx st1 e expected?) <|
         match e with
         -- `{{e}}` outside an argument position (ADR-19); the `.app` case reads it as an argument
-        | .unOp .instArg _ => .error (.misplacedInstArg env.mod env.decl env.span)
+        | .unOp .instArg _ | .unOp (.at _) _ => .error (.misplacedInstArg env.mod env.decl env.span)
         -- Holes (`?h` rejected strictly in batch mode; recorded in `refine` / `--goals` mode)
         | .hole (some h) =>
             if st.allowHoles then
@@ -1187,6 +1224,7 @@ mutual
               | none => freshMeta st dctx.length Φ lctx.length none
             let id := st1.nextId
             let (st2, m) := freshMeta st1 dctx.length Φ lctx.length (some targetTy)
+            let st2 := st2.nameHole st.nextId lctx
             if st.allowHoles then
               let g : OpenGoal :=
                 { metaId := id, mod := env.mod, decl := env.decl, span := env.span,
@@ -1889,7 +1927,7 @@ mutual
               | some rc =>
                   if !env.explicitParams.any (nameEq · rc.scrutName) then
                     .error (.nonStructuralRec env.mod env.decl env.span (.implicitScrutinee rc.scrutName))
-                  else if matchRecArgs rc.scrutName rc.recVar env.explicitParams spArgs then
+                  else if matchRecArgs rc.scrutName rc.recVar env.explicitParams (spArgs.map (·.unmark)) then
                     match lookupLocalIdx rc.ihName lctx with
                     | some (idx, le) =>
                         match findShadowedRecBinder env rc lctx idx with
@@ -1902,7 +1940,7 @@ mutual
             else if isSelfNoImp && spArgs.length == env.allParams.length then
               match env.activeRec? with
               | some rc =>
-                  if matchRecArgs rc.scrutName rc.recVar env.allParams spArgs then
+                  if matchRecArgs rc.scrutName rc.recVar env.allParams (spArgs.map (·.unmark)) then
                     match lookupLocalIdx rc.ihName lctx with
                     | some (idx, le) =>
                         match findShadowedRecBinder env rc lctx idx with
@@ -2471,7 +2509,7 @@ mutual
                       let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                       .ok (st1, mNm, C)
                   | none => .error (.badMatch env.mod env.decl env.span)
-            let scrutName? : Option Name := match sc with | .var nm none => some nm | _ => none
+            let scrutName? : Option Name := match sc.unmark with | .var nm none => some nm | _ => none
             -- Elaborate branch `e` against `exp` in `ctxB`. Under structural recursion on `Nat` and
             -- `List` the scrutinee `sn` is the current call's argument, so in each branch it is the
             -- branch's constructor form (`bind? = some (sn, ty, val)`, issue #38): it is bound as a
@@ -2598,7 +2636,8 @@ mutual
             | _, _ => .error (.badMatch env.mod env.decl env.span)
         -- Batch cubical tactic block `by { ... }` (M5.4)
         | .byTactics tacs =>
-            match expected? with
+            if env.transparentBody then .error (.tacticInTransparentDef env.mod env.decl env.span)
+            else match expected? with
             | some exp => do
                 let tctx : TacticCtx :=
                   { mod := env.mod, impMods := env.impMods, decl := env.decl, span := env.span,
@@ -3003,6 +3042,11 @@ private def solvedInstSlotFault (env : ElabEnv) (filled : List Nat) (st : ElabSt
             | none => some none
     | _ => none
 
+/-- Where to report an error about an instance slot: at the term it was inserted for when a
+    located copy is being elaborated (`locateElabErr`), and otherwise at the declaration. -/
+private def slotSpan (env : ElabEnv) (st : ElabState) (slot : InstSlot) : Span :=
+  ((st.places?.bind fun p => p.metas.find? (·.1 == slot.metaId)).map (·.2.span)).getD env.span
+
 /-- A slot that unification solved, not the search, must still hold a tier-1 fill, a candidate's
     path, or the validator rejects the body (`Numbered.InstFill`): report the first that does not, as a
     name capture when its root is a shadowed hypothesis. -/
@@ -3012,7 +3056,7 @@ private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabS
     (solvedInstSlotFault env filled st slot).map (slot, ·)
   match bad? with
   | none => .ok st
-  | some (_, some x) => .error (.nameCapture env.mod env.decl env.span x)
+  | some (slot, some x) => .error (.nameCapture env.mod env.decl (slotSpan env st slot) x)
   | some (slot, none) =>
       let dNames := List.replicate slot.d ['i']
       let tNames := slot.lctx.map (·.name)
@@ -3024,7 +3068,7 @@ private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabS
       let solS := match lookupMeta st slot.metaId with
         | some { sol := some t, .. } => some (disp t)
         | _ => none
-      .error (.instanceNotHypothesis env.mod env.decl env.span goalS solS)
+      .error (.instanceNotHypothesis env.mod env.decl (slotSpan env st slot) goalS solS)
 
 /-- Unify the type of each slot that unification solved, not the search, with the type of the
     fill it holds, as `tryFillInstSlot` does for a slot it fills, and add the slot to `filled`.
@@ -3113,16 +3157,16 @@ def resolveInstSlotsAux (env : ElabEnv) (drain : ElabState → Except SurfaceEla
         else
           match firstFail? with
           | none => checkSolvedInstSlots env filled1 st1
-          | some (_, .inr x) => .error (.nameCapture env.mod env.decl env.span x)
+          | some (slot, .inr x) => .error (.nameCapture env.mod env.decl (slotSpan env st1 slot) x)
           | some (slot, .inl cs) =>
               let dNames := List.replicate slot.d ['i']
               let tNames := slot.lctx.map (·.name)
               let goalS := some (etmToCoreExprDisplay st1 dNames tNames (goalOf st1 slot))
               match cs with
-              | [] => .error (.instanceNotFound env.mod env.decl env.span goalS)
+              | [] => .error (.instanceNotFound env.mod env.decl (slotSpan env st1 slot) goalS)
               | _ =>
                   let zk (t : ETm) : ETm := match zonk env.fuel st1 t with | .ok z => z | .outOfFuel => t
-                  .error (.instanceAmbiguous env.mod env.decl env.span goalS
+                  .error (.instanceAmbiguous env.mod env.decl (slotSpan env st1 slot) goalS
                     (cs.map fun c => etmToCoreExprDisplay st1 dNames tNames (zk c.tm)))
 
 /-- `resolveInstSlotsAux` with no slot filled yet. -/
@@ -3188,6 +3232,7 @@ private def hasVaryingSelfCall (fn : Name) (lparams fullExp fullAll preExp preAl
         if inAppHead then false
         else
           let (hd, spArgs) := collectSurfaceApp (.app f u)
+          let spArgs := spArgs.map (·.unmark)
           match hd with
           | .var g lvls? =>
               nameEq g fn && recLvlsMatch lparams lvls? &&
@@ -3218,8 +3263,11 @@ private inductive SuffixRecBranches where
     explicit parameters into the recursor motive (`D15`, issue #5). -/
 private def detectSuffixRec? (d : SurfaceDecl) :
     Option (List SurfaceParam × List SurfaceParam × Name × Option (Name × SurfaceExpr) × SuffixRecBranches) :=
-  match d.body with
-  | some (.matchExpr (.var sn none) m? brs) =>
+  -- Two matches in place of one on `d.body`, to look through position marks.
+  match d.body.map SurfaceExpr.unmark with
+  | some (.matchExpr sc m? brs) =>
+      match sc.unmark with
+      | .var sn none =>
       let allParams := d.params.map (·.name)
       let fullExp := (d.params.filter fun p => p.mode == .explicit).map (·.name)
       if !distinctNames allParams || allParams.any (nameEq · d.name) || surfaceMotiveVarFree sn m? then
@@ -3248,6 +3296,7 @@ private def detectSuffixRec? (d : SurfaceDecl) :
                     some (preParams, sufParams, sn, m?, .list z h t c)
                   else none
               | _ => none
+      | _ => none
   | _ => none
 
 /-- Elaborate a root structurally recursive `Nat`/`List` `match` with trailing explicit parameters
@@ -3369,6 +3418,8 @@ def elabSurfaceDeclBody (astFuel : Nat) (envTy env : ElabEnv) (d : SurfaceDecl)
       if d.kind == .defDecl && b.isByTactics then
         .error (.tacticInTransparentDef envTy.mod d.name d.span)
       else do
+        let envTy := { envTy with transparentBody := d.kind == .defDecl }
+        let env := { env with transparentBody := d.kind == .defDecl }
         let genRes ←
           match detectSuffixRec? d with
           | some (preParams, sufParams, sn, m?, kind) =>
@@ -3441,9 +3492,9 @@ def elabSurfaceDeclDrained (fuel : Nat) (mod : ModName) (impSpecs : List Surface
     -- without one takes the path it took before them.
     let st3i ← if st3.instSlots.isEmpty then .ok st3
       else resolveInstSlots envTy drain (st3.instSlots.length + 1) (← drain st3)
-    let st4a ← drain st3i
+    let st4a ← describeMetaIn st3i true (drain st3i)
     let st4b := defaultReifiedBaseLvls st4a
-    let st4 ← drain st4b
+    let st4 ← describeMetaIn st4b true (drain st4b)
     .ok { st := st4,
           fullTy := paramTys.foldr (fun (m, x, A) acc => .pi m x A acc) retTy',
           body? := bodyETm?.map fun b' => bodyLamTys.foldr (fun (_, x, A) acc => .lam x A acc) b' }
@@ -3494,8 +3545,8 @@ def emitSurfaceDecl (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportS
 def elabSurfaceDeclCore (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec) (globals : List GlobalInfo)
     (d : SurfaceDecl) (eager : Bool := false) : Except SurfaceElabErr (CoreDecl × GlobalInfo) := do
   let run (annotate : Bool) : Except SurfaceElabErr ((CoreDecl × GlobalInfo) × Bool) := do
-    emitSurfaceDecl fuel mod impSpecs globals d
-      (← elabSurfaceDeclDrained fuel mod impSpecs globals d false eager annotate)
+    let r ← elabSurfaceDeclDrained fuel mod impSpecs globals d false eager annotate
+    describeMetaIn r.st true (emitSurfaceDecl fuel mod impSpecs globals d r)
   let (plain, refused) ← run false
   if !refused then .ok plain
   else
@@ -3568,6 +3619,23 @@ def SurfaceElabErr.mapSpan (f : Span → Span) : SurfaceElabErr → SurfaceElabE
   | .ringFailed a0 a1 sp a3 a4 => .ringFailed a0 a1 (f sp) a3 a4
   | .linarithFailed a0 a1 sp a3 a4 => .linarithFailed a0 a1 (f sp) a3 a4
 
+/-- The error `e` of elaborating `d`, with the position of the expression it is about, or `e` itself.
+
+    The declaration is elaborated once more, from its copy with positions marked
+    (`SurfaceDecl.located`). Only a declaration with an error pays for positions this way, as only a
+    file with a syntax error pays for good messages in Python's parser. The marks do not change
+    what the elaborator does, so the second run fails like the first; if it does not, `e` stands. -/
+def locateElabErr {α : Type} (d : SurfaceDecl) (run : SurfaceDecl → Except SurfaceElabErr α)
+    (e : SurfaceElabErr) : SurfaceElabErr :=
+  match d.located () with
+  | none => e
+  | some l =>
+      -- A declaration whose body was dropped (`statementsOf`) is run without it again.
+      let body := if d.body.isSome then l.body else none
+      match run { d with params := l.params, retTy := l.retTy, body, located := fun _ => none } with
+      | .error e' => if e'.ctorIdx == e.ctorIdx then e' else e
+      | .ok _ => e
+
 /-- Elaborate one `SurfaceDecl` into canonical core `CoreDecl` + updated `GlobalInfo` entry.
 
     Elaboration runs on `d.eraseSpan`, and `d.span` is then put back into the `CoreDecl` and into
@@ -3582,7 +3650,8 @@ def elabSurfaceDecl (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportS
   | .ok (sd, gi) => .ok ({ sd with span := d.span }, gi)
   | .error e =>
       .error (hintOwnNameImport mod impSpecs globals d
-        (e.mapSpan fun sp => if sp = ⟨0, 0⟩ then d.span else sp))
+        (locateElabErr d (fun d' => elabSurfaceDeclCore fuel mod impSpecs globals d')
+          (e.mapSpan fun sp => if sp = ⟨0, 0⟩ then d.span else sp)))
 
 def elabSurfaceDecls (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec) :
     List GlobalInfo → List SurfaceDecl → Except SurfaceElabErr (List CoreDecl × List GlobalInfo)
@@ -3744,7 +3813,10 @@ def inspectSurfaceDeclGoalsCore (fuel : Nat) (mod : ModName) (impSpecs : List Su
 def inspectSurfaceDeclGoals (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec)
     (globals : List GlobalInfo) (d : SurfaceDecl) :
     Except SurfaceElabErr (List DisplayGoal × GlobalInfo) :=
-  elabWithSameHeadFallback (inspectSurfaceDeclGoalsCore fuel mod impSpecs globals d)
+  match elabWithSameHeadFallback (inspectSurfaceDeclGoalsCore fuel mod impSpecs globals d) with
+  | .ok r => .ok r
+  | .error e =>
+      .error (locateElabErr d (fun d' => inspectSurfaceDeclGoalsCore fuel mod impSpecs globals d' false) e)
 
 def inspectSurfaceDeclsGoals (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec) :
     List GlobalInfo → List SurfaceDecl → Except SurfaceElabErr (List DisplayGoal × List GlobalInfo)
