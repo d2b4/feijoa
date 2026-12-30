@@ -27,6 +27,9 @@ feijoa=$root/.bazel/bin/bin/feijoa
 expect accepted '' GraphQuotient.fj "$feijoa" check --root "$root/lib" "$here/GraphQuotient.fj"
 expect refused 'PATH_BOUNDARY_MISMATCH] [GraphQuotientCell.recCell]' GraphQuotientCell.fj \
   "$feijoa" check --root "$root/lib" "$here/GraphQuotientCell.fj"
+expect refused 'PATH_BOUNDARY_MISMATCH] [CircleLoop.circleLoop]' CircleLoop.fj \
+  "$feijoa" check --root "$root/lib" "$here/CircleLoop.fj"
+expect accepted '' CircleBase.fj "$feijoa" check --root "$root/lib" "$here/CircleBase.fj"
 
 cp "$here"/*.agda "$work"
 cd "$work"

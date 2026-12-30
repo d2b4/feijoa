@@ -10,7 +10,7 @@
 2. **Do not build a way to declare types now.** A small version adds no new types, only exact equations. A full version adds types that no planned work needs yet, and would be a much larger project.
 3. **Before adding any further built-in type of points and paths, try the graph quotient,** one type that could replace both the circle and pushouts.
 
-Only the first needs an answer now. It does not get in the way of the others.
+Only the first needs an answer now. It does not get in the way of the others. Together they suggest an answer to part of the [specification's first open question](specification.md#open-questions), which built-in types are essential: the mathematics in Quince uses suspensions, pushouts and the circle, and of these three only pushouts have to be built in.
 
 ## The problem
 
@@ -71,7 +71,7 @@ Three things follow.
 
 **The exact equation that Feijoa would lose is not one that a declared type usually has.** The built-in suspension takes a meridian to a meridian exactly under coercion. The same type declared in Cubical Agda does not: Agda [refuses the proof by reflexivity](../research-log/2026-12-30-higher-inductive-types.md). Cavallo and Harper's rule has the same correction. Coquand, Huber and Mörtberg explain that a simpler rule works for types with simple endpoints (§3.4), so a scheme could keep the equation, at the price of a second rule.
 
-**We found no machine-checked proof of a general scheme for a cubical theory.** We searched on 2026-12-28 ([record](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/user-defined-types.md#newer-work)) and again for this proposal. Feijoa would have to be the first. The nearest evidence on cost is Loquat's scheme for ordinary inductive types, without paths or cubes: about 17,800 lines of Rocq so far, and not finished.
+**We found no machine-checked proof of a general scheme for a cubical theory.** We searched on 2026-12-28 ([record](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/user-defined-types.md#newer-work)). Feijoa would have to be the first. The nearest evidence on cost is Loquat's scheme for ordinary inductive types, without paths or cubes: about 17,800 lines of Rocq so far, and not finished.
 
 ## How small could a general mechanism be?
 
@@ -90,15 +90,15 @@ So a mechanism that covers just suspensions and pushouts is version A, and Feijo
 
 We tried this in Cubical Agda, where the graph quotient can be declared. For the circle, suspensions and pushouts defined this way, functions compute exactly on every point and every path, also into a type that varies. The other way round is worse: a graph quotient defined from Feijoa's pushouts computes exactly on points, and Feijoa refuses the equation on a path.
 
-The graph quotient has a price for the circle. Today coercion along a constant line leaves `loop` alone exactly. For the circle as a graph quotient that equation is refused in Agda, as for the meridian.
+For the circle, the graph quotient loses nothing of this kind. In Agda a circle declared as its own type has one that the circle as a graph quotient lacks: coercion along a constant line leaves `loop` alone exactly. Feijoa's built-in circle does not have that equation either ([test](../research-log/2026-12-30-higher-inductive-types.md)).
 
 ## The options
 
 | | Option | For | Against |
 | --- | --- | --- | --- |
-| 1 | **Keep everything** | No work. Coercion along a meridian stays exact and fast. | At least 3,000 lines, and a case in every later change, for a type that `lib/` does not use and will not: it [defines suspensions as pushouts](../../lib/README.md#layout-and-names), as Quince does. |
+| 1 | **Keep everything** | No work. Coercion along a meridian stays exact and fast. | At least 3,000 lines, and a case in every later change, for a type that `lib/` does not use and will not: its README [prescribes suspensions as pushouts](../../lib/README.md#layout-and-names), as in Quince. |
 | 2 | **Remove the suspension, use pushouts** (recommended) | Removes those lines. The recursor stays exact. It is what the libraries above and Quince do. | See the costs below. |
-| 3 | **One graph quotient for the circle, suspensions and pushouts** | One type in place of three. New types such as coequalizers get exact equations. Two libraries work this way. | It must be built and proved before anything can go. Its path constructor is as hard as the pushout's, so we expect a cost like the pushout's, against at least 10,800 lines freed. The circle loses an equation. |
+| 3 | **One graph quotient for the circle, suspensions and pushouts** | One type in place of three. New types such as coequalizers get exact equations. Two libraries work this way. | It must be built and proved before anything can go. Its path constructor is as hard as the pushout's, so we expect a cost like the pushout's, against at least 10,800 lines freed. |
 | 4 | **Declarations without recursion** (A, or A and B) | Authors write constructors by name. | All the machinery for declarations, for types that Feijoa can already define. |
 | 5 | **Declarations with recursion and paths** (D) | The usual cubical answer. It could replace the circle, suspensions, truncations and pushouts, and set quotients too if it allows squares. | The largest change to the rules, the kernel and the model since they were written, with no checked proof to follow. We have no reliable estimate. |
 
@@ -135,7 +135,7 @@ The poles are `inlP tt` and `inrP tt`, and the meridian of `a` is `glueP a i`.
 
 1. Wait for [core with numbered variables](../decisions/adr-31-numbered-core-variables.md), which rewrites many of the same files.
 2. Move the examples and the tests to the definition, and prove the three theorems for pushouts.
-3. Remove the type in one pull request, with an ADR, the rule sheet, the grammar and the guide, and the review of changed statements.
+3. Remove the type in one pull request, with an ADR, the specification, the rule sheet, the grammar and the guide, and the review of changed statements.
 
 Reverting the last pull request brings the type back, as long as later work on the kernel has not moved on.
 
