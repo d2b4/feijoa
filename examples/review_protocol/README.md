@@ -1,6 +1,6 @@
 # The review protocol, as a program with proofs
 
-Pull requests here land under a protocol: two reviewers must both approve the latest commit, and authors follow merge instructions. [Landing a pull request](../../docs/testing.md#landing-a-pull-request) has their main steps, and the full text is not public. This example models that protocol and proves what it guarantees. It also replays runs in which the rules as they stood on 2026-12-28 go wrong. They have since been repaired, as proposed here. Nothing here is extracted, and no tool uses the model.
+Pull requests here land under a protocol: two reviewers must both approve the latest commit, and authors follow merge instructions. [AGENTS.md](../../AGENTS.md) has the main rules, and the full text is not public. This example models that protocol and proves what it guarantees. It also replays runs in which the rules as they stood on 2026-12-28 go wrong. They have since been repaired, as proposed here. Nothing here is extracted, and no tool uses the model.
 
 ## What it shows
 

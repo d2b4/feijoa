@@ -203,7 +203,7 @@ The report that a test writes is not a passing result. The report of a failed te
 - Once a week, a run on `main` reads nothing from the cache and writes every result again. This replaces a wrong result for a step that has not changed since. It does not undo what was built from it.
 - A file that is missing or has expired is made again. It is never a reason to fail or to skip a check.
 
-[bazel/README.md](../../bazel/README.md#shared-cache) gives the details.
+[bazel/README.md](../../bazel/README.md#shared-cache) says how it works. The design document with the reasons is not public.
 
 ### What the files prove
 

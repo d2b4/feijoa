@@ -71,7 +71,7 @@ Three things follow.
 
 **The exact equation that Feijoa would lose is not one that a declared type usually has.** The built-in suspension has its own form of coercion, `coeSusp`, which takes a meridian to a meridian exactly. (The general `coe` does not, not even on a pole. It leaves an `fhcom` around the result, for built-in suspensions and for pushouts.) The same type declared in Cubical Agda does not: Agda [refuses the proof by reflexivity](../research-log/2026-12-30-higher-inductive-types.md). Cavallo and Harper's rule has the same correction. Coquand, Huber and Mörtberg explain that a simpler rule works for types with simple endpoints (§3.4), so a scheme could keep the equation, at the price of a second rule.
 
-**We found no machine-checked proof of a general scheme for a cubical theory.** We searched on 2026-12-28. Feijoa would have to be the first. The nearest evidence on cost is Loquat's scheme for ordinary inductive types, without paths or cubes: about 17,800 lines of Rocq so far, and not finished.
+**We found no machine-checked proof of a general scheme for a cubical theory.** We searched on 2026-12-28, and the record of the search is not public. Feijoa would have to be the first. The nearest evidence on cost is Loquat's scheme for ordinary inductive types, without paths or cubes: about 17,800 lines of Rocq so far, and not finished.
 
 ## How small could a general mechanism be?
 

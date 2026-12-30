@@ -117,24 +117,14 @@ Measured on 2026-12-27 (2 cores, 7.6 GB, GitHub's job times), before `[#414]` in
 
 **The cost of this order** is that a failure which only `verify.yml` finds shows up after the reviews, and its fix may need another review. None of those 48 runs failed. Change the order if failures become so frequent that the repeated reviews cost more than the runs it saves.
 
-### Landing a pull request
-
-1. **Ask for both reviews** with the label `review requested`, and let both finish with the same commit before you push again. Leave `main` alone while you wait, even if GitHub reports a conflict.
-2. **If a reviewer asks for changes,** answer both reviews in one push, and leave the label on. The new commit needs both approvals. Do not merge over a finding: fix it, or answer it with evidence and ask the reviewer to look again.
-3. **Once both have approved, consider one more update** for the remarks that they list as not blocking. Fix what is wrong or out of date. A small improvement is worth it if it is worth two more short reviews, and one such round is normally enough.
-4. **Bring in `main` last,** by a merge and not a rebase, and only if there is a conflict or the change needs something newer. First let every pull request that yours depends on land. If an open pull request that conflicts with yours has just brought in `main`, it [has its turn](../examples/review_protocol/README.md#what-it-shows), and yours waits. Then see whether the approvals [carry over](#when-an-approval-carries-over).
-5. **Squash and merge** the commit that both approvals cover, after the checks that this page asks for and the duties under ["Changed statements"](../AGENTS.md#changed-statements). File an issue for each remark that is still worth acting on, and tell the owner in a line or two what landed.
-
-The owner decided that both reviewers must approve, that a fix waits for both reviews and that approvals can carry over. The rest is an agent's arrangement. The owner's agents get longer instructions with their work, which add commands and time limits.
-
 ### When an approval carries over
 
 Each merge can put every other open pull request in conflict. If each of those conflicts needed new reviews, ten pull requests could cost about a hundred. So an approval covers the commit that the review names, and it also covers a later commit that only merges `main`, if both of these hold:
 
-- The author wrote nothing in the merge. Either git made the whole merge by itself, which the comment calls `clean`. Or git stopped at a conflict where the two sides had changed different lines, and the result holds the changes of both and nothing else, which it calls `kept`. The owner's agents have a script that decides this, `approval_carries.py`, which is not public. Without it, ask for new reviews unless git made the whole merge.
+- A script finds that the author wrote nothing in the merge. It is `approval_carries.py`, which comes with the merge instructions of the owner's agents and is not public, and it has to answer `clean` or `kept`.
 - Nothing that landed on `main` since the approval could change the reviewer's decision. The author judges this and gives the reason in a comment on the pull request. A reviewer who disagrees says so there, and then the pull request needs a new review.
 
-Otherwise the new commit needs a new review. The comment names the approved commit, the new one and the commit of `main` that it merges, links both reviews, and lists what landed since. The owner agreed to this exception on 2026-12-28. Where the rules below speak of the approved commit, they mean the latest one that both approvals cover.
+Otherwise the new commit needs a new review. The merge instructions give the steps and the comment's text. The owner agreed to this exception on 2026-12-28. Where the rules below speak of the approved commit, they mean the latest one that both approvals cover.
 
 **For [changed statements](../AGENTS.md#changed-statements),** a separate agent's answer carries over with the approval that rests on it. But the approvals do not carry over, and the author asks for new reviews, in each of these cases:
 

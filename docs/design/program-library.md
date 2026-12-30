@@ -161,7 +161,7 @@ std++ is the nearest in form: an interface of operations and laws as a value, in
 
 **Rattle is the closest system.** Its proofs reach the executable, and Feijoa's stop at an intermediate program. It covers much that Feijoa's library could: hash maps, ordered maps, queues, files and threads, with contracts proved in Cartesian cubical type theory. Feijoa should not repeat its low-level parts or compete with its speed. Two things differ. A Rattle contract "cannot yet call Rattle functions directly", so a function that a specification needs is written a second time and proved equal, while a Feijoa function is its own specification. And the solvers in its library follow the same pattern as entry 4 in the order: an unproved search, and a proved test of what it found.
 
-**What we did not find** is a comparison of the ways to state an interface that measures later cost. We looked in the works that the table above cites.
+**What we did not find** is a comparison of the ways to state an interface that measures later cost. The survey says where we looked, and is not public.
 
 ## Alternatives
 
