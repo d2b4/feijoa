@@ -602,7 +602,7 @@ Compares how recursion runs under call by value, from the base case up, and unde
 
 ### Kanabar et al. 2023
 
-Hrutvik Kanabar et al. *PureCake: A Verified Compiler for a Lazy Functional Language.* PLDI 2023. [Authors' copy](https://cakeml.org/pldi23-purecake.pdf)
+Hrutvik Kanabar, Samuel Vivien, Oskar Abrahamsson, Magnus O. Myreen, Michael Norrish, Johannes Åman Pohjola and Riccardo Zanetti. *PureCake: A Verified Compiler for a Lazy Functional Language.* PLDI 2023. [Authors' copy](https://cakeml.org/pldi23-purecake.pdf)
 
 A verified compiler that includes strictness analysis, the opposite move to ours, for programs that may not end. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: the parts on demand analysis and its proof. Stored copy: `sha256:311ea31cde4e9bcbd381123bb2152ac1e575d9df42d15ab96858f4c4aca1cd7e`.
 
@@ -614,7 +614,7 @@ Says that the kernel gets a definition by recursors while the compiler gets the 
 
 ### Mathlib compile_inductive
 
-The Mathlib community. *Mathlib/Util/CompileInductive.lean*, as served 2026-12-30. [Source](https://github.com/leanprover-community/mathlib4/blob/master/Mathlib/Util/CompileInductive.lean)
+Parth Shastri, Gabriel Ebner and Mario Carneiro. *Mathlib/Util/CompileInductive.lean*, as of commit `64f16b3`, read 2026-12-30. [Source](https://github.com/leanprover-community/mathlib4/blob/64f16b30c083b0bf5620d32a9b6b0d76e5132262/Mathlib/Util/CompileInductive.lean)
 
 A command that compiles recursors, with a warning that base cases are evaluated eagerly. Used in the [proposal on recursion on demand](design/recursion-on-demand.md). Read: its documentation. Stored copy: `sha256:fe4bd8be8eebf2351a855ecb930304df5717b63a32116e8131729da0a0cd267f`.
 
