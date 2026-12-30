@@ -182,3 +182,4 @@ import Hierarchy.ConditionallyConstant
 import Hierarchy.MerelyRecHSet
 import Combinatorics.ListSum
 import Combinatorics.FinSumPermute
+import Combinatorics.FiniteSum
