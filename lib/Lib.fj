@@ -162,3 +162,4 @@ import Foundations.Circle
 import SyntheticHomotopy.Pi1
 import SyntheticHomotopy.HomotopyGroup
 import SyntheticHomotopy.CircleUniversalCover
+import SyntheticHomotopy.CircleFundamentalGroup
