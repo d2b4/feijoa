@@ -1372,8 +1372,8 @@ private def letOnceSrc : String :=
    def passedOn (n : Nat) : Nat := let a : Nat := k2 n n in app3 (fun b => k2 a b)\n\
    def inStep (n m : Nat) : Nat :=\n\
      let a : Nat := k2 n n in match m with | zero => zero | succ k => k2 (inStep n k) a end\n\
-   def inCase (n m : Nat) : Nat :=\n\
-     let a : Nat := k2 n n in match m with | zero => zero | succ k => k2 k a end\n"
+   def inCase (n : Nat) (b : Bool) : Nat :=\n\
+     let a : Nat := k2 n n in match b with | true => k2 n a | false => zero end\n"
 
 private def letOnceShares? (nm : String) : Option Bool := do
   let rep ← (checkSurfaceCharModules
