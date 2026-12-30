@@ -47,10 +47,10 @@ The prover and the program framework share the same parts:
 **Certified programming constructs.** This library is for people and agents who develop their own certified programs. It holds what their programs can reuse:
 
 - data structures and algorithms, each with a proof of what it does
-- a library of proofs about them
+- facts about such structures and algorithms, for users' own proofs
 - general constructs and proof techniques that apply to users' programs
 
-Example programs show how to use these and test them, but a collection of finished programs is not the aim. No such library exists yet. Feijoa has examples of extracted programs, and the arithmetic in `lib/` can be extracted.
+Example programs show how to use these, and test whether they are any good. A collection of finished programs is not the aim. No such library exists yet. Feijoa has examples of extracted programs, and the arithmetic in `lib/` can be extracted.
 
 ## Who writes and who reads
 
@@ -72,9 +72,9 @@ People read the definitions, the statements and the reported assumptions to deci
 
 ## Open questions
 
-These are not settled, and no work should assume an answer. For the first, agents choose as they go.
+These are not settled, and no work should assume an answer.
 
-1. **What should come first in the library of programming constructs?** [The libraries](#the-libraries) says what belongs in it. Agents choose the order by what would help the most user programs, following Danblick's [prompt for working through a development plan](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/mathematics/development-plan-prompt.md).
+1. **What should come first in the library of programming constructs?** [The libraries](#the-libraries) says what belongs in it.
 2. **Should authors be able to define their own inductive types?** Version 1 left this out, and authors choose from a fixed list of built-in types. Programs often need their own trees and syntax.
 3. **Should certified programs cover effects and running time?** Today a program is a pure function on simple data, and nothing is proved about its cost.
 4. **What result would show how far certified programming can go?** The experiment has no stated measure yet.
