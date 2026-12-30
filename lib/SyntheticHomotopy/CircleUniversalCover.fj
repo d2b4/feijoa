@@ -1,0 +1,64 @@
+-- Ported from Quince: theories/SyntheticHomotopy/CircleUniversalCover.v at b351c18
+-- Upstream source: agda-unimath module synthetic-homotopy-theory.universal-cover-circle, commit 75518656f287c203b41cb7f71df46e02b987a084, reproved in Quince (license: MIT; notice in lib/licenses/agda-unimath.md)
+--
+-- The universal cover of the circle: its total space is contractible, its fibres are sets, it has
+-- no section, and the loop is not the constant loop. Quince defines the cover from descent data
+-- (CircleDescent.v), and proves it equal to Coq-HoTT's `Circle_code` by computation. Here it is
+-- defined as `Circle_code`, and the descent data is not ported.
+
+module SyntheticHomotopy.CircleUniversalCover
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Integers
+import Foundations.Circle
+
+-- ============================================================================
+-- 1. The universal cover and paths from `base`
+-- ============================================================================
+
+def circle_cover (x : S1) : U 0 := Circle_code x
+
+theorem circle_cover_code : Path (S1 -> U 0) circle_cover Circle_code := <_> Circle_code
+
+theorem circle_cover_base : Path (U 0) (circle_cover base) Int := <_> Int
+
+-- Paths from `base` to `x` are the points of the fibre over `x`.
+def equiv_circle_cover (x : S1) : Equiv.{0, 0} (base = x) (circle_cover x) :=
+  qinvToEquiv.{0, 0} (Circle_encode x) (Circle_decode x) (Circle_encode_decode x)
+    (Circle_decode_encode x)
+
+theorem equiv_circle_cover_idpath : equivFun (equiv_circle_cover base) (<_> base) = int_zero :=
+  <_> int_zero
+
+-- The total space of the universal cover is contractible.
+def contr_circle_cover_total : isContr.{0} (Sigma (x : S1) * circle_cover x) :=
+  let T : U 0 := Sigma (x : S1) * circle_cover x in
+  let c : T := (base, int_zero) in
+  (c, fun (w : T) =>
+    let p : base = fst w := Circle_decode (fst w) (snd w) in
+    let m : T := (fst w, Circle_encode (fst w) p) in
+    let a : Path T c m := <i> (p @ i, coe (j. circle_cover (p @ j)) 0 i int_zero) in
+    let b : Path T m w := <i> (fst w, (Circle_encode_decode (fst w) (snd w)) @ i) in
+    trans.{0} a b)
+
+-- ============================================================================
+-- 2. Fibres, sections and the loop
+-- ============================================================================
+
+def ishset_circle_cover (x : S1) : isSet.{0} (circle_cover x) := ishset_Circle_code x
+
+theorem int_succ_neq (z : Int) (h : int_succ z = z) : Empty :=
+  let e : posS zero = int_zero :=
+    trans.{0} (sym.{0} (ap.{0, 0} int_succ (int_add_neg_r z)))
+      (trans.{0} (sym.{0} (int_add_succ_l z (int_neg z)))
+        (trans.{0} (<i> int_add (h @ i) (int_neg z)) (int_add_neg_r z))) in
+  intEncode (posS zero) int_zero e
+
+theorem circle_cover_no_sections (s : Pi (x : S1) -> circle_cover x) : Empty :=
+  int_succ_neq (s base)
+    (trans.{0} (sym.{0} (transport_Circle_code_loop (s base)))
+      (<i> coe (j. circle_cover (loop j)) i 1 (s (loop i))))
+
+theorem loop_neq_idpath (h : circle_loop = (<_> base)) : Empty :=
+  int_succ_neq int_zero (<i> winding (h @ i))

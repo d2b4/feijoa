@@ -161,3 +161,4 @@ import Algebra.GroupHom
 import Foundations.Circle
 import SyntheticHomotopy.Pi1
 import SyntheticHomotopy.HomotopyGroup
+import SyntheticHomotopy.CircleUniversalCover
