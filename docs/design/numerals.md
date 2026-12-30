@@ -199,15 +199,16 @@ The name plays no part, and a definition that differs in any place is unrolled
 - **Nothing new is trusted.** `Feijoa/Kernel/Eval/LitPrim.lean` proves each value from the typing
   and equality rules (`natRec_litOp_sound`, `subArg_sound`, `divModArgs_sound`), by induction on the
   numeral. `evalNatLit_sound` keeps its statement.
-- **The budget also bounds the size of a number.** The closed form of a recursion with a `succ`, a sum
-  or a product in its step costs one unit, and one more for each 1,024 binary digits that the
-  evaluator expects of the result. A result that is expected to have more than 4,194,304 of them
-  (`litDigits`, 512 KiB) costs as much as the steps that it replaces. So `nat_pow 2 1000000000000`
-  stops with `OUT_OF_FUEL` before anything is computed. The estimate rounds the logarithm of the base
-  down, so it is too low for some powers: `nat_pow 3 3000000` has 4.75 million digits, counts as 3
-  million and is computed. Without this limit the checker could use gigabytes: where a definition
-  counts down from a number, one number is held for each level of fuel. A difference or a quotient
-  costs nothing against the budget, because `litArith` computes it, which has limits of its own (below).
+- **The budget also bounds the size of a number.** The closed form of a recursion with a `succ`, a
+  sum or a product in its step costs at most one unit, and one more for each 1,024 binary digits
+  that the evaluator expects of the result. It never costs more than the steps that it replaces. A
+  result that is expected to have more than 4,194,304 of them (`litDigits`, 512 KiB) costs as much
+  as the steps that it replaces. So `nat_pow 2 1000000000000` stops with `OUT_OF_FUEL` before
+  anything is computed. The estimate rounds the logarithm of the base down, so it is too low for
+  some powers: `nat_pow 3 3000000` has 4.75 million digits, counts as 3 million and is computed.
+  Without this limit the checker could use gigabytes: where a definition counts down from a number,
+  one number is held for each level of fuel. A difference or a quotient costs nothing against the
+  budget, because `litArith` computes it, which has limits of its own (below).
 - **An argument that the definition skips is not computed.** `sub x y` is `0` as soon as the head of
   `x` is `0`, however long it would take to find `x` in another way. So the closed form of a
   difference or a quotient is used only when `litArith` finds the arguments from numerals, `succ`,
