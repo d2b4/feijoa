@@ -1,4 +1,4 @@
-import Feijoa.Extract.CoreIR.Defs
+import Feijoa.Extract.CoreIR.Demand
 import Feijoa.Extract.Reduce.Defs
 
 namespace Feijoa.Extract

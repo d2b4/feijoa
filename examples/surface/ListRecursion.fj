@@ -1,0 +1,105 @@
+-- Recursions over lists that an extracted program must not run to the end when the step does not need it
+-- (docs/design/extraction.md, "Folds that stop early").
+
+module Surface.ListRecursion
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+def leb (m n : Nat) : Bool :=
+  match m with
+  | zero => true
+  | succ k => match n with | zero => false | succ j => leb k j end
+  end
+
+-- Merge two sorted lists: a recursion on the first list whose result is a function of the second, with a
+-- recursion on the second inside.
+def merge_into (x : Nat) (rest : List Nat -> List Nat) (ys : List Nat) : List Nat :=
+  match ys with
+  | nil => cons x (rest nil)
+  | cons y t =>
+      match leb x y with
+      | true => cons x (rest (cons y t))
+      | false => cons y (merge_into x rest t)
+      end
+  end
+
+def merge (xs : List Nat) : List Nat -> List Nat :=
+  match xs with
+  | nil => fun ys => ys
+  | cons x t => fun ys => merge_into x (merge t) ys
+  end
+
+def merged (xs ys : List Nat) : List Nat := merge xs ys
+
+-- The same merge, with a function that picks one of two results
+def pick (b : Bool) (l r : List Nat) : List Nat := match b with | true => l | false => r end
+
+def merge_into_picked (x : Nat) (rest : List Nat -> List Nat) (ys : List Nat) : List Nat :=
+  match ys with
+  | nil => cons x (rest nil)
+  | cons y t => pick (leb x y) (cons x (rest (cons y t))) (cons y (merge_into_picked x rest t))
+  end
+
+def merged_picked (xs : List Nat) : List Nat -> List Nat :=
+  match xs with
+  | nil => fun ys => ys
+  | cons x t => fun ys => merge_into_picked x (merged_picked t) ys
+  end
+
+-- A merge that drops an item of the second list that is also in the first. It names the recursive result
+-- before the comparison, and two of the three branches use it.
+def union_into (x : Nat) (rest : List Nat -> List Nat) (ys : List Nat) : List Nat :=
+  match ys with
+  | nil => cons x (rest nil)
+  | cons y t =>
+      let above : List Nat := union_into x rest t in
+      match leb y x with
+      | true => match leb x y with | true => above | false => cons y above end
+      | false => cons x (rest (cons y t))
+      end
+  end
+
+def union (xs : List Nat) : List Nat -> List Nat :=
+  match xs with
+  | nil => fun ys => ys
+  | cons x t => fun ys => union_into x (union t) ys
+  end
+
+-- The first item and the rest, or `d` when there is none
+def uncons (d : Nat) (l : List Nat) : Nat * List Nat :=
+  match l with
+  | nil => (d, nil)
+  | cons h t => (h, t)
+  end
+
+-- A part of a pair that a match on a list returns
+def first (l : List Nat) : Nat := fst (uncons 0 l)
+
+-- The largest k < n with p k, by a search from the top that stops at the first one it finds
+def last_below (p : Nat -> Bool) (n : Nat) : Nat :=
+  match n with
+  | zero => 0
+  | succ k =>
+      match p k with
+      | true => k
+      | false => last_below p k
+      end
+  end
+
+def last_multiple (d n : Nat) : Nat :=
+  last_below (fun k => match nat_mod k d with | zero => true | succ _ => false end) n
+
+-- How many numbers the search passes. Each step adds one to the recursive result.
+def passed_below (p : Nat -> Bool) (n : Nat) : Nat :=
+  match n with
+  | zero => 0
+  | succ k =>
+      match p k with
+      | true => 0
+      | false => succ (passed_below p k)
+      end
+  end
+
+def passed_multiple (d n : Nat) : Nat :=
+  passed_below (fun k => match nat_mod k d with | zero => true | succ _ => false end) n

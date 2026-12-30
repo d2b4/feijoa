@@ -1,6 +1,6 @@
--- Programs over the library's `Nat` that run on large numbers. Each library function below recurses on
--- its first argument and counts the second one down with it. Extraction runs such a recursion from the
--- top down, or replaces it with binary arithmetic (docs/design/extraction.md, "Folds over Nat").
+-- Programs over the library's `Nat` that run on large numbers. The library's functions count, one unit at
+-- a time. Extraction replaces these recursions with binary arithmetic (docs/design/extraction.md, "Folds
+-- over Nat").
 
 module Surface.BigNumbers
 
@@ -20,3 +20,23 @@ def same (a b : Nat) : Bool :=
 def least (a b : Nat) : Nat := nat_min a b
 
 def quotient (a b : Nat) : Nat := nat_div a b
+
+def remainder (a b : Nat) : Nat := nat_mod a b
+
+def common_divisor (a b : Nat) : Nat := nat_gcd a b
+
+def power (a b : Nat) : Nat := nat_pow a b
+
+-- c times the b-th power of a. When c is 0 the power can be too large for the memory, and is not needed.
+def scaled_power (a b c : Nat) : Nat :=
+  match b with
+  | zero => c
+  | succ k => mul a (scaled_power a k c)
+  end
+
+-- (2 ^ m) ^ n. When n is 0, nothing needs 2 ^ m.
+def power_of_power (m n : Nat) : Nat :=
+  match n with
+  | zero => 1
+  | succ k => mul (nat_pow 2 m) (power_of_power m k)
+  end

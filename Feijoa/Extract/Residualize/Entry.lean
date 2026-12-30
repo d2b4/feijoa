@@ -324,8 +324,8 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
               have hRelA := ExtRelSh.conv hAA'.sym hRelA'
               rw [← hShEq] at hRelA' hRelA
               rw [hEqIR] at hToIR
-              exact ⟨A', rfl, hF2, hShEq, hToIR, by rw [IRExpr.eval_optNat, IRExpr.eval_optCase]; exact hRelA',
-                by rw [IRExpr.eval_optNat, IRExpr.eval_optCase]; exact hRelA⟩
+              exact ⟨A', rfl, hF2, hShEq, hToIR, by rw [IRExpr.eval_optDemand, IRExpr.eval_optNat, IRExpr.eval_optCase]; exact hRelA',
+                by rw [IRExpr.eval_optDemand, IRExpr.eval_optNat, IRExpr.eval_optCase]; exact hRelA⟩
 
 /-- **General Proof-Erased Extraction Soundness (`extractToIRWith`, strictly `[propext, Quot.sound]`):**
     Covers direct `DataTy` functions, proof-carrying certified functions, `F3` `Glue`/`ua`

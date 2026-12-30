@@ -1,4 +1,5 @@
-"""Reruns the experiment of docs/design/program-cost.md, in about a minute with a warm build:
+"""Reruns the experiment of docs/design/program-cost.md, in about a minute with a warm build.
+Run it on commit 540fbf4: later versions of CoreIR have kinds of fold and operations that its Lean files do not know.
 
     bash scripts/bazel.sh build //:feijoa
     bash scripts/bazel.sh run //:lean_env -- python3 $PWD/docs/experiments/program-cost/run.py $PWD /tmp/program-cost
