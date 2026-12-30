@@ -179,3 +179,4 @@ import Hierarchy.BoundedLattice
 import Hierarchy.Complement
 import Hierarchy.DistributiveLattice
 import Hierarchy.ConditionallyConstant
+import Hierarchy.MerelyRecHSet
