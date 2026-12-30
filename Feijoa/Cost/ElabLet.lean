@@ -221,13 +221,14 @@ theorem finishLetIn_shares_size_eq (fuel : Nat) (st1 st2 : ElabState) (dctx : Li
     (P := fun (t : ETm) => t.size = body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4)
     (fun _ => letBetaAnn_size_eq A' eVal' body' bodyTy x _)
     (fun hNot => False.elim (hNot ?_))
-  refine Bool.and_eq_true_iff.mpr ⟨Bool.or_eq_true_iff.mpr (.inl (Bool.or_eq_true_iff.mpr (.inl ?_))), ?_⟩
-  · apply decide_eq_true
-    dsimp only []
+  refine Bool.and_eq_true_iff.mpr ⟨?_, ?_⟩
+  · dsimp only []
     rw [hA, hb]
     dsimp only []
     rw [hCountEq]
-    exact hCnt
+    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' hCnt
+    rw [hk]
+    rfl
   · dsimp only []
     rw [hA, hb, hT]
     dsimp only []

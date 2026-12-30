@@ -26,7 +26,7 @@ A proof that counts the wrong thing is worse than none. We found one of our own.
 
 About 2.9 million of the instructions are start-up. The cause was in the extractor, which turned the recursion into a loop that visits the whole second list for each item of the first. That is [repaired](extraction.md#folds-that-stop-early-592-599) (#592), and two lists of 20,000 now take 0.04 s. No count of comparisons shows that, and neither does reading the source.
 
-The extractor also loses sharing. A value that the author computes once with `let` can be computed again at each use, and with nested pairs the number of copies doubles at each level ([#593](https://github.com/d2b4/feijoa/issues/593)). A cost read off the author's text would have been wrong for both reasons, and is still wrong for the second.
+Sharing is also lost, in two ways ([#593](https://github.com/d2b4/feijoa/issues/593)). The elaborator puts the value of a `let` in the place of each use that it calls dependent, as it does under `snd` and in the first part of a pair. So a pair of which both parts are used is computed twice, and with nested pairs the number of copies doubles at each level. The extractor does the same with a `let` that builds a pair, when `fst` or `snd` reads that pair. In both, if the use is in a function, each call computes the value again. A cost read off the author's text would have been wrong for both reasons, and is still wrong for the second.
 
 ## The design
 

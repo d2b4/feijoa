@@ -196,9 +196,8 @@ private def hygLetOkCore : CoreModule := mustParseCore
   | .ok rep => rep.coreReport.decls.length == 3
   | .error _ => false
 
--- Phase 11.2: non-dependent `let` under a shadowing binder lowers to an annotated beta-redex
--- (accepted, computes outer `a`, rejects captured inner `a`). For a dependent `let` core has the outer
--- `a` under the inner one, which numbers tell apart (ADR-31).
+-- A `let` whose value names `a`, under an inner `a`: accepted, computes the outer `a`, and rejects the
+-- captured inner one. Core has the outer `a` under the inner one, which numbers tell apart (ADR-31).
 #guard match hygFile "HygE4"
     "module HygE4\n\
      def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y\n\
@@ -235,8 +234,7 @@ private def hygLetOkCore : CoreModule := mustParseCore
 -- 46i. Transitive zeta-`let` capture via re-`let` under a later binder (Issue #16, Bug A).
 --      A flat `blocked` list erased `x` on the inner `let x := zero`, unblocking `y := x` whose
 --      outer `x := a` had already been captured by `fun (a : Nat)`. A scoped list keeps the
---      outer `x` in place; in Phase 11.2, the non-dependent surface term lowers to a
---      capture-avoiding beta-redex computing outer `a`. The dependent version is accepted since core
+--      outer `x` in place, and the term computes the outer `a`. The dependent version is accepted since core
 --      has numbers (ADR-31).
 private def hygTransZetaSurface : SurfaceModule := mustParseSurface
   "module HygTransZeta\n\
