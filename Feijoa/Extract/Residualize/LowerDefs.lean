@@ -1,4 +1,4 @@
-import Feijoa.Extract.Residualize.BaseDefs
+import Feijoa.Extract.Residualize.PartOfCall
 
 namespace Feijoa.Extract
 
@@ -98,59 +98,6 @@ def lowerListBranch {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
         let r ← run ec3
         let ir0 ← expectIR T r
         .ok (ir0.rename (IRRen.lift (IRRen.lift (fun m => .there m))))
-
-/-- The type of a constant applied to arguments, from its declaration. -/
-def spineTy (S : Sig) {n : Nat} : Tm 0 n → Option (Ty 0 n)
-  | .const c ls => (S.lookup c).map fun decl => (decl.ty.lsubst ls).closedShiftFast
-  | .app f u =>
-      match spineTy S f with
-      | some (.pi _ B) => some (B.tsubst1Fast u)
-      | _ => none
-  | _ => none
-
-/-- `f'`, which is what `f` unfolds to, with the type that `f` has from its declaration. The body of a function
-    is a pair or an injection often enough, and these can be lowered only at a known type. Without the type the
-    argument would be substituted, and computed again at each use (#593). -/
-def withSpineTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (f f' : Tm 0 n) : Tm 0 n :=
-  match f' with
-  | .lam _ _ =>
-      match (spineTy S f).bind (extNormTy fuel S Γ) with
-      | some (.pi A B) =>
-          match eraseCoreTy A, eraseCoreTy B with
-          | .ok (some _), .ok (some _) => .ann f' (.pi A B)
-          | _, _ => f'
-      | _ => f'
-  | _ => f'
-
-/-- The type of a call, read from the declaration or the annotation at its head. -/
-def callTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) : Tm 0 n → Option (Ty 0 n)
-  | .ann _ A => some A
-  | .app f u =>
-      match callTy fuel S Γ f with
-      | some (.pi _ B) => some (B.tsubst1Fast u)
-      | some A =>
-          match extNormTy fuel S Γ A with
-          | some (.pi _ B) => some (B.tsubst1Fast u)
-          | _ => none
-      | none => none
-  | .fst p =>
-      match (callTy fuel S Γ p).bind (extNormTy fuel S Γ) with
-      | some (.sigma A _) => some A
-      | _ => none
-  | .snd p =>
-      match (callTy fuel S Γ p).bind (extNormTy fuel S Γ) with
-      | some (.sigma _ B) => some (B.tsubst1Fast (.fst p))
-      | _ => none
-  | t => spineTy S t
-
-/-- Can the call `p`, which evaluates to a pair, be lowered as a call? Only if programs can hold a value of its
-    type. The fractions of `Numbers.Rationals` cannot be: the type of their proof depends on the denominator.
-    Asking first matters for the time. A call that is lowered in vain is lowered again by its component, and in
-    a nested sum that would double the work at each level. -/
-def lowersAsPair (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (p : Tm 0 n) : Bool :=
-  match (callTy fuel S Γ p).bind (extNormTy fuel S Γ) with
-  | some (.sigma A B) => (eraseCoreTy (.sigma A B)).isOk
-  | _ => false
 
 /-- Lower a core term `t : Tm 0 n` structurally on `t`, performing `F3` type normalization,
     static `Glue`/`ua`/`com`/`Π`/`Σ` residualization, `IRExpr.letIn` β-sharing, and
@@ -436,13 +383,20 @@ where
           | _ => .error .expectedSigma
         match extWhnfTm normFuel S Γ p with
         | none => .error (.fuelExhausted chain)
-        -- Taking the component out of the evaluated pair copies what the call shares (#593), so that comes second.
+        -- Taking the part out of the evaluated pair copies what the call shares (#593), so `partOfCall` looks first.
         | some (.pair a _) =>
-            if lowersAsPair normFuel S Γ p then
-              match lowerNext chain ec p none with
-              | .ok rP => projFst rP
-              | .error _ => lowerNext chain ec a exp
-            else lowerNext chain ec a exp
+            let C? := callTy normFuel S Γ (.fst p)
+            let part := partAt normFuel S Γ C? a exp
+            match partOfCall normFuel S Γ true C? p with
+            | .part => lowerNext chain ec part exp
+            | .shared t =>
+                match lowerNext chain ec t exp with
+                | .ok res => .ok res
+                | .error _ => lowerNext chain ec part exp
+            | .whole =>
+                match lowerNext chain ec p none with
+                | .ok rP => projFst rP
+                | .error _ => lowerNext chain ec part exp
         | some p' =>
             match lowerNext chain ec p none with
             | .ok rP => projFst rP
@@ -468,11 +422,18 @@ where
         match extWhnfTm normFuel S Γ p with
         | none => .error (.fuelExhausted chain)
         | some (.pair _ b) =>
-            if lowersAsPair normFuel S Γ p then
-              match lowerNext chain ec p none with
-              | .ok rP => projSnd rP
-              | .error _ => lowerNext chain ec b exp
-            else lowerNext chain ec b exp
+            let C? := sndTy normFuel S Γ p
+            let part := partAt normFuel S Γ C? b exp
+            match partOfCall normFuel S Γ false C? p with
+            | .part => lowerNext chain ec part exp
+            | .shared t =>
+                match lowerNext chain ec t exp with
+                | .ok res => .ok res
+                | .error _ => lowerNext chain ec part exp
+            | .whole =>
+                match lowerNext chain ec p none with
+                | .ok rP => projSnd rP
+                | .error _ => lowerNext chain ec part exp
         | some p' =>
             match lowerNext chain ec p none with
             | .ok rP => projSnd rP

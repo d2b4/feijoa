@@ -21,6 +21,15 @@
 | the same, with the extractor repaired too | 0.08 s | 0.08 s | 0.09 s |
 
 - **A first version of the extractor's repair was exponential in another place.** It lowered `fst p` from `p` and, when that failed, again from the evaluated pair. In a nested sum of rationals it failed at every level, so the time beyond the 1 s for the imports grew three to five times with each term: 1.6 s in all for five terms, 3.9 s for six, over two minutes for nine. `tests/boundaries.sh` found it. The extractor now asks for the type first, and a sum of nine takes 1.3 s and gives the same text.
+- **The second version was exponential in a chain of functions that return pairs.** Another thread found it before the change merged. With `p0 n := (succ n, n)` and `p(i+1) n := (snd (pi n), fst (pi n))`, each part of a call lowered the whole call below it, which uses the one below that twice. The extractor now unfolds such a call step by step, and shares an argument that the part uses more than once ([design](../design/extraction.md#arguments-computed-once-593)). Sharing every argument was not enough: it lowered the numerator of each sum of fractions to get the denominator, and a sum of 16 took over two minutes, which `tests/boundaries.sh` found. `tests/extraction.sh` extracts chains of 40 levels.
+
+| `fst` of a chain of 16 levels | Before #593 | Second version | Now |
+| --- | --- | --- | --- |
+| `(snd (P n), fst (P n))` | 0.05 s | 1.4 s | 0.07 s |
+| `(snd (P (mul n n)), fst (P (mul n n)))` | 1.1 s, 941 KB of text | 6.2 s, 24 KB | 0.10 s, 24 KB |
+| `let a := mul n n in (add a (snd (P a)), fst (P a))` | 1.4 s, 1.6 MB | 4.4 s, 25 KB | 0.11 s, 24 KB |
+
+- **What this taught:** the tests for sharing had one or two levels. A pass that lowers a term twice in any case needs a test with a chain of that case.
 - **`bnd` needs the `let`.** As #596 wrote it, it computes its second part twice, and 10 turns still take over 20 s.
 - **Hidden in native programs:** Lean's compiler merges equal calls, so the compiled copy of the first program took 0.03 s at 200,001 before the change. The text still doubled with every `let`. The compiler did not help the second kind: a value used once in a function that runs for 5,000 items took 6.8 s.
 - **Effect on `lib/`:** 27 lines of the printed core changed, in 17 of the modules, and the core is 1% smaller. Checking the library takes as long as before (85 s and 87 s, once each).

@@ -3132,6 +3132,60 @@ for cmd, stdin, expected in (
         sys.exit(f"ERROR: {cmd[0]} gave exit {r.returncode}, {r.stdout[:80]} {r.stderr[:200]}")
 PY
 
+echo "  -> A part of a call in a chain of functions that return pairs is extracted in linear time (#593)"
+# Reads lib/.
+# Each function uses both parts of the one before. Lowering a whole call for each part doubles the work with each
+# level, and so does copying `mul n n`, or lowering an argument that the part does not use: at 40 levels none of
+# these ends. The text may grow by the same amount for each level.
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, pathlib, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2])
+LEVELS = 40
+def extract(step, levels, *more):
+    lines = ["module Chain", "import Foundations.Naturals", "def mk (a b : Nat) : Nat * Nat := (a, b)",
+             "def twice (a : Nat) : Nat * Nat := (add a a, succ a)", "def p0 (n : Nat) : Nat * Nat := (succ n, n)"]
+    lines += [f"def p{i + 1} (n : Nat) : Nat * Nat := {step.replace('P', f'p{i}')}" for i in range(levels)]
+    lines += [f"def part (n : Nat) : Nat := fst (p{levels} n)", f"def whole (n : Nat) : Nat * Nat := p{levels} n"]
+    (scratch / "Chain.fj").write_text("\n".join(lines) + "\n")
+    return subprocess.run([feijoa, "extract", "--root", "lib", str(scratch / "Chain.fj"), *more],
+                          capture_output=True, text=True, timeout=20)
+def swap(p):
+    return [p[1], p[0]]
+def fail(*what):
+    sys.exit("ERROR: " + " ".join(map(str, what)))
+# Each step in Feijoa, and in Python with `p` for the function before
+for step, model in (
+    ("(snd (P n), fst (P n))", lambda p, n: swap(p(n))),
+    ("(snd (P (succ n)), fst (P (succ n)))", lambda p, n: swap(p(n + 1))),
+    ("(snd (P (mul n n)), fst (P (mul n n)))", lambda p, n: swap(p(n * n))),
+    ("let a : Nat := mul n n in (add a (snd (P a)), fst (P a))",
+     lambda p, n: [n * n + p(n * n)[1], p(n * n)[0]]),
+    ("match true with | true => (snd (P n), fst (P n)) | false => (n, n) end", lambda p, n: swap(p(n))),
+    ("mk (snd (P n)) (fst (P n))", lambda p, n: swap(p(n))),
+    ("twice (fst (P n))", lambda p, n: [2 * p(n)[0], p(n)[0] + 1]),
+):
+    def value(level, n, seen={}):
+        key = (step, level, n)
+        if key not in seen:
+            seen[key] = [n + 1, n] if level == 0 else model(lambda m: value(level - 1, m), n)
+        return seen[key]
+    expected = value(LEVELS, 1 if "mul" not in step else 0)
+    for entry, result in (("part", expected[0]), ("whole", expected)):
+        sizes = []
+        for levels in (LEVELS // 4, LEVELS // 2, LEVELS):
+            out = scratch / "chain.lean"
+            r = extract(step, levels, "--entry", f"Chain.{entry}", "--output", str(out))
+            if r.returncode != 0:
+                fail(entry, "of", levels, "levels of", step, r.stdout[:200], r.stderr[:200])
+            sizes.append(len(out.read_text()))
+        if sizes[2] - sizes[1] > 3 * (sizes[1] - sizes[0]) + 200:
+            fail(entry, "of", step, "has text of", sizes, "characters")
+        r = extract(step, LEVELS, "--entry", f"Chain.{entry}", "--run", "[0]" if "mul" in step else "[1]")
+        if r.returncode != 0 or json.loads(r.stdout) != result:
+            fail(entry, "of", step, "gave", r.stdout[:200], r.stderr[:200], "and not", result)
+PY
+
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
 import json, pathlib, subprocess, sys
