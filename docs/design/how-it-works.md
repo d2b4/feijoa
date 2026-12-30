@@ -225,7 +225,7 @@ A suspension of `A` is the pushout of `Unit` and `Unit` over `A`. Quince defines
 def Sus.{u} (A : U u) : U u := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)
 ```
 
-A trial on 2026-12-29 defined the points, the meridian and the recursor this way ([log](../research-log/2026-12-29-design-review.md)). The recursor computes exactly on both points and on the meridian. Coercion computes exactly on the points. It does not compute exactly on the meridian: for the primitive type `coeSusp` of `merid a j` equals `merid (coe a) j` by reflexivity. For the pushout Feijoa refuses that proof, and a path between the two sides has a one-line proof.
+A trial on 2026-12-29 defined the points, the meridian and the recursor this way ([log](../research-log/2026-12-29-design-review.md)). The recursor computes exactly on both points and on the meridian. Coercion by `coePushout` computes exactly on the points. It does not compute exactly on the meridian: for the primitive type `coeSusp` of `merid a j` equals `merid (coe a) j` by reflexivity. For the pushout Feijoa refuses that proof, and a path between the two sides has a one-line proof.
 
 **What other systems do.** We read these on 2026-12-29:
 
@@ -238,7 +238,7 @@ A trial on 2026-12-29 defined the points, the meridian and the recursor this way
 | [Coquand, Huber and Mörtberg](../bibliography.md#coquand-huber-and-mörtberg-2018) §3.3 | its own type, beside pushouts | exact |
 | [cooltt](../bibliography.md#cooltt) | none; the circle is its only higher inductive type | |
 
-So defining it is common, but the three libraries that do so had no exact equation to lose: whatever they prove about a meridian holds up to a path in any case. In the two cubical systems it has its own type. That costs Cubical Agda little, because users declare such types there, while each one costs Feijoa rules and proofs in the kernel.
+So defining it is common, but the three libraries that do so had no exact equation to lose: whatever they prove about a meridian holds up to a path in any case. In the two cubical systems it has its own type. That costs Cubical Agda little, because users declare such types there, while each one costs Feijoa rules and proofs in the kernel. The table is about functions on a meridian. Coercion along a meridian is not exact for a type declared in Cubical Agda either ([test](../research-log/2026-12-30-higher-inductive-types.md)).
 
 The literature also explains the lost equation. In Coquand, Huber and Mörtberg, transport takes a meridian to a meridian, but on a pushout's `push` it has to correct the endpoints with a composition (§3.3.5). They note that for types with simple endpoints, "like suspensions and propositional truncation, but not pushouts", the correction can be left out, and that the two results are then equal "up to a Path" (§3.4). Feijoa's `glueP` has the same correction ([rule sheet](rule-sheet.md) §8). So the loss is expected, and not a defect of the trial.
 
@@ -252,7 +252,7 @@ In this order:
 
 1. **Give core numbers for its bound variables, as other provers do.** It would shorten the trusted specification, rule out by construction a kind of bug that has let false theorems check, and accept more programs. Two trials succeeded. The project's agents decided on 2026-12-29 to go ahead on the merits of the evidence above, and the owner has not reviewed that decision. [ADR-31](../decisions/adr-31-numbered-core-variables.md) records it and lists the steps. The new rules are written and tested beside today's, and nothing else uses them yet.
 2. **Delete what costs little to lose.** Done on 2026-12-29 for the prototype, the sketch of the model and the declarations nothing reached. [Two larger parts stay](#kept-after-a-second-look).
-3. **Define suspensions as pushouts in the library, and drop the built-in type.** The first half is decided: files in `lib/` define a suspension as a pushout, as Quince does, so that they need no change whatever happens to the built-in type. The second half is the owner's decision, because it changes which types are built in. The agents recommend it, because [every example could be rewritten](#suspensions-from-pushouts).
+3. **Define suspensions as pushouts in the library, and drop the built-in type.** The first half is decided: files in `lib/` define a suspension as a pushout, as Quince does, so that they need no change whatever happens to the built-in type. The second half is the owner's decision, because it changes which types are built in, and the [proposal on higher inductive types](higher-inductive-types.md) sets out the options. The agents recommend it, because [every example could be rewritten](#suspensions-from-pushouts).
 4. **Leave the rest.** The model, the kernel's soundness and the separate checks are large, but each carries a guarantee that nothing else gives.
 
 Apart from what this list calls decided or done, these are recommendations.

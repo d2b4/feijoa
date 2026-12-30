@@ -1,0 +1,5 @@
+module CircleBase
+import Foundations.Prelude
+
+-- Expected: accepted. Coercion along the constant line is a path to the identity.
+theorem circleBase : Path S1 (coe (_. S1) 0 1 base) base := <k> coe (_. S1) k 1 base
