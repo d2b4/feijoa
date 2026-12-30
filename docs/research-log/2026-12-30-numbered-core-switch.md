@@ -39,6 +39,8 @@ Core with names (`CoreExpr`) is now only the tree that a reader sees.
 
 The matcher takes 4% of the time that elaborating takes, where ADR-31 says to look again at a tenth. Peak memory went from 242 MB to 261 MB.
 
+Where core is also printed, the difference is larger. In the review of the pull request the library gate, which prints each module, took 62.8 and 62.7 s before and 68.8 and 68.1 s after, which is 9%. We think that reading the names back costs the rest, but have not measured it.
+
 ## What Feijoa accepts now
 
 Programs that it refused with `NAME_CAPTURE` only because core had names. Three examples:

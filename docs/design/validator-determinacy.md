@@ -1,6 +1,6 @@
 # Validator Determinacy (design note, #154, #225)
 
-**Status:** proposal, 2026-12-04, stopped on 2026-12-11 until honest input reaches a gap ([PLAN.md](../../PLAN.md)). It changes `SurfaceMatches` and `ValCtx` and adds pinned theorems. Making the matcher stricter goes to the owner before it lands, because it would settle [open question 3 of the specification](specification.md#open-questions). Until then no work waits for the owner: an agent can look for honest input that reaches a gap, and brings the question back with that evidence. Each claim below is a working hypothesis with the check that would confirm or overturn it.
+**Status:** proposal, 2026-12-04, stopped on 2026-12-11 until honest input reaches a gap ([PLAN.md](../../PLAN.md)). It changes `SurfaceMatches` and `ValCtx` and adds pinned theorems. Making the matcher stricter goes to the owner before it lands, because it would settle [open question 3 of the specification](specification.md#open-questions). Until then no work waits for the owner: an agent can look for honest input that reaches a gap, and brings the question back with that evidence. The rules it names (`SurfaceMatches`, `ValCtx`) are those for core with names. [ADR-31](../decisions/adr-31-numbered-core-variables.md) replaced them on 2026-12-30 with `Numbered.Matches`, which leaves the same choices free. Each claim below is a working hypothesis with the check that would confirm or overturn it.
 
 ## The gap
 
