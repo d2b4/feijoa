@@ -110,7 +110,7 @@ def object_file_flags(feijoa_bin: str) -> List[str]:
     The server skips a file that another program made. It knows its own files by the digest of the
     program, computed here once for each server."""
     outputs = Path(feijoa_bin).parent.parent
-    dirs = [d for d in (outputs / "lib", outputs / "examples") if any(d.glob("*.fjo"))]
+    dirs = [d for d in (outputs / "lib", outputs / "examples") if any(d.glob("*.fj[io]"))]
     if not dirs:
         return []
     digest = hashlib.sha256(Path(feijoa_bin).read_bytes()).hexdigest()
