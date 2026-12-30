@@ -18,6 +18,16 @@ XOR = """def nxor (a b : Bool) : Bool :=
 """
 APPEND = """def app (xs ys : List Nat) : List Nat := match xs with | nil => ys | cons h t => cons h (app t ys) end
 """
+
+
+def lets(n):
+    return ("def pred (n : Nat) : Nat := match n with | zero => 0 | succ k => k end\n"
+            "def sub (n m : Nat) : Nat := match m with | zero => n | succ k => pred (sub n k) end\n"
+            "def isz (n : Nat) : Bool := match n with | zero => true | succ k => false end\n"
+            "def tw (n : Nat) : Nat := let x0 := sub n n in "
+            + "".join(f"let x{i} := sub x{i - 1} x{i - 1} in " for i in range(1, n)) + f"x{n - 1}\n")
+
+
 PROGRAMS = {
     # The recursive result, a truth value, used twice.
     "twice": (XOR + "def f (n : Nat) : Bool := match n with | zero => true | succ k => nxor (f k) (f k) end\n",
@@ -34,6 +44,13 @@ PROGRAMS = {
     "accumulator": (XOR + "def f (n : Nat) : Bool -> Bool := match n return (k. Bool -> Bool) with"
                     " | zero => fun a => a | succ k => fun a => f k (nxor a a) end\n",
                     lambda n: f"Path Bool (f {n} true) false := <i> false"),
+    # n definitions, each of which uses the one before twice (issue #636).
+    "definitions": (lambda n: XOR + "def b0 : Bool := nxor true true\n" + "".join(
+                        f"def b{i} : Bool := nxor b{i - 1} b{i - 1}\n" for i in range(1, n)),
+                    lambda n: f"Path Bool b{n - 1} false := <i> false"),
+    # n `let`s, each used twice, looked at as a truth value and as a number (issue #636).
+    "lets": (lambda n: lets(n), lambda n: "Path Bool (isz (tw 3)) true := <i> true"),
+    "number lets": (lambda n: lets(n), lambda n: "Path Nat (tw 3) 0 := <i> 0"),
     # Nothing is used twice, and the comparison reads a list of length n: quadratic by its nature.
     "append": (APPEND + "def f (n : Nat) : List Nat := match n with | zero => nil | succ k => app (f k) (cons k nil) end\n"
                "def len (xs : List Nat) : Nat := match xs with | nil => 0 | cons h t => succ (len t) end\n",
@@ -72,7 +89,8 @@ def run(program, name, size, fuel, limit, lib):
         if lib:
             text = SEARCH + (f"theorem t : Path Nat (repeated_in {size - 1}) 0 := <i> 0\n" if size else "")
         else:
-            text = PROGRAMS[name][0] + f"theorem t : {PROGRAMS[name][1](size)}\n"
+            source, claim = PROGRAMS[name]
+            text = (source(size) if callable(source) else source) + f"theorem t : {claim(size)}\n"
         file = pathlib.Path(d, "T.fj")
         file.write_text("module T\n" + text)
         # `timeout` inside `time`: the other way round leaves the checker running.

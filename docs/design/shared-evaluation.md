@@ -22,13 +22,15 @@ theorem t : Path Bool (f 20) false := <i> false
 | | 4,000 | over 30 s | 0.01 s |
 | A pair, both parts used in the next step | 20 | 0.00 s | 0.00 s |
 | | 1,000 | over 30 s | 0.00 s |
-| | 4,000 | over 30 s | 0.02 s |
-| `finite_enumeration_repeats`, the library's search for a repeated value | 15 | 2.1 s, 1.3 GB | 0.0 s, 46 MB |
-| | 17 | 5.7 s, 5.4 GB | 0.2 s, 53 MB |
-| | 20 | not run | 0.6 s, 65 MB |
+| | 4,000 | over 30 s | 0.01 s |
+| A chain of definitions, each using the one before twice | 22 | 2.9 s | 0.00 s |
+| | 200 | over 30 s | 0.01 s |
+| `finite_enumeration_repeats`, the library's search for a repeated value | 15 | 2.1 s, 1.3 GB | 0.2 s, 48 MB |
+| | 17 | 5.7 s, 5.4 GB | 0.0 s, 54 MB |
+| | 20 | not run | 0.6 s, 66 MB |
 | | 40 | not run | 0.9 s, 330 MB |
 
-Processor time of one run each on a 4-core cloud worker. For the search, the 2.0 s that its imports take are subtracted, and that figure varies by about 0.5 s. The first two programs ran with `--fuel 200000`. Lean's kernel checks `f 1000` in about 0.2 s beyond starting up, and `f 4000` in 2.4 s ([file](../experiments/shared-evaluation/LeanKernel.lean)).
+Processor time of one run each on a 4-core cloud worker. For the search, the 1.8 s to 2.0 s that its imports take are subtracted, and that figure varies by about 0.5 s. The first two programs ran with `--fuel 200000`. Lean's kernel checks `f 1000` in about 0.2 s beyond starting up, and `f 4000` in 2.4 s ([file](../experiments/shared-evaluation/LeanKernel.lean)).
 
 This serves anyone who states what a program returns and lets the checker compute it, which is how the library tests its programs. It also serves the extractor, which calls the same evaluator ([ADR-30](../decisions/adr-30-one-evaluator.md)). The defect has been known as [`D10`](kernel.md#implemented-f1f2-strategy) since 2026-11-26. [ADR-21](../decisions.md#adr-21-verified-zero-closure-substitution-and-direct-conversion-dispatch-d17) declined an evaluator of this kind then because of the proofs it needs, and named this kind of growth as the reason to reconsider.
 
@@ -36,7 +38,9 @@ This serves anyone who states what a program returns and lets the checker comput
 
 **Values.** An *environment* gives each variable a delayed value. A *delayed value* has two parts, and each is computed when it is first needed and then kept: the term it stands for, and its value. Lean's `Thunk` does the keeping. A *value* is a constructor with delayed arguments, a definition left folded, or a term in an environment, applied to delayed arguments.
 
-**Folded and unfolded definitions.** The comparison of terms first looks at values with definitions folded, and unfolds them only if it must. We adopt *glued evaluation* ([terminology](../terminology.md#glued-evaluation)) for this, from [smalltt](../bibliography.md#smalltt): a definition's value keeps its folded form together with the delayed value that it unfolds to. As in smalltt, only definitions have two forms, and everything else is computed once for both. What differs is the purpose. smalltt uses the folded form to print small terms, and we use it because Feijoa's comparison asks for it. The first version of the trial computed the two forms separately, and two programs went from linear to quadratic time.
+**Folded and unfolded definitions.** The comparison of terms first looks at values with definitions folded, and unfolds them only if it must. We adopt *glued evaluation* ([terminology](../terminology.md#glued-evaluation)) for this, from [smalltt](../bibliography.md#smalltt): a definition's value keeps its folded form together with the delayed value that it unfolds to. As in smalltt, only definitions have two forms, and everything else is computed once for both. What differs is the purpose. smalltt uses the folded form to keep the output of its elaborator small, and we use it because Feijoa's comparison asks for it. The first version of the trial computed the two forms separately, and two programs went from linear to quadratic time.
+
+**One value for each definition.** A definition that is not a function has one delayed value, which all its uses share, as in Rocq. Without this, a chain of definitions that each use the one before twice still doubles in time ([issue 636](https://github.com/d2b4/feijoa/issues/636)). A definition uses only earlier ones, so its value can be made from the values of those before it, with no cycle. They are kept in a tree, each part of which is made when it is first needed, so a definition that is not used costs nothing. No value is kept for a function, because unfolding it is no work, nor for a definition at the head of the evaluated term, because that one is needed only once there. The library needs this second exception: nearly every evaluation there that unfolds such a definition unfolds one, and keeping its value made some modules take up to twice as long.
 
 **What runs in the environment:** functions, pairs, paths applied to a point, and the recursors of `Bool`, `Nat`, sums and lists. The eliminators of truncations, quotients and pushouts run there on a point constructor. A recursor gives its step a delayed recursive result. A constructor keeps its arguments as delayed values, so that two uses of a pair share the parts.
 
@@ -44,9 +48,14 @@ This serves anyone who states what a program returns and lets the checker comput
 
 **The result** is a term, the same one that substitution gives. The comparison of terms, the type checker and the extractor therefore do not change.
 
-**The step limit** keeps its meaning. `--fuel` still bounds the depth of the evaluation. The number that a given term needs changes a little ([costs](#costs)).
+**The step limit** still bounds the depth of the evaluation, with one difference: the value of each definition gets the full `--fuel`, because its uses share it and may be at different depths. The depth is then bounded by the limit times the number of definitions that use each other in a row. The number that a given term needs changes a little ([costs](#costs)).
 
-**What it does not promise:** sharing between two results of the evaluator. The comparison of terms reads a value back at each constructor and evaluates its parts afresh, so comparing two long lists shares nothing between their elements. Nor does it bound the work. A recursion that calls itself on two different arguments still takes exponential time, as it does in any evaluator.
+**What it does not promise:**
+
+- **A definition with universe parameters** is evaluated again at each use. A chain of 20 such definitions takes 1.4 s with the trial and 0.5 s now. Rocq keeps one value for each choice of levels. We leave this to issue 636.
+- **The evaluator for numbers** ([numerals](numerals.md)) stays as it is. A comparison of numbers with a literal on one side runs it first, and it copies the value of a `let` or a definition to each use. 20 `let`s over numbers, each used twice, take 4.3 s and 184 MB now, and no less with the trial. The same `let`s looked at through a truth value take 1.4 s now and 0.00 s with the trial. Issue 636 holds this case too.
+- **Sharing between two results of the evaluator.** The comparison of terms reads a value back at each constructor and evaluates its parts afresh, so comparing two long lists shares nothing between their elements.
+- **A bound on the work.** A recursion that calls itself on two different arguments still takes exponential time, as it does in any evaluator.
 
 ## Why the proofs carry over
 
@@ -66,7 +75,7 @@ From these three facts, the kernel's theorems follow for the new evaluator. Soun
 
 **Statements will change.** `BidirDecl` and `BidirSig`, which the completeness theorems are about, are defined with the evaluator. Their meaning stays the same up to the amount of fuel, and the pull request with the code has to prove that, in both directions, as [PR 552](https://github.com/d2b4/feijoa/pull/552) did for its change.
 
-**Not proved yet:** the same for Feijoa's full language, or for the trial as it is now. The model keeps the folded and the unfolded value of every term side by side, and the trial only those of a definition. The small one has none of the cubical rules. They work on terms, so each should need one step in each part: evaluate, read back, apply the old rule. That is an expectation and not a result.
+**Not proved yet:** the same for Feijoa's full language, or for the trial as it is now. The model keeps the folded and the unfolded value of every term side by side, and the trial only those of a definition. The model also evaluates a definition at each use. One value for each definition needs the first fact for definitions as well, by induction on their order. The small one has none of the cubical rules. They work on terms, so each should need one step in each part: evaluate, read back, apply the old rule. That is an expectation and not a result.
 
 ## What others do
 
@@ -74,7 +83,7 @@ We read the files linked here, in the parts about keeping results.
 
 | System | How it evaluates | How it shares |
 | --- | --- | --- |
-| [Rocq's kernel](../bibliography.md#rocq-lazy-reduction) | Terms with delayed substitutions, on a machine with a stack | A result overwrites the delayed term in place ([`Zupdate`](https://github.com/rocq-prover/rocq/blob/V9.1.1/kernel/cClosure.ml#L185)) |
+| [Rocq's kernel](../bibliography.md#rocq-lazy-reduction) | Terms with delayed substitutions, on a machine with a stack | A result overwrites the delayed term in place ([`Zupdate`](https://github.com/rocq-prover/rocq/blob/V9.1.1/kernel/cClosure.ml#L185)). [A table](https://github.com/rocq-prover/rocq/blob/V9.1.1/kernel/cClosure.ml#L339-L427) keeps one delayed term for each definition and choice of levels, so all uses share its value |
 | [Agda](../bibliography.md#agda-fast-reduction) | A "call-by-need environment machine" ([`Reduce/Fast.hs`](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Reduce/Fast.hs)) | Pointers to delayed terms, updated in place |
 | [Lean 4's kernel](../bibliography.md#lean-4-kernel-evaluator) | Substitution | [A table](https://github.com/leanprover/lean4/blob/v4.36.0/src/kernel/type_checker.cpp#L721) from each term to its value |
 | [Lean4Lean](../bibliography.md#lean4lean), a checker for Lean in Lean | Substitution | The same table, as a `HashMap` |
@@ -92,6 +101,8 @@ So the fast checkers either evaluate in an environment or remember results. Of t
 | --- | --- |
 | **Do nothing** | Honest programs are stopped. A search over 17 values needs 5.4 GB. |
 | **A table of results, as in Lean** | It would keep the evaluator's rules and make the proofs easier: each entry is a fact about the old evaluator. But it needs a fast way to recognize a term. Lean's terms carry their hash and are compared by address first. Feijoa's carry no hash, and without one, reading a term with shared parts takes time in proportion to its size written out, which is exponential when an accumulator is used twice. Adding the hash changes the syntax that all rules and the model use, and comparing addresses is `unsafe` in Lean. The table would also have to pass through every function of the kernel. We did not try it. |
+| **Evaluate a definition at each use** | It is simpler, and the second version of the trial did it. A chain of 22 definitions, each used twice, takes 5.5 s then, more than now. |
+| **Keep the values of definitions for the whole check,** and not for one evaluation | It would share more, and pay for each definition once. But the table would have to pass through every function of the kernel, and a value made under one set of face conditions would be used under another. Where the conditions contradict each other, the old evaluator can give a different term, so the claim that both agree would need an exception. We did not try it. |
 | **Compute the recursive result before the step uses it** | It evaluates results that nobody uses, so a search could no longer stop early. It computes only the outermost constructor, so the program with pairs would still double. It does nothing for functions that use an argument twice. |
 | **Evaluate arguments at once everywhere,** as McTT does, and smalltt for most | The first objection applies here too. Some terms that check today could run out of fuel. |
 | **An explicit heap in place of `Thunk`** | It avoids the [marking](#where-sharing-costs-time) that `Thunk` does. But values stay until the whole evaluation ends, and the proofs need invariants about the heap. It is the way to go if that cost matters. |
@@ -103,31 +114,31 @@ So the fast checkers either evaluate in an environment or remember results. Of t
 
 - **Proofs.** The evaluator and its proofs of soundness and monotonicity are about 4,500 lines. The old ones stay, and the new evaluator and its three proofs come on top. The model suggests one to three thousand lines more. That is a guess.
 - **Two evaluators in the code.** A new type former needs a rule in the old evaluator, and a line in the new one if it should share.
-- **Programs that share nothing get slower,** by up to 6 times in our tests ([below](#where-sharing-costs-time)).
-- **The library takes about the same time.** Its 169 modules, from source and side by side, took 106 s with the trial and 114 s without, and in a second run 105 s and 100 s. The output is the same.
+- **Programs that share nothing get slower,** by up to 8 times in our tests ([below](#where-sharing-costs-time)).
+- **The library takes about the same time.** Its 169 modules, from source and side by side, took 86 s with the trial and 85 s without, and in a second run 85 s and 84 s. The output is the same.
 - **The step limit falls differently.** With the default of 1,024, `f 1000` runs out of fuel today. With the trial it is accepted, and `f 2000` runs out. In the other direction, `eightyCarried` in [`ClosedNumbers.fj`](../../examples/surface/ClosedNumbers.fj) needs 969 in place of 889, and two unit tests that set a limit of 32 need up to 64. A term close to the limit can thus be refused with `OUT_OF_FUEL` after the change. No module of the library is.
-- **Memory for long recursions.** With `--fuel` raised to 100 million, `f 1000000` takes 1.5 s and 1.7 GB. The first trial overflowed the stack there.
+- **Memory for long recursions.** With `--fuel` raised to 100 million, `f 1000000` takes 1.1 s and 1.7 GB. The first trial overflowed the stack there.
 - **What we trust.** The program would run Lean's implementation of `Thunk`, in C, which is part of the runtime that we trust already.
 
 ## Where sharing costs time
 
 | Program, nothing used twice | Now | First trial | Trial |
 | --- | ---: | ---: | ---: |
-| Append 1,000 elements at the end of a list, one by one, and count them | 0.05 s | 0.83 s | 0.32 s |
-| The same with 4,000 | 0.95 s | 16.3 s | 5.8 s |
-| 100,000 steps, a truth value carried along | 0.09 s | 0.45 s | 0.31 s |
-| 100,000 steps, the recursive result used once | 0.07 s | 0.25 s | 0.17 s |
-| Two calls on different arguments, 17 deep | 0.28 s | 0.18 s | 0.11 s |
+| Append 1,000 elements at the end of a list, one by one, and count them | 0.04 s | 0.83 s | 0.34 s |
+| The same with 4,000 | 0.86 s | 16.3 s | 6.5 s |
+| 100,000 steps, a truth value carried along | 0.11 s | 0.45 s | 0.38 s |
+| 100,000 steps, the recursive result used once | 0.06 s | 0.25 s | 0.16 s |
+| Two calls on different arguments, 17 deep | 0.33 s | 0.18 s | 0.09 s |
 
-Processor time, the best of three runs. The number of steps is the same in all columns, and appending is quadratic in all of them.
+Processor time, the best of three runs, with the first trial measured on an earlier occasion. The number of steps is the same in all columns, and appending is quadratic in all of them.
 
-**Where the time goes.** To keep a result, a step has to make objects that a plain substitution does not make. By the checker's own count (`--stats`), a step of appending makes 13 objects, and 4 with the present evaluator. Each `Thunk` that is run also marks its result, and all that the result holds, for use by several threads. Counting the references to a marked object takes slower, atomic instructions from then on. With the marking switched off in the compiled program, as an experiment, appending takes 0.19 s and 3.3 s. So about 40% of the time is the marking, and most of the rest is making and freeing the objects.
+**Where the time goes.** To keep a result, a step has to make objects that a plain substitution does not make. By the checker's own count (`--stats`), a step of appending makes 13 objects, and 4 with the present evaluator. Each `Thunk` that is run also marks its result, and all that the result holds, for use by several threads. Counting the references to a marked object takes slower, atomic instructions from then on. With the marking switched off in the compiled program, as an experiment, appending took 0.19 s in place of 0.32 s, and 3.3 s in place of 5.8 s. So about 40% of the time is the marking, and most of the rest is making and freeing the objects.
 
-**What we could avoid.** The first trial made 29 objects a step, and it marked terms that it had not computed. The trial in the patch now makes a constructor's value directly, puts the unfolding of a definition in its value, passes the context as one object, and runs no `Thunk` where the environment is empty. It takes 35% to 70% of the first one's time on the programs above.
+**What we could avoid.** The first trial made 29 objects a step, and it marked terms that it had not computed. The trial in the patch now makes a constructor's value directly, puts the unfolding of a definition in its value, passes the context as one object, and runs no `Thunk` where the environment is empty. It takes 40% to 85% of the first one's time on the programs above.
 
-**Sharing only what is used more than once** would help little here. In `cons h (app t ys)`, the recursive result is written once. But it goes into a list cell, and whoever takes the cell apart twice uses it twice. Leaving that unshared is the doubling again, in the program with pairs for example. One occurrence is enough only where the step needs the result at once, as in `not (f k)`, which costs 2.4 times and not 6. Reading each step for that adds a rule to the proofs, so we leave it as a later improvement. We did not try it.
+**Sharing only what is used more than once** would help little here. In `cons h (app t ys)`, the recursive result is written once. But it goes into a list cell, and whoever takes the cell apart twice uses it twice. Leaving that unshared is the doubling again, in the program with pairs for example. One occurrence is enough only where the step needs the result at once, as in `not (f k)`, which costs 2.7 times and not 8. Reading each step for that adds a rule to the proofs, so we leave it as a later improvement. We did not try it.
 
-**Which real terms are slower.** Few, and by little. Checking single modules of the library again takes between half as long and one and a half times as long. The largest loss that we found is 0.2 s of 0.8 s (`Numbers.CutsAdd`), and the largest gain is 0.5 s of 1.0 s (`Foundations.Circle`). The slow case is a proof by computation that takes a list or number apart one constructor at a time over many steps. The comparison then starts again from a term at each constructor. [Comparing delayed values](#alternatives) would remove those restarts.
+**Which real terms are slower.** Few, and by little. Checking all modules of the library again, one at a time and without elaborating them, takes 19.8 s in place of 18.2 s. Single modules take between half as long and 1.7 times as long. The largest loss that we found is 0.4 s on 0.6 s (`Numbers.CutsAdd`), and the largest gain is 0.5 s of 1.0 s (`Foundations.Circle`). The slow case is a proof by computation that takes a list or number apart one constructor at a time over many steps. The comparison then starts again from a term at each constructor. [Comparing delayed values](#alternatives) would remove those restarts.
 
 **What is left** needs either an [explicit heap](#alternatives), which keeps every value until the end, or a kept value without the marking, which Lean does not offer.
 
@@ -142,6 +153,7 @@ The trial is a starting point and no more. It replaces the evaluator with `imple
 ## What is open
 
 - **The default step limit.** It bounds depth, and depth says little about cost once work is shared. A higher default would let `f 2000` check. We leave it, because it is a separate choice.
+- **The other cases of [issue 636](https://github.com/d2b4/feijoa/issues/636):** definitions with universe parameters, and the evaluator for numbers. The second could evaluate in the same environments. [PR 626](https://github.com/d2b4/feijoa/pull/626) is changing it now, so that comes after.
 - **Sharing in the comparison,** if programs that return long lists or trees turn out slow.
 - **Sharing across composition and coercion.** A recursion that carries a pair along a path between types at each step still takes exponential time, as now: 4 s at 24 steps and over 20 s at 30, with both evaluators ([program](../research-log/2026-12-30-shared-evaluation.md)). [Issue 517](https://github.com/d2b4/feijoa/issues/517) may need it. This design does not address it.
 
