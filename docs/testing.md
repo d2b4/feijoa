@@ -218,7 +218,7 @@ If the base is older than [ADR-29](decisions/adr-29-core-and-surface-names.md), 
 
 ### The pinned Lean theorems
 
-A theorem in `Feijoa/Audit.lean` can keep its text while a definition that it rests on changes. This lists the pins that mean something else on a branch than on its base. Run it when a pull request changes a Lean definition under `Feijoa/`, before you write or read the list under "Changed statements". From the repository root, with the base in a worktree as above:
+A theorem in `Feijoa/Audit.lean` can keep its text while a definition that it rests on changes. This lists the pins that mean something else on a branch than on its base. Run it when a pull request changes a Lean definition under `Feijoa/`, before you write or read the list under "Changed statements". It needs the base's worktree, so run it from the repository root before the last two lines of the block above, which remove that worktree:
 
 ```sh
 pins=docs/experiments/statement-changes/pinned_statements.py
@@ -229,10 +229,10 @@ bash scripts/bazel.sh build --remote_download_outputs=all //:FeijoaAudit && pyth
 python3 -I $pins compare "$work/base.txt" "$work/head.txt"
 ```
 
-`print` takes about two minutes for each version, after the build. `compare` gives each pin a fingerprint of its statement and of everything that the statement is built from, and prints:
+`print` takes about half a minute and 2.7 GB of memory for each version, after the build. `compare` gives each pin a fingerprint of its statement and of everything that the statement is built from, and prints:
 
-- **Pins that reach a relation that means something else.** A relation is a definition or an inductive type whose result is a `Prop`, such as `SurfaceModsMatch`. Each of these pins needs an entry, also when its own text is the same. The line says when the text changed too, and names the relations.
+- **Pins that reach a relation that means something else.** A relation is a definition or an inductive type whose result is a `Prop`, such as `SurfaceModsMatch`. After the pins comes the list of those relations, each with the lines of its pins. Each relation in that list needs an entry, or the changed definition under it does, and the entry names the pins that reach it, also those whose own text is the same. A pin's line says when its text changed too.
 - **Pins that reach only functions and types that changed.** Most are theorems about the program, which Lean proved again, and need no entry. Look at each one whose text changed, and at each changed type that says what a theorem promises, such as the grammar.
-- **Pins that were removed or added,** and the relations whose own text changed that no pin reaches.
+- **Pins that were removed or added,** and the relations whose own text changed that no pin reaches. A definition's own text is the term that Lean made of its source, with the constants in it taken by name. So it can change while the source stays the same, when Lean makes another term of that source. A `match` over a type that gained a constructor is the known case: Lean compiles the `match` anew.
 
-On the change of [#552](https://github.com/d2b4/feijoa/pull/552) it prints 66 changed pins, 23 of them in the first group. Six of those are the statements about the language server that three lists made by hand had missed ([the trial](research-log/2026-12-30-pinned-statements.md)). The script is an experiment and not a gate. A fingerprint is a 64-bit hash, it follows a theorem by its statement and not by its proof, and it cannot tell a relation that is part of the specification from one that describes the program. So the list is where the review starts, and the reviewer still judges each entry.
+On the change of [#552](https://github.com/d2b4/feijoa/pull/552) it prints 66 changed pins, 23 of them in the first group, which reach 19 relations. Six of the 23 are the statements about the language server that three lists made by hand had missed ([the trial](research-log/2026-12-30-pinned-statements.md)). The script is an experiment and not a gate. A fingerprint is a 64-bit hash, it follows a theorem by its statement and not by its proof, and it cannot tell a relation that is part of the specification from one that describes the program. So the list is where the review starts, and the reviewer still judges each entry.

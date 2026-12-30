@@ -20,8 +20,8 @@ A control that needs no build, and takes a few seconds:
     python3 -I docs/experiments/statement-changes/pinned_statements.py selftest LEAN
 
 `print` writes a copy of Feijoa/Audit.lean in which each `example` is a theorem `Pin.pN`, and has
-LEAN (a `lean` of the repository's toolchain) check it against `.bazel/bin`. It takes about two
-minutes. `compare` prints the pins that changed, went or came. It puts the changed pins in two groups:
+LEAN (a `lean` of the repository's toolchain) check it against `.bazel/bin`. It takes about half a
+minute and 2.7 GB of memory. `compare` prints the pins that changed, went or came. It puts the changed pins in two groups:
 those that reach a relation (a definition or inductive type whose result is a `Prop`) that means
 something else, and those that reach only functions and types that changed. It exits with 1 if any
 pin changed, went or came. docs/testing.md, section 7, says how to read the result.
@@ -50,11 +50,11 @@ def nameless (n : Name) : Bool := isPin n || n.isInternalDetail
 
 def nameHash (n : Name) : UInt64 := if nameless n then 7 else hash n
 
-/-- The expression with each nameless constant replaced by its fingerprint. -/
-def anonymize (fp : NameMap UInt64) (e : Expr) : Expr :=
+/-- The expression with each nameless constant replaced by its fingerprint, except those in `keep`. -/
+def anonymize (fp : NameMap UInt64) (e : Expr) (keep : List Name := []) : Expr :=
   e.replace fun
     | .const n ls =>
-      if nameless n then some (.const (Name.mkNum `PinnedStatements.nameless (fp.find? n |>.getD 0).toNat) ls)
+      if nameless n && !keep.contains n then some (.const (Name.mkNum `PinnedStatements.nameless (fp.find? n |>.getD 0).toNat) ls)
       else none
     | _ => none
 
@@ -77,9 +77,33 @@ def exprsOf (env : Environment) (ci : ConstantInfo) : List Expr :=
       | _ => []
   | _ => [ci.type]
 
-/-- The fingerprint of a constant's own text, with the constants in it taken by name. -/
-def shallow (env : Environment) (fp : NameMap UInt64) (n : Name) (ci : ConstantInfo) : UInt64 :=
-  (exprsOf env ci).foldl (fun h e => mixHash h (anonymize fp e).hash) (nameHash n)
+/-- The fingerprint of a constant's own text. The constants in it are taken by name, and a nameless one
+by its own text in turn. So a change under the type that a `match` is over does not change the text of
+the definition with that `match`. -/
+partial def ownText (env : Environment) (n : Name) : M UInt64 := do
+  if let some h := (← get).find? n then return h
+  let some ci := env.find? n | return hash n
+  if ci.isUnsafe || ci.isPartial then return hash n
+  let mut h : UInt64 := nameHash n
+  -- An inductive block is one text, and its members count by name inside it, as in `deep`.
+  let mut block : List Name := []
+  match ci with
+  | .ctorInfo v => h := mixHash (hash n) (← ownText env v.induct)
+  | .recInfo v => h := mixHash (hash n) (← ownText env v.all.head!)
+  | _ =>
+    if let .inductInfo v := ci then
+      block := blockNames env v
+      h := hash n
+      if v.all.head! != n then
+        h := mixHash h (← ownText env v.all.head!)
+        modify (·.insert n h)
+        return h
+    for e in exprsOf env ci do
+      for c in e.getUsedConstants do
+        if nameless c && !block.contains c then discard <| ownText env c
+      h := mixHash h (anonymize (← get) e block).hash
+  modify (·.insert n h)
+  return h
 
 partial def deep (env : Environment) (n : Name) : M UInt64 := do
   if let some h := (← get).find? n then return h
@@ -134,25 +158,30 @@ set_option maxHeartbeats 0 in
 run_meta do
   let env ← getEnv
   let mut st : NameMap UInt64 := {}
+  let mut texts : NameMap UInt64 := {}
   let mut out : Array String := #[]
   for (n, ci) in env.constants.toList do
     if !(`Feijoa).isPrefixOf n then continue
     let (h, st') := (deep env n).run st
     st := st'
+    let (own, texts') := (ownText env n).run texts
+    texts := texts'
     let uses := " ".intercalate ((usesOf env ci).map toString)
     if isPin n then
       let .thmInfo v := ci | continue
       if n.getPrefix != pinPrefix then continue
       let proved := (headConst v.value).getD `none
-      out := out.push s!"PIN {n.getString!} {proved} {h} {(anonymize st v.type).hash} {uses}"
+      out := out.push s!"PIN {n.getString!} {proved} {h} {own} {uses}"
     else
       let isProp ← forallTelescopeReducing ci.type fun _ b => return b.isProp
       let owner : Name := match ci with
         | .ctorInfo v => v.induct
         | .recInfo v => v.all.head!
         | _ => n
-      out := out.push s!"CONST {n} {kind ci} {if isProp then "prop" else "data"} {h} {shallow env st n ci} {owner} {uses}"
-  for l in out.qsort (· < ·) do IO.println l
+      out := out.push s!"CONST {n} {kind ci} {if isProp then "prop" else "data"} {h} {own} {owner} {uses}"
+  -- Written to a file: Lean takes minutes to show 15 MB printed from a command as a message.
+  let some path ← IO.getEnv "PINNED_STATEMENTS_OUT" | throwError "PINNED_STATEMENTS_OUT is not set"
+  IO.FS.writeFile path ("\n".intercalate (out.qsort (· < ·)).toList ++ "\n")
 '''
 
 
@@ -172,9 +201,10 @@ def fingerprints(lean, src, lean_path):
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "PinnedStatements.lean")
         open(path, "w").write(text + "\n" + LEAN_CODE)
-        env = dict(os.environ, LEAN_PATH=lean_path)
+        rows_path = os.path.join(tmp, "rows.txt")
+        env = dict(os.environ, LEAN_PATH=lean_path, PINNED_STATEMENTS_OUT=rows_path)
         run = subprocess.run([lean, path], capture_output=True, text=True, env=env)
-    rows = [l for l in run.stdout.splitlines() if l.startswith(("PIN ", "CONST "))]
+        rows = open(rows_path).read().splitlines() if os.path.exists(rows_path) else []
     pins = [l for l in rows if l.startswith("PIN ")]
     if run.returncode != 0 or len(pins) != len(lines):
         sys.stderr.write(run.stdout[-3000:] + run.stderr[-3000:])
@@ -197,35 +227,68 @@ def dbl : Nat → Nat
   | n+1 => dbl n + 2
 theorem dbl_even : ∀ n, Even (dbl n) := fun n => by
   induction n with | zero => exact .zero | succ k ih => exact .step ih
+def width : Nat := 3
+abbrev Slot := Fin width
+def Free : Option Slot → Prop
+  | none => True
+  | some _ => False
+inductive Colour
+  | red | green
+def Warm : Colour → Prop
+  | .red => True
+  | _ => False
+private inductive Rose
+  | leaf | node : Rose → Rose → Rose
+def roses : Nat := match Rose.node .leaf .leaf with | .leaf => 0 | .node _ _ => 1
 end Feijoa
 namespace Feijoa.Audit
 example : ∀ n : Nat, Feijoa.Even (Feijoa.dbl n) := @Feijoa.dbl_even
 example : Feijoa.dbl 2 = 4 := rfl
 example : ∀ n : Nat, (match n with | 0 => True | _ => Feijoa.Even 0) :=
   fun n => by cases n <;> first | trivial | exact Feijoa.Even.zero
+example : Feijoa.Free none := trivial
+example : Feijoa.Warm .red := trivial
 end Feijoa.Audit
 """
 
 
 def selftest(lean):
-    """A relation gains a constructor: the two pins that reach it change, and the third does not.
-    A pin is added before a pin with a `match` in its statement: no other pin changes.
-    Two pins apply one theorem to one statement and one of them changes: one pin changes, not both."""
-    weaker = CONTROL.replace("  | step : Even n → Even (n+2)\n", "  | step : Even n → Even (n+2)\n  | one : Even 1\n")
-    longer = CONTROL.replace("example : ∀ n : Nat, (match", "example : Feijoa.dbl 1 = 2 := rfl\nexample : ∀ n : Nat, (match")
-    assert weaker != CONTROL and longer != CONTROL
+    """Five pins, and four changes to what they rest on. A private type that mentions itself is among
+    the definitions, because such a type once sent the own-text fingerprint round in a circle.
+    weaker: a relation gains a constructor. The two pins that reach it change, and no other.
+    longer: a pin is added before a pin with a `match` in its statement. No other pin changes.
+    wider: a number changes under the type that a relation matches on. The pin on that relation
+    changes, and the only text that changed is the number's.
+    more: a type gains a constructor. The pin on a relation that matches on the type changes, and
+    the relation counts as changed text, because Lean compiles its `match` anew.
+    Last, two pins apply one theorem to one statement and one of them changes: one pin changes."""
+    variants = {
+        "base": CONTROL,
+        "weaker": CONTROL.replace("  | step : Even n → Even (n+2)\n", "  | step : Even n → Even (n+2)\n  | one : Even 1\n"),
+        "longer": CONTROL.replace("example : ∀ n : Nat, (match", "example : Feijoa.dbl 1 = 2 := rfl\nexample : ∀ n : Nat, (match"),
+        "wider": CONTROL.replace("def width : Nat := 3", "def width : Nat := 4"),
+        "more": CONTROL.replace("  | red | green\n", "  | red | green | blue\n"),
+    }
+    assert all(text != CONTROL for name, text in variants.items() if name != "base")
+    expect = {"base": (5, 0, 0, 0), "weaker": (3, 2, 0, 0), "longer": (5, 0, 0, 1), "wider": (4, 1, 0, 0),
+              "more": (4, 1, 0, 0)}
+    texts = {"wider": {"Feijoa.width"}, "more": {"Feijoa.Colour", "Feijoa.Warm"}}
     with tempfile.TemporaryDirectory() as tmp:
         paths = {}
-        for name, text in (("base", CONTROL), ("weaker", weaker), ("longer", longer)):
+        for name, text in variants.items():
             paths[name] = os.path.join(tmp, name + ".txt")
             open(paths[name], "w").write(fingerprints(lean, text, ""))
-        expect = {("base", "base"): (3, 0, 0, 0), ("base", "weaker"): (1, 2, 0, 0), ("base", "longer"): (3, 0, 0, 1)}
-        for (a, b), want in expect.items():
-            got = counts(paths[a], paths[b])
-            print(f"{a} against {b}: same, changed, removed, added = {got}; expected {want}")
+        for name, want in expect.items():
+            got = counts(paths["base"], paths[name])
+            print(f"base against {name}: same, changed, removed, added = {got}; expected {want}")
             if got != want:
                 sys.exit("selftest FAILED")
-    twins = [Pin("p1", "1", "Feijoa.t", "h1", "o1", []), Pin("p2", "2", "Feijoa.t", "h1", "o1", [])]
+        for name, want in texts.items():
+            got = changed_text(load(paths["base"])[1], load(paths[name])[1])
+            print(f"base against {name}: changed text in {sorted(got)}; expected {sorted(want)}")
+            if got != want:
+                sys.exit("selftest FAILED")
+    twins = [Pin("p1", 1, "Feijoa.t", "h1", "o1", []), Pin("p2", 2, "Feijoa.t", "h1", "o1", [])]
     same, changed, lost, came = match_pins(twins, [twins[0], twins[1]._replace(hash="h2")])
     got, want = (same, len(changed), len(lost), len(came)), (1, 1, 0, 0)
     print(f"twin pins, one changed: same, changed, removed, added = {got}; expected {want}")
@@ -286,6 +349,18 @@ def match_pins(bpins, hpins):
     return sum((cb & ch).values()), changed, lost, came
 
 
+def definition_of(base, n):
+    """The definition that a constructor, a recursor or a helper belongs to."""
+    short = HELPER.sub("", n)
+    n = short if short in base else n
+    return base[n].owner if n in base else n
+
+
+def changed_text(base, head):
+    """The definitions of the base whose own text is another in the head, or that went."""
+    return {definition_of(base, n) for n in base if n not in head or base[n].own != head[n].own}
+
+
 def counts(base_path, head_path):
     same, changed, lost, came = match_pins(load(base_path)[0], load(head_path)[0])
     return same, len(changed), len(lost), len(came)
@@ -300,10 +375,7 @@ def compare(base_path, head_path):
     dirty = removed | {n for n in base if n in head and base[n].hash != head[n].hash}
     own = removed | {n for n in base if n in head and base[n].own != head[n].own}
 
-    def display(n):
-        n = base[n].owner if n in base else n
-        short = HELPER.sub("", n)
-        return short if short in base else n
+    display = lambda n: definition_of(base, n)
 
     def relations(pin):
         """The relations that the pin reaches and that mean something else or went."""
@@ -340,6 +412,13 @@ def compare(base_path, head_path):
     print(f"\n{len(entries)} of them reach a relation that means something else:")
     for p in entries:
         explain(p)
+    by_relation = collections.defaultdict(list)
+    for p in entries:
+        for r in relations(p):
+            by_relation[r].append(p)
+    print(f"\nThe {len(by_relation)} relations that these pins reach, each with the lines of its pins in the base's Audit.lean:")
+    for r in sorted(by_relation):
+        print(f"  {r.removeprefix('Feijoa.')}: " + ", ".join(str(p.line) for p in by_relation[r]))
     print(f"\n{len(programs)} reach only functions and types that changed:")
     for p in programs:
         explain(p, False)
@@ -359,6 +438,9 @@ def compare(base_path, head_path):
         todo += base[n].uses
     rels = sorted({display(n) for n in own if base[n].sort == "prop" and base[n].kind in ("def", "ind")})
     unpinned = [n for n in rels if n not in reached]
+    print("\nOwn text is the term that Lean made of a definition's source, with the constants in it taken by name."
+          "\nIt can change while the source stays the same: Lean compiles a `match` anew when the matched type "
+          "gains a constructor.")
     print(f"\nRelations whose own text changed or went: {len(rels)}. No pin reaches {len(unpinned)} of them"
           + (":" if unpinned else "."))
     for n in unpinned:
