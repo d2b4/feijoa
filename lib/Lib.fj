@@ -187,3 +187,4 @@ import Combinatorics.FiniteSumRing
 import Combinatorics.FiniteSumTypes
 import Programs.BoolTest
 import Programs.KeyEq
+import Programs.AssocList

@@ -1,0 +1,310 @@
+-- Origin: written for Feijoa. Lists of entries `(key, value)` with at most one entry for each key.
+--
+-- `look` finds the value at a key and `alter` changes it. `alter` goes through the list once and
+-- calls the change once. These are the simplest finite maps, the lists in which every finite map
+-- reports its entries, and the lists that `Programs.HashMap` keeps in each of its places.
+
+module Programs.AssocList
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+
+def is_none {A : U 0} (r : Option A) : Bool := match r with | inl _ => false | inr _ => true end
+
+theorem is_none_path {A : U 0} (r : Option A) : is_none r = true -> r = none :=
+  match r return (r0. is_none r0 = true -> r0 = none) with
+  | inl _ => fun e => emptyRec _ (false_ne_true e)
+  | inr _ => fun _ => <i> none
+  end
+
+theorem some_ne_none {A : U 0} {a : A} (p : some a = none) : Empty :=
+  false_ne_true (<i> is_none (p @ i))
+
+-- The first of two results that is there.
+def or_else {A : U 0} (r s : Option A) : Option A := match r with | inl v => some v | inr _ => s end
+
+theorem or_else_none {A : U 0} (r : Option A) : or_else r none = r :=
+  match r with | inl v => <i> some v | inr _ => <i> none end
+
+section Look
+variable {K V : U 0} (E : KeyEq K)
+include E
+
+-- 1. The operations
+
+def look (j : K) (l : List (K * V)) : Option V :=
+  match l with
+  | nil => none
+  | cons h t => match E.eqb j (fst h) with | true => some (snd h) | false => look E j t end
+  end
+
+-- Put the entry for `k` in front of `t`, if there is one.
+def put_front (k : K) (r : Option V) (t : List (K * V)) : List (K * V) :=
+  match r with | inl v => cons (k, v) t | inr _ => t end
+
+-- Replace what is known about `k` by what `f` makes of it. A new entry goes to the end.
+def alter (k : K) (f : Option V -> Option V) (l : List (K * V)) : List (K * V) :=
+  match l with
+  | nil => put_front E k (f none) nil
+  | cons h t =>
+      match E.eqb k (fst h) with
+      | true => put_front E k (f (some (snd h))) t
+      | false => cons h (alter E k f t)
+      end
+  end
+
+-- No entry for `k`.
+def fresh (k : K) (l : List (K * V)) : Bool := is_none (look E k l)
+
+-- At most one entry for each key.
+def once (l : List (K * V)) : Bool :=
+  match l with
+  | nil => true
+  | cons h t => andb (fresh E (fst h) t) (once E t)
+  end
+
+-- 2. What `look` finds after a change
+
+theorem look_put_front (j k : K) (r : Option V) (t : List (K * V)) (n : fresh E k t = true) :
+    look E j (put_front E k r t) = cond (E.eqb j k) r (look E j t) :=
+  match r return (r0. look E j (put_front E k r0 t) = cond (E.eqb j k) r0 (look E j t)) with
+  | inl v => <i> look E j (cons (k, v) t)
+  | inr u =>
+      (match E.eqb j k return (b. E.eqb j k = b -> look E j t = cond b (inr u) (look E j t)) with
+      | true => fun e => trans (<i> look E ((E.eqb_path j k e) @ i) t) (is_none_path (look E k t) n)
+      | false => fun _ => <i> look E j t
+      end) (<i> E.eqb j k)
+  end
+
+-- The entry for `k` is at the head of the list.
+theorem look_alter_here (j k : K) (f : Option V -> Option V) (h : K * V) (t : List (K * V))
+    (p : k = fst h) (n : fresh E (fst h) t = true) :
+    look E j (put_front E k (f (some (snd h))) t)
+      = cond (E.eqb j k) (f (look E j (cons h t))) (look E j (cons h t)) :=
+  trans (look_put_front E j k (f (some (snd h))) t (trans (<i> fresh E (p @ i) t) n))
+    (trans
+      (match E.eqb j k return (b. cond b (f (some (snd h))) (look E j t)
+          = cond b (f (cond b (some (snd h)) (look E j t))) (cond b (some (snd h)) (look E j t))) with
+       | true => <i> f (some (snd h))
+       | false => <i> look E j t
+       end)
+      (<i> cond (E.eqb j k) (f (cond (E.eqb j (p @ i)) (some (snd h)) (look E j t)))
+             (cond (E.eqb j (p @ i)) (some (snd h)) (look E j t))))
+
+-- The change happens further down.
+theorem look_alter_there (j k : K) (f : Option V -> Option V) (h : K * V) (s t : List (K * V))
+    (e : E.eqb k (fst h) = false) (ih : look E j s = cond (E.eqb j k) (f (look E j t)) (look E j t)) :
+    look E j (cons h s) = cond (E.eqb j k) (f (look E j (cons h t))) (look E j (cons h t)) :=
+  (match E.eqb j k return (b. E.eqb j k = b -> look E j s = cond b (f (look E j t)) (look E j t) ->
+      look E j (cons h s) = cond b (f (look E j (cons h t))) (look E j (cons h t))) with
+   | true => fun q ih0 =>
+       let n : E.eqb j (fst h) = false := trans (<i> E.eqb ((E.eqb_path j k q) @ i) (fst h)) e in
+       trans (<i> cond (n @ i) (some (snd h)) (look E j s))
+         (trans ih0 (sym (<i> f (cond (n @ i) (some (snd h)) (look E j t)))))
+   | false => fun _ ih0 => <i> cond (E.eqb j (fst h)) (some (snd h)) (ih0 @ i)
+   end) (<i> E.eqb j k) ih
+
+theorem look_alter (j k : K) (f : Option V -> Option V) (l : List (K * V)) :
+    once E l = true -> look E j (alter E k f l) = cond (E.eqb j k) (f (look E j l)) (look E j l) :=
+  match l with
+  | nil => fun _ => look_put_front E j k (f none) nil (<i> true)
+  | cons h t => fun o =>
+      (match E.eqb k (fst h) return (b. E.eqb k (fst h) = b ->
+          look E j (match b with | true => put_front E k (f (some (snd h))) t | false => cons h (alter E k f t) end)
+            = cond (E.eqb j k) (f (look E j (cons h t))) (look E j (cons h t))) with
+       | true => fun e =>
+           look_alter_here E j k f h t (E.eqb_path k (fst h) e) (andb_left (fresh E (fst h) t) (once E t) o)
+       | false => fun e =>
+           look_alter_there E j k f h (alter E k f t) t e
+             (look_alter E j k f t (andb_right (fresh E (fst h) t) (once E t) o))
+       end) (<i> E.eqb k (fst h))
+  end
+
+-- 3. A change keeps one entry for each key
+
+theorem once_put_front (k : K) (r : Option V) (t : List (K * V)) (n : fresh E k t = true)
+    (o : once E t = true) : once E (put_front E k r t) = true :=
+  match r return (r0. once E (put_front E k r0 t) = true) with
+  | inl _ => andb_intro (fresh E k t) (once E t) n o
+  | inr _ => o
+  end
+
+theorem fresh_alter (j k : K) (f : Option V -> Option V) (l : List (K * V)) (o : once E l = true)
+    (e : E.eqb j k = false) (n : fresh E j l = true) : fresh E j (alter E k f l) = true :=
+  let p : look E j (alter E k f l) = look E j l :=
+    trans (look_alter E j k f l o) (<i> cond (e @ i) (f (look E j l)) (look E j l)) in
+  trans (<i> is_none (p @ i)) n
+
+theorem once_alter (k : K) (f : Option V -> Option V) (l : List (K * V)) :
+    once E l = true -> once E (alter E k f l) = true :=
+  match l with
+  | nil => fun _ => once_put_front E k (f none) nil (<i> true) (<i> true)
+  | cons h t => fun o =>
+      let n : fresh E (fst h) t = true := andb_left (fresh E (fst h) t) (once E t) o in
+      let o0 : once E t = true := andb_right (fresh E (fst h) t) (once E t) o in
+      (match E.eqb k (fst h) return (b. E.eqb k (fst h) = b ->
+          @once K V E (match b with | true => put_front E k (f (some (snd h))) t | false => cons h (alter E k f t) end)
+            = true) with
+       | true => fun e =>
+           once_put_front E k (f (some (snd h))) t
+             (trans (<i> fresh E ((E.eqb_path k (fst h) e) @ i) t) n) o0
+       | false => fun e =>
+           andb_intro (fresh E (fst h) (alter E k f t)) (once E (alter E k f t))
+             (fresh_alter E (fst h) k f t o0 (eqb_sym_false E e) n)
+             (once_alter E k f t o0)
+       end) (<i> E.eqb k (fst h))
+  end
+
+-- 4. The entries are what `look` finds
+
+theorem inlist_look (k : K) (v : V) (l : List (K * V)) : look E k l = some v -> InList (k, v) l :=
+  match l with
+  | nil => fun e => emptyRec _ (some_ne_none (sym e))
+  | cons h t => fun e =>
+      (match E.eqb k (fst h) return (b. E.eqb k (fst h) = b -> cond b (some (snd h)) (look E k t) = some v ->
+          InList (k, v) (cons h t)) with
+       | true => fun q e0 => inl (<i> ((sym (E.eqb_path k (fst h) q)) @ i, (isinj_some e0) @ i))
+       | false => fun _ e0 => inr (inlist_look E k v t e0)
+       end) (<i> E.eqb k (fst h)) e
+  end
+
+theorem look_inlist (k : K) (v : V) (l : List (K * V)) :
+    once E l = true -> InList (k, v) l -> look E k l = some v :=
+  match l with
+  | nil => fun _ m => emptyRec _ m
+  | cons h t => fun o m =>
+      match m with
+      | inl p =>
+          let q : look E k (cons h t) = cond (E.eqb k k) (some v) (look E k t) :=
+            <i> cond (E.eqb k (fst (p @ i))) (some (snd (p @ i))) (look E k t) in
+          trans q (<i> cond ((E.eqb_refl k) @ i) (some v) (look E k t))
+      | inr r =>
+          let e : look E k t = some v := look_inlist E k v t (andb_right (fresh E (fst h) t) (once E t) o) r in
+          let m0 : look E (fst h) t = none :=
+            is_none_path (look E (fst h) t) (andb_left (fresh E (fst h) t) (once E t) o) in
+          let n : E.eqb k (fst h) = false := false_of_not (fun q =>
+            some_ne_none (trans (sym e) (trans (<i> look E ((E.eqb_path k (fst h) q) @ i) t) m0))) in
+          let c : look E k (cons h t) = look E k t := <i> cond (n @ i) (some (snd h)) (look E k t) in
+          trans c e
+      end
+  end
+-- 5. Joining two lists
+
+theorem look_app (j : K) (l m : List (K * V)) : look E j (app l m) = or_else (look E j l) (look E j m) :=
+  match l with
+  | nil => <i> look E j m
+  | cons h t =>
+      match E.eqb j (fst h) return (b. cond b (some (snd h)) (look E j (app t m))
+          = or_else (cond b (some (snd h)) (look E j t)) (look E j m)) with
+      | true => <i> some (snd h)
+      | false => look_app E j t m
+      end
+  end
+
+-- What is in the tail is in the list.
+theorem fresh_cons (j : K) (h : K * V) (t : List (K * V)) (f : fresh E j t = false) :
+    fresh E j (cons h t) = false :=
+  match E.eqb j (fst h) return (b. is_none (cond b (some (snd h)) (look E j t)) = false) with
+  | true => <i> false
+  | false => f
+  end
+
+theorem once_app (l m : List (K * V)) : once E l = true -> once E m = true ->
+    (Pi (j : K) -> fresh E j l = false -> look E j m = none) -> once E (app l m) = true :=
+  match l with
+  | nil => fun _ o _ => o
+  | cons h t => fun o o0 d =>
+      let n : look E (fst h) t = none :=
+        is_none_path (look E (fst h) t) (andb_left (fresh E (fst h) t) (once E t) o) in
+      let here : fresh E (fst h) (cons h t) = false :=
+        <i> is_none (cond ((E.eqb_refl (fst h)) @ i) (some (snd h)) (look E (fst h) t)) in
+      let p : look E (fst h) (app t m) = none :=
+        trans (look_app E (fst h) t m) (<i> or_else (n @ i) ((d (fst h) here) @ i)) in
+      andb_intro (fresh E (fst h) (app t m)) (once E (app t m)) (<i> is_none (p @ i))
+        (once_app E t m (andb_right (fresh E (fst h) t) (once E t) o) o0
+          (fun j f => d j (fresh_cons E j h t f)))
+  end
+end Look
+
+-- 6. Totals: combine what `g` gives for each entry, in a commutative monoid
+
+section Total
+universe u
+variable {K V : U 0} (E : KeyEq K) {A : U u} (op : A -> A -> A) (unit : A) (g : K -> V -> A)
+include op unit g
+
+def total (l : List (K * V)) : A :=
+  match l with
+  | nil => unit
+  | cons h t => op (g (fst h) (snd h)) (total op unit g t)
+  end
+
+-- What the entry for `k` contributes, if there is one.
+def part (k : K) (r : Option V) : A := match r with | inl v => g k v | inr _ => unit end
+
+include E
+variable [M : IsCommutativeMonoid.{u} op unit]
+include M
+
+-- The total is what `k` contributes and the total without `k`.
+theorem total_split (k : K) (l : List (K * V)) :
+    total op unit g l = op (part op unit g k (look E k l)) (total op unit g (alter E k (fun _ => none) l)) :=
+  match l with
+  | nil => sym (M.monoid_unit_l unit)
+  | cons h t =>
+      (match E.eqb k (fst h) return (b. E.eqb k (fst h) = b ->
+          op (g (fst h) (snd h)) (total op unit g t)
+            = op (part op unit g k (cond b (some (snd h)) (look E k t)))
+                (total op unit g (match b with | true => t | false => cons h (alter E k (fun _ => none) t) end))) with
+       | true => fun e => <i> op (g ((sym (E.eqb_path k (fst h) e)) @ i) (snd h)) (total op unit g t)
+       | false => fun _ =>
+           let x : A := g (fst h) (snd h) in
+           let y : A := part op unit g k (look E k t) in
+           let z : A := total op unit g (alter E k (fun _ => none) t) in
+           let p : op x (total op unit g t) = op x (op y z) := <i> op x ((total_split E op unit g k t) @ i) in
+           let q : op (op x y) z = op (op y x) z := <i> op ((M.commonoid_comm x y) @ i) z in
+           trans p (trans (M.sg_assoc x y z) (trans q (sym (M.sg_assoc y x z))))
+       end) (<i> E.eqb k (fst h))
+  end
+
+-- Two lists that answer every look-up alike have the same total, in whatever order they are.
+theorem total_same (l : List (K * V)) : Pi (m : List (K * V)) -> once E l = true -> once E m = true ->
+    (Pi (j : K) -> look E j l = look E j m) -> total op unit g l = total op unit g m :=
+  match l with
+  | nil => fun m =>
+      match m return (m0. @once K V E nil = true -> once E m0 = true ->
+          (Pi (j : K) -> @look K V E j nil = look E j m0) -> unit = total op unit g m0) with
+      | nil => fun _ _ _ => <i> unit
+      | cons h t => fun _ _ s =>
+          let p : look E (fst h) (cons h t) = some (snd h) :=
+            <i> cond ((E.eqb_refl (fst h)) @ i) (some (snd h)) (look E (fst h) t) in
+          emptyRec _ (some_ne_none (trans (sym p) (sym (s (fst h)))))
+      end
+  | cons h t => fun m o n s =>
+      let k : K := fst h in
+      let m0 : List (K * V) := alter E k (fun _ => none) m in
+      let ft : look E k t = none := is_none_path (look E k t) (andb_left (fresh E k t) (once E t) o) in
+      let ot : once E t = true := andb_right (fresh E k t) (once E t) o in
+      let here : look E k m = some (snd h) :=
+        trans (sym (s k)) (<i> cond ((E.eqb_refl k) @ i) (some (snd h)) (look E k t)) in
+      let same : Pi (j : K) -> look E j t = look E j m0 := fun j =>
+        trans
+          ((match E.eqb j k return (b. E.eqb j k = b -> cond b (some (snd h)) (look E j t) = look E j m ->
+              look E j t = cond b none (look E j m)) with
+            | true => fun e _ => trans (<i> look E ((E.eqb_path j k e) @ i) t) ft
+            | false => fun _ e => e
+            end) (<i> E.eqb j k) (s j))
+          (sym (look_alter E j k (fun _ => none) m n)) in
+      let rest : total op unit g t = total op unit g m0 :=
+        total_same E op unit g t m0 ot (once_alter E k (fun _ => none) m n) same in
+      let head : total op unit g m = op (g k (snd h)) (total op unit g m0) :=
+        trans (total_split E op unit g k m) (<i> op (part op unit g k (here @ i)) (total op unit g m0)) in
+      trans (<i> op (g k (snd h)) (rest @ i)) (sym head)
+  end
+end Total
