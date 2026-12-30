@@ -171,3 +171,10 @@ import Hierarchy.Projective
 import Combinatorics.FiniteDecidable
 import Combinatorics.FiniteClosure
 import Combinatorics.FiniteSigma
+import Foundations.QuotientPaths
+import Combinatorics.FiniteSubset
+import Combinatorics.FiniteInjSurj
+import Hierarchy.LatticeOrder
+import Hierarchy.BoundedLattice
+import Hierarchy.Complement
+import Hierarchy.DistributiveLattice

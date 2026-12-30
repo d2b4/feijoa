@@ -22,7 +22,7 @@ open Feijoa.Kernel
     that disagree, have a cause of their own, which an equation would hide. -/
 def isMismatch : KernelError → Bool
   | .typeMismatch | .termMismatch | .leftBoundaryMismatch | .rightBoundaryMismatch | .levelMismatch
-  | .notPi | .notSigma | .notPathP | .notSum | .notList | .notSusp | .notTrunc | .notId | .notQuot
+  | .notPi | .notSigma | .notPathP | .notSum | .notList | .notTrunc | .notId | .notQuot
   | .notPushout | .notBool | .notNat | .notEmpty | .notUniverse => true
   | _ => false
 

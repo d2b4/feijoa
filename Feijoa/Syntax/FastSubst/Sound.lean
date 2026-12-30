@@ -179,9 +179,6 @@ mutual
         dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
         rw [A.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .s1 => rfl
-    | .susp A => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
-        rw [A.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .trunc A => by
         dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
         rw [A.shiftDT_eq dcut ddelta hd tcut tdelta hn]
@@ -208,8 +205,7 @@ mutual
         dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren, TRen.shiftAt]
         split <;> rfl
     | .const _ _ | .tt | .true | .false | .zero | .natLit _ | .abort
-    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .nil | .base | .cS1 _
-    | .north | .south => rfl
+    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .nil | .base | .cS1 _ => rfl
     | .emptyRec C t => by
         dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift, C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
@@ -329,24 +325,11 @@ mutual
           b.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           l.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn,
           x.shiftDT_eq dcut ddelta hd tcut tdelta hn]
-    | .merid a r => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
-        rw [Dim.dshiftAt_eq, a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
-    | .suspRec C nTerm sTerm m x => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
-        rw [DSub.shiftAt_lift, TRen.shiftAt_lift,
-          C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
-          nTerm.shiftDT_eq dcut ddelta hd tcut tdelta hn,
-          sTerm.shiftDT_eq dcut ddelta hd tcut tdelta hn,
-          m.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) (tcut + 1) tdelta (le_addk 1 hn),
-          x.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .coeHit A r r' b => by
         dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
         rw [DSub.shiftAt_lift, Dim.dshiftAt_eq, Dim.dshiftAt_eq,
           A.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn,
           b.shiftDT_eq dcut ddelta hd tcut tdelta hn]
-    | .cSusp a => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .inTrunc a => by
         dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .squash x y r => by
@@ -521,7 +504,6 @@ def FastTSub.toTSub {d m n : Nat} : FastTSub d m n → TSub d m n
   | .listStep => TSub.listStep
   | .inlSub => TSub.inlSub
   | .inrSub => TSub.inrSub
-  | .suspMerid => TSub.suspMerid
   | .inTruncSub => TSub.inTruncSub
   | .quotInSub => TSub.quotInSub
   | .head k u => TSub.head k u
@@ -716,19 +698,6 @@ private theorem FastTSub.applyVar_eq {d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (d
           simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt,
             Nat.not_lt_zero, Fin.val_succ]
           congr 1; apply Fin.ext; dsimp only; omega
-    | suspMerid =>
-        simp only [FastTSub.toTSub, TSub.suspMerid, fin_cases_nat]
-        by_cases h0 : x.val = td
-        · have hs0 : x.val - td = 0 := by omega
-          simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt,
-            Dim.subst, DSub.shiftAt, Nat.not_lt_zero, Fin.val_zero]
-          congr 1
-          · congr 1; apply Fin.ext; dsimp only; omega
-          · congr 1; apply Fin.ext; dsimp only; omega
-        · have hs0 : x.val - td ≠ 0 := by omega
-          simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt,
-            Nat.not_lt_zero, Fin.val_succ]
-          congr 1; apply Fin.ext; dsimp only; omega
     | inTruncSub =>
         simp only [FastTSub.toTSub, TSub.inTruncSub, fin_cases_nat]
         by_cases h0 : x.val = td
@@ -810,9 +779,6 @@ mutual
     | .list A => by
         have hA := A.tsubstFastAt_eq s dd td hd hn
         subst hd; subst hn; dsimp only [Ty.tsubstFastAt, Ty.tsubst] at hA ⊢; rw [hA]
-    | .susp A => by
-        have hA := A.tsubstFastAt_eq s dd td hd hn
-        subst hd; subst hn; dsimp only [Ty.tsubstFastAt, Ty.tsubst] at hA ⊢; rw [hA]
     | .trunc A => by
         have hA := A.tsubstFastAt_eq s dd td hd hn
         subst hd; subst hn; dsimp only [Ty.tsubstFastAt, Ty.tsubst] at hA ⊢; rw [hA]
@@ -843,7 +809,7 @@ mutual
     | .var x => by subst hd; subst hn; exact s.applyVar_eq dd td x
     | .const _ _ | .tt | .true | .false | .zero | .natLit _ | .abort
     | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .nil | .base | .loop _
-    | .cS1 _ | .north | .south => by subst hd; subst hn; rfl
+    | .cS1 _ => by subst hd; subst hn; rfl
     | .emptyRec C t => by
         have hC := C.tsubstFastAt_eq s dd (td + 1) hd (Feijoa.Syntax.eq_addk 1 hn)
         have ht := t.tsubstFastAt_eq s dd td hd hn
@@ -983,25 +949,11 @@ mutual
         have hx := x.tsubstFastAt_eq s dd td hd hn
         subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at hC hb hl hx ⊢
         rw [TSub.dshift_liftN, hC, hb, hl, hx]; rfl
-    | .merid a _ => by
-        have ha := a.tsubstFastAt_eq s dd td hd hn
-        subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at ha ⊢; rw [ha]
-    | .suspRec C nTerm sTerm m x => by
-        have hC := C.tsubstFastAt_eq s dd (td + 1) hd (Feijoa.Syntax.eq_addk 1 hn)
-        have hnT := nTerm.tsubstFastAt_eq s dd td hd hn
-        have hsT := sTerm.tsubstFastAt_eq s dd td hd hn
-        have hm := m.tsubstFastAt_eq s (dd + 1) (td + 1) (Feijoa.Syntax.eq_addk 1 hd) (Feijoa.Syntax.eq_addk 1 hn)
-        have hx := x.tsubstFastAt_eq s dd td hd hn
-        subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at hC hnT hsT hm hx ⊢
-        rw [TSub.dshift_liftN, hC, hnT, hsT, hm, hx]; rfl
     | .coeHit A _ _ b => by
         have hA := A.tsubstFastAt_eq s (dd + 1) td (Feijoa.Syntax.eq_addk 1 hd) hn
         have hb := b.tsubstFastAt_eq s dd td hd hn
         subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at hA hb ⊢
         rw [TSub.dshift_liftN, hA, hb]; rfl
-    | .cSusp a => by
-        have ha := a.tsubstFastAt_eq s dd td hd hn
-        subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at ha ⊢; rw [ha]
     | .inTrunc a => by
         have ha := a.tsubstFastAt_eq s dd td hd hn
         subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at ha ⊢; rw [ha]
@@ -1182,7 +1134,7 @@ theorem mkApps_peelApps {d n : Nat} :
   | .lam _ _, _ | .plam _, _ | .split _ _ _ _, _ | .com _ _ _ _ _ _, _ | .fhcom _ _ _ _ _ _, _
   | .ann _ _, _ | .cPathP _ _ _, _ | .cGlue _ _ _ _, _ | .glueTm _ _ _ _ _ _, _
   | .unglue _ _ _ _, _ | .listRec _ _ _ _, _ | .loop _, _ | .s1Rec _ _ _ _, _
-  | .suspRec _ _ _ _ _, _ | .squash _ _ _, _ | .truncRec _ _ _ _, _ | .idIn _ _, _
+  | .squash _ _ _, _ | .truncRec _ _ _ _, _ | .idIn _ _, _
   | .idRec _ _ _ _ _, _ | .cId _ _ _, _ | .quotTrunc _ _ _ _ _ _, _
   | .quotRec _ _ _ _ _, _ | .cQuot _ _, _ | .pushoutRec _ _ _ _ _, _
   | .cPushout _ _ _ _ _, _ => rfl
@@ -1335,9 +1287,6 @@ mutual
     | .list A => by
         have hA := A.dsubstFastAt_eq s dd hd
         subst hd; dsimp only [Ty.dsubstFastAt, Ty.dsubst] at hA ⊢; rw [hA]
-    | .susp A => by
-        have hA := A.dsubstFastAt_eq s dd hd
-        subst hd; dsimp only [Ty.dsubstFastAt, Ty.dsubst] at hA ⊢; rw [hA]
     | .trunc A => by
         have hA := A.dsubstFastAt_eq s dd hd
         subst hd; dsimp only [Ty.dsubstFastAt, Ty.dsubst] at hA ⊢; rw [hA]
@@ -1364,8 +1313,7 @@ mutual
           match hd with
           | rfl => t.dsubst (DSub.liftN dd s.toDSub)
     | .var _ | .const _ _ | .tt | .true | .false | .zero | .natLit _ | .abort
-    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .nil | .base | .cS1 _
-    | .north | .south => by subst hd; rfl
+    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .nil | .base | .cS1 _ => by subst hd; rfl
     | .emptyRec C t => by
         have hC := C.dsubstFastAt_eq s dd hd
         have ht := t.dsubstFastAt_eq s dd hd
@@ -1503,24 +1451,11 @@ mutual
         have hl := l.dsubstFastAt_eq s (dd + 1) (Feijoa.Syntax.eq_addk 1 hd)
         have hx := x.dsubstFastAt_eq s dd hd
         subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at hC hb hl hx ⊢; rw [hC, hb, hl, hx]; rfl
-    | .merid a r => by
-        have ha := a.dsubstFastAt_eq s dd hd
-        subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at ha ⊢; rw [r.dsubstFastAt_eq s dd, ha]
-    | .suspRec C nTerm sTerm m x => by
-        have hC := C.dsubstFastAt_eq s dd hd
-        have hnT := nTerm.dsubstFastAt_eq s dd hd
-        have hsT := sTerm.dsubstFastAt_eq s dd hd
-        have hm := m.dsubstFastAt_eq s (dd + 1) (Feijoa.Syntax.eq_addk 1 hd)
-        have hx := x.dsubstFastAt_eq s dd hd
-        subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at hC hnT hsT hm hx ⊢; rw [hC, hnT, hsT, hm, hx]; rfl
     | .coeHit A r r' b => by
         have hA := A.dsubstFastAt_eq s (dd + 1) (Feijoa.Syntax.eq_addk 1 hd)
         have hb := b.dsubstFastAt_eq s dd hd
         subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at hA hb ⊢
         rw [r.dsubstFastAt_eq s dd, r'.dsubstFastAt_eq s dd, hA, hb]; rfl
-    | .cSusp a => by
-        have ha := a.dsubstFastAt_eq s dd hd
-        subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at ha ⊢; rw [ha]
     | .inTrunc a => by
         have ha := a.dsubstFastAt_eq s dd hd
         subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at ha ⊢; rw [ha]

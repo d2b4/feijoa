@@ -233,13 +233,6 @@ mutual
                tm_tsubst_const hsub b h.2.1,
                tm_tsubst_const (tsub_dshift_const hsub) l h.2.2.1,
                tm_tsubst_const hsub x h.2.2.2⟩
-    | .suspRec C nTerm sTerm m x, h => by
-        simp only [Tm.tsubst, Tm.suspRec.injEq] at h ⊢
-        exact ⟨ty_tsubst_const (tsub_lift_const hsub) C h.1,
-               tm_tsubst_const hsub nTerm h.2.1,
-               tm_tsubst_const hsub sTerm h.2.2.1,
-               tm_tsubst_const (tsub_lift_const (tsub_dshift_const hsub)) m h.2.2.2.1,
-               tm_tsubst_const hsub x h.2.2.2.2⟩
     | .squash x y r, h => by
         simp only [Tm.tsubst, Tm.squash.injEq, and_true] at h ⊢
         exact ⟨tm_tsubst_const hsub x h.1, tm_tsubst_const hsub y h.2⟩
@@ -315,7 +308,7 @@ private theorem peelSucc_succ_acc {d n : Nat} :
   | .succ t, j => peelSucc_succ_acc t (j + 1)
   | .var _, _ | .const _ _, _ | .leaf _, _
   | .inl _, _ | .inr _, _ | .fst _, _ | .snd _, _ | .lift _, _
-  | .cList _, _ | .cSusp _, _ | .inTrunc _, _ | .cTrunc _, _ | .quotIn _, _
+  | .cList _, _ | .inTrunc _, _ | .cTrunc _, _ | .quotIn _, _
   | .inlP _, _ | .inrP _, _
   | .binOp _ _ _, _ | .cBinder _ _ _, _ | .dim1 _ _ _, _ | .triDim1 _ _ _ _ _, _
   | .coeHit _ _ _ _, _
@@ -323,7 +316,7 @@ private theorem peelSucc_succ_acc {d n : Nat} :
   | .lam _ _, _ | .plam _, _ | .split _ _ _ _, _ | .com _ _ _ _ _ _, _
   | .fhcom _ _ _ _ _ _, _ | .ann _ _, _ | .cPathP _ _ _, _ | .cGlue _ _ _ _, _
   | .glueTm _ _ _ _ _ _, _ | .unglue _ _ _ _, _ | .listRec _ _ _ _, _ | .loop _, _
-  | .s1Rec _ _ _ _, _ | .suspRec _ _ _ _ _, _ | .squash _ _ _, _ | .truncRec _ _ _ _, _
+  | .s1Rec _ _ _ _, _ | .squash _ _ _, _ | .truncRec _ _ _ _, _
   | .idIn _ _, _ | .idRec _ _ _ _ _, _ | .cId _ _ _, _
   | .quotTrunc _ _ _ _ _ _, _ | .quotRec _ _ _ _ _, _ | .cQuot _ _, _
   | .pushoutRec _ _ _ _ _, _ | .cPushout _ _ _ _ _, _ => rfl

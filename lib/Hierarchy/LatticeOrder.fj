@@ -1,0 +1,96 @@
+-- Ported from Quince: theories/Hierarchy/LatticeOrder.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.Lattice.Lattice (the sections on `Lle`), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- The order of a lattice, `x` below `y` when `meet x y = x`: a partial order, and the lemmas that
+-- relate meet and join to it. Quince's `x ≤ y` is `lattice_le meet x y`; `le_lattice` is the same
+-- relation as an operation. The section variables that a declaration uses are its arguments.
+
+module Hierarchy.LatticeOrder
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Lattice
+
+-- 1. The derived order
+
+def lattice_le.{u} {A : U u} (meet : Meet.{u} A) (x y : A) : U u := meet x y = x
+
+def le_lattice.{u} {A : U u} (meet : Meet.{u} A) : Le.{u, u} A := lattice_le.{u} meet
+
+theorem le_lattice_bool : le_lattice.{0} meet_bool false true := <i> false
+
+-- 2. A partial order
+
+section LatticeOrder
+  universe u
+  variable {A : U u} {meet : Meet.{u} A} [M : IsMeetSemiLattice.{u} meet]
+  include M
+
+  theorem ishprop_lattice_le (x y : A) : isProp.{u} (lattice_le.{u} meet x y) := M.meet_set (meet x y) x
+
+  theorem reflexive_lattice_le : Reflexive.{u, u} (lattice_le.{u} meet) := M.meet_idem
+
+  theorem antisymm_lattice_le (x y : A) : lattice_le.{u} meet x y -> lattice_le.{u} meet y x -> x = y :=
+    fun Hxy Hyx => trans (trans (sym Hxy) (M.meet_comm x y)) Hyx
+
+  theorem transitive_lattice_le : Transitive.{u, u} (lattice_le.{u} meet) :=
+    fun x y z Hxy Hyz =>
+      trans (trans (trans (ap (fun (w : A) => meet w z) (sym Hxy)) (sym (M.meet_assoc x y z))) (ap (meet x) Hyz)) Hxy
+
+  theorem preorder_lattice_le : PreOrder.{u, u} (lattice_le.{u} meet) :=
+    PreOrder_mk reflexive_lattice_le transitive_lattice_le
+
+  theorem ispartialorder_lattice : IsPartialOrder.{u, u} (lattice_le.{u} meet) :=
+    IsPartialOrder_mk (IsPreOrder_mk ishprop_lattice_le reflexive_lattice_le transitive_lattice_le)
+      antisymm_lattice_le
+end LatticeOrder
+
+-- 3. Meet and join against the order
+
+section LatticeOrderProperties
+  universe u
+  variable {A : U u} {meet : Meet.{u} A} {join : Join.{u} A} [L : IsLattice.{u} meet join]
+  include L
+
+  theorem meet_le_l (x y : A) : lattice_le.{u} meet (meet x y) x :=
+    trans (trans (meet_comm (meet x y) x) (meet_assoc x x y)) (ap (fun (w : A) => meet w y) (meet_idem x))
+
+  theorem meet_le_r (x y : A) : lattice_le.{u} meet (meet x y) y :=
+    trans (ap (fun (w : A) => meet w y) (meet_comm x y))
+      (trans (sym (meet_assoc y x y)) (trans (ap (meet y) (meet_comm x y))
+        (trans (meet_assoc y y x) (trans (ap (fun (w : A) => meet w x) (meet_idem y)) (meet_comm y x)))))
+
+  theorem meet_le_case (x y z : A) :
+      lattice_le.{u} meet z x -> lattice_le.{u} meet z y -> lattice_le.{u} meet z (meet x y) :=
+    fun Hzx Hzy => trans (trans (meet_assoc z x y) (ap (fun (w : A) => meet w y) Hzx)) Hzy
+
+  theorem join_le_l (x y : A) : lattice_le.{u} meet x (join x y) := L.meet_absorb x y
+
+  theorem join_le_r (x y : A) : lattice_le.{u} meet y (join x y) :=
+    trans (ap (meet y) (join_comm x y)) (L.meet_absorb y x)
+
+  -- 4. Equivalent characterisations of the order. Quince has them after `join_le_case`, which uses
+  -- `join_le_eq_r` here.
+
+  theorem meet_le_eq_l (x y : A) : lattice_le.{u} meet x y -> meet x y = x := fun H => H
+
+  theorem meet_le_eq_r (x y : A) : lattice_le.{u} meet y x -> meet x y = y :=
+    fun H => trans (meet_comm x y) H
+
+  theorem join_le_eq_l (x y : A) : lattice_le.{u} meet y x -> join x y = x :=
+    fun H => trans (trans (ap (join x) (sym H)) (ap (join x) (meet_comm y x))) (L.join_absorb x y)
+
+  theorem join_le_eq_r (x y : A) : lattice_le.{u} meet x y -> join x y = y :=
+    fun H => trans (join_comm x y) (join_le_eq_l y x H)
+
+  theorem join_le_case (x y z : A) :
+      lattice_le.{u} meet x z -> lattice_le.{u} meet y z -> lattice_le.{u} meet (join x y) z :=
+    fun Hxz Hyz =>
+      trans
+        (ap (meet (join x y))
+          (sym (trans (trans (sym (join_assoc x y z)) (ap (join x) (join_le_eq_r y z Hyz))) (join_le_eq_r x z Hxz))))
+        (L.meet_absorb (join x y) z)
+end LatticeOrderProperties

@@ -87,7 +87,7 @@ for ex in examples:
     assert all(decl["assumptions"] == [] for decl in d["declarations"]), d
     print(f"  {ex:<25} {len(d['modules']):>4} {len(d['declarations']):>5} {med:>12.2f}")
 
-print("\n==> 1b. Flagship Library (`examples/surface/` + `lib/Foundations/`, 10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id)")
+print("\n==> 1b. Flagship Library (`examples/surface/` + `lib/Foundations/`, 10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, suspensions, Trunc, UniversePoly & Swan's Id)")
 surface_examples = [
     "lib/Foundations/Prelude.fj",
     "examples/surface/NatList.fj",

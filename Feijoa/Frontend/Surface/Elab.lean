@@ -97,7 +97,7 @@ private def peelPiType? (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabS
     - `depUse`: `true` whenever `.lvar target` may enter a type, motive, cofibration, universe code,
       dependent `Pi` argument (`cod.countVar 0 > 0` or `dom.countVar target > 0`), dependent `Sigma`
       component/projection, `convTm` cell boundary (`plam`, `split`, `com`/`hcom`/`fhcom`, `glueTm`,
-      `idIn`, `s1Rec`, `suspRec`, `quotRec`, `pushoutRec`), or unsolved metavariable spine.
+      `idIn`, `s1Rec`, `quotRec`, `pushoutRec`), or unsolved metavariable spine.
     - `ty?`: lightweight synthesized type of the subterm (threading `.pi` types across curried
       `.app` spines in `O(1)` per application without re-walking the head). -/
 structure VarUsage where
@@ -127,7 +127,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
   | .loop _ => { count := 0, depUse := false, ty? := some (.leaf .s1) }
   | .unOp op a =>
       match op with
-      | .el | .lift | .list | .cList | .susp | .cSusp | .trunc | .cTrunc | .snd =>
+      | .el | .lift | .list | .cList | .trunc | .cTrunc | .snd =>
           let c := a.countVar target
           { count := c, depUse := c > 0, ty? := none }
       | .succ =>
@@ -195,10 +195,10 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
   | .pathP _ A a b | .cPathP _ A a b | .id A a b | .cId A a b =>
       let c := A.countVar target + a.countVar target + b.countVar target
       { count := c, depUse := c > 0, ty? := none }
-  | .plam _ b | .papp b _ | .merid b _ | .idIn _ b =>
+  | .plam _ b | .papp b _ | .idIn _ b =>
       let c := b.countVar target
       { count := c, depUse := c > 0, ty? := none }
-  | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b
+  | .split _ a _ b | .coe _ a _ _ b | .coeTrunc _ a _ _ b
   | .squash a b _ =>
       let c := a.countVar target + b.countVar target
       { count := c, depUse := c > 0, ty? := none }
@@ -296,16 +296,6 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       { count := cC + cb + cl + usc.count,
         depUse := cC > 0 || cb > 0 || cl > 0 || scrutDep || usc.depUse,
         ty? := some (C.tsubst1 0 sc) }
-  | .suspRec _ C nT sT _ _ m sc =>
-      let cC := C.countVar (target + 1)
-      let cn := nT.countVar target
-      let cs := sT.countVar target
-      let cm := m.countVar (target + 1)
-      let usc := scanVarUsage whnfFuel globals st lctx target sc
-      let scrutDep := C.countVar 0 > 0 && usc.count > 0
-      { count := cC + cn + cs + cm + usc.count,
-        depUse := cC > 0 || cn > 0 || cs > 0 || cm > 0 || scrutDep || usc.depUse,
-        ty? := some (C.tsubst1 0 sc) }
   | .truncRec _ C a f sq sc =>
       let cC := C.countVar (target + 1)
       let usc := scanVarUsage whnfFuel globals st lctx target sc
@@ -389,7 +379,6 @@ private def collectFreeNamesAux (dctx : List Name) (lctx : List LocalEntry)
           | none => ([], [])
         else ([], [])
     | .loop r => ([], collectFreeDimNames dctx dd r)
-    | .merid a r => merge (go dd td a) ([], collectFreeDimNames dctx dd r)
     | .squash x y r => merge (merge (go dd td x) (go dd td y)) ([], collectFreeDimNames dctx dd r)
     | .pi _ _ A B | .sigma _ A B | .cPi _ A B | .cSigma _ A B | .lam _ A B =>
         merge (go dd td A) (go dd (td + 1) B)
@@ -434,7 +423,7 @@ private def collectFreeNamesAux (dctx : List Name) (lctx : List LocalEntry)
           (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r' ++
                       collectFreeCofDimNames dctx dd φ)
             (merge (go (dd + 1) td t) (go dd td b)))
-    | .coe _ A r r' b | .coeSusp _ A r r' b | .coeTrunc _ A r r' b =>
+    | .coe _ A r r' b | .coeTrunc _ A r r' b =>
         merge (go (dd + 1) td A)
           (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r') (go dd td b))
     | .coeId _ A a0 a1 r r' b =>
@@ -458,9 +447,6 @@ private def collectFreeNamesAux (dctx : List Name) (lctx : List LocalEntry)
         merge (merge (go dd (td + 1) C) (go dd td z)) (merge (go dd (td + 3) c) (go dd td xs))
     | .s1Rec _ C b _ l sc =>
         merge (merge (go dd (td + 1) C) (go dd td b)) (merge (go (dd + 1) td l) (go dd td sc))
-    | .suspRec _ C nT sT _ _ m sc =>
-        merge (merge (go dd (td + 1) C) (merge (go dd td nT) (go dd td sT)))
-          (merge (go (dd + 1) (td + 1) m) (go dd td sc))
     | .truncRec _ C _ f sq sc =>
         merge (merge (go dd (td + 1) C) (go dd (td + 1) f)) (merge (go dd td sq) (go dd td sc))
     | .idRec _ _ C A a0 d e =>
@@ -488,7 +474,7 @@ private def usesVarUnderShadow (target : Nat) (shadowT shadowD : List Name)
   let rec go (tgt : Nat) (sh : Bool) : ETm → Bool
     | .leaf _ | .loop _ => false
     | .lvar idx => sh && idx == tgt
-    | .unOp _ a | .merid a _ | .idIn _ a | .papp a _ => go tgt sh a
+    | .unOp _ a | .idIn _ a | .papp a _ => go tgt sh a
     | .binOp _ a b | .squash a b _ | .split _ a _ b => go tgt sh a || go tgt sh b
     | .pi _ x A B | .sigma x A B | .cPi x A B | .cSigma x A B | .lam x A B =>
         go tgt sh A || go (tgt + 1) (sh || hasT x) B
@@ -508,7 +494,7 @@ private def usesVarUnderShadow (target : Nat) (shadowT shadowD : List Name)
         go tgt (sh || hasD i) A || go tgt (sh || hasD j) t || go tgt sh b
     | .fhcom A _ _ _ j t b | .hcom A _ _ _ j t b =>
         go tgt sh A || go tgt (sh || hasD j) t || go tgt sh b
-    | .coe i A _ _ b | .coeSusp i A _ _ b | .coeTrunc i A _ _ b =>
+    | .coe i A _ _ b | .coeTrunc i A _ _ b =>
         go tgt (sh || hasD i) A || go tgt sh b
     | .coeId i A a0 a1 _ _ b =>
         let shI := sh || hasD i
@@ -533,9 +519,6 @@ private def usesVarUnderShadow (target : Nat) (shadowT shadowD : List Name)
         go (tgt + 3) (sh || hasT h || hasT t || hasT r) c || go tgt sh xs
     | .s1Rec x C b i l sc =>
         go (tgt + 1) (sh || hasT x) C || go tgt sh b || go tgt (sh || hasD i) l || go tgt sh sc
-    | .suspRec x C nT sT a i m sc =>
-        go (tgt + 1) (sh || hasT x) C || go tgt sh nT || go tgt sh sT ||
-        go (tgt + 1) (sh || hasT a || hasD i) m || go tgt sh sc
     | .truncRec x C a f sq sc =>
         go (tgt + 1) (sh || hasT x) C || go (tgt + 1) (sh || hasT a) f ||
         go tgt sh sq || go tgt sh sc
@@ -897,7 +880,7 @@ def ElabEnv.whnfNeed (env : ElabEnv) (st : ElabState) (lctx : List LocalEntry) (
 /-- A shape error: the expected type is not the former the term needs. -/
 def isShapeErr : SurfaceElabErr → Bool
   | .expectedPi .. | .expectedSigma .. | .expectedPath .. | .expectedSum .. | .expectedList ..
-  | .expectedSusp .. | .expectedTrunc .. | .expectedId .. | .expectedQuot .. | .expectedPushout ..
+  | .expectedTrunc .. | .expectedId .. | .expectedQuot .. | .expectedPushout ..
   | .expectedStruct .. => true
   | _ => false
 
@@ -1094,9 +1077,6 @@ mutual
         | .unOp .list A => do
             let (st1, A') ← elabSurfaceType fuel env dctx Φ lctx st A
             .ok (st1, .unOp .list A')
-        | .unOp .susp A => do
-            let (st1, A') ← elabSurfaceType fuel env dctx Φ lctx st A
-            .ok (st1, .unOp .susp A')
         | .unOp .trunc A => do
             let (st1, A') ← elabSurfaceType fuel env dctx Φ lctx st A
             .ok (st1, .unOp .trunc A')
@@ -1264,32 +1244,6 @@ mutual
                       .ok (st2, .leaf .nil, .unOp .list elemTy)
                     else .error (.expectedList env.mod env.decl env.span)
             | none => .error (.expectedList env.mod env.decl env.span)
-        | .leaf .north =>
-            match expected? with
-            | some exp => do
-                let (st, expW) ← whnfNeed st exp
-                match expW with
-                | .unOp .susp _ => .ok (st, .leaf .north, exp)
-                | _ =>
-                    if isUnsolvedTypeMeta expW then do
-                      let (st1, elemTy) := freshMeta st dctx.length Φ lctx.length
-                      let st2 ← env.unify dctx.length Φ lctx st1 exp (.unOp .susp elemTy)
-                      .ok (st2, .leaf .north, .unOp .susp elemTy)
-                    else .error (.expectedSusp env.mod env.decl env.span)
-            | none => .error (.expectedSusp env.mod env.decl env.span)
-        | .leaf .south =>
-            match expected? with
-            | some exp => do
-                let (st, expW) ← whnfNeed st exp
-                match expW with
-                | .unOp .susp _ => .ok (st, .leaf .south, exp)
-                | _ =>
-                    if isUnsolvedTypeMeta expW then do
-                      let (st1, elemTy) := freshMeta st dctx.length Φ lctx.length
-                      let st2 ← env.unify dctx.length Φ lctx st1 exp (.unOp .susp elemTy)
-                      .ok (st2, .leaf .south, .unOp .susp elemTy)
-                    else .error (.expectedSusp env.mod env.decl env.span)
-            | none => .error (.expectedSusp env.mod env.decl env.span)
         | .leaf .abort =>
             match expected? with
             | some exp => .ok (st, .leaf .abort, exp)
@@ -1305,7 +1259,7 @@ mutual
             fin st (.leaf (.cU l j)) (.leaf (.u l))
         -- Type formers appearing in `U l` term position → automatic Tarski code reification!
         | .leaf .empty | .leaf .unit | .leaf .bool | .leaf .nat | .leaf .s1 | .leaf (.u _)
-        | .unOp .el _ | .unOp .list _ | .unOp .susp _ | .unOp .trunc _ | .binOp .sum _ _
+        | .unOp .el _ | .unOp .list _ | .unOp .trunc _ | .binOp .sum _ _
         | .pi _ _ _ _ | .arrow _ _ | .sigma _ _ _ | .prod _ _
         | .pathP _ _ _ _ | .id _ _ _ | .quot _ _ _ _ | .pushout _ _ _ _ _
         | .path _ _ _ | .eqPath _ _ | .glue _ _ _ _ =>
@@ -1389,9 +1343,6 @@ mutual
         | .unOp .cList a => do
             let (st1, a', tA) ← elabSurfaceTerm fuel env dctx Φ lctx st a expected?
             fin st1 (.unOp .cList a') tA
-        | .unOp .cSusp a => do
-            let (st1, a', tA) ← elabSurfaceTerm fuel env dctx Φ lctx st a expected?
-            fin st1 (.unOp .cSusp a') tA
         | .unOp .cTrunc a => do
             let (st1, a', tA) ← elabSurfaceTerm fuel env dctx Φ lctx st a expected?
             fin st1 (.unOp .cTrunc a') tA
@@ -1522,23 +1473,6 @@ mutual
                     let (st4, q', _) ← elabSurfaceTerm fuel env dctx Φ lctx st3 q (some pTy)
                     .ok (st4, .binOp .ann (.quotTrunc x' y' p' q' r' s') Q, Q)
                 | _ => .error (.expectedQuot env.mod env.decl env.span)
-        | .unOp (.merid r) a => do
-            let r' ← elabSDim env.mod env.decl env.span dctx r
-            match expected? with
-            | some exp => do
-                let (st, expW) ← whnfNeed st exp
-                match expW with
-                | .unOp .susp A => do
-                    let (st1, a', _) ← elabSurfaceTerm fuel env dctx Φ lctx st a (some A)
-                    .ok (st1, .merid a' r', exp)
-                | _ =>
-                    if isUnsolvedTypeMeta expW then do
-                      let (st1, a', A) ← elabSurfaceTerm fuel env dctx Φ lctx st a none
-                      fin st1 (.merid a' r') (.unOp .susp A)
-                    else .error (.expectedSusp env.mod env.decl env.span)
-            | none => do
-                let (st1, a', A) ← elabSurfaceTerm fuel env dctx Φ lctx st a none
-                .ok (st1, .binOp .ann (.merid a' r') (.unOp .susp A), .unOp .susp A)
         | .unOp (.idIn φ) p => do
             let φ' ← elabSCof env.mod env.decl env.span dctx φ
             match expected? with
@@ -2063,13 +1997,6 @@ mutual
             let (st1, A') ← elabSurfaceType fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st A
             let (st2, b', _) ← elabSurfaceTerm fuel env dctx Φ lctx st1 b (some (A'.dsubst1 0 r1))
             fin st2 (.coe i A' r1 r2 b') (A'.dsubst1 0 r2)
-        | .coeSusp i A r r' b => do
-            let r1 ← elabSDim env.mod env.decl env.span dctx r
-            let r2 ← elabSDim env.mod env.decl env.span dctx r'
-            let (st1, A') ← elabSurfaceType fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st A
-            let (st2, b', _) ←
-              elabSurfaceTerm fuel env dctx Φ lctx st1 b (some (.unOp .susp (A'.dsubst1 0 r1)))
-            fin st2 (.coeSusp i A' r1 r2 b') (.unOp .susp (A'.dsubst1 0 r2))
         | .coeTrunc i A r r' b => do
             let r1 ← elabSDim env.mod env.decl env.span dctx r
             let r2 ← elabSDim env.mod env.decl env.span dctx r'
@@ -2296,31 +2223,6 @@ mutual
             let (st4, l', _) ←
               elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st3 l (some expL)
             fin st4 (.s1Rec mVar C b' i l' sc') (C.tsubst1 0 sc')
-        | .suspRec m? nT sT a i m sc => do
-            let (st1, sc', scTy) ← elabSurfaceTerm fuel env dctx Φ lctx st sc none
-            let (st1, tyW) ← whnfNeed st1 scTy
-            match tyW with
-            | .unOp .susp A => do
-                let (st2, mVar, C) ←
-                  match m? with
-                  | some (mx, mE) => do
-                      let (stM, C') ← elabSurfaceType fuel env dctx Φ ({ name := mx, ty := .unOp .susp A } :: lctx) st1 mE
-                      .ok (stM, mx, C')
-                  | none =>
-                      match expected? with
-                      | some exp =>
-                          let mNm := pickFreshGenName freshMotiveName lctx env.globals [env.decl]
-                          let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
-                          .ok (st1, mNm, C)
-                      | none => .error (.cannotInfer env.mod env.decl env.span)
-                let (st3, nT', _) ← elabSurfaceTerm fuel env dctx Φ lctx st2 nT (some (C.tsubst1 0 (.leaf .north)))
-                let (st4, sT', _) ← elabSurfaceTerm fuel env dctx Φ lctx st3 sT (some (C.tsubst1 0 (.leaf .south)))
-                let meridCtx : List LocalEntry := { name := a, ty := A.dshift 0 1 } :: dshiftLctx lctx
-                let expM := ((C.dshift 0 1).tshift 1 1).tsubst1 0 (.merid (.lvar 0) (.var 0))
-                let (st5, m', _) ←
-                  elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) meridCtx st4 m (some expM)
-                fin st5 (.suspRec mVar C nT' sT' a i m' sc') (C.tsubst1 0 sc')
-            | _ => .error (.expectedSusp env.mod env.decl env.span)
         | .truncRec m? a f sq sc => do
             let (st1, sc', scTy) ← elabSurfaceTerm fuel env dctx Φ lctx st sc none
             let (st1, tyW) ← whnfNeed st1 scTy
@@ -2633,14 +2535,6 @@ mutual
                 let (st4, l', _) ←
                   elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st3 l (some expL)
                 fin st4 (.s1Rec mVar C b' i l' sc') (C.tsubst1 0 sc')
-            | .unOp .susp A, [(.pNorth, nT), (.pSouth, sT), (.pMerid a i, m)] => do
-                let (st3, nT', _) ← elabSurfaceTerm fuel env dctx Φ lctx st2 nT (some (C.tsubst1 0 (.leaf .north)))
-                let (st4, sT', _) ← elabSurfaceTerm fuel env dctx Φ lctx st3 sT (some (C.tsubst1 0 (.leaf .south)))
-                let meridCtx : List LocalEntry := { name := a, ty := A.dshift 0 1 } :: dshiftLctx lctx
-                let expM := ((C.dshift 0 1).tshift 1 1).tsubst1 0 (.merid (.lvar 0) (.var 0))
-                let (st5, m', _) ←
-                  elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) meridCtx st4 m (some expM)
-                fin st5 (.suspRec mVar C nT' sT' a i m' sc') (C.tsubst1 0 sc')
             | .unOp .trunc A, [(.pInTrunc a, f), (.pSquash, sq)] => do
                 let (st3, f', _) ←
                   elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 f (some (eInTruncSub C))
@@ -3606,7 +3500,6 @@ def SurfaceElabErr.mapSpan (f : Span → Span) : SurfaceElabErr → SurfaceElabE
   | .expectedPath a0 a1 sp => .expectedPath a0 a1 (f sp)
   | .expectedSum a0 a1 sp => .expectedSum a0 a1 (f sp)
   | .expectedList a0 a1 sp => .expectedList a0 a1 (f sp)
-  | .expectedSusp a0 a1 sp => .expectedSusp a0 a1 (f sp)
   | .expectedTrunc a0 a1 sp => .expectedTrunc a0 a1 (f sp)
   | .expectedId a0 a1 sp => .expectedId a0 a1 (f sp)
   | .expectedQuot a0 a1 sp => .expectedQuot a0 a1 (f sp)

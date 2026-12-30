@@ -729,166 +729,6 @@ example (files : ModName → Option (List Char)) (root : ModName) :
   | _ => false
 
 -- ============================================================================
--- `M6.2` Tests: `Susp A` Front End (core + surface), Tactics & Adversarial Red-Team
--- ============================================================================
-
-private def surfaceM62Src : String :=
-  "module SurfaceM62\n\
-   def cS2 : U 0 := Susp S1\n\
-   def cS2Code : U 0 := cSusp (cS1 0)\n\
-   def suspEmptyToBool (x : Susp Empty) : Bool :=\n\
-     match x with\n\
-     | north => true\n\
-     | south => false\n\
-     | merid a i => (emptyRec (_. Path Bool true false) a) @ i\n\
-     end\n\
-   def suspBoolConst (x : Susp Bool) : Bool :=\n\
-     suspRec _ true true (a i. true) x\n\
-   def coeSuspId (x : Susp Bool) : Susp Bool :=\n\
-     coeSusp (i. Bool) 0 1 x\n\
-   theorem coeSuspIdNorth : coeSuspId north = north := <i> north\n\
-   theorem suspReflTac (x : Susp Bool) : x = x := by { cases x; rfl; rfl; rfl }\n"
-
-private def surfaceM62Files : ModulePath → Option String := fun k =>
-  if k == "SurfaceM62" then some surfaceM62Src else none
-
--- 31. `M6.2` positive test: `Susp`, `cSusp`, `north`, `south`, `merid`, `suspRec`, `coeSusp`,
---     `match` on `Susp`, `cases` tactic on `Susp`, AND `--emit-core` → core `checkCoreFiles` round-trip!
-#guard match checkSurfaceFiles surfaceM62Files "SurfaceM62" 128 with
-  | .ok rep =>
-      rep.coreReport.decls.length == 7 &&
-      rep.coreReport.decls.all (fun d => d.assumptions.isEmpty) &&
-      match rep.coreReport.modules with
-      | [m1] =>
-          let emitted := prettyCoreModule m1
-          match checkCoreFiles (fun k => if k == "SurfaceM62" then some emitted else none) "SurfaceM62" 128 with
-          | .ok r1 => r1.decls.length == 7 && r1.decls.all (fun d => d.assumptions.isEmpty)
-          | .error _ => false
-      | _ => false
-  | .error _ => false
-
--- 32. `M6.2` negative elaboration & kernel diagnostics for `Susp`
-private def badSuspMatchSrc : String :=
-  "module BadSuspMatch\n\
-   def bad (x : Susp Bool) : Bool := match x with | north => true | south => false end\n"
-
-private def badNorthTySrc : String :=
-  "module BadNorthTy\n\
-   def bad : Nat := north\n"
-
-private def badSuspBdrySrc : String :=
-  "module BadSuspBdry\n\
-   def bad (x : Susp Bool) : Bool :=\n\
-     match x with | north => true | south => false | merid a i => true end\n"
-
-#guard match checkSurfaceFiles (fun k => if k == "BadSuspMatch" then some badSuspMatchSrc else none) "BadSuspMatch" 64 with
-  | .error (.elabErr (.badMatch _ _ _)) => true
-  | _ => false
-
-#guard match checkSurfaceFiles (fun k => if k == "BadNorthTy" then some badNorthTySrc else none) "BadNorthTy" 64 with
-  | .error (.elabErr (.expectedSusp _ _ _)) => true
-  | _ => false
-
-#guard match checkFiles (fun k => if k == "BadSuspBdry" then some badSuspBdrySrc else none) "BadSuspBdry" 64 with
-  | .error (.certErr (.coreErr (.kernelError _ _ _ .rightBoundaryMismatch))) => true
-  | _ => false
-
--- 33a. Adversarial `M6.2`: tampered statement `Susp Bool` → `Susp Nat` rejected by `Validate`
-private def advSuspStmtSurface : SurfaceModule := mustParseSurface
-  "module AdvSuspStmt\n\
-   theorem bogus : Susp Bool := north\n"
-
-private def advSuspStmtCore : CoreModule := mustParseCore
-  "module AdvSuspStmt\n\
-   theorem bogus : Susp Nat := north\n"
-
-#guard coreChecksOk advSuspStmtCore
-#guard match checkSurfaceValidatedModules 64 [advSuspStmtSurface] [advSuspStmtCore] with
-  | .error (.valErr (.stmtMismatch _ _ _)) => true
-  | _ => false
-
--- 33b. Adversarial `M6.2`: tampered `north` → `south` in transparent `def` rejected by `Validate`
-private def advSuspPoleSurface : SurfaceModule := mustParseSurface
-  "module AdvSuspPole\n\
-   def pole : Susp Bool := north\n"
-
-private def advSuspPoleCore : CoreModule := mustParseCore
-  "module AdvSuspPole\n\
-   def pole : Susp Bool := south\n"
-
-#guard coreChecksOk advSuspPoleCore
-#guard match checkSurfaceValidatedModules 64 [advSuspPoleSurface] [advSuspPoleCore] with
-  | .error (.valErr (.bodyMismatch _ _ _)) => true
-  | _ => false
-
--- 33c. Adversarial `M6.2`: tampered `merid true 0` → `merid true 1` rejected by `Validate`
-private def advSuspMeridSurface : SurfaceModule := mustParseSurface
-  "module AdvSuspMerid\n\
-   def pt : Susp Bool := merid true 0\n"
-
-private def advSuspMeridCore : CoreModule := mustParseCore
-  "module AdvSuspMerid\n\
-   def pt : Susp Bool := merid true 1\n"
-
-#guard coreChecksOk advSuspMeridCore
-#guard match checkSurfaceValidatedModules 64 [advSuspMeridSurface] [advSuspMeridCore] with
-  | .error (.valErr (.bodyMismatch _ _ _)) => true
-  | _ => false
-
--- 33d. Adversarial `M6.2`: zeta-shadowing bypass through `match ... | merid a i => ...` binder `a`
---      rejected by `Validate` (`Ctx.bind a` MUST shadow outer `let a := true`)
-private def advMatchSuspShadowSurface : SurfaceModule := mustParseSurface
-  "module AdvMatchSuspShadow\n\
-   def f (x : Susp Bool) : Susp Bool :=\n\
-     let a := true in\n\
-     match x with\n\
-     | north => north\n\
-     | south => south\n\
-     | merid a i => merid a i\n\
-     end\n"
-
-private def advMatchSuspShadowCore : CoreModule := mustParseCore
-  "module AdvMatchSuspShadow\n\
-   def f : Pi (x : Susp Bool) -> Susp Bool :=\n\
-     fun (x : Susp Bool) => suspRec (_. Susp Bool) north south (a i. merid true i) x\n"
-
-#guard coreChecksOk advMatchSuspShadowCore
-#guard match checkSurfaceValidatedModules 64 [advMatchSuspShadowSurface] [advMatchSuspShadowCore] with
-  | .error (.valErr (.bodyMismatch _ _ _)) => true
-  | _ => false
-
--- 33e. Adversarial `M6.2`: zeta-shadowing bypass through explicit `suspRec` binder `a` rejected
-private def advSuspRecShadowSurface : SurfaceModule := mustParseSurface
-  "module AdvSuspRecShadow\n\
-   def f (x : Susp Bool) : Susp Bool :=\n\
-     let a := true in\n\
-     suspRec _ north south (a i. merid a i) x\n"
-
-private def advSuspRecShadowCore : CoreModule := mustParseCore
-  "module AdvSuspRecShadow\n\
-   def f : Pi (x : Susp Bool) -> Susp Bool :=\n\
-     fun (x : Susp Bool) => suspRec (_. Susp Bool) north south (a i. merid true i) x\n"
-
-#guard coreChecksOk advSuspRecShadowCore
-#guard match checkSurfaceValidatedModules 64 [advSuspRecShadowSurface] [advSuspRecShadowCore] with
-  | .error (.valErr (.bodyMismatch _ _ _)) => true
-  | _ => false
-
--- 33f. Adversarial `M6.2`: tampered `coeSusp` body (`north` → `south`) rejected by `Validate`
-private def advCoeSuspSurface : SurfaceModule := mustParseSurface
-  "module AdvCoeSusp\n\
-   def c : Susp Bool := coeSusp (i. Bool) 0 1 north\n"
-
-private def advCoeSuspCore : CoreModule := mustParseCore
-  "module AdvCoeSusp\n\
-   def c : Susp Bool := coeSusp (i. Bool) 0 1 south\n"
-
-#guard coreChecksOk advCoeSuspCore
-#guard match checkSurfaceValidatedModules 64 [advCoeSuspSurface] [advCoeSuspCore] with
-  | .error (.valErr (.bodyMismatch _ _ _)) => true
-  | _ => false
-
--- ============================================================================
 -- `M6.4` Tests: `Trunc A` Front End (core + surface), Tactics & Adversarial Red-Team
 -- ============================================================================
 
@@ -1260,7 +1100,7 @@ private def coreIdSrc : String :=
   | .error _ => false
 
 -- 40b. Surface module exercising polymorphic `reflId.{u}`, `J.{u, v}`, strict `J` β by `rfl` on
--- non-regular motives (`S1`, `Susp Bool`, `Trunc Bool`, `U 0`), `_` inferred args in `idRec`,
+-- non-regular motives (`S1`, a pushout, `Trunc Bool`, `U 0`), `_` inferred args in `idRec`,
 -- automatic Tarski reification `Id ↦ cId`, `coeId`, and `rfl`/`sym`/`trans`/`ap` tactics on `Id`!
 private def surfaceIdCleanSrc : String :=
   "module Examples.SurfaceId\n\
@@ -1272,7 +1112,8 @@ private def surfaceIdCleanSrc : String :=
    theorem jBetaPoly.{u, v} {A : U u} {a : A} (C : Pi (y : A) (p : Id A a y) -> U v)\n\
      (d : C a (@reflId.{u} A a)) : Id (C a (@reflId.{u} A a)) (J C d (@reflId.{u} A a)) d := by { rfl }\n\
    theorem jBetaS1 (x : S1) : Id S1 (idRec (y q. S1) _ _ x (@reflId.{0} S1 x)) x := by { rfl }\n\
-   theorem jBetaSusp (x : Susp Bool) : Id (Susp Bool) (idRec (y q. Susp Bool) _ _ x (@reflId.{0} (Susp Bool) x)) x := by { rfl }\n\
+   def SuspBool : U 0 := Pushout Unit Unit Bool (fun _ => tt) (fun _ => tt)\n\
+   theorem jBetaSusp (x : SuspBool) : Id SuspBool (idRec (y q. SuspBool) _ _ x (@reflId.{0} SuspBool x)) x := by { rfl }\n\
    theorem jBetaTrunc (x : Trunc Bool) : Id (Trunc Bool) (idRec (y q. Trunc Bool) _ _ x (@reflId.{0} (Trunc Bool) x)) x := by { rfl }\n\
    theorem jBetaU0 (A : U 0) : Id (U 0) (idRec (y q. U 0) _ _ A (@reflId.{1} (U 0) A)) A := by { rfl }\n\
    def coeIdConst (p : Id Nat zero zero) : Id Nat zero zero :=\n\
@@ -1288,7 +1129,7 @@ private def surfaceIdFiles : ModulePath → Option String := fun m =>
 
 #guard match checkSurfaceFiles surfaceIdFiles "Examples.SurfaceId" 256 with
   | .ok rep =>
-      rep.coreReport.decls.length == 12 &&
+      rep.coreReport.decls.length == 13 &&
       rep.coreReport.decls.all (fun d => d.assumptions.isEmpty)
   | .error _ => false
 
@@ -1299,7 +1140,7 @@ private def surfaceIdFiles : ModulePath → Option String := fun m =>
       | [m1] =>
           let emitted := prettyCoreModule m1
           match checkCoreFiles (fun k => if k == "Examples.SurfaceId" then some emitted else none) "Examples.SurfaceId" 256 with
-          | .ok r1 => r1.decls.length == 12 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .ok r1 => r1.decls.length == 13 && r1.decls.all (fun d => d.assumptions.isEmpty)
           | .error _ => false
       | _ => false
   | .error _ => false

@@ -188,6 +188,8 @@ A separate agent's answer counts for the commit that it names, and a later commi
 
 The owner decided on 2026-12-27 that an agent's review can be enough for a changed statement, if the agent was given an approved set of guidelines to consider. Without them, two agents asked for "a review" look at different things, and an approval does not say what was checked.
 
+The owner said on 2026-12-30 that the agent which wrote a change can review it in a separate session, and gave no reason. So the reviewer is a session that did not write the change or help to write it, and it may belong to the same agent as the author. [AGENTS.md](../../AGENTS.md#changed-statements) adds, in an agent's wording, that this session starts from the pull request and the guidelines and not from the author session's conversation or notes. The purpose is that the reviewer judges without the author's reasoning before it. The Signal project is a precedent ([Who decides in the sources](#who-decides-a-change-to-feijoas-own-theorems)): its reviewing agent "never sees prover transcripts".
+
 **One text.** The guidelines are one file, [`docs/statement-review-guidelines.md`](../statement-review-guidelines.md). Whoever starts a reviewer puts that text in its instructions, or has it run `git show origin/main:docs/statement-review-guidelines.md`. A summary does not count. The text comes from `main`, because a pull request could change the copy on its own branch.
 
 **How we know which version the reviewer had.** Git gives each version of a file an identifier that changes with any edit, and `git rev-parse origin/main:docs/statement-review-guidelines.md` prints it. The reviewer compares the text it was given with the one on `main`, and names the identifier in the review. Whoever merges compares that with `main` again. If they differ, or if none is named, the approval does not count. It does not count either if the review names an earlier commit than the pull request's last one, because a later commit can change a statement. [When an approval carries over](../testing.md#when-an-approval-carries-over) gives the exceptions, for a later commit that only merges `main` and for a review that lists no entry.
@@ -212,7 +214,7 @@ GitHub does not enforce this. Agents act through the owner's account, so a rule 
 ## What review cannot guarantee
 
 - A reviewer can read a definition and miss what changed. In the example, the wrong line looks reasonable.
-- Following names from a definition to the theorems on it is mechanical work that is easy to leave incomplete, as the review of #17 shows. For Lean definitions there is no command for it yet.
+- Following names from a definition to the theorems on it is mechanical work that is easy to leave incomplete, as the review of #17 shows. For Lean definitions, [a command lists the pinned theorems](../testing.md#the-pinned-lean-theorems) that a changed definition reaches. It is an experiment that no gate runs, and it reads no theorem outside `Feijoa/Audit.lean`.
 - An instruction can be skipped, and nothing fails when it is.
 - Neither the comparison nor the review says whether the *original* statement was right. For a ported module, the comparison with its source in the [ledger](../../lib/LEDGER.md) covers that.
 

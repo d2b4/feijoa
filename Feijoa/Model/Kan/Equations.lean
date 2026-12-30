@@ -1308,14 +1308,12 @@ theorem semTyAt_fhcom_refl_eq {S : Sig} {l d : Nat} {A : Ty d 0} {RA : CubPer d}
     (hbd : ∀ {m : Nat} (τ : DSub m d), CofSat τ φ →
       RA.rel τ ((t.dsubst1 r).dsubst τ) (b.dsubst τ)) :
     RA.rel DSub.id (.fhcom A r r' φ t b) b := by
-  rcases hasFhcom_cases hf with hd | ⟨X, rfl⟩ | ⟨X, rfl⟩ | ⟨X, x0, x1, rfl⟩ | ⟨X, XR, rfl⟩ | ⟨XA, XB, XC, xf, xg, rfl⟩
+  rcases hasFhcom_cases hf with hd | ⟨X, rfl⟩ | ⟨X, x0, x1, rfl⟩ | ⟨X, XR, rfl⟩ | ⟨XA, XB, XC, xf, xg, rfl⟩
   · have hAv := semTyAt_valid hA
     have h1 := semTyAt_com_fhcom_eq hA hd r r' φ t b ht hb hbd
     have h2 := com_refl_eq hAv (ψ := DSub.id) (A := A.dshift) (r := r) (r' := r')
       (φ := φ) (t := t) (b := b) hrr hb
     exact hAv.trans (hAv.sym h1) h2
-  · obtain ⟨RX, hX, rfl⟩ := semTyAt_susp_inj hA
-    exact fhcom_susp_refl_eq (semTyAt_valid hX) hrr hb
   · obtain ⟨RX, hX, rfl⟩ := semTyAt_trunc_inj hA
     exact fhcom_trunc_refl_eq (semTyAt_valid hX) hrr hb
   · obtain ⟨RX, hX, _, _, rfl⟩ := semTyAt_id_inj hA
@@ -1335,7 +1333,7 @@ theorem semTyAt_fhcom_face_eq {S : Sig} {l d : Nat} {A : Ty d 0} {RA : CubPer d}
     (hbd : ∀ {m : Nat} (τ : DSub m d), CofSat τ φ →
       RA.rel τ ((t.dsubst1 r).dsubst τ) (b.dsubst τ)) :
     RA.rel DSub.id (.fhcom A r r' φ t b) (t.dsubst1 r') := by
-  rcases hasFhcom_cases hf with hd | ⟨X, rfl⟩ | ⟨X, rfl⟩ | ⟨X, x0, x1, rfl⟩ | ⟨X, XR, rfl⟩ | ⟨XA, XB, XC, xf, xg, rfl⟩
+  rcases hasFhcom_cases hf with hd | ⟨X, rfl⟩ | ⟨X, x0, x1, rfl⟩ | ⟨X, XR, rfl⟩ | ⟨XA, XB, XC, xf, xg, rfl⟩
   · have hAv := semTyAt_valid hA
     have h1 := semTyAt_com_fhcom_eq hA hd r r' φ t b ht hb hbd
     have ht0 : RA.rel DSub.shift t t := by
@@ -1350,18 +1348,6 @@ theorem semTyAt_fhcom_face_eq {S : Sig} {l d : Nat} {A : Ty d 0} {RA : CubPer d}
         rw [DSub.comp_id]
         have h := hbd τ hτ; rw [heq] at h; exact hAv.sym h)
     exact hAv.trans (hAv.sym h1) h2
-  · obtain ⟨RX, hX, rfl⟩ := semTyAt_susp_inj hA
-    have hXv := semTyAt_valid hX
-    have ht0 : SuspRel S RX DSub.shift t t := by
-      have h := ht DSub.id hφ; rwa [DSub.comp_id, DSub.lift_id, Tm.dsubst_id] at h
-    refine fhcom_susp_face_eq hXv hφ
-      (by have h := ht0.res hXv (DSub.single r'); rwa [DSub.single_shift] at h)
-      (fun τ hrrτ => by
-        have hτ : CofSat τ φ := by simpa only [DSub.comp_id] using cofSat_mono τ DSub.id φ hφ
-        have heq : (t.dsubst1 r).dsubst τ = (t.dsubst1 r').dsubst τ := by
-          rw [Tm.dsubst1_dsubst, Tm.dsubst1_dsubst, hrrτ]
-        rw [DSub.comp_id]
-        have h := hbd τ hτ; rw [heq] at h; exact h.sym)
   · obtain ⟨RX, hX, rfl⟩ := semTyAt_trunc_inj hA
     have hXv := semTyAt_valid hX
     have ht0 : TruncRel S RX DSub.shift t t := by
@@ -1872,101 +1858,6 @@ theorem semTyAt_fhcom_list_cons_eq {S : Sig} {l d : Nat} {A : Ty d 0} {RA : CubP
         hAv.res ρ hHeadOk, hAv.res ρ hHeadOk,
         hTn.res ρ (hTn.refl_left hn), hTn.res ρ (hTn.refl_right hn)⟩⟩
   exact hLv.trans (hLv.trans hStep hCom) hConsSub
-
-/-- `com (.susp A) r r' φ u b ~ comSuspReduct A r r' φ u b` in `SuspPer S RA`. -/
-theorem semTyAt_com_susp_eq {S : Sig} {l d : Nat} {A : Ty (d + 1) 0} {RA : CubPer (d + 1)}
-    (hA : SemTyAt S l A A RA)
-    (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) 0) (b : Tm d 0)
-    (hu : ∀ {m : Nat} (τ : DSub m d), CofSat τ φ →
-      (SuspPer S RA).rel (DSub.lift τ) (u.dsubst (DSub.lift τ)) (u.dsubst (DSub.lift τ)))
-    (hb : (SuspPer S RA).rel (DSub.single r) b b)
-    (hbd : ∀ {m : Nat} (τ : DSub m d), CofSat τ φ →
-      (SuspPer S RA).rel (DSub.comp τ (DSub.single r)) ((u.dsubst1 r).dsubst τ) (b.dsubst τ)) :
-    (SuspPer S RA).rel (DSub.single r') (.com (.susp A) r r' φ u b) (comSuspReduct A r r' φ u b) := by
-  have hAv := semTyAt_valid hA
-  have hSv := perValid_susp hAv
-  have hKA : KanTy S l A A RA := semTyAt_kanTy l hA
-  have hw : SuspRel S RA (DSub.single r') (comSuspReduct A r r' φ u b) (comSuspReduct A r r' φ u b) := by
-    have h0 := comSuspReduct_ok hA hKA (σ := DSub.id)
-      (by simpa only [Ty.dsubst_id, CubPer.res_id] using hA)
-      (by simpa only [Ty.dsubst_id, CubPer.res_id] using hA)
-      r r' φ φ u u b b (fun _ => Iff.rfl)
-      (fun τ hτ => by rw [DSub.comp_id]; exact hu τ hτ)
-      (by rw [DSub.comp_id]; exact hb)
-      (fun τ hτ => by rw [DSub.comp_id]; exact hbd τ hτ)
-    simpa only [DSub.comp_id] using h0
-  refine com_eq_reduct hSv hw ?_ ?_ ?_
-  · intro m τ hrrτ
-    rw [comSuspReduct_dsubst]
-    have hEqSub : DSub.comp τ (DSub.single r) = DSub.comp τ (DSub.single r') := by
-      rw [dsub_comp_single, dsub_comp_single, hrrτ]
-    have hRefl := coeSusp_refl_res hAv (σ := DSub.id) τ (A := A) hrrτ
-      (by rw [DSub.comp_id, ← hEqSub]; exact hb.res hAv τ)
-    rw [DSub.comp_id] at hRefl
-    have hFh := fhcom_susp_refl_eq hAv
-      (A := (A.dsubst (DSub.lift τ)).dsubst1 (r'.subst τ))
-      (φ := φ.dsubst τ)
-      (t := .coeSusp ((A.dsubst (DSub.lift τ)).dsubst DSub.wk1) (.var 0) (r'.subst τ).dshift (u.dsubst (DSub.lift τ)))
-      hrrτ hRefl.refl_left
-    exact (hFh.trans hRefl).sym
-  · intro m τ hτ
-    rw [comSuspReduct_dsubst]
-    have hSubEq :
-        ((Tm.coeSusp ((A.dsubst (DSub.lift τ)).dsubst DSub.wk1) (.var 0) (r'.subst τ).dshift
-          (u.dsubst (DSub.lift τ))).dsubst1 (r'.subst τ)) =
-        .coeSusp (A.dsubst (DSub.lift τ)) (r'.subst τ) (r'.subst τ) ((u.dsubst1 r').dsubst τ) := by
-      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_single_comp_wk1,
-        Dim.subst_var, DSub.single, Fin.cases_zero, Dim.dshift, Dim.subst_comp,
-        dsub_single_comp_shift_comp, Tm.dsubst_comp, dsub_single_comp_lift]
-    have hur' : SuspRel S RA (DSub.comp τ (DSub.single r'))
-        ((u.dsubst1 r').dsubst τ) ((u.dsubst1 r').dsubst τ) := by
-      have h0 := (hu τ hτ).res hAv (DSub.single (r'.subst τ))
-      have hEq1 : (u.dsubst (DSub.lift τ)).dsubst (DSub.single (r'.subst τ)) = (u.dsubst1 r').dsubst τ := by
-        simp only [Tm.dsubst1, Tm.dsubst_comp, dsub_single_comp_lift]
-      rw [hEq1, dsub_single_comp_lift] at h0
-      exact h0
-    have hCoeU : SuspRel S RA (DSub.comp τ (DSub.single r'))
-        (.coeSusp (A.dsubst (DSub.lift τ)) (r'.subst τ) (r'.subst τ) ((u.dsubst1 r').dsubst τ))
-        ((u.dsubst1 r').dsubst τ) := by
-      have h0 := coeSusp_refl_eq hAv (σ := DSub.lift τ) (A := A.dsubst (DSub.lift τ)) rfl
-        (by rw [dsub_single_comp_lift]; exact hur')
-      rwa [dsub_single_comp_lift] at h0
-    have hFh := fhcom_susp_face_eq hAv
-      (A := (A.dsubst (DSub.lift τ)).dsubst1 (r'.subst τ))
-      (r := r.subst τ) (r' := r'.subst τ) (φ := φ.dsubst τ)
-      (t := .coeSusp ((A.dsubst (DSub.lift τ)).dsubst DSub.wk1) (.var 0) (r'.subst τ).dshift (u.dsubst (DSub.lift τ)))
-      (a := .coeSusp (A.dsubst (DSub.lift τ)) (r.subst τ) (r'.subst τ) (b.dsubst τ))
-      ((cofSat_dsubst DSub.id τ φ).mpr (by rwa [DSub.id_comp]))
-      (by rw [hSubEq]; exact hCoeU.refl_left)
-      (fun {p} ρ hrrρ => by
-        rw [hSubEq]
-        have hsatρ := cofSat_mono ρ τ φ hτ
-        have h0 := hbd (DSub.comp ρ τ) hsatρ
-        have hrr' : r.subst (DSub.comp ρ τ) = r'.subst (DSub.comp ρ τ) := by
-          simpa only [Dim.subst_comp] using hrrρ
-        have hEqS : DSub.comp (DSub.comp ρ τ) (DSub.single r) =
-            DSub.comp ρ (DSub.comp τ (DSub.single r')) := by
-          rw [dsub_comp_single, hrr', ← dsub_comp_single, ← DSub.comp_assoc]
-        have hEqT : (u.dsubst1 r).dsubst (DSub.comp ρ τ) = ((u.dsubst1 r').dsubst τ).dsubst ρ := by
-          simp only [Tm.dsubst1, Tm.dsubst_comp]
-          rw [dsub_comp_single, hrr', ← dsub_comp_single, DSub.comp_assoc]
-        rw [hEqS, hEqT, ← Tm.dsubst_comp] at h0
-        have hReflB := coeSusp_refl_res hAv (σ := DSub.id) (DSub.comp ρ τ) (A := A)
-          (by simpa only [Dim.subst_comp] using hrrρ)
-          (by simpa only [DSub.comp_id, DSub.comp_assoc, Tm.dsubst_comp] using h0.refl_right)
-        have hReflB' : SuspRel S RA (DSub.comp ρ (DSub.comp τ (DSub.single r')))
-            ((Tm.coeSusp (A.dsubst (DSub.lift τ)) (r.subst τ) (r'.subst τ) (b.dsubst τ)).dsubst ρ)
-            ((b.dsubst τ).dsubst ρ) := by
-          simpa only [Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.lift_comp, Dim.subst_comp,
-            Tm.dsubst_comp, DSub.comp_id, DSub.comp_assoc] using hReflB
-        exact hReflB'.trans (h0.sym.trans (hCoeU.res hAv ρ).sym))
-    rw [hSubEq] at hFh
-    exact (hFh.trans hCoeU).sym
-  · intro m τ hrrτ hφτ
-    have hf := (cofEvalId_dsubst_false_iff τ φ).mpr hφτ
-    exact ⟨(comSuspReduct A r r' φ u b).dsubst τ,
-      by rw [comSuspReduct_dsubst]; exact .single (.com_susp _ _ _ _ _ _ hrrτ hf),
-      hw.res hAv τ⟩
 
 /-- `com (.trunc A) r r' φ u b ~ comTruncReduct A r r' φ u b` in `TruncPer S RA`. -/
 theorem semTyAt_com_trunc_eq {S : Sig} {l d : Nat} {A : Ty (d + 1) 0} {RA : CubPer (d + 1)}

@@ -82,7 +82,6 @@ mutual
     | _, _, _, _, _, .glue hT hB he => .glue (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS)
     | _, _, _, _, _, .list hA => .list (hA.sigWeaken hS)
     | _, _, _, _, _, .s1 hΓ => .s1 (hΓ.sigWeaken hS)
-    | _, _, _, _, _, .susp hA => .susp (hA.sigWeaken hS)
     | _, _, _, _, _, .trunc hA => .trunc (hA.sigWeaken hS)
     | _, _, _, _, _, .id hA h0 h1 => .id (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
     | _, _, _, _, _, .quot hA hR => .quot (hA.sigWeaken hS) (hR.sigWeaken hS)
@@ -153,14 +152,6 @@ mutual
         .s1Rec (hC.sigWeaken hS) (hb.sigWeaken hS) (hl.sigWeaken hS)
           (hl0.sigWeaken hS) (hl1.sigWeaken hS) (hx.sigWeaken hS)
     | _, _, _, _, _, _, .cS1 l hΓ => .cS1 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .north hA => .north (hA.sigWeaken hS)
-    | _, _, _, _, _, _, .south hA => .south (hA.sigWeaken hS)
-    | _, _, _, _, _, _, .merid r ha => .merid r (ha.sigWeaken hS)
-    | _, _, _, _, _, _, .suspRec hA hC hn hs hm hm0 hm1 hx =>
-        .suspRec (hA.sigWeaken hS) (hC.sigWeaken hS) (hn.sigWeaken hS) (hs.sigWeaken hS)
-          (hm.sigWeaken hS) (hm0.sigWeaken hS) (hm1.sigWeaken hS) (hx.sigWeaken hS)
-    | _, _, _, _, _, _, .coeSusp hA hb => .coeSusp (hA.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, .cSusp ha => .cSusp (ha.sigWeaken hS)
     | _, _, _, _, _, _, .inTrunc ha => .inTrunc (ha.sigWeaken hS)
     | _, _, _, _, _, _, .squash r hx hy => .squash r (hx.sigWeaken hS) (hy.sigWeaken hS)
     | _, _, _, _, _, _, .truncRec hA hC hf hsq hx =>
@@ -250,9 +241,6 @@ mutual
     | _, _, _, _, _, _, .el_cList ha => .el_cList (ha.sigWeaken hS)
     | _, _, _, _, _, _, .list_inj h => .list_inj (h.sigWeaken hS)
     | _, _, _, _, _, _, .el_cS1 l hΓ => .el_cS1 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .susp h => .susp (h.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cSusp ha => .el_cSusp (ha.sigWeaken hS)
-    | _, _, _, _, _, _, .susp_inj h => .susp_inj (h.sigWeaken hS)
     | _, _, _, _, _, _, .trunc h => .trunc (h.sigWeaken hS)
     | _, _, _, _, _, _, .el_cTrunc ha => .el_cTrunc (ha.sigWeaken hS)
     | _, _, _, _, _, _, .trunc_inj h => .trunc_inj (h.sigWeaken hS)
@@ -469,38 +457,6 @@ mutual
     | _, _, _, _, _, _, _, .s1Rec_cong hCwf hC hb hl hl0 hl1 hx =>
         .s1Rec_cong (hCwf.sigWeaken hS) (hC.sigWeaken hS) (hb.sigWeaken hS) (hl.sigWeaken hS)
           (hl0.sigWeaken hS) (hl1.sigWeaken hS) (hx.sigWeaken hS)
-    | _, _, _, _, _, _, _, .merid_zero ha => .merid_zero (ha.sigWeaken hS)
-    | _, _, _, _, _, _, _, .merid_one ha => .merid_one (ha.sigWeaken hS)
-    | _, _, _, _, _, _, _, .merid_cong ha hrr' => .merid_cong (ha.sigWeaken hS) hrr'
-    | _, _, _, _, _, _, _, .suspRec_north hA hC hn hs hm hm0 hm1 =>
-        .suspRec_north (hA.sigWeaken hS) (hC.sigWeaken hS) (hn.sigWeaken hS) (hs.sigWeaken hS)
-          (hm.sigWeaken hS) (hm0.sigWeaken hS) (hm1.sigWeaken hS)
-    | _, _, _, _, _, _, _, .suspRec_south hA hC hn hs hm hm0 hm1 =>
-        .suspRec_south (hA.sigWeaken hS) (hC.sigWeaken hS) (hn.sigWeaken hS) (hs.sigWeaken hS)
-          (hm.sigWeaken hS) (hm0.sigWeaken hS) (hm1.sigWeaken hS)
-    | _, _, _, _, _, _, _, .suspRec_merid r hA hC hn hs hm hm0 hm1 ha =>
-        .suspRec_merid r (hA.sigWeaken hS) (hC.sigWeaken hS) (hn.sigWeaken hS) (hs.sigWeaken hS)
-          (hm.sigWeaken hS) (hm0.sigWeaken hS) (hm1.sigWeaken hS) (ha.sigWeaken hS)
-    | _, _, _, _, _, _, _, .suspRec_fhcom hA hC hn hs hm hm0 hm1 ht ha hcap =>
-        .suspRec_fhcom (hA.sigWeaken hS) (hC.sigWeaken hS) (hn.sigWeaken hS) (hs.sigWeaken hS)
-          (hm.sigWeaken hS) (hm0.sigWeaken hS) (hm1.sigWeaken hS)
-          (ht.sigWeaken hS) (ha.sigWeaken hS) (hcap.sigWeaken hS)
-    | _, _, _, _, _, _, _, .suspRec_cong hA hCwf hC hn hs hm hm0 hm1 hx =>
-        .suspRec_cong (hA.sigWeaken hS) (hCwf.sigWeaken hS) (hC.sigWeaken hS) (hn.sigWeaken hS)
-          (hs.sigWeaken hS) (hm.sigWeaken hS) (hm0.sigWeaken hS) (hm1.sigWeaken hS) (hx.sigWeaken hS)
-    | _, _, _, _, _, _, _, .coeSusp_refl hrr' hA hb =>
-        .coeSusp_refl hrr' (hA.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, _, .coeSusp_north hA => .coeSusp_north (hA.sigWeaken hS)
-    | _, _, _, _, _, _, _, .coeSusp_south hA => .coeSusp_south (hA.sigWeaken hS)
-    | _, _, _, _, _, _, _, .coeSusp_merid hA ha => .coeSusp_merid (hA.sigWeaken hS) (ha.sigWeaken hS)
-    | _, _, _, _, _, _, _, .coeSusp_fhcom hA hv hc hcap =>
-        .coeSusp_fhcom (hA.sigWeaken hS) (hv.sigWeaken hS) (hc.sigWeaken hS) (hcap.sigWeaken hS)
-    | _, _, _, _, _, _, _, .coeSusp_cong hA hr hr' hb =>
-        .coeSusp_cong (hA.sigWeaken hS) hr hr' (hb.sigWeaken hS)
-    | _, _, _, _, _, _, _, .com_susp hA hu hb hcap =>
-        .com_susp (hA.sigWeaken hS) (hu.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cSusp ha => .lift_cSusp (ha.sigWeaken hS)
-    | _, _, _, _, _, _, _, .cSusp_cong ha => .cSusp_cong (ha.sigWeaken hS)
     | _, _, _, _, _, _, _, .inTrunc_cong ha => .inTrunc_cong (ha.sigWeaken hS)
     | _, _, _, _, _, _, _, .squash_zero hx hy => .squash_zero (hx.sigWeaken hS) (hy.sigWeaken hS)
     | _, _, _, _, _, _, _, .squash_one hx hy => .squash_one (hx.sigWeaken hS) (hy.sigWeaken hS)
@@ -739,7 +695,6 @@ mutual
     | _, _, _, _, _, .glue hT hB he, _, hΨ => .glue (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons)
     | _, _, _, _, _, .list hA, _, hΨ => .list (hA.faceCut hΨ)
     | _, _, _, _, _, .s1 hΓ, _, hΨ => .s1 (hΓ.faceCut hΨ)
-    | _, _, _, _, _, .susp hA, _, hΨ => .susp (hA.faceCut hΨ)
     | _, _, _, _, _, .trunc hA, _, hΨ => .trunc (hA.faceCut hΨ)
     | _, _, _, _, _, .id hA h0 h1, _, hΨ => .id (hA.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
     | _, _, _, _, _, .quot hA hR, _, hΨ => .quot (hA.faceCut hΨ) (hR.faceCut hΨ)
@@ -804,14 +759,6 @@ mutual
         .s1Rec (hC.faceCut hΨ) (hb.faceCut hΨ) (hl.faceCut hΨ.lift)
           (hl0.faceCut hΨ) (hl1.faceCut hΨ) (hx.faceCut hΨ)
     | _, _, _, _, _, _, .cS1 l hΓ, _, hΨ => .cS1 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .north hA, _, hΨ => .north (hA.faceCut hΨ)
-    | _, _, _, _, _, _, .south hA, _, hΨ => .south (hA.faceCut hΨ)
-    | _, _, _, _, _, _, .merid r ha, _, hΨ => .merid r (ha.faceCut hΨ)
-    | _, _, _, _, _, _, .suspRec hA hC hn hs hm hm0 hm1 hx, _, hΨ =>
-        .suspRec (hA.faceCut hΨ) (hC.faceCut hΨ) (hn.faceCut hΨ) (hs.faceCut hΨ)
-          (hm.faceCut hΨ.lift) (hm0.faceCut hΨ) (hm1.faceCut hΨ) (hx.faceCut hΨ)
-    | _, _, _, _, _, _, .coeSusp hA hb, _, hΨ => .coeSusp (hA.faceCut hΨ.lift) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, .cSusp ha, _, hΨ => .cSusp (ha.faceCut hΨ)
     | _, _, _, _, _, _, .inTrunc ha, _, hΨ => .inTrunc (ha.faceCut hΨ)
     | _, _, _, _, _, _, .squash r hx hy, _, hΨ => .squash r (hx.faceCut hΨ) (hy.faceCut hΨ)
     | _, _, _, _, _, _, .truncRec hA hC hf hsq hx, _, hΨ =>
@@ -901,9 +848,6 @@ mutual
     | _, _, _, _, _, _, .el_cList ha, _, hΨ => .el_cList (ha.faceCut hΨ)
     | _, _, _, _, _, _, .list_inj h, _, hΨ => .list_inj (h.faceCut hΨ)
     | _, _, _, _, _, _, .el_cS1 l hΓ, _, hΨ => .el_cS1 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .susp h, _, hΨ => .susp (h.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cSusp ha, _, hΨ => .el_cSusp (ha.faceCut hΨ)
-    | _, _, _, _, _, _, .susp_inj h, _, hΨ => .susp_inj (h.faceCut hΨ)
     | _, _, _, _, _, _, .trunc h, _, hΨ => .trunc (h.faceCut hΨ)
     | _, _, _, _, _, _, .el_cTrunc ha, _, hΨ => .el_cTrunc (ha.faceCut hΨ)
     | _, _, _, _, _, _, .trunc_inj h, _, hΨ => .trunc_inj (h.faceCut hΨ)
@@ -1122,38 +1066,6 @@ mutual
     | _, _, _, _, _, _, _, .s1Rec_cong hCwf hC hb hl hl0 hl1 hx, _, hΨ =>
         .s1Rec_cong (hCwf.faceCut hΨ) (hC.faceCut hΨ) (hb.faceCut hΨ) (hl.faceCut hΨ.lift)
           (hl0.faceCut hΨ) (hl1.faceCut hΨ) (hx.faceCut hΨ)
-    | _, _, _, _, _, _, _, .merid_zero ha, _, hΨ => .merid_zero (ha.faceCut hΨ)
-    | _, _, _, _, _, _, _, .merid_one ha, _, hΨ => .merid_one (ha.faceCut hΨ)
-    | _, _, _, _, _, _, _, .merid_cong ha hrr', _, hΨ => .merid_cong (ha.faceCut hΨ) (hrr'.cut_all hΨ)
-    | _, _, _, _, _, _, _, .suspRec_north hA hC hn hs hm hm0 hm1, _, hΨ =>
-        .suspRec_north (hA.faceCut hΨ) (hC.faceCut hΨ) (hn.faceCut hΨ) (hs.faceCut hΨ)
-          (hm.faceCut hΨ.lift) (hm0.faceCut hΨ) (hm1.faceCut hΨ)
-    | _, _, _, _, _, _, _, .suspRec_south hA hC hn hs hm hm0 hm1, _, hΨ =>
-        .suspRec_south (hA.faceCut hΨ) (hC.faceCut hΨ) (hn.faceCut hΨ) (hs.faceCut hΨ)
-          (hm.faceCut hΨ.lift) (hm0.faceCut hΨ) (hm1.faceCut hΨ)
-    | _, _, _, _, _, _, _, .suspRec_merid r hA hC hn hs hm hm0 hm1 ha, _, hΨ =>
-        .suspRec_merid r (hA.faceCut hΨ) (hC.faceCut hΨ) (hn.faceCut hΨ) (hs.faceCut hΨ)
-          (hm.faceCut hΨ.lift) (hm0.faceCut hΨ) (hm1.faceCut hΨ) (ha.faceCut hΨ)
-    | _, _, _, _, _, _, _, .suspRec_fhcom hA hC hn hs hm hm0 hm1 ht ha hcap, _, hΨ =>
-        .suspRec_fhcom (hA.faceCut hΨ) (hC.faceCut hΨ) (hn.faceCut hΨ) (hs.faceCut hΨ)
-          (hm.faceCut hΨ.lift) (hm0.faceCut hΨ) (hm1.faceCut hΨ)
-          (ht.faceCut hΨ.lift.cons) (ha.faceCut hΨ) (hcap.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .suspRec_cong hA hCwf hC hn hs hm hm0 hm1 hx, _, hΨ =>
-        .suspRec_cong (hA.faceCut hΨ) (hCwf.faceCut hΨ) (hC.faceCut hΨ) (hn.faceCut hΨ)
-          (hs.faceCut hΨ) (hm.faceCut hΨ.lift) (hm0.faceCut hΨ) (hm1.faceCut hΨ) (hx.faceCut hΨ)
-    | _, _, _, _, _, _, _, .coeSusp_refl hrr' hA hb, _, hΨ =>
-        .coeSusp_refl (hrr'.cut_all hΨ) (hA.faceCut hΨ.lift) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, _, .coeSusp_north hA, _, hΨ => .coeSusp_north (hA.faceCut hΨ.lift)
-    | _, _, _, _, _, _, _, .coeSusp_south hA, _, hΨ => .coeSusp_south (hA.faceCut hΨ.lift)
-    | _, _, _, _, _, _, _, .coeSusp_merid hA ha, _, hΨ => .coeSusp_merid (hA.faceCut hΨ.lift) (ha.faceCut hΨ)
-    | _, _, _, _, _, _, _, .coeSusp_fhcom hA hv hc hcap, _, hΨ =>
-        .coeSusp_fhcom (hA.faceCut hΨ.lift) (hv.faceCut hΨ.lift.cons) (hc.faceCut hΨ) (hcap.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .coeSusp_cong hA hr hr' hb, _, hΨ =>
-        .coeSusp_cong (hA.faceCut hΨ.lift) (hr.cut_all hΨ) (hr'.cut_all hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, _, .com_susp hA hu hb hcap, _, hΨ =>
-        .com_susp (hA.faceCut hΨ.lift) (hu.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .lift_cSusp ha, _, hΨ => .lift_cSusp (ha.faceCut hΨ)
-    | _, _, _, _, _, _, _, .cSusp_cong ha, _, hΨ => .cSusp_cong (ha.faceCut hΨ)
     | _, _, _, _, _, _, _, .inTrunc_cong ha, _, hΨ => .inTrunc_cong (ha.faceCut hΨ)
     | _, _, _, _, _, _, _, .squash_zero hx hy, _, hΨ => .squash_zero (hx.faceCut hΨ) (hy.faceCut hΨ)
     | _, _, _, _, _, _, _, .squash_one hx hy, _, hΨ => .squash_one (hx.faceCut hΨ) (hy.faceCut hΨ)

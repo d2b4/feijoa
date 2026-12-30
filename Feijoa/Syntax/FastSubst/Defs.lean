@@ -62,7 +62,6 @@ mutual
           (B.shiftDT dcut ddelta hd tcut tdelta hn)
     | .list A => .list (A.shiftDT dcut ddelta hd tcut tdelta hn)
     | .s1 => .s1
-    | .susp A => .susp (A.shiftDT dcut ddelta hd tcut tdelta hn)
     | .trunc A => .trunc (A.shiftDT dcut ddelta hd tcut tdelta hn)
     | .id A a0 a1 =>
         .id
@@ -225,23 +224,12 @@ mutual
           (l.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
           (x.shiftDT dcut ddelta hd tcut tdelta hn)
     | .cS1 l => .cS1 l
-    | .north => .north
-    | .south => .south
-    | .merid a r => .merid (a.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd)
-    | .suspRec C nTerm sTerm m x =>
-        .suspRec
-          (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (nTerm.shiftDT dcut ddelta hd tcut tdelta hn)
-          (sTerm.shiftDT dcut ddelta hd tcut tdelta hn)
-          (m.shiftDT (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega))
-          (x.shiftDT dcut ddelta hd tcut tdelta hn)
     | .coeHit A r r' b =>
         .coeHit
           (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
           (r.dshiftAt dcut ddelta hd)
           (r'.dshiftAt dcut ddelta hd)
           (b.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cSusp a => .cSusp (a.shiftDT dcut ddelta hd tcut tdelta hn)
     | .inTrunc a => .inTrunc (a.shiftDT dcut ddelta hd tcut tdelta hn)
     | .squash x y r =>
         .squash
@@ -371,7 +359,6 @@ inductive FastTSub : Nat → Nat → Nat → Type where
   | listStep {d n : Nat} : FastTSub d (n + 3) (n + 1)
   | inlSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
   | inrSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
-  | suspMerid {d n : Nat} : FastTSub (d + 1) (n + 1) (n + 1)
   | inTruncSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
   | quotInSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
   /-- `0 ↦ u`, `x + 1 ↦ x + 1 + k`: the eliminator-premise substitutions `TSub.truncSquash`,
@@ -427,9 +414,6 @@ def FastTSub.applyVar {d0 m0 n0 d n : Nat}
     | .inrSub =>
         if h0 : x.val = td then (.inr (.var ⟨td, by omega⟩))
         else (.var ⟨x.val, by omega⟩)
-    | .suspMerid =>
-        if h0 : x.val = td then (.merid (.var ⟨td, by omega⟩) (.var ⟨dd, by omega⟩))
-        else (.var ⟨x.val, by omega⟩)
     | .inTruncSub =>
         if h0 : x.val = td then (.inTrunc (.var ⟨td, by omega⟩))
         else (.var ⟨x.val, by omega⟩)
@@ -479,7 +463,6 @@ mutual
           (B.tsubstFastAt s dd td hd hn)
     | .list A => .list (A.tsubstFastAt s dd td hd hn)
     | .s1 => .s1
-    | .susp A => .susp (A.tsubstFastAt s dd td hd hn)
     | .trunc A => .trunc (A.tsubstFastAt s dd td hd hn)
     | .id A a0 a1 =>
         .id
@@ -612,23 +595,12 @@ mutual
           (l.tsubstFastAt s (dd + 1) td (by omega) hn)
           (x.tsubstFastAt s dd td hd hn)
     | .cS1 l => .cS1 l
-    | .north => .north
-    | .south => .south
-    | .merid a r => .merid (a.tsubstFastAt s dd td hd hn) r
-    | .suspRec C nTerm sTerm m x =>
-        .suspRec
-          (C.tsubstFastAt s dd (td + 1) hd (by omega))
-          (nTerm.tsubstFastAt s dd td hd hn)
-          (sTerm.tsubstFastAt s dd td hd hn)
-          (m.tsubstFastAt s (dd + 1) (td + 1) (by omega) (by omega))
-          (x.tsubstFastAt s dd td hd hn)
     | .coeHit A r r' b =>
         .coeHit
           (A.tsubstFastAt s (dd + 1) td (by omega) hn)
           r
           r'
           (b.tsubstFastAt s dd td hd hn)
-    | .cSusp a => .cSusp (a.tsubstFastAt s dd td hd hn)
     | .inTrunc a => .inTrunc (a.tsubstFastAt s dd td hd hn)
     | .squash x y r => .squash (x.tsubstFastAt s dd td hd hn) (y.tsubstFastAt s dd td hd hn) r
     | .truncRec C f sq x =>
@@ -833,7 +805,6 @@ mutual
           (B.dsubstFastAt s dd hd)
     | .list A => .list (A.dsubstFastAt s dd hd)
     | .s1 => .s1
-    | .susp A => .susp (A.dsubstFastAt s dd hd)
     | .trunc A => .trunc (A.dsubstFastAt s dd hd)
     | .id A a0 a1 =>
         .id
@@ -964,23 +935,12 @@ mutual
           (l.dsubstFastAt s (dd + 1) (by omega))
           (x.dsubstFastAt s dd hd)
     | .cS1 l => .cS1 l
-    | .north => .north
-    | .south => .south
-    | .merid a r => .merid (a.dsubstFastAt s dd hd) (r.dsubstFastAt s dd hd)
-    | .suspRec C nTerm sTerm m x =>
-        .suspRec
-          (C.dsubstFastAt s dd hd)
-          (nTerm.dsubstFastAt s dd hd)
-          (sTerm.dsubstFastAt s dd hd)
-          (m.dsubstFastAt s (dd + 1) (by omega))
-          (x.dsubstFastAt s dd hd)
     | .coeHit A r r' b =>
         .coeHit
           (A.dsubstFastAt s (dd + 1) (by omega))
           (r.dsubstFastAt s dd hd)
           (r'.dsubstFastAt s dd hd)
           (b.dsubstFastAt s dd hd)
-    | .cSusp a => .cSusp (a.dsubstFastAt s dd hd)
     | .inTrunc a => .inTrunc (a.dsubstFastAt s dd hd)
     | .squash x y r =>
         .squash
