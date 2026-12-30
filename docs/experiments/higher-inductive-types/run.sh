@@ -29,6 +29,10 @@ expect refused 'PATH_BOUNDARY_MISMATCH] [GraphQuotientCell.recCell]' GraphQuotie
   "$feijoa" check --root "$root/lib" "$here/GraphQuotientCell.fj"
 expect refused 'PATH_BOUNDARY_MISMATCH] [CircleLoop.circleLoop]' CircleLoop.fj \
   "$feijoa" check --root "$root/lib" "$here/CircleLoop.fj"
+for name in SuspCoe SuspCoeNorth PushoutCoeNorth; do
+  expect refused "PATH_BOUNDARY_MISMATCH] [$name." "$name.fj" \
+    "$feijoa" check --root "$root/lib" "$here/$name.fj"
+done
 expect accepted '' CircleBase.fj "$feijoa" check --root "$root/lib" "$here/CircleBase.fj"
 
 cp "$here"/*.agda "$work"

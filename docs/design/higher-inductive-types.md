@@ -69,7 +69,7 @@ Three things follow.
 
 **There are two established answers.** Cubical systems mostly let authors declare types. The two libraries on other systems start from a few general types and define the rest. Feijoa does neither: it builds in several special types by hand. In the table only Coquand, Huber and Mörtberg have rules for suspensions beside pushouts, and theirs is a paper that works through examples.
 
-**The exact equation that Feijoa would lose is not one that a declared type usually has.** The built-in suspension takes a meridian to a meridian exactly under coercion. The same type declared in Cubical Agda does not: Agda [refuses the proof by reflexivity](../research-log/2026-12-30-higher-inductive-types.md). Cavallo and Harper's rule has the same correction. Coquand, Huber and Mörtberg explain that a simpler rule works for types with simple endpoints (§3.4), so a scheme could keep the equation, at the price of a second rule.
+**The exact equation that Feijoa would lose is not one that a declared type usually has.** The built-in suspension has its own form of coercion, `coeSusp`, which takes a meridian to a meridian exactly. (The general `coe` does not, not even on a pole. It leaves an `fhcom` around the result, for built-in suspensions and for pushouts.) The same type declared in Cubical Agda does not: Agda [refuses the proof by reflexivity](../research-log/2026-12-30-higher-inductive-types.md). Cavallo and Harper's rule has the same correction. Coquand, Huber and Mörtberg explain that a simpler rule works for types with simple endpoints (§3.4), so a scheme could keep the equation, at the price of a second rule.
 
 **We found no machine-checked proof of a general scheme for a cubical theory.** We searched on 2026-12-28 ([record](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/user-defined-types.md#newer-work)). Feijoa would have to be the first. The nearest evidence on cost is Loquat's scheme for ordinary inductive types, without paths or cubes: about 17,800 lines of Rocq so far, and not finished.
 
@@ -90,13 +90,13 @@ So a mechanism that covers just suspensions and pushouts is version A, and Feijo
 
 We tried this in Cubical Agda, where the graph quotient can be declared. For the circle, suspensions and pushouts defined this way, functions compute exactly on every point and every path, also into a type that varies. The other way round is worse: a graph quotient defined from Feijoa's pushouts computes exactly on points, and Feijoa refuses the equation on a path.
 
-For the circle, the graph quotient loses nothing of this kind. In Agda a circle declared as its own type has one that the circle as a graph quotient lacks: coercion along a constant line leaves `loop` alone exactly. Feijoa's built-in circle does not have that equation either ([test](../research-log/2026-12-30-higher-inductive-types.md)).
+For the circle, the graph quotient loses nothing of this kind. In Agda a circle declared as its own type has one that the circle as a graph quotient lacks: coercion along a constant line leaves `loop` alone exactly. Feijoa's built-in circle does not have that equation ([test](../research-log/2026-12-30-higher-inductive-types.md)), because a composite in it always stays an `fhcom` ([rule sheet](rule-sheet.md)).
 
 ## The options
 
 | | Option | For | Against |
 | --- | --- | --- | --- |
-| 1 | **Keep everything** | No work. Coercion along a meridian stays exact and fast. | At least 3,000 lines, and a case in every later change, for a type that `lib/` does not use and will not: its README [prescribes suspensions as pushouts](../../lib/README.md#layout-and-names), as in Quince. |
+| 1 | **Keep everything** | No work. `coeSusp` stays exact and fast on a meridian. | At least 3,000 lines, and a case in every later change, for a type that `lib/` does not use and will not: its README [prescribes suspensions as pushouts](../../lib/README.md#layout-and-names), as in Quince. |
 | 2 | **Remove the suspension, use pushouts** (recommended) | Removes those lines. The recursor stays exact. It is what the libraries above and Quince do. | See the costs below. |
 | 3 | **One graph quotient for the circle, suspensions and pushouts** | One type in place of three. New types such as coequalizers get exact equations. Two libraries work this way. | It must be built and proved before anything can go. Its path constructor is as hard as the pushout's, so we expect a cost like the pushout's, against at least 10,800 lines freed. |
 | 4 | **Declarations without recursion** (A, or A and B) | Authors write constructors by name. | All the machinery for declarations, for types that Feijoa can already define. |
@@ -120,7 +120,7 @@ def Sus.{u} (A : U u) : U u := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)
 
 The poles are `inlP tt` and `inrP tt`, and the meridian of `a` is `glueP a i`.
 
-**What stays exact,** checked again for this proposal: functions on both poles and on a meridian, and coercion on a pole. **What becomes a path:** coercion on a meridian. The path has a one-line proof.
+**What stays exact,** checked again for this proposal: functions on both poles and on a meridian, and coercion on a pole, with `coePushout` in place of `coeSusp`. **What becomes a path:** that coercion on a meridian. The path has a one-line proof. The general `coe` is exact on neither, before or after.
 
 **What goes from the language:** `Susp`, `north`, `south`, `merid`, `suspRec`, `coeSusp` and the code `cSusp`. `lib/` uses none of them. Four example files do. The trial rewrote two of them. The other two are `Identity.fj`, which uses it in one theorem, and `Pushout.fj`, whose equivalence between the two suspensions would lose its subject.
 
@@ -141,7 +141,7 @@ Reverting the last pull request brings the type back, as long as later work on t
 
 ## What would change this
 
-- **For keeping the suspension:** a planned proof that needs coercion along meridians to be exact, or a program slowed down by it. The rewritten examples show neither.
+- **For keeping the suspension:** a planned proof that needs `coeSusp` to be exact on meridians, or a program slowed down by it. The rewritten examples show neither.
 - **For the graph quotient (option 3):** library work with coequalizers or colimits in which the missing exact equation costs proofs, or a proposal to add one more built-in type of this kind. The first step would be a trial outside the main code that writes the rules and the model relation, and compares their length with the pushout's.
 - **For declarations (option 5):** a library stage that needs truncations above sets, two or more types with recursive path constructors, or a published checked proof of a scheme. If authors are to declare ordinary data first (version C), that design should leave room for path constructors. [The study of user-defined types](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/user-defined-types.md) explains why the two kinds need different rules for composition.
 

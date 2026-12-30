@@ -1,0 +1,6 @@
+module PushoutCoeNorth
+import Foundations.Prelude
+
+-- Expected: refused. The same holds for a suspension defined from a pushout.
+theorem pushoutCoeNorth (P : Path (U 0) Nat Nat) :
+  (coe (i. Pushout Unit Unit (El (P @ i)) (fun _ => tt) (fun _ => tt)) 0 1 (inlP tt)) =[Pushout Unit Unit Nat (fun _ => tt) (fun _ => tt)] (inlP tt) := <_> inlP tt

@@ -225,7 +225,7 @@ A suspension of `A` is the pushout of `Unit` and `Unit` over `A`. Quince defines
 def Sus.{u} (A : U u) : U u := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)
 ```
 
-A trial on 2026-12-29 defined the points, the meridian and the recursor this way ([log](../research-log/2026-12-29-design-review.md)). The recursor computes exactly on both points and on the meridian. Coercion computes exactly on the points. It does not compute exactly on the meridian: for the primitive type `coeSusp` of `merid a j` equals `merid (coe a) j` by reflexivity. For the pushout Feijoa refuses that proof, and a path between the two sides has a one-line proof.
+A trial on 2026-12-29 defined the points, the meridian and the recursor this way ([log](../research-log/2026-12-29-design-review.md)). The recursor computes exactly on both points and on the meridian. Coercion by `coePushout` computes exactly on the points. It does not compute exactly on the meridian: for the primitive type `coeSusp` of `merid a j` equals `merid (coe a) j` by reflexivity. For the pushout Feijoa refuses that proof, and a path between the two sides has a one-line proof.
 
 **What other systems do.** We read these on 2026-12-29:
 
