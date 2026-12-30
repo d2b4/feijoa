@@ -16,7 +16,7 @@ The order departs from Danblick's [goals for the first constructs](https://githu
 
 ## The problem
 
-**Ordinary programs lack two things.** The survey sorted 43 modules that a benchmark had taken from real repositories by the first thing that would stop each in Feijoa. Fast look-up stops 10 and fast division or work on bits stops 11. Trees that the author defines stop 4, and 14 need nothing new. A second agent sorted them without seeing this and counted 7, 10, 4 or 5, and 20. The two agree on 14 modules in the first two groups. Both worked from one-line descriptions, so the counts are rough, but both put the same two groups first.
+**Ordinary programs lack two things.** The survey sorted 43 modules that a benchmark, [Vero](../bibliography.md#vero-2026), had taken from real repositories by the first thing that would stop each in Feijoa. Fast look-up stops 10 and fast division or work on bits stops 11. Trees that the author defines stop 4, and 14 need nothing new. A second agent sorted them without seeing this and counted 7, 10, 4 or 5, and 20. The two agree on 14 modules in the first two groups. Both worked from one-line descriptions, so the counts are rough, but both put the same two groups first.
 
 **The drafts so far do not fit together.** A queue, a sorted map, message formats and two sorts are [proved](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md). Each states its theorem in its own form, so an author cannot tell from one how to use another.
 
@@ -85,7 +85,7 @@ These follow from how extraction works at `1322fb8`, and each can go when its ca
 
 - **No bound on time.** A timing test catches growth that is far off, on the sizes it runs. It proves nothing. An entry that claims a cost says so and proves it.
 - **No hiding.** A client can look inside `T.F` when it names one implementation. Only taking the interface as an argument stops it.
-- **No warning about large keys.** The code for a table doubles with each bit of the key. Eight bits took 7 to 9 seconds to extract, and ten did not finish in a minute. Nothing tells the author.
+- **No warning about large keys.** The code for a table doubles with each bit of the key. Eight bits took 5 to 9 seconds to extract, and ten did not finish in a minute. Nothing tells the author.
 - **No list of keys.** A client cannot total a table or print it, because the laws do not say which keys there are. That needs a further interface with a list of keys and a law that it is complete.
 - **No fast map for every set of keys.** The map in the trial is correct for all keys. It is fast only when its function spreads them: 16,000 keys took 0.16 s below 2<sup>30</sup>, and 11.7 s when all were multiples of 256.
 
@@ -95,7 +95,7 @@ The rule follows from the vision's description of the library: take next the par
 
 | Order | Entry | Why here | State |
 | ---: | --- | --- | --- |
-| 1 | **Fast division,** with remainder and tests of single bits | It comes first for 11 of 43 modules in one sorting and 10 in the other. It is short and needs no interface | [Tried and proved](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Divide.fj). It divides numbers of 4,000 digits by numbers of 2,000 in 0.03 s. Still to do: work out the number of steps with a proof, relate it to `nat_div`, combine numbers bit by bit |
+| 1 | **Fast division,** with remainder and tests of single bits | It comes first for 11 of 43 modules in one sorting and 10 in the other. It is short and needs no interface | [Issue 586](https://github.com/d2b4/feijoa/issues/586), to be fixed in the extractor, see [below](#entry-1-is-the-extractors-to-fix). A library version is [tried and proved](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Divide.fj). It divides numbers of 4,000 digits by numbers of 2,000 in 0.03 s |
 | 2 | **Tables, and maps without order** | Look-up comes first for 10 modules in one sorting and 7 in the other. At most six of the ten could use such a map | [Tried and proved](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Buckets.fj). 16,000 entries were written and found in 0.16 s with 256 lists, against 0.66 s for only 4,000 with one list. Still to do: listing keys, a better way to choose the place |
 | 3 | **Maps that keep keys in order** | Sorted containers, overlaps of intervals and longest prefixes need it. So trees come up here, as a means | A sorted list is [drafted](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md). A tree waits for a trial, see [What is open](#what-is-open) |
 | 4 | **Checkers of answers** from other programs, with one worked case | The shortest theorems, and slowness matters least | [Tried and proved](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Refute.fj) for resolution proofs. The [backlog entry on protocols](https://github.com/d2b4/feijoa/issues/464) keeps its label and does not start because of this |
@@ -109,6 +109,20 @@ Trees that authors define stop 4 modules in both sortings, three of them syntax 
 
 The queue moves from first to fifth. It was first because everything after it used machines. The trials for tables and checkers needed none, so that reason is gone.
 
+### Entry 1 is the extractor's to fix
+
+[Issue 586](https://github.com/d2b4/feijoa/issues/586) records that `nat_div`, and what uses it, takes one step for each unit of the number divided. There are three ways to cure it.
+
+| Way | What it gives | What it costs |
+| --- | --- | --- |
+| **The extractor recognizes the loop,** as `optNat` does for addition, subtraction and comparison | `nat_div`, `nat_mod` and `nat_gcd` become fast as they stand, with the theorems that `lib/` already proves about them. Nobody states a number of steps | A division operation in `CoreIR`, and a proof that the loop computes it. Division written in another shape stays slow without a warning |
+| A second function in the library, as in the trial | Works today, with no change to the extractor | Every program and theorem that uses `nat_div` is rewritten to gain from it, and the caller says how many steps to allow |
+| A faster definition of `nat_div` in `lib/` | One function, fast however it is extracted | The theorems that rest on the present definition are proved again, and the file moves away from the Quince file it was ported from |
+
+**We take the first.** Eight files of `lib/` use these functions, and the other two ways ask authors or old proofs to change. The extractor writes the loop as one `natFoldFun` whose step only counts down and starts again, which is the kind of shape that `optNat` already looks for. `Nat.div` and `Nat.mod` would join `Nat.add`, `Nat.sub` and `Nat.mul`, whose compiled form is trusted with the Lean compiler. Nobody has written this pass or its proof. If the proof turns out hard, the trial's function is the fallback.
+
+**What entry 1 then adds to the library** is what programs need around division: tests of single bits, and operations that combine two numbers bit by bit. **What it leaves of issue 586** is powers, and reading and printing long numbers. RSA and elliptic curves need fast powers modulo a number too. Those can be library code that squares and halves, once halving is fast. Reading and printing belong to the program's runtime.
+
 Each entry is its own pull request. Whoever takes the next one may change the order, if the reason is written there.
 
 ## What others do
@@ -118,8 +132,25 @@ Each entry is its own pull request. Whoever takes the next one may change the or
 | [Isabelle Collections Framework](../bibliography.md#lammich-and-lochbihler-2010) | Against an abstract type whose operations are specified by a function to a mathematical set or map. Further operations are derived once from a few basic ones | Prove the same laws for another structure. Clients keep their proofs |
 | [EiffelBase2](../bibliography.md#polikarpova-et-al-2015) | Against class contracts that speak of a mathematical sequence, set or map | Through inheritance from an abstract class |
 | [Rattle's collections](../bibliography.md#rattle-2026) | Against contracts on one concrete type, such as `HashMap`, stated in a cubical type theory | The client changes, because it names the type |
-| [Lean's maps](https://lean-lang.org/doc/reference/latest/Basic-Types/Maps-and-Sets/) | Against one concrete type, with lemmas stated by simpler models | The client changes, because it names the type |
+| [Lean's maps](../bibliography.md#lean-maps-and-sets) | Against one concrete type, with lemmas stated by simpler models | The client changes, because it names the type |
+| [Rocq's `FMap`](../bibliography.md#rocq-finite-map-interface) | Against a module type: operations, and laws about which key has which value | Apply the client's functor to another module |
+| [std++](../bibliography.md#std) | Against a class of operations and laws, `FinMap`. Its facts are proved once for every instance | Another instance of the class |
+| [Agda's standard library](../bibliography.md#agda-standard-library-maps) | Against one concrete type, a balanced tree, with lemmas about membership and look-up | The client changes, because it names the type |
 | [Cedar](../bibliography.md#disselkoen-et-al-2024) | Against an executable model in Lean | The fast program is separate, written in Rust, and compared with the model on random inputs |
+
+**The systems differ on when two maps are equal.** If two maps answer every look-up alike, are they equal?
+
+| System | Answer | What it costs |
+| --- | --- | --- |
+| std++ | Yes. `map_eq` is a law of `FinMap` | Each implementation has one form for each map. `gmap` is a tree whose shapes allow no second form, and keys need an encoding as binary numbers |
+| Lean | No for `HashMap` and `TreeMap`. Yes for separate types such as `ExtHashMap`, which are quotients | The extensional types lose "the ability to iterate freely", because an iteration could tell equal maps apart. The manual advises them "only when needed for verification" |
+| Rocq's `FMap` | No. `Equal` is a relation, defined by equal look-ups | Clients reason up to that relation |
+| Agda's standard library | Not in the parts we read, which have look-up lemmas and no such law | |
+| [Angiuli et al.](../bibliography.md#angiuli-cavallo-mörtberg-and-zeuner-2021), in Cubical Agda | Yes, after a quotient. Two implementations of multisets become equal types, and theorems move between them | Every operation has to respect the quotient |
+
+**`Dict` answers no, like Rocq and Lean's plain maps.** A law like `map_eq` would shut out the map made of lists, where the order of insertion shows. A quotient would restore it, but the extractor [refuses the programs that we tried over one](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/queue-trial.md). `Table` does not ask for it either, and `TablePath` offers it where the implementation has one form for each table. A client that needs equal maps takes that stronger interface.
+
+std++ is the nearest in form: an interface of operations and laws as a value, in a type theory, with its facts proved once. We follow it there and not on `map_eq`.
 
 **We adopt the Isabelle design:** an abstract type with a function to a model, one law for each operation, generic algorithms, and clients that see only the laws. We change four things.
 
@@ -136,18 +167,18 @@ Each entry is its own pull request. Whoever takes the next one may change the or
 
 - **Do nothing, and add programs as they come.** This is what the drafts did, and each chose its own form of statement. It costs nothing now, and every user pays for it later.
 - **One concrete type for each structure, with lemmas, as Lean's library does.** This is simpler to write and to read. A client that names the sorted-list map must be proved again when a tree replaces it. It is the better choice where only one implementation is ever expected, such as the operations on numbers, and we use it there.
-- **ML-style modules.** [ADR-18](../decisions.md#adr-18-no-ml-style-modules-or-functors-for-now) names three findings that would reopen modules. The trial met none of them: tables for one bit, pairs and bytes are values, so nothing is copied or checked twice in source. Clients that take the interface as an argument cannot see the representation. The structure lives in `U 1`, and that got in the way nowhere.
+- **ML-style modules,** as Rocq's `FMap` uses. [ADR-18](../decisions.md#adr-18-no-ml-style-modules-or-functors-for-now) names three findings that would reopen modules. The trial met none of them: tables for one bit, pairs and bytes are values, so nothing is copied or checked twice in source. Clients that take the interface as an argument cannot see the representation. The structure lives in `U 1`, and that got in the way nowhere.
 - **Write clients against the model and move them to the fast version by transport.** The [queue trial](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/queue-trial.md) tried this. Fast structures are rarely equivalent to their models, and the extractor refuses many programs that transport.
-- **A refinement tool,** which rewrites a program over sets into one over trees and leaves proof obligations, as later Isabelle work does. It saves most for large algorithms. The library has none yet, and the interface above does not get in its way.
+- **A refinement tool,** which turns a program over sets into one over trees together with a proof that they agree, as Isabelle's [Autoref](../bibliography.md#lammich-2013) does. It saves most for large algorithms. The library has none yet, and the interface above does not get in its way.
 - **Start with sorting or balanced trees,** as most collections of verified programs do. Testing already checks sorting well. A tree is worth a trial as an implementation of maps in order, and needs the interface first.
 - **Follow the literature's favourite programs,** or the largest subjects in the Archive of Formal Proofs. Both show what authors liked to verify, and the archive's most used entries are plain ones such as list indexing, printing, matrices and collections.
-- **Fix speed in the extractor first,** with arrays and shared values. That helps every program and costs far more than library code. The trials show that a first version of both missing abilities needs no such change.
+- **Fix speed in the extractor first,** with arrays and shared values. That helps every program and costs far more than library code. The trials show that a first version of both missing abilities needs no such change. Division is the exception that we make, because it needs one more pass of a kind that exists, and `lib/` already depends on the slow function.
 
 ## Costs
 
 - **More arguments.** Each client carries its interface, and laws name the implementation's type by a field. The trial's largest client uses two interfaces and has 33 lines with its proof. Nobody has tried more than two here. EiffelBase2's authors could verify 84% of over 200 client methods, and the failures were in classes that use up to seven structures at once.
-- **Longer extraction.** Extraction writes out a copy of the implementation at each use. One program with a map of 256 lists takes 5 to 9 seconds to extract, and one that called such a client twice took 32. With 16 lists it takes under a second, so 16 is the better default.
-- **An entry costs more to write than one implementation.** The plain implementation is about five lines for the table and for the map. Another agent wrote a client, a further implementation and a review in about ten minutes, and found three faults in the first map.
+- **Longer extraction.** Extraction writes out a copy of the implementation at each use. The survey's program with a map of 256 lists takes 5 to 9 seconds to extract. With 16 lists it takes under a second, so 16 is the better default.
+- **An entry costs more to write than one implementation.** The plain implementation is about five lines for the table and for the map. The client written by another agent earned its cost: it exposed [faults that we had missed](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/library-topics.md#what-the-trials-got-wrong-first).
 - **Changing a law breaks every implementation.** Adding the two missing laws for `eq` meant editing four implementations.
 - **An implementation must supply every operation.** One that cannot delete is no `Dict`. If such cases come up, split the interface as `TablePath` does.
 - **Timing tests can be flaky.** They should compare growth between sizes and allow a wide margin. They belong with the examples, outside the checks that every pull request waits for.
@@ -158,5 +189,5 @@ Each entry is its own pull request. Whoever takes the next one may change the or
 - **Does a program with several interfaces stay readable?** The first service that uses a queue, a map and a format together will show it. If its statements cannot be read, try instance arguments ([ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower)) before modules.
 - **Can a tree be fast?** An [earlier study](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/user-defined-types.md) held balanced trees back because extracted recursion could not stop early. Recursion over a number now [can](https://github.com/d2b4/feijoa/issues/568). Feijoa still has no tree type whose subtrees can be reached in one step, and nobody has timed a tree since. Entry 3 starts with that trial, and its result bears on the vision's question about inductive types.
 - **Should maps be built in?** An array or a map in the extractor would be faster and would add to what has to be proved. Take it up when a real program is too slow with the map above, which gives the baseline.
-- **Should extraction name types and share `let`?** Both would remove limits reported here. They change no promise, and issue 593 covers the second.
+- **Should extraction name types and share `let`?** Both would remove limits reported here, and change no promise. [Danblick's issue 127](https://github.com/d2b4/danblick/issues/127) measures the first, and [issue 593](https://github.com/d2b4/feijoa/issues/593) covers the second.
 - **What would undo the design:** an entry whose client needs to know the implementation. Then its interface is wrong, or this way of writing interfaces is.
