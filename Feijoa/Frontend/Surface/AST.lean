@@ -40,7 +40,7 @@ inductive SurfaceUnOp where
   | merid (r : SDim)
   | idIn (φ : SCof)
   /-- `{{e}}`: an explicit instance argument. It is not a core constructor: it occurs only as an
-      argument at an instance slot, where `SurfaceArgsMatch.consInst` matches `e` itself. -/
+      argument at an instance slot, where `Numbered.args` compares `e` itself. -/
   | instArg
   deriving DecidableEq, Repr
 
@@ -188,7 +188,7 @@ structure SurfaceDecl where
   structMeta? : Option SurfaceStructMeta := none
   /-- Declared with `instance def` (ADR-19 rule 4): a candidate the instance search may apply at
       an instance slot, whose binders are all implicit or instance ones and whose type is a class.
-      The validator admits it at a slot only through `SurfaceInstFill.inst`. -/
+      The validator admits it at a slot only through `Numbered.InstFill.inst`. -/
   isInstance : Bool := false
 
 /-- Canonical span-erased copy of a `SurfaceDecl`. -/
@@ -202,14 +202,6 @@ def memName (x : Name) : List Name → Bool
       match nameEq x y with
       | true => true
       | false => memName x ys
-
-@[simp] theorem memName_nil (x : Name) : memName x [] = false := rfl
-
-@[simp] theorem memName_cons (x y : Name) (ys : List Name) :
-    memName x (y :: ys) = if nameEq x y then true else memName x ys := by
-  show (match nameEq x y with | true => true | false => memName x ys) =
-    if nameEq x y then true else memName x ys
-  cases nameEq x y <;> rfl
 
 /-- Unqualified-name visibility filter on a surface `import` clause (`Phase 11.4`). -/
 inductive SurfaceImportFilter where
@@ -320,9 +312,6 @@ def collectSurfaceAppAux : SurfaceExpr → List SurfaceExpr → SurfaceExpr × L
 /-- The head and arguments of `e`'s application spine. -/
 def collectSurfaceApp (e : SurfaceExpr) : SurfaceExpr × List SurfaceExpr := collectSurfaceAppAux e []
 
-@[simp] theorem collectSurfaceAppAux_app (f u : SurfaceExpr) (acc : List SurfaceExpr) :
-    collectSurfaceAppAux (.app f u) acc = collectSurfaceAppAux f (u :: acc) := rfl
-
 theorem collectSurfaceApp_eq (e : SurfaceExpr) : collectSurfaceApp e = collectSurfaceAppAux e [] := rfl
 
 /-- Monomorphic structural equality on `SLvl` without boxed `Decidable.decide` (issue #124). -/
@@ -426,27 +415,6 @@ def matchRecArgs (scrutName recVar : Name) : List Name → List SurfaceExpr → 
 
 @[simp] theorem matchRecArgs_nil (scrutName recVar : Name) :
     matchRecArgs scrutName recVar [] [] = true := rfl
-
-@[simp] theorem matchRecArgs_consVar (scrutName recVar p a : Name)
-    (ps : List Name) (as : List SurfaceExpr) :
-    matchRecArgs scrutName recVar (p :: ps) (.var a none :: as) =
-      (!nameEq a wildcardName &&
-       (if nameEq p scrutName then nameEq a recVar else nameEq a p) &&
-       matchRecArgs scrutName recVar ps as) := by
-  have h1 : matchRecArgs scrutName recVar (p :: ps) (.var a none :: as) =
-      (match nameEq a wildcardName with
-       | true => false
-       | false =>
-           match nameEq p scrutName with
-           | true => match nameEq a recVar with
-             | true => matchRecArgs scrutName recVar ps as
-             | false => false
-           | false => match nameEq a p with
-             | true => matchRecArgs scrutName recVar ps as
-             | false => false) := rfl
-  rw [h1]
-  cases nameEq a wildcardName <;> cases nameEq p scrutName <;>
-    cases nameEq a recVar <;> cases nameEq a p <;> rfl
 
 /-! ### Parametric Global Module/Import Visibility Resolver (`Phase 11.4`, `#148` & `#124`) -/
 
@@ -605,27 +573,10 @@ def resolveMetaUnqual (env : SurfaceMetaEnv) (curMod : ModName) (specs : List Su
     (x : Name) : MetaUnqualRes :=
   (resolveVisibleUnqual (·.mod) (·.name) env curMod specs x).toMetaUnqualRes
 
-def lookupMetaModesSpecs (env : SurfaceMetaEnv) (curMod : ModName) (specs : List SurfaceImportSpec)
-    (x : Name) : List BinderMode :=
-  match (resolveVisibleUnqual (·.mod) (·.name) env curMod specs x).hit? with
-  | some e => e.modes
-  | none => []
-
 def lookupQualMetaModes (env : SurfaceMetaEnv) (mod : ModName) (x : Name) : List BinderMode :=
   match findEntryModName (·.mod) (·.name) mod x env with
   | some e => e.modes
   | none => []
-
-def lookupMetaLvlAritySpecs (env : SurfaceMetaEnv) (curMod : ModName) (specs : List SurfaceImportSpec)
-    (x : Name) : Nat :=
-  match (resolveVisibleUnqual (·.mod) (·.name) env curMod specs x).hit? with
-  | some e => e.levelArity
-  | none => 0
-
-def lookupQualMetaLvlArity (env : SurfaceMetaEnv) (mod : ModName) (x : Name) : Nat :=
-  match findEntryModName (·.mod) (·.name) mod x env with
-  | some e => e.levelArity
-  | none => 0
 
 /-! ### Import-Control Specification Theorems (`Phase 11.4` & `#148`, `[propext]`) -/
 
@@ -912,10 +863,6 @@ def surfacePatNames : SurfacePat → List Name
 def surfacePatBinds (v : Name) : SurfacePat → Bool
   | .pSucc k | .pInl k | .pInr k | .pMerid k _ | .pInTrunc k => nameEq v k
   | .pCons h t => nameEq v h || nameEq v t
-  | _ => false
-
-def surfacePatBindsDim (d : Name) : SurfacePat → Bool
-  | .pLoop i | .pMerid _ i => nameEq d i
   | _ => false
 
 /-! ### Total Structural `SurfaceExpr` Traversal Combinators (`#148`, `#252`) -/
@@ -1479,9 +1426,6 @@ abbrev surfaceVarFreeSpec (v : Name) : SurfaceAnySpec Unit :=
 /-- Check whether term variable `v` occurs free in a `SurfaceExpr` (shared by `Validate` and `Elab`). -/
 abbrev surfaceVarFree (v : Name) (e : SurfaceExpr) : Bool := SurfaceExpr.anyScoped (surfaceVarFreeSpec v) e ()
 
-abbrev surfaceOptVarFree (v : Name) (e? : Option SurfaceExpr) : Bool :=
-  SurfaceOptExpr.anyScoped (surfaceVarFreeSpec v) e? ()
-
 abbrev surfaceMotiveVarFree (v : Name) (m? : Option (Name × SurfaceExpr)) : Bool :=
   SurfaceOptMotive.anyScoped (surfaceVarFreeSpec v) m? ()
 
@@ -1489,9 +1433,9 @@ abbrev surfaceBranchesVarFree (v : Name) (brs : List (SurfacePat × SurfaceExpr)
   SurfaceBranches.anyScoped (surfaceVarFreeSpec v) brs ()
 
 /-- When a recursive step branch uses the scrutinee, the scrutinee stands for the constructor
-    form over the pattern binders (`natStepScrut k`, `listStepScrut h t`), so those binders must
+    form over the pattern binders (`succ k`, `cons h t`), so those binders must
     be distinct names and not `_`: neither `cons _ t` nor `cons h h` can name `cons hd tl`
-    (issue #38, PR #40 review, shared by `Validate`, `Binding`, and `Elab` in `#148`). -/
+    (issue #38, PR #40 review, shared by `Validate` and `Elab`). -/
 def scrutBindersOk (scrutName : Name) (pats : List Name) (step : SurfaceExpr) : Bool :=
   pats.any (nameEq · scrutName) || !surfaceVarFree scrutName step ||
     (distinctNames pats && !pats.any (nameEq · wildcardName))

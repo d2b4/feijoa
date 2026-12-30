@@ -1,0 +1,223 @@
+-- Ported from Quince: theories/Hierarchy/Projective.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Projective, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Projective types: `X` is projective for a modality `O` when every map from `X` lifts, merely, along
+-- every surjection between `O`-modal types (`IsOProjective`); `X` has `O`-choice when a family of
+-- merely inhabited `O`-modal types over `X` merely has a section (`HasOChoice`). For `O`-modal `X`
+-- the two agree, and both are equivalent to every surjection onto `X` merely splitting. Choice
+-- passes to sigma types, and `Unit` is projective. Under AC_(oo,-1) (the HoTT Book, first edition,
+-- Exercise 7.8, p. 256) every type merely has a set as projective cover: the case `n = oo` of
+-- Exercise 7.9 (p. 256); and the projective types are exactly the sets.
+--
+-- A modality is here a `TruncModality`: `purely` or `Tr n` (`Foundations.TruncModality`), the two
+-- cases that Quince uses. Quince's `IsProjective`, `IsTrProjective n`, `HasChoice` and
+-- `HasTrChoice n` are notations; here they are definitions, which unfold.
+
+module Hierarchy.Projective
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.TruncLevels
+import Foundations.TruncModality
+import Foundations.Quotient
+import Foundations.SetTruncation
+import Foundations.Equivalences
+
+-- 1. Projectivity, and surjections splitting
+
+-- `X` is `O`-projective: a map from `X` to an `O`-modal type lifts, merely, along any surjection
+-- from an `O`-modal type.
+def IsOProjective.{u, w} (O : TruncModality) (X : U u) : U (max u (succ w)) :=
+  Pi (A : U w) -> In.{w} O A -> Pi (B : U w) -> In.{w} O B ->
+    Pi (f : X -> B) (p : A -> B) -> IsSurjection.{w, w} p ->
+      Trunc (Sigma (s : X -> A) * Pi (x : X) -> p (s x) = f x)
+
+-- (oo,-1)-projectivity.
+def IsProjective.{u, w} (X : U u) : U (max u (succ w)) := IsOProjective.{u, w} purely X
+
+-- (n,-1)-projectivity.
+def IsTrProjective.{u, w} (n : trunc_index) (X : U u) : U (max u (succ w)) :=
+  IsOProjective.{u, w} (Tr n) X
+
+-- Every surjection onto `X` from an `O`-modal type merely splits.
+def SurjectionsSplit.{u} (O : TruncModality) (X : U u) : U (succ u) :=
+  Pi (Y : U u) -> In.{u} O Y -> Pi (p : Y -> X) -> IsSurjection.{u, u} p ->
+    Trunc (Sigma (s : X -> Y) * Pi (x : X) -> p (s x) = x)
+
+-- The points of `C` that `g` sends to `f b`. A definition of its own because of #588.
+def pullback_fiber.{u, v, w} {A : U u} {B : U v} {C : U w} (f : B -> A) (g : C -> A) (b : B) : U (max u w) :=
+  Sigma (c : C) * f b = g c
+
+def Pullback.{u, v, w} {A : U u} {B : U v} {C : U w} (f : B -> A) (g : C -> A) : U (max u (max v w)) :=
+  Sigma (b : B) * pullback_fiber.{u, v, w} f g b
+
+def issurj_pullback_pr2.{u, v, w} {A : U u} {B : U v} {C : U w} (f : B -> A) (g : C -> A)
+    (S : IsSurjection.{v, u} f) :
+    IsSurjection.{max u (max v w), w} (fun (z : Pullback.{u, v, w} f g) => fst (snd z)) :=
+  fun c =>
+    build_issurj.{max u (max v w), w} (fun (z : Pullback.{u, v, w} f g) => fst (snd z)) c
+      (Trunc_functor
+        (fun (h : hfiber.{v, u} B A f (g c)) =>
+          (((fst h, (c, snd h)), <i> c) :
+            hfiber.{max u (max v w), w} (Pullback.{u, v, w} f g) C (fun (z : Pullback.{u, v, w} f g) => fst (snd z)) c))
+        (fst (S (g c))))
+
+-- A lift of `f` along `p` from a splitting of the pullback of `p` along `f`.
+def pullback_lift.{u} {X A B : U u} (f : X -> B) (p : A -> B)
+    (s : Sigma (s : X -> Pullback.{u, u, u} p f) * Pi (x : X) -> fst (snd (s x)) = x) :
+    Sigma (l : X -> A) * Pi (x : X) -> p (l x) = f x :=
+  (fun (x : X) => fst (fst s x),
+   fun (x : X) => trans.{u} (snd (snd (fst s x))) (ap.{u, u} f (snd s x)))
+
+def in_pullback.{u} (O : TruncModality) {X A B : U u} (f : X -> B) (p : A -> B) (oX : In.{u} O X)
+    (oA : In.{u} O A) (oB : In.{u} O B) : In.{u} O (Pullback.{u, u, u} p f) :=
+  in_sigma.{u, u} O A (pullback_fiber.{u, u, u} p f) oA
+    (fun a => in_sigma.{u, u} O X (fun (x : X) => p a = f x) oX
+      (fun x => in_paths.{u} O B oB (p a) (f x)))
+
+def iff_isoprojective_surjections_split.{u} (O : TruncModality) (X : U u) (oX : In.{u} O X) :
+    (IsOProjective.{u, u} O X -> SurjectionsSplit.{u} O X) *
+    (SurjectionsSplit.{u} O X -> IsOProjective.{u, u} O X) :=
+  (fun isprojX Y oY p S => isprojX Y oY X oX (fun x => x) p S,
+   fun splits A oA B oB f p S =>
+     Trunc_functor (pullback_lift.{u} f p)
+       (splits (Pullback.{u, u, u} p f) (in_pullback.{u} O f p oX oA oB)
+         (fun z => fst (snd z)) (issurj_pullback_pr2.{u, u, u} p f S)))
+
+theorem isprop_isoprojective.{u, w} (O : TruncModality) (X : U u) :
+    isProp.{max u (succ w)} (IsOProjective.{u, w} O X) :=
+  fun h k => <i> fun A oA B oB f p S => (isPropTrunc (h A oA B oB f p S) (k A oA B oB f p S)) @ i
+
+theorem isprop_surjections_split.{u} (O : TruncModality) (X : U u) :
+    isProp.{succ u} (SurjectionsSplit.{u} O X) :=
+  fun h k => <i> fun Y oY p S => (isPropTrunc (h Y oY p S) (k Y oY p S)) @ i
+
+theorem equiv_isoprojective_surjections_split.{u} (O : TruncModality) (X : U u) (oX : In.{u} O X) :
+    Equiv.{succ u, succ u} (IsOProjective.{u, u} O X) (SurjectionsSplit.{u} O X) :=
+  propEquiv (isprop_isoprojective.{u, u} O X) (isprop_surjections_split.{u} O X)
+    (fst (iff_isoprojective_surjections_split.{u} O X oX))
+    (snd (iff_isoprojective_surjections_split.{u} O X oX))
+
+-- 2. Choice, and its agreement with projectivity
+
+-- `X` has `O`-choice: choices indexed by `X` among `O`-modal types can be made, merely. Topos theory
+-- calls such an `X` projective; the name keeps it apart from `IsOProjective`.
+def HasOChoice.{u, w} (O : TruncModality) (A : U u) : U (max u (succ w)) :=
+  Pi (B : A -> U w) -> (Pi (x : A) -> In.{w} O (B x)) -> (Pi (x : A) -> Trunc (B x)) ->
+    Trunc (Pi (x : A) -> B x)
+
+-- (oo,-1)-choice.
+def HasChoice.{u, w} (A : U u) : U (max u (succ w)) := HasOChoice.{u, w} purely A
+
+-- (n,-1)-choice.
+def HasTrChoice.{u, w} (n : trunc_index) (A : U u) : U (max u (succ w)) := HasOChoice.{u, w} (Tr n) A
+
+-- Choice over `A` and over each `B a` gives choice over the sum: choose in each fibre, then choose
+-- the family of those choices.
+theorem hasochoice_sigma.{u, v, w} {A : U u} {B : A -> U v} (O : TruncModality)
+    (chA : HasOChoice.{u, max v w} O A) (chB : Pi (a : A) -> HasOChoice.{v, w} O (B a)) :
+    HasOChoice.{max u v, w} O (Sigma (a : A) * B a) :=
+  fun C sC f =>
+    Trunc_functor
+      (fun (h : Pi (a : A) (b : B a) -> C (a, b)) => fun (z : Sigma (a : A) * B a) => h (fst z) (snd z))
+      (chA (fun a => Pi (b : B a) -> C (a, b))
+        (fun a => in_forall.{v, w} O (B a) (fun b => C (a, b)) (fun b => sC (a, b)))
+        (fun a => chB a (fun b => C (a, b)) (fun b => sC (a, b)) (fun b => f (a, b))))
+
+-- Choice gives projectivity: choose a point in each fibre of the surjection over `f x`.
+def isoprojective_ochoice.{u, w} (O : TruncModality) (X : U u) (chX : HasOChoice.{u, w} O X) :
+    IsOProjective.{u, w} O X :=
+  fun A oA B oB f p S =>
+    Trunc_functor
+      (fun (g : Pi (x : X) -> hfiber.{w, w} A B p (f x)) =>
+        ((fun (x : X) => fst (g x), fun (x : X) => snd (g x)) : Sigma (s : X -> A) * Pi (x : X) -> p (s x) = f x))
+      (chX (fun x => hfiber.{w, w} A B p (f x))
+        (fun x => in_sigma.{w, w} O A (fun (a : A) => p a = f x) oA (fun a => in_paths.{w} O B oB (p a) (f x)))
+        (fun x => fst (S (f x))))
+
+-- For `O`-modal `X`, projectivity gives choice: the first projection of `Sigma (x : X) * P x` is a
+-- surjection, and a splitting of it is a choice.
+def hasochoice_oprojective.{u} (O : TruncModality) (X : U u) (oX : In.{u} O X)
+    (isprojX : IsOProjective.{u, u} O X) : HasOChoice.{u, u} O X :=
+  fun P oP S =>
+    Trunc_functor
+      (fun (M : Sigma (s : X -> Sigma (x : X) * P x) * Pi (x : X) -> fst (s x) = x) =>
+        fun (x : X) => transport.{u, u} P (snd M x) (snd (fst M x)))
+      (fst (iff_isoprojective_surjections_split.{u} O X oX) isprojX (Sigma (x : X) * P x)
+        (in_sigma.{u, u} O X P oX oP) (fun z => fst z)
+        (fun a => build_issurj.{u, u} (fun (z : Sigma (x : X) * P x) => fst z) a
+          (Trunc_functor (fun (p : P a) =>
+            (((a, p), <i> a) : hfiber.{u, u} (Sigma (x : X) * P x) X (fun (z : Sigma (x : X) * P x) => fst z) a))
+            (S a))))
+
+def iff_isoprojective_hasochoice.{u} (O : TruncModality) (X : U u) (oX : In.{u} O X) :
+    (IsOProjective.{u, u} O X -> HasOChoice.{u, u} O X) * (HasOChoice.{u, u} O X -> IsOProjective.{u, u} O X) :=
+  (hasochoice_oprojective.{u} O X oX, isoprojective_ochoice.{u, u} O X)
+
+theorem isprop_hasochoice.{u, w} (O : TruncModality) (X : U u) :
+    isProp.{max u (succ w)} (HasOChoice.{u, w} O X) :=
+  fun h k => <i> fun B oB f => (isPropTrunc (h B oB f) (k B oB f)) @ i
+
+theorem equiv_isoprojective_hasochoice.{u} (O : TruncModality) (X : U u) (oX : In.{u} O X) :
+    Equiv.{succ u, succ u} (IsOProjective.{u, u} O X) (HasOChoice.{u, u} O X) :=
+  propEquiv (isprop_isoprojective.{u, u} O X) (isprop_hasochoice.{u, u} O X)
+    (fst (iff_isoprojective_hasochoice.{u} O X oX)) (snd (iff_isoprojective_hasochoice.{u} O X oX))
+
+-- `Unit` has choice, so it is projective.
+def isprojective_unit.{u, w} : IsProjective.{u, w} (cUnit u) :=
+  isoprojective_ochoice.{u, w} purely (cUnit u)
+    (fun P trP S => Trunc_functor (fun (p : P tt) => fun (x : cUnit u) => p) (S tt))
+
+-- 3. Projectivity and AC_(oo,-1)
+
+-- AC_(oo,-1) is the HoTT Book's Exercise 7.8: every set has choice. Quince's section takes it as
+-- the variable `AC`.
+def ChoiceForSets.{u} : U (succ u) := Pi (X : HSet.{u}) -> HasChoice.{u, u} (fst X)
+
+-- Every type merely has a projective cover (Exercise 7.9 at `n = oo`): a section of
+-- `tr0 : A -> SetTrunc A`, which exists by choice, is a surjection from a set onto `A`.
+theorem projective_cover_AC.{u} (AC : ChoiceForSets.{u}) (A : U u) :
+    Trunc (Sigma (X : HSet.{u}) * Sigma (p : fst X -> A) * IsSurjection.{u, u} p) :=
+  let X : HSet.{u} := (SetTrunc.{u} A, isSetSetTrunc.{u} A) in
+  Trunc_functor
+    (fun (F : Sigma (s : SetTrunc.{u} A -> A) * Pi (x : SetTrunc.{u} A) -> tr0.{u} (s x) = x) =>
+      (X, (fst F, fun (a : A) =>
+        build_issurj.{u, u} (fst F) a
+          (Trunc_functor (fun (q : fst F (tr0.{u} a) = a) =>
+            ((tr0.{u} a, q) : hfiber.{u, u} (SetTrunc.{u} A) A (fst F) a))
+            (path_SetTrunc_inv.{u} (snd F (tr0.{u} a)))))))
+    (isoprojective_ochoice.{u, u} purely (SetTrunc.{u} A) (AC X) A tt (SetTrunc.{u} A) tt (fun x => x)
+      (fun a => tr0.{u} a) (issurj_tr0.{u} A))
+
+-- The projective types are exactly the sets: a projective type is a retract of its projective
+-- cover, a set.
+theorem equiv_isprojective_ishset_AC.{u} (AC : ChoiceForSets.{u}) (X : U u) :
+    Equiv.{succ u, u} (IsProjective.{u, u} X) (isSet.{u} X) :=
+  propEquiv.{succ u, u} (isprop_isoprojective.{u, u} purely X) isPropIsSet.{u}
+    (fun isprojX =>
+      truncRecProp isPropIsSet.{u}
+        (fun (P : Sigma (P : HSet.{u}) * Sigma (p : fst P -> X) * IsSurjection.{u, u} p) =>
+          truncRecProp isPropIsSet.{u}
+            (fun (S : Sigma (s : X -> fst (fst P)) * Pi (x : X) -> fst (snd P) (s x) = x) =>
+              retractIsSet.{u, u} (fst (snd P), S) (snd (fst P)))
+            (isprojX (fst (fst P)) tt X tt (fun x => x) (fst (snd P)) (snd (snd P))))
+        (projective_cover_AC.{u} AC X))
+    (fun ishsetX => isoprojective_ochoice.{u, u} purely X (AC (X, ishsetX)))
+
+-- 4. Examples
+
+-- The identity of `Bool` lifts along itself: the lift that `isprojective_unit` gives for a point of
+-- `Bool`, composed with the point, is a map `Unit -> Bool` sending `tt` to `true`.
+theorem isoprojective_unit_lift :
+    Trunc (Sigma (s : Unit -> Bool) * Pi (x : Unit) -> s x = true) :=
+  isprojective_unit.{0, 0} Bool tt Bool tt (fun _ => true) (fun b => b)
+    (fun b => build_issurj.{0, 0} (fun (b : Bool) => b) b (inTrunc (b, <i> b)))
+
+-- Choice over `Unit` for the family `fun _ => Bool`, with the point `true` merely in each fibre,
+-- computes: the chosen family, taken at `tt`, is `true`.
+theorem hasochoice_unit_bool :
+    Trunc_functor (fun (g : Unit -> Bool) => g tt)
+      (fst (iff_isoprojective_hasochoice.{0} purely Unit tt) isprojective_unit.{0, 0}
+        (fun _ => Bool) (fun _ => tt) (fun _ => inTrunc true)) = inTrunc true :=
+  <i> inTrunc true

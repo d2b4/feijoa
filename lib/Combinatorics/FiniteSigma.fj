@@ -1,0 +1,153 @@
+-- Ported from Quince: theories/Combinatorics/FiniteSigma.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Finite.Finite, lines 392-493, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Sigma types of finite types over a finite type are finite. Fibres and images of maps between
+-- finite types are finite, and the domain of a map has the sum of the cardinalities of its fibres
+-- as cardinality. The cardinalities of the sigma types define finite sums `finadd` of natural
+-- numbers, those of the dependent function types define finite products `finmult`.
+
+module Combinatorics.FiniteSigma
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Naturals
+import Foundations.Sums
+import Foundations.Truncation
+import Foundations.Equivalences
+import Foundations.TruncModality
+import Hierarchy.Fin
+import Hierarchy.Projective
+import Combinatorics.FiniteType
+import Combinatorics.FiniteDecidable
+import Combinatorics.FiniteClosure
+
+-- 1. Sigma types and finite sums of natural numbers
+
+def equiv_sigma_fin_succ.{v} (n : Nat) (Y : Fin (succ n) -> U v) :
+    Equiv.{v, v} (Sum (Sigma (x : Fin n) * Y (inl x)) (Y (inr tt))) (Sigma (x : Fin (succ n)) * Y x) :=
+  compEquiv.{v, v, v}
+    (equiv_functor_sum_prime.{v, v, v, v} (idEquiv.{v} (Sigma (x : Fin n) * Y (inl x)))
+      (equiv_inverse.{v, v} (equiv_sigma_unit.{v} (fun (u : Unit) => Y (inr u)))))
+    (equiv_inverse.{v, v} (equiv_sigma_sum.{0, 0, v} Y))
+
+-- The sum of `n` numbers, last summand on the right.
+def fin_add (n : Nat) : (Fin n -> Nat) -> Nat :=
+  match n return (k. (Fin k -> Nat) -> Nat) with
+  | zero => fun c => 0
+  | succ k => fun c => add (fin_add k (fun x => c (inl x))) (c (inr tt))
+  end
+
+def enum_sigma_fin.{v} (n : Nat) :
+    Pi (Y : Fin n -> U v) (fY : Pi (x : Fin n) -> Finite.{v} (Y x)) ->
+      Trunc (Equiv.{v, 0} (Sigma (x : Fin n) * Y x) (Fin (fin_add n (fun x => @fcard.{v} (Y x) (fY x))))) :=
+  match n return (k. Pi (Y : Fin k -> U v) (fY : Pi (x : Fin k) -> Finite.{v} (Y x)) ->
+      Trunc (Equiv.{v, 0} (Sigma (x : Fin k) * Y x) (Fin (fin_add k (fun x => @fcard.{v} (Y x) (fY x)))))) with
+  | zero => fun Y fY => inTrunc (equiv_sigma_empty.{v} Y)
+  | succ k => fun Y fY =>
+      (finite_equiv_prime.{v, v} (Sum (Sigma (x : Fin k) * Y (inl x)) (Y (inr tt))) (equiv_sigma_fin_succ.{v} k Y)
+        (@finite_sum.{v, v} (Sigma (x : Fin k) * Y (inl x)) (Y (inr tt))
+          (Finite_mk (fin_add k (fun x => @fcard.{v} (Y (inl x)) (fY (inl x))))
+            (enum_sigma_fin.{v} k (fun x => Y (inl x)) (fun x => fY (inl x))))
+          (fY (inr tt)))).finite_enumeration
+  end
+
+def finite_sigma_fin.{v} (n : Nat) (Y : Fin n -> U v) (fY : Pi (x : Fin n) -> Finite.{v} (Y x)) :
+    Finite.{v} (Sigma (x : Fin n) * Y x) :=
+  Finite_mk (fin_add n (fun x => @fcard.{v} (Y x) (fY x))) (enum_sigma_fin.{v} n Y fY)
+
+-- An instance in Quince. As in `finite_forall`, the finiteness of the values is an explicit argument.
+def finite_sigma.{u, v} {X : U u} (Y : X -> U v) [fX : Finite.{u} X] (fY : Pi (x : X) -> Finite.{v} (Y x)) :
+    Finite.{max u v} (Sigma (x : X) * Y x) :=
+  truncRecProp (ishprop_finite.{max u v} (Sigma (x : X) * Y x))
+    (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+      finite_equiv_prime.{v, max u v} (Sigma (x : Fin (fcard X)) * Y (equivInv e x))
+        (equiv_sigma_pb.{0, u, v} (equiv_inverse.{u, 0} e) Y)
+        (finite_sigma_fin.{v} (fcard X) (fun x => Y (equivInv e x)) (fun x => fY (equivInv e x))))
+    (merely_equiv_fin X)
+
+def finite_sigma_nat.{u} {X : U u} [fX : Finite.{u} X] (f : X -> Nat) : Finite.{u} (Sigma (x : X) * Fin (f x)) :=
+  finite_sigma.{u, 0} (fun (x : X) => Fin (f x)) (fun (x : X) => @finite_fin (f x))
+
+-- The sum of a family of natural numbers over a finite type.
+def finadd.{u} {X : U u} [fX : Finite.{u} X] (f : X -> Nat) : Nat :=
+  @fcard.{u} (Sigma (x : X) * Fin (f x)) (finite_sigma_nat.{u} f)
+
+theorem fcard_sigma.{u, v} {X : U u} (Y : X -> U v) [fX : Finite.{u} X] (fY : Pi (x : X) -> Finite.{v} (Y x)) :
+    @fcard.{max u v} (Sigma (x : X) * Y x) (finite_sigma.{u, v} Y fY) =
+      finadd (fun (x : X) => @fcard.{v} (Y x) (fY x)) :=
+  truncRecProp
+    (isSetNat (@fcard.{max u v} (Sigma (x : X) * Y x) (finite_sigma.{u, v} Y fY))
+      (finadd (fun (x : X) => @fcard.{v} (Y x) (fY x))))
+    (fun (g : Pi (x : X) -> Equiv.{v, 0} (Y x) (Fin (@fcard.{v} (Y x) (fY x)))) =>
+      @fcard_equiv_prime.{max u v, u} (Sigma (x : X) * Y x) (Sigma (x : X) * Fin (@fcard.{v} (Y x) (fY x)))
+        (@equiv_functor_sigma_id.{u, v, 0} X Y (fun (x : X) => Fin (@fcard.{v} (Y x) (fY x))) g) (finite_sigma.{u, v} Y fY)
+        (finite_sigma_nat.{u} (fun (x : X) => @fcard.{v} (Y x) (fY x))))
+    (@finite_choice.{u, v} X fX (fun (x : X) => Equiv.{v, 0} (Y x) (Fin (@fcard.{v} (Y x) (fY x)))) (fun x => tt)
+      (fun x => @merely_equiv_fin.{v} (Y x) (fY x)))
+
+theorem finadd_const.{u} (X : U u) [fX : Finite.{u} X] (n : Nat) : finadd (fun (x : X) => n) = mul (fcard X) n :=
+  @fcard_equiv_prime.{u, u} (Sigma (x : X) * Fin n) (X * Fin n) (idEquiv.{u} (X * Fin n))
+    (finite_sigma_nat.{u} (fun (x : X) => n)) (@finite_prod.{u, 0} X (Fin n) fX (@finite_fin n))
+
+-- 2. Fibres and images
+
+def finite_hfiber.{u, v} {X : U u} {Y : U v} (f : X -> Y) (y : Y) [fX : Finite.{u} X] [fY : Finite.{v} Y] :
+    Finite.{max u v} (hfiber.{u, v} X Y f y) :=
+  finite_sigma.{u, v} (fun (x : X) => f x = y) (fun (x : X) => finite_paths)
+
+theorem fcard_domain.{u, v} {X : U u} {Y : U v} (f : X -> Y) [fX : Finite.{u} X] [fY : Finite.{v} Y] :
+    fcard X = finadd (fun (y : Y) => @fcard.{max u v} (hfiber.{u, v} X Y f y) (finite_hfiber.{u, v} f y)) :=
+  trans
+    (@fcard_equiv_prime.{u, max u v} X (Sigma (y : Y) * hfiber.{u, v} X Y f y)
+      (equiv_fibration_replacement.{u, v} f) fX
+      (finite_sigma.{v, max u v} (hfiber.{u, v} X Y f) (fun (y : Y) => finite_hfiber.{u, v} f y)))
+    (fcard_sigma.{v, max u v} (hfiber.{u, v} X Y f) (fun (y : Y) => finite_hfiber.{u, v} f y))
+
+-- Coq-HoTT's `himage`: the values that `f` merely takes.
+def himage.{u, v} {X : U u} {Y : U v} (f : X -> Y) : U (max u v) := Sigma (y : Y) * Trunc (hfiber.{u, v} X Y f y)
+
+def finite_image.{u, v} {X : U u} {Y : U v} [fX : Finite.{u} X] [fY : Finite.{v} Y] (f : X -> Y) :
+    Finite.{max u v} (himage.{u, v} f) :=
+  finite_sigma.{v, max u v} (fun (y : Y) => Trunc (hfiber.{u, v} X Y f y))
+    (fun (y : Y) => @finite_merely.{max u v} (hfiber.{u, v} X Y f y) (finite_hfiber.{u, v} f y))
+
+-- 3. Finite products of natural numbers
+
+def finite_forall_nat.{u} {X : U u} [fX : Finite.{u} X] (f : X -> Nat) : Finite.{u} (Pi (x : X) -> Fin (f x)) :=
+  finite_forall.{u, 0} (fun (x : X) => Fin (f x)) (fun (x : X) => @finite_fin (f x))
+
+def finmult.{u} {X : U u} [fX : Finite.{u} X] (f : X -> Nat) : Nat :=
+  @fcard.{u} (Pi (x : X) -> Fin (f x)) (finite_forall_nat.{u} f)
+
+theorem fcard_forall.{u, v} {X : U u} (Y : X -> U v) [fX : Finite.{u} X] (fY : Pi (x : X) -> Finite.{v} (Y x)) :
+    @fcard.{max u v} (Pi (x : X) -> Y x) (finite_forall.{u, v} Y fY) =
+      finmult (fun (x : X) => @fcard.{v} (Y x) (fY x)) :=
+  truncRecProp
+    (isSetNat (@fcard.{max u v} (Pi (x : X) -> Y x) (finite_forall.{u, v} Y fY))
+      (finmult (fun (x : X) => @fcard.{v} (Y x) (fY x))))
+    (fun (g : Pi (x : X) -> Equiv.{v, 0} (Y x) (Fin (@fcard.{v} (Y x) (fY x)))) =>
+      @fcard_equiv_prime.{max u v, u} (Pi (x : X) -> Y x) (Pi (x : X) -> Fin (@fcard.{v} (Y x) (fY x)))
+        (@equiv_functor_forall_id.{u, v, 0} X Y (fun (x : X) => Fin (@fcard.{v} (Y x) (fY x))) g) (finite_forall.{u, v} Y fY)
+        (finite_forall_nat.{u} (fun (x : X) => @fcard.{v} (Y x) (fY x))))
+    (@finite_choice.{u, v} X fX (fun (x : X) => Equiv.{v, 0} (Y x) (Fin (@fcard.{v} (Y x) (fY x)))) (fun x => tt)
+      (fun x => @merely_equiv_fin.{v} (Y x) (fY x)))
+
+theorem finmult_const.{u} (X : U u) [fX : Finite.{u} X] (n : Nat) :
+    finmult (fun (x : X) => n) = nat_pow n (fcard X) :=
+  @fcard_arrow.{u, 0} X (Fin n) fX (@finite_fin n)
+
+-- 4. Examples
+
+-- `Fin 2` is written out here because an implicit `X` would be filled in as its unfolding,
+-- `Sum (Fin 1) Unit`, for which there is no instance (#566).
+theorem fcard_sigma_example :
+    @fcard.{0} (Sigma (x : Fin 2) * Fin 3) (@finite_sigma_nat.{0} (Fin 2) finite_fin (fun (x : Fin 2) => 3)) = 6 :=
+  <i> 6
+
+theorem finadd_example : @finadd.{0} (Fin 3) finite_fin (fun (x : Fin 3) => @fin_to_nat 3 x) = 3 := <i> 3
+
+theorem finmult_example : @finmult.{0} (Fin 3) finite_fin (fun (x : Fin 3) => succ (@fin_to_nat 3 x)) = 6 := <i> 6
+
+theorem fcard_hfiber_example :
+    @fcard.{0} (hfiber.{0, 0} (Fin 3) Unit (fun (x : Fin 3) => tt) tt)
+      (@finite_hfiber.{0, 0} (Fin 3) Unit (fun (x : Fin 3) => tt) tt finite_fin finite_unit) = 3 := <i> 3

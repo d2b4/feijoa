@@ -2536,24 +2536,6 @@ example :
   @Feijoa.Frontend.Surface.checkSurfaceModsMatches_sound
 
 example :
-    ∀ {ctx : Feijoa.Frontend.Surface.ValCtx} {e : Feijoa.Frontend.Surface.SurfaceExpr}
-      {v1 : Feijoa.Frontend.CoreExpr}
-      {rec? : Option Feijoa.Frontend.Surface.RecBindInfo}
-      {d2 : List (Feijoa.Frontend.Name × Nat)}
-      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)}
-      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.SurfaceSlot)}
-      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)},
-      ctx.tctx = t1.map Prod.fst →
-      (∀ i, Feijoa.Frontend.Surface.surfaceDimOccurs i e = true →
-        Feijoa.Frontend.Surface.resolveCore d1 i = some (Feijoa.Frontend.Surface.resolveSurfaceDim d2 i)) →
-      (∀ y, Feijoa.Frontend.Surface.surfaceVarFree y e = true →
-        Feijoa.Frontend.Surface.NameOk d1 t1 ctx.letEnv t2 y) →
-      Feijoa.Frontend.Surface.RecOptAligned ctx.recCtx rec? t2 t1 →
-      Feijoa.Frontend.Surface.SurfaceMatches ctx e v1 →
-      Feijoa.Frontend.Surface.BindingPreserved rec? d2 d1 t2 t1 e v1 :=
-  @Feijoa.Frontend.Surface.surfaceMatches_preserves_binding
-
-example :
     ∀ {a b : Feijoa.Frontend.SLvl},
       Feijoa.Frontend.Surface.sLvlEqv a b = true ↔
         ∀ ρ : Feijoa.Frontend.Name → Nat,
@@ -2671,6 +2653,15 @@ example :
       Feijoa.Frontend.Surface.Numbered.SelfMeans G c e t :=
   @Feijoa.Frontend.Surface.Numbered.self_only_hypothesis
 
+-- ADR-19 (issues #383, #385): an instance argument that the author left out is filled with a hypothesis,
+-- a structure projection of an admitted fill, or a declared instance applied to admitted fills.
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
+      {fuel : Nat} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.instOk G c fuel t = true →
+      Feijoa.Frontend.Surface.Numbered.InstFill G c t :=
+  @Feijoa.Frontend.Surface.Numbered.instOk_sound
+
 -- Core is printed only if the names it is shown with read back as the core that was checked.
 example :
     ∀ {m : Feijoa.Frontend.CoreModule} {s : String},
@@ -2692,89 +2683,6 @@ example :
       Feijoa.Rules.HasType S Φ Γ (.app (.ann (.lam A b) (.pi A B.tshift)) v) B ∧
         Feijoa.Rules.TmEq S Φ Γ (.app (.ann (.lam A b) (.pi A B.tshift)) v) (b.tsubst1 v) B :=
   @Feijoa.Frontend.Surface.letBetaAnn_tmEq_zeta
-
--- Issue #98 (`PLAN.md` item 3): verified surface validator acceptance and binding preservation for `letBetaAnn`.
-example :
-    ∀ {fuel : Nat} {ctx : Feijoa.Frontend.Surface.ValCtx} {x : Feijoa.Frontend.Name}
-      {ty? : Option Feijoa.Frontend.Surface.SurfaceExpr} {e body : Feijoa.Frontend.Surface.SurfaceExpr}
-      {A' body' B' e' : Feijoa.Frontend.CoreExpr}
-      {rec? : Option Feijoa.Frontend.Surface.RecBindInfo}
-      {d2 : List (Feijoa.Frontend.Name × Nat)}
-      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)}
-      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.SurfaceSlot)}
-      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)},
-      Feijoa.Frontend.Surface.checkOpt (Feijoa.Frontend.Surface.checkSurfaceMatches fuel) ctx ty? A' = true →
-      Feijoa.Frontend.Surface.checkSurfaceMatches fuel ctx e e' = true →
-      Feijoa.Frontend.Surface.checkSurfaceMatches fuel (ctx.bindVar x) body body' = true →
-      ctx.tctx = t1.map Prod.fst →
-      (∀ i, Feijoa.Frontend.Surface.surfaceDimOccurs i (.letIn x ty? e body) = true →
-        Feijoa.Frontend.Surface.resolveCore d1 i = some (Feijoa.Frontend.Surface.resolveSurfaceDim d2 i)) →
-      (∀ y, Feijoa.Frontend.Surface.surfaceVarFree y (.letIn x ty? e body) = true →
-        Feijoa.Frontend.Surface.NameOk d1 t1 ctx.letEnv t2 y) →
-      Feijoa.Frontend.Surface.RecOptAligned ctx.recCtx rec? t2 t1 →
-      Feijoa.Frontend.Surface.checkSurfaceMatches (fuel + 1) ctx (.letIn x ty? e body)
-          (.app (.ann (.lam x A' body') B') e') = true ∧
-        Feijoa.Frontend.Surface.BindingPreserved rec? d2 d1 t2 t1 (.letIn x ty? e body)
-          (.app (.ann (.lam x A' body') B') e') :=
-  @Feijoa.Frontend.Surface.checkSurfaceMatches_letBetaAnn_preserves_binding
-
--- Issue #252: `surfaceDimOccurs` prunes α-bound dimension binders and `letEnvBindDim` blocks iff free.
-example :
-    ∀ (i x : Feijoa.Frontend.Name)
-      (u A a0 a1 b l sc : Feijoa.Frontend.Surface.SurfaceExpr)
-      (m? : Option (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.SurfaceExpr))
-      (r r' : Feijoa.Frontend.SDim) (rhs : Feijoa.Frontend.Surface.SurfaceExpr)
-      (rc? : Option Feijoa.Frontend.Surface.RecCtx)
-      (env : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.LetSlot)),
-      Feijoa.Frontend.Surface.surfaceDimOccurs i (.plam i u) = false ∧
-      (Feijoa.Frontend.Surface.surfaceDimOccurs i a0 = false →
-        Feijoa.Frontend.Surface.surfaceDimOccurs i a1 = false →
-        Feijoa.Frontend.Surface.surfaceDimOccurs i (.pathP i A a0 a1) = false) ∧
-      (Feijoa.Frontend.Surface.sDimHasVar i r = false →
-        Feijoa.Frontend.Surface.sDimHasVar i r' = false →
-        Feijoa.Frontend.Surface.surfaceDimOccurs i b = false →
-        Feijoa.Frontend.Surface.surfaceDimOccurs i (.coe i A r r' b) = false) ∧
-      (Feijoa.Frontend.Surface.surfaceDimOccurs i sc = false →
-        Feijoa.Frontend.Surface.surfaceMotiveDimOccurs i m? = false →
-        Feijoa.Frontend.Surface.surfaceDimOccurs i b = false →
-        Feijoa.Frontend.Surface.surfaceDimOccurs i (.matchExpr sc m? [(.pBase, b), (.pLoop i, l)]) = false) ∧
-      (Feijoa.Frontend.Surface.surfaceDimOccurs i rhs = false →
-        Feijoa.Frontend.Surface.letEnvBindDim i ((x, .zeta rhs rc?) :: env) =
-          (x, .zeta rhs rc?) :: Feijoa.Frontend.Surface.letEnvBindDim i env) ∧
-      (Feijoa.Frontend.Surface.surfaceDimOccurs i rhs = true →
-        Feijoa.Frontend.Surface.letEnvBindDim i ((x, .zeta rhs rc?) :: env) =
-          (x, .blocked) :: Feijoa.Frontend.Surface.letEnvBindDim i env) :=
-  @Feijoa.Frontend.Surface.surfaceDimOccurs_bound_self
-
--- Issue #252: verified surface validator acceptance and binding preservation for zeta-`let` binding `<i> u` under outer `<i>`.
-example :
-    ∀ {fuel : Nat} {ctx : Feijoa.Frontend.Surface.ValCtx} {x i : Feijoa.Frontend.Name}
-      {ty? : Option Feijoa.Frontend.Surface.SurfaceExpr} {u body : Feijoa.Frontend.Surface.SurfaceExpr}
-      {body' : Feijoa.Frontend.CoreExpr}
-      {rec? : Option Feijoa.Frontend.Surface.RecBindInfo}
-      {d2 : List (Feijoa.Frontend.Name × Nat)}
-      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)}
-      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.SurfaceSlot)}
-      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.Surface.CoreTag)},
-      Feijoa.Frontend.Surface.surfaceOptDimOccurs i ty? = false →
-      Feijoa.Frontend.Surface.surfaceVarFree x body = true →
-      Feijoa.Frontend.Surface.checkSurfaceMatches fuel
-        { ctx with
-          letEnv := (x, .zeta (Feijoa.Frontend.Surface.letRhsExpr ty? (.plam i u)) ctx.recCtx) ::
-            Feijoa.Frontend.Surface.letEnvBindDim i ctx.letEnv
-          recCtx := Feijoa.Frontend.Surface.clearRecOn x ctx.recCtx }
-        body body' = true →
-      ctx.tctx = t1.map Prod.fst →
-      (∀ j, Feijoa.Frontend.Surface.surfaceDimOccurs j (.letIn x ty? (.plam i u) (.plam i body)) = true →
-        Feijoa.Frontend.Surface.resolveCore d1 j = some (Feijoa.Frontend.Surface.resolveSurfaceDim d2 j)) →
-      (∀ y, Feijoa.Frontend.Surface.surfaceVarFree y (.letIn x ty? (.plam i u) (.plam i body)) = true →
-        Feijoa.Frontend.Surface.NameOk d1 t1 ctx.letEnv t2 y) →
-      Feijoa.Frontend.Surface.RecOptAligned ctx.recCtx rec? t2 t1 →
-      Feijoa.Frontend.Surface.checkSurfaceMatches (fuel + 2) ctx (.letIn x ty? (.plam i u) (.plam i body))
-          (.plam i body') = true ∧
-        Feijoa.Frontend.Surface.BindingPreserved rec? d2 d1 t2 t1 (.letIn x ty? (.plam i u) (.plam i body))
-          (.plam i body') :=
-  @Feijoa.Frontend.Surface.checkSurfaceMatches_letZeta_boundDim_preserves_binding
 
 example :
     ∀ {fuel : Nat} {surfaceMods : List Feijoa.Frontend.Surface.SurfaceModule}
@@ -2824,35 +2732,6 @@ example :
        ∀ cd ∈ report.coreReport.decls,
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.coreReport.ledger cd.declId) :=
   @Feijoa.Frontend.Surface.checkSurfaceCharModules_sound
-
--- ADR-19 stages 1 and 3 (issues #383, #385): an instance slot of an accepted module holds a
--- hypothesis, a declared structure projection of an admitted fill, or a declared instance applied
--- to admitted fills at its instance binders; `checkSurfaceArgs_sound` uses it for `.inst`.
-example :
-    ∀ {ctx : Feijoa.Frontend.Surface.ValCtx} {fuel : Nat} {a : Feijoa.Frontend.CoreExpr},
-      Feijoa.Frontend.Surface.checkSurfaceInstFill ctx fuel a = true →
-      Feijoa.Frontend.Surface.SurfaceInstFill ctx a :=
-  @Feijoa.Frontend.Surface.checkSurfaceInstFill_sound
-
--- ADR-19 stage 3 (issue #385): the head `SurfaceInstFill.inst` admits is a global of the current or an
--- imported module whose `SurfaceMetaEntry` is declared an instance, with that entry's binder modes.
-example :
-    ∀ {env : Feijoa.Frontend.Surface.SurfaceMetaEnv} {curMod : Feijoa.Frontend.ModName}
-      {impMods : List Feijoa.Frontend.ModName} {v1 : Feijoa.Frontend.CoreExpr}
-      {ms : List Feijoa.Frontend.Surface.BinderMode} {args : List Feijoa.Frontend.CoreExpr},
-      Feijoa.Frontend.Surface.peelInstApp env curMod impMods v1 = some (ms, args) →
-      Feijoa.Frontend.Surface.InstAppMatches env curMod impMods ms args v1 :=
-  @Feijoa.Frontend.Surface.peelInstApp_sound
-
--- ADR-19 stage 2 (issue #384): an accepted method application is `SurfaceMatches.methodApp`, the one
--- visible structure's projection with its receiver an instance slot; `checkSurfaceMatches_sound` uses it.
-example :
-    ∀ {go : Feijoa.Frontend.Surface.ValCtx → Feijoa.Frontend.Surface.SurfaceExpr → Feijoa.Frontend.CoreExpr → Bool},
-      (∀ ctx e v1, go ctx e v1 = true → Feijoa.Frontend.Surface.SurfaceMatches ctx e v1) →
-      ∀ {ctx : Feijoa.Frontend.Surface.ValCtx} {e : Feijoa.Frontend.Surface.SurfaceExpr} {v1 : Feijoa.Frontend.CoreExpr},
-        Feijoa.Frontend.Surface.checkSurfaceMethodApp go ctx e v1 = true →
-        Feijoa.Frontend.Surface.SurfaceMatches ctx e v1 :=
-  @Feijoa.Frontend.Surface.checkSurfaceMethodApp_sound
 
 example :
     ∀ {pref suffix : List Feijoa.Frontend.CoreModule} {stPref : Feijoa.Frontend.CheckState}
@@ -2950,7 +2829,6 @@ example :
 #print axioms Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound
 #print axioms Feijoa.Frontend.Surface.checkSurfaceModMatches_sound
 #print axioms Feijoa.Frontend.Surface.checkSurfaceModsMatches_sound
-#print axioms Feijoa.Frontend.Surface.surfaceMatches_preserves_binding
 #print axioms Feijoa.Frontend.Surface.sLvlEqv_iff
 #print axioms Feijoa.Frontend.Surface.Numbered.lvlOk_elabLvl
 #print axioms Feijoa.Frontend.Surface.Numbered.check_sound
@@ -2966,16 +2844,11 @@ example :
 #print axioms Feijoa.Frontend.Surface.Numbered.dim_only_binder
 #print axioms Feijoa.Frontend.Surface.Numbered.free_only_its_declaration
 #print axioms Feijoa.Frontend.Surface.Numbered.self_only_hypothesis
+#print axioms Feijoa.Frontend.Surface.Numbered.instOk_sound
 #print axioms Feijoa.Frontend.Surface.prettyCoreModuleChecked_named
 #print axioms Feijoa.Frontend.Surface.letBetaAnn_tmEq_zeta
-#print axioms Feijoa.Frontend.Surface.checkSurfaceMatches_letBetaAnn_preserves_binding
-#print axioms Feijoa.Frontend.Surface.surfaceDimOccurs_bound_self
-#print axioms Feijoa.Frontend.Surface.checkSurfaceMatches_letZeta_boundDim_preserves_binding
 #print axioms Feijoa.Frontend.Surface.checkSurfaceValidatedModules_sound
 #print axioms Feijoa.Frontend.Surface.checkSurfaceCharModules_sound
-#print axioms Feijoa.Frontend.Surface.checkSurfaceInstFill_sound
-#print axioms Feijoa.Frontend.Surface.peelInstApp_sound
-#print axioms Feijoa.Frontend.Surface.checkSurfaceMethodApp_sound
 #print axioms Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHints_sound
 #print axioms Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHintsStrict_sound
 
@@ -4470,17 +4343,7 @@ example :
       (Feijoa.Frontend.lookupLocal ctx nm).map Fin.val = Feijoa.Frontend.Surface.lookupNameIdx nm ctx :=
   @Feijoa.Frontend.Surface.lookupLocal_val_eq_lookupNameIdx
 
-example :
-    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {decl : Feijoa.Frontend.Name}
-      {sp : Feijoa.Frontend.Span} {st : Feijoa.Frontend.Surface.ElabState}
-      (t : Feijoa.Frontend.Surface.ETm) {dNames tNames : List Feijoa.Frontend.Name}
-      {s : Feijoa.Frontend.CoreExpr},
-      Feijoa.Frontend.Surface.etmToCoreExpr fuel mod decl sp st dNames tNames t = .ok s →
-      Feijoa.Frontend.Surface.coreExprToETm dNames tNames s = some (t.emitNorm fuel st) :=
-  @Feijoa.Frontend.Surface.coreExprToETm_etmToCoreExpr
-
 #print axioms Feijoa.Frontend.Surface.lookupLocal_val_eq_lookupNameIdx
-#print axioms Feijoa.Frontend.Surface.coreExprToETm_etmToCoreExpr
 
 /-! ## Issue #221: Per-Document LSP Transitive Import Resolution & Batch Parity -/
 

@@ -1,4 +1,5 @@
 import Feijoa.Frontend.Surface.ElabIR.Emit
+import Feijoa.Frontend.Resolve.Graph
 
 /-!
 # Surface Elaboration IR Freshness & Cofibration Round-Trip Proofs (`Feijoa.Frontend.Surface.ElabIR.Sound`)
@@ -596,5 +597,43 @@ theorem scofAlphaEq_complete (dNames : List Name) (φ φ' : SCof) (e : ECof)
     (h1 : scofToECof dNames φ = some e) (h2 : scofToECof dNames φ' = some e) :
     scofAlphaEq [] φ φ' = true :=
   scofAlphaEq_of_scofToECof dNames [] h1 h2
+
+private theorem nameEq_symm (a b : Name) : nameEq a b = nameEq b a := by
+  cases h1 : nameEq a b <;> cases h2 : nameEq b a
+  · rfl
+  · exfalso
+    have heq := nameEq_true_iff.mp h2
+    subst heq
+    rw [nameEq_true_iff.mpr rfl] at h1; cases h1
+  · exfalso
+    have heq := nameEq_true_iff.mp h1
+    subst heq
+    rw [nameEq_true_iff.mpr rfl] at h2; cases h2
+  · rfl
+
+/-- The resolver's lookup of a level parameter and the reading of names in printed core find the same binder (`#150`). -/
+theorem lookupLocal_val_eq_lookupNameIdx :
+    ∀ (ctx : List Name) (nm : Name), (lookupLocal ctx nm).map Fin.val = lookupNameIdx nm ctx
+  | [], _ => rfl
+  | y :: rest, nm => by
+      dsimp only [lookupLocal, lookupNameIdx]
+      cases hw : nameEq nm wildcardName with
+      | true => rfl
+      | false =>
+          rw [nameEq_symm nm y]
+          cases hy : nameEq y nm with
+          | true => rfl
+          | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte]
+              have ih := lookupLocal_val_eq_lookupNameIdx rest nm
+              cases hLoc : lookupLocal rest nm with
+              | none =>
+                  rw [hLoc] at ih
+                  simp only [Option.map] at ih ⊢
+                  rw [← ih]
+              | some idx =>
+                  rw [hLoc] at ih
+                  simp only [Option.map] at ih ⊢
+                  rw [← ih]; rfl
 
 end Feijoa.Frontend.Surface

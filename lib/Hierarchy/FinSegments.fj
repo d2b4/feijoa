@@ -16,7 +16,7 @@ import Hierarchy.Fin
 
 def nat_fin (n : Nat) : Fin n -> Nat :=
   match n return (x. Fin x -> Nat) with
-  | zero => fun e => emptyRec _ e
+  | zero => fun _ => 0
   | succ m => fun k => match k with | inl j => nat_fin m j | inr _ => m end
   end
 
@@ -24,7 +24,7 @@ def nat_fin_inl (n : Nat) (k : Fin n) : nat_fin (succ n) (inl k) = nat_fin n k :
 
 def nat_fin_compl (n : Nat) : Fin n -> Nat :=
   match n return (x. Fin x -> Nat) with
-  | zero => fun e => emptyRec _ e
+  | zero => fun _ => 0
   | succ m => fun k => match k with | inl j => succ (nat_fin_compl m j) | inr _ => 0 end
   end
 

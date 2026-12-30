@@ -21,9 +21,10 @@ def Fin (n : Nat) : U 0 :=
   | succ m => Sum (Fin m) Unit
   end
 
+-- `Fin 0` is sent to 0, and not through `emptyRec`, which the extractor refuses.
 def fin_to_nat {n : Nat} : Fin n -> Nat :=
   match n return (x. Fin x -> Nat) with
-  | zero => fun e => emptyRec _ e
+  | zero => fun _ => 0
   | succ m => fun k => match k with | inl j => @fin_to_nat m j | inr _ => m end
   end
 
