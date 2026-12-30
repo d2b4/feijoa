@@ -165,23 +165,6 @@ private theorem convNeutCoeHitStep_sound {S : Sig} (hSig : SigWf S)
         | true =>
             cases h
             obtain ⟨hA_ok, hb_ok⟩ := convAnd_true hok
-            obtain ⟨hA1, hb1, hT1⟩ := ht.inv_coeSusp hSig
-            obtain ⟨hA2, hb2, hT2⟩ := hu.inv_coeSusp hSig
-            have hAEq := ihTy hA1 hA2 hA_ok
-            have hA12r : TyEq S Φ Γ (A1.dsubst1 r1) (A2.dsubst1 r2) :=
-              (hA1.dsubst1_cong hr).trans (hAEq.dsubst1 r2)
-            have hb2' : HasType S Φ Γ b2 (.susp (A1.dsubst1 r1)) := .conv hb2 (TyEq.susp hA12r).sym
-            have hbEq := ihTm hb1 hb2' hb_ok
-            have hEq2 : TyEq S Φ Γ (.susp (A1.dsubst1 r1')) T2 :=
-              (TyEq.susp ((hA1.dsubst1_cong hr').trans (hAEq.dsubst1 r2'))).trans hT2
-            exact ⟨.coeSusp_cong hAEq hr hr' hbEq, hT1, hEq2⟩
-      · next A1 A2 =>
-        obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
-        cases ok with
-        | false => cases h
-        | true =>
-            cases h
-            obtain ⟨hA_ok, hb_ok⟩ := convAnd_true hok
             obtain ⟨hA1, hb1, hT1⟩ := ht.inv_coeTrunc hSig
             obtain ⟨hA2, hb2, hT2⟩ := hu.inv_coeTrunc hSig
             have hAEq := ihTy hA1 hA2 hA_ok
@@ -710,74 +693,6 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
           have hxEq := ihTm hx1 hx2 hx_ok
           have hEq2 := (TyEq.tsubst1_cong hΓ hC1 hx1 hxEq).trans ((hCEq.tsubst1 hΓ hx2).trans hT2)
           exact ⟨.s1Rec_cong hC1 hCEq (ihTm hb1 hb2' hb_ok) (ihTm hl1 hl2' hl_ok) hbd0 hbd1 hxEq, hT1, hEq2⟩
-    · cases h
-  · -- suspRec
-    next C1 n1 s1 m1 x1 =>
-    split at h
-    · next C2 n2 s2 m2 x2 =>
-      unfold_fast at h
-      obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
-      cases res with
-      | none => cases h
-      | some Ts =>
-          obtain ⟨Ts', hwh, h⟩ := CheckOutcome.bind_ok h
-          split at h
-          · next A0 =>
-            obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
-            cases ok with
-            | false => cases h
-            | true =>
-                cases h
-                obtain ⟨hC_ok, hrest⟩ := convAnd_true hok
-                obtain ⟨hn_ok, hrest⟩ := convAnd_true hrest
-                obtain ⟨hs_ok, hm_ok⟩ := convAnd_true hrest
-                obtain ⟨A1, hA1, hC1, hn1, hs1, hm1, hm01, hm11, hx1, hT1⟩ := ht.inv_suspRec hSig
-                obtain ⟨A2, hA2, hC2, hn2, hs2, hm2, _, _, hx2, hT2⟩ := hu.inv_suspRec hSig
-                obtain ⟨hxEq0, hTs10, hTs20⟩ := ihNeut hx1 hx2 hr
-                obtain ⟨hWhEq, hSuspA0⟩ := whnfTy_sound hSig fuel (hTs10.tyWfs hSig).1 hwh
-                have hA0 := hSuspA0.inv_susp
-                have hxEq := TmEq.conv hxEq0 hWhEq
-                have hSusp1 := hWhEq.sym.trans hTs10
-                have hSusp2 := hWhEq.sym.trans hTs20
-                have hA01 := hSusp1.susp_inj
-                have hA02 := hSusp2.susp_inj
-                have hΓ := hn1.ctxWf
-                have hC1' := hC1.ctxConv1 (.susp hA0) hSusp1
-                have hC2' := hC2.ctxConv1 (.susp hA0) hSusp2
-                have hCEq := ihTy hC1' hC2' hC_ok
-                have hn2' := HasType.conv hn2 (hCEq.tsubst1 hΓ (.north hA0)).sym
-                have hs2' := HasType.conv hs2 (hCEq.tsubst1 hΓ (.south hA0)).sym
-                have hm1' := hm1.ctxConv1 hA0.dshift hA01.dshift
-                have hsub : SubValid S Φ.dshift (.snoc Γ.dshift A0.dshift)
-                    (.snoc Γ.dshift (.susp A0.dshift)) TSub.suspMerid := by
-                  intro x
-                  refine Fin.cases ?_ (fun j => ?_) x
-                  · change HasType S Φ.dshift (.snoc Γ.dshift A0.dshift)
-                      (.merid (.var 0) (.var 0)) ((Ty.susp A0.dshift).tshift.tsubst TSub.suspMerid)
-                    have hrep : (Ty.susp A0.dshift).tshift.tsubst TSub.suspMerid = .susp A0.dshift.tshift := by
-                      simp only [Ty.tshift, Ty.tsubst_tren]
-                      exact Ty.tsubst_ofRen TRen.shift (.susp A0.dshift)
-                    rw [hrep]
-                    exact .merid (.var 0) (.var (.snoc hΓ.dshift hA0.dshift) 0)
-                  · change HasType S Φ.dshift (.snoc Γ.dshift A0.dshift)
-                      (.var j.succ) ((Γ.dshift.lookup j).tshift.tsubst TSub.suspMerid)
-                    have hrep : (Γ.dshift.lookup j).tshift.tsubst TSub.suspMerid = (Γ.dshift.lookup j).tshift := by
-                      simp only [Ty.tshift, Ty.tsubst_tren]
-                      exact Ty.tsubst_ofRen TRen.shift _
-                    rw [hrep]
-                    exact .var (.snoc hΓ.dshift hA0.dshift) j.succ
-                have hMeridEq : TyEq S Φ.dshift (.snoc Γ.dshift A0.dshift)
-                    (C1.dshift.tsubst TSub.suspMerid) (C2.dshift.tsubst TSub.suspMerid) :=
-                  hCEq.dshift.tsubst (.snoc hΓ.dshift hA0.dshift) hsub
-                have hm2' := HasType.conv (hm2.ctxConv1 hA0.dshift hA02.dshift) hMeridEq.sym
-                have hm01' := hm01.ctxConv1 hA0 hA01
-                have hm11' := hm11.ctxConv1 hA0 hA01
-                have hx1' := (hxEq.hasTypes hSig).1
-                have hx2' := (hxEq.hasTypes hSig).2
-                have hEq2 := (TyEq.tsubst1_cong hΓ hC1' hx1' hxEq).trans ((hCEq.tsubst1 hΓ hx2').trans hT2)
-                exact ⟨.suspRec_cong hA0 hC1' hCEq (ihTm hn1 hn2' hn_ok) (ihTm hs1 hs2' hs_ok)
-                  (ihTm hm1' hm2' hm_ok) hm01' hm11' hxEq, hT1, hEq2⟩
-          · cases h
     · cases h
   · -- truncRec
     next C1 f1 sq1 x1 =>

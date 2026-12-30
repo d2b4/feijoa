@@ -24,7 +24,6 @@ inductive TokKind where
   | kwGlue | kwGlueTm | kwUnglue
   | kwList | kwCList | kwNil | kwCons | kwListRec
   | kwS1 | kwCS1 | kwBase | kwLoop | kwS1Rec
-  | kwSusp | kwCSusp | kwNorth | kwSouth | kwMerid | kwSuspRec | kwCoeSusp
   | kwTrunc | kwCTrunc | kwInTrunc | kwSquash | kwTruncRec | kwCoeTrunc
   | kwId | kwCId | kwIdIn | kwIdRec | kwCoeId
   | kwQuot | kwCQuot | kwQuotIn | kwQuotEq | kwQuotTrunc | kwQuotRec | kwCoeQuot
@@ -88,7 +87,6 @@ def keywordOrIdent (cs : Name) : TokKind :=
       | ['u', 'm'] => .kwSum
       | ['i', 'g', 'm', 'a'] => .kwSigma
       | ['1'] => .kwS1
-      | ['u', 's', 'p'] => .kwSusp
       | _ => .ident cs
     | 'T' => match rest with
       | ['r', 'u', 'n', 'c'] => .kwTrunc
@@ -125,7 +123,6 @@ def keywordOrIdent (cs : Name) : TokKind :=
           | ['u', 'm'] => .kwCSum
           | ['i', 'g', 'm', 'a'] => .kwCSigma
           | ['1'] => .kwCS1
-          | ['u', 's', 'p'] => .kwCSusp
           | _ => .ident cs
         | 'T' => match rest2 with | ['r', 'u', 'n', 'c'] => .kwCTrunc | _ => .ident cs
         | 'U' => match rest2 with
@@ -136,7 +133,6 @@ def keywordOrIdent (cs : Name) : TokKind :=
           | ['m'] => .kwCom
           | ['e'] => .kwCoe
           | ['n', 's'] => .kwCons
-          | ['e', 'S', 'u', 's', 'p'] => .kwCoeSusp
           | ['e', 'T', 'r', 'u', 'n', 'c'] => .kwCoeTrunc
           | ['e', 'I', 'd'] => .kwCoeId
           | ['e', 'Q', 'u', 'o', 't'] => .kwCoeQuot
@@ -180,12 +176,10 @@ def keywordOrIdent (cs : Name) : TokKind :=
       | _ => .ident cs
     | 'm' => match rest with
       | ['o', 'd', 'u', 'l', 'e'] => .kwModule
-      | ['e', 'r', 'i', 'd'] => .kwMerid
       | _ => .ident cs
     | 'n' => match rest with
       | ['a', 't', 'R', 'e', 'c'] => .kwNatRec
       | ['i', 'l'] => .kwNil
-      | ['o', 'r', 't', 'h'] => .kwNorth
       | _ => .ident cs
     | 'o' => match rest with
       | ['p', 'a', 'q', 'u', 'e'] => .kwOpaque
@@ -205,8 +199,6 @@ def keywordOrIdent (cs : Name) : TokKind :=
       | ['u', 'm', 'R', 'e', 'c'] => .kwSumRec
       | ['p', 'l', 'i', 't'] => .kwSplit
       | ['1', 'R', 'e', 'c'] => .kwS1Rec
-      | ['o', 'u', 't', 'h'] => .kwSouth
-      | ['u', 's', 'p', 'R', 'e', 'c'] => .kwSuspRec
       | ['q', 'u', 'a', 's', 'h'] => .kwSquash
       | _ => .ident cs
     | 't' => match rest with

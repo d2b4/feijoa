@@ -1,6 +1,6 @@
 # How Feijoa Works, and What Could Go
 
-This is a short account of the code as it stands, written so that the owner can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-29 at commit `12fd15f` and are not kept up to date. The text about core was updated on 2026-12-30, when core got numbered variables. [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. An earlier version measured commit `e1bfae0` on 2026-12-25 ([#449](https://github.com/d2b4/feijoa/issues/449)), and two of the parts it listed are [already gone](#already-gone).
+This is a short account of the code as it stands, written so that the owner can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-29 at commit `12fd15f` and are not kept up to date. The text about core was updated on 2026-12-30, when core got numbered variables, and the text about suspensions on the day their built-in type was removed. [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. An earlier version measured commit `e1bfae0` on 2026-12-25 ([#449](https://github.com/d2b4/feijoa/issues/449)), and two of the parts it listed are [already gone](#already-gone).
 
 The [specification](specification.md) says what each component promises, and [quality goals](quality-goals.md) says how well each promise is kept. Authors write the *surface language*, and Feijoa translates it into the *core language* ([terminology](../terminology.md#surface-language-and-core-language)).
 
@@ -9,7 +9,7 @@ The [specification](specification.md) says what each component promises, and [qu
 - **Most of the code is proof.** `Feijoa/` and `Main.lean` hold about 177,500 lines of Lean. About 29,500 of them run in the `feijoa` binary. The rest states and proves things about those lines.
 - **There is almost no dead code.** Only about 2,100 lines are reached by neither the binary nor a theorem pinned in `Feijoa/Audit.lean`. Making the code much smaller means giving up a feature or a theorem.
 - **The largest part is the consistency proof.** `Feijoa/Model/` is 53,200 lines. The checker's soundness theorem says that accepted files follow the rules, and the model proves that the rules cannot prove `Empty`. Trusting an accepted theorem takes both. Like most of Feijoa it is proof, so it does its work when Feijoa is built, not when a command runs.
-- **Each type former is paid for in every layer.** The circle, suspensions and pushouts take at least 10,800 lines between them. No module of `lib/` uses any of the three yet, but the approved plan for the library reaches loop spaces next.
+- **Each type former is paid for in every layer.** When this was measured, the circle, suspensions and pushouts took at least 10,800 lines between them. Suspensions are [gone since](#suspensions-from-pushouts). No module of `lib/` used any of the three, but the approved plan for the library reaches loop spaces next.
 - **Core has numbered variables since 2026-12-30.** Before, the elaborator turned its numbers into names, and the resolver turned the names back into numbers. About 7,700 lines proved that nothing went wrong on the way. Most of them are still there and have no use any more. [Names in core](#names-in-core) has the reasons and what is left to do.
 - **There is one pipeline.** Core, the explicit language, is only the form that surface files elaborate into. Feijoa can print it but not read it. Until 2026-12-27 core was also a source language with its own parser.
 
@@ -92,7 +92,7 @@ The second and third together are the core claim: accepted files follow the rule
 
 The reduction behaviour of the theory is written three times: as rules (`Rules/Judgments.lean`), in the kernel's evaluator (`Kernel/Eval`), which the extractor uses too, and in the model's step relation (`Model/Step.lean`). The elaborator has an evaluator of its own as well (`eWhnf` in `Unify.lean`), which no proof relates to the rules. Substitution has its two versions on top of that. Each version is an independent object that proofs compare with another.
 
-So a type former needs a case in every version and in every induction over terms or rules. The eliminator of suspensions, `suspRec`, is named in 74 files. Deleting a type former shrinks every later change to the kernel, which is worth more than its line count.
+So a type former needs a case in every version and in every induction over terms or rules. The eliminator of suspensions, `suspRec`, was named in 74 files. Deleting a type former shrinks every later change to the kernel, which is worth more than its line count.
 
 | Type former | Lines in declarations named after it, at least | Use in `lib/` |
 | --- | ---: | --- |
@@ -101,7 +101,7 @@ So a type former needs a case in every version and in every induction over terms
 | Truncation | 4,500 | 41 modules |
 | `Glue` | 4,300 | `Prelude` and `Equiv`, which give univalence |
 | Swan's `Id` | 4,000 | 4 modules, in `Foundations/Identity` and `SyntheticHomotopy` |
-| Suspensions | 3,000 | None |
+| Suspensions, now removed | 3,000 | None |
 | Circle | 1,600 | None |
 | Lists | 1,100 | 9 modules, and extraction uses them as data |
 
@@ -129,7 +129,6 @@ So a type former needs a case in every version and in every induction over terms
 
 | Candidate | Freed | Of those, run | What is lost |
 | --- | ---: | ---: | --- |
-| Suspensions as a primitive, derived from pushouts instead | at least 3,000 | about 50 | One computation rule holds as a path instead of exactly ([below](#suspensions-from-pushouts)) |
 | Swan's `Id` | at least 4,000 | about 90 | An identity type whose `J` computes exactly. Four library modules would have to use paths |
 | Circle, suspensions and pushouts | at least 10,800 | about 170 | `Ω¹(S¹) ≃ ℤ`, `π₂(S²) ≠ 0`, the Hopf examples, and synthetic homotopy theory in `lib/` |
 | Extraction | 10,300 | 1,900 | Running checked programs, and `Bridge.lean` |
@@ -221,13 +220,13 @@ What Feijoa adds is the check of finished core against the author's text. [Polla
 
 ## Suspensions from pushouts
 
-A suspension of `A` is the pushout of `Unit` and `Unit` over `A`. Quince defines it that way (`theories/Hierarchy/Suspension.v`). `examples/surface/Suspension.fj` does too, and this can replace the primitive type:
+A suspension of `A` is the pushout of `Unit` and `Unit` over `A`. Quince defines it that way (`theories/Hierarchy/Suspension.v`), and so does `examples/surface/Suspension.fj`. Feijoa also had a built-in type `Susp A`, until [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) removed it for this definition:
 
 ```text
 def Sus.{u} (A : U u) : U u := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)
 ```
 
-A trial on 2026-12-29 defined the points, the meridian and the recursor this way ([log](../research-log/2026-12-29-design-review.md)). The recursor computes exactly on both points and on the meridian. Coercion by `coePushout` computes exactly on the points. It does not compute exactly on the meridian: for the primitive type `coeSusp` of `merid a j` equals `merid (coe a) j` by reflexivity. For the pushout Feijoa refuses that proof, and a path between the two sides has a one-line proof.
+A trial on 2026-12-29 defined the points, the meridian and the recursor this way ([log](../research-log/2026-12-29-design-review.md)). The recursor computes exactly on both points and on the meridian. Coercion by `coePushout` computes exactly on the points. It does not compute exactly on the meridian: for the built-in type `coeSusp` of `merid a j` was equal to `merid (coe a) j` by reflexivity. For the pushout Feijoa refuses that proof, and a path between the two sides has a one-line proof.
 
 **What other systems do.** We read these on 2026-12-29:
 
@@ -246,7 +245,7 @@ The literature also explains the lost equation. In Coquand, Huber and Mörtberg,
 
 **Rewriting the examples.** A second trial on 2026-12-29 rewrote `Suspension.fj` and `Hopf.fj` over the definition ([log](../research-log/2026-12-29-deleting-unused-proofs.md#suspensions-as-pushouts)). Feijoa accepts all of it, including the Hopf fibration and the proof that the sphere's surface is not constant. Of 59 declarations, one needed a longer proof: the one that used the lost equation. Running a program that coerces along a meridian again and again still gives the right answer, but more slowly: 0.41 s against 0.03 s for eight coercions.
 
-So the primitive buys one exact equation and faster coercion along a meridian, at a price of at least 3,000 lines and a case in every proof about the rules. The circle is different. The suspension of `Bool` is equivalent to it, but has two meridians instead of one loop, so the exact rule for `loop` would be lost, and the winding numbers in `examples/Circle.fj` compute by that rule. Keep the circle.
+So the built-in type gave one exact equation and faster coercion along a meridian, at a price of about 7,250 lines of Lean ([log](../research-log/2026-12-30-built-in-suspension-removed.md)) and a case in every proof about the rules. (The estimate before the removal was at least 3,000.) The circle is different. The suspension of `Bool` is equivalent to it, but has two meridians instead of one loop, so the exact rule for `loop` would be lost, and the winding numbers in `examples/Circle.fj` compute by that rule. Keep the circle.
 
 ## Recommendation
 
@@ -254,7 +253,7 @@ In this order:
 
 1. **Give core numbers for its bound variables, as other provers do.** It would shorten the trusted specification, rule out by construction a kind of bug that has let false theorems check, and accept more programs. Two trials succeeded. The project's agents decided on 2026-12-29 to go ahead on the merits of the evidence above, and the owner has not reviewed that decision. [ADR-31](../decisions/adr-31-numbered-core-variables.md) records it and lists the steps. The new rules are written and tested beside today's, and nothing else uses them yet.
 2. **Delete what costs little to lose.** Done on 2026-12-29 for the prototype, the sketch of the model and the declarations nothing reached. [Two larger parts stay](#kept-after-a-second-look).
-3. **Define suspensions as pushouts in the library, and drop the built-in type.** The first half is decided: files in `lib/` define a suspension as a pushout, as Quince does, so that they need no change whatever happens to the built-in type. The second half was decided on 2026-12-30, after the [proposal on higher inductive types](higher-inductive-types.md) had set out the options. [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) records it and says what the removal waits for. The examples already use pushouts.
+3. **Define suspensions as pushouts in the library, and drop the built-in type.** Done. It was decided on 2026-12-30, after the [proposal on higher inductive types](higher-inductive-types.md) set out the options. [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) says who decided.
 4. **Leave the rest.** The model, the kernel's soundness and the separate checks are large, but each carries a guarantee that nothing else gives.
 
 Apart from what this list calls decided or done, these are recommendations.

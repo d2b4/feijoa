@@ -149,10 +149,6 @@ theorem Tm.tsubstFastAt_s1Rec {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd t
     Tm.tsubstFastAt s dd td hd hn (.s1Rec C b l x) =
       .s1Rec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (b.tsubstFastAt s dd td hd hn) (l.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) (x.tsubstFastAt s dd td hd hn) := rfl
 
-theorem Tm.tsubstFastAt_suspRec {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {C nTerm sTerm m x} :
-    Tm.tsubstFastAt s dd td hd hn (.suspRec C nTerm sTerm m x) =
-      .suspRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (nTerm.tsubstFastAt s dd td hd hn) (sTerm.tsubstFastAt s dd td hd hn) (m.tsubstFastAt s (dd + 1) (td + 1) (eq_addk 1 hd) (eq_addk 1 hn)) (x.tsubstFastAt s dd td hd hn) := rfl
-
 theorem Tm.tsubstFastAt_coeHit {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) {A r r' b} :
     Tm.tsubstFastAt s dd td hd hn (.coeHit A r r' b) =
       .coeHit (A.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) r r' (b.tsubstFastAt s dd td hd hn) := rfl
@@ -250,10 +246,6 @@ theorem Ty.shiftDT_list {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta �
 theorem Ty.shiftDT_s1 {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
     Ty.shiftDT dcut ddelta hd tcut tdelta hn .s1 =
       .s1 := rfl
-
-theorem Ty.shiftDT_susp {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A} :
-    Ty.shiftDT dcut ddelta hd tcut tdelta hn (.susp A) =
-      .susp (A.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
 
 theorem Ty.shiftDT_trunc {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A} :
     Ty.shiftDT dcut ddelta hd tcut tdelta hn (.trunc A) =
@@ -459,29 +451,9 @@ theorem Tm.shiftDT_cS1 {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta �
     Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cS1 l) =
       .cS1 l := rfl
 
-theorem Tm.shiftDT_north {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
-    Tm.shiftDT dcut ddelta hd tcut tdelta hn .north =
-      .north := rfl
-
-theorem Tm.shiftDT_south {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
-    Tm.shiftDT dcut ddelta hd tcut tdelta hn .south =
-      .south := rfl
-
-theorem Tm.shiftDT_merid {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a r} :
-    Tm.shiftDT dcut ddelta hd tcut tdelta hn (.merid a r) =
-      .merid (a.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) := rfl
-
-theorem Tm.shiftDT_suspRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C nTerm sTerm m x} :
-    Tm.shiftDT dcut ddelta hd tcut tdelta hn (.suspRec C nTerm sTerm m x) =
-      .suspRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) (nTerm.shiftDT dcut ddelta hd tcut tdelta hn) (sTerm.shiftDT dcut ddelta hd tcut tdelta hn) (m.shiftDT (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega)) (x.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
-
 theorem Tm.shiftDT_coeHit {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A r r' b} :
     Tm.shiftDT dcut ddelta hd tcut tdelta hn (.coeHit A r r' b) =
       .coeHit (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (b.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
-
-theorem Tm.shiftDT_cSusp {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a} :
-    Tm.shiftDT dcut ddelta hd tcut tdelta hn (.cSusp a) =
-      .cSusp (a.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
 
 theorem Tm.shiftDT_inTrunc {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a} :
     Tm.shiftDT dcut ddelta hd tcut tdelta hn (.inTrunc a) =

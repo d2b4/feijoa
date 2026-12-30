@@ -1,4 +1,4 @@
-import Feijoa.Model.Kan.Susp
+import Feijoa.Model.Kan.Base
 
 /-!
 # Kan Fibrancy & Homogeneous Composition for Propositional Truncation (`Feijoa.Model.Kan.Trunc`)
@@ -16,6 +16,48 @@ namespace Feijoa.Model
 
 open Feijoa.Syntax
 open Feijoa.Rules
+
+/-! ## Composites of Dimension Substitutions -/
+
+theorem dsub_lift_dsubExt_wk1 {m k : Nat} (τ : DSub m k) (s : Dim m) :
+    DSub.comp (DSub.lift (dsubExt τ s)) DSub.wk1 = DSub.lift τ := by
+  funext i
+  refine Fin.cases rfl (fun j => ?_) i
+  simp only [DSub.comp, DSub.wk1, DSub.lift, dsubExt, DSub.single, Fin.cases_succ, Dim.subst]
+  cases τ j <;> rfl
+
+theorem dim_dshift_dsubExt {m k : Nat} (τ : DSub m k) (s : Dim m) (r : Dim k) :
+    r.dshift.subst (dsubExt τ s) = r.subst τ := by
+  rw [Dim.dshift, Dim.subst_comp]
+  congr 1
+  funext i
+  simp only [DSub.comp, dsubExt, DSub.shift, DSub.single, DSub.lift, Fin.cases_succ, Dim.subst]
+  cases τ i <;> rfl
+
+theorem dsub_dsubExt_comp_shift {m k : Nat} (τ : DSub m k) (s : Dim m) :
+    DSub.comp (dsubExt τ s) DSub.shift = τ := by
+  funext i
+  simp only [DSub.comp, dsubExt, DSub.shift, DSub.single, DSub.lift, Fin.cases_succ, Dim.subst]
+  cases τ i <;> rfl
+
+theorem dsub_dsubExt_comp_wk1 {m k : Nat} (τ : DSub m (k + 1)) (s : Dim m) :
+    DSub.comp (dsubExt τ s) DSub.wk1 = dsubExt (DSub.comp τ DSub.shift) s := by
+  funext i
+  refine Fin.cases rfl (fun j => ?_) i
+  simp only [DSub.comp, DSub.wk1, dsubExt, DSub.single, DSub.lift, DSub.shift, Fin.cases_succ, Dim.subst]
+
+theorem dsub_comp_single_lift_eq {p m k : Nat} (τ : DSub p m) (σ : DSub (m + 1) k) (r : Dim m) :
+    DSub.comp τ (DSub.comp (DSub.single r) σ) =
+      DSub.comp (DSub.single (r.subst τ)) (DSub.comp (DSub.lift τ) σ) := by
+  rw [DSub.comp_assoc, ← dsub_single_comp_lift, DSub.comp_assoc]
+
+theorem dsub_lift_single_comp_wk1 {m k : Nat} (s : Dim m) (τ : DSub (m + 1) k) :
+    DSub.comp (DSub.lift (DSub.single s)) (DSub.comp DSub.wk1 τ) = τ := by
+  rw [DSub.comp_assoc, dsub_lift_single_wk1, DSub.id_comp]
+
+theorem dsub_single_comp_shift_comp {m k : Nat} (s : Dim m) (τ : DSub m k) :
+    DSub.comp (DSub.single s) (DSub.comp DSub.shift τ) = τ := by
+  rw [DSub.comp_assoc, DSub.single_shift, DSub.id_comp]
 
 /-! ## 1. Truncation Constructors & Squash Endpoints -/
 

@@ -136,7 +136,6 @@ def synthNeutralTyWith {d n : Nat}
   | .sumRec C _ _ t => .ok (some (C.tsubst1Fast t))
   | .listRec C _ _ xs => .ok (some (C.tsubst1Fast xs))
   | .s1Rec C _ _ x => .ok (some (C.tsubst1Fast x))
-  | .suspRec C _ _ _ x => .ok (some (C.tsubst1Fast x))
   | .truncRec C _ _ x => .ok (some (C.tsubst1Fast x))
   | .idRec _ _ C _ e =>
       (synthNeutralTyWith wTy S Γ e).bind fun
@@ -149,7 +148,6 @@ def synthNeutralTyWith {d n : Nat}
   | .pushoutRec M _ _ _ x => .ok (some (M.tsubst1Fast x))
   | .coeHit A _ r' _ =>
       match A with
-      | .unOp .susp A' => .ok (some (.susp (A'.dsubst1Fast r')))
       | .unOp .trunc A' => .ok (some (.trunc (A'.dsubst1Fast r')))
       | .id A' a0 a1 => .ok (some (.id (A'.dsubst1Fast r') (a0.dsubst1Fast r') (a1.dsubst1Fast r')))
       | .quot A' R => .ok (some (.quot (A'.dsubst1Fast r') (R.dsubst1Fast r')))
@@ -196,7 +194,6 @@ def synthNeutralTyWith {d n : Nat}
   | .lam _ _ | .pair _ _ | .plam _ | .abort | .split _ _ _ _
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _ | .cGlue _ _ _ _ | .lift _
   | .nil | .cons _ _ | .cList _ | .base | .loop _
-  | .north | .south | .merid _ _ | .cSusp _
   | .inTrunc _ | .squash _ _ _ | .cTrunc _
   | .idIn _ _ | .cId _ _ _
   | .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _ | .cQuot _ _
@@ -310,7 +307,7 @@ def faceUnsticks {d n : Nat} (Φ Ψ : FaceCtx d) : Tm d n → Bool
   | .app f _ => faceUnsticks Φ Ψ f
   | .fst p | .snd p => faceUnsticks Φ Ψ p
   | .emptyRec _ t | .boolRec _ t _ _ | .natRec _ _ _ t | .sumRec _ _ _ t | .listRec _ _ _ t
-  | .s1Rec _ _ _ t | .suspRec _ _ _ _ t | .truncRec _ _ _ t | .idRec _ _ _ _ t
+  | .s1Rec _ _ _ t | .truncRec _ _ _ t | .idRec _ _ _ _ t
   | .quotRec _ _ _ _ t | .pushoutRec _ _ _ _ t => faceUnsticks Φ Ψ t
   | .unglue φ _ _ g => newlyHolds Φ Ψ φ || faceUnsticks Φ Ψ g
   | _ => false
@@ -518,7 +515,6 @@ mutual
               | .cGlue φ t e b => whnfTy fuel S Φ Γ (.glue φ (.el t) e (.el b))
               | .cList x => .ok (.list (.el x))
               | .cS1 _ => .ok .s1
-              | .cSusp x => .ok (.susp (.el x))
               | .cTrunc x => .ok (.trunc (.el x))
               | .cId x x0 x1 => .ok (.id (.el x) x0 x1)
               | .cQuot x y => .ok (.quot (.el x) (.el y))
@@ -531,7 +527,7 @@ mutual
             else
               .ok (.glue φ T e B)
         | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _
-        | .pathP _ _ _ | .u _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _
+        | .pathP _ _ _ | .u _ | .list _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _
         | .pushout _ _ _ _ _ => .ok A
 
   /-- Fuel-bounded face-aware weak-head normalizer for `F3` terms.
@@ -623,31 +619,6 @@ mutual
           | .loop r => whnfTm fuel unfoldConst S Φ Γ (l.dsubst1Fast r)
           | .fhcom .s1 r r' φ u a => whnfTm fuel unfoldConst S Φ Γ (s1RecFhcomReductFast C b l r r' φ u a)
           | _ => .ok (.s1Rec C b l x')
-    | _ + 1, _, _, d, _, Φ, _, .merid a r =>
-        if entailsDec d Φ (.ceq r .zero) then .ok .north
-        else if entailsDec d Φ (.ceq r .one) then .ok .south
-        else .ok (.merid a r)
-    | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .suspRec C nTerm sTerm m x =>
-        (whnfTm fuel true S Φ Γ x).bind fun x' =>
-          match x' with
-          | .north => whnfTm fuel unfoldConst S Φ Γ nTerm
-          | .south => whnfTm fuel unfoldConst S Φ Γ sTerm
-          | .merid a r => whnfTm fuel unfoldConst S Φ Γ ((m.dsubst1Fast r).tsubst1Fast a)
-          | .fhcom (.susp A0) r r' φ u a =>
-              whnfTm fuel unfoldConst S Φ Γ (suspRecFhcomReductFast A0 C nTerm sTerm m r r' φ u a)
-          | _ => .ok (.suspRec C nTerm sTerm m x')
-    | fuel + 1, unfoldConst, S, d, _, Φ, Γ, .coeSusp A r r' b =>
-        if entailsDec d Φ (.ceq r r') then
-          whnfTm fuel unfoldConst S Φ Γ b
-        else
-          (whnfTm fuel true S Φ Γ b).bind fun b' =>
-            match b' with
-            | .north => .ok .north
-            | .south => .ok .south
-            | .merid a s => whnfTm fuel unfoldConst S Φ Γ (.merid (Tm.coe A r r' a) s)
-            | .fhcom (.susp _) s s' ψ v c =>
-                whnfTm fuel unfoldConst S Φ Γ (coeSuspFhcomReductFast A r r' s s' ψ v c)
-            | _ => .ok (.coeSusp A r r' b')
     | fuel + 1, unfoldConst, S, d, _, Φ, Γ, .squash x y r =>
         if entailsDec d Φ (.ceq r .zero) then whnfTm fuel unfoldConst S Φ Γ x
         else if entailsDec d Φ (.ceq r .one) then whnfTm fuel unfoldConst S Φ Γ y
@@ -777,7 +748,6 @@ mutual
             | .bool => whnfTm fuel unfoldConst S Φ Γ (.fhcom .bool r r' φ u b)
             | .nat => whnfTm fuel unfoldConst S Φ Γ (.fhcom .nat r r' φ u b)
             | .s1 => whnfTm fuel unfoldConst S Φ Γ (.fhcom .s1 r r' φ u b)
-            | .susp A0 => whnfTm fuel unfoldConst S Φ Γ (comSuspReductFast A0 r r' φ u b)
             | .trunc A0 => whnfTm fuel unfoldConst S Φ Γ (comTruncReductFast A0 r r' φ u b)
             | .id A0 a0 a1 => whnfTm fuel unfoldConst S Φ Γ (comIdReductFast A0 a0 a1 r r' φ u b)
             | .quot A0 R0 => whnfTm fuel unfoldConst S Φ Γ (comQuotReductFast A0 R0 r r' φ u b)
@@ -970,7 +940,6 @@ mutual
           | .cGlue φ u e b => whnfTm fuel unfoldConst S Φ Γ (.cGlue φ (.lift u) e (.lift b))
           | .cList x => .ok (.cList (.lift x))
           | .cS1 l => .ok (.cS1 (.succ l))
-          | .cSusp x => .ok (.cSusp (.lift x))
           | .cTrunc x => .ok (.cTrunc (.lift x))
           | .cId x x0 x1 => .ok (.cId (.lift x) x0 x1)
           | .cQuot x y => .ok (.cQuot (.lift x) (.lift y))
@@ -1003,9 +972,6 @@ mutual
     | _ + 1, _, _, _, _, _, _, .cList a => .ok (.cList a)
     | _ + 1, _, _, _, _, _, _, .base => .ok .base
     | _ + 1, _, _, _, _, _, _, .cS1 l => .ok (.cS1 l)
-    | _ + 1, _, _, _, _, _, _, .north => .ok .north
-    | _ + 1, _, _, _, _, _, _, .south => .ok .south
-    | _ + 1, _, _, _, _, _, _, .cSusp a => .ok (.cSusp a)
     | _ + 1, _, _, _, _, _, _, .inTrunc a => .ok (.inTrunc a)
     | _ + 1, _, _, _, _, _, _, .cTrunc a => .ok (.cTrunc a)
     | _ + 1, _, _, _, _, _, _, .idIn φ p => .ok (.idIn φ p)

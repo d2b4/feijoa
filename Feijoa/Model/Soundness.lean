@@ -6,7 +6,7 @@ import Feijoa.Rules.Stability
 
 Corollaries of `interp_hasType`, `interp_tyEq`, `interp_tmEq`, and `sigWf_sound` for
 assumption-free well-formed `F1`–`F5c` signatures (complemented by `HitSoundness.lean`
-for `Susp`/`Trunc`/`Id` corollaries):
+for suspension, `Trunc` and `Id` corollaries):
 
 - `consistency`: `¬ HasType S [] .nil t .empty`
 - `bool_disjoint`: `¬ TmEq S [] .nil .true .false .bool`

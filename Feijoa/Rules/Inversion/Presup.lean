@@ -63,12 +63,6 @@ mutual
     | _, _, _, _, _, _, .loop _ hΓ => .s1 hΓ
     | _, _, _, _, _, _, .s1Rec hC _ _ _ _ hx => hC.tsubst1 hx.ctxWf hx
     | _, _, _, _, _, _, .cS1 l hΓ => .u l hΓ
-    | _, _, _, _, _, _, .north hA => .susp hA
-    | _, _, _, _, _, _, .south hA => .susp hA
-    | _, _, _, _, _, _, .merid _ ha => .susp (ha.tyWf hSig)
-    | _, _, _, _, _, _, .suspRec _ hC _ _ _ _ _ hx => hC.tsubst1 hx.ctxWf hx
-    | _, _, _, _, _, _, .coeSusp hA _ => .susp (hA.dsubst1 _)
-    | _, _, _, _, _, _, .cSusp ha => .u _ ha.ctxWf
     | _, _, _, _, _, _, .inTrunc ha => .trunc (ha.tyWf hSig)
     | _, _, _, _, _, _, .squash _ hx _ => hx.tyWf hSig
     | _, _, _, _, _, _, .truncRec _ hC _ _ hx => hC.tsubst1 hx.ctxWf hx
@@ -176,13 +170,6 @@ mutual
         let ⟨h1, h2⟩ := h.tyWfs hSig
         ⟨h1.inv_list, h2.inv_list⟩
     | _, _, _, _, _, _, .el_cS1 l hΓ => ⟨.el (.cS1 l hΓ), .s1 hΓ⟩
-    | _, _, _, _, _, _, .susp hA =>
-        let ⟨hA1, hA2⟩ := hA.tyWfs hSig
-        ⟨.susp hA1, .susp hA2⟩
-    | _, _, _, _, _, _, .el_cSusp ha => ⟨.el (.cSusp ha), .susp (.el ha)⟩
-    | _, _, _, _, _, _, .susp_inj h =>
-        let ⟨h1, h2⟩ := h.tyWfs hSig
-        ⟨h1.inv_susp, h2.inv_susp⟩
     | _, _, _, _, _, _, .trunc hA =>
         let ⟨hA1, hA2⟩ := hA.tyWfs hSig
         ⟨.trunc hA1, .trunc hA2⟩
@@ -650,69 +637,6 @@ mutual
         let ⟨hl1_ty, hl2_ty, _⟩ := hl.presup hSig
         let ⟨hx1, hx2, _⟩ := hx.presup hSig
         s1Rec_cong_presup hC1 hC2 hC hb1 hb2 hb hl1_ty hl2_ty hl hl0 hl1 hx1 hx2 hx
-    | _, _, _, _, _, _, _, .merid_zero ha =>
-        let hA := ha.tyWf hSig
-        ⟨.merid .zero ha, .north hA, .susp hA⟩
-    | _, _, _, _, _, _, _, .merid_one ha =>
-        let hA := ha.tyWf hSig
-        ⟨.merid .one ha, .south hA, .susp hA⟩
-    | _, _, _, _, _, _, _, .merid_cong ha _ =>
-        let ⟨ha1, ha2, hA⟩ := ha.presup hSig
-        ⟨.merid _ ha1, .merid _ ha2, .susp hA⟩
-    | _, _, _, _, _, _, _, .suspRec_north hA hC hn hs hm hm0 hm1 =>
-        let hΓ := hA.ctxWf
-        ⟨.suspRec hA hC hn hs hm hm0 hm1 (.north hA), hn, hC.tsubst1 hΓ (.north hA)⟩
-    | _, _, _, _, _, _, _, .suspRec_south hA hC hn hs hm hm0 hm1 =>
-        let hΓ := hA.ctxWf
-        ⟨.suspRec hA hC hn hs hm hm0 hm1 (.south hA), hs, hC.tsubst1 hΓ (.south hA)⟩
-    | _, _, _, _, _, _, _, .suspRec_merid (C := C) r hA hC hn hs hm hm0 hm1 ha =>
-        let hΓ := hA.ctxWf
-        let hmr : HasType S _ _ _ (C.tsubst1 (.merid _ r)) := by
-          have h1 := hm.dsubst (DSub.single r)
-          rw [faceCtx_dsubst1_dshift, Ctx.dsubst] at h1
-          simp only [Ctx.dshift, Ctx.dsubst_comp, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ctx.dsubst_id, Ty.dsubst_id] at h1
-          have h2 := h1.tsubst1 hΓ ha
-          change HasType S _ _ _ (((C.dshift.tsubst TSub.suspMerid).dsubst1 r).tsubst1 _) at h2
-          rw [Ty.suspMerid_dsubst1_tsubst1] at h2; exact h2
-        ⟨.suspRec hA hC hn hs hm hm0 hm1 (.merid r ha), hmr, hC.tsubst1 hΓ (.merid r ha)⟩
-    | _, _, _, _, _, _, _, .suspRec_fhcom hA hC hn hs hm hm0 hm1 ht ha hcap =>
-        let hΓ := hA.ctxWf
-        let hfh := HasType.fhcom rfl (.susp hA) ht ha hcap
-        ⟨.suspRec hA hC hn hs hm hm0 hm1 hfh,
-          suspRecFhcomReduct_hasType hA hC hn hs hm hm0 hm1 ht ha hcap,
-          hC.tsubst1 hΓ hfh⟩
-    | _, _, _, _, _, _, _, .suspRec_cong hA hC1 hC hn hs hm hm0 hm1 hx =>
-        let ⟨_, hC2⟩ := hC.tyWfs hSig
-        let ⟨hn1, hn2, _⟩ := hn.presup hSig
-        let ⟨hs1, hs2, _⟩ := hs.presup hSig
-        let ⟨hm1_ty, hm2_ty, _⟩ := hm.presup hSig
-        let ⟨hx1, hx2, _⟩ := hx.presup hSig
-        suspRec_cong_presup hA hC1 hC2 hC hn1 hn2 hn hs1 hs2 hs hm1_ty hm2_ty hm hm0 hm1 hx1 hx2 hx
-    | _, _, _, _, _, _, _, .coeSusp_refl hrr' hA hb =>
-        ⟨.coeSusp hA hb, .conv hb (.susp (hA.dsubst1_cong hrr')), .susp (hA.dsubst1 _)⟩
-    | _, _, _, _, _, _, _, .coeSusp_north hA =>
-        ⟨.coeSusp hA (.north (hA.dsubst1 _)), .north (hA.dsubst1 _), .susp (hA.dsubst1 _)⟩
-    | _, _, _, _, _, _, _, .coeSusp_south hA =>
-        ⟨.coeSusp hA (.south (hA.dsubst1 _)), .south (hA.dsubst1 _), .susp (hA.dsubst1 _)⟩
-    | _, _, _, _, _, _, _, .coeSusp_merid hA ha =>
-        let hΓ := ha.ctxWf
-        let hcoe : HasType S _ _ (Tm.coe _ _ _ _) _ :=
-          .com hA (.abort (.head _ _) (hA.faceCons _)) ha (.absurd (.head _ _) (.abort (.head _ _) ((hA.dsubst1 _).faceCons _)) (ha.faceCons _))
-        ⟨.coeSusp hA (.merid _ ha), .merid _ hcoe, .susp (hA.dsubst1 _)⟩
-    | _, _, _, _, _, _, _, .coeSusp_fhcom hA hv hc hcap =>
-        ⟨.coeSusp hA (.fhcom rfl (.susp (hA.dsubst1 _)) hv hc hcap),
-          coeSuspFhcomReduct_hasType hA hv hc hcap, .susp (hA.dsubst1 _)⟩
-    | _, _, _, _, _, _, _, .coeSusp_cong hA hr hr' hb =>
-        let ⟨hA1, hA2⟩ := hA.tyWfs hSig
-        let ⟨hb1, hb2, _⟩ := hb.presup hSig
-        coeSusp_cong_presup hA hA1 hA2 hr hr' hb1 hb2
-    | _, _, _, _, _, _, _, .com_susp hA hu hb hcap =>
-        ⟨.com (.susp hA) hu hb hcap, comSuspReduct_hasType hA hu hb hcap, .susp (hA.dsubst1 _)⟩
-    | _, _, _, _, _, _, _, .lift_cSusp ha =>
-        ⟨.lift (.cSusp ha), .cSusp (.lift ha), .u _ ha.ctxWf⟩
-    | _, _, _, _, _, _, _, .cSusp_cong ha =>
-        let ⟨ha1, ha2, hU⟩ := ha.presup hSig
-        ⟨.cSusp ha1, .cSusp ha2, hU⟩
     | _, _, _, _, _, _, _, .inTrunc_cong ha =>
         let ⟨ha1, ha2, hA⟩ := ha.presup hSig
         ⟨.inTrunc ha1, .inTrunc ha2, .trunc hA⟩
@@ -1258,21 +1182,6 @@ private def HasTypeHead (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) : 
       TmEq S Φ Γ (l.dsubst1 .one) b (C.tsubst1 .base) ∧
       HasType S Φ Γ x .s1 ∧ TyEq S Φ Γ (C.tsubst1 x) T
   | .cS1 l, T => TyEq S Φ Γ (.u l) T
-  | .north, T => ∃ A, TyWf S Φ Γ A ∧ TyEq S Φ Γ (.susp A) T
-  | .south, T => ∃ A, TyWf S Φ Γ A ∧ TyEq S Φ Γ (.susp A) T
-  | .merid a _, T => ∃ A, TyWf S Φ Γ A ∧ HasType S Φ Γ a A ∧ TyEq S Φ Γ (.susp A) T
-  | .suspRec C nTerm sTerm m x, T =>
-      ∃ A, TyWf S Φ Γ A ∧ TyWf S Φ (.snoc Γ (.susp A)) C ∧
-        HasType S Φ Γ nTerm (C.tsubst1 .north) ∧
-        HasType S Φ Γ sTerm (C.tsubst1 .south) ∧
-        HasType S Φ.dshift (.snoc Γ.dshift A.dshift) m (C.dshift.tsubst TSub.suspMerid) ∧
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .zero) nTerm.tshift (C.tsubst1 .north).tshift ∧
-        TmEq S Φ (.snoc Γ A) (m.dsubst1 .one) sTerm.tshift (C.tsubst1 .south).tshift ∧
-        HasType S Φ Γ x (.susp A) ∧ TyEq S Φ Γ (C.tsubst1 x) T
-  | .coeSusp A r r' b, T =>
-      TyWf S Φ.dshift Γ.dshift A ∧ HasType S Φ Γ b (.susp (A.dsubst1 r)) ∧
-      TyEq S Φ Γ (.susp (A.dsubst1 r')) T
-  | .cSusp a, T => ∃ l, HasType S Φ Γ a (.u l) ∧ TyEq S Φ Γ (.u l) T
   | .inTrunc a, T => ∃ A, TyWf S Φ Γ A ∧ HasType S Φ Γ a A ∧ TyEq S Φ Γ (.trunc A) T
   | .squash x y _, T =>
       ∃ A, TyWf S Φ Γ A ∧ HasType S Φ Γ x (.trunc A) ∧ HasType S Φ Γ y (.trunc A) ∧
@@ -1432,13 +1341,6 @@ private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fa
   | .loop _, h, hT => .trans h hT
   | .s1Rec _ _ _ _, h, hT => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, .trans h.2.2.2.2.2.2 hT⟩
   | .cS1 _, h, hT => .trans h hT
-  | .north, h, hT => let ⟨A, hA, heq⟩ := h; ⟨A, hA, .trans heq hT⟩
-  | .south, h, hT => let ⟨A, hA, heq⟩ := h; ⟨A, hA, .trans heq hT⟩
-  | .merid _ _, h, hT => let ⟨A, hA, ha, heq⟩ := h; ⟨A, hA, ha, .trans heq hT⟩
-  | .suspRec _ _ _ _ _, h, hT =>
-      let ⟨A, hA, hC, hn, hs, hm, hm0, hm1, hx, heq⟩ := h
-      ⟨A, hA, hC, hn, hs, hm, hm0, hm1, hx, .trans heq hT⟩
-  | .cSusp _, h, hT => let ⟨l, ha, heq⟩ := h; ⟨l, ha, .trans heq hT⟩
   | .inTrunc _, h, hT => let ⟨A, hA, ha, heq⟩ := h; ⟨A, hA, ha, .trans heq hT⟩
   | .squash _ _ _, h, hT => let ⟨A, hA, hx, hy, heq⟩ := h; ⟨A, hA, hx, hy, .trans heq hT⟩
   | .truncRec _ _ _ _, h, hT =>
@@ -1476,7 +1378,6 @@ private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fa
       let ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, heq⟩ := h
       ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, .trans heq hT⟩
   | .coeHit A _ _ _, h, hT => match A, h with
-      | .unOp .susp _, h => ⟨h.1, h.2.1, .trans h.2.2 hT⟩
       | .unOp .trunc _, h => ⟨h.1, h.2.1, .trans h.2.2 hT⟩
       | .unOp .list _, h => False.elim h
       | .id _ _ _, h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, .trans h.2.2.2.2 hT⟩
@@ -1547,13 +1448,6 @@ private theorem HasType.toHead {S : Sig} (hSig : SigWf S) :
   | _, _, _, _, _, _, .s1Rec hC hb hl hl0 hl1 hx =>
       ⟨hC, hb, hl, hl0, hl1, hx, .refl (hC.tsubst1 hx.ctxWf hx)⟩
   | _, _, _, _, _, _, .cS1 l hΓ => .refl (.u l hΓ)
-  | _, _, _, _, _, _, .north hA => ⟨_, hA, .refl (.susp hA)⟩
-  | _, _, _, _, _, _, .south hA => ⟨_, hA, .refl (.susp hA)⟩
-  | _, _, _, _, _, _, .merid _ ha => ⟨_, ha.tyWf hSig, ha, .refl (.susp (ha.tyWf hSig))⟩
-  | _, _, _, _, _, _, .suspRec hA hC hn hs hm hm0 hm1 hx =>
-      ⟨_, hA, hC, hn, hs, hm, hm0, hm1, hx, .refl (hC.tsubst1 hx.ctxWf hx)⟩
-  | _, _, _, _, _, _, .coeSusp hA hb => ⟨hA, hb, .refl (.susp (hA.dsubst1 _))⟩
-  | _, _, _, _, _, _, .cSusp ha => ⟨_, ha, .refl (.u _ ha.ctxWf)⟩
   | _, _, _, _, _, _, .inTrunc ha => ⟨_, ha.tyWf hSig, ha, .refl (.trunc (ha.tyWf hSig))⟩
   | _, _, _, _, _, _, .squash _ hx hy =>
       ⟨_, (hx.tyWf hSig).inv_trunc, hx, hy, .refl (hx.tyWf hSig)⟩
@@ -1834,45 +1728,6 @@ theorem HasType.inv_s1Rec {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d
 
 theorem HasType.inv_cS1 {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {l : Lvl} {T : Ty d n} (h : HasType S Φ Γ (.cS1 l) T) : TyEq S Φ Γ (.u l) T :=
-  h.toHead hSig
-
-theorem HasType.inv_north {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {T : Ty d n} (h : HasType S Φ Γ .north T) :
-    ∃ A, TyWf S Φ Γ A ∧ TyEq S Φ Γ (.susp A) T :=
-  h.toHead hSig
-
-theorem HasType.inv_south {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {T : Ty d n} (h : HasType S Φ Γ .south T) :
-    ∃ A, TyWf S Φ Γ A ∧ TyEq S Φ Γ (.susp A) T :=
-  h.toHead hSig
-
-theorem HasType.inv_merid {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {a : Tm d n} {r : Dim d} {T : Ty d n} (h : HasType S Φ Γ (.merid a r) T) :
-    ∃ A, TyWf S Φ Γ A ∧ HasType S Φ Γ a A ∧ TyEq S Φ Γ (.susp A) T :=
-  h.toHead hSig
-
-theorem HasType.inv_suspRec {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {C : Ty d (n + 1)} {nTerm sTerm : Tm d n} {m : Tm (d + 1) (n + 1)} {x : Tm d n} {T : Ty d n}
-    (h : HasType S Φ Γ (.suspRec C nTerm sTerm m x) T) :
-    ∃ A, TyWf S Φ Γ A ∧ TyWf S Φ (.snoc Γ (.susp A)) C ∧
-      HasType S Φ Γ nTerm (C.tsubst1 .north) ∧
-      HasType S Φ Γ sTerm (C.tsubst1 .south) ∧
-      HasType S Φ.dshift (.snoc Γ.dshift A.dshift) m (C.dshift.tsubst TSub.suspMerid) ∧
-      TmEq S Φ (.snoc Γ A) (m.dsubst1 .zero) nTerm.tshift (C.tsubst1 .north).tshift ∧
-      TmEq S Φ (.snoc Γ A) (m.dsubst1 .one) sTerm.tshift (C.tsubst1 .south).tshift ∧
-      HasType S Φ Γ x (.susp A) ∧ TyEq S Φ Γ (C.tsubst1 x) T :=
-  h.toHead hSig
-
-theorem HasType.inv_coeSusp {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {A : Ty (d + 1) n} {r r' : Dim d} {b : Tm d n} {T : Ty d n}
-    (h : HasType S Φ Γ (.coeSusp A r r' b) T) :
-    TyWf S Φ.dshift Γ.dshift A ∧ HasType S Φ Γ b (.susp (A.dsubst1 r)) ∧
-    TyEq S Φ Γ (.susp (A.dsubst1 r')) T :=
-  h.toHead hSig
-
-theorem HasType.inv_cSusp {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {a : Tm d n} {T : Ty d n} (h : HasType S Φ Γ (.cSusp a) T) :
-    ∃ l, HasType S Φ Γ a (.u l) ∧ TyEq S Φ Γ (.u l) T :=
   h.toHead hSig
 
 theorem HasType.inv_inTrunc {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}

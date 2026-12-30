@@ -1115,7 +1115,7 @@ Completed Milestones `M6.1` (`6500dff`), `M6.2` (`d7d4bf3`), `M6.3` (`2903f96`),
 
 ### 2026-11-23 — Milestone `M6.0` (PoC 8): Parameterized Higher HITs (`Susp A`, `Trunc A`) & Constructive `π₂(S²) ≠ 0`
 
-Completed the PoC 8 metatheory spike ([`docs/experiments/poc8-higher-hits.md`](experiments/poc8-higher-hits.md)) and locked the `F5` core specification in [`docs/design/rule-sheet.md`](design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a) before touching `Feijoa/Syntax/`:
+Completed the PoC 8 metatheory spike ([`docs/experiments/poc8-higher-hits.md`](experiments/poc8-higher-hits.md)) and locked the `F5` core specification in [`docs/design/rule-sheet.md`](design/rule-sheet.md#5-fragment-f5-propositional-truncation-trunc-a) before touching `Feijoa/Syntax/`:
 
 - **Solved the parameterized-HIT regularity collision cleanly:** Because `S1Rel` does not satisfy constant-line regularity, `Susp A` cannot have both constant-`A` `com_fhcom` and general `com_susp` decomposition; nor can declarative rules carry `φ ≠ ⊥` side conditions (which fail `Stability.lean` under `i, j ↦ 0, 1`). Introducing dedicated coercion constructors `coeSusp` / `coeTrunc` with unconditional `com_susp` / `com_trunc` (keeping `fhcom` canonical for `Susp` and `Trunc`) eliminates the collision with zero side conditions, 100% `DSub`-stability, and deterministic `Step_det`.
 - **Eliminated `tsubst4` on `truncRec`:** Encoding `truncRec`'s squash branch via `sq : truncSqTy A C := Π (x y : Trunc A) (u : C[x]) (v : C[y]) → PathP (i. C[squash x y i]) u v` requires zero `n + 4` binders, zero `tsubst4`, and enforces both endpoints automatically via `PathP`.
