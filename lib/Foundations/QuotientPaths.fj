@@ -22,11 +22,15 @@ section EquivalenceRelation
     (Rt : Transitive.{u, v} R) (Rs : Symmetric.{u, v} R)
   include hR Rt Rs
 
+  -- `R a b` as a proposition. It has a name because of #618: written out as a pair, it makes the pass that
+  -- looks for open goals elaborate `in_class` differently.
+  def related_hprop (a b : A) : HProp.{v} := (R a b, hR a b)
+
   -- Whether `b` is in the class `q`, as a proposition: `R a b` when `q` is the class of `a`.
   def in_class (q : Quotient.{u, v} R) (b : A) : HProp.{v} :=
-    Quotient_rec.{u, v, succ v} R HProp.{v} isSetHProp.{v} (fun (a : A) => (R a b, hR a b))
+    Quotient_rec.{u, v, succ v} R HProp.{v} isSetHProp.{v} (fun (a : A) => related_hprop R hR Rt Rs a b)
       (fun (a c : A) (r : R a c) =>
-        @hpropPath.{v} (R a b, hR a b) (R c b, hR c b) (fun h => Rt c a b (Rs a c r) h) (fun h => Rt a c b r h))
+        @hpropPath.{v} (related_hprop R hR Rt Rs a b) (related_hprop R hR Rt Rs c b) (Rt c a b (Rs a c r)) (Rt a c b r))
       q
 
   theorem related_quotient_paths (Rr : Reflexive.{u, v} R) (x y : A)
