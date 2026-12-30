@@ -58,7 +58,7 @@ Nobody relies on it yet, but people will trust its name. Check that it says what
 
 **Ask for changes** if one of these fails and the author can fix it. If you are unsure about a fact, ask for what would settle it, such as an example, or the old theorem kept beside the new one.
 
-**Leave it to the owner** only where the questions below say so: for a further axiom, for a change to the rules or the built-in types, for an answer to an open question of the specification, and for relaxing one of its invariants. Do not approve before the owner has answered. Nothing else goes to the owner. A theorem of the library or the examples is yours to decide, and so is a disagreement with the author: give your reasons and decide.
+**Leave it to the owner** only where the questions below say so: for a further axiom, for relaxing one of the specification's invariants, and for an answer to an open question that the specification marks as the owner's. Do not approve before the owner has answered. Nothing else goes to the owner. A theorem of the library or the examples is yours to decide, and so is a disagreement with the author: give your reasons and decide.
 
 **Look at the promises themselves too,** in every pull request. One that makes a sentence of the [specification](design/specification.md) or the [quality goals](design/quality-goals.md) promise less, even to correct it, is an entry for the separate agent too, whatever is decided about the theorems. Say which sentence it is. The agent puts it to [the test for a weakening](#theorems-about-feijoa-itself) in question 3. One that departs from a recorded decision of the owner needs changes, because such a decision stands until the owner changes it. If one of its reasons no longer holds, say which, so that the owner can look again.
 
@@ -80,16 +80,31 @@ The promises are in the [specification](design/specification.md) (the component 
 
 **Always the owner's,** even if a theorem gets stronger:
 
-- a change to the rules or the built-in types. Every promise is stated in terms of them, and no check can catch a wrong rule: every proof still passes. The exception is a change to the rules that leaves the types and terms as they are, with a proof that the old and the new rules derive the same judgments. A comment or a paper that says so is not enough.
 - a theorem that comes to rest on a further axiom of Lean. An axiom is trusted and not proved, so no check can show that it is safe, and every result that uses it rests on it ([ADR-05](decisions.md#adr-05-lean-axiom-policy)).
-- a change that settles one of the specification's [open questions](design/specification.md#open-questions), unless the owner has already answered it. The specification states no requirement there, so there is nothing to test the change against.
+- a change that settles one of the specification's [open questions](design/specification.md#open-questions) that is marked there as the owner's, unless the owner has already answered it. Such a question asks what Feijoa is for, and only the owner can supply that.
 - a change that relaxes one of the specification's [invariants](design/specification.md#invariants). The specification says that every change has to respect them, and keeps that question for the owner.
 
-None of the four is here because it is a matter of preference. The test below holds a new statement against the old one and against the documents. The rules and the axioms are what all of those are written in and rest on, so there is nothing further to hold a change to them against. In the third nobody has written down what is wanted, and the fourth is what every other change is tested against.
+None of the three is here because it is a matter of preference. An axiom adds to what everybody has to trust, an open question of that kind has no answer in the documents, and the invariants are what every other change is tested against.
+
+#### Design decisions that a proposal settles
+
+The questions below hold a change against the old statement and the documents. That does not work for two kinds of change:
+
+- **a change to the rules or the built-in types,** because every promise is stated in terms of them. A change to the rules that leaves the types and terms as they are, with a proof that the old and the new rules derive the same judgments, is not of this kind. Put it to the questions below. A comment or a paper that says so is not enough.
+- **a change that settles one of the specification's open questions** that is not marked as the owner's, because the specification states no requirement there.
+
+A design proposal settles these, and not the owner ([why](design/statement-changes.md#design-decisions-that-a-proposal-settles)). **Accept the change only if all four hold.** Check each one yourself, and ask for changes if one fails.
+
+1. **A proposal recommends it.** The proposal is on `main` or in this pull request, and has what the [guidelines for design documents](design-document-guidelines.md#what-the-document-must-say) ask for. It says what the literature and comparable systems have established, weighs each way that they use, and compares them on the thing that would change. Test the claim that the recommendation rests on most.
+2. **Nothing false becomes provable.** This is for a change to the rules or the built-in types.
+   - *It only takes out* a type, a term or a rule: read the diff of `Term.lean`, `Judgments.lean` and `Cof.lean`, and check that everything that remains is as it was. Then whatever can be derived afterwards could be derived before.
+   - *It adds or changes a rule:* `Feijoa.Model.sigWf_sound` and `Feijoa.Model.consistency` in `Feijoa/Audit.lean` keep their statements and are proved for the new rules, with no further axiom. They show that the rules are consistent, not that they are the intended ones. So compare each new rule with the published one that the proposal names, and check the reason for each difference.
+3. **What goes is named, and still served.** The proposal or the pull request lists what authors can no longer write, and the theorems and the sentences of the documents that go with it. For each it says what takes its place, or why nobody needs it any more. `lib/` and the examples still check. The decision settles the losses on this list that are about the thing removed. The questions below decide any other loss.
+4. **It contradicts neither an invariant nor a recorded decision of the owner.** A decision whose reasons no longer hold is for the owner to look at again, as section 4 says.
 
 **A proof counts,** here and below, only if Lean accepts it and `#print axioms` shows nothing beyond the axioms that `scripts/gates/axioms.py` allows for the theorems concerned. So it uses neither `sorry` nor `native_decide`.
 
-For any other change, take these questions in order, and stop at the first that gives the decision.
+For every other change, take these questions in order, and stop at the first that gives the decision.
 
 **1. Is anything lost?** Nothing is lost if the old statement, with the definitions it had, follows from the new one, and there is no hidden loss. **Then you decide.** If the program changed too, read the old statement as a claim about the new program. For a changed definition, the test must hold for each theorem in `Audit.lean` that rests on it.
 
@@ -142,7 +157,7 @@ Give the review a section "Changed statements" with:
 - the version of these guidelines that you followed. Run `git fetch origin main`, and compare `git show origin/main:docs/statement-review-guidelines.md` with the text you were given. If they differ, say so and follow the one on `main`. Then give the output of `git rev-parse origin/main:docs/statement-review-guidelines.md`.
 - how you made your list, and whether you ran the comparison yourself
 - each entry with your judgment and the argument for it. Entries that changed for one reason, such as all results that rest on one definition, can share a judgment if they use the definition in the same way, for example all as a hypothesis. If nothing changed, write "none" and how you know.
-- for theorems about Feijoa itself, a link to the separate agent's answer. That answer has one line that starts with `Decided without asking the owner:` and lists the entries that the agent decided, each with "nothing lost", with what was lost and why that is settled, or with what was lost and how it passed the test for a weakening. Before writing it, the agent searches the repository's pull requests for the phrase `Decided without asking the owner:`. If it cannot search them, it says so, and the pull request's reviewer searches. If earlier losses touch the same promise, it judges them together with this one. An entry that makes a sentence of the specification or the quality goals promise less begins with the words `promise weakened` and quotes the sentence before and after, so that the owner sees it in the message about the merge. An entry accepted under the third way of Ground begins with the words `steps added` and names the steps, for the same reason.
+- for theorems about Feijoa itself, a link to the separate agent's answer. That answer has one line that starts with `Decided without asking the owner:` and lists the entries that the agent decided, each with "nothing lost", with what was lost and why that is settled, or with what was lost and how it passed the test for a weakening. Before writing it, the agent searches the repository's pull requests for the phrase `Decided without asking the owner:`. If it cannot search them, it says so, and the pull request's reviewer searches. If earlier losses touch the same promise, it judges them together with this one. An entry that makes a sentence of the specification or the quality goals promise less begins with the words `promise weakened` and quotes the sentence before and after, so that the owner sees it in the message about the merge. An entry accepted under the third way of Ground begins with the words `steps added` and names the steps, for the same reason. An entry that a proposal settles begins with the words `design decision`, links the proposal and says in a line how it meets each of the four conditions.
 - your decision
 
 An approval without this section does not cover changed statements.

@@ -280,12 +280,12 @@ A part of Feijoa that serves no promise here is either a candidate for deletion 
 
 ## Open questions
 
-The vision has [open questions](../vision.md#open-questions) of its own about what Feijoa should become. The questions here are about parts it already has, where the vision does not settle whether they are needed. Until the owner answers, leave the present behaviour as it is: neither extend it nor delete it.
+The vision has [open questions](../vision.md#open-questions) of its own about what Feijoa should become. The questions here are about parts it already has, where the vision does not settle whether they are needed. Until a question is answered, leave the present behaviour as it is: neither extend it nor delete it. A design proposal and its reviews answer a question, or a part of one, [as the review guidelines say](../statement-review-guidelines.md#design-decisions-that-a-proposal-settles). Its pull request writes the answer here. Question 4 is the owner's, because it asks what Feijoa is for.
 
 1. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle, suspensions and pushouts appear only in examples and tests. Are they wanted for later mathematics, or to show what the theory can do?
 2. **Are two notions of equality needed?** Paths are the primary one. There is also a second identity type, whose eliminator computes strictly, and one small part of the library uses it.
 3. **How far should the matcher go to catch wrong inferences?** Today only typing constrains a term that the author left out, and where typing leaves a choice open, the matcher accepts any choice ([#225](https://github.com/d2b4/feijoa/issues/225)). Invariant 2 makes this an aim, not a guarantee. Requiring more would catch more elaborator mistakes but make the matcher larger.
-4. **Is a standalone native program the product, or is running inside Feijoa enough?** Version 1 set out to produce native programs. A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
+4. **Is a standalone native program the product, or is running inside Feijoa enough?** (The owner's.) Version 1 set out to produce native programs. A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
 5. **How much of a checked module should be stored for the next run?** The owner removed the disk cache on 2026-12-26 ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). [Object files](object-files.md), which are being built, are the way to reuse work between runs.
 6. **How much must Feijoa prove about not rejecting valid input?** Soundness needs no such proof. Agents need rejections they can act on, but tests might serve them as well as proofs do.
 
