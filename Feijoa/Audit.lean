@@ -2622,12 +2622,36 @@ example :
       Feijoa.Frontend.Surface.Numbered.find x c.scope = some (.con y p v, s) →
       ∃ u, Feijoa.Frontend.Surface.Numbered.Peel t u ∧ v ≤ c.vars ∧ (p.tshift 0 (c.vars - v)).beq u = true :=
   @Feijoa.Frontend.Surface.Numbered.case_reads_pattern
+-- `@x`: only the variable of a binder, and nothing for a replaced `let` or a matched variable.
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx} {x : Feijoa.Frontend.Name}
+      {v : Feijoa.Frontend.Surface.Numbered.Entry} {s : List Feijoa.Frontend.Surface.Numbered.Entry} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.Matches G c (.noImpVar x none) t →
+      Feijoa.Frontend.Surface.Numbered.find x c.scope = some (v, s) →
+      ∃ y l n, v = .var y l ∧ Feijoa.Frontend.Surface.Numbered.Peel t (.lvar n) ∧ n < c.vars ∧ l = c.vars - 1 - n :=
+  @Feijoa.Frontend.Surface.Numbered.noImp_only_binder
+-- A name that a binder has takes no levels: nothing matches `x.{l}` or `@x.{l}`.
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx} {x : Feijoa.Frontend.Name}
+      {ls : List Feijoa.Frontend.SLvl} {v : Feijoa.Frontend.Surface.Numbered.Entry × List Feijoa.Frontend.Surface.Numbered.Entry}
+      {e : Feijoa.Frontend.Surface.SurfaceExpr} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.Matches G c e t → e = .var x (some ls) ∨ e = .noImpVar x (some ls) →
+      Feijoa.Frontend.Surface.Numbered.find x c.scope = some v → False :=
+  @Feijoa.Frontend.Surface.Numbered.bound_no_levels
 -- The name of a dimension: only the dimension with that binder's number.
 example :
     ∀ {c : Feijoa.Frontend.Surface.Numbered.Ctx} {i : Feijoa.Frontend.Name} {r : Feijoa.Frontend.Surface.EDim},
       Feijoa.Frontend.Surface.Numbered.dimOk c (.var i) r = true →
       ∃ n, r = .var n ∧ n < c.dims ∧ Feijoa.Frontend.Surface.Numbered.findDim i c.scope = some (c.dims - 1 - n) :=
   @Feijoa.Frontend.Surface.Numbered.dim_only_binder
+-- The name of a declaration that no binder has, perhaps applied: only a reference to that declaration.
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
+      {e : Feijoa.Frontend.Surface.SurfaceExpr} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.Matches G c e t →
+      Feijoa.Frontend.Surface.Numbered.IsFree G c (Feijoa.Frontend.Surface.collectSurfaceApp e).1 →
+      Feijoa.Frontend.Surface.Numbered.FreeMeans G c e t :=
+  @Feijoa.Frontend.Surface.Numbered.free_only_its_declaration
 -- A recursive call: only the induction hypothesis of the nearest `match`, with the arguments it is for.
 example :
     ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
@@ -2925,7 +2949,10 @@ example :
 #print axioms Feijoa.Frontend.Surface.Numbered.var_only_binder
 #print axioms Feijoa.Frontend.Surface.Numbered.let_reads_value
 #print axioms Feijoa.Frontend.Surface.Numbered.case_reads_pattern
+#print axioms Feijoa.Frontend.Surface.Numbered.noImp_only_binder
+#print axioms Feijoa.Frontend.Surface.Numbered.bound_no_levels
 #print axioms Feijoa.Frontend.Surface.Numbered.dim_only_binder
+#print axioms Feijoa.Frontend.Surface.Numbered.free_only_its_declaration
 #print axioms Feijoa.Frontend.Surface.Numbered.self_only_hypothesis
 #print axioms Feijoa.Frontend.Surface.prettyCoreModuleChecked_named
 #print axioms Feijoa.Frontend.Surface.letBetaAnn_tmEq_zeta

@@ -49,6 +49,14 @@ private def hidesDeclCore (x : String) := s!"def b : Nat := zero\ndef f : Pi (n 
 #guard says hidesDecl (hidesDeclCore "n")
 #guard !says hidesDecl (hidesDeclCore "b")
 
+-- With `@` too. And a name that no binder has is the declaration, not a variable.
+private def atBound := "def b : Nat := zero\ndef f (b : Nat) : Nat := @b\n"
+#guard says atBound (hidesDeclCore "n")
+#guard !says atBound (hidesDeclCore "b")
+private def freeName := "def b : Nat := zero\ndef f (a : Nat) : Nat := b\n"
+#guard says freeName (hidesDeclCore "b")
+#guard !says freeName (hidesDeclCore "n")
+
 -- The induction hypothesis may be applied to what is left of the arguments.
 private def curried (e : String) := s!"def f (n : Nat) : Nat -> Nat := match n with | zero => fun (m : Nat) => m | succ k => fun (m : Nat) => {e} end\n"
 private def curriedCore (t : String) := s!"def f : Pi (n : Nat) -> Pi (_ : Nat) -> Nat :=\n\

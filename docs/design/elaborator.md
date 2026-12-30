@@ -162,12 +162,13 @@ A bound variable of core is a number, so a binder that only core has cannot capt
 
 | Entry | Made by | What a use of the name must be in core |
 | --- | --- | --- |
-| A term or dimension binder | A binder that the text and core both have | The variable with that binder's number (`var_only_binder`, `dim_only_binder`) |
+| A term or dimension binder | A binder that the text and core both have | The variable with that binder's number (`var_only_binder`, `dim_only_binder`). The same for `@x`, which no other entry allows (`noImp_only_binder`) |
 | The value of a `let` | A `let` that core replaced by its value | A term that matches the value, read in the scope of the `let` (`let_reads_value`) |
 | A constructor form, such as `succ k` | A branch of a recursive `match` on the variable (#38) | That form (`case_reads_pattern`) |
-| The declaration itself, in a recursive `match` | The binder of the induction hypothesis, which only core has | The induction hypothesis, if the call has the right arguments (`self_only_hypothesis`) |
+| The declaration itself, in a recursive `match` | The binder of the induction hypothesis, which only core has | The induction hypothesis, if the call has the right arguments: `f` the explicit ones, `@f` all of them (`self_only_hypothesis`) |
+| No entry has the name, or it has a module (`M.x`) | A declaration | A reference to the declaration that the name means here (`free_only_its_declaration`) |
 
-The theorems in the last column prove that nothing else is accepted, except for `El`, `lift` and an annotation around it, which only core has. In particular, a declaration of the same name is not accepted.
+The theorems in the last column prove that nothing else is accepted, except for `El`, `lift` and an annotation around it, which only core has. So a declaration never takes the place of a binder of the same name, nor a variable that of a declaration. A name that a binder has takes no levels (`bound_no_levels`).
 
 A binder that only core has adds no entry. It makes the count of binders one larger (`Ctx.skip`). That covers `A -> B`, `A * B`, `Path A a b`, `a = b`, `fun _ => b`, an omitted motive, and the induction hypothesis of a `match`. A pattern `_` works the same way.
 

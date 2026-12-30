@@ -4,7 +4,7 @@
 
 ## The gap
 
-`Validate.lean` relates an author's surface declaration to the core declaration the kernel checks (`SurfaceMatches`, `SurfaceModsMatch`). The relation's pinned theorems say what it preserves: the seven clauses of `checkSurfaceCharModules_sound` and binding structure (`surfaceMatches_preserves_binding`). No theorem says how much of the core side the source determines, and the answer is wrong in at least one place:
+`Validate.lean` relates an author's surface declaration to the core declaration the kernel checks (`SurfaceMatches`, `SurfaceModsMatch`). The relation's pinned theorems say what it preserves: the seven clauses of `checkSurfaceCharModules_sound` and binding structure (`surfaceMatches_preserves_binding`; for `Numbered.Matches`, the [theorems about names](elaborator.md#binder-hygiene-defects-d4d5)). No theorem says how much of the core side the source determines, and the answer is wrong in at least one place:
 - **#154.** `SurfaceMatches.proj` lets the core side pick any structure whose field has the right name and arity. Two structures with the same field types in the same order have convertible carriers, so the kernel accepts `Pair2_val` where the source means `Pair1_val`.
 - **#225.** At an implicit argument, any kernel-accepted term matches. When the types do not determine the argument, a forged cache hint chose it, and a source that batch rejects checked.
 
