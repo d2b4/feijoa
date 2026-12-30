@@ -1,7 +1,7 @@
 import FeijoaTests.Surface.Base
 import Feijoa.CLI.Diagnostics
 
-/-! # Where an elaboration error is (danblick issue 108, issue #564)
+/-! # Where an elaboration error is (#605, issue #564)
 
 Before this, every such error was at the first character of its declaration, because the parser kept
 no position inside one. Now a declaration that fails is elaborated once more from a copy with
@@ -49,7 +49,7 @@ private def paths : String :=
 #guard codeAt "def a (b : Bool) : Nat :=\n  match b with\n  | true => zero\n  | false => foo\n  end\n" ==
   "5:14 UNKNOWN_NAME"
 
-/-! ## The argument that was not found (danblick issue 108) -/
+/-! ## The argument that was not found (#605) -/
 
 #guard errorAt (paths ++ "theorem a (n : Nat) : n = n :=\n  let r := trans (<i> n) (<i> n) in\n  <i> n\n") ==
   "5:12 UNSOLVED_META could not determine the implicit argument 'x : El (cNat 0)' of 'trans' in \
@@ -101,7 +101,7 @@ private def paths : String :=
 #guard codeAt "structure S (A : U 0) : U 0 where\n  x : A\nend\nstructure R (A : U 0) : U 0 extends S A, s2 : (S Nat) where\n  y : foo\nend\n" ==
   "6:7 UNKNOWN_NAME"
 
-/-! ## What the kernel refuses (danblick issue 45)
+/-! ## What the kernel refuses (#630)
 
 The kernel sees no positions. The elaborator says which equations it relied on, and the kernel's own
 conversion test finds the first that is false. -/
@@ -136,7 +136,7 @@ conversion test finds the first that is false. -/
 -- Universe levels: in an argument, and in the value found for an omitted argument.
 #guard errorAt "def f (A : U 0) : Nat := zero\ndef T : U 1 := U 0\ndef a : Nat :=\n  f T\n" ==
   "5:5 TYPE_MISMATCH this has type 'U 1', where 'U 0' is expected"
--- The program of danblick issue 45: `Idx` is at level 1.
+-- The program that #630 was written for: `Idx` is at level 1.
 #guard errorAt "def isProp.{u} (B : U u) : U u := Pi (x y : B) -> x = y\n\
     theorem isPropTrunc.{u} {A : U u} : isProp.{u} (Trunc A) := fun x y => <i> squash x y i\n\
     def truncRecProp.{u, v} {A : U u} {B : U v} (hB : isProp.{v} B) (f : A -> B) (x : Trunc A) : B :=\n  \

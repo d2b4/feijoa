@@ -5,7 +5,7 @@ import Feijoa.Frontend.Resolve.Check.Defs
 
 The elaborator does not compare two types that have no metavariables. It takes them to be equal and
 leaves the comparison to the kernel, which sees core without positions and can only name the
-declaration (danblick issue 45). So once the kernel has refused a declaration, it is elaborated
+declaration (#630). So once the kernel has refused a declaration, it is elaborated
 again from its located copy, which records each equation that the elaborator relied on with its
 place (`ElabEq`). The kernel's own conversion test then goes through them in order, and the first
 one that is false says what is wrong and where.
