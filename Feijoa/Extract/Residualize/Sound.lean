@@ -1640,12 +1640,16 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           | binOp op a b =>
               cases op with
               | pair =>
-                  cases hrP : lowerNext chain ec p none with
-                  | ok rP => exact hFstGeneral (by rw [hrP] at hB ⊢; exact hB)
-                  | error _ =>
-                      rw [hrP] at hB
-                      have h1 := tmEq_fst hSig ht_b hpEq
-                      exact hVia (h1.trans (tmEq_fst_pair hSig (h1.hasTypes hSig).2)) hB
+                  have hPart : lowerNext chain ec a exp_b = .ok res →
+                      LowerSound S ec (.fst p) T_b exp_b res := fun hG => by
+                    have h1 := tmEq_fst hSig ht_b hpEq
+                    exact hVia (h1.trans (tmEq_fst_pair hSig (h1.hasTypes hSig).2)) hG
+                  dsimp only at hB
+                  split at hB
+                  · cases hrP : lowerNext chain ec p none with
+                    | ok rP => exact hFstGeneral (by rw [hrP] at hB ⊢; exact hB)
+                    | error _ => rw [hrP] at hB; exact hPart hB
+                  · exact hPart hB
               | _ => exact hFstGeneral hB
           | _ => exact hFstGeneral hB
   | .snd p =>
@@ -1762,12 +1766,16 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           | binOp op a b =>
               cases op with
               | pair =>
-                  cases hrP : lowerNext chain ec p none with
-                  | ok rP => exact hSndGeneral (by rw [hrP] at hB ⊢; exact hB)
-                  | error _ =>
-                      rw [hrP] at hB
-                      have h1 := tmEq_snd hSig ht_b hpEq
-                      exact hVia (h1.trans (tmEq_snd_pair hSig (h1.hasTypes hSig).2)) hB
+                  have hPart : lowerNext chain ec b exp_b = .ok res →
+                      LowerSound S ec (.snd p) T_b exp_b res := fun hG => by
+                    have h1 := tmEq_snd hSig ht_b hpEq
+                    exact hVia (h1.trans (tmEq_snd_pair hSig (h1.hasTypes hSig).2)) hG
+                  dsimp only at hB
+                  split at hB
+                  · cases hrP : lowerNext chain ec p none with
+                    | ok rP => exact hSndGeneral (by rw [hrP] at hB ⊢; exact hB)
+                    | error _ => rw [hrP] at hB; exact hPart hB
+                  · exact hPart hB
               | _ => exact hSndGeneral hB
           | _ => exact hSndGeneral hB
   | .plam _ => simp [lowerTmWith.lowerBody] at hB

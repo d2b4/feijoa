@@ -122,6 +122,36 @@ def withSpineTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (f f' : Tm 0 n) 
       | _ => f'
   | _ => f'
 
+/-- The type of a call, read from the declaration or the annotation at its head. -/
+def callTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) : Tm 0 n → Option (Ty 0 n)
+  | .ann _ A => some A
+  | .app f u =>
+      match callTy fuel S Γ f with
+      | some (.pi _ B) => some (B.tsubst1Fast u)
+      | some A =>
+          match extNormTy fuel S Γ A with
+          | some (.pi _ B) => some (B.tsubst1Fast u)
+          | _ => none
+      | none => none
+  | .fst p =>
+      match (callTy fuel S Γ p).bind (extNormTy fuel S Γ) with
+      | some (.sigma A _) => some A
+      | _ => none
+  | .snd p =>
+      match (callTy fuel S Γ p).bind (extNormTy fuel S Γ) with
+      | some (.sigma _ B) => some (B.tsubst1Fast (.fst p))
+      | _ => none
+  | t => spineTy S t
+
+/-- Can the call `p`, which evaluates to a pair, be lowered as a call? Only if programs can hold a value of its
+    type. The fractions of `Numbers.Rationals` cannot be: the type of their proof depends on the denominator.
+    Asking first matters for the time. A call that is lowered in vain is lowered again by its component, and in
+    a nested sum that would double the work at each level. -/
+def lowersAsPair (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (p : Tm 0 n) : Bool :=
+  match (callTy fuel S Γ p).bind (extNormTy fuel S Γ) with
+  | some (.sigma A B) => (eraseCoreTy (.sigma A B)).isOk
+  | _ => false
+
 /-- Lower a core term `t : Tm 0 n` structurally on `t`, performing `F3` type normalization,
     static `Glue`/`ua`/`com`/`Π`/`Σ` residualization, `IRExpr.letIn` β-sharing, and
     opt-in `--lift-bool` hoisting (`liftBool = true`), delegating recursive reductions
@@ -408,9 +438,11 @@ where
         | none => .error (.fuelExhausted chain)
         -- Taking the component out of the evaluated pair copies what the call shares (#593), so that comes second.
         | some (.pair a _) =>
-            match lowerNext chain ec p none with
-            | .ok rP => projFst rP
-            | .error _ => lowerNext chain ec a exp
+            if lowersAsPair normFuel S Γ p then
+              match lowerNext chain ec p none with
+              | .ok rP => projFst rP
+              | .error _ => lowerNext chain ec a exp
+            else lowerNext chain ec a exp
         | some p' =>
             match lowerNext chain ec p none with
             | .ok rP => projFst rP
@@ -436,9 +468,11 @@ where
         match extWhnfTm normFuel S Γ p with
         | none => .error (.fuelExhausted chain)
         | some (.pair _ b) =>
-            match lowerNext chain ec p none with
-            | .ok rP => projSnd rP
-            | .error _ => lowerNext chain ec b exp
+            if lowersAsPair normFuel S Γ p then
+              match lowerNext chain ec p none with
+              | .ok rP => projSnd rP
+              | .error _ => lowerNext chain ec b exp
+            else lowerNext chain ec b exp
         | some p' =>
             match lowerNext chain ec p none with
             | .ok rP => projSnd rP

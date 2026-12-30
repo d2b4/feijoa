@@ -194,7 +194,7 @@ A fold where only the last step has no recursive result (`match t with | nil => 
 **What the extractor does.**
 
 - When it unfolds a constant applied to arguments, it knows the type from the declaration (`spineTy`), and lowers the unfolded function at that type (`withSpineTy`). It still substitutes if this fails, for example where the body uses a path between types.
-- It lowers `fst p` and `snd p` from `p` itself where it can, and evaluates `p` to a pair only where it cannot.
+- It lowers `fst p` and `snd p` from `p` itself where it can, and evaluates `p` to a pair only where it cannot. If `p` evaluates to a pair, it first reads the type of `p` (`callTy`) and asks whether a program can hold a value of that type (`lowersAsPair`). A fraction of `Numbers.Rationals` can't be held, because the type of its proof depends on the denominator. Without the question, each level of a nested sum of rationals was lowered twice for each use, once in vain, and extracting a sum of nine took over two minutes. It takes 1.3 s with it. `tests/boundaries.sh` limits how the cost grows up to 33 terms.
 - `IRExpr.optDemand` then takes the part in the branches that build the pair (`IRExpr.part1` and `part2`), and drops a `let` that only the other part used. So `fst` of a function that returns two results does not compute the second, where that function was unfolded.
 
 **What is proved.** The steps are judgmental equalities, so `lowerTmWith_sound` keeps its statement: `spineTy_sound` says that the type from the declaration is the type of the term, and `tmEq_withSpineTy` that the term with its type equals the one without. `IRExpr.eval_part1` and `eval_part2` say that the part keeps its value (`[propext, Quot.sound]`).
@@ -203,7 +203,7 @@ A fold where only the last step has no recursive result (`match t with | nil => 
 
 **Alternatives.** *Guess the type of a pair from its parts.* A pair can have several types, because the type of the second part may mention the first, so the guess would not be the type that the proof is about. *Merge equal expressions afterwards.* Lean's compiler does this for native programs, which hid the fault there. `extract --run` has no such pass, and the text would still grow with each copy.
 
-**What it does not do.** A pair that is written as an argument is computed whole, as in any eager language, also when the function uses one part. And an argument is still copied where the body cannot be lowered at its type.
+**What it does not do.** A pair that is written as an argument is computed whole, as in any eager language, also when the function uses one part. And an argument is still copied where the body cannot be lowered at its type, as with those fractions.
 
 #### Reading and printing long numbers (#586)
 

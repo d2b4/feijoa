@@ -20,6 +20,7 @@
 | the same, with the elaborator repaired | 0.74 s | stopped after 12 s | |
 | the same, with the extractor repaired too | 0.08 s | 0.08 s | 0.09 s |
 
+- **A first version of the extractor's repair was exponential in another place.** It lowered `fst p` from `p` and, when that failed, again from the evaluated pair. In a nested sum of rationals it failed at every level, so the time beyond the 1 s for the imports grew three to five times with each term: 1.6 s in all for five terms, 3.9 s for six, over two minutes for nine. `tests/boundaries.sh` found it. The extractor now asks for the type first, and a sum of nine takes 1.3 s and gives the same text.
 - **`bnd` needs the `let`.** As #596 wrote it, it computes its second part twice, and 10 turns still take over 20 s.
 - **Hidden in native programs:** Lean's compiler merges equal calls, so the compiled copy of the first program took 0.03 s at 200,001 before the change. The text still doubled with every `let`. The compiler did not help the second kind: a value used once in a function that runs for 5,000 items took 6.8 s.
 - **Effect on `lib/`:** 27 lines of the printed core changed, in 17 of the modules, and the core is 1% smaller. Checking the library takes as long as before (85 s and 87 s, once each).
