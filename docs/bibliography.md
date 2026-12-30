@@ -122,7 +122,7 @@ Formalizes in homotopy type theory the result that the fundamental group of the 
 
 Axel Ljungström and Anders Mörtberg. *Computational Synthetic Cohomology Theory in Homotopy Type Theory.* Preprint, 2024. [arXiv:2401.16336](https://arxiv.org/abs/2401.16336)
 
-Two pointed maps into a homogeneous type are equal as soon as the maps are equal (Lemma 26, which the paper attributes to Evan Cavallo). `path_pmap_loops` in [`lib/Foundations/Pointed.fj`](../lib/Foundations/Pointed.fj) is the case of loop spaces, and builds its loop from the same three paths. We read Lemma 26 with its proof and footnote in the arXiv version (v2). Stored copy: `sha256:e1abccacda36425d675fde078e6db1ac18eb93460b2a0af8500f2471d303bbf9`.
+Two pointed maps into a homogeneous type are equal as soon as the maps are equal (Lemma 26, which the paper attributes to Evan Cavallo). `path_pmap_loops` in [`lib/Foundations/Pointed.fj`](../lib/Foundations/Pointed.fj) is the case of loop spaces, and builds its loop from the same three paths. Table 1 lists small numbers that a cubical prover should compute from cohomology classes, and which of them Cubical Agda does; [`examples/surface/ClosedNumbers.fj`](../examples/surface/ClosedNumbers.fj) computes those of its first row, for the circle ([M12.8 report](experiments/m12-8-loop-spaces-homotopy-groups.md#4-closed-numbers)). We read Lemma 26 with its proof and footnote, and §6.2 with the table, in the arXiv version (v2). Stored copy: `sha256:e1abccacda36425d675fde078e6db1ac18eb93460b2a0af8500f2471d303bbf9`.
 
 ### Swan 2016
 

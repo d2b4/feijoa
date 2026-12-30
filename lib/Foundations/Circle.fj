@@ -145,7 +145,7 @@ def Circle_decode (x : S1) : Circle_code x -> base = x :=
     (i. (path_over_fun.{0, 0, 0} Circle_code (fun (y : S1) => base = y) circle_loop
       circle_loopexp circle_loopexp
       (fun (z : Int) =>
-        trans.{0} (transport_paths.{0} circle_loop (circle_loopexp z))
+        trans.{0} (transport_paths_r.{0} circle_loop (circle_loopexp z))
           (trans.{0} (circle_loopexp_succ z)
             (<k> circle_loopexp ((sym.{0} (transport_Circle_code_loop z)) @ k))))) @ i)
     x
