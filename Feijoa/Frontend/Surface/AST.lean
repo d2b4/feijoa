@@ -26,18 +26,17 @@ inductive SurfaceLeaf where
   | u (l : SLvl)
   | cEmpty (l : SLvl) | cUnit (l : SLvl) | cBool (l : SLvl) | cNat (l : SLvl) | cS1 (l : SLvl)
   | cU (l j : SLvl)
-  | tt | true | false | zero | nil | base | north | south | abort
+  | tt | true | false | zero | nil | base | abort
   | natLit (k : Nat)
   | loop (r : SDim)
   deriving DecidableEq, Repr
 
 /-- Unary pass-through core type/term constructors. -/
 inductive SurfaceUnOp where
-  | el | lift | list | cList | susp | cSusp | trunc | cTrunc | inTrunc | quotIn
+  | el | lift | list | cList | trunc | cTrunc | inTrunc | quotIn
   | inlP | inrP
   | succ | inl | inr | fst | snd
   | papp (r : SDim)
-  | merid (r : SDim)
   | idIn (φ : SCof)
   /-- `{{e}}`: an explicit instance argument. It is not a core constructor: it occurs only as an
       argument at an instance slot, where `Numbered.args` compares `e` itself. -/
@@ -61,7 +60,6 @@ inductive SurfacePat where
   | pInl (a : Name) | pInr (b : Name)
   | pNil | pCons (h t : Name)
   | pBase | pLoop (i : Name)
-  | pNorth | pSouth | pMerid (a i : Name)
   | pInTrunc (a : Name) | pSquash
   deriving DecidableEq, Repr
 
@@ -135,7 +133,6 @@ mutual
     | com (i : Name) (A : SurfaceExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : SurfaceExpr)
     | fhcom (A : SurfaceExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : SurfaceExpr)
     | coe (i : Name) (A : SurfaceExpr) (r r' : SDim) (b : SurfaceExpr)
-    | coeSusp (i : Name) (A : SurfaceExpr) (r r' : SDim) (b : SurfaceExpr)
     | coeTrunc (i : Name) (A : SurfaceExpr) (r r' : SDim) (b : SurfaceExpr)
     | coeId (i : Name) (A a0 a1 : SurfaceExpr) (r r' : SDim) (b : SurfaceExpr)
     | coeQuot (i : Name) (A : SurfaceExpr) (x y : Name) (R : SurfaceExpr) (r r' : SDim) (b : SurfaceExpr)
@@ -148,7 +145,6 @@ mutual
     | sumRec (motive? : Option (Name × SurfaceExpr)) (a : Name) (u : SurfaceExpr) (b : Name) (v t : SurfaceExpr)
     | listRec (motive? : Option (Name × SurfaceExpr)) (z : SurfaceExpr) (h t r : Name) (c xs : SurfaceExpr)
     | s1Rec (motive? : Option (Name × SurfaceExpr)) (b : SurfaceExpr) (i : Name) (l sc : SurfaceExpr)
-    | suspRec (motive? : Option (Name × SurfaceExpr)) (nT sT : SurfaceExpr) (a i : Name) (m sc : SurfaceExpr)
     | truncRec (motive? : Option (Name × SurfaceExpr)) (a : Name) (f sq sc : SurfaceExpr)
     | idRec (y p : Name) (C A a0 d e : SurfaceExpr)
     | quotRec (motive? : Option (Name × SurfaceExpr)) (a : Name) (f eq tr sc : SurfaceExpr)
@@ -423,7 +419,7 @@ theorem sLvlEq_true_iff : ∀ {a b : SLvl}, sLvlEq a b = true ↔ a = b
 
 /-- Exact 1-to-1 structural self-call argument check: `surfaceArgs` must match `params` in length,
     passing `.var recVar none` at `scrutName` and `.var p none` unchanged at every other
-    parameter slot (shared by `Validate` and `Elab`, `#148`, `#124`). -/
+    parameter slot (`Elab` uses it, `#148`, `#124`). -/
 def matchRecArgs (scrutName recVar : Name) : List Name → List SurfaceExpr → Bool
   | [], [] => true
   | p :: ps, .var a none :: as =>
@@ -884,12 +880,12 @@ def SurfaceExpr.isByTactics : SurfaceExpr → Bool
 
 /-- Term-binder names bound by a `SurfacePat` branch pattern (#148). -/
 def surfacePatNames : SurfacePat → List Name
-  | .pSucc k | .pInl k | .pInr k | .pMerid k _ | .pInTrunc k => [k]
+  | .pSucc k | .pInl k | .pInr k | .pInTrunc k => [k]
   | .pCons h t => [h, t]
   | _ => []
 
 def surfacePatBinds (v : Name) : SurfacePat → Bool
-  | .pSucc k | .pInl k | .pInr k | .pMerid k _ | .pInTrunc k => nameEq v k
+  | .pSucc k | .pInl k | .pInr k | .pInTrunc k => nameEq v k
   | .pCons h t => nameEq v h || nameEq v t
   | _ => false
 
@@ -1036,7 +1032,7 @@ mutual
         SurfaceExpr.anyScoped spec a sc ||
         (match spec.enterDim j sc with | none => false | some s1 => SurfaceExpr.anyScoped spec b s1) ||
         SurfaceExpr.anyScoped spec c sc
-    | .coe i a r r' b, s | .coeSusp i a r r' b, s | .coeTrunc i a r r' b, s =>
+    | .coe i a r r' b, s | .coeTrunc i a r r' b, s =>
         let sc := spec.enterChild s
         spec.onDim sc r || spec.onDim sc r' ||
         (match spec.enterDim i sc with | none => false | some s1 => SurfaceExpr.anyScoped spec a s1) ||
@@ -1113,16 +1109,6 @@ mutual
         SurfaceOptMotive.anyScoped spec m? sc || SurfaceExpr.anyScoped spec b sc ||
         (match spec.enterDim i sc with | none => false | some s1 => SurfaceExpr.anyScoped spec l s1) ||
         SurfaceExpr.anyScoped spec sc0 sc
-    | .suspRec m? nT sT a i m sc0, s =>
-        let sc := spec.enterChild s
-        SurfaceOptMotive.anyScoped spec m? sc || SurfaceExpr.anyScoped spec nT sc || SurfaceExpr.anyScoped spec sT sc ||
-        (match spec.enterTerm false a sc with
-         | none => false
-         | some s1 =>
-             match spec.enterDim i s1 with
-             | none => false
-             | some s2 => SurfaceExpr.anyScoped spec m s2) ||
-        SurfaceExpr.anyScoped spec sc0 sc
     | .truncRec m? a f sq sc0, s =>
         let sc := spec.enterChild s
         SurfaceOptMotive.anyScoped spec m? sc ||
@@ -1193,7 +1179,7 @@ mutual
     | .leaf _, acc | .qvar _ _ _, acc | .noImpQVar _ _ _, acc | .hole _, acc | .byTactics _, acc => acc
     | .unOp _ a, acc | .plam _ a, acc | .proj a _, acc => SurfaceExpr.foldAcc onVar onBinder a acc
     | .binOp _ a b, acc | .arrow a b, acc | .prod a b, acc | .app a b, acc | .eqPath a b, acc
-    | .split _ a _ b, acc | .coe _ a _ _ b, acc | .coeSusp _ a _ _ b, acc | .coeTrunc _ a _ _ b, acc =>
+    | .split _ a _ b, acc | .coe _ a _ _ b, acc | .coeTrunc _ a _ _ b, acc =>
         SurfaceExpr.foldAcc onVar onBinder a (SurfaceExpr.foldAcc onVar onBinder b acc)
     | .pi _ x a b, acc | .sigma x a b, acc | .cPi x a b, acc | .cSigma x a b, acc =>
         onBinder x (SurfaceExpr.foldAcc onVar onBinder a (SurfaceExpr.foldAcc onVar onBinder b acc))
@@ -1236,9 +1222,6 @@ mutual
     | .s1Rec m? b _ l sc, acc =>
         SurfaceOptMotive.foldAcc onVar onBinder m? (SurfaceExpr.foldAcc onVar onBinder b
           (SurfaceExpr.foldAcc onVar onBinder l (SurfaceExpr.foldAcc onVar onBinder sc acc)))
-    | .suspRec m? nT sT a _ m sc, acc =>
-        onBinder a (SurfaceOptMotive.foldAcc onVar onBinder m? (SurfaceExpr.foldAcc onVar onBinder nT
-          (SurfaceExpr.foldAcc onVar onBinder sT (SurfaceExpr.foldAcc onVar onBinder m (SurfaceExpr.foldAcc onVar onBinder sc acc)))))
     | .truncRec m? a f sq sc, acc =>
         onBinder a (SurfaceOptMotive.foldAcc onVar onBinder m? (SurfaceExpr.foldAcc onVar onBinder f
           (SurfaceExpr.foldAcc onVar onBinder sq (SurfaceExpr.foldAcc onVar onBinder sc acc))))
@@ -1355,7 +1338,6 @@ mutual
           (SurfaceExpr.mapScoped spec c s) (SurfaceExpr.mapScoped spec d s) (SurfaceExpr.mapScoped spec e s)
     | .unglue φ a b c, s => .unglue φ (SurfaceExpr.mapScoped spec a s) (SurfaceExpr.mapScoped spec b s) (SurfaceExpr.mapScoped spec c s)
     | .coe i a r r' b, s => .coe i (SurfaceExpr.mapScoped spec a s) r r' (SurfaceExpr.mapScoped spec b s)
-    | .coeSusp i a r r' b, s => .coeSusp i (SurfaceExpr.mapScoped spec a s) r r' (SurfaceExpr.mapScoped spec b s)
     | .coeTrunc i a r r' b, s => .coeTrunc i (SurfaceExpr.mapScoped spec a s) r r' (SurfaceExpr.mapScoped spec b s)
     | .coeId i a b c r r' d, s =>
         .coeId i (SurfaceExpr.mapScoped spec a s) (SurfaceExpr.mapScoped spec b s)
@@ -1389,9 +1371,6 @@ mutual
     | .s1Rec m? b i l sc, s =>
         .s1Rec (SurfaceOptMotive.mapScoped spec m? s) (SurfaceExpr.mapScoped spec b s) i
           (SurfaceExpr.mapScoped spec l s) (SurfaceExpr.mapScoped spec sc s)
-    | .suspRec m? nT sT a i m sc, s =>
-        .suspRec (SurfaceOptMotive.mapScoped spec m? s) (SurfaceExpr.mapScoped spec nT s) (SurfaceExpr.mapScoped spec sT s)
-          a i (SurfaceExpr.mapScoped spec m (spec.enterTerm a s)) (SurfaceExpr.mapScoped spec sc s)
     | .truncRec m? a f sq sc, s =>
         .truncRec (SurfaceOptMotive.mapScoped spec m? s) a (SurfaceExpr.mapScoped spec f (spec.enterTerm a s))
           (SurfaceExpr.mapScoped spec sq s) (SurfaceExpr.mapScoped spec sc s)
@@ -1463,7 +1442,7 @@ abbrev surfaceBranchesVarFree (v : Name) (brs : List (SurfacePat × SurfaceExpr)
 /-- When a recursive step branch uses the scrutinee, the scrutinee stands for the constructor
     form over the pattern binders (`succ k`, `cons h t`), so those binders must
     be distinct names and not `_`: neither `cons _ t` nor `cons h h` can name `cons hd tl`
-    (issue #38, PR #40 review, shared by `Validate` and `Elab`). -/
+    (issue #38, PR #40 review, `Elab` uses it). -/
 def scrutBindersOk (scrutName : Name) (pats : List Name) (step : SurfaceExpr) : Bool :=
   pats.any (nameEq · scrutName) || !surfaceVarFree scrutName step ||
     (distinctNames pats && !pats.any (nameEq · wildcardName))
@@ -1487,7 +1466,7 @@ def sdimAlphaEq (ren : List (Name × Name)) : SDim → SDim → Bool
   | _, _ => false
 
 /-- α-equivalence of surface cofibrations up to capture-avoiding `forall`-binder renaming
-    (shared by `Validate` and `ElabIR`, Issues #20 & #29(3b)). -/
+    (a pinned theorem about `ElabIR` is stated with it, Issues #20 & #29(3b)). -/
 def scofAlphaEq (ren : List (Name × Name)) : SCof → SCof → Bool
   | .eq r s, .eq r' s' => sdimAlphaEq ren r r' && sdimAlphaEq ren s s'
   | .or a b, .or a' b' => scofAlphaEq ren a a' && scofAlphaEq ren b b'
@@ -1656,10 +1635,6 @@ mutual
         | .coe i2 a2 r2 r2' b2 =>
             nameEq i1 i2 && SurfaceExpr.beq a1 a2 && r1 == r2 && r1' == r2' && SurfaceExpr.beq b1 b2
         | _ => false
-    | .coeSusp i1 a1 r1 r1' b1 => fun
-        | .coeSusp i2 a2 r2 r2' b2 =>
-            nameEq i1 i2 && SurfaceExpr.beq a1 a2 && r1 == r2 && r1' == r2' && SurfaceExpr.beq b1 b2
-        | _ => false
     | .coeTrunc i1 a1 r1 r1' b1 => fun
         | .coeTrunc i2 a2 r2 r2' b2 =>
             nameEq i1 i2 && SurfaceExpr.beq a1 a2 && r1 == r2 && r1' == r2' && SurfaceExpr.beq b1 b2
@@ -1710,11 +1685,6 @@ mutual
         | .s1Rec m2 b2 i2 l2 sc2 =>
             SurfaceOptMotive.beq m1 m2 && SurfaceExpr.beq b1 b2 && nameEq i1 i2 &&
             SurfaceExpr.beq l1 l2 && SurfaceExpr.beq sc1 sc2
-        | _ => false
-    | .suspRec m1 n1 s1 a1 i1 m1' sc1 => fun
-        | .suspRec m2 n2 s2 a2 i2 m2' sc2 =>
-            SurfaceOptMotive.beq m1 m2 && SurfaceExpr.beq n1 n2 && SurfaceExpr.beq s1 s2 &&
-            nameEq a1 a2 && nameEq i1 i2 && SurfaceExpr.beq m1' m2' && SurfaceExpr.beq sc1 sc2
         | _ => false
     | .truncRec m1 a1 f1 sq1 sc1 => fun
         | .truncRec m2 a2 f2 sq2 sc2 =>

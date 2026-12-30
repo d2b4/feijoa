@@ -6,7 +6,7 @@ import Feijoa.Frontend.Surface.ElabIR
 The kernel checks a constructor form such as `cons h t` or `(a, b)` against a type and never
 infers one for it (`withExpected` in `Feijoa/Kernel/Check/Defs.lean`). It infers the type of the
 function in an application, of the pair in a projection, of the path in `p @ r`, of the argument of
-`unglue`, and of the scrutinee of `sumRec`, `listRec`, `suspRec`, `truncRec`, `idRec`, `quotRec` and
+`unglue`, and of the scrutinee of `sumRec`, `listRec`, `truncRec`, `idRec`, `quotRec` and
 `pushoutRec` (the calls `recTm … none` there; the others are on universe codes). So a
 constructor form there needs an annotation. The elaborator annotates the ones that an author
 writes. The definitions here find the ones that reduction creates in a metavariable's solution, and
@@ -21,7 +21,6 @@ open Feijoa.Frontend
 /-- Check whether `ETm` is checking-only in core `Kernel/Check.lean` (`bidir`). -/
 def isCheckingOnlyETm : ETm → Bool
   | .binOp .pair _ _ | .unOp .inl _ | .unOp .inr _ | .leaf .nil | .binOp .cons _ _
-  | .leaf .north | .leaf .south | .merid _ _
   | .unOp .inTrunc _ | .squash _ _ _ | .idIn _ _
   | .unOp .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _
   | .unOp .inlP _ | .unOp .inrP _ | .glueP _ _ _ _
@@ -46,7 +45,6 @@ def ETm.anyElim (head scrut : ETm → Bool) (t : ETm) : Bool :=
       (match op with | .app => head a | _ => false) || a.anyElim head scrut || b.anyElim head scrut
   | .lvar _ => false
   | .loop _ => false
-  | .merid a _ => a.anyElim head scrut
   | .squash x y _ => x.anyElim head scrut || y.anyElim head scrut
   | .pi _ _ A B => A.anyElim head scrut || B.anyElim head scrut
   | .sigma _ A B => A.anyElim head scrut || B.anyElim head scrut
@@ -75,7 +73,6 @@ def ETm.anyElim (head scrut : ETm → Bool) (t : ETm) : Bool :=
   | .com _ A _ _ _ _ t b => A.anyElim head scrut || t.anyElim head scrut || b.anyElim head scrut
   | .fhcom A _ _ _ _ t b => A.anyElim head scrut || t.anyElim head scrut || b.anyElim head scrut
   | .coe _ A _ _ b => A.anyElim head scrut || b.anyElim head scrut
-  | .coeSusp _ A _ _ b => A.anyElim head scrut || b.anyElim head scrut
   | .coeTrunc _ A _ _ b => A.anyElim head scrut || b.anyElim head scrut
   | .coeId _ A a0 a1 _ _ b => A.anyElim head scrut || a0.anyElim head scrut || a1.anyElim head scrut || b.anyElim head scrut
   | .coeQuot _ A _ _ R _ _ b => A.anyElim head scrut || R.anyElim head scrut || b.anyElim head scrut
@@ -87,7 +84,6 @@ def ETm.anyElim (head scrut : ETm → Bool) (t : ETm) : Bool :=
   | .sumRec _ C _ u0 _ v u => scrut u || C.anyElim head scrut || u0.anyElim head scrut || v.anyElim head scrut || u.anyElim head scrut
   | .listRec _ C z _ _ _ col xs => scrut xs || C.anyElim head scrut || z.anyElim head scrut || col.anyElim head scrut || xs.anyElim head scrut
   | .s1Rec _ C b _ l sc => C.anyElim head scrut || b.anyElim head scrut || l.anyElim head scrut || sc.anyElim head scrut
-  | .suspRec _ C nT sT _ _ m sc => scrut sc || C.anyElim head scrut || nT.anyElim head scrut || sT.anyElim head scrut || m.anyElim head scrut || sc.anyElim head scrut
   | .truncRec _ C _ f sq sc => scrut sc || C.anyElim head scrut || f.anyElim head scrut || sq.anyElim head scrut || sc.anyElim head scrut
   | .idRec _ _ C A a0 d e => scrut e || C.anyElim head scrut || A.anyElim head scrut || a0.anyElim head scrut || d.anyElim head scrut || e.anyElim head scrut
   | .quotRec _ C _ f eq tr sc => scrut sc || C.anyElim head scrut || f.anyElim head scrut || eq.anyElim head scrut || tr.anyElim head scrut || sc.anyElim head scrut
@@ -129,7 +125,6 @@ def annotateParts (t T : ETm) : ETm :=
   | .unOp .inl a, .binOp .sum A _ => .unOp .inl (annotateAt a A)
   | .unOp .inr b, .binOp .sum _ B => .unOp .inr (annotateAt b B)
   | .unOp .inTrunc a, .unOp .trunc A => .unOp .inTrunc (annotateAt a A)
-  | .merid a r, .unOp .susp A => .merid (annotateAt a A) r
   | .squash x y r, .unOp .trunc _ => .squash (annotateAt x T) (annotateAt y T) r
   | .unOp .quotIn a, .quot A _ _ _ => .unOp .quotIn (annotateAt a A)
   | .quotEq a0 a1 rel r, .quot A _ _ R =>

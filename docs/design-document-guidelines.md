@@ -130,7 +130,7 @@ The recommendation stayed the same throughout. What changed is what it rests on,
 Asking once with the proposal was right, because the statement guidelines of that day kept this choice with the owner twice:
 
 - **A change to the built-in types.** The reason given is that no check can catch a wrong rule. A change that only takes a type out adds no rule, so this reason does not reach it.
-- **A change that settles one of the specification's open questions.** The [first of them](design/specification.md#open-questions) asks which built-in types are essential and names suspensions. Until the owner answered, the specification said, the present behaviour was neither extended nor deleted. The reason given is that nobody has written down what is wanted. That does reach a removal.
+- **A change that settles one of the specification's open questions.** The [first of them](design/specification.md#open-questions) asks which built-in types are essential, and named suspensions then. Until the owner answered, the specification said, the present behaviour was neither extended nor deleted. The reason given is that nobody has written down what is wanted. That does reach a removal.
 
 So the second rule alone was enough to need the owner's answer, and a message that named it would have told the owner why. The same day the owner asked for the rules to change, because such a decision "should be based on merits and analysis rather than escalation to me". A proposal now [settles both kinds of change](design/statement-changes.md#design-decisions).
 

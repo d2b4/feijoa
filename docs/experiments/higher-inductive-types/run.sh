@@ -29,10 +29,9 @@ expect refused 'PATH_BOUNDARY_MISMATCH] [GraphQuotientCell.recCell]' GraphQuotie
   "$feijoa" check --root "$root/lib" "$here/GraphQuotientCell.fj"
 expect refused 'PATH_BOUNDARY_MISMATCH] [CircleLoop.circleLoop]' CircleLoop.fj \
   "$feijoa" check --root "$root/lib" "$here/CircleLoop.fj"
-for name in SuspCoe SuspCoeNorth PushoutCoeNorth; do
-  expect refused "PATH_BOUNDARY_MISMATCH] [$name." "$name.fj" \
-    "$feijoa" check --root "$root/lib" "$here/$name.fj"
-done
+expect refused 'PATH_BOUNDARY_MISMATCH] [PushoutCoeNorth.' PushoutCoeNorth.fj \
+  "$feijoa" check --root "$root/lib" "$here/PushoutCoeNorth.fj"
+# SuspCoe.fj and SuspCoeNorth.fj are left out: they use the built-in suspension, which ADR-32 removed.
 expect accepted '' CircleBase.fj "$feijoa" check --root "$root/lib" "$here/CircleBase.fj"
 
 cp "$here"/*.agda "$work"

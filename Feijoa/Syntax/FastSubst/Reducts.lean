@@ -63,7 +63,7 @@ def comPathPReductFast {d n : Nat} (A : Ty (d + 2) n) (a0 a1 : Tm (d + 1) n)
   let cap : Tm (d + 1) n := .papp b.dshiftFast (.var 0)
   .plam (.com A.dswap01Fast r.dshiftFast r'.dshiftFast φ_ext tube cap)
 
-/-! ## 3. Eliminators on `fhcom` and HIT `com`/`coe` Reducts (`S1`, `Susp`, `Trunc`, `Id`) -/
+/-! ## 3. Eliminators on `fhcom` and HIT `com`/`coe` Reducts (`S1`, `Trunc`, `Id`) -/
 
 def fhcomFillFast {d n : Nat}
     (A : Ty d n) (r : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm (d + 1) n :=
@@ -83,31 +83,6 @@ def s1RecFhcomReductFast {d n : Nat}
   let b1 := b.dshiftFast
   let lw := l.dsubstFast .wk1
   (.com Cline r r' φ (.s1Rec C1 b1 lw t) (.s1Rec C b l a))
-
-def suspRecFhcomReductFast {d n : Nat}
-    (A : Ty d n) (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m0 : Tm (d + 1) (n + 1))
-    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) : Tm d n :=
-  let fill := fhcomFillFast (.susp A) r φ t a
-  let C1 := C.dshiftFast
-  let Cline := C1.tsubstFast (.single fill)
-  let n1 := nTerm.dshiftFast
-  let s1 := sTerm.dshiftFast
-  let mw := m0.dsubstFast .wk1
-  (.com Cline r r' φ (.suspRec C1 n1 s1 mw t) (.suspRec C nTerm sTerm m0 a))
-
-def comSuspReductFast {d n : Nat}
-    (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n) :
-    Tm d n :=
-  let A' := A.dsubstFast (.single r')
-  let Aw := A.dsubstFast .wk1
-  (.fhcom (.susp A') r r' φ (.coeSusp Aw (.var 0) r'.dshiftFast u) (.coeSusp A r r' b))
-
-def coeSuspFhcomReductFast {d n : Nat}
-    (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n) :
-    Tm d n :=
-  let A' := A.dsubstFast (.single r')
-  let Aw := A.dsubstFast .wk1
-  (.fhcom (.susp A') s s' ψ (.coeSusp Aw r.dshiftFast r'.dshiftFast v) (.coeSusp A r r' c))
 
 /-- `truncSqTy` with `C.tren (TRen.lift TRen.shift)` as one `shiftDT` pass at term cut `1` and
     `C↑[squash x y i / z]` as `FastTSub.head`. -/

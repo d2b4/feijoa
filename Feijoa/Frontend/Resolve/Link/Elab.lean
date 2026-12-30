@@ -82,7 +82,6 @@ mutual
     | _, _, _, _, .glue h1 h2 h3 h4 => .glue h1 (h2.cmap hs) (h3.cmap hs) (h4.cmap hs)
     | _, _, _, _, .list h1 => .list (h1.cmap hs)
     | _, _, _, _, .s1 => .s1
-    | _, _, _, _, .susp h1 => .susp (h1.cmap hs)
     | _, _, _, _, .trunc h1 => .trunc (h1.cmap hs)
     | _, _, _, _, .id h1 h2 h3 => .id (h1.cmap hs) (h2.cmap hs) (h3.cmap hs)
     | _, _, _, _, .quot h1 h2 => .quot (h1.cmap hs) (h2.cmap hs)
@@ -144,12 +143,6 @@ mutual
     | _, _, _, _, .base => .base
     | _, _, _, _, .loop h1 => .loop h1
     | _, _, _, _, .s1Rec h1 h2 h3 h4 => .s1Rec (h1.cmap hs) (h2.cmap hs) (h3.cmap hs) (h4.cmap hs)
-    | _, _, _, _, .cSusp h1 => .cSusp (h1.cmap hs)
-    | _, _, _, _, .north => .north
-    | _, _, _, _, .south => .south
-    | _, _, _, _, .merid h1 h2 => .merid (h1.cmap hs) h2
-    | _, _, _, _, .suspRec h1 h2 h3 h4 h5 => .suspRec (h1.cmap hs) (h2.cmap hs) (h3.cmap hs) (h4.cmap hs) (h5.cmap hs)
-    | _, _, _, _, .coeSusp h1 h2 h3 h4 => .coeSusp (h1.cmap hs) h2 h3 (h4.cmap hs)
     | _, _, _, _, .cTrunc h1 => .cTrunc (h1.cmap hs)
     | _, _, _, _, .inTrunc h1 => .inTrunc (h1.cmap hs)
     | _, _, _, _, .squash h1 h2 h3 => .squash (h1.cmap hs) (h2.cmap hs) h3

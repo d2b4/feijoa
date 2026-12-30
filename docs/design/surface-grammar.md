@@ -19,9 +19,9 @@ These words cannot be used as identifiers or module-name segments:
 
 - **Modules, items & sections:** `module`, `import`, `def`, `opaque`, `theorem`, `axiom`, `instance`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `end`
 - **Surface expressions:** `let`, `in`, `match`, `return`, `with`, `by`
-- **Type formers & universe codes:** `Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Pi`, `Sigma`, `PathP`, `U`, `El`, `lift`, `Glue`, `List`, `S1`, `Susp`, `Trunc`, `Id`, `Quot`, `Pushout`, `cEmpty`, `cUnit`, `cBool`, `cNat`, `cSum`, `cPi`, `cSigma`, `cPathP`, `cU`, `cGlue`, `cList`, `cS1`, `cSusp`, `cTrunc`, `cId`, `cQuot`, `cPushout`
-- **Binders, constructors & Kan operations:** `fun`, `tt`, `true`, `false`, `zero`, `succ`, `inl`, `inr`, `fst`, `snd`, `abort`, `split`, `forall`, `com`, `fhcom`, `coe`, `hcom`, `glue`, `unglue`, `nil`, `cons`, `base`, `loop`, `north`, `south`, `merid`, `inTrunc`, `squash`, `idIn`, `quotIn`, `quotEq`, `quotTrunc`, `inlP`, `inrP`, `glueP`
-- **Eliminators & HIT coercions:** `emptyRec`, `boolRec`, `natRec`, `sumRec`, `listRec`, `s1Rec`, `suspRec`, `truncRec`, `idRec`, `quotRec`, `pushoutRec`, `coeSusp`, `coeTrunc`, `coeId`, `coeQuot`, `coePushout`
+- **Type formers & universe codes:** `Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Pi`, `Sigma`, `PathP`, `U`, `El`, `lift`, `Glue`, `List`, `S1`, `Trunc`, `Id`, `Quot`, `Pushout`, `cEmpty`, `cUnit`, `cBool`, `cNat`, `cSum`, `cPi`, `cSigma`, `cPathP`, `cU`, `cGlue`, `cList`, `cS1`, `cTrunc`, `cId`, `cQuot`, `cPushout`
+- **Binders, constructors & Kan operations:** `fun`, `tt`, `true`, `false`, `zero`, `succ`, `inl`, `inr`, `fst`, `snd`, `abort`, `split`, `forall`, `com`, `fhcom`, `coe`, `hcom`, `glue`, `unglue`, `nil`, `cons`, `base`, `loop`, `inTrunc`, `squash`, `idIn`, `quotIn`, `quotEq`, `quotTrunc`, `inlP`, `inrP`, `glueP`
+- **Eliminators & HIT coercions:** `emptyRec`, `boolRec`, `natRec`, `sumRec`, `listRec`, `s1Rec`, `truncRec`, `idRec`, `quotRec`, `pushoutRec`, `coeTrunc`, `coeId`, `coeQuot`, `coePushout`
 
 ### Contextual keywords
 
@@ -125,7 +125,7 @@ CoreExpr      ::= "Sum" Atom Atom
                 | "cGlue" "[" Cof "->" "(" Expr "," Expr ")" "]" Atom
                 | "glue"  "[" Cof "->" "(" Expr "," Expr "," Expr ")" "]" Atom Atom
                 | "unglue" "[" Cof "->" Expr "]" Atom Atom
-                | ("List" | "cList" | "Susp" | "cSusp" | "Trunc" | "cTrunc") Atom
+                | ("List" | "cList" | "Trunc" | "cTrunc") Atom
                 | ("Id" | "cId") Atom Atom Atom
                 | "idIn" "[" Cof "]" Atom
                 | ("Quot" | "cQuot") Atom "(" Ident Ident "." Expr ")"
@@ -142,7 +142,6 @@ CoreExpr      ::= "Sum" Atom Atom
                 | ("succ" | "inl" | "inr" | "inTrunc") Atom
                 | "cons" Atom Atom
                 | "loop" Dim
-                | "merid" Atom Dim
                 | "squash" Atom Atom Dim
                 | "emptyRec" OptMotive Atom
                 | "boolRec"  OptMotive Atom Atom Atom
@@ -150,7 +149,6 @@ CoreExpr      ::= "Sum" Atom Atom
                 | "sumRec"   OptMotive "(" Ident "." Expr ")" "(" Ident "." Expr ")" Atom
                 | "listRec"  OptMotive Atom "(" Ident Ident Ident "." Expr ")" Atom
                 | "s1Rec"    OptMotive Atom "(" Ident "." Expr ")" Atom
-                | "suspRec"  OptMotive Atom Atom "(" Ident Ident "." Expr ")" Atom
                 | "truncRec" OptMotive "(" Ident "." Expr ")" Atom Atom
                 | "idRec"    "(" Ident Ident "." Expr ")" Atom Atom Atom Atom
                 | "quotRec"  OptMotive "(" Ident "." Expr ")" Atom Atom Atom
@@ -159,7 +157,7 @@ CoreExpr      ::= "Sum" Atom Atom
                 | "split" "[" Cof "->" Expr "|" Cof "->" Expr "]"
                 | "com"   "(" Ident "." Expr ")" Dim Dim "[" Cof "->" Ident "." Expr "]" Atom
                 | ("fhcom" | "hcom") Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom
-                | ("coe" | "coeSusp" | "coeTrunc") "(" Ident "." Expr ")" Dim Dim Atom
+                | ("coe" | "coeTrunc") "(" Ident "." Expr ")" Dim Dim Atom
                 | "coeId" "(" Ident "." Expr "," Expr "," Expr ")" Dim Dim Atom
                 | "coeQuot" "(" Ident "." Expr "," "(" Ident Ident "." Expr ")" ")" Dim Dim Atom
                 | "coePushout" "(" Ident "." Expr "," Expr "," Expr "," Expr "," Expr ")" Dim Dim Atom
@@ -177,7 +175,7 @@ AppTail       ::= (Atom | "@" Dim | "{" "{" Expr "}" "}")*
 Atom          ::= AtomBase ("." Ident)*
 AtomBase      ::= "Empty" | "Unit" | "Bool" | "Nat" | "S1"
                 | "tt" | "true" | "false" | "zero" | "abort" | "nil" | "base"
-                | "north" | "south" | NatLit
+                | NatLit
                 | "_" | "?" Ident
                 | "@" ModName LevelInst?
                 | ModName LevelInst?
@@ -206,7 +204,6 @@ Pat           ::= "true" | "false"
                 | "inl" Ident | "inr" Ident
                 | "nil" | "cons" Ident Ident
                 | "base" | "loop" Ident
-                | "north" | "south" | "merid" Ident Ident
                 | "inTrunc" Ident | "squash"
 ```
 

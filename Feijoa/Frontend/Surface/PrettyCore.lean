@@ -63,18 +63,18 @@ def prettySCofWf : SCof → Bool
 
 def prettyCoreExprWf : CoreExpr → Bool
   | .empty | .unit | .bool | .nat | .s1 | .tt | .true | .false | .zero | .natLit _
-  | .nil | .base | .north | .south | .abort => true
+  | .nil | .base | .abort => true
   | .u l | .cEmpty l | .cUnit l | .cBool l | .cNat l | .cS1 l => prettySLvlWf l
   | .cU l j => prettySLvlWf l && prettySLvlWf j
   | .var x ls => validCoreName x && ls.all prettySLvlWf
   | .qvar m x ls => validCoreModName m && validCoreName x && ls.all prettySLvlWf
   | .el a | .lift a | .list a | .cList a | .succ a | .inl a | .inr a | .fst a | .snd a
-  | .susp a | .cSusp a | .trunc a | .cTrunc a | .inTrunc a | .quotIn a | .inlP a | .inrP a =>
+  | .trunc a | .cTrunc a | .inTrunc a | .quotIn a | .inlP a | .inrP a =>
       prettyCoreExprWf a
   | .sum a b | .cSum a b | .cons a b | .app a b | .pair a b | .ann a b =>
       prettyCoreExprWf a && prettyCoreExprWf b
   | .loop r => prettySDimWf r
-  | .merid a r | .papp a r => prettyCoreExprWf a && prettySDimWf r
+  | .papp a r => prettyCoreExprWf a && prettySDimWf r
   | .squash x y r => prettyCoreExprWf x && prettyCoreExprWf y && prettySDimWf r
   | .pi x a b | .sigma x a b | .cPi x a b | .cSigma x a b | .lam x a b | .emptyRec x a b =>
       validCoreName x && prettyCoreExprWf a && prettyCoreExprWf b
@@ -99,7 +99,7 @@ def prettyCoreExprWf : CoreExpr → Bool
   | .fhcom A r r' φ j t b | .hcom A r r' φ j t b =>
       prettyCoreExprWf A && prettySDimWf r && prettySDimWf r' &&
       prettySCofWf φ && validCoreName j && prettyCoreExprWf t && prettyCoreExprWf b
-  | .coe i A r r' b | .coeSusp i A r r' b | .coeTrunc i A r r' b =>
+  | .coe i A r r' b | .coeTrunc i A r r' b =>
       validCoreName i && prettyCoreExprWf A && prettySDimWf r && prettySDimWf r' && prettyCoreExprWf b
   | .coeId i A a0 a1 r r' b =>
       validCoreName i && prettyCoreExprWf A && prettyCoreExprWf a0 && prettyCoreExprWf a1 &&
@@ -135,9 +135,6 @@ def prettyCoreExprWf : CoreExpr → Bool
   | .s1Rec x C b i l sc =>
       validCoreName x && prettyCoreExprWf C && prettyCoreExprWf b &&
       validCoreName i && prettyCoreExprWf l && prettyCoreExprWf sc
-  | .suspRec x C nT sT a i m sc =>
-      validCoreName x && prettyCoreExprWf C && prettyCoreExprWf nT && prettyCoreExprWf sT &&
-      validCoreName a && validCoreName i && prettyCoreExprWf m && prettyCoreExprWf sc
   | .truncRec x C a f sq sc =>
       validCoreName x && prettyCoreExprWf C && validCoreName a && prettyCoreExprWf f &&
       prettyCoreExprWf sq && prettyCoreExprWf sc
@@ -259,13 +256,6 @@ def tokToChars : TokKind → List Char
   | .kwBase => ['b', 'a', 's', 'e']
   | .kwLoop => ['l', 'o', 'o', 'p']
   | .kwS1Rec => ['s', '1', 'R', 'e', 'c']
-  | .kwSusp => ['S', 'u', 's', 'p']
-  | .kwCSusp => ['c', 'S', 'u', 's', 'p']
-  | .kwNorth => ['n', 'o', 'r', 't', 'h']
-  | .kwSouth => ['s', 'o', 'u', 't', 'h']
-  | .kwMerid => ['m', 'e', 'r', 'i', 'd']
-  | .kwSuspRec => ['s', 'u', 's', 'p', 'R', 'e', 'c']
-  | .kwCoeSusp => ['c', 'o', 'e', 'S', 'u', 's', 'p']
   | .kwTrunc => ['T', 'r', 'u', 'n', 'c']
   | .kwCTrunc => ['c', 'T', 'r', 'u', 'n', 'c']
   | .kwInTrunc => ['i', 'n', 'T', 'r', 'u', 'n', 'c']
@@ -386,7 +376,7 @@ def ppSCofItemsAux : SCof → List CoreEmitItem → List CoreEmitItem
 /-- Check whether an `CoreExpr` prints as a bare core atom without outer parentheses. -/
 def isBareCoreAtom : CoreExpr → Bool
   | .empty | .unit | .bool | .nat | .s1 | .tt | .true | .false | .zero | .natLit _
-  | .nil | .base | .north | .south | .abort | .var _ _ | .qvar _ _ _ | .pair _ _ | .ann _ _ => true
+  | .nil | .base | .abort | .var _ _ | .qvar _ _ _ | .pair _ _ | .ann _ _ => true
   | _ => false
 
 /-- Structurally recursive difference-list canonical core expression item builder. -/
@@ -540,21 +530,6 @@ def ppCoreExprItemsAux (wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem) : 
           ppCoreExprItemsAux false C (.tok .rparen :: .sp ::
             ppCoreExprItemsAux true b (.sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
               ppCoreExprItemsAux false l (.tok .rparen :: .sp :: ppCoreExprItemsAux true sc tail)))
-    | .susp A => .tok .kwSusp :: .sp :: ppCoreExprItemsAux true A tail
-    | .cSusp a => .tok .kwCSusp :: .sp :: ppCoreExprItemsAux true a tail
-    | .north => .tok .kwNorth :: tail
-    | .south => .tok .kwSouth :: tail
-    | .merid a r => .tok .kwMerid :: .sp :: ppCoreExprItemsAux true a (.sp :: .tok (ppSDimItem r) :: tail)
-    | .suspRec x C nT sT a i m sc =>
-        .tok .kwSuspRec :: .sp :: .tok .lparen :: .tok (.ident x) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false C (.tok .rparen :: .sp ::
-            ppCoreExprItemsAux true nT (.sp :: ppCoreExprItemsAux true sT (.sp ::
-              .tok .lparen :: .tok (.ident a) :: .sp :: .tok (.ident i) :: .tok .dot :: .sp ::
-                ppCoreExprItemsAux false m (.tok .rparen :: .sp :: ppCoreExprItemsAux true sc tail))))
-    | .coeSusp i A r r' b =>
-        .tok .kwCoeSusp :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
-          ppCoreExprItemsAux false A (.tok .rparen :: .sp ::
-            .tok (ppSDimItem r) :: .sp :: .tok (ppSDimItem r') :: .sp :: ppCoreExprItemsAux true b tail)
     | .trunc A => .tok .kwTrunc :: .sp :: ppCoreExprItemsAux true A tail
     | .cTrunc a => .tok .kwCTrunc :: .sp :: ppCoreExprItemsAux true a tail
     | .inTrunc a => .tok .kwInTrunc :: .sp :: ppCoreExprItemsAux true a tail

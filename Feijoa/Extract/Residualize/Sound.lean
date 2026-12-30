@@ -1833,7 +1833,6 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                         cases a with
                         | dim1 dop p d0 =>
                           cases dop with
-                          | merid => cases hB
                           | papp =>
                             cases p with
                             | boolRec C scr p1 p2 =>
@@ -2035,7 +2034,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           cases E with
           | unOp op A =>
             cases op with
-            | susp | trunc => simp [lowerTmWith.lowerBody] at hB
+            | trunc => simp [lowerTmWith.lowerBody] at hB
             | list =>
               simp only [lowerTmWith.lowerBody] at hB
               obtain ⟨eA, hEA, h1⟩ := except_ok_bind hB
@@ -2055,7 +2054,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           cases E with
           | unOp op A =>
             cases op with
-            | susp | trunc => simp [lowerTmWith.lowerBody] at hB
+            | trunc => simp [lowerTmWith.lowerBody] at hB
             | list =>
               simp only [lowerTmWith.lowerBody] at hB
               obtain ⟨eA, hEA, h1⟩ := except_ok_bind hB
@@ -2164,7 +2163,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                       rw [hRty] at h1; cases h1
                   | unOp op A =>
                     cases op with
-                    | susp | trunc => rw [hRty] at h1; cases h1
+                    | trunc => rw [hRty] at h1; cases h1
                     | list =>
                       rw [hRty] at h1
                       have hListEq : TyEq S [] Γ (.list A) (.list A0) := by have h0 := hST.2.1; rw [hRty] at h0; exact h0
@@ -2241,7 +2240,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                   rw [hRty] at h2; cases h2
               | unOp op A =>
                 cases op with
-                | susp | trunc => rw [hRty] at h2; cases h2
+                | trunc => rw [hRty] at h2; cases h2
                 | list =>
                   rw [hRty] at h2
                   have hListEq : TyEq S [] Γ (.list A) (.list A0) := by have h0 := hSScr.2.1; rw [hRty] at h0; exact h0
@@ -2490,16 +2489,6 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           · simp [heq] at hB
           · simp only [heq, ↓reduceIte] at hB
             exact hVia (extWhnfTm_sound hSig ht_b hwh).1 hB
-  | .suspRec C nTerm sTerm m x =>
-      simp only [lowerTmWith.lowerBody] at hB
-      cases hwh : extWhnfTm normFuel S Γ (.suspRec C nTerm sTerm m x) with
-      | none => rw [hwh] at hB; cases hB
-      | some t' =>
-          rw [hwh] at hB
-          by_cases heq : t' = .suspRec C nTerm sTerm m x
-          · simp [heq] at hB
-          · simp only [heq, ↓reduceIte] at hB
-            exact hVia (extWhnfTm_sound hSig ht_b hwh).1 hB
   | .truncRec C f sq x =>
       simp only [lowerTmWith.lowerBody] at hB
       cases hwh : extWhnfTm normFuel S Γ (.truncRec C f sq x) with
@@ -2553,7 +2542,6 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
   | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _ | .cGlue _ _ _ _
   | .lift _ | .cList _ | .base | .loop _ | .cS1 _
-  | .north | .south | .merid _ _ | .cSusp _
   | .inTrunc _ | .squash _ _ _ | .cTrunc _
   | .idIn _ _ | .cId _ _ _
   | .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _ | .cQuot _ _

@@ -53,7 +53,6 @@ mutual
         exact .glue (hT.cmap hS) (hB.cmap hS) he'
     | _, _, _, _, _, .list hA => .list (hA.cmap hS)
     | _, _, _, _, _, .s1 hΓ => .s1 (hΓ.cmap hS)
-    | _, _, _, _, _, .susp hA => .susp (hA.cmap hS)
     | _, _, _, _, _, .trunc hA => .trunc (hA.cmap hS)
     | _, _, _, _, _, .id hA h0 h1 => .id (hA.cmap hS) (h0.cmap hS) (h1.cmap hS)
     | _, _, _, _, _, .quot hA hR => by
@@ -177,25 +176,6 @@ mutual
         have hl1' := hl1.cmap hS; rw [Tm.dsubst1_cmap, Ty.tsubst1_cmap] at hl1'
         exact .s1Rec (hC.cmap hS) hb' hl' hl0' hl1' (hx.cmap hS)
     | _, _, _, _, _, _, .cS1 l hΓ => .cS1 l (hΓ.cmap hS)
-    | _, _, _, _, _, _, .north hA => .north (hA.cmap hS)
-    | _, _, _, _, _, _, .south hA => .south (hA.cmap hS)
-    | _, _, _, _, _, _, .merid r ha => .merid r (ha.cmap hS)
-    | _, _, _, _, _, _, .suspRec hA hC hn hs hm hm0 hm1 hx => by
-        rw [Ty.tsubst1_cmap]
-        have hn' := hn.cmap hS; rw [Ty.tsubst1_cmap] at hn'
-        have hs' := hs.cmap hS; rw [Ty.tsubst1_cmap] at hs'
-        have hm' := hm.cmap hS
-        simp only [Ctx.cmap, Ctx.dshift_cmap, Ty.dshift_cmap, ← Ty.tsubst_cmap_comm,
-          TSub.cmap_suspMerid] at hm'
-        have hm0' := hm0.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm0'
-        have hm1' := hm1.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm1'
-        exact .suspRec (hA.cmap hS) (hC.cmap hS) hn' hs' hm' hm0' hm1' (hx.cmap hS)
-    | _, _, _, _, _, _, .coeSusp hA hb => by
-        simp only [Ty.cmap, Ty.dsubst1_cmap]
-        have hA' := hA.cmap hS; rw [Ctx.dshift_cmap] at hA'
-        have hb' := hb.cmap hS; simp only [Ty.cmap, Ty.dsubst1_cmap] at hb'
-        exact .coeSusp hA' hb'
-    | _, _, _, _, _, _, .cSusp ha => .cSusp (ha.cmap hS)
     | _, _, _, _, _, _, .inTrunc ha => .inTrunc (ha.cmap hS)
     | _, _, _, _, _, _, .squash r hx hy => .squash r (hx.cmap hS) (hy.cmap hS)
     | _, _, _, _, _, _, .truncRec hA hC hf hsq hx => by
@@ -359,9 +339,6 @@ mutual
     | _, _, _, _, _, _, .el_cList ha => .el_cList (ha.cmap hS)
     | _, _, _, _, _, _, .list_inj h => .list_inj (h.cmap hS)
     | _, _, _, _, _, _, .el_cS1 l hΓ => .el_cS1 l (hΓ.cmap hS)
-    | _, _, _, _, _, _, .susp h => .susp (h.cmap hS)
-    | _, _, _, _, _, _, .el_cSusp ha => .el_cSusp (ha.cmap hS)
-    | _, _, _, _, _, _, .susp_inj h => .susp_inj (h.cmap hS)
     | _, _, _, _, _, _, .trunc h => .trunc (h.cmap hS)
     | _, _, _, _, _, _, .el_cTrunc ha => .el_cTrunc (ha.cmap hS)
     | _, _, _, _, _, _, .trunc_inj h => .trunc_inj (h.cmap hS)
@@ -807,102 +784,6 @@ mutual
         have hl0' := hl0.cmap hS; rw [Tm.dsubst1_cmap, Ty.tsubst1_cmap] at hl0'
         have hl1' := hl1.cmap hS; rw [Tm.dsubst1_cmap, Ty.tsubst1_cmap] at hl1'
         exact .s1Rec_cong (hCwf.cmap hS) (hC.cmap hS) hb' hl' hl0' hl1' (hx.cmap hS)
-    | _, _, _, _, _, _, _, .merid_zero ha => .merid_zero (ha.cmap hS)
-    | _, _, _, _, _, _, _, .merid_one ha => .merid_one (ha.cmap hS)
-    | _, _, _, _, _, _, _, .merid_cong ha hrr' => .merid_cong (ha.cmap hS) hrr'
-    | _, _, _, _, _, _, _, .suspRec_north hA hC hn hs hm hm0 hm1 => by
-        rw [Ty.tsubst1_cmap]
-        have hn' := hn.cmap hS; rw [Ty.tsubst1_cmap] at hn'
-        have hs' := hs.cmap hS; rw [Ty.tsubst1_cmap] at hs'
-        have hm' := hm.cmap hS
-        simp only [Ctx.cmap, Ctx.dshift_cmap, Ty.dshift_cmap, ← Ty.tsubst_cmap_comm,
-          TSub.cmap_suspMerid] at hm'
-        have hm0' := hm0.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm0'
-        have hm1' := hm1.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm1'
-        exact .suspRec_north (hA.cmap hS) (hC.cmap hS) hn' hs' hm' hm0' hm1'
-    | _, _, _, _, _, _, _, .suspRec_south hA hC hn hs hm hm0 hm1 => by
-        rw [Ty.tsubst1_cmap]
-        have hn' := hn.cmap hS; rw [Ty.tsubst1_cmap] at hn'
-        have hs' := hs.cmap hS; rw [Ty.tsubst1_cmap] at hs'
-        have hm' := hm.cmap hS
-        simp only [Ctx.cmap, Ctx.dshift_cmap, Ty.dshift_cmap, ← Ty.tsubst_cmap_comm,
-          TSub.cmap_suspMerid] at hm'
-        have hm0' := hm0.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm0'
-        have hm1' := hm1.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm1'
-        exact .suspRec_south (hA.cmap hS) (hC.cmap hS) hn' hs' hm' hm0' hm1'
-    | _, _, _, _, _, _, _, .suspRec_merid r hA hC hn hs hm hm0 hm1 ha => by
-        rw [Tm.tsubst1_cmap, Tm.dsubst1_cmap, Ty.tsubst1_cmap]
-        have hn' := hn.cmap hS; rw [Ty.tsubst1_cmap] at hn'
-        have hs' := hs.cmap hS; rw [Ty.tsubst1_cmap] at hs'
-        have hm' := hm.cmap hS
-        simp only [Ctx.cmap, Ctx.dshift_cmap, Ty.dshift_cmap, ← Ty.tsubst_cmap_comm,
-          TSub.cmap_suspMerid] at hm'
-        have hm0' := hm0.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm0'
-        have hm1' := hm1.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm1'
-        exact .suspRec_merid r (hA.cmap hS) (hC.cmap hS) hn' hs' hm' hm0' hm1' (ha.cmap hS)
-    | _, _, _, _, _, _, _, .suspRec_fhcom hA hC hn hs hm hm0 hm1 ht ha hcap => by
-        rw [suspRecFhcomReduct_cmap, Ty.tsubst1_cmap]
-        have hn' := hn.cmap hS; rw [Ty.tsubst1_cmap] at hn'
-        have hs' := hs.cmap hS; rw [Ty.tsubst1_cmap] at hs'
-        have hm' := hm.cmap hS
-        simp only [Ctx.cmap, Ctx.dshift_cmap, Ty.dshift_cmap, ← Ty.tsubst_cmap_comm,
-          TSub.cmap_suspMerid] at hm'
-        have hm0' := hm0.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm0'
-        have hm1' := hm1.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm1'
-        have ht' := ht.cmap hS; simp only [Ctx.dshift_cmap, Ty.cmap, Ty.dshift_cmap] at ht'
-        have hcap' := hcap.cmap hS; rw [Tm.dsubst1_cmap] at hcap'
-        exact .suspRec_fhcom (hA.cmap hS) (hC.cmap hS) hn' hs' hm' hm0' hm1' ht' (ha.cmap hS) hcap'
-    | _, _, _, _, _, _, _, .suspRec_cong hA hCwf hC hn hs hm hm0 hm1 hx => by
-        rw [Ty.tsubst1_cmap]
-        have hn' := hn.cmap hS; rw [Ty.tsubst1_cmap] at hn'
-        have hs' := hs.cmap hS; rw [Ty.tsubst1_cmap] at hs'
-        have hm' := hm.cmap hS
-        simp only [Ctx.cmap, Ctx.dshift_cmap, Ty.dshift_cmap, ← Ty.tsubst_cmap_comm,
-          TSub.cmap_suspMerid] at hm'
-        have hm0' := hm0.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm0'
-        have hm1' := hm1.cmap hS; simp only [Tm.dsubst1_cmap, Tm.tshift_cmap, Ty.tshift_cmap, Ty.tsubst1_cmap, Tm.cmap] at hm1'
-        exact .suspRec_cong (hA.cmap hS) (hCwf.cmap hS) (hC.cmap hS) hn' hs' hm' hm0' hm1' (hx.cmap hS)
-    | _, _, _, _, _, _, _, .coeSusp_refl hrr' hA hb => by
-        simp only [Ty.cmap, Ty.dsubst1_cmap]
-        have hA' := hA.cmap hS; rw [Ctx.dshift_cmap] at hA'
-        have hb' := hb.cmap hS; simp only [Ty.cmap, Ty.dsubst1_cmap] at hb'
-        exact .coeSusp_refl hrr' hA' hb'
-    | _, _, _, _, _, _, _, .coeSusp_north hA => by
-        simp only [Ty.cmap, Ty.dsubst1_cmap]
-        have hA' := hA.cmap hS; rw [Ctx.dshift_cmap] at hA'
-        exact .coeSusp_north hA'
-    | _, _, _, _, _, _, _, .coeSusp_south hA => by
-        simp only [Ty.cmap, Ty.dsubst1_cmap]
-        have hA' := hA.cmap hS; rw [Ctx.dshift_cmap] at hA'
-        exact .coeSusp_south hA'
-    | _, _, _, _, _, _, _, .coeSusp_merid hA ha => by
-        simp only [Tm.cmap, Ty.cmap, Ty.dsubst1_cmap]
-        have hA' := hA.cmap hS; rw [Ctx.dshift_cmap] at hA'
-        have ha' := ha.cmap hS; rw [Ty.dsubst1_cmap] at ha'
-        exact .coeSusp_merid hA' ha'
-    | _, _, _, _, _, _, _, .coeSusp_fhcom hA hv hc hcap => by
-        rw [coeSuspFhcomReduct_cmap]
-        simp only [Tm.cmap, Ty.cmap, Ty.dsubst1_cmap]
-        have hA' := hA.cmap hS; rw [Ctx.dshift_cmap] at hA'
-        have hv' := hv.cmap hS; simp only [Ctx.dshift_cmap, Ty.cmap, Ty.dshift_cmap, Ty.dsubst1_cmap] at hv'
-        have hc' := hc.cmap hS; simp only [Ty.cmap, Ty.dsubst1_cmap] at hc'
-        have hcap' := hcap.cmap hS; simp only [Tm.dsubst1_cmap, Ty.cmap, Ty.dsubst1_cmap] at hcap'
-        exact .coeSusp_fhcom hA' hv' hc' hcap'
-    | _, _, _, _, _, _, _, .coeSusp_cong hA hr hr' hb => by
-        simp only [Ty.cmap, Ty.dsubst1_cmap]
-        have hA' := hA.cmap hS; rw [Ctx.dshift_cmap] at hA'
-        have hb' := hb.cmap hS; simp only [Ty.cmap, Ty.dsubst1_cmap] at hb'
-        exact .coeSusp_cong hA' hr hr' hb'
-    | _, _, _, _, _, _, _, .com_susp hA hu hb hcap => by
-        rw [comSuspReduct_cmap]
-        simp only [Ty.cmap, Ty.dsubst1_cmap]
-        have hA' := hA.cmap hS; rw [Ctx.dshift_cmap] at hA'
-        have hu' := hu.cmap hS; rw [Ctx.dshift_cmap] at hu'
-        have hb' := hb.cmap hS; simp only [Ty.cmap, Ty.dsubst1_cmap] at hb'
-        have hcap' := hcap.cmap hS; simp only [Tm.dsubst1_cmap, Ty.cmap, Ty.dsubst1_cmap] at hcap'
-        exact .com_susp hA' hu' hb' hcap'
-    | _, _, _, _, _, _, _, .lift_cSusp ha => .lift_cSusp (ha.cmap hS)
-    | _, _, _, _, _, _, _, .cSusp_cong ha => .cSusp_cong (ha.cmap hS)
     | _, _, _, _, _, _, _, .inTrunc_cong ha => .inTrunc_cong (ha.cmap hS)
     | _, _, _, _, _, _, _, .squash_zero hx hy => .squash_zero (hx.cmap hS) (hy.cmap hS)
     | _, _, _, _, _, _, _, .squash_one hx hy => .squash_one (hx.cmap hS) (hy.cmap hS)

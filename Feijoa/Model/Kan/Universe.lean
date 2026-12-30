@@ -1,5 +1,4 @@
 import Feijoa.Model.Kan.Glue
-import Feijoa.Model.Kan.Susp
 import Feijoa.Model.Kan.Trunc
 import Feijoa.Model.Kan.Id
 import Feijoa.Model.Kan.Quot
@@ -1465,10 +1464,6 @@ theorem semTyAt_kanTy {S : Sig} :
         exact ⟨X1, X2, hs1, hs2, hX1, hX2⟩)
     (fun hs => kanTy_s1 hs)
     (fun _ _ hA0 ihA0 hBr =>
-      kanTy_susp hA0 ihA0 fun ψ => by
-        obtain ⟨X1, X2, hs1, hs2, hX1, _, hX2, _⟩ := hBr ψ
-        exact ⟨X1, X2, hs1, hs2, hX1, hX2⟩)
-    (fun _ _ hA0 ihA0 hBr =>
       kanTy_trunc hA0 ihA0 fun ψ => by
         obtain ⟨X1, X2, hs1, hs2, hX1, _, hX2, _⟩ := hBr ψ
         exact ⟨X1, X2, hs1, hs2, hX1, hX2⟩)
@@ -1544,13 +1539,6 @@ private theorem not_tyStep_discrete {S : Sig} {d : Nat} {A : Ty d 0}
   | sum _ _ => exact not_tyStep_sum W
   | _ => simp [Ty.isDiscreteHead] at hd
 
-private theorem semTyAt_not_discrete_susp {S : Sig} {l d : Nat} {A X : Ty d 0} {R : CubPer d}
-    (h : SemTyAt S l A (.susp X) R) (hd : A.isDiscreteHead = true) : False := by
-  obtain ⟨_, hX, _⟩ := semTyAt_susp_inj (semTyAt_refl_right h)
-  obtain ⟨_, hAs, _⟩ := semTyAt_head_susp h .refl hX
-  have hEq := tySteps_nf_eq hAs (not_tyStep_discrete hd)
-  subst hEq; simp [Ty.isDiscreteHead] at hd
-
 private theorem semTyAt_not_discrete_trunc {S : Sig} {l d : Nat} {A X : Ty d 0} {R : CubPer d}
     (h : SemTyAt S l A (.trunc X) R) (hd : A.isDiscreteHead = true) : False := by
   obtain ⟨_, hX, _⟩ := semTyAt_trunc_inj (semTyAt_refl_right h)
@@ -1558,24 +1546,12 @@ private theorem semTyAt_not_discrete_trunc {S : Sig} {l d : Nat} {A X : Ty d 0} 
   have hEq := tySteps_nf_eq hAs (not_tyStep_discrete hd)
   subst hEq; simp [Ty.isDiscreteHead] at hd
 
-private theorem semTyAt_not_susp_trunc {S : Sig} {l d : Nat} {X Y : Ty d 0} {R : CubPer d}
-    (h : SemTyAt S l (.susp X) (.trunc Y) R) : False := by
-  obtain ⟨_, hY, _⟩ := semTyAt_trunc_inj (semTyAt_refl_right h)
-  obtain ⟨_, hAs, _⟩ := semTyAt_head_trunc h .refl hY
-  cases tySteps_nf_eq hAs not_tyStep_susp
-
 private theorem semTyAt_not_discrete_id {S : Sig} {l d : Nat} {A X : Ty d 0} {x0 x1 : Tm d 0} {R : CubPer d}
     (h : SemTyAt S l A (.id X x0 x1) R) (hd : A.isDiscreteHead = true) : False := by
   obtain ⟨_, hX, _, _, _⟩ := semTyAt_id_inj (semTyAt_refl_right h)
   obtain ⟨_, _, _, hAs, _, _, _⟩ := semTyAt_head_id h .refl hX
   have hEq := tySteps_nf_eq hAs (not_tyStep_discrete hd)
   subst hEq; simp [Ty.isDiscreteHead] at hd
-
-private theorem semTyAt_not_susp_id {S : Sig} {l d : Nat} {X Y : Ty d 0} {y0 y1 : Tm d 0} {R : CubPer d}
-    (h : SemTyAt S l (.susp X) (.id Y y0 y1) R) : False := by
-  obtain ⟨_, hY, _, _, _⟩ := semTyAt_id_inj (semTyAt_refl_right h)
-  obtain ⟨_, _, _, hAs, _, _, _⟩ := semTyAt_head_id h .refl hY
-  cases tySteps_nf_eq hAs not_tyStep_susp
 
 private theorem semTyAt_not_trunc_id {S : Sig} {l d : Nat} {X Y : Ty d 0} {y0 y1 : Tm d 0} {R : CubPer d}
     (h : SemTyAt S l (.trunc X) (.id Y y0 y1) R) : False := by
@@ -1589,12 +1565,6 @@ private theorem semTyAt_not_discrete_quot {S : Sig} {l d : Nat} {A X : Ty d 0} {
   obtain ⟨_, _, hAs, _, _⟩ := semTyAt_head_quot h .refl hX (fun {_} ψ {_ _} ha0 ha1 => hY ψ ha0 ha1)
   have hEq := tySteps_nf_eq hAs (not_tyStep_discrete hd)
   subst hEq; simp [Ty.isDiscreteHead] at hd
-
-private theorem semTyAt_not_susp_quot {S : Sig} {l d : Nat} {X Y : Ty d 0} {YR : Ty d 2} {R : CubPer d}
-    (h : SemTyAt S l (.susp X) (.quot Y YR) R) : False := by
-  obtain ⟨_, _, hY, hYR, _⟩ := semTyAt_quot_inj (semTyAt_refl_right h)
-  obtain ⟨_, _, hAs, _, _⟩ := semTyAt_head_quot h .refl hY (fun {_} ψ {_ _} ha0 ha1 => hYR ψ ha0 ha1)
-  cases tySteps_nf_eq hAs not_tyStep_susp
 
 private theorem semTyAt_not_trunc_quot {S : Sig} {l d : Nat} {X Y : Ty d 0} {YR : Ty d 2} {R : CubPer d}
     (h : SemTyAt S l (.trunc X) (.quot Y YR) R) : False := by
@@ -1616,13 +1586,6 @@ private theorem semTyAt_not_discrete_pushout {S : Sig} {l d : Nat} {A XA XB XC :
   obtain ⟨_, _, _, _, _, hAs, _, _, _, _, _⟩ := semTyAt_head_pushout h .refl hXA hXB hXC
   have hEq := tySteps_nf_eq hAs (not_tyStep_discrete hd)
   subst hEq; simp [Ty.isDiscreteHead] at hd
-
-private theorem semTyAt_not_susp_pushout {S : Sig} {l d : Nat} {X XA XB XC : Ty d 0}
-    {xf xg : Tm d 0} {R : CubPer d}
-    (h : SemTyAt S l (.susp X) (.pushout XA XB XC xf xg) R) : False := by
-  obtain ⟨_, _, _, hXA, hXB, hXC, _, _, _⟩ := semTyAt_pushout_inj (semTyAt_refl_right h)
-  obtain ⟨_, _, _, _, _, hAs, _, _, _, _, _⟩ := semTyAt_head_pushout h .refl hXA hXB hXC
-  cases tySteps_nf_eq hAs not_tyStep_susp
 
 private theorem semTyAt_not_trunc_pushout {S : Sig} {l d : Nat} {X XA XB XC : Ty d 0}
     {xf xg : Tm d 0} {R : CubPer d}
@@ -1646,7 +1609,7 @@ private theorem semTyAt_not_quot_pushout {S : Sig} {l d : Nat} {X XA XB XC : Ty 
   cases tySteps_nf_eq hAs not_tyStep_quot
 
 theorem hasFhcom_cases {d n : Nat} {A : Ty d n} (h : A.hasFhcom = true) :
-    A.isDiscreteHead = true ∨ (∃ X, A = .susp X) ∨ (∃ X, A = .trunc X) ∨
+    A.isDiscreteHead = true ∨ (∃ X, A = .trunc X) ∨
     (∃ X a0 a1, A = .id X a0 a1) ∨ (∃ X R, A = .quot X R) ∨
     (∃ X Y Z f g, A = .pushout X Y Z f g) := by
   cases A with
@@ -1657,12 +1620,11 @@ theorem hasFhcom_cases {d n : Nat} {A : Ty d n} (h : A.hasFhcom = true) :
   | unOp op X =>
     cases op with
     | list => exact Or.inl rfl
-    | susp => exact Or.inr (Or.inl ⟨X, rfl⟩)
-    | trunc => exact Or.inr (Or.inr (Or.inl ⟨X, rfl⟩))
+    | trunc => exact Or.inr (Or.inl ⟨X, rfl⟩)
   | sum _ _ => exact Or.inl rfl
-  | id X a0 a1 => exact Or.inr (Or.inr (Or.inr (Or.inl ⟨X, a0, a1, rfl⟩)))
-  | quot X R => exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨X, R, rfl⟩))))
-  | pushout X Y Z f g => exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨X, Y, Z, f, g, rfl⟩))))
+  | id X a0 a1 => exact Or.inr (Or.inr (Or.inl ⟨X, a0, a1, rfl⟩))
+  | quot X R => exact Or.inr (Or.inr (Or.inr (Or.inl ⟨X, R, rfl⟩)))
+  | pushout X Y Z f g => exact Or.inr (Or.inr (Or.inr (Or.inr ⟨X, Y, Z, f, g, rfl⟩)))
   | _ => simp [Ty.hasFhcom] at h
 
 /-- Homogeneous composition (`fhcom`) soundness at `DSub.id` for any semantic type with `hasFhcom = true`. -/
@@ -1677,11 +1639,10 @@ theorem semTyAt_fhcom {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
     (hbd : ∀ {m : Nat} (τ : DSub m d), CofSat τ φ1 →
       RA.rel τ ((t1.dsubst1 r).dsubst τ) (b1.dsubst τ)) :
     RA.rel DSub.id (.fhcom A1 r r' φ1 t1 b1) (.fhcom A2 r r' φ2 t2 b2) := by
-  rcases hasFhcom_cases h1 with hd1 | ⟨X1, rfl⟩ | ⟨X1, rfl⟩ | ⟨X1, x01, x11, rfl⟩ | ⟨X1, R1, rfl⟩ | ⟨XA1, XB1, XC1, xf1, xg1, rfl⟩
+  rcases hasFhcom_cases h1 with hd1 | ⟨X1, rfl⟩ | ⟨X1, x01, x11, rfl⟩ | ⟨X1, R1, rfl⟩ | ⟨XA1, XB1, XC1, xf1, xg1, rfl⟩
   · have hd2 : A2.isDiscreteHead = true := by
-      rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
+      rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
       · exact hd2
-      · exact False.elim (semTyAt_not_discrete_susp hA hd1)
       · exact False.elim (semTyAt_not_discrete_trunc hA hd1)
       · exact False.elim (semTyAt_not_discrete_id hA hd1)
       · exact False.elim (semTyAt_not_discrete_quot hA hd1)
@@ -1697,28 +1658,8 @@ theorem semTyAt_fhcom {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
         simp only [Tm.dsubst, Tm.hcom]
         rw [← Ty.dshift_dsubst]
         exact Steps.single (.fhcom_to_com _ _ _ _ _ _ (by simpa only [Ty.isDiscreteHead_dsubst] using hd2)))
-  · rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
-    · exact False.elim (semTyAt_not_discrete_susp (semTyAt_sym hA) hd2)
-    · obtain ⟨RX, hX, rfl⟩ := semTyAt_susp_inj hA
-      have hXv := semTyAt_valid hX
-      refine fhcom_susp_ok hXv hφ ?_ hb ?_
-      · intro m τ s hτ
-        have h0 := (ht τ hτ).res hXv (DSub.single s)
-        have hEq1 : DSub.comp (DSub.single s) (DSub.lift τ) = dsubExt τ s := by
-          rw [← dsubExt_id, dsubExt_comp_lift, DSub.id_comp]
-        have hEq2 : DSub.comp (DSub.single s) (DSub.comp DSub.shift τ) = DSub.comp τ DSub.id := by
-          rw [dsub_single_comp_shift_comp, DSub.comp_id]
-        rw [Tm.dsubst_comp, Tm.dsubst_comp, hEq1, hEq2] at h0
-        exact h0
-      · intro m τ hτ
-        rw [DSub.comp_id]; exact hbd τ hτ
-    · exact False.elim (semTyAt_not_susp_trunc hA)
-    · exact False.elim (semTyAt_not_susp_id hA)
-    · exact False.elim (semTyAt_not_susp_quot hA)
-    · exact False.elim (semTyAt_not_susp_pushout hA)
-  · rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
+  · rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
     · exact False.elim (semTyAt_not_discrete_trunc (semTyAt_sym hA) hd2)
-    · exact False.elim (semTyAt_not_susp_trunc (semTyAt_sym hA))
     · obtain ⟨RX, hX, rfl⟩ := semTyAt_trunc_inj hA
       have hXv := semTyAt_valid hX
       refine fhcom_trunc_ok hXv hφ ?_ hb ?_
@@ -1735,9 +1676,8 @@ theorem semTyAt_fhcom {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
     · exact False.elim (semTyAt_not_trunc_id hA)
     · exact False.elim (semTyAt_not_trunc_quot hA)
     · exact False.elim (semTyAt_not_trunc_pushout hA)
-  · rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
+  · rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
     · exact False.elim (semTyAt_not_discrete_id (semTyAt_sym hA) hd2)
-    · exact False.elim (semTyAt_not_susp_id (semTyAt_sym hA))
     · exact False.elim (semTyAt_not_trunc_id (semTyAt_sym hA))
     · obtain ⟨RX, hX, _, hx1, rfl⟩ := semTyAt_id_inj hA
       have hXv := semTyAt_valid hX
@@ -1757,9 +1697,8 @@ theorem semTyAt_fhcom {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
         rw [DSub.comp_id]; exact hbd τ hτ
     · exact False.elim (semTyAt_not_id_quot hA)
     · exact False.elim (semTyAt_not_id_pushout hA)
-  · rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
+  · rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
     · exact False.elim (semTyAt_not_discrete_quot (semTyAt_sym hA) hd2)
-    · exact False.elim (semTyAt_not_susp_quot (semTyAt_sym hA))
     · exact False.elim (semTyAt_not_trunc_quot (semTyAt_sym hA))
     · exact False.elim (semTyAt_not_id_quot (semTyAt_sym hA))
     · obtain ⟨RX, RR, hX, hR, rfl⟩ := semTyAt_quot_inj hA
@@ -1779,9 +1718,8 @@ theorem semTyAt_fhcom {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
       · intro m τ hτ
         rw [DSub.comp_id]; exact hbd τ hτ
     · exact False.elim (semTyAt_not_quot_pushout hA)
-  · rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
+  · rcases hasFhcom_cases h2 with hd2 | ⟨X2, rfl⟩ | ⟨X2, x02, x12, rfl⟩ | ⟨X2, R2, rfl⟩ | ⟨XA2, XB2, XC2, xf2, xg2, rfl⟩
     · exact False.elim (semTyAt_not_discrete_pushout (semTyAt_sym hA) hd2)
-    · exact False.elim (semTyAt_not_susp_pushout (semTyAt_sym hA))
     · exact False.elim (semTyAt_not_trunc_pushout (semTyAt_sym hA))
     · exact False.elim (semTyAt_not_id_pushout (semTyAt_sym hA))
     · exact False.elim (semTyAt_not_quot_pushout (semTyAt_sym hA))
