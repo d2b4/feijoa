@@ -178,3 +178,10 @@ import Hierarchy.LatticeOrder
 import Hierarchy.BoundedLattice
 import Hierarchy.Complement
 import Hierarchy.DistributiveLattice
+import Hierarchy.ConditionallyConstant
+import Hierarchy.MerelyRecHSet
+import Combinatorics.ListSum
+import Combinatorics.FinSumPermute
+import Combinatorics.FiniteSum
+import Combinatorics.FiniteSumRing
+import Combinatorics.FiniteSumTypes

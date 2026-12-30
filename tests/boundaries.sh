@@ -152,7 +152,7 @@ rc=$?
 set -e
 [[ "$rc" -eq 1 ]] || fail "expected exit 1 for the inner variable's type, got $rc"
 
-echo "  -> [Phase 11.2] Non-dependent shadowing let lowers to beta-redex and computes the outer value"
+echo "  -> [Phase 11.2] A let under a binder that hides a name in its value computes the outer value"
 mkdir -p "$scratch/p112"
 cat > "$scratch/p112/ShadowBeta.fj" <<'FJ'
 module ShadowBeta
