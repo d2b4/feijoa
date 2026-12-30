@@ -213,7 +213,7 @@ private def advCoeQuotEndCore : CoreModule := mustParseCore
 #guard coreChecksOk advCoeQuotEndCore
 #guard hygVerdict advCoeQuotEndSurface advCoeQuotEndCore == 1
 
--- 51c.8 Adversarial zeta-`let` capture under `Quot` 2-binder `(x y. R)` (must be blocked by `bindVar`)
+-- 51c.8 Adversarial zeta-`let` capture under `Quot` 2-binder `(x y. R)` (must be shadowed by `Ctx.bind`)
 private def advQuotLetCapSurface : SurfaceModule := mustParseSurface
   "module AdvQuotLetCap\n\
    def f (a : Nat) : U 0 := let v := a in Quot Nat (x a. Path Nat x v)\n"

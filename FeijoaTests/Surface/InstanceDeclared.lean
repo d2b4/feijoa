@@ -130,7 +130,7 @@ private def declSurfacePlainInst : SurfaceModule :=
   mustParseSurface (declSrc.replace "def plainMag" "instance def plainMag")
 #guard hygVerdict declSurfacePlainInst advNotInst3 == 0
 -- ...but not when it takes its premise as an explicit binder: an instance's arguments are left to
--- the kernel only at implicit binders (`instArgsOk`).
+-- the kernel only at implicit binders (`Numbered.instOk`).
 private def declSurfacePlainExp : SurfaceModule :=
   mustParseSurface ((declSrc.replace "def plainMag" "instance def plainMag").replace
     "[C : IsCo op] : IsMag op := IsMag_mk C.co_l\ninstance def magFirst"
@@ -138,7 +138,7 @@ private def declSurfacePlainExp : SurfaceModule :=
 #guard (declSurfacePlainExp.decls.find? (·.name == ['p','l','a','i','n','M','a','g'])).map (declModes ·) ==
   some [.implicit, .implicit, .explicit]
 #guard hygVerdict declSurfacePlainExp advNotInst3 == 1
--- A declared instance from a module that is not imported is no fill (`InstAppMatches`).
+-- A declared instance from a module that is not imported is no fill (`Numbered.sees`).
 private def advOtherMod : CoreModule :=
   tamperDecl t2Slot "(((useMag (cNat 0)) InstDecl.first) Other.magFirst) x"
 #guard hygVerdict declSurface advOtherMod == 1

@@ -223,7 +223,7 @@ private def i230ImportReadingCore : CoreModule := mustParseCore
       "module I230V\nimport LibF\n\
        def f : Pi (n : Nat) -> Nat := fun (n : Nat) => natRec (_m1. Nat) zero (k _ih1. LibF.f k) n\n"] with
   | .error (.valErr (.bodyMismatch _ _ _)) => true | _ => false
--- The same for `@f k` (`noImpVarSame`, `noImpVarQual` under `noImpApp`).
+-- The same for `@f k`.
 #guard match checkSurfaceValidatedModules 64
     [i230LibSurface, mustParseSurface "module I230V\nimport LibF\n\
       def f (n : Nat) : Nat := match n with | zero => zero | succ k => @f k end\n"]
@@ -268,7 +268,7 @@ private def i230ImportReadingCore : CoreModule := mustParseCore
     "module I230L\nimport LibF\ndef f (n : Nat) : Nat := (fun (f : Nat) => f) n\n") "I230L" 128 with
   | .ok _ => true | .error _ => false
 
--- 63. Issue #231: `noImpApp` does not apply to an application headed by a global with an implicit
+-- 63. Issue #231: the matcher does not compare part by part an application headed by a global with an implicit
 --     parameter, so there an explicit argument cannot fill the implicit slot. Before the fix the
 --     core `constN true` (with `true` as `b`) matched the source `constN true` of type
 --     `Bool -> Bool`. The same reading through a bare global, a `let` or an annotation remains
@@ -295,8 +295,8 @@ private def i231LibSrc : String := "module PB\ndef constN {b : Bool} (c : Bool) 
 #guard match checkCoreModules [mustParseCore ("module PB\n" ++ i231ConstCore),
     mustParseCore "module PC\nimport PB\ndef h : Pi (_x : Bool) -> Bool := PB.constN true\n"] 64 with
   | .ok _ => true | .error _ => false
--- Controls. `noImpApp` still applies to an `@constN` head and to a parameter or zeta-`let` named
--- `constN`; an inferred implicit goes through `globalApp`.
+-- Controls. An `@constN` head and a parameter or replaced `let` named `constN` are still compared part by
+-- part; an inferred implicit goes through `Numbered.call`.
 private def i231Ok (body : String) : Bool :=
   match checkSurfaceFiles (fun m => if m == "PD" then some ("module PD\n\
       def constN {b : Bool} (c : Bool) : Bool := b\n" ++ body) else none) "PD" 128 with
@@ -307,7 +307,7 @@ private def i231Ok (body : String) : Bool :=
 #guard i231Ok "def idT {A : U 0} (x : El A) : El A := x\ndef h : Bool := idT true\n"
 
 -- The declaration's own name is not such a head, even when an import exports it with an implicit
--- parameter: a recursive call with trailing arguments goes through `recSelfCall` under `noImpApp`.
+-- parameter: a recursive call with trailing arguments is compared part by part down to `Numbered.selfCall`.
 private def i231LibF : String := "module LibF\ndef f {A : U 0} (x : El A) : El A := x\n"
 private def i231RecOk (name src : String) : Bool :=
   match checkSurfaceFiles (fun m => if m == "LibF" then some i231LibF else if m == name then some src else none)

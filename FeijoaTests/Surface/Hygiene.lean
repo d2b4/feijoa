@@ -234,8 +234,8 @@ private def hygLetOkCore : CoreModule := mustParseCore
 
 -- 46i. Transitive zeta-`let` capture via re-`let` under a later binder (Issue #16, Bug A).
 --      A flat `blocked` list erased `x` on the inner `let x := zero`, unblocking `y := x` whose
---      outer `x := a` had already been captured by `fun (a : Nat)`. Scoped `LetSlot` keeps the
---      outer `x` blocked in place; in Phase 11.2, the non-dependent surface term lowers to a
+--      outer `x := a` had already been captured by `fun (a : Nat)`. A scoped list keeps the
+--      outer `x` in place; in Phase 11.2, the non-dependent surface term lowers to a
 --      capture-avoiding beta-redex computing outer `a`. The dependent version is accepted since core
 --      has numbers (ADR-31).
 private def hygTransZetaSurface : SurfaceModule := mustParseSurface
@@ -746,8 +746,8 @@ private def shDeepCore (k : Nat) (bottom : CoreExpr) : CoreModule :=
 #guard match checkSurfaceModMatches 128 [] (shDeepSurface 40) (shDeepCore 40 .zero) with
   | .ok _ => true
   | _ => false
--- A core head wrapped in `.ann` is not peeled by Branch 1, so the guard leaves the `noImpApp`
--- fallback (with `annR`) in place and this hand-written spine is still accepted.
+-- A core head wrapped in `.ann` is no call of a declaration, so this hand-written spine is compared part
+-- by part and still accepted.
 #guard match checkSurfaceModMatches 128 [] (shDeepSurface 1)
     (shDeepCore 0 (.app (.ann (.var (mkName "w") []) (.pi (mkName "x") .nat .nat)) .zero)) with
   | .ok _ => true

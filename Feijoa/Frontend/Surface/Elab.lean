@@ -2443,7 +2443,7 @@ mutual
               else env
             let (st2, body', bodyTy) ← elabSurfaceTerm fuel envBody dctx Φ lctx' st1 body expShift
             let zk (t : ETm) : ETm := match zonk env.fuel st2 t with | .ok z => z | .outOfFuel => t
-            -- The validator's zeta rule (`checkSurfaceLetZeta`) needs the source body to name `x`, so a
+            -- The validator's rule for a replaced `let` (in `Numbered.ways`) needs the source body to name `x`, so a
             -- `let` whose body never does matches only a β-redex. `finishLetIn` decides from the
             -- zonked body, where a metavariable left open counts `x` through its spine, so it is
             -- not asked here (issue #395).
@@ -2754,7 +2754,7 @@ def instBinderFuel : Nat := 64
     binder's without postponing a constraint, one level deep. Each result is the state, the term,
     its type, the hypotheses it is built from, and the greatest depth among its premises. An
     explicit binder ends the walk with no result: `instance def` admits none
-    (`instanceDeclShape`), and the validator's `instArgsOk` neither. -/
+    (`instanceDeclShape`), and the validator's `Numbered.instOk` neither. -/
 private def instApplyPremises (env : ElabEnv) (slot : InstSlot) (t1 : List InstCand) :
     Nat → ElabState → ETm → ETm → List Nat → Nat → List (ElabState × ETm × ETm × List Nat × Nat)
   | 0, _, _, _, _, _ => []
@@ -2931,7 +2931,7 @@ private def etmAppSpine : ETm → List ETm → ETm × List ETm
   | .binOp .app f a, acc => etmAppSpine f (a :: acc)
   | t, acc => (t, acc)
 
-/-- `instArgsOk` (the validator's) on elaborated arguments: one argument per binder mode, every
+/-- What the validator's `Numbered.instOk` asks of a declared instance's arguments: one argument per binder mode, every
     mode implicit or instance, and `chk` admits each argument at an instance mode. -/
 private def instArgsOkE (chk : ETm → Option Bool) : List BinderMode → List ETm → Bool
   | [], [] => true
@@ -3132,7 +3132,7 @@ def resolveInstSlots (env : ElabEnv) (drain : ElabState → Except SurfaceElabEr
 
 /-- A declared instance (`instance def`, ADR-19 rule 4) takes only implicit and instance binders
     and has a class type, a structure: the search applies it at a slot with nothing written for
-    it, and the validator admits it there only so (`instArgsOk`). -/
+    it, and the validator admits it there only so (`Numbered.instOk`). -/
 def checkInstanceDeclShape (env : ElabEnv) (d : SurfaceDecl) (lctx : List LocalEntry) (st : ElabState)
     (retTy : ETm) : Except SurfaceElabErr Unit := do
   if !d.isInstance then return

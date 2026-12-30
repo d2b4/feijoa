@@ -1433,9 +1433,9 @@ abbrev surfaceBranchesVarFree (v : Name) (brs : List (SurfacePat × SurfaceExpr)
   SurfaceBranches.anyScoped (surfaceVarFreeSpec v) brs ()
 
 /-- When a recursive step branch uses the scrutinee, the scrutinee stands for the constructor
-    form over the pattern binders (`natStepScrut k`, `listStepScrut h t`), so those binders must
+    form over the pattern binders (`succ k`, `cons h t`), so those binders must
     be distinct names and not `_`: neither `cons _ t` nor `cons h h` can name `cons hd tl`
-    (issue #38, PR #40 review, shared by `Validate`, `Binding`, and `Elab` in `#148`). -/
+    (issue #38, PR #40 review, shared by `Validate` and `Elab`). -/
 def scrutBindersOk (scrutName : Name) (pats : List Name) (step : SurfaceExpr) : Bool :=
   pats.any (nameEq · scrutName) || !surfaceVarFree scrutName step ||
     (distinctNames pats && !pats.any (nameEq · wildcardName))
