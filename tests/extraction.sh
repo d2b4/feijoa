@@ -2983,9 +2983,12 @@ run_cmds_parallel \
   "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.quotient --output '$scratch/big_quotient.lean'" \
   "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.remainder --output '$scratch/big_remainder.lean'" \
   "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.common_divisor --output '$scratch/big_common_divisor.lean'" \
-  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.power --output '$scratch/big_power.lean'"
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.power --output '$scratch/big_power.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.scaled_power --output '$scratch/big_scaled_power.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.power_of_power --output '$scratch/big_power_of_power.lean'"
 compile_native_parallel "$scratch" big_mul_sub:big_mul_sub.lean big_same:big_same.lean big_least:big_least.lean big_quotient:big_quotient.lean \
-  big_remainder:big_remainder.lean big_common_divisor:big_common_divisor.lean big_power:big_power.lean
+  big_remainder:big_remainder.lean big_common_divisor:big_common_divisor.lean big_power:big_power.lean \
+  big_scaled_power:big_scaled_power.lean big_power_of_power:big_power_of_power.lean
 # Each runs in 4 GB of address space, most of which a native program reserves when it starts, and within 60 s.
 # By counting, each row with a number near 10^20 would take at least 10^19 steps, and `least` on 10^8 and 3
 # would build 10^8 functions if it ran from the bottom up.
@@ -2995,7 +2998,9 @@ for row in 'mul_sub|[100000000000000000000,100000000000000000000,1]|999999999999
   'quotient|[7,0]|0' 'quotient|[20,7]|2' 'quotient|[21,7]|3' 'quotient|[6,7]|0' 'quotient|[7,1]|7' \
   'remainder|[100000000000000000000,7]|2' 'remainder|[7,0]|7' 'remainder|[20,7]|6' 'remainder|[21,7]|0' 'remainder|[6,7]|6' 'remainder|[7,1]|0' \
   'common_divisor|[123456789012345678901234567890,98765432109876543210]|90' 'common_divisor|[0,5]|5' 'common_divisor|[5,0]|5' \
-  'power|[1,100000000000000000000]|1' 'power|[0,0]|1' 'power|[0,100000000000000000000]|0' 'power|[7,3]|343'; do
+  'power|[1,100000000000000000000]|1' 'power|[0,0]|1' 'power|[0,100000000000000000000]|0' 'power|[7,3]|343' \
+  'scaled_power|[2,100000000000000000000,0]|0' 'scaled_power|[1,4294967296,5]|5' 'scaled_power|[2,3,5]|40' \
+  'power_of_power|[100000000000000000000,0]|1' 'power_of_power|[3,2]|64'; do
   entry=${row%%|*}; rest=${row#*|}; input=${rest%%|*}; expected=${rest#*|}
   got="$(ulimit -v 4000000; timeout 60 "$scratch/big_$entry" "$input")" || got="exit $?"
   if [[ "$got" != "$expected" ]]; then
@@ -3028,18 +3033,34 @@ run_cmds_parallel \
   "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.merged_picked --output '$scratch/rec_merged_picked.lean'" \
   "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.union --output '$scratch/rec_union.lean'" \
   "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.first --output '$scratch/rec_first.lean'" \
-  "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.last_multiple --output '$scratch/rec_last_multiple.lean'"
+  "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.last_multiple --output '$scratch/rec_last_multiple.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.passed_multiple --output '$scratch/rec_passed_multiple.lean'"
 compile_native_parallel "$scratch" rec_merged:rec_merged.lean \
   rec_merged_picked:rec_merged_picked.lean rec_union:rec_union.lean \
-  rec_first:rec_first.lean rec_last_multiple:rec_last_multiple.lean
+  rec_first:rec_first.lean rec_last_multiple:rec_last_multiple.lean \
+  rec_passed_multiple:rec_passed_multiple.lean
 # A merge that computes a result which its branch does not use takes exponential time, and one that visits the
 # whole list at each call takes quadratic time: about a minute for these lists, which take well under a second.
 # The search stops after three steps, where going up from 0 would take 10^20.
 python3 - "$scratch" <<'PY'
-import json, subprocess, sys
+import json, resource, subprocess, sys
 
 scratch, n = sys.argv[1], 100000
 evens, odds = list(range(0, 2 * n, 2)), list(range(1, 2 * n, 2))
+
+def run(entry, args, expected):
+    r = subprocess.run([f"{scratch}/rec_{entry}"], input=json.dumps(args), capture_output=True, text=True, timeout=20)
+    if r.returncode != 0 or json.loads(r.stdout) != expected:
+        sys.exit(f"ERROR: native {entry} gave exit {r.returncode}, {r.stdout[:80]} {r.stderr[:200]}")
+
+# 20 million steps down to 0, which take 9 MB and 32 MB. A function kept for each step would take 470 MB.
+# These run first, because the peak is over all programs that have run.
+for entry, expected in (("last_multiple", 0), ("passed_multiple", 2 * 10 ** 7 - 1)):
+    run(entry, [10 ** 9 + 7, 2 * 10 ** 7], expected)
+    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024
+    if peak > 150:
+        sys.exit(f"ERROR: native {entry} took {peak} MB for 20 million steps")
+
 for entry, args, expected in (
     ("merged", [evens, odds], list(range(2 * n))),
     ("merged", [odds, []], odds),
@@ -3053,10 +3074,9 @@ for entry, args, expected in (
     ("first", [[]], 0),
     ("last_multiple", [7, 10 ** 20], 10 ** 20 - 2),
     ("last_multiple", [7, 0], 0),
+    ("passed_multiple", [2, 1], 0),
 ):
-    r = subprocess.run([f"{scratch}/rec_{entry}"], input=json.dumps(args), capture_output=True, text=True, timeout=20)
-    if r.returncode != 0 or json.loads(r.stdout) != expected:
-        sys.exit(f"ERROR: native {entry} gave exit {r.returncode}, {r.stdout[:80]} {r.stderr[:200]}")
+    run(entry, args, expected)
 PY
 
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"

@@ -89,3 +89,17 @@ def last_below (p : Nat -> Bool) (n : Nat) : Nat :=
 
 def last_multiple (d n : Nat) : Nat :=
   last_below (fun k => match nat_mod k d with | zero => true | succ _ => false end) n
+
+-- How many numbers the search passes. Each step adds one to the recursive result.
+def passed_below (p : Nat -> Bool) (n : Nat) : Nat :=
+  match n with
+  | zero => 0
+  | succ k =>
+      match p k with
+      | true => 0
+      | false => succ (passed_below p k)
+      end
+  end
+
+def passed_multiple (d n : Nat) : Nat :=
+  passed_below (fun k => match nat_mod k d with | zero => true | succ _ => false end) n

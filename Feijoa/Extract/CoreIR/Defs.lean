@@ -36,7 +36,10 @@ def NatOp.eval : NatOp → Nat → Nat → Nat
   | .mul => Nat.mul
   | .div => Nat.div
   | .mod => Nat.mod
-  | .pow => Nat.pow
+  | .pow => natPowHost
+
+/-- The type of a step of a fold that can stop (`FoldStep`). -/
+abbrev IRTy.step (A : IRTy) : IRTy := .sum A (.sum .unit (.arr A A))
 
 /-- Intrinsically typed `CoreIR` expressions for Fragments `F1`–`F4`. -/
 inductive IRExpr : List IRTy → IRTy → Type where
@@ -80,12 +83,12 @@ inductive IRExpr : List IRTy → IRTy → Type where
   | listFoldFun {Γ : List IRTy} {A B C : IRTy} :
       IRExpr Γ (.arr B C) → IRExpr (B :: .arr B C :: .list A :: A :: Γ) C → IRExpr Γ (.list A) →
         IRExpr Γ (.arr B C)
-  /-- A `natFold` whose step has its result (`inl`), or is a function of the recursive one (`inr`). -/
+  /-- A `natFold` whose step has its result, or takes over the recursive one, or computes something from it. -/
   | natFoldStop {Γ : List IRTy} {A : IRTy} :
-      IRExpr Γ A → IRExpr (.nat :: Γ) (.sum A (.arr A A)) → IRExpr Γ .nat → IRExpr Γ A
-  /-- A `listFold` whose step has its result, or is a function of the recursive one. -/
+      IRExpr Γ A → IRExpr (.nat :: Γ) A.step → IRExpr Γ .nat → IRExpr Γ A
+  /-- A `listFold` with such a step. -/
   | listFoldStop {Γ : List IRTy} {A B : IRTy} :
-      IRExpr Γ B → IRExpr (.list A :: A :: Γ) (.sum B (.arr B B)) → IRExpr Γ (.list A) → IRExpr Γ B
+      IRExpr Γ B → IRExpr (.list A :: A :: Γ) B.step → IRExpr Γ (.list A) → IRExpr Γ B
   | lam {Γ : List IRTy} {A B : IRTy} :
       IRExpr (A :: Γ) B → IRExpr Γ (.arr A B)
   | app {Γ : List IRTy} {A B : IRTy} :
@@ -341,11 +344,32 @@ def IRExpr.mulAdd {Γ : List IRTy} (n a z : IRExpr Γ .nat) : IRExpr Γ .nat :=
   | .nLit 0 => .natOp .mul n a
   | z => .natOp .add (.natOp .mul n a) z
 
-/-- `a ^ n * z`, without the product when `z` is the literal `1`. -/
+/-- `a ^ n * z`, without the product when `z` is the literal `1`. A `z` that is `0` gives `0`, and the power
+    is not computed then: it can be too large for the memory. -/
 def IRExpr.powMul {Γ : List IRTy} (n a z : IRExpr Γ .nat) : IRExpr Γ .nat :=
   match z with
+  | .nLit 0 => .nLit 0
   | .nLit 1 => .natOp .pow a n
-  | z => .natOp .mul (.natOp .pow a n) z
+  | .nLit k => .natOp .mul (.natOp .pow a n) (.nLit k)
+  | z => .natCase (.nLit 0) (.natOp .mul (.natOp .pow a.weaken1 n.weaken1) (.succ (.var .here))) z
+
+/-- Whether computing `e` takes a few steps, and no number much longer than those it starts from. -/
+def IRExpr.cheap {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
+  | .var _ | .nLit _ => true
+  | .succ e | .fst e | .snd e => e.cheap
+  | .natOp .add a b | .natOp .sub a b => a.cheap && b.cheap
+  | _ => false
+
+/-- `op n a z`, for an `op` that is `z` when `n` is `0`. An `a` that takes work is computed only when `n` is
+    not `0`, as in the fold that this replaces. -/
+def IRExpr.repeated (op : ∀ {Γ : List IRTy}, IRExpr Γ .nat → IRExpr Γ .nat → IRExpr Γ .nat → IRExpr Γ .nat)
+    {Γ : List IRTy} (n a z : IRExpr Γ .nat) : IRExpr Γ .nat :=
+  if a.cheap then op n a z
+  else
+    match z with
+    | .nLit k => .natCase (.nLit k) (op (.succ (.var .here)) a.weaken1 (.nLit k)) n
+    | z => .letIn z (.natCase (.var .here)
+        (op (.succ (.var .here)) a.weaken1.weaken1 (.var (.there .here))) n.weaken1)
 
 /-- A fold to `Nat`, when it adds or multiplies.
     - The step `succ ih` counts up from `z`, so the fold is `n + z`.
@@ -358,19 +382,19 @@ def IRExpr.foldNat {Γ : List IRTy} (z : IRExpr Γ .nat) (s : IRExpr (.nat :: .n
   | .succ (.var .here) => .natOp .add n z
   | .natOp .add a (.var .here) =>
       match a.prename IRPRen.drop01 with
-      | some a' => mulAdd n a' z
+      | some a' => repeated mulAdd n a' z
       | none => .natFold z s n
   | .natOp .add (.var .here) a =>
       match a.prename IRPRen.drop01 with
-      | some a' => mulAdd n a' z
+      | some a' => repeated mulAdd n a' z
       | none => .natFold z s n
   | .natOp .mul a (.var .here) =>
       match a.prename IRPRen.drop01 with
-      | some a' => powMul n a' z
+      | some a' => repeated powMul n a' z
       | none => .natFold z s n
   | .natOp .mul (.var .here) a =>
       match a.prename IRPRen.drop01 with
-      | some a' => powMul n a' z
+      | some a' => repeated powMul n a' z
       | none => .natFold z s n
   | s => .natFold z s n
 

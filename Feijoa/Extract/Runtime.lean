@@ -131,39 +131,84 @@ def listFoldHost {α β : Type} (z : β) (c : α → List α → β → β) (xs 
   | [], b => z b
   | h :: t, b => c h t (listFoldFunHost z c t) b
 
+/-- What one step of a fold that can stop gives: its result (`inl`), or that the recursive result is its
+    result (`inr (inl ())`), or a function of the recursive result (`inr (inr f)`). -/
+abbrev FoldStep (β : Type) : Type := Sum β (Sum Unit (β → β))
+
 /-- Give a result to the steps that wait for it, the last one first. -/
 def unwind {β : Type} : List (β → β) → β → β
   | [], v => v
   | k :: ks, v => unwind ks (k v)
 
-/-- Go down from `n` until a step has its result without the recursive one (`inl`), and give it to the
-    steps that did need theirs (`inr`), which wait in a list and not on the stack. The base case is
-    computed only if it is reached. -/
-@[specialize] def natFoldStopLoop {β : Type} (z : Unit → β) (s : Nat → Sum β (β → β)) :
-    Nat → List (β → β) → β
-  | 0, ks => unwind ks (z ())
-  | k + 1, ks =>
+/-- What a step gives when the recursive result is `ih`. -/
+@[inline] def resume {β : Type} (o : FoldStep β) (ih : β) : β :=
+  match o with
+  | .inl v => v
+  | .inr (.inl _) => ih
+  | .inr (.inr f) => f ih
+
+/-- Go up through `rem` steps from `k`. -/
+@[specialize] def resumeLoop {β : Type} (s : Nat → FoldStep β) : Nat → Nat → β → β
+  | 0, _, acc => acc
+  | rem + 1, k, acc => resumeLoop s rem (k + 1) (resume (s k) acc)
+
+/-- Go down until a step has its result, keep nothing but the number `up` of steps passed, and go up again
+    through these. Each step runs twice. -/
+@[specialize] def natFoldStopTwice {β : Type} (z : Unit → β) (s : Nat → FoldStep β) : Nat → Nat → β
+  | 0, up => resumeLoop s up 0 (z ())
+  | k + 1, up =>
+      match s k with
+      | .inl v => resumeLoop s up (k + 1) v
+      | .inr _ => natFoldStopTwice z s k (up + 1)
+
+/-- Go down from `n` until a step has its result without the recursive one, and give it to the steps that
+    compute something from theirs, which wait in a list and not on the stack. A step whose result is the
+    recursive one does not wait, so a search needs no memory for its steps. When `room` steps wait, the rest
+    runs twice instead (`natFoldStopTwice`), which bounds the memory. The base case is computed only if it is
+    reached. -/
+@[specialize] def natFoldStopLoop {β : Type} (z : Unit → β) (s : Nat → FoldStep β) :
+    Nat → Nat → List (β → β) → β
+  | 0, _, ks => unwind ks (z ())
+  | k + 1, room, ks =>
       match s k with
       | .inl v => unwind ks v
-      | .inr f => natFoldStopLoop z s k (f :: ks)
+      | .inr (.inl _) => natFoldStopLoop z s k room ks
+      | .inr (.inr f) =>
+          match room with
+          | 0 => unwind ks (natFoldStopTwice z s k 1)
+          | room + 1 => natFoldStopLoop z s k room (f :: ks)
 
 /-- `natFoldHost` for a step that does not always need the recursive result. -/
-@[specialize] def natFoldStopHost {β : Type} (z : Unit → β) (s : Nat → Sum β (β → β)) (n : Nat) : β :=
-  natFoldStopLoop z s n []
+@[specialize] def natFoldStopHost {β : Type} (z : Unit → β) (s : Nat → FoldStep β) (n : Nat) : β :=
+  natFoldStopLoop z s n 1000000 []
 
 /-- `natFoldStopLoop` for a list, from the front. -/
-@[specialize] def listFoldStopLoop {α β : Type} (z : Unit → β) (c : α → List α → Sum β (β → β)) :
+@[specialize] def listFoldStopLoop {α β : Type} (z : Unit → β) (c : α → List α → FoldStep β) :
     List α → List (β → β) → β
   | [], ks => unwind ks (z ())
   | h :: t, ks =>
       match c h t with
       | .inl v => unwind ks v
-      | .inr f => listFoldStopLoop z c t (f :: ks)
+      | .inr (.inl _) => listFoldStopLoop z c t ks
+      | .inr (.inr f) => listFoldStopLoop z c t (f :: ks)
 
 /-- `listFoldHost` for a step that does not always need the recursive result. -/
-@[specialize] def listFoldStopHost {α β : Type} (z : Unit → β) (c : α → List α → Sum β (β → β))
+@[specialize] def listFoldStopHost {α β : Type} (z : Unit → β) (c : α → List α → FoldStep β)
     (xs : List α) : β :=
   listFoldStopLoop z c xs []
+
+/-- `a ^ n` by squaring, with `n` halved at each call. The first argument bounds the calls. -/
+def natPowLoop : Nat → Nat → Nat → Nat
+  | 0, _, _ => 1
+  | fuel + 1, a, n =>
+      if n = 0 then 1
+      else
+        let h := natPowLoop fuel a (n / 2)
+        if n % 2 = 1 then h * h * a else h * h
+
+/-- `a ^ n`. The compiled `Nat.pow` stops the program when `n` is 2 ^ 32 or more, unless `a` is 0 or 1. -/
+def natPowHost (a n : Nat) : Nat :=
+  natPowLoop (n + 1) a n
 
 /-! ## 3. Structured JSON Boundary Codec (`List Char`) -/
 

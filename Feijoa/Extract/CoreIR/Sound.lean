@@ -226,29 +226,45 @@ theorem listFoldFunHost_eq {α β γ : Type} (z : β → γ) (c : α → List α
   | [] => rfl
   | h :: t => by rw [listFoldHost_cons, ← listFoldFunHost_eq z c t]; rfl
 
-/-- What a step of `natFoldStopHost` or `listFoldStopHost` gives with the recursive result `ih`. -/
-def resume {β : Type} (o : Sum β (β → β)) (ih : β) : β :=
-  match o with
-  | .inl v => v
-  | .inr f => f ih
-
-private theorem natFoldStopLoop_eq {β : Type} (z : Unit → β) (s : Nat → Sum β (β → β)) :
-    ∀ (n : Nat) (ks : List (β → β)),
-      natFoldStopLoop z s n ks = unwind ks (natFoldHost (z ()) (fun k ih => resume (s k) ih) n)
+private theorem natFoldStopTwice_eq {β : Type} (z : Unit → β) (s : Nat → FoldStep β) :
+    ∀ n up : Nat, natFoldStopTwice z s n up =
+      resumeLoop s up n
+        (natFoldHost (z ()) (fun k ih => resume (s k) ih) n)
   | 0, _ => rfl
-  | k + 1, ks => by
+  | k + 1, up => by
+      rw [natFoldHost_succ]
+      unfold natFoldStopTwice
+      cases h : s k with
+      | inl v => rfl
+      | inr o =>
+          refine (natFoldStopTwice_eq z s k (up + 1)).trans ?_
+          rw [resumeLoop, h]
+
+private theorem natFoldStopLoop_eq {β : Type} (z : Unit → β) (s : Nat → FoldStep β) :
+    ∀ (n room : Nat) (ks : List (β → β)),
+      natFoldStopLoop z s n room ks = unwind ks (natFoldHost (z ()) (fun k ih => resume (s k) ih) n)
+  | 0, _, _ => rfl
+  | k + 1, room, ks => by
       rw [natFoldHost_succ]
       unfold natFoldStopLoop
-      cases s k with
+      cases h : s k with
       | inl v => rfl
-      | inr f => exact natFoldStopLoop_eq z s k (f :: ks)
+      | inr o =>
+          cases o with
+          | inl _ => exact natFoldStopLoop_eq z s k room ks
+          | inr f =>
+              cases room with
+              | zero =>
+                  refine congrArg (unwind ks) ((natFoldStopTwice_eq z s k 1).trans ?_)
+                  rw [resumeLoop, h]; rfl
+              | succ room => exact natFoldStopLoop_eq z s k room (f :: ks)
 
 /-- Stopping where a step does not need the recursive result computes what `natFoldHost` does. -/
-theorem natFoldStopHost_eq {β : Type} (z : Unit → β) (s : Nat → Sum β (β → β)) (n : Nat) :
+theorem natFoldStopHost_eq {β : Type} (z : Unit → β) (s : Nat → FoldStep β) (n : Nat) :
     natFoldStopHost z s n = natFoldHost (z ()) (fun k ih => resume (s k) ih) n :=
-  natFoldStopLoop_eq z s n []
+  natFoldStopLoop_eq z s n _ []
 
-private theorem listFoldStopLoop_eq {α β : Type} (z : Unit → β) (c : α → List α → Sum β (β → β)) :
+private theorem listFoldStopLoop_eq {α β : Type} (z : Unit → β) (c : α → List α → FoldStep β) :
     ∀ (xs : List α) (ks : List (β → β)),
       listFoldStopLoop z c xs ks = unwind ks (listFoldHost (z ()) (fun h t ih => resume (c h t) ih) xs)
   | [], _ => rfl
@@ -257,10 +273,13 @@ private theorem listFoldStopLoop_eq {α β : Type} (z : Unit → β) (c : α →
       unfold listFoldStopLoop
       cases c h t with
       | inl v => rfl
-      | inr f => exact listFoldStopLoop_eq z c t (f :: ks)
+      | inr o =>
+          cases o with
+          | inl _ => exact listFoldStopLoop_eq z c t ks
+          | inr f => exact listFoldStopLoop_eq z c t (f :: ks)
 
 /-- Stopping where a step does not need the recursive result computes what `listFoldHost` does. -/
-theorem listFoldStopHost_eq {α β : Type} (z : Unit → β) (c : α → List α → Sum β (β → β)) (xs : List α) :
+theorem listFoldStopHost_eq {α β : Type} (z : Unit → β) (c : α → List α → FoldStep β) (xs : List α) :
     listFoldStopHost z c xs = listFoldHost (z ()) (fun h t ih => resume (c h t) ih) xs :=
   listFoldStopLoop_eq z c xs []
 
@@ -752,12 +771,70 @@ theorem IRExpr.eval_mulAdd {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR
   unfold mulAdd
   split <;> rfl
 
+theorem natPowLoop_eq (a : Nat) : ∀ fuel n : Nat, n < fuel → natPowLoop fuel a n = a ^ n
+  | 0, _, h => absurd h (Nat.not_lt_zero _)
+  | fuel + 1, n, h => by
+      rw [natPowLoop]
+      by_cases hn : n = 0
+      · rw [ite_eq_left hn, hn, Nat.pow_zero]
+      · simp only [ite_eq_right hn, natPowLoop_eq a fuel (n / 2) (by omega), ← Nat.pow_add, ← Nat.pow_succ]
+        split <;> congr 1 <;> omega
+
+/-- `natPowHost` is the power. -/
+theorem natPowHost_eq (a n : Nat) : natPowHost a n = a ^ n :=
+  natPowLoop_eq a _ n (Nat.lt_succ_self n)
+
 theorem IRExpr.eval_powMul {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ) :
     (powMul n a z).eval ρ = a.eval ρ ^ n.eval ρ * z.eval ρ := by
   unfold powMul
   split
-  · exact (Nat.mul_one _).symm
-  · rfl
+  · exact (Nat.mul_zero _).symm
+  · exact (natPowHost_eq _ _).trans (Nat.mul_one _).symm
+  · exact congrArg (· * _) (natPowHost_eq _ _)
+  · simp only [eval, NatOp.eval, EnvIR.get, natPowHost_eq]
+    cases z.eval ρ with
+    | zero => exact (Nat.mul_zero _).symm
+    | succ k =>
+        dsimp only
+        rw [eval_weaken1 a (B := .nat) k ρ, eval_weaken1 n (B := .nat) k ρ]
+        rfl
+
+private theorem IRExpr.eval_repeated
+    {op : ∀ {Γ : List IRTy}, IRExpr Γ .nat → IRExpr Γ .nat → IRExpr Γ .nat → IRExpr Γ .nat}
+    {g : Nat → Nat → Nat → Nat}
+    (hop : ∀ {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ),
+      (op n a z).eval ρ = g (n.eval ρ) (a.eval ρ) (z.eval ρ))
+    (h0 : ∀ a z, g 0 a z = z) {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ) :
+    (repeated op n a z).eval ρ = g (n.eval ρ) (a.eval ρ) (z.eval ρ) := by
+  unfold repeated
+  split
+  · exact hop n a z ρ
+  · split
+    · simp only [eval]
+      cases n.eval ρ with
+      | zero => exact (h0 _ _).symm
+      | succ k =>
+          simp only [hop, eval, EnvIR.get]
+          rw [eval_weaken1 a (B := .nat) k ρ]
+    · rename_i hz
+      clear hz
+      simp only [eval]
+      rw [eval_weaken1 n (B := .nat) (z.eval ρ) ρ]
+      cases n.eval ρ with
+      | zero => exact (h0 _ _).symm
+      | succ k =>
+          simp only [hop, eval, EnvIR.get]
+          rw [eval_weaken1 a.weaken1 (B := .nat) k (z.eval ρ, ρ), eval_weaken1 a (B := .nat) (z.eval ρ) ρ]
+
+private theorem IRExpr.eval_repeated_mulAdd {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ) :
+    (repeated mulAdd n a z).eval ρ = n.eval ρ * a.eval ρ + z.eval ρ :=
+  eval_repeated (g := fun n a z => n * a + z) eval_mulAdd
+    (fun a z => by simp only [Nat.zero_mul, Nat.zero_add]) n a z ρ
+
+private theorem IRExpr.eval_repeated_powMul {Γ : List IRTy} (n a z : IRExpr Γ .nat) (ρ : EnvIR Γ) :
+    (repeated powMul n a z).eval ρ = a.eval ρ ^ n.eval ρ * z.eval ρ :=
+  eval_repeated (g := fun n a z => a ^ n * z) eval_powMul
+    (fun a z => by simp only [Nat.pow_zero, Nat.one_mul]) n a z ρ
 
 theorem IRExpr.eval_foldNat {Γ : List IRTy} (z : IRExpr Γ .nat)
     (s : IRExpr (.nat :: .nat :: Γ) .nat) (n : IRExpr Γ .nat) (ρ : EnvIR Γ) :
@@ -768,7 +845,7 @@ theorem IRExpr.eval_foldNat {Γ : List IRTy} (z : IRExpr Γ .nat)
   · rename_i a
     split
     · rename_i a' ha
-      refine (eval_mulAdd n a' z ρ).trans ((natFoldHost_repeat (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
+      refine (eval_repeated_mulAdd n a' z ρ).trans ((natFoldHost_repeat (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
       simp only [eval]
       congr 1; funext k ih
       rw [eval_prename IRPRen.drop01 a (drop01_ok (X := .nat) (Y := .nat) ih k ρ) ha]
@@ -777,7 +854,7 @@ theorem IRExpr.eval_foldNat {Γ : List IRTy} (z : IRExpr Γ .nat)
   · rename_i a _
     split
     · rename_i a' ha
-      refine (eval_mulAdd n a' z ρ).trans ((natFoldHost_repeat (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
+      refine (eval_repeated_mulAdd n a' z ρ).trans ((natFoldHost_repeat (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
       simp only [eval]
       congr 1; funext k ih
       rw [eval_prename IRPRen.drop01 a (drop01_ok (X := .nat) (Y := .nat) ih k ρ) ha]
@@ -786,7 +863,7 @@ theorem IRExpr.eval_foldNat {Γ : List IRTy} (z : IRExpr Γ .nat)
   · rename_i a
     split
     · rename_i a' ha
-      refine (eval_powMul n a' z ρ).trans ((natFoldHost_pow (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
+      refine (eval_repeated_powMul n a' z ρ).trans ((natFoldHost_pow (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
       simp only [eval]
       congr 1; funext k ih
       rw [eval_prename IRPRen.drop01 a (drop01_ok (X := .nat) (Y := .nat) ih k ρ) ha]
@@ -795,7 +872,7 @@ theorem IRExpr.eval_foldNat {Γ : List IRTy} (z : IRExpr Γ .nat)
   · rename_i a _
     split
     · rename_i a' ha
-      refine (eval_powMul n a' z ρ).trans ((natFoldHost_pow (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
+      refine (eval_repeated_powMul n a' z ρ).trans ((natFoldHost_pow (z.eval ρ) (a'.eval ρ) (n.eval ρ)).symm.trans ?_)
       simp only [eval]
       congr 1; funext k ih
       rw [eval_prename IRPRen.drop01 a (drop01_ok (X := .nat) (Y := .nat) ih k ρ) ha]

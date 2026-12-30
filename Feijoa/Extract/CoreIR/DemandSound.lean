@@ -163,15 +163,38 @@ private theorem eval_drop0 {Δ Γ : List IRTy} {B C : IRTy} {r : IRRen (B :: Δ)
     (fun m m' hm => by cases m with | here => cases hm | there m0 => cases hm; rfl) h).trans
     (e.eval_rename r hρ)
 
+private theorem isVar_zero {Δ : List IRTy} {A B : IRTy} (e : IRExpr (B :: Δ) A) (h : e.isVar 0 = true) :
+    ∃ hA : B = A, e = hA ▸ .var .here := by
+  cases e with
+  | var m =>
+      cases m with
+      | here => exact ⟨rfl, rfl⟩
+      | there m => exact nomatch (h : (m.idx + 1 == 0) = true)
+  | _ => cases h
+
+private theorem resume_goOn {Δ : List IRTy} {B : IRTy} (e : IRExpr (B :: Δ) B) (σ : EnvIR Δ)
+    (b : B.denote) : resume (e.goOn.eval σ) b = e.eval (b, σ) := by
+  unfold IRExpr.goOn
+  split
+  · rename_i h
+    obtain ⟨_, rfl⟩ := isVar_zero e h
+    rfl
+  · rfl
+
+private theorem resume_rename_goOn {Δ Γ : List IRTy} {B : IRTy} (r : IRRen (B :: Δ) Γ) (e : IRExpr Γ B)
+    {σ : EnvIR Δ} {ρ : EnvIR Γ} {b : B.denote}
+    (hρ : ∀ {A} (m : IRMem Γ A), EnvIR.get (r m) (b, σ) = EnvIR.get m ρ) :
+    resume ((false, (e.rename r).goOn).2.eval σ) b = e.eval ρ :=
+  (resume_goOn _ σ b).trans (e.eval_rename r hρ)
+
 /-- The two forms of a step agree, whatever the recursive result `b` is. -/
-theorem IRExpr.eval_early {Γ : List IRTy} {C : IRTy} (e : IRExpr Γ C) :
-    ∀ {Δ : List IRTy} {B : IRTy} (i : Nat) (r : IRRen (B :: Δ) Γ) {σ : EnvIR Δ} {ρ : EnvIR Γ}
+theorem IRExpr.eval_early {Γ : List IRTy} {B : IRTy} (e : IRExpr Γ B) :
+    ∀ {Δ : List IRTy} (i : Nat) (r : IRRen (B :: Δ) Γ) {σ : EnvIR Δ} {ρ : EnvIR Γ}
       {b : B.denote} (_ : ∀ {A} (m : IRMem Γ A), EnvIR.get (r m) (b, σ) = EnvIR.get m ρ),
-      Sum.rec (motive := fun _ => C.denote) (fun v => v) (fun f => f b) ((e.early i r).2.eval σ) =
-        e.eval ρ := by
+      resume ((e.early i r).2.eval σ) b = e.eval ρ := by
   induction e with
   | ite c t e _ iht ihe =>
-      intro Δ B i r σ ρ b hρ
+      intro Δ i r σ ρ b hρ
       unfold early
       split
       · rename_i c' hc
@@ -179,9 +202,9 @@ theorem IRExpr.eval_early {Γ : List IRTy} {C : IRTy} (e : IRExpr Γ C) :
         cases c.eval ρ with
         | true => exact iht i r hρ
         | false => exact ihe i r hρ
-      · exact eval_rename r _ hρ
+      · exact resume_rename_goOn r _ hρ
   | natCase z s n ihz ihs _ =>
-      intro Δ B i r σ ρ b hρ
+      intro Δ i r σ ρ b hρ
       unfold early
       split
       · rename_i n' hn
@@ -189,9 +212,9 @@ theorem IRExpr.eval_early {Γ : List IRTy} {C : IRTy} (e : IRExpr Γ C) :
         cases n.eval ρ with
         | zero => exact ihz i r hρ
         | succ k => exact ihs (i + 1) r.liftUnder (liftUnder_ok (X := .nat) hρ k)
-      · exact eval_rename r _ hρ
+      · exact resume_rename_goOn r _ hρ
   | sumCase u v s ihu ihv _ =>
-      intro Δ B i r σ ρ b hρ
+      intro Δ i r σ ρ b hρ
       unfold early
       split
       · rename_i s' hs
@@ -199,9 +222,9 @@ theorem IRExpr.eval_early {Γ : List IRTy} {C : IRTy} (e : IRExpr Γ C) :
         cases s.eval ρ with
         | inl a => exact ihu (i + 1) r.liftUnder (liftUnder_ok hρ a)
         | inr a => exact ihv (i + 1) r.liftUnder (liftUnder_ok hρ a)
-      · exact eval_rename r _ hρ
+      · exact resume_rename_goOn r _ hρ
   | listCase z c xs ihz ihc _ =>
-      intro Δ B i r σ ρ b hρ
+      intro Δ i r σ ρ b hρ
       unfold early
       split
       · rename_i xs' hxs
@@ -211,22 +234,22 @@ theorem IRExpr.eval_early {Γ : List IRTy} {C : IRTy} (e : IRExpr Γ C) :
         | cons h t =>
             exact ihc (i + 2) (IRRen.liftUnder (IRRen.liftUnder r))
               (liftUnder_ok (X := .list _) (liftUnder_ok hρ h) t)
-      · exact eval_rename r _ hρ
+      · exact resume_rename_goOn r _ hρ
   | letIn e body _ ihb =>
-      intro Δ B i r σ ρ b hρ
+      intro Δ i r σ ρ b hρ
       unfold early
       split
       · rename_i e' he
         simp only [eval, eval_drop0 he hρ]
         exact ihb (i + 1) r.liftUnder (liftUnder_ok hρ (e.eval ρ))
-      · exact eval_rename r _ hρ
+      · exact resume_rename_goOn r _ hρ
   | _ =>
-      intro Δ B i r σ ρ b hρ
+      intro Δ i r σ ρ b hρ
       unfold early
       split
       · rename_i e' he
         exact eval_drop0 he hρ
-      · exact eval_rename r _ hρ
+      · exact resume_rename_goOn r _ hρ
 
 theorem IRExpr.eval_stopOpt {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) (ρ : EnvIR Γ) :
     e.stopOpt.eval ρ = e.eval ρ := by
@@ -239,9 +262,7 @@ theorem IRExpr.eval_stopOpt {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) (ρ : 
       congr 1; funext k ih
       have h := s.eval_early 0 (fun m => m) (σ := (k, ρ)) (ρ := (ih, k, ρ)) (b := ih) (fun _ => rfl)
       rw [hs] at h
-      rw [← h]
-      dsimp only [resume]
-      cases s'.eval (k, ρ) <;> rfl
+      exact h
     · rfl
   · rename_i z c xs
     split
@@ -251,9 +272,7 @@ theorem IRExpr.eval_stopOpt {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) (ρ : 
       have h := c.eval_early 0 (fun m => m) (σ := (tl, hd, ρ)) (ρ := (ih, tl, hd, ρ)) (b := ih)
         (fun _ => rfl)
       rw [hc] at h
-      rw [← h]
-      dsimp only [resume]
-      cases c'.eval (tl, hd, ρ) <;> rfl
+      exact h
     · rfl
   · rfl
 

@@ -150,51 +150,56 @@ def IRExpr.isVar {Γ : List IRTy} {A : IRTy} (i : Nat) : IRExpr Γ A → Bool
   | .var m => m.idx == i
   | _ => false
 
-/-- The body `e` of a step, as its result where it does not use the recursive one, and as a function of
-    that one where it does. It looks for the recursive result, which `r` puts in front, under the case
+/-- A branch of a step that uses the recursive result, variable `0`: it is that result, or computes
+    something from it. -/
+def IRExpr.goOn {Δ : List IRTy} {B : IRTy} (e : IRExpr (B :: Δ) B) : IRExpr Δ B.step :=
+  if e.isVar 0 then .inr (.inl .unitLit) else .inr (.inr (.lam e))
+
+/-- The body `e` of a step, as its result where it does not use the recursive one, and with `goOn`
+    where it does. It looks for the recursive result, which `r` puts in front, under the case
     splits, conditionals and `let`s that do not use it themselves. The `Bool` says whether there is a
     branch without it, other than for the last step of the fold: `i` is the index of the counter, or of
     the rest of the list, and `0` or the empty list there ends the fold anyway. -/
-def IRExpr.early {Δ Γ : List IRTy} {B C : IRTy} (i : Nat) (r : IRRen (B :: Δ) Γ) :
-    IRExpr Γ C → Bool × IRExpr Δ (.sum C (.arr B C))
+def IRExpr.early {Δ Γ : List IRTy} {B : IRTy} (i : Nat) (r : IRRen (B :: Δ) Γ) :
+    IRExpr Γ B → Bool × IRExpr Δ B.step
   | .ite c t e =>
       match (c.rename r).prename IRPRen.drop0 with
       | some c' =>
           let t' := t.early i r
           let e' := e.early i r
           (t'.1 || e'.1, .ite c' t'.2 e'.2)
-      | none => (false, .inr (.lam ((IRExpr.ite c t e).rename r)))
+      | none => (false, ((IRExpr.ite c t e).rename r).goOn)
   | .natCase z s n =>
       match (n.rename r).prename IRPRen.drop0 with
       | some n' =>
           let z' := z.early i r
           let s' := s.early (i + 1) r.liftUnder
           (z'.1 && !n'.isVar i || s'.1, .natCase z'.2 s'.2 n')
-      | none => (false, .inr (.lam ((IRExpr.natCase z s n).rename r)))
+      | none => (false, ((IRExpr.natCase z s n).rename r).goOn)
   | .sumCase u v s =>
       match (s.rename r).prename IRPRen.drop0 with
       | some s' =>
           let u' := u.early (i + 1) r.liftUnder
           let v' := v.early (i + 1) r.liftUnder
           (u'.1 || v'.1, .sumCase u'.2 v'.2 s')
-      | none => (false, .inr (.lam ((IRExpr.sumCase u v s).rename r)))
+      | none => (false, ((IRExpr.sumCase u v s).rename r).goOn)
   | .listCase z c xs =>
       match (xs.rename r).prename IRPRen.drop0 with
       | some xs' =>
           let z' := z.early i r
           let c' := c.early (i + 2) (IRRen.liftUnder (IRRen.liftUnder r))
           (z'.1 && !xs'.isVar i || c'.1, .listCase z'.2 c'.2 xs')
-      | none => (false, .inr (.lam ((IRExpr.listCase z c xs).rename r)))
+      | none => (false, ((IRExpr.listCase z c xs).rename r).goOn)
   | .letIn e body =>
       match (e.rename r).prename IRPRen.drop0 with
       | some e' =>
           let body' := body.early (i + 1) r.liftUnder
           (body'.1, .letIn e' body'.2)
-      | none => (false, .inr (.lam ((IRExpr.letIn e body).rename r)))
+      | none => (false, ((IRExpr.letIn e body).rename r).goOn)
   | e =>
       match (e.rename r).prename IRPRen.drop0 with
       | some e' => (true, .inl e')
-      | none => (false, .inr (.lam (e.rename r)))
+      | none => (false, (e.rename r).goOn)
 
 /-- A fold whose step does not always need the recursive result, as one that stops where it does not. A
     fold that computes every recursive result first makes a merge written in the usual way take

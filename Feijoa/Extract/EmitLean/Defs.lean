@@ -120,7 +120,7 @@ def emitNatOp : NatOp → String
   | .mul => "Nat.mul"
   | .div => "Nat.div"
   | .mod => "Nat.mod"
-  | .pow => "Nat.pow"
+  | .pow => "Feijoa.Extract.natPowHost"
 
 /-- Emit the Lean term representing a `NatOp`. -/
 def emitNatOpAST : NatOp → String

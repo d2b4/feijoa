@@ -416,6 +416,18 @@ private abbrev NN : IRTy := .arr .nat .nat
 #guard (IRExpr.natFold (Γ := [.nat]) (.nLit 3)
     (.natOp .mul (.var .here) (.var (.there (.there .here)))) (.nLit 5)).optNat =
   .natOp .mul (.natOp .pow (.var .here) (.nLit 5)) (.nLit 3)
+-- A start value of 0 gives 0 without the power, which can be too large for the memory.
+#guard (IRExpr.natFold (Γ := [.nat]) (.nLit 0)
+    (.natOp .mul (.var (.there (.there .here))) (.var .here)) (.nLit 5)).optNat = .nLit 0
+#guard (IRExpr.natFold (Γ := [.nat]) (.var .here)
+    (.natOp .mul (.nLit 2) (.var .here)) (.nLit 5)).optNat =
+  .natCase (.nLit 0) (.natOp .mul (.natOp .pow (.nLit 2) (.nLit 5)) (.succ (.var .here))) (.var .here)
+-- A factor that takes work is computed only if there is a step.
+#guard (IRExpr.natFold (Γ := [.nat]) (.nLit 0)
+    (.natOp .add (.natOp .pow (.nLit 2) (.var (.there (.there .here)))) (.var .here)) (.var .here)).optNat =
+  .natCase (.nLit 0) (.natOp .mul (.succ (.var .here)) (.natOp .pow (.nLit 2) (.var (.there .here)))) (.var .here)
+#guard natPowHost 7 0 = 1 && natPowHost 0 0 = 1 && natPowHost 0 5 = 0 && natPowHost 3 201 = 3 ^ 201
+#guard natPowHost 1 (2 ^ 70) = 1 && natPowHost 0 (2 ^ 70) = 0
 #guard (IRExpr.natFold (Γ := []) (.nLit 1)
     (.natOp .mul (.succ (.var (.there .here))) (.var .here)) (.nLit 5)).optNat =
   .natFold (.nLit 1) (.natOp .mul (.succ (.var (.there .here))) (.var .here)) (.nLit 5)
@@ -524,6 +536,13 @@ private def natStep (a b : IRExpr [.nat, .nat, .nat] .nat) (c : IRExpr [.nat, .n
   let e := natStep (.natOp .sub (.var (.there .here)) (.nLit 3))
     (.var (.there .here)) (.natOp .mul (.var (.there .here)) (.var (.there .here)))
   e.optDemand.eval () n == e.eval () n
+
+-- A branch that is the recursive result itself goes on without a function to keep, so a search needs no memory
+-- for its steps.
+#guard (natStep (.natOp .sub (.var (.there .here)) (.nLit 3))
+    (.var (.there .here)) (.var (.there .here))).optDemand =
+  .lam (.natFoldStop (.nLit 5) (.natCase (.inl (.var .here)) (.inr (.inl .unitLit))
+    (.natOp .sub (.var .here) (.nLit 3))) (.var .here))
 
 -- A fold over a list to functions whose step is a `lam` starts at the front.
 private def zipSumIR : IRExpr [] (.arr (.list .nat) (.arr .nat .nat)) :=

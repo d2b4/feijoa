@@ -117,7 +117,7 @@ Because `CoreIR` allows only structural folds (`natFold` backed by tail-recursiv
 | the same with `succ (ih b')`, as in `nat_min` | The same with one `natOp add` in each branch, for the steps that were counted |
 | any other `fun a => ...` | `natFoldFun`, which starts at `n` and makes the recursive call only where the step makes it |
 
-Two small rewrites let these shapes appear: applying a function that only does one operation becomes the operation, and a case split that puts a `Sum Unit Unit` together again is dropped, since that is what erasing the proofs of a decision leaves in `nat_dec_paths`. `IRExpr.eval_optNat` (`[propext, Quot.sound]`) proves that the pass keeps the value of every expression, so the extraction theorems keep their statements. The emitted program calls `Nat.add`, `Nat.sub`, `Nat.mul`, `Nat.div`, `Nat.mod` and `Nat.pow`, whose compiled form was already trusted with the Lean compiler.
+Two small rewrites let these shapes appear: applying a function that only does one operation becomes the operation, and a case split that puts a `Sum Unit Unit` together again is dropped, since that is what erasing the proofs of a decision leaves in `nat_dec_paths`. `IRExpr.eval_optNat` (`[propext, Quot.sound]`) proves that the pass keeps the value of every expression, so the extraction theorems keep their statements. The emitted program calls `Nat.add`, `Nat.sub`, `Nat.mul`, `Nat.div` and `Nat.mod`, whose compiled form was already trusted with the Lean compiler. A power is computed by squaring (`natPowHost` in `Runtime.lean`, with `natPowHost_eq`). The compiled `Nat.pow` stops the program when the exponent is 2³² or more, where the fold could still return: `0 * 2 ^ n` is `0`. For the same reason a power times a number that is `0` is not computed (`IRExpr.powMul`), and neither is a factor or a base that takes work when `n` is `0` (`IRExpr.repeated`).
 
 The step of `nat_div_mod` is that of Rocq's [`divmod`](../bibliography.md#rocq-division-of-naturals). It counts `u` down from `y`, and each time `u` runs out it adds one to the quotient `q`. After `n` steps the quotient is `q + (n + y - u) / (y + 1)`. Remainder, divisibility, greatest common divisor and least common multiple in `lib/` all run it, and Euclid's algorithm then takes a number of steps that depends on the number of digits.
 
@@ -125,7 +125,7 @@ The step of `nat_div_mod` is that of Rocq's [`divmod`](../bibliography.md#rocq-d
 
 - `natFoldFun` takes one step at a time. A division written in another way than the library's, such as by repeated subtraction, takes one step for each unit of the quotient or more. A step that does work after the call still needs stack in proportion to the smaller number. Under `extract --run` that is more stack than before the pass: a minimum that adds two at each step ran on 3,000,000 twice and now overflows the stack, though it still runs on 2,000,000 twice ([log](../research-log/2026-12-29-folds-over-nat.md)). The compiled program needs less memory than before.
 - A step that is not written as a `fun` keeps its fold. It may compute something once and use it in every call, and running it from the top could compute it once for each call.
-- A power whose exponent is 2³² or more stops the program with Lean's message "exponent is too big", unless the base is 0 or 1. Counting would have run out of memory instead.
+- A power needs memory for all its digits. A program that uses only a part of them, such as the last three, still computes all.
 - Folds over lists have no closed forms. They stop early and start at the front, as [described below](#folds-that-stop-early-592-599).
 - A recursion whose result has only a few values, such as the parity of a number computed by `negb`, takes one step for each unit: 0.3 s for 10⁸. No function of `lib/` that extracts is of this kind.
 - The kernel does not use this. Its [literal evaluator](numerals.md#62-the-literal-evaluator) has a closed form for steps that add a constant to the recursive result and for steps that ignore it, and none for multiplication or comparison.
@@ -157,11 +157,16 @@ The step of `nat_div_mod` is that of Rocq's [`divmod`](../bibliography.md#rocq-d
 
 - A `let` moves into the branches that use its value, if another branch does without it. The argument of a function that is written out counts as a `let`. So `orb a b` computes `b` only when `a` is false, and a merge stops early too if it picks its result through a helper function or names the recursive result before it compares. The value moves as it is when one place uses it or when it is small. When several places use a large one, the `let` binds a function that computes it, and each of them calls it, so the program does not grow. A value never moves into a `fun` or into the step of a fold, which may run many times.
 - A fold over a list to functions, whose step is a `lam`, becomes `listFoldFun` ([`optNat`](#folds-over-nat-568) already did the same for `Nat`). It starts at the front and makes the recursive call where the step makes it, as `natFoldFun` does.
-- For any other fold, over a list or a number, `IRExpr.early` splits the step at its case distinctions, conditionals and `let`s. A branch that does not use the recursive result becomes `inl` of its value. One that does becomes `inr` of a function from the recursive result. If there is a branch of the first kind, the fold becomes `natFoldStop` or `listFoldStop`. This goes down from the front, keeps the functions in a list, stops at the first `inl`, and then applies the functions to it, the last one first.
+- For any other fold, over a list or a number, `IRExpr.early` splits the step at its case distinctions, conditionals and `let`s. A branch that does not use the recursive result gives its value and ends the fold. One whose result is the recursive one, as when a search goes on, says only that. Any other becomes a function from the recursive result (`FoldStep` in `Runtime.lean`). If there is a branch of the first kind, the fold becomes `natFoldStop` or `listFoldStop`. This goes down from the front, keeps the functions in a list, stops at the first step that has its value, and then applies the functions to it, the last one first.
 
 A fold where only the last step has no recursive result (`match t with | nil => ... | cons ...` on the rest of the list) keeps its loop, since stopping there saves nothing. So does a step that needs the recursive result to choose its branch.
 
-**Costs.** `natFoldStop` and `listFoldStop` evaluate each step at most once and use no more stack than the loop, because the functions wait in a list. That list is new: a fold that goes all the way holds one function for each step. Counting down 30 million steps to a stop that comes last took 0.53 s and 695 MB, where the loop took 0.38 s and 13 MB.
+**Costs.** Neither `natFoldStop` nor `listFoldStop` uses more stack than the loop, because the functions wait in a list. A search keeps no function, so it needs no memory for its steps. Over numbers the list also has a limit. When a million functions wait, `natFoldStop` goes on without keeping them. It then goes up again from where it stopped and computes each of these steps a second time. A fold over a list holds one function for each item that it passes, which is less than the loop holds for it.
+
+| 300 million steps down to 0 | Loop | Keeping every function | Now |
+| --- | --- | --- | --- |
+| a search | 1.1 s, 9 MB | 4.2 s, 7.1 GB | 0.2 s, 9 MB |
+| counting the steps | 1.7 s, 9 MB | not run (712 MB for 30 million) | 0.9 s, 32 MB |
 
 **What is proved.** `natFoldStopHost_eq`, `listFoldStopHost_eq` and `listFoldFunHost_eq` say that the new runtime functions compute what `natFoldHost` and `listFoldHost` do, `IRExpr.eval_early` that the two forms of a step agree for every recursive result, `IRExpr.eval_sink` that a value may move, and `IRExpr.eval_optDemand` that the pass keeps the value of every expression (`[propext, Quot.sound]`). So the extraction theorems keep their statements.
 
@@ -180,7 +185,7 @@ A fold where only the last step has no recursive result (`match t with | nil => 
 
 **What it does not do.** A step that computes something large from the recursive result before it chooses a branch keeps its loop when two branches or more use that value. So does one where the branch that needs no recursive result is inside a pair.
 
-**What would change this:** a fold that is slow because it holds one function for each step, or a program that people want whose step has one of the shapes in the last paragraph.
+**What would change this:** a step that is slow to compute and waits more than a million times, so that computing it twice shows, or a program that people want whose step has one of the shapes in the last paragraph.
 
 #### Reading and printing long numbers (#586)
 
