@@ -58,7 +58,7 @@ A ported file starts with exactly these two lines before `module` (other comment
 -- Upstream source: <the original source that Quince's own provenance header names, or "none, original to Quince"> (license: <that source's license>)
 ```
 
-A file written for Feijoa (for example a lemma the port needed and Quince proves elsewhere) starts with `-- Origin: written for Feijoa` and the reason. Quince's provenance headers and its `docs/sources/` give the upstream source and license; copy them, do not infer them. Choosing a license for this repository is a prerequisite for distributing the library, not for writing it (PLAN.md Phase 12).
+A file written for Feijoa (for example a lemma the port needed and Quince proves elsewhere) starts with `-- Origin: written for Feijoa` and the reason. Quince's provenance headers and its `docs/sources/` give the upstream source and license; copy them, do not infer them. A file written for Feijoa is under Feijoa's own [MIT license](../LICENSE), and its ledger row says so. If it takes names, definitions or statements from another library, the row also names that library's license. A source under a license that [NOTICE](../NOTICE) does not list needs its notice in `licenses/` and an entry there.
 
 ## Ledger
 
