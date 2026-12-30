@@ -174,7 +174,7 @@ def statementsFile (fuel : Nat) (interfaces : List Interface) (cs : List Char) :
 
 /-- Why `made`, the interface of a module elaborated with its proofs, is not `first`, which was made without them. -/
 def interfaceMismatch (first made : Interface) : Diagnostic :=
-  let differs := (first.globals.reverse.zip made.globals.reverse).find? fun (x, y) => !sameGlobal x y
+  let differs := (first.globals.reverse.zip made.globals.reverse).find? fun (x, y) => x ≠ y
   match differs with
   | some (_, d) =>
       { importError "INTERFACE_MISMATCH" made.name
@@ -189,7 +189,7 @@ def objectFiles (fuel : Nat) (interfaces : List (Interface × ByteArray)) (cs : 
     (same : Option Interface := none) : Except Diagnostic (ByteArray × ByteArray) := do
   let made ← (elaborate fuel (interfaces.map Prod.fst) cs).mapError diagnosticOfElabErr
   if let some first := same then
-    unless first.same made.interface do throw (interfaceMismatch first made.interface)
+    unless first = made.interface do throw (interfaceMismatch first made.interface)
   let defect := objectFileDefect made.core.name
   let some interface := encodeInterface made.interface | throw defect
   let some imports := made.imports.mapM fun name => do

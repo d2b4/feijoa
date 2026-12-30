@@ -4,8 +4,7 @@ import Feijoa.Frontend.Surface.ElabIR.Ops
 /-!
 # Comparing the author's text with core that has numbered variables (`Feijoa.Frontend.Surface.Numbered`)
 
-ADR-31, step 1. These rules are meant to replace `SurfaceMatches` and the rest of `Validate/`. Until the
-elaborator's result and the object files have numbers too, only the tests use them.
+The rules of ADR-31. `Validate/Decls.lean` uses them for whole declarations and modules.
 
 The kernel checks core. This file says when core is what the author wrote: `Matches` for expressions and
 `Body` for the body of a declaration. Core is the elaborator's `ETm`, in which a bound variable is the
@@ -100,9 +99,10 @@ def spine : ETm → List ETm → ETm × List ETm
   | .binOp .app f u, acc => spine f (u :: acc)
   | t, acc => (t, acc)
 
-def lvlOk (l : SLvl) (l' : ELvl) : Bool := sLvlEqv l l'.toSLvlDisplay
+/-- The two levels are equal for every value of their parameters (`lvlOk_elabLvl`). -/
+def lvlOk (l : SLvl) (l' : ELvl) : Bool := sLvlEqv l l'.toText
 def lvlsOk (arity : Nat) (ls? : Option (List SLvl)) (ls' : List ELvl) : Bool :=
-  lvlsMatch false arity ls? (ls'.map (·.toSLvlDisplay))
+  lvlsMatch false arity ls? (ls'.map (·.toText))
 
 def visible (G : Globals) (g : Name) : LookupOutcome SurfaceMetaEntry :=
   resolveVisibleUnqual (·.mod) (·.name) G.env G.mod G.specs g
@@ -635,8 +635,8 @@ theorem selfCall_bound {G : Globals} {c x n v} (hx : find x c.scope = some v) :
       | none => rfl
       | some w => simp only [hx, Option.isNone_some, Bool.and_false, Bool.false_and, given]; rfl
 
-/-- A name that a binder in scope has can only mean that binder. This is what the theorems about preserving
-    binding (`Binding.lean`) say for core with names. -/
+/-- A name that a binder in scope has can only mean that binder. While core had names, a proof of 5,700 lines
+    said this (ADR-31). -/
 theorem var_keeps_binder {G : Globals} {c x y l s n} (h : Matches G c (.var x none) (.lvar n))
     (hx : find x c.scope = some (.var y l, s)) : n < c.vars ∧ l = c.vars - 1 - n := by
   cases h with

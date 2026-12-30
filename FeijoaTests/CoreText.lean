@@ -1,4 +1,5 @@
 import Feijoa.Frontend.Surface.Parser
+import Feijoa.Frontend.Surface.ElabIR.Emit
 import Feijoa.Frontend.Resolve.Check.Defs
 
 /-!
@@ -9,7 +10,8 @@ write a core module as text, above all the adversarial ones that hand the valida
 tampered module that no elaborator run would produce.
 
 `coreOfSurfaceModule` serves them. The surface grammar contains every form the core printer writes, so
-the surface parser reads the text and this file copies the tree over, constructor by constructor.
+the surface parser reads the text and this file copies the tree over, constructor by constructor. The
+text has names for variables; `core` replaces them by numbers.
 It elaborates nothing: a form with no core counterpart (an implicit binder, an omitted motive,
 `let`, `match`, a tactic block, a hole) is refused, never filled in.
 
@@ -145,6 +147,10 @@ def coreOfExpr : SurfaceExpr → Option CoreExpr
         (← coreOfExpr fg) (← coreOfExpr sc))
   | _ => none
 
+/-- Core as the tests write it, with names. A dimension that no binder binds becomes a variable that no
+    binder binds, which the resolver refuses. -/
+def core (e : CoreExpr) : ETm := (coreExprToETm [] [] e).getD (.lvar 0)
+
 /-- A declaration with a parameter telescope has no core counterpart. -/
 def coreOfDecl (d : SurfaceDecl) : Option CoreDecl :=
   if d.params.isEmpty && !d.isInstance then do
@@ -153,7 +159,7 @@ def coreOfDecl (d : SurfaceDecl) : Option CoreDecl :=
       | none => some none
       | some b => (coreOfExpr b).map some
     some { span := d.span, kind := d.kind, name := d.name, levelParams := d.levelParams,
-           ty := ty, body := body }
+           ty := core ty, body := body.map core }
   else none
 
 def coreOfSurfaceModule (m : SurfaceModule) : Option CoreModule := do

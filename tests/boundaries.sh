@@ -133,23 +133,24 @@ set -e
 [[ "$override_rc" -eq 2 && "$override_err" == *"not FEIJOA_BIN_OVERRIDE"* ]] || \
   fail "expected exit 2 from extraction.sh with FEIJOA_BIN_OVERRIDE, got rc=$override_rc: $override_err"
 
-echo "  -> [D4] NAME_CAPTURE is reported, with exit 1, when a dependent capture cannot be avoided"
+echo "  -> [D4] A let value keeps its meaning under a binder that reuses its variable's name"
 mkdir -p "$scratch/cap"
 cat > "$scratch/cap/Shadow.fj" <<'FJ'
 module Shadow
 
 def f (a : Bool) : Bool -> Path Bool a a := let y := a in fun (a : Bool) => <i> y
 FJ
+cat > "$scratch/cap/Captured.fj" <<'FJ'
+module Captured
+
+def f (a : Bool) : Pi (b : Bool) -> Path Bool b b := let y := a in fun (a : Bool) => <i> y
+FJ
+"$feijoa_bin" check "$scratch/cap/Shadow.fj" > /dev/null || fail "a let value was refused under a binder of the same name"
 set +e
-"$feijoa_bin" check --json "$scratch/cap/Shadow.fj" > "$scratch/cap/out.json" 2> "$scratch/cap/err.json"
+"$feijoa_bin" check --json "$scratch/cap/Captured.fj" > "$scratch/cap/out.json" 2> "$scratch/cap/err.json"
 rc=$?
 set -e
-[[ "$rc" -eq 1 ]] || fail "expected exit 1 for an unavoidable capture, got $rc"
-python3 - "$scratch/cap/err.json" <<'PY'
-import json, sys
-d = json.loads(open(sys.argv[1]).read())
-assert d["code"] == "NAME_CAPTURE" and d["stage"] == "elab" and d["declaration"] == "Shadow.f", d
-PY
+[[ "$rc" -eq 1 ]] || fail "expected exit 1 for the inner variable's type, got $rc"
 
 echo "  -> [Phase 11.2] Non-dependent shadowing let lowers to beta-redex and computes the outer value"
 mkdir -p "$scratch/p112"
@@ -1675,15 +1676,14 @@ assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
 rep = json.loads(r_emit.stdout)
 assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
 
-# 2. Negative controls: NOT_QUOT, boundary mismatch, NAME_CAPTURE under Quot/quotRec/coeQuot
+# 2. Negative controls: NOT_QUOT, boundary mismatch, and a `let` whose variable the relation of `coeQuot`
+#    binds again (it has the wrong type because nothing captures it)
 neg_cases = [
     ("not_quot_in", "NOT_QUOT", "def bad : Nat := quotIn zero\n"),
     ("not_quot_eq", "NOT_QUOT", "def bad : Nat := quotEq zero zero tt 0\n"),
     ("bad_bdry", "PATH_BOUNDARY_MISMATCH",
      "def bad : Path (Quot Bool (x y. Unit)) (quotIn true) (quotIn true) := <i> quotEq true false tt i\n"),
-    ("let_cap_quot", "NAME_CAPTURE",
-     "def bad (a : Nat) : U 0 := let v := a in Quot Nat (x a. Path Nat x v)\n"),
-    ("let_cap_coequot", "NAME_CAPTURE",
+    ("let_cap_coequot", "TYPE_MISMATCH",
      "def bad (a : Nat) (q : Quot Nat (x a. Path Nat x a)) : Quot Nat (x a. Path Nat x a) :=\n"
      "  let v := a in coeQuot (i. Nat, (x a. Path Nat x v)) 0 0 q\n"),
 ]
@@ -1719,7 +1719,8 @@ assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
 rep = json.loads(r_emit.stdout)
 assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
 
-# 3. Negative controls: NOT_STRUCT, UNKNOWN_FIELD, AMBIGUOUS_FIELD, UNKNOWN_QUAL_NAME, NAME_CAPTURE
+# 3. Negative controls: NOT_STRUCT, UNKNOWN_FIELD, AMBIGUOUS_FIELD, UNKNOWN_QUAL_NAME, and a
+#    `let` whose variable an inner binder reuses
 neg_cases = [
     ("not_struct", "NOT_STRUCT", "def bad (n : Nat) : Nat := n.x\n"),
     ("plain_sigma", "NOT_STRUCT", "def P : U 0 := Sigma (x : Nat) * Nat\ndef bad (p : P) : Nat := p.x\n"),
@@ -1731,9 +1732,9 @@ neg_cases = [
      "structure D : U 0 extends L, R where d : Nat end\n"
      "def bad (d : D) : Nat := d.x\n"),
     ("unknown_qual", "UNKNOWN_QUAL_NAME", "def bad : Nat := NoSuchMod.Fn\n"),
-    ("let_cap_proj", "NAME_CAPTURE",
+    ("let_cap_proj", "PATH_BOUNDARY_MISMATCH",
      "structure P : U 0 where a : Nat end\n"
-     "def bad (p : P) : P -> Path Nat p.a p.a := let v := p in fun (p : P) => <i> v.a\n"),
+     "def bad (p : P) : Pi (q : P) -> Path Nat q.a q.a := let v := p in fun (p : P) => <i> v.a\n"),
 ]
 for label, exp_code, body in neg_cases:
     nf = d_s / f"SNeg_{label}.fj"
@@ -1829,7 +1830,8 @@ assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
 rep = json.loads(r_emit.stdout)
 assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
 
-# 3. Negative controls: NOT_PUSHOUT, boundary mismatch, NAME_CAPTURE under pushoutRec & coePushout
+# 3. Negative controls: NOT_PUSHOUT, boundary mismatch, and a `let` whose variable
+#    pushoutRec or coePushout binds again
 neg_cases = [
     ("not_pushout_inl", "NOT_PUSHOUT", "def bad : Nat := inlP zero\n"),
     ("not_pushout_inr", "NOT_PUSHOUT", "def bad : Nat := inrP zero\n"),
@@ -1837,11 +1839,7 @@ neg_cases = [
     ("not_pushout_rec", "NOT_PUSHOUT", "def bad (n : Nat) : Nat := pushoutRec (_. Nat) (a. a) (b. b) (_ _. zero) n\n"),
     ("bad_bdry", "PATH_BOUNDARY_MISMATCH",
      "def bad : Path (Pushout Bool Bool Unit (fun _ => true) (fun _ => false)) (inlP true) (inrP true) := <i> glueP tt i\n"),
-    ("let_cap_pushoutrec", "NAME_CAPTURE",
-     "def c0 : Bool -> Nat := fun _ => zero\n"
-     "def P : U 0 := Pushout Nat Nat Bool c0 c0\n"
-     "def bad (a : Nat) (x : P) : Nat := let v := a in pushoutRec (_. Nat) (a. v) (b. v) (c i. v) x\n"),
-    ("let_cap_coepushout", "NAME_CAPTURE",
+    ("let_cap_coepushout", "TYPE_MISMATCH",
      "def bad (p : Path (U 0) Nat Nat)\n"
      "  (x : Pushout Nat Nat Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)) :\n"
      "  Path (Pushout (p @ 0) (p @ 0) Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)) x x :=\n"

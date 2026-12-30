@@ -11,7 +11,7 @@ that every step of checking a declaration gives the same result whatever its spa
 warm-path completeness theorem (`Feijoa.LSP.CompleteWarm`) covers moved declarations.
 
 1. **Core elaboration (`elabDecl`):** the span reaches only errors, by structural induction over
-   `CoreExpr` (`elabDecl_respan`).
+   core (`elabDecl_respan`).
 2. **Kernel checking (`checkModDecls`):** it reads the check state's symbols, signature and
    ledger, never the `CoreDecl` that `CheckedDecl.source` keeps, so check states equal up to those
    sources (`eraseStateSpans`) stay so (`checkModDecls_eraseSpans`).
@@ -46,28 +46,28 @@ private theorem ok_of_toOption {ε α : Type} {x y : Except ε α} {a : α}
   | error e => cases hEq
   | ok b => cases hEq; rfl
 
-private theorem elabDim_span (dctx : List Name) (sp sp' : Span) (sr : SDim) :
-    (elabDim dctx sp sr).toOption = (elabDim dctx sp' sr).toOption := by
+private theorem elabDim_span (d : Nat) (sp sp' : Span) (sr : EDim) :
+    (elabDim d sp sr).toOption = (elabDim d sp' sr).toOption := by
   cases sr <;> simp only [elabDim] <;> split <;> simp [toOption_ok, toOption_error]
 
-private theorem elabCof_span (sp sp' : Span) : ∀ (dctx : List Name) (s : SCof),
-    (elabCof dctx sp s).toOption = (elabCof dctx sp' s).toOption
-  | dctx, .eq _ _ => by simp only [elabCof, toOption_bind, elabDim_span dctx sp sp']
-  | dctx, .or a b => by
-      simp only [elabCof, toOption_bind, elabCof_span sp sp' dctx a, elabCof_span sp sp' dctx b]
-  | dctx, .and a b => by
-      simp only [elabCof, toOption_bind, elabCof_span sp sp' dctx a, elabCof_span sp sp' dctx b]
-  | dctx, .all i a => by simp only [elabCof, toOption_bind, elabCof_span sp sp' (i :: dctx) a]
+private theorem elabCof_span (sp sp' : Span) : ∀ (d : Nat) (s : ECof),
+    (elabCof d sp s).toOption = (elabCof d sp' s).toOption
+  | d, .eq _ _ => by simp only [elabCof, toOption_bind, elabDim_span d sp sp']
+  | d, .or a b => by
+      simp only [elabCof, toOption_bind, elabCof_span sp sp' d a, elabCof_span sp sp' d b]
+  | d, .and a b => by
+      simp only [elabCof, toOption_bind, elabCof_span sp sp' d a, elabCof_span sp sp' d b]
+  | d, .all a => by simp only [elabCof, toOption_bind, elabCof_span sp sp' (d + 1) a]
 
-private theorem elabLvl_span (lctx : List Name) (sp sp' : Span) : ∀ (s : SLvl),
+private theorem elabLvl_span (lctx : List Name) (sp sp' : Span) : ∀ (s : ELvl),
     (elabLvl lctx sp s).toOption = (elabLvl lctx sp' s).toOption
-  | .nat _ => rfl
-  | .var _ => by simp only [elabLvl]; split <;> simp [toOption_ok, toOption_error]
+  | .zero | .lmeta _ => rfl
+  | .lparam _ => by simp only [elabLvl]; split <;> simp [toOption_ok, toOption_error]
   | .succ a => by simp only [elabLvl, toOption_bind, elabLvl_span lctx sp sp' a]
   | .lmax a b => by
       simp only [elabLvl, toOption_bind, elabLvl_span lctx sp sp' a, elabLvl_span lctx sp sp' b]
 
-private theorem elabLvls_span (lctx : List Name) (sp sp' : Span) : ∀ (s : List SLvl),
+private theorem elabLvls_span (lctx : List Name) (sp sp' : Span) : ∀ (s : List ELvl),
     (elabLvls lctx sp s).toOption = (elabLvls lctx sp' s).toOption
   | [] => rfl
   | a :: as => by
@@ -95,30 +95,36 @@ private theorem checkDistinctNames_span (sp sp' : Span) : ∀ (xs : List Name),
       · exact checkDistinctNames_span sp sp' xs
 
 private theorem elabTyTm_span (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
-    (lctx : List Name) (sp sp' : Span) (se : CoreExpr) : ∀ (dctx tctx : List Name),
-    (elabTy syms curMod impMods lctx sp dctx tctx se).toOption =
-        (elabTy syms curMod impMods lctx sp' dctx tctx se).toOption ∧
-      (elabTm syms curMod impMods lctx sp dctx tctx se).toOption =
-        (elabTm syms curMod impMods lctx sp' dctx tctx se).toOption := by
-  induction se with
-  | var x sls =>
-      intro dctx tctx
+    (lctx : List Name) (sp sp' : Span) (se : ETm) : ∀ (d n : Nat),
+    (elabTy syms curMod impMods lctx sp d n se).toOption =
+        (elabTy syms curMod impMods lctx sp' d n se).toOption ∧
+      (elabTm syms curMod impMods lctx sp d n se).toOption =
+        (elabTm syms curMod impMods lctx sp' d n se).toOption := by
+  induction se using ETm.rec (motive_2 := fun _ => True) with
+  | nil | cons => trivial
+  | lvar i =>
+      intro d n
       refine ⟨by simp [elabTy, toOption_error], ?_⟩
       simp only [elabTm]
-      split
-      · split <;> rfl
-      · simp only [toOption_bind, resolveGlobal_span syms curMod impMods sp sp',
-          elabLvls_span lctx sp sp']
-  | qvar m x sls =>
-      intro dctx tctx
-      refine ⟨by simp [elabTy, toOption_error], ?_⟩
-      simp only [elabTm, toOption_bind, resolveQualGlobal_span syms curMod impMods sp sp',
-        elabLvls_span lctx sp sp']
+      split <;> rfl
+  | leaf k =>
+      intro d n
+      cases k with
+      | gvar m x ls => cases m <;> constructor <;>
+          simp only [elabTy, elabTm, toOption_bind, toOption_ok, toOption_error,
+            resolveGlobal_span syms curMod impMods sp sp',
+            resolveQualGlobal_span syms curMod impMods sp sp', elabLvls_span lctx sp sp']
+      | _ => constructor <;> simp only [elabTy, elabTm, toOption_bind, toOption_ok, toOption_error,
+          elabLvl_span lctx sp sp']
+  | unOp op | binOp op =>
+      intro d n
+      cases op <;> constructor <;>
+        simp only [elabTy, elabTm, toOption_bind, toOption_ok, toOption_error, *]
   | _ =>
-      intro dctx tctx
+      intro d n
       constructor <;>
       simp only [elabTy, elabTm, toOption_bind, toOption_ok, toOption_error,
-        elabDim_span _ sp sp', elabCof_span sp sp', elabLvl_span lctx sp sp', *]
+        elabDim_span _ sp sp', elabCof_span sp sp', *]
 
 /-- **Core elaboration ignores the declaration span (issue #439):** `elabDecl` accepts a
     declaration with any other span and gives the same core declaration. -/
@@ -127,8 +133,8 @@ theorem elabDecl_respan {syms : List SymEntry} {curMod : ModName} {impMods : Lis
     elabDecl syms curMod impMods { sd with span := s } = .ok d := by
   refine ok_of_toOption ?_ h
   cases sd with | mk sp k nm lps ty body =>
-  have hTy := fun dctx tctx se => (elabTyTm_span syms curMod impMods lps sp s se dctx tctx).1
-  have hTm := fun dctx tctx se => (elabTyTm_span syms curMod impMods lps sp s se dctx tctx).2
+  have hTy := fun d n se => (elabTyTm_span syms curMod impMods lps sp s se d n).1
+  have hTm := fun d n se => (elabTyTm_span syms curMod impMods lps sp s se d n).2
   cases k <;> cases body <;>
     simp only [elabDecl, toOption_bind, toOption_error, checkDistinctNames_span sp s, hTy, hTm]
 

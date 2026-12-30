@@ -2560,20 +2560,59 @@ example :
           Feijoa.Frontend.Surface.sLvlEval ρ a = Feijoa.Frontend.Surface.sLvlEval ρ b :=
   @Feijoa.Frontend.Surface.sLvlEqv_iff
 
+-- The checker of core with numbers (ADR-31): the kernel's level has the value of the author's.
 example :
-    ∀ {lctx : List Feijoa.Frontend.Name} {a b : Feijoa.Frontend.SLvl}
-      {la lb : Feijoa.Syntax.Lvl},
-      Feijoa.Frontend.Surface.sLvlEqv a b = true →
-      Feijoa.Frontend.ElabLvl lctx a la → Feijoa.Frontend.ElabLvl lctx b lb →
-      Feijoa.Syntax.Lvl.Eqv la lb :=
-  @Feijoa.Frontend.Surface.sLvlEqv_elabLvl
+    ∀ {lctx : List Feijoa.Frontend.Name} {a : Feijoa.Frontend.SLvl} {b : Feijoa.Frontend.Surface.ELvl}
+      {l : Feijoa.Syntax.Lvl},
+      Feijoa.Frontend.Surface.Numbered.lvlOk a b = true →
+      Feijoa.Frontend.ElabLvl lctx b l →
+      ∀ σ : Nat → Nat,
+        l.eval σ = Feijoa.Frontend.Surface.sLvlEval
+          (fun x => ((Feijoa.Frontend.lookupLocal lctx x).map fun i => σ i.val).getD 0) a :=
+  @Feijoa.Frontend.Surface.Numbered.lvlOk_elabLvl
 
 example :
-    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.Surface.SurfaceMetaEnv}
-      {ms2 : List Feijoa.Frontend.Surface.SurfaceModule} {ms1 : List Feijoa.Frontend.CoreModule},
-      Feijoa.Frontend.Surface.checkSurfaceModsMatches fuel env ms2 ms1 = .ok env' →
-      Feijoa.Frontend.Surface.SurfaceModsBindingPreserved ms2 ms1 :=
-  @Feijoa.Frontend.Surface.checkSurfaceModsMatches_preserves_binding
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} (fuel : Nat) (c : Feijoa.Frontend.Surface.Numbered.Ctx)
+      (e : Feijoa.Frontend.Surface.SurfaceExpr) (t : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.Numbered.check G fuel c e t = true → Feijoa.Frontend.Surface.Numbered.Matches G c e t :=
+  @Feijoa.Frontend.Surface.Numbered.check_sound
+
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
+      {e : Feijoa.Frontend.Surface.SurfaceExpr} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.Matches G c e t → ∃ n, Feijoa.Frontend.Surface.Numbered.check G n c e t = true :=
+  @Feijoa.Frontend.Surface.Numbered.check_complete
+
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} (fuel : Nat) (a : Feijoa.Frontend.Surface.Numbered.At)
+      (e : Feijoa.Frontend.Surface.SurfaceExpr) (t : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.Numbered.checkBody G fuel a e t = true → Feijoa.Frontend.Surface.Numbered.Body G a e t :=
+  @Feijoa.Frontend.Surface.Numbered.checkBody_sound
+
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {a : Feijoa.Frontend.Surface.Numbered.At}
+      {e : Feijoa.Frontend.Surface.SurfaceExpr} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.Body G a e t → ∃ n, Feijoa.Frontend.Surface.Numbered.checkBody G n a e t = true :=
+  @Feijoa.Frontend.Surface.Numbered.checkBody_complete
+
+-- A name that a binder in scope has can only mean that binder.
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
+      {x y : Feijoa.Frontend.Name} {l : Nat}
+      {s : List Feijoa.Frontend.Surface.Numbered.Entry} {n : Nat},
+      Feijoa.Frontend.Surface.Numbered.Matches G c (.var x none) (.lvar n) →
+      Feijoa.Frontend.Surface.Numbered.find x c.scope = some (.var y l, s) →
+      n < c.vars ∧ l = c.vars - 1 - n :=
+  @Feijoa.Frontend.Surface.Numbered.var_keeps_binder
+
+-- Core is printed only if the names it is shown with read back as the core that was checked.
+example :
+    ∀ {m : Feijoa.Frontend.CoreModule} {s : String},
+      Feijoa.Frontend.Surface.prettyCoreModuleChecked m = .ok s →
+      s = Feijoa.Frontend.Surface.prettyCoreModule m ∧
+        ∀ d ∈ m.decls, ∀ t, t = d.ty ∨ d.body = some t →
+          ∃ u, Feijoa.Frontend.Surface.coreExprToETm [] [] t.named = some u ∧ u.same false t = true :=
+  @Feijoa.Frontend.Surface.prettyCoreModuleChecked_named
 
 -- Issue #98: core cubical typing and judgmental zeta-equivalence of the non-dependent shared `let` β-redex.
 example :
@@ -2847,8 +2886,13 @@ example :
 #print axioms Feijoa.Frontend.Surface.checkSurfaceModsMatches_sound
 #print axioms Feijoa.Frontend.Surface.surfaceMatches_preserves_binding
 #print axioms Feijoa.Frontend.Surface.sLvlEqv_iff
-#print axioms Feijoa.Frontend.Surface.sLvlEqv_elabLvl
-#print axioms Feijoa.Frontend.Surface.checkSurfaceModsMatches_preserves_binding
+#print axioms Feijoa.Frontend.Surface.Numbered.lvlOk_elabLvl
+#print axioms Feijoa.Frontend.Surface.Numbered.check_sound
+#print axioms Feijoa.Frontend.Surface.Numbered.check_complete
+#print axioms Feijoa.Frontend.Surface.Numbered.checkBody_sound
+#print axioms Feijoa.Frontend.Surface.Numbered.checkBody_complete
+#print axioms Feijoa.Frontend.Surface.Numbered.var_keeps_binder
+#print axioms Feijoa.Frontend.Surface.prettyCoreModuleChecked_named
 #print axioms Feijoa.Frontend.Surface.letBetaAnn_tmEq_zeta
 #print axioms Feijoa.Frontend.Surface.checkSurfaceMatches_letBetaAnn_preserves_binding
 #print axioms Feijoa.Frontend.Surface.surfaceDimOccurs_bound_self
@@ -4296,36 +4340,8 @@ example :
       Feijoa.Frontend.Surface.coreExprToETm dNames tNames s = some (t.emitNorm fuel st) :=
   @Feijoa.Frontend.Surface.coreExprToETm_etmToCoreExpr
 
-example :
-    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {decl : Feijoa.Frontend.Name}
-      {sp sp1 : Feijoa.Frontend.Span} {st : Feijoa.Frontend.Surface.ElabState}
-      {syms : List Feijoa.Frontend.SymEntry} {curMod : Feijoa.Frontend.ModName}
-      {impMods : List Feijoa.Frontend.ModName}
-      {lctx dNames tNames : List Feijoa.Frontend.Name}
-      {t : Feijoa.Frontend.Surface.ETm} {s : Feijoa.Frontend.CoreExpr}
-      {ty : Feijoa.Syntax.Ty dNames.length tNames.length},
-      Feijoa.Frontend.Surface.etmToCoreExpr fuel mod decl sp st dNames tNames t = .ok s →
-      Feijoa.Frontend.elabTy syms curMod impMods lctx sp1 dNames tNames s = .ok ty →
-      Feijoa.Frontend.Surface.ETmMatchesTy syms curMod impMods dNames.length tNames.length t ty :=
-  @Feijoa.Frontend.Surface.etmToCoreExpr_elabTy_binding
-
-example :
-    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {decl : Feijoa.Frontend.Name}
-      {sp sp1 : Feijoa.Frontend.Span} {st : Feijoa.Frontend.Surface.ElabState}
-      {syms : List Feijoa.Frontend.SymEntry} {curMod : Feijoa.Frontend.ModName}
-      {impMods : List Feijoa.Frontend.ModName}
-      {lctx dNames tNames : List Feijoa.Frontend.Name}
-      {t : Feijoa.Frontend.Surface.ETm} {s : Feijoa.Frontend.CoreExpr}
-      {tm : Feijoa.Syntax.Tm dNames.length tNames.length},
-      Feijoa.Frontend.Surface.etmToCoreExpr fuel mod decl sp st dNames tNames t = .ok s →
-      Feijoa.Frontend.elabTm syms curMod impMods lctx sp1 dNames tNames s = .ok tm →
-      Feijoa.Frontend.Surface.ETmMatchesTm syms curMod impMods dNames.length tNames.length t tm :=
-  @Feijoa.Frontend.Surface.etmToCoreExpr_elabTm_binding
-
 #print axioms Feijoa.Frontend.Surface.lookupLocal_val_eq_lookupNameIdx
 #print axioms Feijoa.Frontend.Surface.coreExprToETm_etmToCoreExpr
-#print axioms Feijoa.Frontend.Surface.etmToCoreExpr_elabTy_binding
-#print axioms Feijoa.Frontend.Surface.etmToCoreExpr_elabTm_binding
 
 /-! ## Issue #221: Per-Document LSP Transitive Import Resolution & Batch Parity -/
 

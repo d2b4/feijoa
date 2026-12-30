@@ -478,8 +478,9 @@ private def collectFreeNamesAux (dctx : List Name) (lctx : List LocalEntry)
   go dDepth tDepth
 
 /-- True iff `.lvar target` occurs inside `t` under a term binder in `shadowT` or a
-    dimension binder in `shadowD` (so zeta-substituting a RHS with those free names would
-    trigger `NAME_CAPTURE` in `etmToCoreExpr`). -/
+    dimension binder in `shadowD`. While core had names, substituting a right-hand side with
+    those free names there was refused as a capture. Core has numbers now, so this only decides
+    whether such a `let` stays a redex (ADR-31, step 3). -/
 private def usesVarUnderShadow (target : Nat) (shadowT shadowD : List Name)
     (inShadow : Bool) : ETm → Bool :=
   let hasT (n : Name) : Bool := shadowT.any (fun s => nameEq s n)
@@ -2731,8 +2732,8 @@ private def instTier1 (env : ElabEnv) (slot : InstSlot) (st : ElabState) :
   let (st1, parents) := instParentCands env slot instSearchDepth st roots
   (st1, roots ++ parents)
 
-/-- The name of the slot's local `root` when a later binder of the same name shadows it, so that a
-    fill rooted there cannot be written in core (`NAME_CAPTURE`). -/
+/-- The name of the slot's local `root` when a later binder of the same name shadows it, so that the
+    author could not write a fill rooted there (`NAME_CAPTURE`). -/
 private def instRootShadowed (slot : InstSlot) (root : Nat) : Option Name :=
   match slot.lctx[root]? with
   | some le =>
@@ -3467,14 +3468,14 @@ def emitSurfaceDecl (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportS
   let impMods := impSpecs.map (·.mod)
   let fullTyZ ← (zonk fuel r.st r.fullTy).toExcept mod d.name d.span
   let fullTyEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullTyZ).toExcept mod d.name d.span
-  let fullTyS ← etmToCoreExpr fuel mod d.name d.span r.st [] [] fullTyEmit
+  let fullTyS ← fullTyEmit.toCore mod d.name d.span r.st
   let (bodyS?, bodyZ?, bodyRefused) ←
     match r.body? with
     | none => .ok (none, none, false)
     | some fullB => do
         let fullBZ ← (zonk fuel r.st fullB).toExcept mod d.name d.span
         let fullBEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullBZ).toExcept mod d.name d.span
-        let fullBS ← etmToCoreExpr fuel mod d.name d.span r.st [] [] fullBEmit
+        let fullBS ← fullBEmit.toCore mod d.name d.span r.st
         .ok (some fullBS, some fullBZ, fullBEmit.hasUninferableElim)
   let sdecl : CoreDecl :=
     { span := d.span, kind := d.kind, name := d.name, levelParams := d.levelParams,

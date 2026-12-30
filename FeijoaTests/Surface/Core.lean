@@ -76,8 +76,8 @@ private def coreTamperedStmtMod : CoreModule :=
       [{ span := ⟨1, 1⟩
          kind := .theoremDecl
          name := mkName "t"
-         ty := .pathP (mkName "_") .nat .zero .zero
-         body := some (.plam (mkName "i") .zero) }] }
+         ty := core (.pathP (mkName "_") .nat .zero .zero)
+         body := some (core (.plam (mkName "i") .zero)) }] }
 
 example :
     checkSurfaceModMatches 64 [] surfaceStmtMod coreTamperedStmtMod =
@@ -108,8 +108,8 @@ private def coreTamperedDefMod : CoreModule :=
       [{ span := ⟨1, 1⟩
          kind := .defDecl
          name := mkName "inc"
-         ty := .pi (mkName "n") .nat .nat
-         body := some (.lam (mkName "n") .nat .zero) }] }
+         ty := core (.pi (mkName "n") .nat .nat)
+         body := some (core (.lam (mkName "n") .nat .zero)) }] }
 
 example :
     checkSurfaceModMatches 64 [] surfaceDefMod coreTamperedDefMod =
@@ -142,8 +142,8 @@ private def coreFakeTacticDefMod : CoreModule :=
       [{ span := ⟨2, 1⟩
          kind := .defDecl
          name := mkName "bad"
-         ty := .pi (mkName "n") .nat .nat
-         body := some (.lam (mkName "n") .nat (.var (mkName "n"))) }] }
+         ty := core (.pi (mkName "n") .nat .nat)
+         body := some (core (.lam (mkName "n") .nat (.var (mkName "n")))) }] }
 
 example :
     checkSurfaceModMatches 64 [] surfaceTacticInDefMod coreFakeTacticDefMod =
@@ -176,8 +176,8 @@ private def coreHoleBypassMod : CoreModule :=
       [{ span := ⟨2, 1⟩
          kind := .defDecl
          name := mkName "h"
-         ty := .pi (mkName "n") .nat .nat
-         body := some (.lam (mkName "n") .nat .zero) }] }
+         ty := core (.pi (mkName "n") .nat .nat)
+         body := some (core (.lam (mkName "n") .nat .zero)) }] }
 
 example :
     checkSurfaceModMatches 64 [] surfaceHoleMod coreHoleBypassMod =

@@ -1,10 +1,13 @@
-import Feijoa.Frontend.AST
+import Feijoa.Frontend.Surface.ElabIR.Emit
 
 /-!
 # Canonical Core Pretty-Printer (`Feijoa.Frontend.Surface.PrettyCore`)
 
 Renders an elaborated core `CoreModule` as text for a reader (`feijoa check --emit-core`), and core
 expressions for goals and diagnostics. Feijoa does not read this text back.
+
+Core has numbers for variables (ADR-31). `CoreDecl.named` gives them names, and a module is printed only
+if the names, read back, give the same core (`prettyCoreModuleChecked_named`).
 
 Internally factors through pure `List Char` and `CoreEmitItem` (`TokKind` + ASCII whitespace)
 using linear-time difference-list accumulators (`0` `String.toList`, `0` `Classical.choice`,
@@ -149,20 +152,38 @@ def prettyCoreExprWf : CoreExpr → Bool
       validCoreName b && prettyCoreExprWf fr && validCoreName c && validCoreName i &&
       prettyCoreExprWf fg && prettyCoreExprWf sc
 
-def prettyCoreDeclWf (d : CoreDecl) : Bool :=
+/-- A declaration of core with names for its variables, as a reader sees it. -/
+structure NamedDecl where
+  kind : SDeclKind
+  name : Name
+  levelParams : List Name
+  ty : CoreExpr
+  body : Option CoreExpr
+
+/-- A closed term of core with names. -/
+def ETm.named (t : ETm) : CoreExpr := t.show (·.toText) [] []
+
+def _root_.Feijoa.Frontend.CoreDecl.named (d : CoreDecl) : NamedDecl :=
+  { kind := d.kind, name := d.name, levelParams := d.levelParams, ty := d.ty.named, body := d.body.map (·.named) }
+
+/-- The names in `t.named`, read as core's names were read before it had numbers, give `t` back. Only the
+    names of binders may differ. -/
+def ETm.namedReadsBack (t : ETm) : Bool := (coreExprToETm [] [] t.named).any (·.same false t)
+
+def prettyNamedDeclWf (d : NamedDecl) : Bool :=
   validCoreName d.name && d.levelParams.all validCoreName && prettyCoreExprWf d.ty &&
   match d.kind, d.body with
   | .axiomDecl, none => true
   | .defDecl, some b | .opaqueDecl, some b | .theoremDecl, some b => prettyCoreExprWf b
   | _, _ => false
 
-/-- Whether `m` can be printed faithfully: every name in it is one identifier token, and every
-    declaration has a body exactly when its kind calls for one. `prettyCoreModuleChecked` refuses
-    the rest. -/
+/-- Whether `m` can be printed faithfully: every name in it is one identifier token, every declaration
+    has a body exactly when its kind calls for one, and the names given to variables read back as the
+    same core. `prettyCoreModuleChecked` refuses the rest. -/
 def PrettyWf (m : CoreModule) : Bool :=
   validCoreModName m.name &&
   m.imports.all (fun p => validCoreModName p.2) &&
-  m.decls.all prettyCoreDeclWf
+  m.decls.all fun d => prettyNamedDeclWf d.named && d.ty.namedReadsBack && d.body.all (·.namedReadsBack)
 
 /-! ## 2. Token-Factored Layout IR (`CoreEmitItem`) & Linear `List Char` Rendering -/
 
@@ -636,7 +657,7 @@ def declKindTok : SDeclKind → TokKind
   | .theoremDecl => .kwTheorem
   | .axiomDecl => .kwAxiom
 
-def ppCoreDeclItemsAux (d : CoreDecl) (acc : List CoreEmitItem) : List CoreEmitItem :=
+def ppCoreDeclItemsAux (d : NamedDecl) (acc : List CoreEmitItem) : List CoreEmitItem :=
   let bodyTail : List CoreEmitItem :=
     match d.body with
     | none => acc
@@ -644,7 +665,7 @@ def ppCoreDeclItemsAux (d : CoreDecl) (acc : List CoreEmitItem) : List CoreEmitI
   .tok (declKindTok d.kind) :: .sp :: .tok (.ident d.name) ::
     ppSLvlParamsItemsAux d.levelParams (.sp :: .tok .colon :: .sp :: ppCoreExprItemsAux false d.ty bodyTail)
 
-def ppCoreDeclsItemsAux : List CoreDecl → List CoreEmitItem → List CoreEmitItem
+def ppCoreDeclsItemsAux : List NamedDecl → List CoreEmitItem → List CoreEmitItem
   | [], acc => acc
   | [d], acc => ppCoreDeclItemsAux d acc
   | d :: d2 :: ds, acc => ppCoreDeclItemsAux d (.nl2 :: ppCoreDeclsItemsAux (d2 :: ds) acc)
@@ -656,7 +677,7 @@ def ppSImportsItemsAux : List (Span × ModName) → List CoreEmitItem → List C
 
 def prettyCoreModuleItems (m : CoreModule) : List CoreEmitItem :=
   let afterImps : List CoreEmitItem :=
-    ppCoreDeclsItemsAux m.decls [.nl]
+    ppCoreDeclsItemsAux (m.decls.map (·.named)) [.nl]
   let impsAndDecls : List CoreEmitItem :=
     if m.imports.isEmpty then afterImps
     else ppSImportsItemsAux m.imports (.nl :: afterImps)
@@ -686,6 +707,27 @@ def prettyCoreModule (m : CoreModule) : String :=
     reader something other than `m`. -/
 def prettyCoreModuleChecked (m : CoreModule) : Except String String :=
   if PrettyWf m then .ok (prettyCoreModule m)
-  else .error s!"module '{ppModName m.name}' cannot be printed faithfully: a name in it is not an identifier, or a declaration's body does not fit its kind"
+  else .error s!"module '{ppModName m.name}' cannot be printed faithfully: a name in it is not an identifier, a declaration's body does not fit its kind, or its variables cannot be named"
+
+/-- A module is printed only if each statement and body, with the names that are shown, reads back as the
+    core that was checked. -/
+theorem prettyCoreModuleChecked_named {m : CoreModule} {s : String} (h : prettyCoreModuleChecked m = .ok s) :
+    s = prettyCoreModule m ∧ ∀ d ∈ m.decls, ∀ t, t = d.ty ∨ d.body = some t →
+      ∃ u, coreExprToETm [] [] t.named = some u ∧ u.same false t = true := by
+  unfold prettyCoreModuleChecked at h
+  split at h
+  · rename_i hw
+    refine ⟨(Except.ok.inj h).symm, fun d hd t ht => ?_⟩
+    simp only [PrettyWf, Bool.and_eq_true, List.all_eq_true] at hw
+    have hd := hw.2 d hd
+    have hr : t.namedReadsBack = true := by
+      rcases ht with rfl | ht
+      · exact hd.1.2
+      · have := hd.2; rw [ht] at this; exact this
+    unfold ETm.namedReadsBack at hr
+    cases hu : coreExprToETm [] [] t.named with
+    | none => rw [hu] at hr; cases hr
+    | some u => rw [hu] at hr; exact ⟨u, rfl, hr⟩
+  · cases h
 
 end Feijoa.Frontend.Surface

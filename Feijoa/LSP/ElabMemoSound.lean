@@ -1,6 +1,5 @@
 import Feijoa.LSP.BeqSound
 import Feijoa.LSP.ElabMemo
-import Feijoa.LSP.EntryEq
 
 /-!
 # The Stored Elaborations Give the Same Answer (`Feijoa.LSP.ElabMemoSound`)
@@ -37,13 +36,6 @@ theorem sameSurfaceModule_eq {a b : SurfaceModule} (h : sameSurfaceModule a b = 
   obtain ⟨⟨⟨hn, hi⟩, hs⟩, hd⟩ := h
   rw [eq_of_beq hn, eq_of_beq hi, eq_of_beq hs, sameDecls_eq hd]
 
-theorem sameGlobals_eq : ∀ {as bs : List GlobalInfo}, sameGlobals as bs = true → as = bs
-  | [], [], _ => rfl
-  | [], _ :: _, h | _ :: _, [], h => Bool.noConfusion h
-  | a :: as, b :: bs, h => by
-      simp only [sameGlobals, Bool.and_eq_true] at h
-      rw [sameGlobal_eq h.1, sameGlobals_eq h.2]
-
 /-- What a stored elaboration holds is what elaborating its module gives. -/
 def ElabMemoInv (e : ElabMemo) : Prop :=
   ∃ globals', elabSurfaceModule e.fuel e.seen e.surface = .ok (e.core, globals') ∧
@@ -74,7 +66,7 @@ theorem elabDepModulesMemo_eq {fuel : Nat} :
           simp only [ElabMemo.holds, Bool.and_eq_true] at hHolds
           obtain ⟨⟨hf, hm⟩, hs⟩ := hHolds
           obtain ⟨globals', hElab, hAdded⟩ := hMemo e (List.mem_of_find?_eq_some hFind)
-          rw [nat_eq_of_beq hf, sameSurfaceModule_eq hm, sameGlobals_eq hs] at hElab
+          rw [Nat.eq_of_beq_eq_true hf, sameSurfaceModule_eq hm, eq_of_beq hs] at hElab
           rw [sameSurfaceModule_eq hm] at hAdded
           have ih := elabDepModulesMemo_eq (fuel := fuel) (mods := ms)
             (blocks := { name := m.name, imports := importClosure blocks (m.imports.map Prod.snd),

@@ -1,4 +1,4 @@
-import Feijoa.Frontend.AST
+import Feijoa.Frontend.Core
 
 /-!
 # Global Symbol Table & Lexical Scope Resolution (`Feijoa.Frontend.Resolve.Graph`)

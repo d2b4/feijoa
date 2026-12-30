@@ -39,7 +39,8 @@ inductive SCof where
   | all (i : Name) (a : SCof)
   deriving DecidableEq, Repr
 
-/-- Unified core expression, with names, covering all `F1`/`F2` type formers and term constructors. -/
+/-- Core as a reader sees it, with names for its variables. Core itself has numbers (`ETm`,
+    `Feijoa/Frontend/Core.lean`): `ETm.show` makes this tree from it, and `coreExprToETm` reads it back. -/
 inductive CoreExpr where
   | empty
   | unit
@@ -145,23 +146,6 @@ inductive SDeclKind where
   | opaqueDecl
   | theoremDecl
   | axiomDecl
-  deriving DecidableEq, Repr
-
-/-- Core top-level declaration, with names, a source span and optional universe level parameters. -/
-structure CoreDecl where
-  span : Span
-  kind : SDeclKind
-  name : Name
-  levelParams : List Name := []
-  ty : CoreExpr
-  body : Option CoreExpr
-  deriving DecidableEq, Repr
-
-/-- Core module, with names. -/
-structure CoreModule where
-  name : ModName
-  imports : List (Span × ModName)
-  decls : List CoreDecl
   deriving DecidableEq, Repr
 
 end Feijoa.Frontend

@@ -181,8 +181,8 @@ example :
 private def smokeModule : CoreModule :=
   { name := modN ["Smoke"], imports := []
     decls := [{ span := ⟨2, 1⟩, kind := .defDecl, name := "inc".toList
-                ty := .pi "n".toList .nat .nat
-                body := some (.lam "n".toList .nat (.succ (.var "n".toList))) }] }
+                ty := .pi .explicit "n".toList (.leaf .nat) (.leaf .nat)
+                body := some (.lam "n".toList (.leaf .nat) (.unOp .succ (.lvar 0))) }] }
 
 set_option maxRecDepth 8192 in
 example :

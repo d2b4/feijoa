@@ -17,7 +17,7 @@ private def sp : Span := ⟨0, 0⟩
 private def src (x : String) (params : List SurfaceParam) (body : SurfaceExpr) : SurfaceDecl :=
   { span := sp, kind := .defDecl, name := x.toList, params, retTy := .leaf .bool, body := some body }
 
-private def core (x : String) (ty body : CoreExpr) : CoreDecl :=
+private def core (x : String) (ty body : ETm) : CoreDecl :=
   { span := sp, kind := .defDecl, name := x.toList, ty, body := some body }
 
 /-- `def a {b : Bool} (c : Bool) : Bool := c` -/
@@ -37,13 +37,15 @@ def srcC : SurfaceModule :=
     decls := [src "c" [] (.var ['b']), src "e" [] (.var ['d'])] }
 
 def coreA : CoreModule :=
-  ⟨[['A']], [], [core "a" (.pi ['b'] .bool (.pi ['c'] .bool .bool))
-    (.lam ['b'] .bool (.lam ['c'] .bool (.var ['c'] [])))]⟩
-def coreD : CoreModule := ⟨[['D']], [], [core "d" .bool .true]⟩
+  ⟨[['A']], [], [core "a" (.pi .explicit ['b'] (.leaf .bool) (.pi .explicit ['c'] (.leaf .bool) (.leaf .bool)))
+    (.lam ['b'] (.leaf .bool) (.lam ['c'] (.leaf .bool) (.lvar 0)))]⟩
+def coreD : CoreModule := ⟨[['D']], [], [core "d" (.leaf .bool) (.leaf .true)]⟩
 def coreB : CoreModule :=
-  ⟨[['B']], srcB.imports, [core "b" .bool (.app (.app (.var ['a'] []) .true) .false)]⟩
+  ⟨[['B']], srcB.imports, [core "b" (.leaf .bool)
+    (.binOp .app (.binOp .app (.leaf (.gvar none ['a'] [])) (.leaf .true)) (.leaf .false))]⟩
 def coreC : CoreModule :=
-  ⟨[['C']], srcC.imports, [core "c" .bool (.var ['b'] []), core "e" .bool (.var ['d'] [])]⟩
+  ⟨[['C']], srcC.imports, [core "c" (.leaf .bool) (.leaf (.gvar none ['b'] [])),
+    core "e" (.leaf .bool) (.leaf (.gvar none ['d'] []))]⟩
 
 /-- The modules, last one first. -/
 def sources : List SurfaceModule := [srcC, srcB, srcD, srcA]

@@ -51,15 +51,9 @@ def sameSurfaceModule (a b : SurfaceModule) : Bool :=
   a.name == b.name && a.imports == b.imports && a.importSpecs == b.importSpecs &&
     sameDecls a.decls b.decls
 
-/-- Whether two lists of entries are the same. -/
-def sameGlobals : List GlobalInfo → List GlobalInfo → Bool
-  | [], [] => true
-  | a :: as, b :: bs => sameGlobal a b && sameGlobals as bs
-  | _, _ => false
-
 /-- Whether `e` holds the elaboration of `m` with this fuel and these entries. -/
 def ElabMemo.holds (e : ElabMemo) (fuel : Nat) (seen : List GlobalInfo) (m : SurfaceModule) : Bool :=
-  e.fuel == fuel && sameSurfaceModule e.surface m && sameGlobals e.seen seen
+  e.fuel == fuel && sameSurfaceModule e.surface m && e.seen == seen
 
 /-- Store `e` in place of an older elaboration of a module with that name. The bound keeps a long
     session over many libraries from growing without end. -/

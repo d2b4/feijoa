@@ -1,4 +1,3 @@
-import Feijoa.Frontend.AST
 import Feijoa.Frontend.Surface.ElabIR.Types
 import Std.Data.HashMap.Raw
 
@@ -32,8 +31,8 @@ open Feijoa.Frontend
 open Feijoa.Frontend.Surface
 
 /-- The version of the format. Increase it with every change to what a file holds or to a tag. The
-    tags follow the constructors of `CoreExpr`, `ETm`, `Tm` and the types inside them. -/
-def formatVersion : UInt8 := 2
+    tags follow the constructors of `ETm`, `Tm` and the types inside them. -/
+def formatVersion : UInt8 := 3
 
 /-- The kinds of object file. -/
 inductive Kind where
@@ -181,11 +180,6 @@ def encode (kind : Kind) (write : Put Unit) : Option ByteArray := do
 inductive Value where
   | name (x : Name)
   | modName (m : ModName)
-  | lvl (l : SLvl)
-  | lvls (ls : List SLvl)
-  | dim (r : SDim)
-  | cof (φ : SCof)
-  | expr (e : CoreExpr)
   | elvl (l : ELvl)
   | elvls (ls : List ELvl)
   | edim (r : EDim)

@@ -137,11 +137,11 @@ def _fj_module_impl(ctx):
     )
 
     # `check --goals` agrees with the elaboration above. Building the target runs this too, and nothing
-    # waits for it. It does not read the core file, but waits for it, so that a wrong proof fails the
-    # elaboration and is not reported as a disagreement.
+    # waits for it. It takes the core file, so a wrong proof fails the elaboration first and is not
+    # reported as a disagreement. It also tests that names can be given to the variables in that core.
     goals = ctx.actions.declare_file(module + ".goals")
     args = ctx.actions.args()
-    args.add_all([goals, ctx.file.src, interface])
+    args.add_all([goals, ctx.file.src, interface, core])
     args.add_all(imported)
     ctx.actions.run(
         executable = ctx.executable._goals,

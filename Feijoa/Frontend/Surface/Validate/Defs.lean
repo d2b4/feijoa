@@ -2,9 +2,13 @@ import Feijoa.Frontend.Surface.AST
 import Feijoa.Frontend.Surface.Struct
 
 /-!
-# Verified Surface Statement- & `def`-Body Validator (`Feijoa.Frontend.Surface.Validate`)
+# The Validator for Core with Names (`Feijoa.Frontend.Surface.Validate`)
 
-Implements ADR-15 (`docs/design/elaborator.md`, validated by PoC 7):
+Core has numbers since ADR-31, and `Validate/Numbered.lean` compares the text with it. That file uses the
+comparison of levels (section 0) and the lookup of names from here. The rules for expressions and bodies
+(`checkSurfaceMatches`, `checkSurfaceParamsBody`) have no use any more, and step 3 of ADR-31 removes them.
+
+They implemented ADR-15 (`docs/design/elaborator.md`, validated by PoC 7):
 - Validates **every** declaration's type skeleton (`SurfaceParamsTyMatch`) against its
   elaborated canonical core `CoreDecl`, permitting only declared implicit-slot fills,
   `El`/code/`lift`/`.ann` wrappers, inferred path carriers (`a = b`), and explicit `_`.
@@ -14,9 +18,6 @@ Implements ADR-15 (`docs/design/elaborator.md`, validated by PoC 7):
 - Forbids named holes `.hole (some h)` everywhere in batch checking (no rule in
   `SurfaceMatches`, plus explicit `SurfaceDecl.hasNamedHole = false` guarding `theorem`/`opaque`
   bodies and nested `by { ... }` tactics even under untrusted hints).
-- Composes `checkSurfaceModsMatches_sound` (`[propext]`) directly with mainline
-  `Feijoa.Frontend.checkCoreModules_sound` (`[propext, Quot.sound]`) into
-  `checkSurfaceValidatedModules_sound` strictly within **`[propext, Quot.sound]`**.
 -/
 
 namespace Feijoa.Frontend.Surface
@@ -1431,71 +1432,5 @@ def checkSurfaceParamsBody (fuel : Nat) (ctx : ValCtx) (sd? : Option SelfDeclInf
       match sd? with
       | some sd => checkSurfaceBodyRecSuf fuel ctx sd p ps body coreBody
       | none => false
-
-
-def checkSurfaceDeclMatches (fuel : Nat) (env : SurfaceMetaEnv) (curMod : ModName) (impSpecs : List SurfaceImportSpec)
-    (d2 : SurfaceDecl) (d1 : CoreDecl) : Except SurfaceValErr Unit :=
-  if !(d2.kind == d1.kind && nameEq d2.name d1.name && decide (d2.levelParams = d1.levelParams)) then
-    .error (.stmtMismatch curMod d2.name d2.span)
-  else
-    let impMods := impSpecs.map (·.mod)
-    let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
-    let allParams := d2.params.map (·.name)
-    let tyCtx : ValCtx := ⟨env, curMod, impMods, impSpecs, [], [], none, d2.name⟩
-    let selfDecl? : Option SelfDeclInfo :=
-      if distinctNames allParams && !memName d2.name allParams then
-        some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
-      else none
-    if !checkSurfaceParamsTy fuel tyCtx d2.params d2.retTy d1.ty then
-      .error (.stmtMismatch curMod d2.name d2.span)
-    else if d2.hasNamedHole then
-      .error (.namedHole curMod d2.name d2.span)
-    else
-      match d2.kind with
-      | .axiomDecl =>
-          match d2.body, d1.body with
-          | none, none => .ok ()
-          | _, _ => .error (.bodyMismatch curMod d2.name d2.span)
-      | .defDecl =>
-          match d2.body, d1.body with
-          | some b2, some b1 =>
-              if b2.isByTactics then .error (.tacticInTransparentDef curMod d2.name d2.span)
-              else if checkSurfaceParamsBody fuel tyCtx selfDecl? d2.params b2 b1 then .ok ()
-              else .error (.bodyMismatch curMod d2.name d2.span)
-          | _, _ => .error (.bodyMismatch curMod d2.name d2.span)
-      | .opaqueDecl | .theoremDecl =>
-          match d2.body, d1.body with
-          | some _, some _ => .ok ()
-          | _, _ => .error (.bodyMismatch curMod d2.name d2.span)
-
-
-def checkSurfaceDeclsMatches (fuel : Nat) (curMod : ModName) (impSpecs : List SurfaceImportSpec) :
-    SurfaceMetaEnv → List SurfaceDecl → List CoreDecl → Except SurfaceValErr SurfaceMetaEnv
-  | env, [], [] => .ok env
-  | env, d2 :: ds2, d1 :: ds1 => do
-      checkSurfaceDeclMatches fuel env curMod impSpecs d2 d1
-      checkSurfaceDeclsMatches fuel curMod impSpecs
-        ({ mod := curMod, name := d2.name, modes := declModes d2,
-           levelArity := d2.levelParams.length,
-           structMeta? := d2.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs), isInstance := d2.isInstance } :: env) ds2 ds1
-  | _, _, _ => .error (.declCountMismatch curMod)
-
-
-def checkSurfaceModMatches (fuel : Nat) (env : SurfaceMetaEnv) (m2 : SurfaceModule) (m1 : CoreModule) :
-    Except SurfaceValErr SurfaceMetaEnv :=
-  if !(modNameEq m2.name m1.name && decide (m2.imports = m1.imports)) then
-    .error (.moduleHeaderMismatch m2.name)
-  else
-    checkSurfaceDeclsMatches fuel m2.name m2.effectiveImportSpecs env m2.decls m1.decls
-
-
-def checkSurfaceModsMatches (fuel : Nat) :
-    SurfaceMetaEnv → List SurfaceModule → List CoreModule → Except SurfaceValErr SurfaceMetaEnv
-  | env, [], [] => .ok env
-  | env, m2 :: ms2, m1 :: ms1 => do
-      let env1 ← checkSurfaceModMatches fuel env m2 m1
-      checkSurfaceModsMatches fuel env1 ms2 ms1
-  | _, _, _ => .error .moduleCountMismatch
-
 
 end Feijoa.Frontend.Surface

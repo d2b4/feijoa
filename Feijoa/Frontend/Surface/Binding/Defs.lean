@@ -3,8 +3,10 @@ import Feijoa.Frontend.Surface.Validate
 /-!
 # Binding-Structure Preservation for `SurfaceMatches` (`Feijoa.Frontend.Surface.Binding`)
 
+Unused since core has numbers, and removed by step 3 of ADR-31.
+
 Proves Issue #16 (full Stage 1 + Stage 2): every surface–core correspondence accepted by
-`SurfaceMatches` / `SurfaceDeclMatches` / `checkSurfaceModsMatches` preserves the author's binding structure
+`SurfaceMatches` preserves the author's binding structure
 across all expression constructors and root-level recursive definitions, including:
 - shared term and dimension binders (`Pi`, `Sigma`, `PathP`, `fun`, `plam`, `com`, `coe`, `hcom`,
   `fhcom`, core eliminators, `let` β-redexes, surface `match` branches);
@@ -20,7 +22,7 @@ across all expression constructors and root-level recursive definitions, includi
 
 Resolution on the core side uses `Feijoa.Frontend.lookupLocal` directly—the exact function
 `Feijoa.Frontend.ElabTm` and `Feijoa.Frontend.ElabDim` use to compute core `Fin` indices.
-All proofs stay strictly within `[propext]` (matching `checkSurfaceModsMatches_sound`).
+All proofs stay strictly within `[propext]`.
 -/
 
 namespace Feijoa.Frontend.Surface
@@ -1086,34 +1088,5 @@ inductive ParamsBodyBindingPreserved (selfFn : Name) (expParams allParams : List
         ((p.name, .binder t2.length) :: t2)
         ((p.name, .shared t2.length) :: t1) ps body body' →
       ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 (p :: ps) body (.lam p.name A' body')
-
-/-- Declaration-level binding preservation starting from empty scopes. -/
-def SurfaceDeclBindingPreserved (d2 : SurfaceDecl) (d1 : CoreDecl) : Prop :=
-  let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
-  let allParams := d2.params.map (·.name)
-  ParamsTyBindingPreserved [] [] d2.params d2.retTy d1.ty ∧
-  match d2.kind with
-  | .defDecl =>
-      ∃ b2 b1, d2.body = some b2 ∧ d1.body = some b1 ∧
-        ParamsBodyBindingPreserved d2.name expParams allParams [] [] [] [] d2.params b2 b1
-  | _ => True
-
-inductive SurfaceDeclsBindingPreserved : List SurfaceDecl → List CoreDecl → Prop where
-  | nil : SurfaceDeclsBindingPreserved [] []
-  | cons {d2 d1 ds2 ds1} :
-      SurfaceDeclBindingPreserved d2 d1 →
-      SurfaceDeclsBindingPreserved ds2 ds1 →
-      SurfaceDeclsBindingPreserved (d2 :: ds2) (d1 :: ds1)
-
-def SurfaceModBindingPreserved (m2 : SurfaceModule) (m1 : CoreModule) : Prop :=
-  SurfaceDeclsBindingPreserved m2.decls m1.decls
-
-inductive SurfaceModsBindingPreserved : List SurfaceModule → List CoreModule → Prop where
-  | nil : SurfaceModsBindingPreserved [] []
-  | cons {m2 m1 ms2 ms1} :
-      SurfaceModBindingPreserved m2 m1 →
-      SurfaceModsBindingPreserved ms2 ms1 →
-      SurfaceModsBindingPreserved (m2 :: ms2) (m1 :: ms1)
-
 
 end Feijoa.Frontend.Surface
