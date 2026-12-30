@@ -163,7 +163,7 @@ conversion test finds the first that is false. -/
 
 A message writes a type as an author would, with the shorthands of `docs/guide.md`. -/
 
--- The examples of the proposal behind this text (issue 652): a branch, and a lemma without its argument.
+-- The examples of issue 652: a branch, and a lemma without its argument.
 #guard errorAt "def add (m n : Nat) : Nat :=\n  match m with\n  | zero => n\n  | succ k => succ (add k n)\n  end\n\
     theorem a (n : Nat) : add n zero = n :=\n  match n with\n  | zero => <i> zero\n  | succ k => a k\n  end\n" ==
   "10:15 TYPE_MISMATCH this has type 'add k zero = k', where 'add (succ k) zero = succ k' is expected"

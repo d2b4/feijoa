@@ -1343,7 +1343,7 @@ printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (c : Bool) (h
 # as no goal at all), and the code of another type is not read as `Empty`.
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y) : El (cEmpty 0) :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CodeFalse.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x : Q) (h : lt_Q x x) : El (cUnit 0) :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CodeUnit.fj"
-for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" NamesFalse:"does not follow from the hypotheses" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" LetFalse:"does not follow from the hypotheses" NotGoal:"the goal is not 'lt t s'" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type" CodeFalse:"does not follow from the hypotheses by linear arithmetic (goal: El (cEmpty 0))" CodeUnit:"nor 'Empty' (goal: El (cUnit 0))"; do
+for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" NamesFalse:"does not follow from the hypotheses" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" LetFalse:"does not follow from the hypotheses" NotGoal:"the goal is not 'lt t s'" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type" CodeFalse:"does not follow from the hypotheses by linear arithmetic (goal: Empty)" CodeUnit:"nor 'Empty' (goal: Unit)"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e
@@ -1588,8 +1588,8 @@ import json, sys
 with open(sys.argv[1]) as f:
     goals = json.load(f)["goals"]
 targets = [g["target"] for g in goals]
-if targets != ["El (SurfaceGoalOrder.P zero)"]:
-    sys.exit(f"ERROR: --goals after 'apply foo' should report one goal 'El (SurfaceGoalOrder.P zero)', got {targets}")
+if targets != ["SurfaceGoalOrder.P zero"]:
+    sys.exit(f"ERROR: --goals after 'apply foo' should report one goal 'SurfaceGoalOrder.P zero', got {targets}")
 PY
 
 echo "  -> Testing flagship examples/surface/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, suspensions, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts) & native C extraction"
