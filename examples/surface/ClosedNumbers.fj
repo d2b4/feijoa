@@ -1,0 +1,139 @@
+-- Numbers that come out of loops, computed by the checker. Each theorem below is proved by a
+-- constant path, so the checker has to run the winding number, univalence included, until it
+-- reaches an integer. `tests/boundaries.sh` checks this file under a time limit. Closed numbers are
+-- where cubical provers have been stuck: Brunerie's number is the best-known case.
+
+module Surface.ClosedNumbers
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Integers
+import Foundations.PathAlgebra
+import Foundations.Circle
+import Foundations.SetTruncation
+import Foundations.Pointed
+import Hierarchy.AlgebraStructures
+import SyntheticHomotopy.LoopsFunctor
+import SyntheticHomotopy.Pi1
+import SyntheticHomotopy.CircleFundamentalGroup
+
+-- Eight loops composed in a row, forwards and backwards.
+theorem eightLoops : winding (loop_pos 8) = int_of_nat 8 := <_> int_of_nat 8
+
+theorem eightLoopsBack : winding (loop_neg 8) = negS 7 := <_> negS 7
+
+-- Ten loops as a balanced tree, and five loops followed by the way back.
+def five : base = base :=
+  trans.{0} (trans.{0} circle_loop circle_loop)
+    (trans.{0} circle_loop (trans.{0} circle_loop circle_loop))
+
+theorem tenBalanced : winding (trans.{0} five five) = int_of_nat 10 := <_> int_of_nat 10
+
+theorem fiveCancelled : winding (trans.{0} five (sym.{0} five)) = int_zero := <_> int_zero
+
+-- Carrying 0 around the loop eighty times. At a hundred the default `--fuel`, which bounds depth,
+-- is too small.
+def carried (n : Nat) : Int :=
+  match n with
+  | zero => int_zero
+  | succ k => transport.{0, 0} Circle_code circle_loop (carried k)
+  end
+
+theorem eightyCarried : carried 80 = int_of_nat 80 := <_> int_of_nat 80
+
+-- The map of the circle that goes around twice, and what it and its square do to the fundamental
+-- group.
+def twice : PMap.{0, 0} pcircle pcircle :=
+  @PMap_mk.{0, 0} pcircle pcircle
+    (fun (x : S1) => s1Rec (_. S1) base (i. (trans.{0} circle_loop circle_loop) @ i) x)
+    (<_> base)
+
+theorem twiceWinding :
+    pi1_circle_winding (pi1_fmap.{0, 0} twice (tr0.{0} circle_loop)) = int_of_nat 2 :=
+  <_> int_of_nat 2
+
+theorem twiceTwiceWinding :
+    pi1_circle_winding
+        (pi1_fmap.{0, 0} (pmap_compose.{0, 0, 0} twice twice) (tr0.{0} circle_loop))
+      = int_of_nat 4 :=
+  <_> int_of_nat 4
+
+-- ============================================================================
+-- The first cohomology of the circle
+-- ============================================================================
+
+-- The first row of Table 1 in Ljungström and Mörtberg's "Computational Synthetic Cohomology Theory
+-- in Homotopy Type Theory": a generator, its double, and its negative. An integral class of degree 1
+-- is a map into the circle, up to homotopy. The paper maps into a type `K(ℤ, 1)` that it builds for
+-- every degree. That `h1_degree` is an isomorphism is not proved here.
+
+-- Two circles meet in this square, whose four sides are the loop.
+def loop_square : PathP (j. loop j = loop j) circle_loop circle_loop :=
+  <j> <i> hcom S1 0 1
+    [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) -> k. split
+      [ i = 0 \/ i = 1 -> split
+          [ i = 0 -> ((conn0.{0} circle_loop) @ k) @ j
+          | i = 1 ->
+              hcom S1 0 j [k = 0 \/ k = 1 -> m. split [k = 0 -> base | k = 1 -> loop m]] (loop k)
+          ]
+      | j = 0 \/ j = 1 -> split
+          [ j = 0 -> ((conn0.{0} circle_loop) @ k) @ i
+          | j = 1 ->
+              hcom S1 0 i [k = 0 \/ k = 1 -> m. split [k = 0 -> base | k = 1 -> loop m]] (loop k)
+          ]
+      ]]
+    base
+
+-- Addition of angles: `base` adds nothing, and `loop i` turns by `i`.
+def add_loop (y : S1) : y = y := s1Rec (z. z = z) circle_loop (j. loop_square @ j) y
+
+def add_circle (x y : S1) : S1 := s1Rec (_. S1) y (i. (add_loop y) @ i) x
+
+def neg_circle (x : S1) : S1 := s1Rec (_. S1) base (i. (sym.{0} circle_loop) @ i) x
+
+def H1 (X : U 0) : U 0 := SetTrunc.{0} (X -> S1)
+
+def h1_add (X : U 0) (a b : H1 X) : H1 X :=
+  SetTrunc_rec.{0, 0}
+    (@isSetPi.{0, 0} (H1 X) (fun _ => H1 X) (fun _ => isSetSetTrunc.{0} (X -> S1)))
+    (fun (f : X -> S1) =>
+      SetTrunc_map.{0, 0} (fun (g : X -> S1) => fun (x : X) => add_circle (f x) (g x)))
+    a b
+
+def h1_neg (X : U 0) (a : H1 X) : H1 X :=
+  SetTrunc_map.{0, 0} (fun (f : X -> S1) => fun (x : X) => neg_circle (f x)) a
+
+theorem transport_loops {x y : S1} (q : x = y) (p : x = x) :
+    transport.{0, 0} (fun (z : S1) => z = z) q p = conj.{0} q p :=
+  @path_ind.{0, 0} S1 x
+    (fun (w : S1) (d : x = w) => transport.{0, 0} (fun (z : S1) => z = z) d p = conj.{0} d p)
+    (trans.{0} (<i> coe (_. x = x) i 1 p) (sym.{0} (conj_refl.{0} p))) y q
+
+theorem winding_conj (p : base = base) : winding (conj.{0} circle_loop p) = winding p :=
+  trans.{0} (winding_trans (sym.{0} circle_loop) (trans.{0} p circle_loop))
+    (trans.{0} (<i> int_add (negS zero) ((winding_trans p circle_loop) @ i))
+      (trans.{0} (int_add_swap (negS zero) (winding p) (posS zero)) (int_add_0_r (winding p))))
+
+-- The winding number of a loop at any point of the circle.
+def winding_at (y : S1) : y = y -> Int :=
+  s1Rec (z. z = z -> Int) winding
+    (i. (path_over_fun.{0, 0, 0} (fun (z : S1) => z = z) (fun (_ : S1) => Int) circle_loop
+      winding winding
+      (fun (p : base = base) =>
+        trans.{0} (<k> coe (_. Int) k 1 (winding p))
+          (sym.{0} (trans.{0} (ap.{0, 0} winding (transport_loops circle_loop p))
+            (winding_conj p))))) @ i)
+    y
+
+def h1_degree (a : H1 S1) : Int :=
+  SetTrunc_rec.{0, 0} isSetInt
+    (fun (f : S1 -> S1) => winding_at (f base) (<i> f (loop i))) a
+
+def h1_generator : H1 S1 := tr0.{0} (fun (x : S1) => x)
+
+theorem h1_one : h1_degree h1_generator = int_of_nat 1 := <_> int_of_nat 1
+
+theorem h1_one_plus_one : h1_degree (h1_add S1 h1_generator h1_generator) = int_of_nat 2 :=
+  <_> int_of_nat 2
+
+theorem h1_minus_one : h1_degree (h1_neg S1 h1_generator) = negS zero := <_> negS zero
