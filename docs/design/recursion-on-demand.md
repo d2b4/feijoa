@@ -1,6 +1,6 @@
 # Extracted Programs Should Compute a Recursive Result Only Where They Use It
 
-**Status:** proposal, 2026-12-30. [ADR-35](../decisions/adr-35-recursion-on-demand.md) adopts it. Nothing in Feijoa has changed yet. A [trial](https://github.com/d2b4/danblick/blob/406502c09ce4b11f5b318ff80ab64465e907f4b1/y2026/m12/d27/feijoa_foundations/extraction/on-demand-trial/README.md) outside this repository has the code, the proof and the measurements.
+**Status:** proposal, 2026-12-30. [ADR-35](../decisions/adr-35-recursion-on-demand.md) adopts it. Nothing in Feijoa has changed yet. A [trial](https://github.com/d2b4/danblick/blob/43ae60114bf7d5e54fa3c86dd0d71bf70a4c44a9/y2026/m12/d27/feijoa_foundations/extraction/on-demand-trial/README.md) outside this repository has the code, the proof and the measurements.
 
 **The recommendation.** Add one pass, `optDemand`, to the extractor after `optCase` and `optNat`. It makes a recursion ask for its recursive result inside the branches that use it, instead of computing the result first. It is proved to keep the value of every program, so the extraction theorems keep their statements.
 
@@ -32,7 +32,7 @@ By our [yardstick for speed](quality-goals.md) these are defects. The [library o
 
 - A `let` that several places ask for, while another branch does without it, is still computed first. Moving it would copy code.
 - A fold over a list whose value is a function but whose step is not written as a `fun` runs from the end, unless a branch skips the result. Such a step may compute something once for all calls.
-- A pair that is computed again at each use ([#593](https://github.com/d2b4/feijoa/issues/593)). The copies are made before `CoreIR`. That issue's example took 0.25 s with and without the pass.
+- A value named with `let` that the extractor computes again at each use, such as a pair, or a list built before a loop and used inside it ([#593](https://github.com/d2b4/feijoa/issues/593)). The copies are made before `CoreIR`. That issue's example took 0.25 s with and without the pass.
 - Slow algorithms, such as division by counting ([#586](https://github.com/d2b4/feijoa/issues/586)).
 
 ## What the trial shows
@@ -44,12 +44,13 @@ The trial patched `main` at `1322fb8`. Times are native, the fastest of three, o
 | Merge, textbook version, and two other ways of writing it | 2,000 each | over 5 s | 0.007 to 0.008 s |
 | Merge with a dummy argument (#592) | 2,000 each | 0.099 s | 0.007 s |
 | Insertion sort of a sorted list | 4,000 | 0.384 s | 0.009 s |
-| 4,000 look-ups near the front of a list | 4,000 | 0.982 s | 0.317 s |
+| 4,000 questions whether an item is in a list, answered near the front | 4,000 | 0.733 s | 0.006 s |
+| The same | 16,000 | 2.970 s | 0.010 s |
 | Counting down to a stop that comes last | 10 million | 0.136 s, 12 MB | 0.327 s, 466 MB |
 | The same | 30 million | 0.392 s | stack overflow |
 
 - **It can be proved.** Lean accepts `eval_optDemand` with `propext` and `Quot.sound` only, and `extract_sound` with its statement and axioms unchanged. `extraction_test` and `extraction_library_test` pass. The other tests were not run.
-- **It is common.** Of 30 definitions in Danblick's [first certified programs](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md) that had an eager fold left after extraction, 19 lose at least one. In `examples/` it is 2 of 26, with 7 more not finished in time. `lib/` was not counted.
+- **It is common.** Of 30 definitions in Danblick's [first certified programs](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md) that had an eager fold left after extraction, 19 lose at least one. In `examples/` it is 2 of 26. A few more did not finish in ten seconds. `lib/` was not counted.
 - **The first version was not enough.** A fresh agent wrote programs to break it, and found a merge that stayed exponential and loops that became recursions for nothing. Point 3 above, and the rule on which folds stay loops, come from that.
 
 ## The costs
