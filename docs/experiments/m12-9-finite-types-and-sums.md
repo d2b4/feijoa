@@ -13,8 +13,8 @@ The stage is complete, and no stop condition was met.
 - **What it assumes:** nothing. No declaration has an axiom.
 - **What computes:** cardinalities, and sums over a range of any length (§4).
 - **What it makes possible:** when the stage was chosen, 1,349 of the Quince files not yet ported used `Combinatorics/FiniteSum`, directly or through other files. Linear algebra, probability and counting are among them.
-- **Lines:** 1,952 Rocq lines became 2,138 Feijoa lines, **1.10** Feijoa lines per Rocq line (1.43 in `M12.8`). Another 365 lines are modules written for Feijoa.
-- **Feijoa changes:** none were needed. **Defects:** nothing false was accepted. Two refusals of something right were found, #588 in the kernel and #589 in the extractor (§5), a slow representation, d2b4/danblick#124 (§4), and a refusal that takes exponential time, #617.
+- **Lines:** 1,952 Rocq lines became 2,138 Feijoa lines, **1.10** Feijoa lines per Rocq line (1.43 in `M12.8`). Another 366 lines are modules written for Feijoa.
+- **Feijoa changes:** none were needed. **Defects:** nothing false was accepted. Two refusals of something right were found, #588 in the kernel and #589 in the extractor (§5), a slow representation, d2b4/danblick#124 (§4), a refusal that takes exponential time, #617, and a goal pass that makes the library build refuse a correct module, #618.
 
 ## 1. What was ported, and what was not
 
@@ -53,8 +53,8 @@ Line counts leave out blank and comment lines. `Decls` is the gate's count, whic
 | | **Ported (19 files)** | **1952** | **2138** | **1.10** | **352** | |
 | 1| `Foundations.Equivalences` | | 231 | | 40 | 1.5 |
 | 1| `Foundations.TruncModality` | | 71 | | 13 | 0.5 |
-| 2| `Foundations.QuotientPaths` | | 63 | | 8 | 2.8 |
-| | **Written for Feijoa (3 files)** | | **365** | | **61** | |
+| 2| `Foundations.QuotientPaths` | | 64 | | 9 | 1.9 |
+| | **Written for Feijoa (3 files)** | | **366** | | **62** | |
 
 `FinSumPermute` and `FiniteSumTypes` take the longest for each declaration, 0.8 s and 3.2 s for the whole file. In `FinSumPermute`, 0.7 s goes to elaborating one lemma, `sum_fin_transpose_last_with`.
 
