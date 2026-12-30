@@ -1,0 +1,37 @@
+module MapExamples.Runs
+-- Programs that write n entries and then look each one up, to time the maps of lib/Programs/.
+import Foundations.Prelude
+import Foundations.Option
+import Foundations.Naturals
+import Programs.KeyEq
+import Programs.FiniteMap
+import Programs.ListMap
+import Programs.HashMap
+
+-- The n-th key: numbers below 2^30, in no order.
+def key (n : Nat) : Nat := nat_mod (mul n 7368787) 1073741789
+
+def fill (D : FiniteMap nat_keys) (n : Nat) : D.Map Nat -> D.Map Nat :=
+  match n with | zero => fun m => m | succ k => fun m => fill D k (put D (key k) k m) end
+
+def ask (D : FiniteMap nat_keys) (n : Nat) (m : D.Map Nat) : Nat -> Nat :=
+  match n with
+  | zero => fun a => a
+  | succ k => fun a => ask D k m (add (find_or D 0 (key k) m) a)
+  end
+
+-- The sum of the values found, which is 0 + 1 + ... + (n - 1).
+def fill_and_ask (D : FiniteMap nat_keys) (n : Nat) : Nat := ask D n (fill D n (D.empty Nat)) 0
+
+def with_hash : Nat -> Nat := fill_and_ask (hash_map nat_keys nat_hash)
+def with_list : Nat -> Nat := fill_and_ask (list_map_of nat_keys)
+
+def drops (D : FiniteMap nat_keys) (ks : List Nat) : D.Map Nat -> D.Map Nat :=
+  match ks with | nil => fun m => m | cons k t => fun m => drops D t (drop D k m) end
+
+-- Write the first list, delete the keys of the second, and return what is left.
+def left_over (D : FiniteMap nat_keys) (xs : List (Nat * Nat)) (ks : List Nat) : List (Nat * Nat) :=
+  D.entries Nat (drops D ks (of_list D xs))
+
+def left_hash : List (Nat * Nat) -> List Nat -> List (Nat * Nat) := left_over (hash_map nat_keys nat_hash)
+def left_list : List (Nat * Nat) -> List Nat -> List (Nat * Nat) := left_over (list_map_of nat_keys)
