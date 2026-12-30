@@ -1,0 +1,284 @@
+-- Origin: written for Feijoa in milestone M12.9. The equivalences of sum, product, function, sigma
+-- and equivalence types that Quince's finite type files take from Coq-HoTT (`Types.Sum`,
+-- `Types.Prod`, `Types.Forall`, `Types.Sigma`, `Types.Equiv`, `HFiber`), and the functor
+-- `Trunc_functor`. Names follow Coq-HoTT; `'` is written `_prime`.
+--
+-- Two equivalences replace the base of a type family along an equivalence `e`: `equiv_sigma_pb` for
+-- sigma types and `equiv_forall_pb` for dependent functions. Both take the fibre of `e` over a point
+-- instead of an inverse with a coherence law, so their proofs are one `coe` along a fibre's path.
+
+module Foundations.Equivalences
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Equiv
+import Foundations.Sums
+import Foundations.Truncation
+
+-- 1. Propositional truncation as a functor
+
+def Trunc_functor.{u, v} {A : U u} {B : U v} (f : A -> B) (x : Trunc A) : Trunc B :=
+  truncRecProp isPropTrunc (fun (a : A) => inTrunc (f a)) x
+
+-- 2. Contractible types
+
+def equiv_contr_contr.{u, v} {A : U u} {B : U v} (cA : isContr.{u} A) (cB : isContr.{v} B) :
+    Equiv.{u, v} A B :=
+  qinvToEquiv.{u, v} (fun _ => fst cB) (fun _ => fst cA) (snd cB) (snd cA)
+
+theorem isContrUnit : isContr.{0} Unit := (tt, fun _ => <i> tt)
+
+def equiv_contr_unit.{u} {A : U u} (cA : isContr.{u} A) : Equiv.{u, 0} A Unit :=
+  equiv_contr_contr.{u, 0} cA isContrUnit
+
+-- 3. Sums and products
+
+-- The left component of a sum whose right side is empty.
+def sum_out_l.{a} {A : U a} (s : Sum A Empty) : A :=
+  match s with
+  | inl x => x
+  | inr e => emptyRec _ e
+  end
+
+def sum_empty_r.{a} (A : U a) : Equiv.{a, a} (Sum A Empty) A :=
+  qinvToEquiv.{a, a} sum_out_l (fun x => inl x) (fun x => <i> x)
+    (fun s =>
+      match s return (s0. Path (Sum A Empty) (inl (sum_out_l s0)) s0) with
+      | inl x => <i> inl x
+      | inr e => emptyRec _ e
+      end)
+
+def equiv_functor_prod_prime.{a, a2, b, b2} {A : U a} {A2 : U a2} {B : U b} {B2 : U b2}
+    (e : Equiv.{a, a2} A A2) (h : Equiv.{b, b2} B B2) :
+    Equiv.{max a b, max a2 b2} (A * B) (A2 * B2) :=
+  qinvToEquiv.{max a b, max a2 b2}
+    (fun (p : A * B) => (equivFun e (fst p), equivFun h (snd p)))
+    (fun (p : A2 * B2) => (equivInv e (fst p), equivInv h (snd p)))
+    (fun p => <i> ((equivSec e (fst p)) @ i, (equivSec h (snd p)) @ i))
+    (fun p => <i> ((equivRet e (fst p)) @ i, (equivRet h (snd p)) @ i))
+
+def equiv_prod_symm.{a, b} (A : U a) (B : U b) : Equiv.{max a b, max a b} (A * B) (B * A) :=
+  qinvToEquiv.{max a b, max a b} (fun (p : A * B) => (snd p, fst p)) (fun (p : B * A) => (snd p, fst p))
+    (fun p => <i> p) (fun p => <i> p)
+
+def prod_empty_l.{b} (B : U b) : Equiv.{b, 0} (Empty * B) Empty :=
+  qinvToEquiv.{b, 0} (fun (p : Empty * B) => fst p) (fun e => emptyRec _ e)
+    (fun e => emptyRec _ e) (fun p => emptyRec _ (fst p))
+
+def prod_unit_l.{b} (B : U b) : Equiv.{b, b} (Unit * B) B :=
+  qinvToEquiv.{b, b} (fun (p : Unit * B) => snd p) (fun y => (tt, y)) (fun y => <i> y)
+    (fun p => <i> (tt, snd p))
+
+def sum_distrib_r_fun.{a, b, c} {A : U a} {B : U b} {C : U c} (p : Sum B C * A) : Sum (B * A) (C * A) :=
+  match fst p with
+  | inl y => inl (y, snd p)
+  | inr z => inr (z, snd p)
+  end
+
+def sum_distrib_r_inv.{a, b, c} {A : U a} {B : U b} {C : U c} (s : Sum (B * A) (C * A)) : Sum B C * A :=
+  match s with
+  | inl q => (inl (fst q), snd q)
+  | inr q => (inr (fst q), snd q)
+  end
+
+def sum_distrib_r.{a, b, c} (A : U a) (B : U b) (C : U c) :
+    Equiv.{max a (max b c), max a (max b c)} (Sum B C * A) (Sum (B * A) (C * A)) :=
+  qinvToEquiv.{max a (max b c), max a (max b c)} sum_distrib_r_fun sum_distrib_r_inv
+    (fun s =>
+      match s return (s0. Path (Sum (B * A) (C * A)) (sum_distrib_r_fun (sum_distrib_r_inv s0)) s0) with
+      | inl q => <i> inl q
+      | inr q => <i> inr q
+      end)
+    (fun p =>
+      match fst p return (t. Path (Sum B C * A) (sum_distrib_r_inv (sum_distrib_r_fun (t, snd p))) (t, snd p)) with
+      | inl y => <i> (inl y, snd p)
+      | inr z => <i> (inr z, snd p)
+      end)
+
+-- 4. Dependent functions
+
+def equiv_unit_ind.{v} (P : Unit -> U v) : Equiv.{v, v} (P tt) (Pi (u : Unit) -> P u) :=
+  qinvToEquiv.{v, v} (fun (x : P tt) => fun (u : Unit) => x) (fun (f : Pi (u : Unit) -> P u) => f tt)
+    (fun f => <i> f) (fun x => <i> x)
+
+def contr_empty_ind.{v} (P : Empty -> U v) : isContr.{v} (Pi (e : Empty) -> P e) :=
+  (fun e => emptyRec _ e,
+   fun f => <i> fun (e : Empty) => (emptyRec (_. Path (P e) (emptyRec _ e) (f e)) e) @ i)
+
+def equiv_sum_ind.{a, b, v} {A : U a} {B : U b} (P : Sum A B -> U v) :
+    Equiv.{max (max a b) v, max (max a b) v}
+      ((Pi (x : A) -> P (inl x)) * (Pi (y : B) -> P (inr y))) (Pi (s : Sum A B) -> P s) :=
+  qinvToEquiv.{max (max a b) v, max (max a b) v}
+    (fun (fg : (Pi (x : A) -> P (inl x)) * (Pi (y : B) -> P (inr y))) => fun (s : Sum A B) =>
+      match s return (s0. P s0) with | inl x => fst fg x | inr y => snd fg y end)
+    (fun (h : Pi (s : Sum A B) -> P s) => (fun (x : A) => h (inl x), fun (y : B) => h (inr y)))
+    (fun h => <i> fun (s : Sum A B) =>
+      (match s return (s0. Path (P s0)
+           (match s0 return (s1. P s1) with | inl x => h (inl x) | inr y => h (inr y) end) (h s0)) with
+       | inl x => <j> h (inl x)
+       | inr y => <j> h (inr y)
+       end) @ i)
+    (fun fg => <i> fg)
+
+def equiv_functor_forall_id.{u, v, w} {A : U u} {P : A -> U v} {Q : A -> U w}
+    (g : Pi (x : A) -> Equiv.{v, w} (P x) (Q x)) :
+    Equiv.{max u v, max u w} (Pi (x : A) -> P x) (Pi (x : A) -> Q x) :=
+  qinvToEquiv.{max u v, max u w}
+    (fun (h : Pi (x : A) -> P x) => fun (x : A) => equivFun (g x) (h x))
+    (fun (k : Pi (x : A) -> Q x) => fun (x : A) => equivInv (g x) (k x))
+    (fun k => <i> fun (x : A) => (equivSec (g x) (k x)) @ i)
+    (fun h => <i> fun (x : A) => (equivRet (g x) (h x)) @ i)
+
+-- The path from the fibre of `e` over `e x` that `e` chooses to the fibre `x` itself.
+def fiber_center_path.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) (x : A) :
+    Path (hfiber.{u, v} A B (equivFun e) (equivFun e x)) (fst ((snd e) (equivFun e x)))
+      (x, <i> equivFun e x) :=
+  (snd ((snd e) (equivFun e x))) (x, <i> equivFun e x)
+
+def equiv_forall_pb.{u, v, w} {A : U u} {B : U v} (e : Equiv.{u, v} A B) (P : B -> U w) :
+    Equiv.{max v w, max u w} (Pi (y : B) -> P y) (Pi (x : A) -> P (equivFun e x)) :=
+  qinvToEquiv.{max v w, max u w}
+    (fun (h : Pi (y : B) -> P y) => fun (x : A) => h (equivFun e x))
+    (fun (k : Pi (x : A) -> P (equivFun e x)) => fun (y : B) =>
+      coe (i. P ((equivSec e y) @ i)) 0 1 (k (equivInv e y)))
+    (fun k => <i> fun (x : A) =>
+      (@trans.{w} (P (equivFun e x))
+        (coe (j. P ((equivSec e (equivFun e x)) @ j)) 0 1 (k (equivInv e (equivFun e x))))
+        (coe (_. P (equivFun e x)) 0 1 (k x)) (k x)
+        (<m> coe (j. P ((snd ((fiber_center_path e x) @ m)) @ j)) 0 1 (k (fst ((fiber_center_path e x) @ m))))
+        (<m> coe (_. P (equivFun e x)) m 1 (k x))) @ i)
+    (fun h => <i> fun (y : B) => coe (j. P ((equivSec e y) @ j)) i 1 (h ((equivSec e y) @ i)))
+
+-- Coq-HoTT's `equiv_functor_arrow`, contravariant in the domain.
+def equiv_functor_arrow_prime.{a, a2, b, b2} {A : U a} {A2 : U a2} {B : U b} {B2 : U b2}
+    (e : Equiv.{a2, a} A2 A) (h : Equiv.{b, b2} B B2) : Equiv.{max a b, max a2 b2} (A -> B) (A2 -> B2) :=
+  qinvToEquiv.{max a b, max a2 b2}
+    (fun (f : A -> B) => fun (x : A2) => equivFun h (f (equivFun e x)))
+    (fun (f : A2 -> B2) => fun (x : A) => equivInv h (f (equivInv e x)))
+    (fun f => <i> fun (x : A2) =>
+      (trans (equivSec h (f (equivInv e (equivFun e x)))) (ap f (equivRet e x))) @ i)
+    (fun f => <i> fun (x : A) =>
+      (trans (equivRet h (f (equivFun e (equivInv e x)))) (ap f (equivSec e x))) @ i)
+
+def equiv_functor_equiv.{a, a2, b, b2} {A : U a} {A2 : U a2} {B : U b} {B2 : U b2}
+    (e : Equiv.{a, a2} A A2) (h : Equiv.{b, b2} B B2) :
+    Equiv.{max a b, max a2 b2} (Equiv.{a, b} A B) (Equiv.{a2, b2} A2 B2) :=
+  qinvToEquiv.{max a b, max a2 b2}
+    (fun (f : Equiv.{a, b} A B) =>
+      compEquiv.{a2, a, b2} (equiv_inverse.{a, a2} e) (compEquiv.{a, b, b2} f h))
+    (fun (f : Equiv.{a2, b2} A2 B2) =>
+      compEquiv.{a, a2, b} e (compEquiv.{a2, b2, b} f (equiv_inverse.{b, b2} h)))
+    (fun f => equivPath.{a2, b2} (<i> fun (x : A2) =>
+      (trans (equivSec h (equivFun f (equivFun e (equivInv e x)))) (ap (equivFun f) (equivSec e x))) @ i))
+    (fun f => equivPath.{a, b} (<i> fun (x : A) =>
+      (trans (equivRet h (equivFun f (equivInv e (equivFun e x)))) (ap (equivFun f) (equivRet e x))) @ i))
+
+-- 5. Sigma types and fibres
+
+def equiv_functor_sigma_id.{u, v, w} {A : U u} {P : A -> U v} {Q : A -> U w}
+    (g : Pi (x : A) -> Equiv.{v, w} (P x) (Q x)) :
+    Equiv.{max u v, max u w} (Sigma (x : A) * P x) (Sigma (x : A) * Q x) :=
+  qinvToEquiv.{max u v, max u w}
+    (fun (z : Sigma (x : A) * P x) => (fst z, equivFun (g (fst z)) (snd z)))
+    (fun (z : Sigma (x : A) * Q x) => (fst z, equivInv (g (fst z)) (snd z)))
+    (fun z => <i> (fst z, (equivSec (g (fst z)) (snd z)) @ i))
+    (fun z => <i> (fst z, (equivRet (g (fst z)) (snd z)) @ i))
+
+def equiv_sigma_pb.{u, v, w} {A : U u} {B : U v} (e : Equiv.{u, v} A B) (P : B -> U w) :
+    Equiv.{max u w, max v w} (Sigma (x : A) * P (equivFun e x)) (Sigma (y : B) * P y) :=
+  qinvToEquiv.{max u w, max v w}
+    (fun (z : Sigma (x : A) * P (equivFun e x)) => (equivFun e (fst z), snd z))
+    (fun (z : Sigma (y : B) * P y) =>
+      (equivInv e (fst z), coe (i. P ((equivSec e (fst z)) @ i)) 1 0 (snd z)))
+    (fun z => <i> ((equivSec e (fst z)) @ i, coe (j. P ((equivSec e (fst z)) @ j)) 1 i (snd z)))
+    (fun z =>
+      @trans.{max u w} (Sigma (x : A) * P (equivFun e x))
+        (equivInv e (equivFun e (fst z)), coe (j. P ((equivSec e (equivFun e (fst z))) @ j)) 1 0 (snd z))
+        (fst z, coe (_. P (equivFun e (fst z))) 1 0 (snd z)) z
+        (<m> (fst ((fiber_center_path e (fst z)) @ m),
+              coe (j. P ((snd ((fiber_center_path e (fst z)) @ m)) @ j)) 1 0 (snd z)))
+        (<m> (fst z, coe (_. P (equivFun e (fst z))) 1 m (snd z))))
+
+def sigma_sum_fun.{a, b, v} {A : U a} {B : U b} (P : Sum A B -> U v) (z : Sigma (s : Sum A B) * P s) :
+    Sum (Sigma (x : A) * P (inl x)) (Sigma (y : B) * P (inr y)) :=
+  (match fst z return (s. P s -> Sum (Sigma (x : A) * P (inl x)) (Sigma (y : B) * P (inr y))) with
+   | inl x => fun p => inl (x, p)
+   | inr y => fun p => inr (y, p)
+   end) (snd z)
+
+def sigma_sum_inv.{a, b, v} {A : U a} {B : U b} (P : Sum A B -> U v)
+    (t : Sum (Sigma (x : A) * P (inl x)) (Sigma (y : B) * P (inr y))) : Sigma (s : Sum A B) * P s :=
+  match t with
+  | inl q => (inl (fst q), snd q)
+  | inr q => (inr (fst q), snd q)
+  end
+
+def equiv_sigma_sum.{a, b, v} {A : U a} {B : U b} (P : Sum A B -> U v) :
+    Equiv.{max (max a b) v, max (max a b) v}
+      (Sigma (s : Sum A B) * P s) (Sum (Sigma (x : A) * P (inl x)) (Sigma (y : B) * P (inr y))) :=
+  qinvToEquiv.{max (max a b) v, max (max a b) v} (sigma_sum_fun P) (sigma_sum_inv P)
+    (fun t =>
+      match t return (t0. Path (Sum (Sigma (x : A) * P (inl x)) (Sigma (y : B) * P (inr y)))
+          (sigma_sum_fun P (sigma_sum_inv P t0)) t0) with
+      | inl q => <i> inl q
+      | inr q => <i> inr q
+      end)
+    (fun z =>
+      (match fst z return (s. Pi (p : P s) ->
+          Path (Sigma (s : Sum A B) * P s) (sigma_sum_inv P (sigma_sum_fun P (s, p))) (s, p)) with
+       | inl x => fun p => <i> (inl x, p)
+       | inr y => fun p => <i> (inr y, p)
+       end) (snd z))
+
+def equiv_sigma_unit.{v} (P : Unit -> U v) : Equiv.{v, v} (Sigma (u : Unit) * P u) (P tt) :=
+  qinvToEquiv.{v, v} (fun (z : Sigma (u : Unit) * P u) => snd z) (fun x => (tt, x))
+    (fun x => <i> x) (fun z => <i> (tt, snd z))
+
+def equiv_sigma_empty.{v} (P : Empty -> U v) : Equiv.{v, 0} (Sigma (e : Empty) * P e) Empty :=
+  qinvToEquiv.{v, 0} (fun (z : Sigma (e : Empty) * P e) => fst z) (fun e => emptyRec _ e)
+    (fun e => emptyRec _ e) (fun z => emptyRec _ (fst z))
+
+-- A map is the first projection from the fibres over its values.
+def equiv_fibration_replacement.{u, v} {A : U u} {B : U v} (f : A -> B) :
+    Equiv.{u, max u v} A (Sigma (y : B) * hfiber.{u, v} A B f y) :=
+  qinvToEquiv.{u, max u v}
+    (fun (x : A) => (f x, (x, <i> f x)))
+    (fun (z : Sigma (y : B) * hfiber.{u, v} A B f y) => fst (snd z))
+    (fun z => <i> ((snd (snd z)) @ i, (fst (snd z), (conn0 (snd (snd z))) @ i)))
+    (fun x => <i> x)
+
+def hfiber_pr1.{u, v} {A : U u} (P : A -> U v) (x : A) : U (max u v) :=
+  hfiber.{max u v, u} (Sigma (y : A) * P y) A (fun (z : Sigma (y : A) * P y) => fst z) x
+
+def hfiber_pr1_in.{u, v} {A : U u} (P : A -> U v) (x : A) (p : P x) : hfiber_pr1.{u, v} P x :=
+  ((x, p), <i> x)
+
+def hfiber_pr1_out.{u, v} {A : U u} (P : A -> U v) (x : A) (w : hfiber_pr1.{u, v} P x) : P x :=
+  coe (i. P ((snd w) @ i)) 0 1 (snd (fst w))
+
+def hfiber_pr1_eta.{u, v} {A : U u} (P : A -> U v) (x : A) (w : hfiber_pr1.{u, v} P x) :
+    w = hfiber_pr1_in.{u, v} P x (hfiber_pr1_out.{u, v} P x w) :=
+  <k> (((snd w) @ k, coe (i. P ((snd w) @ i)) 0 k (snd (fst w))), (conn1 (snd w)) @ k)
+
+def hfiber_fibration.{u, v} {A : U u} (P : A -> U v) (a : A) :
+    Equiv.{v, max u v} (P a) (hfiber_pr1.{u, v} P a) :=
+  qinvToEquiv.{v, max u v} (hfiber_pr1_in.{u, v} P a) (hfiber_pr1_out.{u, v} P a)
+    (fun w => sym (hfiber_pr1_eta.{u, v} P a w)) (fun p => <k> coe (_. P a) k 1 p)
+
+-- 6. Decidable paths and propositions
+
+theorem isprop_decidablepaths.{u} (A : U u) : isProp.{u} (DecidablePaths.{u} A) :=
+  fun d e => <i> fun a b =>
+    (isPropSum.{u, u} (isSet_decpaths.{u} d a b)
+      (@isPropPi.{u, 0} (a = b) (fun _ => Empty) (fun _ => isPropEmpty)) (fun p n => n p) (d a b) (e a b)) @ i
+
+def decidablepaths_equiv.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) (d : DecidablePaths.{v} B) :
+    DecidablePaths.{u} A :=
+  fun x y =>
+    decidable_iff.{v, u} (fun (p : equivFun e x = equivFun e y) => equiv_inj e p)
+      (fun (p : x = y) => ap (equivFun e) p) (d (equivFun e x) (equivFun e y))
+
+-- A family of propositions that hold together at one point only has a proposition as its sigma type.
+theorem ishprop_sigma_disjoint.{u, v} {A : U u} {P : A -> U v} (hP : Pi (x : A) -> isProp.{v} (P x))
+    (h : Pi (x y : A) -> P x -> P y -> x = y) : isProp.{max u v} (Sigma (x : A) * P x) :=
+  fun p q => path_sigma_hprop.{u, v} hP (h (fst p) (fst q) (snd p) (snd q))

@@ -6,6 +6,8 @@ module Foundations.SetTruncation
 
 import Foundations.Prelude
 import Foundations.Quotient
+import Foundations.Equiv
+import Foundations.Truncation
 
 -- ============================================================================
 -- 1. The set truncation
@@ -38,3 +40,30 @@ def SetTrunc_map.{u, v} {A : U u} {B : U v} (f : A -> B) : SetTrunc.{u} A -> Set
 theorem SetTrunc_path.{u, v} {A : U u} {B : U v} (hB : isSet.{v} B) (f g : SetTrunc.{u} A -> B)
     (h : Pi (x : A) -> f (tr0.{u} x) = g (tr0.{u} x)) (a : SetTrunc.{u} A) : f a = g a :=
   SetTrunc_ind_hprop.{u, v} (fun b => f b = g b) (fun b => hB (f b) (g b)) h a
+
+-- ============================================================================
+-- 3. Equal components
+-- ============================================================================
+
+theorem isSetHProp.{u} : isSet.{succ u} (HProp.{u}) :=
+  ishset_hrel_subpaths.{succ u, u}
+    (fun (P Q : HProp.{u}) => (fst P -> fst Q) * (fst Q -> fst P))
+    (fun P => (fun x => x, fun x => x))
+    (fun P Q => isPropProd.{u, u}
+      (@isPropPi.{u, u} (fst P) (fun _ => fst Q) (fun _ => snd Q))
+      (@isPropPi.{u, u} (fst Q) (fun _ => fst P) (fun _ => snd P)))
+    (fun P Q h => hpropPath.{u} (fst h) (snd h))
+
+-- The proposition `Trunc (x = a)` for `a` in `A`, extended to the components of `A`.
+def SetTrunc_code.{u} {A : U u} (x : A) : SetTrunc.{u} A -> HProp.{u} :=
+  SetTrunc_rec.{u, succ u} isSetHProp.{u} (fun (a : A) => (Trunc (x = a), isPropTrunc.{u}))
+
+-- Two elements in the same component are merely equal: the inverse map of Coq-HoTT's `equiv_path_Tr`.
+theorem path_SetTrunc_inv.{u} {A : U u} {x y : A} (p : tr0.{u} x = tr0.{u} y) : Trunc (x = y) :=
+  transport.{u, u} (fun (a : SetTrunc.{u} A) => fst (SetTrunc_code.{u} x a)) p (inTrunc (<i> x))
+
+theorem issurj_tr0.{u} (A : U u) : IsSurjection.{u, u} (fun (a : A) => tr0.{u} a) :=
+  SetTrunc_ind_hprop.{u, u}
+    (fun (b : SetTrunc.{u} A) => isContr.{u} (Trunc (hfiber.{u, u} A (SetTrunc.{u} A) (fun (a : A) => tr0.{u} a) b)))
+    (fun _ => isPropIsContr.{u})
+    (fun (a : A) => build_issurj.{u, u} (fun (a : A) => tr0.{u} a) (tr0.{u} a) (inTrunc (a, <i> tr0.{u} a)))

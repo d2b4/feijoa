@@ -1,0 +1,189 @@
+-- Ported from Quince: theories/Combinatorics/FiniteClosure.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Finite.Finite, lines 233-391, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Closure of finite types, with cardinalities: sums and products of finite types are finite and
+-- their cardinalities add and multiply; dependent function types over a finite type are finite, and
+-- the functions from `X` to `Y` number `fcard Y` to the power `fcard X`; the automorphisms of `X`
+-- number `factorial (fcard X)`.
+--
+-- Quince computes the cardinality of a sum, a product or an automorphism type by going through the
+-- truncated enumeration of the types, so it computes only when the enumerations do. Here the
+-- instances put the arithmetic expression in the structure, so `fcard_sum`, `fcard_prod` and
+-- `fcard_aut` hold by computation for every finite type.
+
+module Combinatorics.FiniteClosure
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Naturals
+import Foundations.Sums
+import Foundations.Truncation
+import Foundations.Equivalences
+import Hierarchy.Fin
+import Hierarchy.FinEquiv
+import Combinatorics.Factorial
+import Combinatorics.FiniteType
+
+-- 1. Binary sums
+
+def equiv_sum_swap_r.{a, b, c} (A : U a) (B : U b) (C : U c) :
+    Equiv.{max a (max b c), max a (max b c)} (Sum (Sum A B) C) (Sum (Sum A C) B) :=
+  compEquiv (equiv_sum_assoc.{a, b, c} A B C)
+    (compEquiv (equiv_functor_sum_prime.{a, a, max b c, max b c} (idEquiv.{a} A) (equiv_sum_symm.{b, c} B C))
+      (equiv_inverse (equiv_sum_assoc.{a, c, b} A C B)))
+
+def equiv_fin_sum (n m : Nat) : Equiv.{0, 0} (Sum (Fin n) (Fin m)) (Fin (add n m)) :=
+  match n return (k. Equiv.{0, 0} (Sum (Fin k) (Fin m)) (Fin (add k m))) with
+  | zero => sum_empty_l.{0} (Fin m)
+  | succ k =>
+      compEquiv.{0, 0, 0} (equiv_sum_swap_r.{0, 0, 0} (Fin k) Unit (Fin m))
+        (equiv_functor_sum_prime.{0, 0, 0, 0} (equiv_fin_sum k m) (idEquiv.{0} Unit))
+  end
+
+instance def finite_sum.{u, v} {X : U u} {Y : U v} [fX : Finite.{u} X] [fY : Finite.{v} Y] :
+    Finite.{max u v} (Sum X Y) :=
+  Finite_mk (add (fcard X) (fcard Y))
+    (truncRecProp isPropTrunc
+      (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+        Trunc_functor
+          (fun (f : Equiv.{v, 0} Y (Fin (fcard Y))) =>
+            compEquiv.{max u v, 0, 0} (equiv_functor_sum_prime.{u, 0, v, 0} e f) (equiv_fin_sum (fcard X) (fcard Y)))
+          (merely_equiv_fin Y))
+      (merely_equiv_fin X))
+
+theorem fcard_sum.{u, v} (X : U u) (Y : U v) [fX : Finite.{u} X] [fY : Finite.{v} Y] :
+    fcard (Sum X Y) = add (fcard X) (fcard Y) :=
+  <i> add (fcard X) (fcard Y)
+
+-- 2. Binary products
+
+def equiv_fin_prod (n m : Nat) : Equiv.{0, 0} (Fin n * Fin m) (Fin (mul n m)) :=
+  match n return (k. Equiv.{0, 0} (Fin k * Fin m) (Fin (mul k m))) with
+  | zero => prod_empty_l.{0} (Fin m)
+  | succ k =>
+      compEquiv.{0, 0, 0} (sum_distrib_r.{0, 0, 0} (Fin m) (Fin k) Unit)
+        (compEquiv.{0, 0, 0} (equiv_sum_symm.{0, 0} (Fin k * Fin m) (Unit * Fin m))
+          (compEquiv.{0, 0, 0}
+            (equiv_functor_sum_prime.{0, 0, 0, 0} (prod_unit_l.{0} (Fin m)) (equiv_fin_prod k m))
+            (equiv_fin_sum m (mul k m))))
+  end
+
+instance def finite_prod.{u, v} {X : U u} {Y : U v} [fX : Finite.{u} X] [fY : Finite.{v} Y] :
+    Finite.{max u v} (X * Y) :=
+  Finite_mk (mul (fcard X) (fcard Y))
+    (truncRecProp isPropTrunc
+      (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+        Trunc_functor
+          (fun (f : Equiv.{v, 0} Y (Fin (fcard Y))) =>
+            compEquiv.{max u v, 0, 0} (equiv_functor_prod_prime.{u, 0, v, 0} e f) (equiv_fin_prod (fcard X) (fcard Y)))
+          (merely_equiv_fin Y))
+      (merely_equiv_fin X))
+
+theorem fcard_prod.{u, v} (X : U u) (Y : U v) [fX : Finite.{u} X] [fY : Finite.{v} Y] :
+    fcard (X * Y) = mul (fcard X) (fcard Y) :=
+  <i> mul (fcard X) (fcard Y)
+
+-- 3. Function types
+
+def equiv_forall_fin_succ.{v} (n : Nat) (Y : Fin (succ n) -> U v) :
+    Equiv.{v, v} ((Pi (x : Fin n) -> Y (inl x)) * Y (inr tt)) (Pi (x : Fin (succ n)) -> Y x) :=
+  compEquiv.{v, v, v}
+    (equiv_functor_prod_prime.{v, v, v, v} (idEquiv.{v} (Pi (x : Fin n) -> Y (inl x)))
+      (equiv_unit_ind.{v} (fun (u : Unit) => Y (inr u))))
+    (equiv_sum_ind.{0, 0, v} Y)
+
+-- The product of `n` numbers, last factor on the right.
+def fin_mul (n : Nat) : (Fin n -> Nat) -> Nat :=
+  match n return (k. (Fin k -> Nat) -> Nat) with
+  | zero => fun c => 1
+  | succ k => fun c => mul (fin_mul k (fun x => c (inl x))) (c (inr tt))
+  end
+
+def enum_forall_fin.{v} (n : Nat) :
+    Pi (Y : Fin n -> U v) (fY : Pi (x : Fin n) -> Finite.{v} (Y x)) ->
+      Trunc (Equiv.{v, 0} (Pi (x : Fin n) -> Y x) (Fin (fin_mul n (fun x => @fcard.{v} (Y x) (fY x))))) :=
+  match n return (k. Pi (Y : Fin k -> U v) (fY : Pi (x : Fin k) -> Finite.{v} (Y x)) ->
+      Trunc (Equiv.{v, 0} (Pi (x : Fin k) -> Y x) (Fin (fin_mul k (fun x => @fcard.{v} (Y x) (fY x)))))) with
+  | zero => fun Y fY => (finite_contr.{v} (Pi (x : Fin 0) -> Y x) (contr_empty_ind.{v} Y)).finite_enumeration
+  | succ k => fun Y fY =>
+      (finite_equiv_prime.{v, v} ((Pi (x : Fin k) -> Y (inl x)) * Y (inr tt)) (equiv_forall_fin_succ.{v} k Y)
+        (@finite_prod.{v, v} (Pi (x : Fin k) -> Y (inl x)) (Y (inr tt))
+          (Finite_mk (fin_mul k (fun x => @fcard.{v} (Y (inl x)) (fY (inl x))))
+            (enum_forall_fin.{v} k (fun x => Y (inl x)) (fun x => fY (inl x))))
+          (fY (inr tt)))).finite_enumeration
+  end
+
+def finite_forall_fin.{v} (n : Nat) (Y : Fin n -> U v) (fY : Pi (x : Fin n) -> Finite.{v} (Y x)) :
+    Finite.{v} (Pi (x : Fin n) -> Y x) :=
+  Finite_mk (fin_mul n (fun x => @fcard.{v} (Y x) (fY x))) (enum_forall_fin.{v} n Y fY)
+
+-- An instance in Quince. Here the finiteness of the values is an explicit argument, because it is a
+-- function and not a structure; `finite_arrow` is the instance for functions into a fixed type.
+def finite_forall.{u, v} {X : U u} (Y : X -> U v) [fX : Finite.{u} X] (fY : Pi (x : X) -> Finite.{v} (Y x)) :
+    Finite.{max u v} (Pi (x : X) -> Y x) :=
+  truncRecProp (ishprop_finite.{max u v} (Pi (x : X) -> Y x))
+    (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+      finite_equiv_prime.{v, max u v} (Pi (x : Fin (fcard X)) -> Y (equivInv e x))
+        (equiv_inverse.{max u v, v} (equiv_forall_pb.{0, u, v} (equiv_inverse.{u, 0} e) Y))
+        (finite_forall_fin.{v} (fcard X) (fun x => Y (equivInv e x)) (fun x => fY (equivInv e x))))
+    (merely_equiv_fin X)
+
+instance def finite_arrow.{u, v} {X : U u} {Y : U v} [fX : Finite.{u} X] [fY : Finite.{v} Y] :
+    Finite.{max u v} (X -> Y) :=
+  finite_forall.{u, v} (fun (x : X) => Y) (fun (x : X) => fY)
+
+theorem fcard_arrow_fin.{v} (n : Nat) (Y : U v) (fY : Finite.{v} Y) :
+    @fcard.{v} (Fin n -> Y) (finite_forall_fin.{v} n (fun (x : Fin n) => Y) (fun (x : Fin n) => fY)) =
+      nat_pow (fcard Y) n :=
+  match n return (k. @fcard.{v} (Fin k -> Y) (finite_forall_fin.{v} k (fun (x : Fin k) => Y) (fun (x : Fin k) => fY)) =
+      nat_pow (fcard Y) k) with
+  | zero => <i> 1
+  | succ k => trans (ap (fun (m : Nat) => mul m (fcard Y)) (fcard_arrow_fin k Y fY))
+                (nat_mul_comm (nat_pow (fcard Y) k) (fcard Y))
+  end
+
+theorem fcard_arrow.{u, v} (X : U u) (Y : U v) [fX : Finite.{u} X] [fY : Finite.{v} Y] :
+    fcard (X -> Y) = nat_pow (fcard Y) (fcard X) :=
+  truncRecProp (isSetNat (fcard (X -> Y)) (nat_pow (fcard Y) (fcard X)))
+    (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+      trans
+        (@fcard_equiv_prime.{max u v, v} (X -> Y) (Fin (fcard X) -> Y)
+          (equiv_forall_pb.{0, u, v} (equiv_inverse.{u, 0} e) (fun (x : X) => Y)) finite_arrow
+          (finite_forall_fin.{v} (fcard X) (fun x => Y) (fun x => fY)))
+        (fcard_arrow_fin.{v} (fcard X) Y fY))
+    (merely_equiv_fin X)
+
+-- 4. Automorphism types
+
+-- The symmetric groups.
+def equiv_fin_aut (n : Nat) : Equiv.{0, 0} (Equiv.{0, 0} (Fin n) (Fin n)) (Fin (factorial n)) :=
+  match n return (r. Equiv.{0, 0} (Equiv.{0, 0} (Fin r) (Fin r)) (Fin (factorial r))) with
+  | zero =>
+      equiv_contr_contr.{0, 0} (idEquiv.{0} (Fin 0), fun e => equivPath.{0, 0} (funext (fun (x : Fin 0) => emptyRec _ x)))
+        contr_fin1
+  | succ r =>
+      compEquiv.{0, 0, 0} (equiv_inverse.{0, 0} (equiv_fin_equiv r r))
+        (compEquiv.{0, 0, 0}
+          (equiv_functor_prod_prime.{0, 0, 0, 0} (idEquiv.{0} (Fin (succ r))) (equiv_fin_aut r))
+          (equiv_fin_prod (succ r) (factorial r)))
+  end
+
+instance def finite_aut.{u} {X : U u} [fX : Finite.{u} X] : Finite.{u} (Equiv.{u, u} X X) :=
+  Finite_mk (factorial (fcard X))
+    (Trunc_functor
+      (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+        compEquiv.{u, 0, 0} (equiv_functor_equiv.{u, 0, u, 0} e e) (equiv_fin_aut (fcard X)))
+      (merely_equiv_fin X))
+
+theorem fcard_aut.{u} (X : U u) [fX : Finite.{u} X] : fcard (Equiv.{u, u} X X) = factorial (fcard X) :=
+  <i> factorial (fcard X)
+
+-- 5. Examples
+
+theorem fcard_sum_example : fcard (Sum (Fin 3) (Fin 4)) {{finite_sum}} = 7 := <i> 7
+
+theorem fcard_prod_example : fcard (Fin 3 * Fin 4) {{finite_prod}} = 12 := <i> 12
+
+theorem fcard_arrow_example : fcard (Fin 3 -> Fin 4) {{finite_arrow}} = 64 := <i> 64
+
+theorem fcard_aut_example : fcard (Equiv.{0, 0} (Fin 4) (Fin 4)) {{finite_aut}} = 24 := <i> 24
