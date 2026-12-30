@@ -1,0 +1,95 @@
+# `M12.9`: finite types and finite sums
+
+- **Date:** 2026-12-30. **Commits:** step 1 is #597; steps 2 and 3 are the pull requests after it, and step 3 adds this report. **Quince:** `d2b4/quince` at `b351c18` (read-only).
+- **Replay:** every module has a row in [lib/LEDGER.md](../../lib/LEDGER.md) and a provenance header. `bash scripts/verify-lib.sh` checks the library. [Programs.fj](m12-9-finite-sums/Programs.fj) holds the programs of §4. The `ms/decl` column was measured with a script that is not in the repository; the ledger's introduction says what it times.
+- **Plan:** [PLAN.md Phase 12](../../PLAN.md#phase-12-library-ported-from-quince-lib-m121m123-and-a-review), item 10, and issue #585. **Earlier stage:** [M12.8](m12-8-loop-spaces-homotopy-groups.md).
+
+## Result
+
+The stage is complete, and no stop condition was met.
+
+- **What is proved:** finite types are closed under sums, products, functions, sigma types, automorphisms, decidable subsets and quotients by decidable equivalence relations, with their cardinalities. Finite types have choice, an injection or surjection between them compares their cardinalities, and a sequence in a finite type repeats a value. The sum of a family over a finite type in a commutative monoid does not depend on an enumeration (`fsum`, in [lib/Combinatorics/FiniteSum.fj](../../lib/Combinatorics/FiniteSum.fj)). It has the laws of finite sums, over sums and products of types, in rings and in ordered rings.
+- **What it assumes:** nothing. No declaration has an axiom.
+- **What computes:** cardinalities, and sums over a range of any length (§4).
+- **What it makes possible:** when the stage was chosen, 1,349 of the Quince files not yet ported used `Combinatorics/FiniteSum`, directly or through other files. Linear algebra, probability and counting are among them.
+- **Lines:** 1,952 Rocq lines became 2,084 Feijoa lines, **1.07** Feijoa lines per Rocq line (1.43 in `M12.8`). Another 365 lines are modules written for Feijoa.
+- **Feijoa changes:** none were needed. **Defects:** nothing false was accepted. Two refusals of something right were found, #588 in the kernel and #589 in the extractor (§5).
+
+## 1. What was ported, and what was not
+
+Issue #585 counts 19 Quince files with content, all ported. Four more, `Hierarchy/FinSets`, `Hierarchy/ListTheory`, `Combinatorics/NatDivision` and `Combinatorics/FiniteTypes`, only re-export others. Feijoa has no re-export, so they have no module.
+
+Two definitions differ from Quince on purpose:
+
+- **Cardinalities are arithmetic.** `fcard (X * Y)` is `mul (fcard X) (fcard Y)` by computation, and so for sums, functions, automorphisms and sigma types. The number of classes of a quotient is counted by a program. Quince reads each of them off a truncated equivalence.
+- **Modalities are two cases.** Quince's `Hierarchy/Projective` is about any modality and uses two of them. `Foundations.TruncModality` has these two, `purely` and `Tr n`.
+
+## 2. Per-file numbers
+
+Line counts leave out blank and comment lines. `Decls` is the gate's count, which includes the parts of a structure.
+
+| Step | Module | Rocq | Feijoa | Ratio | Decls | ms/decl |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | `Hierarchy.FinNat` | 153 | 137 | 0.90 | 25 | 0.8 |
+| 1 | `Combinatorics.FiniteType` | 115 | 107 | 0.93 | 32 | 1.0 |
+| 1 | `Hierarchy.Projective` | 144 | 144 | 1.00 | 28 | 1.7 |
+| 1 | `Combinatorics.FiniteDecidable` | 78 | 81 | 1.04 | 13 | 2.8 |
+| 1 | `Combinatorics.FiniteClosure` | 134 | 139 | 1.04 | 22 | 9.4 |
+| 1 | `Combinatorics.FiniteSigma` | 94 | 109 | 1.16 | 21 | 5.7 |
+| 2 | `Combinatorics.FiniteSubset` | 136 | 197 | 1.45 | 20 | 15.7 |
+| 2 | `Combinatorics.FiniteInjSurj` | 124 | 125 | 1.01 | 9 | 63.5 |
+| 2 | `Hierarchy.LatticeOrder` | 112 | 58 | 0.52 | 19 | 0.9 |
+| 2 | `Hierarchy.BoundedLattice` | 58 | 52 | 0.90 | 18 | 1.4 |
+| 2 | `Hierarchy.Complement` | 32 | 39 | 1.22 | 9 | 5.6 |
+| 2 | `Hierarchy.DistributiveLattice` | 81 | 77 | 0.95 | 15 | 4.6 |
+| 3 | `Hierarchy.ConditionallyConstant` | 109 | 67 | 0.61 | 25 | 0.7 |
+| 3 | `Hierarchy.MerelyRecHSet` | 66 | 49 | 0.74 | 10 | 0.7 |
+| 3 | `Combinatorics.ListSum` | 86 | 88 | 1.02 | 15 | 1.6 |
+| 3 | `Combinatorics.FinSumPermute` | 54 | 76 | 1.41 | 6 | 127.1 |
+| 3 | `Combinatorics.FiniteSum` | 138 | 172 | 1.25 | 22 | 42.3 |
+| 3 | `Combinatorics.FiniteSumRing` | 111 | 152 | 1.37 | 18 | 40.3 |
+| 3 | `Combinatorics.FiniteSumTypes` | 127 | 215 | 1.69 | 21 | 151.7 |
+| | **Ported (19 files)** | **1952** | **2084** | **1.07** | **348** | |
+| 1| `Foundations.Equivalences` | | 231 | | 40 | 1.5 |
+| 1| `Foundations.TruncModality` | | 71 | | 13 | 0.5 |
+| 2| `Foundations.QuotientPaths` | | 63 | | 8 | 2.8 |
+| | **Written for Feijoa (3 files)** | | **365** | | **61** | |
+
+`FinSumPermute` and `FiniteSumTypes` take the longest for each declaration, 0.8 s and 3.2 s for the whole file. In `FinSumPermute`, 0.7 s goes to elaborating one lemma, `sum_fin_transpose_last_with`.
+
+## 3. Stop conditions
+
+| Condition | Threshold | Measured | Met? |
+| --- | --- | --- | --- |
+| Acceptance of a false or mis-stated declaration | any | none | no |
+| Feijoa lines per Rocq line, after five files | > 3 | 1.07; highest file 1.69 | no |
+| Files that need a Feijoa change before they can be stated | > 1 in 3 | 0 of 19 | no |
+| Library gate time | > 10 min | 90 s for 183 modules, with a build running beside it (70 s for 169 after step 1) | no |
+| A statement a reviewer cannot classify against its Quince original | any | @REV@ | no |
+| The same step failed three times for the same reason | any | none | no |
+
+## 4. Programs
+
+Each line is one run of `feijoa extract --run` on [Programs.fj](m12-9-finite-sums/Programs.fj). Every run also spends about 3.5 s on checking the imports from source, which the times leave out.
+
+| Program | Result | Time |
+| --- | ---: | ---: |
+| Cardinality of `Fin 3000 * Fin 4000` | 12000000 | < 1 s |
+| Number of automorphisms of `Fin 20` | 2432902008176640000 | < 1 s |
+| Sum of the squares below 1,000,000, as `sum_range`, with the length an input | 333332833333500000 | < 1 s |
+| The same below 100, as `fsum` over `Fin 100` | 328350 | < 1 s |
+| The same below 300, as `fsum` over `Fin 300` | refused, `OUT_OF_FUEL` | |
+| The same as `fsum` over `Fin n`, with `n` an input | refused, `LIVE_CUBICAL_OP` (#589) | |
+| A place where the sequence 0, 1, 2, 0, 1, 2, … in `Fin 3` repeats | 0 | < 1 s |
+
+**State with `fsum`, run with `sum_range`.** `fsum` has the laws, and does not depend on an order of the terms. It is a poor program: `Fin n` is a type computed from `n`, and extraction has no representation for a type computed from an input. `sum_range` runs in time linear in the length. `fsum_fin_range` proves that they are equal, for any function of the index, so a program can be written with the second and specified with the first; `squares_agree` in the file is an example. This is a way round, and #589 stays open.
+
+**One cause was in the library and is fixed.** The function from `Fin n` to numbers was defined at `Fin 0` by `emptyRec`, which the extractor refuses when the result is data. So even `fsum` over `Fin 3` was refused. The three functions that did this now give 0 there.
+
+## 5. What the stage showed
+
+- **What slowed the work most was finding the place of an error.** The kernel's `TYPE_MISMATCH` gives neither the two types nor a place in the proof (d2b4/danblick#45), and `UNSOLVED_META` points at the declaration (d2b4/danblick#108). Finding #588 behind one such message took more than ten cut-down programs, and the same defect came back in step 3. A repair of both messages would help every later port.
+- **The kernel tells some equal types apart (#588).** Two sigma or function types are equal when their parts are, but the kernel first reads the universe level of the codomain, and fails when that is an application not yet computed. The way round is to give the family a name, as `fixed_at` in `Hierarchy.ConditionallyConstant` does.
+- **Names inside library definitions clash with the author's.** `NAME_CAPTURE` appeared about eight times. An unfolded definition brings its bound names along, and the author has to rename a variable because of a name in another file. #578, which numbers the variables of core terms, should remove this.
+- **Instance arguments are found one step deep.** `Finite (Sum (Fin n) Unit)` has to be written out, because its instance needs another instance, and `Fin n` in an implicit argument is seen unfolded (#566). `FiniteSumTypes`, where most sums are over such types, has the highest ratio of the stage (1.69).
+- **One proof is simpler than Quince's.** That an embedding does not decrease the cardinality needs only that the last point stays last (`is_inl_inj_last`), where Quince looks at each earlier point.
