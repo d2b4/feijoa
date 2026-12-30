@@ -160,6 +160,20 @@ The third way to meet Ground was added on 2026-12-28. It lets the separate agent
 
 **What would change it:** the owner reverses an entry marked `steps added`, somebody turns out to have relied on the old steps, or agents disagree about whether a cost was worked out.
 
+### A later commit needs a fresh answer
+
+A separate agent's answer counts for the commit that it names, and a later commit needs a fresh answer even if it changes only documents. The one exception is a commit that only merges `main`, which has [its own rule](../testing.md#when-an-approval-carries-over). An agent proposed on 2026-12-30 that an answer should also hold for a later commit that changes nothing the answer rests on. A count of the answers so far decided against it.
+
+**The proposal.** An answer would hold for a later commit that changes no file under `Feijoa/`, no `.fj` file, and none of the specification, the quality goals, the guidelines and the recorded decisions. The reviewer would check this with `git diff --stat`. The idea is Gerrit's. Gerrit, the review system of Android and Chromium, copies a vote to a new version of a change when a [condition set for that kind of vote](https://github.com/GerritCodeReview/gerrit/blob/v3.12.0/Documentation/config-labels.txt) matches, and its documentation gives the case of votes "that only depend on the code". Danblick's [notes on development systems](https://github.com/d2b4/danblick/blob/main/y2026/m12/d28/development_system/literature.md) compare Gerrit with Prow and Chromium on this point. We did not look further.
+
+**The count.** We read the comments on pull requests from 2026-12-27 to 08:45 UTC on 2026-12-30 that give a separate answer and name a commit, and found 26 on ten pull requests. For each pull request we took the commits after the first one with an answer, left out the merges, and kept those that change none of the files in the proposal. Three of the commits that remained have a fresh answer: `d1c2398` and `1a4107b` on [#552](https://github.com/d2b4/feijoa/pull/552), and `e580a0a` on [#578](https://github.com/d2b4/feijoa/pull/578). Under the proposal none of the three would have been written.
+
+**What those answers found.** Two accepted the change. The [answer on `d1c2398`](https://github.com/d2b4/feijoa/pull/552#issuecomment-8172145877) asked for changes: the author's list lacked three relations in `Feijoa/LSP/` and the six pinned statements that mention them. The Lean sources were those of the commit before it, where [another agent's answer](https://github.com/d2b4/feijoa/pull/552#issuecomment-8170749331) had accepted the change. That earlier answer had itself searched for statements that the list lacked, and found three other relations. The later agent found the six with a program that lists every pinned statement that a changed definition reaches.
+
+**The decision.** The rule stays as it was. The proposal would have saved three agents' runs, and one of the three found statements that nobody had judged. A vote that Gerrit copies depends only on the code. A separate agent's answer also depends on who reads, and a fresh agent is a second reader.
+
+**What would change it.** A program in the repository that lists the pinned statements a change reaches, run by the author and by each separate agent ([#484](https://github.com/d2b4/feijoa/issues/484)). With one program that everybody runs, the list no longer depends on who reads. Once every answer has that list, repeat the count on the pull requests after it.
+
 ## An agent's review counts only with approved guidelines
 
 The owner decided on 2026-12-27 that an agent's review can be enough for a changed statement, if the agent was given an approved set of guidelines to consider. Without them, two agents asked for "a review" look at different things, and an approval does not say what was checked.
