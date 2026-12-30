@@ -69,7 +69,7 @@ An ADR's fields hold these, with the last under "Revisit if". A living specifica
 
 1. **Write the proposal before you ask anyone to choose.** A question with two answers hides the alternatives that nobody has looked for. A choice that needs no document needs no proposal either: make it, and record it in a line.
 2. **Decide in the pull request that adds the proposal.** Say in the description what it decides, and add the ADR in the same pull request. The two approvals then cover the decision, and nobody is asked again. If the evidence does not settle the choice yet, say what is missing and who will supply it.
-3. **Ask the owner only if a written rule reserves the choice.** Name each rule that reserves it, and check whether its reason applies to this change. Ask once, with a link to the proposal. Where the reason of a rule does not apply, say so in the same question and propose the narrower rule, because only the owner can change who decides.
+3. **Ask the owner only if a written rule reserves the choice.** Name each rule that reserves it, and check whether its reason applies to this change. Ask by adding an entry, with a link to the proposal, to [the list of proposals that need the owner](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/open-proposals.md). That entry is the one time the owner is asked, so no issue or message repeats it. Where the reason of a rule does not apply, say so in the same entry and propose the narrower rule, because only the owner can change who decides.
 
 ## How to review it
 
