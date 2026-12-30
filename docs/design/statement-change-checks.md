@@ -8,6 +8,7 @@
 
 - **A report on each pull request looks like the best first step.** It does the mechanical part of the review, and the stricter alternatives need the same comparison.
 - **Theorems that test a definition are worth writing for a few definitions, not for all.** They are the only alternative that also finds a definition that was wrong from the start, and they need no new tool. But the library's own proofs already [notice nearly every small mistake](#the-proofs-notice-nearly-every-small-mistake) in a definition.
+- **For the Lean theorems, a script now makes the list** that reviewers made by hand ([below](#a-list-for-the-lean-theorems)). It is not a gate, and nothing is decided about making it one.
 - **The first view rests on few cases:** three merged changes and one that we made up. [What we do not know](#what-we-do-not-know-yet) lists the measurements that could overturn it.
 
 ## What a good answer does
@@ -32,7 +33,7 @@
 
 ### 1. Review rules alone
 
-This is what [#483](https://github.com/d2b4/feijoa/pull/483) sets up: the author lists the changes, the reviewer makes a second list, and [a command](../testing.md#7-compare-statements-with-an-earlier-version) compares two versions of the library. It takes about a minute, plus the time to build `feijoa`. There is no command for the Lean theorems. This is enough if such changes stay rare and reviewers follow the rules.
+This is what [#483](https://github.com/d2b4/feijoa/pull/483) sets up: the author lists the changes, the reviewer makes a second list, and [a command](../testing.md#7-compare-statements-with-an-earlier-version) compares two versions of the library. It takes about a minute, plus the time to build `feijoa`. Since 2026-12-30 a second command lists the pinned Lean theorems that a change reaches ([below](#a-list-for-the-lean-theorems)). This is enough if such changes stay rare and reviewers follow the rules.
 
 ### 2. A report on each pull request
 
@@ -108,6 +109,14 @@ This says two things about the alternatives:
 - **Tests matter most where the library never shows that a definition holds for anything.** We looked for each definition of a type in the result types of the library's other declarations. This covers all 135 that a theorem rests on, including 20 that none of our edits fits. For 9 of them no other declaration gives an element. Seven of these are relations, names for longer statements, or part of a definition that is established. The other two are properties that theorems only assume: `IsSurjection` and `is_mere_relation`. If such a property became too strong, or impossible, the theorems about it would say less, and no proof has to show an example. One test for each would notice that. It would be a theorem that gives an example, as in alternative 6.
 
 These numbers are for one small edit at a time, chosen by a program, and at most 4 valid ones for each definition. The `IsSurjection` example is larger than any of them.
+
+### A list for the Lean theorems
+
+[`pinned_statements.py`](../experiments/statement-changes/pinned_statements.py) gives each theorem in `Audit.lean` a fingerprint of its statement and of everything that the statement is built from, and compares two builds ([the trial](../research-log/2026-12-30-pinned-statements.md), [how to run it](../testing.md#the-pinned-lean-theorems)). It is alternative 1 with a command for Lean, and the comparison that alternatives 2 to 4 would need. The fingerprint is ProofPatch's, without its stored decisions.
+
+On [#552](https://github.com/d2b4/feijoa/pull/552), which changed the evaluator, it lists 66 of the 450 pins. For 42 of them the text is the same in both versions. 23 reach a relation that means something else, and among them are six statements about the language server that the author's list, the reviewer's list and one separate agent's answer had all missed.
+
+It does not make [the choice below](#the-lean-theorems-need-a-choice). It sorts the changed pins by whether they reach a changed relation, which is a definition whose result is a `Prop`. That is a rough stand-in for "the specification": on #552 it puts the 43 theorems that only run the changed checker in the second group, and it would put a change to the grammar there too. A reader still decides which entries matter.
 
 ### The Lean theorems need a choice
 

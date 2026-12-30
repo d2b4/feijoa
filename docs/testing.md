@@ -214,4 +214,25 @@ diff "$work/base.assumptions" "$work/head.assumptions"   # results that now rest
 git worktree remove --force "$work/base" && rm -r "$work"
 ```
 
-If the base is older than [ADR-29](decisions/adr-29-core-and-surface-names.md), which renamed the flag that `core` passes, merge `main` into the branch first. If the branch changes nothing that `feijoa` is built from, skip the second build and the `clean`, and copy the program to the same path in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean.
+If the base is older than [ADR-29](decisions/adr-29-core-and-surface-names.md), which renamed the flag that `core` passes, merge `main` into the branch first. If the branch changes nothing that `feijoa` is built from, skip the second build and the `clean`, and copy the program to the same path in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean, which has its own command.
+
+### The pinned Lean theorems
+
+A theorem in `Feijoa/Audit.lean` can keep its text while a definition that it rests on changes. This lists the pins that mean something else on a branch than on its base. Run it when a pull request changes a Lean definition under `Feijoa/`, before you write or read the list under "Changed statements". From the repository root, with the base in a worktree as above:
+
+```sh
+pins=docs/experiments/statement-changes/pinned_statements.py
+lean=$(bash scripts/bazel.sh run //:lean_env -- which lean | grep '/lean$')
+bash scripts/bazel.sh build --remote_download_outputs=all //:FeijoaAudit && python3 -I $pins print "$lean" > "$work/head.txt"
+(cd "$work/base" && bash scripts/bazel.sh build --remote_download_outputs=all //:FeijoaAudit &&
+  python3 -I "$OLDPWD/$pins" print "$lean" > "$work/base.txt")
+python3 -I $pins compare "$work/base.txt" "$work/head.txt"
+```
+
+`print` takes about two minutes for each version, after the build. `compare` gives each pin a fingerprint of its statement and of everything that the statement is built from, and prints:
+
+- **Pins that reach a relation that means something else.** A relation is a definition or an inductive type whose result is a `Prop`, such as `SurfaceModsMatch`. Each of these pins needs an entry, also when its own text is the same. The line says when the text changed too, and names the relations.
+- **Pins that reach only functions and types that changed.** Most are theorems about the program, which Lean proved again, and need no entry. Look at each one whose text changed, and at each changed type that says what a theorem promises, such as the grammar.
+- **Pins that were removed or added,** and the relations whose own text changed that no pin reaches.
+
+On the change of [#552](https://github.com/d2b4/feijoa/pull/552) it prints 66 changed pins, 23 of them in the first group. Six of those are the statements about the language server that three lists made by hand had missed ([the trial](research-log/2026-12-30-pinned-statements.md)). The script is an experiment and not a gate. A fingerprint is a 64-bit hash, it follows a theorem by its statement and not by its proof, and it cannot tell a relation that is part of the specification from one that describes the program. So the list is where the review starts, and the reviewer still judges each entry.
