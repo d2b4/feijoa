@@ -1261,6 +1261,38 @@ private def letProbeSrc : String :=
    def probeBeta (x : Nat) : Nat :=\n\
      let a : Nat := succ x in\n\
      k2 a a\n\
+   def probeInFun (x : Nat) : Nat -> Nat :=\n\
+     let a : Nat := succ x in\n\
+     fun (y : Nat) => k2 a y\n\
+   def probeInFunHidden (x : Nat) : Nat -> Nat :=\n\
+     let a : Nat := succ x in\n\
+     fun (x : Nat) => k2 a x\n\
+   def probeInStep (x n : Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     match n with | zero => zero | succ k => k2 a k end\n\
+   def probeInListStep (x : Nat) (l : List Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     match l with | nil => zero | cons h t => k2 a h end\n\
+   def probeInLet (x : Nat) : Nat -> Nat :=\n\
+     let a : Nat := succ x in\n\
+     let b : Nat := succ x in\n\
+     fun (y : Nat) => k2 (k2 b b) (k2 a y)\n\
+   def probeOnce (x : Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     k2 a x\n\
+   def probeOnceInBranch (x : Nat) (s : Sum Nat Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     match s with | inl y => k2 a y | inr z => z end\n\
+   def probeOnceInLet (x : Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     let b : Nat := succ x in\n\
+     k2 (k2 b b) a\n\
+   def probeFreeVar (x : Nat) : Nat -> Nat :=\n\
+     let a : Nat := x in\n\
+     fun (y : Nat) => k2 a y\n\
+   def probeFreeFun (x : Nat) : Nat -> Nat :=\n\
+     let a : Nat -> Nat := fun (w : Nat) => k2 w x in\n\
+     fun (y : Nat) => a y\n\
    theorem probeShareImp (x : Nat) (p : x = x) : x = x :=\n\
      let a := trans.{0} p p in\n\
      trans.{0} a a\n\
@@ -1314,6 +1346,13 @@ private def letProbeMentions (nm pat : String) : Bool :=
 #guard letProbeMentions "probeShareImp" "(fun (a :"
 #guard letProbeMentions "probeShareImpPoly" "(fun (a :"
 #guard letProbeMentions "probeShareAnn" "(fun (a :"
+-- A value whose one use can run again stays shared (#593): in a function, in the step of a recursion, and
+-- under an inner `let`.
+#guard ["probeInFun", "probeInFunHidden", "probeInStep", "probeInListStep", "probeInLet"].all
+  (letProbeMentions · "(fun (a : Nat) =>")
+-- One use that runs at most once is expanded, and so is a value that costs nothing.
+#guard ["probeOnce", "probeOnceInBranch", "probeOnceInLet", "probeFreeVar", "probeFreeFun"].all fun nm =>
+  (letProbeBody? nm).isSome && !letProbeMentions nm "fun (a"
 -- Dependent match-scrutinee, dependent `Sigma` projection, and HIT boundary uses zeta-expand cleanly.
 #guard (letProbeBody? "probeDepMatchScrut").isSome && !letProbeMentions "probeDepMatchScrut" "fun (b"
 #guard (letProbeBody? "probeDepSigma").isSome && !letProbeMentions "probeDepSigma" "fun (b"

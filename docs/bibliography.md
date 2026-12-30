@@ -540,6 +540,12 @@ Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindin
 
 Moves a `let` inwards to the branch that uses it, and never into a function, in a compiler for a lazy language. Extracted programs do the same with a strict `let` ([folds that stop early](design/extraction.md#folds-that-stop-early-592-599)). Read: sections 1, 2 and 3.1. Stored copy: `sha256:1a514b986073e8c0544880e8b37702b8a6216fbb75c70dbf49453de2c659c052`.
 
+### Peyton Jones and Marlow 1999
+
+Simon Peyton Jones and Simon Marlow. *Secrets of the Glasgow Haskell Compiler Inliner.* Workshop on Implementing Declarative Languages, 1999. [authors' version](https://www.microsoft.com/en-us/research/wp-content/uploads/2002/07/inline.pdf)
+
+Section 2.2 says why a value with a single use must not be moved into a function: it is then computed at each call, and the program can become slower without bound. The elaborator follows this for `let` ([Elaborator choice](design/elaborator.md)). [GHC 9.12.1](https://github.com/ghc/ghc/blob/ghc-9.12.1-release/compiler/GHC/Core/Opt/Simplify/Utils.hs#L1515) makes the exception for constants and functions that Feijoa makes (`canInlineInLam`). Read: section 2.2 and the kinds of occurrence that the paper tells apart. Stored copy: `sha256:1aa0cd530e4ca6c220782b8b5fc603b95e1004cc0a25eef6f946adb1918211a5`.
+
 ### Rocq division of naturals
 
 The Rocq development team. `Nat.v` of the core library of Rocq 9.1.1. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/theories/Corelib/Init/Nat.v)

@@ -77,7 +77,7 @@ end
 
 These follow from how extraction works at `1322fb8`, and each can go when its cause does.
 
-- Use a value once, or pass it to a function. A `let` whose value is used inside a function is [computed again at each use](https://github.com/d2b4/feijoa/issues/593).
+- Pass a pair to a function if you need both of its parts. A `let` whose value is a pair is [computed again for each part](https://github.com/d2b4/feijoa/issues/593).
 - Do not call a recursive result in a branch that may not need it without [delaying it](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/design-goals.md).
 - Do not transport between implementations in a program. The extractor [refuses most of these](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/queue-trial.md).
 
