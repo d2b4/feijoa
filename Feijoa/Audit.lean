@@ -4124,10 +4124,11 @@ example :
   @Feijoa.LSP.checkSurfaceDeclMatches_congr
 
 example :
-    ∀ {fuel : Nat} {deps : List Feijoa.Frontend.Surface.SurfaceModule}
+    ∀ {objects : List Feijoa.LSP.ElabMemo} {fuel : Nat}
+      {deps : List Feijoa.Frontend.Surface.SurfaceModule}
       {coreDeps : List Feijoa.Frontend.CoreModule} {metaEnv : Feijoa.Frontend.Surface.SurfaceMetaEnv}
       {globals : List Feijoa.Frontend.Surface.GlobalInfo} {st : Feijoa.Frontend.CheckState},
-      Feijoa.LSP.checkDepsPrefix fuel deps = .ok (coreDeps, metaEnv, globals, st) →
+      Feijoa.LSP.checkDepsPrefix objects fuel deps = .ok (coreDeps, metaEnv, globals, st) →
       Feijoa.Frontend.Surface.checkSurfaceModsMatches (fuel + 512) [] deps coreDeps = .ok metaEnv ∧
       Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState coreDeps = .ok st ∧
       Feijoa.Frontend.Surface.SurfaceModsMatch [] deps coreDeps metaEnv ∧
@@ -4175,20 +4176,21 @@ example :
   @Feijoa.LSP.checkDeclsIncremental_allOk_sound
 
 example :
-    ∀ {st : Feijoa.LSP.ServerState} {uri : String} {version? : Option Nat}
-      {text : String} {diag : Feijoa.CLI.Diagnostic},
-      Feijoa.LSP.ServerStateInv st →
+    ∀ {objects : List Feijoa.LSP.ElabMemo} {st : Feijoa.LSP.ServerState} {uri : String}
+      {version? : Option Nat} {text : String} {diag : Feijoa.CLI.Diagnostic},
+      Feijoa.LSP.ServerStateInv objects st →
       let out := Feijoa.LSP.recordPreCheckDiagnostic st uri version? text diag
-      Feijoa.LSP.ServerStateInv out.1 ∧
+      Feijoa.LSP.ServerStateInv objects out.1 ∧
       (Feijoa.LSP.findSnapshot out.1 uri).map (·.checkedOk) = some false :=
   @Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv
 
 example :
-    ∀ {disk : Feijoa.LSP.WorkspaceDiskMap} {st : Feijoa.LSP.ServerState}
+    ∀ {objects : List Feijoa.LSP.ElabMemo} {disk : Feijoa.LSP.WorkspaceDiskMap}
+      {st : Feijoa.LSP.ServerState}
       {uri : String} {version? : Option Nat} {text : String},
-      Feijoa.LSP.ServerStateInv st →
+      Feijoa.LSP.ServerStateInv objects st →
       let (st', _) := Feijoa.LSP.analyzeDocument disk st uri version? text
-      Feijoa.LSP.ServerStateInv st' ∧
+      Feijoa.LSP.ServerStateInv objects st' ∧
       ((Feijoa.LSP.findSnapshot st' uri).map (·.checkedOk) = some true →
         ∃ (rootMod : Feijoa.Frontend.Surface.SurfaceModule)
           (surfaceMods : List Feijoa.Frontend.Surface.SurfaceModule)
@@ -4214,20 +4216,22 @@ example :
   @Feijoa.LSP.analyzeDocument_checkedOk_sound
 
 example :
-    ∀ {disk : Feijoa.LSP.WorkspaceDiskMap} {st : Feijoa.LSP.ServerState}
+    ∀ {objects : List Feijoa.LSP.ElabMemo} {disk : Feijoa.LSP.WorkspaceDiskMap}
+      {st : Feijoa.LSP.ServerState}
       {msg : Feijoa.CLI.JsonVal},
-      Feijoa.LSP.ServerStateInv st →
+      Feijoa.LSP.ServerStateInv objects st →
       let (st', _) := Feijoa.LSP.handleMessage disk st msg
-      Feijoa.LSP.ServerStateInv st' ∧
+      Feijoa.LSP.ServerStateInv objects st' ∧
       (∀ snap ∈ st'.docSnapshots, snap.checkedOk = true → Feijoa.LSP.AcceptedSnapshotSound snap) :=
   @Feijoa.LSP.handleMessage_checkedOk_sound
 
 example :
-    ∀ {disk : Feijoa.LSP.WorkspaceDiskMap} {st : Feijoa.LSP.ServerState}
+    ∀ {objects : List Feijoa.LSP.ElabMemo} {disk : Feijoa.LSP.WorkspaceDiskMap}
+      {st : Feijoa.LSP.ServerState}
       {rawBody : String},
-      Feijoa.LSP.ServerStateInv st →
+      Feijoa.LSP.ServerStateInv objects st →
       let (st', _) := Feijoa.LSP.handleRawMessage disk st rawBody
-      Feijoa.LSP.ServerStateInv st' ∧
+      Feijoa.LSP.ServerStateInv objects st' ∧
       (∀ snap ∈ st'.docSnapshots, snap.checkedOk = true → Feijoa.LSP.AcceptedSnapshotSound snap) :=
   @Feijoa.LSP.handleRawMessage_checkedOk_sound
 
@@ -4253,7 +4257,7 @@ example :
         (globalsDeps : List Feijoa.Frontend.Surface.GlobalInfo) (stDeps : Feijoa.Frontend.CheckState),
         Feijoa.Frontend.Surface.loadSurfaceModuleGraph (fuel + 64) files root = .ok (deps ++ [rootMod]) ∧
         rootMod.name = root ∧
-        Feijoa.LSP.checkDepsPrefix fuel deps = .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps) ∧
+        Feijoa.LSP.checkDepsPrefix [] fuel deps = .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps) ∧
         Feijoa.Frontend.Surface.checkImportSpecNames rootMod.name globalsDeps rootMod.effectiveImportSpecs = .ok () ∧
         ∃ cks globalsEnd metaEnvEnd stEnd,
           Feijoa.LSP.checkDeclsIncremental fuel rootMod.name rootMod.effectiveImportSpecs
@@ -4261,10 +4265,12 @@ example :
   @Feijoa.LSP.checkSurfaceCharModules_coldPath
 
 example :
-    ∀ {disk : Feijoa.LSP.WorkspaceDiskMap} {st : Feijoa.LSP.ServerState}
+    ∀ {objects : List Feijoa.LSP.ElabMemo} {disk : Feijoa.LSP.WorkspaceDiskMap}
+      {st : Feijoa.LSP.ServerState}
       {uri : String} {version? : Option Nat} {text : String} {root : Feijoa.Frontend.ModName}
       {r : Feijoa.Frontend.Surface.CheckSurfaceReport},
-      Feijoa.LSP.ServerStateInv st →
+      Feijoa.LSP.ObjectsWritten objects →
+      Feijoa.LSP.ServerStateInv objects st →
       (∀ e ∈ st.declPrefixCache, Feijoa.Frontend.modNameEq e.mod root = true → e.checkpoints = []) →
       Feijoa.Frontend.Surface.checkSurfaceCharModules
         (Feijoa.CLI.filesToCharMap (Feijoa.LSP.effectiveFilesFor disk st uri version? text root))
@@ -4303,18 +4309,69 @@ example :
 /-! After an import changes, elaborations kept from the last check give the same outcome as
     elaborating everything again -/
 
-example : Feijoa.LSP.ElabMemoInv = fun e =>
-    ∃ globals', Feijoa.Frontend.Surface.elabSurfaceModule e.fuel e.seen e.surface = .ok (e.core, globals') ∧
-      e.added = globals'.take e.surface.decls.length := rfl
+example : Feijoa.LSP.ElabMemoInv = fun objects e =>
+    Feijoa.LSP.elabModuleWith objects e.fuel e.seen e.surface = .ok (e.core, e.added) := rfl
+
+example (fuel : Nat) (seen : List Feijoa.Frontend.Surface.GlobalInfo)
+    (m : Feijoa.Frontend.Surface.SurfaceModule) :
+    Feijoa.LSP.elabModuleWith [] fuel seen m =
+      (Feijoa.Frontend.Surface.elabSurfaceModule fuel seen m).map
+        fun (core, globals') => (core, globals'.take m.decls.length) := rfl
 
 example :
-    ∀ {fuel : Nat} {memo : List Feijoa.LSP.ElabMemo} {blocks : List Feijoa.Frontend.Surface.ElabBlock}
-      {mods : List Feijoa.Frontend.Surface.SurfaceModule},
-      (∀ e ∈ memo, Feijoa.LSP.ElabMemoInv e) →
-      (∀ e ∈ (Feijoa.LSP.elabDepModulesMemo fuel memo blocks mods).1, Feijoa.LSP.ElabMemoInv e) ∧
-        (Feijoa.LSP.elabDepModulesMemo fuel memo blocks mods).2.2 =
-          Feijoa.LSP.elabDepModulesWithGlobals fuel blocks mods :=
+    ∀ {objects : List Feijoa.LSP.ElabMemo} {fuel : Nat} {memo : List Feijoa.LSP.ElabMemo}
+      {blocks : List Feijoa.Frontend.Surface.ElabBlock} {mods : List Feijoa.Frontend.Surface.SurfaceModule},
+      (∀ e ∈ memo, Feijoa.LSP.ElabMemoInv objects e) →
+      (∀ e ∈ (Feijoa.LSP.elabDepModulesMemo objects fuel memo blocks mods).1, Feijoa.LSP.ElabMemoInv objects e) ∧
+        (Feijoa.LSP.elabDepModulesMemo objects fuel memo blocks mods).2.2 =
+          Feijoa.LSP.elabDepModulesWithGlobals objects fuel blocks mods :=
   @Feijoa.LSP.elabDepModulesMemo_eq
+
+/-! `feijoa lsp` starts in a state of which the theorems about it hold, whatever its object files
+    hold. Files that hold what the elaborator gives change no answer about the imports. -/
+
+example :
+    ∀ (fuel : Nat) (objects : List Feijoa.LSP.ElabMemo),
+      Feijoa.LSP.ServerStateInv objects (Feijoa.LSP.startServerState fuel objects) :=
+  @Feijoa.LSP.startServerState_inv
+
+example : Feijoa.LSP.ObjectsFaithful = fun objects =>
+    ∀ e ∈ objects, Feijoa.LSP.ElabMemoInv [] e := rfl
+
+example :
+    ∀ {objects : List Feijoa.LSP.ElabMemo}, Feijoa.LSP.ObjectsFaithful objects →
+      ∀ (fuel : Nat) (deps : List Feijoa.Frontend.Surface.SurfaceModule),
+        Feijoa.LSP.checkDepsPrefix objects fuel deps = Feijoa.LSP.checkDepsPrefix [] fuel deps :=
+  @Feijoa.LSP.checkDepsPrefix_faithful
+
+-- And they do hold it, if `feijoa elaborate` wrote them and no two different files or sources
+-- among those that it and the server read have the same digest.
+example :
+    ∀ {objects : List Feijoa.LSP.ElabMemo},
+      Feijoa.LSP.ObjectsWritten objects → Feijoa.LSP.ObjectsFaithful objects :=
+  @Feijoa.LSP.ObjectsWritten.faithful
+
+example : Feijoa.LSP.ObjectsWritten [] := Feijoa.LSP.ObjectsWritten.nil
+
+example (objects : List Feijoa.LSP.ElabMemo) :
+    Feijoa.LSP.ObjectsWritten objects ↔
+      ∃ files sources, Feijoa.CLI.NoCollision files ∧
+        (∀ a ∈ sources, ∀ b ∈ sources, Feijoa.CLI.sourceDigest a = Feijoa.CLI.sourceDigest b → a = b) ∧
+        ∀ e ∈ objects, ∃ interfaces c cs,
+        Feijoa.LSP.ReadFrom files interfaces ∧ Feijoa.LSP.CoreWritten files sources c ∧ cs ∈ sources ∧
+        Feijoa.LSP.elabOfObject interfaces c cs = some e := Iff.rfl
+
+example (files : List ByteArray) (sources : List (List Char)) (c : Feijoa.Frontend.ObjectFile.CoreFile) :
+    Feijoa.LSP.CoreWritten files sources c ↔
+      ∃ fuel interfaces cs same program interface core,
+        Feijoa.LSP.ReadFrom files interfaces ∧ cs ∈ sources ∧ interface ∈ files ∧
+        Feijoa.CLI.objectFiles fuel interfaces cs same program = .ok (interface, core) ∧
+        Feijoa.Frontend.ObjectFile.decodeCore core = .ok c := Iff.rfl
+
+example (files : List ByteArray) (interfaces : List (Feijoa.Frontend.ObjectFile.Interface × ByteArray)) :
+    Feijoa.LSP.ReadFrom files interfaces ↔
+      ∀ x ∈ interfaces, ∃ b ∈ files,
+        Feijoa.Frontend.ObjectFile.decodeInterface b = .ok x.1 ∧ x.2 = Feijoa.CLI.sha256 b := Iff.rfl
 
 example :
     ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName}
@@ -4392,6 +4449,8 @@ example :
 #print axioms Feijoa.LSP.checkDeclsIncremental_warm_complete
 #print axioms Feijoa.LSP.elabDepModulesMemo_eq
 #print axioms Feijoa.LSP.checkDeclsKnown_eq
+#print axioms Feijoa.LSP.checkDepsPrefix_faithful
+#print axioms Feijoa.LSP.ObjectsWritten.faithful
 #print axioms Feijoa.LSP.elabDecl_respan
 #print axioms Feijoa.LSP.checkModDecls_eraseSpans
 #print axioms Feijoa.LSP.checkSurfaceDeclsMatches_eraseSpans

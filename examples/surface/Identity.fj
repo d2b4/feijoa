@@ -44,8 +44,11 @@ theorem J_beta_path.{u, v} {A : U u} {a : A}
 theorem J_beta_S1 (x : S1) :
     Id S1 (idRec (y _. S1) _ _ x (@reflId.{0} S1 x)) x := by { rfl }
 
-theorem J_beta_Susp (x : Susp Bool) :
-    Id (Susp Bool) (idRec (y _. Susp Bool) _ _ x (@reflId.{0} (Susp Bool) x)) x := by { rfl }
+-- The suspension of `Bool`, which is a pushout.
+def SuspBool : U 0 := Pushout Unit Unit Bool (fun _ => tt) (fun _ => tt)
+
+theorem J_beta_Susp (x : SuspBool) :
+    Id SuspBool (idRec (y _. SuspBool) _ _ x (@reflId.{0} SuspBool x)) x := by { rfl }
 
 theorem J_beta_Trunc (x : Trunc Bool) :
     Id (Trunc Bool) (idRec (y _. Trunc Bool) _ _ x (@reflId.{0} (Trunc Bool) x)) x := by { rfl }

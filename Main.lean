@@ -14,15 +14,15 @@ open Feijoa.LSP
 Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
 - `feijoa check [--emit-core] [--goals] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>`
 - `feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>`
-- `feijoa elaborate [--interface FILE]... [--same-interface FILE] [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>`
+- `feijoa elaborate [--interface FILE]... [--same-interface FILE] [--write-interface FILE] [--write-core FILE] [--program-digest-file FILE] [--fuel N] [--json] <file.fj>`
 - `feijoa elaborate --statements [--interface FILE]... [--write-interface FILE] [--fuel N] [--json] <file.fj>`
 - `feijoa check-module --core FILE [--checked FILE]... [--write-checked FILE] [--write-record FILE] [--fuel N] [--json] <file.fj>`
 - `feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->`
-- `feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]`
+- `feijoa lsp [--root DIR]... [--objects DIR]... [--program-digest HEX] [--fuel N] [--max-imports N]`
 
-`elaborate`, `check --core`, `check-module` and `join` work with object files (`docs/design/object-files.md`).
+`elaborate`, `check --core`, `check-module`, `join` and `lsp --objects` work with object files (`docs/design/object-files.md`).
 `check-module` checks one module and not its imports. `join` tests that such checks fit together.
 
 `check` and `extract` also accept `--timeout-ms N`, a wall-clock budget for the whole command.
@@ -45,13 +45,13 @@ private def usageText : String :=
   "Usage:\n" ++
   "  feijoa check [--emit-core] [--emit-core-dir DIR] [--goals] [--fuel N] [--max-imports N] [--json] [--stats] [--root DIR]... <file.fj>\n" ++
   "  feijoa check (--core FILE)... [--json] [--root DIR]... <file.fj>\n" ++
-  "  feijoa elaborate [--interface FILE]... [--same-interface FILE] [--write-interface FILE] [--write-core FILE] [--fuel N] [--json] <file.fj>\n" ++
+  "  feijoa elaborate [--interface FILE]... [--same-interface FILE] [--write-interface FILE] [--write-core FILE] [--program-digest-file FILE] [--fuel N] [--json] <file.fj>\n" ++
   "  feijoa elaborate --statements [--interface FILE]... [--write-interface FILE] [--fuel N] [--json] <file.fj>\n" ++
   "  feijoa check-module --core FILE [--checked FILE]... [--write-checked FILE] [--write-record FILE] [--fuel N] [--json] <file.fj>\n" ++
   "  feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->\n" ++
-  "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
+  "  feijoa lsp [--root DIR]... [--objects DIR]... [--program-digest HEX] [--fuel N] [--max-imports N]\n" ++
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
   "  feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--json]\n" ++
   "  feijoa --help\n\n" ++
@@ -59,6 +59,9 @@ private def usageText : String :=
   "proofs and writes only the interface file. --same-interface tests that a file written that way is\n" ++
   "the interface that the module has with its proofs. check --core takes the core of every module from\n" ++
   "the files given, one --core for each, and runs the full check on them.\n" ++
+  "--program-digest-file names a file with the SHA-256 digest of this program, which the core file is\n" ++
+  "to record. lsp --objects reads the object files in DIR that record --program-digest, so that it\n" ++
+  "need not elaborate those modules. It still checks them.\n" ++
   "check-module checks one module over the checked interfaces of its imports, one --checked for each.\n" ++
   "It does not check the imports, so only check says that a source is checked.\n" ++
   "join tests that the separate checks of a module and its imports fit together, and reports on them.\n" ++
@@ -516,6 +519,10 @@ private def parseLspArgs (acc : LspConfig) : List String → Except String LspCo
       | some n => parseLspArgs { acc with maxFiles := n } rest
       | none => .error s!"invalid --max-imports value '{nStr}' (expected non-negative integer)"
   | "--max-imports" :: [] => .error "missing argument for --max-imports"
+  | "--objects" :: dir :: rest => parseLspArgs { acc with objectDirs := acc.objectDirs ++ [⟨dir⟩] } rest
+  | "--objects" :: [] => .error "missing argument for --objects"
+  | "--program-digest" :: d :: rest => parseLspArgs { acc with programDigest := some d } rest
+  | "--program-digest" :: [] => .error "missing argument for --program-digest"
   | arg :: _ =>
       if arg.startsWith "-" then
         .error s!"unknown option '{arg}' for 'feijoa lsp'"
@@ -525,7 +532,13 @@ private def parseLspArgs (acc : LspConfig) : List String → Except String LspCo
 private def runLsp (args : List String) : IO UInt32 := do
   match parseLspArgs {} args with
   | .error msg => emitDiag false (usageDiag msg)
-  | .ok cfg => runLspServer cfg
+  | .ok cfg =>
+      if !cfg.objectDirs.isEmpty && (cfg.programDigest.getD "").isEmpty then
+        emitDiag false (usageDiag "--objects needs --program-digest, the SHA-256 digest of this feijoa")
+      else
+        match ← (readObjects cfg).run with
+        | .ok objects => runLspServer cfg objects
+        | .error d => emitDiag false d
 
 private structure ResolveArgs where
   rootDirs : List System.FilePath := []

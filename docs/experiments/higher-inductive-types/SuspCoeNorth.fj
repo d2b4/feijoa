@@ -1,0 +1,6 @@
+module SuspCoeNorth
+import Foundations.Prelude
+
+-- Expected: refused. The general `coe` does not fix a pole exactly either.
+theorem suspCoeNorth (P : Path (U 0) Nat Nat) :
+  (coe (i. Susp (El (P @ i))) 0 1 north) =[Susp Nat] north := <_> north

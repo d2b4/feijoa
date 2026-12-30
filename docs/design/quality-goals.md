@@ -83,15 +83,15 @@ A check always ends, and running out of resources is never reported as a type er
 
 ### Fast answers for agents
 
-An agent should see the result of an edit quickly. `feijoa lsp` rechecks from the first changed declaration, and tests assert how many declarations were reused. After an edit to an import it checks all imports again, but elaborates only what [the edit can affect](object-files.md#the-agent-server), and tests assert how many elaborations were used again. No gate measures time. `scripts/bench.sh` times two small examples, and [a script](../experiments/object-files/server_times.py) times edits to an import.
+An agent should see the result of an edit quickly. `feijoa lsp` rechecks from the first changed declaration, and tests assert how many declarations were reused. After an edit to an import it checks all imports again, but elaborates only what [the edit can affect](object-files.md#the-agent-server), and tests assert how many elaborations were used again. The first check uses the elaborations that Bazel left on disk, if the library has been built, and a test asserts that too. No gate measures time. `scripts/bench.sh` times two small examples, and [a script](../experiments/object-files/server_times.py) times a first check and edits to an import.
 
-**Gap.** The often-quoted 7–10 ms holds for those examples. On three library files a tail edit took 30–103 ms. First opening the largest took 58 s, because opening performs a full check. An edit near the top of a file costs whatever its later declarations cost. After an edit to an import, `Numbers.CutsAdd`, which has 42 imports, takes 1.7 to 2 s if the import's statements stay the same, and 7.7 s after a new `def` ([log](../research-log/2026-12-30-server-keeps-elaborations.md)). The first check of that module takes about 10 s, and [a proposal](object-files.md#step-2-read-the-files-that-bazel-made) to shorten it is open.
+**Gap.** The often-quoted 7–10 ms holds for those examples. On three library files a tail edit took 30–103 ms. First opening the largest took 58 s, because opening performs a full check. An edit near the top of a file costs whatever its later declarations cost. After an edit to an import, `Numbers.CutsAdd`, which has 42 imports, takes 1.7 to 2 s if the import's statements stay the same, and 7.7 s after a new `def` ([log](../research-log/2026-12-30-server-keeps-elaborations.md)). The first check of that module takes 5.4 s after a build of the library, and 6 s for `Analysis.IntermediateValue`, one of the largest ([log](../research-log/2026-12-30-server-reads-object-files.md)). Without that build it takes 8.5 and 39 s.
 
 ### Useful errors
 
 An error should say what is wrong, where, and what was expected there ([invariant 11](specification.md#invariants)). It should also carry a stable code. Codes, spans and JSON shape are tested on chosen failures.
 
-**Gap.** At least 15 of 114 diagnostic codes are named in no test, by code or by the error constructor behind them. Kernel errors on generated terms can also omit the failing subterm; #432 had to be found by bisection.
+**Gap.** At least 15 of 114 diagnostic codes are named in no test, by code or by the error constructor behind them. Kernel errors on generated terms can also omit the failing subterm; #432 had to be found by bisection. An error about an open implicit argument points at the whole declaration (d2b4/danblick#108).
 
 ### Stable interfaces
 
@@ -101,7 +101,7 @@ Surface syntax, flags, exit codes and JSON change only as the [compatibility pol
 
 ### Checker efficiency
 
-The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Four mechanisms guard this:
+The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Five mechanisms guard this:
 
 | Mechanism | What it catches | What it cannot see |
 | --- | --- | --- |
@@ -109,6 +109,7 @@ The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and s
 | Allocation ladders at `N`, `2N`, `4N` ([testing](../testing.md#allocation-ladders-issue-365)) | Steeper growth on the listed workloads | Other workloads, and time spent without allocating |
 | Compiled-code audit and call-by-value gate ([ADR-24](../decisions/adr-24-cbv-trap-gate.md)) | Known slow constants, and arguments evaluated when they are not needed | Algorithmic growth |
 | Library gate budget of 600 s | A severalfold slowdown of the whole library | Anything smaller |
+| Limit of 30 s on ten numbers that come out of loops ([`ClosedNumbers.fj`](../../examples/surface/ClosedNumbers.fj), checked in `tests/boundaries.sh`) | A slowdown of about eight times in computing winding numbers, univalence included, since the check takes about 4 s | Anything smaller, and other computations with paths |
 
 The step-count proofs that once covered part of the checker were retired on 2026-12-19. ADR-25 records what that gave up.
 

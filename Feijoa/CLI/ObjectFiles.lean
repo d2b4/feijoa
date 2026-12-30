@@ -130,6 +130,8 @@ structure ElaborateArgs where
   sameInterface : Option System.FilePath := none
   writeInterface : Option System.FilePath := none
   writeCore : Option System.FilePath := none
+  /-- A file with the digest of this program, which the core file is to name. -/
+  programDigest : Option System.FilePath := none
 
 def parseElaborateArgs (acc : ElaborateArgs) : List String → Except String ElaborateArgs
   | [] => .ok { acc with interfaces := acc.interfaces.reverse }
@@ -142,12 +144,15 @@ def parseElaborateArgs (acc : ElaborateArgs) : List String → Except String Ela
   | "--write-interface" :: f :: rest =>
       parseElaborateArgs { acc with writeInterface := some ⟨f⟩ } rest
   | "--write-core" :: f :: rest => parseElaborateArgs { acc with writeCore := some ⟨f⟩ } rest
+  | "--program-digest-file" :: f :: rest =>
+      parseElaborateArgs { acc with programDigest := some ⟨f⟩ } rest
   | "--fuel" :: n :: rest =>
       match n.toNat? with
       | some n => parseElaborateArgs { acc with fuel := n } rest
       | none => .error s!"invalid --fuel value '{n}' (expected non-negative integer)"
   | arg :: rest =>
-      if ["--interface", "--same-interface", "--write-interface", "--write-core", "--fuel"].contains arg then
+      if ["--interface", "--same-interface", "--write-interface", "--write-core",
+          "--program-digest-file", "--fuel"].contains arg then
         .error s!"missing argument for {arg}"
       else if arg.startsWith "-" then
         .error s!"unknown option '{arg}' for 'feijoa elaborate'"
@@ -184,9 +189,11 @@ def interfaceMismatch (first made : Interface) : Diagnostic :=
       "the file given with --same-interface belongs to another module or another version of the source"
 
 /-- The interface file and the core file of the module with source `cs`, elaborated against these
-    interfaces, each given with the digest of its file. With `same`, the interface must be this one. -/
+    interfaces, each given with the digest of its file. With `same`, the interface must be this one. `program`
+    says which `feijoa` this is. -/
 def objectFiles (fuel : Nat) (interfaces : List (Interface × ByteArray)) (cs : List Char)
-    (same : Option Interface := none) : Except Diagnostic (ByteArray × ByteArray) := do
+    (same : Option Interface := none) (program : ByteArray := .empty) :
+    Except Diagnostic (ByteArray × ByteArray) := do
   let made ← (elaborate fuel (interfaces.map Prod.fst) cs).mapError diagnosticOfElabErr
   if let some first := same then
     unless first = made.interface do throw (interfaceMismatch first made.interface)
@@ -196,7 +203,7 @@ def objectFiles (fuel : Nat) (interfaces : List (Interface × ByteArray)) (cs : 
       return (name, (← interfaces.find? (·.1.name == name)).2)
     | throw defect
   let some core := encodeCore {
-      module := made.core, source := sourceDigest cs, interface := sha256 interface, imports }
+      module := made.core, source := sourceDigest cs, interface := sha256 interface, imports, program, fuel }
     | throw defect
   return (interface, core)
 
@@ -208,13 +215,14 @@ def runElaborate (cfg : ElaborateArgs) (file : System.FilePath) : ExceptT Diagno
   let source ← orIOError s!"read '{file}'" (IO.FS.readFile file)
   let interfaces ← cfg.interfaces.mapM
     (readObjectFile fun b => (decodeInterface b).map (·, sha256 b))
+  let program ← cfg.programDigest.mapM readObjectBytes
   let outputs ← if cfg.statements then do
       let interface ← statementsFile cfg.fuel (interfaces.map Prod.fst) source.toList
       pure (cfg.writeInterface.map (·, interface)).toList
     else do
       let same ← cfg.sameInterface.mapM (readObjectFile decodeInterface)
-      let (interface, core) ← objectFiles cfg.fuel interfaces source.toList same
+      let (interface, core) ← objectFiles cfg.fuel interfaces source.toList same (program.getD .empty)
       pure <| (cfg.writeInterface.map (·, interface)).toList ++ (cfg.writeCore.map (·, core)).toList
-  writeObjectFiles (file :: cfg.interfaces ++ cfg.sameInterface.toList) outputs
+  writeObjectFiles (file :: cfg.interfaces ++ cfg.sameInterface.toList ++ cfg.programDigest.toList) outputs
 
 end Feijoa.CLI

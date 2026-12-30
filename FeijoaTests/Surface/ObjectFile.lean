@@ -79,7 +79,7 @@ private def moduleOf (types : List ETm) (body : Option ETm := none) : CoreModule
         ty, body } }
 
 private def fileOf (m : CoreModule) : CoreFile :=
-  { module := m, source := ⟨#[1, 200]⟩, interface := ⟨#[3]⟩, imports := [([nm 2], ⟨#[4, 5]⟩), ([nm 3], .empty)] }
+  { module := m, source := ⟨#[1, 200]⟩, interface := ⟨#[3]⟩, imports := [([nm 2], ⟨#[4, 5]⟩), ([nm 3], .empty)], program := ⟨#[6]⟩, fuel := 700 }
 
 #guard (everyTm ++ moreTms).all fun e => (encodeCore (fileOf <| moduleOf [e] (some e))).isSome
 #guard (encodeCore (fileOf <| moduleOf everyTm)).isSome

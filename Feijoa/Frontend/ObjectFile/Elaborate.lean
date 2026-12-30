@@ -23,13 +23,23 @@ inductive ElabErr where
   | elab (err : SurfaceElabErr)
   | imports (err : ImportErr)
 
+/-- The modules of these interfaces as blocks for the elaborator. Each must come before those that it
+    imports. -/
+def blocksFrom (used : List Interface) : List ElabBlock :=
+  used.foldr (init := []) fun i blocks =>
+    { name := i.name, imports := importClosure blocks i.imports, globals := i.globals } :: blocks
+
+theorem blocksFrom_names : ∀ (used : List Interface),
+    (blocksFrom used).map (·.name) = used.map (·.name)
+  | [] => rfl
+  | i :: used => congrArg (i.name :: ·) (blocksFrom_names used)
+
 /-- The blocks of everything that a module `m` with these imports reads. Other interfaces are
     ignored. -/
 def blocksOf (interfaces : List Interface) (m : ModName) (imports : List ModName) :
     Except ElabErr (List ElabBlock) := do
   let used ← (importsAmong (·.name) (·.imports) interfaces m imports).mapError .imports
-  .ok <| used.foldr (init := []) fun i blocks =>
-    { name := i.name, imports := importClosure blocks i.imports, globals := i.globals } :: blocks
+  .ok (blocksFrom used)
 
 structure Elaborated where
   core : CoreModule
@@ -66,5 +76,21 @@ def elaborate (fuel : Nat) (interfaces : List Interface) (cs : List Char) :
   let blocks ← blocksOf interfaces m.name (m.imports.map Prod.snd)
   let (core, block) ← (elabSurfaceBlock fuel blocks m).mapError .elab
   .ok { core, interface := interfaceOf m block, imports := blocks.map (·.name) }
+
+/-- What an accepted run of `elaborate` consists of. -/
+theorem elaborate_ok {fuel : Nat} {interfaces : List Interface} {cs : List Char} {made : Elaborated}
+    (h : elaborate fuel interfaces cs = .ok made) :
+    ∃ m used block, parseSurfaceChars cs = .ok m ∧
+      importsAmong Interface.name Interface.imports interfaces m.name (m.imports.map Prod.snd) = .ok used ∧
+      elabSurfaceBlock fuel (blocksFrom used) m = .ok (made.core, block) ∧
+      made.interface.globals = block.globals ∧ made.imports = used.map (·.name) := by
+  obtain ⟨m, hm, h⟩ := except_bind_ok h
+  obtain ⟨blocks, hblocks, h⟩ := except_bind_ok h
+  obtain ⟨⟨core, block⟩, hblock, h⟩ := except_bind_ok h
+  obtain ⟨used, hused, hfrom⟩ := except_bind_ok hblocks
+  cases hfrom
+  cases h
+  exact ⟨m, used, block, except_mapError_ok hm, except_mapError_ok hused, except_mapError_ok hblock, rfl,
+    blocksFrom_names used⟩
 
 end Feijoa.Frontend.ObjectFile

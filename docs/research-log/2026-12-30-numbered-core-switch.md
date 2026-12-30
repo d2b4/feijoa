@@ -9,7 +9,7 @@
 - **One type.** Core is the elaborator's own term type `ETm` (`Feijoa/Frontend/Core.lean`). The elaborator no longer writes finished terms out with names. It puts levels in normal form and refuses a term that still has a hole.
 - **The resolver** no longer looks up variables. It tests that a binder binds each one, and its relation (`ElabTy`, `ElabTm`) takes the numbers of binders where it took lists of names. Core with an unbound variable or a hole is refused. The first has a new code, `UNBOUND_VAR`, which no source should ever meet.
 - **The matcher** is `Validate/Numbered.lean` from step 1, with `Validate/Decls.lean` for declarations and modules.
-- **Object files** have one encoding of terms, where core files and interfaces had one each. The format version went from 2 to 3.
+- **Object files** have one encoding of terms, where core files and interfaces had one each. The format version goes up by one, to 4 on a branch that has #579.
 - **The server's proofs** lost about 400 lines. An edit that only moves text changes no core, so nothing has to be said about names there. `LSP/EntryEq.lean` is gone too. It proved, form by form, that two entries that compare equal are equal, and `ETm` has that proof in general (`LawfulBEq`).
 - **The printer** chooses names (`ETm.show`), reads them back with `coreExprToETm`, and refuses to print if the result is another term. `prettyCoreModuleChecked_named` proves that whatever is shown passed this comparison.
 

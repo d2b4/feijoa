@@ -2988,6 +2988,68 @@ assert per_slot <= INST_SLOT_CEILING, \
     f"instance slots (#409): {per_slot:.0f} allocations a slot from 16 to 64 slots exceeds {INST_SLOT_CEILING} ({inst})"
 PY
 
+echo "  -> Object files in the agent server: they spare elaboration if this program made them"
+lo="$scratch/lsp-objects"
+mkdir -p "$lo/src" "$lo/out/bin" "$lo/out/lib"
+ln -s "$feijoa_bin" "$lo/out/bin/feijoa"
+printf 'module Base\n\ndef twice (n : Nat) : Nat := succ (succ n)\n' > "$lo/src/Base.fj"
+printf 'module Middle\n\nimport Base\n\ndef four : Nat := twice (twice zero)\n' > "$lo/src/Middle.fj"
+printf 'module Client\n\nimport Middle\n\ntheorem t : Path Nat four 4 := <_> 4\n' > "$lo/src/Client.fj"
+refuses_objects() { # code, what, then the flags
+  local code=$1 what=$2 rc=0; shift 2
+  "$feijoa_bin" lsp --root "$lo/src" "$@" < /dev/null > /dev/null 2> "$lo/err" || rc=$?
+  [[ "$rc" -eq 2 ]] && grep -q "$code" "$lo/err" || fail "$what: exit $rc, expected 2 with $code: $(cat "$lo/err")"
+}
+refuses_objects USAGE_ERROR "lsp --objects without the digest of the program" --objects "$lo/out/lib"
+refuses_objects IO_ERROR "a directory of object files that is not there" --objects "$lo/none" --program-digest 00
+python3 - "$feijoa_bin" "$lo" <<'PY' || fail "feijoa lsp must use the object files that this program made, and only those"
+import hashlib, pathlib, subprocess, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+feijoa, d = sys.argv[1], pathlib.Path(sys.argv[2])
+src, out = d / "src", d / "out" / "lib"
+digest = hashlib.sha256(pathlib.Path(feijoa).read_bytes()).hexdigest()
+
+def elaborate(program, fuel=1024):
+    (d / "digest").write_text(program)
+    for m, imports in (("Base", []), ("Middle", ["Base"])):
+        subprocess.run([feijoa, "elaborate", "--fuel", str(fuel), "--program-digest-file", d / "digest",
+                        *(a for i in imports for a in ("--interface", out / f"{i}.fji")),
+                        "--write-interface", out / f"{m}.fji", "--write-core", out / f"{m}.fjo", src / f"{m}.fj"], check=True)
+
+def first_check(ok=True):
+    # The client finds the files beside the program, as in Bazel's output folder.
+    s = FeijoaLspSession(root_dir=str(src), feijoa_bin=str(d / "out/bin/feijoa"))
+    try:
+        r = s.check(src / "Client.fj")
+        assert r["ok"] == ok, r
+        return r["stats"]["reusedDepElabs"]
+    finally:
+        s.close()
+
+def expect(what, reused, ok=True):
+    got = first_check(ok)
+    assert got == reused, f"{what}: {got} imports were not elaborated, expected {reused}"
+
+expect("no files", 0)
+elaborate(digest)
+expect("files of this program", 2)
+middle = (out / "Middle.fjo").read_bytes()
+(out / "Middle.fjo").write_bytes(middle[:-1] + bytes([middle[-1] ^ 1]))
+expect("a damaged file", 1)
+(out / "Middle.fjo").write_bytes(middle)
+base = (src / "Base.fj").read_text()
+(src / "Base.fj").write_text(base.replace("succ (succ n)", "succ n"))
+expect("a changed definition, which makes the theorem false", 0, ok=False)
+(src / "Base.fj").write_text(base + "-- a comment\n")
+expect("a comment, which leaves what the importer sees as it was", 1)
+(src / "Base.fj").write_text(base)
+elaborate(digest, fuel=2000)
+expect("files made with other fuel", 0)
+elaborate("0" * 64)
+expect("files of another program", 0)
+PY
+
 echo "  -> Object files: elaborate one module at a time, then check from the core files"
 ob="$scratch/objects"
 mkdir -p "$ob/src" "$ob/out"
@@ -3360,5 +3422,36 @@ theorem carried : winding (carry loopPath) = inl 1 := <_> inl 1
 FJ
 } > "$c544/Carry.fj"
 expect_code 0 "" "#544 the winding number of a carried loop" -- check --json --root lib "$c544/Carry.fj"
+
+echo "  -> [M12.8] Numbers that come out of loops compute within a time limit, and a wrong number is refused"
+# Reads lib/.
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M12.8 closed numbers failed"
+import pathlib, re, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2]) / "m128" / "Surface"
+scratch.mkdir(parents=True, exist_ok=True)
+source = pathlib.Path("examples/surface/ClosedNumbers.fj")
+
+def check(path):
+    # About 4 s with every import checked from source, on the machine that this was written on.
+    return subprocess.run([feijoa, "check", "--root", "lib", "--timeout-ms", "30000", "--json", str(path)],
+                          capture_output=True, text=True, timeout=120)
+
+r = check(source)
+assert r.returncode == 0 and '"status":"ok"' in r.stdout, (r.returncode, r.stdout[-300:], r.stderr[-500:])
+text = source.read_text(encoding="utf-8")
+# Each number is stated and then given as the end of a constant path; the control changes both.
+for name, right, wrong in [("eightLoops", "int_of_nat 8", "int_of_nat 7"),
+                           ("h1_one_plus_one", "int_of_nat 2", "int_of_nat 1")]:
+    start = text.index(f"theorem {name} ")
+    stop = (text + "\n\n").index("\n\n", start)
+    changed, count = re.subn(rf"(= |<_> ){re.escape(right)}\b", rf"\g<1>{wrong}", text[start:stop])
+    assert count == 2, (name, count)
+    bad = scratch / "ClosedNumbers.fj"
+    bad.write_text(text[:start] + changed + text[stop:], encoding="utf-8")
+    r = check(bad)
+    assert r.returncode == 1 and '"code":"PATH_BOUNDARY_MISMATCH"' in r.stderr and name in r.stderr, \
+        (name, r.returncode, r.stderr[-500:])
+PY
 
 echo "  -> Boundary and parity tests PASSED."

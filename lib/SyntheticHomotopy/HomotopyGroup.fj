@@ -1,0 +1,134 @@
+-- Ported from Quince: theories/SyntheticHomotopy/HomotopyGroup.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Homotopy.HomotopyGroup, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The homotopy groups of a pointed type: `pi_pset n X` is the pointed set in degree `n`, `pi_group
+-- n X` the group in degree `n + 1`, and `pi_abgroup n X` the abelian group in degree `n + 2`. A
+-- pointed map acts on each, functorially. Quince takes the pointed truncation and its action on
+-- maps from Hierarchy/PointedTrunc.v, which is about every level; `pi_pset` and `pi_fmap` write out
+-- the case of sets.
+
+module SyntheticHomotopy.HomotopyGroup
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.PathAlgebra
+import Foundations.SetTruncation
+import Foundations.Pointed
+import Hierarchy.Monoid
+import Hierarchy.AlgebraStructures
+import Algebra.GroupHom
+import SyntheticHomotopy.LoopsFunctor
+import SyntheticHomotopy.Pi1
+
+-- ============================================================================
+-- 1. The pointed sets `pi_pset n X`
+-- ============================================================================
+
+def pi_pset.{u} (n : Nat) (X : PType.{u}) : PType.{u} :=
+  PType_mk.{u} (SetTrunc.{u} (iterated_loops.{u} n X).pointed_type)
+    (tr0.{u} (iterated_loops.{u} n X).point)
+
+theorem pi_zero_point.{u} (X : PType.{u}) : (pi_pset.{u} zero X).point = tr0.{u} X.point :=
+  <i> tr0.{u} X.point
+
+def ishset_pi.{u} (n : Nat) (X : PType.{u}) : isSet.{u} (pi_pset.{u} n X).pointed_type :=
+  isSetSetTrunc.{u} (iterated_loops.{u} n X).pointed_type
+
+-- ============================================================================
+-- 2. The groups from `n = 1`, abelian from `n = 2`
+-- ============================================================================
+
+-- `pi_group n X` is the homotopy group of `X` in degree `n + 1`.
+def pi_group.{u} (n : Nat) (X : PType.{u}) : Group.{u} := Pi1.{u} (iterated_loops.{u} n X)
+
+theorem pi_group_elements.{u} (n : Nat) (X : PType.{u}) :
+    Path (U u) (pi_group.{u} n X).group_carrier (pi_pset.{u} (succ n) X).pointed_type :=
+  <i> (pi_pset.{u} (succ n) X).pointed_type
+
+theorem pi_group_op_tr.{u} (n : Nat) (X : PType.{u})
+    (p q : (loops.{u} (iterated_loops.{u} n X)).pointed_type) :
+    (pi_group.{u} n X).group_op (tr0.{u} p) (tr0.{u} q) = tr0.{u} (trans.{u} p q) :=
+  <i> tr0.{u} (trans.{u} p q)
+
+theorem isabgroup_pi_group.{u} (n : Nat) (X : PType.{u}) :
+    IsAbGroup.{u} (pi1_op.{u} (iterated_loops.{u} (succ n) X))
+      (pi1_unit.{u} (iterated_loops.{u} (succ n) X))
+      (pi1_inv.{u} (iterated_loops.{u} (succ n) X)) :=
+  let Y : PType.{u} := iterated_loops.{u} n X in
+  let L : PType.{u} := loops.{u} Y in
+  let op : Pi1Set.{u} L -> Pi1Set.{u} L -> Pi1Set.{u} L := pi1_op.{u} L in
+  let h : isSet.{u} (Pi1Set.{u} L) := isSetSetTrunc.{u} (loops.{u} L).pointed_type in
+  IsAbGroup_mk (isgroup_pi1.{u} L)
+    (fun a b =>
+      SetTrunc_ind_hprop.{u, u} (fun a1 => op a1 b = op b a1) (fun a1 => h (op a1 b) (op b a1))
+        (fun p =>
+          SetTrunc_ind_hprop.{u, u} (fun b1 => op (tr0.{u} p) b1 = op b1 (tr0.{u} p))
+            (fun b1 => h (op (tr0.{u} p) b1) (op b1 (tr0.{u} p)))
+            (fun q => <i> tr0.{u} ((@eckmann_hilton.{u} Y.pointed_type Y.point p q) @ i)) b) a)
+
+-- `pi_abgroup n X` is the homotopy group of `X` in degree `n + 2`.
+def pi_abgroup.{u} (n : Nat) (X : PType.{u}) : AbGroup.{u} :=
+  let L : PType.{u} := iterated_loops.{u} (succ n) X in
+  AbGroup_mk.{u} (Pi1Set.{u} L) (pi1_op.{u} L) (pi1_unit.{u} L) (pi1_inv.{u} L)
+    (isabgroup_pi_group.{u} n X)
+
+theorem pi_abgroup_elements.{u} (n : Nat) (X : PType.{u}) :
+    Path (U u) (pi_abgroup.{u} n X).abgroup_carrier (pi_pset.{u} (succ (succ n)) X).pointed_type :=
+  <i> (pi_pset.{u} (succ (succ n)) X).pointed_type
+
+-- ============================================================================
+-- 3. Functoriality
+-- ============================================================================
+
+def pi_fmap.{u, v} (n : Nat) {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y) :
+    PMap.{u, v} (pi_pset.{u} n X) (pi_pset.{v} n Y) :=
+  let g : PMap.{u, v} (iterated_loops.{u} n X) (iterated_loops.{v} n Y) := iloops_fun.{u, v} n f in
+  @PMap_mk.{u, v} (pi_pset.{u} n X) (pi_pset.{v} n Y) (SetTrunc_map.{u, v} g.pointed_fun)
+    (<i> tr0.{v} (g.point_eq @ i))
+
+theorem pi_fmap_tr.{u, v} (n : Nat) {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y)
+    (p : (iterated_loops.{u} n X).pointed_type) :
+    (pi_fmap.{u, v} n f).pointed_fun (tr0.{u} p)
+      = tr0.{v} ((iloops_fun.{u, v} n f).pointed_fun p) :=
+  <i> tr0.{v} ((iloops_fun.{u, v} n f).pointed_fun p)
+
+def pi_group_fmap.{u, v} (n : Nat) {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y) :
+    (pi_group.{u} n X).group_carrier -> (pi_group.{v} n Y).group_carrier :=
+  pi1_fmap.{u, v} (iloops_fun.{u, v} n f)
+
+-- On elements the homomorphism is the map of pointed sets.
+theorem pi_group_fmap_pi_fmap.{u, v} (n : Nat) {X : PType.{u}} {Y : PType.{v}}
+    (f : PMap.{u, v} X Y) (a : (pi_group.{u} n X).group_carrier) :
+    pi_group_fmap.{u, v} n f a = (pi_fmap.{u, v} (succ n) f).pointed_fun a :=
+  <i> pi_group_fmap.{u, v} n f a
+
+def isgrouphom_pi_group_fmap.{u, v} (n : Nat) {X : PType.{u}} {Y : PType.{v}}
+    (f : PMap.{u, v} X Y) :
+    IsGroupHom.{u, v} (pi_group.{u} n X).group_op (pi_group.{v} n Y).group_op
+      (pi_group_fmap.{u, v} n f) :=
+  isgrouphom_pi1_fmap.{u, v} (iloops_fun.{u, v} n f)
+
+theorem pi_fmap_compose.{u, v, w} (n : Nat) {X : PType.{u}} {Y : PType.{v}} {Z : PType.{w}}
+    (g : PMap.{v, w} Y Z) (f : PMap.{u, v} X Y) (a : (pi_pset.{u} n X).pointed_type) :
+    (pi_fmap.{u, w} n (pmap_compose.{u, v, w} g f)).pointed_fun a
+      = (pi_fmap.{v, w} n g).pointed_fun ((pi_fmap.{u, v} n f).pointed_fun a) :=
+  SetTrunc_path.{u, w} (ishset_pi.{w} n Z)
+    (pi_fmap.{u, w} n (pmap_compose.{u, v, w} g f)).pointed_fun
+    (fun b => (pi_fmap.{v, w} n g).pointed_fun ((pi_fmap.{u, v} n f).pointed_fun b))
+    (fun p => <i> tr0.{w} ((iloops_fun_compose_apply.{u, v, w} n g f p) @ i)) a
+
+theorem pi_fmap_idmap.{u} (n : Nat) {X : PType.{u}} (a : (pi_pset.{u} n X).pointed_type) :
+    (pi_fmap.{u, u} n (pmap_idmap.{u} X)).pointed_fun a = a :=
+  SetTrunc_path.{u, u} (ishset_pi.{u} n X) (pi_fmap.{u, u} n (pmap_idmap.{u} X)).pointed_fun
+    (fun b => b) (fun p => <i> tr0.{u} ((@iloops_fun_idmap_apply.{u} n X p) @ i)) a
+
+theorem pi_group_fmap_compose.{u, v, w} (n : Nat) {X : PType.{u}} {Y : PType.{v}}
+    {Z : PType.{w}} (g : PMap.{v, w} Y Z) (f : PMap.{u, v} X Y)
+    (a : (pi_group.{u} n X).group_carrier) :
+    pi_group_fmap.{u, w} n (pmap_compose.{u, v, w} g f) a
+      = pi_group_fmap.{v, w} n g (pi_group_fmap.{u, v} n f a) :=
+  pi_fmap_compose.{u, v, w} (succ n) g f a
+
+theorem pi_group_fmap_idmap.{u} (n : Nat) {X : PType.{u}} (a : (pi_group.{u} n X).group_carrier) :
+    pi_group_fmap.{u, u} n (pmap_idmap.{u} X) a = a :=
+  @pi_fmap_idmap.{u} (succ n) X a

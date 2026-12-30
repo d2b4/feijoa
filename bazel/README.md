@@ -12,6 +12,7 @@ bazel build //:feijoa-unproved               # the same, without waiting for the
 bazel build //:Feijoa.Kernel.Conv            # one module and what it imports
 bazel test //...                             # everything: Lean, unit tests, audits, every .fj module of lib/ and examples/, extraction
 bazel build //examples:Surface.LoopSpace          # check one .fj module; //lib:modules checks the library
+bazel build //lib/...                        # the library, and the files that make the agent server's first check faster
 bazel test //:unit_tests                     # the FeijoaTests modules
 bazel run //:buildifier                      # format the Bazel files and fix lint; `bazel test //...` checks both
 bazel run //:feijoa -- check --root "$PWD/lib" "$PWD/examples/surface/LoopSpace.fj"

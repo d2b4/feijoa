@@ -1,0 +1,216 @@
+-- Ported from Quince: theories/Hierarchy/AlgebraStructures.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Structures that bundle a carrier with its operations and the property structure of this
+-- directory, from semigroups to Archimedean fields, and the two-element examples. The carrier is a
+-- field, written out where a type is needed, since Feijoa has no coercions.
+
+module Hierarchy.AlgebraStructures
+
+import Foundations.Prelude
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+
+-- ============================================================================
+-- 1. Semigroups to abelian groups
+-- ============================================================================
+
+structure SemiGroup.{u} : U (succ u) where
+  semigroup_carrier : U u;
+  semigroup_op : semigroup_carrier -> semigroup_carrier -> semigroup_carrier;
+  semigroup_is_semigroup : IsSemiGroup.{u} semigroup_op
+end
+
+structure CommutativeSemiGroup.{u} : U (succ u) where
+  comsg_carrier : U u;
+  comsg_op : comsg_carrier -> comsg_carrier -> comsg_carrier;
+  comsg_is_commutative_semigroup : IsCommutativeSemiGroup.{u} comsg_op
+end
+
+structure Monoid.{u} : U (succ u) where
+  monoid_carrier : U u;
+  monoid_op : monoid_carrier -> monoid_carrier -> monoid_carrier;
+  monoid_unit : monoid_carrier;
+  monoid_is_monoid : IsMonoid.{u} monoid_op monoid_unit
+end
+
+structure CommutativeMonoid.{u} : U (succ u) where
+  commonoid_carrier : U u;
+  commonoid_op : commonoid_carrier -> commonoid_carrier -> commonoid_carrier;
+  commonoid_unit : commonoid_carrier;
+  commonoid_is_commutative_monoid : IsCommutativeMonoid.{u} commonoid_op commonoid_unit
+end
+
+structure Group.{u} : U (succ u) where
+  group_carrier : U u;
+  group_op : group_carrier -> group_carrier -> group_carrier;
+  group_unit : group_carrier;
+  group_inv : group_carrier -> group_carrier;
+  group_is_group : IsGroup.{u} group_op group_unit group_inv
+end
+
+structure AbGroup.{u} : U (succ u) where
+  abgroup_carrier : U u;
+  abgroup_op : abgroup_carrier -> abgroup_carrier -> abgroup_carrier;
+  abgroup_unit : abgroup_carrier;
+  abgroup_inv : abgroup_carrier -> abgroup_carrier;
+  abgroup_is_abgroup : IsAbGroup.{u} abgroup_op abgroup_unit abgroup_inv
+end
+
+-- ============================================================================
+-- 2. Semirings to decidable fields
+-- ============================================================================
+
+structure SemiRing.{u} : U (succ u) where
+  semiring_carrier : U u;
+  semiring_plus : Plus.{u} semiring_carrier;
+  semiring_mult : Mult.{u} semiring_carrier;
+  semiring_zero : Zero.{u} semiring_carrier;
+  semiring_one : One.{u} semiring_carrier;
+  semiring_is_semiring : IsSemiRing.{u} semiring_plus semiring_mult semiring_zero semiring_one
+end
+
+structure Ring.{u} : U (succ u) where
+  ring_carrier : U u;
+  ring_plus : Plus.{u} ring_carrier;
+  ring_mult : Mult.{u} ring_carrier;
+  ring_zero : Zero.{u} ring_carrier;
+  ring_one : One.{u} ring_carrier;
+  ring_neg : Neg.{u} ring_carrier;
+  ring_is_ring : IsRing.{u} ring_plus ring_mult ring_zero ring_one ring_neg
+end
+
+structure CommutativeRing.{u} : U (succ u) where
+  cring_carrier : U u;
+  cring_plus : Plus.{u} cring_carrier;
+  cring_mult : Mult.{u} cring_carrier;
+  cring_zero : Zero.{u} cring_carrier;
+  cring_one : One.{u} cring_carrier;
+  cring_neg : Neg.{u} cring_carrier;
+  cring_is_commutative_ring :
+    IsCommutativeRing.{u} cring_plus cring_mult cring_zero cring_one cring_neg
+end
+
+structure IntegralDomain.{u} : U (succ u) where
+  intdom_carrier : U u;
+  intdom_plus : Plus.{u} intdom_carrier;
+  intdom_mult : Mult.{u} intdom_carrier;
+  intdom_zero : Zero.{u} intdom_carrier;
+  intdom_one : One.{u} intdom_carrier;
+  intdom_neg : Neg.{u} intdom_carrier;
+  intdom_is_integral_domain :
+    IsIntegralDomain.{u} intdom_plus intdom_mult intdom_zero intdom_one intdom_neg
+end
+
+structure Field.{u, v} : U (max (succ u) (succ v)) where
+  field_carrier : U u;
+  field_plus : Plus.{u} field_carrier;
+  field_mult : Mult.{u} field_carrier;
+  field_zero : Zero.{u} field_carrier;
+  field_one : One.{u} field_carrier;
+  field_neg : Neg.{u} field_carrier;
+  field_apartness : Apart.{u, v} field_carrier;
+  field_recip : Recip.{u, v} field_carrier field_zero field_apartness;
+  field_is_field :
+    IsField.{u, v} field_plus field_mult field_zero field_one field_neg field_apartness
+      field_recip
+end
+
+structure DecField.{u} : U (succ u) where
+  decfield_carrier : U u;
+  decfield_plus : Plus.{u} decfield_carrier;
+  decfield_mult : Mult.{u} decfield_carrier;
+  decfield_zero : Zero.{u} decfield_carrier;
+  decfield_one : One.{u} decfield_carrier;
+  decfield_neg : Neg.{u} decfield_carrier;
+  decfield_inv : Inv.{u} decfield_carrier;
+  decfield_is_decfield :
+    IsDecField.{u} decfield_plus decfield_mult decfield_zero decfield_one decfield_neg
+      decfield_inv
+end
+
+-- ============================================================================
+-- 3. Ordered algebra
+-- ============================================================================
+
+structure OrderedRing.{u, v} : U (max (succ u) (succ v)) where
+  ordered_ring_carrier : U u;
+  ordered_ring_plus : Plus.{u} ordered_ring_carrier;
+  ordered_ring_mult : Mult.{u} ordered_ring_carrier;
+  ordered_ring_zero : Zero.{u} ordered_ring_carrier;
+  ordered_ring_one : One.{u} ordered_ring_carrier;
+  ordered_ring_neg : Neg.{u} ordered_ring_carrier;
+  ordered_ring_le : Le.{u, v} ordered_ring_carrier;
+  ordered_ring_is_ordered_ring :
+    IsOrderedRing.{u, v} ordered_ring_plus ordered_ring_mult ordered_ring_zero
+      ordered_ring_one ordered_ring_neg ordered_ring_le
+end
+
+structure StrictOrderedRing.{u, v, w} : U (max (succ u) (max (succ v) (succ w))) where
+  strict_ordered_ring_carrier : U u;
+  strict_ordered_ring_plus : Plus.{u} strict_ordered_ring_carrier;
+  strict_ordered_ring_mult : Mult.{u} strict_ordered_ring_carrier;
+  strict_ordered_ring_zero : Zero.{u} strict_ordered_ring_carrier;
+  strict_ordered_ring_one : One.{u} strict_ordered_ring_carrier;
+  strict_ordered_ring_neg : Neg.{u} strict_ordered_ring_carrier;
+  strict_ordered_ring_le : Le.{u, v} strict_ordered_ring_carrier;
+  strict_ordered_ring_lt : Lt.{u, w} strict_ordered_ring_carrier;
+  strict_ordered_ring_is_strict_ordered_ring :
+    IsStrictOrderedRing.{u, v, w} strict_ordered_ring_plus strict_ordered_ring_mult
+      strict_ordered_ring_zero strict_ordered_ring_one strict_ordered_ring_neg
+      strict_ordered_ring_le strict_ordered_ring_lt
+end
+
+structure OrderedField.{u, v, w} : U (max (succ u) (max (succ v) (succ w))) where
+  ordered_field_carrier : U u;
+  ordered_field_plus : Plus.{u} ordered_field_carrier;
+  ordered_field_mult : Mult.{u} ordered_field_carrier;
+  ordered_field_zero : Zero.{u} ordered_field_carrier;
+  ordered_field_one : One.{u} ordered_field_carrier;
+  ordered_field_neg : Neg.{u} ordered_field_carrier;
+  ordered_field_inv : Inv.{u} ordered_field_carrier;
+  ordered_field_le : Le.{u, v} ordered_field_carrier;
+  ordered_field_lt : Lt.{u, w} ordered_field_carrier;
+  ordered_field_is_ordered_field :
+    IsOrderedField.{u, v, w} ordered_field_plus ordered_field_mult ordered_field_zero
+      ordered_field_one ordered_field_neg ordered_field_inv ordered_field_le ordered_field_lt
+end
+
+structure ArchimedeanField.{u, v, w} : U (max (succ u) (max (succ v) (succ w))) where
+  archimedean_field_carrier : U u;
+  archimedean_field_plus : Plus.{u} archimedean_field_carrier;
+  archimedean_field_mult : Mult.{u} archimedean_field_carrier;
+  archimedean_field_zero : Zero.{u} archimedean_field_carrier;
+  archimedean_field_one : One.{u} archimedean_field_carrier;
+  archimedean_field_neg : Neg.{u} archimedean_field_carrier;
+  archimedean_field_inv : Inv.{u} archimedean_field_carrier;
+  archimedean_field_le : Le.{u, v} archimedean_field_carrier;
+  archimedean_field_lt : Lt.{u, w} archimedean_field_carrier;
+  archimedean_field_is_archimedean_field :
+    IsArchimedeanField.{u, v, w} archimedean_field_plus archimedean_field_mult
+      archimedean_field_zero archimedean_field_one archimedean_field_neg archimedean_field_inv
+      archimedean_field_le archimedean_field_lt
+end
+
+-- ============================================================================
+-- 4. Examples: the two-element structures
+-- ============================================================================
+
+def bool_xor_group : AbGroup.{0} := AbGroup_mk.{0} Bool xorb false (fun b => b) isabgroup_xorb
+
+theorem bool_xor_group_op : bool_xor_group.abgroup_op true true = false := <i> false
+
+def bool_commutative_ring : CommutativeRing.{0} :=
+  CommutativeRing_mk.{0} Bool plus_bool_xor mult_bool_and_prime zero_bool one_bool neg_bool
+    iscommutativering_bool
+
+theorem bool_commutative_ring_mult : bool_commutative_ring.cring_mult true true = true := <i> true
+
+def bool_decfield : DecField.{0} :=
+  DecField_mk.{0} Bool plus_bool_xor mult_bool_and_prime zero_bool one_bool neg_bool inv_bool
+    isdecfield_bool
+
+theorem bool_decfield_inv : bool_decfield.decfield_inv true = true := <i> true

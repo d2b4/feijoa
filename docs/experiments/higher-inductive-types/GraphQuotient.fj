@@ -1,0 +1,40 @@
+module GraphQuotient
+import Foundations.Prelude
+
+-- The quotient of a graph with points P and edges E, from a pushout. The construction is
+-- Lemma 2.2.8 of van Doorn's thesis (arXiv:1808.10690).
+def ends.{u} {P E : U u} (s t : E -> P) (x : Sum E E) : P :=
+  match x return (_. P) with
+  | inl e => s e
+  | inr e => t e
+  end
+def edge.{u} {E : U u} (x : Sum E E) : E :=
+  match x return (_. E) with
+  | inl e => e
+  | inr e => e
+  end
+
+def Gq.{u} (P E : U u) (s t : E -> P) : U u :=
+  Pushout P E (Sum E E) (ends.{u} s t) (edge.{u})
+
+def pt.{u} {P E : U u} (s t : E -> P) (x : P) : Gq.{u} P E s t := inlP x
+
+def cell.{u} {P E : U u} (s t : E -> P) (e : E) :
+  Path (Gq.{u} P E s t) (@pt.{u} P E s t (s e)) (@pt.{u} P E s t (t e)) :=
+  let l : Path (Gq.{u} P E s t) (@pt.{u} P E s t (s e)) (inrP e) := <i> glueP (inl e) i in
+  let r : Path (Gq.{u} P E s t) (@pt.{u} P E s t (t e)) (inrP e) := <i> glueP (inr e) i in
+  trans.{u} l (sym.{u} r)
+
+-- The recursor into a fixed type.
+def gqRec.{u} {P E : U u} (s t : E -> P) (C : U u) (p : P -> C)
+  (c : Pi (e : E) -> Path C (p (s e)) (p (t e))) (x : Gq.{u} P E s t) : C :=
+  pushoutRec (_. C) (a. p a) (e. p (t e))
+    (z i. (match z return (z. Path C (p (ends.{u} s t z)) (p (t (edge.{u} z)))) with
+      | inl e => c e
+      | inr e => <_> p (t e)
+      end) @ i) x
+
+-- It computes exactly on a point.
+theorem recPt.{u} {P E : U u} (s t : E -> P) (C : U u) (p : P -> C)
+  (c : Pi (e : E) -> Path C (p (s e)) (p (t e))) (x : P) :
+  Path C (@gqRec.{u} P E s t C p c (@pt.{u} P E s t x)) (p x) := <_> p x

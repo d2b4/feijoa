@@ -1,0 +1,241 @@
+-- Ported from Quince: theories/SyntheticHomotopy/LoopsFunctor.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Pointed.Loops, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The action of a pointed map on loops, as a pointed map, and its functor laws, for one loop space
+-- and for iterated ones; and the equivalence of the iterated loop space with the iterated loops of
+-- the loop space. Sections 1 and 3 start with section 2 of Quince's Algebra/OoGroup.v (`loops_fun`
+-- and its laws); ∞-groups themselves are not ported.
+-- Not ported: the laws as pointed homotopies (`ploops_fun_htpy`, `ploops_fun_compose_htpy`,
+-- `ploops_fun_idmap_htpy`, and `ploops_fun_pconst`, which is a path here). Quince states them to
+-- avoid function extensionality, which Feijoa proves. `loops_fun_idmap_refl` and
+-- `loops_fun_1_idmap` hold by computation in Rocq only, since composing with a constant path is not
+-- the identity by computation here.
+
+module SyntheticHomotopy.LoopsFunctor
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.PathAlgebra
+import Foundations.Pointed
+
+-- ============================================================================
+-- 1. The action of a pointed map on loops
+-- ============================================================================
+
+def loops_fun.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y)
+    (p : (loops.{u} X).pointed_type) : (loops.{v} Y).pointed_type :=
+  conj.{v} f.point_eq (ap.{u, v} f.pointed_fun p)
+
+theorem loops_fun_pp.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y)
+    (p q : (loops.{u} X).pointed_type) :
+    loops_fun.{u, v} f (trans.{u} p q) = trans.{v} (loops_fun.{u, v} f p) (loops_fun.{u, v} f q) :=
+  trans.{v}
+    (ap.{v, v} (conj.{v} f.point_eq) (ap_trans.{u, v} f.pointed_fun p q))
+    (conj_trans.{v} f.point_eq (ap.{u, v} f.pointed_fun p) (ap.{u, v} f.pointed_fun q))
+
+theorem loops_fun_V.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y)
+    (p : (loops.{u} X).pointed_type) :
+    loops_fun.{u, v} f (sym.{u} p) = sym.{v} (loops_fun.{u, v} f p) :=
+  trans.{v}
+    (ap.{v, v} (conj.{v} f.point_eq) (ap_sym.{u, v} f.pointed_fun p))
+    (conj_sym.{v} f.point_eq (ap.{u, v} f.pointed_fun p))
+
+def loops_fun_1.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y) :
+    loops_fun.{u, v} f (<i> X.point) = (<i> Y.point) :=
+  conj_1.{v} f.point_eq
+
+-- ============================================================================
+-- 2. The action on loops as a pointed map
+-- ============================================================================
+
+def ploops_fun.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y) :
+    PMap.{u, v} (loops.{u} X) (loops.{v} Y) :=
+  @PMap_mk.{u, v} (loops.{u} X) (loops.{v} Y) (loops_fun.{u, v} f) (loops_fun_1.{u, v} f)
+
+theorem ploops_fun_apply.{u} {X : PType.{u}} (p : (loops.{u} X).pointed_type) :
+    (ploops_fun.{u, u} (pmap_idmap.{u} X)).pointed_fun p
+      = trans.{u} (sym.{u} (<i> X.point)) (trans.{u} (ap.{u, u} (fun x => x) p) (<i> X.point)) :=
+  <i> (ploops_fun.{u, u} (pmap_idmap.{u} X)).pointed_fun p
+
+-- ============================================================================
+-- 3. Its laws
+-- ============================================================================
+
+theorem loops_fun_compose.{u, v, w} {X : PType.{u}} {Y : PType.{v}} {Z : PType.{w}}
+    (g : PMap.{v, w} Y Z) (f : PMap.{u, v} X Y) (p : (loops.{u} X).pointed_type) :
+    loops_fun.{u, w} (pmap_compose.{u, v, w} g f) p = loops_fun.{v, w} g (loops_fun.{u, v} f p) :=
+  let q : g.pointed_fun (f.pointed_fun X.point) = g.pointed_fun (f.pointed_fun X.point) :=
+    ap.{v, w} g.pointed_fun (ap.{u, v} f.pointed_fun p) in
+  trans.{w} (conj_conj.{w} (ap.{v, w} g.pointed_fun f.point_eq) g.point_eq q)
+    (<i> conj.{w} g.point_eq
+      ((sym.{w} (ap_conj.{v, w} g.pointed_fun f.point_eq (ap.{u, v} f.pointed_fun p))) @ i))
+
+theorem loops_fun_idmap.{u} {X : PType.{u}} (p : (loops.{u} X).pointed_type) :
+    loops_fun.{u, u} (pmap_idmap.{u} X) p = p :=
+  conj_refl.{u} p
+
+theorem loops_fun_pconst.{u, v} {X : PType.{u}} {Y : PType.{v}} (p : (loops.{u} X).pointed_type) :
+    loops_fun.{u, v} (pconst.{u, v} X Y) p = (<i> Y.point) :=
+  conj_refl.{v} (<i> Y.point)
+
+theorem ploops_fun_compose.{u, v, w} {X : PType.{u}} {Y : PType.{v}} {Z : PType.{w}}
+    (g : PMap.{v, w} Y Z) (f : PMap.{u, v} X Y) :
+    ploops_fun.{u, w} (pmap_compose.{u, v, w} g f)
+      = pmap_compose.{u, v, w} (ploops_fun.{v, w} g) (ploops_fun.{u, v} f) :=
+  @path_pmap_loops.{u, w} (loops.{u} X) Z
+    (loops_fun.{u, w} (pmap_compose.{u, v, w} g f))
+    (fun p => loops_fun.{v, w} g (loops_fun.{u, v} f p))
+    (loops_fun_1.{u, w} (pmap_compose.{u, v, w} g f))
+    (pmap_compose.{u, v, w} (ploops_fun.{v, w} g) (ploops_fun.{u, v} f)).point_eq
+    (loops_fun_compose.{u, v, w} g f)
+
+theorem ploops_fun_idmap.{u} {X : PType.{u}} :
+    ploops_fun.{u, u} (pmap_idmap.{u} X) = pmap_idmap.{u} (loops.{u} X) :=
+  @path_pmap_loops.{u, u} (loops.{u} X) X
+    (loops_fun.{u, u} (pmap_idmap.{u} X)) (fun p => p)
+    (loops_fun_1.{u, u} (pmap_idmap.{u} X)) (<i> (loops.{u} X).point)
+    (@loops_fun_idmap.{u} X)
+
+theorem ploops_fun_pconst.{u, v} {A : PType.{u}} {B : PType.{v}} :
+    ploops_fun.{u, v} (pconst.{u, v} A B) = pconst.{u, v} (loops.{u} A) (loops.{v} B) :=
+  @path_pmap_loops.{u, v} (loops.{u} A) B
+    (loops_fun.{u, v} (pconst.{u, v} A B)) (fun _ => (loops.{v} B).point)
+    (loops_fun_1.{u, v} (pconst.{u, v} A B)) (<i> (loops.{v} B).point)
+    (@loops_fun_pconst.{u, v} A B)
+
+-- ============================================================================
+-- 4. Iterated loops
+-- ============================================================================
+
+def iloops_fun.{u, v} (n : Nat) {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y) :
+    PMap.{u, v} (iterated_loops.{u} n X) (iterated_loops.{v} n Y) :=
+  match n return (k. PMap.{u, v} (iterated_loops.{u} k X) (iterated_loops.{v} k Y)) with
+  | zero => f
+  | succ k => ploops_fun.{u, v} (iloops_fun k f)
+  end
+
+theorem iloops_fun_one.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y)
+    (p : (loops.{u} X).pointed_type) :
+    (iloops_fun.{u, v} 1 f).pointed_fun p = loops_fun.{u, v} f p :=
+  <i> loops_fun.{u, v} f p
+
+theorem iloops_fun_compose.{u, v, w} (n : Nat) {X : PType.{u}} {Y : PType.{v}} {Z : PType.{w}}
+    (g : PMap.{v, w} Y Z) (f : PMap.{u, v} X Y) :
+    iloops_fun.{u, w} n (pmap_compose.{u, v, w} g f)
+      = pmap_compose.{u, v, w} (iloops_fun.{v, w} n g) (iloops_fun.{u, v} n f) :=
+  match n return (k. iloops_fun.{u, w} k (pmap_compose.{u, v, w} g f)
+      = pmap_compose.{u, v, w} (iloops_fun.{v, w} k g) (iloops_fun.{u, v} k f)) with
+  | zero => <i> pmap_compose.{u, v, w} g f
+  | succ k =>
+      trans.{max u w} (<i> ploops_fun.{u, w} ((iloops_fun_compose k g f) @ i))
+        (ploops_fun_compose.{u, v, w} (iloops_fun.{v, w} k g) (iloops_fun.{u, v} k f))
+  end
+
+theorem iloops_fun_idmap.{u} (n : Nat) {X : PType.{u}} :
+    iloops_fun.{u, u} n (pmap_idmap.{u} X) = pmap_idmap.{u} (iterated_loops.{u} n X) :=
+  match n return (k. iloops_fun.{u, u} k (pmap_idmap.{u} X)
+      = pmap_idmap.{u} (iterated_loops.{u} k X)) with
+  | zero => <i> pmap_idmap.{u} X
+  | succ k =>
+      trans.{u} (<i> ploops_fun.{u, u} ((@iloops_fun_idmap k X) @ i))
+        (@ploops_fun_idmap.{u} (iterated_loops.{u} k X))
+  end
+
+-- The same, at each element.
+theorem iloops_fun_compose_apply.{u, v, w} (n : Nat) {X : PType.{u}} {Y : PType.{v}}
+    {Z : PType.{w}} (g : PMap.{v, w} Y Z) (f : PMap.{u, v} X Y)
+    (p : (iterated_loops.{u} n X).pointed_type) :
+    (iloops_fun.{u, w} n (pmap_compose.{u, v, w} g f)).pointed_fun p
+      = (iloops_fun.{v, w} n g).pointed_fun ((iloops_fun.{u, v} n f).pointed_fun p) :=
+  <i> ((iloops_fun_compose.{u, v, w} n g f) @ i).pointed_fun p
+
+theorem iloops_fun_idmap_apply.{u} (n : Nat) {X : PType.{u}}
+    (p : (iterated_loops.{u} n X).pointed_type) :
+    (iloops_fun.{u, u} n (pmap_idmap.{u} X)).pointed_fun p = p :=
+  <i> ((@iloops_fun_idmap.{u} n X) @ i).pointed_fun p
+
+-- ============================================================================
+-- 5. Unfolding iterated loops
+-- ============================================================================
+
+-- `loops_fun` of an equivalence is an equivalence.
+def isequiv_loops_fun.{u, v} {X : PType.{u}} {Y : PType.{v}} (e : PMap.{u, v} X Y)
+    (he : isEquiv.{u, v} e.pointed_fun) :
+    @isEquiv.{u, v} (loops.{u} X).pointed_type (loops.{v} Y).pointed_type (loops_fun.{u, v} e) :=
+  let E : Equiv.{u, v} X.pointed_type Y.pointed_type := (e.pointed_fun, he) in
+  let f : X.pointed_type -> Y.pointed_type := e.pointed_fun in
+  let g : Y.pointed_type -> X.pointed_type := equivInv.{u, v} E in
+  let x : X.pointed_type := X.point in
+  let d : f x = Y.point := e.point_eq in
+  let G : f x = f x -> x = x := fun q => conj.{u} (equivRet.{u, v} E x) (ap.{v, u} g q) in
+  let GF : Pi (p : x = x) -> G (ap.{u, v} f p) = p :=
+    fun p => @conj_ap.{u, u} X.pointed_type X.pointed_type (fun a => g (f a)) (fun a => a)
+      (equivRet.{u, v} E) x p in
+  -- `G` has a left inverse, so `G (F (G q)) = G q` gives `F (G q) = q`.
+  let H : x = x -> f x = f x := fun p =>
+    conj.{v} (equivSec.{u, v} E (f x))
+      (ap.{u, v} f (conj.{u} (sym.{u} (equivRet.{u, v} E x)) p)) in
+  let HG : Pi (q : f x = f x) -> H (G q) = q := fun q =>
+    trans.{v}
+      (<i> conj.{v} (equivSec.{u, v} E (f x))
+        (ap.{u, v} f ((conj_conj_sym.{u} (equivRet.{u, v} E x) (ap.{v, u} g q)) @ i)))
+      (@conj_ap.{v, v} Y.pointed_type Y.pointed_type (fun b => f (g b)) (fun b => b)
+        (equivSec.{u, v} E) (f x) q) in
+  let FG : Pi (q : f x = f x) -> ap.{u, v} f (G q) = q := fun q =>
+    trans.{v} (sym.{v} (HG (ap.{u, v} f (G q)))) (trans.{v} (<i> H ((GF (G q)) @ i)) (HG q)) in
+  @isequiv_adjointify.{u, v} (loops.{u} X).pointed_type (loops.{v} Y).pointed_type
+    (loops_fun.{u, v} e) (fun q => G (conj.{v} (sym.{v} d) q))
+    (fun q =>
+      trans.{v} (<i> conj.{v} d ((FG (conj.{v} (sym.{v} d) q)) @ i)) (conj_sym_conj.{v} d q))
+    (fun p => trans.{u} (<i> G ((conj_conj_sym.{v} d (ap.{u, v} f p)) @ i)) (GF p))
+
+def iloops_unfold.{u} (n : Nat) (X : PType.{u}) :
+    PMap.{u, u} (iterated_loops.{u} (succ n) X) (iterated_loops.{u} n (loops.{u} X)) :=
+  match n return (k. PMap.{u, u} (iterated_loops.{u} (succ k) X)
+      (iterated_loops.{u} k (loops.{u} X))) with
+  | zero => pmap_idmap.{u} (loops.{u} X)
+  | succ k => ploops_fun.{u, u} (iloops_unfold k X)
+  end
+
+theorem iloops_unfold_one.{u} (X : PType.{u}) (p : (iterated_loops.{u} 2 X).pointed_type) :
+    (iloops_unfold.{u} 1 X).pointed_fun p = loops_fun.{u, u} (pmap_idmap.{u} (loops.{u} X)) p :=
+  <i> loops_fun.{u, u} (pmap_idmap.{u} (loops.{u} X)) p
+
+def isequiv_iloops_unfold.{u} (n : Nat) (X : PType.{u}) :
+    @isEquiv.{u, u} (iterated_loops.{u} (succ n) X).pointed_type
+      (iterated_loops.{u} n (loops.{u} X)).pointed_type (iloops_unfold.{u} n X).pointed_fun :=
+  match n return (k. @isEquiv.{u, u} (iterated_loops.{u} (succ k) X).pointed_type
+      (iterated_loops.{u} k (loops.{u} X)).pointed_type (iloops_unfold.{u} k X).pointed_fun) with
+  | zero => snd (idEquiv.{u} (loops.{u} X).pointed_type)
+  | succ k => isequiv_loops_fun.{u, u} (iloops_unfold.{u} k X) (isequiv_iloops_unfold k X)
+  end
+
+def pequiv_iloops_unfold.{u} (n : Nat) (X : PType.{u}) :
+    Equiv.{u, u} (iterated_loops.{u} (succ n) X).pointed_type
+      (iterated_loops.{u} n (loops.{u} X)).pointed_type :=
+  ((iloops_unfold.{u} n X).pointed_fun, isequiv_iloops_unfold.{u} n X)
+
+theorem pequiv_iloops_unfold_zero.{u} (X : PType.{u}) (p : (loops.{u} X).pointed_type) :
+    equivFun (pequiv_iloops_unfold.{u} zero X) p = p :=
+  <i> p
+
+-- The unfolding is natural.
+theorem iloops_unfold_natural.{u, v} (n : Nat) {X : PType.{u}} {Y : PType.{v}}
+    (f : PMap.{u, v} X Y) :
+    pmap_compose.{u, v, v} (iloops_unfold.{v} n Y) (iloops_fun.{u, v} (succ n) f)
+      = pmap_compose.{u, u, v} (iloops_fun.{u, v} n (ploops_fun.{u, v} f))
+          (iloops_unfold.{u} n X) :=
+  match n return (k. pmap_compose.{u, v, v} (iloops_unfold.{v} k Y) (iloops_fun.{u, v} (succ k) f)
+      = pmap_compose.{u, u, v} (iloops_fun.{u, v} k (ploops_fun.{u, v} f))
+          (iloops_unfold.{u} k X)) with
+  | zero =>
+      trans.{max u v} (pmap_postcompose_idmap.{u, v} (ploops_fun.{u, v} f))
+        (sym.{max u v} (pmap_precompose_idmap.{u, v} (ploops_fun.{u, v} f)))
+  | succ k =>
+      trans.{max u v}
+        (sym.{max u v}
+          (ploops_fun_compose.{u, v, v} (iloops_unfold.{v} k Y) (iloops_fun.{u, v} (succ k) f)))
+        (trans.{max u v} (<i> ploops_fun.{u, v} ((iloops_unfold_natural k f) @ i))
+          (ploops_fun_compose.{u, u, v} (iloops_fun.{u, v} k (ploops_fun.{u, v} f))
+            (iloops_unfold.{u} k X)))
+  end

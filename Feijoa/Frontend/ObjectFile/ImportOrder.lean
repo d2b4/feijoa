@@ -47,7 +47,7 @@ def importsAmong (files : List α) (m : ModName) (direct : List ModName) :
   if found.any (name · == m) then .error (.cycle m)
   .ok found
 
-/-! ## It adds no file -/
+/-! ## What it finds are the files that the names stand for -/
 
 variable {name imports}
 
@@ -59,13 +59,14 @@ private theorem foldlM_keeps {β γ : Type} {P : β → Prop} {step : β → γ 
       obtain ⟨b1, h1, h2⟩ := except_bind_ok h
       exact foldlM_keeps hstep l (hstep _ c b1 hb h1) h2
 
-private theorem addImports_mem {files : List α} :
+private theorem addImports_find {files : List α} :
     ∀ {k : Nat} {importer : ModName} {needed : List ModName} {found found' : List α},
-      (∀ f ∈ found, f ∈ files) → addImports name imports files k importer needed found = .ok found' →
-      ∀ f ∈ found', f ∈ files
+      (∀ f ∈ found, files.find? (name · == name f) = some f) →
+      addImports name imports files k importer needed found = .ok found' →
+      ∀ f ∈ found', files.find? (name · == name f) = some f
   | 0, _, _, _, _, _, h => by cases h
   | k + 1, importer, needed, _, _, hfound, h => by
-      refine foldlM_keeps (P := fun l => ∀ f ∈ l, f ∈ files) ?_ needed hfound h
+      refine foldlM_keeps (P := fun l => ∀ f ∈ l, files.find? (name · == name f) = some f) ?_ needed hfound h
       intro l m l' hl hstep
       split at hstep
       · cases hstep; exact hl
@@ -76,11 +77,13 @@ private theorem addImports_mem {files : List α} :
       cases h2
       intro g hg
       rcases List.mem_cons.mp hg with rfl | hg
-      · exact List.mem_of_find?_eq_some hf
-      · exact addImports_mem hl h1 g hg
+      · have hname := List.find?_some hf
+        rwa [eq_of_beq hname]
+      · exact addImports_find hl h1 g hg
 
-theorem importsAmong_mem {files used : List α} {m : ModName} {direct : List ModName}
-    (h : importsAmong name imports files m direct = .ok used) : ∀ f ∈ used, f ∈ files := by
+theorem importsAmong_find {files used : List α} {m : ModName} {direct : List ModName}
+    (h : importsAmong name imports files m direct = .ok used) :
+    ∀ f ∈ used, files.find? (name · == name f) = some f := by
   unfold importsAmong at h
   obtain ⟨_, _, h⟩ := except_bind_ok h
   split at h
@@ -89,6 +92,10 @@ theorem importsAmong_mem {files used : List α} {m : ModName} {direct : List Mod
   split at h
   · cases h
   cases h
-  exact addImports_mem (fun _ h => absurd h List.not_mem_nil) hfound
+  exact addImports_find (fun _ h => absurd h List.not_mem_nil) hfound
+
+theorem importsAmong_mem {files used : List α} {m : ModName} {direct : List ModName}
+    (h : importsAmong name imports files m direct = .ok used) : ∀ f ∈ used, f ∈ files :=
+  fun f hf => List.mem_of_find?_eq_some (importsAmong_find h f hf)
 
 end Feijoa.Frontend.ObjectFile

@@ -1,0 +1,5 @@
+module CircleLoop
+import Foundations.Prelude
+
+-- Expected: refused. Feijoa's built-in circle does not have this equation either.
+theorem circleLoop : (<j> coe (_. S1) 0 1 (loop j)) =[Path S1 base base] (<j> loop j) := <_> <j> loop j

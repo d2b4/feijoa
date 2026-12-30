@@ -1,0 +1,7 @@
+module SuspCoe
+import Foundations.Prelude
+
+-- Expected: refused. Only the dedicated `coeSusp` takes a meridian to a meridian exactly.
+-- The general `coe` leaves a composite around it.
+theorem suspCoe (P : Path (U 0) Nat Nat) (a : Nat) :
+  (<j> coe (i. Susp (El (P @ i))) 0 1 (merid a j)) =[Path (Susp Nat) (coe (i. Susp (El (P @ i))) 0 1 north) (coe (i. Susp (El (P @ i))) 0 1 south)] (<j> coeSusp (i. El (P @ i)) 0 1 (merid a j)) := <k> <j> coe (i. Susp (El (P @ i))) 0 1 (merid a j)

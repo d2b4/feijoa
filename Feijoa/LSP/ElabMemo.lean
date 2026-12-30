@@ -19,16 +19,6 @@ open Feijoa.Frontend
 open Feijoa.Frontend.Surface
 open Feijoa.Frontend.ObjectFile
 
-/-- Elaborate a topological list of dependency modules, and return what a module that imports them
-    all sees. -/
-def elabDepModulesWithGlobals (fuel : Nat) :
-    List ElabBlock → List SurfaceModule → Except SurfaceElabErr (List CoreModule × List GlobalInfo)
-  | blocks, [] => .ok ([], allGlobals blocks)
-  | blocks, m :: ms => do
-      let (sm, b) ← elabSurfaceBlock fuel blocks m
-      let (rest, globalsEnd) ← elabDepModulesWithGlobals fuel (b :: blocks) ms
-      .ok (sm :: rest, globalsEnd)
-
 /-- One elaborated import, with everything that its elaboration depended on. -/
 structure ElabMemo where
   fuel : Nat
@@ -55,24 +45,46 @@ def sameSurfaceModule (a b : SurfaceModule) : Bool :=
 def ElabMemo.holds (e : ElabMemo) (fuel : Nat) (seen : List GlobalInfo) (m : SurfaceModule) : Bool :=
   e.fuel == fuel && sameSurfaceModule e.surface m && e.seen == seen
 
+/-- Elaborate a module that sees the entries `seen`, and return its core and the entries that it adds.
+    An elaboration in `objects` that fits is used instead of elaborating. They are read from
+    object files, and nothing here tests that they hold what the elaborator gives. -/
+def elabModuleWith (objects : List ElabMemo) (fuel : Nat) (seen : List GlobalInfo) (m : SurfaceModule) :
+    Except SurfaceElabErr (CoreModule × List GlobalInfo) :=
+  match objects.find? (·.holds fuel seen m) with
+  | some e => .ok (e.core, e.added)
+  | none => (elabSurfaceModule fuel seen m).map fun (core, globals') => (core, globals'.take m.decls.length)
+
+/-- Elaborate a topological list of dependency modules, and return what a module that imports them
+    all sees. -/
+def elabDepModulesWithGlobals (objects : List ElabMemo) (fuel : Nat) :
+    List ElabBlock → List SurfaceModule → Except SurfaceElabErr (List CoreModule × List GlobalInfo)
+  | blocks, [] => .ok ([], allGlobals blocks)
+  | blocks, m :: ms => do
+      let imports := importClosure blocks (m.imports.map Prod.snd)
+      let (core, added) ← elabModuleWith objects fuel (globalsAt blocks imports) m
+      let (rest, globalsEnd) ←
+        elabDepModulesWithGlobals objects fuel ({ name := m.name, imports, globals := added } :: blocks) ms
+      .ok (core :: rest, globalsEnd)
+
 /-- Store `e` in place of an older elaboration of a module with that name. The bound keeps a long
     session over many libraries from growing without end. -/
 def upsertElabMemo (memo : List ElabMemo) (e : ElabMemo) : List ElabMemo :=
   (e :: memo.filter (fun x => !(x.surface.name == e.surface.name))).take 512
 
 /-- `elabDepModulesWithGlobals` that uses the stored elaborations and stores the new ones. It also
-    returns how many it used. The new store comes back even when a module fails, so a mistake in one
-    import does not cost the elaboration of those before it. -/
-def elabDepModulesMemo (fuel : Nat) : List ElabMemo → List ElabBlock → List SurfaceModule →
+    returns how many it used, those in `objects` included. The new store comes back even when a module
+    fails, so a mistake in one import does not cost the elaboration of those before it. -/
+def elabDepModulesMemo (objects : List ElabMemo) (fuel : Nat) :
+    List ElabMemo → List ElabBlock → List SurfaceModule →
     List ElabMemo × Nat × Except SurfaceElabErr (List CoreModule × List GlobalInfo)
   | memo, blocks, [] => (memo, 0, .ok ([], allGlobals blocks))
   | memo, blocks, m :: ms =>
       let imports := importClosure blocks (m.imports.map Prod.snd)
       let seen := globalsAt blocks imports
-      match memo.find? (·.holds fuel seen m) with
+      match (memo.find? (·.holds fuel seen m)).or (objects.find? (·.holds fuel seen m)) with
       | some e =>
           let (memo', used, r) :=
-            elabDepModulesMemo fuel memo ({ name := m.name, imports, globals := e.added } :: blocks) ms
+            elabDepModulesMemo objects fuel memo ({ name := m.name, imports, globals := e.added } :: blocks) ms
           (memo', used + 1, r.map fun (rest, globalsEnd) => (e.core :: rest, globalsEnd))
       | none =>
           match elabSurfaceModule fuel seen m with
@@ -81,7 +93,7 @@ def elabDepModulesMemo (fuel : Nat) : List ElabMemo → List ElabBlock → List 
               let added := globals'.take m.decls.length
               let memo := upsertElabMemo memo { fuel, surface := m, seen, core, added }
               let (memo', used, r) :=
-                elabDepModulesMemo fuel memo ({ name := m.name, imports, globals := added } :: blocks) ms
+                elabDepModulesMemo objects fuel memo ({ name := m.name, imports, globals := added } :: blocks) ms
               (memo', used, r.map fun (rest, globalsEnd) => (core :: rest, globalsEnd))
 
 end Feijoa.LSP

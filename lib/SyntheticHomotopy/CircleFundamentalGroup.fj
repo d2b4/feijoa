@@ -1,0 +1,151 @@
+-- Origin: written for Feijoa in milestone M12.8. The fundamental group of the circle is the group of
+-- integers: the winding number is a homomorphism and an equivalence. The higher homotopy groups of
+-- the circle are trivial. Both are one corollary in section 8.1 of the HoTT Book.
+--
+-- Quince states both in SyntheticHomotopy/PiSpheres.v (`grp_iso_pi1_circle` and `contr_pi_s1`), among
+-- the homotopy groups of all spheres, which rest on truncation at every level. That file is not
+-- ported. `int_group`, `GroupIso` (from Quince's Algebra/SubgroupFactor.v) and `grp_iso_pi1_circle`
+-- have its names and statements.
+
+module SyntheticHomotopy.CircleFundamentalGroup
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Integers
+import Foundations.Circle
+import Foundations.PathAlgebra
+import Foundations.SetTruncation
+import Foundations.Pointed
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.AlgebraStructures
+import Numbers.Int
+import Algebra.GroupHom
+import SyntheticHomotopy.Pi1
+import SyntheticHomotopy.HomotopyGroup
+import SyntheticHomotopy.CircleUniversalCover
+
+-- ============================================================================
+-- 1. The winding number of a composite
+-- ============================================================================
+
+theorem winding_trans_loop_pos (p : base = base) (n : Nat) :
+    winding (trans.{0} p (loop_pos n)) = int_add (winding p) (int_of_nat n) :=
+  match n with
+  | zero =>
+      trans.{0} (ap.{0, 0} winding (trans_refl_r.{0} p)) (sym.{0} (int_add_0_r (winding p)))
+  | succ k =>
+      trans.{0}
+        (trans.{0} (ap.{0, 0} winding (sym.{0} (trans_assoc.{0} p (loop_pos k) circle_loop)))
+          (winding_trans_loop (trans.{0} p (loop_pos k))))
+        (trans.{0} (ap.{0, 0} int_succ (winding_trans_loop_pos p k))
+          (trans.{0} (sym.{0} (int_add_succ_r (winding p) (int_of_nat k)))
+            (ap.{0, 0} (int_add (winding p)) (int_nat_succ k))))
+  end
+
+theorem winding_trans_loop_neg (p : base = base) (n : Nat) :
+    winding (trans.{0} p (loop_neg (succ n))) = int_add (winding p) (negS n) :=
+  let l : base = base := sym.{0} circle_loop in
+  match n with
+  | zero =>
+      trans.{0} (ap.{0, 0} (fun (q : base = base) => winding (trans.{0} p q)) (trans_refl_l.{0} l))
+        (trans.{0} (winding_trans_loop_inv p)
+          (trans.{0} (ap.{0, 0} int_pred (sym.{0} (int_add_0_r (winding p))))
+            (sym.{0} (int_add_pred_r (winding p) int_zero))))
+  | succ k =>
+      trans.{0}
+        (trans.{0} (ap.{0, 0} winding (sym.{0} (trans_assoc.{0} p (loop_neg (succ k)) l)))
+          (winding_trans_loop_inv (trans.{0} p (loop_neg (succ k)))))
+        (trans.{0} (ap.{0, 0} int_pred (winding_trans_loop_neg p k))
+          (sym.{0} (int_add_pred_r (winding p) (negS k))))
+  end
+
+theorem winding_trans_circle_loopexp (p : base = base) (z : Int) :
+    winding (trans.{0} p (circle_loopexp z)) = int_add (winding p) z :=
+  match z with
+  | inl n => winding_trans_loop_neg p n
+  | inr s =>
+      match s with
+      | inl t => winding_trans_loop_pos p zero
+      | inr n => winding_trans_loop_pos p (succ n)
+      end
+  end
+
+theorem winding_trans (p q : base = base) :
+    winding (trans.{0} p q) = int_add (winding p) (winding q) :=
+  trans.{0}
+    (ap.{0, 0} (fun (r : base = base) => winding (trans.{0} p r))
+      (sym.{0} (Circle_decode_encode base q)))
+    (winding_trans_circle_loopexp p (winding q))
+
+-- ============================================================================
+-- 2. The fundamental group of the circle
+-- ============================================================================
+
+def pcircle : PType.{0} := PType_mk.{0} S1 base
+
+def int_group : Group.{0} := Group_mk.{0} Int plus_int zero_int neg_int isabgroup_plus_int.toIsGroup
+
+def pi1_circle_winding : (Pi1.{0} pcircle).group_carrier -> int_group.group_carrier :=
+  SetTrunc_rec.{0, 0} isSetInt winding
+
+def pi1_circle_equiv : Equiv.{0, 0} (Pi1.{0} pcircle).group_carrier int_group.group_carrier :=
+  qinvToEquiv.{0, 0} pi1_circle_winding (fun (z : Int) => tr0.{0} (circle_loopexp z))
+    winding_circle_loopexp
+    (SetTrunc_path.{0, 0} (isSetSetTrunc.{0} (base = base))
+      (fun a => tr0.{0} (circle_loopexp (pi1_circle_winding a))) (fun a => a)
+      (fun (p : base = base) => <i> tr0.{0} ((Circle_decode_encode base p) @ i)))
+
+theorem isgrouphom_pi1_circle :
+    IsGroupHom.{0, 0} (Pi1.{0} pcircle).group_op int_group.group_op (equivFun pi1_circle_equiv) :=
+  let G : U 0 := Pi1Set.{0} pcircle in
+  let op : G -> G -> G := pi1_op.{0} pcircle in
+  let w : G -> Int := pi1_circle_winding in
+  IsGroupHom_mk
+    (fun a b =>
+      SetTrunc_ind_hprop.{0, 0} (fun a1 => w (op a1 b) = int_add (w a1) (w b))
+        (fun a1 => isSetInt (w (op a1 b)) (int_add (w a1) (w b)))
+        (fun p =>
+          SetTrunc_ind_hprop.{0, 0}
+            (fun b1 => w (op (tr0.{0} p) b1) = int_add (w (tr0.{0} p)) (w b1))
+            (fun b1 => isSetInt (w (op (tr0.{0} p) b1)) (int_add (w (tr0.{0} p)) (w b1)))
+            (fun q => winding_trans p q) b) a)
+
+-- An isomorphism of groups is an equivalence that is a homomorphism.
+def GroupIso.{u, v} (G : Group.{u}) (H : Group.{v}) : U (max u v) :=
+  Sigma (f : Equiv.{u, v} G.group_carrier H.group_carrier) *
+    IsGroupHom.{u, v} G.group_op H.group_op (equivFun f)
+
+def grp_iso_pi1_circle : GroupIso.{0, 0} (Pi1.{0} pcircle) int_group :=
+  (pi1_circle_equiv, isgrouphom_pi1_circle)
+
+theorem pi1_circle_loop : equivFun pi1_circle_equiv (tr0.{0} circle_loop) = posS zero :=
+  <_> posS zero
+
+-- ============================================================================
+-- 3. The higher homotopy groups of the circle are trivial
+-- ============================================================================
+
+theorem contr_iterated_loops_circle (n : Nat) :
+    isContr.{0} (iterated_loops.{0} (succ (succ n)) pcircle).pointed_type :=
+  match n with
+  | zero =>
+      let h : isSet.{0} (base = base) :=
+        equivIsSet.{0, 0} (equiv_inverse.{0, 0} (equiv_circle_cover base)) isSetInt in
+      (<_> <_> base, fun p => h (<_> base) (<_> base) (<_> <_> base) p)
+  | succ k =>
+      let L : PType.{0} := iterated_loops.{0} (succ (succ k)) pcircle in
+      let h : isSet.{0} L.pointed_type :=
+        isSetOfIsProp.{0} (isPropOfIsContr.{0} (contr_iterated_loops_circle k)) in
+      ((loops.{0} L).point, fun p => h L.point L.point (loops.{0} L).point p)
+  end
+
+theorem contr_pi_group_circle (n : Nat) :
+    isContr.{0} (pi_group.{0} (succ n) pcircle).group_carrier :=
+  let L : PType.{0} := iterated_loops.{0} (succ (succ n)) pcircle in
+  let c : isContr.{0} L.pointed_type := contr_iterated_loops_circle n in
+  let h : isProp.{0} L.pointed_type := isPropOfIsContr.{0} c in
+  (tr0.{0} L.point,
+    SetTrunc_ind_hprop.{0, 0} (fun a => tr0.{0} L.point = a)
+      (fun a => isSetSetTrunc.{0} L.pointed_type (tr0.{0} L.point) a)
+      (fun p => <i> tr0.{0} ((h L.point p) @ i)))

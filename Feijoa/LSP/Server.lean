@@ -129,6 +129,8 @@ structure ServerState where
   modPrefixCache : List ModPrefixEntry := []
   /-- The latest elaboration of each import (`Feijoa.LSP.ElabMemo`). -/
   elabMemo : List ElabMemo := []
+  /-- Elaborations read from object files at the start (`--objects`). They never change. -/
+  objects : List ElabMemo := []
   declPrefixCache : List DeclPrefixEntry := []
   lastStats : AnalysisStats := {}
   /-- When `true` (set by `runLspServer`), imports are resolved per-document via the unified
@@ -141,6 +143,10 @@ structure ServerState where
 
 def initServerState (fuel : Nat := 1024) : ServerState :=
   { fuel := fuel }
+
+/-- The state in which `feijoa lsp` starts, with the elaborations read from object files. -/
+def startServerState (fuel : Nat) (objects : List ElabMemo) : ServerState :=
+  { initServerState fuel with useDiskResolution := true, objects }
 
 /-! ## 2. Pure Map & Incremental Prefix Helpers -/
 
@@ -221,10 +227,11 @@ def checkElabDeps (fuel : Nat) (deps : List SurfaceModule)
   let stDeps ← (checkModList fuel initCheckState coreDeps).mapError (fun e => SurfaceFrontErr.certErr (.coreErr e))
   .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps)
 
-/-- Check dependency modules (`deps`) end-to-end and return verified `(coreDeps, metaEnv, globals, checkState)`. -/
-def checkDepsPrefix (fuel : Nat) (deps : List SurfaceModule) :
+/-- Check dependency modules (`deps`) end-to-end and return verified `(coreDeps, metaEnv, globals, checkState)`.
+    An elaboration in `objects` that fits spares elaborating its module, and is checked like any other. -/
+def checkDepsPrefix (objects : List ElabMemo) (fuel : Nat) (deps : List SurfaceModule) :
     Except SurfaceFrontErr (List CoreModule × SurfaceMetaEnv × List GlobalInfo × CheckState) :=
-  checkElabDeps fuel deps (elabDepModulesWithGlobals fuel [] deps)
+  checkElabDeps fuel deps (elabDepModulesWithGlobals objects fuel [] deps)
 
 /-- Longest leading prefix of cached `DeclCheckpoint`s matching `decls` by span-insensitive AST. -/
 def matchDeclPrefix : List DeclCheckpoint → List SurfaceDecl → List DeclCheckpoint
@@ -366,7 +373,7 @@ def resolveDepsPrefix (stOpen : ServerState) (depSources : List (ModName × Stri
   | some hit =>
       (stOpen, .ok (hit, deps.length, deps.length))
   | none =>
-      let (memo, usedElabs, elaborated) := elabDepModulesMemo stOpen.fuel stOpen.elabMemo [] deps
+      let (memo, usedElabs, elaborated) := elabDepModulesMemo stOpen.objects stOpen.fuel stOpen.elabMemo [] deps
       let stElab := { stOpen with elabMemo := memo }
       match checkElabDeps stOpen.fuel deps elaborated with
       | .error err => (stElab, .error (err, usedElabs))
