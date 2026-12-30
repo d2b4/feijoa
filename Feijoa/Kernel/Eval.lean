@@ -1,5 +1,6 @@
 import Feijoa.Kernel.Eval.Base
 import Feijoa.Kernel.Eval.LitBase
+import Feijoa.Kernel.Eval.LitPrim
 import Feijoa.Kernel.Eval.Sound
 import Feijoa.Kernel.Eval.Mono
 import Feijoa.Kernel.Eval.Lit

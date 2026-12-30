@@ -9,6 +9,7 @@
 #   D8     results do not depend on the working directory or a bad LSP frame
 #   D9     the agent daemon refuses a socket directory it does not own
 #   D10    a wall-clock budget bounds what `--fuel` (a depth budget) cannot
+#   #594 products, powers, differences and quotients of literals in closed form
 #   M10.0n decimal literals compute at the default fuel, keep dimension and level slots, and stop
 #          at the literal budget with OUT_OF_FUEL
 #   M12.1  with several --root directories, a module two roots offer is refused, never chosen
@@ -657,6 +658,65 @@ set -e
 [[ "$rc_budget" -eq 3 ]] || fail "a computation past the literal budget must stop with exit 3, got $rc_budget"
 grep -q '"code":"OUT_OF_FUEL"' "$lit/budget.err" || fail "missing OUT_OF_FUEL for the literal budget: $(cat "$lit/budget.err")"
 "$feijoa_bin" check --fuel 2048 --root lib "$lit/Budget.fj" > /dev/null || fail "more fuel must raise the literal budget"
+
+echo "  -> [#594] Arithmetic on literals in closed form, at the default fuel"
+# Reads lib/.
+lit="$scratch/closed-forms"
+mkdir -p "$lit"
+cat > "$lit/Closed.fj" <<'FJ'
+module Closed
+
+import Foundations.Naturals
+
+theorem mulBig : mul 1000000007 998244353 = 998244359987710471 := <i> 998244359987710471
+theorem powBig : nat_pow 10000000 2 = 100000000000000 := <i> 100000000000000
+theorem subBig : sub 1000000007 998244353 = 1755654 := <i> 1755654
+theorem subZero : sub 998244353 1000000007 = 0 := <i> 0
+theorem divBig : nat_div 1000000007 9 = 111111111 := <i> 111111111
+theorem modBig : nat_mod 1000000007 9 = 8 := <i> 8
+theorem divZero : nat_div 1000000007 0 = 0 := <i> 0
+theorem modZero : nat_mod 1000000007 0 = 1000000007 := <i> 1000000007
+theorem gcdBig : nat_gcd 123456789012345678901234567890 98765432109876543210 = 90 := <i> 90
+def fact (n : Nat) : Nat :=
+  match n with
+  | zero => 1
+  | succ k => mul (succ k) (fact k)
+  end
+-- 1009 is prime, so 1008! leaves 1008 (Wilson).
+theorem wilson : nat_mod (fact 1008) 1009 = 1008 := <i> 1008
+FJ
+timeout 20 "$feijoa_bin" check --root lib "$lit/Closed.fj" > /dev/null || fail "arithmetic on literals must need no fuel per unit (#594)"
+# A wrong value is refused, by the code of a false path endpoint.
+for eq in 'mul 1000000007 998244353 = 998244359987710472 := <i> 998244359987710472' \
+          'nat_div 1000000007 9 = 111111112 := <i> 111111112' \
+          'nat_mod 1000000007 9 = 7 := <i> 7' \
+          'sub 1000000007 998244353 = 1755655 := <i> 1755655'; do
+  printf 'module Wrong\n\nimport Foundations.Naturals\n\ntheorem t : %s\n' "$eq" > "$lit/Wrong.fj"
+  set +e
+  "$feijoa_bin" check --json --root lib "$lit/Wrong.fj" > /dev/null 2> "$lit/wrong.err"
+  rc_wrong=$?
+  set -e
+  [[ "$rc_wrong" -eq 1 ]] || fail "a false equation must be rejected with exit 1, got $rc_wrong: $eq"
+  grep -q '"code":"PATH_BOUNDARY_MISMATCH"' "$lit/wrong.err" || fail "unexpected diagnostic for $eq: $(cat "$lit/wrong.err")"
+done
+# The budget bounds the size of a number, so repeated squaring stops with a verdict.
+cat > "$lit/Square.fj" <<'FJ'
+module Square
+
+import Foundations.Naturals
+
+def sq (n : Nat) : Nat :=
+  match n with
+  | zero => 2
+  | succ k => nat_pow (sq k) 1000
+  end
+theorem t : sq 60 = 1 := <i> 1
+FJ
+set +e
+timeout 60 "$feijoa_bin" check --json --root lib "$lit/Square.fj" > /dev/null 2> "$lit/square.err"
+rc_square=$?
+set -e
+[[ "$rc_square" -eq 3 ]] || fail "a number too long for the budget must stop with exit 3, got $rc_square"
 
 echo "  -> [M12.1] Several --root directories: one offer is used, two offers are refused"
 # Reads lib/.

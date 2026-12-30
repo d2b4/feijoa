@@ -352,6 +352,100 @@ private def inspectRec (k : Nat) : Tm 0 0 :=
 #guard convTm 8 sampleSig (d := 0) [] .nil
     (.fhcom .nat .zero .one .cbot .abort (.natLit 5000)) (.natLit 5000) .nat == .ok true
 
+/-! ### Arithmetic recognized by its definition (#594) -/
+
+/-- `add` (#0), `mul` (#1), `sub` (#2) and `nat_div_mod` (#3) as `lib/Foundations/Naturals.fj`
+defines them, then four near misses: `mulSucc` (#4) adds `succ m` each time, `subTop` (#5) returns
+its second argument at `0`, `divModOff` (#6) starts the next round one higher, and `mulLeft` (#7)
+adds in the other order. -/
+private def arithSig : Sig :=
+  let nn := Ty.pi .nat (.pi .nat .nat)
+  ((((((((Sig.nil
+    |>.snoc ⟨nn, .defDecl (.lam .nat (.lam .nat (.natRec .nat (.var 0) (.succ (.var 0)) (.var 1)))), 0⟩)
+    |>.snoc ⟨nn, .defDecl (.lam .nat (.lam .nat
+        (.natRec .nat .zero (.app (.app (.const 0) (.var 2)) (.var 0)) (.var 1)))), 0⟩)
+    |>.snoc ⟨nn, .defDecl (.lam .nat (.natRec (.pi .nat .nat) (.lam .nat .zero)
+        (.lam .nat (.natRec .nat (.succ (.var 2)) (.app (.var 3) (.var 1)) (.var 0))) (.var 0))), 0⟩)
+    |>.snoc ⟨.pi .nat (.pi .nat (.pi .nat (.pi .nat natPairTy))), .defDecl (.lam .nat
+        (.natRec (.pi .nat (.pi .nat (.pi .nat natPairTy)))
+          (.lam .nat (.lam .nat (.lam .nat (.pair (.var 1) (.var 0)))))
+          (.lam .nat (.lam .nat (.lam .nat (.natRec natPairTy
+            (.app (.app (.app (.var 3) (.var 2)) (.succ (.var 1))) (.var 2))
+            (.app (.app (.app (.var 5) (.var 4)) (.var 3)) (.var 1)) (.var 0)))))
+          (.var 0))), 0⟩)
+    |>.snoc ⟨nn, .defDecl (.lam .nat (.lam .nat
+        (.natRec .nat .zero (.app (.app (.const 0) (.succ (.var 2))) (.var 0)) (.var 1)))), 0⟩)
+    |>.snoc ⟨nn, .defDecl (.lam .nat (.natRec (.pi .nat .nat) (.lam .nat (.var 0))
+        (.lam .nat (.natRec .nat (.succ (.var 2)) (.app (.var 3) (.var 1)) (.var 0))) (.var 0))), 0⟩)
+    |>.snoc ⟨.pi .nat (.pi .nat (.pi .nat (.pi .nat natPairTy))), .defDecl (.lam .nat
+        (.natRec (.pi .nat (.pi .nat (.pi .nat natPairTy)))
+          (.lam .nat (.lam .nat (.lam .nat (.pair (.var 1) (.var 0)))))
+          (.lam .nat (.lam .nat (.lam .nat (.natRec natPairTy
+            (.app (.app (.app (.var 3) (.var 2)) (.succ (.var 1))) (.succ (.var 2)))
+            (.app (.app (.app (.var 5) (.var 4)) (.var 3)) (.var 1)) (.var 0)))))
+          (.var 0))), 0⟩)
+    |>.snoc ⟨nn, .defDecl (.lam .nat (.lam .nat
+        (.natRec .nat .zero (.app (.app (.const 0) (.var 0)) (.var 2)) (.var 1)))), 0⟩)
+
+example : checkSig 64 arithSig = .ok () := rfl
+
+/-- `c a b` over literals. -/
+private def arith2 (c a b : Nat) : Tm 0 0 := .app (.app (.const c) (.natLit a)) (.natLit b)
+
+/-- `c a b 0 b` over literals, which divides `a` by `b + 1`. -/
+private def arithDiv (c a b : Nat) : Tm 0 0 :=
+  .app (.app (arith2 c a b) (.natLit 0)) (.natLit b)
+
+private def arithVal (t : Tm 0 0) : CheckOutcome (Option Nat) :=
+  evalNatLit 8 arithSig (d := 0) [] .nil t
+
+-- Closed forms need no unit of budget per unit of a number: 8192 is the whole budget here.
+#guard arithVal (arith2 1 1000000007 998244353) == .ok (some (1000000007 * 998244353))
+#guard arithVal (arith2 1 0 5) == .ok (some 0)
+#guard arithVal (arith2 2 1000000007 998244353) == .ok (some (1000000007 - 998244353))
+#guard arithVal (arith2 2 998244353 1000000007) == .ok (some 0)
+#guard arithVal (.fst (arithDiv 3 1000000007 9)) == .ok (some 100000000)
+#guard arithVal (.snd (arithDiv 3 1000000007 9)) == .ok (some 2)
+-- A power: the step multiplies by the base. The base 0 and the exponent 0 are the edge cases.
+private def arithPow (a k : Nat) : Tm 0 0 :=
+  .natRec .nat (.natLit 1) (.app (.app (.const 1) (.natLit a)) (.var 0)) (.natLit k)
+#guard arithVal (arithPow 3 10000) == .ok (some (3 ^ 10000))
+#guard arithVal (arithPow 0 5) == .ok (some 0)
+#guard arithVal (arithPow 7 0) == .ok (some 1)
+-- The budget also bounds the size of a result: `2^(10^12)` is refused, not computed.
+#guard arithVal (arithPow 2 1000000000000) == .outOfFuel .whnf
+-- An exponent of 2³² or more is split, because Lean's own power stops the program there.
+#guard arithVal (arithPow 1 4294967301) == .ok (some 1)
+#guard natPow 1 4294967301 == 1 && natPow 0 4294967301 == 0 && natPow 3 40 == 3 ^ 40
+-- Every small case agrees with the host's arithmetic, and with unrolling the definition.
+#guard (List.range 7).all fun a => (List.range 5).all fun b =>
+  arithVal (arith2 1 a b) == .ok (some (a * b)) &&
+  arithVal (arith2 2 a b) == .ok (some (a - b)) &&
+  arithVal (.fst (arithDiv 3 a b)) == .ok (some (a / (b + 1))) &&
+  arithVal (.snd (arithDiv 3 a b)) == .ok (some (b - a % (b + 1)))
+#guard (List.range 7).all fun x => (List.range 4).all fun y => (List.range 6).all fun u =>
+  let p : Tm 0 0 := .app (.app (arith2 3 x y) (.natLit 2)) (.natLit u)
+  match whnfTm 64 true arithSig (d := 0) [] .nil p, arithVal (.fst p), arithVal (.snd p) with
+  | .ok (.pair q r), .ok (some q'), .ok (some r') =>
+      arithVal q == .ok (some q') && arithVal r == .ok (some r')
+  | _, _, _ => false
+-- Near misses are not taken for the operation.
+#guard arithVal (arith2 4 3 5) == .ok (some 18)
+#guard evalNatLit 64 arithSig (d := 0) [] .nil (arith2 5 3 5) == .ok (some 2)
+#guard whnfTm 64 true arithSig (d := 0) [] .nil (.snd (arithDiv 6 4 2)) == .ok (.natLit 2)
+#guard arithVal (arith2 7 3 5) == .ok (some 15)
+#guard !isMulConst arithSig 4 [] && !isMulConst arithSig 7 [] && isMulConst arithSig 1 []
+#guard (subArg? arithSig (.app (.const 5) .zero : Tm 0 0)).isNone
+#guard (divModArgs? arithSig (arithDiv 6 4 2)).isNone
+-- A step whose number is not fixed is iterated: `4!` multiplies by the index.
+#guard arithVal (.natRec .nat (.natLit 1)
+    (.app (.app (.const 1) (.succ (.var 1))) (.var 0)) (.natLit 4)) == .ok (some 24)
+-- An argument without a value gives no value, except below `0 - _`.
+#guard evalNatLit 8 arithSig (d := 0) [] (.snoc .nil .nat)
+    (.app (.app (.const 2) (.natLit 3)) (.var 0)) == .ok none
+#guard evalNatLit 8 arithSig (d := 0) [] (.snoc .nil .nat)
+    (.app (.app (.const 2) (.natLit 0)) (.var 0)) == .ok (some 0)
+
 /-! ## `D16` (Issue #4) & `D18` (Issue #3): `cPi` domain redexes and nested transparent mismatches -/
 
 -- D16 witness 1: β-redex `(fun (A : U 0) => A) (cUnit 0)` inside a `cPi` domain.

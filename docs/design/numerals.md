@@ -49,7 +49,7 @@ From issue #9:
 | --- | --- | --- |
 | A | **Surface sugar only.** `1024` lowers to 1024 `succ`s; conversion peels `succ` chains in a loop that costs no fuel. | Fails requirement 2: the core term, the cache and every diagnostic still hold `k` nodes, and `10^6` is out of reach. Peeling a chain whose tail must be reduced at each step still needs fuel per step. |
 | B | **Binary naturals in the library** (a list of bits with its own arithmetic). | Not literals for `Nat`: every statement about `Nat` would convert, and the conversions are unary again. Feijoa has no user inductive types to make it pleasant. |
-| C | **Kernel primitive arithmetic** (as Lean 4 and Agda do: the kernel recognizes `Nat.add`, `Nat.mul`, … and computes them with host arithmetic). | Ties chosen library names to kernel behaviour. That needs a new trusted mechanism for binding a declaration to a primitive and a proof that each primitive agrees with its definition. Larger than issue #9 needs; kept as a possible later stage (§10). |
+| C | **Kernel primitive arithmetic** (as Lean 4 and Agda do: the kernel recognizes `Nat.add`, `Nat.mul`, … and computes them with host arithmetic). | Ties chosen library names to kernel behaviour. That needs a new trusted mechanism for binding a declaration to a primitive and a proof that each primitive agrees with its definition. Larger than issue #9 needs; kept as a possible later stage (§10). Since #594 the evaluator of option D computes these operations too, by the shape of their definitions and not by name. |
 | D | **Kernel literal plus a verified literal evaluator** *(chosen)*. A literal is a core value; two rules say what it means; the kernel computes recursion with a `Nat` motive over literals by iteration. | — |
 
 Option D needs no primitive operations. Any definition by structural recursion on `Nat`
@@ -157,6 +157,10 @@ evalNatLit fuel S Φ Γ t    : CheckOutcome (Option Nat)           -- litAll at 
     two substitution results, so it needs no occurrence check and does not depend on fuel;
     soundness is `natRec_succ` followed by that equality. It runs once per `natRec`, before
     any iteration.
+  - **A step `op a ih`**, where `a` does not mention the index or the recursive result and `op` is
+    a constant defined as addition or multiplication (#594): evaluate `z` and `a`, and the value
+    is `z + a · n` or `z · a ^ n`. `mul` and `nat_pow` are such recursions. See
+    [below](#arithmetic-recognized-by-its-definition-594).
   - **Any other step** is iterated: `r₀ = value of z`, `r_{i+1} = value of s[natLit i, natLit r_i]`
     for `i < n`. The iteration is a tail-recursive loop over `n` that costs one unit of
     `budget` per step and no fuel. Each body is evaluated with `fuel − 1`.
@@ -166,15 +170,59 @@ evalNatLit fuel S Φ Γ t    : CheckOutcome (Option Nat)           -- litAll at 
   `whnfTm` would instead unroll that `natRec` lazily, one fuel level per recursive call. An
   application whose head is not a λ after `whnfTm`, and a constant that does not unfold, give
   `.ok none`.
+- **A call of truncated subtraction, or a part of a call of division with remainder** (#594), is
+  computed from the values of its arguments.
 - Anything else is put in weak-head normal form with `whnfTm fuel` and examined once more.
   A neutral, a `natRec` whose motive is not `Nat`, or any non-numeral head gives `.ok none`.
 - Exhausting `fuel` or `budget` gives `.outOfFuel .whnf`.
 
 Because the iteration substitutes the numeral `natLit r_i` for the recursive call, nesting
 depth is the nesting of definitions (three for `nat_pow` over `mul` over `add`), not the size
-of a number. Iterations: `add` none; `mul n m` one per unit of `n`; `nat_pow n m` one per unit
-of `m`, plus `n` for each `mul`, so `nat_pow 2 64` takes 192. A recursion whose step is neither
-additive nor ignoring is unary in time, though not in depth or space.
+of a number. A recursion with none of the shapes above is unary in time, though not in depth or
+space: a factorial takes one iteration for each unit of its argument, as an ordinary loop does.
+
+#### Arithmetic recognized by its definition (#594)
+
+The evaluator compares the body of a constant with the core of five definitions in
+`lib/Foundations/Naturals.fj`: `add`, `mul`, `sub` and `nat_div_mod`, and the step of `nat_pow`.
+The name plays no part, and a definition that differs in any place is unrolled as before
+(`addBody`, `mulBody`, `subBody` and `divModBody` in `Feijoa/Kernel/Eval/LitBase.lean`).
+`nat_div`, `nat_mod` and `nat_gcd` reach these through their own definitions.
+
+| Definition | Before #594 | Value now |
+| --- | --- | --- |
+| `mul a b` | one iteration per unit of `a` | `0 + b * a` |
+| `nat_pow a n` | one iteration per unit of `n`, each a `mul` | `1 * a ^ n` |
+| `sub a b` | unrolled lazily, one level of fuel per unit | `a - b` |
+| `nat_div_mod x y q u` | the same | with `x ≤ u`, `(q, u - x)`; else, for `k = x - u - 1`, `(q + k / (y + 1) + 1, y - k % (y + 1))` |
+
+- **Nothing new is trusted.** `Feijoa/Kernel/Eval/LitPrim.lean` proves each value from the typing
+  and equality rules (`natRec_litOp_sound`, `subArg_sound`, `divModArgs_sound`), by induction on the
+  numeral. `evalNatLit_sound` keeps its statement.
+- **The budget also bounds the size of a number.** A closed form costs one unit, and one more for
+  each 1,024 binary digits that it can add. So `nat_pow 2 1000000000000` stops with `OUT_OF_FUEL`
+  before anything is computed. At the default fuel a result can have about 10⁹ binary digits.
+- **Completeness.** For `mul` and `nat_pow` the theorems hold for the same terms and budgets as
+  before: a closed form never costs more than the iterations that it replaces (`litSteps_litOp`).
+  For calls of `sub` the relation `LitEval` changed. It now evaluates both arguments, where it
+  unrolled the call by `whnfTm`. It also gained the two parts of a division, which it did not
+  cover.
+- **What stays slow.** A step with the arguments in the other order (`add ih a`, `mul ih a`) is
+  iterated, at one cheap step for each unit. A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
+  into a type, a sum or a function and still takes a level of fuel for each unit
+  ([#595](https://github.com/d2b4/feijoa/issues/595)). So does the elaborator, which has its own
+  evaluator.
+
+**What others do.** [Lean's kernel](../bibliography.md#lean-4-natural-numbers) computes these
+operations with GMP, and finds them by name. [Agda](../bibliography.md#agda-built-in-naturals) binds
+a user's function to a primitive with a pragma, after it has checked the equations of the operation.
+It has one for this very division (`NATDIVSUCAUX`). Both trust that the primitive agrees with the
+definition. Here a theorem says so.
+
+**Alternatives.** A pragma as in Agda would also reach definitions of another shape. But it adds
+syntax and a declaration form to the trusted part, for definitions that `lib/` does not have.
+Unrolling a recursion into a function by iteration instead of lazily would remove the limit on depth
+and still take a step for each unit, so 10⁹ / 9 would stay out of reach.
 
 **Where it is used.** In `convTmDirectCore`, when the type reduces to `Nat` and a literal
 occurs along the application spine of either side (`hasLitArg`: the term itself, under `succ`
@@ -297,6 +345,9 @@ print a literal in decimal and leave `succ` chains as written.
   recheck; `2n` rejected as `UNEXPECTED_CHAR`; and a recursion that inspects its recursive
   result past `litBudget`, reported as `OUT_OF_FUEL` at the default fuel and accepted with more
   fuel.
+- `tests/boundaries.sh`, block `[#594]`: products, powers, differences, quotients, remainders and a
+  greatest common divisor of large literals at the default fuel, a false value for each kind, and
+  repeated powers past the budget.
 - `tests/extraction.sh`: certified entries computing `nat_pow 2 n` natively (`1024` at `n = 10`,
   `1` at the boundary `n = 0`), adding a literal above `2^64` (`2^64 + 1`), and returning a
   value of the type family `Tup 2`.
@@ -312,11 +363,9 @@ print a literal in decimal and leave `succ` chains as written.
 
 ## 10. Open questions and later stages
 
-- **Primitive arithmetic (Option C).** If library arithmetic on large values becomes the cost
-  that matters, a declaration-to-primitive binding with host arithmetic can be added on top of
-  `natLit` without changing its rules. Today `mul n m` iterates once per unit of `n`, and each
-  iteration unfolds `add` again: `mul 1000000 3` checks in about 11 s, and `mul 1100000 3`
-  stops at the default budget.
+- **Primitive arithmetic (Option C).** #594 made products, powers, differences and quotients cheap
+  without it. A binding from a declaration to a primitive would be needed only for definitions of
+  another shape.
 - **Motive recognition.** The evaluator accelerates only the motive written `Nat`. A motive
   `El (cNat l)` or one that reduces to `Nat` takes the lazy path, which is depth-bounded like
   unary numerals: past about `--fuel` units it stops with `OUT_OF_FUEL`.
