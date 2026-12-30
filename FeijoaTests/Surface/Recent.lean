@@ -45,7 +45,7 @@ private def unifySubst174Src : String :=
 private def unifySubst174BadSrc : String :=
   unifySubst174Src ++ "theorem bad (b a dummy : Nat) : probeNat b a dummy = add a dummy := <i> add a dummy\n"
 
-#guard match checkSurfaceCharModules
+#guard match plain <| checkSurfaceCharModules
     (fun mn => if mn == pathToModName "UnifySubst174" then some unifySubst174BadSrc.toList else none)
     (pathToModName "UnifySubst174") 256 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .leftBoundaryMismatch))) => true
@@ -84,7 +84,7 @@ private def pathTac157BadSrc : String :=
   "module PathTac157Bad\n\
    theorem bad : zero = succ zero := by { sym; rfl }\n"
 
-#guard match checkSurfaceCharModules
+#guard match plain <| checkSurfaceCharModules
     (fun mn => if mn == pathToModName "PathTac157Bad" then some pathTac157BadSrc.toList else none)
     (pathToModName "PathTac157Bad") 128 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .rightBoundaryMismatch))) => true
@@ -136,7 +136,7 @@ private def tacHygiene156BadSrc : String :=
   "module TacHygiene156Bad\n\
    theorem bad (a : Nat) (s : Sum Nat Nat) : a = zero := by { cases s; rfl; rfl }\n"
 
-#guard match checkSurfaceCharModules
+#guard match plain <| checkSurfaceCharModules
     (fun mn => if mn == pathToModName "TacHygiene156Bad" then some tacHygiene156BadSrc.toList else none)
     (pathToModName "TacHygiene156Bad") 128 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .rightBoundaryMismatch))) => true
@@ -173,7 +173,7 @@ private def idTac177BadSrc : String :=
   "module IdTac177Bad\n\
    theorem bad : Id Nat zero (succ zero) := by { sym; rfl }\n"
 
-#guard match checkSurfaceCharModules
+#guard match plain <| checkSurfaceCharModules
     (fun mn => if mn == pathToModName "IdTac177Bad" then some idTac177BadSrc.toList else none)
     (pathToModName "IdTac177Bad") 128 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .rightBoundaryMismatch))) => true
@@ -192,7 +192,7 @@ private def i230Files (name src : String) : String → Option String := fun m =>
 #guard match checkSurfaceFiles (i230Files "I230T" ("module I230T\n" ++ i230RecDef ++
     "theorem t : Path Nat (f (succ zero)) zero := <i> zero\n")) "I230T" 128 with
   | .ok _ => true | .error _ => false
-#guard match checkSurfaceFiles (i230Files "I230F" ("module I230F\n" ++ i230RecDef ++
+#guard match checkFiles (i230Files "I230F" ("module I230F\n" ++ i230RecDef ++
     "theorem t2 : Path Nat (f (succ zero)) (succ zero) := <i> succ zero\n")) "I230F" 128 with
   | .error (.certErr (.coreErr _)) => true | _ => false
 -- The own name outside a structural self-call is an error; the qualified import still works.
@@ -565,7 +565,7 @@ private def i395Src (body : String) : String :=
   "module P395\ndef k {A : U 0} (x y : A) : Nat := zero\ndef nl {A : U 0} : List A := nil\n\
   def f (n : Nat) : Nat := " ++ body ++ "\n"
 private def i395Check (body : String) : Except SurfaceFrontErr CheckSurfaceReport :=
-  checkSurfaceFiles (fun m => if m == "P395" then some (i395Src body) else none) "P395" 128
+  checkFiles (fun m => if m == "P395" then some (i395Src body) else none) "P395" 128
 private def i395Ok (body : String) : Bool :=
   match i395Check body with | .ok _ => true | .error _ => false
 #guard i395Ok "k nl (cons zero nil)"

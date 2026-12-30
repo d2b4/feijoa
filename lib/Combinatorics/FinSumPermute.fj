@@ -1,0 +1,97 @@
+-- Ported from Quince: theories/Combinatorics/FinSumPermute.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- A sum over `Fin n` in a commutative monoid does not change when its terms are permuted: first for
+-- the swap of the last two places, then for the transposition of the last place with any other, then
+-- for every equivalence, which is a transposition after an equivalence that keeps the last place.
+
+module Combinatorics.FinSumPermute
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Naturals
+import Foundations.Sums
+import Hierarchy.Fin
+import Hierarchy.FinTranspose
+import Hierarchy.FinEquiv
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Combinatorics.ListSum
+
+section Permute
+  universe u
+  variable {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A) [M : IsCommutativeMonoid.{u} plus z]
+  include plus z M
+
+  -- 1. Swapping the last two places
+
+  theorem sum_fin_transpose_last_two (n : Nat) (f : Fin (succ (succ n)) -> A) :
+      sum_fin plus z (succ (succ n)) (fun x => f (equivFun (fin_transpose_last_two n) x)) =
+        sum_fin plus z (succ (succ n)) f :=
+    let s : A := sum_fin plus z n (fun k => f (inl (inl k))) in
+    trans (sym (M.sg_assoc s (f (inr tt)) (f (inl (inr tt)))))
+      (trans (ap (plus s) (M.commonoid_comm (f (inr tt)) (f (inl (inr tt)))))
+        (M.sg_assoc s (f (inl (inr tt))) (f (inr tt))))
+
+  theorem sum_fin_plus_1 (n : Nat) (e : Fin n -> Fin n) (f : Fin (succ n) -> A)
+      (he : Pi (g : Fin n -> A) -> sum_fin plus z n (fun x => g (e x)) = sum_fin plus z n g) :
+      sum_fin plus z (succ n) (fun x => f (functor_sum e (fun (u : Unit) => u) x)) = sum_fin plus z (succ n) f :=
+    ap (fun w => plus w (f (inr tt))) (he (fun k => f (inl k)))
+
+  -- 2. Transpositions with the last place
+
+  theorem sum_fin_transpose_last_with (n : Nat) : Pi (k : Fin (succ n)) (f : Fin (succ n) -> A) ->
+      sum_fin plus z (succ n) (fun x => f (equivFun (fin_transpose_last_with n k) x)) = sum_fin plus z (succ n) f :=
+    match n return (m. Pi (k : Fin (succ m)) (f : Fin (succ m) -> A) ->
+        sum_fin plus z (succ m) (fun x => f (equivFun (fin_transpose_last_with m k) x)) = sum_fin plus z (succ m) f) with
+    | zero => fun k f =>
+        match k return (l. sum_fin plus z 1 (fun x => f (equivFun (fin_transpose_last_with 0 l) x)) = sum_fin plus z 1 f) with
+        | inl e => emptyRec _ e
+        | inr u => <i> sum_fin plus z 1 f
+        end
+    | succ m => fun k f =>
+        match k return (l. sum_fin plus z (succ (succ m)) (fun x => f (equivFun (fin_transpose_last_with (succ m) l) x)) =
+            sum_fin plus z (succ (succ m)) f) with
+        | inl j =>
+            match j return (l. sum_fin plus z (succ (succ m)) (fun x => f (equivFun (fin_transpose_last_with (succ m) (inl l)) x)) =
+                sum_fin plus z (succ (succ m)) f) with
+            | inl i =>
+                let g : Fin (succ (succ m)) -> A := fun y => f (equivFun (fin_transpose_last_two m) y) in
+                let e : Fin (succ m) -> Fin (succ m) := equivFun (fin_transpose_last_with m (inl i)) in
+                trans (sum_fin_transpose_last_two plus z m (fun y => g (functor_sum e (fun (u : Unit) => u) y)))
+                  (trans (sum_fin_plus_1 plus z (succ m) e g (sum_fin_transpose_last_with plus z m (inl i)))
+                    (sum_fin_transpose_last_two plus z m f))
+            | inr u => sum_fin_transpose_last_two plus z m f
+            end
+        | inr u => <i> sum_fin plus z (succ (succ m)) f
+        end
+    end
+
+  -- 3. Every equivalence
+
+  theorem sum_fin_equiv (n : Nat) : Pi (e : Equiv.{0, 0} (Fin n) (Fin n)) (f : Fin n -> A) ->
+      sum_fin plus z n (fun x => f (equivFun e x)) = sum_fin plus z n f :=
+    match n return (m. Pi (e : Equiv.{0, 0} (Fin m) (Fin m)) (f : Fin m -> A) ->
+        sum_fin plus z m (fun x => f (equivFun e x)) = sum_fin plus z m f) with
+    | zero => fun e f => <i> z
+    | succ m => fun e f =>
+        let w := fin_equiv_hfiber m m e in
+        let k : Fin (succ m) := fst (fst w) in
+        let g : Equiv.{0, 0} (Fin m) (Fin m) := snd (fst w) in
+        trans (sum_fin_ext plus z (succ m) (fun x => f (equivFun e x)) (fun x => f (equivFun (fin_equiv_prime m m (k, g)) x))
+            (fun x => ap f (sym (snd w x))))
+          (trans (sum_fin_plus_1 plus z m (equivFun g) (fun y => f (equivFun (fin_transpose_last_with m k) y))
+              (sum_fin_equiv plus z m g))
+            (sum_fin_transpose_last_with plus z m k f))
+    end
+
+  theorem sum_fin_equiv_prime (n m : Nat) (e : Equiv.{0, 0} (Fin n) (Fin m)) (f : Fin m -> A) :
+      sum_fin plus z n (fun x => f (equivFun e x)) = sum_fin plus z m f :=
+    transport.{0, u} (fun (k : Nat) => Pi (e : Equiv.{0, 0} (Fin n) (Fin k)) (f : Fin k -> A) ->
+        sum_fin plus z n (fun x => f (equivFun e x)) = sum_fin plus z k f)
+      (nat_eq_fin_equiv n m e) (sum_fin_equiv plus z n) e f
+end Permute
+
+theorem sum_fin_transpose_example :
+    sum_fin.{0} add 0 3 (fun x => @fin_to_nat 3 (equivFun (fin_transpose_last_two 1) x)) =
+      sum_fin.{0} add 0 3 (fun x => @fin_to_nat 3 x) := <i> 3

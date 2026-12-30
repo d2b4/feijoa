@@ -296,7 +296,7 @@ python3 - "$scratch/bad_u0.json" "$scratch/bad_glue_eq.json" "$scratch/bad_glue_
 import json, sys
 expected = [
     (sys.argv[1], "INVALID_UNIVERSE_LEVEL", "Examples.BadU0.bad", 2, 1),
-    (sys.argv[2], "TYPE_MISMATCH", "Examples.BadGlueEq.bad", 2, 1),
+    (sys.argv[2], "TYPE_MISMATCH", "Examples.BadGlueEq.bad", 2, 33),
     (sys.argv[3], "BAD_GLUE_BOUNDARY", "Examples.BadGlueBdry.bad", 14, 1),
 ]
 for path, code, decl, line, col in expected:
@@ -3004,6 +3004,45 @@ for entry, args, expected in (
     if r.stdout.strip() != expected:
         sys.exit(f"ERROR: native {entry} on a number of {len(big)} digits gave exit {r.returncode}, "
                  f"{len(r.stdout)} characters: {r.stderr[:200]}")
+PY
+
+echo "  -> The value of a let is computed once where its one use can run many times (#593)"
+# Reads lib/.
+mkdir -p "$scratch/let_once"
+cat > "$scratch/let_once/LetOnce.fj" <<'FJ'
+module LetOnce
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- n steps of work that the extractor has no shortcut for
+def burn (n : Nat) : Nat :=
+  match n with | zero => 1 | succ k => nat_mod (add (mul 3 (burn k)) k) 1000003 end
+def apply_all (f : Nat -> Nat) (m : Nat) : Nat :=
+  match m with | zero => 0 | succ k => nat_mod (add (f k) (apply_all f k)) 1000003 end
+
+def in_function (b m : Nat) : Nat := let y := burn b in apply_all (fun (a : Nat) => add a y) m
+-- the function hides a name of the value
+def hidden (a m : Nat) : Nat := let y := burn a in apply_all (fun (a : Nat) => add a y) m
+def returned (b : Nat) : Nat -> Nat := let y := burn b in fun (a : Nat) => add a y
+def returned_used (b m : Nat) : Nat := let f := returned b in apply_all f m
+def in_step (b m : Nat) : Nat :=
+  let y := burn b in
+  match m with | zero => 0 | succ k => nat_mod (add (add k y) (in_step b k)) 1000003 end
+FJ
+# Each takes well under a second, and about a minute if the value is computed again at each of the 400 uses.
+python3 - "$feijoa_bin" "$scratch/let_once/LetOnce.fj" <<'PY'
+import subprocess, sys
+
+b, m, p, y, total = 200000, 400, 1000003, 1, 0
+for k in range(b):
+    y = (3 * y + k) % p
+for k in range(m):
+    total = (k + y + total) % p
+for entry in ("in_function", "hidden", "returned_used", "in_step"):
+    r = subprocess.run([sys.argv[1], "extract", "--root", "lib", "--timeout-ms", "15000", sys.argv[2],
+                        "--entry", f"LetOnce.{entry}", "--run", f"[{b},{m}]"], capture_output=True, text=True)
+    if r.stdout.strip() != str(total):
+        sys.exit(f"ERROR: {entry} gave exit {r.returncode}, '{r.stdout[:80]}' {r.stderr[:200]}; expected {total}")
 PY
 
 echo "  -> Recursions over lists stop where the step needs no more, and a part of a returned pair compiles (#591, #592, #599)"

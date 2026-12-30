@@ -419,7 +419,7 @@ theorem sLvlEq_true_iff : ∀ {a b : SLvl}, sLvlEq a b = true ↔ a = b
 
 /-- Exact 1-to-1 structural self-call argument check: `surfaceArgs` must match `params` in length,
     passing `.var recVar none` at `scrutName` and `.var p none` unchanged at every other
-    parameter slot (shared by `Validate` and `Elab`, `#148`, `#124`). -/
+    parameter slot (`Elab` uses it, `#148`, `#124`). -/
 def matchRecArgs (scrutName recVar : Name) : List Name → List SurfaceExpr → Bool
   | [], [] => true
   | p :: ps, .var a none :: as =>
@@ -1442,7 +1442,7 @@ abbrev surfaceBranchesVarFree (v : Name) (brs : List (SurfacePat × SurfaceExpr)
 /-- When a recursive step branch uses the scrutinee, the scrutinee stands for the constructor
     form over the pattern binders (`succ k`, `cons h t`), so those binders must
     be distinct names and not `_`: neither `cons _ t` nor `cons h h` can name `cons hd tl`
-    (issue #38, PR #40 review, shared by `Validate` and `Elab`). -/
+    (issue #38, PR #40 review, `Elab` uses it). -/
 def scrutBindersOk (scrutName : Name) (pats : List Name) (step : SurfaceExpr) : Bool :=
   pats.any (nameEq · scrutName) || !surfaceVarFree scrutName step ||
     (distinctNames pats && !pats.any (nameEq · wildcardName))
@@ -1466,7 +1466,7 @@ def sdimAlphaEq (ren : List (Name × Name)) : SDim → SDim → Bool
   | _, _ => false
 
 /-- α-equivalence of surface cofibrations up to capture-avoiding `forall`-binder renaming
-    (shared by `Validate` and `ElabIR`, Issues #20 & #29(3b)). -/
+    (a pinned theorem about `ElabIR` is stated with it, Issues #20 & #29(3b)). -/
 def scofAlphaEq (ren : List (Name × Name)) : SCof → SCof → Bool
   | .eq r s, .eq r' s' => sdimAlphaEq ren r r' && sdimAlphaEq ren s s'
   | .or a b, .or a' b' => scofAlphaEq ren a a' && scofAlphaEq ren b b'

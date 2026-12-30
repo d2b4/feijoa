@@ -2,6 +2,7 @@ import Feijoa.Frontend.Resolve.Check.Defs
 import Feijoa.Frontend.Surface.Validate.Decls
 import Feijoa.Frontend.Surface.Parser
 import Feijoa.Frontend.Surface.Elab
+import Feijoa.Frontend.Surface.Explain
 
 namespace Feijoa.Frontend.Surface
 
@@ -31,7 +32,18 @@ inductive SurfaceFrontErr where
   | parseOrGraph (err : FrontErr)
   | elabErr (err : SurfaceElabErr)
   | certErr (err : SurfaceCertErr)
+  /-- The kernel's refusal `err`, with the equation that explains it. -/
+  | falseEq (err : FrontErr) (eq : FalseEq)
   deriving Repr
+
+/-- `e`, with the equation that `why` finds if `e` is the kernel's refusal of a declaration over one. -/
+def SurfaceCertErr.explain (e : SurfaceCertErr) (why : ModName → Name → Option FalseEq) : SurfaceFrontErr :=
+  match e with
+  | .coreErr (.kernelError sp mod decl kerr) =>
+      match if isMismatch kerr then why mod decl else none with
+      | some eq => .falseEq (.kernelError sp mod decl kerr) eq
+      | none => .certErr e
+  | _ => .certErr e
 
 /-- Verified report returned by `checkSurfaceCharModules`. -/
 structure CheckSurfaceReport where
@@ -46,7 +58,8 @@ def checkSurfaceCharModules (files : ModName → Option (List Char)) (root : Mod
     Except SurfaceFrontErr CheckSurfaceReport := do
   let surfaceMods ← (loadSurfaceModuleGraph (fuel + 64) files root).mapError SurfaceFrontErr.parseOrGraph
   let coreMods ← (elabSurfaceModules fuel surfaceMods).mapError SurfaceFrontErr.elabErr
-  let (env, rep) ← (checkSurfaceValidatedModules fuel surfaceMods coreMods).mapError SurfaceFrontErr.certErr
+  let (env, rep) ← (checkSurfaceValidatedModules fuel surfaceMods coreMods).mapError
+    (·.explain (explainKernelErr fuel surfaceMods coreMods))
   .ok { surfaceModules := surfaceMods, metaEnv := env, coreReport := rep }
 
 /-- Hint-assisted surface validating checker (ADR-16, strictly `[propext, Quot.sound]`):
