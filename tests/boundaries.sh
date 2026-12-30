@@ -10,6 +10,7 @@
 #   D9     the agent daemon refuses a socket directory it does not own
 #   D10    a wall-clock budget bounds what `--fuel` (a depth budget) cannot
 #   #594 products, powers, differences and quotients of literals in closed form
+#   #595 a type is compared as written before it is evaluated, so a large inequality has a short proof
 #   M10.0n decimal literals compute at the default fuel, keep dimension and level slots, and stop
 #          at the literal budget with OUT_OF_FUEL
 #   M12.1  with several --root directories, a module two roots offer is refused, never chosen
@@ -717,6 +718,29 @@ timeout 60 "$feijoa_bin" check --json --root lib "$lit/Square.fj" > /dev/null 2>
 rc_square=$?
 set -e
 [[ "$rc_square" -eq 3 ]] || fail "a number too long for the budget must stop with exit 3, got $rc_square"
+
+echo "  -> [#595] Two spellings of one type are compared before either is evaluated"
+# Reads lib/.
+cat > "$lit/Order.fj" <<'FJ'
+module Order
+
+import Foundations.Naturals
+
+theorem same (p : leq 998244353 1000000007) : leq 998244353 1000000007 := p
+theorem big : leq 998244353 1000000007 := leq_of_sub_zero 998244353 1000000007 (<i> 0)
+theorem strict : lt 998244353 1000000007 := lt_of_sub_zero 998244353 1000000007 (<i> 0)
+theorem chain (n : Nat) (p : leq n 998244353) : leq n 1000000007 :=
+  leq_trans n 998244353 1000000007 p big
+FJ
+timeout 20 "$feijoa_bin" check --root lib "$lit/Order.fj" > /dev/null || fail "a large inequality must need no fuel per unit (#595)"
+# The false inequality has no such proof.
+printf 'module Wrong\n\nimport Foundations.Naturals\n\ntheorem t : leq 1000000007 998244353 := leq_of_sub_zero 1000000007 998244353 (<i> 0)\n' > "$lit/Wrong.fj"
+set +e
+"$feijoa_bin" check --json --root lib "$lit/Wrong.fj" > /dev/null 2> "$lit/wrong.err"
+rc_wrong=$?
+set -e
+[[ "$rc_wrong" -eq 1 ]] || fail "a false inequality must be rejected with exit 1, got $rc_wrong"
+grep -q '"code":"PATH_BOUNDARY_MISMATCH"' "$lit/wrong.err" || fail "unexpected diagnostic for a false inequality: $(cat "$lit/wrong.err")"
 
 echo "  -> [M12.1] Several --root directories: one offer is used, two offers are refused"
 # Reads lib/.

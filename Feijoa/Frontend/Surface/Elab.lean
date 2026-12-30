@@ -636,6 +636,19 @@ def ElabEnv.unify (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalE
 def ElabEnv.zonk (env : ElabEnv) (st : ElabState) (t : ETm) : Except SurfaceElabErr ETm :=
   (Feijoa.Frontend.Surface.zonk env.fuel st t).toExcept env.mod env.decl env.span
 
+/-- Whether `a` and `b` are one type without evaluating either: they are equal, or apply the same
+    transparent global and agree once solved metavariables are filled in and names qualified
+    (stored statements are qualified, a type in the source need not be). Evaluating such a type can
+    take a step for each unit of a number, as for `leq 5000 6000` (#595). -/
+def ElabEnv.sameAsWritten (env : ElabEnv) (st : ElabState) (a b : ETm) : Bool :=
+  a == b ||
+    (sameHeadSpines? env.globals env.mod env.impMods a b).isSome &&
+      match env.zonk st a, env.zonk st b with
+      | .ok a', .ok b' =>
+          a' == b' || qualifyGlobalRefs env.globals env.mod env.impMods a' ==
+            qualifyGlobalRefs env.globals env.mod env.impMods b'
+      | _, _ => false
+
 /-- Insert fresh scoped metavariables for leading `.implicit` and `.inst` `Pi` parameters of
     `f : ty`, unless `expected?` itself expects such a `Pi`. The metavariable of an `.inst`
     parameter is recorded as an instance slot (`ElabState.instSlots`), which `resolveInstSlots`
@@ -646,6 +659,9 @@ def insertImplicits (fuel : Nat) (env : ElabEnv)
     (d : Nat) (Φ : List ECof) (lctx : List LocalEntry) (st : ElabState)
     (f ty : ETm) (expected? : Option ETm := none) (stopAtInst : Bool := false) :
     Except SurfaceElabErr (ElabState × ETm × ETm) := do
+  -- The type is the expected one as written, so nothing is missing. Evaluating it can take a step
+  -- for each unit of a number, as for `leq 5000 6000` (#595).
+  if expected?.any (env.sameAsWritten st ty) then return (st, f, ty)
   let expIsImp ←
     match expected? with
     | some exp => do
@@ -828,6 +844,8 @@ def finishElab (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntr
   match expected? with
   | none => .ok (st, tm, ty)
   | some exp => do
+      -- The same type as written needs no evaluation, as in `insertImplicits` (#595).
+      if env.sameAsWritten st ty exp then return (st, tm, exp)
       let expW ← env.whnf st lctx exp
       let tyW ← env.whnf st lctx ty
       match expW, tyW with

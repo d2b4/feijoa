@@ -211,7 +211,8 @@ The name plays no part, and a definition that differs in any place is unrolled a
   iterated, at one cheap step for each unit. A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
   into a type, a sum or a function and still takes a level of fuel for each unit
   ([#595](https://github.com/d2b4/feijoa/issues/595)). So does the elaborator, which has its own
-  evaluator.
+  evaluator. A proof of a large inequality goes through a difference, which is computed at once:
+  `leq_of_sub_zero 998244353 1000000007 (<i> 0)`, or `lt_of_sub_zero` for the strict order.
 
 **What others do.** [Lean's kernel](../bibliography.md#lean-4-natural-numbers) computes these
 operations with GMP, and finds them by name. [Agda](../bibliography.md#agda-built-in-naturals) binds
