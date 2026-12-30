@@ -14,7 +14,7 @@ Only the first needs an answer now. It does not get in the way of the others. To
 
 ## The problem
 
-**Each built-in type is expensive.** Its rules appear in the syntax, the rules, the kernel, the model, the elaborator, the matcher and extraction, and in the proofs about each. The Lean lines added when each type came in, front end included ([counts and commits](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/user-defined-types.md)):
+**Each built-in type is expensive.** Its rules appear in the syntax, the rules, the kernel, the model, the elaborator, the matcher and extraction, and in the proofs about each. The Lean lines added when each type came in, front end included, counted from the commits that added it:
 
 | Type | Lines added |
 | --- | ---: |
@@ -71,7 +71,7 @@ Three things follow.
 
 **The exact equation that Feijoa would lose is not one that a declared type usually has.** The built-in suspension has its own form of coercion, `coeSusp`, which takes a meridian to a meridian exactly. (The general `coe` does not, not even on a pole. It leaves an `fhcom` around the result, for built-in suspensions and for pushouts.) The same type declared in Cubical Agda does not: Agda [refuses the proof by reflexivity](../research-log/2026-12-30-higher-inductive-types.md). Cavallo and Harper's rule has the same correction. Coquand, Huber and Mörtberg explain that a simpler rule works for types with simple endpoints (§3.4), so a scheme could keep the equation, at the price of a second rule.
 
-**We found no machine-checked proof of a general scheme for a cubical theory.** We searched on 2026-12-28 ([record](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/user-defined-types.md#newer-work)). Feijoa would have to be the first. The nearest evidence on cost is Loquat's scheme for ordinary inductive types, without paths or cubes: about 17,800 lines of Rocq so far, and not finished.
+**We found no machine-checked proof of a general scheme for a cubical theory.** We searched on 2026-12-28. Feijoa would have to be the first. The nearest evidence on cost is Loquat's scheme for ordinary inductive types, without paths or cubes: about 17,800 lines of Rocq so far, and not finished.
 
 ## How small could a general mechanism be?
 
@@ -143,7 +143,7 @@ Reverting the last pull request brings the type back, as long as later work on t
 
 - **For keeping the suspension:** a planned proof that needs `coeSusp` to be exact on meridians, or a program slowed down by it. The rewritten examples show neither.
 - **For the graph quotient (option 3):** library work with coequalizers or colimits in which the missing exact equation costs proofs, or a proposal to add one more built-in type of this kind. The first step would be a trial outside the main code that writes the rules and the model relation, and compares their length with the pushout's.
-- **For declarations (option 5):** a library stage that needs truncations above sets, two or more types with recursive path constructors, or a published checked proof of a scheme. If authors are to declare ordinary data first (version C), that design should leave room for path constructors. [The study of user-defined types](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/user-defined-types.md) explains why the two kinds need different rules for composition.
+- **For declarations (option 5):** a library stage that needs truncations above sets, two or more types with recursive path constructors, or a published checked proof of a scheme. If authors are to declare ordinary data first (version C), that design should leave room for path constructors. The two kinds need different rules for composition.
 
 **What we do not know:** how many lines removing the suspension really frees, what a graph quotient would cost in the model, and whether the winding numbers in `Circle.fj` would still compute at the same speed with a derived circle. We have not tried any of the three.
 
