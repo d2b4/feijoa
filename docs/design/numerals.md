@@ -199,11 +199,15 @@ The name plays no part, and a definition that differs in any place is unrolled
 - **Nothing new is trusted.** `Feijoa/Kernel/Eval/LitPrim.lean` proves each value from the typing
   and equality rules (`natRec_litOp_sound`, `subArg_sound`, `divModArgs_sound`), by induction on the
   numeral. `evalNatLit_sound` keeps its statement.
-- **The budget also bounds the size of a number.** A closed form costs one unit, and one more for
-  each 1,024 binary digits of the result. A result of more than about 4 million binary digits
+- **The budget also bounds the size of a number.** The closed form of a recursion with a `succ`, a sum
+  or a product in its step costs one unit, and one more for each 1,024 binary digits that the
+  evaluator expects of the result. A result that is expected to have more than 4,194,304 of them
   (`litDigits`, 512 KiB) costs as much as the steps that it replaces. So `nat_pow 2 1000000000000`
-  stops with `OUT_OF_FUEL` before anything is computed. Without this limit the checker could use
-  gigabytes: where a definition counts down from a number, one number is held for each level of fuel.
+  stops with `OUT_OF_FUEL` before anything is computed. The estimate rounds the logarithm of the base
+  down, so it is too low for some powers: `nat_pow 3 3000000` has 4.75 million digits, counts as 3
+  million and is computed. Without this limit the checker could use gigabytes: where a definition
+  counts down from a number, one number is held for each level of fuel. A difference or a quotient
+  costs nothing against the budget, because `litArith` computes it, which has limits of its own (below).
 - **An argument that the definition skips is not computed.** `sub x y` is `0` as soon as the head of
   `x` is `0`, however long it would take to find `x` in another way. So the closed form of a
   difference or a quotient is used only when `litArith` finds the arguments from numerals, `succ`,
@@ -224,8 +228,14 @@ The name plays no part, and a definition that differs in any place is unrolled
   definition decides. Without these rules one call would take a few milliseconds more, and a recursion
   that passes such a number along would take them at each step. One cost remains. When `litArith`
   gives up, it may have computed a part of the arguments already, and the definition computes that
-  part again. The limits above bound this work for each call, and it does not count against the
-  budget.
+  part again.
+- **The budget does not count the work of `litArith`,** whether it finds a value or gives up. Its
+  limits on steps, on depth and on the size of a number bound the work of one call, but a recursion
+  can make many calls. With `big` for `nat_pow 3 1000000`, which has 1.6 million binary digits, a
+  recursion with `sub (sub big big) k` in its step is accepted after 1.8 s for 300 steps, and after
+  59 s for 10,000 steps at the default fuel. If the evaluator computes the power itself, as in
+  `nz (add big k)` where `nz` is a `match`, the budget stops such a recursion with `OUT_OF_FUEL`
+  before 2,000 steps. `--fuel` promises no bound on time: it bounds the depth of recursion.
 - **Nothing is lost.** The evaluator can also run without closed forms (`LitWay.unrolled`), and
   whatever it finds then, it finds with them and the same fuel (`evalNatLit_closed`). The same holds
   for the comparison of terms and types (`convTm_closed`, `convTy_closed`), and `checkDecl` accepts
@@ -236,9 +246,10 @@ The name plays no part, and a definition that differs in any place is unrolled
   completeness theorems about it did not change.
 - **What stays slow.** A step with the arguments in the other order (`add ih a`, `mul ih a`) is
   iterated, at one cheap step for each unit. A difference or a quotient of a number that another
-  recursion computes, such as `nat_mod (fact 6) 7`, or of a number with more than about 4 million
-  binary digits, is unrolled, a level of fuel for each unit
-  ([#635](https://github.com/d2b4/feijoa/issues/635)). A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
+  recursion computes, such as `nat_mod (fact 6) 7`, or of a number that is over the size
+  limit above, is unrolled, a level of fuel for each unit
+  ([#635](https://github.com/d2b4/feijoa/issues/635)). `nat_gcd` counts its first argument down, so
+  `nat_gcd (nat_pow 2 300) 12` runs out of fuel, while `nat_gcd 12 (nat_pow 2 10000)` is computed. A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
   into a type, a sum or a function and still takes a level of fuel for each unit
   ([#595](https://github.com/d2b4/feijoa/issues/595)). So does the elaborator, which has its own
   evaluator. A proof of a large inequality goes through a difference, which is computed at once:
