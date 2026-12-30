@@ -1,0 +1,165 @@
+-- Ported from Quince: theories/Combinatorics/FiniteType.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Finite.Finite, lines 1-147, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Finite types: a type is finite when it is merely equivalent to a canonical finite set `Fin n`.
+-- Being finite is a proposition, since canonical finite sets of different cardinalities are not
+-- equivalent, so the cardinality `fcard X` is well defined. Finiteness passes along equivalences,
+-- which preserve the cardinality; canonical finite sets, the numbers `FinNat n` below `n`, the empty,
+-- unit and contractible types, decidable propositions, truncations of finite types, path types in
+-- finite types and successors `Sum X Unit` are finite.
+--
+-- `Finite` is a structure, found by instance search (ADR-19), and `fcard X` and
+-- `merely_equiv_fin X` take it as an instance argument, as Quince's do. Search goes one level deep:
+-- the finiteness of `Sum (Sum X Unit) Unit` is passed by hand, as `{{finite_succ}}`.
+
+module Combinatorics.FiniteType
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Equiv
+import Foundations.Sums
+import Foundations.Truncation
+import Foundations.Equivalences
+import Hierarchy.Fin
+import Hierarchy.FinEquiv
+import Hierarchy.FinNat
+
+-- 1. Finite types and their cardinality
+
+structure Finite.{u} (X : U u) : U u where
+  finite_card : Nat;
+  finite_enumeration : Trunc (Equiv.{u, 0} X (Fin finite_card))
+end
+
+def fcard.{u} (X : U u) [fX : Finite.{u} X] : Nat := fX.finite_card
+
+def merely_equiv_fin.{u} (X : U u) [fX : Finite.{u} X] : Trunc (Equiv.{u, 0} X (Fin (fcard X))) :=
+  fX.finite_enumeration
+
+def issig_finite.{u} (X : U u) :
+    Equiv.{u, u} (Sigma (n : Nat) * Trunc (Equiv.{u, 0} X (Fin n))) (Finite.{u} X) :=
+  qinvToEquiv.{u, u}
+    (fun (z : Sigma (n : Nat) * Trunc (Equiv.{u, 0} X (Fin n))) => Finite_mk (fst z) (snd z))
+    (fun (f : Finite.{u} X) => (f.finite_card, f.finite_enumeration))
+    (fun f => <i> f) (fun z => <i> z)
+
+-- The sigma type over cardinalities is a proposition, because canonical finite sets of different
+-- cardinalities are not equivalent.
+theorem ishprop_finite.{u} (X : U u) : isProp.{u} (Finite.{u} X) :=
+  equivIsProp.{u, u} (issig_finite.{u} X)
+    (@ishprop_sigma_disjoint.{0, u} Nat (fun (n : Nat) => Trunc (Equiv.{u, 0} X (Fin n)))
+      (fun n => isPropTrunc)
+      (fun n m Hn Hm =>
+        truncRecProp (isSetNat n m)
+          (fun (f : Equiv.{u, 0} X (Fin n)) =>
+            truncRecProp (isSetNat n m)
+              (fun (g : Equiv.{u, 0} X (Fin m)) =>
+                nat_eq_fin_equiv n m (compEquiv.{0, u, 0} (equiv_inverse.{u, 0} f) g)) Hm) Hn))
+
+-- 2. Equivalences
+
+def finite_equiv_prime.{u, v} (X : U u) {Y : U v} (e : Equiv.{u, v} X Y) (fX : Finite.{u} X) :
+    Finite.{v} Y :=
+  Finite_mk (fcard X)
+    (Trunc_functor (fun (f : Equiv.{u, 0} X (Fin (fcard X))) => compEquiv.{v, u, 0} (equiv_inverse.{u, v} e) f)
+      (merely_equiv_fin X))
+
+def finite_equiv.{u, v} (X : U u) {Y : U v} (e : X -> Y) (H : isEquiv.{u, v} e) (fX : Finite.{u} X) :
+    Finite.{v} Y :=
+  finite_equiv_prime.{u, v} X (e, H) fX
+
+def finite_equiv_equiv.{u, v} (X : U u) (Y : U v) (e : Equiv.{u, v} X Y) :
+    Equiv.{u, v} (Finite.{u} X) (Finite.{v} Y) :=
+  propEquiv.{u, v} (ishprop_finite X) (ishprop_finite Y) (finite_equiv_prime.{u, v} X e)
+    (finite_equiv_prime.{v, u} Y (equiv_inverse.{u, v} e))
+
+def fcard_equiv_prime.{u, v} {X : U u} {Y : U v} (e : Equiv.{u, v} X Y) [fX : Finite.{u} X]
+    [fY : Finite.{v} Y] : fcard X = fcard Y :=
+  ap (fun (f : Finite.{v} Y) => f.finite_card) (ishprop_finite Y (finite_equiv_prime.{u, v} X e fX) fY)
+
+theorem fcard_equiv.{u, v} {X : U u} {Y : U v} (e : X -> Y) (H : isEquiv.{u, v} e) [fX : Finite.{u} X]
+    [fY : Finite.{v} Y] : fcard X = fcard Y :=
+  @fcard_equiv_prime.{u, v} X Y (e, H) fX fY
+
+-- 3. Simple examples of finite types
+
+instance def finite_fin {n : Nat} : Finite.{0} (Fin n) := Finite_mk n (inTrunc (idEquiv.{0} (Fin n)))
+
+-- Quince's addition to Coq-HoTT.
+instance def finite_finnat {n : Nat} : Finite.{0} (FinNat n) :=
+  finite_equiv_prime.{0, 0} (Fin n) (equiv_fin_finnat n) (@finite_fin n)
+
+instance def finite_empty : Finite.{0} Empty := @finite_fin 0
+
+instance def finite_unit : Finite.{0} Unit :=
+  finite_equiv_prime.{0, 0} (Fin 1) (sum_empty_l.{0} Unit) (@finite_fin 1)
+
+def finite_contr.{u} (X : U u) (cX : isContr.{u} X) : Finite.{u} X :=
+  finite_equiv_prime.{0, u} Unit (equiv_inverse.{u, 0} (equiv_contr_unit.{u} cX)) finite_unit
+
+-- A decidable proposition is equivalent to `Empty` or `Unit`.
+-- The cardinality is a function of its own, so that a program for it does not carry the equivalence.
+def card_decidable.{u} {X : U u} (dX : Decidable.{u} X) : Nat :=
+  match dX with
+  | inl x => 1
+  | inr nx => 0
+  end
+
+def enum_decidable_hprop.{u} {X : U u} (hX : isProp.{u} X) (dX : Decidable.{u} X) :
+    Trunc (Equiv.{u, 0} X (Fin (card_decidable.{u} dX))) :=
+  match dX return (d. Trunc (Equiv.{u, 0} X (Fin (card_decidable.{u} d)))) with
+  | inl x => (finite_contr.{u} X (x, hX x)).finite_enumeration
+  | inr nx => inTrunc (propEquiv.{u, 0} hX isPropEmpty nx (fun e => emptyRec _ e))
+  end
+
+def finite_decidable_hprop.{u} (X : U u) (hX : isProp.{u} X) (dX : Decidable.{u} X) : Finite.{u} X :=
+  Finite_mk (card_decidable.{u} dX) (enum_decidable_hprop.{u} hX dX)
+
+-- Whether a type with `n` elements is inhabited is decided by `n`.
+def decidable_merely_card.{u} {X : U u} (n : Nat) :
+    Trunc (Equiv.{u, 0} X (Fin n)) -> Decidable.{u} (Trunc X) :=
+  match n return (m. Trunc (Equiv.{u, 0} X (Fin m)) -> Decidable.{u} (Trunc X)) with
+  | zero => fun e =>
+      inr (fun (x : Trunc X) =>
+        truncRecProp isPropEmpty
+          (fun (y : X) => truncRecProp isPropEmpty (fun (f : Equiv.{u, 0} X (Fin 0)) => equivFun f y) e) x)
+  | succ m => fun e =>
+      inl (Trunc_functor (fun (f : Equiv.{u, 0} X (Fin (succ m))) => equivInv f (inr tt)) e)
+  end
+
+instance def finite_merely.{u} {X : U u} [fX : Finite.{u} X] : Finite.{u} (Trunc X) :=
+  finite_decidable_hprop.{u} (Trunc X) isPropTrunc
+    (decidable_merely_card.{u} (fcard X) (merely_equiv_fin X))
+
+instance def finite_paths.{u} {X : U u} [fX : Finite.{u} X] {x y : X} : Finite.{u} (x = y) :=
+  truncRecProp (ishprop_finite (x = y))
+    (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+      let d : DecidablePaths.{u} X := decidablepaths_equiv.{u, 0} e (decidablepaths_fin (fcard X)) in
+      finite_decidable_hprop.{u} (x = y) (isSet_decpaths.{u} d x y) (d x y))
+    (merely_equiv_fin X)
+
+instance def finite_succ.{u} {X : U u} [fX : Finite.{u} X] : Finite.{u} (Sum X Unit) :=
+  Finite_mk (succ (fcard X))
+    (Trunc_functor
+      (fun (e : Equiv.{u, 0} X (Fin (fcard X))) => equiv_functor_sum_prime.{u, 0, 0, 0} e (idEquiv.{0} Unit))
+      (merely_equiv_fin X))
+
+def fcard_succ.{u} (X : U u) [fX : Finite.{u} X] : fcard (Sum X Unit) = succ (fcard X) :=
+  <i> succ (fcard X)
+
+-- 4. Examples
+
+theorem fcard_fin_example : fcard (Fin 3) = 3 := <i> 3
+
+theorem fcard_finnat_example : fcard (FinNat 4) = 4 := <i> 4
+
+theorem fcard_unit_example : fcard.{0} Unit = 1 := <i> 1
+
+theorem fcard_succ_example : fcard (Sum (Fin 2) Unit) {{finite_succ}} = 3 := <i> 3
+
+theorem fcard_decidable_example :
+    fcard (Path Nat 1 1) {{finite_decidable_hprop.{0} (Path Nat 1 1) (isSetNat 1 1) (nat_dec_paths 1 1)}} = 1 :=
+  <i> 1
+
+theorem fcard_merely_example : fcard (Trunc (Fin 2)) {{finite_merely}} = 1 := <i> 1

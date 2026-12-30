@@ -166,3 +166,4 @@ import SyntheticHomotopy.CircleFundamentalGroup
 import Foundations.Equivalences
 import Foundations.TruncModality
 import Hierarchy.FinNat
+import Combinatorics.FiniteType
