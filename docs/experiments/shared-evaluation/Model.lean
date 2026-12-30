@@ -7,7 +7,7 @@ definitions that can stay folded. `whnf` substitutes and evaluates an argument a
 * `machine_iff`: `eval` answers `r` with some fuel exactly when `whnf` does.
 * `machine_mono`: with more fuel, `eval` gives the same answer.
 
-Check it with `lean Model.lean`. It takes a few seconds and imports nothing. -/
+Check it with `lean Model.lean`. It takes about 20 seconds and imports nothing. -/
 
 inductive Tm : Nat → Type where
   | var (i : Fin n) : Tm n

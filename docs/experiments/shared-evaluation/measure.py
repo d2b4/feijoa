@@ -38,6 +38,18 @@ PROGRAMS = {
     "append": (APPEND + "def f (n : Nat) : List Nat := match n with | zero => nil | succ k => app (f k) (cons k nil) end\n"
                "def len (xs : List Nat) : Nat := match xs with | nil => 0 | cons h t => succ (len t) end\n",
                lambda n: f"Path Nat (len (f {n})) {n} := <i> {n}"),
+    # Nothing is used twice: n steps.
+    "parity": ("def neg (b : Bool) : Bool := match b with | true => false | false => true end\n"
+               "def f (n : Nat) : Bool := match n with | zero => true | succ k => neg (f k) end\n",
+               lambda n: f"Path Bool (f {2 * (n // 2)}) true := <i> true"),
+    # Nothing is used twice: n steps with a function that carries a truth value.
+    "carry": ("def f (n : Nat) : Bool -> Bool := match n return (k. Bool -> Bool) with | zero => fun a => a"
+              " | succ k => fun a => f k (match a with | true => false | false => true end) end\n",
+              lambda n: f"Path Bool (f {2 * (n // 2)} true) true := <i> true"),
+    # Two calls on different arguments: 2^n steps in any evaluator.
+    "branch": ("def f (n : Nat) : Nat -> Bool := match n return (k. Nat -> Bool) with | zero => fun a => true"
+               " | succ k => fun a => match f k (succ a) with | true => f k (succ (succ a)) | false => false end end\n",
+               lambda n: f"Path Bool (f {n} 0) true := <i> true"),
 }
 SEARCH = """import Foundations.Naturals
 import Hierarchy.Fin
@@ -83,9 +95,10 @@ def main():
     parser.add_argument("--limit", type=int, default=8)
     parser.add_argument("--search", metavar="LIB")
     parser.add_argument("--jobs", type=int, default=3)
+    parser.add_argument("--only", default=",".join(PROGRAMS), help="the programs to run, separated by commas")
     a = parser.parse_args()
     lib = str(pathlib.Path(a.search).resolve()) if a.search else None
-    jobs = [(name, int(size), *p.split("=", 1)) for name in (["search"] if lib else PROGRAMS)
+    jobs = [(name, int(size), *p.split("=", 1)) for name in (["search"] if lib else a.only.split(","))
             for size in a.sizes.split(",") for p in a.programs]
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
         results = pool.map(lambda j: run(j[3], j[0], j[1], a.fuel, a.limit, lib), jobs)

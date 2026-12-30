@@ -496,7 +496,7 @@ A complete typechecker for Lean 4 written in Lean, with a proof of correctness f
 
 Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM 72(1), pp. 1–74, 2025. [doi:10.1145/3706056](https://doi.org/10.1145/3706056) · [GitHub](https://github.com/MetaRocq/metarocq)
 
-A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`). For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we searched `safechecker/theories/PCUICSafeReduce.v` on the branch `coq-8.20` and read its reduction machine (stored with [Lean's evaluator](#lean-4-kernel-evaluator)).
+A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`). For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we searched `safechecker/theories/PCUICSafeReduce.v` on the branch `coq-8.20`, at commit `0fae53f`, and read its reduction machine (stored with [Lean's evaluator](#lean-4-kernel-evaluator)).
 
 ### Agda compiler
 
@@ -586,7 +586,7 @@ Types of the shape of the natural numbers become integers, conversions are recog
 
 Junyoung Jang, Antoine Gaulin, Jason Z. S. Hu and Brigitte Pientka. *McTT: A Verified Kernel for a Proof Assistant.* Proceedings of the ACM on Programming Languages 9(ICFP), pp. 190–221, 2025. [doi:10.1145/3747511](https://doi.org/10.1145/3747511)
 
-A kernel for Martin-Löf type theory verified in Rocq with normalization by evaluation, from which an OCaml checker is extracted.
+A kernel for Martin-Löf type theory verified in Rocq with normalization by evaluation, from which an OCaml checker is extracted. For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we read §§3.2–3.3 and §6, and the definition of evaluation in the source at commit `2643df3`. Stored copies: `sha256:de901c706df6cba12d165b000983ae0b65e793ca4ed8dc54a3ff8e0bd035a53b` (paper) and `sha256:74eda2254f8ee19a986428e37675cede6db32353a2f5dc3c219938949c6f3144` (source).
 
 ### Khan et al. 2026
 
@@ -820,7 +820,7 @@ A checker for a Cartesian cubical type theory, built for speed. Its notes explai
 
 András Kovács. *smalltt.* Source repository, at commit `ea99b0f`. [README](https://github.com/AndrasKovacs/smalltt/blob/ea99b0f478e50dcb81ea19e40bfb4262339b22aa/README.md)
 
-A demonstration of fast elaboration with dependent types. Definitions are evaluated when needed and most arguments at once ([comparison](design/shared-evaluation.md#what-others-do)). Read: the section on strict and lazy evaluation. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
+A demonstration of fast elaboration with dependent types. Definitions are evaluated when needed and most arguments at once ([comparison](design/shared-evaluation.md#what-others-do)). The source of the name *glued evaluation* ([terminology](terminology.md#glued-evaluation)). Read: the sections on glued evaluation and on strict and lazy evaluation. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
 
 ### Loquat
 
