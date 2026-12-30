@@ -3006,7 +3006,7 @@ for entry, args, expected in (
                  f"{len(r.stdout)} characters: {r.stderr[:200]}")
 PY
 
-echo "  -> The value of a let is computed once where its one use can run many times (#593)"
+echo "  -> A slow value is computed once where its use can run many times (#593)"
 # Reads lib/.
 mkdir -p "$scratch/let_once"
 cat > "$scratch/let_once/LetOnce.fj" <<'FJ'
@@ -3028,6 +3028,14 @@ def returned_used (b m : Nat) : Nat := let f := returned b in apply_all f m
 def in_step (b m : Nat) : Nat :=
   let y := burn b in
   match m with | zero => 0 | succ k => nat_mod (add (add k y) (in_step b k)) 1000003 end
+-- One part of a returned pair: the value is bound by a `let`, or is an argument of the call.
+def pair_second (b m : Nat) : Nat * Nat := let y := burn b in (m, apply_all (fun (a : Nat) => add a y) m)
+def let_part (b m : Nat) : Nat := snd (pair_second b m)
+def pair_of (y m : Nat) : Nat * Nat := (m, apply_all (fun (a : Nat) => add a y) m)
+def call_part (b m : Nat) : Nat := snd (pair_of (burn b) m)
+-- The first part of a pair uses the value too.
+def pair_first (b m : Nat) : Nat * Nat := let y := burn b in (apply_all (fun (a : Nat) => add a y) m, y)
+def first_part (b m : Nat) : Nat := fst (pair_first b m)
 FJ
 # Each takes well under a second, and about a minute if the value is computed again at each of the 400 uses.
 python3 - "$feijoa_bin" "$scratch/let_once/LetOnce.fj" <<'PY'
@@ -3038,7 +3046,7 @@ for k in range(b):
     y = (3 * y + k) % p
 for k in range(m):
     total = (k + y + total) % p
-for entry in ("in_function", "hidden", "returned_used", "in_step"):
+for entry in ("in_function", "hidden", "returned_used", "in_step", "let_part", "call_part", "first_part"):
     r = subprocess.run([sys.argv[1], "extract", "--root", "lib", "--timeout-ms", "15000", sys.argv[2],
                         "--entry", f"LetOnce.{entry}", "--run", f"[{b},{m}]"], capture_output=True, text=True)
     if r.stdout.strip() != str(total):

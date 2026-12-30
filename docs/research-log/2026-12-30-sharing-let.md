@@ -2,8 +2,8 @@
 
 - **Question:** why does an extracted program compute the value of a `let` again at each use?
 - **Cause:** three, one in the elaborator and two in the extractor.
-- **In the elaborator:** `finishLetIn` substitutes the value when a use is dependent, or when there is only one. `scanVarUsage` took `snd a` and the parts of a pair for dependent uses, also at a pair type that is not dependent. And one use inside a function that is passed on, or in the step of a recursion, may run many times.
-- **Change:** the scan looks at the type of the pair, and records whether a use may run many times ([design](../design/elaborator.md#sharing-in-local-let)). `scanVarUsage_count_eq_countVar` and `finishLetIn_shares_size_eq` hold for the new scan.
+- **In the elaborator:** `finishLetIn` substitutes the value when a use is dependent. `scanVarUsage` took `snd a` and the parts of a pair for dependent uses, also at a pair type that is not dependent. It also substituted a value with one use that can run many times, which [#622](2026-12-30-name-precautions-removed.md) repaired first.
+- **Change:** the scan looks at the type of the pair ([design](../design/elaborator.md#sharing-in-local-let)). `scanVarUsage_count_eq_countVar` and `finishLetIn_shares_size_eq` hold for the new scan.
 
 | Program | Input | Before | After |
 | --- | --- | --- | --- |
