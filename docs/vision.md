@@ -74,7 +74,7 @@ People read the definitions, the statements and the reported assumptions to deci
 
 These are not settled, and no work should assume an answer.
 
-1. **What should come first in the library of programming constructs?** [The libraries](#the-libraries) says what belongs in it.
+1. **What should come first in the library of programming constructs?** [The libraries](#the-libraries) says what belongs in it, and [ADR-34](decisions/adr-34-program-library.md) gives a first order, which later evidence may change.
 2. **Should authors be able to define their own inductive types?** Version 1 left this out, and authors choose from a fixed list of built-in types. Programs often need their own trees and syntax.
 3. **Should certified programs cover effects and running time?** Today a program is a pure function on simple data, and nothing is proved about its cost.
 4. **What result would show how far certified programming can go?** The experiment has no stated measure yet.

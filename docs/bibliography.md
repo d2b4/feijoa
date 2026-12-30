@@ -716,6 +716,30 @@ Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the sou
 
 The files that [How Feijoa works](design/how-it-works.md#names-in-core) compares were read on 2026-12-29, in the parts that its links point to: [Rocq](#rocq) `3e800ca`, [Lean 4](#lean-4) `54c9df4`, [Agda](#agda-core-language) `153f16c`, [Idris 2](#idris-2) `8a3ddca`, [cooltt](#cooltt) `b39bf29`, HOL Light `c5a0d88`, [MetaRocq](#metarocq) `2301883`, [Coq-HoTT](#coq-hott) `8716247`, [agda-unimath](#agda-unimath) `86c8c81`, Lean 2 `8072fdf` and [agda/cubical](#cubical-agda) `374ed76`. Stored copy of the files, except Lean's `TermElabM.lean`: `sha256:e9e7bf0fc9990eb759d8892af848c169bcd8365d42b1e15a3cee999f8f9b2cfe`.
 
+### Lammich and Lochbihler 2010
+
+Peter Lammich and Andreas Lochbihler. *The Isabelle Collections Framework.* ITP 2010, LNCS 6172, pp. 339–354, 2010. [doi:10.1007/978-3-642-14052-5_24](https://doi.org/10.1007/978-3-642-14052-5_24) · [authors' copy](https://pp.ipd.kit.edu/uploads/publikationen/lammich10itp.pdf)
+
+Verified sets and maps behind abstract types, with a function from each implementation to a mathematical set or map, and algorithms written once for all of them. The [library of programming constructs](design/program-library.md) takes its shape from this design. Read: the paper's design and evaluation. Stored: `sha256:97f169dfbbf032627c319e6161f6f22950ab3024c4a0eaf7d78dcde50e6b556d`.
+
+### Polikarpova et al. 2015
+
+Nadia Polikarpova, Julian Tschannen and Carlo A. Furia. *A Fully Verified Container Library.* FM 2015, LNCS 9109, pp. 414–434, 2015. [doi:10.1007/978-3-319-19249-9_26](https://doi.org/10.1007/978-3-319-19249-9_26)
+
+EiffelBase2: 46 classes whose contracts speak of a mathematical model, and about 2,000 lines of client code, most of it verified, that tests the contracts. Compared in the [library of programming constructs](design/program-library.md#what-others-do). Read: the abstract, the design and the evaluation. Stored: `sha256:56c0416c28e6b8ce4becbbf233df9452c760b30a8211803544dea6ce0d00cdc2`.
+
+### Disselkoen et al. 2024
+
+Craig Disselkoen and others. *How We Built Cedar: A Verification-Guided Approach.* FSE Companion 2024, pp. 351–357, 2024. [doi:10.1145/3663529.3663854](https://doi.org/10.1145/3663529.3663854) · [arXiv:2407.01688](https://arxiv.org/abs/2407.01688)
+
+A Lean model with proofs, compared with the production program in Rust on random inputs. It is a reason to keep a simple implementation that runs ([library of programming constructs](design/program-library.md#what-others-do)). Read in full, except the lists of bugs. Stored: `sha256:6d5a07ad49be965efa9db56b35b045b21acadf3c85818f717ab9e729536cda27`.
+
+### Rattle 2026
+
+Anthropic. *Rattle*, with the proof assistant *AnTT*. Research preview at commit `3237c14`, December 2026. [GitHub](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
+
+A language like Rust whose contracts are proved in an implementation of Cartesian cubical type theory. Its libraries of containers and solvers are compared in the [library of programming constructs](design/program-library.md#what-others-do). Read: the page on the AnTT library in large part, and the first half of four other pages. Not built or run.
+
 ## Review and decisions
 
 ### Lakatos 1963
