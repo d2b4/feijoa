@@ -296,7 +296,7 @@ python3 - "$scratch/bad_u0.json" "$scratch/bad_glue_eq.json" "$scratch/bad_glue_
 import json, sys
 expected = [
     (sys.argv[1], "INVALID_UNIVERSE_LEVEL", "Examples.BadU0.bad", 2, 1),
-    (sys.argv[2], "TYPE_MISMATCH", "Examples.BadGlueEq.bad", 2, 1),
+    (sys.argv[2], "TYPE_MISMATCH", "Examples.BadGlueEq.bad", 2, 33),
     (sys.argv[3], "BAD_GLUE_BOUNDARY", "Examples.BadGlueBdry.bad", 14, 1),
 ]
 for path, code, decl, line, col in expected:

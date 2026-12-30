@@ -570,7 +570,7 @@ private def shAcceptedBoth (files : List (String × String)) (root : String) : B
     witness fails at its left path boundary; a wrong implicit solution fails as a type mismatch. -/
 private def shKernelRejects (files : List (String × String)) (root decl : String)
     (e : Feijoa.Kernel.KernelError) : Bool :=
-  match shCheck files root with
+  match plain (shCheck files root) with
   | .error (.certErr (.coreErr (.kernelError _ _ d e'))) => d == decl.toList && e' == e
   | _ => false
 

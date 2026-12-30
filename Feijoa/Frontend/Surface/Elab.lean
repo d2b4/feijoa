@@ -424,10 +424,15 @@ def ElabEnv.whnf (env : ElabEnv) (st : ElabState) (lctx : List LocalEntry) (t : 
   (eWhnf env.fuel env.globals env.mod env.impMods st lctx t).toExcept env.mod env.decl env.span
 
 def ElabEnv.unify (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
-    (st : ElabState) (a b : ETm) : Except SurfaceElabErr ElabState :=
-  describeMetaIn st false <|
-    Feijoa.Frontend.Surface.unify env.fuel env.mod env.decl env.span env.levelParams
-      env.globals env.mod env.impMods d Φ lctx st a b
+    (st : ElabState) (a b : ETm) (subject : EqSubject := .expr) : Except SurfaceElabErr ElabState :=
+  match st.places? with
+  | none =>
+      Feijoa.Frontend.Surface.unify env.fuel env.mod env.decl env.span env.levelParams
+        env.globals env.mod env.impMods d Φ lctx st a b
+  | some _ =>
+      describeMetaIn st false <|
+        Feijoa.Frontend.Surface.unify env.fuel env.mod env.decl env.span env.levelParams
+          env.globals env.mod env.impMods d Φ lctx (st.relyOn env.span d Φ lctx a b subject) a b
 
 def ElabEnv.zonk (env : ElabEnv) (st : ElabState) (t : ETm) : Except SurfaceElabErr ETm :=
   (Feijoa.Frontend.Surface.zonk env.fuel st t).toExcept env.mod env.decl env.span
@@ -465,7 +470,7 @@ def insertImplicits (fuel : Nat) (env : ElabEnv)
         | fuel + 1 =>
             let (st1, m) := freshMeta st d Φ lctx.length (some A)
             let st1 := if st1.places?.isSome then
-              st1.nameMeta st.nextId x (headName? lctx f) (lctx.map (·.name)) else st1
+              (st1.nameMeta st.nextId x (headName? lctx f) lctx).relyOnFound x (headName? lctx f) d Φ lctx m A else st1
             insertImplicits fuel env d Φ lctx st1 (.binOp .app f m) (B.tsubst1 0 m) none stopAtInst
     | .pi .inst x A B =>
         if stopAtInst then .ok (st, f, ty)
@@ -475,7 +480,7 @@ def insertImplicits (fuel : Nat) (env : ElabEnv)
           | fuel + 1 =>
               let (st1, m) := freshMeta st d Φ lctx.length (some A)
               let st1 := if st1.places?.isSome then
-                st1.nameMeta st.nextId x (headName? lctx f) (lctx.map (·.name)) else st1
+                (st1.nameMeta st.nextId x (headName? lctx f) lctx).relyOnFound x (headName? lctx f) d Φ lctx m A else st1
               let slot : InstSlot := { metaId := st.nextId, d := d, Φ := Φ, lctx := lctx }
               let st2 := { st1 with instSlots := slot :: st1.instSlots }
               insertImplicits fuel env d Φ lctx st2 (.binOp .app f m) (B.tsubst1 0 m) none
@@ -549,7 +554,11 @@ def propagateAppExpected (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List
                 -- `?x := add (fst (snd p, fst p)) …` from `ZRel (snd p, fst p) …` (`zNeg` in
                 -- `examples/surface/Quotient.fj`). Such a propagation is dropped too.
                 match env.zonk st1 res, env.zonk st1 expZ with
-                | .ok r, .ok e => if r.hasCheckRedex || e.hasCheckRedex then st else st1
+                | .ok r, .ok e =>
+                    if r.hasCheckRedex || e.hasCheckRedex then st
+                    -- The equations of a hint need not hold, so an error message can't rely on them.
+                    else { st1 with places? := st1.places?.map fun p =>
+                      { p with eqs := (st.places?.map (·.eqs)).getD [] } }
                 | _, _ => st
 
 def freshIhName (depth : Nat) : Name :=
@@ -643,6 +652,7 @@ def finishElab (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntr
           match ELvl.strictDiff? j l with
           | some k => .ok (st, applyLifts k tm, exp)
           | none => do
+              let st := st.relyOn env.span d Φ lctx ty exp
               let st1 ← (unifyLvl env.fuel env.levelParams st j l).toExcept env.mod env.decl env.span
               .ok (st1, tm, exp)
       | _, _ => do
@@ -861,15 +871,15 @@ def unusedLetRedex (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x 
   (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal',
     expected?.getD (bodyTy.tsubst1 0 eVal'))
 
-/-- The state for elaborating an expression marked with the position `sp`. -/
-def ElabState.enterMark (st : ElabState) (sp : Span) : ElabState :=
-  { st with places? := some { st.places?.getD { cur := sp } with cur := sp } }
+/-- The state for elaborating an expression marked with the position `sp`, under the dimensions `dctx`. -/
+def ElabState.enterMark (st : ElabState) (sp : Span) (dctx : List Name) : ElabState :=
+  { st with places? := some { st.places?.getD { cur := sp } with cur := sp, dctx } }
 
 /-- The state after a marked expression, back at the position that `before` had. -/
 def ElabState.leaveMark (st before : ElabState) : ElabState :=
   match before.places? with
   | none => st
-  | some b => { st with places? := st.places?.map fun p => { p with cur := b.cur } }
+  | some b => { st with places? := st.places?.map fun p => { p with cur := b.cur, dctx := b.dctx } }
 
 mutual
   /-- Elaborate a `SurfaceExpr` in type position, automatically inserting `El` whenever a
@@ -883,7 +893,7 @@ mutual
         match e with
         -- A position mark, in a located copy only: errors inside `e'` are at `sp`.
         | .unOp (.at sp) e' => do
-            let (st1, A) ← elabSurfaceType fuel { env with span := sp } dctx Φ lctx (st.enterMark sp) e'
+            let (st1, A) ← elabSurfaceType fuel { env with span := sp } dctx Φ lctx (st.enterMark sp dctx) e'
             .ok (st1.leaveMark st, A)
         | .leaf .empty => .ok (st, .leaf .empty)
         | .leaf .unit => .ok (st, .leaf .unit)
@@ -969,7 +979,7 @@ mutual
             .ok (st3, .glue φ' T' e'' B')
         | .hole none =>
             let (st1, m) := freshMeta st dctx.length Φ lctx.length
-            .ok (st1.nameHole st.nextId lctx, m)
+            .ok (st1.nameMeta st.nextId ['_'] none lctx, m)
         | .hole (some h) =>
             if st.allowHoles then
               let (st1, m) := freshMeta st dctx.length Φ lctx.length none
@@ -1008,7 +1018,7 @@ mutual
         -- A position mark, in a located copy only: errors inside `e'` are at `sp`.
         | .unOp (.at sp) e' => do
             let (st1, tm, ty) ←
-              elabSurfaceTerm fuel { env0 with span := sp } dctx Φ lctx (st.enterMark sp) e' expected?
+              elabSurfaceTerm fuel { env0 with span := sp } dctx Φ lctx (st.enterMark sp dctx) e' expected?
             .ok (st1.leaveMark st, tm, ty)
         | _ =>
         env.shapeRetry lctx st expected? (fun st1 => elabSurfaceTerm fuel env0 dctx Φ lctx st1 e expected?) <|
@@ -1036,7 +1046,7 @@ mutual
               | none => freshMeta st dctx.length Φ lctx.length none
             let id := st1.nextId
             let (st2, m) := freshMeta st1 dctx.length Φ lctx.length (some targetTy)
-            let st2 := st2.nameHole st.nextId lctx
+            let st2 := (st2.nameMeta st.nextId ['_'] none lctx).relyOnFound ['_'] none dctx.length Φ lctx m targetTy
             if st.allowHoles then
               let g : OpenGoal :=
                 { metaId := id, mod := env.mod, decl := env.decl, span := env.span,
@@ -1649,7 +1659,7 @@ mutual
                       match A? with
                       | some A => do
                           let (stA, A') ← elabSurfaceType fuel env dctx Φ lctx st A
-                          let stU ← env.unify dctx.length Φ lctx stA A' expA
+                          let stU ← env.unify dctx.length Φ lctx stA A' expA (.binder x)
                           .ok (stU, A')
                       | none => .ok (st, expA)
                     let (st2, b', _) ←
@@ -1784,9 +1794,12 @@ mutual
             | some exp => do
                 let (st, expW) ← whnfNeed st exp
                 match expW with
-                | .pathP _ A _ _ => do
+                | .pathP _ A a0 a1 => do
                     let (st1, b', _) ←
                       elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st body (some A)
+                    -- Only the kernel compares the ends.
+                    let sp := match body with | .unOp (.at sp) _ => sp | _ => env.span
+                    let st1 := st1.relyOnEnds sp dctx.length Φ lctx b' a0 a1
                     .ok (st1, .plam i b', exp)
                 | _ =>
                     if isUnsolvedTypeMeta expW then do
@@ -3418,7 +3431,7 @@ def elabSurfaceModules (fuel : Nat) (mods : List SurfaceModule) : Except Surface
 /-- Qualify newly added `GlobalInfo` entries reconstructed from a cached core hint module in
     declaration order so downstream modules can unfold transitive aliases even when cached
     upstream modules used unqualified names (`Issue #50`). -/
-private def qualifyHintEntries (curMod : ModName) (impMods : List ModName)
+def qualifyHintEntries (curMod : ModName) (impMods : List ModName)
     (baseGlobals : List GlobalInfo) (newEntriesRev : List GlobalInfo) : List GlobalInfo :=
   newEntriesRev.reverse.foldl
     (fun acc gi =>
