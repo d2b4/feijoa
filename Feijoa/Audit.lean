@@ -2595,15 +2595,46 @@ example :
       Feijoa.Frontend.Surface.Numbered.Body G a e t → ∃ n, Feijoa.Frontend.Surface.Numbered.checkBody G n a e t = true :=
   @Feijoa.Frontend.Surface.Numbered.checkBody_complete
 
--- A name that a binder in scope has can only mean that binder.
+-- What a name in the text can mean. `Peel t u` takes off wrappers that only core has: `El`, `lift`, an annotation.
+-- The name of a variable: only the variable with that binder's number, and no declaration of that name.
 example :
     ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
-      {x y : Feijoa.Frontend.Name} {l : Nat}
-      {s : List Feijoa.Frontend.Surface.Numbered.Entry} {n : Nat},
-      Feijoa.Frontend.Surface.Numbered.Matches G c (.var x none) (.lvar n) →
+      {x y : Feijoa.Frontend.Name} {l : Nat} {s : List Feijoa.Frontend.Surface.Numbered.Entry} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.Matches G c (.var x none) t →
       Feijoa.Frontend.Surface.Numbered.find x c.scope = some (.var y l, s) →
-      n < c.vars ∧ l = c.vars - 1 - n :=
-  @Feijoa.Frontend.Surface.Numbered.var_keeps_binder
+      ∃ n, Feijoa.Frontend.Surface.Numbered.Peel t (.lvar n) ∧ n < c.vars ∧ l = c.vars - 1 - n :=
+  @Feijoa.Frontend.Surface.Numbered.var_only_binder
+-- The name of a `let` that core replaced: only core that matches the value, read where the `let` stands (D5).
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
+      {x y : Feijoa.Frontend.Name} {e : Feijoa.Frontend.Surface.SurfaceExpr}
+      {s : List Feijoa.Frontend.Surface.Numbered.Entry} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.Matches G c (.var x none) t →
+      Feijoa.Frontend.Surface.Numbered.find x c.scope = some (.val y e, s) →
+      ∃ u, Feijoa.Frontend.Surface.Numbered.Peel t u ∧ Feijoa.Frontend.Surface.Numbered.Matches G (c.back s) e u :=
+  @Feijoa.Frontend.Surface.Numbered.let_reads_value
+-- The variable of a recursive `match`, in a branch: only the pattern.
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
+      {x y : Feijoa.Frontend.Name} {p : Feijoa.Frontend.Surface.ETm} {v : Nat}
+      {s : List Feijoa.Frontend.Surface.Numbered.Entry} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.Matches G c (.var x none) t →
+      Feijoa.Frontend.Surface.Numbered.find x c.scope = some (.con y p v, s) →
+      ∃ u, Feijoa.Frontend.Surface.Numbered.Peel t u ∧ v ≤ c.vars ∧ (p.tshift 0 (c.vars - v)).beq u = true :=
+  @Feijoa.Frontend.Surface.Numbered.case_reads_pattern
+-- The name of a dimension: only the dimension with that binder's number.
+example :
+    ∀ {c : Feijoa.Frontend.Surface.Numbered.Ctx} {i : Feijoa.Frontend.Name} {r : Feijoa.Frontend.Surface.EDim},
+      Feijoa.Frontend.Surface.Numbered.dimOk c (.var i) r = true →
+      ∃ n, r = .var n ∧ n < c.dims ∧ Feijoa.Frontend.Surface.Numbered.findDim i c.scope = some (c.dims - 1 - n) :=
+  @Feijoa.Frontend.Surface.Numbered.dim_only_binder
+-- A recursive call: only the induction hypothesis of the nearest `match`, with the arguments it is for.
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
+      {e : Feijoa.Frontend.Surface.SurfaceExpr} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.Matches G c e t → Feijoa.Frontend.Surface.Numbered.IsSelf G c e →
+      Feijoa.Frontend.Surface.Numbered.SelfMeans G c e t :=
+  @Feijoa.Frontend.Surface.Numbered.self_only_hypothesis
 
 -- Core is printed only if the names it is shown with read back as the core that was checked.
 example :
@@ -2891,7 +2922,11 @@ example :
 #print axioms Feijoa.Frontend.Surface.Numbered.check_complete
 #print axioms Feijoa.Frontend.Surface.Numbered.checkBody_sound
 #print axioms Feijoa.Frontend.Surface.Numbered.checkBody_complete
-#print axioms Feijoa.Frontend.Surface.Numbered.var_keeps_binder
+#print axioms Feijoa.Frontend.Surface.Numbered.var_only_binder
+#print axioms Feijoa.Frontend.Surface.Numbered.let_reads_value
+#print axioms Feijoa.Frontend.Surface.Numbered.case_reads_pattern
+#print axioms Feijoa.Frontend.Surface.Numbered.dim_only_binder
+#print axioms Feijoa.Frontend.Surface.Numbered.self_only_hypothesis
 #print axioms Feijoa.Frontend.Surface.prettyCoreModuleChecked_named
 #print axioms Feijoa.Frontend.Surface.letBetaAnn_tmEq_zeta
 #print axioms Feijoa.Frontend.Surface.checkSurfaceMatches_letBetaAnn_preserves_binding

@@ -162,10 +162,12 @@ A bound variable of core is a number, so a binder that only core has cannot capt
 
 | Entry | Made by | What a use of the name must be in core |
 | --- | --- | --- |
-| A term or dimension binder | A binder that the text and core both have | The variable with that binder's number. `var_keeps_binder` proves this for term binders |
-| The value of a `let` | A `let` that core replaced by its value | A term that matches the value, read in the scope of the `let` |
-| A constructor form, such as `succ k` | A branch of a recursive `match` on the variable (#38) | That form |
-| The declaration itself, in a recursive `match` | The binder of the induction hypothesis, which only core has | The induction hypothesis, if the call has the right arguments |
+| A term or dimension binder | A binder that the text and core both have | The variable with that binder's number (`var_only_binder`, `dim_only_binder`) |
+| The value of a `let` | A `let` that core replaced by its value | A term that matches the value, read in the scope of the `let` (`let_reads_value`) |
+| A constructor form, such as `succ k` | A branch of a recursive `match` on the variable (#38) | That form (`case_reads_pattern`) |
+| The declaration itself, in a recursive `match` | The binder of the induction hypothesis, which only core has | The induction hypothesis, if the call has the right arguments (`self_only_hypothesis`) |
+
+The theorems in the last column prove that nothing else is accepted, except for `El`, `lift` and an annotation around it, which only core has. In particular, a declaration of the same name is not accepted.
 
 A binder that only core has adds no entry. It makes the count of binders one larger (`Ctx.skip`). That covers `A -> B`, `A * B`, `Path A a b`, `a = b`, `fun _ => b`, an omitted motive, and the induction hypothesis of a `match`. A pattern `_` works the same way.
 

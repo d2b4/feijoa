@@ -41,6 +41,21 @@ private def scrutineeCore (t : String) := s!"def f : Pi (n : Nat) -> Nat :=\n\
 #guard !says (scrutinee "n") (scrutineeCore "ih")
 #guard says (scrutinee "f k") (scrutineeCore "ih")
 #guard !says (scrutinee "f n") (scrutineeCore "ih")
+#guard !says (scrutinee "f k") (scrutineeCore "k")
+
+-- A bound variable is not the declaration of the same name.
+private def hidesDecl := "def b : Nat := zero\ndef f (b : Nat) : Nat := b\n"
+private def hidesDeclCore (x : String) := s!"def b : Nat := zero\ndef f : Pi (n : Nat) -> Nat := fun (n : Nat) => {x}\n"
+#guard says hidesDecl (hidesDeclCore "n")
+#guard !says hidesDecl (hidesDeclCore "b")
+
+-- The induction hypothesis may be applied to what is left of the arguments.
+private def curried (e : String) := s!"def f (n : Nat) : Nat -> Nat := match n with | zero => fun (m : Nat) => m | succ k => fun (m : Nat) => {e} end\n"
+private def curriedCore (t : String) := s!"def f : Pi (n : Nat) -> Pi (_ : Nat) -> Nat :=\n\
+  fun (n : Nat) => natRec (x. Pi (_ : Nat) -> Nat) (fun (m : Nat) => m) (k ih. fun (m : Nat) => {t}) n\n"
+#guard says (curried "f k m") (curriedCore "(ih m)")
+#guard !says (curried "f k m") (curriedCore "(ih k)")
+#guard !says (curried "f m k") (curriedCore "(ih k)")
 #guard !says (scrutinee "k") (scrutineeCore "ih")
 
 /-! ## Names for a reader

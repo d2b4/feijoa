@@ -623,36 +623,250 @@ theorem checkBody_complete {G : Globals} {a e t} (h : Body G a e t) : ∃ n, che
           check_mono _ _ _ _ _ (Nat.le_max_left ..) (List.all_eq_true.mp hn g hg)
       · exact checkBody_mono _ _ _ _ _ (Nat.le_max_right ..) hb
 
-theorem selfCall_bound {G : Globals} {c x n v} (hx : find x c.scope = some v) :
-    selfCall G c (.var x none) (.lvar n) = none := by
-  unfold selfCall
-  simp only [collectSurfaceApp, collectSurfaceAppAux]
-  cases findSelf c.scope with
-  | none => rfl
-  | some v =>
-      obtain ⟨want, all, ih⟩ := v
-      cases want with
+/-! ## What a name in the text can mean
+
+While core had names, a proof of 5,700 lines said that accepted core keeps every binding (ADR-31). Now
+`Ctx.scope` holds what each name stands for, and these theorems say that core matches nothing else. -/
+
+private theorem selfCall_none {G : Globals} {c x v} (t : ETm) (hx : find x c.scope = some v) :
+    selfCall G c (.var x none) t = none := by
+  cases t with
+  | lvar n =>
+      unfold selfCall
+      simp only [collectSurfaceApp, collectSurfaceAppAux]
+      cases findSelf c.scope with
       | none => rfl
-      | some w => simp only [hx, Option.isNone_some, Bool.and_false, Bool.false_and, given]; rfl
+      | some v =>
+          obtain ⟨want, all, ih⟩ := v
+          cases want with
+          | none => rfl
+          | some w => simp only [hx, Option.isNone_some, Bool.and_false, Bool.false_and, given]; rfl
+  | _ => rfl
 
-/-- A name that a binder in scope has can only mean that binder. While core had names, a proof of 5,700 lines
-    said this (ADR-31). -/
-theorem var_keeps_binder {G : Globals} {c x y l s n} (h : Matches G c (.var x none) (.lvar n))
-    (hx : find x c.scope = some (.var y l, s)) : n < c.vars ∧ l = c.vars - 1 - n := by
-  cases h with
-  | way hm _ =>
-    have hv : varOk c x n = (decide (n < c.vars) && l == c.vars - 1 - n) := by simp only [varOk, hx]
-    cases hb : varOk c x n with
-    | true =>
-        have ⟨h1, h2⟩ := (Bool.and_eq_true _ _).mp (hv.symm.trans hb)
-        exact ⟨of_decide_eq_true h1, Nat.eq_of_beq_eq_true h2⟩
-    | false =>
-        have hs : same c (.var x none) (.lvar n) = none := by
-          show given (varOk c x n) [] = none
-          rw [hb]; rfl
-        have hw : ways G c (.var x none) (.lvar n) = [] := by
-          simp only [ways, hs, selfCall_bound hx, hx]; rfl
-        rw [hw] at hm
-        exact nomatch hm
+private theorem call_none {G : Globals} {c x v} (t : ETm) (hx : find x c.scope = some v) :
+    call G c (.var x none) t = none := by
+  unfold call
+  simp only [collectSurfaceApp, collectSurfaceAppAux]
+  split
+  · simp only [global, hx, Option.isSome_some, Bool.true_or, ite_true]
+  · rfl
 
+/-- `u` is `t` without some of the wrappers that only core has. -/
+inductive Peel : ETm → ETm → Prop where
+  | here {t} : Peel t t
+  | el {t u} : Peel t u → Peel (.unOp .el t) u
+  | lift {t u} : Peel t u → Peel (.unOp .lift t) u
+  | ann {t u A} : Peel t u → Peel (.binOp .ann t A) u
+
+/-- What a name of the text means when `v` is the innermost entry of that name, and `s` the scope after it. -/
+def Means (G : Globals) (c : Ctx) (s : List Entry) (u : ETm) : Entry → Prop
+  | .var _ l => ∃ n, u = .lvar n ∧ n < c.vars ∧ l = c.vars - 1 - n
+  | .val _ e => Matches G (c.back s) e u
+  | .con _ t v => v ≤ c.vars ∧ (t.tshift 0 (c.vars - v)).beq u = true
+  | _ => False
+
+/-- A name that a binder of terms in scope has means what its innermost entry says. -/
+theorem name_means {G : Globals} {c x v s t} (h : Matches G c (.var x none) t)
+    (hx : find x c.scope = some (v, s)) : ∃ u, Peel t u ∧ Means G c s u v := by
+  generalize he : SurfaceExpr.var x none = e at h
+  induction h with
+  | @way c e t gs hm hgs ih =>
+    subst he
+    simp only [ways, call_none t hx, selfCall_none t hx, hx, Option.toList_none, List.append_nil,
+      List.mem_append] at hm
+    rcases hm with (hm | hm) | hm
+    · cases t with
+      | lvar n =>
+          cases hb : varOk c x n with
+          | false =>
+              have hs : same c (.var x none) (.lvar n) = none := by
+                show given (varOk c x n) [] = none
+                rw [hb]; rfl
+              rw [hs] at hm; exact nomatch hm
+          | true =>
+              refine ⟨_, .here, ?_⟩
+              simp only [varOk, hx] at hb
+              cases v with
+              | var y l =>
+                  have ⟨h1, h2⟩ := (Bool.and_eq_true _ _).mp hb
+                  exact ⟨n, rfl, of_decide_eq_true h1, Nat.eq_of_beq_eq_true h2⟩
+              | _ => cases hb
+      | _ => cases hm
+    · cases v with
+      | val y e => cases List.mem_singleton.mp hm; exact ⟨t, .here, hgs _ (List.mem_singleton.mpr rfl)⟩
+      | con y t' w =>
+          dsimp only at hm
+          split at hm
+          · rename_i hw
+            have ⟨h1, h2⟩ := (Bool.and_eq_true _ _).mp hw
+            exact ⟨t, .here, of_decide_eq_true h1, h2⟩
+          · cases hm
+      | _ => cases hm
+    · split at hm
+      · cases List.mem_singleton.mp hm
+        have ⟨u, hp, hu⟩ := ih _ (List.mem_singleton.mpr rfl) hx rfl
+        exact ⟨u, .el hp, hu⟩
+      · cases List.mem_singleton.mp hm
+        have ⟨u, hp, hu⟩ := ih _ (List.mem_singleton.mpr rfl) hx rfl
+        exact ⟨u, .lift hp, hu⟩
+      · cases List.mem_singleton.mp hm
+        have ⟨u, hp, hu⟩ := ih _ (List.mem_singleton.mpr rfl) hx rfl
+        exact ⟨u, .ann hp, hu⟩
+      · cases hm
+
+/-- The name of a variable is matched only by the variable with that binder's number, and never by a
+    declaration of the same name. -/
+theorem var_only_binder {G : Globals} {c x y l s t} (h : Matches G c (.var x none) t)
+    (hx : find x c.scope = some (.var y l, s)) : ∃ n, Peel t (.lvar n) ∧ n < c.vars ∧ l = c.vars - 1 - n :=
+  let ⟨_, hp, n, hu, hn⟩ := name_means h hx
+  ⟨n, hu ▸ hp, hn⟩
+
+/-- The name of a `let` that core replaced by its value is matched only by core that matches the value, read
+    where the `let` stands (defect D5). -/
+theorem let_reads_value {G : Globals} {c x y e s t} (h : Matches G c (.var x none) t)
+    (hx : find x c.scope = some (.val y e, s)) : ∃ u, Peel t u ∧ Matches G (c.back s) e u :=
+  name_means h hx
+
+/-- In a branch of a recursive `match`, the name of the matched variable is matched only by the pattern. -/
+theorem case_reads_pattern {G : Globals} {c x y p v s t} (h : Matches G c (.var x none) t)
+    (hx : find x c.scope = some (.con y p v, s)) :
+    ∃ u, Peel t u ∧ v ≤ c.vars ∧ (p.tshift 0 (c.vars - v)).beq u = true :=
+  name_means h hx
+
+/-- The name of a dimension is matched only by the dimension with that binder's number. -/
+theorem dim_only_binder {c : Ctx} {i : Name} {r : EDim} (h : dimOk c (.var i) r = true) :
+    ∃ n, r = .var n ∧ n < c.dims ∧ findDim i c.scope = some (c.dims - 1 - n) := by
+  cases r with
+  | var n =>
+      have h : (findDim i c.scope == some (c.dims - 1 - n) && decide (n < c.dims)) = true := h
+      have ⟨h1, h2⟩ := (Bool.and_eq_true _ _).mp h
+      refine ⟨n, rfl, of_decide_eq_true h2, ?_⟩
+      cases hf : findDim i c.scope with
+      | none => rw [hf] at h1; cases h1
+      | some m => rw [hf] at h1; exact congrArg some (Nat.eq_of_beq_eq_true h1)
+  | _ => cases h
+
+private theorem maps_eq {α : Type} (f : α → Option Nat) : ∀ (as : List α) (ls : List Nat),
+    (as.map f == ls.map some) = true → as.map f = ls.map some
+  | [], [], _ => rfl
+  | [], _ :: _, h => nomatch h
+  | _ :: _, [], h => nomatch h
+  | a :: as, l :: ls, h => by
+      have ⟨h1, h2⟩ := (Bool.and_eq_true _ _).mp (show ((f a == some l) && (as.map f == ls.map some)) = true from h)
+      have h3 : f a = some l := by
+        cases hf : f a with
+        | none => rw [hf] at h1; cases h1
+        | some m => rw [hf] at h1; exact congrArg some (Nat.eq_of_beq_eq_true h1)
+      simp only [List.map_cons, h3, maps_eq f as ls h2]
+/-- The text `e` is the declaration that is being checked, by its plain name, perhaps applied. -/
+def IsSelf (G : Globals) (c : Ctx) (e : SurfaceExpr) : Prop :=
+  ∃ g ls?, ((collectSurfaceApp e).1 = .var g ls? ∨ (collectSurfaceApp e).1 = .noImpVar g ls?) ∧
+    nameEq g G.self = true ∧ find g c.scope = none
+
+/-- Core `t` is the induction hypothesis of the nearest `match`. The arguments of `e` that it stands for are
+    the variables that `selfEntry` lists; what is left of them is applied as it stands. -/
+inductive SelfMeans (G : Globals) (c : Ctx) : SurfaceExpr → ETm → Prop where
+  | hyp {e n exp all ih ls} : findSelf c.scope = some (exp, all, ih) → (exp = some ls ∨ all = ls) →
+      (collectSurfaceApp e).2.map (levelOf c) = ls.map some → n < c.vars → ih = c.vars - 1 - n →
+      SelfMeans G c e (.lvar n)
+  | app {f u f' u'} : SelfMeans G c f f' → Matches G c u u' → SelfMeans G c (.app f u) (.binOp .app f' u')
+  | el {e t} : SelfMeans G c e t → SelfMeans G c e (.unOp .el t)
+  | lift {e t} : SelfMeans G c e t → SelfMeans G c e (.unOp .lift t)
+  | ann {e t A} : SelfMeans G c e t → SelfMeans G c e (.binOp .ann t A)
+
+private theorem head_aux (e : SurfaceExpr) (as bs : List SurfaceExpr) :
+    (collectSurfaceAppAux e as).1 = (collectSurfaceAppAux e bs).1 := by
+  cases e with
+  | app f u => exact head_aux f _ _
+  | _ => rfl
+
+private theorem call_self {G : Globals} {c : Ctx} {e : SurfaceExpr} (t : ETm) (h : IsSelf G c e) :
+    call G c e t = none := by
+  obtain ⟨g, ls?, hf, hg, hs⟩ := h
+  unfold call
+  generalize collectSurfaceApp e = p at hf
+  obtain ⟨f, as⟩ := p
+  dsimp only at hf ⊢
+  split
+  · rcases hf with rfl | rfl
+    · simp only [global, hg, Bool.or_true, ite_true, Bool.true_or]
+    · simp only [global, hg, Bool.or_true, ite_true]
+  · rfl
+
+private theorem selfCall_means {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm} {gs} (h : IsSelf G c e)
+    (hm : selfCall G c e t = some gs) : SelfMeans G c e t := by
+  obtain ⟨g, ls?, hf, _, _⟩ := h
+  cases t with
+  | lvar n =>
+      unfold selfCall at hm
+      dsimp only at hm
+      split at hm
+      all_goals first
+        | cases hm
+        | (rename_i hs
+           unfold given at hm
+           split at hm
+           · rename_i hb
+             simp only [Bool.and_eq_true] at hb
+             obtain ⟨⟨⟨⟨_, _⟩, h1⟩, h2⟩, h3⟩ := hb
+             exact .hyp hs (by first | exact .inl rfl | exact .inr rfl) (maps_eq _ _ _ h3)
+               (of_decide_eq_true h1) (Nat.eq_of_beq_eq_true h2)
+           · cases hm)
+  | _ => cases hm
+
+private theorem same_self {G : Globals} {c : Ctx} {e : SurfaceExpr} (t : ETm) (h : IsSelf G c e) :
+    same c e t = none := by
+  obtain ⟨g, ls?, hf, _, hs⟩ := h
+  cases e with
+  | app => rfl
+  | var x l =>
+      rcases hf with hf | hf <;> cases hf
+      cases ls? with
+      | some => rfl
+      | none => cases t <;> first | rfl | (show given (varOk c g _) [] = none; simp only [varOk, hs]; rfl)
+  | noImpVar x l =>
+      rcases hf with hf | hf <;> cases hf
+      cases ls? with
+      | some => rfl
+      | none => cases t <;> first | rfl | (show given (varOk c g _) [] = none; simp only [varOk, hs]; rfl)
+  | _ => rcases hf with hf | hf <;> cases hf
+
+/-- A recursive call is matched only by the induction hypothesis of the nearest `match`, and only if its
+    arguments are the variables that `selfEntry` lists. -/
+theorem self_only_hypothesis {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm} (h : Matches G c e t)
+    (hs : IsSelf G c e) : SelfMeans G c e t := by
+  induction h with
+  | @way c e t gs hm hgs ih =>
+    simp only [ways, call_self t hs, same_self t hs, Option.toList_none, List.append_nil, List.nil_append,
+      List.mem_append] at hm
+    rcases hm with (hm | hm) | hm
+    · exact selfCall_means hs (Option.mem_toList.mp hm)
+    · obtain ⟨g, ls?, hf, hg, hn⟩ := hs
+      cases e with
+      | app f u =>
+          cases t with
+          | binOp o f' u' =>
+              cases o with
+              | app =>
+                  dsimp only at hm
+                  split at hm
+                  · cases List.mem_singleton.mp hm
+                    have hf' : IsSelf G c f := ⟨g, ls?, head_aux f [u] [] ▸ hf, hg, hn⟩
+                    exact .app (ih (c, f, f') (List.mem_cons_self ..) hf')
+                      (hgs (c, u, u') (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
+                  · cases hm
+              | _ => cases hm
+          | _ => cases hm
+      | var x l =>
+          rcases hf with hf | hf <;> cases hf
+          cases ls? with
+          | none => simp only [hn] at hm; cases hm
+          | some => cases hm
+      | noImpVar x l => cases hm
+      | _ => rcases hf with hf | hf <;> cases hf
+    · split at hm
+      · cases List.mem_singleton.mp hm; exact .el (ih _ (List.mem_singleton.mpr rfl) hs)
+      · cases List.mem_singleton.mp hm; exact .lift (ih _ (List.mem_singleton.mpr rfl) hs)
+      · cases List.mem_singleton.mp hm; exact .ann (ih _ (List.mem_singleton.mpr rfl) hs)
+      · cases hm
 end Feijoa.Frontend.Surface.Numbered
