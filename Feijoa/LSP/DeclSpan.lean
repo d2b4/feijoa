@@ -249,9 +249,9 @@ theorem checkSurfaceDeclsMatches_eraseSpans {fuel : Nat} {curMod : ModName} {ss 
       have hOne := checkSurfaceDeclMatches_respan hDs.1 hSds.1 hU
       have hRest' := checkSurfaceDeclsMatches_eraseSpans hDs.2 hSds.2 hRest
       have hD := hDs.1
-      cases d1 with | mk sp1 k nm lps ps ret b sm ii =>
-      cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 =>
-      simp only [SurfaceDecl.eraseSpan, SurfaceDecl.mk.injEq, true_and] at hD
+      cases d1 with | mk sp1 k nm lps ps ret b sm ii loc1 =>
+      cases d2 with | mk sp2 k2 nm2 lps2 ps2 ret2 b2 sm2 ii2 loc2 =>
+      simp only [SurfaceDecl.eraseSpan, SurfaceDecl.mk.injEq, true_and, and_true] at hD
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hD
       simp only [hOne, bind, Except.bind]
       exact hRest'

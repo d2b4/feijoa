@@ -305,7 +305,7 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 
 | Diagnostic code | Typical cause | Fix |
 | --- | --- | --- |
-| `UNSOLVED_META` | Implicit argument or `_` was under-constrained | Add a type annotation `(e : T)` or pass implicits explicitly with `@f` |
+| `UNSOLVED_META` | Nothing in the declaration determines a `_` or an omitted argument; the error names the argument and points at the function | Add a type annotation `(e : T)` or pass implicits explicitly with `@f` |
 | `INSTANCE_NOT_FOUND` | No hypothesis in scope, no parent projection of one and no declared instance has the type of an instance slot `[R : C ...]` | Add an instance binder for the class, declare an `instance def`, or pass the instance with `f {{e}}` |
 | `INSTANCE_AMBIGUOUS` | Several candidates of the first tier with a match fit an instance slot: their types differ, the class has no `ishprop_*` proof, or two hypotheses of the class are in scope | Pass the intended one with `f {{e}}` |
 | `INSTANCE_DECL_SHAPE` | An `instance def` with an explicit binder, or whose type is not a structure | Make each premise an instance binder `[P : C ...]` and the type a class |
