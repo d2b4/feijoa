@@ -1,5 +1,6 @@
 import Feijoa.LSP.IO
 import Feijoa.CLI.Json.Sound
+import Feijoa.LSP.Sound
 
 /-!
 # LSP 3.17 Server, Incremental Prefix Cache & Protocol Negative Tests (`FeijoaTests/LSP.lean`)
@@ -222,17 +223,17 @@ private def diagCount (out : List JsonVal) : Option Nat :=
   let (st3, outTail) := handleMessage emptyDiskMap st2 (mkDidChange clientUri 2 clientSrcTailEdit)
   let tailOk :=
     diagCount outTail == some 0 &&
-    st3.lastStats == { reusedDepMods := 1, reusedDecls := 3, checkedDecls := 1, totalDecls := 4 }
+    st3.lastStats == { reusedDepMods := 1, reusedDepElabs := 1, reusedDecls := 3, reusedDeclElabs := 3, checkedDecls := 1, totalDecls := 4 }
   -- Blank-line / comment shift reuses ALL 4 decls (`checkedDecls == 0`)!
   let (st4, outShift) := handleMessage emptyDiskMap st3 (mkDidChange clientUri 3 clientSrcShiftLines)
   let shiftOk :=
     diagCount outShift == some 0 &&
-    st4.lastStats == { reusedDepMods := 1, reusedDecls := 4, checkedDecls := 0, totalDecls := 4 }
+    st4.lastStats == { reusedDepMods := 1, reusedDepElabs := 1, reusedDecls := 4, reusedDeclElabs := 4, checkedDecls := 0, totalDecls := 4 }
   -- First-decl edit reuses 1 dep mod and 0 decls (re-checks all 4 decls cleanly)!
   let (st5, outFirst) := handleMessage emptyDiskMap st4 (mkDidChange clientUri 4 clientSrcFirstEdit)
   let firstOk :=
     diagCount outFirst == some 0 &&
-    st5.lastStats == { reusedDepMods := 1, reusedDecls := 0, checkedDecls := 4, totalDecls := 4 }
+    st5.lastStats == { reusedDepMods := 1, reusedDepElabs := 1, reusedDecls := 0, reusedDeclElabs := 0, checkedDecls := 4, totalDecls := 4 }
   openClean && tailOk && shiftOk && firstOk
 
 -- 3a'. Issue #439: after a comment line moved every reused declaration, a later tail edit reuses
@@ -274,13 +275,103 @@ private def firstDiagLine? (out : List JsonVal) : Option Int :=
   let (st4, outTail) := handleMessage emptyDiskMap st3 (mkDidChange clientUri 3 clientSrcShiftTailEdit)
   let tailOk :=
     diagCount outShift == some 0 && diagCount outTail == some 0 &&
-    st4.lastStats == { reusedDepMods := 1, reusedDecls := 3, checkedDecls := 1, totalDecls := 4 } &&
+    st4.lastStats == { reusedDepMods := 1, reusedDepElabs := 1, reusedDecls := 3, reusedDeclElabs := 3, checkedDecls := 1, totalDecls := 4 } &&
     (findSnapshot st4 clientUri).map (·.checkedOk) == some true
   let (st5, outErr) := handleMessage emptyDiskMap st4 (mkDidChange clientUri 4 clientSrcShiftElabErr)
   let errOk :=
     diagCount outErr == some 1 && firstDiagLine? outErr == some 8 &&
     (findSnapshot st5 clientUri).map (·.checkedOk) == some false
   tailOk && errOk
+
+-- 3a''. After an import changes, only what the change can affect is elaborated again
+--      (`Feijoa.LSP.ElabMemo`, `checkDeclsKnown`). `MemoTop` imports `MemoMid`, which imports
+--      `MemoBase`. The imports come from the disk map, so each step can change one.
+private def memoBase (proof : String) (tail : String := "") : String :=
+  "module MemoBase\n" ++
+  "def two : Nat := succ (succ zero)\n" ++
+  "theorem twoIs : two = succ (succ zero) := " ++ proof ++ "\n" ++ tail
+
+private def memoMid : String :=
+  "module MemoMid\nimport MemoBase\ndef three : Nat := succ two\n"
+
+private def memoTop : String :=
+  "module MemoTop\nimport MemoMid\nimport MemoBase\n" ++
+  "theorem useTwo : two = succ (succ zero) := twoIs\n" ++
+  "theorem useThree : three = succ (succ (succ zero)) := by { rfl }\n"
+
+private def memoDisk (base : String) (mid : String := memoMid) : WorkspaceDiskMap := fun mp =>
+  if mp == "MemoBase" then some ("file:///ws/MemoBase.fj", base)
+  else if mp == "MemoMid" then some ("file:///ws/MemoMid.fj", mid)
+  else none
+
+private def memoUri : String := "file:///ws/MemoTop.fj"
+
+/-- The state after `MemoTop` was opened and checked. -/
+private def memoSt : ServerState :=
+  (handleMessage (memoDisk (memoBase "<i> two")) (mkInit (initServerState 128))
+    (mkDidOpen memoUri 1 memoTop)).1
+
+private def memoStep (st : ServerState) (disk : WorkspaceDiskMap) (text : String := memoTop) :
+    ServerState × Option Bool :=
+  let st' := (handleMessage disk st (mkDidChange memoUri 2 text)).1
+  (st', (findSnapshot st' memoUri).map (·.checkedOk))
+
+#guard memoSt.lastStats == { checkedDecls := 2, totalDecls := 2 }
+#guard (findSnapshot memoSt memoUri).map (·.checkedOk) == some true
+
+-- A comment at the end of an import: nothing is elaborated, and everything is checked.
+#guard
+  let (st, ok) := memoStep memoSt (memoDisk (memoBase "<i> two" "-- a comment\n"))
+  ok == some true &&
+  st.lastStats == { reusedDepElabs := 2, reusedDeclElabs := 2, checkedDecls := 2, totalDecls := 2 }
+
+-- Another proof of the same theorem: only that module is elaborated.
+#guard
+  let (st, ok) := memoStep memoSt (memoDisk (memoBase "by { rfl }"))
+  ok == some true &&
+  st.lastStats == { reusedDepElabs := 1, reusedDeclElabs := 2, checkedDecls := 2, totalDecls := 2 }
+
+-- A wrong proof in an import fails the check, although the entries of the imports are the same.
+#guard
+  let (_, ok) := memoStep memoSt (memoDisk (memoBase "<i> zero"))
+  ok == some false
+
+-- A `def` with another body: both importers are elaborated again, and the change is noticed.
+#guard
+  let base := "module MemoBase\ndef two : Nat := succ zero\ntheorem twoIs : two = succ zero := <i> two\n"
+  let (st, ok) := memoStep memoSt (memoDisk base)
+  ok == some false && st.lastStats.reusedDepElabs == 0 && st.lastStats.reusedDeclElabs == 0
+
+-- An error in `MemoMid` keeps the elaboration of `MemoBase`, and mending it gets everything back.
+#guard
+  let (st1, ok1) := memoStep memoSt (memoDisk (memoBase "by { rfl }") (memoMid ++ "def bad : Nat := noSuch\n"))
+  let (st2, ok2) := memoStep st1 (memoDisk (memoBase "by { rfl }"))
+  ok1 == some false && ok2 == some true &&
+  st2.lastStats == { reusedDepElabs := 2, reusedDeclElabs := 2, checkedDecls := 2, totalDecls := 2 }
+
+-- An import and the open module changed together: the declarations before the edit are not
+-- elaborated again. The first one moved, so its position is taken from the new text.
+#guard
+  let top := "module MemoTop\nimport MemoMid\nimport MemoBase\n\n" ++
+    "theorem useTwo : two = succ (succ zero) := twoIs\n" ++
+    "theorem useThree : three = succ two := by { rfl }\n"
+  let (st, ok) := memoStep memoSt (memoDisk (memoBase "by { rfl }")) top
+  ok == some true &&
+  st.lastStats == { reusedDepElabs := 1, reusedDeclElabs := 1, checkedDecls := 2, totalDecls := 2 }
+
+-- The hypotheses of `elabDepModulesMemo_eq` and `checkDeclsKnown_eq` hold of a store and of
+-- checkpoints that are not empty.
+private theorem handleMessage_inv {disk : WorkspaceDiskMap} {st : ServerState} {msg : JsonVal}
+    (h : ServerStateInv st) : ServerStateInv (handleMessage disk st msg).1 := by
+  have hSound := handleMessage_checkedOk_sound (disk := disk) (msg := msg) h
+  cases hm : handleMessage disk st msg
+  rw [hm] at hSound
+  exact hSound.1
+example : ServerStateInv memoSt := by
+  unfold memoSt mkInit
+  exact handleMessage_inv (handleMessage_inv (initServerState_inv 128))
+#guard memoSt.elabMemo.length == 2
+#guard memoSt.declPrefixCache.map (·.checkpoints.length) == [2]
 
 -- 3b. ADR-26: Feijoa has no text-editor features. On an open, checked document, each of the four
 --     editor requests answers method-not-found (`-32601`) and leaves the state as it was, a
@@ -635,20 +726,20 @@ private def clientChangedTactic : String :=
   let shiftImpOk :=
     diagCount outOpen == some 0 &&
     diagCount outShiftImp == some 0 &&
-    st3.lastStats == { reusedDepMods := 1, reusedDecls := 4, checkedDecls := 0, totalDecls := 4 }
+    st3.lastStats == { reusedDepMods := 1, reusedDepElabs := 1, reusedDecls := 4, reusedDeclElabs := 4, checkedDecls := 0, totalDecls := 4 }
   -- Negative control 1: changing `import LspLib` to `import LspLib hiding (myAx)` invalidates
   -- `declPrefixCache` completely (`reusedDecls == 0`, re-checks all 4 declarations)!
   let (st4, outFilter) := handleMessage emptyDiskMap st3 (mkDidChange clientUri 3 clientChangedImportFilter)
   let filterInvalidatedOk :=
     diagCount outFilter == some 0 &&
-    st4.lastStats == { reusedDepMods := 1, reusedDecls := 0, checkedDecls := 4, totalDecls := 4 }
+    st4.lastStats == { reusedDepMods := 1, reusedDepElabs := 1, reusedDecls := 0, reusedDeclElabs := 0, checkedDecls := 4, totalDecls := 4 }
   -- Negative control 2: restoring `clientSrcCore` then changing the tactic inside `by { ... }` on `thm3`
   -- reuses the 3 leading declarations and re-checks `thm3` (`reusedDecls == 3`, `checkedDecls == 1`)!
   let (st5, _) := handleMessage emptyDiskMap st4 (mkDidChange clientUri 4 clientSrcCore)
   let (st6, outTac) := handleMessage emptyDiskMap st5 (mkDidChange clientUri 5 clientChangedTactic)
   let tacInvalidatedOk :=
     diagCount outTac == some 0 &&
-    st6.lastStats == { reusedDepMods := 1, reusedDecls := 3, checkedDecls := 1, totalDecls := 4 }
+    st6.lastStats == { reusedDepMods := 1, reusedDepElabs := 1, reusedDecls := 3, reusedDeclElabs := 3, checkedDecls := 1, totalDecls := 4 }
   shiftImpOk && filterInvalidatedOk && tacInvalidatedOk
 
 /-! ## 14. Exact `depSources` Cache Keying, `fuel + 512` Validator Parity & `recordPreCheckDiagnostic` (Issue #138) -/
@@ -675,13 +766,13 @@ private def clientChangedTactic : String :=
   --    while an unedited re-check hits both caches (`reusedDepMods == 1`, `reusedDecls == 2`).
   let (st3, _) := handleMessage emptyDiskMap st2 (mkDidChange "file:///ws/DeepClient.fj" 2 (deepClientSrc ++ "\n"))
   let hitBothOk :=
-    st3.lastStats == { reusedDepMods := 1, reusedDecls := 2, checkedDecls := 0, totalDecls := 2 }
+    st3.lastStats == { reusedDepMods := 1, reusedDepElabs := 1, reusedDecls := 2, reusedDeclElabs := 2, checkedDecls := 0, totalDecls := 2 }
   let deepDepSrc2 := deepDepSrc ++ "def extra : Nat := zero\n"
   let (st4, _) := handleMessage emptyDiskMap st3 (mkDidChange "file:///ws/DeepDep.fj" 2 deepDepSrc2)
   let (st5, outAfterDepEdit) := handleMessage emptyDiskMap st4 (mkDidChange "file:///ws/DeepClient.fj" 3 deepClientSrc)
   let depEditInvalidatesOk :=
     diagCount outAfterDepEdit == some 0 &&
-    st5.lastStats == { reusedDepMods := 0, reusedDecls := 0, checkedDecls := 2, totalDecls := 2 }
+    st5.lastStats == { reusedDepMods := 0, reusedDepElabs := 0, reusedDecls := 0, reusedDeclElabs := 0, checkedDecls := 2, totalDecls := 2 }
   -- 3. `recordPreCheckDiagnostic` sets `checkedOk = false` on the active snapshot while preserving `lastGood`!
   let fakeDiag : Diagnostic := {
     severity := .error, stage := .imports, code := "MISSING_MODULE", message := "missing Mod",

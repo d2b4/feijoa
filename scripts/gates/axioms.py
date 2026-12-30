@@ -415,6 +415,9 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.LSP.analyzeDocument_checkedOk_complete_cold",
     # Issue #416: resuming from stored declaration checkpoints accepts what batch accepts
     "Feijoa.LSP.checkDeclsIncremental_warm_complete",
+    # After an import changes, elaborations kept from the last check give the same outcome
+    "Feijoa.LSP.elabDepModulesMemo_eq",
+    "Feijoa.LSP.checkDeclsKnown_eq",
     # Issue #439: checking ignores declaration spans
     "Feijoa.LSP.elabDecl_respan",
     "Feijoa.LSP.checkModDecls_eraseSpans",
@@ -466,9 +469,11 @@ LSP_ENTRY_THEOREMS = {
     "analyzeDocument": "Feijoa.LSP.analyzeDocument_checkedOk_sound",
     "checkDepsPrefix": "Feijoa.LSP.checkDepsPrefix_sound",
     "checkDeclsIncremental": "Feijoa.LSP.checkDeclsIncremental_allOk_sound",
+    "elabDepModulesMemo": "Feijoa.LSP.elabDepModulesMemo_eq",
+    "checkDeclsKnown": "Feijoa.LSP.checkDeclsKnown_eq",
 }
 LSP_ENTRY_RE = re.compile(
-    r'\b((?:handleMessage|handleRawMessage|recordPreCheckDiagnostic|analyzeDocument|checkDepsPrefix|checkDeclsIncremental)[A-Za-z0-9_]*)\b'
+    r'\b((?:handleMessage|handleRawMessage|recordPreCheckDiagnostic|analyzeDocument|checkDepsPrefix|checkDeclsIncremental|elabDepModulesMemo|checkDeclsKnown)[A-Za-z0-9_]*)\b'
 )
 
 # Lean 4.36 has no Lean.ofReduceBool or Lean.trustCompiler: native evaluation adds an axiom with a

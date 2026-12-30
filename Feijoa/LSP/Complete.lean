@@ -203,7 +203,7 @@ theorem checkSurfaceCharModules_rootSteps {files : ModName → Option (List Char
   rw [← hImps] at hChkRoot
   refine ⟨deps, rootMod, coreDeps, metaEnvDeps, globalsDeps, stDeps, hLoad, hRootNm, ?_, hNames,
     sdecls, globalsEnd, _, _, hDecls, hValRoot, hChkRoot⟩
-  simp only [checkDepsPrefix, hElabDeps, hValDeps, hChkDeps, Except.mapError, bind, Except.bind]
+  simp only [checkDepsPrefix, checkElabDeps, hElabDeps, hValDeps, hChkDeps, Except.mapError, bind, Except.bind]
 
 /-- **Batch acceptance gives every step of the server's cold path (issue #205):** when
     `checkSurfaceCharModules` accepts `root`, the module graph loads as `deps ++ [rootMod]`,
@@ -229,35 +229,42 @@ theorem checkSurfaceCharModules_coldPath {files : ModName → Option (List Char)
     cks, _, _, _, hIncr⟩
 
 
-/-- Under `ModPrefixEntryInv`, a module-prefix cache hit returns the dependency state that a miss
-    computes, so `resolveDepsPrefix` succeeds whenever `checkDepsPrefix` does. -/
+/-- A module-prefix cache hit, and imports elaborated from the store, give the dependency state that
+    checking all imports again computes, so `resolveDepsPrefix` succeeds whenever `checkDepsPrefix` does. -/
 theorem resolveDepsPrefix_complete {stOpen : ServerState}
     {depSources : List (ModName × String)} {deps : List SurfaceModule}
     {coreDeps : List CoreModule} {metaEnvDeps : SurfaceMetaEnv} {globalsDeps : List GlobalInfo}
     {stDeps : CheckState}
-    (hCache : ∀ e ∈ stOpen.modPrefixCache, ModPrefixEntryInv e)
+    (hInv : ServerStateInv stOpen)
     (hParsed : DepSourcesParsed depSources deps)
     (hChk : checkDepsPrefix stOpen.fuel deps = .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps)) :
-    ∃ entry stAfter n,
-      resolveDepsPrefix stOpen depSources deps = .ok (entry, stAfter, n) ∧
+    ∃ entry stAfter n k,
+      resolveDepsPrefix stOpen depSources deps = (stAfter, .ok (entry, n, k)) ∧
       entry.coreDeps = coreDeps ∧ entry.metaEnv = metaEnvDeps ∧ entry.globals = globalsDeps ∧
       entry.checkState = stDeps ∧
-      stAfter.fuel = stOpen.fuel ∧ stAfter.declPrefixCache = stOpen.declPrefixCache := by
-  unfold resolveDepsPrefix
-  cases hFind : stOpen.modPrefixCache.find? (fun e => e.depSources == depSources && e.fuel == stOpen.fuel) with
-  | some hit =>
-      have hMem := List.mem_of_find?_eq_some hFind
-      have hPred := List.find?_some hFind
-      obtain ⟨hSrcB, hFuelB⟩ := Bool.and_eq_true _ _ |>.mp hPred
-      obtain ⟨hHitParsed, hHitChk⟩ := hCache hit hMem
-      rw [eq_of_beq hSrcB] at hHitParsed
-      rw [depSourcesParsed_det hHitParsed hParsed, eq_of_beq hFuelB, hChk] at hHitChk
-      simp only [Except.ok.injEq, Prod.mk.injEq] at hHitChk
-      obtain ⟨h1, h2, h3, h4⟩ := hHitChk
-      exact ⟨hit, stOpen, deps.length, rfl, h1.symm, h2.symm, h3.symm, h4.symm, rfl, rfl⟩
-  | none =>
-      simp only [hChk, bind, Except.bind]
-      exact ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      stAfter.fuel = stOpen.fuel ∧ stAfter.declPrefixCache = stOpen.declPrefixCache ∧
+      ServerStateInv stAfter := by
+  have hStep := resolveDepsPrefix_inv hInv hParsed
+  have hDecl : (resolveDepsPrefix stOpen depSources deps).1.declPrefixCache = stOpen.declPrefixCache := by
+    unfold resolveDepsPrefix
+    split
+    · rfl
+    · dsimp only; split <;> rfl
+  have hOk : ∃ r, (resolveDepsPrefix stOpen depSources deps).2 = .ok r := by
+    unfold resolveDepsPrefix
+    split
+    · exact ⟨_, rfl⟩
+    · dsimp only
+      rw [(elabDepModulesMemo_eq hInv.elabMemoOk).2]
+      rw [checkDepsPrefix] at hChk
+      rw [hChk]
+      exact ⟨_, rfl⟩
+  obtain ⟨⟨entry, n, k⟩, hOk⟩ := hOk
+  have hEntry := hStep.2.2 entry n k hOk
+  rw [hChk] at hEntry
+  simp only [Except.ok.injEq, Prod.mk.injEq] at hEntry
+  obtain ⟨h1, h2, h3, h4⟩ := hEntry
+  exact ⟨entry, _, n, k, Prod.ext rfl hOk, h1.symm, h2.symm, h3.symm, h4.symm, hStep.2.1, hDecl, hStep.1⟩
 
 /-- When no declaration-prefix entry for the module holds a checkpoint, checking starts from the
     dependency state. -/
@@ -309,10 +316,10 @@ theorem analyzeDocument_checkedOk_complete_cold {disk : WorkspaceDiskMap} {st : 
   have hDepsParsed := depSourcesParsed_of_all_parse
     (effFiles := effectiveFilesFor disk st uri version? text rootMod.name) deps
     (fun m hm => hAllParse m (List.mem_append_left _ hm))
-  obtain ⟨entry, stAfter, n, hRes, hCore, hMeta, hGlob, hSt, hFuel, hDecl⟩ :=
+  obtain ⟨entry, stAfter, n, k, hRes, hCore, hMeta, hGlob, hSt, hFuel, hDecl, hInvAfter⟩ :=
     resolveDepsPrefix_complete
       (stOpen := { st with openDocs := upsertOpenDoc st.openDocs ({ uri, version?, text, modName? := some rootMod.name } : OpenDoc) })
-      hInv.modCacheOk hDepsParsed hDepsChk
+      ⟨hInv.modCacheOk, hInv.elabMemoOk, hInv.declCacheOk, hInv.snapsOk⟩ hDepsParsed hDepsChk
   have hLDP : lookupDeclPrefix stAfter entry
       (deps.map fun dm => (dm.name, (effectiveFilesFor disk st uri version? text rootMod.name
         (modNameToPath dm.name)).getD "")) rootMod =
@@ -322,7 +329,10 @@ theorem analyzeDocument_checkedOk_complete_cold {disk : WorkspaceDiskMap} {st : 
   simp only [hParse]
   simp only [hLoad, List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
     List.singleton_append, List.reverse_reverse]
-  simp only [hRes, hGlob, hNames, hLDP, List.length_nil, List.drop_zero, hFuel, hMeta, hSt, hIncr]
+  rw [hGlob, hMeta, hSt] at hLDP
+  have hKnown := fun ds => checkDeclsKnown_lookup (ds := ds) hInvAfter hLDP
+  rw [hFuel] at hKnown
+  simp only [hRes, hGlob, hNames, hLDP, hKnown, List.length_nil, List.drop_zero, hFuel, hIncr]
   simp [findSnapshot, upsertSnapshot]
 
 end Feijoa.LSP

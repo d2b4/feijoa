@@ -39,7 +39,8 @@ TOOL_SPECS: List[Dict[str, Any]] = [
         "description": (
             "Sync a .fj file (and any modified workspace imports) from disk into the warm "
             "feijoa lsp server and return diagnostics, elapsed milliseconds, and incremental "
-            "cache reuse stats (reusedDepMods, reusedDecls, checkedDecls). Uses verified "
+            "cache reuse stats (reusedDepMods, reusedDecls, checkedDecls; the counts reusedDepElabs "
+            "and reusedDeclElabs are of elaborations used again). Uses verified "
             "in-memory prefix reuse (~7-10 ms on tail edits)."
         ),
         "inputSchema": {
