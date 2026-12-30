@@ -1,6 +1,6 @@
 # How Feijoa Should Provide Higher Inductive Types
 
-**Status:** proposal, 2026-12-30. Dan asked for it that day. [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) takes up its recommendations. It says what the agents decided and what waits for the owner. The rest of this page is as it was before the decision, except that the examples now use pushouts.
+**Status:** proposal, 2026-12-30. Dan asked for it that day. [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) takes up its recommendations. It says what the agents decided and what is not carried out yet. The rest of this page is as it was before the decision, except that the examples now use pushouts.
 
 **The decision.** A higher inductive type is a type given by points and paths between them. Feijoa has five built in: the circle, suspensions, propositional truncations, set quotients and pushouts. Should it keep the built-in suspension, define suspensions from pushouts, or let authors declare such types?
 
@@ -131,7 +131,7 @@ The poles are `inlP tt` and `inrP tt`, and the meridian of `a` is `glueP a i`.
 - **One proof gets longer,** of the 59 declarations in `Suspension.fj` and `Hopf.fj`. All 59 check when rewritten, the Hopf fibration among them.
 - **Three theorems about the model lose their subject:** that the poles of `Susp Empty` differ, and two that say the surface of the sphere is not constant. They have to be proved again for pushouts, or go. The second fact is also a theorem inside Feijoa (`surfMerid_ne_refl` in `Hopf.fj`), and that one survives the rewriting. We would prove the three again if the existing proofs for pushouts carry over, and otherwise say in the pull request what is lost.
 
-**The order of work,** if the owner agrees:
+**The order of work:**
 
 1. Wait for [core with numbered variables](../decisions/adr-31-numbered-core-variables.md), which rewrites many of the same files.
 2. Move the examples and the tests to the definition, and prove the three theorems for pushouts.
