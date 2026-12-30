@@ -31,7 +31,7 @@ These are about the sponsor's own resources, or a step that no later change coul
 3. **A step that cannot be undone** and that is taken in the sponsor's name or with the sponsor's accounts, such as publishing something or writing to other people. Choosing a license ([#10](https://github.com/d2b4/feijoa/issues/10)) also needs the agreement of everybody who holds copyright in the text.
 4. **How many approvals a merge needs, and whose,** and this list. The reviewers are agents that the sponsor runs, and nobody should set the limits of their own authority.
 
-Danblick's [Settling a question without Dan](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/settling-a-question.md) says how the sponsor's agents ask about these.
+The sponsor's agents get a page with their work that says how to ask about these. It is not public.
 
 ## What this does not yet provide
 
