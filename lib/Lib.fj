@@ -167,3 +167,4 @@ import Foundations.Equivalences
 import Foundations.TruncModality
 import Hierarchy.FinNat
 import Combinatorics.FiniteType
+import Hierarchy.Projective
