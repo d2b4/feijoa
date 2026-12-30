@@ -1018,8 +1018,8 @@ example :
 example :
     ∀ (whnfFuel : Nat) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
       (st : Feijoa.Frontend.Surface.ElabState) (lctx : List Feijoa.Frontend.Surface.LocalEntry)
-      (target : Nat) (t : Feijoa.Frontend.Surface.ETm),
-      (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t).count =
+      (target : Nat) (t : Feijoa.Frontend.Surface.ETm) (exp? : Option Feijoa.Frontend.Surface.ETm),
+      (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t exp?).count =
         t.countVar target :=
   Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar
 
@@ -1057,9 +1057,9 @@ example :
       tZ.hasAnyMeta = false →
       tZ.countVar 0 = 0 →
       (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
-        0 bZ).depUse = false →
+        0 bZ (some tZ)).depUse = false →
       (match (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2
-        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ).ty? with
+        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ (some tZ)).ty? with
         | some tyS => tyS.countVar 0 == 0 | none => true) = true →
       (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
         body' bodyTy expected?).1.size =

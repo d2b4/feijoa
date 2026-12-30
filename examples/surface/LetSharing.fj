@@ -1,0 +1,41 @@
+-- Values that a `let` must compute once in the extracted program (docs/design/elaborator.md, "Sharing in
+-- local `let`").
+
+module Surface.LetSharing
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- Both halves of n, by counting: a function that is slow enough to notice, and returns a pair
+def halves (n : Nat) : Nat * Nat :=
+  match n with
+  | zero => (0, 0)
+  | succ k => (snd (halves k), succ (fst (halves k)))
+  end
+
+-- Each `let` uses both parts of the pair before it. Copying a value to each use doubles the time with every
+-- `let`, so the twelve of them would take 4,095 calls of `halves` in place of 12.
+def halve_often (n : Nat) : Nat :=
+  let a : Nat * Nat := halves n in
+  let b : Nat * Nat := halves (add (fst a) (snd a)) in
+  let c : Nat * Nat := halves (add (fst b) (snd b)) in
+  let d : Nat * Nat := halves (add (fst c) (snd c)) in
+  let e : Nat * Nat := halves (add (fst d) (snd d)) in
+  let f : Nat * Nat := halves (add (fst e) (snd e)) in
+  let g : Nat * Nat := halves (add (fst f) (snd f)) in
+  let h : Nat * Nat := halves (add (fst g) (snd g)) in
+  let i : Nat * Nat := halves (add (fst h) (snd h)) in
+  let j : Nat * Nat := halves (add (fst i) (snd i)) in
+  let k : Nat * Nat := halves (add (fst j) (snd j)) in
+  let l : Nat * Nat := halves (add (fst k) (snd k)) in
+  add (fst l) (snd l)
+
+def map_nat (f : Nat -> Nat) (l : List Nat) : List Nat :=
+  match l with
+  | nil => nil
+  | cons h t => cons (f h) (map_nat f t)
+  end
+
+-- The one use of `h` is in a function that runs once for each item.
+def add_half (n : Nat) (l : List Nat) : List Nat :=
+  let h : Nat := snd (halves n) in map_nat (fun b => add h b) l

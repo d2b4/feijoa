@@ -105,8 +105,27 @@ structure VarUsage where
   depUse : Bool
   ty? : Option ETm := none
 
+/-- The motive of a recursor as the type of its branches, if it does not depend on the scrutinee. -/
+private def constMotive? (C : ETm) : Option ETm :=
+  if C.countVar 0 == 0 then some (C.tsubst1 0 (.leaf .tt)) else none
+
+/-- The two component types of a pair type whose second does not depend on the first. -/
+private def peelProdType? (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
+    (lctx : List LocalEntry) (ty : ETm) : Option (ETm × ETm) :=
+  let prod (A B : ETm) : Option (ETm × ETm) :=
+    if B.hasAnyMeta then none else (constMotive? B).map (A, ·)
+  match ty with
+  | .sigma _ A B => prod A B
+  | _ =>
+      match peelWhnfType? whnfFuel globals st lctx ty with
+      | some (.sigma _ A B) => prod A B
+      | _ => none
+
+/-- The summary of `target` in a term whose expected type is `exp?`, if it is known. A pair needs it:
+    without it, the type of the second component may depend on the first. -/
 def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
-    (lctx : List LocalEntry) (target : Nat) : ETm → VarUsage
+    (lctx : List LocalEntry) (target : Nat) (t : ETm) (exp? : Option ETm := none) : VarUsage :=
+  match t with
   | .lvar idx =>
       { count := if idx == target then 1 else 0,
         depUse := false,
@@ -127,7 +146,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
   | .loop _ => { count := 0, depUse := false, ty? := some (.leaf .s1) }
   | .unOp op a =>
       match op with
-      | .el | .lift | .list | .cList | .trunc | .cTrunc | .snd =>
+      | .el | .lift | .list | .cList | .trunc | .cTrunc =>
           let c := a.countVar target
           { count := c, depUse := c > 0, ty? := none }
       | .succ =>
@@ -144,6 +163,12 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
                 | _ => none
             | none => none
           { count := ua.count, depUse := ua.depUse, ty? := fstTy? }
+      | .snd =>
+          -- The type of `snd a` has no `a` in it when the pair type is not dependent (#593).
+          let ua := scanVarUsage whnfFuel globals st lctx target a
+          let sndTy? := (ua.ty?.bind (peelProdType? whnfFuel globals st lctx)).map (·.2)
+          { count := ua.count, depUse := if sndTy?.isSome then ua.depUse else ua.count > 0,
+            ty? := sndTy? }
       | .inl | .inr | .inTrunc | .quotIn | .inlP | .inrP =>
           let ua := scanVarUsage whnfFuel globals st lctx target a
           { count := ua.count, depUse := ua.depUse, ty? := none }
@@ -151,8 +176,9 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       match op with
       | .app =>
           let uf := scanVarUsage whnfFuel globals st lctx target f
-          let uu := scanVarUsage whnfFuel globals st lctx target u
-          match uf.ty?.bind (peelPiType? whnfFuel globals st lctx) with
+          let pi? := uf.ty?.bind (peelPiType? whnfFuel globals st lctx)
+          let uu := scanVarUsage whnfFuel globals st lctx target u (pi?.map (·.1))
+          match pi? with
           | some (dom, cod) =>
               let nonDepSlot :=
                 !dom.hasAnyMeta && !cod.hasAnyMeta &&
@@ -167,7 +193,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
                 depUse := uf.depUse || uu.count > 0,
                 ty? := none }
       | .ann =>
-          let uf := scanVarUsage whnfFuel globals st lctx target f
+          let uf := scanVarUsage whnfFuel globals st lctx target f (some u)
           let cu := u.countVar target
           let annDep := if !u.hasAnyMeta && cu == 0 then uf.depUse else (uf.count > 0 || cu > 0)
           { count := uf.count + cu, depUse := annDep, ty? := some u }
@@ -175,9 +201,12 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
           let c := f.countVar target + u.countVar target
           { count := c, depUse := c > 0, ty? := none }
       | .pair =>
-          let cf := f.countVar target
-          let uu := scanVarUsage whnfFuel globals st lctx target u
-          { count := cf + uu.count, depUse := cf > 0 || uu.depUse, ty? := none }
+          let prod? := exp?.bind (peelProdType? whnfFuel globals st lctx)
+          let uf := scanVarUsage whnfFuel globals st lctx target f (prod?.map (·.1))
+          let uu := scanVarUsage whnfFuel globals st lctx target u (prod?.map (·.2))
+          { count := uf.count + uu.count,
+            depUse := (if prod?.isSome then uf.depUse else uf.count > 0) || uu.depUse,
+            ty? := none }
       | .cons =>
           let uf := scanVarUsage whnfFuel globals st lctx target f
           let uu := scanVarUsage whnfFuel globals st lctx target u
@@ -188,7 +217,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
   | .lam y A b =>
       let cA := A.countVar target
       let ub := scanVarUsage whnfFuel globals st ({ name := y, ty := A, val? := none } :: lctx)
-        (target + 1) b
+        (target + 1) b ((exp?.bind (peelPiType? whnfFuel globals st lctx)).map (·.2))
       { count := cA + ub.count,
         depUse := cA > 0 || (A.hasAnyMeta && ub.count > 0) || ub.depUse,
         ty? := ub.ty?.map (.pi .explicit y A) }
@@ -239,18 +268,20 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
   | .boolRec _ C u u0 u1 =>
       let cC := C.countVar (target + 1)
       let uu := scanVarUsage whnfFuel globals st lctx target u
-      let u0' := scanVarUsage whnfFuel globals st lctx target u0
-      let u1' := scanVarUsage whnfFuel globals st lctx target u1
+      let C? := constMotive? C
+      let u0' := scanVarUsage whnfFuel globals st lctx target u0 C?
+      let u1' := scanVarUsage whnfFuel globals st lctx target u1 C?
       let scrutDep := C.countVar 0 > 0 && uu.count > 0
       { count := cC + uu.count + u0'.count + u1'.count,
         depUse := cC > 0 || scrutDep || uu.depUse || u0'.depUse || u1'.depUse,
         ty? := some (C.tsubst1 0 u) }
   | .natRec _ C z k ih s u =>
       let cC := C.countVar (target + 1)
-      let uz := scanVarUsage whnfFuel globals st lctx target z
+      let C? := constMotive? C
+      let uz := scanVarUsage whnfFuel globals st lctx target z C?
       let lctxS := { name := ih, ty := C.tsubst1 0 (.lvar 0), val? := none } ::
         { name := k, ty := .leaf .nat, val? := none } :: lctx
-      let us := scanVarUsage whnfFuel globals st lctxS (target + 2) s
+      let us := scanVarUsage whnfFuel globals st lctxS (target + 2) s (C?.map (·.tshift 0 2))
       let uu := scanVarUsage whnfFuel globals st lctx target u
       let scrutDep := C.countVar 0 > 0 && uu.count > 0
       { count := cC + uz.count + us.count + uu.count,
@@ -263,17 +294,19 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
         match uu.ty?.bind (peelWhnfType? whnfFuel globals st lctx) with
         | some (.binOp .sum A B) => (A, B)
         | _ => (.leaf .empty, .leaf .empty)
+      let C? := (constMotive? C).map (·.tshift 0 1)
       let uu0 := scanVarUsage whnfFuel globals st ({ name := a, ty := domA, val? := none } :: lctx)
-        (target + 1) u0
+        (target + 1) u0 C?
       let uv := scanVarUsage whnfFuel globals st ({ name := b, ty := domB, val? := none } :: lctx)
-        (target + 1) v
+        (target + 1) v C?
       let scrutDep := C.countVar 0 > 0 && uu.count > 0
       { count := cC + uu0.count + uv.count + uu.count,
         depUse := cC > 0 || scrutDep || uu0.depUse || uv.depUse || uu.depUse,
         ty? := some (C.tsubst1 0 u) }
   | .listRec _ C z h tl ih c xs =>
       let cC := C.countVar (target + 1)
-      let uz := scanVarUsage whnfFuel globals st lctx target z
+      let C? := constMotive? C
+      let uz := scanVarUsage whnfFuel globals st lctx target z C?
       let uxs := scanVarUsage whnfFuel globals st lctx target xs
       let elemTy :=
         match uxs.ty?.bind (peelWhnfType? whnfFuel globals st lctx) with
@@ -282,7 +315,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let lctxC := { name := ih, ty := C.tsubst1 0 (.lvar 0), val? := none } ::
         { name := tl, ty := .unOp .list (elemTy.tshift 0 1), val? := none } ::
         { name := h, ty := elemTy, val? := none } :: lctx
-      let uc := scanVarUsage whnfFuel globals st lctxC (target + 3) c
+      let uc := scanVarUsage whnfFuel globals st lctxC (target + 3) c (C?.map (·.tshift 0 3))
       let scrutDep := C.countVar 0 > 0 && uxs.count > 0
       { count := cC + uz.count + uc.count + uxs.count,
         depUse := cC > 0 || scrutDep || uz.depUse || uc.depUse || uxs.depUse,
@@ -821,9 +854,9 @@ def elabMethodHead? (env : ElabEnv) (lctx : List LocalEntry) (st : ElabState) (f
 /-- Whether a use of `.lvar i` in `t` can run more than once each time that `t` runs: it is in the body of a
     function, or in the step of a recursion over `Nat` or `List`. The body of a `let` that stayed a
     β-redex runs once. The answer does not matter for uses that `scanVarUsage` calls dependent, because the
-    `let` is expanded for them anyway: those in types, path abstractions and cells, in the first part of a
-    pair, and in the branches of `s1Rec`, `quotRec` and `pushoutRec`, among others. So some of them are not
-    looked for. Nor are uses in the proofs that `truncRec` and `quotRec` carry, which do not run. -/
+    `let` is expanded for them anyway: those in types, path abstractions and cells, and in the branches of
+    `s1Rec`, `quotRec` and `pushoutRec`, among others. So some of them are not looked for. Nor are uses in the
+    proofs that `truncRec` and `quotRec` carry, which do not run. -/
 def ETm.runsAgain (i : Nat) : ETm → Bool
   | .binOp .app (.binOp .ann (.lam _ _ b) _) v => b.runsAgain (i + 1) || v.runsAgain i
   | .binOp _ a b => a.runsAgain i || b.runsAgain i
@@ -866,6 +899,7 @@ def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : Li
   let bodyTyZ := zk bodyTy
   let retTy := expected?.getD (bodyTyZ.tsubst1 0 eValZ)
   let uBody := scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx) 0 bodyZ
+    (some bodyTyZ)
   let uses := uBody.count
   let usesInTy := bodyTyZ.countVar 0
   let synthTyClean := match uBody.ty? with | some tyS => tyS.countVar 0 == 0 | none => true

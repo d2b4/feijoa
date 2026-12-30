@@ -3098,6 +3098,30 @@ for entry, args, expected in (
     run(entry, args, expected)
 PY
 
+echo "  -> A value bound by let is computed once for all its uses (#593)"
+# Reads lib/.
+"$feijoa_bin" extract --root lib examples/surface/LetSharing.fj --entry Surface.LetSharing.add_half --output "$scratch/let_add_half.lean" >/dev/null
+compile_native_parallel "$scratch" let_add_half:let_add_half.lean
+# `--run`, because Lean's compiler merges equal calls and so hides copies. With a copy for each use, `halve_often`
+# takes about two minutes here, and `add_half`, whose function would compute the half again for each of its items,
+# also about two. Each takes well under a second.
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, subprocess, sys
+
+feijoa, scratch = sys.argv[1:]
+n, items = 200001, list(range(100000))
+half = (n + 1) // 2
+run = [feijoa, "extract", "--root", "lib", "examples/surface/LetSharing.fj", "--entry", "Surface.LetSharing.halve_often", "--run"]
+for cmd, stdin, expected in (
+    (run + [f"[{n}]"], "", n),
+    ([f"{scratch}/let_add_half"], json.dumps([n, items]), [half + i for i in items]),
+    ([f"{scratch}/let_add_half"], json.dumps([n, []]), []),
+):
+    r = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=20)
+    if r.returncode != 0 or json.loads(r.stdout) != expected:
+        sys.exit(f"ERROR: {cmd[0]} gave exit {r.returncode}, {r.stdout[:80]} {r.stderr[:200]}")
+PY
+
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
 import json, pathlib, subprocess, sys

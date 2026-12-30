@@ -126,22 +126,21 @@ theorem finishLetIn_size_le (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name
 /-- Single-pass `scanVarUsage` counts occurrences of `.lvar target` identically to `ETm.countVar`
     across all 52 `ETm` constructors (issue #98). -/
 theorem scanVarUsage_count_eq_countVar (whnfFuel : Nat) (globals : List GlobalInfo)
-    (st : ElabState) (lctx : List LocalEntry) (target : Nat) (t : ETm) :
-    (scanVarUsage whnfFuel globals st lctx target t).count = t.countVar target := by
-  revert lctx target
+    (st : ElabState) (lctx : List LocalEntry) (target : Nat) (t : ETm) (exp? : Option ETm) :
+    (scanVarUsage whnfFuel globals st lctx target t exp?).count = t.countVar target := by
+  revert lctx target exp?
   apply @ETm.rec
-    (motive_1 := fun t => ∀ (lctx : List LocalEntry) (target : Nat),
-      (scanVarUsage whnfFuel globals st lctx target t).count = t.countVar target)
+    (motive_1 := fun t => ∀ (lctx : List LocalEntry) (target : Nat) (exp? : Option ETm),
+      (scanVarUsage whnfFuel globals st lctx target t exp?).count = t.countVar target)
     (motive_2 := fun _ => True)
   case unOp =>
-    intro op a iha lctx target
-    cases op <;> dsimp only [scanVarUsage, ETm.countVar] <;> try exact iha lctx target
+    intro op a iha lctx target exp?
+    cases op <;> dsimp only [scanVarUsage, ETm.countVar] <;> try exact iha lctx target none
   case binOp =>
-    intro op f u ihf ihu lctx target
+    intro op f u ihf ihu lctx target exp?
     cases op
     case sum | cSum => rfl
-    case cons => dsimp only [scanVarUsage, ETm.countVar]; rw [ihf lctx target, ihu lctx target]
-    case pair => dsimp only [scanVarUsage, ETm.countVar]; rw [ihu lctx target]
+    case cons | pair => dsimp only [scanVarUsage, ETm.countVar]; rw [ihf lctx target, ihu lctx target]
     case app =>
       dsimp only [scanVarUsage, ETm.countVar]
       split <;> dsimp only <;> rw [ihf lctx target, ihu lctx target]
@@ -206,15 +205,15 @@ theorem finishLetIn_shares_size_eq (fuel : Nat) (st1 st2 : ElabState) (dctx : Li
     (hCnt : 2 ≤ bZ.countVar 0)
     (hAM : AZ.hasAnyMeta = false) (hTM : tZ.hasAnyMeta = false) (hTC : tZ.countVar 0 = 0)
     (hDep : (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
-      0 bZ).depUse = false)
+      0 bZ (some tZ)).depUse = false)
     (hSynth : (match (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
-      0 bZ).ty? with | some tyS => tyS.countVar 0 == 0 | none => true) = true) :
+      0 bZ (some tZ)).ty? with | some tyS => tyS.countVar 0 == 0 | none => true) = true) :
     (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
       expected?).1.size = body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 := by
   have hCountEq :
-      (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ).count =
-        bZ.countVar 0 :=
-    scanVarUsage_count_eq_countVar fuel globals st2 _ 0 bZ
+      (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ
+        (some tZ)).count = bZ.countVar 0 :=
+    scanVarUsage_count_eq_countVar fuel globals st2 _ 0 bZ (some tZ)
   have hTCb : (tZ.countVar 0 == 0) = true := by rw [hTC]; rfl
   unfold finishLetIn
   refine ite_fst_elim
@@ -223,7 +222,7 @@ theorem finishLetIn_shares_size_eq (fuel : Nat) (st1 st2 : ElabState) (dctx : Li
     (fun hNot => False.elim (hNot ?_))
   refine Bool.and_eq_true_iff.mpr ⟨?_, ?_⟩
   · dsimp only []
-    rw [hA, hb]
+    rw [hA, hb, hT]
     dsimp only []
     rw [hCountEq]
     obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' hCnt

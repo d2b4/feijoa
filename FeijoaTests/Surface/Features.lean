@@ -1358,6 +1358,34 @@ private def letProbeMentions (nm pat : String) : Bool :=
 #guard (letProbeBody? "probeDepSigma").isSome && !letProbeMentions "probeDepSigma" "fun (b"
 #guard (letProbeBody? "probeHitBoundary").isSome && !letProbeMentions "probeHitBoundary" "fun (l"
 
+-- 57b. Issue #593: a value is shared too when both parts of a pair are used, inside a pair, and when its one
+--      use may run many times. Each shape that is shared has a twin that is not.
+private def letOnceSrc : String :=
+  "module LetOnce\n\
+   def dup (n : Nat) : Nat * Nat := (n, n)\n\
+   def k2 (m n : Nat) : Nat := m\n\
+   def app3 (f : Nat -> Nat) : Nat := f 3\n\
+   def bothParts (n : Nat) : Nat := let a : Nat * Nat := dup n in k2 (fst a) (snd a)\n\
+   def onePart (n : Nat) : Nat := let a : Nat * Nat := dup n in snd a\n\
+   def swapped (n : Nat) : Nat * Nat := let a : Nat * Nat := dup n in (snd a, fst a)\n\
+   def underLam (n : Nat) : Nat -> Nat := let a : Nat := k2 n n in fun b => k2 a b\n\
+   def passedOn (n : Nat) : Nat := let a : Nat := k2 n n in app3 (fun b => k2 a b)\n\
+   def inStep (n m : Nat) : Nat :=\n\
+     let a : Nat := k2 n n in match m with | zero => zero | succ k => k2 (inStep n k) a end\n\
+   def inCase (n m : Nat) : Nat :=\n\
+     let a : Nat := k2 n n in match m with | zero => zero | succ k => k2 k a end\n"
+
+private def letOnceShares? (nm : String) : Option Bool := do
+  let rep ← (checkSurfaceCharModules
+    (fun mn => if mn == pathToModName "LetOnce" then some letOnceSrc.toList else none)
+    (pathToModName "LetOnce") 512).toOption
+  let d ← (rep.coreReport.modules.flatMap (·.decls)).find? (fun d => d.name == nm.toList)
+  let b ← d.body
+  return ((prettyCoreExpr b.named).splitOn "(fun (a :").length > 1
+
+#guard ["bothParts", "swapped", "underLam", "passedOn", "inStep"].all (letOnceShares? · == some true)
+#guard ["onePart", "inCase"].all (letOnceShares? · == some false)
+
 -- Negative control: wrong endpoint under shared `let` chain must fail typechecking.
 private def letShareBadSrc : String :=
   "module LetShareBad\n" ++ letPathPrelude ++

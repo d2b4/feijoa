@@ -554,7 +554,7 @@ Maps `nat` to OCaml's `int`, with uncertified replacements for named functions, 
 
 ### Peyton Jones, Partain and Santos 1996
 
-Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindings to give faster programs.* ICFP 1996. [Authors' copy](https://www.microsoft.com/en-us/research/wp-content/uploads/1996/05/float.pdf)
+Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindings to give faster programs.* ICFP 1996. [doi:10.1145/232627.232630](https://doi.org/10.1145/232627.232630) · [Authors' copy](https://www.microsoft.com/en-us/research/wp-content/uploads/1996/05/float.pdf)
 
 Moves a `let` inwards to the branch that uses it, and never into a function, in a compiler for a lazy language. Extracted programs do the same with a strict `let` ([folds that stop early](design/extraction.md#folds-that-stop-early-592-599)). Read: sections 1, 2 and 3.1. Stored copy: `sha256:1a514b986073e8c0544880e8b37702b8a6216fbb75c70dbf49453de2c659c052`.
 
@@ -562,7 +562,7 @@ Moves a `let` inwards to the branch that uses it, and never into a function, in 
 
 Simon Peyton Jones and Simon Marlow. *Secrets of the Glasgow Haskell Compiler Inliner.* Workshop on Implementing Declarative Languages, 1999. [authors' version](https://www.microsoft.com/en-us/research/wp-content/uploads/2002/07/inline.pdf) · journal version, 2002: [doi:10.1017/S0956796802004331](https://doi.org/10.1017/S0956796802004331)
 
-Section 2.2 says why a value with a single use must not be moved into a function: it is then computed at each call, and the program can become slower without bound. The elaborator follows this for `let` ([Elaborator choice](design/elaborator.md)). [GHC 9.12.1](https://github.com/ghc/ghc/blob/ghc-9.12.1-release/compiler/GHC/Core/Opt/Simplify/Utils.hs#L1515) makes the exception for constants and functions that Feijoa makes (`canInlineInLam`). Read, in the workshop version: section 2.2 and the kinds of occurrence that the paper tells apart. Stored copy: `sha256:1aa0cd530e4ca6c220782b8b5fc603b95e1004cc0a25eef6f946adb1918211a5`.
+Section 2.2 says why a value with a single use must not be moved into a function: it is then computed at each call, and the program can become slower without bound. The elaborator follows this for `let` ([sharing](design/elaborator.md#sharing-in-local-let)). [GHC 9.12.1](https://github.com/ghc/ghc/blob/ghc-9.12.1-release/compiler/GHC/Core/Opt/Simplify/Utils.hs#L1515) makes the exception for constants and functions that Feijoa makes (`canInlineInLam`). Read, in the workshop version: section 2.2 and the kinds of occurrence that the paper tells apart. Stored copy: `sha256:1aa0cd530e4ca6c220782b8b5fc603b95e1004cc0a25eef6f946adb1918211a5`.
 
 ### Rocq division of naturals
 
