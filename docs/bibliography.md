@@ -2,7 +2,7 @@
 
 This document lists the papers, theses, systems and standards that Feijoa's design draws on. Each entry gives the work's details, a stable link, and a line on what the work means for Feijoa, naming the decision, rule-sheet section or module it informs where there is one. Other documents cite a work by linking to its entry here, so a work's details live in one place. [Terminology](terminology.md) uses these works to choose Feijoa's names.
 
-An entry added after 2026-12-12 says how much of the work was read. Where an entry gives a stored copy, the file is in Danblick's shared store, and `danblick-docs ensure sha256:<digest>` in that repository fetches it. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
+An entry added after 2026-12-12 says how much of the work was read. Where an entry gives a stored copy, the file is in the owner's private store under that digest. The digest lets anyone who has the work check that it is the same file. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
 
 Entries are grouped by topic and ordered by year within a group. To add one, check its link and its details against the work or its publisher's record rather than from memory, give a DOI or arXiv identifier where one exists, and mark preprints and theses as such.
 
@@ -422,7 +422,7 @@ A tutorial on canonical structures, the other instance mechanism ADR-19 compares
 
 Daniel Selsam, Sebastian Ullrich and Leonardo de Moura. *Tabled Typeclass Resolution.* Preprint, 2020. [arXiv:2001.04301](https://arxiv.org/abs/2001.04301)
 
-A typeclass resolution procedure that uses tabling to avoid exponential time on diamonds and divergence on cycles, implemented for Lean 4; the "tabled search" [ADR-19](decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower) would reconsider if one candidate per goal proves too weak.
+A typeclass resolution procedure that keeps a table from each subgoal to its solutions, so that a subgoal is solved once. Without the table, failing subgoals take time that is exponential in the height of a tower of diamonds, and a cycle does not end. It is implemented for Lean 4. The [list of failures](design/finite-types-in-programs.md#remembering-what-failed) in the proposal for finite types uses the idea for failures only. Read: the abstract and sections 1 and 3. It is also the "tabled search" that [ADR-19](decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower) would reconsider if one candidate per goal proves too weak.
 
 ## Verified checkers, extraction and compilation
 
@@ -443,6 +443,12 @@ Presents checking each run of a translator instead of proving the translator cor
 Henk Barendregt and Freek Wiedijk. *The challenge of computer mathematics.* Philosophical Transactions of the Royal Society A 363(1835), pp. 2351–2375, 2005. [doi:10.1098/rsta.2005.1650](https://doi.org/10.1098/rsta.2005.1650) · [author's copy](https://cs.ru.nl/~freek/pubs/rspaper.pdf)
 
 A survey of what formalised mathematics had achieved by 2005 and what it still needed. Its §3 says when a proof assistant satisfies the [de Bruijn criterion](terminology.md#de-bruijn-criterion). Read: in full, in the author's copy.
+
+### Santos 1995
+
+André Luís de Medeiros Santos. *Compilation by Transformation in Non-Strict Functional Languages.* PhD thesis, University of Glasgow, July 1995. [Copy at Microsoft](https://www.microsoft.com/en-us/research/wp-content/uploads/2017/03/santos-thesis.pdf)
+
+Defines and measures the [static argument transformation](terminology.md#static-argument-transformation) (§7.1), one of the passes proposed for [programs over finite types](design/finite-types-in-programs.md). Read: §7.1. Stored copy: `sha256:c5b9fc1f88bc938796818bda0add351984de914bae2b4fe69849d018bc07b660`.
 
 ### Brent and Zimmermann 2010
 
@@ -479,6 +485,12 @@ CakeML's machine-code targets, also cited for route C of the [native trusted bas
 Andreas Abel, Nils Anders Danielsson and Andrea Vezzosi. *Compiling Programs with Erased Univalence.* Draft, 2021. [Author's page](https://www.cse.chalmers.se/~nad/publications/abel-danielsson-vezzosi-erased-univalence.html)
 
 A compiler for a variant of Cubical Agda in which univalence and path constructors may appear only in code that the author marks as erased. The correctness proof is on paper, for a small model, and assumes three facts about the theory. The nearest earlier work to Feijoa's extraction. Feijoa's extraction needs no marks and also accepts some programs that run a transport along univalence ([extraction](design/extraction.md)). The draft's §3 lists erasure rules that make programs return wrong answers. Read: §§1–3, 4.3 and 5–8, and part of §§4.1–4.2.
+
+### Allais 2023
+
+Guillaume Allais. *Builtin Types Viewed as Inductive Families.* ESOP 2023, LNCS 13990, pp. 113–139, 2023. [doi:10.1007/978-3-031-30044-8_5](https://doi.org/10.1007/978-3-031-30044-8_5) · [arXiv:2301.02194](https://arxiv.org/abs/2301.02194)
+
+Defines types such as `Fin n` in Idris 2 as a number with an erased proof, and says how far the automatic analyses of Brady, McBride and McKinna and of Tejiščák go with the usual definition. We cite those two works through this one. Compared in [programs over finite types](design/finite-types-in-programs.md#what-other-systems-do). Read: §§1–3 and the related work, in arXiv v1. Stored copy: `sha256:cec1045b47f9e2c7c3bb662020bc2aacd29081cfa2a2a2d333cb22d48c1035c5`.
 
 ### Forster, Sozeau and Tabareau 2024
 
@@ -528,6 +540,12 @@ The Rocq development team. The extraction plugin of Rocq 9.1.1, `plugins/extract
 
 Extraction evaluates types with `Reductionops`, the elaborator's evaluator, and the kernel has its own, `CClosure` ([ADR-30](decisions/adr-30-one-evaluator.md)). Read: the imports of the three files and their calls to an evaluator. Stored copies: `sha256:372fdc479de4459ffb20f3445f03781a7f4e98dc580735a76ed25e32412fcc19`, `sha256:f5ee7a3e886aed3f6480fbaacd96fcca27b5ad8e86d2883d28f647289deb1a07` and `sha256:8070a57fe05096e9ca306d0710ac74d8829d6c3af20b800c1246deb5810067ef`.
 
+### Rocq extraction of stuck types
+
+The Rocq development team. `extraction.ml` and `mlutil.ml` in `plugins/extraction` of Rocq 9.1.1. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/plugins/extraction/extraction.ml)
+
+A type that is a stuck case split or recursion becomes `Tunknown`, and terms get unchecked casts where types disagree ([comparison](design/finite-types-in-programs.md#what-other-systems-do)). Read: the function that extracts types, and the casts `MLmagic`. Stored copies: `sha256:58b74818fa1cbf0a445ed42d5421ee7fcb275556ff5073e6786437bfef326c4c` and `sha256:3cb6a4c815f87d5192cf5ece8529aed3ff2f607cb12c8abd4a5629275888939e`.
+
 ### Rocq extraction of nat
 
 The Rocq development team. `ExtrOcamlNatInt.v` of the Rocq standard library 9.1.0. [Source](https://github.com/rocq-prover/stdlib/blob/V9.1.0/theories/extraction/ExtrOcamlNatInt.v)
@@ -564,11 +582,29 @@ The Lean developers. The type `Nat` of Lean 4.36.0, in `Init/Prelude.lean`. [Sou
 
 The kernel and the compiler treat `Nat` specially and use binary numbers for it, and an attribute on each arithmetic function names the C function that replaces it ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the comment on `Nat` and the attributes on its functions; `lean_nat_pow` in [`runtime/object.cpp`](https://github.com/leanprover/lean4/blob/v4.36.0/src/runtime/object.cpp), which refuses an exponent of 2³² or more for a base above 1; `Nat.repr` and `toDigits` in `Init/Data/Repr.lean`, which divide by ten once for each digit of a large number. Stored copies: `sha256:4e328f8f9ab8c511907489e361c418d0d0ea31759d33863f166536c4f827133e`, `sha256:8191f01219b25f6e5c2d31cec7484fb2af079376f2678f1ec9382760b10df2e7` and `sha256:d61665f84f97f41c7d49a6e7746621dd6842878b127306ea67a27d706187ec15`.
 
+### Lean 4 finite numbers
+
+The Lean developers. The type `Fin` of Lean 4.36.0, in `Init/Prelude.lean` and `Init/Data/Fin/Basic.lean`, and the compiler's `LCNF/MonoTypes.lean`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Compiler/LCNF/MonoTypes.lean)
+
+`Fin n` is a structure of a number and a proof. A structure with one field that is needed at run time is represented by that field, and a type that is not understood becomes `anyExpr`, an untyped value ([comparison](design/finite-types-in-programs.md#what-other-systems-do)). Read: the declaration of `Fin`, `castSucc` and `last`, and `toMonoType` with `hasTrivialStructure?`. Stored copies of the last two files: `sha256:bb3d4e46cb40a24f5a09e6e003c76f2b84140a598df81233f0bffe3afe08cbf4` and `sha256:0ba624d031b11e3e77eba21a31a59f373c756ee9ae67c3010b1d90b4fdf86fc3`. For `Init/Prelude.lean` see [Lean 4 natural numbers](#lean-4-natural-numbers).
+
+### MathComp ordinals
+
+The Mathematical Components team. `fintype.v` of MathComp 2.5.0. [Source](https://github.com/math-comp/math-comp/tree/mathcomp-2.5.0)
+
+The type `'I_n` pairs a number with a proof that it is below `n` ([comparison](design/finite-types-in-programs.md#what-other-systems-do)). Read: the declaration of `ordinal`. Stored copy: `sha256:489e1f966045970d2b0bf8478c53dd36eef76bad74749b9093277be70d8f7eff`.
+
 ### Agda built-in naturals
 
 The Agda team. *Built-ins,* in the user manual of Agda 2.8.0. [Source](https://github.com/agda/agda/blob/v2.8.0/doc/user-manual/language/built-ins.lagda.rst)
 
 A pragma binds a user's definition to a primitive such as `NATPLUS`, and the primitive computes on closed terms ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Before it accepts a binding, Agda checks that the definition satisfies the equations of the operation, among them the ones for division and remainder. Read: the section on natural numbers; the checks for division and remainder in [`TypeChecking/Rules/Builtin.hs`](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Rules/Builtin.hs), and the formula that computes them in [`TypeChecking/Primitive.hs`](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Primitive.hs). Stored copies: `sha256:9a248fdfdb3160e9fc05a50bfd6ef03bbdcc0000c0d432163e5918b6472036f5`, `sha256:dc9f6915ca68764dcf1e5f87d6a07d2df224584e78a9a2542d7f2256d84b5637` and `sha256:72d52c8e8f820ec6d3a0b4b8ae7e00560b0e1fc645de0afccca60ae55768c9cd`.
+
+### Agda finite types
+
+The Agda team. `Agda/Compiler/Treeless/Builtin.hs` of Agda 2.8.0, and `Data/Fin/Base.agda` of the standard library 2.3. [Compiler source](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/Compiler/Treeless/Builtin.hs) · [Library source](https://github.com/agda/agda-stdlib/blob/v2.3/src/Data/Fin/Base.agda)
+
+The compiler turns only the built-in natural numbers into integers. `Fin` stays a chain of constructors, with a recursion `toℕ` to its number ([comparison](design/finite-types-in-programs.md#what-other-systems-do)). Read: the first file, and the start of the second. Stored copies: `sha256:aa1ebac7674eeea0e85d14e7843862350d2db57cbcddc034feb039167988899b` and `sha256:4e120b3bfc615de4130b3183e42d9a36fb5ba2cf07c94deb1fb8de229b302b13`.
 
 ### Idris 2 naturals
 
@@ -576,11 +612,23 @@ The Idris developers. *Builtins,* in the documentation of Idris 2 0.8.0, and `Co
 
 Types of the shape of the natural numbers become integers, conversions are recognized by the shape of their definition, and five arithmetic functions are replaced by name ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the documentation page and the list `natHack`. Stored copies: `sha256:413f297e47db7e0812580752a0467d4d6054c6038cb080c6fbe7cc0be9c05613` and `sha256:542fc5a337fa63fd595c2ec80de2e715e5e20b985c2e6c0a5f37cc7270ddeb02`.
 
+### Idris 2 finite types
+
+The Idris developers. `TTImp/ProcessData.idr` of Idris 2 0.8.0. [Source](https://github.com/idris-lang/Idris2/blob/v0.8.0/src/TTImp/ProcessData.idr)
+
+`calcNaty` marks a declared type for representation by an integer if it has two constructors, one without run-time arguments and one with a single argument of the type itself. `Fin` has that shape ([comparison](design/finite-types-in-programs.md#what-other-systems-do)). Read: `calcNaty` and the functions beside it. Stored copy: `sha256:7160c688a19994aeac3e8aa94e26e8dfd2850293433b156c278ef632e3664771`.
+
 ### McTT
 
 Junyoung Jang, Antoine Gaulin, Jason Z. S. Hu and Brigitte Pientka. *McTT: A Verified Kernel for a Proof Assistant.* Proceedings of the ACM on Programming Languages 9(ICFP), pp. 190–221, 2025. [doi:10.1145/3747511](https://doi.org/10.1145/3747511)
 
 A kernel for Martin-Löf type theory verified in Rocq with normalization by evaluation, from which an OCaml checker is extracted.
+
+### Theocharis and Brady 2025
+
+Constantine Theocharis and Edwin Brady. *Custom Representations of Inductive Families.* TFP 2025, LNCS 15652, pp. 302–328, 2025. [arXiv:2505.21225](https://arxiv.org/abs/2505.21225)
+
+A language in which the author of a type declares how its values are represented, and proves that the representation fits. An alternative in [programs over finite types](design/finite-types-in-programs.md#the-alternatives). Read: the introduction, the examples and the passage on `Fin`, in arXiv v2. Stored copy: `sha256:fb9afd192c422c329ba8888eaa520bcfdd7dee6afdbce02c5bd27b1bce7e1c7b`.
 
 ### Khan et al. 2026
 

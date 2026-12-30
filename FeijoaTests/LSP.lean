@@ -760,7 +760,7 @@ private def libSrcChanged : String :=
     | none => false
   okDirect && okIndirect && okMissingLine
 
--- 13. A kernel error in the open file is at the wrong expression and has both types (danblick issue 45),
+-- 13. A kernel error in the open file is at the wrong expression and has both types (#630),
 -- also after an edit, when the declarations before it are used again without a check
 #guard
   let src (body : String) := s!"module K\nimport Good\ndef a (n : Nat) : Nat := n\ndef b (n : Nat) : Nat :=\n  a ({body})\n"

@@ -18,7 +18,7 @@ A request is signed when AWS credentials are in the environment. A Claude sessio
 there, and the network proxy signs again.
 
 DANBLICK_STORAGE_API_URL is for a worker whose proxy cannot sign, such as an Antigravity session. This then
-asks that API for a link to each file (danblick, y2026/m12/d27/worker_storage_api). The links can add files
+asks that API, which the owner runs, for a link to each file. The links can add files
 to the workers' area but not replace them. DANBLICK_STORAGE_API_TOKEN is sent to the API as the token. In a
 session it holds only a placeholder, which the proxy replaces with the real token.
 

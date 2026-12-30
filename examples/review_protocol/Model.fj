@@ -1,7 +1,6 @@
--- A model of the review protocol of this repository and of Danblick. Danblick's merge instructions
--- (y2026/m12/d27/feijoa_foundations/review/merge-instructions.md) and its prompt for reviewers say what
--- authors and reviewers do. README.md in this directory explains the model, what it leaves out, and what
--- the theorems say.
+-- A model of the review protocol of this repository. The merge instructions for authors and the prompt for
+-- reviewers say what each of them does. README.md in this directory explains the model, what it leaves out,
+-- and what the theorems say.
 
 module ReviewProtocol.Model
 
@@ -272,7 +271,7 @@ def start (c : Setup) : State := State_mk (fun (i : Nat) => fresh (c.extra i)) 0
 
 -- 8. Versions of the rules
 
--- As Danblick's merge instructions stood on 2026-12-28.
+-- As the merge instructions stood on 2026-12-28.
 def rules_2026_12_28 : Rules := Rules_mk true false true false false
 
 -- With the changes that the theorems need. `one_turn` is a parameter: it is false if authors who bring in
