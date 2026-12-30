@@ -349,6 +349,11 @@ private def memoStep (st : ServerState) (disk : WorkspaceDiskMap) (text : String
   ok1 == some false && ok2 == some true &&
   st2.lastStats == { reusedDepElabs := 2, reusedDeclElabs := 2, checkedDecls := 2, totalDecls := 2 }
 
+-- The count of elaborations used again is also right when an import fails.
+#guard
+  let (st, ok) := memoStep memoSt (memoDisk (memoBase "<i> two") (memoMid ++ "def bad : Nat := noSuch\n"))
+  ok == some false && st.lastStats == { reusedDepElabs := 1, totalDecls := 2 }
+
 -- An import and the open module changed together: the declarations before the edit are not
 -- elaborated again. The first one moved, so its position is taken from the new text.
 #guard

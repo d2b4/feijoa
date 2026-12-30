@@ -1232,7 +1232,8 @@ theorem analyzeDocument_checkedOk_sound {disk : WorkspaceDiskMap} {st : ServerSt
           rw [hDS] at hStep
           obtain ⟨hInvAfterDeps, hFuelAfter, hOkStep⟩ := hStep
           cases res with
-          | error ferr =>
+          | error failed =>
+              rcases failed with ⟨ferr, reusedDepElabs⟩
               try dsimp only
               refine ⟨⟨hInvAfterDeps.modCacheOk, hInvAfterDeps.elabMemoOk, hInvAfterDeps.declCacheOk,
                 upsertSnapshot_false_inv hInvAfterDeps.snapsOk rfl⟩, ?_⟩

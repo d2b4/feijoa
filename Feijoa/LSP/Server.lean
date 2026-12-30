@@ -357,10 +357,11 @@ private def placeForeignDiag (m : SurfaceModule) (d : Diagnostic) : Diagnostic :
 
 /-- Look up or compute the verified dependency-module prefix state for `deps` (`depSources`). The
     returned state keeps the imports elaborated on the way, also when one of them fails. The last
-    two numbers count the imports whose check was used again and those whose elaboration was. -/
+    two numbers count the imports whose check was used again and those whose elaboration was. An error
+    comes with the second count. -/
 def resolveDepsPrefix (stOpen : ServerState) (depSources : List (ModName × String))
     (deps : List SurfaceModule) :
-    ServerState × Except SurfaceFrontErr (ModPrefixEntry × Nat × Nat) :=
+    ServerState × Except (SurfaceFrontErr × Nat) (ModPrefixEntry × Nat × Nat) :=
   match stOpen.modPrefixCache.find? (fun e => e.depSources == depSources && e.fuel == stOpen.fuel) with
   | some hit =>
       (stOpen, .ok (hit, deps.length, deps.length))
@@ -368,7 +369,7 @@ def resolveDepsPrefix (stOpen : ServerState) (depSources : List (ModName × Stri
       let (memo, usedElabs, elaborated) := elabDepModulesMemo stOpen.fuel stOpen.elabMemo [] deps
       let stElab := { stOpen with elabMemo := memo }
       match checkElabDeps stOpen.fuel deps elaborated with
-      | .error err => (stElab, .error err)
+      | .error err => (stElab, .error (err, usedElabs))
       | .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps) =>
           let entry : ModPrefixEntry :=
             { depSources := depSources, surfaceDeps := deps, fuel := stOpen.fuel, coreDeps := coreDeps,
@@ -460,7 +461,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
             deps.map fun dm => (dm.name, (effFiles (modNameToPath dm.name)).getD "")
           -- Step A: Module-prefix cache lookup for unchanged dependencies
           match resolveDepsPrefix stOpen depSources deps with
-          | (stAfterDeps, .error ferr) =>
+          | (stAfterDeps, .error (ferr, reusedDepElabs)) =>
               let diag := lspDiagOfCli (placeForeignDiag rootMod (diagnosticOfSurfaceFrontErr ferr))
               let snap : DocSnapshot :=
                 { uri := uri, version? := version?, text := text, modName? := some rootMod.name,
@@ -468,7 +469,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
               let st1 :=
                 { stAfterDeps with
                   docSnapshots := upsertSnapshot stAfterDeps.docSnapshots snap
-                  lastStats := { reusedDepMods := 0, reusedDecls := 0, checkedDecls := 0, totalDecls := rootMod.decls.length } }
+                  lastStats := { reusedDepMods := 0, reusedDepElabs, reusedDecls := 0, checkedDecls := 0, totalDecls := rootMod.decls.length } }
               (st1, [publishDiagnosticsNotif uri version? [diag]])
           | (stAfterDeps, .ok (depEntry, reusedDepMods, reusedDepElabs)) =>
               -- Step B: Validate import spec names & look up declaration-prefix cache within `rootMod`

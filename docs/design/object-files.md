@@ -180,11 +180,11 @@ So the work depends on what the edit changed:
 
 **What is proved.** The server gives the verdict, and the error, that it would give if it elaborated everything again: `elabDepModulesMemo_eq` for the imports and `checkDeclsKnown_eq` for the open module. Both have a condition, that the stored elaborations are what the elaborator gave, and `ServerStateInv` includes it. The server starts with nothing stored, and every message keeps the invariant. The theorems that its verdict is sound, and the same as a fresh check's, therefore hold as before, without a new assumption.
 
-**What it does not do.** It keeps one elaboration for each module name, the latest. A change to one entry of an import elaborates every module that reaches it, including one that does not use that entry. And it does nothing for the first check of a session.
+**What it does not do.** It keeps one elaboration for each module name, the latest, and at most 512 of them. Beyond that it drops the oldest, so that a long session cannot grow without end. A change to one entry of an import elaborates every module that reaches it, including one that does not use that entry. And it does nothing for the first check of a session.
 
 ### Step 2: read the files that Bazel made
 
-*Proposed, not built.* With an option that names a directory of object files, the server would take a module's elaboration from its core file and interface file when it has none in memory. The matcher and the kernel would run on it as in step 1, so a wrong file could not make the server accept a wrong proof. Today `feijoa check` with core files for all imports takes 1.6 seconds on `Numbers.CutsAdd`, against 10 without. About 4 of the remaining seconds that the server needs are the open module's own elaboration, so a first check would take about 6 seconds if that module has been edited since the build, and under 2 if it has not.
+*Proposed, not built.* With an option that names a directory of object files, the server would take a module's elaboration from its core file and interface file when it has none in memory. The matcher and the kernel would run on it as in step 1, so a wrong file could not make the server accept a wrong proof. Today `feijoa check` takes 1.6 to 1.9 seconds on `Numbers.CutsAdd` with core files for the module and all its imports, against 10 from source ([compare_library.py](../experiments/object-files/compare_library.py) measures both). About 4 of the remaining seconds that the server needs are the open module's own elaboration, so a first check would take about 6 seconds if that module has been edited since the build, and under 2 if it has not.
 
 A file would count only if its digests fit: that of the module's source, and those of its imports' interface files. A module without such a file would be elaborated, as outside Bazel in general.
 
@@ -213,7 +213,7 @@ The next version of this section has to settle these before the code is written.
 
 ### Costs
 
-`ServerState` has one more store. For the open module and 42 imports the process used 184 MB after seven checks, against 212 MB before the change, because the versions of the imports now share what they have in common. The change adds about 900 lines to `Feijoa/LSP/`, over half of them for the 52 cases of the proof that elaborator terms which compare equal are equal. A change to the elaborator's term type now has to extend that proof.
+`ServerState` has one more store. For the open module and 42 imports the process used 184 MB after seven checks, against 212 MB before the change. The likely reason is that the versions of the imports now share what they have in common, which we have not measured. The change adds about 900 lines to `Feijoa/LSP/`, over half of them for the 52 cases of the proof that elaborator terms which compare equal are equal. A change to the elaborator's term type now has to extend that proof.
 
 ## Extraction
 
