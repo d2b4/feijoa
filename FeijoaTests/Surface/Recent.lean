@@ -1,6 +1,5 @@
 import Lean.Elab.Command
 import FeijoaTests.Surface.Base
-import Feijoa.Frontend.Surface.Binding.Defs
 
 /-! # Surface Tactic Hygiene, Self-Call/Implicit Determinacy (`#230`/`#231`), `#148` & `#150` Tests (§58–§66) -/
 
@@ -269,85 +268,6 @@ private def i230ImportReadingCore : CoreModule := mustParseCore
     "module I230L\nimport LibF\ndef f (n : Nat) : Nat := (fun (f : Nat) => f) n\n") "I230L" 128 with
   | .ok _ => true | .error _ => false
 
-private theorem nameMatchable_own {ctx : ValCtx} {f : Name} (hOwn : isOwnDeclName ctx f = true) :
-    nameMatchable ctx f = false := by
-  simp [nameMatchable, hOwn]
-
-/-- The only `SurfaceMatches` rules that relate the declaration's own name, when no local binder or
-    zeta-`let` has it, to a core term are the wrappers `el`, `lift` and `ann`. -/
-private theorem i230OwnNameOnlyWrapped {ctx : ValCtx} {f : Name} {l? : Option (List SLvl)} {v1 : CoreExpr}
-    (hOwn : isOwnDeclName ctx f = true) (hLet : lookupLet f ctx.letEnv = none)
-    (h : SurfaceMatches ctx (.var f l?) v1) :
-    ∃ a, (v1 = .el a ∨ v1 = .lift a ∨ ∃ A, v1 = .ann a A) ∧ SurfaceMatches ctx (.var f l?) a := by
-  have hM : nameMatchable ctx f = false := nameMatchable_own hOwn
-  cases h with
-  | elWrap h' => exact ⟨_, .inl rfl, h'⟩
-  | liftWrap h' => exact ⟨_, .inr (.inl rfl), h'⟩
-  | annWrap h' => exact ⟨_, .inr (.inr ⟨_, rfl⟩), h'⟩
-  | varSame hN _ _ => rw [hM] at hN; cases hN
-  | varQual _ hN _ _ => rw [hM] at hN; cases hN
-  | letVarZeta hL _ => rw [hLet] at hL; cases hL
-  | globalApp hC2 _ _ hN _ _ _ =>
-      cases hC2
-      rw [hM] at hN; cases hN
-  | globalAppQual hC2 _ _ hN _ _ _ =>
-      cases hC2
-      rw [hM] at hN; cases hN
-  | methodApp hC2 _ _ hN _ _ _ _ _ _ =>
-      cases hC2
-      rw [hM] at hN; cases hN
-  | qualGlobalApp hC2 _ _ _ => cases hC2
-  | @recSelfCall _ rc _ _ _ _ _ hArgs =>
-      -- A bare name has no arguments, and a structural self-call needs the scrutinee among them.
-      rcases hArgs with ⟨hC2, hMem, hArgs⟩ | ⟨hC2, _⟩
-      · cases hC2
-        revert hMem hArgs
-        cases rc.expParams with
-        | nil => intro hMem; cases hMem
-        | cons _ _ => intro _ hArgs; cases hArgs
-      · cases hC2
-
-/-- `SurfaceMatches` itself, not only its checker, relates the declaration's own name, when no local
-    binder or zeta-`let` has it, to no core term at all, so in particular to no global. -/
-theorem i230OwnNameMatchesNothing (ctx : ValCtx) (f : Name) (l? : Option (List SLvl))
-    (hOwn : isOwnDeclName ctx f = true) (hLet : lookupLet f ctx.letEnv = none) :
-    ∀ v1, ¬ SurfaceMatches ctx (.var f l?) v1 := by
-  intro v1
-  induction v1 with
-  | el a ih =>
-      intro h; obtain ⟨a', he, h'⟩ := i230OwnNameOnlyWrapped hOwn hLet h
-      rcases he with he | he | ⟨_, he⟩ <;> cases he; exact ih h'
-  | lift a ih =>
-      intro h; obtain ⟨a', he, h'⟩ := i230OwnNameOnlyWrapped hOwn hLet h
-      rcases he with he | he | ⟨_, he⟩ <;> cases he; exact ih h'
-  | ann a A iha _ =>
-      intro h; obtain ⟨a', he, h'⟩ := i230OwnNameOnlyWrapped hOwn hLet h
-      rcases he with he | he | ⟨_, he⟩ <;> cases he; exact iha h'
-  | _ =>
-      intro h; obtain ⟨_, he, _⟩ := i230OwnNameOnlyWrapped hOwn hLet h
-      rcases he with he | he | ⟨_, he⟩ <;> cases he
-
-/-- A call `f u` headed by the declaration's own name matches no core application, so not the
-    issue's import reading `f k` or `LibF.f k`. Its only reading is the induction hypothesis,
-    through `recSelfCall`. -/
-theorem i230OwnCallMatchesNoApp (ctx : ValCtx) (f : Name) (l? : Option (List SLvl)) (u : SurfaceExpr)
-    (hOwn : isOwnDeclName ctx f = true) (hLet : lookupLet f ctx.letEnv = none) :
-    ∀ hd u', ¬ SurfaceMatches ctx (.app (.var f l?) u) (.app hd u') := by
-  have hM : nameMatchable ctx f = false := nameMatchable_own hOwn
-  intro hd u' h
-  cases h with
-  | noImpApp _ hf _ => exact i230OwnNameMatchesNothing ctx f l? hOwn hLet hd hf
-  | globalApp hC2 _ _ hN _ _ _ =>
-      cases hC2
-      rw [hM] at hN; cases hN
-  | globalAppQual hC2 _ _ hN _ _ _ =>
-      cases hC2
-      rw [hM] at hN; cases hN
-  | methodApp hC2 _ _ hN _ _ _ _ _ _ =>
-      cases hC2
-      rw [hM] at hN; cases hN
-  | qualGlobalApp hC2 _ _ _ => cases hC2
-
 -- 63. Issue #231: `noImpApp` does not apply to an application headed by a global with an implicit
 --     parameter, so there an explicit argument cannot fill the implicit slot. Before the fix the
 --     core `constN true` (with `true` as `b`) matched the source `constN true` of type
@@ -408,81 +328,6 @@ private def i235Core : CoreModule :=
 #guard coreChecksOk i235Core
 #guard match checkSurfaceModsMatches 64 [] [mustParseSurface i235Src] [i235Core] with
   | .ok _ => true | .error _ => false
-
-/-- In `SurfaceMatches` itself, an application headed by an unqualified global for which
-    `implicitGlobalHead` holds has its arguments matched by binder mode (`SurfaceArgsMatch`), against
-    the global's modes in the current module or in an import it resolves to: an explicit argument
-    fills only an explicit slot. `i231ArgsByModeQual` covers a qualified head. -/
-theorem i231ArgsByMode (ctx : ValCtx) (f u : SurfaceExpr) (f' u' : CoreExpr) (g : Name)
-    (l? : Option (List SLvl)) (args : List SurfaceExpr)
-    (hHead : collectSurfaceApp (.app f u) = (.var g l?, args))
-    (hImp : implicitGlobalHead ctx (.app f u) = true)
-    (h : SurfaceMatches ctx (.app f u) (.app f' u')) :
-    SurfaceArgsMatch ctx (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) args
-        (collectSApp (.app f' u')).2 ∨
-      ∃ m, varResolvesToImport ctx m g = true ∧
-        SurfaceArgsMatch ctx (lookupQualMetaModes ctx.metaEnv m g) args (collectSApp (.app f' u')).2 := by
-  cases h with
-  | noImpApp hN _ _ => rw [hImp] at hN; cases hN
-  | globalApp hC2 hC1 _ _ _ _ hArgs =>
-      rw [hHead] at hC2; simp only [Prod.mk.injEq, SurfaceExpr.var.injEq] at hC2
-      obtain ⟨⟨rfl, _⟩, rfl⟩ := hC2
-      exact .inl (by rw [hC1]; exact hArgs)
-  | globalAppQual hC2 hC1 _ _ hRes _ hArgs =>
-      rw [hHead] at hC2; simp only [Prod.mk.injEq, SurfaceExpr.var.injEq] at hC2
-      obtain ⟨⟨rfl, _⟩, rfl⟩ := hC2
-      exact .inr ⟨_, hRes, by rw [hC1]; exact hArgs⟩
-  | methodApp hC2 _ _ _ hNG _ _ _ _ _ =>
-      -- A method's head names no global, so it is no implicit global head.
-      rw [hHead] at hC2; simp only [Prod.mk.injEq, SurfaceExpr.var.injEq] at hC2
-      obtain ⟨⟨rfl, _⟩, rfl⟩ := hC2
-      rw [implicitGlobalHead_eq, hHead] at hImp
-      have hModes : lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g = [] := by
-        unfold noGlobalUnqual at hNG
-        unfold lookupMetaModesSpecs
-        split at hNG
-        · rename_i hR; rw [hR]; rfl
-        · cases hNG
-      simp only [hModes, hasImplicitMode, Bool.and_false] at hImp
-      cases hImp
-  | qualGlobalApp hC2 _ _ _ => rw [hHead] at hC2; simp at hC2
-
-/-- The same for a qualified head `m.g`: its arguments are matched against `m.g`'s binder modes. -/
-theorem i231ArgsByModeQual (ctx : ValCtx) (f u : SurfaceExpr) (f' u' : CoreExpr) (m : ModName) (g : Name)
-    (l? : Option (List SLvl)) (args : List SurfaceExpr)
-    (hHead : collectSurfaceApp (.app f u) = (.qvar m g l?, args))
-    (hImp : implicitGlobalHead ctx (.app f u) = true)
-    (h : SurfaceMatches ctx (.app f u) (.app f' u')) :
-    SurfaceArgsMatch ctx (lookupQualMetaModes ctx.metaEnv m g) args (collectSApp (.app f' u')).2 := by
-  cases h with
-  | noImpApp hN _ _ => rw [hImp] at hN; cases hN
-  | globalApp hC2 _ _ _ _ _ _ => rw [hHead] at hC2; simp at hC2
-  | globalAppQual hC2 _ _ _ _ _ _ => rw [hHead] at hC2; simp at hC2
-  | methodApp hC2 _ _ _ _ _ _ _ _ _ => rw [hHead] at hC2; simp at hC2
-  | qualGlobalApp hC2 hC1 _ hArgs =>
-      rw [hHead] at hC2; simp only [Prod.mk.injEq, SurfaceExpr.qvar.injEq] at hC2
-      obtain ⟨⟨rfl, rfl, _⟩, rfl⟩ := hC2
-      rw [hC1]; exact hArgs
-
-/-- The issue's reading: with modes `{b} (c)`, `c a` matches no core `c a'`, since `a'` would
-    have to fill the implicit slot `b`. -/
-theorem i231ExplicitNotInImplicitSlot (ctx : ValCtx) (c : Name) (a : SurfaceExpr) (ls : List SLvl)
-    (a' : CoreExpr)
-    (hImp : implicitGlobalHead ctx (.app (.var c none) a) = true)
-    (hModes : lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs c = [.implicit, .explicit]) :
-    ¬ SurfaceMatches ctx (.app (.var c none) a) (.app (.var c ls) a') := by
-  intro h
-  cases h with
-  | noImpApp hN _ _ => rw [hImp] at hN; cases hN
-  | globalApp hC2 hC1 _ _ _ _ hArgs =>
-      cases hC2
-      cases hC1
-      rw [hModes] at hArgs
-      cases hArgs with
-      | skipImp hRest => cases hRest
-  | globalAppQual _ hC1 _ _ _ _ _ => cases hC1
-  | methodApp _ hC1 _ _ _ _ _ _ _ _ => cases hC1
-  | qualGlobalApp hC2 _ _ _ => cases hC2
 
 -- 64. Printed core shows the module it was printed from (issue #150): the tests' core reader reads
 -- every module of the smoke example back unchanged, up to source positions. Nothing proves this
@@ -629,7 +474,7 @@ private def i148TailRecSrc : List Char :=
   | .error _ => false
 end Issue148Tests
 
--- 66. Issue #150: PrettyCore `PrettyWf` / `parseCoreChars` corner cases & `etmToCoreExpr` `idxCaptureErr` controls.
+-- 66. Issue #150: PrettyCore `PrettyWf` / `parseCoreChars` corner cases.
 section Issue150Tests
 -- 66a. Level parameter named `"max"` (not a core reserved keyword, only contextual in `max l1 l2`
 --      with `inMax = true` parenthesization) satisfies `PrettyWf = true`, round-trips through
@@ -677,38 +522,11 @@ private def i150DeepAppMod : CoreModule :=
   | .ok m' => eraseModSpans m' == eraseModSpans i150DeepAppMod
   | .error _ => false
 
--- 66c. Reason-checked negative controls for `#150` Bug A: out-of-bounds `.lvar` / `EDim.var`
---      must fail with `.nameCapture _ _ _ ['_', 'v']` (resp. `['_', 'd']`) rather than silently
---      retargeting to local index `0` under a `['_', 'v']` / `['_', 'd']` binder or to a global.
-#guard match etmToCoreExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) [] ["_v".toList] (.lvar 3) with
-  | .error (.nameCapture _ _ _ nm) => nm == ['_', 'v']
-  | _ => false
-#guard match etmToCoreExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) [] [] (.lvar 0) with
-  | .error (.nameCapture _ _ _ nm) => nm == ['_', 'v']
-  | _ => false
-#guard match etmToCoreExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) ["_d".toList] ["p".toList]
-    (.papp (.lvar 0) (.var 3)) with
-  | .error (.nameCapture _ _ _ nm) => nm == ['_', 'd']
-  | _ => false
-
--- 66d. Reason-checked negative & positive controls for `#150` Bug B: a referenced `wildcardName`
---      (`_`) binder is rejected by `etmToCoreExpr` with `.nameCapture _ _ _ ['_']` (since core
---      `lookupLocal` and `coreExprToETm` never resolve `_`), whereas an unreferenced `_` binder
---      succeeds and round-trips via `coreExprToETm` to the exact outer de Bruijn index.
-#guard match etmToCoreExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) [] ["_".toList] (.lvar 0) with
-  | .error (.nameCapture _ _ _ nm) => nm == ['_']
-  | _ => false
-#guard match etmToCoreExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) ["_".toList] [] (.loop (.var 0)) with
-  | .error (.nameCapture _ _ _ nm) => nm == ['_']
-  | _ => false
-#guard match etmToCoreExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) [] ["_".toList, "x".toList] (.lvar 1) with
-  | .ok s => coreExprToETm [] ["_".toList, "x".toList] s == some (.lvar 1)
-  | .error _ => false
 end Issue150Tests
 
 -- 67. Issue #236: an annotated global with an implicit parameter, applied directly, through a typed
 --     `let`, or through an import alias. The elaborator inserts the implicit after the annotation,
---     `((idT : T) (cBool 0)) true`, and `SurfaceMatches.annImplicits` relates that to the source.
+--     `((idT : T) (cBool 0)) true`, and `Numbered.ways` relates that to the source.
 private def i236Lib : String := "module LibP\ndef idT {A : U 0} (x : El A) : El A := x\n"
 private def i236Ok (name src : String) : Bool :=
   match checkSurfaceFiles (fun m => if m == "LibP" then some i236Lib else if m == name then some src else none)

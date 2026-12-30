@@ -113,7 +113,7 @@ So a type former needs a case in every version and in every induction over terms
 
 | Candidate | Freed | Of those, run | What is lost |
 | --- | ---: | ---: | --- |
-| Proofs about the elaborator's internal form (`ElabIR/{Sound,HintSound,EmitSound,Mono}`) | 3,100 | 0 | Nothing about soundness, since elaborator output is checked anyway. They stay for now ([why](#kept-after-a-second-look)) |
+| Proofs about the elaborator's internal form (`ElabIR/{Sound,Mono}`) | 1,200 | 0 | Nothing about soundness, since elaborator output is checked anyway. They stay for now ([why](#kept-after-a-second-look)) |
 | Bounds on elaborator output (`Cost/`) | 1,000 | 0 | Theorems that no command and no other proof uses. They stay by the owner's decision ([why](#kept-after-a-second-look)) |
 | Server completeness (`Complete`, `CompleteWarm`, `DeclSpan`, `CheckpointElab`) | 600 | 0 | The proof that the server accepts whatever `check` accepts. Most of those files also carry its soundness, which stays |
 | `feijoa extract --lift-bool` | not measured | some | One example (`dynUA` in `examples/Univalence.fj`) and its tests |
@@ -123,7 +123,6 @@ So a type former needs a case in every version and in every induction over terms
 | Candidate | Freed | Of those, run | What is lost |
 | --- | ---: | ---: | --- |
 | Kernel completeness (`Complete`, `CodeComplete`, `LitComplete`) | 4,600 | 0 | The proof that well-annotated terms are not wrongly rejected; the library and the tests would have to catch that |
-| The proof that the matcher keeps bindings (`Binding/`) | 5,700 | 0 | The proof that a name in accepted core means the same binder as in the source. Name capture let false theorems through before it ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)). Since core has numbers, nothing needs it, and the last step of [ADR-31](../decisions/adr-31-numbered-core-variables.md) removes it |
 | The proof that separate checks fit together (`Resolve/Link`) | 4,900 | 0 | What lets the Bazel build check each module once |
 
 ### Changes what Feijoa is
@@ -148,6 +147,7 @@ The owner chose the first two on 2026-12-26, and they were deleted on 2026-12-27
 | Core's text format: parser, grammar, `--v1-strict`, and the proof that printed core reads back the same | at most 10,600 | 1,660 | The independent recheck of the elaborator's output, and any proof that printed core means what was checked. The files in `lib/statements/`, which the core parser read, went at the same time ([#480](https://github.com/d2b4/feijoa/issues/480)) |
 | Disk cache | 1,000 | 640 | `--cache-dir` and `--trust-cache`. The cache saved time only when it skipped checking: 11 s against 64 s for the whole library, with no soundness theorem for such a run |
 | First prototype (`Cubical.lean`), a first sketch of the model (`Model/Presheaf.lean`), and declarations that nothing reached | 1,250 | 0 | Four pinned theorems, about the prototype and the sketch only. Deleted on 2026-12-29 ([log](../research-log/2026-12-29-deleting-unused-proofs.md)) |
+| The rules for core with names (`Validate/{Defs,Sound}`), the proof that they keep bindings (`Binding/`), and the step that gave core names (`etmToCoreExpr`, `ElabIR/{EmitSound,HintSound}`) | 11,700 | 0 | Nothing used them since core has numbers. The new rules look a name up in the list of the author's binders, and five theorems say that core matches nothing but what the list holds ([elaborator.md](elaborator.md#binder-hygiene-defects-d4d5)). Deleted on 2026-12-30 ([log](../research-log/2026-12-30-old-core-rules-removed.md)) |
 
 The first two together removed about 10,000 lines from `Feijoa/` and `Main.lean`.
 
@@ -156,7 +156,7 @@ The first two together removed about 10,000 lines from `Feijoa/` and `Main.lean`
 An earlier version of this page recommended deleting these two as well.
 
 - **`Cost/`.** [ADR-25](../decisions/adr-25-retire-monadtick.md) records the owner's decision of 2026-12-19 that the proofs about the size of the elaborator's output stay. The recommendation had missed it.
-- **The theorems about `ElabIR`.** The code that they describe is still there, and no promise mentions them. The [guidelines for changed statements](../statement-review-guidelines.md#theorems-about-feijoa-itself) call the removal of such a theorem a weakening, and refuse it unless the theorem is too restrictive, which these are not. Those about giving core names (`EmitSound`, `HintSound`) go with the code that they describe, now that core has numbers. `EmitSound` is gone already.
+- **The theorems about `ElabIR`.** The code that they describe is still there, and no promise mentions them. The [guidelines for changed statements](../statement-review-guidelines.md#theorems-about-feijoa-itself) call the removal of such a theorem a weakening, and refuse it unless the theorem is too restrictive, which these are not. Those about giving core names (`EmitSound`, `HintSound`) went with the code that they described when core got numbers.
 
 ### Should stay
 
@@ -168,7 +168,7 @@ An earlier version of this page recommended deleting these two as well.
 
 ## Names in core
 
-**This is built,** since 2026-12-30, except that the old code is not removed yet ([ADR-31](../decisions/adr-31-numbered-core-variables.md)). Core is now the elaborator's own type `ETm`. The rest of this section is the case for the change as it was made the day before, so "today" in it means 2026-12-29.
+**This is built,** since 2026-12-30 ([ADR-31](../decisions/adr-31-numbered-core-variables.md)). Core is now the elaborator's own type `ETm`. The rest of this section is the case for the change as it was made the day before, so "today" in it means 2026-12-29.
 
 **The detour.** Inside the elaborator a bound variable is a number, and in the kernel it is a number too. Between them, core is a tree with names (`CoreExpr`):
 

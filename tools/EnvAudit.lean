@@ -88,7 +88,7 @@ def forbiddenCostConsts : List Name :=
     them, in the definition or its `_unary`/`_mutual` helper. -/
 def wellFoundedConsts : List Name := [``WellFounded.fix, ``WellFounded.Nat.fix]
 
-/-- Hot substitution, cofibration-entailment, name-comparison, surface application-spine, structural
+/-- Hot substitution, cofibration-entailment, name-comparison, structural
     equality and reduct roots that must stay free of every forbidden constant and of closure
     allocation in compiled IR. -/
 def strictCostRoots : List Name := [
@@ -124,9 +124,7 @@ def strictCostRoots : List Name := [
   `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq,
   `Feijoa.Frontend.Surface.memName, `Feijoa.Frontend.Surface.allowsImportName,
   `Feijoa.Frontend.Surface.collectSurfaceApp, `Feijoa.Frontend.Surface.recLvlsMatch,
-  `Feijoa.Frontend.Surface.matchRecArgs, `Feijoa.Frontend.Surface.lookupLet,
-  `Feijoa.Frontend.Surface.collectSApp, `Feijoa.Frontend.Surface.lvlsMatch,
-  `Feijoa.Frontend.Surface.implicitGlobalHead
+  `Feijoa.Frontend.Surface.matchRecArgs
 ]
 
 /-- Compiled declarations reached from `strictCostRoots` that may call through a closure (`ap`),
@@ -178,9 +176,6 @@ def costRatchets : List CostRatchet := [
     allow := [] },
   { label := "Whnf"
     roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
-    allow := [] },
-  { label := "ValidateApp"
-    roots := [`Feijoa.Frontend.Surface.checkSurfaceAppSpine]
     allow := [] },
   -- The extractor's calls to the kernel's evaluator, with the normalization of types around them
   -- (ADR-30).

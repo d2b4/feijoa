@@ -2625,7 +2625,7 @@ parent projections. A candidate matches when its type is headed by the slot's cl
 matching candidates all have one type and that class has an `ishprop_*` proof; then a shortest
 one is taken, the first in context order on a tie (rule 8). The exception is two hypotheses that
 both match: they are not chosen between, as the note's `ishprop_*` proofs with `p q` require. A round can fill a slot whose type another fill determined.
-Nothing here is trusted: the validator admits a fill only through `SurfaceInstFill`. -/
+Nothing here is trusted: the validator admits a fill only through `Numbered.InstFill`. -/
 
 /-- How many projections the search applies to a hypothesis; below `instFillFuel`. -/
 def instSearchDepth : Nat := 8
@@ -2676,7 +2676,7 @@ private def instFieldMayBeStruct (env : ElabEnv) (noStructGlobals : List GlobalI
 /-- The candidate `c` projected along each field of its structure whose type is again a
     structure, then those projected the same way, breadth first, `depth` levels deep. Projections
     from a module that is neither the current one nor imported are skipped, as the validator's
-    `peelProjStep` would reject them. A projection that fails to elaborate is skipped, and so is
+    `Numbered.projStep` would reject them. A projection that fails to elaborate is skipped, and so is
     one `instFieldMayBeStruct` rules out, without elaborating it: it would leave the state and the
     list as they are. -/
 private def instParentCands (env : ElabEnv) (slot : InstSlot) :
@@ -2907,7 +2907,7 @@ private def tryFillInstSlot (env : ElabEnv) (st : ElabState) (slot : InstSlot) (
 
 /-- The projection names and the root local of a tier-1 fill: `.lvar i`, or a global applied to
     arguments whose last is again such a fill. The arguments before the last are the projection's
-    structure parameters, which the validator's `peelProjStep` does not compare either. -/
+    structure parameters, which the validator's `Numbered.projStep` does not compare either. -/
 private def instFillHead : Nat → ETm → Option Name
   | 0, _ => none
   | _ + 1, .leaf (.gvar _ p _) => some p
@@ -2939,7 +2939,7 @@ private def instArgsOkE (chk : ETm → Option Bool) : List BinderMode → List E
   | .inst :: ms, a :: as => (chk a).isSome && instArgsOkE chk ms as
   | _, _ => false
 
-/-- Whether a slot's fill `t` has the shape `SurfaceInstFill` admits, mirrored on the elaborated term:
+/-- Whether a slot's fill `t` has the shape `Numbered.InstFill` admits, mirrored on the elaborated term:
     `some used` when it is a hypothesis no binder shadows, a declared projection of such a fill,
     or a declared instance applied to such fills at its instance binders, with `used` telling
     whether a declared instance occurs in it; `none` otherwise. -/
@@ -3004,7 +3004,7 @@ private def solvedInstSlotFault (env : ElabEnv) (filled : List Nat) (st : ElabSt
     | _ => none
 
 /-- A slot that unification solved, not the search, must still hold a tier-1 fill, a candidate's
-    path, or the validator rejects the body (`SurfaceInstFill`): report the first that does not, as a
+    path, or the validator rejects the body (`Numbered.InstFill`): report the first that does not, as a
     name capture when its root is a shadowed hypothesis. -/
 private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabState) :
     Except SurfaceElabErr ElabState :=

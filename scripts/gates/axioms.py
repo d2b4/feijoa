@@ -304,7 +304,6 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound",
     "Feijoa.Frontend.Surface.checkSurfaceModMatches_sound",
     "Feijoa.Frontend.Surface.checkSurfaceModsMatches_sound",
-    "Feijoa.Frontend.Surface.surfaceMatches_preserves_binding",
     "Feijoa.Frontend.Surface.sLvlEqv_iff",
     "Feijoa.Frontend.Surface.Numbered.lvlOk_elabLvl",
     "Feijoa.Frontend.Surface.Numbered.check_sound",
@@ -320,11 +319,9 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.Numbered.dim_only_binder",
     "Feijoa.Frontend.Surface.Numbered.free_only_its_declaration",
     "Feijoa.Frontend.Surface.Numbered.self_only_hypothesis",
+    "Feijoa.Frontend.Surface.Numbered.instOk_sound",
     "Feijoa.Frontend.Surface.prettyCoreModuleChecked_named",
     "Feijoa.Frontend.Surface.letBetaAnn_tmEq_zeta",
-    "Feijoa.Frontend.Surface.checkSurfaceMatches_letBetaAnn_preserves_binding",
-    "Feijoa.Frontend.Surface.surfaceDimOccurs_bound_self",
-    "Feijoa.Frontend.Surface.checkSurfaceMatches_letZeta_boundDim_preserves_binding",
     "Feijoa.Frontend.Surface.checkSurfaceValidatedModules_sound",
     "Feijoa.Frontend.Surface.checkSurfaceCharModules_sound",
     "Feijoa.Frontend.Surface.checkSurfaceCharModulesWithHints_sound",
@@ -443,7 +440,6 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.LSP.elabSurfaceDecls_eraseSpans",
     # Issue #150: ElabIR binder-hygiene / hint-reconstruction specs
     "Feijoa.Frontend.Surface.lookupLocal_val_eq_lookupNameIdx",
-    "Feijoa.Frontend.Surface.coreExprToETm_etmToCoreExpr",
     # Issue #221: per-document LSP transitive import resolution & batch parity
     "Feijoa.CLI.loadTransitiveImportsFrom_unreached_congr",
     "Feijoa.CLI.loadTransitiveImportsFrom_ambiguous_head",

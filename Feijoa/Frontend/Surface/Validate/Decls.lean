@@ -24,6 +24,19 @@ def SurfaceDecl.globals (d : SurfaceDecl) (env : SurfaceMetaEnv) (curMod : ModNa
     (impSpecs : List SurfaceImportSpec) : Numbered.Globals :=
   ⟨d.name, d.levelParams, curMod, impSpecs.map SurfaceImportSpec.eraseSpan, env⟩
 
+/-- Why a declaration or a module does not agree with its core. -/
+inductive SurfaceValErr where
+  | stmtMismatch (mod : ModName) (decl : Name) (span : Span)
+  | bodyMismatch (mod : ModName) (decl : Name) (span : Span)
+  | tacticInTransparentDef (mod : ModName) (decl : Name) (span : Span)
+  /-- The declaration contains a named hole `?h` (`SurfaceDecl.hasNamedHole`), which batch checking
+      never accepts (issue #155). -/
+  | namedHole (mod : ModName) (decl : Name) (span : Span)
+  | moduleHeaderMismatch (mod : ModName)
+  | declCountMismatch (mod : ModName)
+  | moduleCountMismatch
+  deriving DecidableEq, Repr
+
 /-! ## What agreement means -/
 
 def SurfaceDeclMatches (env : SurfaceMetaEnv) (curMod : ModName) (impSpecs : List SurfaceImportSpec)

@@ -1,5 +1,4 @@
 import FeijoaTests.Surface.Base
-import Feijoa.Frontend.Surface.Binding.Defs
 
 /-! # Surface Binder-Hygiene Red Team (`D4`/`D5`), `D12` First-Order Approximation, Literals & Freshness (§46–§49) -/
 
@@ -406,110 +405,6 @@ private def hygRecImpScrutCore : CoreModule := mustParseCore
   | .ok rep => rep.coreReport.decls.length == 4
   | .error _ => false
 
--- 46n. Negative controls on the `BindingPreserved` / `ParamsBodyBindingPreserved` specifications
---      themselves (Issue #16):
---      (1) `hygD4CaptureRefuted`: a `D4`-class capture where a synthesized `natRec` IH binder `r`
---          shadows an outer `r` referenced inside the `succ` branch is provably refuted.
---      (2) `hygBugBParamsBodyRefuted`: a `Bug B`-class miscompilation where a recursive `match`
---          pattern binder `m` shadows sibling parameter `m` is provably refuted by
---          `ParamsBodyBindingPreserved` because `rb.paramIds` is pinned to the declaration's
---          top-level parameters.
-theorem hygD4CaptureRefuted :
-    let r : Name := ['r']
-    let k : Name := ['k']
-    let sc : Name := ['s', 'c']
-    let t2 : List (Name × SurfaceSlot) := [(sc, .binder 1), (r, .binder 0)]
-    let t1 : List (Name × CoreTag) := [(sc, .shared 1), (r, .shared 0)]
-    ¬ BindingPreserved none [] [] t2 t1
-        (.matchExpr (.var sc none) none [(.pZero, .leaf .zero), (.pSucc k, .var r none)])
-        (.natRec ['_'] .nat .zero k r (.var r []) (.var sc [])) := by
-  intro r k sc t2 t1 hBP
-  cases hBP with
-  | globalApp hC2 _ _ _ _ => cases hC2
-  | globalAppQual hC2 _ _ _ => cases hC2
-  | methodApp hC2 _ _ _ => cases hC2
-  | qualGlobalApp hC2 _ _ => cases hC2
-  | matchNat _ _ hS _ =>
-      cases hS with
-      | varSame _ h1 =>
-          have hnone : resolveCore ((r, .coreOnly) :: (k, .shared t2.length) :: t1) r = none :=
-            resolveCore_cons_eq (by decide)
-          rw [hnone] at h1; cases h1
-      | letVarZeta h2 _ => cases h2
-      | globalApp hC2 _ h2 _ _ =>
-          cases hC2
-          cases h2
-      | globalAppQual hC2 _ h2 _ =>
-          cases hC2
-          cases h2
-      | methodApp hC2 _ h2 _ =>
-          cases hC2
-          cases h2
-      | qualGlobalApp hC2 _ _ => cases hC2
-
-theorem hygBugBParamsBodyRefuted :
-    let f : Name := ['f']
-    let n : Name := ['n']
-    let m : Name := ['m']
-    let ih : Name := ['i', 'h']
-    let pn : SurfaceParam := { mode := .explicit, name := n, ty := .leaf .nat }
-    let pm : SurfaceParam := { mode := .explicit, name := m, ty := .leaf .nat }
-    let body : SurfaceExpr :=
-      .matchExpr (.var n none) none
-        [(.pZero, .var m none), (.pSucc m, .app (.app (.var f none) (.var m none)) (.var m none))]
-    let coreBody : CoreExpr :=
-      .lam n .nat (.lam m .nat (.natRec ['_'] .nat (.var m []) m ih (.var ih []) (.var n [])))
-    ¬ ParamsBodyBindingPreserved f [n, m] [n, m] [] [] [] [] [pn, pm] body coreBody := by
-  intro f n m ih pn pm body coreBody hPB
-  dsimp only [f, n, m, ih, pn, pm, body, coreBody] at hPB
-  cases hPB with
-  | cons _ hPB1 =>
-      cases hPB1 with
-      | cons _ hPB2 =>
-          cases hPB2 with
-          | nil hM =>
-              cases hM with
-              | globalApp hC2 _ _ _ _ => cases hC2
-              | globalAppQual hC2 _ _ _ => cases hC2
-              | methodApp hC2 _ _ _ => cases hC2
-              | qualGlobalApp hC2 _ _ => cases hC2
-              | matchNat _ _ hS _ =>
-                  cases hS with
-                  | globalApp hC2 hC1 _ _ _ =>
-                      cases hC2
-                      cases hC1
-                  | globalAppQual _ hC1 _ _ =>
-                      cases hC1
-                  | methodApp _ hC1 _ _ =>
-                      cases hC1
-                  | qualGlobalApp hC2 _ _ => cases hC2
-          | nilNatRec _ _ _ _ _ _ hS _ =>
-              generalize hve : CoreExpr.var ['i', 'h'] [] = v at hS
-              cases hS with
-              | elWrap _ | liftWrap _ | annWrap _ | app _ _ => cases hve
-              | globalApp hC2 hC1 _ _ _ =>
-                  subst hve
-                  cases hC2
-                  cases hC1
-              | globalAppQual _ hC1 _ _ =>
-                  subst hve
-                  cases hC1
-              | methodApp _ hC1 _ _ =>
-                  subst hve
-                  cases hC1
-              | qualGlobalApp hC2 _ _ => cases hC2
-              | recSelfCall _ _ hDisj =>
-                  rcases hDisj with ⟨hC2, hArgs⟩ | ⟨hC2, _⟩
-                  · cases hC2
-                    cases hArgs with
-                    | consScrut _ _ hRest =>
-                        cases hRest with
-                        | consScrut hEq _ _ => cases hEq
-                        | consParam _ hPid hRes _ =>
-                            cases hPid
-                            cases hRes
-                  · cases hC2
-
 -- 46o. Structural-recursion root-only, scrutinee-free, and body-only activation (Issue #16
 --      self-review & Bug E):
 --      (1) Non-top-level recursive `match` (`succ (match n ...)`) must be rejected (otherwise
@@ -800,7 +695,7 @@ private def shNonInjWitness (w : String) : String :=
 -- 47i. Nesting depth costs polynomial time (PR #1 review). `wrap` and `Box` are transparent
 --      wrappers nested 30 deep. Each check would take `2^30` steps without the bound on same-head
 --      retries (`sameHeadRetries`; the implicit `f` is stuck at the bottom of `ShI1`) or with the
---      eager alternatives `checkSurfaceAppSpine` had (`ShI2`, `ShI3`); either regression makes this
+--      eager alternatives that an earlier matcher had (`ShI2`, `ShI3`); either regression makes this
 --      section run for hours instead of seconds. A meta-free mismatch at this depth is still
 --      exponential in the kernel's conversion (defect `D18`), so it is not tested here.
 private def shNest (k : Nat) (x : String) : String :=
@@ -822,8 +717,8 @@ private def shNestBox (k : Nat) (x : String) : String :=
 
 
 -- 47i'. Issue #258: a rejected nested application of an explicit-only global costs linear time.
---       Branch 1 of `checkSurfaceAppSpine` fails on the argument, and the `noImpApp` fallback used to
---       re-check the same argument through the spine prefix, so the rejection below took `2^40`
+--       An earlier matcher compared the arguments of the call first, and when that failed it
+--       re-checked the same argument through the spine prefix, so the rejection below took `2^40`
 --       steps (`~4x` per two levels before the fix). The accepted twin at the
 --       same depth shows that the fuel suffices, so the rejection is for the planted `succ zero`.
 private def shNestSurface : Nat → SurfaceExpr → SurfaceExpr
@@ -1352,7 +1247,7 @@ private def scrutRep : String :=
   "def len (xs : List Nat) : Nat := match xs with | nil => 0 | cons _ t => succ (len t) end\n\
    theorem t : len (cons 5 (cons 6 nil)) = 2 := <i> 2\n"
 
--- The verified validator and the binding spec carry the same condition (`scrutBindersOk`).
+-- The condition itself (`scrutBindersOk`).
 private def scrutUseXs : SurfaceExpr := .binOp .cons (.var "xs".toList none) (.var "t".toList none)
 #guard scrutBindersOk "xs".toList ["h".toList, "t".toList] scrutUseXs
 #guard !scrutBindersOk "xs".toList ["_".toList, "t".toList] scrutUseXs
@@ -1443,69 +1338,6 @@ private def rootLetSmuggleBetaCore : CoreModule := mustParseCore
 #guard coreChecksOk rootLetSmuggleZetaCore && coreChecksOk rootLetSmuggleBetaCore
 #guard hygVerdict rootLetSmuggleSurface rootLetSmuggleZetaCore == 1
 #guard hygVerdict rootLetSmuggleSurface rootLetSmuggleBetaCore == 1
-
--- Static binding-specification refutation: `ParamsBodyBindingPreserved` itself rejects
--- `let z := n in match n with | zero => z | succ k => qBad k end` against `natRec ... n (k ih. ih) n`.
-theorem rootLetSmuggleParamsBodyRefuted :
-    let q : Name := ['q']
-    let n : Name := ['n']
-    let z : Name := ['z']
-    let k : Name := ['k']
-    let ih : Name := ['i', 'h']
-    let pn : SurfaceParam := { mode := .explicit, name := n, ty := .leaf .nat }
-    let body : SurfaceExpr :=
-      .letIn z none (.var n none)
-        (.matchExpr (.var n none) none [(.pZero, .var z none), (.pSucc k, .app (.var q none) (.var k none))])
-    let coreBody : CoreExpr :=
-      .lam n .nat (.natRec ['_'] .nat (.var n []) k ih (.var ih []) (.var n []))
-    ¬ ParamsBodyBindingPreserved q [n] [n] [] [] [] [] [pn] body coreBody := by
-  intro q n z k ih pn body coreBody hPB
-  dsimp only [q, n, z, k, ih, pn, body, coreBody] at hPB
-  cases hPB with
-  | cons _ hPB1 =>
-      cases hPB1 with
-      | nil hM =>
-          cases hM with
-          | globalApp hC2 _ _ _ _ => cases hC2
-          | globalAppQual hC2 _ _ _ => cases hC2
-          | methodApp hC2 _ _ _ => cases hC2
-          | qualGlobalApp hC2 _ _ => cases hC2
-          | letZeta hMatch =>
-              cases hMatch with
-              | globalApp hC2 _ _ _ _ => cases hC2
-              | globalAppQual hC2 _ _ _ => cases hC2
-              | methodApp hC2 _ _ _ => cases hC2
-              | qualGlobalApp hC2 _ _ => cases hC2
-              | matchNat _ _ hS _ =>
-                  cases hS with
-                  | globalApp hC2 hC1 _ _ _ =>
-                      cases hC2
-                      cases hC1
-                  | globalAppQual _ hC1 _ _ =>
-                      cases hC1
-                  | methodApp _ hC1 _ _ =>
-                      cases hC1
-                  | qualGlobalApp hC2 _ _ => cases hC2
-      | nilLetZeta _ _ _ hPB2 =>
-          cases hPB2 with
-          | nil hM =>
-              cases hM with
-              | globalApp hC2 _ _ _ _ => cases hC2
-              | globalAppQual hC2 _ _ _ => cases hC2
-              | methodApp hC2 _ _ _ => cases hC2
-              | qualGlobalApp hC2 _ _ => cases hC2
-              | matchNat _ _ hS _ =>
-                  cases hS with
-                  | globalApp hC2 hC1 _ _ _ =>
-                      cases hC2
-                      cases hC1
-                  | globalAppQual _ hC1 _ _ =>
-                      cases hC1
-                  | methodApp _ hC1 _ _ =>
-                      cases hC1
-                  | qualGlobalApp hC2 _ _ => cases hC2
-          | nilNatRec _ _ _ hOuter _ _ _ _ =>
-              cases hOuter
 
 -- Remaining specific diagnostic reasons (Issue #35): explicit motive using scrutinee, inner
 -- binder shadowing a parameter around a recursive call, and duplicate parameter names.

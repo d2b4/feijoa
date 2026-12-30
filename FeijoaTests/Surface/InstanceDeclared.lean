@@ -2,10 +2,10 @@ import FeijoaTests.Surface.Base
 
 /-! # Instance arguments, stage 3: declared instances (ADR-19, issue #385)
 
-The validator admits an elaborator-filled instance slot only through `SurfaceInstFill`. Stage 3 adds its
-third case, `SurfaceInstFill.inst`: a global declared with `instance def` (`SurfaceMetaEntry.isInstance`) of
+The validator admits an elaborator-filled instance slot only through `Numbered.InstFill`. Stage 3 adds its
+third case, `InstFill.inst`: a global declared with `instance def` (`SurfaceMetaEntry.isInstance`) of
 the current or an imported module, applied to one argument per binder, each instance argument again
-an admitted fill (`checkSurfaceInstFill_sound`). Each adversarial core below is kernel-valid
+an admitted fill (`instOk_sound`). Each adversarial core below is kernel-valid
 (`coreChecksOk`), so its rejection is the validator's (`bodyMismatch`, verdict `1`), not the
 kernel's. The elaborator tests pin the search's tiers (rule 5) and the errors it reports. -/
 
