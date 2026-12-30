@@ -1,0 +1,123 @@
+-- Origin: written for Feijoa in milestone M12.8. The parts of Coq-HoTT's `Pointed.Core` and
+-- `Pointed.Loops` that Quince's files on homotopy groups use: pointed types and maps, loop spaces
+-- and iterated loop spaces. Two pointed maps are compared by a path, not by a pointed homotopy,
+-- since Feijoa proves function extensionality. The last lemma saves comparing the paths at the base
+-- points. It is Lemma 26 of Ljungström and Mörtberg 2024, and `→∙Homogeneous≡` in Cubical Agda's
+-- library, for loop spaces (docs/bibliography.md links both).
+
+module Foundations.Pointed
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.PathAlgebra
+
+-- ============================================================================
+-- 1. Pointed types and pointed maps
+-- ============================================================================
+
+structure PType.{u} : U (succ u) where
+  pointed_type : U u;
+  point : pointed_type
+end
+
+structure PMap.{u, v} (X : PType.{u}) (Y : PType.{v}) : U (max u v) where
+  pointed_fun : X.pointed_type -> Y.pointed_type;
+  point_eq : pointed_fun X.point = Y.point
+end
+
+def pmap_idmap.{u} (X : PType.{u}) : PMap.{u, u} X X :=
+  @PMap_mk.{u, u} X X (fun x => x) (<i> X.point)
+
+def pmap_compose.{u, v, w} {X : PType.{u}} {Y : PType.{v}} {Z : PType.{w}} (g : PMap.{v, w} Y Z)
+    (f : PMap.{u, v} X Y) : PMap.{u, w} X Z :=
+  @PMap_mk.{u, w} X Z (fun x => g.pointed_fun (f.pointed_fun x))
+    (trans.{w} (ap.{v, w} g.pointed_fun f.point_eq) g.point_eq)
+
+def pconst.{u, v} (X : PType.{u}) (Y : PType.{v}) : PMap.{u, v} X Y :=
+  @PMap_mk.{u, v} X Y (fun _ => Y.point) (<i> Y.point)
+
+-- ============================================================================
+-- 2. Loop spaces
+-- ============================================================================
+
+def loops.{u} (X : PType.{u}) : PType.{u} :=
+  PType_mk.{u} (Path X.pointed_type X.point X.point) (<i> X.point)
+
+def iterated_loops.{u} (n : Nat) (X : PType.{u}) : PType.{u} :=
+  match n with
+  | zero => X
+  | succ k => loops.{u} (iterated_loops k X)
+  end
+
+-- ============================================================================
+-- 3. Paths between pointed maps
+-- ============================================================================
+
+theorem path_pmap.{u, v} {X : PType.{u}} {Y : PType.{v}} (F G : X.pointed_type -> Y.pointed_type)
+    (d : F X.point = Y.point) (e : G X.point = Y.point)
+    (h : Pi (x : X.pointed_type) -> F x = G x) (c : trans.{v} (h X.point) e = d) :
+    @PMap_mk.{u, v} X Y F d = @PMap_mk.{u, v} X Y G e :=
+  @path_ind.{max u v, max u v} (X.pointed_type -> Y.pointed_type) F
+    (fun K H => Pi (k : K X.point = Y.point) -> trans.{v} (<i> (H @ i) X.point) k = d ->
+      @PMap_mk.{u, v} X Y F d = @PMap_mk.{u, v} X Y K k)
+    (fun (k : F X.point = Y.point) (r : trans.{v} (<i> F X.point) k = d) =>
+      ap.{v, max u v} (fun (s : F X.point = Y.point) => @PMap_mk.{u, v} X Y F s)
+        (trans.{v} (sym.{v} r) (trans_refl_l.{v} k)))
+    G (<i> fun x => (h x) @ i) e c
+
+theorem pmap_postcompose_idmap.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y) :
+    pmap_compose.{u, v, v} (pmap_idmap.{v} Y) f = f :=
+  @path_pmap.{u, v} X Y f.pointed_fun f.pointed_fun
+    (pmap_compose.{u, v, v} (pmap_idmap.{v} Y) f).point_eq f.point_eq
+    (fun x => <i> f.pointed_fun x)
+    (trans.{v} (trans_refl_l.{v} f.point_eq) (sym.{v} (trans_refl_r.{v} f.point_eq)))
+
+theorem pmap_precompose_idmap.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y) :
+    pmap_compose.{u, u, v} f (pmap_idmap.{u} X) = f :=
+  let e : f.pointed_fun X.point = Y.point :=
+    (pmap_compose.{u, u, v} f (pmap_idmap.{u} X)).point_eq in
+  @path_pmap.{u, v} X Y f.pointed_fun f.pointed_fun e f.point_eq
+    (fun x => <i> f.pointed_fun x) (<_> e)
+
+-- Every element `z` of a loop space moves along a loop `q` at the constant loop.
+def loops_shift.{u} {A : U u} {x : A} (q : Path (x = x) (<i> x) (<i> x)) (z : x = x) : z = z :=
+  conj.{u} (@left_unit.{u} A x x z)
+    (ap.{u, u} (fun (s : x = x) => @trans.{u} A x x x s z) q)
+
+theorem loops_shift_conj.{u} {A : U u} {x : A} (q : Path (x = x) (<i> x) (<i> x)) {z : x = x}
+    (e : Path (x = x) (<i> x) z) : loops_shift.{u} q z = conj.{u} e q :=
+  @path_ind.{u, u} (x = x) (<i> x) (fun s d => loops_shift.{u} q s = conj.{u} d q)
+    (trans.{u}
+      (trans.{u}
+        (<i> conj.{u} ((left_unit_refl.{u} x) @ i)
+          (ap.{u, u} (fun (s : x = x) => @trans.{u} A x x x s (<i> x)) q))
+        (conj_whisker_r.{u} q))
+      (sym.{u} (conj_refl.{u} q)))
+    z e
+
+theorem trans_solve.{u} {A : U u} {a b c : A} (h : a = b) (d : a = c) (e : b = c) :
+    trans.{u} (trans.{u} h (trans.{u} (sym.{u} h) (trans.{u} d (sym.{u} e)))) e = d :=
+  let t : a = b := trans.{u} d (sym.{u} e) in
+  let s : trans.{u} h (trans.{u} (sym.{u} h) t) = t :=
+    trans.{u} (sym.{u} (trans_assoc.{u} h (sym.{u} h) t))
+      (trans.{u} (<i> trans.{u} ((trans_sym_r.{u} h) @ i) t) (trans_refl_l.{u} t)) in
+  trans.{u} (<i> trans.{u} (s @ i) e)
+    (trans.{u} (trans_assoc.{u} d (sym.{u} e) e)
+      (trans.{u} (<i> trans.{u} d ((trans_sym_l.{u} e) @ i)) (trans_refl_r.{u} d)))
+
+-- Two pointed maps into a loop space are equal as soon as they are equal as maps, because a loop
+-- space looks the same at each of its points (Cavallo's lemma for homogeneous types).
+theorem path_pmap_loops.{u, v} {X : PType.{u}} {Y : PType.{v}}
+    (F G : X.pointed_type -> (loops.{v} Y).pointed_type)
+    (d : F X.point = (loops.{v} Y).point) (e : G X.point = (loops.{v} Y).point)
+    (h : Pi (x : X.pointed_type) -> F x = G x) :
+    @PMap_mk.{u, v} X (loops.{v} Y) F d = @PMap_mk.{u, v} X (loops.{v} Y) G e :=
+  let r : G X.point = G X.point :=
+    trans.{v} (sym.{v} (h X.point)) (trans.{v} d (sym.{v} e)) in
+  let q : (loops.{v} Y).point = (loops.{v} Y).point := conj.{v} (sym.{v} (sym.{v} e)) r in
+  let s : loops_shift.{v} q (G X.point) = r :=
+    trans.{v} (loops_shift_conj.{v} q (sym.{v} e)) (conj_sym_conj.{v} (sym.{v} e) r) in
+  @path_pmap.{u, v} X (loops.{v} Y) F G d e
+    (fun x => trans.{v} (h x) (loops_shift.{v} q (G x)))
+    (trans.{v} (<i> trans.{v} (trans.{v} (h X.point) (s @ i)) e)
+      (trans_solve.{v} (h X.point) d e))

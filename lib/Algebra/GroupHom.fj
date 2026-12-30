@@ -1,0 +1,91 @@
+-- Ported from Quince: theories/Algebra/GroupHom.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Algebra.Groups.Group, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Group homomorphisms between carriers with explicit operations. A homomorphism preserves the unit
+-- and inverses; identities, composites, and inverses of homomorphisms that are equivalences are
+-- homomorphisms.
+
+module Algebra.GroupHom
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Hierarchy.Monoid
+import Hierarchy.Group
+
+-- ============================================================================
+-- 1. Homomorphisms
+-- ============================================================================
+
+structure IsGroupHom.{u, v} {A : U u} {B : U v} (opA : A -> A -> A) (opB : B -> B -> B)
+    (f : A -> B) : U (max u v) where
+  grouphom_op : Pi (x y : A) -> f (opA x y) = opB (f x) (f y)
+end
+
+theorem ishprop_isgrouphom.{u, v} {A : U u} {B : U v} (opA : A -> A -> A) (opB : B -> B -> B)
+    (hB : isSet.{v} B) (f : A -> B) : isProp.{max u v} (IsGroupHom.{u, v} opA opB f) :=
+  fun p q =>
+    <i> IsGroupHom_mk
+      (fun x y =>
+        (hB (f (opA x y)) (opB (f x) (f y)) (p.grouphom_op x y) (q.grouphom_op x y)) @ i)
+
+section Hom
+  universe u v
+  variable {A : U u} {opA : A -> A -> A} {eA : A} {invA : A -> A}
+    {B : U v} {opB : B -> B -> B} {eB : B} {invB : B -> B}
+    (GA : IsGroup.{u} opA eA invA) (GB : IsGroup.{v} opB eB invB)
+    (f : A -> B) (hf : IsGroupHom.{u, v} opA opB f)
+  include GA GB hf
+
+  theorem grouphom_unit : f eA = eB :=
+    group_cancel_l.{v} GB (f eA) (f eA) eB
+      (trans.{v}
+        (trans.{v} (sym.{v} (hf.grouphom_op eA eA)) (ap.{u, v} f (GA.monoid_unit_l eA)))
+        (sym.{v} (GB.monoid_unit_r (f eA))))
+
+  theorem grouphom_inv (x : A) : f (invA x) = invB (f x) :=
+    group_inv_unique.{v} GB (f x) (f (invA x))
+      (trans.{v}
+        (trans.{v} (sym.{v} (hf.grouphom_op x (invA x))) (ap.{u, v} f (GA.group_inv_r x)))
+        (grouphom_unit.{u, v} GA GB f hf))
+end Hom
+
+-- ============================================================================
+-- 2. Identities, composites and inverses
+-- ============================================================================
+
+def isgrouphom_id.{u} {A : U u} (op : A -> A -> A) : IsGroupHom.{u, u} op op (fun x => x) :=
+  IsGroupHom_mk (fun x y => <i> op x y)
+
+def isgrouphom_compose.{u, v, w} {A : U u} {B : U v} {C : U w} {opA : A -> A -> A}
+    {opB : B -> B -> B} {opC : C -> C -> C} (f : A -> B) (g : B -> C)
+    (hf : IsGroupHom.{u, v} opA opB f) (hg : IsGroupHom.{v, w} opB opC g) :
+    IsGroupHom.{u, w} opA opC (fun x => g (f x)) :=
+  IsGroupHom_mk
+    (fun x y => trans.{w} (ap.{v, w} g (hf.grouphom_op x y)) (hg.grouphom_op (f x) (f y)))
+
+theorem isgrouphom_inverse.{u, v} {A : U u} {B : U v} {opA : A -> A -> A} {opB : B -> B -> B}
+    (e : Equiv.{u, v} A B) (hf : IsGroupHom.{u, v} opA opB (equivFun e)) :
+    IsGroupHom.{v, u} opB opA (equivInv e) :=
+  IsGroupHom_mk
+    (fun x y =>
+      equiv_inj.{u, v} e
+        (trans.{v} (equivSec e (opB x y))
+          (trans.{v}
+            (<i> opB ((sym.{v} (equivSec e x)) @ i) ((sym.{v} (equivSec e y)) @ i))
+            (sym.{v} (hf.grouphom_op (equivInv e x) (equivInv e y))))))
+
+-- ============================================================================
+-- 3. Examples
+-- ============================================================================
+
+def isgrouphom_xorb_id : IsGroupHom.{0, 0} xorb xorb (fun b => b) := isgrouphom_id.{0} xorb
+
+-- The constant map at the unit is a homomorphism.
+def isgrouphom_const_false : IsGroupHom.{0, 0} xorb xorb (fun (_ : Bool) => false) :=
+  IsGroupHom_mk (fun _ _ => <i> false)
+
+theorem grouphom_op_const_false : isgrouphom_const_false.grouphom_op true true = (<i> false) :=
+  <i> <j> false
+
+def isgrouphom_xorb_compose : IsGroupHom.{0, 0} xorb xorb (fun b => b) :=
+  isgrouphom_compose.{0, 0, 0} (fun b => b) (fun b => b) isgrouphom_xorb_id isgrouphom_xorb_id

@@ -1,0 +1,40 @@
+-- Origin: written for Feijoa in milestone M12.8. The set truncation, which Quince takes from Coq-
+-- HoTT as `Tr 0`. Feijoa has no truncation at every level, so it is the set quotient of a type by
+-- its own paths. Recursion into a set computes on `tr0`, as Coq-HoTT's `Trunc_rec` does on `tr`.
+
+module Foundations.SetTruncation
+
+import Foundations.Prelude
+import Foundations.Quotient
+
+-- ============================================================================
+-- 1. The set truncation
+-- ============================================================================
+
+-- The set of components of `A`: the set quotient of `A` by its own paths.
+def SetTrunc.{u} (A : U u) : U u := Quotient.{u, u} (fun (x y : A) => x = y)
+
+def tr0.{u} {A : U u} (x : A) : SetTrunc.{u} A := class_of.{u, u} (fun (x y : A) => x = y) x
+
+theorem isSetSetTrunc.{u} (A : U u) : isSet.{u} (SetTrunc.{u} A) :=
+  ishset_quotient.{u, u} (fun (x y : A) => x = y)
+
+-- ============================================================================
+-- 2. Recursion into a set, and induction into a proposition
+-- ============================================================================
+
+def SetTrunc_rec.{u, v} {A : U u} {B : U v} (hB : isSet.{v} B) (f : A -> B) : SetTrunc.{u} A -> B :=
+  Quotient_rec.{u, u, v} (fun (x y : A) => x = y) B hB f (fun _ _ p => ap.{u, v} f p)
+
+theorem SetTrunc_ind_hprop.{u, v} {A : U u} (P : SetTrunc.{u} A -> U v)
+    (hP : Pi (a : SetTrunc.{u} A) -> isProp.{v} (P a)) (f : Pi (x : A) -> P (tr0.{u} x))
+    (a : SetTrunc.{u} A) : P a :=
+  Quotient_ind_hprop.{u, u, v} (fun (x y : A) => x = y) P hP f a
+
+def SetTrunc_map.{u, v} {A : U u} {B : U v} (f : A -> B) : SetTrunc.{u} A -> SetTrunc.{v} B :=
+  SetTrunc_rec.{u, v} (isSetSetTrunc.{v} B) (fun x => tr0.{v} (f x))
+
+-- A map out of a set truncation is determined by its values on elements of `A`.
+theorem SetTrunc_path.{u, v} {A : U u} {B : U v} (hB : isSet.{v} B) (f g : SetTrunc.{u} A -> B)
+    (h : Pi (x : A) -> f (tr0.{u} x) = g (tr0.{u} x)) (a : SetTrunc.{u} A) : f a = g a :=
+  SetTrunc_ind_hprop.{u, v} (fun b => f b = g b) (fun b => hB (f b) (g b)) h a
