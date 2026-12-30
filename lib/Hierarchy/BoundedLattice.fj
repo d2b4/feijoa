@@ -1,0 +1,82 @@
+-- Ported from Quince: theories/Hierarchy/BoundedLattice.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.Lattice.Bounded, commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Bounded lattices: lattices with a bottom and a top element that are left units for join and meet.
+-- From the units follow the right unit laws, that the bottom absorbs meet and the top absorbs join,
+-- and that they are the least and greatest elements. `Funext` is dropped.
+
+module Hierarchy.BoundedLattice
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Lattice
+import Hierarchy.LatticeOrder
+
+-- 1. The class
+
+structure IsBoundedLattice.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) (top : Top.{u} A)
+    (bot : Bot.{u} A) : U u where
+  bounded_lattice_lattice : IsLattice.{u} meet join;
+  join_bot_l : Pi (x : A) -> join bot x = x;
+  meet_top_l : Pi (x : A) -> meet top x = x
+end
+
+def issig_isboundedlattice.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) (top : Top.{u} A)
+    (bot : Bot.{u} A) :
+    Equiv.{u, u}
+      (Sigma (_ : IsLattice.{u} meet join) *
+        (Sigma (_ : Pi (x : A) -> join bot x = x) * (Pi (x : A) -> meet top x = x)))
+      (IsBoundedLattice.{u} meet join top bot) :=
+  qinvToEquiv.{u, u}
+    (fun (p : Sigma (_ : IsLattice.{u} meet join) *
+        (Sigma (_ : Pi (x : A) -> join bot x = x) * (Pi (x : A) -> meet top x = x))) =>
+      IsBoundedLattice_mk (fst p) (fst (snd p)) (snd (snd p)))
+    (fun (b : IsBoundedLattice.{u} meet join top bot) => (b.bounded_lattice_lattice, (b.join_bot_l, b.meet_top_l)))
+    (fun b => <i> b) (fun p => <i> p)
+
+theorem ishprop_isboundedlattice.{u} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) (top : Top.{u} A)
+    (bot : Bot.{u} A) : isProp.{u} (IsBoundedLattice.{u} meet join top bot) :=
+  fun p q =>
+    let hs : isSet.{u} A := p.bounded_lattice_lattice.lattice_meet_semilattice.meet_set in
+    <i> IsBoundedLattice_mk
+      ((ishprop_islattice.{u} meet join p.bounded_lattice_lattice q.bounded_lattice_lattice) @ i)
+      (fun x => (hs (join bot x) x (p.join_bot_l x) (q.join_bot_l x)) @ i)
+      (fun x => (hs (meet top x) x (p.meet_top_l x) (q.meet_top_l x)) @ i)
+
+-- 2. Unit and absorption laws for the bounds
+
+section BoundedLatticeProperties
+  universe u
+  variable {A : U u} {meet : Meet.{u} A} {join : Join.{u} A} {top : Top.{u} A} {bot : Bot.{u} A}
+    [B : IsBoundedLattice.{u} meet join top bot]
+  include B
+
+  theorem join_bot_r (x : A) : join x bot = x := trans (join_comm x bot) (B.join_bot_l x)
+
+  theorem meet_top_r (x : A) : meet x top = x := trans (meet_comm x top) (B.meet_top_l x)
+
+  theorem meet_bot_l (x : A) : meet bot x = bot :=
+    trans (ap (meet bot) (sym (B.join_bot_l x))) (meet_absorb bot x)
+
+  theorem meet_bot_r (x : A) : meet x bot = bot := trans (meet_comm x bot) (meet_bot_l x)
+
+  theorem join_top_l (x : A) : join top x = top :=
+    trans (ap (join top) (sym (B.meet_top_l x))) (join_absorb top x)
+
+  theorem join_top_r (x : A) : join x top = top := trans (join_comm x top) (join_top_l x)
+
+  -- `bot` is the least and `top` the greatest element.
+  theorem bot_le (x : A) : lattice_le.{u} meet bot x := meet_bot_l x
+
+  theorem le_top (x : A) : lattice_le.{u} meet x top := meet_top_r x
+end BoundedLatticeProperties
+
+-- 3. Bool is a bounded lattice
+
+def isboundedlattice_bool : IsBoundedLattice.{0} meet_bool join_bool top_bool bot_bool :=
+  IsBoundedLattice_mk islattice_bool (fun b => <i> b) (fun b => <i> b)
+
+theorem bool_meet_bot : meet_bool bot_bool true = false := <i> false
+
+theorem bool_join_top : join_bool top_bool false = true := <i> true

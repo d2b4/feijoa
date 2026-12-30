@@ -175,3 +175,4 @@ import Foundations.QuotientPaths
 import Combinatorics.FiniteSubset
 import Combinatorics.FiniteInjSurj
 import Hierarchy.LatticeOrder
+import Hierarchy.BoundedLattice
