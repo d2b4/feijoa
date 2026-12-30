@@ -98,6 +98,8 @@ Fragments `F1`–`F6b`, the surface front end, agent tooling, and Phase 8 harden
 
 Feijoa is under the [MIT license](LICENSE). Much of `lib/` is ported from Quince, which adapts parts of Coq-HoTT, UniMath and agda-unimath. Those files keep the license of their source, and [NOTICE](NOTICE) says which files they are and where the license texts are.
 
+A program that `feijoa extract` writes contains Feijoa's runtime code, so include the text of `LICENSE` when you pass such a program on.
+
 ## Documentation map
 
 | Document | What it covers |

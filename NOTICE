@@ -25,3 +25,7 @@ the modules and commit that it comes from.
 
 tests/instance-args/ holds copies of some ported files, with the same
 headers.
+
+A program that `feijoa extract` writes contains the text of
+Feijoa/Extract/Runtime.lean, which is part of Feijoa. Whoever passes such
+a program on has to include the text of LICENSE with it.
