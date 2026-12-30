@@ -69,7 +69,7 @@ An ADR's fields hold these, with the last under "Revisit if". A living specifica
 
 1. **Write the proposal before you ask anyone to choose.** A question with two answers hides the alternatives that nobody has looked for. A choice that needs no document needs no proposal either: make it, and record it in a line.
 2. **Decide in the pull request that adds the proposal.** Say in the description what it decides, and add the ADR in the same pull request. The two approvals then cover the decision, and nobody is asked again. If the evidence does not settle the choice yet, say what is missing and who will supply it.
-3. **Ask the owner only if a written rule reserves the choice.** Name the rule, and check that its reason applies to this change. If it does, ask once, with a link to the proposal. If it does not, say so in the same question and propose the narrower rule, because only the owner can change who decides.
+3. **Ask the owner only if a written rule reserves the choice.** Name each rule that reserves it, and check whether its reason applies to this change. Ask once, with a link to the proposal. Where the reason of a rule does not apply, say so in the same question and propose the narrower rule, because only the owner can change who decides.
 
 ## How to review it
 
@@ -123,10 +123,19 @@ We depart from them in four ways. In Rust, GHC and Rocq a group approves a propo
 | An agent called that third answer "a much larger project" without having looked at the code. | The owner asked why it would be larger |
 | The comparison was about the wrong equation. It gave the one for functions on a meridian, which Feijoa keeps, and not the one for coercion, which it would lose. Both reviewers passed it. | A test in Cubical Agda, made for the proposal. Its declared suspension lacks that equation too |
 | The proposal said that Feijoa's circle has an equation, because Agda's has it. | Both reviewers tested it in Feijoa |
-| The pull request said that it "adds the proposal, not the decision", so agents went on asking the owner after it had merged. | The owner asked: "You've now written a design doc on the decision, why would you need outside input on this" (2026-12-30) |
+| The owner was asked with the proposal, and once more after it had merged. Neither message said which rules keep the choice with the owner. | The owner asked: "You've now written a design doc on the decision, why would you need outside input on this" (2026-12-30) |
 
-The recommendation stayed the same throughout. What changed is what it rests on, and that it now names a better next step, the graph quotient. The pull request with the proposal was open ten minutes after the owner asked for it, and merged an hour and a half later, so writing it first would have cost little. In the last row the agent was following a rule that keeps every change to the built-in types with the owner. Nobody had asked whether the reason for that rule applies to removing one.
+The recommendation stayed the same throughout. What changed is what it rests on, and that it now names a better next step, the graph quotient. The pull request with the proposal was open ten minutes after the owner asked for it, and merged an hour and a half later, so writing it first would have cost little.
+
+Asking once with the proposal was right, because the [statement guidelines](statement-review-guidelines.md#theorems-about-feijoa-itself) keep this choice with the owner twice:
+
+- **A change to the built-in types.** The reason given is that no check can catch a wrong rule. A change that only takes a type out adds no rule, so this reason does not reach it.
+- **A change that settles one of the specification's open questions.** The [first of them](design/specification.md#open-questions) asks which built-in types are essential and names suspensions. Until the owner answers, the specification says, the present behaviour is neither extended nor deleted. The reason given is that nobody has written down what is wanted. That does reach a removal.
+
+So the second rule alone was enough to need the owner's answer, and a message that named it would have told the owner why.
 
 **Who relies on this page.** Danblick's [prompt for reviewing pull requests](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/review/pull-request-review.md), which Fable and Antigravity follow, sends reviewers here and does not repeat the rules, from Danblick's [pull request 60](https://github.com/d2b4/danblick/pull/60) on. So does the [brief](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/templates/pr-reviewer.txt) for the reviewer that Feijoa's runner starts. A pull request that renames this file or the review section "Design documents" needs a matching one in Danblick.
 
 **What we do not know.** None of the sources measures whether such a rule improves the code. The cost is a list of decisions in the review of every pull request, even one that needs no document, and we have not measured how long that takes. Change the table if reviewers ask for documents that nobody uses, or if a decision that nobody can explain gets through.
+
+An agent added the section [From the proposal to the decision](#from-the-proposal-to-the-decision) and the reviewer's own test of the main claim on 2026-12-30, as working hypotheses that rest on the one example above. They cost a proposal before each large question, and a test in each review of a proposal. They should change if agents who follow them settle questions that turn out to be the owner's, or if the reviewers' tests keep finding nothing.
