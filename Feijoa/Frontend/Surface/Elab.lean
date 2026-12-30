@@ -3041,6 +3041,11 @@ private def solvedInstSlotFault (env : ElabEnv) (filled : List Nat) (st : ElabSt
             | none => some none
     | _ => none
 
+/-- Where to report an error about an instance slot: at the term it was inserted for when a
+    located copy is being elaborated (`locateElabErr`), and otherwise at the declaration. -/
+private def slotSpan (env : ElabEnv) (st : ElabState) (slot : InstSlot) : Span :=
+  ((st.places?.bind fun p => p.metas.find? (·.1 == slot.metaId)).map (·.2.span)).getD env.span
+
 /-- A slot that unification solved, not the search, must still hold a tier-1 fill, a candidate's
     path, or the validator rejects the body (`SurfaceInstFill`): report the first that does not, as a
     name capture when its root is a shadowed hypothesis. -/
@@ -3050,7 +3055,7 @@ private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabS
     (solvedInstSlotFault env filled st slot).map (slot, ·)
   match bad? with
   | none => .ok st
-  | some (_, some x) => .error (.nameCapture env.mod env.decl env.span x)
+  | some (slot, some x) => .error (.nameCapture env.mod env.decl (slotSpan env st slot) x)
   | some (slot, none) =>
       let dNames := List.replicate slot.d ['i']
       let tNames := slot.lctx.map (·.name)
@@ -3062,7 +3067,7 @@ private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabS
       let solS := match lookupMeta st slot.metaId with
         | some { sol := some t, .. } => some (disp t)
         | _ => none
-      .error (.instanceNotHypothesis env.mod env.decl env.span goalS solS)
+      .error (.instanceNotHypothesis env.mod env.decl (slotSpan env st slot) goalS solS)
 
 /-- Unify the type of each slot that unification solved, not the search, with the type of the
     fill it holds, as `tryFillInstSlot` does for a slot it fills, and add the slot to `filled`.
@@ -3151,16 +3156,16 @@ def resolveInstSlotsAux (env : ElabEnv) (drain : ElabState → Except SurfaceEla
         else
           match firstFail? with
           | none => checkSolvedInstSlots env filled1 st1
-          | some (_, .inr x) => .error (.nameCapture env.mod env.decl env.span x)
+          | some (slot, .inr x) => .error (.nameCapture env.mod env.decl (slotSpan env st1 slot) x)
           | some (slot, .inl cs) =>
               let dNames := List.replicate slot.d ['i']
               let tNames := slot.lctx.map (·.name)
               let goalS := some (etmToCoreExprDisplay st1 dNames tNames (goalOf st1 slot))
               match cs with
-              | [] => .error (.instanceNotFound env.mod env.decl env.span goalS)
+              | [] => .error (.instanceNotFound env.mod env.decl (slotSpan env st1 slot) goalS)
               | _ =>
                   let zk (t : ETm) : ETm := match zonk env.fuel st1 t with | .ok z => z | .outOfFuel => t
-                  .error (.instanceAmbiguous env.mod env.decl env.span goalS
+                  .error (.instanceAmbiguous env.mod env.decl (slotSpan env st1 slot) goalS
                     (cs.map fun c => etmToCoreExprDisplay st1 dNames tNames (zk c.tm)))
 
 /-- `resolveInstSlotsAux` with no slot filled yet. -/

@@ -712,6 +712,16 @@ Quince. Private repository. [GitHub](https://github.com/d2b4/quince)
 
 Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the source of most `lib/` ports ([library ledger](../lib/LEDGER.md)).
 
+### CPython parser
+
+The CPython developers. *Guide to the parser*, `InternalDocs/parser.md`, at tag `v3.14.0`. [Source](https://github.com/python/cpython/blob/v3.14.0/InternalDocs/parser.md)
+
+Describes a parser that looks for a precise error only in a second run, after the first has failed, so that correct programs do not pay for it. Feijoa finds the place of an elaboration error the same way ([where an error is](design/elaborator.md#where-an-error-is)). Read: the parts on `invalid_` rules and on syntax errors.
+
+### Sources on error positions
+
+How three provers record where an argument was left out, read on 2026-12-30 in the files named here only: [Lean 4](#lean-4) `v4.36.0`, [`TermElabM.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Elab/Term/TermElabM.lean) (`MVarErrorInfo`: the metavariable, the syntax and the kind of argument); [Rocq](#rocq) `V9.1.0`, [`evar_kinds.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/engine/evar_kinds.ml) (`ImplicitArg`: the function and the parameter) and [`himsg.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/vernac/himsg.ml), whose message, "the implicit parameter ... of ... whose type is ...", Feijoa's follows; Agda `v2.7.0.1`, [`MetaVars.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Monad/MetaVars.hs) (`createMetaInfo`: the source range). Stored copy, with CPython's file: `sha256:57d531b1eb49b1807d4ee1102db6f9b3b932d8221900d47081e91d0a4bcda7bf`.
+
 ### Sources on bound variables and suspensions
 
 The files that [How Feijoa works](design/how-it-works.md#names-in-core) compares were read on 2026-12-29, in the parts that its links point to: [Rocq](#rocq) `3e800ca`, [Lean 4](#lean-4) `54c9df4`, [Agda](#agda-core-language) `153f16c`, [Idris 2](#idris-2) `8a3ddca`, [cooltt](#cooltt) `b39bf29`, HOL Light `c5a0d88`, [MetaRocq](#metarocq) `2301883`, [Coq-HoTT](#coq-hott) `8716247`, [agda-unimath](#agda-unimath) `86c8c81`, Lean 2 `8072fdf` and [agda/cubical](#cubical-agda) `374ed76`. Stored copy of the files, except Lean's `TermElabM.lean`: `sha256:e9e7bf0fc9990eb759d8892af848c169bcd8365d42b1e15a3cee999f8f9b2cfe`.
