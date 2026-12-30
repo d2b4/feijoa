@@ -1,0 +1,132 @@
+module MapExamples.Distinct
+-- A client of finite maps: remove the repeated elements of a list and keep the order of the first ones.
+-- The map serves as a set of the elements seen so far. The theorems hold for any map and any keys.
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.HashMap
+
+-- 1. The program
+
+def distinct_from {K : U 0} {E : KeyEq K} (D : FiniteMap E) (xs : List K) : D.Map Unit -> List K :=
+  match xs with
+  | nil => fun _ => nil
+  | cons x t => fun s =>
+      match D.find Unit x s with
+      | inl _ => distinct_from D t s
+      | inr _ => cons x (distinct_from D t (put D x tt s))
+      end
+  end
+
+def distinct {K : U 0} {E : KeyEq K} (D : FiniteMap E) (xs : List K) : List K := distinct_from D xs (D.empty Unit)
+
+def distinct_words : List (List Nat) -> List (List Nat) :=
+  distinct (hash_map (list_keys nat_keys) (list_hash nat_hash))
+
+-- 2. What it promises: the result has the same elements, and none of them twice
+
+def elem {K : U 0} (E : KeyEq K) (j : K) (l : List K) : Bool :=
+  match l with | nil => false | cons x t => cond (E.eqb j x) true (elem E j t) end
+
+def no_repeat {K : U 0} (E : KeyEq K) (l : List K) : Bool :=
+  match l with | nil => true | cons x t => andb (notBool (elem E x t)) (no_repeat E t) end
+
+-- 3. The proofs
+
+section Proofs
+variable {K : U 0} {E : KeyEq K} (D : FiniteMap E)
+include D
+
+def unseen (j : K) (s : D.Map Unit) : Bool := is_none (D.find Unit j s)
+
+theorem unseen_put (j x : K) (s : D.Map Unit) :
+    unseen D j (put D x tt s) = cond (E.eqb j x) false (unseen D j s) :=
+  trans (<i> is_none ((find_put D j x tt s) @ i)) (ap_cond is_none (E.eqb j x) (some tt) (D.find Unit j s))
+
+theorem elem_skip (j x : K) (a : Bool) (s : D.Map Unit) (u : unseen D x s = false) :
+    andb (unseen D j s) a = andb (unseen D j s) (cond (E.eqb j x) true a) :=
+  (match E.eqb j x return (b. E.eqb j x = b -> andb (unseen D j s) a = andb (unseen D j s) (cond b true a)) with
+   | true => fun e =>
+       let n : unseen D j s = false := trans (<i> unseen D ((E.eqb_path j x e) @ i) s) u in
+       let p : andb (unseen D j s) a = false := <i> andb (n @ i) a in
+       let q : andb (unseen D j s) true = false := <i> andb (n @ i) true in
+       trans p (sym q)
+   | false => fun _ => <i> andb (unseen D j s) a
+   end) (<i> E.eqb j x)
+
+theorem elem_keep (j x : K) (a : Bool) (s : D.Map Unit) (u : unseen D x s = true) :
+    cond (E.eqb j x) true (andb (cond (E.eqb j x) false (unseen D j s)) a)
+      = andb (unseen D j s) (cond (E.eqb j x) true a) :=
+  (match E.eqb j x return (b. E.eqb j x = b ->
+      cond b true (andb (cond b false (unseen D j s)) a) = andb (unseen D j s) (cond b true a)) with
+   | true => fun e =>
+       let n : unseen D j s = true := trans (<i> unseen D ((E.eqb_path j x e) @ i) s) u in
+       <i> andb ((sym n) @ i) true
+   | false => fun _ => <i> andb (unseen D j s) a
+   end) (<i> E.eqb j x)
+
+-- The two cases of the next theorem.
+theorem elem_after_skip (j x : K) (t l : List K) (s : D.Map Unit) (u : unseen D x s = false)
+    (ih : elem E j l = andb (unseen D j s) (elem E j t)) :
+    elem E j l = andb (unseen D j s) (elem E j (cons x t)) :=
+  trans ih (elem_skip D j x (elem E j t) s u)
+
+theorem elem_after_keep (j x : K) (t l : List K) (s : D.Map Unit) (u : unseen D x s = true)
+    (ih : elem E j l = andb (unseen D j (put D x tt s)) (elem E j t)) :
+    elem E j (cons x l) = andb (unseen D j s) (elem E j (cons x t)) :=
+  let p : elem E j l = andb (cond (E.eqb j x) false (unseen D j s)) (elem E j t) :=
+    trans ih (<i> andb ((unseen_put D j x s) @ i) (elem E j t)) in
+  let q : elem E j (cons x l) = cond (E.eqb j x) true (andb (cond (E.eqb j x) false (unseen D j s)) (elem E j t)) :=
+    <i> cond (E.eqb j x) true (p @ i) in
+  trans q (elem_keep D j x (elem E j t) s u)
+
+-- An element is in the result exactly when it is in the list and was not seen before.
+theorem elem_distinct_from (j : K) (xs : List K) : Pi (s : D.Map Unit) ->
+    elem E j (distinct_from D xs s) = andb (unseen D j s) (elem E j xs) :=
+  match xs with
+  | nil => fun s =>
+      match unseen D j s return (b. false = andb b false) with | true => <i> false | false => <i> false end
+  | cons x t => fun s =>
+      (match D.find Unit x s return (r. D.find Unit x s = r ->
+          elem E j (match r with
+              | inl _ => distinct_from D t s
+              | inr _ => cons x (distinct_from D t (put D x tt s))
+              end) = andb (unseen D j s) (elem E j (cons x t))) with
+       | inl v => fun e =>
+           elem_after_skip D j x t (distinct_from D t s) s (<i> is_none (e @ i)) (elem_distinct_from D j t s)
+       | inr v => fun e =>
+           elem_after_keep D j x t (distinct_from D t (put D x tt s)) s (<i> is_none (e @ i))
+             (elem_distinct_from D j t (put D x tt s))
+       end) (<i> D.find Unit x s)
+  end
+
+theorem elem_distinct (j : K) (xs : List K) : elem E j (distinct D xs) = elem E j xs :=
+  trans (elem_distinct_from D j xs (D.empty Unit))
+    (<i> andb (is_none ((D.find_empty Unit j) @ i)) (elem E j xs))
+
+theorem no_repeat_from (xs : List K) : Pi (s : D.Map Unit) -> no_repeat E (distinct_from D xs s) = true :=
+  match xs with
+  | nil => fun _ => <i> true
+  | cons x t => fun s =>
+      match D.find Unit x s return (r. no_repeat E (match r with
+              | inl _ => distinct_from D t s
+              | inr _ => cons x (distinct_from D t (put D x tt s))
+              end) = true) with
+      | inl _ => no_repeat_from D t s
+      | inr _ =>
+          let s0 : D.Map Unit := put D x tt s in
+          let gone : elem E x (distinct_from D t s0) = false :=
+            trans (elem_distinct_from D x t s0)
+              (<i> andb (is_none ((find_put_same D x tt s) @ i)) (elem E x t)) in
+          andb_intro (notBool (elem E x (distinct_from D t s0))) (no_repeat E (distinct_from D t s0))
+            (<i> notBool (gone @ i)) (no_repeat_from D t s0)
+      end
+  end
+
+theorem no_repeat_distinct (xs : List K) : no_repeat E (distinct D xs) = true :=
+  no_repeat_from D xs (D.empty Unit)
+end Proofs
