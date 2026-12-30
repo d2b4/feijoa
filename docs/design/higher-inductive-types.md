@@ -1,6 +1,6 @@
 # How Feijoa Should Provide Higher Inductive Types
 
-**Status:** proposal, 2026-12-30. Dan asked for it that day. [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) takes up its recommendations. It says what the agents decided and what is not carried out yet. The rest of this page is as it was before the decision, except that the examples now use pushouts.
+**Status:** proposal, 2026-12-30. Dan asked for it that day. Its recommendations were adopted the same day, in [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md), which says who decided. Built-in suspensions have been removed since. The rest of this page is as it was before the decision, except that the examples now use pushouts.
 
 **The decision.** A higher inductive type is a type given by points and paths between them. Feijoa has five built in: the circle, suspensions, propositional truncations, set quotients and pushouts. Should it keep the built-in suspension, define suspensions from pushouts, or let authors declare such types?
 
@@ -122,7 +122,7 @@ The poles are `inlP tt` and `inrP tt`, and the meridian of `a` is `glueP a i`.
 
 **What stays exact,** checked again for this proposal: functions on both poles and on a meridian, and coercion on a pole, with `coePushout` in place of `coeSusp`. **What becomes a path:** that coercion on a meridian. The path has a one-line proof. The general `coe` is exact on neither, before or after.
 
-**What goes from the language:** `Susp`, `north`, `south`, `merid`, `suspRec`, `coeSusp` and the code `cSusp`. `lib/` uses none of them. Four example files did, and have been rewritten. Only the equivalence between the two suspensions in `Pushout.fj` still uses them, and it goes when the built-in type does.
+**What goes from the language:** `Susp`, `north`, `south`, `merid`, `suspRec`, `coeSusp` and the code `cSusp`. `lib/` uses none of them. Four example files did, and have been rewritten. Only the equivalence between the two suspensions in `Pushout.fj` still used them, and it went with the built-in type.
 
 **The costs:**
 

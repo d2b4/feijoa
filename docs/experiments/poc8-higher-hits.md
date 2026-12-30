@@ -3,7 +3,7 @@
 - **Date:** 2026-11-23
 - **Artifact:** Ephemeral standalone Lean `4.36.0` verification spike (compiled against mainline `Feijoa.Syntax.Cof`, `Feijoa.Kernel.Cof`, and `Feijoa.Model.Presheaf`, strictly Mathlib-free, retired after recording results per [organization.md](../organization.md#proof-of-concept-poc-lifecycle))
 - **Replay:** not retained. The spike was compiled outside the repository and never committed, so the counts and timings below are a project report that cannot be replayed (recorded by the 2026-11-26 review, defect `D11`). The results that matter are re-established by the mainline theorems the gated milestone pins.
-- **Gated milestones / decisions:** Phase 6 (`F5` Higher HITs: `M6.0`–`M6.4`), Risk `R1`, [Q1](../research-log.md#research-questions), [docs/design/rule-sheet.md](../design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a)
+- **Gated milestones / decisions:** Phase 6 (`F5` Higher HITs: `M6.0`–`M6.4`), Risk `R1`, [Q1](../research-log.md#research-questions), [docs/design/rule-sheet.md](../design/rule-sheet.md#5-fragment-f5-propositional-truncation-trunc-a)
 - **Status:** **Concluded — clears `M6.0` gate with two decisive core-calculus design locks (`coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc`, and `PathP`-encoded `truncSqTy`).** All 6 constructive metatheory lemmas compiled cleanly in Lean `4.36.0` strictly within **`[propext, Quot.sound]`** (zero `Classical.choice`, zero `sorryAx`, zero Mathlib, zero dependent syntax casts).
 
 ---

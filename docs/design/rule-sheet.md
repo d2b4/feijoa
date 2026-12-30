@@ -285,7 +285,7 @@ Dimension substitution `dsubst`, term renaming `tren`, and term substitution `ts
   - `pathP_inj_ty`: `PathP A₁ a₀ a₁ ≡ PathP A₂ b₀ b₁ ⇒ A₁⟨r/i⟩ ≡ A₂⟨r/i⟩` for any `r : Dim d`.
   - `u_pred_inj`, `u_succ_cong`: `U (l₁ + 1) ≡ U (l₂ + 1) ⇔ U l₁ ≡ U l₂`.
   - `list_inj` (`F4`): `List A₁ ≡ List A₂ ⇒ A₁ ≡ A₂`.
-  - The rules for `Susp`, `Trunc`, `Id`, `Quot` and `Pushout` are in §5, §7 and §8, with each type former.
+  - The rules for `Trunc`, `Id`, `Quot` and `Pushout` are in §5, §7 and §8, with each type former.
   *(Feijoa's own model satisfies these rules: `Feijoa/Model/Interp/Main.lean`, via `semTyAt_*_inj`. The works found state admissibility only for the function-type rules, and in a smaller theory: [Sterling and Angiuli 2021](../bibliography.md#sterling-and-angiuli-2021), Theorem 43, and [Sterling 2021](../bibliography.md#sterling-2021) §7.2.2. Models that read types as spaces need not satisfy them; see [What the model says about spaces](model.md#what-the-model-says-about-spaces).)*
 
 ### 3.3 Equivalences & `Glue` types (Angiuli et al. §2.11; Loquat `C2`–`C5`)
@@ -380,49 +380,21 @@ Following [Sterling & Angiuli](../bibliography.md#sterling-and-angiuli-2021) (LI
 
 ---
 
-## 5. Fragment `F5`: Parameterized Higher Inductive Types (`Susp A` and `Trunc A`)
+## 5. Fragment `F5`: Propositional Truncation `Trunc A`
 
-`F5` extends Feijoa's Cartesian cubical core with two parameterized higher inductive types following [Cavallo & Harper](../bibliography.md#cavallo-and-harper-2019) (POPL 2019) and [Angiuli et al.](../bibliography.md#angiuli-et-al-2021) (MSCS 2021): **Suspension** `Susp A` (giving `S² := Susp S¹`, `Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, and constructive `π₂(S²) ≠ 0`) and **Propositional Truncation** `Trunc A` (`‖A‖`, giving `isProp (Trunc A)`, `Trunc Empty → Empty`, existential types, and semantic non-splitting `trunc_no_choice_bool`). Validated by [PoC 8](../experiments/poc8-higher-hits.md).
+`F5` extends Feijoa's Cartesian cubical core with a parameterized higher inductive type following [Cavallo & Harper](../bibliography.md#cavallo-and-harper-2019) (POPL 2019) and [Angiuli et al.](../bibliography.md#angiuli-et-al-2021) (MSCS 2021): **Propositional Truncation** `Trunc A` (`‖A‖`, giving `isProp (Trunc A)`, `Trunc Empty → Empty`, existential types, and semantic non-splitting `trunc_no_choice_bool`). Validated by [PoC 8](../experiments/poc8-higher-hits.md).
 
-### 5.1 Design principle: dedicated `coeSusp` / `coeTrunc` and unconditional `com_susp` / `com_trunc`
+### 5.1 Design principle: dedicated `coeTrunc` and unconditional `com_trunc`
 
-Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameterized HIT `H A` cannot have both a constant-`A` `com_fhcom` rule and a general `com` decomposition into `fhcom` + coercion (`coe (_. Susp S¹) 0 1 (merid base i) = merid (coe S¹ 0 1 base) i ≠ merid base i`). Nor may a declarative rule carry a side condition `φ ≠ ⊥`, since `(i = j)⟨0/i, 1/j⟩ = ⊥` breaks dimension-substitution stability. Therefore:
+Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameterized HIT `H A` cannot have both a constant-`A` `com_fhcom` rule and a general `com` decomposition into `fhcom` + coercion (`coe (_. Trunc S¹) 0 1 (inTrunc base) = inTrunc (coe S¹ 0 1 base) ≠ inTrunc base`). Nor may a declarative rule carry a side condition `φ ≠ ⊥`, since `(i = j)⟨0/i, 1/j⟩ = ⊥` breaks dimension-substitution stability. Therefore:
 
-- `fhcom (Susp A)` and `fhcom (Trunc A)` remain **canonical** values (`Ty.hasFhcom` returns `true` for `.susp _` and `.trunc _` — admitting `fhcom`, `fhcom_refl`, `fhcom_face`, and `fhcom_cong` — while `Ty.isDiscreteHead` stays `false` so constant-line `com_fhcom` never fires on parameterized HITs, with no constructor-matching `fhcom` rule and no `fhcom_to_com` reduction in `Model/Step.lean`).
-- Coercion along a line of `Susp A` or `Trunc A` is written **`coeSusp A r r' b`** and **`coeTrunc A r r' b`**; in `Feijoa/Syntax/Term.lean` these are `@[match_pattern]` abbreviations over the single constructor `Tm.coeHit` (see §8).
-- `com` on `Susp A` and `Trunc A` reduces **unconditionally** (no `φ ≠ ⊥` or constancy side conditions) to `fhcom` of `coeSusp` / `coeTrunc` — 100% `DSub`-stable, compatible with `com_refl` and `com_face`, and deterministic in `Step.lean`.
+- `fhcom (Trunc A)` remains a **canonical** value (`Ty.hasFhcom` returns `true` for `.trunc _` — admitting `fhcom`, `fhcom_refl`, `fhcom_face`, and `fhcom_cong` — while `Ty.isDiscreteHead` stays `false` so constant-line `com_fhcom` never fires on parameterized HITs, with no constructor-matching `fhcom` rule and no `fhcom_to_com` reduction in `Model/Step.lean`).
+- Coercion along a line of `Trunc A` is written **`coeTrunc A r r' b`**; in `Feijoa/Syntax/Term.lean` this is a `@[match_pattern]` abbreviation over the single constructor `Tm.coeHit` (see §8).
+- `com` on `Trunc A` reduces **unconditionally** (no `φ ≠ ⊥` or constancy side conditions) to `fhcom` of `coeTrunc` — 100% `DSub`-stable, compatible with `com_refl` and `com_face`, and deterministic in `Step.lean`.
 
-### 5.2 Suspension `Susp A` (`M6.1`–`M6.2`)
+### 5.2 Suspensions
 
-- **Syntax (`Feijoa/Syntax/Term.lean`, zero dependent casts):**
-  - `Ty.susp (A : Ty d n)` (`hasFhcom (.susp _) = true`, `isDiscreteHead (.susp _) = false`)
-  - `Tm.north : Tm d n`, `Tm.south : Tm d n`, `Tm.merid (a : Tm d n) (r : Dim d) : Tm d n` (checking-only introductions in `Check.lean`, matching `nil`/`inl`/`inr`)
-  - `Tm.suspRec (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1)) (x : Tm d n) : Tm d n` (synthesizes `Susp A` from `x`)
-  - `Tm.coeSusp (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n` (synthesizes `Susp (A⟨r'/i⟩)`)
-  - `Tm.cSusp (a : Tm d n) : Tm d n` (Tarski universe code in `U l`)
-  - Auxiliary substitution `TSub.suspMerid : TSub (d + 1) (n + 1) (n + 1)` mapping `0 ↦ merid (var 0) (var 0)` and `j + 1 ↦ var (j + 1)`.
-- **Formation, constructors, boundary equations, and injectivity:**
-  - `TyWf.susp`: `Γ ⊢ A type ⇒ Γ ⊢ Susp A type`.
-  - `TyEq.susp`: `A₁ ≡ A₂ ⇒ Susp A₁ ≡ Susp A₂`; `TyEq.susp_inj`: `Susp A₁ ≡ Susp A₂ ⇒ A₁ ≡ A₂`.
-  - `HasType.north`, `HasType.south`: `Γ ⊢ A type ⇒ Γ ⊢ north, south : Susp A`.
-  - `HasType.merid`: `Γ ⊢ a : A ⇒ Γ ⊢ merid a r : Susp A`.
-  - **Meridian endpoints:** `merid a 0 ≡ north : Susp A`, `merid a 1 ≡ south : Susp A`, and `merid_cong` under `a₁ ≡ a₂ : A` and `Φ ⊢ r₁ = r₂`.
-- **Dependent eliminator `suspRec`:**
-  - Given `Γ ⊢ A type`, `Γ, x : Susp A ⊢ C type`, `Γ ⊢ n : C[north]`, `Γ ⊢ s : C[south]`, `Φ↑ ∣ Γ↑, a : A↑ ⊢ m : C↑[TSub.suspMerid]` with boundary equations `Φ ∣ Γ, a : A ⊢ m⟨0/i⟩ ≡ n↑ : C[north]↑` and `Φ ∣ Γ, a : A ⊢ m⟨1/i⟩ ≡ s↑ : C[south]↑`, and `Γ ⊢ x : Susp A`, conclude `Γ ⊢ suspRec C n s m x : C[x]`.
-  - **Computation rules:**
-    - `suspRec_north`: `suspRec C n s m north ≡ n : C[north]`
-    - `suspRec_south`: `suspRec C n s m south ≡ s : C[south]`
-    - `suspRec_merid`: `suspRec C n s m (merid a r) ≡ (m⟨r/i⟩)[a] : C[merid a r]`
-    - `suspRec_fhcom`: `suspRec C n s m (fhcom (Susp A) r r' φ t b) ≡ suspRecFhcomReduct A C n s m r r' φ t b = com (j. C↑[fhcomFill (Susp A) r φ t b]) r r' φ (j. suspRec C↑ n↑ s↑ (m[wk1]) t) (suspRec C n s m b)`
-- **Coercion `coeSusp` and unconditional `com_susp`:**
-  - `HasType.coeSusp`: given `Φ↑ ∣ Γ↑ ⊢ A type` and `Φ ∣ Γ ⊢ b : Susp A⟨r/i⟩`, conclude `Φ ∣ Γ ⊢ coeSusp A r r' b : Susp A⟨r'/i⟩`.
-  - `coeSusp_refl`: `Φ ⊢ r = r' ⇒ coeSusp A r r' b ≡ b : Susp A⟨r'/i⟩`.
-  - `coeSusp_north`: `coeSusp A r r' north ≡ north : Susp A⟨r'/i⟩`.
-  - `coeSusp_south`: `coeSusp A r r' south ≡ south : Susp A⟨r'/i⟩`.
-  - `coeSusp_merid`: `coeSusp A r r' (merid a s) ≡ merid (coe A r r' a) s : Susp A⟨r'/i⟩`.
-  - `coeSusp_fhcom`: `coeSusp A r r' (fhcom (Susp A⟨r/i⟩) s s' ψ v c) ≡ fhcom (Susp A⟨r'/i⟩) s s' ψ (j. coeSusp (A[wk1]) r↑ r'↑ v) (coeSusp A r r' c)`.
-  - **`com_susp` (unconditional):** `com (i. Susp A) r r' φ (i. u) b ≡ fhcom (Susp A⟨r'/i⟩) r r' φ (j. coeSusp (A[wk1]) j r'↑ u) (coeSusp A r r' b)`.
-- **Universe code:** `HasType.cSusp` (`a : U l ⇒ cSusp a : U l`), `TyEq.el_cSusp` (`El (cSusp a) ≡ Susp (El a)`), and `TmEq.lift_cSusp` (`lift (cSusp a) ≡ cSusp (lift a) : U (l + 1)`).
+Suspensions have no rules of their own. The suspension of `A` is the pushout `Pushout Unit Unit A (fun _ => tt) (fun _ => tt)` of [§8.2](#82-homotopy-pushouts-pushout-a-b-c-f-g-f6b-m104am104b-implemented). Its poles are `inlP tt` and `inrP tt`, and the meridian of `a` is `glueP a i`. A built-in type `Susp A` had its own rules here until [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) removed it.
 
 ### 5.3 Propositional Truncation `Trunc A` (`M6.3`–`M6.4`)
 
@@ -487,7 +459,7 @@ Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameteriz
 
 ## 7. Fragment `F5c`: Swan's Identity Type (`Id A a₀ a₁`) with Judgmental `J`
 
-Validated by [PoC 10](../experiments/poc10-swan-id.md) (2026-11-24; updates [ADR-13](../decisions.md#adr-13-pathp-first-swans-id-promoted-to-f5c)). Adds Martin-Löf identity types with strict judgmental `J` β-reduction (`J C d (reflId a) ≡ d`, even on non-regular motives such as `S¹`, `Susp`, `Trunc`, and `U l`) by pairing a cubical path with a constancy cofibration and reusing `F2`'s cofibration `∧` (ADR-08) plus `F5`'s `fhcom` + dedicated-coercion architecture (`0` dependent casts, `0` terms inside `Cof`).
+Validated by [PoC 10](../experiments/poc10-swan-id.md) (2026-11-24; updates [ADR-13](../decisions.md#adr-13-pathp-first-swans-id-promoted-to-f5c)). Adds Martin-Löf identity types with strict judgmental `J` β-reduction (`J C d (reflId a) ≡ d`, even on non-regular motives such as `S¹`, `Trunc`, and `U l`) by pairing a cubical path with a constancy cofibration and reusing `F2`'s cofibration `∧` (ADR-08) plus `F5`'s `fhcom` + dedicated-coercion architecture (`0` dependent casts, `0` terms inside `Cof`).
 
 ### 7.1 Core Syntax (`Feijoa/Syntax/Term.lean`)
 - **Type former:** `Ty.id (A : Ty d n) (a0 a1 : Tm d n)` (`Id A a₀ a₁`), with `Ty.hasFhcom = true`, `Ty.isDiscreteHead = false`, and `Ty.isF2Skeleton = true`.
@@ -562,7 +534,7 @@ Fragment `F6` adds the two foundational colimit/quotient HITs required for Quinc
 - **Syntax (`Ty.pushout`, `Tm.{inlP,inrP,glueP,pushoutRec,coePushout,cPushout}`):**
   - `Ty.pushout (A B C : Ty d n) (f g : Tm d n) : Ty d n` (`f : C → A`, `g : C → B`).
   - `Tm.inlP (a : Tm d n)`, `Tm.inrP (b : Tm d n)`, `Tm.glueP (f g c : Tm d n) (r : Dim d)` (with `glueP f g c 0 ≡ inlP (app f c)` and `glueP f g c 1 ≡ inrP (app g c)`).
-  - `Tm.pushoutRec (C : Ty d (n + 1)) (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1)) (x : Tm d n)` (with `fg⟨0⟩ ≡ fl[f c]`, `fg⟨1⟩ ≡ fr[g c]`, and `fhcom` reduction matching `suspRec`).
+  - `Tm.pushoutRec (C : Ty d (n + 1)) (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1)) (x : Tm d n)` (with `fg⟨0⟩ ≡ fl[f c]`, `fg⟨1⟩ ≡ fr[g c]`, and `fhcom` reduction as for `truncRec`: `com` along the motive at `fhcomFill`).
   - `Tm.coePushout (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (b : Tm d n)` (via unified `Tm.coeHit`) computing via `inlP (coe A ...)`, `inrP (coe B ...)`, Cavallo–Harper's 1-`fhcom` `coePushoutGlueReduct` on `glueP _ _ c s`, and structural push-through on `fhcom`.
   - `Tm.cPushout (a b c f g : Tm d n) : U (lmax l₁ (lmax l₂ l₃))` with `El (cPushout a b c f g) ≡ Pushout (El a) (El b) (El c) f g`.
 - **Injectivity,** from `Pushout A₁ B₁ C₁ f₁ g₁ ≡ Pushout A₂ B₂ C₂ f₂ g₂`:
@@ -580,6 +552,6 @@ Fragment `F6` adds the two foundational colimit/quotient HITs required for Quinc
 | `Bool`, `Nat`, `Sum` `com` | [Angiuli et al.](../bibliography.md#angiuli-et-al-2021), MSCS 2021, §2.13 (second option, `Bool`); [Cohen et al.](../bibliography.md#cohen-et-al-2018), TYPES 2015, §4.5 (`Nat`); `inl`/`inr` rules are the Loquat/Feijoa extension to sums | `CartesianPaths/Typing.v`, `CartesianTarget/Typing.v` | Omit equality reflection so conversion stays decidable (ADR-09) |
 | Tarski universes & `Glue` | [Angiuli et al.](../bibliography.md#angiuli-et-al-2021), §§2.11–2.12 | `CartesianGlue/Typing.v`, `CartesianUniverses/Typing.v`, `CartesianTarget/UaTyping.v` | Tarski `U l`/`El`/`lift` (ADR-10); `unglue` carries typed `(φ, e)` |
 | Circle `S¹` | [Sterling & Angiuli](../bibliography.md#sterling-and-angiuli-2021), LICS 2021, §2 / Fig. 2 | `CartesianCircle/Typing.v` | `S1Rec` computes on `base`, `loop r`, and `fhcom` |
-| Parameterized HITs `Susp A`, `Trunc A` | [Cavallo & Harper](../bibliography.md#cavallo-and-harper-2019), POPL 2019; [Angiuli et al.](../bibliography.md#angiuli-et-al-2021), MSCS 2021 | — (new in Feijoa `F5`) | Dedicated `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc` avoiding regularity collision; `PathP`-encoded `truncSqTy` avoiding `tsubst4` |
+| Parameterized HIT `Trunc A` | [Cavallo & Harper](../bibliography.md#cavallo-and-harper-2019), POPL 2019; [Angiuli et al.](../bibliography.md#angiuli-et-al-2021), MSCS 2021 | — (new in Feijoa `F5`) | Dedicated `coeTrunc` + unconditional `com_trunc` avoiding regularity collision; `PathP`-encoded `truncSqTy` avoiding `tsubst4` |
 | Swan's `Id` with strict `J` | [Swan, JLA 2016](../bibliography.md#swan-2016) & [arXiv:1808.00915](../bibliography.md#swan-2018a)/[00920](../bibliography.md#swan-2018b); [Angiuli et al.](../bibliography.md#angiuli-et-al-2021), MSCS 2021, §2.16 | `C5` (`CartesianId`) | Dedicated `coeId` + unconditional `com_id` + connection-free `idRec_idIn` (`hcom`-built `q(i)`) yielding strict `J` on all motives with `0` terms in `Cof` (`F5c`, PoC 10) |
 | Global signatures | Standard MLTT signatures | `MLTTTarget/Signature/` (`D5-Sig`) | Included from `F1` (unlike Loquat `C1`–`C5`, which had no globals) |

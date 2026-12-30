@@ -54,14 +54,14 @@ inductive ELeaf where
   | u (l : ELvl)
   | cEmpty (l : ELvl) | cUnit (l : ELvl) | cBool (l : ELvl) | cNat (l : ELvl) | cS1 (l : ELvl)
   | cU (l j : ELvl)
-  | tt | true | false | zero | nil | base | north | south | abort
+  | tt | true | false | zero | nil | base | abort
   | natLit (k : Nat)
   | gvar (mod? : Option ModName) (name : Name) (lvls : List ELvl := [])
   deriving DecidableEq, Repr
 
 /-- Unary pass-through type/term constructors in `ETm`. -/
 inductive EUnOp where
-  | el | lift | list | cList | susp | cSusp | trunc | cTrunc | inTrunc | quotIn
+  | el | lift | list | cList | trunc | cTrunc | inTrunc | quotIn
   | inlP | inrP | succ | inl | inr | fst | snd
   deriving DecidableEq, Repr
 
@@ -78,7 +78,6 @@ inductive ETm where
   | binOp (op : EBinOp) (a b : ETm)
   | lvar (idx : Nat)
   | loop (r : EDim)
-  | merid (a : ETm) (r : EDim)
   | squash (x y : ETm) (r : EDim)
   | pi (mode : BinderMode) (x : Name) (A B : ETm)
   | sigma (x : Name) (A B : ETm)
@@ -107,7 +106,6 @@ inductive ETm where
   | com (i : Name) (A : ETm) (r r' : EDim) (φ : ECof) (j : Name) (t b : ETm)
   | fhcom (A : ETm) (r r' : EDim) (φ : ECof) (j : Name) (t b : ETm)
   | coe (i : Name) (A : ETm) (r r' : EDim) (b : ETm)
-  | coeSusp (i : Name) (A : ETm) (r r' : EDim) (b : ETm)
   | coeTrunc (i : Name) (A : ETm) (r r' : EDim) (b : ETm)
   | coeId (i : Name) (A a0 a1 : ETm) (r r' : EDim) (b : ETm)
   | coeQuot (i : Name) (A : ETm) (x y : Name) (R : ETm) (r r' : EDim) (b : ETm)
@@ -119,7 +117,6 @@ inductive ETm where
   | sumRec (x : Name) (C : ETm) (a : Name) (u : ETm) (b : Name) (v t : ETm)
   | listRec (x : Name) (C z : ETm) (h t r : Name) (c xs : ETm)
   | s1Rec (x : Name) (C b : ETm) (i : Name) (l sc : ETm)
-  | suspRec (x : Name) (C nT sT : ETm) (a i : Name) (m sc : ETm)
   | truncRec (x : Name) (C : ETm) (a : Name) (f sq sc : ETm)
   | idRec (y p : Name) (C A a0 d e : ETm)
   | quotRec (x : Name) (C : ETm) (a : Name) (f eq tr sc : ETm)
@@ -148,7 +145,6 @@ mutual
     | .binOp o1 a1 b1 => fun | .binOp o2 a2 b2 => o1 == o2 && a1.same n a2 && b1.same n b2 | _ => false
     | .lvar i => fun | .lvar j => i == j | _ => false
     | .loop r => fun | .loop s => r == s | _ => false
-    | .merid a1 r1 => fun | .merid a2 r2 => r1 == r2 && a1.same n a2 | _ => false
     | .squash x1 y1 r1 => fun
         | .squash x2 y2 r2 => r1 == r2 && x1.same n x2 && y1.same n y2 | _ => false
     | .pi m1 x1 A1 B1 => fun
@@ -213,8 +209,6 @@ mutual
         | _ => false
     | .coe i1 A1 r1 s1 b1 => fun
         | .coe i2 A2 r2 s2 b2 => sameIf n i1 i2 && r1 == r2 && s1 == s2 && A1.same n A2 && b1.same n b2 | _ => false
-    | .coeSusp i1 A1 r1 s1 b1 => fun
-        | .coeSusp i2 A2 r2 s2 b2 => sameIf n i1 i2 && r1 == r2 && s1 == s2 && A1.same n A2 && b1.same n b2 | _ => false
     | .coeTrunc i1 A1 r1 s1 b1 => fun
         | .coeTrunc i2 A2 r2 s2 b2 => sameIf n i1 i2 && r1 == r2 && s1 == s2 && A1.same n A2 && b1.same n b2 | _ => false
     | .coeId i1 A1 x1 y1 r1 s1 b1 => fun
@@ -253,10 +247,6 @@ mutual
     | .s1Rec x1 C1 b1 i1 l1 sc1 => fun
         | .s1Rec x2 C2 b2 i2 l2 sc2 =>
             sameIf n x1 x2 && sameIf n i1 i2 && C1.same n C2 && b1.same n b2 && l1.same n l2 && sc1.same n sc2
-        | _ => false
-    | .suspRec x1 C1 n1 s1 a1 i1 m1 sc1 => fun
-        | .suspRec x2 C2 n2 s2 a2 i2 m2 sc2 =>
-            sameIf n x1 x2 && sameIf n a1 a2 && sameIf n i1 i2 && C1.same n C2 && n1.same n n2 && s1.same n s2 && m1.same n m2 && sc1.same n sc2
         | _ => false
     | .truncRec x1 C1 a1 f1 sq1 sc1 => fun
         | .truncRec x2 C2 a2 f2 sq2 sc2 =>

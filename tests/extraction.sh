@@ -1592,7 +1592,7 @@ if targets != ["El (SurfaceGoalOrder.P zero)"]:
     sys.exit(f"ERROR: --goals after 'apply foo' should report one goal 'El (SurfaceGoalOrder.P zero)', got {targets}")
 PY
 
-echo "  -> Testing flagship examples/surface/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts) & native C extraction"
+echo "  -> Testing flagship examples/surface/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, suspensions, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts) & native C extraction"
 # Reads lib/.
 for example in lib/Foundations/Prelude.fj examples/surface/NatList.fj examples/surface/LoopSpace.fj examples/surface/Suspension.fj examples/surface/Truncation.fj examples/surface/UniversePoly.fj examples/surface/Identity.fj lib/Foundations/Equiv.fj examples/surface/Hedberg.fj examples/surface/Hopf.fj examples/surface/Quotient.fj examples/surface/Pushout.fj; do
   "$feijoa_bin" check --root lib --json "$example" > "$scratch/surface_ex.json"
@@ -1698,8 +1698,7 @@ if sys.argv[2].endswith("Pushout.fj"):
     assert "Surface.Pushouts.pushoutToUnit_tac" in names and "Surface.Pushouts.coePushoutDisj_inl_true" in names, names
     assert "Surface.Pushouts.Join" in names and "Surface.Pushouts.Wedge" in names and "Surface.Pushouts.Cofib" in names, names
     assert "Surface.Pushouts.S3" in names and "Surface.Pushouts.s3Glue" in names, names
-    assert "Surface.Pushouts.pushoutEmptyEquivSum" in names and "Surface.Pushouts.suspEquivPushout" in names, names
-    assert "Surface.Pushouts.uaSuspPushout" in names and "Surface.Pushouts.certPushoutBit" in names, names
+    assert "Surface.Pushouts.pushoutEmptyEquivSum" in names and "Surface.Pushouts.certPushoutBit" in names, names
     assert "Surface.Pushouts.certPushoutBit_spec" in names and "Surface.Pushouts.openPushoutBit" in names, names
 PY
 done
@@ -1833,7 +1832,7 @@ compile_native_parallel "$scratch" \
   fi
 )
 
-# Negative extraction check: open `S1`, `Susp`, `Trunc`, `Id`, `Quot` & `Pushout` rejected with LIVE_CUBICAL_OP
+# Negative extraction check: open `S1`, suspension, `Trunc`, `Id`, `Quot` & `Pushout` rejected with LIVE_CUBICAL_OP
 set +e
 "$feijoa_bin" extract --root lib --json examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/surface_live_s1.json" > /dev/null
 rc_live=$?
@@ -1880,7 +1879,7 @@ with open(sys.argv[2]) as f:
 assert d["message"] == "cannot extract 'Surface.Quotient.openQuotParity': live unreduced cubical operation via Surface.Quotient.openQuotParity", d
 PY
 
-# Negative `M6.2` `Susp`, `M6.4` `Trunc`, `M10.2` `Quot` & `M10.4b` `Pushout` CLI diagnostics (`NOT_SUSP`, `NOT_TRUNC`, `NOT_QUOT`, `NOT_PUSHOUT` & `PATH_BOUNDARY_MISMATCH`)
+# Negative `M6.4` `Trunc`, `M10.2` `Quot` & `M10.4b` `Pushout` CLI diagnostics (`NOT_TRUNC`, `NOT_QUOT`, `NOT_PUSHOUT` & `PATH_BOUNDARY_MISMATCH`)
 cat > "$scratch/BadNotPushout.fj" <<'FJ'
 module BadNotPushout
 def bad : Nat := inlP zero
@@ -1915,15 +1914,6 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == "NOT_QUOT", d
 PY
-cat > "$scratch/BadNotSusp.fj" <<'FJ'
-module BadNotSusp
-def bad : Nat := north
-FJ
-cat > "$scratch/BadSuspBdry.fj" <<'FJ'
-module BadSuspBdry
-def bad (x : Susp Bool) : Bool :=
-  match x with | north => true | south => false | merid a i => true end
-FJ
 cat > "$scratch/BadNotTrunc.fj" <<'FJ'
 module BadNotTrunc
 def bad : Nat := inTrunc true
@@ -1934,33 +1924,23 @@ def bad (x : Trunc Bool) : Bool :=
   match x with | inTrunc b => b | squash => fun _ _ _ _ => <i> true end
 FJ
 set +e
-"$feijoa_bin" check --json "$scratch/BadNotSusp.fj" 2> "$scratch/bad_not_susp.json" > /dev/null
-rc_ns=$?
-"$feijoa_bin" check --json "$scratch/BadSuspBdry.fj" 2> "$scratch/bad_susp_bdry.json" > /dev/null
-rc_sb=$?
 "$feijoa_bin" check --json "$scratch/BadNotTrunc.fj" 2> "$scratch/bad_not_trunc.json" > /dev/null
 rc_nt=$?
 "$feijoa_bin" check --json "$scratch/BadTruncBdry.fj" 2> "$scratch/bad_trunc_bdry.json" > /dev/null
 rc_tb=$?
 set -e
-if [[ "$rc_ns" -ne 1 || "$rc_sb" -ne 1 || "$rc_nt" -ne 1 || "$rc_tb" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for Susp/Trunc negative CLI diagnostics, got $rc_ns / $rc_sb / $rc_nt / $rc_tb" >&2
+if [[ "$rc_nt" -ne 1 || "$rc_tb" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for Trunc negative CLI diagnostics, got $rc_nt / $rc_tb" >&2
   exit 1
 fi
-python3 - "$scratch/bad_not_susp.json" "$scratch/bad_susp_bdry.json" "$scratch/bad_not_trunc.json" "$scratch/bad_trunc_bdry.json" <<'PY'
+python3 - "$scratch/bad_not_trunc.json" "$scratch/bad_trunc_bdry.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     d1 = json.load(f)
-assert d1["status"] == "error" and d1["stage"] == "elab" and d1["code"] == "NOT_SUSP", d1
+assert d1["status"] == "error" and d1["stage"] == "elab" and d1["code"] == "NOT_TRUNC", d1
 with open(sys.argv[2]) as f:
     d2 = json.load(f)
 assert d2["status"] == "error" and d2["stage"] == "kernel" and d2["code"] == "PATH_BOUNDARY_MISMATCH", d2
-with open(sys.argv[3]) as f:
-    d3 = json.load(f)
-assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "NOT_TRUNC", d3
-with open(sys.argv[4]) as f:
-    d4 = json.load(f)
-assert d4["status"] == "error" and d4["stage"] == "kernel" and d4["code"] == "PATH_BOUNDARY_MISMATCH", d4
 PY
 
 # Negative `M6.9` `F5b` universe-polymorphism CLI diagnostics (and polymorphic extraction rejection)

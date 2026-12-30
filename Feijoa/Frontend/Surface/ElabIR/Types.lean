@@ -162,7 +162,6 @@ inductive SurfaceElabErr where
   | expectedPath (mod : ModName) (decl : Name) (span : Span)
   | expectedSum (mod : ModName) (decl : Name) (span : Span)
   | expectedList (mod : ModName) (decl : Name) (span : Span)
-  | expectedSusp (mod : ModName) (decl : Name) (span : Span)
   | expectedTrunc (mod : ModName) (decl : Name) (span : Span)
   | expectedId (mod : ModName) (decl : Name) (span : Span)
   | expectedQuot (mod : ModName) (decl : Name) (span : Span)

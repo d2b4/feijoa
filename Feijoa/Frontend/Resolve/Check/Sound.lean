@@ -21,8 +21,6 @@ mutual
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst σ a0, tmDeps_dsubst σ a1]
     | .list A => by
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
-    | .susp A => by
-        simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
     | .trunc A => by
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
     | .id A a0 a1 => by
@@ -36,8 +34,7 @@ mutual
   private theorem tmDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (t : Tm d n), tmDeps (t.dsubst σ) = tmDeps t
     | .var _ | .const _ _ | .tt | .true | .false | .zero | .natLit _ | .abort
-    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ | .base | .loop _
-    | .north | .south => rfl
+    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ | .base | .loop _ => rfl
     | .cSum a b | .cPi a b | .cSigma a b => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ a, tmDeps_dsubst σ b]
     | .cPathP a a0 a1 => by
@@ -55,8 +52,7 @@ mutual
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ t]
     | .boolRec C t u0 u1 => by
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ t, tmDeps_dsubst σ u0, tmDeps_dsubst σ u1]
-    | .succ t | .inl t | .inr t | .fst t | .snd t | .papp t _ | .merid t _ | .cSusp t
-    | .inTrunc t | .cTrunc t | .quotIn t | .inlP t | .inrP t => by
+    | .succ t | .inl t | .inr t | .fst t | .snd t | .papp t _ | .inTrunc t | .cTrunc t | .quotIn t | .inlP t | .inrP t => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ t]
     | .plam t => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst (DSub.lift σ) t]
@@ -80,9 +76,6 @@ mutual
     | .s1Rec C b l x => by
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ b, tmDeps_dsubst (DSub.lift σ) l,
           tmDeps_dsubst σ x]
-    | .suspRec C nT sT m x => by
-        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ nT, tmDeps_dsubst σ sT,
-          tmDeps_dsubst (DSub.lift σ) m, tmDeps_dsubst σ x]
     | .squash x y _ => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ x, tmDeps_dsubst σ y]
     | .truncRec C f sq x => by
@@ -157,7 +150,6 @@ mutual
         · exact elabTy_deps_lt hB hB' dep h3
     | _, _, _, _, .list hA, dep, h => elabTy_deps_lt hB hA dep h
     | _, _, _, _, .s1, _, h => nomatch h
-    | _, _, _, _, .susp hA, dep, h => elabTy_deps_lt hB hA dep h
     | _, _, _, _, .trunc hA, dep, h => elabTy_deps_lt hB hA dep h
     | _, _, _, _, .id hA h0 h1, dep, h => by
         simp only [tyDeps, List.mem_append] at h
@@ -342,23 +334,6 @@ mutual
         · exact elabTm_deps_lt hB hb dep h2
         · exact elabTm_deps_lt hB hl dep h3
         · exact elabTm_deps_lt hB hx dep h4
-    | _, _, _, _, .cSusp ha, dep, h => elabTm_deps_lt hB ha dep h
-    | _, _, _, _, .north, _, h => nomatch h
-    | _, _, _, _, .south, _, h => nomatch h
-    | _, _, _, _, .merid ha _, dep, h => elabTm_deps_lt hB ha dep h
-    | _, _, _, _, .suspRec hC hn hs hm hx, dep, h => by
-        simp only [tmDeps, List.mem_append] at h
-        rcases h with (((h1 | h2) | h3) | h4) | h5
-        · exact elabTy_deps_lt hB hC dep h1
-        · exact elabTm_deps_lt hB hn dep h2
-        · exact elabTm_deps_lt hB hs dep h3
-        · exact elabTm_deps_lt hB hm dep h4
-        · exact elabTm_deps_lt hB hx dep h5
-    | _, _, _, _, .coeSusp hA _ _ hb, dep, h => by
-        simp only [tmDeps, tyDeps, List.mem_append] at h
-        cases h with
-        | inl h1 => exact elabTy_deps_lt hB hA dep h1
-        | inr h2 => exact elabTm_deps_lt hB hb dep h2
     | _, _, _, _, .cTrunc ha, dep, h => elabTm_deps_lt hB ha dep h
     | _, _, _, _, .inTrunc ha, dep, h => elabTm_deps_lt hB ha dep h
     | _, _, _, _, .squash hx hy _, dep, h => by

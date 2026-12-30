@@ -33,10 +33,9 @@ inductive TyLeaf where
   | u (l : Lvl)
   deriving DecidableEq, Repr
 
-/-- Unary pass-through type constructors (`List`, `Susp`, `Trunc`). -/
+/-- Unary pass-through type constructors (`List`, `Trunc`). -/
 inductive TyUnOp where
   | list
-  | susp
   | trunc
   deriving DecidableEq, Repr
 
@@ -56,8 +55,6 @@ inductive TmLeaf where
   | abort
   | nil
   | base
-  | north
-  | south
   | natLit (k : Nat)
   | cEmpty (l : Lvl)
   | cUnit (l : Lvl)
@@ -76,7 +73,6 @@ inductive TmUnOp where
   | snd
   | lift
   | cList
-  | cSusp
   | inTrunc
   | cTrunc
   | quotIn
@@ -95,7 +91,6 @@ inductive TmBinOp where
 /-- Dimension-indexed unary term constructors `(t : Tm d n) (r : Dim d) → Tm d n`. -/
 inductive TmDim1Op where
   | papp
-  | merid
   deriving DecidableEq, Repr
 
 /-- Dimension-indexed ternary term constructors `(a b c : Tm d n) (r : Dim d) → Tm d n`. -/
@@ -147,7 +142,6 @@ mutual
     | listRec (C : Ty d (n + 1)) (z : Tm d n) (c : Tm d (n + 3)) (xs : Tm d n) : Tm d n
     | loop (r : Dim d) : Tm d n
     | s1Rec (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (x : Tm d n) : Tm d n
-    | suspRec (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1)) (x : Tm d n) : Tm d n
     | squash (x y : Tm d n) (r : Dim d) : Tm d n
     | truncRec (C : Ty d (n + 1)) (f : Tm d (n + 1)) (sq : Tm d n) (x : Tm d n) : Tm d n
     | idIn (φ : Cof d) (p : Tm d n) : Tm d n
@@ -170,7 +164,6 @@ end
 @[match_pattern] abbrev Ty.s1 {d n : Nat} : Ty d n := .leaf .s1
 @[match_pattern] abbrev Ty.u {d n : Nat} (l : Lvl) : Ty d n := .leaf (.u l)
 @[match_pattern] abbrev Ty.list {d n : Nat} (A : Ty d n) : Ty d n := .unOp .list A
-@[match_pattern] abbrev Ty.susp {d n : Nat} (A : Ty d n) : Ty d n := .unOp .susp A
 @[match_pattern] abbrev Ty.trunc {d n : Nat} (A : Ty d n) : Ty d n := .unOp .trunc A
 @[match_pattern] abbrev Ty.pi {d n : Nat} (A : Ty d n) (B : Ty d (n + 1)) : Ty d n := .binder .pi A B
 @[match_pattern] abbrev Ty.sigma {d n : Nat} (A : Ty d n) (B : Ty d (n + 1)) : Ty d n := .binder .sigma A B
@@ -182,8 +175,6 @@ end
 @[match_pattern] abbrev Tm.abort {d n : Nat} : Tm d n := .leaf .abort
 @[match_pattern] abbrev Tm.nil {d n : Nat} : Tm d n := .leaf .nil
 @[match_pattern] abbrev Tm.base {d n : Nat} : Tm d n := .leaf .base
-@[match_pattern] abbrev Tm.north {d n : Nat} : Tm d n := .leaf .north
-@[match_pattern] abbrev Tm.south {d n : Nat} : Tm d n := .leaf .south
 /-- Decimal numeral `k` (`M10.0n`, `docs/design/numerals.md`): one node whatever its value,
     equal to `succ^k zero` by the rules `natLit_zero` and `natLit_succ`. -/
 @[match_pattern] abbrev Tm.natLit {d n : Nat} (k : Nat) : Tm d n := .leaf (.natLit k)
@@ -201,7 +192,6 @@ end
 @[match_pattern] abbrev Tm.snd {d n : Nat} (t : Tm d n) : Tm d n := .unOp .snd t
 @[match_pattern] abbrev Tm.lift {d n : Nat} (a : Tm d n) : Tm d n := .unOp .lift a
 @[match_pattern] abbrev Tm.cList {d n : Nat} (a : Tm d n) : Tm d n := .unOp .cList a
-@[match_pattern] abbrev Tm.cSusp {d n : Nat} (a : Tm d n) : Tm d n := .unOp .cSusp a
 @[match_pattern] abbrev Tm.inTrunc {d n : Nat} (a : Tm d n) : Tm d n := .unOp .inTrunc a
 @[match_pattern] abbrev Tm.cTrunc {d n : Nat} (a : Tm d n) : Tm d n := .unOp .cTrunc a
 @[match_pattern] abbrev Tm.quotIn {d n : Nat} (a : Tm d n) : Tm d n := .unOp .quotIn a
@@ -217,13 +207,9 @@ end
 @[match_pattern] abbrev Tm.cSigma {d n : Nat} (a : Tm d n) (b : Tm d (n + 1)) : Tm d n := .cBinder .sigma a b
 
 @[match_pattern] abbrev Tm.papp {d n : Nat} (p : Tm d n) (r : Dim d) : Tm d n := .dim1 .papp p r
-@[match_pattern] abbrev Tm.merid {d n : Nat} (a : Tm d n) (r : Dim d) : Tm d n := .dim1 .merid a r
-
 @[match_pattern] abbrev Tm.quotEq {d n : Nat} (a0 a1 rel : Tm d n) (r : Dim d) : Tm d n := .triDim1 .quotEq a0 a1 rel r
 @[match_pattern] abbrev Tm.glueP {d n : Nat} (f g c : Tm d n) (r : Dim d) : Tm d n := .triDim1 .glueP f g c r
 
-@[match_pattern] abbrev Tm.coeSusp {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n :=
-  .coeHit (.susp A) r r' b
 @[match_pattern] abbrev Tm.coeTrunc {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n :=
   .coeHit (.trunc A) r r' b
 @[match_pattern] abbrev Tm.coeId {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n :=
@@ -239,20 +225,20 @@ def Ty.isDiscreteHead {d n : Nat} : Ty d n → Bool
   | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 => true
   | _ => false
 
-/-- Whether `A` admits formal homogeneous composition `fhcom A` (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Id`, `Quot`, `Pushout`).
-    Parameterized HITs (`Susp`, `Trunc`, `Quot`, `Pushout`) and Swan's `Id` have `hasFhcom = true` and `isDiscreteHead = false`
-    so `com_susp`/`com_trunc`/`com_id`/`com_quot`/`com_pushout` never collide with constant-line `com_fhcom` (`rule-sheet.md` §§5, 7, 8). -/
+/-- Whether `A` admits formal homogeneous composition `fhcom A` (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Trunc`, `Id`, `Quot`, `Pushout`).
+    Parameterized HITs (`Trunc`, `Quot`, `Pushout`) and Swan's `Id` have `hasFhcom = true` and `isDiscreteHead = false`
+    so `com_trunc`/`com_id`/`com_quot`/`com_pushout` never collide with constant-line `com_fhcom` (`rule-sheet.md` §§5, 7, 8). -/
 def Ty.hasFhcom {d n : Nat} : Ty d n → Bool
-  | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => true
+  | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => true
   | _ => false
 
 /-- Whether the outer type skeleton of `A` lies strictly within Fragment `F2`/`List`/`Id`
-    (no `U l`, `El`, `Glue`, `S1`, `Susp`, `Trunc`, `Quot`, or `Pushout` type constructors), ensuring dimension-invariant type erasure. -/
+    (no `U l`, `El`, `Glue`, `S1`, `Trunc`, `Quot`, or `Pushout` type constructors), ensuring dimension-invariant type erasure. -/
 def Ty.isF2Skeleton {d n : Nat} : Ty d n → Bool
   | .empty | .unit | .bool | .nat | .pathP _ _ _ | .id _ _ _ => true
   | .sum A B | .binder _ A B => A.isF2Skeleton && B.isF2Skeleton
   | .list A => A.isF2Skeleton
-  | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .quot _ _ | .pushout _ _ _ _ _ => false
+  | .u _ | .el _ | .glue _ _ _ _ | .s1 | .trunc _ | .quot _ _ | .pushout _ _ _ _ _ => false
 
 /-! ## Global Signatures (`Sig`) -/
 

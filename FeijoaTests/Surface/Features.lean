@@ -1388,7 +1388,7 @@ private def letChainSrc (n : Nat) : String :=
   | .error _ => false
 
 -- 58. Issue #252: Zeta-expanded `let` whose right-hand side binds dimension `i` (`<i>`, `(i. A)`,
---     `coe (i. A)`, `hcom ... -> i.`, `match ... | loop i => ...`, `match ... | merid b i => ...`)
+--     `coe (i. A)`, `hcom ... -> i.`, `match ... | loop i => ...`, `pushoutRec ... (b i. ...)`)
 --     validates cleanly under a later `i` dimension binder, whereas free `i` occurrences in a
 --     zeta-expanded `let` RHS or free endpoints remain rejected by both `Elab` and `Validate`.
 private def letBoundDimSrc : String :=
@@ -1414,11 +1414,8 @@ private def letBoundDimSrc : String :=
      let h : S1 := hcom S1 0 0 [0 = 1 -> i. base] base in\n\
      <i> h\n\
    def suspBoundSame : Path S1 base base :=\n\
-     let m : S1 := match (north : Susp Bool) with\n\
-       | north => base\n\
-       | south => base\n\
-       | merid b i => loop i\n\
-       end in\n\
+     let m : S1 := pushoutRec (_. S1) (_. base) (_. base) (b i. loop i)\n\
+       (inlP tt : Pushout Unit Unit Bool (fun _ => tt) (fun _ => tt)) in\n\
      <i> m\n"
 
 private def letBoundDimReport? : Option CheckSurfaceReport :=

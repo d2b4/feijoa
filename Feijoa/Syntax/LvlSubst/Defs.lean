@@ -18,19 +18,18 @@ mutual
     | .u l => l.inScope u
     | .el a => a.lvlScoped u
     | .glue _ T e B => T.lvlScoped u && e.lvlScoped u && B.lvlScoped u
-    | .list A | .susp A | .trunc A => A.lvlScoped u
+    | .list A | .trunc A => A.lvlScoped u
     | .id A a0 a1 => A.lvlScoped u && a0.lvlScoped u && a1.lvlScoped u
     | .quot A R => A.lvlScoped u && R.lvlScoped u
     | .pushout A B C f g => A.lvlScoped u && B.lvlScoped u && C.lvlScoped u && f.lvlScoped u && g.lvlScoped u
 
   def Tm.lvlScoped {d n : Nat} (u : Nat) : Tm d n → Bool
-    | .var _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _
-    | .north | .south => true
+    | .var _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _ => true
     | .const _ ls => ls.all (Lvl.inScope u)
     | .emptyRec C t => C.lvlScoped u && t.lvlScoped u
     | .boolRec C t u0 u1 => C.lvlScoped u && t.lvlScoped u && u0.lvlScoped u && u1.lvlScoped u
     | .succ t | .inl t | .inr t | .fst t | .snd t | .plam t | .papp t _
-    | .lift t | .cList t | .merid t _ | .cSusp t | .inTrunc t | .cTrunc t | .quotIn t
+    | .lift t | .cList t | .inTrunc t | .cTrunc t | .quotIn t
     | .inlP t | .inrP t => t.lvlScoped u
     | .natRec C z s t => C.lvlScoped u && z.lvlScoped u && s.lvlScoped u && t.lvlScoped u
     | .sumRec C u0 v0 t => C.lvlScoped u && u0.lvlScoped u && v0.lvlScoped u && t.lvlScoped u
@@ -48,8 +47,6 @@ mutual
     | .unglue _ e B g => e.lvlScoped u && B.lvlScoped u && g.lvlScoped u
     | .listRec C z c xs => C.lvlScoped u && z.lvlScoped u && c.lvlScoped u && xs.lvlScoped u
     | .s1Rec C b l x => C.lvlScoped u && b.lvlScoped u && l.lvlScoped u && x.lvlScoped u
-    | .suspRec C nTerm sTerm m x =>
-        C.lvlScoped u && nTerm.lvlScoped u && sTerm.lvlScoped u && m.lvlScoped u && x.lvlScoped u
     | .coeHit A _ _ b => A.lvlScoped u && b.lvlScoped u
     | .truncRec C f sq x => C.lvlScoped u && f.lvlScoped u && sq.lvlScoped u && x.lvlScoped u
     | .idIn _ p => p.lvlScoped u
@@ -91,7 +88,6 @@ mutual
     | .glue φ T e B => .glue φ (T.lmap f) (e.lmap f) (B.lmap f)
     | .list A => .list (A.lmap f)
     | .s1 => .s1
-    | .susp A => .susp (A.lmap f)
     | .trunc A => .trunc (A.lmap f)
     | .id A a0 a1 => .id (A.lmap f) (a0.lmap f) (a1.lmap f)
     | .quot A R => .quot (A.lmap f) (R.lmap f)
@@ -145,13 +141,7 @@ mutual
     | .loop r => .loop r
     | .s1Rec C b l x => .s1Rec (C.lmap f) (b.lmap f) (l.lmap f) (x.lmap f)
     | .cS1 l => .cS1 (l.lmap f)
-    | .north => .north
-    | .south => .south
-    | .merid a r => .merid (a.lmap f) r
-    | .suspRec C nTerm sTerm m x =>
-        .suspRec (C.lmap f) (nTerm.lmap f) (sTerm.lmap f) (m.lmap f) (x.lmap f)
     | .coeHit A r r' b => .coeHit (A.lmap f) r r' (b.lmap f)
-    | .cSusp a => .cSusp (a.lmap f)
     | .inTrunc a => .inTrunc (a.lmap f)
     | .squash x y r => .squash (x.lmap f) (y.lmap f) r
     | .truncRec C fn sq x => .truncRec (C.lmap f) (fn.lmap f) (sq.lmap f) (x.lmap f)

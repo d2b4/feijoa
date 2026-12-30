@@ -84,7 +84,6 @@ mutual
           (qualifyGlobalRefs globals curMod impMods b)
     | .lvar idx => .lvar idx
     | .loop r => .loop r
-    | .merid a r => .merid (qualifyGlobalRefs globals curMod impMods a) r
     | .squash x y r =>
         .squash (qualifyGlobalRefs globals curMod impMods x)
           (qualifyGlobalRefs globals curMod impMods y) r
@@ -185,9 +184,6 @@ mutual
     | .coe i A r r' b =>
         .coe i (qualifyGlobalRefs globals curMod impMods A) r r'
           (qualifyGlobalRefs globals curMod impMods b)
-    | .coeSusp i A r r' b =>
-        .coeSusp i (qualifyGlobalRefs globals curMod impMods A) r r'
-          (qualifyGlobalRefs globals curMod impMods b)
     | .coeTrunc i A r r' b =>
         .coeTrunc i (qualifyGlobalRefs globals curMod impMods A) r r'
           (qualifyGlobalRefs globals curMod impMods b)
@@ -239,12 +235,6 @@ mutual
           (qualifyGlobalRefs globals curMod impMods b) i
           (qualifyGlobalRefs globals curMod impMods l)
           (qualifyGlobalRefs globals curMod impMods sc)
-    | .suspRec x C nT sT a i m sc =>
-        .suspRec x (qualifyGlobalRefs globals curMod impMods C)
-          (qualifyGlobalRefs globals curMod impMods nT)
-          (qualifyGlobalRefs globals curMod impMods sT) a i
-          (qualifyGlobalRefs globals curMod impMods m)
-          (qualifyGlobalRefs globals curMod impMods sc)
     | .truncRec x C a f sq sc =>
         .truncRec x (qualifyGlobalRefs globals curMod impMods C)
           a (qualifyGlobalRefs globals curMod impMods f)
@@ -293,7 +283,6 @@ mutual
         (unfoldHiddenGlobalsStep unfoldOne b).map (.binOp op a')
     | .lvar idx => .ok (.lvar idx)
     | .loop r => .ok (.loop r)
-    | .merid a r => (unfoldHiddenGlobalsStep unfoldOne a).map (fun a' => .merid a' r)
     | .squash x y r =>
         (unfoldHiddenGlobalsStep unfoldOne x).bind fun x' =>
         (unfoldHiddenGlobalsStep unfoldOne y).map (fun y' => .squash x' y' r)
@@ -394,9 +383,6 @@ mutual
     | .coe i A r r' b =>
         (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
         (unfoldHiddenGlobalsStep unfoldOne b).map (.coe i A' r r')
-    | .coeSusp i A r r' b =>
-        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
-        (unfoldHiddenGlobalsStep unfoldOne b).map (.coeSusp i A' r r')
     | .coeTrunc i A r r' b =>
         (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
         (unfoldHiddenGlobalsStep unfoldOne b).map (.coeTrunc i A' r r')
@@ -448,12 +434,6 @@ mutual
         (unfoldHiddenGlobalsStep unfoldOne b).bind fun b' =>
         (unfoldHiddenGlobalsStep unfoldOne l).bind fun l' =>
         (unfoldHiddenGlobalsStep unfoldOne sc).map (.s1Rec x C' b' i l')
-    | .suspRec x C nT sT a i m sc =>
-        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
-        (unfoldHiddenGlobalsStep unfoldOne nT).bind fun nT' =>
-        (unfoldHiddenGlobalsStep unfoldOne sT).bind fun sT' =>
-        (unfoldHiddenGlobalsStep unfoldOne m).bind fun m' =>
-        (unfoldHiddenGlobalsStep unfoldOne sc).map (.suspRec x C' nT' sT' a i m')
     | .truncRec x C a f sq sc =>
         (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
         (unfoldHiddenGlobalsStep unfoldOne f).bind fun f' =>
@@ -560,7 +540,6 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
             | .leaf (.cU _ j) => .ok (.leaf (.u j))
             | .binOp .cSum a b => .ok (.binOp .sum (.unOp .el a) (.unOp .el b))
             | .unOp .cList a => .ok (.unOp .list (.unOp .el a))
-            | .unOp .cSusp a => .ok (.unOp .susp (.unOp .el a))
             | .unOp .cTrunc a => .ok (.unOp .trunc (.unOp .el a))
             | .cPi x a b => .ok (.pi .explicit x (.unOp .el a) (.unOp .el b))
             | .cSigma x a b => .ok (.sigma x (.unOp .el a) (.unOp .el b))
@@ -621,25 +600,6 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
             | .leaf .base => go b
             | .loop r => go (l.dsubst1 0 r)
             | sc' => .ok (.s1Rec x C b i l sc')
-      | .merid a r =>
-          match r with
-          | .zero => .ok (.leaf .north)
-          | .one => .ok (.leaf .south)
-          | _ => .ok (.merid a r)
-      | .suspRec x C nT sT a i m sc =>
-          (go sc).bind fun
-            | .leaf .north => go nT
-            | .leaf .south => go sT
-            | .merid u r => go ((m.dsubst1 0 r).tsubst1 0 u)
-            | sc' => .ok (.suspRec x C nT sT a i m sc')
-      | .coeSusp i A r r' b =>
-          if r == r' then go b
-          else
-            (go b).bind fun
-              | .leaf .north => .ok (.leaf .north)
-              | .leaf .south => .ok (.leaf .south)
-              | .merid a s => go (.merid (.coe i A r r' a) s)
-              | b' => .ok (.coeSusp i A r r' b')
       | .squash x y r =>
           match r with
           | .zero => go x
@@ -832,7 +792,7 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
           match ← goWhnf lctx a with
           | some (.leaf (.u l)) => .ok (some (.leaf (.u (.succ l))))
           | _ => .ok none
-      | .unOp .cList a | .unOp .cSusp a | .unOp .cTrunc a => go lctx a
+      | .unOp .cList a | .unOp .cTrunc a => go lctx a
       | .binOp .cSum a b => do
           match ← goWhnf lctx a, ← goWhnf lctx b with
           | some (.leaf (.u la)), some (.leaf (.u lb)) => .ok (some (.leaf (.u (ELvl.mkLMax la lb))))
@@ -883,7 +843,7 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
           | _ => .ok none
       | .emptyRec _ C sc | .boolRec _ C sc _ _ | .natRec _ C _ _ _ _ sc
       | .sumRec _ C _ _ _ _ sc | .listRec _ C _ _ _ _ _ sc | .s1Rec _ C _ _ _ sc
-      | .suspRec _ C _ _ _ _ _ sc | .truncRec _ C _ _ _ sc | .quotRec _ C _ _ _ _ sc
+      | .truncRec _ C _ _ _ sc | .quotRec _ C _ _ _ _ sc
       | .pushoutRec _ C _ _ _ _ _ _ _ sc =>
           .ok (some (C.tsubst1 0 sc))
       | .idRec _ _ C _ _ _ e => do
@@ -891,7 +851,6 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
           | some (.id _ _ a1) => .ok (some (C.tsubst2 a1 e))
           | _ => .ok none
       | .coe _ A _ r' _ | .com _ A _ r' _ _ _ _ => .ok (some (A.dsubst1 0 r'))
-      | .coeSusp _ A _ r' _ => .ok (some (.unOp .susp (A.dsubst1 0 r')))
       | .coeTrunc _ A _ r' _ => .ok (some (.unOp .trunc (A.dsubst1 0 r')))
       | .coeId _ A a0 a1 _ r' _ =>
           .ok (some (.id (A.dsubst1 0 r') (a0.dsubst1 0 r') (a1.dsubst1 0 r')))
@@ -939,7 +898,7 @@ def applyLifts : Nat → ETm → ETm
 
 /-- Reify an `ETm` type expression into a level-`l` Tarski code (`U l`) when structurally possible.
     Handles all `F1`–`F6b` type formers (`Empty`, `Unit`, `Bool`, `Nat`, `S1`, `U j` for `j < l`,
-    `Sum`, `List`, `Susp`, `Trunc`, `Quot`, `Pushout`, `Pi`, `Sigma`, `PathP`, `Id`, `Glue`, and `El a`). When `l` is an
+    `Sum`, `List`, `Trunc`, `Quot`, `Pushout`, `Pi`, `Sigma`, `PathP`, `Id`, `Glue`, and `El a`). When `l` is an
     unsolved level meta and `T = U j`, solves `l := succ j`; when reifying a ground base type at
     an unsolved level meta `id`, records `id` in `reifiedBaseLvls`. -/
 def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
@@ -980,10 +939,6 @@ def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
   | .unOp .list A => do
       match ← reifyCode fuel lparams st l A with
       | some (st1, a) => .ok (some (st1, .unOp .cList a))
-      | none => .ok none
-  | .unOp .susp A => do
-      match ← reifyCode fuel lparams st l A with
-      | some (st1, a) => .ok (some (st1, .unOp .cSusp a))
       | none => .ok none
   | .unOp .trunc A => do
       match ← reifyCode fuel lparams st l A with
@@ -1094,8 +1049,6 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
       if x < tDepth then some (.lvar x)
       else (findIdxNat (x - tDepth) tPat).map fun pos => .lvar (pos + tDepth)
   | .loop r => do return .loop (← invertDim dDepth dPat r)
-  | .merid a r => do
-      return .merid (← invertPattern dDepth tDepth dPat tPat a) (← invertDim dDepth dPat r)
   | .squash x y r => do
       return .squash (← invertPattern dDepth tDepth dPat tPat x)
         (← invertPattern dDepth tDepth dPat tPat y) (← invertDim dDepth dPat r)
@@ -1173,9 +1126,6 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
   | .coe i A r r' b => do
       return .coe i (← invertPattern (dDepth + 1) tDepth dPat tPat A)
         (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
-  | .coeSusp i A r r' b => do
-      return .coeSusp i (← invertPattern (dDepth + 1) tDepth dPat tPat A)
-        (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
   | .coeTrunc i A r r' b => do
       return .coeTrunc i (← invertPattern (dDepth + 1) tDepth dPat tPat A)
         (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
@@ -1244,10 +1194,6 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
       return .s1Rec x (← invertPattern dDepth (tDepth + 1) dPat tPat C)
         (← invertPattern dDepth tDepth dPat tPat b) i
         (← invertPattern (dDepth + 1) tDepth dPat tPat l) (← invertPattern dDepth tDepth dPat tPat sc)
-  | .suspRec x C nT sT a i m sc => do
-      return .suspRec x (← invertPattern dDepth (tDepth + 1) dPat tPat C)
-        (← invertPattern dDepth tDepth dPat tPat nT) (← invertPattern dDepth tDepth dPat tPat sT)
-        a i (← invertPattern (dDepth + 1) (tDepth + 1) dPat tPat m) (← invertPattern dDepth tDepth dPat tPat sc)
   | .truncRec x C a f sq sc => do
       return .truncRec x (← invertPattern dDepth (tDepth + 1) dPat tPat C)
         a (← invertPattern dDepth (tDepth + 1) dPat tPat f)
@@ -1593,20 +1539,10 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                 | .papp p1 r1, .papp p2 r2 =>
                     if r1 == r2 then go d Φ lctx st p1 p2
                     else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-                | .merid a1 r1, .merid a2 r2 =>
-                    if r1 == r2 then go d Φ lctx st a1 a2
-                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                 | .squash x1 y1 r1, .squash x2 y2 r2 =>
                     if r1 == r2 then do
                       let st1 ← go d Φ lctx st x1 x2
                       go d Φ lctx st1 y1 y2
-                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-                | .coeSusp _ A1 r1 r1' b1, .coeSusp _ A2 r2 r2' b2 =>
-                    if r1 == r2 && r1' == r2' then do
-                      let lctxD := lctx.map fun le =>
-                        { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
-                      let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
-                      go d Φ lctx st1 b1 b2
                     else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                 | .coeTrunc _ A1 r1 r1' b1, .coeTrunc _ A2 r2 r2' b2 =>
                     if r1 == r2 && r1' == r2' then do
@@ -1723,7 +1659,7 @@ inductive GuessMode where
 def isRigidTypeHead (w : ETm) : Bool :=
   match w with
   | .pi .. | .sigma .. | .pathP .. | .id .. | .quot .. | .pushout .. | .glue .. | .leaf _ => true
-  | .binOp .sum _ _ | .unOp .list _ | .unOp .susp _ | .unOp .trunc _ => true
+  | .binOp .sum _ _ | .unOp .list _ | .unOp .trunc _ => true
   | _ =>
       let w0 := match w with | .unOp .el x => x | _ => w
       match (eAppSpine w0 []).1 with
