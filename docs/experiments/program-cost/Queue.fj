@@ -1,0 +1,22 @@
+module Queue
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- The two-list queue of Nat, run on a list of commands: 0 takes an item out, succ a puts a in.
+def rev {A : U 0} (xs acc : List A) : List A := match xs with | nil => acc | cons h t => rev t (cons h acc) end
+def take {A : U 0} (d : A) (f r : List A) : A * (List A * List A) :=
+  match f with
+  | nil => match rev r nil with | nil => (d, (nil, nil)) | cons h t => (h, (t, nil)) end
+  | cons h t => (h, (t, r))
+  end
+def step (c : Nat) (q : List Nat * List Nat) (out : List Nat) : (List Nat * List Nat) * List Nat :=
+  match c with
+  | zero => let a : Nat * (List Nat * List Nat) := take 0 (fst q) (snd q) in (snd a, cons (fst a) out)
+  | succ a => ((fst q, cons a (snd q)), out)
+  end
+def run (cs : List Nat) (s : (List Nat * List Nat) * List Nat) : (List Nat * List Nat) * List Nat :=
+  match cs with
+  | nil => s
+  | cons c t => run t (step c (fst s) (snd s))
+  end
+def answers (cs : List Nat) : List Nat := snd (run cs ((nil, nil), nil))

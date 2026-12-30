@@ -1,0 +1,41 @@
+module AnswersBound
+import Foundations.Prelude
+import Foundations.Naturals
+import Steps
+import QueueSteps
+import S_answers
+
+-- The queue run on a list of commands. The loop is `loopC` and the queue's own steps are `takeF`, both from the library.
+def QS : U 0 := (List Nat * List Nat) * List Nat
+def stepC (c : Nat) (s : QS) : Nat * QS :=
+  natRec (_. Nat * QS)
+    (tick 23 (bnd (takeF 0) (fun g => bnd (g (fst (fst s))) (fun h => bnd (h (snd (fst s))) (fun a =>
+      bnd (takeF 0) (fun g => bnd (g (fst (fst s))) (fun h => bnd (h (snd (fst s))) (fun b =>
+        (0, ((snd a, cons (fst b) (snd s)) : QS))))))))))
+    (k kh. (9, ((fst (fst s), cons k (snd (fst s))), snd s))) c
+theorem parts (cs : List Nat) : S_answers.answers_steps cs =
+  tick 12 (bnd (tick 3 (loopC 15 stepC cs)) (fun g => bnd (g ((nil, nil), nil)) (fun s => (0, snd s)))) := <i> S_answers.answers_steps cs
+
+-- The extracted program calls `take` twice for each item that it takes out, so the potential is twice the queue's.
+def pot (s : QS) : Nat := add (psi (snd (fst s))) (psi (snd (fst s)))
+theorem twice (t x q : Nat) (h : leq (add t x) (add 15 q)) : leq (add (add 27 (add t (add 4 (add t 0)))) (add x x)) (add 61 (add q q)) :=
+  let e1 : add (add t (add 4 (add t 0))) (add x x) = add 4 (add (add t x) (add t x)) :=
+    trans (ap (fun (z : Nat) => add z (add x x)) (trans (nat_add_swap t 4 (add t 0)) (ap (fun (z : Nat) => add 4 (add t z)) (nat_add_zero_r t))))
+      (ap (fun (z : Nat) => add 4 z) (trans (nat_add_assoc t t (add x x)) (trans (ap (fun (z : Nat) => add t z) (nat_add_swap t x x)) (sym (nat_add_assoc t x (add t x)))))) in
+  let h2 : leq (add (add t x) (add t x)) (add 30 (add q q)) :=
+    transport (fun (z : Nat) => leq (add (add t x) (add t x)) (add 15 z)) (nat_add_swap q 15 q) (leq_add_mono (add t x) (add 15 q) (add t x) (add 15 q) h h) in
+  transport (fun (z : Nat) => leq (add 27 z) (add 61 (add q q))) (sym e1) h2
+theorem step_cost (c : Nat) (s : QS) : leq (add (fst (stepC c s)) (pot (snd (stepC c s)))) (add 70 (pot s)) :=
+  let p : List Nat := snd (fst s) in
+  match c with
+  | zero => leq_trans (add (fst (stepC 0 s)) (pot (snd (stepC 0 s)))) (add 61 (pot s)) (add 70 (pot s))
+      (twice (fst (takeC 0 (fst (fst s)) (snd (fst s)))) (psi (snd (snd (snd (takeC 0 (fst (fst s)) (snd (fst s))))))) (psi (snd (fst s)))
+        (take_amortized 0 (fst (fst s)) (snd (fst s)))) (leq_add_l 9 (pot s))
+  | succ k => transport (fun (z : Nat) => leq (add 16 z) (add 70 (pot s))) (sym (nat_add_swap (psi (snd (fst s))) 7 (psi (snd (fst s))))) (leq_add_l 47 (pot s))
+  end
+theorem last_arith (a b m : Nat) (h : leq (add a b) (add m 1)) : leq (add 12 (add (add 3 a) (add b 0))) (add 15 (add m 1)) :=
+  transport (fun (z : Nat) => leq z (add m 1)) (ap (fun (z : Nat) => add a z) (sym (nat_add_zero_r b))) h
+-- At most 87 steps for each command, and 16 more.
+theorem answers_bound (cs : List Nat) : leq (fst (S_answers.answers_steps cs)) (add 15 (add (mul (size cs) 87) 1)) :=
+  last_arith (fst (loopC 15 stepC cs)) (fst (snd (loopC 15 stepC cs) ((nil, nil), nil))) (mul (size cs) 87)
+    (potential 15 70 stepC pot step_cost cs ((nil, nil), nil))

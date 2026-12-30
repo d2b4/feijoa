@@ -606,6 +606,68 @@ Xujun Che, Depeng Xu, Jian Xiang and Taufiqua Khan. *ProofPatch: Reviewing Lean 
 
 A tool that records a reviewer's decision about a Lean statement together with fingerprints of the statement and of the definitions it depends on, and asks for a new review when one of them changes. One of the [alternatives for catching changed statements](design/statement-change-checks.md), which also uses its measurements. Read: §§1–9, without the appendix.
 
+## Cost of programs
+
+### Danielsson 2008
+
+Nils Anders Danielsson. *Lightweight Semiformal Time Complexity Analysis for Purely Functional Data Structures.* POPL 2008. [doi:10.1145/1328438.1328457](https://doi.org/10.1145/1328438.1328457)
+
+An Agda library in which the author marks steps with ticks and a monad adds them up in the type. The [proposal on what programs cost](design/program-cost.md) compares it with counting the extracted program. Read: the author's copy, §§1, 3 and 4, and parts of §§12 and 13. Stored copy: `sha256:4f735b31434a976fde28c5834d63745888ede138842c7c663d3f061d01f9a779`.
+
+### Amadio et al. 2010
+
+Roberto M. Amadio, Nicolas Ayache, Yann Régis-Gianas and Ronan Saillard. *Certifying cost annotations in compilers.* Preprint, 2010. [arXiv:1010.1697](https://arxiv.org/abs/1010.1697)
+
+The method of the Certified Complexity (CerCo) project: a compiler that writes the cost of the object code back into the source, so that the source can be reasoned about. [ADR-33](decisions/adr-33-program-cost.md) takes the cost from the compiler's output for the reason it gives. Read: §1, and parts of §§2 and 3. Stored copy: `sha256:0e4d9f5fa3db219b7accf9e44b2ec5bcda1bddf342ee9d226beceb13cf43278a`.
+
+### Forster and Kunze 2019
+
+Yannick Forster and Fabian Kunze. *A Certifying Extraction with Time Bounds from Coq to Call-By-Value λ-Calculus.* ITP 2019, LIPIcs 141, 17:1–17:19, 2019. [doi:10.4230/LIPIcs.ITP.2019.17](https://doi.org/10.4230/LIPIcs.ITP.2019.17)
+
+Extracts Coq functions to a λ-calculus and proves for each a bound on the number of reductions, from recurrences that a tactic derives. The closest work to [ADR-33](decisions/adr-33-program-cost.md), whose counted functions have the same type as its cost functions. Read: §§1–5.4 and the future work. Stored copy: `sha256:f373bc3c1bfd614ce1519783980996c3501e34130fe0c9d6bfeb802ed013677a`.
+
+### Danner and Licata 2022
+
+Norman Danner and Daniel R. Licata. *Denotational semantics as a foundation for cost recurrence extraction for functional languages.* Journal of Functional Programming 32, 2022. [doi:10.1017/S095679682200003X](https://doi.org/10.1017/S095679682200003X) · [arXiv:2002.07262](https://arxiv.org/abs/2002.07262)
+
+Translates a functional program into one that also computes its cost, and proves on paper that this bounds the cost of evaluating the source. Read: arXiv version 3, §1 and what §2 says about the unit of cost. Stored copy: `sha256:d8f54320b3ceed491ce915937b46a72b19e84e1eb4d89df032003892689e5fb8`.
+
+### Niu et al. 2022
+
+Yue Niu, Jonathan Sterling, Harrison Grodin and Robert Harper. *A cost-aware logical framework.* POPL 2022. [doi:10.1145/3498670](https://doi.org/10.1145/3498670) · [arXiv:2107.04663](https://arxiv.org/abs/2107.04663)
+
+Calf, a type theory in which a program carries its cost and cannot inspect it. Its case studies include the two-list queue of our trial. Read: arXiv version 2, §§1.1, 1.7 and 7. Stored copy: `sha256:7c1769b4d2ffcae8cc35d467106fe6b49bfd0c7d59c5e6a5f55f529bfaff6776`.
+
+### Grodin et al. 2026
+
+Harrison Grodin, Ethan Chu, Runming Li, Jan Hoffmann and Robert Harper. *Potential Functions as Types: A Synthetic Modal Formulation of Amortized Cost.* Preprint, 2026. [arXiv:2607.08547](https://arxiv.org/abs/2607.08547)
+
+Joins the two usual ways to give amortized bounds, a function that stores potential and credits in types. Our loop theorem is its equation (1), summed over a run. Read: version 2, most of §1. Stored copy: `sha256:7fe7a4dcfc5480666842f847365a256064149f9a67f1704c6e29397aa364b672`.
+
+### Isabelle time functions
+
+Tobias Nipkow. *Time_Manual.thy*, the manual of the commands `time_fun` and `time_definition` in Isabelle's library, as of commit `9dd3457` of the project's mirror, read 2026-12-30. [Source](https://github.com/isabelle-prover/mirror-isabelle/blob/9dd345750c0f63d0c65c65fcb124d56b0b636df8/src/HOL/Library/Time_Manual.thy)
+
+Generates from a function another that counts its calls. The precedent for generating the counted function in [ADR-33](decisions/adr-33-program-cost.md). Read: all of it. Stored copy: `sha256:bf85609145abd450fbb7138be74817fe330e7284100a2cde9a5be625317291c2`.
+
+### CSLib TimeM
+
+The CSLib project. *TimeM: Time Complexity Monad*, a file of Lean's computer science library, as of commit `7bd014c`, read 2026-12-30. [Source](https://github.com/leanprover/cslib/blob/7bd014c3103a415f912e34115e3ca4faf79ba952/Cslib/Algorithms/Lean/TimeM.lean)
+
+Counts ticks that the author places, and says that they are not checked against the program's real cost. Read: its introduction and first definitions. Stored copy: `sha256:613c50f077b31270dcb84d87051bee00b069fd8c3cfa6981bf2fd2e397cafc66`.
+
+### Findler running-time monad
+
+Robert Bruce Findler. *monad/monad.v*, course material of EECS 395 (2013), as of commit `afaeb6f`, read 2026-12-30. [Source](https://github.com/rfindler/395-2013/blob/afaeb6f4076a1330bbdeb4537417906bbfab5119/monad/monad.v)
+
+A Coq monad whose type states a property of the result and its running time together. The paper on it (McCarthy, Fetscher, New, Feltey and Findler, FLOPS 2016, [doi:10.1007/978-3-319-29604-3_10](https://doi.org/10.1007/978-3-319-29604-3_10)) was not read, because its open copy is on a host that the network settings block. Read: all of the file. Stored copy: `sha256:8aeaad86b1a955fff6de6836332057b7dac30cd900f926059c609db324a56e03`.
+
+### SPARK User's Guide
+
+AdaCore. *SPARK User's Guide*, the sections "Choosing an Assurance Target" and "How to View GNATprove Output", as of commit `8c29838`, read 2026-12-30. [Targets](https://github.com/AdaCore/spark2014/blob/8c2983873a5d84865fcc7c95dd3f909e16f97be2/docs/ug/en/usage_scenarios.rst) · [output](https://github.com/AdaCore/spark2014/blob/8c2983873a5d84865fcc7c95dd3f909e16f97be2/docs/ug/en/source/how_to_view_gnatprove_output.rst)
+
+Five levels of what is proved about a program, and a table that counts proved, justified and unproved checks. The table of claims in [ADR-33](decisions/adr-33-program-cost.md) takes up the second. Read: the first section, and the second up to the summary table. Stored copies: targets `sha256:a81f9329e574e6696adce7e935a646b51331195411d073f5263a3b330ced5173`, output `sha256:01ff9e5953cbf4873cca5d2c0cd57cf2a1c6aa86a645ba52879a6bdddb009ce1`.
+
 ## Temporal logic and fairness
 
 ### Ruíz Barradas and Bert 2005
@@ -746,6 +808,72 @@ Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the sou
 
 The files that [How Feijoa works](design/how-it-works.md#names-in-core) compares were read on 2026-12-29, in the parts that its links point to: [Rocq](#rocq) `3e800ca`, [Lean 4](#lean-4) `54c9df4`, [Agda](#agda-core-language) `153f16c`, [Idris 2](#idris-2) `8a3ddca`, [cooltt](#cooltt) `b39bf29`, HOL Light `c5a0d88`, [MetaRocq](#metarocq) `2301883`, [Coq-HoTT](#coq-hott) `8716247`, [agda-unimath](#agda-unimath) `86c8c81`, Lean 2 `8072fdf` and [agda/cubical](#cubical-agda) `374ed76`. Stored copy of the files, except Lean's `TermElabM.lean`: `sha256:e9e7bf0fc9990eb759d8892af848c169bcd8365d42b1e15a3cee999f8f9b2cfe`.
 
+### Lammich and Lochbihler 2010
+
+Peter Lammich and Andreas Lochbihler. *The Isabelle Collections Framework.* ITP 2010, LNCS 6172, pp. 339–354, 2010. [doi:10.1007/978-3-642-14052-5_24](https://doi.org/10.1007/978-3-642-14052-5_24) · [authors' copy](https://pp.ipd.kit.edu/uploads/publikationen/lammich10itp.pdf)
+
+Verified sets and maps behind abstract types, with a function from each implementation to a mathematical set or map, and algorithms written once for all of them. The [library of programming constructs](design/program-library.md) takes its shape from this design. Read: the paper's design and evaluation. Stored: `sha256:97f169dfbbf032627c319e6161f6f22950ab3024c4a0eaf7d78dcde50e6b556d`.
+
+### Polikarpova et al. 2015
+
+Nadia Polikarpova, Julian Tschannen and Carlo A. Furia. *A Fully Verified Container Library.* FM 2015, LNCS 9109, pp. 414–434, 2015. [doi:10.1007/978-3-319-19249-9_26](https://doi.org/10.1007/978-3-319-19249-9_26)
+
+EiffelBase2: 46 classes whose contracts speak of a mathematical model, and about 2,000 lines of client code, most of it verified, that tests the contracts. Compared in the [library of programming constructs](design/program-library.md#what-others-do). Read: the abstract, the design and the evaluation. Stored: `sha256:56c0416c28e6b8ce4becbbf233df9452c760b30a8211803544dea6ce0d00cdc2`.
+
+### Disselkoen et al. 2024
+
+Craig Disselkoen, Aaron Eline, Shaobo He, Kyle Headley, Michael Hicks, Kesha Hietala, John Kastner, Anwar Mamat, Matt McCutchen, Neha Rungta, Bhakti Shah, Emina Torlak and Andrew Wells. *How We Built Cedar: A Verification-Guided Approach.* FSE Companion 2024, pp. 351–357, 2024. [doi:10.1145/3663529.3663854](https://doi.org/10.1145/3663529.3663854) · [arXiv:2407.01688](https://arxiv.org/abs/2407.01688)
+
+A Lean model with proofs, compared with the production program in Rust on random inputs. It is a reason to keep a simple implementation that runs ([library of programming constructs](design/program-library.md#what-others-do)). Read in full, except the lists of bugs. Stored: `sha256:6d5a07ad49be965efa9db56b35b045b21acadf3c85818f717ab9e729536cda27`.
+
+### Vero 2026
+
+Zhe Ye, Hantao Lou, Yuechun Sun, Peiyang Song, Zhengxu Yan, Timothe Kasriel, Qingyang Zhang, Kaiyu Yang, Soonho Kong, Jingxuan He and Dawn Song. *Vero: Can AI Agents Build Formally Verified Software Repositories?* [arXiv:2608.13522](https://arxiv.org/abs/2608.13522), version 2, 2026.
+
+A benchmark of 43 modules from real repositories, each with a specification in Lean. The order of entries in the [library of programming constructs](design/program-library.md#the-problem) rests on two sortings of its one-line descriptions. Read: the abstract, the introduction and the table of modules. Stored: `sha256:6499a6c1c9f7b8b8bd6559ed6a6857d05330610ee5ae6dc04ed7dc6c3e5aad83`.
+
+### Lean maps and sets
+
+The Lean developers. *Maps and Sets*, in the Lean Language Reference, accessed 2026-12-30, and `Std.Data.ExtHashMap.Basic` at commit `67213c7`. [Manual](https://lean-lang.org/doc/reference/latest/Basic-Types/Maps-and-Sets/) · [code](https://github.com/leanprover/lean4/blob/67213c7801874adb382e3bc79551f8fe7c1dad95/src/Std/Data/ExtHashMap/Basic.lean)
+
+Verified hash and tree maps as concrete types, and extensional variants as quotients ([comparison](design/program-library.md#what-others-do)). Read: the chapter's introduction, and what it says of the extensional types. Stored: `sha256:2df9059597dc677c0d4d2dec7e5fa8ab57d18f4d580bfda030ef52bdd9c27ed4` (manual), `sha256:7fd6ba490503b0a8fdb9ffa202343ec0af14a03fe2760f026104a48b82a88966` (code).
+
+### Rocq finite map interface
+
+The Rocq developers. `FSets/FMapInterface.v`, in Rocq's Stdlib at commit `831c10c`. [Code](https://github.com/rocq-prover/stdlib/blob/831c10c485ec5f7c7ac12aeab35dc281733e75af/theories/FSets/FMapInterface.v)
+
+Module types for finite maps, with and without ordered keys, and a note on three notions of equal maps ([comparison](design/program-library.md#what-others-do)). Read: the introduction, the signature without order and the part on equality. Stored: `sha256:e4565b3239a4dd7ddf5dc80faacbbcadde161dad8eafcd60bc333ae7ef28e93a`.
+
+### std++
+
+The std++ developers. `fin_maps.v` and `gmap.v`, in std++ at commit `eff4b49`. [Interface](https://gitlab.mpi-sws.org/iris/stdpp/-/blob/eff4b496d1348770770ff262b8a9dff3f89592b7/stdpp/fin_maps.v) · [implementation](https://gitlab.mpi-sws.org/iris/stdpp/-/blob/eff4b496d1348770770ff262b8a9dff3f89592b7/stdpp/gmap.v)
+
+A Rocq library whose class `FinMap` states finite maps by operations and laws, one of them that maps with equal look-ups are equal ([comparison](design/program-library.md#what-others-do)). Read: the class, and the opening comment and type of `gmap.v`. Stored: `sha256:d51ae791679736197275e7c4f8d73d3a498eab9412722da1a2f0d190d4283afe` and `sha256:09b97b7f5b81aeb54c7adc01f3aa7187d5af02d9ebc815b1f8c8313a19d08565`.
+
+### Agda standard library maps
+
+The Agda community. `Data.Tree.AVL.Map` and its `Membership.Propositional.Properties`, in the Agda standard library at commit `131fe88`. [Map](https://github.com/agda/agda-stdlib/blob/131fe88672a38f3ec6157852856a6f02174a09b4/src/Data/Tree/AVL/Map.agda) · [lemmas](https://github.com/agda/agda-stdlib/blob/131fe88672a38f3ec6157852856a6f02174a09b4/src/Data/Tree/AVL/Map/Membership/Propositional/Properties.agda)
+
+Maps as balanced trees, with lemmas about membership after insertion and about look-up ([comparison](design/program-library.md#what-others-do)). Read: the types in both files. Stored: `sha256:ad274362f487ab94bca6e9e640a85b8e44f36b9890375c500055415dde7050fd` and `sha256:778a1634fb6c31ead7e3fc48b5704db7952205ea6013f9cd58627427f4f54ba3`.
+
+### Angiuli, Cavallo, Mörtberg and Zeuner 2021
+
+Carlo Angiuli, Evan Cavallo, Anders Mörtberg and Max Zeuner. *Internalizing Representation Independence with Univalence.* Proceedings of the ACM on Programming Languages 5(POPL), 2021. [doi:10.1145/3434293](https://doi.org/10.1145/3434293) · [arXiv:2009.05547](https://arxiv.org/abs/2009.05547)
+
+Quotients two related implementations at once, so that univalence makes them equal, with multisets as lists and as association lists for an example ([comparison](design/program-library.md#what-others-do)). Read: the abstract and Example 5.5. Stored: `sha256:5c9f4e4d3a88c1f1950a7e653f84aefda7391d38dea6809439621caf34e67115`.
+
+### Lammich 2013
+
+Peter Lammich. *Automatic Data Refinement.* ITP 2013, LNCS 7998, pp. 84–99, 2013. [doi:10.1007/978-3-642-39634-2_9](https://doi.org/10.1007/978-3-642-39634-2_9)
+
+The Autoref tool for Isabelle, which turns algorithms over abstract sets and maps into ones over concrete structures and produces the refinement theorem ([alternatives](design/program-library.md#alternatives)). Read: the abstract only, as quoted by others. Not stored, because the author's site refused the download.
+
+### Rattle 2026
+
+Anthropic. *Rattle*, with the proof assistant *AnTT*. Research preview at commit `3237c14`, December 2026. [GitHub](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
+
+A language like Rust whose contracts are proved in an implementation of Cartesian cubical type theory. Its libraries of containers and solvers are compared in the [library of programming constructs](design/program-library.md#what-others-do). Read: the page on the AnTT library in large part, and the first half of four other pages. Not built or run. Stored copies of those five: the README `sha256:61596a24d46996fc17ba10efa5f6b038f067bca02e87d85172e8d25eb0a310a3`, AnTT `sha256:51cd880cec13b9324d743c44c464a8f9e66330e3201f7aada09bb134c6c13619`, its library `sha256:44dd9ba9ca8dab8662f93d536edfdf0942db49a4d41b06bf4ef7ef88880ac798`, zlib `sha256:4012cb5f55604541d8547c745186b41791cc4fcab4e8f0387937cef520af08cd` and the example compiler `sha256:34815d9e6c52932fa4899fe7600d4d364bf6549abca11ca0099ea1210393d623`.
+
 ## Review and decisions
 
 ### Lakatos 1963
@@ -855,6 +983,12 @@ Asks for a document that describes the design of a feature before anyone impleme
 Google. *What to look for in a code review*, in Google Engineering Practices, as of commit `3bb3ec2`, read 2026-12-28. [github.com/google/eng-practices](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/looking-for.md)
 
 Lists what a reviewer checks. The same guidelines take from its section on documentation that a reviewer asks for what is missing and looks for what the change makes out of date. Read: all of it. Stored copy: `sha256:0a6643fc4ce2bc73e4d7a4ac01df694085adf9bd70cb499c5e8645dfd8c1f839`.
+
+### Gerrit review labels
+
+Gerrit Code Review. *Review Labels*, in the documentation of Gerrit 3.12.0. [Source](https://github.com/GerritCodeReview/gerrit/blob/v3.12.0/Documentation/config-labels.txt) · [published page](https://gerrit-review.googlesource.com/Documentation/config-labels.html)
+
+Says how a project sets, for each kind of vote, when a vote is copied to a new version of a change: a condition on what the new version changed, such as only the commit message, and on the vote. [Reviewing changed statements](design/statement-changes.md#a-later-commit-needs-a-fresh-answer) weighs the same idea for a separate agent's answer and does not adopt it. Read: the section `label.Label-Name.copyCondition`, in the source of 3.12.0. Stored copy, of the published page on 2026-12-29: `sha256:d61536a7a4b9fa50066078c9f91085ef78ae45cb35d030d79b721e7af94018e6`.
 
 ## Standards
 

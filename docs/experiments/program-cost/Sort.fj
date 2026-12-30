@@ -1,0 +1,29 @@
+module Sort
+-- Two merges. Steps: the usual one is exponential, and the delayed one quadratic, though both make few comparisons on paper.
+import Foundations.Prelude
+import Cost
+
+-- merge in the usual shape: an inner recursion on the second list
+def mergeIn {A : U 0} (le : A -> A -> Bool) (x : A) (rest : List A -> List A) (ys : List A) : List A :=
+  match ys with
+  | nil => cons x (rest nil)
+  | cons y t => match le x y with
+     | true => cons x (rest (cons y t))
+     | false => cons y (mergeIn le x rest t) end
+  end
+def merge {A : U 0} (le : A -> A -> Bool) (xs : List A) : List A -> List A :=
+  match xs with | nil => fun ys => ys | cons x t => fun ys => mergeIn le x (merge le t) ys end
+
+-- the same, with the inner recursion delayed by a dummy argument
+def mergeInD {A : U 0} (le : A -> A -> Bool) (x : A) (rest : List A -> List A) (ys : List A) (u : Unit) : List A :=
+  match ys with
+  | nil => cons x (rest nil)
+  | cons y t => match le x y with
+     | true => cons x (rest (cons y t))
+     | false => cons y (mergeInD le x rest t tt) end
+  end
+def mergeD {A : U 0} (le : A -> A -> Bool) (xs : List A) : List A -> List A :=
+  match xs with | nil => fun ys => ys | cons x t => fun ys => mergeInD le x (mergeD le t) ys tt end
+
+def mergeNat (a b : List Nat) : List Nat := merge leb a b
+def mergeDNat (a b : List Nat) : List Nat := mergeD leb a b

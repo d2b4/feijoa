@@ -42,6 +42,8 @@ Each of these records the reasons, measurements or alternatives for one feature 
 | [Native trusted base](native-tcb.md) | Comparison (#208) of four routes to shrink what a native extracted program trusts: proving the printer, translation validation, a verified-compiler back end, and running `CoreIR` inside `feijoa` (`--run`, #216) |
 | [Validator determinacy](validator-determinacy.md) | Proposal (#154, #225): the free positions of `SurfaceMatches`, a characterization theorem through an oracle-parameterized lowering, and nominal projections |
 | [Higher inductive types](higher-inductive-types.md) | Proposal. [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) takes up its recommendations. The options it compares: keep the built-in suspension, define it from pushouts, use one graph quotient, or let authors declare such types, with how other systems do it and what each choice costs |
+| [What a program costs](program-cost.md) | Proposal, adopted by [ADR-33](../decisions/adr-33-program-cost.md) and not built yet: count the steps of the extracted program, generate the function that counts them, prove bounds with library theorems, and show for each program which claims are proved, tested or not stated |
+| [The library of programming constructs](program-library.md) | Proposal behind [ADR-34](../decisions/adr-34-program-library.md): what an entry in the library consists of, the rules for its laws and programs, and which entries come first |
 | [Deterministic kernel step budget](step-budget.md) | Comparison (`D10` follow-up) of depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |
 
 ## Checking architecture comparison

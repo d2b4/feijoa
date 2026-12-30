@@ -1,0 +1,16 @@
+module Robin
+import Foundations.Prelude
+import Foundations.Naturals
+import Queue
+
+-- A user's program: jobs (name, rounds left) take turns, and a job that is done is written out. It uses the queue's `take`.
+def Job : U 0 := Nat * Nat
+def go (n : Nat) (s : Job * (List Job * List Job)) (out : List Nat) : List Nat :=
+  match n with
+  | zero => out
+  | succ k => match snd (fst s) with
+    | zero => go k (Queue.take (0, 0) (fst (snd s)) (snd (snd s))) (cons (fst (fst s)) out)
+    | succ m => go k (Queue.take (0, 0) (fst (snd s)) (cons (fst (fst s), m) (snd (snd s)))) out
+    end
+  end
+def robin (n : Nat) (jobs : List Job) : List Nat := go n (Queue.take (0, 0) jobs nil) nil
