@@ -168,7 +168,7 @@ A bound variable of core is a number, so a binder that only core has cannot capt
 | The declaration itself, in a recursive `match` | The binder of the induction hypothesis, which only core has | The induction hypothesis, if the call has the right arguments: `f` the explicit ones, `@f` all of them (`self_only_hypothesis`) |
 | No entry has the name, or it has a module (`M.x`) | A declaration | A reference to the declaration that the name means here (`free_only_its_declaration`) |
 
-The theorems in the last column prove that nothing else is accepted, except for `El`, `lift` and an annotation around it, which only core has. So a declaration never takes the place of a binder of the same name, nor a variable that of a declaration. A name that a binder has takes no levels (`bound_no_levels`).
+The theorems in the last column prove that nothing else is accepted, except for `El`, `lift` and an annotation around it, which only core has. So a declaration never takes the place of a binder of the same name, nor a variable that of a declaration. A name that a binder has takes no levels (`bound_no_levels`). If it is applied, core is an application too, and the two parts are compared one by one (`bound_applied`).
 
 A binder that only core has adds no entry. It makes the count of binders one larger (`Ctx.skip`). That covers `A -> B`, `A * B`, `Path A a b`, `a = b`, `fun _ => b`, an omitted motive, and the induction hypothesis of a `match`. A pattern `_` works the same way.
 

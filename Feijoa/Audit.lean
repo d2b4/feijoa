@@ -2638,6 +2638,17 @@ example :
       Feijoa.Frontend.Surface.Numbered.Matches G c e t → e = .var x (some ls) ∨ e = .noImpVar x (some ls) →
       Feijoa.Frontend.Surface.Numbered.find x c.scope = some v → False :=
   @Feijoa.Frontend.Surface.Numbered.bound_no_levels
+-- The same names applied to an argument: only an application, part by part, and no declaration of that name.
+example :
+    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx} {f u : Feijoa.Frontend.Surface.SurfaceExpr}
+      {x : Feijoa.Frontend.Name} {ls? : Option (List Feijoa.Frontend.SLvl)}
+      {v : Feijoa.Frontend.Surface.Numbered.Entry × List Feijoa.Frontend.Surface.Numbered.Entry} {t : Feijoa.Frontend.Surface.ETm},
+      Feijoa.Frontend.Surface.Numbered.Matches G c (.app f u) t →
+      (Feijoa.Frontend.Surface.collectSurfaceApp f).1 = .var x ls? ∨ (Feijoa.Frontend.Surface.collectSurfaceApp f).1 = .noImpVar x ls? →
+      Feijoa.Frontend.Surface.Numbered.find x c.scope = some v →
+      ∃ f' u', Feijoa.Frontend.Surface.Numbered.Peel t (.binOp .app f' u') ∧
+        Feijoa.Frontend.Surface.Numbered.Matches G c f f' ∧ Feijoa.Frontend.Surface.Numbered.Matches G c u u' :=
+  @Feijoa.Frontend.Surface.Numbered.bound_applied
 -- The name of a dimension: only the dimension with that binder's number.
 example :
     ∀ {c : Feijoa.Frontend.Surface.Numbered.Ctx} {i : Feijoa.Frontend.Name} {r : Feijoa.Frontend.Surface.EDim},
@@ -2951,6 +2962,7 @@ example :
 #print axioms Feijoa.Frontend.Surface.Numbered.case_reads_pattern
 #print axioms Feijoa.Frontend.Surface.Numbered.noImp_only_binder
 #print axioms Feijoa.Frontend.Surface.Numbered.bound_no_levels
+#print axioms Feijoa.Frontend.Surface.Numbered.bound_applied
 #print axioms Feijoa.Frontend.Surface.Numbered.dim_only_binder
 #print axioms Feijoa.Frontend.Surface.Numbered.free_only_its_declaration
 #print axioms Feijoa.Frontend.Surface.Numbered.self_only_hypothesis

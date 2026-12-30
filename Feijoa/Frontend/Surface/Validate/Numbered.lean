@@ -636,6 +636,12 @@ inductive Peel : ETm → ETm → Prop where
   | lift {t u} : Peel t u → Peel (.unOp .lift t) u
   | ann {t u A} : Peel t u → Peel (.binOp .ann t A) u
 
+private theorem head_aux (e : SurfaceExpr) (as bs : List SurfaceExpr) :
+    (collectSurfaceAppAux e as).1 = (collectSurfaceAppAux e bs).1 := by
+  cases e with
+  | app f u => exact head_aux f _ _
+  | _ => rfl
+
 private theorem selfCall_none {G : Globals} {c : Ctx} {e : SurfaceExpr} (t : ETm)
     (h : ∀ g ls?, (collectSurfaceApp e).1 = .var g ls? ∨ (collectSurfaceApp e).1 = .noImpVar g ls? →
       (nameEq g G.self && (find g c.scope).isNone) = false) : selfCall G c e t = none := by
@@ -652,16 +658,20 @@ private theorem selfCall_none {G : Globals} {c : Ctx} {e : SurfaceExpr} (t : ETm
 /-! ### A name that a binder in scope has -/
 
 private theorem bound_none {G : Globals} {c : Ctx} {x : Name} {ls? : Option (List SLvl)} {v} {e : SurfaceExpr}
-    (t : ETm) (hx : find x c.scope = some v) (he : e = .var x ls? ∨ e = .noImpVar x ls?) :
+    (t : ETm) (hx : find x c.scope = some v)
+    (he : (collectSurfaceApp e).1 = .var x ls? ∨ (collectSurfaceApp e).1 = .noImpVar x ls?) :
     call G c e t = none ∧ selfCall G c e t = none := by
   refine ⟨?_, selfCall_none t fun g l h => ?_⟩
   · unfold call
-    rcases he with rfl | rfl <;> simp only [collectSurfaceApp, collectSurfaceAppAux] <;> split
+    generalize collectSurfaceApp e = p at he
+    obtain ⟨f, as⟩ := p
+    dsimp only at he ⊢
+    rcases he with rfl | rfl <;> split
     · simp only [global, hx, Option.isSome_some, Bool.true_or, ite_true]
     · rfl
     · simp only [global, hx, Option.isSome_some, Bool.true_or, ite_true]
     · rfl
-  · rcases he with rfl | rfl <;> rcases h with h | h <;> cases h <;>
+  · rcases he with he | he <;> rw [he] at h <;> rcases h with h | h <;> cases h <;>
       simp only [hx, Option.isNone_some, Bool.and_false]
 
 private theorem same_bound {c : Ctx} {x : Name} {v s} {t : ETm} {e : SurfaceExpr} {gs : List Goal}
@@ -695,7 +705,7 @@ theorem name_means {G : Globals} {c x v s t} (h : Matches G c (.var x none) t)
   induction h with
   | @way c e t gs hm hgs ih =>
     subst he
-    have ⟨h1, h2⟩ := bound_none (G := G) t hx (.inl (rfl : SurfaceExpr.var x none = .var x none))
+    have ⟨h1, h2⟩ := bound_none (G := G) (e := .var x none) t hx (.inl rfl)
     simp only [ways, h1, h2, hx, Option.toList_none, List.append_nil, List.mem_append] at hm
     rcases hm with (hm | hm) | hm
     · have ⟨_, _, n, hv, ht, hn⟩ := same_bound hx (.inl rfl) hm
@@ -750,7 +760,7 @@ theorem noImp_only_binder {G : Globals} {c x v s t} (h : Matches G c (.noImpVar 
   induction h with
   | @way c e t gs hm hgs ih =>
     subst he
-    have ⟨h1, h2⟩ := bound_none (G := G) t hx (.inr (rfl : SurfaceExpr.noImpVar x none = .noImpVar x none))
+    have ⟨h1, h2⟩ := bound_none (G := G) (e := .noImpVar x none) t hx (.inr rfl)
     simp only [ways, h1, h2, Option.toList_none, List.append_nil, List.mem_append] at hm
     rcases hm with hm | hm
     · have ⟨y, l, n, hv, ht, hn⟩ := same_bound hx (.inr rfl) hm
@@ -773,7 +783,8 @@ theorem bound_no_levels {G : Globals} {c : Ctx} {x : Name} {ls : List SLvl} {v} 
     False := by
   induction h with
   | @way c e t gs hm hgs ih =>
-    have ⟨h1, h2⟩ := bound_none (G := G) t hx he
+    have ⟨h1, h2⟩ := bound_none (G := G) (e := e) (ls? := some ls) t hx
+      (by rcases he with rfl | rfl <;> first | exact .inl rfl | exact .inr rfl)
     have h3 : same c e t = none := by rcases he with rfl | rfl <;> rfl
     simp only [ways, h1, h2, h3, Option.toList_none, List.append_nil, List.nil_append, List.mem_append] at hm
     rcases hm with hm | hm
@@ -783,6 +794,87 @@ theorem bound_no_levels {G : Globals} {c : Ctx} {x : Name} {ls : List SLvl} {v} 
       · cases List.mem_singleton.mp hm; exact ih _ (List.mem_singleton.mpr rfl) he hx
       · cases List.mem_singleton.mp hm; exact ih _ (List.mem_singleton.mpr rfl) he hx
       · cases hm
+
+/-- An application, or a name that no binder has. -/
+private def Unbound (c : Ctx) : SurfaceExpr → Prop
+  | .var x _ | .noImpVar x _ => find x c.scope = none
+  | .qvar .. | .noImpQVar .. | .app .. => True
+  | _ => False
+
+private theorem unbound_of_head {c : Ctx} {e : SurfaceExpr} (h : Unbound c (collectSurfaceApp e).1) : Unbound c e := by
+  cases e with
+  | app => trivial
+  | _ => exact h
+
+/-- Core matches such a text as a call, as the induction hypothesis, part by part, or under a wrapper. -/
+private theorem ways_unbound {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm} {gs : List Goal}
+    (h : Unbound c e) (hm : gs ∈ ways G c e t) :
+    call G c e t = some gs ∨ selfCall G c e t = some gs ∨
+    (∃ f u f' u', e = .app f u ∧ t = .binOp .app f' u' ∧ gs = [(c, f, f'), (c, u, u')]) ∨
+    ∃ t', gs = [(c, e, t')] ∧ (t = .unOp .el t' ∨ t = .unOp .lift t' ∨ ∃ A, t = .binOp .ann t' A) := by
+  have hs : same c e t = none := by
+    cases e with
+    | app => rfl
+    | var x l | noImpVar x l =>
+        have hx : find x c.scope = none := h
+        cases l with
+        | some => rfl
+        | none => cases t <;> first | rfl | (show given (varOk c x _) [] = none; simp only [varOk, hx]; rfl)
+    | qvar | noImpQVar => rfl
+    | _ => exact h.elim
+  simp only [ways, hs, Option.toList_none, List.nil_append, List.mem_append] at hm
+  rcases hm with ((hm | hm) | hm) | hm
+  · exact .inl (Option.mem_toList.mp hm)
+  · exact .inr (.inl (Option.mem_toList.mp hm))
+  · refine .inr (.inr (.inl ?_))
+    cases e with
+    | app f u =>
+        cases t with
+        | binOp o f' u' =>
+            cases o with
+            | app =>
+                dsimp only at hm
+                split at hm
+                · exact ⟨f, u, f', u', rfl, rfl, List.mem_singleton.mp hm⟩
+                · cases hm
+            | _ => cases hm
+        | _ => cases hm
+    | var x l =>
+        have hx : find x c.scope = none := h
+        cases l with
+        | none => simp only [hx] at hm; cases hm
+        | some => cases hm
+    | noImpVar | qvar | noImpQVar => cases hm
+    | _ => exact h.elim
+  · refine .inr (.inr (.inr ?_))
+    split at hm
+    · exact ⟨_, List.mem_singleton.mp hm, .inl rfl⟩
+    · exact ⟨_, List.mem_singleton.mp hm, .inr (.inl rfl)⟩
+    · exact ⟨_, List.mem_singleton.mp hm, .inr (.inr ⟨_, rfl⟩)⟩
+    · cases hm
+
+/-- If a binder in scope has the name at the head, an application is matched only part by part. So the theorems
+    above say what the name means, and no declaration of that name matches. -/
+theorem bound_applied {G : Globals} {c : Ctx} {f u : SurfaceExpr} {x : Name} {ls? : Option (List SLvl)} {v}
+    {t : ETm} (h : Matches G c (.app f u) t)
+    (hf : (collectSurfaceApp f).1 = .var x ls? ∨ (collectSurfaceApp f).1 = .noImpVar x ls?)
+    (hx : find x c.scope = some v) :
+    ∃ f' u', Peel t (.binOp .app f' u') ∧ Matches G c f f' ∧ Matches G c u u' := by
+  generalize he : SurfaceExpr.app f u = e at h
+  induction h with
+  | @way c e t gs hm hgs ih =>
+    subst he
+    have ⟨h1, h2⟩ := bound_none (G := G) (e := .app f u) t hx (head_aux f [u] [] ▸ hf)
+    rcases ways_unbound (show Unbound c (.app f u) from trivial) hm with hm | hm | ⟨f, u, f', u', he, rfl, rfl⟩ | ⟨t', rfl, ht⟩
+    · rw [h1] at hm; cases hm
+    · rw [h2] at hm; cases hm
+    · cases he
+      exact ⟨f', u', .here, hgs _ (List.mem_cons_self ..), hgs _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))⟩
+    · have ⟨f', u', hp, r⟩ := ih _ (List.mem_singleton.mpr rfl) hx rfl
+      rcases ht with rfl | rfl | ⟨A, rfl⟩
+      · exact ⟨f', u', .el hp, r⟩
+      · exact ⟨f', u', .lift hp, r⟩
+      · exact ⟨f', u', .ann hp, r⟩
 
 /-- The name of a dimension is matched only by the dimension with that binder's number. -/
 theorem dim_only_binder {c : Ctx} {i : Name} {r : EDim} (h : dimOk c (.var i) r = true) :
@@ -843,65 +935,6 @@ inductive SelfMeans (G : Globals) (c : Ctx) : SurfaceExpr → ETm → Prop where
   | lift {e t} : SelfMeans G c e t → SelfMeans G c e (.unOp .lift t)
   | ann {e t A} : SelfMeans G c e t → SelfMeans G c e (.binOp .ann t A)
 
-private theorem head_aux (e : SurfaceExpr) (as bs : List SurfaceExpr) :
-    (collectSurfaceAppAux e as).1 = (collectSurfaceAppAux e bs).1 := by
-  cases e with
-  | app f u => exact head_aux f _ _
-  | _ => rfl
-
-private def Unbound (c : Ctx) : SurfaceExpr → Prop
-  | .var x _ | .noImpVar x _ => find x c.scope = none
-  | .qvar .. | .noImpQVar .. => True
-  | _ => False
-
-/-- If no binder has the name at the head of `e`, core matches as a call, as the induction hypothesis, part by
-    part, or under a wrapper. -/
-private theorem ways_unbound {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm} {gs : List Goal}
-    (h : Unbound c (collectSurfaceApp e).1) (hm : gs ∈ ways G c e t) :
-    call G c e t = some gs ∨ selfCall G c e t = some gs ∨
-    (∃ f u f' u', e = .app f u ∧ t = .binOp .app f' u' ∧ gs = [(c, f, f'), (c, u, u')]) ∨
-    ∃ t', gs = [(c, e, t')] ∧ (t = .unOp .el t' ∨ t = .unOp .lift t' ∨ ∃ A, t = .binOp .ann t' A) := by
-  have hs : same c e t = none := by
-    cases e with
-    | app => rfl
-    | var x l | noImpVar x l =>
-        have hx : find x c.scope = none := h
-        cases l with
-        | some => rfl
-        | none => cases t <;> first | rfl | (show given (varOk c x _) [] = none; simp only [varOk, hx]; rfl)
-    | qvar | noImpQVar => rfl
-    | _ => exact h.elim
-  simp only [ways, hs, Option.toList_none, List.nil_append, List.mem_append] at hm
-  rcases hm with ((hm | hm) | hm) | hm
-  · exact .inl (Option.mem_toList.mp hm)
-  · exact .inr (.inl (Option.mem_toList.mp hm))
-  · refine .inr (.inr (.inl ?_))
-    cases e with
-    | app f u =>
-        cases t with
-        | binOp o f' u' =>
-            cases o with
-            | app =>
-                dsimp only at hm
-                split at hm
-                · exact ⟨f, u, f', u', rfl, rfl, List.mem_singleton.mp hm⟩
-                · cases hm
-            | _ => cases hm
-        | _ => cases hm
-    | var x l =>
-        have hx : find x c.scope = none := h
-        cases l with
-        | none => simp only [hx] at hm; cases hm
-        | some => cases hm
-    | noImpVar | qvar | noImpQVar => cases hm
-    | _ => exact h.elim
-  · refine .inr (.inr (.inr ?_))
-    split at hm
-    · exact ⟨_, List.mem_singleton.mp hm, .inl rfl⟩
-    · exact ⟨_, List.mem_singleton.mp hm, .inr (.inl rfl)⟩
-    · exact ⟨_, List.mem_singleton.mp hm, .inr (.inr ⟨_, rfl⟩)⟩
-    · cases hm
-
 private theorem call_refers {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm} {gs}
     (h : call G c e t = some gs) :
     ∃ m? g ls, (spine t []).1 = .leaf (.gvar m? g ls) ∧ Refers G c (collectSurfaceApp e).1 m? g := by
@@ -942,7 +975,7 @@ theorem free_only_its_declaration {G : Globals} {c : Ctx} {e : SurfaceExpr} {t :
     have hu : Unbound c (collectSurfaceApp e).1 := by
       generalize (collectSurfaceApp e).1 = f at hf ⊢
       cases hf <;> first | assumption | trivial
-    rcases ways_unbound hu hm with hm | hm | ⟨f, u, f', u', rfl, rfl, rfl⟩ | ⟨t', rfl, ht⟩
+    rcases ways_unbound (unbound_of_head hu) hm with hm | hm | ⟨f, u, f', u', rfl, rfl, rfl⟩ | ⟨t', rfl, ht⟩
     · have ⟨_, _, _, h1, h2⟩ := call_refers hm; exact .ref h1 h2
     · rw [selfCall_none t fun g ls? h => ?_] at hm
       · cases hm
@@ -1015,7 +1048,7 @@ theorem self_only_hypothesis {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm}
   | @way c e t gs hm hgs ih =>
     have hu : Unbound c (collectSurfaceApp e).1 := by
       obtain ⟨g, ls?, hf | hf, _, hn⟩ := hs <;> rw [hf] <;> exact hn
-    rcases ways_unbound hu hm with hm | hm | ⟨f, u, f', u', rfl, rfl, rfl⟩ | ⟨t', rfl, ht⟩
+    rcases ways_unbound (unbound_of_head hu) hm with hm | hm | ⟨f, u, f', u', rfl, rfl, rfl⟩ | ⟨t', rfl, ht⟩
     · rw [call_self t hs] at hm; cases hm
     · exact selfCall_means hm
     · obtain ⟨g, ls?, hf, h⟩ := hs

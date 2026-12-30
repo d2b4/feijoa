@@ -316,6 +316,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.Numbered.case_reads_pattern",
     "Feijoa.Frontend.Surface.Numbered.noImp_only_binder",
     "Feijoa.Frontend.Surface.Numbered.bound_no_levels",
+    "Feijoa.Frontend.Surface.Numbered.bound_applied",
     "Feijoa.Frontend.Surface.Numbered.dim_only_binder",
     "Feijoa.Frontend.Surface.Numbered.free_only_its_declaration",
     "Feijoa.Frontend.Surface.Numbered.self_only_hypothesis",

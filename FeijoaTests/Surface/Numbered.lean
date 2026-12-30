@@ -57,6 +57,15 @@ private def freeName := "def b : Nat := zero\ndef f (a : Nat) : Nat := b\n"
 #guard says freeName (hidesDeclCore "b")
 #guard !says freeName (hidesDeclCore "n")
 
+-- A bound name that is applied is not the declaration of that name either.
+private def applied (e : String) := s!"def b (n : Nat) : Nat := n\ndef f (b : Nat -> Nat) (n : Nat) : Nat := {e} n\n"
+private def appliedCore (x : String) := s!"def b : Pi (n : Nat) -> Nat := fun (n : Nat) => n\n\
+  def f : Pi (g : Pi (_ : Nat) -> Nat) -> Pi (n : Nat) -> Nat := fun (g : Pi (_ : Nat) -> Nat) => fun (n : Nat) => {x} n\n"
+#guard says (applied "b") (appliedCore "g")
+#guard !says (applied "b") (appliedCore "b")
+#guard says (applied "@b") (appliedCore "g")
+#guard !says (applied "@b") (appliedCore "b")
+
 -- The induction hypothesis may be applied to what is left of the arguments.
 private def curried (e : String) := s!"def f (n : Nat) : Nat -> Nat := match n with | zero => fun (m : Nat) => m | succ k => fun (m : Nat) => {e} end\n"
 private def curriedCore (t : String) := s!"def f : Pi (n : Nat) -> Pi (_ : Nat) -> Nat :=\n\
