@@ -114,7 +114,7 @@ def constBody? (S : Sig) (c : DeclId) (ls : List Lvl) : Option (Tm 0 0) :=
 /-- `c` is addition. -/
 def isAddConst (S : Sig) (c : DeclId) (ls : List Lvl) : Bool :=
   match constBody? S c ls with
-  | some b => b = addBody
+  | some b => b.beqFast addBody
   | none => false
 
 /-- `c` is multiplication over an addition. -/
@@ -123,7 +123,7 @@ def isMulConst (S : Sig) (c : DeclId) (ls : List Lvl) : Bool :=
   | some b =>
       match b with
       | .lam _ (.lam _ (.natRec _ _ (.app (.app (.const c' ls') _) _) _)) =>
-          b = mulBody c' ls' && isAddConst S c' ls'
+          b.beqFast (mulBody c' ls') && isAddConst S c' ls'
       | _ => false
   | none => false
 
@@ -140,7 +140,7 @@ def litOp? (S : Sig) (c : DeclId) (ls : List Lvl) : Option LitOp :=
 /-- `t` when `s` is `t` under two more variables that it does not use. -/
 def unshift2? {d n : Nat} (s : Tm d (n + 2)) : Option (Tm d n) :=
   let t := s.tsubst2Fast .zero .zero
-  if t.tshift.tshift = s then some t else none
+  if t.tshiftFast.tshiftFast.beqFast s then some t else none
 
 /-- A recursion step that applies an operation to a fixed number and the recursive result, in this
     order: the operation and the number. -/
@@ -174,7 +174,7 @@ def LitOp.cost : LitOp → Nat → Nat → Nat
 def subArg? (S : Sig) {d n : Nat} : Tm d n → Option (Tm d n)
   | .app (.const c ls) a =>
       match constBody? S c ls with
-      | some b => if b = subBody then some a else none
+      | some b => if b.beqFast subBody then some a else none
       | none => none
   | _ => none
 
@@ -182,7 +182,7 @@ def subArg? (S : Sig) {d n : Nat} : Tm d n → Option (Tm d n)
 def divModArgs? (S : Sig) {d n : Nat} : Tm d n → Option (Tm d n × Tm d n × Tm d n × Tm d n)
   | .app (.app (.app (.app (.const c ls) x) y) q) u =>
       match constBody? S c ls with
-      | some b => if b = divModBody then some (x, y, q, u) else none
+      | some b => if b.beqFast divModBody then some (x, y, q, u) else none
       | none => none
   | _ => none
 

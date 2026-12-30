@@ -133,11 +133,14 @@ theorem natRec_scrut (hSig : SigWf S) {z m : Tm d n} {s : Tm d (n + 2)} {x : Nat
   obtain ⟨hC, hz, hs, _, _⟩ := h.inv_natRec hSig
   exact ⟨hz, hs, .natRec_cong hC (.refl hC) (.refl hz) (.refl hs) hm⟩
 
+theorem eq_of_beqFast {a b : Tm d n} (h : a.beqFast b = true) : a = b :=
+  of_decide_eq_true (a.beqFast_eq b ▸ h)
+
 theorem isAddConst_spec {c : DeclId} {ls : List Lvl} (h : isAddConst S c ls = true) :
     constBody? S c ls = some addBody := by
   unfold isAddConst at h
   split at h
-  · rename_i b hb; rw [hb, of_decide_eq_true h]
+  · rename_i b hb; rw [hb, eq_of_beqFast h]
   · cases h
 
 theorem addConst_sound (hSig : SigWf S) {c : DeclId} {ls : List Lvl} (hc : isAddConst S c ls = true)
@@ -172,8 +175,8 @@ theorem isMulConst_spec {c : DeclId} {ls : List Lvl} (h : isMulConst S c ls = tr
   · rename_i b hb
     split at h
     · rename_i c' ls' _ _ _
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      exact ⟨c', ls', by rw [hb, h.1], h.2⟩
+      rw [Bool.and_eq_true] at h
+      exact ⟨c', ls', by rw [hb, eq_of_beqFast h.1], h.2⟩
     · cases h
   · cases h
 
@@ -246,7 +249,9 @@ theorem unshift2_spec {s : Tm d (n + 2)} {a : Tm d n} (h : unshift2? s = some a)
   unfold unshift2? at h
   dsimp only at h
   split at h
-  · rename_i heq; cases h; exact heq.symm
+  · rename_i heq; cases h
+    rw [Tm.tshiftFast_eq, Tm.tshiftFast_eq] at heq
+    exact (eq_of_beqFast heq).symm
   · cases h
 
 theorem litStepOp_spec {s : Tm d (n + 2)} {op : LitOp} {a : Tm d n}
@@ -404,7 +409,7 @@ theorem subArg_spec {f a : Tm d n} (h : subArg? S f = some a) :
     split at h
     · rename_i b hb
       split at h
-      · rename_i heq; cases h; exact ⟨c, ls, rfl, by rw [hb, heq]⟩
+      · rename_i heq; cases h; exact ⟨c, ls, rfl, by rw [hb, eq_of_beqFast heq]⟩
       · cases h
     · cases h
   · cases h
@@ -577,7 +582,7 @@ theorem divModArgs_spec {p x y q u : Tm d n} (h : divModArgs? S p = some (x, y, 
     split at h
     · rename_i b hb
       split at h
-      · rename_i heq; cases h; exact ⟨c, ls, rfl, by rw [hb, heq]⟩
+      · rename_i heq; cases h; exact ⟨c, ls, rfl, by rw [hb, eq_of_beqFast heq]⟩
       · cases h
     · cases h
   · cases h

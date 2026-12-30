@@ -453,7 +453,7 @@ private theorem litEval_const2 {S : Sig} {c : DeclId} {ls : List Lvl} {t : Tm 0 
     ∃ d', d' < d ∧ LitEval S (t.tsubst2 a b) v d' i := by
   have hns : subArg? S (.app (.const c ls) a : Tm 0 0) = none := by
     simp only [subArg?, hc]
-    exact ite_eq_right (by intro h; cases h)
+    exact ite_eq_right (by intro h; cases eq_of_beqFast h)
   generalize hf : (Tm.app (.const c ls) a : Tm 0 0) = f at h hns
   cases h with
   | app _ hwh hbody =>
