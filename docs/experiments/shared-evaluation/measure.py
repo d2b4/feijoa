@@ -63,6 +63,22 @@ PROGRAMS = {
     "carry": ("def f (n : Nat) : Bool -> Bool := match n return (k. Bool -> Bool) with | zero => fun a => a"
               " | succ k => fun a => f k (match a with | true => false | false => true end) end\n",
               lambda n: f"Path Bool (f {2 * (n // 2)} true) true := <i> true"),
+    # A property for every number below n, which shares nothing: about n^2 steps. Watch the memory. The
+    # second has sums where the first has truth values, so that the parts end in values with parts.
+    "loop": ("def neg (b : Bool) : Bool := match b with | true => false | false => true end\n"
+             "def even (n : Nat) : Bool := match n with | zero => true | succ k => neg (even k) end\n"
+             "def same (a b : Bool) : Bool := match a with | true => b | false => neg b end\n"
+             "def all (n : Nat) : Bool := match n with | zero => true"
+             " | succ k => (match same (even k) (even k) with | true => all k | false => false end) end\n",
+             lambda n: f"Path Bool (all {n}) true := <i> true"),
+    "sum loop": ("def neg (s : Sum Bool Nat) : Sum Bool Nat := match s with | inl b => inr 1 | inr n => inl true end\n"
+                 "def even (n : Nat) : Sum Bool Nat := match n with | zero => inl true | succ k => neg (even k) end\n"
+                 "def same (a b : Sum Bool Nat) : Sum Bool Nat := match a with"
+                 " | inl x => (match b with | inl y => inl true | inr m => inr 1 end)"
+                 " | inr m => (match b with | inl y => inr 1 | inr k => inl true end) end\n"
+                 "def all (n : Nat) : Bool := match n with | zero => true"
+                 " | succ k => (match same (even k) (even k) with | inl x => all k | inr y => false end) end\n",
+                 lambda n: f"Path Bool (all {n}) true := <i> true"),
     # These two show what bounds the depth. With the default --fuel they should end with OUT_OF_FUEL, and
     # not with an overflow of the stack. h n applies neg 2^n times, each to a result not computed yet.
     "nested": ("def neg (b : Bool) : Bool := match b with | true => false | false => true end\n"

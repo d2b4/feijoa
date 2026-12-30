@@ -1,5 +1,5 @@
 diff --git a/Feijoa/Kernel/Eval/Base.lean b/Feijoa/Kernel/Eval/Base.lean
-index 1e531c6..9bf6342 100644
+index 1e531c6..5391f0b 100644
 --- a/Feijoa/Kernel/Eval/Base.lean
 +++ b/Feijoa/Kernel/Eval/Base.lean
 @@ -1,3 +1,4 @@
@@ -7,7 +7,7 @@ index 1e531c6..9bf6342 100644
  import Feijoa.Syntax.FastSubst.Reducts
  import Feijoa.Syntax.TermEq
  import Feijoa.Syntax.LvlSubst.Defs
-@@ -456,15 +457,806 @@ def ifSameGlue [cmp : GlueCmp] {α : Type}
+@@ -456,15 +457,954 @@ def ifSameGlue [cmp : GlueCmp] {α : Type}
    | .evaluated =>
        (sameGlueWith wTy wTm fuel Φ Γ φ e B φ' e' B').bind fun ok => if ok then yes () else no ()
  
@@ -50,13 +50,22 @@ index 1e531c6..9bf6342 100644
 +  scrut : Option (Delayed d n)
 +  tm : Option (Tm d n)
 +  val : Option (Val d n)
++  /-- How many cells before this one a collection has kept. -/
++  before : Nat
 +
-+/-- The delayed arguments of one evaluation, and the values of the definitions that it used. -/
++/-- The delayed arguments of one evaluation, and the values of the definitions that it used.
++    No cell before `keep`, and no definition, refers to a cell from `keep` on. So when an evaluation
++    ends in a value without arguments, the cells from `keep` on can go (`Heap.leave`). `low` is one
++    more than the first cell whose value made `keep` grow, and 0 if a definition did. -/
 +structure Heap (d n : Nat) : Type where
 +  cells : Array (Cell d n)
 +  defs : Std.HashMap DeclId (List (List Lvl × Val d n))
++  keep : Nat
++  low : Nat
++  /-- The number of cells that a collection has kept. -/
++  seen : Nat
 +
-+def Heap.empty {d n : Nat} : Heap d n := ⟨#[], ∅⟩
++def Heap.empty {d n : Nat} : Heap d n := ⟨#[], ∅, 0, 0, 0⟩
 +
 +inductive Res (d n : Nat) : Type where
 +  | ok (v : Val d n) (h : Heap d n) : Res d n
@@ -72,15 +81,29 @@ index 1e531c6..9bf6342 100644
 +
 +def Heap.alloc {d n : Nat} (h : Heap d n) (c : Cell d n) : Delayed d n × Heap d n :=
 +  match h with
-+  | ⟨cs, ds⟩ => (.ref cs.size, ⟨cs.push c, ds⟩)
++  | ⟨cs, ds, keep, low, base⟩ => (.ref cs.size, ⟨cs.push (match c with | ⟨t, ρ, sc, tm, v, _⟩ => ⟨t, ρ, sc, tm, v, base⟩), ds, keep, low, base⟩)
++
++/-- The value, if it refers to no cell. -/
++def Val.plain? {d n : Nat} : Val d n → Option (Val d n)
++  | .mk (k := 0) t _ [] => some (.ofTm t)
++  | .mk t _ [] => match t with
++    | .true => some (.ofTm .true) | .false => some (.ofTm .false) | .zero => some (.ofTm .zero)
++    | .natLit j => some (.ofTm (.natLit j)) | .nil => some (.ofTm .nil) | .tt => some (.ofTm .tt)
++    | _ => none
++  | .const c ls => some (.const c ls)
++  | _ => none
++
++def Val.isPlain {d n : Nat} (v : Val d n) : Bool := v.plain?.isSome
 +
 +def Heap.setVal {d n : Nat} (h : Heap d n) (a : Nat) (v : Val d n) : Heap d n :=
 +  match h with
-+  | ⟨cs, ds⟩ => ⟨cs.modify a fun c => { c with val := some v }, ds⟩
++  | ⟨cs, ds, keep, low, base⟩ =>
++      let cs := cs.modify a fun c => { c with val := some v }
++      if a < keep && !v.isPlain then let k := cs.size; ⟨cs, ds, k, min low (a + 1), base⟩ else ⟨cs, ds, keep, low, base⟩
 +
 +def Heap.setTm {d n : Nat} (h : Heap d n) (a : Nat) (t : Tm d n) : Heap d n :=
 +  match h with
-+  | ⟨cs, ds⟩ => ⟨cs.modify a fun c => { c with tm := some t }, ds⟩
++  | ⟨cs, ds, keep, low, base⟩ => ⟨cs.modify a fun c => { c with tm := some t }, ds, keep, low, base⟩
 +
 +def Heap.getDef? {d n : Nat} (h : Heap d n) (c : DeclId) (ls : List Lvl) : Option (Val d n) :=
 +  match h.defs[c]? with
@@ -89,18 +112,129 @@ index 1e531c6..9bf6342 100644
 +
 +def Heap.setDef {d n : Nat} (h : Heap d n) (c : DeclId) (ls : List Lvl) (v : Val d n) : Heap d n :=
 +  match h with
-+  | ⟨cs, ds⟩ => ⟨cs, ds.insert c ((ls, v) :: ds.getD c [])⟩
++  | ⟨cs, ds, keep, low, base⟩ =>
++      let ds := ds.insert c ((ls, v) :: ds.getD c [])
++      if v.isPlain then ⟨cs, ds, keep, low, base⟩ else let k := cs.size; ⟨cs, ds, k, 0, base⟩
++
++/-- Start an evaluation whose cells may go when it ends. -/
++def Heap.enter {d n : Nat} (h : Heap d n) : Heap d n :=
++  match h with
++  | ⟨cs, ds, _, _, base⟩ => let k := cs.size; ⟨cs, ds, k, k + 1, base⟩
++
++/-! A collection moves the cells from `k` on that a value still needs, and drops the others. -/
++
++/-- `new[a - k]` is one more than the new number of the cell `a`, or 0. -/
++structure Move (d n : Nat) : Type where
++  k : Nat
++  old : Array (Cell d n)
++  new : Array Nat
++  out : Array (Cell d n)
++  work : Nat
++
++def Move.arg {d n : Nat} (m : Move d n) (x : Delayed d n) : Delayed d n × Move d n :=
++  match x with
++  | .tm _ => (x, m)
++  | .ref a =>
++    if a < m.k then (x, m) else
++    match m with
++    | ⟨k, old, new, out, w⟩ =>
++      match new[a - k]?, old[a]? with
++      | some (j + 1), _ => (.ref j, ⟨k, old, new, out, w⟩)
++      | some 0, some c =>
++          let j := k + out.size
++          (.ref j, ⟨k, old, new.set! (a - k) (j + 1), out.push c, w⟩)
++      | _, _ => (x, ⟨k, old, new, out, w⟩)
++
++def Delayed.same {d n : Nat} : Delayed d n → Delayed d n → Bool
++  | .ref a, .ref b => a == b
++  | .tm _, .tm _ => true
++  | _, _ => false
++
++/-- `false` says that the environment did not change. -/
++def Move.env {d n : Nat} (m : Move d n) : {j : Nat} → Env d n j → Bool × Env d n j × Move d n
++  | _, .nil => (false, .nil, m)
++  | _, .cons ρ v =>
++      let (c, ρ', m) := m.env ρ
++      let (v', m) := m.arg v
++      let m := match m with | ⟨k, old, new, out, w⟩ => ⟨k, old, new, out, w + 1⟩
++      if c || !v.same v' then (true, .cons ρ' v', m) else (false, .cons ρ v, m)
++
++def Move.args {d n : Nat} (m : Move d n) : List (Delayed d n) → List (Delayed d n) × Move d n
++  | [] => ([], m)
++  | v :: vs => let (v, m) := m.arg v; let (vs, m) := m.args vs; (v :: vs, m)
++
++def Move.val {d n : Nat} (m : Move d n) : Val d n → Val d n × Move d n
++  | .mk t ρ args => let (_, ρ, m) := m.env ρ; let (args, m) := m.args args; (.mk t ρ args, m)
++  | .const c ls => (.const c ls, m)
++  | .con1 op a => let (a, m) := m.arg a; (.con1 op a, m)
++  | .con2 op a b => let (a, m) := m.arg a; let (b, m) := m.arg b; (.con2 op a b, m)
++
++def Move.cell {d n : Nat} (m : Move d n) (c : Cell d n) : Cell d n × Move d n :=
++  match c with
++  | ⟨t, ρ, sc, tm, v, b⟩ =>
++      let (_, ρ, m) := m.env ρ
++      let (sc, m) := match sc with
++        | none => (none, m)
++        | some x => let (x, m) := m.arg x; (some x, m)
++      let (v, m) := match v with
++        | none => (none, m)
++        | some v => let (v, m) := m.val v; (some v, m)
++      (⟨t, ρ, sc, tm, v, b⟩, m)
++
++/-- Move what the cells from the `i`-th new one on refer to. Give up after `limit` steps. -/
++partial def Move.scan {d n : Nat} (limit seen i : Nat) (m : Move d n) : Option (Array (Cell d n)) :=
++  if m.work > limit then none
++  else match m.out[i]? with
++    | none => some m.out
++    | some c =>
++        let (c, m) := m.cell c
++        let c := match c with | ⟨t, ρ, sc, tm, v, _⟩ => ⟨t, ρ, sc, tm, v, seen + i⟩
++        match m with
++        | ⟨k, old, new, out, w⟩ => Move.scan limit seen (i + 1) ⟨k, old, new, out.set! i c, w + 1⟩
++
++/-- Keep only the cells from `k` on that `v` needs. The limit makes a collection cost no more than
++    the steps that made the cells, up to a factor. -/
++def collect {d n : Nat} (seen k : Nat) (cs : Array (Cell d n)) (v : Val d n) : Val d n × Array (Cell d n) :=
++  let size := cs.size - k
++  let (v', m) := Move.val ⟨k, cs, Array.replicate size 0, #[], 0⟩ v
++  match m.scan (8 * size) seen 0 with
++  | none => (v, cs)
++  | some out => (v', cs.shrink k ++ out)
++
++/-- End it. `keep` and `low` are those from before `Heap.enter`. -/
++def Res.leave {d n : Nat} (keep low : Nat) (r : Res d n) : Res d n :=
++  match r with
++  | .ok v ⟨cs, ds, keep', low', base⟩ =>
++      match v.plain? with
++      | some v =>
++          let base := match cs[keep']? with | some c => c.before | none => base
++          let cs := cs.shrink keep'
++          let k := if low' ≤ keep then cs.size else keep
++          .ok v ⟨cs, ds, k, min low low', base⟩
++      | none =>
++          let size := cs.size - keep'
++          let before := match cs[keep']? with | some c => c.before | none => base
++          -- At least half of the cells from `keep'` on are new.
++          if size ≥ 64 && 2 * (base - before) ≤ size then
++            let (v, cs) := collect before keep' cs v
++            let k := if low' ≤ keep then cs.size else keep
++            let b := before + (cs.size - keep')
++            .ok v ⟨cs, ds, k, min low low', b⟩
++          else
++            let k := if low' ≤ keep then cs.size else keep
++            .ok v ⟨cs, ds, k, min low low', base⟩
++  | r => r
 +
 +/-- The term `u` in the environment `ρ`, not computed yet. -/
 +def Heap.delay {d n k : Nat} (h : Heap d n) (u : Tm d (n + k)) (ρ : Env d n k) : Delayed d n × Heap d n :=
 +  match u with
 +  | .var x =>
 +      if hx : x.val < k then (ρ.nth x.val hx, h)
-+      else h.alloc ⟨u, ρ, none, none, none⟩
-+  | .lam .. => h.alloc ⟨u, ρ, none, none, some (.mk u ρ [])⟩
++      else h.alloc ⟨u, ρ, none, none, none, 0⟩
++  | .lam .. => h.alloc ⟨u, ρ, none, none, some (.mk u ρ []), 0⟩
 +  | .tt => (.tm .tt, h) | .true => (.tm .true, h) | .false => (.tm .false, h)
 +  | .zero => (.tm .zero, h) | .natLit j => (.tm (.natLit j), h) | .nil => (.tm .nil, h)
-+  | _ => h.alloc ⟨u, ρ, none, none, none⟩
++  | _ => h.alloc ⟨u, ρ, none, none, none, 0⟩
 +
 +def Heap.delayAll {d n k : Nat} (h : Heap d n) (ρ : Env d n k) :
 +    List (Tm d (n + k)) → List (Delayed d n) → List (Delayed d n) × Heap d n
@@ -634,7 +768,8 @@ index 1e531c6..9bf6342 100644
 +            match cx.S.lookup c with
 +            | some ⟨_, .defDecl body, u⟩ =>
 +                if ls.length = u then
-+                  match evalA fuel true cx (k := 0) (body.lsubst ls).closedShiftFast .nil [] none h with
++                  let keep := h.keep; let low := h.low
++                  match (evalA fuel true cx (k := 0) (body.lsubst ls).closedShiftFast .nil [] none h.enter).leave keep low with
 +                  | .ok v h => .ok v (h.setDef c ls v)
 +                  | r => r
 +                else .ok (.ofTm (.const c ls)) h
@@ -647,7 +782,9 @@ index 1e531c6..9bf6342 100644
 +              | none => .outOfFuel .whnf
 +              | some c => match c.val with
 +                | some v => .ok v h
-+                | none => match evalA fuel false cx c.t c.ρ [] c.scrut h with
++                | none =>
++                  let keep := h.keep; let low := h.low
++                  match (evalA fuel false cx c.t c.ρ [] c.scrut h.enter).leave keep low with
 +                  | .ok v h => .ok v (h.setVal a v)
 +                  | r => r
 +            match r with
@@ -664,7 +801,8 @@ index 1e531c6..9bf6342 100644
 +          | .outOfFuel s => .outOfFuel s
 +          | .error e => .error e
 +        let spine (hd : Tm d (n + k)) (args : List (Delayed d n)) (h : Heap d n) : Res d n :=
-+            match (run true hd ρ h).view with
++            let keep := h.keep; let low := h.low
++            match ((run true hd ρ h.enter).leave keep low).view with
 +            | .ok (.mk (.lam A b) ρh []) h =>
 +                match bindArgs (.lam A b) ρh args with
 +                | (⟨_, b, ρb⟩, []) => run unf b ρb h
@@ -689,17 +827,20 @@ index 1e531c6..9bf6342 100644
 +        | .const c ls => if unf then unfold c ls h else .ok (.const c ls) h
 +        | .ann e _ => run unf e ρ h
 +        | .fst p =>
-+            match (run true p ρ h).view with
++            let keep := h.keep; let low := h.low
++            match ((run true p ρ h.enter).leave keep low).view with
 +              | .ok (.con2 .pair a _) h => force unf a h
 +              | .ok v h => let (t, h) := h.val v; .ok (.ofTm (.fst t)) h
 +              | r => r
 +        | .snd p =>
-+            match (run true p ρ h).view with
++            let keep := h.keep; let low := h.low
++            match ((run true p ρ h.enter).leave keep low).view with
 +              | .ok (.con2 .pair _ b) h => force unf b h
 +              | .ok v h => let (t, h) := h.val v; .ok (.ofTm (.snd t)) h
 +              | r => r
 +        | .papp p r =>
-+            match (run true p ρ h).view with
++            let keep := h.keep; let low := h.low
++            match ((run true p ρ h.enter).leave keep low).view with
 +              | .ok (.mk (.plam body) ρ' []) h => run unf (body.dsubst1Fast r) ρ' h
 +              | .ok v h =>
 +                let (p', h) := h.val v
@@ -716,7 +857,8 @@ index 1e531c6..9bf6342 100644
 +                else stuck h
 +              | r => r
 +        | .boolRec C s u0 u1 =>
-+            match (run true s ρ h).view with
++            let keep := h.keep; let low := h.low
++            match ((run true s ρ h.enter).leave keep low).view with
 +              | .ok (.mk .true _ []) h => run unf u0 ρ h
 +              | .ok (.mk .false _ []) h => run unf u1 ρ h
 +              | .ok v h =>
@@ -726,9 +868,10 @@ index 1e531c6..9bf6342 100644
 +              | r => r
 +        | .natRec C z step s =>
 +            let go (p : Delayed d n) (h : Heap d n) : Res d n :=
-+              let (ih, h) := h.alloc ⟨t, ρ, some p, none, none⟩
++              let (ih, h) := h.alloc ⟨t, ρ, some p, none, none, 0⟩
 +              run (k' := k + 2) unf step ((ρ.cons p).cons ih) h
-+            match (match sc with | some p => force true p h | none => run true s ρ h).view with
++            let keep := h.keep; let low := h.low
++            match (match sc with | some p => force true p h | none => (run true s ρ h.enter).leave keep low).view with
 +              | .ok (.mk .zero _ []) h => run unf z ρ h
 +              | .ok (.mk (.natLit 0) _ []) h => run unf z ρ h
 +              | .ok (.mk (.natLit (j + 1)) _ []) h => go (.tm (.natLit j)) h
@@ -739,10 +882,11 @@ index 1e531c6..9bf6342 100644
 +                .ok (.ofTm (withScrut s' t)) h
 +              | r => r
 +        | .listRec C z c xs =>
-+            match (match sc with | some p => force true p h | none => run true xs ρ h).view with
++            let keep := h.keep; let low := h.low
++            match (match sc with | some p => force true p h | none => (run true xs ρ h.enter).leave keep low).view with
 +              | .ok (.mk .nil _ []) h => run unf z ρ h
 +              | .ok (.con2 .cons hd p) h =>
-+                  let (ih, h) := h.alloc ⟨t, ρ, some p, none, none⟩
++                  let (ih, h) := h.alloc ⟨t, ρ, some p, none, none, 0⟩
 +                  run (k' := k + 3) unf c (((ρ.cons hd).cons p).cons ih) h
 +              | .ok v h =>
 +                let (s', h) := h.val v
@@ -750,7 +894,8 @@ index 1e531c6..9bf6342 100644
 +                .ok (.ofTm (withScrut s' t)) h
 +              | r => r
 +        | .sumRec C u v s =>
-+            match (run true s ρ h).view with
++            let keep := h.keep; let low := h.low
++            match ((run true s ρ h.enter).leave keep low).view with
 +              | .ok (.con1 .inl a) h => run (k' := k + 1) unf u (ρ.cons a) h
 +              | .ok (.con1 .inr b) h => run (k' := k + 1) unf v (ρ.cons b) h
 +              | .ok w h =>
@@ -759,7 +904,8 @@ index 1e531c6..9bf6342 100644
 +                .ok (.ofTm (match t with | .sumRec C' a b _ => .sumRec C' a b s' | t => t)) h
 +              | r => r
 +        | .truncRec C f sq x =>
-+            match (run true x ρ h).view with
++            let keep := h.keep; let low := h.low
++            match ((run true x ρ h.enter).leave keep low).view with
 +              | .ok (.con1 .inTrunc a) h => run (k' := k + 1) unf f (ρ.cons a) h
 +              | .ok w h =>
 +                let (x', h) := h.val w
@@ -769,7 +915,8 @@ index 1e531c6..9bf6342 100644
 +              unf cx.Φ cx.Γ (match t with | .truncRec C' f' sq' _ => .truncRec C' f' sq' x' | t => t))) h
 +              | r => r
 +        | .quotRec C f eq tr x =>
-+            match (run true x ρ h).view with
++            let keep := h.keep; let low := h.low
++            match ((run true x ρ h.enter).leave keep low).view with
 +              | .ok (.con1 .quotIn a) h => run (k' := k + 1) unf f (ρ.cons a) h
 +              | .ok w h =>
 +                let (x', h) := h.val w
@@ -779,7 +926,8 @@ index 1e531c6..9bf6342 100644
 +              unf cx.Φ cx.Γ (match t with | .quotRec C' f' eq' tr' _ => .quotRec C' f' eq' tr' x' | t => t))) h
 +              | r => r
 +        | .pushoutRec M fl fr fg x =>
-+            match (run true x ρ h).view with
++            let keep := h.keep; let low := h.low
++            match ((run true x ρ h.enter).leave keep low).view with
 +              | .ok (.con1 .inlP a) h => run (k' := k + 1) unf fl (ρ.cons a) h
 +              | .ok (.con1 .inrP a) h => run (k' := k + 1) unf fr (ρ.cons a) h
 +              | .ok w h =>
@@ -816,7 +964,7 @@ index 1e531c6..9bf6342 100644
      | 0, _, _, _, _, _, _ => .outOfFuel .whnf
      | fuel + 1, S, d, _, Φ, Γ, A =>
          match A with
-@@ -502,7 +1294,7 @@ mutual
+@@ -502,7 +1442,7 @@ mutual
    /-- Fuel-bounded face-aware weak-head normalizer for `F3` terms.
        When `unfoldConst = true`, transparent `defDecl` constants unfold;
        eliminator heads always reduce with `unfoldConst = true`. -/
