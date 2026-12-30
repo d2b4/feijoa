@@ -466,12 +466,6 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "META_SCOPE_ESCAPE",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"could not determine {describeMeta id} in '{dStr}': it would have to depend on a term or dimension variable that is bound after it; supply it explicitly or use '@'" }
-  | .nameCapture mod decl sp name =>
-      let mStr := modNameToString mod
-      let dStr := s!"{mStr}.{nameToString decl}"
-      { severity := .error, stage := .elab, code := "NAME_CAPTURE",
-        moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"elaborating '{dStr}' would refer to '{nameToString name}' under an inner binder of the same name, which would capture it; rename one of the two binders" }
   | .metaFaceEscape mod decl sp id =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
