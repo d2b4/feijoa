@@ -174,3 +174,4 @@ import Combinatorics.FiniteSigma
 import Foundations.QuotientPaths
 import Combinatorics.FiniteSubset
 import Combinatorics.FiniteInjSurj
+import Hierarchy.LatticeOrder
