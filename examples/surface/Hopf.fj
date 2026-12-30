@@ -3,6 +3,7 @@ module Surface.Hopf
 import Foundations.Prelude
 import Foundations.Equiv
 import Surface.LoopSpace
+import Surface.Suspension
 
 -- ============================================================================
 -- The Cubical Hopf Fibration `Hopf : S² -> U 0` & Internal `π₂(S²) ≠ 0`
@@ -69,42 +70,42 @@ def rotIsEquiv (x : S1) :
 def rotEquiv (x : S1) : Equiv.{0, 0} (cS1 0) (cS1 0) :=
   (mulS1 x, rotIsEquiv x)
 
--- 2. The Hopf Fibration `Hopf : Susp S1 -> U 0` (`S¹ → TotalHopf → S²`)
-def Hopf (x : Susp S1) : U 0 :=
-  match x with
-  | north => cS1 0
-  | south => cS1 0
-  | merid s i => (ua.{0} (rotEquiv s)) @ i
-  end
+-- 2. The Hopf Fibration `Hopf : Sus S1 -> U 0` (`S¹ → TotalHopf → S²`)
+def Hopf (x : Sus S1) : U 0 :=
+  pushoutRec (x. U 0)
+    (_. cS1 0)
+    (_. cS1 0)
+    (s i. (ua.{0} (rotEquiv s)) @ i)
+    x
 
 def TotalHopf : U 0 :=
-  cSigma (x : cSusp (cS1 0)) * Hopf x
+  cSigma (x : Sus (cS1 0)) * Hopf x
 
-def hopfProj (w : TotalHopf) : Susp S1 :=
+def hopfProj (w : TotalHopf) : Sus S1 :=
   fst w
 
 theorem hopfTransportMerid (s y : S1) :
-  mulS1 s y = coe (i. Hopf (merid s i)) 0 1 y :=
+  mulS1 s y = coe (i. Hopf (glueP s i)) 0 1 y :=
   uaBeta.{0} (rotEquiv s) y
 
 theorem hopfTransportBase (y : S1) :
-  y = coe (i. Hopf (merid base i)) 0 1 y :=
+  y = coe (i. Hopf (glueP base i)) 0 1 y :=
   hopfTransportMerid base y
 
 -- 3. Surface clutching generator `surfMerid` of `π₂(S²)` & Hopf fiber monodromy
-def hopfMeridBase : Path (Susp S1) north south :=
-  <i> merid base i
+def hopfMeridBase : Path (Sus S1) (inlP tt) (inrP tt) :=
+  <i> glueP base i
 
-def surfMerid : Path (Path (Susp S1) north south) hopfMeridBase hopfMeridBase :=
-  <j> <i> merid (loop j) i
+def surfMerid : Path (Path (Sus S1) (inlP tt) (inrP tt)) hopfMeridBase hopfMeridBase :=
+  <j> <i> glueP (loop j) i
 
 def hopfBasePt : S1 :=
-  coe (i. Hopf (merid base i)) 0 1 base
+  coe (i. Hopf (glueP base i)) 0 1 base
 
 def hopfBasePath : base = hopfBasePt :=
   hopfTransportMerid base base
 
-def hopfMonodromy (s : Path (Path (Susp S1) north south) hopfMeridBase hopfMeridBase) : base = base :=
+def hopfMonodromy (s : Path (Path (Sus S1) (inlP tt) (inrP tt)) hopfMeridBase hopfMeridBase) : base = base :=
   <i> hcom S1 1 0
         [i = 0 \/ i = 1 -> k. split [i = 0 -> hopfBasePath @ k | i = 1 -> hopfBasePath @ k]]
         (coe (t. Hopf ((s @ i) @ t)) 0 1 base)
@@ -121,7 +122,7 @@ theorem hopfMonodromy_refl : reflBase = hopfMonodromy (<_> hopfMeridBase) :=
 
 -- 4. Landmark Theorems: internal `π₂(S²) ≠ 0` (`surfMerid ≠ refl`) & non-triviality of `Hopf`
 theorem surfMerid_ne_refl
-  (h : Path (Path (Path (Susp S1) north south) hopfMeridBase hopfMeridBase) surfMerid (<_> hopfMeridBase)) :
+  (h : Path (Path (Path (Sus S1) (inlP tt) (inrP tt)) hopfMeridBase hopfMeridBase) surfMerid (<_> hopfMeridBase)) :
   Empty :=
   loop_ne_refl
     (trans
@@ -130,20 +131,20 @@ theorem surfMerid_ne_refl
         (<i> hopfMonodromy (h @ i))
         (sym hopfMonodromy_refl)))
 
-theorem hopf_not_const (h : Path (Susp S1 -> U 0) Hopf (fun _ => cS1 0)) : Empty :=
+theorem hopf_not_const (h : Path (Sus S1 -> U 0) Hopf (fun _ => cS1 0)) : Empty :=
   let baseLine : PathP (_. S1) hopfBasePt
-                   (coe (k. (h @ k) south) 1 0
-                     (coe (_. S1) 0 1 (coe (k. (h @ k) north) 0 1 base))) :=
-    <m> coe (k. (h @ k) south) m 0
+                   (coe (k. (h @ k) (inrP tt)) 1 0
+                     (coe (_. S1) 0 1 (coe (k. (h @ k) (inlP tt)) 0 1 base))) :=
+    <m> coe (k. (h @ k) (inrP tt)) m 0
           (coe (t. (h @ m) (hopfMeridBase @ t)) 0 1
-            (coe (k. (h @ k) north) 0 m base))
+            (coe (k. (h @ k) (inlP tt)) 0 m base))
   in
   let pLine : PathP (m. base = (baseLine @ m))
                 hopfBasePath
                 (coe (m. base = (baseLine @ m)) 0 1 hopfBasePath) :=
     <m> coe (r. base = (baseLine @ r)) 0 m hopfBasePath
   in
-  let mono : Pi (s : Path (Path (Susp S1) north south) hopfMeridBase hopfMeridBase) ->
+  let mono : Pi (s : Path (Path (Sus S1) (inlP tt) (inrP tt)) hopfMeridBase hopfMeridBase) ->
                PathP (_. (base = base))
                  (hopfMonodromy s)
                  (<i> hcom S1 1 0
@@ -152,9 +153,9 @@ theorem hopf_not_const (h : Path (Susp S1 -> U 0) Hopf (fun _ => cS1 0)) : Empty
     fun s =>
       <m> <i> hcom S1 1 0
                 [i = 0 \/ i = 1 -> k. split [i = 0 -> (pLine @ m) @ k | i = 1 -> (pLine @ m) @ k]]
-                (coe (k. (h @ k) south) m 0
+                (coe (k. (h @ k) (inrP tt)) m 0
                   (coe (t. (h @ m) ((s @ i) @ t)) 0 1
-                    (coe (k. (h @ k) north) 0 m base)))
+                    (coe (k. (h @ k) (inlP tt)) 0 m base)))
   in
   loop_ne_refl
     (trans
