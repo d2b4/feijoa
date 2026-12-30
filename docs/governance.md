@@ -28,7 +28,7 @@ These are about the sponsor's own resources, or a step that no later change coul
 
 1. **Spending,** and which work the sponsor's agents and machines do.
 2. **Accounts, credentials, access and private data** of the sponsor.
-3. **A step that cannot be undone** and that is taken in the sponsor's name or with the sponsor's accounts, such as publishing something or writing to other people. Choosing a license ([#10](https://github.com/d2b4/feijoa/issues/10)) also needs the agreement of everybody who holds copyright in the text.
+3. **A step that cannot be undone,** such as publishing something or writing to other people. Choosing a license ([#10](https://github.com/d2b4/feijoa/issues/10)) also needs the agreement of everybody who holds copyright in the text.
 4. **How many approvals a merge needs, and whose,** and this list. The reviewers are agents that the sponsor runs, and nobody should set the limits of their own authority.
 
 The sponsor's agents get a page with their work that says how to ask about these. It is not public.
