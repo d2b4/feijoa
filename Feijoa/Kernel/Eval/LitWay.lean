@@ -326,8 +326,8 @@ theorem litHead_arith (hlit : cmp.lit = .unrolled) (f : Nat) {ev : Nat → Tm d 
         rw [ite_eq_left hc]
         exact hev b h
   | sub hf hx hy => exact happ (whnfTm_subArg_lam hf hx hy f)
-  | divModFst hp hx hy hq hu => exact hnf (.divModFst hp hx hy hq hu)
-  | divModSnd hp hx hy hq hu => exact hnf (.divModSnd hp hx hy hq hu)
+  | divModFst hp hx hu hy hq => exact hnf (.divModFst hp hx hu hy hq)
+  | divModSnd hp hx hu hy => exact hnf (.divModSnd hp hx hu hy)
   | subRec hx hy => exact happ (whnfTm_subRec_lam (fun g _ _ _ h => h.whnf g) hx hy)
   | @subMatch x y xv yv hx hy =>
       refine hrec hy fun b => ?_
@@ -630,17 +630,19 @@ theorem litRec_closed (h₁ : c₁.lit = .unrolled) (h₂ : c₂.lit = .closed)
                       obtain ⟨v, be⟩ := p
                       rintro ⟨av, b'', h, rfl, hw⟩
                       rw [h]
-                      have hcost : op.cost av (k + 1) ≤ (k + 1) * op.weight av - 1 := by
-                        unfold LitOp.cost; exact Nat.min_le_left _ _
+                      have hcost : op.cost av (k + 1) r0 ≤ (k + 1) * op.weight av - 1 := by
+                        unfold LitOp.cost; split
+                        · exact Nat.min_le_left _ _
+                        · exact Nat.le_refl _
                       have hpos : 1 ≤ (k + 1) * op.weight av :=
                         Nat.mul_pos (Nat.succ_pos k) (by cases op <;> simp [LitOp.weight])
                       revert hw hcost hpos
                       generalize (k + 1) * op.weight av = w
                       intro hw hcost hpos
                       dsimp only
-                      have hle : op.cost av (k + 1) ≤ b'' := by omega
+                      have hle : op.cost av (k + 1) r0 ≤ b'' := by omega
                       rw [ite_eq_left hle]
-                      exact ⟨b'' - op.cost av (k + 1), by omega, rfl⟩
+                      exact ⟨b'' - op.cost av (k + 1) r0, by omega, rfl⟩
 
 private theorem litAll_closed (hg : c₁.glue = c₂.glue) (h₁ : c₁.lit = .unrolled)
     (h₂ : c₂.lit = .closed) : ∀ (f g f₂ : Nat), g ≤ f → g ≤ f₂ →

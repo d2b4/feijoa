@@ -409,8 +409,8 @@ theorem LitLe.andThen {o₁ o₂ : LitResult} {k₁ k₂ : Nat → Nat → LitRe
 theorem litOpIter_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (hev : LitMono ev₁ ev₂)
     (op : LitOp) (z a : Tm d n) (cnt : Nat) {b₁ b₂ : Nat} (hb : b₁ ≤ b₂) :
     LitLe (litOpIter ev₁ op z a cnt b₁) (litOpIter ev₂ op z a cnt b₂) := by
-  refine (hev z hb).andThen fun _ _ _ hc => (hev a hc).andThen fun av c₁ c₂ hc => ?_
-  by_cases h : op.cost av cnt ≤ c₁
+  refine (hev z hb).andThen fun r _ _ hc => (hev a hc).andThen fun av c₁ c₂ hc => ?_
+  by_cases h : op.cost av cnt r ≤ c₁
   · rw [ite_eq_left h, ite_eq_left (Nat.le_trans h hc)]
     exact ⟨_, Nat.sub_le_sub_right hc _, rfl⟩
   · rw [ite_eq_right h]; trivial

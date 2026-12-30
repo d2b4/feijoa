@@ -59,11 +59,11 @@ inductive Arith (S : Sig) {d n : Nat} : Tm d n → Nat → Prop where
       subArg? S f = some x → Arith S x xv → (xv ≠ 0 → Arith S y yv) →
       Arith S (.app f y) (xv - yv)
   | divModFst {p x y q u : Tm d n} {xv yv qv uv : Nat} :
-      divModArgs? S p = some (x, y, q, u) → Arith S x xv → Arith S y yv → Arith S q qv →
-      Arith S u uv → Arith S (.fst p) (divModQuot xv yv qv uv)
-  | divModSnd {p x y q u : Tm d n} {xv yv qv uv : Nat} :
-      divModArgs? S p = some (x, y, q, u) → Arith S x xv → Arith S y yv → Arith S q qv →
-      Arith S u uv → Arith S (.snd p) (divModRest xv yv uv)
+      divModArgs? S p = some (x, y, q, u) → Arith S x xv → (xv ≠ 0 → Arith S u uv) →
+      (uv + 1 < xv → Arith S y yv) → Arith S q qv → Arith S (.fst p) (divModQuot xv yv qv uv)
+  | divModSnd {p x y q u : Tm d n} {xv yv uv : Nat} :
+      divModArgs? S p = some (x, y, q, u) → Arith S x xv → Arith S u uv →
+      (uv < xv → Arith S y yv) → Arith S (.snd p) (divModRest xv yv uv)
   | subRec {x y : Tm d n} {xv yv : Nat} :
       Arith S x xv → (xv ≠ 0 → Arith S y yv) → Arith S (.app (subRec x) y) (xv - yv)
   | subMatch {x y : Tm d n} {xv yv : Nat} :
@@ -80,8 +80,8 @@ theorem arithThen_some {o : Option (Nat × Nat)} {k : Nat → Nat → Option (Na
 
 private theorem litArithRec_arith {ev : Nat → Tm d n → Option (Nat × Nat)}
     (hev : ∀ {b t r}, ev b t = some r → Arith S t r.1) {z m : Tm d n} {s : Tm d (n + 2)}
-    {cnt b : Nat} {r : Nat × Nat} (hm : Arith S m cnt)
-    (h : litArithRec S ev z s m cnt b = some r) : Arith S (.natRec .nat z s m) r.1 := by
+    {w cnt b : Nat} {r : Nat × Nat} (hm : Arith S m cnt)
+    (h : litArithRec S ev z s m w cnt b = some r) : Arith S (.natRec .nat z s m) r.1 := by
   unfold litArithRec at h
   split at h
   · exact .recZero hm (hev h)
@@ -109,26 +109,38 @@ private theorem litArithRec_arith {ev : Nat → Tm d n → Option (Nat × Nat)}
           exact .recLit hc (hev h)
         · cases h
 
-private theorem litArithDivMod_arith {ev : Nat → Tm d n → Option (Nat × Nat)}
-    (hev : ∀ {b t r}, ev b t = some r → Arith S t r.1) {p : Tm d n}
-    {out : Nat → Nat → Nat → Nat → Nat} {b : Nat} {r : Nat × Nat}
-    (h : litArithDivMod S ev p out b = some r) :
-    ∃ x y q u xv yv qv uv, divModArgs? S p = some (x, y, q, u) ∧ Arith S x xv ∧ Arith S y yv ∧
-      Arith S q qv ∧ Arith S u uv ∧ r.1 = out xv yv qv uv := by
+theorem arithIf_some {c : Prop} [Decidable c] {ev : Nat → Tm d n → Option (Nat × Nat)}
+    (hev : ∀ {b t r}, ev b t = some r → Arith S t r.1) {t : Tm d n} {b : Nat}
+    {k : Nat → Nat → Option (Nat × Nat)} {r : Nat × Nat} (h : arithIf c ev t b k = some r) :
+    ∃ v b, (c → Arith S t v) ∧ k v b = some r := by
+  unfold arithIf at h
+  split at h
+  · obtain ⟨v, b, ht, h⟩ := arithThen_some h
+    exact ⟨v, b, fun _ => hev ht, h⟩
+  · rename_i hc
+    exact ⟨0, b, fun h => absurd h hc, h⟩
+
+private theorem litArithDivMod_arith {ev : Nat → Nat → Tm d n → Option (Nat × Nat)}
+    (hev : ∀ {w b t r}, ev w b t = some r → Arith S t r.1) {p : Tm d n} {fst : Bool} {w b : Nat}
+    {r : Nat × Nat} (h : litArithDivMod S ev p fst w b = some r) :
+    ∃ x y q u xv yv qv uv, divModArgs? S p = some (x, y, q, u) ∧ Arith S x xv ∧
+      (xv ≠ 0 ∨ fst = false → Arith S u uv) ∧
+      (uv < xv ∧ (uv + 1 < xv ∨ fst = false) → Arith S y yv) ∧ (fst = true → Arith S q qv) ∧
+      r.1 = if fst then divModQuot xv yv qv uv else divModRest xv yv uv := by
   unfold litArithDivMod at h
   split at h
   · rename_i x y q u hp
     obtain ⟨xv, _, hx, h⟩ := arithThen_some h
-    obtain ⟨yv, _, hy, h⟩ := arithThen_some h
-    obtain ⟨qv, _, hq, h⟩ := arithThen_some h
-    obtain ⟨uv, _, hu, h⟩ := arithThen_some h
+    obtain ⟨uv, _, hu, h⟩ := arithIf_some hev h
+    obtain ⟨yv, _, hy, h⟩ := arithIf_some hev h
+    obtain ⟨qv, _, hq, h⟩ := arithIf_some hev h
     cases h
-    exact ⟨x, y, q, u, xv, yv, qv, uv, hp, hev hx, hev hy, hev hq, hev hu, rfl⟩
+    exact ⟨x, y, q, u, xv, yv, qv, uv, hp, hev hx, hu, hy, hq, rfl⟩
   · cases h
 
-private theorem litArithStep_arith {ev : Nat → Tm d n → Option (Nat × Nat)}
-    (hev : ∀ {b t r}, ev b t = some r → Arith S t r.1) {b : Nat} {t : Tm d n} {r : Nat × Nat}
-    (h : litArithStep S ev b t = some r) : Arith S t r.1 := by
+private theorem litArithStep_arith {ev : Nat → Nat → Tm d n → Option (Nat × Nat)}
+    (hev : ∀ {w b t r}, ev w b t = some r → Arith S t r.1) {w b : Nat} {t : Tm d n} {r : Nat × Nat}
+    (h : litArithStep S ev w b t = some r) : Arith S t r.1 := by
   unfold litArithStep at h
   split at h
   · unfold arithPay at h
@@ -169,17 +181,19 @@ private theorem litArithStep_arith {ev : Nat → Tm d n → Option (Nat × Nat)}
           · cases h
         · cases h
       · cases h
-  · obtain ⟨_, _, _, _, _, _, _, _, hp, hx, hy, hq, hu, hr⟩ := litArithDivMod_arith hev h
-    rw [hr]; exact .divModFst hp hx hy hq hu
-  · obtain ⟨_, _, _, _, _, _, _, _, hp, hx, hy, hq, hu, hr⟩ := litArithDivMod_arith hev h
-    rw [hr]; exact .divModSnd hp hx hy hq hu
+  · obtain ⟨_, _, _, _, _, _, _, _, hp, hx, hu, hy, hq, hr⟩ := litArithDivMod_arith hev h
+    rw [hr]
+    exact .divModFst hp hx (fun h0 => hu (.inl h0)) (fun h0 => hy ⟨by omega, .inl h0⟩) (hq rfl)
+  · obtain ⟨_, _, _, _, _, _, _, _, hp, hx, hu, hy, _, hr⟩ := litArithDivMod_arith hev h
+    rw [hr]
+    exact .divModSnd hp hx (hu (.inr rfl)) (fun h0 => hy ⟨h0, .inr rfl⟩)
   · cases h
 
-theorem litArith_arith : ∀ {g b : Nat} {t : Tm d n} {r : Nat × Nat},
-    litArith S g b t = some r → Arith S t r.1
-  | 0, _, _, _, h => by cases h
-  | _ + 1, 0, _, _, h => by cases h
-  | _ + 1, _ + 1, _, _, h => litArithStep_arith (ev := litArith S _) (fun h => litArith_arith h) h
+theorem litArith_arith : ∀ {g w b : Nat} {t : Tm d n} {r : Nat × Nat},
+    litArith S g w b t = some r → Arith S t r.1
+  | 0, _, _, _, _, h => by cases h
+  | _ + 1, _, 0, _, _, h => by cases h
+  | _ + 1, _, _ + 1, _, _, h => litArithStep_arith (ev := litArith S _) (fun h => litArith_arith h) h
 
 theorem litCall_arith [cmp : GlueCmp] {t : Tm d n} {v : Nat} (h : litCall? S t = some v) :
     Arith S t v := by
@@ -260,16 +274,16 @@ theorem Arith.sound (hSig : SigWf S) {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n
       intro ht
       obtain ⟨hx, hy, hval⟩ := subArg_sound hSig hf ht
       exact hval (ihx hx) (fun h0 => ihy h0 hy)
-  | divModFst hp _ _ _ _ ihx ihy ihq ihu =>
+  | divModFst hp _ _ _ _ ihx ihu ihy ihq =>
       intro ht
       obtain ⟨_, _, hP, _⟩ := ht.inv_fst hSig
       obtain ⟨hx, hy, hq, hu, _, _⟩ := divModArgs_sound hSig hp hP
-      exact divMod_fst_sound hSig hp ht (ihx hx) (ihy hy) (ihq hq) (ihu hu)
-  | divModSnd hp _ _ _ _ ihx ihy ihq ihu =>
+      exact divMod_fst_sound hSig hp ht (ihx hx) (fun h0 => ihu h0 hu) (fun h0 => ihy h0 hy) (ihq hq)
+  | divModSnd hp _ _ _ ihx ihu ihy =>
       intro ht
       obtain ⟨_, _, hP, _⟩ := ht.inv_snd hSig
       obtain ⟨hx, hy, hq, hu, _, _⟩ := divModArgs_sound hSig hp hP
-      exact divMod_snd_sound hSig hp ht (ihx hx) (ihy hy) (ihq hq) (ihu hu)
+      exact divMod_snd_sound hSig hp ht (ihx hx) (ihu hu) (fun h0 => ihy h0 hy)
   | subRec _ _ ihx ihy =>
       intro ht
       obtain ⟨hx, hy⟩ := subRec_args hSig ht
@@ -375,9 +389,10 @@ theorem ArithNf.canon_succ {t : Tm d n} {w : Nat} (h : ArithNf S (w + 1) t) :
   | zero => cases hv
   | succ hu => cases hv; exact ⟨_, rfl, hu⟩
 
-/-- A weak-head normal form that is a pair of two numbers. -/
-inductive ArithPair (S : Sig) (v w : Nat) : Tm d n → Prop where
-  | pair {a b : Tm d n} : Arith S a v → Arith S b w → ArithPair S v w (.pair a b)
+/-- A weak-head normal form that is a pair, whose first part (`fst`) or second is a number. -/
+inductive ArithPair (S : Sig) (fst : Bool) (v w : Nat) : Tm d n → Prop where
+  | pair {a b : Tm d n} : (fst = true → Arith S a v) → (fst = false → Arith S b w) →
+      ArithPair S fst v w (.pair a b)
 
 /-- The recursion inside `nat_div_mod`. -/
 abbrev divModRec {d n : Nat} (x : Tm d n) : Tm d n := .natRec divModTy divModBase divModStep x
@@ -387,10 +402,6 @@ abbrev divModMatch {d n : Nat} (x y q u : Tm d n) : Tm d n :=
   .natRec natPairTy (.app (.app (.app (divModRec x) y) (.succ q)) y)
     (.app (.app (.app (divModRec x).tshift.tshift y.tshift.tshift) q.tshift.tshift) (.var 1)) u
 
-theorem tshift2_tsubst_lift2 {m k : Nat} (γ : TSub d m k) (t : Tm d k) :
-    t.tshift.tshift.tsubst (TSub.lift2 γ) = (t.tsubst γ).tshift.tshift := by
-  rw [show TSub.lift2 γ = TSub.lift (TSub.lift γ) from rfl, ← Tm.tshift_tsubst, ← Tm.tshift_tsubst]
-
 theorem subStep_shape (k R y : Tm d n) :
     ((Tm.natRec .nat (.succ (.var 2)) (.app (.var 3) (.var 1)) (.var 0) :
       Tm d (n + 3)).tsubst (TSub.lift (TSub.pair2 k R))).tsubst1 y =
@@ -398,29 +409,6 @@ theorem subStep_shape (k R y : Tm d n) :
   change Tm.natRec .nat (.succ (k.tshift.tsubst (TSub.single y)))
     (.app (R.tshift.tshift.tshift.tsubst (TSub.lift2 (TSub.single y))) (.var 1)) y = _
   rw [tshift3_lift2_single, show k.tshift.tsubst (TSub.single y) = k from Tm.tsubst1_tshift k y]
-
-theorem divModStep_shape (k R y q u : Tm d n) :
-    ((((Tm.natRec natPairTy
-      (.app (.app (.app (.var 3) (.var 2)) (.succ (.var 1))) (.var 2))
-      (.app (.app (.app (.var 5) (.var 4)) (.var 3)) (.var 1))
-      (.var 0) : Tm d (n + 5)).tsubst (TSub.lift (TSub.lift (TSub.lift (TSub.pair2 k R))))).tsubst
-        (TSub.lift (TSub.lift (TSub.single y)))).tsubst (TSub.lift (TSub.single q))).tsubst1 u =
-      .natRec natPairTy (.app (.app (.app R y) (.succ q)) y)
-        (.app (.app (.app R.tshift.tshift y.tshift.tshift) q.tshift.tshift) (.var 1)) u := by
-  have e1 : ∀ t : Tm d n, t.tshift.tsubst (TSub.single u) = t := fun t => Tm.tsubst1_tshift t u
-  have e2 : ∀ t : Tm d n, t.tshift.tshift.tsubst (TSub.lift (TSub.single q)) = t.tshift := fun t => by
-    rw [← Tm.tshift_tsubst]; exact congrArg Tm.tshift (Tm.tsubst1_tshift t q)
-  have e3 : ∀ t : Tm d n, t.tshift.tshift.tshift.tsubst (TSub.lift (TSub.lift (TSub.single y))) =
-      t.tshift.tshift := fun t => tshift3_lift2_single t y
-  change Tm.natRec natPairTy
-    (.app (.app (.app (((R.tshift.tshift.tshift.tsubst _).tsubst _).tsubst _)
-      ((y.tshift.tshift.tsubst _).tsubst _)) (.succ (q.tshift.tsubst _)))
-      ((y.tshift.tshift.tsubst _).tsubst _))
-    (.app (.app (.app (((R.tshift.tshift.tshift.tshift.tshift.tsubst (TSub.lift2 _)).tsubst
-      (TSub.lift2 _)).tsubst (TSub.lift2 _))
-      ((y.tshift.tshift.tshift.tshift.tsubst (TSub.lift2 _)).tsubst (TSub.lift2 _)))
-      (q.tshift.tshift.tshift.tsubst (TSub.lift2 _))) (.var 1)) u = _
-  simp only [tshift2_tsubst_lift2, e1, e2, e3]
 
 variable [cmp : GlueCmp] {Φ : FaceCtx d} {Γ : Ctx d n}
 
@@ -513,20 +501,22 @@ theorem tsubst_spine3 (b : Tm d (n + 3)) (y q u : Tm d n) :
   rw [h2, ← TSub.lift_comp, ← Tm.tsubst_comp]
 
 /-- Division with remainder inside its definition. -/
-theorem whnfTm_divModRec {f : Nat}
+theorem whnfTm_divModRec {f : Nat} {fst : Bool}
     (ih : ∀ g, g ≤ f → ∀ {t : Tm d n} {v : Nat}, Arith S t v →
       OkOr (ArithNf S v) (whnfTm g true S Φ Γ t))
-    (ihd : ∀ g, g < f → ∀ {x y q u : Tm d n} {xv yv qv uv : Nat}, Arith S x xv → Arith S y yv →
-      Arith S q qv → Arith S u uv → OkOr (ArithPair S (divModQuot xv yv qv uv) (divModRest xv yv uv))
+    (ihd : ∀ g, g < f → ∀ {x y q u : Tm d n} {xv yv qv uv : Nat}, Arith S x xv →
+      (uv < xv → uv + 1 < xv ∨ fst = false → Arith S y yv) → (fst = true → Arith S q qv) →
+      (xv ≠ 0 ∨ fst = false → Arith S u uv) → OkOr (ArithPair S fst (divModQuot xv yv qv uv) (divModRest xv yv uv))
         (whnfTm g true S Φ Γ (.app (.app (.app (divModRec x) y) q) u)))
-    {x y q u : Tm d n} {xv yv qv uv : Nat} (hx : Arith S x xv) (hy : Arith S y yv)
-    (hq : Arith S q qv) (hu : Arith S u uv) :
-    OkOr (ArithPair S (divModQuot xv yv qv uv) (divModRest xv yv uv))
+    {x y q u : Tm d n} {xv yv qv uv : Nat} (hx : Arith S x xv)
+    (hy : uv < xv → uv + 1 < xv ∨ fst = false → Arith S y yv) (hq : fst = true → Arith S q qv)
+    (hu : xv ≠ 0 ∨ fst = false → Arith S u uv) :
+    OkOr (ArithPair S fst (divModQuot xv yv qv uv) (divModRest xv yv uv))
       (whnfTm (f + 1) true S Φ Γ (.app (.app (.app (divModRec x) y) q) u)) := by
   have hpeel : peelApps (Tm.app (.app (divModRec x) y) q) [u] = (divModRec x, [y, q, u]) := rfl
   simp only [whnfTm, hpeel]
   have key : OkOr (fun t => ∃ A B C b, t = .lam A (.lam B (.lam C b)) ∧
-      OkOr (ArithPair S (divModQuot xv yv qv uv) (divModRest xv yv uv)) (whnfTm f true S Φ Γ
+      OkOr (ArithPair S fst (divModQuot xv yv qv uv) (divModRest xv yv uv)) (whnfTm f true S Φ Γ
         (((b.tsubst (TSub.lift (TSub.lift (TSub.single y)))).tsubst (TSub.lift (TSub.single q))).tsubst1
           u))) (whnfTm f true S Φ Γ (divModRec x)) := by
     cases f with
@@ -545,19 +535,21 @@ theorem whnfTm_divModRec {f : Nat}
                 change Tm.pair (q.tshift.tsubst (TSub.single u)) u = _
                 rw [e1]
               rw [hb]
-              refine .pair ?_ ?_
-              · simpa [divModQuot] using hq
-              · simpa [divModRest] using hu
+              refine .pair (fun h1 => ?_) (fun h1 => ?_)
+              · simpa [divModQuot] using hq h1
+              · simpa [divModRest] using hu (.inr h1)
         · cases g with
           | zero => trivial
           | succ g =>
               refine ⟨_, _, _, _, rfl, ?_⟩
               have hshape := divModStep_shape x' (divModRec x') y q u
               rw [hshape, hw]
-              refine whnfTm_natRec_okOr (ih _ (by omega) hu) (fun h0 => ?_) (fun u' v hv hu' => ?_)
+              refine whnfTm_natRec_okOr (ih _ (by omega) (hu (.inl (by omega)))) (fun h0 => ?_)
+                (fun u' v hv hu' => ?_)
               · subst h0
                 rw [divModQuot_zero, divModRest_zero]
-                exact ihd _ (by omega) hx' hy (.succ hq) hy
+                exact ihd _ (by omega) hx' (fun _ _ => hy (by omega) (.inl (by omega)))
+                  (fun h1 => .succ (hq h1)) (fun h1 => hy (by omega) (h1.imp (by omega) id))
               · subst hv
                 rw [divModQuot_succ, divModRest_succ]
                 have hsub : (Tm.app (.app (.app (divModRec x').tshift.tshift y.tshift.tshift)
@@ -567,7 +559,8 @@ theorem whnfTm_divModRec {f : Nat}
                     (y.tshift.tshift.tsubst2 _ _)) (q.tshift.tshift.tsubst2 _ _)) _ = _
                   rw [tsubst2_shift2, tsubst2_shift2, tsubst2_shift2]; rfl
                 rw [hsub]
-                exact ihd _ (by omega) hx' hy hq hu'
+                exact ihd _ (by omega) hx' (fun h1 h2 => hy (by omega) (h2.imp (by omega) id)) hq
+                  (fun _ => hu')
   refine key.bind fun t ht => ?_
   obtain ⟨A, B, C, b, rfl, hb⟩ := ht
   simp only [betaSpineStep, mkApps, Tm.tsubstFast_eq, FastTSub.toTSub]
@@ -577,8 +570,9 @@ theorem whnfTm_divModRec {f : Nat}
 /-- `Arith.whnf`, and the same for division with remainder inside its definition. -/
 theorem whnfTm_arith_all : ∀ f : Nat,
     (∀ {t : Tm d n} {v : Nat}, Arith S t v → OkOr (ArithNf S v) (whnfTm f true S Φ Γ t)) ∧
-    (∀ {x y q u : Tm d n} {xv yv qv uv : Nat}, Arith S x xv → Arith S y yv →
-      Arith S q qv → Arith S u uv → OkOr (ArithPair S (divModQuot xv yv qv uv) (divModRest xv yv uv))
+    (∀ {fst : Bool} {x y q u : Tm d n} {xv yv qv uv : Nat}, Arith S x xv →
+      (uv < xv → uv + 1 < xv ∨ fst = false → Arith S y yv) → (fst = true → Arith S q qv) →
+      (xv ≠ 0 ∨ fst = false → Arith S u uv) → OkOr (ArithPair S fst (divModQuot xv yv qv uv) (divModRest xv yv uv))
         (whnfTm f true S Φ Γ (.app (.app (.app (divModRec x) y) q) u))) := by
   intro f
   induction f using Nat.strongRecOn with
@@ -588,16 +582,19 @@ theorem whnfTm_arith_all : ∀ f : Nat,
   | succ f =>
     have ih : ∀ g, g ≤ f → ∀ {t : Tm d n} {v : Nat}, Arith S t v →
         OkOr (ArithNf S v) (whnfTm g true S Φ Γ t) := fun g hg => (IH g (by omega)).1
-    have ihd : ∀ g, g ≤ f → ∀ {x y q u : Tm d n} {xv yv qv uv : Nat}, Arith S x xv → Arith S y yv →
-        Arith S q qv → Arith S u uv →
-        OkOr (ArithPair S (divModQuot xv yv qv uv) (divModRest xv yv uv))
+    have ihd : ∀ g, g ≤ f → ∀ {fst : Bool} {x y q u : Tm d n} {xv yv qv uv : Nat}, Arith S x xv →
+        (uv < xv → uv + 1 < xv ∨ fst = false → Arith S y yv) → (fst = true → Arith S q qv) →
+        (xv ≠ 0 ∨ fst = false → Arith S u uv) →
+        OkOr (ArithPair S fst (divModQuot xv yv qv uv) (divModRest xv yv uv))
           (whnfTm g true S Φ Γ (.app (.app (.app (divModRec x) y) q) u)) :=
       fun g hg => (IH g (by omega)).2
-    have hp : ∀ {p x y q u : Tm d n} {xv yv qv uv : Nat}, divModArgs? S p = some (x, y, q, u) →
-        Arith S x xv → Arith S y yv → Arith S q qv → Arith S u uv →
-        OkOr (ArithPair S (divModQuot xv yv qv uv) (divModRest xv yv uv))
+    have hp : ∀ {fst : Bool} {p x y q u : Tm d n} {xv yv qv uv : Nat},
+        divModArgs? S p = some (x, y, q, u) → Arith S x xv →
+        (uv < xv → uv + 1 < xv ∨ fst = false → Arith S y yv) → (fst = true → Arith S q qv) →
+        (xv ≠ 0 ∨ fst = false → Arith S u uv) →
+        OkOr (ArithPair S fst (divModQuot xv yv qv uv) (divModRest xv yv uv))
           (whnfTm f true S Φ Γ p) := by
-      intro p x y q u xv yv qv uv hp hx hy hq hu
+      intro fst p x y q u xv yv qv uv hp hx hy hq hu
       obtain ⟨c, ls, rfl, hc⟩ := divModArgs_spec hp
       cases f with
       | zero => trivial
@@ -689,16 +686,18 @@ theorem whnfTm_arith_all : ∀ f : Nat,
                 simp only [subBody, CheckOutcome.bind, betaSpineStep, mkApps, Tm.tsubstFast_eq,
                   FastTSub.toTSub, hs]
                 exact ih _ (Nat.le_refl _) (.subRec hx hy)
-    | divModFst h hx hy hq hu =>
+    | divModFst h hx hu hy hq =>
         simp only [whnfTm]
-        refine (hp h hx hy hq hu).bind fun t ht => ?_
+        refine (hp (fst := true) h hx (fun _ h1 => hy (h1.resolve_right nofun)) (fun _ => hq)
+          (fun h1 => hu (h1.resolve_right nofun))).bind fun t ht => ?_
         cases ht with
-        | pair ha _ => exact ih f (Nat.le_refl f) ha
-    | divModSnd h hx hy hq hu =>
+        | pair ha _ => exact ih f (Nat.le_refl f) (ha rfl)
+    | divModSnd h hx hu hy =>
         simp only [whnfTm]
-        refine (hp h hx hy hq hu).bind fun t ht => ?_
+        refine (hp (fst := false) (qv := 0) h hx (fun h1 _ => hy h1) nofun (fun _ => hu)).bind
+          fun t ht => ?_
         cases ht with
-        | pair _ hb => exact ih f (Nat.le_refl f) hb
+        | pair _ hb => exact ih f (Nat.le_refl f) (hb rfl)
     | subRec hx hy => exact whnfTm_subRec ih hx hy
     | @subMatch x y xv yv hx hy =>
         refine whnfTm_natRec_okOr (ih f (Nat.le_refl f) hy) (fun h0 => ?_) (fun u w hw hu => ?_)

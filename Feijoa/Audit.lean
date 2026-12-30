@@ -1805,6 +1805,13 @@ example :
           (Feijoa.Kernel.convTy (cmp := ⟨g, .closed⟩) f₂ S Φ Γ A B) :=
   @Feijoa.Kernel.convTy_closed
 
+-- What the check of a declaration accepts with either way of comparing annotations and either way of
+-- computing numbers, the check that runs accepts with the same fuel.
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {fuel : Nat} {S : Feijoa.Syntax.Sig} {d : Feijoa.Syntax.Decl},
+      Feijoa.Kernel.checkDeclWith fuel S d = .ok () → Feijoa.Kernel.checkDecl fuel S d = .ok () :=
+  @Feijoa.Kernel.checkDecl_of_with
+
 example :
     ∀ {S : Feijoa.Syntax.Sig} {d : Feijoa.Syntax.Decl},
       Feijoa.Kernel.BidirDecl S d →
@@ -1873,6 +1880,7 @@ example :
 #print axioms Feijoa.Kernel.evalNatLit_closed
 #print axioms Feijoa.Kernel.convTm_closed
 #print axioms Feijoa.Kernel.convTy_closed
+#print axioms Feijoa.Kernel.checkDecl_of_with
 #print axioms Feijoa.Kernel.checkDecl_complete
 #print axioms Feijoa.Kernel.checkSig_complete
 #print axioms Feijoa.Kernel.BidirSig_sound

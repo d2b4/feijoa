@@ -200,25 +200,40 @@ The name plays no part, and a definition that differs in any place is unrolled
   and equality rules (`natRec_litOp_sound`, `subArg_sound`, `divModArgs_sound`), by induction on the
   numeral. `evalNatLit_sound` keeps its statement.
 - **The budget also bounds the size of a number.** A closed form costs one unit, and one more for
-  each 1,024 binary digits that it can add. So `nat_pow 2 1000000000000` stops with `OUT_OF_FUEL`
-  before anything is computed. At the default fuel a result can have about 10⁹ binary digits.
+  each 1,024 binary digits of the result. A result of more than about 4 million binary digits
+  (`litDigits`, 512 KiB) costs as much as the steps that it replaces. So `nat_pow 2 1000000000000`
+  stops with `OUT_OF_FUEL` before anything is computed. Without this limit the checker could use
+  gigabytes: where a definition counts down from a number, one number is held for each level of fuel.
 - **An argument that the definition skips is not computed.** `sub x y` is `0` as soon as the head of
   `x` is `0`, however long it would take to find `x` in another way. So the closed form of a
   difference or a quotient is used only when `litArith` finds the arguments from numerals, `succ`,
   sums, products, powers, differences and quotients, with definitions of two numbers unfolded, in at
-  most 4,096 steps and 1,024 calls deep. The two limits do not depend on `--fuel`. Any other call goes
-  on by its definition.
+  most 4,096 steps and 1,024 calls deep. These limits do not depend on `--fuel`. Any other call goes
+  on by its definition. `litArith` asks for an argument only where the definition uses it: `y` in
+  `sub x y` if `x` is not `0`, and in `nat_div_mod x y q u`
+
+  | Argument | Used for the quotient | Used for the remainder |
+  | --- | --- | --- |
+  | `x` | always | always |
+  | `u` | if `x` is not `0` | always |
+  | `y` | if `u + 1 < x` | if `u < x` |
+  | `q` | always | never |
+
+  For the quotient the definition counts `u` and `y` down, but no further than `x` goes. So
+  `litArith` gives up on them when they have over 4,096 binary digits more than `x`, and the
+  definition decides. Without these rules one call would take a few milliseconds more, and a recursion
+  that passes such a number along would take them at each step.
 - **Nothing is lost.** The evaluator can also run without closed forms (`LitWay.unrolled`), and
   whatever it finds then, it finds with them and the same fuel (`evalNatLit_closed`). The same holds
   for the comparison of terms and types (`convTm_closed`, `convTy_closed`), and `checkDecl` accepts
-  what either way accepts (`checkDecl_of_with`). The proof shows that the definitions, unfolded by the
+  what either way accepts (`checkDecl_of_with`, pinned as the others). The proof shows that the definitions, unfolded by the
   normalizer, go to the value of the closed form or run out of fuel (`Arith.whnf` in
   `Feijoa/Kernel/Eval/LitArith.lean`, `Feijoa/Kernel/Eval/LitWay.lean`). A closed form never costs more
   budget than the iterations that it replaces (`litIter_litOp`). The relation `LitEval` and the
   completeness theorems about it did not change.
 - **What stays slow.** A step with the arguments in the other order (`add ih a`, `mul ih a`) is
   iterated, at one cheap step for each unit. A difference or a quotient of a number that another
-  recursion computes, such as `nat_mod (fact 6) 7`, or of a number with more than about 2.7 · 10⁸
+  recursion computes, such as `nat_mod (fact 6) 7`, or of a number with more than about 4 million
   binary digits, is unrolled, a level of fuel for each unit
   ([#635](https://github.com/d2b4/feijoa/issues/635)). A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
   into a type, a sum or a function and still takes a level of fuel for each unit
@@ -367,6 +382,7 @@ print a literal in decimal and leave `succ` chains as written.
   fuel.
 - `tests/boundaries.sh`, block `[#594]`: products, powers, differences, quotients, remainders and a
   greatest common divisor of large literals at the default fuel, arguments that the definitions skip,
+  also in recursions of 10,000 steps, a number too long to compute, in 4 GB of address space,
   a false value for each kind, and repeated powers past the budget.
 - `tests/extraction.sh`: certified entries computing `nat_pow 2 n` natively (`1024` at `n = 10`,
   `1` at the boundary `n = 0`), adding a literal above `2^64` (`2^64 + 1`), and returning a
@@ -379,8 +395,8 @@ print a literal in decimal and leave `succ` chains as written.
   lexer's token boundary (`Surface.lean` §48). The core parser's slots are exercised by the
   check of the printed literals in `tests/boundaries.sh`.
 - `Feijoa/Audit.lean`: `evalNatLit_sound` and `evalNatLit_mono` join the pins, and every
-  existing pin keeps its statement. `evalNatLit_closed`, `convTm_closed` and `convTy_closed` joined
-  with #594.
+  existing pin keeps its statement. `evalNatLit_closed`, `convTm_closed`, `convTy_closed` and
+  `checkDecl_of_with` joined with #594.
 
 ## 10. Open questions and later stages
 

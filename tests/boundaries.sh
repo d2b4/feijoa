@@ -682,8 +682,9 @@ theorem gcdBig : nat_gcd 123456789012345678901234567890 98765432109876543210 = 9
 theorem fermat : nat_mod (nat_pow 2 1008) 1009 = 1 := <i> 1
 FJ
 timeout 20 "$feijoa_bin" check --root lib "$lit/Closed.fj" > /dev/null || fail "arithmetic on literals must need no fuel per unit (#594)"
-# The closed forms need the numbers. The definitions look only at the heads, so these arguments, which
-# are never computed as a whole, must go on being skipped at the default fuel.
+# The closed forms need numbers. The definitions look only at the heads, so these arguments must go on
+# being skipped at the default fuel: `lazy 2000000` would run out of fuel, and `big` would take some
+# milliseconds each time, which a recursion repeats.
 cat > "$lit/Lazy.fj" <<'FJ'
 module Lazy
 
@@ -698,8 +699,41 @@ theorem subLazy : sub (lazy 2000000) 3 = 0 := <i> 0
 theorem subLazySecond : sub 0 (lazy 2000000) = 0 := <i> 0
 theorem divLazy : fst (nat_div_mod 0 (lazy 2000000) 7 0) = 7 := <i> 7
 theorem mulLazy : mul 0 (lazy 2000000) = 0 := <i> 0
+def big : Nat := nat_pow 3 1000000
+def divisor (n : Nat) : Nat :=
+  match n with | zero => 0 | succ k => fst (nat_div_mod 0 big (divisor k) 0) end
+def divisorLater (n : Nat) : Nat :=
+  match n with | zero => 0 | succ k => fst (nat_div_mod 3 big (divisorLater k) 5) end
+def divisorLast (n : Nat) : Nat :=
+  match n with | zero => 0 | succ k => fst (nat_div_mod 1 big (divisorLast k) 0) end
+def divisorCounted (n : Nat) : Nat :=
+  match n with | zero => 0 | succ k => fst (nat_div_mod 2 (add 5 big) (divisorCounted k) 0) end
+def rest (n : Nat) : Nat :=
+  match n with | zero => 0 | succ k => fst (nat_div_mod 0 5 (rest k) big) end
+def restCounted (n : Nat) : Nat :=
+  match n with | zero => 0 | succ k => fst (nat_div_mod 2 7 (restCounted k) (add 5 big)) end
+def quotient (n : Nat) : Nat :=
+  match n with | zero => 0 | succ k => snd (nat_div_mod 0 5 big (quotient k)) end
+def failing (n : Nat) : Nat :=
+  match n with | zero => 0 | succ k => fst (nat_div_mod 0 big (add (lazy 1) (failing k)) 0) end
+theorem divisorLoop : divisor 20000 = 0 := <i> 0
+theorem divisorLaterLoop : divisorLater 20000 = 0 := <i> 0
+theorem divisorLastLoop : divisorLast 10000 = 10000 := <i> 10000
+theorem divisorCountedLoop : divisorCounted 10000 = 10000 := <i> 10000
+theorem restLoop : rest 20000 = 0 := <i> 0
+theorem restCountedLoop : restCounted 10000 = 0 := <i> 0
+theorem quotientLoop : quotient 10000 = 0 := <i> 0
+theorem failingLoop : failing 10000 = 0 := <i> 0
 FJ
 timeout 20 "$feijoa_bin" check --root lib "$lit/Lazy.fj" > /dev/null || fail "an argument that a definition skips must not be evaluated (#594)"
+# A number of 60 million binary digits is not computed. It would be held once for each level of fuel, when
+# the definition counts down from it: that took 6 GB before the checker stopped.
+printf 'module Long\n\nimport Foundations.Naturals\n\ntheorem t : nat_mod 5000 (succ (nat_pow 3 60000000)) = 5000 := <i> 5000\n' > "$lit/Long.fj"
+set +e
+(ulimit -v 4000000; timeout 20 "$feijoa_bin" check --json --root lib "$lit/Long.fj" > /dev/null 2> "$lit/long.err")
+rc_long=$?
+set -e
+[[ "$rc_long" -eq 3 ]] || fail "a number of 60 million digits must stop with exit 3 in little memory, got $rc_long: $(head -c 300 "$lit/long.err")"
 # A wrong value is refused, by the code of a false path endpoint.
 for eq in 'mul 1000000007 998244353 = 998244359987710472 := <i> 998244359987710472' \
           'nat_div 1000000007 9 = 111111112 := <i> 111111112' \

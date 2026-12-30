@@ -487,91 +487,97 @@ theorem divModRest_succ (x y u : Nat) : divModRest (x + 1) y (u + 1) = divModRes
   unfold divModRest
   simp only [Nat.add_le_add_iff_right, Nat.add_sub_add_right]
 
-/-- Division with remainder at numerals. -/
-theorem natRec_divMod_sound (hSig : SigWf S) :
-    ∀ (x y q u : Nat), HasType S Φ Γ (.natRec divModTy divModBase divModStep (.natLit x)) divModTy →
-      TmEq S Φ Γ (.app (.app (.app (.natRec divModTy divModBase divModStep (.natLit x))
-          (.natLit y)) (.natLit q)) (.natLit u))
-        (.pair (.natLit (divModQuot x y q u)) (.natLit (divModRest x y u))) natPairTy
-  | 0, y, q, u, hR => by
-      have hΓ := hR.ctxWf
-      have h : HasType S Φ Γ (.app (.app (.app (.natRec divModTy divModBase divModStep (.natLit 0))
-          (.natLit y)) (.natLit q)) (.natLit u)) natPairTy :=
-        .app (B := natPairTy) (.app (B := .pi .nat natPairTy) (.app (B := .pi .nat (.pi .nat natPairTy)) hR (.natLit y hΓ)) (.natLit q hΓ))
-          (.natLit u hΓ)
+theorem tshift2_tsubst_lift2 {m k : Nat} (γ : TSub d m k) (t : Tm d k) :
+    t.tshift.tshift.tsubst (TSub.lift2 γ) = (t.tsubst γ).tshift.tshift := by
+  rw [show TSub.lift2 γ = TSub.lift (TSub.lift γ) from rfl, ← Tm.tshift_tsubst, ← Tm.tshift_tsubst]
+
+/-- The step of division with remainder at its arguments: a case distinction on the last one. -/
+theorem divModStep_shape (k R y q u : Tm d n) :
+    ((((Tm.natRec natPairTy
+      (.app (.app (.app (.var 3) (.var 2)) (.succ (.var 1))) (.var 2))
+      (.app (.app (.app (.var 5) (.var 4)) (.var 3)) (.var 1))
+      (.var 0) : Tm d (n + 5)).tsubst (TSub.lift (TSub.lift (TSub.lift (TSub.pair2 k R))))).tsubst
+        (TSub.lift (TSub.lift (TSub.single y)))).tsubst (TSub.lift (TSub.single q))).tsubst1 u =
+      .natRec natPairTy (.app (.app (.app R y) (.succ q)) y)
+        (.app (.app (.app R.tshift.tshift y.tshift.tshift) q.tshift.tshift) (.var 1)) u := by
+  have e1 : ∀ t : Tm d n, t.tshift.tsubst (TSub.single u) = t := fun t => Tm.tsubst1_tshift t u
+  have e2 : ∀ t : Tm d n, t.tshift.tshift.tsubst (TSub.lift (TSub.single q)) = t.tshift := fun t => by
+    rw [← Tm.tshift_tsubst]; exact congrArg Tm.tshift (Tm.tsubst1_tshift t q)
+  have e3 : ∀ t : Tm d n, t.tshift.tshift.tshift.tsubst (TSub.lift (TSub.lift (TSub.single y))) =
+      t.tshift.tshift := fun t => tshift3_lift2_single t y
+  change Tm.natRec natPairTy
+    (.app (.app (.app (((R.tshift.tshift.tshift.tsubst _).tsubst _).tsubst _)
+      ((y.tshift.tshift.tsubst _).tsubst _)) (.succ (q.tshift.tsubst _)))
+      ((y.tshift.tshift.tsubst _).tsubst _))
+    (.app (.app (.app (((R.tshift.tshift.tshift.tshift.tshift.tsubst (TSub.lift2 _)).tsubst
+      (TSub.lift2 _)).tsubst (TSub.lift2 _))
+      ((y.tshift.tshift.tshift.tshift.tsubst (TSub.lift2 _)).tsubst (TSub.lift2 _)))
+      (q.tshift.tshift.tshift.tsubst (TSub.lift2 _))) (.var 1)) u = _
+  simp only [tshift2_tsubst_lift2, e1, e2, e3]
+
+/-- Division with remainder of a numeral, as a pair. Its first part (`fst`) or its second is the numeral
+    in question. The other arguments matter only where the definition uses them for that part. -/
+theorem natRec_divMod_sound (hSig : SigWf S) (fst : Bool) :
+    ∀ (x : Nat) {y q u : Tm d n} {yv qv uv : Nat},
+      HasType S Φ Γ (.app (.app (.app (.natRec divModTy divModBase divModStep (.natLit x)) y) q) u)
+        natPairTy →
+      HasType S Φ Γ y .nat → HasType S Φ Γ q .nat →
+      (uv < x → (uv + 1 < x ∨ fst = false) → TmEq S Φ Γ y (.natLit yv) .nat) →
+      (fst = true → TmEq S Φ Γ q (.natLit qv) .nat) →
+      (x ≠ 0 ∨ fst = false → TmEq S Φ Γ u (.natLit uv) .nat) →
+      ∃ a b, TmEq S Φ Γ
+          (.app (.app (.app (.natRec divModTy divModBase divModStep (.natLit x)) y) q) u) (.pair a b)
+          natPairTy ∧
+        (fst = true → TmEq S Φ Γ a (.natLit (divModQuot x yv qv uv)) .nat) ∧
+        (fst = false → TmEq S Φ Γ b (.natLit (divModRest x yv uv)) .nat)
+  | 0, y, q, u, yv, qv, uv, h, _, _, _, hqv, huv => by
       have h1 := app3_fun_step hSig h fun hF => natRec_lit_zero hSig hF
       have h2 := app_lam3_step hSig (h1.hasTypes hSig).2
-      have hq : divModQuot 0 y q u = q := by simp [divModQuot]
-      have hu : divModRest 0 y u = u := by simp [divModRest]
-      rw [hq, hu]
-      exact h1.trans h2
-  | x + 1, y, q, u, hR => by
-      have hΓ := hR.ctxWf
-      have hy : HasType S Φ Γ (.natLit y) .nat := .natLit y hΓ
-      have h : HasType S Φ Γ (.app (.app (.app (.natRec divModTy divModBase divModStep
-          (.natLit (x + 1))) (.natLit y)) (.natLit q)) (.natLit u)) natPairTy :=
-        .app (B := natPairTy) (.app (B := .pi .nat natPairTy) (.app (B := .pi .nat (.pi .nat natPairTy)) hR hy) (.natLit q hΓ)) (.natLit u hΓ)
-      have hR' := (natRec_lit_succ hSig hR).1
-      have ih := fun q u => natRec_divMod_sound hSig x y q u hR'
+      have e1 : (q.tshift).tsubst (TSub.single u) = q := Tm.tsubst1_tshift q u
+      have hb : ((((Tm.pair (.var 1) (.var 0) : Tm d (n + 3)).tsubst
+          (TSub.lift (TSub.lift (TSub.single y)))).tsubst (TSub.lift (TSub.single q))).tsubst1 u) =
+          .pair q u := by
+        change Tm.pair (q.tshift.tsubst (TSub.single u)) u = _
+        rw [e1]
+      rw [hb] at h2
+      refine ⟨q, u, h1.trans h2, fun hf => ?_, fun hf => ?_⟩
+      · rw [show divModQuot 0 yv qv uv = qv by simp [divModQuot]]; exact hqv hf
+      · rw [show divModRest 0 yv uv = uv by simp [divModRest]]; exact huv (.inr hf)
+  | x + 1, y, q, u, yv, qv, uv, h, hy, hq, hyv, hqv, huv => by
+      have hΓ := h.ctxWf
       have h1 := app3_fun_step hSig h fun hF => (natRec_lit_succ hSig hF).2
-      generalize (Tm.natRec divModTy divModBase divModStep (.natLit x) : Tm d n) = R at hR' ih h1
-      have hR' : HasType S Φ Γ R divModTy := hR'
       have h2 := app_lam3_step hSig (h1.hasTypes hSig).2
-      have hshape : (((Tm.natRec natPairTy
-          (.app (.app (.app R.tshift.tshift.tshift (.var 2)) (.succ (.var 1))) (.var 2))
-          (.app (.app (.app R.tshift.tshift.tshift.tshift.tshift (.var 4)) (.var 3)) (.var 1))
-          (.var 0) : Tm d (n + 3)).tsubst
-            (TSub.lift (TSub.lift (TSub.single (.natLit y))))).tsubst
-            (TSub.lift (TSub.single (.natLit q)))).tsubst1 (.natLit u) =
-          .natRec natPairTy (.app (.app (.app R (.natLit y)) (.succ (.natLit q))) (.natLit y))
-            (.app (.app (.app R.tshift.tshift (.natLit y)) (.natLit q)) (.var 1)) (.natLit u) := by
-        have hl3 : ∀ (t : Tm d n) (a : Tm d n), t.tshift.tshift.tshift.tsubst
-            (TSub.lift (TSub.lift (TSub.single a))) = t.tshift.tshift := tshift3_lift2_single
-        have hl2 : ∀ (t : Tm d n) (a : Tm d n), t.tshift.tshift.tsubst
-            (TSub.lift (TSub.single a)) = t.tshift := fun t a => by
-          rw [← Tm.tshift_tsubst]; exact congrArg Tm.tshift (Tm.tsubst1_tshift t a)
-        have h3 : (((R.tshift.tshift.tshift.tsubst
-            (TSub.lift (TSub.lift (TSub.single (.natLit y))))).tsubst
-            (TSub.lift (TSub.single (.natLit q)))).tsubst (TSub.single (.natLit u))) = R := by
-          rw [hl3, hl2]; exact Tm.tsubst1_tshift R _
-        have h5 : (((R.tshift.tshift.tshift.tshift.tshift.tsubst
-            (TSub.lift2 (TSub.lift (TSub.lift (TSub.single (.natLit y)))))).tsubst
-            (TSub.lift2 (TSub.lift (TSub.single (.natLit q))))).tsubst
-            (TSub.lift2 (TSub.single (.natLit u)))) = R.tshift.tshift := by
-          have e : ∀ {m k : Nat} (γ : TSub d m k) (t : Tm d k),
-              t.tshift.tshift.tsubst (TSub.lift2 γ) = (t.tsubst γ).tshift.tshift := by
-            intro m k γ t
-            rw [show TSub.lift2 γ = TSub.lift (TSub.lift γ) from rfl, ← Tm.tshift_tsubst,
-              ← Tm.tshift_tsubst]
-          rw [e, e, e, h3]
-        change Tm.natRec natPairTy (.app (.app (.app _ (.natLit y)) (.succ (.natLit q))) (.natLit y))
-          (.app (.app (.app _ (.natLit y)) (.natLit q)) (.var 1)) (.natLit u) = _
-        rw [h3, h5]
-      have h12 : TmEq S Φ Γ _ (.natRec natPairTy
-          (.app (.app (.app R (.natLit y)) (.succ (.natLit q))) (.natLit y))
-          (.app (.app (.app R.tshift.tshift (.natLit y)) (.natLit q)) (.var 1)) (.natLit u))
-          natPairTy := hshape ▸ h1.trans h2
-      refine h12.trans ?_
-      cases u with
+      rw [divModStep_shape] at h2
+      have h12 := h1.trans h2
+      have h3 := natRec_scrut_any hSig (h12.hasTypes hSig).2 (huv (.inl (Nat.succ_ne_zero x)))
+      have h13 := h12.trans h3
+      cases uv with
       | zero =>
-          have h3 := natRec_lit_zero hSig (h12.hasTypes hSig).2
-          have h4 : TmEq S Φ Γ (.app (.app (.app R (.natLit y)) (.succ (.natLit q))) (.natLit y))
-              (.app (.app (.app R (.natLit y)) (.natLit (q + 1))) (.natLit y)) natPairTy :=
-            .app_cong (B := natPairTy) (.app_cong (B := .pi .nat natPairTy)
-              (.refl (.app (B := .pi .nat (.pi .nat natPairTy)) hR' hy)) (TmEq.natLit_succ q hΓ).sym) (.refl hy)
+          have h4 := h13.trans (natRec_lit_zero hSig (h3.hasTypes hSig).2)
+          obtain ⟨a, b, hab, ha, hb⟩ := natRec_divMod_sound hSig fst x (yv := yv) (qv := qv + 1)
+            (uv := yv) (h4.hasTypes hSig).2 hy (.succ hq)
+            (fun h5 _ => hyv (by omega) (.inl (by omega)))
+            (fun hf => (TmEq.succ_cong (hqv hf)).trans (TmEq.natLit_succ qv hΓ).sym)
+            (fun h5 => hyv (by omega) (h5.imp (fun h5 => by omega) id))
           rw [divModQuot_zero, divModRest_zero]
-          exact h3.trans (h4.trans (ih (q + 1) y))
-      | succ u =>
-          have h3 := (natRec_lit_succ hSig (h12.hasTypes hSig).2).2
-          have hsub : ∀ v : Tm d n, (Tm.app (.app (.app R.tshift.tshift (.natLit y)) (.natLit q))
-              (.var 1) : Tm d (n + 2)).tsubst2 (.natLit u) v =
-                .app (.app (.app R (.natLit y)) (.natLit q)) (.natLit u) := by
-            intro v
-            change Tm.app (.app (.app (R.tshift.tshift.tsubst2 _ _) _) _) _ = _
-            rw [tsubst2_shift2]; rfl
-          rw [hsub] at h3
+          exact ⟨a, b, h4.trans hab, ha, hb⟩
+      | succ uv =>
+          have h4 := (natRec_lit_succ hSig (h13.hasTypes hSig).2).2
+          have hsub : ∀ (R v : Tm d n), (Tm.app (.app (.app R.tshift.tshift y.tshift.tshift)
+              q.tshift.tshift) (.var 1) : Tm d (n + 2)).tsubst2 (.natLit uv) v =
+                .app (.app (.app R y) q) (.natLit uv) := by
+            intro R v
+            change Tm.app (.app (.app (R.tshift.tshift.tsubst2 _ _) (y.tshift.tshift.tsubst2 _ _))
+              (q.tshift.tshift.tsubst2 _ _)) _ = _
+            rw [tsubst2_shift2, tsubst2_shift2, tsubst2_shift2]; rfl
+          rw [hsub] at h4
+          have h5 := h13.trans h4
+          obtain ⟨a, b, hab, ha, hb⟩ := natRec_divMod_sound hSig fst x (yv := yv) (qv := qv)
+            (uv := uv) (h5.hasTypes hSig).2 hy hq
+            (fun h6 h7 => hyv (by omega) (h7.imp (fun h7 => by omega) id)) hqv
+            (fun _ => .refl (.natLit uv hΓ))
           rw [divModQuot_succ, divModRest_succ]
-          exact h3.trans (ih q u)
+          exact ⟨a, b, h5.trans hab, ha, hb⟩
 
 theorem divModArgs_spec {p x y q u : Tm d n} (h : divModArgs? S p = some (x, y, q, u)) :
     ∃ c ls, p = .app (.app (.app (.app (.const c ls) x) y) q) u ∧
@@ -587,16 +593,26 @@ theorem divModArgs_spec {p x y q u : Tm d n} (h : divModArgs? S p = some (x, y, 
     · cases h
   · cases h
 
-/-- **Division with remainder:** the arguments are numbers, the call has a pair type, and at
-    numerals it is the pair of quotient and rest. -/
+/-- The parts of a pair of two numbers are numbers. -/
+theorem natPair_parts (hSig : SigWf S) {a b : Tm d n} (h : HasType S Φ Γ (.pair a b) natPairTy) :
+    HasType S Φ Γ a .nat ∧ HasType S Φ Γ b .nat := by
+  obtain ⟨A, B, _, _, ha, hb, hT⟩ := h.inv_pair hSig
+  have ha' : HasType S Φ Γ a .nat := .conv ha (.sigma_inj_dom hT)
+  exact ⟨ha', .conv hb (.sigma_inj_cod hT ha)⟩
+
+/-- **Division with remainder:** the arguments are numbers, the call has a pair type, and it is a pair
+    whose first part is the quotient, or whose second part is the rest. -/
 theorem divModArgs_sound (hSig : SigWf S) {p x y q u : Tm d n} {T : Ty d n}
     (hp : divModArgs? S p = some (x, y, q, u)) (h : HasType S Φ Γ p T) :
     HasType S Φ Γ x .nat ∧ HasType S Φ Γ y .nat ∧ HasType S Φ Γ q .nat ∧ HasType S Φ Γ u .nat ∧
       TyEq S Φ Γ natPairTy T ∧
-      ∀ {xv yv qv uv : Nat}, TmEq S Φ Γ x (.natLit xv) .nat → TmEq S Φ Γ y (.natLit yv) .nat →
-        TmEq S Φ Γ q (.natLit qv) .nat → TmEq S Φ Γ u (.natLit uv) .nat →
-        TmEq S Φ Γ p (.pair (.natLit (divModQuot xv yv qv uv)) (.natLit (divModRest xv yv uv)))
-          natPairTy := by
+      ∀ (fst : Bool) {xv yv qv uv : Nat}, TmEq S Φ Γ x (.natLit xv) .nat →
+        (uv < xv → (uv + 1 < xv ∨ fst = false) → TmEq S Φ Γ y (.natLit yv) .nat) →
+        (fst = true → TmEq S Φ Γ q (.natLit qv) .nat) →
+        (xv ≠ 0 ∨ fst = false → TmEq S Φ Γ u (.natLit uv) .nat) →
+        ∃ a b, TmEq S Φ Γ p (.pair a b) natPairTy ∧
+          (fst = true → TmEq S Φ Γ a (.natLit (divModQuot xv yv qv uv)) .nat) ∧
+          (fst = false → TmEq S Φ Γ b (.natLit (divModRest xv yv uv)) .nat) := by
   obtain ⟨c, ls, rfl, hbody⟩ := divModArgs_spec hp
   have hΓ := h.ctxWf
   have h1 := app3_fun_step hSig h fun hF =>
@@ -624,36 +640,40 @@ theorem divModArgs_sound (hSig : SigWf S) {p x y q u : Tm d n} {T : Ty d n}
   obtain ⟨e3, f3⟩ := hT2'.pi_inj hSig
   have hu' : HasType S Φ Γ u .nat := .conv hu e3.sym
   have hT : TyEq S Φ Γ natPairTy T := (f3.tsubst1 hΓ hu').trans hT3
-  refine ⟨hx, hy', hq', hu', hT, fun hxv hyv hqv huv => ?_⟩
+  refine ⟨hx, hy', hq', hu', hT, fun fst _ _ _ _ hxv hyv hqv huv => ?_⟩
   have hR : HasType S Φ Γ (.natRec divModTy divModBase divModStep x) divModTy := .conv hF1 hT0.sym
-  have hR' := natRec_scrut_any hSig hR hxv
-  have h3 : TmEq S Φ Γ (.app (.app (.app (.natRec divModTy divModBase divModStep x) y) q) u) _
-      natPairTy :=
-    .app_cong (B := natPairTy) (.app_cong (B := .pi .nat natPairTy)
-      (.app_cong (B := .pi .nat (.pi .nat natPairTy)) hR' hyv) hqv) huv
-  exact (h12.conv hT.sym).trans
-    (h3.trans (natRec_divMod_sound hSig _ _ _ _ (hR'.hasTypes hSig).2))
+  have h3 := app3_fun_step hSig ((h12.conv hT.sym).hasTypes hSig).2 fun hF =>
+    natRec_scrut_any hSig hF hxv
+  obtain ⟨a, b, hab, ha, hb⟩ :=
+    natRec_divMod_sound hSig fst _ (h3.hasTypes hSig).2 hy' hq' hyv hqv huv
+  exact ⟨a, b, (h12.conv hT.sym).trans (h3.trans hab), ha, hb⟩
 
 theorem divMod_fst_sound (hSig : SigWf S) {p x y q u : Tm d n} {xv yv qv uv : Nat}
     (hp : divModArgs? S p = some (x, y, q, u)) (h : HasType S Φ Γ (.fst p) .nat)
-    (hx : TmEq S Φ Γ x (.natLit xv) .nat) (hy : TmEq S Φ Γ y (.natLit yv) .nat)
-    (hq : TmEq S Φ Γ q (.natLit qv) .nat) (hu : TmEq S Φ Γ u (.natLit uv) .nat) :
+    (hx : TmEq S Φ Γ x (.natLit xv) .nat) (hu : xv ≠ 0 → TmEq S Φ Γ u (.natLit uv) .nat)
+    (hy : uv + 1 < xv → TmEq S Φ Γ y (.natLit yv) .nat) (hq : TmEq S Φ Γ q (.natLit qv) .nat) :
     TmEq S Φ Γ (.fst p) (.natLit (divModQuot xv yv qv uv)) .nat := by
   have hΓ := h.ctxWf
   obtain ⟨_, _, hP, _⟩ := h.inv_fst hSig
   obtain ⟨_, _, _, _, _, hval⟩ := divModArgs_sound hSig hp hP
-  exact (TmEq.fst_cong (hval hx hy hq hu)).trans
-    (.sigma_fst_beta (B := .nat) (.nat hΓ) (.nat (.snoc hΓ (.nat hΓ))) (.natLit _ hΓ) (.natLit _ hΓ))
+  obtain ⟨a, b, hab, ha, _⟩ := hval true (yv := yv) hx (fun _ h1 => hy (h1.resolve_right nofun))
+    (fun _ => hq) (fun h1 => hu (h1.resolve_right nofun))
+  obtain ⟨ha', hb'⟩ := natPair_parts hSig (hab.hasTypes hSig).2
+  exact ((TmEq.fst_cong hab).trans
+    (.sigma_fst_beta (B := .nat) (.nat hΓ) (.nat (.snoc hΓ (.nat hΓ))) ha' hb')).trans (ha rfl)
 
-theorem divMod_snd_sound (hSig : SigWf S) {p x y q u : Tm d n} {xv yv qv uv : Nat}
+theorem divMod_snd_sound (hSig : SigWf S) {p x y q u : Tm d n} {xv yv uv : Nat}
     (hp : divModArgs? S p = some (x, y, q, u)) (h : HasType S Φ Γ (.snd p) .nat)
-    (hx : TmEq S Φ Γ x (.natLit xv) .nat) (hy : TmEq S Φ Γ y (.natLit yv) .nat)
-    (hq : TmEq S Φ Γ q (.natLit qv) .nat) (hu : TmEq S Φ Γ u (.natLit uv) .nat) :
+    (hx : TmEq S Φ Γ x (.natLit xv) .nat) (hu : TmEq S Φ Γ u (.natLit uv) .nat)
+    (hy : uv < xv → TmEq S Φ Γ y (.natLit yv) .nat) :
     TmEq S Φ Γ (.snd p) (.natLit (divModRest xv yv uv)) .nat := by
   have hΓ := h.ctxWf
   obtain ⟨_, _, hP, _⟩ := h.inv_snd hSig
   obtain ⟨_, _, _, _, _, hval⟩ := divModArgs_sound hSig hp hP
-  exact (TmEq.snd_cong (hval hx hy hq hu)).trans
-    (.sigma_snd_beta (B := .nat) (.nat hΓ) (.nat (.snoc hΓ (.nat hΓ))) (.natLit _ hΓ) (.natLit _ hΓ))
+  obtain ⟨a, b, hab, _, hb⟩ := hval false (yv := yv) (qv := 0) hx (fun h1 _ => hy h1) nofun
+    (fun _ => hu)
+  obtain ⟨ha', hb'⟩ := natPair_parts hSig (hab.hasTypes hSig).2
+  exact ((TmEq.snd_cong hab).trans
+    (.sigma_snd_beta (B := .nat) (.nat hΓ) (.nat (.snoc hΓ (.nat hΓ))) ha' hb')).trans (hb rfl)
 
 end Feijoa.Kernel
