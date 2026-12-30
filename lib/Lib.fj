@@ -153,3 +153,4 @@ import Numbers.ConstructiveReals
 import Numbers.CutsConstructiveReals
 import Numbers.CutsBookOrderedField
 import Foundations.PathAlgebra
+import Foundations.SetTruncation
