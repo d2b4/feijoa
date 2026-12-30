@@ -120,10 +120,10 @@ theorem any_fin_decidable.{v} (n : Nat) :
              end)
   end
 
-def quot_step (b : Bool) (m : Nat) : Nat :=
+def new_class (b : Bool) : Nat :=
   match b with
-  | true => m
-  | false => succ m
+  | true => 0
+  | false => 1
   end
 
 -- The number of classes of a decidable relation on `Fin n`. It computes with truth values only, so
@@ -132,7 +132,7 @@ def quot_card (n : Nat) : (Fin n -> Fin n -> Bool) -> Nat :=
   match n return (k. (Fin k -> Fin k -> Bool) -> Nat) with
   | zero => fun r => 0
   | succ k => fun r =>
-      quot_step (any_fin k (fun x => r (inl x) (inr tt))) (quot_card k (fun x y => r (inl x) (inl y)))
+      add (new_class (any_fin k (fun x => r (inl x) (inr tt)))) (quot_card k (fun x y => r (inl x) (inl y)))
   end
 
 section LastPoint
@@ -203,8 +203,8 @@ section LastPoint
 
   def enum_quot_step (d : Decidable.{v} (Sigma (x : Fin n) * R (inl x) (inr tt))) (m : Nat)
       (e : Trunc (Equiv.{v, 0} (Quotient.{0, v} (fun (x y : Fin n) => R (inl x) (inl y))) (Fin m))) :
-      Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (quot_step (decBool d) m))) :=
-    match d return (c. Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (quot_step (decBool c) m)))) with
+      Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (add (new_class (decBool d)) m))) :=
+    match d return (c. Trunc (Equiv.{v, 0} (Quotient.{0, v} R) (Fin (add (new_class (decBool c)) m)))) with
     | inl w =>
         Trunc_functor (fun (f : Equiv.{v, 0} (Quotient.{0, v} (fun (x y : Fin n) => R (inl x) (inl y))) (Fin m)) =>
           compEquiv.{v, v, 0} (equiv_inverse.{v, v} (equiv_quotient_old n R hR Rr Rt Rs w)) f) e
@@ -228,7 +228,7 @@ def enum_quotient_fin.{v} (n : Nat) :
       inTrunc (propEquiv.{v, 0} (fun p q => emptyRec _ (f p)) isPropEmpty f (fun e => emptyRec _ e))
   | succ k => fun R hR Rr Rt Rs Rd =>
       transport.{0, v} (fun (b : Bool) => Trunc (Equiv.{v, 0} (Quotient.{0, v} R)
-          (Fin (quot_step b (quot_card k (fun x y => decBool (Rd (inl x) (inl y))))))))
+          (Fin (add (new_class b) (quot_card k (fun x y => decBool (Rd (inl x) (inl y))))))))
         (any_fin_decidable.{v} k (fun x => R (inl x) (inr tt)) (fun x => Rd (inl x) (inr tt)))
         (enum_quot_step.{v} k R hR Rr Rt Rs (decidable_sigma_fin.{v} k (fun x => R (inl x) (inr tt)) (fun x => Rd (inl x) (inr tt)))
           (quot_card k (fun x y => decBool (Rd (inl x) (inl y))))
