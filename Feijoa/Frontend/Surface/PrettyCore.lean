@@ -396,10 +396,42 @@ def isReaderOperand : CoreExpr → Bool
   | .u _ | .cU _ _ | .list _ | .cList _ | .sum _ _ | .cSum _ _ | .trunc _ | .cTrunc _ => true
   | e => isBareCoreAtom e || isReaderAtom e
 
-/-- Structurally recursive difference-list core expression item builder. With `rd` it writes the text for a
-    reader of a message or a goal (`prettyForReader`), and without it canonical core. -/
-def ppCoreExprItemsAux (rd wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem) : List CoreEmitItem :=
-  let needParen := wrap && !isBareCoreAtom e && !(rd && isReaderAtom e)
+/-- Whether an end of a path shows what its type is. `nil` and `inl zero` are ends of many paths. -/
+def showsType : CoreExpr → Bool
+  | .nil => false
+  | .inl _ | .inr _ | .inlP _ | .inrP _ | .quotIn _ => false
+  | .inTrunc a | .plam _ a => showsType a
+  | .cons a b => showsType a || showsType b
+  | .pair a b => showsType a && showsType b
+  | _ => true
+
+def isUniverse : CoreExpr → Bool
+  | .u _ | .cU _ _ => true
+  | .el a | .lift a => isUniverse a
+  | _ => false
+
+/-- For whom a term is printed: `core` is canonical core. `reader` is the text of messages and goals, with
+    the type of the ends in each `a =[A] b` if `ends` is set, and otherwise only where the ends don't
+    show it. -/
+inductive PpFor where
+  | core
+  | reader (ends : Bool)
+
+def PpFor.short : PpFor → Bool
+  | .core => false
+  | .reader _ => true
+
+/-- Whether `a0 = a1` is printed with the type `A` of its ends. For a path between types that type is a
+    universe, whose level is worth showing. -/
+def PpFor.showsEnds (rd : PpFor) (A a0 a1 : CoreExpr) : Bool :=
+  match rd with
+  | .reader false => isUniverse A || !(showsType a0 || showsType a1)
+  | _ => true
+
+/-- Structurally recursive difference-list core expression item builder. `rd` says for whom:
+    canonical core, or the text of a message or a goal (`prettyForReader`). -/
+def ppCoreExprItemsAux (rd : PpFor) (wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem) : List CoreEmitItem :=
+  let needParen := wrap && !isBareCoreAtom e && !(rd.short && isReaderAtom e)
   let tail := if needParen then .tok .rparen :: acc else acc
   let body : List CoreEmitItem :=
     match e with
@@ -409,26 +441,27 @@ def ppCoreExprItemsAux (rd wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem)
     | .nat => .tok .kwNat :: tail
     | .s1 => .tok .kwS1 :: tail
     | .u l => .tok .kwU :: .sp :: ppSLvlItemsAux true l tail
-    | .el a => if rd then ppCoreExprItemsAux rd wrap a acc else .tok .kwEl :: .sp :: ppCoreExprItemsAux rd true a tail
-    | .lift a => if rd then ppCoreExprItemsAux rd wrap a acc else .tok .kwLift :: .sp :: ppCoreExprItemsAux rd true a tail
+    | .el a => if rd.short then ppCoreExprItemsAux rd wrap a acc else .tok .kwEl :: .sp :: ppCoreExprItemsAux rd true a tail
+    | .lift a => if rd.short then ppCoreExprItemsAux rd wrap a acc else .tok .kwLift :: .sp :: ppCoreExprItemsAux rd true a tail
     | .sum A B => .tok .kwSum :: .sp :: ppCoreExprItemsAux rd true A (.sp :: ppCoreExprItemsAux rd true B tail)
     | .list A => .tok .kwList :: .sp :: ppCoreExprItemsAux rd true A tail
     | .pi x A B =>
-        if rd && nameEq x wildcardName then
+        if rd.short && nameEq x wildcardName then
           ppCoreExprItemsAux rd (!isReaderOperand A) A (.sp :: .tok .arrow :: .sp :: ppCoreExprItemsAux rd false B tail)
         else
           .tok .kwPi :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
             ppCoreExprItemsAux rd false A (.tok .rparen :: .sp :: .tok .arrow :: .sp :: ppCoreExprItemsAux rd false B tail)
     | .sigma x A B =>
-        if rd && nameEq x wildcardName then
+        if rd.short && nameEq x wildcardName then
           ppCoreExprItemsAux rd (!isReaderOperand A) A (.sp :: .tok .star :: .sp :: ppCoreExprItemsAux rd (!isReaderOperand B) B tail)
         else
           .tok .kwSigma :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
             ppCoreExprItemsAux rd false A (.tok .rparen :: .sp :: .tok .star :: .sp :: ppCoreExprItemsAux rd false B tail)
     | .pathP i A a0 a1 =>
-        if rd && nameEq i wildcardName then
-          ppCoreExprItemsAux rd (!isReaderOperand a0) a0 (.sp :: .tok .eqSign :: .sp ::
-            ppCoreExprItemsAux rd (!isReaderOperand a1) a1 tail)
+        if rd.short && nameEq i wildcardName then
+          let rhs := .sp :: ppCoreExprItemsAux rd (!isReaderOperand a1) a1 tail
+          ppCoreExprItemsAux rd (!isReaderOperand a0) a0 (.sp :: .tok .eqSign ::
+            if rd.showsEnds A a0 a1 then .tok .lbracket :: ppCoreExprItemsAux rd false A (.tok .rbracket :: rhs) else rhs)
         else
           .tok .kwPathP :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
             ppCoreExprItemsAux rd false A (.tok .rparen :: .sp ::
@@ -439,36 +472,37 @@ def ppCoreExprItemsAux (rd wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem)
             ppCoreExprItemsAux rd false T (.tok .comma :: .sp ::
               ppCoreExprItemsAux rd false e (.tok .rparen :: .tok .rbracket :: .sp ::
                 ppCoreExprItemsAux rd true B tail)))
-    | .cEmpty l => if rd then .tok .kwEmpty :: tail else .tok .kwCEmpty :: .sp :: ppSLvlItemsAux true l tail
-    | .cUnit l => if rd then .tok .kwUnit :: tail else .tok .kwCUnit :: .sp :: ppSLvlItemsAux true l tail
-    | .cBool l => if rd then .tok .kwBool :: tail else .tok .kwCBool :: .sp :: ppSLvlItemsAux true l tail
-    | .cNat l => if rd then .tok .kwNat :: tail else .tok .kwCNat :: .sp :: ppSLvlItemsAux true l tail
-    | .cS1 l => if rd then .tok .kwS1 :: tail else .tok .kwCS1 :: .sp :: ppSLvlItemsAux true l tail
-    | .cU l j => if rd then .tok .kwU :: .sp :: ppSLvlItemsAux true j tail else .tok .kwCU :: .sp :: ppSLvlItemsAux true l (.sp :: ppSLvlItemsAux true j tail)
-    | .cSum a b => .tok (if rd then .kwSum else .kwCSum) :: .sp :: ppCoreExprItemsAux rd true a (.sp :: ppCoreExprItemsAux rd true b tail)
-    | .cList a => .tok (if rd then .kwList else .kwCList) :: .sp :: ppCoreExprItemsAux rd true a tail
+    | .cEmpty l => if rd.short then .tok .kwEmpty :: tail else .tok .kwCEmpty :: .sp :: ppSLvlItemsAux true l tail
+    | .cUnit l => if rd.short then .tok .kwUnit :: tail else .tok .kwCUnit :: .sp :: ppSLvlItemsAux true l tail
+    | .cBool l => if rd.short then .tok .kwBool :: tail else .tok .kwCBool :: .sp :: ppSLvlItemsAux true l tail
+    | .cNat l => if rd.short then .tok .kwNat :: tail else .tok .kwCNat :: .sp :: ppSLvlItemsAux true l tail
+    | .cS1 l => if rd.short then .tok .kwS1 :: tail else .tok .kwCS1 :: .sp :: ppSLvlItemsAux true l tail
+    | .cU l j => if rd.short then .tok .kwU :: .sp :: ppSLvlItemsAux true j tail else .tok .kwCU :: .sp :: ppSLvlItemsAux true l (.sp :: ppSLvlItemsAux true j tail)
+    | .cSum a b => .tok (if rd.short then .kwSum else .kwCSum) :: .sp :: ppCoreExprItemsAux rd true a (.sp :: ppCoreExprItemsAux rd true b tail)
+    | .cList a => .tok (if rd.short then .kwList else .kwCList) :: .sp :: ppCoreExprItemsAux rd true a tail
     | .cPi x a b =>
-        if rd && nameEq x wildcardName then
+        if rd.short && nameEq x wildcardName then
           ppCoreExprItemsAux rd (!isReaderOperand a) a (.sp :: .tok .arrow :: .sp :: ppCoreExprItemsAux rd false b tail)
         else
-          .tok (if rd then .kwPi else .kwCPi) :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
+          .tok (if rd.short then .kwPi else .kwCPi) :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
             ppCoreExprItemsAux rd false a (.tok .rparen :: .sp :: .tok .arrow :: .sp :: ppCoreExprItemsAux rd false b tail)
     | .cSigma x a b =>
-        if rd && nameEq x wildcardName then
+        if rd.short && nameEq x wildcardName then
           ppCoreExprItemsAux rd (!isReaderOperand a) a (.sp :: .tok .star :: .sp :: ppCoreExprItemsAux rd (!isReaderOperand b) b tail)
         else
-          .tok (if rd then .kwSigma else .kwCSigma) :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
+          .tok (if rd.short then .kwSigma else .kwCSigma) :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
             ppCoreExprItemsAux rd false a (.tok .rparen :: .sp :: .tok .star :: .sp :: ppCoreExprItemsAux rd false b tail)
     | .cPathP i a a0 a1 =>
-        if rd && nameEq i wildcardName then
-          ppCoreExprItemsAux rd (!isReaderOperand a0) a0 (.sp :: .tok .eqSign :: .sp ::
-            ppCoreExprItemsAux rd (!isReaderOperand a1) a1 tail)
+        if rd.short && nameEq i wildcardName then
+          let rhs := .sp :: ppCoreExprItemsAux rd (!isReaderOperand a1) a1 tail
+          ppCoreExprItemsAux rd (!isReaderOperand a0) a0 (.sp :: .tok .eqSign ::
+            if rd.showsEnds a a0 a1 then .tok .lbracket :: ppCoreExprItemsAux rd false a (.tok .rbracket :: rhs) else rhs)
         else
-          .tok (if rd then .kwPathP else .kwCPathP) :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
+          .tok (if rd.short then .kwPathP else .kwCPathP) :: .sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
             ppCoreExprItemsAux rd false a (.tok .rparen :: .sp ::
               ppCoreExprItemsAux rd true a0 (.sp :: ppCoreExprItemsAux rd true a1 tail))
     | .cGlue φ t e b =>
-        .tok (if rd then .kwGlue else .kwCGlue) :: .sp :: .tok .lbracket ::
+        .tok (if rd.short then .kwGlue else .kwCGlue) :: .sp :: .tok .lbracket ::
           ppSCofItemsAux φ (.sp :: .tok .arrow :: .sp :: .tok .lparen ::
             ppCoreExprItemsAux rd false t (.tok .comma :: .sp ::
               ppCoreExprItemsAux rd false e (.tok .rparen :: .tok .rbracket :: .sp ::
@@ -491,7 +525,7 @@ def ppCoreExprItemsAux (rd wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem)
     | .lam x A b =>
         .tok .kwFun :: .sp :: .tok .lparen :: .tok (.ident x) :: .sp :: .tok .colon :: .sp ::
           ppCoreExprItemsAux rd false A (.tok .rparen :: .sp :: .tok .fatArrow :: .sp :: ppCoreExprItemsAux rd false b tail)
-    | .app f u => ppCoreExprItemsAux rd (!(rd && isApp f)) f (.sp :: ppCoreExprItemsAux rd true u tail)
+    | .app f u => ppCoreExprItemsAux rd (!(rd.short && isApp f)) f (.sp :: ppCoreExprItemsAux rd true u tail)
     | .pair a b =>
         .tok .lparen :: ppCoreExprItemsAux rd false a (.tok .comma :: .sp :: ppCoreExprItemsAux rd false b (.tok .rparen :: tail))
     | .fst p => .tok .kwFst :: .sp :: ppCoreExprItemsAux rd true p tail
@@ -569,7 +603,7 @@ def ppCoreExprItemsAux (rd wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem)
             ppCoreExprItemsAux rd true b (.sp :: .tok .lparen :: .tok (.ident i) :: .tok .dot :: .sp ::
               ppCoreExprItemsAux rd false l (.tok .rparen :: .sp :: ppCoreExprItemsAux rd true sc tail)))
     | .trunc A => .tok .kwTrunc :: .sp :: ppCoreExprItemsAux rd true A tail
-    | .cTrunc a => .tok (if rd then .kwTrunc else .kwCTrunc) :: .sp :: ppCoreExprItemsAux rd true a tail
+    | .cTrunc a => .tok (if rd.short then .kwTrunc else .kwCTrunc) :: .sp :: ppCoreExprItemsAux rd true a tail
     | .inTrunc a => .tok .kwInTrunc :: .sp :: ppCoreExprItemsAux rd true a tail
     | .squash x y r =>
         .tok .kwSquash :: .sp :: ppCoreExprItemsAux rd true x (.sp ::
@@ -588,7 +622,7 @@ def ppCoreExprItemsAux (rd wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem)
         .tok .kwId :: .sp :: ppCoreExprItemsAux rd true A (.sp ::
           ppCoreExprItemsAux rd true a0 (.sp :: ppCoreExprItemsAux rd true a1 tail))
     | .cId a a0 a1 =>
-        .tok (if rd then .kwId else .kwCId) :: .sp :: ppCoreExprItemsAux rd true a (.sp ::
+        .tok (if rd.short then .kwId else .kwCId) :: .sp :: ppCoreExprItemsAux rd true a (.sp ::
           ppCoreExprItemsAux rd true a0 (.sp :: ppCoreExprItemsAux rd true a1 tail))
     | .idIn φ p =>
         .tok .kwIdIn :: .sp :: .tok .lbracket ::
@@ -609,7 +643,7 @@ def ppCoreExprItemsAux (rd wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem)
           .tok .lparen :: .tok (.ident x) :: .sp :: .tok (.ident y) :: .tok .dot :: .sp ::
             ppCoreExprItemsAux rd false R (.tok .rparen :: tail))
     | .cQuot a x y r =>
-        .tok (if rd then .kwQuot else .kwCQuot) :: .sp :: ppCoreExprItemsAux rd true a (.sp ::
+        .tok (if rd.short then .kwQuot else .kwCQuot) :: .sp :: ppCoreExprItemsAux rd true a (.sp ::
           .tok .lparen :: .tok (.ident x) :: .sp :: .tok (.ident y) :: .tok .dot :: .sp ::
             ppCoreExprItemsAux rd false r (.tok .rparen :: tail))
     | .quotIn a => .tok .kwQuotIn :: .sp :: ppCoreExprItemsAux rd true a tail
@@ -637,7 +671,7 @@ def ppCoreExprItemsAux (rd wrap : Bool) (e : CoreExpr) (acc : List CoreEmitItem)
           ppCoreExprItemsAux rd true B (.sp :: ppCoreExprItemsAux rd true C (.sp ::
             ppCoreExprItemsAux rd true f (.sp :: ppCoreExprItemsAux rd true g tail))))
     | .cPushout a b c f g =>
-        .tok (if rd then .kwPushout else .kwCPushout) :: .sp :: ppCoreExprItemsAux rd true a (.sp ::
+        .tok (if rd.short then .kwPushout else .kwCPushout) :: .sp :: ppCoreExprItemsAux rd true a (.sp ::
           ppCoreExprItemsAux rd true b (.sp :: ppCoreExprItemsAux rd true c (.sp ::
             ppCoreExprItemsAux rd true f (.sp :: ppCoreExprItemsAux rd true g tail))))
     | .inlP a => .tok .kwInlP :: .sp :: ppCoreExprItemsAux rd true a tail
@@ -674,9 +708,9 @@ def ppCoreDeclItemsAux (d : NamedDecl) (acc : List CoreEmitItem) : List CoreEmit
   let bodyTail : List CoreEmitItem :=
     match d.body with
     | none => acc
-    | some b => .sp :: .tok .colonEq :: .nlIndent :: ppCoreExprItemsAux false false b acc
+    | some b => .sp :: .tok .colonEq :: .nlIndent :: ppCoreExprItemsAux .core false b acc
   .tok (declKindTok d.kind) :: .sp :: .tok (.ident d.name) ::
-    ppSLvlParamsItemsAux d.levelParams (.sp :: .tok .colon :: .sp :: ppCoreExprItemsAux false false d.ty bodyTail)
+    ppSLvlParamsItemsAux d.levelParams (.sp :: .tok .colon :: .sp :: ppCoreExprItemsAux .core false d.ty bodyTail)
 
 def ppCoreDeclsItemsAux : List NamedDecl → List CoreEmitItem → List CoreEmitItem
   | [], acc => acc
@@ -709,22 +743,42 @@ def ppSCof (φ : SCof) : String :=
   String.ofList (renderEmitItems (ppSCofItemsAux φ []))
 
 def ppCoreExprCore (wrap : Bool) (e : CoreExpr) : String :=
-  String.ofList (renderEmitItems (ppCoreExprItemsAux false wrap e []))
+  String.ofList (renderEmitItems (ppCoreExprItemsAux .core wrap e []))
 
 def prettyCoreExpr (e : CoreExpr) : String := ppCoreExprCore false e
 
 /-- `e` as an author would write it, for messages and goals: `add n zero = n` where core has
     `PathP (_. Nat) ((add n) zero) n`. It uses the shorthands `a = b`, `A -> B` and `A * B`, leaves out
     `El` and `lift`, and shows a code as its type. So two different terms can get the same text;
-    `prettyPairForReader` is for a message about a difference. -/
-def prettyForReader (e : CoreExpr) : String :=
-  String.ofList (renderEmitItems (ppCoreExprItemsAux true false e []))
+    `prettyPairForReader` is for a message about a difference. With `ends`, each `a = b` is written
+    `a =[A] b`; without it, only where the ends don't show what `A` is. -/
+def prettyForReader (e : CoreExpr) (ends : Bool := false) : String :=
+  String.ofList (renderEmitItems (ppCoreExprItemsAux (.reader ends) false e []))
 
-/-- Two terms that differ, for a reader. If the short text hides the difference, such as the type of
-    the ends of a path or the level of a code, both are canonical core. -/
+/-- The items up to the bracket that closes one opened before them. -/
+def upToRBracket : Nat → List CoreEmitItem → List CoreEmitItem
+  | 0, .tok .rbracket :: _ | _, [] => []
+  | d + 1, .tok .rbracket :: is => .tok .rbracket :: upToRBracket d is
+  | d, .tok .lbracket :: is => .tok .lbracket :: upToRBracket (d + 1) is
+  | d, i :: is => i :: upToRBracket d is
+
+/-- The types of the ends of the paths in a term, from its text with `ends`. A `PathP` shows its type, and
+    counts as a path whose type is another one. -/
+def endTypes : List CoreEmitItem → List (List Char)
+  | [] => []
+  | .tok .eqSign :: .tok .lbracket :: is => renderEmitItems (upToRBracket 0 is) :: endTypes is
+  | .tok .kwPathP :: is => [] :: endTypes is
+  | _ :: is => endTypes is
+
+/-- Two terms that differ, for a reader, with no difference left out. If both have paths and the types of
+    their ends are not the same, those types are written, also when something else differs too. If the
+    texts are still the same, for example because only the level of a code differs, both are canonical
+    core. -/
 def prettyPairForReader (a b : CoreExpr) : String × String :=
-  let a' := prettyForReader a
-  let b' := prettyForReader b
+  let types (e : CoreExpr) := endTypes (ppCoreExprItemsAux (.reader true) false e [])
+  let ends := !(types a).isEmpty && !(types b).isEmpty && types a != types b
+  let a' := prettyForReader a ends
+  let b' := prettyForReader b ends
   if a' == b' then (prettyCoreExpr a, prettyCoreExpr b) else (a', b')
 
 def prettyCoreModule (m : CoreModule) : String :=

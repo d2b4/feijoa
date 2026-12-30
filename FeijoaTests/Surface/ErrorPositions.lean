@@ -169,9 +169,15 @@ A message writes a type as an author would, with the shorthands of `docs/guide.m
   "10:15 TYPE_MISMATCH this has type 'add k zero = k', where 'add (succ k) zero = succ k' is expected"
 #guard errorAt "theorem l (n : Nat) : n = n := <i> n\ntheorem a (n : Nat) : n = n :=\n  l\n" ==
   "4:3 TYPE_MISMATCH this has type 'Pi (n : Nat) -> n = n', where 'n = n' is expected"
--- The shorthand `nil = nil` hides which lists these are, so the message keeps the types of the ends.
+-- `nil = nil` would not say which lists these are, so the type of the ends is written.
 #guard errorAt "theorem a (p : nil =[List Nat] nil) : nil =[List Bool] nil :=\n  p\n" ==
-  "3:3 TYPE_MISMATCH this has type 'PathP (_. List Nat) nil nil', where 'PathP (_. List Bool) nil nil' is expected"
+  "3:3 TYPE_MISMATCH this has type 'nil =[List Nat] nil', where 'nil =[List Bool] nil' is expected"
+-- The same beside another difference, which alone would point away from the mistake.
+#guard errorAt "def nb : List Bool := nil\ntheorem a (p : nil =[List Nat] nil) : nil =[List Bool] nb :=\n  p\n" ==
+  "4:3 TYPE_MISMATCH this has type 'nil =[List Nat] nil', where 'nil =[List Bool] nb' is expected"
+#guard errorAt "def idn (l : List Nat) : List Nat := l\n\
+    theorem a (x : List Bool) (p : idn nil =[List Nat] idn nil) : x =[List Bool] x :=\n  p\n" ==
+  "4:3 TYPE_MISMATCH this has type 'idn nil =[List Nat] idn nil', where 'x =[List Bool] x' is expected"
 
 section
 open Feijoa.Frontend
@@ -187,6 +193,18 @@ private def eq (a b : CoreExpr) : CoreExpr := .pathP w .nat a b
 #guard prettyForReader (.sigma w .nat (.pi w .nat .nat)) == "Nat * (Nat -> Nat)"
 #guard prettyForReader (eq (.lam ['x'] .nat x) f) == "(fun (x : Nat) => x) = f"
 #guard prettyForReader (.list (.pi w .nat .nat)) == "List (Nat -> Nat)"
+-- The type of the ends is written where they don't show it, and with the level of a path between types.
+#guard prettyForReader (.pathP w (.list .nat) .nil .nil) == "nil =[List Nat] nil"
+#guard prettyForReader (.pathP w (.list .nat) .nil x) == "nil = x"
+#guard prettyForReader (.pathP w (.u (.nat 0)) (.cNat (.nat 0)) x) == "Nat =[U 0] x"
+#guard prettyForReader (eq x x) (ends := true) == "x =[Nat] x"
+-- Two terms: the types of the ends if they differ, and core if nothing else shows the difference.
+#guard prettyPairForReader (eq x .zero) (eq .zero x) == ("x = zero", "zero = x")
+#guard prettyPairForReader (.pi w (eq x x) .nat) (.pi w (.pathP w .bool x f) .nat) ==
+  ("(x =[Nat] x) -> Nat", "(x =[Bool] f) -> Nat")
+#guard prettyPairForReader (.pathP ['i'] (.app f (.papp x (.var ['i']))) x x) (eq x x) ==
+  ("PathP (i. f (x @ i)) x x", "x =[Nat] x")
+#guard prettyPairForReader (.app f (.cNat (.nat 0))) (.app f (.cNat (.nat 1))) == ("f (cNat 0)", "f (cNat 1)")
 -- A binder that is used keeps its name, and a path between different types keeps its line of types.
 #guard prettyForReader (.pi ['x'] .nat (eq x x)) == "Pi (x : Nat) -> x = x"
 #guard prettyForReader (.pathP ['i'] (.app f (.papp x (.var ['i']))) x x) == "PathP (i. f (x @ i)) x x"
