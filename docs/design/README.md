@@ -41,7 +41,7 @@ Each of these records the reasons, measurements or alternatives for one feature 
 | [Restricted instance arguments](instance-args.md) | Design note (ADR-19, #350): instance binders, methods and declared instances, the slot rule of `SurfaceArgsMatch`, its premise `SurfaceInstFill` and their theorem, with a spike over three `lib/Hierarchy` modules |
 | [Native trusted base](native-tcb.md) | Comparison (#208) of four routes to shrink what a native extracted program trusts: proving the printer, translation validation, a verified-compiler back end, and running `CoreIR` inside `feijoa` (`--run`, #216) |
 | [Validator determinacy](validator-determinacy.md) | Proposal (#154, #225): the free positions of `SurfaceMatches`, a characterization theorem through an oracle-parameterized lowering, and nominal projections |
-| [Higher inductive types](higher-inductive-types.md) | Proposal for the owner: keep the built-in suspension, define it from pushouts, use one graph quotient, or let authors declare such types, with how other systems do it and what each choice costs |
+| [Higher inductive types](higher-inductive-types.md) | Proposal, adopted in [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md): keep the built-in suspension, define it from pushouts, use one graph quotient, or let authors declare such types, with how other systems do it and what each choice costs |
 | [Deterministic kernel step budget](step-budget.md) | Comparison (`D10` follow-up) of depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |
 
 ## Checking architecture comparison

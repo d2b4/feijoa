@@ -1644,7 +1644,7 @@ if sys.argv[2].endswith("UniversePoly.fj"):
 if sys.argv[2].endswith("Identity.fj"):
     names = {decl["name"] for decl in d["declarations"]}
     assert d["modules"] == ["Foundations.Prelude", "Surface.Identity"], d["modules"]
-    assert sum(1 for n in names if n.startswith("Surface.Identity.")) == 54, len(names)
+    assert sum(1 for n in names if n.startswith("Surface.Identity.")) == 55, len(names)
     assert "Surface.Identity.J" in names and "Surface.Identity.J_beta" in names, names
     assert "Surface.Identity.J_beta_S1" in names and "Surface.Identity.J_beta_Susp" in names, names
     assert "Surface.Identity.J_beta_Trunc" in names and "Surface.Identity.J_beta_U" in names, names
@@ -1673,7 +1673,7 @@ if sys.argv[2].endswith("Hedberg.fj"):
     assert "Surface.Hedberg.certDecEqListNat" in names, names
 if sys.argv[2].endswith("Hopf.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["Foundations.Prelude", "Foundations.Equiv", "Surface.LoopSpace", "Surface.Hopf"], d["modules"]
+    assert d["modules"] == ["Foundations.Prelude", "Foundations.Equiv", "Surface.LoopSpace", "Surface.Suspension", "Surface.Hopf"], d["modules"]
     assert "Surface.Hopf.mulS1" in names and "Surface.Hopf.rotEquiv" in names, names
     assert "Surface.Hopf.Hopf" in names and "Surface.Hopf.TotalHopf" in names, names
     assert "Surface.Hopf.hopfTransportMerid" in names and "Surface.Hopf.hopfMonodromy_surfMerid" in names, names
@@ -1698,9 +1698,7 @@ if sys.argv[2].endswith("Pushout.fj"):
     assert "Surface.Pushouts.pushoutToUnit_tac" in names and "Surface.Pushouts.coePushoutDisj_inl_true" in names, names
     assert "Surface.Pushouts.Join" in names and "Surface.Pushouts.Wedge" in names and "Surface.Pushouts.Cofib" in names, names
     assert "Surface.Pushouts.S3" in names and "Surface.Pushouts.s3Glue" in names, names
-    assert "Surface.Pushouts.pushoutEmptyEquivSum" in names and "Surface.Pushouts.suspEquivPushout" in names, names
-    assert "Surface.Pushouts.uaSuspPushout" in names and "Surface.Pushouts.s1PushoutEquiv" in names, names
-    assert "Surface.Pushouts.uaS1Pushout" in names and "Surface.Pushouts.certPushoutBit" in names, names
+    assert "Surface.Pushouts.pushoutEmptyEquivSum" in names and "Surface.Pushouts.certPushoutBit" in names, names
     assert "Surface.Pushouts.certPushoutBit_spec" in names and "Surface.Pushouts.openPushoutBit" in names, names
 PY
 done

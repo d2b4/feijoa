@@ -219,7 +219,7 @@ What Feijoa adds is the check of finished core against the author's text. [Polla
 
 ## Suspensions from pushouts
 
-A suspension of `A` is the pushout of `Unit` and `Unit` over `A`. Quince defines it that way (`theories/Hierarchy/Suspension.v`). `examples/surface/Pushout.fj` proves that the two are equivalent, and this can replace the primitive type:
+A suspension of `A` is the pushout of `Unit` and `Unit` over `A`. Quince defines it that way (`theories/Hierarchy/Suspension.v`). `examples/surface/Suspension.fj` does too, and this can replace the primitive type:
 
 ```text
 def Sus.{u} (A : U u) : U u := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)
@@ -252,7 +252,7 @@ In this order:
 
 1. **Give core numbers for its bound variables, as other provers do.** It would shorten the trusted specification, rule out by construction a kind of bug that has let false theorems check, and accept more programs. Two trials succeeded. The project's agents decided on 2026-12-29 to go ahead on the merits of the evidence above, and the owner has not reviewed that decision. [ADR-31](../decisions/adr-31-numbered-core-variables.md) records it and lists the steps. The new rules are written and tested beside today's, and nothing else uses them yet.
 2. **Delete what costs little to lose.** Done on 2026-12-29 for the prototype, the sketch of the model and the declarations nothing reached. [Two larger parts stay](#kept-after-a-second-look).
-3. **Define suspensions as pushouts in the library, and drop the built-in type.** The first half is decided: files in `lib/` define a suspension as a pushout, as Quince does, so that they need no change whatever happens to the built-in type. The second half is the owner's decision, because it changes which types are built in, and the [proposal on higher inductive types](higher-inductive-types.md) sets out the options. The agents recommend it, because [every example could be rewritten](#suspensions-from-pushouts).
+3. **Define suspensions as pushouts in the library, and drop the built-in type.** The first half is decided: files in `lib/` define a suspension as a pushout, as Quince does, so that they need no change whatever happens to the built-in type. The second half was decided on 2026-12-30, after the [proposal on higher inductive types](higher-inductive-types.md) set out the options. [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) says who decided and in which order it is done. The examples already use pushouts, and the built-in type is still there.
 4. **Leave the rest.** The model, the kernel's soundness and the separate checks are large, but each carries a guarantee that nothing else gives.
 
 Apart from what this list calls decided or done, these are recommendations.

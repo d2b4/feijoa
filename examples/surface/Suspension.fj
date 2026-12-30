@@ -2,21 +2,26 @@ module Surface.Suspension
 
 import Foundations.Prelude
 
+-- The suspension of `A` is the pushout of `Unit <- A -> Unit`. Its poles are `inlP tt` and
+-- `inrP tt`, and the meridian of `a : A` is `glueP a i`.
+def Sus.{u} (A : U u) : U u :=
+  Pushout Unit Unit A (fun _ => tt) (fun _ => tt)
+
 -- ============================================================================
--- Part 1: Suspension of `Empty` is equivalent to `Bool` (`Susp Empty ≃ Bool`)
+-- Part 1: Suspension of `Empty` is equivalent to `Bool` (`Sus Empty ≃ Bool`)
 -- ============================================================================
 
-def suspEmptyToBool (x : Susp Empty) : Bool :=
-  match x with
-  | north => true
-  | south => false
-  | merid a i => (emptyRec (_. Path Bool true false) a) @ i
-  end
+def suspEmptyToBool (x : Sus Empty) : Bool :=
+  pushoutRec (x. Bool)
+    (_. true)
+    (_. false)
+    (a i. (emptyRec (_. Path Bool true false) a) @ i)
+    x
 
-def boolToSuspEmpty (b : Bool) : Susp Empty :=
+def boolToSuspEmpty (b : Bool) : Sus Empty :=
   match b with
-  | true => north
-  | false => south
+  | true => inlP tt
+  | false => inrP tt
   end
 
 def suspEmptySec (b : Bool) : suspEmptyToBool (boolToSuspEmpty b) = b :=
@@ -25,62 +30,60 @@ def suspEmptySec (b : Bool) : suspEmptyToBool (boolToSuspEmpty b) = b :=
   | false => <i> false
   end
 
-def suspEmptyRet (x : Susp Empty) : boolToSuspEmpty (suspEmptyToBool x) = x :=
-  match x with
-  | north => <i> north
-  | south => <i> south
-  | merid a i =>
-      (emptyRec
-        (_. PathP (j. boolToSuspEmpty (suspEmptyToBool (merid a j)) = merid a j)
-                  (<i> north) (<i> south))
-        a) @ i
-  end
+def suspEmptyRet (x : Sus Empty) : boolToSuspEmpty (suspEmptyToBool x) = x :=
+  pushoutRec (x. boolToSuspEmpty (suspEmptyToBool x) = x)
+    (_. <i> inlP tt)
+    (_. <i> inrP tt)
+    (a i. (emptyRec
+        (_. PathP (j. boolToSuspEmpty (suspEmptyToBool (glueP a j)) = glueP a j)
+                  (<i> inlP tt) (<i> inrP tt))
+        a) @ i)
+    x
 
-def suspEmptyCoh (x : Susp Empty) :
+def suspEmptyCoh (x : Sus Empty) :
   (<i> suspEmptyToBool ((suspEmptyRet x) @ i)) = suspEmptySec (suspEmptyToBool x) :=
-  match x with
-  | north => <j> <i> true
-  | south => <j> <i> false
-  | merid a i =>
-      (emptyRec
-        (_. PathP (k. (<i> suspEmptyToBool ((suspEmptyRet (merid a k)) @ i)) =
-                      suspEmptySec (suspEmptyToBool (merid a k)))
+  pushoutRec (x. (<i> suspEmptyToBool ((suspEmptyRet x) @ i)) = suspEmptySec (suspEmptyToBool x))
+    (_. <j> <i> true)
+    (_. <j> <i> false)
+    (a i. (emptyRec
+        (_. PathP (k. (<i> suspEmptyToBool ((suspEmptyRet (glueP a k)) @ i)) =
+                      suspEmptySec (suspEmptyToBool (glueP a k)))
                   (<j> <i> true) (<j> <i> false))
-        a) @ i
-  end
+        a) @ i)
+    x
 
-def suspEmptyEquiv : Equiv (Susp Empty) Bool :=
+def suspEmptyEquiv : Equiv (Sus.{0} Empty) Bool :=
   haEquiv suspEmptyToBool boolToSuspEmpty suspEmptySec suspEmptyRet suspEmptyCoh
 
-def uaSuspEmpty : Path (U 0) (Susp Empty) Bool :=
+def uaSuspEmpty : Path (U 0) (Sus Empty) Bool :=
   ua suspEmptyEquiv
 
 -- ============================================================================
--- Part 2: Suspension of `Bool` is equivalent to `S1` (`Susp Bool ≃ S1`, HoTT §6.5)
+-- Part 2: Suspension of `Bool` is equivalent to `S1` (`Sus Bool ≃ S1`, HoTT §6.5)
 -- ============================================================================
 
-def meridTrue : Path (Susp Bool) north south :=
-  <i> merid true i
+def meridTrue : Path (Sus Bool) (inlP tt) (inrP tt) :=
+  <i> glueP true i
 
-def meridFalse : Path (Susp Bool) north south :=
-  <i> merid false i
+def meridFalse : Path (Sus Bool) (inlP tt) (inrP tt) :=
+  <i> glueP false i
 
--- Composite loop `merid true ∙ (merid false)⁻¹ : north = north` in `Susp Bool`
-def meridLoop : Path (Susp Bool) north north :=
-  <i> hcom (Susp Bool) 1 0
-        [i = 0 \/ i = 1 -> j. split [i = 0 -> north | i = 1 -> merid false j]]
-        (merid true i)
+-- Composite loop `glueP true ∙ (glueP false)⁻¹ : inlP tt = inlP tt` in `Sus Bool`
+def meridLoop : Path (Sus Bool) (inlP tt) (inlP tt) :=
+  <i> hcom (Sus Bool) 1 0
+        [i = 0 \/ i = 1 -> j. split [i = 0 -> inlP tt | i = 1 -> glueP false j]]
+        (glueP true i)
 
-def suspBoolToS1 (x : Susp Bool) : S1 :=
+def suspBoolToS1 (x : Sus Bool) : S1 :=
+  pushoutRec (x. S1)
+    (_. base)
+    (_. base)
+    (b i. (boolRec (_. Path S1 base base) b (<j> loop j) (<j> base)) @ i)
+    x
+
+def s1ToSuspBool (x : S1) : Sus Bool :=
   match x with
-  | north => base
-  | south => base
-  | merid b i => (boolRec (_. Path S1 base base) b (<j> loop j) (<j> base)) @ i
-  end
-
-def s1ToSuspBool (x : S1) : Susp Bool :=
-  match x with
-  | base => north
+  | base => inlP tt
   | loop i => meridLoop @ i
   end
 
@@ -89,107 +92,120 @@ def suspBoolSec (x : S1) : suspBoolToS1 (s1ToSuspBool x) = x :=
   | base => <i> base
   | loop i =>
       <m> suspBoolToS1
-            (hcom (Susp Bool) 1 m
-              [i = 0 \/ i = 1 -> j. split [i = 0 -> north | i = 1 -> merid false j]]
-              (merid true i))
+            (hcom (Sus Bool) 1 m
+              [i = 0 \/ i = 1 -> j. split [i = 0 -> inlP tt | i = 1 -> glueP false j]]
+              (glueP true i))
   end
 
--- Factor `merid false` through `Susp Unit` so `suspBoolCoh` discharges without 3D hcom!
-def falseFromUnit (u : Susp Unit) : Susp Bool :=
-  match u with
-  | north => north
-  | south => south
-  | merid _ i => merid false i
-  end
+-- Factor `glueP false` through `Sus Unit` so `suspBoolCoh` discharges without 3D hcom!
+def falseFromUnit (u : Sus Unit) : Sus Bool :=
+  pushoutRec (u. Sus Bool)
+    (_. inlP tt)
+    (_. inrP tt)
+    (_ i. glueP false i)
+    u
 
-def suspBoolToS1FalseConst (u : Susp Unit) : suspBoolToS1 (falseFromUnit u) = base :=
-  match u with
-  | north => <i> base
-  | south => <i> base
-  | merid _ _ => <i> base
-  end
+def suspBoolToS1FalseConst (u : Sus Unit) : suspBoolToS1 (falseFromUnit u) = base :=
+  pushoutRec (u. suspBoolToS1 (falseFromUnit u) = base)
+    (_. <i> base)
+    (_. <i> base)
+    (_ _. <i> base)
+    u
 
-def meridUnit : Path (Susp Unit) north south :=
-  <m> merid tt m
+def meridUnit : Path (Sus Unit) (inlP tt) (inrP tt) :=
+  <m> glueP tt m
 
 def connFalseUnit :
-  PathP (k. Path (Susp Unit) north (merid tt k)) (<m> north) (<m> merid tt m) :=
+  PathP (k. Path (Sus Unit) (inlP tt) (glueP tt k)) (<m> inlP tt) (<m> glueP tt m) :=
   conn0 meridUnit
 
-def suspBoolRet (x : Susp Bool) : s1ToSuspBool (suspBoolToS1 x) = x :=
-  match x with
-  | north => <m> north
-  | south => <m> merid false m
-  | merid b i =>
-      (boolRec
-        (c. PathP (k. s1ToSuspBool (suspBoolToS1 (merid c k)) = merid c k)
-                  (<m> north) (<m> merid false m))
+def suspBoolRet (x : Sus Bool) : s1ToSuspBool (suspBoolToS1 x) = x :=
+  pushoutRec (x. s1ToSuspBool (suspBoolToS1 x) = x)
+    (_. <m> inlP tt)
+    (_. <m> glueP false m)
+    (b i. (boolRec
+        (c. PathP (k. s1ToSuspBool (suspBoolToS1 (glueP c k)) = glueP c k)
+                  (<m> inlP tt) (<m> glueP false m))
         b
-        (<k> <m> hcom (Susp Bool) 1 m
-                   [k = 0 \/ k = 1 -> j. split [k = 0 -> north | k = 1 -> merid false j]]
-                   (merid true k))
-        (<k> <m> falseFromUnit (((connFalseUnit @ k) @ m)))) @ i
-  end
+        (<k> <m> hcom (Sus Bool) 1 m
+                   [k = 0 \/ k = 1 -> j. split [k = 0 -> inlP tt | k = 1 -> glueP false j]]
+                   (glueP true k))
+        (<k> <m> falseFromUnit (((connFalseUnit @ k) @ m)))) @ i)
+    x
 
-def suspBoolCoh (x : Susp Bool) :
+def suspBoolCoh (x : Sus Bool) :
   (<m> suspBoolToS1 ((suspBoolRet x) @ m)) = suspBoolSec (suspBoolToS1 x) :=
-  match x with
-  | north => <j> <m> base
-  | south => <j> <m> base
-  | merid b i =>
-      (boolRec
-        (c. PathP (k. (<m> suspBoolToS1 ((suspBoolRet (merid c k)) @ m)) =
-                      suspBoolSec (suspBoolToS1 (merid c k)))
+  pushoutRec (x. (<m> suspBoolToS1 ((suspBoolRet x) @ m)) = suspBoolSec (suspBoolToS1 x))
+    (_. <j> <m> base)
+    (_. <j> <m> base)
+    (b i. (boolRec
+        (c. PathP (k. (<m> suspBoolToS1 ((suspBoolRet (glueP c k)) @ m)) =
+                      suspBoolSec (suspBoolToS1 (glueP c k)))
                   (<j> <m> base) (<j> <m> base))
         b
         (<k> <j> <m> suspBoolToS1
-                       (hcom (Susp Bool) 1 m
-                         [k = 0 \/ k = 1 -> r. split [k = 0 -> north | k = 1 -> merid false r]]
-                         (merid true k)))
-        (<k> <j> <m> (suspBoolToS1FalseConst ((connFalseUnit @ k) @ m)) @ j)) @ i
-  end
+                       (hcom (Sus Bool) 1 m
+                         [k = 0 \/ k = 1 -> r. split [k = 0 -> inlP tt | k = 1 -> glueP false r]]
+                         (glueP true k)))
+        (<k> <j> <m> (suspBoolToS1FalseConst ((connFalseUnit @ k) @ m)) @ j)) @ i)
+    x
 
-def suspBoolEquiv : Equiv (Susp Bool) S1 :=
+def suspBoolEquiv : Equiv (Sus.{0} Bool) S1 :=
   haEquiv suspBoolToS1 s1ToSuspBool suspBoolSec suspBoolRet suspBoolCoh
 
-def uaSuspBool : Path (U 0) (Susp Bool) S1 :=
+def uaSuspBool : Path (U 0) (Sus Bool) S1 :=
   ua suspBoolEquiv
 
 -- ============================================================================
--- Part 3: The 2-Sphere `S2 := Susp S1`, surface generator `surf`, & `coeSusp`
+-- Part 3: The 2-Sphere `S2 := Sus S1`, surface generator `surf`, & `coePushout`
 -- ============================================================================
 
-def cS2 : U 0 := Susp S1
+def cS2 : U 0 := Sus S1
 
-def meridBase : Path (Susp S1) north south :=
-  <i> merid base i
+def meridBase : Path (Sus S1) (inlP tt) (inrP tt) :=
+  <i> glueP base i
 
-def surf : Path (Path (Susp S1) north south) meridBase meridBase :=
-  <i> <j> merid (loop i) j
+def surf : Path (Path (Sus S1) (inlP tt) (inrP tt)) meridBase meridBase :=
+  <i> <j> glueP (loop i) j
 
-def surfRefl : Path (Path (Susp S1) north south) meridBase meridBase :=
-  <i> <j> merid base j
+def surfRefl : Path (Path (Sus S1) (inlP tt) (inrP tt)) meridBase meridBase :=
+  <i> <j> glueP base j
 
--- Univalent transport across `Susp (uaNeg @ i)` (using `negEquiv`/`uaNeg` from `Foundations.Prelude`)
-theorem coeSuspNegNorth : coeSusp (i. uaNeg @ i) 0 1 north =[Susp Bool] north :=
-  <i> north
+-- Univalent transport across `Sus (uaNeg @ i)` (using `negEquiv`/`uaNeg` from `Foundations.Prelude`)
+theorem coeSuspNegNorth :
+  coePushout (i. Unit, Unit, uaNeg @ i, fun _ => tt, fun _ => tt) 0 1 (inlP tt) =[Sus Bool] inlP tt :=
+  <i> inlP tt
 
-theorem coeSuspNegSouth : coeSusp (i. uaNeg @ i) 0 1 south =[Susp Bool] south :=
-  <i> south
+theorem coeSuspNegSouth :
+  coePushout (i. Unit, Unit, uaNeg @ i, fun _ => tt, fun _ => tt) 0 1 (inrP tt) =[Sus Bool] inrP tt :=
+  <i> inrP tt
 
-theorem coeToCoeSuspNeg (b : Susp (uaNeg @ 0)) :
-  coeSusp (i. uaNeg @ i) 0 1 b =[Susp Bool] coe (i. Susp (uaNeg @ i)) 0 1 b :=
-  <k> fhcom (Susp Bool) 0 k [0 = 1 -> j. coeSusp (i. uaNeg @ i) j 1 abort] (coeSusp (i. uaNeg @ i) 0 1 b)
+theorem coeToCoeSuspNeg (b : Sus (uaNeg @ 0)) :
+  coePushout (i. Unit, Unit, uaNeg @ i, fun _ => tt, fun _ => tt) 0 1 b
+    =[Sus Bool] coe (i. Sus (uaNeg @ i)) 0 1 b :=
+  <k> fhcom (Pushout Unit Unit Bool (fun _ => tt) (fun _ => tt)) 0 k
+        [0 = 1 -> j. coePushout (i. Unit, Unit, uaNeg @ i, fun _ => tt, fun _ => tt) j 1 abort]
+        (coePushout (i. Unit, Unit, uaNeg @ i, fun _ => tt, fun _ => tt) 0 1 b)
 
+-- On a meridian `coePushout` corrects the ends, so the two sides are joined by a path and not equal
+-- by reflexivity.
 theorem coeSuspNegMerid :
-  (<i> coeSusp (m. uaNeg @ m) 0 1 (merid true i)) =[Path (Susp Bool) north south] meridFalse :=
-  <k> <i> merid ((sym (uaBeta negEquiv true)) @ k) i
+  (<j> coePushout (i. Unit, Unit, uaNeg @ i, fun _ => tt, fun _ => tt) 0 1 (glueP true j))
+    =[Path (Sus Bool) (inlP tt) (inrP tt)] meridFalse :=
+  trans
+    (coe
+      (k. (<j> coePushout (i. Unit, Unit, uaNeg @ i, fun _ => tt, fun _ => tt) 0 k (glueP true j))
+          =[Path (Pushout Unit Unit (uaNeg @ k) (fun _ => tt) (fun _ => tt)) (inlP tt) (inrP tt)]
+          (<j> glueP (coe (i. uaNeg @ i) 0 k true) j))
+      0 1
+      (<_> <j> glueP true j))
+    (<k> <j> glueP ((sym (uaBeta negEquiv true)) @ k) j)
 
 -- ============================================================================
--- Part 4: Tactic-checked `Susp` theorems & certified extractable entry points
+-- Part 4: Tactic-checked `Sus` theorems & certified extractable entry points
 -- ============================================================================
 
-theorem suspRefl {A : U 0} (x : Susp A) : x = x := by {
+theorem suspRefl {A : U 0} (x : Sus A) : x = x := by {
   cases x; rfl; rfl; rfl
 }
 
@@ -198,16 +214,16 @@ theorem suspEmptySecTactic (b : Bool) : suspEmptyToBool (boolToSuspEmpty b) = b 
 }
 
 def coeSuspEmptyNorth : Bool :=
-  coe (i. uaSuspEmpty @ i) 0 1 (north : Susp Empty)
+  coe (i. uaSuspEmpty @ i) 0 1 (inlP tt : Sus Empty)
 
 def coeSuspEmptySouth : Bool :=
-  coe (i. uaSuspEmpty @ i) 0 1 (south : Susp Empty)
+  coe (i. uaSuspEmpty @ i) 0 1 (inrP tt : Sus Empty)
 
 theorem coeSuspEmptyNorth_eq : coeSuspEmptyNorth = true :=
-  sym (uaBeta suspEmptyEquiv (north : Susp Empty))
+  sym (uaBeta suspEmptyEquiv (inlP tt : Sus Empty))
 
 theorem coeSuspEmptySouth_eq : coeSuspEmptySouth = false :=
-  sym (uaBeta suspEmptyEquiv (south : Susp Empty))
+  sym (uaBeta suspEmptyEquiv (inrP tt : Sus Empty))
 
 def certSuspEmptyBit (b : Bool) : Sigma (r : Bool) * (r = b) :=
   match b with
@@ -215,6 +231,6 @@ def certSuspEmptyBit (b : Bool) : Sigma (r : Bool) * (r = b) :=
   | false => (coeSuspEmptySouth, coeSuspEmptySouth_eq)
   end
 
--- Open `natRec` returning `Susp Empty` (exercises `LIVE_CUBICAL_OP` rejection at extract time)
+-- Open `natRec` returning `Sus Empty` (exercises `LIVE_CUBICAL_OP` rejection at extract time)
 def openSuspBit (n : Nat) : Bool :=
-  suspEmptyToBool (match n with | zero => north | succ _ => south end)
+  suspEmptyToBool (match n with | zero => inlP tt | succ _ => inrP tt end)

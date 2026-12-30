@@ -1,6 +1,6 @@
 # How Feijoa Should Provide Higher Inductive Types
 
-**Status:** proposal, 2026-12-30, for the owner. Dan asked for it that day. Which types are built in is [the owner's decision](../statement-review-guidelines.md#theorems-about-feijoa-itself). Nothing here has been built, and removing a type has not been tried.
+**Status:** proposal, 2026-12-30. Dan asked for it that day. Its recommendations were adopted the same day, in [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md), which says who decided. The rest of this page is as it was before the decision, except that the examples now use pushouts.
 
 **The decision.** A higher inductive type is a type given by points and paths between them. Feijoa has five built in: the circle, suspensions, propositional truncations, set quotients and pushouts. Should it keep the built-in suspension, define suspensions from pushouts, or let authors declare such types?
 
@@ -90,7 +90,7 @@ So a mechanism that covers just suspensions and pushouts is version A, and Feijo
 
 We tried this in Cubical Agda, where the graph quotient can be declared. For the circle, suspensions and pushouts defined this way, functions compute exactly on every point and every path, also into a type that varies. The other way round is worse: a graph quotient defined from Feijoa's pushouts computes exactly on points, and Feijoa refuses the equation on a path.
 
-For the circle, the graph quotient loses nothing of this kind. In Agda a circle declared as its own type has one that the circle as a graph quotient lacks: coercion along a constant line leaves `loop` alone exactly. Feijoa's built-in circle does not have that equation ([test](../research-log/2026-12-30-higher-inductive-types.md)), because a composite in it always stays an `fhcom` ([rule sheet](rule-sheet.md)).
+For the circle, the graph quotient loses nothing of this kind. In Agda a circle declared as its own type has one that the circle as a graph quotient lacks: coercion along a constant line leaves `loop` alone exactly. Feijoa's built-in circle does not have that equation ([test](../research-log/2026-12-30-higher-inductive-types.md)), because a composite in it along a constant line stays an `fhcom` ([rule sheet](rule-sheet.md)).
 
 ## The options
 
@@ -122,7 +122,7 @@ The poles are `inlP tt` and `inrP tt`, and the meridian of `a` is `glueP a i`.
 
 **What stays exact,** checked again for this proposal: functions on both poles and on a meridian, and coercion on a pole, with `coePushout` in place of `coeSusp`. **What becomes a path:** that coercion on a meridian. The path has a one-line proof. The general `coe` is exact on neither, before or after.
 
-**What goes from the language:** `Susp`, `north`, `south`, `merid`, `suspRec`, `coeSusp` and the code `cSusp`. `lib/` uses none of them. Four example files do. The trial rewrote two of them. The other two are `Identity.fj`, which uses it in one theorem, and `Pushout.fj`, whose equivalence between the two suspensions would lose its subject.
+**What goes from the language:** `Susp`, `north`, `south`, `merid`, `suspRec`, `coeSusp` and the code `cSusp`. `lib/` uses none of them. Four example files did, and have been rewritten. In `Pushout.fj` the equivalence between the two suspensions lost its subject and is gone.
 
 **The costs:**
 
