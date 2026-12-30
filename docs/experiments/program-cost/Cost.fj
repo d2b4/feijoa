@@ -1,0 +1,9 @@
+module Cost
+import Foundations.Prelude
+import Foundations.Naturals
+-- the usual comparison: recursion on both numbers
+def leb (m n : Nat) : Bool :=
+  match m with
+  | zero => true
+  | succ k => match n with | zero => false | succ j => leb k j end
+  end

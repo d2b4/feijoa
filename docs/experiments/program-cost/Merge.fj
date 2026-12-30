@@ -1,0 +1,19 @@
+module Merge
+import Foundations.Prelude
+import Foundations.Naturals
+import Cost
+-- One recursion, on a number that is at least the length of both lists together. Every branch makes at most one call.
+def go (n : Nat) (xs ys out : List Nat) : List Nat :=
+  match n with
+  | zero => out
+  | succ k => match xs with
+    | nil => match ys with | nil => out | cons y t => go k nil t (cons y out) end
+    | cons x s => match ys with
+      | nil => go k s nil (cons x out)
+      | cons y t => match leb x y with | true => go k s ys (cons x out) | false => go k xs t (cons y out) end
+      end
+    end
+  end
+def lengthOf (l : List Nat) : Nat := match l with | nil => 0 | cons _ t => succ (lengthOf t) end
+def revOnto (l acc : List Nat) : List Nat := match l with | nil => acc | cons h t => revOnto t (cons h acc) end
+def mergeF (a b : List Nat) : List Nat := revOnto (go (add (lengthOf a) (lengthOf b)) a b nil) nil

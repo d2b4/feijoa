@@ -1,0 +1,52 @@
+module RobinBound
+import Foundations.Prelude
+import Foundations.Naturals
+import Steps
+import QueueSteps
+import S_robin
+
+def Job : U 0 := Nat * Nat
+def S : U 0 := Job * (List Job * List Job)
+def back (s : S) : List Job := snd (snd s)
+def G : U 0 := S -> Nat * (List Nat -> Nat * List Nat)
+-- Take from the queue, then go on. The queue's own steps are `takeF`, from the library.
+def then_ (g : G) (f r : List Job) (o : List Nat) : Nat * List Nat :=
+  bnd (takeF (0, 0)) (fun a => bnd (a f) (fun b => bnd (b r) (fun s => bnd (g s) (fun h => h o))))
+def goC (n : Nat) : G :=
+  natRec (_. G) (fun (s : S) => (1, fun (o : List Nat) => (1, o)))
+    (k ih. fun (s : S) => (2, fun (o : List Nat) => tick 4 (natRec (_. Nat * List Nat)
+      (tick 21 (then_ ih (fst (snd s)) (snd (snd s)) (cons (fst (fst s)) o)))
+      (m mh. tick 23 (then_ ih (fst (snd s)) (cons (fst (fst s), m) (snd (snd s))) o)) (snd (fst s))))) n
+theorem parts (n : Nat) (jobs : List Job) : S_robin.robin_steps n jobs = tick 22 (then_ (goC n) jobs nil nil) := <i> S_robin.robin_steps n jobs
+
+def run2 (g : G) (s : S) (o : List Nat) : Nat * List Nat := bnd (g s) (fun h => h o)
+theorem turn_arith (t w m p q : Nat) (h : leq w (add m (add 3 p))) (g : leq (add t p) (add 15 q)) : leq (add t w) (add 18 (add m q)) :=
+  let e1 : add t (add m (add 3 p)) = add 3 (add m (add t p)) :=
+    trans (nat_add_swap t m (add 3 p)) (trans (ap (fun (z : Nat) => add m z) (nat_add_swap t 3 p)) (nat_add_swap m 3 (add t p))) in
+  leq_trans (add t w) (add t (add m (add 3 p))) (add 18 (add m q)) (leq_add_mono_l t w (add m (add 3 p)) h)
+    (transport (fun (z : Nat) => leq z (add 18 (add m q))) (sym e1)
+      (transport (fun (z : Nat) => leq (add m (add t p)) z) (nat_add_swap m 15 q) (leq_add_mono_l m (add t p) (add 15 q) g)))
+theorem then_cost (g : G) (m : Nat) (H : Pi (s : S) -> Pi (o : List Nat) -> leq (fst (run2 g s o)) (add m (add 3 (psi (back s)))))
+  (f r : List Job) (o : List Nat) : leq (fst (then_ g f r o)) (add 22 (add m (psi r))) :=
+  let s : S := snd (takeC (0, 0) f r) in
+  turn_arith (fst (takeC (0, 0) f r)) (fst (run2 g (snd (takeC (0, 0) f r)) o)) m (psi (back (snd (takeC (0, 0) f r)))) (psi r)
+    (H (snd (takeC (0, 0) f r)) o) (take_amortized (0, 0) f r)
+theorem pull (k m x : Nat) : add k (add m (add 3 x)) = add k (add 3 (add m x)) := ap (fun (z : Nat) => add k z) (nat_add_swap m 3 x)
+theorem go_cost (n : Nat) : Pi (s : S) -> Pi (o : List Nat) -> leq (fst (run2 (goC n) s o)) (add (mul n 60) (add 3 (psi (back s)))) :=
+  match n with
+  | zero => fun s o => tt
+  | succ k => fun s o => transport (fun (z : Nat) => leq (fst (run2 (goC (succ k)) s o)) z) (sym (pull 60 (mul k 60) (psi (back s))))
+      (match snd (fst s) return (c. leq (add 6 (fst (natRec (_. Nat * List Nat)
+          (tick 21 (then_ (goC k) (fst (snd s)) (snd (snd s)) (cons (fst (fst s)) o)))
+          (m mh. tick 23 (then_ (goC k) (fst (snd s)) (cons (fst (fst s), m) (snd (snd s))) o)) c))) (add 63 (add (mul k 60) (psi (back s))))) with
+      | zero => leq_trans (fst (then_ (goC k) (fst (snd s)) (snd (snd s)) (cons (fst (fst s)) o))) (add 22 (add (mul k 60) (psi (back s)))) (add 36 (add (mul k 60) (psi (back s))))
+          (then_cost (goC k) (mul k 60) (go_cost k) (fst (snd s)) (snd (snd s)) (cons (fst (fst s)) o)) (leq_add_l 14 (add (mul k 60) (psi (back s))))
+      | succ m => leq_trans (fst (then_ (goC k) (fst (snd s)) (cons (fst (fst s), m) (snd (snd s))) o)) (add 29 (add (mul k 60) (psi (back s)))) (add 34 (add (mul k 60) (psi (back s))))
+          (transport (fun (z : Nat) => leq (fst (then_ (goC k) (fst (snd s)) (cons (fst (fst s), m) (snd (snd s))) o)) (add 22 z)) (nat_add_swap (mul k 60) 7 (psi (back s)))
+            (then_cost (goC k) (mul k 60) (go_cost k) (fst (snd s)) (cons (fst (fst s), m) (snd (snd s))) o))
+          (leq_add_l 5 (add (mul k 60) (psi (back s))))
+      end)
+  end
+-- At most 60 steps for each turn, and 44 more, whatever the jobs are.
+theorem robin_bound (n : Nat) (jobs : List Job) : leq (fst (S_robin.robin_steps n jobs)) (add 44 (mul n 60)) :=
+  transport (fun (z : Nat) => leq (fst (S_robin.robin_steps n jobs)) (add 44 z)) (nat_add_zero_r (mul n 60)) (then_cost (goC n) (mul n 60) (go_cost n) jobs nil nil)

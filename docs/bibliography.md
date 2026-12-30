@@ -576,6 +576,68 @@ Xujun Che, Depeng Xu, Jian Xiang and Taufiqua Khan. *ProofPatch: Reviewing Lean 
 
 A tool that records a reviewer's decision about a Lean statement together with fingerprints of the statement and of the definitions it depends on, and asks for a new review when one of them changes. One of the [alternatives for catching changed statements](design/statement-change-checks.md), which also uses its measurements. Read: §§1–9, without the appendix.
 
+## Cost of programs
+
+### Danielsson 2008
+
+Nils Anders Danielsson. *Lightweight Semiformal Time Complexity Analysis for Purely Functional Data Structures.* POPL 2008. [doi:10.1145/1328438.1328457](https://doi.org/10.1145/1328438.1328457)
+
+An Agda library in which the author marks steps with ticks and a monad adds them up in the type. The [proposal on what programs cost](design/program-cost.md) compares it with counting the extracted program. Read: the author's copy, §§1, 3 and 4, and parts of §§12 and 13. Stored copy: `sha256:4f735b31434a976fde28c5834d63745888ede138842c7c663d3f061d01f9a779`.
+
+### Amadio et al. 2010
+
+Roberto M. Amadio, Nicolas Ayache, Yann Régis-Gianas and Ronan Saillard. *Certifying cost annotations in compilers.* Preprint, 2010. [arXiv:1010.1697](https://arxiv.org/abs/1010.1697)
+
+The method of the Certified Complexity (CerCo) project: a compiler that writes the cost of the object code back into the source, so that the source can be reasoned about. [ADR-33](decisions/adr-33-program-cost.md) takes the cost from the compiler's output for the reason it gives. Read: §1, and parts of §§2 and 3. Stored copy: `sha256:0e4d9f5fa3db219b7accf9e44b2ec5bcda1bddf342ee9d226beceb13cf43278a`.
+
+### Forster and Kunze 2019
+
+Yannick Forster and Fabian Kunze. *A Certifying Extraction with Time Bounds from Coq to Call-By-Value λ-Calculus.* ITP 2019, LIPIcs 141, 17:1–17:19, 2019. [doi:10.4230/LIPIcs.ITP.2019.17](https://doi.org/10.4230/LIPIcs.ITP.2019.17)
+
+Extracts Coq functions to a λ-calculus and proves for each a bound on the number of reductions, from recurrences that a tactic derives. The closest work to [ADR-33](decisions/adr-33-program-cost.md), whose counted functions have the same type as its cost functions. Read: §§1–5.4 and the future work. Stored copy: `sha256:f373bc3c1bfd614ce1519783980996c3501e34130fe0c9d6bfeb802ed013677a`.
+
+### Danner and Licata 2022
+
+Norman Danner and Daniel R. Licata. *Denotational semantics as a foundation for cost recurrence extraction for functional languages.* Journal of Functional Programming 32, 2022. [doi:10.1017/S095679682200003X](https://doi.org/10.1017/S095679682200003X) · [arXiv:2002.07262](https://arxiv.org/abs/2002.07262)
+
+Translates a functional program into one that also computes its cost, and proves on paper that this bounds the cost of evaluating the source. Read: arXiv version 3, §1 and what §2 says about the unit of cost. Stored copy: `sha256:d8f54320b3ceed491ce915937b46a72b19e84e1eb4d89df032003892689e5fb8`.
+
+### Niu et al. 2022
+
+Yue Niu, Jonathan Sterling, Harrison Grodin and Robert Harper. *A cost-aware logical framework.* POPL 2022. [doi:10.1145/3498670](https://doi.org/10.1145/3498670) · [arXiv:2107.04663](https://arxiv.org/abs/2107.04663)
+
+Calf, a type theory in which a program carries its cost and cannot inspect it. Its case studies include the two-list queue of our trial. Read: arXiv version 2, §§1.1, 1.7 and 7. Stored copy: `sha256:7c1769b4d2ffcae8cc35d467106fe6b49bfd0c7d59c5e6a5f55f529bfaff6776`.
+
+### Grodin et al. 2026
+
+Harrison Grodin, Ethan Chu, Runming Li, Jan Hoffmann and Robert Harper. *Potential Functions as Types: A Synthetic Modal Formulation of Amortized Cost.* Preprint, 2026. [arXiv:2607.08547](https://arxiv.org/abs/2607.08547)
+
+Joins the two usual ways to give amortized bounds, a function that stores potential and credits in types. Our loop theorem is its equation (1), summed over a run. Read: version 2, most of §1. Stored copy: `sha256:7fe7a4dcfc5480666842f847365a256064149f9a67f1704c6e29397aa364b672`.
+
+### Isabelle time functions
+
+Tobias Nipkow. *Time_Manual.thy*, the manual of the commands `time_fun` and `time_definition` in Isabelle's library, as of commit `9dd3457` of the project's mirror, read 2026-12-30. [Source](https://github.com/isabelle-prover/mirror-isabelle/blob/9dd345750c0f63d0c65c65fcb124d56b0b636df8/src/HOL/Library/Time_Manual.thy)
+
+Generates from a function another that counts its calls. The precedent for generating the counted function in [ADR-33](decisions/adr-33-program-cost.md). Read: all of it. Stored copy: `sha256:bf85609145abd450fbb7138be74817fe330e7284100a2cde9a5be625317291c2`.
+
+### CSLib TimeM
+
+The CSLib project. *TimeM: Time Complexity Monad*, a file of Lean's computer science library, as of commit `7bd014c`, read 2026-12-30. [Source](https://github.com/leanprover/cslib/blob/7bd014c3103a415f912e34115e3ca4faf79ba952/Cslib/Algorithms/Lean/TimeM.lean)
+
+Counts ticks that the author places, and says that they are not checked against the program's real cost. Read: its introduction and first definitions. Stored copy: `sha256:613c50f077b31270dcb84d87051bee00b069fd8c3cfa6981bf2fd2e397cafc66`.
+
+### Findler running-time monad
+
+Robert Bruce Findler. *monad/monad.v*, course material of EECS 395 (2013), as of commit `afaeb6f`, read 2026-12-30. [Source](https://github.com/rfindler/395-2013/blob/afaeb6f4076a1330bbdeb4537417906bbfab5119/monad/monad.v)
+
+A Coq monad whose type states a property of the result and its running time together. The paper on it (McCarthy, Fetscher, New, Feltey and Findler, FLOPS 2016, [doi:10.1007/978-3-319-29604-3_10](https://doi.org/10.1007/978-3-319-29604-3_10)) was not read, because its open copy is on a host that the network settings block. Read: all of the file. Stored copy: `sha256:8aeaad86b1a955fff6de6836332057b7dac30cd900f926059c609db324a56e03`.
+
+### SPARK User's Guide
+
+AdaCore. *SPARK User's Guide*, the sections "Choosing an Assurance Target" and "How to View GNATprove Output", as of commit `8c29838`, read 2026-12-30. [Targets](https://github.com/AdaCore/spark2014/blob/8c2983873a5d84865fcc7c95dd3f909e16f97be2/docs/ug/en/usage_scenarios.rst) · [output](https://github.com/AdaCore/spark2014/blob/8c2983873a5d84865fcc7c95dd3f909e16f97be2/docs/ug/en/source/how_to_view_gnatprove_output.rst)
+
+Five levels of what is proved about a program, and a table that counts proved, justified and unproved checks. The table of claims in [ADR-33](decisions/adr-33-program-cost.md) takes up the second. Read: the first section, and the second up to the summary table. Stored copies: targets `sha256:a81f9329e574e6696adce7e935a646b51331195411d073f5263a3b330ced5173`, output `sha256:01ff9e5953cbf4873cca5d2c0cd57cf2a1c6aa86a645ba52879a6bdddb009ce1`.
+
 ## Temporal logic and fairness
 
 ### Ruíz Barradas and Bert 2005
