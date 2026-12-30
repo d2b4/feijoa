@@ -1,0 +1,128 @@
+-- Ported from Quince: theories/SyntheticHomotopy/Pi1.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Homotopy.HomotopyGroup, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The fundamental group of a pointed type: loops up to homotopy, under composition. A pointed map
+-- acts on it as a homomorphism, and composites and the identity act as composites and the identity.
+-- `Tr 0` is `SetTrunc` (Foundations/SetTruncation.fj), and the operations compute on `tr0`.
+
+module SyntheticHomotopy.Pi1
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.PathAlgebra
+import Foundations.SetTruncation
+import Foundations.Pointed
+import Hierarchy.Monoid
+import Hierarchy.AlgebraStructures
+import Algebra.GroupHom
+import SyntheticHomotopy.LoopsFunctor
+
+-- ============================================================================
+-- 1. The group of loops up to homotopy
+-- ============================================================================
+
+-- The set of loops up to homotopy.
+def Pi1Set.{u} (X : PType.{u}) : U u := SetTrunc.{u} (loops.{u} X).pointed_type
+
+def pi1_op.{u} (X : PType.{u}) (a b : Pi1Set.{u} X) : Pi1Set.{u} X :=
+  SetTrunc_rec.{u, u} (@isSetPi.{u, u} (Pi1Set.{u} X) (fun _ => Pi1Set.{u} X)
+      (fun _ => isSetSetTrunc.{u} (loops.{u} X).pointed_type))
+    (fun p => SetTrunc_map.{u, u} (fun q => trans.{u} p q)) a b
+
+def pi1_unit.{u} (X : PType.{u}) : Pi1Set.{u} X := tr0.{u} (loops.{u} X).point
+
+def pi1_inv.{u} (X : PType.{u}) : Pi1Set.{u} X -> Pi1Set.{u} X :=
+  SetTrunc_map.{u, u} (fun p => sym.{u} p)
+
+theorem pi1_op_tr.{u} (X : PType.{u}) (p q : (loops.{u} X).pointed_type) :
+    pi1_op.{u} X (tr0.{u} p) (tr0.{u} q) = tr0.{u} (trans.{u} p q) :=
+  <i> tr0.{u} (trans.{u} p q)
+
+theorem pi1_inv_tr.{u} (X : PType.{u}) (p : (loops.{u} X).pointed_type) :
+    pi1_inv.{u} X (tr0.{u} p) = tr0.{u} (sym.{u} p) :=
+  <i> tr0.{u} (sym.{u} p)
+
+theorem isgroup_pi1.{u} (X : PType.{u}) :
+    IsGroup.{u} (pi1_op.{u} X) (pi1_unit.{u} X) (pi1_inv.{u} X) :=
+  let L : U u := (loops.{u} X).pointed_type in
+  let op : Pi1Set.{u} X -> Pi1Set.{u} X -> Pi1Set.{u} X := pi1_op.{u} X in
+  let e : Pi1Set.{u} X := pi1_unit.{u} X in
+  let inv : Pi1Set.{u} X -> Pi1Set.{u} X := pi1_inv.{u} X in
+  let h : isSet.{u} (Pi1Set.{u} X) := isSetSetTrunc.{u} L in
+  IsGroup_mk
+    (IsMonoid_mk
+      (IsSemiGroup_mk h
+        (fun a b c =>
+          SetTrunc_ind_hprop.{u, u} (fun a1 => op a1 (op b c) = op (op a1 b) c)
+            (fun a1 => h (op a1 (op b c)) (op (op a1 b) c))
+            (fun p =>
+              SetTrunc_ind_hprop.{u, u} 
+                (fun b1 => op (tr0.{u} p) (op b1 c) = op (op (tr0.{u} p) b1) c)
+                (fun b1 => h (op (tr0.{u} p) (op b1 c)) (op (op (tr0.{u} p) b1) c))
+                (fun q =>
+                  SetTrunc_ind_hprop.{u, u}
+                    (fun c1 =>
+                      op (tr0.{u} p) (op (tr0.{u} q) c1) = op (op (tr0.{u} p) (tr0.{u} q)) c1)
+                    (fun c1 => h (op (tr0.{u} p) (op (tr0.{u} q) c1))
+                      (op (op (tr0.{u} p) (tr0.{u} q)) c1))
+                    (fun r => <i> tr0.{u} ((sym.{u} (trans_assoc.{u} p q r)) @ i)) c) b) a))
+      (fun a =>
+        SetTrunc_ind_hprop.{u, u} (fun a1 => op e a1 = a1) (fun a1 => h (op e a1) a1)
+          (fun p => <i> tr0.{u} ((trans_refl_l.{u} p) @ i)) a)
+      (fun a =>
+        SetTrunc_ind_hprop.{u, u} (fun a1 => op a1 e = a1) (fun a1 => h (op a1 e) a1)
+          (fun p => <i> tr0.{u} ((trans_refl_r.{u} p) @ i)) a))
+    (fun a =>
+      SetTrunc_ind_hprop.{u, u} (fun a1 => op (inv a1) a1 = e) (fun a1 => h (op (inv a1) a1) e)
+        (fun p => <i> tr0.{u} ((trans_sym_l.{u} p) @ i)) a)
+    (fun a =>
+      SetTrunc_ind_hprop.{u, u} (fun a1 => op a1 (inv a1) = e) (fun a1 => h (op a1 (inv a1)) e)
+        (fun p => <i> tr0.{u} ((trans_sym_r.{u} p) @ i)) a)
+
+def Pi1.{u} (X : PType.{u}) : Group.{u} :=
+  Group_mk.{u} (Pi1Set.{u} X) (pi1_op.{u} X) (pi1_unit.{u} X) (pi1_inv.{u} X) (isgroup_pi1.{u} X)
+
+theorem Pi1_unit.{u} (X : PType.{u}) : (Pi1.{u} X).group_unit = tr0.{u} (loops.{u} X).point :=
+  <i> tr0.{u} (loops.{u} X).point
+
+-- ============================================================================
+-- 2. The homomorphism of a pointed map
+-- ============================================================================
+
+def pi1_fmap.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y) :
+    (Pi1.{u} X).group_carrier -> (Pi1.{v} Y).group_carrier :=
+  SetTrunc_map.{u, v} (loops_fun.{u, v} f)
+
+theorem pi1_fmap_tr.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y)
+    (p : (loops.{u} X).pointed_type) :
+    pi1_fmap.{u, v} f (tr0.{u} p) = tr0.{v} (loops_fun.{u, v} f p) :=
+  <i> tr0.{v} (loops_fun.{u, v} f p)
+
+theorem isgrouphom_pi1_fmap.{u, v} {X : PType.{u}} {Y : PType.{v}} (f : PMap.{u, v} X Y) :
+    IsGroupHom.{u, v} (pi1_op.{u} X) (pi1_op.{v} Y) (pi1_fmap.{u, v} f) :=
+  let g : Pi1Set.{u} X -> Pi1Set.{v} Y := pi1_fmap.{u, v} f in
+  let h : isSet.{v} (Pi1Set.{v} Y) := isSetSetTrunc.{v} (loops.{v} Y).pointed_type in
+  IsGroupHom_mk
+    (fun a b =>
+      SetTrunc_ind_hprop.{u, v}
+        (fun a1 => g (pi1_op.{u} X a1 b) = pi1_op.{v} Y (g a1) (g b))
+        (fun a1 => h (g (pi1_op.{u} X a1 b)) (pi1_op.{v} Y (g a1) (g b)))
+        (fun p =>
+          SetTrunc_ind_hprop.{u, v}
+            (fun b1 => g (pi1_op.{u} X (tr0.{u} p) b1) = pi1_op.{v} Y (g (tr0.{u} p)) (g b1))
+            (fun b1 => h (g (pi1_op.{u} X (tr0.{u} p) b1)) (pi1_op.{v} Y (g (tr0.{u} p)) (g b1)))
+            (fun q => <i> tr0.{v} ((loops_fun_pp.{u, v} f p q) @ i)) b) a)
+
+theorem pi1_fmap_compose.{u, v, w} {X : PType.{u}} {Y : PType.{v}} {Z : PType.{w}}
+    (g : PMap.{v, w} Y Z) (f : PMap.{u, v} X Y) (a : (Pi1.{u} X).group_carrier) :
+    pi1_fmap.{u, w} (pmap_compose.{u, v, w} g f) a = pi1_fmap.{v, w} g (pi1_fmap.{u, v} f a) :=
+  SetTrunc_path.{u, w} (isSetSetTrunc.{w} (loops.{w} Z).pointed_type)
+    (pi1_fmap.{u, w} (pmap_compose.{u, v, w} g f))
+    (fun b => pi1_fmap.{v, w} g (pi1_fmap.{u, v} f b))
+    (fun p => <i> tr0.{w} ((loops_fun_compose.{u, v, w} g f p) @ i)) a
+
+theorem pi1_fmap_idmap.{u} {X : PType.{u}} (a : (Pi1.{u} X).group_carrier) :
+    pi1_fmap.{u, u} (pmap_idmap.{u} X) a = a :=
+  SetTrunc_path.{u, u} (isSetSetTrunc.{u} (loops.{u} X).pointed_type)
+    (pi1_fmap.{u, u} (pmap_idmap.{u} X)) (fun b => b)
+    (fun p => <i> tr0.{u} ((@loops_fun_idmap.{u} X p) @ i)) a
