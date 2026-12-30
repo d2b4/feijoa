@@ -1,0 +1,259 @@
+-- Ported from Quince: theories/Combinatorics/FiniteSumTypes.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Sums over sums, products and equivalent types, in a commutative monoid. The sum over a finite type
+-- moves along an equivalence of types; over `Sum X Y` it is the sum of the two parts, over `X * Y`
+-- an iterated sum, over a contractible type its one term, and over `Bool` its two terms. A sum over
+-- `Fin n` is one term plus the sum with that term replaced by zero. Quince takes the statement
+-- shapes from Mathlib (`Fintype.sum_equiv`, `Fintype.sum_sum_type`, `Fintype.sum_prod_type`,
+-- `Finset.add_sum_erase`).
+
+module Combinatorics.FiniteSumTypes
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Relations
+import Foundations.Sums
+import Foundations.Truncation
+import Foundations.Equivalences
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Combinatorics.FiniteType
+import Combinatorics.FiniteClosure
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+
+-- `Bool` is `Sum Unit Unit`, so finite with two elements.
+def equiv_bool_unit_sum : Equiv.{0, 0} (Sum Unit Unit) Bool :=
+  qinvToEquiv.{0, 0}
+    (fun (s : Sum Unit Unit) => match s with | inl _ => true | inr _ => false end)
+    (fun (b : Bool) => match b return (_. Sum Unit Unit) with | true => inl tt | false => inr tt end)
+    (fun b => match b return (c. Path Bool
+        (match (match c return (_. Sum Unit Unit) with | true => inl tt | false => inr tt end) with | inl _ => true | inr _ => false end) c) with
+      | true => <i> true
+      | false => <i> false
+      end)
+    (fun s => match s return (t. Path (Sum Unit Unit)
+        (match (match t return (_. Bool) with | inl _ => true | inr _ => false end) return (_. Sum Unit Unit) with
+          | true => inl tt | false => inr tt end) t) with
+      | inl u => <i> inl tt
+      | inr u => <i> inr tt
+      end)
+
+instance def finite_bool : Finite.{0} Bool :=
+  finite_equiv_prime.{0, 0} (Sum Unit Unit) equiv_bool_unit_sum (@finite_sum.{0, 0} Unit Unit finite_unit finite_unit)
+
+theorem fcard_bool : fcard Bool = 2 := <i> 2
+
+section FiniteSumTypes
+  universe a u v
+  variable {A : U a} (plus : Plus.{a} A) (z : Zero.{a} A) [M : IsCommutativeMonoid.{a} plus z]
+  include plus z M
+
+  -- 1. Sums along equivalences, over sums and over products
+
+  theorem fsum_equiv {X : U u} {Y : U v} [fX : Finite.{u} X] [fY : Finite.{v} Y] (e : Equiv.{v, u} Y X) (f : X -> A) :
+      fsum plus z (fun (y : Y) => f (equivFun e y)) = fsum plus z f :=
+    truncRecProp (M.sg_set (fsum plus z (fun (y : Y) => f (equivFun e y))) (fsum plus z f))
+      (fun (d : Equiv.{u, 0} X (Fin (fcard X))) =>
+        trans (fsum_enum plus z (fcard X) (compEquiv.{v, u, 0} e d) (fun (y : Y) => f (equivFun e y)))
+          (trans (sum_fin_ext plus z (fcard X) (fun k => f (equivFun e (equivInv e (equivInv d k)))) (fun k => f (equivInv d k))
+              (fun k => ap f (equivSec e (equivInv d k))))
+            (sym (fsum_enum plus z (fcard X) d f))))
+      (merely_equiv_fin X)
+
+  theorem fsum_unit {X : U u} [fX : Finite.{u} X] [fXU : Finite.{u} (Sum X Unit)] (f : Sum X Unit -> A) :
+      fsum plus z {{M}} {{fXU}} f = plus (fsum plus z (fun (x : X) => f (inl x))) (f (inr tt)) :=
+    truncRecProp (M.sg_set (fsum plus z {{M}} {{fXU}} f) (plus (fsum plus z (fun (x : X) => f (inl x))) (f (inr tt))))
+      (fun (d : Equiv.{u, 0} X (Fin (fcard X))) =>
+        trans (@fsum_enum.{a, u} A plus z M (Sum X Unit) fXU (succ (fcard X))
+            (equiv_functor_sum_prime.{u, 0, 0, 0} d (idEquiv.{0} Unit)) f)
+          (ap (fun w => plus w (f (inr tt))) (sym (fsum_enum plus z (fcard X) d (fun (x : X) => f (inl x))))))
+      (merely_equiv_fin X)
+
+  theorem fsum_fin_zero (fE : Finite.{0} (Fin 0)) (f : Fin 0 -> A) : fsum plus z {{M}} {{fE}} f = z :=
+    @fsum_enum.{a, 0} A plus z M (Fin 0) fE 0 (idEquiv.{0} (Fin 0)) f
+
+  theorem fsum_sum_fin {X : U u} [fX : Finite.{u} X] (n : Nat) :
+      Pi (fXk : Finite.{u} (Sum X (Fin n))) (f : Sum X (Fin n) -> A) ->
+        fsum plus z {{M}} {{fXk}} f =
+          plus (fsum plus z (fun (x : X) => f (inl x))) (fsum plus z {{M}} {{finite_fin}} (fun (y : Fin n) => f (inr y))) :=
+    match n return (m. Pi (fXk : Finite.{u} (Sum X (Fin m))) (f : Sum X (Fin m) -> A) ->
+        fsum plus z {{M}} {{fXk}} f =
+          plus (fsum plus z (fun (x : X) => f (inl x))) (fsum plus z {{M}} {{finite_fin}} (fun (y : Fin m) => f (inr y)))) with
+    | zero => fun fXk f =>
+        trans (sym (@fsum_equiv.{a, u, u} A plus z M (Sum X (Fin 0)) X fXk fX (equiv_inverse.{u, u} (sum_empty_r.{u} X)) f))
+          (trans (sym (M.monoid_unit_r (fsum plus z (fun (x : X) => f (inl x)))))
+            (ap (plus (fsum plus z (fun (x : X) => f (inl x)))) (sym (fsum_fin_zero plus z finite_fin (fun (y : Fin 0) => f (inr y))))))
+    | succ m => fun fXk f =>
+        let g : Sum (Sum X (Fin m)) Unit -> A := fun s => f (equivFun (equiv_sum_assoc.{u, 0, 0} X (Fin m) Unit) s) in
+        let fS : Finite.{u} (Sum X (Fin m)) := @finite_sum.{u, 0} X (Fin m) fX (@finite_fin m) in
+        let s : A := fsum plus z (fun (x : X) => f (inl x)) in
+        let t : A := fsum plus z {{M}} {{finite_fin}} (fun (y : Fin m) => f (inr (inl y))) in
+        trans (sym (@fsum_equiv.{a, u, u} A plus z M (Sum X (Fin (succ m))) (Sum (Sum X (Fin m)) Unit) fXk
+            (@finite_succ.{u} (Sum X (Fin m)) fS) (equiv_sum_assoc.{u, 0, 0} X (Fin m) Unit) f))
+          (trans (@fsum_unit.{a, u} A plus z M (Sum X (Fin m)) fS (@finite_succ.{u} (Sum X (Fin m)) fS) g)
+            (trans (ap (fun w => plus w (f (inr (inr tt)))) (fsum_sum_fin plus z m fS (fun s => g (inl s))))
+              (trans (sym (M.sg_assoc s t (f (inr (inr tt)))))
+                (ap (plus s) (sym (@fsum_unit.{a, 0} A plus z M (Fin m) (@finite_fin m) (@finite_fin (succ m))
+                  (fun (y : Fin (succ m)) => f (inr y))))))))
+    end
+
+  theorem fsum_sum {X : U u} {Y : U v} [fX : Finite.{u} X] [fY : Finite.{v} Y] [fXY : Finite.{max u v} (Sum X Y)]
+      (f : Sum X Y -> A) :
+      fsum plus z {{M}} {{fXY}} f = plus (fsum plus z (fun (x : X) => f (inl x))) (fsum plus z (fun (y : Y) => f (inr y))) :=
+    truncRecProp (M.sg_set (fsum plus z {{M}} {{fXY}} f)
+        (plus (fsum plus z (fun (x : X) => f (inl x))) (fsum plus z (fun (y : Y) => f (inr y)))))
+      (fun (d : Equiv.{v, 0} Y (Fin (fcard Y))) =>
+        let fS : Finite.{u} (Sum X (Fin (fcard Y))) := @finite_sum.{u, 0} X (Fin (fcard Y)) fX (@finite_fin (fcard Y)) in
+        let e : Equiv.{u, max u v} (Sum X (Fin (fcard Y))) (Sum X Y) :=
+          equiv_functor_sum_prime.{u, u, 0, v} (idEquiv.{u} X) (equiv_inverse.{v, 0} d) in
+        trans (sym (@fsum_equiv.{a, max u v, u} A plus z M (Sum X Y) (Sum X (Fin (fcard Y))) fXY fS e f))
+          (trans (fsum_sum_fin plus z (fcard Y) fS (fun s => f (equivFun e s)))
+            (ap (plus (fsum plus z (fun (x : X) => f (inl x))))
+              (@fsum_equiv.{a, v, 0} A plus z M Y (Fin (fcard Y)) fY (@finite_fin (fcard Y)) (equiv_inverse.{v, 0} d)
+                (fun (y : Y) => f (inr y))))))
+      (merely_equiv_fin Y)
+
+  theorem fsum_prod_fin {Y : U v} [fY : Finite.{v} Y] (n : Nat) :
+      Pi (fkY : Finite.{v} (Fin n * Y)) (f : Fin n * Y -> A) ->
+        fsum plus z {{M}} {{fkY}} f = fsum plus z {{M}} {{finite_fin}} (fun (x : Fin n) => fsum plus z (fun (y : Y) => f (x, y))) :=
+    match n return (m. Pi (fkY : Finite.{v} (Fin m * Y)) (f : Fin m * Y -> A) ->
+        fsum plus z {{M}} {{fkY}} f = fsum plus z {{M}} {{finite_fin}} (fun (x : Fin m) => fsum plus z (fun (y : Y) => f (x, y)))) with
+    | zero => fun fkY f =>
+        trans (sym (@fsum_equiv.{a, v, 0} A plus z M (Fin 0 * Y) (Fin 0) fkY (@finite_fin 0) (equiv_inverse.{v, 0} (prod_empty_l.{v} Y)) f))
+          (trans (fsum_fin_zero plus z finite_fin (fun (x : Fin 0) => f (equivInv (prod_empty_l.{v} Y) x)))
+            (sym (fsum_fin_zero plus z finite_fin (fun (x : Fin 0) => fsum plus z (fun (y : Y) => f (x, y))))))
+    | succ m => fun fkY f =>
+        let fL : Finite.{v} (Fin m * Y) := @finite_prod.{0, v} (Fin m) Y (@finite_fin m) fY in
+        let fR : Finite.{v} (Unit * Y) := @finite_prod.{0, v} Unit Y finite_unit fY in
+        let fS : Finite.{v} (Sum (Fin m * Y) (Unit * Y)) := @finite_sum.{v, v} (Fin m * Y) (Unit * Y) fL fR in
+        let e : Equiv.{v, v} (Sum (Fin m * Y) (Unit * Y)) (Fin (succ m) * Y) :=
+          equiv_inverse.{v, v} (sum_distrib_r.{v, 0, 0} Y (Fin m) Unit) in
+        trans (sym (@fsum_equiv.{a, v, v} A plus z M (Fin (succ m) * Y) (Sum (Fin m * Y) (Unit * Y)) fkY fS e f))
+          (trans (@fsum_sum.{a, v, v} A plus z M (Fin m * Y) (Unit * Y) fL fR fS (fun s => f (equivFun e s)))
+            (trans (ap011 plus (fsum_prod_fin plus z m fL (fun (p : Fin m * Y) => f (inl (fst p), snd p)))
+                (sym (@fsum_equiv.{a, v, v} A plus z M (Unit * Y) Y fR fY (equiv_inverse.{v, v} (prod_unit_l.{v} Y))
+                  (fun (p : Unit * Y) => f (inr (fst p), snd p)))))
+              (sym (@fsum_unit.{a, 0} A plus z M (Fin m) (@finite_fin m) (@finite_fin (succ m))
+                (fun (x : Fin (succ m)) => fsum plus z (fun (y : Y) => f (x, y)))))))
+    end
+
+  theorem fsum_prod {X : U u} {Y : U v} [fX : Finite.{u} X] [fY : Finite.{v} Y] [fXY : Finite.{max u v} (X * Y)]
+      (f : X * Y -> A) :
+      fsum plus z {{M}} {{fXY}} f = fsum plus z (fun (x : X) => fsum plus z (fun (y : Y) => f (x, y))) :=
+    truncRecProp (M.sg_set (fsum plus z {{M}} {{fXY}} f) (fsum plus z (fun (x : X) => fsum plus z (fun (y : Y) => f (x, y)))))
+      (fun (d : Equiv.{u, 0} X (Fin (fcard X))) =>
+        let fS : Finite.{v} (Fin (fcard X) * Y) := @finite_prod.{0, v} (Fin (fcard X)) Y (@finite_fin (fcard X)) fY in
+        let e : Equiv.{v, max u v} (Fin (fcard X) * Y) (X * Y) :=
+          equiv_functor_prod_prime.{0, u, v, v} (equiv_inverse.{u, 0} d) (idEquiv.{v} Y) in
+        trans (sym (@fsum_equiv.{a, max u v, v} A plus z M (X * Y) (Fin (fcard X) * Y) fXY fS e f))
+          (trans (fsum_prod_fin plus z (fcard X) fS (fun p => f (equivFun e p)))
+            (@fsum_equiv.{a, u, 0} A plus z M X (Fin (fcard X)) fX (@finite_fin (fcard X)) (equiv_inverse.{u, 0} d)
+              (fun (x : X) => fsum plus z (fun (y : Y) => f (x, y))))))
+      (merely_equiv_fin X)
+
+  theorem fsum_contr {X : U u} (cX : isContr.{u} X) [fX : Finite.{u} X] (f : X -> A) : fsum plus z f = f (fst cX) :=
+    let e : Equiv.{u, 0} X (Fin 1) :=
+      compEquiv.{u, 0, 0} (equiv_contr_unit.{u} cX) (equiv_inverse.{0, 0} (sum_empty_l.{0} Unit)) in
+    trans (fsum_enum plus z 1 e f) (M.monoid_unit_l (f (fst cX)))
+
+  theorem fsum_bool (f : Bool -> A) : fsum plus z {{M}} {{finite_bool}} f = plus (f true) (f false) :=
+    let fU : Finite.{0} (Sum Unit Unit) := @finite_sum.{0, 0} Unit Unit finite_unit finite_unit in
+    trans (sym (@fsum_equiv.{a, 0, 0} A plus z M Bool (Sum Unit Unit) finite_bool fU equiv_bool_unit_sum f))
+      (trans (@fsum_sum.{a, 0, 0} A plus z M Unit Unit finite_unit finite_unit fU (fun s => f (equivFun equiv_bool_unit_sum s)))
+        (ap011 plus (@fsum_contr.{a, 0} A plus z M Unit isContrUnit finite_unit (fun _ => f true))
+          (@fsum_contr.{a, 0} A plus z M Unit isContrUnit finite_unit (fun _ => f false))))
+end FiniteSumTypes
+
+-- 2. One term picked out
+
+-- `x`, or zero where the proposition decided by `d` holds.
+def zero_if.{a, p} {A : U a} (z : A) {P : U p} (d : Decidable.{p} P) (x : A) : A :=
+  match d with
+  | inl _ => z
+  | inr _ => x
+  end
+
+theorem zero_if_yes.{a, p} {A : U a} (z : A) {P : U p} (d : Decidable.{p} P) (x : A) (w : P) : zero_if z d x = z :=
+  match d return (c. zero_if z c x = z) with
+  | inl _ => <i> z
+  | inr n => emptyRec _ (n w)
+  end
+
+theorem zero_if_no.{a, p} {A : U a} (z : A) {P : U p} (d : Decidable.{p} P) (x : A) (w : P -> Empty) : zero_if z d x = x :=
+  match d return (c. zero_if z c x = x) with
+  | inl y => emptyRec _ (w y)
+  | inr _ => <i> x
+  end
+
+theorem zero_if_iff.{a, p, q} {A : U a} (z : A) {P : U p} {Q : U q} (d : Decidable.{p} P) (e : Decidable.{q} Q) (x : A)
+    (g : P -> Q) (h : Q -> P) : zero_if z d x = zero_if z e x :=
+  match d return (c. zero_if z c x = zero_if z e x) with
+  | inl y => sym (zero_if_yes z e x (g y))
+  | inr n => sym (zero_if_no z e x (fun w => n (h w)))
+  end
+
+section SumRest
+  universe a
+  variable {A : U a} (plus : Plus.{a} A) (z : Zero.{a} A)
+  include plus z
+
+  -- The sum with the term at `r` replaced by zero.
+  def sum_fin_rest (n : Nat) (f : Fin n -> A) (r : Fin n) : A :=
+    sum_fin plus z n (fun k => zero_if z (decidablepaths_fin n k r) (f k))
+
+  theorem sum_fin_rest_ext (n : Nat) (f g : Fin n -> A) (r : Fin n) (h : Pi (k : Fin n) -> (k = r -> Empty) -> f k = g k) :
+      sum_fin_rest plus z n f r = sum_fin_rest plus z n g r :=
+    sum_fin_ext plus z n (fun k => zero_if z (decidablepaths_fin n k r) (f k)) (fun k => zero_if z (decidablepaths_fin n k r) (g k))
+      (fun k => match decidablepaths_fin n k r return (d. zero_if z d (f k) = zero_if z d (g k)) with
+        | inl _ => <i> z
+        | inr ne => h k ne
+        end)
+end SumRest
+
+section SumPick
+  universe a
+  variable {A : U a} (plus : Plus.{a} A) (z : Zero.{a} A) [M : IsCommutativeMonoid.{a} plus z]
+  include plus z M
+
+  theorem sum_fin_pick (n : Nat) : Pi (f : Fin n -> A) (r : Fin n) ->
+      sum_fin plus z n f = plus (f r) (sum_fin_rest plus z n f r) :=
+    match n return (m. Pi (f : Fin m -> A) (r : Fin m) -> sum_fin plus z m f = plus (f r) (sum_fin_rest plus z m f r)) with
+    | zero => fun f r => emptyRec _ r
+    | succ m => fun f r =>
+        let s : Fin (succ m) -> A := fun j => sum_fin plus z m (fun k => zero_if z (decidablepaths_fin (succ m) (inl k) j) (f (inl k))) in
+        match r return (j. sum_fin plus z (succ m) f = plus (f j) (sum_fin_rest plus z (succ m) f j)) with
+        | inl j =>
+            trans (ap (fun w => plus w (f (inr tt))) (sum_fin_pick plus z m (fun k => f (inl k)) j))
+              (trans (sym (M.sg_assoc (f (inl j)) (sum_fin_rest plus z m (fun k => f (inl k)) j) (f (inr tt))))
+                (ap (plus (f (inl j))) (ap011 plus
+                  (sum_fin_ext plus z m (fun k => zero_if z (decidablepaths_fin m k j) (f (inl k)))
+                    (fun k => zero_if z (decidablepaths_fin (succ m) (inl k) (inl j)) (f (inl k)))
+                    (fun k => zero_if_iff z (decidablepaths_fin m k j) (decidablepaths_fin (succ m) (inl k) (inl j)) (f (inl k))
+                      (fun p => <i> inl (p @ i)) (fun p => path_sum_inl p)))
+                  (sym (zero_if_no z (decidablepaths_fin (succ m) (inr tt) (inl j)) (f (inr tt)) (fun p => inr_ne_inl j tt p))))))
+        | inr t =>
+            trans (M.commonoid_comm (sum_fin plus z m (fun k => f (inl k))) (f (inr tt)))
+              (ap (plus (f (inr tt)))
+                (trans (sum_fin_ext plus z m (fun k => f (inl k))
+                    (fun k => zero_if z (decidablepaths_fin (succ m) (inl k) (inr tt)) (f (inl k)))
+                    (fun k => sym (zero_if_no z (decidablepaths_fin (succ m) (inl k) (inr tt)) (f (inl k)) (fun p => inl_ne_inr k tt p))))
+                  (trans (sym (M.monoid_unit_r (s (inr tt))))
+                    (ap (plus (s (inr tt)))
+                      (sym (zero_if_yes z (decidablepaths_fin (succ m) (inr tt) (inr tt)) (f (inr tt)) (<i> inr tt)))))))
+        end
+    end
+end SumPick
+
+-- 3. Examples
+
+theorem sum_fin_rest_bool_example :
+    sum_fin_rest.{0} andb true 3 (fun (k : Fin 3) => match k with | inl _ => true | inr _ => false end) (inr tt) = true :=
+  <i> true
+
+theorem sum_fin_rest_bool_example_prime : sum_fin_rest.{0} andb true 3 (fun (_ : Fin 3) => false) (inr tt) = false :=
+  <i> false

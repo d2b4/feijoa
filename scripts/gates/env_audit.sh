@@ -3,7 +3,7 @@
 #   env_audit.sh PROGRAM_MAIN[,PROGRAM_MAIN...] [FEIJOA_AUDIT_ARGS...]
 # //:env_audit_test runs it. To also replay every compiled declaration in Lean's kernel (#28):
 #   bazel test //:env_audit_test --test_arg=--replay
-# The replay fails now: https://github.com/d2b4/danblick/issues/47
+# The replay fails now: https://github.com/d2b4/feijoa/issues/607
 set -euo pipefail
 
 programs=$1

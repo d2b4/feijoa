@@ -224,7 +224,8 @@ def checkElabDeps (fuel : Nat) (deps : List SurfaceModule)
     Except SurfaceFrontErr (List CoreModule × SurfaceMetaEnv × List GlobalInfo × CheckState) := do
   let (coreDeps, globalsDeps) ← elaborated.mapError SurfaceFrontErr.elabErr
   let metaEnvDeps ← (checkSurfaceModsMatches (fuel + 512) [] deps coreDeps).mapError (fun e => SurfaceFrontErr.certErr (.valErr e))
-  let stDeps ← (checkModList fuel initCheckState coreDeps).mapError (fun e => SurfaceFrontErr.certErr (.coreErr e))
+  let stDeps ← (checkModList fuel initCheckState coreDeps).mapError fun e =>
+    (SurfaceCertErr.coreErr e).explain (explainKernelErr fuel deps coreDeps)
   .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps)
 
 /-- Check dependency modules (`deps`) end-to-end and return verified `(coreDeps, metaEnv, globals, checkState)`.
@@ -526,7 +527,11 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                       declPrefixCache := upsertDeclPrefix stAfterDeps.declPrefixCache declCacheEntry
                       lastStats := stats }
                   (stDone, [publishDiagnosticsNotif uri version? []])
-              | .failed okPrefixCks globalsAtFail _ failedAndRest ferr =>
+              | .failed okPrefixCks globalsAtFail stAtFail failedAndRest ferr0 =>
+                  let ferr := match ferr0, failedAndRest with
+                    | .certErr e, d :: _ => e.explain fun mod _ =>
+                        explainDecl stAfterDeps.fuel mod rootImpSpecs globalsAtFail stAtFail d
+                    | _, _ => ferr0
                   let validCks := prevCks ++ okPrefixCks
                   let declCacheEntry : DeclPrefixEntry :=
                     { mod := rootMod.name, depSources := depSources, impMods := rootImps,

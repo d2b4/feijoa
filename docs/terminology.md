@@ -69,6 +69,14 @@ So all of these use "core" in this sense, and the name for the other half varies
 
 **Sources:** the name is from [Mokhov, Mitchell and Peyton Jones](bibliography.md#mokhov-mitchell-and-peyton-jones-2020), §2.3. [Salsa](bibliography.md#salsa) calls its version "backdating".
 
+## Static argument transformation
+
+**Use:** *static argument transformation* for rewriting a recursion so that an argument which every recursive call passes on unchanged is no longer an argument of the recursion.
+
+**Source:** [Santos](bibliography.md#santos-1995) §7.1 defines it for Haskell, and calls such arguments static.
+
+**How Feijoa differs:** the [proposal for finite types](design/finite-types-in-programs.md#three-passes-over-the-extracted-program) applies it to folds that return functions, where it leaves a loop. For Santos the gain is that less is allocated and passed.
+
 ## Names not yet checked
 
 Neither of these has been compared with the literature. Check one when your work touches it, and move it to an entry above.

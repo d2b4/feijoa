@@ -179,7 +179,7 @@ A fold where only the last step has no recursive result (`match t with | nil => 
 **Alternatives.**
 
 - *Pass the recursive result as a delayed computation, as Haskell does.* A step that uses it twice would compute it twice, or the runtime would need a memory cell that CoreIR's evaluator does not have. The calls would also be nested on the stack.
-- *Turn each such fold into a function of a dummy argument, which calls itself where a branch needs the result.* A [trial](https://github.com/d2b4/danblick/pull/129) did this for the same defect, and the part of the pass that moves `let`s comes from it. Its folds have no list of waiting functions but nest on the stack: compiled programs overflowed between 10 and 30 million steps, and `extract --run` between one and three million. On its test programs ours is as fast, takes half the memory where it counts down, and does not overflow.
+- *Turn each such fold into a function of a dummy argument, which calls itself where a branch needs the result.* A trial that is not public did this for the same defect, and the part of the pass that moves `let`s comes from it. Its folds have no list of waiting functions but nest on the stack: compiled programs overflowed between 10 and 30 million steps, and `extract --run` between one and three million. On its test programs ours is as fast, takes half the memory where it counts down, and does not overflow.
 - *Emit a recursive Lean function for each fold.* That is what a programmer would write. It needs stack in proportion to the length of the list wherever the call is not the last thing, and `IRExpr.eval` would no longer be the function that runs.
 - *Ask authors to delay the recursion themselves.* They would have to know how the extractor runs a fold, and the usual merge would stay exponential without a warning.
 
@@ -219,6 +219,8 @@ Object-level HoTT propositions (`isProp P := Π x y : P, PathP (_. P) x y`) expr
 3. **General parametricity / `isProp` erasure (v2+):** Dropping arbitrary non-`PathP`/non-`Id` `isProp` fields remains deferred until justified by a parametricity proof.
 
 ### `Empty`, refutations and decisions (#410)
+
+[ADR-35](../decisions/adr-35-finite-types-as-numbers.md) decides that a live `emptyRec` will be lowered, in files without an axiom. This section describes the extractor until that is built.
 
 `eraseShape` maps `Empty` to `.erased`, as it does `PathP`, so a refutation `A -> Empty` erases completely and a decision `Sum P (P -> Empty)` lowers to `IRTy.sum T .unit`, where `T` is `P`'s erasure, or `.unit` when `P` is a path: one bit. Until #410 a syntactic check refused every type that mentioned `Empty` outside a `PathP`, which blocked every entry that computes through `int_dec_paths` and other decision procedures. The four questions #410 set:
 

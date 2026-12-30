@@ -23,7 +23,7 @@ private def expAppCode (name src : String) : String :=
   | .ok _ => "ok"
   | .error (.elabErr (.expectedSum ..)) => "NOT_SUM"
   | .error (.elabErr _) => "elab"
-  | .error (.certErr (.coreErr _)) => "kernel"
+  | .error (.certErr (.coreErr _)) | .error (.falseEq ..) => "kernel"
   | .error (.certErr (.valErr _)) => "validator"
   | .error (.parseOrGraph _) => "parse"
 
