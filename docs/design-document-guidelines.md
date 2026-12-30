@@ -123,7 +123,7 @@ We depart from them in four ways. In Rust, GHC and Rocq a group approves a propo
 | An agent called that third answer "a much larger project" without having looked at the code. | The owner asked why it would be larger |
 | The comparison was about the wrong equation. It gave the one for functions on a meridian, which Feijoa keeps, and not the one for coercion, which it would lose. Both reviewers passed it. | A test in Cubical Agda, made for the proposal. Its declared suspension lacks that equation too |
 | The proposal said that Feijoa's circle has an equation, because Agda's has it. | Both reviewers tested it in Feijoa |
-| The owner was asked with the proposal, and once more after it had merged. Neither message said which rules keep the choice with the owner. | The owner asked: "You've now written a design doc on the decision, why would you need outside input on this" (2026-12-30) |
+| The owner was asked with the proposal, and once more after it had merged. Neither message said which rules keep the choice with the owner. | The owner asked why outside input was needed when a design document on the decision existed (2026-12-30) |
 
 The recommendation stayed the same throughout. What changed is what it rests on, and that it now names a better next step, the graph quotient. The pull request with the proposal was open ten minutes after the owner asked for it, and merged an hour and a half later, so writing it first would have cost little.
 
@@ -132,7 +132,7 @@ Asking once with the proposal was right, because the statement guidelines of tha
 - **A change to the built-in types.** The reason given is that no check can catch a wrong rule. A change that only takes a type out adds no rule, so this reason does not reach it.
 - **A change that settles one of the specification's open questions.** The [first of them](design/specification.md#open-questions) asks which built-in types are essential, and named suspensions then. Until the owner answered, the specification said, the present behaviour was neither extended nor deleted. The reason given is that nobody has written down what is wanted. That does reach a removal.
 
-So the second rule alone was enough to need the owner's answer, and a message that named it would have told the owner why. The same day the owner asked for the rules to change, because such a decision "should be based on merits and analysis rather than escalation to me". A proposal now [settles both kinds of change](design/statement-changes.md#design-decisions).
+So the second rule alone was enough to need the owner's answer, and a message that named it would have told the owner why. The same day the owner asked for the rules to change, because such a decision should rest on merits and analysis and not on escalation to the owner. A proposal now [settles both kinds of change](design/statement-changes.md#design-decisions).
 
 **Who relies on this page.** The instructions that Fable and Antigravity follow, and the brief for the reviewer that Feijoa's runner starts, send reviewers here and do not repeat the rules. Neither is public. A pull request that renames this file or the review section "Design documents" needs a matching change to both, so its description says that.
 
