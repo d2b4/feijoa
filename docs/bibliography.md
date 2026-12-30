@@ -2,7 +2,7 @@
 
 This document lists the papers, theses, systems and standards that Feijoa's design draws on. Each entry gives the work's details, a stable link, and a line on what the work means for Feijoa, naming the decision, rule-sheet section or module it informs where there is one. Other documents cite a work by linking to its entry here, so a work's details live in one place. [Terminology](terminology.md) uses these works to choose Feijoa's names.
 
-An entry added after 2026-12-12 says how much of the work was read. Where an entry gives a stored copy, the file is in Danblick's shared store, and `danblick-docs ensure sha256:<digest>` in that repository fetches it. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
+An entry added after 2026-12-12 says how much of the work was read. Where an entry gives a stored copy, the file is in the owner's private store under that digest. The digest lets anyone who has the work check that it is the same file. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
 
 Entries are grouped by topic and ordered by year within a group. To add one, check its link and its details against the work or its publisher's record rather than from memory, give a DOI or arXiv identifier where one exists, and mark preprints and theses as such.
 
