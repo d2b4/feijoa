@@ -152,13 +152,13 @@ A homotopy type theory library for Lean 2, whose kernel has two higher inductive
 
 Thierry Coquand, Simon Huber and Anders Mörtberg. *On Higher Inductive Types in Cubical Type Theory.* LICS 2018, pp. 255–264, 2018. [doi:10.1145/3209108.3209197](https://doi.org/10.1145/3209108.3209197) · [arXiv:1802.01170](https://arxiv.org/abs/1802.01170)
 
-Adds spheres, the torus, suspensions, truncations and pushouts to cubical type theory, with judgmental computation rules for every constructor and a constructive semantics. Feijoa has the circle, suspensions, truncations and pushouts as built-in types. Suspensions and pushouts are separate types there, and §§3.3.3–3.4 say why transport is less direct on a pushout ([comparison](design/how-it-works.md#suspensions-from-pushouts)). §3.2 and the end of §3.4 leave a general scheme to later work ([proposal](design/higher-inductive-types.md)). For that we read §§2.2–2.3, 3.2, 3.3.3–3.4 and 4. Stored copy: `sha256:00ee7520c832afe3430e472fd07925f7c042b7695c74649e57790d4f91b574e6`.
+Adds spheres, the torus, suspensions, truncations and pushouts to cubical type theory, with judgmental computation rules for every constructor and a constructive semantics. Feijoa has the circle, truncations and pushouts as built-in types, and defines suspensions from pushouts. Suspensions and pushouts are separate types there, and §§3.3.3–3.4 say why transport is less direct on a pushout ([comparison](design/how-it-works.md#suspensions-from-pushouts)). §3.2 and the end of §3.4 leave a general scheme to later work ([proposal](design/higher-inductive-types.md)). For that we read §§2.2–2.3, 3.2, 3.3.3–3.4 and 4. Stored copy: `sha256:00ee7520c832afe3430e472fd07925f7c042b7695c74649e57790d4f91b574e6`.
 
 ### Cavallo and Harper 2019
 
 Evan Cavallo and Robert Harper. *Higher inductive types in cubical computational type theory.* Proceedings of the ACM on Programming Languages 3(POPL), pp. 1–27, 2019. [doi:10.1145/3290314](https://doi.org/10.1145/3290314) · [arXiv:1801.01568](https://arxiv.org/abs/1801.01568) (as *Computational Higher Type Theory IV: Inductive Types*)
 
-A schema of cubical inductive types with parameters, covering pushouts and truncations among others. [Rule sheet §5](design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a) follows it, with [Angiuli et al. 2021](#angiuli-et-al-2021), for `Susp A` and `Trunc A`, and [PoC 11](experiments/poc11-f6-quot-pushout.md) cites its §3.2 and §4.2 for coercion in a pushout whose span maps vary: §3.2 shows that `coe` does not commute with function application and repairs the boundary with an `fhcom`, and §4.2 gives the general Kan operations. In arXiv v3 the general rule for coercion is in §6.3, and §9 compares ways to reduce such types to simpler ones; the [proposal on higher inductive types](design/higher-inductive-types.md) uses both. Stored copy of v3: `sha256:08809f5ede67cde3f6ec4efd05646a8c6f3dc7fd32a319339b746dcbd342e41a`.
+A schema of cubical inductive types with parameters, covering pushouts and truncations among others. [Rule sheet §5](design/rule-sheet.md#5-fragment-f5-propositional-truncation-trunc-a) follows it, with [Angiuli et al. 2021](#angiuli-et-al-2021), for `Trunc A`, and [PoC 11](experiments/poc11-f6-quot-pushout.md) cites its §3.2 and §4.2 for coercion in a pushout whose span maps vary: §3.2 shows that `coe` does not commute with function application and repairs the boundary with an `fhcom`, and §4.2 gives the general Kan operations. In arXiv v3 the general rule for coercion is in §6.3, and §9 compares ways to reduce such types to simpler ones; the [proposal on higher inductive types](design/higher-inductive-types.md) uses both. Stored copy of v3: `sha256:08809f5ede67cde3f6ec4efd05646a8c6f3dc7fd32a319339b746dcbd342e41a`.
 
 ### van Doorn 2018
 
@@ -450,6 +450,12 @@ André Luís de Medeiros Santos. *Compilation by Transformation in Non-Strict Fu
 
 Defines and measures the [static argument transformation](terminology.md#static-argument-transformation) (§7.1), one of the passes proposed for [programs over finite types](design/finite-types-in-programs.md). Read: §7.1. Stored copy: `sha256:c5b9fc1f88bc938796818bda0add351984de914bae2b4fe69849d018bc07b660`.
 
+### Brent and Zimmermann 2010
+
+Richard P. Brent and Paul Zimmermann. *Modern Computer Arithmetic.* Cambridge University Press, 2010. Read in the authors' version 0.5.1: [arXiv:1004.4710](https://arxiv.org/abs/1004.4710)
+
+Its Algorithms 1.25 and 1.26 read and print a long number by halves, as extracted programs do ([reading and printing long numbers](design/extraction.md#reading-and-printing-long-numbers-586)). Read: §1.7. Stored copy: `sha256:2ef065f13156ec2c449f60bc9cd8eeaf22572c426825fda3d212c92c7f00e89b`.
+
 ### Harrison 2006
 
 John Harrison. *Towards self-verification of HOL Light.* IJCAR 2006, LNCS 4130, pp. 177–191, 2006. [doi:10.1007/11814771_17](https://doi.org/10.1007/11814771_17) · [author's copy](https://www.cl.cam.ac.uk/~jrh13/papers/holhol.pdf)
@@ -516,6 +522,18 @@ The Lean developers. The compiler of Lean 4.36.0, `Lean.Compiler.LCNF`, with `Le
 
 The compiler evaluates types with the elaborator's evaluator (`Meta.whnfD` and `Meta.whnf`), and the kernel has its own evaluator ([ADR-30](decisions/adr-30-one-evaluator.md)). Read: the calls to an evaluator in `ToLCNF.lean` and `Types.lean`, and the comments on the kernel's interface in `Environment.lean`. Stored copies: `sha256:361561e3430c1cff09ea14b089ec2bf6007c29ea0c1d3fc247d12c8853f4a96e`, `sha256:66faec7a6974d2ab29b302a06ceed44d5af1c40f009ac700a088eec6c1f8d0ae` and `sha256:e7b97a029388b84c3f69c58e8df9e30064415e34a863781e1843e8c6c15e0e8f`.
 
+### Lean 4 structural recursion
+
+The Lean developers. The elaborator of recursive definitions of Lean 4.36.0, `Lean.Elab.PreDefinition`. [Source](https://github.com/leanprover/lean4/tree/v4.36.0/src/Lean/Elab/PreDefinition)
+
+`structuralRecursion` turns a definition into the recursor for the kernel, and hands the compiler the definition as written, with its recursive calls (`addAndCompilePartialRec`): what Feijoa's [folds that stop early](design/extraction.md#folds-that-stop-early-592-599) are compared with. Read: these two functions, in `Structural/Main.lean` and `Basic.lean`. Stored copies: `sha256:8a86ae2d1bae7f1b6c3e52a86f20e3460eecf0dbb7f7a891a16f89971d36be29` and `sha256:44501571eeb51e3104469864f568f7fad02f66a5fea9e1ae94b9500fc249cb74`.
+
+### Berger, Lawrence, Nordvall Forsberg and Seisenberger 2015
+
+Ulrich Berger, Andrew Lawrence, Fredrik Nordvall Forsberg and Monika Seisenberger. *Extracting verified decision procedures: DPLL and resolution.* Logical Methods in Computer Science 11(1:6), 2015. [arXiv:1502.02131](https://arxiv.org/abs/1502.02131)
+
+Extracts a SAT solver with Minlog. Section 4 says that Minlog's eager evaluation computes a recursive call whether or not it is used, and that the translation to Haskell avoids this, the problem that Feijoa's [folds that stop early](design/extraction.md#folds-that-stop-early-592-599) solve in another way. Read: the abstract and section 4. Stored copy: `sha256:aded9ecd2d6d92b4004a8aabf05707371c002b2d04e713558c874d29b680f118`.
+
 ### Rocq extraction
 
 The Rocq development team. The extraction plugin of Rocq 9.1.1, `plugins/extraction/extraction.ml`, with `pretyping/reductionops.ml` and `kernel/conversion.ml`. [Source pages](https://ocaml.org/p/rocq-runtime/9.1.1/doc/index.html)
@@ -534,11 +552,23 @@ The Rocq development team. `ExtrOcamlNatInt.v` of the Rocq standard library 9.1.
 
 Maps `nat` to OCaml's `int`, with uncertified replacements for named functions, and says that the mapping alone does not change the complexity of a function: the first of the ways that Feijoa's [folds over `Nat`](design/extraction.md#folds-over-nat-568) are compared with. Read: the file. Stored copy: `sha256:5f732282e25788f8786ae811980fcea4dbf964b60d217ba7b2f464eb97ecccaa`.
 
+### Peyton Jones, Partain and Santos 1996
+
+Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindings to give faster programs.* ICFP 1996. [Authors' copy](https://www.microsoft.com/en-us/research/wp-content/uploads/1996/05/float.pdf)
+
+Moves a `let` inwards to the branch that uses it, and never into a function, in a compiler for a lazy language. Extracted programs do the same with a strict `let` ([folds that stop early](design/extraction.md#folds-that-stop-early-592-599)). Read: sections 1, 2 and 3.1. Stored copy: `sha256:1a514b986073e8c0544880e8b37702b8a6216fbb75c70dbf49453de2c659c052`.
+
+### Rocq division of naturals
+
+The Rocq development team. `Nat.v` of the core library of Rocq 9.1.1. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/theories/Corelib/Init/Nat.v)
+
+Defines division and remainder by `divmod`, one recursion on the dividend with two accumulators. Coq-HoTT's `nat_div_mod`, which `lib/` has ported, is the same recursion. The extractor recognizes its step ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: `divmod`, `div`, `modulo` and the comments on them. Stored copy: `sha256:aa616444db20a48256223c0a065731883ba105947ff13f1e63d4e6fc9e397666`.
+
 ### Lean 4 natural numbers
 
 The Lean developers. The type `Nat` of Lean 4.36.0, in `Init/Prelude.lean`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Init/Prelude.lean)
 
-The kernel and the compiler treat `Nat` specially and use binary numbers for it, and an attribute on each arithmetic function names the C function that replaces it ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the comment on `Nat` and the attributes on its functions. Stored copy: `sha256:4e328f8f9ab8c511907489e361c418d0d0ea31759d33863f166536c4f827133e`.
+The kernel and the compiler treat `Nat` specially and use binary numbers for it, and an attribute on each arithmetic function names the C function that replaces it ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the comment on `Nat` and the attributes on its functions; `lean_nat_pow` in [`runtime/object.cpp`](https://github.com/leanprover/lean4/blob/v4.36.0/src/runtime/object.cpp), which refuses an exponent of 2³² or more for a base above 1; `Nat.repr` and `toDigits` in `Init/Data/Repr.lean`, which divide by ten once for each digit of a large number. Stored copies: `sha256:4e328f8f9ab8c511907489e361c418d0d0ea31759d33863f166536c4f827133e`, `sha256:8191f01219b25f6e5c2d31cec7484fb2af079376f2678f1ec9382760b10df2e7` and `sha256:d61665f84f97f41c7d49a6e7746621dd6842878b127306ea67a27d706187ec15`.
 
 ### Lean 4 finite numbers
 
@@ -556,7 +586,7 @@ The type `'I_n` pairs a number with a proof that it is below `n` ([comparison](d
 
 The Agda team. *Built-ins,* in the user manual of Agda 2.8.0. [Source](https://github.com/agda/agda/blob/v2.8.0/doc/user-manual/language/built-ins.lagda.rst)
 
-A pragma binds a user's definition to a primitive such as `NATPLUS`, and the primitive computes on closed terms ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the section on natural numbers. Stored copy: `sha256:9a248fdfdb3160e9fc05a50bfd6ef03bbdcc0000c0d432163e5918b6472036f5`.
+A pragma binds a user's definition to a primitive such as `NATPLUS`, and the primitive computes on closed terms ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Before it accepts a binding, Agda checks that the definition satisfies the equations of the operation, among them the ones for division and remainder. Read: the section on natural numbers; the checks for division and remainder in [`TypeChecking/Rules/Builtin.hs`](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Rules/Builtin.hs), and the formula that computes them in [`TypeChecking/Primitive.hs`](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Primitive.hs). Stored copies: `sha256:9a248fdfdb3160e9fc05a50bfd6ef03bbdcc0000c0d432163e5918b6472036f5`, `sha256:dc9f6915ca68764dcf1e5f87d6a07d2df224584e78a9a2542d7f2256d84b5637` and `sha256:72d52c8e8f820ec6d3a0b4b8ae7e00560b0e1fc645de0afccca60ae55768c9cd`.
 
 ### Agda finite types
 
@@ -821,6 +851,16 @@ Feijoa's sibling: mechanized metatheory of Cartesian cubical type systems in Roc
 Quince. Private repository. [GitHub](https://github.com/d2b4/quince)
 
 Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the source of most `lib/` ports ([library ledger](../lib/LEDGER.md)).
+
+### CPython parser
+
+The CPython developers. *Guide to the parser*, `InternalDocs/parser.md`, at tag `v3.14.0`. [Source](https://github.com/python/cpython/blob/v3.14.0/InternalDocs/parser.md)
+
+Describes a parser that looks for a precise error only in a second run, after the first has failed, so that correct programs do not pay for it. Feijoa finds the place of an elaboration error the same way ([where an error is](design/elaborator.md#where-an-error-is)). Read: the parts on `invalid_` rules and on syntax errors.
+
+### Sources on error positions
+
+How three provers record where an argument was left out, read on 2026-12-30 in the files named here only: [Lean 4](#lean-4) `v4.36.0`, [`TermElabM.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Elab/Term/TermElabM.lean) (`MVarErrorInfo`: the metavariable, the syntax and the kind of argument); [Rocq](#rocq) `V9.1.0`, [`evar_kinds.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/engine/evar_kinds.ml) (`ImplicitArg`: the function and the parameter) and [`himsg.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/vernac/himsg.ml), whose message, "the implicit parameter ... of ... whose type is ...", Feijoa's follows; Agda `v2.7.0.1`, [`MetaVars.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Monad/MetaVars.hs) (`createMetaInfo`: the source range). Stored copy, with CPython's file: `sha256:57d531b1eb49b1807d4ee1102db6f9b3b932d8221900d47081e91d0a4bcda7bf`.
 
 ### Sources on bound variables and suspensions
 

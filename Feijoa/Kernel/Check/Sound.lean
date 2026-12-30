@@ -119,28 +119,6 @@ private theorem subValid_listStep {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : C
     rw [hrep]
     exact .var hCtx j.succ.succ.succ
 
-private theorem subValid_suspMerid {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {A : Ty d n} (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) :
-    SubValid S Φ.dshift (.snoc Γ.dshift A.dshift)
-      (.snoc Γ.dshift (.susp A.dshift)) TSub.suspMerid := by
-  have hCtx : CtxWf S Φ.dshift (.snoc Γ.dshift A.dshift) := .snoc hΓ.dshift hA.dshift
-  intro x
-  refine Fin.cases ?_ (fun j => ?_) x
-  · change HasType S Φ.dshift (.snoc Γ.dshift A.dshift)
-      (.merid (.var 0) (.var 0)) ((Ty.susp A.dshift).tshift.tsubst TSub.suspMerid)
-    have hrep : (Ty.susp A.dshift).tshift.tsubst TSub.suspMerid = .susp A.dshift.tshift := by
-      simp only [Ty.tshift, Ty.tsubst_tren]
-      exact Ty.tsubst_ofRen TRen.shift (.susp A.dshift)
-    rw [hrep]
-    exact .merid (.var 0) (.var hCtx 0)
-  · change HasType S Φ.dshift (.snoc Γ.dshift A.dshift)
-      (.var j.succ) ((Γ.dshift.lookup j).tshift.tsubst TSub.suspMerid)
-    have hrep : (Γ.dshift.lookup j).tshift.tsubst TSub.suspMerid = (Γ.dshift.lookup j).tshift := by
-      simp only [Ty.tshift, Ty.tsubst_tren]
-      exact Ty.tsubst_ofRen TRen.shift _
-    rw [hrep]
-    exact .var hCtx j.succ
-
 private theorem subValid_inTruncSub {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) :
     SubValid S Φ (.snoc Γ A) (.snoc Γ (.trunc A)) TSub.inTruncSub := by
@@ -456,29 +434,6 @@ private theorem bidirStep_congr
           | true =>
               simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
               rw [hg _ _ x _ (by dsimp only [tmDepth]; omega)]
-  | .merid a _ =>
-      dsimp only [bidirStep]; cases expected with | none => rfl | some E =>
-        dsimp only [withExpected]; refine bind_congr_eq rfl fun E' => ?_
-        split
-        · rw [hg _ _ a _ (by dsimp only [tmDepth]; omega)]
-        · rfl
-  | .suspRec C nTerm sTerm m x =>
-      dsimp only [bidirStep]
-      refine bind_congr_eq (hg _ _ x _ (by dsimp only [tmDepth]; omega)) fun Tx => ?_
-      refine bind_congr_eq rfl fun Tx' => ?_
-      split
-      · refine bind_congr_eq (hf _ _ C (by dsimp only [tmDepth]; omega)) fun _ => ?_
-        refine bind_congr_eq (hg _ _ nTerm _ (by dsimp only [tmDepth]; omega)) fun _ => ?_
-        refine bind_congr_eq (hg _ _ sTerm _ (by dsimp only [tmDepth]; omega)) fun _ => ?_
-        rw [hg _ _ m _ (by dsimp only [tmDepth]; omega)]
-      · rfl
-  | .coeSusp A r r' b =>
-      dsimp only [bidirStep]
-      refine bind_congr_eq (hf _ _ A (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
-      rw [hg _ _ b _ (by dsimp only [tmDepth, tyDepth]; omega)]
-  | .cSusp a =>
-      dsimp only [bidirStep]
-      rw [hg _ _ a _ (by dsimp only [tmDepth]; omega)]
   | .inTrunc a =>
       dsimp only [bidirStep]; cases expected with | none => rfl | some E =>
         dsimp only [withExpected]; refine bind_congr_eq rfl fun E' => ?_
@@ -809,9 +764,6 @@ mutual
         rw [checkTyWf_unfold] at h; dsimp only [checkTyWfStep] at h
         exact .list (checkTyWf_sound hSig fuel hΓ A h)
     | .s1 => exact .s1 hΓ
-    | .susp A =>
-        rw [checkTyWf_unfold] at h; dsimp only [checkTyWfStep] at h
-        exact .susp (checkTyWf_sound hSig fuel hΓ A h)
     | .trunc A =>
         rw [checkTyWf_unfold] at h; dsimp only [checkTyWfStep] at h
         exact .trunc (checkTyWf_sound hSig fuel hΓ A h)
@@ -1556,179 +1508,6 @@ mutual
     | .cS1 l =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
         exact finish_sound hSig fuel expected hExp (.cS1 l hΓ) h
-    | .north =>
-        cases expected with
-        | none => rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h; cases h
-        | some E =>
-            rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
-            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
-            split at h1
-            · cases h1
-              cases hE' with
-              | susp hA =>
-                  exact ⟨.conv (.north hA) hEEq.sym, fun _ hE => by cases hE; rfl⟩
-            · cases h1
-    | .south =>
-        cases expected with
-        | none => rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h; cases h
-        | some E =>
-            rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
-            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
-            split at h1
-            · cases h1
-              cases hE' with
-              | susp hA =>
-                  exact ⟨.conv (.south hA) hEEq.sym, fun _ hE => by cases hE; rfl⟩
-            · cases h1
-    | .merid a r =>
-        cases expected with
-        | none => rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h; cases h
-        | some E =>
-            rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
-            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
-            split at h1
-            · next A =>
-                obtain ⟨_, h2, h3⟩ := CheckOutcome.map_ok h1
-                subst h3
-                cases hE' with
-                | susp hA =>
-                    obtain ⟨ha, haeq⟩ := bidir_sound hSig fuel hΓ a (some A)
-                      (fun _ hE => by cases hE; exact hA) h2
-                    rw [haeq _ rfl] at ha
-                    exact ⟨.conv (.merid r ha) hEEq.sym, fun _ hE => by cases hE; rfl⟩
-            · cases h1
-    | .suspRec C nTerm sTerm m x =>
-        rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        unfold_fast at h
-        obtain ⟨Tx, h1, h2⟩ := CheckOutcome.bind_ok h
-        obtain ⟨Tx', hwh, h2⟩ := CheckOutcome.bind_ok h2
-        obtain ⟨hx0, _⟩ := bidir_sound hSig fuel hΓ x none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTxEq, hTx'⟩ := whnfTy_sound hSig fuel (hx0.tyWf hSig) hwh
-        split at h2
-        · next A =>
-            have hx : HasType S Φ Γ x (.susp A) := .conv hx0 hTxEq
-            cases hTx' with
-            | susp hA =>
-                obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
-                obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
-                obtain ⟨_, h7, h8⟩ := CheckOutcome.bind_ok h6
-                obtain ⟨_, h9, h10⟩ := CheckOutcome.bind_ok h8
-                obtain ⟨ok0, h11, h12⟩ := CheckOutcome.bind_ok h10
-                cases ok0 with
-                | false => cases h12
-                | true =>
-                    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h12
-                    obtain ⟨ok1, h13, h14⟩ := CheckOutcome.bind_ok h12
-                    cases ok1 with
-                    | false => cases h14
-                    | true =>
-                        simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h14
-                        have hC := checkTyWf_sound hSig fuel (.snoc hΓ (.susp hA)) C h3
-                        obtain ⟨hn, hneq⟩ := bidir_sound hSig fuel hΓ nTerm (some (C.tsubst1 .north))
-                          (fun _ hE => by cases hE; exact hC.tsubst1 hΓ (.north hA)) h5
-                        rw [hneq _ rfl] at hn
-                        obtain ⟨hs, hseq⟩ := bidir_sound hSig fuel hΓ sTerm (some (C.tsubst1 .south))
-                          (fun _ hE => by cases hE; exact hC.tsubst1 hΓ (.south hA)) h7
-                        rw [hseq _ rfl] at hs
-                        have hMeridCtx : CtxWf S Φ.dshift (.snoc Γ.dshift A.dshift) := .snoc hΓ.dshift hA.dshift
-                        have hMeridWf : TyWf S Φ.dshift (.snoc Γ.dshift A.dshift)
-                            (C.dshift.tsubst TSub.suspMerid) :=
-                          hC.dshift.tsubst hMeridCtx (subValid_suspMerid hΓ hA)
-                        obtain ⟨hm, hmeq⟩ := bidir_sound hSig fuel hMeridCtx m
-                          (some (C.dshift.tsubst TSub.suspMerid))
-                          (fun _ hE => by cases hE; exact hMeridWf) h9
-                        rw [hmeq _ rfl] at hm
-                        have hΓA : CtxWf S Φ (.snoc Γ A) := .snoc hΓ hA
-                        have hSubVal0 : SubValid S Φ (.snoc Γ A) (.snoc Γ (.susp A))
-                            (TSub.replace0 (.merid (.var 0) .zero)) := by
-                          intro idx
-                          refine Fin.cases ?_ (fun j => ?_) idx
-                          · change HasType S Φ (.snoc Γ A) (.merid (.var 0) .zero) ((Ty.susp A).tshift.tsubst _)
-                            have hty : (Ty.susp A).tshift.tsubst (TSub.replace0 (.merid (.var 0) .zero)) = .susp A.tshift := by
-                              rw [Ty.tshift, Ty.tsubst_tren]; exact Ty.tsubst_ofRen TRen.shift (.susp A)
-                            rw [hty]; exact .merid .zero (.var hΓA 0)
-                          · change HasType S Φ (.snoc Γ A) (.var j.succ) ((Γ.lookup j).tshift.tsubst _)
-                            have hty : (Γ.lookup j).tshift.tsubst (TSub.replace0 (.merid (.var 0) .zero)) = (Γ.lookup j).tshift := by
-                              rw [Ty.tshift, Ty.tsubst_tren]; exact Ty.tsubst_ofRen TRen.shift (Γ.lookup j)
-                            rw [hty]; exact .var hΓA j.succ
-                        have hSubEq0 : SubEq S Φ (.snoc Γ A) (.snoc Γ (.susp A))
-                            (TSub.replace0 (.merid (.var 0) .zero)) (TSub.replace0 .north) := by
-                          intro idx
-                          refine Fin.cases ?_ (fun j => ?_) idx
-                          · change TmEq S Φ (.snoc Γ A) (.merid (.var 0) .zero) .north ((Ty.susp A).tshift.tsubst _)
-                            have hty : (Ty.susp A).tshift.tsubst (TSub.replace0 (.merid (.var 0) .zero)) = .susp A.tshift := by
-                              rw [Ty.tshift, Ty.tsubst_tren]; exact Ty.tsubst_ofRen TRen.shift (.susp A)
-                            rw [hty]; exact .merid_zero (.var hΓA 0)
-                          · change TmEq S Φ (.snoc Γ A) (.var j.succ) (.var j.succ) ((Γ.lookup j).tshift.tsubst _)
-                            have hty : (Γ.lookup j).tshift.tsubst (TSub.replace0 (.merid (.var 0) .zero)) = (Γ.lookup j).tshift := by
-                              rw [Ty.tshift, Ty.tsubst_tren]; exact Ty.tsubst_ofRen TRen.shift (Γ.lookup j)
-                            rw [hty]; exact .refl (.var hΓA j.succ)
-                        have hSubVal1 : SubValid S Φ (.snoc Γ A) (.snoc Γ (.susp A))
-                            (TSub.replace0 (.merid (.var 0) .one)) := by
-                          intro idx
-                          refine Fin.cases ?_ (fun j => ?_) idx
-                          · change HasType S Φ (.snoc Γ A) (.merid (.var 0) .one) ((Ty.susp A).tshift.tsubst _)
-                            have hty : (Ty.susp A).tshift.tsubst (TSub.replace0 (.merid (.var 0) .one)) = .susp A.tshift := by
-                              rw [Ty.tshift, Ty.tsubst_tren]; exact Ty.tsubst_ofRen TRen.shift (.susp A)
-                            rw [hty]; exact .merid .one (.var hΓA 0)
-                          · change HasType S Φ (.snoc Γ A) (.var j.succ) ((Γ.lookup j).tshift.tsubst _)
-                            have hty : (Γ.lookup j).tshift.tsubst (TSub.replace0 (.merid (.var 0) .one)) = (Γ.lookup j).tshift := by
-                              rw [Ty.tshift, Ty.tsubst_tren]; exact Ty.tsubst_ofRen TRen.shift (Γ.lookup j)
-                            rw [hty]; exact .var hΓA j.succ
-                        have hSubEq1 : SubEq S Φ (.snoc Γ A) (.snoc Γ (.susp A))
-                            (TSub.replace0 (.merid (.var 0) .one)) (TSub.replace0 .south) := by
-                          intro idx
-                          refine Fin.cases ?_ (fun j => ?_) idx
-                          · change TmEq S Φ (.snoc Γ A) (.merid (.var 0) .one) .south ((Ty.susp A).tshift.tsubst _)
-                            have hty : (Ty.susp A).tshift.tsubst (TSub.replace0 (.merid (.var 0) .one)) = .susp A.tshift := by
-                              rw [Ty.tshift, Ty.tsubst_tren]; exact Ty.tsubst_ofRen TRen.shift (.susp A)
-                            rw [hty]; exact .merid_one (.var hΓA 0)
-                          · change TmEq S Φ (.snoc Γ A) (.var j.succ) (.var j.succ) ((Γ.lookup j).tshift.tsubst _)
-                            have hty : (Γ.lookup j).tshift.tsubst (TSub.replace0 (.merid (.var 0) .one)) = (Γ.lookup j).tshift := by
-                              rw [Ty.tshift, Ty.tsubst_tren]; exact Ty.tsubst_ofRen TRen.shift (Γ.lookup j)
-                            rw [hty]; exact .refl (.var hΓA j.succ)
-                        have hm0_ty : HasType S Φ (.snoc Γ A) (m.dsubst1 .zero) (C.tsubst1 .north).tshift := by
-                          have hh : HasType S Φ (.snoc Γ A) (m.dsubst1 .zero)
-                              ((C.dshift.tsubst TSub.suspMerid).dsubst1 .zero) := hm.dsubst1 .zero
-                          rw [Ty.suspMerid_dsubst1_eq] at hh
-                          have hty : TyEq S Φ (.snoc Γ A) (C.tsubst (TSub.replace0 (.merid (.var 0) .zero)))
-                              (C.tsubst1 .north).tshift := by
-                            rw [Ty.tshift_tsubst1_closed_tm]; exact hC.tsubst_cong hΓA hSubVal0 hSubEq0
-                          exact .conv hh hty
-                        have hm1_ty : HasType S Φ (.snoc Γ A) (m.dsubst1 .one) (C.tsubst1 .south).tshift := by
-                          have hh : HasType S Φ (.snoc Γ A) (m.dsubst1 .one)
-                              ((C.dshift.tsubst TSub.suspMerid).dsubst1 .one) := hm.dsubst1 .one
-                          rw [Ty.suspMerid_dsubst1_eq] at hh
-                          have hty : TyEq S Φ (.snoc Γ A) (C.tsubst (TSub.replace0 (.merid (.var 0) .one)))
-                              (C.tsubst1 .south).tshift := by
-                            rw [Ty.tshift_tsubst1_closed_tm]; exact hC.tsubst_cong hΓA hSubVal1 hSubEq1
-                          exact .conv hh hty
-                        have hm0 := convTm_sound hSig fuel hm0_ty (hn.tshift hΓ hA) h11
-                        have hm1 := convTm_sound hSig fuel hm1_ty (hs.tshift hΓ hA) h13
-                        exact finish_sound hSig fuel expected hExp (.suspRec hA hC hn hs hm hm0 hm1 hx) h14
-        · cases h2
-    | .coeSusp A r r' b =>
-        rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        unfold_fast at h
-        obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
-        obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
-        have hA := checkTyWf_sound hSig fuel hΓ.dshift A h1
-        obtain ⟨hb, hbeq⟩ := bidir_sound hSig fuel hΓ b (some (.susp (A.dsubst1 r)))
-          (fun _ hE => by cases hE; exact .susp (hA.dsubst1 r)) h3
-        rw [hbeq _ rfl] at hb
-        exact finish_sound hSig fuel expected hExp (.coeSusp hA hb) h4
-    | .cSusp a =>
-        rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
-        obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
-        obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
-        split at h2
-        · exact finish_sound hSig fuel expected hExp (.cSusp (.conv ha0 hTaEq)) h2
-        · cases h2
     | .inTrunc a =>
         cases expected with
         | none => rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h; cases h

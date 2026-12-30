@@ -22,7 +22,6 @@ namespace Feijoa.Syntax
 /-- Constant-time `Bool` equality on `TyUnOp`. -/
 def TyUnOp.beq : TyUnOp → TyUnOp → Bool
   | .list, .list => true
-  | .susp, .susp => true
   | .trunc, .trunc => true
   | _, _ => false
 
@@ -47,7 +46,6 @@ def TmUnOp.beq : TmUnOp → TmUnOp → Bool
   | .snd, .snd => true
   | .lift, .lift => true
   | .cList, .cList => true
-  | .cSusp, .cSusp => true
   | .inTrunc, .inTrunc => true
   | .cTrunc, .cTrunc => true
   | .quotIn, .quotIn => true
@@ -72,8 +70,6 @@ theorem TmBinOp.beq_eq_decide (a b : TmBinOp) : a.beq b = decide (a = b) := by
 /-- Constant-time `Bool` equality on `TmDim1Op`. -/
 def TmDim1Op.beq : TmDim1Op → TmDim1Op → Bool
   | .papp, .papp => true
-  | .merid, .merid => true
-  | _, _ => false
 
 theorem TmDim1Op.beq_eq_decide (a b : TmDim1Op) : a.beq b = decide (a = b) := by
   cases a <;> cases b <;> rfl
@@ -163,8 +159,6 @@ def TmLeaf.beqFast :
   | .abort, other => match other with | .abort => Bool.true | _ => Bool.false
   | .nil, other => match other with | .nil => Bool.true | _ => Bool.false
   | .base, other => match other with | .base => Bool.true | _ => Bool.false
-  | .north, other => match other with | .north => Bool.true | _ => Bool.false
-  | .south, other => match other with | .south => Bool.true | _ => Bool.false
   | .natLit k, other =>
       match other with
       | .natLit k' => if k = k' then Bool.true else Bool.false
@@ -599,23 +593,6 @@ mutual
                     | Bool.false => Bool.false
                     | Bool.true =>
                         x.beqFast x'
-        | _ => Bool.false
-    | .suspRec C nT sT mt x, other =>
-        match other with
-        | .suspRec C' nT' sT' mt' x' =>
-            match C.beqFast C' with
-            | Bool.false => Bool.false
-            | Bool.true =>
-                match nT.beqFast nT' with
-                | Bool.false => Bool.false
-                | Bool.true =>
-                    match sT.beqFast sT' with
-                    | Bool.false => Bool.false
-                    | Bool.true =>
-                        match mt.beqFast mt' with
-                        | Bool.false => Bool.false
-                        | Bool.true =>
-                            x.beqFast x'
         | _ => Bool.false
     | .squash x y r, other =>
         match other with

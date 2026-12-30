@@ -32,6 +32,158 @@ theorem charToDigit_digitToChar (d : Nat) (hd : d < 10) :
   | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 => rfl
   | d + 10 => omega
 
+/-! ### Long numbers
+
+`Runtime` splits a long number in the middle. The proofs below are about one digit at a time, so first
+both directions are shown to agree with that. -/
+
+private theorem encodeNatAux_fuel : ∀ (f g n : Nat) (acc : List Char), f > n → g > n →
+    encodeNatAux f n acc = encodeNatAux g n acc
+  | 0, _, _, _, h, _ => absurd h (Nat.not_lt_zero _)
+  | _ + 1, 0, _, _, _, h => absurd h (Nat.not_lt_zero _)
+  | f + 1, g + 1, n, acc, hf, hg => by
+      simp only [encodeNatAux]
+      by_cases hlt : n < 10
+      · simp only [hlt, ↓reduceIte]
+      · simp only [hlt, ↓reduceIte]
+        exact encodeNatAux_fuel f g (n / 10) _ (by omega) (by omega)
+
+private theorem encodePadded_mod : ∀ (m n : Nat) (acc : List Char),
+    encodePadded m (n % 10 ^ m) acc = encodePadded m n acc
+  | 0, _, _ => rfl
+  | m + 1, n, acc => by
+      simp only [encodePadded]
+      have h : n % 10 ^ (m + 1) = n % 10 + 10 * (n / 10 % 10 ^ m) := by
+        have hq := Nat.div_add_mod (n / 10) (10 ^ m)
+        have hr := Nat.mod_lt (n / 10) (Nat.pow_pos (a := 10) (n := m) (by decide))
+        have hn : n = 10 ^ m * 10 * (n / 10 / 10 ^ m) + (n % 10 + 10 * (n / 10 % 10 ^ m)) := by
+          rw [Nat.mul_right_comm]; omega
+        rw [Nat.pow_succ]
+        exact (congrArg (· % (10 ^ m * 10)) hn).trans
+          ((Nat.mul_add_mod _ _ _).trans (Nat.mod_eq_of_lt (by omega)))
+      rw [show n % 10 ^ (m + 1) % 10 = n % 10 by omega,
+        show n % 10 ^ (m + 1) / 10 = n / 10 % 10 ^ m by omega, encodePadded_mod m]
+
+private theorem encodePadded_add : ∀ (a b n : Nat) (acc : List Char),
+    encodePadded (a + b) n acc = encodePadded a (n / 10 ^ b) (encodePadded b n acc)
+  | _, 0, n, _ => by rw [Nat.pow_zero, Nat.div_one]; rfl
+  | a, b + 1, n, acc => by
+      rw [← Nat.add_assoc, encodePadded, encodePadded, encodePadded_add a b, Nat.div_div_eq_div_mul, Nat.pow_succ, Nat.mul_comm 10]
+
+private theorem encodeNatAux_split : ∀ (m n : Nat) (acc : List Char), 10 ^ m ≤ n →
+    encodeNatAux (n + 1) n acc =
+      encodeNatAux (n / 10 ^ m + 1) (n / 10 ^ m) (encodePadded m n acc)
+  | 0, n, _, _ => by rw [Nat.pow_zero, Nat.div_one]; rfl
+  | m + 1, n, acc, h => by
+      rw [Nat.pow_succ] at h
+      have hpos : 0 < 10 ^ m := Nat.pow_pos (by decide)
+      have h10 : ¬ n < 10 := by omega
+      rw [encodeNatAux]
+      simp only [h10, ↓reduceIte, encodePadded]
+      rw [encodeNatAux_fuel n (n / 10 + 1) (n / 10) _ (by omega) (by omega),
+        encodeNatAux_split m (n / 10) _ (by omega), Nat.div_div_eq_div_mul, Nat.pow_succ, Nat.mul_comm 10]
+
+/-- The first `k` powers of ten that `encodeNatChars` splits at, the highest first. -/
+private def splitPowers : Nat → List Nat
+  | 0 => []
+  | k + 1 => 10 ^ (16 * 2 ^ k) :: splitPowers k
+
+private theorem squaresUpTo_eq : ∀ (fuel n k : Nat),
+    ∃ j, squaresUpTo fuel n (10 ^ (16 * 2 ^ k)) (splitPowers k) = splitPowers j
+  | 0, _, k => ⟨k, rfl⟩
+  | fuel + 1, n, k => by
+      rw [squaresUpTo]
+      split
+      · exact ⟨k, rfl⟩
+      · rw [← Nat.pow_add, show 16 * 2 ^ k + 16 * 2 ^ k = 16 * 2 ^ (k + 1) by omega]
+        exact squaresUpTo_eq fuel n (k + 1)
+
+private theorem encodeHalves_eq : ∀ (k n : Nat) (acc : List Char),
+    encodeHalves (splitPowers k) n acc = encodePadded (16 * 2 ^ k) n acc
+  | 0, _, _ => rfl
+  | k + 1, n, acc => by
+      rw [splitPowers, encodeHalves, encodeHalves_eq k, encodeHalves_eq k, encodePadded_mod,
+        ← encodePadded_add, show 16 * 2 ^ k + 16 * 2 ^ k = 16 * 2 ^ (k + 1) by omega]
+
+private theorem encodeSplit_eq : ∀ (k n : Nat) (acc : List Char),
+    encodeSplit (splitPowers k) n acc = encodeNatAux (n + 1) n acc
+  | 0, _, _ => rfl
+  | k + 1, n, acc => by
+      rw [splitPowers, encodeSplit]
+      split
+      · exact encodeSplit_eq k n acc
+      · rename_i h
+        rw [encodeSplit_eq k, encodeHalves_eq, encodePadded_mod,
+          ← encodeNatAux_split _ n acc (Nat.le_of_not_lt h)]
+
+/-- `encodeNatChars` prints the digits that dividing by ten again and again gives. -/
+theorem encodeNatChars_eq (n : Nat) : encodeNatChars n = encodeNatAux (n + 1) n [] := by
+  obtain ⟨j, hj⟩ := squaresUpTo_eq 64 n 0
+  exact (congrArg (encodeSplit · n []) hj).trans (encodeSplit_eq j n [])
+
+private theorem joinPairs_eq (b : Nat) : ∀ (ds acc : List Nat),
+    joinPairs b ds acc = acc.reverse ++ joinPairs b ds []
+  | [], _ | [_], _ => rfl
+  | x :: y :: ds, acc => by
+      rw [joinPairs, joinPairs_eq b ds, joinPairs, joinPairs_eq b ds [_]]
+      simp
+
+private theorem digitsValue_joinPairs (b : Nat) : ∀ ds : List Nat,
+    digitsValue (b * b) (joinPairs b ds []) = digitsValue b ds
+  | [] => rfl
+  | [d] => by simp [joinPairs, digitsValue]
+  | x :: y :: ds => by
+      rw [joinPairs, joinPairs_eq]
+      simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.singleton_append, digitsValue]
+      rw [digitsValue_joinPairs b ds, Nat.add_mul, Nat.mul_assoc, Nat.add_assoc]
+
+private theorem digitsValueFast_eq : ∀ (fuel b : Nat) (ds : List Nat),
+    digitsValueFast fuel b ds = digitsValue b ds
+  | fuel, b, [d] => by cases fuel <;> simp [digitsValueFast, digitsValue]
+  | 0, _, [] | 0, _, _ :: _ :: _ => rfl
+  | fuel + 1, b, [] => by
+      rw [digitsValueFast, digitsValueFast_eq fuel, digitsValue_joinPairs]; simp
+  | fuel + 1, b, x :: y :: ds => by
+      rw [digitsValueFast, digitsValueFast_eq fuel, digitsValue_joinPairs]; simp
+
+/-- Read digits up to the first other character, one at a time. -/
+def decodeNatAcc (acc : Nat) : List Char → Option (Nat × List Char)
+  | [] => some (acc, [])
+  | c :: cs =>
+      match charToDigit c with
+      | some d => decodeNatAcc (acc * 10 + d) cs
+      | none => some (acc, c :: cs)
+
+private theorem decodeNatJoin_eq (room cur : Nat) (blocks : List Nat) :
+    decodeNatBlocks.decodeNatJoin room cur blocks =
+      digitsValue (10 ^ 16) blocks * 10 ^ (16 - room) + cur := by
+  cases blocks with
+  | nil => simp [decodeNatBlocks.decodeNatJoin, digitsValue]
+  | cons b bs => rw [decodeNatBlocks.decodeNatJoin, digitsValueFast_eq]; simp
+
+/-- `decodeNatBlocks` reads the number that `decodeNatAcc` reads. -/
+theorem decodeNatBlocks_eq : ∀ (cs : List Char) (room cur : Nat) (blocks : List Nat), room ≤ 15 →
+    some (decodeNatBlocks room cur blocks cs) =
+      decodeNatAcc (digitsValue (10 ^ 16) blocks * 10 ^ (16 - room) + cur) cs
+  | [], room, cur, blocks, _ => by rw [decodeNatBlocks, decodeNatAcc, decodeNatJoin_eq]
+  | c :: cs, room, cur, blocks, h => by
+      rw [decodeNatBlocks, decodeNatAcc]
+      cases charToDigit c with
+      | none => exact congrArg some (congrArg (·, c :: cs) (decodeNatJoin_eq room cur blocks))
+      | some d =>
+          cases room with
+          | zero =>
+              refine (decodeNatBlocks_eq cs 15 d (cur :: blocks) (Nat.le_refl _)).trans ?_
+              rfl
+          | succ room =>
+              refine (decodeNatBlocks_eq cs room (cur * 10 + d) blocks (by omega)).trans ?_
+              simp only [show 16 - room = (16 - (room + 1)) + 1 by omega, Nat.pow_succ _ (16 - (room + 1)),
+                Nat.add_mul, Nat.mul_assoc, Nat.add_assoc]
+
+private theorem decodeNatBlocks_start (d : Nat) (cs : List Char) :
+    some (decodeNatBlocks 15 d [] cs) = decodeNatAcc d cs := by
+  rw [decodeNatBlocks_eq cs 15 d [] (Nat.le_refl _)]; simp [digitsValue]
+
 /-- Delimiter condition: the remaining input does not begin with a decimal digit. -/
 def NotDigitHead : List Char → Prop
   | [] => True
@@ -148,15 +300,13 @@ theorem decodeNatPrefix_encodeNatChars (n : Nat) (rest : List Char)
           simp only [decodeNatPrefix, hnone]
   | succ k =>
       have hacc : decodeNatAcc 0 (encodeNatChars (k + 1)) = some (k + 1, []) := by
-        unfold encodeNatChars
-        rw [decodeNatAcc_encodeNatAux (k + 2) (k + 1) [] (Nat.lt_succ_self (k + 1)) 0]
+        rw [encodeNatChars_eq, decodeNatAcc_encodeNatAux (k + 2) (k + 1) [] (Nat.lt_succ_self (k + 1)) 0]
         simp [decodeNatAcc]
       have hne := encodeNatAux_pos_head_ne_zero (k + 2) (k + 1) [] (Nat.lt_succ_self (k + 1))
         (Nat.succ_pos k)
       rcases hne with ⟨c, cs, hEq, hdig, hne0⟩
       have hfull := decodeNatAcc_append 0 (encodeNatChars (k + 1)) rest hnone (k + 1) hacc
-      unfold encodeNatChars at hfull ⊢
-      rw [hEq] at hfull ⊢
+      rw [encodeNatChars_eq, hEq] at hfull ⊢
       simp only [List.cons_append, decodeNatAcc] at hfull ⊢
       have hpref : decodeNatPrefix (c :: (cs ++ rest)) =
           match charToDigit c with | some d => decodeNatAcc d (cs ++ rest) | none => none := by
@@ -164,7 +314,9 @@ theorem decodeNatPrefix_encodeNatChars (n : Nat) (rest : List Char)
         split
         · contradiction
         · rename_i heq; cases heq; exact False.elim (hne0 rfl)
-        · rename_i heq; cases heq; rfl
+        · rename_i heq; cases heq
+          simp only [decodeNatBlocks_start]
+          rfl
       rw [hpref]
       cases hc : charToDigit c with
       | none => exact absurd hc hdig
@@ -198,8 +350,7 @@ private theorem isWs_digit_false (c : Char) (h : charToDigit c ≠ none) : isWs 
 private theorem skipSpaces_encodeNatChars (n : Nat) (rest : List Char) :
     skipSpaces (encodeNatChars n ++ rest) = encodeNatChars n ++ rest := by
   rcases encodeNatAux_nonempty (n + 1) n [] (Nat.lt_succ_self n) with ⟨c, cs, hEq, hdig⟩
-  unfold encodeNatChars
-  rw [hEq]
+  rw [encodeNatChars_eq, hEq]
   simp only [List.cons_append, skipSpaces, isWs_digit_false c hdig, Bool.false_eq_true, ↓reduceIte]
 
 /-! ## 3. Total JSON Encoder & Decoder Proofs for `DataTy` -/
@@ -212,7 +363,7 @@ private theorem encodeJsonChars_head_safe :
   | .bool, false => ⟨'f', ['a', 'l', 's', 'e'], rfl, rfl, by decide⟩
   | .nat, n => by
       rcases encodeNatAux_nonempty (n + 1) n [] (Nat.lt_succ_self n) with ⟨c, cs, hEq, hdig⟩
-      refine ⟨c, cs, hEq, isWs_digit_false c hdig, ?_⟩
+      refine ⟨c, cs, (encodeNatChars_eq n).trans hEq, isWs_digit_false c hdig, ?_⟩
       intro hbr; subst hbr; exact hdig rfl
   | .pair A B, (a, b) =>
       ⟨'[', encodeJsonChars A a ++ (',' :: encodeJsonChars B b ++ [']']), rfl, rfl, by decide⟩

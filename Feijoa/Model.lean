@@ -13,6 +13,6 @@ weak-head operational semantics, stratified Tarski cubical PER universe hierarch
 `El`, `Glue`, `com`, `fhcom`), full semantic soundness (`interp_ctxWf`, `interp_tyWf`,
 `interp_hasType`, `interp_tyEq`, `interp_tmEq`, `sigWf_sound`), consistency, universe-level
 and path disjointness, ground `Bool`/`Nat`/`List` adequacy, and higher inductive type
-soundness (`S¹`, `Susp A`, constructive `π₂(S²) ≠ 0`) — all strictly within
+soundness (`S¹`, suspensions as pushouts, constructive `π₂(S²) ≠ 0`) — all strictly within
 `[propext, Quot.sound]`.
 -/

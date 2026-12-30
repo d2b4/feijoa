@@ -30,22 +30,20 @@ def coreOfLeaf : SurfaceLeaf → CoreExpr
   | .cEmpty l => .cEmpty l | .cUnit l => .cUnit l | .cBool l => .cBool l | .cNat l => .cNat l
   | .cS1 l => .cS1 l | .cU l j => .cU l j
   | .tt => .tt | .true => .true | .false => .false | .zero => .zero | .nil => .nil
-  | .base => .base | .north => .north | .south => .south | .abort => .abort
+  | .base => .base | .abort => .abort
   | .natLit k => .natLit k
   | .loop r => .loop r
 
 def coreOfUnOp (a : CoreExpr) : SurfaceUnOp → Option CoreExpr
   | .el => some (.el a) | .lift => some (.lift a)
   | .list => some (.list a) | .cList => some (.cList a)
-  | .susp => some (.susp a) | .cSusp => some (.cSusp a)
   | .trunc => some (.trunc a) | .cTrunc => some (.cTrunc a) | .inTrunc => some (.inTrunc a)
   | .quotIn => some (.quotIn a) | .inlP => some (.inlP a) | .inrP => some (.inrP a)
   | .succ => some (.succ a) | .inl => some (.inl a) | .inr => some (.inr a)
   | .fst => some (.fst a) | .snd => some (.snd a)
   | .papp r => some (.papp a r)
-  | .merid r => some (.merid a r)
   | .idIn φ => some (.idIn φ a)
-  | .instArg => none
+  | .instArg | .at _ => none
 
 def coreOfBinOp (a b : CoreExpr) : SurfaceBinOp → CoreExpr
   | .sum => .sum a b | .cSum => .cSum a b | .cons => .cons a b
@@ -111,7 +109,6 @@ def coreOfExpr : SurfaceExpr → Option CoreExpr
   | .hcom A r r' φ j t b => do
       some (.hcom (← coreOfExpr A) r r' φ j (← coreOfExpr t) (← coreOfExpr b))
   | .coe i A r r' b => do some (.coe i (← coreOfExpr A) r r' (← coreOfExpr b))
-  | .coeSusp i A r r' b => do some (.coeSusp i (← coreOfExpr A) r r' (← coreOfExpr b))
   | .coeTrunc i A r r' b => do some (.coeTrunc i (← coreOfExpr A) r r' (← coreOfExpr b))
   | .coeId i A a0 a1 r r' b => do
       some (.coeId i (← coreOfExpr A) (← coreOfExpr a0) (← coreOfExpr a1) r r' (← coreOfExpr b))
@@ -131,9 +128,6 @@ def coreOfExpr : SurfaceExpr → Option CoreExpr
       some (.listRec x (← coreOfExpr C) (← coreOfExpr z) h t r (← coreOfExpr c) (← coreOfExpr xs))
   | .s1Rec (some (x, C)) b i l sc => do
       some (.s1Rec x (← coreOfExpr C) (← coreOfExpr b) i (← coreOfExpr l) (← coreOfExpr sc))
-  | .suspRec (some (x, C)) nT sT a i m sc => do
-      some (.suspRec x (← coreOfExpr C) (← coreOfExpr nT) (← coreOfExpr sT) a i (← coreOfExpr m)
-        (← coreOfExpr sc))
   | .truncRec (some (x, C)) a f sq sc => do
       some (.truncRec x (← coreOfExpr C) a (← coreOfExpr f) (← coreOfExpr sq) (← coreOfExpr sc))
   | .idRec y p C A a0 d e => do

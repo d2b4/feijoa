@@ -1592,7 +1592,7 @@ if targets != ["El (SurfaceGoalOrder.P zero)"]:
     sys.exit(f"ERROR: --goals after 'apply foo' should report one goal 'El (SurfaceGoalOrder.P zero)', got {targets}")
 PY
 
-echo "  -> Testing flagship examples/surface/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts) & native C extraction"
+echo "  -> Testing flagship examples/surface/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, suspensions, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts) & native C extraction"
 # Reads lib/.
 for example in lib/Foundations/Prelude.fj examples/surface/NatList.fj examples/surface/LoopSpace.fj examples/surface/Suspension.fj examples/surface/Truncation.fj examples/surface/UniversePoly.fj examples/surface/Identity.fj lib/Foundations/Equiv.fj examples/surface/Hedberg.fj examples/surface/Hopf.fj examples/surface/Quotient.fj examples/surface/Pushout.fj; do
   "$feijoa_bin" check --root lib --json "$example" > "$scratch/surface_ex.json"
@@ -1698,8 +1698,7 @@ if sys.argv[2].endswith("Pushout.fj"):
     assert "Surface.Pushouts.pushoutToUnit_tac" in names and "Surface.Pushouts.coePushoutDisj_inl_true" in names, names
     assert "Surface.Pushouts.Join" in names and "Surface.Pushouts.Wedge" in names and "Surface.Pushouts.Cofib" in names, names
     assert "Surface.Pushouts.S3" in names and "Surface.Pushouts.s3Glue" in names, names
-    assert "Surface.Pushouts.pushoutEmptyEquivSum" in names and "Surface.Pushouts.suspEquivPushout" in names, names
-    assert "Surface.Pushouts.uaSuspPushout" in names and "Surface.Pushouts.certPushoutBit" in names, names
+    assert "Surface.Pushouts.pushoutEmptyEquivSum" in names and "Surface.Pushouts.certPushoutBit" in names, names
     assert "Surface.Pushouts.certPushoutBit_spec" in names and "Surface.Pushouts.openPushoutBit" in names, names
 PY
 done
@@ -1833,7 +1832,7 @@ compile_native_parallel "$scratch" \
   fi
 )
 
-# Negative extraction check: open `S1`, `Susp`, `Trunc`, `Id`, `Quot` & `Pushout` rejected with LIVE_CUBICAL_OP
+# Negative extraction check: open `S1`, suspension, `Trunc`, `Id`, `Quot` & `Pushout` rejected with LIVE_CUBICAL_OP
 set +e
 "$feijoa_bin" extract --root lib --json examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/surface_live_s1.json" > /dev/null
 rc_live=$?
@@ -1880,7 +1879,7 @@ with open(sys.argv[2]) as f:
 assert d["message"] == "cannot extract 'Surface.Quotient.openQuotParity': live unreduced cubical operation via Surface.Quotient.openQuotParity", d
 PY
 
-# Negative `M6.2` `Susp`, `M6.4` `Trunc`, `M10.2` `Quot` & `M10.4b` `Pushout` CLI diagnostics (`NOT_SUSP`, `NOT_TRUNC`, `NOT_QUOT`, `NOT_PUSHOUT` & `PATH_BOUNDARY_MISMATCH`)
+# Negative `M6.4` `Trunc`, `M10.2` `Quot` & `M10.4b` `Pushout` CLI diagnostics (`NOT_TRUNC`, `NOT_QUOT`, `NOT_PUSHOUT` & `PATH_BOUNDARY_MISMATCH`)
 cat > "$scratch/BadNotPushout.fj" <<'FJ'
 module BadNotPushout
 def bad : Nat := inlP zero
@@ -1915,15 +1914,6 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == "NOT_QUOT", d
 PY
-cat > "$scratch/BadNotSusp.fj" <<'FJ'
-module BadNotSusp
-def bad : Nat := north
-FJ
-cat > "$scratch/BadSuspBdry.fj" <<'FJ'
-module BadSuspBdry
-def bad (x : Susp Bool) : Bool :=
-  match x with | north => true | south => false | merid a i => true end
-FJ
 cat > "$scratch/BadNotTrunc.fj" <<'FJ'
 module BadNotTrunc
 def bad : Nat := inTrunc true
@@ -1934,33 +1924,23 @@ def bad (x : Trunc Bool) : Bool :=
   match x with | inTrunc b => b | squash => fun _ _ _ _ => <i> true end
 FJ
 set +e
-"$feijoa_bin" check --json "$scratch/BadNotSusp.fj" 2> "$scratch/bad_not_susp.json" > /dev/null
-rc_ns=$?
-"$feijoa_bin" check --json "$scratch/BadSuspBdry.fj" 2> "$scratch/bad_susp_bdry.json" > /dev/null
-rc_sb=$?
 "$feijoa_bin" check --json "$scratch/BadNotTrunc.fj" 2> "$scratch/bad_not_trunc.json" > /dev/null
 rc_nt=$?
 "$feijoa_bin" check --json "$scratch/BadTruncBdry.fj" 2> "$scratch/bad_trunc_bdry.json" > /dev/null
 rc_tb=$?
 set -e
-if [[ "$rc_ns" -ne 1 || "$rc_sb" -ne 1 || "$rc_nt" -ne 1 || "$rc_tb" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for Susp/Trunc negative CLI diagnostics, got $rc_ns / $rc_sb / $rc_nt / $rc_tb" >&2
+if [[ "$rc_nt" -ne 1 || "$rc_tb" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for Trunc negative CLI diagnostics, got $rc_nt / $rc_tb" >&2
   exit 1
 fi
-python3 - "$scratch/bad_not_susp.json" "$scratch/bad_susp_bdry.json" "$scratch/bad_not_trunc.json" "$scratch/bad_trunc_bdry.json" <<'PY'
+python3 - "$scratch/bad_not_trunc.json" "$scratch/bad_trunc_bdry.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     d1 = json.load(f)
-assert d1["status"] == "error" and d1["stage"] == "elab" and d1["code"] == "NOT_SUSP", d1
+assert d1["status"] == "error" and d1["stage"] == "elab" and d1["code"] == "NOT_TRUNC", d1
 with open(sys.argv[2]) as f:
     d2 = json.load(f)
 assert d2["status"] == "error" and d2["stage"] == "kernel" and d2["code"] == "PATH_BOUNDARY_MISMATCH", d2
-with open(sys.argv[3]) as f:
-    d3 = json.load(f)
-assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "NOT_TRUNC", d3
-with open(sys.argv[4]) as f:
-    d4 = json.load(f)
-assert d4["status"] == "error" and d4["stage"] == "kernel" and d4["code"] == "PATH_BOUNDARY_MISMATCH", d4
 PY
 
 # Negative `M6.9` `F5b` universe-polymorphism CLI diagnostics (and polymorphic extraction rejection)
@@ -2974,27 +2954,110 @@ for row in '[22,6,3,2]|314' '[7,3,1,2]|174'; do
   fi
 done
 
-echo "  -> Recursions on two numbers over lib/ run in little memory on large numbers (#568)"
+echo "  -> The arithmetic of lib/ runs on large numbers (#568, #586)"
 # Reads lib/.
 run_cmds_parallel \
   "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.mul_sub --output '$scratch/big_mul_sub.lean'" \
   "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.same --output '$scratch/big_same.lean'" \
   "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.least --output '$scratch/big_least.lean'" \
-  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.quotient --output '$scratch/big_quotient.lean'"
-compile_native_parallel "$scratch" big_mul_sub:big_mul_sub.lean big_same:big_same.lean big_least:big_least.lean big_quotient:big_quotient.lean
-# Each runs in 4 GB of address space, most of which a native program reserves when it starts. Run from the
-# bottom up, `least` and `quotient` would build 10^8 and 4 * 10^7 functions and fail. By counting, `mul_sub`
-# and the first row of `least` would take 10^40 and 10^20 steps.
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.quotient --output '$scratch/big_quotient.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.remainder --output '$scratch/big_remainder.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.common_divisor --output '$scratch/big_common_divisor.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.power --output '$scratch/big_power.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.scaled_power --output '$scratch/big_scaled_power.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/BigNumbers.fj --entry Surface.BigNumbers.power_of_power --output '$scratch/big_power_of_power.lean'"
+compile_native_parallel "$scratch" big_mul_sub:big_mul_sub.lean big_same:big_same.lean big_least:big_least.lean big_quotient:big_quotient.lean \
+  big_remainder:big_remainder.lean big_common_divisor:big_common_divisor.lean big_power:big_power.lean \
+  big_scaled_power:big_scaled_power.lean big_power_of_power:big_power_of_power.lean
+# Each runs in 4 GB of address space, most of which a native program reserves when it starts, and within 60 s.
+# By counting, each row with a number near 10^20 would take at least 10^19 steps, and `least` on 10^8 and 3
+# would build 10^8 functions if it ran from the bottom up.
 for row in 'mul_sub|[100000000000000000000,100000000000000000000,1]|9999999999999999999999999999999999999999' \
   'mul_sub|[2,3,10]|0' 'same|[100000000000000000000,100000000000000000000]|true' 'same|[100000000000000000000,3]|false' \
-  'least|[100000000000000000000,100000000000000000001]|100000000000000000000' 'least|[100000000,3]|3' 'least|[3,100000000]|3' 'quotient|[40000000,7]|5714285' 'quotient|[7,0]|0'; do
+  'least|[100000000000000000000,100000000000000000001]|100000000000000000000' 'least|[100000000,3]|3' 'least|[3,100000000]|3' 'quotient|[100000000000000000000,7]|14285714285714285714' \
+  'quotient|[7,0]|0' 'quotient|[20,7]|2' 'quotient|[21,7]|3' 'quotient|[6,7]|0' 'quotient|[7,1]|7' \
+  'remainder|[100000000000000000000,7]|2' 'remainder|[7,0]|7' 'remainder|[20,7]|6' 'remainder|[21,7]|0' 'remainder|[6,7]|6' 'remainder|[7,1]|0' \
+  'common_divisor|[123456789012345678901234567890,98765432109876543210]|90' 'common_divisor|[0,5]|5' 'common_divisor|[5,0]|5' \
+  'power|[1,100000000000000000000]|1' 'power|[0,0]|1' 'power|[0,100000000000000000000]|0' 'power|[7,3]|343' \
+  'scaled_power|[2,100000000000000000000,0]|0' 'scaled_power|[1,4294967296,5]|5' 'scaled_power|[2,3,5]|40' \
+  'power_of_power|[100000000000000000000,0]|1' 'power_of_power|[3,2]|64'; do
   entry=${row%%|*}; rest=${row#*|}; input=${rest%%|*}; expected=${rest#*|}
-  got="$(ulimit -v 4000000; "$scratch/big_$entry" "$input")" || got="exit $?"
+  got="$(ulimit -v 4000000; timeout 60 "$scratch/big_$entry" "$input")" || got="exit $?"
   if [[ "$got" != "$expected" ]]; then
     echo "ERROR: native $entry on $input gave '$got'; expected $expected" >&2
     exit 1
   fi
 done
+# Powers, and reading and printing a number of 477,122 digits, take well under a second in all. Printing it one
+# digit at a time takes over a minute, and so does reading it, which the second program does.
+python3 - "$scratch" <<'PY'
+import subprocess, sys
+
+scratch = sys.argv[1]
+sys.set_int_max_str_digits(0)
+big = str(3 ** 1000000)
+for entry, args, expected in (
+    ("power", "[3,1000000]", big),
+    ("mul_sub", f"[{big},1,1]", big[:-1] + str(int(big[-1]) - 1)),
+):
+    r = subprocess.run([f"{scratch}/big_{entry}"], input=args, capture_output=True, text=True, timeout=20)
+    if r.stdout.strip() != expected:
+        sys.exit(f"ERROR: native {entry} on a number of {len(big)} digits gave exit {r.returncode}, "
+                 f"{len(r.stdout)} characters: {r.stderr[:200]}")
+PY
+
+echo "  -> Recursions over lists stop where the step needs no more, and a part of a returned pair compiles (#591, #592, #599)"
+# Reads lib/.
+run_cmds_parallel \
+  "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.merged --output '$scratch/rec_merged.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.merged_picked --output '$scratch/rec_merged_picked.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.union --output '$scratch/rec_union.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.first --output '$scratch/rec_first.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.last_multiple --output '$scratch/rec_last_multiple.lean'" \
+  "'$feijoa_bin' extract --root lib examples/surface/ListRecursion.fj --entry Surface.ListRecursion.passed_multiple --output '$scratch/rec_passed_multiple.lean'"
+compile_native_parallel "$scratch" rec_merged:rec_merged.lean \
+  rec_merged_picked:rec_merged_picked.lean rec_union:rec_union.lean \
+  rec_first:rec_first.lean rec_last_multiple:rec_last_multiple.lean \
+  rec_passed_multiple:rec_passed_multiple.lean
+# A merge that computes a result which its branch does not use takes exponential time, and one that visits the
+# whole list at each call takes quadratic time: about a minute for these lists, which take well under a second.
+# The search stops after three steps, where going up from 0 would take 10^20.
+python3 - "$scratch" <<'PY'
+import json, resource, subprocess, sys
+
+scratch, n = sys.argv[1], 100000
+evens, odds = list(range(0, 2 * n, 2)), list(range(1, 2 * n, 2))
+
+def run(entry, args, expected):
+    r = subprocess.run([f"{scratch}/rec_{entry}"], input=json.dumps(args), capture_output=True, text=True, timeout=20)
+    if r.returncode != 0 or json.loads(r.stdout) != expected:
+        sys.exit(f"ERROR: native {entry} gave exit {r.returncode}, {r.stdout[:80]} {r.stderr[:200]}")
+
+# 20 million steps down to 0, which take 9 MB and 32 MB. A function kept for each step would take 470 MB.
+# These run first, because the peak is over all programs that have run.
+for entry, expected in (("last_multiple", 0), ("passed_multiple", 2 * 10 ** 7 - 1)):
+    run(entry, [10 ** 9 + 7, 2 * 10 ** 7], expected)
+    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024
+    if peak > 150:
+        sys.exit(f"ERROR: native {entry} took {peak} MB for 20 million steps")
+
+for entry, args, expected in (
+    ("merged", [evens, odds], list(range(2 * n))),
+    ("merged", [odds, []], odds),
+    ("merged", [[1, 1, 4], [0, 1, 9]], [0, 1, 1, 1, 4, 9]),
+    ("merged_picked", [evens, odds], list(range(2 * n))),
+    ("merged_picked", [[1, 1, 4], [0, 1, 9]], [0, 1, 1, 1, 4, 9]),
+    ("union", [evens, odds], list(range(2 * n))),
+    ("union", [evens, evens], evens),
+    ("union", [[1, 4], [0, 1, 9]], [0, 1, 4, 9]),
+    ("first", [[7, 8]], 7),
+    ("first", [[]], 0),
+    ("last_multiple", [7, 10 ** 20], 10 ** 20 - 2),
+    ("last_multiple", [7, 0], 0),
+    ("passed_multiple", [2, 1], 0),
+):
+    run(entry, args, expected)
+PY
 
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'

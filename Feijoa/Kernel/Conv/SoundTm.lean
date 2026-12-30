@@ -312,14 +312,13 @@ private theorem stripLazyApp_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
   | .boolRec _ _ _ _, _, _, ht | .natRec _ _ _ _, _, _, ht
   | .sumRec _ _ _ _, _, _, ht | .plam _, _, _, ht | .split _ _ _ _, _, _, ht
   | .succ _, _, _, ht | .inl _, _, _, ht | .inr _, _, _, ht | .lift _, _, _, ht | .cList _, _, _, ht
-  | .cSusp _, _, _, ht | .inTrunc _, _, _, ht | .cTrunc _, _, _, ht | .quotIn _, _, _, ht
+  | .inTrunc _, _, _, ht | .cTrunc _, _, _, ht | .quotIn _, _, _, ht
   | .inlP _, _, _, ht | .inrP _, _, _, ht
   | .pair _ _, _, _, ht | .cSum _ _, _, _, ht | .cons _ _, _, _, ht
-  | .merid _ _, _, _, ht | .loop _, _, _, ht
+  | .loop _, _, _, ht
   | .cPathP _ _ _, _, _, ht | .cGlue _ _ _ _, _, _, ht
   | .glueTm _ _ _ _ _ _, _, _, ht | .unglue _ _ _ _, _, _, ht | .listRec _ _ _ _, _, _, ht
-  | .s1Rec _ _ _ _, _, _, ht | .suspRec _ _ _ _ _, _, _, ht
-  | .squash _ _ _, _, _, ht | .truncRec _ _ _ _, _, _, ht | .idIn _ _, _, _, ht
+  | .s1Rec _ _ _ _, _, _, ht | .squash _ _ _, _, _, ht | .truncRec _ _ _ _, _, _, ht | .idIn _ _, _, _, ht
   | .idRec _ _ _ _ _, _, _, ht | .cId _ _ _, _, _, ht
   | .quotTrunc _ _ _ _ _ _, _, _, ht | .quotRec _ _ _ _ _, _, _, ht
   | .cQuot _ _, _, _, ht
@@ -422,14 +421,13 @@ private theorem stripLazyHead_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
   | .boolRec _ _ _ _, _, ht | .natRec _ _ _ _, _, ht
   | .sumRec _ _ _ _, _, ht | .lam _ _, _, ht | .plam _, _, ht | .split _ _ _ _, _, ht
   | .succ _, _, ht | .inl _, _, ht | .inr _, _, ht | .lift _, _, ht | .cList _, _, ht
-  | .cSusp _, _, ht | .inTrunc _, _, ht | .cTrunc _, _, ht | .quotIn _, _, ht
+  | .inTrunc _, _, ht | .cTrunc _, _, ht | .quotIn _, _, ht
   | .inlP _, _, ht | .inrP _, _, ht
   | .pair _ _, _, ht | .cSum _ _, _, ht | .cons _ _, _, ht
-  | .merid _ _, _, ht | .loop _, _, ht
+  | .loop _, _, ht
   | .cPathP _ _ _, _, ht | .cGlue _ _ _ _, _, ht
   | .glueTm _ _ _ _ _ _, _, ht | .unglue _ _ _ _, _, ht | .listRec _ _ _ _, _, ht
-  | .s1Rec _ _ _ _, _, ht | .suspRec _ _ _ _ _, _, ht
-  | .squash _ _ _, _, ht | .truncRec _ _ _ _, _, ht | .idIn _ _, _, ht
+  | .s1Rec _ _ _ _, _, ht | .squash _ _ _, _, ht | .truncRec _ _ _ _, _, ht | .idIn _ _, _, ht
   | .idRec _ _ _ _ _, _, ht | .cId _ _ _, _, ht
   | .quotTrunc _ _ _ _ _ _, _, ht | .quotRec _ _ _ _ _, _, ht
   | .cQuot _ _, _, ht
@@ -509,14 +507,13 @@ private theorem unfoldConstHeadOnce_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
   | .split _ _ _ _, _, _, _, _, h | .com _ _ _ _ _ _, _, _, _, _, h
   | .fhcom _ _ _ _ _ _, _, _, _, _, h | .ann _ _, _, _, _, _, h
   | .succ _, _, _, _, _, h | .inl _, _, _, _, _, h | .inr _, _, _, _, _, h
-  | .lift _, _, _, _, _, h | .cList _, _, _, _, _, h | .cSusp _, _, _, _, _, h
-  | .inTrunc _, _, _, _, _, h | .cTrunc _, _, _, _, _, h | .quotIn _, _, _, _, _, h
+  | .lift _, _, _, _, _, h | .cList _, _, _, _, _, h | .inTrunc _, _, _, _, _, h | .cTrunc _, _, _, _, _, h | .quotIn _, _, _, _, _, h
   | .inlP _, _, _, _, _, h | .inrP _, _, _, _, _, h
   | .pair _ _, _, _, _, _, h | .cSum _ _, _, _, _, _, h | .cons _ _, _, _, _, _, h
-  | .merid _ _, _, _, _, _, h | .loop _, _, _, _, _, h
+  | .loop _, _, _, _, _, h
   | .cPathP _ _ _, _, _, _, _, h | .cGlue _ _ _ _, _, _, _, _, h | .glueTm _ _ _ _ _ _, _, _, _, _, h
   | .unglue _ _ _ _, _, _, _, _, h | .listRec _ _ _ _, _, _, _, _, h | .s1Rec _ _ _ _, _, _, _, _, h
-  | .suspRec _ _ _ _ _, _, _, _, _, h | .squash _ _ _, _, _, _, _, h
+  | .squash _ _ _, _, _, _, _, h
   | .truncRec _ _ _ _, _, _, _, _, h | .idIn _ _, _, _, _, _, h | .idRec _ _ _ _ _, _, _, _, _, h
   | .cId _ _ _, _, _, _, _, h
   | .quotTrunc _ _ _ _ _ _, _, _, _, _, h
@@ -552,10 +549,6 @@ private theorem convTyDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       next A1 A2 =>
       cases hA' with | list hA1 => cases hB' with | list hA2 =>
         exact hAEq.trans ((TyEq.list (ihTy hA1 hA2 h)).trans hBEq.sym)
-    · -- susp
-      next A1 A2 =>
-      cases hA' with | susp hA1 => cases hB' with | susp hA2 =>
-        exact hAEq.trans ((TyEq.susp (ihTy hA1 hA2 h)).trans hBEq.sym)
     · -- trunc
       next A1 A2 =>
       cases hA' with | trunc hA1 => cases hB' with | trunc hA2 =>
@@ -852,10 +845,6 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
       simp only [inferCodeLvlExactStep] at h
       obtain ⟨_, ha1, hEq⟩ := ha.inv_cList hSig
       exact hEq.sym.trans (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 h)
-  | _, _, _, _, .cSusp a, _, _, ha, h => by
-      simp only [inferCodeLvlExactStep] at h
-      obtain ⟨_, ha1, hEq⟩ := ha.inv_cSusp hSig
-      exact hEq.sym.trans (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 h)
   | _, _, _, _, .cTrunc a, _, _, ha, h => by
       simp only [inferCodeLvlExactStep] at h
       obtain ⟨_, ha1, hEq⟩ := ha.inv_cTrunc hSig
@@ -958,10 +947,6 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
   | _, _, Φ, Γ, .base, _, _, ha, h
   | _, _, Φ, Γ, .loop _, _, _, ha, h
   | _, _, Φ, Γ, .s1Rec _ _ _ _, _, _, ha, h
-  | _, _, Φ, Γ, .north, _, _, ha, h
-  | _, _, Φ, Γ, .south, _, _, ha, h
-  | _, _, Φ, Γ, .merid _ _, _, _, ha, h
-  | _, _, Φ, Γ, .suspRec _ _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .coeHit _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .inTrunc _, _, _, ha, h
   | _, _, Φ, Γ, .squash _ _ _, _, _, ha, h
@@ -1107,10 +1092,6 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
       simp only [inferCodeLvl] at h
       obtain ⟨_, ha1, _⟩ := ha.inv_cList hSig
       exact .cList (inferCodeLvl_sound hSig fuel ha1 h)
-  | _, _, _, _, .cSusp a, _, _, ha, h => by
-      simp only [inferCodeLvl] at h
-      obtain ⟨_, ha1, _⟩ := ha.inv_cSusp hSig
-      exact .cSusp (inferCodeLvl_sound hSig fuel ha1 h)
   | _, _, _, _, .cTrunc a, _, _, ha, h => by
       simp only [inferCodeLvl] at h
       obtain ⟨_, ha1, _⟩ := ha.inv_cTrunc hSig
@@ -1186,10 +1167,6 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
   | _, _, Φ, Γ, .base, _, _, ha, h
   | _, _, Φ, Γ, .loop _, _, _, ha, h
   | _, _, Φ, Γ, .s1Rec _ _ _ _, _, _, ha, h
-  | _, _, Φ, Γ, .north, _, _, ha, h
-  | _, _, Φ, Γ, .south, _, _, ha, h
-  | _, _, Φ, Γ, .merid _ _, _, _, ha, h
-  | _, _, Φ, Γ, .suspRec _ _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .coeHit _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .inTrunc _, _, _, ha, h
   | _, _, Φ, Γ, .squash _ _ _, _, _, ha, h
@@ -1294,29 +1271,6 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
             cases hr : entailsDec d Φ (.ceq r1 r2) with
             | false => simp only [hr, Bool.false_eq_true, ↓reduceIte] at h; cases h
             | true => exact .loop_cong ht.ctxWf (entailsDec_sound Φ (.ceq r1 r2) hr)
-        · exact hNeut h
-    · exact hNeut h
-  · -- susp
-    next A1 =>
-    split at h
-    · split at h
-      · exact .refl ht
-      · exact hNeut h
-    · split at h
-      · exact .refl ht
-      · exact hNeut h
-    · next a1 r1 =>
-        split at h
-        · next a2 r2 =>
-            cases hr : entailsDec d Φ (.ceq r1 r2) with
-            | false => simp only [hr, Bool.false_eq_true, ↓reduceIte] at h; cases h
-            | true =>
-                simp only [hr, ↓reduceIte] at h
-                obtain ⟨A1', _, ha1, hEq1⟩ := ht.inv_merid hSig
-                obtain ⟨A2', _, ha2, hEq2⟩ := hu.inv_merid hSig
-                have ha1' := HasType.conv ha1 hEq1.susp_inj
-                have ha2' := HasType.conv ha2 hEq2.susp_inj
-                exact .merid_cong (ihTm ha1' ha2' h) (entailsDec_sound Φ (.ceq r1 r2) hr)
         · exact hNeut h
     · exact hNeut h
   · -- trunc
@@ -1706,13 +1660,6 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
         · next l2 =>
             simp only [CheckOutcome.ok.injEq] at h
             exact .conv (.cS1_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp h)) (ht.inv_cS1 hSig)
-        · exact hNeut h
-    · next a1 =>
-        split at h
-        · next a2 =>
-            obtain ⟨_, ha1, hEq1⟩ := ht.inv_cSusp hSig
-            obtain ⟨_, ha2, hEq2⟩ := hu.inv_cSusp hSig
-            exact .cSusp_cong (ihTm (.conv ha1 hEq1) (.conv ha2 hEq2) h)
         · exact hNeut h
     · next a1 =>
         split at h

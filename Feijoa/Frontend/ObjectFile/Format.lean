@@ -32,7 +32,7 @@ open Feijoa.Frontend.Surface
 
 /-- The version of the format. Increase it with every change to what a file holds or to a tag. The
     tags follow the constructors of `ETm`, `Tm` and the types inside them. -/
-def formatVersion : UInt8 := 4
+def formatVersion : UInt8 := 5
 
 /-- The kinds of object file. -/
 inductive Kind where

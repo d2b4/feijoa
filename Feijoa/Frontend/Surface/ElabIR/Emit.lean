@@ -40,13 +40,12 @@ def ELeaf.show (lvl : ELvl → SLvl) : ELeaf → CoreExpr
   | .cU l j => .cU (lvl l) (lvl j)
   | .tt => .tt | .true => .true | .false => .false | .zero => .zero
   | .natLit k => .natLit k
-  | .nil => .nil | .base => .base | .north => .north | .south => .south | .abort => .abort
+  | .nil => .nil | .base => .base | .abort => .abort
   | .gvar none nm ls => .var nm (ls.map lvl)
   | .gvar (some m) nm ls => .qvar m nm (ls.map lvl)
 
 def eunOpToCoreExpr : EUnOp → CoreExpr → CoreExpr
   | .el, a => .el a | .lift, a => .lift a | .list, a => .list a | .cList, a => .cList a
-  | .susp, a => .susp a | .cSusp, a => .cSusp a
   | .trunc, a => .trunc a | .cTrunc, a => .cTrunc a | .inTrunc, a => .inTrunc a
   | .quotIn, a => .quotIn a
   | .inlP, a => .inlP a | .inrP, a => .inrP a
@@ -92,7 +91,6 @@ def ETm.show (lvl : ELvl → SLvl) (dNames tNames : List Name) : ETm → CoreExp
   | .binOp op a b => ebinOpToCoreExpr op (a.show lvl dNames tNames) (b.show lvl dNames tNames)
   | .lvar idx => .var (tNames.getD idx ['_', 'v'])
   | .loop r => .loop (edimToSDim dNames r)
-  | .merid a r => .merid (a.show lvl dNames tNames) (edimToSDim dNames r)
   | .squash x y r => .squash (x.show lvl dNames tNames) (y.show lvl dNames tNames) (edimToSDim dNames r)
   | .pi _ x A B =>
       let x := showVar tNames x B 0
@@ -159,9 +157,6 @@ def ETm.show (lvl : ELvl → SLvl) (dNames tNames : List Name) : ETm → CoreExp
   | .coe i A r r' b =>
       let i := showDim dNames i [A]
       .coe i (A.show lvl (i :: dNames) tNames) (edimToSDim dNames r) (edimToSDim dNames r') (b.show lvl dNames tNames)
-  | .coeSusp i A r r' b =>
-      let i := showDim dNames i [A]
-      .coeSusp i (A.show lvl (i :: dNames) tNames) (edimToSDim dNames r) (edimToSDim dNames r') (b.show lvl dNames tNames)
   | .coeTrunc i A r r' b =>
       let i := showDim dNames i [A]
       .coeTrunc i (A.show lvl (i :: dNames) tNames) (edimToSDim dNames r) (edimToSDim dNames r') (b.show lvl dNames tNames)
@@ -203,10 +198,6 @@ def ETm.show (lvl : ELvl → SLvl) (dNames tNames : List Name) : ETm → CoreExp
   | .s1Rec x C b i l sc =>
       let x := showVar tNames x C 0; let i := showDim dNames i [l]
       .s1Rec x (C.show lvl dNames (x :: tNames)) (b.show lvl dNames tNames) i (l.show lvl (i :: dNames) tNames) (sc.show lvl dNames tNames)
-  | .suspRec x C nT sT a i m sc =>
-      let x := showVar tNames x C 0; let a := showVar tNames a m 0; let i := showDim dNames i [m]
-      .suspRec x (C.show lvl dNames (x :: tNames)) (nT.show lvl dNames tNames) (sT.show lvl dNames tNames)
-        a i (m.show lvl (i :: dNames) (a :: tNames)) (sc.show lvl dNames tNames)
   | .truncRec x C a f sq sc =>
       let x := showVar tNames x C 0; let a := showVar tNames a f 0
       .truncRec x (C.show lvl dNames (x :: tNames)) a (f.show lvl dNames (a :: tNames))
@@ -229,6 +220,41 @@ def ETm.show (lvl : ELvl → SLvl) (dNames tNames : List Name) : ETm → CoreExp
 /-- A term of a goal or an error message with names. What `st` has solved is filled in. -/
 def etmToCoreExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : CoreExpr :=
   ((zonk 16 st t).getD t).show (fun l => ((zonkLvl 16 st l).getD l).toSLvlDisplay) dNames tNames
+
+/-- An error about a metavariable with what `st` knows of it: the parameter it stands for and its
+    type. With `move`, the error also moves to where the metavariable was made; without it, the
+    error stays where unification met the metavariable. -/
+def SurfaceElabErr.describeMeta (st : ElabState) (move : Bool) (e : SurfaceElabErr) : SurfaceElabErr :=
+  match st.places? with
+  | none => e
+  | some p =>
+      let place (o : MetaOrigin) (sp : Span) : Span := if move then o.span else sp
+      let term (mk : Span → MetaRef → SurfaceElabErr) (sp : Span) (r : MetaRef) : SurfaceElabErr :=
+        match p.metas.find? (·.1 == r.id) with
+        | none => e
+        | some (_, o) =>
+            let ty? := (lookupMeta st r.id).bind (·.ty?)
+            -- The type is shown only where the context is recorded, and if something is known of it.
+            let ty? := match o.arg?, ty?.map fun t => (zonk 16 st t).getD t with
+              | none, _ | _, some (.emeta ..) => none
+              | _, ty? => ty?.map (etmToCoreExprDisplay st [] o.ctx)
+            mk (place o sp) { r with arg? := o.arg?, fn? := o.fn?, ty? }
+      match e with
+      | .unsolvedMeta m d sp r => term (.unsolvedMeta m d) sp r
+      | .metaScopeEscape m d sp r => term (.metaScopeEscape m d) sp r
+      | .metaFaceEscape m d sp r => term (.metaFaceEscape m d) sp r
+      | .unsolvedLvlMeta m d sp r =>
+          match p.lvls.find? (·.1 == r.id) with
+          | none => e
+          | some (_, o) => .unsolvedLvlMeta m d (place o sp) { r with fn? := o.fn? }
+      | _ => e
+
+/-- `r`, with an error described by `SurfaceElabErr.describeMeta`. -/
+def describeMetaIn {α : Type} (st : ElabState) (move : Bool) (r : Except SurfaceElabErr α) :
+    Except SurfaceElabErr α :=
+  match r with
+  | .ok a => .ok a
+  | .error e => .error (e.describeMeta st move)
 
 /-- Display-ready goal record returned by `inspectSurfaceCharGoals` (`feijoa check --goals`). -/
 structure DisplayGoal where
@@ -312,8 +338,6 @@ def coreExprToETm (dNames tNames : List Name) : CoreExpr → Option ETm
   | .natLit k => some (.leaf (.natLit k))
   | .nil => some (.leaf .nil)
   | .base => some (.leaf .base)
-  | .north => some (.leaf .north)
-  | .south => some (.leaf .south)
   | .abort => some (.leaf .abort)
   | .var nm ls =>
       match ls, lookupNameIdx nm tNames with
@@ -324,8 +348,6 @@ def coreExprToETm (dNames tNames : List Name) : CoreExpr → Option ETm
   | .lift a => (coreExprToETm dNames tNames a).map (.unOp .lift)
   | .list a => (coreExprToETm dNames tNames a).map (.unOp .list)
   | .cList a => (coreExprToETm dNames tNames a).map (.unOp .cList)
-  | .susp a => (coreExprToETm dNames tNames a).map (.unOp .susp)
-  | .cSusp a => (coreExprToETm dNames tNames a).map (.unOp .cSusp)
   | .trunc a => (coreExprToETm dNames tNames a).map (.unOp .trunc)
   | .cTrunc a => (coreExprToETm dNames tNames a).map (.unOp .cTrunc)
   | .inTrunc a => (coreExprToETm dNames tNames a).map (.unOp .inTrunc)
@@ -344,7 +366,6 @@ def coreExprToETm (dNames tNames : List Name) : CoreExpr → Option ETm
   | .app a b => do return .binOp .app (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames b)
   | .ann a b => do return .binOp .ann (← coreExprToETm dNames tNames a) (← coreExprToETm dNames tNames b)
   | .loop r => (sdimToEDim dNames r).map .loop
-  | .merid a r => do return .merid (← coreExprToETm dNames tNames a) (← sdimToEDim dNames r)
   | .squash x y r => do return .squash (← coreExprToETm dNames tNames x) (← coreExprToETm dNames tNames y) (← sdimToEDim dNames r)
   | .pi x a b => do return .pi .explicit x (← coreExprToETm dNames tNames a) (← coreExprToETm dNames (x :: tNames) b)
   | .sigma x a b => do return .sigma x (← coreExprToETm dNames tNames a) (← coreExprToETm dNames (x :: tNames) b)
@@ -413,9 +434,6 @@ def coreExprToETm (dNames tNames : List Name) : CoreExpr → Option ETm
   | .coe i A r r' b => do
       return .coe i (← coreExprToETm (i :: dNames) tNames A)
         (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← coreExprToETm dNames tNames b)
-  | .coeSusp i A r r' b => do
-      return .coeSusp i (← coreExprToETm (i :: dNames) tNames A)
-        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← coreExprToETm dNames tNames b)
   | .coeTrunc i A r r' b => do
       return .coeTrunc i (← coreExprToETm (i :: dNames) tNames A)
         (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← coreExprToETm dNames tNames b)
@@ -457,10 +475,6 @@ def coreExprToETm (dNames tNames : List Name) : CoreExpr → Option ETm
   | .s1Rec x C b i l sc => do
       return .s1Rec x (← coreExprToETm dNames (x :: tNames) C)
         (← coreExprToETm dNames tNames b) i (← coreExprToETm (i :: dNames) tNames l) (← coreExprToETm dNames tNames sc)
-  | .suspRec x C nT sT a i m sc => do
-      return .suspRec x (← coreExprToETm dNames (x :: tNames) C)
-        (← coreExprToETm dNames tNames nT) (← coreExprToETm dNames tNames sT)
-        a i (← coreExprToETm (i :: dNames) (a :: tNames) m) (← coreExprToETm dNames tNames sc)
   | .truncRec x C a f sq sc => do
       return .truncRec x (← coreExprToETm dNames (x :: tNames) C)
         a (← coreExprToETm dNames (a :: tNames) f) (← coreExprToETm dNames tNames sq) (← coreExprToETm dNames tNames sc)
@@ -542,7 +556,6 @@ def ETm.toCore (mod : ModName) (decl : Name) (sp : Span) (st : ElabState) : ETm 
   | .binOp op a b => return .binOp op (← a.toCore mod decl sp st) (← b.toCore mod decl sp st)
   | .lvar idx => .ok (.lvar idx)
   | .loop r => .ok (.loop r)
-  | .merid a r => return .merid (← a.toCore mod decl sp st) r
   | .squash x y r => return .squash (← x.toCore mod decl sp st) (← y.toCore mod decl sp st) r
   | .pi _ x A B => return .pi .explicit x (← A.toCore mod decl sp st) (← B.toCore mod decl sp st)
   | .sigma x A B => return .sigma x (← A.toCore mod decl sp st) (← B.toCore mod decl sp st)
@@ -592,7 +605,6 @@ def ETm.toCore (mod : ModName) (decl : Name) (sp : Span) (st : ElabState) : ETm 
       return .fhcom (← A.toCore mod decl sp st) r r' φ j (← u.toCore mod decl sp st)
         (← b.toCore mod decl sp st)
   | .coe i A r r' b => return .coe i (← A.toCore mod decl sp st) r r' (← b.toCore mod decl sp st)
-  | .coeSusp i A r r' b => return .coeSusp i (← A.toCore mod decl sp st) r r' (← b.toCore mod decl sp st)
   | .coeTrunc i A r r' b => return .coeTrunc i (← A.toCore mod decl sp st) r r' (← b.toCore mod decl sp st)
   | .coeId i A a0 a1 r r' b => do
       return .coeId i (← A.toCore mod decl sp st) (← a0.toCore mod decl sp st) (← a1.toCore mod decl sp st) r
@@ -622,9 +634,6 @@ def ETm.toCore (mod : ModName) (decl : Name) (sp : Span) (st : ElabState) : ETm 
   | .s1Rec x C b i l sc => do
       return .s1Rec x (← C.toCore mod decl sp st) (← b.toCore mod decl sp st) i (← l.toCore mod decl sp st)
         (← sc.toCore mod decl sp st)
-  | .suspRec x C nT sT a i m sc => do
-      return .suspRec x (← C.toCore mod decl sp st) (← nT.toCore mod decl sp st) (← sT.toCore mod decl sp st)
-        a i (← m.toCore mod decl sp st) (← sc.toCore mod decl sp st)
   | .truncRec x C a f sq sc => do
       return .truncRec x (← C.toCore mod decl sp st) a (← f.toCore mod decl sp st)
         (← sq.toCore mod decl sp st) (← sc.toCore mod decl sp st)

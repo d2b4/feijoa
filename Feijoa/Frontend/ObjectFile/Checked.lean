@@ -74,7 +74,6 @@ def putKCof : {d : Nat} → Cof d → Put Nat
 
 def codeTyUnOp : TyUnOp → Nat
   | .list => 0
-  | .susp => 1
   | .trunc => 2
 
 def codeBinderKind : BinderKind → Nat
@@ -89,7 +88,6 @@ def codeTmUnOp : TmUnOp → Nat
   | .snd => 4
   | .lift => 5
   | .cList => 6
-  | .cSusp => 7
   | .inTrunc => 8
   | .cTrunc => 9
   | .quotIn => 10
@@ -104,7 +102,6 @@ def codeTmBinOp : TmBinOp → Nat
 
 def codeTmDim1Op : TmDim1Op → Nat
   | .papp => 0
-  | .merid => 1
 
 def codeTmTriDim1Op : TmTriDim1Op → Nat
   | .quotEq => 0
@@ -126,8 +123,6 @@ def tmLeafFields : TmLeaf → Put (List Nat)
   | .abort => return [4]
   | .nil => return [5]
   | .base => return [6]
-  | .north => return [7]
-  | .south => return [8]
   | .natLit k => return [9, k]
   | .cEmpty l => return [10, ← putKLvl l]
   | .cUnit l => return [11, ← putKLvl l]
@@ -181,8 +176,6 @@ def putKTm : {d n : Nat} → Tm d n → Put Nat
   | d, n, .listRec C z c xs => do node 47 [d, n, ← putKTy C, ← putKTm z, ← putKTm c, ← putKTm xs]
   | d, n, .loop r => do node 48 [d, n, ← putKDim r]
   | d, n, .s1Rec C b l x => do node 49 [d, n, ← putKTy C, ← putKTm b, ← putKTm l, ← putKTm x]
-  | d, n, .suspRec C nTerm sTerm m x => do node 50 [d, n, ← putKTy C, ← putKTm nTerm,
-        ← putKTm sTerm, ← putKTm m, ← putKTm x]
   | d, n, .squash x y r => do node 51 [d, n, ← putKTm x, ← putKTm y, ← putKDim r]
   | d, n, .truncRec C f sq x => do node 52 [d, n, ← putKTy C, ← putKTm f, ← putKTm sq, ← putKTm x]
   | d, n, .idIn φ p => do node 53 [d, n, ← putKCof φ, ← putKTm p]
@@ -274,7 +267,6 @@ def getFin (n : Nat) : Get (Fin n) := do
 def getTyUnOp : Get TyUnOp := do
   match ← getNat with
   | 0 => return .list
-  | 1 => return .susp
   | 2 => return .trunc
   | _ => failure
 
@@ -293,7 +285,6 @@ def getTmUnOp : Get TmUnOp := do
   | 4 => return .snd
   | 5 => return .lift
   | 6 => return .cList
-  | 7 => return .cSusp
   | 8 => return .inTrunc
   | 9 => return .cTrunc
   | 10 => return .quotIn
@@ -312,7 +303,6 @@ def getTmBinOp : Get TmBinOp := do
 def getTmDim1Op : Get TmDim1Op := do
   match ← getNat with
   | 0 => return .papp
-  | 1 => return .merid
   | _ => failure
 
 def getTmTriDim1Op : Get TmTriDim1Op := do
@@ -340,8 +330,6 @@ def getTmLeaf : Get TmLeaf := do
   | 4 => return .abort
   | 5 => return .nil
   | 6 => return .base
-  | 7 => return .north
-  | 8 => return .south
   | 9 => return .natLit (← getNat)
   | 10 => return .cEmpty (← getKLvl)
   | 11 => return .cUnit (← getKLvl)
@@ -493,10 +481,6 @@ def getCheckedNode : Nat → Get Value
       let d ← getNat; let n ← getNat
       return .ktm d n (.s1Rec (← getKTy d (n + 1)) (← getKTm d n) (← getKTm (d + 1) n)
         (← getKTm d n))
-  | 50 => do
-      let d ← getNat; let n ← getNat
-      return .ktm d n (.suspRec (← getKTy d (n + 1)) (← getKTm d n) (← getKTm d n)
-        (← getKTm (d + 1) (n + 1)) (← getKTm d n))
   | 51 => do
       let d ← getNat; let n ← getNat
       return .ktm d n (.squash (← getKTm d n) (← getKTm d n) (← getKDim d))

@@ -58,7 +58,6 @@ mutual
     | .listRec C z c xs => C.size + z.size + c.size + xs.size + 1
     | .loop _ => 1
     | .s1Rec C b l x => C.size + b.size + l.size + x.size + 1
-    | .suspRec C nT sT m x => C.size + nT.size + sT.size + m.size + x.size + 1
     | .squash x y _ => x.size + y.size + 1
     | .truncRec C f sq x => C.size + f.size + sq.size + x.size + 1
     | .idIn _ p => p.size + 1
@@ -120,7 +119,6 @@ mutual
     | .listRec C z c xs => C.cofSize + z.cofSize + c.cofSize + xs.cofSize
     | .loop _ => 0
     | .s1Rec C b l x => C.cofSize + b.cofSize + l.cofSize + x.cofSize
-    | .suspRec C nT sT m x => C.cofSize + nT.cofSize + sT.cofSize + m.cofSize + x.cofSize
     | .squash x y _ => x.cofSize + y.cofSize
     | .truncRec C f sq x => C.cofSize + f.cofSize + sq.cofSize + x.cofSize
     | .idIn φ p => φ.size + p.cofSize

@@ -3,7 +3,7 @@ import Feijoa.Extract.Residualize.EntryDefs
 import Feijoa.Model
 
 /-!
-# Fragment `F5` (`Susp A` & `Trunc A`) Kernel, Model, Completeness & Extraction Tests (`FeijoaTests.F5`)
+# Fragment `F5` (`Trunc A`, suspensions, `Id`) Kernel, Model, Completeness & Extraction Tests (`FeijoaTests.F5`)
 -/
 
 -- The guards below compare the annotations of `unglue` and `glueTm` after evaluation (`GlueCmp`).
@@ -17,79 +17,17 @@ open Feijoa.Model
 
 private abbrev nil0 : Ctx 0 0 := .nil
 
-/-! ## 1. `Susp Empty` & `Susp Bool` Core Typing and β-Reduction -/
-
--- `Susp Empty` poles check cleanly; `suspRec` maps `north ↦ true`, `south ↦ false`.
--- Note: without judgmental `Empty`-η, the meridian uses `papp (emptyRec (_. PathP (_. Bool) true false) a) i`,
--- whose `0`/`1` endpoints reduce judgmentally to `true`/`false` by `papp_zero`/`papp_one`.
-private def suspEmptyToBool : Tm 0 0 :=
-  .lam (.susp .empty)
-    (.suspRec .bool .true .false
-      (.papp (.emptyRec (.pathP .bool .true .false) (.var 0)) (.var 0))
-      (.var 0))
-
-private def boolToSuspEmpty : Tm 0 0 :=
-  .lam .bool (.boolRec (.susp .empty) (.var 0) .north .south)
-
-#guard checkType 64 .nil (d := 0) [] nil0 suspEmptyToBool (.pi (.susp .empty) .bool) = .ok ()
-#guard checkType 64 .nil (d := 0) [] nil0 boolToSuspEmpty (.pi .bool (.susp .empty)) = .ok ()
+/-! ## 1. 2-Sphere (`S²`, the suspension of `S¹` as a pushout) Surface Generator & Constructive `π₂(S²) ≠ 0` -/
 
 #guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.app suspEmptyToBool .north) .true .bool = .ok true
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.app suspEmptyToBool .south) .false .bool = .ok true
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.app boolToSuspEmpty .true) .north (.susp .empty) = .ok true
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.app boolToSuspEmpty .false) .south (.susp .empty) = .ok true
-
--- `Susp Bool → S¹`: `north ↦ base`, `south ↦ base`, `merid true i ↦ loop i`, `merid false i ↦ base`.
-private def suspBoolToS1 : Tm 0 0 :=
-  .lam (.susp .bool)
-    (.suspRec .s1 .base .base
-      (.papp (.boolRec (.pathP .s1 .base .base) (.var 0) (.plam (.loop (.var 0))) (.plam .base)) (.var 0))
-      (.var 0))
-
-#guard checkType 64 .nil (d := 0) [] nil0 suspBoolToS1 (.pi (.susp .bool) .s1) = .ok ()
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.plam (.app suspBoolToS1.dshift (.merid .true (.var 0))))
-      (.plam (.loop (.var 0)))
-      (.pathP .s1 .base .base) = .ok true
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.plam (.app suspBoolToS1.dshift (.merid .false (.var 0))))
-      (.plam .base)
-      (.pathP .s1 .base .base) = .ok true
-
--- Meridian boundary equations (`merid a 0 ≡ north`, `merid a 1 ≡ south`).
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.merid .true .zero) .north (.susp .bool) = .ok true
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.merid .true .one) .south (.susp .bool) = .ok true
-
-/-! ## 2. 2-Sphere (`S² := Susp S¹`) Surface Generator & Constructive `π₂(S²) ≠ 0` -/
-
-#guard
-    checkType 64 .nil (d := 0) [] nil0 s2MeridBase (.pathP (.susp .s1) .north .south) = .ok ()
+    checkType 64 .nil (d := 0) [] nil0 s2MeridBase (.pathP s2Ty (.inlP .tt) (.inrP .tt)) = .ok ()
 
 #guard checkType 64 .nil (d := 0) [] nil0 s2Surf s2LoopTy = .ok ()
 #guard checkType 64 .nil (d := 0) [] nil0 s2SurfRefl s2LoopTy = .ok ()
 
 -- Semantic model separation theorems on empty assumption-free signature:
-example : ¬ Feijoa.Rules.TmEq .nil (d := 0) [] nil0 .north .south (.susp .empty) :=
+example : ¬ Feijoa.Rules.TmEq .nil (d := 0) [] nil0 (.inlP .tt) (.inrP .tt)
+    (.pushout .unit .unit .empty (.lam .empty .tt) (.lam .empty .tt)) :=
   susp_empty_north_ne_south (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil
 
 example : ¬ Feijoa.Rules.TmEq .nil (d := 0) [] nil0 s2Surf s2SurfRefl s2LoopTy :=
@@ -99,139 +37,7 @@ example (p : Tm 0 0) :
     ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 p (.pathP s2LoopTy s2Surf s2SurfRefl) :=
   susp_s1_surf_refl_path_empty (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil p
 
-/-! ## 3. `coeSusp`, `com_susp`, `fhcom` & Tarski `cSusp` Codes -/
-
--- `coeSusp` computation on `north`, `south`, `merid`, and `r = r'`.
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.coeSusp .bool .zero .one .north) .north (.susp .bool) = .ok true
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.coeSusp .bool .zero .one .south) .south (.susp .bool) = .ok true
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.plam (.coeSusp .bool .zero .one (.merid .true (.var 0))))
-      (.plam (.merid (Tm.coe .bool .zero .one .true) (.var 0)))
-      (.pathP (.susp .bool) .north .south) = .ok true
-
-#guard
-    checkType 64 .nil (d := 0) [] nil0
-      (.lam (.susp .s1) (.coeSusp .s1 .zero .zero (.var 0)))
-      (.pi (.susp .s1) (.susp .s1)) = .ok ()
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.lam (.susp .s1) (.coeSusp .s1 .zero .zero (.var 0)))
-      (.lam (.susp .s1) (.var 0))
-      (.pi (.susp .s1) (.susp .s1)) = .ok true
-
--- `com (.susp A)` decomposes into `fhcom` via `coeSusp` and satisfies `com_refl` and `com_face`.
-#guard
-    checkType 64 .nil (d := 0) [] nil0
-      (.com (.susp .bool) .zero .one .ctop (.merid .true (.var 0)) .north)
-      (.susp .bool) = .ok ()
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.com (.susp .bool) .zero .one .ctop (.merid .true (.var 0)) .north)
-      .south (.susp .bool) = .ok true
-
--- `suspRec` computes through `fhcom` on `Susp S1`.
-#guard
-    checkType 64 .nil (d := 0) [] nil0
-      (.suspRec .nat .zero .zero .zero
-        (.fhcom (.susp .s1) .zero .one .cbot .abort .north))
-      .nat = .ok ()
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.suspRec .nat .zero .zero .zero
-        (.fhcom (.susp .s1) .zero .one .cbot .abort .north))
-      .zero .nat = .ok true
-
--- Tarski `cSusp` decoding and `lift` commutation.
-#guard
-    checkType 64 .nil (d := 0) [] nil0 (.cSusp (.cS1 0)) (.u 0) = .ok ()
-
-#guard
-    convTy 64 .nil (d := 0) [] nil0 (.el (.cSusp (.cS1 0))) (.susp .s1) = .ok true
-
-#guard
-    convTm 64 .nil (d := 0) [] nil0
-      (.lift (.cSusp (.cBool 0))) (.cSusp (.cBool 1)) (.u 1) = .ok true
-
-/-! ## 4. Closed `suspRec` Extraction to Canonical Ground Values -/
-
-private def suspExtractSig : Sig :=
-  (Sig.nil.snoc ⟨.pi (.susp .empty) .bool, .defDecl suspEmptyToBool, 0⟩).snoc
-    ⟨.bool, .defDecl (.app (.const 0) .north), 0⟩
-
-#guard checkSig 64 suspExtractSig = .ok ()
-
-#guard
-    (match Feijoa.Extract.extractToIR 64 suspExtractSig 1 with
-     | .ok prog =>
-         match h : prog.sig with
-         | ⟨[], .bool⟩ => (h ▸ prog.ir).eval () == true
-         | _ => false
-     | .error _ => false) = true
-
-/-! ## 5. Annotated Completeness (`CanonSig`) with `Susp` -/
-
-private def canonSuspSig : Sig :=
-  (Sig.nil.snoc ⟨.susp .bool, .defDecl .north, 0⟩).snoc
-    ⟨.nat, .defDecl (.suspRec .nat .zero .zero .zero (.const 0)), 0⟩
-
-private theorem canonSuspSig_canon : CanonSig canonSuspSig := by
-  refine .snoc (.snoc .nil ?_) ?_
-  · exact .defDecl rfl rfl (.susp .bool) .north
-  · exact .defDecl rfl rfl .nat
-      (.ofSynth rfl (.suspRec (.const (decl := ⟨.susp .bool, .defDecl .north, 0⟩) rfl rfl)
-        .nat (.ofSynth rfl .zero) (.ofSynth rfl .zero) (.ofSynth rfl .zero) rfl rfl))
-
-example : ∃ fuel, checkSig fuel canonSuspSig = .ok () :=
-  canonSig_complete canonSuspSig_canon
-
-/-! ## 6. Negative Kernel Tests for `Susp` -/
-
--- Unannotated poles and meridians cannot synthesize their type.
-#guard inferType 32 .nil (d := 0) [] nil0 .north = .error .cannotInfer
-#guard inferType 32 .nil (d := 0) [] nil0 .south = .error .cannotInfer
-#guard inferType 32 .nil (d := 0) [] nil0 (.merid .true .zero) = .error .cannotInfer
-
--- Poles and meridians checked against a non-`Susp` expected type fail with `.notSusp`.
-#guard checkType 32 .nil (d := 0) [] nil0 .north .bool = .error .notSusp
-#guard checkType 32 .nil (d := 0) [] nil0 .south .nat = .error .notSusp
-#guard checkType 32 .nil (d := 0) [] nil0 (.merid .true .zero) .s1 = .error .notSusp
-
--- Meridian with ill-typed payload fails with `.typeMismatch`.
-#guard
-    checkType 32 .nil (d := 0) [] nil0 (.merid .true .zero) (.susp .nat) = .error .typeMismatch
-
--- `suspRec` on a non-`Susp` scrutinee fails with `.notSusp`.
-#guard
-    inferType 32 .nil (d := 0) [] nil0 (.suspRec .bool .true .false .true .base) = .error .notSusp
-
--- `suspRec` with mismatched 0-boundary fails with `.leftBoundaryMismatch`.
-#guard
-    inferType 32 .nil (d := 0) [] nil0
-      (.suspRec .bool .true .false .false (.ann .north (.susp .bool))) =
-      .error .leftBoundaryMismatch
-
--- `suspRec` with mismatched 1-boundary fails with `.rightBoundaryMismatch`.
-#guard
-    inferType 32 .nil (d := 0) [] nil0
-      (.suspRec .bool .true .false .true (.ann .north (.susp .bool))) =
-      .error .rightBoundaryMismatch
-
--- `coeSusp` with wrong base type fails with `.typeMismatch`.
-#guard
-    inferType 32 .nil (d := 0) [] nil0
-      (.coeSusp .bool .zero .one .true) = .error .typeMismatch
-
-/-! ## 7. Propositional Truncation (`Trunc A`) Core Typing, β-Reduction & Propositional Proofs -/
+/-! ## 2. Propositional Truncation (`Trunc A`) Core Typing, β-Reduction & Propositional Proofs -/
 
 -- `squash` boundary equalities (`squash x y 0 ≡ x`, `squash x y 1 ≡ y`) and `isProp (Trunc Bool)`.
 private def isPropTruncBool : Tm 0 0 :=
@@ -343,7 +149,7 @@ private def truncBoolToUnit : Tm 0 0 :=
     convTm 64 .nil (d := 0) [] nil0
       (.app truncBoolToUnit (.inTrunc .true)) .tt .unit = .ok true
 
-/-! ## 8. Semantic Soundness Theorems for `Trunc A` -/
+/-! ## 3. Semantic Soundness Theorems for `Trunc A` -/
 
 example (t : Tm 0 0) : ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 t (.trunc .empty) :=
   trunc_empty_empty (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil t
@@ -354,7 +160,7 @@ example (f : Tm 0 0)
     (hfl : Feijoa.Rules.TmEq .nil (d := 0) [] nil0 (.app f (.inTrunc .false)) .false .bool) : False :=
   trunc_no_choice_bool (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil f hf ht hfl
 
-/-! ## 9. `coeTrunc`, `com_trunc`, `fhcom` & Tarski `cTrunc` Codes -/
+/-! ## 4. `coeTrunc`, `com_trunc`, `fhcom` & Tarski `cTrunc` Codes -/
 
 #guard
     convTm 64 .nil (d := 0) [] nil0
@@ -413,7 +219,7 @@ private def truncConstUnitSq : Tm 0 0 :=
     convTm 64 .nil (d := 0) [] nil0
       (.lift (.cTrunc (.cBool 0))) (.cTrunc (.cBool 1)) (.u 1) = .ok true
 
-/-! ## 10. Closed `truncRec` Extraction & Annotated Completeness (`CanonSig`) -/
+/-! ## 5. Closed `truncRec` Extraction & Annotated Completeness (`CanonSig`) -/
 
 -- Erased `Trunc` payload reduces away during extraction: `truncBoolToUnit (inTrunc true) ↦ tt`.
 private def truncExtractSig : Sig :=
@@ -451,7 +257,7 @@ private theorem canonTruncSig_canon : CanonSig canonTruncSig := by
 example : ∃ fuel, checkSig fuel canonTruncSig = .ok () :=
   canonSig_complete canonTruncSig_canon
 
-/-! ## 11. Negative Kernel Tests for `Trunc` -/
+/-! ## 6. Negative Kernel Tests for `Trunc` -/
 
 -- Unannotated `inTrunc` and `squash` cannot synthesize their type.
 #guard inferType 32 .nil (d := 0) [] nil0 (.inTrunc .true) = .error .cannotInfer
@@ -478,7 +284,7 @@ example : ∃ fuel, checkSig fuel canonTruncSig = .ok () :=
     inferType 32 .nil (d := 0) [] nil0
       (.coeTrunc .bool .zero .one .true) = .error .typeMismatch
 
-/-! ## 12. `F5b` Declaration-Level Universe Polymorphism (`Lvl`, Polymorphic `Decl`, Heterogeneous `cPi`/`cSum`/`cSigma`, Extraction) -/
+/-! ## 7. `F5b` Declaration-Level Universe Polymorphism (`Lvl`, Polymorphic `Decl`, Heterogeneous `cPi`/`cSum`/`cSigma`, Extraction) -/
 
 -- 1. Universe level algebra deciders (`leDec`, `eqDec`, `ltDec`) on open level variables.
 #guard Lvl.eqDec (.lmax (.lvar 0) (.lvar 1)) (.lmax (.lvar 1) (.lvar 0)) = true
@@ -621,7 +427,7 @@ private theorem canonPolySig_canon : CanonSig canonPolySig := by
 example : ∃ fuel, checkSig fuel canonPolySig = .ok () :=
   canonSig_complete canonPolySig_canon
 
-/-! ## 13. `F5c` Swan's Identity Type (`Id A a₀ a₁`, Strict Judgmental `J`, `coeId`, `cId`, `¬ UIP`, Extraction) -/
+/-! ## 8. `F5c` Swan's Identity Type (`Id A a₀ a₁`, Strict Judgmental `J`, `coeId`, `cId`, `¬ UIP`, Extraction) -/
 
 -- 1. `reflId` typing across discrete, HIT, and universe types.
 #guard checkType 32 .nil (d := 0) [] nil0 (.reflId .true) (.id .bool .true .true) = .ok ()
@@ -630,7 +436,7 @@ example : ∃ fuel, checkSig fuel canonPolySig = .ok () :=
 #guard checkType 32 .nil (d := 0) [] nil0 (.reflId (.cBool 0)) (.id (.u 0) (.cBool 0) (.cBool 0)) = .ok ()
 
 -- 2. Strict judgmental `J` β-reduction (`idRec A a0 C d (reflId a0) ≡ d`) by kernel `rfl`
---    on open variables and non-regular motives (`S1`, `Susp Bool`, `Trunc Bool`, `U 0`).
+--    on open variables and non-regular motives (`S1`, a pushout, `Trunc Bool`, `U 0`).
 #guard
     convTm 64 .nil (d := 0) [] (.snoc nil0 .bool)
       (.idRec .bool (.var 0) .bool (.var 2) (.reflId (.var 0)))
@@ -647,11 +453,11 @@ example : ∃ fuel, checkSig fuel canonPolySig = .ok () :=
       (.idRec .s1 (.var 0) .s1 (.var 2) (.reflId (.var 0)))
       (.var 0) .s1 = .ok true
 
--- Non-regular motive `Susp Bool` (open variable `x : Susp Bool`).
+-- Non-regular motive, the suspension of `Bool` (open variable `x` of that type).
 #guard
-    convTm 64 .nil (d := 0) [] (.snoc nil0 (.susp .bool))
-      (.idRec (.susp .bool) (.var 0) (.susp .bool) (.var 2) (.reflId (.var 0)))
-      (.var 0) (.susp .bool) = .ok true
+    convTm 64 .nil (d := 0) [] (.snoc nil0 (.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)))
+      (.idRec (.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)) (.var 0) (.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)) (.var 2) (.reflId (.var 0)))
+      (.var 0) (.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)) = .ok true
 
 -- Non-regular motive `Trunc Bool` (open variable `x : Trunc Bool`).
 #guard

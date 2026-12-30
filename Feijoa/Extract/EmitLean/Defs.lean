@@ -118,12 +118,18 @@ def emitNatOp : NatOp → String
   | .add => "Nat.add"
   | .sub => "Nat.sub"
   | .mul => "Nat.mul"
+  | .div => "Nat.div"
+  | .mod => "Nat.mod"
+  | .pow => "Feijoa.Extract.natPowHost"
 
 /-- Emit the Lean term representing a `NatOp`. -/
 def emitNatOpAST : NatOp → String
   | .add => "Feijoa.Extract.NatOp.add"
   | .sub => "Feijoa.Extract.NatOp.sub"
   | .mul => "Feijoa.Extract.NatOp.mul"
+  | .div => "Feijoa.Extract.NatOp.div"
+  | .mod => "Feijoa.Extract.NatOp.mod"
+  | .pow => "Feijoa.Extract.NatOp.pow"
 
 /-- Reference specification for emitting the exact `IRExpr` AST as a Lean term. -/
 def emitIRExprASTSpec {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → String
@@ -163,6 +169,12 @@ def emitIRExprASTSpec {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → String
       s!"(@Feijoa.Extract.IRExpr.listCase _ {emitIRTyASTSpec A0} {emitIRTyASTSpec B0} {emitIRExprASTSpec z} {emitIRExprASTSpec c} {emitIRExprASTSpec xs})"
   | @IRExpr.listFold _ A0 B0 z c xs =>
       s!"(@Feijoa.Extract.IRExpr.listFold _ {emitIRTyASTSpec A0} {emitIRTyASTSpec B0} {emitIRExprASTSpec z} {emitIRExprASTSpec c} {emitIRExprASTSpec xs})"
+  | @IRExpr.listFoldFun _ A0 B0 C0 z c xs =>
+      s!"(@Feijoa.Extract.IRExpr.listFoldFun _ {emitIRTyASTSpec A0} {emitIRTyASTSpec B0} {emitIRTyASTSpec C0} {emitIRExprASTSpec z} {emitIRExprASTSpec c} {emitIRExprASTSpec xs})"
+  | .natFoldStop z s n =>
+      s!"(Feijoa.Extract.IRExpr.natFoldStop {emitIRExprASTSpec z} {emitIRExprASTSpec s} {emitIRExprASTSpec n})"
+  | @IRExpr.listFoldStop _ A0 B0 z c xs =>
+      s!"(@Feijoa.Extract.IRExpr.listFoldStop _ {emitIRTyASTSpec A0} {emitIRTyASTSpec B0} {emitIRExprASTSpec z} {emitIRExprASTSpec c} {emitIRExprASTSpec xs})"
   | .lam body =>
       s!"(Feijoa.Extract.IRExpr.lam {emitIRExprASTSpec body})"
   | @IRExpr.app _ A0 B0 f u =>
@@ -224,6 +236,17 @@ def emitIRExprASTAcc {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → List String �
       "(@Feijoa.Extract.IRExpr.listFold _ " ::
         emitIRTyASTAcc A0 (" " :: emitIRTyASTAcc B0 (" " ::
           emitIRExprASTAcc z (" " :: emitIRExprASTAcc c (" " :: emitIRExprASTAcc xs (")" :: k)))))
+  | @IRExpr.listFoldFun _ A0 B0 C0 z c xs, k =>
+      "(@Feijoa.Extract.IRExpr.listFoldFun _ " ::
+        emitIRTyASTAcc A0 (" " :: emitIRTyASTAcc B0 (" " :: emitIRTyASTAcc C0 (" " ::
+          emitIRExprASTAcc z (" " :: emitIRExprASTAcc c (" " :: emitIRExprASTAcc xs (")" :: k))))))
+  | .natFoldStop z s n, k =>
+      "(Feijoa.Extract.IRExpr.natFoldStop " ::
+        emitIRExprASTAcc z (" " :: emitIRExprASTAcc s (" " :: emitIRExprASTAcc n (")" :: k)))
+  | @IRExpr.listFoldStop _ A0 B0 z c xs, k =>
+      "(@Feijoa.Extract.IRExpr.listFoldStop _ " ::
+        emitIRTyASTAcc A0 (" " :: emitIRTyASTAcc B0 (" " ::
+          emitIRExprASTAcc z (" " :: emitIRExprASTAcc c (" " :: emitIRExprASTAcc xs (")" :: k)))))
   | .lam body, k =>
       "(Feijoa.Extract.IRExpr.lam " :: emitIRExprASTAcc body (")" :: k)
   | @IRExpr.app _ A0 B0 f u, k =>
@@ -253,13 +276,13 @@ def emitIRExprSpec (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames �
   | .natOp o a b =>
       s!"({emitNatOp o} {emitIRExprSpec depth names a} {emitIRExprSpec depth names b})"
   | .ite c t e =>
-      s!"(if ({emitIRExprSpec depth names c} : Bool) then {emitIRExprSpec depth names t} else {emitIRExprSpec depth names e})"
-  | .natCase z s n =>
+      s!"(if (id {emitIRExprSpec depth names c} : Bool) then {emitIRExprSpec depth names t} else {emitIRExprSpec depth names e})"
+  | @IRExpr.natCase _ A0 z s n =>
       let vk := freshVarName depth
       let ez := emitIRExprSpec depth names z
       let es := emitIRExprSpec (depth + 1) (.cons vk names) s
       let en := emitIRExprSpec depth names n
-      s!"(Nat.casesOn {en} {ez} (fun ({vk} : Nat) => {es}))"
+      s!"(Nat.casesOn {en} {ez} (fun ({vk} : Nat) => {es}) : {emitIRTySpec A0})"
   | @IRExpr.natFold _ A0 z s n =>
       let vk := freshVarName depth
       let vih := freshVarName (depth + 1)
@@ -283,23 +306,23 @@ def emitIRExprSpec (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames �
       s!"((Sum.inl {emitIRExprSpec depth names a}) : Sum {emitIRTySpec A0} {emitIRTySpec B0})"
   | @IRExpr.inr _ A0 B0 b =>
       s!"((Sum.inr {emitIRExprSpec depth names b}) : Sum {emitIRTySpec A0} {emitIRTySpec B0})"
-  | @IRExpr.sumCase _ A0 B0 _ u v s =>
+  | @IRExpr.sumCase _ A0 B0 C0 u v s =>
       let vx := freshVarName depth
       let es := emitIRExprSpec depth names s
       let eu := emitIRExprSpec (depth + 1) (.cons vx names) u
       let ev := emitIRExprSpec (depth + 1) (.cons vx names) v
-      s!"(Sum.casesOn {es} (fun ({vx} : {emitIRTySpec A0}) => {eu}) (fun ({vx} : {emitIRTySpec B0}) => {ev}))"
+      s!"(Sum.casesOn {es} (fun ({vx} : {emitIRTySpec A0}) => {eu}) (fun ({vx} : {emitIRTySpec B0}) => {ev}) : {emitIRTySpec C0})"
   | @IRExpr.nil _ A0 =>
       s!"(([] : List {emitIRTySpec A0}))"
   | .cons h t =>
       s!"(({emitIRExprSpec depth names h} :: {emitIRExprSpec depth names t}))"
-  | @IRExpr.listCase _ A0 _ z c xs =>
+  | @IRExpr.listCase _ A0 B0 z c xs =>
       let vh := freshVarName depth
       let vt := freshVarName (depth + 1)
       let ez := emitIRExprSpec depth names z
       let ec := emitIRExprSpec (depth + 2) (.cons vt (.cons vh names)) c
       let exs := emitIRExprSpec depth names xs
-      s!"(List.casesOn {exs} {ez} (fun ({vh} : {emitIRTySpec A0}) ({vt} : List {emitIRTySpec A0}) => {ec}))"
+      s!"(List.casesOn {exs} {ez} (fun ({vh} : {emitIRTySpec A0}) ({vt} : List {emitIRTySpec A0}) => {ec}) : {emitIRTySpec B0})"
   | @IRExpr.listFold _ A0 B0 z c xs =>
       let vh := freshVarName depth
       let vt := freshVarName (depth + 1)
@@ -308,6 +331,28 @@ def emitIRExprSpec (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames �
       let ec := emitIRExprSpec (depth + 3) (.cons vih (.cons vt (.cons vh names))) c
       let exs := emitIRExprSpec depth names xs
       s!"(Feijoa.Extract.listFoldHost {ez} (fun ({vh} : {emitIRTySpec A0}) ({vt} : List {emitIRTySpec A0}) ({vih} : {emitIRTySpec B0}) => {ec}) {exs})"
+  | @IRExpr.listFoldFun _ A0 B0 C0 z c xs =>
+      let vh := freshVarName depth
+      let vt := freshVarName (depth + 1)
+      let vih := freshVarName (depth + 2)
+      let vb := freshVarName (depth + 3)
+      let ez := emitIRExprSpec depth names z
+      let ec := emitIRExprSpec (depth + 4) (.cons vb (.cons vih (.cons vt (.cons vh names)))) c
+      let exs := emitIRExprSpec depth names xs
+      s!"(Feijoa.Extract.listFoldFunHost {ez} (fun ({vh} : {emitIRTySpec A0}) ({vt} : List {emitIRTySpec A0}) ({vih} : ({emitIRTySpec B0} → {emitIRTySpec C0})) ({vb} : {emitIRTySpec B0}) => {ec}) {exs})"
+  | .natFoldStop z s n =>
+      let vk := freshVarName depth
+      let ez := emitIRExprSpec depth names z
+      let es := emitIRExprSpec (depth + 1) (.cons vk names) s
+      let en := emitIRExprSpec depth names n
+      s!"(Feijoa.Extract.natFoldStopHost (fun (_ : Unit) => {ez}) (fun ({vk} : Nat) => {es}) {en})"
+  | @IRExpr.listFoldStop _ A0 _ z c xs =>
+      let vh := freshVarName depth
+      let vt := freshVarName (depth + 1)
+      let ez := emitIRExprSpec depth names z
+      let ec := emitIRExprSpec (depth + 2) (.cons vt (.cons vh names)) c
+      let exs := emitIRExprSpec depth names xs
+      s!"(Feijoa.Extract.listFoldStopHost (fun (_ : Unit) => {ez}) (fun ({vh} : {emitIRTySpec A0}) ({vt} : List {emitIRTySpec A0}) => {ec}) {exs})"
   | @IRExpr.lam _ A0 _ body =>
       let vx := freshVarName depth
       let eb := emitIRExprSpec (depth + 1) (.cons vx names) body
@@ -320,8 +365,10 @@ def emitIRExprSpec (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames �
       let eb := emitIRExprSpec (depth + 1) (.cons vx names) body
       s!"(let {vx} : {emitIRTySpec A0} := {ee}; {eb})"
 
-/-- Linear-time difference-list accumulator for `emitIRExpr` (#151). The condition of an `if` carries its
-    type, because Lean would otherwise elaborate a `casesOn` there as a proposition (#562). -/
+/-- Linear-time difference-list accumulator for `emitIRExpr` (#151). Every `casesOn` carries its type,
+    because Lean refuses one whose type the context does not give, as under a projection (#591). The
+    condition of an `if` carries its type because Lean would elaborate it as a proposition (#562), and stands
+    under `id` because Lean finds no decision procedure for a condition that begins with a `let`. -/
 def emitIRExprAcc (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames Γ) :
     IRExpr Γ A → List String → List String
   | .var m, k => lookupVarName names m :: k
@@ -334,15 +381,15 @@ def emitIRExprAcc (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames Γ
       "(" :: emitNatOp o :: " " :: emitIRExprAcc depth names a
         (" " :: emitIRExprAcc depth names b (")" :: k))
   | .ite c t e, k =>
-      "(if (" :: emitIRExprAcc depth names c
+      "(if (id " :: emitIRExprAcc depth names c
         (" : Bool) then " :: emitIRExprAcc depth names t
           (" else " :: emitIRExprAcc depth names e (")" :: k)))
-  | .natCase z s n, k =>
+  | @IRExpr.natCase _ A0 z s n, k =>
       let vk := freshVarName depth
       "(Nat.casesOn " :: emitIRExprAcc depth names n
         (" " :: emitIRExprAcc depth names z
           (" (fun (" :: vk :: " : Nat) => " ::
-            emitIRExprAcc (depth + 1) (.cons vk names) s ("))" :: k)))
+            emitIRExprAcc (depth + 1) (.cons vk names) s (") : " :: emitIRTyAcc A0 (")" :: k))))
   | @IRExpr.natFold _ A0 z s n, k =>
       let vk := freshVarName depth
       let vih := freshVarName (depth + 1)
@@ -371,25 +418,27 @@ def emitIRExprAcc (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames Γ
   | @IRExpr.inr _ A0 B0 b, k =>
       "((Sum.inr " :: emitIRExprAcc depth names b
         (") : Sum " :: emitIRTyAcc A0 (" " :: emitIRTyAcc B0 (")" :: k)))
-  | @IRExpr.sumCase _ A0 B0 _ u v s, k =>
+  | @IRExpr.sumCase _ A0 B0 C0 u v s, k =>
       let vx := freshVarName depth
       "(Sum.casesOn " :: emitIRExprAcc depth names s
         (" (fun (" :: vx :: " : " :: emitIRTyAcc A0 (") => " ::
           emitIRExprAcc (depth + 1) (.cons vx names) u
             (") (fun (" :: vx :: " : " :: emitIRTyAcc B0 (") => " ::
-              emitIRExprAcc (depth + 1) (.cons vx names) v ("))" :: k)))))
+              emitIRExprAcc (depth + 1) (.cons vx names) v
+                (") : " :: emitIRTyAcc C0 (")" :: k))))))
   | @IRExpr.nil _ A0, k =>
       "(([] : List " :: emitIRTyAcc A0 ("))" :: k)
   | .cons h t, k =>
       "((" :: emitIRExprAcc depth names h (" :: " :: emitIRExprAcc depth names t ("))" :: k))
-  | @IRExpr.listCase _ A0 _ z c xs, k =>
+  | @IRExpr.listCase _ A0 B0 z c xs, k =>
       let vh := freshVarName depth
       let vt := freshVarName (depth + 1)
       "(List.casesOn " :: emitIRExprAcc depth names xs
         (" " :: emitIRExprAcc depth names z
           (" (fun (" :: vh :: " : " :: emitIRTyAcc A0 (") (" :: vt :: " : List " ::
             emitIRTyAcc A0 (") => " ::
-              emitIRExprAcc (depth + 2) (.cons vt (.cons vh names)) c ("))" :: k)))))
+              emitIRExprAcc (depth + 2) (.cons vt (.cons vh names)) c
+                (") : " :: emitIRTyAcc B0 (")" :: k))))))
   | @IRExpr.listFold _ A0 B0 z c xs, k =>
       let vh := freshVarName depth
       let vt := freshVarName (depth + 1)
@@ -399,6 +448,31 @@ def emitIRExprAcc (depth : Nat) {Γ : List IRTy} {A : IRTy} (names : EnvNames Γ
           emitIRTyAcc A0 (") (" :: vih :: " : " :: emitIRTyAcc B0 (") => " ::
             emitIRExprAcc (depth + 3) (.cons vih (.cons vt (.cons vh names))) c
               (") " :: emitIRExprAcc depth names xs (")" :: k))))))
+  | @IRExpr.listFoldFun _ A0 B0 C0 z c xs, k =>
+      let vh := freshVarName depth
+      let vt := freshVarName (depth + 1)
+      let vih := freshVarName (depth + 2)
+      let vb := freshVarName (depth + 3)
+      "(Feijoa.Extract.listFoldFunHost " :: emitIRExprAcc depth names z
+        (" (fun (" :: vh :: " : " :: emitIRTyAcc A0 (") (" :: vt :: " : List " ::
+          emitIRTyAcc A0 (") (" :: vih :: " : (" :: emitIRTyAcc B0 (" → " :: emitIRTyAcc C0 (")) (" ::
+            vb :: " : " :: emitIRTyAcc B0 (") => " ::
+              emitIRExprAcc (depth + 4) (.cons vb (.cons vih (.cons vt (.cons vh names)))) c
+                (") " :: emitIRExprAcc depth names xs (")" :: k))))))))
+  | .natFoldStop z s n, k =>
+      let vk := freshVarName depth
+      "(Feijoa.Extract.natFoldStopHost (fun (_ : Unit) => " :: emitIRExprAcc depth names z
+        (") (fun (" :: vk :: " : Nat) => " ::
+          emitIRExprAcc (depth + 1) (.cons vk names) s
+            (") " :: emitIRExprAcc depth names n (")" :: k)))
+  | @IRExpr.listFoldStop _ A0 _ z c xs, k =>
+      let vh := freshVarName depth
+      let vt := freshVarName (depth + 1)
+      "(Feijoa.Extract.listFoldStopHost (fun (_ : Unit) => " :: emitIRExprAcc depth names z
+        (") (fun (" :: vh :: " : " :: emitIRTyAcc A0 (") (" :: vt :: " : List " ::
+          emitIRTyAcc A0 (") => " ::
+            emitIRExprAcc (depth + 2) (.cons vt (.cons vh names)) c
+              (") " :: emitIRExprAcc depth names xs (")" :: k)))))
   | @IRExpr.lam _ A0 _ body, k =>
       let vx := freshVarName depth
       "(fun (" :: vx :: " : " :: emitIRTyAcc A0 (") => " ::

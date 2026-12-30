@@ -31,7 +31,6 @@ mutual
     | .binOp op a b => .binOp op (a.tshift c k) (b.tshift c k)
     | .lvar idx => .lvar (if idx >= c then idx + k else idx)
     | .loop r => .loop r
-    | .merid a r => .merid (a.tshift c k) r
     | .squash x y r => .squash (x.tshift c k) (y.tshift c k) r
     | .pi m x A B => .pi m x (A.tshift c k) (B.tshift (c + 1) k)
     | .sigma x A B => .sigma x (A.tshift c k) (B.tshift (c + 1) k)
@@ -62,7 +61,6 @@ mutual
     | .com i A r r' φ j u b => .com i (A.tshift c k) r r' φ j (u.tshift c k) (b.tshift c k)
     | .fhcom A r r' φ j u b => .fhcom (A.tshift c k) r r' φ j (u.tshift c k) (b.tshift c k)
     | .coe i A r r' b => .coe i (A.tshift c k) r r' (b.tshift c k)
-    | .coeSusp i A r r' b => .coeSusp i (A.tshift c k) r r' (b.tshift c k)
     | .coeTrunc i A r r' b => .coeTrunc i (A.tshift c k) r r' (b.tshift c k)
     | .coeId i A a0 a1 r r' b =>
         .coeId i (A.tshift c k) (a0.tshift c k) (a1.tshift c k) r r' (b.tshift c k)
@@ -80,8 +78,6 @@ mutual
     | .listRec x C z h t' r col xs =>
         .listRec x (C.tshift (c + 1) k) (z.tshift c k) h t' r (col.tshift (c + 3) k) (xs.tshift c k)
     | .s1Rec x C b i l sc => .s1Rec x (C.tshift (c + 1) k) (b.tshift c k) i (l.tshift c k) (sc.tshift c k)
-    | .suspRec x C nT sT a i m sc =>
-        .suspRec x (C.tshift (c + 1) k) (nT.tshift c k) (sT.tshift c k) a i (m.tshift (c + 1) k) (sc.tshift c k)
     | .truncRec x C a f sq sc =>
         .truncRec x (C.tshift (c + 1) k) a (f.tshift (c + 1) k) (sq.tshift c k) (sc.tshift c k)
     | .idRec y p C A a0 d e =>
@@ -110,7 +106,6 @@ mutual
     | .binOp op a b => .binOp op (a.dshift c k) (b.dshift c k)
     | .lvar idx => .lvar idx
     | .loop r => .loop (r.shift c k)
-    | .merid a r => .merid (a.dshift c k) (r.shift c k)
     | .squash x y r => .squash (x.dshift c k) (y.dshift c k) (r.shift c k)
     | .pi m x A B => .pi m x (A.dshift c k) (B.dshift c k)
     | .sigma x A B => .sigma x (A.dshift c k) (B.dshift c k)
@@ -145,7 +140,6 @@ mutual
     | .fhcom A r r' φ j u b =>
         .fhcom (A.dshift c k) (r.shift c k) (r'.shift c k) (φ.dshift c k) j (u.dshift (c + 1) k) (b.dshift c k)
     | .coe i A r r' b => .coe i (A.dshift (c + 1) k) (r.shift c k) (r'.shift c k) (b.dshift c k)
-    | .coeSusp i A r r' b => .coeSusp i (A.dshift (c + 1) k) (r.shift c k) (r'.shift c k) (b.dshift c k)
     | .coeTrunc i A r r' b => .coeTrunc i (A.dshift (c + 1) k) (r.shift c k) (r'.shift c k) (b.dshift c k)
     | .coeId i A a0 a1 r r' b =>
         .coeId i (A.dshift (c + 1) k) (a0.dshift (c + 1) k) (a1.dshift (c + 1) k)
@@ -165,8 +159,6 @@ mutual
         .listRec x (C.dshift c k) (z.dshift c k) h t' r (col.dshift c k) (xs.dshift c k)
     | .s1Rec x C b i l sc =>
         .s1Rec x (C.dshift c k) (b.dshift c k) i (l.dshift (c + 1) k) (sc.dshift c k)
-    | .suspRec x C nT sT a i m sc =>
-        .suspRec x (C.dshift c k) (nT.dshift c k) (sT.dshift c k) a i (m.dshift (c + 1) k) (sc.dshift c k)
     | .truncRec x C a f sq sc =>
         .truncRec x (C.dshift c k) a (f.dshift c k) (sq.dshift c k) (sc.dshift c k)
     | .idRec y p C A a0 d e =>
@@ -198,7 +190,6 @@ mutual
         else if idx > c then .lvar (idx - 1)
         else .lvar idx
     | .loop r => .loop r
-    | .merid a r => .merid (a.tsubst1 c val) r
     | .squash x y r => .squash (x.tsubst1 c val) (y.tsubst1 c val) r
     | .pi m x A B => .pi m x (A.tsubst1 c val) (B.tsubst1 (c + 1) (val.tshift 0 1))
     | .sigma x A B => .sigma x (A.tsubst1 c val) (B.tsubst1 (c + 1) (val.tshift 0 1))
@@ -233,7 +224,6 @@ mutual
     | .fhcom A r r' φ j u b =>
         .fhcom (A.tsubst1 c val) r r' φ j (u.tsubst1 c (val.dshift 0 1)) (b.tsubst1 c val)
     | .coe i A r r' b => .coe i (A.tsubst1 c (val.dshift 0 1)) r r' (b.tsubst1 c val)
-    | .coeSusp i A r r' b => .coeSusp i (A.tsubst1 c (val.dshift 0 1)) r r' (b.tsubst1 c val)
     | .coeTrunc i A r r' b => .coeTrunc i (A.tsubst1 c (val.dshift 0 1)) r r' (b.tsubst1 c val)
     | .coeId i A a0 a1 r r' b =>
         let vd := val.dshift 0 1
@@ -262,9 +252,6 @@ mutual
     | .s1Rec x C b i l sc =>
         .s1Rec x (C.tsubst1 (c + 1) (val.tshift 0 1)) (b.tsubst1 c val) i
           (l.tsubst1 c (val.dshift 0 1)) (sc.tsubst1 c val)
-    | .suspRec x C nT sT a i m sc =>
-        .suspRec x (C.tsubst1 (c + 1) (val.tshift 0 1)) (nT.tsubst1 c val) (sT.tsubst1 c val) a i
-          (m.tsubst1 (c + 1) ((val.dshift 0 1).tshift 0 1)) (sc.tsubst1 c val)
     | .truncRec x C a f sq sc =>
         .truncRec x (C.tsubst1 (c + 1) (val.tshift 0 1)) a (f.tsubst1 (c + 1) (val.tshift 0 1))
           (sq.tsubst1 c val) (sc.tsubst1 c val)
@@ -297,7 +284,6 @@ mutual
     | .binOp op a b => .binOp op (a.dsubst1 c r) (b.dsubst1 c r)
     | .lvar idx => .lvar idx
     | .loop s => .loop (s.dsubst1 c r)
-    | .merid a s => .merid (a.dsubst1 c r) (s.dsubst1 c r)
     | .squash x y s => .squash (x.dsubst1 c r) (y.dsubst1 c r) (s.dsubst1 c r)
     | .pi m x A B => .pi m x (A.dsubst1 c r) (B.dsubst1 c r)
     | .sigma x A B => .sigma x (A.dsubst1 c r) (B.dsubst1 c r)
@@ -334,7 +320,6 @@ mutual
         .fhcom (A.dsubst1 c r) (s.dsubst1 c r) (s'.dsubst1 c r) (φ.dsubst1 c r) j
           (u.dsubst1 (c + 1) (r.shift 0 1)) (b.dsubst1 c r)
     | .coe i A s s' b => .coe i (A.dsubst1 (c + 1) (r.shift 0 1)) (s.dsubst1 c r) (s'.dsubst1 c r) (b.dsubst1 c r)
-    | .coeSusp i A s s' b => .coeSusp i (A.dsubst1 (c + 1) (r.shift 0 1)) (s.dsubst1 c r) (s'.dsubst1 c r) (b.dsubst1 c r)
     | .coeTrunc i A s s' b => .coeTrunc i (A.dsubst1 (c + 1) (r.shift 0 1)) (s.dsubst1 c r) (s'.dsubst1 c r) (b.dsubst1 c r)
     | .coeId i A a0 a1 s s' b =>
         let r1 := r.shift 0 1
@@ -358,9 +343,6 @@ mutual
         .listRec x (C.dsubst1 c r) (z.dsubst1 c r) h t' r' (col.dsubst1 c r) (xs.dsubst1 c r)
     | .s1Rec x C b i l sc =>
         .s1Rec x (C.dsubst1 c r) (b.dsubst1 c r) i (l.dsubst1 (c + 1) (r.shift 0 1)) (sc.dsubst1 c r)
-    | .suspRec x C nT sT a i m sc =>
-        .suspRec x (C.dsubst1 c r) (nT.dsubst1 c r) (sT.dsubst1 c r) a i
-          (m.dsubst1 (c + 1) (r.shift 0 1)) (sc.dsubst1 c r)
     | .truncRec x C a f sq sc =>
         .truncRec x (C.dsubst1 c r) a (f.dsubst1 c r) (sq.dsubst1 c r) (sc.dsubst1 c r)
     | .idRec y p C A a0 d e =>
@@ -402,7 +384,6 @@ mutual
     | .binOp op a b => .binOp op (a.instSpine ds ts) (b.instSpine ds ts)
     | .lvar idx => ts.getD idx (.lvar idx)
     | .loop r => .loop (r.applySpine ds)
-    | .merid a r => .merid (a.instSpine ds ts) (r.applySpine ds)
     | .squash x y r => .squash (x.instSpine ds ts) (y.instSpine ds ts) (r.applySpine ds)
     | .pi m x A B => .pi m x (A.instSpine ds ts) (B.instSpine ds (liftTSpine1 ts))
     | .sigma x A B => .sigma x (A.instSpine ds ts) (B.instSpine ds (liftTSpine1 ts))
@@ -449,7 +430,6 @@ mutual
         .fhcom (A.instSpine ds ts) (r.applySpine ds) (r'.applySpine ds) (φ.applySpine ds) j
           (u.instSpine (liftDSpine1 ds) (dshiftTSpine1 ts)) (b.instSpine ds ts)
     | .coe i A r r' b => .coe i (A.instSpine (liftDSpine1 ds) (dshiftTSpine1 ts)) (r.applySpine ds) (r'.applySpine ds) (b.instSpine ds ts)
-    | .coeSusp i A r r' b => .coeSusp i (A.instSpine (liftDSpine1 ds) (dshiftTSpine1 ts)) (r.applySpine ds) (r'.applySpine ds) (b.instSpine ds ts)
     | .coeTrunc i A r r' b => .coeTrunc i (A.instSpine (liftDSpine1 ds) (dshiftTSpine1 ts)) (r.applySpine ds) (r'.applySpine ds) (b.instSpine ds ts)
     | .coeId i A a0 a1 r r' b =>
         .coeId i (A.instSpine (liftDSpine1 ds) (dshiftTSpine1 ts)) (a0.instSpine (liftDSpine1 ds) (dshiftTSpine1 ts)) (a1.instSpine (liftDSpine1 ds) (dshiftTSpine1 ts))
@@ -477,10 +457,6 @@ mutual
         .listRec x (C.instSpine ds (liftTSpine1 ts)) (z.instSpine ds ts) h t' r (col.instSpine ds ts3) (xs.instSpine ds ts)
     | .s1Rec x C b i l sc =>
         .s1Rec x (C.instSpine ds (liftTSpine1 ts)) (b.instSpine ds ts) i (l.instSpine (liftDSpine1 ds) (dshiftTSpine1 ts)) (sc.instSpine ds ts)
-    | .suspRec x C nT sT a i m sc =>
-        let ts1D := .lvar 0 :: ts.map (fun e => (e.dshift 0 1).tshift 0 1)
-        .suspRec x (C.instSpine ds (liftTSpine1 ts)) (nT.instSpine ds ts) (sT.instSpine ds ts) a i
-          (m.instSpine (liftDSpine1 ds) ts1D) (sc.instSpine ds ts)
     | .truncRec x C a f sq sc =>
         .truncRec x (C.instSpine ds (liftTSpine1 ts)) a (f.instSpine ds (liftTSpine1 ts)) (sq.instSpine ds ts) (sc.instSpine ds ts)
     | .idRec y p C A a0 d e =>
@@ -514,7 +490,6 @@ mutual
     | .binOp _ a b => a.countVar target + b.countVar target
     | .lvar k => if k == target then 1 else 0
     | .loop _ => 0
-    | .merid a _ => a.countVar target
     | .squash x y _ => x.countVar target + y.countVar target
     | .pi _ _ A B => A.countVar target + B.countVar (target + 1)
     | .sigma _ A B => A.countVar target + B.countVar (target + 1)
@@ -543,7 +518,6 @@ mutual
     | .com _ A _ _ _ _ t b => A.countVar target + t.countVar target + b.countVar target
     | .fhcom A _ _ _ _ t b => A.countVar target + t.countVar target + b.countVar target
     | .coe _ A _ _ b => A.countVar target + b.countVar target
-    | .coeSusp _ A _ _ b => A.countVar target + b.countVar target
     | .coeTrunc _ A _ _ b => A.countVar target + b.countVar target
     | .coeId _ A a0 a1 _ _ b => A.countVar target + a0.countVar target + a1.countVar target + b.countVar target
     | .coeQuot _ A _ _ R _ _ b => A.countVar target + R.countVar (target + 2) + b.countVar target
@@ -555,7 +529,6 @@ mutual
     | .sumRec _ C _ u0 _ v u => C.countVar (target + 1) + u0.countVar (target + 1) + v.countVar (target + 1) + u.countVar target
     | .listRec _ C z _ _ _ col xs => C.countVar (target + 1) + z.countVar target + col.countVar (target + 3) + xs.countVar target
     | .s1Rec _ C b _ l sc => C.countVar (target + 1) + b.countVar target + l.countVar target + sc.countVar target
-    | .suspRec _ C nT sT _ _ m sc => C.countVar (target + 1) + nT.countVar target + sT.countVar target + m.countVar (target + 1) + sc.countVar target
     | .truncRec _ C _ f sq sc => C.countVar (target + 1) + f.countVar (target + 1) + sq.countVar target + sc.countVar target
     | .idRec _ _ C A a0 d e => C.countVar (target + 2) + A.countVar target + a0.countVar target + d.countVar target + e.countVar target
     | .quotRec _ C _ f eq tr sc => C.countVar (target + 1) + f.countVar (target + 1) + eq.countVar target + tr.countVar target + sc.countVar target
@@ -575,7 +548,6 @@ mutual
     match t with
     | .leaf l => .leaf l
     | .loop r => .loop r
-    | .merid a r => .merid (a.abstractVar depth targetIdx) r
     | .squash x y r => .squash (x.abstractVar depth targetIdx) (y.abstractVar depth targetIdx) r
     | .lvar k =>
         if k == targetIdx + depth then .lvar depth
@@ -626,7 +598,6 @@ mutual
     | .fhcom A r r' φ j u b =>
         .fhcom (A.abstractVar depth targetIdx) r r' φ j (u.abstractVar depth targetIdx) (b.abstractVar depth targetIdx)
     | .coe i A r r' b => .coe i (A.abstractVar depth targetIdx) r r' (b.abstractVar depth targetIdx)
-    | .coeSusp i A r r' b => .coeSusp i (A.abstractVar depth targetIdx) r r' (b.abstractVar depth targetIdx)
     | .coeTrunc i A r r' b => .coeTrunc i (A.abstractVar depth targetIdx) r r' (b.abstractVar depth targetIdx)
     | .coeId i A a0 a1 r r' b =>
         .coeId i (A.abstractVar depth targetIdx) (a0.abstractVar depth targetIdx) (a1.abstractVar depth targetIdx)
@@ -656,10 +627,6 @@ mutual
     | .s1Rec x C b i l sc =>
         .s1Rec x (C.abstractVar (depth + 1) targetIdx) (b.abstractVar depth targetIdx) i
           (l.abstractVar depth targetIdx) (sc.abstractVar depth targetIdx)
-    | .suspRec x C nT sT a i m sc =>
-        .suspRec x (C.abstractVar (depth + 1) targetIdx) (nT.abstractVar depth targetIdx)
-          (sT.abstractVar depth targetIdx) a i (m.abstractVar (depth + 1) targetIdx)
-          (sc.abstractVar depth targetIdx)
     | .truncRec x C a f sq sc =>
         .truncRec x (C.abstractVar (depth + 1) targetIdx) a (f.abstractVar (depth + 1) targetIdx)
           (sq.abstractVar depth targetIdx) (sc.abstractVar depth targetIdx)
@@ -693,7 +660,6 @@ mutual
     | .binOp _ a b => a.occursMeta id || b.occursMeta id
     | .lvar _ => false
     | .loop _ => false
-    | .merid a _ => a.occursMeta id
     | .squash x y _ => x.occursMeta id || y.occursMeta id
     | .pi _ _ A B => A.occursMeta id || B.occursMeta id
     | .sigma _ A B => A.occursMeta id || B.occursMeta id
@@ -722,7 +688,6 @@ mutual
     | .com _ A _ _ _ _ t b => A.occursMeta id || t.occursMeta id || b.occursMeta id
     | .fhcom A _ _ _ _ t b => A.occursMeta id || t.occursMeta id || b.occursMeta id
     | .coe _ A _ _ b => A.occursMeta id || b.occursMeta id
-    | .coeSusp _ A _ _ b => A.occursMeta id || b.occursMeta id
     | .coeTrunc _ A _ _ b => A.occursMeta id || b.occursMeta id
     | .coeId _ A a0 a1 _ _ b => A.occursMeta id || a0.occursMeta id || a1.occursMeta id || b.occursMeta id
     | .coeQuot _ A _ _ R _ _ b => A.occursMeta id || R.occursMeta id || b.occursMeta id
@@ -734,7 +699,6 @@ mutual
     | .sumRec _ C _ u0 _ v u => C.occursMeta id || u0.occursMeta id || v.occursMeta id || u.occursMeta id
     | .listRec _ C z _ _ _ col xs => C.occursMeta id || z.occursMeta id || col.occursMeta id || xs.occursMeta id
     | .s1Rec _ C b _ l sc => C.occursMeta id || b.occursMeta id || l.occursMeta id || sc.occursMeta id
-    | .suspRec _ C nT sT _ _ m sc => C.occursMeta id || nT.occursMeta id || sT.occursMeta id || m.occursMeta id || sc.occursMeta id
     | .truncRec _ C _ f sq sc => C.occursMeta id || f.occursMeta id || sq.occursMeta id || sc.occursMeta id
     | .idRec _ _ C A a0 d e => C.occursMeta id || A.occursMeta id || a0.occursMeta id || d.occursMeta id || e.occursMeta id
     | .quotRec _ C _ f eq tr sc => C.occursMeta id || f.occursMeta id || eq.occursMeta id || tr.occursMeta id || sc.occursMeta id
@@ -751,7 +715,6 @@ def ETm.hasAnyMeta (t : ETm) : Bool :=
   | .binOp _ a b => a.hasAnyMeta || b.hasAnyMeta
   | .lvar _ => false
   | .loop _ => false
-  | .merid a _ => a.hasAnyMeta
   | .squash x y _ => x.hasAnyMeta || y.hasAnyMeta
   | .pi _ _ A B => A.hasAnyMeta || B.hasAnyMeta
   | .sigma _ A B => A.hasAnyMeta || B.hasAnyMeta
@@ -780,7 +743,6 @@ def ETm.hasAnyMeta (t : ETm) : Bool :=
   | .com _ A _ _ _ _ t b => A.hasAnyMeta || t.hasAnyMeta || b.hasAnyMeta
   | .fhcom A _ _ _ _ t b => A.hasAnyMeta || t.hasAnyMeta || b.hasAnyMeta
   | .coe _ A _ _ b => A.hasAnyMeta || b.hasAnyMeta
-  | .coeSusp _ A _ _ b => A.hasAnyMeta || b.hasAnyMeta
   | .coeTrunc _ A _ _ b => A.hasAnyMeta || b.hasAnyMeta
   | .coeId _ A a0 a1 _ _ b => A.hasAnyMeta || a0.hasAnyMeta || a1.hasAnyMeta || b.hasAnyMeta
   | .coeQuot _ A _ _ R _ _ b => A.hasAnyMeta || R.hasAnyMeta || b.hasAnyMeta
@@ -792,7 +754,6 @@ def ETm.hasAnyMeta (t : ETm) : Bool :=
   | .sumRec _ C _ u0 _ v u => C.hasAnyMeta || u0.hasAnyMeta || v.hasAnyMeta || u.hasAnyMeta
   | .listRec _ C z _ _ _ col xs => C.hasAnyMeta || z.hasAnyMeta || col.hasAnyMeta || xs.hasAnyMeta
   | .s1Rec _ C b _ l sc => C.hasAnyMeta || b.hasAnyMeta || l.hasAnyMeta || sc.hasAnyMeta
-  | .suspRec _ C nT sT _ _ m sc => C.hasAnyMeta || nT.hasAnyMeta || sT.hasAnyMeta || m.hasAnyMeta || sc.hasAnyMeta
   | .truncRec _ C _ f sq sc => C.hasAnyMeta || f.hasAnyMeta || sq.hasAnyMeta || sc.hasAnyMeta
   | .idRec _ _ C A a0 d e => C.hasAnyMeta || A.hasAnyMeta || a0.hasAnyMeta || d.hasAnyMeta || e.hasAnyMeta
   | .quotRec _ C _ f eq tr sc => C.hasAnyMeta || f.hasAnyMeta || eq.hasAnyMeta || tr.hasAnyMeta || sc.hasAnyMeta
@@ -812,7 +773,6 @@ mutual
     | .leaf l => .leaf (l.lsubst sub)
     | .lvar idx => .lvar idx
     | .loop r => .loop r
-    | .merid a r => .merid (a.lsubstGo sub) r
     | .squash x y r => .squash (x.lsubstGo sub) (y.lsubstGo sub) r
     | .unOp op a => .unOp op (a.lsubstGo sub)
     | .binOp op a b => .binOp op (a.lsubstGo sub) (b.lsubstGo sub)
@@ -844,7 +804,6 @@ mutual
     | .com i A r r' φ j u b => .com i (A.lsubstGo sub) r r' φ j (u.lsubstGo sub) (b.lsubstGo sub)
     | .fhcom A r r' φ j u b => .fhcom (A.lsubstGo sub) r r' φ j (u.lsubstGo sub) (b.lsubstGo sub)
     | .coe i A r r' b => .coe i (A.lsubstGo sub) r r' (b.lsubstGo sub)
-    | .coeSusp i A r r' b => .coeSusp i (A.lsubstGo sub) r r' (b.lsubstGo sub)
     | .coeTrunc i A r r' b => .coeTrunc i (A.lsubstGo sub) r r' (b.lsubstGo sub)
     | .coeId i A a0 a1 r r' b =>
         .coeId i (A.lsubstGo sub) (a0.lsubstGo sub) (a1.lsubstGo sub) r r' (b.lsubstGo sub)
@@ -860,8 +819,6 @@ mutual
     | .listRec x C z h t' r col xs =>
         .listRec x (C.lsubstGo sub) (z.lsubstGo sub) h t' r (col.lsubstGo sub) (xs.lsubstGo sub)
     | .s1Rec x C b i l sc => .s1Rec x (C.lsubstGo sub) (b.lsubstGo sub) i (l.lsubstGo sub) (sc.lsubstGo sub)
-    | .suspRec x C nT sT a i m sc =>
-        .suspRec x (C.lsubstGo sub) (nT.lsubstGo sub) (sT.lsubstGo sub) a i (m.lsubstGo sub) (sc.lsubstGo sub)
     | .truncRec x C a f sq sc =>
         .truncRec x (C.lsubstGo sub) a (f.lsubstGo sub) (sq.lsubstGo sub) (sc.lsubstGo sub)
     | .idRec y p C A a0 d e =>
@@ -893,7 +850,6 @@ mutual
     | .binOp _ a b => a.anyLeaf p || b.anyLeaf p
     | .lvar _ => false
     | .loop _ => false
-    | .merid a _ => a.anyLeaf p
     | .squash x y _ => x.anyLeaf p || y.anyLeaf p
     | .pi _ _ A B => A.anyLeaf p || B.anyLeaf p
     | .sigma _ A B => A.anyLeaf p || B.anyLeaf p
@@ -922,7 +878,6 @@ mutual
     | .com _ A _ _ _ _ t b => A.anyLeaf p || t.anyLeaf p || b.anyLeaf p
     | .fhcom A _ _ _ _ t b => A.anyLeaf p || t.anyLeaf p || b.anyLeaf p
     | .coe _ A _ _ b => A.anyLeaf p || b.anyLeaf p
-    | .coeSusp _ A _ _ b => A.anyLeaf p || b.anyLeaf p
     | .coeTrunc _ A _ _ b => A.anyLeaf p || b.anyLeaf p
     | .coeId _ A a0 a1 _ _ b => A.anyLeaf p || a0.anyLeaf p || a1.anyLeaf p || b.anyLeaf p
     | .coeQuot _ A _ _ R _ _ b => A.anyLeaf p || R.anyLeaf p || b.anyLeaf p
@@ -934,7 +889,6 @@ mutual
     | .sumRec _ C _ u0 _ v u => C.anyLeaf p || u0.anyLeaf p || v.anyLeaf p || u.anyLeaf p
     | .listRec _ C z _ _ _ col xs => C.anyLeaf p || z.anyLeaf p || col.anyLeaf p || xs.anyLeaf p
     | .s1Rec _ C b _ l sc => C.anyLeaf p || b.anyLeaf p || l.anyLeaf p || sc.anyLeaf p
-    | .suspRec _ C nT sT _ _ m sc => C.anyLeaf p || nT.anyLeaf p || sT.anyLeaf p || m.anyLeaf p || sc.anyLeaf p
     | .truncRec _ C _ f sq sc => C.anyLeaf p || f.anyLeaf p || sq.anyLeaf p || sc.anyLeaf p
     | .idRec _ _ C A a0 d e => C.anyLeaf p || A.anyLeaf p || a0.anyLeaf p || d.anyLeaf p || e.anyLeaf p
     | .quotRec _ C _ f eq tr sc => C.anyLeaf p || f.anyLeaf p || eq.anyLeaf p || tr.anyLeaf p || sc.anyLeaf p

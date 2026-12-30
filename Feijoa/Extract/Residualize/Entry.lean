@@ -112,7 +112,6 @@ mutual
         simp only [Ty.lvlScoped, Bool.and_eq_true] at h
         simp only [Ty.lmap, ty_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, ty_lmap_of_lvlScoped0 f h.2]
     | .list _, h => congrArg Ty.list (ty_lmap_of_lvlScoped0 f h)
-    | .susp _, h => congrArg Ty.susp (ty_lmap_of_lvlScoped0 f h)
     | .trunc _, h => congrArg Ty.trunc (ty_lmap_of_lvlScoped0 f h)
     | .id _ _ _, h => by
         simp only [Ty.lvlScoped, Bool.and_eq_true] at h
@@ -128,7 +127,7 @@ mutual
   private theorem tm_lmap_of_lvlScoped0 (f : Nat → Lvl) {d n : Nat} :
       ∀ {t : Tm d n}, t.lvlScoped 0 = true → t.lmap f = t
     | .var _, _ | .tt, _ | .true, _ | .false, _ | .zero, _ | .natLit _, _ | .abort, _
-    | .nil, _ | .base, _ | .loop _, _ | .north, _ | .south, _ => rfl
+    | .nil, _ | .base, _ | .loop _, _ => rfl
     | .const _ _, h => by simp only [Tm.lmap, list_lmap_of_all_inScope0 f h]
     | .emptyRec _ _, h => by
         simp only [Tm.lvlScoped, Bool.and_eq_true] at h
@@ -216,12 +215,6 @@ mutual
         simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.2,
           tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
     | .cS1 _, h => congrArg Tm.cS1 (lvl_lmap_of_inScope0 f h)
-    | .merid _ r, h => congrArg (fun x => Tm.merid x r) (tm_lmap_of_lvlScoped0 f h)
-    | .suspRec _ _ _ _ _, h => by
-        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
-        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.1.2,
-          tm_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
-    | .cSusp _, h => congrArg Tm.cSusp (tm_lmap_of_lvlScoped0 f h)
     | .inTrunc _, h => congrArg Tm.inTrunc (tm_lmap_of_lvlScoped0 f h)
     | .squash _ _ _, h => by
         simp only [Tm.lvlScoped, Bool.and_eq_true] at h
@@ -324,8 +317,8 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
               have hRelA := ExtRelSh.conv hAA'.sym hRelA'
               rw [← hShEq] at hRelA' hRelA
               rw [hEqIR] at hToIR
-              exact ⟨A', rfl, hF2, hShEq, hToIR, by rw [IRExpr.eval_optNat, IRExpr.eval_optCase]; exact hRelA',
-                by rw [IRExpr.eval_optNat, IRExpr.eval_optCase]; exact hRelA⟩
+              exact ⟨A', rfl, hF2, hShEq, hToIR, by rw [IRExpr.eval_optDemand, IRExpr.eval_optNat, IRExpr.eval_optCase]; exact hRelA',
+                by rw [IRExpr.eval_optDemand, IRExpr.eval_optNat, IRExpr.eval_optCase]; exact hRelA⟩
 
 /-- **General Proof-Erased Extraction Soundness (`extractToIRWith`, strictly `[propext, Quot.sound]`):**
     Covers direct `DataTy` functions, proof-carrying certified functions, `F3` `Glue`/`ua`
@@ -377,7 +370,6 @@ private theorem dataTy_eq_of_noErased {d n : Nat} :
   | .el _, _, hF2, _, _ => by cases hF2
   | .glue _ _ _ _, _, hF2, _, _ => by cases hF2
   | .s1, _, hF2, _, _ => by cases hF2
-  | .susp _, _, hF2, _, _ => by cases hF2
   | .trunc _, _, hF2, _, _ => by cases hF2
   | .quot _ _, _, hF2, _, _ => by cases hF2
   | .pushout _ _ _ _ _, _, hF2, _, _ => by cases hF2

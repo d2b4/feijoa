@@ -1,6 +1,6 @@
 # Agent Tooling, Incremental Checking & LSP (`Feijoa/LSP/`)
 
-> **Status:** implemented and verified. Phase 7b (`M7.1`–`M7.6`) concluded on 2026-11-24, and warm completeness (#416, #439) followed on 2026-12-20. Phase 7b was built over the frozen `F1`–`F5c` core calculus (dependent paths, Cartesian cofibrations & Kan `com`, Tarski universes & `Glue`, `List`, `S¹`, `Susp A`, `Trunc A`, declaration-level universe polymorphism `Lvl`, and Swan's `Id` with strict `J`) with **zero modifications to `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**.
+> **Status:** implemented and verified. Phase 7b (`M7.1`–`M7.6`) concluded on 2026-11-24, and warm completeness (#416, #439) followed on 2026-12-20. Phase 7b was built over the frozen `F1`–`F5c` core calculus (dependent paths, Cartesian cofibrations & Kan `com`, Tarski universes & `Glue`, `List`, `S¹`, `Trunc A`, a suspension type removed since ([ADR-32](../decisions/adr-32-suspensions-from-pushouts.md)), declaration-level universe polymorphism `Lvl`, and Swan's `Id` with strict `J`) with **zero modifications to `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**.
 
 This document specifies Feijoa's **agent tooling**, built in Phase 7b ([ADR-16](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture)):
 

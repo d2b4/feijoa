@@ -108,8 +108,6 @@ mutual
     | .listRec C z c xs => .listRec (C.dsubst σ) (z.dsubst σ) (c.dsubst σ) (xs.dsubst σ)
     | .loop r => .loop (r.subst σ)
     | .s1Rec C b l x => .s1Rec (C.dsubst σ) (b.dsubst σ) (l.dsubst (DSub.lift σ)) (x.dsubst σ)
-    | .suspRec C nTerm sTerm m x =>
-        .suspRec (C.dsubst σ) (nTerm.dsubst σ) (sTerm.dsubst σ) (m.dsubst (DSub.lift σ)) (x.dsubst σ)
     | .squash x y r => .squash (x.dsubst σ) (y.dsubst σ) (r.subst σ)
     | .truncRec C f sq x => .truncRec (C.dsubst σ) (f.dsubst σ) (sq.dsubst σ) (x.dsubst σ)
     | .idIn φ p => .idIn (φ.dsubst σ) (p.dsubst σ)
@@ -172,8 +170,6 @@ mutual
         .listRec (C.tren (TRen.lift ρ)) (z.tren ρ) (c.tren (TRen.lift3 ρ)) (xs.tren ρ)
     | .loop r => .loop r
     | .s1Rec C b l x => .s1Rec (C.tren (TRen.lift ρ)) (b.tren ρ) (l.tren ρ) (x.tren ρ)
-    | .suspRec C nTerm sTerm m x =>
-        .suspRec (C.tren (TRen.lift ρ)) (nTerm.tren ρ) (sTerm.tren ρ) (m.tren (TRen.lift ρ)) (x.tren ρ)
     | .squash x y r => .squash (x.tren ρ) (y.tren ρ) r
     | .truncRec C f sq x =>
         .truncRec (C.tren (TRen.lift ρ)) (f.tren (TRen.lift ρ)) (sq.tren ρ) (x.tren ρ)
@@ -259,10 +255,6 @@ def inlSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
 def inrSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
   Fin.cases (.inr (.var 0)) (fun x => .var x.succ)
 
-/-- Substitution `C↑[merid a i / x]` mapping `Γ↑, x : Susp A↑` into `Γ↑, a : A↑` (dim `0` = `i`). -/
-def suspMerid {d n : Nat} : TSub (d + 1) (n + 1) (n + 1) :=
-  Fin.cases (.merid (.var 0) (.var 0)) (fun x => .var x.succ)
-
 /-- Substitution `C[inTrunc a / x]` mapping `Γ, x : Trunc A` into `Γ, a : A`. -/
 def inTruncSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
   Fin.cases (.inTrunc (.var 0)) (fun x => .var x.succ)
@@ -342,9 +334,6 @@ mutual
     | .loop r => .loop r
     | .s1Rec C b l x =>
         .s1Rec (C.tsubst (TSub.lift γ)) (b.tsubst γ) (l.tsubst (TSub.dshift γ)) (x.tsubst γ)
-    | .suspRec C nTerm sTerm m x =>
-        .suspRec (C.tsubst (TSub.lift γ)) (nTerm.tsubst γ) (sTerm.tsubst γ)
-          (m.tsubst (TSub.lift (TSub.dshift γ))) (x.tsubst γ)
     | .squash x y r => .squash (x.tsubst γ) (y.tsubst γ) r
     | .truncRec C f sq x =>
         .truncRec (C.tsubst (TSub.lift γ)) (f.tsubst (TSub.lift γ)) (sq.tsubst γ) (x.tsubst γ)
@@ -452,32 +441,6 @@ def s1RecFhcomReduct {d n : Nat} (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1)
   let tube : Tm (d + 1) n := .s1Rec C.dshift b.dshift (l.dsubst DSub.wk1) t
   let cap : Tm d n := .s1Rec C b l a
   .com C_line r r' φ tube cap
-
-/-- Cavallo & Harper (POPL 2019): `suspRec C n s m (fhcom (Susp A) r r' φ t a)`. -/
-def suspRecFhcomReduct {d n : Nat} (A : Ty d n) (C : Ty d (n + 1))
-    (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1))
-    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) : Tm d n :=
-  let fill : Tm (d + 1) n := fhcomFill (.susp A) r φ t a
-  let C_line : Ty (d + 1) n := C.dshift.tsubst1 fill
-  let tube : Tm (d + 1) n := .suspRec C.dshift nTerm.dshift sTerm.dshift (m.dsubst DSub.wk1) t
-  let cap : Tm d n := .suspRec C nTerm sTerm m a
-  .com C_line r r' φ tube cap
-
-/-- Unconditional Kan `com` decomposition for `Susp A` (`rule-sheet.md` §5.2):
-    `com (i. Susp A) r r' φ (i. u) b ≡ fhcom (Susp A⟨r'⟩) r r' φ (j. coeSusp (A[wk1]) j r'↑ u) (coeSusp A r r' b)`. -/
-def comSuspReduct {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d)
-    (u : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
-  .fhcom (.susp (A.dsubst1 r')) r r' φ
-    (.coeSusp (A.dsubst DSub.wk1) (.var 0) r'.dshift u)
-    (.coeSusp A r r' b)
-
-/-- `coeSusp` push-through on `fhcom` (`rule-sheet.md` §5.2):
-    `coeSusp A r r' (fhcom (Susp A⟨r⟩) s s' ψ v c) ≡ fhcom (Susp A⟨r'⟩) s s' ψ (j. coeSusp (A[wk1]) r↑ r'↑ v) (coeSusp A r r' c)`. -/
-def coeSuspFhcomReduct {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d)
-    (v : Tm (d + 1) n) (c : Tm d n) : Tm d n :=
-  .fhcom (.susp (A.dsubst1 r')) s s' ψ
-    (.coeSusp (A.dsubst DSub.wk1) r.dshift r'.dshift v)
-    (.coeSusp A r r' c)
 
 /-- Derived squash-witness type for `truncRec` (`rule-sheet.md` §5.3, zero `tsubst4`):
     `Π (x : Trunc A) → Π (y : Trunc A) → Π (u : C[x]) → Π (v : C[y]) → PathP (i. C[squash x y i]) u v`. -/

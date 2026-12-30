@@ -27,21 +27,21 @@ private def φ2 {d : Nat} : Cof (d + 1) := .ceq .zero (.var 0)
 
 /-- Types in scope of two dimensions and two variables. -/
 private def everyTy : List (Ty 2 2) := [
-  .empty, .unit, .bool, .nat, .s1, .u (.lvar 3), .list (ty 1), .susp (ty 1), .trunc (ty 1),
+  .empty, .unit, .bool, .nat, .s1, .u (.lvar 3), .list (ty 1), .trunc (ty 1),
   .sum (ty 1) (ty 2), .pi (ty 1) (ty 2), .sigma (ty 1) (ty 2), .pathP (ty 1) (tm 2) (tm 3),
   .el (tm 1), .glue φ1 (ty 1) (tm 2) (ty 3), .id (ty 1) (tm 2) (tm 3), .quot (ty 1) (ty 2),
   .pushout (ty 1) (ty 2) (ty 3) (tm 4) (tm 5)]
 
 private def everyTm : List (Tm 2 2) := [
   .var 0, .var 1, .const 201 [.zero, .succ (.lmax (.lvar 1) (.lvar 2))], .const 0,
-  .tt, .true, .false, .zero, .abort, .nil, .base, .north, .south, .natLit 1000000,
+  .tt, .true, .false, .zero, .abort, .nil, .base, .natLit 1000000,
   .cEmpty (.lvar 1), .cUnit (.lvar 1), .cBool (.lvar 1), .cNat (.lvar 1), .cS1 (.lvar 1),
   .cU (.lvar 1) (.lvar 2), .succ (tm 1), .inl (tm 1), .inr (tm 1), .fst (tm 1), .snd (tm 1),
-  .lift (tm 1), .cList (tm 1), .cSusp (tm 1), .inTrunc (tm 1), .cTrunc (tm 1), .quotIn (tm 1),
+  .lift (tm 1), .cList (tm 1), .inTrunc (tm 1), .cTrunc (tm 1), .quotIn (tm 1),
   .inlP (tm 1), .inrP (tm 1), .app (tm 1) (tm 2), .pair (tm 1) (tm 2), .cSum (tm 1) (tm 2),
   .cons (tm 1) (tm 2), .cPi (tm 1) (tm 2), .cSigma (tm 1) (tm 2), .papp (tm 1) (.var 1),
-  .merid (tm 1) (.var 1), .quotEq (tm 1) (tm 2) (tm 3) (.var 0),
-  .glueP (tm 1) (tm 2) (tm 3) (.var 0), .coeHit (.susp (ty 1)) (.var 0) (.var 1) (tm 2),
+  .quotEq (tm 1) (tm 2) (tm 3) (.var 0),
+  .glueP (tm 1) (tm 2) (tm 3) (.var 0), .coeHit (.trunc (ty 1)) (.var 0) (.var 1) (tm 2),
   .emptyRec (ty 1) (tm 2), .boolRec (ty 1) (tm 2) (tm 3) (tm 4),
   .natRec (ty 1) (tm 2) (tm 3) (tm 4), .sumRec (ty 1) (tm 2) (tm 3) (tm 4), .lam (ty 1) (tm 2),
   .plam (tm 1), .split φ1 (tm 1) φ2 (tm 2),
@@ -49,7 +49,7 @@ private def everyTm : List (Tm 2 2) := [
   .ann (tm 1) (ty 2), .cPathP (tm 1) (tm 2) (tm 3), .cGlue φ1 (tm 1) (tm 2) (tm 3),
   .glueTm φ1 (ty 1) (tm 2) (ty 3) (tm 4) (tm 5), .unglue φ1 (tm 1) (ty 2) (tm 3),
   .listRec (ty 1) (tm 2) (tm 3) (tm 4), .loop (.var 1), .s1Rec (ty 1) (tm 2) (tm 3) (tm 4),
-  .suspRec (ty 1) (tm 2) (tm 3) (tm 4) (tm 5), .squash (tm 1) (tm 2) (.var 1),
+  .squash (tm 1) (tm 2) (.var 1),
   .truncRec (ty 1) (tm 2) (tm 3) (tm 4), .idIn φ1 (tm 1),
   .idRec (ty 1) (tm 2) (ty 3) (tm 4) (tm 5), .cId (tm 1) (tm 2) (tm 3),
   .quotTrunc (tm 1) (tm 2) (tm 3) (tm 4) (.var 0) (.var 1),
